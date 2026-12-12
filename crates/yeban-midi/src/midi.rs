@@ -3,11 +3,7 @@
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
-use midly::num::{u4, u7, u15, u24, u28};
-use midly::{
-    Format, Header, MetaMessage, MidiMessage, PitchBend, Smf, Timing, Track, TrackEvent,
-    TrackEventKind,
-};
+use midly::{Format, MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
 use yeban_model::{EntityId, MidiNote};
 
 /// 默认 PPQ（夜半的整数时钟基准 [MODEL-AST-001]）。
@@ -307,161 +303,215 @@ impl TempoGroup {
     }
 }
 
-/// 内部规范化事件。
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum RawEvent {
+/// 内部规范化事件载荷（紧凑 8 字节；文本存入旁路表以压缩排序元素尺寸至 24 字节）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RawEventKind {
     NoteOn {
-        tick: u64,
         channel: u8,
         key: u8,
         velocity: u8,
     },
     NoteOff {
-        tick: u64,
         channel: u8,
         key: u8,
     },
-    /// ⭐ `#312`：SMF 歌词元事件（`FF 05`）。文本按 UTF-8 原样写；
-    Lyric {
-        tick: u64,
-        text: String,
-    },
-    /// ⭐ ADR-0014 D3：通道弯音（`E0`）。`cents` 是音分；`range_semitones` 是
+    /// ⭐ `#312`：SMF 歌词元事件（`FF 05`），索引旁路文本表。
+    Lyric(u32),
+    /// ⭐ ADR-0014 D3：通道弯音（`E0`）。
     PitchBend {
-        tick: u64,
         channel: u8,
         cents: i16,
         range_semitones: u8,
     },
-    /// ⭐ 第五份报告 C-2：弯音范围设定（RPN 弯音灵敏度）。只由
+    /// ⭐ 第五份报告 C-2：弯音范围设定（RPN 弯音灵敏度）。
     BendRange {
-        tick: u64,
         channel: u8,
         semitones: u8,
     },
-    /// ⭐ ADR-0015 D3/D4：控制器改变（`B0`）。`controller` / `value` 都是 7 位线值
+    /// ⭐ ADR-0015 D3/D4：控制器改变（`B0`）。
     ControlChange {
-        tick: u64,
         channel: u8,
         controller: u8,
         value: u8,
     },
     Tempo {
-        tick: u64,
-        /// tempo map 里的**组号**: 同一条 [`MidiTempo`] 的两个事件共享它 ⇒
-        group: u32,
         microseconds_per_quarter: u32,
     },
     TimeSignature {
-        tick: u64,
-        /// 见 [`RawEvent::Tempo`] 的 `group`。
-        group: u32,
         numerator: u8,
         denominator_pow2: u8,
     },
     KeySignature {
-        tick: u64,
         sharps_flats: i8,
         is_minor: bool,
     },
-    /// ⭐ [ARCH-EXT-002]：SMF 版权元事件（`FF 02`）。工程的 `author` 作为
-    Copyright {
-        tick: u64,
-        text: String,
-    },
-    /// ⭐ T-FIX-2012513：SMF 段落标记元事件（`FF 06`）。文本按 UTF-8 原样写；
-    Marker {
-        tick: u64,
-        text: String,
-    },
+    /// ⭐ [ARCH-EXT-002]：SMF 版权元事件（`FF 02`），索引旁路文本表。
+    Copyright(u32),
+    /// ⭐ T-FIX-2012513：SMF 段落标记元事件（`FF 06`），索引旁路文本表。
+    Marker(u32),
+}
+
+/// 带预计算全序键的内部规范化事件（24 字节 `Copy`）：将 `(rank, group, sub, value)` 压入单个 `u64`，
+/// 使排序热路径绝大多数比较退化为两次整数比较并显著提升缓存密度。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RawEvent {
+    tick: u64,
+    order: u64,
+    kind: RawEventKind,
 }
 
 impl RawEvent {
-    fn tick(&self) -> u64 {
-        match self {
-            Self::NoteOn { tick, .. }
-            | Self::NoteOff { tick, .. }
-            | Self::Lyric { tick, .. }
-            | Self::PitchBend { tick, .. }
-            | Self::BendRange { tick, .. }
-            | Self::ControlChange { tick, .. }
-            | Self::Tempo { tick, .. }
-            | Self::TimeSignature { tick, .. }
-            | Self::KeySignature { tick, .. }
-            | Self::Copyright { tick, .. }
-            | Self::Marker { tick, .. } => *tick,
-        }
+    #[inline]
+    const fn pack_order(rank: u8, group: u32, sub: u8, value: u32) -> u64 {
+        ((rank as u64) << 61)
+            | (((group as u64) & 0x1FFF_FFFF) << 32)
+            | (((sub as u64) & 0xF) << 28)
+            | ((value as u64) & 0x0FFF_FFFF)
     }
 
-    /// 同一 tick 内的全序键: `(rank, 组, 组内序, 值, 文本)`。
-    fn tie_break(&self) -> (u8, u32, u8, u32, &str) {
-        match self {
-            Self::NoteOff { channel, key, .. } => (0, u32::from(*channel), 0, u32::from(*key), ""),
-            Self::Lyric { text, .. } => (1, 0, 0, 0, text.as_str()),
-            Self::PitchBend { channel, cents, .. } => (
-                2,
-                u32::from(*channel),
-                1,
-                (i32::from(*cents) - i32::from(i16::MIN)) as u32,
-                "",
-            ),
-            Self::BendRange {
-                channel, semitones, ..
-            } => (2, u32::from(*channel), 0, u32::from(*semitones), ""),
-            Self::ControlChange {
-                channel,
-                controller,
-                value,
-                ..
-            } => (
-                3,
-                u32::from(*channel),
+    #[inline]
+    const fn note_on(tick: u64, channel: u8, key: u8, velocity: u8) -> Self {
+        Self {
+            tick,
+            order: Self::pack_order(
+                4,
+                channel as u32,
                 0,
-                cc_protocol_order_key(*controller, *value),
-                "",
+                ((key as u32) << 8) | (velocity as u32),
             ),
-            Self::NoteOn {
+            kind: RawEventKind::NoteOn {
                 channel,
                 key,
                 velocity,
-                ..
-            } => (
-                4,
-                u32::from(*channel),
+            },
+        }
+    }
+
+    #[inline]
+    const fn note_off(tick: u64, channel: u8, key: u8) -> Self {
+        Self {
+            tick,
+            order: Self::pack_order(0, channel as u32, 0, key as u32),
+            kind: RawEventKind::NoteOff { channel, key },
+        }
+    }
+
+    #[inline]
+    const fn lyric(tick: u64, text_idx: u32) -> Self {
+        Self {
+            tick,
+            order: Self::pack_order(1, 0, 0, 0),
+            kind: RawEventKind::Lyric(text_idx),
+        }
+    }
+
+    #[inline]
+    const fn pitch_bend(tick: u64, channel: u8, cents: i16, range_semitones: u8) -> Self {
+        let value = (cents as i32 - i16::MIN as i32) as u32;
+        Self {
+            tick,
+            order: Self::pack_order(2, channel as u32, 1, value),
+            kind: RawEventKind::PitchBend {
+                channel,
+                cents,
+                range_semitones,
+            },
+        }
+    }
+
+    #[inline]
+    const fn bend_range(tick: u64, channel: u8, semitones: u8) -> Self {
+        Self {
+            tick,
+            order: Self::pack_order(2, channel as u32, 0, semitones as u32),
+            kind: RawEventKind::BendRange { channel, semitones },
+        }
+    }
+
+    #[inline]
+    fn control_change(tick: u64, channel: u8, controller: u8, value: u8) -> Self {
+        Self {
+            tick,
+            order: Self::pack_order(
+                3,
+                u32::from(channel),
                 0,
-                (u32::from(*key) << 8) | u32::from(*velocity),
-                "",
+                cc_protocol_order_key(controller, value),
             ),
-            Self::Tempo {
-                group,
+            kind: RawEventKind::ControlChange {
+                channel,
+                controller,
+                value,
+            },
+        }
+    }
+
+    #[inline]
+    const fn tempo(tick: u64, group: u32, microseconds_per_quarter: u32) -> Self {
+        Self {
+            tick,
+            order: Self::pack_order(5, group, 0, microseconds_per_quarter),
+            kind: RawEventKind::Tempo {
                 microseconds_per_quarter,
-                ..
-            } => (5, *group, 0, *microseconds_per_quarter, ""),
-            Self::TimeSignature {
+            },
+        }
+    }
+
+    #[inline]
+    const fn time_signature(tick: u64, group: u32, numerator: u8, denominator_pow2: u8) -> Self {
+        Self {
+            tick,
+            order: Self::pack_order(
+                5,
                 group,
+                1,
+                ((numerator as u32) << 8) | (denominator_pow2 as u32),
+            ),
+            kind: RawEventKind::TimeSignature {
                 numerator,
                 denominator_pow2,
-                ..
-            } => (
-                5,
-                *group,
-                1,
-                (u32::from(*numerator) << 8) | u32::from(*denominator_pow2),
-                "",
-            ),
-            Self::KeySignature {
+            },
+        }
+    }
+
+    #[inline]
+    const fn key_signature(tick: u64, sharps_flats: i8, is_minor: bool) -> Self {
+        let value = (((sharps_flats as u8) as u32) << 8) | (is_minor as u32);
+        Self {
+            tick,
+            order: Self::pack_order(5, 0, 2, value),
+            kind: RawEventKind::KeySignature {
                 sharps_flats,
                 is_minor,
-                ..
-            } => (
-                5,
-                0,
-                2,
-                (((*sharps_flats as u8) as u32) << 8) | if *is_minor { 1 } else { 0 },
-                "",
-            ),
-            Self::Copyright { text, .. } => (5, 0, 3, 0, text.as_str()),
-            Self::Marker { text, .. } => (5, 0, 4, 0, text.as_str()),
+            },
+        }
+    }
+
+    #[inline]
+    const fn copyright(tick: u64, text_idx: u32) -> Self {
+        Self {
+            tick,
+            order: Self::pack_order(5, 0, 3, 0),
+            kind: RawEventKind::Copyright(text_idx),
+        }
+    }
+
+    #[inline]
+    const fn marker(tick: u64, text_idx: u32) -> Self {
+        Self {
+            tick,
+            order: Self::pack_order(5, 0, 4, 0),
+            kind: RawEventKind::Marker(text_idx),
+        }
+    }
+
+    #[inline]
+    fn text<'a>(&self, texts: &[&'a str]) -> &'a str {
+        match self.kind {
+            RawEventKind::Lyric(idx) | RawEventKind::Copyright(idx) | RawEventKind::Marker(idx) => {
+                texts[idx as usize]
+            }
+            _ => "",
         }
     }
 }
@@ -476,6 +526,7 @@ pub fn lyric_text(note: &MidiNote) -> Option<&str> {
 }
 
 /// 对称四舍五入（half away from zero）的整数除法：`numer / denom`。
+#[inline]
 fn round_div(numer: i32, denom: i32) -> i32 {
     debug_assert!(denom > 0);
     let quotient = numer / denom;
@@ -488,6 +539,7 @@ fn round_div(numer: i32, denom: i32) -> i32 {
 }
 
 /// 音分 ⇒ 居中 14-bit 弯音原值（`-8192..=8191`，`0 = center`）。
+#[inline]
 fn encode_pitch_bend_cents(cents: i16, range_semitones: u8) -> i16 {
     let range_cents = i32::from(range_semitones) * 100;
     debug_assert!(range_cents > 0, "弯音范围必须为正");
@@ -495,6 +547,7 @@ fn encode_pitch_bend_cents(cents: i16, range_semitones: u8) -> i16 {
 }
 
 /// 居中 14-bit 弯音原值 ⇒ 音分；与 [`encode_pitch_bend_cents`] 对称舍入。
+#[inline]
 fn decode_pitch_bend_cents(raw: i16, range_cents: i32) -> i16 {
     debug_assert!(range_cents > 0, "弯音范围必须为正");
     round_div(i32::from(raw) * range_cents, 8192).clamp(-range_cents, range_cents) as i16
@@ -502,6 +555,7 @@ fn decode_pitch_bend_cents(raw: i16, range_cents: i32) -> i16 {
 
 /// 同 tick 同通道 CC 的协议序键（T-FIX-2012513）：RPN/NRPN 选参在前、数据居中、其余按控制器号。
 #[must_use]
+#[inline]
 pub(crate) fn cc_protocol_order_key(controller: u8, value: u8) -> u32 {
     let rank = match controller {
         101 => 0,
@@ -516,6 +570,7 @@ pub(crate) fn cc_protocol_order_key(controller: u8, value: u8) -> u32 {
 }
 
 /// 把一个音符的起始 tick 规范化 (把微时值并入, 并钳到 0)。
+#[inline]
 fn effective_start(note: &MidiNote) -> u64 {
     let offset = note.micro_timing_ticks.unwrap_or(0);
     if offset >= 0 {
@@ -526,6 +581,7 @@ fn effective_start(note: &MidiNote) -> u64 {
 }
 
 /// 校验一个音符可以导出。
+#[inline]
 fn validate_note(note: &MidiNote, channel: u8) -> Result<(), MidiError> {
     if channel > 15 {
         return Err(MidiError::ChannelOutOfRange(channel));
@@ -546,8 +602,23 @@ fn validate_note(note: &MidiNote, channel: u8) -> Result<(), MidiError> {
 }
 
 /// 把一条轨道的音符展开成规范化事件。
-fn track_events(track: &MidiExportTrack) -> Result<Vec<RawEvent>, MidiError> {
-    let mut events = Vec::with_capacity(track.notes.len() * 3 + track.control_changes.len());
+fn push_track_events<'a>(
+    track: &'a MidiExportTrack,
+    events: &mut Vec<RawEvent>,
+    texts: &mut Vec<&'a str>,
+    sort_and_expand: bool,
+) -> Result<(), MidiError> {
+    let pb_extra: usize = track
+        .notes
+        .iter()
+        .map(|n| {
+            let pb = n.pitch_bend_curve.len();
+            let pb_total = if pb > 0 { pb + 1 } else { 0 };
+            pb_total + usize::from(lyric_text(n).is_some())
+        })
+        .sum();
+    events.reserve(track.notes.len() * 2 + track.control_changes.len() + pb_extra + 4);
+
     for cc in &track.control_changes {
         if cc.channel > 15 {
             return Err(MidiError::ChannelOutOfRange(cc.channel));
@@ -558,168 +629,343 @@ fn track_events(track: &MidiExportTrack) -> Result<Vec<RawEvent>, MidiError> {
                 value: cc.value,
             });
         }
-        events.push(RawEvent::ControlChange {
-            tick: cc.tick,
-            channel: cc.channel,
-            controller: cc.controller,
-            value: cc.value,
-        });
+        events.push(RawEvent::control_change(
+            cc.tick,
+            cc.channel,
+            cc.controller,
+            cc.value,
+        ));
     }
     let range_semitones = track.bend_range_semitones.clamp(2, 24);
-    if range_semitones > 2 {
-        let mut channels: Vec<u8> = Vec::new();
-        for note in &track.notes {
-            if !note.pitch_bend_curve.is_empty() {
-                let channel = note.channel.unwrap_or(track.channel);
-                if !channels.contains(&channel) {
-                    channels.push(channel);
-                }
-            }
-        }
-        channels.sort_unstable();
-        for channel in channels {
-            events.push(RawEvent::BendRange {
-                tick: 0,
-                channel,
-                semitones: range_semitones,
-            });
-        }
-    }
+    let mut bend_range_channels = 0u16;
+    let track_bend_ranges = range_semitones > 2;
     for note in &track.notes {
         let channel = note.channel.unwrap_or(track.channel);
         validate_note(note, channel)?;
         let start = effective_start(note);
         let end = start.saturating_add(note.duration_ticks);
         if let Some(text) = lyric_text(note) {
-            events.push(RawEvent::Lyric {
-                tick: start,
-                text: text.to_owned(),
-            });
+            let idx = texts.len() as u32;
+            texts.push(text);
+            events.push(RawEvent::lyric(start, idx));
         }
         if let Some(&(_, last_cents)) = note.pitch_bend_curve.last() {
+            if track_bend_ranges {
+                bend_range_channels |= 1u16 << channel;
+            }
             for &(rel_tick, cents) in &note.pitch_bend_curve {
-                events.push(RawEvent::PitchBend {
-                    tick: start.saturating_add(rel_tick),
+                events.push(RawEvent::pitch_bend(
+                    start.saturating_add(rel_tick),
                     channel,
                     cents,
                     range_semitones,
-                });
+                ));
             }
             if last_cents != 0 {
-                events.push(RawEvent::PitchBend {
-                    tick: end,
-                    channel,
-                    cents: 0,
-                    range_semitones,
-                });
+                events.push(RawEvent::pitch_bend(end, channel, 0, range_semitones));
             }
         }
-        events.push(RawEvent::NoteOn {
-            tick: start,
-            channel,
-            key: note.pitch,
-            velocity: note.velocity,
-        });
-        events.push(RawEvent::NoteOff {
-            tick: end,
-            channel,
-            key: note.pitch,
-        });
+        events.push(RawEvent::note_on(start, channel, note.pitch, note.velocity));
+        events.push(RawEvent::note_off(end, channel, note.pitch));
     }
-    sort_events(&mut events);
-    expand_bend_ranges(&mut events);
-    Ok(events)
+    if bend_range_channels != 0 {
+        for ch in 0..16u8 {
+            if (bend_range_channels & (1u16 << ch)) != 0 {
+                events.push(RawEvent::bend_range(0, ch, range_semitones));
+            }
+        }
+    }
+    if sort_and_expand {
+        sort_events_unstable(events, texts);
+        if bend_range_channels != 0 {
+            expand_bend_ranges(events);
+        }
+    }
+    Ok(())
 }
 
-/// 把 [`RawEvent::BendRange`] 就地展开成 RPN 弯音灵敏度的四条 CC
+/// 把 [`RawEventKind::BendRange`] 就地展开成 RPN 弯音灵敏度的四条 CC。
 fn expand_bend_ranges(events: &mut Vec<RawEvent>) {
-    if !events
+    let bend_count = events
         .iter()
-        .any(|event| matches!(event, RawEvent::BendRange { .. }))
-    {
+        .filter(|event| matches!(event.kind, RawEventKind::BendRange { .. }))
+        .count();
+    if bend_count == 0 {
         return;
     }
-    let mut expanded = Vec::with_capacity(events.len() + 3);
+    let mut expanded = Vec::with_capacity(events.len() + bend_count * 3);
     for event in events.drain(..) {
-        match event {
-            RawEvent::BendRange {
-                tick,
-                channel,
-                semitones,
-            } => {
+        match event.kind {
+            RawEventKind::BendRange { channel, semitones } => {
                 for (controller, value) in [(101, 0), (100, 0), (6, semitones), (38, 0)] {
-                    expanded.push(RawEvent::ControlChange {
-                        tick,
-                        channel,
-                        controller,
-                        value,
-                    });
+                    expanded.push(RawEvent::control_change(
+                        event.tick, channel, controller, value,
+                    ));
                 }
             }
-            other => expanded.push(other),
+            _ => expanded.push(event),
         }
     }
     *events = expanded;
 }
 
-/// 按 `(tick, tie_break)` 全序排序 —— 导出字节因此只由内容决定。
-fn sort_events(events: &mut [RawEvent]) {
-    events.sort_by(|left, right| {
-        left.tick()
-            .cmp(&right.tick())
-            .then_with(|| left.tie_break().cmp(&right.tie_break()))
-    });
+#[inline]
+fn cmp_raw_events(left: &RawEvent, right: &RawEvent, texts: &[&str]) -> core::cmp::Ordering {
+    left.tick
+        .cmp(&right.tick)
+        .then_with(|| left.order.cmp(&right.order))
+        .then_with(|| left.text(texts).cmp(right.text(texts)))
 }
 
-/// 把绝对 tick 序列折成 delta, 并按 VLQ 上限校验。
-fn deltas(ticks: impl Iterator<Item = u64>) -> Result<Vec<u32>, MidiError> {
-    let mut out = Vec::new();
-    let mut previous = 0u64;
-    for tick in ticks {
-        let delta = tick.saturating_sub(previous);
-        if delta > u64::from(crate::vlq::VLQ_MAX) {
-            return Err(MidiError::DeltaOverflow { tick, delta });
-        }
-        out.push(delta as u32);
-        previous = tick;
+/// 按 `(tick, tie_break)` 全序排序（单轨内所有字段均由全序键唯一确定，使用不稳定排序零额外分配）。
+fn sort_events_unstable(events: &mut [RawEvent], texts: &[&str]) {
+    if texts.is_empty() {
+        events.sort_unstable_by_key(|e| (e.tick, e.order));
+    } else {
+        events.sort_unstable_by(|a, b| cmp_raw_events(a, b, texts));
     }
-    Ok(out)
+}
+
+/// 按 `(tick, tie_break)` 稳定排序（用于多轨合并进单轨 SMF0）。
+fn sort_events_stable(events: &mut [RawEvent], texts: &[&str]) {
+    if texts.is_empty() {
+        events.sort_by_key(|e| (e.tick, e.order));
+    } else {
+        events.sort_by(|a, b| cmp_raw_events(a, b, texts));
+    }
+}
+
+/// 零分配 ASCII 不区分大小写子串匹配。
+#[inline]
+fn contains_ascii_case_insensitive(haystack: &str, needle_lower: &[u8]) -> bool {
+    let hay = haystack.as_bytes();
+    let n = needle_lower.len();
+    if n > hay.len() {
+        return false;
+    }
+    hay.windows(n).any(|w| {
+        w.iter()
+            .zip(needle_lower.iter())
+            .all(|(&a, &b)| a.to_ascii_lowercase() == b)
+    })
 }
 
 /// ISS-MX3399TW-94C318：由轨名推 GM 音色号。只认明确的乐器关键词；
 fn gm_program_from_name(name: &str) -> Option<u8> {
-    let lower = name.to_lowercase();
-    let table: [(&str, u8); 12] = [
-        ("piano", 0),
-        ("organ", 16),
-        ("guitar", 24),
-        ("bass", 32),
-        ("violin", 40),
-        ("strings", 48),
-        ("brass", 56),
-        ("sax", 64),
-        ("flute", 72),
-        ("synth", 80),
-        ("pad", 88),
-        ("drum", 0),
+    const TABLE: [(&[u8], u8); 12] = [
+        (b"piano", 0),
+        (b"organ", 16),
+        (b"guitar", 24),
+        (b"bass", 32),
+        (b"violin", 40),
+        (b"strings", 48),
+        (b"brass", 56),
+        (b"sax", 64),
+        (b"flute", 72),
+        (b"synth", 80),
+        (b"pad", 88),
+        (b"drum", 0),
     ];
-    table
+    TABLE
         .iter()
-        .find(|(keyword, _)| lower.contains(keyword))
-        .map(|(_, program)| *program)
+        .find(|&&(keyword, _)| contains_ascii_case_insensitive(name, keyword))
+        .map(|&(_, program)| program)
 }
 
 fn lane_channel(events: &[RawEvent]) -> u8 {
     events
         .iter()
-        .find_map(|event| match event {
-            RawEvent::NoteOn { channel, .. }
-            | RawEvent::NoteOff { channel, .. }
-            | RawEvent::ControlChange { channel, .. }
-            | RawEvent::PitchBend { channel, .. } => Some(*channel),
+        .find_map(|event| match event.kind {
+            RawEventKind::NoteOn { channel, .. }
+            | RawEventKind::NoteOff { channel, .. }
+            | RawEventKind::ControlChange { channel, .. }
+            | RawEventKind::PitchBend { channel, .. } => Some(channel),
             _ => None,
         })
         .unwrap_or(0)
+}
+
+#[inline]
+fn push_vlq_fast(value: u32, out: &mut Vec<u8>) {
+    if value < 0x80 {
+        out.push(value as u8);
+    } else if value < 0x4000 {
+        out.push(((value >> 7) as u8) | 0x80);
+        out.push((value & 0x7F) as u8);
+    } else if value < 0x0020_0000 {
+        out.push(((value >> 14) as u8) | 0x80);
+        out.push((((value >> 7) & 0x7F) as u8) | 0x80);
+        out.push((value & 0x7F) as u8);
+    } else {
+        out.push(((value >> 21) as u8) | 0x80);
+        out.push((((value >> 14) & 0x7F) as u8) | 0x80);
+        out.push((((value >> 7) & 0x7F) as u8) | 0x80);
+        out.push((value & 0x7F) as u8);
+    }
+}
+
+#[inline]
+fn push_meta_bytes(meta_type: u8, data: &[u8], out: &mut Vec<u8>) -> Result<(), MidiError> {
+    let len = u32::try_from(data.len())
+        .ok()
+        .filter(|&n| n <= crate::vlq::VLQ_MAX)
+        .ok_or_else(|| MidiError::Encode(format!("meta 负载过长: {} 字节", data.len())))?;
+    out.push(0xFF);
+    out.push(meta_type);
+    push_vlq_fast(len, out);
+    out.extend_from_slice(data);
+    Ok(())
+}
+
+/// 将单条轨道直接序列化为 `MTrk` chunk 写入 `out`（零中间 `TrackEvent` 分配）。
+#[inline]
+fn push_midi_2(running_status: &mut u8, status: u8, d1: u8, d2: u8, out: &mut Vec<u8>) {
+    if *running_status != status {
+        out.push(status);
+        *running_status = status;
+    }
+    out.push(d1);
+    out.push(d2);
+}
+
+fn write_mtrk(
+    name: &str,
+    events: &[RawEvent],
+    texts: &[&str],
+    out: &mut Vec<u8>,
+) -> Result<(), MidiError> {
+    out.extend_from_slice(b"MTrk");
+    let len_pos = out.len();
+    out.extend_from_slice(&[0u8; 4]);
+    let body_start = out.len();
+    let mut running_status: u8 = 0;
+
+    if !name.is_empty() {
+        out.push(0x00);
+        push_meta_bytes(0x03, name.as_bytes(), out)?;
+        running_status = 0;
+    }
+    if let Some(program) = gm_program_from_name(name) {
+        out.push(0x00);
+        push_meta_bytes(0x08, name.as_bytes(), out)?;
+        let status = 0xC0 | (lane_channel(events) & 0x0F);
+        out.extend_from_slice(&[0x00, status, program & 0x7F]);
+        running_status = status;
+    }
+
+    let mut previous_tick = 0u64;
+    for event in events {
+        let delta = event.tick.saturating_sub(previous_tick);
+        if delta > u64::from(crate::vlq::VLQ_MAX) {
+            return Err(MidiError::DeltaOverflow {
+                tick: event.tick,
+                delta,
+            });
+        }
+        previous_tick = event.tick;
+        push_vlq_fast(delta as u32, out);
+        match event.kind {
+            RawEventKind::NoteOn {
+                channel,
+                key,
+                velocity,
+            } => {
+                push_midi_2(
+                    &mut running_status,
+                    0x90 | (channel & 0x0F),
+                    key & 0x7F,
+                    velocity & 0x7F,
+                    out,
+                );
+            }
+            RawEventKind::NoteOff { channel, key } => {
+                push_midi_2(
+                    &mut running_status,
+                    0x80 | (channel & 0x0F),
+                    key & 0x7F,
+                    0,
+                    out,
+                );
+            }
+            RawEventKind::Lyric(idx) => {
+                push_meta_bytes(0x05, texts[idx as usize].as_bytes(), out)?;
+                running_status = 0;
+            }
+            RawEventKind::PitchBend {
+                channel,
+                cents,
+                range_semitones,
+            } => {
+                let raw =
+                    (i32::from(encode_pitch_bend_cents(cents, range_semitones)) + 8192) as u16;
+                push_midi_2(
+                    &mut running_status,
+                    0xE0 | (channel & 0x0F),
+                    (raw & 0x7F) as u8,
+                    ((raw >> 7) & 0x7F) as u8,
+                    out,
+                );
+            }
+            RawEventKind::BendRange { channel, .. } => {
+                push_midi_2(&mut running_status, 0xB0 | (channel & 0x0F), 101, 0, out);
+            }
+            RawEventKind::ControlChange {
+                channel,
+                controller,
+                value,
+            } => {
+                push_midi_2(
+                    &mut running_status,
+                    0xB0 | (channel & 0x0F),
+                    controller & 0x7F,
+                    value & 0x7F,
+                    out,
+                );
+            }
+            RawEventKind::Tempo {
+                microseconds_per_quarter,
+            } => {
+                out.extend_from_slice(&[
+                    0xFF,
+                    0x51,
+                    0x03,
+                    ((microseconds_per_quarter >> 16) & 0xFF) as u8,
+                    ((microseconds_per_quarter >> 8) & 0xFF) as u8,
+                    (microseconds_per_quarter & 0xFF) as u8,
+                ]);
+                running_status = 0;
+            }
+            RawEventKind::TimeSignature {
+                numerator,
+                denominator_pow2,
+            } => {
+                out.extend_from_slice(&[0xFF, 0x58, 0x04, numerator, denominator_pow2, 24, 8]);
+                running_status = 0;
+            }
+            RawEventKind::KeySignature {
+                sharps_flats,
+                is_minor,
+            } => {
+                out.extend_from_slice(&[0xFF, 0x59, 0x02, sharps_flats as u8, u8::from(is_minor)]);
+                running_status = 0;
+            }
+            RawEventKind::Copyright(idx) => {
+                push_meta_bytes(0x02, texts[idx as usize].as_bytes(), out)?;
+                running_status = 0;
+            }
+            RawEventKind::Marker(idx) => {
+                push_meta_bytes(0x06, texts[idx as usize].as_bytes(), out)?;
+                running_status = 0;
+            }
+        }
+    }
+
+    // EndOfTrack (delta = 0, FF 2F 00)
+    out.extend_from_slice(&[0x00, 0xFF, 0x2F, 0x00]);
+    let body_len = u32::try_from(out.len() - body_start)
+        .map_err(|_| MidiError::Encode("轨道字节长度超过 u32 上限".to_owned()))?;
+    out[len_pos..len_pos + 4].copy_from_slice(&body_len.to_be_bytes());
+    Ok(())
 }
 
 impl MidiExport {
@@ -740,212 +986,93 @@ impl MidiExport {
         groups.retain(TempoGroup::carries_an_event);
         groups.sort_unstable();
 
-        let mut tempo_events: Vec<RawEvent> = Vec::new();
+        let mut tempo_events: Vec<RawEvent> =
+            Vec::with_capacity(groups.len() * 2 + self.markers.len() + 2);
+        let mut tempo_texts: Vec<&str> = Vec::new();
         for (group, entry) in groups.into_iter().enumerate() {
             let group = u32::try_from(group).expect("组的条数远小于 u32 的上限");
             if let Some(microseconds_per_quarter) = entry.microseconds_per_quarter {
-                tempo_events.push(RawEvent::Tempo {
-                    tick: entry.tick,
-                    group,
-                    microseconds_per_quarter,
-                });
+                tempo_events.push(RawEvent::tempo(entry.tick, group, microseconds_per_quarter));
             }
             if let Some((numerator, denominator_pow2)) = entry.signature {
-                tempo_events.push(RawEvent::TimeSignature {
-                    tick: entry.tick,
+                tempo_events.push(RawEvent::time_signature(
+                    entry.tick,
                     group,
                     numerator,
                     denominator_pow2,
-                });
+                ));
             }
         }
         if let Some(ks) = self.key_signature {
-            tempo_events.push(RawEvent::KeySignature {
-                tick: 0,
-                sharps_flats: ks.sharps_flats,
-                is_minor: ks.is_minor,
-            });
+            tempo_events.push(RawEvent::key_signature(0, ks.sharps_flats, ks.is_minor));
         }
         if let Some(copyright) = self.copyright.as_deref().filter(|text| !text.is_empty()) {
-            tempo_events.push(RawEvent::Copyright {
-                tick: 0,
-                text: copyright.to_owned(),
-            });
+            let idx = tempo_texts.len() as u32;
+            tempo_texts.push(copyright);
+            tempo_events.push(RawEvent::copyright(0, idx));
         }
         for marker in &self.markers {
             if marker.text.is_empty() {
                 continue;
             }
-            tempo_events.push(RawEvent::Marker {
-                tick: marker.tick,
-                text: marker.text.clone(),
-            });
+            let idx = tempo_texts.len() as u32;
+            tempo_texts.push(marker.text.as_str());
+            tempo_events.push(RawEvent::marker(marker.tick, idx));
         }
-        sort_events(&mut tempo_events);
+        sort_events_unstable(&mut tempo_events, &tempo_texts);
 
-        let mut lanes: Vec<(Vec<u8>, Vec<RawEvent>)> = Vec::new();
+        let track_count: u16 = match self.format {
+            MidiFormat::Parallel => u16::try_from(self.tracks.len() + 1)
+                .map_err(|_| MidiError::Encode("轨道数超过 u16 上限".to_owned()))?,
+            MidiFormat::SingleTrack => 1,
+        };
+        let estimated_events: usize = self
+            .tracks
+            .iter()
+            .map(|t| t.notes.len() * 2 + t.control_changes.len())
+            .sum();
+        let mut out = Vec::with_capacity(14 + usize::from(track_count) * 32 + estimated_events * 5);
+
+        // MThd (14 bytes)
+        out.extend_from_slice(b"MThd");
+        out.extend_from_slice(&6u32.to_be_bytes());
+        out.extend_from_slice(&self.format.number().to_be_bytes());
+        out.extend_from_slice(&track_count.to_be_bytes());
+        out.extend_from_slice(&self.ppq.to_be_bytes());
+
         match self.format {
             MidiFormat::Parallel => {
                 let conductor_name = match self.title.as_deref() {
                     Some(title) if !title.is_empty() => title,
                     _ => "Yeban Conductor",
                 };
-                lanes.push((conductor_name.as_bytes().to_vec(), tempo_events));
+                write_mtrk(conductor_name, &tempo_events, &tempo_texts, &mut out)?;
+                let mut lane_events: Vec<RawEvent> = Vec::new();
+                let mut lane_texts: Vec<&str> = Vec::new();
                 for track in &self.tracks {
-                    lanes.push((track.name.as_bytes().to_vec(), track_events(track)?));
+                    lane_events.clear();
+                    lane_texts.clear();
+                    push_track_events(track, &mut lane_events, &mut lane_texts, true)?;
+                    write_mtrk(&track.name, &lane_events, &lane_texts, &mut out)?;
                 }
             }
             MidiFormat::SingleTrack => {
                 let name = if self.tracks.len() == 1 {
-                    self.tracks[0].name.as_bytes().to_vec()
+                    self.tracks[0].name.as_str()
                 } else {
-                    Vec::new()
+                    ""
                 };
                 let mut events = tempo_events;
+                let mut texts = tempo_texts;
                 for track in &self.tracks {
-                    events.extend(track_events(track)?);
+                    push_track_events(track, &mut events, &mut texts, false)?;
                 }
-                sort_events(&mut events);
-                lanes.push((name, events));
+                sort_events_stable(&mut events, &texts);
+                expand_bend_ranges(&mut events);
+                write_mtrk(name, &events, &texts, &mut out)?;
             }
         }
 
-        let header = Header::new(
-            match self.format {
-                MidiFormat::SingleTrack => Format::SingleTrack,
-                MidiFormat::Parallel => Format::Parallel,
-            },
-            Timing::Metrical(u15::new(self.ppq)),
-        );
-
-        let (names, event_lanes): (Vec<Vec<u8>>, Vec<Vec<RawEvent>>) = lanes.into_iter().unzip();
-        let mut tracks: Vec<Track<'_>> = Vec::with_capacity(event_lanes.len());
-        for (index, events) in event_lanes.iter().enumerate() {
-            let delta_list = deltas(events.iter().map(|event| event.tick()))?;
-            let mut lane: Track<'_> = Vec::with_capacity(events.len() + 2);
-            if !names[index].is_empty() {
-                lane.push(TrackEvent {
-                    delta: u28::new(0),
-                    kind: TrackEventKind::Meta(MetaMessage::TrackName(&names[index])),
-                });
-            }
-            let name_text = String::from_utf8_lossy(&names[index]);
-            if let Some(program) = gm_program_from_name(&name_text) {
-                lane.push(TrackEvent {
-                    delta: u28::new(0),
-                    kind: TrackEventKind::Meta(MetaMessage::ProgramName(&names[index])),
-                });
-                lane.push(TrackEvent {
-                    delta: u28::new(0),
-                    kind: TrackEventKind::Midi {
-                        channel: u4::new(lane_channel(events)),
-                        message: MidiMessage::ProgramChange {
-                            program: u7::new(program),
-                        },
-                    },
-                });
-            }
-            for (event, delta) in events.iter().zip(&delta_list) {
-                let kind = match event {
-                    RawEvent::NoteOn {
-                        channel,
-                        key,
-                        velocity,
-                        ..
-                    } => TrackEventKind::Midi {
-                        channel: u4::new(*channel),
-                        message: MidiMessage::NoteOn {
-                            key: u7::new(*key),
-                            vel: u7::new(*velocity),
-                        },
-                    },
-                    RawEvent::NoteOff { channel, key, .. } => TrackEventKind::Midi {
-                        channel: u4::new(*channel),
-                        message: MidiMessage::NoteOff {
-                            key: u7::new(*key),
-                            vel: u7::new(0),
-                        },
-                    },
-                    RawEvent::Lyric { text, .. } => {
-                        TrackEventKind::Meta(MetaMessage::Lyric(text.as_bytes()))
-                    }
-                    RawEvent::PitchBend {
-                        channel,
-                        cents,
-                        range_semitones,
-                        ..
-                    } => TrackEventKind::Midi {
-                        channel: u4::new(*channel),
-                        message: MidiMessage::PitchBend {
-                            bend: PitchBend::from_int(encode_pitch_bend_cents(
-                                *cents,
-                                *range_semitones,
-                            )),
-                        },
-                    },
-                    RawEvent::BendRange { channel, .. } => TrackEventKind::Midi {
-                        channel: u4::new(*channel),
-                        message: MidiMessage::Controller {
-                            controller: u7::new(101),
-                            value: u7::new(0),
-                        },
-                    },
-                    RawEvent::ControlChange {
-                        channel,
-                        controller,
-                        value,
-                        ..
-                    } => TrackEventKind::Midi {
-                        channel: u4::new(*channel),
-                        message: MidiMessage::Controller {
-                            controller: u7::new(*controller),
-                            value: u7::new(*value),
-                        },
-                    },
-                    RawEvent::Tempo {
-                        microseconds_per_quarter,
-                        ..
-                    } => TrackEventKind::Meta(MetaMessage::Tempo(u24::new(
-                        *microseconds_per_quarter,
-                    ))),
-                    RawEvent::TimeSignature {
-                        numerator,
-                        denominator_pow2,
-                        ..
-                    } => TrackEventKind::Meta(MetaMessage::TimeSignature(
-                        *numerator,
-                        *denominator_pow2,
-                        24,
-                        8,
-                    )),
-                    RawEvent::KeySignature {
-                        sharps_flats,
-                        is_minor,
-                        ..
-                    } => TrackEventKind::Meta(MetaMessage::KeySignature(*sharps_flats, *is_minor)),
-                    RawEvent::Copyright { text, .. } => {
-                        TrackEventKind::Meta(MetaMessage::Copyright(text.as_bytes()))
-                    }
-                    RawEvent::Marker { text, .. } => {
-                        TrackEventKind::Meta(MetaMessage::Marker(text.as_bytes()))
-                    }
-                };
-                lane.push(TrackEvent {
-                    delta: u28::new(*delta),
-                    kind,
-                });
-            }
-            lane.push(TrackEvent {
-                delta: u28::new(0),
-                kind: TrackEventKind::Meta(MetaMessage::EndOfTrack),
-            });
-            tracks.push(lane);
-        }
-
-        let smf = Smf { header, tracks };
-        let mut out = Vec::new();
-        smf.write_std(&mut out)
-            .map_err(|error| MidiError::Encode(error.to_string()))?;
         Ok(out)
     }
 }
@@ -991,25 +1118,35 @@ impl MidiExport {
     /// ⭐ T-FIX-2003159：实际写进 SMF 的 CC 事件**按控制器号分布**
     #[must_use]
     pub fn control_change_distribution(&self) -> BTreeMap<u8, usize> {
-        let mut by_controller: BTreeMap<u8, usize> = BTreeMap::new();
+        let mut counts = [0usize; 256];
         for track in &self.tracks {
             for cc in &track.control_changes {
-                *by_controller.entry(cc.controller).or_insert(0) += 1;
+                counts[usize::from(cc.controller)] += 1;
             }
             let range_semitones = track.bend_range_semitones.clamp(2, 24);
             if range_semitones > 2 {
-                let mut channels: Vec<u8> = Vec::new();
+                let mut ch_mask = 0u16;
                 for note in &track.notes {
                     if !note.pitch_bend_curve.is_empty() {
                         let channel = note.channel.unwrap_or(track.channel);
-                        if !channels.contains(&channel) {
-                            channels.push(channel);
+                        if channel < 16 {
+                            ch_mask |= 1u16 << channel;
                         }
                     }
                 }
-                for controller in [101_u8, 100, 6, 38] {
-                    *by_controller.entry(controller).or_insert(0) += channels.len();
+                let n = ch_mask.count_ones() as usize;
+                if n > 0 {
+                    counts[101] += n;
+                    counts[100] += n;
+                    counts[6] += n;
+                    counts[38] += n;
                 }
+            }
+        }
+        let mut by_controller: BTreeMap<u8, usize> = BTreeMap::new();
+        for (ctrl, &count) in counts.iter().enumerate() {
+            if count > 0 {
+                by_controller.insert(ctrl as u8, count);
             }
         }
         by_controller

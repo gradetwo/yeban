@@ -63,26 +63,37 @@ pub fn cc_channel_conflict_report(tracks: &[MidiExportTrack]) -> usize {
             if track.control_changes.is_empty() {
                 return false;
             }
-            let mut channels = track
-                .notes
-                .iter()
-                .filter_map(|note| note.channel)
-                .collect::<Vec<_>>();
-            channels.sort_unstable();
-            channels.dedup();
-            channels.len() >= 2
+            let mut first_channel: Option<u8> = None;
+            for note in &track.notes {
+                if let Some(ch) = note.channel {
+                    match first_channel {
+                        None => first_channel = Some(ch),
+                        Some(prev) if prev != ch => return true,
+                        Some(_) => {}
+                    }
+                }
+            }
+            false
         })
         .count()
 }
 
 #[must_use]
 pub fn channel_reuse_report(tracks: &[MidiExportTrack]) -> (usize, usize) {
-    let mut per_channel: BTreeMap<u8, usize> = BTreeMap::new();
+    let mut per_channel = [0usize; 256];
     for track in tracks {
-        *per_channel.entry(track.channel).or_insert(0) += 1;
+        per_channel[usize::from(track.channel)] += 1;
     }
-    let reused = per_channel.values().filter(|count| **count > 1).count();
-    let max = per_channel.values().copied().max().unwrap_or(0);
+    let mut reused = 0usize;
+    let mut max = 0usize;
+    for count in per_channel {
+        if count > 1 {
+            reused += 1;
+        }
+        if count > max {
+            max = count;
+        }
+    }
     (reused, max)
 }
 
@@ -271,12 +282,43 @@ fn offset_samples_to_ticks(offset_samples: i32, project: &YebanProjectV1, start_
         .unwrap_or(0)
 }
 
-fn track_notes(
+/// 零克隆判定一条轨是否存在至少一颗可闻 MIDI 音符，同时保留与 [`track_notes`] 完全一致的悬空片段校验。
+fn track_has_audible_notes(
     project: &YebanProjectV1,
     track: EntityId,
     placements: &BTreeMap<EntityId, ClipPlacement>,
-) -> Result<Vec<MidiNote>, MidiExportError> {
+) -> Result<bool, MidiExportError> {
+    let mut has_notes = false;
+    for placement in placements.values() {
+        if placement.muted {
+            continue;
+        }
+        let entry = some_or_return!(
+            project.clip_pool.get(&placement.clip_id),
+            Err(MidiExportError::DanglingClip {
+                track,
+                clip: placement.clip_id,
+            })
+        );
+        if let ClipContent::Midi { notes: pool } = &entry.content
+            && !pool.is_empty()
+        {
+            has_notes = true;
+        }
+    }
+    Ok(has_notes)
+}
+
+fn build_export_track_notes(
+    project: &YebanProjectV1,
+    track: EntityId,
+    placements: &BTreeMap<EntityId, ClipPlacement>,
+    is_drum: bool,
+    fallback_channel: u8,
+    drum_channel_overrides: &mut usize,
+) -> Result<(Vec<MidiNote>, u8), MidiExportError> {
     let mut notes: Vec<MidiNote> = Vec::new();
+    let mut bend_range_semitones: u8 = 2;
     for placement in placements.values() {
         if placement.muted {
             continue;
@@ -291,25 +333,68 @@ fn track_notes(
         let ClipContent::Midi { notes: pool } = &entry.content else {
             continue;
         };
-        let offset_ticks = offset_samples_to_ticks(
-            placement.offset_samples.unwrap_or(0),
-            project,
-            placement.start_tick,
-        );
+        if pool.is_empty() {
+            continue;
+        }
+        notes.reserve(pool.len());
+        let raw_offset = placement.offset_samples.unwrap_or(0);
+        let offset_ticks = if raw_offset == 0 {
+            0
+        } else {
+            offset_samples_to_ticks(raw_offset, project, placement.start_tick)
+        };
         for note in pool.values() {
             let base = placement.start_tick.saturating_add(note.start_tick);
-            let start_tick = if offset_ticks >= 0 {
+            let start_tick = if offset_ticks == 0 {
+                base
+            } else if offset_ticks > 0 {
                 base.saturating_add(offset_ticks as u64)
             } else {
                 base.saturating_sub(offset_ticks.unsigned_abs())
             };
+            let pitch_bend_curve = if note.slide.is_some() {
+                slide_merged_bend_curve(note)
+            } else {
+                note.pitch_bend_curve.clone()
+            };
+            if !pitch_bend_curve.is_empty() {
+                let mut max_cents = 0i32;
+                for &(_, cents) in &pitch_bend_curve {
+                    let abs = i32::from(cents).abs();
+                    if abs > max_cents {
+                        max_cents = abs;
+                    }
+                }
+                let needed = u8::try_from(((max_cents + 99) / 100).clamp(2, 24))
+                    .expect("钳过的范围在 u8 内");
+                bend_range_semitones = bend_range_semitones.max(needed);
+            }
+            let channel = if is_drum {
+                if note.channel.is_some_and(|ch| ch != 9) {
+                    *drum_channel_overrides += 1;
+                }
+                Some(9)
+            } else {
+                Some(note.channel.unwrap_or(fallback_channel))
+            };
             notes.push(MidiNote {
+                id: note.id,
                 start_tick,
-                ..note.clone()
+                duration_ticks: note.duration_ticks,
+                pitch: note.pitch,
+                velocity: note.velocity,
+                channel,
+                probability: note.probability,
+                ratchet: note.ratchet,
+                micro_timing_ticks: note.micro_timing_ticks,
+                slide: note.slide,
+                pitch_bend_curve,
+                syllable: note.syllable.clone(),
+                phonemes: note.phonemes.clone(),
             });
         }
     }
-    Ok(notes)
+    Ok((notes, bend_range_semitones))
 }
 
 /// ⭐ 第五份报告 C-2：把一条音符的 `slide` 折进它的弯音曲线。
@@ -317,21 +402,85 @@ fn slide_merged_bend_curve(note: &MidiNote) -> Vec<(u64, i16)> {
     const SLIDE_SEGMENTS: u64 = 8;
     let slide = some_or_return!(note.slide, note.pitch_bend_curve.clone());
     let window = slide.duration_ticks.min(note.duration_ticks);
-    let mut ticks: Vec<u64> = note
-        .pitch_bend_curve
-        .iter()
-        .map(|&(tick, _)| tick)
-        .collect();
-    for i in 0..=SLIDE_SEGMENTS {
-        ticks.push(window * i / SLIDE_SEGMENTS);
+    let curve = &note.pitch_bend_curve;
+
+    let mut slide_ticks = [0u64; 9];
+    for (i, slot) in slide_ticks.iter_mut().enumerate() {
+        *slot = window * (i as u64) / SLIDE_SEGMENTS;
     }
+
+    if curve.windows(2).all(|w| w[0].0 <= w[1].0) {
+        let mut out = Vec::with_capacity(curve.len() + slide_ticks.len());
+        let mut ci = 0usize;
+        let mut si = 0usize;
+        let mut bend_cursor = 0usize;
+        let mut last_tick: Option<u64> = None;
+
+        while ci < curve.len() || si < slide_ticks.len() {
+            let tick = match (curve.get(ci), slide_ticks.get(si)) {
+                (Some(&(ct, _)), Some(&st)) => {
+                    if ct <= st {
+                        ci += 1;
+                        if ct == st {
+                            si += 1;
+                        }
+                        ct
+                    } else {
+                        si += 1;
+                        st
+                    }
+                }
+                (Some(&(ct, _)), None) => {
+                    ci += 1;
+                    ct
+                }
+                (None, Some(&st)) => {
+                    si += 1;
+                    st
+                }
+                (None, None) => break,
+            };
+            if last_tick == Some(tick) {
+                continue;
+            }
+            last_tick = Some(tick);
+
+            let bend = if curve.is_empty() || tick < curve[0].0 {
+                0.0
+            } else {
+                while bend_cursor < curve.len() && curve[bend_cursor].0 <= tick {
+                    bend_cursor += 1;
+                }
+                let prev = curve[bend_cursor - 1];
+                if bend_cursor < curve.len() {
+                    let next = curve[bend_cursor];
+                    let span = next.0 - prev.0;
+                    let t = if span == 0 {
+                        0.0
+                    } else {
+                        (tick - prev.0) as f32 / span as f32
+                    };
+                    f32::from(prev.1) + (f32::from(next.1) - f32::from(prev.1)) * t
+                } else {
+                    f32::from(prev.1)
+                }
+            };
+            let total = bend + slide_cents_at(note, slide, tick);
+            let cents = libm::roundf(total).clamp(f32::from(i16::MIN), f32::from(i16::MAX));
+            out.push((tick, cents as i16));
+        }
+        return out;
+    }
+
+    let mut ticks: Vec<u64> = Vec::with_capacity(curve.len() + slide_ticks.len());
+    ticks.extend(curve.iter().map(|&(tick, _)| tick));
+    ticks.extend_from_slice(&slide_ticks);
     ticks.sort_unstable();
     ticks.dedup();
     ticks
         .into_iter()
         .map(|tick| {
-            let total =
-                bend_cents_at(&note.pitch_bend_curve, tick) + slide_cents_at(note, slide, tick);
+            let total = bend_cents_at(curve, tick) + slide_cents_at(note, slide, tick);
             let cents = libm::roundf(total).clamp(f32::from(i16::MIN), f32::from(i16::MAX));
             (tick, cents as i16)
         })
@@ -512,8 +661,7 @@ pub fn control_change_skips(
             );
             continue;
         }
-        let notes = track_notes(project, track.id, &track.clips)?;
-        if notes.is_empty() {
+        if !track_has_audible_notes(project, track.id, &track.clips)? {
             summary.add(
                 ControlChangeSkipReason::NoAudibleNotes,
                 cc_able_point_count(track),
@@ -530,39 +678,60 @@ pub fn control_change_skips(
 
 /// ⭐ ADR-0015 D3/D4：一条音轨的 `TrackVolume` / `TrackPan` / `MidiCc` 泳道 ⇒ 待写出的 CC 事件。
 fn track_control_changes(track: &TrackV3, track_channel: u8) -> Vec<ExportControlChange> {
-    let mut events: Vec<ExportControlChange> = track
+    let total_points: usize = track
         .automation_lanes
         .values()
-        .filter(|lane| lane.read_enabled)
-        .flat_map(|lane| {
-            let (channel, controller, convert): (u8, u8, fn(f32) -> u8) = match lane.target {
-                AutomationTarget::TrackVolume { .. } => (
-                    track_channel,
-                    crate::import::CC_CHANNEL_VOLUME,
-                    decibels_to_cc7,
-                ),
-                AutomationTarget::TrackPan { .. } => {
-                    (track_channel, crate::import::CC_PAN, pan_to_cc10)
+        .filter(|lane| lane.read_enabled && cc_lane_controller(lane.target).is_some())
+        .map(|lane| lane.points.len())
+        .sum();
+    if total_points == 0 {
+        return Vec::new();
+    }
+    let mut events = Vec::with_capacity(total_points);
+    for lane in track.automation_lanes.values() {
+        if !lane.read_enabled || lane.points.is_empty() {
+            continue;
+        }
+        match lane.target {
+            AutomationTarget::TrackVolume { .. } => {
+                for point in lane.points.values() {
+                    events.push(ExportControlChange {
+                        tick: point.tick,
+                        channel: track_channel,
+                        controller: crate::import::CC_CHANNEL_VOLUME,
+                        value: decibels_to_cc7(point.value),
+                    });
                 }
-                AutomationTarget::MidiCc {
-                    controller,
-                    channel,
-                    ..
-                } => (channel.unwrap_or(track_channel), controller, cc_lane_value),
-                _ => return Vec::new(),
-            };
-            lane.points
-                .values()
-                .map(move |point| ExportControlChange {
-                    tick: point.tick,
-                    channel,
-                    controller,
-                    value: convert(point.value),
-                })
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    events.sort_by_key(|event| {
+            }
+            AutomationTarget::TrackPan { .. } => {
+                for point in lane.points.values() {
+                    events.push(ExportControlChange {
+                        tick: point.tick,
+                        channel: track_channel,
+                        controller: crate::import::CC_PAN,
+                        value: pan_to_cc10(point.value),
+                    });
+                }
+            }
+            AutomationTarget::MidiCc {
+                controller,
+                channel,
+                ..
+            } => {
+                let ch = channel.unwrap_or(track_channel);
+                for point in lane.points.values() {
+                    events.push(ExportControlChange {
+                        tick: point.tick,
+                        channel: ch,
+                        controller,
+                        value: cc_lane_value(point.value),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    events.sort_unstable_by_key(|event| {
         (
             event.tick,
             event.channel,
@@ -622,41 +791,21 @@ pub fn export_from_project(project: &YebanProjectV1) -> Result<MidiExport, MidiE
         if !track_is_audible(track.mute, track.solo, track.solo_safe, any_solo) {
             continue;
         }
-        let mut notes = track_notes(project, track.id, &track.clips)?;
+        let is_drum = track_is_drum(track);
+        let (notes, bend_range_semitones) = build_export_track_notes(
+            project,
+            track.id,
+            &track.clips,
+            is_drum,
+            fallback_channel,
+            &mut drum_channel_overrides,
+        )?;
         if notes.is_empty() && !track_has_midi_cc_lanes(track) {
             continue;
         }
-        let mut bend_range_semitones: u8 = 2;
-        for note in &mut notes {
-            if note.slide.is_some() {
-                note.pitch_bend_curve = slide_merged_bend_curve(note);
-            }
-            let max_cents = note
-                .pitch_bend_curve
-                .iter()
-                .map(|&(_, cents)| i32::from(cents).abs())
-                .max()
-                .unwrap_or(0);
-            let needed =
-                u8::try_from(((max_cents + 99) / 100).clamp(2, 24)).expect("钳过的范围在 u8 内");
-            bend_range_semitones = bend_range_semitones.max(needed);
-        }
-        if track_is_drum(track) {
-            for note in &mut notes {
-                if note.channel.is_some_and(|channel| channel != 9) {
-                    drum_channel_overrides += 1;
-                }
-                note.channel = Some(9);
-            }
-        }
-        for note in &mut notes {
-            if note.channel.is_none() {
-                note.channel = Some(fallback_channel);
-            }
-        }
         let channel = notes
-            .iter()
-            .find_map(|note| note.channel)
+            .first()
+            .and_then(|note| note.channel)
             .unwrap_or(fallback_channel);
         tracks.push(MidiExportTrack {
             name: track.name.clone(),
