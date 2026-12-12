@@ -25,7 +25,9 @@ import argparse
 import json
 import math
 import os
+import platform
 import shutil
+import socket
 import statistics
 import subprocess
 import sys
@@ -106,13 +108,28 @@ def floor_for(operation):
     return FLOORS_MS.get(operation, 0.0)
 
 
+def host_name():
+    """Windows 没有 `os.uname()`；用 socket 取主机名，两端同口径。"""
+    if hasattr(os, "uname"):
+        return os.uname().nodename
+    return socket.gethostname()
+
+
+def platform_machine():
+    if hasattr(os, "uname"):
+        return os.uname().machine
+    return platform.machine()
+
+
 def above_floor(value_ms, operation):
     """True only when the reading is above the absolute floor (noise guard)."""
     return value_ms is not None and value_ms >= floor_for(operation)
 
 
 def collect_once(scenario, workdir, out_path, iterations, profile, target_dir):
-    binary = Path(target_dir) / profile / "examples" / "latency_bench"
+    # Windows 上示例二进制带 `.exe`；Linux/macOS 不带（同一脚本两端可用）。
+    binary_name = "latency_bench.exe" if os.name == "nt" else "latency_bench"
+    binary = Path(target_dir) / profile / "examples" / binary_name
     if not binary.exists():
         raise RuntimeError(
             f"采集器不存在：{binary}；先运行 cargo build --profile {profile} "
@@ -265,11 +282,19 @@ def check_failures(scenario, runs):
                 raise RuntimeError(
                     f"场景 {scenario} `{key}` 失败浮出超过 100ms：{entry.get('surfaced_us')}µs"
                 )
+        # 断点续传语义（T-FIX-2016164）：网络中断保留 `.part` 是产品行为，
+        # 只校验「不落正式文件」并记录保留字节数（ISS-MXJE21MY-7C517F）。
+        download = item["download_interrupted"]
+        if download.get("no_final_file") is not True:
+            raise RuntimeError(
+                f"场景 {scenario} 第 {index + 1} 次运行断流下载落成了正式文件"
+            )
         failures.append(
             {
                 "read_failure_ms": us_to_ms(item["read_failure"]["surfaced_us"]),
                 "write_failure_ms": us_to_ms(item["write_failure"]["surfaced_us"]),
-                "download_interrupted_ms": us_to_ms(item["download_interrupted"]["surfaced_us"]),
+                "download_interrupted_ms": us_to_ms(download["surfaced_us"]),
+                "resume_kept_bytes": int(download.get("resume_kept_bytes") or 0),
             }
         )
     return {
@@ -278,7 +303,8 @@ def check_failures(scenario, runs):
         "write_failure_ms": median([f["write_failure_ms"] for f in failures]),
         "download_interrupted_ms": median([f["download_interrupted_ms"] for f in failures]),
         "display_within_100ms": True,
-        "no_partial_download": True,
+        "no_final_download": True,
+        "resume_kept_bytes": median([f["resume_kept_bytes"] for f in failures]),
     }
 
 
@@ -334,8 +360,8 @@ def run_all(args):
             "runs": args.runs,
             "iterations": args.iterations,
             "scenarios": args.scenarios,
-            "host": os.uname().nodename,
-            "platform": os.uname().machine,
+            "host": host_name(),
+            "platform": platform_machine(),
             "percentile": "nearest-rank (ceil(p/100*n), 1-indexed)",
             "multi_run": "per-run percentile then median of run statistics; worst_run_max keeps the worst max",
             "raw_dir": str(Path(args.raw_dir).relative_to(ROOT)) if Path(args.raw_dir).is_relative_to(ROOT) else str(args.raw_dir),
