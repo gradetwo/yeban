@@ -67,7 +67,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 <p>导出回执给出实测读数：帧数、真峰值与限制器的工作量，以及输出位置。这些
 数字来自实际渲染，不是从输入框抄回来的；限制器开没开、有没有削波，看回执
 而不是凭感觉。
-注意：真峰值与限制器读数只在 GUI 回执里有；命令行 <code>exported-wav:</code> 一行没有这两项。</p>
+注意：默认的 <code>exported-wav:</code> 一行不含真峰值与限制器读数；给了响度目标时会另打一行 <code>loudness:</code>（其中带 <code>truePeak=</code>），加 <code>--debug</code> 或 <code>--log-file</code> 还会给出限制器压过的样本数等明细。图形界面回执里这两项始终都在。</p>
 <h3>元数据、BEXT 与默认文件名</h3>
 <p>图形界面接受七种输出后缀：<code>.wav</code>、<code>.wave</code>、<code>.rf64</code>、<code>.bw64</code>、<code>.flac</code>、<code>.mp3</code>、<code>.ogg</code>；其中 <code>.wave</code> 是 WAV 的别名、<code>.rf64</code> 是 RF64/BW64 家族的别名。MCP 的 <code>yeban_render_master</code> 只接受五种格式名（<code>wav</code>、<code>rf64</code>、<code>bw64</code>、<code>mp3</code>、<code>ogg</code>），没有 <code>flac</code> 与 <code>wave</code>。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。</p>
 <p><strong>工程元数据字段去向</strong></p>
@@ -82,7 +82,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 <p>导出预设只在命令行上：图形界面没有导出预设管理器，也没有地方保存一套「响度 + 母带」参数复用；界面里的「文件 <span class="math-inline">→</span> 原生预制库...」管的是音色与效果预制，不是导出。</p>
 <h3>响度目标、真峰值上限与母带削波段</h3>
 <p>给 <code>--export-wav</code> 配上这三个开关，就等于套用一份导出预设（与 MCP 的 <code>render_master</code> 同口径）：</p>
-<ul><li><code>--loudness-target &lt;lufs&gt;</code>：响度归一化目标，取值 <span class="math-inline">-70</span> 到 <span class="math-inline">0</span>；渲染后施加增益达到目标，偏离超过 <span class="math-inline">0.5</span> LU 时响亮失败且不写文件；不给就不归一化。</li><li><code>--true-peak-ceiling &lt;dbtp&gt;</code>：真峰值上限，必须 <span class="math-inline">≤ 0</span>；上限赢时减小增益（目标没达到是预期，回执如实报告）。只给上限不给目标时只做上限，不抬响度。</li><li><code>--mastering-clipper &lt;spec&gt;</code>：母带削波段，逗号分隔的 <code>driveDb</code>（0–24）、<code>ceilingDb</code>（<span class="math-inline">-6</span>–0）、<code>kneeDb</code>（0–6）、<code>mix</code>（0–1）、<code>oversample</code>（1/2/4/8）；缺省子键取默认值（drive 6、ceiling <span class="math-inline">-1</span>、knee 3、mix 1、x4）。<code>mix</code> 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，回执里的 <code>reachableIntegratedLufs</code> 给出当前参数的可达上限。本开关必须与 <code>--loudness-target</code> 同给（削波段排在响度增益之前）。</p>
+<ul><li><code>--loudness-target &lt;lufs&gt;</code>：响度归一化目标，取值 <span class="math-inline">-70</span> 到 <span class="math-inline">0</span>；渲染后施加增益达到目标，偏离超过 <span class="math-inline">0.5</span> LU 时响亮失败且不写文件；不给就不归一化。</li><li><code>--true-peak-ceiling &lt;dbtp&gt;</code>：真峰值上限，必须 <span class="math-inline">≤ 0</span>；上限赢时减小增益（目标没达到是预期，回执如实报告）。只给上限不给目标时只做上限，不抬响度。</li><li><code>--mastering-clipper &lt;spec&gt;</code>：母带削波段，逗号分隔的 <code>driveDb</code>（0–24）、<code>ceilingDb</code>（<span class="math-inline">-6</span>–0）、<code>kneeDb</code>（0–6）、<code>mix</code>（0–1）、<code>oversample</code>（1/2/4/8）；缺省子键取默认值（drive 6、ceiling <span class="math-inline">-1</span>、knee 3、mix 1、x4）。<code>mix</code> 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，MCP <code>render_master</code> 在 <code>data.loudness.reachableIntegratedLufs</code>（同处 <code>reachability</code> 说明原因与办法）给出当前参数的可达上限；命令行 WAV 回执没有这个字段。本开关必须与 <code>--loudness-target</code> 同给（削波段排在响度增益之前）。</p>
 <p>注意：没有响度预设选择入口，只能传数值目标；MCP 真峰值上限固定 <span class="math-inline">-1.0</span> dBTP，只有 CLI <code>--true-peak-ceiling</code> 可单独设上限。</li></ul>
 <p>全曲概览的 LUFS 曲线是逐小节的瞬时（400 ms）最大值，不是积分曲线，也不是短时曲线，不得当作整曲积分响度来读。</p>
 <h3>批量导出：一次调用跑完多个输出</h3>
@@ -138,7 +138,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 固定默认目录打开，你也可以另选文件夹。取消选择器会静默取消导出——不写盘，
 也不报错。分轨没有格式/位深/采样率选项对话框（与整轨混音 WAV 导出不同）；
 参数只存在于 CLI/MCP 路径（<code>--export-stems</code>、<code>--stems-track-ids</code>、
-<code>trackIds</code>、<code>dryRun</code>）。</p>
+<code>trackIds</code>、<code>dryRun</code>、<code>includeBuses</code>）。</p>
 <p>没有文件夹选择器可用时（无头构建与 MCP 驱动的运行），导出回退到固定目录。MCP 工具 <code>yeban_export_stems</code> 不用这个回退：缺 <code>outDir</code> 时响亮拒绝并报错。</p>
 <p>固定目录是：</p>
 <ul><li>有 <code>USERPROFILE</code> 的 Windows：
@@ -226,7 +226,7 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
  （<code>.als</code>）。产物是「Ableton 风格」，仓库内没有参考 <code>.als</code>，
  因此不声称能被 Live 11/12 打开。</li><li><code>--import-logic &lt;bundle&gt; --save-as &lt;out.yeban&gt;</code>：把 Logic 工程
  导入成 <code>.yeban</code>，必须显式给落点。没有摆放事件的区域会按
- provisional 轮转，损失表会列出；不要把这类区域当成精确定位。</li></ul>
+ 暂定顺序轮转（provisional），损失表会列出；不要把这类区域当成精确定位。</li></ul>
 <p>需要这些实验特性时，按仓库构建说明重新编译。三个非默认特性名分别是：</p>
 <ul><li><code>experimental-logic-export</code></li><li><code>experimental-als-export</code></li><li><code>experimental-logic-import</code></li></ul>
 <p>日常交换优先用 MIDI 与 <code>.yeban</code>，别把实验导出当成稳定格式。</p>
@@ -234,8 +234,9 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 <p><code>.yeban</code> 本身就是打包格式：轨道、片段、音符、设备链与所用素材都在一个
 容器里，保存是原子写入（见第 2 章）。因此「分享工程」就是发这一个 <code>.yeban</code> 文件——素材已按内容哈希内嵌在容器里，换机器打开不会变成无声；保存时缺素材分两类：音频片段引用的资产缺失（不在资产索引或字节缺失）会拒绝保存并列出缺失的哈希；采样器 SFZ/触发样本缺失则保存继续落盘，缺失记入保存回执 <code>missingSamples</code>（轨道、绑定、样本键、原因），且保存时按当前采样器绑定重收集样本、不再被引用的旧内嵌样本条目被剪枝。内嵌用户预制收集失败（引用预制缺副本或超 64 KiB）同样拒绝保存。</p>
 <p>归档实际写入五类条目：<code>project.json</code>、<code>history.dag</code>（撤销链）、<code>proposals.json</code>（未合并提案）、<code>assets/</code> 资产池与 <code>presets/user/</code> 内嵌用户预制。归档保留资产池（含当前未引用的池内字节），本版本没有工程级未用资产清理入口；另存为模板才按引用剪枝。容器上限：单条目 2 GB、全归档 8 GB、膨胀比 100:1、条目数 4096，内嵌用户预制单件上限 64 KiB；超限时拒绝保存或装载。</p>
-<p>「诊断 <span class="math-inline">→</span> 导出工程诊断报告包」导出的是排障用的诊断包，不是作品音频；作品
+<p>「诊断 <span class="math-inline">→</span> 导出工程诊断报告包（不含工程，默认）」导出的是排障用的诊断包，不是作品音频；作品
 有问题要找人看时附上它。</p>
+<p>需要连工程文档一起交给别人时，用同一菜单的第二项「导出工程诊断报告包（含工程文档 JSON）」，它会把工程文档 JSON 一并打进包里；默认那一项不含工程。</p>
 <h2>决策对比：整轨 WAV、Stems 与工程归档</h2>
 <p>同一个作品有三种出口：一份能听的、一组能改的、一个能回到现场的。先问对方下一步要做什么，再选出口。</p>
 <table><caption>整轨、Stems 与工程归档</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>整轨 WAV</td><td>一份文件就能听、能发；交付与试听最直接。</td><td>不能分轨修改；母带/混音接手时要从头处理。</td><td>常见于最终交付与试听；依据是 WAV mixdown 的交付地位。</td><td>“文件 <span class="math-inline">→</span> 导出音频 (WAV)...” ；核对帧数、真峰值与输出位置。</td></tr><tr><td>分轨 Stems</td><td>每条能出信号的轨单独一份（源节点轨 + 有内容的总线/分组轨（AuxReturn 缺省跳过）；主总线/空轨/无通路轨跳过）；混音、母带与协作方能改。</td><td>文件多、体积大；要核对 manifest 与跳过计数。</td><td>常见于混音/母带交接；依据是 stems 的协作流程。</td><td>“文件 <span class="math-inline">→</span> 导出分轨 (Stems)...” ；读回执与 stems-manifest.json。</td></tr><tr><td>工程归档</td><td>保留工程、路由与设备状态；可回改、可复查。</td><td>体积最大、版本敏感；对方需要同版本夜半。</td><td>常见于制作归档与交接；依据是 project archive 的可恢复性。</td><td>“文件 <span class="math-inline">→</span> 保存工程/另存为” ；连同素材与版本说明一起交付。</td></tr></tbody></table>
@@ -249,6 +250,17 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 <table><caption>MIDI、Logic 与 ALS</caption><thead><tr><th><strong>做法</strong></th><th><strong>优势</strong></th><th><strong>代价 / 局限</strong></th><th><strong>业界偏好与依据</strong></th><th><strong>夜半入口</strong></th></tr></thead><tbody><tr><td>MIDI</td><td>通用、可编辑音符与鼓点；几乎任何 DAW 都能收。</td><td>不携带音频、插件与设备状态；phonemes、probability / ratchet、loop_config 不导出。</td><td>常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。</td><td>“文件 <span class="math-inline">→</span> 导出 MIDI”；核对轨道映射与鼓点。</td></tr><tr><td>Logic 工程</td><td>保留 Logic 的编曲与插件状态；Apple 生态协作方便。</td><td>专有格式、实验特性；对方需要 Logic，版本差异要核。</td><td>常见于 Logic 用户之间的交接；依据是 DAW 原生工程的协作习惯。</td><td>CLI 实验特性 –export-logic；GUI 入口以本版为准，未编译时响亮说明。</td></tr><tr><td>ALS</td><td>保留 Ableton Live 的会话与设备；电子协作方便。</td><td>专有格式、实验特性；版本与插件依赖强。</td><td>常见于 Ableton 用户之间的交接；依据是 Live 原生工程的协作习惯。</td><td>CLI 实验特性 –export-als；GUI 入口以本版为准，未编译时响亮说明。</td></tr></tbody></table>
 <p><strong>取舍结论：</strong>只要音符与鼓点就交 MIDI；要保留编曲与设备才交 Logic/ALS。两者都是实验特性，先确认对方的 DAW 与版本。</p>
 <p>导出只有音频与工程交换格式：没有视频容器、视频编码或帧率选项，导出不出视频文件。命令行 <code>--wav-frames</code> 里的 frames 指音频采样帧（渲染长度），与视频帧同名不同义，不要按帧率换算。</p>
+<h2>歌词时间轴与播放标记</h2>
+<h3>歌词时间轴与 LRC 导出</h3>
+<p>歌词时间轴挂在工程上（<code>project.lyrics</code>）：每一行是「起始 tick + 文本」。文本为空的行非法（<code>LyricTextEmpty</code>），起始 tick 必须严格升序（<code>LyricStartNotAscending</code>），时间基准是 960 PPQ。命令行用 <code>--export-lyrics &lt;path.lrc&gt;</code> 导出 LRC：头部写 <code>[ti:]</code>、<code>[ar:]</code>、<code>[by:Yeban]</code>、<code>[length:]</code>、<code>[offset:0]</code>，时间戳精确到厘秒并四舍五入；没有歌词的工程只写头部标签，回执里 <code>lines=0</code>。文件原子落盘，不需要显示器。</p>
+<p>歌词还经三条通道出入：MIDI 导出把音符的音节写成 <code>FF 05</code> 歌词元事件；MusicXML 导入把歌词收进 <code>plan.lyrics</code>；SVS 合成读 <code>score.notes[].lyric</code>，空串或 <code>&#x27;&lt;SP&gt;&#x27;</code> 表示休止。</p>
+<h3>播放标记</h3>
+<p>播放标记（<code>PlaybackMarker</code>：位置 tick + 可选名称）存在工程里，随工程保存。走带条的标记带提供添加、跳到上一个/下一个、从列表跳到指定标记、重命名与删除；每个动作都是一步撤销（模型侧是 <code>AddPlaybackMarker</code> / <code>DeletePlaybackMarker</code> / <code>RenamePlaybackMarker</code>）。第 1 章「编曲区概览」提到的「段落标记」就是它们。</p>
+<h2>MusicXML：与记谱软件交换</h2>
+<h3>导入 MusicXML</h3>
+<p>导入 MusicXML 的落点回退链见本章前文的 MusicXML 导入小节；MCP 工具为 <code>yeban_import_musicxml</code>。</p>
+<h3>导出 MusicXML</h3>
+<p>命令行用 <code>--export-musicxml &lt;path&gt;</code>，或 MCP 工具 <code>yeban_export_musicxml</code>（不给 <code>path</code> 时内联回传 XML，给了就原子落盘，回执报 <code>path</code>/<code>bytes</code>/<code>sha256</code>）。规则：每条可闻且有音符的 MIDI 轨一个 part，960 PPQ，速度与拍号落在 tick 0，<code>tempo_map</code> 与 <code>time_signature_map</code> 逐 tick 写出；静音的摆放、音频轨与主总线跳过并计数；循环只导第一遍；目标已存在时拒绝覆盖而不是覆盖；落盘是原子的。MusicXML 导出没有菜单项，只能在命令行或 MCP 里用。</p>
 <h2>帮助主题映射</h2>
 <p><strong>歌词与标记的交换口径</strong> 歌词不是轨道，而是工程顶层 <code>lyrics</code> 时间轴（每行 <code>start_tick</code> 加文本，起始 tick 严格升序）；写入只有 MCP <code>setLyrics</code> 整表替换（<code>lines</code> 与 <code>lrcText</code> 恰好二选一），图形界面无歌词轨编辑与跟唱显示，命令行只有 <code>--export-lyrics</code> 导出 LRC、无 LRC 导入。LRC 导出汇聚时间轴行与音符 <code>syllable</code>：同摆放相邻音节间隔不超过 1 拍合成一行、静音摆放跳过、循环拷贝展开、同 tick 以时间轴行为准；导入 MIDI 歌词（FF 05）贴回音符 <code>syllable</code>、不进顶层时间轴。标记方面，导出 SMF 的 FF 06 marker 只来自段落（空名段落跳过、同 tick 只留首个），通用播放标记不进 SMF、导出即丢失；导入 FF 06 落成段落区间（同 tick 后者胜、非 UTF-8 或零长计入 dropped），不恢复播放标记。</p>
 <table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>导出整轨混音 / 对话框参数</td><td><code>export-wav-dialog</code></td></tr><tr><td>读懂导出回执</td><td><code>export-wav-receipt</code></td></tr><tr><td>什么时候用分轨</td><td><code>export-stems-purpose</code></td></tr><tr><td>核对回执，别只看「完成」</td><td><code>export-stems-receipt</code></td></tr><tr><td>工程打包与归档</td><td><code>export-project-archive</code></td></tr><tr><td>MIDI：标准 SMF 的进出</td><td><code>export-midi-import</code></td></tr><tr><td>实验性的 Logic 与 ALS 导出</td><td><code>export-logic-als</code></td></tr></tbody></table>

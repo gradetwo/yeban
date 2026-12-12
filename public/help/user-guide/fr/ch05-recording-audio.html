@@ -121,6 +121,7 @@ directement au moteur et sont audibles. Le bouton « Entrée MIDI (matériel) »
 des modules fait une capture séparée de 3 secondes par défaut, durée configurable par la variable d&#x27;environnement <code>YEBAN_UI_MIDI_IN_SECONDS</code> (jusqu&#x27;à 600 secondes), et écrit les notes appariées sur la
 première piste hors bus principal contenant un clip MIDI ; en l’absence d’une telle piste,
 l’opération échoue bruyamment en indiquant la raison.</p>
+<p>La ligne d’état de la boîte indique l’état courant, et la liste des ports marque le périphérique connecté d’une coche. « Rafraîchir les périphériques » réénumère les ports ; si le périphérique connecté disparaît, ou si son nom cesse d’être unique, l’application le déconnecte et demande d’en choisir un autre. Les événements en direct vont à la piste MIDI sélectionnée à ce moment-là ; si aucune piste MIDI n’est sélectionnée, ils sont ignorés. Si la compilation n’inclut pas la fonctionnalité <code>midi-input</code>, l’ouverture de la boîte affiche l’erreur de fonctionnalité désactivée au lieu de la liste des ports.</p>
 <p>Backends de plateforme : l’entrée MIDI physique est fournie par la bibliothèque
 <code>midir</code>. Sous Windows, elle utilise le backend Windows par défaut de midir, sous
 macOS CoreMIDI, sous Linux ALSA ; un périphérique doit être visible par le système

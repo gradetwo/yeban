@@ -128,7 +128,8 @@ can refresh and select a physical MIDI input port. Selecting a port connects imm
 the device name is remembered and restored on the next launch. Disable MIDI Input
 disconnects it. While connected, events are sent to the engine as they arrive and can be
 heard directly. The MIDI Input (Hardware) button in the module rail performs a separate
-3-second capture and writes the paired notes to the first non-master track that contains a MIDI clip; if no such track exists, the capture fails loudly and states the reason.</p>
+3-second capture (the duration can be changed with the <code>YEBAN_UI_MIDI_IN_SECONDS</code> environment variable, up to 600 seconds) and writes the paired notes to the first non-master track that contains a MIDI clip; if no such track exists, the capture fails loudly and states the reason.</p>
+<p>The dialog&#x27;s status line shows the current state, and the port list marks the connected device with a check mark. “Refresh devices” re-enumerates the ports; if the connected device disappears, or its name stops being unique, the application disconnects it and asks you to choose another. Live events go to the currently selected MIDI track; when no MIDI track is selected they are dropped. If the build lacks the <code>midi-input</code> feature, opening the dialog shows the feature-not-enabled error instead of the port list.</p>
 <p>Platform backends: physical MIDI input is provided by the <code>midir</code> library. On
 Windows it uses midir&#x27;s default Windows backend, on macOS CoreMIDI, on Linux ALSA; a
 device must be visible to the operating system before it can appear in the port list.</p>
