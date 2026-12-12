@@ -511,6 +511,8 @@ ALS & 保留 Ableton Live 的会话与设备；电子协作方便。 & 专有格
 
 \section{帮助主题映射}
 
+\paragraph{歌词与标记的交换口径} 歌词不是轨道，而是工程顶层 \texttt{lyrics} 时间轴（每行 \texttt{start\_tick} 加文本，起始 tick 严格升序）；写入只有 MCP \texttt{setLyrics} 整表替换（\texttt{lines} 与 \texttt{lrcText} 恰好二选一），图形界面无歌词轨编辑与跟唱显示，命令行只有 \texttt{--export-lyrics} 导出 LRC、无 LRC 导入。LRC 导出汇聚时间轴行与音符 \texttt{syllable}：同摆放相邻音节间隔不超过 1 拍合成一行、静音摆放跳过、循环拷贝展开、同 tick 以时间轴行为准；导入 MIDI 歌词（FF 05）贴回音符 \texttt{syllable}、不进顶层时间轴。标记方面，导出 SMF 的 FF 06 marker 只来自段落（空名段落跳过、同 tick 只留首个），通用播放标记不进 SMF、导出即丢失；导入 FF 06 落成段落区间（同 tick 后者胜、非 UTF-8 或零长计入 dropped），不恢复播放标记。
+
 \begin{table}[htbp]
 \centering
 \caption{本章小节 $\to$ 帮助主题（应用外）}

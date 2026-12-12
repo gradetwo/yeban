@@ -543,6 +543,8 @@ ALS & Keeps Ableton Live session and devices; convenient for electronic collabor
 
 \section{Help Topic Mapping}
 
+\paragraph{Lyrics and marker exchange rules} Lyrics are not a track but a top-level project \texttt{lyrics} timeline (each line a \texttt{start\_tick} plus text, start ticks strictly ascending); the only write path is MCP \texttt{setLyrics} whole-table replacement (exactly one of \texttt{lines} or \texttt{lrcText}), the GUI has no lyric-track editing or sing-along display, and the CLI only exports LRC via \texttt{--export-lyrics}---there is no LRC import. LRC export merges timeline lines with note \texttt{syllable} values: adjacent syllables in the same placement at most 1 beat apart join into one line, muted placements are skipped, loop copies are expanded, and at the same tick the timeline line wins; imported MIDI lyrics (FF 05) attach back to note \texttt{syllable} values and do not enter the top-level timeline. For markers, exported SMF FF 06 markers come only from sections (empty-named sections skipped, only the first kept per tick); general playback markers do not enter the SMF and are lost on export. Imported FF 06 markers become section ranges (later one wins per tick; non-UTF-8 or zero-length counted as dropped) and do not restore playback markers.
+
 \begin{table}[htbp]
 \centering
 \caption{Sections of this chapter $\to$ in-app help anchors}
