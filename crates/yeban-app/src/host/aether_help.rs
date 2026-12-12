@@ -333,6 +333,12 @@ pub fn wire_aether_callbacks(ui: &MainWindow) {
         }
     });
 
+    // T-FIX-2016697：走带栏点击热切换只问这一处（六档循环的唯一实现）。
+    ui.on_next_buffer_samples(|current| {
+        let current = u32::try_from(current).unwrap_or_default();
+        i32::try_from(crate::settings::next_audio_buffer_size(current)).unwrap_or(64)
+    });
+
     ui.on_hot_swap_buffer_size({
         let w = weak.clone();
         move |samples| {

@@ -176,6 +176,25 @@ Puffermillisekunden. Puffergrößen gibt es in genau sechs Stufen: 64, 128, 256,
 Die Plugin-Latenzkompensation liefert vier Werte über MCP stage 29:
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+\small
+\caption{Die sechs Audiopuffer-Stufen: Einstellungen und der Umschaltzyklus in der Transportleiste nutzen dieselben sechs Werte}
+\label{tab:ch11-buffer}
+\begin{tabular}{@{}rrp{0.46\linewidth}@{}}
+\toprule
+Stufe (Frames) & Nominale Latenz bei 48\,kHz & Wann sie passt \\
+\midrule
+64 & ca. 1,3\,ms & Engstes Monitoring; auf schwachen Rechnern zuerst Aussetzer \\
+128 & ca. 2,7\,ms & Standard: Balance aus Latenz und Stabilität \\
+256 & ca. 5,3\,ms & Erster Schritt zurück, wenn Plugins die CPU fressen \\
+512 & ca. 10,7\,ms & Sichere Stufe für Echtzeit-Wiedergabe großer Projekte \\
+1024 & ca. 21,3\,ms & Nur zum Abhören beim Mischen, nicht fürs Recording-Monitoring \\
+2048 & ca. 42,7\,ms & Letzter Ausweg bei Geräte-Jitter oder voller CPU \\
+\bottomrule
+Die Frame-Zahlen in Tabelle~\ref{tab:ch11-buffer} sind \textbf{Gerätepuffer-Frames} (die mit dem geöffneten Gerät ausgehandelte
+Blockgröße). Der Motor rendert diesen Block nicht am Stück: \texttt{process\_quantum} in \texttt{yeban-engine/src/rt.rs} teilt die
+Arbeit ausdrücklich in 128-Frame-Quanten, deshalb kollidiert die 2048er-Stufe nicht mit der AudioBlock-Obergrenze
+\texttt{MAX\_BLOCK\_FRAMES} (1024 Frames). Das eine ist die Zahl der Frames, die das Gerät auf einmal liefert, das andere begrenzt
+einen Motor-Render: zwei verschiedene Ebenen, also die 2048er-Stufe nicht streichen, nur um 1024 zu „treffen``.
 
 Die Schaltfläche für die Parallel-Threads im Panel wechselt durch sechs Stufen: Automatisch, Ein Thread, 1 Kern, 2 Kerne, 4 Kerne und 8 Kerne; Standard ist Automatisch, wobei die Engine nach der Kernzahl der Maschine entscheidet. Die Auswahl wird als \texttt{audio\_parallel\_workers} gespeichert und sofort an die Engine übergeben, ohne Neustart. Höhere Stufen lassen das Rendern vieler Spuren mehr Kerne nutzen, knacksen bei kleinen Puffern aber auch leichter durch Scheduling-Jitter; bei Knacksen eine Stufe herunter oder zurück auf Automatisch, ebenso wenn die CPU-Last zu hoch ist und der Puffer nicht weiter wachsen kann. Durch Bearbeiten von \texttt{settings.json} lassen sich Werte schreiben, die das Panel nicht erreicht (zum Beispiel 3 Kerne; akzeptierter Bereich 0--64), und die Beschriftung zeigt diese Kernzahl dann unverändert; ein Klick auf die Schaltfläche führt von dort zurück zur Ein-Thread-Stufe.
 

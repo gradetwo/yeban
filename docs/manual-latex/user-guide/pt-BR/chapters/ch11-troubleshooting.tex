@@ -182,6 +182,31 @@ O botão de threads paralelas do painel percorre seis ajustes: Automático, Thre
 
 O tamanho de buffer vem em dois conjuntos de níveis diferentes; não os confunda: o seletor do painel tem seis níveis, 64/128/256/512/1024/2048 frames, enquanto clicar na leitura de buffer na barra de transporte alterna a quente entre apenas quatro, em ciclo 64 $\to$ 128 $\to$ 512 $\to$ 2048 $\to$ 64. Se você escolher primeiro 256 ou 1024 no painel e depois clicar na leitura do transporte, o primeiro clique volta direto para 64 em vez de avançar ao próximo nível.
 
+\begin{table}[htbp]
+\centering
+\small
+\caption{Os seis níveis de buffer de áudio: o painel de ajustes e o ciclo do botão da barra de transporte usam os mesmos seis valores}
+\label{tab:ch11-buffer}
+\begin{tabular}{@{}rrp{0.46\linewidth}@{}}
+\toprule
+Nível (quadros) & Latência nominal a 48\,kHz & Quando usar \\
+\midrule
+64 & cerca de 1,3\,ms & Monitoração mais justa; o primeiro a estalar em máquina fraca \\
+128 & cerca de 2,7\,ms & Padrão: equilíbrio entre latência e estabilidade \\
+256 & cerca de 5,3\,ms & Primeiro recuo quando os plug-ins pesam na CPU \\
+512 & cerca de 10,7\,ms & Nível seguro para reproduzir projetos grandes em tempo real \\
+1024 & cerca de 21,3\,ms & Só para ouvir na mixagem, não para monitorar gravação \\
+2048 & cerca de 42,7\,ms & Último recurso quando o dispositivo oscila ou a CPU satura \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As contagens de quadros da tabela~\ref{tab:ch11-buffer} são \textbf{quadros de buffer do dispositivo} (o tamanho de bloco negociado
+com o dispositivo aberto). O motor não renderiza esse bloco de uma vez: \texttt{process\_quantum} em
+\texttt{yeban-engine/src/rt.rs} divide o trabalho explicitamente em quanta de 128 quadros, então o nível 2048 não conflita com o
+teto de AudioBlock \texttt{MAX\_BLOCK\_FRAMES} (1024 quadros). Um é quantos quadros o dispositivo entrega de cada vez, o outro limita
+um render do motor: são camadas diferentes, portanto não remova o nível 2048 só para ``alinhar'' com 1024.
+
 \subsection{Sem dispositivo de saída disponível}
 
 Quando o app não encontra nenhum dispositivo de saída de áudio utilizável (por exemplo porque está ocupado por outro programa, desconectado ou seu driver não está pronto), a reprodução fica em silêncio e o app avisa «Sem dispositivo de saída de áudio disponível (possivelmente ocupado por outro programa) — a reprodução ficará em silêncio; editar, renderizar e exportar não são afetados». Isso é uma degradação do ambiente, não um projeto danificado: editar, renderizar e exportar continuam funcionando. Verifique primeiro se o dispositivo está conectado e se nenhum outro programa o ocupa; depois escolha outro dispositivo em Configurações $\to$ Áudio ou use «Atualizar dispositivos» para enumerar novamente. Nota: as mensagens citadas nesta subseção são mostradas atualmente em chinês, independentemente do idioma da interface; o português aqui traduz o seu conteúdo.

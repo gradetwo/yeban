@@ -183,6 +183,25 @@ au nombre de six : 64, 128, 256, 512, 1024, 2048 trames.
 La compensation de latence des greffons expose quatre lectures via MCP stage 29 :
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+\small
+\caption{Les six paliers de tampon audio : le panneau de réglages et le cycle du bouton de la barre de transport utilisent les mêmes six valeurs}
+\label{tab:ch11-buffer}
+\begin{tabular}{@{}rrp{0.46\linewidth}@{}}
+\toprule
+Palier (trames) & Latence nominale à 48\,kHz & Quand l'utiliser \\
+\midrule
+64 & env. 1,3\,ms & Retour le plus réactif ; premier à craquer sur une machine faible \\
+128 & env. 2,7\,ms & Palier par défaut : équilibre latence / stabilité \\
+256 & env. 5,3\,ms & Premier repli quand les plug-ins chargent le CPU \\
+512 & env. 10,7\,ms & Palier sûr pour la lecture temps réel de gros projets \\
+1024 & env. 21,3\,ms & Réservé au mixage, pas au retour pendant l'enregistrement \\
+2048 & env. 42,7\,ms & Dernier recours si l'appareil tremble ou le CPU sature \\
+\bottomrule
+Les nombres de trames du tableau~\ref{tab:ch11-buffer} sont des \textbf{trames de tampon côté appareil} (la taille de bloc négociée
+avec l'appareil ouvert). Le moteur ne rend pas ce bloc d'un seul coup : \texttt{process\_quantum} dans
+\texttt{yeban-engine/src/rt.rs} découpe explicitement le travail en quanta de 128 trames ; le palier 2048 n'entre donc pas en conflit
+avec le plafond d'AudioBlock \texttt{MAX\_BLOCK\_FRAMES} (1024 trames). L'un est le nombre de trames livrées par l'appareil, l'autre
+borne un rendu du moteur : deux couches différentes, donc ne supprimez pas le palier 2048 pour « aligner » 1024.
 
 Le bouton des fils parallèles du panneau parcourt six réglages : Automatique, Monofil, 1 cœur, 2 cœurs, 4 cœurs et 8 cœurs ; le réglage par défaut est Automatique, le moteur décidant selon le nombre de cœurs de la machine. Le choix est enregistré comme \texttt{audio\_parallel\_workers} et transmis immédiatement au moteur, sans redémarrage. Les réglages élevés laissent le rendu multipiste utiliser plus de cœurs, mais avec de petits tampons ils craquent aussi plus facilement à cause de la gigue d'ordonnancement ; en cas de craquements, descendez d'un cran ou revenez à Automatique, et faites de même si la charge CPU est trop élevée et que le tampon ne peut plus grandir. En modifiant \texttt{settings.json} à la main, on peut écrire des valeurs que le panneau n'atteint pas (par exemple 3 cœurs ; plage acceptée 0--64), et l'étiquette affiche alors ce nombre de cœurs tel quel ; cliquer le bouton depuis là revient au réglage monofil.
 

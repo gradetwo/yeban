@@ -326,6 +326,7 @@ export component MainWindow inherits Window {
     callback control-room-toggle-mono();
     callback control-room-toggle-side();
     callback hot-swap-buffer-size(int);
+    callback next-buffer-samples(int) -> int;
     callback trigger-shortcut(string, KeyEvent) -> bool;
     callback track-header-keyboard-focus(int);
     in-out property <int> track-rename-request-serial: 0;
@@ -2178,6 +2179,9 @@ export component MainWindow inherits Window {
                 hot-swap-buffer(smp) => {
                     root.buffer-samples = smp;
                     root.hot-swap-buffer-size(smp);
+                }
+                next-buffer-samples(smp) => {
+                    return root.next-buffer-samples(smp);
                 }
                 select-persona(p) => {
                     Theme.persona = p;

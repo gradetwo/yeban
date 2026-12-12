@@ -526,7 +526,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("export-wav-browse-button", Button, "浏览输出路径（原生保存对话框，只填框不导出）"),
                 ("export-wav-format-wav", Button, "WAV"),
                 ("export-wav-format-bw64", Button, "BW64"),
-                ("export-wav-sample-rate-input", Combobox, "采样率（auto / 44100 / 48000 / 96000）"),
+                ("export-wav-sample-rate-input", Combobox, "采样率（auto / 44100 / 48000 / 88200 / 96000 / 192000）"),
                 ("export-wav-bit-depth-input", Combobox, "位深（16 / 24 / 32f）"),
                 ("export-wav-seconds-input", TextInput, "导出时长（秒，留空用后端默认）"),
                 ("export-wav-limiter-switch", Switch, "母线限制器（仅本次导出，不进工程）"),
@@ -2946,5 +2946,37 @@ mod tests {
                  accessible-label in transport_bar.slint"
             );
         }
+    }
+
+    /// T-FIX-2016697 判据②：导出对话框的采样率组合框在元素注册表里的标签必须点满
+    /// 对话框实际提供的六项（auto + 五档固定率），且与 `export_wav_dialog.slint`
+    /// 的 `sample-rate-options` 同源 —— 漏一档即红。
+    #[test]
+    fn export_sample_rate_label_lists_every_dialog_option() {
+        let dialog = include_str!("../ui/dialogs/export_wav_dialog.slint");
+        let options_line = dialog
+            .lines()
+            .find(|line| line.contains("sample-rate-options"))
+            .expect("导出对话框必须声明 sample-rate-options");
+        let registry = ElementRegistry::demo();
+        let entry = registry
+            .get("export-wav-sample-rate-input")
+            .expect("注册表必须登记导出采样率组合框");
+        for option in ["auto", "44100", "48000", "88200", "96000", "192000"] {
+            assert!(
+                options_line.contains(&format!("\"{option}\"")),
+                "对话框选项缺 {option}: {options_line}"
+            );
+            assert!(
+                entry.label.contains(option),
+                "注册表标签缺 {option}: {}",
+                entry.label
+            );
+        }
+        assert!(
+            entry.label.contains("88200") && entry.label.contains("192000"),
+            "旧标签漏掉的 88200 / 192000 必须补齐: {}",
+            entry.label
+        );
     }
 }

@@ -182,6 +182,31 @@ El botón de hilos paralelos del panel recorre seis ajustes: Automático, Un sol
 
 El tamaño de búfer viene en dos conjuntos de escalones distintos; no los confundas: el selector del panel tiene seis escalones, 64/128/256/512/1024/2048 frames, mientras que pulsar la lectura de búfer en la barra de transporte cambia en caliente solo entre cuatro, en ciclo 64 $\to$ 128 $\to$ 512 $\to$ 2048 $\to$ 64. Si primero eliges 256 o 1024 en el panel y luego pulsas la lectura del transporte, el primer clic vuelve directamente a 64 en lugar de avanzar al siguiente escalón.
 
+\begin{table}[htbp]
+\centering
+\small
+\caption{Los seis niveles de búfer de audio: el panel de ajustes y el ciclo del botón de la barra de transporte usan los mismos seis valores}
+\label{tab:ch11-buffer}
+\begin{tabular}{@{}rrp{0.46\linewidth}@{}}
+\toprule
+Nivel (tramas) & Latencia nominal a 48\,kHz & Cuándo usarlo \\
+\midrule
+64 & aprox. 1,3\,ms & Monitorización más ajustada; el primero que chasquea en un equipo flojo \\
+128 & aprox. 2,7\,ms & Nivel por defecto: equilibrio entre latencia y estabilidad \\
+256 & aprox. 5,3\,ms & Primer paso atrás cuando los plugins cargan la CPU \\
+512 & aprox. 10,7\,ms & Nivel seguro para reproducir proyectos grandes en tiempo real \\
+1024 & aprox. 21,3\,ms & Solo para escuchar en mezcla, no para monitorizar al grabar \\
+2048 & aprox. 42,7\,ms & Último recurso si el dispositivo tirita o la CPU se satura \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Las cifras de tramas de la tabla~\ref{tab:ch11-buffer} son \textbf{tramas de búfer del dispositivo} (el tamaño de bloque negociado
+con el dispositivo abierto). El motor no procesa ese bloque de una vez: \texttt{process\_quantum} en \texttt{yeban-engine/src/rt.rs}
+divide el trabajo explícitamente en cuantos de 128 tramas, así que el nivel 2048 no choca con el techo de AudioBlock
+\texttt{MAX\_BLOCK\_FRAMES} (1024 tramas). Uno es cuántas tramas entrega el dispositivo de golpe, el otro limita un render del motor:
+son capas distintas, de modo que no elimines el nivel 2048 solo para «cuadrar» con 1024.
+
 \subsection{Sin dispositivo de salida disponible}
 
 Cuando la aplicación no encuentra ningún dispositivo de salida de audio utilizable (por ejemplo porque está ocupado por otro programa, desconectado o su controlador no está listo), la reproducción queda en silencio y la aplicación avisa «Sin dispositivo de salida de audio disponible (posiblemente ocupado por otro programa) — la reproducción quedará en silencio; editar, renderizar y exportar no se ven afectados». Esto es una degradación del entorno, no un proyecto dañado: editar, renderizar y exportar siguen funcionando. Compruebe primero que el dispositivo está conectado y que ningún otro programa lo ocupa; luego elija otro dispositivo en Ajustes $\to$ Audio o use «Actualizar dispositivos» para volver a enumerar. Nota: los mensajes citados en esta subsección se muestran actualmente en chino, independientemente del idioma de la interfaz; el español aquí traduce su contenido.

@@ -153,6 +153,24 @@ $2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回�
 内部延迟补偿的四个读数（经 MCP stage 29 暴露）：\texttt{pdc\_alignment\_frames}（对齐帧数）、
 \texttt{pdc\_chain\_compensation\_max}（下游求和式补偿的最大值）、\texttt{pdc\_compensated\_nodes}
 （补偿量大于 0 的节点数）、\texttt{pdc\_edge\_compensation\_max}（单边补偿的最大值）。
+\small
+\caption{音频缓冲六档：设置 $\to$ 音频 里的六档与走带栏点击热切换的循环顺序是同一组值}
+\label{tab:ch11-buffer}
+\begin{tabular}{@{}rrp{0.46\linewidth}@{}}
+\toprule
+档位（帧） & 48\,kHz 名义延迟 & 什么时候用它 \\
+\midrule
+64 & 约 1.3\,ms & 录音返送最跟手；弱机上最先爆音 \\
+128 & 约 2.7\,ms & 默认档，延迟与稳定性的平衡点 \\
+256 & 约 5.3\,ms & 插件开始吃 CPU 时先退到这里 \\
+512 & 约 10.7\,ms & 大工程实时播放的稳妥档 \\
+1024 & 约 21.3\,ms & 只适合混音回放，不适合录音返送 \\
+2048 & 约 42.7\,ms & 设备抖动或 CPU 吃紧时的最后退路 \\
+\bottomrule
+表~\ref{tab:ch11-buffer} 里的帧数是\textbf{设备缓冲帧数}（与本机打开设备时协商的块大小同义）；引擎内部不按整块处理，
+\texttt{yeban-engine/src/rt.rs} 的 \texttt{process\_quantum} 显式按 128 帧量子分块，所以 2048 档与引擎 AudioBlock 的上限
+\texttt{MAX\_BLOCK\_FRAMES}（1024 帧）并不冲突：前者是设备一次交付的帧数，后者是引擎单次渲染的上限，两者是不同层面，
+不要为了「对齐 1024」而删掉 2048 档。
 
 面板里的并行线程按钮在六档之间循环：自动、单线程、1 核、2 核、4 核、8 核；缺省为自动，由引擎按机器核数决定。选择会落盘为 \texttt{audio\_parallel\_workers} 并即时下发引擎，不必重启。档位越高，多轨渲染越能吃满多核，但小缓冲下也更容易因调度抖动爆音；爆音时先降档或回自动，CPU 占用过高而缓冲又不能再加大时同样降档。手改 \texttt{settings.json} 可以写面板到不了的值（例如 3 核，接受范围 0--64），读回时标签照显该核数；此时再点按钮会回到单线程档。
 

@@ -175,6 +175,25 @@ six steps: 64, 128, 256, 512, 1024, 2048 frames.
 Plugin delay compensation exposes four readings through MCP stage 29:
 \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
 \texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+\small
+\caption{The six audio buffer tiers: the settings panel and the transport bar hot-swap cycle use the same six values}
+\label{tab:ch11-buffer}
+\begin{tabular}{@{}rrp{0.46\linewidth}@{}}
+\toprule
+Tier (frames) & Nominal latency at 48\,kHz & When to use it \\
+\midrule
+64 & about 1.3\,ms & Tightest monitoring; first to crackle on a weak machine \\
+128 & about 2.7\,ms & Default: the balance between latency and stability \\
+256 & about 5.3\,ms & First step back when plug-ins start eating CPU \\
+512 & about 10.7\,ms & Safe tier for real-time playback of large projects \\
+1024 & about 21.3\,ms & Mixdown playback only, not for monitoring while recording \\
+2048 & about 42.7\,ms & Last resort when the device jitters or the CPU saturates \\
+\bottomrule
+The frame counts in Table~\ref{tab:ch11-buffer} are \textbf{device buffer frames} (the block size negotiated with the open device).
+The engine does not render that block in one piece: \texttt{process\_quantum} in \texttt{yeban-engine/src/rt.rs} splits the work into
+explicit 128-frame quanta, so the 2048 tier does not conflict with the engine AudioBlock ceiling \texttt{MAX\_BLOCK\_FRAMES}
+(1024 frames). One is how many frames the device delivers at a time, the other bounds a single engine render; they are different
+layers, so do not drop the 2048 tier just to match 1024.
 
 The parallel-workers button in the panel cycles through six settings: Auto, Single-threaded, 1 core, 2 cores, 4 cores and 8 cores; the default is Auto, letting the engine decide from the machine's core count. The choice is persisted as \texttt{audio\_parallel\_workers} and pushed to the engine immediately, with no restart needed. Higher settings let multi-track rendering use more cores, but at small buffer sizes they also crackle more easily from scheduling jitter; if you hear crackles, step down or return to Auto, and do the same when CPU load is too high and the buffer cannot grow further. Hand-editing \texttt{settings.json} can write values the panel cannot reach (for example 3 cores; accepted range 0--64), and the label then shows that core count as-is; clicking the button from there returns to the single-threaded setting.
 

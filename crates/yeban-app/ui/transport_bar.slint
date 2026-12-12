@@ -738,6 +738,9 @@ export component TransportHeaderBar inherits Rectangle {
     callback time-signature-commit(string);
     callback change-scale(string);
     callback hot-swap-buffer(int);
+    /// T-FIX-2016697：六档循环的下一档由宿主用 `settings::next_audio_buffer_size` 提供
+    // （单一事实源，⛔ 不在 UI 里另写 if 链）。
+    callback next-buffer-samples(int) -> int;
     callback select-persona(PersonaMode);
     callback open-cmd-palette();
     callback toggle-hotspots();
@@ -2107,10 +2110,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 accessible-id: "transport-overflow-buffer-row";
                                 accessible-label: @tr("音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)");
                                 accessible-action-default => {
-                                    if (root.buffer-samples == 64) { root.hot-swap-buffer(128); }
-                                    else if (root.buffer-samples == 128) { root.hot-swap-buffer(512); }
-                                    else if (root.buffer-samples == 512) { root.hot-swap-buffer(2048); }
-                                    else { root.hot-swap-buffer(64); }
+                                    root.hot-swap-buffer(root.next-buffer-samples(root.buffer-samples));
                                     overflow-popup.close();
                                 }
 
@@ -2141,10 +2141,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 buffer_row_touch := TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
                                     clicked => {
-                                        if (root.buffer-samples == 64) { root.hot-swap-buffer(128); }
-                                        else if (root.buffer-samples == 128) { root.hot-swap-buffer(512); }
-                                        else if (root.buffer-samples == 512) { root.hot-swap-buffer(2048); }
-                                        else { root.hot-swap-buffer(64); }
+                                        root.hot-swap-buffer(root.next-buffer-samples(root.buffer-samples));
                                         overflow-popup.close();
                                     }
                                 }
