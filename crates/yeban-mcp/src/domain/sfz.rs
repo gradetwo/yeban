@@ -1977,11 +1977,19 @@ impl DemandLoadFilter {
         if region.lochan > 1 || region.hichan < 1 {
             return false;
         }
-        if region.sw_down.is_some() {
+        // keyswitch 可达性（T-FIX-2016973，与引擎运行时口径一致）：门控区不再
+        // 一律判永不发声——本轨音符里出现过对应按键即可达（按下切奏法 /
+        // 按住期间发声）；`sw_up` 在未按住时发声，恒可达。判定几何与引擎
+        // 共用 `KeyswitchGate`，此处只判"状态能不能被本轨音符产生"。
+        let gate = region.keyswitch_gate();
+        if let Some(expected) = gate.sw_last
+            && gate.sw_default != Some(expected)
+            && !self.notes.iter().any(|&(pitch, _)| pitch == expected)
+        {
             return false;
         }
-        if let Some(expected) = region.sw_last
-            && region.sw_default != Some(expected)
+        if let Some(held) = gate.sw_down
+            && !self.notes.iter().any(|&(pitch, _)| pitch == held)
         {
             return false;
         }
@@ -4509,5 +4517,52 @@ mod tests {
         let outcome = probe_sample_header(&path);
         let _ = std::fs::remove_dir_all(&dir);
         assert!(outcome.is_ok(), "AIFF probe must pass: {outcome:?}");
+
+#[cfg(test)]
+mod keyswitch_reachability_tests {
+    use super::*;
+
+    const SFZ: &str = "\
+<global> sw_lokey=24 sw_hikey=25
+<region> sample=a.wav key=60 sw_last=24 sw_default=24
+<region> sample=b.wav key=60 sw_last=25
+<region> sample=c.wav key=62 sw_down=26
+<region> sample=d.wav key=64 sw_up=26
+";
+
+    fn filter(notes: &[(u8, u8)]) -> DemandLoadFilter {
+        DemandLoadFilter {
+            notes: notes.to_vec(),
+            total_notes: notes.len(),
+            cc_reachable: BTreeMap::new(),
+        }
+    }
+
+    fn wants(notes: &[(u8, u8)]) -> Vec<bool> {
+        let instrument = parse_text(SFZ, &ParseLimits::default()).expect("SFZ 解析应成功");
+        let filter = filter(notes);
+        instrument
+            .regions()
+            .iter()
+            .map(|region| filter.wants(region))
+            .collect()
+    }
+
+    #[test]
+    fn keyswitch_regions_reachable_when_press_notes_present() {
+        // 本轨含 keyswitch 按键 25 与按住键 26：四区全可达，样本须装载。
+        assert_eq!(
+            wants(&[(25, 100), (26, 100), (60, 100), (62, 100), (64, 100)]),
+            vec![true, true, true, true]
+        );
+    }
+
+    #[test]
+    fn keyswitch_regions_unreachable_without_press_notes() {
+        // 无按键音符：缺省奏法与 sw_up 可达，非缺省 sw_last / sw_down 不可达。
+        assert_eq!(
+            wants(&[(60, 100), (62, 100), (64, 100)]),
+            vec![true, false, false, true]
+        );
     }
 }
