@@ -79,7 +79,7 @@ the same engine reading, so the number and the line never disagree.
 \subsection{Draw notes}
 
 The onboarding tour puts it plainly: \textbf{number key 2 is the draw tool}; click on
-the roll and a note lands there. A newly drawn note lasts 1 beat by default. The drop
+the roll and a note lands there. A newly drawn note lasts one quarter note (960 ticks) by default. The drop
 position comes from the click: horizontal for time, vertical resolved from the y
 coordinate into a pitch lane. Once drawn, drag the note with the select tool (1) to
 change time or pitch, or with the pencil tool (2) to change duration.
@@ -107,7 +107,7 @@ notes inside the currently visible pitch window are hit; pitches outside the win
 are never selected even if the rectangle covers them. Clicking empty space without
 dragging still clears the selection.
 
-A selected note is marked by a 2px border in the selection colour, which varies with the theme; its fill stays the same, still shaded by velocity. Shift/Cmd+clicking a note toggles it in or out of the selection; Cmd/Ctrl+A selects all notes in the current piano-roll scope — only the notes inside the currently visible pitch window.
+A selected note is marked by a 2px border in the selection colour, which varies with the theme; its fill stays the same, still shaded by velocity. Shift/Cmd+clicking a note toggles it in or out of the selection; Cmd/Ctrl+A selects all notes in the current piano-roll scope — the notes actually drawn in the current roll viewport (limited by both the visible pitch window and the horizontal time viewport).
 
 \begin{figure}[htbp]
 \centering
@@ -161,7 +161,7 @@ The grid step, the modifier (straight / dotted / triplet) and the snap switch ar
 \label{sec:ch04-velocity}
 
 In the bottom velocity lane each note has a vertical bar whose height is its velocity.
-With several notes selected, drag one velocity bar to change all selected notes at once (one undo); the roll previews bar heights in real time while dragging. Double-click a bar to restore the default velocity 100; newly drawn notes also start at 100. A numeric velocity field lets you type an exact value. In the velocity lane the pointer's position directly sets the absolute velocity, 0--127: dragging past the lane clamps to an endpoint (127 above, 0 below); while dragging the roll only previews the bar height --- the project is written only on release. The numeric velocity field and the accessibility (a11y) entry accept exact 0--127 values too.
+With several notes selected, drag one velocity bar to change all selected notes at once (one undo); the roll previews bar heights in real time while dragging. Double-click a bar to restore the default velocity 100; newly drawn notes also start at 100. A numeric velocity field lets you type an exact value. In the velocity lane the pointer's position directly sets the absolute velocity, 0--127: dragging past the lane clamps to an endpoint (127 above, 0 below); while dragging the roll only previews the bar height --- the project is written only on release. The numeric velocity field and the accessibility (a11y) entry accept exact 0--127 values too. The dragged bar takes the absolute value from the pointer position; the other selected notes move by the same delta, keep their velocity differences, and are each clamped to 0--127. The whole selection changes only when the dragged bar belongs to the selection; otherwise only the dragged note changes. If several notes are selected and the double-clicked bar belongs to the selection, double-clicking restores the whole selection to the default velocity 100. At velocity 0 the bar height is 0 and it cannot be clicked; use the numeric velocity field to enter a value above 0. The numeric velocity field acts on one note at a time; with several notes selected, select just one first or adjust by dragging.
 
 Dragging one velocity bar of a multi-selection does not set the whole group to the pointer's absolute value: the group follows the dragged bar's delta, clamped per note to 0--127, so an uneven selection stays uneven and only flattens at the endpoints; dragging a single bar still sets the absolute value from the pointer position. A bar dragged to velocity 0 can no longer be hit or dragged back in the lane; recover it with the velocity number box, by double-clicking to restore the default 100, or with undo. Humanize velocity jitter is clamped to a floor of 1 and never jitters a note down to 0, unlike dragging, which can reach 0.
 
@@ -169,7 +169,7 @@ Dragging one velocity bar of a multi-selection does not set the whole group to t
 
 Edit $\to$ Quantize Notes (Quantize)... opens the Quantize dialog. In the Quantize section, choose a ``Grid note value'' from 1/1 to 1/64, switch ``Grid feel'' between ``Straight / Dotted / Triplet'', and set ``Swing (0--100\%)'' and ``Strength (0--100\%)''. The factory defaults are 1/16, Straight, Swing 0 and Strength 100; after that, the Grid note value follows the roll's current grid (the dialog's grid-note value is two-way bound to the roll's grid), so the dialog opens on whatever grid the roll is using. Strength 100 fully snaps to the grid while 0 leaves the position unchanged. Quantize affects only the current selection; with no selected notes it affects the whole clip, and the dialog states ``Applies to the whole clip'' before applying.
 
-Edit $\to$ Humanize Notes... opens the Humanize dialog with ``Timing Jitter (Ticks)'', ``Velocity Jitter (±n)'' and ``Base Seed (Default: Project Seed)'' to make mechanical quantized results feel more natural. Strength belongs only to the Quantize section, not to the Humanize parameters. Both operations affect only the current selection, or the whole clip when no notes are selected.
+Edit $\to$ Humanize Notes... opens the Humanize dialog with ``Timing Jitter (Ticks)'', ``Velocity Jitter (±n)'' and ``Base Seed (Default: Project Seed)'' to make mechanical quantized results feel more natural. Strength belongs only to the Quantize section, not to the Humanize parameters. Both operations affect only the current selection, or the whole clip when no notes are selected. Timing jitter is a micro-timing offset within ±240 micro ticks; input above 240 silently saturates to ±240, and velocity jitter is limited to 0--127.
 
 Quantize and Humanize are the same dialog (``Humanize $\cdot$ Quantize''); the two menu entries differ only in which section receives focus on open --- Quantize focuses the Quantize section, Humanize the Humanize section.
 
