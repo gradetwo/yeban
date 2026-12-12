@@ -308,11 +308,21 @@ As cores e a textura da interface mudam no menu Configurações; a escolha se ap
   \item \textbf{Configurações $\to$ Textura}: Plano / Físico, dois níveis que só mudam o relevo dos controles, não as cores; válido apenas para esta sessão, nunca gravado no arquivo de configurações.
 \end{itemize}
 
-Os oito temas (nome do menu → valor de lançamento): Padrão (\texttt{default}), Marca (\texttt{brand}), Amarração de tinta (\texttt{inkmoor}), Fumaça solitária (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Nativo (\texttt{native}). O tema padrão é a paleta \texttt{yeban}; \texttt{--theme yeban} é um alias do mesmo tema.
+Os oito temas (nome do menu → valor de lançamento): Padrão (\texttt{default}), Marca (\texttt{brand}), Amarração de tinta (\texttt{inkmoor}), Fumaça solitária (\texttt{plume}), Material (\texttt{material}), Fluent (\texttt{fluent}), Cupertino (\texttt{cupertino}), Nativo (\texttt{native}). O tema padrão é a paleta \texttt{yeban}; \texttt{--theme yeban} é um alias do mesmo tema. Por origem, dividem-se em dois grupos: \texttt{default} (isto é, \texttt{yeban}), \texttt{brand}, \texttt{inkmoor} e \texttt{plume} são valores de cor fixos nos tokens da interface; \texttt{material}, \texttt{fluent}, \texttt{cupertino} e \texttt{native} tomam as cores da \texttt{Palette} integrada do Slint. O \texttt{native} na verdade também toma as cores da \texttt{Palette}; ele não segue o ajuste de alto contraste do sistema.
 
 Na inicialização, o tema é decidido nesta ordem: primeiro o argumento de lançamento \texttt{--theme}, depois o tema escolhido por último no menu e por fim o tema padrão. Note que \texttt{--theme} só substitui o tema para este início e não é gravado; para manter uma escolha, selecione-a no menu. O valor inicial da textura vem igualmente do argumento de lançamento \texttt{--texture} (\texttt{flat} / \texttt{physical}).
 
-O que não existe, não procure: não há interruptor escuro / claro de um clique — uma paleta clara está apenas registrada, não se pode passar para ela em execução — e não há ajuste de tamanho de fonte. Note ainda que \texttt{--theme} escolhe uma paleta de execução, uma camada diferente do estilo Slint escolhido em compilação (fixado na construção por \texttt{SLINT\_STYLE}); um não substitui o outro.
+O que não existe, não procure: não há interruptor escuro / claro de um clique — uma paleta clara está apenas registrada, não se pode passar para ela em execução — e não há ajuste de tamanho de fonte. Note ainda que \texttt{--theme} escolhe uma paleta de execução, uma camada diferente do estilo Slint escolhido em compilação (fixado na construção por \texttt{SLINT\_STYLE}); um não substitui o outro. Da mesma forma, não há modo de alto contraste, nem ajuste de escala da interface / escala de tamanho de fonte, nem interruptor de redução de movimento (reduce motion).
+
+\section{Leitor de tela e acessibilidade por teclado}
+
+A interface entra na árvore de acessibilidade do sistema operacional (AccessKit) pelo suporte de acessibilidade do Slint, de modo que um leitor de tela vê papéis, rótulos e ações padrão dos controles em vez de pixels. A convenção de anotação é: controles interativos levam um \texttt{accessible-role} (button, slider, switch, tab etc.), um \texttt{accessible-label} (o rótulo que o leitor de tela fala, com dicas de atalho como ``Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)'') e um \texttt{accessible-id} estável; os controles principais levam ainda \texttt{accessible-action-default}, e acioná-lo pelo leitor de tela equivale a clicar. Medido no código atual, os arquivos de interface contêm 804 \texttt{accessible-label}, 815 \texttt{accessible-role} e 420 \texttt{accessible-action-default}.
+
+Mudanças de estado são anunciadas por faixas: a faixa de recibo de operação e a de erro do motor levam o papel banner (\texttt{toast-banner} / \texttt{engine-error-banner}), de modo que o leitor de tela fala uma faixa nova como notificação de estado, em vez de deixar você procurar na barra de status.
+
+No teclado, os escopos de foco (FocusScope) dividem a posse do teclado entre os painéis; os atalhos globais e as regras de passagem quando um campo de texto tem o foco estão no capítulo 9. Quase toda ação de transporte e edição clicável também tem um atalho ou uma entrada na paleta de comandos.
+
+Para auditar a lista de elementos, a opção de lançamento \texttt{--dump-elements} imprime o registro semântico de elementos na saída padrão, um elemento por linha em ordem estável, pronto para comparar item a item com o que o leitor de tela vê.
 
 \section{Desfazer é versionar: a máquina do tempo do arranjo}
 

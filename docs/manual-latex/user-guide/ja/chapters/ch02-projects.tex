@@ -261,11 +261,21 @@ MCP の \texttt{setTimeSignaturePoint} は GUI の配置規則に縛られませ
   \item \textbf{設定 $\to$ 質感}：フラット / 立体の 2 段階で、コントロールの立体感だけを変え、配色は変わりません。今回のセッション内のみ有効で、設定ファイルには書き込まれません。
 \end{itemize}
 
-8 種のテーマ（メニュー名 → 起動時の引数値）：デフォルト（\texttt{default}）、ブランド（\texttt{brand}）、墨泊（\texttt{inkmoor}）、孤烟（\texttt{plume}）、Material（\texttt{material}）、Fluent（\texttt{fluent}）、Cupertino（\texttt{cupertino}）、ネイティブ（\texttt{native}）。デフォルトのテーマは \texttt{yeban} のパレットで、\texttt{--theme yeban} は同じテーマの別名です。
+8 種のテーマ（メニュー名 → 起動時の引数値）：デフォルト（\texttt{default}）、ブランド（\texttt{brand}）、墨泊（\texttt{inkmoor}）、孤烟（\texttt{plume}）、Material（\texttt{material}）、Fluent（\texttt{fluent}）、Cupertino（\texttt{cupertino}）、ネイティブ（\texttt{native}）。デフォルトのテーマは \texttt{yeban} のパレットで、\texttt{--theme yeban} は同じテーマの別名です。 由来で分けると2群です。\texttt{default}（すなわち \texttt{yeban}）、\texttt{brand}、\texttt{inkmoor}、\texttt{plume} は UI トークンに固定された色値で、\texttt{material}、\texttt{fluent}、\texttt{cupertino}、\texttt{native} は Slint 内蔵の \texttt{Palette} の色を使います。\texttt{native} も実際には \texttt{Palette} の色を使っており、システムのハイコントラスト設定には追随しません。
 
 起動時のテーマは次の優先順位で決まります。まず \texttt{--theme} 起動引数、次に前回メニューで選んだテーマ、最後にデフォルトのテーマです。\texttt{--theme} は今回の起動だけの一時的な上書きで、設定には書き戻されない点に注意してください。選択を残したい場合はメニューで選んでください。質感の初期値も同じく起動引数 \texttt{--texture}（\texttt{flat} / \texttt{physical}）から注入されます。
 
-存在しないものは探さないでください。ダーク / ライトの一括切り替えはありません。ライト系パレットは登録されているだけで、実行時に切り替えることはできません。フォントサイズの設定もありません。また \texttt{--theme} が選ぶのは実行時パレットで、ビルド時に \texttt{SLINT\_STYLE} で決まる Slint のコンパイル時スタイルとは別の層であり、互いに置き換わるものではありません。
+存在しないものは探さないでください。ダーク / ライトの一括切り替えはありません。ライト系パレットは登録されているだけで、実行時に切り替えることはできません。フォントサイズの設定もありません。また \texttt{--theme} が選ぶのは実行時パレットで、ビルド時に \texttt{SLINT\_STYLE} で決まる Slint のコンパイル時スタイルとは別の層であり、互いに置き換わるものではありません。 同様に、ハイコントラストモードも、UI スケーリング / フォントサイズの拡大縮小設定も、モーション軽減（reduce motion）のスイッチもありません。
+
+\section{スクリーンリーダーとキーボードアクセシビリティ}
+
+インターフェースは Slint のアクセシビリティ対応を通じて OS のアクセシビリティツリー（AccessKit）に参加するため、スクリーンリーダーはピクセルではなくコントロールのロール、ラベル、デフォルトアクションを読み取ります。注釈の約束は次のとおりです。操作可能なコントロールには \texttt{accessible-role}（button、slider、switch、tab など）、\texttt{accessible-label}（スクリーンリーダーが読み上げるラベル。「Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)」のようなショートカットのヒントを含む）、安定した \texttt{accessible-id} が付きます。主要なコントロールにはさらに \texttt{accessible-action-default} が付き、スクリーンリーダーから実行することはクリックと同じです。現在のソースで実測すると、インターフェースファイルには \texttt{accessible-label} が 804 か所、\texttt{accessible-role} が 815 か所、\texttt{accessible-action-default} が 420 か所あります。
+
+状態の変化はバナーで通知されます。操作レシートのバナーとエンジンエラーのバナーはどちらも banner ロール（\texttt{toast-banner} / \texttt{engine-error-banner}）を持ち、スクリーンリーダーは新しいバナーをステータス通知として読み上げます。ステータスバーを探す必要はありません。
+
+キーボード側では、フォーカススコープ（FocusScope）がパネルごとにキーボードの所有権を分けます。グローバルショートカットと、テキスト入力にフォーカスがあるときの通過ルールは第9章にあります。クリックできるトランスポートと編集の操作のほとんどには、対応するショートカットかコマンドパレットの項目もあります。
+
+要素リストを監査するには、起動フラグ \texttt{--dump-elements} が意味要素レジストリを標準出力に、1行に1要素、安定した順序で出力します。スクリーンリーダーが見るものと項目ごとに対照できます。
 
 \section{取り消し＝バージョン管理：タイムマシン}
 

@@ -267,11 +267,21 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
   \item \textbf{设置 $\to$ 质感}：扁平 / 实体两档，只改控件的立体观感，不改配色；本次会话内生效，不写设置文件。
 \end{itemize}
 
-八支主题（菜单名 → 启动参数取值）：默认（\texttt{default}）、品牌（\texttt{brand}）、墨泊（\texttt{inkmoor}）、孤烟（\texttt{plume}）、Material（\texttt{material}）、Fluent（\texttt{fluent}）、Cupertino（\texttt{cupertino}）、原生（\texttt{native}）。其中默认主题就是 \texttt{yeban} 那套配色，\texttt{--theme yeban} 是同一支主题的别名。
+八支主题（菜单名 → 启动参数取值）：默认（\texttt{default}）、品牌（\texttt{brand}）、墨泊（\texttt{inkmoor}）、孤烟（\texttt{plume}）、Material（\texttt{material}）、Fluent（\texttt{fluent}）、Cupertino（\texttt{cupertino}）、原生（\texttt{native}）。其中默认主题就是 \texttt{yeban} 那套配色，\texttt{--theme yeban} 是同一支主题的别名。 来源上分两类：\texttt{default}（即 \texttt{yeban}）、\texttt{brand}、\texttt{inkmoor}、\texttt{plume} 是写死在界面令牌里的色值；\texttt{material}、\texttt{fluent}、\texttt{cupertino}、\texttt{native} 取 Slint 内置 \texttt{Palette} 的颜色。\texttt{native} 实际取的也是 \texttt{Palette} 各色，并不跟随系统的高对比设置。
 
 启动时的主题按这个顺序决定：\texttt{--theme} 启动参数优先，其次是上次在菜单里选过的主题，最后是默认主题。注意 \texttt{--theme} 只做本次启动的临时覆盖，不写回设置；想让选择留下来，在菜单里点选。质感的初始值同样由启动参数 \texttt{--texture}（\texttt{flat} / \texttt{physical}）注入。
 
-没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT_STYLE} 定）是两层东西，互不代替。
+没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT_STYLE} 定）是两层东西，互不代替。 同样没有高对比模式，没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。
+
+\section{读屏与键盘可达性}
+
+界面经 Slint 的无障碍支持（accessibility）接入操作系统的无障碍树（AccessKit），读屏软件读到的是控件的角色、标签与默认动作，而不是像素。标注口径是：可交互控件带 \texttt{accessible-role}（button、slider、switch、tab 等）、\texttt{accessible-label}（读屏朗读的标签，含快捷键提示，如「重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)」）与稳定的 \texttt{accessible-id}；主要控件另带 \texttt{accessible-action-default}，读屏触发它等同于点击。按当前源码实测，界面文件里 \texttt{accessible-label} 有 804 处、\texttt{accessible-role} 有 815 处、\texttt{accessible-action-default} 有 420 处。
+
+状态变化经横幅播报：操作回执横幅与引擎错误横幅都带 banner 角色（\texttt{toast-banner} / \texttt{engine-error-banner}），读屏会把新横幅当作状态通知读出，不必去状态栏里找。
+
+键盘方面，焦点域（FocusScope）划分各面板的键盘归属，全局快捷键与文本输入焦点的放行规则见第 9 章；能用鼠标点的走带与编辑动作，绝大多数都有对应快捷键或命令面板条目。
+
+想核对元素清单时，启动参数 \texttt{--dump-elements} 把语义元素注册表打印到标准输出，每行一个元素、顺序稳定，可与读屏看到的元素逐项对照。
 
 \section{撤销即版本：时光机}
 

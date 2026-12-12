@@ -112,7 +112,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("transport-play-button", Button, "播放 / 暂停 (Space)"),
                 ("transport-stop-button", Button, "停止 (回到起始点)"),
                 ("transport-undo-button", Button, "撤销上一步 (Cmd/Ctrl+Z)"),
-                ("transport-redo-button", Button, "重做 (Cmd/Ctrl+Shift+Z)"),
+                ("transport-redo-button", Button, "重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)"),
                 ("transport-record-button", Button, "录音"),
                 ("marker-list-button", Button, "标记列表"),
                 ("transport-record-count-in-status", Text, "预备拍剩余"),
@@ -2886,3 +2886,29 @@ pub const SLINT_MANIFEST: [&str; 56] = [
     "dialogs/phase_align_dialog.slint",
     "dialogs/midi_input_settings_dialog.slint",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::ElementRegistry;
+
+    /// T-FIX-2016877 F-04: elements 清单里撤销/重做标签必须与
+    /// transport_bar.slint 的 accessible-label 逐字一致 (单一事实源
+    /// 是 UI 标签; 注册表标签漂移时本判据变红)。
+    #[test]
+    fn undo_redo_labels_match_transport_bar_accessible_labels() {
+        let transport_bar = include_str!("../ui/transport_bar.slint");
+        let registry = ElementRegistry::demo();
+        for id in ["transport-undo-button", "transport-redo-button"] {
+            let label = &registry
+                .get(id)
+                .unwrap_or_else(|| panic!("registry missing {id}"))
+                .label;
+            let needle = format!("accessible-label: @tr(\"{label}\")");
+            assert!(
+                transport_bar.contains(&needle),
+                "{id} registry label {label:?} has no verbatim \
+                 accessible-label in transport_bar.slint"
+            );
+        }
+    }
+}

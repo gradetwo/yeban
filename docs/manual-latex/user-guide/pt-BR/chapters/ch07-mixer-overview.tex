@@ -158,12 +158,11 @@ pelo índice da linha, então um gesto nunca cai na unidade vizinha. A célula d
 controle \texttt{eq\_low\_gain} arrastável, cuja faixa vem do contrato do efeito; o
 programa não inventa uma segunda faixa.
 
-<<<<<<< ours
 % T-FIX-2016872 vocal-polish
 O noise gate da lista acima é chamado neste volume sempre de Noise Gate (\texttt{NoiseGate}): seus parâmetros podem ser gravados pelo MCP ou pelo projeto, enquanto os botões de um clique do rack continuam cobrindo apenas EQ, reverb e compressor. A entrada «Polir voz (Noise Gate / Respiração / EQ)» do menu Arquivo executa somente esse gate com parâmetros padrão; a semântica do clipe e o comportamento real estão no capítulo~\ref{ch:recording-audio}, e as sete faixas de parâmetros e os dois valores de \texttt{mode} no capítulo~4 (Dinâmica) do Manual de mixagem.
 
 A ordem das etapas de processamento é fixa: EQ $\to$ reverb $\to$ convolução, a mesma cadeia de inserção usada pela exportação e pelo render offline; os botões ↑/↓ só mudam a ordem da lista de dispositivos, não a ordem das etapas de processamento --- subir o reverb acima do EQ não faz o reverb ser processado primeiro. O barramento principal preserva as diferenças esquerda/direita: mesmo com uma unidade armada, ele não é reduzido a mono, de modo que material com pan rígido não muda. Quando não precisar de processamento de barramento, bypasse ou remova as unidades em vez de deixá-las em zero.
-=======
+
 A ordem das etapas de processamento é fixa: EQ $\to$ reverb $\to$ convolução $\to$ delay, a mesma cadeia de inserção usada pela exportação e pelo render offline; os botões ↑/↓ só mudam a ordem da lista de dispositivos, não a ordem das etapas de processamento --- subir o reverb acima do EQ não faz o reverb ser processado primeiro. O barramento principal preserva as diferenças esquerda/direita: mesmo com uma unidade armada, ele não é reduzido a mono, de modo que material com pan rígido não muda. Quando não precisar de processamento de barramento, bypasse ou remova as unidades em vez de deixá-las em zero.
 
 O delay tem três entradas de inserção na interface: o botão de instalar delay
@@ -174,7 +173,6 @@ tem dois botões rápidos (instalar EQ, instalar reverb); a seção da faixa tem
 três (EQ, reverb, delay). O delay é fixo no fim da cadeia de processamento: a
 ordem acima termina em delay, e reordenar a lista de dispositivos não muda
 isso.
->>>>>>> theirs
 
 Quando o projeto não tem barramento principal, esta coluna não finge: o título e os
 botões «Carregar EQ / Carregar reverb» dizem o motivo verbatim («工程没有主总线，无法给
