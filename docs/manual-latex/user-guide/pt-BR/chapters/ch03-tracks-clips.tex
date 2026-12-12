@@ -558,7 +558,7 @@ Os dois modos compartilham a mesma regra de engate e desengate: parado ou em pau
 
 Os rótulos das pistas de automação também seguem a cabeça: o «valor atual» de cada pista é recalculado a cada passo a partir da leitura do motor e, após um posicionamento, segue a leitura real do motor, não o início do projeto nem um valor antigo.
 
-Onde fica o interruptor: esta versão escolhe o modo pelo ajuste \texttt{scroll\_in\_play} (\texttt{false} = Catch clássico, padrão; \texttt{true} = Scroll in Play) e grava no arquivo de ajustes. A interface atual não oferece interruptor clicável nem atalho, então este manual não inventa uma localização e atualizará este parágrafo quando existir uma entrada de interface.
+Onde fica o interruptor: esta versão escolhe o modo pelo ajuste \texttt{scroll\_in\_play} (\texttt{false} = Catch clássico, padrão; \texttt{true} = Scroll in Play) e grava no arquivo de ajustes. A interface atual não oferece interruptor clicável nem atalho, então este manual não inventa uma localização e atualizará este parágrafo quando existir uma entrada de interface. Os comandos internos \texttt{transport-scroll-in-play} / \texttt{toggle-scroll-in-play} têm um ramo de tratamento, mas nenhum menu, paleta de comandos ou elemento da interface chega a eles, de modo que não podem ser acionados; o modo é restaurado do ajuste na inicialização. Trocar de modo, por si só, não move o deslocamento atual da vista; o próximo passo de acompanhamento se alinha ao novo modo.
 \section{Congelar uma faixa: o que fica bloqueado e o que continua}
 
 O campo \texttt{frozen} de uma faixa é \textbf{de dois estados}: ausente ou \texttt{false} significa

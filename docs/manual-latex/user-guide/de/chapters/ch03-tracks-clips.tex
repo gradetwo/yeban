@@ -578,7 +578,7 @@ Beide Modi teilen dieselbe Anhäng-/Ablöse-Regel: bei Stopp oder Pause bewegt s
 
 Auch die Automationsspur-Beschriftungen folgen dem Abspielkopf: der „aktuelle Wert“ jeder Spur wird bei jedem Schritt aus dem Motorwert neu berechnet und folgt nach einem Positionieren dem tatsächlichen Motorwert — nicht dem Projektanfang und keinem veralteten Wert.
 
-Wo der Schalter sitzt: Diese Version wählt den Modus über die Einstellung \texttt{scroll\_in\_play} (\texttt{false} = klassisches Catch, Vorgabe; \texttt{true} = Scroll in Play) und schreibt sie in die Einstellungsdatei. Die aktuelle Oberfläche bietet weder einen anklickbaren Schalter noch eine Tastenkombination; dieses Handbuch erfindet keinen Ort und aktualisiert den Absatz, sobald ein UI-Einstieg existiert.
+Wo der Schalter sitzt: Diese Version wählt den Modus über die Einstellung \texttt{scroll\_in\_play} (\texttt{false} = klassisches Catch, Vorgabe; \texttt{true} = Scroll in Play) und schreibt sie in die Einstellungsdatei. Die aktuelle Oberfläche bietet weder einen anklickbaren Schalter noch eine Tastenkombination; dieses Handbuch erfindet keinen Ort und aktualisiert den Absatz, sobald ein UI-Einstieg existiert. Für die internen Befehle \texttt{transport-scroll-in-play} / \texttt{toggle-scroll-in-play} gibt es zwar einen Behandlungszweig, aber weder Menü noch Befehlspalette noch Oberfläche bieten einen Einstieg, sodass sie sich nicht auslösen lassen; der Modus wird beim Start aus der Einstellung wiederhergestellt. Ein Moduswechsel verändert den aktuellen Ansichtsoffset nicht sofort; erst das nächste Folgen richtet sich nach dem neuen Modus aus.
 \section{Spur einfrieren: was gesperrt wird, was weiterläuft}
 
 Das Feld \texttt{frozen} einer Spur ist \textbf{dreiwertig}: fehlt es, ist die Spur

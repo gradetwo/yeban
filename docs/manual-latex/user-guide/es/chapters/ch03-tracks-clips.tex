@@ -565,7 +565,7 @@ Ambos modos comparten la misma regla de enganche y desenganche: parado o en paus
 
 Las etiquetas de los carriles de automatización también siguen la cabeza: el «valor actual» de cada carril se recalcula en cada paso a partir de la lectura del motor y, tras un posicionamiento, sigue la lectura real del motor, no el inicio del proyecto ni un valor obsoleto.
 
-Dónde está el conmutador: esta versión elige el modo con el ajuste \texttt{scroll\_in\_play} (\texttt{false} = Catch clásico, por defecto; \texttt{true} = Scroll in Play) y lo guarda en el archivo de ajustes. La interfaz actual no ofrece ni conmutador pulsable ni atajo, así que este manual no inventa una ubicación y actualizará este párrafo cuando exista una entrada de interfaz.
+Dónde está el conmutador: esta versión elige el modo con el ajuste \texttt{scroll\_in\_play} (\texttt{false} = Catch clásico, por defecto; \texttt{true} = Scroll in Play) y lo guarda en el archivo de ajustes. La interfaz actual no ofrece ni conmutador pulsable ni atajo, así que este manual no inventa una ubicación y actualizará este párrafo cuando exista una entrada de interfaz. Los comandos internos \texttt{transport-scroll-in-play} / \texttt{toggle-scroll-in-play} tienen una rama de tratamiento, pero ningún menú, paleta de comandos ni elemento de la interfaz llega a ellos, así que no se pueden activar; el modo se restaura desde el ajuste al iniciar. Cambiar de modo no mueve por sí solo el desplazamiento actual de la vista; el siguiente paso de seguimiento se alinea con el modo nuevo.
 \section{Congelar una pista: qué se bloquea y qué sigue funcionando}
 
 El campo \texttt{frozen} de una pista es \textbf{de tres estados}: si falta, la

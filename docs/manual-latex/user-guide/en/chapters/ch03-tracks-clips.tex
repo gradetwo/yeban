@@ -559,7 +559,7 @@ Both modes share one attach/detach rule: while stopped or paused the view never 
 
 Automation lane labels follow the playhead too: each lane's current value is recomputed on every step from the engine reading, and after a seek it follows the engine's actual reading rather than the project start or a stale value.
 
-Where the switch lives: this version selects the mode through the setting \texttt{scroll\_in\_play} (\texttt{false} = Classic Catch, the default; \texttt{true} = Scroll in Play) and persists it to the settings file. The current interface exposes no clickable switch and no shortcut, so this manual does not invent a location; this paragraph will be updated once a UI entry exists.
+Where the switch lives: this version selects the mode through the setting \texttt{scroll\_in\_play} (\texttt{false} = Classic Catch, the default; \texttt{true} = Scroll in Play) and persists it to the settings file. The current interface exposes no clickable switch and no shortcut, so this manual does not invent a location; this paragraph will be updated once a UI entry exists. The internal commands \texttt{transport-scroll-in-play} / \texttt{toggle-scroll-in-play} have a handler branch, but no menu, command-palette or interface entry reaches them, so they cannot be triggered; the mode is restored from the setting at startup. Switching mode does not by itself move the current view offset; the next follow step aligns to the new mode.
 \section{Track Freeze: What Is Locked and What Still Moves}
 
 A track's \texttt{frozen} field is \textbf{three-state}: absent means not frozen, \texttt{true} means frozen, and an explicit \texttt{false} means the same as absent, i.e. not frozen (\texttt{TrackV3::is\_frozen()}, project.rs). An older project without the key loads as

@@ -497,7 +497,7 @@ SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写�
 
 自动化泳道的标签也跟随播放头：每条泳道的"当前值"按引擎读数逐跳重算，定位之后跟到引擎的实际读数，而不是工程起点或上一次的陈旧值。
 
-开关位置：本版用设置项 \texttt{scroll\_in\_play}（\texttt{false} = 经典 Catch，缺省；\texttt{true} = Scroll in Play）选择模式，切换后写入设置文件。当前界面尚未提供可直接点的开关，也没有快捷键——手册不臆造位置，界面入口补齐后在此处更新。
+开关位置：本版用设置项 \texttt{scroll\_in\_play}（\texttt{false} = 经典 Catch，缺省；\texttt{true} = Scroll in Play）选择模式，切换后写入设置文件。当前界面尚未提供可直接点的开关，也没有快捷键——手册不臆造位置，界面入口补齐后在此处更新。 内部命令 \texttt{transport-scroll-in-play} / \texttt{toggle-scroll-in-play} 虽有处理分支，但菜单、命令面板与界面均无入口，用户无从触发；模式在启动时按设置项恢复。切换模式本身不立刻改变当前视图偏移，下一次跟进时才按新模式对齐。
 \section{轨道冻结：哪些编辑被锁住，哪些仍然可用}
 
 轨道的 \texttt{frozen} 字段是\textbf{三态}：缺键表示未冻结，\texttt{true} 表示已冻结，显式 \texttt{false} 与缺键同义，即未冻结。旧工程没有这个键时，载入后按\emph{未冻结}读取（\texttt{TrackV3::is\_frozen()}，project.rs）。
