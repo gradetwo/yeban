@@ -1,8 +1,10 @@
 //! 母带导出：**LRA（响度范围）测量**与**响度归一化导出预设**。
 
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::dither::{BitDepth, DitherRng, quantize};
+use rayon::prelude::*;
+
+use crate::dither::{BitDepth, DitherRng, quantize_to_le_bytes};
 use crate::loudness::{ABSOLUTE_GATE_LUFS, GatedLoudness, LUFS_OFFSET_DB};
 use crate::render::{RenderOutput, db_to_linear};
 use crate::rf64::{
@@ -271,15 +273,16 @@ impl ExportPreset {
             gain_db = 0.0;
         }
 
-        if gain_db != 0.0 {
+        let after = if gain_db != 0.0 {
             let linear = db_to_linear(gain_db);
             let frames = left.len().min(right.len());
             for sample in left[..frames].iter_mut().chain(right[..frames].iter_mut()) {
                 *sample *= linear;
             }
-        }
-
-        let after = measure_master_at(sample_rate, left, right, oversampling)?;
+            measure_master_at(sample_rate, left, right, oversampling)?
+        } else {
+            stage
+        };
         let target_shortfall_db = match self.target_lufs {
             Some(target)
                 if target.is_finite()
@@ -474,17 +477,11 @@ pub fn export_master(
         slot[0] = *left_sample;
         slot[1] = *right_sample;
     }
-    master.digest = RenderOutput::digest_of(&master.samples);
-
     let mut bext = metadata.clone();
     bext.loudness = Some(outcome.after.to_bext_loudness());
 
-    let mut interleaved: Vec<f32> = Vec::with_capacity(frames * 2);
-    for (left_sample, right_sample) in left.iter().zip(right.iter()) {
-        interleaved.push(*left_sample);
-        interleaved.push(*right_sample);
-    }
-    let payload = quantize(&interleaved, depth, rng).to_le_bytes();
+    master.digest = RenderOutput::digest_of(&master.samples);
+    let payload = quantize_to_le_bytes(&master.samples, depth, rng);
 
     let format = if depth.is_integer() {
         PcmFormat::integer(2, sample_rate, depth.bits())
@@ -561,6 +558,45 @@ pub fn measure_master_at(
     measure_master_cancellable_at(sample_rate, left, right, oversampling, None)
 }
 
+/// 单声道真峰值分块并行的块大小（帧数；低于该值走单核避免调度开销）。
+const TRUE_PEAK_PAR_CHUNK_FRAMES: usize = 65_536;
+/// 32-tap FIR 多相核的前缀预热样本数（`TRUE_PEAK_TAPS - 1 = 31`），确保分块并行与顺序执行逐位等价。
+const TRUE_PEAK_PREFIX_SAMPLES: usize = 31;
+
+fn measure_channel_true_peak(
+    samples: &[f32],
+    phases: usize,
+    cancel: Option<&AtomicBool>,
+) -> Option<f32> {
+    if samples.len() < TRUE_PEAK_PAR_CHUNK_FRAMES {
+        let mut detector = TruePeakDetector::with_oversampling(phases)
+            .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
+        return detector.process_cancellable(samples, cancel);
+    }
+    let num_chunks = samples.len().div_ceil(TRUE_PEAK_PAR_CHUNK_FRAMES);
+    (0..num_chunks)
+        .into_par_iter()
+        .try_fold(
+            || 0.0f32,
+            |acc, chunk_idx| {
+                if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+                    return None;
+                }
+                let start = chunk_idx * TRUE_PEAK_PAR_CHUNK_FRAMES;
+                let end = (start + TRUE_PEAK_PAR_CHUNK_FRAMES).min(samples.len());
+                let mut detector = TruePeakDetector::with_oversampling(phases)
+                    .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
+                if start > 0 {
+                    let prefix_start = start.saturating_sub(TRUE_PEAK_PREFIX_SAMPLES);
+                    let _ = detector.process(&samples[prefix_start..start]);
+                }
+                let chunk_peak = detector.process_cancellable(&samples[start..end], cancel)?;
+                Some(acc.max(chunk_peak))
+            },
+        )
+        .try_reduce(|| 0.0f32, |a, b| Some(a.max(b)))
+}
+
 /// 与 [`measure_master_at`] 相同，但真峰值检测按块检查取消令牌
 /// （T-FIX-2016184）。置位时返回 `None`。
 #[must_use]
@@ -572,18 +608,35 @@ pub fn measure_master_cancellable_at(
     cancel: Option<&AtomicBool>,
 ) -> Option<MasterLoudness> {
     let rate = sample_rate as f32;
-    let scan = scan_short_term(rate, left, right)?;
-    let integrated_lufs = GatedLoudness::integrated_stereo_at(rate, left, right)?;
-
-    let mut detector_left = TruePeakDetector::with_oversampling(oversampling.phases())
-        .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
-    let mut detector_right = TruePeakDetector::with_oversampling(oversampling.phases())
-        .expect("TruePeakOversampling 的两档都必须被 yeban-dsp 支持");
+    // 先校验采样率合法性，非法采样率直接返回 None，不启动并行任务
+    GatedLoudness::for_sample_rate(rate)?;
+    if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+        return None;
+    }
 
     let frames = left.len().min(right.len());
-    let left_peak = detector_left.process_cancellable(&left[..frames], cancel)?;
-    let right_peak = detector_right.process_cancellable(&right[..frames], cancel)?;
-    let true_peak = left_peak.max(right_peak);
+    let left_slice = &left[..frames];
+    let right_slice = &right[..frames];
+    let phases = oversampling.phases();
+
+    let ((scan, integrated_lufs), (left_peak, right_peak)) = rayon::join(
+        || {
+            rayon::join(
+                || scan_short_term(rate, left_slice, right_slice),
+                || GatedLoudness::integrated_stereo_at(rate, left_slice, right_slice),
+            )
+        },
+        || {
+            rayon::join(
+                || measure_channel_true_peak(left_slice, phases, cancel),
+                || measure_channel_true_peak(right_slice, phases, cancel),
+            )
+        },
+    );
+
+    let scan = scan?;
+    let integrated_lufs = integrated_lufs?;
+    let true_peak = left_peak?.max(right_peak?);
 
     Some(MasterLoudness {
         integrated_lufs,

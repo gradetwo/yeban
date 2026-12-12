@@ -216,3 +216,29 @@ pub fn quantize(input: &[f32], depth: BitDepth, rng: &mut impl DitherRng) -> Pcm
         ),
     }
 }
+
+/// 全缓冲量化并直接编码为小端字节流（省去中间 `PcmBuffer` 分配，与 `quantize(...).to_le_bytes()` 逐字节等价）。
+#[must_use]
+pub fn quantize_to_le_bytes(input: &[f32], depth: BitDepth, rng: &mut impl DitherRng) -> Vec<u8> {
+    let mut out = vec![0u8; input.len() * depth.bytes_per_sample()];
+    match depth {
+        BitDepth::Int16 => {
+            for (dst, &sample) in out.as_chunks_mut::<2>().0.iter_mut().zip(input) {
+                *dst = quantize_i16(sample, rng).to_le_bytes();
+            }
+        }
+        BitDepth::Int24 => {
+            for (dst, &sample) in out.as_chunks_mut::<3>().0.iter_mut().zip(input) {
+                let bytes = quantize_i24(sample, rng).to_le_bytes();
+                *dst = [bytes[0], bytes[1], bytes[2]];
+            }
+        }
+        BitDepth::Float32 => {
+            for (dst, &sample) in out.as_chunks_mut::<4>().0.iter_mut().zip(input) {
+                let clean = if sample.is_finite() { sample } else { 0.0 };
+                *dst = clean.to_le_bytes();
+            }
+        }
+    }
+    out
+}
