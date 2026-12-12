@@ -310,6 +310,8 @@ Session 视图的矩阵以轨道为列、场景为行；「场景」列在矩阵
 长度、静音与 take 组仍只有摆放这一份事实。循环录制多遍 take 挂在首遍同一片段成 take 组（见第~\ref{ch:recording-audio}~章），界面目前不能切 take。工程校验要求轨道存在、摆放属于该轨道、
 片段池条目存在。当前界面没有拖拽装载槽位的入口。
 
+take 组与 comp 激活区间的现状，明说如下。模型里每条摆放至多挂一个 \texttt{TakeGroup}：候选 take 列表、当前激活下标 \texttt{active\_take}，以及 comp 激活区间 \texttt{comp\_regions}（每条 \texttt{CompRegion} 是相对摆放起点的 tick 区间，\texttt{start\_tick} 含、\texttt{end\_tick} 不含，并指定该段改播哪一条候选 take；区间为空时整段播激活 take，渲染按区间切段）。但 comp 区间没有编辑入口：GUI、MCP、CLI、TUI 都没有写 \texttt{comp\_regions} 的面，唯一生产者是录音落地，它把旧组的 \texttt{comp\_regions} 原样保留；工程文件里若已有 comp 区间，播放与校验认它，应用内却改不了。删除被 take 组阻挡：挂了 take 组的摆放不能删、含这种摆放的轨道也不能删（\texttt{TakeGroupBlocksRemoval}），且没有拆组入口，所以一旦成组，该摆放与所在轨道在应用内就删不掉。新录一遍不自动激活：落地恒把 \texttt{active\_take} 写为 0（首遍），新遍只是追加候选；若文件里的 \texttt{active\_take} 非 0，下一次落地会因激活 take 与摆放片段不一致被校验拒绝（\texttt{TakeGroupActiveMismatch}）。复制摆放不带 take 组：副本是新片段加新摆放，只播当前片段；场景逐格激发也不带 take 组，激发投影会清空 take 组，只播摆放片段本身、不播 comp 区间。校验口径：候选非空、不重复、只收音频片段，\texttt{active\_take} 不越界，循环摆放不许挂 take 组，comp 区间须起点小于终点且终点不超摆放时长、按序不重叠、所指 take 不越界。注意同名异义：编曲卷的 comping 指伴奏织体（和弦陪衬），与这里的 take comp（多遍拼选）不是一回事。
+
 点占用格会发出逐格片段激发请求；空格只把原因写进矩阵下方状态行，不送引擎。请求要
 真正送到引擎，还需要引擎已接上、第二分支已挂、当前没有盲听或另一格正在激发、片段
 时值非零且投影成功；事件环满也会在状态行响亮说明，不会假装成功。
