@@ -107,6 +107,11 @@ Sommation & le graphe de routage envoie chaque piste et chaque retour auxiliaire
 Fader & le fader principal dans la console de mixage (F8/X) & remplacer un limiteur ou une normalisation de la loudness \\
 Chaîne d'insertion & l'insertion rapide sur le rack d'appareils du master ne propose que l'EQ et la réverbération ; le compresseur, le delay et le limiteur doivent être ajoutés au bus master via ops/MCP \texttt{insertDevice} ou un préréglage utilisateur (le compresseur peut aussi être ajouté à une piste de retour auxiliaire depuis le menu de piste) & empiler un long « préréglage de mastering » ; chaque appareil doit avoir une raison déclarée \\
 Limiteur d'export & l'interrupteur du limiteur de bus dans la boîte de dialogue d'export & un limiteur de mastering réglable ; il est fixe et propre à chaque export \\
+
+Summing & the routing graph feeds every track/aux return into \texttt{Master} & fixing one track's frequency response or dynamics \\
+Fader & master fader in the mixer console (F8/X) & replacing a limiter or loudness normalization \\
+Insert chain & Quick insert on the master device rack is EQ and Reverb only; Compressor, Delay and Limiter must be added to the master bus via ops/MCP \texttt{insertDevice}  (les presets n'écrivent que Channel Strip, Saturation, Reverb, Convolution et Delay ; aucun preset compressor\_*/limiter\_* n'existe, donc Compressor et Limiter passent obligatoirement par \texttt{insertDevice}, et seul Delay peut venir d'un preset) (Compressor can also be added to an aux return track from the track menu) & stacking a long ``mastering preset''; every device needs a stated reason \\
+Export limiter & the bus limiter switch in the export dialog & an adjustable mastering limiter; it is fixed and per-export \\
 \hline
 \end{tabular}
 \caption{À quoi sert chaque étape du bus master, et à quoi elle ne sert pas}
@@ -285,12 +290,12 @@ L'énergie par bande et les lectures de sonie de cette section sont deux mesures
 
 \section{Options d'exportation et cibles de sonorité}
 
-La boîte de dialogue d'exportation WAV a cinq contrôles réels:
+La surface de contrôles de la boîte d'export se lit dans ce tableau (la formulation « huit contrôles » est retirée : tout décompte dérive d'une version à l'autre, donc aucun n'est donné ici) :
 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{@{}p{0.16\linewidth}p{0.24\linewidth}p{0.50\linewidth}@{}}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.16\linewidth}p{0.56\linewidth}@{}}
 \hline
 Contrôle & Par défaut & Sémantique \\
 \hline
@@ -317,8 +322,29 @@ Limiteur de bus & désactivé & un booléen par exportation ; paramètres fixes 
 \hline
 \end{tabular}
 \caption{Les vraies commandes de la boîte de dialogue d'exportation WAV}
+
+Contrôle & Défaut & Comportement \\
+\hline
+Chemin de sortie & aucun & parcourir ou saisir ; un chemin seul n'exporte pas \\
+Fréquence d'échantillonnage & \texttt{auto} & suit le projet ; la fréquence courante n'est pas affichée, \texttt{auto} n'est donc pas un 48 kHz fixe \\
+Profondeur de bits & \texttt{24} & 16/24 entiers avec dither TPDF ; 32f flottant passe sans dither \\
+Canaux & \texttt{2} & mono 1 / stéréo 2, stéréo par défaut \\
+Conteneur & \texttt{WAV} & WAV ou BW64 \\
+Répertoire de données ADM & vide & vide = pas d'ADM ; rempli, l'export se fait en BW64 \\
+Plage d'export & morceau entier & morceau entier / boucle / clip sélectionné ; boucle ou clip remplissent aussi la durée \\
+Durée (s) & fin audible du projet & amorcée à l'ouverture ; la vider revient à 8 secondes, pas au morceau entier \\
+Limiteur du bus master & désactivé & interrupteur booléen à paramètres fixes, jamais dans le projet ni dans l'historique ; sans désactivation explicite, le pré-contrôle automatique peut prendre la main (ci-dessous) \\
+\hline
+\end{tabular}
+\caption{Surface de contrôles de la boîte d'export (plage, conteneur et ADM inclus)}
 \label{tab:export-options}
 \end{table}
+
+\begin{quote}
+\textbf{Pré-contrôle automatique, et correction de « exporter une fois limiteur coupé »} : laisser l'interrupteur à sa position par défaut ne le coupe pas. Si le pré-contrôle voit un pic réel au-dessus de $-0.1$ dBFS, il \textbf{active} le limiteur du bus master et relance le rendu ; le reçu indique dans \texttt{autoLimiter\_on} s'il a agi. Pour lire une référence non limitée, il faut le couper \textbf{explicitement} puis exporter, ou consulter d'abord le pré-contrôle et \texttt{autoLimiter\_on} ; ne pas supposer que « coupé par défaut » veut dire « cette passe n'a pas été limitée ». Le limiteur du bus master se place \textbf{après} le fader et la chaîne d'inserts et \textbf{avant} la quantification et le dither ; ce n'est pas l'appareil Limiter de la chaîne.
+\end{quote}
+
+Du côté CLI/MCP, il n'y a \textbf{aucun} sélecteur de preset : seulement des paramètres numériques comme \texttt{--loudness-target} et \texttt{targetLufs} ; les valeurs $-14$ / $-23$ du tableau sont des recommandations, pas des noms de preset sélectionnables.
 
 L'interface graphique \textbf{n'a pas} de commandes pour : cible de sonorité (LUFS), plafond de vraie crête, normalisation de crête, mode de dither, noise shaping ou écrêteur de mastering. Elles ne sont pas dans la boîte de dialogue d'exportation ; n'écrivez pas de procédure qui suppose que la boîte de dialogue d'exportation peut régler $-14$ LUFS.
 

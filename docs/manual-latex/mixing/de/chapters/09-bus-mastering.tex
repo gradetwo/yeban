@@ -108,7 +108,7 @@ Stufe & Einstiegspunkt & Nicht dafür verwenden \\
 \hline
 Summierung & der Routing-Graph führt jede Spur/jeden Aux-Return in \texttt{Master} & den Frequenzgang oder die Dynamik einer einzelnen Spur korrigieren \\
 Fader & Master-Fader in der Mixer-Konsole (F8/X) & einen Limiter oder eine Loudness-Normalisierung ersetzen \\
-Insert-Kette & Master-Geräte-Rack: Schnell-Einfügen nur EQ und Reverb; Compressor, Delay und Limiter kommen per ops/MCP-insertDevice oder Benutzer-Preset auf den Master-Bus (Compressor auch per Track-Menü auf einen Aux-Return) & ein langes „Mastering-Preset“ stapeln; jedes Gerät braucht einen genannten Grund \\
+Insert-Kette & Master-Geräte-Rack: Schnell-Einfügen nur EQ und Reverb; Compressor, Delay und Limiter kommen per ops/MCP-insertDevice  (Presets schreiben nur Channel Strip, Saturation, Reverb, Convolution und Delay; ein compressor\_*/limiter\_*-Preset gibt es nicht, daher gehen Compressor und Limiter nur über \texttt{insertDevice}, und nur Delay kann aus einem Preset kommen) auf den Master-Bus (Compressor auch per Track-Menü auf einen Aux-Return) & ein langes „Mastering-Preset“ stapeln; jedes Gerät braucht einen genannten Grund \\
 Export-Limiter & der Bus-Limiter-Schalter im Exportdialog & ein einstellbarer Mastering-Limiter; er ist fest und pro Export \\
 \hline
 \end{tabular}
@@ -242,25 +242,41 @@ Bandenergie und die Lautheitswerte dieses Abschnitts sind zwei verschiedene Maß
 
 \section{Exportoptionen und Loudness-Ziele}
 
-Der WAV-Exportdialog hat fünf echte Bedienelemente:
+Die Bedienfläche des Exportdialogs liest man über diese Tabelle (die frühere Formulierung „acht Regler`` ist zurückgezogen; jede Zahl driftet zwischen Versionen, deshalb steht hier keine):
 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{@{}p{0.16\linewidth}p{0.24\linewidth}p{0.50\linewidth}@{}}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.16\linewidth}p{0.56\linewidth}@{}}
 \hline
-Bedienelement & Standard & Semantik \\
+Regler & Standard & Verhalten \\
 \hline
 Ausgabepfad & keiner & durchsuchen oder tippen; den Pfad zu füllen exportiert nicht \\
 Samplerate & \texttt{auto} & folgt dem Projekt, oder \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} bzw. \texttt{192000} wählen; sie zeigt die Projektrate nicht an, also \texttt{auto} nicht als feste 48 kHz lesen \\
 Bittiefe & \texttt{24} & 16/24-Bit-Integer nutzen TPDF-Dither; 32f-Floats gehen ohne Dither durch \\
 Sekunden & hörbares Projektende & beim Öffnen des Dialogs gesetzt; Leeren fällt auf den 8-s-Standard zurück, nicht auf den ganzen Song. Lange Ausklänge und stille Fahnen selbst prüfen \\
 Bus-Limiter & aus & ein Boolean pro Export; feste Parameter; nicht im Projekt gespeichert, nicht undo-bar \\
+
+Ausgabepfad & keiner & durchsuchen oder eintippen; ein Pfad allein exportiert nicht \\
+Samplerate & \texttt{auto} & folgt dem Projekt; die aktuelle Projekt-Rate wird nicht angezeigt, \texttt{auto} ist kein festes 48 kHz \\
+Bittiefe & \texttt{24} & ganzzahlig 16/24 mit TPDF-Dither; 32f Float geht ohne Dither durch \\
+Kanäle & \texttt{2} & mono 1 / stereo 2, standardmäßig stereo \\
+Container & \texttt{WAV} & WAV oder BW64 \\
+ADM-Datenverzeichnis & leer & leer heißt kein ADM; gefüllt exportiert BW64 \\
+Exportbereich & ganzes Stück & ganzes Stück / Cycle / ausgewählter Clip; Cycle oder Clip füllt auch die Dauer \\
+Dauer (s) & hörbares Projektende & beim Öffnen gesetzt; Leeren fällt auf 8 Sekunden zurück, nicht auf das ganze Stück \\
+Master-Bus-Limiter & aus & boolescher Schalter mit festen Parametern, nie im Projekt oder Undo-Stack; ohne explizites Aus kann die automatische Vorprüfung übernehmen (siehe unten) \\
 \hline
 \end{tabular}
-\caption{Die echten Bedienelemente im WAV-Exportdialog}
+\caption{Bedienfläche des Exportdialogs (inkl. Bereich, Container und ADM)}
 \label{tab:export-options}
 \end{table}
+
+\begin{quote}
+\textbf{Automatische Vorprüfung und eine Korrektur zu „einmal ohne Limiter exportieren``}: Den Schalter in der Standardstellung zu lassen heißt nicht, ihn auszuschalten. Sieht die Vorprüfung einen True Peak über $-0.1$ dBFS, \textbf{aktiviert} sie den Master-Bus-Limiter und rendert neu; die Quittung nennt in \texttt{autoLimiter\_on}, ob er griff. Für eine unbegrenzte Referenz muss der Limiter \textbf{ausdrücklich aus} sein, sonst liest man zuerst die Vorprüfung und \texttt{autoLimiter\_on}; „standardmäßig aus`` heißt nicht „dieser Durchlauf war unbegrenzt``. Der Master-Bus-Limiter sitzt \textbf{nach} Fader und Insert-Kette und \textbf{vor} Quantisierung und Dither; er ist nicht das Limiter-Gerät der Gerätekette.
+\end{quote}
+
+Auf der CLI/MCP-Seite gibt es \textbf{keine} Preset-Auswahl, nur Zahlenparameter wie \texttt{--loudness-target} und \texttt{targetLufs}; die Werte $-14$ / $-23$ in der Tabelle sind Empfehlungen, keine wählbaren Presetnamen.
 
 Die GUI hat \textbf{keine} Bedienelemente für: Loudness-Ziel (LUFS), True-Peak-Decke, Peak-Normalisierung, Dither-Modus, Noise Shaping oder Mastering-Clipper. Sie sind nicht im Exportdialog; schreibe keine GUI-Anleitung, die behauptet „hier $-14$ LUFS einstellen“.
 

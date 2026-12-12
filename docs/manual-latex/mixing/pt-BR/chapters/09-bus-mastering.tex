@@ -98,7 +98,7 @@ Estágio & Ponto de entrada & Não use para \\
 \hline
 Soma & o grafo de roteamento alimenta todas as faixas/retornos auxiliares no \texttt{Master} & corrigir a resposta de frequência ou a dinâmica de uma só faixa \\
 Fader & master fader no console do Mixer (F8/X) & substituir um limitador ou a normalização de loudness \\
-Cadeia de inserts & Rack de dispositivos do master: a inserção rápida oferece só EQ e Reverb; Compressor, Delay e Limiter entram no bus master via insertDevice de ops/MCP ou um preset de usuário (o Compressor também pode ir para um retorno auxiliar pelo menu de faixa) & empilhar um longo ``preset de masterização''; cada dispositivo precisa de um motivo declarado \\
+Cadeia de inserts & Rack de dispositivos do master: a inserção rápida oferece só EQ e Reverb; Compressor, Delay e Limiter entram no bus master via insertDevice de ops/MCP  (presets só gravam Channel Strip, Saturation, Reverb, Convolution e Delay; não existe preset de compressor\_*/limiter\_*, então Compressor e Limiter só entram por \texttt{insertDevice}, e apenas o Delay pode vir de um preset) (o Compressor também pode ir para um retorno auxiliar pelo menu de faixa) & empilhar um longo ``preset de masterização''; cada dispositivo precisa de um motivo declarado \\
 Limitador de exportação & a chave do limitador de bus na caixa de diálogo de exportação & um limitador de masterização ajustável; ele é fixo e por exportação \\
 \hline
 \end{tabular}
@@ -232,25 +232,41 @@ Energia por bandas e as leituras de loudness desta seção são duas medidas dif
 
 \section{Opções de exportação e alvos de loudness}
 
-A caixa de diálogo de exportação WAV tem cinco controles reais:
+A superfície de controles do diálogo de exportação lê-se por esta tabela (a formulação antiga de «oito controles» está retirada: qualquer contagem varia entre versões, então nenhuma é dada aqui):
 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{@{}p{0.16\linewidth}p{0.24\linewidth}p{0.50\linewidth}@{}}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.16\linewidth}p{0.56\linewidth}@{}}
 \hline
-Controle & Padrão & Semântica \\
+Controle & Padrão & Comportamento \\
 \hline
 Caminho de saída & nenhum & navegue ou digite; preencher o caminho não exporta \\
 Taxa de amostragem & \texttt{auto} & segue o projeto, ou escolha \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} ou \texttt{192000}; não mostra a taxa do projeto, então não leia \texttt{auto} como 48 kHz fixos \\
 Profundidade de bits & \texttt{24} & inteiros 16/24 usam dither TPDF; float 32f passa direto sem dither \\
 Duração & Fim audível do projeto & preenchida quando a caixa de diálogo abre; limpá-la volta para o padrão de 8 s, não para a música inteira. Confira você mesmo as caudas longas e as caudas silenciosas \\
 Limitador de bus & desligado & um booleano por exportação; parâmetros fixos; não fica salvo no projeto, não pode ser desfeito \\
+
+Caminho de saída & nenhum & procurar ou digitar; só o caminho não exporta \\
+Taxa de amostragem & \texttt{auto} & segue o projeto; a taxa atual não é mostrada, então \texttt{auto} não é um 48 kHz fixo \\
+Profundidade de bits & \texttt{24} & 16/24 inteiros passam por dither TPDF; 32f flutua sem dither \\
+Canais & \texttt{2} & mono 1 / estéreo 2, estéreo por padrão \\
+Contêiner & \texttt{WAV} & WAV ou BW64 \\
+Diretório de dados ADM & vazio & vazio = sem ADM; preenchido exporta BW64 \\
+Intervalo de exportação & música inteira & música inteira / loop / clipe selecionado; loop ou clipe também preenchem a duração \\
+Duração (s) & fim audível do projeto & preenchida ao abrir; limpar volta ao padrão de 8 segundos, não à música inteira \\
+Limitador do bus master & desligado & chave booleana de parâmetros fixos, nunca no projeto nem no histórico; sem desligamento explícito, a pré-checagem automática ainda pode assumir (abaixo) \\
 \hline
 \end{tabular}
-\caption{Os controles reais da caixa de diálogo de exportação WAV}
+\caption{Superfície de controles do diálogo (inclui intervalo, contêiner e ADM)}
 \label{tab:export-options}
 \end{table}
+
+\begin{quote}
+\textbf{Pré-checagem automática e correção de «exportar uma vez com o limitador desligado»}: deixar o interruptor na posição padrão não é desligá-lo. Se a pré-checagem vê pico real acima de $-0.1$ dBFS, ela \textbf{ativa} o limitador do bus master e renderiza de novo; o recibo informa em \texttt{autoLimiter\_on} se ele entrou. Para ler uma referência sem limitação, desligue \textbf{explicitamente} e exporte, ou veja antes a pré-checagem e \texttt{autoLimiter\_on}; não presuma que «desligado por padrão» significa «esta passagem não foi limitada». O limitador do bus master fica \textbf{depois} do fader e da cadeia de inserts e \textbf{antes} da quantização e do dither; não é o dispositivo Limiter da cadeia.
+\end{quote}
+
+No CLI/MCP \textbf{não} há seletor de presets: só parâmetros numéricos como \texttt{--loudness-target} e \texttt{targetLufs}; os valores $-14$ / $-23$ da tabela são recomendações, não nomes de preset selecionáveis.
 
 A GUI \textbf{não} tem controles para: alvo de loudness (LUFS), teto de true peak, normalização de pico, modo de dither, modelagem de ruído ou clipper de masterização. Eles não estão na caixa de diálogo de exportação; não escreva um procedimento de GUI que afirme ``defina $-14$ LUFS aqui''.
 

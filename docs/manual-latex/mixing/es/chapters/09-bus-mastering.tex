@@ -100,7 +100,7 @@ Etapa & Punto de entrada & No lo uses para \\
 \hline
 Suma & el grafo de enrutado alimenta cada pista/retorno auxiliar en \texttt{Master} & corregir la respuesta de frecuencia o la dinámica de una pista \\
 Fader & fader maestro en la consola del mezclador (F8/X) & sustituir un limitador o una normalización de sonoridad \\
-Cadena de inserción & Rack de dispositivos maestro: la inserción rápida solo ofrece EQ y reverberación; el compresor, el retardo y el limitador se añaden al bus maestro con insertDevice de ops/MCP o un preset de usuario (el compresor también puede ir a un retorno auxiliar desde el menú de pista) & apilar un largo «preset de masterización»; cada dispositivo necesita una razón declarada \\
+Cadena de inserción & Rack de dispositivos maestro: la inserción rápida solo ofrece EQ y reverberación; el compresor, el retardo y el limitador se añaden al bus maestro con insertDevice de ops/MCP  (los presets solo escriben Channel Strip, Saturation, Reverb, Convolution y Delay; no existe preset de compressor\_*/limiter\_*, así que el compresor y el limitador solo entran por \texttt{insertDevice}, y solo el retardo puede venir de un preset) (el compresor también puede ir a un retorno auxiliar desde el menú de pista) & apilar un largo «preset de masterización»; cada dispositivo necesita una razón declarada \\
 Limitador de exportación & el interruptor del limitador de bus en el diálogo de exportación & un limitador de masterización ajustable; es fijo y por exportación \\
 \hline
 \end{tabular}
@@ -234,25 +234,41 @@ La energía por bandas y las lecturas de sonoridad de esta sección son dos medi
 
 \section{Opciones de exportación y objetivos de sonoridad}
 
-El diálogo de exportación WAV tiene cinco controles reales:
+La superficie de controles del diálogo de exportación se lee con esta tabla (la antigua formulación de «ocho controles» queda retirada: cualquier número cambia entre versiones, así que aquí no se da ninguno):
 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{@{}p{0.16\linewidth}p{0.24\linewidth}p{0.50\linewidth}@{}}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.16\linewidth}p{0.56\linewidth}@{}}
 \hline
-Control & Valor predeterminado & Semántica \\
+Control & Valor por defecto & Comportamiento \\
 \hline
 Ruta de salida & ninguna & explora o escribe; rellenar la ruta no exporta \\
 Frecuencia de muestreo & \texttt{auto} & sigue al proyecto, o elige \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} o \texttt{192000}; no muestra la frecuencia del proyecto, así que no leas \texttt{auto} como un 48 kHz fijo \\
 Profundidad de bits & \texttt{24} & los enteros de 16/24 bits usan dither TPDF; los flotantes de 32f pasan sin dither \\
 Segundos & final audible del proyecto & se siembra cuando se abre el diálogo; borrarlo recurre al valor predeterminado de 8 s, no a toda la canción. Comprueba tú mismo las colas largas y las colas silenciosas \\
 Limitador de bus & desactivado & un booleano por exportación; parámetros fijos; no se guarda en el proyecto, no se puede deshacer \\
+
+Ruta de salida & ninguna & examinar o escribir; solo la ruta no exporta \\
+Frecuencia de muestreo & \texttt{auto} & sigue al proyecto; no muestra la frecuencia actual, así que \texttt{auto} no es un 48 kHz fijo \\
+Profundidad de bits & \texttt{24} & 16/24 enteros con dither TPDF; 32f flotante pasa sin dither \\
+Canales & \texttt{2} & mono 1 / estéreo 2, estéreo por defecto \\
+Contenedor & \texttt{WAV} & WAV o BW64 \\
+Directorio de datos ADM & vacío & vacío = sin ADM; relleno exporta BW64 \\
+Rango de exportación & canción completa & canción completa / ciclo / clip seleccionado; ciclo o clip también rellenan la duración \\
+Duración (s) & final audible del proyecto & se siembra al abrir; vaciarla vuelve a 8 segundos por defecto, no a la canción entera \\
+Limitador del bus maestro & apagado & interruptor booleano con parámetros fijos, nunca en el proyecto ni en el historial; sin apagado explícito, la comprobación automática aún puede tomar el control (abajo) \\
 \hline
 \end{tabular}
-\caption{Los controles reales del diálogo de exportación WAV}
+\caption{Superficie de controles del diálogo (incluye rango, contenedor y ADM)}
 \label{tab:export-options}
 \end{table}
+
+\begin{quote}
+\textbf{Comprobación automática y corrección de «exportar una vez con el limitador apagado»}: dejar el interruptor en su posición por defecto no es apagarlo. Si la comprobación ve un pico real por encima de $-0.1$ dBFS, \textbf{activa} el limitador del bus maestro y vuelve a renderizar; el recibo indica en \texttt{autoLimiter\_on} si intervino. Para leer una referencia sin limitar hay que apagarlo \textbf{explícitamente} y exportar, o mirar antes la comprobación y \texttt{autoLimiter\_on}; no supongas que «por defecto apagado» significa «esta pasada no tuvo limitador». El limitador del bus maestro va \textbf{después} del fader y de la cadena de inserts y \textbf{antes} de la cuantización y el dither; no es el dispositivo Limiter de la cadena.
+\end{quote}
+
+En CLI/MCP \textbf{no} hay selector de presets: solo parámetros numéricos como \texttt{--loudness-target} y \texttt{targetLufs}; los valores $-14$ / $-23$ de la tabla son recomendaciones, no nombres de preset seleccionables.
 
 La interfaz \textbf{no} tiene controles para: objetivo de sonoridad (LUFS), techo de pico verdadero, normalización de pico, modo de dither, conformado de ruido o clipper de masterización. No están en el diálogo de exportación; no escribas un procedimiento de interfaz que afirme «fija $-14$ LUFS aquí».
 

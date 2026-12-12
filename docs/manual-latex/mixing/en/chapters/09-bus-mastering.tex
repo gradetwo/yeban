@@ -90,7 +90,7 @@ Stage & Entry point & Do not use it for \\
 \hline
 Summing & the routing graph feeds every track/aux return into \texttt{Master} & fixing one track's frequency response or dynamics \\
 Fader & master fader in the mixer console (F8/X) & replacing a limiter or loudness normalization \\
-Insert chain & Master device rack: quick insert offers EQ and Reverb only; Compressor, Delay and Limiter go on the master bus via ops/MCP insertDevice or a user preset (Compressor can also go on an aux return from the track menu) & stacking a long ``mastering preset''; every device needs a stated reason \\
+Insert chain & Master device rack: quick insert offers EQ and Reverb only; Compressor, Delay and Limiter go on the master bus via ops/MCP insertDevice  (presets only ever write Channel Strip, Saturation, Reverb, Convolution and Delay; there is no compressor\_*/limiter\_* preset, so Compressor and Limiter must go through \texttt{insertDevice}, and only Delay can come from a preset) (Compressor can also go on an aux return from the track menu) & stacking a long ``mastering preset''; every device needs a stated reason \\
 Export limiter & the bus limiter switch in the export dialog & an adjustable mastering limiter; it is fixed and per-export \\
 \hline
 \end{tabular}
@@ -227,14 +227,14 @@ Band energy and this section's loudness readings are two different measures: the
 
 \section{Export options and loudness targets}
 
-The WAV export dialog has eight real control groups:
+Read the export dialog's control surface through this table (the old ``eight controls'' phrasing is retired: any count drifts between versions, so none is given here):
 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{@{}p{0.16\linewidth}p{0.24\linewidth}p{0.50\linewidth}@{}}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.16\linewidth}p{0.56\linewidth}@{}}
 \hline
-Control & Default & Semantics \\
+Control & Default & Behaviour \\
 \hline
 Output path & none & browse or type; filling the path does not export \\
 Sample rate & \texttt{auto} & follows the project, or choose \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} or \texttt{192000}; it does not display the project rate, so do not read \texttt{auto} as a fixed 48 kHz \\
@@ -244,11 +244,27 @@ Container & \texttt{WAV} & choose WAV or BW64; BW64 can carry ADM, plain WAV can
 ADM data directory & empty & required when the container is BW64; reads \texttt{axml}, \texttt{bxml}, \texttt{sxml} and \texttt{chna}; leave empty for WAV \\
 Seconds & audible project end & seeded when the dialog opens; clearing it falls back to the 8 s default, not the whole song. Check long tails and silent tails yourself \\
 Bus limiter & off & a per-export boolean; fixed parameters; not stored in the project, not undoable \\
+
+Output path & none & browse or type; a path alone does not export \\
+Sample rate & \texttt{auto} & follows the project; the project's current rate is not shown, so do not read \texttt{auto} as a fixed 48 kHz \\
+Bit depth & \texttt{24} & integer 16/24 go through TPDF dither; 32f float passes through undithered \\
+Channels & \texttt{2} & mono 1 / stereo 2, stereo by default \\
+Container & \texttt{WAV} & WAV or BW64 \\
+ADM data directory & empty & empty means no ADM; filling it exports BW64 \\
+Export range & full & full song / cycle / selected clip; cycle or clip also fills the duration \\
+Duration (s) & project audible end & seeded on open; clearing falls back to an 8-second default, not the whole song \\
+Master-bus limiter & off & boolean switch with fixed parameters, never stored in the project or undo stack; when not explicitly off, the automatic pre-check can still take over (see below) \\
 \hline
 \end{tabular}
-\caption{The real control groups in the WAV export dialog}
+\caption{Export dialog control surface (range, container and ADM included)}
 \label{tab:export-options}
 \end{table}
+
+\begin{quote}
+\textbf{Automatic pre-check, and a correction to ``export once with the limiter off''}: leaving the dialog switch in its default position is not switching it off. When the pre-check sees a true peak above $-0.1$ dBFS it \textbf{enables} the master-bus limiter and re-renders, and the receipt's \texttt{autoLimiter\_on} states whether it engaged. To read an unlimited baseline, switch it \textbf{explicitly off} and export, or read the pre-check and \texttt{autoLimiter\_on} first; never assume the default position means this pass was unlimited. The master-bus limiter sits \textbf{after} the fader and the insert chain and \textbf{before} quantization and dither; it is not the Limiter device in the device chain.
+\end{quote}
+
+The CLI/MCP side has \textbf{no} preset selector: only numeric parameters such as \texttt{--loudness-target} and \texttt{targetLufs}. The $-14$ / $-23$ values in the table below are recommendations, not selectable preset names.
 
 BW64 requires a non-empty ADM data directory, and a WAV export must not carry one; the host rejects a mismatched pair instead of silently changing either side.
 

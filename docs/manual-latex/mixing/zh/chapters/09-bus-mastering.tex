@@ -96,7 +96,7 @@
 \hline
 求和 & 路由图把各轨/辅助返回汇入 \texttt{Master} & 不要用它修单轨的频响或动态 \\
 推子 & 混音控制台主总线推子（F8/X） & 不要用它替代限制器或响度归一化 \\
-插入链 & 主总线设备机架的快捷插入只有 EQ、Reverb；Compressor、Delay、Limiter 须经 ops/MCP 的 insertDevice 或用户预设装到主总线（Compressor 也可经轨道菜单装到辅助返回轨上） & 不要堆一长串“母带预设”；每台都要有可说明的理由 \\
+插入链 & 主总线设备机架的快捷插入只有 EQ、Reverb；Compressor、Delay、Limiter 须经 ops/MCP 的 insertDevice 装到主总线（预制应用只写 Channel Strip、Saturation、Reverb、Convolution、Delay 五类设备，没有 compressor\_*／limiter\_*；Compressor 与 Limiter 只能走 insertDevice，Delay 才可能来自预制）（Compressor 也可经轨道菜单装到辅助返回轨上） & 不要堆一长串“母带预设”；每台都要有可说明的理由 \\
 导出限制器 & 导出对话框的“母线限制器”开关 & 不要把它当成可调母带限制器；参数固定、每次导出才生效 \\
 \hline
 \end{tabular}
@@ -233,25 +233,38 @@
 
 \section{导出选项与响度目标}
 
-WAV 导出对话框的五个真实控件：
+导出对话框的控件面按下面这张表读（旧版「五个真实控件」的说法已作废，计数会随版本漂移，这里不再给数字）：
 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{@{}p{0.16\linewidth}p{0.24\linewidth}p{0.50\linewidth}@{}}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.16\linewidth}p{0.56\linewidth}@{}}
 \hline
 控件 & 默认 & 口径 \\
 \hline
 输出路径 & 无 & 浏览/手填；只填路径，不导出 \\
 采样率 & \texttt{auto} & 跟随工程，或选 \texttt{44100}、\texttt{48000}、\texttt{88200}、\texttt{96000}、\texttt{192000}；不显示工程当前采样率，别把 \texttt{auto} 当固定 48 kHz \\
+
+输出路径 & 无 & 浏览或手填；只填路径不会导出 \\
+采样率 & \texttt{auto} & 跟随工程；不显示工程当前采样率，别把 \texttt{auto} 当固定 48 kHz \\
 位深 & \texttt{24} & 16/24 整数走 TPDF 抖动；32f 浮点透传，不抖动 \\
-时长（秒） & 工程可闻末端 & 打开时播种；清空后回退 8 秒缺省，不是整曲。长尾/静尾要自己确认 \\
-母线限制器 & 关 & 每次导出的布尔量；固定参数；不进工程、不进撤销栈 \\
+声道 & \texttt{2} & 单声道 1 / 立体声 2，默认立体声 \\
+容器 & \texttt{WAV} & WAV 与 BW64 二选一 \\
+ADM 数据目录 & 空 & 空 = 不写 ADM；填写即按 BW64 导出 \\
+导出范围 & 全曲 & 全曲 / 循环 / 选中片段；选循环或选中片段会自动带出时长 \\
+时长（秒） & 工程可闻末端 & 打开时播种；清空后回退 8 秒缺省，不是整曲 \\
+母线限制器 & 关 & 布尔开关、固定参数、不进工程与撤销栈；未显式关闭时自动预检仍可接管（见下） \\
 \hline
 \end{tabular}
-\caption{WAV 导出对话框的真实控件}
+\caption{导出对话框控件面（含输出范围、容器与 ADM）}
 \label{tab:export-options}
 \end{table}
+
+\begin{quote}
+\textbf{自动预检与“先关限制器”的订正}：如果只是把对话框里的开关留在默认位就导出，那不算关闭——预检发现真峰值高于 $-0.1$ dBFS 时会\textbf{自动启用}母线限制器重渲，回执里的 \texttt{autoLimiter\_on} 会写明它到底开没开。要读未限制的基线，必须\textbf{显式关闭}（explicit-off）再导出，或者先看预检读数与回执里的 \texttt{autoLimiter\_on}，别假设“默认关”就等于“这一趟没限制”。母线限制器在推子与插入链\textbf{之后}、量化与抖动\textbf{之前}，与设备链里的 Limiter 器件不是同一只。
+\end{quote}
+
+CLI/MCP 那边\textbf{没有}预设选择器：只有 \texttt{--loudness-target} 与 \texttt{targetLufs} 这类数值参数，下表里的 $-14$ / $-23$ 是推荐值，不是可以被选中的“预设名”。
 
 界面\textbf{没有}这些控件：响度目标（LUFS）、真峰值上限、峰值归一化、抖动模式、噪声整形、母带软削波。它们不在 GUI 里，不要按“导出对话框能设 $-14$ LUFS”写操作步骤。
 
