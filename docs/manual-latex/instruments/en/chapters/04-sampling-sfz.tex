@@ -263,3 +263,5 @@ Troubleshooting & \texttt{sfz-troubleshooting} \\
 \item \url{https://sfzformat.com/opcodes/} — SFZ opcode reference: check the real meaning of region, sample, pitch, velocity, and related fields one by one.
 \item \url{https://www.soundonsound.com/techniques/sampling} — Sound On Sound sampling: fill in sample rate, loop points, velocity layers, and multi-mic sampling practice.
 \end{itemize}
+
+Pitch bend and aftertouch as implemented: the internal synth bends a fixed ±2 semitones (±200 cents) linearly; SFZ \texttt{bend\_up}/\texttt{bend\_down} default to +200/−200 cents over a ±9600-cent range; under MPE channel 0 is ±2 semitones and the other channels ±48; outside MPE the 14-bit wheel is truncated to seven bits, so fine bends step. Channel pressure only feeds MPE pressure and overwrites the CC11 state; poly aftertouch is ignored live and dropped on import; SFZ \texttt{depthchanaft}/\texttt{depthpolyaft} are parsed but never consumed. The sustain threshold is $\ge 64$ (half-pedal does nothing) and CC74 is MPE slide.

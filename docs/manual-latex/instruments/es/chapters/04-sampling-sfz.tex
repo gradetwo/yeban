@@ -360,3 +360,5 @@ Solución de problemas & \texttt{sfz-troubleshooting} \\
 \item \url{https://sfzformat.com/opcodes/} — Referencia de opcodes SFZ: comprueba uno a uno el significado real de los campos de región, muestra, altura, velocidad y relacionados.
 \item \url{https://www.soundonsound.com/techniques/sampling} — Muestreo de Sound On Sound: completa la práctica de frecuencia de muestreo, puntos de bucle, capas de velocidad y muestreo multimicrófono.
 \end{itemize}
+
+Bend y aftertouch tal como están implementados: el sintetizador interno dobla ±2 semitonos (±200 cents) en lineal; \texttt{bend\_up}/\texttt{bend\_down} de SFZ valen +200/−200 cents por defecto en un rango de ±9600 cents; en MPE el canal 0 es ±2 semitonos y los demás ±48; fuera de MPE la rueda de 14 bits se trunca a siete bits, así que los bends finos escalonan. La presión de canal solo alimenta la presión MPE y sobrescribe el estado de CC11; el poly aftertouch se ignora en directo y se descarta al importar; \texttt{depthchanaft}/\texttt{depthpolyaft} se analizan pero nunca se consumen. El umbral de sostenido es $\ge 64$ (medio pedal no hace nada) y CC74 es MPE slide.

@@ -316,3 +316,7 @@ Tonhöhenkorrektur (OTCP) & \texttt{roll-pitch-correction} \\
 \begin{itemize}
   \item \url{https://www.apple.com/logic-pro/}——Offizielle Logic-Pro-Seite: Vergleichen Sie, wie Piano-Roll, Quantisierung und Drum-Editing organisiert sind, um den Produktkontext der MIDI-Bearbeitung zu ergänzen.
 \end{itemize}
+
+MIDI Learn\index{MIDI Learn} hat genau zwei Ziele: Lautstärke und Pan der ausgewählten Spur. Höchstens 64 Bindungen; eine Controllernummer bindet nur ein Ziel, eine zweite Bindung derselben Nummer auf ein anderes Ziel wird abgelehnt; die Bindung ist kanalunabhängig, Werte folgen der CC7/CC10-Kurve unabhängig von der gebundenen Nummer; Bindungen liegen in \texttt{settings.json} unter \texttt{midi\_learn\_bindings} und gelangen nie ins Projekt. Das Learn mit beliebigem Ziel (Automation-Learn-Tabelle) wird in der Oberfläche nie scharfgeschaltet und seine Bindungen werden nicht gespeichert, es wirkt also nie: nicht als funktionierende Funktion darstellen. Learn-Ansteuerung ist gedrosselt und entdoppelt gleiche Werte.
+
+Der Piano-Roll hat fünf Ausdrucksspuren: Velocity, CC1 (Modulation), CC11 (Expression), CC64 (Sustain) und Pitch Bend. Die letzten vier werden als \texttt{MidiCc}-Punkte geschrieben, Pitch Bend nutzt die Pseudo-Controllernummer 120. Der Export schreibt die Nummern unverändert, daher trägt die Pseudo-120 im exportierten SMF die Semantik All Sound Off. Beim Import geht CC7 in die Lautstärkespur, CC10 in die Pan-Spur und jeder andere CC in eine \texttt{MidiCc}-Spur; Aftertouch, Program Change und SysEx werden mit genanntem Grund verworfen.

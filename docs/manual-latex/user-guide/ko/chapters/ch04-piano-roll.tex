@@ -275,3 +275,7 @@ $\to$ 드럼 머신 생성 (Drums)...에서 대화상자가 열립니다. 스타
 \begin{itemize}
   \item \url{https://www.apple.com/logic-pro/}——Logic Pro 공식 페이지: 피아노 롤, 퀀타이즈, 드럼 편집의 구성 방식을 비교해 MIDI 편집의 제품 맥락을 보완합니다.
 \end{itemize}
+
+MIDI Learn\index{MIDI Learn}의 대상은 두 가지뿐입니다. 선택 트랙의 볼륨과 선택 트랙의 팬입니다. 바인딩은 최대 64개입니다. 하나의 컨트롤러 번호는 하나의 대상에만 연결되며, 같은 번호를 다른 대상에 두 번째로 연결하면 거부됩니다. 바인딩은 MIDI 채널과 무관하고, 값은 연결된 번호와 무관하게 CC7/CC10 곡선으로 환산됩니다. 바인딩은 \texttt{settings.json}의 \texttt{midi\_learn\_bindings}에 저장되며 프로젝트 파일에는 들어가지 않습니다. 임의 대상 Learn(오토메이션 Learn 테이블)은 GUI에서 한 번도 무장되지 않고 바인딩도 저장되지 않아 실제로 동작하지 않습니다. 사용 가능한 기능으로 쓰지 마십시오. Learn 구동은 스로틀되고 같은 값은 중복 제거됩니다.
+
+피아노 롤의 표현 레인은 다섯 가지입니다. Velocity, CC1(모듈레이션), CC11(익스프레션), CC64(서스테인), Pitch Bend. 뒤의 네 가지는 \texttt{MidiCc} 포인트로 기록되고 Pitch Bend는 가상 컨트롤러 번호 120을 씁니다. 내보내기는 번호를 그대로 쓰기 때문에 가상 120은 내보낸 SMF에서 All Sound Off 의미가 됩니다. 가져오기에서는 CC7이 볼륨 레인, CC10이 팬 레인, 나머지 CC는 \texttt{MidiCc} 레인으로 들어가고, 애프터터치, Program Change, SysEx는 이유와 함께 버려집니다.

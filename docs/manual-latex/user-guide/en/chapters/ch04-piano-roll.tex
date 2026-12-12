@@ -311,3 +311,7 @@ Open the roll on a MIDI track clip, draw a one-bar C-major scale with number key
 \begin{itemize}
   \item \url{https://www.apple.com/logic-pro/}——Logic Pro official page: compare how piano-roll, quantize and drum editing are organized, adding product context for MIDI editing.
 \end{itemize}
+
+MIDI Learn\index{MIDI Learn} has exactly two targets: the selected track's volume and the selected track's pan. At most 64 bindings; a controller number binds one target only, and a second binding of the same number to a different target is refused; the binding is channel-independent, values follow the CC7/CC10 curve whatever the bound number was; bindings live in \texttt{settings.json} under \texttt{midi\_learn\_bindings} and never enter the project file. The arbitrary-target Learn (the automation Learn table) is never armed in the GUI and its bindings are not persisted, so it never takes effect: do not present it as a working feature. Learn driving is throttled and de-duplicates equal values.
+
+The piano roll has five expression lanes: Velocity, CC1 (modulation), CC11 (expression), CC64 (sustain) and Pitch Bend. The last four are written as \texttt{MidiCc} points, and Pitch Bend uses the pseudo controller number 120. Export writes the numbers as they stand, so pseudo 120 carries All Sound Off semantics in the exported SMF. On import CC7 goes to the volume lane, CC10 to the pan lane and every other CC to a \texttt{MidiCc} lane; aftertouch, Program Change and SysEx are dropped with a stated reason.

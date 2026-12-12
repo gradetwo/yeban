@@ -275,3 +275,5 @@ Dépannage & \texttt{sfz-troubleshooting} \\
 \item \url{https://sfzformat.com/opcodes/} — SFZ opcode reference: vérifiez la signification réelle de la région, échantillon, pas, vitesse, et les champs connexes un par un.
 \item \url{https://www.soundonsound.com/techniques/sampling} — Prélèvement Sound On Sound: remplir la vitesse d'échantillonnage, les points de boucle, les couches de vitesse et la pratique d'échantillonnage multi-échelle.
 \end{itemize}
+
+Le bend et l'aftertouch tels qu'implémentés : le synthé interne plie de ±2 demi-tons (±200 cents) en linéaire ; \texttt{bend\_up}/\texttt{bend\_down} SFZ valent +200/−200 cents par défaut sur une plage de ±9600 cents ; en MPE le canal 0 est à ±2 demi-tons et les autres à ±48 ; hors MPE la roue 14 bits est tronquée à sept bits, d'où des paliers sur les bends fins. La pression de canal n'alimente que la pression MPE et écrase l'état CC11 ; le poly aftertouch est ignoré en direct et perdu à l'import ; \texttt{depthchanaft}/\texttt{depthpolyaft} sont analysés mais jamais consommés. Le seuil de sustain est $\ge 64$ (une demi-pédale ne fait rien) et CC74 est le slide MPE.

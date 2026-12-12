@@ -245,3 +245,7 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 \begin{itemize}
   \item \url{https://www.apple.com/logic-pro/}——Logic Pro 官方页面：对照卷帘、量化与鼓编辑的组织方式，补足 MIDI 编辑的产品语境。
 \end{itemize}
+
+MIDI Learn\index{MIDI Learn} 只有两个目标：选中轨的音量与选中轨的声相。最多 64 条绑定；同一个控制器号只能绑一个目标，同号异目标的第二次绑定会被拒绝；绑定与 MIDI 通道无关，值按 CC7／CC10 曲线换算，与所绑号无关；绑定写在 \texttt{settings.json} 的 \texttt{midi\_learn\_bindings}，不进工程文件。任意目标的 Learn（自动化 Learn 表）界面从未武装、绑定不持久化，实际恒不生效——不要当作可用功能。Learn 驱动按节流处理并对同值去重。
+
+卷帘表情泳道共五类：Velocity、CC1（调制）、CC11（表情）、CC64（延音）、Pitch Bend。后四类写成 \texttt{MidiCc} 点，Pitch Bend 用伪控制器号 120。导出 SMF 时按号原样写出，因此伪 120 在导出文件中是 All Sound Off 语义。导入时 CC7 进音量泳道、CC10 进声相泳道，其余 CC 进 \texttt{MidiCc} 泳道；触后、Program Change 与 SysEx 丢弃并给出原因。

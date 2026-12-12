@@ -366,3 +366,5 @@ Fehlerbehebung & \texttt{sfz-troubleshooting} \\
 \item \url{https://sfzformat.com/opcodes/} — SFZ-Opcode-Referenz: Prüfen Sie die tatsächliche Bedeutung von Region, Sample, Pitch, Anschlagstärke und verwandten Feldern einzeln.
 \item \url{https://www.soundonsound.com/techniques/sampling} — Sound On Sound Sampling: Vertiefen Sie Sample-Rate, Loop-Punkte, Anschlagstärke-Ebenen und Multi-Mikrofon-Sampling in der Praxis.
 \end{itemize}
+
+Bend und Aftertouch, wie implementiert: der interne Synth biegt linear feste ±2 Halbtöne (±200 Cent); SFZ \texttt{bend\_up}/\texttt{bend\_down} stehen standardmäßig auf +200/−200 Cent über einen Bereich von ±9600 Cent; unter MPE ist Kanal 0 ±2 Halbtöne und die übrigen ±48; außerhalb von MPE wird das 14-Bit-Rad auf sieben Bit gekürzt, feine Bends stufen also. Kanaldruck speist nur den MPE-Druck und überschreibt den CC11-Zustand; Poly-Aftertouch wird live ignoriert und beim Import verworfen; \texttt{depthchanaft}/\texttt{depthpolyaft} werden geparst, aber nie konsumiert. Die Sustain-Schwelle ist $\ge 64$ (halb getreten bewirkt nichts) und CC74 ist MPE-Slide.

@@ -261,3 +261,5 @@ SFZ가 무엇이며, 무엇이 아닌가 & \texttt{sfz-what-it-is} \\
 \item \url{https://sfzformat.com/opcodes/} — SFZ 오프코드 레퍼런스: region, sample, pitch, velocity 등 각 필드의 실제 의미를 항목별로 확인할 수 있다.
 \item \url{https://www.soundonsound.com/techniques/sampling} — Sound On Sound 샘플링 기법: 샘플레이트, 루프 포인트, 벨로시티 레이어, 멀티마이크 샘플링 실무를 보충한다.
 \end{itemize}
+
+피치 벤드와 애프터터치 구현: 내장 신시사이저의 벤드는 ±2 반음(±200 센트) 선형 고정입니다. SFZ의 \texttt{bend\_up}/\texttt{bend\_down}은 기본 +200/−200 센트, 값 범위는 ±9600 센트입니다. MPE에서는 채널 0이 ±2 반음, 나머지 채널은 ±48 반음입니다. MPE가 아니면 14비트 휠을 7비트로 잘라내므로 미세 벤드에 계단이 생깁니다. 채널 프레셔는 MPE pressure로만 들어가 CC11 상태를 덮어쓰고, 폴리 애프터터치는 실시간에서 무시되며 가져오기에서도 버려집니다. \texttt{depthchanaft}/\texttt{depthpolyaft}는 파싱만 하고 소비하지 않습니다. 서스테인 임계값은 64 이상(반만 밟으면 동작하지 않음)이고 CC74는 MPE slide입니다.

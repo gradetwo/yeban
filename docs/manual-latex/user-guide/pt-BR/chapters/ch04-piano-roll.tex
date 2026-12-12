@@ -284,3 +284,7 @@ Correção de tom (OTCP) & \texttt{roll-pitch-correction} \\
 \begin{itemize}
   \item \url{https://www.apple.com/logic-pro/}——Página oficial do Logic Pro: compare como o piano roll, a quantização e a edição de bateria são organizados, completando o contexto de produto da edição MIDI.
 \end{itemize}
+
+O MIDI Learn\index{MIDI Learn} tem apenas dois destinos: o volume da faixa selecionada e o pan dela. No máximo 64 vínculos; um número de controlador vincula um único destino, e um segundo vínculo do mesmo número a outro destino é recusado; o vínculo independe do canal MIDI, os valores seguem a curva CC7/CC10 seja qual for o número vinculado; os vínculos ficam em \texttt{settings.json} sob \texttt{midi\_learn\_bindings} e nunca entram no projeto. O Learn de destino arbitrário (tabela de automation Learn) nunca é armado na interface e seus vínculos não são persistidos: nunca faz efeito, não o apresente como recurso disponível. O acionamento do Learn é limitado e deduplica valores iguais.
+
+O piano roll tem cinco faixas de expressão: Velocity, CC1 (modulação), CC11 (expressão), CC64 (sustain) e Pitch Bend. As quatro últimas são gravadas como pontos \texttt{MidiCc}, e o Pitch Bend usa o número de controlador fictício 120. A exportação grava os números como estão, então o pseudo 120 carrega semântica All Sound Off no SMF exportado. Na importação, CC7 vai para a faixa de volume, CC10 para a de pan e qualquer outro CC para uma faixa \texttt{MidiCc}; aftertouch, Program Change e SysEx são descartados com motivo declarado.

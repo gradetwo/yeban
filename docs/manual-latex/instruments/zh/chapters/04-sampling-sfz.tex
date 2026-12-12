@@ -251,3 +251,5 @@ SFZ 是什么，不是什么 & \texttt{sfz-what-it-is} \\
 \item \url{https://sfzformat.com/opcodes/}——SFZ opcode 参考：逐项核对 region、sample、pitch、velocity 等字段的真实语义。
 \item \url{https://www.soundonsound.com/techniques/sampling}——Sound On Sound 采样专题：补足采样率、循环点、力度分层与多麦克风采样的工程背景。
 \end{itemize}
+
+弯音与触后的事实：内部合成器的弯音固定 ±2 半音（±200 音分）线性；SFZ 的 \texttt{bend\_up}／\texttt{bend\_down} 缺省 +200／−200 音分，取值域 ±9600 音分；MPE 下通道 0 为 ±2 半音、其余通道 ±48 半音；非 MPE 路径把 14 位弯音截断为 7 位，细弯有台阶。通道压力只进 MPE pressure 并覆写 CC11 状态；复音触后实时忽略、导入丢弃；SFZ 的 \texttt{depthchanaft}／\texttt{depthpolyaft} 只解析、不消费。延音阈值 $\ge 64$（半踩不生效），CC74 为 MPE slide。
