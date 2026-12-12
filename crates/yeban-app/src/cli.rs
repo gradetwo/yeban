@@ -347,7 +347,7 @@ pub fn usage_text() -> String {
                            (**方波 + 首尾包络**) 仅作回退/判据对照, 不是默认音源;
                            与 --export-midi 同族: 不给 --open 时导出演示工程;
                            位深 / 采样率 / 时长 / 帧数由下面四条选
-  --wav-bit-depth <d>      --export-wav 的 WAV 位深(仅 .wav 生效): 16 | 24 | 32f (默认 24)
+  --wav-bit-depth <d>      --export-wav 的 WAV/FLAC 位深：16 | 24 | 32f (默认 24)；32f 对 FLAC 降为 16 位
                            (16/24 走 TPDF 抖动; 32f 是浮点**透传**, 不抖动;
                             ⛔ 写 `32` 是用法错误 —— 本仓 32 位只有浮点一种容器)
   --wav-sample-rate <hz>   --export-wav 的输出采样率, 只接受工程采样率, 其余值会被拒收 (MP3 只接受九种 MPEG 采样率):
