@@ -23,14 +23,9 @@ Appuyez sur X, ou passez la console inférieure sur son onglet de mixage (F8 est
 La tranche a également un gain d'entrée (trim, \texttt{input\_gain\_db}) en tête de chaîne : lorsque la console est maximisée, la rangée de trim apparaît sur la tranche et son champ de texte sert à le lire et à l'écrire (id d'accessibilité \texttt{track-N-trim}) ; le champ ne porte pas d'étiquette visible. C'est le premier étage, après le fader et avant la chaîne d'inserts, qui multiplie le signal par $10^{dB/20}$ avant les inserts ; la plage est $-60\ldots{}+24$ dB (valeur par défaut 0 dB). Les valeurs hors plage sont bridées avec un avertissement et le texte invalide (vide / non numérique / \texttt{NaN}) est rejeté bruyamment sans modifier le projet. L'écriture passe par \texttt{Op::SetParam} + \texttt{AutomationTarget::DeviceParam} : une seule opération annulable. Le trim et le fader ($-60\ldots{}+6$ dB) sont des domaines distincts ; \texttt{---} signifie que cette piste n'a pas d'étage de trim, et non 0 dB.
 
 
-« Mixage $\to$ Remettre le fader master à 0 dB » remet le fader master à zéro en une seule action — c'est un raccourci pour le bus principal, qui ne touche aucun fader de piste. L'inspecteur de gauche (I) affiche les mêmes détails de tranche de console pour la piste sélectionnée ; c'est le même état que la console de mixage, donc les modifications faites d'un côté comme de l'autre sont identiques.
+« Mixage $\to$ Remettre le fader master à 0 dB » remet le fader master à zéro en une seule action — c'est un raccourci pour le bus principal, qui ne touche aucun fader de piste. L'inspecteur de gauche (I) affiche un résumé de la piste sélectionnée, et non la tranche de console complète du mixeur : le rapport de chargement SFZ, les régions et les groupes de pistes, puis une vue de canal condensée (inserts, vignette d'EQ, panoramique, fader et bargraphe). Il lit le même état de projet, donc les valeurs affichées concordent avec la console.
 
-Le badge READ / AUTO d'une tranche de console indique si l'automation est lue :
-READ signifie qu'au moins une lane d'automation de la piste a sa lecture activée (read_enabled) — la position du fader et la valeur en dB viennent alors du
-résultat d'automatisation à la tête de lecture ; AUTO signifie qu'une lane existe
-mais que la lecture est coupée, la valeur affichée restant celle du projet ; pas de
-badge signifie qu'aucune lane n'existe encore. Le badge ne fait que rapporter l'état
-et ne modifie aucun paramètre.
+Aucun badge sur une tranche de console ne rapporte la lecture de l'automation. Le badge se trouve sur chaque lane d'automation de l'arrangement (\texttt{automation.rs}, \texttt{badge\_in}) : lecture coupée, il affiche « Lecture coupée » ; un mode d'écriture armé y ajoute « $\bullet$ Touch » (ou le mode armé). Le badge ne fait que rapporter l'état et ne modifie aucun paramètre. Lecture activée, la position du fader et la valeur en dB viennent de la valeur d'automatisation à la tête de lecture ; lecture coupée, la valeur affichée reste celle du projet.
 
 Pour que « régler en écoutant » soit réellement enregistré, vérifiez d'abord le mode
 d'écriture : il vaut Off par défaut (pas d'enregistrement), et dans cet état une
@@ -49,7 +44,7 @@ projets s'affichent comme Touch et le clic suivant les ramène à Off.
 
 La lecture de panoramique affiche toujours \texttt{PAN} suivi d'une valeur : \texttt{PAN C} au centre, \texttt{PAN L50} à 50~\% à gauche, \texttt{PAN R100} à fond à droite. La résolution est de 1~\% et la troncature se fait vers zéro : $-505$ affiche \texttt{L50}. Un écart inférieur à 1~\% affiche quand même sa direction, \texttt{L0} ou \texttt{R0}, sans zone morte.
 
-Faites glisser horizontalement sur la lecture de panoramique de la tranche : 36 px couvrent toute la plage gauche--droite ; vers la droite augmente, vers la gauche diminue, avec blocage aux extrémités. Un double-clic sur cette zone recentre la piste (\texttt{PAN C}) ; la lecture de panoramique du master accepte le même glissement et le même double-clic.
+Faites glisser horizontalement sur la lecture de panoramique de la tranche : 36 px couvrent toute la plage gauche--droite ; vers la droite augmente, vers la gauche diminue, avec blocage aux extrémités. Un double-clic sur cette zone recentre la piste (\texttt{PAN C}) ; La lecture de panoramique du master n'est pas dans la console : elle se trouve dans la ligne master de l'inspecteur de gauche (I), qui accepte le même glissement et le même double-clic.
 
 \subsection{Panoramique sur quatre couches et livraison mono}
 
@@ -214,7 +209,7 @@ Pour créer une liaison, sélectionnez la piste source, puis « Définir comme s
 
 \subsection{Commandes des bus principal et auxiliaires}
 
-La tranche du bus principal dans la console de mixage (X) : faites glisser le fader master de haut en bas pour le volume global ; double-cliquez dessus pour revenir à 0 dB, le même commit que « Mixage $\to$ Remettre le fader master à 0 dB ». Le bouton de panoramique à côté se fait glisser latéralement ; double-cliquez dessus pour revenir au centre. Le bargraphe est en lecture seule. Créez une piste de bus auxiliaire par « Piste $\to$ + Nouvelle piste de bus auxiliaire » ; quand aucune piste de bus auxiliaire n'existe encore, le bouton « Nouvel envoi » de la bande d'envois devient « Nouvel envoi (retour aux automatique) » et crée la piste puis raccorde l'envoi en une seule étape.
+La tranche du bus principal dans la console de mixage (X) : faites glisser le fader master de haut en bas pour le volume global ; double-cliquez dessus pour revenir à 0 dB, le même commit que « Mixage $\to$ Remettre le fader master à 0 dB ». La tranche master n'a pas de bouton de panoramique ; le panoramique master n'existe que dans la ligne master de l'inspecteur de gauche (I). Le bargraphe est en lecture seule. Créez une piste de bus auxiliaire par « Piste $\to$ + Nouvelle piste de bus auxiliaire » ; quand aucune piste de bus auxiliaire n'existe encore, le bouton « Nouvel envoi » de la bande d'envois devient « Nouvel envoi (retour aux automatique) » et crée la piste puis raccorde l'envoi en une seule étape.
 
 La bande d'envois se trouve dans l'onglet « Rack d'appareils » en bas (F9) : une ligne par envoi, avec le bus de destination ($\to$ nom de destination), un fader de gain et un bouton de suppression ($\times$) ; la zone de création comporte un sélecteur de destination et le bouton « Nouvel envoi », et le panneau indique le motif quand les conditions de création ne sont pas remplies.
 

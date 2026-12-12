@@ -27,14 +27,12 @@ Der Kanalzug hat außerdem am Kettenanfang eine Eingangsverstärkung (trim, \tex
 
 Mix $\to$ Master-Fader auf 0 dB zurücksetzen stellt den Master-Fader in einem Schritt
 auf null — das ist eine Abkürzung für den Master-Bus und berührt keinen Spur-Fader. Der
-linke Inspektor (I) zeigt dieselben Kanalzug-Details für die ausgewählte Spur; es ist
-derselbe Zustand wie im Mischpult, sodass Änderungen an beiden Stellen übereinstimmen.
+linke Inspektor (I) zeigt eine Zusammenfassung der ausgewählten Spur statt des vollen
+Kanalzugs: den SFZ-Ladebericht, Regionen und Spur-Gruppen sowie eine verdichtete
+Kanalansicht (Inserts, EQ-Miniatur, Panorama, Fader und Pegel). Er liest denselben
+Projektzustand, deshalb stimmen die angezeigten Werte mit dem Mischpult überein.
 
-Das READ-/AUTO-Abzeichen am Kanalzug sagt, ob Automation gelesen wird: READ bedeutet, dass eine beliebige Automations-Lane der Spur das Lesen eingeschaltet hat (read_enabled) —
-Faderposition und dB-Anzeige stammen dann vom Automationswert an der Abspielposition;
-AUTO bedeutet, eine Lane existiert, das Lesen ist aber aus, die Anzeige bleibt der
-statische Projektwert; kein Abzeichen bedeutet, die Spur hat noch keine Lane. Das
-Abzeichen meldet nur Zustand und ändert keinen Parameter.
+Am Kanalzug meldet kein Abzeichen, ob Automation gelesen wird. Das Abzeichen sitzt an jeder Automations-Lane im Arrangement (\texttt{automation.rs}, \texttt{badge\_in}): ist das Lesen aus, zeigt es „Lesen aus“, ist ein Schreibmodus scharf, ergänzt es „$\bullet$ Touch“ (oder den scharfen Modus). Das Abzeichen meldet nur Zustand und ändert keinen Parameter. Ist das Lesen an, stammen Faderposition und dB-Anzeige vom Automationswert an der Abspielposition; ist es aus, bleibt die Anzeige der statische Projektwert.
 
 Damit „beim Hören drehen“ wirklich im Projekt landet, zählt zuerst der Schreibmodus:
 Er ist standardmäßig Off (keine Aufzeichnung); in diesem Zustand ist eine
@@ -53,7 +51,7 @@ Touch erscheinen und der nächste Klick sie auf Off zurückführt.
 
 Die Panoramaanzeige steht immer aus \texttt{PAN} plus Wert: \texttt{PAN C} mittig, \texttt{PAN L50} 50~\% links, \texttt{PAN R100} ganz rechts. Sie hat 1~\%-Auflösung und schneidet gegen null: $-505$ zeigt \texttt{L50}. Ein Versatz unter 1~\% zeigt weiterhin die Richtung, \texttt{L0} oder \texttt{R0}, ohne Totzone.
 
-Horizontal über die Panoramaanzeige des Kanalzugs ziehen: 36 px (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) entsprechen dem ganzen Weg von links nach rechts; nach rechts erhöht, nach links verringert, an den Enden begrenzt. Doppelklick auf diese Anzeigefläche zentriert die Spur (\texttt{PAN C}); die Master-Panoramaanzeige unterstützt dasselbe Ziehen und Zurücksetzen per Doppelklick.
+Horizontal über die Panoramaanzeige des Kanalzugs ziehen: 36 px (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) entsprechen dem ganzen Weg von links nach rechts; nach rechts erhöht, nach links verringert, an den Enden begrenzt. Doppelklick auf diese Anzeigefläche zentriert die Spur (\texttt{PAN C}); Die Master-Panoramaanzeige sitzt nicht im Mischpult, sondern in der Master-Zeile des linken Inspektors (I); sie unterstützt dasselbe Ziehen und Zurücksetzen per Doppelklick.
 
 \subsection{Panorama in vier Ebenen und Mono-Ausgabe}
 
@@ -228,7 +226,7 @@ Zum Verbinden zuerst die Quellspur wählen, dann beim Ziel „Als Ausgang setzen
 
 \subsection{Bedienelemente für Master- und Aux-Busse}
 
-Der Master-Zug im Mischpult (X): Ziehen Sie den Master-Fader vertikal für die Gesamtlautstärke; ein Doppelklick stellt ihn auf 0 dB zurück — derselbe Commit wie Mix $\to$ Master-Fader auf 0 dB zurücksetzen. Der Panorama-Regler daneben wird horizontal gezogen; ein Doppelklick stellt ihn auf Mitte zurück. Die Pegelanzeige ist nur lesbar. Eine Aux-Bus-Spur legen Sie über Spur $\to$ + Neue Aux-Bus-Spur an; solange noch keine Aux-Bus-Spur existiert, wird die Schaltfläche „Neuer Send“ auf der Send-Leiste zu „Neuer Send (Aux-Return automatisch)“ und legt Spur an und verdrahtet den Send in einem Schritt.
+Der Master-Zug im Mischpult (X): Ziehen Sie den Master-Fader vertikal für die Gesamtlautstärke; ein Doppelklick stellt ihn auf 0 dB zurück — derselbe Commit wie Mix $\to$ Master-Fader auf 0 dB zurücksetzen. Der Master-Zug hat keinen Panorama-Regler; Master-Panorama gibt es nur in der Master-Zeile des linken Inspektors (I). Die Pegelanzeige ist nur lesbar. Eine Aux-Bus-Spur legen Sie über Spur $\to$ + Neue Aux-Bus-Spur an; solange noch keine Aux-Bus-Spur existiert, wird die Schaltfläche „Neuer Send“ auf der Send-Leiste zu „Neuer Send (Aux-Return automatisch)“ und legt Spur an und verdrahtet den Send in einem Schritt.
 
 Die Send-Leiste liegt in der unteren Registerkarte Geräte-Rack (F9): eine Zeile je Send mit Zielbus ($\to$ Zielname), Gain-Fader und Löschen-Schaltfläche ($\times$); der Erstellungsbereich hat einen Ziel-Auswähler und die Schaltfläche „Neuer Send“, und das Panel nennt den Grund, wenn die Bedingungen für das Erstellen nicht erfüllt sind.
 

@@ -27,15 +27,12 @@ O channel strip também tem um ganho de entrada (trim, \texttt{input\_gain\_db})
 
 
 Mixagem $\to$ Redefinir o fader master para 0 dB zera o master fader em um passo — isso é um
-atalho para o master bus e não toca nenhum fader de faixa. O inspetor esquerdo (I) mostra
-os mesmos detalhes do channel strip para a faixa selecionada; é o mesmo estado que o do
-Mixer, então mudanças em qualquer um dos lugares concordam.
+atalho para o master bus e não toca nenhum fader de faixa. O inspetor esquerdo (I) mostra um resumo da faixa selecionada, não a tira de canal
+completa do Mixer: o relatório de carregamento SFZ, as regiões e os grupos de faixas, e
+uma visão de canal condensada (inserts, miniatura de EQ, pan, fader e medidor). Ele lê o
+mesmo estado do projeto, então os valores exibidos concordam com o mixer.
 
-O selo READ / AUTO de uma tira de canal\index{tira de canal (channel strip)} informa se a automação está sendo lida:
-READ significa que alguma lane de automação da faixa tem a leitura ligada (read_enabled), então a posição do fader e a leitura em dB vêm do valor de automação na cabeça de
-reprodução; AUTO significa que existe lane mas a leitura está desligada, e a leitura
-continua sendo o valor estático do projeto; sem selo, a faixa ainda não tem lane. O
-selo apenas informa o estado e não altera nenhum parâmetro.
+Nenhum selo na tira de canal\index{tira de canal (channel strip)} informa a leitura de automação. O selo fica em cada lane de automação do arranjo (\texttt{automation.rs}, \texttt{badge\_in}): com a leitura desligada mostra «Leitura desligada»; com um modo de escrita armado acrescenta «$\bullet$ Touch» (ou o modo armado). O selo apenas informa o estado e não altera nenhum parâmetro. Com a leitura ligada, a posição do fader e a leitura em dB vêm do valor de automação na cabeça de reprodução; com ela desligada, a leitura continua sendo o valor estático do projeto.
 
 Para que «ajustar enquanto ouve» realmente fique no projeto, veja primeiro o modo de
 gravação: ele vem em Off por padrão (sem gravar), e nesse estado uma mudança durante
@@ -53,7 +50,7 @@ projetos antigos aparecem como Touch e o próximo clique as devolve para Off.
 
 A leitura de pan sempre mostra \texttt{PAN} mais um valor: \texttt{PAN C} centralizado, \texttt{PAN L50} 50~\% à esquerda, \texttt{PAN R100} no máximo à direita. Tem resolução de 1~\% e trunca em direção a zero: $-505$ mostra \texttt{L50}. Um desvio abaixo de 1~\% ainda mostra a direção, \texttt{L0} ou \texttt{R0}, sem zona morta.
 
-Arraste horizontalmente sobre a leitura de pan do channel strip: 36 px (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) cobrem todo o curso de esquerda a direita; arrastar para a direita aumenta e para a esquerda diminui, com limite nas pontas. Um clique duplo nessa área centraliza a faixa (\texttt{PAN C}); a leitura de pan do master aceita o mesmo arrasto e o mesmo clique duplo.
+Arraste horizontalmente sobre a leitura de pan do channel strip: 36 px (\mbox{MIXER_PAN_TRAVEL_PX=36.0}) cobrem todo o curso de esquerda a direita; arrastar para a direita aumenta e para a esquerda diminui, com limite nas pontas. Um clique duplo nessa área centraliza a faixa (\texttt{PAN C}); A leitura de pan do master não fica no Mixer: ela está na linha master do inspetor esquerdo (I) e aceita o mesmo arrasto e o mesmo clique duplo.
 
 \subsection{Pan em quatro camadas e entrega mono}
 
@@ -227,7 +224,7 @@ Para criar uma conexão, selecione a faixa de origem e use «Definir como saída
 
 \subsection{Controles dos buses master e auxiliares}
 
-A tira do master bus no console do Mixer (X): arraste o master fader para cima e para baixo para o volume geral; clique duas vezes para voltar a 0 dB, o mesmo commit que Mixagem $\to$ Redefinir o fader master para 0 dB. O botão de pan ao lado é arrastado de lado a lado; clique duas vezes para voltar ao centro. O medidor é somente leitura. Crie uma faixa de bus auxiliar em Faixa $\to$ + Nova faixa de bus auxiliar; quando ainda não existe nenhuma faixa de bus auxiliar, o botão ``Novo send'' da tira de sends vira ``Novo envio (retorno aux automático)'' e cria a faixa e conecta o send em um só passo.
+A tira do master bus no console do Mixer (X): arraste o master fader para cima e para baixo para o volume geral; clique duas vezes para voltar a 0 dB, o mesmo commit que Mixagem $\to$ Redefinir o fader master para 0 dB. A tira do master não tem botão de pan; o pan do master existe apenas na linha master do inspetor esquerdo (I). O medidor é somente leitura. Crie uma faixa de bus auxiliar em Faixa $\to$ + Nova faixa de bus auxiliar; quando ainda não existe nenhuma faixa de bus auxiliar, o botão ``Novo send'' da tira de sends vira ``Novo envio (retorno aux automático)'' e cria a faixa e conecta o send em um só passo.
 
 A tira de sends fica na aba inferior Rack de dispositivos (F9): uma linha por send, com o bus de destino ($\to$ nome de destino), um fader de ganho e um botão de remover ($\times$); a área de criação tem um seletor de destino e o botão ``Novo send'', e o painel informa o motivo quando as condições de criação não são atendidas.
 
