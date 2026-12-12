@@ -111,7 +111,6 @@ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\
 
 夜半的效果器契约里有独立的限制器组：阈值 $-30$–$0$ dB（默认 $-1$）、天花板 $-6$–$0$ dB（默认 $-0.3$）、释放 10–1000 ms（默认 80）、前瞻 1–192 帧。机架一键按钮是 EQ、Reverb、Delay 三件，Compressor 从轨道菜单/左面板/效果槽插入；aether \texttt{fx:*} 可装全部十种内置效果，含限制器（\texttt{fx:limiter}）与噪声门（\texttt{fx:gate}），以及卷积混响、采样延迟、削波器与磁带饱和。 界面上的“限制器: 阈值 -0.1 dBTP · 状态 正常 (无越峰)”是固定文本，不是从真实限制器设备读出的状态。
 
-门限器与扩展器已在当前版本内置为统一的 \texttt{NoiseGate} 效果器组，并在实时播放与离线导出两条链上同步接线。它支持门限（Gate，默认比率 20:1）与扩展（Expander，默认比率 2:1）两种模式，核心参数包括阈值 \texttt{gate.threshold\_db}（$-80$ 至 $0$ dB）、最大衰减范围 \texttt{gate.range\_db}（$-96$ 至 $0$ dB）、比率 \texttt{gate.ratio}（$1$ 至 $100$）、起音 \texttt{gate.attack\_s}、保持 \texttt{gate.hold\_s}、释放 \texttt{gate.release\_s}、迟滞 \texttt{gate.hysteresis\_db} 以及侧链高/低通 \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}。噪声门经 aether \texttt{fx:gate} 装载，参数也可经工程数据或 MCP 写入。
 
 \section{限制器、噪声门、扩展器的现状}
 
