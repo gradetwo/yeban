@@ -4,7 +4,7 @@
 \classquote{礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？}{《论语·阳货》}{礼乐不只在外物；工厂预设的名字只是入口，真正决定音乐功能的是它的音区、包络与在歌里的位置。}
 
 夜半内置复音合成器有六个工厂合成器预设。它们共用同一套引擎：两条振荡器支路、一个
-四极梯形低通和一个固定 ADSR；差别只在九个参数的具体取值。本章逐个展开这六个
+四极梯形低通和一个振幅包络（默认 5 ms / 80 ms / 0.7 / 50 ms，引擎层可由扩展键覆盖）；差别只在九个预设参数的具体取值。本章逐个展开这六个
 预设，给出参数、典型用法和边界，避免把预设名当成另一套合成引擎。
 
 \section{六个预设的共同底座}
@@ -18,7 +18,7 @@
   preset/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=1.6mm]}, semithick}
 ]
-  \node[core] (engine) {同一引擎：双振荡器 + 四极梯形低通 + 固定 ADSR};
+  \node[core] (engine) {同一引擎：双振荡器 + 四极梯形低通 + 振幅包络};
   \node[preset, above left=8mm and 20mm of engine] (h) {Hollow Lead};
   \node[preset, above=8mm of engine] (o) {Warm Organ};
   \node[preset, above right=8mm and 20mm of engine] (c) {Choir Pad};
@@ -29,7 +29,7 @@
 \end{tikzpicture}
 \end{center}
 
-六个预设都不包含可调 ADSR、LFO、调制矩阵或独立包络段，参数只有九个：
+六个预设都不包含包络、LFO 或滤波器包络键，预设参数只有九个；这是预设层级，引擎另接受 13 项扩展键（见第 2 章），调制矩阵则确实没有：
 
 \begin{itemize}
   \item 滤波器：\texttt{cutoff\_hz}、\texttt{resonance}、\texttt{drive}；
@@ -105,7 +105,7 @@ Hollow Lead 是历史默认音色：第一条支路为 hollow 波表、电平 0.
 支路靠轻微失谐互相错开，听感比单条支路更厚，但不会变成另一件乐器。
 
 \textbf{边界}：它是单件合成音色，不负责完整和弦铺底；要铺满和声仍靠多轨或编排。
-它没有可调 ADSR，起振与释放固定为 5 ms / 80 ms / 0.7 / 50 ms。
+该预设不带包络键，包络按引擎默认值 5 ms / 80 ms / 0.7 / 50 ms 运行；界面没有 ADSR 旋钮，但工程可写扩展键覆盖（见第 2 章）。
 
 \section{Warm Organ}
 
@@ -150,9 +150,9 @@ Glass Pluck 两条支路都用 glass 波表：第一条电平 0.85、失谐 −4
 \textbf{用法}：适合拨弦、钟琴、短促的点状音色，以及需要“亮而短”的装饰音。
 两条同波表支路的轻微失谐让拨弦不完全单薄。
 
-\textbf{边界}：它没有独立的拨弦衰减、琴弦阻尼或每音符包络控制；包络仍是固定
-ADSR。要更短或更长的尾音，只能靠编排、编辑音符时值或后续效果器，不能在本预设
-里调拨弦衰减。
+\textbf{边界}：它没有独立的拨弦衰减、琴弦阻尼或每音符包络控制；预设不带
+包络键，包络按引擎默认值运行，工程写扩展键可覆盖（见第 2 章）。要更短或更长
+的尾音，可靠编排、编辑音符时值、后续效果器或扩展键，不能在本预设里调拨弦衰减。
 
 \section{Sub Bass}
 

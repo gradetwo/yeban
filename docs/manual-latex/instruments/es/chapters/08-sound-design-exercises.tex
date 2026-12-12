@@ -8,7 +8,7 @@ ejercicios con escenas emocionales: un pad\index{timbre pad}, un lead\index{timb
 primero ``¿quién escucha, a qué distancia está, hay peligro?'', y luego traduce ese
 juicio a los nueve parámetros; cada ejercicio parte del sintetizador predeterminado y
 cambia solo los nueve parámetros, sin tocar EQ, reverberación ni compresión, y sin
-suponer ADSR, LFO, envolvente de filtro, glide ni suboscilador. La emoción no es un
+usar las 13 claves extendidas (envolvente, LFO y envolvente de filtro existen a nivel del motor, capítulo 2); glide y suboscilador sí están ausentes. La emoción no es un
 efecto que se añade al final; es una decisión sobre dónde debe situarse el sonido.
 
 Cada uno de los tres ejercicios tiene una coordenada de escucha: el chorus del Juno
@@ -17,7 +17,7 @@ lead a ser ``escaso pero pesado'', y la larga cola del TR-808 enseña al bajo a 
 ``profundo, no explosivo''. No están ahí para que repliques el hardware; dan a los
 parámetros una referencia auditiva. Cuando dudes entre 1600 Hz y 2200 Hz, pregunta
 primero qué anchura necesita esta habitación y luego gira el mando. La envolvente es
-siempre el ADSR fijo de 5 ms de ataque, 80 ms de caída, sostenido 0,7 y 50 ms de
+siempre la de los predeterminados del motor: 5 ms de ataque, 80 ms de caída, sostenido 0,7 y 50 ms de
 liberación. Un ``pad'' aquí es un timbre y un acorde, no un fundido de entrada lento.
 
 \begin{center}
@@ -27,7 +27,7 @@ liberación. Un ``pad'' aquí es un timbre y un acorde, no un fundido de entrada
   recipe/.style={draw, rounded corners=2pt, minimum width=34mm, minimum height=8mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=1.8mm]}, semithick}
 ]
-  \node[engine] (eng) {one poly synth\\nine parameters + fixed ADSR};
+  \node[engine] (eng) {one poly synth\\nine preset parameters + envelope defaults};
   \node[recipe, above left=7mm and 18mm of eng] (pad) {Exercise 1 pad\\vocal + hollow};
   \node[recipe, above=7mm of eng] (lead) {Exercise 2 lead\\hollow + glass};
   \node[recipe, above right=7mm and 18mm of eng] (bass) {Exercise 3 bass\\hollow + organ};
@@ -64,7 +64,7 @@ Parámetro & Rol & Rango & Predeterminado (sin escribir) \\
 \texttt{osc2\_detune\_cents} & desafinación de la segunda rama & ±4800 cents & 0 \\
 \hline
 \end{tabular}
-\caption{Los ejercicios usan solo estos nueve parámetros; no hay ADSR, LFO, envolvente de filtro, glide ni suboscilador}
+\caption{Los ejercicios usan solo estos nueve parámetros de preset y ninguna clave extendida; no hay glide ni suboscilador}
 \label{tab:exercise-params}
 \end{table}
 
@@ -196,7 +196,7 @@ Pasos:
         frecuencia de corte del lead a 6000.
 \end{enumerate}
 
-Límites: no hay glide/portamento ni ADSR ajustable; el legato no se desliza hasta la
+Límites: no hay glide/portamento ni mandos de ADSR en la interfaz (la envolvente es ajustable a nivel del motor con las claves extendidas, capítulo 2); el legato no se desliza hasta la
 siguiente nota. Para glides de altura, escribe una curva de altura en MIDI (un
 capítulo posterior), no un mando en este sinte.
 

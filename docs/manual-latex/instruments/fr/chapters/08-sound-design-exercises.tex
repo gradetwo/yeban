@@ -3,7 +3,7 @@
 
 \classquote{不积跬步，无以至千里；不积小流，无以成江海。}{《荀子·劝学》 / Xunzi, "Encouraging Learning" (Quan Xue)}{Traduction: Sans petits pas, vous ne pouvez pas atteindre mille li; sans petits ruisseaux, vous ne pouvez pas former une rivière ou une mer. Note : la conception sonore se développe à partir d'exercices de petite envergure répétés – changer un paramètre, écouter une fois.}
 
-Ce chapitre transforme les neuf paramètres des deux chapitres précédents en trois exercices avec des scènes émotionnelles : un pad, une lead et une basse. Chaque scène demande d'abord « qui écoute, à quelle distance sont-ils, y a-t-il danger ? », puis traduit ce jugement en neuf paramètres ; chaque exercice commence par le synthétiseur par défaut et ne change que les neuf paramètres, touchant pas d'EQ, de réverbération ou de compression, et en supposant qu'il n'y ait pas d'ADSR, de LFO, d'enveloppe filtrant, de glisse ou de sous-oscillateur. L'émotion n'est pas un effet ajouté à la fin; c'est une décision sur l'endroit où le son doit se tenir.
+Ce chapitre transforme les neuf paramètres des deux chapitres précédents en trois exercices avec des scènes émotionnelles : un pad, une lead et une basse. Chaque scène demande d'abord « qui écoute, à quelle distance sont-ils, y a-t-il danger ? », puis traduit ce jugement en neuf paramètres ; chaque exercice commence par le synthétiseur par défaut et ne change que les neuf paramètres du préréglage, sans toucher à l'EQ, à la réverbération ou à la compression, et sans utiliser les 13 clés étendues (enveloppe, LFO et enveloppe de filtre existent au niveau du moteur, chapitre 2) ; le glide et le sous-oscillateur sont en revanche vraiment absents. L'émotion n'est pas un effet ajouté à la fin; c'est une décision sur l'endroit où le son doit se tenir.
 
 Chacun des trois exercices a une coordination d'écoute : le choeur Juno enseigne au pad à être « mince mais large », le filtre d'échelle Minimoog enseigne au plomb à être « parse mais lourd », et la longue queue TR-808 enseigne à la basse à être « profonde, pas explosive ». Ils ne sont pas là pour vous de répliquer le matériel; ils donnent aux paramètres une référence auditive. Lorsque vous hésitez entre 1600 Hz et 2200 Hz, demandez d'abord à quelle largeur cette pièce doit être, puis tournez le bouton. L'enveloppe est toujours l'attaque\index{transitoire d'attaque} fixe de 5 ms, 80 ms de désintégration, maintenir 0,7 et 50 ms de libération. Un "pad" est un timbre\index{conception sonore (sound design)} et un accord, pas un fade-in lent.
 
@@ -14,7 +14,7 @@ Chacun des trois exercices a une coordination d'écoute : le choeur Juno enseign
   recipe/.style={draw, rounded corners=2pt, minimum width=34mm, minimum height=8mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=1.8mm]}, semithick}
 ]
-  \node[engine] (eng) {one poly synth\\nine parameters + fixed ADSR};
+  \node[engine] (eng) {one poly synth\\nine preset parameters + envelope defaults};
   \node[recipe, above left=7mm and 18mm of eng] (pad) {Exercise 1 pad\\vocal + hollow};
   \node[recipe, above=7mm of eng] (lead) {Exercise 2 lead\\hollow + glass};
   \node[recipe, above right=7mm and 18mm of eng] (bass) {Exercise 3 bass\\hollow + organ};
@@ -46,7 +46,7 @@ Parameter & Role & Range & Default (unwritten) \\
 \texttt{osc2\_detune\_cents} & second branch detune & ±4800 cents & 0 \\
 \hline
 \end{tabular}
-\caption{The exercises use only these nine parameters; there is no ADSR, LFO, filter envelope, glide or sub oscillator}
+\caption{Les exercices n'utilisent que ces neuf paramètres de préréglage et aucune clé étendue ; il n'y a ni glide ni sous-oscillateur}
 \label{tab:exercise-params}
 \end{table}
 
@@ -136,7 +136,7 @@ Parameter & Value & Reason \\
 \item Jouer avec le pad : si le plomb est enterré, baisser le pad fader en premier ou garder le \texttt{osc1\_level} de plomb à 0,88 ; ne pas le résoudre en poussant la coupure de plomb à 6000.
 \end{enumerate}
 
-Limites: il n'y a pas de glisse/portamento et pas de ADSR réglable; legato ne glisse pas dans la note suivante. Pour les glissements de hauteur, écrivez une courbe de hauteur dans MIDI (un chapitre ultérieur), pas un bouton sur ce synthé.
+Limites : il n'y a pas de glide/portamento et pas de boutons ADSR dans l'interface (l'enveloppe est réglable au niveau du moteur avec les clés étendues, chapitre 2) ; le legato ne glisse pas dans la note suivante. Pour les glissements de hauteur, écrivez une courbe de hauteur dans MIDI (un chapitre ultérieur), pas un bouton sur ce synthé.
 
 \screenshot{synth-lead-recipe}{Recette de paramètres de nine pour l'exercice de plomb}
 

@@ -77,6 +77,10 @@ Paramètre & Signification & Plage & Par défaut \\
 
 Les plages du tableau~\ref{tab:modal-params} sont des plages de fonctionnement suggérées, et non des limites imposées : le DSP ne borne pas les limites supérieures de \texttt{damping}, \texttt{damping\_slope} ou \texttt{stiffness} (seule une borne inférieure s'applique) ; les plages des autres lignes sont imposées dans le code.
 
+Le tableau enregistre les paramètres sous des noms courts sans préfixe (comme \texttt{damping}) ; les noms de paramètres d'appareil écrits dans un projet doivent porter le préfixe \texttt{modal\_} (\texttt{modal\_damping}, \texttt{modal\_stiffness}, etc.) --- les noms courts sont ignorés par le moteur.
+
+Les plages de ce tableau sont des plages de fonctionnement suggérées, et non des limites imposées : le DSP ne borne pas les limites supérieures de \texttt{damping}, \texttt{damping\_slope} ou \texttt{stiffness} (seule une borne inférieure s'applique) ; les plages des autres lignes sont imposées dans le code.
+
 L'amortissement répond à "la durée des anneaux" : un $\zeta_0$ plus grand se désintègre plus rapidement, et $\zeta_1$ rend la désintégration des partiels plus rapide que les plus faibles. Les positions d'excitation et de ramassage sont pondérées par la forme du mode : exactement sur un nœud supprime ce mode. C'est de la géométrie, pas un filtre. Les modèles bidimensionnels ont besoin de $x$ et $y$, car les lignes de nodales membrane et plaque sont bidimensionnelles.
 
 Le couplage à deux résonateurs est la capacité de deuxième étape : deux oscillateurs à ressorts se répartissent les fréquences normales. À $k=0$, il dégénère en un seul résonateur et le second est silencieux; à mesure que $k$ grandit, la division devient évidente. \texttt{coupling\_ratio} définit la hauteur du deuxième résonateur par rapport au fondamental; près de 1 signifie détune. Il s'agit d'un objet avec deux cavités couplées, et non de deux instruments indépendants empilés.

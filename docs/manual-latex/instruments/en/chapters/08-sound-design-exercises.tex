@@ -3,7 +3,7 @@
 
 \classquote{操千曲而后晓声，观千剑而后识器。}{The Literary Mind and the Carving of Dragons, "Knowing Tone"}{Sound design is trained by many small, deliberate passes, not by one perfect preset.}[Only after playing a thousand tunes does one understand sound; only after seeing a thousand swords does one recognize a weapon.]
 
-This chapter turns the nine parameters from the previous two chapters into three exercises with emotional scenes: a pad\index{pad sound design}, a lead\index{lead sound design} and a bass\index{bass sound design}. Each scene asks first "who is listening, how close are they, is there danger?", then translates that judgment into the nine parameters; each exercise starts from the default synthesizer and changes only the nine parameters, touching no EQ, reverb or compression, and assuming no ADSR, LFO, filter envelope, glide or sub oscillator. Emotion is not an effect added at the end; it is a decision about where the sound should stand.
+This chapter turns the nine parameters from the previous two chapters into three exercises with emotional scenes: a pad\index{pad sound design}, a lead\index{lead sound design} and a bass\index{bass sound design}. Each scene asks first "who is listening, how close are they, is there danger?", then translates that judgment into the nine parameters; each exercise starts from the default synthesizer and changes only the nine preset parameters, touching no EQ, reverb or compression, and not using the 13 extended keys (envelope, LFO, and filter envelope exist at engine level, Chapter 2); glide and sub oscillator really are absent. Emotion is not an effect added at the end; it is a decision about where the sound should stand.
 
 Each of the three exercises has a listening coordinate: the Juno chorus teaches the pad to be "thin but wide", the Minimoog ladder filter teaches the lead to be "sparse but heavy", and the TR-808 long tail teaches the bass to be "deep, not explosive". They are not there for you to replicate hardware; they give the parameters an auditory reference. When you hesitate between 1600 Hz and 2200 Hz, ask first how wide this room needs to be, then turn the knob. The envelope is always the fixed 5 ms attack, 80 ms decay, sustain 0.7 and 50 ms release. A ``pad'' here is a timbre and a chord, not a slow fade-in.
 
@@ -14,7 +14,7 @@ Each of the three exercises has a listening coordinate: the Juno chorus teaches 
   recipe/.style={draw, rounded corners=2pt, minimum width=34mm, minimum height=8mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=1.8mm]}, semithick}
 ]
-  \node[engine] (eng) {one poly synth\\nine parameters + fixed ADSR};
+  \node[engine] (eng) {one poly synth\\nine preset parameters + envelope defaults};
   \node[recipe, above left=7mm and 18mm of eng] (pad) {Exercise 1 pad\\vocal + hollow};
   \node[recipe, above=7mm of eng] (lead) {Exercise 2 lead\\hollow + glass};
   \node[recipe, above right=7mm and 18mm of eng] (bass) {Exercise 3 bass\\hollow + organ};
@@ -46,7 +46,7 @@ Parameter & Role & Range & Default (unwritten) \\
 \texttt{osc2\_detune\_cents} & second branch detune & ±4800 cents & 0 \\
 \hline
 \end{tabular}
-\caption{The exercises use only these nine parameters; there is no ADSR, LFO, filter envelope, glide or sub oscillator}
+\caption{The exercises use only these nine preset parameters and no extended keys; there is no glide or sub oscillator}
 \label{tab:exercise-params}
 \end{table}
 
@@ -136,7 +136,7 @@ Steps:
   \item Play with the pad: if the lead is buried, lower the pad fader first, or keep the lead's \texttt{osc1\_level} at 0.88; do not solve it by pushing the lead cutoff to 6000.
 \end{enumerate}
 
-Boundaries: there is no glide/portamento and no adjustable ADSR; legato does not slide into the next note. For pitch glides, write a pitch curve in MIDI (a later chapter), not a knob on this synth.
+Boundaries: there is no glide/portamento and no ADSR knobs in the GUI (the envelope is adjustable at engine level with the extended keys, Chapter 2); legato does not slide into the next note. For pitch glides, write a pitch curve in MIDI (a later chapter), not a knob on this synth.
 
 \screenshot{synth-lead-recipe}{Nine-parameter recipe for the lead exercise}
 

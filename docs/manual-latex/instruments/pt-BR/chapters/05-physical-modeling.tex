@@ -93,6 +93,10 @@ Parâmetro & Significado & Intervalo sugerido & Padrão \\
 
 Os intervalos da tabela~\ref{tab:modal-params} são intervalos de funcionamento sugeridos, não limites impostos: o DSP não limita os limites superiores de \texttt{damping}, \texttt{damping\_slope} ou \texttt{stiffness} (apenas um limite inferior se aplica); os intervalos das demais linhas são impostos no código.
 
+A tabela registra os parâmetros por nomes curtos sem prefixo (como \texttt{damping}); nomes de parâmetros de dispositivo escritos em um projeto devem levar o prefixo \texttt{modal\_} (\texttt{modal\_damping}, \texttt{modal\_stiffness} etc.) --- nomes curtos são ignorados pelo mecanismo.
+
+Os intervalos desta tabela são intervalos de funcionamento sugeridos, não limites impostos: o DSP não limita os limites superiores de \texttt{damping}, \texttt{damping\_slope} ou \texttt{stiffness} (apenas um limite inferior se aplica); os intervalos das demais linhas são impostos no código.
+
 Damping responde "quanto tempo ele ressoa": um $\zeta_0$ maior decai mais rápido, e $\zeta_1$ faz os parciais
 altos decaírem mais rápido que os baixos. As posições de excitação e captação são ponderadas pela forma do modo:
 exatamente sobre um nó suprime aquele modo. Isso é geometria, não um filtro. Modelos bidimensionais precisam

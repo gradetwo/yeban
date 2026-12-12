@@ -4,8 +4,10 @@
 \classquote{礼云礼云，玉帛云乎哉？乐云乐云，钟鼓云乎哉？}{《论语·阳货》 / The Analects, Book XVII (Yang Huo)}{Tradução: Ritual não é apenas jade e seda; música não é apenas sinos e tambores. Nota: o nome de um preset de fábrica é apenas um ponto de entrada — registro, envelope e posicionamento decidem seu trabalho na música.}
 
 O polysynth integrado do Yeban tem seis presets de fábrica do sintetizador. Eles compartilham um mecanismo: dois
-ramos de oscilador, um passa-baixas em escada de quatro polos e um ADSR fixo; a única
-diferença são os nove valores de parâmetro. Este capítulo percorre cada preset
+ramos de oscilador, um passa-baixas em escada de quatro polos e um envelope de
+amplitude (padrões 5 ms / 80 ms / 0,7 / 50 ms, substituíveis no nível do
+mecanismo com as chaves estendidas); a única diferença são os nove valores de
+parâmetros do preset. Este capítulo percorre cada preset
 com seus parâmetros, uso típico e limites, para que o nome de um preset não seja confundido
 com um mecanismo de síntese separado.
 
@@ -21,7 +23,7 @@ da verdade. \begin{center}
   preset/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=1.6mm]}, semithick}
 ]
-  \node[core] (engine) {One engine: two oscillators + four-pole low-pass + fixed ADSR};
+  \node[core] (engine) {One engine: two oscillators + four-pole low-pass + amplitude envelope};
   \node[preset, above left=8mm and 20mm of engine] (h) {Hollow Lead};
   \node[preset, above=8mm of engine] (o) {Warm Organ};
   \node[preset, above right=8mm and 20mm of engine] (c) {Choir Pad};
@@ -32,8 +34,10 @@ da verdade. \begin{center}
 \end{tikzpicture}
 \end{center}
 
-Nenhum dos seis contém ADSR ajustável, LFO, matriz de modulação ou
-estágios de envelope separados. Há apenas nove parâmetros:
+Nenhum dos seis contém chaves de envelope, LFO ou envelope de filtro; há
+apenas nove parâmetros de preset. Isso é o nível do preset: o mecanismo
+também aceita as 13 chaves estendidas (capítulo 2), enquanto a matriz de
+modulação realmente está ausente:
 
 \begin{itemize}
   \item Filtro: \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive};
@@ -128,8 +132,10 @@ Dois ramos da mesma tabela, levemente desafinados, soam mais grossos que um ramo
 sem se transformar em outro instrumento.
 
 \textbf{Limites}: é uma voz de sintetizador, não uma cama de acordes completa; preencher a
-harmonia ainda exige várias faixas ou arranjo. Não tem ADSR ajustável;
-ataque, decaimento, sustentação e liberação são fixos em 5 ms / 80 ms / 0,7 / 50 ms.
+harmonia ainda exige várias faixas ou arranjo. O preset não carrega chaves
+de envelope, então o envelope funciona com os padrões do mecanismo 5 ms /
+80 ms / 0,7 / 50 ms; a interface não tem knobs de ADSR, mas um projeto pode
+substituí-los com as chaves estendidas (capítulo 2).
 
 \section{Warm Organ}
 
@@ -181,9 +187,11 @@ segundo com nível 0.45 e +4 cents; cutoff de 3600 Hz, ressonância de 0.20, dri
 leve detune entre dois ramos da mesma tabela impede que o pluck soe fino.
 
 \textbf{Limites}: não tem decay de pluck separado, amortecimento de corda ou controle de envelope
-por nota; o envelope continua sendo o ADSR fixo. Para uma cauda mais curta ou mais longa,
-use arranjo, duração de nota ou efeitos posteriores; não há controle de decay de pluck
-neste preset.
+por nota; o preset não carrega chaves de envelope, então o envelope funciona
+com os padrões do mecanismo salvo se um projeto escrever as chaves estendidas
+(capítulo 2). Para uma cauda mais curta ou mais longa, use arranjo, duração de
+nota, efeitos posteriores ou as chaves estendidas; não há controle de decay
+de pluck neste preset.
 
 \section{Sub Bass}
 

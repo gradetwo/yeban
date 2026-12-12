@@ -5,7 +5,9 @@
 
 El polisintetizador integrado de Yeban tiene seis presets de fábrica del sintetizador. Comparten un
 mismo motor: dos ramas de oscilador, un filtro paso bajo en escalera de cuatro polos
-y un ADSR fijo; la única diferencia son los nueve valores de los parámetros. Este
+y una envolvente de amplitud (predeterminados 5 ms / 80 ms / 0,7 / 50 ms,
+sustituibles a nivel del motor con las claves extendidas); la única diferencia
+son los nueve valores de parámetros del preset. Este
 capítulo recorre cada preset con sus parámetros, su uso típico y sus límites, para
 que el nombre de un preset no se confunda con un motor de síntesis distinto.
 
@@ -21,7 +23,7 @@ ID del preset y el nombre del motor como fuente de verdad. \begin{center}
   preset/.style={draw, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=1.6mm]}, semithick}
 ]
-  \node[core] (engine) {One engine: two oscillators + four-pole low-pass + fixed ADSR};
+  \node[core] (engine) {One engine: two oscillators + four-pole low-pass + amplitude envelope};
   \node[preset, above left=8mm and 20mm of engine] (h) {Hollow Lead};
   \node[preset, above=8mm of engine] (o) {Warm Organ};
   \node[preset, above right=8mm and 20mm of engine] (c) {Choir Pad};
@@ -32,8 +34,10 @@ ID del preset y el nombre del motor como fuente de verdad. \begin{center}
 \end{tikzpicture}
 \end{center}
 
-Ninguno de los seis contiene un ADSR ajustable, LFO, matriz de modulación ni etapas
-de envolvente separadas. Solo hay nueve parámetros:
+Ninguno de los seis contiene claves de envolvente, LFO ni envolvente de
+filtro; solo hay nueve parámetros de preset. Eso es el nivel del preset: el
+motor también acepta las 13 claves extendidas (capítulo 2), mientras que la
+matriz de modulación sí está ausente:
 
 \begin{itemize}
   \item Filtro: \texttt{cutoff\_hz}, \texttt{resonance}, \texttt{drive};
@@ -137,9 +141,10 @@ una base. Dos ramas de la misma tabla, ligeramente desafinadas, suenan más grue
 que una sola rama sin convertirse en un instrumento distinto.
 
 \textbf{Límites}: es una sola voz de sinte, no una base de acordes completa; completar
-la armonía sigue necesitando varias pistas o arreglo. No tiene ADSR ajustable; el
-ataque, la caída, el sostenido y la liberación son fijos en 5 ms / 80 ms / 0,7 /
-50 ms.
+la armonía sigue necesitando varias pistas o arreglo. El preset no lleva
+claves de envolvente, así que la envolvente funciona con los predeterminados
+del motor 5 ms / 80 ms / 0,7 / 50 ms; la interfaz no tiene mandos de ADSR,
+pero un proyecto puede sustituirlos con las claves extendidas (capítulo 2).
 
 \section{Warm Organ}
 
@@ -195,9 +200,11 @@ brillantes. La ligera desafinación entre dos ramas de la misma tabla evita que 
 punteo suene fino.
 
 \textbf{Límites}: no tiene control separado de caída del punteo, amortiguación de
-cuerda ni envolvente por nota; la envolvente sigue siendo el ADSR fijo. Para una cola
-más corta o más larga, usa el arreglo, la duración de las notas o efectos posteriores;
-no hay control de caída de punteo en este preset.
+cuerda ni envolvente por nota; el preset no lleva claves de envolvente, así
+que la envolvente funciona con los predeterminados del motor salvo que un
+proyecto escriba las claves extendidas (capítulo 2). Para una cola más corta o
+más larga, usa el arreglo, la duración de las notas, efectos posteriores o las
+claves extendidas; no hay control de caída de punteo en este preset.
 
 \section{Sub Bass}
 

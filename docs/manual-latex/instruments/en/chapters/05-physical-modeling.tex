@@ -77,6 +77,10 @@ Parameter & Meaning & Suggested range & Default \\
 
 The ranges in Table~\ref{tab:modal-params} are suggested operating ranges, not enforced limits: the DSP does not clamp the upper bounds of \texttt{damping}, \texttt{damping\_slope}, or \texttt{stiffness} (only a lower floor applies); the ranges of the other rows are enforced in code.
 
+The table registers the parameters by de-prefixed short names (such as \texttt{damping}); device parameter names written into a project must carry the \texttt{modal\_} prefix (\texttt{modal\_damping}, \texttt{modal\_stiffness}, and so on) --- short names are ignored by the engine.
+
+The ranges in this table are suggested operating ranges, not enforced limits: the DSP does not clamp the upper bounds of \texttt{damping}, \texttt{damping\_slope}, or \texttt{stiffness} (only a lower floor applies); the ranges of the other rows are enforced in code.
+
 Damping answers "how long it rings": a larger $\zeta_0$ decays faster, and $\zeta_1$ makes high partials decay faster than low ones. Excitation and pickup positions are weighted by mode shape: exactly on a node suppresses that mode. This is geometry, not a filter. Two-dimensional models need both $x$ and $y$, because membrane and plate nodal lines are two-dimensional.
 
 Two-resonator coupling is the second-stage capability: two spring-coupled oscillators split their normal frequencies. At $k=0$ it degenerates to a single resonator and the second one is silent; as $k$ grows, the split becomes obvious. \texttt{coupling\_ratio} sets the second resonator's pitch relative to the fundamental; close to 1 means detune. It is for "one object with two coupled cavities", not two independent instruments stacked.

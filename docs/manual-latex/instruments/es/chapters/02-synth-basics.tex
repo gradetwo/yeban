@@ -5,6 +5,16 @@
 
 Este capítulo explica la cadena de señal del polisintetizador integrado, los nueve parámetros de filtro y oscilador que dan forma al instrumento predeterminado y los valores exactos de los seis presets de fábrica. El motor consume ahora 24 nombres de parámetros en total: los nueve siguientes más cuatro claves de envolvente de amplitud, cuatro claves globales de LFO, cinco claves de envolvente de filtro y los alias \texttt{cutoff} / \texttt{res}. Los nombres, rangos y valores predeterminados proceden del código de proyección de dispositivos del motor; los valores se reproducen sin ninguna elaboración más allá del redondeo.
 
+Este capítulo explica la cadena de señal del polisintetizador integrado, los
+nueve parámetros de filtro y oscilador que forman el instrumento predeterminado
+y los seis presets de fábrica, y los valores exactos de esos presets. El motor
+consume 24 nombres de parámetro en total: los nueve siguientes más cuatro
+claves de envolvente de amplitud, cuatro claves de LFO global, cinco claves de
+envolvente de filtro y los alias \texttt{cutoff} / \texttt{res}. Los
+nombres, rangos y valores predeterminados de los parámetros proceden del código de
+proyección de dispositivos del motor; los valores se reproducen sin ninguna
+elaboración más allá del redondeo.
+
 \section{Cadena de señal}
 
 El sinte integrado usa un banco de voces de tamaño fijo por pista, con un máximo de
@@ -47,8 +57,27 @@ La envolvente de amplitud es por defecto de 5 ms de ataque, 80 ms de caída, 0,7
 
 \section{Los nueve parámetros proyectables}
 
+Si el proyecto no escribe claves de envolvente, la envolvente de amplitud usa
+por defecto 5 ms de ataque, 80 ms de caída, 0,7 de sostenido y 50 ms de
+liberación; esos cuatro valores son predeterminados, no un comportamiento
+fijo. El proyecto puede sustituirlos con \texttt{attack\_s},
+\texttt{decay\_s}, \texttt{sustain} y \texttt{release\_s}, y el motor
+suena con los valores sustituidos. También hay un LFO global conectado
+(\texttt{lfo\_wave}, \texttt{lfo\_rate\_hz}, \texttt{lfo\_depth},
+\texttt{lfo\_target}), y el filtro tiene su propia envolvente de cinco claves
+(\texttt{filter\_env\_attack\_s}, \texttt{filter\_env\_decay\_s},
+\texttt{filter\_env\_sustain}, \texttt{filter\_env\_release\_s},
+\texttt{filter\_env\_depth}). La tarjeta de dispositivo de la interfaz no
+expone mandos de ADSR dedicados, pero eso es una propiedad de la interfaz, no
+del motor: no concluyas de los mandos ausentes que la capacidad no existe.
+Sigue sin haber matriz de modulación; sepárala del LFO y de las envolventes,
+que sí están conectados. No apliques aquí nombres de controles de otros
+sintetizadores.
+
+\section{Los nueve parámetros de filtro y oscilador}
+
 El sinte integrado lee los nombres de parámetros de la cadena de dispositivos sin
-distinguir mayúsculas de minúsculas. La tabla enumera los nueve parámetros, sus
+distinguir mayúsculas de minúsculas. La tabla enumera los nueve parámetros de filtro y oscilador, sus
 rangos válidos y sus valores predeterminados. ``Ausente'' y ``escrito como 0'' son
 distintos: un \texttt{osc2\_level} ausente significa que la segunda rama está
 apagada, y un 0 explícito también significa apagada; un \texttt{cutoff\_hz} ausente
@@ -76,7 +105,7 @@ Parámetro & Significado & Rango válido & Predeterminado cuando falta \\
 \label{tab:synth-params}
 \end{table}
 
-\screenshot{synth-device-params}{Los nueve parámetros del sinte y la lectura de la tarjeta de dispositivo}
+\screenshot{synth-device-params}{Parámetros de filtro y oscilador del sinte y lectura de la tarjeta de dispositivo}
 
 La asignación de índices de tabla de ondas\index{síntesis por tabla de ondas (wavetable)} es fija: 0 = \texttt{hollow}, 1 =
 \texttt{organ}, 2 = \texttt{vocal}, 3 = \texttt{metallic}, 4 = \texttt{glass}. Los
@@ -85,10 +114,64 @@ el dispositivo a la última tabla, no los convierte en silencio. Cuando el nivel
 una rama es 0, esa rama no ejecuta ninguna muestra; es una omisión exacta bit a bit,
 no una multiplicación por cero.
 
+\subsection{Los 13 parámetros extendidos: envolvente, LFO y envolvente de filtro}
+
+Más allá de los nueve parámetros de filtro y oscilador, el motor consume 13
+claves extendidas: cuatro de envolvente de amplitud, cuatro de LFO global y
+cinco de envolvente de filtro. Ninguno de los seis presets de fábrica lleva
+estas claves, así que los presets suenan con los valores predeterminados;
+cuando un proyecto escribe estas claves, el motor suena con los valores
+escritos. Que la interfaz no tenga mandos correspondientes no significa que
+al motor le falte la capacidad.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\textwidth}p{0.24\textwidth}p{0.22\textwidth}p{0.14\textwidth}@{}}
+\hline
+Parámetro & Significado & Rango válido & Predeterminado si falta \\
+\hline
+\texttt{attack\_s} & Ataque de la envolvente de amplitud & Finito, $\ge0$ s & 0.005 \\
+\texttt{decay\_s} & Caída de la envolvente de amplitud & Finito, $\ge0$ s & 0.08 \\
+\texttt{sustain} & Nivel de sostenido de la envolvente de amplitud & 0--1 (limitado) & 0.7 \\
+\texttt{release\_s} & Liberación de la envolvente de amplitud & Finito, $\ge0$ s & 0.05 \\
+\texttt{lfo\_wave} & Índice de forma de onda del LFO & 0 seno / 1 triángulo / 2 cuadrada / 3+ sierra & 0 (seno) \\
+\texttt{lfo\_rate\_hz} & Velocidad del LFO & 0--100 Hz (limitado) & 5.0 \\
+\texttt{lfo\_depth} & Profundidad del LFO & 0--1200 (limitado) & 0 (apagado) \\
+\texttt{lfo\_target} & Índice de destino del LFO & 0 tono / 1 amplitud / 2+ corte & 0 (tono) \\
+\texttt{filter\_env\_attack\_s} & Ataque de la envolvente de filtro & Finito, $\ge0$ s & 0 \\
+\texttt{filter\_env\_decay\_s} & Caída de la envolvente de filtro & Finito, $\ge0$ s & 0 \\
+\texttt{filter\_env\_sustain} & Nivel de sostenido de la envolvente de filtro & 0--1 (limitado) & 1.0 \\
+\texttt{filter\_env\_release\_s} & Liberación de la envolvente de filtro & Finito, $\ge0$ s & 0 \\
+\texttt{filter\_env\_depth} & Profundidad de la envolvente de filtro & 0--4 octavas (limitado) & 0 (inactiva) \\
+\hline
+\end{tabular}
+\caption{Los 13 parámetros extendidos: envolvente de amplitud, LFO global y envolvente de filtro}
+\label{tab:synth-extended-params}
+\end{table}
+
+Los tiempos de envolvente no tienen límite superior: se acepta cualquier
+valor finito $\ge0$ segundos, y 0 significa inmediato; los valores no finitos
+o negativos vuelven al predeterminado. La unidad de \texttt{lfo\_depth}
+depende del destino: para el tono son cents (la profundidad por el valor del
+LFO se suma al tono); para la amplitud es un incremento multiplicador,
+efectivamente $\min(\text{profundidad},1.0)$, con multiplicador por muestra
+$1+\min(\text{profundidad},1.0)\times\text{valor del LFO}$ limitado a $\ge0$;
+para el corte es un exponente de octavas, efectivamente
+$\min(\text{profundidad},4.0)$, con el corte multiplicado por
+$2^{\min(\text{profundidad},4.0)\times\text{valor del LFO}}$. Cuando
+\texttt{filter\_env\_depth} es 0, toda la envolvente de filtro queda fuera
+del sonido; eso es «inactiva por defecto», no «esa función no existe»:
+escribe una profundidad mayor que 0 y las cinco claves modulan el corte como
+indica la tabla.
+
 \section{Valores de los parámetros de los seis presets de fábrica}
 
 Las dos tablas siguientes dan los nueve parámetros de cada preset. No hay columna de
 ``envolvente'' ni de ``LFO'' porque los presets actuales no contienen tales parámetros.
+Eso es el nivel del preset: el motor también acepta las 13 claves extendidas
+(subsección anterior); los seis presets simplemente no llevan ninguna, así que
+no leas «los presets llevan nueve parámetros» como «el motor es fijo».
 
 \begin{table}[htbp]
 \centering

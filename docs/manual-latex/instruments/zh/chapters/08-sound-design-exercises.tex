@@ -3,7 +3,7 @@
 
 \classquote{操千曲而后晓声，观千剑而后识器。}{《文心雕龙·知音》}{声音设计的手感，是许多次小练习磨出来的，不是靠一次换到完美预设。}
 
-这一章把前两章的九个参数变成三个有情绪场景的练习：铺底\index{铺底音色 (pad)}、主音\index{主音音色 (lead)}、贝斯\index{贝斯音色 (bass)}。每个场景先问“谁在听、离得多近、有没有危险”，再把这种判断翻译成九个参数；每个练习都从默认合成器开始，只改九个参数，不碰 EQ、混响、压缩，也不假设有 ADSR、LFO、滤波包络、滑音或副振荡器。情绪不是加效果器，而是先决定声音要站在什么位置。
+这一章把前两章的九个参数变成三个有情绪场景的练习：铺底\index{铺底音色 (pad)}、主音\index{主音音色 (lead)}、贝斯\index{贝斯音色 (bass)}。每个场景先问“谁在听、离得多近、有没有危险”，再把这种判断翻译成九个参数；每个练习都从默认合成器开始，只改九个预设参数，不碰 EQ、混响、压缩，也不使用 13 项扩展键（包络、LFO、滤波器包络在引擎层存在，见第 2 章）；滑音与副振荡器则确实没有。情绪不是加效果器，而是先决定声音要站在什么位置。
 
 这三组练习各有一个听感坐标：Juno 的合唱让铺底学会“薄而宽”，Minimoog 的梯形滤波让主音学会“少而重”，TR-808 的长尾让贝斯学会“沉而不轰”。它们不是要你复刻硬件，而是给参数一个听觉参照：当你在 1600 Hz 与 2200 Hz 之间犹豫时，先想“这个房间需要多宽”，再拧。所有包络仍是固定的 5 ms 起振、80 ms 衰减、sustain 0.7、50 ms 释放；所谓“铺底”是音色与和弦，不是慢渐入。
 
@@ -14,7 +14,7 @@
   recipe/.style={draw, rounded corners=2pt, minimum width=34mm, minimum height=8mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=1.8mm]}, semithick}
 ]
-  \node[engine] (eng) {同一台复音合成器\\九个参数 + 固定 ADSR};
+  \node[engine] (eng) {同一台复音合成器\\九个预设参数 + 包络默认值};
   \node[recipe, above left=7mm and 18mm of eng] (pad) {练习 1 铺底\\vocal + hollow};
   \node[recipe, above=7mm of eng] (lead) {练习 2 主音\\hollow + glass};
   \node[recipe, above right=7mm and 18mm of eng] (bass) {练习 3 贝斯\\hollow + organ};
@@ -46,7 +46,7 @@
 \texttt{osc2\_detune\_cents} & 第二条支路失谐 & ±4800 音分 & 0 \\
 \hline
 \end{tabular}
-\caption{练习只用这九个参数；没有 ADSR、LFO、滤波包络、滑音、副振荡器}
+\caption{练习只用这九个预设参数，不用扩展键；没有滑音、副振荡器}
 \label{tab:exercise-params}
 \end{table}
 
@@ -136,7 +136,7 @@
   \item 与铺底同时播放：如果主音被埋，先降铺底的推子，或把主音的 \texttt{osc1\_level} 保持在 0.88；不要靠把主音 cutoff 拉到 6000 解决。
 \end{enumerate}
 
-边界：没有滑音/portamento，也没有可调 ADSR；连奏不会自动滑到下一个音。要滑音只能在 MIDI 里写音高曲线（后续章节），不是这台合成器的旋钮。
+边界：没有滑音/portamento，界面也没有 ADSR 旋钮（引擎层可用扩展键调包络，见第 2 章）；连奏不会自动滑到下一个音。要滑音只能在 MIDI 里写音高曲线（后续章节），不是这台合成器的旋钮。
 
 情绪检查：把主音与铺底同时播放，闭眼听十秒；如果先听见“亮”，再听见“人”，就把 \texttt{cutoff\_hz} 降 200–400 Hz，别用推子把独白变成广播。
 

@@ -101,6 +101,10 @@ Parámetro & Significado & Rango sugerido & Predeterminado \\
 
 Los rangos de la tabla~\ref{tab:modal-params} son rangos de funcionamiento sugeridos, no límites impuestos: el DSP no limita los límites superiores de \texttt{damping}, \texttt{damping\_slope} ni \texttt{stiffness} (solo se aplica un límite inferior); los rangos de las demás filas se imponen en el código.
 
+La tabla registra los parámetros con nombres cortos sin prefijo (como \texttt{damping}); los nombres de parámetros de dispositivo escritos en un proyecto deben llevar el prefijo \texttt{modal\_} (\texttt{modal\_damping}, \texttt{modal\_stiffness}, etc.): el motor ignora los nombres cortos.
+
+Los rangos de esta tabla son rangos de funcionamiento sugeridos, no límites impuestos: el DSP no limita los límites superiores de \texttt{damping}, \texttt{damping\_slope} ni \texttt{stiffness} (solo se aplica un límite inferior); los rangos de las demás filas se imponen en el código.
+
 La amortiguación responde a ``cuánto tiempo suena'': un $\zeta_0$ mayor decae más
 rápido, y $\zeta_1$ hace que los parciales altos decaigan más rápido que los bajos.
 Las posiciones de excitación y de pastilla se ponderan por la forma modal: justo

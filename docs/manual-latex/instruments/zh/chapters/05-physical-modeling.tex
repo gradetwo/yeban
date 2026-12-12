@@ -77,6 +77,10 @@
 
 表~\ref{tab:modal-params} 所列范围是建议的工作范围，不是强制上限：DSP 不对 \texttt{damping}、\texttt{damping\_slope}、\texttt{stiffness} 的上界做钳位（只设下限）；其余各行的范围由代码强制。
 
+上表用去前缀的短名登记（如 \texttt{damping}）；写进工程的设备参数名必须加 \texttt{modal\_} 前缀（\texttt{modal\_damping}、\texttt{modal\_stiffness} 等），写短名会被引擎忽略。
+
+本表所列范围是建议的工作范围，不是强制上限：DSP 不对 \texttt{damping}、\texttt{damping\_slope}、\texttt{stiffness} 的上界做钳位（只设下限）；其余各行的范围由代码强制。
+
 阻尼决定“响多久”：$\zeta_0$ 越大衰减越快，$\zeta_1$ 让高分音比低分音衰减得更快。激励位置和拾取位置用模态形状加权：正好落在节点上，该模态会被抑制；这不是滤波器，而是几何。二维模型还要分别给 $x$、$y$ 两个位置，因为膜和板的节线是二维的。
 
 双共振器耦合是第二期的能力：两只弹簧耦合振子的简正频率会分裂，$k=0$ 时退化为单共振器，第二只不出声；$k$ 越大，分裂越明显。\texttt{coupling\_ratio} 控制第二只相对基频的音高，接近 1 时就是失谐。它适合做“同一物体有两个耦合腔”的复杂音色，不是两个独立乐器叠加。

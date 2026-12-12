@@ -77,6 +77,10 @@ Parameter & Bedeutung & Empfohlener Bereich & Standard \\
 
 Die Bereiche in Tabelle~\ref{tab:modal-params} sind empfohlene Arbeitsbereiche, keine erzwungenen Grenzen: Das DSP klemmt die Obergrenzen von \texttt{damping}, \texttt{damping\_slope} und \texttt{stiffness} nicht (es gilt nur eine untere Schranke); die Bereiche der übrigen Zeilen werden im Code erzwungen.
 
+Die Tabelle führt die Parameter unter kurzen Namen ohne Präfix (etwa \texttt{damping}); in ein Projekt geschriebene Geräteparameternamen müssen das Präfix \texttt{modal\_} tragen (\texttt{modal\_damping}, \texttt{modal\_stiffness} und so weiter) --- kurze Namen ignoriert die Engine.
+
+Die Bereiche in dieser Tabelle sind empfohlene Arbeitsbereiche, keine erzwungenen Grenzen: Das DSP klemmt die Obergrenzen von \texttt{damping}, \texttt{damping\_slope} und \texttt{stiffness} nicht (es gilt nur eine untere Schranke); die Bereiche der übrigen Zeilen werden im Code erzwungen.
+
 Dämpfung beantwortet „wie lange klingt es nach“: Ein größeres $\zeta_0$ klingt schneller ab, und $\zeta_1$ lässt hohe Partialtöne schneller abklingen als tiefe. Anregungs- und Abnehmpositionen werden nach Modenform gewichtet: genau auf einem Knoten unterdrückt diese Mode. Das ist Geometrie, kein Filter. Zweidimensionale Modelle brauchen $x$ und $y$, weil Membran- und Plattenknotenlinien zweidimensional sind.
 
 Zwei-Resonator-Kopplung ist die Fähigkeit der zweiten Stufe: zwei federgekoppelte Oszillatoren spalten ihre Eigenfrequenzen. Bei $k=0$ degeneriert es zu einem einzelnen Resonator, und der zweite schweigt; wächst $k$, wird die Aufspaltung deutlich. \texttt{coupling\_ratio} setzt die Tonhöhe des zweiten Resonators relativ zum Grundton; nahe 1 bedeutet Verstimmung. Es ist für „ein Objekt mit zwei gekoppelten Hohlräumen“, nicht für zwei unabhängig gestapelte Instrumente.

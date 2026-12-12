@@ -3,7 +3,7 @@
 
 \classquote{不积跬步，无以至千里；不积小流，无以成江海。}{『순자·권학』 / Xunzi, "Encouraging Learning" (Quan Xue)}{번역: 반 걸음씩 쌓지 않으면 천 리에 이르지 못하고, 작은 개울을 모으지 않으면 강과 바다를 이루지 못한다. 참고: 사운드 디자인은 반복된 작은 연습에서 자란다 -- 파라미터 하나를 바꾸고 한 번 들어 보라.}
 
-이 장은 앞의 두 장에서 다룬 아홉 개의 파라미터를 세 가지 연습 문제로 바꾼다: 패드\index{패드 음색 (pad)}, 리드\index{리드 음색 (lead)}, 베이스\index{베이스 음색 (bass)}. 각각은 기본 신시사이저에서 시작해 아홉 개의 파라미터만 바꾼다. EQ, 리버브, 컴프레션은 건드리지 않으며, ADSR, LFO, 필터 엔벨로프, 글라이드, 서브 오실레이터가 있다고 가정하지도 않는다. 엔벨로프는 언제나 고정된 어택 5 ms, 디케이 80 ms, 서스테인 0.7, 릴리즈 50 ms다. 여기서 ``패드''는 음색이자 코드이며, 느린 페이드인이 아니다.
+이 장은 앞의 두 장에서 다룬 아홉 개의 파라미터를 세 가지 연습 문제로 바꾼다: 패드\index{패드 음색 (pad)}, 리드\index{리드 음색 (lead)}, 베이스\index{베이스 음색 (bass)}. 각각은 기본 신시사이저에서 시작해 아홉 개의 프리셋 파라미터만 바꾼다. EQ, 리버브, 컴프레션은 건드리지 않으며, 13개의 확장 키도 쓰지 않는다(엔벨로프, LFO, 필터 엔벨로프는 엔진 수준에 존재한다. 2장). 글라이드와 서브 오실레이터는 정말로 없다. 엔벨로프는 엔진 기본값 어택 5 ms, 디케이 80 ms, 서스테인 0.7, 릴리즈 50 ms로 동작한다. 여기서 ``패드''는 음색이자 코드이며, 느린 페이드인이 아니다.
 
 \begin{center}
 \begin{tikzpicture}[
@@ -12,7 +12,7 @@
   recipe/.style={draw, rounded corners=2pt, minimum width=34mm, minimum height=8mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=1.8mm]}, semithick}
 ]
-  \node[engine] (eng) {하나의 폴리 신스\\아홉 개 파라미터 + 고정 ADSR};
+  \node[engine] (eng) {하나의 폴리 신스\\아홉 개 프리셋 파라미터 + 엔벨로프 기본값};
   \node[recipe, above left=7mm and 18mm of eng] (pad) {연습 1 패드\\vocal + hollow};
   \node[recipe, above=7mm of eng] (lead) {연습 2 리드\\hollow + glass};
   \node[recipe, above right=7mm and 18mm of eng] (bass) {연습 3 베이스\\hollow + organ};
@@ -44,7 +44,7 @@
 \texttt{osc2\_detune\_cents} & 두 번째 브랜치 디튠 & ±4800 센트 & 0 \\
 \hline
 \end{tabular}
-\caption{연습에서는 이 아홉 개의 파라미터만 쓴다; ADSR, LFO, 필터 엔벨로프, 글라이드, 서브 오실레이터는 없다}
+\caption{연습에서는 이 아홉 개의 프리셋 파라미터만 쓰고 확장 키는 쓰지 않는다; 글라이드와 서브 오실레이터는 없다}
 \label{tab:exercise-params}
 \end{table}
 
@@ -130,7 +130,7 @@
   \item 패드와 함께 연주하라: 리드가 묻히면 먼저 패드 페이더를 낮추거나 리드의 \texttt{osc1\_level}을 0.88로 유지하라. 리드 컷오프를 6000으로 밀어 해결하지 말라.
 \end{enumerate}
 
-한계: 글라이드/포르타멘토도, 조절 가능한 ADSR도 없다. 레가토가 다음 음으로 미끄러지지 않는다. 음정 글라이드는 MIDI로 피치 곡선을 써라(뒷장), 이 신스의 노브가 아니다.
+한계: 글라이드/포르타멘토도, GUI의 ADSR 노브도 없다(엔벨로프는 엔진 수준에서 확장 키로 조절할 수 있다. 2장). 레가토가 다음 음으로 미끄러지지 않는다. 음정 글라이드는 MIDI로 피치 곡선을 써라(뒷장), 이 신스의 노브가 아니다.
 
 \screenshot{synth-lead-recipe}{리드 연습의 아홉 파라미터 레시피}
 

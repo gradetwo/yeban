@@ -5,10 +5,15 @@
 
 本章说明内置复音合成器的信号链、塑造默认乐器的九个滤波与振荡器参数，以及六个工厂预设的具体取值。引擎目前共消费 24 个参数名：下述九个，加上四个振幅包络键、四个全局 LFO 键、五个滤波器包络键，以及 \texttt{cutoff} / \texttt{res} 别名。参数名、范围和默认值取自引擎的设备投影代码；数值不做四舍五入以外的加工。
 
+本章说明内置复音合成器的信号链、塑造默认乐器与六个工厂预设的九个滤波与振荡器
+参数，以及六个预设的具体取值。引擎共消费 24 个参数名：下述九个，外加四个振幅
+包络键、四个全局 LFO 键、五个滤波器包络键，以及 \texttt{cutoff} / \texttt{res}
+别名。参数名、范围和默认值取自引擎的设备投影代码；数值不做四舍五入以外的加工。
+
 \section{信号链}
 
 内置合成器每轨使用一个定长声部池，最多同时容纳 16 个在响声部。每个声部有两条
-振荡器支路、一个四极梯形低通和一个振幅包络\index{包络 (envelope / ADSR)}。两条支路的波形来自同一张五张波表\index{波表合成 (wavetable synthesis)}：
+振荡器支路、一个四极梯形低通和一个振幅包络\index{包络 (envelope / ADSR)}。两条支路的波形来自同一组五张波表\index{波表合成 (wavetable synthesis)}：
 \texttt{hollow}、\texttt{organ}、\texttt{vocal}、\texttt{metallic}、\texttt{glass}。
 两条支路各自有电平与失谐\index{失谐 (detune)}，混合后进入低通与包络。
 
@@ -40,9 +45,20 @@
 
 振幅包络在工程未写入包络键时默认为起振 5 ms、衰减 80 ms、sustain 0.7、释放 50 ms；这四个数值是默认值，不是固定行为。工程可用 \texttt{attack\_s}、\texttt{decay\_s}、\texttt{sustain}、\texttt{release\_s} 覆盖，引擎会按覆盖值发声。全局 LFO 也已接线（\texttt{lfo\_wave}、\texttt{lfo\_rate\_hz}、\texttt{lfo\_depth}、\texttt{lfo\_target}），滤波器有自己的五键包络（\texttt{filter\_env\_attack\_s}、\texttt{filter\_env\_decay\_s}、\texttt{filter\_env\_sustain}、\texttt{filter\_env\_release\_s}、\texttt{filter\_env\_depth}）。GUI 设备卡没有专用 ADSR 旋钮，但那是界面的属性，不是引擎的：不要因为没有旋钮就断定能力不存在。仍无调制矩阵；请与已接线的 LFO 和包络分开。不要把其他合成器的控件名套到这里。
 
-\section{九个可投影参数}
+工程不写包络键时，振幅包络默认起振 5 ms、衰减 80 ms、延音 0.7、释放 50 ms；
+这四个是默认值，不是固定行为。工程可用 \texttt{attack\_s}、\texttt{decay\_s}、
+\texttt{sustain}、\texttt{release\_s} 覆盖，引擎按覆盖值发声。全局 LFO 也已
+接线（\texttt{lfo\_wave}、\texttt{lfo\_rate\_hz}、\texttt{lfo\_depth}、
+\texttt{lfo\_target}），滤波器有自己的五键包络
+（\texttt{filter\_env\_attack\_s}、\texttt{filter\_env\_decay\_s}、
+\texttt{filter\_env\_sustain}、\texttt{filter\_env\_release\_s}、
+\texttt{filter\_env\_depth}）。界面上的设备卡没有专门的 ADSR 旋钮，但那是
+界面的属性，不是引擎的：不要因为没有旋钮就断定能力不存在。调制矩阵仍然没有；
+把它与已接线的 LFO 和包络分开。不要把其他合成器的控件名套到这里。
 
-内置合成器从设备链读取的参数名大小写不敏感。下表列出九个参数、有效域与默认值。
+\section{九个滤波与振荡器参数}
+
+内置合成器从设备链读取的参数名大小写不敏感。下表列出九个滤波与振荡器参数、有效域与默认值。
 “不写”与“写 0”是两件事：不写 \texttt{osc2\_level} 表示第二条支路关，写 0 也是关；
 不写 \texttt{cutoff\_hz} 则整个滤波器旁通，写 0 会被器件钳到 20 Hz。
 
@@ -64,21 +80,63 @@
 \texttt{osc2\_detune\_cents} & 第二条支路失谐 & ±4800 音分 & 0.0 \\
 \hline
 \end{tabular}
-\caption{内置复音合成器的九个参数}
+\caption{内置复音合成器的九个滤波与振荡器参数}
 \label{tab:synth-params}
 \end{table}
 
-\screenshot{synth-device-params}{合成器九参数与设备卡读数}
+\screenshot{synth-device-params}{合成器滤波与振荡器参数与设备卡读数}
 
 波表下标与名字的对应是固定的：0 = \texttt{hollow}，1 = \texttt{organ}，
 2 = \texttt{vocal}，3 = \texttt{metallic}，4 = \texttt{glass}。非有限值或负值按 0
 处理；大于 4 的整数由器件钳到最后一张表，不会变成静音。两条支路的电平为 0 时，
 该支路一帧也不执行；这是逐位旁通，不是把电平乘成 0。
 
+\subsection{13 项扩展参数：包络、LFO 与滤波器包络}
+
+九个滤波与振荡器参数之外，引擎还消费 13 项扩展键：四个振幅包络键、四个全局
+LFO 键、五个滤波器包络键。六个工厂预设都不带这些键，所以预设按默认值发声；
+工程写入这些键后，引擎按写入值发声。界面没有对应旋钮，不等于引擎没有这些
+能力。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.34\textwidth}p{0.24\textwidth}p{0.22\textwidth}p{0.14\textwidth}@{}}
+\hline
+参数名 & 含义 & 有效域 & 默认（不写时） \\
+\hline
+\texttt{attack\_s} & 振幅包络起振 & 有限且 $\ge0$ 秒 & 0.005 \\
+\texttt{decay\_s} & 振幅包络衰减 & 有限且 $\ge0$ 秒 & 0.08 \\
+\texttt{sustain} & 振幅包络延音电平 & 0--1（钳） & 0.7 \\
+\texttt{release\_s} & 振幅包络释放 & 有限且 $\ge0$ 秒 & 0.05 \\
+\texttt{lfo\_wave} & LFO 波形下标 & 0 正弦 / 1 三角 / 2 方波 / 3+ 锯齿 & 0（正弦） \\
+\texttt{lfo\_rate\_hz} & LFO 速率 & 0--100 Hz（钳） & 5.0 \\
+\texttt{lfo\_depth} & LFO 深度 & 0--1200（钳） & 0（关） \\
+\texttt{lfo\_target} & LFO 目标下标 & 0 音高 / 1 振幅 / 2+ 截止 & 0（音高） \\
+\texttt{filter\_env\_attack\_s} & 滤波器包络起振 & 有限且 $\ge0$ 秒 & 0 \\
+\texttt{filter\_env\_decay\_s} & 滤波器包络衰减 & 有限且 $\ge0$ 秒 & 0 \\
+\texttt{filter\_env\_sustain} & 滤波器包络延音电平 & 0--1（钳） & 1.0 \\
+\texttt{filter\_env\_release\_s} & 滤波器包络释放 & 有限且 $\ge0$ 秒 & 0 \\
+\texttt{filter\_env\_depth} & 滤波器包络深度 & 0--4 八度（钳） & 0（不参与） \\
+\hline
+\end{tabular}
+\caption{13 项扩展参数：振幅包络、全局 LFO 与滤波器包络}
+\label{tab:synth-extended-params}
+\end{table}
+
+包络时间没有上限：有限且 $\ge0$ 的秒数都接受，0 表示立即到位；非有限或负值
+回落到默认值。\texttt{lfo\_depth} 的单位随目标而变：目标为音高时是音分
+（深度乘 LFO 值直接加到音高上）；目标为振幅时是乘数增量，实际取
+$\min(\text{深度},1.0)$，逐样本乘数 $1+\min(\text{深度},1.0)\times\text{LFO 值}$
+并钳到 $\ge0$；目标为截止时是八度指数，实际取 $\min(\text{深度},4.0)$，
+截止频率乘 $2^{\min(\text{深度},4.0)\times\text{LFO 值}}$。
+\texttt{filter\_env\_depth} 为 0 时整条滤波器包络不参与发声；这是“默认不
+生效”，不是“没有这个功能”，写入大于 0 的深度后即按上表五键调制截止频率。
+
 \section{六个工厂预设的参数}
 
 同一组参数在六个预设里的取值如下。两表合起来就是每个预设的全部九个参数；
-表中没有“包络”或“LFO”列，因为当前预设不包含这些参数。
+表中没有“包络”或“LFO”列，因为当前预设不包含这些参数。这是预设层级：引擎另接受 13 项扩展键（见上一节），只是六个预设都不带，不要把预设只带九个参数读成引擎固定不可调。
 
 \begin{table}[htbp]
 \centering
