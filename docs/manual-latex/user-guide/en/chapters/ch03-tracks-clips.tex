@@ -366,6 +366,10 @@ Session does not save or recall mixer snapshots; the project stores only scene n
 override, color and slot references. Mixer state is not part of it.
 
 
+Launch quantization has nine settings (\texttt{LaunchQuantization}): \texttt{Off} (no quantization, immediate), \texttt{Bar} (1 bar, the default), \texttt{TwoBars} (2 bars), \texttt{FourBars} (4 bars), \texttt{EightBars} (8 bars), \texttt{HalfBeat} (1/2 beat), \texttt{QuarterBeat} (1/4 beat), \texttt{EighthBeat} (1/8 beat) and \texttt{SixteenthBeat} (1/16 beat); the nine rows of the Launch quantization menu in the top bar match them one to one, and a project defaults to \texttt{Bar}.
+
+The MCP tool \texttt{yeban\_launch\_scene} takes only the required \texttt{sceneId} (the ULID of a scene in the current project; a scene outside the project is refused loudly, with no fallback to the first scene) and hands the row launch to the host asynchronously: a successful response only means it was handed over (\texttt{queued}), not that it has taken effect (\texttt{applied} is always false); the effective point follows the project's launch quantization setting, and the request carries only the scene identity, tempo override, quantization setting and time signature, without firing slot clips. In the interface a scene can only be launched: there is no entry to create, rename, retempo or recolor one; scenes are written through the MCP \texttt{setScene} operation (\texttt{create} distinguishes create from update, with \texttt{name}/\texttt{tempo}/\texttt{color} fields, where null clears the tempo override or color). Mixer snapshots and per-scene recall of mixer parameters do not exist at all: \texttt{SceneV3} holds only id, name, tempo, color and slots, with no mixer parameters. Separately, the MCP tool \texttt{yeban\_preset\_bypass} toggles preset bypass on one track (\texttt{trackId} and \texttt{bypassed}, proposal path) and is unrelated to scenes.
+
 \section{Cross-track Drag and Track Change}
 
 Dragging a clip is not limited to horizontal movement: dragging it vertically onto
