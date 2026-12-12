@@ -29,6 +29,7 @@
   \item \textbf{비트 깊이}: \texttt{16} / \texttt{24} / \texttt{32f}, 현재 프로젝트의 비트 깊이를 따릅니다(열린 프로젝트가 없으면 24비트).
   \item \textbf{길이(내보내기 길이)}: 초 단위로 지정한다.
   \item \textbf{마스터 리미터}: 기본값은 꺼짐이다. 켜면 렌더링 시 버스에서 피크 리미팅을 적용해 클리핑을 방지한다. 다만 명시적으로 끄지 않았고 사전 검사 진피크가 $-0.1$ dBFS를 넘으면 리미터가 자동으로 켜져 다시 렌더링된다(보고서 필드 \texttt{auto\_limiter\_on}). 실제로 비활성화하는 것은 explicit-off뿐이다.
+  \item \textbf{길이(내보내기 길이)}: 초 단위로 지정한다. 기본 길이는 프로젝트의 들리는 끝을 따르며, 그 끝이 1시간(3600초)을 넘으면 오류나 경고 없이 조용히 60:00으로 잘리므로, 한 시간을 넘는 작품은 길이를 명시하거나 나누어 내보내야 한다.
   \item \textbf{채널}: \texttt{1}(모노) / \texttt{2}(스테레오), 기본값은 스테레오.
   \item \textbf{내보내기 범위}: 전체 믹스, 사이클 범위 또는 선택 영역, 기본값은 전체 믹스(사이클과 선택 영역은 존재할 때만 사용 가능).
   \item \textbf{ADM 데이터 디렉터리}: BW64를 선택하면 네 개의 ADM 파일 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna}가 들어 있는 디렉터리를 지정합니다(파일 이름이 블록 이름입니다). WAV를 선택하면 비워 둡니다. 다섯 개의 명시적인 형식 버튼은 WAV / BW64 / FLAC / MP3 / OGG이며, 형식은 이 디렉터리가 비어 있는지로 정해지지 않습니다.
@@ -41,6 +42,7 @@
 두 손실 파라미터는 고정이며 조정할 수 없습니다. MP3 비트레이트 192 kbps와 OGG quality 4.0이 제품 기본값이고, GUI·CLI·MCP 어디에도 대응 스위치가 없습니다.
 
 마스터링에는 비동기 대응 진입점도 있다. \texttt{yeban\_render\_master\_start}는 백그라운드 렌더링을 제출하고 \texttt{renderId}를 반환하며, \texttt{yeban\_render\_master\_status}는 \texttt{renderId}로 진행 상황과 결과를 폴링한다. 정확한 동작은 \path{docs/mcp/tools/yeban_render_master_start.md}와 \path{docs/mcp/tools/yeban_render_master_status.md}를 기준으로 한다.
+파일이 4 GiB를 넘으면 RF64 헤더로 자동 전환된다(RIFF 한계는 4 GiB $-$ 1). 파일 이름에 \texttt{.rf64} 확장자를 써도 바로 RF64가 된다. 인터페이스에는 RF64 버튼이 없으며, 이 전환은 자동이라 선택할 수도 끌 수도 없다.
 
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}
 

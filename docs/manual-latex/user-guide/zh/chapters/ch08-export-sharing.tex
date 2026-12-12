@@ -28,6 +28,7 @@
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，跟随当前工程位深（无工程打开时为 24 位）。
   \item \textbf{导出时长}：以秒计。
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。但未显式关闭且预检真峰值高于 $-0.1$ dBFS 时会自动打开限制器重渲染（回执 \texttt{auto\_limiter\_on}），只有显式关闭才真正禁用。
+  \item \textbf{导出时长}：以秒计。默认时长取工程可闻末端；可闻末端超过 1 小时（3600 秒）时静默截断到 60:00，不报错、不提示；超过一小时的作品须显式填时长或分段导出。
   \item \textbf{声道}：\texttt{1}（单声道）/ \texttt{2}（立体声），默认立体声。
   \item \textbf{导出范围}：整轨混音、循环范围或选区，默认整轨混音（循环与选区仅在存在时可用）。
   \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）决定，不由该目录是否为空推断。
@@ -38,6 +39,7 @@
 这两个有损参数固定不可调：MP3 码率 192 kbps 与 OGG quality 4.0 是产品缺省，GUI、CLI 与 MCP 都没有对应开关。
 
 母带渲染另有异步对偶入口：\texttt{yeban\_render\_master\_start} 提交后台渲染并返回 \texttt{renderId}，\texttt{yeban\_render\_master\_status} 按 \texttt{renderId} 轮询进度与结果；行为细节以 \path{docs/mcp/tools/yeban_render_master_start.md} 与 \path{docs/mcp/tools/yeban_render_master_status.md} 为准。
+文件超过 4 GiB 时会自动切换为 RF64 头（RIFF 上限为 4 GiB $-$ 1）；文件名写 \texttt{.rf64} 后缀也可直接得到 RF64。 界面没有 RF64 按钮：该切换是自动行为，不可选也不可关。
 
 \screenshot{ch08-export-wav-dialog}{导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关}
 

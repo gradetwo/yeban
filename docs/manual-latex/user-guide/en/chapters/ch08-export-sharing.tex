@@ -29,6 +29,7 @@ offers:
   \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, following the current project's bit depth (24 when no project is open).
   \item \textbf{Export Duration (Seconds)}: the length to render, in seconds.
   \item \textbf{Bus limiter}: off by default; when on, rendering applies peak limiting on the bus to prevent clipping. But when not explicitly switched off and the precheck true peak exceeds $-0.1$ dBFS, the limiter is enabled automatically and the export re-renders (report field \texttt{auto\_limiter\_on}); only explicit-off truly disables it.
+  \item \textbf{Export Duration (Seconds)}: the length to render, in seconds. By default the duration follows the audible end of the project; if that end lies beyond 1 hour (3600 seconds) it is silently truncated to 60:00, with no error and no warning, so works longer than one hour need an explicit duration or segmented exports.
   \item \textbf{Channels}: \texttt{1} (mono) / \texttt{2} (stereo), stereo by default.
   \item \textbf{Export range}: full mix, cycle range or selection, full mix by default (cycle and selection are available only when a cycle or a selection exists).
   \item \textbf{ADM data directory}: when BW64 is selected, specify a directory containing the four ADM files \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (file names are block names); when WAV is selected, leave it empty. The five explicit format buttons are WAV / BW64 / FLAC / MP3 / OGG; the format is not chosen by whether this directory is empty.
@@ -41,6 +42,7 @@ Bit depth and dither apply to BW64 exactly as to WAV; FLAC is 16/24-bit only, so
 Both lossy parameters are fixed: MP3 bitrate 192 kbps and OGG quality 4.0 are product defaults; neither the GUI, the CLI nor MCP offers a switch for them.
 
 Mastering also has an asynchronous counterpart: \texttt{yeban\_render\_master\_start} submits background rendering and returns a \texttt{renderId}, and \texttt{yeban\_render\_master\_status} polls progress and result by \texttt{renderId}; see \path{docs/mcp/tools/yeban_render_master_start.md} and \path{docs/mcp/tools/yeban_render_master_status.md} for the exact behaviour.
+When the file exceeds 4 GiB it switches automatically to an RF64 header (the RIFF limit is 4 GiB $-$ 1); naming the file with a \texttt{.rf64} suffix also yields RF64 directly. There is no RF64 button in the interface: the switch is automatic and can neither be selected nor turned off.
 
 \screenshot{ch08-export-wav-dialog}{The Export Audio (WAV) dialog labelling path, sample rate, bit depth, duration and limiter toggle}
 

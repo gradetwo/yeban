@@ -28,6 +28,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \textbf{サンプルレート}：\texttt{auto}（プロジェクトの設定に従う）または固定値 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定値はプロジェクトのサンプルレートと一致しなければならず、異なる値を選ぶと \texttt{SampleRateMismatch} で明確に拒否され、ファイルは書き込まれず、無言でリサンプリングされることはない。
   \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。自動ビット深度モードではプロジェクトのビット深度に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。
   \item \textbf{長さ（書き出し長さ）}：秒単位で指定。
+  \item \textbf{長さ（書き出し長さ）}：秒単位で指定。既定の長さはプロジェクトの可聴末尾に従う。その末尾が 1 時間（3600 秒）を超える場合はエラーも警告もなく静かに 60:00 に切り詰められるため、1 時間を超える作品では長さを明示するか分割して書き出す必要がある。
   \item \textbf{チャンネル}：\texttt{1}（モノラル）/ \texttt{2}（ステレオ）、既定はステレオ。
   \item \textbf{書き出し範囲}：全曲・ループ区間・選択クリップから選択（既定は全曲）。
   \item \textbf{形式}：五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）から選択する。
@@ -42,6 +43,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 この二つの非可逆パラメータは固定で変更できません。MP3 のビットレート 192 kbps と OGG の quality 4.0 が製品の既定値で、GUI・CLI・MCP のいずれにも対応するスイッチはありません。
 
 マスタリングには非同期の対偶入口もある。\texttt{yeban\_render\_master\_start} がバックグラウンドレンダリングを投入して \texttt{renderId} を返し、\texttt{yeban\_render\_master\_status} が \texttt{renderId} で進捗と結果をポーリングする。正確な挙動は \path{docs/mcp/tools/yeban_render_master_start.md} と \path{docs/mcp/tools/yeban_render_master_status.md} を参照。
+ファイルが 4 GiB を超えると RF64 ヘッダーに自動で切り替わる（RIFF の上限は 4 GiB $-$ 1）。 ファイル名に \texttt{.rf64} 拡張子を付けても直接 RF64 になる。 界面に RF64 ボタンはなく、この切替は自動であり、選択も無効化もできない。
 
 \screenshot{ch08-export-wav-dialog}{「オーディオを書き出し (WAV)」ダイアログ：出力パス、サンプルレート、ビット深度、長さ、リミッター切替を表示}
 
