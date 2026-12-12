@@ -2962,7 +2962,7 @@ pub const SLINT_MANIFEST: [&str; 56] = [
 
 #[cfg(test)]
 mod tests {
-    use super::ElementRegistry;
+    use super::{ElementKind, ElementMeta, ElementRegistry, is_well_formed_id};
 
     /// T-FIX-2016877 F-04: elements 清单里撤销/重做标签必须与
     /// transport_bar.slint 的 accessible-label 逐字一致 (单一事实源
@@ -3015,5 +3015,179 @@ mod tests {
             "旧标签漏掉的 88200 / 192000 必须补齐: {}",
             entry.label
         );
+    }
+
+    /// T-20 行为判据：演示注册表必须能完整构造（任一静态 ID 重复都会在
+    /// `add` 处 panic，T-16 的重复注册正是这样炸的），且查找/遍历/导出
+    /// 三个读面互相一致：ID 严格升序无重复、每条都能按 ID 查回自身、
+    /// `dump_lines` 行数与条目数相等。
+    #[test]
+    fn demo_registry_builds_with_unique_sorted_ids_and_consistent_views() {
+        let registry = ElementRegistry::demo();
+        assert!(!registry.is_empty(), "演示注册表不得为空");
+
+        let ids: Vec<&str> = registry.ids().collect();
+        assert_eq!(ids.len(), registry.len(), "ids() 条数须与 len() 一致");
+        assert_eq!(
+            registry.iter().count(),
+            registry.len(),
+            "iter() 条数须与 len() 一致"
+        );
+        for pair in ids.windows(2) {
+            assert!(
+                pair[0] < pair[1],
+                "语义 ID 须严格升序且无重复: {} !< {}",
+                pair[0],
+                pair[1]
+            );
+        }
+        for meta in registry.iter() {
+            assert!(registry.contains(&meta.id), "contains 缺 {}", meta.id);
+            let found = registry
+                .get(&meta.id)
+                .unwrap_or_else(|| panic!("get 查不回 {}", meta.id));
+            assert_eq!(found, meta, "get({}) 须返回同一条目", meta.id);
+            assert!(!meta.label.is_empty(), "{} 标签不得为空", meta.id);
+        }
+        assert!(registry.get("no-such-element-id").is_none());
+        assert!(!registry.contains("no-such-element-id"));
+
+        let dump = registry.dump_lines();
+        assert_eq!(dump.len(), registry.len(), "dump_lines 行数须与条目数一致");
+        for (line, meta) in dump.iter().zip(registry.iter()) {
+            let prefix = format!("element {} role={} ", meta.id, meta.kind.accessible_role());
+            assert!(
+                line.starts_with(&prefix),
+                "dump 行须以 ID 与 role 开头: {line}"
+            );
+        }
+
+        for meta in registry.with_prefix("transport-") {
+            assert!(
+                meta.id.starts_with("transport-"),
+                "with_prefix 混入非前缀条目 {}",
+                meta.id
+            );
+        }
+        assert!(
+            registry.with_prefix("transport-").count() > 0,
+            "transport- 前缀族不得为空"
+        );
+        for meta in registry.dynamic_regions() {
+            assert!(
+                meta.dynamic_region,
+                "dynamic_regions 混入静态条目 {}",
+                meta.id
+            );
+        }
+    }
+
+    /// T-20 行为判据：`add` 重复 ID 必须 panic（编程错误响亮失败，
+    /// 不得静默顶替）；`insert` 则返回被顶掉的旧值并以新值生效。
+    #[test]
+    #[should_panic(expected = "语义元素 ID 重复")]
+    fn add_with_duplicate_id_panics() {
+        let mut registry = ElementRegistry::default();
+        registry.add(
+            "probe-button",
+            ElementKind::Button,
+            "probe.slint",
+            "探针",
+            false,
+        );
+        registry.add(
+            "probe-button",
+            ElementKind::Button,
+            "probe.slint",
+            "探针二",
+            false,
+        );
+    }
+
+    #[test]
+    fn insert_replaces_and_returns_previous_and_known_absent_is_flagged() {
+        let mut registry = ElementRegistry::default();
+        assert!(registry.is_empty());
+        registry.add(
+            "probe-button",
+            ElementKind::Button,
+            "probe.slint",
+            "旧标签",
+            true,
+        );
+        assert_eq!(registry.len(), 1);
+        let probe = registry.get("probe-button").expect("add 后须可查回");
+        assert_eq!(probe.label, "旧标签");
+        assert!(probe.dynamic_region);
+        assert!(!probe.known_absent);
+
+        let previous = registry.insert(ElementMeta {
+            id: "probe-button".to_owned(),
+            kind: ElementKind::Switch,
+            component: "probe.slint",
+            label: "新标签".to_owned(),
+            dynamic_region: false,
+            known_absent: false,
+        });
+        let previous = previous.expect("insert 同 ID 须返回被顶掉的旧值");
+        assert_eq!(previous.label, "旧标签");
+        assert_eq!(previous.kind, ElementKind::Button);
+        assert_eq!(registry.len(), 1, "insert 顶替不得增加条目数");
+        let probe = registry.get("probe-button").expect("顶替后须可查回");
+        assert_eq!(probe.label, "新标签");
+        assert_eq!(probe.kind, ElementKind::Switch);
+        assert!(!probe.dynamic_region);
+
+        registry.add_known_absent("ghost-button", ElementKind::Button, "幽灵", "无活控件");
+        let ghost = registry.get("ghost-button").expect("known_absent 须可查回");
+        assert!(ghost.known_absent, "add_known_absent 须置 known_absent");
+        assert_eq!(ghost.component, "无活控件", "component 槽位承载缺席理由");
+        assert_eq!(registry.len(), 2);
+    }
+
+    /// T-20 行为判据：ID 形状校验与 kind→accessible-role 映射是纯函数
+    /// 契约，逐项钉住真值表（.slint 侧按这些字面量写 accessible-role）。
+    #[test]
+    fn id_shape_and_accessible_role_contracts() {
+        for good in ["transport-play-button", "a", "note-01J8XYZ-rect", "tab-3"] {
+            assert!(is_well_formed_id(good), "{good} 应为合法 ID");
+        }
+        for bad in [
+            "",
+            "-leading",
+            "trailing-",
+            "double--dash",
+            "under_score",
+            "dot.name",
+            "sp ace",
+        ] {
+            assert!(!is_well_formed_id(bad), "{bad:?} 应为非法 ID");
+        }
+
+        let roles = [
+            (ElementKind::Button, "button"),
+            (ElementKind::Slider, "slider"),
+            (ElementKind::TextInput, "text-input"),
+            (ElementKind::Tab, "tab"),
+            (ElementKind::TabList, "tab-list"),
+            (ElementKind::List, "list"),
+            (ElementKind::ListItem, "list-item"),
+            (ElementKind::Region, "region"),
+            (ElementKind::ProgressIndicator, "progress-indicator"),
+            (ElementKind::Switch, "switch"),
+            (ElementKind::Text, "text"),
+            (ElementKind::Combobox, "combobox"),
+            (ElementKind::GroupBox, "groupbox"),
+            (ElementKind::Image, "image"),
+            (ElementKind::Complementary, "complementary"),
+            (ElementKind::ContentInfo, "content-info"),
+            (ElementKind::Main, "main"),
+            (ElementKind::Banner, "banner"),
+        ];
+        let mut seen = std::collections::BTreeSet::new();
+        for (kind, role) in roles {
+            assert_eq!(kind.accessible_role(), role, "{kind:?} role 漂移");
+            assert!(seen.insert(role), "role 字面量重复: {role}");
+        }
     }
 }
