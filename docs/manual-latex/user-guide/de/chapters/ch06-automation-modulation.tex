@@ -128,6 +128,12 @@ den alle Stimmen teilen, mit wählbaren Wellenformen; seine Phase rückt pro kli
   \node[box, right=of b] (c) {Zeichnen / aufnehmen};
   \node[box, right=of c] (d) {Wiedergabe treibt Parameter};
   \node[box, below=of c] (e) {LFO: über Projekt-JSON/Voreinstellung};
+
+  \node[box] (a) {Pick target};
+  \node[box, right=of a] (b) {Pick write mode};
+  \node[box, right=of b] (c) {Draw / record};
+  \node[box, right=of c] (d) {Playback drives param};
+  \node[box, below=of c] (e) {LFO: verdrahtet via Projekt-JSON-/Preset-Schlüssel};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
   \draw[->] (c)--(e);
 \end{tikzpicture}

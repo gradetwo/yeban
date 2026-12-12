@@ -131,10 +131,16 @@ frecuencia): uno compartido por todas las voces, con formas de onda seleccionabl
   \node[box, right=of b] (c) {Dibujar / grabar};
   \node[box, right=of c] (d) {La reproducción mueve el parámetro};
   \node[box, below=of c] (e) {LFO: claves JSON/preset};
+
+  \node[box] (a) {Pick target};
+  \node[box, right=of a] (b) {Pick write mode};
+  \node[box, right=of b] (c) {Draw / record};
+  \node[box, right=of c] (d) {Playback drives param};
+  \node[box, below=of c] (e) {LFO: conectado vía claves JSON/preset};
   \draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d);
   \draw[->] (c)--(e);
 \end{tikzpicture}
-\caption{Flujo de automatización y el límite del LFO: sólido = ruta disponible; el LFO se alcanza a través de los parámetros de dispositivo, no con un mando dedicado}
+\caption{Flujo de automatización y el límite del LFO: sólido = ruta disponible; el LFO se alcanza a través de las claves de instrumento del JSON del proyecto o un preset, no con un mando dedicado}
 \label{fig:ch06-automation-flow}
 \end{figure}
 
