@@ -163,14 +163,117 @@ pub struct TemplateEntry {
     pub style: String,
     /// 二级：子曲风。
     pub substyle: String,
-    /// 三级：模板名（无后缀）。
+    /// 三级：模板名（无后缀；工厂模板的中文原文名，也是落盘文件名）。
     pub name: String,
+    /// 工厂模板的九语显示名（`assets/templates/manifest.json` 的 `name_i18n`）。
+    /// 用户模板恒为空；缺失当前语言时回退 [`TemplateEntry::name`]。
+    pub name_i18n: BTreeMap<String, String>,
     /// 工程文件本体的完整路径。
     pub path: PathBuf,
     /// 这份 `.yeban` 是否通过了容器头部预检（T-FIX-296）。
     pub valid: bool,
     /// 预检失败的用户可读原因（`valid == true` 时恒为 `None`）。
     pub invalid_reason: Option<String>,
+}
+
+/// 九语闭集里 `name_i18n` 用的语言键（与 [`crate::cli::Language::ALL`] 同序）。
+#[must_use]
+pub const fn name_i18n_key(lang: crate::cli::Language) -> &'static str {
+    lang.pick(["zh", "en", "fr", "es", "pt-BR", "ja", "ko", "ru", "de"])
+}
+
+impl TemplateEntry {
+    /// 当前界面语言下的显示名：工厂模板取 `name_i18n`，缺键/用户模板回退原文名。
+    #[must_use]
+    pub fn localized_name(&self, lang: crate::cli::Language) -> &str {
+        self.name_i18n
+            .get(name_i18n_key(lang))
+            .map_or(self.name.as_str(), String::as_str)
+    }
+}
+
+/// 读工厂模板清单的 `name_i18n`：键是相对工厂模板根的 `.yeban` 路径。
+///
+/// 清单缺失、解析失败、缺语言键都在 [`TemplateListing::diagnostics`] 里响亮记账，
+/// 显示侧据此回退中文原文名（默认不能静默）。
+fn load_factory_name_i18n(
+    root: &Path,
+    diagnostics: &mut Vec<String>,
+) -> BTreeMap<String, BTreeMap<String, String>> {
+    const PREFIX: &str = "assets/templates/";
+    let manifest = root.join("manifest.json");
+    let text = match std::fs::read_to_string(&manifest) {
+        Ok(text) => text,
+        Err(error) => {
+            diagnostics.push(format!(
+                "工厂模板清单 `{}` 不可读: {error}；模板名回退中文原文",
+                manifest.display()
+            ));
+            return BTreeMap::new();
+        }
+    };
+    let value: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(value) => value,
+        Err(error) => {
+            diagnostics.push(format!(
+                "工厂模板清单 `{}` 解析失败: {error}；模板名回退中文原文",
+                manifest.display()
+            ));
+            return BTreeMap::new();
+        }
+    };
+    let mut names = BTreeMap::new();
+    for item in value
+        .get("items")
+        .and_then(|items| items.as_array())
+        .into_iter()
+        .flatten()
+    {
+        let relative = item
+            .get("relative_path")
+            .and_then(|path| path.as_str())
+            .and_then(|path| path.strip_prefix(PREFIX));
+        let Some(relative) = relative.filter(|path| path.ends_with(TEMPLATE_FILE_EXTENSION)) else {
+            continue;
+        };
+        let source_name = item
+            .get("name")
+            .and_then(|name| name.as_str())
+            .unwrap_or(relative);
+        let mut translations = BTreeMap::new();
+        if let Some(table) = item.get("name_i18n").and_then(|table| table.as_object()) {
+            for (key, name) in table {
+                match name.as_str() {
+                    Some(name) => {
+                        translations.insert(key.clone(), name.to_owned());
+                    }
+                    None => diagnostics.push(format!(
+                        "工厂模板 `{relative}` 的 name_i18n[{key}] 不是字符串，已忽略"
+                    )),
+                }
+            }
+        }
+        if translations.is_empty() {
+            diagnostics.push(format!(
+                "工厂模板 `{relative}`（`{source_name}`）没有 name_i18n 条目，九语显示中文原文名"
+            ));
+        } else {
+            let missing: Vec<&str> = crate::cli::Language::ALL
+                .iter()
+                .map(|language| name_i18n_key(*language))
+                .filter(|key| !translations.contains_key(*key))
+                .collect();
+            if !missing.is_empty() {
+                diagnostics.push(format!(
+                    "工厂模板 `{relative}`（`{source_name}`）缺 {} 条 name_i18n 译文：{}；缺语言的界面回退中文原文名",
+                    missing.len(),
+                    missing.join("/")
+                ));
+            }
+        }
+        names.insert(relative.to_owned(), translations);
+    }
+    names
 }
 
 /// 扫描两个根目录，返回全部模板。
@@ -257,15 +360,18 @@ where
 /// 扫描两个根目录，返回全部模板**和被跳过的诊断**。
 pub fn list_templates(roots: &TemplateRoots) -> TemplateListing {
     let mut listing = TemplateListing::default();
+    let factory_names = load_factory_name_i18n(&roots.factory, &mut listing.diagnostics);
     list_templates_in(
         &roots.factory,
         TemplateSource::Factory,
+        &factory_names,
         &mut listing.entries,
         &mut listing.diagnostics,
     );
     list_templates_in(
         &roots.user,
         TemplateSource::User,
+        &BTreeMap::new(),
         &mut listing.entries,
         &mut listing.diagnostics,
     );
@@ -305,6 +411,7 @@ fn emit_template_diagnostics(diagnostics: &[String]) {
 fn list_templates_in(
     root: &Path,
     source: TemplateSource,
+    name_i18n: &BTreeMap<String, BTreeMap<String, String>>,
     out: &mut Vec<TemplateEntry>,
     diagnostics: &mut Vec<String>,
 ) {
@@ -447,11 +554,22 @@ fn list_templates_in(
                     Ok(()) => (true, None),
                     Err(reason) => (false, Some(reason)),
                 };
+                let relative = path
+                    .strip_prefix(root)
+                    .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_default();
+                let localized = name_i18n.get(&relative).cloned().unwrap_or_default();
+                if source == TemplateSource::Factory && localized.is_empty() {
+                    diagnostics.push(format!(
+                        "工厂模板 `{relative}` 未在 manifest 登记 name_i18n，九语显示中文原文名"
+                    ));
+                }
                 out.push(TemplateEntry {
                     source,
                     style: style.clone(),
                     substyle: substyle.clone(),
                     path,
+                    name_i18n: localized,
                     name,
                     valid,
                     invalid_reason,
@@ -526,6 +644,7 @@ fn entry_matches_lower(
         || crate::bridge::contains_case_insensitive(&entry.style, needle_lower)
         || crate::bridge::contains_case_insensitive(&entry.substyle, needle_lower)
         || crate::bridge::contains_case_insensitive(&entry.name, needle_lower)
+        || crate::bridge::contains_case_insensitive(entry.localized_name(lang), needle_lower)
     {
         return true;
     }
@@ -600,7 +719,7 @@ pub fn build_chooser_rows_matching(
         }
         rows.push(ChooserRow {
             kind: ChooserRowKind::Entry,
-            label: entry.name.clone(),
+            label: entry.localized_name(lang).to_owned(),
             entry_index: Some(index),
             enabled: entry.valid,
             invalid_reason: entry.invalid_reason.clone().unwrap_or_default(),
@@ -1079,5 +1198,172 @@ mod tests {
             ]
         );
         assert!(template_diagnostic_lines(&[]).is_empty());
+    }
+
+    /// 造一棵最小工厂模板树：manifest + 两个 `.yeban` 占位文件。
+    fn factory_fixture(tag: &str, translations: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("yeban-tpl-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (style, substyle, name) in [
+            ("入门", "键盘", "单轨键盘入门"),
+            ("入门", "鼓机", "鼓机入门"),
+        ] {
+            let dir = root.join(style).join(substyle);
+            std::fs::create_dir_all(&dir).expect("mkdir");
+            std::fs::write(
+                dir.join(format!("{name}.{TEMPLATE_FILE_EXTENSION}")),
+                b"stub",
+            )
+            .expect("write template");
+        }
+        let manifest = format!(
+            r#"{{"category":"templates","version":"1.0.0","items":[
+  {{"id":"factory-keyboard-single-track","name":"单轨键盘入门",
+    "relative_path":"assets/templates/入门/键盘/单轨键盘入门.yeban","name_i18n":{translations}}},
+  {{"id":"factory-drum-machine-starter","name":"鼓机入门",
+    "relative_path":"assets/templates/入门/鼓机/鼓机入门.yeban","name_i18n":{translations}}}
+]}}"#
+        );
+        std::fs::write(root.join("manifest.json"), manifest).expect("write manifest");
+        root
+    }
+
+    fn row_labels(listing: &TemplateListing, lang: crate::cli::Language) -> Vec<String> {
+        build_chooser_rows_matching(&listing.entries, lang, "")
+            .into_iter()
+            .filter(|row| row.kind == ChooserRowKind::Entry)
+            .map(|row| row.label)
+            .collect()
+    }
+
+    #[test]
+    fn name_i18n_key_covers_nine_languages() {
+        use crate::cli::Language;
+        let keys: Vec<&str> = Language::ALL
+            .iter()
+            .map(|lang| name_i18n_key(*lang))
+            .collect();
+        assert_eq!(
+            keys,
+            vec!["zh", "en", "fr", "es", "pt-BR", "ja", "ko", "ru", "de"]
+        );
+    }
+
+    #[test]
+    fn factory_names_follow_interface_language() {
+        use crate::cli::Language;
+        let translations = r#"{"zh":"单轨键盘入门","en":"Single-Track Keyboard Starter","de":"Einspuriger Keyboard-Einstieg","fr":"Initiation au clavier sur une piste","es":"Iniciación al teclado de una pista","pt-BR":"Introdução ao teclado de uma faixa","ja":"シングルトラック・キーボード入門","ko":"단일 트랙 키보드 입문","ru":"Введение: клавиатура на одной дорожке"}"#;
+        let factory = factory_fixture("full", translations);
+        let user = factory.join("_user_missing");
+        let listing = list_templates(&TemplateRoots {
+            factory: factory.clone(),
+            user,
+        });
+        assert_eq!(listing.entries.len(), 2, "{:?}", listing.diagnostics);
+        assert!(
+            listing
+                .diagnostics
+                .iter()
+                .all(|line| !line.contains("name_i18n")),
+            "{:?}",
+            listing.diagnostics
+        );
+        assert_eq!(row_labels(&listing, Language::ZhCn)[0], "单轨键盘入门");
+        assert_eq!(
+            row_labels(&listing, Language::EnUs)[0],
+            "Single-Track Keyboard Starter"
+        );
+        assert_eq!(
+            row_labels(&listing, Language::DeDe)[0],
+            "Einspuriger Keyboard-Einstieg"
+        );
+        assert_eq!(
+            row_labels(&listing, Language::FrFr)[0],
+            "Initiation au clavier sur une piste"
+        );
+        assert_eq!(
+            row_labels(&listing, Language::EsEs)[0],
+            "Iniciación al teclado de una pista"
+        );
+        assert_eq!(
+            row_labels(&listing, Language::PtBr)[0],
+            "Introdução ao teclado de uma faixa"
+        );
+        assert_eq!(
+            row_labels(&listing, Language::JaJp)[0],
+            "シングルトラック・キーボード入門"
+        );
+        assert_eq!(
+            row_labels(&listing, Language::KoKr)[0],
+            "단일 트랙 키보드 입문"
+        );
+        assert_eq!(
+            row_labels(&listing, Language::RuRu)[0],
+            "Введение: клавиатура на одной дорожке"
+        );
+        let _ = std::fs::remove_dir_all(&factory);
+    }
+
+    /// 真清单探针：仓库 `assets/templates/manifest.json` 的两条工厂模板在九语下
+    /// 都取到非中文显示名，且与清单 `name_i18n` 逐键一致（登记缺失/漏译即红）。
+    #[test]
+    fn repo_factory_manifest_localizes_all_nine_languages() {
+        use crate::cli::Language;
+        let factory = factory_template_root();
+        let listing = list_templates(&TemplateRoots {
+            factory: factory.clone(),
+            user: factory.join("_user_missing"),
+        });
+        let manifest: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(factory.join("manifest.json")).expect("read manifest"),
+        )
+        .expect("parse manifest");
+        let tables: Vec<&serde_json::Map<String, serde_json::Value>> = manifest["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .filter_map(|item| item.get("name_i18n").and_then(|table| table.as_object()))
+            .collect();
+        assert_eq!(tables.len(), 2, "两条工厂模板都要登记 name_i18n");
+        for lang in Language::ALL {
+            let labels = row_labels(&listing, lang);
+            assert_eq!(labels.len(), 2, "{lang:?}: {labels:?}");
+            for (label, table) in labels.iter().zip(&tables) {
+                let key = name_i18n_key(lang);
+                assert_eq!(label, table[key].as_str().expect("translation"), "{lang:?}");
+                if lang != Language::ZhCn {
+                    assert!(
+                        !label.contains('单') && !label.contains('鼓'),
+                        "{lang:?}: {label}"
+                    );
+                }
+                println!("[probe] {key:5} {label}");
+            }
+        }
+    }
+
+    #[test]
+    fn missing_translation_falls_back_to_chinese_name_loudly() {
+        use crate::cli::Language;
+        let factory = factory_fixture("partial", r#"{"en":"Drum Machine Starter"}"#);
+        let user = factory.join("_user_missing");
+        let listing = list_templates(&TemplateRoots {
+            factory: factory.clone(),
+            user,
+        });
+        assert_eq!(
+            row_labels(&listing, Language::EnUs)[0],
+            "Drum Machine Starter"
+        );
+        assert_eq!(row_labels(&listing, Language::DeDe)[0], "单轨键盘入门");
+        assert!(
+            listing
+                .diagnostics
+                .iter()
+                .any(|line| line.contains("name_i18n") && line.contains("缺")),
+            "缺译文必须进诊断：{:?}",
+            listing.diagnostics
+        );
+        let _ = std::fs::remove_dir_all(&factory);
     }
 }
