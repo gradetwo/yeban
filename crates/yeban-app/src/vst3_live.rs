@@ -141,14 +141,22 @@ impl ExternalEffect for Vst3LiveEffect {
     }
 }
 
+/// 扫描到的一台 VST3 效果器（轨、设备身份、设备下标、路径、类、状态字节）。
+pub type Vst3EffectScan = (
+    yeban_model::EntityId,
+    yeban_model::EntityId,
+    usize,
+    String,
+    Option<String>,
+    Vec<u8>,
+);
+
 /// 扫描工程里**全部**非旁通的 `.vst3` 效果器（按轨、按设备顺序，供多槽位实时宿主使用）。
 #[must_use]
-pub fn all_vst3_effects(
-    project: &YebanProjectV1,
-) -> Vec<(yeban_model::EntityId, String, Option<String>, Vec<u8>)> {
+pub fn all_vst3_effects(project: &YebanProjectV1) -> Vec<Vst3EffectScan> {
     let mut out = Vec::new();
     for (track_id, track) in &project.tracks {
-        for device in &track.devices {
+        for (device_index, device) in track.devices.iter().enumerate() {
             if device.bypassed || !matches!(device.kind, yeban_model::DeviceKind::ExternalEffect) {
                 continue;
             }
@@ -160,6 +168,8 @@ pub fn all_vst3_effects(
             }
             out.push((
                 *track_id,
+                device.id,
+                device_index,
                 binding.path.clone(),
                 binding.class.clone(),
                 binding.state.clone(),
@@ -171,11 +181,9 @@ pub fn all_vst3_effects(
 
 /// 工程里**首台**非旁通的 `.vst3` 效果器（按轨、按设备顺序）。
 #[must_use]
-pub fn first_vst3_effect(
-    project: &YebanProjectV1,
-) -> Option<(yeban_model::EntityId, String, Option<String>, Vec<u8>)> {
+pub fn first_vst3_effect(project: &YebanProjectV1) -> Option<Vst3EffectScan> {
     for (track_id, track) in &project.tracks {
-        for device in &track.devices {
+        for (device_index, device) in track.devices.iter().enumerate() {
             if device.bypassed || !matches!(device.kind, yeban_model::DeviceKind::ExternalEffect) {
                 continue;
             }
@@ -185,6 +193,8 @@ pub fn first_vst3_effect(
             }
             return Some((
                 *track_id,
+                device.id,
+                device_index,
                 binding.path.clone(),
                 binding.class.clone(),
                 binding.state.clone(),
@@ -207,7 +217,14 @@ pub type LiveVst3 = (
 pub struct Vst3EffectSpec {
     /// 目标轨。
     pub track: yeban_model::EntityId,
-    /// 缓存键（`path|class|state_len`）。
+    /// 设备身份（缓存键含此项：同插件两台不串位）。
+    pub device_id: yeban_model::EntityId,
+    /// 设备在轨设备链中的下标。
+    pub device_index: usize,
+    /// 是否旁通（规格只收非旁通台，恒 `false`；缓存复用时仍回写，
+    /// 与其余三路同口径，清掉旧槽残留旁通位）。
+    pub bypassed: bool,
+    /// 缓存键（`device_id|path|class|state_len`）。
     pub key: String,
     /// `.vst3` 路径。
     pub path: String,
@@ -219,7 +236,9 @@ pub struct Vst3EffectSpec {
 
 /// 提取工程中首台可实时执行的 VST3 效果器规格（纯内存计算，无子进程/磁盘 I/O）。
 pub fn first_vst3_effect_spec(project: &YebanProjectV1) -> Result<Option<Vst3EffectSpec>, String> {
-    let Some((track, path, class, state_bytes)) = first_vst3_effect(project) else {
+    let Some((track, device_id, device_index, path, class, state_bytes)) =
+        first_vst3_effect(project)
+    else {
         return Ok(None);
     };
     let state = if state_bytes.is_empty() {
@@ -231,7 +250,7 @@ pub fn first_vst3_effect_spec(project: &YebanProjectV1) -> Result<Option<Vst3Eff
         )
     };
     let key = format!(
-        "{path}|{}|{}",
+        "{device_id}|{path}|{}|{}",
         class.as_deref().unwrap_or(""),
         state
             .as_ref()
@@ -239,6 +258,9 @@ pub fn first_vst3_effect_spec(project: &YebanProjectV1) -> Result<Option<Vst3Eff
     );
     Ok(Some(Vst3EffectSpec {
         track,
+        device_id,
+        device_index,
+        bypassed: false,
         key,
         path,
         class,
@@ -295,7 +317,7 @@ pub fn load_vst3_effect(spec: &Vst3EffectSpec, sample_rate: u32) -> Result<LiveV
     let slot = Arc::new(yeban_engine::external::ExternalEffectSlot::new(
         spec.track,
         Box::new(effect),
-        false,
+        spec.bypassed,
     ));
     Ok((spec.key.clone(), slot, monitor, latency))
 }
@@ -313,6 +335,7 @@ pub fn arm_first_vst3_effect(
         && cached_key == &spec.key
         && slot.track() == spec.track
     {
+        slot.set_bypassed(spec.bypassed);
         let snapshot = snapshot
             .with_external_effect_slot_and_latency(Arc::clone(slot), DEFAULT_BLOCK_FRAMES as u32)
             .map_err(|error| format!("VST3 实时 PDC 重算失败（{}）：{error}", spec.path))?;
@@ -428,12 +451,72 @@ mod tests {
         }
         assert!(body.contains("copy_from_slice"), "必须走预分配平面拷贝");
     }
+
+    #[test]
+    fn vst3_spec_keys_include_device_id_and_index() {
+        use yeban_model::{DeviceDefinition, DeviceKind, EntityId, PluginBinding, TrackV3};
+        let track_id = EntityId::new();
+        let first_id = EntityId::new();
+        let second_id = EntityId::new();
+        let device = |id: EntityId, kind: DeviceKind, bypassed: bool| DeviceDefinition {
+            id,
+            name: "same".to_owned(),
+            kind,
+            bypassed,
+            params: Vec::new(),
+            latency_samples: 0,
+            plugin: Some(PluginBinding {
+                path: "/tmp/same.vst3".to_owned(),
+                class: Some("cls".to_owned()),
+                state: Vec::new(),
+            }),
+            ir_asset: None,
+        };
+        let mut project = YebanProjectV1::default();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                devices: vec![
+                    device(first_id, DeviceKind::ExternalInstrument, true),
+                    device(second_id, DeviceKind::ExternalInstrument, false),
+                ],
+                ..TrackV3::default()
+            },
+        );
+        let specs = all_vst3_instrument_specs(&project);
+        assert_eq!(specs.len(), 2);
+        assert_ne!(specs[0].key, specs[1].key, "同插件两台缓存键不得相同");
+        assert!(specs[0].key.contains(&first_id.to_string()));
+        assert!(specs[1].key.contains(&second_id.to_string()));
+        assert_eq!((specs[0].device_index, specs[0].bypassed), (0, true));
+        assert_eq!((specs[1].device_index, specs[1].bypassed), (1, false));
+
+        let mut project = YebanProjectV1::default();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                devices: vec![
+                    device(first_id, DeviceKind::ExternalEffect, false),
+                    device(second_id, DeviceKind::ExternalEffect, false),
+                ],
+                ..TrackV3::default()
+            },
+        );
+        let specs = all_vst3_effect_specs(&project).expect("specs");
+        assert_eq!(specs.len(), 2);
+        assert_ne!(specs[0].key, specs[1].key);
+        assert!(specs[0].key.contains(&first_id.to_string()));
+        assert!(specs[1].key.contains(&second_id.to_string()));
+        assert!(!specs[0].bypassed && !specs[1].bypassed);
+    }
 }
 
 /// 提取工程中全部可实时执行的 VST3 效果器规格列表（多槽并行挂载用，纯内存计算）。
 pub fn all_vst3_effect_specs(project: &YebanProjectV1) -> Result<Vec<Vst3EffectSpec>, String> {
     let mut out = Vec::new();
-    for (track, path, class, state_bytes) in all_vst3_effects(project) {
+    for (track, device_id, device_index, path, class, state_bytes) in all_vst3_effects(project) {
         let state = if state_bytes.is_empty() {
             None
         } else {
@@ -443,7 +526,7 @@ pub fn all_vst3_effect_specs(project: &YebanProjectV1) -> Result<Vec<Vst3EffectS
             )
         };
         let key = format!(
-            "{path}|{}|{}",
+            "{device_id}|{path}|{}|{}",
             class.as_deref().unwrap_or(""),
             state
                 .as_ref()
@@ -451,6 +534,9 @@ pub fn all_vst3_effect_specs(project: &YebanProjectV1) -> Result<Vec<Vst3EffectS
         );
         out.push(Vst3EffectSpec {
             track,
+            device_id,
+            device_index,
+            bypassed: false,
             key,
             path,
             class,
@@ -476,6 +562,7 @@ pub fn arm_all_vst3_effects(
             .find(|(i, (k, s, _, _))| !used[*i] && k == &spec.key && s.track() == spec.track)
         {
             used[idx] = true;
+            slot.set_bypassed(spec.bypassed);
             snapshot = snapshot
                 .with_additional_external_effect_slot_and_latency(
                     Arc::clone(slot),
@@ -585,7 +672,11 @@ impl yeban_engine::external::ExternalInstrument for Vst3LiveInstrument {
 pub struct Vst3InstrumentSpec {
     /// 所属轨道 ID。
     pub track: yeban_model::EntityId,
-    /// 缓存复用键。
+    /// 设备身份（缓存键含此项：同插件两台不串位）。
+    pub device_id: yeban_model::EntityId,
+    /// 设备在轨设备链中的下标（首台非旁通排序键）。
+    pub device_index: usize,
+    /// 缓存复用键（`device_id|path|class|state_len`）。
     pub key: String,
     /// 插件包/动态库路径。
     pub path: String,
@@ -605,7 +696,7 @@ pub type LiveVst3Instrument = (String, Arc<yeban_engine::external::ExternalInstr
 pub fn all_vst3_instrument_specs(project: &YebanProjectV1) -> Vec<Vst3InstrumentSpec> {
     let mut out = Vec::new();
     for (track_id, track) in &project.tracks {
-        for device in &track.devices {
+        for (device_index, device) in track.devices.iter().enumerate() {
             if !matches!(device.kind, yeban_model::DeviceKind::ExternalInstrument) {
                 continue;
             }
@@ -619,13 +710,16 @@ pub fn all_vst3_instrument_specs(project: &YebanProjectV1) -> Vec<Vst3Instrument
             }
             let state_bytes = binding.state.clone();
             let key = format!(
-                "{}|{}|{}",
+                "{}|{}|{}|{}",
+                device.id,
                 binding.path,
                 binding.class.as_deref().unwrap_or(""),
                 state_bytes.len()
             );
             out.push(Vst3InstrumentSpec {
                 track: *track_id,
+                device_id: device.id,
+                device_index,
                 key,
                 path: binding.path.clone(),
                 class: binding.class.clone(),
@@ -694,11 +788,13 @@ pub fn arm_all_vst3_instruments(
             used[idx] = true;
             let slot = Arc::clone(slot);
             slot.set_bypassed(spec.bypassed);
+            slot.set_device_order(spec.device_index);
             snapshot = snapshot.with_additional_external_instrument_slot(Arc::clone(&slot));
             armed.push((spec.key, slot));
             continue;
         }
         let (key, slot) = load_vst3_instrument(&spec, snapshot.sample_rate())?;
+        slot.set_device_order(spec.device_index);
         snapshot = snapshot.with_additional_external_instrument_slot(Arc::clone(&slot));
         armed.push((key, slot));
     }

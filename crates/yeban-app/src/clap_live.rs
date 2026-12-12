@@ -41,10 +41,17 @@ impl ExternalEffect for ClapLiveEffect {
 #[must_use]
 pub fn all_clap_effects(
     project: &YebanProjectV1,
-) -> Vec<(yeban_model::EntityId, String, Option<String>, bool)> {
+) -> Vec<(
+    yeban_model::EntityId,
+    yeban_model::EntityId,
+    usize,
+    String,
+    Option<String>,
+    bool,
+)> {
     let mut out = Vec::new();
     for (track_id, track) in &project.tracks {
-        for device in &track.devices {
+        for (device_index, device) in track.devices.iter().enumerate() {
             if !matches!(device.kind, yeban_model::DeviceKind::ExternalEffect) {
                 continue;
             }
@@ -56,6 +63,8 @@ pub fn all_clap_effects(
             }
             out.push((
                 *track_id,
+                device.id,
+                device_index,
                 binding.path.clone(),
                 binding.class.clone(),
                 device.bypassed,
@@ -69,9 +78,16 @@ pub fn all_clap_effects(
 #[must_use]
 pub fn first_clap_effect(
     project: &YebanProjectV1,
-) -> Option<(yeban_model::EntityId, String, Option<String>, bool)> {
+) -> Option<(
+    yeban_model::EntityId,
+    yeban_model::EntityId,
+    usize,
+    String,
+    Option<String>,
+    bool,
+)> {
     for (track_id, track) in &project.tracks {
-        for device in &track.devices {
+        for (device_index, device) in track.devices.iter().enumerate() {
             if !matches!(device.kind, yeban_model::DeviceKind::ExternalEffect) {
                 continue;
             }
@@ -81,6 +97,8 @@ pub fn first_clap_effect(
             }
             return Some((
                 *track_id,
+                device.id,
+                device_index,
                 binding.path.clone(),
                 binding.class.clone(),
                 device.bypassed,
@@ -101,7 +119,11 @@ pub type LiveClap = (
 pub struct ClapEffectSpec {
     /// 目标轨。
     pub track: yeban_model::EntityId,
-    /// 缓存键（`path|class`）。
+    /// 设备身份（缓存键含此项：同插件两台不串位）。
+    pub device_id: yeban_model::EntityId,
+    /// 设备在轨设备链中的下标（首台非旁通排序键）。
+    pub device_index: usize,
+    /// 缓存键（`device_id|path|class`）。
     pub key: String,
     /// `.clap` 文件路径。
     pub path: String,
@@ -114,10 +136,12 @@ pub struct ClapEffectSpec {
 /// 提取工程中首台可实时执行的 CLAP 效果器规格（纯内存扫描，无 I/O）。
 #[must_use]
 pub fn first_clap_effect_spec(project: &YebanProjectV1) -> Option<ClapEffectSpec> {
-    let (track, path, class, bypassed) = first_clap_effect(project)?;
-    let key = format!("{path}|{}", class.as_deref().unwrap_or(""));
+    let (track, device_id, device_index, path, class, bypassed) = first_clap_effect(project)?;
+    let key = format!("{device_id}|{path}|{}", class.as_deref().unwrap_or(""));
     Some(ClapEffectSpec {
         track,
+        device_id,
+        device_index,
         key,
         path,
         class,
@@ -163,6 +187,7 @@ pub fn arm_first_clap_effect(
         && slot.track() == spec.track
     {
         let slot = std::sync::Arc::clone(slot);
+        slot.set_bypassed(spec.bypassed);
         return Ok((
             snapshot.with_external_effect_slot(std::sync::Arc::clone(&slot)),
             Some((spec.key, slot)),
@@ -180,10 +205,12 @@ pub fn arm_first_clap_effect(
 pub fn all_clap_effect_specs(project: &YebanProjectV1) -> Vec<ClapEffectSpec> {
     all_clap_effects(project)
         .into_iter()
-        .map(|(track, path, class, bypassed)| {
-            let key = format!("{path}|{}", class.as_deref().unwrap_or(""));
+        .map(|(track, device_id, device_index, path, class, bypassed)| {
+            let key = format!("{device_id}|{path}|{}", class.as_deref().unwrap_or(""));
             ClapEffectSpec {
                 track,
+                device_id,
+                device_index,
                 key,
                 path,
                 class,
@@ -304,7 +331,7 @@ pub type LiveClapInstrument = (
 pub fn all_clap_instrument_specs(project: &YebanProjectV1) -> Vec<ClapEffectSpec> {
     let mut out = Vec::new();
     for (track_id, track) in &project.tracks {
-        for device in &track.devices {
+        for (device_index, device) in track.devices.iter().enumerate() {
             if !matches!(device.kind, yeban_model::DeviceKind::ExternalInstrument) {
                 continue;
             }
@@ -315,12 +342,15 @@ pub fn all_clap_instrument_specs(project: &YebanProjectV1) -> Vec<ClapEffectSpec
                 continue;
             }
             let key = format!(
-                "{}|{}",
+                "{}|{}|{}",
+                device.id,
                 binding.path,
                 binding.class.as_deref().unwrap_or("")
             );
             out.push(ClapEffectSpec {
                 track: *track_id,
+                device_id: device.id,
+                device_index,
                 key,
                 path: binding.path.clone(),
                 class: binding.class.clone(),
@@ -385,14 +415,77 @@ pub fn arm_all_clap_instruments(
         {
             used[idx] = true;
             let slot = std::sync::Arc::clone(slot);
+            slot.set_bypassed(spec.bypassed);
+            slot.set_device_order(spec.device_index);
             snapshot =
                 snapshot.with_additional_external_instrument_slot(std::sync::Arc::clone(&slot));
             armed.push((spec.key, slot));
             continue;
         }
         let (key, slot) = load_clap_instrument(&spec, snapshot.sample_rate())?;
+        slot.set_device_order(spec.device_index);
         snapshot = snapshot.with_additional_external_instrument_slot(std::sync::Arc::clone(&slot));
         armed.push((key, slot));
     }
     Ok((snapshot, armed))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yeban_model::{DeviceDefinition, DeviceKind, EntityId, PluginBinding, TrackV3};
+
+    fn project_with_two_same_plugin(
+        kind: DeviceKind,
+        path: &str,
+    ) -> (YebanProjectV1, EntityId, EntityId) {
+        let track_id = EntityId::new();
+        let first_id = EntityId::new();
+        let second_id = EntityId::new();
+        let device = |id: EntityId, bypassed: bool| DeviceDefinition {
+            id,
+            name: "same".to_owned(),
+            kind,
+            bypassed,
+            params: Vec::new(),
+            latency_samples: 0,
+            plugin: Some(PluginBinding {
+                path: path.to_owned(),
+                class: Some("cls".to_owned()),
+                state: Vec::new(),
+            }),
+            ir_asset: None,
+        };
+        let mut project = YebanProjectV1::default();
+        project.tracks.insert(
+            track_id,
+            TrackV3 {
+                id: track_id,
+                devices: vec![device(first_id, true), device(second_id, false)],
+                ..TrackV3::default()
+            },
+        );
+        (project, first_id, second_id)
+    }
+
+    #[test]
+    fn clap_spec_keys_include_device_id_and_index() {
+        let (project, first_id, second_id) =
+            project_with_two_same_plugin(DeviceKind::ExternalInstrument, "/tmp/same.clap");
+        let specs = all_clap_instrument_specs(&project);
+        assert_eq!(specs.len(), 2);
+        assert_ne!(specs[0].key, specs[1].key, "同插件两台缓存键不得相同");
+        assert!(specs[0].key.contains(&first_id.to_string()));
+        assert!(specs[1].key.contains(&second_id.to_string()));
+        assert_eq!((specs[0].device_index, specs[0].bypassed), (0, true));
+        assert_eq!((specs[1].device_index, specs[1].bypassed), (1, false));
+
+        let (project, first_id, second_id) =
+            project_with_two_same_plugin(DeviceKind::ExternalEffect, "/tmp/same.clap");
+        let specs = all_clap_effect_specs(&project);
+        assert_eq!(specs.len(), 2);
+        assert_ne!(specs[0].key, specs[1].key);
+        assert!(specs[0].key.contains(&first_id.to_string()));
+        assert!(specs[1].key.contains(&second_id.to_string()));
+    }
 }

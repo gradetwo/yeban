@@ -280,6 +280,9 @@ pub struct ExternalInstrumentSlot {
     track: yeban_model::EntityId,
     instrument: UnsafeCell<Box<dyn ExternalInstrument>>,
     bypassed: std::sync::atomic::AtomicBool,
+    /// 设备在轨设备链中的下标（首台非旁通口径的排序键；武装时回写，
+    /// 缓存复用后重排也随之更新。缺省 `usize::MAX` = 未登记，排最后）。
+    device_order: std::sync::atomic::AtomicUsize,
     failed: std::sync::atomic::AtomicBool,
     error_code: std::sync::atomic::AtomicU32,
     error: UnsafeCell<ExternalEffectError>,
@@ -303,6 +306,7 @@ impl ExternalInstrumentSlot {
             track,
             instrument: UnsafeCell::new(instrument),
             bypassed: std::sync::atomic::AtomicBool::new(bypassed),
+            device_order: std::sync::atomic::AtomicUsize::new(usize::MAX),
             failed: std::sync::atomic::AtomicBool::new(false),
             error_code: std::sync::atomic::AtomicU32::new(0),
             error: UnsafeCell::new(ExternalEffectError::new(0, "")),
@@ -332,6 +336,19 @@ impl ExternalInstrumentSlot {
     pub fn set_bypassed(&self, bypassed: bool) {
         self.bypassed
             .store(bypassed, std::sync::atomic::Ordering::Release);
+    }
+
+    /// 设备在轨设备链中的下标（首台非旁通排序键）。
+    #[must_use]
+    pub fn device_order(&self) -> usize {
+        self.device_order.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// 武装时回写设备下标（控制线程；缓存复用与新装载同走此路，
+    /// 保证重排/旁通切换后排序键与工程一致）。
+    pub fn set_device_order(&self, order: usize) {
+        self.device_order
+            .store(order, std::sync::atomic::Ordering::Release);
     }
 
     /// 是否已故障熔断。
