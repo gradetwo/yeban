@@ -11211,7 +11211,7 @@ mod sidechain_key_i18n_tests {
                 src,
                 render(
                     &tr_in(lang, "侧链键源： 轨 {} (点击切换)"),
-                    &[master_name.clone()]
+                    std::slice::from_ref(&master_name)
                 ),
                 "{lang:?}"
             );
