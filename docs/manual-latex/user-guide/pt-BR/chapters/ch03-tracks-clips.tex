@@ -109,7 +109,8 @@ O número de barras segue a largura em pixels do clipe: cerca de uma barra a cad
 
 \begin{itemize}
   \item \textbf{Mover}: arraste para reposicionar; arraste qualquer borda para redimensionar.
-  \item \textbf{Copiar / Colar / Recortar}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, seguindo o grupo do menu Editar. A colagem cai no playhead da faixa selecionada: a primeira cópia cai no playhead, as demais seguem pelas diferenças de origem, preservando os deslocamentos relativos; selecione primeiro a faixa de destino e mova o playhead para o ponto de queda; o bus master recusa a colagem.
+  \item \textbf{Copiar / Colar / Recortar}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, seguindo o grupo do menu Editar. A colagem cai no playhead da faixa selecionada: a primeira cópia cai no playhead, as demais seguem pelas diferenças de origem, preservando os deslocamentos relativos; selecione primeiro a faixa de destino e mova o playhead para o ponto de queda; o bus master recusa a colagem. A área de transferência pertence ao processo do aplicativo e não é apagada ao trocar de projeto; antes de colar um clip de áudio em outro projeto, importe primeiro o mesmo ativo de áudio nesse projeto, caso contrário o projeto de destino fará referência a um ativo inexistente e, ao salvar, o ativo faltante será relatado; clips MIDI não envolvem migração de ativos.
+  \item \textbf{Modelo da área de transferência}: O aplicativo tem três áreas de transferência mutuamente exclusivas (clips, notas, automação); copiar ou recortar uma apaga as outras duas; colar escolhe pela prioridade notas $>$ automação $>$ clips; sem seleção de notas nem de clips, Cmd/Ctrl+C copia todos os pontos de automação da faixa selecionada.
   \item \textbf{Dividir}: selecione um clip e pressione Cmd/Ctrl+T para cortá-lo no playhead.
 \end{itemize}
 

@@ -244,6 +244,8 @@ the sections named below.
   \item Transpose: with notes selected, \texttt{↑}/\texttt{↓} move the whole selection one semitone, \texttt{Shift+↑}/\texttt{Shift+↓} one octave; at the pitch-range edge the group is clamped together and keeps its shape. See ``Select and drag''.
   \item Velocity: drag a velocity bar in the velocity lane at the bottom to change velocity; with several notes selected, dragging one bar changes the whole selection. Double-click a bar to restore the default velocity 100; the numeric field accepts an exact 0--127 value. See ``Velocity''.
   \item Copy a clip: back in the arrangement, select a clip and press \texttt{Cmd/Ctrl+D} to copy it into the next slot right after the original; the copy is an independent new clip, so editing one copy never touches the others. With a note selection in the roll, \texttt{Cmd/Ctrl+D} copies the selected notes one grid to the right instead; the copy shifts by one whole grid rather than rounding to the nearest grid line; with snapping off the grid step is 0, so the copy lands on the same tick as the original and overlaps it.
+
+  \item Duplicate: with a note selection in the roll, Cmd/Ctrl+D duplicates the notes, the copy moves one current grid to the right; with snapping off the grid step is 0, so the copy lands on the same tick as the original; with no note selection it duplicates the clip selected in the arrangement, the copy starts at the end of the original clip and its name gains `` (Copy)''. The copy is an independent new clip, so editing one copy never touches the others.
 \end{itemize}
 
 \section{Step Editing and Chord Assistance}

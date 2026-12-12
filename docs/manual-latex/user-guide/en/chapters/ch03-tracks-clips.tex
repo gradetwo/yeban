@@ -112,7 +112,8 @@ The bar count follows the clip's pixel width: about one bar per 3 px, clamped to
 
 \begin{itemize}
   \item \textbf{Move}: drag to reposition; drag either edge to resize.
-  \item \textbf{Copy / Paste / Cut}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, matching the Edit menu group. Paste lands at the playhead on the currently selected track: the earliest copy lands on the playhead, the rest follow by their source offsets, preserving relative spacing; select the target track and move the playhead to the landing point first; the master bus refuses paste.
+  \item \textbf{Copy / Paste / Cut}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, matching the Edit menu group. Paste lands at the playhead on the currently selected track: the earliest copy lands on the playhead, the rest follow by their source offsets, preserving relative spacing; select the target track and move the playhead to the landing point first; the master bus refuses paste. The clipboard belongs to the application process and is not cleared when you switch projects; before pasting an audio clip into another project, import the same audio asset into that project first, otherwise the target project will reference a missing asset and saving will report the missing asset; MIDI clips involve no asset migration.
+  \item \textbf{Clipboard model}: The application has three mutually exclusive clipboards (clips, notes, automation); copying or cutting any one clears the other two; paste chooses by the priority notes $>$ automation $>$ clips; with no note selection and no clip selection, Cmd/Ctrl+C copies all automation points on the currently selected track.
   \item \textbf{Split}: select a clip and press Cmd/Ctrl+T to cut it at the playhead.
 \end{itemize}
 

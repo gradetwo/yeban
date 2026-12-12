@@ -110,7 +110,8 @@ El número de barras sigue la anchura en píxeles del clip: aproximadamente una 
 
 \begin{itemize}
   \item \textbf{Mover}: arrastra para cambiar la posición; arrastra cualquiera de los bordes para redimensionar.
-  \item \textbf{Copiar / Pegar / Cortar}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, en consonancia con el grupo del menú Editar. El pegado cae en el cabezal de reproducción de la pista seleccionada: la primera copia cae en el cabezal, las demás siguen según sus desplazamientos de origen, conservando sus distancias relativas; seleccione primero la pista de destino y mueva el cabezal al punto de caída; el bus maestro rechaza el pegado.
+  \item \textbf{Copiar / Pegar / Cortar}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X, en consonancia con el grupo del menú Editar. El pegado cae en el cabezal de reproducción de la pista seleccionada: la primera copia cae en el cabezal, las demás siguen según sus desplazamientos de origen, conservando sus distancias relativas; seleccione primero la pista de destino y mueva el cabezal al punto de caída; el bus maestro rechaza el pegado. El portapapeles pertenece al proceso de la aplicación y no se borra al cambiar de proyecto; antes de pegar un clip de audio en otro proyecto, importe primero el mismo recurso de audio en ese proyecto, de lo contrario el proyecto de destino hará referencia a un recurso inexistente y al guardar se informará del recurso faltante; los clips MIDI no implican migración de recursos.
+  \item \textbf{Modelo del portapapeles}: La aplicación tiene tres portapapeles mutuamente excluyentes (clips, notas, automatización); copiar o cortar uno borra los otros dos; pegar elige según la prioridad notas $>$ automatización $>$ clips; sin selección de notas ni de clips, Cmd/Ctrl+C copia todos los puntos de automatización de la pista seleccionada.
   \item \textbf{Dividir}: selecciona un clip y pulsa Cmd/Ctrl+T para cortarlo en el cabezal de reproducción.
 \end{itemize}
 
