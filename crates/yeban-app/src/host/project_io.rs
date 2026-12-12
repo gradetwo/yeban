@@ -61,6 +61,7 @@ pub fn wire_save_with_engine(
         let active_target = crate::autosave::current_target();
         let was_unnamed =
             active_target.is_none() && remembered.is_none() && port.target.is_none();
+        let previous_target = active_target.clone().or_else(|| port.target.clone());
         let start_dir = project_save_start_dir(active_target.as_deref(), document_dir());
         let target = match remembered.or(active_target).or_else(|| port.target.clone()) {
             Some(path) => Some(path),
@@ -131,7 +132,6 @@ pub fn wire_save_with_engine(
         };
         // T-FIX-2016749：落点变了（另存为到新文件）与首次保存一样要换标题；
         // 原地保存落点不变，不动标题（显式重命名标题靠下面的 explicit 守卫）。
-        let previous_target = active_target.clone().or_else(|| port.target.clone());
         let target_changed = previous_target.as_deref() != Some(target.as_path());
         let live = live_port.as_ref().and_then(|live| {
             live.try_project().map(|project| {
