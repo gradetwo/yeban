@@ -25,6 +25,39 @@
 
 コーラス、フランジャー、ビブラート、フェイザーはいずれも第一の種類に属する（フェイザーはディレイラインではなくオールパスフィルターの縦続を使う）。Yeban にはコーラス（\texttt{chorus\_*}）、フランジャー（\texttt{flanger\_*}）、ビブラート（\texttt{vibrato\_*}）の変調ディレイインサートが内蔵されており（\texttt{rate\_hz}、\texttt{depth\_ms}、\texttt{delay\_ms}、\texttt{feedback}、\texttt{mix}、\texttt{stereo\_phase} を備える）、フェイザーはまだ内蔵されていない。ディストーション、オーバードライブ、アンプシミュレーションは第二の種類に属し、Yeban に独立したギター用ディストーションペダルやキャビネットシミュレーションはない。ソフトクリッピングとテープサチュレーションが、この一族の実在する二員である。ビットクラッシングは第三の種類に属し、内蔵されている。「コーラスは変調ディレイの一種」と書くほうが、「コーラスはリバーブの一種」と書くより正確である。
 
+上の \texttt{rate\_hz} などは接尾辞にすぎない。完全なパラメータ名には族プレフィックスが必要で、例えば \texttt{chorus\_rate\_hz}、\texttt{flanger\_rate\_hz}、\texttt{vibrato\_rate\_hz} のように書く。六つの接尾辞の範囲は、\texttt{rate\_hz} 0--20 Hz、\texttt{depth\_ms} 0--10 ms、\texttt{delay\_ms} 0--30 ms、\texttt{feedback} $-0.9$--$0.9$（負で位相反転）、\texttt{mix} 0--1（0 = ドライ、デバイスは進まない）、\texttt{stereo\_phase} 0--1 周期である。次の表に、効果ごとに分けて全名と初期値の組み合わせを示す。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+パラメータ & 意味 & 範囲 & 初期値 \\
+\hline
+\texttt{chorus\_rate\_hz} & LFO レート & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & 変調の深さ & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & 基準ディレイ & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & フィードバック（負で位相反転） & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & ドライ／ウェット比（0 = ドライ、進まない） & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & 右チャンネル LFO の位相ずれ（周期） & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & LFO レート & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & 変調の深さ & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & 基準ディレイ & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & フィードバック（負で位相反転） & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & ドライ／ウェット比（0 = ドライ、進まない） & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & 右チャンネル LFO の位相ずれ（周期） & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & LFO レート & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & 変調の深さ & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & 基準ディレイ & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & フィードバック（負で位相反転） & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & ドライ／ウェット比（0 = ドライ、進まない） & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & 右チャンネル LFO の位相ずれ（周期） & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{変調ディレイのパラメータ（コーラス／フランジャー／ビブラート）}
+\label{tab:modulation-params}
+\end{table}
+
 \section{Yeban の内蔵音色付けチェーン}
 
 オフライン／全曲書き出しのインサート順は次のとおりである。
@@ -143,6 +176,28 @@
 これらに手動の「インストール」ボタンはない。プロジェクト／MCP が書き込むか、生成トラックでファクトリのドラムスタイルが、そのスタイルのプリセットに定義されている場合に自動インストールする。デバイスカードは既存デバイスと認識済みパラメータを表示できるが、回せるつまみはない。
 
 ギターチェーンの組み方とコームの役割：Yeban には amp/cab/wah/fuzz 本体の機器はない（下節参照）。代替ギターチェーンは固定順序テープサチュレーション $\to$ クリッパー $\to$ 実 IR コンボリューションをキャビネットとし、モジュレーション族（コーラス／フランジャー／ビブラート）が空間と動きを添える。順序は固定で、コンボリューションを歪みの前に移せない。これらの機器の多くに GUI ノブはなく、パラメータはプロジェクトか MCP で書く。\texttt{fx:convolution}、\texttt{fx:clipper}、\texttt{fx:tape} アクションで装着でき、トラックメニューは EQ/Reverb/Compressor/Delay の四つのみ。コームフィルター \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} はインサートチェーンに入り共振を形作るが、キャビネットシミュレーションではない。キャビネットはコンボリューション実 IR の経路である。
+
+\subsection{ノイズ源のパラメータ契約}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+パラメータ & 意味 & 範囲 & 初期値 \\
+\hline
+\texttt{noise\_level} & 連続ノイズレベル（リニアゲイン）；0 = オフ & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = ホワイト、1 = ピンク；その間のリニアブレンド & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & チャンネルあたり毎秒のクラックルイベント数；0 = オフ & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & 各クラックルイベントのピークレベル；0 = オフ & 0–1 & 0 \\
+\texttt{noise\_seed} & 決定的な乱数シード（整数に丸める） & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{ノイズ源パラメータ契約（加算型オフライン・デバイス）}
+\label{tab:noise-params}
+\end{table}
+
+現在のビルドではノイズ源はリアルタイムとオフライン両方のインサートチェーンに配線されているが、専用の GUI インストールボタンはまだなく、パラメータはプロジェクトまたは MCP 経由で書く。\texttt{noise\_level} だけを書くとピンクノイズになる。\texttt{noise\_color} の初期値が 1 だからである。クラックルには \texttt{noise\_crackle\_density} と \texttt{noise\_crackle\_level} の両方が非ゼロである必要があり、どちらかが 0 なら無音になる。\texttt{noise\_seed} は整数に丸められ、同じシードは同じ列を再現する。
 
 \section{Yeban にない内蔵デバイス}
 

@@ -29,6 +29,39 @@ Quantização/\allowbreak downsampling & Reduza a profundidade de bits ou a taxa
 
 Chorus, flanger\index{flanger}, vibrato e phaser pertencem todos ao primeiro tipo (sendo que o phaser usa uma cascata de filtros all-pass em vez de uma linha de delay). O Yeban inclui inserts embutidos de delay modulado para chorus (\texttt{chorus\_*}), flanger (\texttt{flanger\_*}) e vibrato (\texttt{vibrato\_*}) (com \texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix} e \texttt{stereo\_phase}), enquanto um phaser ainda não está embutido. Distorção, overdrive e simulação de amplificador pertencem ao segundo tipo; o Yeban não tem pedal de distorção de guitarra separado nem simulação de gabinete — soft clipping e saturação de fita são os dois membros embutidos reais dessa família. Bit crushing pertence ao terceiro tipo e está embutido. Escrever ``chorus é um tipo de delay modulado'' é mais preciso do que escrever ``chorus é um tipo de reverb''.
 
+Os \texttt{rate\_hz} etc. acima são apenas sufixos; um nome de parâmetro completo deve carregar seu prefixo de família, p.\,ex. \texttt{chorus\_rate\_hz}, \texttt{flanger\_rate\_hz}, \texttt{vibrato\_rate\_hz}. As faixas dos seis sufixos são: \texttt{rate\_hz} 0--20 Hz, \texttt{depth\_ms} 0--10 ms, \texttt{delay\_ms} 0--30 ms, \texttt{feedback} $-0.9$--$0.9$ (negativo inverte a fase), \texttt{mix} 0--1 (0 = seco, o dispositivo não avança), \texttt{stereo\_phase} 0--1 ciclos. A tabela a seguir lista os nomes completos e as combinações padrão, agrupados por efeito.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Parâmetro & Significado & Faixa & Padrão \\
+\hline
+\texttt{chorus\_rate\_hz} & Taxa do LFO & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & Profundidade de modulação & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & Delay base & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & Feedback (negativo inverte a fase) & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & Mix seco/molhado (0 = seco, não avança) & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & Deslocamento de fase do LFO do canal direito (ciclos) & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & Taxa do LFO & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & Profundidade de modulação & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & Delay base & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & Feedback (negativo inverte a fase) & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & Mix seco/molhado (0 = seco, não avança) & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & Deslocamento de fase do LFO do canal direito (ciclos) & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & Taxa do LFO & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & Profundidade de modulação & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & Delay base & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & Feedback (negativo inverte a fase) & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & Mix seco/molhado (0 = seco, não avança) & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & Deslocamento de fase do LFO do canal direito (ciclos) & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{Parâmetros do delay modulado (chorus/flanger/vibrato)}
+\label{tab:modulation-params}
+\end{table}
+
 \section{A cadeia de coloração embutida do Yeban}
 
 A ordem de inserts da renderização offline/da música inteira é:
@@ -173,6 +206,16 @@ dispositivo existente e seus parâmetros reconhecidos, mas não há botões
 para girar.
 
 Montar uma cadeia de guitarra e o papel do filtro comb: o Yeban não tem dispositivos amp/cab/wah/fuzz próprios (veja abaixo); a cadeia de guitarra substituta segue a ordem fixa saturação de fita $\to$ clipper $\to$ convolução com IR real como caixa, e a família de modulação (chorus/flanger/vibrato) adiciona espaço e movimento. A ordem é fixa; a convolução não pode passar antes da distorção. A maioria desses dispositivos não tem botões na interface, então os parâmetros são escritos pelo projeto ou MCP; as ações \texttt{fx:convolution}, \texttt{fx:clipper} e \texttt{fx:tape} podem instalá-los, enquanto o menu da faixa oferece só EQ/Reverb/Compressor/Delay. O filtro comb \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} está na cadeia de inserção e molda ressonâncias, mas não é simulação de caixa; a caixa é a rota de IR real por convolução.
+\subsection{Contrato de parâmetros da fonte de ruído}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\texttt{noise\_level} & Nível contínuo de ruído (ganho linear); 0 = desligado & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = branco, 1 = rosa; mistura linear entre os dois & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & Eventos de crackle por segundo por canal; 0 = desligado & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & Nível de pico de cada evento de crackle; 0 = desligado & 0–1 & 0 \\
+\texttt{noise\_seed} & Semente aleatória determinística (arredondada para inteiro) & 0–16777215 & 0 \\
+\caption{Contrato de parâmetros da fonte de ruído (dispositivo aditivo offline)}
+\label{tab:noise-params}
+A fonte de ruído está ligada tanto na cadeia de inserts em tempo real quanto na offline na versão atual, embora ainda não haja um botão de instalação dedicado na GUI; os parâmetros são escritos pelo projeto ou MCP. Escrever apenas \texttt{noise\_level} produz ruído rosa, porque \texttt{noise\_color} é 1 por padrão. O crackle precisa que \texttt{noise\_crackle\_density} e \texttt{noise\_crackle\_level} sejam ambos diferentes de zero; se qualquer um for 0, fica silencioso. \texttt{noise\_seed} é arredondado para inteiro, e a mesma semente reproduz a mesma sequência.
 
 \section{Dispositivos embutidos que o Yeban não tem}
 

@@ -25,6 +25,39 @@ Quantification / sous-échantillonnage & Réduire la profondeur de bits ou le ta
 
 Le chorus, le flanger, le vibrato et le phaser appartiennent tous au premier type (le phaser utilisant une cascade de filtres passe-tout plutôt qu'une ligne de délai). Yeban intègre des inserts de délai modulé pour le chorus (\texttt{chorus\_*}), le flanger (\texttt{flanger\_*}) et le vibrato (\texttt{vibrato\_*}) (avec \texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix} et \texttt{stereo\_phase}), tandis que le phaser n'est pas encore intégré. La distorsion, l'overdrive et la simulation d'ampli appartiennent au deuxième type ; Yeban n'a ni pédale de distorsion guitare séparée ni simulation de baffle — l'écrêtage doux et la saturation de bande sont les deux véritables membres intégrés de cette famille. Le broyage de bits appartient au troisième type et est intégré. Écrire « le chorus est une sorte de délai modulé » est plus précis qu'écrire « le chorus est une sorte de réverbération ».
 
+Les \texttt{rate\_hz} etc. ci-dessus ne sont que des suffixes ; un nom de paramètre complet doit porter son préfixe de famille, p.\,ex. \texttt{chorus\_rate\_hz}, \texttt{flanger\_rate\_hz}, \texttt{vibrato\_rate\_hz}. Les plages des six suffixes sont : \texttt{rate\_hz} 0--20 Hz, \texttt{depth\_ms} 0--10 ms, \texttt{delay\_ms} 0--30 ms, \texttt{feedback} $-0.9$--$0.9$ (négative inverse la phase), \texttt{mix} 0--1 (0 = sec, l'appareil n'avance pas), \texttt{stereo\_phase} 0--1 cycles. Le tableau ci-dessous énumère les noms complets et les combinaisons par défaut, regroupés par effet.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Paramètre & Signification & Plage & Défaut \\
+\hline
+\texttt{chorus\_rate\_hz} & Vitesse du LFO & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & Profondeur de modulation & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & Délai de base & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & Rétroaction (négative inverse la phase) & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & Mix sec/humide (0 = sec, n'avance pas) & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & Décalage de phase du LFO du canal droit (cycles) & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & Vitesse du LFO & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & Profondeur de modulation & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & Délai de base & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & Rétroaction (négative inverse la phase) & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & Mix sec/humide (0 = sec, n'avance pas) & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & Décalage de phase du LFO du canal droit (cycles) & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & Vitesse du LFO & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & Profondeur de modulation & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & Délai de base & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & Rétroaction (négative inverse la phase) & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & Mix sec/humide (0 = sec, n'avance pas) & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & Décalage de phase du LFO du canal droit (cycles) & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{Paramètres du délai modulé (chorus/flanger/vibrato)}
+\label{tab:modulation-params}
+\end{table}
+
 \section{Chaîne de coloration intégrée de Yeban}
 
 L'ordre d'insertion de rendu hors ligne / morceau entier est :

@@ -26,6 +26,39 @@ Quantisierung/\allowbreak Downsampling & Bittiefe oder effektive Samplerate redu
 
 Chorus, Flanger, Vibrato und Phaser gehören alle zum ersten Typ (wobei ein Phaser eine Allpass-Filterkaskade statt einer Verzögerungsleitung nutzt). Yeban enthält eingebaute modulierte Verzögerungs-Inserts für Chorus (\texttt{chorus\_*}), Flanger (\texttt{flanger\_*}) und Vibrato (\texttt{vibrato\_*}) (mit \texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix} und \texttt{stereo\_phase}), während ein Phaser noch nicht eingebaut ist. Verzerrung, Overdrive und Amp-Simulation gehören zum zweiten Typ; Yeban hat kein separates Gitarren-Verzerrerpedal und keine Cabinetsimulation — Soft Clipping und Tape-Sättigung sind die beiden echten eingebauten Mitglieder dieser Familie. Bit Crushing gehört zum dritten Typ und ist eingebaut. „Chorus ist eine Art modulierter Verzögerung“ zu schreiben ist genauer als „Chorus ist eine Art Hall“.
 
+Die obigen \texttt{rate\_hz} usw. sind nur Suffixe; ein vollständiger Parametername muss sein Familienpräfix tragen, z.\,B. \texttt{chorus\_rate\_hz}, \texttt{flanger\_rate\_hz}, \texttt{vibrato\_rate\_hz}. Die Bereiche der sechs Suffixe: \texttt{rate\_hz} 0--20 Hz, \texttt{depth\_ms} 0--10 ms, \texttt{delay\_ms} 0--30 ms, \texttt{feedback} $-0.9$--$0.9$ (negativ kehrt die Phase um), \texttt{mix} 0--1 (0 = trocken, das Gerät schreitet nicht fort), \texttt{stereo\_phase} 0--1 Zyklen. Die folgende Tabelle listet die vollständigen Namen und Standardkombinationen, gruppiert nach Effekt.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Parameter & Bedeutung & Bereich & Standard \\
+\hline
+\texttt{chorus\_rate\_hz} & LFO-Rate & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & Modulationstiefe & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & Basisverzögerung & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & Rückkopplung (negativ kehrt die Phase um) & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & Dry/Wet-Mix (0 = trocken, schreitet nicht fort) & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & LFO-Phasenversatz des rechten Kanals (Zyklen) & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & LFO-Rate & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & Modulationstiefe & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & Basisverzögerung & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & Rückkopplung (negativ kehrt die Phase um) & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & Dry/Wet-Mix (0 = trocken, schreitet nicht fort) & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & LFO-Phasenversatz des rechten Kanals (Zyklen) & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & LFO-Rate & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & Modulationstiefe & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & Basisverzögerung & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & Rückkopplung (negativ kehrt die Phase um) & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & Dry/Wet-Mix (0 = trocken, schreitet nicht fort) & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & LFO-Phasenversatz des rechten Kanals (Zyklen) & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{Parameter der modulierten Verzögerung (Chorus/Flanger/Vibrato)}
+\label{tab:modulation-params}
+\end{table}
+
 \section{Yebans eingebaute Kolorierungskette}
 
 Die Insert-Reihenfolge des Offline-/Ganzsong-Renderings ist:
@@ -147,6 +180,28 @@ Warnung: Die Standardwerte des Crushers 16 bit / 1 / 0 sind nicht bit-transparen
 Keines davon hat einen manuellen „Installieren“-Knopf; sie werden vom Projekt/MCP geschrieben oder von werksseitigen Drum-Styles auf generierten Spuren automatisch eingebaut, sofern das Style-Preset dieses Gerät vorsieht. Die Gerätekarte kann ein vorhandenes Gerät und seine erkannten Parameter zeigen, aber es gibt keine Regler zum Drehen.
 
 Gitarrenkette und Comb-Abgrenzung: Yeban hat kein Amp/Cab/Wah/Fuzz als eigenes Gerät (siehe unten); die Ersatz-Gitarrenkette folgt der festen Reihenfolge Tape-Sättigung $\to$ Clipper $\to$ Convolution mit echter IR als Box, die Modulationsfamilie (Chorus/Flanger/Vibrato) gibt Raum und Bewegung. Die Reihenfolge ist fest; die Convolution kann nicht vor die Verzerrung. Die meisten Geräte haben keine GUI-Regler, Parameter kommen aus Projekt oder MCP; die Aktionen \texttt{fx:convolution}, \texttt{fx:clipper} und \texttt{fx:tape} installieren diese Geräte, während das Spurmenü nur EQ/Reverb/Compressor/Delay anbietet. Der Comb-Filter \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} ist in der Insert-Kette und formt Resonanzen, ist aber keine Boxensimulation; die Box ist die Convolution-IR-Route.
+
+\subsection{Parametervertrag der Rauschquelle}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Parameter & Bedeutung & Bereich & Standard \\
+\hline
+\texttt{noise\_level} & Kontinuierlicher Rauschpegel (lineare Verstärkung); 0 = aus & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = weiß, 1 = rosa; lineare Mischung dazwischen & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & Knackereignisse pro Sekunde und Kanal; 0 = aus & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & Spitzenpegel jedes Knackereignisses; 0 = aus & 0–1 & 0 \\
+\texttt{noise\_seed} & Deterministischer Zufalls-Seed (auf ganze Zahl gerundet) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{Parametervertrag der Rauschquelle (additives Offline-Gerät)}
+\label{tab:noise-params}
+\end{table}
+
+Die Rauschquelle ist im aktuellen Build sowohl in der Echtzeit- als auch in der Offline-Insertkette verdrahtet, es gibt aber noch keinen eigenen GUI-Installieren-Knopf; die Parameter werden über Projekt oder MCP geschrieben. Nur \texttt{noise\_level} zu schreiben ergibt rosa Rauschen, weil \texttt{noise\_color} standardmäßig 1 ist. Knacken braucht sowohl \texttt{noise\_crackle\_density} als auch \texttt{noise\_crackle\_level} ungleich null; ist eines davon 0, bleibt es stumm. \texttt{noise\_seed} wird auf eine ganze Zahl gerundet, und derselbe Seed reproduziert dieselbe Folge.
 
 \section{Eingebaute Geräte, die Yeban nicht hat}
 

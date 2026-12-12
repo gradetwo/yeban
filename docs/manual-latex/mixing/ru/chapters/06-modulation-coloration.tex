@@ -25,6 +25,39 @@
 
 Chorus, flanger, vibrato и phaser принадлежат первому типу (при этом phaser использует каскад all-pass фильтров, а не линию задержки). Yeban включает встроенные вставки модулированной задержки chorus (\texttt{chorus\_*}), flanger (\texttt{flanger\_*}) и vibrato (\texttt{vibrato\_*}) с параметрами \texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix} и \texttt{stereo\_phase}, тогда как phaser пока не встроен. Distortion, overdrive и amp simulation принадлежат второму типу; в Yeban нет отдельной гитарной педали дисторшна или симуляции кабинета — soft clipping и tape saturation два реальных встроенных члена этого семейства. Bit crushing принадлежит третьему типу и встроен. Писать «chorus — вид модулированной задержки» точнее, чем «chorus — вид реверберации».
 
+Приведённые выше \texttt{rate\_hz} и т.\,д. — лишь суффиксы; полное имя параметра должно нести префикс семейства, напр. \texttt{chorus\_rate\_hz}, \texttt{flanger\_rate\_hz}, \texttt{vibrato\_rate\_hz}. Диапазоны шести суффиксов: \texttt{rate\_hz} 0--20 Hz, \texttt{depth\_ms} 0--10 ms, \texttt{delay\_ms} 0--30 ms, \texttt{feedback} $-0.9$--$0.9$ (отрицательная инвертирует фазу), \texttt{mix} 0--1 (0 = dry, устройство не продвигается), \texttt{stereo\_phase} 0--1 циклов. В таблице ниже перечислены полные имена и комбинации по умолчанию, сгруппированные по эффектам.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Параметр & Значение & Диапазон & По умолчанию \\
+\hline
+\texttt{chorus\_rate\_hz} & Скорость LFO & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & Глубина модуляции & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & Базовая задержка & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & Обратная связь (отрицательная инвертирует фазу) & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & Баланс dry/wet (0 = dry, не продвигается) & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & Сдвиг фазы LFO правого канала (циклы) & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & Скорость LFO & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & Глубина модуляции & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & Базовая задержка & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & Обратная связь (отрицательная инвертирует фазу) & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & Баланс dry/wet (0 = dry, не продвигается) & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & Сдвиг фазы LFO правого канала (циклы) & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & Скорость LFO & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & Глубина модуляции & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & Базовая задержка & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & Обратная связь (отрицательная инвертирует фазу) & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & Баланс dry/wet (0 = dry, не продвигается) & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & Сдвиг фазы LFO правого канала (циклы) & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{Параметры модулированной задержки (chorus/flanger/vibrato)}
+\label{tab:modulation-params}
+\end{table}
+
 \section{Встроенная цепочка окраски Yeban}
 
 Порядок вставок офлайн/полного рендера песни:
@@ -143,6 +176,28 @@ Bit crushing — «квантуй, затем sample-and-hold downsampling»: \t
 Ни у одного из них нет ручной кнопки «install»; они записываются проектом/MCP или устанавливаются автоматически фабричными барабанными стилями на генерируемых треках, если пресет стиля задаёт этот блок. Карточка устройства может показать существующее устройство и его распознанные параметры, но ручек для вращения нет.
 
 Сборка гитарной цепочки и роль гребенчатого фильтра: собственных устройств amp/cab/wah/fuzz у Yeban нет (см. ниже); заменяющая гитарная цепочка идёт в фиксированном порядке: ленточное насыщение $\to$ клиппер $\to$ свёртка с настоящим IR как кабинет, а семейство модуляции (хорус/фленджер/вибрато) добавляет пространство и движение. Порядок фиксирован; свёртку нельзя перенести перед искажение. У большинства этих устройств нет GUI-ручек, параметры пишутся через проект или MCP; действия \texttt{fx:convolution}, \texttt{fx:clipper} и \texttt{fx:tape} могут их установить, а меню дорожки предлагает только EQ/Reverb/Compressor/Delay. Гребенчатый фильтр \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} включён в цепочку вставки и формирует резонансы, но это не симуляция кабинета; кабинет — это маршрут настоящего IR в свёртке.
+
+\subsection{Контракт параметров источника шума}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Параметр & Значение & Диапазон & По умолчанию \\
+\hline
+\texttt{noise\_level} & Уровень непрерывного шума (линейное усиление); 0 = выкл & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = белый, 1 = розовый; линейная смесь между ними & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & Событий треска в секунду на канал; 0 = выкл & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & Пиковый уровень каждого события треска; 0 = выкл & 0–1 & 0 \\
+\texttt{noise\_seed} & Детерминированное случайное зерно (округляется до целого) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{Контракт параметров источника шума (аддитивное офлайн-устройство)}
+\label{tab:noise-params}
+\end{table}
+
+Источник шума в текущей сборке подключён и в цепочку вставок реального времени, и в офлайн-цепочку, но отдельной кнопки установки в GUI пока нет; параметры записываются через проект или MCP. Если записать только \texttt{noise\_level}, получится розовый шум, потому что \texttt{noise\_color} по умолчанию равен 1. Для треска нужны ненулевые и \texttt{noise\_crackle\_density}, и \texttt{noise\_crackle\_level}; если любой из них равен 0, будет тишина. \texttt{noise\_seed} округляется до целого, и то же зерно воспроизводит ту же последовательность.
 
 \section{Встроенные устройства, которых в Yeban нет}
 

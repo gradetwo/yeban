@@ -25,6 +25,39 @@
 
 合唱、镶边、颤音与相位器都属于第一类（其中相位器基于全通滤波级联而非延迟线）；夜半已内置合唱（\texttt{chorus\_*}）、镶边（\texttt{flanger\_*}）与颤音（\texttt{vibrato\_*}）三类调制延迟器件（支持 \texttt{rate\_hz}、\texttt{depth\_ms}、\texttt{delay\_ms}、\texttt{feedback}、\texttt{mix}、\texttt{stereo\_phase} 六项参数），尚未内置相位器。失真、过载、音箱模拟属于第二类，夜半没有吉他失真踏板或箱体模拟；软削波与磁带饱和是第二类里真实存在的两件。比特碾碎属于第三类，夜半已内置。把“合唱”写成“调制延迟的一种”，比把“合唱”写成“一种混响”准确。
 
+上句中的 \texttt{rate\_hz} 等只是后缀；完整参数名必须带族前缀，如 \texttt{chorus\_rate\_hz}、\texttt{flanger\_rate\_hz}、\texttt{vibrato\_rate\_hz}。六个后缀的范围为：\texttt{rate\_hz} 0--20 Hz、\texttt{depth\_ms} 0--10 ms、\texttt{delay\_ms} 0--30 ms、\texttt{feedback} $-0.9$--$0.9$（负值反相）、\texttt{mix} 0--1（0 = 干声、器件不推进）、\texttt{stereo\_phase} 0--1 个周期。下表按三种效果分行列出全名与默认组合。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+参数 & 含义 & 范围 & 默认 \\
+\hline
+\texttt{chorus\_rate\_hz} & LFO 速率 & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & 调制深度 & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & 基延迟 & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & 反馈量（负值反相） & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & 干湿比（0 = 干声、不推进） & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & 右声道 LFO 相位偏移（周期） & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & LFO 速率 & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & 调制深度 & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & 基延迟 & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & 反馈量（负值反相） & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & 干湿比（0 = 干声、不推进） & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & 右声道 LFO 相位偏移（周期） & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & LFO 速率 & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & 调制深度 & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & 基延迟 & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & 反馈量（负值反相） & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & 干湿比（0 = 干声、不推进） & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & 右声道 LFO 相位偏移（周期） & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{合唱/镶边/颤音调制参数}
+\label{tab:modulation-params}
+\end{table}
+
 \section{夜半的内置染色链}
 
 离线/整曲渲染的插入链顺序是：

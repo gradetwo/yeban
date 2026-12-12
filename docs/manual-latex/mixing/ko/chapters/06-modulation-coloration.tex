@@ -25,6 +25,39 @@
 
 코러스, 플랜저, 비브라토, 페이저는 모두 첫 번째 유형에 속한다(페이저는 딜레이 라인 대신 올패스 필터 캐스케이드를 사용한다). Yeban은 내장 코러스(\texttt{chorus\_*}), 플랜저(\texttt{flanger\_*}), 비브라토(\texttt{vibrato\_*}) 모듈레이션 딜레이 인서트를 제공하며(\texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix}, \texttt{stereo\_phase} 지원), 페이저는 아직 내장되어 있지 않다. 디스토션, 오버드라이브, 앰프 시뮬레이션은 두 번째 유형에 속한다. Yeban에는 별도의 기타 디스토션 페달이나 캐비닛 시뮬레이션이 없으며, 소프트 클리핑과 테이프 새츄레이션이 그 계열의 실제 내장 구성원 둘이다. 비트 크러싱은 세 번째 유형에 속하고 내장되어 있다. ``코러스는 모듈레이션된 딜레이의 일종이다''라고 쓰는 것이 ``코러스는 리버브의 일종이다''라고 쓰는 것보다 정확하다.
 
+위의 \texttt{rate\_hz} 등은 접미사일 뿐이다. 완전한 파라미터 이름에는 패밀리 접두사가 필요하며, 예를 들어 \texttt{chorus\_rate\_hz}, \texttt{flanger\_rate\_hz}, \texttt{vibrato\_rate\_hz}처럼 쓴다. 여섯 접미사의 범위는 \texttt{rate\_hz} 0--20 Hz, \texttt{depth\_ms} 0--10 ms, \texttt{delay\_ms} 0--30 ms, \texttt{feedback} $-0.9$--$0.9$(음수는 위상 반전), \texttt{mix} 0--1(0 = 드라이, 디바이스가 진행하지 않음), \texttt{stereo\_phase} 0--1 주기이다. 아래 표에 효과별로 나누어 전체 이름과 기본값 조합을 나열한다.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+파라미터 & 의미 & 범위 & 기본값 \\
+\hline
+\texttt{chorus\_rate\_hz} & LFO 속도 & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & 모듈레이션 깊이 & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & 기본 딜레이 & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & 피드백(음수는 위상 반전) & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & 드라이/웨트 비율(0 = 드라이, 진행하지 않음) & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & 오른쪽 채널 LFO 위상 오프셋(주기) & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & LFO 속도 & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & 모듈레이션 깊이 & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & 기본 딜레이 & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & 피드백(음수는 위상 반전) & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & 드라이/웨트 비율(0 = 드라이, 진행하지 않음) & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & 오른쪽 채널 LFO 위상 오프셋(주기) & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & LFO 속도 & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & 모듈레이션 깊이 & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & 기본 딜레이 & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & 피드백(음수는 위상 반전) & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & 드라이/웨트 비율(0 = 드라이, 진행하지 않음) & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & 오른쪽 채널 LFO 위상 오프셋(주기) & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{모듈레이션 딜레이 파라미터(코러스/플랜저/비브라토)}
+\label{tab:modulation-params}
+\end{table}
+
 \section{Yeban의 내장 컬러레이션 체인}
 
 오프라인/풀송 렌더의 인서트 순서는 다음과 같다:
@@ -143,6 +176,28 @@
 이 중 어느 것도 수동 ``설치'' 버튼이 없다. 프로젝트/MCP가 쓰거나, 팩토리 드럼 스타일이 해당 스타일 프리셋에 정의된 경우 생성된 트랙에 자동으로 설치한다. 디바이스 카드는 있는 디바이스와 인식된 파라미터를 보여줄 수 있지만, 돌릴 노브는 없다.
 
 기타 체인 조립과 콤 필터의 역할: Yeban에는 amp/cab/wah/fuzz 자체 디바이스가 없습니다(아래 참조). 대체 기타 체인은 고정 순서 테이프 새추레이션 $\to$ 클리퍼 $\to$ 실제 IR 컨볼루션을 캐비닛으로 삼고, 모듈레이션 계열(코러스/플랜저/비브라토)이 공간감과 움직임을 더합니다. 순서는 고정이라 컨볼루션을 왜곡 앞으로 옮길 수 없습니다. 이들 디바이스 대부분은 GUI 노브가 없어 파라미터를 프로젝트나 MCP로 씁니다. \texttt{fx:convolution}, \texttt{fx:clipper}, \texttt{fx:tape} 액션으로 설치할 수 있고, 트랙 메뉴는 EQ/Reverb/Compressor/Delay 네 가지만 제공합니다. 콤 필터 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}는 인서트 체인에 들어가 공명을 다듬지만 캐비닛 시뮬레이션은 아닙니다. 캐비닛은 컨볼루션 실제 IR 경로입니다.
+
+\subsection{노이즈 소스 파라미터 계약}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+파라미터 & 의미 & 범위 & 기본값 \\
+\hline
+\texttt{noise\_level} & 연속 노이즈 레벨(선형 게인); 0 = 끔 & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = 화이트, 1 = 핑크; 그 사이의 선형 블렌드 & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & 채널당 초당 크래클 이벤트 수; 0 = 끔 & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & 각 크래클 이벤트의 피크 레벨; 0 = 끔 & 0–1 & 0 \\
+\texttt{noise\_seed} & 결정적 난수 시드(정수로 반올림) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{노이즈 소스 파라미터 계약(가산 오프라인 디바이스)}
+\label{tab:noise-params}
+\end{table}
+
+현재 빌드에서 노이즈 소스는 실시간과 오프라인 인서트 체인 모두에 연결되어 있지만 전용 GUI 설치 버튼은 아직 없어 파라미터는 프로젝트나 MCP로 쓴다. \texttt{noise\_level}만 쓰면 핑크 노이즈가 된다. \texttt{noise\_color} 기본값이 1이기 때문이다. 크래클은 \texttt{noise\_crackle\_density}와 \texttt{noise\_crackle\_level}이 모두 0이 아니어야 하며, 어느 하나라도 0이면 무음이 된다. \texttt{noise\_seed}는 정수로 반올림되며, 같은 시드는 같은 수열을 재현한다.
 
 \section{Yeban에 없는 내장 디바이스}
 

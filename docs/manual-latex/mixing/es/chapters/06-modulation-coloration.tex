@@ -25,6 +25,39 @@ Cuantización/\allowbreak submuestreo & Reduce la profundidad de bits o la frecu
 
 El chorus\index{chorus}, el flanger, el vibrato y el phaser pertenecen todos al primer tipo (con el phaser usando una cascada de filtros paso todo en lugar de una línea de retardo). Yeban incluye inserciones integradas de retardo modulado para chorus (\texttt{chorus\_*}), flanger (\texttt{flanger\_*}) y vibrato (\texttt{vibrato\_*}) (con \texttt{rate\_hz}, \texttt{depth\_ms}, \texttt{delay\_ms}, \texttt{feedback}, \texttt{mix} y \texttt{stereo\_phase}), mientras que el phaser todavía no está integrado. La distorsión, el overdrive y la simulación de amplificador pertenecen al segundo tipo; Yeban no tiene un pedal de distorsión independiente ni simulación de caja: el recorte suave y la saturación de cinta son los dos miembros reales de esa familia. El bit crushing pertenece al tercer tipo y sí existe. Escribir «el chorus es un tipo de retardo modulado» es más exacto que escribir «el chorus es un tipo de reverberación».
 
+Los \texttt{rate\_hz} etc. anteriores son solo sufijos; un nombre de parámetro completo debe llevar su prefijo de familia, p.\,ej. \texttt{chorus\_rate\_hz}, \texttt{flanger\_rate\_hz}, \texttt{vibrato\_rate\_hz}. Los rangos de los seis sufijos son: \texttt{rate\_hz} 0--20 Hz, \texttt{depth\_ms} 0--10 ms, \texttt{delay\_ms} 0--30 ms, \texttt{feedback} $-0.9$--$0.9$ (negativa invierte la fase), \texttt{mix} 0--1 (0 = seco, el dispositivo no avanza), \texttt{stereo\_phase} 0--1 ciclos. La tabla siguiente enumera los nombres completos y las combinaciones predeterminadas, agrupados por efecto.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Parámetro & Significado & Rango & Valor predeterminado \\
+\hline
+\texttt{chorus\_rate\_hz} & Velocidad del LFO & 0–20 Hz & 0.5 \\
+\texttt{chorus\_depth\_ms} & Profundidad de modulación & 0–10 ms & 8 \\
+\texttt{chorus\_delay\_ms} & Retardo base & 0–30 ms & 15 \\
+\texttt{chorus\_feedback} & Realimentación (negativa invierte la fase) & −0.9–0.9 & 0 \\
+\texttt{chorus\_mix} & Mezcla seco/húmedo (0 = seco, no avanza) & 0–1 & 0.4 \\
+\texttt{chorus\_stereo\_phase} & Desfase del LFO del canal derecho (ciclos) & 0–1 & 0.5 \\
+\texttt{flanger\_rate\_hz} & Velocidad del LFO & 0–20 Hz & 0.3 \\
+\texttt{flanger\_depth\_ms} & Profundidad de modulación & 0–10 ms & 4 \\
+\texttt{flanger\_delay\_ms} & Retardo base & 0–30 ms & 1 \\
+\texttt{flanger\_feedback} & Realimentación (negativa invierte la fase) & −0.9–0.9 & 0.4 \\
+\texttt{flanger\_mix} & Mezcla seco/húmedo (0 = seco, no avanza) & 0–1 & 0.5 \\
+\texttt{flanger\_stereo\_phase} & Desfase del LFO del canal derecho (ciclos) & 0–1 & 0 \\
+\texttt{vibrato\_rate\_hz} & Velocidad del LFO & 0–20 Hz & 5 \\
+\texttt{vibrato\_depth\_ms} & Profundidad de modulación & 0–10 ms & 4 \\
+\texttt{vibrato\_delay\_ms} & Retardo base & 0–30 ms & 5 \\
+\texttt{vibrato\_feedback} & Realimentación (negativa invierte la fase) & −0.9–0.9 & 0 \\
+\texttt{vibrato\_mix} & Mezcla seco/húmedo (0 = seco, no avanza) & 0–1 & 1.0 \\
+\texttt{vibrato\_stereo\_phase} & Desfase del LFO del canal derecho (ciclos) & 0–1 & 0 \\
+\hline
+\end{tabular}
+\caption{Parámetros del retardo modulado (chorus/flanger/vibrato)}
+\label{tab:modulation-params}
+\end{table}
+
 \section{La cadena de coloración integrada de Yeban}
 
 El orden de inserción del render sin conexión o de la canción completa es:
@@ -143,6 +176,28 @@ Advertencia: El valor predeterminado del crusher de 16 bits / 1 / 0 no es transp
 Ninguno de estos tiene un botón manual de «instalación»; los escribe el proyecto/MCP, o los instalan automáticamente los estilos de batería de fábrica en las pistas generadas cuando el preajuste del estilo define ese dispositivo. La tarjeta del dispositivo puede mostrar un dispositivo existente y sus parámetros reconocidos, pero no hay mandos que girar.
 
 Montaje de la cadena de guitarra y papel del filtro peine: Yeban no tiene dispositivos amp/cab/wah/fuzz propios (véase abajo); la cadena de guitarra sustituta sigue el orden fijo saturación de cinta $\to$ clipper $\to$ convolución con RI real como pantalla, y la familia de modulación (chorus/flanger/vibrato) aporta espacio y movimiento. El orden es fijo; la convolución no puede pasar antes de la distorsión. La mayoría de estos dispositivos no tienen mandos en la interfaz, así que los parámetros se escriben por proyecto o MCP; las acciones \texttt{fx:convolution}, \texttt{fx:clipper} y \texttt{fx:tape} pueden instalarlos, mientras que el menú de pista solo ofrece EQ/Reverb/Compressor/Delay. El filtro peine \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} está en la cadena de inserción y moldea resonancias, pero no es simulación de pantalla; la pantalla es la ruta de RI real por convolución.
+
+\subsection{Contrato de parámetros de la fuente de ruido}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.25\linewidth}>{\raggedright\arraybackslash}p{0.37\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.10\linewidth}@{}}
+\hline
+Parámetro & Significado & Rango & Valor predeterminado \\
+\hline
+\texttt{noise\_level} & Nivel continuo de ruido (ganancia lineal); 0 = apagado & 0–1 & 0 \\
+\texttt{noise\_color} & 0 = blanco, 1 = rosa; mezcla lineal entre ambos & 0–1 & 1 \\
+\texttt{noise\_crackle\_density} & Eventos de crujido por segundo y canal; 0 = apagado & 0–240 & 0 \\
+\texttt{noise\_crackle\_level} & Nivel de pico de cada evento de crujido; 0 = apagado & 0–1 & 0 \\
+\texttt{noise\_seed} & Semilla aleatoria determinista (redondeada a entero) & 0–16777215 & 0 \\
+\hline
+\end{tabular}
+\caption{Contrato de parámetros de la fuente de ruido (dispositivo aditivo fuera de línea)}
+\label{tab:noise-params}
+\end{table}
+
+La fuente de ruido está cableada tanto en la cadena de inserción en tiempo real como en la fuera de línea en la versión actual, aunque todavía no hay un botón de instalación dedicado en la interfaz; los parámetros se escriben mediante el proyecto o MCP. Escribir solo \texttt{noise\_level} produce ruido rosa, porque \texttt{noise\_color} vale 1 por defecto. El crujido necesita que tanto \texttt{noise\_crackle\_density} como \texttt{noise\_crackle\_level} sean distintos de cero; si cualquiera es 0, queda en silencio. \texttt{noise\_seed} se redondea a un entero, y la misma semilla reproduce la misma secuencia.
 
 \section{Dispositivos integrados que Yeban no tiene}
 
