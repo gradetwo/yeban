@@ -106,7 +106,7 @@ faixa efetiva de exibição da faixa, e um ponto novo usa linear por padrão.
 Se um ponto existente estiver a até 8 pixels do clique, seu valor é
 atualizado e sua curva e identidade originais são preservadas; um segundo
 ponto no mesmo tick não é criado. Este ponto de entrada por clique só pode
-editar pontos em uma faixa existente; não pode criar uma faixa. Um ponto atingido também pode ser arrastado: nada é confirmado durante o arraste e, ao soltar, uma única escrita fixa o novo tick e o novo valor, com a curva inalterada; Alt+clique exclui o ponto atingido; Ctrl+clique apenas cicla a curva desse ponto (linear → exponencial → logarítmica → curva em S) sem mudar o tick nem o valor.
+editar pontos em uma faixa existente; não pode criar uma faixa. Um ponto atingido também pode ser arrastado: nada é confirmado durante o arraste e, ao soltar, uma única escrita fixa o novo tick e o novo valor, com a curva inalterada; Alt+clique exclui o ponto atingido; Ctrl+clique apenas cicla a curva desse ponto (linear → exponencial → logarítmica → curva em S) sem mudar o tick nem o valor. Agarrar para arrastar é mais rigoroso: o ponteiro precisa estar dentro de 8 px tanto na horizontal (eixo de tempo) quanto na vertical; um ponto no mesmo tick, mas 9 px deslocado na vertical, ainda pode ser editado com clique, trocar de curva com Ctrl+clique e ser excluído com Alt+clique, mas ao arrastar não é agarrado e cai na seleção por caixa.
 
 Um Shift+clique no mesmo ponto usa a via "adição explícita": cria um ponto esteja ou não dentro da
 tolerância de 8 px de um ponto existente, e esse ponto mantém o valor — é a via para "colocar mais um
@@ -191,6 +191,8 @@ Nome serializado & Peso normalizado $u(t)$ & Sensação/uso \\
 \caption{Curvas de automação; $t$ é a posição normalizada entre dois pontos adjacentes}
 \label{tab:automation-curves}
 \end{table}
+
+Atenção aos dois vocabulários de nomes de curva: o JSON do projeto e o MCP usam PascalCase \texttt{SCurve}, enquanto o JSON de predefinições de bateria usa snake\_case \texttt{s\_curve}; escrever \texttt{SCurve} numa predefinição de bateria é rejeitado pelo analisador de predefinições.
 
 Regras de fronteira:
 

@@ -129,6 +129,8 @@ Yeban's DSP core does implement a \textbf{global LFO} (low-frequency oscillator)
 
 All four keys are read by device-parameter index: \texttt{lfo\_wave} 0, 1 and 2 are sine, triangle and square, and any other value is saw; \texttt{lfo\_target} 0 and 1 are Pitch and Amplitude, and any other value is Cutoff. The rate is clamped to 0--100\,Hz (a non-finite or negative value falls back to 5.0), the depth to 0--1200 (a non-finite or negative value falls back to 0.0, i.e.\ off), and the LFO acts only while the clamped depth is above 0.
 
+The synthesizer's ADSR envelope is set through four instrument keys, \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} and \texttt{release\_s} (times in seconds, sustain as a level). Its shape is fixed and not selectable: a linear attack followed by one-pole exponential decay and release, settling in about six time constants (roughly 99.75\%); there is no choice of envelope shape.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,

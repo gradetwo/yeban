@@ -133,6 +133,8 @@ O núcleo DSP do Yeban implementa um \textbf{LFO global} (oscilador de baixa fre
 
 As quatro chaves são lidas por índice de parâmetro de dispositivo: \texttt{lfo\_wave} 0, 1 e 2 são seno, triangular e quadrada, e qualquer outro valor é dente de serra; \texttt{lfo\_target} 0 e 1 são Pitch e Amplitude, e qualquer outro valor é Cutoff. A velocidade é limitada a 0--100\,Hz (um valor não finito ou negativo volta a 5,0), a profundidade a 0--1200 (um valor não finito ou negativo volta a 0,0, ou seja, desligado), e o LFO só age enquanto a profundidade limitada for maior que 0.
 
+O envelope ADSR do sintetizador é ajustado por quatro chaves de instrumento, \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} e \texttt{release\_s} (tempos em segundos, sustain como nível). Sua forma é fixa e não selecionável: ataque linear seguido de decaimento e liberação exponenciais de um polo, estabilizando em cerca de seis constantes de tempo (aproximadamente 99,75 \%); não há forma de envelope escolhível.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,

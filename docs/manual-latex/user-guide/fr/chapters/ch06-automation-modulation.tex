@@ -131,6 +131,8 @@ Le noyau DSP de Yeban implémente un \textbf{LFO\index{LFO (oscillateur basse fr
 
 Les quatre clés se lisent par index de paramètre d'appareil : \texttt{lfo\_wave} 0, 1 et 2 valent sinusoïdale, triangulaire et carrée, toute autre valeur valant dent de scie ; \texttt{lfo\_target} 0 et 1 valent Pitch et Amplitude, toute autre valeur valant Cutoff. La vitesse est bornée à 0--100\,Hz (une valeur non finie ou négative retombe à 5,0), la profondeur à 0--1200 (une valeur non finie ou négative retombe à 0,0, soit arrêté), et le LFO n'agit que si la profondeur bornée dépasse 0.
 
+L'enveloppe ADSR du synthétiseur se règle par quatre clés d'instrument, \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} et \texttt{release\_s} (temps en secondes, sustain comme niveau). Sa forme est fixe et non sélectionnable : une attaque linéaire suivie d'une décroissance et d'un relâchement exponentiels à un pôle, stabilisés en environ six constantes de temps (environ 99,75 \%) ; il n'y a pas de choix de forme d'enveloppe.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,

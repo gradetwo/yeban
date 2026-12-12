@@ -75,7 +75,7 @@ When the declared name is absent, the device-parameter lane falls back to a nine
 
 \screenshot{automation-lane-overview}{Arrangement view with several automation lanes visible, including volume, pan and device-parameter bands with read/write badges}
 
-Clicking a lane band adds or edits a point at that position: the horizontal position becomes a tick, the vertical position becomes a value in the lane's effective display range, and a new point defaults to linear. If an existing point lies within a tick tolerance of 8 pixels of the click — the tolerance applies to the tick axis only; the click's vertical position is not compared with the point's value — its value is updated and its original curve and identity are preserved; an ordinary click does not create a second point at the same tick (Shift+click always creates one — see below). This click entry point can only edit points on an existing lane; it cannot create a lane. A hit point can also be dragged: nothing is committed while dragging, and on release one write-back sets the new tick and value with the curve unchanged; Alt+click deletes the hit point; Ctrl+click only cycles that point's curve (Linear → Exponential → Logarithmic → SCurve) without changing tick or value.
+Clicking a lane band adds or edits a point at that position: the horizontal position becomes a tick, the vertical position becomes a value in the lane's effective display range, and a new point defaults to linear. If an existing point lies within a tick tolerance of 8 pixels of the click — for the click paths (add/edit, Alt+click delete, Ctrl+click curve cycle) the tolerance applies to the tick axis only; the click's vertical position is not compared with the point's value — its value is updated and its original curve and identity are preserved; an ordinary click does not create a second point at the same tick (Shift+click always creates one — see below). This click entry point can only edit points on an existing lane; it cannot create a lane. A hit point can also be dragged: nothing is committed while dragging, and on release one write-back sets the new tick and value with the curve unchanged; Alt+click deletes the hit point; Ctrl+click only cycles that point's curve (Linear → Exponential → Logarithmic → SCurve) without changing tick or value. Grabbing a point to drag it is stricter: the pointer must be within 8 px both horizontally (tick axis) and vertically; a point on the same tick but 9 px away vertically can still be click-edited, Ctrl+click curve-cycled and Alt+click deleted, but a press-and-drag will not grab it and falls through to box selection.
 
 Shift+clicking the same spot takes the ``explicit add'' route: a point is created whether or not the
 click falls inside the 8 px tolerance of an existing point, and that point keeps its value -- this is
@@ -155,6 +155,8 @@ Serialized name & Normalized weight $u(t)$ & Feel/use \\
 \caption{Automation curves; $t$ is the normalized position between two adjacent points}
 \label{tab:automation-curves}
 \end{table}
+
+Note the two vocabularies for curve names: project JSON and MCP use the PascalCase \texttt{SCurve}, while drum-group preset JSON uses snake\_case \texttt{s\_curve}; writing \texttt{SCurve} in a drum preset is rejected by the preset parser.
 
 Boundary rules:
 
@@ -324,7 +326,7 @@ Translate ``section'' into a tick range, then decide which target carries each c
 \hline
 Section & Tick range & Main target & Shape \\
 \hline
-Intro & 0--7{,}680 & volume & $-18$ to $-6$, linear or S-curve \\
+Intro & 0--7{,}680 & volume & $-18$ to $-6$, linear or SCurve \\
 Verse & 7{,}680--15{,}360 & volume, pan & volume $-6$; pan stays centred \\
 Chorus & 15{,}360--23{,}040 & volume, send, effect & volume 0; short send push; small EQ low-shelf lift \\
 Outro & 23{,}040--30{,}720 & volume, pan & volume back to $-12$; pan back to centre \\

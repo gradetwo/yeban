@@ -75,7 +75,7 @@ Si le nom déclaré manque, la piste de paramètre d’appareil retombe sur \tex
 
 \screenshot{automation-lane-overview}{Arrangement avec plusieurs voies d'automatisation visibles, y compris les bandes de volume, de panoramique et de paramètres de périphérique avec badges lecture/écriture}
 
-Cliquer sur une bande de voie ajoute ou modifie un point à cette position : la position horizontale devient une tique, la position verticale devient une valeur dans la plage d'affichage effective de la voie, et un nouveau point par défaut vers la ligne. Si un point existant se trouve à moins de 8 pixels du clic, sa valeur est mise à jour et sa courbe et son identité d'origine sont préservées; un deuxième point à la même tique n'est pas créé. Ce point d'entrée de clic ne peut modifier des points que sur une voie existante ; il ne peut pas créer une voie. Un point touché peut aussi être glissé : rien n'est validé pendant le glissement, et au relâchement une seule écriture fixe la nouvelle tique et la nouvelle valeur, courbe inchangée ; Alt+clic supprime le point touché ; Ctrl+clic fait seulement tourner la courbe de ce point (linéaire → exponentielle → logarithmique → courbe en S) sans changer la tique ni la valeur.
+Cliquer sur une bande de voie ajoute ou modifie un point à cette position : la position horizontale devient une tique, la position verticale devient une valeur dans la plage d'affichage effective de la voie, et un nouveau point par défaut vers la ligne. Si un point existant se trouve à moins de 8 pixels du clic, sa valeur est mise à jour et sa courbe et son identité d'origine sont préservées; un deuxième point à la même tique n'est pas créé. Ce point d'entrée de clic ne peut modifier des points que sur une voie existante ; il ne peut pas créer une voie. Un point touché peut aussi être glissé : rien n'est validé pendant le glissement, et au relâchement une seule écriture fixe la nouvelle tique et la nouvelle valeur, courbe inchangée ; Alt+clic supprime le point touché ; Ctrl+clic fait seulement tourner la courbe de ce point (linéaire → exponentielle → logarithmique → courbe en S) sans changer la tique ni la valeur. La saisie pour glisser est plus stricte : le pointeur doit être à 8 px près horizontalement (axe du temps) et verticalement ; un point sur le même tick mais décalé de 9 px verticalement peut encore être modifié au clic, changer de courbe au Ctrl+clic et être supprimé à l'Alt+clic, mais un glissement ne le saisit pas et bascule en sélection par cadre.
 
 Un Maj+clic au même endroit emprunte la voie « ajout explicite » : un point est créé, que le clic tombe
 ou non dans la tolérance de 8 px d'un point existant, et ce point garde sa valeur — c'est la voie prévue
@@ -135,7 +135,7 @@ Double-croche & 240 & une barre = seize doubles-croches \\
 One bar & 3{,}840 & eight bars = 30{,}720 ticks \\
 \hline
 \end{tabular}
-\caption{Tick conversions for automation points}
+\caption{Conversions en ticks pour les points d'automatisation}
 \label{tab:automation-ticks}
 \end{table}
 
@@ -146,17 +146,19 @@ Entre deux points adjacents, la valeur est interpolée en utilisant la courbe du
 \small
 \begin{tabular}{@{}lll@{}}
 \hline
-Serialized name & Normalized weight $u(t)$ & Feel/use \\
+Nom sérialisé & Poids normalisé $u(t)$ & Sensation/usage \\
 \hline
-\texttt{Linear} & $t$ & constant-speed fader; most common \\
-\texttt{Exponential} & $t^2$ & slow then fast; ``lift at the end'' \\
-\texttt{Logarithmic} & $t(2-t)$ & fast then slow; ``reach the value, then hold'' \\
-\texttt{SCurve} & $t^2(3-2t)$ & slow at both ends, fast in the middle; section hand-offs \\
+\texttt{Linear} & $t$ & fader à vitesse constante ; le plus courant \\
+\texttt{Exponential} & $t^2$ & lent puis rapide ; « montée à la fin » \\
+\texttt{Logarithmic} & $t(2-t)$ & rapide puis lent ; « atteindre la valeur, puis tenir » \\
+\texttt{SCurve} & $t^2(3-2t)$ & lent aux deux extrémités, rapide au milieu ; transitions de section \\
 \hline
 \end{tabular}
-\caption{Automation curves; $t$ is the normalized position between two adjacent points}
+\caption{Courbes d'automatisation ; $t$ est la position normalisée entre deux points adjacents}
 \label{tab:automation-curves}
 \end{table}
+
+Attention aux deux vocabulaires des noms de courbe : le JSON du projet et MCP utilisent le PascalCase \texttt{SCurve}, tandis que le JSON des préréglages de batterie utilise le snake\_case \texttt{s\_curve} ; écrire \texttt{SCurve} dans un préréglage de batterie est rejeté par l'analyseur de préréglages.
 
 Règles de délimitation :
 
@@ -176,7 +178,7 @@ Chaque voie a deux états indépendants : \texttt{readEnabled} et \texttt{writeM
 \small
 \begin{tabular}{@{}p{0.14\linewidth}p{0.30\linewidth}p{0.44\linewidth}@{}}
 \hline
-Write mode & Designed meaning & Current implementation \\
+Mode d'écriture & Signification prévue & Implémentation actuelle \\
 \hline
 \texttt{Off} & do not record & gate closed; no gesture writes a point \\
 \texttt{Write} & write whenever the parameter changes during playback & only writes one point on release of a volume/pan/EQ-low-gain gesture; no ``write while playing'' \\
@@ -184,7 +186,7 @@ Write mode & Designed meaning & Current implementation \\
 \texttt{Latch} & continuer à écrire jusqu'à un arrêt explicite & même chemin de relâchement que \texttt{Write} ; pas de « maintien jusqu'à l'arrêt » \\
 \hline
 \end{tabular}
-\caption{Designed meaning of the four write modes and the current implementation; the three non-\texttt{Off} modes are not yet separated}
+\caption{Signification prévue des quatre modes d'écriture et implémentation actuelle ; les trois modes autres que \texttt{Off} ne sont pas encore séparés}
 \label{tab:automation-write-modes}
 \end{table}
 
@@ -255,7 +257,7 @@ Tick & Bar & Value & Intent \\
 30{,}720 & 9 (end) & $0$ & return to centre \\
 \hline
 \end{tabular}
-\caption{Pan automation example; spread in the chorus, return to centre in the outro}
+\caption{Exemple d'automatisation du panoramique ; élargissement dans le refrain, retour au centre dans l'outro}
 \label{tab:automation-pan-recipe}
 \end{table}
 
@@ -307,7 +309,7 @@ Tick & Bar & Value & Intent \\
 30{,}720 & 9 (end) & $-2$ dB & return to the verse value \\
 \hline
 \end{tabular}
-\caption{EQ low-shelf automation example; values are in the parameter's native dB}
+\caption{Exemple d'automatisation du plateau grave EQ ; valeurs en dB natifs du paramètre}
 \label{tab:automation-device-recipe}
 \end{table}
 
@@ -326,7 +328,7 @@ Traduire la « section » dans une plage de tic, puis décider quelle cible port
 \hline
 Section & Tick range & Main target & Shape \\
 \hline
-Intro & 0--7{,}680 & volume & $-18$ to $-6$, linear or S-curve \\
+Intro & 0--7{,}680 & volume & $-18$ à $-6$, linéaire ou SCurve \\
 Verse & 7{,}680--15{,}360 & volume, pan & volume $-6$; pan stays centred \\
 Chorus & 15{,}360--23{,}040 & volume, send, effect & volume 0; short send push; small EQ low-shelf lift \\
 Outro & 23{,}040--30{,}720 & volume, pan & volume back to $-12$; pan back to centre \\

@@ -75,7 +75,7 @@ Fehlt der deklarierte Name, fällt die Geräteparameter-Spur auf \texttt{Gerät 
 
 \screenshot{automation-lane-overview}{Arrangement-Ansicht mit mehreren sichtbaren Automationsspuren, darunter Volume-, Pan- und Geräteparameter-Bänder mit Lese-/Schreib-Badges}
 
-Ein Klick in ein Spurband fügt an dieser Position einen Punkt hinzu oder bearbeitet ihn: Die horizontale Position wird ein Tick, die vertikale ein Wert im effektiven Anzeigebereich der Spur, und ein neuer Punkt ist standardmäßig linear. Liegt ein vorhandener Punkt innerhalb von 8 Pixeln zum Klick, wird sein Wert aktualisiert und seine ursprüngliche Kurve und Identität bleiben erhalten; ein zweiter Punkt am gleichen Tick wird nicht erzeugt. Dieser Klick-Einstieg kann nur Punkte auf einer bestehenden Spur bearbeiten; er kann keine Spur erzeugen. Ein getroffener Punkt lässt sich auch ziehen: Während des Ziehens wird nichts übernommen, beim Loslassen schreibt ein einziger Vorgang den neuen Tick und Wert, die Kurve bleibt; Alt+Klick löscht den getroffenen Punkt; Strg+Klick wechselt nur die Kurve dieses Punkts (linear → exponentiell → logarithmisch → S-Kurve), ohne Tick oder Wert zu ändern.
+Ein Klick in ein Spurband fügt an dieser Position einen Punkt hinzu oder bearbeitet ihn: Die horizontale Position wird ein Tick, die vertikale ein Wert im effektiven Anzeigebereich der Spur, und ein neuer Punkt ist standardmäßig linear. Liegt ein vorhandener Punkt innerhalb von 8 px zum Klick, wird sein Wert aktualisiert und seine ursprüngliche Kurve und Identität bleiben erhalten; ein zweiter Punkt am gleichen Tick wird nicht erzeugt. Dieser Klick-Einstieg kann nur Punkte auf einer bestehenden Spur bearbeiten; er kann keine Spur erzeugen. Ein getroffener Punkt lässt sich auch ziehen: Während des Ziehens wird nichts übernommen, beim Loslassen schreibt ein einziger Vorgang den neuen Tick und Wert, die Kurve bleibt; Alt+Klick löscht den getroffenen Punkt; Strg+Klick wechselt nur die Kurve dieses Punkts (linear → exponentiell → logarithmisch → S-Kurve), ohne Tick oder Wert zu ändern. Das Greifen zum Ziehen ist strenger: Der Zeiger muss horizontal (Zeitachse) und vertikal innerhalb von 8 px liegen; ein Punkt auf demselben Tick, aber 9 px vertikal versetzt, lässt sich noch per Klick bearbeiten, per Strg+Klick in der Kurve wechseln und per Alt+Klick löschen, wird beim Ziehen aber nicht gegriffen und fällt in die Rahmenauswahl.
 
 Ein Umschalt+Klick auf dieselbe Stelle nimmt den Weg „ausdrücklich hinzufügen“: Es wird ein Punkt
 angelegt, ob der Klick innerhalb der 8-px-Toleranz eines bestehenden Punktes liegt oder nicht, und
@@ -156,6 +156,8 @@ Serialisierter Name & Normalisiertes Gewicht $u(t)$ & Gefühl/Nutzung \\
 \caption{Automationskurven; $t$ ist die normalisierte Position zwischen zwei benachbarten Punkten}
 \label{tab:automation-curves}
 \end{table}
+
+Achtung, zwei Vokabulare für Kurvennamen: Projekt-JSON und MCP verwenden PascalCase \texttt{SCurve}, das JSON der Schlagzeuggruppen-Presets dagegen snake\_case \texttt{s\_curve}; \texttt{SCurve} in einem Schlagzeug-Preset wird vom Preset-Parser abgelehnt.
 
 Grenzregeln:
 

@@ -75,7 +75,7 @@ Si falta el nombre declarado, la pista de parámetro de dispositivo recurre a \t
 
 \screenshot{automation-lane-overview}{Vista de arreglo con varios carriles de automatización visibles, incluidas bandas de volumen, panorama y parámetro de dispositivo con insignias de lectura/escritura}
 
-Hacer clic en una banda de carril añade o edita un punto en esa posición: la posición horizontal se convierte en un tick, la posición vertical se convierte en un valor dentro del rango efectivo de pantalla del carril, y un punto nuevo es lineal por defecto. Si un punto existente se encuentra a menos de 8 píxeles del clic, su valor se actualiza y se conservan su curva original y su identidad; no se crea un segundo punto en el mismo tick. Este punto de entrada por clic solo puede editar puntos de un carril existente; no puede crear un carril. Un punto alcanzado también se puede arrastrar: nada se confirma durante el arrastre y al soltar una sola escritura fija el nuevo tick y el nuevo valor, con la curva sin cambios; Alt+clic elimina el punto alcanzado; Ctrl+clic solo cicla la curva de ese punto (lineal → exponencial → logarítmica → curva en S) sin cambiar el tick ni el valor.
+Hacer clic en una banda de carril añade o edita un punto en esa posición: la posición horizontal se convierte en un tick, la posición vertical se convierte en un valor dentro del rango efectivo de pantalla del carril, y un punto nuevo es lineal por defecto. Si un punto existente se encuentra a menos de 8 px del clic, su valor se actualiza y se conservan su curva original y su identidad; no se crea un segundo punto en el mismo tick. Este punto de entrada por clic solo puede editar puntos de un carril existente; no puede crear un carril. Un punto alcanzado también se puede arrastrar: nada se confirma durante el arrastre y al soltar una sola escritura fija el nuevo tick y el nuevo valor, con la curva sin cambios; Alt+clic elimina el punto alcanzado; Ctrl+clic solo cicla la curva de ese punto (lineal → exponencial → logarítmica → curva en S) sin cambiar el tick ni el valor. Agarrar para arrastrar es más estricto: el puntero debe estar dentro de 8 px tanto en horizontal (eje de tiempo) como en vertical; un punto en el mismo tick pero 9 px desplazado en vertical aún puede editarse con clic, cambiar de curva con Ctrl+clic y borrarse con Alt+clic, pero al arrastrar no se agarra y pasa a selección por marco.
 
 Un Mayús+clic en el mismo sitio toma la vía «alta explícita»: se crea un punto tanto si el clic cae
 dentro de la tolerancia de 8 px de un punto existente como si no, y ese punto conserva su valor: es la
@@ -157,6 +157,8 @@ Nombre serializado & Peso normalizado $u(t)$ & Sensación/uso \\
 \caption{Curvas de automatización; $t$ es la posición normalizada entre dos puntos adyacentes}
 \label{tab:automation-curves}
 \end{table}
+
+Atención a los dos vocabularios de nombres de curva: el JSON del proyecto y MCP usan PascalCase \texttt{SCurve}, mientras que el JSON de preajustes de batería usa snake\_case \texttt{s\_curve}; escribir \texttt{SCurve} en un preajuste de batería es rechazado por el analizador de preajustes.
 
 Reglas de límite:
 

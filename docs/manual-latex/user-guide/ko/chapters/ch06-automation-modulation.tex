@@ -134,6 +134,8 @@ Yeban의 DSP 코어는 \textbf{글로벌 LFO}(저주파 발진기)를 실제로 
 
 네 키는 모두 장치 파라미터 인덱스로 읽습니다. \texttt{lfo\_wave}는 0·1·2가 사인·삼각·사각이고 그 밖의 값은 톱니입니다. \texttt{lfo\_target}은 0·1이 Pitch·Amplitude이고 그 밖의 값은 Cutoff입니다. 속도는 0--100\,Hz, 깊이는 0--1200으로 클램프되며(유한하지 않거나 음수인 값은 각각 5.0, 0.0으로 되돌아감), 클램프 후 깊이가 0보다 큰 동안만 LFO가 동작합니다.
 
+신시사이저의 ADSR 엔벨로프는 네 가지 악기 키 \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain}, \texttt{release\_s}로 설정합니다(시간은 초, sustain은 레벨). 모양은 고정되어 선택할 수 없습니다. 선형 어택 뒤에 1극 지수 디케이와 릴리스가 이어지며 약 6개의 시간 상수에서 거의 수렴합니다(약 99.75\%). 선택 가능한 엔벨로프 모양은 없습니다.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,

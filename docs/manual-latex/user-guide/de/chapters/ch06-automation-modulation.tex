@@ -132,6 +132,8 @@ Der DSP-Kern von Yeban implementiert tatsächlich einen \textbf{globalen LFO}\in
 
 Alle vier Schlüssel werden über den Geräteparameter-Index gelesen: \texttt{lfo\_wave} 0, 1 und 2 sind Sinus, Dreieck und Rechteck, jeder andere Wert ist Sägezahn; \texttt{lfo\_target} 0 und 1 sind Pitch und Amplitude, jeder andere Wert ist Cutoff. Die Rate wird auf 0--100\,Hz begrenzt (ein nicht endlicher oder negativer Wert fällt auf 5,0 zurück), die Tiefe auf 0--1200 (ein nicht endlicher oder negativer Wert fällt auf 0,0 zurück, d. h. aus), und der LFO wirkt nur, solange die begrenzte Tiefe über 0 liegt.
 
+Die ADSR-Hüllkurve des Synthesizers wird über vier Instrumentenschlüssel eingestellt: \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} und \texttt{release\_s} (Zeiten in Sekunden, Sustain als Pegel). Ihre Form ist fest und nicht wählbar: linearer Attack, danach einpolig exponentielles Decay und Release, eingeschwungen nach etwa sechs Zeitkonstanten (rund 99,75 \%); eine wählbare Hüllkurvenform gibt es nicht.
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,

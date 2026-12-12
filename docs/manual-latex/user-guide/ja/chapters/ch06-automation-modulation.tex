@@ -119,6 +119,8 @@ Yeban の DSP コアには\textbf{グローバル LFO}\index{低周波発振器 
 
 4 つのキーはいずれもデバイスパラメータのインデックスで読みます。\texttt{lfo\_wave} は 0・1・2 がサイン・三角・矩形で、それ以外はノコギリです。\texttt{lfo\_target} は 0・1 が Pitch・Amplitude で、それ以外は Cutoff です。速度は 0--100\,Hz に、深さは 0--1200 にクランプされ（非有限または負の値はそれぞれ 5.0、0.0 に戻る）、クランプ後の深さが 0 より大きい間だけ LFO が効きます。
 
+シンセサイザーの ADSR エンベロープは4つの楽器キー \texttt{attack\_s}、\texttt{decay\_s}、\texttt{sustain}、\texttt{release\_s} で設定する（時間は秒、sustain はレベル）。形状は固定で選択できない。線形アタックの後に1極指数のディケイとリリースが続き、約6時定数でほぼ収束する（約 99.75\%）。選択可能なエンベロープ形状はない。
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,

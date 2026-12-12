@@ -140,6 +140,8 @@ Latch & 无真实行为（按 Touch 处理） \\
 
 四个键都按设备参数下标取值：\texttt{lfo\_wave} 的 0、1、2 依次为正弦、三角、方波，其余值为锯齿；\texttt{lfo\_target} 的 0、1 依次为 Pitch、Amplitude，其余值为 Cutoff。速率钳在 0--100\,Hz，非有限或负值回落到 5.0；深度钳在 0--1200，非有限或负值回落到 0.0（即关闭）；钳后深度大于 0 才生效。
 
+合成器的 ADSR 包络由四个乐器键设置：\texttt{attack\_s}、\texttt{decay\_s}、\texttt{sustain} 与 \texttt{release\_s}（时间为秒，sustain 为电平）。其形状固定、不可选：线性 attack 加一极点指数 decay/release，约 6 个时间常数到位（约 99.75\%）；没有可选的包络形状。
+
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.1cm, >=stealth,
