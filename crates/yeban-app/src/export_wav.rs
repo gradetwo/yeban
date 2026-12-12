@@ -87,13 +87,16 @@ impl ExportContainer {
 /// `Wav` 容器在超过 4 GiB 时由 [`yeban_render::rf64`] 自动升级成 RF64，
 /// 所以 `.rf64` 落回 `Wav` 是正确语义，不是降级。
 #[must_use]
-pub fn container_for_export_suffix(path: &std::path::Path) -> Option<ExportContainer> {
+pub fn container_for_export_path(path: &std::path::Path) -> Option<ExportContainer> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
     match extension.as_str() {
         "mp3" => Some(ExportContainer::Mp3),
         "ogg" => Some(ExportContainer::Ogg),
         "flac" => Some(ExportContainer::Flac),
         "bw64" => Some(ExportContainer::Bw64),
+        _ => None,
+    }
+}
 
 /// 后缀 ⇒ 该后缀**唯一**允许写出的容器（大小写不敏感）。
 ///
@@ -1380,7 +1383,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
             }
         }
     }
-    let planned_container = container_for_export_suffix(path).unwrap_or(options.container);
+    let planned_container = container_for_export_path(path).unwrap_or(options.container);
     if planned_container == ExportContainer::Wav {
         preflight_wav_target(target).map_err(map_wav_publish_error)?;
     }
@@ -1732,7 +1735,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         }
     }
     let mut options = options;
-    let planned_container = container_for_export_suffix(path).unwrap_or(options.container);
+    let planned_container = container_for_export_path(path).unwrap_or(options.container);
     if planned_container == ExportContainer::Wav {
         preflight_wav_target(target).map_err(map_wav_publish_error)?;
     }
@@ -2300,19 +2303,19 @@ mod t2016544_tests {
     fn bw64_suffix_maps_to_bw64_container() {
         use std::path::Path;
         assert_eq!(
-            container_for_export_suffix(Path::new("/tmp/out.BW64")),
+            container_for_export_path(Path::new("/tmp/out.BW64")),
             Some(ExportContainer::Bw64)
         );
         assert_eq!(
-            container_for_export_suffix(Path::new("/tmp/out.flac")),
+            container_for_export_path(Path::new("/tmp/out.flac")),
             Some(ExportContainer::Flac)
         );
         // .rf64 / .wav 由 Wav 容器承载（>4 GiB 时自动升级 RF64）。
         assert_eq!(
-            container_for_export_suffix(Path::new("/tmp/out.rf64")),
+            container_for_export_path(Path::new("/tmp/out.rf64")),
             None
         );
-        assert_eq!(container_for_export_suffix(Path::new("/tmp/out.wav")), None);
+        assert_eq!(container_for_export_path(Path::new("/tmp/out.wav")), None);
 
 mod tests {
     use super::WavExportError;
