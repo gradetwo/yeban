@@ -153,6 +153,8 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 量化只动音符的起始 tick，时值与结束点不量化，靠量化收不齐音尾；既有微时值按强度缩放，强度 100 时微时值被拉回 0。人性化缺省时值抖动与力度抖动各 10，基础种子缺省取工程的 \texttt{rng\_seed}，同一种子结果确定；时值抖动只动微时值，不动起始 tick。MCP 面同样有三件整片段工具：\texttt{quantizeClip} 只接受 \texttt{gridTicks}（任意非零 tick）与 \texttt{strengthPermille}，没有摇摆字段，也不能按音符值档位传参；\texttt{humanizeClip} 另有 \texttt{structured} 结构化抖动模型；\texttt{velocityShapeClip} 做批量力度塑形，缺省舒适区 65--95、重音下限 101、幽灵音 35--50。
 
+终端界面（TUI）另有两条命令：\texttt{:quantize} 的参数依次为网格 tick（任意正整数 tick，不是音符值档位，缺省 240）、强度 0--100（缺省 100）与摇摆 0--100（缺省 0）；\texttt{:humanize} 的参数依次为种子（缺省取工程 \texttt{rng\_seed}）、时间抖动 tick（缺省 10）与力度抖动 0--127（缺省 10）。两者都作用于光标处片段的选中音符，无选中时作用于整片段。没有 groove 模板量化：量化只有网格、强度与摇摆，\texttt{--migrate-groove} 只是旧工程迁移开关（见第 2 章），与量化无关。
+
 \subsection{微时值、人性化缺省与 MCP 批量操作}
 
 每颗音符可带一个微时值偏移 \texttt{micro\_timing\_ticks}（$-240$ 至 $+240$ tick，随工程持久保存，缺省无偏移）：它只挪动发声时刻，不改音符起点与时值。量化按强度同比拉回微时值——强度 100\% 时清空，强度越低保留越多；人性化把时值抖动写进微时值（结果夹在 $\pm240$ tick 硬边界内）；卷帘头的「清除微时值」按钮把选区（无选区时整片段）的微时值清掉。经 MCP 时，\texttt{setNoteExpression} 的 \texttt{microTimingTicks} 字段可读写该值（$-240$ 至 $+240$，\texttt{null} 为清空；该操作三个表现力字段须一并给出）。
@@ -180,7 +182,7 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 在钢琴卷帘滚动区点鼠标右键，弹出卷帘右键菜单，共四项：\textbf{人性化…}、\textbf{量化…}、\textbf{通道 +1}、\textbf{通道 -1}。人性化…与量化…打开的正是上一节「编辑」菜单里的人性化/量化对话框，此处不重复展开。通道 +1 / -1 把选中音符的 MIDI 通道整体加 1 或减 1，夹在 0--15 之间；没有选中音符时不改动，只在状态行提示先选中音符。
 
-\paragraph{\texttt{velocityShapeClip} 与 \texttt{humanizeClip} 参数} \texttt{velocityShapeClip} 必须给 \texttt{seed}（按轨派生）；可选字段为 \texttt{comfortMin}/\texttt{comfortMax}（65/95）、\texttt{accentMin}（101）、\texttt{ghostMin}/\texttt{ghostMax}（35/50）、\texttt{strengthPermille}（1000；0 表示不改变力度）和 \texttt{jitter}（$\pm3$，最大 $\pm20$）。力度带必须满足 $1\le\texttt{ghostMin}\le\texttt{ghostMax}\le\texttt{comfortMin}\le\texttt{comfortMax}<\texttt{accentMin}\le127$，否则拒绝执行。和弦内最低音视为低音、最高音（及单音）视为旋律、其余视为伴奏；不高于 \texttt{ghostMax} 的音保持幽灵音，不低于 \texttt{accentMin} 的音——或落在拍点（960 tick）上的旋律音——保持重音。结果钳制到 1--127。\texttt{humanizeClip} 缺省 \texttt{model=uniform}；\texttt{model=structured} 增加 \texttt{timingStdTicks}/\texttt{velocityStd}（高斯 $\sigma$，缺省为抖动幅度的三分之一）、\texttt{arAlphaPermille}（800，最大 950）、\texttt{hmmStayPermille}（800，最大 990）、\texttt{hurstPermille}（810，范围 500--950）和 \texttt{fgnWeightPermille}（500，范围 0--1000；0 关闭该层）。两种模型下非零 \texttt{velocityJitter} 都把结果钳制到 1--127，人性化永远不会产生力度 0；\texttt{velocityJitter=0} 则完全不动力度。总之：塑形把力度映射进角色带，人性化在现值附近抖动，两者都不会产生 0 或超过 127。
+\paragraph{\texttt{velocityShapeClip} 与 \texttt{humanizeClip} 参数} \texttt{velocityShapeClip} 必须给 \texttt{seed}（按轨派生）；可选字段为 \texttt{comfortMin}/\texttt{comfortMax}（65/95）、\texttt{accentMin}（101）、\texttt{ghostMin}/\texttt{ghostMax}（35/50）、\texttt{strengthPermille}（1000；0 表示不改变力度）和 \texttt{jitter}（$\pm3$，最大 $\pm20$）。力度带必须满足 $1\le\texttt{ghostMin}\le\texttt{ghostMax}\le\texttt{comfortMin}\le\texttt{comfortMax}<\texttt{accentMin}\le127$，否则拒绝执行。和弦内最低音视为低音、最高音（及单音）视为旋律、其余视为伴奏；不高于 \texttt{ghostMax} 的音保持幽灵音，不低于 \texttt{accentMin} 的音——或落在拍点（960 tick）上的旋律音——保持重音。结果钳制到 1--127。\texttt{humanizeClip} 缺省 \texttt{model=uniform}；\texttt{model=structured} 增加 \texttt{timingStdTicks}/\texttt{velocityStd}（高斯 $\sigma$，缺省为抖动幅度的三分之一）、\texttt{arAlphaPermille}（800，最大 950）、\texttt{hmmStayPermille}（800，0--990，最大 990）、\texttt{hurstPermille}（810，范围 500--950）和 \texttt{fgnWeightPermille}（500，范围 0--1000；0 关闭该层）。两种模型下非零 \texttt{velocityJitter} 都把结果钳制到 1--127，人性化永远不会产生力度 0；\texttt{velocityJitter=0} 则完全不动力度。总之：塑形把力度映射进角色带，人性化在现值附近抖动，两者都不会产生 0 或超过 127。
 
 
 \subsection{音阶与和弦工具}
