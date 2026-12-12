@@ -55,6 +55,10 @@ Drei weitere Container-/Speicherfehler: Erstens bedeutet \texttt{TooManyEntries}
 
 Das Panel „Einstellungen $\to$ Audio...“ hat neun Bedienelemente: Auswahl des Ausgabegeräts, Auswahl des Eingangsgeräts, Auswahl der Puffergröße, Auswahl der Abtastrate, Eingabefeld für die Eingangslatenz, Schaltfläche für den Ausgabetestton, Schaltfläche zum Aktualisieren der Geräte, Schaltfläche für die Parallel-Threads und Schließen-Schaltfläche; die folgenden Unterabschnitte nennen zu jedem die Regeln und das Rückfallverhalten.
 
+Zuerst die Backend-Grenze: Diese Version nutzt nur das gemeinsame Audio-Backend des Betriebssystems --- unter Windows ist der Ausgangszweig ein selbstgebauter WASAPI-Zweig im gemeinsamen Modus, die übrigen Pfade laufen über cpals \texttt{default\_host}. Es gibt keine Auswahl von ASIO, WASAPI exklusiv, JACK oder CoreAudio-Aggregatgeräten als Backend/Treiber, das Panel hat kein Backend-Steuerelement und keinen Exklusiv-Schalter, und der ausgehandelte Modus ist immer gemeinsam. Latenz wird nur über Puffergrößen- und Abtastratenwähler eingestellt.
+
+Die Geräte-Dropdowns listen nur Namen: Die erste Zeile ist der Systemstandard, danach die gemeldeten Namen unverändert, plus eine angehängte Nicht-verbunden-Zeile, wenn das gespeicherte Gerät fehlt. Sie zeigen keine Kanalzahl, unterstützten Abtastraten, Systemstandard-Markierung oder Backend, haben keine Sortierung oder Gruppierung, und virtuelle Geräte sind mit physischen gemischt. Der Ausgangs-Testton ist fest auf 1 kHz für etwa 1 Sekunde eingestellt und nicht verstellbar; schlägt er fehl, erscheint nur ein allgemeiner Fehlerhinweis mit dem zugrunde liegenden Fehler, ohne eigene Formulierung je Ursache.
+
 \subsection{Eingangsgerät und Pegel}
 
 „Einstellungen $\to$ Audio..." enthält die Eingangsgerät-Auswahl und den Eingangspegel
@@ -235,14 +239,14 @@ Lässt sich die Standardkonfiguration eines Geräts nicht lesen, verschwindet da
   \item \texttt{UnsupportedConfig}: die gewünschte Kanalzahl / Samplerate liegt außerhalb der Gerätefähigkeit.
   \item \texttt{UnsupportedSampleFormat}: das Gerät unterstützt das \texttt{f32}-Sample-Format nicht.
   \item \texttt{SampleRateMismatch}: das Gerät unterstützt die gewünschte Samplerate nicht (in der Schnittstelle erhalten; der Live-Pfad rechnet Sampleraten bereits in Echtzeit um, die Verhandlung akzeptiert also die Geräterate und rechnet um — weder Stille noch falsche Tonhöhe).
-  \item \texttt{ExclusiveModeUnsupported}: Exklusivmodus wurde angefordert, aber das Backend unterstützt ihn nicht.
+  \item \texttt{ExclusiveModeUnsupported}: Exklusivmodus wurde angefordert, aber das Backend unterstützt ihn nicht. In dieser Version wird er nie ausgelöst: Die App fordert nie \texttt{RequireExclusive} an, der ausgehandelte Modus ist immer gemeinsam und das Panel hat keinen Exklusiv-Schalter; er bleibt nur der Vollständigkeit der zwölf Fälle halber in der Liste.
   \item \texttt{Backend}: ein vom Backend zurückgegebener Fehler (Gerät beschäftigt, keine Berechtigung, Konfiguration ungültig, …).
   \item \texttt{OwnerThread}: der Thread, der den Stream besitzt, ist fehlgeschlagen (Thread-Erstellung fehlgeschlagen, der Thread ist vor dem Melden von Messwerten abgestürzt, oder der Thread ist beendet, sodass Steuerbefehle nicht mehr zugestellt werden können); vom Backend-Fehler getrennt — ein Backend-Fehler heißt „das Gerät hat abgelehnt“, dieser heißt „unser eigener Host-Thread ist weg“.
 \end{itemize}
 
 Backend-Fehler lassen sich nach Plattform zuordnen: Unter Windows stammen Fehler der Art \texttt{IAudioClient}/HRESULT aus dem gemeinsamen WASAPI-Backend, unter macOS ist es CoreAudio und unter Linux ALSA, jeweils über den cpal-Standard-Host geöffnet. Diese Anwendung bietet keinen Wechsel des Audio-Backends und keine ASIO-Unterstützung.
 
-Lesen Sie den Fall, den Sie sehen, und folgen Sie ihm: Ein namentlich gewähltes Gerät, das fehlt, heißt ein vorhandenes Gerät wählen; kein Standardgerät heißt zuerst ein Gerät anschließen; eine Konfiguration außerhalb der Gerätefähigkeit heißt auf eine Kanalzahl / Samplerate zurückgehen, die das Gerät unterstützt.
+Lesen Sie den Fall, den Sie sehen, und folgen Sie ihm: Ein namentlich gewähltes Gerät, das fehlt, heißt ein vorhandenes Gerät wählen; kein Standardgerät heißt zuerst ein Gerät anschließen; eine Konfiguration außerhalb der Gerätefähigkeit heißt, zu einem Gerät zu wechseln, das die benötigte Abtastrate unterstützt, oder die angeforderte Geräterate im Abtastratenwähler zu ändern; einen Kanalzahl- oder Sampleformat-Wähler gibt es nicht.
 
 \subsection{Backend-Fehlerzähler}
 
@@ -272,13 +276,15 @@ die Bind-Adresse.
 
 Im Audiopanel unter Einstellungen $\to$ Audio\ldots\ gibt es eine zyklische Schaltfläche \textbf{Parallele Arbeits-Threads}: jeder Klick schaltet eine Stufe weiter — Automatisch (keine Überschreibung, die App entscheidet) $\to$ ein Thread (\texttt{0}) $\to$ 1 Kern $\to$ 2 Kerne $\to$ 4 Kerne $\to$ 8 Kerne — und der sechste Klick führt zurück auf Automatisch. Sie schreibt nur \texttt{audio\_parallel\_workers} in die lokale \texttt{settings.json} und berührt das Projekt nicht.
 
-Vier Audio-Schlüssel stehen zur Verfügung, wenn Sie \texttt{settings.json} von Hand bearbeiten (ein ungültiger Wert wird beim Parsen ignoriert und fällt auf den Standard zurück: kein Fehler, nichts wird zurückgeschrieben):
+Sechs Audio-Schlüssel stehen zur Verfügung, wenn Sie \texttt{settings.json} von Hand bearbeiten (ein ungültiger Wert wird beim Parsen ignoriert und fällt auf den Standard zurück: kein Fehler, nichts wird zurückgeschrieben):
 
 \begin{itemize}
   \item \texttt{audio\_buffer\_size}: Puffergröße in Frames; akzeptiert nur 64 / 128 / 256 / 512 / 1024 / 2048. Beachten Sie: Die Blocklängen-Enumeration des Projekts hat fünf Stufen (64 / 128 / 256 / 512 / 1024, Standard 256); \texttt{2048} gibt es nur als lokale Überschreibung und es gelangt nie ins Projekt.
   \item \texttt{audio\_sample\_rate}: Überschreibung der Geräte-Samplerate in Hz; akzeptiert nur 44100 / 48000 / 88200 / 96000 / 192000.
   \item \texttt{audio\_parallel\_workers}: Überschreibung der parallelen Arbeits-Threads; Standard \texttt{null} bedeutet Automatisch, \texttt{0} bedeutet ein Thread, sonst eine ganzzahlige Kernzahl von 1--64 (die Panel-Schaltfläche bietet nur 1 / 2 / 4 / 8).
   \item \texttt{input\_latency\_ms}: Eingangslatenz in Millisekunden; akzeptiert nur 0--5000; ein leerer Wert bedeutet „nicht gemessen, keine Kompensation“.
+  \item \texttt{audio\_output\_device}: der gespeicherte Anzeigename des Ausgangsgeräts als Zeichenkette; fehlend oder leer bedeutet Systemstandard, und ein derzeit nicht verbundener Name bleibt erhalten (als angehängte Nicht-verbunden-Zeile) statt still ersetzt zu werden.
+  \item \texttt{audio\_input\_device}: der gespeicherte Anzeigename des Eingangsgeräts, mit denselben Regeln wie der Ausgangsschlüssel.
 \end{itemize}
 
 \section{Ein Projekt lässt sich nicht öffnen}

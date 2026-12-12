@@ -57,6 +57,10 @@ Al abrir un proyecto que usa paquetes de sonido sin instalar, Yeban calcula prim
 
 El panel «Ajustes $\to$ Audio...» tiene nueve controles: selector de dispositivo de salida, selector de dispositivo de entrada, selector de tamaño de búfer, selector de frecuencia de muestreo, campo de latencia de entrada, botón de tono de prueba de salida, botón de actualizar dispositivos, botón de hilos paralelos y botón de cerrar; las subsecciones siguientes indican las reglas y el comportamiento de reserva de cada uno.
 
+Primero el límite del backend: esta versión solo usa el backend de audio compartido del sistema operativo --- en Windows la salida es una vía WASAPI propia en modo compartido y las demás rutas pasan por el \texttt{default\_host} de cpal. No hay selección de backend/controlador ASIO, WASAPI exclusivo, JACK ni dispositivos agregados de CoreAudio, el panel no tiene control de backend ni interruptor de modo exclusivo, y el modo negociado es siempre compartido. La latencia solo se ajusta con los selectores de tamaño de búfer y de frecuencia de muestreo.
+
+Los desplegables de dispositivos solo listan nombres: la primera fila es el predeterminado del sistema, luego los nombres enumerados tal cual, más una fila añadida de no conectado si el dispositivo guardado está ausente. No muestran número de canales, frecuencias admitidas, marca de predeterminado ni backend, no tienen ordenación ni agrupación, y los dispositivos virtuales se mezclan con los físicos. El tono de prueba de salida es fijo, 1 kHz durante cerca de 1 segundo, y no se puede reajustar; si falla, solo se muestra un aviso genérico de fallo con el error subyacente, sin texto específico por causa.
+
 \subsection{Dispositivo de entrada y nivel}
 
 «Ajustes $\to$ Audio...» tiene la selección de dispositivo de entrada y el nivel de entrada
@@ -237,14 +241,14 @@ Cuando un dispositivo no se abre, la aplicación informa de uno de los doce caso
   \item \texttt{UnsupportedConfig}: el número de canales / la frecuencia solicitada está fuera de la capacidad del dispositivo.
   \item \texttt{UnsupportedSampleFormat}: el dispositivo no admite el formato de muestra \texttt{f32}.
   \item \texttt{SampleRateMismatch}: el dispositivo no admite la frecuencia solicitada (se conserva en la interfaz; el camino en tiempo real ya convierte frecuencias en tiempo real, así que la negociación acepta la frecuencia del dispositivo y convierte — ni silencio ni tono equivocado).
-  \item \texttt{ExclusiveModeUnsupported}: se pidió el modo exclusivo, pero el backend no lo admite.
+  \item \texttt{ExclusiveModeUnsupported}: se pidió el modo exclusivo, pero el backend no lo admite. En esta versión nunca se activa: la aplicación nunca pide \texttt{RequireExclusive}, el modo negociado es siempre compartido y el panel no tiene interruptor exclusivo; permanece en la lista solo para que el recuento de doce casos quede completo.
   \item \texttt{Backend}: un error devuelto por el backend (dispositivo ocupado, permiso denegado, configuración no válida, …).
   \item \texttt{OwnerThread}: falló el hilo propietario del flujo (no se pudo crear el hilo, el hilo falló antes de informar de lecturas, o el hilo terminó y ya no se pueden entregar comandos de control); separado de los errores del backend — un error del backend significa «el dispositivo se negó», este significa «nuestro propio hilo anfitrión desapareció».
 \end{itemize}
 
 Para identificar los errores del backend por plataforma: en Windows, los errores de tipo \texttt{IAudioClient}/HRESULT proceden del backend compartido WASAPI; en macOS el backend es CoreAudio y en Linux es ALSA, abiertos en todos los casos mediante el host predeterminado de cpal. Esta aplicación no ofrece cambio de backend de audio ni compatibilidad con ASIO.
 
-Lea el caso que vea y sígalo: un dispositivo designado por su nombre y ausente significa elegir uno presente; ningún dispositivo predeterminado significa conectar primero un dispositivo; una configuración fuera de la capacidad del dispositivo significa volver a un número de canales / una frecuencia que el dispositivo admita.
+Lea el caso que vea y sígalo: un dispositivo designado por su nombre y ausente significa elegir uno presente; ningún dispositivo predeterminado significa conectar primero un dispositivo; una configuración fuera de la capacidad del dispositivo significa cambiar a un dispositivo que admita la frecuencia requerida, o cambiar la frecuencia solicitada en el selector de frecuencia; no hay selector de número de canales ni de formato de muestra que ajustar.
 
 \subsection{Contador de errores del backend}
 
@@ -275,13 +279,15 @@ de vinculación.
 
 El panel de audio de «Ajustes $\to$ Audio...» tiene un botón cíclico de \textbf{hilos de trabajo en paralelo}: cada pulsación avanza un paso — Automático (sin sobrescritura, decide la aplicación) $\to$ un solo hilo (\texttt{0}) $\to$ 1 núcleo $\to$ 2 núcleos $\to$ 4 núcleos $\to$ 8 núcleos — y la sexta vuelve a Automático. Solo escribe \texttt{audio\_parallel\_workers} en el \texttt{settings.json} local y nunca toca el proyecto.
 
-Hay cuatro claves de audio disponibles si editas \texttt{settings.json} a mano (un valor ilegal se ignora al analizar y cae al valor por defecto: sin error y sin reescritura):
+Hay seis claves de audio disponibles si editas \texttt{settings.json} a mano (un valor ilegal se ignora al analizar y cae al valor por defecto: sin error y sin reescritura):
 
 \begin{itemize}
   \item \texttt{audio\_buffer\_size}: tamaño del búfer en tramas; solo se aceptan 64 / 128 / 256 / 512 / 1024 / 2048. Ojo: la enumeración de tamaño de bloque del proyecto tiene cinco escalones (64 / 128 / 256 / 512 / 1024, por defecto 256); \texttt{2048} solo existe como sobrescritura local y nunca entra en el proyecto.
   \item \texttt{audio\_sample\_rate}: sobrescritura de la frecuencia de muestreo del dispositivo en Hz; solo se aceptan 44100 / 48000 / 88200 / 96000 / 192000.
   \item \texttt{audio\_parallel\_workers}: sobrescritura de hilos paralelos; \texttt{null} por defecto significa Automático, \texttt{0} un solo hilo y, en otro caso, un número entero de núcleos entre 1 y 64 (el botón del panel solo ofrece 1 / 2 / 4 / 8).
   \item \texttt{input\_latency\_ms}: latencia de entrada en milisegundos; solo se aceptan 0--5000; un valor vacío significa «sin medir, sin compensación».
+  \item \texttt{audio\_output\_device}: el nombre visible guardado del dispositivo de salida, como cadena; ausente o vacío significa el predeterminado del sistema, y un nombre no conectado actualmente se conserva (como fila añadida de no conectado) en vez de sustituirse en silencio.
+  \item \texttt{audio\_input\_device}: el nombre visible guardado del dispositivo de entrada, con las mismas reglas que la clave de salida.
 \end{itemize}
 
 \section{Un proyecto no se abre}

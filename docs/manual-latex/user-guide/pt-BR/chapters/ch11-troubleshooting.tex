@@ -56,6 +56,10 @@ Ao abrir um projeto que usa pacotes de som não instalados, o Yeban calcula prim
 
 O painel «Configurações $\to$ Áudio...» tem nove controles: seletor de dispositivo de saída, seletor de dispositivo de entrada, seletor de tamanho de buffer, seletor de taxa de amostragem, campo de latência de entrada, botão de tom de teste de saída, botão de atualizar dispositivos, botão de threads paralelas e botão de fechar; as subseções abaixo indicam as regras e o comportamento de reserva de cada um.
 
+Primeiro o limite do backend: esta versão usa apenas o backend de áudio compartilhado do sistema operacional --- no Windows a saída é uma via WASAPI própria em modo compartilhado e os demais caminhos passam pelo \texttt{default\_host} do cpal. Não há seleção de backend/driver ASIO, WASAPI exclusivo, JACK nem dispositivo agregado do CoreAudio, o painel não tem controle de backend nem interruptor de modo exclusivo, e o modo negociado é sempre compartilhado. A latência só se ajusta pelos seletores de tamanho de buffer e de taxa de amostragem.
+
+As listas suspensas de dispositivos mostram só nomes: a primeira linha é o padrão do sistema, depois os nomes enumerados como relatados, mais uma linha acrescentada de não conectado se o dispositivo salvo estiver ausente. Não mostram número de canais, taxas suportadas, marca de padrão do sistema nem backend, não têm ordenação nem agrupamento, e dispositivos virtuais se misturam aos físicos. O tom de teste de saída é fixo, 1 kHz por cerca de 1 segundo, e não pode ser reajustado; se falhar, só aparece um aviso genérico de falha com o erro subjacente, sem texto específico por causa.
+
 \subsection{Dispositivo de entrada e nível}
 
 «Configurações $\to$ Áudio...» tem a seleção de dispositivo de entrada e o nível de entrada
@@ -237,14 +241,14 @@ Quando um dispositivo não abre, o app informa um dos doze casos \texttt{DeviceE
   \item \texttt{UnsupportedConfig}: o número de canais / a taxa solicitada está fora da capacidade do dispositivo.
   \item \texttt{UnsupportedSampleFormat}: o dispositivo não admite o formato de amostra \texttt{f32}.
   \item \texttt{SampleRateMismatch}: o dispositivo não admite a taxa solicitada (mantido na interface; o caminho em tempo real já converte taxas em tempo real, então a negociação aceita a taxa do dispositivo e converte — nem silêncio nem tom errado).
-  \item \texttt{ExclusiveModeUnsupported}: o modo exclusivo foi pedido, mas o backend não o admite.
+  \item \texttt{ExclusiveModeUnsupported}: o modo exclusivo foi pedido, mas o backend não o admite. Nesta versão ele nunca é acionado: o aplicativo nunca pede \texttt{RequireExclusive}, o modo negociado é sempre compartilhado e o painel não tem interruptor exclusivo; ele permanece na lista só para manter completa a contagem dos doze casos.
   \item \texttt{Backend}: um erro devolvido pelo backend (dispositivo ocupado, permissão negada, configuração inválida, …).
   \item \texttt{OwnerThread}: a thread proprietária do fluxo falhou (não foi possível criar a thread, a thread falhou antes de informar leituras, ou a thread terminou e os comandos de controle não podem mais ser entregues); separado dos erros do backend — um erro do backend significa «o dispositivo recusou», este significa «nossa própria thread hospedeira sumiu».
 \end{itemize}
 
 Para identificar erros de backend por plataforma: no Windows, erros do tipo \texttt{IAudioClient}/HRESULT vêm do backend compartilhado WASAPI; no macOS o backend é o CoreAudio e no Linux é o ALSA, abertos em todos os casos pelo host padrão do cpal. Este aplicativo não oferece troca de backend de áudio nem suporte a ASIO.
 
-Leia o caso que você vir e siga-o: um dispositivo designado pelo nome e ausente significa escolher um presente; nenhum dispositivo padrão significa conectar primeiro um dispositivo; uma configuração fora da capacidade do dispositivo significa voltar a um número de canais / uma taxa que o dispositivo admita.
+Leia o caso que você vir e siga-o: um dispositivo designado pelo nome e ausente significa escolher um presente; nenhum dispositivo padrão significa conectar primeiro um dispositivo; uma configuração fora da capacidade do dispositivo significa trocar para um dispositivo que suporte a taxa requerida, ou mudar a taxa solicitada no seletor de taxa; não há seletor de número de canais nem de formato de amostra para ajustar.
 
 \subsection{Contador de erros do backend}
 
@@ -274,13 +278,15 @@ chave de tempo de execução — não mude o endereço de vinculação.
 
 O painel de áudio em «Ajustes $\to$ Áudio...» tem um botão cíclico de \textbf{threads de trabalho paralelas}: cada clique avança um passo — Automático (sem sobrescrita; o app decide) $\to$ thread única (\texttt{0}) $\to$ 1 núcleo $\to$ 2 núcleos $\to$ 4 núcleos $\to$ 8 núcleos — e o sexto clique volta a Automático. Ele grava apenas \texttt{audio\_parallel\_workers} no \texttt{settings.json} local e nunca toca no projeto.
 
-Quatro chaves de áudio estão disponíveis se você editar \texttt{settings.json} à mão (um valor inválido é ignorado na análise e volta ao padrão: sem erro e sem regravação):
+Seis chaves de áudio estão disponíveis se você editar \texttt{settings.json} à mão (um valor inválido é ignorado na análise e volta ao padrão: sem erro e sem regravação):
 
 \begin{itemize}
   \item \texttt{audio\_buffer\_size}: tamanho do buffer em quadros; só 64 / 128 / 256 / 512 / 1024 / 2048 são aceitos. Atenção: a enumeração de tamanho de bloco do projeto tem cinco degraus (64 / 128 / 256 / 512 / 1024, padrão 256); \texttt{2048} existe apenas como sobrescrita local e nunca entra no projeto.
   \item \texttt{audio\_sample\_rate}: sobrescrita da taxa de amostragem do dispositivo em Hz; só 44100 / 48000 / 88200 / 96000 / 192000 são aceitos.
   \item \texttt{audio\_parallel\_workers}: sobrescrita das threads paralelas; \texttt{null} por padrão significa Automático, \texttt{0} thread única e, nos demais casos, um número inteiro de núcleos entre 1 e 64 (o botão do painel oferece apenas 1 / 2 / 4 / 8).
   \item \texttt{input\_latency\_ms}: latência de entrada em milissegundos; só 0--5000 são aceitos, e um valor vazio significa «não medida, sem compensação».
+  \item \texttt{audio\_output\_device}: o nome de exibição salvo do dispositivo de saída, como cadeia; ausente ou vazio significa o padrão do sistema, e um nome atualmente não conectado é mantido (como linha acrescentada de não conectado) em vez de substituído em silêncio.
+  \item \texttt{audio\_input\_device}: o nome de exibição salvo do dispositivo de entrada, com as mesmas regras da chave de saída.
 \end{itemize}
 
 \section{Um projeto não abre}

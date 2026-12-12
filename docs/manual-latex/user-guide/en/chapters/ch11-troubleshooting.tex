@@ -55,6 +55,10 @@ When you open a project that uses sound packs you have not installed, Yeban firs
 
 The Settings $\to$ Audio... panel has nine controls: output-device selector, input-device selector, buffer-size selector, sample-rate selector, input-latency field, output test-tone button, refresh-devices button, parallel-workers button and close button; the subsections below state each one's rules and fallback behaviour.
 
+Backend boundary first: this version uses only the operating system's shared audio backend --- on Windows the output leg is a self-built WASAPI shared-mode leg, and the other paths go through cpal's \texttt{default\_host}. There is no ASIO, WASAPI exclusive, JACK or CoreAudio aggregate-device backend/driver selection, the panel has no backend control and no exclusive-mode switch, and the negotiated mode is always shared. Latency adjustment goes only through the buffer-size and sample-rate selectors.
+
+The device dropdowns list names only: the first row is the system default, then the enumerated names as reported, plus an appended not-connected row when the saved device is absent. They show no channel count, supported sample rates, system-default marker or backend, have no sorting or grouping, and virtual devices are mixed in with physical ones. The output test tone is fixed at 1 kHz for about 1 second and cannot be retuned; if it fails, only a generic failure notice carrying the underlying error is shown, with no dedicated per-cause wording.
+
 \subsection{Input device and level}
 
 Settings $\to$ Audio... has input-device selection and a live input level (shown
@@ -234,14 +238,14 @@ When a device fails to open, the app reports one of the twelve \texttt{DeviceErr
   \item \texttt{UnsupportedConfig}: the requested channel count / sample rate is outside the device's capability.
   \item \texttt{UnsupportedSampleFormat}: the device does not support the \texttt{f32} sample format.
   \item \texttt{SampleRateMismatch}: the device does not support the requested sample rate (kept in the interface; the live path already converts sample rates in real time, so negotiation accepts the device rate and converts — neither silence nor wrong pitch).
-  \item \texttt{ExclusiveModeUnsupported}: exclusive mode was requested, but the backend does not support it.
+  \item \texttt{ExclusiveModeUnsupported}: exclusive mode was requested, but the backend does not support it. In this version it is never triggered: the app never requests \texttt{RequireExclusive}, the negotiated mode is always shared and the panel has no exclusive switch; it stays in the list only to keep the twelve-case count complete.
   \item \texttt{Backend}: an error returned by the backend (device busy, permission denied, configuration invalid, ...).
   \item \texttt{OwnerThread}: the stream-owner thread failed (thread creation failed, the thread panicked before reporting readings, or the thread has exited so control commands cannot be delivered); kept separate from backend errors — a backend error means ``the device refused'', this one means ``our own host thread is gone''.
 \end{itemize}
 
 To identify backend errors by platform: on Windows, \texttt{IAudioClient}/HRESULT-style errors come from the WASAPI shared backend; on macOS the backend is CoreAudio, and on Linux it is ALSA, all opened through the cpal default host. This application offers no audio-backend switching and has no ASIO support.
 
-Read whichever case you see and follow it: a named device that is absent means picking a device that is present; no default device means connecting a device first; a configuration outside the device's capability means going back to a channel count / sample rate the device supports.
+Read whichever case you see and follow it: a named device that is absent means picking a device that is present; no default device means connecting a device first; a configuration outside the device's capability means switching to a device that supports the required sample rate, or changing the requested device rate in the sample-rate selector; there is no channel-count or sample-format selector to adjust.
 
 \subsection{Backend error count}
 
@@ -271,13 +275,15 @@ the bind address.
 
 The audio panel under Settings $\to$ Audio\ldots\ has a \textbf{parallel worker threads} cycling button: each click advances one step — Auto (no override; the app decides) $\to$ single thread (\texttt{0}) $\to$ 1 core $\to$ 2 cores $\to$ 4 cores $\to$ 8 cores — and the sixth click returns to Auto. It only writes \texttt{audio\_parallel\_workers} in the local \texttt{settings.json}; it never touches the project.
 
-Four audio keys are available when you edit \texttt{settings.json} by hand (an illegal value is ignored at parse time and falls back to the default: no error, nothing written back):
+Six audio keys are available when you edit \texttt{settings.json} by hand (an illegal value is ignored at parse time and falls back to the default: no error, nothing written back):
 
 \begin{itemize}
   \item \texttt{audio\_buffer\_size}: buffer size in frames; only 64 / 128 / 256 / 512 / 1024 / 2048 are accepted. Note that the project's own block-size enum has five steps (64 / 128 / 256 / 512 / 1024, default 256); \texttt{2048} exists only as a local override and never enters the project.
   \item \texttt{audio\_sample\_rate}: device sample-rate override in Hz; only 44100 / 48000 / 88200 / 96000 / 192000 are accepted.
   \item \texttt{audio\_parallel\_workers}: parallel worker override; the default \texttt{null} means Auto, \texttt{0} means single thread, otherwise an integer core count in 1--64 (the panel button offers only 1 / 2 / 4 / 8).
   \item \texttt{input\_latency\_ms}: input latency in milliseconds; only 0--5000 is accepted, and an empty value means ``not measured, no compensation''.
+  \item \texttt{audio\_output\_device}: the saved output-device display name as a string; absent or empty means the system default, and a name that is not currently connected is kept (shown as the appended not-connected row) rather than silently replaced.
+  \item \texttt{audio\_input\_device}: the saved input-device display name, with the same rules as the output key.
 \end{itemize}
 
 \section{A Project Will Not Open}

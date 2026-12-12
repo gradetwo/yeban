@@ -57,6 +57,10 @@ Trois autres échecs de conteneur/enregistrement : d'abord, \texttt{TooManyEntri
 
 Le panneau « Réglages $\to$ Audio... » compte neuf contrôles : sélecteur de périphérique de sortie, sélecteur de périphérique d'entrée, sélecteur de taille de tampon, sélecteur de taux d'échantillonnage, champ de latence d'entrée, bouton de tonalité de test de sortie, bouton d'actualisation des périphériques, bouton des fils parallèles et bouton de fermeture ; les sous-sections ci-dessous donnent pour chacun ses règles et son comportement de repli.
 
+D'abord la limite du backend : cette version n'utilise que le backend audio partagé du système d'exploitation --- sous Windows, la sortie est une voie WASAPI maison en mode partagé, et les autres chemins passent par le \texttt{default\_host} de cpal. Il n'y a pas de choix de backend/pilote ASIO, WASAPI exclusif, JACK ou périphérique agrégé CoreAudio, le panneau n'a aucun contrôle de backend ni interrupteur de mode exclusif, et le mode négocié est toujours partagé. La latence ne se règle que par les sélecteurs de taille de tampon et de fréquence d'échantillonnage.
+
+Les listes déroulantes de périphériques ne montrent que des noms : la première ligne est le défaut système, puis les noms énumérés tels quels, plus une ligne ajoutée « non connecté » si le périphérique enregistré est absent. Elles n'affichent ni nombre de canaux, ni fréquences prises en charge, ni marque de défaut système, ni backend, sans tri ni regroupement, et les périphériques virtuels sont mêlés aux physiques. Le ton de test de sortie est fixe, 1 kHz pendant environ 1 seconde, et non réglable ; en cas d'échec, seul un avis générique d'échec portant l'erreur sous-jacente s'affiche, sans texte dédié par cause.
+
 \subsection{Périphérique d'entrée et niveau}
 
 « Paramètres $\to$ Audio... » propose le choix du périphérique d'entrée et le « Niveau d'entrée »
@@ -242,14 +246,14 @@ Quand un périphérique ne s'ouvre pas, l'application signale l'un des douze cas
   \item \texttt{UnsupportedConfig} : le nombre de canaux / le taux d'échantillonnage demandé est hors de la capacité du périphérique.
   \item \texttt{UnsupportedSampleFormat} : le périphérique ne prend pas en charge le format d'échantillon \texttt{f32}.
   \item \texttt{SampleRateMismatch} : le périphérique ne prend pas en charge le taux demandé (conservé dans l'interface ; le chemin temps réel convertit déjà les taux en temps réel, la négociation accepte donc le taux du périphérique et convertit — ni silence ni hauteur fausse).
-  \item \texttt{ExclusiveModeUnsupported} : le mode exclusif a été demandé, mais le backend ne le prend pas en charge.
+  \item \texttt{ExclusiveModeUnsupported} : le mode exclusif a été demandé, mais le backend ne le prend pas en charge. Dans cette version, il ne se déclenche jamais : l'application ne demande jamais \texttt{RequireExclusive}, le mode négocié est toujours partagé et le panneau n'a pas d'interrupteur exclusif ; il ne reste dans la liste que pour garder le compte des douze cas complet.
   \item \texttt{Backend} : une erreur renvoyée par le backend (périphérique occupé, permission refusée, configuration invalide, …).
   \item \texttt{OwnerThread} : le thread propriétaire du flux a échoué (création du thread impossible, le thread a planté avant de rapporter des mesures, ou le thread s'est terminé et les commandes de contrôle ne peuvent plus être remises) ; séparé des erreurs backend — une erreur backend signifie « le périphérique a refusé », celle-ci signifie « notre propre thread hôte a disparu ».
 \end{itemize}
 
 Pour identifier les erreurs de backend par plateforme : sous Windows, les erreurs de type \texttt{IAudioClient}/HRESULT proviennent du backend partagé WASAPI ; sous macOS, le backend est CoreAudio, et sous Linux, c'est ALSA, ouverts dans tous les cas via l'hôte par défaut de cpal. Cette application ne propose aucun changement de backend audio et n'a aucune prise en charge ASIO.
 
-Lisez le cas que vous voyez et suivez-le : un périphérique désigné par son nom et absent signifie en choisir un présent ; aucun périphérique par défaut signifie brancher d'abord un périphérique ; une configuration hors de la capacité du périphérique signifie revenir à un nombre de canaux / un taux que le périphérique prend en charge.
+Lisez le cas que vous voyez et suivez-le : un périphérique désigné par son nom et absent signifie en choisir un présent ; aucun périphérique par défaut signifie brancher d'abord un périphérique ; une configuration hors de la capacité du périphérique signifie passer à un périphérique qui prend en charge la fréquence requise, ou changer la fréquence demandée dans le sélecteur de fréquence ; il n'y a ni sélecteur de nombre de canaux ni de format d'échantillon à régler.
 
 \subsection{Compteur d'erreurs backend}
 
@@ -279,13 +283,15 @@ ne changez pas l'adresse de liaison.
 
 Le panneau audio de « Réglages $\to$ Audio... » propose un bouton cyclique \textbf{threads de travail parallèles} : chaque clic avance d'un cran — Automatique (aucune surcharge, l'application décide) $\to$ un seul thread (\texttt{0}) $\to$ 1 cœur $\to$ 2 cœurs $\to$ 4 cœurs $\to$ 8 cœurs — et le sixième clic revient à Automatique. Il n'écrit que \texttt{audio\_parallel\_workers} dans le \texttt{settings.json} local et ne touche jamais au projet.
 
-Quatre clés audio sont disponibles si vous éditez \texttt{settings.json} à la main (une valeur illégale est ignorée à l'analyse et retombe sur la valeur par défaut : pas d'erreur, rien n'est réécrit) :
+Six clés audio sont disponibles si vous éditez \texttt{settings.json} à la main (une valeur illégale est ignorée à l'analyse et retombe sur la valeur par défaut : pas d'erreur, rien n'est réécrit) :
 
 \begin{itemize}
   \item \texttt{audio\_buffer\_size} : taille du tampon en trames ; seules 64 / 128 / 256 / 512 / 1024 / 2048 sont acceptées. À noter : l'énumération de taille de bloc du projet ne compte que cinq crans (64 / 128 / 256 / 512 / 1024, défaut 256) ; \texttt{2048} n'existe que comme surcharge locale et n'entre jamais dans le projet.
   \item \texttt{audio\_sample\_rate} : surcharge de la fréquence d'échantillonnage de l'appareil en Hz ; seules 44100 / 48000 / 88200 / 96000 / 192000 sont acceptées.
   \item \texttt{audio\_parallel\_workers} : surcharge des threads parallèles ; \texttt{null} par défaut signifie Automatique, \texttt{0} un seul thread, sinon un nombre entier de cœurs entre 1 et 64 (le bouton du panneau n'offre que 1 / 2 / 4 / 8).
   \item \texttt{input\_latency\_ms} : latence d'entrée en millisecondes ; seules 0--5000 sont acceptées ; une valeur vide signifie « non mesurée, aucune compensation ».
+  \item \texttt{audio\_output\_device} : le nom d'affichage enregistré du périphérique de sortie, en chaîne ; absent ou vide signifie le défaut système, et un nom actuellement non connecté est conservé (en ligne ajoutée « non connecté ») au lieu d'être remplacé en silence.
+  \item \texttt{audio\_input\_device} : le nom d'affichage enregistré du périphérique d'entrée, avec les mêmes règles que la clé de sortie.
 \end{itemize}
 
 \section{Un projet ne s'ouvre pas}
