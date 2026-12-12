@@ -31,18 +31,18 @@ parede. Afinar um efeito de espaço não é aumentar os quatro; primeiro
 escolha o tamanho do espaço, e depois escolha a que distância o ouvinte
 está da fonte.
 
-\section{Insert versus send}
+\section{Inserto versus envio}
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=5mm]
-  \node[draw, rounded corners, minimum width=17mm, minimum height=7mm] (src) {source};
+  \node[draw, rounded corners, minimum width=17mm, minimum height=7mm] (src) {fonte};
   \node[draw, rounded corners, right=of src, minimum width=34mm, minimum height=7mm] (ins) {EQ → Reverb → Conv → Delay};
   \node[draw, rounded corners, right=of ins, minimum width=13mm, minimum height=7mm] (bus) {bus};
   \draw[->] (src) -- (ins);
   \draw[->] (ins) -- (bus);
-  \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {source};
-  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {send gain};
-  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Aux return\\Reverb};
+  \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {fonte};
+  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {ganho de envio};
+  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Retorno Aux\\Reverb};
   \node[draw, rounded corners, right=of aux, minimum width=13mm, minimum height=7mm] (bus2) {bus};
   \draw[->] (src2) -- (send);
   \draw[->] (send) -- (aux);
@@ -276,6 +276,8 @@ Insert mais send & O vocal principal pode ter um espaço privado enquanto bateri
 \end{table}
 
 \noindent\textbf{Conclusão:} inserts para o caráter de uma só faixa, sends para a coerência do grupo; se um espaço usa os dois, reconcilie os caminhos wet.
+\caption{Espaço em inserto e espaço em envio}
+\noindent\textbf{Conclusão: caráter de faixa única em inserto, unidade de grupo em envio; não combine inserto e envio para o mesmo espaço sem conferir as rotas wet.}
 
 \section{Erros comuns}
 

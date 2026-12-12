@@ -21,8 +21,8 @@ Ces quatre lectures sont liées : un pré-délai trop long détache la queue de 
   \draw[->] (src) -- (ins);
   \draw[->] (ins) -- (bus);
   \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {source};
-  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {send gain};
-  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Aux return\\Reverb};
+  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {gain d'envoi};
+  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Retour auxiliaire\\Réverb.};
   \node[draw, rounded corners, right=of aux, minimum width=13mm, minimum height=7mm] (bus2) {bus};
   \draw[->] (src2) -- (send);
   \draw[->] (send) -- (aux);
@@ -223,7 +223,7 @@ Insertion et envoi combinés & La voix principale peut avoir son propre espace p
 \small
 \begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
 \hline
-Section & Help anchor \\
+Section & Ancre d'aide \\
 \hline
 Quatre lectures de la réverbération & \texttt{space-reverb-basics} \\
 Insertion et envoi & \texttt{space-insert-vs-send} \\
@@ -235,10 +235,10 @@ Installer un espace dans Yeban & \texttt{space-workflow} \\
 Erreurs courantes & \texttt{space-mistakes} \\
 \hline
 \end{tabular}
-\caption{Help-topic mapping for Chapter 5}
+\caption{Correspondance des rubriques d'aide pour le chapitre 5}
 \end{table}
 
-\section*{Further Reading}
+\section*{Lectures complémentaires}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://www.soundonsound.com/reviews} — Revues Sound On Sound : lisez les critiques de réverbérations, de délais et de dispositifs spatiaux pour comprendre le compromis entre la sensation de la pièce et la longueur de la queue.
 \item \url{https://www.ableton.com/en/blog/} — Blog Ableton : voyez comment les producteurs construisent des espaces partagés avec des envois et des retours, au-delà d'une réverbération par piste.

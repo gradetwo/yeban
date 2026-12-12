@@ -15,14 +15,14 @@ Estas lecturas interactúan. Demasiado predelay\index{predelay} y la cola se des
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=5mm]
-  \node[draw, rounded corners, minimum width=17mm, minimum height=7mm] (src) {source};
+  \node[draw, rounded corners, minimum width=17mm, minimum height=7mm] (src) {fuente};
   \node[draw, rounded corners, right=of src, minimum width=34mm, minimum height=7mm] (ins) {EQ → Reverb → Conv → Delay};
   \node[draw, rounded corners, right=of ins, minimum width=13mm, minimum height=7mm] (bus) {bus};
   \draw[->] (src) -- (ins);
   \draw[->] (ins) -- (bus);
-  \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {source};
-  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {send gain};
-  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Aux return\\Reverb};
+  \node[below=9mm of src, draw, rounded corners, minimum width=17mm, minimum height=7mm] (src2) {fuente};
+  \node[draw, rounded corners, right=of src2, minimum width=16mm, minimum height=7mm] (send) {ganancia de envío};
+  \node[draw, rounded corners, right=of send, minimum width=20mm, minimum height=7mm, align=center] (aux) {Retorno auxiliar\\Reverb};
   \node[draw, rounded corners, right=of aux, minimum width=13mm, minimum height=7mm] (bus2) {bus};
   \draw[->] (src2) -- (send);
   \draw[->] (send) -- (aux);
