@@ -70,6 +70,8 @@ compensar o ponto de início da gravação. O campo tem limite de 5000 ms; valor
 
 Regras do campo de latência de entrada: deixá-lo vazio significa não medida --- então a gravação não aplica compensação e, ao começar a gravar, anuncia em voz alta que a latência de entrada não foi medida. Os valores devem ser números finitos entre 0--5000 ms; valores fora do intervalo ou não numéricos são recusados com erro. A compensação é convertida na taxa de amostragem local: o ponto de pouso avança milissegundos $\div 1000 \times$ taxa de amostragem amostras, convertido em ticks; 0 significa calibrada em zero, sem deslocamento.
 
+compensar o ponto de início da gravação. Os 48 kHz padrão são a taxa de amostragem padrão do projeto (o SampleRate do modelo é 48000 por padrão); os Hz na barra de status são o que o dispositivo realmente negociou, e não são o mesmo número.
+
 \subsection{Limites da entrada MIDI}
 
 Nesta versão a entrada MIDI oferece seleção de porta, execução ao vivo e aprendizagem MIDI: depois de armar o aprendizado em Configurações $\to$ Entrada MIDI..., mover um controlador vincula seu CC ao volume ou ao pan da faixa selecionada; alvos de automação do projeto não têm atualmente entrada de aprendizagem MIDI e são tratados por predefinições e faixas de automação; mapeamentos e bibliotecas de modelos completos de controladores de DAW continuam não disponíveis. A captura por hardware depende do recurso \texttt{midi-input}, mas esse recurso faz parte da compilação padrão (a entrada MIDI está ativa por padrão desde 2026-12-03), então o botão de captura funciona de imediato: ele registra eventos da porta física e grava as notas emparelhadas na primeira trilha que não seja a mestra e que contenha um clipe MIDI; se não houver nenhuma, o aplicativo recusa explicitamente --- o mesmo caminho de \texttt{--midi-in} mais \texttt{--midi-in-write-notes} da CLI. Somente uma compilação com \texttt{midi-input} desligado (\texttt{--no-default-features}) devolve um aviso estruturado de «recurso não habilitado», que indica \texttt{cargo build -p yeban-app --features midi-input}; nunca uma operação desconhecida, nunca um panic. O desenho com o lápis e a entrada pelo teclado do computador permanecem sempre disponíveis.
@@ -209,6 +211,8 @@ Quando um dispositivo não abre, o app informa um dos doze casos \texttt{DeviceE
   \item \texttt{Backend}: um erro devolvido pelo backend (dispositivo ocupado, permissão negada, configuração inválida, …).
   \item \texttt{OwnerThread}: a thread proprietária do fluxo falhou (não foi possível criar a thread, a thread falhou antes de informar leituras, ou a thread terminou e os comandos de controle não podem mais ser entregues); separado dos erros do backend — um erro do backend significa «o dispositivo recusou», este significa «nossa própria thread hospedeira sumiu».
 \end{itemize}
+
+Para identificar erros de backend por plataforma: no Windows, erros do tipo \texttt{IAudioClient}/HRESULT vêm do backend compartilhado WASAPI; no macOS o backend é o CoreAudio e no Linux é o ALSA, abertos em todos os casos pelo host padrão do cpal. Este aplicativo não oferece troca de backend de áudio nem suporte a ASIO.
 
 Leia o caso que você vir e siga-o: um dispositivo designado pelo nome e ausente significa escolher um presente; nenhum dispositivo padrão significa conectar primeiro um dispositivo; uma configuração fora da capacidade do dispositivo significa voltar a um número de canais / uma taxa que o dispositivo admita.
 

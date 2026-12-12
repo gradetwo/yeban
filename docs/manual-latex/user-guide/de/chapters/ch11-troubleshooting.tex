@@ -66,6 +66,8 @@ und ist ein Nennwert, keine gemessene Hin-und-zurück-Latenz. Das Eingangslatenz
 (\texttt{audio-input-latency-field}) füllen Sie manuell aus; der gespeicherte Wert wird zur
 Kompensation des Aufnahme-Startpunkts verwendet. Das Feld ist auf 5000 ms begrenzt; Eingaben außerhalb des Bereichs werden auf diesen Bereich begrenzt.
 
+Kompensation des Aufnahme-Startpunkts verwendet. Die standardmäßigen 48 kHz sind die Standard-Sample-Rate des Projekts (SampleRate im Modell standardmäßig 48000); die Hz-Angabe in der Statuszeile ist das, was das Gerät tatsächlich ausgehandelt hat, und beides ist nicht dieselbe Zahl.
+
 \subsection{Grenzen des MIDI-Eingangs}
 
 In dieser Version unterstützt die MIDI-Eingabe Portauswahl, Live-Spielen und MIDI-Lernen: Nach dem Scharfschalten des Lernens unter Einstellungen $\to$ MIDI-Eingabe... bindet eine Controller-Bewegung ihr CC an die Lautstärke oder das Panorama der ausgewählten Spur; Projekt-Automationsziele haben derzeit keinen MIDI-Lernzugang und werden über Presets und Automationsspuren bedient; vollständige DAW-Controller-Zuordnungen/Vorlagenbibliotheken gibt es weiterhin nicht. Die Hardware-Erfassung ist an das \texttt{midi-input}-Feature gebunden, doch dieses Feature gehört zum Standardbau (die MIDI-Eingabe ist seit dem 2026-12-03 standardmäßig an), die Erfassungstaste funktioniert also ohne Zusatzschalter: sie zeichnet Ereignisse des physischen Ports auf und schreibt die gepaarten Noten in die erste Nicht-Master-Spur mit einem MIDI-Clip; gibt es keine solche Spur, verweigert die App lautstark; derselbe Weg wie \texttt{--midi-in} plus \texttt{--midi-in-write-notes} der CLI. Nur ein Bau mit abgeschaltetem \texttt{midi-input} (\texttt{--no-default-features}) antwortet mit einer strukturierten Meldung „Feature nicht aktiviert“, die \texttt{cargo build -p yeban-app --features midi-input} nennt; nie eine unbekannte Operation, nie ein Panic. Zeichnen mit dem Stift und die Eingabe über die Computertastatur bleiben immer verfügbar.
@@ -208,6 +210,8 @@ Lässt sich die Standardkonfiguration eines Geräts nicht lesen, verschwindet da
   \item \texttt{Backend}: ein vom Backend zurückgegebener Fehler (Gerät beschäftigt, keine Berechtigung, Konfiguration ungültig, …).
   \item \texttt{OwnerThread}: der Thread, der den Stream besitzt, ist fehlgeschlagen (Thread-Erstellung fehlgeschlagen, der Thread ist vor dem Melden von Messwerten abgestürzt, oder der Thread ist beendet, sodass Steuerbefehle nicht mehr zugestellt werden können); vom Backend-Fehler getrennt — ein Backend-Fehler heißt „das Gerät hat abgelehnt“, dieser heißt „unser eigener Host-Thread ist weg“.
 \end{itemize}
+
+Backend-Fehler lassen sich nach Plattform zuordnen: Unter Windows stammen Fehler der Art \texttt{IAudioClient}/HRESULT aus dem gemeinsamen WASAPI-Backend, unter macOS ist es CoreAudio und unter Linux ALSA, jeweils über den cpal-Standard-Host geöffnet. Diese Anwendung bietet keinen Wechsel des Audio-Backends und keine ASIO-Unterstützung.
 
 Lesen Sie den Fall, den Sie sehen, und folgen Sie ihm: Ein namentlich gewähltes Gerät, das fehlt, heißt ein vorhandenes Gerät wählen; kein Standardgerät heißt zuerst ein Gerät anschließen; eine Konfiguration außerhalb der Gerätefähigkeit heißt auf eine Kanalzahl / Samplerate zurückgehen, die das Gerät unterstützt.
 
