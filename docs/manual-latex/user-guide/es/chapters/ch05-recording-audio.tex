@@ -44,7 +44,7 @@ ganancia de entrada del canal (el parámetro \texttt{input\_gain\_db} del primer
 ganancia de entrada del canal (primera etapa de la cadena de inserts). Este control solo existe si la pista tiene un dispositivo Channel Strip; sin él no hay control de ganancia de entrada.
 
 \paragraph{Sobre la monitorización de entrada: el motor tiene ruta, y la barra de monitorización tiene un interruptor}
-El motor sí tiene una ruta de monitorización de entrada: la derivación solo empuja tramas cuando «monitorización activada + armado + dispositivo presente», las mezcla en la etapa de monitorización (DIM / MONO / SIDE y el trim de bus actúan sobre ellas) y el renderizado offline se salta todo el bloque con \texttt{monitor\_bypass}, así que el sonido monitorizado \textbf{nunca llega a la exportación}. El interruptor de la barra de monitorización de entrada está cableado: \texttt{wire\_input\_monitor} (\texttt{host/tracks\_mixer.rs}) escribe \texttt{EngineHost::set\_input\_monitor\_enabled} en el mismo latido (\texttt{engine\_host.rs}), y el armado se deriva de las pistas armadas (\texttt{host/tracks\_mixer.rs}); el interruptor viene desactivado por defecto. Encenderlo solo abre la sonda residente y su medidor de nivel — no es lo mismo que oír la entrada; que el sonido se oiga realmente desde el bus de entrada del motor es trabajo del lado del motor. Para confirmar que la entrada lleva señal, mira el medidor de nivel residente de la barra de monitorización (sigue funcionando aunque el panel esté cerrado) o usa el medidor de nivel de entrada de Ajustes $\to$ Audio: \textbf{solo mide, no suena}, y existe únicamente mientras el panel está abierto (al cerrarlo no hay monitorización en segundo plano; el flujo de entrada temporal se desmonta).
+El motor sí tiene una ruta de monitorización de entrada: la derivación solo empuja tramas cuando «monitorización activada + armado + dispositivo presente», las mezcla en la etapa de monitorización (DIM / MONO / SIDE y el trim de bus actúan sobre ellas) y el renderizado offline se salta todo el bloque con \texttt{monitor\_bypass}, así que el sonido monitorizado \textbf{nunca llega a la exportación}. El interruptor de la barra de monitorización de entrada está cableado y viene desactivado por defecto; el estado de armado se deriva de las pistas de audio armadas (cuenta cualquier pista armada), no es el interruptor el que sigue a las pistas. Encenderlo activa la sonda residente y su medidor de nivel; con una pista armada y el dispositivo presente, la entrada se oye por el bus de monitorización, y sin ninguna pista armada solo se ve el nivel y no se oye la entrada. Para confirmar que la entrada lleva señal, mira el medidor de nivel residente de la barra de monitorización (sigue funcionando aunque el panel esté cerrado) o usa el medidor de nivel de entrada de Ajustes $\to$ Audio: \textbf{solo mide, no suena}, y existe únicamente mientras el panel está abierto (al cerrarlo no hay monitorización en segundo plano; el flujo de entrada temporal se desmonta).
 
 \paragraph{Los cuatro estados de monitoreo y la ganancia de monitoreo}
 El estado de monitoreo se deriva del interruptor, el armado y el dispositivo, y tiene cuatro valores: \texttt{Disabled} (interruptor apagado; el monitoreo no existe y el flujo de entrada no se abre para él); \texttt{Idle} (interruptor encendido pero ninguna pista de audio armada; la toma está en silencio, esperando el armado); \texttt{Active} (interruptor encendido, armado, dispositivo presente; la toma suena); \texttt{DeviceLost} (dispositivo perdido; la toma drena silencio y el estado se muestra de forma llamativa, con prioridad sobre los otros tres). Distinga las dos clases de «sin sonido»: \texttt{Idle} significa encendido pero sin armar --- arme una pista de audio y sonará; \texttt{DeviceLost} significa que el dispositivo desapareció y hay que restaurarlo primero. La ganancia de monitoreo es una ganancia lineal, por defecto $1.0$ (unity: ni amplificación ni atenuación).
@@ -60,6 +60,9 @@ ejecuta automáticamente al abrir el diálogo, así que confirma la señal en el
 medidor en vivo del panel.
 
 La monitorización tiene cuatro estados, que se muestran como texto en la zona de monitorización de la barra de transporte: no activada (interruptor apagado), esperando una pista armada (encendida, pero sin ninguna pista de audio armada), monitorizando (encendida, al menos una pista armada, dispositivo presente) y dispositivo perdido (la entrada desapareció y la derivación queda en silencio). El armado es agregado: basta con una pista de audio armada, porque la monitorización es una sola derivación y no una monitorización por pista. La ganancia de monitorización está fijada en la unidad (1.0) y la interfaz no ofrece ningún control: \texttt{set\_input\_monitor\_gain} no tiene ningún llamador en todo el repositorio. El interruptor no se guarda con el proyecto ni en los ajustes: al cerrar y volver a abrir, la monitorización vuelve a su estado por defecto, apagada.
+
+\paragraph{Frecuencia de muestreo del dispositivo, tono de prueba y actualizar dispositivos}
+El panel Ajustes $\to$ Audio... también tiene un selector de frecuencia de muestreo del lado del dispositivo: la primera entrada, «Seguir el proyecto (frecuencia del proyecto Hz)», es la predeterminada, y las demás solo listan la intersección de las frecuencias que admite el dispositivo con las cinco del proyecto. Una anulación elegida se guarda en los ajustes globales y persiste entre proyectos hasta volver a elegir «Seguir el proyecto»; solo cambia la frecuencia pedida al dispositivo, nunca la del proyecto. La lectura muestra «Proyecto X Hz · Dispositivo Y Hz» en paralelo; si difieren, el panel avisa claramente de que las frecuencias no coinciden y de que se está convirtiendo en tiempo real, y la reproducción no se detiene por ello. Sin dispositivo de salida, o con una sola frecuencia admitida, el selector queda vacío e indica que no se puede cambiar. En el mismo panel, «Reproducir tono de prueba» reproduce 1 kHz a $-12$ dBFS durante aproximadamente 1 segundo en el dispositivo de salida elegido, con la línea de estado mostrando la reproducción; «Actualizar dispositivos» vuelve a enumerar los dispositivos de entrada y salida y corrige los selectores: tras conectar o desconectar un dispositivo, actualiza primero y elige después.
 
 \subsection{Dónde caen las grabaciones}
 
@@ -152,6 +155,25 @@ Conmutar el metrónomo son tres pasos: detener el transporte, recargar el proyec
 
 La \texttt{setTransportConfig} de MCP solo acepta cuatro claves (\texttt{kind}, \texttt{metronome}, \texttt{countInBars}, \texttt{launchQuantization}) y no tiene campo de volumen: enviar una clave de volumen rechaza toda la operación (\texttt{unknownTransportConfigField}, que devuelve el conjunto admitido), y el volumen del metrónomo toma siempre el valor predeterminado 100 --- es decir, una llamada a \texttt{setTransportConfig} devuelve a 100 el volumen que el usuario hubiera ajustado. \texttt{countInBars} acepta cualquier entero 0--255 y lo escribe tal cual en el proyecto, sin acotarlo a 0--2; el botón de cuenta previa de la interfaz solo cicla 0 → 1 → 2 → 0, así que los valores de 3 en adelante solo entran al proyecto por MCP, y tanto el guardado como la grabación usan el valor escrito. Ninguno de los dos comportamientos ha cambiado en esta versión.
 
+\subsection{Cómo leer la banda de secciones}
+
+Sobre el arreglo y justo encima de la regla corre la banda de secciones (18 píxeles de
+alto): solo dibuja secciones de forma, nunca audio. Por cada sección registrada en el
+proyecto, un bloque coloreado cubre su rango de ticks, teñido con el color que el
+proyecto guarda para ella, y el nombre se compone a 11 píxeles dentro del bloque; un
+nombre que no cabe se recorta con puntos suspensivos en lugar de invadir la sección
+vecina. La banda se desplaza horizontalmente con el arreglo, compartiendo la posición de
+desplazamiento de la regla y de la rejilla.
+
+El texto del nombre de sección usa siempre \texttt{Tokens.ink-1}; a diferencia del texto de los clips, no se deriva por contraste contra el fondo. Todo el fondo de la tarjeta es el color de la sección, así que un color de sección claro puede dejar el nombre con poco contraste: tenlo en cuenta al elegir colores. Las secciones nuevas siempre carecen de color: las creadas por \texttt{yeban\_propose\_section} o importadas desde MIDI FF06 no llevan color y todas muestran el mismo gris azulado oscuro de reserva \texttt{\#2C3A63}; coloréalas después una a una con \texttt{setSection}. La paleta de seis colores solo colorea automáticamente las pistas de parte, nunca las secciones.
+
+Cuando el proyecto no tiene ninguna sección, la altura de la banda es 0 y la disposición
+del arreglo es exactamente la misma que sin ella. La banda es solo una marca: no cambia
+nada en reproducción, grabación ni ajuste, y una toma sigue cayendo según el intervalo de
+punch y la pista seleccionada (véase la subsección anterior).
+
+Las secciones tienen exactamente dos formas de escritura: \texttt{setSection} y \texttt{removeSection}. Con \texttt{create=true} en su carga, \texttt{setSection} crea una sección nueva, y una identidad que colisiona con una sección existente se rechaza; sin \texttt{create} fusiona clave a clave sobre \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color}, cambiando solo las claves dadas, y \texttt{color} con \texttt{null} borra la marca de color --- renombrar y mover los límites van por esta vía de parche. \texttt{removeSection} elimina una sección direccionada por \texttt{sectionId} o por \texttt{sectionName}, exactamente uno de los dos; dar ambos se rechaza. Un rango de sección solo se valida para que el tick final sea mayor que el inicial: los límites pueden caer en cualquier tick, no necesitan alinearse a compases, y las secciones pueden solaparse o dejar huecos; donde se solapan se dibujan apiladas en orden de identidad de sección, las posteriores sobre las anteriores.
+
 \subsection{Entrada MIDI por hardware}
 
 Entrada gráfica: Ajustes $\to$ Entrada MIDI... abre el cuadro «Configuración de entrada MIDI», donde se puede actualizar y elegir un puerto de entrada MIDI físico. Elegir un puerto lo conecta de inmediato; el nombre del dispositivo se recuerda y se restaura en el próximo inicio. «Desactivar entrada MIDI» desconecta. Mientras dura la conexión, los eventos llegan al motor en cuanto aparecen y se pueden escuchar directamente. El botón «Entrada MIDI (hardware)» de la barra de módulos hace una captura separada de 3 segundos por defecto, duración configurable con la variable de entorno \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} (hasta 600 segundos), y escribe las notas emparejadas en la primera pista que no es el bus principal y tiene una colocación de clip MIDI; si no hay ninguna pista así, la captura se rechaza con un aviso (no se crea automáticamente ninguna pista ni ningún clip).
@@ -240,25 +262,6 @@ Los siguientes límites se aplican a la sincronización de reloj MIDI en esta ve
 \section{Recorte, fundido de entrada/salida y fundido cruzado de clips de audio}
 
 La gestión de asignaciones de MIDI Learn (vincular un CC al volumen o al panorama de la pista seleccionada) tiene solo el acceso del diálogo de ajustes de la GUI descrito en esta subsección; MCP, la CLI y los atajos de teclado no ofrecen ese acceso. La curva de asignación y las reglas de accionamiento están en el capítulo 11.
-
-\subsection{Cómo leer la banda de secciones}
-
-Sobre el arreglo y justo encima de la regla corre la banda de secciones (18 píxeles de
-alto): solo dibuja secciones de forma, nunca audio. Por cada sección registrada en el
-proyecto, un bloque coloreado cubre su rango de ticks, teñido con el color que el
-proyecto guarda para ella, y el nombre se compone a 11 píxeles dentro del bloque; un
-nombre que no cabe se recorta con puntos suspensivos en lugar de invadir la sección
-vecina. La banda se desplaza horizontalmente con el arreglo, compartiendo la posición de
-desplazamiento de la regla y de la rejilla.
-
-El texto del nombre de sección usa siempre \texttt{Tokens.ink-1}; a diferencia del texto de los clips, no se deriva por contraste contra el fondo. Todo el fondo de la tarjeta es el color de la sección, así que un color de sección claro puede dejar el nombre con poco contraste: tenlo en cuenta al elegir colores. Las secciones nuevas siempre carecen de color: las creadas por \texttt{yeban\_propose\_section} o importadas desde MIDI FF06 no llevan color y todas muestran el mismo gris azulado oscuro de reserva \texttt{\#2C3A63}; coloréalas después una a una con \texttt{setSection}. La paleta de seis colores solo colorea automáticamente las pistas de parte, nunca las secciones.
-
-Cuando el proyecto no tiene ninguna sección, la altura de la banda es 0 y la disposición
-del arreglo es exactamente la misma que sin ella. La banda es solo una marca: no cambia
-nada en reproducción, grabación ni ajuste, y una toma sigue cayendo según el intervalo de
-punch y la pista seleccionada (véase la subsección anterior).
-
-Las secciones tienen exactamente dos formas de escritura: \texttt{setSection} y \texttt{removeSection}. Con \texttt{create=true} en su carga, \texttt{setSection} crea una sección nueva, y una identidad que colisiona con una sección existente se rechaza; sin \texttt{create} fusiona clave a clave sobre \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color}, cambiando solo las claves dadas, y \texttt{color} con \texttt{null} borra la marca de color --- renombrar y mover los límites van por esta vía de parche. \texttt{removeSection} elimina una sección direccionada por \texttt{sectionId} o por \texttt{sectionName}, exactamente uno de los dos; dar ambos se rechaza. Un rango de sección solo se valida para que el tick final sea mayor que el inicial: los límites pueden caer en cualquier tick, no necesitan alinearse a compases, y las secciones pueden solaparse o dejar huecos; donde se solapan se dibujan apiladas en orden de identidad de sección, las posteriores sobre las anteriores.
 
 \subsection{Importar y colocar}
 

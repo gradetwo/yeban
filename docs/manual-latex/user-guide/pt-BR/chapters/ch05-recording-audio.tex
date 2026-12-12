@@ -44,7 +44,7 @@ no painel de gravação nem em Configurações $\to$ Áudio...; ajuste o ganho n
 da faixa de canal (o parâmetro \texttt{input\_gain\_db} do primeiro dispositivo da faixa que o expõe; ele não fica no início da cadeia de inserts — o estágio de atraso de amostragem vem antes). Isto só vale se a faixa tiver um dispositivo Channel Strip: o ganho de entrada é o parâmetro \texttt{input\_gain\_db} desse dispositivo; sem ele, a entrada trim mostra «—» e não pode ser ajustada — o host recusa a escrita com um aviso explícito.
 
 \paragraph{Sobre a monitoração de entrada: o motor tem caminho, e a barra de monitoração tem um interruptor}
-O motor de fato tem um caminho de monitoração de entrada: o tap só empurra quadros quando «monitoração ligada + armado + dispositivo presente», mistura-os no estágio de monitoração (DIM / MONO / SIDE e o trim de bus atuam sobre eles) e a renderização offline pula o bloco inteiro com \texttt{monitor\_bypass}, então o som monitorado \textbf{nunca entra na exportação}. O interruptor da barra de monitoração de entrada está ligado: \texttt{wire\_input\_monitor} (\texttt{host/tracks\_mixer.rs}) delega a \texttt{toggle\_input\_monitor} (\texttt{host/tracks\_mixer.rs}), escritor único, que escreve \texttt{EngineHost::set\_input\_monitor\_enabled} (\texttt{engine\_host.rs}), e o armado deriva das faixas armadas (\texttt{host/tracks\_mixer.rs}); o interruptor vem desligado por padrão. Ligá-lo abre o caminho audível: com a monitoração ligada, a faixa armada e o dispositivo presente, a entrada é ouvida pelo bus de monitoração. Para confirmar que a entrada tem sinal, observe o medidor de nível residente da barra de monitoração (ele continua funcionando mesmo com o painel fechado) ou use o medidor de nível de entrada em Configurações $\to$ Áudio: ele \textbf{só mede, não soa}, e existe apenas enquanto o painel está aberto (ao fechar não há monitoração em segundo plano; o fluxo de entrada temporário é desmontado).
+O motor de fato tem um caminho de monitoração de entrada: o tap só empurra quadros quando «monitoração ligada + armado + dispositivo presente», mistura-os no estágio de monitoração (DIM / MONO / SIDE e o trim de bus atuam sobre eles) e a renderização offline pula o bloco inteiro com \texttt{monitor\_bypass}, então o som monitorado \textbf{nunca entra na exportação}. O interruptor da barra de monitoração de entrada está ligado e vem desligado por padrão; o estado de armado deriva das faixas de áudio armadas (qualquer faixa armada conta) — não é o interruptor que segue as faixas. Ligá-lo ativa a sonda residente e seu medidor de nível; com uma faixa armada e o dispositivo presente, a entrada é ouvida pelo bus de monitoração, e sem nenhuma faixa armada só se vê o nível e não se ouve a entrada. Para confirmar que a entrada tem sinal, observe o medidor de nível residente da barra de monitoração (ele continua funcionando mesmo com o painel fechado) ou use o medidor de nível de entrada em Configurações $\to$ Áudio: ele \textbf{só mede, não soa}, e existe apenas enquanto o painel está aberto (ao fechar não há monitoração em segundo plano; o fluxo de entrada temporário é desmontado).
 
 \paragraph{Os quatro estados de monitoramento e o ganho de monitoramento}
 O estado de monitoramento é derivado do interruptor, do armado e do dispositivo, e tem quatro valores: \texttt{Disabled} (interruptor desligado; o monitoramento não existe e o fluxo de entrada não é aberto para ele); \texttt{Idle} (interruptor ligado, mas nenhuma faixa de áudio armada; a tomada está em silêncio, esperando o armado); \texttt{Active} (interruptor ligado, armado, dispositivo presente; a tomada soa); \texttt{DeviceLost} (dispositivo perdido; a tomada drena silêncio e o estado é exibido de forma chamativa, com prioridade sobre os outros três). Distinga os dois tipos de «sem som»: \texttt{Idle} significa ligado, mas não armado --- arme uma faixa de áudio e ele soa; \texttt{DeviceLost} significa que o dispositivo sumiu e precisa ser restaurado primeiro. O ganho de monitoramento é um ganho linear, por padrão $1.0$ (unity: nem amplificação nem atenuação).
@@ -60,6 +60,9 @@ automaticamente ao abrir o painel, então confirme o sinal no medidor ao vivo
 do painel.
 
 A monitoração tem quatro estados, mostrados como texto na área de monitoração da barra de transporte: desligada (interruptor fechado), aguardando uma pista armada (ligada, mas sem nenhuma pista de áudio armada), monitorando (ligada, ao menos uma pista armada, dispositivo presente) e dispositivo perdido (a entrada sumiu e a derivação fica muda). O armamento é agregado: basta uma pista de áudio armada, porque a monitoração é uma única derivação e não uma monitoração por pista. O ganho de monitoração é fixo em unity (1.0) e a interface não oferece controle algum: \texttt{set\_input\_monitor\_gain} não tem nenhum chamador no repositório. O interruptor não é salvo com o projeto nem nas configurações: feche e reabra o aplicativo e a monitoração volta ao padrão, desligada.
+
+\paragraph{Taxa de amostragem do dispositivo, tom de teste e atualizar dispositivos}
+O painel Configurações $\to$ Áudio... também tem um seletor de taxa de amostragem do lado do dispositivo: a primeira entrada, «Seguir o projeto (taxa do projeto Hz)», é o padrão, e as demais listam apenas a interseção das taxas que o dispositivo suporta com as cinco taxas do projeto. Uma substituição escolhida fica guardada nas configurações globais e persiste entre projetos até selecionar «Seguir o projeto» de novo; ela muda só a taxa pedida ao dispositivo, nunca a taxa do projeto. A leitura mostra «Projeto X Hz · Dispositivo Y Hz» lado a lado; se diferirem, o painel avisa claramente que as taxas não coincidem e que há conversão em tempo real, e a reprodução não para por isso. Sem dispositivo de saída, ou com uma só taxa suportada, o seletor fica vazio e diz que não dá para trocar. No mesmo painel, «Reproduzir tom de teste» toca 1 kHz a $-12$ dBFS por cerca de 1 segundo no dispositivo de saída escolhido, com a linha de status mostrando a reprodução; «Atualizar dispositivos» reenumera os dispositivos de entrada e saída e corrige os seletores — depois de conectar ou desconectar um dispositivo, atualize primeiro e escolha depois.
 
 \subsection{Onde as gravações vão parar}
 
@@ -153,6 +156,24 @@ Alternar o metrônomo são três passos: parar o transporte, recarregar o projet
 
 O \texttt{setTransportConfig} do MCP aceita apenas quatro chaves (\texttt{kind}, \texttt{metronome}, \texttt{countInBars}, \texttt{launchQuantization}) e não tem campo de volume: enviar uma chave de volume recusa a operação inteira (\texttt{unknownTransportConfigField}, que devolve o conjunto aceito), e o volume do metrônomo é sempre o padrão 100 --- ou seja, uma chamada de \texttt{setTransportConfig} devolve a 100 o volume que o usuário tinha ajustado. \texttt{countInBars} aceita qualquer inteiro 0--255 e o grava como veio no projeto, sem limite de 0--2; o botão de contagem de entrada da interface só alterna 0 → 1 → 2 → 0, então valores de 3 em diante só entram no projeto via MCP, e tanto o salvamento quanto a gravação usam o valor gravado. Nenhum dos dois comportamentos mudou nesta versão.
 
+\subsection{Como ler a faixa de seções}
+
+Acima do arranjo e logo acima da régua corre a faixa de seções (18 pixels de altura):
+ela desenha apenas seções de forma, nunca áudio. Para cada seção registrada no projeto,
+um bloco colorido cobre o seu intervalo de ticks, tingido com a cor que o projeto
+guarda para ela, e o nome é composto em 11 pixels dentro do bloco; um nome que não cabe é
+truncado com reticências em vez de invadir a seção vizinha. A faixa rola horizontalmente
+com o arranjo, compartilhando a posição de rolagem da régua e da grade.
+
+O texto do nome da seção usa sempre \texttt{Tokens.ink-1}; ao contrário do texto dos clips, não é derivado por contraste contra o fundo. Todo o fundo do cartão é a cor da seção, então uma cor de seção clara pode deixar o nome com pouco contraste: tenha isso em mente ao escolher cores. Seções novas são sempre sem cor: as criadas por \texttt{yeban\_propose\_section} ou importadas de MIDI FF06 não carregam cor e todas mostram o mesmo azul-cinza escuro de reserva \texttt{\#2C3A63}; colore-as depois uma a uma com \texttt{setSection}. A paleta de seis cores só colore automaticamente as faixas de parte, nunca as seções.
+
+Quando o projeto não tem nenhuma seção, a altura da faixa é 0 e o layout do arranjo é
+exatamente o mesmo de quando ela não existe. A faixa é só uma marcação: não muda nada em
+reprodução, gravação ou encaixe, e uma tomada continua caindo conforme o intervalo de
+punch e a faixa selecionada (ver a subseção anterior).
+
+As seções têm exatamente duas formas de escrita: \texttt{setSection} e \texttt{removeSection}. Com \texttt{create=true} na carga, \texttt{setSection} cria uma nova seção, e uma identidade que colide com uma seção existente é rejeitada; sem \texttt{create}, ela mescla chave a chave sobre \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color}, mudando só as chaves dadas, e \texttt{color} com \texttt{null} apaga a marca de cor --- renomear e mover limites passam por esse caminho de patch. \texttt{removeSection} exclui uma seção endereçada por \texttt{sectionId} ou por \texttt{sectionName}, exatamente um dos dois; dar os dois é rejeitado. Um intervalo de seção só é validado para o tick final ser maior que o inicial: os limites podem cair em qualquer tick, sem alinhamento a compassos, e as seções podem se sobrepor ou deixar vazios; onde se sobrepõem, são desenhadas empilhadas na ordem de identidade das seções, as posteriores cobrindo as anteriores.
+
 \subsection{Entrada MIDI por hardware}
 
 Entrada gráfica: Configurações $\to$ Entrada MIDI... abre a caixa «Configurações de entrada MIDI», onde é possível atualizar e escolher uma porta de entrada MIDI física. Escolher uma porta a conecta imediatamente; o nome do dispositivo é lembrado e restaurado na próxima inicialização. «Desativar entrada MIDI» desconecta. Durante a conexão, os eventos chegam ao motor assim que aparecem e podem ser ouvidos diretamente. O botão «Entrada MIDI (hardware)» da barra de módulos faz uma captura separada de 3 segundos por padrão, duração configurável com a variável de ambiente \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} (até 600 segundos), e escreve as notas emparelhadas na primeira trilha que não é o bus principal e contém um clip MIDI. Sem essa trilha, a captura falha e explica o motivo.
@@ -237,24 +258,6 @@ Os limites a seguir valem para a sincronização de clock MIDI nesta versão; el
 \section{Corte, fade-in/fade-out e crossfade de clips de áudio}
 
 A gestão de mapeamentos do MIDI Learn (vincular um CC ao volume ou ao panorama da faixa selecionada) tem apenas o acesso pela caixa de diálogo de ajustes da GUI descrito nesta subseção; MCP, a CLI e os atalhos de teclado não oferecem esse acesso. A curva de mapeamento e as regras de acionamento estão no capítulo 11.
-
-\subsection{Como ler a faixa de seções}
-
-Acima do arranjo e logo acima da régua corre a faixa de seções (18 pixels de altura):
-ela desenha apenas seções de forma, nunca áudio. Para cada seção registrada no projeto,
-um bloco colorido cobre o seu intervalo de ticks, tingido com a cor que o projeto
-guarda para ela, e o nome é composto em 11 pixels dentro do bloco; um nome que não cabe é
-truncado com reticências em vez de invadir a seção vizinha. A faixa rola horizontalmente
-com o arranjo, compartilhando a posição de rolagem da régua e da grade.
-
-O texto do nome da seção usa sempre \texttt{Tokens.ink-1}; ao contrário do texto dos clips, não é derivado por contraste contra o fundo. Todo o fundo do cartão é a cor da seção, então uma cor de seção clara pode deixar o nome com pouco contraste: tenha isso em mente ao escolher cores. Seções novas são sempre sem cor: as criadas por \texttt{yeban\_propose\_section} ou importadas de MIDI FF06 não carregam cor e todas mostram o mesmo azul-cinza escuro de reserva \texttt{\#2C3A63}; colore-as depois uma a uma com \texttt{setSection}. A paleta de seis cores só colore automaticamente as faixas de parte, nunca as seções.
-
-Quando o projeto não tem nenhuma seção, a altura da faixa é 0 e o layout do arranjo é
-exatamente o mesmo de quando ela não existe. A faixa é só uma marcação: não muda nada em
-reprodução, gravação ou encaixe, e uma tomada continua caindo conforme o intervalo de
-punch e a faixa selecionada (ver a subseção anterior).
-
-As seções têm exatamente duas formas de escrita: \texttt{setSection} e \texttt{removeSection}. Com \texttt{create=true} na carga, \texttt{setSection} cria uma nova seção, e uma identidade que colide com uma seção existente é rejeitada; sem \texttt{create}, ela mescla chave a chave sobre \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color}, mudando só as chaves dadas, e \texttt{color} com \texttt{null} apaga a marca de cor --- renomear e mover limites passam por esse caminho de patch. \texttt{removeSection} exclui uma seção endereçada por \texttt{sectionId} ou por \texttt{sectionName}, exatamente um dos dois; dar os dois é rejeitado. Um intervalo de seção só é validado para o tick final ser maior que o inicial: os limites podem cair em qualquer tick, sem alinhamento a compassos, e as seções podem se sobrepor ou deixar vazios; onde se sobrepõem, são desenhadas empilhadas na ordem de identidade das seções, as posteriores cobrindo as anteriores.
 
 \subsection{Importar e colocar}
 

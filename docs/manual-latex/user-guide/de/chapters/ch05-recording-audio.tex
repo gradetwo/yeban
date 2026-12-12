@@ -45,7 +45,7 @@ Eingangsgain des Kanalzugs ein (der Parameter \texttt{input\_gain\_db} des erste
 Eingangsgain des Kanalzugs ein (erste Stufe der Insert-Kette). Dieser Regler existiert nur, wenn die Spur ein Channel-Strip-Gerät hat; ohne ein solches Gerät gibt es keinen Eingangsgain-Regler.
 
 \paragraph{Zum Eingangsmonitoring: Der Motor hat einen Pfad, und die Monitoring-Leiste hat einen Schalter}
-Der Motor enthält tatsächlich einen Eingangs-Monitoring-Pfad: Der Abgriff schiebt nur bei „Monitoring an + scharf + Gerät vorhanden“ Frames ein, mischt sie in die Monitoring-Stufe (DIM / MONO / SIDE und Bus-Trim wirken darauf) und das Offline-Rendern überspringt den ganzen Block über \texttt{monitor\_bypass} — überwachter Klang \textbf{landet also nie im Export}. Der Schalter auf der Eingangs-Monitoring-Leiste ist verdrahtet, steht standardmäßig aus und übernimmt den Arm-Zustand aus den scharfgeschalteten Spuren. Ihn einzuschalten aktiviert die residente Sonde und das Pegelmeter — ob der Eingang tatsächlich über die Lautsprecher zu hören ist, hängt weiterhin vom Eingangsbus der Engine und dem Monitor-Routing ab. Ob am Eingang ein Signal anliegt, zeigt das residente Pegelmeter der Monitoring-Leiste (es läuft auch bei geschlossenem Fenster weiter) oder das Eingangspegelmeter unter Einstellungen $\to$ Audio: Es \textbf{misst nur und klingt nicht} und existiert nur, solange das Fenster offen ist (danach gibt es kein Hintergrund-Monitoring, der temporäre Eingangsstream wird abgebaut).
+Der Motor enthält tatsächlich einen Eingangs-Monitoring-Pfad: Der Abgriff schiebt nur bei „Monitoring an + scharf + Gerät vorhanden“ Frames ein, mischt sie in die Monitoring-Stufe (DIM / MONO / SIDE und Bus-Trim wirken darauf) und das Offline-Rendern überspringt den ganzen Block über \texttt{monitor\_bypass} — überwachter Klang \textbf{landet also nie im Export}. Der Schalter auf der Eingangs-Monitoring-Leiste ist verdrahtet und steht standardmäßig aus; der Arm-Zustand wird aus den scharfgeschalteten Audiospuren abgeleitet (jede scharfe Spur zählt) — der Schalter selbst folgt den Spuren nicht. Ihn einzuschalten aktiviert die residente Sonde und das Pegelmeter; ist eine Spur scharf und das Gerät vorhanden, ist der Eingang über den Monitor-Bus hörbar, ohne scharfe Spur sieht man nur den Pegel und hört keinen Eingang. Ob am Eingang ein Signal anliegt, zeigt das residente Pegelmeter der Monitoring-Leiste (es läuft auch bei geschlossenem Fenster weiter) oder das Eingangspegelmeter unter Einstellungen $\to$ Audio: Es \textbf{misst nur und klingt nicht} und existiert nur, solange das Fenster offen ist (danach gibt es kein Hintergrund-Monitoring, der temporäre Eingangsstream wird abgebaut).
 
 \paragraph{Die vier Monitorzustände und die Monitorverstärkung}
 Der Monitorzustand wird aus Schalter, Scharfschaltung und Gerät abgeleitet und hat vier Werte: \texttt{Disabled} (Schalter aus; Monitoring existiert nicht, und der Eingangsstrom wird dafür nicht geöffnet); \texttt{Idle} (Schalter an, aber keine Audiospur scharf; der Abgriff ist stumm und wartet aufs Scharfschalten); \texttt{Active} (Schalter an, scharf, Gerät vorhanden; der Abgriff klingt); \texttt{DeviceLost} (Gerät verloren; der Abgriff entleert Stille, und der Zustand wird laut angezeigt, mit Vorrang vor den anderen drei). Halten Sie die beiden Arten von „kein Ton“ auseinander: \texttt{Idle} heißt an, aber nicht scharf --- eine Audiospur scharf schalten, dann klingt es; \texttt{DeviceLost} heißt, das Gerät ist weg und muss erst wiederhergestellt werden. Die Monitorverstärkung ist eine lineare Verstärkung mit Standardwert $1.0$ (Unity: weder Anhebung noch Absenkung).
@@ -61,6 +61,9 @@ eigenen Eingangstest-Knopf: Der Test läuft beim Öffnen des Dialogs
 automatisch; prüfen Sie ein Signal am Live-Meter des Dialogs.
 
 Das Monitoring kennt vier Zustände, die als Text im Monitoring-Bereich der Transportleiste stehen: nicht aktiviert (Schalter aus), wartet auf eine scharfe Spur (an, aber keine Audio-Spur scharf), Monitoring (an, mindestens eine scharfe Spur, Gerät vorhanden) und Gerät verloren (der Eingang ist weg, der Abgriff wird stumm). Die Scharfschaltung ist aggregiert: eine einzige scharfe Audio-Spur genügt, denn das Monitoring ist ein einziger Abgriff, kein Monitoring pro Spur. Die Monitoring-Verstärkung ist fest auf eins (1.0) und in der Oberfläche nicht einstellbar --- der Host-Einstieg \texttt{set\_input\_monitor\_gain} hat im gesamten Repository keinen Aufrufer. Der Schalter wird weder mit dem Projekt gespeichert noch in den Einstellungen abgelegt: beenden und neu starten, und das Monitoring ist wieder standardmäßig aus.
+
+\paragraph{Geräteseitige Abtastrate, Testton und Geräte aktualisieren}
+Das Fenster Einstellungen $\to$ Audio... hat außerdem eine geräteseitige Abtastraten-Auswahl: Der erste Eintrag „Projekt folgen (Projektrate Hz)“ ist der Standard, die übrigen listen nur die Schnittmenge der vom Gerät unterstützten Raten mit den fünf Projektraten. Eine gewählte Überschreibung wird in den globalen Einstellungen gespeichert und bleibt projektübergreifend bestehen, bis wieder „Projekt folgen“ gewählt wird; sie ändert nur die vom Gerät angeforderte Rate, nie die Projektrate. Die Anzeige zeigt „Projekt X Hz · Gerät Y Hz“ nebeneinander; unterscheiden sich beide, meldet das Fenster laut, dass die Abtastraten abweichen und eine Echtzeit-Konvertierung läuft, und die Wiedergabe hält deswegen nicht an. Ohne Ausgabegerät oder mit nur einer unterstützten Rate ist die Auswahl leer und sagt, dass Umschalten nicht möglich ist. Im selben Fenster spielt „Testton abspielen“ 1 kHz bei $-12$ dBFS für etwa 1 Sekunde auf dem gewählten Ausgabegerät, die Statuszeile zeigt die Wiedergabe; „Geräte aktualisieren“ zählt Eingangs- und Ausgabegeräte neu auf und korrigiert die Auswahlen — nach dem An- oder Abstecken erst aktualisieren, dann wählen.
 
 \subsection{Wo Aufnahmen landen}
 
@@ -152,6 +155,25 @@ Das Umschalten des Metronoms läuft in drei Schritten: Transport anhalten, Proje
 
 MCP-\texttt{setTransportConfig} akzeptiert nur vier Schlüssel (\texttt{kind}, \texttt{metronome}, \texttt{countInBars}, \texttt{launchQuantization}) und hat kein Lautstärkefeld: Ein Lautstärkeschlüssel lässt den ganzen Aufruf scheitern (\texttt{unknownTransportConfigField}, das die unterstützte Menge auflistet), und die Metronom-Lautstärke ist immer der Vorgabewert 100 --- ein \texttt{setTransportConfig} setzt eine vom Nutzer eingestellte Lautstärke also auf 100 zurück. \texttt{countInBars} nimmt jede ganze Zahl 0--255 und schreibt sie unverändert ins Projekt, ohne Begrenzung auf 0--2; die Count-in-Taste der Oberfläche schaltet nur 0 → 1 → 2 → 0, Werte ab 3 gelangen also nur über MCP ins Projekt, und Speichern wie Aufnahme verwenden den geschriebenen Wert. Beide Verhalten sind in dieser Version unverändert.
 
+\subsection{Die Abschnittsleiste lesen}
+
+Über dem Arrangement und direkt über dem Lineal verläuft die Abschnittsleiste (18 Pixel
+hoch): Sie zeichnet nur Formabschnitte, niemals Audio. Für jeden im Projekt eingetragenen
+Abschnitt deckt ein farbiger Block seinen Tick-Bereich ab, eingefärbt mit der im Projekt
+gespeicherten Farbe, und der Name steht in 11-Pixel-Schrift im Block; ein zu langer Name
+wird mit Auslassungspunkten gekürzt, statt in den Nachbarabschnitt zu laufen. Die Leiste
+scrollt horizontal mit dem Arrangement und teilt sich die Scrollposition mit Lineal und
+Raster.
+
+Der Text des Abschnittsnamens verwendet immer \texttt{Tokens.ink-1}; anders als Clip-Text wird er nicht per Kontrast zum Hintergrund abgeleitet. Der gesamte Kartenhintergrund ist die Abschnittsfarbe, eine helle Abschnittsfarbe kann den Namen also kontrastarm machen---behalten Sie das bei der Farbwahl im Blick. Neue Abschnitte sind immer farblos: von \texttt{yeban\_propose\_section} erstellte oder aus MIDI FF06 importierte Abschnitte tragen keine Farbe und zeigen alle dasselbe dunkle Blaugrau \texttt{\#2C3A63} als Rückfall; färben Sie sie danach einzeln mit \texttt{setSection}. Die Sechs-Farben-Palette färbt automatisch nur Part-Spuren, nie Abschnitte.
+
+Enthält das Projekt keinen einzigen Abschnitt, ist die Höhe der Leiste 0 und das Layout
+des Arrangements ist genau dasselbe wie ohne sie. Die Leiste ist nur eine Markierung: Sie
+ändert nichts an Wiedergabe, Aufnahme oder Einrasten, und eine Aufnahme landet weiterhin
+nach Punch-Intervall und ausgewählter Spur (siehe vorigen Unterabschnitt).
+
+Abschnitte haben genau zwei Schreibformen: \texttt{setSection} und \texttt{removeSection}. Mit \texttt{create=true} in der Nutzlast legt \texttt{setSection} einen neuen Abschnitt an, und eine Identität, die mit einem vorhandenen Abschnitt kollidiert, wird abgelehnt; ohne \texttt{create} führt es schlüsselweise über \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color} zusammen und ändert nur die angegebenen Schlüssel, wobei \texttt{color} mit \texttt{null} die Farbmarkierung löscht --- Umbenennen und Grenzverschieben laufen beide über diesen Patch-Weg. \texttt{removeSection} löscht einen Abschnitt, adressiert über \texttt{sectionId} oder über \texttt{sectionName}, genau eines von beiden; beide zusammen werden abgelehnt. Ein Abschnittsbereich wird nur darauf geprüft, dass der End-Tick größer als der Start-Tick ist: Die Grenzen dürfen auf beliebigen Ticks liegen, müssen nicht an Takten ausgerichtet sein, und Abschnitte dürfen sich überlappen oder Lücken lassen; wo sie sich überlappen, werden sie in der Reihenfolge ihrer Identität übereinander gezeichnet, spätere über früheren.
+
 \subsection{Hardware-MIDI-Eingang}
 
 GUI-Einstieg: Einstellungen $\to$ MIDI-Eingang... öffnet den Dialog „MIDI-Eingangseinstellungen“, in dem man einen physikalischen MIDI-Eingangsport aktualisieren und auswählen kann. Einen Port auszuwählen verbindet ihn sofort; der Gerätename wird gemerkt und beim nächsten Start wiederhergestellt. „MIDI-Eingang aus“ trennt die Verbindung. Während der Verbindung werden Ereignisse bei ihrem Eintreffen an die Engine gesendet und sind direkt hörbar. Die Schaltfläche „MIDI-Eingang (Hardware)“ in der Modulleiste führt eine separate 3-Sekunden-Aufnahme durch (Dauer per Umgebungsvariable \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} einstellbar, bis zu 600 Sekunden) und schreibt die gepaarten Noten auf die erste Spur, die kein Master-Bus ist und eine MIDI-Clip-Platzierung hat; gibt es keine solche Spur, wird die Aufnahme lautstark abgelehnt (es wird weder eine Spur noch ein Clip automatisch angelegt).
@@ -237,25 +259,6 @@ Die folgenden Grenzen gelten für die MIDI-Clock-Synchronisation in dieser Versi
 \section{Audioclip kürzen, Ein-/Ausblenden und Überblenden}
 
 Die Zuordnungsverwaltung von MIDI Learn (einen CC an Lautstärke oder Panorama der ausgewählten Spur binden) hat nur den in diesem Abschnitt beschriebenen Zugang über den GUI-Einstellungsdialog; MCP, CLI und Tastaturkürzel bieten diesen Zugang nicht. Zuordnungskurve und Ansteuerungsregeln stehen in Kapitel 11.
-
-\subsection{Die Abschnittsleiste lesen}
-
-Über dem Arrangement und direkt über dem Lineal verläuft die Abschnittsleiste (18 Pixel
-hoch): Sie zeichnet nur Formabschnitte, niemals Audio. Für jeden im Projekt eingetragenen
-Abschnitt deckt ein farbiger Block seinen Tick-Bereich ab, eingefärbt mit der im Projekt
-gespeicherten Farbe, und der Name steht in 11-Pixel-Schrift im Block; ein zu langer Name
-wird mit Auslassungspunkten gekürzt, statt in den Nachbarabschnitt zu laufen. Die Leiste
-scrollt horizontal mit dem Arrangement und teilt sich die Scrollposition mit Lineal und
-Raster.
-
-Der Text des Abschnittsnamens verwendet immer \texttt{Tokens.ink-1}; anders als Clip-Text wird er nicht per Kontrast zum Hintergrund abgeleitet. Der gesamte Kartenhintergrund ist die Abschnittsfarbe, eine helle Abschnittsfarbe kann den Namen also kontrastarm machen---behalten Sie das bei der Farbwahl im Blick. Neue Abschnitte sind immer farblos: von \texttt{yeban\_propose\_section} erstellte oder aus MIDI FF06 importierte Abschnitte tragen keine Farbe und zeigen alle dasselbe dunkle Blaugrau \texttt{\#2C3A63} als Rückfall; färben Sie sie danach einzeln mit \texttt{setSection}. Die Sechs-Farben-Palette färbt automatisch nur Part-Spuren, nie Abschnitte.
-
-Enthält das Projekt keinen einzigen Abschnitt, ist die Höhe der Leiste 0 und das Layout
-des Arrangements ist genau dasselbe wie ohne sie. Die Leiste ist nur eine Markierung: Sie
-ändert nichts an Wiedergabe, Aufnahme oder Einrasten, und eine Aufnahme landet weiterhin
-nach Punch-Intervall und ausgewählter Spur (siehe vorigen Unterabschnitt).
-
-Abschnitte haben genau zwei Schreibformen: \texttt{setSection} und \texttt{removeSection}. Mit \texttt{create=true} in der Nutzlast legt \texttt{setSection} einen neuen Abschnitt an, und eine Identität, die mit einem vorhandenen Abschnitt kollidiert, wird abgelehnt; ohne \texttt{create} führt es schlüsselweise über \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color} zusammen und ändert nur die angegebenen Schlüssel, wobei \texttt{color} mit \texttt{null} die Farbmarkierung löscht --- Umbenennen und Grenzverschieben laufen beide über diesen Patch-Weg. \texttt{removeSection} löscht einen Abschnitt, adressiert über \texttt{sectionId} oder über \texttt{sectionName}, genau eines von beiden; beide zusammen werden abgelehnt. Ein Abschnittsbereich wird nur darauf geprüft, dass der End-Tick größer als der Start-Tick ist: Die Grenzen dürfen auf beliebigen Ticks liegen, müssen nicht an Takten ausgerichtet sein, und Abschnitte dürfen sich überlappen oder Lücken lassen; wo sie sich überlappen, werden sie in der Reihenfolge ihrer Identität übereinander gezeichnet, spätere über früheren.
 
 \subsection{Importieren und platzieren}
 
