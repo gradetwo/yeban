@@ -9196,16 +9196,6 @@ mod transport_config_tests {
         for count_in_bars in 0..=MAX_COUNT_IN_BARS {
             let ops = parse_ops(&payload(u64::from(count_in_bars))).expect("域内必须通过");
             assert_eq!(ops.len(), 1);
-
-mod quantize_clip_swing_tests {
-    use super::{NoteOp, parse_ops};
-    use serde_json::json;
-
-    fn swing_of(value: serde_json::Value) -> Result<u16, String> {
-        let ops = parse_ops(&value).map_err(|fault| format!("{fault:?}"))?;
-        match &ops[0] {
-            NoteOp::QuantizeClip { swing_permille, .. } => Ok(*swing_permille),
-            other => Err(format!("unexpected op: {other:?}")),
         }
     }
 
@@ -9219,11 +9209,6 @@ mod quantize_clip_swing_tests {
         assert!(
             message.contains("0..=2"),
             "错误信息必须报出允许范围, 实际: {message}"
-
-    fn swing_defaults_to_straight() {
-        assert_eq!(
-            swing_of(json!([{"kind": "quantizeClip", "gridTicks": 240}])),
-            Ok(0)
         );
     }
 
@@ -9306,7 +9291,31 @@ mod hex_color_write_tests {
             "color": "#2C3A63",
         }]);
         assert!(parse_ops(&ops).is_ok());
+    }
+}
 
+#[cfg(test)]
+mod quantize_clip_swing_tests {
+    use super::{NoteOp, parse_ops};
+    use serde_json::json;
+
+    fn swing_of(value: serde_json::Value) -> Result<u16, String> {
+        let ops = parse_ops(&value).map_err(|fault| format!("{fault:?}"))?;
+        match &ops[0] {
+            NoteOp::QuantizeClip { swing_permille, .. } => Ok(*swing_permille),
+            other => Err(format!("unexpected op: {other:?}")),
+        }
+    }
+
+    #[test]
+    fn swing_defaults_to_straight() {
+        assert_eq!(
+            swing_of(json!([{"kind": "quantizeClip", "gridTicks": 240}])),
+            Ok(0)
+        );
+    }
+
+    #[test]
     fn swing_explicit_value_parses() {
         assert_eq!(
             swing_of(json!([{"kind": "quantizeClip", "gridTicks": 240, "swingPermille": 1000}])),
