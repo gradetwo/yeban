@@ -648,19 +648,19 @@ pub(super) fn arrangement_scroll_viewport_px(ui: &MainWindow) -> f32 {
 }
 
 /// 用**给定的**横向偏移重投影（全量重投影入口）。
+///
+/// ⚠ 这里必须是 [`ProjectionDirtyDomains::ALL`]，不能挑子集：本入口服务于「任意一次提交
+/// 之后重投影」，而提交可能增删轨道与器件（鼓机生成就是 `Op::AddTrack` + 片段）。曾经只
+/// 传 `TIMELINE_AUTOMATION | SESSION_CLIPS`，导致鼓机生成后编曲区仍 0 轨、混音台缺新条，
+/// 数据里却已有新轨（ISS-MXJDVLQS-6FD30E）。视图本身已经是全量重建，省下的域更新远小于
+/// 视图构造的成本，挑子集只会让界面与数据分叉。
 pub(super) fn reproject_with_scroll(ui: &MainWindow, port: &UndoPort, next: f32) {
     let view = some_or_return!(
         port.with_project(|project| project_with_view_state(project, ui).ok())
             .flatten()
     );
     let width = slint::ComponentHandle::window(ui).size().width as f32;
-    apply_view_domains(
-        ui,
-        &view,
-        width,
-        next.max(0.0),
-        ProjectionDirtyDomains::TIMELINE_AUTOMATION.union(ProjectionDirtyDomains::SESSION_CLIPS),
-    );
+    apply_view_domains(ui, &view, width, next.max(0.0), ProjectionDirtyDomains::ALL);
 }
 
 /// 「现在重投影一次」的唯一入口（波形峰值缓存就绪后由心跳调用）。
