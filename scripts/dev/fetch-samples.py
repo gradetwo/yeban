@@ -73,7 +73,17 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 MANIFEST = REPO / "assets" / "samples" / "manifest.json"
 LIBRARY_PREFIX = "assets/samples/"
 # 真实上游的归档端点（`#201`: 每个 instrument 只发这一次请求）。
-GITHUB_MIRROR = "https://github.com"
+# 网络到 github.com 不通时，可用 `YEBAN_GITHUB_MIRROR` 指到同形状镜像。
+GITHUB_MIRROR_EXPLICIT = "YEBAN_GITHUB_MIRROR" in os.environ
+GITHUB_MIRROR = os.environ.get("YEBAN_GITHUB_MIRROR", "https://github.com").rstrip("/")
+# 默认端点连接失败时的一次性镜像回退（用户显式指定镜像时不回退，避免覆盖其选择）。
+GITHUB_MIRROR_FALLBACK = (
+    ""
+    if GITHUB_MIRROR_EXPLICIT
+    else os.environ.get(
+        "YEBAN_GITHUB_MIRROR_FALLBACK", "https://ghfast.top/https://github.com"
+    ).rstrip("/")
+)
 # 流式读文件/归档的块大小（只影响内存占用，不影响读数）。
 CHUNK = 1 << 20
 
@@ -405,6 +415,37 @@ def _unsafe_member(relative: str) -> bool:
     return any(part in ("..", "") for part in relative.split("/"))
 
 
+def _open_archive(url: str, timeout: int):
+    """打开归档流；默认 GitHub 端点连不上时回退一次镜像。
+
+    只对**连接类失败**回退：HTTP 404 是清单/路径问题，换镜像也一样，必须原样报出。
+    回退成功后把进程内的 `GITHUB_MIRROR` 切到镜像，后续 instrument 不再重复等超时。
+    """
+    global GITHUB_MIRROR
+    try:
+        return urllib.request.urlopen(url, timeout=timeout)  # noqa: S310 (受信坐标来自清单)
+    except urllib.error.HTTPError:
+        raise
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        if (
+            not GITHUB_MIRROR_FALLBACK
+            or GITHUB_MIRROR == GITHUB_MIRROR_FALLBACK
+            or not url.startswith(GITHUB_MIRROR + "/")
+        ):
+            raise
+        fallback_url = GITHUB_MIRROR_FALLBACK + url[len(GITHUB_MIRROR):]
+        print(
+            f"[fetch-samples] 默认端点连不上（{exc}）⇒ 回退镜像: {fallback_url}",
+            file=sys.stderr,
+        )
+        response = urllib.request.urlopen(  # noqa: S310 (受信坐标来自清单)
+            fallback_url, timeout=timeout
+        )
+        GITHUB_MIRROR = GITHUB_MIRROR_FALLBACK
+        print(f"[fetch-samples] 后续归档改用镜像: {GITHUB_MIRROR}", file=sys.stderr)
+        return response
+
+
 def _stream_archive(
     url: str,
     registered: dict[str, dict],
@@ -421,7 +462,7 @@ def _stream_archive(
     `scoped` = 本次**要处理**的项（`上游路径 -> item`，来自 `todo`）。
     """
     root = dest_root if dest_root is not None else REPO
-    with urllib.request.urlopen(url, timeout=60) as response:  # noqa: S310 (受信坐标来自清单)
+    with _open_archive(url, timeout=180) as response:
         with tarfile.open(fileobj=response, mode="r|gz") as archive:  # 流式：⛔ 不落临时 tarball
             top = None
             for member in archive:
@@ -587,6 +628,11 @@ def main() -> int:
         default="",
         help="本地源根（目录或 file:// / http:// URL）：给了就从它取字节，⛔ 不访问 GitHub（判据用）",
     )
+    parser.add_argument(
+        "--only-library",
+        default="",
+        help="只取回清单里该 instrument 的条目（可选库按需安装；缺省 = 全部）",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--archives",
@@ -615,6 +661,19 @@ def main() -> int:
     if not items:
         print("[unknown] 清单里没有条目", file=sys.stderr)
         return 2
+    if args.only_library:
+        items = [
+            item for item in items if item.get("instrument") == args.only_library
+        ]
+        if not items:
+            print(
+                f"清单里没有 instrument={args.only_library!r} 的条目",
+                file=sys.stderr,
+            )
+            return 2
+        print(
+            f"[fetch-samples] 单库过滤: {args.only_library}（{len(items)} 项）"
+        )
     dest_root = pathlib.Path(args.dest).resolve() if args.dest else None
     if dest_root is not None:
         print(f"[fetch-samples] 落点库根: {dest_root}（库布局，剥掉 {LIBRARY_PREFIX}）")

@@ -5589,3 +5589,12 @@ msgstr "Barra de desplazamiento horizontal de la cadena de dispositivos"
 
 msgid "{}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
 msgstr "{} no se aplicó: el modelo rechazó este paso y el proyecto no cambió. Vuelve a intentarlo; si sigue fallando, esta acción no está disponible ahora."
+
+msgid "{}（需下载资源包）"
+msgstr "{} (se requiere descargar el paquete de muestras)"
+
+msgid "补装原声鼓采样库（约 443 MB）"
+msgstr "Instalar la biblioteca de muestras de batería acústica (unos 443 MB)"
+
+msgid "补装采样库（443 MB）"
+msgstr "Instalar biblioteca de muestras (443 MB)"

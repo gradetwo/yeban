@@ -3,6 +3,35 @@
 #[allow(unused_imports)]
 use super::*;
 
+/// 启动一次采样库下载（全库或单库由 `options` 决定），进度经 drain 回调落界面。
+fn start_sample_library_download(
+    ui: &MainWindow,
+    weak: &slint::Weak<MainWindow>,
+    state: &SampleLibraryDownloadState,
+    options: crate::samples::DownloadOptions,
+) {
+    let cancel = some_or_return!(state.begin());
+    ui.set_sample_library_status(crate::samples::in_flight_status(&options.dest).into());
+    ui.set_sample_library_downloading(true);
+    let worker_state = state.clone();
+    let worker_weak = weak.clone();
+    std::thread::spawn(move || {
+        let ping_state = worker_state.clone();
+        let ping_weak = worker_weak.clone();
+        let mut progress = |line: String| {
+            ping_state.set_progress(line);
+            let _ = ping_weak.upgrade_in_event_loop(|ui| {
+                ui.invoke_sample_library_download_drain_requested();
+            });
+        };
+        let outcome = crate::samples::run_download_with_progress(&options, &cancel, &mut progress);
+        worker_state.finish(outcome);
+        let _ = worker_weak.upgrade_in_event_loop(|ui| {
+            ui.invoke_sample_library_download_drain_requested();
+        });
+    });
+}
+
 /// 设备机架（控制台 **Tab 3**）的**写入面** —— 任务单 `#157` 的"最小可编辑"。
 pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbeState {
     let weak = ui.as_weak();
@@ -434,28 +463,35 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
                 );
                 return;
             }
-            let options = crate::samples::DownloadOptions::for_app();
-            let cancel = some_or_return!(state.begin());
-            ui.set_sample_library_status(crate::samples::in_flight_status(&options.dest).into());
-            ui.set_sample_library_downloading(true);
-            let worker_state = state.clone();
-            let worker_weak = weak.clone();
-            std::thread::spawn(move || {
-                let ping_state = worker_state.clone();
-                let ping_weak = worker_weak.clone();
-                let mut progress = |line: String| {
-                    ping_state.set_progress(line);
-                    let _ = ping_weak.upgrade_in_event_loop(|ui| {
-                        ui.invoke_sample_library_download_drain_requested();
-                    });
-                };
-                let outcome =
-                    crate::samples::run_download_with_progress(&options, &cancel, &mut progress);
-                worker_state.finish(outcome);
-                let _ = worker_weak.upgrade_in_event_loop(|ui| {
-                    ui.invoke_sample_library_download_drain_requested();
-                });
-            });
+            start_sample_library_download(
+                &ui,
+                &weak,
+                &state,
+                crate::samples::DownloadOptions::for_app(),
+            );
+        }
+    });
+    ui.on_download_acoustic_samples({
+        let weak = weak.clone();
+        let state = sample_download.clone();
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            apply_pending_sample_library_download(&ui, &state, &port);
+            if state.is_in_flight() {
+                ui.set_sample_library_status(
+                    "采样库下载已在进行中⏳（⛔ 不并发、⛔ 不排队）".into(),
+                );
+                return;
+            }
+            start_sample_library_download(
+                &ui,
+                &weak,
+                &state,
+                crate::samples::DownloadOptions::for_library(
+                    crate::bridge::ACOUSTIC_SAMPLE_LIBRARY_ID,
+                ),
+            );
         }
     });
 

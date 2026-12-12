@@ -7293,6 +7293,9 @@ pub(super) fn apply_pending_sample_library_download(
             ui.set_sample_library_status(outcome.summary().into());
             if outcome.ok() {
                 refresh_undo_window(ui, port, true);
+                if ui.get_drum_gen_open() {
+                    ui.invoke_refresh_drum_gen_rows();
+                }
                 if ui.get_preset_library_open() {
                     ui.invoke_open_preset_library();
                 }

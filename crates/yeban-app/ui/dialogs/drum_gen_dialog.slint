@@ -24,12 +24,14 @@ export component DrumGenDialog inherits Rectangle {
         : "";
     in-out property <string> error: "";
     in-out property <string> kit-note: "";
+    in property <string> download-status: "";
 
     callback style-picked(int);
     callback loop-picked(int);
     callback apply();
     callback close();
     callback open-pattern();
+    callback download-samples();
     callback complexity-text-edited(string);
     callback intensity-text-edited(string);
     callback complexity-knob-changed(float);
@@ -43,6 +45,15 @@ export component DrumGenDialog inherits Rectangle {
         }
         root.error = "";
         root.style-picked(i);
+    }
+
+    function activate-style(i: int) {
+        if (i >= 0 && i < root.rows.length && !root.rows[i].available && root.rows[i].needs-download) {
+            root.error = root.rows[i].unavailable-reason;
+            root.download-samples();
+            return;
+        }
+        root.pick-style(i);
     }
 
     function reveal-offset(i: int) -> length {
@@ -216,14 +227,16 @@ export component DrumGenDialog inherits Rectangle {
                     border-radius: Tokens.radius-md;
                     border-width: 1px;
                     border-color: row.style-index == root.style-index ? Tokens.gold : Tokens.gold-deep;
-                    opacity: row.available ? 1 : 0.45;
+                    opacity: row.available ? 1 : (row.needs-download ? 0.8 : 0.45);
                     accessible-role: button;
                     accessible-id: "drum-gen-style-" + row.style-index;
                     accessible-label: !row.available
-                        ? @tr("{}（不可用：{}）", row.label, row.unavailable-reason)
+                        ? (row.needs-download
+                            ? @tr("{}（需下载资源包）", row.label)
+                            : @tr("{}（不可用：{}）", row.label, row.unavailable-reason))
                         : row.style-index == root.style-index ? @tr("已选：{}", row.label) : row.label;
-                    accessible-enabled: row.available;
-                    accessible-action-default => { root.pick-style(row.style-index); }
+                    accessible-enabled: row.available || row.needs-download;
+                    accessible-action-default => { root.activate-style(row.style-index); }
 
                     UiText {
                         x: 6px;
@@ -247,6 +260,17 @@ export component DrumGenDialog inherits Rectangle {
                         wrap: word-wrap;
                     }
 
+                    if row.needs-download && !row.available : UiText {
+                        x: parent.width - 18px;
+                        y: 1px;
+                        width: 12px;
+                        height: 15px;
+                        text: "↓";
+                        color: Tokens.warn-amber;
+                        font-size: Tokens.font-size-xs;
+                        horizontal-alignment: center;
+                    }
+
                     if row.available && row.style-index == root.style-index : UiText {
                         x: parent.width - 18px;
                         y: 1px;
@@ -262,7 +286,7 @@ export component DrumGenDialog inherits Rectangle {
                         mouse-cursor: MouseCursor.pointer;
                         width: parent.width;
                         height: parent.height;
-                        clicked => { root.pick-style(row.style-index); }
+                        clicked => { root.activate-style(row.style-index); }
                     }
                 }
             }
@@ -660,6 +684,51 @@ export component DrumGenDialog inherits Rectangle {
                     height: parent.height;
                     clicked => { root.open-pattern(); }
                 }
+            }
+
+            Rectangle {
+                x: 300px;
+                y: 390px;
+                width: 160px;
+                height: 32px;
+                background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+                border-radius: Tokens.radius-md;
+                border-width: 1px;
+                border-color: Tokens.warn-amber;
+                accessible-role: button;
+                accessible-id: "drum-gen-download-samples-button";
+                accessible-label: @tr("补装原声鼓采样库（约 443 MB）");
+                accessible-action-default => { root.download-samples(); }
+
+                UiText {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text: @tr("补装采样库（443 MB）");
+                    color: Tokens.warn-amber;
+                    font-size: Tokens.font-size-xs;
+                    horizontal-alignment: center;
+                }
+
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { root.download-samples(); }
+                }
+            }
+
+            UiText {
+                x: 476px;
+                y: 390px;
+                width: 160px;
+                height: 32px;
+                text: root.download-status;
+                color: Tokens.ink-1;
+                font-size: 8px;
+                wrap: word-wrap;
+                overflow: elide;
             }
 
             UiText {

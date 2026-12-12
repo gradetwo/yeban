@@ -5595,3 +5595,12 @@ msgstr "Barra de rolagem horizontal da cadeia de dispositivos"
 
 msgid "{}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
 msgstr "{} não foi aplicada: o modelo recusou esta etapa e o projeto não mudou. Tente novamente; se ainda falhar, esta ação não está disponível no momento."
+
+msgid "{}（需下载资源包）"
+msgstr "{} (download do pacote de samples necessário)"
+
+msgid "补装原声鼓采样库（约 443 MB）"
+msgstr "Instalar a biblioteca de samples de bateria acústica (cerca de 443 MB)"
+
+msgid "补装采样库（443 MB）"
+msgstr "Instalar biblioteca de samples (443 MB)"

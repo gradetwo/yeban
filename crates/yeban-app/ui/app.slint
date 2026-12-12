@@ -1505,6 +1505,8 @@ export component MainWindow inherits Window {
     callback sample-library-download();
     callback sample-library-download-drain-requested();
     callback sample-library-cancel();
+    callback download-acoustic-samples();
+    callback refresh-drum-gen-rows();
     callback save-as-template();
     callback save-project();
     callback save-project-as();
@@ -3847,8 +3849,10 @@ export component MainWindow inherits Window {
             receipt: root.drum-gen-receipt;
             error <=> root.drum-gen-error;
             kit-note <=> root.drum-gen-kit-note;
+            download-status: root.sample-library-status;
             style-picked(i) => { root.drum-gen-style-picked(i); }
             loop-picked(i) => { root.drum-gen-loop-picked(i); }
+            download-samples => { root.download-acoustic-samples(); }
             complexity-text-edited(text) => { root.drum-gen-complexity-text-edited(text); }
             intensity-text-edited(text) => { root.drum-gen-intensity-text-edited(text); }
             complexity-knob-changed(v) => { root.drum-gen-complexity-knob-changed(v); }

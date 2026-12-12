@@ -5592,3 +5592,12 @@ msgstr "Horizontaler Bildlaufbalken der Gerätekette"
 
 msgid "{}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
 msgstr "{} wurde nicht übernommen: Das Modell hat diesen Schritt abgelehnt, das Projekt ist unverändert. Versuchen Sie es erneut; falls es weiterhin fehlschlägt, ist diese Aktion derzeit nicht verfügbar."
+
+msgid "{}（需下载资源包）"
+msgstr "{} (Samplepaket-Download erforderlich)"
+
+msgid "补装原声鼓采样库（约 443 MB）"
+msgstr "Akustik-Drum-Samplebibliothek installieren (ca. 443 MB)"
+
+msgid "补装采样库（443 MB）"
+msgstr "Samplebibliothek installieren (443 MB)"

@@ -3790,9 +3790,31 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             .iter()
             .enumerate()
             .map(|(index, preset)| {
-                let (available, reason) = match statuses.get(index) {
+                let (sfz_available, sfz_reason) = match statuses.get(index) {
                     Some(status) => (status.is_available(), status.reason().unwrap_or_default()),
                     None => (false, "风格预检结论缺失，禁止选择".to_owned()),
+                };
+                let sample_status = crate::bridge::acoustic_kit_sample_status(preset);
+                let (available, needs_download, reason) = match sample_status {
+                    crate::bridge::AcousticKitSampleStatus::Ready { .. }
+                        if preset.kit_family == yeban_theory::KitFamily::Acoustic =>
+                    {
+                        // 采样库装到用户采样根后，`acoustic_kit_sample_status` 会先
+                        // 解析到库里的 SFZ；此时仓库内的 SFZ 即使没随 nightly 打包
+                        // 也不该再把卡片判成不可用（T-FIX-2016794）。
+                        (true, false, String::new())
+                    }
+                    crate::bridge::AcousticKitSampleStatus::Missing { .. } => (
+                        false,
+                        true,
+                        crate::bridge::ACOUSTIC_SAMPLE_LIBRARY_HINT.to_owned(),
+                    ),
+                    crate::bridge::AcousticKitSampleStatus::Unreadable { ref reason, .. }
+                        if preset.kit_family == yeban_theory::KitFamily::Acoustic =>
+                    {
+                        (false, true, format!("原声鼓组不可用：{reason}"))
+                    }
+                    _ => (sfz_available, false, sfz_reason),
                 };
                 let family = match preset.kit_family {
                     yeban_theory::KitFamily::Acoustic => "原声采样",
@@ -3800,6 +3822,8 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 };
                 let detail = if available {
                     format!("{} BPM · {family}", preset.bpm_default)
+                } else if needs_download {
+                    format!("{} BPM · {family} · 需下载资源包", preset.bpm_default)
                 } else {
                     format!("{} BPM · {family} · {reason}", preset.bpm_default)
                 };
@@ -3809,20 +3833,23 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     detail: detail.into(),
                     available,
                     unavailable_reason: reason.into(),
+                    needs_download,
                 }
             })
             .collect();
+        let available_flags: Vec<bool> = rows.iter().map(|row| row.available).collect();
         ui.set_drum_gen_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
         let style_index = ui.get_drum_gen_style_index();
         let style_index = if style_index < 0
             || style_index as usize >= styles.len()
-            || !statuses
+            || !available_flags
                 .get(style_index as usize)
-                .is_some_and(yeban_theory::DrumStyleSfzStatus::is_available)
+                .copied()
+                .unwrap_or(false)
         {
-            let fallback = statuses
+            let fallback = available_flags
                 .iter()
-                .position(|status| status.is_available())
+                .position(|available| *available)
                 .unwrap_or(0);
             ui.set_drum_gen_style_index(fallback as i32);
             fallback
@@ -4165,6 +4192,14 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ui.set_drum_gen_error("请先选择一个风格".into());
                 return;
             };
+            if matches!(
+                crate::bridge::acoustic_kit_sample_status(preset),
+                crate::bridge::AcousticKitSampleStatus::Missing { .. }
+                    | crate::bridge::AcousticKitSampleStatus::Unreadable { .. }
+            ) {
+                ui.set_drum_gen_error(crate::bridge::ACOUSTIC_SAMPLE_LIBRARY_HINT.into());
+                return;
+            }
             let loop_index = ui.get_drum_gen_loop_index();
             let Some(role) = usize::try_from(loop_index)
                 .ok()
@@ -4247,6 +4282,16 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             );
             // 显式生成后不关闭对话框：便于不重开对比多角色，且草稿清理机制持续有效。
             reproject_now(&ui, port);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_refresh_drum_gen_rows(move || {
+            let ui = upgrade_ui!(weak);
+            if ui.get_drum_gen_open() {
+                ui.set_drum_gen_error("".into());
+                seed_drum_gen_fields(&ui, None);
+            }
         });
     }
 }
