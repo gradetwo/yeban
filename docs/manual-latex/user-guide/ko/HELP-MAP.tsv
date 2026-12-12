@@ -66,6 +66,8 @@ chapter	section	anchor
 08	프로젝트 패키징과 아카이빙	export-project-archive
 08	MIDI 가져오기 및 내보내기(표준 SMF)	export-midi-import
 08	실험적인 Logic / ALS 내보내기	export-logic-als
+08	가사 타임라인과 재생 마커	export-lyrics-markers
+08	ADM·ALS·Logic의 메타데이터 면	export-adm-metadata
 09	공유 정책 표 / 표기법	shortcuts-policy-table
 09	프로젝트 및 편집	shortcuts-project-edit
 09	편곡 및 클립	shortcuts-arrange

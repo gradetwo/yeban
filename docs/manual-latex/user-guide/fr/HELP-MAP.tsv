@@ -66,6 +66,8 @@ chapter	section	anchor
 08	Emballage et archivage du projet	export-project-archive
 08	MIDI : entrées et sorties SMF standard	export-midi-import
 08	Exportations expérimentales vers Logic et ALS	export-logic-als
+08	Ligne de temps des paroles et marqueurs de lecture	export-lyrics-markers
+08	Les surfaces de métadonnées d'ADM, ALS et Logic	export-adm-metadata
 09	Tableau des stratégies / notation	shortcuts-policy-table
 09	Projets et édition	shortcuts-project-edit
 09	Arrangement et montage de clips	shortcuts-arrange

@@ -477,7 +477,7 @@ MusicXML\index{MusicXML 読み込み (MusicXML import)} 読み込みは譜面フ
 
 \subsection{MusicXML エクスポート：プロジェクトを楽譜として書き出す}
 
-MusicXML エクスポートには GUI 入口がありません。コマンドラインの \texttt{--export-musicxml <path>}、または MCP ツール \texttt{yeban\_export\_musicxml} が現在のプロジェクトを \texttt{.musicxml} テキストとして書き出します。実際に音符を持つ MIDI トラックがそれぞれ 1 つのパートになります。ミュートされた配置（placement muted）は書き込まれず、トラック単位の mute/solo はエクスポートに影響しません。テンポと拍子は tick 0 に置かれ、テンポマップと拍子マップは tick ごとに出力されます。オーディオトラックと master トラックはスキップされて数えられ、ループ配置は展開されず最初の 1 周だけが書き出されます。既存の出力先は上書きせず拒否され、ファイルはアトミックに書かれます。
+MusicXML エクスポートには GUI 入口がありません。コマンドラインの \texttt{--export-musicxml <path>}、または MCP ツール \texttt{yeban\_export\_musicxml} が現在のプロジェクトを \texttt{.musicxml} テキストとして書き出します。実際に音符を持つ MIDI トラックがそれぞれ 1 つのパートになります。ミュートされた配置（placement muted）は書き込まれず、トラック単位の mute/solo はエクスポートに影響しません。テンポと拍子は tick 0 に置かれ、テンポマップと拍子マップは tick ごとに出力されます。オーディオトラックと master トラックはスキップされて数えられ、ループ配置は展開されず最初の 1 周だけが書き出されます。既存の出力先は上書きせず拒否され、ファイルはアトミックに書かれます。 MCP ツールは \texttt{path} を渡さない場合は XML をインラインで返し、渡すと原子的に書き出して受領証に \texttt{path}/\texttt{bytes}/\texttt{sha256} を報じます。
 
 本アプリは譜面の印刷も PDF 書き出しも行いません：紙や PDF の譜面が必要な場合は、MusicXML を書き出して外部の記譜ソフトで組版してください。
 
@@ -543,7 +543,7 @@ LRC は \texttt{project.lyrics} だけではありません。明示的な歌詞
 
 自己完結性が成り立つのはアーカイブ入口だけです：インターフェースからの保存は通常、忠実なアーカイブ入口（\texttt{save\_archive\_file}、アセットプールと埋め込みサンプルを書く）を通るため、別のマシンで開いても無音にはなりません。取り消しポートがない場合は裸のプロジェクト入口（\texttt{save\_project\_file}、空のアセットプールだけを書く）を通り、オーディオクリップがあると保存自体を拒否して1バイトも書かず、素材欠けのファイルを作りません。保存成功には永続化警告の段階（\texttt{Durability::Warning}）もあります：ファイル内容はディスクに書かれて原子的に置換されていますが、ディレクトリエントリの永続化を確認できませんでした（Unix のディレクトリ同期失敗）。受領書に警告文が付き、停電後にエントリが巻き戻る可能性があるため、再保存するかコピーを残してください。アセット欠落の拒否文は現在、欠落ハッシュを Debug 形式（波括弧内のハッシュ文字列）で列挙します。行全体をコピーすれば特定できます。
 
-アーカイブが実際に書き込むのは5種類の項目です：\texttt{project.json}、\texttt{history.dag}（取り消しの連鎖）、\texttt{proposals.json}（未マージの提案）、\texttt{assets/} プール、\texttt{presets/user/} の埋め込みユーザープリセット。アーカイブはアセットプール（現在参照されていないプールのバイトを含む）を保持し、このバージョンにはプロジェクト単位の未使用アセットのクリーンアップコマンドはありません。参照による剪定を行うのはテンプレートとして保存する場合だけです。コンテナの上限は、項目あたり 2 GB、アーカイブ全体で 8 GB、膨張比 100:1、項目数 4096、埋め込みユーザープリセット1件あたり 64 KiB です。超えると保存または読み込みを拒否します。
+アーカイブが実際に書き込むのは5種類の項目です：\texttt{project.json}、\texttt{history.dag}（取り消しの連鎖）、\texttt{proposals.json}（未マージの提案）、\texttt{assets/} プール、\texttt{presets/user/} の埋め込みユーザープリセット。アーカイブはアセットプール（現在参照されていないプールのバイトを含む）を保持します。未使用アセットの整理は第2章の素材プールパネルと MCP 入口から行い、参照による剪定はテンプレートとして保存する場合に行います。コンテナの上限は、項目あたり 2 GB、アーカイブ全体で 8 GB、膨張比 100:1、項目数 4096、埋め込みユーザープリセット1件あたり 64 KiB です。超えると保存または読み込みを拒否します。
 
 「診断 $\to$ プロジェクト診断パッケージを書き出す（プロジェクトなし、既定）」（Diagnostics $\to$ Export Project Diagnostics Bundle）が生成するのは
 トラブルシューティング用のバンドルであり、作品オーディオではない。破損したプロジェクトの調査を依頼する際に添付しよう。
@@ -642,14 +642,6 @@ LRC は \texttt{project.lyrics} だけではありません。明示的な歌詞
 
 再生マーカー（\texttt{PlaybackMarker}：ティックと任意の名前）はプロジェクトに保存され、プロジェクトと一緒に保存されます。トランスポートバーのマーカー帯から、追加、前/次へのジャンプ、一覧からのマーカーへのジャンプ、名前の変更、削除ができます。どの操作も 1 回の取り消しで戻ります（モデル側は \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}）。第 1 章の編曲ビュー概観で触れた「セクションマーカー」がこれです。
 
-\section{MusicXML：記譜ソフトとのやり取り}
-
-\subsection{MusicXML の取り込み}
-MusicXML インポートのフォールバック手順は、本章の前半にある MusicXML インポートの小節を参照してください。MCP ツールは \texttt{yeban\_import\_musicxml} です。
-\subsection{MusicXML の書き出し}
-
-コマンドラインでは \texttt{--export-musicxml <path>}、または MCP ツール \texttt{yeban\_export\_musicxml}（\texttt{path} を渡さない場合は XML をインラインで返し、渡すと原子的に書き出して受領証に \texttt{path}/\texttt{bytes}/\texttt{sha256} を出します）。規則：音の鳴るノート付き MIDI トラックごとに 1 パート、960 PPQ、テンポと拍子は tick 0 に書き、\texttt{tempo\_map} と \texttt{time\_signature\_map} を tick ごとに出力；ミュートされた配置、オーディオトラック、マスターバスはスキップして数える；ループは最初の 1 回だけ書き出す；既存の出力先は上書きせず拒否；書き込みは原子的。MusicXML の書き出しにメニュー項目はなく、コマンドラインか MCP だけです。
-
 \section{ヘルプトピック対応表}
 
 \paragraph{歌詞とマーカーの交換規則} 歌詞はトラックではなく、プロジェクト最上位の \texttt{lyrics} タイムラインです（各行は \texttt{start\_tick} とテキスト、開始 tick は厳密に昇順）。書き込みは MCP \texttt{setLyrics} による全体置換のみ（\texttt{lines} と \texttt{lrcText} のちょうど一方）で、GUI に歌詞トラック編集や追唱表示はなく、CLI は \texttt{--export-lyrics} で LRC を書き出すのみで LRC 取り込みはありません。LRC 書き出しはタイムライン行と音符の \texttt{syllable} を統合します：同じ配置で間隔が1拍以内の隣接音節は1行に合成され、ミュート配置は跳ばされ、ループコピーは展開され、同 tick ではタイムライン行が優先します。取り込んだ MIDI 歌詞（FF 05）は音符の \texttt{syllable} に貼り戻され、最上位タイムラインには入りません。マーカーについては、書き出す SMF の FF 06 はセクション由来のみ（空名セクションは跳ばされ、同 tick では最初の1つだけ保持）で、汎用再生マーカーは SMF に入らず書き出しで失われます。取り込んだ FF 06 はセクション区間になり（同 tick では後勝ち、非 UTF-8 や長さゼロは dropped として計数）、再生マーカーは復元されません。
@@ -669,6 +661,8 @@ WAV レシートの読み方 & \texttt{export-wav-receipt} \\
 プロジェクトのパッケージ化とアーカイブ & \texttt{export-project-archive} \\
 MIDI の読み込みと書き出し（標準 SMF） & \texttt{export-midi-import} \\
 実験的な Logic / ALS 書き出し & \texttt{export-logic-als} \\
+歌詞タイムラインと再生マーカー & \texttt{export-lyrics-markers} \\
+ADM・ALS・Logic のメタデータ面 & \texttt{export-adm-metadata} \\
 \hline
 \end{tabular}
 \end{table}

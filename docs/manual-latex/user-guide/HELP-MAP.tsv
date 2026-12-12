@@ -66,6 +66,8 @@ chapter	section	anchor
 08	工程打包与归档	export-project-archive
 08	MIDI：标准 SMF 的进出	export-midi-import
 08	实验性的 Logic 与 ALS 导出	export-logic-als
+08	歌词时间轴与播放标记	export-lyrics-markers
+08	ADM、ALS 与 Logic 的元数据面	export-adm-metadata
 09	与应用内速查同源 / 规范写法	shortcuts-policy-table
 09	工程与编辑	shortcuts-project-edit
 09	编排与编辑片段	shortcuts-arrange
