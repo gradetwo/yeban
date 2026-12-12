@@ -56,7 +56,7 @@ Bajo las tres capas hay dos subcapas. Primero, el panorama de clip: todas las co
 
 \section{Panorama de pista y las cuatro leyes de panorama}
 
-El panorama de pista está limitado a $-1$--$+1$: $-1$ es totalmente a la izquierda, $0$ es el centro y $+1$ es totalmente a la derecha. La interfaz convierte el entero en milésimas en lecturas como \texttt{C}, \texttt{L50} y \texttt{R50}: el centro muestra \texttt{C}, los valores negativos muestran \texttt{L} más un porcentaje entero, y los valores positivos \texttt{R} más un porcentaje. La celda de panorama de la tira del mezclador, el inspector y el arreglo comparten un solo valor.
+El panorama de pista está limitado a $-1$--$+1$: $-1$ es totalmente a la izquierda, $0$ es el centro y $+1$ es totalmente a la derecha. La interfaz convierte el entero en milésimas en lecturas como \texttt{C}, \texttt{L50} y \texttt{R50}: el centro muestra \texttt{C}, los valores negativos muestran \texttt{L} más un porcentaje entero, y los valores positivos \texttt{R} más un porcentaje. La celda de panorama de la tira del mezclador, el inspector y el arreglo comparten un solo valor. Los valores fuera de $-1$--$+1$ se limitan a $\pm1$ antes de seguir la curva.
 
 El panorama no es un simple par de ganancias izquierda/derecha. Sigue el \texttt{audio\_config.pan\_law} de nivel de proyecto. Yeban tiene cuatro leyes:
 

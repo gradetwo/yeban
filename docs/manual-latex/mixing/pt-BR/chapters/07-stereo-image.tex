@@ -73,7 +73,7 @@ O pan da faixa é limitado a $-1$--$+1$: $-1$ é totalmente à esquerda, $0$
 é o centro, $+1$ é totalmente à direita. A interface converte o inteiro
 em milésimos em leituras como \texttt{C}, \texttt{L50} e \texttt{R50}: o
 \texttt{C} aparece somente quando esse inteiro é exatamente $0$; valores negativos mostram \texttt{L} mais uma porcentagem inteira, positivos \texttt{R} mais uma porcentagem, e nunca \texttt{C} só porque a porcentagem arredonda para $0\%$ (por exemplo, $-5$ mostra \texttt{L0} e $+5$ mostra \texttt{R0}). A célula de pan da faixa do Mixer, o inspetor e o arranjo
-compartilham um só valor.
+compartilham um só valor. Valores fora de $-1$--$+1$ são limitados a $\pm1$ antes de seguir a curva.
 
 O pan não é um simples par de ganhos esquerdo/direito. Ele segue a
 \texttt{audio\_config.pan\_law} do projeto. O Yeban tem quatro leis:
@@ -85,10 +85,10 @@ O pan não é um simples par de ganhos esquerdo/direito. Ele segue a
 \hline
 Nome serializado & Curva & Centro da curva (antes da regra de identidade) & Nível no centro \\
 \hline
-\texttt{Linear} & $L=1-p$, $R=p$, $p=(pan+1)/2$ & $(0.5,0.5)$ & $-6.02$ dB \\
-\texttt{ConstantPower\allowbreak Minus3dB} & $L=\cos\theta$, $R=\sin\theta$ & $(\sqrt2/2,\sqrt2/2)$ & $-3.01$ dB \\
-\texttt{ConstantPower\allowbreak Minus4\_5dB} & $L=\cos^{\alpha}\theta$, $R=\sin^{\alpha}\theta$ & $(0.5957,0.5957)$ & $-4.50$ dB \\
-\texttt{ConstantPower\allowbreak Minus6dB} & $L=\cos^2\theta$, $R=\sin^2\theta$ & $(0.5,0.5)$ & $-6.02$ dB \\
+\texttt{Linear} & $L=1-p$, $R=p$, $p=(pan+1)/2$ & $(0,5,0,5)$ & $-6,02$ dB \\
+\texttt{ConstantPower\allowbreak Minus3dB} & $L=\cos\theta$, $R=\sin\theta$ & $(\sqrt2/2,\sqrt2/2)$ & $-3,01$ dB \\
+\texttt{ConstantPower\allowbreak Minus4\_5dB} & $L=\cos^{\alpha}\theta$, $R=\sin^{\alpha}\theta$ & $(0,5957,0,5957)$ & $-4,50$ dB \\
+\texttt{ConstantPower\allowbreak Minus6dB} & $L=\cos^2\theta$, $R=\sin^2\theta$ & $(0,5,0,5)$ & $-6,02$ dB \\
 \hline
 \end{tabular}
 \caption{As quatro leis de pan; $\theta=(pan+1)\pi/4$, $\alpha=0.45/\log_{10}2\approx1.4948677$}

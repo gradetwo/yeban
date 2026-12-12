@@ -180,6 +180,8 @@ Medição pós-exportação & após exportar, cinco medições: loudness integra
 \label{tab:loudness-readings}
 \end{table}
 
+A retenção de pico verdadeiro usa a mesma balística dos medidores do mixer: a retenção de pico decai exponencialmente a $20$ dB/s em vez de segurar por $N$ segundos e depois cair; a constante de tempo RMS é $\tau=300$ ms; a taxa padrão é $375$ quadros/s, em que um ``quadro'' é um quantum, redefinido como \texttt{sample\_rate} / \texttt{block\_frames}.
+
 Isto não é implicância com nomes. A leitura do master é uma leitura momentânea BS.1770, com ponderação K, em uma janela deslizante de 400 ms; não tem gate nem janela de curto prazo de 3 s. Ela pode dizer aproximadamente o quão alto o programa está, mas não pode provar ``esta música chega a $-14$ LUFS''. Na versão atual, os campos de LUFS integrado, LUFS de curto prazo de 3 s e dBTP da sala de controle são leituras vivas: o loudness integrado acumula em blocos de 400 ms com gate, o de curto prazo usa uma janela de 3 s, e o dBTP mantém um pico inter-amostra de $4\times$. Eles são atualizados em tempo de execução e não são mais marcadores, mas continuam sendo valores de monitoramento; a linha medida após a exportação permanece a leitura de entrega. Para obter essa leitura, exporte uma vez e leia a linha de medição.
 
 \screenshot{export-wav-dialog}{Caixa de diálogo de exportação WAV: taxa de amostragem, profundidade de bits, duração, chave do limitador de bus e linha de medição pós-exportação}

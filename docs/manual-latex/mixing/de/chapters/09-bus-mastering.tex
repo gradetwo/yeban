@@ -184,6 +184,8 @@ Messung nach dem Export & nach dem Export fünf Messwerte: integrierte LUFS, LRA
 \label{tab:loudness-readings}
 \end{table}
 
+Die True-Peak-Haltung nutzt dieselbe Ballistik wie die Mixer-Meter: Die Spitzenhaltung fällt exponentiell mit $20$ dB/s, statt erst $N$ Sekunden zu halten und dann zu fallen; die RMS-Zeitkonstante ist $\tau=300$ ms; die Standardrate ist $375$ Frames/s, wobei ein „Frame`` ein Quantum ist und als \texttt{sample\_rate} / \texttt{block\_frames} neu gesetzt wird.
+
 Das ist keine Wortklauberei. Die Master-Anzeige ist ein BS.1770-Momentanwert, K-gewichtet, über ein 400-ms-Gleitfenster; sie hat kein Gating und kein 3-s-Kurzzeitfenster. Sie kann grob sagen, wie laut das Programm ist, aber nicht beweisen, dass „dieser Song $-14$ LUFS erreicht“. Im aktuellen Build sind die Felder für integrierte LUFS, 3-s-Kurzzeit-LUFS und dBTP im Control Room echte Live-Anzeigen: Die integrierte Lautheit sammelt sich aus gated 400-ms-Blöcken, die Kurzzeit-Lautheit nutzt ein 3-s-Fenster, und dBTP hält einen $4\times$-Inter-Sample-Peak. Sie werden zur Laufzeit aktualisiert und sind keine Platzhalter mehr, bleiben aber Monitoring-Werte; die Messzeile nach dem Export ist weiterhin die Lieferanzeige. Für diese Lieferanzeige einmal exportieren und die Messzeile lesen.
 
 \screenshot{export-wav-dialog}{WAV-Exportdialog: Samplerate, Bittiefe, Dauer, Bus-Limiter-Schalter und die Messzeile nach dem Export}

@@ -177,6 +177,8 @@ Post-export measurement & after export, five measurements: integrated LUFS, LRA,
 \label{tab:loudness-readings}
 \end{table}
 
+The true-peak hold uses the same ballistics as the mixer meters: peak hold decays exponentially at $20$ dB/s rather than holding for $N$ seconds and then dropping; the RMS time constant is $\tau=300$ ms; the default rate is $375$ frames/s, where a ``frame'' is one quantum, reset as \texttt{sample\_rate} / \texttt{block\_frames}.
+
 This is not nitpicking about names. The master reading is a BS.1770 momentary reading, K-weighted, over a 400 ms sliding window; it has no gating and no 3 s short-term window. It can tell you roughly how loud the program is, but it cannot prove ``this song reaches $-14$ LUFS''. In the current build the control room's integrated LUFS, 3 s short-term LUFS and dBTP fields are live readings: integrated loudness accumulates from gated 400 ms blocks, short-term loudness uses a 3 s window, and dBTP holds a 4$\times$ inter-sample peak. They update at runtime and are no longer placeholders, but they are monitoring values; the post-export measurement line remains the delivery reading. To get that delivery reading, export once and read the measurement line.
 
 \screenshot{export-wav-dialog}{WAV export dialog: sample rate, bit depth, duration, bus limiter switch, and the post-export measurement line}

@@ -56,7 +56,7 @@ Two sublayers sit below the three layers above. First, clip-pool pan: every plac
 
 \section{Track pan and the four pan laws}
 
-Track pan is bounded to $-1$--$+1$: $-1$ is hard left, $0$ centre, $+1$ hard right. The UI quantizes pan to an integer thousandth and then converts it into readings such as \texttt{C}, \texttt{L50} and \texttt{R50}: \texttt{C} appears only when that integer is exactly $0$; every non-zero quantized value keeps its direction, with negative values showing \texttt{L} plus an integer percentage ($-5$ shows \texttt{L0}) and positive values \texttt{R} plus a percentage ($+5$ shows \texttt{R0}), never \texttt{C} merely because the percentage rounds to $0\%$. The mixer strip's pan cell, the inspector and the arrangement share one value.
+Track pan is bounded to $-1$--$+1$: $-1$ is hard left, $0$ centre, $+1$ hard right. The UI quantizes pan to an integer thousandth and then converts it into readings such as \texttt{C}, \texttt{L50} and \texttt{R50}: \texttt{C} appears only when that integer is exactly $0$; every non-zero quantized value keeps its direction, with negative values showing \texttt{L} plus an integer percentage ($-5$ shows \texttt{L0}) and positive values \texttt{R} plus a percentage ($+5$ shows \texttt{R0}), never \texttt{C} merely because the percentage rounds to $0\%$. The mixer strip's pan cell, the inspector and the arrangement share one value. Values outside $-1$--$+1$ are clamped to $\pm1$ before following the curve.
 
 Pan is not a simple left/right gain pair. It follows the project-level \texttt{audio\_config.pan\_law}. Yeban has four laws:
 

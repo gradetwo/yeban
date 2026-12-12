@@ -32,6 +32,8 @@ instantáneo. La lectura numérica es $20\log_{10}(\text{pico})$ con un decimal 
 un pico de cero se muestra como $-∞$ dBFS. La barra se alimenta de la amplitud lineal
 (de 0 a 1), no de dB, así que cerca del fondo de escala apenas parece moverse.
 
+En sobrecarga, la lectura numérica lleva prefijo $+$ (por ejemplo $+3.0$); $+\infty$ se muestra como máximo $+12.0$ dBFS; una barra al tope $1.0$ y un techo de lectura de $+12$ son dos cosas distintas.
+
 El medidor de entrada no tiene retención de pico ni piloto de recorte: una sobrecarga
 breve puede pasar inadvertida; juzga el recorte por el número de muestras recortadas y
 la reducción sugerida en el informe de exportación. No hay control de ganancia de entrada

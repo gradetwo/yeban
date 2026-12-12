@@ -217,6 +217,8 @@ Post-export measurement & après exportation, cinq mesures : sonie intégrée, L
 \label{tab:loudness-readings}
 \end{table}
 
+Le maintien de crête vraie utilise la même balistique que les vu-mètres du mixeur : le maintien de crête décroît exponentiellement à $20$ dB/s au lieu de tenir $N$ secondes avant de chuter ; la constante de temps RMS est $\tau=300$ ms ; le rythme par défaut est $375$ images/s, une « image » étant un quantum, réinitialisé comme \texttt{sample\_rate} / \texttt{block\_frames}.
+
 Ce n'est pas une querelle de nom : la lecture du compteur principal est une mesure instantanée (momentary) BS.1770, pondérée K, avec une fenêtre glissante de 400 ms ; ce n'est pas une sonorité intégrée avec seuil, et il n'y a pas de fenêtre courte de 3 s. Elle peut vous aider à juger approximativement du niveau actuel, mais elle ne peut pas prouver que « cette chanson atteint $-14$ LUFS ». Dans la version actuelle, les champs LUFS intégré, LUFS à court terme de 3 s et dBTP de la salle de contrôle sont des lectures vivantes : la sonorité intégrée s'accumule par blocs de 400 ms avec seuil, la sonorité à court terme utilise une fenêtre de 3 s, et le dBTP maintient une crête inter-échantillons $4\times$. Ils se mettent à jour à l'exécution et ne sont plus des valeurs de substitution, mais restent des lectures de monitoring ; la ligne mesurée après exportation demeure la lecture de livraison. Pour obtenir cette lecture de livraison, exportez une fois et lisez la ligne de mesure.
 
 \screenshot{export-wav-dialog}{Boîte de dialogue d'exportation WAV : taux d'échantillonnage, profondeur de bits, durée, commutateur de limiteur de bus et ligne de mesure après exportation}

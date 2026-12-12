@@ -56,7 +56,7 @@ Deux sous-couches se trouvent sous les trois couches ci-dessus. D'abord le pan d
 
 \section{Piste et les quatre lois du panoramique}
 
-La piste est limitée à $-1$--$+1$: $-1$ est à gauche, $0$ centre, $+1$ à droite. L'interface quantifie le pan en millièmes entiers, puis le convertit en lectures telles que \texttt{C}, \texttt{L50} et \texttt{R50} : \texttt{C} n'apparaît que lorsque cet entier vaut exactement $0$ ; toute valeur quantifiée non nulle garde sa direction, les valeurs négatives affichant \texttt{L} plus un pourcentage entier ($-5$ affiche \texttt{L0}) et les valeurs positives \texttt{R} plus un pourcentage ($+5$ affiche \texttt{R0}), jamais \texttt{C} simplement parce que le pourcentage arrondit à $0\,\%$. La cellule de la plaquette, l'inspecteur et l'arrangement partagent une valeur.
+La piste est limitée à $-1$--$+1$: $-1$ est à gauche, $0$ centre, $+1$ à droite. L'interface quantifie le pan en millièmes entiers, puis le convertit en lectures telles que \texttt{C}, \texttt{L50} et \texttt{R50} : \texttt{C} n'apparaît que lorsque cet entier vaut exactement $0$ ; toute valeur quantifiée non nulle garde sa direction, les valeurs négatives affichant \texttt{L} plus un pourcentage entier ($-5$ affiche \texttt{L0}) et les valeurs positives \texttt{R} plus un pourcentage ($+5$ affiche \texttt{R0}), jamais \texttt{C} simplement parce que le pourcentage arrondit à $0\,\%$. La cellule de la plaquette, l'inspecteur et l'arrangement partagent une valeur. Les valeurs hors de $-1$--$+1$ sont limitées à $\pm1$ avant de suivre la courbe.
 
 Pan n'est pas une simple paire de gains gauche/droite. Il suit le niveau de projet \texttt{audio\_config.pan\_law}. Yeban a quatre lois :
 

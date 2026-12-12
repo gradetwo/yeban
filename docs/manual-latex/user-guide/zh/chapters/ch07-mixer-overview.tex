@@ -253,6 +253,8 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 \item 监听控制室主控柱：过载 $\to$ 告警红；否则柱高 $> 0.85$ $\to$ 告警红、$> 0.70$ $\to$ 警示金、其余 $\to$ 正常（\texttt{control\_room.slint} \texttt{master-meter-l} / \texttt{master-meter-r}）—— 主控比通道条更早变色，这是刻意的不对称。（架构锚点 ARCH-METER-001，见 \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} 第 10.7 节。）
 \end{itemize}
 
+柱高把 $-120$ dBFS--$0$ dBFS 线性映射到 $0$--$1$（dB 域，不是幅度域）：通道条与混音主条柱高 $>0.8$ 相当于 $-24.0$ dBFS，监听控制室主控柱 $>0.85$ 相当于 $-18.0$ dBFS、$>0.70$ 相当于 $-36.0$ dBFS。这与第 5 章输入表不同：那里条形吃线性幅度，这里柱高是 dB 线性。峰值保持是 $20$ dB/s 指数衰减，不是先保持 $N$ 秒再掉；RMS 时间常数 $\tau=300$ ms；默认 $375$ 帧/s，“帧”即一个量子，按 \texttt{sample\_rate} / \texttt{block\_frames} 重设。过载时数字读数带 $+$ 前缀（如 $+3.0$）；$+\infty$ 的显示上限为 $+12.0$ dBFS；柱高顶格 $1.0$ 与读数上限 $+12$ 是两件事。
+
 主控柱有两套阈值：下坞混音主条与通道条同用 $0.8$，监听控制室主控柱则更早变色（$0.85$ 告警红、$0.70$ 警示金），这是刻意的不对称。
 
 \textbf{削波的判定}是「峰值 $> 0$ dBFS」，每帧算一次；命中后该节点的过载态\textbf{锁存}：电平回落到 0 以下，柱子仍然红（\texttt{meters.rs} \texttt{MeterFrame::over} 定义、\texttt{over\_latched} 锁存、\texttt{clear\_over\_latches} 清零）。轨道与主总线\textbf{各自独立锁存}，主控红不代表某条轨红，反之亦然。

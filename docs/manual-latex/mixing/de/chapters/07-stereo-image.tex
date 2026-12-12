@@ -56,7 +56,7 @@ Unter den drei Ebenen liegen zwei Unterebenen. Erstens das Clip-Pool-Pan: Alle P
 
 \section{Spur-Pan und die vier Pan-Gesetze}
 
-Spur-Pan ist auf $-1$--$+1$ begrenzt: $-1$ ist ganz links, $0$ Mitte, $+1$ ganz rechts. Die UI wandelt die Ganzzahl in Tausendsteln in Anzeigen wie \texttt{C}, \texttt{L50} und \texttt{R50} um: Mitte zeigt \texttt{C}, negative Werte \texttt{L} plus ganzzahligem Prozentwert, positive \texttt{R} plus Prozentwert. Pan-Zelle des Mixer-Kanalzugs, Inspektor und Arrangement teilen einen Wert.
+Spur-Pan ist auf $-1$--$+1$ begrenzt: $-1$ ist ganz links, $0$ Mitte, $+1$ ganz rechts. Die UI wandelt die Ganzzahl in Tausendsteln in Anzeigen wie \texttt{C}, \texttt{L50} und \texttt{R50} um: Mitte zeigt \texttt{C}, negative Werte \texttt{L} plus ganzzahligem Prozentwert, positive \texttt{R} plus Prozentwert. Pan-Zelle des Mixer-Kanalzugs, Inspektor und Arrangement teilen einen Wert. Werte außerhalb von $-1$--$+1$ werden auf $\pm1$ begrenzt, bevor sie der Kurve folgen.
 
 Pan ist kein einfaches Links/Rechts-Gainpaar. Es folgt dem projektweiten \texttt{audio\_config.pan\_law}. Yeban hat vier Gesetze:
 
