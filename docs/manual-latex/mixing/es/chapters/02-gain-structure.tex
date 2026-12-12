@@ -21,11 +21,11 @@ Tratar el fader\index{fader} como una tecla universal de volumen es el error de 
   box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
   arrow/.style={-{Latex[length=2mm]}, thick}
 ]
-  \node[box] (source) {Source / clip};
-  \node[box, right=of source] (devices) {Device-chain gain\\EQ / dynamics / space};
-  \node[box, right=of devices] (fader) {Fader\\relative volume};
-  \node[box, right=of fader] (bus) {Bus\\summing};
-  \node[box, right=of bus] (master) {Master\\monitor / export};
+  \node[box] (source) {Fuente / clip};
+  \node[box, right=of source] (devices) {Ganancia de la cadena de dispositivos\\EQ / dinámica / espacio};
+  \node[box, right=of devices] (fader) {Fader\\volumen relativo};
+  \node[box, right=of fader] (bus) {Bus\\suma};
+  \node[box, right=of bus] (master) {Bus maestro\\monitorización / exportación};
 
   \draw[arrow] (source) -- (devices);
   \draw[arrow] (devices) -- (fader);
@@ -97,6 +97,15 @@ Parámetro & Función & Rango & Valor por defecto \\
 \caption{Contrato completo de parámetros del canal de Yeban}
 \label{tab:channel-strip-device-params}
 \end{table}
+
+Los tres campos \texttt{*\_enabled} son interruptores de etapa, no un
+segundo juego de botones: 1 es el valor predeterminado y ejecuta la etapa;
+0 la omite. El parámetro pasa-altos usa la frecuencia como centinela de
+encendido/apagado, así que 0 significa bypass y 20 Hz es un filtro real,
+no «apagado». La etapa de EQ dinámica se sitúa tras el EQ de modelado y
+antes del pasa-bajos; sus cuatro campos \texttt{deq\_*} más
+\texttt{deq\_cut\_db} son independientes del EQ de modelado de cuatro
+bandas del capítulo~\ref{chap:eq}.
 
 \section{Tres principios de la estructura de ganancia}
 

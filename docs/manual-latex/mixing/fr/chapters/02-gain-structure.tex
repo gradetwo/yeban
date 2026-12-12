@@ -21,11 +21,11 @@ Traiter le fader comme une touche de volume universelle est l'erreur la plus cou
   box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
   arrow/.style={-{Latex[length=2mm]}, thick}
 ]
-  \node[box] (source) {Source / clip};
-  \node[box, right=of source] (devices) {Device-chain gain\\EQ / dynamics / space};
-  \node[box, right=of devices] (fader) {Fader\\relative volume};
-  \node[box, right=of fader] (bus) {Bus\\summing};
-  \node[box, right=of bus] (master) {Master\\monitor / export};
+  \node[box] (source) {Source / extrait};
+  \node[box, right=of source] (devices) {Gain de la chaîne d'appareils\\EQ / dynamique / espace};
+  \node[box, right=of devices] (fader) {Fader\\volume relatif};
+  \node[box, right=of fader] (bus) {Bus\\sommation};
+  \node[box, right=of bus] (master) {Bus maître\\écoute / export};
 
   \draw[arrow] (source) -- (devices);
   \draw[arrow] (devices) -- (fader);
@@ -34,7 +34,7 @@ Traiter le fader comme une touche de volume universelle est l'erreur la plus cou
 \end{tikzpicture}
 \end{center}
 
-Le « Device-chain gain » du diagramme est le niveau de travail à l'intérieur des appareils, et non le fader du mélangeur. Yeban ne propose actuellement aucun bouton de gain d'entrée modifiable sur la tranche de canal ; le gain à l'intérieur de la chaîne d'appareils provient des paramètres propres à chaque effet, détaillés aux chapitres~\ref{chap:eq} et~\ref{chap:dynamics}.
+Le « Gain de la chaîne d'appareils » du diagramme est le niveau de travail à l'intérieur des appareils, et non le fader du mélangeur. Yeban ne propose actuellement aucun bouton de gain d'entrée modifiable sur la tranche de canal ; le gain à l'intérieur de la chaîne d'appareils provient des paramètres propres à chaque effet, détaillés aux chapitres~\ref{chap:eq} et~\ref{chap:dynamics}.
 
 \section{Lectures de la tranche de canal de Yeban}
 
@@ -45,7 +45,7 @@ Chaque tranche de canal de la console de mixage (X / F8) comporte les commandes 
 \small
 \begin{tabular}{@{}p{0.20\linewidth}p{0.27\linewidth}p{0.44\linewidth}@{}}
 \hline
-Control/readout & Range and default & Behaviour \\
+Commande/relevé & Plage et valeur par défaut & Comportement \\
 \hline
 Track fader \texttt{volume\_db} & −60.0 to +6.0 dB; default 0.0 dB & Linear fader travel; 0 dB sits at about 90.9\% of travel; double-click resets to 0 dB \\
 Pan \texttt{pan} & −1.0 to +1.0; default 0.0 & Drag left/right; double-click centres \\
@@ -54,9 +54,15 @@ Track meter & Normalised 0.0–1.0 & Comes from the engine 	exttt{MeterFrame}; i
 Master meters & Left/right, each 0.0–1.0 & Mirrored from the master frame at 60 Hz \\
 Monitoring loudness & Integrated/short-term LUFS, peak dBTP & Shown in the control room; labelled EBU R128 \\
 \texttt{IN: 0.0dB} / \texttt{Ø} & Shown when the mixer is maximised & Une ligne modifiable : trim est un champ de texte (id d'accessibilité \texttt{track-N-trim}, validé via \texttt{mixer-trim-set}) ; Ø est un bouton d'inversion de polarité (id d'accessibilité \texttt{track-N-mixer-polarity-button}, l'action par défaut inverse la polarité) \\
+Fader de piste \texttt{volume\_db} & −60,0 à +6,0 dB ; par défaut 0,0 dB & Course linéaire du fader ; 0 dB se situe à environ 90,9 \% de la course ; double-clic pour revenir à 0 dB \\
+Panoramique \texttt{pan} & −1,0 à +1,0 ; par défaut 0,0 & Glisser à gauche/droite ; double-clic pour centrer \\
+Muet / solo & Booléen ; par défaut faux & Outils d'écoute ; ils ne suppriment pas le contenu \\
+Niveau de piste & Normalisé 0,0–1,0 & Provient du \texttt{MeterFrame} du moteur ; dans le bandeau du dock inférieur, au-dessus de 0,8 il passe à la couleur d'avertissement (seuils par vue ci-dessous) \\
+Niveaux du bus maître & Gauche/droite, chacun 0,0–1,0 & Recopiés depuis la trame master à 60 Hz \\
+Sonorité d'écoute & LUFS intégré/court terme, crête dBTP & Affichée dans la salle de contrôle ; étiquetée EBU R128 \\
 \hline
 \end{tabular}
-\caption{Yeban channel-strip controls and readings}
+\caption{Commandes et relevés de la tranche de canal de Yeban}
 \label{tab:channel-strip-readings}
 \end{table}
 
@@ -116,7 +122,7 @@ Les trois champs \texttt{*\_enabled} sont des interrupteurs d'étage, et non un 
 \item Mettez la piste actuelle en solo et confirmez qu'il y a un signal ; le niveau ne devrait pas être à zéro. S'il n'y a pas de signal, vérifiez l'extrait, l'état muet/solo et le contournement des appareils, sans toucher d'abord au fader.
 \item Vérifiez si le niveau de piste reste au-dessus de 0,8 pendant longtemps. Si c'est le cas, revenez d'abord à la chaîne d'appareils pour inspecter les paramètres de gain et d'effet, puis ramenez le fader à une position raisonnable.
 \item Équilibrez avec les faders : commencez par la voix principale, la batterie et la basse qui forment le squelette, puis placez les autres pistes autour d'elles. Ne poussez pas chaque piste de la première à la dernière.
-\item Vérifiez le bus principal et la salle de contrôle : si le niveau du bus principal reste collé en haut, si le LUFS intégré / à court terme est du même ordre que celui de la référence, et si le pic en dBTP a une marge.
+\item Vérifiez le bus maître et la salle de contrôle : si le niveau du bus maître reste collé en haut, si le LUFS intégré / à court terme est du même ordre que celui de la référence, et si le pic en dBTP a une marge.
 \item Avant d'exporter, vérifiez encore une fois le muet/solo, la piste de référence et les appareils contournés. Si l'un d'eux n'est pas remis en place, l'exportation peut différer de ce que vous avez entendu dans le projet.
 \end{enumerate}
 
@@ -156,7 +162,7 @@ Vérification étape par étape & \texttt{gain-check-workflow} \\
 Erreurs courantes & \texttt{gain-common-mistakes} \\
 \hline
 \end{tabular}
-\caption{Help-topic mapping for Chapter 2}
+\caption{Correspondance des rubriques d'aide pour le chapitre 2}
 \end{table}
 
 \section*{Lectures complémentaires}

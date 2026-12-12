@@ -98,6 +98,14 @@
 \label{tab:channel-strip-device-params}
 \end{table}
 
+3 つの \texttt{*\_enabled} フィールドは段スイッチであり、第二のボタン群
+ではない。1 が既定でその段を実行し、0 でバイパスする。ハイパスの
+パラメータは周波数自体をオン／オフのセンチネルに使うため、0 は
+バイパス、20 Hz は本物のフィルターであり「オフ」ではない。ダイナミック
+EQ の段はシェイピング EQ の後、ローパスの前に位置し、その 4 つの
+\texttt{deq\_*} フィールドと \texttt{deq\_cut\_db} は、第~\ref{chap:eq}~章の
+4 バンド・シェイピング EQ とは別である。
+
 \section{ゲインストラクチャーの三原則}
 
 \begin{enumerate}

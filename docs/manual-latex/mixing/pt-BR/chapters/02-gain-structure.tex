@@ -35,11 +35,11 @@ sensato primeiro, e depois usar o fader para o equilíbrio relativo.
   box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
   arrow/.style={-{Latex[length=2mm]}, thick}
 ]
-  \node[box] (source) {Source / clip};
-  \node[box, right=of source] (devices) {Device-chain gain\\EQ / dynamics / space};
-  \node[box, right=of devices] (fader) {Fader\\relative volume};
-  \node[box, right=of fader] (bus) {Bus\\summing};
-  \node[box, right=of bus] (master) {Master\\monitor / export};
+  \node[box] (source) {Fonte / clipe};
+  \node[box, right=of source] (devices) {Ganho da cadeia de dispositivos\\EQ / dinâmica / espaço};
+  \node[box, right=of devices] (fader) {Fader\\volume relativo};
+  \node[box, right=of fader] (bus) {Barramento\\soma};
+  \node[box, right=of bus] (master) {Barramento principal\\monitoração / exportação};
 
   \draw[arrow] (source) -- (devices);
   \draw[arrow] (devices) -- (fader);
@@ -124,6 +124,15 @@ Parâmetro & Função & Faixa & Padrão \\
 \label{tab:channel-strip-device-params}
 \end{table}
 
+Os três campos \texttt{*\_enabled} são chaves de estágio, não um
+segundo conjunto de botões: 1 é o padrão e executa o estágio; 0 o
+contorna. O parâmetro passa-altas usa a frequência como sentinela de
+liga/desliga, então 0 significa bypass e 20 Hz é um filtro de verdade,
+não ``desligado''. O estágio de EQ dinâmico fica depois do EQ de
+modelagem e antes do passa-baixas; seus quatro campos \texttt{deq\_*}
+mais \texttt{deq\_cut\_db} são separados do EQ de modelagem de quatro
+bandas do Capítulo~\ref{chap:eq}.
+
 \section{Três princípios da estrutura de ganho}
 
 \begin{enumerate}
@@ -159,7 +168,7 @@ cadeia de dispositivos e pelo fader juntos.
   \item Equilibre com os faders: comece pelo esqueleto de vocal principal,
         bateria e baixo, e depois posicione as outras faixas ao redor deles.
         Não empurre todas as faixas da primeira à última.
-  \item Verifique o master bus e a sala de controle: se o medidor do master
+  \item Verifique o barramento principal e a sala de controle: se o medidor do master
         está preso perto do topo, se o LUFS integrado/de curto prazo está
         na mesma faixa da referência, e se o pico em dBTP tem headroom.
   \item Antes de exportar, verifique mais uma vez mudo/solo, a faixa de
@@ -173,7 +182,7 @@ cadeia de dispositivos e pelo fader juntos.
   \item \term{Usar o fader para corrigir clipping}: o fader só pode mudar
         o tamanho de um sinal já clipado; não pode restaurar a forma de onda.
   \item \term{Empurrar todos os faders para cima}: se todas as faixas vão
-        para +6 dB, o master bus só clipa mais cedo; o equilíbrio relativo
+        para +6 dB, o barramento principal só clipa mais cedo; o equilíbrio relativo
         não exige um aumento geral.
   \item \term{Confundir volume de monitoração com volume da mixagem}:
         DIM/MONO/SIDE mudam apenas a forma de monitorar. O master fader é

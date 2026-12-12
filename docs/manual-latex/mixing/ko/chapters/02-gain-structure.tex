@@ -30,11 +30,11 @@
   box/.style={draw, rounded corners=2pt, minimum width=26mm, minimum height=8mm, align=center, font=\small},
   arrow/.style={-{Latex[length=2mm]}, thick}
 ]
-  \node[box] (source) {Source / clip};
-  \node[box, right=of source] (devices) {Device-chain gain\\EQ / dynamics / space};
-  \node[box, right=of devices] (fader) {Fader\\relative volume};
-  \node[box, right=of fader] (bus) {Bus\\summing};
-  \node[box, right=of bus] (master) {Master\\monitor / export};
+  \node[box] (source) {소스 / 클립};
+  \node[box, right=of source] (devices) {장치 체인 게인\\EQ / 다이내믹 / 공간};
+  \node[box, right=of devices] (fader) {페이더\\상대 볼륨};
+  \node[box, right=of fader] (bus) {버스\\합산};
+  \node[box, right=of bus] (master) {마스터 버스\\모니터링 / 내보내기};
 
   \draw[arrow] (source) -- (devices);
   \draw[arrow] (devices) -- (fader);
@@ -43,7 +43,7 @@
 \end{tikzpicture}}
 \end{center}
 
-그림의 ``Device-chain gain''은 장치 내부의 작업 레벨이지 믹서 페이더가 아니다.
+그림의 ``장치 체인 게인''은 장치 내부의 작업 레벨이지 믹서 페이더가 아니다.
 Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노출하지 않는다.
 장치 체인 내부의 게인은 각 이펙트 자체의 파라미터에서 오며, 이는 제~\ref{chap:eq}~장과
 제~\ref{chap:dynamics}~장에서 다룬다.
@@ -114,6 +114,14 @@ Yeban은 현재 채널 스트립에 편집 가능한 입력 게인 노브를 노
 \caption{Yeban 채널 스트립 장치 파라미터 계약}
 \label{tab:channel-strip-device-params}
 \end{table}
+
+세 개의 \texttt{*\_enabled} 필드는 단계 스위치이지 두 번째 버튼
+묶음이 아니다: 1이 기본값으로 단계를 실행하고, 0은 바이패스한다.
+하이패스 파라미터는 주파수 자체를 켜짐/꺼짐 센티널로 쓰므로 0은
+바이패스이고 20 Hz는 실제 필터이지 ``꺼짐''이 아니다. 다이내믹 EQ
+단계는 셰이핑 EQ 뒤, 로우패스 앞에 있으며, 네 개의 \texttt{deq\_*}
+필드와 \texttt{deq\_cut\_db}는 제~\ref{chap:eq}~장의 4밴드 셰이핑
+EQ와 별개이다.
 
 \section{게인 구조의 세 원칙}
 

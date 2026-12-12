@@ -98,6 +98,14 @@ Parameter & Rolle & Bereich & Standard \\
 \label{tab:channel-strip-device-params}
 \end{table}
 
+Die drei \texttt{*\_enabled}-Felder sind Stufenschalter, kein zweiter
+Satz von Schaltflächen: 1 ist die Vorgabe und führt die Stufe aus; 0 umgeht
+sie. Der Hochpass nutzt die Frequenz als Ein/Aus-Sentinel, 0 bedeutet also
+Bypass und 20 Hz ist ein echtes Filter, kein „Aus“. Die dynamische EQ-Stufe
+sitzt nach dem formenden EQ und vor dem Tiefpass; ihre vier
+\texttt{deq\_*}-Felder plus \texttt{deq\_cut\_db} sind getrennt vom
+vierbändigen formenden EQ in Kapitel~\ref{chap:eq}.
+
 \section{Drei Prinzipien der Aussteuerung}
 
 \begin{enumerate}
