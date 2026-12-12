@@ -6306,8 +6306,6 @@ fn resolve_audition_projects(
         } => Some((*main, *proposal, title)),
         crate::proposals::AuditionBranchSource::Empty => {
             let Some(main) = source.current_project() else {
-                apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, None);
-
                 apply_audition_toast(
                     ui,
                     &crate::tr!("暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"),
@@ -6318,12 +6316,6 @@ fn resolve_audition_projects(
             match default_proposal_for(&main) {
                 DefaultProposal::Ready => {}
                 DefaultProposal::SameAsSaved => {
-                    apply_audition_toast(ui, AUDITION_TOAST_SAME_AS_SAVED, None);
-                    return None;
-                }
-                DefaultProposal::NoSavedState => {
-                    apply_audition_toast(ui, AUDITION_TOAST_NO_SAVED_STATE, None);
-
                     apply_audition_toast(
                         ui,
                         &crate::tr!("与上次保存无差异，没有可试听的内容"),
@@ -6341,14 +6333,6 @@ fn resolve_audition_projects(
                 }
             }
             let Some(saved) = saved_project_snapshot() else {
-                apply_audition_toast(ui, AUDITION_TOAST_NO_SAVED_STATE, None);
-                return None;
-            };
-            Some((main, saved, AUDITION_DEFAULT_PROPOSAL_TITLE.to_owned()))
-        }
-        crate::proposals::AuditionBranchSource::Fault(reason) => {
-            apply_audition_toast(ui, AUDITION_TOAST_NO_PROPOSAL, Some(&reason));
-
                 apply_audition_toast(
                     ui,
                     &crate::tr!("还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比"),
