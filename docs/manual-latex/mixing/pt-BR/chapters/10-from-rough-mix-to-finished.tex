@@ -73,7 +73,7 @@ Controle & Faixa no Yeban & Uso \\
 Fader de faixa & $-60$ a $+6$ dB & Comece o balanço preliminar em $-12$ dB; não o use para reparar clipping na fonte \\
 Pan & $-1$ a $+1$ & Padrão $0$; mantenha o esqueleto rítmico centralizado, desloque guitarras e backing vocals levemente \\
 Ganho de send & $-60$ a $+12$ dB & dB absoluto; $0$ dB é unidade, não ``porcentagem'' \\
-Fader do master & $-60$ a $+6$ dB & Mantenha em $0$ durante a mixagem; levantá-lo alimenta mais nível nos inserts do master e no limitador de exportação \\
+Fader do master & $-60$ a $+6$ dB & Mantenha em $0$ durante a mixagem; offline/exportação, levantá-lo alimenta mais nível nos inserts do master e no limitador de exportação, enquanto na monitoração ao vivo os inserts rodam primeiro e o fader só muda o nível de monitoração \\
 Medidor de faixa & Pico e RMS em dBFS & Pontos de partida: bumbo em torno de $-6$, baixo em torno de $-9$, vocal principal em torno de $-6$, guitarras em torno de $-12$; não são alvos automáticos \\
 Medidor do master & Pico/RMS em dBFS; LUFS é uma leitura momentânea BS.1770 (ponderação K, janela deslizante de 400 ms) & Mantenha o pico do master em torno de $-6$ a $-3$ dBFS durante a mixagem, deixando espaço para o trabalho de bus \\
 \hline
@@ -176,7 +176,7 @@ Escreva de dois a quatro pontos por seção, nos limites das seções e nas vira
 
 No estágio de bus, separe as duas pernas: um retorno auxiliar cuida do processamento compartilhado de um grupo, e o master bus cuida do passe final da música inteira. Crie um retorno auxiliar com ``Faixa $\rightarrow$ + Nova faixa de bus auxiliar'' e aponte as arestas de send do grupo para ele. Uma aresta de send carrega só ganho, sem chave pré/pós; não presuma a convenção de ponto de send de outra DAW.
 
-O rack de dispositivos da interface do master bus oferece só os botões de EQ e reverb; não há botão de compressor de master. Para a cola de bus, selecione um retorno auxiliar, insira um Compressor pelo menu Faixa e envie o grupo de bateria ou o grupo inteiro para ele. O slider de ganho da prateleira de graves do EQ do master também muda só o ganho da prateleira de graves; frequência e bandas de médios/agudos passam por MCP. Mantenha o fader do master em $0$ dB; levantá-lo alimenta mais nível nos inserts e no limitador de exportação, então não o use para ``compensar'' o limitador.
+O rack de dispositivos da interface do master bus oferece só os botões de EQ e reverb; não há botão de compressor de master. Para a cola de bus, selecione um retorno auxiliar, insira um Compressor pelo menu Faixa e envie o grupo de bateria ou o grupo inteiro para ele. O slider de ganho da prateleira de graves do EQ do master também muda só o ganho da prateleira de graves; frequência e bandas de médios/agudos passam por MCP. Mantenha o fader do master em $0$ dB; offline/exportação, levantá-lo alimenta mais nível nos inserts e no limitador de exportação, enquanto na monitoração ao vivo os inserts rodam primeiro e o fader só muda o nível de monitoração, então não o use para ``compensar'' o limitador.
 
 Há dois limitadores na hora da exportação e eles precisam ficar separados. O Limiter da cadeia de dispositivos é um insert comum: limiar padrão $-1$ dBFS, teto $-0.3$ dBFS, liberação $80$ ms, lookahead $48$ quadros, detecção de true peak ligada. Hoje a interface não tem botão para inseri-lo, e seus parâmetros passam por MCP/JSON. O ``limitador de bus'' da caixa de diálogo de exportação é outro limitador de parâmetros fixos: limiar $0.9$ (cerca de $-0.92$ dBFS), teto $0.95$ (cerca de $-0.45$ dBFS), lookahead $33$ quadros, detecção de true peak desligada. Ele vem desligado por padrão, é um booleano por exportação, não é escrito no projeto e não entra na pilha de desfazer.
 
@@ -255,7 +255,7 @@ Equívoco comum & O que é realmente verdade \\
 \label{tab:walk-pitfalls}
 \end{table}
 
-Esta tabela também é o limite do capítulo: o Yeban não tem masterização automática, correspondência automática de loudness, alinhamento de nível de faixa de referência, pré/pós de send, escolha de modo de dither/noise shaping, nem compressor de master de um botão. Não documente uma capacidade ausente como ``em breve'', e não mapeie a entrada de outra DAW no Yeban. A ordem de bus do Capítulo~\ref{chap:bus-mastering} continua valendo: o fader do master fica antes da cadeia de inserts, e o limitador de exportação fica depois dela. Este capítulo só acrescenta o percurso, não um segundo caminho de sinal.
+Esta tabela também é o limite do capítulo: o Yeban não tem masterização automática, correspondência automática de loudness, alinhamento de nível de faixa de referência, pré/pós de send, escolha de modo de dither/noise shaping, nem compressor de master de um botão. Não documente uma capacidade ausente como ``em breve'', e não mapeie a entrada de outra DAW no Yeban. As duas ordens de bus do Capítulo~\ref{chap:bus-mastering} continuam valendo: offline/exportação, o fader fica antes da cadeia de inserts e o limitador de exportação depois dela, enquanto na monitoração ao vivo a cadeia de inserts do master roda primeiro e o fader depois; a ordem de fader deste capítulo só vale offline/exportação, e a monitoração ao vivo está no Capítulo 9. Este capítulo só acrescenta o percurso, não um segundo caminho de sinal.
 
 \section{Exercício}
 

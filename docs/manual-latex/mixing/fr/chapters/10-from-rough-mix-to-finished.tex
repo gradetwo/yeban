@@ -68,17 +68,17 @@ Commencez par mettre en solo la batterie, la basse et le chant principal ; tout 
 \small
 \begin{tabular}{@{}p{0.24\linewidth}p{0.22\linewidth}p{0.46\linewidth}@{}}
 \hline
-Control & Yeban range & Use \\
+Contrôle & Plage Yeban & Usage \\
 \hline
-Track fader & $-60$ to $+6$ dB & Start rough balance at $-12$ dB; do not use it to repair clipping in the source \\
-Pan & $-1$ to $+1$ & Default $0$; keep the rhythmic skeleton centred, offset guitars and backing vocals slightly \\
-Send gain & $-60$ to $+12$ dB & Absolute dB; $0$ dB is unity, not ``percent'' \\
-Master fader & $-60$ to $+6$ dB & Keep at $0$ while mixing; raising it feeds more level into the master inserts and export limiter \\
-Track meter & Peak and RMS in dBFS & Starting points: kick about $-6$, bass about $-9$, lead vocal about $-6$, guitars about $-12$; not automatic targets \\
-Master meter & Peak/RMS in dBFS; LUFS is a BS.1770 momentary reading (K-weighted, 400 ms sliding window) & Keep the master peak around $-6$ to $-3$ dBFS while mixing, leaving room for bus work \\
+Fader de piste & $-60$ à $+6$ dB & Commencez l'équilibre approximatif à $-12$ dB ; ne l'utilisez pas pour réparer l'écrêtage de la source \\
+Panoramique & $-1$ à $+1$ & Par défaut $0$ ; gardez le squelette rythmique centré, décalez légèrement guitares et chœurs \\
+Gain d'envoi & $-60$ à $+12$ dB & dB absolus ; $0$ dB est l'unité, pas un « pourcentage » \\
+Fader du bus principal & $-60$ à $+6$ dB & Gardez à $0$ pendant le mixage ; hors ligne/exportation, le relever envoie plus de niveau dans les inserts du bus principal et le limiteur d'exportation, tandis qu'en écoute en direct les inserts tournent d'abord et le fader ne change que le niveau d'écoute \\
+Compteur de piste & Crête et RMS en dBFS & Points de départ : grosse caisse vers $-6$, basse vers $-9$, chant principal vers $-6$, guitares vers $-12$ ; pas des cibles automatiques \\
+Compteur du bus principal & Crête/RMS en dBFS ; le LUFS est une lecture momentanée BS.1770 (pondérée K, fenêtre glissante de 400 ms) & Gardez la crête du bus principal vers $-6$ à $-3$ dBFS pendant le mixage, en laissant de la marge pour le travail de bus \\
 \hline
 \end{tabular}
-\caption{Controls and starting points for rough balance}
+\caption{Contrôles et points de départ pour l'équilibre approximatif}
 \label{tab:walk-controls}
 \end{table}
 
@@ -139,6 +139,8 @@ Appareil & Paramètres clés et plages & Valeurs par défaut & Accès dans l'int
 Réverbération & Taille $0$ à $1$, type $0$ à $3$ (Room/Plate/Hall/Spring), T60 $0$ à $10$ s, amortissement $0$ à $1$, mélange humide $0$ à $1$, pré-délai $0$ à $0{,}1$ s & Room, taille $0{,}45$, amortissement $0{,}35$, humide $0{,}25$, pré-délai $12$ ms & Insertion et contournement ; paramètres via MCP/JSON \\
 Délai & Temps $0{,}001$ à $2$ s, retour $0$ à $0{,}95$, humide $0$ à $1$, amortissement $0$ à $1$, ping-pong $0/1$, synchronisation $0/1$, numérateur/dénominateur $1$ à $16$, pointé $0/1$ & Temps $0{,}3$ s, retour $0{,}3$, humide $0$ (contrat) / $0{,}3$ (insertion en un clic dans l'interface), ping-pong $1$, synchronisation désactivée, pointé $1$ & Insertion en un clic « Charger un délai » sur la piste actuelle ; un dispositif existant peut être contourné ; paramètres via MCP/JSON \\
 Limiteur & Seuil $-30$ à $0$ dB, plafond $-6$ à $0$ dB, libération $10$ à $1000$ ms, anticipation $1$ à $192$ échantillons, vraie crête $0/1$ & Seuil $-1$, plafond $-0{,}3$, libération $80$ ms, anticipation $48$, vraie crête activée & Pas d'entrée d'insertion dans l'interface ; paramètres via MCP/JSON \\
+Reverb & Size $0$ to $1$, kind $0$ to $3$ (Room/Plate/Hall/Spring), T60 $0$ to $10$ s, damping $0$ to $1$, wet mix $0$ to $1$, pre-delay $0$ to $0.1$ s & Room, size $0.45$, damping $0.35$, wet $0.25$, pre-delay $12$ ms & Insert and bypass; parameters go through MCP/JSON \\
+Delay & Time $0.001$ to $2$ s, feedback $0$ to $0.95$, wet $0$ to $1$, damping $0$ to $1$, ping-pong $0/1$, sync $0/1$, numerator/denominator $1$ to $16$, dotted $0/1$ & Time $0.3$ s, feedback $0.3$, wet $0$, ping-pong $1$, sync off & No GUI entry to insert; if already in the project, bypass only; parameters through MCP/JSON \\
 \hline
 \end{tabular}
 \caption{Vérification des paramètres d'espace, de délai et de limiteur}
@@ -180,7 +182,7 @@ Deux à quatre points par section suffisent, aux limites de section et aux tourn
 
 À l'étape du bus, distinguez bien les deux jambes : un retour auxiliaire assure le traitement partagé d'un groupe, et le bus principal gère le passage final pour toute la chanson. Créez un retour auxiliaire avec « Piste → + Nouvelle piste de bus auxiliaire », puis dirigez-y les départs du groupe. Un départ d'envoi n'a que le gain, sans commutateur pré/post ; n'appliquez pas les habitudes de point d'envoi d'un autre DAW.
 
-Le rack d'appareils de l'interface graphique du bus principal n'offre que des boutons EQ et réverbération ; il n'y a pas de bouton de compresseur du bus principal. Pour obtenir la « colle » du bus, sélectionnez un retour auxiliaire, insérez-y un compresseur depuis le menu Piste, puis envoyez-y le groupe de batterie ou l'ensemble du groupe. Le curseur de gain du plateau bas de l'EQ du bus principal ne change que le gain du plateau bas ; la fréquence et les bandes médium/aiguës passent par MCP. Gardez le fader du bus principal à $0$ dB ; le relever envoie plus de niveau dans la chaîne d'insertion et le limiteur d'exportation : ne l'utilisez pas pour « compenser » le limiteur.
+Le rack d'appareils de l'interface graphique du bus principal n'offre que des boutons EQ et réverbération ; il n'y a pas de bouton de compresseur du bus principal. Pour obtenir la « colle » du bus, sélectionnez un retour auxiliaire, insérez-y un compresseur depuis le menu Piste, puis envoyez-y le groupe de batterie ou l'ensemble du groupe. Le curseur de gain du plateau bas de l'EQ du bus principal ne change que le gain du plateau bas ; la fréquence et les bandes médium/aiguës passent par MCP. Gardez le fader du bus principal à $0$ dB ; hors ligne/exportation, le relever envoie plus de niveau dans la chaîne d'inserts et le limiteur d'exportation, tandis qu'en écoute en direct les inserts tournent d'abord et le fader ne change que le niveau d'écoute : ne l'utilisez pas pour « compenser » le limiteur.
 
 Il y a deux limiteurs à l'exportation, et il faut bien les distinguer. Le limiteur de la chaîne d'appareils est un insert ordinaire : seuil par défaut $-1$ dBFS, plafond $-0,3$ dBFS, libération $80$ ms, anticipation (lookahead) de $48$ échantillons, détection de vrai pic activée. Aujourd'hui, l'interface graphique n'a aucun bouton pour l'insérer, et ses paramètres passent par MCP/JSON. Le « limiteur de bus » de la boîte de dialogue d'exportation est un limiteur à paramètres fixes différent : seuil $0,9$ (environ $-0,92$ dBFS), plafond $0,95$ (environ $-0,45$ dBFS), anticipation de $33$ échantillons, détection de vrai pic désactivée. Il est désactivé par défaut ; c'est un réglage booléen valable pour une seule exportation, qui n'est pas enregistré dans le projet et n'entre pas dans la pile d'annulation.
 
@@ -195,7 +197,7 @@ Output path & Empty = host default & Type it or use ``Browse...''; filling the f
 Sample rate & \texttt{auto} & Follows the project; enter Hz only when you really need a change \\
 Bit depth & \texttt{24} & 16/24 integers use TPDF dither; 32f float passes through without dither \\
 Duration & Project audible end & Clearing it falls back to 8 seconds; it is not ``selected clip'' \\
-Bus limiter & Off & This export only; fixed parameters, not loudness normalization \\
+Limiteur de bus & Désactivé & Cette exportation seulement ; paramètres fixes, pas une normalisation de la sonie \\
 \hline
 \end{tabular}
 \caption{The real controls in the WAV export dialog}
@@ -224,7 +226,7 @@ Parcourez la liste ci-dessous avant d'exporter. Aucune étape n'exige de rééco
 5 & Format & Sample rate matches the project; 24-bit for delivery, 32f for intermediate \\
 6 & Duration & Default is the project's audible end; clearing it gives 8 seconds, so do not clear it by accident \\
 7 & Limiter & Use it only as a safety net; if on, remember it is fixed-parameter \\
-8 & Measurement & Read true peak, integrated loudness and LRA; ``not measured'' is not 0 \\
+8 & Mesure & Lisez la vraie crête, la sonie intégrée et le LRA ; « non mesuré » n'est pas 0 \\
 \hline
 \end{tabular}
 \caption{Pre-export checklist}
@@ -240,7 +242,7 @@ Si vous voyez « le master a écrêté N échantillons, réduction suggérée de
 \small
 \begin{tabular}{@{}p{0.34\linewidth}p{0.54\linewidth}@{}}
 \hline
-Common misreading & What is actually true \\
+Lecture erronée courante & Ce qui est réellement vrai \\
 \hline
 ``The fader is gain staging'' & The fader is a level control; the channel strip has separate input/output gain, and a clipped source cannot be repaired by pulling the fader \\
 ``The master LUFS is the delivery integrated loudness'' & The master LUFS is a BS.1770 momentary reading (K-weighted, 400 ms sliding window), not gated integrated loudness \\
@@ -253,13 +255,24 @@ Common misreading & What is actually true \\
 ``The GUI can create automation lanes'' & It can only click existing lanes; create/delete, drag points and curves go through MCP/JSON \\
 ``The export limiter is loudness normalization'' & It is a fixed-parameter safety net; loudness targets exist only in CLI/MCP \\
 ``True peak guarantees no clipping'' & $16\times$ true peak has inherent under-read; leave margin, do not treat it as a mathematical guarantee \\
+« Le fader, c'est la structure de gain » & Le fader est un contrôle de niveau ; la tranche de canal a un gain d'entrée/sortie séparé, et une source écrêtée ne se répare pas en baissant le fader \\
+« Le LUFS du bus principal est la sonie intégrée de livraison » & Le LUFS du bus principal est une lecture momentanée BS.1770 (pondérée K, fenêtre glissante de 400 ms), pas une sonie intégrée à seuil \\
+« GR du compresseur à 0,0 dB signifie pas de compression » & Ce GR est une chaîne fixe, pas un compteur de réduction de gain en direct ; utilisez l'A/B en bypass \\
+« La ligne limiteur $-0,1$ dBTP est le vrai limiteur » & Cette ligne est un substitut statique et apparaît même sans limiteur ; ne la traitez pas comme une mesure \\
+« L'EQ est un seul bouton » & L'interface n'expose que le gain du plateau bas ; fréquence, médiums et aigus passent par MCP/JSON \\
+« Insérer une réverbération signifie que taille et wet sont réglables » & L'interface ne fait qu'insérer et contourner ; les paramètres passent par MCP/JSON \\
+« La réverbération partagée par défaut convient » & Le wet par défaut de $0,25$ renvoie $75\%$ de sec, d'où un double sec ; un retour partagé exige un wet proche de $1,0$ \\
+« Les envois ont un pré/post » & Une arête d'envoi n'a que le gain ; il n'y a pas de commutateur pré/post \\
+« L'interface peut créer des voies d'automatisation » & Elle ne peut que cliquer sur des voies existantes ; création/suppression, glisser de points et courbes passent par MCP/JSON \\
+« Le limiteur d'exportation est une normalisation de la sonie » & C'est un filet de sécurité à paramètres fixes ; les cibles de sonie n'existent qu'en CLI/MCP \\
+« La vraie crête garantit l'absence d'écrêtage » & La vraie crête $16\times$ sous-lit par nature ; laissez de la marge, ne la traitez pas comme une garantie mathématique \\
 \hline
 \end{tabular}
-\caption{Common misreadings in the rough-to-finished pass}
+\caption{Lectures erronées courantes du passage du mixage brut au produit fini}
 \label{tab:walk-pitfalls}
 \end{table}
 
-Ce tableau est également la limite du chapitre : Yeban n'a pas de mastering automatique, de correspondance automatique de sonorité, d'alignement de niveau de la piste de référence, d'envoi pré/post, de choix de mode de dither ou de mise en forme du bruit, ni de compresseur de bus principal à un bouton. Ne présentez pas une capacité absente comme « à venir » et ne transposez pas l'entrée d'un autre DAW sur Yeban. L'ordre du bus du chapitre~\ref{chap:bus-mastering} reste valable : le fader du bus principal est avant la chaîne d'insertion, et le limiteur d'exportation est après elle. Ce chapitre ajoute seulement la façon de procéder, sans modifier cette chaîne.
+Ce tableau est également la limite du chapitre : Yeban n'a pas de mastering automatique, de correspondance automatique de sonorité, d'alignement de niveau de la piste de référence, d'envoi pré/post, de choix de mode de dither ou de mise en forme du bruit, ni de compresseur de bus principal à un bouton. Ne présentez pas une capacité absente comme « à venir » et ne transposez pas l'entrée d'un autre DAW sur Yeban. Les deux ordres de bus du chapitre~\ref{chap:bus-mastering} restent valables : hors ligne/exportation, le fader est avant la chaîne d'inserts et le limiteur d'exportation après elle, tandis qu'en écoute en direct la chaîne d'inserts du bus principal tourne d'abord et le fader ensuite ; l'ordre de fader de ce chapitre ne vaut que hors ligne/exportation, l'écoute en direct est traitée au chapitre 9. Ce chapitre ajoute seulement la façon de procéder, sans modifier cette chaîne.
 
 \section{Exercise}
 
@@ -279,20 +292,20 @@ Ce tableau est également la limite du chapitre : Yeban n'a pas de mastering aut
 \small
 \begin{tabular}{@{}p{0.21\linewidth}p{0.25\linewidth}p{0.21\linewidth}p{0.25\linewidth}@{}}
 \hline
-Chinese & English & Chinese & English \\
+Chinois & Français & Chinois & Français \\
 \hline
-粗混 & rough mix & 静态平衡 & static balance \\
-增益结构 & gain staging & 参考曲 & reference track \\
-低架 & low shelf & 中频峰 & mid peak \\
-高架 & high shelf & 软膝 & soft knee \\
-检波窗口 & detector window & 补偿增益 & makeup gain \\
-辅助返回 & auxiliary return & 发送边 & send edge \\
-导出限制器 & export limiter & 门限积分响度 & gated integrated loudness \\
-真峰值 & true peak & 响度范围 & loudness range (LRA) \\
-抖动 & dither & 母线 & master bus \\
+粗混 & mixage brut & 静态平衡 & équilibre statique \\
+增益结构 & structure de gain & 参考曲 & morceau de référence \\
+低架 & plateau bas & 中频峰 & pic médium \\
+高架 & plateau haut & 软膝 & genou doux \\
+检波窗口 & fenêtre de détecteur & 补偿增益 & gain de compensation \\
+辅助返回 & retour auxiliaire & 发送边 & arête d'envoi \\
+导出限制器 & limiteur d'exportation & 门限积分响度 & sonie intégrée à seuil \\
+真峰值 & vraie crête & 响度范围 & étendue de sonie (LRA) \\
+抖动 & dither & 母线 & bus principal \\
 \hline
 \end{tabular}
-\caption{New terms in this chapter}
+\caption{Nouveaux termes de ce chapitre}
 \label{tab:walk-terms}
 \end{table}
 

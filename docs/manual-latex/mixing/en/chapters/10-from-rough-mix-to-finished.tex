@@ -73,7 +73,7 @@ Control & Yeban range & Use \\
 Track fader & $-60$ to $+6$ dB & Start rough balance at $-12$ dB; do not use it to repair clipping in the source \\
 Pan & $-1$ to $+1$ & Default $0$; keep the rhythmic skeleton centred, offset guitars and backing vocals slightly \\
 Send gain & $-60$ to $+12$ dB & Absolute dB; $0$ dB is unity, not ``percent'' \\
-Master fader & $-60$ to $+6$ dB & Keep at $0$ while mixing; raising it feeds more level into the master inserts and export limiter \\
+Master fader & $-60$ to $+6$ dB & Keep at $0$ while mixing; offline/export, raising it feeds more level into the master inserts and export limiter, while in live monitoring the inserts run first and the fader changes monitoring level only \\
 Track meter & Peak and RMS in dBFS & Starting points: kick about $-6$, bass about $-9$, lead vocal about $-6$, guitars about $-12$; not automatic targets \\
 Master meter & Peak/RMS in dBFS; LUFS is a BS.1770 momentary reading (K-weighted, 400 ms sliding window) & Keep the master peak around $-6$ to $-3$ dBFS while mixing, leaving room for bus work \\
 \hline
@@ -176,7 +176,7 @@ Write two to four points per section, at section boundaries and emotional turns;
 
 At the bus stage, separate the two legs: an auxiliary return handles shared processing for a group, and the master bus handles the final pass for the whole song. Create an auxiliary return with ``Track $\rightarrow$ + New auxiliary bus track'', then point the group's send edges at it. A send edge carries gain only, with no pre/post switch; do not assume another DAW's send-point convention.
 
-The master bus GUI device rack offers only EQ and reverb buttons; there is no master compressor button. For bus glue, select an auxiliary return, insert a Compressor from the Track menu, and send the drum group or the whole group into it. The master EQ low-shelf slider also changes only the low-shelf gain; frequency and mid/high bands go through MCP. Keep the master fader at $0$ dB; raising it feeds more level into the inserts and export limiter, so do not use it to ``compensate'' the limiter.
+The master bus GUI device rack offers only EQ and reverb buttons; there is no master compressor button. For bus glue, select an auxiliary return, insert a Compressor from the Track menu, and send the drum group or the whole group into it. The master EQ low-shelf slider also changes only the low-shelf gain; frequency and mid/high bands go through MCP. Keep the master fader at $0$ dB; offline/export, raising it feeds more level into the inserts and export limiter, while in live monitoring the inserts run first and the fader changes monitoring level only, so do not use it to ``compensate'' the limiter.
 
 There are two limiters at export time and they must be kept apart. The device-chain Limiter is an ordinary insert: threshold default $-1$ dBFS, ceiling $-0.3$ dBFS, release $80$ ms, lookahead $48$ frames, true-peak detection on. Today the GUI has no button to insert it, and its parameters go through MCP/JSON. The export dialog's ``bus limiter'' is a different fixed-parameter limiter: threshold $0.9$ (about $-0.92$ dBFS), ceiling $0.95$ (about $-0.45$ dBFS), lookahead $33$ frames, true-peak detection off. It is off by default, is a per-export boolean, is not written into the project, and does not enter the undo stack.
 
@@ -258,7 +258,7 @@ Common misreading & What is actually true \\
 \label{tab:walk-pitfalls}
 \end{table}
 
-This table is also the boundary of the chapter: Yeban has no automatic mastering, automatic loudness matching, reference-track level alignment, send pre/post, dither-mode/noise-shaping choice, or one-button master compressor. Do not document a missing ability as ``coming later'', and do not map another DAW's entry onto Yeban. Chapter~\ref{chap:bus-mastering}'s bus order still holds: the master fader is before the insert chain, and the export limiter is after it. This chapter only adds the walkthrough, not a second signal path.
+This table is also the boundary of the chapter: Yeban has no automatic mastering, automatic loudness matching, reference-track level alignment, send pre/post, dither-mode/noise-shaping choice, or one-button master compressor. Do not document a missing ability as ``coming later'', and do not map another DAW's entry onto Yeban. Chapter~\ref{chap:bus-mastering}'s two bus orders still hold: offline/export, the fader is before the insert chain and the export limiter is after it, while in live monitoring the master insert chain runs first and the fader after it; this chapter's fader order applies only offline/export, and live monitoring is covered in Chapter 9. This chapter only adds the walkthrough, not a second signal path.
 
 \section{Exercise}
 

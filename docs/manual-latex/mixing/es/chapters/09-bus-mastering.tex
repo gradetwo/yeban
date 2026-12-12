@@ -15,6 +15,12 @@ La ruta del bus tiene dos órdenes que no deben confundirse.
 
 El diagrama siguiente muestra solo el orden fuera de línea/exportación; no apliques su orden de fader/inserción al motor en vivo.
 
+\textbf{Sin conexión/exportación:} cadena de dispositivos de pista $\rightarrow$ fader/panorama de pista $\rightarrow$ arista de envío $\rightarrow$ retorno auxiliar $\rightarrow$ suma maestra $\rightarrow$ fader maestro de etapa de entrada $\rightarrow$ cadena de inserción maestra $\rightarrow$ etapa de salida maestra $\rightarrow$ limitador de exportación (opcional) $\rightarrow$ cuantización/dither $\rightarrow$ WAV.
+
+\textbf{Monitorización en tiempo real:} cadena de dispositivos de pista $\rightarrow$ fader/panorama de pista $\rightarrow$ arista de envío $\rightarrow$ retorno auxiliar $\rightarrow$ suma maestra $\rightarrow$ cadena de inserción maestra $\rightarrow$ panorama maestro de etapa de salida $\rightarrow$ fader maestro $\rightarrow$ salida de monitorización.
+
+El diagrama siguiente muestra solo el orden sin conexión/de exportación; no apliques su orden fader/inserción al motor en vivo.
+
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
@@ -38,6 +44,8 @@ El diagrama siguiente muestra solo el orden fuera de línea/exportación; no apl
 \end{center}
 
 En la ruta fuera de línea/exportación, el fader maestro se sitúa \textbf{antes} de la cadena de inserción: sube el fader y el nivel que entra en la EQ, la compresión y la reverberación sube con él, y el limitador de exportación es la última etapa después de las inserciones. En el motor en vivo, la cadena de inserción maestra va primero, luego el panorama de etapa de salida, y después el fader maestro; subir el fader en vivo cambia el nivel de monitorización, pero no la excitación que entra en las inserciones que ya han procesado el bus. No uses la posición del fader de una ruta para explicar la otra, y no trates el fader maestro como ganancia de masterización: el limitador de exportación fija el techo final.
+
+En la ruta sin conexión/de exportación, el fader maestro se sitúa \textbf{antes} de la cadena de inserción: subirlo eleva el nivel que entra en la EQ, la compresión y la reverberación, y el limitador de exportación es la última etapa después de las inserciones. En el motor en vivo, primero corre la cadena de inserción maestra, después el panorama maestro de etapa de salida y por último el fader maestro; mover el fader en vivo cambia el nivel de monitorización, pero no la excitación de inserciones que ya procesaron el bus. No uses la posición del fader de una ruta para explicar la otra, ni trates el fader maestro como ganancia de masterización: el techo final lo fija el limitador de exportación.
 
 \section{Retornos auxiliares y envíos}
 
@@ -104,6 +112,8 @@ El procesamiento de bus empieza con «primero corrige la fuente, luego corrige e
 \begin{enumerate}
   \item \textbf{EQ maestra}: solo correcciones pequeñas. Usa el corte de graves de la tira de canal para eliminar la energía inaudible o cercana a DC por debajo de 20--30 Hz; mueve la región de medios/agudos 1--2 dB solo cuando toda la mezcla sea demasiado brillante o demasiado oscura. No uses el maestro para barrer en busca del problema de una sola pista.
   \item \textbf{Compresión maestra}: usa el compresor como pegamento, normalmente solo 1--3 dB de reducción de ganancia; empieza alrededor de 2:1, con un ataque que no atrape los transitorios y una liberación que no bombee. El compresor está en la cadena de inserción. En la ruta fuera de línea/exportación, el fader está antes que él, así que empujar el fader cambia la entrada del compresor; en la monitorización en vivo, la cadena de inserción va antes que el fader, así que el fader en vivo no cambia la excitación del compresor. Fija juntos el fader y el umbral de fuera de línea/exportación, y juzga el resultado en la exportación.
+
+  \item \textbf{Compresión maestra}: usa el compresor como pegamento, normalmente solo 1--3 dB de reducción de ganancia; empieza alrededor de 2:1, con un ataque que no atrape los transitorios y una liberación que no bombee. El compresor está en la cadena de inserción. En la ruta sin conexión/de exportación el fader está antes, así que empujarlo cambia la entrada del compresor; en monitorización en vivo la cadena de inserción corre antes que el fader, así que el fader en vivo no cambia la excitación del compresor. Fija juntos el fader y el umbral de exportación y juzga por la exportación.
   \item \textbf{Limitación maestra}: el dispositivo limitador tiene umbral, techo, liberación, anticipación y un interruptor de pico verdadero; el limitador de bus del diálogo de exportación es un interruptor fijo distinto. No dejes ambos activados sin saberlo, o tendrás dos etapas de limitación y la segunda no es ajustable.
 \end{enumerate}
 
@@ -139,7 +149,7 @@ Parámetro & Significado & Rango & Valor por defecto \\
 \texttt{limiter\_threshold\_db} & Nivel en el que empieza la limitación & $-30$–$0$ dBFS & $-1$ dBFS \\
 \texttt{limiter\_ceiling\_db} & techo máximo de salida & $-6$–$0$ dBFS & $-0,3$ dBFS \\
 \texttt{limiter\_release\_ms} & tiempo de liberación & 10–1000 ms & 80 ms \\
-\texttt{limiter\_lookahead} & longitud de lookahead & 1–192 muestras & 48 muestras \\
+\texttt{limiter\_lookahead} & longitud de lookahead & 1–192 fotogramas & 48 fotogramas \\
 \texttt{limiter\_true\_peak} & 0 = pico de muestra, 1 = detección de pico real & 0/1 & 1 \\
 \hline
 \end{tabular}
@@ -208,7 +218,7 @@ El diálogo de exportación WAV tiene cinco controles reales:
 Control & Valor predeterminado & Semántica \\
 \hline
 Ruta de salida & ninguna & explora o escribe; rellenar la ruta no exporta \\
-Frecuencia de muestreo & \texttt{auto} & sigue al proyecto; no muestra la frecuencia del proyecto, así que no leas \texttt{auto} como un 48 kHz fijo \\
+Frecuencia de muestreo & \texttt{auto} & sigue al proyecto, o elige \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} o \texttt{192000}; no muestra la frecuencia del proyecto, así que no leas \texttt{auto} como un 48 kHz fijo \\
 Profundidad de bits & \texttt{24} & los enteros de 16/24 bits usan dither TPDF; los flotantes de 32f pasan sin dither \\
 Segundos & final audible del proyecto & se siembra cuando se abre el diálogo; borrarlo recurre al valor predeterminado de 8 s, no a toda la canción. Comprueba tú mismo las colas largas y las colas silenciosas \\
 Limitador de bus & desactivado & un booleano por exportación; parámetros fijos; no se guarda en el proyecto, no se puede deshacer \\
@@ -256,7 +266,7 @@ Para una exportación por rango, el objetivo se mide sobre el \textbf{fragmento 
 
 \begin{enumerate}
   \item \textbf{Comprueba las fuentes}: ¿hay alguna pista demasiado brillante, demasiado fuerte o con demasiados graves? Corrígela en la pista, no en el maestro.
-  \item \textbf{Fader maestro}: asegúrate de que no esté empujado muy por encima de 0 dB solo para «sonar más fuerte»; está antes de la cadena de inserción, así que cambia la entrada del compresor/limitador.
+  \item \textbf{Fader maestro}: asegúrate de que no esté empujado muy por encima de 0 dB solo para «sonar más fuerte»; en la ruta sin conexión/de exportación está antes de la cadena de inserción y cambia la entrada del compresor/limitador; en monitorización en vivo las inserciones corren primero.
   \item \textbf{Cadena de inserción}: confirma los estados de bypass y los parámetros dispositivo por dispositivo; no dejes activados a la vez el limitador de cadena de dispositivos y el limitador de exportación sin saberlo.
   \item \textbf{Exporta una vez con el limitador desactivado}: lee el pico verdadero, la sonoridad integrada LUFS y la LRA posteriores a la exportación como línea base sin restricciones.
   \item \textbf{Advertencia de recorte}: si aparece «el maestro recortó N muestras, reduce X dB», sigue la sugerencia en el maestro o en la fuente más fuerte; no la ignores y entregues igualmente.

@@ -15,6 +15,14 @@ Der Bus-Weg hat zwei Ordnungen, die nicht vermischt werden dürfen.
 
 Das Diagramm unten zeigt nur die Offline-/Export-Ordnung; wenden Sie seine Fader-/Insert-Ordnung nicht auf die Live-Engine an.
 
+Der Bus-Weg hat zwei Reihenfolgen, die nicht vermischt werden dürfen.
+
+\textbf{Offline/Export:} Spur-Gerätekette $\rightarrow$ Spur-Fader/Pan $\rightarrow$ Send-Kante $\rightarrow$ Aux-Return $\rightarrow$ Master-Summe $\rightarrow$ Master-Eingangs-Fader $\rightarrow$ Master-Insert-Kette $\rightarrow$ Master-Ausgangsstufe $\rightarrow$ Export-Limiter (optional) $\rightarrow$ Quantisierung/Dither $\rightarrow$ WAV.
+
+\textbf{Echtzeit-Monitoring:} Spur-Gerätekette $\rightarrow$ Spur-Fader/Pan $\rightarrow$ Send-Kante $\rightarrow$ Aux-Return $\rightarrow$ Master-Summe $\rightarrow$ Master-Insert-Kette $\rightarrow$ Master-Ausgangs-Pan $\rightarrow$ Master-Fader $\rightarrow$ Monitoring-Ausgang.
+
+Das Diagramm unten zeigt nur die Offline-/Export-Reihenfolge; übertragen Sie seine Fader-/Insert-Reihenfolge nicht auf die Live-Engine.
+
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
@@ -38,6 +46,8 @@ Das Diagramm unten zeigt nur die Offline-/Export-Ordnung; wenden Sie seine Fader
 \end{center}
 
 Im Offline-/Export-Pfad sitzt der Master-Fader \textbf{vor} der Insert-Kette: Wird der Fader angehoben, steigt der Pegel, der in EQ, Kompression und Reverb eintritt, mit, und der Export-Limiter ist die letzte Stufe nach den Inserts. In der Live-Engine läuft zuerst die Master-Insert-Kette, dann das Master-Ausgangsstufen-Pan, dann der Master-Fader; das Anheben des Live-Faders ändert den Monitoring-Pegel, aber nicht den Drive in Inserts, die den Bus bereits bearbeitet haben. Nutze die Fader-Position des einen Pfads nicht, um den anderen zu erklären, und behandle den Master-Fader nicht als Mastering-Gain: Der Export-Limiter setzt die endgültige Decke.
+
+Im Offline-/Export-Weg sitzt der Master-Fader \textbf{vor} der Insert-Kette: Wird er angehoben, steigt der Pegel, der in EQ, Kompression und Reverb eintritt, und der Export-Limiter ist die letzte Stufe nach den Inserts. In der Live-Engine läuft zuerst die Master-Insert-Kette, dann das Master-Ausgangs-Pan und dann der Master-Fader; der Live-Fader ändert den Monitoring-Pegel, aber nicht den Drive in Inserts, die den Bus bereits bearbeitet haben. Erklären Sie die eine Reihenfolge nicht mit der anderen und behandeln Sie den Master-Fader nicht als Mastering-Gain: Die endgültige Decke setzt der Export-Limiter.
 
 \section{Aux-Returns und Sends}
 
@@ -104,6 +114,8 @@ Bus-Bearbeitung beginnt mit „zuerst die Quelle richten, dann den Bus“. Eine 
 \begin{enumerate}
   \item \textbf{Master-EQ}: nur kleine Korrekturen. Den Low Cut des Channel Strips nutzen, um unhörbare/DC-nahe Energie unter 20--30 Hz zu entfernen; Mitten/Höhen nur um 1--2 dB bewegen, wenn der ganze Mix zu hell oder zu dunkel ist. Den Master nicht benutzen, um das Problem einer einzelnen Spur zu suchen.
   \item \textbf{Master-Kompression}: den Compressor als Klebstoff nutzen, meist nur 1--3 dB Gain Reduction; um 2:1 beginnen, mit einer Attack, die Transienten nicht greift, und einem Release, das nicht pumpt. Der Kompressor sitzt in der Insert-Kette. Im Offline-/Export-Pfad ist der Fader vor ihm, also ändert Fader-Schieben den Kompressor-Eingang; im Live-Monitoring läuft die Insert-Kette vor dem Fader, also ändert der Live-Fader den Kompressor-Drive nicht. Setzen Sie den Offline-/Export-Fader und die Schwelle gemeinsam, und beurteilen Sie das Ergebnis am Export.
+
+  \item \textbf{Master-Kompression}: den Compressor als Klebstoff nutzen, meist nur 1--3 dB Gain Reduction; um 2:1 beginnen, mit einer Attack, die Transienten nicht greift, und einem Release, das nicht pumpt. Der Kompressor sitzt in der Insert-Kette. Im Offline-/Export-Weg liegt der Fader davor, also ändert Fader-Schieben den Kompressor-Eingang; im Live-Monitoring läuft die Insert-Kette vor dem Fader, sodass der Live-Fader den Kompressor-Drive nicht ändert. Offline/Export Fader und Schwelle zusammen setzen und am Export beurteilen.
   \item \textbf{Master-Limiting}: Das Limiter-Gerät hat Threshold, Ceiling, Release, Lookahead und einen True-Peak-Schalter; der Bus-Limiter des Exportdialogs ist ein anderer, fester Schalter. Beide nicht unwissentlich anlassen, sonst gibt es zwei Limiting-Stufen, und die zweite ist nicht einstellbar.
 \end{enumerate}
 
@@ -139,7 +151,7 @@ Parameter & Bedeutung & Bereich & Standard \\
 \texttt{limiter\_threshold\_db} & Pegel, ab dem die Begrenzung einsetzt & $-30$–$0$ dBFS & $-1$ dBFS \\
 \texttt{limiter\_ceiling\_db} & maximale Ausgangsdecke & $-6$–$0$ dBFS & $-0.3$ dBFS \\
 \texttt{limiter\_release\_ms} & Release-Zeit & 10–1000 ms & 80 ms \\
-\texttt{limiter\_lookahead} & Lookahead-Länge & 1–192 Samples & 48 Samples \\
+\texttt{limiter\_lookahead} & Lookahead-Länge & 1–192 Frames & 48 Frames \\
 \texttt{limiter\_true\_peak} & 0 = Sample-Peak, 1 = True-Peak-Erkennung & 0/1 & 1 \\
 \hline
 \end{tabular}
@@ -208,7 +220,7 @@ Der WAV-Exportdialog hat fünf echte Bedienelemente:
 Bedienelement & Standard & Semantik \\
 \hline
 Ausgabepfad & keiner & durchsuchen oder tippen; den Pfad zu füllen exportiert nicht \\
-Samplerate & \texttt{auto} & folgt dem Projekt; sie zeigt die Projektrate nicht an, also \texttt{auto} nicht als feste 48 kHz lesen \\
+Samplerate & \texttt{auto} & folgt dem Projekt, oder \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} bzw. \texttt{192000} wählen; sie zeigt die Projektrate nicht an, also \texttt{auto} nicht als feste 48 kHz lesen \\
 Bittiefe & \texttt{24} & 16/24-Bit-Integer nutzen TPDF-Dither; 32f-Floats gehen ohne Dither durch \\
 Sekunden & hörbares Projektende & beim Öffnen des Dialogs gesetzt; Leeren fällt auf den 8-s-Standard zurück, nicht auf den ganzen Song. Lange Ausklänge und stille Fahnen selbst prüfen \\
 Bus-Limiter & aus & ein Boolean pro Export; feste Parameter; nicht im Projekt gespeichert, nicht undo-bar \\
@@ -256,7 +268,7 @@ Bei einem Bereichsexport wird das Ziel auf dem \textbf{exportierten Ausschnitt} 
 
 \begin{enumerate}
   \item \textbf{Quellen prüfen}: Ist eine einzelne Spur zu hell, zu laut oder zu basslastig? Auf der Spur richten, nicht am Master.
-  \item \textbf{Master-Fader}: sicherstellen, dass er nicht weit über 0 dB geschoben ist, nur um „lauter zu klingen“; er sitzt vor der Insert-Kette und ändert den Kompressor-/Limiter-Eingang.
+  \item \textbf{Master-Fader}: sicherstellen, dass er nicht weit über 0 dB geschoben ist, nur um „lauter zu klingen“; im Offline-/Export-Weg sitzt er vor der Insert-Kette und ändert den Kompressor-/Limiter-Eingang; im Live-Monitoring laufen die Inserts zuerst.
   \item \textbf{Insert-Kette}: Bypass-Zustände und Parameter Gerät für Gerät bestätigen; nicht den Limiter der Gerätekette und den Export-Limiter unwissentlich beide anlassen.
   \item \textbf{Einmal mit ausgeschaltetem Limiter exportieren}: True Peak, integrierte LUFS und LRA nach dem Export als unbegrenzte Basis lesen.
   \item \textbf{Clipping-Warnung}: erscheint „master clipped N samples, reduce by X dB“, der Empfehlung am Master oder an der lautesten Quelle folgen; nicht ignorieren und trotzdem ausliefern.

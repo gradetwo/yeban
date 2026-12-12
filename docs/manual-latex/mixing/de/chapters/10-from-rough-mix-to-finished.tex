@@ -73,7 +73,7 @@ Bedienelement & Yeban-Bereich & Verwendung \\
 Spur-Fader & $-60$ bis $+6$ dB & Rough-Balance bei $-12$ dB starten; nicht zum Reparieren von Clipping in der Quelle verwenden \\
 Panorama & $-1$ bis $+1$ & Standard $0$; das rhythmische Skelett zentriert halten, Gitarren und Backing Vocals leicht versetzen \\
 Send-Gain & $-60$ bis $+12$ dB & Absoluter dB-Wert; $0$ dB ist Unity, nicht „Prozent“ \\
-Master-Fader & $-60$ bis $+6$ dB & Beim Mischen auf $0$ lassen; Anheben führt mehr Pegel in die Master-Inserts und den Export-Limiter \\
+Master-Fader & $-60$ bis $+6$ dB & Beim Mischen auf $0$ lassen; offline/Export führt Anheben mehr Pegel in die Master-Inserts und den Export-Limiter, im Live-Monitoring laufen die Inserts zuerst und der Fader ändert nur den Monitoring-Pegel \\
 Spur-Pegelanzeige & Spitze und RMS in dBFS & Startpunkte: Kick etwa $-6$, Bass etwa $-9$, Lead-Gesang etwa $-6$, Gitarren etwa $-12$; keine automatischen Ziele \\
 Master-Pegelanzeige & Spitze/RMS in dBFS; LUFS ist ein BS.1770-Momentanwert (K-bewertet, 400-ms-Gleitfenster) & Master-Spitze beim Mischen etwa $-6$ bis $-3$ dBFS halten und Platz für Bus-Arbeit lassen \\
 \hline
@@ -176,7 +176,7 @@ Schreiben Sie zwei bis vier Punkte pro Abschnitt, an Abschnittsgrenzen und emoti
 
 Trennen Sie in der Bus-Phase die beiden Beine: Ein Aux-Return übernimmt die gemeinsame Bearbeitung für eine Gruppe, und der Master-Bus übernimmt den letzten Durchgang für den ganzen Song. Erzeugen Sie einen Aux-Return mit „Spur $\rightarrow$ + Neue Aux-Bus-Spur“ und richten Sie die Send-Edges der Gruppe darauf. Ein Send-Edge trägt nur Gain, ohne Pre/Post-Schalter; gehen Sie nicht von der Send-Punkt-Konvention einer anderen DAW aus.
 
-Das GUI-Geräte-Rack des Master-Bus bietet nur EQ- und Reverb-Buttons; es gibt keinen Master-Kompressor-Button. Für Bus-Glue wählen Sie einen Aux-Return, fügen aus dem Spurmenü einen Kompressor ein und schicken die Drum-Gruppe oder die ganze Gruppe hinein. Der Low-Shelf-Slider des Master-EQ ändert ebenfalls nur den Low-Shelf-Gain; Frequenz und Mid/High-Bänder laufen über MCP. Halten Sie den Master-Fader bei $0$ dB; Anheben führt mehr Pegel in die Inserts und den Export-Limiter, also verwenden Sie ihn nicht, um den Limiter zu „kompensieren“.
+Das GUI-Geräte-Rack des Master-Bus bietet nur EQ- und Reverb-Buttons; es gibt keinen Master-Kompressor-Button. Für Bus-Glue wählen Sie einen Aux-Return, fügen aus dem Spurmenü einen Kompressor ein und schicken die Drum-Gruppe oder die ganze Gruppe hinein. Der Low-Shelf-Slider des Master-EQ ändert ebenfalls nur den Low-Shelf-Gain; Frequenz und Mid/High-Bänder laufen über MCP. Halten Sie den Master-Fader bei $0$ dB; offline/Export führt Anheben mehr Pegel in die Inserts und den Export-Limiter, im Live-Monitoring laufen die Inserts zuerst und der Fader ändert nur den Monitoring-Pegel, also verwenden Sie ihn nicht, um den Limiter zu „kompensieren“.
 
 Beim Export gibt es zwei Limiter, und sie müssen getrennt bleiben. Der Limiter in der Gerätekette ist ein gewöhnlicher Insert: Schwelle standardmäßig $-1$ dBFS, Ceiling $-0.3$ dBFS, Release $80$ ms, Lookahead $48$ Frames, True-Peak-Erkennung an. Heute hat die GUI keinen Button, um ihn einzufügen, und seine Parameter laufen über MCP/JSON. Der „Bus-Limiter“ im Exportdialog ist ein anderer Limiter mit festen Parametern: Schwelle $0.9$ (etwa $-0.92$ dBFS), Ceiling $0.95$ (etwa $-0.45$ dBFS), Lookahead $33$ Frames, True-Peak-Erkennung aus. Er ist standardmäßig aus, ist ein Boolean pro Export, wird nicht ins Projekt geschrieben und landet nicht im Undo-Stack.
 
@@ -255,7 +255,7 @@ Häufige Fehlinterpretation & Was tatsächlich gilt \\
 \label{tab:walk-pitfalls}
 \end{table}
 
-Diese Tabelle ist auch die Grenze des Kapitels: Yeban hat kein automatisches Mastering, keinen automatischen Loudness-Abgleich, keine Pegelangleichung an die Referenzspur, kein Send-Pre/Post, keine Auswahl von Dither-Modus/Noise-Shaping und keinen Ein-Knopf-Master-Kompressor. Dokumentieren Sie eine fehlende Fähigkeit nicht als „kommt später“, und übertragen Sie keine Einträge aus einer anderen DAW auf Yeban. Die Bus-Reihenfolge aus Kapitel~\ref{chap:bus-mastering} gilt weiterhin: Der Master-Fader liegt vor der Insert-Kette, der Export-Limiter danach. Dieses Kapitel fügt nur den Durchlauf hinzu, keinen zweiten Signalpfad.
+Diese Tabelle ist auch die Grenze des Kapitels: Yeban hat kein automatisches Mastering, keinen automatischen Loudness-Abgleich, keine Pegelangleichung an die Referenzspur, kein Send-Pre/Post, keine Auswahl von Dither-Modus/Noise-Shaping und keinen Ein-Knopf-Master-Kompressor. Dokumentieren Sie eine fehlende Fähigkeit nicht als „kommt später“, und übertragen Sie keine Einträge aus einer anderen DAW auf Yeban. Die beiden Bus-Reihenfolgen aus Kapitel~\ref{chap:bus-mastering} gelten weiterhin: offline/Export liegt der Fader vor der Insert-Kette und der Export-Limiter danach, im Live-Monitoring läuft die Master-Insert-Kette zuerst und der Fader danach; die Fader-Reihenfolge dieses Kapitels gilt nur offline/Export, Live-Monitoring siehe Kapitel 9. Dieses Kapitel fügt nur den Durchlauf hinzu, keinen zweiten Signalpfad.
 
 \section{Übung}
 
