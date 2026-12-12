@@ -71,6 +71,21 @@ a successful drag, delete or curve cycle writes nothing and only failures are re
 label at the lane head is ``unit + range''; a fixed range has no suffix, while adaptive and
 degenerate ranges carry ``adaptive'' and ``degenerate'', e.g. \texttt{dB [-60.0, 12.0]}.
 
+The axis-label unit symbol is only non-empty for decibels; every other target gets an empty string, and that is intended rather than an omission. Targets, unit symbols and intrinsic ranges line up as follows:
+
+\begin{center}
+\begin{tabular}{lll}
+Target & Unit symbol & Intrinsic range \\
+Volume & \texttt{dB} & $-60$--$12$ \\
+Pan & (empty) & $-1$--$1$ (bipolar) \\
+Macro & (empty) & $0$--$1$ (normalized) \\
+MIDI CC & (empty) & $0$--$127$ (native) \\
+Device parameter & (empty) & no intrinsic range \\
+\end{tabular}
+\end{center}
+
+The rule: a lane with a valid domain and \texttt{max > min} is a fixed range; a domain with \texttt{max <= min} is degenerate and is expanded around the original value to a finite, drawable span with a half width of $\max(|v|, 1) \times 1\,\%$; with no domain the lane adapts to the extreme values of its points, and an empty lane falls back to an adaptive $[0,1]$.
+
 Pressing and dragging on empty space is not a vertex gesture: it starts a clip marquee selection.
 
 \subsection{The four write modes}

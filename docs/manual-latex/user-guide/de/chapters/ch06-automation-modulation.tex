@@ -73,6 +73,21 @@ Ziehen, Löschen oder Kurvenwechseln schreibt nichts, nur Fehler werden gemeldet
 Achsenbeschriftung am Spurkopf ist „Einheit + Bereich“; ein fester Bereich hat kein Suffix,
 adaptive und entartete Bereiche tragen „adaptiv“ und „degeneriert“, z. B. \texttt{dB [-60.0, 12.0]}.
 
+Das Einheitensymbol der Achsenbeschriftung ist nur bei Dezibel belegt, bei allen anderen Zielen ist es eine leere Zeichenkette — das ist beabsichtigt und keine Auslassung. Ziele, Einheitensymbole und inhärente Bereiche stehen so zueinander:
+
+\begin{center}
+\begin{tabular}{lll}
+Ziel & Einheitensymbol & Inhärenter Bereich \\
+Lautstärke & \texttt{dB} & $-60$--$12$ \\
+Pan & (leer) & $-1$--$1$ (bipolar) \\
+Makro & (leer) & $0$--$1$ (normalisiert) \\
+MIDI CC & (leer) & $0$--$127$ (nativ) \\
+Geräteparameter & (leer) & kein inhärenter Bereich \\
+\end{tabular}
+\end{center}
+
+Die Regel: Eine Spur mit gültigem Bereich und \texttt{max > min} ist ein fester Bereich; ein Bereich mit \texttt{max <= min} gilt als degeneriert und wird um den ursprünglichen Wert zu einer endlichen, zeichenbaren Spanne mit der halben Breite $\max(|v|, 1) \times 1\,\%$ erweitert; ohne Bereich passt sich die Spur den Extremwerten ihrer Punkte an, und eine leere Spur fällt auf ein adaptives $[0,1]$ zurück.
+
 Drücken und Ziehen auf leerer Fläche ist keine Scheitelpunktgeste: Es startet eine Clip-Rechteckauswahl (Marquee).
 
 \subsection{Die vier Schreibmodi}

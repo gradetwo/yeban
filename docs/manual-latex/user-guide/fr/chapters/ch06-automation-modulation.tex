@@ -70,6 +70,21 @@ de courbe réussi n'écrit rien et seuls les échecs sont signalés. L'étiquett
 est « unité + plage » ; une plage fixe n'a pas de suffixe, les plages adaptative et dégénérée
 portent « adaptatif » et « dégénéré », par exemple \texttt{dB [-60.0, 12.0]}.
 
+Le symbole d'unité de l'étiquette d'axe n'a de valeur que pour les décibels ; pour toutes les autres cibles c'est une chaîne vide, ce qui est voulu et non un oubli. Cibles, symboles d'unité et plages intrinsèques se correspondent ainsi :
+
+\begin{center}
+\begin{tabular}{lll}
+Cible & Symbole & Plage intrinsèque \\
+Volume & \texttt{dB} & $-60$--$12$ \\
+Pan & (vide) & $-1$--$1$ (bipolaire) \\
+Macro & (vide) & $0$--$1$ (normalisé) \\
+MIDI CC & (vide) & $0$--$127$ (natif) \\
+Paramètre de dispositif & (vide) & aucune plage intrinsèque \\
+\end{tabular}
+\end{center}
+
+La règle : une piste avec un domaine valide et \texttt{max > min} est une plage fixe ; un domaine avec \texttt{max <= min} est dégénéré et il est étendu autour de la valeur d'origine jusqu'à une étendue finie et traçable de demi-largeur $\max(|v|, 1) \times 1\,\%$ ; sans domaine, la piste s'adapte aux valeurs extrêmes de ses points, et une piste vide retombe sur un $[0,1]$ adaptatif.
+
 Appuyer et glisser dans le vide n'est pas un geste de sommet : cela lance une sélection de clips par rectangle.
 
 \subsection{Les quatre modes d'écriture}

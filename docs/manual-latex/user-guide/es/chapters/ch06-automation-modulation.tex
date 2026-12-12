@@ -75,6 +75,21 @@ avisan los fallos. La etiqueta de eje en la cabecera del carril es «unidad + ra
 no lleva sufijo, y los rangos adaptativo y degenerado llevan «adaptativo» y «degenerado», por ejemplo
 \texttt{dB [-60.0, 12.0]}.
 
+El símbolo de unidad de la etiqueta del eje solo tiene valor en decibelios; en los demás destinos es una cadena vacía, y eso es lo previsto, no un olvido. Destinos, símbolos de unidad y rangos intrínsecos se corresponden así:
+
+\begin{center}
+\begin{tabular}{lll}
+Destino & Símbolo & Rango intrínseco \\
+Volumen & \texttt{dB} & $-60$--$12$ \\
+Pan & (vacío) & $-1$--$1$ (bipolar) \\
+Macro & (vacío) & $0$--$1$ (normalizado) \\
+MIDI CC & (vacío) & $0$--$127$ (nativo) \\
+Parámetro de dispositivo & (vacío) & sin rango intrínseco \\
+\end{tabular}
+\end{center}
+
+La regla: un carril con dominio válido y \texttt{max > min} es un rango fijo; un dominio con \texttt{max <= min} se considera degenerado y se expande alrededor del valor original hasta una extensión finita y dibujable con semiancho $\max(|v|, 1) \times 1\,\%$; sin dominio, el carril se adapta a los valores extremos de sus puntos, y un carril vacío vuelve a un $[0,1]$ adaptativo.
+
 Pulsar y arrastrar en un espacio vacío no es un gesto de vértice: inicia una selección de clips por rectángulo (marquee).
 
 \subsection{Los cuatro modos de escritura}
