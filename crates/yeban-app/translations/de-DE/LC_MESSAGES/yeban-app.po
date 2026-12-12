@@ -5416,3 +5416,9 @@ msgstr "Puffergröße als {} Frames gespeichert (wirksam beim nächsten Öffnen 
 
 msgid "音频缓冲区：点击切换 (64/128/512/2048 smp)"
 msgstr "Audiopuffer: Klicken zum Wechseln (64/128/512/2048 smp)"
+
+msgid "自动化点未移动：落点与原点相同（吸附后），已保持原值。"
+msgstr "Automationspunkt nicht verschoben: Die Ablage rastet auf den ursprünglichen Punkt zurück; der ursprüngliche Wert bleibt erhalten."
+
+msgid "[yeban-app] 自动化点未移动：落点与原点相同，保持原值"
+msgstr "[yeban-app] Automationspunkt nicht verschoben: Ablage gleich ursprünglicher Punkt; ursprünglicher Wert bleibt"

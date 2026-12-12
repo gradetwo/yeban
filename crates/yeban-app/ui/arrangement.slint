@@ -2340,15 +2340,27 @@ export component ArrangementViewport inherits Rectangle {
                                                     self.mouse-x,
                                                     root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
                                             } else if self.gesture-mode == 3 {
-                                                // Ctrl/Cmd+单击点住既有点：未拖动（4px 内）时切换曲线，
-                                                // 而不是走无操作的拖动释放（T-FIX-2015935）。
+                                                // 点住既有点后未拖动（4px 内）是单击，不是拖点：
+                                                // Ctrl/Cmd+单击切曲线（T-FIX-2015935）、Shift+单击
+                                                // 无条件新增、普通单击原位改值（T-FIX-2016889）——
+                                                // 此前普通/Shift 单击走零位移拖动释放被静默吞掉。
                                                 // 拖动超过 4px 时仍是拖点，语义不变。
-                                                if (event.modifiers.control || event.modifiers.meta)
-                                                    && Math.abs(self.mouse-x - self.drag-point-grab-x) <= 4px
+                                                if Math.abs(self.mouse-x - self.drag-point-grab-x) <= 4px
                                                     && Math.abs((root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y) - self.drag-point-grab-y) <= 4px {
-                                                    root.automation-lane-cycle-curve(
-                                                        self.mouse-x,
-                                                        root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                    if event.modifiers.control || event.modifiers.meta {
+                                                        root.automation-lane-cycle-curve(
+                                                            self.mouse-x,
+                                                            root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                    } else if event.modifiers.shift {
+                                                        root.automation-lane-add-point(
+                                                            self.mouse-x,
+                                                            root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                    } else {
+                                                        root.select-track(trk.id);
+                                                        root.automation-lane-click(
+                                                            self.mouse-x,
+                                                            root.automation-lane-band-ys[lane_index] - 42px + self.mouse-y);
+                                                    }
                                                 } else {
                                                     root.automation-lane-drag-release(
                                                         self.drag-point-grab-x,
@@ -2652,15 +2664,22 @@ export component ArrangementViewport inherits Rectangle {
                                                         //（4px 内）时删除该点（T-FIX-2016160）；此前覆盖区
                                                         //的 Alt+单击只走拖点释放，点删不掉。Ctrl/Cmd+单击
                                                         //点住既有点且未拖动时切换曲线（T-FIX-2015935）；
+                                                        //Shift+单击新增、普通单击原位改值（T-FIX-2016889）；
                                                         //拖动时仍是拖点。
-                                                        if event.modifiers.alt
-                                                            && Math.abs(covered_x - self.covered-grab-x) <= 4px
+                                                        if Math.abs(covered_x - self.covered-grab-x) <= 4px
                                                             && Math.abs(covered_y - self.covered-grab-y) <= 4px {
-                                                            root.automation-lane-delete(covered_x, covered_y);
-                                                        } else if (event.modifiers.control || event.modifiers.meta)
-                                                            && Math.abs(covered_x - self.covered-grab-x) <= 4px
-                                                            && Math.abs(covered_y - self.covered-grab-y) <= 4px {
-                                                            root.automation-lane-cycle-curve(covered_x, covered_y);
+                                                            if event.modifiers.alt {
+                                                                root.automation-lane-delete(covered_x, covered_y);
+                                                            } else if event.modifiers.control || event.modifiers.meta {
+                                                                root.automation-lane-cycle-curve(covered_x, covered_y);
+                                                            } else if event.modifiers.shift {
+                                                                root.automation-lane-add-point(covered_x, covered_y);
+                                                            } else {
+                                                                // T-FIX-2016889：覆盖区顶点普通单击原位改值，
+                                                                // 此前走零位移拖动释放被静默吞掉。
+                                                                root.select-track(trk.id);
+                                                                root.automation-lane-click(covered_x, covered_y);
+                                                            }
                                                         } else {
                                                             root.automation-lane-drag-release(
                                                                 self.covered-grab-x,

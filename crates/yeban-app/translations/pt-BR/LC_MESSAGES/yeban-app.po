@@ -5416,3 +5416,9 @@ msgstr "Tamanho do buffer salvo como {} quadros (vale na próxima abertura de pr
 
 msgid "音频缓冲区：点击切换 (64/128/512/2048 smp)"
 msgstr "Buffer de áudio: clique para trocar (64/128/512/2048 smp)"
+
+msgid "自动化点未移动：落点与原点相同（吸附后），已保持原值。"
+msgstr "Ponto de automação não movido: a soltada volta ao ponto original após o encaixe; o valor original foi mantido."
+
+msgid "[yeban-app] 自动化点未移动：落点与原点相同，保持原值"
+msgstr "[yeban-app] Ponto de automação não movido: soltada igual ao ponto original; valor mantido"

@@ -1678,13 +1678,19 @@ pub fn wire_automation_lane_click(ui: &MainWindow, port: &Rc<UndoPort>) {
                     click_x,
                     local_y,
                     scroll_x,
-                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    roll_ticks_per_pixel(&ui),
                     height_px,
                     snap_ticks,
                 ))
             }) else {
+                // T-FIX-2016889：找不到泳道不是静默理由——手势已发生，
+                // 必须响亮说明没生效（与删除/切曲线的未命中口径一致）。
+                report_rejected_with_reason(&ui, "自动化点编辑", "点击不在泳道带内或泳道不存在");
                 return;
             };
+            if ops.is_empty() {
+                report_rejected_with_reason(&ui, "自动化点编辑", "此处没有可编辑的自动化泳道");
+            }
             if !ops.is_empty() {
                 let modified = match ops.first() {
                     Some(yeban_model::Op::SetAutomationPoint {
@@ -1757,13 +1763,17 @@ pub fn wire_automation_lane_add_point(ui: &MainWindow, port: &Rc<UndoPort>) {
                     click_x,
                     local_y,
                     scroll_x,
-                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    roll_ticks_per_pixel(&ui),
                     height_px,
                     snap_ticks,
                 ))
             }) else {
+                report_rejected_with_reason(&ui, "自动化点新增", "点击不在泳道带内或泳道不存在");
                 return;
             };
+            if ops.is_empty() {
+                report_rejected_with_reason(&ui, "自动化点新增", "此处没有可新增点的自动化泳道");
+            }
             if !ops.is_empty() {
                 if port
                     .commit_ops_with_origin(
@@ -1845,7 +1855,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                     x,
                     local_y,
                     scroll_x,
-                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    roll_ticks_per_pixel(&ui),
                     height,
                     snap_ticks,
                 )
@@ -1877,12 +1887,13 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                         (grab_x, grab_local_y),
                         (drop_x, drop_local_y),
                         scroll_x,
-                        crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                        roll_ticks_per_pixel(&ui),
                         height,
                         snap_ticks,
                     );
                     // T-FIX-2016161：空 op 有两种完全不同的原因 —— 点还在、只是没挪动
-                    // （0 像素或同一取值，静默是对的）；点已经不在原处（按下后被别的
+                    // （落点吸附后与原点相同，T-FIX-2016889 起响亮说明保持原值）；
+                    // 点已经不在原处（按下后被别的
                     // 写者改过 / 泳道被折叠），那是真的没生效，必须响亮报出来，
                     // 否则用户只会看到"拖了但没反应、撤销也没得撤"。
                     let grabbed = !ops.is_empty()
@@ -1892,7 +1903,7 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                             grab_x,
                             grab_local_y,
                             scroll_x,
-                            crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                            roll_ticks_per_pixel(&ui),
                             height,
                             snap_ticks,
                         )
@@ -1935,15 +1946,24 @@ pub fn wire_automation_lane_drag(ui: &MainWindow, port: &Rc<UndoPort>) {
                 refresh_undo_window(&ui, &port, true);
                 return;
             }
-            if !ops.is_empty()
-                && port
-                    .commit_ops_with_origin(
-                        now_ms(),
-                        yeban_model::OpOrigin::UserUi,
-                        "drag automation point",
-                        ops,
-                    )
-                    .is_err()
+            if ops.is_empty() {
+                // T-FIX-2016889：点还在、落点吸附后与原点相同——不是
+                // 「没反应」，必须响亮说明保持原值（零位移单击已在手势层
+                // 分发为改值/新增/切曲线，不再走这里）。
+                crate::etr!("[yeban-app] 自动化点未移动：落点与原点相同，保持原值");
+                report_notice(
+                    &ui,
+                    &crate::tr!("自动化点未移动：落点与原点相同（吸附后），已保持原值。"),
+                    false,
+                );
+            } else if port
+                .commit_ops_with_origin(
+                    now_ms(),
+                    yeban_model::OpOrigin::UserUi,
+                    "drag automation point",
+                    ops,
+                )
+                .is_err()
             {
                 report_rejected(&ui, "自动化点拖动");
             }
@@ -1979,7 +1999,7 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
                     lane_idx,
                     click_x,
                     scroll_x,
-                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    roll_ticks_per_pixel(&ui),
                 ))
             }) else {
                 return;
@@ -2219,7 +2239,7 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
                     lane_idx,
                     click_x,
                     scroll_x,
-                    crate::bridge::DEFAULT_TICKS_PER_PIXEL,
+                    roll_ticks_per_pixel(&ui),
                 ))
             }) else {
                 return;
