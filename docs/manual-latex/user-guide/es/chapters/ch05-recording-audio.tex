@@ -291,6 +291,21 @@ si el valor no se puede convertir a ticks, esta vez no se guarda nada. Los tres 
 las salvedades de la pata de medición están en la sección «Latencia de ida y vuelta» del
 capítulo~\ref{ch:troubleshooting}.
 
+% T-FIX-2016872 vocal-polish
+\section{Pulir voz (puerta de ruido / respiración / EQ por nota)}
+
+En el menú Archivo hay una sola entrada, «Pulir voz (Puerta de ruido / Respiración / EQ)». No hay segunda entrada ni panel de parámetros: al pulsarla se ejecuta una cadena fija y el resultado se escribe directamente en un clip nuevo.
+
+Solo hay una condición previa: la pista mostrada en ese momento (la pista seleccionada, o la pista de reserva si no hay selección) debe contener al menos un clip de audio. Si no, un aviso en rojo indica que la pista no tiene ningún clip de audio que pulir. La falta de bytes del asset, un fallo de decodificación y un fallo al escribir el WAV tienen cada uno su propio aviso en rojo; nada falla en silencio.
+
+El objeto es \textbf{el primer clip de audio de esa pista} --- el primero en el orden del proyecto, no el que hayas seleccionado en el lienzo. Para pulir otro clip, llévalo antes al principio de la pista o usa una pista aparte.
+
+El producto es un asset nuevo WAV mono de 32 bits float más un clip nuevo en la misma pista, con el mismo inicio y la misma duración, llamado «nombre (pulido)»; el clip original se conserva, no se sustituye. Toda la acción es un único commit por lotes, así que un solo Cmd/Ctrl+Z la revierte. La frecuencia de muestreo es la mayor entre la decodificada y la del proyecto.
+
+El estado real, dicho sin adornos: en esta versión la entrada ejecuta \textbf{solo la puerta de ruido con parámetros por defecto} (umbral $-40$ dB, rango $-80$ dB, ratio $20$, ataque $1$ ms, retención $20$ ms, liberación $100$ ms, histéresis $2$ dB). Las respiraciones solo se \textbf{detectan}, nunca se procesan (por debajo de $-55$ dBFS durante al menos $30$ ms, con ventana de $20$ ms y salto de $10$ ms); el EQ por nota no tiene entrada en el producto. Los arreglos de respiración y EQ que recibe la cadena de proceso están vacíos, así que el aviso final siempre informa 0 respiraciones y 0 bandas de EQ por nota. La etiqueta del menú nombra tres cosas y solo se ejecuta la primera; un ticket de código aparte corrige la etiqueta, y la nueva etiqueta se aplica al integrarse.
+
+No se ofrece de-esser: no hay implementación en el árbol ni un interruptor escondido en otro sitio. Los dispositivos con parámetros ausentes parten de los valores por defecto de DSP de \texttt{yeban-dsp} (\texttt{gate\_threshold\_db} $-40$ dB, \texttt{gate\_range\_db} $-80$ dB, \texttt{gate\_ratio} $20$), no de los valores sembrados por contrato; la diferencia está solo en esos valores por defecto.
+
 \section*{Lecturas complementarias}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/}——Manual de Audacity: introducción a la grabación, el recorte, los fundidos y los formatos de audio, que completa las operaciones básicas de edición de audio.

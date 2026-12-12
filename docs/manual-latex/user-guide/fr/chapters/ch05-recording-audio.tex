@@ -288,6 +288,21 @@ au-delà de $0$ le départ avance, borné pour ne jamais franchir 0, et si la va
 en ticks, rien n'est enregistré cette fois. Les trois messages de départ et les réserves de la jambe
 de mesure figurent dans la section « Latence aller-retour » du chapitre~\ref{ch:troubleshooting}.
 
+% T-FIX-2016872 vocal-polish
+\section{Affiner la voix (Noise Gate / souffle / EQ par note)}
+
+Le menu Fichier ne contient qu'une entrée, «Affiner la voix (Noise Gate / Souffle / EQ)». Il n'y a ni seconde entrée ni panneau de paramètres : un clic exécute une chaîne fixe et écrit le résultat directement dans un nouveau clip.
+
+Une seule condition préalable : la piste affichée (la piste sélectionnée, ou la piste de repli sans sélection) doit contenir au moins un clip audio. Sinon, un avertissement rouge indique que la piste n'a aucun clip audio à affiner. Des octets d'asset manquants, un décodage en échec et une écriture WAV en échec ont chacun leur propre avertissement rouge ; rien n'échoue en silence.
+
+La cible est \textbf{le premier clip audio de cette piste} --- le premier dans l'ordre du projet, pas celui sélectionné sur le plan de travail. Pour en affiner un autre, placez-le d'abord en tête de piste, ou utilisez une piste séparée.
+
+Le résultat est un nouvel asset WAV mono 32 bits float, plus un nouveau clip sur la même piste, au même départ et de même longueur, nommé «nom (affiné)» ; le clip d'origine est conservé, pas remplacé. L'action entière est un commit groupé : un seul Cmd/Ctrl+Z l'annule. La fréquence d'échantillonnage retenue est la plus grande entre celle du décodage et celle du projet.
+
+L'état réel, dit franchement : dans cette version, l'entrée n'exécute \textbf{que le Noise Gate avec ses paramètres par défaut} (seuil $-40$ dB, plage $-80$ dB, ratio $20$, attaque $1$ ms, maintien $20$ ms, relâchement $100$ ms, hystérésis $2$ dB). Les souffles sont seulement \textbf{détectés}, jamais traités (sous $-55$ dBFS pendant au moins $30$ ms, fenêtre $20$ ms, pas $10$ ms) ; l'EQ par note n'a pas d'entrée dans le produit. Les tableaux de souffles et d'EQ transmis à la chaîne sont vides, donc le message de fin annonce toujours 0 souffle et 0 bande d'EQ par note. Le libellé du menu nomme trois choses alors que seule la première s'exécute ; un ticket de code distinct corrige le libellé, et le nouveau libellé s'appliquera après fusion.
+
+Aucun de-esser n'est proposé : rien dans l'arbre ne l'implémente, et aucun interrupteur n'est caché ailleurs. Les appareils dont des paramètres manquent partent des valeurs par défaut DSP de \texttt{yeban-dsp} (\texttt{gate\_threshold\_db} $-40$ dB, \texttt{gate\_range\_db} $-80$ dB, \texttt{gate\_ratio} $20$), et non des valeurs par défaut semées par contrat ; la différence ne porte que sur ces valeurs.
+
 \section*{Lectures complémentaires}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/} — Manuel Audacity : une introduction à l'enregistrement, au rognage, aux fondus et aux formats audio, pour compléter les opérations de base de l'édition audio.

@@ -251,6 +251,21 @@ stem was skipped, the receipt should give the clip-skip count and downgrade the
 message rather than still saying merely ``stems complete''. Even when you see
 ``complete'', cross-check the counts in the receipt (Chapter~\ref{ch:export-sharing}).
 
+% T-FIX-2016872 vocal-polish
+\section{Vocal polish (Noise Gate / breath / per-note EQ)}
+
+The File menu has exactly one entry, ``Vocal Polish (Noise Gate / Breath / EQ)''. There is no second entry and no parameter panel: clicking it runs a fixed chain and writes the result straight into a new clip.
+
+There is exactly one precondition: the currently shown track (the selected track, or the fallback track when nothing is selected) must contain at least one audio clip. Otherwise a red notice says the track has no audio clip to polish. Missing asset bytes, a failed decode and a failed WAV write each get their own red notice as well; nothing fails silently.
+
+The target is \textbf{the first audio clip of that track} --- the first audio clip in project order, not the clip you selected on the canvas. To polish another clip, move it to the front of that track first, or use a separate track.
+
+The product is a new mono 32-bit float WAV asset plus a new clip on the same track, at the same start and with the same length, named ``name (polished)''; the original clip is kept, not replaced. The whole action is one batch commit, so a single Cmd/Ctrl+Z restores it. The sample rate is the larger of the decoded rate and the project rate.
+
+Current behaviour, stated plainly: in this version the entry runs \textbf{only the noise gate with default parameters} (threshold $-40$ dB, range $-80$ dB, ratio $20$, attack $1$ ms, hold $20$ ms, release $100$ ms, hysteresis $2$ dB). Breath gaps are only \textbf{detected}, never processed (below $-55$ dBFS for at least $30$ ms, with a $20$ ms window and a $10$ ms hop); per-note EQ has no product entry. The breath and EQ arrays handed to the pipeline are empty, so the completion notice always reports 0 breath gaps and 0 per-note EQ bands. The menu label names three things while only the first one runs; a separate code task fixes the label, and the new label applies once merged.
+
+No de-esser is provided: nothing in the tree implements one, and there is no hidden switch elsewhere. Devices with missing parameters start from the \texttt{yeban-dsp} DSP defaults (\texttt{gate\_threshold\_db} $-40$ dB, \texttt{gate\_range\_db} $-80$ dB, \texttt{gate\_ratio} $20$), not from the contract seed defaults; the difference lies only in those default values.
+
 \section{The Asset Pool and Audio Asset Management}
 
 Bytes from recording and importing go into the project's asset pool\index{media pool}, addressed by

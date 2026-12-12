@@ -148,6 +148,9 @@ insert or delete never makes a gesture land on the neighbouring unit. The EQ cel
 draggable \texttt{eq\_low\_gain} slider whose range comes from the effect contract;
 this program does not invent a second range.
 
+% T-FIX-2016872 vocal-polish
+The noise gate in the list above is called Noise Gate (\texttt{NoiseGate}) throughout this volume: its parameters can be written from MCP or the project, while the rack's one-click buttons still cover only EQ, reverb and compressor. The File menu entry ``Vocal Polish (Noise Gate / Breath / EQ)'' runs only that gate with default parameters; the clip semantics and the actual behaviour are in chapter~\ref{ch:recording-audio}, and the seven parameter ranges plus the two \texttt{mode} values are in chapter~4 (Dynamics) of the Mixing Manual.
+
 The processing-stage order is fixed: EQ $\to$ reverb $\to$ convolution, the same insert chain used by export and offline rendering; the ↑/↓ buttons only change the device list order, not the processing-stage order --- moving the reverb above the EQ does not make the reverb process first. The master bus keeps left/right differences: even with an armed device it is not downmixed to mono, so hard panned material is unaffected. When you do not need master processing, bypass or remove the units instead of leaving them at all-zero settings.
 
 When the project has no master bus, this column does not pretend: the title and the

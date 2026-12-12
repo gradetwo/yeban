@@ -239,6 +239,21 @@ Stem übersprungen wurde, sollte die Abrechnung die Clip-Skip-Anzahl nennen und 
 Meldung herabstufen, statt weiterhin nur „Stems vollständig“ zu sagen. Selbst wenn Sie
 „vollständig“ sehen, gleichen Sie die Zählungen in der Abrechnung ab (Kapitel~\ref{ch:export-sharing}).
 
+% T-FIX-2016872 vocal-polish
+\section{Gesang veredeln (Noise Gate / Atem / EQ pro Note)}
+
+Im Datei-Menü gibt es genau einen Eintrag, „Gesang veredeln (Noise Gate / Atem / EQ)“. Einen zweiten Einstieg und ein Parameterfeld gibt es nicht: Ein Klick lässt eine feste Kette laufen und schreibt das Ergebnis direkt in einen neuen Clip.
+
+Es gibt genau eine Voraussetzung: Die aktuell angezeigte Spur (die ausgewählte Spur, ohne Auswahl die Ersatzspur) muss mindestens einen Audioclip enthalten. Sonst meldet ein roter Hinweis, dass die Spur keinen zu veredelnden Audioclip hat. Fehlende Asset-Bytes, eine gescheiterte Dekodierung und ein gescheitertes WAV-Schreiben haben jeweils einen eigenen roten Hinweis; nichts scheitert still.
+
+Ziel ist \textbf{der erste Audioclip dieser Spur} --- der erste Audioclip in Projekt-Reihenfolge, nicht der auf der Arbeitsfläche ausgewählte. Um einen anderen Clip zu veredeln, legen Sie ihn zuerst an den Anfang der Spur oder nutzen eine eigene Spur.
+
+Das Ergebnis ist ein neues Mono-Asset als 32-Bit-Float-WAV plus ein neuer Clip auf derselben Spur, an derselben Position und mit derselben Länge, benannt „Name (veredelt)“; der Original-Clip bleibt erhalten und wird nicht ersetzt. Die ganze Aktion ist ein Sammel-Commit, ein einzelnes Cmd/Ctrl+Z macht sie rückgängig. Die Abtastrate ist die größere aus dekodierter Rate und Projekt-Rate.
+
+Der Ist-Zustand, klar gesagt: In dieser Version läuft über den Eintrag \textbf{nur das Noise Gate mit Standardparametern} (Schwelle $-40$ dB, Bereich $-80$ dB, Ratio $20$, Attack $1$ ms, Hold $20$ ms, Release $100$ ms, Hysterese $2$ dB). Atemzüge werden nur \textbf{erkannt}, nie bearbeitet (unter $-55$ dBFS für mindestens $30$ ms, mit $20$-ms-Fenster und $10$-ms-Schritt); für EQ pro Note gibt es keinen Produkteinstieg. Die an die Pipeline gereichten Atem- und EQ-Arrays sind leer, deshalb meldet die Abschlussmeldung immer 0 Atemzüge und 0 EQ-Bänder pro Note. Das Menüetikett nennt drei Dinge, ausgeführt wird nur das erste; ein separates Code-Ticket korrigiert das Etikett, und das neue Etikett gilt nach dem Merge.
+
+Ein De-Esser wird nicht angeboten: Im Baum ist keiner implementiert, und es gibt auch keinen versteckten Schalter. Geräte mit fehlenden Parametern starten mit den DSP-Standardwerten von \texttt{yeban-dsp} (\texttt{gate\_threshold\_db} $-40$ dB, \texttt{gate\_range\_db} $-80$ dB, \texttt{gate\_ratio} $20$), nicht mit den vertraglich ausgesäten Standardwerten; der Unterschied liegt nur in diesen Standardwerten.
+
 \section{Der Asset-Pool und die Verwaltung von Audio-Assets}
 
 Bytes aus Aufnahme und Import gehen in den Asset-Pool des Projekts, adressiert über

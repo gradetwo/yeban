@@ -161,6 +161,9 @@ identidad, no por índice de fila, así que un gesto nunca cae en la unidad veci
 de EQ es un deslizador \texttt{eq\_low\_gain} arrastrable cuyo rango viene del contrato
 del efecto; el programa no inventa un segundo rango.
 
+% T-FIX-2016872 vocal-polish
+La puerta de ruido de la lista anterior se llama en todo este volumen Noise Gate (\texttt{NoiseGate}): sus parámetros se pueden escribir desde MCP o el proyecto, mientras que los botones de un clic del rack siguen cubriendo solo EQ, reverb y compresor. La entrada «Pulir voz (Puerta de ruido / Respiración / EQ)» del menú Archivo ejecuta solo esa puerta con parámetros por defecto; la semántica del clip y el comportamiento real están en el capítulo~\ref{ch:recording-audio}, y los siete rangos de parámetros y los dos valores de \texttt{mode}, en el capítulo~4 (Dinámica) del Manual de mezcla.
+
 El orden de las etapas de procesado es fijo: EQ $\to$ reverb $\to$ convolución, la misma cadena de inserción que usan la exportación y el renderizado offline; los botones ↑/↓ solo cambian el orden de la lista de dispositivos, no el orden de las etapas de procesado --- subir la reverb por encima del EQ no hace que la reverb se procese primero. El bus maestro conserva las diferencias izquierda/derecha: aunque lleve una unidad armada, no se baja a mono, así que el material muy paneado no cambia. Si no hace falta procesar el bus, bypassa o elimina las unidades en lugar de dejarlas a cero.
 
 Cuando el proyecto no tiene bus maestro, esta columna no disimula: el título y los

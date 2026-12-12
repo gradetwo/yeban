@@ -159,6 +159,9 @@ Griff also nie auf der Nachbareinheit landen. Die EQ-Zelle ist ein ziehbarer
 \texttt{eq\_low\_gain}-Schieber, dessen Wertebereich aus dem Effektvertrag kommt; das
 Programm erfindet keinen zweiten.
 
+% T-FIX-2016872 vocal-polish
+Das Noise Gate aus der obigen Liste heißt in diesem Band durchgehend Noise Gate (\texttt{NoiseGate}): Seine Parameter lassen sich über MCP oder das Projekt schreiben, während die Ein-Klick-Tasten im Rack weiterhin nur EQ, Reverb und Compressor abdecken. Der Datei-Menüeintrag „Gesang veredeln (Noise Gate / Atem / EQ)“ führt nur dieses Gate mit Standardparametern aus; Clipsemantik und tatsächliches Verhalten stehen in Kapitel~\ref{ch:recording-audio}, die sieben Parameterbereiche und die zwei \texttt{mode}-Werte in Kapitel~4 (Dynamik) des Mixing-Handbuchs.
+
 Die Reihenfolge der Verarbeitungsstufen ist fest: EQ $\to$ Reverb $\to$ Faltung – dieselbe Insert-Kette wie bei Export und Offline-Rendering; die ↑/↓-Tasten ändern nur die Listenreihenfolge der Geräte, nicht die Reihenfolge der Verarbeitungsstufen – wer den Reverb über den EQ schiebt, lässt ihn dadurch nicht zuerst verarbeiten. Der Master-Bus bewahrt Links/Rechts-Unterschiede: Auch mit einer scharfen Einheit wird er nicht auf Mono heruntergemischt, hart gepanntes Material klingt also unverändert. Wer keine Busbearbeitung braucht, sollte die Einheiten bypassen oder löschen statt sie auf Null stehen zu lassen.
 
 Hat das Projekt keinen Master-Bus, tut diese Spalte nicht so: Titel und die Schaltflächen

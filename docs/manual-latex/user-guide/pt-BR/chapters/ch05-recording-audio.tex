@@ -237,6 +237,21 @@ A exportação de stems mede o que foi de fato renderizado e ignorado. Se todos 
 rebaixar a mensagem em vez de continuar dizendo apenas ``stems complete''. Mesmo quando você
 vir ``complete'', conferir as contagens no recibo é um bom hábito (Capítulo~\ref{ch:export-sharing}).
 
+% T-FIX-2016872 vocal-polish
+\section{Polir voz (Noise Gate / respiração / EQ por nota)}
+
+O menu Arquivo tem exatamente uma entrada, «Polir voz (Noise Gate / Respiração / EQ)». Não há segunda entrada nem painel de parâmetros: ao clicar, uma cadeia fixa roda e o resultado é gravado direto em um novo clipe.
+
+Há uma única condição prévia: a faixa exibida no momento (a faixa selecionada, ou a faixa de reserva quando nada está selecionado) precisa conter ao menos um clipe de áudio. Caso contrário, um aviso em vermelho diz que a faixa não tem clipe de áudio a polir. Bytes de asset ausentes, falha de decodificação e falha ao gravar o WAV também têm cada um seu próprio aviso em vermelho; nada falha em silêncio.
+
+O alvo é \textbf{o primeiro clipe de áudio dessa faixa} --- o primeiro na ordem do projeto, não o que você selecionou na tela. Para polir outro clipe, mova-o antes para o início da faixa ou use uma faixa separada.
+
+O produto é um novo asset WAV mono de 32 bits float mais um novo clipe na mesma faixa, com o mesmo início e a mesma duração, chamado «nome (polido)»; o clipe original é mantido, não substituído. A ação inteira é um único commit em lote, então um só Cmd/Ctrl+Z desfaz tudo. A taxa de amostragem é a maior entre a decodificada e a do projeto.
+
+O estado real, sem rodeios: nesta versão a entrada executa \textbf{apenas o Noise Gate com parâmetros padrão} (limiar $-40$ dB, faixa $-80$ dB, razão $20$, ataque $1$ ms, sustentação $20$ ms, liberação $100$ ms, histerese $2$ dB). As respirações são apenas \textbf{detectadas}, nunca processadas (abaixo de $-55$ dBFS por pelo menos $30$ ms, janela de $20$ ms e passo de $10$ ms); o EQ por nota não tem entrada no produto. Os vetores de respiração e de EQ entregues ao pipeline estão vazios, então o aviso final sempre informa 0 respirações e 0 bandas de EQ por nota. O rótulo do menu anuncia três coisas e só a primeira roda; um ticket de código separado corrige o rótulo, e o novo rótulo vale após a integração.
+
+Não há de-esser: nada na árvore o implementa e não existe interruptor escondido em outro lugar. Dispositivos com parâmetros faltando partem dos padrões de DSP do \texttt{yeban-dsp} (\texttt{gate\_threshold\_db} $-40$ dB, \texttt{gate\_range\_db} $-80$ dB, \texttt{gate\_ratio} $20$), não dos padrões semeados por contrato; a diferença está apenas nesses valores padrão.
+
 \section{O pool de assets e a gestão de assets de áudio}
 
 Os bytes da gravação e da importação vão para o pool de assets do projeto, endereçados por
