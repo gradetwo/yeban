@@ -116,11 +116,60 @@ impl Wavetable {
     /// 由配方构建 mipmap：每一级都是 [`BASE_LEN`] 点，只含到它自己那个倍频程
     #[must_use]
     pub fn from_recipe(recipe: WaveRecipe) -> Self {
-        let mut levels = Vec::with_capacity(LEVELS);
+        // 谐波号非递减时（含全部工厂配方），从最高 mip 级（谐波最少）向第 0 级增量累加：
+        // 每个谐波的 2048 点正弦递推只算 1 次，且与逐级从头求和保持逐位一致的 IEEE-754 累加序；
+        // 谐波集未变化的相邻级直接复用归一化结果。
+        if recipe.windows(2).all(|w| w[0].0 <= w[1].0) {
+            return Self::from_sorted_recipe(recipe);
+        }
+        let mut levels: Vec<Vec<f32>> = Vec::with_capacity(LEVELS);
+        let max_harmonic = recipe.iter().map(|&(h, _)| h).max().unwrap_or(0);
         for level in 0..LEVELS {
-            levels.push(render_level(recipe, BASE_LEN, level_top(level)));
+            let top = level_top(level);
+            if level > 0 && top >= max_harmonic {
+                levels.push(levels[level - 1].clone());
+            } else {
+                levels.push(render_level(recipe, BASE_LEN, top));
+            }
         }
         Self { levels }
+    }
+
+    fn from_sorted_recipe(recipe: WaveRecipe) -> Self {
+        let mut accum = vec![0.0f32; BASE_LEN];
+        let mut rev_levels: Vec<Vec<f32>> = Vec::with_capacity(LEVELS);
+        let mut next_idx = 0usize;
+        for level in (0..LEVELS).rev() {
+            let top = level_top(level);
+            let start_idx = next_idx;
+            while next_idx < recipe.len() && recipe[next_idx].0 <= top {
+                let (harmonic, amplitude) = recipe[next_idx];
+                add_harmonic(&mut accum, harmonic, amplitude);
+                next_idx += 1;
+            }
+            if next_idx == start_idx {
+                if let Some(prev) = rev_levels.last() {
+                    rev_levels.push(prev.clone());
+                } else {
+                    rev_levels.push(vec![0.0f32; BASE_LEN]);
+                }
+            } else {
+                let mut out = accum.clone();
+                let mut peak = 0.0f32;
+                for &value in &out {
+                    peak = peak.max(value.abs());
+                }
+                if peak > 0.0 {
+                    let gain = 1.0 / peak;
+                    for value in out.iter_mut() {
+                        *value *= gain;
+                    }
+                }
+                rev_levels.push(out);
+            }
+        }
+        rev_levels.reverse();
+        Self { levels: rev_levels }
     }
 
     /// 由一段"一个周期的样本"构建 mipmap。
@@ -233,24 +282,30 @@ impl Wavetable {
     }
 }
 
+/// 将单个谐波的正弦递推累加进 `out`（与 `render_level` 逐位一致）。
+#[inline]
+fn add_harmonic(out: &mut [f32], harmonic: u32, amplitude: f32) {
+    let step = core::f64::consts::TAU * f64::from(harmonic) / out.len() as f64;
+    let (step_cos, step_sin) = (libm::cos(step), libm::sin(step));
+    let (mut re, mut im) = (1.0_f64, 0.0_f64);
+    let amp = f64::from(amplitude);
+    for value in out.iter_mut() {
+        *value += (amp * im) as f32;
+        let next_re = re * step_cos - im * step_sin;
+        im = re * step_sin + im * step_cos;
+        re = next_re;
+    }
+}
+
 /// 生成一级：配方的谐波直到 `top`，作为 `len` 点表上的正弦和。
 fn render_level(recipe: WaveRecipe, len: usize, top: u32) -> Vec<f32> {
     let mut out = vec![0.0f32; len];
     let mut peak = 0.0f32;
-    for (harmonic, amplitude) in recipe.iter() {
-        if *harmonic > top {
+    for &(harmonic, amplitude) in recipe.iter() {
+        if harmonic > top {
             continue;
         }
-        let step = core::f64::consts::TAU * f64::from(*harmonic) / len as f64;
-        let (step_cos, step_sin) = (libm::cos(step), libm::sin(step));
-        let (mut re, mut im) = (1.0_f64, 0.0_f64);
-        let amp = f64::from(*amplitude);
-        for value in out.iter_mut() {
-            *value += (amp * im) as f32;
-            let next_re = re * step_cos - im * step_sin;
-            im = re * step_sin + im * step_cos;
-            re = next_re;
-        }
+        add_harmonic(&mut out, harmonic, amplitude);
     }
     for value in out.iter() {
         peak = peak.max(value.abs());

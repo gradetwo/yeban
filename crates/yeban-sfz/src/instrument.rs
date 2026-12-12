@@ -2095,12 +2095,130 @@ fn region_matches(region: &Region<'_>, query: &RegionQuery<'_>) -> bool {
     true
 }
 
+/// 单个作用域的轻量 256-bit 布隆摘要（零假阴性）：
+/// 在 `build_region` 的上百次缺省 opcode 探测里把绝大多数未出现键挡在 `BTreeMap` 查找之外。
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ScopeMask {
+    exact: [u64; 4],
+    prefix2: [u64; 4],
+    flags: u8,
+}
+
+impl ScopeMask {
+    pub(crate) const EMPTY: Self = Self {
+        exact: [0; 4],
+        prefix2: [0; 4],
+        flags: 0,
+    };
+    const FLAG_HAS_CC: u8 = 1 << 0;
+    const FLAG_HAS_AMPEG_VEL2: u8 = 1 << 1;
+
+    #[inline]
+    const fn exact_bits(name: &str) -> (usize, u64, usize, u64) {
+        let bytes = name.as_bytes();
+        let mut h1: u64 = 0xcbf29ce484222325;
+        let mut h2: u64 = 0x9e3779b97f4a7c15;
+        let mut i = 0;
+        while i < bytes.len() {
+            let b = bytes[i] as u64;
+            h1 ^= b;
+            h1 = h1.wrapping_mul(0x100000001b3);
+            h2 = h2.wrapping_mul(31).wrapping_add(b);
+            i += 1;
+        }
+        let b1 = (h1 as usize) & 255;
+        let b2 = ((h2 ^ (h2 >> 17)) as usize) & 255;
+        (b1 >> 6, 1u64 << (b1 & 63), b2 >> 6, 1u64 << (b2 & 63))
+    }
+
+    #[inline]
+    const fn prefix2_bit(name: &str) -> (usize, u64) {
+        let bytes = name.as_bytes();
+        let b0 = if bytes.is_empty() {
+            0
+        } else {
+            bytes[0] as usize
+        };
+        let b1 = if bytes.len() < 2 {
+            0
+        } else {
+            bytes[1] as usize
+        };
+        let idx = (b0.wrapping_mul(33) ^ b1) & 255;
+        (idx >> 6, 1u64 << (idx & 63))
+    }
+
+    #[inline]
+    pub(crate) fn insert(&mut self, name: &str) {
+        let (w1, m1, w2, m2) = Self::exact_bits(name);
+        self.exact[w1] |= m1;
+        self.exact[w2] |= m2;
+        let (wp, mp) = Self::prefix2_bit(name);
+        self.prefix2[wp] |= mp;
+        if name.contains("cc") {
+            self.flags |= Self::FLAG_HAS_CC;
+        }
+        if name.starts_with("ampeg_vel2") {
+            self.flags |= Self::FLAG_HAS_AMPEG_VEL2;
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn union(self, other: Self) -> Self {
+        Self {
+            exact: [
+                self.exact[0] | other.exact[0],
+                self.exact[1] | other.exact[1],
+                self.exact[2] | other.exact[2],
+                self.exact[3] | other.exact[3],
+            ],
+            prefix2: [
+                self.prefix2[0] | other.prefix2[0],
+                self.prefix2[1] | other.prefix2[1],
+                self.prefix2[2] | other.prefix2[2],
+                self.prefix2[3] | other.prefix2[3],
+            ],
+            flags: self.flags | other.flags,
+        }
+    }
+
+    #[inline]
+    const fn may_contain_exact(&self, name: &str) -> bool {
+        let (w1, m1, w2, m2) = Self::exact_bits(name);
+        (self.exact[w1] & m1) != 0 && (self.exact[w2] & m2) != 0
+    }
+
+    #[inline]
+    const fn may_contain_prefix(&self, prefix: &str) -> bool {
+        if prefix.len() < 2 {
+            return true;
+        }
+        let (wp, mp) = Self::prefix2_bit(prefix);
+        (self.prefix2[wp] & mp) != 0
+    }
+
+    #[inline]
+    const fn has_cc_mod(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_CC) != 0
+    }
+
+    #[inline]
+    const fn has_ampeg_vel2(&self) -> bool {
+        (self.flags & Self::FLAG_HAS_AMPEG_VEL2) != 0
+    }
+}
+
 /// 按 `region → group → master → global` 的优先级读取 opcode。
 pub(crate) struct Scopes<'m, 'a> {
     pub(crate) region: &'m OpcodeMap<'a>,
     pub(crate) group: &'m OpcodeMap<'a>,
     pub(crate) master: &'m OpcodeMap<'a>,
     pub(crate) global: &'m OpcodeMap<'a>,
+    pub(crate) region_mask: ScopeMask,
+    pub(crate) group_mask: ScopeMask,
+    pub(crate) master_mask: ScopeMask,
+    pub(crate) global_mask: ScopeMask,
+    pub(crate) combined_mask: ScopeMask,
     pub(crate) line: usize,
     /// ⭐ **已消费 opcode 名的登记表**（未知 opcode 告警的依据，见
     pub(crate) consumed: &'m RefCell<BTreeSet<String>>,
@@ -2137,9 +2255,19 @@ impl<'a> Scopes<'_, 'a> {
         note_consumed_name(self.consumed, name);
     }
 
+    #[inline]
     fn get(&self, name: &'static str) -> Option<OpcodeValue<'a>> {
-        for map in [self.region, self.group, self.master, self.global] {
-            if !map.is_empty()
+        if !self.combined_mask.may_contain_exact(name) {
+            return None;
+        }
+        for (map, mask) in [
+            (self.region, &self.region_mask),
+            (self.group, &self.group_mask),
+            (self.master, &self.master_mask),
+            (self.global, &self.global_mask),
+        ] {
+            if mask.may_contain_exact(name)
+                && !map.is_empty()
                 && let Some(value) = map.get(name)
             {
                 self.note_consumed(name);
@@ -2150,10 +2278,20 @@ impl<'a> Scopes<'_, 'a> {
     }
 
     /// 只在**一个指定作用域**里读 opcode（⛔ 不沿 `region → group → master → global`
+    #[inline]
     fn has_prefix(&self, prefix: &str) -> bool {
+        if !self.combined_mask.may_contain_prefix(prefix) {
+            return false;
+        }
         use std::ops::Bound;
-        for map in [self.region, self.group, self.master, self.global] {
-            if !map.is_empty()
+        for (map, mask) in [
+            (self.region, &self.region_mask),
+            (self.group, &self.group_mask),
+            (self.master, &self.master_mask),
+            (self.global, &self.global_mask),
+        ] {
+            if mask.may_contain_prefix(prefix)
+                && !map.is_empty()
                 && map
                     .range::<str, _>((Bound::Included(prefix), Bound::Unbounded))
                     .next()
@@ -2453,17 +2591,30 @@ pub(crate) fn build_region<'a>(
     group_map: &OpcodeMap<'a>,
     master_map: &OpcodeMap<'a>,
     global_map: &OpcodeMap<'a>,
+    region_mask: ScopeMask,
+    group_mask: ScopeMask,
+    master_mask: ScopeMask,
+    global_mask: ScopeMask,
     consumed: &RefCell<BTreeSet<String>>,
     default_path: Option<Cow<'a, str>>,
     shift: RegionShift,
     line: usize,
 ) -> Result<(Option<Region<'a>>, Vec<Warning>), SfzError> {
     let note_shift = shift.applied;
+    let combined_mask = region_mask
+        .union(group_mask)
+        .union(master_mask)
+        .union(global_mask);
     let scopes = Scopes {
         region: region_map,
         group: group_map,
         master: master_map,
         global: global_map,
+        region_mask,
+        group_mask,
+        master_mask,
+        global_mask,
+        combined_mask,
         line,
         consumed,
     };
@@ -3134,6 +3285,9 @@ fn read_velocity_curve(
     line: usize,
 ) -> Result<Option<VelocityCurve>, SfzError> {
     let mut points: BTreeMap<u8, f32> = BTreeMap::new();
+    if !scopes.combined_mask.may_contain_prefix("amp_velcurve_") {
+        return Ok(None);
+    }
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in prefix_range(map, "amp_velcurve_") {
             let digits = some_or_continue!(parse_velocity_curve_name(name.as_ref()));
@@ -3255,11 +3409,13 @@ fn read_xf_endpoint(name: &str, value: &str, line: usize) -> Result<u8, SfzError
 /// 把四个作用域里的 `*_label` 归约成一个 [`Labels`]。
 fn read_labels<'a>(scopes: &Scopes<'_, 'a>, line: usize) -> Result<Labels<'a>, SfzError> {
     let mut cc_labels: BTreeMap<u16, Cow<'a, str>> = BTreeMap::new();
-    for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
-        for (name, value) in prefix_range(map, "label_cc") {
-            let index = some_or_continue!(cc_label_index(name.as_ref(), line)?);
-            scopes.note_consumed(name.as_ref());
-            cc_labels.insert(index, value.clone());
+    if scopes.combined_mask.may_contain_prefix("label_cc") {
+        for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
+            for (name, value) in prefix_range(map, "label_cc") {
+                let index = some_or_continue!(cc_label_index(name.as_ref(), line)?);
+                scopes.note_consumed(name.as_ref());
+                cc_labels.insert(index, value.clone());
+            }
         }
     }
     let single = |name: &'static str| scopes.get(name).map(|value| value.value);
@@ -3285,6 +3441,9 @@ fn read_crossfades(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<Crossfade
     let mut vel_curve = XfCurve::DEFAULT;
     let mut cc_curve = XfCurve::DEFAULT;
 
+    if !scopes.combined_mask.may_contain_prefix("xf") {
+        return Ok(Vec::new());
+    }
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in prefix_range(map, "xf") {
             let name = name.as_ref();
@@ -3662,6 +3821,9 @@ fn read_cc_mods(
     line: usize,
     warnings: &mut Vec<Warning>,
 ) -> Result<Vec<CcMod>, SfzError> {
+    if !scopes.combined_mask.has_cc_mod() {
+        return Ok(Vec::new());
+    }
     let mut table: BTreeMap<(ModTarget, u8), CcModSlot> = BTreeMap::new();
     let has_cutoff2 = scopes.get("cutoff2").is_some();
     let mut first_mod_without_filter2: Option<String> = None;
@@ -3743,6 +3905,9 @@ fn parse_delay_cc_name(name: &str) -> Option<u8> {
 /// 归约一条 `<region>` 生效链上的 `delay_ccN` / `delay_onccN`。
 fn read_delay_ccs(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<DelayCc>, SfzError> {
     let mut table: BTreeMap<u8, f32> = BTreeMap::new();
+    if !scopes.combined_mask.may_contain_prefix("delay_") {
+        return Ok(Vec::new());
+    }
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in prefix_range(map, "delay_") {
             let name = name.as_ref();
@@ -3784,6 +3949,9 @@ fn read_variable_mods(
     }
     let mut table: BTreeMap<u8, Build> = BTreeMap::new();
     let mut first_without_target: Option<String> = None;
+    if !scopes.combined_mask.may_contain_prefix("var") {
+        return Ok(Vec::new());
+    }
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in prefix_range(map, "var") {
             let name = name.as_ref();
@@ -3938,6 +4106,9 @@ fn read_ampeg_vel2_mods(
     line: usize,
     warnings: &mut Vec<Warning>,
 ) -> Result<[Option<f32>; AmpegParam::COUNT], SfzError> {
+    if !scopes.combined_mask.has_ampeg_vel2() {
+        return Ok([None; AmpegParam::COUNT]);
+    }
     let mut table: [Option<(f32, Option<Warning>)>; AmpegParam::COUNT] =
         core::array::from_fn(|_| None);
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
@@ -4360,6 +4531,9 @@ fn parse_generic_lfo_name(name: &str) -> Option<(u32, &str)> {
 fn read_generic_lfos(scopes: &Scopes<'_, '_>, line: usize) -> Result<Vec<GenericLfo>, SfzError> {
     let mut steps: BTreeMap<u32, BTreeMap<u32, f32>> = BTreeMap::new();
     let mut table: BTreeMap<u32, GenericLfo> = BTreeMap::new();
+    if !scopes.combined_mask.may_contain_prefix("lfo") {
+        return Ok(Vec::new());
+    }
     for map in [scopes.global, scopes.master, scopes.group, scopes.region] {
         for (name, value) in prefix_range(map, "lfo") {
             let name = name.as_ref();

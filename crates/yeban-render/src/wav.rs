@@ -850,12 +850,130 @@ fn read_plain_wav_from_reader(
     Ok((format, buffer))
 }
 
+/// 单遍直接 RIFF/WAVE 解码上限（64 MiB，覆盖常规采样文件；超大文件走流式 hound）。
+const FAST_WAV_READ_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+/// 尝试直接从标准 RIFF/WAVE 字节单遍解码为 `f32`（零中间整数 Vec，与 hound 路径逐位等价）。
+/// 遇到非标准或损坏容器返回 `None`，由调用方回退到既有的 hound + lenient 路径以保持错误口径完全一致。
+fn try_read_fast_wav_f32(
+    bytes: &[u8],
+    budget: &WavReadBudget,
+    mono: bool,
+) -> Option<Result<(PcmFormat, Vec<f32>), WavError>> {
+    let layout = parse_lenient_layout(bytes).ok()?;
+    if let Err(err) = check_container_fields(&layout.format) {
+        return Some(Err(err));
+    }
+    let frames = u64::try_from(layout.data_bytes / layout.frame_bytes).unwrap_or(u64::MAX);
+    if let Err(err) = check_read_budget(&layout.format, frames, budget) {
+        return Some(Err(err));
+    }
+    let usable = layout.data_bytes - (layout.data_bytes % layout.frame_bytes);
+    if layout.data_bytes > 0 && usable == 0 {
+        return None;
+    }
+    let data = &bytes[layout.data_offset..layout.data_offset + usable];
+    let channels = usize::from(layout.format.channels.max(1));
+    let out_len = if mono {
+        usable / layout.frame_bytes
+    } else {
+        (usable / layout.frame_bytes) * channels
+    };
+    let mut out = Vec::new();
+    if out.try_reserve_exact(out_len).is_err() {
+        return Some(Err(WavError::AllocationRefused {
+            samples: u64::try_from(out_len).unwrap_or(u64::MAX),
+        }));
+    }
+    match layout.kind {
+        LenientKind::Int16 => {
+            let scale = 1.0_f32 / BitDepth::Int16.scale();
+            let chunks = data.as_chunks::<2>().0;
+            if mono && channels > 1 {
+                out.extend(
+                    chunks
+                        .iter()
+                        .step_by(channels)
+                        .map(|c| f32::from(i16::from_le_bytes(*c)) * scale),
+                );
+            } else {
+                out.extend(
+                    chunks
+                        .iter()
+                        .map(|c| f32::from(i16::from_le_bytes(*c)) * scale),
+                );
+            }
+        }
+        LenientKind::Int24 => {
+            let scale = 1.0_f32 / BitDepth::Int24.scale();
+            let chunks = data.as_chunks::<3>().0;
+            if mono && channels > 1 {
+                out.extend(chunks.iter().step_by(channels).map(|c| {
+                    let v = (i32::from(c[0]) | (i32::from(c[1]) << 8) | (i32::from(c[2]) << 16))
+                        << 8
+                        >> 8;
+                    (v as f32) * scale
+                }));
+            } else {
+                out.extend(chunks.iter().map(|c| {
+                    let v = (i32::from(c[0]) | (i32::from(c[1]) << 8) | (i32::from(c[2]) << 16))
+                        << 8
+                        >> 8;
+                    (v as f32) * scale
+                }));
+            }
+        }
+        LenientKind::Float32 => {
+            let chunks = data.as_chunks::<4>().0;
+            if mono && channels > 1 {
+                for (idx, c) in chunks.iter().enumerate() {
+                    let v = f32::from_le_bytes(*c);
+                    if !v.is_finite() {
+                        return Some(Err(WavError::RejectedFormat {
+                            field: "samples",
+                            detail: format!("读到的样本越界: {:?}", BitDepth::Float32),
+                        }));
+                    }
+                    if idx % channels == 0 {
+                        out.push(v);
+                    }
+                }
+            } else {
+                for c in chunks {
+                    let v = f32::from_le_bytes(*c);
+                    if !v.is_finite() {
+                        return Some(Err(WavError::RejectedFormat {
+                            field: "samples",
+                            detail: format!("读到的样本越界: {:?}", BitDepth::Float32),
+                        }));
+                    }
+                    out.push(v);
+                }
+            }
+        }
+    }
+    Some(Ok((layout.format, out)))
+}
+
 /// 读一份普通 RIFF WAV 并折成**单声道 `f32`**（归一化到 `[-1, 1]`）。
 pub fn read_plain_wav_mono_f32(
     path: impl AsRef<Path>,
 ) -> Result<(Vec<f32>, u32, String), WavError> {
     let path = path.as_ref();
     let display = path.display().to_string();
+    if let Ok(meta) = fs::metadata(path)
+        && meta.len() <= FAST_WAV_READ_MAX_BYTES
+        && let Ok(bytes) = fs::read(path)
+        && let Some(result) = try_read_fast_wav_f32(&bytes, &WavReadBudget::default(), true)
+    {
+        let (format, samples) = result?;
+        let describe = format!(
+            "file({display} frames={} rate={})",
+            samples.len(),
+            format.sample_rate
+        );
+        return Ok((samples, format.sample_rate, describe));
+    }
     let (format, buffer) = read_plain_wav(path)?;
     mono_f32_from_plain(format, buffer, &display)
 }
@@ -865,6 +983,15 @@ pub fn read_plain_wav_mono_f32_from_bytes(
     bytes: &[u8],
     display: &str,
 ) -> Result<(Vec<f32>, u32, String), WavError> {
+    if let Some(result) = try_read_fast_wav_f32(bytes, &WavReadBudget::default(), true) {
+        let (format, samples) = result?;
+        let describe = format!(
+            "file({display} frames={} rate={})",
+            samples.len(),
+            format.sample_rate
+        );
+        return Ok((samples, format.sample_rate, describe));
+    }
     let (format, buffer) = read_plain_wav_bytes(bytes)?;
     mono_f32_from_plain(format, buffer, display)
 }
@@ -875,6 +1002,21 @@ pub fn read_plain_wav_f32(
 ) -> Result<(Vec<f32>, u16, u32, String), WavError> {
     let path = path.as_ref();
     let display = path.display().to_string();
+    if let Ok(meta) = fs::metadata(path)
+        && meta.len() <= FAST_WAV_READ_MAX_BYTES
+        && let Ok(bytes) = fs::read(path)
+        && let Some(result) = try_read_fast_wav_f32(&bytes, &WavReadBudget::default(), false)
+    {
+        let (format, samples) = result?;
+        let channels = format.channels.max(1);
+        let describe = format!(
+            "file({display} frames={} channels={} rate={})",
+            samples.len() / usize::from(channels),
+            channels,
+            format.sample_rate
+        );
+        return Ok((samples, channels, format.sample_rate, describe));
+    }
     let (format, buffer) = read_plain_wav(path)?;
     channels_f32_from_plain(format, buffer, &display)
 }
@@ -884,6 +1026,17 @@ pub fn read_plain_wav_f32_from_bytes(
     bytes: &[u8],
     display: &str,
 ) -> Result<(Vec<f32>, u16, u32, String), WavError> {
+    if let Some(result) = try_read_fast_wav_f32(bytes, &WavReadBudget::default(), false) {
+        let (format, samples) = result?;
+        let channels = format.channels.max(1);
+        let describe = format!(
+            "file({display} frames={} channels={} rate={})",
+            samples.len() / usize::from(channels),
+            channels,
+            format.sample_rate
+        );
+        return Ok((samples, channels, format.sample_rate, describe));
+    }
     let (format, buffer) = read_plain_wav_bytes(bytes)?;
     channels_f32_from_plain(format, buffer, display)
 }
@@ -1128,7 +1281,7 @@ fn probe_lenient_wav_path(path: &Path, budget: &WavReadBudget) -> Result<WavHead
 }
 
 /// ⭐ **换算本体（全仓唯一一份）**：`hound` 读出的缓冲换成**交错** `f32`，
-fn interleaved_f32_from_plain(buffer: &PcmBuffer) -> Vec<f32> {
+fn interleaved_f32_from_plain(buffer: PcmBuffer) -> Vec<f32> {
     let scale = match buffer.depth() {
         BitDepth::Float32 => 1.0_f32,
         depth => 1.0_f32 / depth.scale(),
@@ -1139,7 +1292,7 @@ fn interleaved_f32_from_plain(buffer: &PcmBuffer) -> Vec<f32> {
             .map(|value| f32::from(*value) * scale)
             .collect(),
         PcmBuffer::Int24(values) => values.iter().map(|value| (*value as f32) * scale).collect(),
-        PcmBuffer::Float32(values) => values.clone(),
+        PcmBuffer::Float32(values) => values,
     }
 }
 
@@ -1150,8 +1303,27 @@ fn mono_f32_from_plain(
     display: &str,
 ) -> Result<(Vec<f32>, u32, String), WavError> {
     let channels = usize::from(format.channels.max(1));
-    let interleaved = interleaved_f32_from_plain(&buffer);
-    let samples: Vec<f32> = interleaved.iter().step_by(channels).copied().collect();
+    let samples: Vec<f32> = if channels == 1 {
+        interleaved_f32_from_plain(buffer)
+    } else {
+        let scale = match buffer.depth() {
+            BitDepth::Float32 => 1.0_f32,
+            depth => 1.0_f32 / depth.scale(),
+        };
+        match buffer {
+            PcmBuffer::Int16(values) => values
+                .iter()
+                .step_by(channels)
+                .map(|value| f32::from(*value) * scale)
+                .collect(),
+            PcmBuffer::Int24(values) => values
+                .iter()
+                .step_by(channels)
+                .map(|value| (*value as f32) * scale)
+                .collect(),
+            PcmBuffer::Float32(values) => values.iter().step_by(channels).copied().collect(),
+        }
+    };
     let describe = format!(
         "file({display} frames={} rate={})",
         samples.len(),
@@ -1167,7 +1339,7 @@ fn channels_f32_from_plain(
     display: &str,
 ) -> Result<(Vec<f32>, u16, u32, String), WavError> {
     let channels = format.channels.max(1);
-    let samples = interleaved_f32_from_plain(&buffer);
+    let samples = interleaved_f32_from_plain(buffer);
     let describe = format!(
         "file({display} frames={} channels={} rate={})",
         samples.len() / usize::from(channels),
