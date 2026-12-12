@@ -10,6 +10,8 @@ como um espaço compartilhado de send e retorno auxiliar\index{retorno auxiliar 
 para o delay ping-pong (``instalar delay'' na faixa atual); o reverb por
 convolução tem um contrato de parâmetros completo, mas nenhum botão
 manual de instalação na interface. Este capítulo escreve ``princípio +
+
+como um espaço compartilhado de send e retorno auxiliar\index{retorno auxiliar (send/return)}. O reverb Freeverb e o delay ping-pong instalam de um clique: o rack de dispositivos tem um botão "instalar delay" e o menu um item correspondente, e um delay instalado de um clique recebe \texttt{delay\_mix} 0.3, audível de imediato. O reverb por convolução não tem botão de instalação; usa-se o comando \texttt{fx:convolution} (alias \texttt{fx:conv}) ou a escrita por projeto/MCP. Este capítulo escreve ``princípio +
 estado atual'' e não transforma parâmetros de contrato em botões que não
 existem.
 
@@ -90,6 +92,9 @@ Dispositivo & DSP & Alcançável na interface \\
 Freeverb & 8 combs + 4 allpasses por canal, entrada mono somada, largura estéreo do wet & "Instalar reverb" de um clique na faixa selecionada; o master bus tem "instalar reverb". Parâmetros são somente leitura, sem botões \\
 Reverb por convolução & Sintetiza uma IR a partir do tempo de decaimento e da semente, e depois convolve; também pode carregar um asset de IR real via MCP & Sem botão "instalar convolução"; somente via inserção genérica de dispositivo por projeto/MCP; o cartão do dispositivo mostra parâmetros reconhecidos \\
 Delay ping-pong & Ecos alternados esquerda/direita, feedback limitado a 0.95, último dispositivo de espaço depois da convolução; o limitador ainda roda depois dele & Sem botão manual "instalar delay"; estilos de bateria de fábrica adicionam um automaticamente, ou via MCP \\
+
+Reverb por convolução & Sintetiza uma IR a partir do tempo de decaimento e da semente, ou carrega uma IR real (WAV/AIFF) pelo hash de ativo \texttt{ir\_asset}; se o ativo faltar ou falhar ao decodificar, volta à IR sintetizada & Sem botão "instalar convolução"; comando \texttt{fx:convolution} / \texttt{fx:conv}, ou inserção genérica de dispositivo por projeto/MCP; o cartão do dispositivo mostra parâmetros reconhecidos \\
+Delay ping-pong & Ecos alternados esquerda/direita, feedback limitado a 0.95, último dispositivo de espaço depois da convolução; o limitador ainda roda depois dele & O botão "instalar delay" do rack e o item de menu instalam de um clique na faixa selecionada, com \texttt{delay\_mix}=0.3 audível de imediato; estilos de bateria de fábrica também adicionam um, ou via MCP \\
 \hline
 \end{tabular}
 \caption{Dispositivos de espaço e seus verdadeiros pontos de entrada}
@@ -101,6 +106,14 @@ A ordem da cadeia de inserts é fixa: delay de amostra → fonte de ruído → g
 O Yeban trabalha só em mono e estéreo: não há pan surround, áudio de objeto, ambisonics, renderização binaural/HRTF nem modo de monitoração em fones, e a exportação leva um ou dois canais. BW64/ADM é contêiner e passagem de metadados, não um caminho de produção imersiva.
 
 Detalhes estéreo dos dispositivos de espaço: o width interno do Freeverb é fixo em 0.8 e não aparece na interface; \texttt{conv\_ir\_stereo} assa uma IR true-stereo na construção (desligado = mono duplo com esquerda e direita idênticas bit a bit); o delay ping-pong alterna os ecos entre esquerda e direita, e a largura da cauda é um pós-processamento \texttt{strip\_width} da tira de canal.
+
+A ordem da cadeia de inserts é fixa: delay de amostra → fonte de ruído → gate de ruído →
+channel strip → família de modulação → modelagem de transientes → saturação de fita → crusher →
+comb → clipper → Freeverb → reverb por convolução → delay ping-pong → limitador.
+O delay fica sempre depois do reverb, e o limitador sempre roda por último;
+o reverb e a convolução recebem o sinal depois do channel strip, da
+modelagem de transientes, da saturação de fita, do crusher e do clipper.
+Essa ordem não é uma sugestão; é a ordem real de projeção dos dispositivos.
 
 \section{Parâmetros do Freeverb}
 
@@ -169,6 +182,10 @@ Parâmetro & Significado & Faixa & Padrão \\
 \texttt{conv\_ir\_decay\_s} & Constante de decaimento exponencial da IR sintetizada (s) & 0.005–5 & 0.35 \\
 \texttt{conv\_ir\_seed} & Semente aleatória da IR sintetizada & $0$–$2^{32}-1$ & 1 \\
 \texttt{conv\_ir\_stereo} & 0 = mesma IR em L/R; diferente de zero = IR independente & 0/1 & 0 \\
+\texttt{conv\_ir\_len\_s} & Interruptor e comprimento da receita de IR real (s); >0 substitui toda a receita de síntese de IR (normalizada em energia, limitada a 2 s); assado na construção & 0–2 & 0 \\
+\texttt{conv\_ir\_lowpass\_hz} & Corte passa-baixas de segunda ordem da IR da receita; 0 = sem filtragem & 0–24000 & 0 \\
+\texttt{conv\_ir\_highpass\_hz} & Corte passa-altas de segunda ordem da IR da receita; 0 = sem filtragem & 0–12000 & 0 \\
+\texttt{conv\_ir\_predelay\_s} & Silêncio inicial assado na cabeça da IR da receita (s); assado na construção & 0–0.5 & 0 \\
 \hline
 \end{tabular}
 \caption{Contrato de parâmetros do reverb por convolução (insert; os três parâmetros de forma do IR são gravados na construção e não são automatizáveis)}
@@ -192,6 +209,8 @@ cartão pode mostrar um dispositivo de convolução existente e seus
 parâmetros reconhecidos, mas não vai criar um do nada.
 
 IR real e rota de caixa de guitarra: além da IR sintetizada, o dispositivo de convolução pode usar um asset de IR real. Quando o MCP escreve um hash de asset do projeto via \texttt{irAsset}, as cadeias em tempo real e offline assam esse asset WAV/AIFF como IR real que substitui a sintetizada; se o asset faltar ou falhar na decodificação, a renderização volta à IR sintetizada. Os limites são 64 MiB e 30 segundos; o processo alinha a primeira onda e normaliza. A interface não tem entrada de importação de IR; só o MCP pode escrever \texttt{irAsset} (limpar volta à IR sintetizada). Uma IR real de caixa na convolução, precedida de saturação de fita e clipper, é a rota de caixa de guitarra do Yeban; a ordem da cadeia é fixa e a convolução não pode passar antes da distorção.
+
+Escrever \texttt{conv\_ir\_len\_s > 0} não é um ajuste fino: substitui toda a receita de síntese de IR. Uma IR normalizada em energia desse comprimento é sintetizada (limitada a 2 s), e \texttt{conv\_ir\_lowpass\_hz}, \texttt{conv\_ir\_highpass\_hz} e \texttt{conv\_ir\_predelay\_s} só atuam dentro dessa receita; \texttt{conv\_ir\_len\_s = 0} mantém a síntese antiga de 0.1 s normalizada por pico. Uma IR real segue outro caminho: o campo de dispositivo \texttt{ir\_asset} (campo de escrita MCP \texttt{irAsset}) guarda um hash de ativo, o motor resolve os bytes WAV/AIFF pelo pool de ativos da sessão, assa uma IR real e ela substitui a IR sintetizada paramétrica; hash vazio, ativo ausente ou falha de decodificação voltam à IR sintetizada sem interromper a reprodução nem a renderização. Não há botão "instalar convolução", mas o comando \texttt{fx:convolution} (alias \texttt{fx:conv}) instala o reverb por convolução na faixa atual.
 
 \section{Parâmetros do delay ping-pong}
 

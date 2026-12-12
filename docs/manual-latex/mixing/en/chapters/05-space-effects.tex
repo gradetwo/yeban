@@ -5,6 +5,8 @@
 
 A space effect answers "what room is this sound in": reverb\index{reverb} adds a room, plate, hall, or spring tail; delay\index{delay} adds countable echoes. Both can live inside a track's insert chain or as a shared send-and-aux-return space. Yeban currently offers one-click installs for the Freeverb reverb and for ping-pong delay (``Install delay'' on the current track); convolution reverb\index{convolution reverb} has a full parameter contract but no manual install button in the UI. This chapter writes "principle + current state" and does not turn contract parameters into knobs that do not exist.
 
+A space effect answers "what room is this sound in": reverb\index{reverb} adds a room, plate, hall, or spring tail; delay\index{delay} adds countable echoes. Both can live inside a track's insert chain or as a shared send-and-aux-return space. Freeverb reverb and ping-pong delay install in one click: the device rack has an "install delay" button and the menu has a matching item, and a one-click delay gets \texttt{delay\_mix} 0.3 so it is audible at once. Convolution reverb\index{convolution reverb} has no install button; use the \texttt{fx:convolution} command (alias \texttt{fx:conv}) or write it via project/MCP. This chapter writes "principle + current state" and does not turn contract parameters into knobs that do not exist.
+
 \section{Four readings of reverb}
 
 Reverb is not a tail that should simply be as long as possible. It is three periods stacked: early reflections after the direct sound, the dense late reverberation that follows, and damping, where high frequencies die before lows. Pre-delay\index{pre-delay} pushes the whole wet signal later so the direct sound can establish itself first; decay time sets how long the tail lasts; damping sets how dark it is; wet/dry sets how much source versus space.
@@ -53,6 +55,9 @@ Device & DSP & UI reachability \\
 Freeverb & 8 combs + 4 allpasses per channel, mono input summed, stereo wet width & "Install reverb" one-click on the selected track; master bus has "install reverb". Parameters are read-only, no knobs \\
 Convolution reverb & Synthesizes an IR from decay time and seed, then convolves; can also load a real IR asset via MCP & No "install convolution" button; only via project/MCP generic device insert; the device card shows recognized parameters \\
 Ping-pong delay & Alternating left/right echoes, feedback capped at 0.95, last space device after convolution; the limiter still runs after it & No manual "install delay" button; factory drum styles add one automatically, or via MCP \\
+
+Convolution reverb & Synthesizes an IR from decay time and seed, or loads a real IR (WAV/AIFF) via the \texttt{ir\_asset} asset hash; falls back to the synthesized IR if the asset is missing or fails to decode & No "install convolution" button; use the \texttt{fx:convolution} / \texttt{fx:conv} command, or a project/MCP generic device insert; the device card shows recognized parameters \\
+Ping-pong delay & Alternating left/right echoes, feedback capped at 0.95, last space device after convolution; the limiter still runs after it & Device-rack "install delay" button and menu item install it on the selected track in one click, with \texttt{delay\_mix}=0.3 audible at once; factory drum styles also add one, or via MCP \\
 \hline
 \end{tabular}
 \caption{Space devices and their real entry points}
@@ -64,6 +69,8 @@ The insert chain order is fixed: sample delay → noise source → gate → chan
 Yeban is mono and stereo only: there is no surround panner, no object audio, no ambisonics, no binaural/HRTF rendering and no headphone-monitoring mode, and export carries one or two channels. BW64/ADM is a container and metadata pass-through, not an immersive-production path.
 
 Stereo details of the space devices: Freeverb's internal width is fixed at 0.8 and is not exposed in the UI; \texttt{conv\_ir\_stereo} bakes a true-stereo IR at construction time (off means dual mono whose left and right are bit-identical); the ping-pong delay alternates echoes left and right, and the width of its tail is a channel-strip \texttt{strip\_width} post-process.
+
+The insert chain order is fixed: sample delay → noise source → noise gate → channel strip → modulation family → transient shaping → tape saturation → bit crusher → comb → clipper → Freeverb → convolution reverb → ping-pong delay → limiter. Delay is always after reverb, and the limiter always runs last; reverb and convolution receive the signal after the noise gate, channel strip, modulation family, transient shaping, tape saturation, bit crusher, comb, and clipper. This order is not a suggestion; it is the actual device projection order.
 
 \section{Freeverb parameters}
 
@@ -112,6 +119,10 @@ Parameter & Meaning & Range & Default \\
 \texttt{conv\_ir\_decay\_s} & IR decay constant (s); construction-time & 0.005–5 & 0.35 \\
 \texttt{conv\_ir\_seed} & IR random seed; construction-time & $0$–$2^{32}-1$ & 1 \\
 \texttt{conv\_ir\_stereo} & 0/1 same or independent L/R IR; construction-time & 0/1 & 0 \\
+\texttt{conv\_ir\_len\_s} & Real-IR recipe switch and length (s); >0 replaces the whole IR synthesis recipe (energy-normalized, clamped to 2 s); baked at construction & 0–2 & 0 \\
+\texttt{conv\_ir\_lowpass\_hz} & Second-order lowpass cutoff of the recipe IR; 0 = no filtering & 0–24000 & 0 \\
+\texttt{conv\_ir\_highpass\_hz} & Second-order highpass cutoff of the recipe IR; 0 = no filtering & 0–12000 & 0 \\
+\texttt{conv\_ir\_predelay\_s} & Leading silence baked into the recipe IR head (s); baked at construction & 0–0.5 & 0 \\
 \hline
 \end{tabular}
 \caption{Convolution reverb parameter contract (insert; IR-shape rows are baked at construction and not automatable)}
@@ -123,6 +134,8 @@ The default convolution IR is not an external file; the engine synthesizes it fr
 The UI has no "install convolution" button, so Table~\ref{tab:conv-params} is currently for project/MCP writes and later wiring, not for a user turning knobs on the device card. The card can show an existing convolution device and its recognized parameters, but it will not create one out of nothing.
 
 Real IR and the guitar-cabinet route: besides the synthesized IR, the convolution device can use a real IR asset. When MCP writes a project asset hash via \texttt{irAsset}, both the real-time and offline chains bake that WAV/AIFF asset into a real IR that replaces the synthesized IR; if the asset is missing or fails to decode, rendering falls back to the synthesized IR. Limits are 64 MiB and 30 seconds; baking aligns the first wave and normalizes. The GUI has no IR import entry; only MCP can write \texttt{irAsset} (clearing it returns to the synthesized IR). A real cabinet IR in the convolution, preceded by tape saturation and clipping, is Yeban's guitar-cabinet route; the chain order is fixed and convolution cannot be moved before the distortion.
+
+Writing \texttt{conv\_ir\_len\_s > 0} is not a tweak; it replaces the whole IR synthesis recipe: an energy-normalized IR of that length is synthesized (clamped to 2 s), and \texttt{conv\_ir\_lowpass\_hz}, \texttt{conv\_ir\_highpass\_hz}, and \texttt{conv\_ir\_predelay\_s} only apply inside that recipe; \texttt{conv\_ir\_len\_s = 0} keeps the legacy 0.1 s peak-normalized synthesis. A real IR takes a different path: the device field \texttt{ir\_asset} (MCP write field \texttt{irAsset}) stores an asset hash, the engine resolves WAV/AIFF bytes through the session asset pool, bakes a real IR, and it overrides the parametric synthesized IR; an empty hash, a missing asset, or a decode failure falls back to the synthesized IR without interrupting playback or rendering. There is no "install convolution" button, but the \texttt{fx:convolution} command (alias \texttt{fx:conv}) installs convolution reverb on the current track.
 
 \section{Ping-pong delay parameters}
 

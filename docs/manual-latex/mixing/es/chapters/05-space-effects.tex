@@ -5,6 +5,8 @@
 
 Un efecto de espacio responde a «en qué sala está este sonido»: la reverberación\index{reverberación (reverb)} añade una cola de sala, placa, sala de conciertos o resorte; el retardo añade ecos contables. Ambos pueden vivir dentro de la cadena de inserción de una pista o como un espacio compartido de envío y retorno auxiliar. Yeban actualmente ofrece instalaciones de un clic para la reverberación Freeverb y para el retardo ping-pong («instalar retardo» en la pista actual); la reverberación por convolución tiene un contrato de parámetros completo pero ningún botón manual de instalación en la interfaz. Este capítulo escribe «principio + estado actual» y no convierte los parámetros del contrato en mandos que no existen.
 
+Un efecto de espacio responde a «en qué sala está este sonido»: la reverberación\index{reverberación (reverb)} añade una cola de sala, placa, sala de conciertos o resorte; el retardo añade ecos contables. Ambos pueden vivir dentro de la cadena de inserción de una pista o como un espacio compartido de envío y retorno auxiliar. La reverberación Freeverb y el retardo ping-pong se instalan de un clic: el rack de dispositivos tiene un botón «instalar retardo» y el menú una entrada equivalente, y un retardo instalado de un clic recibe \texttt{delay\_mix} 0.3, audible de inmediato. La reverberación por convolución no tiene botón de instalación; se usa el comando \texttt{fx:convolution} (alias \texttt{fx:conv}) o se escribe por proyecto/MCP. Este capítulo escribe «principio + estado actual» y no convierte los parámetros del contrato en mandos que no existen.
+
 \section{Cuatro lecturas de la reverberación}
 
 La reverberación no es una cola que deba ser simplemente lo más larga posible. Son tres periodos apilados: las primeras reflexiones tras el sonido directo, la reverberación tardía densa que sigue, y la amortiguación, en la que las frecuencias altas mueren antes que las graves. El predelay empuja toda la señal húmeda hacia después para que el sonido directo pueda establecerse primero; el tiempo de caída fija cuánto dura la cola; la amortiguación fija lo oscura que es; la mezcla húmedo/seco fija cuánto de fuente frente a cuánto de espacio.
@@ -53,6 +55,9 @@ Dispositivo & DSP & Alcance en la interfaz \\
 Freeverb & 8 peines + 4 pasos todo en cada canal, entrada mono sumada, anchura húmeda en estéreo & «Instalar reverberación» de un clic en la pista seleccionada; el bus maestro tiene «instalar reverberación». Los parámetros son de solo lectura, sin mandos \\
 Reverberación por convolución & Sintetiza una RI a partir del tiempo de caída y la semilla, y luego convoluciona; también puede cargar un activo de RI real vía MCP & Sin botón «instalar convolución»; solo mediante inserción genérica de dispositivo por proyecto/MCP; la tarjeta del dispositivo muestra los parámetros reconocidos \\
 Retardo ping-pong & Ecos alternos izquierda/derecha, realimentación limitada a 0,95, último dispositivo de espacio tras la convolución; después sigue el limitador & Sin botón manual «instalar retardo»; los estilos de batería de fábrica añaden uno automáticamente, o mediante MCP \\
+
+Reverberación por convolución & Sintetiza una RI a partir del tiempo de caída y la semilla, o carga una RI real (WAV/AIFF) mediante el hash de activo \texttt{ir\_asset}; si el activo falta o no se puede decodificar, vuelve a la RI sintetizada & Sin botón «instalar convolución»; comando \texttt{fx:convolution} / \texttt{fx:conv}, o inserción genérica de dispositivo por proyecto/MCP; la tarjeta del dispositivo muestra los parámetros reconocidos \\
+Retardo ping-pong & Ecos alternos izquierda/derecha, realimentación limitada a 0,95, último dispositivo de espacio tras la convolución; después sigue el limitador & El botón «instalar retardo» del rack y la entrada de menú lo instalan de un clic en la pista seleccionada, con \texttt{delay\_mix}=0.3 audible de inmediato; los estilos de batería de fábrica también añaden uno, o mediante MCP \\
 \hline
 \end{tabular}
 \caption{Dispositivos de espacio y sus puntos de entrada reales}
@@ -64,6 +69,8 @@ El orden de la cadena de inserción es fijo: retardo de muestras → fuente de r
 Yeban solo hace mono y estéreo: no hay panorámica envolvente, ni audio de objetos, ni ambisonics, ni renderizado binaural/HRTF, ni modo de escucha con auriculares, y la exportación lleva uno o dos canales. BW64/ADM es un contenedor y un paso de metadatos, no una vía de producción inmersiva.
 
 Detalles estéreo de los dispositivos de espacio: el width interno de Freeverb está fijado en 0.8 y no se expone en la interfaz; \texttt{conv\_ir\_stereo} hornea una IR true-stereo al construir (apagado = doble mono con izquierda y derecha idénticas bit a bit); el retardo ping-pong alterna los ecos a izquierda y derecha, y la anchura de su cola es un posproceso \texttt{strip\_width} de la tira de canal.
+
+El orden de la cadena de inserción es fijo: retardo de muestras → fuente de ruido → puerta de ruido → tira de canal → familia de modulación → modelado de transitorios → saturación de cinta → crusher → peine → clipper → Freeverb → reverberación por convolución → retardo ping-pong → limitador. El retardo siempre va después de la reverberación, y el limitador siempre va el último; la reverberación y la convolución reciben la señal después de la tira de canal, el modelado de transitorios, la saturación de cinta, el crusher y el clipper. Este orden no es una sugerencia; es el orden real de proyección de dispositivos.
 
 \section{Parámetros de Freeverb}
 
@@ -112,6 +119,10 @@ Parámetro & Significado & Rango & Valor predeterminado \\
 \texttt{conv\_ir\_decay\_s} & Constante de caída exponencial de la RI sintetizada (s) & 0,005–5 & 0,35 \\
 \texttt{conv\_ir\_seed} & Semilla aleatoria de la RI sintetizada & $0$–$2^{32}-1$ & 1 \\
 \texttt{conv\_ir\_stereo} & 0 = misma RI en L/R; distinto de cero = RI independiente & 0/1 & 0 \\
+\texttt{conv\_ir\_len\_s} & Interruptor y longitud de la receta de RI real (s); >0 sustituye toda la receta de síntesis de RI (normalizada en energía, limitada a 2 s); horneado en construcción & 0–2 & 0 \\
+\texttt{conv\_ir\_lowpass\_hz} & Corte paso bajo de segundo orden de la RI de la receta; 0 = sin filtrar & 0–24000 & 0 \\
+\texttt{conv\_ir\_highpass\_hz} & Corte paso alto de segundo orden de la RI de la receta; 0 = sin filtrar & 0–12000 & 0 \\
+\texttt{conv\_ir\_predelay\_s} & Silencio inicial horneado en la cabeza de la RI de la receta (s); horneado en construcción & 0–0.5 & 0 \\
 \hline
 \end{tabular}
 \caption{Contrato de parámetros de la reverberación por convolución (inserto; los tres parámetros de forma de la RI se hornean en la construcción y no son automatizables)}
@@ -123,6 +134,8 @@ La RI de convolución por defecto no es un archivo externo; el motor la sintetiz
 La interfaz no tiene botón «instalar convolución», así que la tabla~\ref{tab:conv-params} es actualmente para escrituras por proyecto/MCP y cableado posterior, no para que un usuario gire mandos en la tarjeta del dispositivo. La tarjeta puede mostrar un dispositivo de convolución existente y sus parámetros reconocidos, pero no creará uno de la nada.
 
 RI real y ruta de pantalla de guitarra: además de la RI sintetizada, el dispositivo de convolución puede usar un activo de RI real. Cuando MCP escribe un hash de activo del proyecto mediante \texttt{irAsset}, las cadenas en tiempo real y fuera de línea hornean ese activo WAV/AIFF como RI real que sustituye a la sintetizada; si el activo falta o no se puede decodificar, se vuelve a la RI sintetizada. Los límites son 64 MiB y 30 segundos; el horneado alinea la primera onda y normaliza. La interfaz no tiene entrada de importación de RI; solo MCP puede escribir \texttt{irAsset} (vaciarlo vuelve a la RI sintetizada). Una RI real de pantalla en la convolución, precedida de saturación de cinta y clipper, es la ruta de pantalla de guitarra de Yeban; el orden de la cadena es fijo y la convolución no puede pasar antes de la distorsión.
+
+Escribir \texttt{conv\_ir\_len\_s > 0} no es un ajuste fino: sustituye toda la receta de síntesis de RI. Se sintetiza una RI normalizada en energía de esa longitud (limitada a 2 s), y \texttt{conv\_ir\_lowpass\_hz}, \texttt{conv\_ir\_highpass\_hz} y \texttt{conv\_ir\_predelay\_s} solo actúan dentro de esa receta; \texttt{conv\_ir\_len\_s = 0} conserva la síntesis antigua de 0.1 s normalizada por pico. Una RI real sigue otro camino: el campo de dispositivo \texttt{ir\_asset} (campo de escritura MCP \texttt{irAsset}) guarda un hash de activo, el motor resuelve los bytes WAV/AIFF mediante el pool de activos de la sesión, hornea una RI real y esta sustituye a la RI sintetizada paramétrica; un hash vacío, un activo ausente o un fallo de decodificación vuelven a la RI sintetizada sin interrumpir la reproducción ni el render. No hay botón «instalar convolución», pero el comando \texttt{fx:convolution} (alias \texttt{fx:conv}) instala la reverberación por convolución en la pista actual.
 
 \section{Parámetros del retardo ping-pong}
 

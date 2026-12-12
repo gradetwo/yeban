@@ -5,6 +5,8 @@
 
 Un effet d'espace répond à la question « dans quel espace se trouve ce son ? » : la réverbération\index{réverbération} ajoute à un son la queue d'une pièce, d'une plaque, d'une salle ou d'un ressort, et le délai\index{délai (delay)} ajoute des échos que l'on peut compter. Les deux peuvent vivre dans la chaîne d'insertion d'une piste ou comme un espace partagé en envoi et retour auxiliaire. Pour l'instant, Yeban permet de charger en un clic la réverbération Freeverb et le délai ping-pong (« Charger un délai » sur la piste actuelle) ; la réverbération à convolution a un contrat de paramètres complet, mais l'interface ne propose pas d'entrée d'installation manuelle. Ce chapitre est écrit selon le principe « théorie + état actuel de Yeban » : il ne présente pas les paramètres du contrat comme des boutons qui existent déjà.
 
+Un effet d'espace répond à la question « dans quel espace se trouve ce son ? » : la réverbération\index{réverbération} ajoute à un son la queue d'une pièce, d'une plaque, d'une salle ou d'un ressort, et le délai\index{délai (delay)} ajoute des échos que l'on peut compter. Les deux peuvent vivre dans la chaîne d'insertion d'une piste ou comme un espace partagé en envoi et retour auxiliaire. La réverbération Freeverb et le délai ping-pong se chargent en un clic : le rack de dispositifs a un bouton « Charger un délai » et le menu une entrée correspondante, et un délai chargé en un clic reçoit \texttt{delay\_mix} 0.3, audible aussitôt. La réverbération à convolution n'a pas de bouton de chargement ; on utilise la commande \texttt{fx:convolution} (alias \texttt{fx:conv}) ou l'écriture par projet/MCP. Ce chapitre est écrit selon le principe « théorie + état actuel de Yeban » : il ne présente pas les paramètres du contrat comme des boutons qui existent déjà.
+
 \section{Quatre lectures de la réverbération}
 
 La réverbération n'est pas une queue qui devrait être « aussi longue que possible » : elle est formée de trois temps superposés — les premières réflexions (early reflections) qui suivent le son direct, la queue diffuse et dense qui vient ensuite (late reverberation), et l'amortissement, dans lequel les hautes fréquences meurent avant les basses. Le pré-délai\index{pré-délai (pre-delay)} (pre-delay) repousse l'ensemble du signal humide pour que le son direct s'installe d'abord ; le temps de déclin détermine la longueur de la queue ; l'amortissement détermine son obscurité ; le rapport humide/sec détermine la part de la source et celle de l'espace.
@@ -53,6 +55,9 @@ Dispositif & DSP & Accessibilité dans l'interface \\
 Réverbération Freeverb & 8 peignes + 4 passe-tout par canal, entrée mono sommée, élargissement stéréo du chemin humide & « Charger une réverbération » en un clic sur la piste sélectionnée ; le bus principal a aussi « Charger une réverbération ». Paramètres en lecture seule, pas de boutons \\
 Réverbération à convolution & Synthétise une IR à partir du temps de déclin et de la graine, puis convolue ; peut aussi charger un asset d'IR réelle via MCP & Pas de bouton « Charger une convolution » ; seulement via l'insertion générique de dispositif du projet/MCP, la carte de dispositif peut afficher les paramètres reconnus \\
 Délai ping-pong & Échos alternés gauche/droite, retour limité à 0,95, dernier dispositif spatial, après la convolution ; le limiteur suit & Pas de bouton manuel « Charger un délai » ; les styles d'usine de la boîte à rythmes en ajoutent un automatiquement selon le style, ou via MCP \\
+
+Réverbération à convolution & Synthétise une IR à partir du temps de déclin et de la graine, ou charge une vraie IR (WAV/AIFF) via le hachage d'actif \texttt{ir\_asset} ; si l'actif manque ou ne se décode pas, retour à l'IR synthétisée & Pas de bouton « Charger une convolution » ; commande \texttt{fx:convolution} / \texttt{fx:conv}, ou insertion générique de dispositif du projet/MCP, la carte de dispositif peut afficher les paramètres reconnus \\
+Délai ping-pong & Échos alternés gauche/droite, retour limité à 0,95, dernier dispositif spatial, après la convolution ; le limiteur suit & Le bouton « Charger un délai » du rack et l'entrée de menu le chargent en un clic sur la piste sélectionnée, avec \texttt{delay\_mix}=0.3 audible aussitôt ; les styles d'usine de la boîte à rythmes en ajoutent aussi un, ou via MCP \\
 \hline
 \end{tabular}
 \caption{Les dispositifs spatiaux de Yeban et leurs vraies entrées}
@@ -64,6 +69,8 @@ L'ordre de la chaîne d'insertion est fixe : délai d'échantillonnage → sourc
 Yeban ne fait que du mono et du stéréo : pas de panneur surround, pas d'audio objet, pas d'ambisonics, pas de rendu binaural/HRTF, pas de mode d'écoute au casque ; l'export ne porte qu'un ou deux canaux. BW64/ADM n'est qu'un conteneur et un passe-plat de métadonnées, pas une voie de production immersive.
 
 Détails stéréo des dispositifs spatiaux : la largeur interne de Freeverb est fixée à 0.8 et n'est pas exposée dans l'interface ; \texttt{conv\_ir\_stereo} cuit une IR true-stereo à la construction (désactivé = double mono dont gauche et droite sont identiques bit à bit) ; le delay ping-pong alterne les échos à gauche et à droite, et la largeur de sa queue relève du post-traitement \texttt{strip\_width} de la tranche de canal.
+
+L'ordre de la chaîne d'insertion est fixe : délai d'échantillonnage → source de bruit → porte de bruit → tranche de console → famille de modulation → façonnage des transitoires → saturation de bande magnétique → broyage → peigne → écrêteur → Freeverb → réverbération à convolution → délai ping-pong → limiteur. Autrement dit, le délai est toujours après la réverbération, et le limiteur passe toujours en dernier ; la réverbération et la convolution reçoivent le signal déjà traité par la tranche de console, le façonnage des transitoires, la saturation, le broyage et l'écrêteur. Cet ordre n'est pas une suggestion : c'est l'ordre réel de projection des dispositifs.
 
 \section{Paramètres de Freeverb}
 
@@ -112,6 +119,10 @@ Paramètre & Signification & Plage & Par défaut \\
 \texttt{conv\_ir\_decay\_s} & Constante de temps de déclin de l'IR synthétisée (s) ; cuite à la construction & 0.005–5 & 0.35 \\
 \texttt{conv\_ir\_seed} & Graine aléatoire de l'IR synthétisée ; cuite à la construction & $0$–$2^{32}-1$ & 1 \\
 \texttt{conv\_ir\_stereo} & 0/1 : même IR à gauche et à droite, ou IR indépendantes ; cuit à la construction & 0/1 & 0 \\
+\texttt{conv\_ir\_len\_s} & Interrupteur et longueur de la recette d'IR réelle (s) ; >0 remplace toute la recette de synthèse d'IR (normalisée en énergie, limitée à 2 s) ; cuit à la construction & 0–2 & 0 \\
+\texttt{conv\_ir\_lowpass\_hz} & Coupure passe-bas du second ordre de l'IR de recette ; 0 = aucun filtrage & 0–24000 & 0 \\
+\texttt{conv\_ir\_highpass\_hz} & Coupure passe-haut du second ordre de l'IR de recette ; 0 = aucun filtrage & 0–12000 & 0 \\
+\texttt{conv\_ir\_predelay\_s} & Silence initial cuit en tête de l'IR de recette (s) ; cuit à la construction & 0–0.5 & 0 \\
 \hline
 \end{tabular}
 \caption{Contrat de paramètres de la réverbération à convolution (insertion ; les trois paramètres de forme de l'IR sont cuits à la construction et ne sont pas automatisables)}
@@ -123,6 +134,8 @@ L'IR par défaut de la réverbération à convolution n'est pas un fichier exter
 L'interface n'a pas de bouton « Charger une convolution », donc le tableau~\ref{tab:conv-params} sert pour l'instant à l'écriture par le projet/MCP et au câblage ultérieur, pas à tourner des boutons sur la carte de dispositif. La carte peut afficher un dispositif de convolution existant et ses paramètres reconnus, mais elle n'en créera pas un à partir de rien.
 
 IR réelle et route caisson guitare : outre l'IR synthétisée, l'appareil de convolution peut utiliser un asset d'IR réelle. Quand MCP écrit un hash d'asset du projet via \texttt{irAsset}, les chaînes temps réel et hors ligne cuisent cet asset WAV/AIFF en IR réelle qui remplace l'IR synthétisée ; si l'asset manque ou échoue au décodage, le rendu retombe sur l'IR synthétisée. Limites : 64 MiB et 30 secondes ; la cuisson aligne la première onde et normalise. L'interface n'a pas d'entrée d'import d'IR ; seul MCP peut écrire \texttt{irAsset} (le vider revient à l'IR synthétisée). Une IR réelle de caisson dans la convolution, précédée de saturation tape et de clipper, est la route caisson guitare de Yeban ; l'ordre de chaîne est fixe et la convolution ne peut pas passer avant la distorsion.
+
+Écrire \texttt{conv\_ir\_len\_s > 0} n'est pas un réglage fin : cela remplace toute la recette de synthèse d'IR. Une IR normalisée en énergie de cette longueur est synthétisée (limitée à 2 s), et \texttt{conv\_ir\_lowpass\_hz}, \texttt{conv\_ir\_highpass\_hz} et \texttt{conv\_ir\_predelay\_s} n'agissent que dans cette recette ; \texttt{conv\_ir\_len\_s = 0} garde l'ancienne synthèse de 0.1 s normalisée en crête. Une vraie IR suit un autre chemin : le champ de dispositif \texttt{ir\_asset} (champ d'écriture MCP \texttt{irAsset}) stocke un hachage d'actif, le moteur résout les octets WAV/AIFF via le pool d'actifs de session, cuit une vraie IR qui remplace l'IR synthétisée paramétrique ; un hachage vide, un actif absent ou un échec de décodage reviennent à l'IR synthétisée sans interrompre la lecture ni le rendu. Il n'y a pas de bouton « Charger une convolution », mais la commande \texttt{fx:convolution} (alias \texttt{fx:conv}) charge la réverbération à convolution sur la piste courante.
 
 \section{Paramètres du délai ping-pong}
 
