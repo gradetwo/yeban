@@ -38,7 +38,7 @@ offers:
   \item \textbf{ADM data directory}: when BW64 is selected, specify a directory containing the four ADM files \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (file names are block names); when WAV is selected, leave it empty. The five explicit format buttons are WAV / BW64 / FLAC / MP3 / OGG; the format is not chosen by whether this directory is empty.
 \end{itemize}
 
-The output file suffix also selects lossless compression and lossy codecs: \texttt{.flac} (16-bit and 24-bit lossless PCM), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) and \texttt{.ogg} (Ogg Vorbis, quality 4.0, supporting both mono and stereo export) are supported in addition to WAV. The dialog also has an explicit lossless-container format selector (WAV / BW64), and on narrow windows the transport overflow popup likewise provides audio and stem export\index{stem export} actions. Format and ADM data directory must agree: WAV requires an empty directory, BW64 a filled one, and a mismatch is refused loudly before any byte is written. Changing the suffix alone does not select BW64; browsing defaults to \texttt{.wav}, so type \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} manually in the path field. TPDF dither\index{TPDF dither} applies to 16/24-bit integer PCM (WAV/BW64 only; FLAC is undithered 16/24-bit quantization). The 88.2/96/192 kHz sample-rate options apply to WAV, FLAC and OGG, and 44.1/48 kHz work for all formats; MP3 accepts only the nine MPEG sample rates and is never resampled. MCP \texttt{yeban\_render\_master} accepts five formats: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+The output file suffix also selects lossless compression and lossy codecs: \texttt{.flac} (16-bit and 24-bit lossless PCM), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) and \texttt{.ogg} (Ogg Vorbis, quality 4.0) are supported in addition to WAV. The dialog also has an explicit lossless-container format selector (WAV / BW64), and on narrow windows the transport overflow popup likewise provides audio and stem export\index{stem export} actions. Format and ADM data directory must agree: WAV requires an empty directory, BW64 a filled one, and a mismatch is refused loudly before any byte is written. Changing the suffix alone does not select BW64; browsing defaults to \texttt{.wav}, so type \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} manually in the path field. TPDF dither\index{TPDF dither} applies to 16/24-bit integer PCM (WAV/BW64 only; FLAC is undithered 16/24-bit quantization). The 88.2/96/192 kHz sample-rate options apply to WAV, FLAC and OGG, and 44.1/48 kHz work for all formats; MP3 accepts only the nine MPEG sample rates and is never resampled. MCP \texttt{yeban\_render\_master} accepts five formats: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}. The channel selection in the dialog (\texttt{1} mono / \texttt{2} stereo) applies to every export container (WAV / BW64 / FLAC / MP3 / OGG); it is not specific to OGG.
 
 Bit depth and dither apply to BW64 exactly as to WAV; FLAC is 16/24-bit only, so \texttt{32f} is written as 16-bit.
 
@@ -100,8 +100,27 @@ Two implementation details: the vendor string in the OGG comment header is the e
   \item \textbf{Full suffix set}: only \texttt{wav}, \texttt{wave}, \texttt{rf64}, \texttt{bw64}, \texttt{flac}, \texttt{mp3} and \texttt{ogg} are accepted (case-insensitive); any other suffix is refused loudly before rendering, not a byte is written. A manual export path without an extension gets \texttt{.wav} appended.
   \item \textbf{MIDI metadata}: the copyright meta event carries the project author (not written when empty), section markers are written at their position (empty text skipped), every track carries its name; in the parallel format the conductor track is named after the project title, and \texttt{Yeban Conductor} when the title is empty.
   \item \textbf{MusicXML metadata}: the score title goes to \texttt{work-title} (not written when empty), the composer to \texttt{creator type="composer"} (from the project author, not written when empty).
-  \item \textbf{ADM differs between the UI and MCP}: the UI and the command line require an empty field for WAV and an ADM data directory for BW64; in MCP \texttt{adm} may be omitted, and \texttt{bw64} can be written without it --- the receipt's \texttt{admNote} then states that no ADM chunk was written.
+  \item \textbf{ADM differs by entry point}: the GUI forces the pairing --- with WAV the ADM data directory must be empty, with BW64 it must be filled. The command line has no explicit BW64/ADM container entry (no ADM directory parameter; ADM can only be written through the GUI or MCP); merely changing the \texttt{--export-wav} output suffix to \texttt{.bw64} does not switch the container to BW64 --- a suffix that disagrees with the selected container is refused loudly and not one byte is written. In MCP \texttt{adm} may be omitted, and \texttt{bw64} can be written without it --- the receipt's \texttt{admNote} then states that no ADM chunk was written.
 \end{itemize}
+
+\subsection{Importable audio formats and the FLAC sample-rate cap}
+
+Audio import (File menu, drag-and-drop and the command-line \texttt{--import-audio}) accepts the formats in the table below; the suffix must first pass the extension gate and the decoder then identifies the content by its magic bytes --- both checks must pass.
+
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.30\linewidth}p{0.46\linewidth}@{}}
+\toprule
+Format & Suffix & Notes \\
+\midrule
+WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE PCM / float; the \texttt{.rf64} and \texttt{.bw64} suffixes are not in the import extension gate and are refused before the file is read \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & suffix and \texttt{FORM....AIFF} / \texttt{FORM....AIFC} magic are both checked; uncompressed PCM only (AIFC \texttt{NONE} / \texttt{sowt}) \\
+FLAC & \texttt{.flac} & lossless PCM \\
+OGG & \texttt{.ogg} & Ogg Vorbis \\
+MP3 & \texttt{.mp3} & not importable (export format only); refused before the file is read --- convert to WAV or another importable format first \\
+\bottomrule
+\end{tabular}
+
+FLAC export caps the sample rate at 655350 Hz (legal range 1--655350 Hz); a higher sample rate is refused loudly and no file is written.
 
 \subsection{What happens when the target already exists}
 

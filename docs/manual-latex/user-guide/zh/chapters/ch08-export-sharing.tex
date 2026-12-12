@@ -37,7 +37,7 @@
   \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）决定，不由该目录是否为空推断。
 \end{itemize}
 
-输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0，支持单声道与立体声导出）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} 五种格式。
+输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} 五种格式。 界面里的声道选择（\texttt{1} 单声道 / \texttt{2} 立体声）适用于全部导出容器（WAV / BW64 / FLAC / MP3 / OGG），不是 OGG 专属。
 
 这两个有损参数固定不可调：MP3 码率 192 kbps 与 OGG quality 4.0 是产品缺省，GUI、CLI 与 MCP 都没有对应开关。
 
@@ -91,8 +91,27 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
   \item \textbf{完整后缀集}：只放行 \texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} 七个后缀（大小写不敏感）；其余后缀在渲染前响亮拒绝，一个字节都不落。手动导出路径没写扩展名时补 \texttt{.wav}。
   \item \textbf{MIDI 元数据}：版权元事件写工程作者（空的就不写），段落 marker 按位置写入（文本空的跳过），每轨带轨名；并行格式下指挥轨名用工程标题，标题为空时写 \texttt{Yeban Conductor}。
   \item \textbf{MusicXML 元数据}：乐谱标题写 \texttt{work-title}（空的就不写），作曲者写 \texttt{creator type="composer"}（取工程作者，空的就不写）。
-  \item \textbf{ADM 在界面与 MCP 上的差别}：界面与命令行要求 WAV 留空、BW64 必填 ADM 数据目录；MCP 的 \texttt{adm} 参数可省略，\texttt{bw64} 不带 ADM 也能写，此时回执的 \texttt{admNote} 明说没有写入 ADM 块。
+  \item \textbf{ADM 在各入口的差别}：图形界面强制配对——选 WAV 时 ADM 数据目录必须留空，选 BW64 时必须填写。命令行没有显式的 BW64/ADM 容器入口（没有 ADM 目录参数，ADM 只能经图形界面或 MCP 写入）；只把 \texttt{--export-wav} 的输出后缀改成 \texttt{.bw64} 不会把容器切换成 BW64，后缀与所选容器不一致会被响亮拒绝、一个字节都不落。MCP 的 \texttt{adm} 参数可省略，\texttt{bw64} 不带 ADM 也能写，此时回执的 \texttt{admNote} 明说没有写入 ADM 块。
 \end{itemize}
+
+\subsection{可导入的音频格式与 FLAC 采样率上限}
+
+音频导入（文件菜单、拖入与命令行 \texttt{--import-audio}）接受的格式如下表；后缀先过扩展名门，内容再由解码器按魔数判定，两道都过才导入。
+
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.30\linewidth}p{0.46\linewidth}@{}}
+\toprule
+格式 & 后缀 & 说明 \\
+\midrule
+WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE 的 PCM / float；\texttt{.rf64} 与 \texttt{.bw64} 后缀不在导入扩展名门内，读盘前即拒绝 \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & 后缀与 \texttt{FORM....AIFF} / \texttt{FORM....AIFC} 魔数双查；只支持未压缩 PCM（AIFC 的 \texttt{NONE} / \texttt{sowt}） \\
+FLAC & \texttt{.flac} & 无损 PCM \\
+OGG & \texttt{.ogg} & Ogg Vorbis \\
+MP3 & \texttt{.mp3} & 不可导入（只作导出格式）；读盘前即拒绝，请先转换为 WAV 等可导入格式 \\
+\bottomrule
+\end{tabular}
+
+FLAC 导出的采样率上限为 655350 Hz（合法范围 1--655350 Hz）；高于上限的采样率会被响亮拒绝，不写文件。
 
 \subsection{目标已存在时会发生什么}
 

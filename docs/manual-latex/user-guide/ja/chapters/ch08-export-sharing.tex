@@ -37,7 +37,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。ただし明示的にオフにしておらず事前チェックの真ピークが $-0.1$ dBFS を超えると、リミッターが自動で有効になり再レンダリングされる（レポート項目 \texttt{auto\_limiter\_on}）。本当に無効化するのは explicit-off のみである。
 \end{itemize}
 
-出力ファイルの拡張子によって可逆圧縮や非可逆コーデックも選択できます。WAV に加えて \texttt{.flac}（16/24 ビット可逆 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）、\texttt{.ogg}（Ogg Vorbis、quality 4.0、モノラルおよびステレオ書き出しに対応）をサポートします。ダイアログには可逆コンテナ用の WAV / BW64 形式選択があり、ウィンドウ幅が狭い場合のトランスポートのオーバーフローポップアップからもオーディオ書き出しおよびステム書き出し\index{ステム書き出し (stems export)}を実行できます。形式と ADM データディレクトリの整合性が必須であり、WAV は ADM ディレクトリを空に、BW64 は指定する必要があり、不整合は 1 バイトも書かずに明確に拒否されます。拡張子だけを変えても BW64 にはなりません。参照ボタンの既定は \texttt{.wav} なので、\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} はパス欄に手入力してください。TPDF ディザ\index{TPDF ディザ (dithering)}は 16/24 ビット整数 PCM（WAV/BW64 のみ。FLAC はディザなし 16/24 ビット量子化）に適用されます。88.2/96/192 kHz のサンプリングレートは WAV、FLAC、OGG で有効であり、44.1/48 kHz は全形式で利用できます。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} の 5 形式に対応します。
+出力ファイルの拡張子によって可逆圧縮や非可逆コーデックも選択できます。WAV に加えて \texttt{.flac}（16/24 ビット可逆 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）、\texttt{.ogg}（Ogg Vorbis、quality 4.0）をサポートします。ダイアログには可逆コンテナ用の WAV / BW64 形式選択があり、ウィンドウ幅が狭い場合のトランスポートのオーバーフローポップアップからもオーディオ書き出しおよびステム書き出し\index{ステム書き出し (stems export)}を実行できます。形式と ADM データディレクトリの整合性が必須であり、WAV は ADM ディレクトリを空に、BW64 は指定する必要があり、不整合は 1 バイトも書かずに明確に拒否されます。拡張子だけを変えても BW64 にはなりません。参照ボタンの既定は \texttt{.wav} なので、\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} はパス欄に手入力してください。TPDF ディザ\index{TPDF ディザ (dithering)}は 16/24 ビット整数 PCM（WAV/BW64 のみ。FLAC はディザなし 16/24 ビット量子化）に適用されます。88.2/96/192 kHz のサンプリングレートは WAV、FLAC、OGG で有効であり、44.1/48 kHz は全形式で利用できます。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} の 5 形式に対応します。 ダイアログのチャンネル選択（\texttt{1} モノラル / \texttt{2} ステレオ）はすべての書き出しコンテナ（WAV / BW64 / FLAC / MP3 / OGG）に適用され、OGG 専用ではありません。
 
 ビット深度とディザは WAV と同様に BW64 にも適用されます。FLAC は 16/24 ビットのみで、\texttt{32f} は 16 ビットで書き出されます。
 
@@ -100,8 +100,27 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \textbf{対応する拡張子の全体}：\texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} の 7 つだけを受け付けます（大文字小文字は区別しません）。それ以外は書き出し前に明確に拒否され、1 バイトも書きません。手動指定のパスに拡張子がなければ \texttt{.wav} を補います。
   \item \textbf{MIDI のメタデータ}：著作権メタイベントにプロジェクトの作者を書き（空なら書きません）、セクションマーカーをその位置に書き（テキストが空なら省きます）、各トラックにトラック名を付けます。並列形式では指揮トラック名がプロジェクト名になり、名前が空なら \texttt{Yeban Conductor} です。
   \item \textbf{MusicXML のメタデータ}：楽譜のタイトルは \texttt{work-title}（空なら書きません）、作曲者は \texttt{creator type="composer"}（プロジェクトの作者、空なら書きません）に書きます。
-  \item \textbf{ADM は画面と MCP で異なります}：画面とコマンドラインは WAV では空欄、BW64 では ADM データフォルダを必須にします。MCP では \texttt{adm} を省略でき、\texttt{bw64} も ADM なしで書き出せます。その場合レシートの \texttt{admNote} が ADM ブロックを書いていないことを明示します。
+  \item \textbf{ADM は入口ごとに異なります}：GUI はペアを強制します。WAV では ADM データフォルダを空にし、BW64 では必ず指定します。コマンドラインには明示的な BW64/ADM コンテナ入口がありません（ADM フォルダの引数はなく、ADM は GUI か MCP でのみ書けます）。\texttt{--export-wav} の出力拡張子を \texttt{.bw64} に変えるだけではコンテナは BW64 に切り替わりません。選択したコンテナと食い違う拡張子は明確に拒否され、1 バイトも書かれません。MCP では \texttt{adm} を省略でき、\texttt{bw64} も ADM なしで書き出せます。その場合レシートの \texttt{admNote} が ADM ブロックを書いていないことを明示します。
 \end{itemize}
+
+\subsection{インポートできるオーディオ形式と FLAC サンプルレート上限}
+
+オーディオのインポート（ファイルメニュー、ドラッグ＆ドロップ、コマンドラインの \texttt{--import-audio}）が受け付ける形式は下表のとおりです。まず拡張子ゲートを通り、次にデコーダがマジックバイトで内容を判定します。両方を通って初めてインポートされます。
+
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.30\linewidth}p{0.46\linewidth}@{}}
+\toprule
+形式 & 拡張子 & 備考 \\
+\midrule
+WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE の PCM / float。\texttt{.rf64} と \texttt{.bw64} はインポート拡張子ゲートに含まれず、ファイルを読む前に拒否されます \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & 拡張子と \texttt{FORM....AIFF} / \texttt{FORM....AIFC} マジックの両方を検査。非圧縮 PCM のみ（AIFC の \texttt{NONE} / \texttt{sowt}） \\
+FLAC & \texttt{.flac} & 可逆 PCM \\
+OGG & \texttt{.ogg} & Ogg Vorbis \\
+MP3 & \texttt{.mp3} & インポート不可（書き出し形式のみ）。ファイルを読む前に拒否されるため、先に WAV などインポートできる形式へ変換してください \\
+\bottomrule
+\end{tabular}
+
+FLAC 書き出しのサンプルレート上限は 655350 Hz（合法範囲 1--655350 Hz）です。上限を超えるサンプルレートは明確に拒否され、ファイルは書かれません。
 
 \subsection{出力先が既に存在する場合はどうなるか}
 

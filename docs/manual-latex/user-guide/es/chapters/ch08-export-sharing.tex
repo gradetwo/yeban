@@ -39,7 +39,7 @@ diálogo ofrece:
   \item \textbf{Directorio de datos ADM}: con BW64, especifique un directorio con los cuatro archivos ADM \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (los nombres de archivo son los nombres de bloque); con WAV, déjelo vacío. Los cinco botones de formato explícitos son WAV / BW64 / FLAC / MP3 / OGG; el formato no lo elige el hecho de que este directorio esté vacío.
 \end{itemize}
 
-La extensión del archivo de salida también elige compresión sin pérdida y códecs con pérdida: además de WAV se admiten \texttt{.flac} (PCM sin pérdida de 16 y 24 bits), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) y \texttt{.ogg} (Ogg Vorbis, calidad 4,0, compatible con exportación mono y estéreo). El diálogo también ofrece una selección explícita de contenedor sin pérdida (WAV / BW64), y en ventanas estrechas el menú emergente de desbordamiento del transporte también expone las acciones de exportación de audio y de stems. El formato debe coincidir con el directorio ADM: WAV exige un directorio ADM vacío y BW64 uno relleno; cualquier incoherencia se rechaza ruidosamente antes de escribir ningún byte. Cambiar solo el sufijo no elige BW64; el botón Examinar genera por defecto \texttt{.wav}, así que \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} deben escribirse a mano en el campo de ruta. El dithering TPDF se aplica al PCM entero de 16/24 bits (solo WAV/BW64; FLAC es cuantización de 16/24 bits sin dither). Las opciones de 88.2/96/192 kHz son válidas para WAV, FLAC y OGG, y 44.1/48 kHz funcionan para todos los formatos; MP3 acepta únicamente las nueve frecuencias MPEG y nunca se remuestrea. MCP \texttt{yeban\_render\_master} acepta cinco formatos: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+La extensión del archivo de salida también elige compresión sin pérdida y códecs con pérdida: además de WAV se admiten \texttt{.flac} (PCM sin pérdida de 16 y 24 bits), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) y \texttt{.ogg} (Ogg Vorbis, calidad 4,0). El diálogo también ofrece una selección explícita de contenedor sin pérdida (WAV / BW64), y en ventanas estrechas el menú emergente de desbordamiento del transporte también expone las acciones de exportación de audio y de stems. El formato debe coincidir con el directorio ADM: WAV exige un directorio ADM vacío y BW64 uno relleno; cualquier incoherencia se rechaza ruidosamente antes de escribir ningún byte. Cambiar solo el sufijo no elige BW64; el botón Examinar genera por defecto \texttt{.wav}, así que \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} deben escribirse a mano en el campo de ruta. El dithering TPDF se aplica al PCM entero de 16/24 bits (solo WAV/BW64; FLAC es cuantización de 16/24 bits sin dither). Las opciones de 88.2/96/192 kHz son válidas para WAV, FLAC y OGG, y 44.1/48 kHz funcionan para todos los formatos; MP3 acepta únicamente las nueve frecuencias MPEG y nunca se remuestrea. MCP \texttt{yeban\_render\_master} acepta cinco formatos: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}. La selección de canales del diálogo (\texttt{1} mono / \texttt{2} estéreo) se aplica a todos los contenedores de exportación (WAV / BW64 / FLAC / MP3 / OGG); no es específica de OGG.
 
 La profundidad de bits y el dither se aplican a BW64 igual que a WAV; FLAC solo admite 16/24 bits, así que \texttt{32f} se escribe como 16 bits.
 
@@ -101,8 +101,27 @@ Dos detalles de implementación: la cadena vendor de la cabecera de comentarios 
   \item \textbf{Juego completo de sufijos}: solo se aceptan \texttt{wav}, \texttt{wave}, \texttt{rf64}, \texttt{bw64}, \texttt{flac}, \texttt{mp3} y \texttt{ogg} (sin distinguir mayúsculas); cualquier otro sufijo se rechaza en voz alta antes de renderizar y no se escribe ni un byte. Una ruta manual sin extensión recibe \texttt{.wav}.
   \item \textbf{Metadatos MIDI}: el meta evento de copyright lleva el autor del proyecto (no se escribe si está vacío), los marcadores de sección se escriben en su posición (texto vacío se omite) y cada pista lleva su nombre; en el formato paralelo la pista del director toma el título del proyecto, y \texttt{Yeban Conductor} si el título está vacío.
   \item \textbf{Metadatos MusicXML}: el título va a \texttt{work-title} (no se escribe si está vacío) y el compositor a \texttt{creator type="composer"} (del autor del proyecto, no se escribe si está vacío).
-  \item \textbf{El ADM cambia entre la interfaz y MCP}: la interfaz y la línea de comandos exigen el campo vacío para WAV y un directorio de datos ADM para BW64; en MCP \texttt{adm} puede omitirse y \texttt{bw64} se puede escribir sin ADM --- entonces el \texttt{admNote} del recibo dice que no se escribió ningún bloque ADM.
+  \item \textbf{El ADM cambia según el punto de entrada}: la GUI fuerza el emparejamiento --- con WAV el directorio de datos ADM debe estar vacío y con BW64 debe estar relleno. La línea de comandos no tiene una entrada explícita de contenedor BW64/ADM (sin parámetro de directorio ADM; el ADM solo se escribe mediante la GUI o MCP); cambiar solo el sufijo de salida de \texttt{--export-wav} a \texttt{.bw64} no cambia el contenedor a BW64 --- un sufijo que no coincide con el contenedor elegido se rechaza ruidosamente y no se escribe ningún byte. En MCP \texttt{adm} puede omitirse y \texttt{bw64} se puede escribir sin ADM --- entonces el \texttt{admNote} del recibo dice que no se escribió ningún bloque ADM.
 \end{itemize}
+
+\subsection{Formatos de audio importables y límite de frecuencia FLAC}
+
+La importación de audio (menú Archivo, arrastrar y soltar y \texttt{--import-audio} en la línea de comandos) acepta los formatos de la tabla siguiente; el sufijo debe pasar primero la puerta de extensiones y luego el decodificador identifica el contenido por sus bytes mágicos --- ambas comprobaciones deben pasar.
+
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.30\linewidth}p{0.46\linewidth}@{}}
+\toprule
+Formato & Sufijo & Notas \\
+\midrule
+WAV & \texttt{.wav} / \texttt{.wave} & PCM / float RIFF/WAVE; los sufijos \texttt{.rf64} y \texttt{.bw64} no están en la puerta de importación y se rechazan antes de leer el archivo \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & se comprueban tanto el sufijo como la magia \texttt{FORM....AIFF} / \texttt{FORM....AIFC}; solo PCM sin comprimir (AIFC \texttt{NONE} / \texttt{sowt}) \\
+FLAC & \texttt{.flac} & PCM sin pérdida \\
+OGG & \texttt{.ogg} & Ogg Vorbis \\
+MP3 & \texttt{.mp3} & no importable (solo formato de exportación); se rechaza antes de leer el archivo --- convierta primero a WAV u otro formato importable \\
+\bottomrule
+\end{tabular}
+
+La exportación FLAC limita la frecuencia de muestreo a 655350 Hz (rango legal 1--655350 Hz); una frecuencia mayor se rechaza ruidosamente y no se escribe ningún archivo.
 
 \subsection{Qué pasa si el destino ya existe}
 

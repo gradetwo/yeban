@@ -37,7 +37,7 @@ Der Dialog bietet:
   \item \textbf{ADM-Datenverzeichnis}: Bei BW64 ein Verzeichnis mit den vier ADM-Dateien \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} angeben (Dateinamen sind Blocknamen); bei WAV leer lassen. Die fünf expliziten Formatknöpfe sind WAV / BW64 / FLAC / MP3 / OGG; das Format wird nicht danach bestimmt, ob dieses Verzeichnis leer ist.
 \end{itemize}
 
-Über die Dateiendung stehen neben WAV auch verlustfreie Kompression und verlustbehaftete Codecs bereit: \texttt{.flac} (16- und 24-Bit verlustfreies PCM), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) und \texttt{.ogg} (Ogg Vorbis, Qualität 4,0, sowohl Mono als auch Stereo). Der Dialog bietet zudem eine explizite Auswahl für den verlustfreien Container (WAV / BW64), und bei schmalen Fenstern stellt das Überlauf-Popup der Transportleiste ebenfalls Aktionen für den Audio- und Stem-Export bereit. Format und ADM-Datenverzeichnis müssen übereinstimmen: WAV mit gefülltem ADM-Verzeichnis wird abgelehnt, BW64 ohne ADM-Verzeichnis ebenfalls; beides scheitert laut, bevor ein Byte geschrieben wird. Nur die Endung ändern wählt BW64 nicht; der Durchsuchen-Knopf erzeugt standardmäßig \texttt{.wav}, sodass \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} im Pfadfeld von Hand eingetragen werden müssen. TPDF-Dither\index{TPDF-Dithering} gilt für 16-/24-Bit-Integer-PCM (WAV/BW64 only; FLAC is undithered 16/24-bit quantization). Die Optionen 88.2/96/192 kHz gelten für WAV, FLAC und OGG, während 44.1/48 kHz für alle Formate funktionieren; MP3 akzeptiert nur die neun MPEG-Samplingraten und wird nie resampled. MCP \texttt{yeban\_render\_master} akzeptiert fünf Formate: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}.
+Über die Dateiendung stehen neben WAV auch verlustfreie Kompression und verlustbehaftete Codecs bereit: \texttt{.flac} (16- und 24-Bit verlustfreies PCM), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) und \texttt{.ogg} (Ogg Vorbis, Qualität 4,0). Der Dialog bietet zudem eine explizite Auswahl für den verlustfreien Container (WAV / BW64), und bei schmalen Fenstern stellt das Überlauf-Popup der Transportleiste ebenfalls Aktionen für den Audio- und Stem-Export bereit. Format und ADM-Datenverzeichnis müssen übereinstimmen: WAV mit gefülltem ADM-Verzeichnis wird abgelehnt, BW64 ohne ADM-Verzeichnis ebenfalls; beides scheitert laut, bevor ein Byte geschrieben wird. Nur die Endung ändern wählt BW64 nicht; der Durchsuchen-Knopf erzeugt standardmäßig \texttt{.wav}, sodass \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} im Pfadfeld von Hand eingetragen werden müssen. TPDF-Dither\index{TPDF-Dithering} gilt für 16-/24-Bit-Integer-PCM (WAV/BW64 only; FLAC is undithered 16/24-bit quantization). Die Optionen 88.2/96/192 kHz gelten für WAV, FLAC und OGG, während 44.1/48 kHz für alle Formate funktionieren; MP3 akzeptiert nur die neun MPEG-Samplingraten und wird nie resampled. MCP \texttt{yeban\_render\_master} akzeptiert fünf Formate: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}. Die Kanalauswahl im Dialog (\texttt{1} Mono / \texttt{2} Stereo) gilt für alle Export-Container (WAV / BW64 / FLAC / MP3 / OGG); sie ist nicht OGG-spezifisch.
 
 Bittiefe und Dither gelten für BW64 genauso wie für WAV; FLAC kennt nur 16/24 Bit, \texttt{32f} wird als 16 Bit geschrieben.
 
@@ -100,8 +100,27 @@ Zwei Implementierungsdetails: Die Vendor-Zeichenkette im OGG-Comment-Header ist 
   \item \textbf{Vollständiger Suffixsatz}: nur \texttt{wav}, \texttt{wave}, \texttt{rf64}, \texttt{bw64}, \texttt{flac}, \texttt{mp3} und \texttt{ogg} werden angenommen (Groß- und Kleinschreibung egal); jeder andere Suffix wird vor dem Rendern deutlich abgelehnt, kein Byte wird geschrieben. Ein manueller Exportpfad ohne Endung bekommt \texttt{.wav}.
   \item \textbf{MIDI-Metadaten}: das Copyright-Meta-Event trägt den Projekt-Autor (leer: nicht geschrieben), Marker werden an ihrer Position geschrieben (leerer Text übersprungen), jede Spur trägt ihren Namen; im parallelen Format heißt die Dirigentenspur wie der Projekttitel, bei leerem Titel \texttt{Yeban Conductor}.
   \item \textbf{MusicXML-Metadaten}: der Titel geht in \texttt{work-title} (leer: nicht geschrieben), der Komponist in \texttt{creator type="composer"} (aus dem Projekt-Autor, leer: nicht geschrieben).
-  \item \textbf{ADM unterscheidet sich zwischen Oberfläche und MCP}: Oberfläche und Kommandozeile verlangen bei WAV ein leeres Feld und bei BW64 ein ADM-Datenverzeichnis; in MCP darf \texttt{adm} fehlen, und \texttt{bw64} lässt sich ohne ADM schreiben --- dann sagt \texttt{admNote} in der Quittung, dass kein ADM-Block geschrieben wurde.
+  \item \textbf{ADM unterscheidet sich je nach Eingang}: Die GUI erzwingt die Paarung --- bei WAV muss das ADM-Datenverzeichnis leer sein, bei BW64 muss es gefüllt sein. Die Kommandozeile hat keinen expliziten BW64/ADM-Container-Eingang (keinen ADM-Verzeichnisparameter; ADM lässt sich nur über die GUI oder MCP schreiben); nur die Ausgabeeendung von \texttt{--export-wav} auf \texttt{.bw64} zu ändern, schaltet den Container nicht auf BW64 um --- eine Endung, die dem gewählten Container widerspricht, wird laut abgelehnt und kein Byte wird geschrieben. In MCP darf \texttt{adm} fehlen, und \texttt{bw64} lässt sich ohne ADM schreiben --- dann sagt \texttt{admNote} in der Quittung, dass kein ADM-Block geschrieben wurde.
 \end{itemize}
+
+\subsection{Importierbare Audioformate und die FLAC-Abtastratenobergrenze}
+
+Der Audioimport (Datei-Menü, Drag-and-Drop und \texttt{--import-audio} auf der Kommandozeile) akzeptiert die Formate der folgenden Tabelle; die Endung muss zuerst die Erweiterungsprüfung bestehen, dann erkennt der Decoder den Inhalt an seinen Magic Bytes --- beide Prüfungen müssen bestehen.
+
+\small
+\begin{tabular}{@{}p{0.16\linewidth}p{0.30\linewidth}p{0.46\linewidth}@{}}
+\toprule
+Format & Endung & Anmerkungen \\
+\midrule
+WAV & \texttt{.wav} / \texttt{.wave} & RIFF/WAVE-PCM / Float; die Endungen \texttt{.rf64} und \texttt{.bw64} sind nicht in der Import-Erweiterungsprüfung und werden vor dem Lesen der Datei abgelehnt \\
+AIFF / AIFC & \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} & Endung und \texttt{FORM....AIFF}- / \texttt{FORM....AIFC}-Magic werden beide geprüft; nur unkomprimiertes PCM (AIFC \texttt{NONE} / \texttt{sowt}) \\
+FLAC & \texttt{.flac} & verlustfreies PCM \\
+OGG & \texttt{.ogg} & Ogg Vorbis \\
+MP3 & \texttt{.mp3} & nicht importierbar (nur Exportformat); wird vor dem Lesen der Datei abgelehnt --- zuerst in WAV oder ein anderes importierbares Format umwandeln \\
+\bottomrule
+\end{tabular}
+
+Der FLAC-Export begrenzt die Abtastrate auf 655350 Hz (zulässiger Bereich 1--655350 Hz); eine höhere Abtastrate wird laut abgelehnt und es wird keine Datei geschrieben.
 
 \subsection{Was passiert, wenn das Ziel bereits existiert}
 

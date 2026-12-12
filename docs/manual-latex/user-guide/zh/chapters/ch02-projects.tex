@@ -133,6 +133,8 @@
 显示旧版工程兼容提示。若打开时发生了自动补登或迁移，提示会写明条数与文件是否已被
 改写；文件本体在下次保存前保持不变。升级请到官方发布页下载：\texttt{https://github.com/gradetwo/yeban/releases}，升级提示里带的也是这个地址。打开分两层：容器层先验 ZIP 结构与条目，版本头探针（只读版本头、不解资产）是模板清单等预检的入口，先行拒绝过新/过旧；完整读入并反序列化后，文档层 \texttt{check\_readable} 再按同一三条规则复核版本，随后 \texttt{validate} 复核模型不变量。两层共用同一组版本常量；容器层拒绝报容器裁决，文档层拒绝报版本错误，过新时都给出升级提示与下载地址。
 
+旧 \texttt{.groove} 工程包（Groove Web 的 JSON，\texttt{format=groove-project} v1/v2）不能直接打开，须用命令行迁移：\texttt{yeban-app --migrate-groove <old.groove> --save-as <new.yeban>}。\texttt{--migrate-groove} 必须与 \texttt{--save-as <new.yeban>} 成对给出落点；不给落点是用法错误，不会默认生成文件。旧文件只读、绝不原地改写，输入与输出也不能是同一路径；该开关是独立命令，不与其它动作组合。
+
 \subsection{打开期间的写者身份、锁冲突与边界}
 
 \textbf{三种挂载形态，以及「打开即锁」到底指什么。}控制面会话服务的工程来源分三形态：
