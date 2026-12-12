@@ -426,6 +426,7 @@ existantes gardent leurs ticks absolus, mais leur durée audible suit le nouveau
 utilisez \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
 L'importation d'un fichier MIDI avec division temporelle SMPTE est rejetée bruyamment à l'analyse (\texttt{UnsupportedTimecode}) ; elle n'est jamais convertie en silence. Les décalages SMPTE du fichier (FF 54) sont également abandonnés, car le modèle n'a pas de champ pour eux. C'est différent de « pas de synchronisation externe de timecode » : l'un est une erreur d'importation, l'autre la règle de synchronisation en direct. Les fichiers SMF au format 2 (Sequential) sont également rejetés explicitement à l'importation.
+Les cinq cases du résumé de pertes à l'import — \texttt{lyrics=} / \texttt{attached=} / \texttt{dropped=} / \texttt{non-utf8=} / \texttt{empty=} — sont le total des événements de paroles lus, ceux rattachés à des notes, ceux non rattachés, les non-UTF-8 et les vides. Le texte \texttt{FF 01} importé ne sert que de repli pour le nom de la piste conductor et n'est pas conservé comme événement éditable ; les événements de texte éditables ne sont pas pris en charge.
 
 \subsection{Importation MusicXML : importer des notes depuis une partition}
 
@@ -471,6 +472,14 @@ Les trois noms de fonctionnalités non activées par défaut sont :
 \end{itemize}
 Pour les échanges quotidiens, privilégiez MIDI et \texttt{.yeban} ; ne traitez pas les exportations
 expérimentales comme des formats stables.
+
+\subsection{Lyrics timeline (chronologie des paroles) et export LRC}
+
+La Lyrics timeline (chronologie des paroles, aussi appelée « piste de paroles » dans le README) est une chronologie par lignes au niveau du projet, \texttt{project.lyrics} : ce n'est pas un quatrième type de piste \texttt{TrackKind} et elle ne participe ni au mixage ni au routage ; les anciens projets sans ce champ se lisent comme vides. On l'édite par l'opération \texttt{setLyrics} de l'outil MCP \texttt{yeban\_edit\_notes} : \texttt{lines} ou \texttt{lrcText}, chaque ligne avec un \texttt{startTick} et un \texttt{text} non vide, en ordre strictement croissant ; les lignes de paroles vides sont invalides. L'interface n'a pour l'instant pas d'éditeur de paroles dédié — ne le cherchez pas dans les menus.
+
+L'export passe par la ligne de commande : \texttt{--export-lyrics <path.lrc>}. Les balises d'en-tête sont \texttt{[ti:titre]}, \texttt{[ar:auteur]} si l'auteur n'est pas vide, \texttt{[by:Yeban]} et \texttt{[offset:0]} ; chaque ligne est un horodatage \texttt{[mm:ss.cc]} suivi des paroles, centièmes arrondis. L'écriture est atomique, un échec ne laisse donc pas de fichier à moitié écrit, et le reçu tient en une ligne : \texttt{exported-lyrics: path=… bytes=… lines=…}. Un projet sans paroles n'exporte que les balises d'en-tête.
+
+Le LRC n'est pas seulement \texttt{project.lyrics} : les lignes explicites sont fusionnées avec celles rassemblées depuis les syllabes des notes (\texttt{note.syllable}), et au même \texttt{start\_tick} la ligne explicite l'emporte.
 
 \section{Emballage et archivage des projets}
 

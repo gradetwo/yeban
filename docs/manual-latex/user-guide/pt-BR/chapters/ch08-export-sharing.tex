@@ -408,6 +408,8 @@ O timecode SMPTE e o formato 2 de SMF não são suportados: um arquivo com divis
 
 ; o tick 0 grava \texttt{bpm}, ticks $>$ 0 gravam pontos de mudança, e as notas existentes mantêm seus ticks absolutos, mas a duração audível segue o novo tempo
 
+No MIDI a letra segue outro caminho: na exportação, notas com \texttt{note.syllable} não vazia são escritas como metaeventos Lyric \texttt{FF 05}, e \texttt{data.lyrics} no recibo da ferramenta MCP \texttt{yeban\_export\_midi} é a contagem desses eventos. Os cinco baldes do resumo de perdas da importação — \texttt{lyrics=} / \texttt{attached=} / \texttt{dropped=} / \texttt{non-utf8=} / \texttt{empty=} — são o total de eventos de letra lidos, os anexados a notas, os não anexados, os não UTF-8 e os vazios. Note que \texttt{project.lyrics} é a linha do tempo LRC por versos e \texttt{note.syllable} é uma sílaba por nota: não são o mesmo campo, só convergem pelo \texttt{--export-lyrics}. O texto \texttt{FF 01} importado serve só como reserva para o nome da faixa conductor e não é guardado como evento editável; eventos de texto editáveis não são suportados.
+
 \subsection{Importação de MusicXML: importar notas de uma partitura}
 
 A importação de MusicXML\index{importação de MusicXML} transforma um arquivo de partitura em notas: pela linha de comando com \texttt{--import-musicxml <arquivo>} ou na interface pelo menu Arquivo, \texttt{Importar arquivo MusicXML...}. Na interface, a importação usa a faixa selecionada; sem destino explícito, as notas importadas vão para a primeira faixa não master que já tem clipes MIDI e se fundem ao clipe MIDI existente; se não houver nenhuma, o caminho alternativo toma a primeira faixa não master vazia e cria um novo clipe “Imported MusicXML”; se só existir a faixa master, cria uma faixa nova “MIDI 1”; se todas as faixas não master já tiverem clipes, informa um erro. Diferentemente da importação MIDI, a importação de MusicXML não divide por MTrk nem por canal — a partitura não tem conceito de MTrk, e as notas de todas as vozes se fundem em um único clipe de destino. Na importação, claves e armaduras são ignoradas: \texttt{key} e \texttt{clef} são elementos conhecidos mas não implementados, que só entram na contagem \texttt{unsupported\_elements} e não afetam a análise de altura (step/alter/octave da altura são absolutos); os acidentes da armadura não são aplicados automaticamente a notas sem alter, então uma partitura exportada de software de notação que se apoia na armadura para omitir alter pode soar diferente da página escrita.
@@ -440,6 +442,14 @@ Para usar esses recursos experimentais, recompile conforme as notas de compilaç
 \end{itemize}
 Para a troca do dia a dia, prefira MIDI e \texttt{.yeban}; não trate uma exportação experimental como um formato estável.
 
+
+\subsection{Lyrics timeline (linha do tempo da letra) e exportação LRC}
+
+A Lyrics timeline (linha do tempo da letra, também chamada de ``faixa de letra'' no README) é uma linha do tempo por versos no nível do projeto, \texttt{project.lyrics}: não é um quarto tipo de faixa \texttt{TrackKind} e não participa da mixagem nem do roteamento; projetos antigos sem esse campo são lidos como vazios. A edição é pela operação \texttt{setLyrics} da ferramenta MCP \texttt{yeban\_edit\_notes}: \texttt{lines} ou \texttt{lrcText}, cada verso com \texttt{startTick} e um \texttt{text} não vazio, em ordem estritamente crescente; versos vazios são inválidos. A GUI não tem por enquanto um editor de letra dedicado — não o procure nos menus.
+
+A exportação é pela linha de comando: \texttt{--export-lyrics <path.lrc>}. As etiquetas de cabeçalho são \texttt{[ti:título]}, \texttt{[ar:autor]} quando o autor não está vazio, \texttt{[by:Yeban]} e \texttt{[offset:0]}; cada verso é um carimbo \texttt{[mm:ss.cc]} seguido da letra, com os centésimos arredondados. A escrita é atômica, de modo que uma falha não deixa arquivo pela metade, e o recibo é uma linha: \texttt{exported-lyrics: path=… bytes=… lines=…}. Um projeto sem letra exporta só as etiquetas de cabeçalho.
+
+O LRC não é só \texttt{project.lyrics}: os versos explícitos são mesclados com os reunidos das sílabas das notas (\texttt{note.syllable}), e no mesmo \texttt{start\_tick} o verso explícito vence.
 
 \section{Empacotamento e arquivamento de projetos}
 

@@ -399,6 +399,7 @@ MIDI 片段、摆放并接到主总线。唯一的例外是只有一条 MTrk、�
 \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}。
 
 导入含 SMPTE 时间分度的 MIDI 文件会在解析层被响亮拒绝（\texttt{UnsupportedTimecode}），不会悄悄换算；文件里的 SMPTE 偏移（FF 54）也被丢弃，模型没有对应字段。这与「不支持外部时间码同步」是两回事：前者是导入报错，后者是实时同步口径。 SMF format 2（Sequential）文件同样在导入时被响亮拒绝。
+导入损耗摘要的五桶 \texttt{lyrics=} / \texttt{attached=} / \texttt{dropped=} / \texttt{non-utf8=} / \texttt{empty=} 分别是读到的歌词事件总数、成功挂到音符上的、没挂上的、非 UTF-8 的与空的。 导入的 \texttt{FF 01} 文本只用于 conductor 轨名回退，不保存为可编辑事件；不支持可编辑文本事件。
 
 \subsection{MusicXML 导入：从谱面导入音符}
 
@@ -446,6 +447,14 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 \end{itemize}
 日常交换优先用 MIDI 与 \texttt{.yeban}，别把实验导出当成稳定格式。
 
+
+\subsection{歌词时间线（Lyrics timeline）与 LRC 导出}
+
+歌词时间线（Lyrics timeline，README 里也称「歌词轨」）是工程顶层的行级时间线 \texttt{project.lyrics}，不是 \texttt{TrackKind} 的第四种轨道，不参与混音与路由；旧工程没有这个字段时按空读。编辑入口是 MCP \texttt{yeban\_edit\_notes} 的 \texttt{setLyrics} 操作：\texttt{lines} 与 \texttt{lrcText} 二选一，逐行给 \texttt{startTick} 与非空 \texttt{text}，且须严格升序，空歌词行非法。GUI 目前没有专用歌词编辑器，不要到菜单里找它。
+
+导出走命令行 \texttt{--export-lyrics <path.lrc>}：头标签依次为 \texttt{[ti:标题]}、作者非空时的 \texttt{[ar:作者]}、\texttt{[by:Yeban]} 与 \texttt{[offset:0]}；每行是 \texttt{[mm:ss.cc]} 时间戳加歌词，厘秒四舍五入。落盘是原子写，失败不留半成品；回执一行 \texttt{exported-lyrics: path=… bytes=… lines=…}。无词工程只输出头标签。
+
+LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \texttt{note.syllable} 汇聚出的行合并，同一 \texttt{start\_tick} 时显式行优先。
 
 \section{工程打包与归档}
 

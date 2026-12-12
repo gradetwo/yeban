@@ -396,6 +396,8 @@ SMPTE 타임코드와 SMF format 2는 지원되지 않습니다. SMPTE 타임코
 
 tick 0은 \texttt{bpm}을 쓰고 tick $>$ 0은 변경점을 씁니다. 기존 음표는 절대 tick을 유지하지만 들리는 길이는 새 템포를 따릅니다.
 
+MIDI에서 가사는 다른 경로를 탑니다. 내보낼 때 비어 있지 않은 \texttt{note.syllable}이 있는 음표는 \texttt{FF 05} Lyric 메타 이벤트로 쓰이며, MCP 도구 \texttt{yeban\_export\_midi} 영수증의 \texttt{data.lyrics}는 그 이벤트의 개수입니다. 가져오기 손실 요약의 다섯 칸 \texttt{lyrics=} / \texttt{attached=} / \texttt{dropped=} / \texttt{non-utf8=} / \texttt{empty=}는 읽은 가사 이벤트 총수, 음표에 붙은 것, 붙지 못한 것, UTF-8이 아닌 것, 빈 것입니다. \texttt{project.lyrics}는 행 단위 LRC 타임라인이고 \texttt{note.syllable}은 음표별 음절이라 같은 필드가 아니며, \texttt{--export-lyrics}를 통해서만 합쳐진다는 점에 유의하십시오. 가져온 \texttt{FF 01} 텍스트는 conductor 트랙 이름 폴백에만 쓰이고 편집 가능한 이벤트로 보관되지 않습니다. 편집 가능한 텍스트 이벤트는 지원하지 않습니다.
+
 \subsection{MusicXML 가져오기: 악보에서 음표 가져오기}
 
 MusicXML\index{MusicXML 가져오기} 가져오기는 악보 파일을 음표로 변환한다. 명령줄의 \texttt{--import-musicxml <파일>} 또는 GUI의 파일 메뉴「MusicXML 파일 가져오기...」에서 가져올 수 있으며, GUI에서 가져올 때는 현재 선택된 트랙을 사용한다. 가져올 트랙을 지정하지 않으면 가져온 음표는 이미 MIDI 클립이 있는 첫 번째 비 마스터 트랙으로 들어가 기존 MIDI 클립에 합쳐진다. 그런 트랙이 없으면 첫 번째 빈 비 마스터 트랙에 새 “Imported MusicXML” 클립을 만든다. 마스터 트랙만 있으면 새 “MIDI 1” 트랙을 만들고, 비 마스터 트랙에 모두 클립이 있으면 오류를 낸다. MIDI 가져오기와 달리 MusicXML 가져오기는 MTrk나 채널별로 나누지 않는다. 악보에는 MTrk 개념이 없으며, 모든 성부의 음표는 하나의 대상 클립에 합쳐진다. 가져올 때 음자리표와 조표는 무시됩니다: \texttt{key}와 \texttt{clef}는 "알려졌지만 미구현" 요소로 \texttt{unsupported\_elements} 카운트에만 들어가고 음높이 해석에 영향을 주지 않습니다(pitch의 step/alter/octave는 절대 음높이입니다). 조표의 임시표는 alter 없는 음표에 자동 적용되지 않으므로, 조표에 기대어 alter를 생략하는 기보 소프트웨어에서 내보낸 악보는 악보 모습과 다르게 들리게 가져와질 수 있습니다.
@@ -427,6 +429,14 @@ MusicXML 내보내기에는 GUI 항목이 없습니다. 명령줄의 \texttt{--e
   \item \texttt{experimental-logic-import}
 \end{itemize}
 일상적인 교환에는 MIDI와 \texttt{.yeban}을 우선 사용하고, 실험적 내보내기를 안정적인 포맷으로 취급하지 마십시오.
+
+\subsection{Lyrics timeline(가사 타임라인)과 LRC 내보내기}
+
+Lyrics timeline(가사 타임라인, README에서는 ``가사 트랙''이라고도 함)은 프로젝트 수준의 행 단위 타임라인 \texttt{project.lyrics}입니다. \texttt{TrackKind}의 네 번째 트랙 유형이 아니며 믹싱이나 라우팅에 참여하지 않습니다. 이 필드가 없는 이전 프로젝트는 빈 것으로 읽힙니다. 편집 입구는 MCP 도구 \texttt{yeban\_edit\_notes}의 \texttt{setLyrics} 연산입니다. \texttt{lines}와 \texttt{lrcText} 중 하나를 주고, 각 행에 \texttt{startTick}과 비어 있지 않은 \texttt{text}를 엄격한 오름차순으로 넣습니다. 빈 가사 행은 허용되지 않습니다. GUI에는 현재 전용 가사 편집기가 없으니 메뉴에서 찾지 마십시오.
+
+내보내기는 명령줄 \texttt{--export-lyrics <path.lrc>}로 합니다. 머리글 태그는 \texttt{[ti:제목]}, 작자가 비어 있지 않을 때의 \texttt{[ar:작자]}, \texttt{[by:Yeban]}, \texttt{[offset:0]}이며, 각 행은 \texttt{[mm:ss.cc]} 타임스탬프 뒤에 가사가 오고 100분의 1초는 반올림됩니다. 파일은 원자적으로 쓰이므로 실패해도 반쯤 쓰인 파일이 남지 않으며, 영수증은 한 줄 \texttt{exported-lyrics: path=… bytes=… lines=…}입니다. 가사가 없는 프로젝트는 머리글 태그만 내보냅니다.
+
+LRC는 \texttt{project.lyrics}만이 아닙니다. 명시적 가사 행은 음표 음절 \texttt{note.syllable}에서 모은 행과 합쳐지며, 같은 \texttt{start\_tick}에서는 명시적 행이 우선합니다.
 
 \section{프로젝트 패키징과 아카이빙}
 

@@ -413,6 +413,8 @@ SMPTE-Timecode und SMF-Format 2 werden nicht unterstützt: Eine Datei mit SMPTE-
 
 Tick 0 schreibt \texttt{bpm}, Ticks $>$ 0 schreiben Änderungspunkte, und vorhandene Noten behalten ihre absoluten Ticks, klingen aber im neuen Tempo.
 
+In MIDI nehmen Songtexte einen anderen Weg: Beim Export werden Noten mit nicht-leerer \texttt{note.syllable} als \texttt{FF 05}-Lyric-Meta-Events geschrieben, und \texttt{data.lyrics} in der Quittung des MCP-Werkzeugs \texttt{yeban\_export\_midi} ist die Anzahl dieser Events. Die fünf Fächer der Import-Verlustübersicht — \texttt{lyrics=} / \texttt{attached=} / \texttt{dropped=} / \texttt{non-utf8=} / \texttt{empty=} — sind die gelesenen Text-Events insgesamt, die an Noten angehängten, die nicht angehängten, die Nicht-UTF-8- und die leeren. Beachten Sie: \texttt{project.lyrics} ist die zeilenbasierte LRC-Zeitachse, \texttt{note.syllable} eine Silbe pro Note; es ist nicht dasselbe Feld, sie laufen nur über \texttt{--export-lyrics} zusammen. Importierter \texttt{FF 01}-Text dient nur als Rückfall für den Conductor-Spurnamen und wird nicht als editierbares Event behalten; editierbare Text-Events werden nicht unterstützt.
+
 \subsection{MusicXML-Import: Noten aus einer Partitur importieren}
 
 Der MusicXML-Import\index{MusicXML-Import} wandelt eine Partiturdatei in Noten um: über die Befehlszeile mit \texttt{--import-musicxml <Datei>} oder in der GUI über das Datei-Menü, \texttt{MusicXML-Datei importieren...}. In der GUI nutzt der Import die aktuell ausgewählte Spur; ohne explizites Ziel landen die importierten Noten auf der ersten Nicht-Master-Spur, die bereits MIDI-Clips enthält, und werden in den vorhandenen MIDI-Clip übernommen; gibt es keine solche Spur, nimmt die Rückfallregel die erste leere Nicht-Master-Spur und legt einen neuen Clip „Imported MusicXML“ an; gibt es nur die Master-Spur, wird eine neue Spur „MIDI 1“ angelegt; haben alle Nicht-Master-Spuren bereits Clips, meldet der Import einen Fehler. Anders als der MIDI-Import teilt der MusicXML-Import weder nach MTrk noch nach Kanal auf — die Partitur kennt kein MTrk-Konzept, und die Noten aller Stimmen fließen in einen einzigen Ziel-Clip. Beim Import werden Schlüssel und Tonarten ignoriert: \texttt{key} und \texttt{clef} sind bekannte, aber nicht implementierte Elemente, die nur in die Zählung \texttt{unsupported\_elements} eingehen und die Tonhöhenanalyse nicht beeinflussen (step/alter/octave der Tonhöhe sind absolut); Vorzeichen der Tonart werden nicht automatisch auf Noten ohne alter angewendet, sodass eine aus Notationssoftware exportierte Partitur, die sich auf die Tonart zum Weglassen von alter verlässt, anders klingen kann als das Notenbild.
@@ -445,6 +447,14 @@ Um diese experimentellen Features zu nutzen, neu bauen wie in den Build-Hinweise
 \end{itemize}
 Für den alltäglichen Austausch MIDI und \texttt{.yeban} bevorzugen; einen experimentellen Export nicht als stabiles Format behandeln.
 
+
+\subsection{Lyrics timeline (Text-Zeitachse) und LRC-Export}
+
+Die Lyrics timeline (Text-Zeitachse, in der README auch ``Lyrics-Track'') ist eine zeilenbasierte Zeitachse auf Projektebene, \texttt{project.lyrics} — kein vierter \texttt{TrackKind}-Spurtyp, und sie nimmt weder am Mix noch am Routing teil; ältere Projekte ohne dieses Feld werden als leer gelesen. Bearbeitet wird sie über die Operation \texttt{setLyrics} des MCP-Werkzeugs \texttt{yeban\_edit\_notes}: entweder \texttt{lines} oder \texttt{lrcText}, jede Zeile mit \texttt{startTick} und nicht-leerem \texttt{text}, streng aufsteigend; leere Textzeilen sind unzulässig. Die GUI hat derzeit keinen eigenen Texteditor — suchen Sie ihn nicht in den Menüs.
+
+Der Export läuft über die Kommandozeile: \texttt{--export-lyrics <path.lrc>}. Die Kopf-Tags sind \texttt{[ti:Titel]}, bei nicht-leerem Autor \texttt{[ar:Autor]}, \texttt{[by:Yeban]} und \texttt{[offset:0]}; jede Zeile ist ein Zeitstempel \texttt{[mm:ss.cc]} gefolgt vom Text, Hundertstelsekunden gerundet. Geschrieben wird atomar, ein Fehler hinterlässt keine halbfertige Datei; die Quittung ist eine Zeile: \texttt{exported-lyrics: path=… bytes=… lines=…}. Ein Projekt ohne Text exportiert nur die Kopf-Tags.
+
+Das LRC ist nicht nur \texttt{project.lyrics}: Explizite Textzeilen werden mit Zeilen aus Notensilben (\texttt{note.syllable}) zusammengeführt, und bei gleichem \texttt{start\_tick} gewinnt die explizite Zeile.
 
 \section{Projektverpackung und Archivierung}
 

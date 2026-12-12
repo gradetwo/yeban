@@ -408,6 +408,8 @@ Importar un archivo MIDI con división de tiempo SMPTE se rechaza ruidosamente a
 
 El código de tiempo SMPTE y el formato 2 de SMF no son compatibles: un archivo con división de código de tiempo SMPTE o formato 2 (Sequential) se rechaza de forma explícita al importar, indicando el motivo (\texttt{crates/yeban-midi/src/midi.rs}); nunca se omite en silencio ni se lee como 4/4.
 
+En MIDI la letra va por otro camino: al exportar, las notas con \texttt{note.syllable} no vacía se escriben como metaeventos Lyric \texttt{FF 05}, y \texttt{data.lyrics} en el recibo de la herramienta MCP \texttt{yeban\_export\_midi} es el número de esos eventos. Los cinco cubos del resumen de pérdidas de importación — \texttt{lyrics=} / \texttt{attached=} / \texttt{dropped=} / \texttt{non-utf8=} / \texttt{empty=} — son el total de eventos de letra leídos, los adjuntados a notas, los no adjuntados, los no UTF-8 y los vacíos. Ten en cuenta que \texttt{project.lyrics} es la línea de tiempo LRC por versos y \texttt{note.syllable} es una sílaba por nota: no son el mismo campo, solo convergen mediante \texttt{--export-lyrics}. El texto \texttt{FF 01} importado solo sirve como reserva para el nombre de la pista conductor y no se guarda como evento editable; los eventos de texto editables no están soportados.
+
 \subsection{Importación de MusicXML: importar notas desde una partitura}
 
 La importación de MusicXML\index{importación MusicXML} convierte un archivo de partitura en notas: desde la línea de comandos con \texttt{--import-musicxml <archivo>} o en la interfaz mediante el menú Archivo, \texttt{Importar archivo MusicXML...}. En la interfaz la importación usa la pista seleccionada; sin destino explícito, las notas importadas llegan a la primera pista no master que ya tiene clips MIDI y se fusionan con el clip MIDI existente; si no hay ninguna, la ruta alternativa toma la primera pista no master vacía y crea un nuevo clip «Imported MusicXML»; si solo existe la pista master, crea una pista nueva «MIDI 1»; si todas las pistas no master ya tienen clips, informa de un error. A diferencia de la importación MIDI, la importación de MusicXML no divide por MTrk ni por canal — la partitura no tiene concepto de MTrk, y las notas de todas las voces se fusionan en un único clip de destino. Al importar, las claves y armaduras se ignoran: \texttt{key} y \texttt{clef} son elementos conocidos pero no implementados que solo entran en el recuento \texttt{unsupported\_elements} y no afectan al análisis de altura (step/alter/octave de la altura son absolutos); las alteraciones de la armadura no se aplican automáticamente a notas sin alter, así que una partitura exportada desde software de notación que se apoya en la armadura para omitir alter puede sonar distinta de la página escrita.
@@ -440,6 +442,14 @@ Para usar estas características experimentales, recompila como se describe en l
 \end{itemize}
 Para el intercambio cotidiano, prefiere MIDI y \texttt{.yeban}; no trates una exportación experimental como un formato estable.
 
+
+\subsection{Lyrics timeline (línea de tiempo de la letra) y exportación LRC}
+
+La Lyrics timeline (línea de tiempo de la letra, también llamada «pista de letra» en el README) es una línea de tiempo por versos a nivel de proyecto, \texttt{project.lyrics}: no es un cuarto tipo de pista \texttt{TrackKind} y no participa en la mezcla ni en el enrutado; los proyectos antiguos sin este campo se leen como vacíos. Se edita con la operación \texttt{setLyrics} de la herramienta MCP \texttt{yeban\_edit\_notes}: \texttt{lines} o \texttt{lrcText}, cada verso con \texttt{startTick} y un \texttt{text} no vacío, en orden estrictamente ascendente; los versos vacíos no son válidos. La GUI no tiene por ahora un editor de letra dedicado: no lo busques en los menús.
+
+La exportación va por la línea de comandos: \texttt{--export-lyrics <path.lrc>}. Las etiquetas de cabecera son \texttt{[ti:título]}, \texttt{[ar:autor]} si el autor no está vacío, \texttt{[by:Yeban]} y \texttt{[offset:0]}; cada verso lleva una marca \texttt{[mm:ss.cc]} seguida del texto, con las centésimas redondeadas. La escritura es atómica, así que un fallo no deja un archivo a medias, y el recibo es una línea: \texttt{exported-lyrics: path=… bytes=… lines=…}. Un proyecto sin letra exporta solo las etiquetas de cabecera.
+
+El LRC no es solo \texttt{project.lyrics}: los versos explícitos se fusionan con los reunidos desde las sílabas de las notas (\texttt{note.syllable}), y en el mismo \texttt{start\_tick} gana el verso explícito.
 
 \section{Empaquetado y archivado de proyectos}
 

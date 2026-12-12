@@ -408,6 +408,8 @@ SMPTE タイムコードと SMF format 2 はサポートされていません。
 
 tick 0 は \texttt{bpm} を書き、tick $>$ 0 は変更点を書きます。既存の音符は絶対 tick を保ちますが、聴感上の長さは新しいテンポに従います。
 
+MIDI では歌詞は別の経路を通ります。書き出し時、空でない \texttt{note.syllable} を持つ音符は \texttt{FF 05} Lyric メタイベントとして書かれ、MCP ツール \texttt{yeban\_export\_midi} のレシートの \texttt{data.lyrics} はその件数です。読み込み損失サマリーの5つのバケツ \texttt{lyrics=} / \texttt{attached=} / \texttt{dropped=} / \texttt{non-utf8=} / \texttt{empty=} は、読んだ歌詞イベントの総数、音符に付いたもの、付かなかったもの、非 UTF-8 のもの、空のものです。\texttt{project.lyrics} は行単位の LRC タイムライン、\texttt{note.syllable} は音符ごとの音節で、同じフィールドではなく、\texttt{--export-lyrics} で統合されるだけであることに注意してください。読み込んだ \texttt{FF 01} テキストは conductor トラック名のフォールバックにだけ使われ、編集可能なイベントとしては保存されません。編集可能なテキストイベントには対応していません。
+
 \subsection{MusicXML 読み込み：譜面から音符を読み込む}
 
 MusicXML\index{MusicXML 読み込み (MusicXML import)} 読み込みは譜面ファイルを音符に変換します。コマンドラインの \texttt{--import-musicxml <ファイル>}、または GUI のファイルメニュー「MusicXML ファイルをインポート...」から読み込めます。GUI からの読み込みでは現在選択中のトラックが使われます。読み込み先の指定がない場合は、読み込んだ音符は MIDI クリップをすでに持つ最初の非マスタートラックに入り、既存の MIDI クリップに統合されます。そのようなトラックがない場合は、フォールバックとして最初の空の非マスタートラックに新しい「Imported MusicXML」クリップが作られます。マスタートラックしかない場合は新しい「MIDI 1」トラックが作られ、非マスタートラックがすべてクリップを持っている場合はエラーになります。MIDI 読み込みと異なり、MusicXML 読み込みは MTrk やチャンネルで分割しません。譜面に MTrk の概念はなく、すべての声部の音符は単一の読み込み先クリップに統合されます。 インポートでは音部記号と調号は無視されます：\texttt{key} と \texttt{clef} は「既知だが未実装」の要素で、\texttt{unsupported\_elements} のカウントに入るだけで音高解析には影響しません（pitch の step/alter/octave は絶対音高です）。調号の臨時記号は alter のない音符に自動適用されないため、調号に頼って alter を省略する記譜ソフト書き出しの楽譜は、譜面の見た目と違う響きで取り込まれることがあります。
@@ -438,6 +440,14 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
   \item \texttt{experimental-logic-import}
 \end{itemize}
 日常の交換には MIDI と \texttt{.yeban} を優先し、実験的な書き出しを安定フォーマットとして扱わないでください。
+
+\subsection{Lyrics timeline（歌詞タイムライン）と LRC 書き出し}
+
+Lyrics timeline（歌詞タイムライン、README では「歌詞トラック」とも）は、プロジェクトレベルの行単位タイムライン \texttt{project.lyrics} です。\texttt{TrackKind} の4つ目のトラック種別ではなく、ミックスやルーティングには関与しません。このフィールドのない旧プロジェクトは空として読み込まれます。編集入口は MCP ツール \texttt{yeban\_edit\_notes} の \texttt{setLyrics} 操作で、\texttt{lines} か \texttt{lrcText} のどちらか一方を与え、各行に \texttt{startTick} と空でない \texttt{text} を厳密な昇順で並べます。空の歌詞行は不正です。GUI には現在専用の歌詞エディタはないので、メニューを探さないでください。
+
+書き出しはコマンドラインの \texttt{--export-lyrics <path.lrc>} です。ヘッダータグは \texttt{[ti:タイトル]}、作者が空でない場合の \texttt{[ar:作者]}、\texttt{[by:Yeban]}、\texttt{[offset:0]} で、各行は \texttt{[mm:ss.cc]} のタイムスタンプに歌詞が続き、百分の一秒は四捨五入されます。書き込みはアトミックで、失敗しても中途半端なファイルは残りません。レシートは1行で \texttt{exported-lyrics: path=… bytes=… lines=…} です。歌詞のないプロジェクトはヘッダータグだけを書き出します。
+
+LRC は \texttt{project.lyrics} だけではありません。明示的な歌詞行は、音符の音節 \texttt{note.syllable} から集めた行と統合され、同じ \texttt{start\_tick} では明示的な行が優先されます。
 
 \section{プロジェクトのパッケージ化とアーカイブ}
 
