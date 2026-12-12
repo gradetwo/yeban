@@ -96,6 +96,52 @@ X · 设备 Y」，不一致时下方给出「采样率不一致：工程 X Hz�
 
 缓冲与采样率的口径补充：改选缓冲还有第三种结局——设备打开成功但固定块被丢弃、实际跑后端默认，此时不回退，真实值看状态行「固定 N 帧 / 后端默认」。设置里的缓冲覆盖（\texttt{audio\_buffer\_size}）无条件优先于工程 \texttt{audio\_config.block\_size}；缓冲选择器没有「跟随工程」档、界面无清除入口，选过即成永久覆盖，回工程值须删设置文件该项。采样率覆盖存全局设置、跨工程持久，只有选「跟随工程」才回到工程率；选择器只列「设备标准率与工程五档的交集」，设备特有率（如 176.4 kHz）不出现。设备给不出所选率时，按设备报告范围顺序取第一个能给出标准率的范围；所有范围都给不出标准率时拒绝打开并走切换失败回退。输出测试音为 1 kHz、约 1 秒、$-12$ dBFS。走带栏缓冲读数不等于协商值（可被溢出菜单行改动且不写设置），真实值在状态行。设置缓冲可选 2048 帧，工程块大小上限 1024 帧，两套档位不一致。输入延迟手填框只接受 0--5000 ms 有限值，越界或非数字响亮拒绝；补偿把起录落点向前移、最多移到工程起点，播放头在 0 且无预备拍时补偿不生效。每次起录播报延迟补偿三态：未测量、已校准为零、或补偿 N ms 且落点提前 N tick。录音后有质量摘要：出现缺口或 xrun 时推荐下一档缓冲，已到最大档则改查物理声卡与独占模式。
 
+\subsection{往返延迟：测量腿、补偿与红线}
+
+先说缺席：本版\textbf{不支持外部硬件插入}（outboard insert）。设备种类里只有内部效果与外部插件，
+没有逐轨的物理输出，也没有硬件 send/return，只有主总线一条出口。要把硬件串进来，只能先把它的
+输出录成音频片段，再在编排里使用——手册不会把这件事写成已支持。
+
+上一段说的「实测往返要走回环测量」，指的是仓库自带的开发用测量腿，\textbf{产品界面不提供}：
+它不进 UI、不进 MCP，只在源码树里以示例程序存在，供开发者与本机自检使用：
+
+\begin{verbatim}
+cargo run -p yeban-engine --example measure_latency -- --loopback
+\end{verbatim}
+
+它接受七个开关：\texttt{--frames}（缓冲帧，缺省 64）、\texttt{--seconds}（每流时长，缺省 2）、
+\texttt{--sample-rate}（缺省 48000）、\texttt{--label}（读数标签）、\texttt{--force-no-device}、
+\texttt{--loopback}、\texttt{--allow-unmeasurable}。退出码六种：$0$ 达标（已测）、$1$ 超目标（已测）、
+$2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回环故不可测、$5$ 工具给不出可用读数。
+判定四态：\texttt{within-target}、\texttt{over-target}、\texttt{no-device}、
+\texttt{unmeasurable-without-loopback}。标准输出是一行 \texttt{BENCH} 机读行（字段以
+\texttt{baseline}、\texttt{label}、\texttt{verdict}、\texttt{evidence} 开头，含设备数、名义单双向、
+回调数与后端错误、抖动 p50/p99/max、驱动上报的延迟来源与分位、以及两个显式否定字段
+\texttt{nominal\_io\_sum\_is\_roundtrip=false}、\texttt{driver\_io\_sum\_is\_roundtrip=false}），
+目标值 \texttt{target\_ms} 为 5.5。
+
+三条口径必须一起读：测得的数是\textbf{回调到回调}的时间（含驱动缓冲，\textbf{不含} DAC/ADC 模拟段）；
+虚拟回环（如 BlackHole）没有 AD/DA，读数只是\textbf{下界}；未检出 chirp 时保持
+\texttt{unmeasurable} 并以非零码退出，绝不降级成 0\,ms。
+
+红线：\texttt{no-device} 与 \texttt{unmeasurable-without-loopback} \textbf{都不是通过}。用
+\texttt{--allow-unmeasurable} 只是把退出码 3/4 映射成 0 以便脚本续跑，BENCH 行仍写原判定，
+永远不会变成 \texttt{within-target}；两个 \texttt{*\_is\_roundtrip=false} 字段就是在禁止把
+「名义单向之和」或「驱动上报之和」当成往返实测。
+
+手填补偿：设置里的输入延迟只接受 $0\ldots 5000$\,ms 的有限值，空串 = 未测量（与设置里字段说明同句：录音时响亮提示未补偿）。
+越界或非数字会被明确拒绝并给出范围；换算不出 tick 时本次不录；补偿是前移，前移量夹到不越过 0。
+
+起录时三条提示：未测量 $\Rightarrow$ 红字提示本次不做补偿、录进来的起点可能比走带晚；校准为零 $\Rightarrow$ 本次落点不偏移；
+已补偿 $\Rightarrow$ 报出毫秒数、采样数与「raw $\to$ applied tick（提前多少 tick）」。
+
+状态行里的缓冲毫秒取自 \texttt{nominal\_latency\_ms}：只有缓冲为固定帧且采样率大于 0 才有这个读数，
+否则状态行只有设备/采样率/声道，没有缓冲毫秒。缓冲档位恰好六档：64、128、256、512、1024、2048 帧。
+
+内部延迟补偿的四个读数（经 MCP stage 29 暴露）：\texttt{pdc\_alignment\_frames}（对齐帧数）、
+\texttt{pdc\_chain\_compensation\_max}（下游求和式补偿的最大值）、\texttt{pdc\_compensated\_nodes}
+（补偿量大于 0 的节点数）、\texttt{pdc\_edge\_compensation\_max}（单边补偿的最大值）。
+
 \subsection{没有可用的输出设备}
 
 找不到可用的音频输出设备时（例如被其它程序占用、设备被拔掉、驱动未就绪），播放会静音，应用会提示「没有可用的音频输出设备（可能被其它程序占用）· 播放将静音；编辑、渲染与导出不受影响」。这不是工程损坏，而是环境降级：编辑、渲染与导出照常可用。先确认设备是否连接、有没有其它程序占用了它，再到「设置 $\to$ 音频...」改选其它设备，或用刷新重新枚举。

@@ -289,6 +289,14 @@ Asset pool and audio assets & \texttt{audio-asset-pool} \\
 Create an audio track and put the playhead at 001.01.000; confirm the input device and level in Settings $\to$ Audio..., arm the track with its Arm button (showing R while armed), then press the transport record button to record two bars and press it again to stop, verifying the clip appears on the timeline; trim the leading silence and add a fade-out; import another file and place it on a second track with Place Latest Imported Audio...; finally export stems and compare the clip counts in the receipt.
 \end{exercise}
 
+\textbf{Input latency compensation and the record-start notices}: the input latency typed in
+settings accepts only finite values from $0$ to 5000\,ms; an empty field means unmeasured (the same
+sentence as the field description: a loud notice at record start says no compensation happens).
+$0$ ms (calibrated to zero) leaves this take unshifted; above $0$ the start moves earlier, clamped
+so it never crosses 0, and if the value cannot be converted to ticks nothing is stored this time.
+The three record-start notices and the measurement leg's caveats live in the "Roundtrip latency"
+subsection of chapter~\ref{ch:troubleshooting}.
+
 \section*{Further Reading}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/}——Audacity manual: introductory material on recording, trimming, fades and audio formats that fills in the basics of audio editing.

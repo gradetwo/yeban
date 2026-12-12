@@ -66,6 +66,12 @@ MCP & AI agent 通过工具调用编辑与查询 \\
 忽略。实验性导出（如 \texttt{--export-als}、\texttt{--export-logic}）默认关闭，
 给了开关才编译。 另有一道独立的门：UI 控制面用 \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 命名空间、\texttt{/ui-mcp} 端点），与领域 MCP 的 \texttt{--enable-mcp-http}（\texttt{yeban\_*}、\texttt{/mcp}）是两条开关，不是同一条。
 
+\textbf{开发者测量腿与 PDC 读数}：往返延迟的测量腿不进产品界面，只以示例程序存在——
+\texttt{cargo run -p yeban-engine --example measure_latency -- --loopback}（七个开关、六种退出码、
+一行 \texttt{BENCH} 机读输出）；其口径与红线见第~\ref{ch:troubleshooting}~章。内部延迟补偿的四个读数
+\texttt{pdc\_alignment\_frames}、\texttt{pdc\_chain\_compensation\_max}、\texttt{pdc\_compensated\_nodes}、
+\texttt{pdc\_edge\_compensation\_max} 经 MCP stage 29 暴露。
+
 \section{MCP}
 
 \subsection{两种形态，一份注册表}

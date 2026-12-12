@@ -70,6 +70,14 @@ Schalters einen Nutzungsfehler, der das Feature nennt (Exit-Code 2), niemals ein
 Experimentelle Exporte wie \texttt{--export-als} und \texttt{--export-logic} sind standardmäßig aus
 und kompilieren nur auf Anfrage. Es gibt ein drittes, separates Tor: Die UI-Steuerungsebene nutzt \texttt{--enable-ui-mcp-http} (Namensraum \texttt{ui/*}, Endpunkt \texttt{/ui-mcp}) — ein anderer Schalter als das \texttt{--enable-mcp-http} des Domänen-MCP (\texttt{yeban\_*}, \texttt{/mcp}).
 
+\textbf{Entwickler-Messstrecke und PDC-Werte}: Die Umlaufzeit-Messstrecke gehört nicht zur
+Produktoberfläche; sie existiert nur als Beispielprogramm —
+\texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (sieben Schalter, sechs
+Exit-Codes, eine maschinenlesbare \texttt{BENCH}-Zeile); Einschränkungen und rote Linien stehen in
+Kapitel~\ref{ch:troubleshooting}. Die Plugin-Latenzkompensation liefert vier Werte über MCP stage 29:
+\texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
+\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
 \section{MCP}
 
 \subsection{Zwei Formen, eine Registry}

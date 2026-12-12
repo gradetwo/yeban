@@ -70,6 +70,14 @@ switch produit une erreur d'utilisation nommant la fonction (code de sortie 2), 
 Exportations expérimentales telles que \texttt{--export-als} et \texttt{--export-logic} sont éteints
 par défaut et compiler uniquement sur demande. Il existe une troisième porte distincte : le plan de contrôle de l'interface utilise \texttt{--enable-ui-mcp-http} (espace de noms \texttt{ui/*}, point de terminaison \texttt{/ui-mcp}), un commutateur différent du \texttt{--enable-mcp-http} du MCP de domaine (\texttt{yeban\_*}, \texttt{/mcp}).
 
+\textbf{Jambe de mesure pour développeurs et lectures PDC} : la jambe de mesure aller-retour ne fait
+pas partie de l'interface du produit ; elle n'existe que comme programme d'exemple —
+\texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (sept options, six codes
+de sortie, une ligne \texttt{BENCH} lisible par machine) ; ses réserves et lignes rouges sont au
+chapitre~\ref{ch:troubleshooting}. La compensation de latence des greffons expose quatre lectures via
+MCP stage 29 : \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
+\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
 \section{MCP}
 
 \subsection{Deux formulaires, un registre}

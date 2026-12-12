@@ -72,6 +72,14 @@ MCP-связанная возможность \texttt{in-process-mcp} включ
 Экспериментальные экспорты, такие как \texttt{--export-als} и
 \texttt{--export-logic}, по умолчанию выключены и компилируются только по запросу. Есть и третьи, отдельные ворота: плоскость управления UI использует \texttt{--enable-ui-mcp-http} (пространство имён \texttt{ui/*}, конечная точка \texttt{/ui-mcp}) — это отдельный ключ, а не тот же \texttt{--enable-mcp-http} доменного MCP (\texttt{yeban\_*}, \texttt{/mcp}).
 
+\textbf{Разработческая измерительная ветка и показатели PDC}: ветка измерения кругового обхода не
+входит в интерфейс продукта, она существует только как пример программы —
+\texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (семь ключей, шесть кодов
+выхода, одна машиночитаемая строка \texttt{BENCH}); оговорки и красные линии — в
+главе~\ref{ch:troubleshooting}. Компенсация задержки плагинов отдаёт четыре показателя через MCP
+stage 29: \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
+\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
 \section{MCP}
 
 \subsection{Две формы, один реестр}

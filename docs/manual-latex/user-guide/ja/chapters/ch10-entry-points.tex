@@ -69,6 +69,14 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
 \texttt{--export-als} や \texttt{--export-logic} などの実験的な書き出しはデフォルトで無効であり、
 明示的に指定したときのみコンパイルされる。 さらに独立した第 3 のゲートがある。UI 制御面は \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 名前空間、\texttt{/ui-mcp} エンドポイント）を使い、ドメイン MCP の \texttt{--enable-mcp-http}（\texttt{yeban\_*}、\texttt{/mcp}）とは別のスイッチである。
 
+\textbf{開発者向け測定レッグと PDC の読み}：往復レイテンシーの測定レッグは製品 UI には入らず、
+サンプルプログラムとしてのみ存在します —
+\texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback}（スイッチ七つ、終了コード
+六種、機械可読な \texttt{BENCH} 一行）。但し書きとレッドラインは第~\ref{ch:troubleshooting}~章に
+あります。プラグイン遅延補償は MCP stage 29 経由で四つの読みを出します：
+\texttt{pdc\_alignment\_frames}、\texttt{pdc\_chain\_compensation\_max}、
+\texttt{pdc\_compensated\_nodes}、\texttt{pdc\_edge\_compensation\_max}。
+
 \section{MCP}
 
 \subsection{2つの形態、1つのレジストリ}

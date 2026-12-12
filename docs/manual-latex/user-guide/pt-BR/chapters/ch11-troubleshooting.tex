@@ -108,6 +108,63 @@ Trocar o tamanho do buffer também reverte: se o novo nível não abrir, o app r
 
 Detalhes de buffer e taxa: trocar o tamanho do buffer tem um terceiro desfecho --- o dispositivo abre, mas o bloco fixo é descartado e na prática roda o padrão do backend; nesse caso não há reversão, e o valor real está na linha de status (``fixo N frames / padrão do backend''). Uma substituição de buffer nas configurações (\texttt{audio\_buffer\_size}) vence incondicionalmente o \texttt{audio\_config.block\_size} do projeto; o seletor de buffer não tem opção ``seguir o projeto'' nem a interface tem entrada para limpar: uma vez escolhido, é permanente, e voltar ao valor do projeto exige apagar essa entrada das configurações. A substituição de taxa vive nas configurações globais e persiste entre projetos; só ``seguir o projeto'' volta à taxa do projeto. O seletor lista apenas a interseção das taxas padrão do dispositivo com as cinco do projeto; taxas próprias do dispositivo (como 176.4 kHz) nunca aparecem. Se o dispositivo não puder dar a taxa escolhida, usa-se, na ordem relatada, a primeira faixa capaz de dar uma taxa padrão; se nenhuma faixa puder, a abertura é recusada e vale a reversão por falha de troca. O tom de teste de saída é 1 kHz, cerca de 1 segundo, a $-12$ dBFS. A leitura de buffer na barra de transporte não é o valor negociado (uma linha do menu de transbordo pode mudá-la sem gravar configurações); o valor real está na linha de status. As configurações permitem buffer de 2048 frames, enquanto o bloco do projeto vai até 1024 frames: as duas escalas diferem. O campo de latência de entrada aceita apenas valores finitos de 0--5000 ms; fora da faixa ou não numérico é recusado em voz alta. A compensação adianta o início da gravação, no máximo até o início do projeto; com a cabeça em 0 e sem contagem prévia, não tem efeito. Cada início de gravação anuncia um de três estados: não medido, calibrado em zero, ou compensando N ms com o início adiantado em N ticks. Depois de gravar, um resumo de qualidade recomenda o próximo tamanho de buffer se houve falhas ou xruns; no maior tamanho, aponta em vez disso para a placa física e o modo exclusivo. Nota: os dois avisos de troca de buffer citados acima são exibidos atualmente em chinês, qualquer que seja o idioma da interface.
 
+\subsection{Latência de ida e volta: a perna de medição, a compensação e as linhas vermelhas}
+
+Primeiro a ausência: esta versão \textbf{não suporta inserts de hardware externo}. Só há efeitos
+internos e plugins externos; não existe saída física por faixa nem send/return de hardware, apenas o
+barramento master. Para usar hardware, grave a saída dele como clipe de áudio e trabalhe com esse
+clipe — o manual não apresenta inserts como suportados.
+
+A frase "a ida e volta real exige medição em loopback" designa uma perna de medição \textbf{para
+desenvolvedores} incluída no repositório, não um recurso do produto: não está na interface nem no
+MCP, apenas um programa de exemplo para desenvolvedores e autoverificações:
+
+\begin{verbatim}
+cargo run -p yeban-engine --example measure_latency -- --loopback
+\end{verbatim}
+
+São sete opções: \texttt{--frames} (quadros de buffer, padrão 64), \texttt{--seconds} (duração por
+fluxo, padrão 2), \texttt{--sample-rate} (padrão 48000), \texttt{--label},
+\texttt{--force-no-device}, \texttt{--loopback}, \texttt{--allow-unmeasurable}. São seis códigos de
+saída: $0$ dentro da meta (medido), $1$ acima da meta (medido), $2$ erro de uso, $3$ sem dispositivo
+(\textbf{não é aprovação}), $4$ não mensurável sem loopback, $5$ a ferramenta não obtém leitura
+utilizável. Quatro veredictos: \texttt{within-target}, \texttt{over-target}, \texttt{no-device},
+\texttt{unmeasurable-without-loopback}. A saída padrão é uma linha \texttt{BENCH} legível por
+máquina, começando por \texttt{baseline}, \texttt{label}, \texttt{verdict}, \texttt{evidence}, com
+contagens de dispositivos, valores nominais de um sentido, contagens de callback e erros do backend,
+jitter p50/p99/max, fontes e quantis de latência informados pelo driver e duas negações explícitas
+\texttt{nominal\_io\_sum\_is\_roundtrip=false} e \texttt{driver\_io\_sum\_is\_roundtrip=false}; a meta
+é \texttt{target\_ms} 5.5.
+
+As três ressalvas se leem juntas: o número é \textbf{de callback a callback} (inclui buffers do
+driver, \textbf{exclui} os trechos analógicos DAC/ADC); um loopback virtual (BlackHole e similares)
+não tem AD/DA, então seu número é um \textbf{limite inferior}; se o chirp não for detectado, a
+leitura permanece \texttt{unmeasurable} e sai com código diferente de zero, nunca reduzida a 0\,ms.
+
+Linhas vermelhas: \texttt{no-device} e \texttt{unmeasurable-without-loopback} \textbf{não são
+aprovação}. \texttt{--allow-unmeasurable} apenas mapeia os códigos 3/4 para 0 para os scripts
+continuarem; a linha BENCH mantém o veredicto original e nunca vira \texttt{within-target}. Os dois
+campos \texttt{*\_is\_roundtrip=false} existem justamente para proibir ler uma soma nominal ou do
+driver como ida e volta medida.
+
+Compensação manual: o ajuste de latência de entrada só aceita valores finitos de $0$ a 5000\,ms;
+campo vazio significa não medido — a mesma frase do campo dos ajustes: ao iniciar a gravação um aviso claro diz que não há compensação. Fora da faixa ou não numérico é recusado com a
+faixa permitida; se os milissegundos não puderem ser convertidos em ticks, nada é gravado desta vez;
+a compensação adianta o início e o deslocamento é limitado para não cruzar o 0.
+
+Três avisos ao iniciar a gravação: não medido — aviso vermelho de que não há compensação e o início
+pode chegar atrasado; calibrado em zero — a tomada não é deslocada; compensado — informa
+milissegundos, amostras e raw $\to$ applied ticks (quantos ticks antes).
+
+Os milissegundos de buffer da barra de status vêm de \texttt{nominal\_latency\_ms}: a leitura só
+existe com buffer de quadros fixos e taxa acima de 0; caso contrário a barra mostra dispositivo, taxa
+e canais sem milissegundos de buffer. Os tamanhos de buffer são exatamente seis: 64, 128, 256, 512,
+1024 e 2048 quadros.
+
+A compensação de latência de plugins expõe quatro leituras via MCP stage 29:
+\texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
+\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
 \subsection{Sem dispositivo de saída disponível}
 
 Quando o app não encontra nenhum dispositivo de saída de áudio utilizável (por exemplo porque está ocupado por outro programa, desconectado ou seu driver não está pronto), a reprodução fica em silêncio e o app avisa «Sem dispositivo de saída de áudio disponível (possivelmente ocupado por outro programa) — a reprodução ficará em silêncio; editar, renderizar e exportar não são afetados». Isso é uma degradação do ambiente, não um projeto danificado: editar, renderizar e exportar continuam funcionando. Verifique primeiro se o dispositivo está conectado e se nenhum outro programa o ocupa; depois escolha outro dispositivo em Configurações $\to$ Áudio ou use «Atualizar dispositivos» para enumerar novamente. Nota: as mensagens citadas nesta subseção são mostradas atualmente em chinês, independentemente do idioma da interface; o português aqui traduz o seu conteúdo.

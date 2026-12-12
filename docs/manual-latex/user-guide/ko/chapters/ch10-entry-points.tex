@@ -52,6 +52,13 @@ MCP & 도구 호출을 통해 편집하고 조회하는 AI 에이전트 \\
 
 일부 스위치는 빌드 피처(feature)로 제어된다. 기본 빌드에서는 MCP 관련 \texttt{in-process-mcp}가 켜져 있지만, ``컴파일에 포함됨''이 곧 ``수신 대기 중''을 뜻하지는 않는다. 런타임에 여전히 \texttt{--enable-mcp-http} 또는 환경 변수 \texttt{YEBAN\_MCP\_HTTP=1}이 필요하다. \texttt{--no-default-features}로 빌드한 상태에서 게이트로 막힌 스위치를 호출하면 조용히 무시하지 않고 해당 피처 이름을 알려 주는 사용법 오류(종료 코드 2)를 반환한다. \texttt{--export-als} 및 \texttt{--export-logic} 같은 실험적 내보내기는 기본적으로 꺼져 있으며 요청할 때만 컴파일된다. 별도의 세 번째 게이트가 있다. UI 제어 평면은 \texttt{--enable-ui-mcp-http}(\texttt{ui/*} 네임스페이스, \texttt{/ui-mcp} 엔드포인트)를 사용하며, 도메인 MCP의 \texttt{--enable-mcp-http}(\texttt{yeban\_*}, \texttt{/mcp})와는 별개의 스위치이다.
 
+\textbf{개발자 측정 레그와 PDC 판독}: 왕복 레이턴시 측정 레그는 제품 UI에 들어가지 않고 예제
+프로그램으로만 존재합니다 — \texttt{cargo run -p yeban-engine --example measure\_latency --
+--loopback}(스위치 일곱, 종료 코드 여섯, 기계 판독용 \texttt{BENCH} 한 줄). 단서와 레드라인은
+제~\ref{ch:troubleshooting}~장에 있습니다. 플러그인 지연 보상은 MCP stage 29를 통해 네 가지 판독을
+노출합니다: \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
+\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
 \section{MCP}
 
 \subsection{두 가지 형태, 하나의 레지스트리}

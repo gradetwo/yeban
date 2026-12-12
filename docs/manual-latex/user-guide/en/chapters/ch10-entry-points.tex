@@ -70,6 +70,14 @@ switch yields a usage error naming the feature (exit code 2), never a silent ign
 Experimental exports such as \texttt{--export-als} and \texttt{--export-logic} are off
 by default and only compile when requested. There is a separate third gate: the UI control plane uses \texttt{--enable-ui-mcp-http} (the \texttt{ui/*} namespace, \texttt{/ui-mcp} endpoint), a different switch from the domain MCP's \texttt{--enable-mcp-http} (\texttt{yeban_*}, \texttt{/mcp}).
 
+\textbf{Developer measurement leg and PDC readings}: the roundtrip measurement leg is not part of
+the product UI; it exists only as an example binary —
+\texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (seven switches, six exit
+codes, one machine-readable \texttt{BENCH} line); its caveats and red lines are in
+chapter~\ref{ch:troubleshooting}. Plugin delay compensation exposes four readings through MCP stage 29:
+\texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
+\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+
 \section{MCP}
 
 \subsection{Two forms, one registry}

@@ -278,6 +278,14 @@ Banco de recursos y recursos de audio & \texttt{audio-asset-pool} \\
 
 \paragraph{Ejercicio práctico} Crea una pista de audio y pon el cabezal de reproducción en 001.01.000; confirma primero el dispositivo de entrada y el nivel en Ajustes $\to$ Audio..., arma la pista con su interruptor Arm (en el botón siempre hay una «R»; el estado armado se muestra con el fondo rojo) y luego graba dos compases con el botón de grabación (\ensuremath{\bullet}) de la barra de transporte y púlsalo de nuevo para parar, comprobando que el clip aparece en la línea de tiempo; recorta el silencio inicial y añade un fundido de salida; importa otro archivo y colócalo en una segunda pista con Colocar el último audio importado...; por último exporta stems y compara los recuentos de clips en el recibo.
 
+\textbf{Compensación de latencia de entrada y avisos al grabar}: la latencia escrita en los ajustes
+solo acepta valores finitos de $0$ a 5000\,ms; campo vacío significa no medido (la misma frase del
+campo: al empezar a grabar se avisa con claridad de que no se compensa). $0$ ms (calibrado a cero)
+deja la toma sin desplazar; por encima de $0$ el inicio se adelanta, limitado para no cruzar el 0, y
+si el valor no se puede convertir a ticks, esta vez no se guarda nada. Los tres avisos de inicio y
+las salvedades de la pata de medición están en la sección «Latencia de ida y vuelta» del
+capítulo~\ref{ch:troubleshooting}.
+
 \section*{Lecturas complementarias}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/}——Manual de Audacity: introducción a la grabación, el recorte, los fundidos y los formatos de audio, que completa las operaciones básicas de edición de audio.
