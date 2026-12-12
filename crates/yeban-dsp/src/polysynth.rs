@@ -1329,48 +1329,147 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                     };
                     let vgain = voice.gain * mpe_press;
                     let end_sample = voice.end_sample;
+                    let sustain_hold = voice.env.stage() == AdsrStage::Sustain
+                        && position.saturating_add(out.len() as u64) <= end_sample;
                     let mut retired = false;
                     if osc2_on {
                         let t2 = tables.samples(voice.osc2.table, voice.osc2.level);
                         let g2 = voice.osc2.gain;
                         let inc2 = voice.osc2.inc;
                         let mut ph2 = voice.osc2.phase;
-                        for (offset, output) in out[first_frame..].iter_mut().enumerate() {
-                            let now = position.saturating_add((first_frame + offset) as u64);
-                            let envelope = voice.env.process(now < end_sample);
-                            if !voice.env.is_active() {
-                                *voice = PolyVoice::IDLE;
-                                retired = true;
-                                break;
+                        if sustain_hold {
+                            let envelope = voice.env.sustain();
+                            if filter_bypass {
+                                for output in out[first_frame..].iter_mut() {
+                                    let osc = interpolate(t1, ph1) * g1 + interpolate(t2, ph2) * g2;
+                                    *output += osc * envelope * vgain;
+                                    ph1 = ph1.wrapping_add(inc1);
+                                    ph2 = ph2.wrapping_add(inc2);
+                                }
+                            } else {
+                                let mut scratch = [0.0f32; 128];
+                                for chunk in out[first_frame..].chunks_mut(scratch.len()) {
+                                    let n = chunk.len();
+                                    for slot in scratch[..n].iter_mut() {
+                                        let osc =
+                                            interpolate(t1, ph1) * g1 + interpolate(t2, ph2) * g2;
+                                        *slot = osc * envelope * vgain;
+                                        ph1 = ph1.wrapping_add(inc1);
+                                        ph2 = ph2.wrapping_add(inc2);
+                                    }
+                                    voice.filter.process_block_exact_add(&scratch[..n], chunk);
+                                }
                             }
-                            let osc = interpolate(t1, ph1) * g1 + interpolate(t2, ph2) * g2;
-                            let mut sample = osc * envelope * vgain;
-                            if !filter_bypass {
-                                sample = voice.filter.process(sample);
+                        } else if filter_bypass {
+                            for (offset, output) in out[first_frame..].iter_mut().enumerate() {
+                                let now = position.saturating_add((first_frame + offset) as u64);
+                                let envelope = voice.env.process(now < end_sample);
+                                if !voice.env.is_active() {
+                                    *voice = PolyVoice::IDLE;
+                                    retired = true;
+                                    break;
+                                }
+                                let osc = interpolate(t1, ph1) * g1 + interpolate(t2, ph2) * g2;
+                                *output += osc * envelope * vgain;
+                                ph1 = ph1.wrapping_add(inc1);
+                                ph2 = ph2.wrapping_add(inc2);
                             }
-                            *output += sample;
-                            ph1 = ph1.wrapping_add(inc1);
-                            ph2 = ph2.wrapping_add(inc2);
+                        } else {
+                            let mut scratch = [0.0f32; 128];
+                            let mut pos_frame = first_frame;
+                            for chunk in out[first_frame..].chunks_mut(scratch.len()) {
+                                let mut produced = 0usize;
+                                for slot in scratch[..chunk.len()].iter_mut() {
+                                    let now =
+                                        position.saturating_add((pos_frame + produced) as u64);
+                                    let envelope = voice.env.process(now < end_sample);
+                                    if !voice.env.is_active() {
+                                        retired = true;
+                                        break;
+                                    }
+                                    let osc = interpolate(t1, ph1) * g1 + interpolate(t2, ph2) * g2;
+                                    *slot = osc * envelope * vgain;
+                                    ph1 = ph1.wrapping_add(inc1);
+                                    ph2 = ph2.wrapping_add(inc2);
+                                    produced += 1;
+                                }
+                                if produced > 0 {
+                                    voice.filter.process_block_exact_add(
+                                        &scratch[..produced],
+                                        &mut chunk[..produced],
+                                    );
+                                }
+                                if retired {
+                                    *voice = PolyVoice::IDLE;
+                                    break;
+                                }
+                                pos_frame += chunk.len();
+                            }
                         }
                         if !retired {
                             voice.osc1.phase = ph1;
                             voice.osc2.phase = ph2;
                         }
                     } else {
-                        for (offset, output) in out[first_frame..].iter_mut().enumerate() {
-                            let now = position.saturating_add((first_frame + offset) as u64);
-                            let envelope = voice.env.process(now < end_sample);
-                            if !voice.env.is_active() {
-                                *voice = PolyVoice::IDLE;
-                                retired = true;
-                                break;
+                        if sustain_hold {
+                            let envelope = voice.env.sustain();
+                            if filter_bypass {
+                                for output in out[first_frame..].iter_mut() {
+                                    *output += interpolate(t1, ph1) * g1 * envelope * vgain;
+                                    ph1 = ph1.wrapping_add(inc1);
+                                }
+                            } else {
+                                let mut scratch = [0.0f32; 128];
+                                for chunk in out[first_frame..].chunks_mut(scratch.len()) {
+                                    let n = chunk.len();
+                                    for slot in scratch[..n].iter_mut() {
+                                        *slot = interpolate(t1, ph1) * g1 * envelope * vgain;
+                                        ph1 = ph1.wrapping_add(inc1);
+                                    }
+                                    voice.filter.process_block_exact_add(&scratch[..n], chunk);
+                                }
                             }
-                            let mut sample = interpolate(t1, ph1) * g1 * envelope * vgain;
-                            if !filter_bypass {
-                                sample = voice.filter.process(sample);
+                        } else if filter_bypass {
+                            for (offset, output) in out[first_frame..].iter_mut().enumerate() {
+                                let now = position.saturating_add((first_frame + offset) as u64);
+                                let envelope = voice.env.process(now < end_sample);
+                                if !voice.env.is_active() {
+                                    *voice = PolyVoice::IDLE;
+                                    retired = true;
+                                    break;
+                                }
+                                *output += interpolate(t1, ph1) * g1 * envelope * vgain;
+                                ph1 = ph1.wrapping_add(inc1);
                             }
-                            *output += sample;
-                            ph1 = ph1.wrapping_add(inc1);
+                        } else {
+                            let mut scratch = [0.0f32; 128];
+                            let mut pos_frame = first_frame;
+                            for chunk in out[first_frame..].chunks_mut(scratch.len()) {
+                                let mut produced = 0usize;
+                                for slot in scratch[..chunk.len()].iter_mut() {
+                                    let now =
+                                        position.saturating_add((pos_frame + produced) as u64);
+                                    let envelope = voice.env.process(now < end_sample);
+                                    if !voice.env.is_active() {
+                                        retired = true;
+                                        break;
+                                    }
+                                    *slot = interpolate(t1, ph1) * g1 * envelope * vgain;
+                                    ph1 = ph1.wrapping_add(inc1);
+                                    produced += 1;
+                                }
+                                if produced > 0 {
+                                    voice.filter.process_block_exact_add(
+                                        &scratch[..produced],
+                                        &mut chunk[..produced],
+                                    );
+                                }
+                                if retired {
+                                    *voice = PolyVoice::IDLE;
+                                    break;
+                                }
+                                pos_frame += chunk.len();
+                            }
                         }
                         if !retired {
                             voice.osc1.phase = ph1;
