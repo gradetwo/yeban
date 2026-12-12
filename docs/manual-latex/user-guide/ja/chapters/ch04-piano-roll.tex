@@ -171,7 +171,7 @@ MCP でクリップ全体のノートを一括操作できます（各 1 回の�
 
 音階スナップは音高校正（OTCP）経由でのみ提供されます。GUI ダイアログと MCP ツール \texttt{yeban\_correct\_pitch}、\texttt{yeban\_correct\_pitch\_job}、\texttt{yeban\_correct\_pitch\_notes} です。用語：\texttt{keyRoot} 0--11、\texttt{scale} は8名（\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}）、\texttt{mode} は \texttt{snapNotes} のみ実行可能（\texttt{regenerate}/\texttt{notesOnly} は拒否）、\texttt{tuningHz} 既定 440、単声のみ、提案と交付の二段式。パラメータ全表は音声編集の登録にあります。トランスポートバーの工程調式ボタンは無調号を含む31格を循環し、ラベルは常に「根音 長調/短調」、無調号は「—」と表示されます。教会調式テキストを保存すると親長調の調号＋\texttt{is\_minor} に折り畳まれ、調式の同一性は保存されません。調号は表示と全曲概要への反映のみで、ロールのスナップ・ハイライト・移調を駆動しません。生成面 \texttt{yeban\_propose\_section} の \texttt{scale} は16の調式名と「C minor」のような表記を受け付け正規化します。別名は \texttt{ionian}=\texttt{major}、\texttt{aeolian}=\texttt{natural\_minor} など、概念は楽理冊第4章を参照。和弦トラックは固定の5ブロック・デモ帯 Cm9/AbMaj7/Fm11/G7\#9/Cm11 で、試聴ベロシティは96固定、選択トラックまたは先頭トラックで鳴り（無ければ作成）、工程調号とは無関係です。表示状態は保存されず、再開時は折り畳みに戻ります。ステータスバーの和弦セルは常に (none) で、リアルタイム認識はありません。ロールには調内ハイライト、調内への折り畳み、描画の音階スナップはなく、グリッドスナップと音階スナップは別物です。3つの語彙：OTCP 8名、生成面16名、工程調号は長/短調のみ。同じ dorian は \texttt{dorian}、\texttt{dorian}、親長調の調号として現れます。
 
-\subsection{ドラム生成：クイックスタートとトラブルシューティング}
+\subsection{ドラムマシン生成：クイックスタートとトラブルシューティング}
 
 「編集 $\to$ ドラムマシン生成 (Drums)...」でドラムダイアログが開きます。パネルの目標トラック表示が落ち先を示します：GUI と TUI は常に新しいドラムトラックを作成し、そこに既定のドラムキットを装着します（プロジェクト BPM は保持）；現在の MIDI／メロディトラックを再利用することはありません。MCP で明示的に \texttt{trackId} を指定した場合のみ既存トラックに落ちるため、ドラムクリップがオーディオトラックやマスターバスに押し込められることはありません。
 
@@ -202,9 +202,9 @@ MCP でクリップ全体のノートを一括操作できます（各 1 回の�
 
 和弦については、同じ時刻に複数の音程を重ねて描き、耳で確認する方法が利用できます。自動的な和弦進行の生成はこの章の範囲外であり、利用可能とは説明しません。
 
-\section{ドラムマシン quick start}
+\section{ドラムマシン：クイックスタート}
 
-生成されたドラムパターンは\texttt{編集 $\to$ ドラム・ステップグリッド (Pattern)...}で16ステップグリッド編集できます。1行=ドラムレーン（GMキー）、1ページ=1小節$\times$16ステップ。パターン長（1..=16）は再生ウィンドウだけを変え、ノートは削除しません（短縮→延長で復元）。詳細は楽器編「ドラムマシン」のステップシーケンシング節を参照してください。
+生成されたドラムパターンは\texttt{編集 $\to$ ドラム・ステップグリッド (Pattern)...}で16ステップグリッド編集できます。1行=ドラムレーン（GMキー）、1ページ=1小節$\times$16ステップ。パターン長（1--16）は再生ウィンドウだけを変え、ノートは削除しません（短縮→延長で復元）。詳細は楽器編「ドラムマシン」のステップシーケンシング節を参照してください。
 
 
 
@@ -237,7 +237,7 @@ MCP でクリップ全体のノートを一括操作できます（各 1 回の�
 ベロシティレーン & \texttt{roll-velocity-lane} \\
 クオンタイズとヒューマナイズ & \texttt{roll-quantize-humanize} \\
 音階ツール／ステップ編集 & \texttt{roll-scale-step} \\
-ドラム生成：クイックスタートとトラブルシューティング & \texttt{drum-generation} \\
+ドラムマシン生成：クイックスタートとトラブルシューティング & \texttt{drum-generation} \\
 音程補正 (OTCP) & \texttt{roll-pitch-correction} \\
 \hline
 \end{tabular}

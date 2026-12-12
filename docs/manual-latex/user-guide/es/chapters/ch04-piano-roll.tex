@@ -207,7 +207,7 @@ puede generar un clip de batería\index{generador de batería (drum generator)} 
 
 El ajuste a la escala solo existe mediante la corrección de tono (OTCP): un diálogo GUI más las herramientas MCP \texttt{yeban\_correct\_pitch}, \texttt{yeban\_correct\_pitch\_job} y \texttt{yeban\_correct\_pitch\_notes}. Términos: \texttt{keyRoot} 0--11; \texttt{scale} acepta ocho nombres (\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}); solo se ejecuta \texttt{mode} \texttt{snapNotes} (\texttt{regenerate}/\texttt{notesOnly} se rechazan); \texttt{tuningHz} por defecto 440; solo monofónico; primero propuesta, luego entrega. La tabla completa de parámetros está en el registro de edición de audio. El botón de tonalidad de la barra de transporte recorre 31 posiciones (incluida sin armadura); la etiqueta siempre dice «tónica mayor/menor» y sin tonalidad muestra «---». Un texto de modo eclesiástico guardado en disco se pliega a la armadura mayor padre más \texttt{is\_minor}; la identidad del modo no se guarda. La armadura solo se muestra y se refleja en el resumen de la canción; no gobierna el ajuste, el resaltado ni la transposición en el rollo. La generación con \texttt{yeban\_propose\_section} acepta 16 nombres de modo para \texttt{scale} más grafías como «C minor», normalizadas, con alias como \texttt{ionian}=\texttt{major} y \texttt{aeolian}=\texttt{natural\_minor}; conceptos en el capítulo 4 de teoría musical. La pista de acordes es una tira de demostración fija de cinco bloques Cm9/AbMaj7/Fm11/G7\#9/Cm11; la velocidad de audición es fija 96, suena por la pista seleccionada o la primera (crea una si no hay) e ignora la tonalidad del proyecto. Su visibilidad no se guarda y reabre plegada; la celda de acorde de la barra de estado siempre dice (none), sin reconocimiento en vivo. El rollo no tiene resaltado dentro de la escala, plegado a la escala ni ajuste al dibujar a una escala; el ajuste a rejilla y a escala son cosas distintas. Tres vocabularios: ocho nombres OTCP, 16 de generación y solo mayor/menor para la tonalidad del proyecto; el mismo dorian aparece como \texttt{dorian}, \texttt{dorian} y la armadura mayor padre.
 
-\subsection{Generación de batería: inicio rápido y resolución de problemas}
+\subsection{Caja de ritmos: inicio rápido y resolución de problemas}
 
 «Editar $\to$ Caja de ritmos (Drums)...» abre el diálogo de batería. La línea de pista destino del panel indica dónde aterriza el resultado: la interfaz y el TUI siempre crean una nueva pista de batería e instalan en ella el kit por defecto (se conserva el BPM del proyecto); nunca reutilizan la pista MIDI o melódica activa. Solo MCP con un \texttt{trackId} explícito aterriza en una pista existente, de modo que un clip de batería nunca se fuerza en una pista de audio ni en el bus maestro.
 
@@ -247,9 +247,9 @@ Para los acordes, el enfoque disponible es dibujar varias alturas apiladas en el
 mismo momento y verificar de oído; la generación automática de progresiones de
 acordes queda fuera del alcance de este capítulo y no se describe como disponible.
 
-\section{Inicio rápido de la máquina de tambores}
+\section{Inicio rápido de la caja de ritmos}
 
-El patrón de batería generado se edita en la rejilla de 16 pasos mediante \texttt{Editar $\to$ Rejilla de batería (Pattern)...}. Cada fila es una pista de batería (tecla GM), cada página un compás $\times$ 16 pasos; la longitud del patrón (1..=16) solo cambia la ventana de reproducción y no borra notas (acortar y alargar restaura). Véase la sección Seguenciación por pasos del capítulo de batería del manual de instrumentos.
+El patrón de batería generado se edita en la rejilla de 16 pasos mediante \texttt{Editar $\to$ Rejilla de batería (Pattern)...}. Cada fila es una pista de batería (tecla GM), cada página un compás $\times$ 16 pasos; la ``Longitud del pattern'' (1--16) solo cambia la ventana de reproducción y no borra notas (acortar y alargar restaura). Véase la sección Secuenciación por pasos del capítulo de batería del manual de instrumentos.
 
 
 
@@ -282,7 +282,7 @@ Seleccionar y arrastrar (arrastrar una nota / grupo con el teclado) & \texttt{ro
 Carril de velocidad & \texttt{roll-velocity-lane} \\
 Cuantizar y humanizar & \texttt{roll-quantize-humanize} \\
 Herramientas de escala / edición por pasos & \texttt{roll-scale-step} \\
-Generación de batería: inicio rápido y resolución de problemas & \texttt{drum-generation} \\
+Caja de ritmos: inicio rápido y resolución de problemas & \texttt{drum-generation} \\
 Corrección de tono (OTCP) & \texttt{roll-pitch-correction} \\
 \hline
 \end{tabular}

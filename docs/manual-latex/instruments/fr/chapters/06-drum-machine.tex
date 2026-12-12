@@ -186,7 +186,7 @@ Last-bar fill & Replace last bar with fill & on/off & on \\
 
 Choisir un style graines le champ oscillant avec la valeur fixe de ce style; la complexité blanche, l'intensité et les barres graines 50, 80 et 4; une graine blanche utilise la graine projet. L'échec d'analyse laisse le dialogue ouvert, écrit la raison dans la ligne d'erreur, et ne soumet rien. Générer deux fois avec le même style et les mêmes paramètres produit un contenu de clip identique octet.
 
-\screenshot{drum-gen-dialog}{La boîte de dialogue "Génération de tambour" est ouverte : liste de style à gauche, complexité/intensité/swing/bars/seed/fill sur la droite, ligne de voie cible et bouton "Générer" en bas.}
+\screenshot{drum-gen-dialog}{La boîte de dialogue « Boîte à rythmes » est ouverte : liste de style à gauche, complexité/intensité/swing/bars/seed/fill sur la droite, ligne de voie cible et bouton "Générer" en bas.}
 
 \screenshot{drum-track-device-rack}{La piste de tambour électronique générée dans le rack de l'appareil montre la boîte à rythmes de synth, la bande de canal, la réverbération et le délai optionnel; les paramètres sont en lecture seule.}
 
@@ -199,7 +199,7 @@ L'entrée est Édition $\to$ Grille de pas batterie (Pattern)... . Elle édite u
 \begin{itemize}
   \item \textbf{Une ligne = une voie de batterie (une touche GM).} Chaque ligne à gauche de la grille correspond à une voie de la phrase d'usine ; le libellé de la ligne est le nom du timbre de cette touche GM.
   \item \textbf{Une page = une mesure $\times$ 16 pas de seizième.} Chaque page comporte exactement 16 cases (\texttt{GRID\_STEPS\_PER\_BAR = 16}) ; un pas vaut 240 ticks (960 PPQ, 4/4). Le titre « mesure N / M » de la boîte de dialogue est la lecture de page.
-  \item \textbf{La longueur du motif 1..=16 ne change que la fenêtre de placement/lecture.} La raccourcir ne supprime pas les notes du pool de clips ; la rallonger restitue les pas rognés.
+  \item \textbf{La longueur du motif 1--16 ne change que la fenêtre de placement/lecture.} La raccourcir ne supprime pas les notes du pool de clips ; la rallonger restitue les pas rognés.
 \end{itemize}
 
 « Nombre de mesures (1--16, défaut 4) » dans la boîte de dialogue de génération décide \textbf{de la longueur du clip généré} ; « Longueur du motif (mesures) » ici ne décide que \textbf{de la fenêtre d'édition et de lecture}. Ce sont deux champs différents.

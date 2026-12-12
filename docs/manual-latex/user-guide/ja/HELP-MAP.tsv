@@ -32,7 +32,7 @@ chapter	section	anchor
 04	ベロシティレーン	roll-velocity-lane
 04	クオンタイズとヒューマナイズ	roll-quantize-humanize
 04	音階ツール／ステップ編集	roll-scale-step
-04	ドラム生成：クイックスタートとトラブルシューティング	drum-generation
+04	ドラムマシン生成：クイックスタートとトラブルシューティング	drum-generation
 04	音程補正 (OTCP)	roll-pitch-correction
 05	録音パネル／入力モニタリング	record-panel-input
 05	録音の落下先	record-landing

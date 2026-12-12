@@ -190,7 +190,7 @@ MCP로 클립 전체의 노트를 일괄 작업할 수 있습니다(각각 실�
 
 스케일 스냅은 음정 교정(OTCP)으로만 제공됩니다. GUI 대화상자와 MCP 도구 \texttt{yeban\_correct\_pitch}, \texttt{yeban\_correct\_pitch\_job}, \texttt{yeban\_correct\_pitch\_notes}입니다. 용어: \texttt{keyRoot} 0--11, \texttt{scale}은 8개 이름(\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}), \texttt{mode}는 \texttt{snapNotes}만 실행 가능(\texttt{regenerate}/\texttt{notesOnly} 거부), \texttt{tuningHz} 기본 440, 단성만, 제안 후 전달의 2단계. 전체 파라미터 표는 오디오 편집 등록에 있습니다. 트랜스포트 바의 프로젝트 조성 버튼은 조표 없음 포함 31칸을 순환하고, 레이블은 항상 「근음 장조/단조」, 조표 없음은 「—」로 표시됩니다. 교회 선법 텍스트를 저장하면 부모 장조 조표 + \texttt{is\_minor}로 접히며 선법 정체성은 저장되지 않습니다. 조표는 표시와 곡 개요 반영만 하며 롤 스냅·강조·이조를 구동하지 않습니다. 생성면 \texttt{yeban\_propose\_section}의 \texttt{scale}은 16개 선법 이름과 「C minor」 같은 표기를 받아 정규화하며, 별칭은 \texttt{ionian}=\texttt{major}, \texttt{aeolian}=\texttt{natural\_minor} 등이고 개념은 음악이론 4장을 참조하십시오. 코드 트랙은 고정 5블록 데모 스트립 Cm9/AbMaj7/Fm11/G7\#9/Cm11이며, 청취 벨로시티는 96 고정, 선택 트랙 또는 첫 트랙으로 재생되고(없으면 생성), 프로젝트 조성과 무관합니다. 표시 상태는 저장되지 않아 다시 열면 접힌 상태로 돌아갑니다. 상태 표시줄 코드 셀은 항상 (none)이며 실시간 인식은 없습니다. 롤에는 조성 내 강조, 조성으로 접기, 그리기의 스케일 스냅이 없으며 그리드 스냅과 스케일 스냅은 다릅니다. 세 어휘: OTCP 8개, 생성면 16개, 프로젝트 조표는 장/단조만. 같은 dorian은 \texttt{dorian}, \texttt{dorian}, 부모 장조 조표로 나타납니다.
 
-\subsection{드럼 생성: 빠른 시작과 문제 해결}
+\subsection{드럼 머신 생성: 빠른 시작과 문제 해결}
 
 「편집 $\to$ 드럼 머신 생성 (Drums)...」이 드럼 대화상자를 엽니다. 패널의 대상 트랙 표시가 착지 위치를 알려 줍니다: GUI와 TUI는 항상 새 드럼 트랙을 만들고 그 위에 기본 드럼 키트를 설치합니다(프로젝트 BPM 유지); 현재 MIDI 또는 멜로디 트랙을 재사용하지 않습니다. MCP에서 명시적으로 \texttt{trackId}를 준 경우에만 기존 트랙에 놓이므로, 드럼 클립이 오디오 트랙이나 마스터 버스에 억지로 들어가지 않습니다.
 
@@ -237,6 +237,8 @@ MCP로 클립 전체의 노트를 일괄 작업할 수 있습니다(각각 실�
 
 주의: 같은 트랙에 이미 OpenTune 외부 이펙트 바인딩이 있으면 드라이버와 이펙트는 둘 중 하나만 선택할 수 있어 중복 보정은 거부된다. 예측만 하는(\texttt{predictOnly}) 작업에는 납품할 내보내기가 없다.
 
+$\to$ 드럼 머신 생성 (Drums)...에서 대화상자가 열립니다. 스타일을 고르고 복잡도/강도/스윙/마디/시드를 설정해 편집 가능한 MIDI 드럼 패턴을 만듭니다. GUI/TUI는 항상 새 드럼 트랙을 만들고 그
+
 \section{도움말 항목 매핑}
 
 \begin{table}[htbp]
@@ -254,7 +256,7 @@ MCP로 클립 전체의 노트를 일괄 작업할 수 있습니다(각각 실�
 벨로시티 레인 & \texttt{roll-velocity-lane} \\
 퀀타이즈와 휴머나이즈 & \texttt{roll-quantize-humanize} \\
 스케일 도구 / 스텝 편집 & \texttt{roll-scale-step} \\
-드럼 생성: 빠른 시작과 문제 해결 & \texttt{drum-generation} \\
+드럼 머신 생성: 빠른 시작과 문제 해결 & \texttt{drum-generation} \\
 음정 보정 (OTCP) & \texttt{roll-pitch-correction} \\
 \hline
 \end{tabular}

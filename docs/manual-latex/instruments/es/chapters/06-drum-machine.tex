@@ -227,7 +227,7 @@ una semilla en blanco usa la semilla del proyecto. Un fallo de análisis deja el
 diálogo abierto, escribe el motivo en la línea de error y no envía nada. Generar dos
 veces con el mismo estilo y parámetros produce un contenido de clip idéntico bit a bit.
 
-\screenshot{drum-gen-dialog}{El diálogo ``Generación de batería'' está abierto: lista de estilos a la izquierda, complejidad/intensidad/swing/compases/semilla/fill a la derecha, línea de pista de destino y botón ``Generar'' abajo.}
+\screenshot{drum-gen-dialog}{El diálogo ``Caja de ritmos'' está abierto: lista de estilos a la izquierda, complejidad/intensidad/swing/compases/semilla/fill a la derecha, línea de pista de destino y botón ``Generar'' abajo.}
 
 \screenshot{drum-track-device-rack}{La pista de batería electrónica generada en el rack de dispositivos muestra la caja de ritmos de sinte, la tira de canal, la reverberación y el retardo opcional; los parámetros son de solo lectura.}
 
@@ -239,7 +239,7 @@ Las notas llevan una probabilidad de disparo \texttt{probability} (0--1): sin va
 \section{Lo que Yeban no tiene}
 
 \begin{itemize}
-  \item \textbf{Sin imitación de hardware dedicado.} La generación de batería es ``plantilla + transformación por reglas'', pero el patrón generado se edita en una rejilla de 16 pasos dedicada (ver la sección Seguenciación por pasos).
+  \item \textbf{Sin imitación de hardware dedicado.} La generación de batería es ``plantilla + transformación por reglas'', pero el patrón generado se edita en una rejilla de 16 pasos dedicada (ver la sección Secuenciación por pasos).
   \item \textbf{Sin entrada para guardar kits/estilos personalizados.} Los 26 estilos son de solo lectura de fábrica; la tarjeta de dispositivo muestra los parámetros de batería pero no puede girar la afinación del bombo ni la caída de la caja.
   \item \textbf{Sin modelado de circuito 808/909.} Las 14 voces son recetas de síntesis; ``808/909'' es una receta a nivel de parámetros, no un modelado analógico a nivel de transistor, y no hay dispersión de componentes.
   \item \textbf{Sin salidas independientes por voz, envíos por voz ni compresión paralela.} La caja de ritmos es una salida sumada (con panorama por voz), no una caja con salidas separadas.

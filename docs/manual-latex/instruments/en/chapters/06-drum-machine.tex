@@ -149,7 +149,7 @@ The Style default is not blindly the first item. On the first open, the dialog s
 
 Picking a style seeds the swing field with that style's fixed value; blank complexity, intensity, and bars seed as 50, 80, and 4; a blank seed uses the project seed. Picking a style also generates a preview loop immediately through the same generation path and replaces the previous preview draft, so styles can be compared without stacking loops; the dialog stays open for that comparison. Parse failure leaves the dialog open, writes the reason in the error line, and submits nothing. Generating twice with the same style and parameters produces byte-identical clip content.
 
-\screenshot{drum-gen-dialog}{The "Drum Generation" dialog is open: style list on the left, complexity/intensity/swing/bars/seed/fill on the right, target-track line and "Generate" button at the bottom.}
+\screenshot{drum-gen-dialog}{The "Drum Machine" dialog is open: style list on the left, complexity/intensity/swing/bars/seed/fill on the right, target-track line and "Generate" button at the bottom.}
 
 \screenshot{drum-track-device-rack}{The generated electronic drum track in the device rack shows the synth drum machine, channel strip, reverb, and optional delay. The synth drum machine's timbre parameters are read-only.}
 
@@ -162,10 +162,10 @@ The entry is Edit $\to$ Drum step grid (Pattern)... . It edits a drum clip that 
 \begin{itemize}
   \item \textbf{One row = one drum lane (one GM key).} Each row on the left of the grid is one lane of the preset phrase; the row label is the voice name of that GM key.
   \item \textbf{One page = one bar $\times$ 16 sixteenth steps.} Every page has exactly 16 cells (\texttt{GRID\_STEPS\_PER\_BAR = 16}); one step is 240 ticks (960 PPQ, 4/4). The dialog title "bar N / M" is the page readout.
-  \item \textbf{Pattern length 1..=16 only changes the placement/playback window.} Shortening it does not delete notes from the clip pool; lengthening it again restores the trimmed steps.
+  \item \textbf{Pattern length 1--16 only changes the placement/playback window.} Shortening it does not delete notes from the clip pool; lengthening it again restores the trimmed steps.
 \end{itemize}
 
-"Bars (1--16, default 4)" in the Drum Generation dialog decides \textbf{how long the generated clip is}; "Pattern length (bars)" here only decides \textbf{how long the editing and playback window is}. They are different fields.
+"Bars (1--16, default 4)" in the Drum Machine dialog decides \textbf{how long the generated clip is}; "Pattern length (bars)" here only decides \textbf{how long the editing and playback window is}. They are different fields.
 
 \paragraph{Trigger probability, MCP parameters, and note-level subdivision}
 Notes carry a trigger \texttt{probability} (0--1): unset (None) always triggers, 0 never triggers, and in-between values are decided by a deterministic hash of the project seed \texttt{project.rng\_seed} and the note identity, so every playback/export of the same project gives the same, reproducible result. There is no probability control in the interface; it can only be set via MCP when writing notes. The MCP \texttt{yeban\_generate\_drum\_pattern} parameter surface: \texttt{style} is required (26 built-in style ids); \texttt{loop} picks one of eight phrase roles (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase, default main\_a); \texttt{complexity} 0--100 (default 50), \texttt{intensity} 0--100 (default 80), \texttt{swingPermille} 500--1000 (default: the style's fixed value), \texttt{bars} 1--16 (default 4), \texttt{fill} on by default, \texttt{startTick} default 0, \texttt{trackId} defaults to a new drum track, and \texttt{autoMerge} by default only creates a proposal. The seed default has two different sources: left blank, the dialog uses the project seed, while an omitted MCP \texttt{seed} is 0. The step grid can only toggle cells; it cannot change velocity, ratchet, or tier. Note-level \texttt{ratchet} runs 1..=16 (unset equals 1) and is not the same field as the preset step-cell ratchet capped at 8; \texttt{microTimingTicks} runs $\pm$240 ticks (unset equals 0).
