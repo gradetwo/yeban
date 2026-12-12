@@ -138,6 +138,12 @@ suavizado por amostra com uma constante de tempo de 5 ms; o valor estático
 só é usado quando não há automação. Veja o capítulo de automação para
 desenho e leitura; este capítulo não o repete.
 
+\subsection{Lei de pan da drum machine e a ferramenta de alinhamento de fase}
+
+Os pans por voz da drum machine (\texttt{kick\_pan}, \texttt{snare\_pan}, \texttt{hihat\_pan}, \texttt{clap\_pan}, \texttt{tom\_pan}, \texttt{rim\_pan}, \texttt{shaker\_pan}, \texttt{cowbell\_pan}, \texttt{crash\_pan}, \texttt{ride\_pan}, \texttt{bass808\_pan}, cada um $-1$--$+1$) ficam fora do modelo de três camadas acima e \textbf{não} seguem o \texttt{audio\_config.pan\_law} do projeto: usam uma lei fixa, uma curva $\cos/\sin$ de potência constante multiplicada por $\sqrt2$, de modo que o centro é exatamente a identidade $(1,1)$ e o extremo de um lado dá $\sqrt2$ (cerca de $+3{,}01$ dB) nesse lado. Mudar a lei do projeto só move o pan da faixa de bateria inteira, não o posicionamento relativo das vozes dentro do kit; quando as duas atuam, primeiro vai a lei fixa da drum machine e depois a da faixa.
+
+O alinhamento de fase entre duas faixas é uma ferramenta MCP, \texttt{yeban\_auto\_align\_tracks}: ela correlaciona renders solo da faixa de referência \texttt{referenceTrackId} e da faixa alvo \texttt{targetTrackId}, mede o atraso \texttt{lagSamples} e, pela via de propostas, adiciona um atraso positivo à faixa que chega primeiro, invertendo a polaridade do alvo se o par estiver invertido. \texttt{maxLagMs} vale $50$ ms por padrão e não deve passar de $\pm4800$ amostras; $|\rho|<0{,}3$ informa \texttt{lowCorrelation} e não aplica nada, e fora do limite \texttt{compensationOutOfRange}; \texttt{apply} vale \texttt{true} por padrão (\texttt{false} só mede) e \texttt{autoMerge} \texttt{false} (só proposta). A entrada é só MCP; a interface não tem um botão de alinhamento de fase equivalente.
+
 \section{Largura: a escala M/S do channel strip}
 
 O Yeban não tem fader de largura por faixa nem parâmetro de faixa chamado

@@ -98,6 +98,12 @@ Tracks, auxiliary buses and the master each carry a \texttt{pan}, and all use th
 
 Pan can be written as a \texttt{TrackPan} automation lane. When automation exists, it replaces the track's static \texttt{pan}, smoothed per sample with a 5 ms time constant; the static value is used only when no automation exists. See the automation chapter for drawing and reading; this chapter does not repeat it.
 
+\subsection{Drum-machine pan law and the phase-align tool}
+
+The drum machine's per-voice pans (\texttt{kick\_pan}, \texttt{snare\_pan}, \texttt{hihat\_pan}, \texttt{clap\_pan}, \texttt{tom\_pan}, \texttt{rim\_pan}, \texttt{shaker\_pan}, \texttt{cowbell\_pan}, \texttt{crash\_pan}, \texttt{ride\_pan}, \texttt{bass808\_pan}, each $-1$--$+1$) sit outside the three-layer model above and do \textbf{not} follow the project \texttt{audio\_config.pan\_law}: they use one fixed law, a constant-power $\cos/\sin$ curve scaled by $\sqrt2$, so centre is exactly the identity $(1,1)$ and hard to one side gives $\sqrt2$ (about $+3.01$ dB) on that side. Changing the project pan law changes only the drum track's whole-track pan, not the relative placement of voices inside the kit; when both apply, the fixed drum law runs first and the track law after it.
+
+Two-track phase alignment is an MCP tool, \texttt{yeban\_auto\_align\_tracks}: it cross-correlates solo renders of the reference track \texttt{referenceTrackId} and the target track \texttt{targetTrackId}, measures the delay \texttt{lagSamples}, and through the proposal path adds a positive delay to whichever track arrives first, flipping the target's polarity when the pair is inverted. \texttt{maxLagMs} defaults to $50$ ms and must not exceed $\pm4800$ samples; $|\rho|<0.3$ reports \texttt{lowCorrelation} and applies nothing, beyond the limit it reports \texttt{compensationOutOfRange}; \texttt{apply} defaults to \texttt{true} (\texttt{false} measures only) and \texttt{autoMerge} to \texttt{false} (proposal only). The entry point is MCP only; there is no matching phase-align button in the interface.
+
 \section{Width: the channel strip's M/S scaling}
 
 Yeban has no per-track width fader and no track parameter named \texttt{width}. Real width lives in the channel-strip device as \texttt{strip\_width} (alias \texttt{channel\_width}), range $0.0$--$2.0$, default $1.0$:

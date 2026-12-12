@@ -98,6 +98,12 @@ $\texttt{pan}=0$ または非有限 $\Rightarrow (1.0,1.0)$、それ以外は \t
 
 パンは \texttt{TrackPan} オートメーションレーンとして書き込める。オートメーションがあるとき、それはトラックの静的 \texttt{pan} を置き換え、5 ms の時定数でサンプルごとに平滑化される。静的値はオートメーションがないときだけ使う。描画と読み方についてはオートメーションの章を参照し、この章では繰り返さない。
 
+\subsection{ドラムマシンのパンローと位相合わせツール}
+
+ドラムマシンの各ボイスのパン（\texttt{kick\_pan}、\texttt{snare\_pan}、\texttt{hihat\_pan}、\texttt{clap\_pan}、\texttt{tom\_pan}、\texttt{rim\_pan}、\texttt{shaker\_pan}、\texttt{cowbell\_pan}、\texttt{crash\_pan}、\texttt{ride\_pan}、\texttt{bass808\_pan}、各 $-1$--$+1$）は上記の三層モデルの外にあり、プロジェクトの \texttt{audio\_config.pan\_law} には\textbf{従いません}。固定の法則、すなわち等パワーの $\cos/\sin$ 曲線に $\sqrt2$ を掛けたものを使い、センターはちょうど恒等 $(1,1)$、片側いっぱいではその側が $\sqrt2$（約 $+3.01$ dB）になります。プロジェクトのパンローを変えても動くのはドラムトラック全体のパンだけで、キット内部の各ボイスの相対配置は変わりません。両方が効く場合は、まずドラムの固定法則、次にトラックの法則の順に適用されます。
+
+2 トラックの位相合わせは MCP ツール \texttt{yeban\_auto\_align\_tracks} です。基準トラック \texttt{referenceTrackId} と対象トラック \texttt{targetTrackId} のソロレンダリングを相互相関し、遅延 \texttt{lagSamples} を測って、提案経路で先に到着する側へ正の遅延を加え、逆相の場合は対象の極性を反転します。\texttt{maxLagMs} の既定は $50$ ms で、$\pm4800$ サンプルを超えてはいけません。$|\rho|<0.3$ では \texttt{lowCorrelation} を報告して何も適用せず、範囲外では \texttt{compensationOutOfRange} を報告します。\texttt{apply} の既定は \texttt{true}（\texttt{false} は測定のみ）、\texttt{autoMerge} の既定は \texttt{false}（提案のみ）です。入口は MCP のみで、画面に対応する位相合わせボタンはありません。
+
 \section{幅：チャンネルストリップの M/S スケーリング}
 
 Yeban にはトラックごとの幅フェーダーも、\texttt{width} という名前のトラックパラメータもない。実際の幅はチャンネルストリップデバイスの \texttt{strip\_width}（別名 \texttt{channel\_width}）、範囲 $0.0$〜$2.0$、初期値 $1.0$ にある。

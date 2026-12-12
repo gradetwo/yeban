@@ -98,6 +98,12 @@ Las pistas, los buses auxiliares y el maestro llevan cada uno un \texttt{pan}, y
 
 El panorama puede escribirse como un carril de automatización \texttt{TrackPan}. Cuando existe automatización, esta sustituye el \texttt{pan} estático de la pista, suavizado por muestra con una constante de tiempo de 5 ms; el valor estático solo se usa cuando no hay automatización. Véase el capítulo de automatización para el dibujo y la lectura; este capítulo no lo repite.
 
+\subsection{Ley de panorama de la caja de ritmos y la herramienta de alineación de fase}
+
+Los panoramas por voz de la caja de ritmos (\texttt{kick\_pan}, \texttt{snare\_pan}, \texttt{hihat\_pan}, \texttt{clap\_pan}, \texttt{tom\_pan}, \texttt{rim\_pan}, \texttt{shaker\_pan}, \texttt{cowbell\_pan}, \texttt{crash\_pan}, \texttt{ride\_pan}, \texttt{bass808\_pan}, cada uno $-1$--$+1$) quedan fuera del modelo de tres capas anterior y \textbf{no} siguen el \texttt{audio\_config.pan\_law} del proyecto: usan una ley fija, una curva $\cos/\sin$ de potencia constante multiplicada por $\sqrt2$, de modo que el centro es exactamente la identidad $(1,1)$ y el extremo de un lado da $\sqrt2$ (unos $+3{,}01$ dB) en ese lado. Cambiar la ley del proyecto solo mueve el panorama de la pista de batería completa, no la colocación relativa de las voces dentro del kit; cuando ambas actúan, primero va la ley fija de la caja y después la de la pista.
+
+La alineación de fase entre dos pistas es una herramienta MCP, \texttt{yeban\_auto\_align\_tracks}: correlaciona renderizados en solo de la pista de referencia \texttt{referenceTrackId} y la pista objetivo \texttt{targetTrackId}, mide el retardo \texttt{lagSamples} y, por la vía de propuestas, añade un retardo positivo a la pista que llega antes, invirtiendo la polaridad del objetivo si el par está invertido. \texttt{maxLagMs} vale $50$ ms por defecto y no debe superar $\pm4800$ muestras; $|\rho|<0{,}3$ informa \texttt{lowCorrelation} y no aplica nada, y fuera del límite \texttt{compensationOutOfRange}; \texttt{apply} vale \texttt{true} por defecto (\texttt{false} solo mide) y \texttt{autoMerge} \texttt{false} (solo propuesta). La entrada es solo MCP; la interfaz no tiene un botón de alineación de fase equivalente.
+
 \section{Anchura: el escalado M/S de la tira de canal}
 
 Yeban no tiene un fader de anchura por pista ni un parámetro de pista llamado \texttt{width}. La anchura real vive en el dispositivo de la tira de canal como \texttt{strip\_width} (alias \texttt{channel\_width}), rango $0,0$--$2,0$, predeterminado $1,0$:

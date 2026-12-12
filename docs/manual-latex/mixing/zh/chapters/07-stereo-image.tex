@@ -98,6 +98,12 @@ $\texttt{pan}=0$ 或非有限 $\Rightarrow (1.0,1.0)$；否则走 \texttt{pan\_g
 
 声相可以写 \texttt{TrackPan} 自动化泳道。存在自动化时，该轨的静态 \texttt{pan} 被自动化值取代，逐样本按 5 ms 时间常数平滑；没有自动化时才用静态值。声相自动化的读法与画法见自动化一章，本章不重复。
 
+\subsection{鼓机声像律与相位对齐工具}
+
+鼓机各打击件的声相（\texttt{kick\_pan}、\texttt{snare\_pan}、\texttt{hihat\_pan}、\texttt{clap\_pan}、\texttt{tom\_pan}、\texttt{rim\_pan}、\texttt{shaker\_pan}、\texttt{cowbell\_pan}、\texttt{crash\_pan}、\texttt{ride\_pan}、\texttt{bass808\_pan}，各 $-1$--$+1$）不在上面三层模型内，也\textbf{不}跟随工程的 \texttt{audio\_config.pan\_law}：它走一条固定律——等功率 $\cos/\sin$ 曲线乘 $\sqrt2$ 归一，居中恰为 $(1,1)$ 恒等，推到极侧时单侧为 $\sqrt2$（约 $+3.01$ dB）。改工程声相律只改变鼓轨整轨的轨道声相，不改变鼓机内部各打击件的相对摆位；两层叠加时先算鼓机固定律、再算轨道律。
+
+两轨相位对齐另有 MCP 工具 \texttt{yeban\_auto\_align\_tracks}：对基准轨 \texttt{referenceTrackId} 与目标轨 \texttt{targetTrackId} 的 solo 渲染做归一化互相关，测出延时 \texttt{lagSamples}，经提案路径给先到的一轨施加正延时补偿，反相时翻转目标轨极性。\texttt{maxLagMs} 缺省 $50$ ms 且折算不得超过 $\pm4800$ 采样；$|\rho|<0.3$ 报 \texttt{lowCorrelation} 不施加，超限报 \texttt{compensationOutOfRange}；\texttt{apply} 缺省 \texttt{true}（\texttt{false} 只测不写），\texttt{autoMerge} 缺省 \texttt{false}（只建提案）。入口只有 MCP，界面没有对应的相位对齐按钮。
+
 \section{宽度：通道条的 M/S 缩放}
 
 夜半没有“每轨宽度”推子，也没有一个叫 \texttt{width} 的轨道参数。真正的宽度在通道条器件里，参数名是 \texttt{strip\_width}（别名 \texttt{channel\_width}），范围 $0.0$–$2.0$，默认 $1.0$：

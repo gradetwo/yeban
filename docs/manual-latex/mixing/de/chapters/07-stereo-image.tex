@@ -98,6 +98,12 @@ Spuren, Aux-Busse und der Master tragen je ein \texttt{pan}, und alle nutzen die
 
 Pan lässt sich als Automationsspur \texttt{TrackPan} schreiben. Existiert Automation, ersetzt sie das statische \texttt{pan} der Spur, pro Sample mit einer Zeitkonstante von 5 ms geglättet; der statische Wert gilt nur, wenn keine Automation existiert. Zeichnen und Lesen steht im Automationskapitel; dieses Kapitel wiederholt es nicht.
 
+\subsection{Pan-Gesetz der Drum-Machine und das Phasenabgleich-Werkzeug}
+
+Die Pans der einzelnen Drum-Stimmen (\texttt{kick\_pan}, \texttt{snare\_pan}, \texttt{hihat\_pan}, \texttt{clap\_pan}, \texttt{tom\_pan}, \texttt{rim\_pan}, \texttt{shaker\_pan}, \texttt{cowbell\_pan}, \texttt{crash\_pan}, \texttt{ride\_pan}, \texttt{bass808\_pan}, je $-1$--$+1$) liegen außerhalb des obigen Drei-Schichten-Modells und folgen \textbf{nicht} dem \texttt{audio\_config.pan\_law} des Projekts: Sie nutzen ein festes Gesetz, eine Constant-Power-$\cos/\sin$-Kurve mal $\sqrt2$, sodass die Mitte exakt die Identität $(1,1)$ ist und hart auf eine Seite dort $\sqrt2$ (etwa $+3{,}01$ dB) ergibt. Das Projekt-Pan-Gesetz zu ändern verschiebt nur das Gesamt-Pan der Drum-Spur, nicht die relative Anordnung der Stimmen im Kit; wirken beide, läuft zuerst das feste Drum-Gesetz, danach das Spur-Gesetz.
+
+Der Phasenabgleich zweier Spuren ist ein MCP-Werkzeug, \texttt{yeban\_auto\_align\_tracks}: Es korreliert Solo-Renderings der Referenzspur \texttt{referenceTrackId} und der Zielspur \texttt{targetTrackId}, misst die Verzögerung \texttt{lagSamples} und gibt über den Vorschlags-Weg der zuerst eintreffenden Spur eine positive Verzögerung, bei Invertierung mit Polaritätswechsel der Zielspur. \texttt{maxLagMs} ist standardmäßig $50$ ms und darf $\pm4800$ Samples nicht überschreiten; $|\rho|<0{,}3$ meldet \texttt{lowCorrelation} und wendet nichts an, darüber \texttt{compensationOutOfRange}; \texttt{apply} ist standardmäßig \texttt{true} (\texttt{false} misst nur), \texttt{autoMerge} \texttt{false} (nur Vorschlag). Der Einstieg ist nur MCP; die Oberfläche hat keinen entsprechenden Phasenabgleich-Knopf.
+
 \section{Breite: die M/S-Skalierung des Kanalzugs}
 
 Yeban hat keinen Breitenfader pro Spur und keinen Spurparameter namens \texttt{width}. Echte Breite lebt im Kanalzug-Gerät als \texttt{strip\_width} (Alias \texttt{channel\_width}), Bereich $0.0$--$2.0$, Vorgabe $1.0$:
