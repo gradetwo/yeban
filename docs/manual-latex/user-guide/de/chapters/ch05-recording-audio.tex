@@ -219,6 +219,8 @@ wird mit Auslassungspunkten gekürzt, statt in den Nachbarabschnitt zu laufen. D
 scrollt horizontal mit dem Arrangement und teilt sich die Scrollposition mit Lineal und
 Raster.
 
+Der Text des Abschnittsnamens verwendet immer \texttt{Tokens.ink-1}; anders als Clip-Text wird er nicht per Kontrast zum Hintergrund abgeleitet. Der gesamte Kartenhintergrund ist die Abschnittsfarbe, eine helle Abschnittsfarbe kann den Namen also kontrastarm machen---behalten Sie das bei der Farbwahl im Blick. Neue Abschnitte sind immer farblos: von \texttt{yeban\_propose\_section} erstellte oder aus MIDI FF06 importierte Abschnitte tragen keine Farbe und zeigen alle dasselbe dunkle Blaugrau \texttt{\#2C3A63} als Rückfall; färben Sie sie danach einzeln mit \texttt{setSection}. Die Sechs-Farben-Palette färbt automatisch nur Part-Spuren, nie Abschnitte.
+
 Enthält das Projekt keinen einzigen Abschnitt, ist die Höhe der Leiste 0 und das Layout
 des Arrangements ist genau dasselbe wie ohne sie. Die Leiste ist nur eine Markierung: Sie
 ändert nichts an Wiedergabe, Aufnahme oder Einrasten, und eine Aufnahme landet weiterhin

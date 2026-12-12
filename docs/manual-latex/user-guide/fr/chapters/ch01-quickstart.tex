@@ -159,6 +159,8 @@ Une plage de boucle ne se crée que d'une façon : sélectionnez un clip et util
 
 Les sections sont créées, renommées et supprimées via les propositions MCP (yeban\_propose\_section / yeban\_edit\_notes) ; en outre, l'import MIDI transforme directement les marqueurs FF06 en sections, et la ligne de commande peut aussi écrire \texttt{setSection} / \texttt{removeSection} avec \texttt{--apply-ops}. L'interface n'offre aucune entrée directe et ne peut que fusionner une proposition depuis le tiroir des propositions. Cliquer sur une carte de section saute au début de cette section ; utilisez la règle des mesures (cliquez ou glissez), qui s'aligne sur les barres de mesure. L'entrée Aller au début de la boucle du menu Transport place la tête de lecture au début de la plage de boucle. Éteindre la boucle ne fait que basculer l'état activé ; la plage de boucle déjà définie reste dans le projet, et l'interface n'offre aucune entrée pour l'effacer.
 
+Le saut au marqueur de lecture précédent/suivant prend le premier résultat dans l'ordre de stockage des marqueurs du projet, ordre entretenu uniquement à l'ajout d'un marqueur ; si une édition manuelle ou une écriture externe laisse cet ordre mélangé, un saut peut passer un marqueur plus proche sans aucune erreur de validation. Chaque ligne de la liste des marqueurs affiche étiquette · N tick, le tick brut et non mesure:temps ; une étiquette vide s'affiche comme marqueur sans nom ; la fenêtre de liste montre au plus 8 lignes et défile au-delà.
+
 Un clip sélectionné se met en sourdine avec \texttt{Cmd/Ctrl+M} (la vue Arrangement le marque « (muet) ») ; c'est indépendant du mute/solo de piste.
 
 \subsection{Gauche : inspecteur et bibliothèque de sons}

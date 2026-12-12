@@ -108,6 +108,8 @@
 
 섹션·장면·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), 장면 색은 Session 보기의 장면 행에(\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), 마스터 색은 믹서 마스터 스트립에(\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}) 표시됩니다. 기록도 MCP로만 합니다(\texttt{setSection} / \texttt{setScene} 페이로드의 \texttt{color} 필드, \texttt{notes.rs}). 화면에서는 바꿀 수 없습니다.
 
+MCP로 섹션 색상을 쓸 때(\texttt{setSection}의 \texttt{color} 필드) 합법적인 형식은 선택적인 \texttt{\#} 뒤에 16진수 3자리 또는 6자리입니다. 빈 문자열이나 잘못된 형식은 크게 거부되고 아무것도 쓰이지 않으며, 조용히 저장됐다가 표시할 때 \texttt{\#2C3A63}으로 폴백하지 않습니다. 색상을 지우려면 \texttt{null}을 전달하세요.
+
 \subsection{클립 만들기}
 
 트랙에 클립을 만들면 타임라인에 나타난다. 내용은 트랙 유형에 따라 달라진다:

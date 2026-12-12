@@ -109,6 +109,8 @@ Creating a folder takes the current track into the new folder; moving in chooses
 
 \section{Create, Move, Copy and Split Clips}
 
+When writing a section color over MCP (the \texttt{color} field of \texttt{setSection}), the legal form is an optional \texttt{\#} plus 3 or 6 hexadecimal digits; an empty string or an illegal form is rejected loudly and nothing is written, rather than being stored silently and falling back to \texttt{\#2C3A63} at display time. Pass \texttt{null} to clear the color.
+
 \subsection{Create a clip}
 
 Once a clip is created on a track it appears on the timeline. Its content depends on

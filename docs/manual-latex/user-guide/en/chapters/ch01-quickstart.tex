@@ -156,6 +156,8 @@ A loop range is created only one way: select a clip and use Set Loop From Select
 
 Sections are created, renamed and deleted through MCP proposals (yeban\_propose\_section / yeban\_edit\_notes); in addition, MIDI import turns FF06 markers directly into sections, and the command-line \texttt{--apply-ops} can also write \texttt{setSection} / \texttt{removeSection}. The GUI has no direct entry and can only merge a proposal from the proposal drawer. Clicking a section card jumps to the start of that section. Click or drag the bar ruler to move the playhead (it snaps to bar lines). The Transport menu item Jump to loop start moves the playhead to the start of the loop range. Switching the loop off only flips the enabled state; the loop range already set stays in the project, and the GUI has no entry to clear it.
 
+Jumping to the previous/next playback marker takes the first hit in the order markers are stored in the project, and that order is maintained only when a marker is added; if hand edits or external writes leave the stored order scrambled, a jump can skip a nearer marker with no validation error. Each row of the marker list shows label · N tick, the raw tick rather than bar:beat; an empty label shows as an unnamed marker; the list popup shows at most 8 rows and scrolls beyond that.
+
 \subsection{Left: inspector and sound library}
 
 The upper-left pane is the channel inspector\index{inspector}, showing the selected track's channel

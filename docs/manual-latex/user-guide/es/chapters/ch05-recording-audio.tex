@@ -220,6 +220,8 @@ nombre que no cabe se recorta con puntos suspensivos en lugar de invadir la secc
 vecina. La banda se desplaza horizontalmente con el arreglo, compartiendo la posición de
 desplazamiento de la regla y de la rejilla.
 
+El texto del nombre de sección usa siempre \texttt{Tokens.ink-1}; a diferencia del texto de los clips, no se deriva por contraste contra el fondo. Todo el fondo de la tarjeta es el color de la sección, así que un color de sección claro puede dejar el nombre con poco contraste: tenlo en cuenta al elegir colores. Las secciones nuevas siempre carecen de color: las creadas por \texttt{yeban\_propose\_section} o importadas desde MIDI FF06 no llevan color y todas muestran el mismo gris azulado oscuro de reserva \texttt{\#2C3A63}; coloréalas después una a una con \texttt{setSection}. La paleta de seis colores solo colorea automáticamente las pistas de parte, nunca las secciones.
+
 Cuando el proyecto no tiene ninguna sección, la altura de la banda es 0 y la disposición
 del arreglo es exactamente la misma que sin ella. La banda es solo una marca: no cambia
 nada en reproducción, grabación ni ajuste, y una toma sigue cayendo según el intervalo de

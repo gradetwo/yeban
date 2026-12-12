@@ -104,6 +104,8 @@ Criar uma pasta recolhe a faixa atual na nova pasta; mover para dentro escolhe a
 
 \section{Criar, mover, copiar e dividir clips}
 
+Ao escrever uma cor de seção via MCP (o campo \texttt{color} de \texttt{setSection}), a forma legal é um \texttt{\#} opcional mais 3 ou 6 dígitos hexadecimais; uma cadeia vazia ou uma forma ilegal é rejeitada em voz alta e nada é escrito, em vez de ser guardada em silêncio e cair para \texttt{\#2C3A63} na exibição. Passe \texttt{null} para limpar a cor.
+
 \subsection{Criar um clip}
 
 Uma vez criado um clip em uma faixa, ele aparece na linha do tempo. Seu conteúdo depende

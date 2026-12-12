@@ -148,6 +148,8 @@ dans le bloc ; un nom trop long est élidé par des points de suspension au lieu
 déborder sur la section voisine. La bande défile horizontalement avec l'arrangement, en
 partageant la position de défilement de la règle et de la grille.
 
+Le texte du nom de section utilise toujours \texttt{Tokens.ink-1} ; contrairement au texte des clips, il n'est pas dérivé par contraste sur le fond. Tout le fond de la carte est la couleur de section, donc une couleur claire peut rendre le nom peu contrasté : gardez-le à l'esprit en choisissant les couleurs. Les nouvelles sections sont toujours sans couleur : celles créées par \texttt{yeban\_propose\_section} ou importées depuis un MIDI FF06 ne portent aucune couleur et affichent toutes le même bleu-gris foncé de repli \texttt{\#2C3A63} ; colorez-les ensuite une à une avec \texttt{setSection}. La palette de six couleurs ne colore automatiquement que les pistes de parties, jamais les sections.
+
 Quand le projet ne contient aucune section, la hauteur de la bande est de 0 et la mise
 en page de l'arrangement est exactement la même qu'en son absence. La bande n'est qu'un
 repère : elle ne change rien à la lecture, à l'enregistrement ni à l'aimantation, et une

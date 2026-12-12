@@ -218,6 +218,8 @@ guarda para ela, e o nome é composto em 11 pixels dentro do bloco; um nome que 
 truncado com reticências em vez de invadir a seção vizinha. A faixa rola horizontalmente
 com o arranjo, compartilhando a posição de rolagem da régua e da grade.
 
+O texto do nome da seção usa sempre \texttt{Tokens.ink-1}; ao contrário do texto dos clips, não é derivado por contraste contra o fundo. Todo o fundo do cartão é a cor da seção, então uma cor de seção clara pode deixar o nome com pouco contraste: tenha isso em mente ao escolher cores. Seções novas são sempre sem cor: as criadas por \texttt{yeban\_propose\_section} ou importadas de MIDI FF06 não carregam cor e todas mostram o mesmo azul-cinza escuro de reserva \texttt{\#2C3A63}; colore-as depois uma a uma com \texttt{setSection}. A paleta de seis cores só colore automaticamente as faixas de parte, nunca as seções.
+
 Quando o projeto não tem nenhuma seção, a altura da faixa é 0 e o layout do arranjo é
 exatamente o mesmo de quando ela não existe. A faixa é só uma marcação: não muda nada em
 reprodução, gravação ou encaixe, e uma tomada continua caindo conforme o intervalo de

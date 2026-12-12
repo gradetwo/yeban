@@ -448,6 +448,8 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
   \item \texttt{--import-logic <bundle> --save-as <out.yeban>}：Logic プロジェクトを \texttt{.yeban} として読み込みます。出力先は明示しなければなりません。配置イベントのないリージョンは仮にローテーションされ、損失表に列挙されます。正確な配置として扱わないでください。
 \end{itemize}
 
+ALS 書き出しではセクションは名前と時間だけを持つ Locator になります。セクション色は書き出されず、対応損失表の項目としてだけ現れます。セクション色が Live に残ることは期待せず、Live 側で付け直してください。
+
 これらの実験的機能を使うには、リポジトリのビルド説明に従って再ビルドしてください。3 つの非既定機能名は次のとおりです。
 \begin{itemize}
   \item \texttt{experimental-logic-export}

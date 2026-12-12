@@ -82,6 +82,8 @@
 
 \section{片段的创建、移动、复制与分割}
 
+经 MCP 写段落色（\texttt{setSection} 的 \texttt{color}）时，合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字；空串与非法写法会被响亮拒绝、整笔不写入，不会静默存下再在显示时回退 \texttt{\#2C3A63}。清除颜色传 \texttt{null}。
+
 \subsection{创建片段}
 
 在一条轨上建立片段后，它出现在时间轴上。片段的内容取决于轨道类型：MIDI 轨上

@@ -153,6 +153,8 @@ Un rango de bucle se crea de una sola manera: selecciona un clip y usa «Estable
 
 Las secciones se crean, renombran y eliminan mediante propuestas MCP (yeban\_propose\_section / yeban\_edit\_notes); además, la importación MIDI convierte los marcadores FF06 directamente en secciones, y la línea de comandos también puede escribir \texttt{setSection} / \texttt{removeSection} con \texttt{--apply-ops}. La interfaz no tiene entrada directa y solo puede combinar una propuesta desde el cajón de propuestas. Hacer clic en una tarjeta de sección salta al inicio de esa sección; use la regla de compases (haga clic o arrastre), que se ajusta a los límites de compás. La opción Ir al inicio del bucle del menú Transport lleva el cursor al inicio del rango de bucle. Apagar el bucle solo cambia el estado activado; el rango de bucle ya fijado se conserva en el proyecto y la interfaz no tiene ninguna entrada para borrarlo.
 
+El salto al marcador de reproducción anterior/siguiente toma el primer resultado en el orden en que los marcadores están guardados en el proyecto, y ese orden solo se mantiene al añadir un marcador; si ediciones manuales o escrituras externas dejan el orden guardado desordenado, un salto puede saltarse un marcador más cercano sin ningún error de validación. Cada fila de la lista de marcadores muestra etiqueta · N tick, el tick en bruto y no compás:tiempo; una etiqueta vacía se muestra como marcador sin nombre; la ventana de la lista muestra como máximo 8 filas y se desplaza más allá.
+
 Con un clip seleccionado, \texttt{Cmd/Ctrl+M} lo silencia (el arreglo lo marca con "(silenciado)"); es independiente del silencio/solo de pista.
 
 \subsection{Izquierda: inspector y biblioteca de sonidos}

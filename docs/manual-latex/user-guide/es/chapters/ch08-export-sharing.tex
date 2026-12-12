@@ -455,6 +455,8 @@ Ambas rutas son experimentales y están detrás de características de compilaci
   \item \texttt{--import-logic <bundle> --save-as <out.yeban>}: importa un proyecto de Logic como \texttt{.yeban}; el destino debe ser explícito. Las regiones sin evento de placement rotan de forma provisional y la tabla de pérdidas las enumera; no las trates como colocación exacta.
 \end{itemize}
 
+Al exportar a ALS, una sección se convierte en un Locator que solo lleva su nombre y su tiempo; el color de la sección no se exporta y aparece solo como entrada en la tabla de pérdidas de correspondencia. No esperes que los colores de sección sobrevivan en Live; vuelve a fijarlos allí.
+
 Para usar estas características experimentales, recompila como se describe en las notas de compilación del repositorio. Los tres nombres de característica no predeterminados son:
 \begin{itemize}
   \item \texttt{experimental-logic-export}

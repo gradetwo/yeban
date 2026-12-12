@@ -158,6 +158,8 @@ does not fit is elided with an ellipsis instead of spilling into the next sectio
 band scrolls horizontally with the arrangement, sharing the scroll position of the ruler
 and the grid.
 
+Section name text always uses \texttt{Tokens.ink-1}; unlike clip text it is not derived by contrast against the background. The whole card background is the section color, so a light section color can leave the name low-contrast---keep that in mind when choosing colors. New sections are always colorless: sections created by \texttt{yeban\_propose\_section} or imported from MIDI FF06 carry no color and all show the same fallback dark blue-grey \texttt{\#2C3A63}; color them one by one with \texttt{setSection} afterwards. The six-color palette auto-colors part tracks only, never sections.
+
 When the project holds no section at all, the band's height is 0 and the arrangement
 layout is exactly the same as without it. The band is only a marker: it changes nothing
 about playback, recording or snapping, and a recording still lands according to the

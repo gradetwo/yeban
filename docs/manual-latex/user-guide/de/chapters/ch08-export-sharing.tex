@@ -458,6 +458,8 @@ Beide Wege sind experimentell und liegen hinter nicht standardmäßig aktivierte
   \item \texttt{--import-logic <bundle> --save-as <out.yeban>}: importiert ein Logic-Projekt als \texttt{.yeban}; das Ziel muss explizit angegeben werden. Regionen ohne Placement-Ereignis werden provisorisch rotiert und die Verlusttabelle listet sie auf; sie nicht als exakte Platzierung betrachten.
 \end{itemize}
 
+Beim ALS-Export wird ein Abschnitt zu einem Locator, der nur Name und Zeit trägt; die Abschnittsfarbe wird nicht exportiert und erscheint nur als Eintrag in der Verlusttabelle der Zuordnung. Erwarten Sie nicht, dass Abschnittsfarben in Live erhalten bleiben; setzen Sie sie dort neu.
+
 Um diese experimentellen Features zu nutzen, neu bauen wie in den Build-Hinweisen des Repositorys beschrieben. Die drei nicht standardmäßigen Feature-Namen sind:
 \begin{itemize}
   \item \texttt{experimental-logic-export}

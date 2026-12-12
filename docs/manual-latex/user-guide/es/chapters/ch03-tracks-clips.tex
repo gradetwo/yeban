@@ -107,6 +107,8 @@ Crear una carpeta recoge la pista actual en la nueva carpeta; mover dentro elige
 
 \section{Crear, mover, copiar y dividir clips}
 
+Al escribir un color de sección por MCP (el campo \texttt{color} de \texttt{setSection}), la forma legal es un \texttt{\#} opcional más 3 o 6 dígitos hexadecimales; una cadena vacía o una forma ilegal se rechaza en voz alta y no se escribe nada, en lugar de guardarse en silencio y caer a \texttt{\#2C3A63} al mostrarse. Pasa \texttt{null} para borrar el color.
+
 \subsection{Crear un clip}
 
 Una vez creado un clip en una pista, aparece en la línea de tiempo. Su contenido

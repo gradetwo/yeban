@@ -148,6 +148,8 @@ Um intervalo de loop só se cria de uma maneira: selecione um clip e use «Defin
 
 As seções são criadas, renomeadas e excluídas por propostas MCP (yeban\_propose\_section / yeban\_edit\_notes); além disso, a importação MIDI transforma marcadores FF06 diretamente em seções, e a linha de comando também pode escrever \texttt{setSection} / \texttt{removeSection} com \texttt{--apply-ops}. A interface não tem entrada direta e só pode mesclar uma proposta na gaveta de propostas. Clicar em um cartão de seção salta para o início dessa seção; use a régua de compassos (clique ou arraste), que se ajusta às linhas de compasso. O item Ir para o início do loop no menu Transport move a cabeça de reprodução para o início do intervalo de loop. Desligar o loop apenas inverte o estado ativado; o intervalo de loop já definido permanece no projeto, e a interface não tem nenhuma entrada para apagá-lo.
 
+O salto para o marcador de reprodução anterior/seguinte pega o primeiro acerto na ordem em que os marcadores estão guardados no projeto, e essa ordem só é mantida quando um marcador é adicionado; se edições manuais ou escritas externas deixarem a ordem guardada embaralhada, um salto pode pular um marcador mais próximo sem nenhum erro de validação. Cada linha da lista de marcadores mostra rótulo · N tick, o tick bruto e não compasso:tempo; um rótulo vazio aparece como marcador sem nome; a janela da lista mostra no máximo 8 linhas e rola além disso.
+
 \subsection{Esquerda: inspetor e biblioteca de sons}
 
 O painel superior esquerdo é o inspetor de canal, mostrando o channel strip da faixa
