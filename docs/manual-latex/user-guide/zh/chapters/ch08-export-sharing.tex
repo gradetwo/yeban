@@ -29,6 +29,7 @@
   \item \textbf{导出时长}：以秒计。
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。但未显式关闭且预检真峰值高于 $-0.1$ dBFS 时会自动打开限制器重渲染（回执 \texttt{auto\_limiter\_on}），只有显式关闭才真正禁用。
   \item \textbf{导出时长}：以秒计。默认时长取工程可闻末端；可闻末端超过 1 小时（3600 秒）时静默截断到 60:00，不报错、不提示；超过一小时的作品须显式填时长或分段导出。
+  \item \textbf{导出帧数}：命令行 \texttt{--wav-frames <n>} 以帧数指定渲染长度（精确帧数，原样使用，不做秒$\times$采样率换算）；与 \texttt{--wav-seconds} 互斥（二者只给其一）。
   \item \textbf{声道}：\texttt{1}（单声道）/ \texttt{2}（立体声），默认立体声。
   \item \textbf{导出范围}：整轨混音、循环范围或选区，默认整轨混音（循环与选区仅在存在时可用）。
   \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）决定，不由该目录是否为空推断。
