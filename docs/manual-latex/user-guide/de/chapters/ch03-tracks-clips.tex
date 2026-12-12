@@ -5,7 +5,7 @@
 \chapter{Spuren und Clips}
 \label{ch:tracks-clips}
 
-\classquote{方以类聚，物以群分。}{Book of Changes, “Appended Judgments I” (《周易·系辞上》)}{„Dinge sammeln sich nach ihrer Art; Wesen teilen sich nach ihrer Gruppe." Spuren und Clips finden ihren Platz nach ihrer Art; klare Gruppierung macht das Bearbeiten geordnet.}
+\classquote{壹引其纲，万目皆张。}{Lüshi Chunqiu, "Using the People" (《吕氏春秋·用民》)}{„Zieht man am Hauptfaden des Netzes, öffnen sich alle Maschen." Benennen Sie Spuren und Clips nach ihrer Funktion; ist die Hauptgruppierung klar, hat jede Bearbeitung ihren Platz.}
 
 
 
@@ -75,7 +75,7 @@ Zum Ändern nutzen Sie MCP \texttt{setTrackColor} (\texttt{null} löscht und fä
 
 Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form in \texttt{ops[]} von \texttt{yeban\_edit\_notes}, deren \texttt{kind} \texttt{setTrackColor} ist (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} ist Pflicht, \texttt{null} löscht sie und stellt die Themenfarbe wieder her. Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.
 
-Der Spurkopf zeigt keinen Typ-Farbstreifen und kein \texttt{MIDI}- / \texttt{AUD}- / \texttt{AUX}-Badge: Der Spurztyp wird am Inhalt der Spur und am Eintrag des Menüs für neue Spuren unterschieden. Ein eigenes Icon-Glyph gibt es nicht.
+Der Spurkopf zeigt keinen Typ-Farbstreifen und kein \texttt{MIDI}- / \texttt{AUD}- / \texttt{AUX}-Badge: Der Spurtyp wird am Inhalt der Spur und am Eintrag des Menüs für neue Spuren unterschieden. Ein eigenes Icon-Glyph gibt es nicht.
 
 Abschnitts-, Szenen- und Master-Felder folgen derselben Regel (nur Anzeige, gleiche Farbsyntax): Das Abschnittsfeld sitzt auf dem Abschnittsbalken der Arrangement-Ansicht (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), das Szenenfeld auf der Szenenzeile der Session-Ansicht (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), das Master-Feld am Master-Streifen des Mixers (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Auch sie werden nur über MCP geschrieben (\texttt{color}-Feld der \texttt{setSection}- / \texttt{setScene}-Ladung, \texttt{notes.rs}); die Oberfläche kann sie nicht ändern.
 
