@@ -113,6 +113,34 @@ El orden de inserción del render sin conexión o de la canción completa es:
 
 El motor en tiempo real actual y el renderizador sin conexión comparten la misma proyección de inserciones (tira de canal, puerta de ruido, modelado de transitorios, saturación de cinta, bit crusher, recortador suave, filtro peine, modulación Chorus/Flanger/Vibrato, reverberación/convolución/retardo, retardo de muestras, fuente de ruido y limitador), de modo que estas etapas integradas de coloración y modulación se mantienen alineadas entre la monitorización en directo y la exportación sin conexión; ten en cuenta únicamente que el rack de dispositivos todavía no expone mandos gráficos dedicados para cada etapa, por lo que varias familias de parámetros se escriben mediante los datos del proyecto o MCP.
 
+\section{Chorus y flanger: parámetros del retardo modulado}
+
+Chorus y flanger son un mismo dispositivo de retardo modulado en dos ajustes, y comparten los mismos seis parámetros. Los nombres canónicos llevan el prefijo de familia, de \texttt{chorus\_rate\_hz} a \texttt{chorus\_stereo\_phase} y de \texttt{flanger\_rate\_hz} a \texttt{flanger\_stereo\_phase}; la tabla enumera los sufijos compartidos. El chorus parte de un retardo base largo sin feedback y el flanger de un retardo base muy corto con feedback fuerte, por eso el mismo dispositivo suena a anchura en un ajuste y a peine barrido en el otro.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+Sufijo & Significado & Rango & Chorus & Flanger \\
+\hline
+\texttt{rate\_hz} & Velocidad del LFO & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & Profundidad de modulación (recorrido del retardo) & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & Retardo base & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & Feedback; un valor negativo invierte la señal wet recirculada & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & Balance dry/wet; 0 = solo dry, 1 = solo wet & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & Desfase del LFO derecho, en ciclos & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{Contrato de parámetros chorus/flanger (sufijos compartidos, valores por familia)}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{Semántica de escritura.} Cada sufijo acepta también un alias corto tras el prefijo: \texttt{rate}, \texttt{depth}, \texttt{delay}, \texttt{fb}, \texttt{wet} y \texttt{phase} (\texttt{chorus\_fb} y \texttt{flanger\_wet} son válidos), y los nombres no distinguen mayúsculas. Los valores son absolutos, en las unidades nativas de la tabla; los valores fuera de rango se limitan al rango y un valor no finito cae al mínimo del rango. El primer parámetro de modulación reconocido en un dispositivo fija su familia, y los valores por defecto de esa familia completan todo parámetro no escrito; los parámetros de otra familia en el mismo dispositivo (incluido \texttt{vibrato\_*}) se ignoran: un dispositivo es una familia, así que para chorus y flanger juntos use dispositivos separados. Con \texttt{mix} = 0 el dispositivo está inactivo: no avanza ni su línea de retardo ni su LFO, y la señal dry pasa sin cambios.
+
+\textbf{LFO y fase.} El LFO es solo senoidal; no hay selector de forma de onda. El retardo de lectura instantáneo es \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$, limitado a al menos una muestra, así que una profundidad mayor que el retardo base (el valor por defecto del flanger) pasa parte de cada ciclo pegada a ese mínimo. Un \texttt{feedback} positivo refuerza los picos del peine, mientras que el feedback negativo invierte la señal wet recirculada e intercambia picos y valles. El valor por defecto de \texttt{stereo\_phase} difiere por familia: el chorus usa 0.5 ciclos, con el LFO derecho medio ciclo contra el izquierdo para dar anchura, y el flanger usa 0, barriendo ambos canales a la par para que el peine se mantenga coherente; un ciclo completo (1) vuelve al punto de partida de 0.
+
 \section{Saturación de cinta}
 
 La saturación de cinta es la principal inserción de coloración de estilo analógico de Yeban (trabajando junto al recortador suave posterior). Es un dispositivo de nivel de cadena: solo se construye cuando \texttt{tape\_drive > 0} y \texttt{tape\_mix > 0}; si alguno de los dos es cero, no se construye, y no hay un interruptor independiente de activación.

@@ -113,6 +113,34 @@
 
 현재 실시간 엔진과 오프라인 렌더러는 동일한 인서트 투영(채널 스트립, 노이즈 게이트, 트랜지언트 셰이퍼, 테이프 새츄레이션, 비트 크러셔, 소프트 클리퍼, 콤 필터, 코러스/플랜저/비브라토 모듈레이션, 리버브/컨볼루션/딜레이, 샘플 딜레이, 노이즈 소스, 리미터)을 공유하므로, 이 내장 컬러레이션 및 모듈레이션 스테이지들은 라이브 모니터링과 오프라인 익스포트 사이에서 일관되게 유지된다. 다만 디바이스 랙이 아직 모든 스테이지의 전용 GUI 노브를 노출하지는 않으므로, 여러 파라미터 계열은 프로젝트 데이터나 MCP를 통해 기록한다.
 
+\section{코러스와 플랜저: 변조 딜레이 파라미터}
+
+코러스와 플랜저는 같은 변조 딜레이 디바이스의 두 가지 튜닝이며, 같은 여섯 가지 파라미터를 공유합니다. 정식 이름에는 패밀리 접두사가 붙어 \texttt{chorus\_rate\_hz}부터 \texttt{chorus\_stereo\_phase}까지, \texttt{flanger\_rate\_hz}부터 \texttt{flanger\_stereo\_phase}까지입니다. 표에는 공통 접미사를 나열했습니다. 코러스의 기본값은 긴 기준 딜레이에 피드백이 없고, 플랜저는 매우 짧은 기준 딜레이에 강한 피드백이라, 같은 디바이스가 한쪽에서는 너비로, 다른 쪽에서는 스윕하는 콤으로 들립니다.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+접미사 & 의미 & 범위 & 코러스 & 플랜저 \\
+\hline
+\texttt{rate\_hz} & LFO 속도 & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & 변조 깊이(딜레이 스윙) & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & 기준 딜레이 & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & 피드백 양; 음수는 재순환되는 wet 신호를 반전 & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & dry/wet 밸런스; 0 = dry만, 1 = wet만 & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & 오른쪽 채널 LFO 위상 오프셋(주기 단위) & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{코러스/플랜저 파라미터 계약(공통 접미사, 패밀리별 기본값)}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{쓰기 의미.} 각 접미사는 접두사 뒤에 짧은 별칭도 받습니다: \texttt{rate}, \texttt{depth}, \texttt{delay}, \texttt{fb}, \texttt{wet}, \texttt{phase}(즉 \texttt{chorus\_fb}, \texttt{flanger\_wet}가 유효)이며, 이름은 대소문자를 구분하지 않습니다. 값은 표의 기본 단위의 절대값이고, 범위를 벗어난 값은 범위로 클램프되며, 유한하지 않은 값은 범위 하한으로 떨어집니다. 디바이스에서 처음 인식된 변조 파라미터가 패밀리를 정하고, 쓰지 않은 파라미터는 그 패밀리의 기본값으로 채워집니다. 같은 디바이스의 다른 패밀리 파라미터(\texttt{vibrato\_*} 포함)는 무시되므로 디바이스 하나는 패밀리 하나입니다. 코러스와 플랜저를 함께 쓰려면 별도 디바이스를 사용하세요. \texttt{mix} = 0이면 디바이스는 비활성 상태로, 딜레이 라인과 LFO가 전혀 전진하지 않고 dry 신호가 그대로 통과합니다.
+
+\textbf{LFO와 위상 동작.} LFO는 사인파뿐이며 파형 선택 기능은 없습니다. 순간 읽기 딜레이는 \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$이며 최소 1샘플로 클램프되므로, 깊이가 기준 딜레이보다 크면(플랜저 기본값이 그렇습니다) 각 주기의 일부가 그 최소값에 붙어 있습니다. 양의 \texttt{feedback}은 콤 피크를 강화하고, 음의 피드백은 재순환되는 wet 신호를 반전시켜 피크와 노치를 바꿉니다. \texttt{stereo\_phase} 기본값은 패밀리마다 다릅니다: 코러스는 0.5주기로 오른쪽 LFO가 왼쪽과 반주기 어긋나 너비를 만들고, 플랜저는 0으로 두 채널이 함께 스윕해 콤이 일관되게 유지됩니다. 한 주기 전체(1)는 0의 시작점으로 돌아옵니다.
+
 \section{테이프 새츄레이션}
 
 테이프 새츄레이션은 Yeban의 대표적인 아날로그 성향 컬러레이션 인서트다(하단의 소프트 클리퍼와 함께 동작). 체인 레벨 디바이스이다. \texttt{tape\_drive > 0}이고 \texttt{tape\_mix > 0}일 때만 빌드되며, 어느 하나라도 0이면 빌드되지 않고, 별도의 활성화 스위치도 없다.

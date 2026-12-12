@@ -113,6 +113,34 @@ L'ordre d'insertion de rendu hors ligne / morceau entier est :
 
 Le moteur temps réel et le moteur de rendu hors ligne partagent désormais la même projection d'inserts (tranche de canal, porte de bruit, façonnage des transitoires, saturation de bande, broyeur de bits, écrêteur doux\index{écrêteur doux (soft clipper)}, filtre en peigne, modulation Chorus/Flanger/Vibrato, réverbération/convolution/délai, délai d'échantillonnage, source de bruit et limiteur), de sorte que ces étages intégrés de coloration et de modulation restent alignés entre l'écoute en direct et l'export hors ligne ; notez simplement que le rack d'appareils n'expose pas encore de boutons GUI dédiés pour chaque étage, si bien que plusieurs familles de paramètres s'écrivent via les données du projet ou MCP.
 
+\section{Chorus et flanger : paramètres du délai modulé}
+
+Chorus et flanger sont un même appareil de délai modulé en deux réglages, partageant les mêmes six paramètres. Les noms canoniques portent le préfixe de famille, de \texttt{chorus\_rate\_hz} à \texttt{chorus\_stereo\_phase} et de \texttt{flanger\_rate\_hz} à \texttt{flanger\_stereo\_phase} ; le tableau liste les suffixes partagés. Le chorus part d'un délai de base long sans feedback, le flanger d'un délai de base très court avec un fort feedback : le même appareil donne donc de la largeur dans un réglage et un peigne balayant dans l'autre.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+Suffixe & Signification & Plage & Chorus & Flanger \\
+\hline
+\texttt{rate\_hz} & Vitesse du LFO & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & Profondeur de modulation (excursion du délai) & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & Délai de base & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & Feedback ; une valeur négative inverse le signal wet réinjecté & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & Balance dry/wet ; 0 = dry seul, 1 = wet seul & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & Décalage de phase du LFO droit, en cycles & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{Contrat des paramètres chorus/flanger (suffixes partagés, défauts par famille)}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{Sémantique d'écriture.} Chaque suffixe accepte aussi un alias court après le préfixe : \texttt{rate}, \texttt{depth}, \texttt{delay}, \texttt{fb}, \texttt{wet} et \texttt{phase} (\texttt{chorus\_fb} et \texttt{flanger\_wet} sont donc valides), et les noms sont insensibles à la casse. Les valeurs sont absolues, dans les unités natives du tableau ; les valeurs hors plage sont écrêtées à la plage, et une valeur non finie retombe au minimum de la plage. Le premier paramètre de modulation reconnu sur un appareil fixe sa famille, et les défauts de cette famille remplissent tout paramètre non écrit ; les paramètres d'une autre famille sur le même appareil (y compris \texttt{vibrato\_*}) sont ignorés : un appareil égale une famille, utilisez des appareils séparés pour cumuler chorus et flanger. À \texttt{mix} = 0, l'appareil est inactif : il n'avance ni sa ligne de délai ni son LFO, et le signal dry passe inchangé.
+
+\textbf{LFO et phase.} Le LFO est sinusoïdal uniquement ; il n'y a pas de sélecteur de forme d'onde. Le délai de lecture instantané vaut \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$, borné à au moins un échantillon : une profondeur supérieure au délai de base (le défaut du flanger) reste donc collée à ce minimum une partie de chaque cycle. Un \texttt{feedback} positif renforce les pics du peigne, tandis qu'un feedback négatif inverse le wet réinjecté et échange pics et creux. Le défaut de \texttt{stereo\_phase} diffère selon la famille : 0.5 cycle pour le chorus, le LFO droit étant opposé d'un demi-cycle au gauche pour la largeur, et 0 pour le flanger, les deux canaux balayant ensemble pour garder le peigne cohérent ; un cycle complet (1) revient au point de départ de 0.
+
 \section{Saturation de bande}
 
 La saturation de bande est le principal insert de coloration analogique de Yeban (en complément de l'écrêteur doux en aval). C'est un dispositif de niveau chaîne : il n'est construit que lorsque \texttt{tape\_drive > 0} et \texttt{tape\_mix > 0} ; si l'un ou l'autre vaut zéro, il n'est pas construit et il n'y a pas de commutateur d'activation séparé.

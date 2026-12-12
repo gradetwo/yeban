@@ -113,6 +113,34 @@
 
 当前版本的实时引擎与离线渲染器共用同一套插入投影（包括通道条、噪声门、瞬态塑形、磁带饱和、比特碾碎、软削波、梳状滤波、调制族 Chorus/Flanger/Vibrato、混响/卷积/延迟、采样延迟、噪声源与限制器），因此这批内置染色与调制器件在实时监听与离线导出里保持一致；只需留意设备机架目前没有为所有内置器件提供独立旋钮，部分参数需经工程或 MCP 写入。
 
+\section{合唱与镶边：调制延迟参数}
+
+合唱与镶边是同一件调制延迟器件的两种调校，共用六项参数。规范名带族前缀，从 \texttt{chorus\_rate\_hz} 到 \texttt{chorus\_stereo\_phase}、从 \texttt{flanger\_rate\_hz} 到 \texttt{flanger\_stereo\_phase}；下表列共用的后缀。合唱默认基延迟较长、无反馈，镶边默认基延迟极短、反馈较强，所以同一器件一种调校听起来是宽度，另一种是扫动的梳状峰谷。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+后缀 & 含义 & 范围 & 合唱 & 镶边 \\
+\hline
+\texttt{rate\_hz} & LFO 速率 & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & 调制深度（延迟摆幅） & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & 基延迟 & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & 反馈量；负值使回灌的湿信号反相 & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & 干湿比；0 = 纯干，1 = 纯湿 & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & 右声道 LFO 相位偏移（周期数） & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{合唱/镶边参数契约（共用后缀、按族默认值）}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{写入语义。}每个后缀在前缀后也接受短别名：\texttt{rate}、\texttt{depth}、\texttt{delay}、\texttt{fb}、\texttt{wet}、\texttt{phase}（即 \texttt{chorus\_fb}、\texttt{flanger\_wet} 合法），且名称大小写不敏感。写入的是绝对值，单位即表中原生单位；越界值钳到范围边界，非有限值回落到范围下限。一件器件上第一个被识别的调制参数决定其族，未写的参数由该族默认值补齐；同一器件上另一族的参数（包括 \texttt{vibrato\_*}）会被忽略，所以一件器件只属于一族——合唱与镶边同用请挂两件器件。\texttt{mix} = 0 时器件不活跃：延迟线与 LFO 完全不推进，干信号原样通过。
+
+\textbf{LFO 与相位行为。}LFO 只有正弦一种波形，没有波形选择。瞬时读延迟为 \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$，下限钳到一个采样，所以深度大于基延迟时（镶边默认值即如此）每个周期有一段贴在该下限上。正 \texttt{feedback} 强化梳状峰，负反馈使回灌的湿信号反相，峰与谷互换。\texttt{stereo\_phase} 的默认值按族不同：合唱为 0.5 周期，右声道 LFO 与左声道差半个周期以获得宽度；镶边为 0，两声道同步扫动、梳状结构保持一致；1 即整周期，回到 0 的位置。
+
 \section{磁带饱和}
 
 磁带饱和是夜半主力内置模拟染色器件（与后级软削波器分工配合）。它是链级器件：\texttt{tape\_drive > 0} 且 \texttt{tape\_mix > 0} 才建；任一为 0 就不建，没有单独的 enabled 开关。

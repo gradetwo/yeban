@@ -113,6 +113,34 @@
 
 現行のリアルタイムエンジンとオフラインレンダラーは同じインサート投影（チャンネルストリップ、ノイズゲート、トランジェントシェイパー、テープサチュレーション、ビットクラッシャー、ソフトクリッパー、コムフィルター、コーラス／フランジャー／ビブラート変調、リバーブ／コンボリューション／ディレイ、サンプルディレイ、ノイズ源、リミッター）を共有しているため、これら内蔵の音色付け・モジュレーション段はライブモニタリングとオフライン書き出しの間で一致する。ただしデバイスラックはまだすべての段に専用 GUI ノブを公開していないため、いくつかのパラメータ群はプロジェクトデータまたは MCP 経由で書き込む点に留意すること。
 
+\section{コーラスとフランジャー：変調ディレイのパラメータ}
+
+コーラスとフランジャーは、同じ変調ディレイ・デバイスの2つの調整であり、同じ6つのパラメータを共有します。正式名にはファミリー接頭辞が付き、\texttt{chorus\_rate\_hz} から \texttt{chorus\_stereo\_phase}、\texttt{flanger\_rate\_hz} から \texttt{flanger\_stereo\_phase} までです。表には共通の接尾辞を示します。コーラスの初期値は長めの基準ディレイでフィードバックなし、フランジャーは非常に短い基準ディレイで強いフィードバックです。そのため同じデバイスでも、一方は広がり、他方は掃引するコームとして聞こえます。
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+接尾辞 & 意味 & 範囲 & コーラス & フランジャー \\
+\hline
+\texttt{rate\_hz} & LFO レート & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & 変調の深さ（ディレイの振れ幅） & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & 基準ディレイ & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & フィードバック量；負値は再循環する wet 信号を反転 & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & dry/wet バランス；0 = dry のみ、1 = wet のみ & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & 右チャンネル LFO の位相オフセット（周期単位） & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{コーラス／フランジャーのパラメータ契約（共通接尾辞、ファミリー別初期値）}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{書き込みの意味。}各接尾辞は接頭辞の後に短い別名も受け付けます：\texttt{rate}、\texttt{depth}、\texttt{delay}、\texttt{fb}、\texttt{wet}、\texttt{phase}（つまり \texttt{chorus\_fb} や \texttt{flanger\_wet} が有効）。名前の大文字・小文字は区別しません。値は表のネイティブ単位の絶対値で、範囲外は範囲内にクランプされ、有限でない値は範囲の下限に落ちます。デバイスで最初に認識された変調パラメータがそのファミリーを決め、書かれていないパラメータはそのファミリーの初期値で補われます。同じデバイス上の別ファミリーのパラメータ（\texttt{vibrato\_*} を含む）は無視されます。1デバイスは1ファミリーなので、コーラスとフランジャーを併用する場合は別々のデバイスを使ってください。\texttt{mix} = 0 ではデバイスは非アクティブで、ディレイラインも LFO も一切進まず、dry 信号がそのまま通過します。
+
+\textbf{LFO と位相の挙動。}LFO は正弦波のみで、波形セレクタはありません。瞬時の読み出しディレイは \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$ で、最小1サンプルにクランプされます。そのため深さが基準ディレイより大きい場合（フランジャーの初期値がこれに当たります）は、各周期の一部がその最小値に張り付きます。正の \texttt{feedback} はコームのピークを強め、負のフィードバックは再循環する wet 信号を反転してピークとノッチを入れ替えます。\texttt{stereo\_phase} の初期値はファミリーで異なります：コーラスは 0.5 周期で、右 LFO が左に対して半周期ずれて広がりを作り、フランジャーは 0 で両チャンネルが同調して掃引し、コームの一貫性を保ちます。1周期（1）は 0 の開始点に戻ります。
+
 \section{テープサチュレーション}
 
 テープサチュレーションは Yeban の主要なアナログ風音色付けインサートである（後段のソフトクリッパーと併用する）。チェーン段のデバイスであり、\texttt{tape\_drive > 0} かつ \texttt{tape\_mix > 0} のときだけ構築される。どちらかがゼロなら構築されず、独立した有効化スイッチはない。

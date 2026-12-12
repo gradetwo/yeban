@@ -114,6 +114,34 @@ Die Insert-Reihenfolge des Offline-/Ganzsong-Renderings ist:
 
 Die aktuelle Echtzeit-Engine und der Offline-Renderer teilen sich dieselbe Insert-Projektion (Channel Strip, Noise Gate, Transient Shaper, Tape-Sättigung, Bit Crusher, Soft Clipper, Kammfilter, Chorus-/Flanger-/Vibrato-Modulation, Reverb/Convolution/Delay, Sample Delay, Rauschquelle und Limiter), sodass diese eingebauten Kolorierungs- und Modulationsstufen zwischen Live-Monitoring und Offline-Export übereinstimmen; zu beachten ist lediglich, dass das Geräterack noch nicht für jede Stufe eigene GUI-Regler anbietet, sodass mehrere Parameterfamilien über Projektdaten oder MCP geschrieben werden.
 
+\section{Chorus und Flanger: Parameter der modulierten Verzögerung}
+
+Chorus und Flanger sind ein Gerät für modulierte Verzögerung in zwei Abstimmungen und teilen dieselben sechs Parameter. Die kanonischen Namen tragen das Familienpräfix, von \texttt{chorus\_rate\_hz} bis \texttt{chorus\_stereo\_phase} und von \texttt{flanger\_rate\_hz} bis \texttt{flanger\_stereo\_phase}; die Tabelle listet die gemeinsamen Suffixe. Chorus startet mit längerer Basisverzögerung ohne Feedback, Flanger mit sehr kurzer Basisverzögerung und starkem Feedback --- dasselbe Gerät klingt daher einmal nach Breite und einmal nach einem durchlaufenden Kammfilter.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+Suffix & Bedeutung & Bereich & Chorus & Flanger \\
+\hline
+\texttt{rate\_hz} & LFO-Rate & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & Modulationstiefe (Verzögerungshub) & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & Basisverzögerung & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & Feedback; negativ invertiert das rückgeführte Wet-Signal & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & Dry/Wet-Verhältnis; 0 = nur dry, 1 = nur wet & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & Phasenversatz des rechten LFO, in Zyklen & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{Parametervertrag Chorus/Flanger (gemeinsame Suffixe, Standardwerte je Familie)}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{Schreibsemantik.} Jedes Suffix akzeptiert nach dem Präfix auch ein Kurzalias: \texttt{rate}, \texttt{depth}, \texttt{delay}, \texttt{fb}, \texttt{wet} und \texttt{phase} (\texttt{chorus\_fb} und \texttt{flanger\_wet} sind also gültig), und Namen sind nicht case-sensitiv. Werte sind absolut, in den nativen Einheiten der Tabelle; Werte außerhalb des Bereichs werden auf den Bereich begrenzt, ein nicht endlicher Wert fällt auf das Bereichsminimum zurück. Der erste erkannte Modulationsparameter eines Geräts legt seine Familie fest, und die Standardwerte dieser Familie füllen jeden ungeschriebenen Parameter; Parameter einer anderen Familie am selben Gerät (einschließlich \texttt{vibrato\_*}) werden ignoriert --- ein Gerät ist eine Familie, für Chorus und Flanger zusammen also getrennte Geräte verwenden. Bei \texttt{mix} = 0 ist das Gerät inaktiv: Es rückt weder Verzögerungslinie noch LFO vor, und das Dry-Signal geht unverändert durch.
+
+\textbf{LFO und Phase.} Der LFO ist nur ein Sinus; es gibt keine Wellenformauswahl. Die momentane Leseverzögerung beträgt \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$, nach unten auf mindestens ein Sample begrenzt; eine Tiefe größer als die Basisverzögerung (der Flanger-Standard) klebt daher einen Teil jedes Zyklus an diesem Minimum. Positives \texttt{feedback} verstärkt die Kammspitzen, negatives Feedback invertiert das rückgeführte Wet-Signal und tauscht Spitzen und Kerben. Der Standard von \texttt{stereo\_phase} unterscheidet sich je Familie: Chorus nutzt 0.5 Zyklen, der rechte LFO steht für Breite einen halben Zyklus gegen den linken, Flanger nutzt 0 und fährt beide Kanäle im Gleichschritt, damit der Kamm kohärent bleibt; ein voller Zyklus (1) landet wieder am Ausgangspunkt von 0.
+
 \section{Tape-Sättigung}
 
 Tape-Sättigung ist Yebans primäres analog geprägtes Kolorierungs-Insert (im Zusammenspiel mit dem nachgeschalteten Soft Clipper). Es ist ein Gerät auf Kettenebene: Es wird nur gebaut, wenn \texttt{tape\_drive > 0} und \texttt{tape\_mix > 0}; ist eines davon null, wird es nicht gebaut, und es gibt keinen separaten Einschalter.

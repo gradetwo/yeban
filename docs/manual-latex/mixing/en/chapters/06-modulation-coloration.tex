@@ -113,6 +113,34 @@ The offline/full-song render insert order is:
 
 The current real-time engine and offline renderer share the same insert projection (channel strip, noise gate, transient shaper, tape saturation, bit crusher, soft clipper, comb filter, Chorus/Flanger/Vibrato modulation, reverb/convolution/delay, sample delay, noise source, and limiter), so these built-in coloration and modulation stages stay aligned between live monitoring and offline export; note only that the device rack does not yet expose dedicated GUI knobs for every stage, so several parameter families are written via project data or MCP.
 
+\section{Chorus and flanger: modulated-delay parameters}
+
+Chorus and flanger are one modulated-delay device in two tunings, sharing the same six parameters. The canonical names carry the family prefix, \texttt{chorus\_rate\_hz} through \texttt{chorus\_stereo\_phase} and \texttt{flanger\_rate\_hz} through \texttt{flanger\_stereo\_phase}; the table lists the shared suffixes. Chorus defaults to a longer base delay with no feedback, flanger to a very short base delay with strong feedback, which is why the same device reads as width in one tuning and as a sweeping comb in the other.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+Suffix & Meaning & Range & Chorus & Flanger \\
+\hline
+\texttt{rate\_hz} & LFO rate & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & Modulation depth (delay swing) & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & Base delay & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & Feedback amount; negative inverts the recirculated wet signal & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & Dry/wet balance; 0 = dry only, 1 = wet only & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & Right-channel LFO phase offset, in cycles & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{Chorus/flanger parameter contract (shared suffixes, per-family defaults)}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{Write semantics.} Each suffix also accepts a short alias after the prefix: \texttt{rate}, \texttt{depth}, \texttt{delay}, \texttt{fb}, \texttt{wet}, and \texttt{phase} (so \texttt{chorus\_fb} and \texttt{flanger\_wet} are valid), and names are case-insensitive. Values are absolute, in the native units of the table; out-of-range values are clamped to the range, and a non-finite value falls back to the range minimum. The first recognised modulation parameter on a device fixes its family, and that family's defaults fill every parameter left unwritten; parameters of another family on the same device (including \texttt{vibrato\_*}) are ignored, so one device is one family --- use separate devices for chorus and flanger together. At \texttt{mix} = 0 the device is inactive: it does not advance its delay line or LFO at all, and the dry signal passes unchanged.
+
+\textbf{LFO and phase behaviour.} The LFO is a sine wave only; there is no waveform selector. The instantaneous read delay is \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$, clamped to at least one sample, so a depth larger than the base delay (the flanger default) spends part of each cycle pinned at that minimum. Positive \texttt{feedback} reinforces the comb peaks, while negative feedback inverts the recirculated wet signal and swaps peaks and notches. The \texttt{stereo\_phase} default differs by family: chorus uses 0.5 cycle, putting the right LFO half a cycle against the left for width, while flanger uses 0, sweeping both channels in step so the comb stays coherent; a full cycle (1) lands back where 0 started.
+
 \section{Tape saturation}
 
 Tape saturation is Yeban's primary analog-style coloration insert (working alongside the downstream soft clipper). It is a chain-level device: it is built only when \texttt{tape\_drive > 0} and \texttt{tape\_mix > 0}; if either is zero, it is not built, and there is no separate enabled switch.

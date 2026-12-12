@@ -117,6 +117,34 @@ A ordem de inserts da renderização offline/da música inteira é:
 
 O motor em tempo real atual e o renderizador offline compartilham a mesma projeção de inserts (channel strip, noise gate, modelador de transientes, saturação de fita, bit crusher, soft clipper\index{soft clipper}, filtro pente, modulação Chorus/Flanger/Vibrato, reverb/convolução/delay, delay de sample, fonte de ruído e limitador), de modo que esses estágios embutidos de coloração e modulação permanecem alinhados entre a monitoração ao vivo e a exportação offline; observe apenas que o rack de dispositivos ainda não expõe botões dedicados na GUI para todos os estágios, portanto várias famílias de parâmetros são escritas pelos dados do projeto ou via MCP.
 
+\section{Chorus e flanger: parâmetros do delay modulado}
+
+Chorus e flanger são um mesmo dispositivo de delay modulado em dois ajustes, compartilhando os mesmos seis parâmetros. Os nomes canônicos levam o prefixo da família, de \texttt{chorus\_rate\_hz} a \texttt{chorus\_stereo\_phase} e de \texttt{flanger\_rate\_hz} a \texttt{flanger\_stereo\_phase}; a tabela lista os sufixos compartilhados. O chorus parte de um delay base longo sem feedback e o flanger de um delay base muito curto com feedback forte, por isso o mesmo dispositivo soa como largura em um ajuste e como pente varrido no outro.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}@{}}
+\hline
+Sufixo & Significado & Faixa & Chorus & Flanger \\
+\hline
+\texttt{rate\_hz} & Velocidade do LFO & 0--20 Hz & 0.5 & 0.3 \\
+\texttt{depth\_ms} & Profundidade de modulação (excursão do delay) & 0--10 ms & 8 & 4 \\
+\texttt{delay\_ms} & Delay base & 0--30 ms & 15 & 1 \\
+\texttt{feedback} & Feedback; valor negativo inverte o sinal wet recirculado & $-0.9$--$0.9$ & 0 & 0.4 \\
+\texttt{mix} & Balanço dry/wet; 0 = só dry, 1 = só wet & 0--1 & 0.4 & 0.5 \\
+\texttt{stereo\_phase} & Deslocamento de fase do LFO direito, em ciclos & 0--1 & 0.5 & 0 \\
+\hline
+\end{tabular}
+\caption{Contrato de parâmetros chorus/flanger (sufixos compartilhados, padrões por família)}
+\label{tab:chorus-flanger-params}
+\end{table}
+
+\textbf{Semântica de escrita.} Cada sufixo também aceita um alias curto após o prefixo: \texttt{rate}, \texttt{depth}, \texttt{delay}, \texttt{fb}, \texttt{wet} e \texttt{phase} (\texttt{chorus\_fb} e \texttt{flanger\_wet} são válidos), e os nomes não distinguem maiúsculas. Os valores são absolutos, nas unidades nativas da tabela; valores fora da faixa são limitados à faixa e um valor não finito cai no mínimo da faixa. O primeiro parâmetro de modulação reconhecido em um dispositivo fixa sua família, e os padrões dessa família preenchem todo parâmetro não escrito; parâmetros de outra família no mesmo dispositivo (incluindo \texttt{vibrato\_*}) são ignorados: um dispositivo é uma família, então para chorus e flanger juntos use dispositivos separados. Com \texttt{mix} = 0 o dispositivo está inativo: não avança nem sua linha de delay nem seu LFO, e o sinal dry passa sem alteração.
+
+\textbf{LFO e fase.} O LFO é apenas senoidal; não há seletor de forma de onda. O delay de leitura instantâneo é \texttt{delay\_ms} + \texttt{depth\_ms} $\times \sin(\mathrm{phase})$, limitado a pelo menos uma amostra, então uma profundidade maior que o delay base (o padrão do flanger) passa parte de cada ciclo presa nesse mínimo. \texttt{feedback} positivo reforça os picos do pente, enquanto feedback negativo inverte o sinal wet recirculado e troca picos e vales. O padrão de \texttt{stereo\_phase} difere por família: o chorus usa 0.5 ciclo, com o LFO direito meio ciclo contra o esquerdo para dar largura, e o flanger usa 0, varrendo os dois canais juntos para manter o pente coerente; um ciclo completo (1) volta ao ponto de partida de 0.
+
 \section{Saturação de fita}
 
 A saturação de fita é o principal insert de coloração em estilo analógico do Yeban (atuando em conjunto com o soft clipper logo adiante).
