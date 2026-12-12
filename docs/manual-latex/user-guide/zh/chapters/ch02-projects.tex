@@ -408,7 +408,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 启动时的主题按这个顺序决定：\texttt{--theme} 启动参数优先，其次是上次在菜单里选过的主题，最后是默认主题。注意 \texttt{--theme} 只做本次启动的临时覆盖，不写回设置；想让选择留下来，在菜单里点选。质感的初始值同样由启动参数 \texttt{--texture}（\texttt{flat} / \texttt{physical}）注入。
 
-没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT_STYLE} 定）是两层东西，互不代替。 同样没有高对比模式，没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。
+没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT\_STYLE} 定）是两层东西，互不代替。 同样没有高对比模式，没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。 字体族也按操作系统写死，没有字体选择：界面字体在 macOS 为 PingFang SC、Linux 为 Noto Sans CJK SC、Windows 为 Microsoft YaHei UI，等宽字体固定为 JetBrains Mono、衬线字体固定为 Noto Serif SC。在 \texttt{settings.json} 里手写 \texttt{font\_size}、\texttt{ui\_scale} 之类的键会被静默忽略，下次保存设置时还会被抹除，不要靠手改设置文件调字号或缩放。
 
 设置菜单完整清单共十项：语言（子菜单）、质感（子菜单）、主题（子菜单）、调试输出、GitHub 代理加速、恢复默认布局、音频...、MIDI 输入...、MIDI 输出...、音源管理...；「恢复默认布局」把窗口布局清回默认并清除已保存的布局。设置里没有快捷键项，键位不可自定义（见第 9 章）。
 
@@ -422,9 +422,9 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 想核对元素清单时，启动参数 \texttt{--dump-elements} 把语义元素注册表打印到标准输出，每行一个元素、顺序稳定，可与读屏看到的元素逐项对照。
 
-没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置；目前也没有高对比度模式（该模式尚未实现）。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT_STYLE} 定）是两层东西，互不代替。
+没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置；目前也没有高对比度模式（该模式尚未实现）。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT\_STYLE} 定）是两层东西，互不代替。 同样没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。
 
-另有三个入口面登记在此：\texttt{--print-theme} 启动参数把请求的主题、生效的调色板来源与本二进制实际编译进来的 Slint 风格如实打印出来，是区分运行期调色板与 \texttt{SLINT_STYLE} 编译期风格的唯一验证入口；界面缩放跟随系统 \texttt{scale_factor}，非法值回退 1.0，不提供单独的缩放 / 字号设置（无 CLI 开关、设置项或环境变量）；\textbf{设置 $\to$ 语言}子菜单列九项（中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch），当前语言带勾，点选即刻切换并写入 \texttt{settings.language} 持久化，下次启动沿用。
+另有三个入口面登记在此：\texttt{--print-theme} 启动参数把请求的主题、生效的调色板来源与本二进制实际编译进来的 Slint 风格如实打印出来，是区分运行期调色板与 \texttt{SLINT\_STYLE} 编译期风格的唯一验证入口；界面缩放跟随系统 \texttt{scale_factor}（即操作系统的显示缩放），非法值回退 1.0；字太小就调大系统显示缩放，界面随之等比放大。不提供单独的缩放 / 字号设置：CLI 没有 \texttt{--font} / \texttt{--scale} 开关，也没有设置项或环境变量，MCP 没有对应工具，TUI 的字号归终端管；\textbf{设置 $\to$ 语言}子菜单列九项（中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch），当前语言带勾，点选即刻切换并写入 \texttt{settings.language} 持久化，下次启动沿用。
 
 \section{撤销即版本：时光机}
 
