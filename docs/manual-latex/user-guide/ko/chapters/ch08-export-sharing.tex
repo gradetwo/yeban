@@ -425,6 +425,19 @@ MusicXML 내보내기에는 GUI 항목이 없습니다. 명령줄의 \texttt{--e
 명령줄 가져오기는 창 없는 경로에서만 실행된다. \texttt{--import-musicxml}은 \texttt{--save-as} 또는 \texttt{--export-*} 스위치와 함께 써야 하며, 그렇지 않으면 동작이 일어나지 않는다.
 음소거된 클립, 오디오 트랙, 마스터 버스 트랙은 건너뛰고 개수를 센다.
 
+가져오기에 관한 네 가지 기준이 더 있습니다. 길이는 파일 자체의 해상도에서 환산됩니다——파일의 \texttt{divisions} 값을 960 PPQ 로 확대한 뒤 반올림하므로(\texttt{ticks\_from\_units}), 그리드 밖 값은 가장 가까운 960분의 1 로 떨어집니다. 장식음(grace)은 1 tick 고정이며 커서를 진행시키지 않습니다. \texttt{<voice>} 와 \texttt{<staff>} 는 읽히지만, 각 성부를 하나의 목적 클립으로 합칠 때 버려집니다——그래서 같은 tick 의 다른 성부 음표가 겹칠 수 있습니다. \texttt{.mxl}(압축 MusicXML)은 가져오기만 되고 내보내지지 않으며, 진입점은 확장자로 경로를 고릅니다. 건너뛴 항목의 전달 방식은 일정하지 않습니다. MCP \texttt{yeban\_import\_musicxml} 은 \texttt{ignoredElements} 와 \texttt{unsupportedElements}(요소 이름과 발생 횟수)를 담지만, 명령줄과 화면의 \texttt{imported-musicxml:} 회차 행에는 음표 수·가청/잘린 수·목표와 필요 길이·손실 판독만 있고 \textbf{건너뛴 요소 내역은 없습니다}. 내역이 필요하면 MCP 를 쓰세요.
+
+\subsection{MusicXML 내보내기: 클립을 악보로 쓰기 (단방향 이송, 조판 생성 없음)}
+
+명령줄은 \texttt{--export-musicxml <path>}, MCP 는 \texttt{yeban\_export\_musicxml} 입니다. 내보내기는 tick 과 음높이만 옮기며 기보 조판을 만들지 않습니다.
+\begin{itemize}
+  \item 각 음표의 \texttt{<duration>} 은 tick 수 그대로이며 \texttt{<type>}, 점, 연음군을 만들지 않습니다. 미세 값과 그리드 밖 값이 그대로 악보에 들어가므로 기보 소프트웨어에서 읽을 수 없는 값이 많이 보입니다.
+  \item 음높이 표기는 항상 올림표 형태(C, C$\sharp$, D……)입니다. 조표에 따른 이명동음 표기 옵션이 없어 내림표 조도 올림표 형태로 읽힙니다.
+  \item 겹친 음표(뒤 음표의 시작이 커서보다 이름)는 커서로 밀려나며 \texttt{overlapping-note} 로 계산됩니다. 밀기는 악보상 위치를 바꿀 뿐 프로젝트의 음표는 바꾸지 않습니다.
+  \item 확률, 라쳇, 미세 길이는 내보내지지 않고 \texttt{note-probability-not-exported} 와 \texttt{note-ratchet-not-exported} 로 계산됩니다.
+  \item \texttt{.mxl}(압축 MusicXML)에는 내보내기 경로가 없고 가져오기만 됩니다. 내보내기는 항상 \texttt{.musicxml} 텍스트입니다.
+\end{itemize}
+
 \subsection{실험적인 Logic / ALS 내보내기}
 
 두 경로 모두 기본값으로 꺼져 있는 기능 뒤에 있습니다. CLI 스위치, MCP 도구(\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}), GUI 메뉴 항목은 모두 해당 기능이 컴파일되어 있을 때만 사용할 수 있습니다. GUI 항목은 모듈 경로에 씁니다(환경 변수 \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR}가 최우선, 그 다음 프로젝트 디렉터리, 저장되지 않은 새 프로젝트는 문서 디렉터리 아래의 \texttt{Yeban/}). GUI에는 저장 대화상자가 없습니다. 기본 빌드에서는 스위치를 사용법 오류(종료 코드 2)로 처리하며, 메시지는 활성화해야 할 기능 이름을 알려 줍니다. 명령 팔레트나 스크립트로 메뉴를 우회해도 동작 계층은 “이 빌드에서는 지원되지 않음”이라고 명시하며 거부하고 조용히 넘어가지 않습니다. 둘 다 매핑 손실 표를 stdout에 한 줄씩 출력하므로 “내보내기 완료”에서 멈추지 마십시오.

@@ -430,6 +430,19 @@ MusicXML 导出没有界面入口：命令行用 \texttt{--export-musicxml <path
 命令行导入只在无窗口路径上执行：\texttt{--import-musicxml} 必须与 \texttt{--save-as} 或某个 \texttt{--export-*} 同用，否则这个动作不会发生；界面导入请走「文件」菜单，不依赖该开关。
 界面没有 MusicXML 导出入口（只有导入），所以这条路仅限命令行。
 
+导入还有四条口径要知道：时长按文件自己的分辨率换算——文件里的 \texttt{divisions} 值缩放到 960 PPQ 后四舍五入（\texttt{ticks\_from\_units}），所以非网格时值会落到最近的 960 分之一格；装饰音（grace）固定 1 tick，且不推进光标。\texttt{<voice>} 与 \texttt{<staff>} 会被解析，但在把各声部合并进单一目标片段时丢弃——同一 tick 上不同声部的音符合并后就可能重叠。\texttt{.mxl}（压缩 MusicXML）只进不出，入口按扩展名选路。跳过项的透传面不一致：MCP 的 \texttt{yeban\_import\_musicxml} 带 \texttt{ignoredElements} 与 \texttt{unsupportedElements}（元素名到出现次数）；命令行与界面的 \texttt{imported-musicxml:} 回执只有音符条数、可听与被裁条数、目标与所需时长、损失读数，\textbf{不含}跳过元素明细，要逐类知道跳了什么得走 MCP。
+
+\subsection{MusicXML 导出：把片段写成谱面（单向搬运，不做排版生成）}
+
+命令行用 \texttt{--export-musicxml <path>}，MCP 用 \texttt{yeban\_export\_musicxml}。导出只搬 tick 与音高，不生成记谱排版：
+\begin{itemize}
+  \item 每个音符的 \texttt{<duration>} 就是它的 tick 数原样，不生成 \texttt{<type>}、附点和连音组。微时值与非网格时值会直接写进谱面——打谱软件打开时会看到大量不可读的时值。
+  \item 音高拼写恒用升号（C、C$\sharp$、D……），没有按调号选等音拼写的选项：降号调也会读成升号形。
+  \item 重叠音符（后一个音符起点早于光标）会被顺延到光标，并按 \texttt{overlapping-note} 计数。顺延改的是谱面位置，不改工程里的音符。
+  \item 概率、ratchet 与微时值不导出，分别计入 \texttt{note-probability-not-exported} 与 \texttt{note-ratchet-not-exported}。
+  \item \texttt{.mxl}（压缩 MusicXML）没有导出通道，只支持导入；导出恒是 \texttt{.musicxml} 文本。
+\end{itemize}
+
 \subsection{实验性的 Logic 与 ALS 导出}
 
 这两条都有 GUI 入口：编译了对应特性的构建里，「文件」菜单会出现「导出 Ableton

@@ -445,6 +445,19 @@ O Yeban não tem visualização de pauta integrada. A importação tem item no m
 Na linha de comando, a importação só roda no caminho sem janela: combine \texttt{--import-musicxml} com \texttt{--save-as} ou algum interruptor \texttt{--export-*}; caso contrário, a ação não acontece. A importação na interface é feita pelo menu Arquivo e não depende desse interruptor.
 Pertence à mesma família de \texttt{--export-midi}: se o destino já existe, a exportação é recusada sem gravar um único byte, e a gravação é atômica.
 
+Quatro precisões sobre a importação: as durações são convertidas pela resolução do próprio arquivo — o valor de \texttt{divisions} é escalado para 960 PPQ e arredondado (\texttt{ticks\_from\_units}), então valores fora da grade caem no 960 avos mais próximo; a nota de ornamento (grace) tem 1 tick fixo e não avança o cursor. \texttt{<voice>} e \texttt{<staff>} são lidos, mas descartados ao mesclar as partes no único clipe de destino: por isso notas de vozes diferentes no mesmo tick podem se sobrepor. \texttt{.mxl} (MusicXML comprimido) só entra, não sai; o ponto de entrada escolhe a rota pela extensão. O que foi ignorado não é informado do mesmo jeito: o MCP \texttt{yeban\_import\_musicxml} traz \texttt{ignoredElements} e \texttt{unsupportedElements} (nome do elemento para número de ocorrências), enquanto o recibo \texttt{imported-musicxml:} da linha de comando e da interface traz apenas contagens de notas, audíveis e cortadas, duração alvo e necessária e leituras de perda — \textbf{não} o detalhe por elemento; para isso, use o MCP.
+
+\subsection{Exportação de MusicXML: escrever clipes como partitura (transporte de mão única, sem gravura)}
+
+Linha de comando: \texttt{--export-musicxml <path>}; MCP: \texttt{yeban\_export\_musicxml}. A exportação só transporta ticks e alturas; não gera notação:
+\begin{itemize}
+  \item A \texttt{<duration>} de cada nota é o seu número de ticks tal como está; não se geram \texttt{<type>}, pontinhos nem grupos de quiáltera. Durações micro e fora da grade entram direto na partitura — o software de notação mostrará muitos valores ilegíveis.
+  \item A grafia das alturas é sempre com sustenido (C, C$\sharp$, D...): não há grafia enarmônica conforme a tonalidade, então tonalidades com bemóis também são lidas como sustenidos.
+  \item Notas sobrepostas (uma nota posterior começa antes do cursor) são empurradas para o cursor e contadas como \texttt{overlapping-note}. O empurrão muda a posição na partitura, não as notas do projeto.
+  \item Probabilidade, ratchet e durações micro não são exportados; entram em \texttt{note-probability-not-exported} e \texttt{note-ratchet-not-exported}.
+  \item \texttt{.mxl} (MusicXML comprimido) não tem via de exportação e só é importado; a exportação é sempre texto \texttt{.musicxml}.
+\end{itemize}
+
 \subsection{Exportação experimental de Logic e ALS}
 
 Ambas as rotas existem atrás de recursos não padrão: os comutadores CLI, as ferramentas MCP (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) e as entradas de menu da GUI só existem quando o recurso correspondente está compilado. As entradas da GUI escrevem seguindo o caminho de módulo (as variáveis de ambiente \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} têm prioridade máxima, depois o diretório do projeto; um projeto novo não salvo cai em \texttt{Yeban/} dentro do diretório de documentos); a GUI não mostra diálogo de salvamento. Uma compilação padrão trata o comutador como erro de uso (código de saída 2) e a mensagem nomeia o recurso a ativar. Se a paleta de comandos ou um script contornar o menu, a camada de ação ainda recusa a exportação com uma mensagem de «não suportado nesta compilação», em vez de não fazer nada em silêncio. Ambas imprimem a tabela de perdas de mapeamento linha a linha no stdout; não pare em «exportação completa».

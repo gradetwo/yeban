@@ -438,6 +438,19 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
 夜半には内蔵の五線譜ビューがありません。インポートにはファイルメニューの入口がありますが、エクスポートには GUI 入口がない（CLI と MCP のみ）ので、ファイルメニューに MusicXML エクスポートが見つからないのは正常です。
 コマンドラインの読み込みはウィンドウなし経路でのみ実行される。 \texttt{--import-musicxml} は \texttt{--save-as} か \texttt{--export-*} と組み合わせないと動作しない。
 
+読み込みにはさらに 4 つの口径があります。長さはファイル自身の分解能から換算されます——ファイルの \texttt{divisions} 値を 960 PPQ に拡大して四捨五入する（\texttt{ticks\_from\_units}）ため、グリッド外の値は最も近い 960 分の 1 に落ちます。装飾音（grace）は 1 tick 固定で、カーソルを進めません。\texttt{<voice>} と \texttt{<staff>} は読み取られますが、各声部を単一の目的クリップへ統合する際に破棄されます——同じ tick の異なる声部の音符はそのため重なり得ます。\texttt{.mxl}（圧縮 MusicXML）は読み込み専用で、入口は拡張子で経路を選びます。スキップ項目の伝達は一様ではありません。MCP の \texttt{yeban\_import\_musicxml} は \texttt{ignoredElements} と \texttt{unsupportedElements}（要素名と出現回数）を持ちますが、コマンドラインと画面の \texttt{imported-musicxml:} 回執行には音符数・可聴/切り詰め数・目標と所要の長さ・損失の読数だけがあり、\textbf{スキップ要素の内訳は含みません}。内訳が要るときは MCP を使ってください。
+
+\subsection{MusicXML 書き出し：クリップを譜面にする（一方向の移送、組版は生成しない）}
+
+コマンドラインは \texttt{--export-musicxml <path>}、MCP は \texttt{yeban\_export\_musicxml}。書き出しは tick と音高を運ぶだけで、記譜の組版は生成しません。
+\begin{itemize}
+  \item 各音符の \texttt{<duration>} は tick 数のままです。\texttt{<type>}・付点・連符群は生成しません。微小な値やグリッド外の値はそのまま譜面に入るため、記譜ソフトで開くと読めない値が大量に現れます。
+  \item 音高の綴りは常にシャープ形（C、C$\sharp$、D……）です。調号に応じた異名同音の綴りはなく、フラット系の調もシャープ形で読まれます。
+  \item 重なった音符（後続の音符の開始がカーソルより前）はカーソルへ繰り延べられ、\texttt{overlapping-note} として数えられます。繰り延べが変えるのは譜面上の位置で、プロジェクト内の音符は変わりません。
+  \item 確率・ラチェット・微小な長さは書き出されず、\texttt{note-probability-not-exported} と \texttt{note-ratchet-not-exported} に数えられます。
+  \item \texttt{.mxl}（圧縮 MusicXML）に書き出し経路はなく、読み込み専用です。書き出しは常に \texttt{.musicxml} テキストです。
+\end{itemize}
+
 \subsection{実験的な Logic / ALS 書き出し}
 
 どちらのルートも実験的で、既定で無効なビルドフィーチャーの背後にあります。CLI は \texttt{--export-logic <dir>} と \texttt{--export-als <path>} のスイッチを常に受け付けますが、既定ビルドでは使用法エラー（終了コード 2）として扱われ、メッセージは有効化すべきフィーチャー名を示します。GUI では、対応するフィーチャー（\texttt{experimental-logic-export} / \texttt{experimental-als-export}）がビルドにコンパイルされている場合にだけ Logic / ALS のメニュー項目が現れます。コンパイルされていなければ、灰色表示ではなく項目自体が存在しません。MCP でも対応するフィーチャーを有効にしたビルドで \texttt{yeban\_export\_logic}（\texttt{experimental-logic-export}）と \texttt{yeban\_export\_als}（\texttt{experimental-als-export}）のツールが利用できます。GUI の項目はモジュールパスに書き出します（環境変数 \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} が最優先、次にプロジェクトディレクトリ、未保存の新規プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/}）。GUI に保存ダイアログはありません。コマンドパレットやスクリプトでメニューを迂回した場合も、アクション層は「このビルドでは未対応」と明示して拒否し、黙って何もしないことはありません。どちらのルートもマッピング損失表を stdout に 1 行ずつ出力します。「書き出し完了」だけで止まらないでください。

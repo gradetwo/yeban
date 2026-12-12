@@ -461,6 +461,19 @@ Yeban n'a pas de vue portée intégrée. L'import a une entrée dans le menu Fic
 En ligne de commande, l'importation ne s'exécute que sur le chemin sans fenêtre : associez \texttt{--import-musicxml} à \texttt{--save-as} ou à un commutateur \texttt{--export-*}, sinon l'action n'a pas lieu ; l'importation dans l'interface passe par le menu Fichier et n'utilise pas ce commutateur.
 Il appartient à la même famille que \texttt{--export-midi} : une cible existante est refusée sans écrire un seul octet, et l'écriture est atomique.
 
+Quatre précisions sur l'import : les durées sont converties depuis la résolution du fichier — la valeur \texttt{divisions} est mise à l'échelle 960 PPQ puis arrondie (\texttt{ticks\_from\_units}), donc les valeurs hors grille tombent sur le 960e le plus proche ; une note d'ornement (grace) vaut toujours 1 tick et n'avance pas le curseur. \texttt{<voice>} et \texttt{<staff>} sont lus, puis abandonnés lors de la fusion des parties dans l'unique clip cible : des notes de voix différentes au même tick peuvent donc se chevaucher. \texttt{.mxl} (MusicXML compressé) ne s'importe que, il ne s'exporte pas ; l'entrée choisit la voie selon l'extension. Les éléments ignorés ne remontent pas de la même façon : MCP \texttt{yeban\_import\_musicxml} porte \texttt{ignoredElements} et \texttt{unsupportedElements} (nom d'élément vers nombre d'occurrences), tandis que le reçu \texttt{imported-musicxml:} de la ligne de commande et de l'interface ne donne que les compteurs de notes, audibles et rognées, les durées cible et requise et les pertes — \textbf{pas} le détail par élément ; pour cela, passer par MCP.
+
+\subsection{Export MusicXML : écrire des clips en partition (transport à sens unique, sans gravure)}
+
+Ligne de commande : \texttt{--export-musicxml <path>} ; MCP : \texttt{yeban\_export\_musicxml}. L'export ne transporte que des ticks et des hauteurs ; il ne produit pas de notation :
+\begin{itemize}
+  \item La \texttt{<duration>} de chaque note est son nombre de ticks tel quel ; aucun \texttt{<type>}, point ni groupe de triolets n'est généré. Les durées micro et hors grille entrent directement dans la partition — le logiciel de gravure affichera beaucoup de valeurs illisibles.
+  \item L'orthographe des hauteurs est toujours avec dièse (C, C$\sharp$, D...) : pas d'orthographe enharmonique selon la tonalité, donc les tonalités bémolisées se lisent aussi en dièses.
+  \item Les notes qui se chevauchent (une note suivante commence avant le curseur) sont repoussées au curseur et comptées comme \texttt{overlapping-note}. Ce décalage change la position dans la partition, pas les notes du projet.
+  \item La probabilité, le ratchet et les durées micro ne sont pas exportés ; ils sont comptés comme \texttt{note-probability-not-exported} et \texttt{note-ratchet-not-exported}.
+  \item \texttt{.mxl} (MusicXML compressé) n'a pas de voie d'export et ne s'importe que ; l'export est toujours du texte \texttt{.musicxml}.
+\end{itemize}
+
 \subsection{Exportations expérimentales vers Logic et ALS}
 
 Ces deux exportations existent derrière des fonctionnalités non activées par défaut : les commutateurs CLI, les outils MCP (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) et les entrées de menu de l'interface sont tous conditionnés par la compilation de la fonctionnalité. Les entrées de l'interface écrivent selon le chemin du module (les variables d'environnement \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} sont prioritaires, puis le répertoire du projet ; un projet nouveau non enregistré tombe dans \texttt{Yeban/} sous le répertoire Documents) ; l'interface n'affiche pas de boîte de sauvegarde. Dans une compilation par défaut, passer ces options est considéré comme une erreur d'usage (code de sortie 2), et le message d'erreur nomme la fonctionnalité à activer.

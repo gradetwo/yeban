@@ -470,6 +470,19 @@ Yeban has no built-in staff view. Import has a File-menu entry while export has 
 On the command line the import runs only on the windowless path: combine \texttt{--import-musicxml} with \texttt{--save-as} or an \texttt{--export-*} switch, otherwise the action never happens; GUI import goes through the File menu and does not use this switch.
 It belongs to the same family as \texttt{--export-midi}: an existing target is refused with not a single byte written, and publishing is atomic.
 
+Four more things about importing: durations are converted from the file's own resolution — the file's \texttt{divisions} value is scaled to 960 PPQ and rounded (\texttt{ticks\_from\_units}), so off-grid values land on the nearest 960th of a whole note; a grace note is fixed at 1 tick and does not advance the cursor. \texttt{<voice>} and \texttt{<staff>} are parsed, then dropped when the parts are merged into the single target clip — notes from different voices at the same tick can therefore overlap. \texttt{.mxl} (compressed MusicXML) is import-only; the entry point picks a route by extension. Skipped items are not surfaced uniformly: MCP \texttt{yeban\_import\_musicxml} carries \texttt{ignoredElements} and \texttt{unsupportedElements} (element name to occurrence count), while the \texttt{imported-musicxml:} receipt of the command line and the GUI only has note counts, audible and clipped counts, target and required duration and loss readings — \textbf{not} the per-element detail; use MCP if you need to know what was skipped.
+
+\subsection{MusicXML export: writing clips as a score (one-way transport, no engraving)}
+
+Command line: \texttt{--export-musicxml <path>}; MCP: \texttt{yeban\_export\_musicxml}. Export only carries ticks and pitches; it does not generate notation:
+\begin{itemize}
+  \item Each note's \texttt{<duration>} is its tick count verbatim; no \texttt{<type>}, dots or tuplet groups are generated. Micro and off-grid durations go straight into the score — notation software will show a lot of unreadable values.
+  \item Pitch spelling is always sharp (C, C$\sharp$, D, ...): there is no key-aware enharmonic spelling, so flat keys also read as sharps.
+  \item Overlapping notes (a later note starting before the cursor) are pushed to the cursor and counted as \texttt{overlapping-note}. The push changes the score position, not the notes in the project.
+  \item Probability, ratchet and micro durations are not exported; they are counted as \texttt{note-probability-not-exported} and \texttt{note-ratchet-not-exported}.
+  \item \texttt{.mxl} (compressed MusicXML) has no export path and is import-only; export is always \texttt{.musicxml} text.
+\end{itemize}
+
 \subsection{Experimental Logic and ALS export}
 
 Both routes exist behind non-default features: the CLI switches, the MCP tools (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) and the GUI menu entries are all gated on the feature being compiled in. The GUI entries write along the module path (environment variables \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} take top priority, then the project directory; a new unsaved project lands in \texttt{Yeban/} under the documents directory); the GUI shows no save dialog. A default build
