@@ -8,12 +8,10 @@
 
 de	+ 插件与 ARA…	pre-existing:cjk-residue
 de	VST3 插件	pre-existing:cjk-residue
-de	合并片段没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。	pre-existing:cjk-residue
 de	工程没有主总线，无法给主总线装设备	pre-existing:cjk-residue
 de	扫描	pre-existing:cjk-residue
 de	扫描 VST3 插件	pre-existing:cjk-residue
 de	插件	pre-existing:cjk-residue
-en	Set loop from selection	pre-existing:case-space-drift
 en	available	pre-existing:case-space-drift
 en	disabled	pre-existing:case-space-drift
 en	工程没有主总线，无法给主总线装设备	pre-existing:cjk-residue
@@ -59,4 +57,3 @@ es	装不了：<nombre> 缺样本（N 个文件：<8 primeros nombres>……）�
 fr	装不了：<nom> 缺样本（N 个文件：<8 premiers noms>……）—— 点右侧“下载采样库”补齐后重试	pack660:literal-receipt-not-localized
 pt-BR	装不了：<nome> 缺样本（N 个文件：<8 primeiros nomes>……）—— 点右侧“下载采样库”补齐后重试	pack660:literal-receipt-not-localized
 ru	采样库未安装，点此下载（9.4 GiB）	pack660:literal-receipt-not-localized
-ko	扫描尚未结束…	hardcoded-chinese-ui-string-quoted-verbatim
