@@ -92,7 +92,9 @@ contrairement au \texttt{pan} de la région, identitaire au centre.
 \textbf{Deux absences.}La couche de piste n'a qu'un seul panoramique, sans mode
 dual pan ni balance ; l'export est toujours stéréo, sans option de réduction mono.
 
-La loi de panoramique par défaut est la puissance constante $-3$ dB ; \texttt{pan\_law} est un champ du projet (les autres choix sont linéaire, puissance constante $-4{,}5$ dB et puissance constante $-6$ dB), et l'interface n'expose pas encore de sélecteur.
+La loi de panoramique par défaut est la puissance constante $-3$ dB ; \texttt{pan\_law} est un champ du projet (les autres choix sont linéaire et les courbes d'atténuation au centre $-4{,}5$ dB et $-6$ dB ; seule l'option $-3$ dB est vraiment à puissance constante), et l'interface n'expose pas encore de sélecteur.
+
+La loi de panoramique n'existe qu'au niveau du projet : ni option par piste ni valeur en dB personnalisée. L'export ALS n'écrit pas la loi de panoramique (elle ne figure que dans la table des pertes de correspondance) ; ouvrir le projet exporté dans Live ne restaure donc pas la loi de panoramique de ce projet.
 
 \subsection{Sourdine / solo et la tranche master}
 

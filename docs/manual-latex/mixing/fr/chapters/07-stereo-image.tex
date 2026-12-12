@@ -80,7 +80,9 @@ Serialized name & Curve & Curve centre (before the identity rule) & Centre level
 \label{tab:pan-laws}
 \end{table}
 
-La valeur par défaut est \texttt{ConstantPower\allowbreak Minus3dB} : la somme de l'énergie gauche et droite est exactement une, donc le balayage ne s'effondre pas l'énergie totale. La loi linéaire maintient la somme d'amplitude à l'un et perd 6 dB au centre; $-4.5$ dB et $-6$ dB sont les deux autres courbes de puissance constante. Le champ projet accepte les quatre noms sériés ci-dessus, mais l'interface utilisateur actuelle n'a pas de sélecteur de pan-law; changez \texttt{audio\_config.pan\_law} directement dans le projet JSON, et notez que MCP n'a actuellement aucun auteur pour lui.
+La valeur par défaut est \texttt{ConstantPower\allowbreak Minus3dB} : la somme de l'énergie gauche et droite est exactement une, donc le balayage ne s'effondre pas l'énergie totale. La loi linéaire maintient la somme d'amplitude à l'un et perd 6 dB au centre; $-4.5$ dB et $-6$ dB sont des courbes d'atténuation au centre (seule l'option $-3$ dB est vraiment à puissance constante). Le champ projet accepte les quatre noms sériés ci-dessus, mais l'interface utilisateur actuelle n'a pas de sélecteur de pan-law; changez \texttt{audio\_config.pan\_law} directement dans le projet JSON, et notez que MCP n'a actuellement aucun auteur pour lui.
+
+Limites, dites clairement : la loi de panoramique n'existe qu'au niveau du projet --- il n'y a ni loi par piste ni valeur d'atténuation personnalisée en dB (seules les quatre options ci-dessus) ; les envois n'ont pas de panoramique, \texttt{RoutingEdge} ne portant que le gain \texttt{gain\_db}. L'export ALS n'écrit pas \texttt{pan\_law} : avec la fréquence d'échantillonnage, la taille de bloc et la profondeur de bits, il ne figure que dans la table des pertes de correspondance ; ouvrir le \texttt{.als} exporté dans Live ne restaure donc pas la loi de panoramique de ce projet, et le comportement d'atténuation au centre doit être vérifié dans Live séparément.
 
 \subsection{Identification du centre et 3 dB step}
 

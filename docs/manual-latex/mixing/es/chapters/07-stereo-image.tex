@@ -80,7 +80,9 @@ Nombre serializado & Curva & Centro de la curva (antes de la regla de identidad)
 \label{tab:pan-laws}
 \end{table}
 
-El valor predeterminado es \texttt{ConstantPower\allowbreak Minus3dB}: la suma de la energía izquierda y derecha es exactamente uno, así que barrer el panorama no colapsa la energía total. La ley lineal mantiene la suma de amplitudes en uno y pierde 6 dB en el centro; $-4,5$ dB y $-6$ dB son las otras dos curvas de potencia constante. El campo del proyecto acepta los cuatro nombres serializados anteriores, pero la interfaz actual no tiene selector de ley de panorama; cambia \texttt{audio\_config.pan\_law} directamente en el JSON del proyecto, y ten en cuenta que MCP actualmente no tiene un escritor para ello.
+El valor predeterminado es \texttt{ConstantPower\allowbreak Minus3dB}: la suma de la energía izquierda y derecha es exactamente uno, así que barrer el panorama no colapsa la energía total. La ley lineal mantiene la suma de amplitudes en uno y pierde 6 dB en el centro; $-4,5$ dB y $-6$ dB son curvas de atenuación en el centro (solo la opción de $-3$ dB es potencia constante de verdad). El campo del proyecto acepta los cuatro nombres serializados anteriores, pero la interfaz actual no tiene selector de ley de panorama; cambia \texttt{audio\_config.pan\_law} directamente en el JSON del proyecto, y ten en cuenta que MCP actualmente no tiene un escritor para ello.
+
+Límites, dichos con claridad: la ley de panorama existe solo a nivel de proyecto: no hay ley por pista ni valor de atenuación personalizado en dB (solo las cuatro opciones anteriores); los envíos no tienen panorama, porque \texttt{RoutingEdge} solo lleva la ganancia \texttt{gain\_db}. La exportación ALS no escribe \texttt{pan\_law}: junto con la frecuencia de muestreo, el tamaño de bloque y la profundidad de bits, solo entra en la tabla de pérdidas de correspondencia, así que abrir el \texttt{.als} exportado en Live no restaura la ley de panorama de este proyecto; el comportamiento de atenuación en el centro debe comprobarse en Live por separado.
 
 \subsection{Identidad central y el salto de 3 dB}
 

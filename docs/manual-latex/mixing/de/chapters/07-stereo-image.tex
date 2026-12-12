@@ -80,7 +80,9 @@ Serialisierter Name & Kurve & Kurvenmitte (vor der Identitätsregel) & Mittepege
 \label{tab:pan-laws}
 \end{table}
 
-Die Vorgabe\index{Pan-Gesetz} ist \texttt{ConstantPower\allowbreak Minus3dB}: Die Summe der Links- und Rechtsenergie ist genau eins, sodass ein Pan-Sweep die Gesamtenergie nicht kollabieren lässt. Das lineare Gesetz hält die Amplitudensumme bei eins und verliert in der Mitte 6 dB; $-4.5$ dB und $-6$ dB sind die beiden anderen Konstantleistungskurven. Das Projektfeld akzeptiert die vier serialisierten Namen oben, aber die aktuelle UI hat keinen Pan-Gesetz-Wähler; ändern Sie \texttt{audio\_config.pan\_law} direkt im Projekt-JSON, und beachten Sie, dass MCP derzeit keinen Writer dafür hat.
+Die Vorgabe\index{Pan-Gesetz} ist \texttt{ConstantPower\allowbreak Minus3dB}: Die Summe der Links- und Rechtsenergie ist genau eins, sodass ein Pan-Sweep die Gesamtenergie nicht kollabieren lässt. Das lineare Gesetz hält die Amplitudensumme bei eins und verliert in der Mitte 6 dB; $-4.5$ dB und $-6$ dB sind Mittenabsenkungskurven (nur die $-3$-dB-Stufe ist echte Konstantleistung). Das Projektfeld akzeptiert die vier serialisierten Namen oben, aber die aktuelle UI hat keinen Pan-Gesetz-Wähler; ändern Sie \texttt{audio\_config.pan\_law} direkt im Projekt-JSON, und beachten Sie, dass MCP derzeit keinen Writer dafür hat.
+
+Grenzen, klar benannt: Das Pan-Gesetz existiert nur auf Projektebene --- es gibt kein Pan-Gesetz pro Spur und keinen eigenen Dämpfungswert in dB (nur die vier Stufen oben); Sends haben kein Pan, da \texttt{RoutingEdge} nur den Gain \texttt{gain\_db} trägt. Der ALS-Export schreibt \texttt{pan\_law} nicht: Zusammen mit Samplerate, Blockgröße und Bittiefe steht es nur in der Mapping-Verlusttabelle, sodass das Öffnen der exportierten \texttt{.als} in Live das Pan-Gesetz dieses Projekts nicht wiederherstellt; das Mittenabsenkungsverhalten ist in Live gesondert zu prüfen.
 
 \subsection{Mitte-Identität und der 3-dB-Sprung}
 

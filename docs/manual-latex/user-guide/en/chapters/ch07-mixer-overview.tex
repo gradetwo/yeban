@@ -84,7 +84,9 @@ any tiny non-zero value drops both channels by $-$3\,dB at once, unlike a region
 \textbf{Two absences.}The track layer has a single pan, with no dual-pan or
 balance mode; export is always stereo, with no mono downmix option.
 
-The pan law defaults to constant power $-3$ dB; \texttt{pan\_law} is a project field (the other options are linear, constant power $-4.5$ dB and constant power $-6$ dB), and the interface does not expose a selector yet.
+The pan law defaults to constant power $-3$ dB; \texttt{pan\_law} is a project field (the other options are linear and the centre-attenuation $-4.5$ dB and $-6$ dB curves; only the $-3$ dB option is truly constant-power), and the interface does not expose a selector yet.
+
+The pan law exists only at project level: there is no per-track option and no custom dB value. ALS export does not write the pan law (it only enters the mapping-loss table), so opening the exported project in Live does not restore this project's pan law.
 
 \subsection{Mute / solo and the master strip}
 

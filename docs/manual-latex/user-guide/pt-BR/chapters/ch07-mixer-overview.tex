@@ -94,7 +94,9 @@ no centro.
 \textbf{Duas ausências.}A camada de faixa tem um único pan, sem modo dual pan ou
 balance; a exportação é sempre estéreo, sem opção de redução para mono.
 
-A lei de pan padrão é potência constante $-3$ dB; \texttt{pan\_law} é um campo do projeto (as outras opções são linear, potência constante $-4{,}5$ dB e potência constante $-6$ dB), e a interface ainda não expõe um seletor.
+A lei de pan padrão é potência constante $-3$ dB; \texttt{pan\_law} é um campo do projeto (as outras opções são linear e as curvas de atenuação no centro de $-4{,}5$ dB e $-6$ dB; só a opção de $-3$ dB é potência constante de verdade), e a interface ainda não expõe um seletor.
+
+A lei de pan existe só no nível do projeto: não há opção por faixa nem valor em dB personalizado. A exportação ALS não escreve a lei de pan (ele só entra na tabela de perdas de mapeamento), de modo que abrir o projeto exportado no Live não restaura a lei de pan deste projeto.
 
 \subsection{Mudo / solo e a tira mestre}
 

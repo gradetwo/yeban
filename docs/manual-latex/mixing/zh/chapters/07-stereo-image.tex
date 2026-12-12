@@ -80,7 +80,9 @@ lane 组 & \texttt{LaneChainDef.pan} & 逐组覆盖；固定 $-3$ dB 律 \\\\
 \label{tab:pan-laws}
 \end{table}
 
-默认是 \texttt{ConstantPower\allowbreak Minus3dB}。它保证左右能量的平方和恒为 1，扫声相时总能量不塌；线性律保证左右振幅和恒为 1，扫到中间会掉 6 dB；$-4.5$ dB 与 $-6$ dB 是另外两档等功率曲线。工程字段可以直接写上面四个序列化名，但当前界面没有“声相定律”选择器；要改只能直接改工程 JSON 的 \texttt{audio\_config.pan\_law}，当前 MCP 也没有这个写入入口。
+默认是 \texttt{ConstantPower\allowbreak Minus3dB}。它保证左右能量的平方和恒为 1，扫声相时总能量不塌；线性律保证左右振幅和恒为 1，扫到中间会掉 6 dB；$-4.5$ dB 与 $-6$ dB 是另外两档中心衰减曲线（只有 $-3$ dB 档是真等功率）。工程字段可以直接写上面四个序列化名，但当前界面没有“声相定律”选择器；要改只能直接改工程 JSON 的 \texttt{audio\_config.pan\_law}，当前 MCP 也没有这个写入入口。
+
+边界明示：声相律只有工程级一档，没有逐轨声相律，也不能自定义衰减 dB 数值（只有上面四档）；发送没有声相，\texttt{RoutingEdge} 只有增益 \texttt{gain\_db}。ALS 导出不写入 \texttt{pan\_law}：它与采样率、块长、位深一起只进映射损失表，导出的 \texttt{.als} 在 Live 里打开不会恢复本工程的声相律，中心衰减口径须在 Live 里另行核对。
 
 \subsection{中心恒等，以及 3 dB 台阶}
 

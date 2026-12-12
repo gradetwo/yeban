@@ -80,7 +80,9 @@ Serialized name & Curve & Curve centre (before the identity rule) & Centre level
 \label{tab:pan-laws}
 \end{table}
 
-The default is \texttt{ConstantPower\allowbreak Minus3dB}: the sum of left and right energy is exactly one, so sweeping pan does not collapse the total energy. The linear law keeps the amplitude sum at one and loses 6 dB in the centre; $-4.5$ dB and $-6$ dB are the other two constant-power curves. The project field accepts the four serialized names above, but the current UI has no pan-law selector; change \texttt{audio\_config.pan\_law} directly in the project JSON, and note that MCP currently has no writer for it.
+The default is \texttt{ConstantPower\allowbreak Minus3dB}: the sum of left and right energy is exactly one, so sweeping pan does not collapse the total energy. The linear law keeps the amplitude sum at one and loses 6 dB in the centre; $-4.5$ dB and $-6$ dB are centre-attenuation curves (only the $-3$ dB option is truly constant-power). The project field accepts the four serialized names above, but the current UI has no pan-law selector; change \texttt{audio\_config.pan\_law} directly in the project JSON, and note that MCP currently has no writer for it.
+
+Boundaries, stated plainly: the pan law exists only at project level --- there is no per-track pan law and no custom attenuation value in dB (only the four options above); sends have no pan, as \texttt{RoutingEdge} carries only the gain \texttt{gain\_db}. ALS export does not write \texttt{pan\_law}: together with sample rate, block size and bit depth it only enters the mapping-loss table, so opening the exported \texttt{.als} in Live does not restore this project's pan law; check the centre-attenuation behaviour in Live separately.
 
 \subsection{Centre identity and the 3 dB step}
 

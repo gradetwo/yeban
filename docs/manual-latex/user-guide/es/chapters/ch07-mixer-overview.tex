@@ -97,7 +97,9 @@ región, que es idéntico en el centro.
 \textbf{Dos ausencias.}La capa de pista tiene un solo panorama, sin modo dual pan
 ni balance; la exportación es siempre estéreo, sin opción de reducción a mono.
 
-La ley de panorama por defecto es potencia constante $-3$ dB; \texttt{pan\_law} es un campo del proyecto (las otras opciones son lineal, potencia constante $-4{,}5$ dB y potencia constante $-6$ dB), y la interfaz todavía no expone un selector.
+La ley de panorama por defecto es potencia constante $-3$ dB; \texttt{pan\_law} es un campo del proyecto (las otras opciones son lineal y las curvas de atenuación en el centro de $-4{,}5$ dB y $-6$ dB; solo la opción de $-3$ dB es potencia constante de verdad), y la interfaz todavía no expone un selector.
+
+La ley de panorama existe solo a nivel de proyecto: no hay opción por pista ni valor en dB personalizado. La exportación ALS no escribe la ley de panorama (solo entra en la tabla de pérdidas de correspondencia), así que abrir el proyecto exportado en Live no restaura la ley de panorama de este proyecto.
 
 \subsection{Silencio / solo y la tira maestra}
 

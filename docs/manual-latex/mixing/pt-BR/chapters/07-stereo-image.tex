@@ -101,11 +101,12 @@ Nome serializado & Curva & Centro da curva (antes da regra de identidade) & Nív
 O padrão é \texttt{ConstantPower\allowbreak Minus3dB}: a soma da energia
 esquerda e direita é exatamente um, então varrer o pan não colapsa a
 energia total. A lei linear mantém a soma das amplitudes em um e perde
-6 dB no centro; $-4,5$ dB e $-6$ dB são as outras duas curvas de potência
-constante. O campo do projeto aceita os quatro nomes serializados acima,
+6 dB no centro; $-4,5$ dB e $-6$ dB são curvas de atenuação no centro (só a opção de $-3$ dB é potência constante de verdade). O campo do projeto aceita os quatro nomes serializados acima,
 mas a interface atual não tem seletor de lei de pan; altere
 \texttt{audio\_config.pan\_law} diretamente no JSON do projeto, e note
 que o MCP hoje não tem um escritor para ela.
+
+Limites, ditos com clareza: a lei de pan existe só no nível do projeto --- não há lei de pan por faixa nem valor de atenuação personalizado em dB (só as quatro opções acima); envios não têm pan, pois \texttt{RoutingEdge} carrega só o ganho \texttt{gain\_db}. A exportação ALS não escreve \texttt{pan\_law}: junto com taxa de amostragem, tamanho de bloco e profundidade de bits, ele só entra na tabela de perdas de mapeamento, de modo que abrir o \texttt{.als} exportado no Live não restaura a lei de pan deste projeto; o comportamento de atenuação no centro deve ser conferido no Live separadamente.
 
 \subsection{Identidade no centro e o degrau de 3 dB}
 

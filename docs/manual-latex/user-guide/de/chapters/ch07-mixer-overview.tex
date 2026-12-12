@@ -99,7 +99,9 @@ identisch ist.
 \textbf{Zwei Lücken.}Die Spurebene hat ein einziges Panorama, keinen Dual-Pan-
 oder Balance-Modus; der Export ist immer stereo, ohne Mono-Downmix-Option.
 
-Die Panoramaregel ist standardmäßig konstante Leistung $-3$ dB; \texttt{pan\_law} ist ein Projektfeld (die weiteren Optionen sind linear, konstante Leistung $-4{,}5$ dB und konstante Leistung $-6$ dB), und die Oberfläche bietet noch keine Auswahl dafür.
+Die Panoramaregel ist standardmäßig konstante Leistung $-3$ dB; \texttt{pan\_law} ist ein Projektfeld (die weiteren Optionen sind linear und die Mittenabsenkungskurven $-4{,}5$ dB und $-6$ dB; nur die $-3$-dB-Stufe ist echte Konstantleistung), und die Oberfläche bietet noch keine Auswahl dafür.
+
+Das Pan-Gesetz existiert nur auf Projektebene: keine Stufe pro Spur und kein eigener dB-Wert. Der ALS-Export schreibt das Pan-Gesetz nicht (es steht nur in der Mapping-Verlusttabelle), sodass das Öffnen des exportierten Projekts in Live das Pan-Gesetz dieses Projekts nicht wiederherstellt.
 
 \subsection{Stumm / Solo und der Master-Kanalzug}
 

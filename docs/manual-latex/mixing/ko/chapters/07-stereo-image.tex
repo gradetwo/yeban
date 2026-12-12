@@ -80,7 +80,9 @@ lane 그룹 & \texttt{LaneChainDef.pan} & 그룹별 덮어쓰기; 고정 $-3$ dB
 \label{tab:pan-laws}
 \end{table}
 
-기본값은 \texttt{ConstantPower\allowbreak Minus3dB}다. 좌우 에너지의 합이 정확히 1이므로 팬을 쓸어도 전체 에너지가 무너지지 않는다. 선형 법칙은 진폭 합을 1로 유지하고 센터에서 6 dB를 잃는다. $-4.5$ dB와 $-6$ dB는 나머지 두 일정 출력(constant power) 커브다. 프로젝트 필드는 위 네 직렬화 이름을 받지만 현재 UI에는 팬 법칙 선택기가 없다. 프로젝트 JSON에서 \texttt{audio\_config.pan\_law}를 직접 바꾸어야 하며, MCP에는 현재 이 값을 쓰는 기록자가 없다는 점을 기억하라.
+기본값은 \texttt{ConstantPower\allowbreak Minus3dB}다. 좌우 에너지의 합이 정확히 1이므로 팬을 쓸어도 전체 에너지가 무너지지 않는다. 선형 법칙은 진폭 합을 1로 유지하고 센터에서 6 dB를 잃는다. $-4.5$ dB와 $-6$ dB는 중심 감쇠 커브다(진정한 등전력은 $-3$ dB뿐이다). 프로젝트 필드는 위 네 직렬화 이름을 받지만 현재 UI에는 팬 법칙 선택기가 없다. 프로젝트 JSON에서 \texttt{audio\_config.pan\_law}를 직접 바꾸어야 하며, MCP에는 현재 이 값을 쓰는 기록자가 없다는 점을 기억하라.
+
+경계를 분명히 밝힌다. 패닝 법칙은 프로젝트 수준에만 있으며, 트랙별 패닝 법칙도, 사용자 지정 감쇠 dB 값도 없다(위 네 단계뿐이다). 센드에는 팬이 없고, \texttt{RoutingEdge}는 게인 \texttt{gain\_db}만 가진다. ALS 내보내기는 \texttt{pan\_law}를 쓰지 않는다. 샘플레이트, 블록 크기, 비트 심도와 함께 매핑 손실 표에만 들어가므로, 내보낸 \texttt{.als}를 Live에서 열어도 이 프로젝트의 패닝 법칙은 복원되지 않는다. 중심 감쇠 거동은 Live에서 따로 확인해야 한다.
 
 \subsection{중심 항등과 3 dB 계단}
 
