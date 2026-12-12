@@ -288,6 +288,10 @@ Ces paramètres ne s'appliquent qu'aux clips audio. Avec un clip MIDI sélection
 
 L'interrupteur de boucle de transport est résumé ici en un seul endroit : il est gouverné par deux drapeaux d'interface et le plan de boucle ne prend effet que lorsque \texttt{cycle-enabled} et \texttt{is-looping} sont tous deux vrais ; si l'un est faux, il n'y a pas de retour. Le bouton de boucle de la barre de transport (C) et « Définir la boucle depuis la sélection » basculent ou posent les deux ensemble, si bien qu'au quotidien on ne voit qu'un seul interrupteur ; la bande de boucle dans l'arrangement s'affiche à partir du seul \texttt{is-looping}. L'affichage de l'intervalle montre des ticks bruts sous la forme \texttt{start - end} (par exemple \texttt{0 - 7680}), pas des mesures.temps ; divisez par 960 ticks par temps pour convertir.
 
+\subsection{Transposition du clip audio}
+
+Un clip audio porte un champ de transposition, \texttt{pitch\_shift\_cents} : l'unité est le cent (100 cents font un demi-ton), la valeur par défaut est 0, les valeurs positives montent la hauteur et les négatives la descendent, indépendamment du rapport d'étirement. Lorsqu'un clip audio est sélectionné, la carte du clip de l'inspecteur affiche un réglage de hauteur lisant par exemple \texttt{+0} cents ; chaque pas vaut 10 cents et la plage va de $-1200$ à $+1200$ cents (une octave dans chaque sens). Un clip MIDI n'a pas ce paramètre et l'entrée n'apparaît pas sur sa carte.
+
 \section{Muet du clip}
 
 Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que le muet de la piste : le muet de piste rend toute la piste silencieuse, le muet du clip ne rend muet que le clip sélectionné.

@@ -300,6 +300,10 @@ Estiramento e pitch são dois campos independentes (\texttt{stretch\_ratio}, \te
 
 O interruptor de loop do transporte fica resumido aqui num só lugar: ele é governado por duas marcas da interface e o plano de loop só vigora enquanto tanto \texttt{cycle-enabled} quanto \texttt{is-looping} forem verdadeiros; se algum for falso, não há retorno. O botão de loop da barra de transporte (C) e «Definir loop a partir da seleção» invertem ou definem os dois juntos, de modo que no uso diário se vê um só interruptor; a faixa de loop no arranjo é exibida só a partir de \texttt{is-looping}. A leitura do intervalo mostra ticks brutos na forma \texttt{start - end} (por exemplo \texttt{0 - 7680}), não compassos.tempos; divida por 960 ticks por tempo para converter.
 
+\subsection{Deslocamento de altura do clipe de áudio}
+
+Um clipe de áudio carrega um campo de deslocamento de altura, \texttt{pitch\_shift\_cents}: a unidade é o cent (100 cents fazem um semitom), o padrão é 0, valores positivos sobem a altura e valores negativos a descem, independentemente da relação de esticamento. Com um clipe de áudio selecionado, o cartão do clipe no inspetor mostra um controle de altura com leitura como \texttt{+0} cents; cada passo é de 10 cents e a faixa vai de $-1200$ a $+1200$ cents (uma oitava para cada lado). Um clipe MIDI não tem esse parâmetro e a entrada não aparece no cartão dele.
+
 \section{Mudo do clipe}
 
 O mudo do clipe age sobre \textbf{um único clipe}. Não é a mesma coisa que o mudo da pista: o mudo da pista silencia a pista inteira, o do clipe silencia apenas o clipe selecionado.

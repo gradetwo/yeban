@@ -304,6 +304,10 @@ Estiramiento y tono son dos campos independientes (\texttt{stretch\_ratio}, \tex
 
 El interruptor de bucle de transporte se resume aquí en un solo lugar: lo gobiernan dos marcas de la interfaz y el plan de bucle solo surte efecto mientras tanto \texttt{cycle-enabled} como \texttt{is-looping} sean verdaderos; si alguno es falso no hay retorno. El botón de bucle de la barra de transporte (C) y «Fijar bucle desde la selección» invierten o fijan ambos a la vez, así que en el uso diario se ve un solo interruptor; la banda de bucle del arreglo se muestra solo desde \texttt{is-looping}. La lectura del rango muestra ticks en bruto con la forma \texttt{start - end} (por ejemplo \texttt{0 - 7680}), no compases.pulsos; divide entre 960 ticks por pulso para convertir.
 
+\subsection{Cambio de tono del clip de audio}
+
+Un clip de audio lleva un campo de cambio de tono, \texttt{pitch\_shift\_cents}: la unidad es el cent (100 cents hacen un semitono), el valor por defecto es 0, los valores positivos suben el tono y los negativos lo bajan, con independencia de la relación de estiramiento. Con un clip de audio seleccionado, la tarjeta del clip del inspector muestra un control de tono con una lectura como \texttt{+0} cents; cada paso es de 10 cents y el rango va de $-1200$ a $+1200$ cents (una octava en cada sentido). Un clip MIDI no tiene ese parámetro y la entrada no aparece en su tarjeta.
+
 \section{Silenciar un clip}
 
 Silenciar un clip actúa sobre \textbf{un solo clip}. No es lo mismo que silenciar la pista: el silencio de pista apaga toda la pista, el del clip apaga solo el clip seleccionado.

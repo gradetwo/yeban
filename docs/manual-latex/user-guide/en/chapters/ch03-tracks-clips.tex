@@ -303,6 +303,10 @@ Stretch and pitch are two independent fields (\texttt{stretch\_ratio}, \texttt{p
 
 The transport loop switch is summarized in one place here: it is governed by two interface flags, and the loop plan takes effect only while both \texttt{cycle-enabled} and \texttt{is-looping} are true; if either is false there is no wrap. The transport-bar loop button (C) and Set Loop from Selection flip or set both together, so everyday use shows a single switch; the loop band in the arrangement is displayed from \texttt{is-looping} alone. The range readout shows raw ticks in the form \texttt{start - end} (for example \texttt{0 - 7680}), not bars.beats; divide by 960 ticks per beat to convert.
 
+\subsection{Audio Clip Pitch Shift}
+
+An audio clip carries a pitch-shift field, \texttt{pitch\_shift\_cents}: the unit is cents (100 cents make one semitone), the default is 0, positive values raise the pitch and negative values lower it, independently of the stretch ratio. With an audio clip selected, the inspector clip card shows a pitch stepper reading like \texttt{+0} cents; each step is 10 cents and the range is $-1200$ to $+1200$ cents (one octave either way). A MIDI clip has no such parameter and the entry does not appear on its card.
+
 \section{Clip Mute}
 
 Clip mute\index{clip mute} acts on \textbf{one clip only}. It is a different thing from track mute: track mute silences the whole track, whereas clip mute silences just the selected clip.

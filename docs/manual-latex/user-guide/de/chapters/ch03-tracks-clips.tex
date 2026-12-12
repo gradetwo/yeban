@@ -311,6 +311,10 @@ Stretch und Pitch sind zwei unabhängige Felder (\texttt{stretch\_ratio}, \textt
 
 Der Transport-Loop-Schalter wird hier an einer Stelle zusammengefasst: Er wird von zwei Oberflächen-Flags bestimmt, und der Loop-Plan wirkt nur, solange sowohl \texttt{cycle-enabled} als auch \texttt{is-looping} wahr sind; ist eines falsch, gibt es kein Zurückspringen. Die Loop-Taste der Transportleiste (C) und „Loop aus Auswahl setzen“ schalten beide gemeinsam um oder setzen sie, sodass im Alltag nur ein Schalter sichtbar ist; das Loop-Band im Arrangement wird allein aus \texttt{is-looping} angezeigt. Die Bereichsanzeige zeigt rohe Ticks in der Form \texttt{start - end} (zum Beispiel \texttt{0 - 7680}), nicht Takte.Schläge; zum Umrechnen durch 960 Ticks pro Schlag teilen.
 
+\subsection{Tonhöhenverschiebung von Audio-Clips}
+
+Ein Audio-Clip trägt ein Feld für die Tonhöhenverschiebung, \texttt{pitch\_shift\_cents}: Die Einheit ist Cent (100 Cent ergeben einen Halbton), der Standardwert ist 0, positive Werte heben die Tonhöhe und negative senken sie, unabhängig vom Dehnungsverhältnis. Bei ausgewähltem Audio-Clip zeigt die Clip-Karte des Inspektors einen Tonhöhen-Stepper mit einer Anzeige wie \texttt{+0} Cent; jeder Schritt beträgt 10 Cent und der Bereich reicht von $-1200$ bis $+1200$ Cent (je eine Oktave). Ein MIDI-Clip hat keinen solchen Parameter, und der Eintrag erscheint auf seiner Karte nicht.
+
 \section{Clip-Stummschaltung}
 
 Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht dasselbe wie die Spur-Stummschaltung: Letztere schaltet die ganze Spur stumm, Erstere nur den ausgewählten Clip.

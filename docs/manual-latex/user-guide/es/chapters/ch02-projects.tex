@@ -336,7 +336,7 @@ básicos para el proyecto vacío; se escriben en el proyecto nuevo:
 
 \begin{itemize}
   \item \textbf{Tempo (BPM)}: rango aceptado de 20--999; una entrada fuera de rango o no válida se rechaza de forma explícita (no se crea ningún proyecto nuevo y el error queda en el recibo), no se repliega silenciosamente al dominio legal.
-  \item \textbf{Armadura}: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de $-7$ a $+7$.
+  \item \textbf{Armadura}: puede quedar sin fijar (el estado de fábrica de un proyecto vacío canónico), o usar sostenidos/bemoles de $-7$ a $+7$. Con el proyecto abierto, la armadura se cambia con el botón de tonalidad/escala de la barra de transporte: cada clic avanza una casilla en una tabla de 31 --- sin armadura, 15 casillas mayores (sostenidos/bemoles de $-7$ a $+7$), 15 casillas menores y vuelta a sin armadura; es la única entrada de la interfaz gráfica para cambiar la armadura de un proyecto abierto.
   \item \textbf{Indicación de compás}: numerador de 1--32; denominador solo 1, 2, 4, 8, 16 o 32.
   \item \textbf{Frecuencia de muestreo}: la frecuencia de muestreo de audio del proyecto; solo cinco escalones fijos: 44.1 / 48 / 88.2 / 96 / 192 kHz, nunca un valor Hz arbitrario. El desplegable de «Nuevo proyecto» lista exactamente estos cinco y arranca con 48 kHz seleccionado; la frecuencia solo se elige al crear un proyecto y un proyecto existente no tiene entrada para cambiarla. También existe una sustitución de frecuencia de muestreo del lado del dispositivo (solo cambia la frecuencia solicitada al dispositivo, nunca la del proyecto); véase «Salida y latencia» en el capítulo 11.
 
