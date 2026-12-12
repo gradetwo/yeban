@@ -2108,8 +2108,6 @@ export component TransportHeaderBar inherits Rectangle {
                                 accessible-role: button;
                                 accessible-id: "transport-overflow-buffer-row";
                                 accessible-label: @tr("音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)");
-
-                                accessible-label: @tr("音频缓冲区：点击切换 (64/128/512/2048 smp)");
                                 accessible-action-default => {
                                     root.hot-swap-buffer(root.next-buffer-samples(root.buffer-samples));
                                     overflow-popup.close();
