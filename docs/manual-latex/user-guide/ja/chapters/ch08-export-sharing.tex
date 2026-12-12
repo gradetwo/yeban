@@ -616,7 +616,7 @@ DAW 間の受け渡しでは、まず「音符を渡すか、セッションを�
 \toprule
 \textbf{手法} & \textbf{利点} & \textbf{代償・制限} & \textbf{業界の慣行と根拠} & \textbf{Yeban での入口} \\
 \midrule
-MIDI & 汎用的で、音符とドラムを編集可能。ほぼすべての DAW が受け取れる。 & オーディオ、プラグイン、デバイス状態を持たない。phonemes、probability / ratchet、loop\_config は書き出されない。probability、ratchet、micro\_timing\_ticks、pitch\_bend\_curve、syllable、phonemes の 6 つのノートフィールドは MCP 経由でのみ書き込め、MIDI 書き出しには含まれません（第 4 章参照）。 & DAW 間の交換と編曲の協業で一般的。根拠は MIDI の汎用交換としての地位。 & 「ファイル $\to$ MIDI を書き出し」。トラック対応とドラム音符を確認する。 \\
+MIDI & 汎用的で、音符とドラムを編集可能。ほぼすべての DAW が受け取れる。 & オーディオ、プラグイン、デバイス状態を持たない。phonemes、probability / ratchet、loop\_config は書き出されない。probability、ratchet、micro\_timing\_ticks、pitch\_bend\_curve、phonemes の 5 つのノートフィールドは MCP 経由でのみ書き込め、MIDI 書き出しには含まれません（第 4 章参照）。 & DAW 間の交換と編曲の協業で一般的。根拠は MIDI の汎用交換としての地位。 & 「ファイル $\to$ MIDI を書き出し」。トラック対応とドラム音符を確認する。 \\
 Logic プロジェクト & 実験的に Logic プロジェクト bundle を書き出す。音色はドナーチャンネルストリップ由来で、自分の EQ/リバーブ/サンプラーは bundle に入らず、プラグイン状態は保持されない。 & 独自フォーマットで実験的。受け手に Logic が必要で、バージョン差を確認すること。 & Logic ユーザー間の受け渡しで一般的。根拠はネイティブプロジェクトでの協業習慣。 & CLI の実験機能 --export-logic。GUI 入口はこのビルド次第で、利用できないビルドははっきりそう示すこと。 \\
 ALS & 実験的に Ableton 風 LiveSet XML を書き出す。Live で開けるとは主張せず、セッションやデバイスの状態も保持されない。 & 独自フォーマットで実験的。バージョンとプラグインへの依存が強い。 & Ableton ユーザー間の受け渡しで一般的。根拠はネイティブ Live プロジェクトでの協業習慣。 & CLI の実験機能 --export-als。GUI 入口はこのビルド次第で、利用できないビルドははっきりそう示すこと。 \\
 MusicXML & 通常の譜面交換形式で、記譜ソフトで読める。音符とテンポ/拍子は編集可能。 & オーディオ、プラグイン、レイアウトは含まない。書き出しは CLI/MCP のみで GUI 入口はなく、.mxl は読み込み専用。 & 記譜ソフトへの受け渡しで一般的。根拠は譜面交換における MusicXML の位置。 & CLI --export-musicxml または MCP yeban\_export\_musicxml。読み込みにはファイルメニュー入口がある。 \\
@@ -636,7 +636,9 @@ MusicXML & 通常の譜面交換形式で、記譜ソフトで読める。音符
 
 Lyrics timeline（歌詞タイムライン、README では「歌詞トラック」とも）は、プロジェクトレベルの行単位タイムライン \texttt{project.lyrics} です。\texttt{TrackKind} の4つ目のトラック種別ではなく、ミックスやルーティングには関与しません。このフィールドのない旧プロジェクトは空として読み込まれます。編集入口は MCP ツール \texttt{yeban\_edit\_notes} の \texttt{setLyrics} 操作で、\texttt{lines} か \texttt{lrcText} のどちらか一方を与え、各行に \texttt{startTick} と空でない \texttt{text} を厳密な昇順で並べます。空の歌詞行は不正です。GUI には現在専用の歌詞エディタはないので、メニューを探さないでください。 空のテキストは \texttt{LyricTextEmpty}、開始 tick が厳密に昇順でない場合は \texttt{LyricStartNotAscending} を報告し、時間基準は 960 PPQ です。
 
-書き出しはコマンドラインの \texttt{--export-lyrics <path.lrc>} です。ヘッダータグは \texttt{[ti:タイトル]}、作者が空でない場合の \texttt{[ar:作者]}、\texttt{[by:Yeban]}, \texttt{[length:mm:ss.cc]}、\texttt{[offset:0]} で、各行は \texttt{[mm:ss.cc]} のタイムスタンプに歌詞が続き、百分の一秒は四捨五入されます。書き込みはアトミックで、失敗しても中途半端なファイルは残りません。レシートは1行で \texttt{exported-lyrics: path=… bytes=… lines=…} です。歌詞のないプロジェクトはヘッダータグだけを書き出します。 歌詞のないプロジェクトはヘッダータグのみを書き、レシートに \texttt{lines=0} と報告します。書き出しに画面は不要です。
+書き出しはコマンドラインの \texttt{--export-lyrics <path.lrc>} です。ヘッダータグは \texttt{[ti:タイトル]}、作者が空でない場合の \texttt{[ar:作者]}、\texttt{[by:Yeban]}、\texttt{[offset:0]} で、各行は \texttt{[mm:ss.cc]} のタイムスタンプに歌詞が続き、百分の一秒は四捨五入されます。書き込みはアトミックで、失敗しても中途半端なファイルは残りません。レシートは1行で \texttt{exported-lyrics: path=… bytes=… lines=…} です。歌詞のないプロジェクトはヘッダータグだけを書き出します。 歌詞のないプロジェクトはヘッダータグのみを書き、レシートに \texttt{lines=0} と報告します。書き出しに画面は不要です。
+
+注意：書き出しは \texttt{[length:]} ヘッダータグを決して生成しません（総再生時間はレンダラーに渡されません）。読み戻しで期待しないでください。\texttt{lrcText} の解析規則：\texttt{lines} と \texttt{lrcText} を両方与えると \texttt{lyricsFormAmbiguous}、どちらも与えないと \texttt{lyricsFormRequired} を報告します。\texttt{[offset:ms]} は後続のタイムスタンプをずらし（ゼロ未満へのずれは拒否）、1行の複数タイムスタンプは複数行に展開され、\texttt{[ti:]} などのメタデータタグは無視され、空行と空の歌詞テキストは跳ばされ、前後の空白は切り取られ、数字で始まる不正なタイムスタンプやタイムスタンプのない非空行は入力全体を拒否します。空白と改行：書き出し時、タイトル・作者・歌詞テキスト内の復帰と改行は空白になります。音節は統合前に切り取られ、空白のみの音節は跳ばされます。MIDI 書き出しは空でない \texttt{syllable} に対してのみ \texttt{FF 05} を書きます（空白のみの文字列は空ではないため、統合規則とは異なり書き出されます）。
 
 LRC は \texttt{project.lyrics} だけではありません。明示的な歌詞行は、音符の音節 \texttt{note.syllable} から集めた行と統合され、同じ \texttt{start\_tick} では明示的な行が優先されます。 集約規則：同じ配置で間隔が 960 tick（1拍）以内の隣接音節は1行に合成され、ミュート配置は跳ばされ、ループコピーは展開されます。
 

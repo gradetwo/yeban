@@ -121,4 +121,7 @@
   \item[クリップボード（プロセス内3種）] クリップ、音符、オートメーションの互いに排他的なプロセス内クリップボード。システムクリップボードとは互通せず、終了で失われます。
   \item[ドラッグ＆ドロップでインポート] 音声や MIDI ファイルをウィンドウへドラッグして1つずつインポートすること。未対応の種類は明示的に拒否されます。
   \item[ファイル関連付け] \texttt{.yeban} 拡張子を夜半に結び付ける OS の登録。Linux と macOS では登録済み、Windows MSI では未登録です。
+  \item[歌詞タイムライン（lyrics timeline）] プロジェクトレベルの行単位歌詞表 \texttt{project.lyrics}。各行は開始 tick とテキストで、トラックではなく、書き込みは MCP \texttt{setLyrics} の全体置換です。
+  \item[LRC] \texttt{[mm:ss.cc]} タイムスタンプ付き歌詞テキスト形式。夜半は \texttt{--export-lyrics} で書き出し、MCP \texttt{lrcText} で解析して取り込み、\texttt{[length:]} ヘッダータグは決して生成しません。
+  \item[音節（syllable）] 単一の音符に付く歌詞音節 \texttt{note.syllable}。空でなければ MIDI 書き出しで \texttt{FF 05} として書かれ、取り込みで貼り戻され、LRC 書き出しでは行に統合されます。
 \end{description}

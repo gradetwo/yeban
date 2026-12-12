@@ -119,4 +119,7 @@
   \item[presse-papiers (trois types internes au processus)] Les presse-papiers de clips, notes et automation, mutuellement exclusifs et internes au processus ; aucun échange avec le presse-papiers système, perdus à la fermeture.
   \item[import par glisser-déposer] Glisser des fichiers audio ou MIDI dans la fenêtre pour les importer un par un ; les types non pris en charge sont explicitement refusés.
   \item[association de fichiers] L'enregistrement du système liant l'extension \texttt{.yeban} à Yeban ; enregistré sous Linux et macOS, pas par le MSI Windows.
+  \item[chronologie des paroles (lyrics timeline)] Table de paroles par lignes au niveau du projet, \texttt{project.lyrics}, chaque ligne un tick de début plus du texte ; ce n'est pas une piste, l'écriture passe par le remplacement complet MCP \texttt{setLyrics}.
+  \item[LRC] Format de texte de paroles à horodatages \texttt{[mm:ss.cc]} ; Yeban l'exporte via \texttt{--export-lyrics}, l'analyse en entrée via MCP \texttt{lrcText}, et ne produit jamais de balise d'en-tête \texttt{[length:]}.
+  \item[syllabe (syllable)] Syllabe de paroles attachée à une seule note, \texttt{note.syllable} ; non vide, l'export MIDI l'écrit en \texttt{FF 05}, l'import la rattache, et l'export LRC fusionne les syllabes en lignes.
 \end{description}
