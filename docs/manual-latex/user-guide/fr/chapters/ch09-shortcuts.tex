@@ -13,10 +13,12 @@
 
 
 Yeban dispose d'un seul tableau de stratégie des raccourcis\index{raccourcis clavier} faisant autorité : celui affiché sous Aide $\to$
-Raccourcis clavier, qui est la même table imprimée par \texttt{yeban-app --print-shortcuts}.
+Raccourcis clavier, qui partage sa source avec la table imprimée par \texttt{yeban-app --print-shortcuts}, bien que les ensembles de lignes diffèrent (voir le paragraphe suivant).
 Ce chapitre regroupe les raccourcis courants par flux de travail comme aide à la mémoire ; ce n'est pas un second
 tableau faisant autorité — pour la liste complète des raccourcis et leur état de mise en œuvre, se reporter à la
 référence in-app.
+
+Les ensembles de lignes diffèrent : le panneau in-app affiche 92 lignes, soit les 86 liaisons du tableau des stratégies plus 6 lignes directes de la couche interface (I, H, Q, T, D, F4) ; la sortie de \texttt{--print-shortcuts} liste d'abord les 86 lignes de stratégie, puis des blocs de commentaires sur les écritures de même cellule et sur les fuites de modificateurs ci-dessous, et enfin une section séparée pour les 6 touches directes. Le bloc de commentaires de la sortie enregistre 5 fuites de modificateurs que le panneau in-app n'affiche pas : un Shift supplémentaire correspond toujours à la forme Alt — \texttt{Alt+Shift+S} (onglet pile d'appareils, comme \texttt{Alt+S}), \texttt{Alt+Shift+1} (vue Session), \texttt{Alt+Shift+2} (vue Arrangement), \texttt{Alt+Shift+Left} (déplacer la sélection d'1 tick à gauche) et \texttt{Alt+Shift+Right} (déplacer la sélection d'1 tick à droite). C'est le comportement existant de l'analyseur, et non des liaisons enregistrées séparément.
 
 \section{Le tableau des stratégies, de même source que la référence in-app}
 
@@ -255,6 +257,8 @@ Ce qui agit encore, c'est Échap et tous les accords non utilisés pour l'éditi
 combinaisons Cmd/Ctrl et Alt reviennent cependant à l'hôte et déclenchent des
 stratégies comporte deux colonnes distinctes qui expliquent la différence entre
 « focus sur le canevas » et « saisie de texte + composition IME ».
+
+À propos de la troisième colonne de la sortie (« saisie de texte + composition IME ») : c'est une simulation qui superpose le focus TextInput et un état de composition IME forcé, de sorte que chaque ligne du tableau des stratégies y affiche \texttt{ConsumedByIme} par construction. Ce n'est pas une mesure du simple focus texte sans composition ; pour ce cas, la liste blanche du paragraphe ci-dessus s'applique.
 
 \subsection{Parcours du focus dans les boîtes de dialogue}
 

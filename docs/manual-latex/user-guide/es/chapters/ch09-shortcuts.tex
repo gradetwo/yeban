@@ -13,9 +13,11 @@
 
 
 Yeban tiene una única tabla de política de atajos autoritativa: la que se muestra en
-Ayuda $\to$ Atajos de teclado, que es la misma tabla que imprime \texttt{yeban-app --print-shortcuts}. Este capítulo agrupa las teclas habituales por flujo de trabajo
+Ayuda $\to$ Atajos de teclado, que comparte fuente con la tabla que imprime \texttt{yeban-app --print-shortcuts}, aunque los conjuntos de filas difieren (véase el párrafo siguiente). Este capítulo agrupa las teclas habituales por flujo de trabajo
 como ayuda para la memoria; no es una segunda tabla autoritativa — para la lista
 completa y el estado de implementación, usa la referencia en la aplicación.
+
+Los conjuntos de filas difieren: el panel en la aplicación muestra 92 filas, las 86 vinculaciones de la tabla de política más 6 filas directas de la capa de interfaz (I, H, Q, T, D, F4); la salida de \texttt{--print-shortcuts} lista primero las 86 filas de política, luego bloques de comentarios sobre grafías de la misma celda y sobre las fugas de modificadores siguientes, y por último una sección separada para las 6 teclas directas. El bloque de comentarios de la salida registra 5 fugas de modificadores que el panel en la aplicación no muestra: mantener un Shift extra sigue coincidiendo con la forma Alt: \texttt{Alt+Shift+S} (pestaña de pila de dispositivos, como \texttt{Alt+S}), \texttt{Alt+Shift+1} (vista Session), \texttt{Alt+Shift+2} (vista Arrangement), \texttt{Alt+Shift+Left} (desplazar la selección 1 tick a la izquierda) y \texttt{Alt+Shift+Right} (desplazar la selección 1 tick a la derecha). Es el comportamiento existente del analizador, no vinculaciones registradas por separado.
 
 \section{La tabla de política compartida con la ayuda en la aplicación}
 
@@ -49,7 +51,6 @@ Las teclas siguientes proceden de la tabla de política SHORTCUTS y de las tecla
   \item[Cmd/Ctrl+Shift+N] Nueva pista de sintetizador MIDI.
   \item[Cmd/Ctrl+O] Abrir proyecto.
   \item[Cmd/Ctrl+S] Guardar proyecto; Cmd/Ctrl+Shift+S guardar como.
-  \item[Cmd/Ctrl+Z] Deshacer; Cmd/Ctrl+Shift+Z rehacer (Redo); en Windows/Linux, Ctrl+Y también rehace.
 
   \item[Cmd/Ctrl+Z] Deshacer; Cmd/Ctrl+Shift+Z rehacer; Cmd+Y y Ctrl+Y también rehacen en todas las plataformas, macOS incluido.
 
@@ -243,6 +244,8 @@ Con un diálogo abierto, Tab mueve el foco entre sus controles, Shift+Tab lo
 mueve en sentido inverso y Esc cierra el diálogo sin guardar. En el diálogo
 Humanize, Tab es interceptado por su FocusScope y Shift+Tab recorre los
 controles en orden inverso.
+
+Sobre la tercera columna de la salida («entrada de texto + composición IME»): es una simulación que superpone el foco TextInput con un estado de composición IME forzado, de modo que cada fila de la tabla de política muestra allí \texttt{ConsumedByIme} por construcción. No es una medición del foco de texto simple sin composición; para ese caso rige la lista blanca del párrafo anterior.
 
 \screenshot{ch09-shortcuts-panel}{El panel Ayuda $\to$ Atajos de teclado con tres columnas: teclas (con forma canónica), acciones y estado de implementación (vacía en esta versión)}
 

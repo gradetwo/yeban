@@ -13,10 +13,12 @@
 
 
 Yeban hat eine einzige maßgebliche Richtlinientabelle für Tastaturkürzel\index{Tastaturkürzel}: die unter Hilfe $\to$
-Tastaturkürzel angezeigte, dieselbe Tabelle, die \texttt{yeban-app --print-shortcuts} ausgibt.
+Tastaturkürzel angezeigte, aus derselben Quelle wie die Ausgabe von \texttt{yeban-app --print-shortcuts}, doch die Zeilenmengen unterscheiden sich (siehe nächster Absatz).
 Dieses Kapitel gruppiert häufige Tasten nach Arbeitsablauf als Gedächtnisstütze; es ist keine zweite
 maßgebliche Tabelle — für die vollständige Liste und den Implementierungsstatus verwenden Sie die In-App-
 Referenz.
+
+Die Zeilenmengen unterscheiden sich: Das In-App-Panel zeigt 92 Zeilen, nämlich die 86 Bindungen der Richtlinientabelle plus 6 Direktzeilen der UI-Ebene (I, H, Q, T, D, F4); die Ausgabe von \texttt{--print-shortcuts} listet zuerst die 86 Richtlinienzeilen, dann Kommentarblöcke zu Schreibweisen derselben Zelle und zu den unten genannten Modifikator-Lecks und schließlich einen eigenen Abschnitt für die 6 Direkttasten. Der Kommentarblock der Druckausgabe registriert 5 Modifikator-Lecks, die das In-App-Panel nicht anzeigt: Ein zusätzliches Shift trifft weiterhin die Alt-Form — \texttt{Alt+Shift+S} (Registerkarte Gerätestapel, wie \texttt{Alt+S}), \texttt{Alt+Shift+1} (Session-Ansicht), \texttt{Alt+Shift+2} (Arrangement-Ansicht), \texttt{Alt+Shift+Left} (Auswahl 1 Tick nach links) und \texttt{Alt+Shift+Right} (Auswahl 1 Tick nach rechts). Das ist das bestehende Verhalten des Parsers, keine gesondert registrierten Bindungen.
 
 \section{Die Richtlinientabelle, geteilt mit der In-App-Hilfe}
 
@@ -234,6 +236,8 @@ gegen „Texteingabe + IME-Komposition“ erklären.
 
 Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) gilt die im Quelltext registrierte Durchlassregel (\texttt{text\_input\_global\_shortcut} in \texttt{input.rs}): Esc wird durchgelassen; Pfeiltasten werden nicht durchgelassen; Cmd/Ctrl+C/V/X/A/Z/Y werden nicht durchgelassen (sie bleiben dem Textfeld für Kopieren, Einfügen, Ausschneiden, Alles auswählen, Rückgängig und Wiederholen); alle übrigen Cmd/Ctrl- und Alt-Kombinationen werden durchgelassen, einschließlich Ctrl+S (Speichern) und Cmd/Ctrl+Shift+S (Speichern unter).
 Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) gehören die Tasten dem Textfeld: Tab wechselt den Fokus zwischen den Feldern, wie in einem normalen Formular, und löst die obigen Aktionen nicht aus. Escape sowie Cmd/Ctrl- und Alt-Kombinationen gehen jedoch weiterhin an den Host und lösen Aktionen aus (außer den sechs Textbearbeitungs-Kombinationen Cmd/Ctrl+C/V/X/A/Z/Y und den Pfeiltasten) — zum Beispiel löst Cmd/Ctrl+Shift+S weiterhin „Speichern unter“ aus.
+Zur dritten Spalte der Druckausgabe („Texteingabe + IME-Komposition“): Sie ist eine Simulation, die den TextInput-Fokus mit einem erzwungenen IME-Kompositionszustand überlagert, sodass jede Zeile der Richtlinientabelle dort konstruktionsbedingt \texttt{ConsumedByIme} lautet. Sie ist keine Messung des reinen Textfokus ohne Komposition; für diesen Fall gilt die Whitelist im Absatz oben.
+
 \subsection{Fokuswechsel in Dialogen}
 Bei geöffnetem Dialog wechselt Tab den Fokus zwischen seinen Steuerelementen,
 Shift+Tab wechselt rückwärts und Esc schließt den Dialog ohne zu speichern.

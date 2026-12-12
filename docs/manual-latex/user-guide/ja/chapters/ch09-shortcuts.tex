@@ -13,9 +13,11 @@
 
 
 Yeban（夜半）には唯一の権威あるショートカット\index{ショートカット (keyboard shortcuts)}ポリシー表がある。アプリ内の「ヘルプ $\to$
-ショートカット一覧」に表示される表であり、\texttt{yeban-app --print-shortcuts} が出力する表と同一のものである。
+ショートカット一覧」に表示される表であり、\texttt{yeban-app --print-shortcuts} が出力する表と同源だが、行の集合は同一ではない（次段落参照）。
 本章は記憶の助けとしてよく使うキーをワークフロー別に整理したものであり、第2の権威表ではない。
 全一覧および実装状況については、アプリ内のショートカット一覧を参照されたい。
+
+行の集合は異なる。アプリ内パネルは 92 行（ポリシー表の 86 バインド＋UI 層直達 6 行：I、H、Q、T、D、F4）を表示する。一方 \texttt{--print-shortcuts} の出力は、まずポリシー表 86 行、次に同格表記と後述の修飾キー漏れのコメントブロック、最後に直達 6 キーの独立セクションを並べる。出力のコメントブロックには修飾キー漏れが 5 件登録されているが、アプリ内パネルにはこの一覧は表示されない。Shift を余分に押しても Alt 版に一致する——\texttt{Alt+Shift+S}（デバイススタックタブ、\texttt{Alt+S} と同じ）、\texttt{Alt+Shift+1}（Session ビュー）、\texttt{Alt+Shift+2}（Arrangement ビュー）、\texttt{Alt+Shift+Left}（選択を 1 tick 左へ）、\texttt{Alt+Shift+Right}（選択を 1 tick 右へ）。これはパーサーの既存の挙動であり、別途登録されたバインドではない。
 
 \section{アプリ内ヘルプと共有するポリシー表}
 
@@ -47,7 +49,6 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
   \item[Cmd/Ctrl+Shift+N] 新規 MIDI シンセトラックを作成。
   \item[Cmd/Ctrl+O] プロジェクトを開く。
   \item[Cmd/Ctrl+S] プロジェクトを保存；Cmd/Ctrl+Shift+S 別名で保存。
-  \item[Cmd/Ctrl+Z] 元に戻す；Cmd/Ctrl+Shift+Z やり直し（Redo）；Windows/Linux では Ctrl+Y もやり直し。
 
   \item[Cmd/Ctrl+Z] 元に戻す；Cmd/Ctrl+Shift+Z やり直し；Cmd+Y と Ctrl+Y は macOS を含む全プラットフォームでやり直し。
 
@@ -240,6 +241,8 @@ Tab は通常のフォームと同様にフィールド間でフォーカスを�
 Shift+Tab は逆向きに移動し、Esc は保存せずにダイアログを閉じます。 Humanize
 ダイアログでは Tab がその FocusScope に捕捉され、Shift+Tab はコントロールを
 逆順にたどります。
+
+出力の第 3 列（「テキスト入力＋IME 合成」）について：これは TextInput フォーカスに強制的な IME 合成状態を重ねたシミュレーションであり、ポリシー表の各行はその列では構成上つねに \texttt{ConsumedByIme} になる。合成を伴わない通常のテキストフォーカスの実測ではない。その場合は上段落のホワイトリストが適用される。
 
 \screenshot{ch09-shortcuts-panel}{「ヘルプ $\to$ ショートカット一覧」パネル：キー（正規表記を含む）、アクション、実装状況の 3 列を表示（本版では実装状況列は空）}
 

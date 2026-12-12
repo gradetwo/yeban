@@ -13,10 +13,12 @@
 
 
 Yeban has a single authoritative shortcut policy table: the one shown under Help $\to$
-Keyboard Shortcuts, which is the same table printed by \texttt{yeban-app --print-shortcuts}.
+Keyboard Shortcuts, which shares its source with the table printed by \texttt{yeban-app --print-shortcuts}, although the two row sets differ (see the next paragraph).
 This chapter groups common keys by workflow as a memory aid; it is not a second
 authoritative table — for the full list and implementation status, use the in-app
 reference.
+
+The two row sets differ. The in-app panel shows 92 rows: the 86 policy-table bindings plus 6 UI-layer direct rows (I, H, Q, T, D, F4). The \texttt{--print-shortcuts} printout lists the 86 policy rows first, then comment blocks for same-cell spellings and for the modifier leaks below, and finally a separate section for the 6 direct keys. Five modifier leaks are registered in the printout's comment block but do not appear in the in-app panel: holding an extra Shift still matches the Alt form --- \texttt{Alt+Shift+S} (device stack tab, as \texttt{Alt+S}), \texttt{Alt+Shift+1} (Session view), \texttt{Alt+Shift+2} (Arrangement view), \texttt{Alt+Shift+Left} (nudge the selection 1 tick left) and \texttt{Alt+Shift+Right} (nudge the selection 1 tick right). This is existing parser behaviour, not separately registered bindings.
 
 \section{The Policy Table Shared with In-app Help}
 
@@ -266,6 +268,8 @@ explaining "canvas focus" versus "text input + IME composition".
 Escape and Cmd/Ctrl and Alt combinations
 still go to the host and fire actions (except the six text-editing combinations
 opens Save As.
+A note on the printout's third column (``text input + IME composition''): it is a simulation that overlays the TextInput focus with a forced IME composition state, so every policy row reads \texttt{ConsumedByIme} there by construction. It is not a measurement of plain text focus without composition; for that case, the pass-through whitelist in the paragraph above applies.
+
 \subsection{Focus traversal inside dialogs}
 While a dialog is open, Tab moves focus between its controls, Shift+Tab moves
 in reverse, and Esc closes the dialog without saving. In the Humanize dialog,
