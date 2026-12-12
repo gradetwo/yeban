@@ -170,6 +170,44 @@ Código & Significado y qué hacer \\
 \texttt{STYLE\_NOT\_FOUND} & El preset de estilo no existe; comprueba el nombre del estilo. \\
 \texttt{TRACK\_NOT\_FOUND} & La pista no existe; comprueba el id de la pista. \\
 \bottomrule
+\subsection{Índice de los 55 nombres de herramientas}
+La tabla siguiente se genera con un script desde el registro \texttt{TOOLS} de \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}), en el orden del registro y con los nombres literales; las cuatro herramientas marcadas con $^\dagger$ no llevan el prefijo \texttt{yeban\_} (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) y deben llamarse sin añadirlo. El comando de generación está en el comentario de código sobre la tabla; para la lista exacta y futuras incorporaciones sigue rigiendo la frase de delegación del apartado anterior.
+% Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
+% (55 names, registry order; first 10 core, remaining 45 extension.)
+\begin{longtable}{@{}p{7.3cm}p{7.3cm}@{}}
+\caption{Índice de los 55 nombres de herramientas MCP de dominio (orden del registro)}\label{tab:ch10-tool-index}\\
+\multicolumn{2}{@{}l}{\textbf{Herramientas principales documentadas (10)}} \\
+\multicolumn{2}{@{}l}{\textbf{Índice de los 55 nombres de herramientas MCP de dominio (orden del registro)}} \\
+\endfoot
+\texttt{yeban\_open\_project} & \texttt{yeban\_save\_project} \\
+\texttt{yeban\_close\_project} & \texttt{yeban\_query\_project} \\
+\texttt{yeban\_propose\_section} & \texttt{yeban\_edit\_notes} \\
+\texttt{yeban\_set\_macro} & \texttt{yeban\_render\_master} \\
+\texttt{yeban\_merge\_proposal} & \texttt{yeban\_reject\_proposal} \\
+\multicolumn{2}{@{}l}{\textbf{Herramientas de extensión (45)}} \\
+\texttt{yeban\_undo} & \texttt{yeban\_redo} \\
+\texttt{yeban\_edit\_automation} & \texttt{yeban\_query\_engine\_state} \\
+\texttt{yeban\_import\_audio} & \texttt{yeban\_export\_diagnostics} \\
+\texttt{yeban\_export\_midi} & \texttt{yeban\_export\_musicxml} \\
+\texttt{yeban\_import\_midi} & \texttt{yeban\_import\_musicxml} \\
+\texttt{yeban\_load\_sfz} & \texttt{yeban\_render\_sfz\_wav} \\
+\texttt{yeban\_record\_wav} & \texttt{yeban\_midi\_input\_probe} \\
+\texttt{yeban\_list\_proposals} & \texttt{yeban\_audition\_proposal} \\
+\texttt{yeban\_launch\_scene} & \texttt{yeban\_export\_stems} \\
+\texttt{yeban\_list\_instruments} & \texttt{yeban\_scan\_plugins} \\
+\texttt{yeban\_load\_plugin} & \texttt{yeban\_ara\_bind} \\
+\texttt{yeban\_ara\_query} & \texttt{yeban\_ara\_render} \\
+\texttt{yeban\_ara\_unbind} & \texttt{synthesize\_singing}$^\dagger$ \\
+\texttt{svs\_job}$^\dagger$ & \texttt{yeban\_list\_presets} \\
+\texttt{yeban\_apply\_preset} & \texttt{yeban\_save\_preset} \\
+\texttt{yeban\_preset\_bypass} & \texttt{get\_song\_overview}$^\dagger$ \\
+\texttt{yeban\_correct\_pitch} & \texttt{yeban\_correct\_pitch\_job} \\
+\texttt{yeban\_correct\_pitch\_notes} & \texttt{yeban\_move\_track} \\
+\texttt{compare\_song\_snapshots}$^\dagger$ & \texttt{yeban\_auto\_align\_tracks} \\
+\texttt{yeban\_generate\_drum\_pattern} & \texttt{yeban\_export\_logic} \\
+\texttt{yeban\_export\_als} & \texttt{yeban\_render\_master\_start} \\
+\texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
+\texttt{yeban\_unfreeze\_track} &  \\
 \end{longtable}
 
 \section{Mapa de temas de ayuda}

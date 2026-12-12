@@ -40,6 +40,8 @@
 
 두 손실 파라미터는 고정이며 조정할 수 없습니다. MP3 비트레이트 192 kbps와 OGG quality 4.0이 제품 기본값이고, GUI·CLI·MCP 어디에도 대응 스위치가 없습니다.
 
+마스터링에는 비동기 대응 진입점도 있다. \texttt{yeban\_render\_master\_start}는 백그라운드 렌더링을 제출하고 \texttt{renderId}를 반환하며, \texttt{yeban\_render\_master\_status}는 \texttt{renderId}로 진행 상황과 결과를 폴링한다. 정확한 동작은 \path{docs/mcp/tools/yeban_render_master_start.md}와 \path{docs/mcp/tools/yeban_render_master_status.md}를 기준으로 한다.
+
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}
 
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 깊이, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}

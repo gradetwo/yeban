@@ -136,6 +136,45 @@ MCP 호출이 실패하면 \texttt{result.error.code}는 아래 21개 코드 중
 \texttt{STYLE\_NOT\_FOUND} & 스타일 프리셋이 존재하지 않는다. 스타일 이름을 확인한다. \\
 \texttt{TRACK\_NOT\_FOUND} & 트랙이 존재하지 않는다. 트랙 id를 확인한다. \\
 \bottomrule
+\subsection{55개 도구 이름 색인}
+$^\dagger$ 표시가 있는 4개 도구에는 \texttt{yeban\_} 접두사가 없으므로(\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) 호출할 때 접두사를 붙이면 안 된다. 생성 명령은 표 위 소스 주석에 있으며, 정확한 목록과 향후 추가는 앞 소절의 위임 문장이 계속 기준이다.
+% Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
+% Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
+% (55 names, registry order; first 10 core, remaining 45 extension.)
+\begin{longtable}{@{}p{7.3cm}p{7.3cm}@{}}
+\caption{55개 도메인 MCP 도구 이름 색인 (레지스트리 순서)}\label{tab:ch10-tool-index}\\
+\multicolumn{2}{@{}l}{\textbf{문서화된 핵심 도구 (10)}} \\
+\multicolumn{2}{@{}l}{\textbf{55개 도메인 MCP 도구 이름 색인 (레지스트리 순서)}} \\
+\endfoot
+\texttt{yeban\_open\_project} & \texttt{yeban\_save\_project} \\
+\texttt{yeban\_close\_project} & \texttt{yeban\_query\_project} \\
+\texttt{yeban\_propose\_section} & \texttt{yeban\_edit\_notes} \\
+\texttt{yeban\_set\_macro} & \texttt{yeban\_render\_master} \\
+\texttt{yeban\_merge\_proposal} & \texttt{yeban\_reject\_proposal} \\
+\multicolumn{2}{@{}l}{\textbf{확장 도구 (45)}} \\
+\texttt{yeban\_undo} & \texttt{yeban\_redo} \\
+\texttt{yeban\_edit\_automation} & \texttt{yeban\_query\_engine\_state} \\
+\texttt{yeban\_import\_audio} & \texttt{yeban\_export\_diagnostics} \\
+\texttt{yeban\_export\_midi} & \texttt{yeban\_export\_musicxml} \\
+\texttt{yeban\_import\_midi} & \texttt{yeban\_import\_musicxml} \\
+\texttt{yeban\_load\_sfz} & \texttt{yeban\_render\_sfz\_wav} \\
+\texttt{yeban\_record\_wav} & \texttt{yeban\_midi\_input\_probe} \\
+\texttt{yeban\_list\_proposals} & \texttt{yeban\_audition\_proposal} \\
+\texttt{yeban\_launch\_scene} & \texttt{yeban\_export\_stems} \\
+\texttt{yeban\_list\_instruments} & \texttt{yeban\_scan\_plugins} \\
+\texttt{yeban\_load\_plugin} & \texttt{yeban\_ara\_bind} \\
+\texttt{yeban\_ara\_query} & \texttt{yeban\_ara\_render} \\
+\texttt{yeban\_ara\_unbind} & \texttt{synthesize\_singing}$^\dagger$ \\
+\texttt{svs\_job}$^\dagger$ & \texttt{yeban\_list\_presets} \\
+\texttt{yeban\_apply\_preset} & \texttt{yeban\_save\_preset} \\
+\texttt{yeban\_preset\_bypass} & \texttt{get\_song\_overview}$^\dagger$ \\
+\texttt{yeban\_correct\_pitch} & \texttt{yeban\_correct\_pitch\_job} \\
+\texttt{yeban\_correct\_pitch\_notes} & \texttt{yeban\_move\_track} \\
+\texttt{compare\_song\_snapshots}$^\dagger$ & \texttt{yeban\_auto\_align\_tracks} \\
+\texttt{yeban\_generate\_drum\_pattern} & \texttt{yeban\_export\_logic} \\
+\texttt{yeban\_export\_als} & \texttt{yeban\_render\_master\_start} \\
+\texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
+\texttt{yeban\_unfreeze\_track} &  \\
 \end{longtable}
 
 \section{도움말 토픽 매핑}

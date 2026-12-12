@@ -41,6 +41,8 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 
 この二つの非可逆パラメータは固定で変更できません。MP3 のビットレート 192 kbps と OGG の quality 4.0 が製品の既定値で、GUI・CLI・MCP のいずれにも対応するスイッチはありません。
 
+マスタリングには非同期の対偶入口もある。\texttt{yeban\_render\_master\_start} がバックグラウンドレンダリングを投入して \texttt{renderId} を返し、\texttt{yeban\_render\_master\_status} が \texttt{renderId} で進捗と結果をポーリングする。正確な挙動は \path{docs/mcp/tools/yeban_render_master_start.md} と \path{docs/mcp/tools/yeban_render_master_status.md} を参照。
+
 \screenshot{ch08-export-wav-dialog}{「オーディオを書き出し (WAV)」ダイアログ：出力パス、サンプルレート、ビット深度、長さ、リミッター切替を表示}
 
 書き出しにメトロノームのクリックは含まれません。オフライン書き出しはプロジェクト自体だけをレンダリングするため、メトロノームがオンでもクリックが書き出しファイルに混ざることはなく、書き出しにメトロノームを含める／含めないのスイッチもありません。ライブ再生と録音モニターには影響しません。

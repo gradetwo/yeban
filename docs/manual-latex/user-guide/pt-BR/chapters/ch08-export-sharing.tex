@@ -41,6 +41,8 @@ profundidade de bits e o dithering aplicam-se ao BW64 como ao WAV; FLAC só admi
 
 Os dois parâmetros com perda são fixos: taxa MP3 de 192 kbps e qualidade OGG 4.0 são os padrões do produto; nem a GUI, nem a CLI, nem o MCP oferecem um interruptor para eles.
 
+A masterização também tem uma entrada assíncrona equivalente: \texttt{yeban\_render\_master\_start} envia a renderização em segundo plano e devolve um \texttt{renderId}, e \texttt{yeban\_render\_master\_status} consulta o progresso e o resultado pelo \texttt{renderId}; o comportamento exato está em \path{docs/mcp/tools/yeban_render_master_start.md} e \path{docs/mcp/tools/yeban_render_master_status.md}.
+
 \screenshot{ch08-export-wav-dialog}{A caixa de diálogo Exportar áudio (WAV) rotulando caminho, taxa de amostragem, profundidade de bits, duração da exportação e chave do limitador}
 
 As exportações não contêm o clique do metrônomo: a exportação off-line renderiza apenas o próprio projeto, então um metrônomo ligado nunca mistura cliques ao arquivo exportado, e não há interruptor de exportação para incluir ou excluir o metrônomo; a reprodução ao vivo e o monitoramento de gravação não são afetados.

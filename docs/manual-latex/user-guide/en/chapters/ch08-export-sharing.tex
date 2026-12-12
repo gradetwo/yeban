@@ -40,6 +40,8 @@ Bit depth and dither apply to BW64 exactly as to WAV; FLAC is 16/24-bit only, so
 
 Both lossy parameters are fixed: MP3 bitrate 192 kbps and OGG quality 4.0 are product defaults; neither the GUI, the CLI nor MCP offers a switch for them.
 
+Mastering also has an asynchronous counterpart: \texttt{yeban\_render\_master\_start} submits background rendering and returns a \texttt{renderId}, and \texttt{yeban\_render\_master\_status} polls progress and result by \texttt{renderId}; see \path{docs/mcp/tools/yeban_render_master_start.md} and \path{docs/mcp/tools/yeban_render_master_status.md} for the exact behaviour.
+
 \screenshot{ch08-export-wav-dialog}{The Export Audio (WAV) dialog labelling path, sample rate, bit depth, duration and limiter toggle}
 
 Exports contain no metronome click: offline export renders the project itself only, so an enabled metronome never mixes clicks into the exported file, and there is no include/exclude-metronome export switch; live playback and record monitoring are unaffected.
