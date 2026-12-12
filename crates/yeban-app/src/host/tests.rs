@@ -951,7 +951,10 @@ mod drum_gen_target_i18n_tests {
             assert!(text.contains("BPM"), "{lang:?} 目标行缺 BPM 约束：{text}");
         }
         set_current_language(restore);
+    }
+}
 
+#[cfg(test)]
 mod hscroll_first_frame_tests {
     use super::{ScrollCommit, scroll_cache_matches, scroll_commit};
 
