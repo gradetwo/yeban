@@ -361,6 +361,31 @@ Fehlerbehebung & \texttt{sfz-troubleshooting} \\
 \caption{Zuordnung der Hilfethemen für Kapitel 4}
 \end{table}
 
+\section{Von Yeban implementierte Region-Opcodes und Dateieinstellungen}
+
+Die Tabelle nennt nur die Region-Opcodes, die Yebans Implementierung tatsächlich liest (Aliasschreibweisen in Klammern); Opcodes, die es in der Spezifikation gibt, die aber nicht gelesen werden, bleiben wirkungslos. Die vollständige Spezifikationssemantik steht auf sfzformat.com; ob Yeban einen Opcode implementiert, entscheidet diese Tabelle.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
+\hline
+Taste/Anschlag/Auslösung & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey} \\
+Loop/Wiedergabe & \texttt{offset, offset\_random, end, direction, count, loop\_mode (loopmode), loop\_start (loopstart), loop\_end (loopend), loop\_count (loopcount), loop\_crossfade (loopcrossfade), delay, rt\_decay} \\
+Stimmung/Bend & \texttt{transpose, tune, pitch\_keytrack, bend\_up, bend\_down} \\
+Hüllkurve/Modulation & \texttt{ampeg\_start, ampeg\_delay, ampeg\_attack, ampeg\_hold, ampeg\_decay, ampeg\_sustain, ampeg\_release, ampeg\_dynamic, amplfo, fileg, pitcheg, pitchlfo, fillfo} \\
+Filter & \texttt{fil\_type, cutoff, resonance, fil\_gain, fil\_keycenter, fil\_keytrack, fil\_veltrack, fil2\_type, cutoff2, resonance2, fil2\_gain, fil2\_keycenter, fil2\_keytrack, fil2\_veltrack} \\
+Lautstärke/Panorama & \texttt{volume (gain), amplitude, pan, position, width, amp\_veltrack, amp\_keytrack, amp\_keycenter, amp\_random, note\_selfmask} \\
+Polyphonie/Gruppe & \texttt{group, off\_by (offby), off\_mode, off\_time, off\_curve, off\_shape, note\_polyphony, polyphony, polyphony\_group} \\
+Crossfade & \texttt{xfin\_lokey, xfin\_hikey, xfout\_lokey, xfout\_hikey, xfin\_lovel, xfin\_hivel, xfout\_lovel, xfout\_hivel, xf\_keycurve, xf\_velcurve, xf\_cccurve} \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Dateieinstellungen mit <control>}
+
+Der dateiweite \texttt{<control>}-Abschnitt unterstützt vier Einstellungen: \texttt{default\_path} setzt die Basis für relative Sample-Pfade; \texttt{octave\_offset} verschiebt alles um ganze Oktaven, begrenzt auf $\pm 10$ Oktaven; \texttt{note\_offset} verschiebt um Halbtöne, und der Ladebericht nennt die Zahl der betroffenen Regions; \texttt{set\_ccN} setzt CC-Anfangswerte auf Instrumentenebene (zum Beispiel \texttt{set\_cc7}).
+
 \section*{Weiterführende Literatur}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://sfzformat.com/opcodes/} — SFZ-Opcode-Referenz: Prüfen Sie die tatsächliche Bedeutung von Region, Sample, Pitch, Anschlagstärke und verwandten Feldern einzeln.

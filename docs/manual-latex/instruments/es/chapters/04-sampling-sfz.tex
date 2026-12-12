@@ -355,6 +355,31 @@ Solución de problemas & \texttt{sfz-troubleshooting} \\
 \caption{Mapa de temas de ayuda del capítulo 4}
 \end{table}
 
+\section{Opcodes de región que Yeban implementa y ajustes de archivo}
+
+La tabla enumera solo los opcodes de región que la implementación de Yeban realmente lee (grafías alias entre paréntesis); los opcodes que existen en la especificación pero no se leen no tienen efecto. La semántica completa de la especificación está en sfzformat.com; si Yeban implementa un opcode lo decide esta tabla.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
+\hline
+Tecla/velocidad/disparo & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey} \\
+Bucle/reproducción & \texttt{offset, offset\_random, end, direction, count, loop\_mode (loopmode), loop\_start (loopstart), loop\_end (loopend), loop\_count (loopcount), loop\_crossfade (loopcrossfade), delay, rt\_decay} \\
+Afinación/bend & \texttt{transpose, tune, pitch\_keytrack, bend\_up, bend\_down} \\
+Envolvente/modulación & \texttt{ampeg\_start, ampeg\_delay, ampeg\_attack, ampeg\_hold, ampeg\_decay, ampeg\_sustain, ampeg\_release, ampeg\_dynamic, amplfo, fileg, pitcheg, pitchlfo, fillfo} \\
+Filtro & \texttt{fil\_type, cutoff, resonance, fil\_gain, fil\_keycenter, fil\_keytrack, fil\_veltrack, fil2\_type, cutoff2, resonance2, fil2\_gain, fil2\_keycenter, fil2\_keytrack, fil2\_veltrack} \\
+Volumen/panorama & \texttt{volume (gain), amplitude, pan, position, width, amp\_veltrack, amp\_keytrack, amp\_keycenter, amp\_random, note\_selfmask} \\
+Polifonía/grupo & \texttt{group, off\_by (offby), off\_mode, off\_time, off\_curve, off\_shape, note\_polyphony, polyphony, polyphony\_group} \\
+Crossfade & \texttt{xfin\_lokey, xfin\_hikey, xfout\_lokey, xfout\_hikey, xfin\_lovel, xfin\_hivel, xfout\_lovel, xfout\_hivel, xf\_keycurve, xf\_velcurve, xf\_cccurve} \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Ajustes de archivo <control>}
+
+La sección \texttt{<control>} a nivel de archivo admite cuatro ajustes: \texttt{default\_path} fija la base para resolver rutas relativas de muestras; \texttt{octave\_offset} desplaza todo por octavas enteras, limitado a $\pm 10$ octavas; \texttt{note\_offset} desplaza por semitonos, y el recibo de carga indica en cuántas regiones surtió efecto; \texttt{set\_ccN} fija valores iniciales de CC a nivel de instrumento (por ejemplo \texttt{set\_cc7}).
+
 \section*{Lecturas recomendadas}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://sfzformat.com/opcodes/} — Referencia de opcodes SFZ: comprueba uno a uno el significado real de los campos de región, muestra, altura, velocidad y relacionados.

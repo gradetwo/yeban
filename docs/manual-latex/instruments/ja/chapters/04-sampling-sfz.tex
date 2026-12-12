@@ -63,7 +63,7 @@ UI 上には「SFZ」や「サンプルライブラリ」と書かれた箇所�
 
 各マスが 1 つの「鍵盤範囲 × ベロシティレイヤー\index{ベロシティレイヤー (velocity layer)}」群を表す。実際の SFZ が表全体を埋め尽くしているとは限らない。C3 の中ベロシティしか記述されていなければ C4 は鳴らず、強ベロシティしか記述されていなければ弱打は発音しない。「一部の鍵盤だけ鳴る／鳴らない」ときは、エンジンを疑う前にまずリージョンの被覆範囲を確認すること。
 
-ルートキーは移調量を決める。サンプルが C3 で録音されているのに \texttt{pitch\_keycenter} が 60（C4）と書かれていれば、C3 を弾いたときに丸々 1 オクターブ低く鳴る。Yeban の読み込みレポートは記譜法適合を行うが、ファイル側が音名表記でサンプルに埋め込みルート情報がない場合は根拠不十分として自動シフトを行わず、レシート上で「オクターブがずれている可能性」を警告する。プロジェクトモデルは \texttt{note\_octave\_override} をサポートしているものの、ミキサーのチャンネルストリップには 6 段の「オクターブオーバーライド」（自動 $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$、$-/+$ で 1 段ずつ切り替え）がある。そのトラックのサンプラーを 1〜2 オクターブ上下に動かし、プロジェクトと一緒に保存され、取り消しもできるが、ライブラリの \texttt{pitch\_keycenter} へは書き戻さない。レシートが「オクターブがずれている可能性」を警告したら、まずこれで耳を合わせ、ライブラリを編集するかどうかを決める。
+ルートキーは移調量を決める。サンプルが C3 で録音されているのに \texttt{pitch\_keycenter} が 60（C4）と書かれていれば、C3 を弾いたときに丸々 1 オクターブ低く鳴る。Yeban の読み込みレポートは記譜法適合を行うが、ファイル側が音名表記でサンプルに埋め込みルート情報がない場合は根拠不十分として自動シフトを行わず、レシート上でオクターブ表記のずれの疑い（根拠不十分のため自動シフトなし）を警告する。プロジェクトモデルは \texttt{note\_octave\_override} をサポートしているものの、ミキサーのチャンネルストリップには 6 段の「オクターブオーバーライド」（自動 $\to$ $-2$ $\to$ $-1$ $\to$ $0$ $\to$ $+1$ $\to$ $+2$、$-/+$ で 1 段ずつ切り替え）がある。そのトラックのサンプラーを 1〜2 オクターブ上下に動かし、プロジェクトと一緒に保存され、取り消しもできるが、ライブラリの \texttt{pitch\_keycenter} へは書き戻さない。レシートがオクターブ表記のずれの疑いを警告したら、まずこれで耳を合わせ、ライブラリを編集するかどうかを決める。
 
 ベロシティ応答は \texttt{amp\_veltrack}（既定 100\%、範囲 $-100$–$100$）と任意の \texttt{amp\_velcurve\_N} ポイント表によって決まり、鍵盤位置に応じた音量変化は \texttt{amp\_keytrack}（既定 0 dB/key、範囲 $-96$–$12$）で決まる。多くのライブラリではどちらも変更不要である。特定のベロシティレイヤー全体が大きすぎる・小さすぎるときは、まずライブラリ側を確認したうえで Yeban 側の調整を検討すること。
 
@@ -254,6 +254,31 @@ SFZ とは何か、そして何ではないか & \texttt{sfz-what-it-is} \\
 \end{tabular}
 \caption{第 4 章のヘルプトピック対応表}
 \end{table}
+
+\section{Yeban が実装している region opcode とファイルレベル設定}
+
+この表には、Yeban の実装が実際に読み取る region opcode だけを挙げます（括弧内は別名表記）。仕様にあっても読み取られない opcode は効きません。仕様の完全な意味は sfzformat.com を参照してください。Yeban が実装しているかどうかはこの表で判断します。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
+\hline
+鍵盤/ベロシティ/トリガー & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey} \\
+ループ/再生 & \texttt{offset, offset\_random, end, direction, count, loop\_mode (loopmode), loop\_start (loopstart), loop\_end (loopend), loop\_count (loopcount), loop\_crossfade (loopcrossfade), delay, rt\_decay} \\
+チューニング/ベンド & \texttt{transpose, tune, pitch\_keytrack, bend\_up, bend\_down} \\
+エンベロープ/モジュレーション & \texttt{ampeg\_start, ampeg\_delay, ampeg\_attack, ampeg\_hold, ampeg\_decay, ampeg\_sustain, ampeg\_release, ampeg\_dynamic, amplfo, fileg, pitcheg, pitchlfo, fillfo} \\
+フィルター & \texttt{fil\_type, cutoff, resonance, fil\_gain, fil\_keycenter, fil\_keytrack, fil\_veltrack, fil2\_type, cutoff2, resonance2, fil2\_gain, fil2\_keycenter, fil2\_keytrack, fil2\_veltrack} \\
+音量/パン & \texttt{volume (gain), amplitude, pan, position, width, amp\_veltrack, amp\_keytrack, amp\_keycenter, amp\_random, note\_selfmask} \\
+ポリフォニー/グループ & \texttt{group, off\_by (offby), off\_mode, off\_time, off\_curve, off\_shape, note\_polyphony, polyphony, polyphony\_group} \\
+クロスフェード & \texttt{xfin\_lokey, xfin\_hikey, xfout\_lokey, xfout\_hikey, xfin\_lovel, xfin\_hivel, xfout\_lovel, xfout\_hivel, xf\_keycurve, xf\_velcurve, xf\_cccurve} \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{ファイルレベルの <control> 設定}
+
+ファイルレベルの \texttt{<control>} セクションは 4 項目に対応します。\texttt{default\_path} はサンプルの相対パス解決の基準、\texttt{octave\_offset} はオクターブ単位の全体移調（$\pm 10$ オクターブに制限）、\texttt{note\_offset} は半音単位の移調で、効いた region 数は読み込みレシートに表示されます。\texttt{set\_ccN} は楽器レベルの CC 初期値です（例：\texttt{set\_cc7}）。
 
 \section*{さらに学ぶために}
 \begin{itemize}[leftmargin=1.5em]

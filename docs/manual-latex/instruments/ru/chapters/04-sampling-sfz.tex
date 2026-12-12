@@ -341,6 +341,31 @@ sfz=... slices=N transform=... baseKey=... droppedLeadingFrames=...}.
 \caption{Связь тем справки для главы 4}
 \end{table}
 
+\section{Region-опкоды, реализованные в Yeban, и настройки файла}
+
+В таблице перечислены только те region-опкоды, которые реализация Yeban действительно читает (алиасные написания — в скобках); опкоды, существующие в спецификации, но не читаемые, не действуют. Полная семантика спецификации — на sfzformat.com; реализован ли опкод в Yeban, решает эта таблица.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
+\hline
+Клавиша/скорость/триггер & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey} \\
+Петля/воспроизведение & \texttt{offset, offset\_random, end, direction, count, loop\_mode (loopmode), loop\_start (loopstart), loop\_end (loopend), loop\_count (loopcount), loop\_crossfade (loopcrossfade), delay, rt\_decay} \\
+Строй/бенд & \texttt{transpose, tune, pitch\_keytrack, bend\_up, bend\_down} \\
+Огибающая/модуляция & \texttt{ampeg\_start, ampeg\_delay, ampeg\_attack, ampeg\_hold, ampeg\_decay, ampeg\_sustain, ampeg\_release, ampeg\_dynamic, amplfo, fileg, pitcheg, pitchlfo, fillfo} \\
+Фильтр & \texttt{fil\_type, cutoff, resonance, fil\_gain, fil\_keycenter, fil\_keytrack, fil\_veltrack, fil2\_type, cutoff2, resonance2, fil2\_gain, fil2\_keycenter, fil2\_keytrack, fil2\_veltrack} \\
+Громкость/панорама & \texttt{volume (gain), amplitude, pan, position, width, amp\_veltrack, amp\_keytrack, amp\_keycenter, amp\_random, note\_selfmask} \\
+Полифония/группа & \texttt{group, off\_by (offby), off\_mode, off\_time, off\_curve, off\_shape, note\_polyphony, polyphony, polyphony\_group} \\
+Кроссфейд & \texttt{xfin\_lokey, xfin\_hikey, xfout\_lokey, xfout\_hikey, xfin\_lovel, xfin\_hivel, xfout\_lovel, xfout\_hivel, xf\_keycurve, xf\_velcurve, xf\_cccurve} \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Настройки файла <control>}
+
+Секция \texttt{<control>} на уровне файла поддерживает четыре настройки: \texttt{default\_path} задаёт базу для относительных путей сэмплов; \texttt{octave\_offset} сдвигает всё на целые октавы, с ограничением $\pm 10$ октав; \texttt{note\_offset} сдвигает на полутоны, а число затронутых region показывает квитанция загрузки; \texttt{set\_ccN} задаёт начальные значения CC на уровне инструмента (например \texttt{set\_cc7}).
+
 \section*{Дополнительное чтение}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://sfzformat.com/opcodes/} — Справочник опкодов SFZ: проверяйте реальное значение region, sample, pitch, velocity и связанных полей по одному.

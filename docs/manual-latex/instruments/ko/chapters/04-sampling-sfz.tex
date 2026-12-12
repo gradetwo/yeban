@@ -256,6 +256,31 @@ SFZ가 무엇이며, 무엇이 아닌가 & \texttt{sfz-what-it-is} \\
 \caption{4장 도움말 항목 매핑}
 \end{table}
 
+\section{Yeban이 구현한 region opcode와 파일 수준 설정}
+
+이 표에는 Yeban 구현이 실제로 읽는 region opcode만 나열합니다(괄호 안은 별칭 표기). 사양에는 있지만 읽지 않는 opcode는 효과가 없습니다. 사양의 전체 의미는 sfzformat.com을 참고하세요. Yeban이 구현했는지는 이 표로 판단합니다.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.24\linewidth}p{0.70\linewidth}@{}}
+\hline
+건반/벨로시티/트리거 & \texttt{sample, key, lokey, hikey, pitch\_keycenter, lovel, hivel, lochan, hichan, seq\_length, seq\_position, lorand, hirand, trigger, sw\_last, sw\_down, sw\_up, sw\_default, sw\_lokey, sw\_hikey} \\
+루프/재생 & \texttt{offset, offset\_random, end, direction, count, loop\_mode (loopmode), loop\_start (loopstart), loop\_end (loopend), loop\_count (loopcount), loop\_crossfade (loopcrossfade), delay, rt\_decay} \\
+튜닝/벤드 & \texttt{transpose, tune, pitch\_keytrack, bend\_up, bend\_down} \\
+엔벨로프/모듈레이션 & \texttt{ampeg\_start, ampeg\_delay, ampeg\_attack, ampeg\_hold, ampeg\_decay, ampeg\_sustain, ampeg\_release, ampeg\_dynamic, amplfo, fileg, pitcheg, pitchlfo, fillfo} \\
+필터 & \texttt{fil\_type, cutoff, resonance, fil\_gain, fil\_keycenter, fil\_keytrack, fil\_veltrack, fil2\_type, cutoff2, resonance2, fil2\_gain, fil2\_keycenter, fil2\_keytrack, fil2\_veltrack} \\
+음량/팬 & \texttt{volume (gain), amplitude, pan, position, width, amp\_veltrack, amp\_keytrack, amp\_keycenter, amp\_random, note\_selfmask} \\
+폴리포니/그룹 & \texttt{group, off\_by (offby), off\_mode, off\_time, off\_curve, off\_shape, note\_polyphony, polyphony, polyphony\_group} \\
+크로스페이드 & \texttt{xfin\_lokey, xfin\_hikey, xfout\_lokey, xfout\_hikey, xfin\_lovel, xfin\_hivel, xfout\_lovel, xfout\_hivel, xf\_keycurve, xf\_velcurve, xf\_cccurve} \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{파일 수준 <control> 설정}
+
+파일 수준 \texttt{<control>} 섹션은 네 가지 설정을 지원합니다. \texttt{default\_path}는 샘플 상대 경로 해석의 기준, \texttt{octave\_offset}은 옥타브 단위 전체 이동($\pm 10$ 옥타브로 제한), \texttt{note\_offset}은 반음 단위 이동이며 적용된 region 수는 로드 영수증에 표시됩니다. \texttt{set\_ccN}은 악기 수준 CC 초기값입니다(예: \texttt{set\_cc7}).
+
 \section*{더 읽을거리}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://sfzformat.com/opcodes/} — SFZ 오프코드 레퍼런스: region, sample, pitch, velocity 등 각 필드의 실제 의미를 항목별로 확인할 수 있다.
