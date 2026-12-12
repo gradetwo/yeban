@@ -5669,3 +5669,11 @@ msgstr "Alternar modo de acompanhamento (Scroll in Play / Catch clássico)"
 # T-FIX-2017405: single exit-cleanup failure message (main.rs)
 msgid "退出清理失败：{}。下次启动恢复面板仍可能列出旧草稿；请手动删除它或检查目录权限。"
 msgstr "A limpeza ao sair falhou: {}. O painel de recuperação ainda pode listar o rascunho antigo na próxima inicialização; exclua-o manualmente ou verifique as permissões da pasta."
+msgid "拍号无效：{}（请用 分子/分母，分子 1–32，分母 1/2/4/8/16/32）"
+msgstr "Fórmula de compasso inválida: {} (use numerador/denominador, numerador 1-32, denominador 1/2/4/8/16/32)"
+
+msgid "拍号未改变：已经是 {}"
+msgstr "Fórmula de compasso inalterada: já é {}"
+
+msgid "拍号无法落点：{}（新网格算不出下一小节）"
+msgstr "A fórmula de compasso não pode ser posicionada: {} (a nova grade não tem próximo compasso)"

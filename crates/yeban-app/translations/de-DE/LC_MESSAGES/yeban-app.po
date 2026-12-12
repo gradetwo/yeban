@@ -5669,3 +5669,11 @@ msgstr "Folgemodus umschalten (Scroll in Play / klassisches Catch)"
 # T-FIX-2017405: single exit-cleanup failure message (main.rs)
 msgid "退出清理失败：{}。下次启动恢复面板仍可能列出旧草稿；请手动删除它或检查目录权限。"
 msgstr "Aufräumen beim Beenden fehlgeschlagen: {}. Beim nächsten Start kann das Wiederherstellungsfenster den alten Entwurf noch anzeigen; bitte manuell löschen oder Ordnerberechtigungen prüfen."
+msgid "拍号无效：{}（请用 分子/分母，分子 1–32，分母 1/2/4/8/16/32）"
+msgstr "Ungültige Taktart: {} (Zähler/Nenner verwenden, Zähler 1-32, Nenner 1/2/4/8/16/32)"
+
+msgid "拍号未改变：已经是 {}"
+msgstr "Taktart unverändert: bereits {}"
+
+msgid "拍号无法落点：{}（新网格算不出下一小节）"
+msgstr "Taktart kann nicht gesetzt werden: {} (das neue Raster hat keinen nächsten Takt)"

@@ -1031,3 +1031,50 @@ fn library_status_lines_is_never_raw_chinese() {
         "音源管理状态行仍有裸中文字面量（应走 l9!/text_in）：{offenders:#?}"
     );
 }
+
+#[cfg(test)]
+mod time_signature_commit_tests {
+    use super::devices_transport::{TimeSignatureCommitError, time_signature_commit_ops_for};
+
+    fn project_4_4() -> yeban_model::YebanProjectV1 {
+        yeban_model::YebanProjectV1::default()
+    }
+
+    #[test]
+    fn invalid_text_is_invalid_error() {
+        let project = project_4_4();
+        for text in ["", "abc", "4", "0/4", "33/4", "4/3", "4/0", "-1/4"] {
+            assert_eq!(
+                time_signature_commit_ops_for(&project, text, 0),
+                Err(TimeSignatureCommitError::Invalid),
+                "text={text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn same_value_is_same_value_error() {
+        let project = project_4_4();
+        assert_eq!(
+            time_signature_commit_ops_for(&project, "4/4", 0),
+            Err(TimeSignatureCommitError::SameValue)
+        );
+    }
+
+    #[test]
+    fn twelve_eight_commits() {
+        let project = project_4_4();
+        let ops = time_signature_commit_ops_for(&project, "12/8", 0).expect("12/8 must commit");
+        assert!(!ops.is_empty());
+    }
+
+    #[test]
+    fn piano_roll_beat_ticks_follow_beats_per_bar() {
+        let source = include_str!("../../ui/console/piano_roll.slint");
+        assert!(
+            source.contains("for beat_i in root.beats-per-bar"),
+            "beat ticks must loop over beats-per-bar, not a fixed 8"
+        );
+        assert!(!source.contains("for beat_i in 8"));
+    }
+}

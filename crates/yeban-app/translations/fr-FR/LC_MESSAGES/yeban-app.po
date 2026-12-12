@@ -5661,3 +5661,11 @@ msgstr "Basculer le mode de suivi (Scroll in Play / Catch classique)"
 # T-FIX-2017405: single exit-cleanup failure message (main.rs)
 msgid "退出清理失败：{}。下次启动恢复面板仍可能列出旧草稿；请手动删除它或检查目录权限。"
 msgstr "Échec du nettoyage à la sortie : {}. Le panneau de récupération peut encore afficher l'ancien brouillon au prochain lancement ; supprimez-le manuellement ou vérifiez les autorisations du dossier."
+msgid "拍号无效：{}（请用 分子/分母，分子 1–32，分母 1/2/4/8/16/32）"
+msgstr "Signature rythmique invalide : {} (utilisez numérateur/dénominateur, numérateur 1-32, dénominateur 1/2/4/8/16/32)"
+
+msgid "拍号未改变：已经是 {}"
+msgstr "Signature rythmique inchangée : déjà {}"
+
+msgid "拍号无法落点：{}（新网格算不出下一小节）"
+msgstr "Signature rythmique impossible à placer : {} (la nouvelle grille n'a pas de mesure suivante)"

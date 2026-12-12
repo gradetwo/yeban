@@ -453,8 +453,8 @@ export component PianoRoll inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
             }
-            for beat_i in 8 : Rectangle {
-                visible: beat_i > 0 && beat_i < max(1, root.beats-per-bar);
+            for beat_i in root.beats-per-bar : Rectangle {
+                visible: beat_i > 0;
                 x: beat_i * root.beat-px;
                 y: 11px;
                 width: 1px;

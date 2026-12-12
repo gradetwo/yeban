@@ -8168,7 +8168,14 @@ pub fn parse_time_signature_text(text: &str) -> Option<yeban_model::TimeSignatur
 
 /// T-FIX-2005381：从权威工程构造"改拍号"的 Op 序列（无界面依赖，供判据直测）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TimeSignatureCommitError;
+pub enum TimeSignatureCommitError {
+    /// 文本不是合法拍号（格式错，或分子不在 1..=32、分母不在 1/2/4/8/16/32）。
+    Invalid,
+    /// 与权威拍号同值且无拍号图落点，没有可提交的改动。
+    SameValue,
+    /// 新拍号网格算不出下一个小节落点。
+    NoLanding,
+}
 
 /// 由拍号敲入文本构造提交 op（非法、同值或无落点时返回错误）。
 pub fn time_signature_commit_ops_for(
@@ -8176,18 +8183,19 @@ pub fn time_signature_commit_ops_for(
     text: &str,
     playhead: u64,
 ) -> Result<Vec<yeban_model::Op>, TimeSignatureCommitError> {
-    let new_time_signature = parse_time_signature_text(text).ok_or(TimeSignatureCommitError)?;
+    let new_time_signature =
+        parse_time_signature_text(text).ok_or(TimeSignatureCommitError::Invalid)?;
     let old_time_signature = project.time_signature;
     if old_time_signature == new_time_signature && project.time_signature_map.is_empty() {
-        return Err(TimeSignatureCommitError);
+        return Err(TimeSignatureCommitError::SameValue);
     }
     let new_grid = yeban_model::BarGrid::new(new_time_signature, &Default::default())
-        .ok_or(TimeSignatureCommitError)?;
+        .ok_or(TimeSignatureCommitError::NoLanding)?;
     let current_bar = new_grid.position_at(playhead).bar;
     let change_tick = new_grid
         .bar_start_tick(current_bar.saturating_add(1))
         .filter(|tick| *tick > 0)
-        .ok_or(TimeSignatureCommitError)?;
+        .ok_or(TimeSignatureCommitError::NoLanding)?;
     let mut ops = vec![yeban_model::Op::SetTimeSignature {
         old_time_signature,
         new_time_signature,
@@ -8213,10 +8221,26 @@ pub fn wire_time_signature_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let ops_res = some_or_return!(
             port.with_project(|project| time_signature_commit_ops_for(project, &text, playhead))
         );
-        let Ok(ops) = ops_res else {
-            eprintln!("[yeban-app] 拍号敲入非法或与权威同值（{text:?}）⇒ 没有提交");
-            refresh_undo_window(&ui, &port, true);
-            return;
+        let ops = match ops_res {
+            Ok(ops) => ops,
+            Err(error) => {
+                eprintln!("[yeban-app] 拍号敲入被拒绝（{text:?}，{error:?}）⇒ 没有提交");
+                let notice = match error {
+                    TimeSignatureCommitError::Invalid => crate::trf!(
+                        "拍号无效：{}（请用 分子/分母，分子 1–32，分母 1/2/4/8/16/32）",
+                        text.trim()
+                    ),
+                    TimeSignatureCommitError::SameValue => {
+                        crate::trf!("拍号未改变：已经是 {}", text.trim())
+                    }
+                    TimeSignatureCommitError::NoLanding => {
+                        crate::trf!("拍号无法落点：{}（新网格算不出下一小节）", text.trim())
+                    }
+                };
+                report_notice(&ui, &notice, true);
+                refresh_undo_window(&ui, &port, true);
+                return;
+            }
         };
         if aether_commit(&ui, &port, ops, "aether: 拍号") {
             report_notice(

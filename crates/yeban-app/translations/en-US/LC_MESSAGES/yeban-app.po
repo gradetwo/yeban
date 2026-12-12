@@ -5669,3 +5669,11 @@ msgstr "Toggle follow mode (Scroll in Play / Classic Catch)"
 # T-FIX-2017405: single exit-cleanup failure message (main.rs)
 msgid "退出清理失败：{}。下次启动恢复面板仍可能列出旧草稿；请手动删除它或检查目录权限。"
 msgstr "Exit cleanup failed: {}. The recovery panel may still list the old draft on next launch; delete it manually or check folder permissions."
+msgid "拍号无效：{}（请用 分子/分母，分子 1–32，分母 1/2/4/8/16/32）"
+msgstr "Invalid time signature: {} (use numerator/denominator, numerator 1-32, denominator 1/2/4/8/16/32)"
+
+msgid "拍号未改变：已经是 {}"
+msgstr "Time signature unchanged: already {}"
+
+msgid "拍号无法落点：{}（新网格算不出下一小节）"
+msgstr "Time signature cannot be placed: {} (the new grid has no next bar)"
