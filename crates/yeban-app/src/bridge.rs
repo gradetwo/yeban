@@ -9014,15 +9014,27 @@ fn live_execution_note(
     }
 }
 
+/// 设备卡延迟读数的源串（九语词表 key）。
+const DEVICE_LATENCY_MSGID: &str = "延迟 {} 采样";
+
 /// ⭐ T-FIX-2005134：一台外置插件设备的**延迟读数**（设备卡可见文案的唯一来源）。
-fn device_latency_label(device: &yeban_model::DeviceDefinition) -> String {
+///
+/// T-FIX-2016543：按界面语言查词表，不再把中文拼进设备行。
+fn device_latency_label(
+    device: &yeban_model::DeviceDefinition,
+    lang: crate::cli::Language,
+) -> String {
     if !matches!(
         device.kind,
         yeban_model::DeviceKind::ExternalInstrument | yeban_model::DeviceKind::ExternalEffect
     ) {
         return String::new();
     }
-    format!("延迟 {} 采样", device.latency_samples)
+    crate::i18n::trf_in(
+        lang,
+        DEVICE_LATENCY_MSGID,
+        &[device.latency_samples.to_string()],
+    )
 }
 
 /// 设备卡上一个已识别参数的**显示名**：取契约 `doc` 的第一分句
@@ -9183,7 +9195,7 @@ pub fn device_rack_projection_in(
             name: device.name.clone(),
             bypassed: device.bypassed,
             live_note: live_execution_note(track, slot_index, device),
-            latency: device_latency_label(device),
+            latency: device_latency_label(device, lang),
             recognised,
             unrecognised,
             curve_svg: device_curve_svg(device),
@@ -11004,5 +11016,54 @@ mod tests {
             )),
             "清理批次必须移除上一条草稿的片段"
         );
+    }
+}
+
+#[cfg(test)]
+mod device_latency_label_tests {
+    use super::device_latency_label;
+    use crate::cli::Language;
+
+    fn external(latency_samples: u32) -> yeban_model::DeviceDefinition {
+        yeban_model::DeviceDefinition {
+            kind: yeban_model::DeviceKind::ExternalEffect,
+            latency_samples,
+            ..Default::default()
+        }
+    }
+
+    /// T-FIX-2016543：设备行延迟读数必须按界面语言出词表译文，不能把中文拼进去。
+    #[test]
+    fn latency_label_is_localised_in_all_eight_targets() {
+        let device = external(128);
+        assert_eq!(
+            device_latency_label(&device, Language::ZhCn),
+            "延迟 128 采样"
+        );
+        for lang in Language::ALL {
+            if lang == Language::ZhCn {
+                continue;
+            }
+            let label = device_latency_label(&device, lang);
+            assert!(
+                label.contains("128"),
+                "{lang:?} lost the sample count: {label}"
+            );
+            assert!(
+                !label.contains('延') && !label.contains('迟') && !label.contains("采样"),
+                "{lang:?} still renders Chinese: {label}"
+            );
+        }
+    }
+
+    /// 非外置插件设备不出延迟行。
+    #[test]
+    fn latency_label_is_empty_for_builtin_devices() {
+        let device = yeban_model::DeviceDefinition {
+            kind: yeban_model::DeviceKind::InternalEffect,
+            latency_samples: 128,
+            ..Default::default()
+        };
+        assert!(device_latency_label(&device, Language::EnUs).is_empty());
     }
 }

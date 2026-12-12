@@ -5144,3 +5144,6 @@ msgstr "La grabadora está ocupada (la parada/la colocación aún no ha terminad
 
 msgid "没有录音目标"
 msgstr "Sin objetivo de grabación"
+
+msgid "延迟 {} 采样"
+msgstr "Latencia {} samples"

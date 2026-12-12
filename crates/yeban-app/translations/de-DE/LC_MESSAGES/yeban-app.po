@@ -5144,3 +5144,6 @@ msgstr "Recorder ist beschäftigt (Stopp/Landung noch nicht beendet)"
 
 msgid "没有录音目标"
 msgstr "Kein Aufnahmeziel"
+
+msgid "延迟 {} 采样"
+msgstr "Latenz {} Samples"

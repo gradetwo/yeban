@@ -5144,3 +5144,6 @@ msgstr "L’enregistreur est occupé (l’arrêt/la mise en place n’est pas te
 
 msgid "没有录音目标"
 msgstr "Aucune cible d’enregistrement"
+
+msgid "延迟 {} 采样"
+msgstr "Latence {} échantillons"
