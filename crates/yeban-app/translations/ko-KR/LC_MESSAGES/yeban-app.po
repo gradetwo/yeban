@@ -2937,11 +2937,11 @@ msgstr "빈 슬롯"
 msgid "逐格激发状态"
 msgstr "셀별 실행 상태"
 
-msgid "淡入一步"
-msgstr "한 단계 페이드인"
+msgid "淡入置为 24 tick"
+msgstr "페이드인을 24 tick으로 설정"
 
-msgid "淡出一步"
-msgstr "한 단계 페이드아웃"
+msgid "淡出置为 24 tick"
+msgstr "페이드아웃을 24 tick으로 설정"
 
 msgid "节拍器开关 (Cmd/Ctrl+Alt+N)"
 msgstr "메트로놈 켜기/끄기 (Cmd/Ctrl+Alt+N)"

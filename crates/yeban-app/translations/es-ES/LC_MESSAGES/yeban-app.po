@@ -2937,11 +2937,11 @@ msgstr "Ranura vacía"
 msgid "逐格激发状态"
 msgstr "Estado de lanzamiento por celda"
 
-msgid "淡入一步"
-msgstr "Fundido de entrada de un paso"
+msgid "淡入置为 24 tick"
+msgstr "Fundido de entrada a 24 ticks"
 
-msgid "淡出一步"
-msgstr "Fundido de salida de un paso"
+msgid "淡出置为 24 tick"
+msgstr "Fundido de salida a 24 ticks"
 
 msgid "节拍器开关 (Cmd/Ctrl+Alt+N)"
 msgstr "Activar/desactivar metrónomo (Cmd/Ctrl+Alt+N)"

@@ -2937,11 +2937,11 @@ msgstr "Leerer Slot"
 msgid "逐格激发状态"
 msgstr "Startstatus pro Zelle"
 
-msgid "淡入一步"
-msgstr "Einen Schritt einblenden"
+msgid "淡入置为 24 tick"
+msgstr "Einblenden auf 24 Ticks setzen"
 
-msgid "淡出一步"
-msgstr "Einen Schritt ausblenden"
+msgid "淡出置为 24 tick"
+msgstr "Ausblenden auf 24 Ticks setzen"
 
 msgid "节拍器开关 (Cmd/Ctrl+Alt+N)"
 msgstr "Metronom ein/aus (Cmd/Ctrl+Alt+N)"

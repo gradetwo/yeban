@@ -2937,11 +2937,11 @@ msgstr "Slot vazio"
 msgid "逐格激发状态"
 msgstr "Estado de disparo por célula"
 
-msgid "淡入一步"
-msgstr "Fade-in de um passo"
+msgid "淡入置为 24 tick"
+msgstr "Fade-in para 24 ticks"
 
-msgid "淡出一步"
-msgstr "Fade-out de um passo"
+msgid "淡出置为 24 tick"
+msgstr "Fade-out para 24 ticks"
 
 msgid "节拍器开关 (Cmd/Ctrl+Alt+N)"
 msgstr "Ativar/desativar metrônomo (Cmd/Ctrl+Alt+N)"

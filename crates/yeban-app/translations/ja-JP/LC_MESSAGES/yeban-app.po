@@ -2937,11 +2937,11 @@ msgstr "空きスロット"
 msgid "逐格激发状态"
 msgstr "セル別発火状態"
 
-msgid "淡入一步"
-msgstr "1ステップフェードイン"
+msgid "淡入置为 24 tick"
+msgstr "フェードインを 24 tick に設定"
 
-msgid "淡出一步"
-msgstr "1ステップフェードアウト"
+msgid "淡出置为 24 tick"
+msgstr "フェードアウトを 24 tick に設定"
 
 msgid "节拍器开关 (Cmd/Ctrl+Alt+N)"
 msgstr "メトロノームのオン/オフ (Cmd/Ctrl+Alt+N)"

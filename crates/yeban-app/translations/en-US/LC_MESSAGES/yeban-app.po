@@ -2943,11 +2943,11 @@ msgstr "Empty slot"
 msgid "逐格激发状态"
 msgstr "Per-cell launch state"
 
-msgid "淡入一步"
-msgstr "Fade in one step"
+msgid "淡入置为 24 tick"
+msgstr "Set fade-in to 24 ticks"
 
-msgid "淡出一步"
-msgstr "Fade out one step"
+msgid "淡出置为 24 tick"
+msgstr "Set fade-out to 24 ticks"
 
 msgid "节拍器开关 (Cmd/Ctrl+Alt+N)"
 msgstr "Metronome toggle (Cmd/Ctrl+Alt+N)"
