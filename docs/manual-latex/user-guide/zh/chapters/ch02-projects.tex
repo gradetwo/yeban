@@ -241,6 +241,10 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
   \item\textbf{预制内嵌拒绝面}：模板快照只保留被引用的资产，撤销历史清空、未合并提案剥离；引用的 \texttt{user:} 预制必须能内嵌自包含副本，缺失、损坏或超限（读取上限 16 MiB、内嵌上限 64 KiB）时拒绝保存，不写出悬空引用。
   \item\textbf{启动选择器不可关闭}：设置里没有「跳过选择器」或「重开上次工程」开关；开窗口且未给 \texttt{--open} 时每次必出启动选择器（新建、最近、演示、工程模板、我的模板五分类），给了 \texttt{--open} 则直进工程；关闭选择器只保留占位空工程。
   \item \textbf{新建工程许可证预填}：空工程预填许可证 \texttt{GPL-3.0-only} 与 attribution 署名信息，保存时随工程元数据写出。
+  \item\textbf{坏模板禁用行}：容器预检失败的模板仍列在选择器里，但该行禁用（\texttt{enabled=false}），并携带 \texttt{invalid\_reason}——一句用户可读的失败原因，界面以「名称 — 原因」显示，启动选择器的详情行同样带它；有效行与分组标题行的该字段为空。它不是被隐藏或删除，修好或删掉文件后重新扫描即恢复正常行。
+  \item\textbf{工厂预制草稿标记}：六件工厂预制（Piano Warm Room、Cello Warm Hall、Flute Airy Hall、Guitar Warm Room、Sax Warm Room、Drums Punchy Room）全部带 \texttt{draft:true}，预制列表的详情行末尾因此多出「· 草稿」后缀（该后缀是写死的中文，不随界面语言翻译）。它表示这六件的调音数值仍是草案、待耳验定版，各文件的 \texttt{draftNote} 写明了暂取值的来历；不是损坏或不可用，照常可以应用。
+  \item\textbf{没有轨道模板}：Yeban 没有「轨道模板」这一实体——模板只有工程级一种，就是一份 .yeban 工程文件；没有把单条轨道存为模板、也没有把模板套到单条轨道上的入口或文件类型。想复用一轨的音色与通道条设置，用预制；想复用整首工程的骨架，用工程模板。
+  \item\textbf{工厂模板的发布包路径}：macOS 应用包内为 \texttt{Contents/Resources/assets/templates}；Linux deb 包内为 \texttt{/usr/share/yeban/assets/templates}；从源码树运行时回退到仓根的 \texttt{assets/templates}（运行时还探可执行文件旁的同名目录）。三处都是只读的工厂根，「另存为模板」永远只写用户根。
 \end{itemize}
 
 \section{「最近打开」与恢复}
