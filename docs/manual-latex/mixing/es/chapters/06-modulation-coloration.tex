@@ -103,7 +103,7 @@ Parámetro & Significado & Rango & Valor predeterminado \\
 \texttt{clipper\_ceiling\_db} & Techo asintótico; la señal totalmente húmeda nunca lo supera & −6–0 dB & −1 \\
 \texttt{clipper\_knee\_db} & Anchura de la rodilla suave; 0 casi dura, 6 la más suave & 0–6 dB & 3 \\
 \texttt{clipper\_mix} & Paralelo seco/húmedo; 1 = totalmente húmedo & 0–1 & 1 \\
-\texttt{clipper\_oversample} & Sobremuestreo (solo 1/2/4/8) & 1–8× & 4 \\
+\texttt{clipper\_oversample} & Sobremuestreo (solo 1/2/4/8) & 1/2/4/8× & 4 \\
 \hline
 \end{tabular}
 \caption{Parámetros del recortador suave}
@@ -140,7 +140,7 @@ Advertencia: El valor predeterminado del crusher de 16 bits / 1 / 0 no es transp
   \item \textbf{Drive de filtro}: el \texttt{filter\_drive} de la tira de canal, drive antes del filtro; forma parte de la etapa de filtro y se aplica a todas las pistas, incluidas las de sampler. Solo la proyección \texttt{drive} de la voz de sintetizador omite las pistas de sampler.
 \end{itemize}
 
-Ninguno de estos tiene un botón manual de «instalación»; los escribe el proyecto/MCP, o los instalan automáticamente los estilos de batería de fábrica en las pistas generadas. La tarjeta del dispositivo puede mostrar un dispositivo existente y sus parámetros reconocidos, pero no hay mandos que girar.
+Ninguno de estos tiene un botón manual de «instalación»; los escribe el proyecto/MCP, o los instalan automáticamente los estilos de batería de fábrica en las pistas generadas cuando el preajuste del estilo define ese dispositivo. La tarjeta del dispositivo puede mostrar un dispositivo existente y sus parámetros reconocidos, pero no hay mandos que girar.
 
 Montaje de la cadena de guitarra y papel del filtro peine: Yeban no tiene dispositivos amp/cab/wah/fuzz propios (véase abajo); la cadena de guitarra sustituta sigue el orden fijo saturación de cinta $\to$ clipper $\to$ convolución con RI real como pantalla, y la familia de modulación (chorus/flanger/vibrato) aporta espacio y movimiento. El orden es fijo; la convolución no puede pasar antes de la distorsión. La mayoría de estos dispositivos no tienen mandos en la interfaz, así que los parámetros se escriben por proyecto o MCP; las acciones \texttt{fx:convolution}, \texttt{fx:clipper} y \texttt{fx:tape} pueden instalarlos, mientras que el menú de pista solo ofrece EQ/Reverb/Compressor/Delay. El filtro peine \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} está en la cadena de inserción y moldea resonancias, pero no es simulación de pantalla; la pantalla es la ruta de RI real por convolución.
 

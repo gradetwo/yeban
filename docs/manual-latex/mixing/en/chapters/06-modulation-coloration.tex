@@ -103,7 +103,7 @@ Parameter & Meaning & Range & Default \\
 \texttt{clipper\_ceiling\_db} & Asymptotic ceiling; full wet never exceeds it & −6–0 dB & −1 \\
 \texttt{clipper\_knee\_db} & Soft-knee width; 0 near-hard, 6 softest & 0–6 dB & 3 \\
 \texttt{clipper\_mix} & Dry/wet parallel; 1 = full wet & 0–1 & 1 \\
-\texttt{clipper\_oversample} & Oversampling (only 1/2/4/8) & 1–8× & 4 \\
+\texttt{clipper\_oversample} & Oversampling (only 1/2/4/8) & 1/2/4/8× & 4 \\
 \hline
 \end{tabular}
 \caption{Soft clipper parameters}
@@ -140,7 +140,7 @@ Warning: The crusher's default 16 bit / 1 / 0 is not bit-transparent: quantizati
   \item \textbf{Filter drive}: the channel strip's \texttt{filter\_drive}, drive before the filter; it is part of the filter stage and applies to every track, sampler tracks included. Only the synth voice's \texttt{drive} projection skips sampler tracks.
 \end{itemize}
 
-None of these has a manual "install" button; they are written by the project/MCP, or installed automatically by factory drum styles on generated tracks. The device card can show an existing device and its recognized parameters, but there are no knobs to turn.
+None of these has a manual "install" button; they are written by the project/MCP, or installed automatically by factory drum styles on generated tracks when the style preset defines that device. The device card can show an existing device and its recognized parameters, but there are no knobs to turn.
 
 \subsection{Noise-source parameter contract}
 

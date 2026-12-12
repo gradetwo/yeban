@@ -103,14 +103,14 @@
 \texttt{clipper\_ceiling\_db} & 점근 실링. 풀 웻은 절대 이를 넘지 않는다 & −6–0 dB & −1 \\
 \texttt{clipper\_knee\_db} & 소프트 니 폭. 0이면 거의 하드, 6이면 가장 부드럽다 & 0–6 dB & 3 \\
 \texttt{clipper\_mix} & 드라이/웻 패럴렐. 1 = 풀 웻 & 0–1 & 1 \\
-\texttt{clipper\_oversample} & 오버샘플링(1/2/4/8만 가능) & 1–8× & 4 \\
+\texttt{clipper\_oversample} & 오버샘플링(1/2/4/8만 가능) & 1/2/4/8× & 4 \\
 \hline
 \end{tabular}
 \caption{소프트 클리퍼 파라미터}
 \label{tab:clipper-params}
 \end{table}
 
-비트 크러싱은 ``양자화한 뒤 샘플 앤 홀드 다운샘플링''이다. \texttt{crush\_bits}는 비트 깊이, \texttt{crush\_down}은 홀드 나누수, \texttt{crush\_aa}는 에일리어싱을 억제하기 위해 나누기 전후에 각각 2단 캐스케이드 1극 로우패스를 섞는다. 테이프 뒤, 클리퍼 앞에 있다. 중간 정도 열화 스테이지이지 모듈레이션이 아니다.
+비트 크러싱은 ``양자화한 뒤 샘플 앤 홀드 다운샘플링''이다. \texttt{crush\_bits}는 비트 깊이, \texttt{crush\_down}은 홀드 나누는 수, \texttt{crush\_aa}는 에일리어싱을 억제하기 위해 나누기 전후에 각각 2단 캐스케이드 1극 로우패스를 섞는다. 테이프 뒤, 클리퍼 앞에 있다. 중간 정도 열화 스테이지이지 모듈레이션이 아니다.
 
 \begin{table}[htbp]
 \centering
@@ -120,7 +120,7 @@
 파라미터 & 의미 & 범위 & 기본값 \\
 \hline
 \texttt{crush\_bits} & 비트 깊이. 16이면 거의 투명, 8이면 클래식, 4이면 거의 사각파 & 4–16 bit & 16 \\
-\texttt{crush\_down} & 샘플 앤 홀드 나누수. 유효 레이트를 그만큼 나눈다 & 1–64× & 1 \\
+\texttt{crush\_down} & 샘플 앤 홀드 나누는 수. 유효 레이트를 그만큼 나눈다 & 1–64× & 1 \\
 \texttt{crush\_aa} & 안티에일리어스 양. 0이면 날것의 에일리어싱, 1이면 전후 각각 2단 로우패스 & 0–1 & 0 \\
 \hline
 \end{tabular}
@@ -140,7 +140,7 @@
   \item \textbf{필터 드라이브}: 채널 스트립의 \texttt{filter\_drive}, 필터 앞의 드라이브. 필터 스테이지의 일부이며, 채널 스트립 파라미터 \texttt{StripField::Drive}가 \texttt{ChannelStripParams::filter.drive}로 각 트랙의 인서트 체인에 실리므로 모든 트랙에 적용되고 샘플러 트랙도 실제로 컬러링된다. 샘플러 트랙에 닿지 않는 것은 신스 보이스의 \texttt{drive} 프로젝션(\texttt{ToneParams::from\_devices})뿐이며, 그것은 신스 보이스에만 공급된다. 샘플러 트랙을 새츄레이션하려면 체인 레벨의 \texttt{tape\_drive}가 여전히 첫 번째 선택이다. 권장 사항일 뿐, \texttt{filter\_drive}가 효과가 없어서가 아니다.
 \end{itemize}
 
-이 중 어느 것도 수동 ``설치'' 버튼이 없다. 프로젝트/MCP가 쓰거나, 팩토리 드럼 스타일이 생성된 트랙에 자동으로 설치한다. 디바이스 카드는 있는 디바이스와 인식된 파라미터를 보여줄 수 있지만, 돌릴 노브는 없다.
+이 중 어느 것도 수동 ``설치'' 버튼이 없다. 프로젝트/MCP가 쓰거나, 팩토리 드럼 스타일이 해당 스타일 프리셋에 정의된 경우 생성된 트랙에 자동으로 설치한다. 디바이스 카드는 있는 디바이스와 인식된 파라미터를 보여줄 수 있지만, 돌릴 노브는 없다.
 
 기타 체인 조립과 콤 필터의 역할: Yeban에는 amp/cab/wah/fuzz 자체 디바이스가 없습니다(아래 참조). 대체 기타 체인은 고정 순서 테이프 새추레이션 $\to$ 클리퍼 $\to$ 실제 IR 컨볼루션을 캐비닛으로 삼고, 모듈레이션 계열(코러스/플랜저/비브라토)이 공간감과 움직임을 더합니다. 순서는 고정이라 컨볼루션을 왜곡 앞으로 옮길 수 없습니다. 이들 디바이스 대부분은 GUI 노브가 없어 파라미터를 프로젝트나 MCP로 씁니다. \texttt{fx:convolution}, \texttt{fx:clipper}, \texttt{fx:tape} 액션으로 설치할 수 있고, 트랙 메뉴는 EQ/Reverb/Compressor/Delay 네 가지만 제공합니다. 콤 필터 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix}는 인서트 체인에 들어가 공명을 다듬지만 캐비닛 시뮬레이션은 아닙니다. 캐비닛은 컨볼루션 실제 IR 경로입니다.
 

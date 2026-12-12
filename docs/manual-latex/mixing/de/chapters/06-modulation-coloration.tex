@@ -106,7 +106,7 @@ Parameter & Bedeutung & Bereich & Standard \\
 \texttt{clipper\_ceiling\_db} & Asymptotische Decke; volles Wet überschreitet sie nie & $-$6–0 dB & $-$1 \\
 \texttt{clipper\_knee\_db} & Breite des weichen Knies; 0 nahezu hart, 6 am weichsten & 0–6 dB & 3 \\
 \texttt{clipper\_mix} & Dry/Wet parallel; 1 = volles Wet & 0–1 & 1 \\
-\texttt{clipper\_oversample} & Oversampling (nur 1/2/4/8) & 1–8× & 4 \\
+\texttt{clipper\_oversample} & Oversampling (nur 1/2/4/8) & 1/2/4/8× & 4 \\
 \hline
 \end{tabular}
 \caption{Parameter des Soft Clippers}
@@ -144,7 +144,7 @@ Warnung: Die Standardwerte des Crushers 16 bit / 1 / 0 sind nicht bit-transparen
   \item \textbf{Filter-Drive}: der \texttt{filter\_drive} des Channel Strips, Drive vor dem Filter; er ist Teil der Filterstufe und gilt für jede Spur, Sampler-Spuren eingeschlossen. Nur die \texttt{drive}-Projektion der Synthesizer-Stimme (\texttt{ToneParams::from\_devices}) überspringt Sampler-Spuren; für Sampler-Sättigung bleibt die Tape-Stufe (\texttt{tape\_drive}) auf Kettenebene die erste Wahl.
 \end{itemize}
 
-Keines davon hat einen manuellen „Installieren“-Knopf; sie werden vom Projekt/MCP geschrieben oder von werksseitigen Drum-Styles auf generierten Spuren automatisch eingebaut. Die Gerätekarte kann ein vorhandenes Gerät und seine erkannten Parameter zeigen, aber es gibt keine Regler zum Drehen.
+Keines davon hat einen manuellen „Installieren“-Knopf; sie werden vom Projekt/MCP geschrieben oder von werksseitigen Drum-Styles auf generierten Spuren automatisch eingebaut, sofern das Style-Preset dieses Gerät vorsieht. Die Gerätekarte kann ein vorhandenes Gerät und seine erkannten Parameter zeigen, aber es gibt keine Regler zum Drehen.
 
 Gitarrenkette und Comb-Abgrenzung: Yeban hat kein Amp/Cab/Wah/Fuzz als eigenes Gerät (siehe unten); die Ersatz-Gitarrenkette folgt der festen Reihenfolge Tape-Sättigung $\to$ Clipper $\to$ Convolution mit echter IR als Box, die Modulationsfamilie (Chorus/Flanger/Vibrato) gibt Raum und Bewegung. Die Reihenfolge ist fest; die Convolution kann nicht vor die Verzerrung. Die meisten Geräte haben keine GUI-Regler, Parameter kommen aus Projekt oder MCP; die Aktionen \texttt{fx:convolution}, \texttt{fx:clipper} und \texttt{fx:tape} installieren diese Geräte, während das Spurmenü nur EQ/Reverb/Compressor/Delay anbietet. Der Comb-Filter \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} ist in der Insert-Kette und formt Resonanzen, ist aber keine Boxensimulation; die Box ist die Convolution-IR-Route.
 
