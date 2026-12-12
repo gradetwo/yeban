@@ -45,6 +45,8 @@
 마스터링에는 비동기 대응 진입점도 있다. \texttt{yeban\_render\_master\_start}는 백그라운드 렌더링을 제출하고 \texttt{renderId}를 반환하며, \texttt{yeban\_render\_master\_status}는 \texttt{renderId}로 진행 상황과 결과를 폴링한다. 정확한 동작은 \path{docs/mcp/tools/yeban_render_master_start.md}와 \path{docs/mcp/tools/yeban_render_master_status.md}를 기준으로 한다.
 파일이 4 GiB를 넘으면 RF64 헤더로 자동 전환된다(RIFF 한계는 4 GiB $-$ 1). 파일 이름에 \texttt{.rf64} 확장자를 써도 바로 RF64가 된다. 인터페이스에는 RF64 버튼이 없으며, 이 전환은 자동이라 선택할 수도 끌 수도 없다.
 
+한쪽에서만 성립하는 규칙이 셋 있어 혼동하기 쉽습니다. 샘플레이트: 화면과 명령줄은 내보내기 레이트가 프로젝트와 같아야 하며 다르면 \texttt{SampleRateMismatch}로 거부하고 파일을 쓰지 않습니다. 반면 MCP \texttt{yeban\_render\_master}의 \texttt{sampleRate}는 기본값이 프로젝트 레이트(그대로 전달, 리샘플링 없음)이고, 명시적으로 다른 값을 줄 때만 rubato sinc로 리샘플링하며 잘못된 값은 여전히 거부합니다. 비트 심도 기본값은 네 곳에서 다릅니다: 화면은 프로젝트를 따르고(모델 기본 \texttt{32f}), 명령줄은 \texttt{24}, MCP는 항상 \texttt{24}이며 비트 심도 인자가 없고, 스템은 항상 \texttt{32f}입니다. 허용값은 \texttt{16}/\texttt{24}/\texttt{32f}뿐이고 맨 \texttt{32}는 거부됩니다. 채널: 버스 리미터는 스테레오만 지원하므로 모노 내보내기에서 요구하면 크게 실패합니다. 모노 소재는 업믹스 없이 모노로 기록됩니다.
+
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 뎁스, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}
 
 \screenshot{ch08-export-wav-dialog}{출력 경로, 샘플 레이트, 비트 깊이, 길이 및 리미터 토글을 표시하는 「오디오 내보내기 (WAV)」 대화상자}

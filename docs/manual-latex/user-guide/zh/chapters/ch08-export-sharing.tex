@@ -44,6 +44,8 @@
 母带渲染另有异步对偶入口：\texttt{yeban\_render\_master\_start} 提交后台渲染并返回 \texttt{renderId}，\texttt{yeban\_render\_master\_status} 按 \texttt{renderId} 轮询进度与结果；行为细节以 \path{docs/mcp/tools/yeban_render_master_start.md} 与 \path{docs/mcp/tools/yeban_render_master_status.md} 为准。
 文件超过 4 GiB 时会自动切换为 RF64 头（RIFF 上限为 4 GiB $-$ 1）；文件名写 \texttt{.rf64} 后缀也可直接得到 RF64。 界面没有 RF64 按钮：该切换是自动行为，不可选也不可关。
 
+另有三处口径只在某一侧成立，容易混用：\textbf{采样率}——界面与命令行要求导出采样率等于工程采样率，不一致以 \texttt{SampleRateMismatch} 拒绝且不写文件；MCP 的 \texttt{yeban\_render\_master} 的 \texttt{sampleRate} 缺省即工程率（原样透传、不重采样），显式给一个不同值时才用 rubato sinc 重采样，非法值仍拒绝。\textbf{位深缺省}四处不同：界面跟随工程（模型缺省 \texttt{32f}），命令行缺省 \texttt{24}，MCP 恒 \texttt{24} 且无位深参数，分轨恒 \texttt{32f}；可写值只有 \texttt{16}/\texttt{24}/\texttt{32f} 三种，裸 \texttt{32} 被拒。\textbf{声道}——母线限制器只支持立体声，单声道导出请求限制器会被响亮拒绝；单声道素材按单声道落盘，不做上混。
+
 \screenshot{ch08-export-wav-dialog}{导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关}
 
 导出不含节拍器咔哒：离线导出只渲染工程本身，节拍器开启也不会把咔哒声混进导出文件，也没有导出含/不含节拍器的开关；实时播放与录音监听不受影响。

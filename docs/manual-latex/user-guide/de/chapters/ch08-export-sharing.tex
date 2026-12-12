@@ -48,6 +48,8 @@ Beide Verlustparameter sind fest: 192 kbps MP3-Bitrate und OGG-Qualität 4.0 sin
 Für das Mastering gibt es außerdem ein asynchrones Gegenstück: \texttt{yeban\_render\_master\_start} reicht das Rendern im Hintergrund ein und liefert eine \texttt{renderId}, \texttt{yeban\_render\_master\_status} fragt Fortschritt und Ergebnis per \texttt{renderId} ab; maßgeblich sind \path{docs/mcp/tools/yeban_render_master_start.md} und \path{docs/mcp/tools/yeban_render_master_status.md}.
 Überschreitet die Datei 4 GiB, wechselt sie automatisch zu einem RF64-Kopf (die RIFF-Grenze liegt bei 4 GiB $-$ 1); auch die Endung \texttt{.rf64} im Dateinamen liefert direkt RF64. Es gibt keine RF64-Schaltfläche in der Oberfläche: Der Wechsel ist automatisch und lässt sich weder auswählen noch abschalten.
 
+Drei Regeln gelten nur auf einer Seite und werden leicht verwechselt. Samplerate: GUI und CLI verlangen, dass die Exportrate der Projektrate entspricht, und lehnen eine Abweichung mit \texttt{SampleRateMismatch} ab, ohne eine Datei zu schreiben; bei MCP \texttt{yeban\_render\_master} ist \texttt{sampleRate} standardmäßig die Projektrate (unverändert durchgereicht, kein Resampling), und nur ein ausdrücklich abweichender Wert wird per rubato sinc resampelt, ungültige Werte werden weiterhin abgelehnt. Bittiefen-Vorgaben unterscheiden sich an vier Stellen: die GUI folgt dem Projekt (Modellvorgabe \texttt{32f}), die CLI nutzt \texttt{24}, MCP immer \texttt{24} ohne Bittiefen-Parameter, Stems immer \texttt{32f}; zulässig sind nur \texttt{16}/\texttt{24}/\texttt{32f}, ein nacktes \texttt{32} wird abgelehnt. Kanäle: der Bus-Limiter unterstützt nur Stereo, ein Limiter-Wunsch beim Mono-Export scheitert laut; Mono-Material wird als Mono geschrieben, ohne Upmix.
+
 \screenshot{ch08-export-wav-dialog}{Der Dialog „Audio exportieren (WAV)“ mit Ausgabepfad, Abtastrate, Bittiefe, Exportdauer und Limiter-Schalter}
 
 Exporte enthalten keinen Metronom-Klick: Der Offline-Export rendert nur das Projekt selbst, ein eingeschaltetes Metronom mischt also nie Klicks in die exportierte Datei, und es gibt keinen Schalter zum Ein- oder Ausschließen des Metronoms beim Export; Live-Wiedergabe und Aufnahme-Monitoring bleiben unberührt.
@@ -90,6 +92,10 @@ für WAV/BW64; FLAC nutzt deterministisches Runden.
 192 kHz. Verlustbehaftete Ausgabe hat keine Bittiefen-, Dither-, BWF- oder
 ADM-Semantik; die Bittiefe im Receipt ist nur die Eingangspräzision des
 Encoders, kein Master.
+
+TPDF-Dither gilt nur für WAV/BW64; FLAC quantisiert deterministisch gerundet ohne Dither, und \texttt{32f} wird in WAV/BW64 unverändert durchgereicht.
+
+88.2/96/192 kHz gelten für WAV, FLAC und OGG, 44.1/48 kHz für alle Formate. \texttt{.mp3} / \texttt{.ogg} sind verlustbehaftet: MP3 akzeptiert nur die neun MPEG-Raten (8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz), ein MP3-Export mit 88.2 / 96 / 192 kHz scheitert ohne stilles Resampling; OGG akzeptiert Raten bis 192 kHz. Verlustbehaftete Ausgabe hat keine Bittiefen-, Dither-, BWF- oder ADM-Semantik; die Bittiefe im Receipt ist nur die Eingangspräzision des Encoders, kein Master.
 
 Für solche Projekte \texttt{wav} (jede Projektrate) oder \texttt{ogg} (Vorbis akzeptiert 1 Hz bis 192 kHz) wählen.
 
