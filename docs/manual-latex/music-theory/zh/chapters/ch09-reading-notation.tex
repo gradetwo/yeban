@@ -144,6 +144,7 @@ MusicXML 导出只有命令行入口：\texttt{--export-musicxml <path>} 把当�
 \screenshot{piano-roll-staff-mapping}{图 9-3：卷帘的音高行与键盘}
 
 \textbf{范围说明：}夜半没有五线谱/简谱/TAB 的谱面显示或自动识谱，但 MusicXML 导入是可用的（命令行或文件菜单）；钢琴卷帘只显示音高行、时值与力度，不显示谱号、调号、力度记号或连音线。读谱的“翻译”步骤必须由你完成；应用不会替你判断某个音是否按调号升降，也不会把 staccato 自动转成短音符。
+此外，应用不提供乐谱打印或可打印 PDF/SVG 导出；这与“没有内建五线谱视图”是两回事：即使已用 \texttt{--export-musicxml} 导出 MusicXML，也不能在应用内打印或生成可打印的 PDF/SVG 文件。
 
 吉他指法与弦位不在导入范围内：MusicXML 的 \texttt{technical} 下 \texttt{fingering}（指法）、\texttt{string}（弦号）、\texttt{fret}（品位）与 \texttt{staff-tuning}（定弦）导入时即被丢弃，不会变成音符属性；丢弃的元素只在 MCP 导入回执的 \texttt{ignoredElements} 中可见，界面与命令行导入当前不显示丢弃清单。MusicXML 导出同样不写指法、弦位与定弦，导入再导出往返不保留这些标记。音符本身也不能标注指法或弦位，工程不保存此类信息。TAB 专用格式（如 Guitar Pro）不支持导入，乐谱导入只有 MusicXML 与 \texttt{.mxl}。
 
