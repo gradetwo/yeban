@@ -362,6 +362,8 @@ L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage
   \item \textbf{Chargement} : sélectionnez une ligne « Disponible », puis cliquez sur « Charger sur la piste courante ». Le chargement effectue un chargement de validation ; en cas d'échec, le message d'erreur d'origine s'affiche sur une ligne d'erreur rouge, sans qu'un autre plugin par défaut soit substitué.
   \item \textbf{Limites de la lecture en temps réel} : le panneau indique explicitement « Les effets CLAP s'exécutent pendant la lecture en direct (le premier par piste) ; VST3 est seulement enregistré et ne s'exécute pas en direct ; l'export hors ligne et la prévisualisation exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste) » (\texttt{crates/yeban-app/src/plugin\_panel.rs}). Ne comprenez pas « chargement réussi » comme si le jeu en temps réel passait déjà par ce plugin. « Chargé » ne signifie pas la même chose pour les deux formats : le CLAP chargé sonne déjà en direct ; le VST3 chargé ne s'exécute que lors de l'export hors ligne et de la prévisualisation complète.
 Les effets CLAP apparaissent dans la même liste, issus de la même passe d'analyse sur les mêmes répertoires.
+
+  \item \textbf{Lecture en temps réel} : le panneau indique explicitement « Les instruments et effets VST3 ainsi que les effets CLAP (le premier par piste) s'exécutent pendant la lecture en direct ; l'export hors ligne et la prévisualisation complète exécutent dans l'ordre la chaîne de plugins chargés (le premier instrument par piste + tous les effets) » (\texttt{PLUGIN\_REGISTRATION\_NOTE} de \texttt{plugin\_panel.rs}). Le VST3 temps réel s'exécute dans un processus enfant distinct : si le plugin plante, dépasse le délai d'attente ou commet une erreur de protocole, cette piste est contournée et l'erreur est signalée dans le panneau, sans substitution silencieuse par un autre son. L'export hors ligne et la prévisualisation complète passent eux aussi par un isolement hors processus. Un chargement réussi entre désormais dans la chaîne temps réel, contrairement à l'ancienne version qui « enregistrait sans exécuter ». Le critère complet du scan, de l'isolement, du registre des échecs et des racines chargeables figure au chapitre ch07 du manuel des instruments.
   \item \textbf{ARA} : dans la colonne de droite, saisissez le chemin du plugin et le chemin du WAV d'entrée, le tempo (BPM), le nombre de boucles, cochez « Muet » si besoin, puis cliquez sur « Lier » ; une session sélectionnée peut être « Interrogée » pour connaître l'état de l'analyse, les régions et le nombre de notes en tête/queue ; après avoir saisi le chemin de sortie et la taille de bloc, « Rendre » produit un WAV, la progression et le résultat étant affichés dans le panneau.
 \end{enumerate}
 
@@ -402,6 +404,20 @@ toute la liste, et une clé absente vaut liste vide. Pour tout réactiver,
 cliquez sur « Activer » dans chaque ligne désactivée, ou supprimez la clé
 puis relancez une analyse.
 Les échecs sont seulement consignés dans le registre ; ils ne désactivent ni ne bloquent automatiquement un plugin — la désactivation est uniquement manuelle.
+
+désactivation a deux niveaux (classe et module), avec un maximum de 512 entrées ;
+un nouveau scan est lancé tant à la désactivation qu'à la réactivation, et les
+lignes en échec de scan sont placées en tête de liste en rouge « Échec ». Le
+critère de référence des deux niveaux, de la limite de 512 et du registre des
+échecs (\texttt{plugin-failures.json}) figure au chapitre ch07 du manuel des
+instruments ; il n'est pas répété ici.
+
+\textbf{Racines chargeables} : la portée de chargement VST3 correspond aux
+racines par défaut de la plate-forme plus celles de la variable d'environnement
+\texttt{YEBAN\_VST3\_PATHS} ; « Répertoires d'analyse supplémentaires » du panneau
+n'influe que sur l'analyse, pas sur le chargement : un répertoire saisi peut être
+détecté sans être forcément chargeable. CLAP ne consulte pas les racines VST3.
+Voir le chapitre ch07 du manuel des instruments.
 
 \textbf{Analyser à nouveau} : il n'y a pas de bouton « Analyser à nouveau » séparé — appuyer
 de nouveau sur « Analyser » après avoir changé les répertoires, c'est la nouvelle

@@ -376,6 +376,8 @@ Os efeitos CLAP aparecem na mesma lista, vindos da mesma verificação sobre os 
   \item \textbf{Limite em tempo real}: Instrumentos/efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo; a exportação offline e a prévia executam a cadeia de plugins carregados em ordem (primeiro instrumento + todos os efeitos por faixa).
 
   \item \textbf{Limite em tempo real}: o painel diz «Instrumentos/efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo; a exportação offline e a prévia executam a cadeia de plugins carregados em ordem (primeiro instrumento + todos os efeitos por faixa)». Carregar só significa que o plugin entrou na cadeia da faixa; soar ao vivo depende de ele ser o primeiro instrumento da faixa.
+
+  \item \textbf{Reprodução em tempo real}: o painel indica «Instrumentos e efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo (\texttt{PLUGIN\_REGISTRATION\_NOTE} em \texttt{plugin\_panel.rs}); a exportação offline e a prévia da música inteira executam em sequência a cadeia de plugins carregados (um instrumento + todos os efeitos por faixa)». O VST3 em tempo real roda num subprocesso independente: se o plugin travar, expirar ou houver erro de protocolo, a faixa é contornada e o painel informa o erro, sem substituir silenciosamente o timbre por outro; a exportação offline e a prévia da música inteira também passam por isolamento fora de processo. Um carregamento bem-sucedido entra de imediato na cadeia em tempo real, deixando de ser «apenas registrado e não executado» como na versão antiga. O contrato completo de escaneamento, isolamento, registro de falhas e raízes carregáveis está no capítulo ch07 do manual de instrumentos.
   \item \textbf{ARA}: à direita, preencha caminho do plugin, WAV de entrada, tempo
         (BPM), repetições e mute opcional, e clique em «Vincular»; selecione uma
         sessão e «Consultar» mostra status da análise, regiões, cabeça/cauda e
@@ -419,6 +421,10 @@ local e não é salva com o arquivo do projeto. Apagar a chave
 ausência da chave é tratada como lista vazia. Para reativar tudo, clique em
 «Ativar» em cada linha desativada ou apague a chave e verifique novamente.
 Falhas são apenas registradas no histórico; elas não desativam nem bloqueiam um plugin automaticamente — a desativação é apenas manual.
+
+\textbf{Desativar e reativar}: toda linha «disponível» tem um interruptor «Desativar». Desativada, a entrada passa a «desativada», deixa de contar como disponível e não pode ser carregada; clicar em «Ativar» numa linha desativada dispara na hora uma nova verificação para que ela volte a contar. A desativação tem dois níveis (classe/módulo), com limite de 512 entradas; tanto a desativação quanto a ativação disparam uma nova verificação, e as linhas com falha de escaneamento ficam no topo da lista, em vermelho. O contrato autoritativo dos dois níveis, do limite de 512 e do registro de falhas (\texttt{plugin-failures.json}) está no capítulo ch07 do manual de instrumentos, e não é repetido aqui.
+
+\textbf{Raízes carregáveis}: o alcance carregável do VST3 são as raízes padrão da plataforma mais as raízes da variável de ambiente \texttt{YEBAN\_VST3\_PATHS}; os «Diretórios de verificação adicionais» do painel só afetam o escaneamento, não o carregamento — um diretório ali pode ser escaneado, mas talvez não possa ser carregado. CLAP não verifica as raízes VST3. Veja o capítulo ch07 do manual de instrumentos.
 
 \textbf{Escaneie de novo}: não há um botão separado de nova verificação — clicar de
 novo em «Escaneie» depois de mudar os diretórios é a nova verificação. Se uma verificação

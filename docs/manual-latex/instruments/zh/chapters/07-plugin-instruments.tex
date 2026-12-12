@@ -110,13 +110,21 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 
 面板右侧是 ARA 会话：绑定插件路径 + wav、查询会话、渲染输出。它处理的是轨内音频的分析/渲染，不是“把插件当乐器挂到 MIDI 轨”。ARA 会话上限 64 条；本章不展开 ARA 的绑定与渲染步骤，只说明它和插件乐器共用同一个面板，但不是同一条链。
 
+输入 WAV 达到 16 MiB（\texttt{ARA\_ASYNC\_MIN\_FILE\_BYTES}）走异步分析，小文件同步完成；解码前先过 \texttt{ara\_preflight} 预算检查（单会话 PCM 上限 256 MiB、全部会话驻留上限 2 GiB、时长上限 10 分钟），超限响亮拒绝、不静默放宽。MCP 侧 \texttt{yeban\_ara\_bind}/\texttt{yeban\_ara\_query}/\texttt{yeban\_ara\_render}/\texttt{yeban\_ara\_unbind} 可用；而 \texttt{yeban\_scan\_plugins}/\texttt{yeban\_load\_plugin} 已按裁决硬禁用，调用恒返回 \texttt{vst3GuiOnly} fault（VST3 只接 GUI，MCP 不接）。
+
 \section{VST3 精选目录}
 
-面板里另有“VST3 精选目录\index{VST3 精选目录}”：内置一份与 gradetwo/yeban-extras 的 plugins/plugins.json 同步的快照，离线也能看；只收免费/开源插件，分合成器、采样器、鼓机、混响、延迟、均衡、压缩、失真、调制、母带十类。下载只走厂商官方地址，夜半本身不分发任何插件二进制。选一条点下载，安装包落到缓存目录下的 \texttt{vst3-installers}（Linux 默认 \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}，macOS 为 \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}，Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}；可用 \texttt{YEBAN\_DEMOS\_CACHE} 或 \texttt{YEBAN\_DEMOS\_DIR} 改根目录）。进度、成功与失败都写在目录状态行里，失败标琥珀色（\texttt{Tokens.warn-amber}）、不吞错。精选目录只在 GUI 里，MCP 与 TUI 不接 VST3。下载只取回安装包，安装本身在夜半之外由操作者完成；装好后再回面板扫描。
+面板里另有“VST3 精选目录\index{VST3 精选目录}”：内置一份仓内快照 \texttt{crates/yeban-app/assets/vst3-catalog.json}（version 1，更新于 2026-11-28，共 26 条），离线也能看；只收免费/开源插件，分合成器、采样器、鼓机、混响、延迟、均衡、压缩、失真、调制、母带十类。目录条目里的 \texttt{sha256} 与 \texttt{size\_bytes} 为空，夜半不校验下载内容，仅提供厂商官方下载页；只取回安装包、是否安装由操作者自行判断并核验。夜半本身不分发任何插件二进制。选一条点下载，安装包落到缓存目录下的 \texttt{vst3-installers}（Linux 默认 \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}，macOS 为 \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}，Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}；可用 \texttt{YEBAN\_DEMOS\_CACHE} 或 \texttt{YEBAN\_DEMOS\_DIR} 改根目录）。进度、成功与失败都写在目录状态行里，失败标琥珀色（\texttt{Tokens.warn-amber}）、不吞错。精选目录只在 GUI 里，MCP 与 TUI 不接 VST3。下载只取回安装包，安装本身在夜半之外由操作者完成；装好后再回面板扫描。
+
+\section{JSFX 与 ysfx 注入}
+
+面板提供 JSFX→ysfx 入口（仅 GUI，MCP 与 TUI 不接）：选一个 \texttt{.jsfx} 文件（只收该扩展名，其它扩展名、空路径、不存在的路径都会被拒绝），装载时所选插件的类名必须含 \texttt{ysfx}，否则拒绝注入。做法是把 JSFX 路径写进最小 VST3 状态（\texttt{ValueTree("ysfx")}，只带 \texttt{version=1} 与路径）并以 \texttt{setState} 注入 ysfx 插件；注入后回读状态核对，状态随绑定写进工程、随工程保存。JSFX 路径同样过 Path 门与 \texttt{isolation\_preflight}；注入或回读失败会响亮报错，不落一个空绑定。
 
 \section{禁用与重新启用}
 
-不想用的插件可以在面板里禁用：选中行切换一次，禁用就进设置里的插件禁用表（\texttt{plugin\_status}），下次扫描自动跳过。已禁用的行不计入可用，也不计入失败，状态行里单独报“已禁用”；禁用的行不能装载。禁用分两级：类级只禁一个类，模块级（类名为空）禁整包，模块级会先清掉同路径的类级条目。禁用的行即使插件包已删、路径已失效，也会以合成“已禁用”行留在列表里，点它可以取消禁用。禁用表最多 512 条，超了先丢最旧的；写回设置失败会响亮告警，但本次会话的禁用仍然生效。
+不想用的插件可以在面板里禁用：选中行切换一次，禁用就进设置里的插件禁用表（\texttt{plugin\_status}），下次扫描自动跳过。已禁用的行不计入可用，也不计入失败，状态行里单独报“已禁用”；禁用的行不能装载。禁用分两级：类级只禁一个类，模块级（类名为空）禁整包，模块级会先清掉同路径的类级条目。禁用的行即使插件包已删、路径已失效，也会以合成“已禁用”行留在列表里，点它可以取消禁用。禁用表最多 512 条，超了先丢最旧的；写回设置失败会响亮告警，但本次会话的禁用仍然生效。禁用与启用两侧都会重扫，让改动立刻反映到状态行。
+
+扫描失败另有一份台账 \texttt{plugin-failures.json}（与 \texttt{settings.json} 同目录）：按 \texttt{classId} 记 \texttt{last\_result}（最后一次失败原文）与 \texttt{crash\_count}（累计失败次数）；再次扫描成功即把该项归零。同 \texttt{classId} 的多行会塌成一行并把失败次数累计显示，不再逐条重复；列表里“失败”行始终置顶，先看到问题插件。
 
 \section{旁通、延迟报告与离线处理}
 
@@ -133,14 +141,14 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 \section{边界与风险}
 
 \begin{itemize}
-  \item \textbf{实时与离线的隔离差异。} 实时播放中 VST3 与 CLAP 实例在应用进程内武装执行（支持 MIDI CC 路由）；离线导出与整曲预览中的 VST3 则在独立子进程里隔离执行。
+  \item \textbf{实时与离线的隔离差异。} 实时播放中 VST3 走独立子进程（\texttt{RealtimeHost}），支持 MIDI CC 路由；插件崩溃、处理超时或协议出错时旁通该轨并在面板报错，不会静默顶替音色。CLAP 效果器在应用进程内武装执行。离线导出与整曲预览中的 VST3 同样在独立子进程里隔离执行。
   \item \textbf{没有常驻插件编辑器（图形界面内）。} 面板只做扫描、装载、状态快照；插件自己的 GUI 不出现，夜半也没有参数映射。装载后不能“打开插件调参数”。macOS 命令行可用 \texttt{--open-plugin-editor <插件路径>} 打开模态编辑器（插件真实的 VST3 GUI，一期仅 macOS）；其它平台给该开关会响亮报错。插件窗口大小只由插件请求、宿主接受，用户无法手工缩放。
   \item \textbf{状态只在装载时抓一次。} 装载后插件内部状态变化不会自动回写；要更新状态，重新装载或等后续编辑器接线。
-  \item \textbf{进程外隔离已在离线 VST3 渲染上线，扫描期仍无隔离。} 离线 VST3 导出/整曲预览在子进程里跑：音频缓冲走共享内存，控制走 stdin/stdout，看门狗会杀掉挂起或崩溃的子进程；不会静默回退到进程内宿主。扫描与 GUI 验证装载仍在应用进程内；CLAP GUI 实例也留在进程内。坏插件在扫描时仍可能影响应用进程，不要把整个应用当沙箱。
+  \item \textbf{进程外隔离覆盖实时、离线与扫描三段。} 实时与离线 VST3 在子进程里跑：音频缓冲走共享内存，控制走 stdin/stdout，看门狗（默认 5 秒，可用 \texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} 覆盖）会杀掉挂起或崩溃的子进程并旁通该轨；不会静默回退到进程内宿主。扫描同样走探针子进程（探针缺失时回退进程内），CLAP 实时/GUI 实例留在进程内；装载前先过 \texttt{isolation\_preflight} 预检。
   \item \textbf{AU 未提供。} 面板覆盖 VST3 与 CLAP；AU 没有入口。架构文档的 CLAP 注记是 GPLv3 §7 许可例外，不是格式支持声明。
   \item \textbf{设备机架的“商业插件宿主 [v2.0.0 · 未实现]”是旧占位。} 它指未来的隔离商业宿主，不是当前插件登记面板；真实入口是下坞“插件”/空链“+ 插件与 ARA…”。
   \item \textbf{第二台外部乐器不会顶替第一台。} 首台非旁通带绑定乐器胜出；其余进收据，不静默换源。
-  \item \textbf{额外扫描目录不等于 VST3 可装载目录。} 要装载 VST3，目录必须进 \texttt{YEBAN\_VST3\_PATHS}；CLAP 走上面的文件门。
+  \item \textbf{额外扫描目录不等于 VST3 可装载目录。} VST3 的可装载根是平台默认根加 \texttt{YEBAN\_VST3\_PATHS} 环境变量里的根，两者都可装载；面板「额外扫描目录」只影响扫描、不影响装载。CLAP 不查 VST3 根，走上面的文件门。
 \end{itemize}
 
 \section{动手练习}

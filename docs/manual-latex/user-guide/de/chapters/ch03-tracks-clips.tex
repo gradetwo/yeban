@@ -400,6 +400,8 @@ Dialog „Plug-in \& ARA“ zeigt links die Plug-ins (VST3 und CLAP) und rechts 
   \item \textbf{Echtzeit-Grenze}: VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur).
 
   \item \textbf{Echtzeit-Grenze}: das Panel sagt „VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur)“. Ein erfolgreiches Laden heißt nur, dass das Plug-in in der Kette der Spur liegt; ob es live klingt, hängt davon ab, ob es das erste Instrument der Spur ist.
+
+  \item \textbf{Echtzeit-Wiedergabe}: das Panel sagt „VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden alle während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau des ganzen Songs führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur)“ (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). VST3 läuft live in einem eigenen Kindprozess; stürzt das Plug-in ab, überschreitet es die Zeit oder meldet es einen Protokollfehler, wird die Spur umgangen (Bypass) und das Panel meldet den Fehler — still durch einen anderen Klang ersetzt wird nichts. Offline-Export und Gesamtvorschau laufen ebenfalls in Out-of-Process-Isolation. Ein erfolgreiches Laden bedeutet jetzt den Eintritt in die Echtzeitkette, statt wie früher „nur registriert, nicht ausgeführt“. Die vollständigen Regeln zu Scannen, Isolation, Fehlerprotokoll und ladbaren Wurzeln finden Sie im Instrumente-Handbuch, Kapitel~7.
   \item \textbf{ARA}: rechts Plugin-Pfad, Eingabe-WAV, Tempo (BPM), Schleifen und
         optional Stumm einfüllen, dann „Binden“; eine Sitzung auswählen und
         „Abfragen“ zeigt Analysestatus, Regionen, Kopf/Ende und Notenzahl. Mit
@@ -446,6 +448,18 @@ leeren; ein fehlender Schlüssel gilt als leere Liste. Um alles wieder zu
 aktivieren, klicken Sie in jeder deaktivierten Zeile auf „Aktivieren“ oder
 löschen Sie den Schlüssel und scannen Sie erneut.
 Fehler werden nur im Protokoll vermerkt; sie deaktivieren oder sperren ein Plug-in nicht automatisch — Deaktivieren ist nur manuell möglich.
+
+die Zählung eingeht. Deaktivieren hat zwei Stufen (Klassenebene/Modulebene) mit einer
+Obergrenze von 512 Einträgen; sowohl Deaktivieren als auch Aktivieren lösen einen erneuten
+Scan aus, und Plugins, die beim Scannen fehlschlagen, stehen als rote Zeilen „Fehlgeschlagen“
+obenan. Die maßgeblichen Regeln zu den zwei Deaktivierungsstufen, der 512er-Grenze und dem
+Fehlerprotokoll (\texttt{plugin-failures.json}) finden Sie im Instrumente-Handbuch, Kapitel~7; hier wird darauf nicht
+noch einmal eingegangen.
+
+\textbf{Ladbare Wurzeln}: Der ladbare Bereich für VST3 sind die Plattform-Standardwurzeln plus die Wurzeln in der
+Umgebungsvariable \texttt{YEBAN\_VST3\_PATHS}; die „Zusätzlichen Scan-Verzeichnisse“ des Panels betreffen nur das Scannen,
+nicht das Laden — ein dort eingetragenes Verzeichnis kann gescannt werden, muss aber nicht ladbar sein.
+CLAP prüft keine VST3-Wurzeln. Details finden Sie im Instrumente-Handbuch, Kapitel~7.
 
 \textbf{Erneut scannen}: es gibt keine eigene Schaltfläche „Neu scannen“ — nach
 geänderten Verzeichnissen noch einmal „Scannen“ zu drücken ist der erneute Scan.

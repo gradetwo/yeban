@@ -382,6 +382,8 @@ vacía. El diálogo «Plug-in y ARA» muestra los plugins (VST3 y CLAP) a la izq
         conexión y la vista previa ejecutan la cadena de plugins cargados (un
         instrumento + todos los efectos por pista)». «Cargado» no significa lo mismo para los dos formatos: el CLAP cargado ya suena en directo; el VST3 cargado solo se ejecuta en la exportación sin conexión y en la vista previa completa.
 Los efectos CLAP aparecen en la misma lista, salidos del mismo escaneo sobre los mismos directorios.
+
+  \item \textbf{Reproducción en tiempo real}: el panel indica «Los instrumentos y efectos VST3 y los efectos CLAP (el primero por pista) se ejecutan durante la reproducción en directo; la exportación sin conexión y la vista previa de toda la canción ejecutan en orden la cadena de plugins cargados (el primer instrumento por pista + todos los efectos)» (\texttt{PLUGIN\_REGISTRATION\_NOTE} de \texttt{plugin\_panel.rs}). VST3 en tiempo real corre en un proceso hijo aparte; si el plugin se cae, agota el tiempo de espera o comete un error de protocolo, se puentea esa pista y se informa del error en el panel, sin sustituir el sonido por otro en silencio. La exportación sin conexión y la vista previa de toda la canción también pasan por aislamiento fuera de proceso. Cargar con éxito ya supone entrar en la cadena en tiempo real, y no ocurre como en la versión antigua, que «solo registraba sin ejecutar». El criterio completo de escaneo, aislamiento, registro de fallos y raíces cargables está en el capítulo ch07 del manual de instrumentos.
   \item \textbf{ARA}: a la derecha, rellene ruta del plugin, WAV de entrada, tempo
         (BPM), repeticiones y silencio opcional, y pulse «Vincular»; seleccione una
         sesión y «Consultar» muestra estado del análisis, regiones, cabeza/cola y
@@ -429,6 +431,21 @@ la clave no existe se trata como una lista vacía. Para volver a activarlo
 todo, pulse «Activar» en cada fila desactivada o borre la clave y vuelva a
 escanear.
 Los fallos solo se registran en el historial; no desactivan ni bloquean un plugin automáticamente: la desactivación es solo manual.
+
+lanza de inmediato un nuevo escaneo para que vuelva a contar. La desactivación
+tiene dos niveles (a nivel de clase y a nivel de módulo), con un máximo de 512
+entradas; tanto al desactivar como al reactivar se vuelve a escanear, y las filas
+con fallos de escaneo se ponen arriba de todo en rojo como «Error». El criterio
+autorizado de los dos niveles, el límite de 512 y el registro de fallos
+(\texttt{plugin-failures.json}) está en el capítulo ch07 del manual de instrumentos;
+no se repite aquí.
+
+\textbf{Raíces cargables}: el alcance de carga de VST3 son las raíces
+predeterminadas de la plataforma más las raíces de la variable de entorno
+\texttt{YEBAN\_VST3\_PATHS}; «Directorios de escaneo adicionales» del panel solo
+afecta al escaneo, no a la carga: un directorio añadido puede detectarse, pero no
+necesariamente cargarse. CLAP no consulta las raíces VST3. Véase el capítulo ch07
+del manual de instrumentos.
 
 \textbf{Escanear de nuevo}: no hay un botón «Volver a escanear» aparte — pulsar
 «Escanear» otra vez tras cambiar los directorios es el nuevo escaneo. Si aún hay

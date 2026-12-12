@@ -381,6 +381,8 @@ panel puts the plug-ins (VST3 and CLAP) on the left and ARA on the right:
         performs a validation load; the original error appears in the red error row
         and no other default plugin is substituted.
   \item \textbf{Real-time limit}: the panel states: "CLAP effects execute during live playback (first per track); VST3 is registration only and is not executed live; offline export and full-song preview run the loaded plugin chain (one instrument + all effects per track)." Do not read "loaded" as "already processing your live performance". "Loaded" does not mean the same for the two formats: a loaded CLAP already sounds live; a loaded VST3 is executed only in offline export and full-song preview.
+
+  \item \textbf{Real-time playback}: the panel states that ``VST3 instruments/effects and CLAP effects (first per track) all execute during live playback; offline export and full-song preview run the loaded plugin chain in order (first instrument + all effects per track)'' (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). VST3 runs live in a separate child process; if the plugin crashes, times out, or hits a protocol error, that track is bypassed and the panel reports the error, with no silent substitution of another sound. Offline export and full-song preview likewise use out-of-process isolation. A successful load now enters the real-time chain, instead of the old ``registration only, no execution'' behaviour. The full rules on scanning, isolation, the failure ledger, and loadable roots are in the instruments manual ch07.
   \item \textbf{ARA}: on the right, fill the plugin path, input WAV path, tempo
         (BPM), loop count and optional mute, then click Bind. Select a session and
         click Query to see analysis status, regions, head/tail and note count. Set
@@ -426,6 +428,17 @@ whole list, and a missing key is treated as an empty list. To enable
 everything again, press ``Enable'' on each disabled row, or delete the key
 and scan again.
 Failures are only recorded in the ledger; they do not automatically disable or blacklist a plugin — disabling is manual only.
+
+the entry counts again. Disabling has two levels (class-level / module-level), with a
+cap of 512 entries; both disabling and enabling trigger a rescan, and plugins that
+fail to scan are pinned to the top as red ``Failed'' rows. The authoritative rules
+for the two disable levels, the 512 cap, and the failure ledger (\texttt{plugin-failures.json})
+are in the instruments manual ch07 and are not repeated here.
+
+\textbf{Loadable roots}: the loadable scope for VST3 is the platform default roots plus the roots in
+the \texttt{YEBAN\_VST3\_PATHS} environment variable; the panel's ``Extra scan directories'' affect scanning only, not loading ---
+a directory you enter there can be scanned but may not be loadable. CLAP does not check VST3 roots.
+For details, see the instruments manual ch07.
 
 \textbf{Scanning again}: there is no separate ``Rescan'' button — pressing
 ``Scan'' again after changing the directories is the rescan. If a scan is still
