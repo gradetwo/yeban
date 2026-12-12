@@ -234,6 +234,9 @@ mtime は下書きの陳旧判定（autosave.rs:320）とカバー画像のキ�
 
 歌詞はメタデータにもトラックにもありません。歌詞は\textbf{最上位のタイムライン} \texttt{lyrics}（tick を持つ \texttt{LyricLine} の集合）であり、\texttt{TrackKind} の一種ではありません。トラックは MIDI、オーディオ、AUX リターン、マスターの 4 種類だけなので、「歌詞トラック」も歌詞の編集面もありません。書き込みは 2 通りだけです。MCP の \texttt{SetLyrics} がタイムライン全体を置き換え（差分追記ではありません）、コマンドラインの \texttt{--export-lyrics <path.lrc>} が既存のタイムラインを LRC に書き出します。GUI エディタはありません。この 2 つの出口のコマンドラインと MCP の詳細は「エントリーポイント」の章にあり、本節では繰り返しません。
 
+厳格なオープンと保存レシートについて五点追加します。第一に、オープンは厳格です：素材の欠落またはプリセット参照の欠落があるとプロジェクトを開くことを拒否します---ライブラリ既定では \texttt{strict\_missing\_assets} と \texttt{strict\_preset\_references} は false ですが、GUI と CLI のオープン入口はいずれも true にし、\texttt{MissingAsset} または \texttt{PresetReference} を報告します；これは設計であり、ファイル破損ではありません。第二に、素材は内容で重複排除されます：同一内容は一度だけ、エントリ名 \texttt{assets/\{sha256\}} で保存されます。第三に、保存レシート \texttt{SaveReport} は \texttt{path}、\texttt{bytes}、\texttt{temp\_name}、\texttt{durability} の四フィールドを持ちます；\texttt{durability} は \texttt{Durable} か \texttt{Warning\{message\}} で、\texttt{Warning} はファイルは置換されたがディレクトリエントリの永続化が未確認であることを意味し（Windows 分岐はディレクトリをフラッシュしません）、\texttt{Warning} を見ても再保存は不要です。第四に、プロジェクトファイル自体の読み取り上限は \texttt{MAX\_PROJECT\_FILE\_BYTES}=4 GiB で、解凍後の上限とは別の層であり、書き込み側の ZIP32 天井と混同してはいけません。第五に、保存成功後に一時ファイルは残ってはいけません；\texttt{temp\_name} が判定で調べる名前です。
+
+
 \section{テンプレート：新規作成・名前を付けて保存・工場ディレクトリ}
 
 \subsection{テンプレートから新規作成}

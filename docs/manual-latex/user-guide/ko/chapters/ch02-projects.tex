@@ -242,6 +242,9 @@ Content & Location in the project \\
 
 가사는 메타데이터에도 트랙에도 없습니다. 가사는 \textbf{최상위 타임라인} \texttt{lyrics}(tick을 가진 \texttt{LyricLine}의 집합)이며 \texttt{TrackKind}의 한 종류가 아닙니다. 트랙은 MIDI, 오디오, 보조 리턴, 마스터 네 가지뿐이므로 ``가사 트랙''도 가사 편집면도 없습니다. 쓰는 방법은 두 가지뿐입니다. MCP의 \texttt{SetLyrics}는 타임라인 전체를 교체하고(증분 추가가 아님), 명령줄 \texttt{--export-lyrics <path.lrc>}는 기존 타임라인을 LRC로 내보냅니다. GUI 편집기는 없습니다.이 두 출구의 명령줄과 MCP 세부 사항은 진입점 장에 있으므로 여기서 반복하지 않습니다.
 
+엄격한 열기와 저장 영수증에 대해 다섯 가지를 덧붙입니다. 첫째, 열기는 엄격합니다:소재가 없거나 프리셋 참조가 없으면 프로젝트 열기를 거부합니다---라이브러리 기본값은 \texttt{strict\_missing\_assets}와 \texttt{strict\_preset\_references}가 false이지만 GUI와 CLI 열기 진입점은 모두 true로 두며 \texttt{MissingAsset} 또는 \texttt{PresetReference}를 보고합니다; 이는 설계이며 파일 손상이 아닙니다. 둘째, 소재는 내용 기준으로 중복 제거됩니다: 동일한 내용은 한 번만, 항목 이름 \texttt{assets/\{sha256\}}로 저장됩니다. 셋째, 저장 영수증 \texttt{SaveReport}는 \texttt{path}, \texttt{bytes}, \texttt{temp\_name}, \texttt{durability} 네 필드를 가집니다; \texttt{durability}는 \texttt{Durable} 또는 \texttt{Warning\{message\}}이며, \texttt{Warning}은 파일은 교체됐으나 디렉터리 항목 영속화가 확인되지 않았음을 뜻하고(Windows 분기는 디렉터리를 비우지 않음), \texttt{Warning}을 봐도 다시 저장할 필요는 없습니다. 넷째, 프로젝트 파일 자체의 읽기 상한은 \texttt{MAX\_PROJECT\_FILE\_BYTES}=4 GiB로, 압축 해제 후 상한과는 별도 층이며 쓰기 쪽 ZIP32 천장과 혼동하면 안 됩니다. 다섯째, 저장 성공 후 임시 파일이 남아서는 안 됩니다; \texttt{temp\_name}이 판정에서 확인하는 이름입니다.
+
+
 \section{템플릿: 템플릿에서 새로 만들기, 템플릿으로 저장, 팩토리 디렉터리}
 
 \subsection{템플릿에서 새로 만들기}

@@ -217,6 +217,9 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 歌词既不在元数据里，也不在轨道上：歌词是\textbf{顶层时间轴} \texttt{lyrics}（一组带 tick 的 \texttt{LyricLine}），不是 \texttt{TrackKind} 的一种——轨道只有 MIDI、音频、辅助返回、主总线四类，所以界面里既没有「歌词轨」，也没有歌词编辑面。写歌词只有两条路：MCP 的 \texttt{SetLyrics} 整体替换整个时间轴（不是增量追加），以及命令行 \texttt{--export-lyrics <path.lrc>} 把现有时间轴导成 LRC；没有 GUI 编辑器。这两条出口的命令行与 MCP 细节见「命令行入口」一章，本节不重复展开。
 
+严格打开与保存回执，另须知道五点。其一，打开是严格的：素材缺失或预制引用缺失即拒绝打开工程——库缺省 \texttt{strict\_missing\_assets} 与 \texttt{strict\_preset\_references} 为 false，但 GUI 与 CLI 打开入口都置 true，报错 \texttt{MissingAsset} 或 \texttt{PresetReference}；这是设计，不是文件损坏。其二，素材按内容去重：同一内容只存一份，条目名为 \texttt{assets/\{sha256\}}。其三，保存回执 \texttt{SaveReport} 含四字段 \texttt{path}、\texttt{bytes}、\texttt{temp\_name}、\texttt{durability}；\texttt{durability} 分 \texttt{Durable} 与 \texttt{Warning\{message\}}，\texttt{Warning} 表示文件已替换、目录项持久化未确认（Windows 分支不刷目录），看到 \texttt{Warning} 不必重存。其四，读侧工程文件本身上限 \texttt{MAX\_PROJECT\_FILE\_BYTES}=4 GiB，与解压后上限分层，不得与写侧 ZIP32 天花板混淆。其五，保存成功后临时文件不应残留，\texttt{temp\_name} 即判据所查之名。
+
+
 \section{模板：新建、另存为与工厂目录}
 
 \subsection{从模板新建}
