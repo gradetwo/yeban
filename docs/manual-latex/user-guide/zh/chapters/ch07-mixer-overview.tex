@@ -47,7 +47,7 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 
 声像读数始终显示为 \texttt{PAN} 加一个值：居中 \texttt{PAN C}，左 50\% \texttt{PAN L50}，右满 \texttt{PAN R100}。读数为 1\% 分辨率并向零截断：$-505$ 显示 \texttt{L50}；不足 1\% 的偏移仍显示方向，例如 \texttt{L0} / \texttt{R0}，不设死区。
 
-在通道条声相读数上横向拖动可改声相：36 像素走完左满到右满，向右拖增、向左拖减，越界夹到两端。双击该读数区域把当前轨声相归中（\texttt{PAN C}）。主控声像不在混音控制台上：左侧检查器（I）总线条上的主控声相读数支持同样的拖动与双击归中。
+在通道条声相读数上横向拖动可改声相：36 像素走完左满到右满，向右拖增、向左拖减，越界夹到两端。双击该读数区域把当前轨声相归中（\texttt{PAN C}）。主控声像读数在混音控制台的主总线条上（「PAN」 读数，左右拖动、双击归中），左侧检查器（I）的总线条上也有同一读数，支持同样的拖动与双击归中。
 
 无障碍（读屏）口径：通道条推子是无障碍滑块，读屏步进每单位 0.1 dB（\texttt{FADER\_A11Y\_STEP\_DB}，\texttt{host/tracks\_mixer.rs}），步进结果钳在 $-60\ldots{}+6$ dB 并量化到 0.1 dB；读屏直接设值（set-value）同口径：先钳 $-60\ldots{}+6$ dB、再量化 0.1 dB，非有限值被拒绝。主控推子同口径。通道条声相读数同时是无障碍滑块，可直接设 $-100$ 到 $100$（百分比，负为左、正为右、0 居中；第 3 章已登记，此处补提）；与推子不同，声相设值越界（超出 $-100\ldots{}100$ 或非有限）不钳位，而是被拒绝且原值不变。
 
@@ -135,6 +135,8 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 
 图中推子指 \texttt{volume\_db}（轨道音量），其 UI 量程为 $-60$ 到 $+6$ dB，而 \texttt{volume\_db} 与发送增益的自动化与编辑域同为 $-60$ 到 $+12$ dB：超过 $+6$ 时推子顶格，读数仍显示实际值；它在插入链之前乘进信号，因此推子会改变压缩器看到的电平。\texttt{output\_gain\_db} 是另一回事：它是通道条末级的输出增益，量程 $-60$ 到 $+24$ dB，界面没有读数也没有控件，只能由自动化或 MCP 写入。不要把两者当成同一个推子。推子的步长：粗拖 0.75 dB/px，按住 Shift 细调 0.1 dB/px。
 
+左侧检查器效果器槽标题旁的「推子前」徽标与实际链路不一致，须按链路读：信号顺序是推子（\texttt{volume\_db}）之后、输入增益（trim）与插入链（见图），即插入效果在推子之后；徽标文字不改变处理顺序，也没有 pre/post 切换开关——发送同样没有 pre/post 选项（取样点见「路由与总线的模型边界」）。把徽标读作界面文案残留，不要据此推断插入在推子前。
+
 \subsection{主总线设备链}
 
 混音控制台\index{混音控制台 (mixer console)}的「设备机架」（F9）分两段：上段跟着选中轨走，下段固定是主总线，
@@ -208,19 +210,15 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 \subsection{发送与辅助返回}
 
-发送（Send）把一路信号的一份副本送往另一条路径；辅助总线轨（「轨道 $\to$ +
-新建辅助总线轨」）用来接收这些发送，做汇总或分组处理。发送可以从界面创建与
-移除，增益可调；当创建条件不满足时，界面会给出原因，而不是静默失败。
-
-辅助总线是\textbf{固定一级}的：发送只允许从 MIDI/音频轨送往辅助总线轨（\texttt{bridge.rs} \texttt{route\_connect\_ops}），辅助总线轨的输出只能落到主总线（\texttt{bridge.rs} \texttt{route\_connect\_ops}，否则总线输出报 \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}，发送报 \texttt{ROUTE\_SEND\_DEST\_REASON}）。因此\textbf{不支持总线再送总线}——想把一条辅助总线的结果再送进另一条，只能改走插入效果或另开一轨。这条理由串就是界面在拒绝时给出的原文。
-
 发送（Send）把一路信号的一份副本送往另一条路径；辅助返回轨（「轨道 $\to$
 新建辅助总线轨」）用来接收这些发送，做汇总或分组处理。发送可以从界面创建与
 移除，增益可调；当创建条件不满足时，界面会给出原因，而不是静默失败。
 
-辅助返回是\textbf{固定一级}的：发送只允许从 MIDI/音频轨送往辅助返回轨（\texttt{bridge.rs} \texttt{route\_connect\_ops}），辅助返回轨的输出只能落到主总线（\texttt{bridge.rs} \texttt{route\_connect\_ops}，否则报 \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}）。因此\textbf{不支持总线再送总线}——想把一条辅助返回的结果再送进另一条，只能改走插入效果或另开一轨。这条理由串就是界面在拒绝时给出的原文。
+辅助返回是\textbf{固定一级}的：发送只允许从 MIDI/音频轨送往辅助返回轨（\texttt{bridge.rs} \texttt{route\_connect\_ops}），辅助返回轨的输出只能落到主总线（\texttt{bridge.rs} \texttt{route\_connect\_ops}，否则总线输出报 \texttt{ROUTE\_BUS\_OUTPUT\_DEST\_REASON}，发送报 \texttt{ROUTE\_SEND\_DEST\_REASON}）。因此\textbf{不支持总线再送总线}——想把一条辅助返回的结果再送进另一条，只能改走插入效果或另开一轨。这条理由串就是界面在拒绝时给出的原文。
 
 发送增益的取值域是 \textbf{$-$60 \ldots{} +12 dB}（\texttt{automation.rs} 的 \texttt{NOMINAL\_GAIN\_MIN\_DB} / \texttt{NOMINAL\_GAIN\_MAX\_DB}）。它与音轨音量共用同一固有域（两者都算"推子类目标"），但界面刻度与归一化来源不同，别按推子的位置去推算发送增益。 该域是界面推子与自动化泳道的取值域；经 MCP \texttt{setRoutingGain}（模型操作 \texttt{Op::SetRoutingGain}）写入的静态边增益只校验有限性，不钳制到该域，域外数值会实际生效。
+
+路由边的增益与 MCP 形态：普通输出边与发送边共用 \texttt{RoutingEdge.gain\_db}；\texttt{None}（缺席）即单位增益（线性 $1.0$，与显式 $0$ dB 听感相同，但存储上可区分）。MCP \texttt{setRoutingGain} 的 \texttt{value} 必填：数字为 dB，\texttt{null} 为单位增益，缺键不是 \texttt{null}、会被拒绝；\texttt{connectRouting} 的 \texttt{gainDb} 可选，省略或 \texttt{null} 同为单位增益。\texttt{connectRouting} 必填 \texttt{edgeId}、\texttt{sourceNode}、\texttt{destinationNode} 与 \texttt{edgeKind}，\texttt{edgeKind} 四值为 \texttt{TrackToBus}、\texttt{BusToMaster}、\texttt{SendToAux}、\texttt{Sidechain}，两端须已在 \texttt{routing\_graph.nodes} 里；\texttt{disconnectRouting} 只带 \texttt{edgeId} 断开一条边；\texttt{addRoutingNode}（\texttt{nodeId}）把一个身份加入节点集，不要求它是真实音轨，存量轨须先加节点才能连边（\texttt{addTrack} 新建的 Midi/Audio/AuxReturn 轨已自动接线，不要同批重复补节点）；\texttt{removeRoutingNode}（\texttt{nodeId}）取走没有边引用的节点，主总线节点被拒。工程只能有一条主总线：已有主总线时再建 \texttt{Master} 轨会被响亮拒绝并点名已有的那条，不会静默建出第二条。
 
 能力边界与现状登记：工程里没有音频分组轨（只有辅助返回轨与显示折叠），也没有 VCA。一条轨可以同时挂多条输出边——并行双通路的信号会求和，重复求和也可能发生（同源同目标同类型的重复边仍被拒绝，见「路由图」一节）。工程内辅助返回轨的数量不限；SFZ 乐器内部 aux 上限 8（\texttt{MAX\_AUX\_BUS}）是乐器内部的另一层，与工程总线无关。
 
@@ -268,8 +266,6 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 新建连接先选中源轨，再在目标上点“设为输出”或“添加发送”：音频/MIDI 轨可输出到总线或主输出，辅助返回轨只能输出到主输出；发送只能把音频/MIDI 轨接到辅助返回轨；总线只能输出到主输出。自环、同源同目标同类型的重复边、以及成环的连线都会被拒绝；侧链边不在此改目标。被拒绝的原因写在状态行，不会静默失败。
 
 \subsection{主总线与辅助返回控件}
-
-混音控制台（X）里的主总线条：主总线推子上下拖动调总音量，双击回到 0 dB，与「混音 $\to$ 主控推子归 0 dB」同一条提交；主总线条没有声像控件，主控声像旋钮与读数只在左侧检查器（I）的总线条上；电平表只读。辅助总线轨从「轨道 $\to$ + 新建辅助总线轨」创建；还没有辅助总线轨时，发送条上的「新建发送」按钮会变成「新建发送（自动建辅助返回）」，一步同时建轨并接好发送。
 
 混音控制台（X）里的主总线条：主总线推子上下拖动调总音量，双击回到 0 dB，与「混音 $\to$ 主控推子归 0 dB」同一条提交；旁边的声像旋钮左右拖动，双击回到中央；电平表只读。辅助返回轨从「轨道 $\to$ + 新建辅助总线轨」创建；还没有辅助返回轨时，发送条上的「新建发送」按钮会变成「新建发送（自动建辅助返回）」，一步同时建轨并接好发送。
 
