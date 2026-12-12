@@ -180,6 +180,8 @@ Materiais (pool de assets) & Pool de assets, endereçado por hash de conteúdo (
 Presets do usuário embutidos & Cópias dos presets do usuário referenciados pelo projeto, \texttt{presets/user/} \\
 Propostas não mescladas & \texttt{proposals.json}, salvo com o projeto \\
 Configurações do projeto & Andamento / tonalidade / fórmula de compasso / taxa de amostragem \\
+\texttt{proposals.json} & Propostas não mescladas (guardadas com o projeto) \\
+\texttt{history.dag} & Segmento do grafo de histórico \\
 \hline
 \end{tabular}
 \end{table}
@@ -361,8 +363,7 @@ A cada 256 commits também se registra uma referência de instantâneo de marcad
 
 Continuar editando depois de desfazer deriva um \textbf{ramo anônimo} da versão para a qual você
 voltou (nomeada \texttt{anon-<ULID do commit>}): a cabeça antiga do ramo fica onde está como
-uma ilha somente leitura, e as operações desfeitas são preservadas para sempre em vez de
-descartadas. Desfazer, portanto, apenas recua o cursor; nunca apaga o histórico.
+uma ilha somente leitura, e as operações desfeitas estão sujeitas à mesma remoção de 1024 commits e são descartadas ao serem removidas. Desfazer, portanto, apenas recua o cursor; nunca apaga o histórico.
 
 A mesma operação não pode ser desfeita duas vezes: desfazer percorre a cadeia de primeiros
 pais da cabeça do ramo atual, onde cada operação aparece uma única vez; ao chegar à raiz,
@@ -392,6 +393,9 @@ Os ids de acessibilidade seguem a convenção \texttt{<área>-<índice>-<control
 Leitura de panorama (arranjo) & Apenas dica ao passar o cursor, sem papel de leitor de tela \\
 Botões desfazer/refazer & Rótulos para leitor de tela, veja acima \\
 \end{tabular}
+
+Uma proposta (Musical PR) está em um de três estados, open/merged/rejected: o registro de rejeição é mantido, não apagado. Há nove tipos (section, notes, macro, plugin, preset, move\_track, generate\_drum\_pattern, otcp-correct, freeze); cada proposta é construída num ramo isolado \texttt{ai/proposal-\{ulid\}}, e a gaveta de propostas lista apenas as não mescladas. As quatro ferramentas MCP de propostas: \texttt{yeban\_list\_proposals} é somente leitura, lista apenas as não mescladas, pode filtrar por kind e rejeita ruidosamente um kind ilegal; \texttt{yeban\_merge\_proposal} e \texttt{yeban\_reject\_proposal} mesclam e rejeitam; \texttt{yeban\_audition\_proposal} renderiza uma audição dryRun, seconds padrão 10 na faixa (0,30], sem mudar o grafo nem escrever em disco. Propostas não mescladas ficam no segmento do contêiner \texttt{proposals.json} e são restauradas ao reabrir com o mesmo id; mescladas/rejeitadas não são guardadas. Mesclar ainda tenta aplicar as ops quando a base se moveu, e um conflito relata ruidosamente CONFLICT; mesclar de novo é idempotente (alreadyMerged), uma proposta rejeitada não pode ser mesclada e uma mesclada não pode ser rejeitada; aceitar/descartar na GUI não tem entrada de mensagem de commit nem de motivo de rejeição. Não há entidade de comentários nem sincronização em nuvem, permissões ou edição multiusuário em tempo real: compartilhar é enviar um único arquivo contêiner \texttt{.yeban} e recebê-lo editado. Salvar pega uma trava de escrita exclusiva e um conflito relata PROJECT\_LOCKED; quando duas pessoas abrem o mesmo projeto numa unidade compartilhada, o segundo salvamento é recusado.
+
 
 \section{Mapeamento de tópicos de ajuda}
 

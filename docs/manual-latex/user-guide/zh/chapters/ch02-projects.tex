@@ -159,6 +159,8 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 内嵌用户预制 & 被工程引用的用户预制副本，\texttt{presets/user/} \\
 未合并提案（proposals） & \texttt{proposals.json}，随工程一起保存 \\
 工程设置 & 速度 / 调号 / 拍号 / 采样率\index{采样率 (sample rate)} \\
+\texttt{proposals.json} & 未合并提案（随工程落盘） \\
+\texttt{history.dag} & 提交图谱段 \\
 \hline
 \end{tabular}
 \end{table}
@@ -320,7 +322,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 撤销之后再继续编辑，会从你回到的那一版派生一条\textbf{匿名分支}（名字形如
 \texttt{anon-<提交 ULID>}）：原来的分支头原地不动，成为只读孤岛，被撤销的那些操作
-永久保全，不会被丢掉。因此「撤销」只是把游标往回挪，不是删除历史。
+同样受 1024 个提交的裁剪约束，裁剪后即被丢掉。因此「撤销」只是把游标往回挪，不是删除历史。
 
 同一条操作不能被撤销两次：撤销从当前分支头的第一父链往回走，一条操作只出现一次；
 撤到头再按撤销，只会如实报告没有可撤销的历史。
@@ -348,6 +350,9 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 编曲区声像读数 & 只有悬浮提示，无读屏角色 \\
 撤销/重做按钮 & 有读屏标签，见上段 \\
 \end{tabular}
+
+提案（Musical PR）有 open/merged/rejected 三种状态：拒绝记录保留、不删除；类别共九种（section、notes、macro、plugin、preset、move\_track、generate\_drum\_pattern、otcp-correct、freeze），每条提案在隔离分支 \texttt{ai/proposal-\{ulid\}} 上施工，提案抽屉只列未合并的提案。MCP 四个提案工具：\texttt{yeban\_list\_proposals} 只读、只列未合并、可按 kind 筛选，非法 kind 响亮拒绝；\texttt{yeban\_merge\_proposal} 与 \texttt{yeban\_reject\_proposal} 分别合并与拒绝；\texttt{yeban\_audition\_proposal} 做 dryRun 试听渲染，seconds 缺省 10、范围 (0,30]，不改图谱、不落盘。未合并提案随容器段 \texttt{proposals.json} 落盘，重开恢复且 id 不变；已合并/已拒绝的不落盘。合并时基线已移动仍尝试施加 ops，冲突响亮报 CONFLICT；重复合并幂等（alreadyMerged），已拒绝不可再合并、已合并不可再拒绝；GUI 采纳/放弃没有 commit message 或拒绝原因输入。夜半没有评论实体，也没有云同步、权限或多人实时在线编辑：分享就是发单个 \texttt{.yeban} 容器文件，对方改完发回。保存有独占写锁，冲突报 PROJECT\_LOCKED；两人同开共享盘上的工程时，第二人保存会被拒。
+
 
 \section{帮助主题映射}
 

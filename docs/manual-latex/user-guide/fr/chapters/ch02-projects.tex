@@ -182,6 +182,8 @@ Matériaux (réserve d'assets) & Réserve d'assets, adressée par empreinte de c
 Préréglages utilisateur intégrés & Copies des préréglages utilisateur référencés par le projet, \texttt{presets/user/} \\
 Propositions non fusionnées & \texttt{proposals.json}, enregistré avec le projet \\
 Paramètres du projet & Tempo / tonalité / chiffrage de mesure / taux d'échantillonnage \\
+\texttt{proposals.json} & Propositions non fusionnées (stockées avec le projet) \\
+\texttt{history.dag} & Segment du graphe d'historique \\
 \hline
 \end{tabular}
 \end{table}
@@ -372,8 +374,7 @@ Tous les 256 commits, une référence d'instantané est également inscrite (\te
 
 Continuer à éditer après une annulation dérive une \textbf{branche anonyme} depuis la version
 où vous êtes revenu (nommée \texttt{anon-<ULID de commit>}) : l'ancienne tête de branche
-reste en place comme un îlot en lecture seule, et les opérations annulées sont conservées
-définitivement au lieu d'être jetées. Annuler ne fait donc que reculer le curseur, cela ne
+reste en place comme un îlot en lecture seule, et les opérations annulées sont soumises à la même élimination à 1024 commits et jetées ensuite. Annuler ne fait donc que reculer le curseur, cela ne
 supprime jamais l'historique.
 
 Une même opération ne peut pas être annulée deux fois : l'annulation remonte la chaîne des
@@ -408,6 +409,9 @@ Les identifiants d'accessibilité suivent la convention \texttt{<zone>-<indice>-
 Affichage du panoramique (arrangement) & Info-bulle au survol seulement, pas de rôle lecteur d'écran \\
 Boutons annuler/rétablir & Étiquettes pour lecteur d'écran, voir ci-dessus \\
 \end{tabular}
+
+Une proposition (Musical PR) est dans l'un de trois états, open/merged/rejected : l'enregistrement du rejet est conservé, pas supprimé. Il y a neuf types (section, notes, macro, plugin, preset, move\_track, generate\_drum\_pattern, otcp-correct, freeze) ; chaque proposition est construite sur une branche isolée \texttt{ai/proposal-\{ulid\}}, et le tiroir des propositions ne liste que les propositions non fusionnées. Les quatre outils MCP de propositions : \texttt{yeban\_list\_proposals} est en lecture seule, ne liste que les non fusionnées, peut filtrer par kind et rejette bruyamment un kind illégal ; \texttt{yeban\_merge\_proposal} et \texttt{yeban\_reject\_proposal} fusionnent et rejettent ; \texttt{yeban\_audition\_proposal} rend une audition dryRun, seconds par défaut 10 dans la plage (0,30], sans changer le graphe ni écrire sur le disque. Les propositions non fusionnées sont stockées dans le segment de conteneur \texttt{proposals.json} et restaurées à la réouverture avec le même id ; les fusionnées/rejetées ne sont pas stockées. La fusion tente encore d'appliquer les ops quand la base a bougé, et un conflit signale bruyamment CONFLICT ; fusionner à nouveau est idempotent (alreadyMerged), une proposition rejetée ne peut pas être fusionnée et une fusionnée ne peut pas être rejetée ; accepter/abandonner dans la GUI n'a ni message de commit ni motif de rejet à saisir. Il n'y a ni entité de commentaire, ni synchronisation cloud, permissions ou édition multi-utilisateur en temps réel : partager, c'est envoyer un seul fichier conteneur \texttt{.yeban} et le recevoir modifié. L'enregistrement prend un verrou d'écriture exclusif et un conflit signale PROJECT\_LOCKED ; quand deux personnes ouvrent le même projet sur un lecteur partagé, le second enregistrement est refusé.
+
 
 \section{Cartographie des sujets d'aide}
 

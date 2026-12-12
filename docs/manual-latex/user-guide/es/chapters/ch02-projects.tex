@@ -185,6 +185,8 @@ Materiales (banco de recursos) & Banco de recursos, direccionado por hash de con
 Presets de usuario incrustados & Copias de los presets de usuario referenciados por el proyecto, \texttt{presets/user/} \\
 Propuestas sin fusionar & \texttt{proposals.json}, guardado con el proyecto \\
 Ajustes del proyecto & Tempo / tonalidad / indicación de compás / frecuencia de muestreo\index{frecuencia de muestreo (sample rate)} \\
+\texttt{proposals.json} & Propuestas no fusionadas (guardadas con el proyecto) \\
+\texttt{history.dag} & Segmento del grafo de historial \\
 \hline
 \end{tabular}
 \end{table}
@@ -381,8 +383,7 @@ Cada 256 commits se registra además una referencia de instantánea de marcador 
 
 Seguir editando después de deshacer deriva una \textbf{rama anónima} desde la versión a la que
 volviste (llamada \texttt{anon-<ULID de commit>}): la cabeza de rama anterior se queda donde
-está como una isla de solo lectura, y las operaciones deshechas se conservan para siempre en
-lugar de tirarse. Deshacer, por tanto, solo mueve el cursor hacia atrás; nunca borra el
+está como una isla de solo lectura, y las operaciones deshechas están sujetas a la misma poda de 1024 commits y se tiran al podarse. Deshacer, por tanto, solo mueve el cursor hacia atrás; nunca borra el
 historial.
 
 Una misma operación no se puede deshacer dos veces: deshacer recorre la cadena de primeros
@@ -415,6 +416,9 @@ Los ids de accesibilidad siguen la convención \texttt{<área>-<índice>-<contro
 Lectura de panorámica (arreglo) & Solo información al pasar el cursor, sin rol de lector de pantalla \\
 Botones deshacer/rehacer & Etiquetas para lector de pantalla, véase arriba \\
 \end{tabular}
+
+Una propuesta (Musical PR) está en uno de tres estados, open/merged/rejected: el registro de rechazo se conserva, no se borra. Hay nueve tipos (section, notes, macro, plugin, preset, move\_track, generate\_drum\_pattern, otcp-correct, freeze); cada propuesta se construye en una rama aislada \texttt{ai/proposal-\{ulid\}} y el cajón de propuestas solo lista las no fusionadas. Las cuatro herramientas MCP de propuestas: \texttt{yeban\_list\_proposals} es de solo lectura, lista solo las no fusionadas, puede filtrar por kind y rechaza ruidosamente un kind ilegal; \texttt{yeban\_merge\_proposal} y \texttt{yeban\_reject\_proposal} fusionan y rechazan; \texttt{yeban\_audition\_proposal} renderiza una audición dryRun, seconds por defecto 10 en el rango (0,30], sin cambiar el grafo ni escribir en disco. Las propuestas no fusionadas se guardan en el segmento del contenedor \texttt{proposals.json} y se restauran al reabrir con el mismo id; las fusionadas/rechazadas no se guardan. Al fusionar se intentan aplicar las ops aunque la base se haya movido, y un conflicto informa ruidosamente CONFLICT; fusionar de nuevo es idempotente (alreadyMerged), una propuesta rechazada no puede fusionarse y una fusionada no puede rechazarse; aceptar/descartar en la GUI no tiene entrada de mensaje de commit ni de motivo de rechazo. No hay entidad de comentarios ni sincronización en la nube, permisos o edición multiusuario en tiempo real: compartir es enviar un único archivo contenedor \texttt{.yeban} y recibirlo editado. Guardar toma un bloqueo de escritura exclusivo y un conflicto informa PROJECT\_LOCKED; si dos personas abren el mismo proyecto en una unidad compartida, el segundo guardado se rechaza.
+
 
 \section{Mapa de temas de ayuda}
 

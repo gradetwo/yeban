@@ -180,6 +180,8 @@ Materialien (Asset-Pool) & Asset-Pool, adressiert über den Inhalts-Hash (einsch
 Eingebettete Benutzer-Presets & Kopien der vom Projekt referenzierten Benutzer-Presets, \texttt{presets/user/} \\
 Nicht zusammengeführte Vorschläge & \texttt{proposals.json}, mit dem Projekt gespeichert \\
 Projekteinstellungen & Tempo / Tonart / Taktart / Abtastrate\index{Abtastrate} \\
+\texttt{proposals.json} & Nicht zusammengeführte Vorschläge (mit dem Projekt gespeichert) \\
+\texttt{history.dag} & Segment des History-Graphen \\
 \hline
 \end{tabular}
 \end{table}
@@ -373,8 +375,7 @@ Alle 256 Commits wird zusätzlich eine Snapshot-Platzhalterreferenz geschrieben 
 
 Wer nach einem Rückgängig weiter editiert, leitet von der Version, zu der er zurückgekehrt
 ist, einen \textbf{anonymen Zweig} ab (Name \texttt{anon-<Commit-ULID>}): der alte Zweigkopf
-bleibt als schreibgeschützte Insel stehen, und die rückgängig gemachten Operationen bleiben
-dauerhaft erhalten, statt verworfen zu werden. Rückgängig verschiebt also nur den Cursor
+bleibt als schreibgeschützte Insel stehen, und die rückgängig gemachten Operationen unterliegen derselben Beschneidung auf 1024 Commits und werden danach verworfen. Rückgängig verschiebt also nur den Cursor
 zurück; es löscht niemals Verlauf.
 
 Dieselbe Operation lässt sich nicht zweimal rückgängig machen: Rückgängig läuft die
@@ -409,6 +410,9 @@ Barrierefreiheits-IDs folgen der Namenskonvention \texttt{<Bereich>-<Index>-<Ste
 Panorama-Anzeige (Arrangement) & Nur Hover-Tooltip, keine Screenreader-Rolle \\
 Rückgängig-/Wiederholen-Schaltflächen & Screenreader-Beschriftungen, siehe oben \\
 \end{tabular}
+
+Ein Vorschlag (Musical PR) hat einen von drei Zuständen, open/merged/rejected: Ein Ablehnungsvermerk bleibt erhalten und wird nicht gelöscht. Es gibt neun Arten (section, notes, macro, plugin, preset, move\_track, generate\_drum\_pattern, otcp-correct, freeze); jeder Vorschlag entsteht auf einem isolierten Zweig \texttt{ai/proposal-\{ulid\}}, und die Vorschlags-Schublade listet nur nicht zusammengeführte Vorschläge. Die vier MCP-Vorschlagswerkzeuge: \texttt{yeban\_list\_proposals} ist nur lesend, listet nur nicht zusammengeführte Vorschläge, kann nach kind filtern und weist eine illegale kind laut zurück; \texttt{yeban\_merge\_proposal} und \texttt{yeban\_reject\_proposal} führen zusammen bzw. lehnen ab; \texttt{yeban\_audition\_proposal} rendert eine dryRun-Vorhörprobe, seconds standardmäßig 10 im Bereich (0,30], ohne den Graphen zu ändern oder zu schreiben. Nicht zusammengeführte Vorschläge werden im Container-Segment \texttt{proposals.json} gespeichert und beim erneuten Öffnen mit gleicher id wiederhergestellt; zusammengeführte/abgelehnte werden nicht gespeichert. Beim Zusammenführen werden die ops auch bei verschobener Basis anzuwenden versucht, ein Konflikt meldet laut CONFLICT; erneutes Zusammenführen ist idempotent (alreadyMerged), ein abgelehnter Vorschlag lässt sich nicht zusammenführen und ein zusammengeführter nicht ablehnen; GUI-Übernehmen/Verwerfen hat keine Eingabe für Commit-Nachricht oder Ablehnungsgrund. Es gibt keine Kommentar-Entität und keine Cloud-Synchronisierung, Berechtigungen oder Mehrbenutzer-Echtzeitbearbeitung: Teilen heißt, eine einzelne \texttt{.yeban}-Containerdatei zu senden und bearbeitet zurückzubekommen. Speichern nimmt eine exklusive Schreibsperre, ein Konflikt meldet PROJECT\_LOCKED; öffnen zwei Personen dasselbe Projekt auf einem gemeinsamen Laufwerk, wird das zweite Speichern abgelehnt.
+
 
 \section{Zuordnung zu Hilfethemen}
 

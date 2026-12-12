@@ -158,6 +158,8 @@ mtime は下書きの陳旧判定（autosave.rs:320）とカバー画像のキ�
 埋め込みユーザープリセット & プロジェクトが参照するユーザープリセットのコピー、\texttt{presets/user/} \\
 未マージの提案 & \texttt{proposals.json}。プロジェクトと共に保存 \\
 プロジェクト設定 & テンポ／調号／拍子／サンプルレート\index{サンプルレート (sample rate)} \\
+\texttt{proposals.json} & 未マージ提案（プロジェクトと共に保存） \\
+\texttt{history.dag} & 履歴グラフ区画 \\
 \hline
 \end{tabular}
 \end{table}
@@ -311,7 +313,7 @@ Yeban には独立した「履歴バージョン」機能はありません。�
 
 取り消したあとに編集を続けると、戻した版から\textbf{匿名ブランチ}（名前は
 \texttt{anon-<コミット ULID>}）が派生します。元のブランチの先頭はその場に読み取り専用の
-島として残り、取り消された操作は捨てられず永久に保全されます。つまり取り消しはカーソルを
+島として残り、取り消された操作は1024 コミットの刈り取り対象であり、刈り取られれば捨てられます。つまり取り消しはカーソルを
 戻すだけで、履歴を削除することはありません。
 
 同じ操作を二度取り消すことはできません。取り消しは現在のブランチ先頭の第一親の鎖を
@@ -344,6 +346,9 @@ Yeban には独立した「履歴バージョン」機能はありません。�
 アレンジのパンの読み値 & ホバーのツールチップのみ、スクリーンリーダーのロールなし \\
 取り消し／やり直しボタン & スクリーンリーダーのラベルあり、上記参照 \\
 \end{tabular}
+
+提案（Musical PR）は open/merged/rejected の三状態のいずれかです。却下記録は残り、削除されません。種類は九つ（section、notes、macro、plugin、preset、move\_track、generate\_drum\_pattern、otcp-correct、freeze）で、各提案は隔離ブランチ \texttt{ai/proposal-\{ulid\}} 上で作られ、提案ドロワーは未マージの提案だけを列挙します。MCP の提案ツールは四つ：\texttt{yeban\_list\_proposals} は読み取り専用で未マージだけを列挙し、kind で絞り込め、不正な kind は大声で拒否します。\texttt{yeban\_merge\_proposal} と \texttt{yeban\_reject\_proposal} がマージと却下を行い、\texttt{yeban\_audition\_proposal} は dryRun 試聴をレンダリングします（seconds 既定 10、範囲 (0,30]、グラフを変更せずディスクにも書きません）。未マージ提案はコンテナ区画 \texttt{proposals.json} に保存され、再オープン時に同じ id で復元されます。マージ済み/却下済みは保存されません。ベースが動いていてもマージは ops の適用を試み、競合は大声で CONFLICT を報告します。再マージは冪等（alreadyMerged）で、却下済みはマージできず、マージ済みは却下できません。GUI の採用/破棄には commit message や却下理由の入力はありません。コメント実体も、クラウド同期・権限・多人数リアルタイム編集もありません。共有とは単一の \texttt{.yeban} コンテナファイルを送り、編集されて戻ってくることです。保存は排他書き込みロックを取り、競合は PROJECT\_LOCKED を報告します。二人が共有ドライブの同じプロジェクトを開くと、二人目の保存は拒否されます。
+
 
 \section{ヘルプトピックの対応}
 

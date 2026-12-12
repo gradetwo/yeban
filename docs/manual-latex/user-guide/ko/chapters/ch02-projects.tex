@@ -172,6 +172,8 @@ Content & Location in the project \\
 내장 사용자 프리셋 & 프로젝트가 참조하는 사용자 프리셋 복사본, \texttt{presets/user/} \\
 병합되지 않은 제안 & \texttt{proposals.json}, 프로젝트와 함께 저장 \\
 프로젝트 설정 & 템포 / 조 / 박자 / 샘플 레이트\index{샘플 레이트 (sample rate)} \\
+\texttt{proposals.json} & 병합되지 않은 제안(프로젝트와 함께 저장) \\
+\texttt{history.dag} & 기록 그래프 구간 \\
 \hline
 \end{tabular}
 \end{table}
@@ -347,7 +349,7 @@ Yeban에는 별도의 “버전 기록” 기능이 없습니다. 모든 편집�
 
 실행 취소 뒤에 계속 편집하면 돌아간 버전에서 \textbf{익명 브랜치}(이름은
 \texttt{anon-<커밋 ULID>})가 파생됩니다. 원래 브랜치 머리는 그 자리에 읽기 전용 섬으로
-남고, 취소된 작업들은 버려지지 않고 영구히 보존됩니다. 즉 실행 취소는 커서만 되돌릴 뿐
+남고, 취소된 작업들은 1024개 커밋 정리 대상이며 정리되면 버려집니다. 즉 실행 취소는 커서만 되돌릴 뿐
 히스토리를 삭제하지 않습니다.
 
 같은 작업을 두 번 취소할 수는 없습니다. 실행 취소는 현재 브랜치 머리의 첫 번째 부모
@@ -378,6 +380,9 @@ Yeban에는 별도의 “버전 기록” 기능이 없습니다. 모든 편집�
 편곡 팬 읽기값 & 호버 도구 설명만 있고 스크린 리더 역할 없음 \\
 실행 취소/다시 실행 버튼 & 스크린 리더 이름표 있음, 위 참조 \\
 \end{tabular}
+
+제안(Musical PR)은 open/merged/rejected 세 상태 중 하나입니다. 거부 기록은 남고 삭제되지 않습니다. 종류는 아홉 가지(section, notes, macro, plugin, preset, move\_track, generate\_drum\_pattern, otcp-correct, freeze)이며, 각 제안은 격리 브랜치 \texttt{ai/proposal-\{ulid\}} 에서 만들어지고 제안 서랍은 병합되지 않은 제안만 나열합니다. MCP 제안 도구는 네 가지입니다. \texttt{yeban\_list\_proposals} 는 읽기 전용으로 병합되지 않은 것만 나열하고 kind로 거를 수 있으며 잘못된 kind는 크게 거부합니다. \texttt{yeban\_merge\_proposal} 과 \texttt{yeban\_reject\_proposal} 이 병합과 거부를 하고, \texttt{yeban\_audition\_proposal} 은 dryRun 청취를 렌더링합니다(seconds 기본 10, 범위 (0,30], 그래프를 바꾸지 않고 디스크에 쓰지 않음). 병합되지 않은 제안은 컨테이너 구간 \texttt{proposals.json} 에 저장되어 다시 열 때 같은 id로 복원됩니다. 병합됨/거부됨은 저장되지 않습니다. 베이스가 움직였어도 병합은 ops 적용을 시도하고 충돌은 크게 CONFLICT를 보고합니다. 다시 병합하면 멱등(alreadyMerged)이며, 거부된 제안은 병합할 수 없고 병합된 제안은 거부할 수 없습니다. GUI 채택/버리기에는 commit message나 거부 사유 입력이 없습니다. 댓글 엔터티도, 클라우드 동기화·권한·다인 실시간 편집도 없습니다. 공유란 단일 \texttt{.yeban} 컨테이너 파일을 보내고 편집되어 돌아받는 것입니다. 저장은 배타 쓰기 잠금을 잡고 충돌은 PROJECT\_LOCKED를 보고합니다. 두 사람이 공유 드라이브의 같은 프로젝트를 열면 두 번째 저장이 거부됩니다.
+
 
 \section{도움말 항목 매핑}
 

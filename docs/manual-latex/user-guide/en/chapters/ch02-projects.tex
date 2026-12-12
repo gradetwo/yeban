@@ -176,6 +176,8 @@ Materials (asset pool) & Asset pool, addressed by content hash (including curren
 Embedded user presets & Copies of user presets referenced by the project, \texttt{presets/user/} \\
 Unmerged proposals & \texttt{proposals.json}, saved with the project \\
 Project settings & Tempo / key / time signature / sample rate\index{sample rate} \\
+\texttt{proposals.json} & Unmerged proposals (stored with the project) \\
+\texttt{history.dag} & History graph segment \\
 \hline
 \end{tabular}
 \end{table}
@@ -368,7 +370,7 @@ Every 256 commits also records a snapshot placeholder reference (\texttt{SNAPSHO
 
 Continuing to edit after undoing derives an \textbf{anonymous branch} from the version you
 returned to (named \texttt{anon-<commit ULID>}): the old branch head stays where it is as a
-read-only island, and the undone operations are preserved for good rather than thrown away.
+read-only island, and the undone operations are subject to the same 1024-commit pruning and are thrown away once pruned.
 Undo therefore only moves the cursor back; it never deletes history.
 
 The same operation cannot be undone twice: undo walks back along the first-parent chain of
@@ -400,6 +402,9 @@ Accessibility ids follow the naming convention \texttt{<area>-<index>-<control>}
 Arrangement pan readout & Hover tooltip only, no screen-reader role \\
 Undo/redo buttons & Screen-reader labels, see above \\
 \end{tabular}
+
+A proposal (Musical PR) is in one of three states, open/merged/rejected: a rejection record is kept, not deleted. There are nine kinds (section, notes, macro, plugin, preset, move\_track, generate\_drum\_pattern, otcp-correct, freeze); each proposal is built on an isolated branch \texttt{ai/proposal-\{ulid\}}, and the proposal drawer lists only unmerged proposals. The four MCP proposal tools: \texttt{yeban\_list\_proposals} is read-only, lists only unmerged proposals, can filter by kind, and loudly rejects an illegal kind; \texttt{yeban\_merge\_proposal} and \texttt{yeban\_reject\_proposal} merge and reject; \texttt{yeban\_audition\_proposal} renders a dryRun audition, seconds defaulting to 10 in the range (0,30], without changing the graph or writing to disk. Unmerged proposals are stored in the container segment \texttt{proposals.json} and restored on reopen with the same id; merged/rejected ones are not stored. Merging still tries to apply the ops when the base has moved, and a conflict loudly reports CONFLICT; merging again is idempotent (alreadyMerged), a rejected proposal cannot be merged and a merged one cannot be rejected; GUI accept/discard has no commit message or rejection-reason input. There is no comment entity and no cloud sync, permissions, or multi-user real-time editing: sharing means sending a single \texttt{.yeban} container file and getting it back edited. Saving takes an exclusive write lock and a conflict reports PROJECT\_LOCKED; when two people open the same project on a shared drive, the second save is refused.
+
 
 \section{Help Topic Mapping}
 
