@@ -21,6 +21,8 @@ El diagrama siguiente muestra solo el orden fuera de línea/exportación; no apl
 
 El diagrama siguiente muestra solo el orden sin conexión/de exportación; no apliques su orden fader/inserción al motor en vivo.
 
+El resumen de una frase anterior y la figura siguiente solo muestran el orden fuera de línea/exportación (fader master antes de la cadena de inserción); el orden de escucha en tiempo real es el inverso: cadena de inserción master, luego panorama master, luego fader master.
+
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
@@ -42,6 +44,8 @@ El diagrama siguiente muestra solo el orden sin conexión/de exportación; no ap
   \draw[arrow] (lim) -- (out);
 \end{tikzpicture}
 \end{center}
+
+Semántica del mute y el solo master: el mute master solo silencia la escucha y pone los medidores a cero, y la exportación lo evita automáticamente (\texttt{unmute\_master\_for\_export}); el solo master solo cambia la luz, no participa en \texttt{any\_solo} y no tiene ningún efecto de audio.
 
 En la ruta fuera de línea/exportación, el fader maestro se sitúa \textbf{antes} de la cadena de inserción: sube el fader y el nivel que entra en la EQ, la compresión y la reverberación sube con él, y el limitador de exportación es la última etapa después de las inserciones. En el motor en vivo, la cadena de inserción maestra va primero, luego el panorama de etapa de salida, y después el fader maestro; subir el fader en vivo cambia el nivel de monitorización, pero no la excitación que entra en las inserciones que ya han procesado el bus. No uses la posición del fader de una ruta para explicar la otra, y no trates el fader maestro como ganancia de masterización: el limitador de exportación fija el techo final.
 
@@ -85,6 +89,9 @@ Compresión de grupo & Varias pistas en un retorno auxiliar, luego al maestro & 
 
 Para una reverberación compartida, fija el dispositivo de reverberación mostly húmedo y poco seco; la señal seca sigue viajando directamente desde la pista de origen hasta el maestro. De lo contrario, la misma señal seca aparece de nuevo en el retorno auxiliar y se convierte en doble seco. La ganancia de la arista de envío es dB absolutos, no un porcentaje; bajarla baja el nivel que entra en la reverberación, pero no cambia la ruta directa de la pista de origen.
 
+La matriz de ruteo no se comporta igual en tiempo real y fuera de línea. Una pista sin arista saliente se conecta por defecto directamente a \texttt{Master} con ganancia unidad en la escucha en tiempo real, así que se oye; la exportación fuera de línea solo renderiza los nodos que pueden llegar a \texttt{Master} por aristas que no sean de sidechain, y una pista sin arista saliente queda fuera de la exportación por completo. \texttt{addRoutingNode} puede añadir al grafo un id que no corresponde a ninguna pista (el panel lo muestra como nodo desconocido); ese nodo fantasma no produce audio. Una arista cuya fuente es \texttt{Master} no transporta audio en tiempo real y también se filtra como clave de sidechain: queda en silencio, sin efecto. El límite de ranuras renderizables en tiempo real es \texttt{MAX\_TRACK\_SLOTS} $=2048$; las pistas que lo superan quedan fuera del plan en tiempo real en silencio, sin ningún aviso.
+La superficie del panel del grafo de ruteo es esta: crear solo output (pista a \texttt{AuxReturn}/\texttt{Master}, \texttt{AuxReturn} a \texttt{Master}) y send (pista a \texttt{AuxReturn}); una arista que no sea de sidechain puede recablearse a otro destino legal de la misma clase, y cualquier arista, incluida la de sidechain, puede desconectarse; las aristas de sidechain no pueden crearse ni recablearse en el panel; una pista puede tener varias salidas y envíos, pero crear un duplicado con la misma fuente, destino y tipo se rechaza. La restricción de tipo a destino es sobre todo una capa de la GUI: el modelo y MCP \texttt{connectRouting} solo comprueban que ambos extremos estén en el grafo, que la fuente de un sidechain o de un \texttt{SendToAux} no sea un bus y que las aristas de audio no formen un ciclo; no comprueban el tipo de destino. Así, \texttt{SendToAux} puede ir directo a \texttt{Master}, un \texttt{AuxReturn} puede encadenarse a otro \texttt{AuxReturn} con \texttt{TrackToBus}, una pista normal puede ser destino de suma y las aristas duplicadas (ids distintos) pueden crearse y se suman una a una tanto en tiempo real como fuera de línea, es decir, duplican. La limitación de la ganancia de arista también es por capas: el fader de envío de la GUI y el dominio de automatización de \texttt{SendGain} son $-60$--$+12$ dB, mientras que \texttt{gain\_db} del modelo y MCP \texttt{setRoutingGain} solo comprueban que sea finito y no limitan; \texttt{setRoutingGain} funciona en cualquier arista, pero solo el carril \texttt{SendGain} puede automatizarse. Dominios por capas, completados: escribir un punto de automatización \texttt{SendGain} solo comprueba que sea finito y no limita a $-60..+12$ (ese es el dominio nominal del fader y la pista de la GUI); cuando una asignación de macro sobrescribe \texttt{SendGain}, el motor suma el delta de la macro al valor actual y limita el resultado a $-96..+12$ dB.
+
 \section{La cadena del bus maestro}
 
 La pista del bus maestro tiene el tipo \texttt{Master}. Selecciónala y pulsa \texttt{F9} para abrir el rack de dispositivos y ver su cadena de inserción; pulsa \texttt{X} o \texttt{F8} para abrir la consola del mezclador y ver el fader maestro, los medidores y la tira de canal.
@@ -100,7 +107,7 @@ Etapa & Punto de entrada & No lo uses para \\
 \hline
 Suma & el grafo de enrutado alimenta cada pista/retorno auxiliar en \texttt{Master} & corregir la respuesta de frecuencia o la dinámica de una pista \\
 Fader & fader maestro en la consola del mezclador (F8/X) & sustituir un limitador o una normalización de sonoridad \\
-Cadena de inserción & Rack de dispositivos maestro: la inserción rápida solo ofrece EQ y reverberación; el compresor, el retardo y el limitador se añaden al bus maestro con insertDevice de ops/MCP o un preset de usuario (el compresor también puede ir a un retorno auxiliar desde el menú de pista) & apilar un largo «preset de masterización»; cada dispositivo necesita una razón declarada \\
+Cadena de inserción & Rack de dispositivos maestro: la inserción rápida solo ofrece EQ y reverberación; el compresor, el retardo y el limitador se añaden al bus maestro con insertDevice de ops/MCP  (los presets solo escriben Channel Strip, Saturation, Reverb, Convolution y Delay; no existe preset de compressor\_*/limiter\_*, así que el compresor y el limitador solo entran por \texttt{insertDevice}, y solo el retardo puede venir de un preset) (el compresor también puede ir a un retorno auxiliar desde el menú de pista) & apilar un largo «preset de masterización»; cada dispositivo necesita una razón declarada \\
 Limitador de exportación & el interruptor del limitador de bus en el diálogo de exportación & un limitador de masterización ajustable; es fijo y por exportación \\
 \hline
 \end{tabular}
@@ -182,7 +189,7 @@ LUFS integrada de la sala de control & una aproximación del lado de la interfaz
 
 LUFS integrada de la sala de control & sonoridad integrada con puerta BS.1770 (aproximada: alimentada con la lectura momentánea en cada nuevo cuanto de la instantánea de la interfaz; véase abajo), actualizada en tiempo de ejecución & lectura de monitorización; la línea medida tras exportar sigue siendo la lectura de entrega \\
 dBTP de la sala de control & retención de pico verdadero inter-muestra $4\times$ del medidor maestro, actualizada en tiempo de ejecución & lectura de monitorización; la línea medida tras exportar sigue siendo la lectura de entrega \\
-Medición posterior a la exportación & tras exportar, cinco medidas: sonoridad integrada, LRA, pico verdadero de 16$\times$, máximo momentáneo y máximo de corto plazo & la única lectura de entrega utilizable; las cinco se escriben en el bloque de sonoridad bext v2 EBU R128 del archivo; los valores no medibles se imprimen como «no medido» \\
+Medición posterior & tres valores: LUFS integrada, LRA, pico verdadero 16$\times$ & lectura de entrega; sin máximo momentáneo/corto plazo, WAV GUI sin \texttt{bext}, \texttt{bext} MCP Pcm24 UNKNOWN en los cinco campos; no medible muestra «not measured» \\
 \hline
 \end{tabular}
 \caption{LUFS en la interfaz frente a la medición posterior a la exportación}
@@ -197,17 +204,16 @@ Esto no es hilar fino con los nombres. La lectura maestra es una lectura moment�
 
 \screenshot{export-wav-dialog}{Diálogo de exportación WAV: frecuencia de muestreo, profundidad de bits, duración, interruptor del limitador de bus y la línea de medición posterior a la exportación}
 
-Los cinco números de la línea posterior a la exportación son:
+Los tres números de la línea posterior a la exportación son:
 
 \begin{itemize}
   \item \textbf{Pico verdadero}: una lectura en dBTP de un sobremuestreo de 16$\times$; 0 es la escala completa, los valores positivos son excesos.
   \item \textbf{Sonoridad integrada}: LUFS integrada con puerta BS.1770-4; los programas de menos de 400 ms, o totalmente por debajo de la puerta absoluta, muestran «no medido».
   \item \textbf{LRA}: P95$-$P10 del histograma de corto plazo de 3 s con una puerta relativa de $-20$ LU; menos de 3 s, o ningún valor a corto plazo por encima de la puerta, muestra «no medido». Los valores de corto plazo se muestrean con paso de 1 s, no de 100 ms.
-  \item \textbf{Máximo momentáneo}: el valor momentáneo (LUFS) más alto de 400 ms en toda la canción; muestra el instante más fuerte, no la sonoridad integrada.
-  \item \textbf{Máximo de corto plazo}: el valor de corto plazo (LUFS) más alto de 3 s en toda la canción; muestra los tres segundos más fuertes, no la sonoridad integrada.
+  \item \textbf{Sin máximo momentáneo/corto plazo en la línea}: la línea GUI y \texttt{WavExportReport} solo llevan pico verdadero, LUFS integrada y LRA; no hay campos de máximo momentáneo/corto plazo.
 \end{itemize}
 
-Las cinco (sonoridad integrada, LRA, pico verdadero de 16$\times$, máximo momentáneo y máximo de corto plazo) van al bloque de sonoridad bext v2 EBU R128 del archivo exportado (\texttt{to\_bext\_loudness}); al reabrir ese WAV se leen los mismos números sin volver a escuchar.
+Corrección: es falso que cinco valores se escriban en \texttt{bext} y se relean iguales. El WAV GUI no tiene \texttt{bext}; solo MCP Pcm24 escribe \texttt{bext}, con los cinco campos de sonoridad UNKNOWN. \texttt{export\_master} no tiene llamante en producción.
 
 Reglas de reinicio: detener o pausar el transporte pone a cero la sonoridad integrada y la retención de pico verdadero (cada refresco comprueba si hay reproducción y limpia cuando no la hay); la reproducción en bucle sigue acumulando y no se limpia; reconstruir el motor o cambiar de flujo también reinicia ambos.
 
@@ -222,7 +228,8 @@ La curva LUFS de la vista general de la canción es el máximo momentáneo (400 
 Lo siguiente registra las superficies de datos que realmente existen en la compilación actual; no supongas una curva de historial como la de otro DAW:
 
 \begin{itemize}
-  \item \textbf{El bloque de sonoridad \texttt{bext} v2}: además de la sonoridad integrada, el LRA y el pico verdadero máximo, la medición de masterización sin conexión también mide el momentáneo máximo (400 ms) \texttt{max\_momentary\_lufs} y el de corto plazo máximo (3 s) \texttt{max\_short\_term\_lufs}. Los cinco valores se escriben solo en el bloque de sonoridad EBU R128 de un fragmento \texttt{bext} v2 en WAV/BW64 (integrada, LRA, pico verdadero máximo, momentáneo máximo, corto plazo máximo); el momentáneo máximo y el de corto plazo máximo no aparecen en el informe de exportación, ni en la línea de medición en pantalla, ni en las respuestas MCP. Un valor no medible se escribe como centinela de desconocido, nunca como un 0 falso; \texttt{bext} v1 no tiene campos de sonoridad y no puede llevarlos.
+  \item \textbf{Verdad \texttt{bext}}: WAV GUI sin \texttt{bext}; MCP Pcm24 escribe \texttt{bext} pero sus cinco campos son UNKNOWN y no llevan medidas; \texttt{bext} v1 no tiene campos de sonoridad. El máximo momentáneo/corto plazo no está en la línea GUI, \texttt{WavExportReport} ni respuestas MCP.
+  \item Residuos: CLI \texttt{--limiter} debe ir con \texttt{--export-wav}, limitador de bus tras el fader principal (apagado por defecto, lookahead de 33 frames compensado). TUI \texttt{:measure}/\texttt{:loudness} renderiza sin escribir y mide pico verdadero/integrada/LRA contra referencia $-1{,}0$ dBTP (solo juicio). Vocabulario MCP: \texttt{verdict}, \texttt{gainBound}, \texttt{reachability.cause}, \texttt{measurementNote}, \texttt{reasonKind} de fallo; \texttt{reachableIntegratedLufs} solo en respuestas MCP, no en recibos CLI. Mono: limitador de bus y presets rechazan no estéreo, la medición mono duplica a doble mono, y GUI mono con preflight caliente activa el limitador y luego falla. Stems sin objetivo de sonoridad/\texttt{normalize} (MCP fijo false/none). Validación: interruptores duplicados rechazados, \texttt{--true-peak-ceiling} solo $\le0$ sin cota inferior, interruptores de sonoridad sin \texttt{--export-wav} son errores de uso, MCP \texttt{masteringClipper} solo da \texttt{INVALID\_PARAMETER\_RANGE}. El diálogo GUI no tiene normalización de pico, pero el menú contextual del clip sí, a $-1{,}0$ dBFS. Medición sobre muestras float antes de cuantizar/codificar; puede diferir tras decodificar. El preflight del limitador automático no se activa sin ponderación K y en mono se activa y falla.
   \item \textbf{Sin curva de historial de sonoridad ni exportación de series}: la serie interna de corto plazo de 3 s muestreada cada 1 s (\texttt{short\_term\_values}) existe solo para calcular el LRA y no tiene ningún consumidor en producción; no hay gráfico de historial en la interfaz ni exportación CSV ni de otra serie. En vivo solo hay un acumulador de histograma, y en MCP solo la cola de 64 lecturas siguiente.
   \item \textbf{Historial de lecturas MCP}: \texttt{readingsStream} en \texttt{yeban\_query\_engine\_state} conserva solo las 64 lecturas de motor más recientes. Pasa el \texttt{readingsRevision} de la respuesta anterior como cursor \texttt{since} para obtener solo lecturas con revisión mayor; un cursor que ya salió de la cola de 64 devuelve \texttt{agedOut} sin incrementos. Cada lectura lleva cinco campos de sonoridad: \texttt{integratedLufs}, \texttt{momentaryLufs}, \texttt{shortTermLufs}, \texttt{loudnessRangeLu} y \texttt{truePeakDbtp}; un campo \texttt{null} significa no medido, o sin espejo del motor anfitrión, no 0.
   \item \textbf{Campos de estadísticas de nivel de exportación}: \texttt{headroomDb} es el margen, igual a $-\texttt{truePeakDbtp}$ (negativo significa que ya se pasó; \texttt{null} si no se puede medir); \texttt{clippedSamples} cuenta las muestras con $|sample|>1.0$ que el cuantizador de 24 bits sujetará a $\pm1.0$; \texttt{limiter\_reductions} (fíjate en el guion bajo) cuenta las muestras que el limitador de bus de exportación redujo esta vez; \texttt{loudestSource} es la fuente con el pico por fuente más grande. Si la fuente más fuerte no supera por sí sola la escala completa y aun así el master recorta, el recorte viene de la suma de varias fuentes, y bajar solo esa fuente no lo arreglará; baja el master como se sugiere o reequilibra fuente por fuente.
@@ -234,25 +241,41 @@ La energía por bandas y las lecturas de sonoridad de esta sección son dos medi
 
 \section{Opciones de exportación y objetivos de sonoridad}
 
-El diálogo de exportación WAV tiene cinco controles reales:
+El diálogo de exportación tiene nueve grupos de controles (incluido el rango): ruta de salida, frecuencia, profundidad de bits, canales, contenedor, directorio ADM, rango de exportación, duración y limitador de bus; véase la tabla:
 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{@{}p{0.16\linewidth}p{0.24\linewidth}p{0.50\linewidth}@{}}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.16\linewidth}p{0.56\linewidth}@{}}
 \hline
-Control & Valor predeterminado & Semántica \\
+Control & Valor por defecto & Comportamiento \\
 \hline
 Ruta de salida & ninguna & explora o escribe; rellenar la ruta no exporta \\
 Frecuencia de muestreo & \texttt{auto} & sigue al proyecto, o elige \texttt{44100}, \texttt{48000}, \texttt{88200}, \texttt{96000} o \texttt{192000}; no muestra la frecuencia del proyecto, así que no leas \texttt{auto} como un 48 kHz fijo \\
 Profundidad de bits & \texttt{24} & los enteros de 16/24 bits usan dither TPDF; los flotantes de 32f pasan sin dither \\
 Segundos & final audible del proyecto & se siembra cuando se abre el diálogo; borrarlo recurre al valor predeterminado de 8 s, no a toda la canción. Comprueba tú mismo las colas largas y las colas silenciosas \\
 Limitador de bus & desactivado & un booleano por exportación; parámetros fijos; no se guarda en el proyecto, no se puede deshacer \\
+
+Ruta de salida & ninguna & examinar o escribir; solo la ruta no exporta \\
+Frecuencia de muestreo & \texttt{auto} & sigue al proyecto; no muestra la frecuencia actual, así que \texttt{auto} no es un 48 kHz fijo \\
+Profundidad de bits & \texttt{24} & 16/24 enteros con dither TPDF; 32f flotante pasa sin dither \\
+Canales & \texttt{2} & mono 1 / estéreo 2, estéreo por defecto \\
+Contenedor & \texttt{WAV} & WAV o BW64 \\
+Directorio de datos ADM & vacío & vacío = sin ADM; relleno exporta BW64 \\
+Rango de exportación & canción completa & canción completa / ciclo / clip seleccionado; ciclo o clip también rellenan la duración \\
+Duración (s) & final audible del proyecto & se siembra al abrir; vaciarla vuelve a 8 segundos por defecto, no a la canción entera \\
+Limitador del bus maestro & apagado & interruptor booleano con parámetros fijos, nunca en el proyecto ni en el historial; sin apagado explícito, la comprobación automática aún puede tomar el control (abajo) \\
 \hline
 \end{tabular}
-\caption{Los controles reales del diálogo de exportación WAV}
+\caption{Superficie de controles del diálogo (incluye rango, contenedor y ADM)}
 \label{tab:export-options}
 \end{table}
+
+\begin{quote}
+\textbf{Comprobación automática y corrección de «exportar una vez con el limitador apagado»}: dejar el interruptor en su posición por defecto no es apagarlo. Si la comprobación ve un pico real por encima de $-0.1$ dBFS, \textbf{activa} el limitador del bus maestro y vuelve a renderizar; el recibo indica en \texttt{autoLimiter\_on} si intervino. Para leer una referencia sin limitar hay que apagarlo \textbf{explícitamente} y exportar, o mirar antes la comprobación y \texttt{autoLimiter\_on}; no supongas que «por defecto apagado» significa «esta pasada no tuvo limitador». El limitador del bus maestro va \textbf{después} del fader y de la cadena de inserts y \textbf{antes} de la cuantización y el dither; no es el dispositivo Limiter de la cadena.
+\end{quote}
+
+En CLI/MCP \textbf{no} hay selector de presets: solo parámetros numéricos como \texttt{--loudness-target} y \texttt{targetLufs}; los valores $-14$ / $-23$ de la tabla son recomendaciones, no nombres de preset seleccionables.
 
 La interfaz \textbf{no} tiene controles para: objetivo de sonoridad (LUFS), techo de pico verdadero, normalización de pico, modo de dither, conformado de ruido o clipper de masterización. No están en el diálogo de exportación; no escribas un procedimiento de interfaz que afirme «fija $-14$ LUFS aquí».
 
@@ -280,7 +303,7 @@ Para una exportación por rango, el objetivo se mide sobre el \textbf{fragmento 
 \subsection{Cadena de masterización: clipper, limitador automático y definiciones de medición}
 
 \begin{itemize}
-  \item \textbf{Etapa clipper de masterización}: CLI \texttt{--mastering-clipper} y MCP \texttt{masteringClipper} son la misma etapa, con parámetros \texttt{clipper\_drive\_db} (0--24, defecto 6), \texttt{clipper\_ceiling\_db} ($-6$--0, defecto $-1$), \texttt{clipper\_knee\_db} (0--6, defecto 3), \texttt{clipper\_mix} (0--1, defecto 1) y \texttt{clipper\_oversample} (1/2/4/8, defecto 4). Va tras la saturación de cinta y antes del limitador; debe darse junto con un objetivo de sonoridad y actúa antes de la ganancia de sonoridad para reducir primero el factor de cresta. Con \texttt{mix} menor que 1 la señal seca evita el clipper y el objetivo puede ser físicamente inalcanzable; \texttt{reachableIntegratedLufs} del informe da el techo alcanzable.
+  \item \textbf{Etapa clipper de masterización}: CLI \texttt{--mastering-clipper} y MCP \texttt{masteringClipper} son la misma etapa, con parámetros \texttt{clipper\_drive\_db} (0--24, defecto 6), \texttt{clipper\_ceiling\_db} ($-6$--0, defecto $-1$), \texttt{clipper\_knee\_db} (0--6, defecto 3), \texttt{clipper\_mix} (0--1, defecto 1) y \texttt{clipper\_oversample} (1/2/4/8, defecto 4). Va tras la saturación de cinta y antes del limitador; debe darse junto con un objetivo de sonoridad y actúa antes de la ganancia de sonoridad para reducir primero el factor de cresta. Con \texttt{mix} menor que 1 la señal seca evita el clipper y el objetivo puede ser físicamente inalcanzable; \texttt{reachableIntegratedLufs} del informe da el techo alcanzable. (Nota: \texttt{reachableIntegratedLufs} solo MCP, no CLI; stems sin objetivo; normalización de pico GUI solo en menú contextual del clip a $-1{,}0$ dBFS.)
   \item \textbf{Precomprobación automática del limitador GUI}: la frase «desactivado por defecto, solo encendido/apagado» debe corregirse: si no está desactivado explícitamente (explicit-off) y el pico verdadero de la precomprobación supera $-0{,}1$ dBFS, la exportación GUI activa el limitador y vuelve a renderizar, informando \texttt{auto\_limiter\_on}; solo explicit-off lo desactiva de verdad.
   \item \textbf{Sin selector de presets de sonoridad}: las filas streaming $-14$ / EBU R128 $-23$ son solo ejemplos numéricos; CLI/MCP solo aceptan objetivos numéricos, sin preset integrado seleccionable. El techo de pico verdadero MCP es fijo $-1{,}0$ dBTP y no puede ajustarse aparte; solo CLI \texttt{--true-peak-ceiling} lo ajusta aparte, y un techo solo atenúa, nunca sube la sonoridad.
   \item \textbf{Normalización de pico MCP}: la GUI no tiene normalización de pico, pero MCP \texttt{normalize:true} sí: sube el pico de muestra a escala completa y luego recorta a un techo de pico verdadero de $0{,}0$ dBTP; junto con \texttt{targetLufs}, primero va la normalización de pico y después la sonoridad.
@@ -319,6 +342,16 @@ Monitorización & ninguna parte imprescindible desaparece en MONO; ninguna seña
 \caption{Lista de comprobación previa a la exportación}
 \label{tab:export-checklist}
 \end{table}
+
+\subsection{Registro de congelación, stems y render MCP/CLI}
+
+\begin{itemize}
+  \item \textbf{Flujo de congelación (superficie de mezcla)}: congelar hornea una pista a audio sin conexión; la reproducción lee el horneado y la CPU en tiempo real de la pista se libera. El contenido y los parámetros de dispositivos se bloquean, pero volumen, panorama, ganancia de envío, mute y solo del mezclador siguen activos y el fader no se atenúa. Tras descongelar y editar, hay que congelar de nuevo para rehornear; la exportación nunca lee el horneado y vuelve a renderizar desde fuentes vivas, así que congelar solo ahorra CPU de reproducción. La lista de bloqueos y entradas está en el capítulo 3 de la guía de usuario y no se repite aquí.
+  \item \textbf{Reglas del horneado}: fijo en \texttt{Float32} a la frecuencia del proyecto, nunca normalizado y sin influencia de los ajustes de loudness de exportación; en el clon de horneado mute/solo de todas las pistas se restablecen y los insertos del master se retiran. Una pista bus con contenido que llega al bus master puede congelarse; el bus master no. Una pista vacía o inaudible se rechaza como \texttt{NoAudibleContent}. El artefacto cae en el directorio temporal del sistema como \texttt{yeban-frozen-bake-<track>.wav}. Los fallos son los ocho tipos \texttt{FreezeBakeError}: \texttt{TrackNotFound}, \texttt{TrackNotFrozen}, \texttt{MasterBus}, \texttt{NoAudibleContent}, \texttt{RenderFailed}, \texttt{UnexpectedChannels}, \texttt{DigestMismatch}, \texttt{BakeWriteFailed}, cada uno ruidoso, nunca degradado en silencio.
+  \item \textbf{Opciones de render MCP}: \texttt{format} en \texttt{yeban\_render\_master} es obligatorio y sin defecto; se aceptan seis valores, \texttt{wav}/\texttt{rf64}/\texttt{bw64}/\texttt{mp3}/\texttt{ogg}/\texttt{flac}. Los rangos usan \texttt{startTick}/\texttt{endTick} (cerrado a la izquierda, abierto a la derecha, render de rango real); la longitud, \texttt{frames} o \texttt{durationSeconds} (juntos deben nombrar el mismo número de frames); además \texttt{threads}, \texttt{contributions} (aporte por pista con coste $1+N$ renders), presupuestos \texttt{maxSampleFiles}/\texttt{maxSampleFrames} y el objeto \texttt{adm} solo BW64. En asíncrono, \texttt{yeban\_render\_master\_start} devuelve al instante un \texttt{renderId} y \texttt{yeban\_render\_master\_status} informa \texttt{state} y \texttt{phase} (\texttt{master} $\rightarrow$ \texttt{contributions} $\rightarrow$ \texttt{writing}); nunca adivines el resultado por un timeout.
+  \item \textbf{Exportación de stems}: \texttt{yeban\_export\_stems} vuelca cada pista con señal a WAV float de 32 bits y escribe \texttt{stems-manifest.json}; sin dither, sin reobjetivo de loudness, niveles entre pistas conservados. \texttt{includeBuses} viene desactivado, así que los buses AuxReturn no se exportan por defecto y se nombran en \texttt{skippedTracks}; \texttt{trackIds} elige un subconjunto (un array vacío se rechaza), \texttt{dryRun} mide sin escribir, y un archivo destino existente rechaza todo el lote en vez de sobrescribir en parte. Reglas principales: capítulos 1 y 8 de la guía de usuario.
+  \item \textbf{Interruptores CLI de render}: \texttt{--wav-frames}, \texttt{--wav-seconds} (excluyentes), \texttt{--wav-bit-depth}, \texttt{--wav-sample-rate}, \texttt{--render-threads}, \texttt{--export-stems} y \texttt{--stems-track-ids}. CLI y MCP comparten unidades: frames, segundos, hilos y selección de stems se corresponden uno a uno, y \texttt{--wav-frames} se alinea frame a frame con \texttt{frames} de MCP; cambiar de entrada no cambia las reglas.
+\end{itemize}
 
 \section{Aún no ofrecido, y límites}
 

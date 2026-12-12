@@ -143,6 +143,9 @@
 
 \paragraph{歌声合成（SVS）の境界}
 現行ビルドでは、MCP（\texttt{synthesize\_singing} / \texttt{svs\_job}）および CLI 入口から外部の Lingren SVS サービスへ接続してドライなボーカルステムを生成できる一方、デスクトップ GUI 専用の SVS パネルはまだ公開されていない。GUI 上でのボーカル編曲は引き続き WAV/FLAC オーディオトラックの録音または読み込みに基づく。
+\paragraph{OTCP ピッチ補正とハーモニー生成}
+トラックに配置済みのモノラル音声クリップはオフラインで調律できる。GUI の「ピッチ補正 (OTCP)...」ダイアログにはプレーンテキスト欄が 5 つ（ジョブ ID、\texttt{keyRoot}、\texttt{scale}、\texttt{mode}、\texttt{tuningHz}。ドロップダウンもスライダーもない）とボタンが 4 つ（送信、状態確認、ノート表を読む、納品を受け取る）ある。MCP は \texttt{yeban\_correct\_pitch}（送信、実行中ジョブを即返す）、\texttt{yeban\_correct\_pitch\_job}（\texttt{job\_id} で照会、再起動後も可）、\texttt{yeban\_correct\_pitch\_notes}（直近の検出ノート表、読み取り専用）で対応する。\texttt{keyRoot} は数字 0--11 のみ（C=0）。\texttt{scale} は major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor の 8 値。\texttt{mode} の 3 値のうち実行できるのは snapNotes のみで、regenerate/notesOnly は与えた時点で拒否される。\texttt{tuningHz} の既定は 440、上限は 20000。ほかに \texttt{autoMerge}、\texttt{predictOnly}（予測ノートのみ返し納品しない）、\texttt{noteOps}（ノート編集 op をそのまま渡す）がある。GUI 送信は \texttt{autoMerge} が true 固定で、独立した納品受け取りボタンがある（納品は \texttt{gui-direct} と標記）。MCP の既定は false で提案のみを出し、マージして初めて反映される。拒否条件は 5 つ：ステレオクリップ、外部 OpenTune バインドを既に持つトラック（二重補正）、音声でない／トラックに置かれていないクリップ、セッション CAS プールに無いソースアセットのバイト列、ジョブなしでのノート表読み取り（拒否され、空表は返らない）。\texttt{job\_id} は \texttt{[A-Za-z0-9\_-]\{1,64\}} のみ受け付ける。ローカル移調器には到達できる。インスペクタのクリップカードの \texttt{pitch\_shift\_cents} ステッパー（$\pm$1200 セント）はクリップ全体の移調であり、OTCP のノート単位 snap とは別物である。
+ハーモニー生成は別領域である。セクションビルダーの \texttt{harmonySeed}（ハーモニー編曲シード）と \texttt{harmonyMaxVoiceJump}（0--127、既定 12、3/4 声部とも同値）の産物は MIDI 声部、すなわち書かれたハーモニーラインである。本章の「もう 1 ライン録る」は歌手が歌い直すことであり、両者を混同しないこと。ステム領収書はエクスポート数とスキップ数に加え、\texttt{partial}（部分完了かどうか）、\texttt{stemIndexGaps}（インデックスの欠番）、\texttt{skippedTracks}（トラックごとのスキップ一覧）も報告する。
 
 \section{よくある失敗と修正法}
 \label{sec:vocal-mistakes}

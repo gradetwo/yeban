@@ -47,9 +47,15 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 并不是固定十六行。卷帘没有可见滚动条：\texttt{Shift+滚轮} 或触控板横滑滚动时间，普通滚轮移动
 音高窗口，\texttt{Alt+滚轮} 横向缩放（与编曲区不同：那里 \texttt{Alt+滚轮} 是纵向缩放；卷帘里 \texttt{Shift+Alt+滚轮} 同样横向缩放），用选择工具(1)在空白车道拖拽画框选矩形，用其他工具拖拽则横向滚动，八度按钮按十二个半音平移窗口。
 
+音高窗口，用选择工具(1)在空白车道拖拽画框选矩形，用其他工具拖拽则横向滚动，八度按钮按十二个半音平移窗口。 卷帘顶栏右侧的两个八度按钮标作「八-」与「八+」：窗口基准音高（最低一行）在 24 及以下时「八-」变暗、在 96 及以上时「八+」变暗，按下变暗的按钮没有作用——八度按钮只能把基准音高在 24--96 之间移动。普通滚轮不受此限：它逐半音移动基准音高，上限 112、下限 0，因此窗口可以滚到比八度按钮所能到达的更高位置。
+
+滚轮与触控板边界：卷帘里 \texttt{Alt+滚轮} 单独即横向缩放，不必加 \texttt{Shift}（\texttt{Shift+Alt+滚轮} 同效）；同一 \texttt{Alt+滚轮} 在编曲区却是纵向缩放，两面轴向相反。没有捏合（pinch）缩放处理，\texttt{Ctrl/Cmd+滚轮} 也不缩放：\texttt{Ctrl/Cmd} 被忽略，按普通滚轮走。编曲区无修饰触控板横滑横向滚动时间轴；斜向双指在轨道行面横纵同滚，在标尺与轨头面纵向分量被丢弃、只横滚。没有滚轮速度、方向反转、自然滚动或缩放修饰键设置项，只能改系统设置。滚轮缩放每 scroll 事件一档、只看 delta 符号与大小无关；编曲纵向每档 $\pm$20 个百分点、夹 40\%--300\%，触控板连续小 delta 会连跳多档。
+
+卷帘标尺每小节都编号、没有编号步长（太窄时号码可被裁切）；标尺左端有拍号标签（如 \texttt{4/4}，只显示顶层拍号）。
+
 \subsection{走带光标}
 
-卷帘顶部时间标尺下那条竖线是走带光标。它的位置不是界面自己算的动画：宿主按引擎读数写入（窗口属性 \texttt{playhead-ticks}），界面只把 tick 除以每像素 tick 数、再减去滚动偏移，换算成屏幕上的 x。播放时它随引擎推进；暂停时停在引擎所在位置，不会跟着指针漂。要挪它，点标尺或改时间码（读屏器设值），这一步是交给引擎的定位，显示仍以引擎回读为准；卷帘标尺上的一击落在最近的小节线（按拍号图算，切了拍号也一样）。音符和光标用同一条整数除法和同一个滚动读数，所以两者对得齐。读屏器从「主时间码」读到的数字与竖线位置出自同一次引擎回读，不会各说一套。
+卷帘顶部时间标尺下那条竖线是走带光标。它的位置不是界面自己算的动画：宿主按引擎读数写入（窗口属性 \texttt{playhead-ticks}），界面只把 tick 除以每像素 tick 数、再减去滚动偏移，换算成屏幕上的 x。播放时它随引擎推进；暂停时停在引擎所在位置，不会跟着指针漂。要挪它，点标尺或改时间码（屏幕阅读器设值），这一步是交给引擎的定位，显示仍以引擎回读为准；卷帘标尺上的一击落在最近的小节线（按拍号图算，切了拍号也一样）。音符和光标用同一条整数除法和同一个滚动读数，所以两者对得齐。屏幕阅读器从「主时间码」读到的数字与竖线位置出自同一次引擎回读，不会各说一套。
 
 \section{音符录入、选择与移动}
 
@@ -60,7 +66,7 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 反查到对应音高车道。画完后用选择工具（1）拖动音符改时间与音高，用铅笔工具
 （2）拖动音符改时值。不用切工具也可以落音符：用选择工具（1）双击空白车道，就在该处落一颗默认时值 1 拍的音符，起点按当前吸附网格取整（与铅笔单击同一口径）。
 
-\paragraph{五个工具（数字键 1–5）}卷帘有五个工具，按数字键 1–5 切换：
+\paragraph{五个工具（数字键 1–5）}卷帘有五个工具，按数字键 1–5 切换：没有时值预设选择器：新画音符的时值恒为 1 拍，不随网格档位或网格修饰变化（PPQ 固定 960）；要改时值，画完后拖右边缘或用键盘步进。
 \begin{itemize}
   \item 1 选择：单击选中音符，拖动移位；单击空白清空选区。例外：拖动音符右缘 6px 热区内改的是时值而不是移位；双击空白处会画一颗音符。
   \item 2 铅笔：点一下写一个音符；拖动已有音符改时值。新画的音符缺省时值为一个四分音符（960 tick），与当前网格无关，只有起始位置按网格吸附。若无 MIDI 轨或无覆盖该位置的片段，会自动新建轨/片段并写入音符（状态行会提示）；同一音高同一时刻已有音符时拒绝写入并提示。
@@ -77,13 +83,15 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 点一个音符即选中它。拖动整组一起动：被拖音符属于多选时，用选择工具（1）拖动整组一起移动，铅笔工具（2）拖动整组一起改时值；被拖音符不在多选时只作用于该音符。整组也可以走键盘——选中多颗后按 \texttt{←}/\texttt{→} 整组左/右移一个网格、\texttt{Alt+←}/\texttt{Alt+→} 移 1 tick、\texttt{↑}/\texttt{↓} 整组升降半音、\texttt{Shift+↑}/\texttt{Shift+↓} 整组升降一个八度：选区用同一个公共位移，碰到边界整组一起夹紧（保持相对形状，不会散架）；\texttt{Shift+←}/\texttt{Shift+→} 把选区里每颗音符的时值各缩短/加长一个网格，逐颗夹到最小时值。一次按键一次提交、一步撤销。最小时值等于当前吸附步长；吸附关闭时最小为 1 tick。注意选择工具的例外：拖动音符右缘 6px 热区内改时值，拖动其余部位移动音符；铅笔工具拖动已有音符任意部位改时值。
 
+\paragraph{界面里夹紧，MCP/API 里拒绝} 同一次移调在两条路径上碰到音高边界（0--127）时行为不同，不要混为一谈。界面里（键盘升降：\texttt{↑}/\texttt{↓} 一个半音、\texttt{Shift+↑}/\texttt{Shift+↓} 一个八度；以及整组拖动）走整组夹紧：公共位移先被收窄到整组都放得下的幅度——最低音不低于 0、最高音不高于 127——然后整组一起移动，相对形状不变；若整组已经贴边、收窄后位移为 0，则什么都不动。经 MCP/API 时没有这种收窄：\texttt{move} 与整片段移调 \texttt{transposeClip} 展开成逐颗的 \texttt{MoveNote} 操作并逐条校验，只要有一颗音符移调后超出 0--127，整个操作就被拒绝（越界错误），一颗音符都不会动，也不会自动改用较小的位移。因此选区贴着上沿时按 \texttt{Shift+↑}，界面会把整组抬到刚好贴边（或原地不动），而同样的 +12 经 \texttt{transposeClip} 会整单失败——经 MCP 移调前先确认最高音（或最低音）留有足够余量，或改用更小的 \texttt{deltaPitch}。
+
 用选择工具（1）在空白处按住拖动，可以拉出一个矩形框选：松手时，矩形碰到的
 音符都会被选中。不按 Shift 时，框选替换当前选区；按住 Shift 再框选，框中的
 音符会并入已有选区，已选中的音符保持选中。框选矩形可以一直拖进底部力度泳道，
 但只有当前可见音高窗口里的音符才会被选中；窗口外的音高即使被矩形盖住也不会
 进选区。只在空白处点一下而不拖动，仍是清空选区。
 
-被选中的音符以 2px 选中色边框标出，边框颜色随主题变化；填充不变，仍按力度三档上色。Shift/Cmd+单击一颗音符可把它加入选区或从选区去掉；Cmd/Ctrl+A 选中当前卷帘作用域内可见的全部音符，即当前卷帘视口内实际绘制的音符（同时受可见音高窗口和水平时间视口限制）。
+被选中的音符以 2px 选中色边框标出，边框颜色随主题变化；填充不变，仍按力度三档上色。Shift/Ctrl/Cmd+单击一颗音符可把它加入选区或从选区去掉；Cmd/Ctrl+A 选中当前卷帘作用域内可见的全部音符，即当前卷帘视口内实际绘制的音符（同时受可见音高窗口和水平时间视口限制）。 框选减选：按住 Ctrl/Cmd 框选，框中的音符从选区减去（与 Shift 同按时减选优先）。
 
 \begin{figure}[htbp]
 \centering
@@ -121,9 +129,11 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 多选时拖动一根力度柱不是把整组设成指针的绝对值，而是按被拖柱的增量同步整组、逐颗钳在 0--127：力度参差的选区拖完仍参差，只有顶到端点才压平；单根拖动仍是指针位置决定绝对值。力度被拖到 0 的柱在泳道里不可命中、拖不回来，只能用力度数值框、双击恢复默认 100 或撤销恢复；人性化的力度抖动则钳下限 1，不会把力度抖到 0，与拖动可到 0 的口径不同。
 \paragraph{MIDI 通道}选中音符后右键菜单「通道 +1 / -1」每次改 1，范围 0--15，到边界不再动并有提示。 未改过通道的音符通道为 None，即跟随轨道。 状态行显示当前通道（或「跟随轨道」）并提示右键可改。
 
+轨道本身没有通道字段，「跟随轨道」没有可跟随的轨道通道：\texttt{None} 在三处各按不同口径解析——卷帘通道编辑按通道 0 起算、SMF 导出按轨槽位对 16 取模、导出 CC 按首个音符的通道。MCP 建音符可用 \texttt{note.channel}（0--15）显式指定，缺省即 \texttt{None}。
+
 \subsection{表情泳道、弯音曲线与 MPE}
 
-卷帘底部表情区在模型里有五条泳道：力度（Velocity）、调制轮（ModWheel，CC1）、表情（Expression，CC11）、延音踏板（Sustain，CC64）与弯音（PitchBend，0--127、64 为中心）。当前界面只暴露力度泳道（见上一节），其余四条在卷帘里没有切换入口：CC1、CC11、CC64 的点写在轨道的 \texttt{midiCc} 自动化泳道上（经 MCP 自动化写入，值 0--127），弯音泳道以内部控制器号 120 的 \texttt{midiCc} 目标落点；aether 动作 \texttt{piano-roll:expression-point} 可在播放头处写一个弯音中心点（归一化 0.5，即 64）。
+卷帘底部表情区在模型里有五条泳道：力度（Velocity）、调制轮（ModWheel，CC1）、表情（Expression，CC11）、延音踏板（Sustain，CC64）与弯音（PitchBend，0--127、64 为中心）。当前界面只暴露力度泳道（见上一节），其余四条在卷帘里没有切换入口：CC1、CC11、CC64 的点写在轨道的 \texttt{midiCc} 自动化泳道上（经 MCP 自动化写入，值 0--127），弯音泳道以内部控制器号 120 的 \texttt{midiCc} 目标落点；aether 动作 \texttt{piano-roll:expression-point} 可在播放头处写一个弯音中心点（归一化 0.5，即 64）。 \texttt{MidiCc} 目标的 \texttt{controller} 为 0--127，\texttt{channel} 为可选通道 0--15（\texttt{None} 表示旧文档缺省）；导入时同一控制器号按通道拆成不同泳道，导出时取泳道的 \texttt{channel}，未设时沿用本轨通道。导入时 CC7 进音量泳道、CC10 进声相泳道，其余 CC 进 \texttt{MidiCc} 泳道，Program Change 与 SysEx 丢弃并给出原因；弯音伪控制器号 120 导出时按号原样写出，在导出文件中是 All Sound Off 语义。
 
 每个音符还可带一条弯音曲线 \texttt{pitchBendCurve}：点是（tick，cents）对，tick 为绝对 tick 且必须严格升序，同 tick 重复会被拒（\texttt{PitchBendTicksNotAscending}），cents 范围 -1200--1200。两种写路径：整体替换（\texttt{setNotePitchShape} 或建音符时给 \texttt{pitchBendCurve}，空曲线即无弯音）与单点增删改（\texttt{setNotePitchBendPoint}，cents 为整数时插入或改值、为 \texttt{null} 时删除该 tick 的点）。
 
@@ -141,9 +151,19 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 \paragraph{摇摆} 「人性化 · 量化」对话框的「量化」区还提供「摇摆」输入（0--100\%）。0\% 为直拍；100\% 时每一对网格中的后一条线后移半格，中间值按比例后移。音符吸附到最近的网格线（等距时取较晚者）；已经在网格上的音符仅在摇摆为 0\% 时才保持不动：摇摆大于 0\% 时网格线本身会移动，偶数线上的音符不动，奇数线上的音符随其延后的线移动。 注意这与鼓机摇摆不是同一把尺：鼓机摇摆以千分比计，500‰ 为直拍、界面上限 700‰（生成核心与 MCP 至 1000‰）；量化摇摆 0\% 为直拍、100\% 后移半格。按后移量换算（同格宽），量化 50\% 约当鼓机 625‰，80\% 约当 700‰，100\% 约当 750‰，已超鼓机界面上限。
 
+摇摆与强度的先后是：先按摇摆后的网格线取最近线（等距时取较晚者），再按强度缩放朝向该线的位移，强度不满时停在原位与该摇摆线之间。网格细到 1 tick 或以下（\texttt{gridTicks} $\le 1$）时整段绕过摇摆，音符原位不动，摇摆与强度都不产生位移。
+
+\paragraph{没有律动模板} 本应用没有律动模板（groove template）功能：不能从音频或片段提取律动、没有模板库、也不能把模板套用到音符上。最接近的替代是上面的量化摇摆百分比（0--100\%），它只按固定比例后移奇数网格线，不复刻某段演奏的逐音时值。命令行开关 \texttt{--migrate-groove} 与律动无关：它把旧 Groove Web 的 \texttt{.groove} 工程包迁移成 \texttt{.yeban}（见第 2 章），名字里的 groove 指旧产品名，不是律动模板。
+
+\paragraph{MCP 的 \texttt{quantizeClip}} MCP 的 \texttt{quantizeClip} 是整片段量化，允许出现的键只有 \texttt{kind}、\texttt{gridTicks}、\texttt{strengthPermille}：\texttt{gridTicks} 必填且必须非零（0 会被拒绝）；\texttt{strengthPermille} 可选、取值 0--1000、缺省 1000（= 完全贴格）。该形态\textbf{没有摇摆字段}：摇摆只存在于上面的对话框里。
+
+\paragraph{摇摆} 「人性化 · 量化」对话框的「量化」区还提供「摇摆」输入（0--100\%）。0\% 为直拍；100\% 时每一对网格中的后一条线后移半格，中间值按比例后移。音符吸附到最近的网格线（等距时取较晚者）；已经在网格上的音符仅在摇摆为 0\% 时才保持不动：摇摆大于 0\% 时网格线本身会移动，偶数线上的音符不动，奇数线上的音符随其延后的线移动。
+
 \screenshot{ch04-humanize-dialog}{量化与人性化对话框：量化区有网格音符值、网格修饰、摇摆与强度；人性化区有时值抖动、力度抖动与基础种子}
 
 量化只动音符的起始 tick，时值与结束点不量化，靠量化收不齐音尾；既有微时值按强度缩放，强度 100 时微时值被拉回 0。人性化缺省时值抖动与力度抖动各 10，基础种子缺省取工程的 \texttt{rng\_seed}，同一种子结果确定；时值抖动只动微时值，不动起始 tick。MCP 面同样有三件整片段工具：\texttt{quantizeClip} 只接受 \texttt{gridTicks}（任意非零 tick）与 \texttt{strengthPermille}，没有摇摆字段，也不能按音符值档位传参；\texttt{humanizeClip} 另有 \texttt{structured} 结构化抖动模型；\texttt{velocityShapeClip} 做批量力度塑形，缺省舒适区 65--95、重音下限 101、幽灵音 35--50。
+
+终端界面（TUI）另有两条命令：\texttt{:quantize} 的参数依次为网格 tick（任意正整数 tick，不是音符值档位，缺省 240）、强度 0--100（缺省 100）与摇摆 0--100（缺省 0）；\texttt{:humanize} 的参数依次为种子（缺省取工程 \texttt{rng\_seed}）、时间抖动 tick（缺省 10）与力度抖动 0--127（缺省 10）。两者都作用于光标处片段的选中音符，无选中时作用于整片段。没有 groove 模板量化：量化只有网格、强度与摇摆，\texttt{--migrate-groove} 只是旧工程迁移开关（见第 2 章），与量化无关。
 
 \subsection{微时值、人性化缺省与 MCP 批量操作}
 
@@ -172,12 +192,15 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 在钢琴卷帘滚动区点鼠标右键，弹出卷帘右键菜单，共四项：\textbf{人性化…}、\textbf{量化…}、\textbf{通道 +1}、\textbf{通道 -1}。人性化…与量化…打开的正是上一节「编辑」菜单里的人性化/量化对话框，此处不重复展开。通道 +1 / -1 把选中音符的 MIDI 通道整体加 1 或减 1，夹在 0--15 之间；没有选中音符时不改动，只在状态行提示先选中音符。
 
+\paragraph{\texttt{velocityShapeClip} 与 \texttt{humanizeClip} 参数} \texttt{velocityShapeClip} 必须给 \texttt{seed}（按轨派生）；可选字段为 \texttt{comfortMin}/\texttt{comfortMax}（65/95）、\texttt{accentMin}（101）、\texttt{ghostMin}/\texttt{ghostMax}（35/50）、\texttt{strengthPermille}（1000；0 表示不改变力度）和 \texttt{jitter}（$\pm3$，最大 $\pm20$）。力度带必须满足 $1\le\texttt{ghostMin}\le\texttt{ghostMax}\le\texttt{comfortMin}\le\texttt{comfortMax}<\texttt{accentMin}\le127$，否则拒绝执行。和弦内最低音视为低音、最高音（及单音）视为旋律、其余视为伴奏；不高于 \texttt{ghostMax} 的音保持幽灵音，不低于 \texttt{accentMin} 的音——或落在拍点（960 tick）上的旋律音——保持重音。结果钳制到 1--127。\texttt{humanizeClip} 缺省 \texttt{model=uniform}；\texttt{model=structured} 增加 \texttt{timingStdTicks}/\texttt{velocityStd}（高斯 $\sigma$，缺省为抖动幅度的三分之一）、\texttt{arAlphaPermille}（800，最大 950）、\texttt{hmmStayPermille}（800，0--990，最大 990）、\texttt{hurstPermille}（810，范围 500--950）和 \texttt{fgnWeightPermille}（500，范围 0--1000；0 关闭该层）。两种模型下非零 \texttt{velocityJitter} 都把结果钳制到 1--127，人性化永远不会产生力度 0；\texttt{velocityJitter=0} 则完全不动力度。总之：塑形把力度映射进角色带，人性化在现值附近抖动，两者都不会产生 0 或超过 127。
+
+
 \subsection{音阶与和弦工具}
 
 当前版本以音高车道的键标签提供音高参照；本版不提供独立的音阶/和弦生成工具；和弦名可在 Aether 里试听（不支持批量生成）。「编辑 $\to$ 鼓机\index{鼓机生成 (drum generator)}生成
 (Drums)...」则确实存在，可按风格、复杂度、种子生成鼓片段。
 
-音阶吸附只经音高校正（OTCP）提供：界面有校正对话框，MCP 有 \texttt{yeban\_correct\_pitch}、\texttt{yeban\_correct\_pitch\_job}、\texttt{yeban\_correct\_pitch\_notes} 三工具。口径：\texttt{keyRoot} 0--11、\texttt{scale} 八名（\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}）、\texttt{mode} 仅 \texttt{snapNotes} 可执行（\texttt{regenerate}/\texttt{notesOnly} 拒绝）、\texttt{tuningHz} 缺省 440、仅单声道，先提案后交付两段式；参数与约束全表见音频编辑登记。走带栏工程调式按钮点击循环 31 格（含无调号），标签恒为「根音 大调/小调」，无调号显示「—」；教会调式文本写入落盘折叠为父大调调号加 \texttt{is\_minor}，调式身份不保存。调号只作显示与全曲总览回显，不驱动卷帘吸附、高亮或移调。生成面 \texttt{yeban\_propose\_section} 的 \texttt{scale} 收 16 个调式名与「C minor」写法并归一，别名如 \texttt{ionian}=\texttt{major}、\texttt{aeolian}=\texttt{natural\_minor}，概念对照乐理册第 4 章。和弦轨是固定五块演示条 Cm9/AbMaj7/Fm11/G7\#9/Cm11，试听力度固定 96，走选中轨或首轨、无音轨先建轨，与工程调号无关；显隐不持久化，重开回折叠；状态栏和弦格恒 (none)，无实时识别。卷帘没有调内高亮、折叠到调内或画音吸附到音阶，网格吸附与音阶吸附是两回事。三套词表：OTCP 八名、生成面 16 名、工程调号仅大/小调，同一 dorian 在三面写法即 \texttt{dorian}、\texttt{dorian} 与父大调调号。
+音阶吸附只经音高校正（OTCP）提供：界面有校正对话框，MCP 有 \texttt{yeban\_correct\_pitch}、\texttt{yeban\_correct\_pitch\_job}、\texttt{yeban\_correct\_pitch\_notes} 三工具。口径：\texttt{keyRoot} 0--11、\texttt{scale} 八名（\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}）、\texttt{mode} 仅 \texttt{snapNotes} 可执行（\texttt{regenerate}/\texttt{notesOnly} 拒绝）、\texttt{tuningHz} 缺省 440、仅单声道，先提案后交付两段式；参数与约束全表见音频编辑登记。走带栏工程调式按钮点击循环 31 格（含无调号），标签恒为「根音 大调/小调」，无调号显示「—」；教会调式没有文本入口，走带栏只循环大调/小调格，自由文本（含教会调式名）不受理并响亮拒绝，调式身份不保存。调号只作显示与全曲总览回显，不驱动卷帘吸附、高亮或移调。生成面 \texttt{yeban\_propose\_section} 的 \texttt{scale} 收 16 个调式名与「C minor」写法并归一，别名如 \texttt{ionian}=\texttt{major}、\texttt{aeolian}=\texttt{natural\_minor}，概念对照乐理册第 4 章。和弦轨是固定五块演示条 Cm9/AbMaj7/Fm11/G7\#9/Cm11，试听力度固定 96，走选中轨或首轨、无音轨先建轨，与工程调号无关；显隐不持久化，重开回折叠；状态栏和弦格恒 (none)，无实时识别。卷帘没有调内高亮、折叠到调内或画音吸附到音阶，网格吸附与音阶吸附是两回事。三套词表：OTCP 八名、生成面 16 名、工程调号仅大/小调，同一 dorian 在前两面写法即 \texttt{dorian}、\texttt{dorian}，工程调号面无对应项。卷帘里移调走键盘：选中音符后 \texttt{↑}/\texttt{↓} 整组升降一个半音，\texttt{Shift+↑}/\texttt{Shift+↓} 整组升降一个八度；碰到音域边界整组一起夹紧，相对形状不变（见「常用操作」）。
 
 \subsection{鼓机快速上手与排障}
 
@@ -231,7 +254,7 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 打开方式：先选中一条音频片段，再用“编辑 $\rightarrow$ 音高校正 (OTCP)…”打开对话框；也可以用 MCP 工具 \texttt{yeban\_correct\_pitch} 提交、\texttt{yeban\_correct\_pitch\_job} 查状态、\texttt{yeban\_correct\_pitch\_notes} 读音符表。校正把片段里检测到的音符对齐到给定调式与调性：每个音符会得到一个目标 MIDI 音高，偏差以音分计。
 
-参数：\texttt{keyRoot} 为 0–11 的整数（C=0）；\texttt{scale} 为音阶名（major、minor、chromatic、harmonicMinor、dorian、mixolydian、pentatonicMajor、pentatonicMinor）；\texttt{mode} 缺省 \texttt{snapNotes}，v1 只执行它（regenerate、notesOnly 暂未开放）；\texttt{tuningHz} 为标准音频率，缺省 440，取值 (0, 20000]；\texttt{autoMerge} 为真时交付提案自动合并；\texttt{predictOnly} 为真时只做音符预测，不导出、不交付；\texttt{noteOps} 为对象数组，原样透传给音符编辑。
+参数：\texttt{keyRoot} 为 0–11 的整数（C=0）；\texttt{scale} 为音阶名（major、minor、chromatic、harmonicMinor、dorian、mixolydian、pentatonicMajor、pentatonicMinor），必填、无缺省值，留空或缺失都会报错（不同于 \texttt{mode}/\texttt{tuningHz}：GUI 留空或 MCP 省略时取缺省 \texttt{snapNotes}/440）；\texttt{mode} 缺省 \texttt{snapNotes}，v1 只执行它（regenerate、notesOnly 暂未开放）；\texttt{tuningHz} 为标准音频率，缺省 440，取值 (0, 20000]；合并口径分入口：GUI 对话框提交固定 \texttt{autoMerge=true}，交付提案立即自动合并；MCP \texttt{yeban\_correct\_pitch} 缺省 \texttt{autoMerge=false}，只建提案、须显式给 \texttt{true} 才当场合并；\texttt{predictOnly} 为真时只做音符预测，不导出、不交付；\texttt{noteOps} 为对象数组，原样透传给音符编辑。
 
 流程：提交后校正在后台线程执行，同时最多 4 个校正任务，超出会响亮拒绝；提交返回任务号（\texttt{jobId}）、状态与收据路径。用任务号轮询状态：未完成时返回校正前后的音符表与测量值；成功后取交付，交付把片段换成校正后资产（旧资产保留，历史仍引用），重复轮询不会重复建提案。音符表每行给出序号、片段内区间（秒）、检测音高→目标 MIDI 音高、偏差（音分）与是否已校正。若轮询时没有活跃工程，交付待定，打开工程后重轮询即可交付。
 
@@ -254,6 +277,48 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 \texttt{pitch\_bend\_curve} & 仅 MCP & 空＝无弯音 \\
 \texttt{syllable} & 仅 MCP & None \\
 \texttt{phonemes} & 仅 MCP & 空 \\
+\end{tabular}
+\end{center}
+
+登记补遗（现状与缺席）：OpenTune 校正入口为选中音频片段后「编辑 $\rightarrow$ 音高校正 (OTCP)…」或 MCP \texttt{yeban\_correct\_pitch}；流程为后台异步任务（同时最多 4 个）$\rightarrow$ \texttt{yeban\_correct\_pitch\_job} 轮询 $\rightarrow$ 提案交付换资产（旧资产保留），\texttt{autoMerge} 缺省关、\texttt{predictOnly} 只返预测音符，失败不落盘。共振峰修正未实现：\texttt{formant\_factor} 只接受 1.0，其余值构造期硬拒绝，signalsmith 亦无共振峰保持选项。限定与拒绝面：仅单声道（立体声 \texttt{otcpStereoUnsupported}）、已挂 OpenTune 外部绑定拒绝双重校正（\texttt{otcpDoubleCorrection}）、\texttt{mode} 仅 \texttt{snapNotes}、\texttt{keyRoot} 0--11、\texttt{scale} 八值、\texttt{tuningHz} (0, 20000] 缺省 440、OpenTune 二进制须用户自备 API 分支构建（\texttt{YEBAN\_OPENTUNE\_BIN} 或 \textasciitilde{}/.local/bin/OpenTune），缺失或能力不足响亮报错。人声移调 DSP 九参数：\texttt{shift\_cents} 音分（缺省 0，$\pm$1200 上限）、\texttt{snap\_to\_semitone} 布尔（缺省关，吸附 100 音分整数倍）、\texttt{formant\_factor} 无量纲（只 1.0）、\texttt{lookahead\_samples} 采样（缺省 5，上限 64）、\texttt{chunk\_samples} 采样（缺省 480）、\texttt{estimation\_window\_samples} 采样（缺省 2048，下限 512）、\texttt{min\_autocorr\_peak} 无量纲（缺省 0.5，(0, 1)）、\texttt{reanchor\_relative\_change} 相对偏差（缺省 0.02，(0, 0.5]）、\texttt{transition\_fade\_s} 秒（缺省 0.005，非负）。切片 shift 实际口径：移调按 \texttt{chunk\_samples} 切片处理、逐 chunk 出收据与浊音标志；样本音准校正 $|\mathrm{shift}| \le 0.5$ 音分死区直通、$>1200$ 音分拒绝、时长不变。校正音符表是 OpenTune 检测到的音符、不是夜半乐谱，探针会过分割含短碎片；无任务收据时报 \texttt{otcpNotesUnavailable} 不返空表，v1 不现算。
+
+\subsection{和弦写入、旋律键与 ChordKind 全表}
+
+MCP 音符编辑的 \texttt{addChord} 一次写一个和弦：\texttt{notes} 各音共享同一起点，起点不齐响亮拒绝（\texttt{chordStartTickMismatch}，\texttt{data.opIndex} 点名第几组）；它展开成逐音的 \texttt{add}，撤销语义与 \texttt{add} 相同，操作对象上的未知键同样被拒绝。新建片段（\texttt{create:true}）时 \texttt{addChord} 亦在允许之列，空批拒绝。
+
+\texttt{yeban\_propose\_section} 的旋律声部由 \texttt{includeMelody} 开启，另有四键：\texttt{melodyLower}（音高窗口下端，MIDI 音高 0--127，缺省 48）、\texttt{melodyUpper}（上端，0--127，缺省 84；须 \texttt{melodyLower} 不大于 \texttt{melodyUpper}，相等即单音音域）、\texttt{melodyMaxLeap}（相邻两音跳进上界，半音距离 0--127，缺省 12；0 只许同音反复）与 \texttt{melodySeed}（取音种子，u64 整数，同参数同种子得同一旋律；缺省由段落身份派生、每段不同）。四键都要求与 \texttt{includeMelody:true} 同给，否则以 \texttt{INVALID\_PARAMETER\_RANGE} 拒绝；越界同码。四键只改音高选择，不筛点、不改时值。
+
+和弦种类 \texttt{ChordKind} 共 23 种，下表按声明顺序列规范后缀与音级公式（b 为降、\# 为升；大三和弦后缀为空）：
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+种类 & 后缀 & 音级 \\
+\hline
+\texttt{Major} & \texttt{---} & 1 3 5 \\
+\texttt{Minor} & \texttt{m} & 1 b3 5 \\
+\texttt{Diminished} & \texttt{dim} & 1 b3 b5 \\
+\texttt{Augmented} & \texttt{aug} & 1 3 \#5 \\
+\texttt{Sus2} & \texttt{sus2} & 1 2 5 \\
+\texttt{Sus4} & \texttt{sus4} & 1 4 5 \\
+\texttt{Six} & \texttt{6} & 1 3 5 6 \\
+\texttt{Dominant7} & \texttt{7} & 1 3 5 b7 \\
+\texttt{Major7} & \texttt{maj7} & 1 3 5 7 \\
+\texttt{Minor7} & \texttt{m7} & 1 b3 5 b7 \\
+\texttt{HalfDiminished7} & \texttt{m7b5} & 1 b3 b5 b7 \\
+\texttt{Diminished7} & \texttt{dim7} & 1 b3 b5 bb7 \\
+\texttt{MinorMajor7} & \texttt{mMaj7} & 1 b3 5 7 \\
+\texttt{Dominant9} & \texttt{9} & 1 3 5 b7 9 \\
+\texttt{Major9} & \texttt{maj9} & 1 3 5 7 9 \\
+\texttt{Minor9} & \texttt{m9} & 1 b3 5 b7 9 \\
+\texttt{Dominant11} & \texttt{11} & 1 3 5 b7 9 11 \\
+\texttt{Dominant13} & \texttt{13} & 1 3 5 b7 9 13 \\
+\texttt{Dominant7Sus4} & \texttt{7sus4} & 1 4 5 b7 \\
+\texttt{Add9} & \texttt{add9} & 1 3 5 9 \\
+\texttt{SixNine} & \texttt{6/9} & 1 3 5 6 9 \\
+\texttt{Minor11} & \texttt{m11} & 1 b3 5 b7 9 11 \\
+\texttt{Dominant7Sharp9} & \texttt{7\#9} & 1 3 5 b7 \#9 \\
+\hline
 \end{tabular}
 \end{center}
 
@@ -291,6 +356,4 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
   \item \url{https://www.apple.com/logic-pro/}——Logic Pro 官方页面：对照卷帘、量化与鼓编辑的组织方式，补足 MIDI 编辑的产品语境。
 \end{itemize}
 
-MIDI Learn\index{MIDI Learn} 只有两个目标：选中轨的音量与选中轨的声相。最多 64 条绑定；同一个控制器号只能绑一个目标，同号异目标的第二次绑定会被拒绝；绑定与 MIDI 通道无关，值按 CC7／CC10 曲线换算，与所绑号无关；绑定写在 \texttt{settings.json} 的 \texttt{midi\_learn\_bindings}，不进工程文件。任意目标的 Learn（自动化 Learn 表）界面从未武装、绑定不持久化，实际恒不生效——不要当作可用功能。Learn 驱动按节流处理并对同值去重。
-
-卷帘表情泳道共五类：Velocity、CC1（调制）、CC11（表情）、CC64（延音）、Pitch Bend。后四类写成 \texttt{MidiCc} 点，Pitch Bend 用伪控制器号 120。导出 SMF 时按号原样写出，因此伪 120 在导出文件中是 All Sound Off 语义。导入时 CC7 进音量泳道、CC10 进声相泳道，其余 CC 进 \texttt{MidiCc} 泳道；触后、Program Change 与 SysEx 丢弃并给出原因。
+MIDI 学习\index{MIDI 学习}只有两个目标（选中轨音量与声相），绑定与驱动口径见第 5 章与第 11 章，不在此重复。

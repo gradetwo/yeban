@@ -426,7 +426,8 @@ fn a_new_project_can_be_created_over_stdio_and_reaches_a_rendered_master() {
         res[1]
     );
 
-    // T-FIX-2016143 / ISS-MXG1TQ3E-45BC1F：提案只在内存里，回执必须写明须保存才持久化。
+    // T-FIX-2016143 / T-FIX-2016915：未合并提案随工程保存落盘、重开恢复
+    // （无需先合并），回执必须写明须保存才持久化、未保存则随会话丢失。
     let proposed = &res[1]["result"]["data"];
     let next_step = &proposed["nextStep"];
     assert_eq!(
@@ -445,7 +446,7 @@ fn a_new_project_can_be_created_over_stdio_and_reaches_a_rendered_master() {
         next_step["action"]
             .as_str()
             .is_some_and(|hint| hint.contains("yeban_save_project")),
-        "落盘提示必须点明 yeban_save_project 且说明会话结束即丢失: {proposed}"
+        "落盘提示必须点明 yeban_save_project 且说明未保存就结束会话则丢失: {proposed}"
     );
 
     let midi = &res[2]["result"]["data"];

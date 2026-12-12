@@ -143,7 +143,6 @@ fn open_demo_with_a2() -> (
         0.0,
         DEFAULT_TICKS_PER_PIXEL,
         lane.band_height,
-        0,
     );
     assert!(
         hit.is_some(),

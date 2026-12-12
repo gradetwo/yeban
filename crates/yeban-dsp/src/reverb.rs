@@ -17,11 +17,31 @@ const COMB_MAX: usize = 4096;
 /// 全通延迟上限。
 const ALLPASS_MAX: usize = 1536;
 
-/// 预延迟缓冲：100 ms @96 kHz。
-const PREDELAY_MAX: usize = 9600;
-
-/// 预延迟的上界（秒）＝ [`PREDELAY_MAX`] 的 `9600 ÷ 96_000`。
+/// 预延迟的上界（秒）：参数契约 `0…0.1`，在任何采样率下都须真正实现
+/// （T-FIX-2017036 / 裁决 4293：旧实现把缓冲钉死在 9_600 帧，192 kHz 下
+/// 写 0.1 s 只得到约 50 ms 且无任何提示）。
 pub const REVERB_MAX_PREDELAY_S: f32 = 0.1;
+
+/// 预延迟缓冲容量（帧）＝ `ceil(0.1 s × sample_rate)`，至少 1 帧。
+/// Freeverb 与卷积混响共用同一套定容逻辑（见 `convolution_reverb`）：
+/// 容量只随采样率走，192 kHz → 19_201 帧（`0.1_f32` 略大于 0.1，向上取整
+/// 保证装得下 [`predelay_frames`] 算出的 19_200 帧），96 kHz → 9_601，
+/// 48 kHz → 4_801。只在 prepare/init（`set_sample_rate`）时据此分配，
+/// 音频热路径零分配。`sample_rate` 须已过 `sanitise_sample_rate`。
+pub(crate) fn predelay_capacity_frames(sample_rate: f32) -> usize {
+    ((REVERB_MAX_PREDELAY_S * sample_rate).ceil() as usize).max(1)
+}
+
+/// 预延迟秒数 → 实际延迟帧数：钳到 `0…REVERB_MAX_PREDELAY_S` 后向下取整，
+/// 且不超过 [`predelay_capacity_frames`]。非有限秒数 → 0。
+/// 192 kHz 下 0.1 s → 19_200 帧（旧 9_600 帧静默上限已移除）。
+pub(crate) fn predelay_frames(seconds: f32, sample_rate: f32) -> usize {
+    if !seconds.is_finite() {
+        return 0;
+    }
+    let frames = (seconds.clamp(0.0, REVERB_MAX_PREDELAY_S) * sample_rate) as usize;
+    frames.min(predelay_capacity_frames(sample_rate))
+}
 
 /// 混响时间 [`ReverbParams::decay_s`] 的上界（秒，T60 口径）。
 pub const REVERB_MAX_DECAY_S: f32 = 10.0;
@@ -438,9 +458,11 @@ impl Reverb {
         let sample_rate = crate::math::sanitise_sample_rate(sample_rate);
         self.sample_rate = sample_rate;
         self.sr_scale = (sample_rate / 44_100.0).clamp(0.5, SR_SCALE_MAX);
-        self.pre_len = ((self.params.predelay * sample_rate) as usize).clamp(1, PREDELAY_MAX - 1);
-        if self.pre[0].len() != PREDELAY_MAX {
-            self.pre = [vec![0.0; PREDELAY_MAX], vec![0.0; PREDELAY_MAX]];
+        let predelay_capacity = predelay_capacity_frames(sample_rate);
+        self.pre_len =
+            predelay_frames(self.params.predelay, sample_rate).clamp(1, predelay_capacity);
+        if self.pre[0].len() != predelay_capacity {
+            self.pre = [vec![0.0; predelay_capacity], vec![0.0; predelay_capacity]];
         } else {
             self.pre[0].fill(0.0);
             self.pre[1].fill(0.0);
@@ -521,7 +543,9 @@ impl Reverb {
         }
         self.apply_gain_model();
         if self.configured {
-            let wanted = ((params.predelay * self.sample_rate) as usize).clamp(1, PREDELAY_MAX - 1);
+            // 缓冲已在 set_sample_rate 按当前采样率定容，此处只改逻辑长度，零分配。
+            let wanted = predelay_frames(params.predelay, self.sample_rate)
+                .clamp(1, predelay_capacity_frames(self.sample_rate));
             if wanted != self.pre_len {
                 for line in &mut self.pre {
                     line.fill(0.0);
@@ -744,5 +768,56 @@ impl Reverb {
 impl Default for Reverb {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T-FIX-2017036 (ruling 4293): predelay = 0.1 s must realise the full
+    /// 0.1 s at every sample rate, including 192 kHz (19_200 frames), not
+    /// silently cap at the old 9_600-frame buffer. `pre_len` is the exact
+    /// ring length `process` reads before writing, i.e. the actual delay.
+    #[test]
+    fn predelay_full_tenth_second_at_192k_96k_48k() {
+        for (sample_rate, expected_frames) in [
+            (192_000.0_f32, 19_200_usize),
+            (96_000.0, 9_600),
+            (48_000.0, 4_800),
+        ] {
+            let mut reverb = Reverb::new();
+            reverb.set_sample_rate(sample_rate);
+            reverb.set_params(ReverbParams {
+                predelay: REVERB_MAX_PREDELAY_S,
+                ..ReverbParams::default()
+            });
+            assert_eq!(
+                reverb.pre_len, expected_frames,
+                "predelay frames at {sample_rate} Hz"
+            );
+            assert!(
+                reverb.pre[0].len() >= expected_frames && reverb.pre[1].len() >= expected_frames,
+                "predelay buffer too small at {sample_rate} Hz: {}",
+                reverb.pre[0].len()
+            );
+        }
+    }
+
+    /// Raising the sample rate after params are set (prepare path) must grow
+    /// the buffer so 0.1 s still fits; lowering it must shrink back.
+    #[test]
+    fn predelay_buffer_resizes_with_sample_rate() {
+        let mut reverb = Reverb::new();
+        reverb.set_params(ReverbParams {
+            predelay: REVERB_MAX_PREDELAY_S,
+            ..ReverbParams::default()
+        });
+        reverb.set_sample_rate(48_000.0);
+        assert_eq!(reverb.pre_len, 4_800);
+        reverb.set_sample_rate(192_000.0);
+        assert_eq!(reverb.pre_len, 19_200);
+        reverb.set_sample_rate(96_000.0);
+        assert_eq!(reverb.pre_len, 9_600);
     }
 }

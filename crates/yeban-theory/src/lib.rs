@@ -36,7 +36,7 @@ pub use drum_preset::{
     DrumStyleLoop, DrumStylePreset, DrumStyleSfzStatus, DrumTapePreset, KitFamily, MAX_RATCHET,
     STEPS_PER_BAR, choke_groups, drum_bus_device_specs, drum_fx_device_specs, drum_fx_param_domain,
     drum_lane_device_specs, factory_drum_levels, factory_drum_style, factory_drum_style_ids,
-    factory_drum_style_sfz_status, factory_drum_styles, kit_setup,
+    factory_drum_style_sfz_status, factory_drum_styles, factory_drum_styles_cached, kit_setup,
     lane_chain_generation_violations, uncovered_pattern_keys,
 };
 pub use error::TheoryError;

@@ -8,6 +8,8 @@ entendre ce qui compte à chaque instant : la voix principale, le rythme, les gr
 sa place. Ce chapitre présente la chaîne de signal de Yeban, les points d'entrée de l'écoute et un
 ordre de mélange pratique. Les paramètres et les effets pris un par un sont traités dans les chapitres suivants.
 
+D'abord la limite : il n'y a ni format de projet surround ou immersif, ni matrice de réduction ; mono et stéréo sont les seules dispositions de sortie.
+
 \section{Objectifs du mélange}
 
 Un mélange doit satisfaire trois choses à la fois :
@@ -75,8 +77,7 @@ Dans Yeban, le signal de chaque piste est généré par son instrument ou ses cl
 \end{tikzpicture}
 \end{center}
 
-La console de mixage (X / F8) affiche chaque piste comme une tranche de console : fader, panoramique,
-mute/solo, et l'entrée de la chaîne de périphériques de cette piste. L'inspecteur de gauche (I)
+La console de mixage (X / F8) affiche chaque piste comme une tranche de console : fader, panoramique, mute/solo (M/S), trim, vu-mètre et la zone du sampler SFZ (chemin, parcourir/définir/effacer, octave et affichage de tessiture/décalage). La tranche n'a ni entrée de chaîne de périphériques ni slots d'insert : les slots d'insert sont dans l'inspecteur de gauche et la chaîne de périphériques dans le rack de périphériques. Les pistes dossier ont leurs propres interrupteurs mute/solo. L'inspecteur de gauche (I)
 affiche les détails de la tranche de console de la même piste ; c'est le même état que le mélangeur,
 donc une modification d'un côté apparaît de l'autre. Toutes les pistes aboutissent finalement au
 bus principal.
@@ -90,9 +91,11 @@ crête vraie du bus principal, et propose les commutateurs d'écoute DIM ($-20$ 
 aucun fader de piste. Le fader du bus principal reste un état du projet, et ses modifications
 sont enregistrées.
 
-La matrice de haut-parleurs propose aussi deux bus d'écoute : A, la paire stéréo plein spectre de proximité, dont l'état trim/mute s'applique toujours (trim met les deux canaux à l'échelle, mute écrit zéro) et dont le trajet stéréo n'est inchangé au bit près qu'à gain $1$ sans sourdine ; B, la référence mono à petite membrane, applique d'abord le mélange d'amplitude égale $m=(L+R)/2$, puis le gain du bus B. Le mélange B se fait avant DIM/MONO/SIDE, donc B reste toujours gauche = droite ; passer à B ne change que l'écoute et n'entre jamais dans le fichier exporté.
+La matrice de haut-parleurs propose aussi deux bus d'écoute : A, la paire stéréo plein spectre de proximité, dont l'état trim/mute s'applique toujours (trim met les deux canaux à l'échelle, mute écrit zéro) et dont le trajet stéréo n'est inchangé au bit près qu'à gain $1$ sans sourdine ; B, la référence mono à petite membrane, applique d'abord le mélange d'amplitude égale $m=(L+R)/2$, puis le gain du bus B. Le mélange B se fait avant DIM/MONO/SIDE, donc B reste toujours gauche = droite ; passer à B ne change que l'écoute et n'entre jamais dans le fichier exporté. Cet A/B n'est pas deux paires d'enceintes physiques : les deux appliquent gain et mute en place au même tampon stéréo, et B replie seulement ce tampon en référence mono à amplitude égale (un repli de référence).
 
-La matrice de haut-parleurs propose aussi deux bus d'écoute : A, la paire stéréo plein spectre de proximité, garde son trajet stéréo inchangé au bit près ; B, la référence mono à petite membrane, applique d'abord le mélange d'amplitude égale $m=(L+R)/2$, puis le gain du bus B. Le mélange B se fait avant DIM/MONO/SIDE, donc B reste toujours gauche = droite ; passer à B ne change que l'écoute et n'entre jamais dans le fichier exporté. Ce A/B n'est pas deux paires d'enceintes physiques : les deux appliquent gain et sourdine sur place au meme tampon stereo, et B ne fait que replier ce tampon en une reference mono a amplitude egale (un repli de reference).
+Le solo de bande (\texttt{Band-Solo}) est une écoute passe-bande à 8 bandes, entrée depuis l'aperçu du morceau : en temps réel il s'applique avant la section d'écoute et hors de la porte \texttt{monitor\_bypass}, donc il reste actif quand le rendu hors ligne \texttt{render\_into} met le bypass ; l'export de fichier suit le chemin séparé \texttt{export\_wav}. Cette frontière diffère de la règle générale selon laquelle les commutateurs d'écoute n'entrent pas dans l'export. Attention : le bus B replie d'abord en $L=R$, puis SIDE calcule $L-R=0$ ; B+SIDE donne le silence et B+MONO est simplement redondant. Les gains et mutes des bus A/B n'ont aucun point d'entrée utilisateur (ni interface, ni MCP, ni réglages) ; le « puis multiplier par le gain du bus B » ci-dessus n'est pas réglable. DIM/MONO/SIDE et le choix A/B ne sont pas persistés et redémarrent sur A, tout éteint ; le bouton de remise à zéro de la salle de contrôle efface les trois commutateurs et déclenche la remise à zéro du fader master, n'efface pas A/B et modifie bien le fader master de l'état du projet. Absents : aucun mix cue/casque, talkback, niveau de référence, quantité DIM réglable ni bouton de volume d'écoute séparé ; le volume d'écoute ne passe que par le fader master ou DIM, et les commutateurs d'écoute ont zéro exposition MCP. Mappage des canaux de sortie : un périphérique mono reçoit $(L+R)/2$, un périphérique multicanal est écrit canal par canal ; pour le choix du périphérique et l'écoute d'entrée, voir le chapitre correspondant du guide utilisateur.
+
+Avec SIDE et MONO activés ensemble, l'ordre fixe est SIDE d'abord, puis MONO (ensuite DIM) : SIDE écrit le signal de différence $L-R$ dans les deux canaux, puis MONO moyenne deux canaux égaux et laisse la différence inchangée ; les deux oreilles entendent toujours le signal de différence, pas le silence. Cela diffère du bus B ci-dessus, qui replie d'abord puis donne le silence avec SIDE. Le gain de monitoring d'entrée est fixe à $1.0$, sans contrôle dans l'interface (voir le chapitre 5 du guide utilisateur).
 
 \screenshot{mixer-console}{La console de mixage est ouverte avec au moins trois tranches de console ; le fader du bus principal et le niveau sont visibles.}
 

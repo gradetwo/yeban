@@ -119,7 +119,7 @@ Der Standard des Kompressors ist Schwelle $-12$ dBFS, Verhältnis $4:1$, Knee $6
 
 Der Hörtest für Kompression ist nicht „eine größere GR-Zahl ist besser“. Nach der Gesangskompression sind die Konsonanten weiterhin klar, lange Noten pumpen nicht, und der Atem zwischen Phrasen wird nicht flachgedrückt. Nach der Basskompression pumpt der Tiefton nicht, aber Spitzen treffen nicht mehr den Master. Nach der Bus-Kompression klebt der ganze Song zusammen, statt dass jeder Abschnitt auf dieselbe Lautheit plattgedrückt wird. Ohne echtes GR-Meter jagen Sie keiner Zahl hinterher.
 
-Raumverarbeitung teilt sich in Insert und Send. Ein Insert-Reverb sitzt auf einer Spur und bearbeitet Dry und Wet; ein Send-Reverb sitzt auf einem Aux-Return, und die Quellspur sendet nur eine Kopie ihres Signals dorthin. Yebans Reverb steht standardmäßig auf Typ Room, \texttt{reverb\_size} $0.45$, \texttt{reverb\_damp} $0.35$, \texttt{reverb\_wet} $0.25$ und einem Pre-Delay von $12$ ms. \texttt{reverb\_wet} ist der Wet/Dry-Mix: $0.25$ bedeutet etwa ein Viertel Wet und drei Viertel Dry.
+Raumverarbeitung teilt sich in Insert und Send. Ein Insert-Reverb sitzt auf einer Spur und bearbeitet Dry und Wet; ein Send-Reverb sitzt auf einem Aux-Return, und die Quellspur sendet nur eine Kopie ihres Signals dorthin. Yebans Reverb steht standardmäßig auf Typ Room, \texttt{reverb\_size} $0.45$, \texttt{reverb\_damp} $0.35$, \texttt{reverb\_wet} $0.25$ und einem Pre-Delay von $12$ ms. \texttt{reverb\_wet} ist der Wet/Dry-Mix: $0.25$ bedeutet etwa ein Viertel Wet und drei Viertel Dry. Aber der Wet-Pfad trägt zusätzlich einen festen Wet-Gain von 0.4, 0.25 ist also ein Überblendungskoeffizient und kein Wet-Anteil; der tatsächliche Wet-Pegel wird zusätzlich mit 0.4 skaliert.
 
 Das ist die Falle beim geteilten Reverb. Setzen Sie ein Standard-\texttt{reverb\_wet} von $0.25$ auf einen Aux-Return, schickt der Return $75\%$ des Dry-Signals zusätzlich zum Dry-Signal der Quellspur zurück in den Master: doppeltes Dry. Ein geteiltes Reverb braucht \texttt{reverb\_wet} nahe $1.0$, damit der Dry-Pfad nahe $0$ liegt. Dieser Parameter hat heute keinen GUI-Slider und muss über MCP/JSON laufen. Das „Reverb einfügen“ der GUI passt für ein Insert auf einer Spur, nicht für einen geteilten Return mit seinem Standardwert.
 
@@ -180,6 +180,8 @@ Das GUI-Geräte-Rack des Master-Bus bietet nur EQ- und Reverb-Buttons; es gibt k
 
 Beim Export gibt es zwei Limiter, und sie müssen getrennt bleiben. Der Limiter in der Gerätekette ist ein gewöhnlicher Insert: Schwelle standardmäßig $-1$ dBFS, Ceiling $-0.3$ dBFS, Release $80$ ms, Lookahead $48$ Frames, True-Peak-Erkennung an. Heute hat die GUI keinen Button, um ihn einzufügen, und seine Parameter laufen über MCP/JSON. Der „Bus-Limiter“ im Exportdialog ist ein anderer Limiter mit festen Parametern: Schwelle $0.9$ (etwa $-0.92$ dBFS), Ceiling $0.95$ (etwa $-0.45$ dBFS), Lookahead $33$ Frames, True-Peak-Erkennung aus. Er ist standardmäßig aus, ist ein Boolean pro Export, wird nicht ins Projekt geschrieben und landet nicht im Undo-Stack.
 
+Ist der Limiter nicht ausdrücklich aus und liegt der True Peak der Vorprüfung über $-0.1$ dBFS, schaltet dieser Export den Bus-Limiter automatisch ein und rendert neu: Das Belegfeld \texttt{auto\_limiter\_engaged} ist wahr (das Exportprotokoll schreibt \texttt{auto\_limiter\_on=on}), der Vorprüfungswert steht in \texttt{preflight\_true\_peak\_dbfs}. Nur ein ausdrückliches Aus exportiert wirklich ohne Limiter.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -201,6 +203,8 @@ Bus-Limiter & Aus & Nur dieser Export; feste Parameter, keine Loudness-Normalisi
 \screenshot{walkthrough-export}{WAV-Exportdialog mit den fünf Bedienelementen und der Messzeile nach dem Export in einer Ansicht}
 
 Nach dem Export schreibt der Dialog „Gemessen · True Peak ... dBTP · integrierte Lautheit ... LUFS · LRA ... LU“. Alle fünf Werte stammen aus derselben Master-Messung; wenn ein Wert nicht gemessen werden kann, steht dort „nicht gemessen“, und Sie dürfen ihn nicht als $0$ lesen. True Peak nutzt $16$-faches Oversampling, die integrierte Lautheit ist gated, und LRA ist der Bereich der Kurzzeit-Lautheit. Sie sind nicht die LUFS der Control-Room-Master-Pegelanzeige (BS.1770-Momentanwert, K-gewichtet, 400-ms-Gleitfenster; keine Gating-Integration, kein 3-s-Kurzzeitfenster). Für ein Streaming-Ziel von $-14$ LUFS oder EBU R128 $-23$ LUFS hat die GUI kein Lautheitsziel-Feld; verwenden Sie den CLI/MCP-Pfad. Beide Presets haben ein $-1$ dBTP-Ceiling, verwenden eine Toleranz von $0.5$ LU und akzeptieren nur $44.1/48/88.2/96/192$ kHz; andere Abtastraten scheitern, statt still auf $48$ kHz zurückzufallen. Alle fünf Werte (integrierte LUFS, LRA, 16$\times$ True Peak, maximaler Momentanwert, maximaler Kurzzeitwert) landen im bext-v2-EBU-R128-Loudness-Block der exportierten Datei (\texttt{to\_bext\_loudness}); wer die WAV erneut öffnet, liest dieselben Zahlen, ohne noch einmal hören zu müssen.
+
+Freeze gehört auch zum CPU-Budget der Bus-Phase: schwere Spuren vor dem Mischen einfrieren, die Wiedergabe liest das Bake, Fader und Sends bleiben einstellbar; Inhalt ändern heißt auftauen, ändern, erneut einfrieren und neu backen. Der Export liest das Bake nie, Freeze ersetzt also die Prüfung vor dem Export nicht; siehe Freeze-Register in Kapitel 9 und Kapitel 3 des Benutzerhandbuchs.
 
 \section{Check vor dem Export}
 

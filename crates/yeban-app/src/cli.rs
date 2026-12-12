@@ -22,7 +22,10 @@ use crate::export_midi::{
     MidiExportError, MidiExportReport, cc_distribution_text, cc_skips_text,
     export_project_to_file_with_policy,
 };
-use crate::export_wav::{WAV_BIT_DEPTH_CHOICES, parse_wav_bit_depth_token};
+use crate::export_wav::{
+    SUPPORTED_EXPORT_SUFFIXES, WAV_BIT_DEPTH_CHOICES, parse_wav_bit_depth_token,
+};
+use crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS;
 use crate::input::{
     Action, Focus, InputContext, LogicalKey, MixerParam, Modifiers, MsStep, NudgeStep, PhysicalKey,
     Resolution, Tool, View,
@@ -329,20 +332,23 @@ pub fn usage_text() -> String {
                            才响亮拒绝; GUI 导入用当前选中轨;
                            来源标记是 `OpOrigin::Import`; 在导出与 --save-as **之前**执行
                            (同一命令里的导出/保存都能看到导入的音符); 非法输入不改坏工程;
-                           速度/拍号随文件落进工程; 只在**无窗口路径**上执行
+                           速度**总是**采纳, 拍号只在**空工程**采纳 (非空工程保留原拍号,
+                           并在回执 losses 里逐个记原因); 只在**无窗口路径**上执行
                            (与 --import-midi 同一条既存口径)
   --import-audio <path>    把一份音频文件导入工程的片段池 (clip_pool), 来源标记是
                            `OpOrigin::Import`; 字节按内容寻址 (源字节的 SHA-256) 落进
                            --save-as 容器的 `assets/{{sha256}}`; 与 --import-midi 同位置
                            (在导出与 --save-as **之前**执行); 非法/非音频输入不改坏工程;
-                           ⚠ 只吃 PCM/float **WAV** (16/24-bit 整数、32-bit 浮点 —— 本仓
-                           `read_plain_wav` 能读的集合; FLAC/OGG 在本入口被明确拒绝);
+                           ⚠ 接受后缀 {import_extensions} (与 GUI/MCP 共用
+                           `import_audio_file` 解码; .mp3 等不在清单内的后缀被明确拒绝);
                            ⚠ 只**登记片段**、不摆放 (摆放见台账的下一片);
                            ⚠ 只在**无窗口路径**上执行: 只给本开关 (不给 --save-as /
                            --export-* / --headless 等) 会进 GUI 路径, 导入**不会发生**
                            (与 --import-midi 同一条既存口径)
   --export-wav <path>      把当前工程**离线渲染**成音频 (默认 24-bit 立体声 WAV, 时长取工程可闻末端):
-                           输出后缀决定容器: .wav / .mp3 (CBR 192 kbps) / .ogg (Vorbis q4.0); 音源默认
+                           输出后缀决定容器: {export_suffixes} (.mp3 CBR 192 kbps /
+                           .ogg Vorbis q4.0 / .flac 无损 / .bw64 BS.2088; .rf64 过后缀门
+                           但本构建无 RF64 写入器, 落盘前响亮拒绝); 音源默认
                            是**引擎音源** (与实时同一条装配; 给 `--sfz` 时改用该 SFZ); 最小音源
                            (**方波 + 首尾包络**) 仅作回退/判据对照, 不是默认音源;
                            与 --export-midi 同族: 不给 --open 时导出演示工程;
@@ -387,8 +393,9 @@ pub fn usage_text() -> String {
                            无则用槽位); **PPQ 与工程一致 (960)**;
                            字节由 yeban-render 的**唯一** SMF 编码器产出 (ADR-0001 D47),
                            与 --export-elements / --save-as 共用同一份**原子**落盘实现
-  --export-musicxml <path> 把当前工程导出成 **MusicXML** (.musicxml 文本): 每条可闻且实际
-                           有音符的 MIDI 轨一个部件 (音符时间 = 摆放起点 + 音符起点, 960 PPQ);
+  --export-musicxml <path> 把当前工程导出成 **MusicXML** (.musicxml 文本): 每条实际有
+                           音符的 MIDI 轨一个部件 (音符时间 = 摆放起点 + 音符起点, 960 PPQ;
+                           仅跳过静音摆放, 轨级 mute/solo 不影响导出);
                            速度/拍号落在 tick 0, tempo_map / time_signature_map 逐 tick 输出;
                            静音摆放/音频轨/主总线轨跳过并计数; 循环摆放不展开 (只导出第一遍);
                            与 --export-midi 同族: 拒绝覆盖已存在目标, 落盘走**原子**实现
@@ -420,7 +427,8 @@ pub fn usage_text() -> String {
                            自 2026-11-12 起为默认 feature); `--no-default-features`
                            构建给这个开关 = 用法错误 (退出码 {usage})
   --overview-score-only     `--export-song-overview` 与 `--export-song-overview-html` 的**口径修饰**: 跳过整曲渲染, 只出谱面
-                           分析 (回执 `render=score-only`, JSON 多一个 `renderMode` 字段);
+                           分析 (回执 `render=score-only`; JSON 与 MCP `scoreOnly` 同语义: `renderMode`/`scoreOnly`/
+                           `audioUnavailable` 为真且音频派生字段被剥离, HTML 带「没有做音频分析」声明);
                            单独给 = 用法错误 (它只改那一份产物的口径, 没有东西可修饰)
   --apply-ops <ops.json>    按 ops JSON 文件对当前工程做一次**批量编辑** (B 级缺口: ops 形态以
                            `OP_KINDS` 为准, 以前只有 MCP `propose_section` / `yeban_edit_notes` 能执行,
@@ -802,7 +810,7 @@ pub fn usage_text() -> String {
       {import_logic_switch} 在本次构建未编译 `{import_logic_feature}` /
       没配 --save-as / 与其它参数组合 (它是独立导入命令))
   {open} --import-midi 失败 (读文件 / 解析 SMF / 空文件 / 没有目标音轨或摆放 / 提交被拒)
-  {open} --import-audio 失败 (读文件 / 超过 256 MiB 单文件上限 / 非 PCM-float WAV / 提交被拒)
+  {open} --import-audio 失败 (读文件 / 超过 256 MiB 单文件上限 / 后缀不在接受清单或解码失败 / 提交被拒)
   {open} --import-logic 失败 (读 demo / ProjectData 记录流不合法 / 采样率不在规范枚举 /
      没有 karT 轨道 / 建出的工程未通过模型校验; 输入路径不存在是 skip, ⛔ 不算失败)
   {open} --sfz 失败 (读文件 / SFZ 文本非法)
@@ -907,6 +915,16 @@ pub fn usage_text() -> String {
         open = EXIT_OPEN,
         save = EXIT_SAVE,
         export = EXIT_EXPORT,
+        import_extensions = SUPPORTED_AUDIO_IMPORT_EXTENSIONS
+            .iter()
+            .map(|extension| format!(".{extension}"))
+            .collect::<Vec<_>>()
+            .join(" / "),
+        export_suffixes = SUPPORTED_EXPORT_SUFFIXES
+            .iter()
+            .map(|suffix| format!(".{suffix}"))
+            .collect::<Vec<_>>()
+            .join(" / "),
     )
 }
 
@@ -6274,7 +6292,7 @@ pub(crate) fn als_bake_sidecars<B: AsRef<[u8]>>(
         assets,
         None,
         &mut |_| {},
-        false,
+        None,
     )
     .map_err(|error| CliError::ExportAls {
         path: als_path.to_path_buf(),
@@ -6496,6 +6514,21 @@ mod t2016584_tests {
         list.iter().map(|value| (*value).to_string()).collect()
     }
 
+    /// T-FIX-2017205 B2：帮助串必须与实现同口径 —— 速度总是采纳，
+    /// 拍号只在空工程采纳（非空工程保留原拍号并记 losses 原因）。
+    #[test]
+    fn musicxml_help_states_tempo_and_meter_adoption_precisely() {
+        let usage = usage_text();
+        assert!(
+            usage.contains("速度**总是**采纳") && usage.contains("拍号只在**空工程**采纳"),
+            "帮助串须写清速度/拍号的采纳条件"
+        );
+        assert!(
+            !usage.contains("速度/拍号随文件落进工程"),
+            "旧的一揽子口径会误导非空工程的拍号行为"
+        );
+    }
+
     #[test]
     fn musicxml_and_midi_same_path_is_refused() {
         let parsed = parse(&args(&[
@@ -6523,6 +6556,28 @@ mod t2016584_tests {
             "out/song.musicxml",
         ]));
         assert!(parsed.is_ok(), "{parsed:?}");
+    }
+
+    #[test]
+    fn usage_lists_import_and_export_format_surfaces_from_single_source() {
+        let usage = usage_text();
+        for extension in crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS {
+            assert!(
+                usage.contains(&format!(".{extension}")),
+                "帮助串必须列导入后缀 .{extension}"
+            );
+        }
+        for suffix in crate::export_wav::SUPPORTED_EXPORT_SUFFIXES {
+            assert!(
+                usage.contains(&format!(".{suffix}")),
+                "帮助串必须列导出后缀 .{suffix}"
+            );
+        }
+        assert!(!usage.contains("只吃 PCM/float"), "旧导入口径不得残留");
+        assert!(
+            !usage.contains("FLAC/OGG 在本入口被明确拒绝"),
+            "旧导入拒绝口径不得残留"
+        );
     }
 
     #[test]

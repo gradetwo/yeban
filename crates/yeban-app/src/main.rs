@@ -12,6 +12,21 @@ use yeban_app::host;
 use yeban_app::scene::DemoScene;
 use yeban_app::undo::{UndoPort, UndoSession};
 
+/// MIDI Clock 主时钟 BPM：按播放头 tick 取速度图当前速度点，曲中变速跟随
+/// （复用 `YebanProjectV1::tempo` 投影与 `TempoMap::bpm_at_tick`，同一逻辑只定义一次）。
+/// 速度图为空、或当前值非有限 / 低于 20 时回落界面 BPM（下限 20）。
+fn clock_bpm(
+    project: Option<&yeban_model::YebanProjectV1>,
+    playhead_tick: u64,
+    ui_bpm: f64,
+) -> f64 {
+    project
+        .filter(|project| !project.tempo_map.is_empty())
+        .map(|project| project.tempo().bpm_at_tick(playhead_tick))
+        .filter(|bpm| bpm.is_finite() && *bpm >= 20.0)
+        .unwrap_or_else(|| ui_bpm.max(20.0))
+}
+
 /// 主线程心跳的周期（毫秒）。
 const HEARTBEAT_PERIOD_MS: u64 = 16;
 
@@ -746,13 +761,15 @@ fn run_gui(
                     last_heavy_at.set(std::time::Instant::now());
                 }
                 host::pump_waveform_analysis_budgeted(&ui_tick, &port, tick_started);
+                let playhead_tick =
+                    u64::try_from(ui_tick.get_playhead_ticks()).unwrap_or(0);
+                let ui_bpm = f64::from(ui_tick.get_bpm_val());
                 let live_bpm = port
-                    .with_project(|project| project.tempo_map.values().next().copied().unwrap_or(120.0))
-                    .filter(|bpm| bpm.is_finite() && *bpm >= 20.0)
-                    .unwrap_or_else(|| f64::from(ui_tick.get_bpm_val().max(20)));
+                    .with_project(|project| clock_bpm(Some(project), playhead_tick, ui_bpm))
+                    .unwrap_or_else(|| clock_bpm(None, playhead_tick, ui_bpm));
                 midi_out_tick
                     .borrow_mut()
-                    .tick_clock(ui_tick.get_playing(), live_bpm);
+                    .tick_clock(&ui_tick, ui_tick.get_playing(), live_bpm);
                 if let Some(prompt) =
                     host::poll_audio_asset_hot_reload(&mut asset_reload_tick.borrow_mut())
                 {
@@ -863,12 +880,14 @@ fn run_gui(
                         yeban_app::ui_timing::TimingScope::new("heartbeat-production-tick");
                     if should_publish {
                     port.with_project(|project| {
+                        let mut view_refreshed = false;
                         if last_view_mark.get() != Some(mark)
                             // T-FIX-2015992：本跳已超预算时推迟视图重建（不置 last_view_mark，
                             // 下一跳重试）；视图重建是全量重建，单步可达 120ms。
                             && !yeban_app::ui_timing::heartbeat_heavy_step_over_budget(tick_started)
                         {
                             last_view_mark.set(Some(mark));
+                            view_refreshed = true;
                             let _view_scope =
                                 yeban_app::ui_timing::TimingScope::new("heartbeat-view-refresh");
                             let _ = host::refresh_view_after_project_change(
@@ -883,7 +902,24 @@ fn run_gui(
                                 );
                             }
                         }
-                        production.tick(&ui_tick, &view_tick.borrow(), mark, Some(project))
+                        // T-FIX-2016793：视图全量重建若已把本跳顶过心跳预算，
+                        // 快照发布（全工程投影 + 装载预检）推迟到下一跳：
+                        // 两件重活不再叠在同一跳里（1 vCPU 上叠加达 496 ms，
+                        // 音频回调被饿出 underrun）。`last_mark` 未置位，
+                        // 下一跳 `should_publish` 仍为真、视图已新 ⇒ 只跑发布；
+                        // 本跳 tick 传 `None` 照常泵电平/走带。
+                        // 只在播放中推迟：不播时空闲闸会吞掉下一跳，
+                        // 推迟的发布将无人重试；播放中空闲闸不生效。
+                        if view_refreshed
+                            && ui_tick.get_playing()
+                            && yeban_app::ui_timing::heartbeat_heavy_step_over_budget(
+                                tick_started,
+                            )
+                        {
+                            production.tick(&ui_tick, &view_tick.borrow(), mark, None)
+                        } else {
+                            production.tick(&ui_tick, &view_tick.borrow(), mark, Some(project))
+                        }
                     })
                     .unwrap_or_else(|| {
                         production.tick(&ui_tick, &view_tick.borrow(), mark, None)
@@ -1345,24 +1381,16 @@ fn run_gui(
         Ok(()) => {
             let _ = host::finish_recording_before_exit(&ui);
             host::save_window_layout(&ui);
-            if let Some(path) = yeban_app::autosave::current_target()
-                && let Err(message) = yeban_app::autosave::discard_draft(&path)
-            {
-                cli::emit(&[format!(
-                    "自动保存草稿清理失败：{message}。下次启动恢复面板仍会列出这份旧草稿；请手动删除它或检查目录权限。"
-                )]);
-            }
-            if let Some(path) = yeban_app::autosave::current_target().as_ref()
-                && let Err(message) = yeban_app::recovery::discard(path)
-            {
-                cli::emit(&[format!(
-                    "恢复副本清理失败：{message}。下次启动会显示过期提示；请手动删除它或检查目录权限。"
-                )]);
-            }
-            if let Some(path) = yeban_app::autosave::current_target().as_ref()
-                && let Err(message) = yeban_app::autosave::discard_for_project(path)
-            {
-                cli::emit(&[format!("自动保存草稿清理失败：{message}")]);
+            // T-FIX-2017405: 等在途写完成后再清理，失败合并为单条词表消息。
+            if let Some(path) = yeban_app::autosave::current_target() {
+                let errors =
+                    yeban_app::autosave::cleanup_on_exit(&path, std::time::Duration::from_secs(30));
+                if !errors.is_empty() {
+                    cli::emit(&[yeban_app::trf!(
+                        "退出清理失败：{}。下次启动恢复面板仍可能列出旧草稿；请手动删除它或检查目录权限。",
+                        errors.join("；")
+                    )]);
+                }
             }
             Ok(Vec::new())
         }
@@ -1509,4 +1537,45 @@ fn wire_callbacks(
 /// 回调接线点的统一落点。
 fn trace(callback: &'static str) {
     eprintln!("[yeban-app] ui callback `{callback}` (未接线: 等待 yeban-engine / yeban-model)");
+}
+
+#[cfg(test)]
+mod clock_bpm_tests {
+    use super::clock_bpm;
+
+    fn project_with_tempo() -> yeban_model::YebanProjectV1 {
+        let mut project = yeban_model::YebanProjectV1::default();
+        project.bpm = 100.0;
+        project.tempo_map.insert(3_840, 140.0);
+        project.tempo_map.insert(7_680, 90.0);
+        project
+    }
+
+    #[test]
+    fn clock_bpm_follows_playhead_tempo_point() {
+        let project = project_with_tempo();
+        // 首个速度点之前：工程基准速度，不是首个速度点的值。
+        assert_eq!(clock_bpm(Some(&project), 0, 124.0), 100.0);
+        assert_eq!(clock_bpm(Some(&project), 3_839, 124.0), 100.0);
+        // 曲中变速后跟随当前速度点（旧实现恒取首值 140，此处必红）。
+        assert_eq!(clock_bpm(Some(&project), 3_840, 124.0), 140.0);
+        assert_eq!(clock_bpm(Some(&project), 7_680, 124.0), 90.0);
+        assert_eq!(clock_bpm(Some(&project), 99_999, 124.0), 90.0);
+    }
+
+    #[test]
+    fn clock_bpm_fallbacks() {
+        // 速度图为空：回退界面 BPM。
+        let empty = yeban_model::YebanProjectV1::default();
+        assert_eq!(clock_bpm(Some(&empty), 0, 124.0), 124.0);
+        // 无工程：回退界面 BPM，下限 20。
+        assert_eq!(clock_bpm(None, 0, 124.0), 124.0);
+        assert_eq!(clock_bpm(None, 0, 10.0), 20.0);
+        // 当前值非有限或过低：回落界面 BPM。
+        let mut bad = project_with_tempo();
+        bad.tempo_map.insert(7_680, f64::NAN);
+        assert_eq!(clock_bpm(Some(&bad), 7_680, 124.0), 124.0);
+        bad.tempo_map.insert(7_680, 10.0);
+        assert_eq!(clock_bpm(Some(&bad), 7_680, 124.0), 124.0);
+    }
 }

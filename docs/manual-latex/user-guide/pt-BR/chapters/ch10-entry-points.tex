@@ -30,6 +30,8 @@ Inicie com \texttt{yeban-tui [projeto.yeban]} (sem argumento abre o projeto de d
 
 A área de transferência do TUI é separada da interface gráfica: clipes e notas têm cada um a sua (Ctrl+C copiar, Ctrl+V colar, Ctrl+X recortar, agindo na grade de clipes ou na vista de notas conforme o foco), a colagem de clipe cai no cursor de compasso da faixa selecionada e a de notas no tick do cursor dentro da vista de notas; o TUI não tem área de transferência de automação e não troca nada com a da interface gráfica.
 
+O modo de comando da TUI tem \texttt{:quantize [ticks da grade] [intensidade] [swing]}: a grade é qualquer número inteiro positivo de ticks (padrão 240, ou seja, 1/16 a 960 PPQ), a intensidade é 0--100 com padrão 100 e o swing é 0--100 com padrão 0; valores fora do intervalo ou argumentos a mais apenas imprimem a linha de uso e não alteram o projeto. Diferente da caixa de diálogo da GUI, em que a grade é escolhida como valor de nota, aqui você informa diretamente o número de ticks. O escopo também é protegido: sem nenhum clipe sob o cursor, o comando é recusado com o aviso de mover primeiro o cursor para um clipe --- ele nunca se aplica ao projeto inteiro. Na vista de notas com notas selecionadas, só essas notas são quantizadas; caso contrário, todas as notas do clipe sob o cursor. Clipes que não são MIDI e clipes sem notas também são recusados.
+
 \begin{table}[htbp]
 \centering
 \caption{Para que serve cada ponto de entrada}
@@ -46,6 +48,8 @@ MCP & Agentes de IA editando e consultando por chamadas de ferramentas \\
 \end{tabular}
 \end{table}
 
+O aprendizado MIDI tem um único ponto de entrada, a GUI de desktop: os botões de aprender volume/panorama na caixa «Configurações $\to$ Entrada MIDI...»; TUI, CLI, MCP e atalhos de teclado não oferecem entrada de aprendizado nem de gestão de vínculos. Os vínculos vivem na chave \texttt{midi\_learn\_bindings} do \texttt{settings.json} local; a semântica está no capítulo 11.
+
 \section{CLI}
 
 \subsection{Leia a ajuda primeiro}
@@ -59,11 +63,14 @@ capítulo é um guia, não um substituto. Entradas comuns:
   \item[\texttt{--export-stems <dir>}] Exportar stems em paralelo com o mesmo backend da ferramenta MCP; \texttt{--stems-track-ids} (lista de ULID) limita a exportação às faixas listadas e \texttt{--render-threads} controla a concorrência.
   \item[\texttt{--export-lyrics <path.lrc>}] Exportar a Lyrics timeline como LRC (ver capítulo 8); uma linha de recibo \texttt{exported-lyrics:}.
   \item[\texttt{--apply-ops}] Confirmar um arquivo de operações de edição como um lote.
+  \item[\texttt{--import-musicxml <arquivo>}] Importar as notas de uma partitura MusicXML ou \texttt{.mxl} para o projeto (regras de destino: “Importação de MusicXML” no capítulo de exportação); como o \texttt{--import-midi}, só é aceito no caminho sem janela (no caminho com janela o interruptor é recusado como erro de uso); a importação roda e imprime o recibo \texttt{imported-musicxml:}, mas o resultado só é gravado junto com \texttt{--save-as} ou algum interruptor \texttt{--export-*}; caso contrário o processo termina e as mudanças são descartadas.
   \item[\texttt{--export-musicxml <arquivo>}] Exportar o projeto atual como texto MusicXML (ver «Exportação MusicXML» no capítulo de exportação); uma parte por faixa MIDI com notas, loops exportam só a primeira passagem, e um destino existente é recusado sem gravar um único byte.
-  \item[\texttt{--export-song-overview}] Exportar a visão geral da música inteira (ordem de colunas conforme a implementação: tensão, densidade de notas, bandas de frequência, com um resumo de anomalias); \texttt{--export-song-overview-html} exporta um relatório visual em HTML e \texttt{--overview-score-only} gera a visão geral somente da partitura.
+  \item[\texttt{--export-song-overview}] Exportar a visão geral da música inteira (ordem de colunas conforme a implementação: tensão, densidade de notas, bandas de frequência, com um resumo de anomalias); \texttt{--export-song-overview-html} exporta um relatório visual em HTML; \texttt{--overview-score-only} é um modificador dessas duas saídas: pula a renderização completa e analisa só a partitura.
   \item[\texttt{--print-shortcuts}] Imprimir a tabela de política de atalhos (o resultado avaliado da mesma tabela de política de atalhos da Ajuda $\to$ Atalhos da GUI).
   \item[\texttt{--headless}] Executar em uma máquina sem monitor.
 \end{description}
+
+Três fatos firmes sobre \texttt{--overview-score-only}: dar sozinho é erro de uso (precisa de \texttt{--export-song-overview} ou \texttt{--export-song-overview-html}; sozinho, o processo termina com erro de uso); no modo partitura o JSON ganha um campo \texttt{renderMode} (\texttt{score-only}) e o recibo escreve \texttt{render=score-only}; como nenhum áudio é analisado, os campos por compasso \texttt{lufs\_short}/\texttt{lufs\_momentary\_max}/\texttt{bands\_tilted\_db} não aparecem, mas o \texttt{dynamic\_range\_lu} do resumo permanece no JSON com o sentinela \texttt{0.0} — a linha de comando não remove campos de áudio; só o MCP \texttt{get\_song\_overview} no modo partitura realmente remove os campos derivados do áudio, por compasso e no resumo, escreve \texttt{audioUnavailable: true} e coloca um aviso destacado no topo do relatório HTML, mas o HTML exportado pela linha de comando não traz esse aviso; o \texttt{cacheHit} do recibo é \texttt{false} no processo de uma única saída e vira \texttt{true} na segunda de duas saídas que compartilham sessão numa mesma chamada (medido: JSON \texttt{false}, HTML \texttt{true}).
 
 \subsection{Idioma da interface: \texttt{--lang}, detecção na primeira execução e troca em tempo de execução}
 
@@ -71,7 +78,7 @@ capítulo é um guia, não um substituto. Entradas comuns:
 
 O idioma na inicialização é decidido em quatro níveis: \texttt{--lang} na linha de comando ＞ a escolha salva ＞ a detecção automática do idioma do sistema ＞ \texttt{zh-CN}. A detecção tem ordem própria: idioma de interface preferido do macOS ＞ locale do usuário do Windows ＞ \texttt{LC\_ALL} ＞ \texttt{LC\_MESSAGES} ＞ \texttt{LANG}, usando o primeiro valor não vazio e comparando apenas o segmento de idioma (\texttt{fr\_FR.UTF-8} e \texttt{pt-BR} são reconhecidos); o que não for reconhecido volta para \texttt{zh-CN}. O resultado da detecção só é gravado nas configurações quando não há \texttt{--lang} nem escolha salva; depois de gravado, as execuções seguintes usam o nível ``escolha salva'' e não detectam de novo.
 
-Trocar de idioma em execução não exige reiniciar: ao escolher outro idioma no menu de idiomas, a janela atual se reetiqueta no lugar — menus, painéis, barra de status e até o texto derivado recalculado por idioma, como o eixo vertical da pista de automação; a escolha é salva de forma assíncrona e reaproveitada na próxima execução. Esta versão não tem um ajuste separado de formato regional (datas, números, moeda); esses formatos seguem o idioma da interface e não têm interruptor próprio.
+Trocar de idioma em execução não exige reiniciar: ao escolher outro idioma no menu de idiomas, a janela atual se reetiqueta no lugar — menus, painéis, barra de status e até o texto derivado recalculado por idioma, como o eixo vertical da lane de automação; a escolha é salva de forma assíncrona e reaproveitada na próxima execução. Esta versão não tem um ajuste separado de formato regional (datas, números, moeda); esses formatos seguem o idioma da interface e não têm interruptor próprio.
 
 \subsection{Conheça os recursos condicionais}
 
@@ -87,9 +94,7 @@ ignorância silenciosa. Exportações experimentais como \texttt{--export-als} e
 faz parte da interface do produto; existe apenas como programa de exemplo —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (sete opções, seis códigos
 de saída, uma linha \texttt{BENCH} legível por máquina); suas ressalvas e linhas vermelhas estão no
-capítulo~\ref{ch:troubleshooting}. A compensação de latência de plugins expõe quatro leituras via MCP
-stage 29: \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+capítulo~\ref{ch:troubleshooting}. A compensação de latência de plugins expõe três leituras camelCase via MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, mais um marcador de origem \texttt{pdcSource}; a contagem interna de alinhamento do motor \texttt{pdc\_alignment\_frames} não entra no JSON do MCP.
 
 \subsection{Versão, licença e ``Sobre''}
 
@@ -166,7 +171,7 @@ Esta seção trata apenas das duas formas do MCP de domínio (\texttt{yeban-mcp}
 
 Sincronização e saída MIDI só podem ser operadas na GUI: o \texttt{setTransportConfig} do MCP aceita apenas \texttt{kind} mais o interruptor do metrônomo, compassos de contagem regressiva e quantização de lançamento; não tem campos de relógio (chaves desconhecidas são rejeitadas), e a saída MIDI e o host de relógio não estão na superfície MCP.
 
-A operação MCP \texttt{setTransportConfig} exige os três campos: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) e \texttt{launchQuantization}. Diferenças para a GUI: \texttt{countInBars} aceita 0--255 enquanto a GUI só alterna 0/1/2, o rótulo do menu continua ``2 compassos'' para valores acima de 2 enquanto a camada de transbordamento mostra o valor real; a operação não tem campo de volume e cada chamada redefine o volume do metrônomo para 100 e limpa punch, cycle e playhead.
+A operação MCP \texttt{setTransportConfig} exige os três campos: \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) e \texttt{launchQuantization}. Diferenças para a GUI: \texttt{countInBars} aceita 0--255 enquanto a GUI só alterna 0/1/2, o rótulo do menu continua ``2 compassos'' para valores acima de 2 enquanto a camada de transbordamento mostra o valor real; a operação não tem campo de volume e cada chamada preserva o volume atual do metrônomo, punch e playhead; só o intervalo de ciclo é limpo.
 \subsection{Códigos de erro do MCP}
 Quando uma chamada MCP falha, \texttt{result.error.code} é um dos 21 códigos abaixo (lista autorizada: \texttt{ErrorCode} em \texttt{crates/yeban-mcp/src/tools.rs}); leia primeiro a dica (hint) da resposta e depois siga a coluna da direita.
 \begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
@@ -242,6 +247,29 @@ A tabela abaixo é gerada por script a partir do registro \texttt{TOOLS} em \pat
 \texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
 \texttt{yeban\_unfreeze\_track} &  \\
 \end{longtable}
+
+\subsection{A entrada MCP da correção de altura (OTCP)}
+
+A correção de altura usa o serviço externo OpenTune e se divide em três ferramentas:
+\texttt{yeban\_correct\_pitch} envia (\texttt{crates/yeban-mcp/src/tools.rs:2664}), \texttt{yeban\_correct\_pitch\_job} consulta por
+\texttt{job\_id} e \texttt{yeban\_correct\_pitch\_notes} lê a tabela de notas detectada na última execução do
+clipe (somente leitura; sem tarefa informa \texttt{otcpNotesUnavailable} em vez de uma tabela vazia). O envio
+retorna \texttt{running} na hora e não bloqueia.
+
+Parâmetros obrigatórios: \texttt{trackId}, \texttt{clipId} (chave do pool de clipes), \texttt{keyRoot}
+(0--11, C=0; fora da faixa informa \texttt{INVALID\_PARAMETER\_RANGE}, \texttt{crates/yeban-otcp/src/pipeline.rs:43}) e \texttt{scale}.
+\texttt{scale} aceita apenas os oito nomes canônicos, cada um com seu conjunto de classes de altura
+(deslocamentos em semitons): major [0,2,4,5,7,9,11]; minor [0,2,3,5,7,8,10]; chromatic all 12; harmonicMinor [0,2,3,5,7,8,11]; dorian [0,2,3,5,7,9,10]; mixolydian [0,2,4,5,7,9,10]; pentatonicMajor [0,2,4,7,9]; pentatonicMinor [0,3,5,7,10] (lista em \texttt{crates/yeban-otcp/src/pipeline.rs:29}, conjuntos em \texttt{crates/yeban-otcp/src/pipeline.rs:60}). Só
+mono é aceito: um clipe estéreo informa \texttt{otcpStereoUnsupported}; um clipe já vinculado a um OpenTune
+externo informa \texttt{otcpDoubleCorrection}.
+
+\texttt{mode} tem três valores válidos, \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly}
+(\texttt{crates/yeban-mcp/src/domain/otcp.rs:628}), mas a v1 executa apenas \texttt{snapNotes}: os outros dois são recusados com
+\texttt{INVALID\_PARAMETER\_RANGE}, sem rebaixamento silencioso. Opcionais: \texttt{tuningHz} (referência A4,
+440 por padrão), \texttt{autoMerge} (false por padrão, só proposta; true mescla na hora),
+\texttt{predictOnly} (roda o processo mas devolve apenas as notas previstas, sem entregar --- diferente de
+\texttt{dryRun}, que só valida parâmetros) e \texttt{noteOps} (lista de operações de notas repassada ao
+OpenTune como está). Uma falha informa \texttt{RENDER\_FAILED} e deixa o clipe de origem intacto.
 
 \section{Mapeamento de tópicos de ajuda}
 

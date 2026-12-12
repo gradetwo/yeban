@@ -118,46 +118,12 @@ Les marques C/S/E indiquent simplement le niveau 0/1/2; elles ne sont pas le mod
 
 L'intensité ne change pas les niveaux, seulement la vitesse : le facteur est $0.55 + 0.45 \times \text{intensité}/100$. L'intensité 100 correspond à la vitesse initiale du préréglage; l'intensité 0 le compresse à 55%. Le swing est en pour mille : 500 est droit, et des valeurs plus grandes retardent davantage chaque pas de seizième impair. L'interface accepte 500–700 ; le noyau de génération accepte lui-même 500–1000. Le ratchet divise un pas en jusqu'à 8 sous-attaques, la vélocité des sous-attaques étant mise à l'échelle par $0.85 + 0.15 \times k/n$ ; ce n'est pas « redéclencher le même pas », mais plusieurs attaques dans un même pas.
 
-Remplir n'entre en vigueur que lorsque « le remplissage demandé, le préréglage a rempli et les barres totales $\geq$ 2 » : la dernière barre est remplacée entièrement par la table de remplissage, et les voies absentes du remplissage du reste de la barre. Les voies mélodiques peuvent porter un quatrième élément optionnel, pitch, mais seulement pour les voies cowbell et 808 ; la génération l'écrit comme une courbe de pitch-bend constante, pas une transposition par sous-attaque.
-
 Les notes fantômes n'apparaissent qu'à une complexité $\geq$ 67 : un pas de caisse claire vide (touche 38) dont un pas voisin porte un coup principal est rempli avec une probabilité de $(\text{complexité}-66)\%$ (1\% à la complexité 67, 34\% à 100), à une vélocité de base de 24--39 ; les mesures de fill ne reçoivent pas de fantômes. Les couches se déclenchent par fenêtre de vélocité : une couche ne sonne que si la vélocité écrite tombe dans sa fenêtre \texttt{vel\_min}--\texttt{vel\_max}, avec un niveau \texttt{level\_db} de $-48$..$12$ dB. Les durées des notes générées dépendent de la touche : pièces courtes 120 ticks, charleston ouvert (46) 480 ticks, crash (49) 960 ticks.
 
-Remplir n'entre en vigueur que lorsque « le remplissage demandé, le préréglage a rempli et les barres totales $\geq$ 2 » : la dernière barre est remplacée entièrement par la table de remplissage, et les voies absentes du remplissage du reste de la barre. Les voies mélodiques peuvent porter un quatrième élément optionnel, pitch, mais seulement pour les berlines et 808 voies; génération l'écrit comme une courbe de pente constante, pas une transposition par sous-hit.
+Le fill ne prend effet que lorsque « fill demandé, préréglage doté d'un fill et nombre total de mesures $\geq$ 2 » : la dernière mesure est entièrement remplacée par la table des voies de fill, et les voies absentes du fill se taisent dans cette mesure. Les voies mélodiques peuvent porter un quatrième élément optionnel, la hauteur, mais seulement pour les voies cowbell et 808 ; la génération l'écrit comme une courbe de pitch-bend constante, pas comme une transposition par sous-coup.
 
 Le déterminisme est un contrat dur : même style, mêmes paramètres, même graine $\Rightarrow$ octet-identique clip. La seule source aléatoire est la décision de la note fantôme, un pur haschisch de graine, clé GM, et étape globale; il ne lit pas d'horloge et aucun état global.
 
-Préréglages
-
-Il y a 26 préréglages de style d'usine compilés dans le programme et listés par l'interface utilisateur dans l'ordre fixe; il n'y a pas de "fichier de style d'importation" ou "save custom style". Un style n'est pas une « boucle » ; c'est une recette contenant des voies de tambour, des niveaux, des cliquets, des couches, des chaînes de remplissage, des effets et des bus.
-
-Lors de la génération d'une nouvelle piste de tambour, Yeban fait ce qui suit :
-
-\begin{enumerate}
-\item Créez une piste nommée «<préset>Drums» à −6 dB, acheminée vers le bus principal. Si le préréglage a un bus à tambour, créez d'abord un bus à tambour \texttt{AuxReturn} avec compression de colle et Soft Clipper; la piste de tambour alimente le bus, et le bus alimente le maître.
-\item Si la piste cible n'a pas encore de source, installez le kit par défaut par famille : acoustique lie la base de Virtuosité SFZ ; électronique insère une batterie de synth. Une source existante est laissée seule; le kit de l'utilisateur gagne.
-\item Ajouter la couche \texttt{fx} du préréglage : la bande de canal et la réverbération sont la base ; certains styles portent également du ruban adhésif, du retard, du façonnage transitoire, du broyage par bits ou du bruit. Ne pas reproduire un effet non détourné existant de la même famille; effets utilisateur gagne.
-\item Écrire le \texttt{lane\_chains} du préréglage; les chaînes de voies utilisateur existantes ne sont pas écrasées.
-\item Écrivez le \texttt{automation} du préréglage; une voie utilisateur existante pour la même cible est ignorée.
-\item Ajouter un clip MIDI et placer : à partir de la case 0, longueur = barres × tiques par barre.
-\end{enumerate}
-
-La génération GUI/TUI crée toujours une nouvelle piste de batterie (BPM du projet conservé, aucun SetTempo dans le lot) ; « la piste MIDI sélectionnée reçoit le résultat » est obsolète — seul MCP avec un trackId explicite cible une piste MIDI existante.
-
-\begin{center}
-\begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]
-  \node[draw, rounded corners, minimum width=19mm, minimum height=7mm] (style) {style preset};
-  \node[draw, rounded corners, right=of style, minimum width=18mm, minimum height=7mm, align=center] (gen) {generator\\3 knobs + seed};
-  \node[draw, rounded corners, right=of gen, minimum width=17mm, minimum height=7mm] (clip) {MIDI clip};
-  \node[draw, rounded corners, below=of clip, minimum width=17mm, minimum height=7mm] (kit) {drum kit};
-  \node[draw, rounded corners, left=of kit, minimum width=18mm, minimum height=7mm, align=center] (fx) {strip/reverb\\optional FX};
-  \node[draw, rounded corners, left=of fx, minimum width=16mm, minimum height=7mm, align=center] (bus) {drum bus\\glue/clipper};
-  \draw[->] (style) -- (gen);
-  \draw[->] (gen) -- (clip);
-  \draw[->] (gen) -- (kit);
-  \draw[->] (kit) -- (fx);
-  \draw[->] (fx) -- (bus);
-\end{tikzpicture}
-\end{center}
 \section{Préréglages de batterie et résultat de la génération}
 
 Vingt-six styles d'usine sont compilés dans le programme et listés par l'interface dans un
@@ -238,8 +204,6 @@ L'entrée est Édition $\to$ Grille de pas batterie (Pattern)... . Elle édite u
 \begin{itemize}
   \item \textbf{Une ligne = une voie de batterie (une touche GM).} Chaque ligne à gauche de la grille correspond à une voie de la phrase d'usine ; le libellé de la ligne est le nom du timbre de cette touche GM.
   \item \textbf{Une page = une mesure $\times$ 16 pas de seizième.} Chaque page comporte exactement 16 cases (\texttt{GRID\_STEPS\_PER\_BAR = 16}) ; un pas vaut 240 ticks (960 PPQ, 4/4). Le titre « mesure N / M » de la boîte de dialogue est la lecture de page.
-  \item \textbf{La longueur du motif 1--16 ne change que la fenêtre de placement/lecture.} La raccourcir ne supprime pas les notes du pool de clips ; la rallonger restitue les pas rognés.
-
   \item \textbf{La longueur du motif 1..=16 ne change que la fenêtre de placement/lecture.} La raccourcir ne supprime pas les notes du pool de clips ; la rallonger restitue les pas rognés.
   \item \textbf{Sémantique d'une case.} Activer une case crée une nouvelle note de vélocité 100 et de durée 240 ticks ; cela ne restaure pas une vélocité de préréglage. La désactiver supprime toutes les notes de même touche commençant dans la fenêtre de la case : sous-coups de ratchet, notes fantômes et notes décalées par le swing disparaissent avec elle. Les lignes ne contiennent que les pistes du préréglage ; les notes sur des touches hors piste sont invisibles et non éditables dans la grille, et ne se modifient que dans le piano roll.
 \end{itemize}
@@ -248,6 +212,9 @@ L'entrée est Édition $\to$ Grille de pas batterie (Pattern)... . Elle édite u
 
 \paragraph{Probabilité de déclenchement, paramètres MCP et subdivision par note}
 Les notes portent une probabilité de déclenchement \texttt{probability} (0--1) : sans valeur (None) elles se déclenchent toujours, 0 jamais, et les valeurs intermédiaires sont décidées par un hachage déterministe de la graine du projet \texttt{project.rng\_seed} et de l'identité de la note, donc chaque lecture/export du même projet donne le même résultat reproductible. L'interface n'a aucun contrôle de probabilité ; elle ne se règle que via MCP lors de l'écriture des notes. La surface de paramètres de MCP \texttt{yeban\_generate\_drum\_pattern} : \texttt{style} est requis (26 identifiants de styles intégrés) ; \texttt{loop} choisit l'un des huit rôles de phrase (intro / main\_a / main\_b / sparse / busy / breakdown / drop / fill\_phrase, défaut main\_a) ; \texttt{complexity} 0--100 (défaut 50), \texttt{intensity} 0--100 (défaut 80), \texttt{swingPermille} 500--1000 (défaut : valeur fixe du style), \texttt{bars} 1--16 (défaut 4), \texttt{fill} activé par défaut, \texttt{startTick} défaut 0, \texttt{trackId} crée par défaut une nouvelle piste de batterie et \texttt{autoMerge} ne crée par défaut qu'une proposition. La graine par défaut a deux sources différentes : laissée vide, la boîte de dialogue utilise la graine du projet, tandis qu'un \texttt{seed} MCP omis vaut 0. La grille de pas ne peut qu'activer et désactiver des cellules ; elle ne peut changer ni vélocité, ni ratchet, ni tier. Le \texttt{ratchet} par note va de 1..=16 (sans valeur, équivaut à 1) et n'est pas le même champ que le ratchet de préréglage des cellules, plafonné à 8 ; \texttt{microTimingTicks} va de $\pm$240 ticks (sans valeur, équivaut à 0).
+
+\paragraph{Échelle de swing, conversion avec la quantification et limite de la grille}
+Le swing de batterie est \textbf{intégré aux ticks de début des notes générées} : à $P$ pour mille, le coup d'un pas impair commence $\lfloor480\times P/1000\rfloor-240$ ticks après le début de la case (0 à $P=500$, 96 à 700, 239 à 999, 240 à 1000). La grille de pas projette une note sur une case en arrondissant par défaut son tick de début réel dans la mesure (décalage divisé par 240, arrondi par défaut) ; dans la plage 701--999‰, accessible uniquement via MCP, le coup d'un pas impair s'affiche donc encore dans sa propre case. Ce n'est qu'à exactement 1000‰ qu'il tombe sur le début du pas pair suivant et s'affiche et se commute comme cette case suivante --- la limite de décalage d'une case de cette plage. Désactiver cette case suivante le supprime ; réactiver le pas impair d'origine crée alors un coup direct séparé, sans swing, exactement au début de la case (vélocité 100, durée 240 ticks). Les sous-coups de ratchet s'étalent plus tard dans le pas et peuvent franchir la fenêtre de la case suivante dès des swings plus faibles ; désactiver une case supprime toutes les notes de même touche qui commencent dans cette fenêtre. Le swing de quantification n'est pas la même échelle que le swing de batterie : quantification 0\,\% (droit) correspond à batterie 500‰ ; converti par quantité de décalage à largeur de case égale, quantification 50\,\% vaut environ batterie 625‰, 80\,\% environ 700‰ et 100\,\% environ 750‰. Le swing de batterie de 751--1000‰ dépasse le décalage maximal de quantification, et le swing de batterie de la boîte de dialogue s'arrête à 700‰ ; ne copiez pas les chiffres d'une échelle à l'autre.
 
 \section{Ce que Yeban n'a pas}
 

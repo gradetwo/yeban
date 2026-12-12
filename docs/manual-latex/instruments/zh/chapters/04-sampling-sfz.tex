@@ -22,16 +22,16 @@ SFZ 是一个文本定义文件。它不内含 PCM，也不把整份音库塞进
 \hline
 入口 & 实际动作 & 是否绑定当前轨 \\
 \hline
-设备机架的“+ 加载 SFZ” / 左栏采样库条目 & 打开音源管理，选中条目后载入当前轨 & 是，写轨道采样器 \\
-顶部模块条的“装载 SFZ” & 选一份 SFZ 作为导出/试听的音源，报告区域数与探测读数 & 否，不改轨道绑定 \\
-文件菜单的“装载 SFZ 音色库...” & 与模块条同一条模块动作 & 否，当前实现不写轨道绑定 \\
+设备机架空态的“+ 加载 SFZ” & 与顶部同一条旁路动作：装载缺省 SFZ 到内存槽供试听/导出，报告区域数与探测读数；缺省文件不存在时打开音源管理 & 否，不绑当前轨 \\
+左栏浏览器条目点击 & 条目名先写进左栏搜索框，再按名字关键字猜测：eq/均衡→EQ、reverb/verb/混响→混响、delay/延迟→延迟、bass/808→低音合成、synth/wavetable/granulator→合成器、以 .sfz 结尾→按该路径绑采样器；未命中任何关键字则静默无动作（搜索框已被改写） & 命中才写当前轨，未命中不写 \\
+顶部模块条的“装载 SFZ” / 文件菜单的“装载 SFZ 音色库...” & 同一条模块旁路动作：选一份 SFZ 作为导出/试听音源放进内存槽，报告区域数与探测读数；缺省文件不存在时打开音源管理 & 否，不改轨道绑定 \\
 \hline
 \end{tabular}
 \caption{三个 SFZ 入口的实际落点}
 \label{tab:sfz-entry}
 \end{table}
 
-想把音色真正装到某条轨上，用设备机架的空态按钮或左栏采样库条目：选中条目并载入当前轨，工程会提交一次 \texttt{SetTrackSampler}。顶部“装载 SFZ”是“整份工程试听/导出用这份音源”的旁路，它把乐器放进内存槽供下一次导出使用；它不会替当前轨换音源。若缺省路径没有文件，它会直接打开音源管理，而不是报一个术语错误。
+想把音色明确绑到某条轨上，用音源管理里已安装/可下载行的“用到当前轨”，或混音台通道条的 SFZ 路径框 SET；工程会提交一次 \texttt{SetTrackSampler}。设备机架空态的“+ 加载 SFZ”与顶部“装载 SFZ”是同一条旁路：它把乐器放进内存槽供下一次试听/导出使用，不会替当前轨换音源。左栏条目点击也不是“选中即载入”：它先把条目名写进搜索框，再靠名字关键字猜测要装什么，未命中就静默无动作。若缺省路径没有文件，旁路动作会直接打开音源管理，而不是报一个术语错误。
 
 \section{音区、根音与力度层}
 
@@ -67,6 +67,8 @@ SFZ 的每个区域至少回答四件事：覆盖哪些键（\texttt{lokey}/\tex
 
 力度响应由 \texttt{amp\_veltrack}（默认 100\%，范围 $-100$–$100$）和可选的 \texttt{amp\_velcurve\_N} 点表决定；键位响度由 \texttt{amp\_keytrack}（默认 0 dB/键，范围 $-96$–$12$）决定。多数音库不需要改这两项；若同一力度层整体过响或过轻，先查库本身的设置，再考虑在夜半侧改。
 
+\paragraph{\texttt{amp\_veltrack} / \texttt{amp\_velcurve\_N} 律} 没有显式曲线时，增益 $=(v/127)^{2\times\texttt{amp\_veltrack}/100}$：缺省 100 给出平方响应，0 使响度与力度无关（增益 1，但力度 0 仍静音），负值反转响应；超出 $-100$--$100$ 是加载错误。\texttt{amp\_velcurve\_N} 点（$N$ = 0--127，值 0--1；越界点是加载错误）之间线性插值，缺失端点补为 $(0,0)$ 和 $(127,1)$，点可在 global、master、group 或 region 作用域设置，同一标号内层作用域胜出。只要存在任一曲线点，曲线就完全取代 \texttt{amp\_veltrack}——两者不相乘。
+
 \subsection{映射缺省、轮替、交叉淡化与奏法切换}
 
 \begin{itemize}
@@ -80,6 +82,8 @@ SFZ 的每个区域至少回答四件事：覆盖哪些键（\texttt{lokey}/\tex
 \subsection{触发与循环模式}
 \label{sec:sfz-trigger-loop}
 \texttt{loop\_mode} 决定采样如何持续：\texttt{no\_loop}（缺省）播到结尾或 note-off，\texttt{one\_shot} 播到结尾并忽略 note-off，\texttt{loop\_continuous} 连 release 阶段一起循环，\texttt{loop\_sustain} 只在音符或踏板按住时循环。
+
+循环点语义：\texttt{loop\_start}／\texttt{loop\_end} 是源采样内的采样点（帧），缺省均为 0，窗口为半开区间 $[\texttt{loop\_start}, \texttt{loop\_end})$——含起点、不含终点。只有 \texttt{loop\_continuous}／\texttt{loop\_sustain} 才循环。\texttt{loop\_end} 为 0 时，若采样文件内嵌了循环点就用内嵌点，否则窗口从 \texttt{loop\_start} 延伸到实际播放区间的末尾，所以只写 \texttt{loop\_mode}=\texttt{loop\_continuous} 是整段循环，并非不循环。显式写出的 \texttt{loop\_end} 若不大于 \texttt{loop\_start}，则不成窗口、不循环；\texttt{loop\_end} 超出播放区间时夹到区间末尾。\texttt{loop\_count}（缺省 0）限制回绕次数：0 为无限回绕，正数最多回绕该次数、之后越过窗口终点继续播。\texttt{loop\_crossfade}（缺省 0，单位秒）在该时长内对循环接缝做交叉淡化，长度夹到窗口长度以内；0 为硬切。这两个 opcode 不只是被解析，播放时确实生效。覆盖规则：\texttt{trigger=release} 或 \texttt{trigger=release\_key} 的区域、以及 \texttt{count} 大于 0 的区域，无论 \texttt{loop\_mode} 写什么，生效模式都强制为 \texttt{one\_shot}，因此不循环。
 
 \subsection{MPC：采样不是音色包}
 
@@ -146,7 +150,7 @@ Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度�
 
 \section{声库管理}
 
-夜半的采样库根目录由程序统一管理，不在工程目录里。设备机架的采样库按钮在未安装时显示“下载采样库”；已安装时同一按钮变成“校验采样库”。下载只在用户点击时发生，不会在后台偷偷拉取。
+夜半的采样库根目录由程序统一管理，不在工程目录里。设备机架的采样库按钮只在可装乐器列表为空时出现：未安装时显示“下载采样库”；已有安装戳但列表仍空时显示“校验采样库”（点击重跑下载与逐字节校验）；列表非空（正常已安装）时该按钮整体隐藏，包级校验与补装在音源管理里做。设备堆叠页的同名按钮不带这道可见门、常驻显示，标签同样按是否已安装切换。下载只在用户点击时发生，不会在后台偷偷拉取。
 
 音源包安装前会校验 SHA-256 与体积；校验不过不会落盘，也不会留下半个目录。删除某个库时，程序会列出仍绑定在该库上的轨道名，提醒这些轨会失去音源；删除是显式动作，不是“清理缓存”。工程里库内路径会存成相对库根的 \texttt{assets/samples/...} 形式，换机器后只要库根还在同一位置就能找回；库外绝对路径不迁移，换机器就可能断。
 
@@ -158,7 +162,7 @@ Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度�
 
 \paragraph{缺音源救援面板} 打开工程时若有缺口，救援面板会自动弹出；“忽略，不再提醒”按工程持久化，同一个工程下次打开不再自动弹。面板给六个入口：下载原音源、换同类候选、选择本地 SFZ、重试扫描、复制原因、去音源管理。同类候选是按轨名与路径里的关键词猜 Kind 后给出的，猜错就会换到不对的音源——换之前先看候选名。
 
-\paragraph{下载体积与安装判定} 未安装时提示逐字写“采样库未安装，点此下载（9.4 GiB）”。已安装的判定是有安装戳 \texttt{.yeban-samples-installed.json}，或清单过滤结果非空。设备架同一个位置在未安装时是“下载采样库”、已安装后变成“校验采样库”，两个动作同位切换，不会同时出现。清单文件在运行中替换同样要重启才生效。
+\paragraph{下载体积与安装判定} 未安装时提示逐字写“采样库未安装，点此下载（9.4 GiB）”。已安装的判定是有安装戳 \texttt{.yeban-samples-installed.json}，或清单过滤结果非空。设备机架该按钮只在可装乐器列表为空时出现（未安装标“下载采样库”，已有安装戳但列表仍空标“校验采样库”）；列表非空时整体隐藏，校验与补装去音源管理。设备堆叠页的同名按钮常驻显示，标签同样按是否已安装切换。清单文件在运行中替换同样要重启才生效。
 
 \screenshot{sfz-load-report}{装载回执展开，能看到 regions 数量、样本来源与 probe 的帧数/能量；若失败则能看到 missing 或 include 列表。}
 
@@ -202,7 +206,7 @@ baseKey=... droppedLeadingFrames=...}。
 \subsection{批量采样编辑（CLI）}
 \label{sec:sfz-batch-sample-edit}
 
-采样还有一条不打开窗口的批处理出口：\texttt{yeban-app --edit-samples <input>} 配 \texttt{--sample-edit-out <dir>}。输入给一个采样目录（递归取 \texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg}），或给一份 \texttt{.sfz}（按 region 的 \texttt{sample} 与 \texttt{pitch\_keycenter} 定目标音高）。每件采样先测基频并校正到 $\pm 0.5$ cent，再用 $>2.2$ kHz 的分量合成 mf／f 两个伪造力度层，最后统一归一到目标 RMS：缺省 $-18$ dBFS，用 \texttt{--sample-edit-rms} 改（域 $-60$…$0$）；层选择用 \texttt{--sample-edit-layers}（\texttt{none}／\texttt{mf}／\texttt{f}／\texttt{mf,f}，缺省 \texttt{mf,f}）。产物都落在 \texttt{--sample-edit-out} 目录：\texttt{<stem>\_tuned.wav}、\texttt{<stem>\_mf.wav}、\texttt{<stem>\_f.wav}；输入是 \texttt{.sfz} 时另出 \texttt{<stem>\_edited.sfz}。\texttt{--sample-edit-out} 必填，不给就是用法错误。只想看测算结果加 \texttt{--sample-edit-report-only}（只写报告、不写音频），跳过音准校正加 \texttt{--sample-edit-no-tune}。测不到基频、或偏离超过一个八度的采样会跳过并记进报告，不会中止整批。
+采样还有一条不打开窗口的批处理出口：\texttt{yeban-app --edit-samples <input>} 配 \texttt{--sample-edit-out <dir>}。输入给一个采样目录（递归取 \texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg}），或给一份 \texttt{.sfz}（按 region 的 \texttt{sample} 与 \texttt{pitch\_keycenter} 定目标音高）。每件采样先测基频并校正到 $\pm 0.5$ cent，再用 $>2.2$ kHz 的分量合成 mf／f 两个伪造力度层，最后统一归一到目标 RMS：缺省 $-18$ dBFS，用 \texttt{--sample-edit-rms} 改（域 $-60$…$0$）；层选择用 \texttt{--sample-edit-layers}（\texttt{none}／\texttt{mf}／\texttt{f}／\texttt{mf,f}，缺省 \texttt{mf,f}）。产物都落在 \texttt{--sample-edit-out} 目录：\texttt{<stem>\_tuned.wav}、\texttt{<stem>\_mf.wav}、\texttt{<stem>\_f.wav}；输入是 \texttt{.sfz} 时另出 \texttt{<stem>\_edited.sfz}。\texttt{--sample-edit-out} 必填，不给就是用法错误。只想看测算结果加 \texttt{--sample-edit-report-only}（只写报告、不写音频），跳过音准校正加 \texttt{--sample-edit-no-tune}。测不到基频、或偏离超过一个八度的采样会跳过并记进报告，不会中止整批。注意重写出的 \texttt{<stem>\_edited.sfz} 会保留循环区域的 \texttt{loop\_mode}／\texttt{loop\_start}／\texttt{loop\_end}，但丢弃 \texttt{loop\_count} 与 \texttt{loop\_crossfade}；原文件依赖这两项时需手工补回。
 
 \section{常见问题排查}
 
@@ -212,7 +216,7 @@ baseKey=... droppedLeadingFrames=...}。
   \item \textbf{整体低/高一个八度}：查 \texttt{pitch\_keycenter} 与音库记法；同时用该轨通道条的「八度覆盖」六档（自动／$-2$／$-1$／$0$／$+1$／$+2$）先对齐听感，它可撤销、不回写音库，回执提示可作参考。
   \item \textbf{力度变化很怪}：查 \texttt{amp\_veltrack} 与 \texttt{amp\_velcurve\_N}；不是所有库都按 0–127 线性。
   \item \textbf{换电脑后无声}：查库根是否移动、工程里存的是相对路径还是库外绝对路径。
-  \item \textbf{装了采样库但列表空}：先点“校验采样库”，看库根是否可写、包是否完整；不要把空列表当成“没有音源”。
+  \item \textbf{装了采样库但列表空}：不要指望点“校验采样库”——列表非空时设备机架该按钮已隐藏，列表为空且有安装戳时它才以“校验采样库”出现。去音源管理看已安装区扫描结果与可下载区，确认库根可写、包完整，必要时在那里补装；不要把空列表当成“没有音源”。
   \item \textbf{带奏法切换的库只有一种奏法或干脆无声}：keyswitch 运行时切换尚未接线，按切换键无效，只有 \texttt{sw\_default} 对应的默认奏法能响；释放采样（\texttt{trigger=release}/\texttt{release\_key}）要松键才响，按下时没声音是正常口径。
 \end{enumerate}
 
@@ -248,7 +252,7 @@ SFZ 是什么，不是什么 & \texttt{sfz-what-it-is} \\
 
 \section{夜半已实现的 region opcode 与文件级设置}
 
-下表只列夜半实现实际读取的 region opcode（括号内为别名拼法）；规范中有、实现未读取的 opcode 不在表内，写了也不会生效。完整规范语义见 sfzformat.com，夜半是否实现以本表为准。
+下表只列夜半实现实际读取的 region opcode（括号内为别名拼法）；规范中有、实现未读取的 opcode 不在表内，写了也不会生效。完整规范语义见 sfzformat.com，夜半是否实现以本表为准。其中 \texttt{loop\_count}／\texttt{loop\_crossfade} 不只是被解析，播放时确实生效，语义见触发与循环模式一节。
 
 \begin{table}[htbp]
 \centering
@@ -271,6 +275,14 @@ SFZ 是什么，不是什么 & \texttt{sfz-what-it-is} \\
 
 文件级 \texttt{<control>} 段支持四项：\texttt{default\_path} 给出样本相对路径的解析基准；\texttt{octave\_offset} 以八度为单位整体移位，限幅 $\pm 10$ 八度；\texttt{note\_offset} 以半音为单位移位，生效的 region 数见装载回执；\texttt{set\_ccN} 给出乐器级 CC 初值（如 \texttt{set\_cc7}）。
 
+\subsection{层级作用域、采样区间与门控}
+
+段头分五层：\texttt{<control>} 是文件级设置，\texttt{default\_path} 拼在相对 \texttt{sample} 路径之前（\texttt{sample} 以 \texttt{/} 开头时不拼）；\texttt{<global>} 对全部 region 生效，\texttt{<master>} 是中间层，\texttt{<group>} 对组内 region 生效，\texttt{<region>} 是单个可播放区域。普通 opcode 按 region、group、master、global 的次序取值，内层胜出；写新的 \texttt{<global>} 会清空 master 与 group，写新的 \texttt{<master>} 会清空 group。层级增益只认各自段：\texttt{<global>} 的 \texttt{global\_volume}、\texttt{<master>} 的 \texttt{master\_volume}、\texttt{<group>} 的 \texttt{group\_volume}，缺省均为 0 dB，合法域 $-144$--$6$ dB（越界是加载错误），三者换算成线性乘子相乘，再与 region 的 \texttt{volume} 一起决定响度。
+
+采样区间：\texttt{offset}（缺省 0）是起始采样点，\texttt{end} 是含终点的最后采样点，未写则播到文件末尾，\texttt{end=-1} 的区域静音不发声，\texttt{end} 不大于 \texttt{offset} 也不成区间。\texttt{direction} 缺省 \texttt{forward}，写 \texttt{reverse} 则从区间末尾倒播回起点。\texttt{count} 是整段重复次数：未写或写 0 都不重复，正数整段播该次数。循环四值 \texttt{no\_loop}、\texttt{one\_shot}、\texttt{loop\_continuous}、\texttt{loop\_sustain} 与 \texttt{loop\_start}、\texttt{loop\_end}、\texttt{loop\_count}、\texttt{loop\_crossfade} 的语义见触发与循环模式一节；其中 \texttt{loop\_end} 为 0 时回退到采样文件内嵌的 \texttt{smpl} 循环点（无内嵌点则延伸到播放区间末尾），\texttt{trigger=release}、\texttt{trigger=release\_key} 或 \texttt{count} 为正数的区域生效模式强制 \texttt{one\_shot}、不循环。
+
+CC 门分两种：\texttt{loccN}/\texttt{hiccN} 是状态门，CC $N$ 的当前值须落在闭区间内（缺省下界 0、上界 127）区域才可触发；\texttt{on\_loccN}/\texttt{on\_hiccN}（别名 \texttt{start\_loccN}/\texttt{start\_hiccN}）是触发门，CC 值从区间外跨入区间内时触发区域。关音方式由 \texttt{off\_mode} 决定：\texttt{fast}（缺省）立即切断，\texttt{normal} 进入 release 阶段按包络结束，\texttt{time} 在 \texttt{off\_time} 秒（缺省 0.006）内淡出；淡出曲线 \texttt{off\_curve} 只认 $-2$、$-1$、$0$、$1$、$2$、$10$（缺省 10），\texttt{off\_shape} 是曲线系数（缺省 $-10.3616$）。\texttt{note\_selfmask} 缺省 \texttt{on}：同音高声部超限时只有力度不高于新音的旧声部可被结束，写 \texttt{off} 则任何旧声部都可被结束。滤波力度跟踪 \texttt{fil\_veltrack} 与第二级 \texttt{fil2\_veltrack} 缺省均为 0 音分，合法域 $-9600$--$9600$ 音分；弯音范围 \texttt{bend\_up}、\texttt{bend\_down} 缺省 $+200$、$-200$ 音分，合法域 $\pm 9600$ 音分。\texttt{delay} 是起播延迟（秒，缺省 0，合法域 0--100）；\texttt{rt\_decay} 是释放采样的按住时长衰减（dB/秒，缺省 0，合法域 0--200），按住越久释放声越轻。\texttt{sample} 还可写内建波形伪样本 \texttt{*sine}、\texttt{*saw}、\texttt{*square}、\texttt{*triangle}（别名 \texttt{*tri}）、\texttt{*noise}，不读文件直接合成。文件级宏 \texttt{\#define \$NAME value} 定义后可在后续文本以 \texttt{\$NAME} 引用，未定义的变量原样保留并告警。通道限制 \texttt{lochan}/\texttt{hichan}（缺省 1/16）目前只有通道 1 生效：引擎查询恒为通道 1，不含通道 1 的区域静默不发声，也不会报错。
+
 \section*{延伸阅读}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://sfzformat.com/opcodes/}——SFZ opcode 参考：逐项核对 region、sample、pitch、velocity 等字段的真实语义。
@@ -278,3 +290,5 @@ SFZ 是什么，不是什么 & \texttt{sfz-what-it-is} \\
 \end{itemize}
 
 弯音与触后的事实：内部合成器的弯音固定 ±2 半音（±200 音分）线性；SFZ 的 \texttt{bend\_up}／\texttt{bend\_down} 缺省 +200／−200 音分，取值域 ±9600 音分；MPE 下通道 0 为 ±2 半音、其余通道 ±48 半音；非 MPE 路径把 14 位弯音截断为 7 位，细弯有台阶。通道压力只进 MPE pressure 并覆写 CC11 状态；复音触后实时忽略、导入丢弃；SFZ 的 \texttt{depthchanaft}／\texttt{depthpolyaft} 只解析、不消费。延音阈值 $\ge 64$（半踩不生效），CC74 为 MPE slide。
+
+采样器调制口径：\texttt{<curve>} 头以 \texttt{curve\_index}（0--254，其中 0--6 为内建、不可覆写）加 \texttt{vNNN} 点表（横坐标 0--127）定义自定义曲线，调制项用 \texttt{\_curveccN} 引用曲线下标（缺省 0，即线性 0 到 1）；内建曲线只有 0--3 有公式（线性、双极、反相、双极反相），引用 4--6 静默不调制；曲线烘焙至多 8 个显式点，超过 8 点整条曲线不生效；只有 \texttt{\_curveccN} 而无对应 delta 的调制项被静默丢弃。\texttt{varNN} 变量只接三个目标（\texttt{cutoff}/\texttt{pitch} 音分、\texttt{volume} dB），来源按 \texttt{varNN\_mod} 的 \texttt{add}（缺省）相加或 \texttt{mult} 相乘合成；三段 EQ 的 \texttt{eqN\_freq\_onccN}/\texttt{eqN\_bw\_onccN}/\texttt{eqN\_gain\_onccN}、起播延迟的 \texttt{delay\_ccN}/\texttt{delay\_onccN}（CC 号上限 127，超限不识别）与 \texttt{<control>} 的 \texttt{set\_ccN} 加载初值（取值 0--127）均已接线。可分配 \texttt{lfoN} 有八种波形（编号 0--7，缺省 1 正弦）与 \texttt{lfoN\_stepX} 电平表（百分比 -100--100），目标只有 \texttt{pitch}/\texttt{cutoff}/\texttt{resonance}/\texttt{volume} 四个。\texttt{ampeg\_vel2<param>} 是力度调制（量域 -100--100，按力度/127 缩放叠加）。每区域调制项上限 21 项，超过响亮报错；写法不对称：\texttt{ampeg\_<param>} 只认 \texttt{ccN}/\texttt{\_onccN}/\texttt{\_curveccN}、不认 \texttt{\_ccN}，其余目标四种写法都认。

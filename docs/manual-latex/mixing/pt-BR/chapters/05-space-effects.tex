@@ -3,17 +3,7 @@
 
 \classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》 / The Book of Rites, "Yue Ji" (Record of Music)}{Tradução: A música é a harmonia do céu e da terra; o ritual é a ordem do céu e da terra. Nota: o reverb e o delay colocam um som em um espaço e dão ordem a esse espaço.}
 
-Um efeito de espaço responde ``em que sala está este som'': o reverb\index{reverb}
-adiciona uma cauda de sala, plate, hall ou spring; o delay\index{delay} adiciona ecos
-contáveis. Ambos podem viver dentro da cadeia de inserts de uma faixa ou
-como um espaço compartilhado de send e retorno auxiliar\index{retorno auxiliar (send/return)}. Hoje o Yeban oferece instalações de um clique para o reverb Freeverb e
-para o delay ping-pong (``instalar delay'' na faixa atual); o reverb por
-convolução tem um contrato de parâmetros completo, mas nenhum botão
-manual de instalação na interface. Este capítulo escreve ``princípio +
-
-como um espaço compartilhado de send e retorno auxiliar\index{retorno auxiliar (send/return)}. O reverb Freeverb e o delay ping-pong instalam de um clique: o rack de dispositivos tem um botão "instalar delay" e o menu um item correspondente, e um delay instalado de um clique recebe \texttt{delay\_mix} 0.3, audível de imediato. O reverb por convolução não tem botão de instalação; usa-se o comando \texttt{fx:convolution} (alias \texttt{fx:conv}) ou a escrita por projeto/MCP. Este capítulo escreve ``princípio +
-estado atual'' e não transforma parâmetros de contrato em botões que não
-existem.
+Um efeito de espaço responde ``em que sala está este som'': o reverb\index{reverb} adiciona uma cauda de sala, plate, hall ou spring; o delay\index{delay} adiciona ecos contáveis. Ambos podem viver dentro da cadeia de inserts de uma faixa ou como um espaço compartilhado de send e retorno auxiliar\index{retorno auxiliar (send/return)}. O reverb Freeverb e o delay ping-pong instalam de um clique: o rack de dispositivos tem um botão "instalar delay" e o menu um item correspondente, e um delay instalado de um clique recebe \texttt{delay\_mix} 0.3, audível de imediato. O reverb por convolução não tem botão de instalação; usa-se o comando \texttt{fx:convolution} (alias \texttt{fx:conv}) ou a escrita por projeto/MCP. Este capítulo escreve ``princípio + estado atual'' e não transforma parâmetros de contrato em botões que não existem.
 
 \section{Quatro leituras do reverb}
 
@@ -90,8 +80,6 @@ Veja a tabela~\ref{tab:space-devices} (Dispositivos de espaço e seus verdadeiro
 Dispositivo & DSP & Alcançável na interface \\
 \hline
 Freeverb & 8 combs + 4 allpasses por canal, entrada mono somada, largura estéreo do wet & "Instalar reverb" de um clique na faixa selecionada; o master bus tem "instalar reverb". Parâmetros são somente leitura, sem botões \\
-Reverb por convolução & Sintetiza uma IR a partir do tempo de decaimento e da semente, e depois convolve; também pode carregar um asset de IR real via MCP & Sem botão "instalar convolução"; somente via inserção genérica de dispositivo por projeto/MCP; o cartão do dispositivo mostra parâmetros reconhecidos \\
-Delay ping-pong & Ecos alternados esquerda/direita, feedback limitado a 0.95, último dispositivo de espaço depois da convolução; o limitador ainda roda depois dele & Sem botão manual "instalar delay"; estilos de bateria de fábrica adicionam um automaticamente, ou via MCP \\
 
 Reverb por convolução & Sintetiza uma IR a partir do tempo de decaimento e da semente, ou carrega uma IR real (WAV/AIFF) pelo hash de ativo \texttt{ir\_asset}; se o ativo faltar ou falhar ao decodificar, volta à IR sintetizada & Sem botão "instalar convolução"; comando \texttt{fx:convolution} / \texttt{fx:conv}, ou inserção genérica de dispositivo por projeto/MCP; o cartão do dispositivo mostra parâmetros reconhecidos \\
 Delay ping-pong & Ecos alternados esquerda/direita, feedback limitado a 0.95, último dispositivo de espaço depois da convolução; o limitador ainda roda depois dele & O botão "instalar delay" do rack e o item de menu instalam de um clique na faixa selecionada, com \texttt{delay\_mix}=0.3 audível de imediato; estilos de bateria de fábrica também adicionam um, ou via MCP \\
@@ -101,11 +89,9 @@ Delay ping-pong & Ecos alternados esquerda/direita, feedback limitado a 0.95, ú
 \label{tab:space-devices}
 \end{table}
 
-A ordem da cadeia de inserts é fixa: delay de amostra → fonte de ruído → gate → channel strip → modulação → modelagem de transientes → saturação de fita → crusher → comb → clipper → Freeverb → reverb por convolução → delay ping-pong → limitador. Ou seja, o gate fica antes do channel strip, a modulação depois dele e o comb antes do clipper; o delay sempre vem depois do reverb, e o limitador sempre roda por último. Essa ordem não é uma sugestão; é a ordem real de projeção dos dispositivos, e reordenar a lista só muda a ordem dentro de um tipo.
-
 O Yeban trabalha só em mono e estéreo: não há pan surround, áudio de objeto, ambisonics, renderização binaural/HRTF nem modo de monitoração em fones, e a exportação leva um ou dois canais. BW64/ADM é contêiner e passagem de metadados, não um caminho de produção imersiva.
 
-Detalhes estéreo dos dispositivos de espaço: o width interno do Freeverb é fixo em 0.8 e não aparece na interface; \texttt{conv\_ir\_stereo} assa uma IR true-stereo na construção (desligado = mono duplo com esquerda e direita idênticas bit a bit); o delay ping-pong alterna os ecos entre esquerda e direita, e a largura da cauda é um pós-processamento \texttt{strip\_width} da tira de canal.
+Detalhes estéreo dos dispositivos de espaço: o width interno do Freeverb é fixo em 0.8 e não aparece na interface; \texttt{conv\_ir\_stereo} assa uma IR true-stereo na construção (desligado = mono duplo com esquerda e direita idênticas bit a bit); o delay ping-pong alterna os ecos entre esquerda e direita, e a largura da cauda é um pós-processamento \texttt{strip\_width} da tira de canal. Os parâmetros de forma do IR são sete no total (\texttt{conv\_ir\_decay\_s}, \texttt{conv\_ir\_seed}, \texttt{conv\_ir\_stereo}, \texttt{conv\_ir\_len\_s}, \texttt{conv\_ir\_lowpass\_hz}, \texttt{conv\_ir\_highpass\_hz}, \texttt{conv\_ir\_predelay\_s}), todos gravados na construção e não automatizáveis. \texttt{conv\_ir\_seed} é guardado como f32 e depois convertido com saturação para u32: inteiros acima de $2^{24}$ nem todos são representáveis, então sementes grandes vizinhas podem colapsar na mesma IR; não espere distinguir sementes grandes uma a uma. Interruptores booleanos são uniformemente diferente-de-zero-é-verdadeiro: \texttt{conv\_ir\_stereo}, \texttt{delay\_ping\_pong}, \texttt{delay\_sync\_enabled} e \texttt{delay\_sync\_dotted} contam como ligados para qualquer valor não nulo e desligados só em 0.
 
 A ordem da cadeia de inserts é fixa: delay de amostra → fonte de ruído → gate de ruído →
 channel strip → família de modulação → modelagem de transientes → saturação de fita → crusher →
@@ -149,14 +135,18 @@ para ``completar''.
 allpasses: Room, Plate, Hall e Spring compartilham a mesma topologia
 Freeverb; Spring é uma aproximação por conjunto de parâmetros, não um
 modelo físico de mola. Mudar o tipo rearranja as linhas de delay, então a
-densidade e a cor mudam, mas ele não se torna outro algoritmo.
+densidade e a cor mudam, mas ele não se torna outro algoritmo. Os quatro tipos também carregam deslocamentos de amortecimento (Room/Plate/Hall/Spring: 0/$-0.12$/$+0.08$/$+0.04$, somados ao amortecimento mapeado; negativo = mais brilhante); trocar de tipo reorganiza as linhas de atraso e limpa o histórico de pentes e passa-tudo, então uma cauda soando é cortada e reconstruída. Os comprimentos das linhas escalam com a taxa de amostragem, mas a escala tem teto na proporção de 96 kHz: acima de 96 kHz as linhas param de crescer, então a 192 kHz o espaço tem a mesma escala que a 96 kHz, não o dobro.
 
 \texttt{reverb\_damp} afeta apenas as altas frequências da cauda: valores
 maiores deixam a cauda mais escura e mais curta; não toca o som direto.
 \texttt{reverb\_predelay} atrasa apenas o caminho molhado; o som seco fica
 onde está. 0,012 s é o padrão de 12 ms; 0,1 s é 100 ms. \texttt{reverb\_wet}
 é o nível do molhado; o DSP toma o seco como 1 − molhado. Não é um
-controle independente de seco/molhado.
+controle independente de seco/molhado. Note também que o caminho molhado é multiplicado por um ganho molhado fixo de 0.4 (\texttt{WET\_GAIN}) antes do crossfade: \texttt{reverb\_wet} é um coeficiente de crossfade, não a proporção molhada, então \texttt{wet} = 0.25 não significa um quarto molhado; o nível molhado real ainda é escalado por 0.4.
+
+As reflexões iniciais não têm controle independente: o contrato Freeverb expõe apenas size, damp, wet, predelay, kind e decay, de modo que a forma das reflexões iniciais segue indiretamente o arranjo comb/allpass e \texttt{reverb\_kind}; não há nível, tempo nem chave separados. Quando uma mudança em \texttt{reverb\_predelay} altera o número de quadros, o motor limpa a linha de pré-delay e reinicia seu índice de leitura, de modo que a nova entrada só chega ao caminho molhado após o novo pré-delay; a cauda já presente nas linhas comb não é apagada e continua decaindo, ou seja, a entrada molhada é brevemente interrompida em vez de toda a cauda ser cortada. A reverb de barramento SFZ usa o mesmo caminho: \texttt{param4} tem prioridade, senão lê-se \texttt{set\_cc} em offset+3; ambos são normalizados 0--1 e multiplicados por 0,1 s, o padrão é 0,012 s, e mudanças de CC em tempo de execução escrevem pela mesma via. Grafias alias são igualmente válidas e não distinguem maiúsculas: \texttt{reverb\_predelay\_s} equivale a \texttt{reverb\_predelay}, e no lado da convolução \texttt{conv\_pre\_delay\_s} e \texttt{conv\_predelay} equivalem a \texttt{conv\_predelay\_s}; um valor não finito (NaN/Inf) volta a 0,0 s nos dois lados. A implementação atual também tem um teto por taxa de amostragem: a linha de pré-delay é fixa em 9600 quadros, de modo que a 192 kHz mesmo 0,1 s escrito rende na prática só cerca de 50 ms (9599 quadros no Freeverb, 9600 na convolução). Por fim, escrever 0 no Freeverb ainda deixa 1 quadro de pré-delay, enquanto a convolução em 0 é atraso zero verdadeiro.
+
+Nos arquivos de preset as duas chaves são obrigatórias: uma seção de reverb de preset sem \texttt{reverb\_predelay\_s}, ou uma seção de convolução sem \texttt{conv\_predelay\_s}, é rejeitada com erro e nenhum padrão é preenchido (na seção de convolução só \texttt{conv\_ir\_decay\_s} é opcional); salvar um preset a partir dos dispositivos de uma faixa relata o mesmo erro de chave ausente.
 
 Aviso: armadilha de nomes: \texttt{reverb\_mix} e \texttt{reverb\_width}
 são grafias que o motor \textbf{deliberadamente não reconhece}. Para
@@ -188,7 +178,7 @@ Parâmetro & Significado & Faixa & Padrão \\
 \texttt{conv\_ir\_predelay\_s} & Silêncio inicial assado na cabeça da IR da receita (s); assado na construção & 0–0.5 & 0 \\
 \hline
 \end{tabular}
-\caption{Contrato de parâmetros do reverb por convolução (insert; os três parâmetros de forma do IR são gravados na construção e não são automatizáveis)}
+\caption{Contrato de parâmetros do reverb por convolução (insert; os sete parâmetros de forma do IR são gravados na construção e não são automatizáveis)}
 \label{tab:conv-params}
 \end{table}
 
@@ -210,7 +200,7 @@ parâmetros reconhecidos, mas não vai criar um do nada.
 
 IR real e rota de caixa de guitarra: além da IR sintetizada, o dispositivo de convolução pode usar um asset de IR real. Quando o MCP escreve um hash de asset do projeto via \texttt{irAsset}, as cadeias em tempo real e offline assam esse asset WAV/AIFF como IR real que substitui a sintetizada; se o asset faltar ou falhar na decodificação, a renderização volta à IR sintetizada. Os limites são 64 MiB e 30 segundos; o processo alinha a primeira onda e normaliza. A interface não tem entrada de importação de IR; só o MCP pode escrever \texttt{irAsset} (limpar volta à IR sintetizada). Uma IR real de caixa na convolução, precedida de saturação de fita e clipper, é a rota de caixa de guitarra do Yeban; a ordem da cadeia é fixa e a convolução não pode passar antes da distorção.
 
-Escrever \texttt{conv\_ir\_len\_s > 0} não é um ajuste fino: substitui toda a receita de síntese de IR. Uma IR normalizada em energia desse comprimento é sintetizada (limitada a 2 s), e \texttt{conv\_ir\_lowpass\_hz}, \texttt{conv\_ir\_highpass\_hz} e \texttt{conv\_ir\_predelay\_s} só atuam dentro dessa receita; \texttt{conv\_ir\_len\_s = 0} mantém a síntese antiga de 0.1 s normalizada por pico. Uma IR real segue outro caminho: o campo de dispositivo \texttt{ir\_asset} (campo de escrita MCP \texttt{irAsset}) guarda um hash de ativo, o motor resolve os bytes WAV/AIFF pelo pool de ativos da sessão, assa uma IR real e ela substitui a IR sintetizada paramétrica; hash vazio, ativo ausente ou falha de decodificação voltam à IR sintetizada sem interromper a reprodução nem a renderização. Não há botão "instalar convolução", mas o comando \texttt{fx:convolution} (alias \texttt{fx:conv}) instala o reverb por convolução na faixa atual.
+Escrever \texttt{conv\_ir\_len\_s > 0} não é um ajuste fino: substitui toda a receita de síntese de IR. Uma IR normalizada em energia desse comprimento é sintetizada (limitada a 2 s), e \texttt{conv\_ir\_lowpass\_hz}, \texttt{conv\_ir\_highpass\_hz} e \texttt{conv\_ir\_predelay\_s} só atuam dentro dessa receita; \texttt{conv\_ir\_len\_s = 0} mantém a síntese antiga de 0.1 s normalizada por pico. Uma IR real segue outro caminho: o campo de dispositivo \texttt{ir\_asset} (campo de escrita MCP \texttt{irAsset}) guarda um hash de ativo, o motor resolve os bytes WAV/AIFF pelo pool de ativos da sessão, assa uma IR real e ela substitui a IR sintetizada paramétrica; hash vazio, ativo ausente ou falha de decodificação voltam à IR sintetizada sem interromper a reprodução nem a renderização. Não há botão "instalar convolução", mas o comando \texttt{fx:convolution} (alias \texttt{fx:conv}) instala o reverb por convolução na faixa atual. O silêncio inicial de \texttt{conv\_ir\_predelay\_s} é limitado ao total de frames do IR menos um (frames-1) e o comprimento total do IR não muda; ele e o \texttt{conv\_predelay\_s} do caminho molhado são dois estágios de atraso que se somam, não uma escolha exclusiva. Esta receita é a receita de convolução mix3: a normalização muda da antiga normalização de pico para a normalização de energia L2 ($\sum \mathrm{ir}^2 = 1$), e os quatro parâmetros só têm efeito quando \texttt{conv\_ir\_len\_s > 0}. A IR sintetizada antiga é sempre de 0.1 s (taxa de amostragem dividida por 10, em frames) e trunca aí; por mais longo que o decaimento seja escrito, a cauda nunca passa desses 0.1 s. Grafias alias são igualmente válidas: \texttt{reverb\_decay} equivale a \texttt{reverb\_decay\_s}, \texttt{conv\_wet\_mix} a \texttt{conv\_wet}, \texttt{conv\_ir\_gain} a \texttt{conv\_ir\_gain\_db} e \texttt{conv\_ir\_decay} a \texttt{conv\_ir\_decay\_s}.
 
 \section{Parâmetros do delay ping-pong}
 
@@ -368,7 +358,7 @@ bandas só podem ser escritas pelo arquivo de projeto ou MCP.
 \begin{exercise}
 \begin{enumerate}
   \item Escolha um vocal e faça o mesmo espaço uma vez com um reverb em insert e outra vez por um send de retorno auxiliar; mantenha o sinal seco inalterado e compare como o sinal molhado se mistura.
-  \item Mude \texttt{reverb\_predelay} de 0 para 0,03 s quando houver um caminho de escrita por projeto/MCP disponível; ouça a separação entre o som direto e a cauda. Não finja que existe um botão no cartão do dispositivo.
+  \item Mude \texttt{reverb\_predelay} do padrão 0,012 para 0,03 s quando houver um caminho de escrita por projeto/MCP disponível; ouça a separação entre o som direto e a cauda. Não finja que existe um botão no cartão do dispositivo.
   \item Em uma seção densa, encurte \texttt{reverb\_decay\_s} ou baixe \texttt{reverb\_wet}; compare ``espaço menor'' com ``só mais baixo''.
 \end{enumerate}
 \end{exercise}

@@ -61,8 +61,7 @@
 \section{六个工厂合成器预设}
 
 工厂合成器预设用 \texttt{synth:} 前缀标识。界面在不同面板给同一个预设配了
-不同的显示名：左栏音色库偏“音色描述”，底部设备机架与编曲区偏“乐器类型 +
-音色名”。下表的“引擎名”是工程数据和引擎侧使用的规范名，写剧本、排查工程或
+不同的显示名：左栏音色库偏“音色描述”，底部设备机架与编曲区用机架名（与引擎名相同）。下表的“引擎名”是工程数据和引擎侧使用的规范名，写剧本、排查工程或
 对照导出结果时以它为准。
 
 \begin{table}[htbp]
@@ -72,19 +71,19 @@
 \hline
 预设 ID & 左栏显示名 & 底部/编曲区显示名 & 引擎名 \\
 \hline
-\texttt{synth:hollow} & 空灵合成 Pad (Hollow) & 合成器·柔和主音 (Hollow Lead) & Hollow Lead \\
-\texttt{synth:organ} & 温暖风琴 Organ & 合成器·风琴键音 (Warm Organ) & Warm Organ \\
-\texttt{synth:vocal} & 人声领唱 Vocal & 合成器·人声铺底 (Choir Pad) & Choir Pad \\
-\texttt{synth:metallic} & 金属拨弦 Metallic Pluck & 合成器·金属 FM (FM Bell) & FM Bell \\
-\texttt{synth:glass} & 玻璃钟琴 Glass Bell & 合成器·水晶拨弦 (Glass Pluck) & Glass Pluck \\
-\texttt{synth:bass} & 深沉贝斯 Neuro Bass & 合成器·次低音 (Sub Bass) & Sub Bass \\
+\texttt{synth:hollow} & 空灵合成 Pad (Hollow) & Hollow Lead & Hollow Lead \\
+\texttt{synth:organ} & 温暖风琴 Organ & Warm Organ & Warm Organ \\
+\texttt{synth:vocal} & 人声领唱 Vocal & Choir Pad & Choir Pad \\
+\texttt{synth:metallic} & 金属拨弦 Metallic Pluck & FM Bell & FM Bell \\
+\texttt{synth:glass} & 玻璃钟琴 Glass Bell & Glass Pluck & Glass Pluck \\
+\texttt{synth:bass} & 深沉贝斯 Neuro Bass & Sub Bass & Sub Bass \\
 \hline
 \end{tabular}
 \caption{六个工厂合成器预设的 ID、界面名与引擎名}
 \label{tab:factory-synth-presets}
 \end{table}
 
-同一个预设在不同面板显示名不同，是界面文案的历史差异，不代表两个不同音色。
+同一个预设只有两套名字：左栏的音色描述名与机架名（即引擎名），不代表两个不同音色。
 判断当前轨到底装了哪一个预设，应查看设备参数或工程数据里的预设 ID，而不是
 只看某一个面板的标签。
 
@@ -105,13 +104,21 @@
 以及带设备链的轨，存的是整轨快照（工程数据里 \texttt{scope: "track"}），
 不会因为不是工厂登记的 SFZ 乐器被拒绝。要把整套设置留作模板，也可使用
 “另存为模板”。
-工厂登记过的 SFZ 乐器；内置合成器\index{内置合成器 (built-in synth)}轨与音频轨没有可移植的乐器身份，会被拒绝并
-在预设库面板显示原因。
-（工程数据里 \texttt{scope: "track"}）或“另存为模板”，而不是乐器预设。
 
 工厂的六个合成器预设是内置合成音色的参数组合，不是用户库里的乐器预设；
 它们不出现在“另存当前轨为预设”的结果里，也不依赖用户库文件。
 
+
+注意两批不同的“六个”：预制库里的六个工厂预制是采样器预制（\texttt{sys:} 前缀），
+依赖采样库——采样库未安装时预制库列表为空，面板给出“下载采样库”入口，
+下载完成后六个工厂预制才出现；本章上表左栏与机架的六个则是内置合成器音色
+（\texttt{synth:} 前缀），不依赖采样库。面板顶部有“旁通当前轨预设”按钮，
+旁通后变为“已旁通 · 点击恢复”；应用预制前会先拍当前轨快照，应用本身可撤销。
+面板没有搜索、类别筛选、排序或收藏，列表按固定顺序呈现。
+
+MCP 侧有四个预制工具：\texttt{yeban\_list\_presets} 列出预制（\texttt{kind} 取 \texttt{system}/\texttt{user}/\texttt{all}，缺省 \texttt{all}；\texttt{instrument} 按乐器 slug 过滤）；\texttt{yeban\_apply\_preset} 把预制应用到音轨（音轨用 \texttt{trackId}/\texttt{trackName}/\texttt{trackIndex} 寻址，\texttt{presetId} 给预制标识；\texttt{categories} 缺省为全部六类 \texttt{instrument}/\texttt{strip}/\texttt{effects}/\texttt{sends}/\texttt{macros}/\texttt{mix}，未知类名响亮拒绝）；\texttt{yeban\_save\_preset} 把当前轨另存为用户预制（\texttt{scope} 缺省 \texttt{instrument}，也可 \texttt{track}；\texttt{overwrite} 缺省为假，同名响亮拒绝）；\texttt{yeban\_preset\_bypass} 开关旁通。应用与旁通缺省只建提案，\texttt{autoMerge} 为真才当场落 main。
+
+单份预制上限 64 KiB，超过拒绝保存。预制标识分两种：工厂预制为 \texttt{sys:<slug>:<name>}，用户预制为 \texttt{user:<ulid>}；用户预制随工程保存时内嵌为 \texttt{presets/user/<ulid>.json}。面板上有整轨快照与乐器调优两档作用域按钮，但界面另存的作用域按当前轨内容自动选（见上），与 MCP 另存缺省 \texttt{instrument} 不同。应用前拍的快照只保留一份（\texttt{previous}），下一次应用即覆盖；旁通（\texttt{bypassed} 为真）恢复该快照的处理与采样器绑定，没有快照时响亮拒绝，取消旁通则按当前预制重新应用。用户库里读不出的预制文件会被跳过、不拦整个列表：面板提示跳过个数与文件名，MCP 列表把它们逐条放进 \texttt{skipped}。每件乐器至多一个默认工厂预制，列表以 \texttt{default} 标记。
 
 \section{决策对比：采样、合成与物理建模}
 

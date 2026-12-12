@@ -78,6 +78,13 @@ pub enum DisplayConfig {
     Xvfb,
 }
 
+/// OTCP 并发校正任务上限的单一事实源（审计 348 B-02）。
+///
+/// 手册（user-guide ch03）记载的并发上限为 4；[`OtcpConfig`] 缺省值与
+/// MCP/GUI 共用提交路径的槽位闸门都必须从这里取值，禁止再各自写死一份
+/// 数字形成静默双轨。
+pub const DEFAULT_MAX_CONCURRENT_JOBS: usize = 4;
+
 /// 驱动配置。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OtcpConfig {
@@ -87,7 +94,8 @@ pub struct OtcpConfig {
     pub control_root: PathBuf,
     /// 显示配置。
     pub display: DisplayConfig,
-    /// 最大并行校正任务数（缺省 2）。
+    /// 最大并行校正任务数（缺省 [`DEFAULT_MAX_CONCURRENT_JOBS`]，与手册一致；
+    /// 提交路径的槽位闸门读此字段，不另设常量）。
     pub max_concurrent_jobs: usize,
     /// 超时表。
     pub timeouts: OtcpTimeouts,
@@ -106,7 +114,7 @@ impl Default for OtcpConfig {
             opentune_bin: default_bin_path(),
             control_root: default_control_root(),
             display: DisplayConfig::default(),
-            max_concurrent_jobs: 2,
+            max_concurrent_jobs: DEFAULT_MAX_CONCURRENT_JOBS,
             timeouts: OtcpTimeouts::default(),
             tuning_hz: 440.0,
             measure_gate_cents: 50.0,
@@ -229,4 +237,23 @@ pub struct DriverStatus {
     pub binary_path: PathBuf,
     /// 自测记录（未跑过时 `unvoiced_gap` 为 `unknown`）。
     pub self_test: SelfTestRecord,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DEFAULT_MAX_CONCURRENT_JOBS, OtcpConfig};
+
+    /// Regression (audit 348 B-02): the OTCP concurrency limit must have a
+    /// single source of truth. The manual documents 4 concurrent correction
+    /// jobs and the MCP slot gate enforced 4, while this config default said
+    /// 2 and was never read — a silent dual track. The config default is the
+    /// single source and must equal the documented/enforced value.
+    #[test]
+    fn default_max_concurrent_jobs_matches_documented_limit() {
+        assert_eq!(DEFAULT_MAX_CONCURRENT_JOBS, 4);
+        assert_eq!(
+            OtcpConfig::default().max_concurrent_jobs,
+            DEFAULT_MAX_CONCURRENT_JOBS
+        );
+    }
 }

@@ -37,7 +37,7 @@ fn export(
         &assets,
         cancel,
         &mut |_| {},
-        true,
+        Some(&[]),
     )
     .expect("export should succeed");
     (batch, started.elapsed())

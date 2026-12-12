@@ -125,6 +125,22 @@ not instrument presets in the user library. They do not appear in the result of
 ``Save current track as preset'', and they do not depend on user-library files.
 
 
+Note the two different sets of six: the six factory presets in the preset
+library are sampler presets (\texttt{sys:} prefix) and depend on the sample
+library --- while the sample library is not installed the preset list is empty
+and the panel offers a ``Download Sample Library'' entry; the six factory
+presets appear only after the download. The six in the table above, in the
+left library and the rack, are built-in synthesizer timbres (\texttt{synth:}
+prefix) and do not depend on the sample library. The panel header has a
+``Bypass current track preset'' button, which becomes ``Bypassed --- click to
+restore'' while bypassed; applying a preset first snapshots the current track,
+and the apply itself is undoable. The panel has no search, category filter,
+sorting, or favorites; the list is shown in a fixed order.
+
+On the MCP side there are four preset tools: \texttt{yeban\_list\_presets} lists presets (\texttt{kind} is \texttt{system}/\texttt{user}/\texttt{all}, default \texttt{all}; \texttt{instrument} filters by instrument slug); \texttt{yeban\_apply\_preset} applies a preset to a track (addressed by \texttt{trackId}/\texttt{trackName}/\texttt{trackIndex}, with \texttt{presetId} naming the preset; \texttt{categories} defaults to all six classes \texttt{instrument}/\texttt{strip}/\texttt{effects}/\texttt{sends}/\texttt{macros}/\texttt{mix}, and unknown class names are rejected loudly); \texttt{yeban\_save\_preset} saves the current track as a user preset (\texttt{scope} defaults to \texttt{instrument}, or \texttt{track}; \texttt{overwrite} defaults to false, so a duplicate name is rejected loudly); \texttt{yeban\_preset\_bypass} toggles bypass. Apply and bypass only create a proposal by default; \texttt{autoMerge} true lands it on main at once.
+
+A single preset is capped at 64 KiB; larger ones are refused on save. Preset IDs come in two forms: factory presets are \texttt{sys:<slug>:<name>} and user presets are \texttt{user:<ulid>}; a user preset saved with the project is embedded as \texttt{presets/user/<ulid>.json}. The panel shows track-snapshot and instrument-tuning scope buttons, but saving from the interface picks the scope automatically from the track's content (see above), unlike the MCP save default of \texttt{instrument}. The pre-apply snapshot is kept in a single slot (\texttt{previous}) and is overwritten by the next apply; bypass (\texttt{bypassed} true) restores that snapshot's processing and sampler binding and is rejected loudly when no snapshot exists, while unbypassing reapplies the current preset. Unreadable files in the user library are skipped without blocking the whole list: the panel reports how many were skipped and their file names, and the MCP list puts them in \texttt{skipped}. Each instrument has at most one default factory preset, marked \texttt{default} in the list.
+
 \section{Decision comparison: sampling, synthesis and physical modelling}
 
 These are not old-versus-new replacements but three answers to “where does the sound come from”: a recording, a parameter system, or a vibration rule\index{physical modeling}. Decide whether you need realism, design freedom, or continuous expression.

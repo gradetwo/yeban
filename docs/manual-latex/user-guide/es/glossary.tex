@@ -19,6 +19,7 @@
   \item[nota] Un evento MIDI en el piano roll, con altura, velocidad y tiempos de inicio y fin. 音符。
   \item[velocidad] El valor de intensidad de una nota. 力度。
   \item[cuantizar] Ajustar el tiempo de las notas a la rejilla. 量化。
+  \item[swing] Dos escalas distintas: swing de cuantización 0--100\%, 0\% recto, 100\% media celda tarde; swing de caja de ritmos 500--1000‰, 500‰ recto (máximo de interfaz 700‰). Sin plantillas de groove. 摇摆。
   \item[rejilla] La rejilla de tiempo (de 1/1 a 1/64, siete pasos, predeterminada 1/16) a la que se ajustan las notas y los clips; cuantizar ajusta a la rejilla.
   \item[Snap] El ajuste de notas y clips a la rejilla al arrastrar; el interruptor Snap del piano roll lo activa y lo desactiva (también llamado «ajuste»). 吸附。
   \item[edición por pasos] Introducir las notas una a una, a paso fijo. 步进编辑。
@@ -26,12 +27,14 @@
   \item[marcador de reproducción] Un punto de posición en la línea de tiempo, que se añade, se salta, se renombra y se borra desde la derecha de la barra de transporte y se guarda con el proyecto; distinto de los marcadores de sección y los puntos de punch. 播放标记。
   \item[barra de transporte] La barra superior con los controles de reproducción/pausa, parada, retorno al inicio, bucle, metrónomo y tempo. 走带栏。
   \item[bucle] La reproducción repetida de un rango seleccionado; tecla C. 循环。
-  \item[metrónomo / cuenta atrás] El metrónomo es un pulso continuo durante la reproducción (Cmd/Ctrl+Alt+N para encenderlo y apagarlo); la cuenta de entrada es un conteo previo a la grabación, no un interruptor, sino un ciclo de 0/1/2 compases (Cmd/Ctrl+Alt+D, ToggleCountIn). Ambos se controlan por separado. 节拍器与预备拍。
+  \item[metrónomo / cuenta atrás] El metrónomo es un pulso continuo durante la reproducción (Cmd/Ctrl+Alt+N para encenderlo y apagarlo); la cuenta de entrada es un conteo previo a la grabación, no un interruptor, sino un ciclo de 0/1/2 compases (Cmd/Ctrl+Alt+D; el nombre de la acción sigue siendo \texttt{ToggleCountIn}, aunque el comportamiento es un ciclo, no un interruptor). Ambos se controlan por separado.
   \item[punch-in / punch-out] El tramo de punch de la barra de transporte: la grabación empieza en el punto de punch-in y termina en el de punch-out; \texttt{punch-in-ticks} = -1 indica que no hay punch. 打点入 / 打点出。
   \item[tempo] La velocidad de reproducción expresada en BPM. 速度。
   \item[mapa de tempo] Una tabla de cambios de tempo por tick: el tick 0 usa el BPM base del proyecto y un punto en tick $>0$ cambia a su BPM desde ese tick. 速度图。
   \item[estiramiento elástico] Una transformación de audio por clip que cambia la duración de reproducción y la longitud de los fundidos sin cambiar el tono ni los datos de audio; la relación vive en \texttt{stretch\_ratio} y no sigue el mapa de tempo. 弹性拉伸。
   \item[frecuencia de muestreo] La frecuencia de muestreo de la señal de audio, en hercios; forma parte de los ajustes del proyecto. 采样率。
+  \item[profundidad de bits] Los tres ajustes de exportación \texttt{16} / \texttt{24} / \texttt{32f}, comparados literalmente; cualquier otra escritura (como \texttt{32} a secas o \texttt{32F}) se rechaza. FLAC solo acepta \texttt{16} / \texttt{24}. 位深。
+  \item[dithering / TPDF] El PCM entero de 16/24 bits en WAV/BW64 recibe automáticamente dither TPDF, sin interruptor de apagado; FLAC cuantifica sin dither; \texttt{32f} pasa tal cual, sin dither. 抖动。
   \item[indicación de compás] El número de pulsos por compás y el valor del pulso. 拍号。
   \item[mapa de tempo] Cambios de tempo en ticks mayores que 0 (\texttt{tempo\_map}); el tick 0 usa el BPM base. 速度图。
   \item[mapa de compás] Cambios de compás en ticks mayores que 0 (\texttt{time\_signature\_map}); el tick 0 usa la indicación superior. 拍号映射。
@@ -77,6 +80,7 @@
   \item[carril] Una fila para las curvas de automatización o para las alturas en el editor; una pista tiene un carril de volumen o de panorama. 车道。
   \item[escena] Una fila de la vista de sesión que dispara varios clips a la vez. 场景。
   \item[toma (take)] Una versión de clip producida por una pasada de grabación; el modelo es \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
+  \item[región comp (CompRegion)] Un intervalo de ticks dentro de una colocación que suena con otra toma candidata (\texttt{comp\_regions}); el modelo y el renderizado existen, pero GUI/MCP/CLI/TUI no ofrecen entrada de edición y el depósito de grabación solo las conserva sin cambios. 录制片段。
   \item[ranura] Una celda de la matriz de lanzamiento de clips, que puede contener un clip. 槽位。
   \item[matriz de lanzamiento de clips] Una vista de sesión que dispara clips desde una rejilla; Tab / F5 permite cambiar. Clip 激发矩阵。
   \item[Máquina del tiempo de versiones] Un panel que dibuja la cadena de commits de deshacer como un grafo y vuelve a cualquier versión. 时光机。
@@ -110,9 +114,9 @@
 
   \item[lector de pantalla (screen reader)] Tecnología de asistencia que pronuncia en voz alta los elementos y el estado de la interfaz; Yeban expone roles, etiquetas y acciones predeterminadas de los elementos mediante el árbol de accesibilidad de Slint (AccessKit), y las pancartas de estado se anuncian con el rol banner.
 
-  \item[autoguardado (autosave)] Escribe el borrador del proyecto en \texttt{<name>.yeban.autosave} junto al proyecto cada 60 segundos; una sola copia que se sobrescribe.
-  \item[copia de seguridad (backup)] Una copia del archivo \texttt{.yeban} hecha por usted; la aplicación nunca crea archivos \texttt{.bak} y el borrador de autoguardado no es una copia de seguridad.
-  \item[recuperación ante fallos (crash recovery)] Reabrir el borrador de autoguardado desde el panel de recuperación tras un fallo o una salida forzada.
+  \item[autoguardado (autosave)] Escribe el borrador del proyecto en \texttt{<name>.yeban.autosave} junto al proyecto cada 60 segundos por defecto; el intervalo se cambia con \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), válido de 5 a 3600 segundos, tras reiniciar; una sola copia que se sobrescribe.
+  \item[copia de seguridad (backup)] Una copia del archivo \texttt{.yeban} hecha por usted; el borrador de autoguardado no es una copia de seguridad.
+  \item[recuperación ante fallos (crash recovery)] Reabrir el borrador de autoguardado desde el panel de recuperación tras un fallo o una salida forzada; Esc solo cierra el panel y deja el candidato pendiente, la salida descartando cambios borra el borrador, y un sidecar \texttt{.recover} antiguo de solo lectura también se lista.
 
   \item[portapapeles (tres tipos dentro del proceso)] Los portapapeles de clips, notas y automatización, mutuamente excluyentes y dentro del proceso; sin intercambio con el portapapeles del sistema, se pierden al salir.
   \item[importación arrastrando y soltando] Arrastrar archivos de audio o MIDI a la ventana para importarlos uno a uno; los tipos no admitidos se rechazan explícitamente.

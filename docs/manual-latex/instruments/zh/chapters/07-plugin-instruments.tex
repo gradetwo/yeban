@@ -18,6 +18,7 @@ VST3 乐器 & 支持 & 支持，落到 \texttt{ExternalInstrument} & 支持实�
 VST3 效果器 & 支持 & 支持，落到 \texttt{ExternalEffect} & 支持实时执行；离线 GUI 按设备顺序串联执行全部非旁通带绑定效果器 \\
 CLAP & 支持 & 支持，落到 \texttt{ExternalInstrument}/\texttt{ExternalEffect} & GUI 第二格式；CLAP 效果器每轨首台实时执行 \\
 AU / Audio Unit & 未提供 & 未提供 & 面板列 VST3＋CLAP；AU 未提供 \\
+LV2 & 未提供 & 未提供 & 面板列 VST3＋CLAP；LV2 未提供 \\
 \hline
 \end{tabular}
 \caption{插件格式与执行范围}
@@ -47,7 +48,7 @@ AU / Audio Unit & 未提供 & 未提供 & 面板列 VST3＋CLAP；AU 未提供 \
 \label{tab:plugin-panel-controls}
 \end{table}
 
-VST3 默认搜索路径按平台：Linux 是 \texttt{\textasciitilde/.vst3} 与 \texttt{/usr/lib/vst3}；macOS 是 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} 与 \texttt{/Library/Audio/Plug-Ins/VST3}；Windows 是 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}。CLAP 用独立根：Linux 为 \texttt{\textasciitilde/.clap} 与 \texttt{/usr/lib/clap}；macOS 为 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} 与 \texttt{/Library/Audio/Plug-Ins/CLAP}；Windows 为 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}；\texttt{YEBAN\_CLAP\_PATHS} 可追加。额外目录由操作者显式填；不存在的目录不会被静默跳过，状态行会逐条点名（见下）。
+VST3 默认搜索路径按平台：Linux 是 \texttt{\textasciitilde/.vst3} 与 \texttt{/usr/lib/vst3}；macOS 是 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak VST3} 与 \texttt{/Library/Audio/Plug-Ins/VST3}；Windows 是 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak VST3}。CLAP 用独立根：Linux 为 \texttt{\textasciitilde/.clap} 与 \texttt{/usr/lib/clap}；macOS 为 \texttt{\textasciitilde/Library/\allowbreak Audio/\allowbreak Plug-Ins/\allowbreak CLAP} 与 \texttt{/Library/Audio/Plug-Ins/CLAP}；Windows 为 \texttt{\%COMMON\allowbreak PROGRAMFILES\%/\allowbreak CLAP}；\texttt{YEBAN\_CLAP\_PATHS} 不进 GUI 扫描根，只进装载路径门的根集合；CLAP 装载本身不查根。额外目录由操作者显式填；不存在的目录不会被静默跳过，状态行会逐条点名（见下）。
 
 扫描完成后，面板状态行会报告可用、失败、跳过与已禁用的数量；如果额外扫描目录里有不存在的路径，也会逐条点名提示。
 
@@ -112,6 +113,8 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 
 输入 WAV 达到 16 MiB（\texttt{ARA\_ASYNC\_MIN\_FILE\_BYTES}）走异步分析，小文件同步完成；解码前先过 \texttt{ara\_preflight} 预算检查（单会话 PCM 上限 256 MiB、全部会话驻留上限 2 GiB、时长上限 10 分钟），超限响亮拒绝、不静默放宽。MCP 侧 \texttt{yeban\_ara\_bind}/\texttt{yeban\_ara\_query}/\texttt{yeban\_ara\_render}/\texttt{yeban\_ara\_unbind} 可用；而 \texttt{yeban\_scan\_plugins}/\texttt{yeban\_load\_plugin} 已按裁决硬禁用，调用恒返回 \texttt{vst3GuiOnly} fault（VST3 只接 GUI，MCP 不接）。
 
+插件时间码面恒为零：夜半给 VST3/ARA 插件的帧率恒为 0/0、SMPTE 偏移恒为 0，且不置 SMPTE 有效位（\texttt{kSmpteValid}）。依赖宿主时间码或帧率的插件（例如按帧对齐画面的效果）从夜半拿不到帧信息，只能按采样位置与音乐时间工作；这不是插件故障，也没有设置可以打开。
+
 \section{VST3 精选目录}
 
 面板里另有“VST3 精选目录\index{VST3 精选目录}”：内置一份仓内快照 \texttt{crates/yeban-app/assets/vst3-catalog.json}（version 1，更新于 2026-11-28，共 26 条），离线也能看；只收免费/开源插件，分合成器、采样器、鼓机、混响、延迟、均衡、压缩、失真、调制、母带十类。目录条目里的 \texttt{sha256} 与 \texttt{size\_bytes} 为空，夜半不校验下载内容，仅提供厂商官方下载页；只取回安装包、是否安装由操作者自行判断并核验。夜半本身不分发任何插件二进制。选一条点下载，安装包落到缓存目录下的 \texttt{vst3-installers}（Linux 默认 \texttt{\textasciitilde/.local/share/yeban/demos/vst3-installers}，macOS 为 \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/demos/vst3-installers}，Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash demos\textbackslash vst3-installers}；可用 \texttt{YEBAN\_DEMOS\_CACHE} 或 \texttt{YEBAN\_DEMOS\_DIR} 改根目录）。进度、成功与失败都写在目录状态行里，失败标琥珀色（\texttt{Tokens.warn-amber}）、不吞错。精选目录只在 GUI 里，MCP 与 TUI 不接 VST3。下载只取回安装包，安装本身在夜半之外由操作者完成；装好后再回面板扫描。
@@ -120,23 +123,40 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 
 面板提供 JSFX→ysfx 入口（仅 GUI，MCP 与 TUI 不接）：选一个 \texttt{.jsfx} 文件（只收该扩展名，其它扩展名、空路径、不存在的路径都会被拒绝），装载时所选插件的类名必须含 \texttt{ysfx}，否则拒绝注入。做法是把 JSFX 路径写进最小 VST3 状态（\texttt{ValueTree("ysfx")}，只带 \texttt{version=1} 与路径）并以 \texttt{setState} 注入 ysfx 插件；注入后回读状态核对，状态随绑定写进工程、随工程保存。JSFX 路径同样过 Path 门与 \texttt{isolation\_preflight}；注入或回读失败会响亮报错，不落一个空绑定。
 
+\section{浏览器边界：空标签、搜索与分组}
+
+本章面板周围有三个浏览面——左侧统一浏览器（Cmd/Ctrl+Shift+B）、插件面板列表与精选目录——各自都有容易被误读成加载失败的硬边界，在此按现状一次登记。
+
+\begin{itemize}
+  \item \textbf{统一浏览器的筛选片与计数。}筛选行恰有四个片——“全部”“音色”“效果”“采样”，没有预置片。计数按标签（乐器／效果／采样／预置）在搜索文本过滤之后计算，但片上只画标签文字，不显示计数数字。效果与预置的计数恒为 0：两者都是没有接真实条目来源的占位，不是扫描后会填满的标签；预置的空态理由在投影里存在，但没有片能选中它。
+  \item \textbf{五种空态理由。}每个标签各有自己的空态理由：全部——没有真实条目，乐器库与素材池皆空；音色——内置清单里没有带样本的 SFZ，请用自带样本的 SFZ；效果——尚无外部效果库的扫描投影，也不画演示效果器；采样——工程素材池为空，导入音频或采样后才有条目；预置——没有预置条目接入这个浏览器，别处的原生预制库也不投影到这里。搜索在非空分类里无命中时，理由改为写明查询词与本类总数，并提示清空搜索框回到全部。
+  \item \textbf{失败行置顶且去重。}插件面板里失败行稳定置于扫描列表顶部，排在可用、跳过与已禁用行之前，损坏插件在第一屏可见。同一 \texttt{class\_id} 的多行塌成一行：重复失败累计进错误文本（“同类失败累计 N 次”），可用行替换同类的失败行，模块级 bundle 失败按 bundle 塌行、且该 bundle 另有可用行时整行丢弃。已禁用行不参与这种塌行；其 512 条上限见下方“禁用与重新启用”。
+  \item \textbf{目录类别是封闭集，可搜不可筛。}上文十个目录类别是条目唯一可取的值——类别不在其内的条目过不了目录校验。面板没有类别筛选控件：类别只能靠关键字搜索框找到。该搜索是大小写不敏感的子串匹配，恰查四个字段——\texttt{name}、\texttt{developer}、\texttt{category} 与 \texttt{tags}；空查询列出全部条目，简介、许可证与版本不参与搜索。
+  \item \textbf{没有收藏，没有厂商分组。}三个浏览面都不提供收藏或星标，也不按厂商或开发者分组：统一浏览器、插件列表与目录都是扁平列表。厂商与开发者名只作行内文本出现（在目录里还是可搜字段），从不作分组标题。
+\end{itemize}
+
 \section{禁用与重新启用}
 
 不想用的插件可以在面板里禁用：选中行切换一次，禁用就进设置里的插件禁用表（\texttt{plugin\_status}），下次扫描自动跳过。已禁用的行不计入可用，也不计入失败，状态行里单独报“已禁用”；禁用的行不能装载。禁用分两级：类级只禁一个类，模块级（类名为空）禁整包，模块级会先清掉同路径的类级条目。禁用的行即使插件包已删、路径已失效，也会以合成“已禁用”行留在列表里，点它可以取消禁用。禁用表最多 512 条，超了先丢最旧的；写回设置失败会响亮告警，但本次会话的禁用仍然生效。禁用与启用两侧都会重扫，让改动立刻反映到状态行。
 
-扫描失败另有一份台账 \texttt{plugin-failures.json}（与 \texttt{settings.json} 同目录）：按 \texttt{classId} 记 \texttt{last\_result}（最后一次失败原文）与 \texttt{crash\_count}（累计失败次数）；再次扫描成功即把该项归零。同 \texttt{classId} 的多行会塌成一行并把失败次数累计显示，不再逐条重复；列表里“失败”行始终置顶，先看到问题插件。
+扫描失败另有一份台账 \texttt{plugin-failures.json}（与 \texttt{settings.json} 同目录）：按 \texttt{classId} 记 \texttt{last\_result}（成功写 \texttt{usable}、跳过写 \texttt{skipped}、失败写失败原文）与 \texttt{crash\_count}（连续失败计数，成功或跳过即归零；与下句塌行累计显示的数是两个数）。同 \texttt{classId} 的多行会塌成一行并把失败次数累计显示，不再逐条重复；列表里“失败”行始终置顶，先看到问题插件。
 
 \section{旁通、延迟报告与离线处理}
 
 \begin{itemize}
-  \item \textbf{CLAP 声明延迟恒为 0。} CLAP 装载验证激活后停用时把延迟清零，面板随后才读 \texttt{latency\_samples} 落工程，故 CLAP 设备声明延迟恒 0、设备卡恒显“延迟 0 采样”，实时与离线 PDC 都不补偿 CLAP 延迟；VST3 停用不清零，声明正常。带前瞻或过采样的 CLAP 效果器会与其它轨错位。
+  \item \textbf{CLAP 声明延迟在激活时读入。} CLAP 装载验证激活时经 \texttt{clap.latency} 扩展读入声明延迟，停用不清零，面板随后读 \texttt{latency\_samples} 落工程，与 VST3 同语义，实时与离线 PDC 都按声明值补偿。插件缺 \texttt{clap.latency} 扩展时延迟未知：保留上次成功上报值，从未上报则登记 0 冒充真实值，告警只写 stderr、不进界面；只有此时带前瞻或过采样的 CLAP 效果器才会与其它轨错位。
   \item \textbf{延迟是装载时刻的 48 kHz 快照，永不刷新。} 验证激活固定 48 kHz、4096 帧；工程采样率不同、插件内部模式改变、状态恢复后延迟变化，都没有回写路径，CLAP 的 \texttt{request\_restart} 是空操作。MCP 面上 \texttt{latencySamples} 可手写修正；\texttt{totalLatencySamples} 只加声明值（含旁通设备），不含推导延迟。
   \item \textbf{离线处理不通知插件离线模式，尾长不查询。} VST3 离线导出与预览的 \texttt{process\_mode} 恒为实时模式（\texttt{kRealtime}），CLAP 无 render 扩展，宿主不查 tail。带离线高质量档的插件导出时不会切档；混响、延迟类插件的尾巴在导出终点之后不另行延长，尾音按工程时长截断。
   \item \textbf{旁通与 PDC 联动。} 旁通一台设备同时把它的声明延迟与推导延迟移出 PDC，其余轨的补偿随之改变。外部乐器要分两种情况读：第一台生效时第二台不会顶替；第一台被旁通时，第二台非旁通带绑定乐器在离线成为宿主。
   \item \textbf{旁通自动化与插件自带 bypass 缺席。} 旁通位不可录自动化，插件内部的 bypass 参数不暴露；MCP 里逐台旁通的字段名是 \texttt{bypassed}。
   \item \textbf{预制旁通不是逐台旁通。} \texttt{yeban\_preset\_bypass} 恢复应用预制前的快照并移除预制设备槽，与逐台设备的旁通位无关。
   \item \textbf{插件块上限 8192 帧。} 离线插件处理单块不超过 8192 帧。
+  \item \textbf{没有全局 PDC 开关。} 无全局 PDC 开/关、无 constrain-delay、无低延迟监听模式；想去掉某台设备的补偿延迟，唯一手段是旁通或移除该设备。
+  \item \textbf{实时 VST3 实际延迟可与 PDC 计划静默分叉。} 实时实际延迟是插件自报值加一块传输延迟（128 帧）；PDC 计划按装载时落工程的声明值 \texttt{latency\_samples} 计算。声明值与实时自报值不一致时无告警，补偿仍按声明值走，实际听感可错位。
+  \item \textbf{设备卡延迟读数不等于有效补偿。} 外部设备卡恒显声明值「延迟 N 采样」，旁通、未执行或第二台未胜出的设备也照显；内建设备的推导延迟在卡上显示为空。读数与当前是否参与 PDC 是两回事。
 \end{itemize}
+
+轨道冻结不卸载插件：冻结轨与被旁通的插件仍装载激活，装载失败可阻断 reload；冻结烘焙含插件处理、播放不跑链。冻结口径见用户指南第 3 章。
 
 \section{扫描口径、失败台账与禁用表}
 
@@ -150,16 +170,24 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 
 \begin{itemize}
   \item \textbf{实时与离线的隔离差异。} 实时播放中 VST3 走独立子进程（\texttt{RealtimeHost}），支持 MIDI CC 路由；插件崩溃、处理超时或协议出错时旁通该轨并在面板报错，不会静默顶替音色。CLAP 效果器在应用进程内武装执行。离线导出与整曲预览中的 VST3 同样在独立子进程里隔离执行。
+  \item \textbf{实时隔离只覆盖 VST3 效果器。} 上一项的实时子进程（\texttt{RealtimeHost}）只用于 VST3 效果器：崩溃、处理超时或协议出错时旁通该轨并响亮提示；VST3 乐器仍在应用进程内武装执行，CLAP 效果器同样在进程内。VST3 实时效果器固定 48000 Hz：工程采样率不是 48000 Hz 时拒绝装载（提示重采样到 48 kHz 或改用离线渲染），不会静默变速或重采样。
   \item \textbf{没有常驻插件编辑器（图形界面内）。} 面板只做扫描、装载、状态快照；插件自己的 GUI 不出现，夜半也没有参数映射。装载后不能“打开插件调参数”。macOS 命令行可用 \texttt{--open-plugin-editor <插件路径>} 打开模态编辑器（插件真实的 VST3 GUI，一期仅 macOS）；其它平台给该开关会响亮报错。插件窗口大小只由插件请求、宿主接受，用户无法手工缩放。
   \item \textbf{状态只在装载时抓一次。} 装载后插件内部状态变化不会自动回写；要更新状态，重新装载或等后续编辑器接线。
-  \item \textbf{进程外隔离覆盖实时、离线与扫描三段。} 实时与离线 VST3 在子进程里跑：音频缓冲走共享内存，控制走 stdin/stdout，看门狗（默认 5 秒，可用 \texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} 覆盖）会杀掉挂起或崩溃的子进程并旁通该轨；不会静默回退到进程内宿主。扫描同样走探针子进程（探针缺失时回退进程内），CLAP 实时/GUI 实例留在进程内；装载前先过 \texttt{isolation\_preflight} 预检。
+  \item \textbf{进程外隔离覆盖实时、离线与扫描三段。} 实时与离线 VST3 在子进程里跑：音频缓冲走共享内存，控制走 stdin/stdout，看门狗会杀掉挂起或崩溃的子进程并旁通该轨；不会静默回退到进程内宿主。扫描同样走探针子进程（探针缺失时回退进程内），CLAP 实时/GUI 实例留在进程内；装载前先过 \texttt{isolation\_preflight} 预检。
 
+  \item \textbf{三个超时与探针路径分开设置。} 离线隔离看门狗默认 5 秒（\texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS}），实时看门狗默认 100 毫秒（\texttt{YEBAN\_RT\_PLUGIN\_TIMEOUT\_MS}），扫描探针默认 3 秒（\texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS}）；三者都是正整数毫秒，未设置、填 0 或填无效值时回落各自默认。探针可执行文件由 \texttt{YEBAN\_PLUGIN\_PROBE\_BIN} 指定；未设置时在应用可执行文件同目录（隔离/实时还查上一级目录）找 \texttt{yeban-plugin-probe}，隔离/实时路径下该变量指向不存在的文件会响亮报错、不静默回退。
   \item \textbf{进程外隔离已在离线 VST3 渲染与扫描探针上线。} 离线 VST3 导出/整曲预览在子进程里跑：音频缓冲走共享内存，控制走 stdin/stdout，看门狗会杀掉挂起或崩溃的子进程；不会静默回退到进程内宿主。扫描候选经探针子进程隔离（无探针才回落进程内）；GUI 验证装载与 CLAP GUI 实例仍在进程内。无探针时坏插件在扫描时仍可能影响应用进程，不要把整个应用当沙箱。
   \item \textbf{AU 未提供。} 面板覆盖 VST3 与 CLAP；AU 没有入口。架构文档的 CLAP 注记是 GPLv3 §7 许可例外，不是格式支持声明。
   \item \textbf{设备机架的“商业插件宿主 [v2.0.0 · 未实现]”是旧占位。} 它指未来的隔离商业宿主，不是当前插件登记面板；真实入口是下坞“插件”/空链“+ 插件与 ARA…”。
   \item \textbf{第二台外部乐器不会顶替第一台。} 首台非旁通带绑定乐器胜出；其余进收据，不静默换源。
   \item \textbf{额外扫描目录不等于 VST3 可装载目录。} VST3 的可装载根是平台默认根加 \texttt{YEBAN\_VST3\_PATHS} 环境变量里的根，两者都可装载；面板「额外扫描目录」只影响扫描、不影响装载。CLAP 不查 VST3 根，走上面的文件门。
 \end{itemize}
+
+\section{预制面板、内嵌预制与扫描状态行}
+
+预制面板有六项能力：列出、应用、另存（含作用域选择）、旁通、移除、重命名。另存时选作用域决定预制归属；同名另存不静默覆盖，重命名撞名被拒绝；只有 \texttt{user:} 前缀的用户预制可移除与重命名，内置预制不可删改。用户库与 legacy 旧目录双目录并读，坏文件逐条跳过并计入 \texttt{skipped}，不因单条损坏整库不可用。打开工程时外部插件状态重新抓取，抓取失败保留旧快照并逐台告警，不静默清空。音源扫描可取消，取消后保留上一份完整列表。插件失败台账 \texttt{PluginFailureLedger} 记录失败，失败行在列表置顶。
+
+保存工程时 \texttt{includeUserPresets} 缺省为 true：轨引用的 \texttt{user:} 预制内嵌进工程容器，回执以 \texttt{embedded\_preset\_count} 计数；关掉该选项则不内嵌。扫描回执 \texttt{ScanReport} 的状态行文案为中文硬编码，各语言界面下不本地化。
 
 \section{动手练习}
 

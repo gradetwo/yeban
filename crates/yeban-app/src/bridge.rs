@@ -412,63 +412,7 @@ pub fn pitch_lane_y(pitch: u8) -> f32 {
 /// 没有色标（`TrackV3::color == None`）或色标非法时的回退色。
 pub const DEFAULT_TRACK_COLOR_HEX: &str = "#2C3A63";
 
-/// 一个已经解析成功（或已回退）的 RGB 色标。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RgbColor {
-    /// 红通道。
-    pub red: u8,
-    /// 绿通道。
-    pub green: u8,
-    /// 蓝通道。
-    pub blue: u8,
-}
-
-impl RgbColor {
-    /// 构造一个不透明色。
-    #[must_use]
-    pub const fn new(red: u8, green: u8, blue: u8) -> Self {
-        Self { red, green, blue }
-    }
-
-    /// 规范化的 `#RRGGBB` 文本（大写十六进制）—— 进判据、进控件树标签、进 `.slint`。
-    #[must_use]
-    pub fn to_hex(self) -> String {
-        format!("#{:02X}{:02X}{:02X}", self.red, self.green, self.blue)
-    }
-}
-
-/// 解析 `TrackV3::color` 的十六进制色标。
-#[must_use]
-pub fn parse_hex_color(raw: &str) -> Option<RgbColor> {
-    let digits = raw.strip_prefix('#').unwrap_or(raw);
-    if !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
-    }
-    let nibble = |byte: u8| -> u8 {
-        match byte {
-            b'0'..=b'9' => byte - b'0',
-            b'a'..=b'f' => byte - b'a' + 10,
-            _ => byte - b'A' + 10,
-        }
-    };
-    let bytes = digits.as_bytes();
-    match bytes.len() {
-        3 => {
-            let value = |index: usize| -> u8 {
-                let high = nibble(bytes[index]);
-                high * 16 + high
-            };
-            Some(RgbColor::new(value(0), value(1), value(2)))
-        }
-        6 => {
-            let pair = |index: usize| -> u8 {
-                nibble(bytes[index * 2]) * 16 + nibble(bytes[index * 2 + 1])
-            };
-            Some(RgbColor::new(pair(0), pair(1), pair(2)))
-        }
-        _ => None,
-    }
-}
+pub use yeban_model::color::{RgbColor, parse_hex_color};
 
 /// [`DEFAULT_TRACK_COLOR_HEX`] 的 `u8` 三元组形态（两者由判据逐字对账，不靠人眼）。
 pub const DEFAULT_TRACK_COLOR: RgbColor = RgbColor::new(0x2c, 0x3a, 0x63);
@@ -2827,11 +2771,6 @@ pub const TRACK_DELETE_NO_TRACK_REASON: &str = "工程里没有可显示的音�
 /// 界面删轨失败时逐字写出的原因：唯一的音轨是**主总线**（`master_bus_track_id`）。
 pub const TRACK_DELETE_MASTER_REASON: &str = "主总线（Master）不可删除";
 
-/// 界面删轨失败时逐字写出的原因：这条**文件夹轨还有子轨**（别的轨 `TrackV3::folder_id`
-/// 指向它）。裁决 3658 F-01：拒绝 + 指路，不做静默改写（ADR-0023）。
-pub const TRACK_DELETE_HAS_CHILDREN_REASON: &str =
-    "这条文件夹轨还有子轨：先把子轨移出这条文件夹（改到别的文件夹或不归文件夹），再删它";
-
 /// 新轨的显示名：`"{前缀} {同类现有轨数 + 1}"`（如 `"MIDI 5"` / `"Aux 1"`）。
 #[must_use]
 pub fn new_track_name(project: &YebanProjectV1, kind: NewTrackKind) -> String {
@@ -3144,22 +3083,9 @@ pub fn track_delete_reason_on(project: &YebanProjectV1, track: Option<&TrackV3>)
     if track.id == project.master_bus_track_id {
         return TRACK_DELETE_MASTER_REASON;
     }
-    if track_has_child_tracks(project, &track.id) {
-        return TRACK_DELETE_HAS_CHILDREN_REASON;
-    }
+    // T-FIX-2017657（审计 465 M-1）：有子轨的文件夹父轨可删，子轨改挂
+    // 祖父级（无祖父级升根），同撤销步还原，不再拒绝。
     ""
-}
-
-/// 这条轨是否还是别人的**文件夹父轨**（有 `folder_id` 指向它）。
-///
-/// 裁决 3658 F-01：父轨一删，子轨的 `folder_id` 就悬空，`validate()` 会报
-/// `track_not_found`、下次打开直接失败，所以删除前必须先拦住。
-#[must_use]
-pub fn track_has_child_tracks(project: &YebanProjectV1, track_id: &EntityId) -> bool {
-    project
-        .tracks
-        .values()
-        .any(|candidate| candidate.folder_id == Some(*track_id))
 }
 
 /// 删展示轨的**一条** `Op::RemoveTrack`：模型原子收走该轨的路由节点与**全部**
@@ -3176,9 +3102,6 @@ pub fn track_delete_ops_on(
     if track.id == project.master_bus_track_id {
         return Err(TRACK_DELETE_MASTER_REASON);
     }
-    if track_has_child_tracks(project, &track.id) {
-        return Err(TRACK_DELETE_HAS_CHILDREN_REASON);
-    }
     let previous_index = project
         .display_track_ids()
         .iter()
@@ -3191,6 +3114,7 @@ pub fn track_delete_ops_on(
         previous_index,
         previous_routing_node,
         previous_routing_edges,
+        previous_child_track_ids: project.child_track_ids(&track.id),
     }])
 }
 
@@ -3683,6 +3607,30 @@ pub fn builtin_effect_device(effect: BuiltinEffect) -> Option<DeviceDefinition> 
             if param.name == "delay_mix" {
                 param.value = 0.3;
             }
+        }
+    }
+    // ⭐ T-FIX-2017160：门设备的**插入种子**。契约缺省与 DSP 缺省已统一到引擎缺省
+    // （−80 dB / 20:1 / 1 ms / 20 ms / 100 ms，见 `yeban_dsp::gate::spec`），但那组值同时
+    // 服务「设备缺参数回退」与「人声去噪」，插入时改用它会让新插的门比历来更凶
+    // （range −80 近乎整级静音）。插入点按 `NoiseGateParams::INSERT_SEED` 播种，
+    // 可听行为与 T-FIX-2017160 之前逐值一致。
+    if effect == BuiltinEffect::NoiseGate {
+        let seed = yeban_dsp::gate::NoiseGateParams::INSERT_SEED;
+        for param in &mut params {
+            param.value = match param.name.as_str() {
+                "gate_threshold_db" => seed.threshold_db,
+                "gate_range_db" => seed.range_db,
+                "gate_ratio" => seed.ratio,
+                "gate_attack_s" => seed.attack_s,
+                "gate_hold_s" => seed.hold_s,
+                "gate_release_s" => seed.release_s,
+                "gate_hysteresis_db" => seed.hysteresis_db,
+                "gate_hpf_hz" => seed.hpf_hz,
+                "gate_lpf_hz" => seed.lpf_hz,
+                "gate_mode" => 0.0,
+                // 契约里将来给门加新参数时：不认识的按契约缺省留着，别静默改成 0。
+                _ => continue,
+            };
         }
     }
     Some(DeviceDefinition {
@@ -4637,6 +4585,11 @@ pub fn drum_gen_draft_cleanup_ops(
             previous_index: (index != usize::MAX).then_some(index),
             previous_routing_node: false,
             previous_routing_edges: Vec::new(),
+            previous_child_track_ids: project
+                .child_track_ids(&track.id)
+                .into_iter()
+                .filter(|child_id| !draft_id_set.contains(child_id))
+                .collect(),
         });
     }
     Ok(ops)
@@ -6269,8 +6222,8 @@ pub struct ViewState {
     pub eq_curve_params: Option<yeban_dsp::shaping::EqParams>,
     /// 展示轨 EQ 的低通截止频率（无设备时为 `None`）。
     pub eq_curve_cutoff: Option<f32>,
-    /// ⭐ G-S1：展示轨侧链键源标签（如 `"侧链键源: 轨 鼓 (点击切换)"` / `"侧链键源: 无 (点击切换)"`）。
-    pub sidechain_key_label: String,
+    /// ⭐ G-S1：展示轨侧链键源**状态**（标签按语言现算，见 [`SidechainKeyState::label`]）。
+    pub sidechain_key_state: SidechainKeyState,
     /// ⭐ G-S1：侧链切换是否可用。
     pub sidechain_available: bool,
     /// ⭐ G-D6：压缩器参数与衰减读数（如 `"压缩器: 阈值 -12.0 dBFS · 比率 4:1 · GR 0.0 dB"`）。
@@ -6608,7 +6561,7 @@ impl ViewState {
         let (eq_params, eq_cutoff) = extract_eq_params_from_device(eq_device);
         let (eq_curve_svg, eq_curve_fill_svg, eq_curve_info) =
             eq_curve_projection_from_params(eq_device.is_some(), &eq_params, eq_cutoff);
-        let (sidechain_key_label, sidechain_available) = project_sidechain_info(project, display);
+        let (sidechain_key_state, sidechain_available) = project_sidechain_key(project, display);
         let (compressor_info, compressor_available) = project_compressor_info(project, display);
         let compressor_curve_svg = project_compressor_curve(project, display);
         let (limiter_info, limiter_available) = project_limiter_info(project, display);
@@ -6823,7 +6776,7 @@ impl ViewState {
             eq_curve_info,
             eq_curve_params: eq_device.map(|_| eq_params),
             eq_curve_cutoff: eq_cutoff,
-            sidechain_key_label,
+            sidechain_key_state,
             sidechain_available,
             compressor_info,
             compressor_curve_svg,
@@ -7424,10 +7377,10 @@ impl ViewState {
         }
     }
 
-    /// 展示轨侧链键源标签。
+    /// 按界面语言格式化展示轨侧链键源标签。
     #[must_use]
-    pub fn sidechain_key_label(&self) -> &str {
-        &self.sidechain_key_label
+    pub fn sidechain_key_label_in(&self, lang: crate::cli::Language) -> String {
+        self.sidechain_key_state.label(lang)
     }
 
     /// 侧链切换是否可用。
@@ -9842,12 +9795,47 @@ pub fn find_eq_device(track: &TrackV3) -> Option<&DeviceDefinition> {
     })
 }
 
-/// 计算展示轨的侧链键源读数与可用性 (G-S1)。
+/// 展示轨侧链键源的**状态**（T-FIX-2017160）：只存状态、不存已格式化的中文串，
+/// 标签在注入时按当前界面语言现算，语言一切换就跟着换。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SidechainKeyState {
+    /// 没有可显示的展示轨。
+    NoTrack,
+    /// 展示轨就是主总线，不能当键源。
+    MasterBus,
+    /// 已接侧链：键源轨名（工程里找不到那条轨时 `None`，按「未知轨」渲染）。
+    Source(Option<String>),
+    /// 可切但没有键源。
+    None,
+}
+
+impl SidechainKeyState {
+    /// 按界面语言格式化侧链键源标签。
+    #[must_use]
+    pub fn label(&self, lang: crate::cli::Language) -> String {
+        match self {
+            Self::NoTrack => crate::i18n::tr_in(lang, "侧链键源： 无可显示的音轨").to_owned(),
+            Self::MasterBus => crate::i18n::tr_in(lang, "侧链键源： 主总线不可侧链").to_owned(),
+            Self::Source(name) => {
+                let name = name
+                    .clone()
+                    .unwrap_or_else(|| crate::i18n::tr_in(lang, "未知轨"));
+                crate::i18n::trf_in(lang, "侧链键源： 轨 {} (点击切换)", &[name])
+            }
+            Self::None => crate::i18n::tr_in(lang, "侧链键源： 无 (点击切换)").to_owned(),
+        }
+    }
+}
+
+/// 计算展示轨的侧链键源状态与可用性 (G-S1)。
 #[must_use]
-pub fn project_sidechain_info(project: &YebanProjectV1, track: Option<&TrackV3>) -> (String, bool) {
-    let track = some_or_return!(track, ("侧链键源: 无可显示的音轨".to_owned(), false));
+pub fn project_sidechain_key(
+    project: &YebanProjectV1,
+    track: Option<&TrackV3>,
+) -> (SidechainKeyState, bool) {
+    let track = some_or_return!(track, (SidechainKeyState::NoTrack, false));
     if track.id == project.master_bus_track_id {
-        return ("侧链键源: 主总线不可侧链".to_owned(), false);
+        return (SidechainKeyState::MasterBus, false);
     }
     let sidechain_edge = project
         .routing_graph
@@ -9858,12 +9846,28 @@ pub fn project_sidechain_info(project: &YebanProjectV1, track: Option<&TrackV3>)
         let src_name = project
             .tracks
             .get(&edge.source_node)
-            .map(|t| t.name.as_str())
-            .unwrap_or("未知轨");
-        (format!("侧链键源: 轨 {src_name} (点击切换)"), true)
+            .map(|t| t.name.clone());
+        (SidechainKeyState::Source(src_name), true)
     } else {
-        ("侧链键源: 无 (点击切换)".to_owned(), true)
+        (SidechainKeyState::None, true)
     }
+}
+
+/// 当前界面语言下的侧链键源读数 (G-S1)。
+pub fn project_sidechain_info(project: &YebanProjectV1, track: Option<&TrackV3>) -> (String, bool) {
+    project_sidechain_info_in(crate::host::current_language(), project, track)
+}
+
+/// 指定界面语言下的侧链键源读数 (G-S1)：四条变体一律走词表，
+/// 判据可直接喂语言而不碰全局态（T-FIX-2016589）。
+#[must_use]
+pub fn project_sidechain_info_in(
+    lang: crate::cli::Language,
+    project: &YebanProjectV1,
+    track: Option<&TrackV3>,
+) -> (String, bool) {
+    let (state, available) = project_sidechain_key(project, track);
+    (state.label(lang), available)
 }
 
 /// 循环切换展示轨的侧链键源 (G-S1)。
@@ -10140,8 +10144,11 @@ fn nearest_point_in_tolerance(
 }
 
 /// 命中自动化泳道上的一个**既有点**（T-FIX-1437）：tick 与 value 双容差，
+/// 横向 8 px、纵向 8 px。命中判定用**未吸附**的抓取位置（T-FIX-2017080
+/// I2）：吸附只作用于拖动落点（[`automation_lane_drag_ops`]），先吸附再判
+/// 容差会让粗网格下抓在点上判不中、抓在空处被吸到点上误判命中。
 #[must_use]
-#[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
+#[allow(clippy::too_many_arguments)] // 泳道几何是同一组纯参数，逐项散开比匿名 struct 更易核
 pub fn automation_lane_drag_hit(
     project: &YebanProjectV1,
     lane_index: usize,
@@ -10150,16 +10157,12 @@ pub fn automation_lane_drag_hit(
     scroll_x_px: f32,
     ticks_per_pixel: u64,
     height_px: f32,
-    grid_ticks: u64,
 ) -> Option<(AutomationTarget, AutomationPoint)> {
     let (target, domain_min, domain_max) = crate::automation::nth_lane_domain(project, lane_index)?;
     let track = project.tracks.get(&target.track_id())?;
     let lane = track.automation_lanes.get(&target)?;
     let abs_x = (x_px + scroll_x_px).max(0.0);
-    let tick = snap_tick(
-        px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0),
-        grid_ticks,
-    );
+    let tick = px_to_tick(abs_x as u32, ticks_per_pixel.max(1)).unwrap_or(0);
     let tolerance_ticks = 8u64.saturating_mul(ticks_per_pixel.max(1));
     let existing = nearest_point_in_tolerance(&lane.points, tick, tolerance_ticks)?;
     let axis = crate::automation::AutomationAxis::new(domain_min, domain_max, height_px.max(1.0));
@@ -10180,6 +10183,8 @@ pub fn automation_lane_drop_in_band(drop_local_y: f32, height_px: f32) -> bool {
 }
 
 /// 把一次既有点拖动折成**一条** `SetAutomationPoint`（T-FIX-1437）。
+/// `grid_ticks` 只吸附**落点**；抓取命中走 [`automation_lane_drag_hit`]
+/// 的未吸附判定（T-FIX-2017080 I2）。
 #[must_use]
 #[allow(clippy::too_many_arguments)] // 泳道几何+网格是同一组纯参数，逐项散开比匿名 struct 更易核
 pub fn automation_lane_drag_ops(
@@ -10200,7 +10205,6 @@ pub fn automation_lane_drag_ops(
         scroll_x_px,
         ticks_per_pixel,
         height_px,
-        grid_ticks,
     ) else {
         return Vec::new();
     };
@@ -10634,6 +10638,70 @@ mod tests {
         assert_eq!(shown.items, vec!["Warm Organ", "Warm Organ"]);
     }
 
+    /// T-FIX-2017160：侧链键源标签在**九个语言**下都要真的走词表 —— 非中文语言的标签
+    /// 不得等于中文源串（缺登/漏翻时 `tr_in` 会静默回退中文，本判据就是那条防线）。
+    #[test]
+    fn sidechain_key_labels_are_translated_in_every_language() {
+        let states = [
+            SidechainKeyState::NoTrack,
+            SidechainKeyState::MasterBus,
+            SidechainKeyState::Source(Some("Drums".to_owned())),
+            SidechainKeyState::Source(None),
+            SidechainKeyState::None,
+        ];
+        for state in &states {
+            let zh = state.label(crate::cli::Language::ZhCn);
+            assert!(
+                zh.contains("侧链键源："),
+                "{state:?} 的中文标签丢了前缀: {zh}"
+            );
+            for lang in crate::cli::Language::ALL {
+                if lang == crate::cli::Language::ZhCn {
+                    continue;
+                }
+                let translated = state.label(lang);
+                assert_ne!(
+                    translated, zh,
+                    "{lang:?} 下 {state:?} 仍是中文源串（词表缺这条 msgid）"
+                );
+                assert!(
+                    translated.contains("Drums") == zh.contains("Drums"),
+                    "{lang:?} 下 {state:?} 丢了轨名占位: {translated}"
+                );
+            }
+        }
+    }
+
+    /// T-FIX-2017160：一键插入的门设备按**插入种子**播种 —— 那组值等于改动前的契约缺省，
+    /// 所以「插上一个门」的第一声与历来一致（去掉插入点的覆写，本判据立刻红）。
+    #[test]
+    fn builtin_gate_device_inserts_with_the_audible_seed() {
+        let device = builtin_effect_device(BuiltinEffect::NoiseGate).expect("gate 必须可一键插入");
+        let seed = yeban_dsp::gate::NoiseGateParams::INSERT_SEED;
+        for (name, want) in [
+            ("gate_threshold_db", seed.threshold_db),
+            ("gate_range_db", seed.range_db),
+            ("gate_ratio", seed.ratio),
+            ("gate_attack_s", seed.attack_s),
+            ("gate_hold_s", seed.hold_s),
+            ("gate_release_s", seed.release_s),
+            ("gate_hysteresis_db", seed.hysteresis_db),
+            ("gate_hpf_hz", seed.hpf_hz),
+            ("gate_lpf_hz", seed.lpf_hz),
+        ] {
+            let param = device
+                .params
+                .iter()
+                .find(|param| param.name == name)
+                .unwrap_or_else(|| panic!("插入的门设备缺参数 {name}"));
+            assert!(
+                (param.value - want).abs() < 1e-6,
+                "{name}: 插入值 {} != 插入种子 {want}",
+                param.value
+            );
+        }
+    }
+
     #[test]
     fn notes_visible_in_window_past_last_note_is_empty_and_does_not_panic() {
         let view = ViewState::demo();
@@ -11040,6 +11108,102 @@ mod tests {
 }
 
 #[cfg(test)]
+mod sidechain_key_i18n_tests {
+    use crate::bridge::{demo_project, project_sidechain_info_in};
+    use crate::cli::Language;
+    use crate::i18n::{render, tr_in};
+    use yeban_model::EntityId;
+    use yeban_model::project::{RoutingEdge, RoutingKind};
+
+    fn has_cjk(text: &str) -> bool {
+        text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+    }
+
+    /// T-FIX-2016589：四条侧链键源变体在八语下均取词表译文，中文原样返回；
+    /// 可用性标志位不变（无权/主总线 false，有轨 true）。
+    #[test]
+    fn sidechain_key_label_is_localized_in_every_language() {
+        let project = demo_project();
+        let master = project.master_bus_track_id;
+        let (track_id, track) = project
+            .tracks
+            .iter()
+            .find(|(id, _)| **id != master)
+            .map(|(id, track)| (*id, track.clone()))
+            .expect("演示工程必须有一条非主轨");
+        let master_track = project
+            .tracks
+            .get(&master)
+            .expect("演示工程必须有主总线轨")
+            .clone();
+
+        // 变体 C：有侧链边（源用主总线，名字已知）。
+        let mut keyed = project.clone();
+        keyed.routing_graph.edges.insert(
+            EntityId::new(),
+            RoutingEdge {
+                id: EntityId::new(),
+                source_node: master,
+                destination_node: track_id,
+                kind: RoutingKind::Sidechain,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        // 变体 D：无侧链边（清掉指向该轨的侧链边）。
+        let mut plain = project.clone();
+        plain.routing_graph.edges.retain(|_, edge| {
+            !(edge.kind == RoutingKind::Sidechain && edge.destination_node == track_id)
+        });
+
+        let master_name = master_track.name.clone();
+        for lang in Language::ALL {
+            let (lost, lost_ok) = project_sidechain_info_in(lang, &project, None);
+            assert!(!lost_ok, "{lang:?}: 无展示轨必须不可用");
+            assert_eq!(lost, tr_in(lang, "侧链键源： 无可显示的音轨"), "{lang:?}");
+
+            let (bus, bus_ok) = project_sidechain_info_in(lang, &project, Some(&master_track));
+            assert!(!bus_ok, "{lang:?}: 主总线必须不可侧链");
+            assert_eq!(bus, tr_in(lang, "侧链键源： 主总线不可侧链"), "{lang:?}");
+
+            let (none, none_ok) = project_sidechain_info_in(lang, &plain, Some(&track));
+            assert!(none_ok, "{lang:?}: 普通轨必须可用");
+            assert_eq!(none, tr_in(lang, "侧链键源： 无 (点击切换)"), "{lang:?}");
+
+            let (src, src_ok) = project_sidechain_info_in(lang, &keyed, Some(&track));
+            assert!(src_ok, "{lang:?}: 有键源的轨必须可用");
+            assert_eq!(
+                src,
+                render(
+                    &tr_in(lang, "侧链键源： 轨 {} (点击切换)"),
+                    std::slice::from_ref(&master_name)
+                ),
+                "{lang:?}"
+            );
+
+            if lang == Language::ZhCn {
+                assert!(has_cjk(&none), "中文界面必须显示中文原文");
+                assert_eq!(none, "侧链键源： 无 (点击切换)");
+            } else {
+                for (label, msgid) in [
+                    (&lost, "侧链键源： 无可显示的音轨"),
+                    (&bus, "侧链键源： 主总线不可侧链"),
+                    (&none, "侧链键源： 无 (点击切换)"),
+                    (&src, "侧链键源： 轨 {} (点击切换)"),
+                ] {
+                    assert_ne!(label.as_str(), "", "{lang:?}: 译文不得为空");
+                    // 日语正字含汉字，不能按 CJK 判；其余七语出现汉字即漏译回落。
+                    if lang != Language::JaJp {
+                        assert!(!has_cjk(label), "{lang:?}: 本地化串不得含中文：{label}");
+                    }
+                    assert_ne!(label, msgid, "{lang:?}: 未命中词表（回落成中文 msgid）");
+                }
+            }
+        }
+    }
+}
+
 mod device_latency_label_tests {
     use super::device_latency_label;
     use crate::cli::Language;

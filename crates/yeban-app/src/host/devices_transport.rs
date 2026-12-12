@@ -3,6 +3,35 @@
 #[allow(unused_imports)]
 use super::*;
 
+/// 启动一次采样库下载（全库或单库由 `options` 决定），进度经 drain 回调落界面。
+fn start_sample_library_download(
+    ui: &MainWindow,
+    weak: &slint::Weak<MainWindow>,
+    state: &SampleLibraryDownloadState,
+    options: crate::samples::DownloadOptions,
+) {
+    let cancel = some_or_return!(state.begin());
+    ui.set_sample_library_status(crate::samples::in_flight_status(&options.dest).into());
+    ui.set_sample_library_downloading(true);
+    let worker_state = state.clone();
+    let worker_weak = weak.clone();
+    std::thread::spawn(move || {
+        let ping_state = worker_state.clone();
+        let ping_weak = worker_weak.clone();
+        let mut progress = |line: String| {
+            ping_state.set_progress(line);
+            let _ = ping_weak.upgrade_in_event_loop(|ui| {
+                ui.invoke_sample_library_download_drain_requested();
+            });
+        };
+        let outcome = crate::samples::run_download_with_progress(&options, &cancel, &mut progress);
+        worker_state.finish(outcome);
+        let _ = worker_weak.upgrade_in_event_loop(|ui| {
+            ui.invoke_sample_library_download_drain_requested();
+        });
+    });
+}
+
 /// 设备机架（控制台 **Tab 3**）的**写入面** —— 任务单 `#157` 的"最小可编辑"。
 pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbeState {
     let weak = ui.as_weak();
@@ -430,32 +459,39 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
             apply_pending_sample_library_download(&ui, &state, &port);
             if state.is_in_flight() {
                 ui.set_sample_library_status(
+                    crate::l9!(current_language(); "采样库下载已在进行中⏳（⛔ 不并发、⛔ 不排队）".to_string(); "A sample library download is already running ⏳ (⛔ no concurrency, ⛔ no queueing)".to_string(); "Un téléchargement de bibliothèque d'échantillons est déjà en cours ⏳ (⛔ pas de concurrence, ⛔ pas de file d'attente)".to_string(); "Ya hay una descarga de biblioteca de muestras en curso ⏳ (⛔ sin concurrencia, ⛔ sin cola)".to_string(); "Já há um download da biblioteca de amostras em andamento ⏳ (⛔ sem concorrência, ⛔ sem fila)".to_string(); "サンプルライブラリのダウンロードがすでに進行中です ⏳（⛔ 同時実行なし、⛔ 待ち行列なし）".to_string(); "샘플 라이브러리 다운로드가 이미 진행 중입니다 ⏳(⛔ 동시 실행 없음, ⛔ 대기열 없음)".to_string(); "Загрузка библиотеки сэмплов уже идёт ⏳ (⛔ без параллельных загрузок, ⛔ без очереди)".to_string(); "Ein Sample-Bibliothek-Download läuft bereits ⏳ (⛔ keine Parallelität, ⛔ keine Warteschlange)".to_string()).into(),
+                );
+                return;
+            }
+            start_sample_library_download(
+                &ui,
+                &weak,
+                &state,
+                crate::samples::DownloadOptions::for_app(),
+            );
+        }
+    });
+    ui.on_download_acoustic_samples({
+        let weak = weak.clone();
+        let state = sample_download.clone();
+        let port = Rc::clone(port);
+        move || {
+            let ui = upgrade_ui!(weak);
+            apply_pending_sample_library_download(&ui, &state, &port);
+            if state.is_in_flight() {
+                ui.set_sample_library_status(
                     "采样库下载已在进行中⏳（⛔ 不并发、⛔ 不排队）".into(),
                 );
                 return;
             }
-            let options = crate::samples::DownloadOptions::for_app();
-            let cancel = some_or_return!(state.begin());
-            ui.set_sample_library_status(crate::samples::in_flight_status(&options.dest).into());
-            ui.set_sample_library_downloading(true);
-            let worker_state = state.clone();
-            let worker_weak = weak.clone();
-            std::thread::spawn(move || {
-                let ping_state = worker_state.clone();
-                let ping_weak = worker_weak.clone();
-                let mut progress = |line: String| {
-                    ping_state.set_progress(line);
-                    let _ = ping_weak.upgrade_in_event_loop(|ui| {
-                        ui.invoke_sample_library_download_drain_requested();
-                    });
-                };
-                let outcome =
-                    crate::samples::run_download_with_progress(&options, &cancel, &mut progress);
-                worker_state.finish(outcome);
-                let _ = worker_weak.upgrade_in_event_loop(|ui| {
-                    ui.invoke_sample_library_download_drain_requested();
-                });
-            });
+            start_sample_library_download(
+                &ui,
+                &weak,
+                &state,
+                crate::samples::DownloadOptions::for_library(
+                    crate::bridge::ACOUSTIC_SAMPLE_LIBRARY_ID,
+                ),
+            );
         }
     });
 
@@ -465,9 +501,9 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
         ui.on_sample_library_cancel(move || {
             let ui = upgrade_ui!(weak);
             if state.cancel() {
-                ui.set_sample_library_status("正在取消采样库下载…".into());
+                ui.set_sample_library_status(crate::l9!(current_language(); "正在取消采样库下载…".to_string(); "Cancelling the sample library download…".to_string(); "Annulation du téléchargement de la bibliothèque d'échantillons…".to_string(); "Cancelando la descarga de la biblioteca de muestras…".to_string(); "Cancelando o download da biblioteca de amostras…".to_string(); "サンプルライブラリのダウンロードをキャンセルしています…".to_string(); "샘플 라이브러리 다운로드를 취소하는 중…".to_string(); "Отмена загрузки библиотеки сэмплов…".to_string(); "Sample-Bibliothek-Download wird abgebrochen…".to_string()).into());
             } else {
-                ui.set_sample_library_status("当前没有可取消的采样库下载".into());
+                ui.set_sample_library_status(crate::l9!(current_language(); "当前没有可取消的采样库下载".to_string(); "There is no sample library download to cancel".to_string(); "Aucun téléchargement de bibliothèque d'échantillons à annuler".to_string(); "No hay ninguna descarga de biblioteca de muestras que cancelar".to_string(); "Não há download da biblioteca de amostras para cancelar".to_string(); "キャンセルできるサンプルライブラリのダウンロードはありません".to_string(); "취소할 샘플 라이브러리 다운로드가 없습니다".to_string(); "Нет загрузки библиотеки сэмплов, которую можно отменить".to_string(); "Es läuft kein Sample-Bibliothek-Download, der abgebrochen werden könnte".to_string()).into());
             }
         });
     }
@@ -6213,16 +6249,30 @@ pub(super) fn inject_browser_projection(ui: &MainWindow, view: &ViewState, query
     );
 }
 
+/// 三句都是**宿主自己的话**（结构化结果的转写），与权威拒绝那条路（`AuditionBranchSource::Fault`
+#[allow(dead_code)] // 待接线：气泡表已改用 tr! 词条，常量保留供后续统一
+pub const AUDITION_TOAST_NO_PROPOSAL: &str = "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听";
 /// 开始成功的那一句（ Started 的上屏文案；结构化结果 [`crate::engine_host::AuditionOutcome::Started`] 的转写）。
 pub const AUDITION_TOAST_STARTED: &str = "A/B 盲听开始：主线 vs 提案分支（等功率瞬切在下一拍对齐）";
 /// 结束回主线的那一句（`Stopped` 的上屏文案）。
 pub const AUDITION_TOAST_STOPPED: &str = "盲听结束，已回主线";
 /// 设备腿接管中 / 没有引擎时的不可用声明（`Unavailable` 的上屏文案；另一分片的登记见
 pub const AUDITION_TOAST_UNAVAILABLE: &str = "A/B 盲听暂不可用：设备腿接管音频中";
+
+/// 「没有可对比的第二份状态」的那一句（T-FIX-287：与上次保存**无差异** ⇒ 出声，⛔ 不静默）。
+#[allow(dead_code)] // 待接线：气泡表已改用 tr! 词条，常量保留供后续统一
+pub const AUDITION_TOAST_SAME_AS_SAVED: &str = "与上次保存无差异，没有可试听的内容";
+/// 还没有保存点时的空态（T-FIX-287）：⛔ 不拿"内存里的当前工程"顶替提案侧。
+#[allow(dead_code)] // 待接线：气泡表已改用 tr! 词条，常量保留供后续统一
+pub const AUDITION_TOAST_NO_SAVED_STATE: &str = "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比";
 /// 幂等提示①：`[` 按在已经"没有盲听"的时候。
 pub const AUDITION_TOAST_ALREADY_MAIN: &str = "已在试听主线：按 ] 进入 A/B 盲听";
 /// 幂等提示②：`]` 按在已经"在盲听里"的时候（不重排切换帧）。
 pub const AUDITION_TOAST_ALREADY_PROPOSAL: &str = "已在 A/B 盲听：提案侧在下一拍交叉淡化后进来";
+
+/// 默认提案（= 上次保存的工程状态）在气泡里报出的标题；判据逐字引用。
+#[allow(dead_code)] // 待接线：气泡表已改用 tr! 词条，常量保留供后续统一
+pub const AUDITION_DEFAULT_PROPOSAL_TITLE: &str = "上次保存的工程";
 
 thread_local! {
     /// ⭐ T-FIX-287：**上次保存那一刻**的工程副本（Logic Compare 口径的参考侧）。
@@ -7060,6 +7110,21 @@ mod marker_naming_tests {
     }
 }
 
+/// T-FIX-2017166：标记动作被模型拒绝时的九语回执。动作名与整句模板都走
+/// `tr!`/`trf!` 词表（动作名复用既有词条），不再经 `report_rejected`
+/// 的硬编码中文模板，避免非中文界面静默回退中文。
+fn report_marker_rejected(ui: &MainWindow, action: String) {
+    crate::etr!("[yeban-app] {} 提交被拒绝（工程未改）", action);
+    report_notice(
+        ui,
+        &crate::trf!(
+            "{}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。",
+            action
+        ),
+        true,
+    );
+}
+
 /// T-FIX-2006665：播放标记动作的接线（添加 / 跳转 / 重命名 / 删除）。
 pub fn wire_marker_actions(
     ui: &MainWindow,
@@ -7101,7 +7166,7 @@ pub fn wire_marker_actions(
             {
                 refresh_undo_window(&ui, port, true);
             } else {
-                report_rejected(&ui, "添加标记");
+                report_marker_rejected(&ui, crate::tr!("添加标记"));
             }
         }
     });
@@ -7198,7 +7263,7 @@ pub fn wire_marker_actions(
             {
                 refresh_undo_window(&ui, port, true);
             } else {
-                report_rejected(&ui, "重命名标记");
+                report_marker_rejected(&ui, crate::tr!("重命名标记"));
             }
         }
     });
@@ -7234,7 +7299,7 @@ pub fn wire_marker_actions(
                     false,
                 );
             } else {
-                report_rejected(&ui, "删除标记");
+                report_marker_rejected(&ui, crate::tr!("删除标记"));
             }
         }
     });
@@ -8103,7 +8168,14 @@ pub fn parse_time_signature_text(text: &str) -> Option<yeban_model::TimeSignatur
 
 /// T-FIX-2005381：从权威工程构造"改拍号"的 Op 序列（无界面依赖，供判据直测）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TimeSignatureCommitError;
+pub enum TimeSignatureCommitError {
+    /// 文本不是合法拍号（格式错，或分子不在 1..=32、分母不在 1/2/4/8/16/32）。
+    Invalid,
+    /// 与权威拍号同值且无拍号图落点，没有可提交的改动。
+    SameValue,
+    /// 新拍号网格算不出下一个小节落点。
+    NoLanding,
+}
 
 /// 由拍号敲入文本构造提交 op（非法、同值或无落点时返回错误）。
 pub fn time_signature_commit_ops_for(
@@ -8111,18 +8183,19 @@ pub fn time_signature_commit_ops_for(
     text: &str,
     playhead: u64,
 ) -> Result<Vec<yeban_model::Op>, TimeSignatureCommitError> {
-    let new_time_signature = parse_time_signature_text(text).ok_or(TimeSignatureCommitError)?;
+    let new_time_signature =
+        parse_time_signature_text(text).ok_or(TimeSignatureCommitError::Invalid)?;
     let old_time_signature = project.time_signature;
     if old_time_signature == new_time_signature && project.time_signature_map.is_empty() {
-        return Err(TimeSignatureCommitError);
+        return Err(TimeSignatureCommitError::SameValue);
     }
     let new_grid = yeban_model::BarGrid::new(new_time_signature, &Default::default())
-        .ok_or(TimeSignatureCommitError)?;
+        .ok_or(TimeSignatureCommitError::NoLanding)?;
     let current_bar = new_grid.position_at(playhead).bar;
     let change_tick = new_grid
         .bar_start_tick(current_bar.saturating_add(1))
         .filter(|tick| *tick > 0)
-        .ok_or(TimeSignatureCommitError)?;
+        .ok_or(TimeSignatureCommitError::NoLanding)?;
     let mut ops = vec![yeban_model::Op::SetTimeSignature {
         old_time_signature,
         new_time_signature,
@@ -8148,10 +8221,26 @@ pub fn wire_time_signature_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
         let ops_res = some_or_return!(
             port.with_project(|project| time_signature_commit_ops_for(project, &text, playhead))
         );
-        let Ok(ops) = ops_res else {
-            eprintln!("[yeban-app] 拍号敲入非法或与权威同值（{text:?}）⇒ 没有提交");
-            refresh_undo_window(&ui, &port, true);
-            return;
+        let ops = match ops_res {
+            Ok(ops) => ops,
+            Err(error) => {
+                eprintln!("[yeban-app] 拍号敲入被拒绝（{text:?}，{error:?}）⇒ 没有提交");
+                let notice = match error {
+                    TimeSignatureCommitError::Invalid => crate::trf!(
+                        "拍号无效：{}（请用 分子/分母，分子 1–32，分母 1/2/4/8/16/32）",
+                        text.trim()
+                    ),
+                    TimeSignatureCommitError::SameValue => {
+                        crate::trf!("拍号未改变：已经是 {}", text.trim())
+                    }
+                    TimeSignatureCommitError::NoLanding => {
+                        crate::trf!("拍号无法落点：{}（新网格算不出下一小节）", text.trim())
+                    }
+                };
+                report_notice(&ui, &notice, true);
+                refresh_undo_window(&ui, &port, true);
+                return;
+            }
         };
         if aether_commit(&ui, &port, ops, "aether: 拍号") {
             report_notice(

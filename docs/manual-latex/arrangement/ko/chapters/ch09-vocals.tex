@@ -142,6 +142,9 @@
 
 \paragraph{가창 합성(SVS) 경계}
 현재 빌드는 MCP(\texttt{synthesize\_singing} / \texttt{svs\_job})와 CLI 진입점을 통해 외부 Lingren(伶人) SVS 서비스에 연결해 드라이 보컬 스템을 생성할 수 있지만, 전용 데스크톱 GUI SVS 패널은 아직 노출되지 않았다. GUI에서의 보컬 편곡은 기존과 마찬가지로 WAV/FLAC 오디오 트랙을 녹음하거나 가져오는 방식으로 진행한다.
+\paragraph{OTCP 피치 보정과 하모니 생성}
+트랙에 이미 배치된 모노 오디오 클립은 오프라인으로 조율할 수 있다. GUI ``피치 보정 (OTCP)...'' 대화상자에는 일반 텍스트 필드 5개(작업 ID, \texttt{keyRoot}, \texttt{scale}, \texttt{mode}, \texttt{tuningHz}; 드롭다운도 슬라이더도 없음)와 버튼 4개(제출, 상태 확인, 노트 표 읽기, 납품 받기)가 있다. MCP는 \texttt{yeban\_correct\_pitch}(제출, 실행 중 작업을 즉시 반환), \texttt{yeban\_correct\_pitch\_job}(\texttt{job\_id}로 조회, 재시작 후에도 가능), \texttt{yeban\_correct\_pitch\_notes}(최근 검출 노트 표, 읽기 전용)로 대응한다. \texttt{keyRoot}는 숫자 0--11만 받는다(C=0). \texttt{scale}은 major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor 8개 값이다. \texttt{mode} 3개 값 중 실행되는 것은 snapNotes뿐이며 regenerate/notesOnly는 주는 즉시 거부된다. \texttt{tuningHz} 기본값은 440, 상한은 20000이다. 그 밖에 \texttt{autoMerge}, \texttt{predictOnly}(예측 노트만 반환하고 납품하지 않음), \texttt{noteOps}(노트 편집 op를 그대로 전달)가 있다. GUI 제출은 \texttt{autoMerge}가 true로 고정되고 별도의 납품 받기 버튼이 있다(납품은 \texttt{gui-direct}로 표시). MCP 기본값은 false로 제안만 내며, 병합해야 반영된다. 거부 조건은 다섯 가지다: 스테레오 클립, 외부 OpenTune 바인딩을 이미 가진 트랙(이중 보정), 오디오가 아니거나 트랙에 배치되지 않은 클립, 세션 CAS 풀에 없는 소스 자산 바이트, 작업 없이 노트 표 읽기(거부되며 빈 표는 반환되지 않음). \texttt{job\_id}는 \texttt{[A-Za-z0-9\_-]\{1,64\}}만 받는다. 로컬 전조기는 도달 가능하다. 인스펙터 클립 카드의 \texttt{pitch\_shift\_cents} 스테퍼($\pm$1200센트)는 클립 전체 전조이며 OTCP의 노트 단위 snap과는 다르다.
+하모니 생성은 다른 영역이다. 섹션 빌더의 \texttt{harmonySeed}(하모니 편곡 시드)와 \texttt{harmonyMaxVoiceJump}(0--127, 기본 12, 3/4 성부 동일)의 산물은 MIDI 성부, 즉 쓰인 하모니 라인이다. 이 장의 ``한 라인을 더 녹음하기''는 가수가 다시 부르는 것이므로 둘을 혼동하지 말 것. 스템 영수증은 내보낸 수와 건너뛴 수 외에 \texttt{partial}(부분 완료 여부), \texttt{stemIndexGaps}(인덱스 빈틈), \texttt{skippedTracks}(트랙별 건너뜀 목록)도 보고한다.
 
 \section{흔한 실수와 해결책}
 \label{sec:vocal-mistakes}

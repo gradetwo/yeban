@@ -31,7 +31,6 @@ chapter	section	anchor
 03	跨轨拖动与换轨	clips-cross-track
 03	插件与 ARA：扫描、装载、绑定	plugins-ara-panel
 03	SFZ 与采样库管理	sfz-sample-library
-03	轨道冻结	tracks-freeze
 04	打开卷帘 / 两个维度	roll-open-view
 04	缩放与滚动	roll-zoom-framing
 04	画音符与选择	roll-note-entry
@@ -56,7 +55,7 @@ chapter	section	anchor
 06	宏面板与级联映射	automation-macro-cascade
 06	LFO 的真实边界	modulation-lfo-boundary
 07	打开混音控制台 / 通道条	mixer-channel-strip
-07	设备链：乐器在前效果在后	mixer-insert-chain
+07	设备链顺序：惯例而非强制规则	mixer-insert-chain
 07	发送与辅助返回	mixer-sends-buses
 07	监听控制室	mixer-control-room
 07	与混音手册的分工	mixer-manual-division
@@ -67,6 +66,8 @@ chapter	section	anchor
 08	工程打包与归档	export-project-archive
 08	MIDI：标准 SMF 的进出	export-midi-import
 08	实验性的 Logic 与 ALS 导出	export-logic-als
+08	歌词时间轴与播放标记	export-lyrics-markers
+08	ADM、ALS 与 Logic 的元数据面	export-adm-metadata
 09	与应用内速查同源 / 规范写法	shortcuts-policy-table
 09	工程与编辑	shortcuts-project-edit
 09	编排与编辑片段	shortcuts-arrange

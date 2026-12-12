@@ -31,7 +31,6 @@ chapter	section	anchor
 03	トラック間のドラッグとトラック変更	clips-cross-track
 03	プラグインと ARA：スキャン、読み込み、バインド	plugins-ara-panel
 03	SFZ とサンプルライブラリの管理	sfz-sample-library
-03	トラックの凍結	tracks-freeze
 04	ロールを開く／2つの軸	roll-open-view
 04	ズームとスクロール	roll-zoom-framing
 04	ノートの描画と選択	roll-note-entry
@@ -67,6 +66,8 @@ chapter	section	anchor
 08	プロジェクトのパッケージ化とアーカイブ	export-project-archive
 08	MIDI の書き出しと読み込み（標準 SMF）	export-midi-import
 08	実験的な Logic / ALS 書き出し	export-logic-als
+08	歌詞タイムラインと再生マーカー	export-lyrics-markers
+08	ADM・ALS・Logic のメタデータ面	export-adm-metadata
 09	共有ポリシー表／表記法	shortcuts-policy-table
 09	プロジェクトと編集	shortcuts-project-edit
 09	アレンジとクリップ	shortcuts-arrange

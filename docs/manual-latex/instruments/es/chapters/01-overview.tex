@@ -132,6 +132,24 @@ integrados, no presets de instrumento de la biblioteca del usuario. No aparecen 
 el resultado de ``Guardar la pista actual como preset'' y no dependen de archivos
 de la biblioteca del usuario.
 
+Tenga en cuenta los dos conjuntos distintos de seis: los seis presets de
+fábrica de la biblioteca de presets son presets de sampler (prefijo
+\texttt{sys:}) y dependen de la biblioteca de muestras: mientras la
+biblioteca de muestras no esté instalada, la lista de presets está vacía y el
+panel ofrece una entrada para descargar la biblioteca de muestras; los seis
+presets de fábrica aparecen solo después de la descarga. Los seis de la tabla
+anterior, en la biblioteca izquierda y en el rack, son timbres de sintetizador
+integrados (prefijo \texttt{synth:}) y no dependen de la biblioteca de
+muestras. La cabecera del panel tiene un botón para omitir (bypass) el preset
+de la pista actual, que pasa a invitar a restaurarlo mientras está omitido;
+antes de aplicar un preset se toma una instantánea de la pista actual, y la
+aplicación misma se puede deshacer. El panel no tiene búsqueda, filtro por
+categoría, ordenación ni favoritos; la lista se muestra en un orden fijo.
+
+En el lado MCP hay cuatro herramientas de preajustes: \texttt{yeban\_list\_presets} enumera preajustes (\texttt{kind} es \texttt{system}/\texttt{user}/\texttt{all}, por defecto \texttt{all}; \texttt{instrument} filtra por slug de instrumento); \texttt{yeban\_apply\_preset} aplica un preajuste a una pista (direccionada con \texttt{trackId}/\texttt{trackName}/\texttt{trackIndex}, con \texttt{presetId} nombrando el preajuste; \texttt{categories} incluye por defecto las seis clases \texttt{instrument}/\texttt{strip}/\texttt{effects}/\texttt{sends}/\texttt{macros}/\texttt{mix}, y los nombres de clase desconocidos se rechazan en voz alta); \texttt{yeban\_save\_preset} guarda la pista actual como preajuste de usuario (\texttt{scope} por defecto \texttt{instrument}, o \texttt{track}; \texttt{overwrite} por defecto falso, un nombre duplicado se rechaza en voz alta); \texttt{yeban\_preset\_bypass} conmuta la derivación. Aplicar y derivar solo crean una propuesta por defecto; \texttt{autoMerge} verdadero lo lleva a main al instante.
+
+Un preajuste individual está limitado a 64 KiB; los mayores se rechazan al guardar. Los identificadores tienen dos formas: los de fábrica son \texttt{sys:<slug>:<name>} y los de usuario \texttt{user:<ulid>}; un preajuste de usuario guardado con el proyecto se incrusta como \texttt{presets/user/<ulid>.json}. El panel muestra botones de ámbito de instantánea de pista y de ajuste de instrumento, pero guardar desde la interfaz elige el ámbito automáticamente según el contenido de la pista (véase arriba), a diferencia del valor MCP por defecto \texttt{instrument}. La instantánea previa a la aplicación ocupa un solo hueco (\texttt{previous}) y la siguiente aplicación la sobrescribe; la derivación (\texttt{bypassed} verdadero) restaura el procesado y la vinculación del sampler de esa instantánea y se rechaza en voz alta si no hay instantánea, mientras que quitar la derivación reaplica el preajuste actual. Los archivos ilegibles de la biblioteca de usuario se omiten sin bloquear toda la lista: el panel informa de cuántos se omitieron y sus nombres, y la lista MCP los pone en \texttt{skipped}. Cada instrumento tiene como máximo un preajuste de fábrica por defecto, marcado \texttt{default} en la lista.
+
 \section{Comparación de decisiones: muestreo, síntesis y modelado físico}
 
 No son tres generaciones que se sustituyan, sino tres respuestas a «¿de dónde viene el sonido?»: el muestreo toma una grabación real, la síntesis genera a partir de parámetros y el modelado físico\index{modelado físico (physical modeling)} genera a partir de reglas de vibración. Decide primero si buscas realismo, capacidad de diseño o expresión continua.

@@ -74,7 +74,7 @@ Ducker mode is available (\texttt{gate.mode}=2), but switching mode alone does n
 \subsection{Vocal polish from the File menu}
 \label{sec:vocal-polish}
 
-The File menu's ``Vocal Polish (Noise Gate / Breath / EQ)'' entry (command \texttt{audio:vocal-polish}) is a single press-to-run action, not a parameter dialog: it always targets the first audio clip on the selected track, with no way to choose another one. Processing runs once with the \emph{default} gate parameters --- threshold, range, ratio, the three timings and the sidechain filters are the factory defaults of \texttt{NoiseGateParams}, not values you dialled into the gate insert. Breath detection and per-note EQ are not executed in this build: the call passes empty breath spans and empty per-note bands, so the completion notice's breath and per-note-EQ counts are always $0$. The audio is written as a new clip named after the original with a ``(polished)'' suffix, at the original clip's start and length; the original clip and its asset stay untouched, so this never overwrites your recording, and the whole action is one ordinary undo step. Treat the entry as a quick default gate pass, not as a tuned vocal chain.
+The File menu's ``Vocal Denoise (Noise Gate)'' entry (command \texttt{audio:vocal-polish}) is a single press-to-run action, not a parameter dialog: it always targets the first audio clip on the selected track, with no way to choose another one. Processing runs once with the \emph{default} gate parameters --- threshold, range, ratio, the three timings and the sidechain filters are the factory defaults of \texttt{NoiseGateParams}, not values you dialled into the gate insert. Breath detection and per-note EQ are not executed in this build: the call passes empty breath spans and empty per-note bands, and the completion notice reports only the denoised sample count, stating breath/EQ were not processed. The audio is written as a new clip named after the original with a ``(去噪)'' suffix, at the original clip's start and length; the original clip and its asset stay untouched, so this never overwrites your recording, and the whole action is one ordinary undo step. Treat the entry as a quick default gate pass, not as a tuned vocal chain.
 
 \subsection{Experiment 3: parallel compression through a send}
 
@@ -153,6 +153,14 @@ Low-end fight & kick and bass fundamental/envelope overlap; mono-maker setting &
   \item Open SIDE and check whether center dry parts that should stay are unusually strong in the difference signal. If so, return to MONO and inspect that track's pan and width.
   \item Make one 1--2 dB low-shelf cut or one 1--2 dB mid cut on the suspect track, then return to the full mix; change only one variable at a time.
 \end{enumerate}
+
+\section{No mix snapshots or scene recall}
+
+Yeban has no mix snapshot store and no scene recall for mix parameters: there is no snapshot button that saves fader, pan, send or device settings and later recalls them. A Session scene only launches the clips in its slots; launching a scene does not move any mix parameter, so do not mistake a scene for a mix scene. For mix A/B comparison use bypass, a reference track, or save the project under a new name.
+
+The one user-facing tool with snapshot in its name, \texttt{compare\_song\_snapshots}, is not mix recall either: it is a read-only structural diff of two \texttt{SongOverview} snapshots taken with \texttt{get\_song\_overview} before and after an edit, comparing bar-level structure; it changes nothing in the project.
+
+A scene can still change what you hear in one non-clip way: its tempo override. A scene tempo, when set, must lie in 20--999 BPM and takes over playback tempo on launch; when it is unset (None), playback follows the project tempo. Clip launch timing also follows the launch quantization setting, but that only decides when clips start. Tempo is the only scene effect besides launching clips; levels, pans, sends and devices stay as they are.
 
 \section{Exercises}
 

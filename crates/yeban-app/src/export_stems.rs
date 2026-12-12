@@ -311,25 +311,23 @@ pub enum ExportStemsError {
     Fault(Box<Fault>),
 }
 
-/// T-FIX-2005915：列出本次会写到的既有目标文件（非 master 轨序）。
+/// T-FIX-2005915/2017111：列出本次会写到的既有目标文件。
+/// 排队/编号/命名复用后端唯一定义 [`stems::stem_target_paths`]，⛔ 不另算一份：
+/// GUI 导出请求只给 `outDir`（不设 `trackIds`/`includeBuses`，见
+/// `export_stems_with_progress_cancellable` 的请求构造），预检请求与之同形，
+/// 故 AuxReturn 不占号、其后轨序号与后端规划逐一相等。
 #[must_use]
 pub fn existing_target_files(
     project: &YebanProjectV1,
     out_dir: &std::path::Path,
 ) -> Vec<std::path::PathBuf> {
-    let count = project.tracks.len();
-    project
-        .tracks
-        .values()
-        .filter(|track| track.kind != yeban_model::TrackKind::Master)
-        .enumerate()
-        .map(|(index, track)| {
-            out_dir.join(yeban_mcp::domain::stems::stem_file_name(
-                index + 1,
-                count,
-                &track.name,
-            ))
-        })
+    let request = stems::StemRequest {
+        out_dir: out_dir.to_path_buf(),
+        track_ids: None,
+        include_buses: false,
+    };
+    stems::stem_target_paths(project, &request)
+        .into_iter()
         .filter(|path| path.exists())
         .collect()
 }
@@ -487,7 +485,7 @@ pub fn export_stems_with_progress(
         assets,
         None,
         progress,
-        false,
+        None,
     )
 }
 
@@ -501,8 +499,9 @@ impl yeban_mcp::domain::render::AssetStore for BorrowedAssetStore<'_> {
 }
 
 /// T-FIX-2003176：带取消令牌的分轨导出（GUI 专用入口）。
-/// T-FIX-2016182：`overwrite_existing` 为 `true` 时允许覆盖已存在的目标
-/// （仅 GUI 的 host.rs worker 传 `true`）；其余入口传 `false`。
+/// T-FIX-2016182/2017111：`confirmed_overwrite_targets` 为用户已确认可覆盖的
+/// 既有目标文件集（仅 GUI worker 传 `Some`，来自覆盖确认门）；其余入口传
+/// `None`。后端逐一核对，清单外既有目标响亮拒绝。
 #[allow(clippy::too_many_arguments)]
 pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
     project: &YebanProjectV1,
@@ -512,7 +511,7 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
     assets: &[(AssetHash, B)],
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     progress: &mut dyn FnMut(&StemProgress),
-    overwrite_existing: bool,
+    confirmed_overwrite_targets: Option<&[PathBuf]>,
 ) -> Result<ExportStemsReport, ExportStemsError> {
     let mut arguments = Map::new();
     arguments.insert(
@@ -540,7 +539,7 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
         &pool,
         cancel.as_deref(),
         progress,
-        overwrite_existing,
+        confirmed_overwrite_targets,
     )?;
     let mut durability_warnings = batch.durability_warnings.clone();
     let (manifest_path, manifest_warning) =
@@ -606,8 +605,7 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
 mod tests {
     use super::*;
 
-    /// GUI 可取消入口的覆盖导出（`overwrite_existing=true`）。
-    /// 红对照时只改这里：把末尾的 `true` 去掉以对齐旧签名即可。
+    /// GUI 可取消入口的覆盖导出：确认集取预检列出的既有目标（与 GUI 门同口径）。
     fn export_overwrite(
         project: &YebanProjectV1,
         project_path: &Path,
@@ -617,6 +615,7 @@ mod tests {
         cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
         progress: &mut dyn FnMut(&StemProgress),
     ) -> Result<ExportStemsReport, ExportStemsError> {
+        let confirmed = super::existing_target_files(project, out_dir);
         super::export_stems_with_progress_cancellable(
             project,
             project_path,
@@ -625,7 +624,7 @@ mod tests {
             assets,
             cancel,
             progress,
-            true,
+            Some(&confirmed),
         )
     }
 
@@ -924,5 +923,127 @@ mod tests {
                 .any(|line| line.starts_with("stripWarning:")),
             "文本回执应含 stripWarning 行"
         );
+    }
+
+    /// T-FIX-2017111 判据（红对照）：含 AuxReturn 的工程里，GUI 覆盖预检集合
+    /// 必须与后端实际规划/写入集合逐一相等。旧实现对全部非 master 轨编号
+    /// （含 AuxReturn），后端 include_buses=false 时 AuxReturn 不占号，
+    /// AuxReturn 之后的轨整体错位一位：预检漏列后端真目标、误列 AuxReturn 名。
+    #[test]
+    fn preflight_matches_backend_targets_with_aux_return() {
+        use std::str::FromStr as _;
+
+        use yeban_model::{EntityId, RoutingEdge, RoutingKind};
+
+        let temp = tempfile::tempdir().expect("tempdir");
+        let project_path = temp.path();
+        let mut project = yeban_model::samples::filled_project();
+        // filled_project 轨 ID 序：master/Lead/Bass/AuxReturn（1..4）。
+        // 在 AuxReturn 之后（ID 序 5）加 Tail 轨（克隆 Bass 片段），使错位可观测。
+        let bass_id = EntityId::from_str("01J8ZQ00000000000000000003").expect("bass id");
+        let tail_id = EntityId::from_str("01J8ZQ00000000000000000005").expect("tail id");
+        let mut tail = project.tracks.get(&bass_id).expect("bass 轨").clone();
+        tail.id = tail_id;
+        tail.name = "Tail".to_owned();
+        project.tracks.insert(tail_id, tail);
+        project.routing_graph.nodes.push(tail_id);
+        project.routing_graph.sort_nodes();
+        let edge_id = EntityId::from_str("01J8ZQ00000000000000000065").expect("edge id");
+        project.routing_graph.edges.insert(
+            edge_id,
+            RoutingEdge {
+                id: edge_id,
+                source_node: tail_id,
+                destination_node: project.master_bus_track_id,
+                kind: RoutingKind::TrackToBus,
+                gain_db: None,
+                source_lane: None,
+                dest_lane: None,
+            },
+        );
+        // 后端规划集合：对照导出实际写出的文件名（AuxReturn 应被跳过）。
+        let control_dir = temp.path().join("control");
+        let control = super::export_stems(
+            &project,
+            project_path,
+            &control_dir,
+            None,
+            &yeban_model::samples::filled_project_assets(),
+        )
+        .expect("对照导出应成功");
+        assert!(
+            control
+                .skipped
+                .iter()
+                .any(|skipped| skipped.reason == "auxReturnBus"),
+            "对照导出应跳过 AuxReturn，实际 skipped={:?}",
+            control
+                .skipped
+                .iter()
+                .map(|skipped| skipped.reason)
+                .collect::<Vec<_>>()
+        );
+        let out_dir = temp.path().join("out");
+        std::fs::create_dir_all(&out_dir).expect("建 out_dir");
+        let mut expected: Vec<PathBuf> = control
+            .stems
+            .iter()
+            .map(|stem| out_dir.join(&stem.file_name))
+            .collect();
+        for path in &expected {
+            std::fs::write(path, b"old").expect("写旧文件");
+        }
+        // AuxReturn 若占号会用的名字也放一个文件：预检不得误列它。
+        let aux_name = stems::stem_file_name(3, project.tracks.len(), "Aux Reverb");
+        std::fs::write(out_dir.join(&aux_name), b"aux-old").expect("写 aux 旧文件");
+        let mut actual = super::existing_target_files(&project, &out_dir);
+        actual.sort();
+        expected.sort();
+        assert_eq!(actual, expected, "预检集合应与后端规划集合逐一相等");
+    }
+
+    /// T-FIX-2017111 判据 2：确认清单外既有目标响亮拒绝（CONFLICT 点名文件），
+    /// 旧文件逐字节不变——⛔ 不静默覆盖未列文件。
+    #[test]
+    fn unconfirmed_existing_target_is_refused_loudly() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let (project, out_dir, control, track_ids) = prepare_overwrite_case(&temp);
+        let project_path = temp.path();
+        let assets = yeban_model::samples::filled_project_assets();
+        // 确认清单只含第 1 条，第 2 条既有目标未确认。
+        let confirmed = vec![out_dir.join(&control.stems[0].file_name)];
+        let result = super::export_stems_with_progress_cancellable(
+            &project,
+            project_path,
+            &out_dir,
+            Some(track_ids.as_slice()),
+            &assets,
+            None,
+            &mut |_| {},
+            Some(&confirmed),
+        );
+        let err = result.expect_err("清单外既有目标应响亮拒绝");
+        assert_eq!(err.code(), "CONFLICT", "拒绝码应为 CONFLICT");
+        let details = err.conflict_details().expect("冲突应带结构化路径");
+        assert_eq!(
+            details.paths,
+            vec![
+                out_dir
+                    .join(&control.stems[1].file_name)
+                    .display()
+                    .to_string()
+            ],
+            "冲突应只点名未确认的那条目标"
+        );
+        for (index, stem) in control.stems.iter().take(2).enumerate() {
+            let bytes = std::fs::read(out_dir.join(&stem.file_name)).expect("读旧文件");
+            assert_eq!(
+                bytes,
+                format!("old-{index}").into_bytes(),
+                "旧文件 {} 应逐字节不变",
+                stem.file_name
+            );
+        }
+        assert_no_temp_files(&out_dir);
     }
 }

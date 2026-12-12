@@ -119,7 +119,7 @@ O padrão do compressor é limiar $-12$ dBFS, taxa $4:1$, joelho $6$ dB, detecto
 
 O teste de escuta da compressão não é ``um número de GR maior é melhor''. Depois da compressão de vocal, as consoantes continuam claras, as notas longas não bombeiam e a respiração entre as frases não fica achatada. Depois da compressão de baixo, os graves não bombeiam, mas os picos deixam de atingir o master. Depois da compressão de bus, a música inteira se cola em vez de cada seção ser achatada para a mesma loudness. Sem um medidor de GR real, não persiga um número.
 
-O processamento de espaço se divide em insert e send. Um reverb de insert fica numa faixa e processa o seco e o molhado; um reverb de send fica num retorno auxiliar, e a faixa de origem só envia uma cópia do seu sinal para lá. O reverb do Yeban usa por padrão o tipo Room, \texttt{reverb\_size} $0.45$, \texttt{reverb\_damp} $0.35$, \texttt{reverb\_wet} $0.25$ e um pré-delay de $12$ ms. \texttt{reverb\_wet} é o mix wet/dry: $0.25$ significa cerca de um quarto molhado e três quartos seco.
+O processamento de espaço se divide em insert e send. Um reverb de insert fica numa faixa e processa o seco e o molhado; um reverb de send fica num retorno auxiliar, e a faixa de origem só envia uma cópia do seu sinal para lá. O reverb do Yeban usa por padrão o tipo Room, \texttt{reverb\_size} $0.45$, \texttt{reverb\_damp} $0.35$, \texttt{reverb\_wet} $0.25$ e um pré-delay de $12$ ms. \texttt{reverb\_wet} é o mix wet/dry: $0.25$ significa cerca de um quarto molhado e três quartos seco. Mas o caminho molhado também carrega um ganho molhado fixo de 0.4, então 0.25 é um coeficiente de crossfade e não a proporção molhada; o nível molhado real ainda é escalado por 0.4.
 
 Essa é a armadilha do reverb compartilhado. Coloque um \texttt{reverb\_wet} padrão de $0.25$ num retorno auxiliar e o retorno devolve $75\%$ do sinal seco ao master, por cima do sinal seco da faixa de origem: seco duplicado. Um reverb compartilhado precisa de \texttt{reverb\_wet} perto de $1.0$, para o caminho seco ficar perto de $0$. Esse parâmetro não tem slider na interface hoje e precisa passar por MCP/JSON. O ``insert reverb'' da interface serve para um insert de faixa, não para um retorno compartilhado no seu padrão.
 
@@ -180,6 +180,8 @@ O rack de dispositivos da interface do master bus oferece só os botões de EQ e
 
 Há dois limitadores na hora da exportação e eles precisam ficar separados. O Limiter da cadeia de dispositivos é um insert comum: limiar padrão $-1$ dBFS, teto $-0.3$ dBFS, liberação $80$ ms, lookahead $48$ quadros, detecção de true peak ligada. Hoje a interface não tem botão para inseri-lo, e seus parâmetros passam por MCP/JSON. O ``limitador de bus'' da caixa de diálogo de exportação é outro limitador de parâmetros fixos: limiar $0.9$ (cerca de $-0.92$ dBFS), teto $0.95$ (cerca de $-0.45$ dBFS), lookahead $33$ quadros, detecção de true peak desligada. Ele vem desligado por padrão, é um booleano por exportação, não é escrito no projeto e não entra na pilha de desfazer.
 
+Se o limitador não estiver desligado de forma explícita e o true peak da pré-checagem passar de $-0{,}1$ dBFS, essa exportação liga o limitador de bus e renderiza de novo: o campo do recibo \texttt{auto\_limiter\_engaged} fica verdadeiro (o log escreve \texttt{auto\_limiter\_on=on}) e o valor medido está em \texttt{preflight\_true\_peak\_dbfs}. Só um desligamento explícito exporta de fato sem limitador.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -201,6 +203,8 @@ Limitador de bus & Desligado & Só esta exportação; parâmetros fixos, não é
 \screenshot{walkthrough-export}{Caixa de diálogo de exportação WAV com os cinco controles e a linha de medição pós-exportação em uma só vista}
 
 Depois da exportação, a caixa de diálogo escreve ``Measured · true peak ... dBTP · integrated loudness ... LUFS · LRA ... LU''. Os cinco valores vêm da mesma medição do master; se um valor não puder ser medido, ela diz ``not measured'', e você não deve lê-lo como $0$. O true peak usa oversampling de $16\times$, o loudness integrado tem gate, e o LRA é a faixa do loudness de curto prazo. Não são o LUFS momentâneo BS.1770 (com ponderação K, janela deslizante de 400 ms; não é loudness integrado com gate nem janela de curto prazo de 3 s) do medidor do master da sala de controle. Para um alvo de streaming de $-14$ LUFS ou EBU R128 de $-23$ LUFS, a interface não tem campo de alvo de loudness; use o caminho CLI/MCP. Os dois presets carregam um teto de $-1$ dBTP, usam tolerância de $0.5$ LU e aceitam só $44,1/48/88,2/96/192$ kHz; outras taxas de amostragem falham em vez de voltar silenciosamente para $48$ kHz. As cinco (loudness integrado, LRA, true peak de 16$\times$, máximo momentâneo e máximo de curto prazo) vão para o bloco de loudness bext v2 EBU R128 do arquivo exportado (\texttt{to\_bext\_loudness}); reabrir esse WAV mostra os mesmos números sem precisar ouvir de novo.
+
+Congelar também faz parte do orçamento de CPU da etapa de bus: congele faixas pesadas antes de mixar, a reprodução lê o assado enquanto faders e envios seguem ajustáveis; para mudar conteúdo, descongele, edite e congele de novo para reassar. A exportação nunca lê o assado, então congelar não substitui a verificação pré-exportação; veja o registro de congelamento do capítulo 9 e o capítulo 3 do guia do usuário.
 
 \section{Verificação pré-exportação}
 

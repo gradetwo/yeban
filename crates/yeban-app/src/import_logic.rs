@@ -45,6 +45,16 @@ impl Default for ImportOptions {
     }
 }
 
+/// Logic 音频区域的扩展名接受面（F-07b）：与导入主清单**同源**，不另抄一份。
+///
+/// Logic 工程包 `Media/Audio Files` 装的是用户导入或录制的原文件，`.aifc` / `.wave`
+/// 都会出现；字节统一交给 `decode_asset_bytes`，解码器不认的格式在那里响亮失败，
+/// 因此这里与 [`crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS`] 对齐即可。
+#[must_use]
+fn logic_audio_extension_supported(extension: &str) -> bool {
+    crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.contains(&extension)
+}
+
 /// 一次音频导入的读数（已经落实进工程 / 容器的那部分）。
 #[derive(Debug, Default)]
 struct AudioImportStats {
@@ -962,7 +972,7 @@ fn resolve_audio_slot(
         .and_then(|ext| ext.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !matches!(extension.as_str(), "wav" | "aif" | "aiff") {
+    if !logic_audio_extension_supported(&extension) {
         return loss(
             audio,
             format!(
@@ -1071,4 +1081,31 @@ fn notes_count(clip_pool: &BTreeMap<EntityId, ClipPoolEntry>, clip_id: EntityId)
         .get(&clip_id)
         .and_then(|entry| entry.content.notes())
         .map_or(0, BTreeMap::len)
+}
+
+#[cfg(test)]
+mod logic_audio_extension_tests {
+    use super::logic_audio_extension_supported;
+
+    /// F-07b：`.aifc` / `.wave` 此前被窄清单拒收，现与导入主清单同口径。
+    #[test]
+    fn accepts_the_whole_import_surface() {
+        for extension in ["wav", "wave", "aif", "aiff", "aifc", "flac", "ogg"] {
+            assert!(
+                logic_audio_extension_supported(extension),
+                "{extension} 应在导入接受面内"
+            );
+        }
+    }
+
+    /// 红对照：清单外的格式仍拒（解析后本来也解不出）。
+    #[test]
+    fn still_rejects_outside_the_surface() {
+        for extension in ["mp3", "caf", "rf64", "bw64", ""] {
+            assert!(
+                !logic_audio_extension_supported(extension),
+                "{extension} 应被拒"
+            );
+        }
+    }
 }

@@ -13,10 +13,12 @@
 
 
 Yeban hat eine einzige maßgebliche Richtlinientabelle für Tastaturkürzel\index{Tastaturkürzel}: die unter Hilfe $\to$
-Tastaturkürzel angezeigte, dieselbe Tabelle, die \texttt{yeban-app --print-shortcuts} ausgibt.
+Tastaturkürzel angezeigte, aus derselben Quelle wie die Ausgabe von \texttt{yeban-app --print-shortcuts}, doch die Zeilenmengen unterscheiden sich (siehe nächster Absatz).
 Dieses Kapitel gruppiert häufige Tasten nach Arbeitsablauf als Gedächtnisstütze; es ist keine zweite
 maßgebliche Tabelle — für die vollständige Liste und den Implementierungsstatus verwenden Sie die In-App-
 Referenz.
+
+Die Zeilenmengen unterscheiden sich: Das In-App-Panel zeigt 92 Zeilen, nämlich die 86 Bindungen der Richtlinientabelle plus 6 Direktzeilen der UI-Ebene (I, H, Q, T, D, F4); die Ausgabe von \texttt{--print-shortcuts} listet zuerst die 86 Richtlinienzeilen, dann Kommentarblöcke zu Schreibweisen derselben Zelle und zu den unten genannten Modifikator-Lecks und schließlich einen eigenen Abschnitt für die 6 Direkttasten. Der Kommentarblock der Druckausgabe registriert 5 Modifikator-Lecks, die das In-App-Panel nicht anzeigt: Ein zusätzliches Shift trifft weiterhin die Alt-Form — \texttt{Alt+Shift+S} (Registerkarte Gerätestapel, wie \texttt{Alt+S}), \texttt{Alt+Shift+1} (Session-Ansicht), \texttt{Alt+Shift+2} (Arrangement-Ansicht), \texttt{Alt+Shift+Left} (Auswahl 1 Tick nach links) und \texttt{Alt+Shift+Right} (Auswahl 1 Tick nach rechts). Das ist das bestehende Verhalten des Parsers, keine gesondert registrierten Bindungen.
 
 \section{Die Richtlinientabelle, geteilt mit der In-App-Hilfe}
 
@@ -50,7 +52,7 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
   \item[Cmd/Ctrl+S] Projekt speichern; Cmd/Ctrl+Shift+S speichern unter.
   \item[Cmd/Ctrl+Z] Rückgängig; Cmd/Ctrl+Shift+Z wiederholen; Cmd+Y und Ctrl+Y wiederholen auf jeder Plattform, auch unter macOS.
 
-  \item[Tab] Ansichtswechsel (nur Canvas-Fokus); F5 Session-Ansicht, F6 Arrangement-Ansicht.
+  \item[Tab] Ansichtswechsel (nur Canvas-Fokus); F5 Session-Ansicht, F6 Arrangement-Ansicht. Die Konsequenz dieses Navigationsmodells, ausdrücklich: Die Steuerelemente des Hauptfensters lassen sich nicht einzeln mit Tab durchlaufen --- bei fokussiertem Canvas wechselt Tab die Ansicht und Shift+Tab öffnet das Geräte-Rack (dieselbe Aktion wie F9, kein umgekehrter Fokusdurchlauf); nur bei Texteingabe außerhalb einer IME-Komposition bewegen Tab und Shift+Tab den Fokus zwischen Feldern (siehe unten ``Die IME-Ausnahme''; zum Tab-Durchlauf in Dialogen siehe ``Fokusdurchlauf in Dialogen''). Tastaturnutzer bedienen die Oberfläche über die Tastenkürzel dieses Kapitels und die Barrierefreiheitsaktionen des Screenreaders, nicht über eine Tab-Reihenfolge.
   \item[Cmd/Ctrl+K] Befehlspalette öffnen.
   \item[Alt+1 / Alt+2] Zur Session-/Arrangement-Ansicht wechseln.
   \item[Z] Auswahl auf Fensterbreite zoomen.
@@ -64,9 +66,8 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
   \item[Eingabetaste] Zum Anfang zurückkehren; C Wechsel der Wiedergabeschleife.
   \item[Cmd/Ctrl+Alt+N] Metronom ein-/ausschalten.
   \item[Cmd/Ctrl+T] Ausgewählten Clip am Playhead\index{Playhead} teilen.
-  \item[Cmd/Ctrl+C / V / X] Noten, Clips oder Automation kopieren / einfügen / ausschneiden.
 
-  \item[Cmd/Ctrl+C / V / X] Noten oder Clips kopieren / einfügen / ausschneiden. Die Zwischenablage hat drei sich gegenseitig ausschließende Einzelfächer, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP}: Eines zu kopieren leert die beiden anderen; der Titel „Einfügen“ im Menü Bearbeiten wird je nach Inhalt zu Noten einfügen / Automation einfügen / Clips einfügen umgeschrieben und ist deaktiviert, wenn alle drei leer sind. Die Regeln zum Kopieren/Einfügen von Automationsspuren stehen in Kapitel~\ref{ch:automation-modulation}.
+  \item[Cmd/Ctrl+C / V / X] Noten, Clips oder Automation kopieren / einfügen / ausschneiden. Die Zwischenablage hat drei sich gegenseitig ausschließende Einzelfächer, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP}: Eines zu kopieren leert die beiden anderen; der Titel „Einfügen“ im Menü Bearbeiten wird je nach Inhalt zu Noten einfügen / Automation einfügen / Clips einfügen umgeschrieben und ist deaktiviert, wenn alle drei leer sind. Die Regeln zum Kopieren/Einfügen von Automations-Lanes stehen in Kapitel~\ref{ch:automation-modulation}.
   \item[Cmd/Ctrl+A] Alle Noten im aktuellen Piano-Roll-Bereich auswählen.
   \item[Cmd/Ctrl+Alt+D] Count-in-Stufen 0/1/2 Takte durchschalten.
   \item[Cmd/Ctrl+M] Ausgewählten Clip stummschalten.
@@ -84,7 +85,7 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
   \item[\texttt{transport-jump-to-loop-start}] Zum Loop-Anfang springen: setzt den Playhead an den Anfang des Schleifenbereichs, ohne den Wiedergabestatus zu ändern; ist kein Schleifenbereich gesetzt, fordert er dazu auf, zuerst einen zu setzen (mit „Schleife aus Auswahl setzen“). Kein Standard-Kurzbefehl; Aufruf über „Zum Loop-Anfang springen" im \texttt{Transport}-Menü oder über den Befehlseingang mit \texttt{transport-jump-to-loop-start}.
 \end{description}
 
-Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, Scroll in Play wird über die Einstellung \texttt{scroll\_in\_play} gewählt (die aktuelle Oberfläche hat keinen Schalter; siehe Kapitel~\ref{ch:tracks-clips}). Auch Befehlspalette und Menüs bieten keinen Einstieg für den Folgemodus.
+Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, der Schalter sitzt im Transport-Menü und in der Befehlspalette (siehe Kapitel~\ref{ch:tracks-clips}).
 
 \subsection{Untere Konsole und Panels}
 
@@ -101,15 +102,23 @@ Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, Scroll i
   \item[I] Linken Inspektor ein-/ausblenden.
   \item[Cmd/Ctrl+F] Suchfeld des linken Inspektors fokussieren.
   \item[Cmd/Ctrl+Shift+A] Automations-Lanes anzeigen.
-  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Sounds/Samples/Presets/Effekte).
+  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Alle/Instrumente/Effekte/Samples).
   \item[P / E] Editor der unteren Konsole (Schalter) (P und E sind dieselbe Aktion).
 
-  \item[Cmd/Ctrl+Shift+A] Automationsspuren anzeigen.
-  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Sounds/Samples/Presets/Effekte). (fünf Reiter, zwei Suchregeln und die Leerzustände stehen im Abschnitt zum einheitlichen Browser in Kapitel 1)
+  \item[Cmd/Ctrl+Shift+A] Automations-Lanes anzeigen.
+  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Alle/Instrumente/Effekte/Samples). (vier Reiter, zwei Suchregeln und die Leerzustände stehen im Abschnitt zum einheitlichen Browser in Kapitel 1)
+
+  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Kategorie-Chips: Alle/Sounds/Effekte/Samples).
+  \item[P / E] Editor der unteren Konsole (Schalter) (P und E sind dieselbe Aktion).
+
+  \item[Cmd/Ctrl+Shift+A] Automations-Lanes anzeigen.
+  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Kategorie-Chips: Alle/Sounds/Effekte/Samples). (Kategorien und Leerzustände stehen im Abschnitt zum einheitlichen Browser in Kapitel 1)
   \item[P / E] Editor-Ansicht ein-/ausblenden (P und E sind dieselbe Aktion).
 \end{description}
 
 Das Suchfeld der linken Seitenleiste filtert nur die Anzeige und schreibt nicht ins Projekt: Suchbegriff, Kategorie und Auswahl sind reiner Ansichtsstatus und landen weder in einer Op noch in der \texttt{.yeban}-Datei oder im Undo-Stapel.
+
+Die Kategorien des einheitlichen Browsers sind tatsächlich nur vier Chips: Alle, Sounds, Effekte und Samples; einen Presets-Kategorieeinstieg gibt es nicht (Presets laufen über die native Preset-Bibliothek), und die Kategorie Effekte hat derzeit keine echte Quelle, ist also immer leer und zeigt ihren Leerzustandsgrund. Alle heißt Sound-Einträge plus Sample-Einträge. Ein Klick auf einen Eintrag im linken Browser schreibt zuerst den Eintragsnamen ins linke Suchfeld und rät dann aus Namens-Schlüsselwörtern, was zu installieren ist (eq/均衡, reverb/混响, delay/延迟, bass/808, synth oder ein Pfad mit Endung .sfz); ohne Schlüsselwort-Treffer tut er still nichts, aber das Suchfeld ist trotzdem mit dem Eintragsnamen überschrieben.
 
 \subsection{Aufnahme und Sonstiges}
 
@@ -124,11 +133,11 @@ Das Suchfeld der linken Seitenleiste filtert nur die Anzeige und schreibt nicht 
   \item[\texttt{]}] Blindabhörung des KI-Vorschlagszweigs
 \end{description}
 
-Der Timecode wird im Format Takt.Schlag.Tick angezeigt (z. B. 003.02.001) und lässt sich anklicken, um eine Position einzugeben (siehe unten); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; externe Timecode-Synchronisation (MTC/SMPTE) wird nicht unterstützt; Ableton Link wird nicht unterstützt; MIDI Clock unterstützt Host-Ausgabe, und als Slave aktualisiert Yeban nur die BPM-Anzeige in der Oberfläche, ohne das Projekttempo zu ändern (Bedingungen und Grenzen: siehe „Hardware-MIDI-Ausgang und Clock-Host“ in Kapitel 5).
+Der Timecode wird im Format Takt.Schlag.Tick angezeigt (z. B. 003.02.001) und lässt sich anklicken, um eine Position einzugeben (siehe unten); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; externe Timecode-Synchronisation (MTC/SMPTE) wird nicht unterstützt; Ableton Link wird nicht unterstützt; MIDI Clock unterstützt Host-Ausgabe, und als Slave aktualisiert Yeban nur die BPM-Anzeige in der Oberfläche, ohne das Projekttempo zu ändern (Bedingungen und Grenzen: siehe „Hardware-MIDI-Ausgang und Clock-Host“ in Kapitel 5). Eingehende MIDI Clock erkennt nur die BPM und aktualisiert die BPM-Anzeige; Start/Stop steuern den Transport nicht und verriegeln keine Phase.
 
-Timecode anklicken, um eine Position einzugeben: Taktnummer, Takt:Schlag, Takt:Schlag:Tick und h:m:s; h:m:s rechnet mit konstanter Rate aus dem aktuellen BPM, ein drittes Segment ab 60 wird als Takt:Schlag:Tick umgedeutet. Keine Bildraten-Option, kein Drop-Frame, kein Start-Timecode-Offset und keine Videospur; MIDI-Import mit SMPTE-Teilung wird abgelehnt, FF 54-Offsets werden nur als verworfen gezählt.
+Timecode anklicken, um eine Position einzugeben: Taktnummer, Takt:Schlag, Takt:Schlag:Tick und h:m:s; h:m:s rechnet mit konstanter Rate aus dem aktuellen BPM, ein drittes Segment ab 60 wird als Takt:Schlag:Tick umgedeutet. Keine Bildraten-Option, kein Drop-Frame, kein Start-Timecode-Offset und keine Videospur; MIDI-Import mit SMPTE-Teilung wird abgelehnt, FF 54-Offsets werden nur als verworfen gezählt. Esc verwirft beim Eingeben den Entwurf und kehrt zur maßgeblichen Anzeige zurück, ohne den Transport zu bewegen; eine ungültige Eingabe bewegt den Transport ebenfalls nicht und zeigt den Hinweis „时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）“; eine reine Taktnummer ist ebenfalls gültig, auch wenn der Hinweis sie nicht nennt.
 
-Der Timecode ist eine reine Anzeige im Format Takt.Schlag.Tick (z. B. 003.02.001); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link). Eingehende MIDI Clock erkennt nur die BPM und aktualisiert die BPM-Anzeige; Start/Stop steuern den Transport nicht und verriegeln keine Phase.
+Der Timecode hat das Format Takt.Schlag.Tick (z. B. 003.02.001); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link). Eingehende MIDI Clock erkennt nur die BPM und aktualisiert die BPM-Anzeige; Start/Stop steuern den Transport nicht und verriegeln keine Phase.
 
 \clearpage
 \subsection{Häufige Tasten (44)}
@@ -157,8 +166,8 @@ Taste & Aktion \\
 \texttt{→} & Auswahl um ein Raster nach rechts verschieben \\
 \texttt{Alt+←} & Auswahl um 1 Tick nach links verschieben \\
 \texttt{Alt+→} & Auswahl um 1 Tick nach rechts verschieben \\
-\texttt{↑} & Auswahl um einen Halbton nach oben verschieben \\
-\texttt{↓} & Auswahl um einen Halbton nach unten verschieben \\
+\texttt{↑} & Auswahl um einen Halbton nach oben verschieben (an der Tonhöhengrenze wird die ganze Gruppe gemeinsam begrenzt) \\
+\texttt{↓} & Auswahl um einen Halbton nach unten verschieben (an der Tonhöhengrenze wird die ganze Gruppe gemeinsam begrenzt) \\
 \texttt{Shift+↑} & Auswahl um eine Oktave nach oben verschieben \\
 \texttt{Shift+↓} & Auswahl um eine Oktave nach unten verschieben \\
 \texttt{Shift+←} & Dauer um ein Raster verkürzen (ausgewählte Noten; ohne Notenauswahl den ausgewählten Clip) \\
@@ -224,7 +233,66 @@ Befehls-ID & Name & Kategorie & Kurzbefehl \\
 
 \texttt{transport-jump-to-loop-start} (zum Loop-Anfang springen) ist ein Menüpunkt des Transports und gehört nicht zu den 13 Palettenbefehlen; er hat keinen Standard-Kurzbefehl und wird über das Menü aufgerufen.
 
-Fähigkeitsgrenzen: Tasten sind nicht anpassbar --- die Richtlinientabelle ist eine Konstante zur Übersetzungszeit ohne Eintrag zum Neubelegen; es gibt keine Makro-Befehlsaufzeichnung (Makros sind Geräte-/Spur-Parameter-Makros, siehe Kapitel~\ref{ch:automation-modulation}); und es gibt keine Skript-Engine (Stapelausführung über \texttt{--apply-ops} / \texttt{--dry-run}, siehe Kapitel~\ref{ch:entry-points}).
+Fähigkeitsgrenzen: Tasten sind nicht anpassbar --- die Richtlinientabelle ist eine Konstante zur Übersetzungszeit ohne Eintrag zum Neubelegen; es gibt keine Makro-Befehlsaufzeichnung (Makros sind Geräte-/Spur-Parameter-Makros, siehe Kapitel~\ref{ch:automation-modulation}); und es gibt keine Skript-Engine (Stapelausführung über \texttt{--apply-ops} / \texttt{--dry-run}, siehe Kapitel~\ref{ch:entry-points}). Die Befehlsmenge der Befehlspalette ist eine feste Menge (derzeit 46 Befehle, fest in \texttt{modals.slint} verdrahtet) und lässt sich weder erweitern noch verkleinern; es gibt keine benutzerdefinierten Makrobefehle oder Befehlsfolgen, und ein „Makro“ ist ein Parameterregler, der mit einer Voreinstellung kommt (siehe Kapitel~\ref{ch:automation-modulation}).
+
+Mehrdeutigkeit in derselben Zelle und UI-Direkttasten: Es gibt 3 Aliase --- bloßes \texttt{=}, \texttt{-} und \texttt{Backspace} werden von zusammengeführten Zeilen abgedeckt (\texttt{= / Cmd/Ctrl+=} vergrößert, \texttt{- / Cmd/Ctrl+-} verkleinert, \texttt{Delete/Backspace} löscht), es fehlen keine Zeilen; und 5 Modifikator-Lecks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} und \texttt{Alt+Shift+Right} lösen auch die Aktionen von \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} und \texttt{Alt+Right} aus, das zusätzliche Shift macht den Akkord also nicht ungültig. Beide Arten werden derzeit nur in den Kommentarzeilen von \texttt{--print-shortcuts} offengelegt. Dazu kommen 6 UI-Direkttasten (bloß \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} und \texttt{F4}): Die Parser-Tabelle lässt sie durch, der \texttt{key-pressed}-Zweig der UI-Schicht führt sie aus, und mit Ctrl/Alt/Cmd lösen sie nicht aus; \texttt{H} ist kontextabhängig (allgemein Architektur-Hotspot-Overlay ein/aus, im Piano-Roll-Tab Humanize öffnen) und \texttt{Q} öffnet Quantize nur im Piano-Roll-Tab. Priorität: Die Parser-Tabelle läuft zuerst, UI-Direkttasten greifen nur als Rückfall, wenn der Parser die Taste nicht behandelt hat.
+
+Standard wiederherstellen: Es gibt keine Option zum Wiederherstellen der Standards oder Zurücksetzen der Tastenbelegung. Die Belegung wird nicht in \texttt{settings.json} gespeichert oder daraus geladen; das Löschen der Einstellungsdatei ändert die Belegung nicht und setzt sie auch nicht auf einen anderen Satz zurück --- es gilt immer die Richtlinientabelle zur Übersetzungszeit.
+
+Tastaturlayout-Regeln: Die Auflösung hat zwei Eingänge, physische Tasten (\texttt{PhysicalKey}-Scancodes) und logische Zeichen, und die GUI nutzt logische Tasten (\texttt{resolve\_logical}). Bei Nicht-QWERTY-Layouts treffen Buchstabentasten daher nach Zeichen (der auf der Kappe gedruckte Buchstabe löst aus), während Symboltasten (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) sich je Layout in Position und Zeichen unterscheiden und daher layoutabhängig treffen; fällt eine Symboltaste nach Layoutwechsel aus, zuerst nach Zeichenposition prüfen.
+
+\subsection{Faltungsbereich, MIDI Learn und Hinweisfelder}
+
+Bereich der Plattform-Faltung: Die kanonische Form \texttt{Cmd/Ctrl+} bleibt in
+der Richtlinientabelle selbst und in diesem Kapitel erhalten; beide
+Anzeigeflächen falten sie zur einplattformigen Form --- sowohl das In-App-Panel
+Hilfe $\to$ Tastaturkürzel als auch die Ausgabe von \texttt{--print-shortcuts}
+zeigen unter macOS \texttt{Cmd+} und sonst \texttt{Ctrl+}. Die Faltung ist
+also nicht auf den Druckpfad beschränkt, und auch das Panel behält die
+kanonische Form nicht; zum Prüfen der kanonischen Schreibweise dienen dieses
+Kapitel oder die Richtlinientabelle im Quelltext. Die unten genannten
+Hinweisfelder sind die Ausnahmen: Die Hinweiszeile der Statusleiste behält die
+kanonische Form, während die Kurzbefehl-Chips der Befehlspalette bereits
+gefaltet sind.
+
+Tastaturbelegungen, MIDI Learn und Makro-Neubelegung sind drei verschiedene
+Dinge. Tastaturbelegungen sind Konstanten zur Übersetzungszeit ohne Eintrag
+zum Neubelegen (siehe Fähigkeitsgrenzen oben). MIDI Learn bindet die
+CC-Nummer eines externen Controllers (0--127, kanalunabhängig, höchstens ein
+Ziel pro Controller, bis zu 64 Bindungen; ein bereits an ein anderes Ziel
+gebundener Controller wird abgelehnt statt still neu gebunden): In den
+MIDI-Einstellungen wird ``Lautstärke der ausgewählten Spur lernen'' oder
+``Panorama der ausgewählten Spur lernen'' scharf geschaltet, und der nächste
+eintreffende CC wird erfasst und an dieses Ziel gebunden; das Drehen dieses
+Controllers steuert dann Lautstärke oder Panorama der aktuell ausgewählten
+Spur. Bindungen liegen in den maschinenlokalen Einstellungen (sie reisen nicht
+mit dem Projekt) und lassen sich in der Einstellungsliste löschen. MIDI Learn
+ändert keine Tastaturbelegung. Makro-Neubelegung richtet dagegen die Zuordnung
+eines Spur-Parameter-Makros auf ein anderes Automationsziel (die Zuordnungstiefe
+bleibt bei gleicher Einheit erhalten und wird bei anderer Einheit auf die
+Standardtiefe des neuen Ziels zurückgesetzt); ein Makro ist ein Parameter-Makro,
+keine Tastenbelegung und keine Makro-Befehlsaufzeichnung.
+
+Hinweisfelder, registriert: Die Statusleiste trägt eine feste
+Kurzbefehl-Hinweiszeile (Barrierefreiheits-ID
+\texttt{status-bar-shortcut-tip}) mit der Reihe nach Space Wiedergabe/Pause,
+Tab Fokuswechsel (Arrange-Ansicht), F5/F6 Ansicht wechseln, 1--5 Werkzeuge,
+[ ] A/B-Blindvergleich, Zoom \texttt{= / Cmd/Ctrl+=} und
+\texttt{- / Cmd/Ctrl+-} sowie Shift+Z Gesamtansicht; der Zoom-Eintrag behält
+die kanonische Form \texttt{Cmd/Ctrl+} und wird nicht plattformgefaltet. Nach
+dem Speichern eines Projekts zeigt dieselbe Stelle vorübergehend das
+Speicherergebnis, und die Hinweiszeile ist verborgen. In der Arrange-Ansicht
+kommt ein Auswahl-Hinweis hinzu (\texttt{status-bar-marquee-hint}): Shift fügt
+zur Auswahl hinzu, Ctrl/Cmd zieht ab --- beachten Sie die umgekehrte
+Reihenfolge Ctrl/Cmd gegenüber der kanonischen Form. Jede Zeile der
+Befehlspalette trägt rechts einen Kategorie-Chip; Befehle mit Kurzbefehl haben
+zusätzlich einen Kurzbefehl-Chip, dessen Taste bereits plattformgefaltet ist
+(\texttt{Cmd+} unter macOS, \texttt{Ctrl+} sonst), und Befehle ohne Kurzbefehl
+haben keinen solchen Chip; oben in der Palette sitzt ein ESC-Chip. Chips sind
+nur Anzeige --- ein Klick auf die Zeile führt den Befehl aus. Einige
+Befehlstitel enthalten weiterhin die kanonische Form (etwa \texttt{Cmd/Ctrl+S}
+im Titel zum Speichern) neben dem gefalteten Chip; das bedeutet keine andere
+Taste.
 
 \subsection{Die IME-Ausnahme}
 
@@ -234,6 +302,8 @@ gegen „Texteingabe + IME-Komposition“ erklären.
 
 Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) gilt die im Quelltext registrierte Durchlassregel (\texttt{text\_input\_global\_shortcut} in \texttt{input.rs}): Esc wird durchgelassen; Pfeiltasten werden nicht durchgelassen; Cmd/Ctrl+C/V/X/A/Z/Y werden nicht durchgelassen (sie bleiben dem Textfeld für Kopieren, Einfügen, Ausschneiden, Alles auswählen, Rückgängig und Wiederholen); alle übrigen Cmd/Ctrl- und Alt-Kombinationen werden durchgelassen, einschließlich Ctrl+S (Speichern) und Cmd/Ctrl+Shift+S (Speichern unter).
 Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) gehören die Tasten dem Textfeld: Tab wechselt den Fokus zwischen den Feldern, wie in einem normalen Formular, und löst die obigen Aktionen nicht aus. Escape sowie Cmd/Ctrl- und Alt-Kombinationen gehen jedoch weiterhin an den Host und lösen Aktionen aus (außer den sechs Textbearbeitungs-Kombinationen Cmd/Ctrl+C/V/X/A/Z/Y und den Pfeiltasten) — zum Beispiel löst Cmd/Ctrl+Shift+S weiterhin „Speichern unter“ aus.
+Zur dritten Spalte der Druckausgabe („Texteingabe + IME-Komposition“): Sie ist eine Simulation, die den TextInput-Fokus mit einem erzwungenen IME-Kompositionszustand überlagert, sodass jede Zeile der Richtlinientabelle dort konstruktionsbedingt \texttt{ConsumedByIme} lautet. Sie ist keine Messung des reinen Textfokus ohne Komposition; für diesen Fall gilt die Whitelist im Absatz oben.
+
 \subsection{Fokuswechsel in Dialogen}
 Bei geöffnetem Dialog wechselt Tab den Fokus zwischen seinen Steuerelementen,
 Shift+Tab wechselt rückwärts und Esc schließt den Dialog ohne zu speichern.
@@ -261,11 +331,33 @@ Neben der Metronom-Taste in der Transportleiste sitzt ein dreiteiliger Stepper: 
 
 Dieser Absatz beschreibt Oberfläche und Modellschicht; der MCP-Weg kann die Lautstärke nicht ändern. Die MCP-Nutzlast von \texttt{setTransportConfig} hat kein Feld \texttt{metronomeVolume}: Das Schema deklariert nur \texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars} und \texttt{launchQuantization}, die letzten drei sind alle Pflicht, und jeder zusätzliche Schlüssel weist die ganze Nutzlast mit \texttt{unknownTransportConfigField} zurück. Beim Auswerten wird die Lautstärke nur vorläufig mit der Vorgabe 100 gefüllt; beim Anwenden auf das Projekt bleibt der aktuelle Projektwert erhalten --- MCP kann die Lautstärke also weder setzen noch auf 100 zurücksetzen. Das im vorigen Absatz genannte \texttt{Op::SetTransportConfig} ist die Rückgängig-Einheit der Modellschicht, nicht die gleichnamige MCP-Operation; verwechseln Sie beide nicht. Der Wert ist ein linearer Prozentwert, keine dB-Skala; 0 bedeutet Stille, während der Metronom-Schalter seinen Zustand behält; bei der Vorgabe 100 lässt die Projektdatei den Schlüssel \texttt{metronome\_volume} weg, ein älteres Projekt ohne diesen Schlüssel liest 100. Bei voller Lautstärke liegt die Spitze der betonten Zählzeit bei 0.5.
 
-Count-in ist kein Schalter, sondern ein \textbf{0 → 1 → 2 → 0}-Zyklus in drei Stufen (\texttt{next\_count\_in\_bars}, \texttt{host.rs}: nach 2 geht es auf 0, nicht zurück auf 1). Er wirkt \textbf{nur beim Start einer Aufnahme}: Die Aufnahmetaste liest \texttt{transport.count\_in\_bars} für die Vorzähl-Länge, die normale Wiedergabe liest dieses Feld nie und wartet oder verschiebt ihren Start nicht.
+Count-in ist kein Schalter, sondern ein \textbf{0 → 1 → 2 → 0}-Zyklus in drei Stufen (\texttt{next\_count\_in\_bars}, \texttt{host/exports\_library.rs}: nach 2 geht es auf 0, nicht zurück auf 1). Er wirkt \textbf{nur beim Start einer Aufnahme}: Die Aufnahmetaste liest \texttt{transport.count\_in\_bars} für die Vorzähl-Länge, die normale Wiedergabe liest dieses Feld nie und wartet oder verschiebt ihren Start nicht.
 
 Vorgaben: Das Metronom startet ausgeschaltet, der Count-in bei 0 Takten (das Demo-Projekt stellt 2 Takte ein).
 Ist die Leiste schmaler als 2200 px, wandern Stepper und Metronom-Taste in das „\ldots“-Überlauf-Popup. Der Klick hat 1 kHz und 4 ms Dauer, mit Verstärkung 0.5 auf dem starken und 0.25 auf dem schwachen Schlag (etwa 6 dB Unterschied), spitzennormalisiert und bei 1024 Frames abgeschnitten. Der Metronom-Schalter ist standardmäßig aus (\texttt{metronome\_enabled=false}) und wird im Projekt gespeichert.
 Der betonte Schlag lässt sich weder abschalten noch ändern: Der erste Schlag eines Takts ist immer der starke Schlag, jeder andere Schlag ist schwach. Es gibt keinen Schalter in der Oberfläche, kein Feld über MCP und überhaupt keine Option, die ihn abschaltet oder das Verhältnis stark/schwach verändert.
+
+\subsection{Maus-Modifikatortasten im Überblick}
+
+Mausgesten mit Modifikatortasten sind wie Tasten fest verdrahtet: Sie stehen im Oberflächencode, ohne Einstellung und ohne Eintrag zum Neubelegen, und sind nicht anpassbar. Die Tabelle fasst die Gesten aller Flächen zusammen; Details stehen in den jeweiligen Kapiteln.
+
+\begin{longtable}{@{}p{5.2cm}p{9.5cm}@{}}
+\toprule
+Geste & Wirkung \\
+\midrule
+\endfirsthead
+\toprule
+Geste & Wirkung \\
+\midrule
+\endhead
+\texttt{Shift+Rahmen / Ctrl/Cmd+Rahmen} & Clips im Arrangement und Noten in der Rolle hinzufügen / abwählen (Abwahl hat Vorrang) \\
+\texttt{Shift/Ctrl/Cmd+Klick auf eine Note} & Eine Note zur Auswahl hinzufügen oder aus ihr entfernen \\
+\texttt{Shift+Fader ziehen} & Feinregelung 0,1 dB/px (grob 0,75 dB/px) \\
+\texttt{Alt+Klick auf die Songübersicht} & Eines von 8 Frequenzbändern auf Klickhöhe solo stellen (eingeklappt unwirksam) \\
+\texttt{Alt+Mausrad} & Pianorolle horizontal zoomen (Shift überflüssig); Arrangement vertikal zoomen \\
+\texttt{Alt+Klick / Cmd/Ctrl+Klick auf einen Automationspunkt} & Punkt löschen / Kurve zyklisch wechseln \\
+\bottomrule
+\end{longtable}
 
 \section{Zuordnung zu Hilfethemen}
 

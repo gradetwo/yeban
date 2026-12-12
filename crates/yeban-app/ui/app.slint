@@ -42,6 +42,7 @@ import { SoundLibraryDialog } from "dialogs/sound_library_dialog.slint";
 import { MissingSoundsDialog } from "dialogs/missing_sounds_dialog.slint";
 import { SmartDownloadDialog } from "dialogs/smart_download_dialog.slint";
 import { ConfirmDialogButton } from "dialogs/confirm_dialog_button.slint";
+import { ScrollView } from "std-widgets.slint";
 import { CommandPaletteModal, HotspotOverlay } from "modals.slint";
 
 export component MainWindow inherits Window {
@@ -66,7 +67,7 @@ export component MainWindow inherits Window {
         {
             id: 1,
             name: "01. Lead Neuro Bass",
-            kind: "SYNTH · MPE",
+            kind: "MIDI",
             color: Theme.track-synth,
             bus: "Bus 1 (Synth Grp)",
             volume_db: -2.5,
@@ -85,7 +86,7 @@ export component MainWindow inherits Window {
         {
             id: 2,
             name: "02. Punchy Tech Drums",
-            kind: "DRUM RACK",
+            kind: "MIDI",
             color: Theme.track-drum,
             bus: "Bus 2 (Drum Grp)",
             volume_db: -1.0,
@@ -104,7 +105,7 @@ export component MainWindow inherits Window {
         {
             id: 3,
             name: "03. Atmos Granular Pad",
-            kind: "GRANULAR",
+            kind: "MIDI",
             color: Theme.track-pad,
             bus: "Bus 1 (Synth Grp)",
             volume_db: -6.0,
@@ -123,7 +124,7 @@ export component MainWindow inherits Window {
         {
             id: 4,
             name: "04. Lead Vocal Comp",
-            kind: "AUDIO · COMP",
+            kind: "AUDIO",
             color: Theme.track-vocal,
             bus: "Bus 3 (Vocal Grp)",
             volume_db: -1.8,
@@ -141,8 +142,8 @@ export component MainWindow inherits Window {
         },
         {
             id: 5,
-            name: "05. Arp Pluck Sequencer",
-            kind: "MIDI · STEP",
+            name: "05. Arp Pluck",
+            kind: "MIDI",
             color: Theme.track-seq,
             bus: "Bus 1 (Synth Grp)",
             volume_db: -4.2,
@@ -1305,6 +1306,7 @@ export component MainWindow inherits Window {
     callback export-als();
     callback export-logic();
     callback export-wav();
+    callback export-wav-seconds-edited();
     callback select-export-range(string);
     callback select-export-channels(string);
     callback open-export-output-directory();
@@ -1504,6 +1506,8 @@ export component MainWindow inherits Window {
     callback sample-library-download();
     callback sample-library-download-drain-requested();
     callback sample-library-cancel();
+    callback download-acoustic-samples();
+    callback refresh-drum-gen-rows();
     callback save-as-template();
     callback save-project();
     callback save-project-as();
@@ -1726,6 +1730,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("节拍器开关 (Cmd/Ctrl+Alt+N)"); activated => { root.command-execute("transport-metronome"); } }
             MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍：关 (Cmd/Ctrl+Alt+D)") : root.count-in-bars == 1 ? @tr("预备拍：1 小节 (Cmd/Ctrl+Alt+D)") : @tr("预备拍：2 小节 (Cmd/Ctrl+Alt+D)"); activated => { root.command-execute("transport-count-in"); } }
             MenuItem { title: root.input-monitor-enabled ? @tr("输入监听开关：开") : @tr("输入监听开关：关"); activated => { root.command-execute("transport-input-monitor"); } }
+            MenuItem { title: root.scroll-in-play ? @tr("滚动跟随：Scroll in Play（播放头居中）") : @tr("滚动跟随：经典 Catch（播放头贴左缘）"); activated => { root.command-execute("toggle-scroll-in-play"); } }
         }
         Menu {
             title: @tr("混音");
@@ -1830,7 +1835,7 @@ export component MainWindow inherits Window {
                 && (event.text == "\u{9}" || event.text == "\u{19}")) {
                 return reject;
             }
-            if ((root.export-wav-open || root.sound-library-open
+            if ((root.recovery-prompt-open || root.export-wav-open || root.sound-library-open
                     || root.missing-sounds-open || root.template-save-open
                     || root.rename-project-open || root.project-info-open
                     || root.humanize-open || root.drum-gen-open
@@ -1866,7 +1871,7 @@ export component MainWindow inherits Window {
                     || event.text == "=" || event.text == "+" || event.text == "-")) {
                 return reject;
             }
-            if ((root.export-wav-open || root.sound-library-open
+            if ((root.recovery-prompt-open || root.export-wav-open || root.sound-library-open
                     || root.missing-sounds-open || root.template-save-open
                     || root.rename-project-open || root.project-info-open
                     || root.humanize-open || root.drum-gen-open
@@ -1969,6 +1974,8 @@ export component MainWindow inherits Window {
                     return reject;
                 }
                 if (event.text == Key.Escape) {
+                    // T-FIX-2017405: 恢复面板 z=9900 为最高层，Esc 先关它。
+                    if (root.recovery-prompt-open) { root.recovery-prompt-open = false; return accept; }
                     if (root.quit-confirm-open) {
                         root.quit-cancel();
                         return accept;
@@ -1997,7 +2004,6 @@ export component MainWindow inherits Window {
                         root.startup-cancel();
                         return accept;
                     }
-                    if (root.recovery-prompt-open) { root.recovery-prompt-open = false; return accept; }
                     if (root.export-wav-open) { export-wav-dialog.request-close(); return accept; }
                     if (root.humanize-open) { root.humanize-open = false; return accept; }
                     if (root.drum-pattern-open) { root.close-drum-pattern(); return accept; }
@@ -3650,6 +3656,7 @@ export component MainWindow inherits Window {
             has-output <=> root.export-wav-has-output;
             seconds-auto <=> root.export-wav-seconds-auto;
             run => { root.export-wav(); }
+            seconds-edited => { root.export-wav-seconds-edited(); }
             close => { root.close-export-wav(); }
             cancel => { root.cancel-export-wav(); }
             overwrite-prompt <=> root.export-wav-overwrite-prompt;
@@ -3845,8 +3852,10 @@ export component MainWindow inherits Window {
             receipt: root.drum-gen-receipt;
             error <=> root.drum-gen-error;
             kit-note <=> root.drum-gen-kit-note;
+            download-status: root.sample-library-status;
             style-picked(i) => { root.drum-gen-style-picked(i); }
             loop-picked(i) => { root.drum-gen-loop-picked(i); }
+            download-samples => { root.download-acoustic-samples(); }
             complexity-text-edited(text) => { root.drum-gen-complexity-text-edited(text); }
             intensity-text-edited(text) => { root.drum-gen-intensity-text-edited(text); }
             complexity-knob-changed(v) => { root.drum-gen-complexity-knob-changed(v); }
@@ -4187,10 +4196,10 @@ export component MainWindow inherits Window {
             height: root.height;
             background: rgba(0, 0, 0, 80%);
             Rectangle {
-                x: (parent.width - 520px) / 2;
-                y: (parent.height - 320px) / 2;
-                width: 520px;
-                height: 320px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: min(520px, parent.width - 40px);
+                height: min(480px, parent.height - 40px);
                 background: Tokens.bg-panel;
                 border-radius: Tokens.radius-md;
                 border-width: 1px;
@@ -4204,44 +4213,82 @@ export component MainWindow inherits Window {
                         font-size: Tokens.font-size-lg;
                         font-weight: 600;
                     }
-                    Text {
-                        text: root.recovery-message;
-                        color: Tokens.ink-1;
-                        font-size: Tokens.font-size-sm;
-                        wrap: word-wrap;
-                    }
-                    for notice in root.recovery-notices : Text {
-                        text: notice;
-                        color: Tokens.warn-amber;
-                        font-size: Tokens.font-size-xs;
-                        wrap: word-wrap;
-                    }
-                    for draft[idx] in root.recovery-paths : Rectangle {
-                        min-height: 38px;
-                        background: Tokens.gold-deep;
-                        border-radius: Tokens.radius-sm;
-                        TouchArea {
-                            accessible-role: button;
-                            accessible-label: @tr("恢复草稿");
-                            accessible-action-default => { root.recovery-accept(idx); }
-                            clicked => { root.recovery-accept(idx); }
-                        }
-                        Text {
-                            text: @tr("恢复草稿") + " " + draft;
-                            color: Tokens.ink-0;
-                            font-size: Tokens.font-size-sm;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                    // T-FIX-2017405: notices/候选无界，中段滚动，Discard 恒在底部可达。
+                    ScrollView {
+                        vertical-stretch: 1;
+                        content-width: self.width;
+                        VerticalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: root.recovery-message;
+                                color: Tokens.ink-1;
+                                font-size: Tokens.font-size-sm;
+                                wrap: word-wrap;
+                            }
+                            for notice in root.recovery-notices : Text {
+                                text: notice;
+                                color: Tokens.warn-amber;
+                                font-size: Tokens.font-size-xs;
+                                wrap: word-wrap;
+                            }
+                            for draft[idx] in root.recovery-paths : Rectangle {
+                                min-height: 38px;
+                                background: Tokens.gold-deep;
+                                border-radius: Tokens.radius-sm;
+                                accessible-role: button;
+                                accessible-label: @tr("恢复草稿") + " " + draft;
+                                accessible-action-default => { root.recovery-accept(idx); }
+                                FocusScope {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    focus-on-click: false;
+                                    key-pressed(event) => {
+                                        if (event.text == Key.Return || event.text == Key.Space) {
+                                            root.recovery-accept(idx);
+                                            accept
+                                        } else {
+                                            reject
+                                        }
+                                    }
+                                }
+                                TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    clicked => { root.recovery-accept(idx); }
+                                }
+                                Text {
+                                    text: @tr("恢复草稿") + " " + draft;
+                                    color: Tokens.ink-0;
+                                    font-size: Tokens.font-size-sm;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
                         }
                     }
                     Rectangle {
                         min-height: 38px;
                         background: Tokens.bg-void;
                         border-radius: Tokens.radius-sm;
+                        accessible-role: button;
+                        accessible-label: @tr("放弃草稿并隔离");
+                        accessible-action-default => { root.recovery-discard(-1); }
+                        FocusScope {
+                            width: parent.width;
+                            height: parent.height;
+                            focus-on-click: false;
+                            key-pressed(event) => {
+                                if (event.text == Key.Return || event.text == Key.Space) {
+                                    root.recovery-discard(-1);
+                                    accept
+                                } else {
+                                    reject
+                                }
+                            }
+                        }
                         TouchArea {
-                            accessible-role: button;
-                            accessible-label: @tr("放弃草稿并隔离");
-                            accessible-action-default => { root.recovery-discard(-1); }
+                            width: parent.width;
+                            height: parent.height;
                             clicked => { root.recovery-discard(-1); }
                         }
                         Text {

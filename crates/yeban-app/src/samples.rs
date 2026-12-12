@@ -190,6 +190,8 @@ pub struct DownloadOptions {
     pub dest: PathBuf,
     /// 可选的**源根**（本地目录或 `file://` URL）：给了就不再走上游 `raw.githubusercontent.com`。
     pub source_root: Option<PathBuf>,
+    /// 可选的**单库过滤**（清单 `instrument` 字段）：只取回该库的条目。
+    pub only_library: Option<String>,
 }
 
 impl DownloadOptions {
@@ -200,7 +202,23 @@ impl DownloadOptions {
             manifest: crate::sfz_load::repo_root().join(MANIFEST_RELATIVE),
             dest: library_root(),
             source_root: None,
+            only_library: None,
         }
+    }
+
+    /// ⭐ 只取回**一个可选采样库**（清单 `instrument` 过滤）：不写全库安装戳。
+    #[must_use]
+    pub fn for_library(library_id: &str) -> Self {
+        Self {
+            only_library: Some(library_id.to_owned()),
+            ..Self::for_app()
+        }
+    }
+
+    /// 本次下载成功后是否写**全库**安装戳（单库下载不写，避免谎称 9.4 GiB 全装）。
+    #[must_use]
+    pub const fn writes_full_library_stamp(&self) -> bool {
+        self.only_library.is_none()
     }
 
     /// 取回脚本的绝对路径（唯一仓库根取值 ⇒ 不写第二份 `../../`）。
@@ -236,6 +254,9 @@ impl DownloadOptions {
         if let Some(source_root) = &self.source_root {
             command.arg("--source-root").arg(source_root);
         }
+        if let Some(library) = &self.only_library {
+            command.arg("--only-library").arg(library);
+        }
         command
     }
 
@@ -255,6 +276,10 @@ impl DownloadOptions {
         if let Some(source_root) = &self.source_root {
             parts.push("--source-root".to_owned());
             parts.push(quote_path(source_root));
+        }
+        if let Some(library) = &self.only_library {
+            parts.push("--only-library".to_owned());
+            parts.push(library.clone());
         }
         parts.join(" ")
     }
@@ -491,7 +516,9 @@ pub fn run_download_with_progress(
         stdout,
         stderr,
     };
-    write_or_clear_stamp(&options.dest, &outcome);
+    if options.writes_full_library_stamp() {
+        write_or_clear_stamp(&options.dest, &outcome);
+    }
     Ok(outcome)
 }
 

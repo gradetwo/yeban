@@ -2205,15 +2205,10 @@ pub const TARGETS_SUPPORTED: [&str; 5] = [
 /// 有可求值点、但本渲染器**不消费**的目标（⇒ 调用方登记 `automationLanes`，见模块表的 `#243` 行）。
 pub const TARGETS_UNSUPPORTED: [&str; 1] = ["Macro"];
 
-/// 写模式的稳定名字。
+/// 写模式的稳定名字（规范名对照表在 `notes` 单源定义，此处只转发）。
 #[must_use]
 fn automation_write_mode_name(mode: AutomationWriteMode) -> &'static str {
-    match mode {
-        AutomationWriteMode::Off => "Off",
-        AutomationWriteMode::Write => "Write",
-        AutomationWriteMode::Touch => "Touch",
-        AutomationWriteMode::Latch => "Latch",
-    }
+    super::notes::lane_write_mode_name(mode)
 }
 
 /// ⭐ `ADR-0020`：一条轨对母带的**贡献读数**（"拿掉它，母带变了多少"）。

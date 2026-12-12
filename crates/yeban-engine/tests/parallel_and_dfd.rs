@@ -1138,14 +1138,21 @@ fn macro_midi_cc_and_atomic_bypass_on_external_instrument() {
         "外部乐器应收到 Macro 映射的 CC74(~95) 事件，实际事件: {events_logged:?}"
     );
 
-    // 实时原子旁通：无需重建快照即可立即静音
+    // 实时原子旁通：无需重建快照；唯一乐器旁通后与离线同口径回退内建源
+    // （不再静音），且外置乐器不再收到事件。
+    let received_before_bypass = received.lock().unwrap().len();
     slot.set_bypassed(true);
     out.fill(0.0);
     rt.process_quantum(&mut out, 2);
     let peak_bypassed = out.iter().fold(0.0f32, |a, &b| a.max(b.abs()));
     assert!(
-        peak_bypassed < 1e-6,
-        "原子旁通后外部乐器应立即静音，实际 peak={peak_bypassed}"
+        peak_bypassed > 0.01,
+        "原子旁通后应回退内建源出声，实际 peak={peak_bypassed}"
+    );
+    assert_eq!(
+        received.lock().unwrap().len(),
+        received_before_bypass,
+        "旁通期间外置乐器不应再收到事件"
     );
 
     // 解除旁通恢复出声
@@ -1857,5 +1864,97 @@ fn realtime_track_and_lane_comb_filter_resonates() {
     assert!(
         diff > 0.01,
         "实时轨级 CombFilter 应对信号产生可测谐振差异 (diff={diff})"
+    );
+}
+
+#[test]
+fn external_instrument_first_non_bypassed_wins_and_all_bypassed_falls_back() {
+    use yeban_engine::external::{
+        ExternalEffectError, ExternalInstrument, ExternalInstrumentSlot, ExternalMidiEvent,
+    };
+    struct Named(&'static str);
+    impl ExternalInstrument for Named {
+        fn name(&self) -> &str {
+            self.0
+        }
+        fn process_instrument(
+            &mut self,
+            _frames: usize,
+            _events: &[ExternalMidiEvent],
+            _left: &mut [f32],
+            _right: &mut [f32],
+        ) -> Result<(), ExternalEffectError> {
+            Ok(())
+        }
+    }
+    let project = build_multitrack_project(1);
+    let track_id = *project
+        .tracks
+        .iter()
+        .find(|(_, t)| t.kind == TrackKind::Midi)
+        .unwrap()
+        .0;
+    let first = Arc::new(ExternalInstrumentSlot::new(
+        track_id,
+        Box::new(Named("first")),
+        true,
+    ));
+    let second = Arc::new(ExternalInstrumentSlot::new(
+        track_id,
+        Box::new(Named("second")),
+        false,
+    ));
+    let snapshot = EngineSnapshot::from_project(&project, 1)
+        .expect("snapshot")
+        .with_additional_external_instrument_slot(Arc::clone(&first))
+        .with_additional_external_instrument_slot(Arc::clone(&second));
+    assert_eq!(
+        snapshot
+            .external_instrument_for(&track_id)
+            .map(|slot| slot.name()),
+        Some("second"),
+        "首台旁通时应取首台非旁通（与离线口径一致），不是末台/旁通台"
+    );
+    first.set_bypassed(false);
+    assert_eq!(
+        snapshot
+            .external_instrument_for(&track_id)
+            .map(|slot| slot.name()),
+        Some("first"),
+        "两台均非旁通时首台胜出"
+    );
+    // 武装顺序与设备顺序相反（CLAP 先于 VST3 武装）时仍按设备下标选首台
+    first.set_device_order(0);
+    second.set_device_order(1);
+    let reversed = EngineSnapshot::from_project(&project, 2)
+        .expect("snapshot")
+        .with_additional_external_instrument_slot(Arc::clone(&second))
+        .with_additional_external_instrument_slot(Arc::clone(&first));
+    assert_eq!(
+        reversed
+            .external_instrument_for(&track_id)
+            .map(|slot| slot.name()),
+        Some("first"),
+        "插入顺序相反时仍应按设备下标取首台非旁通"
+    );
+    // 武装顺序与设备顺序相反（CLAP 先于 VST3 武装）时仍按设备下标选首台
+    first.set_device_order(0);
+    second.set_device_order(1);
+    let reversed = EngineSnapshot::from_project(&project, 2)
+        .expect("snapshot")
+        .with_additional_external_instrument_slot(Arc::clone(&second))
+        .with_additional_external_instrument_slot(Arc::clone(&first));
+    assert_eq!(
+        reversed
+            .external_instrument_for(&track_id)
+            .map(|slot| slot.name()),
+        Some("first"),
+        "插入顺序相反时仍应按设备下标取首台非旁通"
+    );
+    first.set_bypassed(true);
+    second.set_bypassed(true);
+    assert!(
+        snapshot.external_instrument_for(&track_id).is_none(),
+        "旁通全灭时应返回 None 回退内建源（与离线一致），不是静音"
     );
 }

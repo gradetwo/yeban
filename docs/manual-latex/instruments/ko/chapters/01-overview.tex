@@ -87,6 +87,22 @@ MIDI 신스 트랙을 만들면 애플리케이션은 기본 \term{Yeban PolySyn
 
 여섯 공장 신스 프리셋은 내장 음색의 파라미터 조합이며 사용자 라이브러리의 악기 프리셋이 아닙니다. 이들은 ``Save current track as preset'' 결과에 나타나지 않으며 사용자 라이브러리 파일에도 의존하지 않습니다.
 
+서로 다른 두 묶음의 여섯 개에 유의하세요. 프리셋 라이브러리의 공장
+프리셋 여섯 개는 샘플러 프리셋(\texttt{sys:} 접두사)으로 샘플
+라이브러리에 의존합니다. 샘플 라이브러리가 설치되지 않은 동안 프리셋
+목록은 비어 있고 패널에 샘플 라이브러리 다운로드 항목이 나타나며,
+다운로드가 끝나야 공장 프리셋 여섯 개가 나타납니다. 위 표의 왼쪽
+라이브러리와 랙의 여섯 개는 내장 신시사이저 음색(\texttt{synth:}
+접두사)으로 샘플 라이브러리에 의존하지 않습니다. 패널 머리글에는 현재
+트랙 프리셋을 바이패스하는 버튼이 있고, 바이패스 중에는 클릭해 복원하는
+표시로 바뀝니다. 프리셋을 적용하기 전에는 현재 트랙의 스냅샷을 찍으며,
+적용 자체도 실행 취소할 수 있습니다. 패널에는 검색, 카테고리 필터, 정렬,
+즐겨찾기가 없고 목록은 고정된 순서로 표시됩니다.
+
+MCP 쪽에는 프리셋 도구가 네 개 있습니다. \texttt{yeban\_list\_presets}는 프리셋을 나열하고(\texttt{kind}는 \texttt{system}/\texttt{user}/\texttt{all}, 기본값 \texttt{all}. \texttt{instrument}는 악기 slug로 거릅니다), \texttt{yeban\_apply\_preset}은 프리셋을 트랙에 적용합니다(트랙은 \texttt{trackId}/\texttt{trackName}/\texttt{trackIndex}로 지정하고 \texttt{presetId}가 프리셋을 가리킵니다. \texttt{categories}는 기본값이 여섯 분류 \texttt{instrument}/\texttt{strip}/\texttt{effects}/\texttt{sends}/\texttt{macros}/\texttt{mix} 전부이며, 모르는 분류 이름은 크게 거부됩니다). \texttt{yeban\_save\_preset}은 현재 트랙을 사용자 프리셋으로 저장하고(\texttt{scope} 기본값은 \texttt{instrument} 또는 \texttt{track}. \texttt{overwrite} 기본값은 거짓이라 같은 이름은 크게 거부됩니다), \texttt{yeban\_preset\_bypass}는 바이패스를 켜고 끕니다. 적용과 바이패스는 기본적으로 제안만 만들며, \texttt{autoMerge}가 참일 때 그 자리에서 main에 들어갑니다.
+
+프리셋 하나의 상한은 64 KiB이며, 넘으면 저장을 거부합니다. 식별자는 두 형식으로, 공장 프리셋은 \texttt{sys:<slug>:<name>}, 사용자 프리셋은 \texttt{user:<ulid>}입니다. 프로젝트와 함께 저장되는 사용자 프리셋은 \texttt{presets/user/<ulid>.json}으로 내장됩니다. 패널에는 트랙 스냅숏과 악기 튜닝 범위 버튼이 있지만, 화면에서 저장할 때는 범위가 트랙 내용에 따라 자동으로 정해져(위 참조) MCP 저장 기본값 \texttt{instrument}와 다릅니다. 적용 전 스냅숏은 하나만(\texttt{previous}) 보관되고 다음 적용 때 덮어써집니다. 바이패스(\texttt{bypassed} 참)는 그 스냅숏의 처리와 샘플러 연결을 복원하며 스냅숏이 없으면 크게 거부되고, 바이패스를 끄면 현재 프리셋을 다시 적용합니다. 사용자 라이브러리에서 읽을 수 없는 파일은 목록 전체를 막지 않고 건너뜁니다. 패널은 건너뛴 개수와 파일 이름을 알리고, MCP 목록은 그것들을 \texttt{skipped}에 넣습니다. 악기마다 기본 공장 프리셋은 최대 하나이며 목록에서 \texttt{default}로 표시됩니다.
+
 \section{의사결정 비교: 샘플링, 합성, 물리 모델링}
 
 세 가지는 새것이 옛것을 대체하는 관계가 아니라, “소리가 어디서 오는가”에 대한 세 가지 답이다. 샘플링은 실제 녹음을 빌리고, 합성은 파라미터에서 생성하며, 물리 모델링\index{물리 모델링 (physical modeling)}은 진동 규칙에서 생성한다. 먼저 자신이 원하는 것이 사실감인지, 설계의 자유인지, 연속적인 표현인지 정하라.

@@ -29,6 +29,8 @@ On le lance avec \texttt{yeban-tui [projet.yeban]} (sans argument, le projet de 
 
 Le presse-papiers du TUI est séparé de celui de l'interface graphique : les clips et les notes ont chacun leur presse-papiers (Ctrl+C copier, Ctrl+V coller, Ctrl+X couper, selon le focus sur la grille de clips ou la vue des notes), le collage de clip atterrit au curseur de mesure sur la piste sélectionnée et le collage de notes au tick du curseur dans la vue des notes ; le TUI n'a pas de presse-papiers d'automation et n'échange rien avec celui de l'interface graphique.
 
+Le mode commande de la TUI propose \texttt{:quantize [ticks de grille] [intensité] [swing]} : la grille est un nombre entier positif quelconque de ticks (240 par défaut, soit 1/16 à 960 PPQ), l'intensité va de 0--100 avec 100 par défaut, et le swing de 0--100 avec 0 par défaut ; les valeurs hors limites ou les arguments en trop affichent seulement la ligne d'usage et ne modifient pas le projet. Contrairement à la boîte de dialogue de l'interface graphique, où la grille se choisit comme valeur de note, on donne ici directement le nombre de ticks. La portée est elle aussi protégée : sans clip sous le curseur, la commande est refusée avec l'invitation à placer d'abord le curseur sur un clip --- elle ne s'applique jamais à tout le projet. Dans la vue des notes avec des notes sélectionnées, seules celles-ci sont quantifiées ; sinon, toutes les notes du clip sous le curseur le sont. Les clips non MIDI et les clips sans notes sont également refusés.
+
 \begin{table}[htbp]
 \centering
 \caption{À quoi convient chaque point d'entrée}
@@ -45,6 +47,8 @@ MCP & Agents IA éditant et interrogeant par appels d'outils \\
 \end{tabular}
 \end{table}
 
+L'apprentissage MIDI n'a qu'un seul point d'entrée, l'interface graphique de bureau : les boutons d'apprentissage du volume/panoramique dans la boîte « Réglages $\to$ Entrée MIDI... » ; la TUI, la CLI, MCP et les raccourcis clavier n'offrent aucune entrée d'apprentissage ni de gestion des affectations. Les affectations vivent dans la clé \texttt{midi\_learn\_bindings} du \texttt{settings.json} local ; la sémantique est au chapitre 11.
+
 \section{CLI}
 
 \subsection{Lisez l'aide d'abord}
@@ -58,11 +62,14 @@ chapitre est un guide, pas un remplacement. Entrées communes:
   \item[\texttt{--export-stems <dir>}] Exporter les stems en parallèle avec le même moteur que l'outil MCP ; \texttt{--stems-track-ids} (liste d'ULID de pistes) limite l'export aux pistes indiquées, et \texttt{--render-threads} contrôle le parallélisme.
   \item[\texttt{--export-lyrics <path.lrc>}] Exporter la Lyrics timeline en LRC (voir chapitre 8) ; une ligne de reçu \texttt{exported-lyrics:}.
   \item[\texttt{--apply-ops}] Commit un fichier d'opérations d'édition en un seul lot.
+  \item[\texttt{--import-musicxml <fichier>}] Importer les notes d'une partition MusicXML ou \texttt{.mxl} dans le projet (règles de destination : « Importation MusicXML » au chapitre export) ; comme \texttt{--import-midi}, n'est accepté que sur le chemin sans fenêtre (sur le chemin fenêtré, le commutateur est refusé comme erreur d'usage) ; l'import s'exécute et imprime le reçu \texttt{imported-musicxml:}, mais le résultat n'est écrit qu'avec \texttt{--save-as} ou un commutateur \texttt{--export-*} — sinon le processus se termine et les modifications sont perdues.
   \item[\texttt{--export-musicxml <fichier>}] Exporter le projet courant en texte MusicXML (voir « Export MusicXML » dans le chapitre d'export) ; une partie par piste MIDI contenant des notes, les boucles n'exportent que la première passe, et une cible existante est refusée sans écrire un seul octet.
-  \item[\texttt{--export-song-overview}] Exporter la vue d'ensemble du morceau (ordre des colonnes selon l'implémentation : tension, densité de notes, bandes de fréquence, avec un résumé d'anomalies) ; \texttt{--export-song-overview-html} exporte un rapport HTML visuel, et \texttt{--overview-score-only} produit la vue d'ensemble basée uniquement sur la partition.
+  \item[\texttt{--export-song-overview}] Exporter la vue d'ensemble du morceau (ordre des colonnes selon l'implémentation : tension, densité de notes, bandes de fréquence, avec un résumé d'anomalies) ; \texttt{--export-song-overview-html} exporte un rapport HTML visuel ; \texttt{--overview-score-only} est un modificateur de ces deux sorties : il saute le rendu complet et n'analyse que la partition.
   \item[\texttt{--print-shortcuts}] Imprimer la table de politique de raccourci (même source que « Aide $\to$ Raccourcis » dans l'interface graphique).
   \item[\texttt{--headless}] Exécuter sur une machine sans affichage.
 \end{description}
+
+Trois faits fermes sur \texttt{--overview-score-only} : le donner seul est une erreur d'usage (il exige \texttt{--export-song-overview} ou \texttt{--export-song-overview-html} ; seul, le processus se termine sur une erreur d'usage) ; en mode partition le JSON gagne un champ \texttt{renderMode} (\texttt{score-only}) et le reçu indique \texttt{render=score-only} ; comme aucun audio n'est analysé, les champs par mesure \texttt{lufs\_short}/\texttt{lufs\_momentary\_max}/\texttt{bands\_tilted\_db} n'apparaissent pas, mais le \texttt{dynamic\_range\_lu} du résumé reste dans le JSON avec sa sentinelle \texttt{0.0} — la ligne de commande ne retire pas les champs audio ; seul MCP \texttt{get\_song\_overview} en mode partition retire réellement les champs dérivés de l'audio, par mesure et dans le résumé, écrit \texttt{audioUnavailable: true} et place un avertissement visible en tête de son rapport HTML, alors que le HTML exporté en ligne de commande n'en porte aucun ; \texttt{cacheHit} du reçu est \texttt{false} dans le processus à une seule sortie et devient \texttt{true} pour la seconde de deux sorties partageant une session dans un même appel (mesuré : JSON \texttt{false}, HTML \texttt{true}).
 
 \subsection{Langue de l'interface : \texttt{--lang}, détection au premier lancement, bascule à chaud}
 
@@ -86,9 +93,7 @@ par défaut et compiler uniquement sur demande. Il existe une troisième porte d
 pas partie de l'interface du produit ; elle n'existe que comme programme d'exemple —
 \texttt{cargo run -p yeban-engine --example measure\_latency -- --loopback} (sept options, six codes
 de sortie, une ligne \texttt{BENCH} lisible par machine) ; ses réserves et lignes rouges sont au
-chapitre~\ref{ch:troubleshooting}. La compensation de latence des greffons expose quatre lectures via
-MCP stage 29 : \texttt{pdc\_alignment\_frames}, \texttt{pdc\_chain\_compensation\_max},
-\texttt{pdc\_compensated\_nodes}, \texttt{pdc\_edge\_compensation\_max}.
+chapitre~\ref{ch:troubleshooting}. La compensation de latence des greffons expose trois lectures camelCase via MCP stage 29 : \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, plus un marqueur de source \texttt{pdcSource} ; le compte d'alignement interne au moteur \texttt{pdc\_alignment\_frames} n'entre pas dans le JSON MCP.
 
 \subsection{Version, licence et « À propos »}
 
@@ -165,7 +170,7 @@ Cette section ne traite que des deux formulaires du MCP de domaine (\texttt{yeba
 
 La synchronisation et la sortie MIDI ne se règlent que dans l'interface : le \texttt{setTransportConfig} MCP n'accepte que \texttt{kind} plus l'interrupteur du métronome, les mesures de compte à rebours et la quantification de lancement ; il n'a aucun champ d'horloge (les clés inconnues sont rejetées), et la sortie MIDI et l'hôte d'horloge ne sont pas sur la surface MCP.
 
-L'opération MCP \texttt{setTransportConfig} exige les trois champs : \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) et \texttt{launchQuantization}. Différences avec l'interface graphique : \texttt{countInBars} accepte 0--255 alors que l'interface ne cycle que 0/1/2, l'étiquette du menu affiche toujours « 2 mesures » pour les valeurs supérieures à 2 tandis que la couche de débordement montre la valeur réelle ; l'opération n'a pas de champ de volume et chaque appel remet le volume du métronome à 100 et efface punch, cycle et playhead.
+L'opération MCP \texttt{setTransportConfig} exige les trois champs : \texttt{metronomeEnabled}, \texttt{countInBars} (0--255) et \texttt{launchQuantization}. Différences avec l'interface graphique : \texttt{countInBars} accepte 0--255 alors que l'interface ne cycle que 0/1/2, l'étiquette du menu affiche toujours « 2 mesures » pour les valeurs supérieures à 2 tandis que la couche de débordement montre la valeur réelle ; l'opération n'a pas de champ de volume et chaque appel conserve le volume courant du métronome, le punch et le playhead ; seule la plage de cycle est effacée.
 \subsection{Codes d'erreur MCP}
 Quand un appel MCP échoue, \texttt{result.error.code} est l'un des 21 codes ci-dessous (liste faisant foi : \texttt{ErrorCode} dans \texttt{crates/yeban-mcp/src/tools.rs}) ; lisez d'abord le hint de la réponse, puis suivez la colonne de droite.
 \begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
@@ -241,6 +246,30 @@ Le tableau ci-dessous est généré par script depuis le registre \texttt{TOOLS}
 \texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
 \texttt{yeban\_unfreeze\_track} &  \\
 \end{longtable}
+
+\subsection{L'entrée MCP de la correction de hauteur (OTCP)}
+
+La correction de hauteur passe par le service externe OpenTune et se répartit sur trois outils :
+\texttt{yeban\_correct\_pitch} soumet (\texttt{crates/yeban-mcp/src/tools.rs:2664}), \texttt{yeban\_correct\_pitch\_job} interroge par
+\texttt{job\_id}, et \texttt{yeban\_correct\_pitch\_notes} lit la table de notes détectée lors de la dernière
+exécution du clip (lecture seule ; sans tâche il signale \texttt{otcpNotesUnavailable} au lieu d'une table
+vide). La soumission renvoie immédiatement \texttt{running} et ne bloque pas.
+
+Paramètres obligatoires : \texttt{trackId}, \texttt{clipId} (clé du pool de clips), \texttt{keyRoot} (0--11,
+C=0 ; hors plage signale \texttt{INVALID\_PARAMETER\_RANGE}, \texttt{crates/yeban-otcp/src/pipeline.rs:43}) et \texttt{scale}. \texttt{scale}
+n'accepte que les huit noms canoniques, chacun portant un ensemble de classes de hauteur (décalages en
+demi-tons) : major [0,2,4,5,7,9,11]; minor [0,2,3,5,7,8,10]; chromatic all 12; harmonicMinor [0,2,3,5,7,8,11]; dorian [0,2,3,5,7,9,10]; mixolydian [0,2,4,5,7,9,10]; pentatonicMajor [0,2,4,7,9]; pentatonicMinor [0,3,5,7,10] (liste dans \texttt{crates/yeban-otcp/src/pipeline.rs:29}, ensembles dans \texttt{crates/yeban-otcp/src/pipeline.rs:60}). Seul le mono est
+accepté : un clip stéréo signale \texttt{otcpStereoUnsupported} ; un clip déjà lié à un OpenTune externe
+signale \texttt{otcpDoubleCorrection}.
+
+\texttt{mode} a trois valeurs légales, \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly}
+(\texttt{crates/yeban-mcp/src/domain/otcp.rs:628}), mais la v1 n'exécute que \texttt{snapNotes} : les deux autres sont refusées avec
+\texttt{INVALID\_PARAMETER\_RANGE}, sans repli silencieux. Facultatifs : \texttt{tuningHz} (référence A4,
+440 par défaut), \texttt{autoMerge} (false par défaut, simple proposition ; true fusionne sur place),
+\texttt{predictOnly} (exécute le pipeline mais ne renvoie que les notes prédites, sans livraison --- à la
+différence de \texttt{dryRun}, qui ne valide que les paramètres) et \texttt{noteOps} (liste d'opérations de
+notes transmise telle quelle à OpenTune). Un échec signale \texttt{RENDER\_FAILED} et laisse le clip source
+intact.
 
 \section{Cartographie des sujets d'aide}
 

@@ -85,6 +85,8 @@ Loudness de monitoração & LUFS integrado/de curto prazo, pico em dBTP & Mostra
 \label{tab:channel-strip-readings}
 \end{table}
 
+Correção do local de registro: o medidor do bus master (colunas esquerda/direita separadas) e a sonoridade de monitoração (LUFS integrado/de curto prazo, pico dBTP) da tabela acima não pertencem ao channel strip; seu local de registro é o bus master e a sala de controle de monitoração, e eles aparecem na tabela apenas para comparação. Escala do fader do inspetor: as marcas ao lado do fader do inspetor (+6/0/−6/−12/−24/−∞) são equidistantes, mas o curso do fader é um mapeamento linear de −60 a +6 dB, de modo que a posição na escala e o dB real não correspondem (0 dB fica em cerca de 90,9\% do curso); confie na leitura numérica. Essa divergência entre escala e mapeamento é uma questão de código a ser corrigida separadamente; este manual apenas a registra fielmente.
+
 \screenshot{mixer-channel-strip}{O Mixer está maximizado e um channel strip está totalmente visível: nome, IN/Ø, dB do fader, pan e medidor.}
 
 O curso do fader mapeia linearmente para dB ($-60.0$ a $+6.0$ dB em ritmo constante): 0 dB fica em cerca de 90.9\% do curso, descer cerca de 9\% do curso a partir de 0 dB chega a cerca de $-6$ dB, e só o fundo é $-60$ dB. Leia o número, não apenas a altura da tampa.

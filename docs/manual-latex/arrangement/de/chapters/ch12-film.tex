@@ -142,6 +142,8 @@ Eine brauchbare Regel: Akzente nur für die zwei oder drei wichtigsten Sync-Poin
 
 In der App landen Sync-Points auf Transport-Markern: Die Transportleiste (in einem schmalen Fenster ihr Überlaufmenü) bietet Marker hinzufügen, vorheriger Marker, nächster Marker, Sprung über die Markerliste und Marker umbenennen. Das Markermodell \texttt{PlaybackMarker} hat nur drei Felder, \texttt{id}, \texttt{tick} und \texttt{label}; es gibt keinen Cue/Hit-Typ, keine Sekunden-/Frame-Anzeige und keine Bindung an einen Bildmoment. Zuerst die Tick-Position mit einem Marker festhalten und den Zweck dann über den Namen unterscheiden.
 
+Auch die Plugin-Seite hat eine Grenze: Yeban übergibt VST3-/ARA-Plugins stets eine Framerate von 0/0 und einen SMPTE-Offset von 0 ohne Gültigkeitsbit, sodass Plugins, die auf Host-Timecode angewiesen sind, keine Frame-Information erhalten (siehe das Plugin-Kapitel im Instrumentenband). Bildausrichtung bleibt Handarbeit über notierte Bildmomente und Taktstriche --- ein Plugin liest den Timecode nicht für Sie.
+
 \section{Vier Partituren, auseinandergenommen}
 \label{sec:film-cases}
 

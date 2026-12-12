@@ -275,6 +275,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::LaneChainDeviceLatency { .. }
         | ModelError::RoutingLaneEndpointsOnNonSidechain { .. }
         | ModelError::SidechainSourceIsBus { .. }
+        | ModelError::SidechainDestinationIsMaster { .. }
         | ModelError::SendSourceIsBus { .. }
         | ModelError::TakeGroupEmpty { .. }
         | ModelError::TakeGroupDuplicateTake { .. }
@@ -302,6 +303,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::TakeGroupBlocksRemoval { .. }
         | ModelError::TakeGroupOnLoopingPlacement { .. }
         | ModelError::RoutingNodeInUse { .. }
+        | ModelError::SidechainDestinationAlreadyKeyed { .. }
         | ModelError::SceneSlotTrackMismatch { .. }
         | ModelError::AudioClipTransformOnLoopingPlacement { .. } => ErrorCode::Conflict,
     }

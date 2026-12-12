@@ -1132,15 +1132,14 @@ impl EngineSnapshot {
         self
     }
 
-    /// 追加挂入一台已激活的外置乐器槽（不覆盖异轨槽位，替换同轨旧槽位）。
+    /// 追加挂入一台已激活的外置乐器槽（同轨多台全部保留：首台非旁通
+    /// 口径由 [`Self::external_instrument_for`] 按设备下标选出，与离线一致；
+    /// 不再末台覆盖首台）。
     #[must_use]
     pub fn with_additional_external_instrument_slot(
         mut self,
         slot: std::sync::Arc<crate::external::ExternalInstrumentSlot>,
     ) -> Self {
-        let track = slot.track();
-        self.external_instruments
-            .retain(|existing| existing.track() != track);
         self.external_instruments.push(slot);
         self
     }
@@ -1166,23 +1165,24 @@ impl EngineSnapshot {
         &self.macro_midi_cc
     }
 
-    /// 按轨查找已挂载且未旁通的外置乐器槽（无外置乐器时 O(1) 空切片直返 `None`）。
+    /// 按轨查找首台未旁通的外置乐器槽（按设备下标最小，与离线
+    /// `hosted_external_device_indices` 首台非旁通口径一致；同轨乐器
+    /// 全部旁通时返回 `None`，实时与离线同回退内建源，不静音）。
     #[must_use]
     pub fn external_instrument_for(
         &self,
         track: &EntityId,
     ) -> Option<&std::sync::Arc<crate::external::ExternalInstrumentSlot>> {
-        if self.external_instruments.is_empty() {
-            return None;
+        let mut best: Option<&std::sync::Arc<crate::external::ExternalInstrumentSlot>> = None;
+        for slot in &self.external_instruments {
+            if slot.track() != *track || slot.is_bypassed() {
+                continue;
+            }
+            if best.is_none_or(|current| slot.device_order() < current.device_order()) {
+                best = Some(slot);
+            }
         }
-        self.external_instruments
-            .iter()
-            .find(|slot| slot.track() == *track && !slot.is_bypassed())
-            .or_else(|| {
-                self.external_instruments
-                    .iter()
-                    .find(|slot| slot.track() == *track)
-            })
+        best
     }
 
     /// 某个节点是否挂了外置效果器。

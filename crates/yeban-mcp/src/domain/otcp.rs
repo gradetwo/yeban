@@ -22,21 +22,21 @@ use super::proposal::ProposalDraft;
 use super::{Domain, Plan, require_active};
 use crate::tools::{ToolCall, ToolResponse};
 
-/// 同时进行的 OTCP 校正任务上限。超过一律响亮拒绝，避免线程/子进程无界堆积。
-const MAX_CONCURRENT_OTCP_JOBS: usize = 4;
-
 /// 当前活跃的 OTCP 校正任务数。线程结束（含 panic）时由 [`OtcpJobSlot`] 的 Drop 归还。
+/// 并发上限不在此另设常量：闸门读 [`OtcpConfig::max_concurrent_jobs`]
+/// （缺省 [`yeban_otcp::DEFAULT_MAX_CONCURRENT_JOBS`]，与手册一致），单一事实源。
 static ACTIVE_OTCP_JOBS: AtomicUsize = AtomicUsize::new(0);
 
 /// 一个已占用的 OTCP 任务槽；Drop 时归还计数。
 struct OtcpJobSlot;
 
 impl OtcpJobSlot {
-    /// 尝试占槽；达到 `MAX_CONCURRENT_OTCP_JOBS` 时返回 None（调用方负责响亮拒绝）。
-    fn acquire() -> Option<Self> {
+    /// 尝试占槽；活跃数达到 `limit`（来自 [`OtcpConfig::max_concurrent_jobs`]）
+    /// 时返回 None（调用方负责响亮拒绝，避免线程/子进程无界堆积）。
+    fn acquire(limit: usize) -> Option<Self> {
         let mut active = ACTIVE_OTCP_JOBS.load(Ordering::Acquire);
         loop {
-            if active >= MAX_CONCURRENT_OTCP_JOBS {
+            if active >= limit {
                 return None;
             }
             match ACTIVE_OTCP_JOBS.compare_exchange_weak(
@@ -160,11 +160,14 @@ pub fn submit_correction(
             ),
         )));
     };
-    let Some(slot) = OtcpJobSlot::acquire() else {
+    let Some(slot) = OtcpJobSlot::acquire(config.max_concurrent_jobs) else {
         let _ = fs::remove_dir_all(config.job_dir(&job_id));
         return Err(fault_for(&OtcpError::new(
             "otcpBusy",
-            format!("OTCP 并发任务已达上限 {MAX_CONCURRENT_OTCP_JOBS}；等当前校正任务结束后再提交"),
+            format!(
+                "OTCP 并发任务已达上限 {}；等当前校正任务结束后再提交",
+                config.max_concurrent_jobs
+            ),
         )));
     };
     let request = CorrectionRequest {

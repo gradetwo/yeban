@@ -2982,25 +2982,39 @@ pub fn factory_drum_style_ids() -> Vec<&'static str> {
     FACTORY_SOURCES.iter().map(|(id, _)| *id).collect()
 }
 
-/// 全部出厂预置（首次解析后进程内 `OnceLock` 缓存，避免 UI/MCP 重复解析同一批嵌入 JSON）。
-pub fn factory_drum_styles() -> Result<Vec<DrumStylePreset>, DrumPresetError> {
-    static CACHE: std::sync::OnceLock<Vec<DrumStylePreset>> = std::sync::OnceLock::new();
-    if let Some(cached) = CACHE.get() {
-        return Ok(cached.clone());
-    }
-    let parsed: Vec<DrumStylePreset> = FACTORY_SOURCES
-        .iter()
-        .map(|(_, text)| DrumStylePreset::from_json(text))
-        .collect::<Result<Vec<_>, _>>()?;
-    let _ = CACHE.set(parsed.clone());
-    Ok(parsed)
+/// 全部出厂预置的进程内静态缓存（T-FIX-2016793）。
+///
+/// UI 热路径（开对话框 / 切风格 / 切角色 / 生成 / 步进网格刷新）只借用
+/// 这份切片，**不再整表克隆**：此前 [`factory_drum_styles`] 每次调用都
+/// 克隆全部 25 份预置（每份 8 个乐句 × 多条鼓道），
+/// [`factory_drum_style_sfz_status`] 更逐 id 调 [`factory_drum_style`]
+/// ⇒ 一次预检克隆 25×25 份。在 1 vCPU 的 Windows 机器上这批克隆与
+/// 同跳的视图重建 / 快照发布叠加，把心跳顶到 496 ms 并饿死音频回调。
+pub fn factory_drum_styles_cached() -> Result<&'static [DrumStylePreset], DrumPresetError> {
+    static CACHE: std::sync::OnceLock<Result<Vec<DrumStylePreset>, DrumPresetError>> =
+        std::sync::OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            FACTORY_SOURCES
+                .iter()
+                .map(|(_, text)| DrumStylePreset::from_json(text))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .as_deref()
+        .map_err(Clone::clone)
 }
 
-/// 按 id 取一份出厂预置；id 不存在返回 `Ok(None)`。
+/// 全部出厂预置（拥有一份副本；热路径请用 [`factory_drum_styles_cached`]）。
+pub fn factory_drum_styles() -> Result<Vec<DrumStylePreset>, DrumPresetError> {
+    Ok(factory_drum_styles_cached()?.to_vec())
+}
+
+/// 按 id 取一份出厂预置；id 不存在返回 `Ok(None)`。只克隆命中的那一份。
 pub fn factory_drum_style(id: &str) -> Result<Option<DrumStylePreset>, DrumPresetError> {
-    Ok(factory_drum_styles()?
-        .into_iter()
-        .find(|style| style.id == id))
+    Ok(factory_drum_styles_cached()?
+        .iter()
+        .find(|style| style.id == id)
+        .cloned())
 }
 
 /// 一份风格在给定仓库根下的 SFZ 文本存在性结论。
@@ -3058,18 +3072,20 @@ pub fn drum_style_sfz_status(
 /// 一次预检全部出厂风格，顺序 = [`factory_drum_style_ids`]（UI 列表顺序）。
 #[must_use]
 pub fn factory_drum_style_sfz_status(repo_root: &std::path::Path) -> Vec<DrumStyleSfzStatus> {
-    factory_drum_style_ids()
-        .iter()
-        .map(|id| match factory_drum_style(id) {
-            Ok(Some(style)) => drum_style_sfz_status(&style, repo_root),
-            Ok(None) => DrumStyleSfzStatus::Missing {
-                path: format!("<factory style {id} not found>"),
-            },
-            Err(error) => DrumStyleSfzStatus::Missing {
+    // T-FIX-2016793：直接遍历静态缓存，顺序与 `factory_drum_style_ids` 一致；
+    // 不再逐 id 查表（旧写法每 id 整表克隆一次）。
+    match factory_drum_styles_cached() {
+        Ok(styles) => styles
+            .iter()
+            .map(|style| drum_style_sfz_status(style, repo_root))
+            .collect(),
+        Err(error) => factory_drum_style_ids()
+            .iter()
+            .map(|id| DrumStyleSfzStatus::Missing {
                 path: format!("<factory style {id} unparsable: {error}>"),
-            },
-        })
-        .collect()
+            })
+            .collect(),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -3437,5 +3453,46 @@ impl JsonParser<'_> {
         text.parse::<f64>()
             .map(Json::Num)
             .map_err(|_| self.err("invalid number"))
+    }
+}
+
+#[cfg(test)]
+mod factory_cache_tests {
+    use super::{
+        factory_drum_style, factory_drum_style_ids, factory_drum_style_sfz_status,
+        factory_drum_styles, factory_drum_styles_cached,
+    };
+
+    #[test]
+    fn cached_styles_are_the_same_static_slice_every_call() {
+        // T-FIX-2016793：热路径借用静态缓存，不再整表克隆。
+        let first = factory_drum_styles_cached().expect("factory styles parse");
+        let second = factory_drum_styles_cached().expect("factory styles parse");
+        assert!(std::ptr::eq(first, second));
+        assert_eq!(first.len(), factory_drum_style_ids().len());
+        assert_eq!(
+            first
+                .iter()
+                .map(|style| style.id.as_str())
+                .collect::<Vec<_>>(),
+            factory_drum_style_ids()
+        );
+        // 兼容入口与单查入口同口径。
+        assert_eq!(
+            factory_drum_styles().expect("owned copy").len(),
+            first.len()
+        );
+        let one = factory_drum_style(&first[0].id)
+            .expect("lookup")
+            .expect("first style exists");
+        assert_eq!(one.id, first[0].id);
+        assert!(
+            factory_drum_style("no-such-style")
+                .expect("lookup")
+                .is_none()
+        );
+        // SFZ 预检顺序/条数与 id 清单一致。
+        let statuses = factory_drum_style_sfz_status(std::path::Path::new("/nonexistent-root"));
+        assert_eq!(statuses.len(), first.len());
     }
 }

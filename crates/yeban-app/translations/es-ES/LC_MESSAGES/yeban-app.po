@@ -124,6 +124,19 @@ msgstr "Modelador de transitorios: ataque +0.0 · sostenido +0.0 (inactivo)"
 msgid "侧链键源： 无 (点击切换)"
 msgstr "Fuente de sidechain: ninguna (clic para cambiar)"
 
+msgid "侧链键源： 无可显示的音轨"
+msgstr "Fuente de sidechain: no hay pista que mostrar"
+
+msgid "侧链键源： 主总线不可侧链"
+msgstr "Fuente de sidechain: el bus maestro no puede ser clave"
+
+
+msgid "侧链键源： 轨 {} (点击切换)"
+msgstr "Fuente de sidechain: pista {} (clic para cambiar)"
+
+msgid "未知轨"
+msgstr "Pista desconocida"
+
 msgid "均衡"
 msgstr "Equilibrado"
 
@@ -880,6 +893,15 @@ msgstr "Cambiar instrumento / inserción de la pista #{}"
 msgid "+ 添加总线效果"
 msgstr "+ Añadir efecto de bus"
 
+msgid "双振荡器 3D 波表合成器"
+msgstr "Sintetizador wavetable 3D de dos osciladores"
+
+msgid "含 64 个多麦克风分层鼓组"
+msgstr "Kit de batería con 64 samples multicapa y varios micrófonos"
+
+msgid "模拟 SSL 4000G 总线粘合压缩"
+msgstr "Compresión de pegado de bus estilo SSL 4000G"
+
 msgid "通道检查器"
 msgstr "Inspector de canal"
 
@@ -1274,8 +1296,8 @@ msgstr "Los nombres de pista, los colores de parte y la monitorización principa
 msgid "② 内联全功能 DSP 设备机架 (Zero Popups)"
 msgstr "② Rack de dispositivos DSP completo en línea (sin ventanas emergentes)"
 
-msgid "原生波表合成器、8段动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达并具备毫秒级实时频谱。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
-msgstr "Un sintetizador wavetable nativo, un EQ dinámico de 8 bandas y un compresor de pegado de bus viven en línea en el rack inferior: todos los parámetros a una pantalla de distancia, con espectro en tiempo real de milisegundos.\nAdiós a las ventanas emergentes que tapaban la línea de tiempo en las estaciones tradicionales; haz doble clic para abrir un dispositivo en su propia ventana cuando lo necesites."
+msgid "原生波表合成器、单带动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达，均衡器以参数频响曲线呈现。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
+msgstr "Un sintetizador wavetable nativo, un EQ dinámico de una banda y un compresor de pegado de bus viven en línea en el rack inferior: todos los parámetros a una pantalla de distancia, con el EQ mostrado como curva de respuesta paramétrica.\nAdiós a las ventanas emergentes que tapaban la línea de tiempo en las estaciones tradicionales; haz doble clic para abrir un dispositivo en su propia ventana cuando lo necesites."
 
 msgid "③ 即时混合工作流与无感缓冲热切"
 msgstr "③ Flujo de trabajo híbrido instantáneo y cambio de búfer en caliente sin interrupciones"
@@ -5437,3 +5459,230 @@ msgstr "Punto de automatización sin mover: la soltada vuelve al punto original 
 
 msgid "[yeban-app] 自动化点未移动：落点与原点相同，保持原值"
 msgstr "[yeban-app] Punto de automatización sin mover: la soltada coincide con el punto original; se conserva el valor"
+
+msgid "MusicXML 导入跳过了 {} 类/{} 次元素：{}"
+msgstr "La importación de MusicXML omitió {} clases de elementos / {} apariciones: {}"
+
+# T-FIX-2017158: MIDI output status strings
+msgid "MIDI 输出已停用"
+msgstr "Salida MIDI desactivada"
+
+msgid "没有找到 MIDI 输出设备"
+msgstr "No se encontró ningún dispositivo de salida MIDI"
+
+msgid "读取 MIDI 输出设备失败：{}"
+msgstr "Error al leer los dispositivos de salida MIDI: {}"
+
+msgid "MIDI 输出已连接：{}"
+msgstr "Salida MIDI conectada: {}"
+
+msgid "MIDI 输出已连接：{}。保存设备选择失败：{}"
+msgstr "Salida MIDI conectada: {}. Error al guardar la selección del dispositivo: {}"
+
+msgid "连接 MIDI 输出设备「{}」失败：{}"
+msgstr "Error al conectar el dispositivo de salida MIDI «{}»: {}"
+
+msgid "正在连接 MIDI 输出设备「{}」…"
+msgstr "Conectando con el dispositivo de salida MIDI «{}»…"
+
+msgid "MIDI 输出已停用，保存设备选择失败：{}"
+msgstr "Salida MIDI desactivada, pero no se pudo guardar la selección del dispositivo: {}"
+
+msgid "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output"
+msgstr "La salida MIDI no está activada (feature-disabled): cargo build -p yeban-app --features midi-output"
+
+msgid "MIDI 学习已开始：转动控制器绑定到{}（再按一次取消）"
+msgstr "Aprendizaje MIDI iniciado: gira un controlador para vincularlo a {} (pulsa otra vez para cancelar)"
+
+msgid "MIDI 学习已取消"
+msgstr "Aprendizaje MIDI cancelado"
+
+msgid "保存 MIDI 学习绑定失败：{}"
+msgstr "No se pudieron guardar las vinculaciones de aprendizaje MIDI: {}"
+
+msgid "已删除 CC {} 的绑定"
+msgstr "Se eliminó la vinculación de CC {}"
+
+msgid "收到未绑定的 CC {}（可在 MIDI 学习中绑定到选中轨参数）"
+msgstr "Se recibió CC {} sin vincular (puedes vincularlo al parámetro de la pista seleccionada en el aprendizaje MIDI)"
+
+msgid "已绑定：CC {} → {}"
+msgstr "Vinculado: CC {} → {}"
+
+msgid "CC {} 已绑定到{}，无需重复绑定"
+msgstr "CC {} ya está vinculado a {}, no hace falta repetir"
+
+msgid "CC {} 已绑定到{}，与{}冲突；请转另一个控制器"
+msgstr "CC {} ya está vinculado a {}, lo que entra en conflicto con {}; usa otro controlador"
+
+msgid "MIDI 学习绑定已满（{} 条），请先删除一条再绑定"
+msgstr "Las vinculaciones de aprendizaje MIDI están llenas ({}), elimina una antes de vincular"
+
+msgid "已绑定的 CC 已到，但没有选中音轨，无法驱动目标参数"
+msgstr "Llegó un CC vinculado, pero no hay ninguna pista seleccionada, así que no se puede accionar el destino"
+
+msgid "MIDI 学习：CC {} → {}"
+msgstr "Aprendizaje MIDI: CC {} → {}"
+
+msgid "MIDI 学习驱动失败：{}"
+msgstr "Falló el accionamiento por aprendizaje MIDI: {}"
+
+msgid "没有找到 MIDI 输入设备"
+msgstr "No se encontró ningún dispositivo de entrada MIDI"
+
+msgid "读取 MIDI 输入设备失败：{}"
+msgstr "No se pudieron leer los dispositivos de entrada MIDI: {}"
+
+msgid "MIDI 输入已连接：{}"
+msgstr "Entrada MIDI conectada: {}"
+
+msgid "MIDI 输入已连接：{}。保存设备选择失败：{}"
+msgstr "Entrada MIDI conectada: {}. No se pudo guardar la selección de dispositivo: {}"
+
+msgid "连接 MIDI 输入设备「{}」失败：{}"
+msgstr "No se pudo conectar el dispositivo de entrada MIDI {}: {}"
+
+msgid "正在连接 MIDI 输入设备「{}」…"
+msgstr "Conectando el dispositivo de entrada MIDI {}…"
+
+msgid "MIDI 输入已停用"
+msgstr "La entrada MIDI está desactivada"
+
+msgid "MIDI 输入设备索引已失效，请刷新设备列表"
+msgstr "El índice del dispositivo de entrada MIDI ya no es válido, actualiza la lista de dispositivos"
+
+msgid "MIDI 输入设备「{}」已断开或名称不唯一，请重新选择"
+msgstr "El dispositivo de entrada MIDI {} está desconectado o su nombre no es único, elige de nuevo"
+
+msgid "无法确认 MIDI 输入设备「{}」：{}"
+msgstr "No se puede confirmar el dispositivo de entrada MIDI {}: {}"
+
+msgid "没有可用的 MIDI 音轨或引擎（已忽略 {}，不支持 {}，输入队列丢弃 {}）"
+msgstr "No hay ninguna pista MIDI ni motor utilizables (ignorados {}, no admitidos {}, descartados de la cola de entrada {})"
+
+msgid "MIDI 输入：收到无法处理的消息或丢失事件（不支持 {}，输入队列丢弃 {}，引擎拒绝 {}）"
+msgstr "Entrada MIDI: mensajes no procesables o eventos perdidos (no admitidos {}, descartados de la cola de entrada {}, rechazados por el motor {})"
+
+msgid "MIDI 输入已停用，保存设备选择失败：{}"
+msgstr "La entrada MIDI está desactivada; no se pudo guardar la selección de dispositivo: {}"
+
+msgid "已冻结当前轨（触发烘焙 WAV）"
+msgstr "Pista actual congelada (renderizado WAV iniciado)"
+
+msgid "已冻结当前轨（烘焙写出 WAV）"
+msgstr "Pista actual congelada (renderizado WAV escrito)"
+
+msgid "已解冻当前轨（恢复实时渲染）"
+msgstr "Pista actual descongelada (renderizado en vivo restaurado)"
+
+msgid "请先选中一条要冻结/解冻的音轨"
+msgstr "Selecciona primero una pista para congelar / descongelar"
+
+msgid "没有可切换冻结状态的工程"
+msgstr "No hay un proyecto con estado de congelación conmutable"
+
+msgid "选中的音轨不在工程里"
+msgstr "La pista seleccionada no está en el proyecto"
+
+msgid "冻结失败：{}"
+msgstr "Error al congelar: {}"
+
+msgid "解冻失败：{}"
+msgstr "Error al descongelar: {}"
+
+msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
+msgstr "La pista ya está congelada: no se repite el renderizado y el proyecto no cambia"
+
+msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
+msgstr "Renderizado de congelación omitido: la pista «{}» no se renderizó y vuelve a la fuente en vivo; motivo: {}"
+
+msgid "向右滚动设备链"
+msgstr "Desplazar la cadena de dispositivos a la derecha"
+
+msgid "向左滚动设备链"
+msgstr "Desplazar la cadena de dispositivos a la izquierda"
+
+msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
+msgstr "Cambia la extensión del nombre de archivo para que coincida con el formato elegido (wav / bw64 / flac / mp3 / ogg), o cambia en el diálogo el formato para que coincida con la extensión, y vuelve a intentarlo."
+
+msgid "清理未引用资产（先列清单，再确认删除）"
+msgstr "Limpiar recursos sin referencia (primero la lista, luego confirmar el borrado)"
+
+msgid "清理未用"
+msgstr "Limpiar sin uso"
+
+
+msgid "清理未引用资产（先列清单，再确认删除）"
+msgstr "Limpiar los recursos no referenciados (primero la lista, luego confirma el borrado)"
+
+msgid "清理未用"
+msgstr "Limpiar no usados"
+
+msgid "确认清理"
+msgstr "Confirmar limpieza"
+
+msgid "设备链横向滚动条"
+msgstr "Barra de desplazamiento horizontal de la cadena de dispositivos"
+
+msgid "{}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
+msgstr "{} no se aplicó: el modelo rechazó este paso y el proyecto no cambió. Vuelve a intentarlo; si sigue fallando, esta acción no está disponible ahora."
+
+msgid "{}（需下载资源包）"
+msgstr "{} (se requiere descargar el paquete de muestras)"
+
+msgid "补装原声鼓采样库（约 443 MB）"
+msgstr "Instalar la biblioteca de muestras de batería acústica (unos 443 MB)"
+
+msgid "补装采样库（443 MB）"
+msgstr "Instalar biblioteca de muestras (443 MB)"
+
+msgid "未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。"
+msgstr "No hay ningún clip MIDI seleccionado: selecciona un clip MIDI en el arreglo antes de importar."
+
+msgid "先选中一个 MIDI 片段，再重新导入"
+msgstr "Selecciona un clip MIDI y vuelve a importar"
+
+msgid "当前工程未处于可编辑状态，无法导入 MusicXML。"
+msgstr "El proyecto actual no es editable; no se puede importar MusicXML."
+
+msgid "当前工程已被关闭，无法导入 MusicXML。"
+msgstr "El proyecto actual se ha cerrado; no se puede importar MusicXML."
+
+msgid "MusicXML 解析失败：{}"
+msgstr "Error al analizar MusicXML: {}"
+
+msgid "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试"
+msgstr "Comprueba que el archivo sea .musicxml / .mxl; si sigue fallando, vuelve a exportarlo desde el programa de origen"
+
+msgid "滚动跟随：Scroll in Play（播放头居中）"
+msgstr "Seguimiento: Scroll in Play (cursor centrado)"
+
+msgid "滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "Seguimiento: Catch clásico (cursor en el borde izquierdo)"
+
+msgid "滚动跟随开关（Scroll in Play / 经典 Catch）"
+msgstr "Alternar modo de seguimiento (Scroll in Play / Catch clásico)"
+
+# T-FIX-2017405: single exit-cleanup failure message (main.rs)
+msgid "退出清理失败：{}。下次启动恢复面板仍可能列出旧草稿；请手动删除它或检查目录权限。"
+msgstr "La limpieza al salir falló: {}. El panel de recuperación aún puede mostrar el borrador antiguo en el próximo inicio; elimínalo manualmente o revisa los permisos de la carpeta."
+msgid "拍号无效：{}（请用 分子/分母，分子 1–32，分母 1/2/4/8/16/32）"
+msgstr "Compás no válido: {} (use numerador/denominador, numerador 1-32, denominador 1/2/4/8/16/32)"
+
+msgid "拍号未改变：已经是 {}"
+msgstr "Compás sin cambios: ya es {}"
+
+msgid "拍号无法落点：{}（新网格算不出下一小节）"
+msgstr "El compás no se puede ubicar: {} (la nueva rejilla no tiene compás siguiente)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} {}–{} 秒（{} 秒）"
+msgstr "{} {}–{} s ({} s)"
+
+# T-FIX-2017660: export range readout templates
+msgid "全曲（空工程 / 无可播内容）"
+msgstr "Canción completa (proyecto vacío / nada que reproducir)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} 0.000–{} 秒（{} 秒）"
+msgstr "{} 0.000–{} s ({} s)"

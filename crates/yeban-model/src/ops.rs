@@ -480,6 +480,10 @@ pub enum Op {
         /// 删除前所有**端点命中该轨**的路由边（源端与目的端都算）。
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         previous_routing_edges: Vec<RoutingEdge>,
+        /// 删除前 `folder_id` 指向该轨的**直接子轨**（T-FIX-2017657，审计
+        /// 465 M-1）：删除时子轨改挂被删轨的父级，撤销时凭此清单同批挂回。
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        previous_child_track_ids: Vec<EntityId>,
     },
     /// 移动音轨在显示顺序里的位置（2026-11-07 夜半 UI 轨道交互修复线）。
     MoveTrack {
@@ -1720,6 +1724,7 @@ impl Op {
                 track_id,
                 previous_track,
                 previous_index,
+                previous_child_track_ids,
                 ..
             } => {
                 if *track_id == doc.master_bus_track_id && !track_id.is_nil() {
@@ -1727,6 +1732,11 @@ impl Op {
                 }
                 let current = doc.track(track_id)?;
                 self.reject_if(current != previous_track)?;
+                // T-FIX-2017657：子轨清单必须与活文档一致，漏报子轨的载荷
+                // 响亮拒绝，绝不让删除留下悬空 folder_id 或撤销漏还原。
+                let mut claimed = previous_child_track_ids.clone();
+                claimed.sort();
+                self.reject_if(claimed != doc.child_track_ids(track_id))?;
                 if let Some(expected_index) = previous_index {
                     let current_index =
                         doc.display_track_ids().iter().position(|id| id == track_id);
@@ -1967,6 +1977,18 @@ impl Op {
                         bus: edge.source_node,
                     });
                 }
+                if edge.kind == crate::project::RoutingKind::Sidechain
+                    && ((!doc.master_bus_track_id.is_nil()
+                        && edge.destination_node == doc.master_bus_track_id)
+                        || doc
+                            .tracks
+                            .get(&edge.destination_node)
+                            .is_some_and(|track| track.kind == crate::project::TrackKind::Master))
+                {
+                    return Err(ModelError::SidechainDestinationIsMaster {
+                        master: edge.destination_node,
+                    });
+                }
                 if edge.kind == crate::project::RoutingKind::SendToAux
                     && doc.tracks.get(&edge.source_node).is_some_and(|track| {
                         matches!(
@@ -1982,6 +2004,44 @@ impl Op {
                 }
                 if doc.routing_graph.edges.contains_key(&edge.id) {
                     return Err(ModelError::duplicate_entity_id(edge.id));
+                }
+                if edge.kind == crate::project::RoutingKind::Sidechain {
+                    // 目的组口径（裁决 4581 B3）：节点级边以目的节点为组；
+                    // lane 边以目的轨 lane_chains 中含 dest_lane 的组为组，
+                    // 无组命中时以该 lane 键本身为组。不同组互不冲突
+                    // （鼓预置同轨多组 lane 侧链依赖此口径），同组第二条
+                    // 只会静默不求值（首边胜出），响亮拒绝。
+                    #[derive(PartialEq)]
+                    enum DestGroup {
+                        Node,
+                        LaneGroup(usize),
+                        LaneKey(u8),
+                    }
+                    let dest_group = |dest_lane: Option<u8>| match dest_lane {
+                        None => DestGroup::Node,
+                        Some(key) => doc
+                            .tracks
+                            .get(&edge.destination_node)
+                            .and_then(|track| {
+                                track
+                                    .lane_chains
+                                    .iter()
+                                    .position(|chain| chain.keys.contains(&key))
+                            })
+                            .map_or(DestGroup::LaneKey(key), DestGroup::LaneGroup),
+                    };
+                    let group = dest_group(edge.dest_lane);
+                    if let Some(existing) = doc.routing_graph.edges.values().find(|existing| {
+                        existing.kind == crate::project::RoutingKind::Sidechain
+                            && existing.destination_node == edge.destination_node
+                            && dest_group(existing.dest_lane) == group
+                    }) {
+                        return Err(ModelError::SidechainDestinationAlreadyKeyed {
+                            destination: edge.destination_node,
+                            existing_edge: existing.id,
+                            dest_lane: edge.dest_lane,
+                        });
+                    }
                 }
                 if edge.kind != crate::project::RoutingKind::Sidechain
                     && doc
@@ -2607,7 +2667,7 @@ impl Op {
                 return Err(ModelError::FrozenTrack {
                     track_id,
                     op,
-                    detail: "frozen tracks only accept mix changes (mute/solo) and SetTrackFrozen; unfreeze first to edit content",
+                    detail: "frozen tracks only accept mix changes (mute/solo, volume/pan/send-gain parameters), rename/colour/folder/arm changes and SetTrackFrozen; unfreeze first to edit content",
                 });
             }
             Ok(())
@@ -3059,19 +3119,24 @@ impl Op {
                 previous_index: *index,
                 previous_routing_node: false,
                 previous_routing_edges: Vec::new(),
+                previous_child_track_ids: Vec::new(),
             },
             Self::RemoveTrack {
                 previous_track,
                 previous_index,
                 previous_routing_node,
                 previous_routing_edges,
+                previous_child_track_ids,
                 ..
             } => {
                 let add = Self::AddTrack {
                     track: previous_track.clone(),
                     index: *previous_index,
                 };
-                if !*previous_routing_node && previous_routing_edges.is_empty() {
+                if !*previous_routing_node
+                    && previous_routing_edges.is_empty()
+                    && previous_child_track_ids.is_empty()
+                {
                     add
                 } else {
                     let mut ops = vec![add];
@@ -3085,6 +3150,14 @@ impl Op {
                             .iter()
                             .map(|edge| Self::ConnectRouting { edge: *edge }),
                     );
+                    // T-FIX-2017657：子轨删除时改挂祖父级，撤销同批挂回父轨。
+                    ops.extend(previous_child_track_ids.iter().map(|child_id| {
+                        Self::SetTrackFolder {
+                            track_id: *child_id,
+                            old_folder: previous_track.folder_id,
+                            new_folder: Some(previous_track.id),
+                        }
+                    }));
                     Self::Batch {
                         ops,
                         description: "restore removed track routing".to_owned(),

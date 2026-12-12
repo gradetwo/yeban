@@ -3,8 +3,6 @@
 
 \classquote{乐者，天地之和也；礼者，天地之序也。}{《礼记·乐记》}{简注：音乐像天地的和合，礼像天地的秩序；混响与延迟给声音一个空间，也给空间一套秩序。}
 
-空间效果回答的是“这个声音在什么空间里”：混响\index{混响 (reverb)}给声音加一层房间、板、厅或弹簧的尾巴，延迟\index{延迟 (delay)}给声音加可数的回声。它们既能放在一条轨的插入链里，也能做成发送—辅助返回的共享空间。夜半目前能一键装上的是 Freeverb 混响和乒乓延迟（当前轨“装延迟”）；卷积\index{卷积混响 (convolution reverb)}混响有完整的参数契约，但界面没有手工安装入口。本章按“原理 + 夜半现状”写，不把契约里的参数说成已经存在的旋钮。
-
 空间效果回答的是“这个声音在什么空间里”：混响\index{混响 (reverb)}给声音加一层房间、板、厅或弹簧的尾巴，延迟\index{延迟 (delay)}给声音加可数的回声。它们既能放在一条轨的插入链里，也能做成发送—辅助返回的共享空间。夜半能一键装上的是 Freeverb 混响与乒乓延迟：设备机架有“装延迟”按钮、菜单也有对应项，一键装上的延迟 \texttt{delay\_mix} 为 0.3、直接可听。卷积\index{卷积混响 (convolution reverb)}混响没有安装按钮，靠命令 \texttt{fx:convolution}（别名 \texttt{fx:conv}）或工程/MCP 写入。本章按“原理 + 夜半现状”写，不把契约里的参数说成已经存在的旋钮。
 
 \section{混响的四个读数}
@@ -53,8 +51,6 @@
 器件 & DSP & 界面可达性 \\
 \hline
 Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路立体声展宽 & “装混响”一键装到选中轨；主总线也有“装混响”。参数只读显示，无旋钮 \\
-卷积混响 & 按衰减时间与种子合成 IR，再做卷积；也可经 MCP 加载真实 IR 资产 & 无“装卷积”按钮；只能经工程/MCP 的通用插设备写入，设备卡可显示已识别参数 \\
-乒乓延迟 & 左右交替回声，反馈上限 0.95，卷积之后的最后一件空间器件，其后限制器仍会执行 & 无手工“装延迟”按钮；鼓机工厂风格会按风格自动追加一台，或经 MCP 写入 \\
 
 卷积混响 & 按衰减时间与种子合成 IR，或经 \texttt{ir\_asset} 资产哈希加载真实 IR（WAV/AIFF）；资产缺失或解码失败时回退合成 IR & 无“装卷积”按钮；用命令 \texttt{fx:convolution}／\texttt{fx:conv}，或经工程/MCP 的通用插设备写入，设备卡可显示已识别参数 \\
 乒乓延迟 & 左右交替回声，反馈上限 0.95，卷积之后的最后一件空间器件，其后限制器仍会执行 & 设备机架“装延迟”按钮与菜单一键装到选中轨，\texttt{delay\_mix}=0.3 直接可听；鼓机工厂风格也会自动追加，或经 MCP 写入 \\
@@ -63,8 +59,6 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 \caption{夜半的空间器件与真实入口}
 \label{tab:space-devices}
 \end{table}
-
-插入链的顺序是固定的：采样延迟 → 噪声源 → 噪声门（gate） → 通道条 → 调制（modulation） → 瞬态 → 磁带饱和 → 碾碎 → 梳状滤波（comb） → 削波 → Freeverb → 卷积混响 → 乒乓延迟 → 限制器。也就是说，门在通道条之前、调制在通道条之后、梳状滤波在削波之前，延迟永远在混响之后，限制器永远最后执行。这个顺序不是建议，是器件投影的实际顺序；设备列表重排只改同类型内序。
 
 夜半只做单声道与立体声：没有环绕声像、对象音频、ambisonics、双耳／HRTF 渲染，也没有耳机监听模式；导出的声道数只有 1 或 2。BW64／ADM 只是容器与元数据的透传，不构成沉浸式制作。
 
@@ -97,9 +91,13 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 
 \texttt{reverb\_size} 与 \texttt{reverb\_decay\_s} 不是叠加关系：\texttt{decay\_s > 0} 时反馈由 T60 标定决定，\texttt{size} 不参与；\texttt{decay\_s = 0} 时才走 \texttt{size} 的旧公式。想按秒设混响时间，就把 \texttt{decay\_s} 写成一个正数，不要再用 \texttt{size} 去“补”。
 
-\texttt{reverb\_kind} 换的是延迟线长度布局与全通反馈：Room、Plate、Hall、Spring 共用同一 Freeverb 拓扑；Spring 是参数组近似，不是物理弹簧模型。换类型会重排延迟线，尾巴的密度和颜色会变，但不会变成另一台算法。
+\texttt{reverb\_kind} 换的是延迟线长度布局与全通反馈：Room、Plate、Hall、Spring 共用同一 Freeverb 拓扑；Spring 是参数组近似，不是物理弹簧模型。换类型会重排延迟线，尾巴的密度和颜色会变，但不会变成另一台算法。 四档还带阻尼偏移（Room/Plate/Hall/Spring 依次为 0/$-0.12$/$+0.08$/$+0.04$，加在阻尼映射结果上，负 = 更亮）；切换类型会重排延迟线并清空梳状/全通的历史，正在响的尾巴会被切断重建。延迟线长度按采样率缩放，但缩放封顶在 96 kHz 的比例：超过 96 kHz 后延迟线不再随采样率变长，192 kHz 下的空间尺度与 96 kHz 相同，不会变成两倍大。
 
-\texttt{reverb\_damp} 只管尾巴的高频：数值越大，尾巴越暗、越短；它不影响直达声。\texttt{reverb\_predelay} 只推湿路，干声不动；0.012 s 是默认的 12 ms，拉到 0.1 s 就是 100 ms。\texttt{reverb\_wet} 是湿路电平，DSP 里干路自动取 1 − wet；它不是一个独立的“dry/wet”旋钮。
+\texttt{reverb\_damp} 只管尾巴的高频：数值越大，尾巴越暗、越短；它不影响直达声。\texttt{reverb\_predelay} 只推湿路，干声不动；0.012 s 是默认的 12 ms，拉到 0.1 s 就是 100 ms。\texttt{reverb\_wet} 是湿路电平，DSP 里干路自动取 1 − wet；它不是一个独立的“dry/wet”旋钮。 还要注意湿路在交叉淡化之前还乘了固定的 0.4 湿路增益（\texttt{WET\_GAIN}）：\texttt{reverb\_wet} 是交叉淡化系数，不是湿声占比，\texttt{wet} = 0.25 不等于湿声占四分之一，实际湿路电平还要再乘 0.4。
+
+早期反射没有独立控制：Freeverb 契约只有 size、damp、wet、predelay、kind 与 decay，早期反射的形态由梳状/全通布局与 \texttt{reverb\_kind} 间接决定，没有单独的电平、时间或开关。改动 \texttt{reverb\_predelay} 且换算后的帧数变化时，引擎会清空预延迟线并复位读指针，新输入要等新的预延迟走完才进入湿路；已经在梳状线里的尾巴不会被清掉，会继续衰减，所以听感是湿路入口短暂中断，而不是整条尾巴被切断。SFZ 总线混响走同一条路径：\texttt{param4} 优先，否则取 \texttt{set\_cc} 的 offset+3，两者都按 0--1 归一后乘 0.1 s，缺省为 0.012 s，运行期 CC 热改也经此写入。别名拼写同样有效且不区分大小写：\texttt{reverb\_predelay\_s} 等同 \texttt{reverb\_predelay}，卷积侧 \texttt{conv\_pre\_delay\_s} 与 \texttt{conv\_predelay} 等同 \texttt{conv\_predelay\_s}；写入非有限值（NaN/Inf）时，两侧预延迟都回落到 0.0 s。当前实现还有采样率上限：预延迟线固定 9600 帧，在 192 kHz 下即使写 0.1 s，实际也只约 50 ms（Freeverb 9599 帧、卷积 9600 帧）。另外 Freeverb 写 0 仍保留 1 帧预延迟，而卷积写 0 是真零延迟。
+
+预制文件里这两键是必填：预制混响段的 \texttt{reverb\_predelay\_s} 与预制卷积段的 \texttt{conv\_predelay\_s} 缺一即响亮拒绝，不补默认值（卷积段只有 \texttt{conv\_ir\_decay\_s} 可选）；另存预制时从轨上设备反向收段，同样缺键报错。
 
 注意：参数名有坑：\texttt{reverb\_mix} 与 \texttt{reverb\_width} 是引擎\textbf{刻意不认}的拼写。湿干比要写 \texttt{reverb\_wet}（或别名 \texttt{reverb\_wet\_mix}）；宽度没有曝光到契约，内部默认 0.8，不能拿 \texttt{reverb\_width} 当旋钮写。写成不认的名字，设备卡会把它列进“未识别参数”，声音不变。
 
@@ -125,17 +123,17 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 \texttt{conv\_ir\_predelay\_s} & 配方 IR 头部前置静音（秒），写进 IR；构造期烘焙 & 0–0.5 & 0 \\
 \hline
 \end{tabular}
-\caption{卷积混响参数契约（插入式；IR 形状三项为构造期烘焙、不可自动化）}
+\caption{卷积混响参数契约（插入式；IR 形状七项为构造期烘焙、不可自动化）}
 \label{tab:conv-params}
 \end{table}
 
-卷积混响缺省的 IR 不是外部文件，而是引擎按 \texttt{conv\_ir\_decay\_s} 与 \texttt{conv\_ir\_seed} 现场合成的：衰减时间是一个指数时间常数，不是 T60；换种子会换掉 IR 的随机细节，但不会换房间尺寸。三个 IR 形状参数——\texttt{conv\_ir\_decay\_s}、\texttt{conv\_ir\_seed}、\texttt{conv\_ir\_stereo}——全部在构造期烘焙，不可自动化：前两者定义合成 IR 的衰减与随机细节，后者决定左右用同一份 IR（0）还是让右声道用 seed + 黄金比例常数派生第二份（非 0）。改其中任何一个都要重建器件。
+卷积混响缺省的 IR 不是外部文件，而是引擎按 \texttt{conv\_ir\_decay\_s} 与 \texttt{conv\_ir\_seed} 现场合成的：衰减时间是一个指数时间常数，不是 T60；换种子会换掉 IR 的随机细节，但不会换房间尺寸。七个 IR 形状参数——\texttt{conv\_ir\_decay\_s}、\texttt{conv\_ir\_seed}、\texttt{conv\_ir\_stereo}、\texttt{conv\_ir\_len\_s}、\texttt{conv\_ir\_lowpass\_hz}、\texttt{conv\_ir\_highpass\_hz}、\texttt{conv\_ir\_predelay\_s}——全部在构造期烘焙，不可自动化：前两者定义合成 IR 的衰减与随机细节，第三个决定左右用同一份 IR（0）还是让右声道用 seed + 黄金比例常数派生第二份（非 0）。改其中任何一个都要重建器件。 \texttt{conv\_ir\_seed} 以 f32 存储再饱和转换为 u32：超过 $2^{24}$ 的整数并非都能精确表示，相邻的大种子可能塌成同一个 IR，不要指望大种子逐个可区分。布尔开关一律非零即真：\texttt{conv\_ir\_stereo}、\texttt{delay\_ping\_pong}、\texttt{delay\_sync\_enabled}、\texttt{delay\_sync\_dotted} 写任何非零值都算开，写 0 才算关。
 
 界面没有“装卷积”按钮，所以表~\ref{tab:conv-params} 目前是给工程/MCP 写入和后续接线用的，不是给用户在设备卡上拧的。设备卡能显示已经存在的卷积器件及其已识别参数，但不会凭空造出一台。
 
 真实 IR 与吉他箱体路线：卷积设备除合成 IR 外还可使用真实 IR 资产。经 MCP 以 \texttt{irAsset} 写入工程资产哈希后，实时与离线双链都会把该 WAV/AIFF 资产烘焙为真实 IR 并覆盖合成 IR；资产缺失或解码失败时回退合成 IR，工程仍可渲染。IR 文件上限 64 MiB、时长上限 30 秒，烘焙做首波对齐与归一化。界面没有 IR 导入入口，只有 MCP 可写 \texttt{irAsset}（置空即回退合成 IR）。把真实箱体 IR 装进卷积、前面接磁带饱和与削波，就是夜半拼吉他箱体的路线；链序固定，卷积不能移到失真之前。
 
-写 \texttt{conv\_ir\_len\_s > 0} 不是微调，而是整条换 IR 合成配方：按该时长合成能量归一化 IR（钳到 2 s），\texttt{conv\_ir\_lowpass\_hz}、\texttt{conv\_ir\_highpass\_hz} 与 \texttt{conv\_ir\_predelay\_s} 只在这条配方里生效；\texttt{conv\_ir\_len\_s = 0} 时走旧版 0.1 s 峰值归一化合成。真实 IR 走另一条路：设备字段 \texttt{ir\_asset}（MCP 写入字段 \texttt{irAsset}）存资产哈希，引擎经会话资产池解析 WAV/AIFF 字节烘焙成真实 IR 并覆盖参数化合成 IR；哈希为空、资产缺失或解码失败时回退合成 IR，播放与渲染不中断。界面没有“装卷积”按钮，但命令 \texttt{fx:convolution}（别名 \texttt{fx:conv}）可把卷积混响装到当前轨。
+写 \texttt{conv\_ir\_len\_s > 0} 不是微调，而是整条换 IR 合成配方：按该时长合成能量归一化 IR（钳到 2 s），\texttt{conv\_ir\_lowpass\_hz}、\texttt{conv\_ir\_highpass\_hz} 与 \texttt{conv\_ir\_predelay\_s} 只在这条配方里生效；\texttt{conv\_ir\_len\_s = 0} 时走旧版 0.1 s 峰值归一化合成。真实 IR 走另一条路：设备字段 \texttt{ir\_asset}（MCP 写入字段 \texttt{irAsset}）存资产哈希，引擎经会话资产池解析 WAV/AIFF 字节烘焙成真实 IR 并覆盖参数化合成 IR；哈希为空、资产缺失或解码失败时回退合成 IR，播放与渲染不中断。界面没有“装卷积”按钮，但命令 \texttt{fx:convolution}（别名 \texttt{fx:conv}）可把卷积混响装到当前轨。 \texttt{conv\_ir\_predelay\_s} 的前置静音帧数封顶为 IR 总帧数减一（frames-1），IR 总长不变；它与湿路 \texttt{conv\_predelay\_s} 是两级延迟、叠加生效，不是二选一。 这条配方即 mix3 卷积配方：归一化从旧版的峰值归一化切换为 L2 能量归一化（$\sum \mathrm{ir}^2 = 1$），四参数只在 \texttt{conv\_ir\_len\_s > 0} 时才生效。旧版合成 IR 恒为 0.1 s（采样率除以 10 的帧数）并在此截断，衰减时间写得再长，尾巴也超不过这 0.1 s。别名拼写同样有效：\texttt{reverb\_decay} 等同 \texttt{reverb\_decay\_s}，\texttt{conv\_wet\_mix} 等同 \texttt{conv\_wet}，\texttt{conv\_ir\_gain} 等同 \texttt{conv\_ir\_gain\_db}，\texttt{conv\_ir\_decay} 等同 \texttt{conv\_ir\_decay\_s}。
 
 \section{乒乓延迟的参数}
 
@@ -244,7 +242,7 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 \begin{exercise}
 \begin{enumerate}
   \item 选一条人声，分别用插入式混响与辅助返回发送做同一空间；保持干声不变，比较两种湿声的融合度。
-  \item 把 \texttt{reverb\_predelay} 从 0 改到 0.03 s（有工程/MCP 写入入口时），听直达声与尾巴的分离；不要假装设备卡上有旋钮。
+  \item 把 \texttt{reverb\_predelay} 从默认 0.012 改到 0.03 s（有工程/MCP 写入入口时），听直达声与尾巴的分离；不要假装设备卡上有旋钮。
   \item 在密集段落缩短 \texttt{reverb\_decay\_s} 或降低 \texttt{reverb\_wet}，比较“空间变小”和“只是变轻”的差别。
 \end{enumerate}
 \end{exercise}

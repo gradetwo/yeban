@@ -204,6 +204,8 @@ Banda & Problema comum & Direção \\
 \label{tab:eq-bands}
 \end{table}
 
+Na tabela, “passa-alta” significa o corte de graves da tira de canal \texttt{hpf\_hz} (0 = bypass, 20--1000 Hz); o EQ de modelagem de quatro bandas não tem banda passa-alta própria.
+
 Esses números são pontos de partida, não prescrições. O que importa é se
 uma fonte ainda precisa de tanto espaço no todo. Se duas faixas se
 mascaram, resolva com pan, nível ou arranjo primeiro; o EQ é apenas uma
@@ -273,7 +275,7 @@ graves mascara os médios-altos.\\
 \textbf{No Yeban}: Corte primeiro os graves desnecessários em vocais,
 guitarras e teclados com o EQ de modelagem de 4 bandas, e depois
 reavalie a clareza geral antes de aumentar os agudos.
-Note que o corte de graves do Yeban tem uma só inclinação, 12 dB/oct; limpe os subgraves contando com essa inclinação, não com uma mais íngreme.
+Note que o corte de graves do Yeban tem uma só inclinação, 12 dB/oct; limpe os subgraves contando com essa inclinação, não com uma mais íngreme.A entrada do corte de graves é \texttt{hpf\_hz} na tira de canal (0 = bypass, 20--1000 Hz), não uma banda do EQ de modelagem de quatro bandas.
 \end{tipbox}
 
 \section{Exercício}
@@ -306,6 +308,8 @@ Limites e erros comuns & \texttt{eq-boundaries} \\
 \end{tabular}
 \caption{Mapeamento de tópicos de ajuda do Capítulo 3}
 \end{table}
+
+Nota: \texttt{eq-three-band} na tabela é um id de âncora legado que o registro de ajuda do app ainda usa como chave; ele designa o EQ de modelagem de quatro bandas deste capítulo. Renomeá-lo exige fazê-lo junto com o lado do app e é acompanhado à parte.
 
 \section*{Leitura complementar}
 \begin{itemize}[leftmargin=1.5em]

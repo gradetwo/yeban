@@ -13,10 +13,12 @@
 
 
 Yeban dispose d'un seul tableau de stratégie des raccourcis\index{raccourcis clavier} faisant autorité : celui affiché sous Aide $\to$
-Raccourcis clavier, qui est la même table imprimée par \texttt{yeban-app --print-shortcuts}.
+Raccourcis clavier, qui partage sa source avec la table imprimée par \texttt{yeban-app --print-shortcuts}, bien que les ensembles de lignes diffèrent (voir le paragraphe suivant).
 Ce chapitre regroupe les raccourcis courants par flux de travail comme aide à la mémoire ; ce n'est pas un second
 tableau faisant autorité — pour la liste complète des raccourcis et leur état de mise en œuvre, se reporter à la
 référence in-app.
+
+Les ensembles de lignes diffèrent : le panneau in-app affiche 92 lignes, soit les 86 liaisons du tableau des stratégies plus 6 lignes directes de la couche interface (I, H, Q, T, D, F4) ; la sortie de \texttt{--print-shortcuts} liste d'abord les 86 lignes de stratégie, puis des blocs de commentaires sur les écritures de même cellule et sur les fuites de modificateurs ci-dessous, et enfin une section séparée pour les 6 touches directes. Le bloc de commentaires de la sortie enregistre 5 fuites de modificateurs que le panneau in-app n'affiche pas : un Shift supplémentaire correspond toujours à la forme Alt — \texttt{Alt+Shift+S} (onglet pile d'appareils, comme \texttt{Alt+S}), \texttt{Alt+Shift+1} (vue Session), \texttt{Alt+Shift+2} (vue Arrangement), \texttt{Alt+Shift+Left} (déplacer la sélection d'1 tick à gauche) et \texttt{Alt+Shift+Right} (déplacer la sélection d'1 tick à droite). C'est le comportement existant de l'analyseur, et non des liaisons enregistrées séparément.
 
 \section{Le tableau des stratégies, de même source que la référence in-app}
 
@@ -51,7 +53,7 @@ Les raccourcis ci-dessous proviennent du tableau des stratégies SHORTCUTS et de
   \item[Cmd/Ctrl+S] Enregistrer le projet ; Cmd/Ctrl+Shift+S enregistrer sous.
   \item[Cmd/Ctrl+Z] Annuler ; Cmd/Ctrl+Shift+Z rétablir ; Cmd+Y et Ctrl+Y refont aussi sur toutes les plateformes, macOS compris.
 
-  \item[Tab] Basculer de vue (focus sur le canevas seulement) ; F5 vue Session, F6 vue Arrangement.
+  \item[Tab] Basculer de vue (focus sur le canevas seulement) ; F5 vue Session, F6 vue Arrangement. La conséquence de ce modèle de navigation, dite explicitement : les contrôles de la fenêtre principale ne se parcourent pas un à un avec Tab --- lorsque le canevas a le focus, Tab bascule de vue et Shift+Tab ouvre le rack de périphériques (la même action que F9, pas un parcours inverse du focus) ; ce n'est que pendant la saisie de texte hors composition IME que Tab et Shift+Tab déplacent le focus entre les champs (voir « L'exception IME » ci-dessous ; pour le parcours Tab dans les dialogues, voir « Parcours du focus dans les dialogues »). Les utilisateurs au clavier commandent l'interface par les raccourcis de ce chapitre et les actions d'accessibilité du lecteur d'écran, pas par un ordre Tab.
   \item[Cmd/Ctrl+K] Ouvrir la palette de commandes.
   \item[Alt+1 / Alt+2] Basculer vers la vue Session / Arrangement.
   \item[Z] Ajuster la sélection à la fenêtre.
@@ -67,9 +69,8 @@ Les raccourcis ci-dessous proviennent du tableau des stratégies SHORTCUTS et de
   \item[Enter] Revenir au début ; C : activer/désactiver la lecture en boucle.
   \item[Cmd/Ctrl+Alt+N] Activer/désactiver le métronome.
   \item[Cmd/Ctrl+T] Découper le clip sélectionné à la tête de lecture.
-  \item[Cmd/Ctrl+C / V / X] Copier / coller / couper des notes, des clips ou de l'automation.
 
-  \item[Cmd/Ctrl+C / V / X] Copier / coller / couper des notes ou des clips. Le presse-papiers compte trois emplacements uniques mutuellement exclusifs, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP} : en copier un vide les deux autres ; le titre Coller du menu Édition est réécrit selon le contenu en Coller les notes / Coller l'automatisation / Coller les clips, et il est désactivé quand les trois sont vides. Les règles de copier/coller des pistes d'automatisation sont au chapitre~\ref{ch:automation-modulation}.
+  \item[Cmd/Ctrl+C / V / X] Copier / coller / couper des notes, des clips ou de l'automation. Le presse-papiers compte trois emplacements uniques mutuellement exclusifs, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP} : en copier un vide les deux autres ; le titre Coller du menu Édition est réécrit selon le contenu en Coller les notes / Coller l'automatisation / Coller les clips, et il est désactivé quand les trois sont vides. Les règles de copier/coller des voies d'automatisation sont au chapitre~\ref{ch:automation-modulation}.
   \item[Cmd/Ctrl+A] Tout sélectionner : les notes dans la portée du piano roll courant.
   \item[Cmd/Ctrl+Alt+D] Faire défiler le décompte sur 0/1/2 mesures.
   \item[Cmd/Ctrl+M] Rendre muet le clip sélectionné.
@@ -93,7 +94,7 @@ Les raccourcis ci-dessous proviennent du tableau des stratégies SHORTCUTS et de
   \item[\texttt{transport-jump-to-loop-start}] Aller au début de la boucle : déplace la tête de lecture au début de la plage de boucle sans changer l'état de lecture ; si aucune plage de boucle n'est définie, il invite à en définir une d'abord (avec « Définir la boucle à partir de la sélection »). Pas de raccourci par défaut ; à appeler depuis « Aller au début de la boucle » dans le menu \texttt{Transport}, ou en exécutant \texttt{transport-jump-to-loop-start} depuis l'entrée de commande.
 \end{description}
 
-Le mode de suivi n'a pas de raccourci : le Catch classique est par défaut, Scroll in Play se choisit par le réglage \texttt{scroll\_in\_play} (aucun commutateur dans l'interface actuelle ; voir chapitre~\ref{ch:tracks-clips}). La palette de commandes et les menus n'ont pas non plus d'entrée pour le mode de suivi.
+Le mode de suivi n'a pas de raccourci : le Catch classique est par défaut, et le commutateur se trouve dans le menu Transport et la palette de commandes (voir chapitre~\ref{ch:tracks-clips}).
 
 \subsection{Console inférieure et panneaux}
 
@@ -113,24 +114,33 @@ Le mode de suivi n'a pas de raccourci : le Catch classique est par défaut, Scro
 
   \item[Cmd/Ctrl+F] Focaliser le champ de recherche de l'inspecteur de gauche.
   \item[Cmd/Ctrl+Shift+A] Afficher les voies d'automatisation.
-  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (sons / échantillons / préréglages / effets).
+  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (tout / instruments / effets / échantillons).
   \item[P / E] Éditeur de la console inférieure (interrupteur) (P et E ont la même action).
 
-  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (sons / échantillons / préréglages / effets). (les cinq onglets, les deux critères de recherche et les états vides sont dans la sous-section du navigateur unifié du chapitre 1)
+  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (tout / instruments / effets / échantillons). (les quatre onglets, les deux critères de recherche et les états vides sont dans la sous-section du navigateur unifié du chapitre 1)
+
+  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (chips de catégorie : Tout/Sons/Effets/Échantillons).
+  \item[P / E] Éditeur de la console inférieure (interrupteur) (P et E ont la même action).
+
+  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (chips de catégorie : Tout/Sons/Effets/Échantillons). (catégories et états vides sont dans la sous-section du navigateur unifié du chapitre 1)
   \item[P / E] Basculer la vue de l'éditeur (P et E ont la même action).
 \end{description}
 
 Le champ de recherche de la colonne de gauche ne fait que filtrer l'affichage, sans écrire dans le projet : la chaîne recherchée, la catégorie et la sélection ne sont que de l'état de vue ; elles n'entrent ni dans une Op, ni dans le fichier \texttt{.yeban}, ni dans la pile d'annulation.
 
+Les catégories du navigateur unifié ne sont en fait que quatre chips : Tout, Sons, Effets et Échantillons ; il n'y a pas d'entrée de catégorie Préréglages (les préréglages passent par la bibliothèque de préréglages native), et la catégorie Effets n'a actuellement aucune source réelle, donc elle est toujours vide et affiche sa raison d'état vide. Tout signifie entrées de sons plus entrées d'échantillons. Cliquer une entrée du navigateur de gauche écrit d'abord le nom de l'entrée dans le champ de recherche de gauche, puis devine quoi installer à partir de mots-clés du nom (eq/均衡, reverb/混响, delay/延迟, bass/808, synth, ou un chemin finissant par .sfz) ; sans mot-clé touché, il ne fait rien en silence, mais le champ de recherche a quand même été écrasé par le nom de l'entrée.
+
 \subsection{Enregistrement et autres}
 
 \begin{description}
   \item[R] Enregistrement en marche / arrêt.
-Le timecode s'affiche au format mesure.temps.tick (par ex. 003.02.001) et se clique pour saisir une position (voir ci-dessous) ; pendant le compte à rebours d'enregistrement, il affiche « Préparation » (prêt) ; les secondes restantes, avec une décimale (par ex. 2.0), s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; la synchronisation externe de timecode (MTC/SMPTE) n'est pas prise en charge ; Ableton Link n'est pas pris en charge ; MIDI Clock prend en charge la sortie en mode hôte, et en mode esclave Yeban ne met à jour que le BPM affiché dans l'interface, sans modifier le tempo du projet (conditions et limites : voir « Sortie MIDI matérielle et hôte d'horloge » au chapitre 5).
+Le timecode s'affiche au format mesure.temps.tick (par ex. 003.02.001) et se clique pour saisir une position (voir ci-dessous) ; pendant le compte à rebours d'enregistrement, il affiche « Préparation » (prêt) ; les secondes restantes, avec une décimale (par ex. 2.0), s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; la synchronisation externe de timecode (MTC/SMPTE) n'est pas prise en charge ; Ableton Link n'est pas pris en charge ; MIDI Clock prend en charge la sortie en mode hôte, et en mode esclave Yeban ne met à jour que le BPM affiché dans l'interface, sans modifier le tempo du projet (conditions et limites : voir « Sortie MIDI matérielle et hôte d'horloge » au chapitre 5). Le MIDI Clock entrant détecte seulement les BPM et met à jour l'affichage des BPM ; Start/Stop ne pilotent pas le transport et ne verrouillent pas la phase.
 
-Cliquez sur le timecode pour saisir une position : numéro de mesure, mesure:temps, mesure:temps:tick et h:m:s ; h:m:s convertit à taux constant depuis le BPM actuel, et un troisième segment de 60 ou plus est réinterprété en mesure:temps:tick. Ni option de cadence d'images, ni drop-frame, ni décalage de timecode de début, ni piste vidéo ; l'import MIDI à division SMPTE est rejeté et les décalages FF 54 sont seulement comptés comme abandonnés.
+Cliquez sur le timecode pour saisir une position : numéro de mesure, mesure:temps, mesure:temps:tick et h:m:s ; h:m:s convertit à taux constant depuis le BPM actuel, et un troisième segment de 60 ou plus est réinterprété en mesure:temps:tick. Ni option de cadence d'images, ni drop-frame, ni décalage de timecode de début, ni piste vidéo ; l'import MIDI à division SMPTE est rejeté et les décalages FF 54 sont seulement comptés comme abandonnés. Pendant la saisie, Échap annule le brouillon et revient à l'affichage de référence sans déplacer le transport ; une saisie invalide ne déplace pas non plus le transport et affiche l'avis « 时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）» ; un numéro de mesure seul est aussi une syntaxe valide, même si l'avis ne le mentionne pas.
 
-Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « 预备 » (prêt) ; les secondes restantes, avec une décimale (par ex. 2.0), s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link). Le MIDI Clock entrant détecte seulement les BPM et met à jour l'affichage des BPM ; Start/Stop ne pilotent pas le transport et ne verrouillent pas la phase.
+Le timecode est au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « 预备 » (prêt) ; les secondes restantes, avec une décimale (par ex. 2.0), s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link). Le MIDI Clock entrant détecte seulement les BPM et met à jour l'affichage des BPM ; Start/Stop ne pilotent pas le transport et ne verrouillent pas la phase.
+
+Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « Préparation » (prêt) ; les secondes restantes, avec une décimale (par ex. 2.0), s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link). Le MIDI Clock entrant détecte seulement les BPM et met à jour l'affichage des BPM ; Start/Stop ne pilotent pas le transport et ne verrouillent pas la phase.
 
   \item[Cmd/Ctrl+Shift+H] Machine à remonter le temps.
   \item[Échap] Fermer la palette de commandes / la vue des zones actives.
@@ -236,7 +246,69 @@ Id de commande & Nom & Catégorie & Raccourci \\
 
 \texttt{transport-jump-to-loop-start} (aller au début de la boucle) est un élément du menu transport et ne fait pas partie des 13 commandes de la palette ; sans raccourci par défaut, il s'appelle depuis le menu.
 
-Limites de capacité : les touches ne sont pas personnalisables --- le tableau des stratégies est une constante de compilation, sans point d'entrée pour réassigner ; il n'y a pas d'enregistrement de commandes macro (les macros sont des macros de paramètres d'appareil/piste, voir chapitre~\ref{ch:automation-modulation}) ; et il n'y a pas de moteur de script (exécution par lots via \texttt{--apply-ops} / \texttt{--dry-run}, voir chapitre~\ref{ch:entry-points}).
+Limites de capacité : les touches ne sont pas personnalisables --- le tableau des stratégies est une constante de compilation, sans point d'entrée pour réassigner ; il n'y a pas d'enregistrement de commandes macro (les macros sont des macros de paramètres d'appareil/piste, voir chapitre~\ref{ch:automation-modulation}) ; et il n'y a pas de moteur de script (exécution par lots via \texttt{--apply-ops} / \texttt{--dry-run}, voir chapitre~\ref{ch:entry-points}). L'ensemble des commandes de la palette est fixe (actuellement 46 commandes, codées en dur dans \texttt{modals.slint}) et ne peut être ni étendu ni réduit ; il n'y a ni commandes macro utilisateur ni séquences de commandes, et une « macro » est un bouton de paramètre qui arrive avec une préconfiguration (voir chapitre~\ref{ch:automation-modulation}).
+
+Ambiguïté dans la même case et touches directes de l'interface : il y a 3 alias --- \texttt{=}, \texttt{-} et \texttt{Backspace} nus sont couverts par des lignes fusionnées (\texttt{= / Cmd/Ctrl+=} zoome en avant, \texttt{- / Cmd/Ctrl+-} zoome en arrière, \texttt{Delete/Backspace} supprime), ce ne sont pas des lignes manquantes ; et 5 fuites de modificateur --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} et \texttt{Alt+Shift+Right} déclenchent aussi les actions de \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} et \texttt{Alt+Right}, le Shift supplémentaire n'invalide donc pas l'accord. Les deux sortes ne sont divulguées que dans les lignes de commentaire de \texttt{--print-shortcuts}. Il y a aussi 6 touches directes de l'interface (\texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} et \texttt{F4} nus) : le tableau d'analyse les laisse passer et la branche \texttt{key-pressed} de la couche interface les exécute, sans déclenchement avec Ctrl/Alt/Cmd ; \texttt{H} dépend du contexte (affiche/masque l'aperçu des zones d'architecture en général, ouvre Humanize dans l'onglet piano-roll) et \texttt{Q} n'ouvre Quantize que dans l'onglet piano-roll. Priorité : le tableau d'analyse passe d'abord, les touches directes ne s'exécutent qu'en repli si l'analyseur n'a pas traité la touche.
+
+Restaurer les valeurs par défaut : il n'y a pas d'option de restauration ou de réinitialisation des touches. Les affectations ne sont ni stockées dans ni chargées depuis \texttt{settings.json} ; supprimer le fichier de réglages n'affecte pas les touches et ne les réinitialise pas vers un autre jeu --- c'est toujours le tableau de stratégies de compilation.
+
+Règles de disposition du clavier : la résolution a deux entrées, les touches physiques (codes de balayage \texttt{PhysicalKey}) et les caractères logiques, et l'interface graphique utilise les touches logiques (\texttt{resolve\_logical}). Sur les dispositions non-QWERTY, les lettres correspondent donc par caractère (la lettre imprimée sur la touche déclenche), tandis que les symboles (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) diffèrent en position et en caractère selon la disposition, donc leur correspondance varie ; si un symbole cesse de fonctionner après un changement de disposition, vérifier d'abord par position de caractère.
+
+\subsection{Portée du pliage, MIDI learn et surfaces d'aide}
+
+Portée du pliage par plateforme : la notation canonique \texttt{Cmd/Ctrl+} est
+conservée dans le tableau des stratégies lui-même et dans ce chapitre ; les
+deux surfaces d'affichage la plient vers la forme mono-plateforme --- le
+panneau intégré Aide $\to$ Raccourcis clavier comme la sortie de
+\texttt{--print-shortcuts} affichent \texttt{Cmd+} sur macOS et
+\texttt{Ctrl+} ailleurs. Le pliage ne se limite donc pas au chemin
+d'impression, et le panneau ne conserve pas non plus la forme canonique ; pour
+vérifier l'écriture canonique, utilisez ce chapitre ou le code source du
+tableau des stratégies. Les surfaces d'aide ci-dessous sont les exceptions :
+la chaîne d'aide de la barre d'état conserve la forme canonique, tandis que
+les badges de raccourci de la palette de commandes sont déjà pliés.
+
+Les affectations clavier, MIDI learn et la réaffectation de macro sont trois
+choses différentes. Les affectations clavier sont des constantes de
+compilation, sans point d'entrée pour réassigner (voir les limites de capacité
+ci-dessus). MIDI learn affecte le numéro CC d'un contrôleur externe (0--127,
+indépendant du canal, au plus une cible par contrôleur, jusqu'à 64
+affectations ; un contrôleur déjà affecté à une autre cible est refusé plutôt
+que réaffecté en silence) : dans les réglages MIDI, on arme « apprendre le
+volume de la piste sélectionnée » ou « apprendre le panoramique de la piste
+sélectionnée », et le prochain CC reçu est capturé et affecté à cette cible ;
+tourner ce contrôleur pilote alors le volume ou le panoramique de la piste
+actuellement sélectionnée. Les affectations sont stockées dans les réglages
+locaux de la machine (elles ne voyagent pas avec le projet) et peuvent être
+supprimées de la liste des réglages. MIDI learn ne modifie aucune affectation
+clavier. La réaffectation de macro, elle, redirige la correspondance d'une
+macro de paramètres de piste vers une autre cible d'automation (la profondeur
+est conservée si l'unité est la même et réinitialisée à la profondeur par
+défaut de la nouvelle cible si elle diffère) ; une macro est une macro de
+paramètres, ni une affectation de touche ni un enregistrement de commandes
+macro.
+
+Surfaces d'aide, enregistrées : la barre d'état porte une chaîne d'aide fixe
+(id d'accessibilité \texttt{status-bar-shortcut-tip}) énumérant, dans l'ordre,
+Space lecture/pause, Tab déplacement du focus (vue Arrangement), F5/F6
+changement de vue, 1--5 outils, [ ] écoute aveugle A/B, zoom
+\texttt{= / Cmd/Ctrl+=} et \texttt{- / Cmd/Ctrl+-}, et Shift+Z ajuster
+l'arrangement ; l'élément de zoom conserve la forme canonique
+\texttt{Cmd/Ctrl+} et n'est pas plié par plateforme. Après l'enregistrement
+d'un projet, cet emplacement affiche temporairement le résultat de
+l'enregistrement et la chaîne d'aide est masquée. En vue Arrangement, la barre
+d'état ajoute une aide de sélection par cadre
+(\texttt{status-bar-marquee-hint}) : Shift ajoute à la sélection, Ctrl/Cmd
+retire --- notez l'ordre inversé Ctrl/Cmd par rapport à la forme canonique.
+Chaque ligne de la palette de commandes porte à droite un badge de catégorie ;
+les commandes dotées d'un raccourci portent en plus un badge de raccourci dont
+la touche est déjà pliée par plateforme (\texttt{Cmd+} sur macOS,
+\texttt{Ctrl+} ailleurs), et les commandes sans raccourci n'ont pas ce badge ;
+un badge ESC se trouve en haut de la palette. Les badges ne sont qu'un
+affichage : cliquer la ligne exécute la commande. Quelques titres de commande
+intègrent encore la forme canonique (par exemple \texttt{Cmd/Ctrl+S} dans le
+titre d'enregistrement du projet) à côté du badge plié ; cela ne désigne pas
+une autre touche.
 
 \subsection{L'exception IME}
 
@@ -255,6 +327,8 @@ Ce qui agit encore, c'est Échap et tous les accords non utilisés pour l'éditi
 combinaisons Cmd/Ctrl et Alt reviennent cependant à l'hôte et déclenchent des
 stratégies comporte deux colonnes distinctes qui expliquent la différence entre
 « focus sur le canevas » et « saisie de texte + composition IME ».
+
+À propos de la troisième colonne de la sortie (« saisie de texte + composition IME ») : c'est une simulation qui superpose le focus TextInput et un état de composition IME forcé, de sorte que chaque ligne du tableau des stratégies y affiche \texttt{ConsumedByIme} par construction. Ce n'est pas une mesure du simple focus texte sans composition ; pour ce cas, la liste blanche du paragraphe ci-dessus s'applique.
 
 \subsection{Parcours du focus dans les boîtes de dialogue}
 
@@ -287,12 +361,36 @@ Ce paragraphe décrit l'interface et la couche modèle ; la voie MCP ne peut pas
 Le compte à rebours n'est pas un interrupteur mais un cycle à trois positions \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs} : après 2 il revient à 0, pas à 1). Il n'agit \textbf{qu'au départ d'un enregistrement} : la touche d'enregistrement lit \texttt{transport.count\_in\_bars} pour dimensionner le décompte, tandis que la lecture normale ne lit jamais ce champ et n'attend ni ne décale son départ à cause de lui.
 Quand la barre fait moins de 2200 px de large, le sélecteur et le bouton de métronome passent dans le menu « \ldots ». Le clic fait 1 kHz et 4 ms, avec un gain de 0.5 sur le temps fort et de 0.25 sur le temps faible (environ 6 dB d'écart), normalisé en crête et tronqué à 1024 échantillons. L'interrupteur du métronome est coupé par défaut (\texttt{metronome\_enabled=false}) et enregistré avec le projet.
 
+Le compte à rebours n'est pas un interrupteur mais un cycle à trois positions \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host/exports\_library.rs} : après 2 il revient à 0, pas à 1). Il n'agit \textbf{qu'au départ d'un enregistrement} : la touche d'enregistrement lit \texttt{transport.count\_in\_bars} pour dimensionner le décompte, tandis que la lecture normale ne lit jamais ce champ et n'attend ni ne décale son départ à cause de lui.
+
 Valeurs par défaut : le métronome démarre coupé et le décompte à 0 mesure (le projet de démonstration prérègle 2 mesures).
 
 
-Le côté MCP dispose d'un domaine de décompte plus large : \texttt{setTransportConfig} prend \texttt{countInBars} comme entier \texttt{0..=255} (\texttt{op\_schema.rs}) et autorise plus de 2 mesures, tandis que l'interface n'a que le cycle \textbf{0 → 1 → 2 → 0} décrit ici et ne peut rien afficher au-delà de 2. L'écart est observable : après avoir réglé 3 ou plus via MCP, un appui de plus sur le palier de décompte ramène le décompte à 0, et non à 4 (\texttt{next\_count\_in\_bars} renvoie 0 pour tout ce qui dépasse 2, \texttt{host/exports\_library.rs}). Notez aussi que \texttt{setTransportConfig} remplace toute la configuration : \texttt{metronomeEnabled}, \texttt{countInBars} et \texttt{launchQuantization} sont tous obligatoires et le volume n'en fait pas partie ; un volume transmis déclenche \texttt{unknownTransportConfigField} comme clé non prise en charge, et chaque appel remet le volume du métronome à la valeur par défaut 100 (\texttt{notes.rs}), même si seule la longueur du décompte était visée.
+La \texttt{setTransportConfig} de MCP n'accepte que quatre clés (\texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars}, \texttt{launchQuantization}) et n'a pas de champ de volume : le volume ne se règle que dans la GUI, une clé de volume rejette toute l'opération (\texttt{unknownTransportConfigField}, en listant l'ensemble admis) et le volume actuel du projet est conservé au lieu d'être remis à 100. \texttt{countInBars} n'accepte que les entiers 0--2 ; les valeurs hors limites sont rejetées bruyamment, ni bornées ni stockées, comme le cycle 0 → 1 → 2 → 0 de l'interface.
 
 Le temps accentué ne peut être ni coupé ni modifié : le premier temps d'une mesure est toujours le temps fort et tous les autres sont faibles. Il n'y a pas d'interrupteur dans l'interface, pas de champ via MCP et aucune option qui le coupe ou change le rapport fort/faible.
+
+\subsection{Résumé des modificateurs de la souris}
+
+Les gestes de souris avec modificateurs sont fixes comme les touches : codés en dur dans l'interface, sans réglage ni point de réassignation, et non personnalisables. Le tableau résume les gestes de chaque surface ; les détails sont dans les chapitres correspondants.
+
+\begin{longtable}{@{}p{5.2cm}p{9.5cm}@{}}
+\toprule
+Geste & Effet \\
+\midrule
+\endfirsthead
+\toprule
+Geste & Effet \\
+\midrule
+\endhead
+\texttt{Shift+cadre / Ctrl/Cmd+cadre} & Ajouter à / soustraire de la sélection des clips de l'arrangement et des notes du rouleau (la soustraction prime) \\
+\texttt{Shift/Ctrl/Cmd+clic sur une note} & Ajouter une note à la sélection ou l'en retirer \\
+\texttt{Shift+glisser un fader} & Réglage fin à 0,1 dB/px (glissement grossier 0,75 dB/px) \\
+\texttt{Alt+clic sur la vue d'ensemble} & Solo de l'une des 8 bandes de fréquences à la hauteur du clic (sans effet repliée) \\
+\texttt{Alt+molette} & Zoom horizontal dans le rouleau de piano (Shift redondant) ; zoom vertical dans l'arrangement \\
+\texttt{Alt+clic / Cmd/Ctrl+clic sur un point d'automatisation} & Supprimer le point / faire tourner sa courbe \\
+\bottomrule
+\end{longtable}
 
 \section{Cartographie des sujets d'aide}
 

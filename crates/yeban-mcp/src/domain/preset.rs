@@ -7,14 +7,14 @@ use std::sync::LazyLock;
 use serde_json::{Map, Value};
 
 use yeban_model::preset::{
-    PRESET_MAX_BYTES, Preset, PresetConvolution, PresetReverb, PresetScope, PresetSend,
+    PRESET_MAX_BYTES, Preset, PresetConvolution, PresetMix, PresetReverb, PresetScope, PresetSend,
     TrackPresetSnapshot, default_preset_id_for_instrument, effect_param_pairs, embedded_entry_name,
     instrument_sfz_path, legacy_user_preset_library_dir, preset_id_from_embedded_entry,
     slug_for_sfz_path, strip_param_pairs, user_preset_library_dir, validate_preset_id,
 };
 use yeban_model::{
-    DeviceDefinition, DeviceKind, EntityId, LaneChainDef, Op, ParameterValue, RoutingKind,
-    TrackPresetState, TrackV3, YebanProjectV1,
+    AutomationTarget, DeviceDefinition, DeviceKind, EntityId, LaneChainDef, Op, ParameterValue,
+    RoutingKind, TrackPresetState, TrackV3, YebanProjectV1,
 };
 
 use super::error::{Fault, from_model};
@@ -23,8 +23,9 @@ use super::ids::deterministic_id;
 /// 预制管理的设备名前缀：预制写进设备链的设备一律以此前缀开头，
 pub const PRESET_DEVICE_PREFIX: &str = "Preset: ";
 
-/// 五类应用开关（设计稿 §2.5）：`instrument` / `strip` / `effects` / `sends` / `macros`。
-pub const PRESET_CATEGORIES: [&str; 5] = ["instrument", "strip", "effects", "sends", "macros"];
+/// 六类应用开关（设计稿 §2.5）：`instrument` / `strip` / `effects` / `sends` / `macros` / `mix`。
+pub const PRESET_CATEGORIES: [&str; 6] =
+    ["instrument", "strip", "effects", "sends", "macros", "mix"];
 
 /// 工厂预制已声明的样本路径索引（由 `declared_sample_paths` 对仓库内
 const DECLARED_PRESET_SAMPLES_JSON: &str = include_str!("../../data/declared-preset-samples.json");
@@ -743,7 +744,7 @@ pub fn validate_preset_references(
     Ok(())
 }
 
-/// 解析 `categories` 实参：缺省 = 全部五类；未知类名 ⇒ 响亮拒绝。
+/// 解析 `categories` 实参：缺省 = 全部六类；未知类名 ⇒ 响亮拒绝。
 pub fn parse_categories(raw: Option<&Value>) -> Result<Vec<&'static str>, Fault> {
     let raw = some_or_return!(raw, Ok(PRESET_CATEGORIES.to_vec()));
     let items = some_or_return!(
@@ -764,7 +765,7 @@ pub fn parse_categories(raw: Option<&Value>) -> Result<Vec<&'static str>, Fault>
             .copied()
             .ok_or_else(|| {
                 preset_fault(format!(
-                    "`categories` 含未知类别 `{name}`（只认 instrument/strip/effects/sends/macros）"
+                    "`categories` 含未知类别 `{name}`（只认 instrument/strip/effects/sends/macros/mix）"
                 ))
             })?;
         if !out.contains(&known) {
@@ -1061,6 +1062,53 @@ pub fn build_apply_ops(
             }
         }
         applied.push("macros".to_owned());
+    }
+    if categories.contains(&"mix") {
+        // T-FIX-2017105：整轨快照捕获的推子/声像/静音/独奏必须真实恢复，
+        // 不得捕获了却静默丢弃；旧文件只有 mute/solo 时只恢复写了的项。
+        if let Some(mix) = preset.mix {
+            if let Some(fader_db) = mix.fader_db
+                && fader_db != track.volume_db
+            {
+                ops.push(Op::SetParam {
+                    target: AutomationTarget::TrackVolume {
+                        track_id: *track_id,
+                    },
+                    old_val: track.volume_db,
+                    new_val: fader_db,
+                });
+            }
+            if let Some(pan) = mix.pan
+                && pan != track.pan
+            {
+                ops.push(Op::SetParam {
+                    target: AutomationTarget::TrackPan {
+                        track_id: *track_id,
+                    },
+                    old_val: track.pan,
+                    new_val: pan,
+                });
+            }
+            if let Some(mute) = mix.mute
+                && mute != track.mute
+            {
+                ops.push(Op::SetTrackMute {
+                    track_id: *track_id,
+                    old_mute: track.mute,
+                    new_mute: mute,
+                });
+            }
+            if let Some(solo) = mix.solo
+                && solo != track.solo
+            {
+                ops.push(Op::SetTrackSolo {
+                    track_id: *track_id,
+                    old_solo: track.solo,
+                    new_solo: solo,
+                });
+            }
+        }
+        applied.push("mix".to_owned());
     }
     if categories.contains(&"instrument") && !preset.instrument_sfz.is_empty() {
         let new_sampler = Some(yeban_model::SamplerBinding {
@@ -1461,9 +1509,13 @@ pub fn build_save_preset(
         convolution: None,
         delay: None,
         sends: snapshot.sends.clone(),
-        aux: None,
         mix: if scope == PresetScope::Track {
-            Some(serde_json::json!({"mute": track.mute, "solo": track.solo}))
+            Some(PresetMix {
+                fader_db: Some(track.volume_db),
+                pan: Some(track.pan),
+                mute: Some(track.mute),
+                solo: Some(track.solo),
+            })
         } else {
             None
         },
@@ -1780,7 +1832,6 @@ mod tests {
             convolution: None,
             delay: None,
             sends: Vec::new(),
-            aux: None,
             mix: None,
             macros: Vec::new(),
             cc: BTreeMap::new(),
@@ -2017,5 +2068,40 @@ mod tests {
             "工厂预制应用后原链不得增减：{track:?}"
         );
         assert_eq!(track.devices[0].id, eq_id, "原 EQ 身份不得变");
+    }
+
+    /// T-FIX-2017105：整轨快照 mix（推子/声像/静音/独奏）应用后必须真实恢复，
+    /// 不得捕获了却静默丢弃。
+    #[test]
+    fn apply_track_preset_restores_mix() {
+        let track_id = EntityId::new();
+        let mut project = project_with(track_id, Vec::new());
+        {
+            let track = project.track_mut(&track_id).unwrap();
+            track.volume_db = 0.0;
+            track.pan = 0.0;
+            track.mute = false;
+            track.solo = false;
+        }
+        let mut preset = preset(
+            "user:test-mix-preset",
+            "mix-probe",
+            "internal",
+            PresetScope::Track,
+            Vec::new(),
+        );
+        preset.mix = Some(PresetMix {
+            fader_db: Some(-6.0),
+            pan: Some(0.5),
+            mute: Some(true),
+            solo: Some(true),
+        });
+        let plan = build_apply_ops(&project, &track_id, &preset, &PRESET_CATEGORIES).unwrap();
+        apply_all(&mut project, &plan.ops);
+        let track = project.track(&track_id).unwrap();
+        assert_eq!(track.volume_db, -6.0, "推子必须恢复");
+        assert_eq!(track.pan, 0.5, "声像必须恢复");
+        assert!(track.mute, "静音必须恢复");
+        assert!(track.solo, "独奏必须恢复");
     }
 }

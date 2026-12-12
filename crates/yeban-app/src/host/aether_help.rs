@@ -15,7 +15,7 @@ pub fn wire_ui_only_fallbacks(ui: &MainWindow) {
                 update_toast(
                     &ui,
                     if playing {
-                        "[走带] 走带与 60FPS 频谱遥测已启动"
+                        "[走带] 走带已启动"
                     } else {
                         "[走带] 走带已停止"
                     },
@@ -1173,6 +1173,91 @@ pub(super) fn track_audible_for_pitches(
         return false;
     }
     track_can_play_pitches(track, pitches)
+}
+
+/// 冻结/解冻被拒的统一出口：toast 里给**具体原因**，detail 走可复制通道。
+///
+/// `message` 已按当前界面语言本地化（含原因），`detail` 是原始原因（供「复制详情」）。
+/// Aether 冻结动作的处置判定（T-FIX-2017665 / 审计 549 R3）：已冻结与无目标
+/// 都必须响亮提示，绝不构造等值 `SetTrackFrozen` 冒充新冻结、也不静默返回。
+#[derive(Debug, PartialEq, Eq)]
+enum FreezeBounceDecision {
+    /// 解析不到目标轨（无工程 / 轨不在工程里）。
+    NoTrack,
+    /// 目标轨已冻结：提示已冻结，不重复烘焙。
+    AlreadyFrozen,
+    /// 未冻结：提交 `SetTrackFrozen`；提交失败（如主总线）由调用方响亮报错。
+    Proceed,
+}
+
+fn freeze_bounce_decision(old_frozen: Option<bool>) -> FreezeBounceDecision {
+    match old_frozen {
+        None => FreezeBounceDecision::NoTrack,
+        Some(true) => FreezeBounceDecision::AlreadyFrozen,
+        Some(false) => FreezeBounceDecision::Proceed,
+    }
+}
+
+fn report_freeze_failure(ui: &MainWindow, message: String, detail: String) {
+    ui.set_module_status(message.clone().into());
+    ui.set_module_status_text(message.clone().into());
+    ui.set_module_status_succeeded(false);
+    ui.set_toast_is_error(true);
+    ui.set_toast_message(message.into());
+    ui.set_toast_detail_text(detail.into());
+    ui.set_toast_action_label(crate::tr!("复制详情").into());
+    ui.set_toast_action_visible(true);
+    ui.set_toast_action_copies_details(true);
+    ui.set_show_floating_toast(true);
+}
+
+/// 冻结后把「烘焙跳过」从 stderr 抬到 GUI：点名轨道 + 原因，回退实时声源。
+///
+/// 烘焙仍由 `EngineHost` 唯一执行（本函数只 publish 一次并读 `frozen_bake_report()`），
+/// ⛔ 不在这里另起一口烘焙器。
+fn report_freeze_bake_skip(
+    ui: &MainWindow,
+    port: &UndoPort,
+    engine: &Rc<RefCell<EngineHost>>,
+    track_id: EntityId,
+) {
+    publish_project_for_audition(port, engine);
+    let reason = {
+        let host = engine.borrow();
+        host.frozen_bake_report()
+            .skipped
+            .iter()
+            .find(|skip| skip.track == track_id)
+            .map(|skip| skip.reason.clone())
+    };
+    let Some(reason) = reason else {
+        return;
+    };
+    let label = port
+        .with_project(|project| freeze_track_label(project, track_id))
+        .unwrap_or_else(|| track_id.to_canonical_string());
+    report_freeze_failure(
+        ui,
+        crate::trf!(
+            "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}",
+            label,
+            reason
+        ),
+        reason,
+    );
+}
+
+/// 报错时点名轨道用的标签：轨名优先，空名回退工程内 ULID。
+fn freeze_track_label(project: &YebanProjectV1, track_id: EntityId) -> String {
+    project
+        .tracks
+        .get(&track_id)
+        .map(|track| track.name.trim())
+        .filter(|name| !name.is_empty())
+        .map_or_else(
+            || track_id.to_canonical_string(),
+            std::string::ToString::to_string,
+        )
 }
 
 pub(super) fn publish_project_for_audition(port: &UndoPort, engine: &Rc<RefCell<EngineHost>>) {
@@ -2431,6 +2516,7 @@ pub fn wire_aether_actions(
     ui.on_track_instrument_change({
         let w = weak.clone();
         let port = Rc::clone(&port);
+        let engine = Rc::clone(&engine);
         move |id: i32, inst: SharedString| {
             let ui = try_upgrade_ui!(w);
             let inst_str = inst.as_str();
@@ -2527,24 +2613,58 @@ pub fn wire_aether_actions(
                 }
                 "track:freeze-bounce" => {
                     select_aether_track_for_action(&ui, id);
-                    if let Some(tid) = resolve_instrument_target_track(&ui, &port, id) {
-                        let old_frozen = port
-                            .with_project(|project| {
-                                project.tracks.get(&tid).map(|tr| tr.is_frozen())
-                            })
-                            .flatten();
-                        if let Some(old_frozen) = old_frozen {
+                    let target = resolve_instrument_target_track(&ui, &port, id).and_then(|tid| {
+                        port.with_project(|project| {
+                            project
+                                .tracks
+                                .get(&tid)
+                                .map(|tr| (tid, tr.is_frozen()))
+                        })
+                        .flatten()
+                    });
+                    match freeze_bounce_decision(target.map(|(_, frozen)| frozen)) {
+                        FreezeBounceDecision::NoTrack => {
+                            report_notice(
+                                &ui,
+                                &crate::tr!("请先选中一条要冻结/解冻的音轨"),
+                                true,
+                            );
+                        }
+                        FreezeBounceDecision::AlreadyFrozen => {
+                            report_notice(
+                                &ui,
+                                &crate::tr!("该轨已经是冻结状态：不重复烘焙，也不改工程"),
+                                false,
+                            );
+                        }
+                        FreezeBounceDecision::Proceed => {
+                            let (tid, old_frozen) = target.expect("Proceed 必有目标轨");
                             let ops = vec![yeban_model::Op::SetTrackFrozen {
                                 track_id: tid,
                                 old_frozen,
                                 new_frozen: true,
                             }];
-                            if port
-                                .commit_ops(now_ms(), "冻结轨道（烘焙 WAV）", ops)
-                                .is_ok()
-                            {
-                                refresh_undo_window(&ui, &port, true);
-                                report_notice(&ui, "已冻结当前轨（触发烘焙 WAV）", false);
+                            match port.commit_ops(now_ms(), "冻结轨道（烘焙 WAV）", ops) {
+                                Ok(_) => {
+                                    refresh_undo_window(&ui, &port, true);
+                                    report_notice(
+                                        &ui,
+                                        &crate::tr!("已冻结当前轨（触发烘焙 WAV）"),
+                                        false,
+                                    );
+                                    report_freeze_bake_skip(&ui, &port, &engine, tid);
+                                }
+                                Err(err) => {
+                                    // 主总线等拒绝不得静默：与 GUI 冻结切换同口径，
+                                    // toast 带具体原因（审计 549 R3）。
+                                    eprintln!("[yeban-app] Aether 冻结被拒绝：{err}");
+                                    let reason = err.to_string();
+                                    report_freeze_failure(
+                                        &ui,
+                                        crate::trf!("冻结失败：{}", reason),
+                                        reason,
+                                    );
+                                }
                             }
                         }
                     }
@@ -3265,17 +3385,17 @@ pub fn wire_aether_actions(
                     }
                     "freeze-track" => {
                         let Some(track_id) = selected_track_entity(&ui) else {
-                            update_toast(&ui, "请先选中一条要冻结/解冻的音轨");
+                            update_toast(&ui, crate::tr!("请先选中一条要冻结/解冻的音轨"));
                             return;
                         };
                         let Some(old_frozen_opt) = port.with_project(|project| {
                             project.tracks.get(&track_id).map(|track| track.is_frozen())
                         }) else {
-                            update_toast(&ui, "没有可切换冻结状态的工程");
+                            update_toast(&ui, crate::tr!("没有可切换冻结状态的工程"));
                             return;
                         };
                         let Some(old_frozen) = old_frozen_opt else {
-                            update_toast(&ui, "选中的音轨不在工程里");
+                            update_toast(&ui, crate::tr!("选中的音轨不在工程里"));
                             return;
                         };
                         let new_frozen = !old_frozen;
@@ -3286,13 +3406,15 @@ pub fn wire_aether_actions(
                         }];
                         if let Err(err) = port.commit_ops(now_ms(), "GUI: 切换轨冻结", ops) {
                             eprintln!("[yeban-app] 冻结切换被拒绝：{err}");
-                            update_toast(
+                            let reason = err.to_string();
+                            report_freeze_failure(
                                 &ui,
                                 if new_frozen {
-                                    "冻结失败，详见日志"
+                                    crate::trf!("冻结失败：{}", reason)
                                 } else {
-                                    "解冻失败，详见日志"
+                                    crate::trf!("解冻失败：{}", reason)
                                 },
+                                reason,
                             );
                             return;
                         }
@@ -3300,11 +3422,14 @@ pub fn wire_aether_actions(
                         update_toast(
                             &ui,
                             if new_frozen {
-                                "已冻结当前轨（烘焙写出 WAV）"
+                                crate::tr!("已冻结当前轨（烘焙写出 WAV）")
                             } else {
-                                "已解冻当前轨（恢复实时渲染）"
+                                crate::tr!("已解冻当前轨（恢复实时渲染）")
                             },
                         );
+                        if new_frozen {
+                            report_freeze_bake_skip(&ui, &port, &engine, track_id);
+                        }
                     }
                     #[cfg(feature = "in-process-mcp")]
                     "export-stems" => {
@@ -3459,17 +3584,11 @@ pub fn wire_aether_actions(
                         let cancel_cleanup = std::sync::Arc::clone(&cancel);
                         let cancel_fallback = std::sync::Arc::clone(&cancel);
                         // T-FIX-2016182：覆盖须原子/可回滚——不再先删旧文件，旧文件只在
-                        // 整批新分轨全部成功后才被逐条替换；仅当门已确认的目标全部位于
-                        // 本次所选输出目录内才允许覆盖（改选目录后未重新确认时不静
-                        // 默覆盖；完整提示重绑属 T-FIX-2016192 范围）。
-                        // 注意：overwrite_targets 由门（STEMS_OVERWRITE_GATE）在上游算出
-                        // （gate.request 已核对目录+文件集精确匹配），此处不再 drain
-                        // 旧槽位（该静态已随门重构移除）；门内核对已保证精确匹配，
-                        // 此处的目录内检查是纵深防御。
-                        let overwrite_allowed = !overwrite_targets.is_empty()
-                            && overwrite_targets
-                                .iter()
-                                .all(|path| path.starts_with(&out_dir));
+                        // 整批新分轨全部成功后才被逐条替换。
+                        // T-FIX-2017111：确认按文件集传递——overwrite_targets 是门
+                        // （STEMS_OVERWRITE_GATE）核对过的确切目录+文件集（为空表示
+                        // 预检无既有目标）；后端逐一核对实际既有目标，清单外目标
+                        // 响亮拒绝，⛔ 不再只回布尔放行整批覆盖。
                         let export_worker = std::thread::spawn(move || {
                             let mut progress = |sample: &yeban_mcp::domain::stems::StemProgress| {
                                 let text = stems_progress_text(
@@ -3501,7 +3620,7 @@ pub fn wire_aether_actions(
                                         .collect::<Vec<_>>(),
                                     Some(cancel_worker),
                                     &mut progress,
-                                    overwrite_allowed,
+                                    Some(&overwrite_targets),
                                 );
                             let upgrade = worker.upgrade_in_event_loop(move |ui| {
                                 match result {
@@ -3690,16 +3809,12 @@ pub fn wire_aether_actions(
         let port = Rc::clone(&port);
         move |text| {
             let ui = try_upgrade_ui!(w);
-            let new_key_signature = if text.as_str().starts_with("key:") {
-                match parse_scale_key_token(text.as_str()) {
-                    Some(key) => key,
-                    None => {
-                        report_notice(&ui, &format!("无法识别的调式身份：{text}"), true);
-                        return;
-                    }
+            let new_key_signature = match resolve_transport_key_signature(text.as_str()) {
+                Some(key) => key,
+                None => {
+                    report_notice(&ui, &format!("无法识别的调式身份：{text}"), true);
+                    return;
                 }
-            } else {
-                Some(parse_key_signature_text(text.as_str()))
             };
             let old_key_signature =
                 some_or_return!(port.with_project(|project| project.key_signature));
@@ -4563,123 +4678,14 @@ pub(super) fn parse_scale_key_token(token: &str) -> Option<Option<yeban_model::K
     }))
 }
 
-pub(super) fn parse_key_signature_text(text: &str) -> yeban_model::KeySignature {
-    let normalized = text.trim().replace('♯', "#").replace('♭', "b");
-    let lower = normalized.to_ascii_lowercase();
-    let is_minor_word = lower.contains("minor")
-        || normalized.contains("小调")
-        || lower
-            .split_whitespace()
-            .any(|tok| tok == "m" || tok == "min");
-    let raw_token = normalized
-        .split(|c: char| c.is_whitespace() || c == '大' || c == '小' || c == '(')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let (tonic, suffix_minor) = if let Some(stem) = raw_token.strip_suffix("minor") {
-        (stem, true)
-    } else if let Some(stem) = raw_token.strip_suffix("major") {
-        (stem, false)
-    } else if let Some(stem) = raw_token.strip_suffix("min") {
-        (stem, true)
-    } else if let Some(stem) = raw_token.strip_suffix("maj") {
-        (stem, false)
-    } else if raw_token.len() >= 2 && raw_token.ends_with('m') {
-        (&raw_token[..raw_token.len() - 1], true)
-    } else {
-        (raw_token.as_str(), false)
-    };
-    if let Some((offset, mode_minor)) = church_mode_parent_major(&lower)
-        && let Some(tonic_pc) = tonic_pitch_class(tonic)
-    {
-        let parent_pc = (tonic_pc + 12 - offset) % 12;
-        return yeban_model::KeySignature {
-            sharps_flats: major_sharps_flats(parent_pc),
-            is_minor: mode_minor,
-        };
-    }
-    let is_minor = is_minor_word || suffix_minor;
-    let sharps_flats: i8 = match (tonic, is_minor) {
-        ("c", false) | ("a", true) => 0,
-        ("g", false) | ("e", true) => 1,
-        ("d", false) | ("b", true) => 2,
-        ("a", false) | ("f#", true) | ("gb", true) => 3,
-        ("e", false) | ("c#", true) | ("db", true) => 4,
-        ("b", false) | ("g#", true) => 5,
-        ("f#", false) | ("d#", true) => 6,
-        ("c#", false) | ("a#", true) => 7,
-        ("f", false) | ("d", true) => -1,
-        ("bb", false) | ("g", true) => -2,
-        ("eb", false) | ("c", true) => -3,
-        ("ab", false) | ("f", true) => -4,
-        ("db", false) | ("bb", true) => -5,
-        ("gb", false) | ("eb", true) => -6,
-        ("cb", false) | ("ab", true) => -7,
-        _ => 0,
-    };
-    yeban_model::KeySignature {
-        sharps_flats,
-        is_minor,
-    }
-}
-
-/// 教会调式名 →（主音到父大调主音的下行半音数，是否记小调）。
-pub(super) fn church_mode_parent_major(text_lower: &str) -> Option<(u8, bool)> {
-    if text_lower.contains("mixolydian") || text_lower.contains("混合利底亚") {
-        Some((7, false))
-    } else if text_lower.contains("dorian") || text_lower.contains("多利亚") {
-        Some((2, false))
-    } else if text_lower.contains("phrygian") || text_lower.contains("弗里吉亚") {
-        Some((4, false))
-    } else if text_lower.contains("lydian") || text_lower.contains("利底亚") {
-        Some((5, false))
-    } else if text_lower.contains("locrian") || text_lower.contains("洛克里亚") {
-        Some((11, false))
-    } else if text_lower.contains("aeolian") || text_lower.contains("伊奥利亚") {
-        Some((9, true))
-    } else if text_lower.contains("ionian") || text_lower.contains("伊奥尼亚") {
-        Some((0, false))
-    } else {
-        None
-    }
-}
-
-/// 主音拼写 → 音级（C = 0）。未知拼写返回 `None`，调用方回退旧口径。
-pub(super) fn tonic_pitch_class(tonic: &str) -> Option<u8> {
-    match tonic {
-        "c" => Some(0),
-        "c#" | "db" => Some(1),
-        "d" => Some(2),
-        "d#" | "eb" => Some(3),
-        "e" => Some(4),
-        "f" => Some(5),
-        "f#" | "gb" => Some(6),
-        "g" => Some(7),
-        "g#" | "ab" => Some(8),
-        "a" => Some(9),
-        "a#" | "bb" => Some(10),
-        "b" | "cb" => Some(11),
-        _ => None,
-    }
-}
-
-/// 大调主音音级 → 调号升降号数（五度圈标准拼写；同音异名取降号拼写，
-pub(super) fn major_sharps_flats(tonic_pc: u8) -> i8 {
-    match tonic_pc {
-        0 => 0,   // C
-        1 => -5,  // Db
-        2 => 2,   // D
-        3 => -3,  // Eb
-        4 => 4,   // E
-        5 => -1,  // F
-        6 => 6,   // F#
-        7 => 1,   // G
-        8 => -4,  // Ab
-        9 => 3,   // A
-        10 => -2, // Bb
-        11 => 5,  // B
-        _ => 0,
-    }
+/// 走带栏调式写入的唯一入口解析：只认 [`scale_key_token`] 的 `key:` 身份
+/// token。UI 只发这类 token（`scale-next-key` 由宿主以 token 形式下发）；
+/// 教会调式等自由文本没有 UI 入口，一律响亮拒绝（外层 `None`），
+/// ⛔ 不折叠、不静默落 C 大调（T-FIX-2017402 删除死分支）。
+pub(super) fn resolve_transport_key_signature(
+    text: &str,
+) -> Option<Option<yeban_model::KeySignature>> {
+    parse_scale_key_token(text)
 }
 
 /// T-FIX-2005121：把 `ViewState` 的通道 EQ 投影打包成下坞的聚合数组。
@@ -7397,4 +7403,154 @@ pub(super) fn selected_ulids_vec(ui: &MainWindow) -> Vec<String> {
         .iter()
         .map(|id| id.to_string())
         .collect()
+}
+
+#[cfg(test)]
+mod freeze_feedback_tests {
+    use super::*;
+    use crate::cli::Language;
+
+    /// 八份目标语言词表（源语言中文不在其列）。
+    const LANGS: [Language; 8] = [
+        Language::DeDe,
+        Language::EnUs,
+        Language::EsEs,
+        Language::FrFr,
+        Language::JaJp,
+        Language::KoKr,
+        Language::PtBr,
+        Language::RuRu,
+    ];
+
+    /// 冻结/解冻反馈的全部 msgid（与接线处一一对应）。
+    const MSGIDS: [&str; 10] = [
+        "已冻结当前轨（触发烘焙 WAV）",
+        "已冻结当前轨（烘焙写出 WAV）",
+        "已解冻当前轨（恢复实时渲染）",
+        "请先选中一条要冻结/解冻的音轨",
+        "没有可切换冻结状态的工程",
+        "选中的音轨不在工程里",
+        "冻结失败：{}",
+        "解冻失败：{}",
+        "该轨已经是冻结状态：不重复烘焙，也不改工程",
+        "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}",
+    ];
+
+    /// 八语词表都必须给出真译文（回退等于 msgid 的条目视为缺译）。
+    #[test]
+    fn every_freeze_msgid_is_translated_in_all_catalogs() {
+        for lang in LANGS {
+            for msgid in MSGIDS {
+                let text = crate::i18n::tr_in(lang, msgid);
+                assert_ne!(text, msgid, "{lang:?} 缺译：{msgid}");
+                assert!(!text.trim().is_empty(), "{lang:?} 空译：{msgid}");
+            }
+        }
+    }
+
+    /// 被拒提示必须当场给出具体原因，而不是「详见日志」。
+    #[test]
+    fn freeze_failure_carries_the_concrete_reason() {
+        let reason = "轨道已被冻结：不允许改动内容（TrackFrozen）";
+        let zh = crate::i18n::trf_in(Language::ZhCn, "冻结失败：{}", &[reason.to_owned()]);
+        assert!(zh.contains(reason), "中文提示必须含原因：{zh}");
+        let en = crate::i18n::trf_in(Language::EnUs, "冻结失败：{}", &[reason.to_owned()]);
+        assert!(en.starts_with("Freeze failed: "), "英文提示前缀：{en}");
+        assert!(en.contains(reason), "英文提示必须含原因：{en}");
+        let ru = crate::i18n::trf_in(Language::RuRu, "解冻失败：{}", &[reason.to_owned()]);
+        assert!(ru.contains(reason), "俄文提示必须含原因：{ru}");
+    }
+
+    /// Aether 冻结判定三路：无目标 / 已冻结 / 未冻结各走各的响亮处置，
+    /// 已冻结绝不落到提交等值 op 冒充新冻结（审计 549 R3）。
+    #[test]
+    fn freeze_bounce_decision_covers_no_track_already_frozen_and_proceed() {
+        assert_eq!(freeze_bounce_decision(None), FreezeBounceDecision::NoTrack);
+        assert_eq!(
+            freeze_bounce_decision(Some(true)),
+            FreezeBounceDecision::AlreadyFrozen
+        );
+        assert_eq!(
+            freeze_bounce_decision(Some(false)),
+            FreezeBounceDecision::Proceed
+        );
+    }
+
+    /// 重复冻结不静默：八语都有一条明确说明。
+    #[test]
+    fn repeat_freeze_notice_is_explicit() {
+        let zh = crate::i18n::tr_in(Language::ZhCn, "该轨已经是冻结状态：不重复烘焙，也不改工程");
+        assert!(zh.contains("已经是冻结状态"));
+        for lang in LANGS {
+            let text = crate::i18n::tr_in(lang, "该轨已经是冻结状态：不重复烘焙，也不改工程");
+            assert!(
+                text.chars().count() > 8,
+                "{lang:?} 的重复冻结提示过短：{text}"
+            );
+        }
+    }
+
+    /// 烘焙跳过提示必须点名轨道并带原因（两个占位都替换）。
+    #[test]
+    fn bake_skip_notice_names_track_and_reason() {
+        let text = crate::i18n::trf_in(
+            Language::ZhCn,
+            "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}",
+            &["Drums".to_owned(), "NoAudibleContent".to_owned()],
+        );
+        assert!(text.contains("Drums"), "必须点名轨道：{text}");
+        assert!(text.contains("NoAudibleContent"), "必须带原因：{text}");
+        assert!(!text.contains("{}"), "占位必须全部替换：{text}");
+    }
+
+    /// 轨道标签：轨名优先，空名回退 ULID（避免提示里出现空白引号）。
+    #[test]
+    fn track_label_falls_back_to_ulid() {
+        let mut project = yeban_model::samples::demo_project();
+        let track_id = project
+            .tracks
+            .keys()
+            .copied()
+            .find(|id| *id != project.master_bus_track_id)
+            .expect("演示工程至少一条非 master 轨");
+        if let Some(track) = project.tracks.get_mut(&track_id) {
+            track.name = "   ".to_owned();
+        }
+        assert_eq!(
+            freeze_track_label(&project, track_id),
+            track_id.to_canonical_string()
+        );
+        if let Some(track) = project.tracks.get_mut(&track_id) {
+            track.name = "Drums".to_owned();
+        }
+        assert_eq!(freeze_track_label(&project, track_id), "Drums");
+    }
+
+    /// T-FIX-2017402 I2：走带栏调式只认 key: 身份 token；教会调式文本与
+    /// 未知文本响亮拒绝（None），不得折叠或静默落 C 大调。
+    #[test]
+    fn transport_key_signature_accepts_only_key_tokens() {
+        assert_eq!(resolve_transport_key_signature("key:none"), Some(None));
+        assert_eq!(
+            resolve_transport_key_signature("key:2:0"),
+            Some(Some(yeban_model::KeySignature {
+                sharps_flats: 2,
+                is_minor: false,
+            }))
+        );
+        assert_eq!(
+            resolve_transport_key_signature("key:-3:1"),
+            Some(Some(yeban_model::KeySignature {
+                sharps_flats: -3,
+                is_minor: true,
+            }))
+        );
+        for text in ["D dorian", "C major", "A minor", "nonsense", "", "key:9:0"] {
+            assert_eq!(
+                resolve_transport_key_signature(text),
+                None,
+                "非 key: token 必须响亮拒绝：{text:?}"
+            );
+        }
+    }
 }

@@ -23,16 +23,16 @@ UI의 여러 곳에 「SFZ」 또는 「샘플 라이브러리」가 보이지�
 \hline
 진입점 & 실제 동작 & 현재 트랙에 바인딩되는가? \\
 \hline
-디바이스 랙 「+ Load SFZ」 / 좌측 라이브러리 샘플 항목 & 악기 관리자를 열고 항목을 선택해 현재 트랙에 로드 & 예, 트랙 샘플러에 기록 \\
-상단 모듈 바 「Load SFZ」 & 내보내기/미리듣기용 SFZ를 선택하고 리전 수와 프로브 판독값을 보고 & 아니요, 트랙 바인딩은 변경하지 않음 \\
-파일 메뉴 「Load SFZ sound library...」 & 상단 바와 동일한 모듈 동작 & 아니요, 현재 구현은 트랙 바인딩을 기록하지 않음 \\
+디바이스 랙 빈 상태 「+ Load SFZ」 & 상단 바와 같은 우회 동작: 기본 SFZ를 미리듣기/내보내기용 메모리 슬롯에 로드하고 리전 수와 프로브 판독값을 보고합니다. 기본 파일이 없으면 음원 관리를 엽니다 & 아니요, 현재 트랙에 바인딩하지 않음 \\
+왼쪽 브라우저 항목 클릭 & 항목 이름을 먼저 왼쪽 검색 상자에 쓰고, 다음에 이름 키워드로 추측합니다: eq/均衡 $\to$ EQ, reverb/verb/混响 $\to$ 리버브, delay/延迟 $\to$ 딜레이, bass/808 $\to$ 베이스 신스, synth/wavetable/granulator $\to$ 신스, .sfz로 끝나는 이름 $\to$ 그 경로를 샘플러로 바인딩. 키워드가 맞지 않으면 조용히 아무것도 하지 않습니다(검색 상자는 이미 덮어써짐) & 맞을 때만 현재 트랙에 쓰고, 틀리면 아무것도 쓰지 않음 \\
+상단 모듈 바 「Load SFZ」 / 파일 메뉴 「Load SFZ sound library...」 & 같은 모듈 우회 동작: SFZ 하나를 내보내기/미리듣기 음원으로 메모리 슬롯에 넣고 리전 수와 프로브 판독값을 보고합니다. 기본 파일이 없으면 음원 관리를 엽니다 & 아니요, 트랙 바인딩은 변경하지 않음 \\
 \hline
 \end{tabular}
 \caption{세 가지 SFZ 진입점의 실제 동작 비교}
 \label{tab:sfz-entry}
 \end{table}
 
-트랙에 악기를 올리려면 디바이스 랙의 빈 상태 버튼이나 좌측 라이브러리의 샘플 항목을 사용하세요. 항목을 선택해 현재 트랙에 로드하면 프로젝트에 \texttt{SetTrackSampler}가 커밋됩니다. 상단의 「Load SFZ」는 「프로젝트 전체 미리듣기/내보내기에 이 음원을 임시 사용」하기 위한 우회 경로로, 다음 내보내기를 위해 메모리 슬롯에 악기를 보관할 뿐 현재 트랙 음원을 교체하지 않습니다. 기본 경로에 파일이 없으면 난해한 오류를 띄우는 대신 악기 관리자를 엽니다.
+음색을 트랙에 명시적으로 바인딩하려면 음원 관리의 설치됨/다운로드 가능 행의 “현재 트랙에 사용”이나 믹서 채널 스트립의 SFZ 경로 칸 SET를 사용하세요. 프로젝트에 \texttt{SetTrackSampler}가 커밋됩니다. 디바이스 랙 빈 상태의 “+ Load SFZ”와 상단의 “Load SFZ”는 같은 우회로, 다음 미리듣기/내보내기를 위해 악기를 메모리 슬롯에 보관할 뿐 현재 트랙 음원을 교체하지 않습니다. 왼쪽 브라우저 클릭도 “선택하면 로드”가 아닙니다. 먼저 항목 이름을 검색 상자에 쓰고 다음에 이름 키워드로 무엇을 설치할지 추측하며, 틀리면 조용히 아무것도 하지 않습니다. 기본 경로에 파일이 없으면 우회는 난해한 오류를 띄우는 대신 음원 관리를 엽니다.
 
 \section{건반 범위, 루트 키, 벨로시티 레이어}
 
@@ -68,6 +68,8 @@ UI의 여러 곳에 「SFZ」 또는 「샘플 라이브러리」가 보이지�
 
 벨로시티 반응은 \texttt{amp\_veltrack}(기본값 100\%, 범위 $-100$–$100$)과 선택적인 \texttt{amp\_velcurve\_N} 포인트 테이블에서 나오며, 건반별 음량은 \texttt{amp\_keytrack}(기본값 0 dB/key, 범위 $-96$–$12$)에서 나옵니다. 대부분의 라이브러리는 둘 다 바꿀 필요가 없으며, 특정 벨로시티 레이어 전체가 너무 크거나 작다면 먼저 라이브러리를 점검한 뒤 Yeban 쪽 조정을 검토하세요.
 
+\paragraph{\texttt{amp\_veltrack} / \texttt{amp\_velcurve\_N} 법칙} 명시적 커브가 없으면 게인 $=(v/127)^{2\times\texttt{amp\_veltrack}/100}$입니다. 기본값 100은 제곱 응답을, 0은 음량을 벨로시티와 무관하게(게인 1, 단 벨로시티 0은 무음 유지), 음수는 응답을 뒤집습니다. $-100$--$100$ 밖은 로드 오류입니다. \texttt{amp\_velcurve\_N} 점($N$ = 0--127, 값 0--1, 범위 밖 점은 로드 오류)은 선형 보간되고 빠진 끝점은 $(0,0)$과 $(127,1)$로 채워지며 점은 global, master, group, region 범위에 둘 수 있고 같은 번호에서는 안쪽 범위가 이깁니다. 커브 점이 하나라도 있으면 커브가 \texttt{amp\_veltrack}를 완전히 대체합니다. 둘을 곱하지 않습니다.
+
 \subsection{매핑 기본값, 라운드로빈, 크로스페이드와 키스위치}
 
 \begin{itemize}
@@ -81,6 +83,8 @@ UI의 여러 곳에 「SFZ」 또는 「샘플 라이브러리」가 보이지�
 \subsection{트리거 및 루프 모드}
 \label{sec:sfz-trigger-loop}
 \texttt{trigger}는 어떤 MIDI 이벤트가 리전을 시작하는지 정한다. \texttt{release\_key}도 노트 오프에서 시작하지만 페달을 무시한다. \texttt{loop\_mode}는 샘플의 지속 방식을 정한다. \texttt{no\_loop}(기본)는 끝 또는 노트 오프까지 재생하고, \texttt{one\_shot}은 끝까지 재생하며 노트 오프를 무시한다. \texttt{loop\_continuous}는 릴리스 단계까지 루프하고, \texttt{loop\_sustain}은 노트나 페달을 누르고 있는 동안만 루프한다. 고급 모드는 SFZ에 직접 쓰고 GUI 설정을 기대하지 않는다.
+
+루프 지점의 의미: \texttt{loop\_start}와 \texttt{loop\_end}는 원본 샘플 안의 샘플 지점(프레임)이며 둘 다 기본값은 0이고, 창은 반열린 구간 $[\texttt{loop\_start}, \texttt{loop\_end})$이다(시작 포함, 끝 제외). 루프하는 것은 \texttt{loop\_continuous}와 \texttt{loop\_sustain}뿐이다. \texttt{loop\_end}가 0이면 샘플 파일에 내장된 루프 지점이 있을 경우 그것을 쓰고, 없으면 창은 \texttt{loop\_start}부터 실제 재생 구간의 끝까지 이어진다. 따라서 \texttt{loop\_mode}=\texttt{loop\_continuous}만 쓰면 구간 전체가 루프하며, ``루프 없음''이라는 뜻이 아니다. 명시한 \texttt{loop\_end}가 \texttt{loop\_start} 이하이면 창이 되지 않아 루프하지 않고, \texttt{loop\_end}가 구간을 넘으면 구간 끝으로 제한된다. \texttt{loop\_count}(기본값 0)는 창 안에서 되감기는 횟수의 상한으로, 0은 무제한이고 양수이면 최대 그 횟수까지 되감긴 뒤 창 끝을 지나 계속 재생한다. \texttt{loop\_crossfade}(기본값 0, 초 단위)는 그 길이만큼 루프 이음매를 크로스페이드하며 길이는 창 길이 이내로 제한되고, 0이면 딱딱하게 끊긴다. 두 opcode 모두 해석만 되는 것이 아니라 재생 중에 실제로 적용된다. 덮어쓰기 규칙: \texttt{trigger=release} 또는 \texttt{trigger=release\_key}인 리전과 \texttt{count}가 0보다 큰 리전은 \texttt{loop\_mode}에 무엇이 적혀 있든 유효 모드가 \texttt{one\_shot}로 강제되므로 루프하지 않는다.
 
 \subsection{MPC: 샘플링은 사운드 팩이 아니다}
 
@@ -146,7 +150,7 @@ Yeban은 확장자별로 샘플을 분기합니다. \texttt{.wav}/\texttt{.wave}
 
 \section{샘플 라이브러리 관리}
 
-Yeban은 프로젝트 디렉터리 외부에 단일 샘플 라이브러리 루트를 관리합니다. 라이브러리가 설치되어 있지 않을 때 디바이스 랙의 샘플 라이브러리 버튼은 「Download sample library」로 표시되며, 설치가 끝나면 같은 버튼이 「Verify sample library」로 바뀝니다. 다운로드는 사용자가 클릭할 때만 시작되며 백그라운드에서 몰래 실행되지 않습니다.
+Yeban은 프로젝트 디렉터리 외부에 단일 샘플 라이브러리 루트를 관리합니다. 디바이스 랙의 샘플 라이브러리 버튼은 설치 가능한 악기 목록이 비어 있는 동안에만 나타납니다. 미설치일 때는 “샘플 라이브러리 다운로드”, 설치 도장은 있으나 목록이 아직 비어 있으면 “샘플 라이브러리 검증”으로 표시되며(클릭하면 다운로드와 바이트 단위 검증을 다시 실행), 목록이 비어 있지 않은 정상 설치 상태에서는 버튼 자체가 숨겨지고 팩 단위 검증과 재설치는 음원 관리에서 합니다. 디바이스 스택 페이지의 같은 이름 버튼에는 이 표시 조건이 없어 상시 표시되며, 라벨은 역시 설치 상태에 따라 바뀝니다. 다운로드는 사용자가 클릭할 때만 시작되며 백그라운드에서 몰래 실행되지 않습니다.
 
 패키지는 설치 전 SHA-256과 파일 크기로 검증되며, 검증에 실패하면 아무것도 쓰지 않고 반쯤 설치된 디렉터리도 남기지 않습니다. 라이브러리를 삭제할 때는 아직 그 라이브러리에 바인딩된 트랙 목록을 보여 주고 음원을 잃게 된다고 경고합니다. 삭제는 「캐시 정리」가 아니라 명시적 작업입니다. 라이브러리 내부 경로는 루트 기준 상대 경로(\texttt{assets/samples/...})로 저장되므로, 루트 위치만 유지되면 컴퓨터를 옮겨도 깨지지 않습니다. 라이브러리 외부의 절대 경로는 이관되지 않으므로 다른 환경에서 깨질 수 있습니다.
 
@@ -158,7 +162,7 @@ Yeban은 프로젝트 디렉터리 외부에 단일 샘플 라이브러리 루�
 
 \paragraph{누락 음원 구난 패널} 연 프로젝트에 결손이 있으면 구난 패널이 자동으로 열립니다. “무시하고 다시 알리지 않음”은 프로젝트 단위로 저장되어 같은 프로젝트에서는 자동으로 열리지 않습니다. 패널의 여섯 입구는 원음원 다운로드 / 같은 종류 후보로 교체 / 로컬 SFZ 선택 / 스캔 재시도 / 사유 복사 / 음원 관리로 이동입니다. 같은 종류 후보는 트랙 이름과 경로 키워드로 Kind를 추측해 제시하므로 잘못 추측하면 엉뚱한 음원으로 바뀝니다. 교체 전에 후보 이름을 확인하십시오.
 
-\paragraph{다운로드 용량과 설치 판정} 미설치 시 안내는 “샘플 라이브러리 미설치, 클릭하여 다운로드(9.4 GiB)”에 해당하는 중국어 원문 «采样库未安装，点此下载（9.4 GiB）»를 그대로 씁니다. 설치됨 판정은 설치 도장 \texttt{.yeban-samples-installed.json}이 있거나 매니페스트 필터 결과가 비어 있지 않은 경우입니다. 장치 랙의 같은 자리는 미설치일 때 “샘플 라이브러리 다운로드”, 설치 후 “샘플 라이브러리 검증”으로 바뀌며 두 동작이 같은 자리에서 교대하고 동시에 나오지 않습니다. 실행 중 매니페스트 교체도 재시작이 필요합니다.
+\paragraph{다운로드 용량과 설치 판정} 미설치 시 안내는 “샘플 라이브러리 미설치, 클릭하여 다운로드(9.4 GiB)”에 해당하는 중국어 원문 «采样库未安装，点此下载（9.4 GiB）»를 그대로 씁니다. 설치됨 판정은 설치 도장 \texttt{.yeban-samples-installed.json}이 있거나 매니페스트 필터 결과가 비어 있지 않은 경우입니다. 그 랙 버튼은 설치 가능한 악기 목록이 비어 있는 동안에만 나타납니다(미설치일 때 “샘플 라이브러리 다운로드”, 도장은 있으나 목록이 아직 비어 있으면 “샘플 라이브러리 검증”). 목록이 비어 있지 않으면 버튼 자체가 숨겨지고 검증과 재설치는 음원 관리에서 합니다. 디바이스 스택 페이지의 같은 이름 버튼은 상시 표시되며 라벨은 역시 설치 상태에 따라 바뀝니다. 실행 중 매니페스트 교체도 재시작이 필요합니다.
 
 \screenshot{sfz-load-report}{로드 리포트가 펼쳐져 있으며 리전 수, 샘플 출처, 프로브의 프레임 수와 에너지가 표시되고, 실패 시 missing 또는 include 목록이 나타난다.}
 
@@ -212,7 +216,7 @@ baseKey=... droppedLeadingFrames=...}.
 \subsection{샘플 배치 편집(CLI)}
 \label{sec:sfz-batch-sample-edit}
 
-샘플링에는 창을 열지 않는 배치 출구도 있다. \texttt{yeban-app --edit-samples <input>}와 \texttt{--sample-edit-out <dir>}를 함께 쓰는 방식이다. 입력은 샘플 디렉터리(\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}를 재귀적으로 수집)이거나 \texttt{.sfz} 파일 하나다(목표 음높이는 각 region의 \texttt{sample}과 \texttt{pitch\_keycenter}에서 정해진다). 각 샘플은 기본 주파수를 측정해 $\pm 0.5$ cent로 보정하고, $2.2$ kHz 위 성분으로 mf와 f 가짜 벨로시티 레이어를 합성한 뒤 목표 RMS로 정규화한다. 기본값은 $-18$ dBFS이며 \texttt{--sample-edit-rms}로 바꾼다(범위 $-60$~$0$). 레이어 선택은 \texttt{--sample-edit-layers}(\texttt{none}/\texttt{mf}/\texttt{f}/\texttt{mf,f}, 기본 \texttt{mf,f})다. 결과는 \texttt{--sample-edit-out} 디렉터리에 \texttt{<stem>\_tuned.wav}, \texttt{<stem>\_mf.wav}, \texttt{<stem>\_f.wav}로, 입력이 \texttt{.sfz}이면 \texttt{<stem>\_edited.sfz}도 함께 놓인다. \texttt{--sample-edit-out}은 필수이며 빠뜨리면 사용법 오류다. 측정만 하고 오디오를 쓰지 않으려면 \texttt{--sample-edit-report-only}, 음높이 보정을 건너뛰려면 \texttt{--sample-edit-no-tune}을 붙인다. 기본 주파수를 찾지 못하거나 한 옥타브를 넘게 벗어난 샘플은 배치를 중단하지 않고 건너뛰어 보고서에 적는다.
+샘플링에는 창을 열지 않는 배치 출구도 있다. \texttt{yeban-app --edit-samples <input>}와 \texttt{--sample-edit-out <dir>}를 함께 쓰는 방식이다. 입력은 샘플 디렉터리(\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}를 재귀적으로 수집)이거나 \texttt{.sfz} 파일 하나다(목표 음높이는 각 region의 \texttt{sample}과 \texttt{pitch\_keycenter}에서 정해진다). 각 샘플은 기본 주파수를 측정해 $\pm 0.5$ cent로 보정하고, $2.2$ kHz 위 성분으로 mf와 f 가짜 벨로시티 레이어를 합성한 뒤 목표 RMS로 정규화한다. 기본값은 $-18$ dBFS이며 \texttt{--sample-edit-rms}로 바꾼다(범위 $-60$~$0$). 레이어 선택은 \texttt{--sample-edit-layers}(\texttt{none}/\texttt{mf}/\texttt{f}/\texttt{mf,f}, 기본 \texttt{mf,f})다. 결과는 \texttt{--sample-edit-out} 디렉터리에 \texttt{<stem>\_tuned.wav}, \texttt{<stem>\_mf.wav}, \texttt{<stem>\_f.wav}로, 입력이 \texttt{.sfz}이면 \texttt{<stem>\_edited.sfz}도 함께 놓인다. \texttt{--sample-edit-out}은 필수이며 빠뜨리면 사용법 오류다. 측정만 하고 오디오를 쓰지 않으려면 \texttt{--sample-edit-report-only}, 음높이 보정을 건너뛰려면 \texttt{--sample-edit-no-tune}을 붙인다. 기본 주파수를 찾지 못하거나 한 옥타브를 넘게 벗어난 샘플은 배치를 중단하지 않고 건너뛰어 보고서에 적는다. 다시 쓴 \texttt{<stem>\_edited.sfz}는 루프 리전의 \texttt{loop\_mode}, \texttt{loop\_start}, \texttt{loop\_end}는 남기지만 \texttt{loop\_count}와 \texttt{loop\_crossfade}는 버린다는 점에 유의하라. 원본이 이 둘에 의존했다면 손으로 다시 넣어야 한다.
 
 \section{문제 해결}
 
@@ -222,7 +226,7 @@ baseKey=... droppedLeadingFrames=...}.
   \item \textbf{전체가 한 옥타브 낮거나 높음}: \texttt{pitch\_keycenter}와 라이브러리의 옥타브 표기 방식을 확인하세요. 먼저 해당 트랙의 옥타브 오버라이드(자동／$-2$／$-1$／$0$／$+1$／$+2$ 6단)로 귀로 맞추세요. 실행 취소가 가능하고 라이브러리에 다시 쓰지 않으며, 로드 리포트의 경고는 참고용입니다.
   \item \textbf{벨로시티 반응이 어색함}: \texttt{amp\_veltrack}과 \texttt{amp\_velcurve\_N}을 확인하세요. 모든 라이브러리가 0–127을 선형으로 매핑하지는 않습니다.
   \item \textbf{컴퓨터를 바꾼 뒤 무음이 됨}: 라이브러리 루트 경로가 바뀌었는지, 프로젝트가 상대 경로를 저장하는지 아니면 라이브러리 외부의 절대 경로를 저장하는지 확인하세요.
-  \item \textbf{라이브러리를 설치했는데 목록이 비어 있음}: 「Verify sample library」를 클릭해 루트가 쓰기 가능하고 패키지가 완전한지 확인하세요. 빈 목록을 「악기 없음」으로 오해하지 마세요.
+  \item \textbf{라이브러리를 설치했는데 목록이 비어 있음}: 「Verify sample library」를 클릭할 수 있다고 기대하지 마세요. 목록이 비어 있지 않으면 그 랙 버튼은 숨겨져 있고, “검증”으로 나타나는 것은 설치 도장이 있는데도 목록이 비어 있을 때뿐입니다. 음원 관리를 열어 설치된 영역 스캔 결과와 다운로드 영역, 루트가 쓰기 가능하고 패키지가 완전한지 확인하고 필요하면 거기서 재설치하세요. 빈 목록을 「악기 없음」으로 오해하지 마세요.
   \item \textbf{키스위치 라이브러리가 한 주법만 울리거나 전혀 울리지 않음}: 실행 중 키스위치 전환이 아직 연결되지 않아 전환 키는 효과가 없고 \texttt{sw\_default} 주법만 울립니다. 릴리스 샘플(\texttt{trigger=release}/\texttt{release\_key})은 건반을 뗄 때 울리므로 누르는 동안의 무음은 정상입니다.
 \end{enumerate}
 
@@ -258,7 +262,7 @@ SFZ가 무엇이며, 무엇이 아닌가 & \texttt{sfz-what-it-is} \\
 
 \section{Yeban이 구현한 region opcode와 파일 수준 설정}
 
-이 표에는 Yeban 구현이 실제로 읽는 region opcode만 나열합니다(괄호 안은 별칭 표기). 사양에는 있지만 읽지 않는 opcode는 효과가 없습니다. 사양의 전체 의미는 sfzformat.com을 참고하세요. Yeban이 구현했는지는 이 표로 판단합니다.
+이 표에는 Yeban 구현이 실제로 읽는 region opcode만 나열합니다(괄호 안은 별칭 표기). 사양에는 있지만 읽지 않는 opcode는 효과가 없습니다. 사양의 전체 의미는 sfzformat.com을 참고하세요. Yeban이 구현했는지는 이 표로 판단합니다. 특히 \texttt{loop\_count}와 \texttt{loop\_crossfade}는 해석만 되는 것이 아니라 재생 중에 적용되며, 의미는 트리거와 루프 모드 절을 참조하라.
 
 \begin{table}[htbp]
 \centering
@@ -281,6 +285,14 @@ SFZ가 무엇이며, 무엇이 아닌가 & \texttt{sfz-what-it-is} \\
 
 파일 수준 \texttt{<control>} 섹션은 네 가지 설정을 지원합니다. \texttt{default\_path}는 샘플 상대 경로 해석의 기준, \texttt{octave\_offset}은 옥타브 단위 전체 이동($\pm 10$ 옥타브로 제한), \texttt{note\_offset}은 반음 단위 이동이며 적용된 region 수는 로드 영수증에 표시됩니다. \texttt{set\_ccN}은 악기 수준 CC 초기값입니다(예: \texttt{set\_cc7}).
 
+\subsection{스코프 계층, 샘플 구간과 게이트}
+
+헤더는 다섯 층입니다. \texttt{<control>}은 파일 수준 설정이며 그 \texttt{default\_path}는 상대 \texttt{sample} 경로 앞에 붙습니다(\texttt{sample}이 \texttt{/}로 시작하면 붙지 않음). \texttt{<global>}은 모든 region, \texttt{<master>}는 중간층, \texttt{<group>}은 그 그룹 안, \texttt{<region>}은 단일 재생 가능 region에 적용됩니다. 일반 opcode는 region, group, master, global 순으로 해결되며 안쪽이 이깁니다. 새 \texttt{<global>}은 master와 group을 지우고, 새 \texttt{<master>}는 group을 지웁니다. 레벨 게인은 자기 섹션에서만 읽습니다. \texttt{<global>}의 \texttt{global\_volume}, \texttt{<master>}의 \texttt{master\_volume}, \texttt{<group>}의 \texttt{group\_volume}이며 기본값은 모두 0 dB, 유효 범위는 $-144$--$6$ dB입니다(범위 밖은 로드 오류). 셋은 선형 승수로 바뀌어 서로와 region의 \texttt{volume}에 곱해집니다.
+
+샘플 구간: \texttt{offset}(기본값 0)은 시작 프레임, \texttt{end}는 끝점을 포함하는 마지막 프레임이며, 생략하면 파일 끝까지 재생하고, \texttt{end=-1}인 region은 무음이며, \texttt{end}가 \texttt{offset} 이하이면 구간이 되지 않습니다. \texttt{direction} 기본값은 \texttt{forward}이고, \texttt{reverse}는 구간 끝에서 시작점으로 거꾸로 재생합니다. \texttt{count}는 구간 전체 반복 횟수로, 생략하거나 0이면 반복하지 않고 양수이면 그 횟수만큼 구간을 재생합니다. 루프 네 값 \texttt{no\_loop}, \texttt{one\_shot}, \texttt{loop\_continuous}, \texttt{loop\_sustain}과 \texttt{loop\_start}, \texttt{loop\_end}, \texttt{loop\_count}, \texttt{loop\_crossfade}는 트리거와 루프 절에 있습니다. \texttt{loop\_end}가 0이면 샘플 파일에 내장된 \texttt{smpl} 루프 지점으로 폴백하고(없으면 구간 끝까지 늘어남), \texttt{trigger=release}, \texttt{trigger=release\_key}, 또는 양의 \texttt{count}인 region은 실효 \texttt{one\_shot}으로 강제되어 루프하지 않습니다.
+
+CC 게이트는 두 종류입니다. \texttt{loccN}/\texttt{hiccN}은 상태 게이트로, CC $N$의 현재 값이 닫힌 구간 안(기본 하한 0, 상한 127)에 있을 때만 region이 발음합니다. \texttt{on\_loccN}/\texttt{on\_hiccN}(별칭 \texttt{start\_loccN}/\texttt{start\_hiccN})은 트리거 게이트로, CC 값이 구간 밖에서 안으로 넘어갈 때 region을 발음합니다. 보이스가 끝나는 방식은 \texttt{off\_mode}가 정합니다. \texttt{fast}(기본값)는 즉시 끊고, \texttt{normal}은 릴리스 단계에 들어가 엔벨로프로 끝나며, \texttt{time}은 \texttt{off\_time}초(기본값 0.006) 동안 페이드아웃합니다. 페이드 곡선 \texttt{off\_curve}는 $-2$, $-1$, $0$, $1$, $2$, $10$만 허용하고(기본값 10), \texttt{off\_shape}는 그 계수입니다(기본값 $-10.3616$). \texttt{note\_selfmask} 기본값은 \texttt{on}으로, 같은 음높이 보이스가 한계를 넘으면 새 음 이하의 벨로시티인 옛 보이스만 종료할 수 있습니다. \texttt{off}이면 어떤 옛 보이스도 종료할 수 있습니다. 필터 벨로시티 추적 \texttt{fil\_veltrack}와 두 번째 단계 \texttt{fil2\_veltrack}는 기본값 0센트, 유효 범위 $-9600$--$9600$센트입니다. 벤드 범위 \texttt{bend\_up}, \texttt{bend\_down}은 기본값 $+200$, $-200$센트, 유효 범위 $\pm 9600$센트입니다. \texttt{delay}는 시작 지연(초, 기본값 0, 유효 범위 0--100)이고, \texttt{rt\_decay}는 릴리스 샘플의 유지 시간에 따른 감쇠(dB/초, 기본값 0, 유효 범위 0--200)로, 오래 누를수록 릴리스가 작아집니다. \texttt{sample}에는 내장 파형 의사 샘플 \texttt{*sine}, \texttt{*saw}, \texttt{*square}, \texttt{*triangle}(별칭 \texttt{*tri}), \texttt{*noise}도 쓸 수 있어 파일을 읽지 않고 합성합니다. 파일 매크로 \texttt{\#define \$NAME value}는 이후 \texttt{\$NAME}으로 참조할 수 있고, 정의되지 않은 변수는 경고와 함께 그대로 남습니다. 채널 제한 \texttt{lochan}/\texttt{hichan}(기본값 1/16)은 현재 채널 1만 봅니다. 엔진 조회는 항상 채널 1이므로 채널 1을 포함하지 않은 region은 오류 없이 무음이 됩니다.
+
 \section*{더 읽을거리}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://sfzformat.com/opcodes/} — SFZ 오프코드 레퍼런스: region, sample, pitch, velocity 등 각 필드의 실제 의미를 항목별로 확인할 수 있다.
@@ -288,3 +300,5 @@ SFZ가 무엇이며, 무엇이 아닌가 & \texttt{sfz-what-it-is} \\
 \end{itemize}
 
 피치 벤드와 애프터터치 구현: 내장 신시사이저의 벤드는 ±2 반음(±200 센트) 선형 고정입니다. SFZ의 \texttt{bend\_up}/\texttt{bend\_down}은 기본 +200/−200 센트, 값 범위는 ±9600 센트입니다. MPE에서는 채널 0이 ±2 반음, 나머지 채널은 ±48 반음입니다. MPE가 아니면 14비트 휠을 7비트로 잘라내므로 미세 벤드에 계단이 생깁니다. 채널 프레셔는 MPE pressure로만 들어가 CC11 상태를 덮어쓰고, 폴리 애프터터치는 실시간에서 무시되며 가져오기에서도 버려집니다. \texttt{depthchanaft}/\texttt{depthpolyaft}는 파싱만 하고 소비하지 않습니다. 서스테인 임계값은 64 이상(반만 밟으면 동작하지 않음)이고 CC74는 MPE slide입니다.
+
+샘플러 모듈레이션 구현: \texttt{<curve>} 헤더는 \texttt{curve\_index}(0--254, 그중 0--6은 내장이라 덮어쓸 수 없음)와 \texttt{vNNN} 점 표(x 0--127)로 사용자 곡선을 정의하고, 모듈레이션 항목은 \texttt{\_curveccN}으로 곡선을 참조합니다(기본값 0, 0에서 1로 선형). 내장 곡선 중 식이 있는 것은 0--3뿐이며(선형, 양극, 반전, 양극 반전), 4--6을 참조하면 조용히 모듈레이션하지 않습니다. 구운 곡선은 명시 점이 최대 8개이며, 8개를 넘으면 곡선 전체가 무효가 됩니다. \texttt{\_curveccN}만 있고 대응하는 delta가 없는 항목은 조용히 버려집니다. \texttt{varNN} 변수의 대상은 셋뿐입니다(\texttt{cutoff}/\texttt{pitch}는 센트, \texttt{volume}은 dB). 소스는 \texttt{varNN\_mod}의 \texttt{add}(기본값)나 \texttt{mult}로 합성됩니다. 3밴드 EQ의 \texttt{eqN\_freq\_onccN}/\texttt{eqN\_bw\_onccN}/\texttt{eqN\_gain\_onccN}, 시작 지연의 \texttt{delay\_ccN}/\texttt{delay\_onccN}(CC 번호 최대 127, 넘으면 인식되지 않음), \texttt{<control>}의 \texttt{set\_ccN} 초기값(0--127)은 모두 연결되어 있습니다. 할당 가능한 \texttt{lfoN}은 여덟 파형(번호 0--7, 기본값 1 사인)과 \texttt{lfoN\_stepX} 레벨 표(백분율 -100--100)를 가지며 대상은 \texttt{pitch}/\texttt{cutoff}/\texttt{resonance}/\texttt{volume} 네 개뿐입니다. \texttt{ampeg\_vel2<param>}은 벨로시티 모듈레이션입니다(양 -100--100, 벨로시티/127로 축소해 더함). 리전당 모듈레이션 항목은 최대 21개이며 넘으면 큰 오류가 됩니다. 철자는 비대칭입니다: \texttt{ampeg\_<param>}은 \texttt{ccN}/\texttt{\_onccN}/\texttt{\_curveccN}만 받고 \texttt{\_ccN}은 받지 않지만, 다른 대상은 네 철자 모두 받습니다.

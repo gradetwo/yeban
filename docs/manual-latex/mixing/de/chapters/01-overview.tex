@@ -9,6 +9,8 @@ und Raum sollen jeweils ihren Platz haben. Dieses Kapitel beschreibt Yebans
 Signalweg, die Einstiegspunkte für das Abhören und eine praktische Reihenfolge
 für das Mischen. Einzelne Parameter und Effekte folgen in späteren Kapiteln.
 
+Zuerst die Grenze: Es gibt kein Surround- oder immersives Projektformat und keine Downmix-Matrix; Mono und Stereo sind die einzigen Ausgabe-Layouts.
+
 \section{Ziele des Mixings}
 
 Ein Mix muss drei Dinge gleichzeitig erfüllen:
@@ -109,8 +111,7 @@ In Yeban wird das Signal jeder Spur von ihrem Instrument oder ihren Clips erzeug
 \end{tikzpicture}
 \end{center}
 
-Die Mischpult-Konsole (X / F8) zeigt jede Spur als Kanalzug: Fader, Pan,
-Stumm/Solo und den Einstieg in die Gerätekette dieser Spur. Der linke Inspektor
+Die Mischpult-Konsole (X / F8) zeigt jede Spur als Kanalzug: Fader, Pan, Stumm/Solo (M/S), Trim, Pegelmesser und den SFZ-Sampler-Bereich (Pfad, Durchsuchen/Setzen/Löschen, Oktave sowie Tastenbereich/Verschiebung). Auf dem Kanalzug gibt es keinen Einstieg in die Gerätekette und keine Insert-Slots: Insert-Slots stehen im linken Inspektor, die Gerätekette im Geräte-Rack. Ordnerspuren haben eigene Stumm-/Solo-Schalter. Der linke Inspektor
 (I) zeigt die Details desselben Kanalzugs; es ist derselbe Zustand wie im
 Mischpult, sodass eine Änderung an einer Stelle auch an der anderen erscheint.
 Alle Spuren summieren sich schließlich im Master-Bus.
@@ -124,9 +125,11 @@ Abhörschalter DIM ($-20$ dB), MONO und SIDE ($S=L-R$). Diese Schalter ändern n
 die Abhöre; sie bewegen keinen Spur-Fader. Der Master-Fader bleibt weiterhin
 Projektzustand, und Änderungen daran werden gespeichert.
 
-Die Lautsprechermatrix wählt außerdem zwischen zwei Abhörbussen: A, das nahfeldstereo-Vollbereichspaar, dessen trim/mute-Zustand weiterhin gilt (trim skaliert beide Kanäle, mute schreibt Null) und dessen Stereopfad nur bei Verstärkung $1$ ohne Stummschaltung bitgenau unverändert bleibt; B, die Einzelmembran-Mono-Referenz, wendet zuerst die amplitudengleiche Summierung $m=(L+R)/2$ an, dann den B-Bus-Gain. B summiert vor DIM/MONO/SIDE, bleibt also immer links = rechts; der Wechsel zu B ändert nur die Abhöre und geht nie in die exportierte Datei.
+Die Lautsprechermatrix wählt außerdem zwischen zwei Abhörbussen: A, das nahfeldstereo-Vollbereichspaar, dessen trim/mute-Zustand weiterhin gilt (trim skaliert beide Kanäle, mute schreibt Null) und dessen Stereopfad nur bei Verstärkung $1$ ohne Stummschaltung bitgenau unverändert bleibt; B, die Einzelmembran-Mono-Referenz, wendet zuerst die amplitudengleiche Summierung $m=(L+R)/2$ an, dann den B-Bus-Gain. B summiert vor DIM/MONO/SIDE, bleibt also immer links = rechts; der Wechsel zu B ändert nur die Abhöre und geht nie in die exportierte Datei. Dieses A/B sind keine zwei physischen Lautsprecherpaare: Beide wenden Gain und Mute an Ort und Stelle auf denselben Stereopuffer an, und B faltet diesen Puffer nur gleichamplitudig zu einer Mono-Referenz (eine Referenzfaltung).
 
-Die Lautsprechermatrix wählt außerdem zwischen zwei Abhörbussen: A, das nahfeldstereo-Vollbereichspaar, behält seinen Stereopfad bitgenau unverändert; B, die Einzelmembran-Mono-Referenz, wendet zuerst die amplitudengleiche Summierung $m=(L+R)/2$ an, dann den B-Bus-Gain. B summiert vor DIM/MONO/SIDE, bleibt also immer links = rechts; der Wechsel zu B ändert nur die Abhöre und geht nie in die exportierte Datei. Dieses A/B sind keine zwei physischen Lautsprecherpaare: beide legen Verstarkung und Stummschaltung direkt auf denselben Stereopuffer, und B faltet diesen Puffer nur gleichamplitudig zu einer Monoreferenz (eine Referenzfaltung).
+Band-Solo (\texttt{Band-Solo}) ist ein 8-Band-Bandpass-Abhören mit Einstieg über die Songübersicht: Im Echtzeitpfad wirkt es vor der Abhörsektion und außerhalb des \texttt{monitor\_bypass}-Gatters, also auch dann, wenn das Offline-\texttt{render\_into} Bypass setzt; der Dateiexport läuft über den eigenen \texttt{export\_wav}-Pfad. Diese Grenze unterscheidet sich von der allgemeinen Regel, dass Abhörschalter nicht in den Export eingehen. Warnung: Bus B faltet zuerst auf $L=R$, danach ergibt SIDE $L-R=0$; B+SIDE ist Stille, B+MONO nur redundant. Die A/B-Bus-Gains und Bus-Mutes haben keinen Benutzereinstieg (weder UI noch MCP noch Einstellungen); das obige „dann mit dem B-Bus-Gain multiplizieren`` ist nicht einstellbar. DIM/MONO/SIDE und die A/B-Wahl werden nicht persistiert und starten bei A mit allen Schaltern aus; die Null-Taste im Control Room löscht die drei Schalter und löst das Zurücksetzen des Master-Faders aus, löscht A/B nicht und ändert den Master-Fader im Projektzustand. Nicht vorhanden: kein Cue-/Kopfhörermix, kein Talkback, kein Referenzpegel, keine einstellbare DIM-Menge und kein eigener Abhörlautstärke-Regler; Abhörlautstärke geht nur über Master-Fader oder DIM, und Abhörschalter sind per MCP gar nicht exponiert. Ausgangskanal-Zuordnung: Ein Monogerät erhält $(L+R)/2$, ein Mehrkanalgerät wird kanalweise geschrieben; Gerätewahl und Eingangsabhören stehen im entsprechenden Kapitel des Benutzerhandbuchs.
+
+Sind SIDE und MONO zugleich an, ist die Reihenfolge fest SIDE vor MONO (danach DIM): SIDE schreibt das Differenzsignal $L-R$ in beide Kanäle, MONO mittelt dann zwei gleiche Kanäle und lässt die Differenz unverändert; beide Ohren hören weiterhin das Differenzsignal, keine Stille. Das unterscheidet sich von Bus B oben, der zuerst faltet und mit SIDE Stille ergibt. Die Eingangsmonitor-Verstärkung ist fest $1.0$ ohne UI-Regler (siehe Kapitel 5 des Benutzerhandbuchs).
 
 \screenshot{mixer-console}{Die Mischpult-Konsole ist geöffnet, mindestens drei Kanalzüge sind sichtbar; Master-Fader und Meter sind zu sehen.}
 

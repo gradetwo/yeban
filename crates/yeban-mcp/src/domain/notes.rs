@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use yeban_model::clip_ops::{
     ChordStaggerParams, StaggerDirection, VelocityShapeParams, quantize_micro_timing,
-    quantize_tick, shape_velocities, stagger_micro_offsets,
+    quantize_tick_with_swing, shape_velocities, stagger_micro_offsets,
 };
 use yeban_model::music::{
     MICRO_TIMING_MAX_ABS, MIDI_CHANNEL_MAX, MIDI_PITCH_MAX, MIDI_VELOCITY_MAX,
@@ -696,8 +696,44 @@ pub const SET_AUTOMATION_LANE_FIELDS: [&str; 10] = [
     LANE_REMOVE_FIELD,
 ];
 
-/// `AutomationWriteMode` 的规范变体名（错误信息的 `allowed` 与判据共用）。
-pub const LANE_WRITE_MODES: [&str; 4] = ["Off", "Write", "Touch", "Latch"];
+/// 写模式规范名 ↔ 变体的**唯一**对照表（审计385 C-1 单源化）：清单、解析、回写名
+/// 都从这里派生，不再各写一份字面量。
+const LANE_WRITE_MODE_TABLE: [(&str, AutomationWriteMode); 4] = [
+    ("Off", AutomationWriteMode::Off),
+    ("Write", AutomationWriteMode::Write),
+    ("Touch", AutomationWriteMode::Touch),
+    ("Latch", AutomationWriteMode::Latch),
+];
+
+/// `AutomationWriteMode` 的规范变体名（错误信息的 `allowed` 与判据共用），由对照表派生。
+pub const LANE_WRITE_MODES: [&str; 4] = {
+    let mut names = [""; 4];
+    let mut index = 0;
+    while index < LANE_WRITE_MODE_TABLE.len() {
+        names[index] = LANE_WRITE_MODE_TABLE[index].0;
+        index += 1;
+    }
+    names
+};
+
+/// 规范名 → 写模式；未知/别名写法返回 `None`。
+#[must_use]
+pub(crate) fn parse_lane_write_mode(text: &str) -> Option<AutomationWriteMode> {
+    LANE_WRITE_MODE_TABLE
+        .iter()
+        .find(|(name, _)| *name == text)
+        .map(|(_, mode)| *mode)
+}
+
+/// 写模式 → 规范名（对照表覆盖全部变体，`unknown` 只是不可达兜底）。
+#[must_use]
+pub(crate) fn lane_write_mode_name(mode: AutomationWriteMode) -> &'static str {
+    LANE_WRITE_MODE_TABLE
+        .iter()
+        .find(|(_, candidate)| *candidate == mode)
+        .map(|(name, _)| *name)
+        .unwrap_or("unknown")
+}
 
 /// `ops[].kind` 的**自动化点取走**形态名（写 [`Op::RemoveAutomationPoint`]）。
 pub const REMOVE_AUTOMATION_POINT_KIND: &str = "removeAutomationPoint";
@@ -1195,11 +1231,16 @@ pub const QUANTIZE_CLIP_KIND: &str = "quantizeClip";
 pub const QUANTIZE_CLIP_GRID_FIELD: &str = "gridTicks";
 /// `quantizeClip` 的**强度**字段名（可选，千分比 0..=1000；缺省 = 1000 = 完全贴格）。
 pub const QUANTIZE_CLIP_STRENGTH_FIELD: &str = "strengthPermille";
+/// `quantizeClip` 的**摇摆**字段名（可选，千分比 0..=1000；缺省 = 0 = 直拍，
+/// 奇数格线后移 `gridTicks * swingPermille / 2000`，与 GUI 量化摇摆同口径；
+/// ⛔ 鼓机摇摆的 500 = 直拍）。
+pub const QUANTIZE_CLIP_SWING_FIELD: &str = "swingPermille";
 /// `quantizeClip` 允许出现的全部键。
-pub const QUANTIZE_CLIP_FIELDS: [&str; 3] = [
+pub const QUANTIZE_CLIP_FIELDS: [&str; 4] = [
     "kind",
     QUANTIZE_CLIP_GRID_FIELD,
     QUANTIZE_CLIP_STRENGTH_FIELD,
+    QUANTIZE_CLIP_SWING_FIELD,
 ];
 
 /// `ops[].kind` 的**整片段倒影**形态名（音高绕轴镜像：p → 2·axis − p；
@@ -1851,6 +1892,9 @@ pub enum NoteOp {
         grid_ticks: u64,
         /// 量化强度千分比 `0..=1000`（`1000` = 完全贴格）。
         strength_permille: u16,
+        /// 摇摆千分比 `0..=1000`（`0` = 直拍；奇数格线后移
+        /// `grid_ticks * swing_permille / 2000`）。
+        swing_permille: u16,
     },
     /// **整片段倒影**：每个音符的音高绕轴镜像（`p → 2·axis − p`）。
     InvertClip {
@@ -2828,9 +2872,22 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                     );
                 }
             };
+            let swing = match read_optional_u64(object, QUANTIZE_CLIP_SWING_FIELD)? {
+                None => 0u16,
+                Some(value) if value <= 1000 => u16::try_from(value).unwrap_or(0),
+                Some(value) => {
+                    return Err(
+                        fault_json!(out_of_range, format!("`{QUANTIZE_CLIP_SWING_FIELD}` 越界: {value} 不在 0..=1000"), "field": QUANTIZE_CLIP_SWING_FIELD,
+                            "value": value,
+                            "min": 0,
+                            "max": 1000,),
+                    );
+                }
+            };
             Ok(NoteOp::QuantizeClip {
                 grid_ticks,
                 strength_permille: strength,
+                swing_permille: swing,
             })
         }
         INVERT_CLIP_KIND => {
@@ -3322,11 +3379,11 @@ fn parse_one(item: &Value, index: usize) -> Result<NoteOp, Fault> {
                         ));
                     }
                     Some(Value::Null) => None,
-                    Some(value) => Some(read_non_empty_string(
+                    Some(value) => Some(read_hex_color(
                         SET_TRACK_COLOR_KIND,
                         value,
                         SET_TRACK_COLOR_COLOR_FIELD,
-                        "trackColorMustBeNonEmptyString",
+                        "trackColorMustBeHexColor",
                     )?),
                 },
             })
@@ -4865,11 +4922,11 @@ fn parse_section_patch(payload: &Map<String, Value>) -> Result<SectionPatch, Fau
     let color = match payload.get(SECTION_COLOR_FIELD) {
         None => None,
         Some(Value::Null) => Some(None),
-        Some(value) => Some(Some(read_non_empty_string(
+        Some(value) => Some(Some(read_hex_color(
             SECTION_PAYLOAD_FIELD,
             value,
             SECTION_COLOR_FIELD,
-            "sectionColorMustBeNonEmptyString",
+            "sectionColorMustBeHexColor",
         )?)),
     };
     Ok(SectionPatch {
@@ -4929,14 +4986,35 @@ fn parse_scene_patch(payload: &Map<String, Value>) -> Result<ScenePatch, Fault> 
     let color = match payload.get(SCENE_COLOR_FIELD) {
         None => None,
         Some(Value::Null) => Some(None),
-        Some(value) => Some(Some(read_non_empty_string(
+        Some(value) => Some(Some(read_hex_color(
             SCENE_PAYLOAD_FIELD,
             value,
             SCENE_COLOR_FIELD,
-            "sceneColorMustBeNonEmptyString",
+            "sceneColorMustBeHexColor",
         )?)),
     };
     Ok(ScenePatch { name, tempo, color })
+}
+
+/// 读一个**十六进制色标**键：非空字符串且须合显示侧同一解析口径
+/// （[`yeban_model::color::parse_hex_color`]，可选 `#` + 3/6 位十六进制），
+/// 非法值响亮拒绝——不得写入后再由显示侧静默回退。
+fn read_hex_color(
+    payload_field: &str,
+    value: &Value,
+    field: &str,
+    reason: &str,
+) -> Result<String, Fault> {
+    let text = read_non_empty_string(payload_field, value, field, reason)?;
+    if yeban_model::color::parse_hex_color(&text).is_none() {
+        return Err(fault_json!(invalid_param, format!(
+                "`{payload_field}.{field}` 不是合法色标: {text:?} \
+                 (合法写法: 可选 `#` + 3/6 位十六进制, 如 `#RGB` 或 `#RRGGBB`)"
+            ), "field": format!("{payload_field}.{field}"),
+                "reason": reason,
+                "received": text,));
+    }
+    Ok(text)
 }
 
 /// 读一个**必须是非空字符串**的文本键。
@@ -5377,9 +5455,9 @@ fn read_count_in_bars(object: &Map<String, Value>) -> Result<u8, Fault> {
 
 /// 解析 `setTransportConfig` 的载荷对象（三个字段**全部必填**）。
 ///
-/// 节拍器音量**不在**载荷里：`metronome_volume` 恒为占位值，
-/// 由 [`compile`] 从当前文档继承（见 `NoteOp::SetTransportConfig` 分支），
-/// 因此改开关 / 预备拍 / 量化不会打回用户调好的音量。
+/// 载荷只含开关 / 预备拍 / 量化三个字段；其余字段一律由 [`compile`]
+/// 从当前文档继承（见 `NoteOp::SetTransportConfig` 分支）：节拍器音量、
+/// punch 区间、cycle 区间与保存的播放头都不会因改这三个字段被静默清掉。
 fn parse_transport_config(object: &Map<String, Value>) -> Result<TransportConfig, Fault> {
     reject_transport_config_fields(object)?;
     Ok(TransportConfig {
@@ -5579,20 +5657,12 @@ fn read_optional_write_mode(
                 "reason": "writeModeMustBeString",
                 "allowed": LANE_WRITE_MODES,)
     })?;
-    let mode = match text {
-        "Off" => AutomationWriteMode::Off,
-        "Write" => AutomationWriteMode::Write,
-        "Touch" => AutomationWriteMode::Touch,
-        "Latch" => AutomationWriteMode::Latch,
-        other => {
-            return Err(
-                fault_json!(invalid_param, format!("未知写模式 `{other}`"), "field": format!("{SET_AUTOMATION_LANE_FIELD}.{LANE_WRITE_MODE_FIELD}"),
-                    "reason": "unknownWriteMode",
-                    "received": other,
-                    "allowed": LANE_WRITE_MODES,),
-            );
-        }
-    };
+    let mode = parse_lane_write_mode(text).ok_or_else(|| {
+        fault_json!(invalid_param, format!("未知写模式 `{text}`"), "field": format!("{SET_AUTOMATION_LANE_FIELD}.{LANE_WRITE_MODE_FIELD}"),
+                "reason": "unknownWriteMode",
+                "received": text,
+                "allowed": LANE_WRITE_MODES,)
+    })?;
     Ok(Some(mode))
 }
 
@@ -5613,10 +5683,7 @@ fn parse_lane_domain(value: &Value) -> Result<AutomationValueDomain, Fault> {
 /// 写模式的**规范名**（与 [`read_optional_write_mode`] 的词表同源）。
 #[must_use]
 pub fn write_mode_name(mode: AutomationWriteMode) -> String {
-    serde_json::to_value(mode)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_else(|| "unknown".to_owned())
+    lane_write_mode_name(mode).to_owned()
 }
 
 /// 读一个**有限**的 JSON 数字（`f64` → `f32`，与 `value` 的模型类型同宽）。
@@ -6111,10 +6178,16 @@ fn expand_clip_level_op(
         NoteOp::QuantizeClip {
             grid_ticks,
             strength_permille,
+            swing_permille,
         } => {
             let mut expanded = Vec::new();
             for (note_id, note) in notes.iter() {
-                let snapped = quantize_tick(note.start_tick, *grid_ticks, *strength_permille);
+                let snapped = quantize_tick_with_swing(
+                    note.start_tick,
+                    *grid_ticks,
+                    *strength_permille,
+                    *swing_permille,
+                );
                 if snapped != note.start_tick {
                     expanded.push(NoteOp::SetTiming {
                         note_id: *note_id,
@@ -7404,6 +7477,8 @@ fn compile_inner(
                     metronome_volume: project.transport.metronome_volume,
                     punch_in_tick: project.transport.punch_in_tick,
                     punch_out_tick: project.transport.punch_out_tick,
+                    cycle_start_tick: project.transport.cycle_start_tick,
+                    cycle_end_tick: project.transport.cycle_end_tick,
                     playhead_ticks: project.transport.playhead_ticks,
                     ..*new_config
                 },
@@ -7896,6 +7971,8 @@ fn compile_inner(
                     previous_index,
                     previous_routing_node,
                     previous_routing_edges,
+                    // T-FIX-2017657：子轨改挂祖父级，清单随载荷供撤销还原。
+                    previous_child_track_ids: project.child_track_ids(target),
                 }
             }
             NoteOp::InsertDevice {
@@ -9165,9 +9242,14 @@ mod transport_config_tests {
     }
 
     #[test]
-    fn compile_keeps_the_metronome_volume_of_the_document() {
+    fn compile_keeps_unmentioned_transport_fields_of_the_document() {
         let mut project = yeban_model::samples::default_project();
         project.transport.metronome_volume = 60;
+        project.transport.punch_in_tick = Some(960);
+        project.transport.punch_out_tick = Some(3840);
+        project.transport.cycle_start_tick = Some(1920);
+        project.transport.cycle_end_tick = Some(7680);
+        project.transport.playhead_ticks = Some(240);
         let track_id = project.master_bus_track_id;
         let ops = parse_ops(&payload(1)).expect("合法载荷");
         let compiled =
@@ -9180,5 +9262,163 @@ mod transport_config_tests {
             "改预备拍不得把用户调好的音量打回缺省"
         );
         assert_eq!(new_config.count_in_bars, 1);
+        assert_eq!(
+            new_config.punch_in_tick,
+            Some(960),
+            "改预备拍不得清掉 punch-in"
+        );
+        assert_eq!(
+            new_config.punch_out_tick,
+            Some(3840),
+            "改预备拍不得清掉 punch-out"
+        );
+        assert_eq!(
+            new_config.cycle_start_tick,
+            Some(1920),
+            "改预备拍不得清掉 cycle 起点"
+        );
+        assert_eq!(
+            new_config.cycle_end_tick,
+            Some(7680),
+            "改预备拍不得清掉 cycle 终点"
+        );
+        assert_eq!(
+            new_config.playhead_ticks,
+            Some(240),
+            "改预备拍不得清掉保存的播放头"
+        );
+    }
+}
+
+#[cfg(test)]
+mod hex_color_write_tests {
+    use super::*;
+
+    fn fault_text(fault: &Fault) -> String {
+        format!("{fault:?}")
+    }
+
+    #[test]
+    fn section_color_rejects_invalid_hex_loudly() {
+        for bad in ["red", "#12", "#gggggg"] {
+            let payload: Map<String, Value> =
+                serde_json::from_value(serde_json::json!({ "color": bad })).unwrap();
+            let fault = parse_section_patch(&payload).expect_err("非法段落色必须被拒");
+            assert!(
+                fault_text(&fault).contains("#RRGGBB"),
+                "错误信息须含合法写法: {fault:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn scene_color_rejects_invalid_hex_loudly() {
+        let payload: Map<String, Value> =
+            serde_json::from_value(serde_json::json!({ "color": "red" })).unwrap();
+        let fault = parse_scene_patch(&payload).expect_err("非法场景色必须被拒");
+        assert!(fault_text(&fault).contains("#RRGGBB"), "{fault:?}");
+    }
+
+    #[test]
+    fn section_and_scene_color_accept_legal_hex() {
+        for good in ["#abc", "abc", "#2C3A63", "2c3a63"] {
+            let payload: Map<String, Value> =
+                serde_json::from_value(serde_json::json!({ "color": good })).unwrap();
+            assert_eq!(
+                parse_section_patch(&payload).unwrap().color,
+                Some(Some(good.to_owned()))
+            );
+            assert_eq!(
+                parse_scene_patch(&payload).unwrap().color,
+                Some(Some(good.to_owned()))
+            );
+        }
+    }
+
+    #[test]
+    fn track_color_rejects_invalid_hex_loudly() {
+        let ops = serde_json::json!([{
+            "kind": "setTrackColor",
+            "trackId": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "color": "red",
+        }]);
+        let fault = parse_ops(&ops).expect_err("非法轨道色必须被拒");
+        assert!(fault_text(&fault).contains("#RRGGBB"), "{fault:?}");
+        let ops = serde_json::json!([{
+            "kind": "setTrackColor",
+            "trackId": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+            "color": "#2C3A63",
+        }]);
+        assert!(parse_ops(&ops).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod quantize_clip_swing_tests {
+    use super::{NoteOp, parse_ops};
+    use serde_json::json;
+
+    fn swing_of(value: serde_json::Value) -> Result<u16, String> {
+        let ops = parse_ops(&value).map_err(|fault| format!("{fault:?}"))?;
+        match &ops[0] {
+            NoteOp::QuantizeClip { swing_permille, .. } => Ok(*swing_permille),
+            other => Err(format!("unexpected op: {other:?}")),
+        }
+    }
+
+    #[test]
+    fn swing_defaults_to_straight() {
+        assert_eq!(
+            swing_of(json!([{"kind": "quantizeClip", "gridTicks": 240}])),
+            Ok(0)
+        );
+    }
+
+    #[test]
+    fn swing_explicit_value_parses() {
+        assert_eq!(
+            swing_of(json!([{"kind": "quantizeClip", "gridTicks": 240, "swingPermille": 1000}])),
+            Ok(1000)
+        );
+    }
+
+    #[test]
+    fn swing_out_of_range_rejected() {
+        assert!(
+            swing_of(json!([{"kind": "quantizeClip", "gridTicks": 240, "swingPermille": 1001}]))
+                .is_err()
+        );
+    }
+}
+
+#[cfg(test)]
+mod lane_write_mode_tests {
+    use super::{
+        AutomationWriteMode, LANE_WRITE_MODES, lane_write_mode_name, parse_lane_write_mode,
+        write_mode_name,
+    };
+
+    #[test]
+    fn canonical_names_parse_and_roundtrip() {
+        let expected = [
+            ("Off", AutomationWriteMode::Off),
+            ("Write", AutomationWriteMode::Write),
+            ("Touch", AutomationWriteMode::Touch),
+            ("Latch", AutomationWriteMode::Latch),
+        ];
+        assert_eq!(LANE_WRITE_MODES.len(), expected.len());
+        for (index, (name, mode)) in expected.iter().enumerate() {
+            assert_eq!(LANE_WRITE_MODES[index], *name);
+            assert_eq!(parse_lane_write_mode(name), Some(*mode));
+            assert_eq!(lane_write_mode_name(*mode), *name);
+            assert_eq!(write_mode_name(*mode), *name);
+        }
+    }
+
+    #[test]
+    fn unknown_or_alias_names_rejected() {
+        for text in ["", "off", "OFF", "write", "Read", " Off", "Off "] {
+            assert_eq!(parse_lane_write_mode(text), None, "{text:?}");
+        }
     }
 }

@@ -1,13 +1,13 @@
-//! 裁决 3658 F-01：删除仍有子轨的文件夹父轨必须**响亮拒绝**，且保存前要跑一次
-//! `validate()`（悬空 `folder_id` 的工程不得落盘）。
+//! 裁决 3658 F-01 原为删除仍有子轨的文件夹父轨**响亮拒绝**；T-FIX-2017657
+//! （审计 465 M-1）改语义为可删：子轨改挂祖父级（无祖父级升根）、同撤销步
+//! 还原。保存前跑 `validate()`（悬空 `folder_id` 的工程不得落盘）不变。
 //!
 //! 两条判据都从**公开 API** 走：`bridge::track_delete_*_on` 与 `save::save_archive_file`。
 
 use std::path::PathBuf;
 
 use yeban_app::bridge::{
-    TRACK_DELETE_HAS_CHILDREN_REASON, track_delete_availability_on, track_delete_ops_on,
-    track_delete_reason_on,
+    track_delete_availability_on, track_delete_ops_on, track_delete_reason_on,
 };
 use yeban_app::save::{SaveError, save_archive_file};
 use yeban_model::YebanProjectV1;
@@ -76,23 +76,39 @@ fn folder_track(project: &YebanProjectV1, name: &str) -> TrackV3 {
 }
 
 #[test]
-fn delete_folder_with_child_is_refused_with_hint() {
-    let project = project_with_folder_child();
+fn delete_folder_with_child_reparents_child_to_root_and_undo_restores() {
+    let mut project = project_with_folder_child();
     let folder = folder_track(&project, "Folder");
+    let child_id = folder_track(&project, "Child").id;
 
     assert_eq!(
         track_delete_reason_on(&project, Some(&folder)),
-        TRACK_DELETE_HAS_CHILDREN_REASON,
-        "有子轨的父轨必须给出逐字拒绝原因"
+        "",
+        "有子轨的父轨可删（子轨改挂），不再拒绝"
     );
     let (available, reason) = track_delete_availability_on(&project, Some(&folder));
-    assert!(!available, "界面上删除必须不可用");
-    assert_eq!(reason, TRACK_DELETE_HAS_CHILDREN_REASON);
+    assert!(available, "界面上删除必须可用");
+    assert_eq!(reason, "");
 
-    match track_delete_ops_on(&project, Some(&folder)) {
-        Err(reason) => assert_eq!(reason, TRACK_DELETE_HAS_CHILDREN_REASON),
-        Ok(ops) => panic!("有子轨时不得给出删除操作，却拿到 {ops:?}"),
-    }
+    let ops = track_delete_ops_on(&project, Some(&folder)).expect("给出删除操作");
+    assert_eq!(ops.len(), 1, "一次删除只发一条 RemoveTrack");
+    ops[0].apply(&mut project).expect("删除父轨");
+    assert!(!project.tracks.contains_key(&folder.id));
+    assert_eq!(
+        project.tracks.get(&child_id).expect("子轨在位").folder_id,
+        None,
+        "父轨无祖父级，子轨升为根轨，不得悬空"
+    );
+    project.validate().expect("删除后工程校验通过");
+
+    ops[0].apply_inverse(&mut project).expect("同撤销步还原");
+    assert!(project.tracks.contains_key(&folder.id), "父轨还原");
+    assert_eq!(
+        project.tracks.get(&child_id).expect("子轨在位").folder_id,
+        Some(folder.id),
+        "撤销把子轨挂回父轨"
+    );
+    project.validate().expect("撤销后工程校验通过");
 }
 
 #[test]

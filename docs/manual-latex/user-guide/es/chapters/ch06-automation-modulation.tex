@@ -14,7 +14,7 @@
 
 La automatización\index{automatización (automation)} deja que los parámetros cambien con el tiempo: dibuja una curva o
 escribe un solo punto durante la reproducción (Toque escribe un punto al soltar). Este capítulo cubre cómo mostrar los
-carriles, qué significan los cuatro modos del modelo y los dos estados de la interfaz, y el límite real de la
+carriles, qué significan los cuatro modos del modelo y los cuatro nombres cortos que la interfaz muestra para el modo real, y el límite real de la
 modulación\index{modulación (modulation)} en la compilación actual.
 
 \section{Curvas de automatización y modos de escritura}
@@ -36,7 +36,9 @@ La curva de un carril está hecha de vértices en orden cronológico. Los vérti
 cambiar su tiempo o su valor; elimina uno y la curva se vuelve a conectar a través
 del hueco. Las curvas se guardan con el proyecto ; en la exportación solo surten efecto los objetivos con aterrizaje de exportación. Durante la reproducción, solo un carril aplicado (lectura activada y objetivo conectado al motor en tiempo real) mueve su parámetro según la curva; un carril no aplicado se marca como «no aplicado (solo exportación)» y no mueve el parámetro durante la reproducción. Los carriles de MIDI CC, volumen y panorama cuentan como aplicados durante la reproducción y no se marcan como no aplicados; que un carril Macro cuente como no aplicado depende de la condición de cascada del apartado del panel de macros; con la lectura desactivada se muestra el aviso de lectura apagada y no la marca de no aplicado.
 
-Nombres escribibles: \texttt{Linear} / \texttt{Exponential} / \texttt{Logarithmic} / \texttt{SCurve} (distingue mayúsculas y minúsculas; los alias se rechazan). Las cuatro formas se curvan así: Lineal es una recta ($t$); Exponencial empieza lenta y termina rápida ($t^2$); Logarítmica empieza rápida y termina lenta ($t(2-t)$); la Curva en S entra y sale suavemente (smoothstep, $t^2(3-2t)$).
+Nombres escribibles: \texttt{Linear} / \texttt{Exponential} / \texttt{Logarithmic} / \texttt{SCurve} (distingue mayúsculas y minúsculas; los alias se rechazan). Las cuatro formas se curvan así: Lineal es una recta ($t$); Exponencial empieza lenta y termina rápida ($t^2$); Logarítmica empieza rápida y termina lenta ($t(2-t)$); la Curva en S entra y sale suavemente (smoothstep, $t^2(3-2t)$). La interfaz no muestra el nombre de curva del segmento actual; cuál es solo puede juzgarse por la forma del segmento.
+
+Cómo se evalúa un carril: los puntos se ordenan por tick sin importar el orden en que se añadieron. Antes del primer punto el carril mantiene el valor del primer punto, y después del último mantiene el del último; un carril vacío no tiene valor y no controla su parámetro. La forma de un segmento se guarda en su punto inicial, así que alternar la curva de un vértice remodela el segmento hacia el punto siguiente (el último punto no inicia ningún segmento). Si varios puntos comparten un tick, la evaluación usa de forma determinista el de mayor identidad de punto en ese tick, y los valores de los puntos deben ser finitos. Hay exactamente un carril por destino, y los seis tipos de destino son \texttt{TrackVolume}, \texttt{TrackPan}, \texttt{SendGain}, \texttt{DeviceParam}, \texttt{Macro} y \texttt{MidiCc}; sus dominios nominales son $-60$..$+12$\,dB (volumen y ganancia de envío), $-1$..$+1$ (panorama), $0$..$1$ (macro) y $0$..$127$ (CC MIDI), mientras que un parámetro de dispositivo no tiene dominio nominal y usa sus propias unidades (un dominio explícito del carril, cuando existe, sustituye al nominal). Un carril recién creado empieza con la lectura activada y el modo de escritura Apagado; cuando se retira su último punto y vuelve a esa forma implícita, el propio carril se elimina.
 
 Durante la reproducción, la etiqueta del valor actual del carril sigue al cabezal de reproducción y se actualiza tick a tick: la lectura es el valor de automatización en el tick del cabezal.
 
@@ -50,9 +52,9 @@ En un carril, la tecla modificadora decide la acción; alcanzar un vértice exis
 \hline
 Gesto & Acción \\
 \hline
-Clic en un vértice & Cambia el valor de ese vértice en su sitio (mismo tick, curva sin cambios) y escribe un recibo del cambio; hacer clic en un espacio vacío añade un vértice nuevo (lineal) \\
-Arrastrar un vértice & Cambia su tiempo y su valor en un solo paso, confirmado una sola vez al soltar; deshacer restaura el vértice original \\
-Shift+clic & Añade siempre un vértice nuevo, incluso cerca de un vértice existente — su valor queda intacto \\
+Clic en un vértice & Lo toma primero el gesto de arrastre: si el clic cae a 8 px en horizontal \emph{y} 8 px en vertical de un vértice, soltar sin moverse es un commit vacío y no escribe recibo; solo al alejarse más de 8 px en vertical cambia el valor de ese vértice en su sitio (mismo tick, curva sin cambios) y escribe un recibo de cambio; un clic en espacio vacío sin vértice cerca sigue añadiendo un vértice nuevo (línea recta) \\
+Arrastrar un vértice & Cambia su tiempo y su valor en un solo paso, confirmado una sola vez al soltar; deshacer restaura el vértice original; arrastrar fuera de la banda del carril descarta el gesto completo, sin ajustar a los extremos del dominio. \\
+Shift+clic & Solo añade un vértice nuevo cuando no se acierta ningún vértice existente; dentro de la banda de 8 px manda el gesto de arrastre, Shift se ignora, y ni cambia el valor ni se añade vértice \\
 Alt+clic & Elimina el vértice más cercano dentro de la tolerancia; si no hay ningún vértice cerca, aparece un aviso de rechazo («此处没有可删除的点», no hay punto eliminable aquí) y no se borra nada \\
 
 Alt+clic & Elimina el vértice más cercano dentro de la tolerancia; si no hay ningún vértice cerca, el rechazo se avisa en voz alta (aviso de que aquí no hay ningún punto que eliminar), no en silencio \\
@@ -73,19 +75,34 @@ avisan los fallos. La etiqueta de eje en la cabecera del carril es «unidad + ra
 no lleva sufijo, y los rangos adaptativo y degenerado llevan «adaptativo» y «degenerado», por ejemplo
 \texttt{dB [-60.0, 12.0]}.
 
-Pulsar y arrastrar en un espacio vacío no es un gesto de vértice: inicia una selección de clips por rectángulo (marquee).
+El símbolo de unidad de la etiqueta del eje solo tiene valor en decibelios; en los demás destinos es una cadena vacía, y eso es lo previsto, no un olvido. Destinos, símbolos de unidad y rangos intrínsecos se corresponden así:
+
+\begin{center}
+\begin{tabular}{lll}
+Destino & Símbolo & Rango intrínseco \\
+Volumen & \texttt{dB} & $-60$--$12$ \\
+Pan & (vacío) & $-1$--$1$ (bipolar) \\
+Macro & (vacío) & $0$--$1$ (normalizado) \\
+MIDI CC & (vacío) & $0$--$127$ (nativo) \\
+Parámetro de dispositivo & (vacío) & sin rango intrínseco \\
+\end{tabular}
+\end{center}
+
+La regla: un carril con dominio válido y \texttt{max > min} es un rango fijo; un dominio con \texttt{max <= min} se considera degenerado y se expande alrededor del valor original hasta una extensión finita y dibujable con semiancho $\max(|v|, 1) \times 1\,\%$; sin dominio, el carril se adapta a los valores extremos de sus puntos, y un carril vacío vuelve a un $[0,1]$ adaptativo.
+
+Al pulsar en un carril, los gestos se reparten con una prioridad fija: primero Alt (borrar punto), después el agarre de clip y después el agarre de vértice; solo cuando nada de eso acierta, arrastrar en un espacio vacío inicia una selección de clips por rectángulo (marquee): un arrastre que empieza sobre un clip agarra primero el clip, no inicia el rectángulo. Las combinaciones de modificadores siguen el mismo orden: Alt+Shift+clic sigue borrando un punto (gana Alt), Cmd/Ctrl+Shift+clic sigue cambiando la curva (Cmd/Ctrl gana a Shift), y arrastrar un vértice ya agarrado con Shift pulsado sigue arrastrando el punto. Arrastrar un vértice no tiene vista previa en vivo; se confirma una vez al soltar, y soltar fuera de la banda del carril rechaza todo el gesto y conserva el valor original en vez de limitarlo al borde del dominio. Cuando varios puntos comparten un tick, el desempate se bifurca: la evaluación de la curva toma el punto con el id mayor, mientras que editar el valor, borrar y cambiar la curva toman el id menor en empate de distancia. La GUI no tiene estado de «punto seleccionado»: la tecla Delete no borra puntos, y no hay cuadro de entrada numérica para valores de punto ni menú de clic derecho en los puntos del carril. El tooltip del carril solo dice Ctrl+clic para cambiar la curva; en macOS es en realidad Cmd (ambos lo activan), así que vale la notación Cmd/Ctrl de este capítulo.
+
+La TUI sí tiene punto seleccionado, al contrario que la GUI: en la vista de automatización, j/k mueven el punto seleccionado en la lista de puntos, a deja un punto en el cursor de compás con el valor efectivo actual, +/\- ajustan el valor del punto seleccionado en un paso (volumen 0.5\,dB, panorama 0.05) y Delete elimina el punto seleccionado; escribir un valor en el tick exacto del punto seleccionado rechaza los valores fuera del dominio efectivo del carril en vez de limitarlos.
 
 \subsection{Los cuatro modos de escritura}
 
-El modelo de Yeban define cuatro modos de escritura, pero la interfaz solo muestra dos estados y alterna entre Apagado y Toque. Escritura y Retención solo existen en el modelo y en proyectos antiguos; la interfaz no los ofrece y ambos se tratan como Toque al leerlos.
+El modelo define cuatro modos de escritura de automatización, pero los dos puntos de entrada no coinciden. El botón de modo del cabezal de la pista solo alterna Off $\to$ Touch, y desde Touch, Write o Latch siempre vuelve a Off: en la interfaz, Write y Latch mandan la pista directamente a Off en lugar de quedarse ahí. \texttt{setAutomationLane} de MCP sí puede fijar la pista en Write o Latch, y un Write/Latch leído de un proyecto antiguo se conserva tal cual; la insignia y el botón muestran el modo real con su nombre corto (Apagado/Toque/Escrit./Enclav.).
 
 \begin{description}
   \item[Apagado (Off)] El predeterminado. No se escribe nada durante la reproducción; los cambios manuales de parámetro no alteran la curva.
   \item[Toque (Touch)] Al soltar escribe un único punto (tick, valor) en la posición de la cabeza de lectura; exige un carril ya existente, un modo distinto de Apagado y reproducción en curso. Bueno para un único retoque correctivo.
-
-  \item[Escritura (Write)] El modelo define este modo, pero la interfaz solo alterna entre Apagado y Toque; un modo Escritura leído de un proyecto antiguo no tiene comportamiento real y se trata como Toque. Escritura y Retención comparten el mismo estado, pero no el mismo comportamiento: ambos están definidos en el modelo, ninguno lo ofrece la interfaz, y ambos se tratan como Toque al leerlos.
-  \item[Toque (Touch)] Al soltar escribe un único punto (tick, valor) en la posición de la cabeza de lectura; exige un carril ya existente, un modo distinto de Apagado y reproducción en curso. Bueno para un único retoque correctivo.
-  \item[Retención (Latch)] Retención y Escritura comparten el mismo estado, pero no el mismo comportamiento: ambos están definidos en el modelo, ninguno lo ofrece la interfaz, y ambos se tratan como Toque al leerlos. (En el modelo, ambos difieren: Escritura escribe cada vez que el parámetro cambia durante la reproducción, mientras que Retención sigue escribiendo hasta que se detiene explícitamente.)
+  \item[Escrit. (Write)] Por diseño escribe en cuanto el parámetro se mueve durante la reproducción; hoy no hay desvío: sigue la misma vía que Toque (un punto al soltar). Un clic en el botón devuelve la pista a Apagado; quedarse aquí es solo por MCP (\texttt{setAutomationLane}); la insignia y el botón muestran «Escrit.».
+  \item[Enclav. (Latch)] Por diseño sigue escribiendo hasta una parada explícita; hoy no hay desvío: sigue la misma vía que Toque (un punto al soltar). Un clic en el botón devuelve la pista a Apagado; quedarse aquí es solo por MCP (\texttt{setAutomationLane}); la insignia y el botón muestran «Enclav.».
 \end{description}
 
 \begin{table}[htbp]
@@ -98,41 +115,48 @@ Estado de la interfaz & Después de soltar \\
 \hline
 Apagado (Off) & No escribe \\
 Toque (Touch) & Escribe un punto al soltar \\
-
-Apagado & No escribe \\
-Escritura & Sin comportamiento real (se trata como Toque) \\
-Toque & Escribe un punto al soltar \\
-Retención & Sin comportamiento real (se trata como Toque) \\
+Escrit. (Write) & La insignia y el botón muestran «Escrit.»; un clic vuelve a Apagado; ajustable por MCP; sin desvío, como Toque un punto al soltar \\
+Enclav. (Latch) & La insignia y el botón muestran «Enclav.»; un clic vuelve a Apagado; ajustable por MCP; sin desvío, como Toque un punto al soltar \\
 \hline
 \end{tabular}
 \end{table}
+
+Fuera de \emph{Apagado} el fader ya no desplaza el carril: en reproducción, con el modo en \texttt{Touch}, \texttt{Write} o \texttt{Latch} (los dos últimos solo por MCP), el fader de volumen escribe un único punto \texttt{Touch} en el cabezal en vez de mover toda la curva --- se omite el desplazamiento del carril completo, y el valor estático del fader y la lectura de la curva discrepan brevemente hasta que el punto se escribe al soltar. Detenido, el fader sigue cambiando solo el valor estático y no escribe nada; solo los carriles armados con un modo de escritura emiten puntos y las pistas no armadas no se ven afectadas. El botón de modo de escritura del encabezado del carril es un botón con texto: su leyenda es la cadena localizada \texttt{Modo de escritura \{actual\}} más una indicación de pulsar para ciclar; una pulsación cicla como se describe arriba y empuja \texttt{Write}/\texttt{Latch} directamente de vuelta a \emph{Apagado}. Al ciclar se escribe un recibo cuyo texto origen es 自动化写入模式：\{\} → \{\}（\{\} · \{\}）, es decir modo anterior, modo nuevo, nombre de pista y destino --- los cuatro campos presentes ---, mientras que borrar un punto, cambiar la curva y arrastrar un vértice no escriben ningún recibo y solo un cambio de valor por clic correcto escribe un recibo de cambio.
+
+Write y Latch no existen «solo en el modelo»: \texttt{setAutomationLane} de MCP los fija directamente y los proyectos antiguos se leen sin cambios; lo que falta es el botón de la interfaz, que los empuja de vuelta a Off --- para quedarse en Write o Latch hay que ir por MCP.
 
 En el modelo, Escritura escribe cada vez que el parámetro cambia durante la reproducción, y Retención sigue escribiendo hasta que se detiene explícitamente; ninguno tiene entrada en la interfaz y ambos se tratan como Toque al leer un proyecto antiguo.
 
 Una excepción a Apagado: mover el fader de volumen de una pista sigue desplazando toda la curva de volumen con lectura activada en la misma cantidad --- todos sus vértices se mueven según la variación del fader en dB, en el mismo paso de deshacer que el movimiento del fader --- para que la curva mantenga su forma y el sonido no salte. Esto no es una grabación; el fader y la curva se mantienen sincronizados. Cada vértice se recorta vértice a vértice al rango nominal de ganancia al desplazar la curva (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB a \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB): un vértice ya en el borde no se mueve el desplazamiento completo del fader.
 
-Portapapeles, ajuste, plegado y límites MCP: copiar toma todos los carriles con puntos de la pista seleccionada (nada para el bus principal o una pista sin puntos); pegar ancla el primer punto en el cabezal, mantiene los desplazamientos relativos, borra antes de pegar en el mismo tick, limita los valores al dominio destino y es un solo paso de deshacer; entre pistas \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} se redirigen, mientras que \texttt{DeviceParam}/\texttt{SendGain} se rechazan entre pistas (automation clipboard). Añadir/editar con clic, forzar con Shift+clic y soltar al arrastrar se ajustan a la rejilla del piano roll mediante \texttt{snap\_tick} (incluido el interruptor de ajuste); borrar puntos y cambiar la curva no se ajustan, solo el punto más cercano dentro de 8 px. El botón de plegar/desplegar de la cabecera vive solo en el modelo de interfaz \texttt{automation-lane-folded}, no se guarda en el proyecto y todo empieza desplegado al reabrir; el botón de interruptor de lectura de la cabecera alterna \texttt{readEnabled} y elimina el carril si pasa a la forma implícita. MCP \texttt{yeban\_edit\_automation} escribe un punto por llamada, es de solo lectura por defecto, lee como máximo 256 ticks (\texttt{MAX\_READ\_TICKS}), acepta solo nombres canónicos de curva Linear/Exponential/Logarithmic/SCurve y deriva pointId determinísticamente por defecto; borra con \texttt{removeAutomationPoint}, cambia atributos con \texttt{setAutomationLane}. Resumen de la asimetría de seguimiento: solo el fader de volumen desplaza el carril de volumen con lectura activada (límite por punto $-60..+12$, mismo paso de deshacer); los cambios estáticos de panorama/envío/parámetro de dispositivo no desplazan sus carriles.
+Portapapeles, ajuste, plegado y límites MCP: copiar toma todos los carriles con puntos de la pista seleccionada (nada para el bus principal o una pista sin puntos); pegar ancla el primer punto en el cabezal, mantiene los desplazamientos relativos, borra antes de pegar en el mismo tick, limita los valores al dominio destino y es un solo paso de deshacer; entre pistas \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} se redirigen, mientras que \texttt{DeviceParam}/\texttt{SendGain} se rechazan entre pistas (automation clipboard). Añadir/editar con clic, forzar con Shift+clic y soltar al arrastrar se ajustan a la rejilla del piano roll mediante \texttt{snap\_tick} (incluido el interruptor de ajuste); borrar puntos y cambiar la curva no se ajustan, solo el punto más cercano dentro de 8 px. El botón de plegar/desplegar de la cabecera vive solo en el modelo de interfaz \texttt{automation-lane-folded}, no se guarda en el proyecto y todo empieza desplegado al reabrir; el botón de interruptor de lectura de la cabecera alterna \texttt{readEnabled} y elimina el carril si pasa a la forma implícita. MCP \texttt{yeban\_edit\_automation} escribe un punto por llamada, es de solo lectura por defecto, lee como máximo 256 ticks (\texttt{MAX\_READ\_TICKS}), acepta solo nombres canónicos de curva Linear/Exponential/Logarithmic/SCurve y deriva pointId determinísticamente por defecto; borra con \texttt{removeAutomationPoint}, cambia atributos con \texttt{setAutomationLane}. Resumen de la asimetría de seguimiento: solo el fader de volumen desplaza el carril de volumen con lectura activada (límite por punto $-60..+12$, mismo paso de deshacer); los cambios estáticos de panorama/envío/parámetro de dispositivo no desplazan sus carriles. Cuando MCP escribe un punto, un \texttt{value} fuera del dominio del carril se rechaza en voz alta, no se limita (a diferencia de pegar desde el portapapeles, que sí limita); un \texttt{curve} omitido es \texttt{Linear} por defecto.
 
-\subsection{CC MIDI a las pistas de automatización}
+La ruta de los atajos necesita la misma precisión: la línea de tiempo y el piano roll comparten un solo Cmd/Ctrl+C, y lo que se copia sigue un orden fijo --- con selección de notas se copian notas; si no, con selección de clips se copian clips; si no, se copia el conjunto de puntos de automatización de la pista seleccionada; y solo si no existe ninguno de los tres falla en voz alta. Copiar una clase vacía las otras dos (las ranuras de notas, automatización y clips son mutuamente excluyentes). Cmd/Ctrl+V reparte solo según lo que haya en el portapapeles, con prioridad fija notas $\to$ automatización $\to$ clip: si la ranura de notas no está vacía se pegan notas, solo si está vacía cuenta la de automatización, y solo si ambas están vacías se pega un clip; la selección no interviene en esa prueba, así que con selección de notas y la ranura de notas vacía Ctrl+V pega clips en vez de fallar. Las teclas y el cambio de rótulo del menú Edición están en el capítulo~\ref{ch:shortcuts}.
 
-Al importar MIDI o grabar cambios de control, el número de controlador decide en qué pista cae el valor. La tabla recoge la conversión; los números coinciden literalmente con el código.
+Hay seis destinos de automatización: \texttt{TrackVolume} (volumen de pista), \texttt{TrackPan} (panorama de pista), \texttt{SendGain} (ganancia de envío, direccionada por su pista y su arista de enrutamiento, rango $-60$--$+12$\,dB), \texttt{DeviceParam} (parámetro de dispositivo), \texttt{Macro} (macro) y \texttt{MidiCc} (controlador MIDI); la ganancia de envío y los parámetros de dispositivo son destinos completos, no añadidos. Solo tres gestos escriben por Touch: el fader de volumen, el panorama y la ganancia del estante grave de EQ en el mezclador, cada uno escribe un punto en la posición de reproducción al soltar; el panorama puede escribirse así por Touch, mientras que la ganancia de envío, las macros y MIDI CC no tienen vía de grabación automática. La tolerancia de clic sigue el zoom actual: en horizontal, $8 \times$ los ticks/px actuales, que con el zoom predeterminado de 30 ticks/px son 240 ticks, es decir, 8 píxeles; con otros zooms el número de ticks escala y el ancho en píxeles sigue siendo 8.
+
+El modo de escritura se cambia con el botón de modo de escritura en la cabecera del carril (el botón lleva el nombre corto actual: Apagado/Toque/Escrit./Enclav.; cuando no está apagado, la insignia del carril muestra un marcador como «\textbullet{} Toque», y la lectura apagada tiene su propio marcador «Lectura apag.»): el clic solo alterna entre Apagado y Toque, y Escrit./Enclav. vuelven directamente a Apagado con un clic; cada cambio muestra un toast con el modo anterior, el nuevo modo, el nombre de la pista y el nombre del destino. Exactamente tres superficies graban durante la reproducción: volumen de pista, panorámica de pista y ganancia del estante grave del EQ; el bus master no graba, y la ganancia de envío, las macros y MIDI CC tampoco tienen ruta de grabación automática. Distinga el vocabulario MCP: \texttt{lane.writeMode} en \texttt{setAutomationLane} solo acepta los nombres canónicos \texttt{Off}/\texttt{Write}/\texttt{Touch}/\texttt{Latch} (sensibles a mayúsculas), y omitir la clave conserva el valor actual; la vista general devuelve en minúsculas \texttt{off}/\texttt{write}/\texttt{touch}/\texttt{latch}, que no pueden escribirse tal cual y deben convertirse antes al nombre canónico. El interruptor de lectura no condiciona la grabación: se graba igual con la lectura apagada (la reproducción/exportación simplemente no aplican la curva). Sobrescribir en el mismo tick conserva la forma de curva y la identidad del punto originales, no añade punto de recuperación al soltar, y el tick se toma en el momento de confirmar; volver un carril Toque vacío a Apagado lo convierte en la forma implícita (sin puntos, lectura encendida, Apagado, sin dominio forzado) y todo el carril se elimina.
+
+\subsection{CC MIDI a las carriles de automatización}
+
+Al importar MIDI o grabar cambios de control, el número de controlador decide en qué carril cae el valor. La tabla recoge la conversión; los números coinciden literalmente con el código.
 
 \begin{table}[htbp]
 \centering
-\caption{Números de CC y sus pistas de automatización}
+\caption{Números de CC y sus carriles de automatización}
 \label{tab:ch06-cc-mapping}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\textwidth}>{\raggedright\arraybackslash}p{0.09\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}p{0.34\textwidth}@{}}
 \hline
-Controlador & Valor & Pista destino & Conversión \\
+Controlador & Valor & Carril destino & Conversión \\
 \hline
-CC 7 (volumen de canal) & 0--127 & Pista de volumen (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, acotado a $-60$..$+12$: 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
-CC 10 (panorama) & 0--127 & Pista de panorama (\texttt{AutomationTarget::TrackPan}) & $v\le 64$ usa $(v-64)/64$, $v>64$ usa $(v-64)/63$; 64 $\Rightarrow$ centro \\
-Otros CC & 0--127 & Su propia pista \texttt{MidiCc} (una por número de controlador) & El valor bruto de 7 bits: sin conversión ni normalización \\
+CC 7 (volumen de canal) & 0--127 & Carril de volumen (\texttt{AutomationTarget::TrackVolume}) & $40\log_{10}(v/127)$\,dB, acotado a $-60$..$+12$: 0 $\Rightarrow$ $-60$\,dB, 127 $\Rightarrow$ 0\,dB \\
+CC 10 (panorama) & 0--127 & Carril de panorama (\texttt{AutomationTarget::TrackPan}) & $v\le 64$ usa $(v-64)/64$, $v>64$ usa $(v-64)/63$; 64 $\Rightarrow$ centro \\
+Otros CC & 0--127 & Su propio carril \texttt{MidiCc} (una por número de controlador) & El valor bruto de 7 bits: sin conversión ni normalización \\
 \hline
 \end{tabular}
 \end{table}
 
-Al importar MIDI, CC 7 y CC 10 se absorben en las pistas de volumen y panorama y no se crea ninguna pista \texttt{MidiCc}; la exportación nunca los escribe dos veces: esos dos números solo viven en las pistas de volumen y panorama.
+Al importar MIDI, CC 7 y CC 10 se absorben en los carriles de volumen y panorama y no se crea ningún carril \texttt{MidiCc}; la exportación nunca los escribe dos veces: esos dos números solo viven en las pistas de volumen y panorama.
 
 La sensibilidad de bend por RPN también usa los cuatro CC estándar: CC 101 y CC 100 eligen el número de RPN, CC 6 y CC 38 escriben los datos. Solo con RPN 0 (\texttt{(0, 0)}) seleccionado, CC 6 escribe la parte de semitonos y CC 38 la de cents; el rango de bend es $=$ semitonos $\times 100 +$ cents (en cents), por defecto 2 semitonos y 0 cents; escribir CC 99 o CC 98 (NRPN) anula la selección de RPN. Al exportar, el ajuste de bend se expande a \texttt{(101,0)(100,0)(6,semitonos)(38,0)}; los CC del mismo tick y canal se ordenan por protocolo: 101, 100, 99, 98, 6 y 38 antes que los demás controladores, que quedan en orden ascendente de número.
 
@@ -144,6 +168,8 @@ CC 64 es el pedal de resonancia (Damper Pedal / Sustain). 0--63 cuenta como leva
 \subsection{CC 74 y el eje de deslizamiento MPE}
 
 MPE da tres ejes por canal: pitch bend, presión y deslizamiento; el eje de deslizamiento es CC 74. Los canales miembro 1--15 usan por defecto un rango de bend de $\pm 48$ semitonos; el canal maestro 0, $\pm 2$ semitonos.
+
+La zona MPE es fija: el canal maestro 0 y los canales miembro 1--15 están cableados, sin configuración de zona; no se puede cambiar el canal maestro, el número de miembros ni desactivar MPE. Además, la importación SMF solo reconoce CC7/CC10 en el primer canal en que aparecen: el CC7/CC10 de un segundo canal de la misma pista se salta en silencio y no llega a las líneas de volumen/panorama; los demás CC se conservan en líneas por canal.
 
 
 \textbf{Copiar y pegar carriles de automatización.} Copiar toma todos los carriles con puntos de la pista seleccionada (sin carga si no hay puntos, en el bus maestro o si la pista no existe); pegar se ancla en el cabezal: el primer punto cae en el cabezal, el resto conserva sus desplazamientos relativos, los puntos existentes en el mismo tick se borran antes de pegar y todo el lote es un envío y un paso de deshacer. Pegar en el bus maestro o en una pista inexistente se rechaza de inmediato con un toast. Entre pistas hay seis tipos de destino, \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{SendGain}/\texttt{DeviceParam}/\texttt{Macro}/\texttt{MidiCc}: \texttt{DeviceParam} y \texttt{SendGain} se rechazan siempre entre pistas (ligados a la pista de origen), \texttt{Macro} se rechaza si la pista de destino no tiene el macro correspondiente y el resto se redirige a la pista de destino con los valores limitados al dominio destino. Las tres ranuras excluyentes del portapapeles se tratan en el capítulo~\ref{ch:shortcuts}.
@@ -157,13 +183,15 @@ Un carril de automatización se vincula a un parámetro concreto en una pista co
 Alcance de los parámetros de dispositivo: aquí solo se incluyen dispositivos integrados (channel strip, EQ, compresor, reverb, etc.); los parámetros de plugins externos VST3/CLAP no tienen dirección de automatización en el modelo y nunca pueden ser objetivos. Solo la ganancia de estante bajo del EQ tiene gesto de grabación; una vez que existe un carril para un parámetro de dispositivo, los gestos de carril en la interfaz pueden editar sus puntos, pero la interfaz no tiene entrada para crear un carril ni escribir el primer punto de un parámetro de dispositivo que no sea del EQ: el primer carril y su primer punto solo pueden generarse por MCP (\texttt{yeban\_edit\_automation}).
 La exportación tampoco es incondicional: solo se aplica si el objetivo tiene un aterrizaje de exportación; las aristas de envío sidechain o inexistentes y los nombres de parámetro desconocidos no tienen aterrizaje y tampoco se aplican al exportar.
 
+La anulación del dominio de valores de un carril se da mediante \texttt{lane.domain} en MCP \texttt{setAutomationLane}: el objeto \texttt{\{"min":\ldots,"max":\ldots\}} anula el dominio nominal del destino, \texttt{null} borra la anulación y vuelve al dominio nominal, y omitir la clave conserva el valor actual; los dos extremos se ordenan por tamaño en un intervalo cerrado (escribirlos al revés no es un error), y un extremo no finito rechaza toda la operación. La unidad se deriva del destino (\texttt{AutomationUnit}, cuatro tipos: \texttt{Decibels}, \texttt{Normalized}, \texttt{Bipolar}, \texttt{Native}); solo \texttt{Decibels} lleva el sufijo de eje \texttt{dB}, los otros tres ninguno. El \texttt{depth} de un mapeo de macro debe ser finito; una profundidad no finita se rechaza en la validación al confirmar. La forma de onda del LFO es por defecto \texttt{Sine} (seno cuando no se da \texttt{lfo\_wave}).
+
 \subsection{El panel de macros y las cascadas de mapeo}
 
 Una macro es un mando de una pista: tiene un nombre y una posición de 0 a 1; al girarlo empuja varios parámetros destino a la vez según sus mapeos. En el rack de dispositivos, «Macros (N)» abre el panel; cada fila muestra nombre, posición y un resumen de los destinos, y una macro sin mapeos muestra «Sin mapeo».
 
 El panel hace solo dos cosas: empujar el valor de la macro y cambiar sus mapeos. Empujar es arrastrar el control; la cascada sigue después los mapeos. Cambiar mapeos son tres gestos —nuevo, reasignar, borrar—, todos enviados mediante \texttt{Op::SetMacroMappings} de una vez como tabla completa; el envío valida la tabla anterior y lo rechaza si difiere del proyecto. Cada gesto envía exactamente una vez y deshacer lo restaura por gesto.
 
-El panel no crea ni borra macros: el conjunto de operaciones no tiene comandos para crearlas o borrarlas. Las macros vienen con la preconfiguración de pista y se aplican al usarla; si una pista no tiene macros, el panel solo muestra «Esta pista no tiene macros» y no hay mapeos que editar.
+El panel no crea ni borra macros: el conjunto de operaciones no tiene comandos para crearlas o borrarlas. Las macros vienen con la preconfiguración de pista y se aplican al usarla; si una pista no tiene macros, el panel solo muestra «Esta pista no tiene macros» y no hay mapeos que editar. Una macro no admite MIDI learn (\texttt{LearnTarget} solo cubre el volumen y el panorama de la pista seleccionada) ni se puede asignar a un atajo; solo se controla arrastrando el deslizador del panel, dibujando un carril de automatización Macro o mediante MCP con \texttt{yeban\_set\_macro}.
 
 Un mapeo consta de destino y profundidad, con la profundidad en la unidad del propio destino. El desplazamiento en cascada se evalúa en cada instante: es la suma, sobre los mapeos, de la profundidad multiplicada por el valor de la curva del carril Macro en ese instante. Profundidad 6.0 sobre un destino de ganancia da $+6$\,dB donde el carril marca 1.0, y la cascada no añade desplazamiento donde el carril marca 0 o no tiene puntos. La posición estática del mando de macro no entra en la cascada: girar el mando cambia el valor estático de la macro, y solo una curva dibujada en el carril Macro entra en el desplazamiento con el tiempo.
 
@@ -174,6 +202,8 @@ El límite en tiempo real va por capas. El badge (la decisión de aterrizaje) es
 El núcleo DSP de Yeban sí implementa un \textbf{LFO global}\index{oscilador de baja frecuencia (LFO)} (oscilador de baja frecuencia): uno compartido por todas las voces, con cuatro formas de onda (seno, triángulo, cuadrada, diente de sierra); su fase avanza un paso por fotograma sonoro, Pitch y Cutoff se aplican en una rejilla de 64 muestras y Amplitude por muestra; y \textbf{sí está conectado a las entradas de modulación del sintetizador}, a través de cuatro parámetros de dispositivo: \texttt{lfo\_wave} (forma de onda), \texttt{lfo\_rate\_hz} (velocidad, 5,0\,Hz por defecto), \texttt{lfo\_depth} (profundidad, 0,0 por defecto, es decir, apagado) y \texttt{lfo\_target} (objetivo). Hay tres objetivos: \texttt{Pitch} (vibrato, profundidad en cents, 0--1200), \texttt{Amplitude} (trémolo, profundidad como fracción de ganancia lineal, habitualmente 0--1) y \texttt{Cutoff} (barrido de filtro, profundidad en octavas, habitualmente 0--4); el LFO está activo mientras la profundidad sea mayor que 0. No hay un mando de LFO dedicado en la interfaz y el panel de dispositivos no alcanza estas claves \texttt{lfo\_*}; ajústalas por las claves de instrumento del JSON del proyecto o un preset que las lleve (véase \texttt{crates/yeban-engine/src/synth.rs}).
 
 Las cuatro claves se leen por índice de parámetro de dispositivo: \texttt{lfo\_wave} 0, 1 y 2 son seno, triángulo y cuadrada, y cualquier otro valor es diente de sierra; \texttt{lfo\_target} 0 y 1 son Pitch y Amplitude, y cualquier otro valor es Cutoff. La velocidad se recorta a 0--100\,Hz (un valor no finito o negativo vuelve a 5,0), la profundidad a 0--1200 (un valor no finito o negativo vuelve a 0,0, es decir, apagado), y el LFO solo actúa mientras la profundidad recortada sea mayor que 0.
+
+Solo hay una fase: el estado del LFO vive en la instancia del sintetizador y todas las voces comparten esa única fase, no una por nota. Avanza solo mientras suena alguna voz ---se decide por trama---: si en esa trama suena al menos una voz ya iniciada, la fase avanza una muestra; cuando todas las voces callan, la fase se congela y al volver el sonido continúa desde el punto congelado, sin volver al inicio. Los únicos puntos de reinicio son la localización del transporte y el reset (\texttt{PolySynth::reset}), así que tras un salto la fase empieza en 0. Las notas nuevas nunca la re-disparan: el note-on solo inicializa los osciladores y envolventes de esa nota y deja intacta la fase del LFO. Tampoco hay entrada de one-shot (parar tras un ciclo) ni de sincronía al tempo (velocidad en pulsos): \texttt{lfo\_rate\_hz} es hercios puros, y los campos \texttt{one\_shot} y \texttt{retrigger} del motor no están cableados: no busques esos interruptores en la interfaz ni en las claves del proyecto.
 
 La envolvente ADSR del sintetizador se ajusta con cuatro claves de instrumento, \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} y \texttt{release\_s} (tiempos en segundos, sustain como nivel). Su forma es fija y no seleccionable: un ataque lineal seguido de decaimiento y liberación exponenciales de un polo, estabilizados en unas seis constantes de tiempo (alrededor del 99,75 \%); no hay forma de envolvente elegible.
 
@@ -201,6 +231,17 @@ La envolvente ADSR del sintetizador se ajusta con cuatro claves de instrumento, 
 
 Por esa razón, este capítulo describe el vibrato y el barrido de filtro como funcionalidades disponibles a través de los parámetros de dispositivo. No hay un mando de LFO dedicado en la interfaz y el panel de dispositivos no alcanza las claves \texttt{lfo\_*}; para activar la modulación, ajusta \texttt{lfo\_depth} y las claves asociadas en el JSON del proyecto o un preset; no se te ha pasado ningún control.
 
+\subsection{Carriles de automatización y curvas: detalles de implementación}
+
+\begin{itemize}
+  \item \textbf{Canal de un carril CC}: el campo de canal del destino MIDI CC admite 0--15; si falta (documentos antiguos) se usa el canal de la pista. Para controlar una pista en varios canales, cree una pista por canal; al exportar MIDI los eventos salen por el canal anotado en esa pista.
+  \item \textbf{Solo cuatro curvas continuas}: lineal, exponencial, logarítmica y en S, lineal por defecto; no hay curva escalonada (retención). Para aproximar «retener hasta el punto siguiente», coloque dos puntos en el mismo tick y el valor anterior se mantiene.
+  \item \textbf{Las unidades dependen del destino}: volumen y ganancia de envío en dB, panorama bipolar, macros normalizadas, parámetros de dispositivo y MIDI CC en valores nativos, sin conversión.
+  \item \textbf{Varios puntos en un mismo tick}: la evaluación ordena por (tick, id) ascendente y toma el primero, así que antes del primer tick se ve el valor de ese punto; con ticks iguales, el valor antes del primer tick y el del primer tick pueden diferir y se ve un salto. Gana el id menor, no el mayor.
+  \item \textbf{El tempo no es un destino de automatización}: la lista de destinos no incluye Tempo; los cambios de tempo van por el mapa de tempo, véase la sección de ajustes del proyecto.
+  \item \textbf{Los fades de clip solo tienen longitud, no forma elegible}: una colocación de audio guarda únicamente \texttt{fade\_in\_ticks} y \texttt{fade\_out\_ticks} (en ticks), y la curva de ganancia es siempre de potencia constante $\sqrt{t}$ (el fundido de salida toma la raíz del cociente restante); no hay elección lineal/logarítmica/exponencial ni curva por tramo. Longitudes y reglas de rechazo están en el capítulo~\ref{ch:tracks-clips}.
+  \item \textbf{El tempo y el compás no son objetivos de automatización}: los seis objetivos no incluyen Tempo (ni compás); los cambios de tempo van en \texttt{tempo\_map}, una escalera de puntos tick $\to$ BPM con tempo constante entre puntos. Esa escalera no tiene editor en la interfaz ni comando de fijar punto en MCP o la CLI: se escribe al importar MIDI o editando el archivo de proyecto, véase el capítulo~\ref{ch:projects}.
+\end{itemize}
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]
@@ -221,11 +262,12 @@ Límite del LFO & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Qué sabrás hacer} Mostrar y editar curvas de automatización, explicar los estados Apagado/Toque de la interfaz y los modos Escritura/Retención solo del modelo, y saber que el LFO está conectado al sintetizador y se controla a través de las claves de instrumento del JSON del proyecto o un preset (\texttt{lfo\_depth} y asociados).
-
 \paragraph{Qué sabrás hacer} Mostrar y editar curvas de automatización, explicar Apagado/Escritura/Toque/Retención, y saber que el LFO está conectado al sintetizador y se controla a través de los parámetros de dispositivo (\texttt{lfo\_depth} y asociados).
 
-\paragraph{Ejercicio práctico} Expande un carril de automatización en una pista, selecciona el parámetro de volumen, usa el modo Toque para empujar el volumen mientras reproduces y confirma que solo se escribió un punto al soltar (no un segmento); vuelve a Apagado, arrastra un vértice a mano y compara de oído; por último carga un preset o las claves de instrumento del JSON del proyecto con \texttt{lfo\_depth} por encima de 0 y \texttt{lfo\_target=Pitch} y confirma que obtienes vibrato (no hay un mando de LFO dedicado en la interfaz y el panel de dispositivos no alcanza las claves \texttt{lfo\_*}).
+\begin{exercise}
+Expande un carril de automatización en una pista, selecciona el parámetro de volumen, usa el modo Toque para empujar el volumen mientras reproduces y confirma que solo se escribió un punto al soltar (no un segmento); vuelve a Apagado, arrastra un vértice a mano y compara de oído; por último carga un preset o las claves de instrumento del JSON del proyecto con \texttt{lfo\_depth} por encima de 0 y \texttt{lfo\_target=Pitch} y confirma que obtienes vibrato (no hay un mando de LFO dedicado en la interfaz y el panel de dispositivos no alcanza las claves \texttt{lfo\_*}).
+
+\end{exercise}
 
 \section*{Lecturas complementarias}
 \begin{itemize}

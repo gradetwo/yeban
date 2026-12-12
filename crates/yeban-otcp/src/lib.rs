@@ -11,7 +11,10 @@ pub mod supervisor;
 pub mod wav;
 
 pub use client::{OtcpClient, redact};
-pub use config::{DisplayConfig, DriverStatus, OtcpConfig, OtcpTimeouts, SelfTestRecord};
+pub use config::{
+    DEFAULT_MAX_CONCURRENT_JOBS, DisplayConfig, DriverStatus, OtcpConfig, OtcpTimeouts,
+    SelfTestRecord,
+};
 pub use error::{OtcpError, OtcpRpcError, REASONS};
 pub use measure::{Measurement, measure_export};
 pub use pipeline::{

@@ -953,3 +953,128 @@ mod drum_gen_target_i18n_tests {
         set_current_language(restore);
     }
 }
+
+#[cfg(test)]
+mod hscroll_first_frame_tests {
+    use super::{ScrollCommit, scroll_cache_matches, scroll_commit};
+
+    #[test]
+    fn cold_cache_defers_projection_off_the_first_frame() {
+        // T-FIX-2016823: a cache miss must not synchronously rebuild the
+        // full projection inside the wheel callback (125-236ms first
+        // frame on a 4.8k-clip project); a hit keeps the synchronous
+        // fast path so continuous scrolling is unchanged.
+        assert_eq!(scroll_commit(false), ScrollCommit::DeferredFirstFrame);
+        assert_eq!(scroll_commit(true), ScrollCommit::Immediate);
+    }
+
+    #[test]
+    fn cache_match_requires_same_revision_width_and_zoom() {
+        let key = Some("3:head-a".to_owned());
+        assert!(scroll_cache_matches(&key, 1600.0, 12.0, &key, 1600.4, 12.0));
+        // Edit / save bumps the revision key: cold again.
+        assert!(!scroll_cache_matches(
+            &key,
+            1600.0,
+            12.0,
+            &Some("4:head-a".to_owned()),
+            1600.0,
+            12.0
+        ));
+        assert!(!scroll_cache_matches(
+            &key, 1600.0, 12.0, &key, 1200.0, 12.0
+        ));
+        assert!(!scroll_cache_matches(&key, 1600.0, 12.0, &key, 1600.0, 6.0));
+        assert!(scroll_cache_matches(
+            &None, 1600.0, 12.0, &None, 1600.0, 12.0
+        ));
+        assert!(!scroll_cache_matches(
+            &None, 1600.0, 12.0, &key, 1600.0, 12.0
+        ));
+    }
+}
+
+/// `T-FIX-2017174`：音源管理状态行不得再出现「裸中文」（直接传给 `*_library_status` 的
+/// 字面量）。所有文案必须走 `l9!` 或 `text_in(lang)` 九语闭集。
+///
+/// 红对照：改动前 `devices_transport.rs` / `exports_library.rs` / `tracks_mixer.rs` 共
+/// 13 处裸中文状态行，本测试会逐条点名；改动后为 0。
+#[test]
+fn library_status_lines_is_never_raw_chinese() {
+    const SOURCES: [(&str, &str); 3] = [
+        ("devices_transport.rs", include_str!("devices_transport.rs")),
+        ("exports_library.rs", include_str!("exports_library.rs")),
+        ("tracks_mixer.rs", include_str!("tracks_mixer.rs")),
+    ];
+    let mut offenders: Vec<String> = Vec::new();
+    for (name, src) in SOURCES {
+        let bytes = src.as_bytes();
+        let mut from = 0usize;
+        while let Some(pos) = src[from..].find("_library_status(") {
+            let start = from + pos + "_library_status(".len();
+            let rest = &src[start..];
+            let trimmed = rest.trim_start();
+            if let Some(literal) = trimmed.strip_prefix('"') {
+                let end = literal.find('"').map_or(literal.len(), |e| e);
+                let body = &literal[..end];
+                if body.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)) {
+                    let line = src[..start].bytes().filter(|b| *b == b'\n').count() + 1;
+                    offenders.push(format!("{name}:{line} {body}"));
+                }
+            }
+            from = start;
+            let _ = bytes;
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "音源管理状态行仍有裸中文字面量（应走 l9!/text_in）：{offenders:#?}"
+    );
+}
+
+#[cfg(test)]
+mod time_signature_commit_tests {
+    use super::devices_transport::{TimeSignatureCommitError, time_signature_commit_ops_for};
+
+    fn project_4_4() -> yeban_model::YebanProjectV1 {
+        yeban_model::YebanProjectV1::default()
+    }
+
+    #[test]
+    fn invalid_text_is_invalid_error() {
+        let project = project_4_4();
+        for text in ["", "abc", "4", "0/4", "33/4", "4/3", "4/0", "-1/4"] {
+            assert_eq!(
+                time_signature_commit_ops_for(&project, text, 0),
+                Err(TimeSignatureCommitError::Invalid),
+                "text={text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn same_value_is_same_value_error() {
+        let project = project_4_4();
+        assert_eq!(
+            time_signature_commit_ops_for(&project, "4/4", 0),
+            Err(TimeSignatureCommitError::SameValue)
+        );
+    }
+
+    #[test]
+    fn twelve_eight_commits() {
+        let project = project_4_4();
+        let ops = time_signature_commit_ops_for(&project, "12/8", 0).expect("12/8 must commit");
+        assert!(!ops.is_empty());
+    }
+
+    #[test]
+    fn piano_roll_beat_ticks_follow_beats_per_bar() {
+        let source = include_str!("../../ui/console/piano_roll.slint");
+        assert!(
+            source.contains("for beat_i in root.beats-per-bar"),
+            "beat ticks must loop over beats-per-bar, not a fixed 8"
+        );
+        assert!(!source.contains("for beat_i in 8"));
+    }
+}

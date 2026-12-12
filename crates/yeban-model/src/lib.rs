@@ -63,9 +63,11 @@ pub mod beat_import;
 pub mod builtin_instrument;
 pub mod clip_fade;
 pub mod clip_ops;
+pub mod color;
 pub mod commit;
 pub mod container;
 pub mod drums;
+pub mod effect_defaults;
 pub mod error;
 pub mod history_label;
 pub mod ids;
@@ -109,7 +111,7 @@ pub use music::{CurveType, MidiNote, SlideConfig};
 pub use ops::{Op, OpOrigin, StampedOp};
 pub use preset::{
     EMBEDDED_USER_PRESET_PREFIX, FACTORY_PRESET_IDS, FACTORY_PRESETS_DIR, PRESET_FORMAT_VERSION,
-    PRESET_MAX_BYTES, Preset, PresetError, PresetScope, PresetSend, TrackPresetSnapshot,
+    PRESET_MAX_BYTES, Preset, PresetError, PresetMix, PresetScope, PresetSend, TrackPresetSnapshot,
     TrackPresetState, default_preset_id_for_instrument, embedded_entry_name, instrument_sfz_path,
     is_factory_preset, preset_id_from_embedded_entry, slug_for_sfz_path, strip_param_pairs,
     user_home_dir, user_preset_library_dir, validate_preset_id,

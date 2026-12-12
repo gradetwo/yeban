@@ -3608,7 +3608,7 @@ pub(super) fn refresh_drum_pattern(
     clip_id: EntityId,
 ) -> Result<(), String> {
     let styles = ok_or_return!(
-        yeban_theory::factory_drum_styles(),
+        yeban_theory::factory_drum_styles_cached(),
         Err("出厂风格预置读取失败".to_owned())
     );
     let style_index = ui.get_drum_gen_style_index();
@@ -3703,7 +3703,27 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     /// 原声鼓组的**可选采样库**提示：缺多少条、下一步装哪件。
     fn drum_gen_kit_note_for(preset: &yeban_theory::DrumStylePreset) -> String {
         use crate::bridge::AcousticKitSampleStatus;
-        match crate::bridge::acoustic_kit_sample_status(preset) {
+        // T-FIX-2016793：原声鼓组提示要同步读 SFZ 文本、解析全部 region、
+        // 逐样本读 WAV 头并 stat（`acoustic_kit_sample_status`），切风格时
+        // 在 UI 线程上跑，1 vCPU 上可达百毫秒级。提示只是建议文案（生成时
+        // 引擎装载仍会真查），按 (风格 id, SFZ 路径) 缓存 30 s，重复切回
+        // 同一风格不再重扫磁盘。
+        thread_local! {
+            static KIT_NOTE_CACHE: RefCell<
+                Option<(String, Option<String>, std::time::Instant, String)>,
+            > = const { RefCell::new(None) };
+        }
+        if let Some(note) = KIT_NOTE_CACHE.with(|slot| {
+            slot.borrow().as_ref().and_then(|(id, sfz, at, note)| {
+                (id == &preset.id
+                    && sfz == &preset.sfz_path
+                    && at.elapsed() < std::time::Duration::from_secs(30))
+                .then(|| note.clone())
+            })
+        }) {
+            return note;
+        }
+        let note = match crate::bridge::acoustic_kit_sample_status(preset) {
             AcousticKitSampleStatus::NotAcoustic | AcousticKitSampleStatus::Ready { .. } => {
                 String::new()
             }
@@ -3717,7 +3737,16 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             AcousticKitSampleStatus::Unreadable { reason, .. } => {
                 format!("原声鼓组暂不可用：{reason}")
             }
-        }
+        };
+        KIT_NOTE_CACHE.with(|slot| {
+            *slot.borrow_mut() = Some((
+                preset.id.clone(),
+                preset.sfz_path.clone(),
+                std::time::Instant::now(),
+                note.clone(),
+            ));
+        });
+        note
     }
 
     fn seed_loop_rows(ui: &MainWindow, preset: &yeban_theory::DrumStylePreset) {
@@ -3731,7 +3760,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     }
 
     fn seed_drum_gen_fields(ui: &MainWindow, port: Option<&Rc<UndoPort>>) {
-        let Ok(styles) = yeban_theory::factory_drum_styles() else {
+        let Ok(styles) = yeban_theory::factory_drum_styles_cached() else {
             ui.set_drum_gen_error("出厂风格预置读取失败".into());
             return;
         };
@@ -3761,9 +3790,31 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             .iter()
             .enumerate()
             .map(|(index, preset)| {
-                let (available, reason) = match statuses.get(index) {
+                let (sfz_available, sfz_reason) = match statuses.get(index) {
                     Some(status) => (status.is_available(), status.reason().unwrap_or_default()),
                     None => (false, "风格预检结论缺失，禁止选择".to_owned()),
+                };
+                let sample_status = crate::bridge::acoustic_kit_sample_status(preset);
+                let (available, needs_download, reason) = match sample_status {
+                    crate::bridge::AcousticKitSampleStatus::Ready { .. }
+                        if preset.kit_family == yeban_theory::KitFamily::Acoustic =>
+                    {
+                        // 采样库装到用户采样根后，`acoustic_kit_sample_status` 会先
+                        // 解析到库里的 SFZ；此时仓库内的 SFZ 即使没随 nightly 打包
+                        // 也不该再把卡片判成不可用（T-FIX-2016794）。
+                        (true, false, String::new())
+                    }
+                    crate::bridge::AcousticKitSampleStatus::Missing { .. } => (
+                        false,
+                        true,
+                        crate::bridge::ACOUSTIC_SAMPLE_LIBRARY_HINT.to_owned(),
+                    ),
+                    crate::bridge::AcousticKitSampleStatus::Unreadable { ref reason, .. }
+                        if preset.kit_family == yeban_theory::KitFamily::Acoustic =>
+                    {
+                        (false, true, format!("原声鼓组不可用：{reason}"))
+                    }
+                    _ => (sfz_available, false, sfz_reason),
                 };
                 let family = match preset.kit_family {
                     yeban_theory::KitFamily::Acoustic => "原声采样",
@@ -3771,6 +3822,8 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 };
                 let detail = if available {
                     format!("{} BPM · {family}", preset.bpm_default)
+                } else if needs_download {
+                    format!("{} BPM · {family} · 需下载资源包", preset.bpm_default)
                 } else {
                     format!("{} BPM · {family} · {reason}", preset.bpm_default)
                 };
@@ -3780,20 +3833,23 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     detail: detail.into(),
                     available,
                     unavailable_reason: reason.into(),
+                    needs_download,
                 }
             })
             .collect();
+        let available_flags: Vec<bool> = rows.iter().map(|row| row.available).collect();
         ui.set_drum_gen_rows(slint::ModelRc::new(slint::VecModel::from(rows)));
         let style_index = ui.get_drum_gen_style_index();
         let style_index = if style_index < 0
             || style_index as usize >= styles.len()
-            || !statuses
+            || !available_flags
                 .get(style_index as usize)
-                .is_some_and(yeban_theory::DrumStyleSfzStatus::is_available)
+                .copied()
+                .unwrap_or(false)
         {
-            let fallback = statuses
+            let fallback = available_flags
                 .iter()
-                .position(|status| status.is_available())
+                .position(|available| *available)
                 .unwrap_or(0);
             ui.set_drum_gen_style_index(fallback as i32);
             fallback
@@ -3839,7 +3895,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     }
     on_ui!(ui, on_drum_gen_style_picked, as_weak weak, move |index| {
         let ui = upgrade_ui!(weak);
-        let Ok(styles) = yeban_theory::factory_drum_styles() else {
+        let Ok(styles) = yeban_theory::factory_drum_styles_cached() else {
             ui.set_drum_gen_error("出厂风格预置读取失败".into());
             return;
         };
@@ -4124,7 +4180,7 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                     return;
                 }
             };
-            let Ok(styles) = yeban_theory::factory_drum_styles() else {
+            let Ok(styles) = yeban_theory::factory_drum_styles_cached() else {
                 ui.set_drum_gen_error("出厂风格预置读取失败".into());
                 return;
             };
@@ -4136,6 +4192,14 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 ui.set_drum_gen_error("请先选择一个风格".into());
                 return;
             };
+            if matches!(
+                crate::bridge::acoustic_kit_sample_status(preset),
+                crate::bridge::AcousticKitSampleStatus::Missing { .. }
+                    | crate::bridge::AcousticKitSampleStatus::Unreadable { .. }
+            ) {
+                ui.set_drum_gen_error(crate::bridge::ACOUSTIC_SAMPLE_LIBRARY_HINT.into());
+                return;
+            }
             let loop_index = ui.get_drum_gen_loop_index();
             let Some(role) = usize::try_from(loop_index)
                 .ok()
@@ -4218,6 +4282,16 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             );
             // 显式生成后不关闭对话框：便于不重开对比多角色，且草稿清理机制持续有效。
             reproject_now(&ui, port);
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_refresh_drum_gen_rows(move || {
+            let ui = upgrade_ui!(weak);
+            if ui.get_drum_gen_open() {
+                ui.set_drum_gen_error("".into());
+                seed_drum_gen_fields(&ui, None);
+            }
         });
     }
 }
@@ -5090,7 +5164,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                 );
                 ui.set_sound_library_status_is_error(false);
             } else {
-                ui.set_sound_library_status("当前没有可取消的下载".into());
+                ui.set_sound_library_status(crate::l9!(current_language(); "当前没有可取消的下载".to_string(); "There is no download to cancel".to_string(); "Aucun téléchargement à annuler".to_string(); "No hay ninguna descarga que cancelar".to_string(); "Não há download para cancelar".to_string(); "キャンセルできるダウンロードはありません".to_string(); "취소할 다운로드가 없습니다".to_string(); "Нет загрузки для отмены".to_string(); "Es läuft kein abbrechbarer Download".to_string()).into());
                 ui.set_sound_library_status_is_error(false);
             }
         });
@@ -5103,10 +5177,10 @@ pub(super) fn wire_sound_library_dialog_inner(
             let ui = upgrade_ui!(weak);
             if state.request_pause() {
                 ui.set_sound_library_status(
-                    "正在暂停…（当前件的断点会保留，可点「继续」接着下）".into(),
+                    crate::l9!(current_language(); "正在暂停…（当前件的断点会保留，可点「继续」接着下）".to_string(); "Pausing… (the current item keeps its resume point; click “Resume” to continue)".to_string(); "Mise en pause… (le point de reprise de l'élément en cours est conservé ; cliquez sur « Reprendre » pour continuer)".to_string(); "Pausando… (el elemento actual conserva su punto de reanudación; pulsa «Reanudar» para continuar)".to_string(); "Pausando… (o item atual mantém o ponto de retomada; clique em «Retomar» para continuar)".to_string(); "一時停止しています…（現在の項目の再開位置は保持されます。「再開」を押すと続きから始まります）".to_string(); "일시 중지하는 중…(현재 항목의 이어받기 지점은 유지됩니다. 「계속」을 누르면 이어서 받습니다)".to_string(); "Приостановка… (точка возобновления текущего элемента сохраняется; нажмите «Продолжить», чтобы докачать)".to_string(); "Wird pausiert… (der aktuelle Eintrag behält seinen Fortsetzungspunkt; klicken Sie auf „Fortsetzen“, um weiterzuladen)".to_string()).into(),
                 );
             } else {
-                ui.set_sound_library_status("现在没有正在进行的下载".into());
+                ui.set_sound_library_status(crate::l9!(current_language(); "现在没有正在进行的下载".to_string(); "No download is running right now".to_string(); "Aucun téléchargement en cours pour le moment".to_string(); "Ahora mismo no hay ninguna descarga en curso".to_string(); "Não há nenhum download em andamento agora".to_string(); "現在進行中のダウンロードはありません".to_string(); "지금 진행 중인 다운로드가 없습니다".to_string(); "Сейчас нет выполняющейся загрузки".to_string(); "Derzeit läuft kein Download".to_string()).into());
             }
             ui.set_sound_library_status_is_error(false);
         });
@@ -5137,12 +5211,9 @@ pub(super) fn wire_sound_library_dialog_inner(
                 let _ = weak_done.upgrade_in_event_loop(move |ui| {
                     publish_sound_row_states(&ui, "", false, -1, 0, None);
                     let text = if dropped > 0 {
-                        format!(
-                            "已取消：丢弃断点 {}（这件下次从零开始）",
-                            crate::sound_library::format_size(dropped)
-                        )
+                        crate::l9!(current_language(); format!("已取消：丢弃断点 {}（这件下次从零开始）", crate::sound_library::format_size(dropped)); format!("Cancelled: discarded resume point {} (this item restarts from zero next time)", crate::sound_library::format_size(dropped)); format!("Annulé : point de reprise {} supprimé (cet élément repartira de zéro la prochaine fois)", crate::sound_library::format_size(dropped)); format!("Cancelado: punto de reanudación {} descartado (este elemento empezará de cero la próxima vez)", crate::sound_library::format_size(dropped)); format!("Cancelado: ponto de retomada {} descartado (este item recomeça do zero na próxima vez)", crate::sound_library::format_size(dropped)); format!("キャンセルしました：再開位置 {} を破棄（この項目は次回ゼロから始まります）", crate::sound_library::format_size(dropped)); format!("취소했습니다: 이어받기 지점 {}을(를) 버렸습니다(이 항목은 다음에 처음부터 시작합니다)", crate::sound_library::format_size(dropped)); format!("Отменено: точка возобновления {} отброшена (в следующий раз элемент начнётся с нуля)", crate::sound_library::format_size(dropped)); format!("Abgebrochen: Fortsetzungspunkt {} verworfen (dieser Eintrag beginnt beim nächsten Mal bei null)", crate::sound_library::format_size(dropped)))
                     } else {
-                        "这件没有可取消的断点".to_owned()
+                        crate::l9!(current_language(); "这件没有可取消的断点".to_string(); "This item has no resume point to cancel".to_string(); "Cet élément n'a aucun point de reprise à annuler".to_string(); "Este elemento no tiene punto de reanudación que cancelar".to_string(); "Este item não tem ponto de retomada para cancelar".to_string(); "この項目にはキャンセルできる再開位置がありません".to_string(); "이 항목에는 취소할 이어받기 지점이 없습니다".to_string(); "У этого элемента нет точки возобновления для отмены".to_string(); "Dieser Eintrag hat keinen abbrechbaren Fortsetzungspunkt".to_string())
                     };
                     ui.set_sound_library_status(text.into());
                     ui.set_sound_library_status_is_error(false);
@@ -5189,7 +5260,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                 .unwrap_or_default();
             let library_id_str = library_id.to_string();
             let pack_id = dir_name.to_owned();
-            ui.set_sound_library_status(format!("正在删除音源库 {}…", display_name).into());
+            ui.set_sound_library_status(crate::l9!(current_language(); format!("正在删除音源库 {}…", display_name); format!("Deleting sound library {}…", display_name); format!("Suppression de la bibliothèque de sons {}…", display_name); format!("Eliminando la biblioteca de sonidos {}…", display_name); format!("Excluindo a biblioteca de sons {}…", display_name); format!("音源ライブラリ {} を削除しています…", display_name); format!("사운드 라이브러리 {}을(를) 삭제하는 중…", display_name); format!("Удаление библиотеки звуков {}…", display_name); format!("Sound-Bibliothek {} wird gelöscht…", display_name)).into());
             ui.set_sound_library_status_is_error(false);
             let (tx, rx) = std::sync::mpsc::channel();
             let id_bg = library_id_str.clone();
@@ -6024,6 +6095,36 @@ pub(super) fn parse_project_tags(raw: &str) -> Vec<String> {
         .collect()
 }
 
+/// GUI 记谱导入（MIDI/MusicXML）的目标解析结果。
+///
+/// T-FIX-2017205：`with_project` 返回的是 `Option<闭包返回值>`，
+/// 「工程已关闭」与「选中项不是 MIDI 片段」必须分开，否则两者都落进
+/// `no-active-project` 分支，报错原因与真实情况不符（旧代码还把
+/// `Option<EntityId>` 直接塞进 `clip_id`，未选中时静默改走兜底落点）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScoreImportTarget {
+    /// 端口有，但此刻没有活跃工程（`yeban_close_project` 之后）。
+    ProjectClosed,
+    /// 工程在，但当前选中的不是 MIDI 片段（或根本没选）。
+    NoMidiClip,
+    /// 可导入：目标 MIDI 片段。
+    Ready(yeban_model::EntityId),
+}
+
+/// 把「选中 ULID + 工程状态」解析为可分辨的三态。
+fn resolve_score_import_target(
+    port: &UndoPort,
+    raw: Option<yeban_model::EntityId>,
+) -> ScoreImportTarget {
+    match port
+        .with_project(|project| raw.filter(|id| crate::import_midi::is_midi_clip(project, *id)))
+    {
+        None => ScoreImportTarget::ProjectClosed,
+        Some(None) => ScoreImportTarget::NoMidiClip,
+        Some(Some(clip)) => ScoreImportTarget::Ready(clip),
+    }
+}
+
 /// 与 [`wire_module_actions_with_capture`] 相同，但 `paths` 是**可更新**的共享状态。
 pub fn wire_module_actions_with_shared(
     ui: &MainWindow,
@@ -6182,6 +6283,17 @@ pub fn wire_module_actions_with_shared(
                 ui.set_export_wav_range_readout(reason.as_str().into());
                 report_notice(&ui, &reason, true);
             }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let port = port.clone();
+        ui.on_export_wav_seconds_edited(move || {
+            let ui = upgrade_ui!(weak);
+            let Some(port) = port.as_ref() else {
+                return;
+            };
+            port.with_project(|project| refresh_export_range_controls(&ui, project));
         });
     }
     on_ui!(ui, on_select_export_channels, as_weak weak, move |requested: SharedString| {
@@ -7229,43 +7341,61 @@ pub fn wire_module_actions_with_shared(
             port: &Rc<UndoPort>,
             action: &'static str,
             started: std::time::Instant,
-            result: Result<
-                (crate::import_midi::MidiImportReport, &'static str),
-                (String, &'static str),
-            >,
+            result: Result<(crate::import_midi::MidiImportReport, &'static str), (String, String)>,
         ) {
             let (receipt, ok, loss_line) = match result {
                 Ok((report, origin_str)) => {
                     let loss_line = report.losses.loss_summary(report.lyrics);
-                    let receipt = module_receipt(
-                        action,
-                        &[
-                            "outcome=ok".to_owned(),
-                            format!(
-                                "path={}",
-                                report.path.as_ref().map_or_else(
-                                    || "<bytes>".to_owned(),
-                                    |path| path.display().to_string()
+                    let mut fields = vec![
+                        "outcome=ok".to_owned(),
+                        format!(
+                            "path={}",
+                            report.path.as_ref().map_or_else(
+                                || "<bytes>".to_owned(),
+                                |path| path.display().to_string()
+                            )
+                        ),
+                        format!("notes={}", report.notes),
+                        format!("audibleNotes={}", report.audible_notes),
+                        format!("clippedNotes={}", report.clipped_notes),
+                        format!("targetDurationTicks={}", report.target_duration_ticks),
+                        format!("requiredDurationTicks={}", report.required_duration_ticks),
+                        format!("track={}", report.track_id.to_canonical_string()),
+                        format!("clip={}", report.clip_id.to_canonical_string()),
+                        format!("commit={}", report.commit.to_canonical_string()),
+                        format!("origin={origin_str}"),
+                        format!("losses=\"{loss_line}\""),
+                        format!("loss_detail=\"{}\"", report.losses.loss_detail()),
+                        format!("lyrics_detail=\"{}\"", report.lyrics),
+                    ];
+                    // ⭐ T-FIX-2017018：解析期跳过的元素不许静默——回执带计数，告警带明细。
+                    let skip_alert =
+                        report
+                            .skipped_elements
+                            .as_ref()
+                            .map_or_else(String::new, |skips| {
+                                fields.push(format!("skippedElements={}", skips.classes));
+                                fields.push(format!("skippedOccurrences={}", skips.occurrences));
+                                fields.push(format!("skippedDetail=\"{}\"", skips.detail));
+                                crate::trf!(
+                                    "MusicXML 导入跳过了 {} 类/{} 次元素：{}",
+                                    skips.classes,
+                                    skips.occurrences,
+                                    skips.detail
                                 )
-                            ),
-                            format!("notes={}", report.notes),
-                            format!("audibleNotes={}", report.audible_notes),
-                            format!("clippedNotes={}", report.clipped_notes),
-                            format!("targetDurationTicks={}", report.target_duration_ticks),
-                            format!("requiredDurationTicks={}", report.required_duration_ticks),
-                            format!("track={}", report.track_id.to_canonical_string()),
-                            format!("clip={}", report.clip_id.to_canonical_string()),
-                            format!("commit={}", report.commit.to_canonical_string()),
-                            format!("origin={origin_str}"),
-                            format!("losses=\"{loss_line}\""),
-                            format!("loss_detail=\"{}\"", report.losses.loss_detail()),
-                            format!("lyrics_detail=\"{}\"", report.lyrics),
-                        ],
-                    );
-                    (receipt, true, loss_line)
+                            });
+                    let receipt = module_receipt(action, &fields);
+                    let alert = if skip_alert.is_empty() {
+                        loss_line.clone()
+                    } else if loss_line.is_empty() {
+                        skip_alert
+                    } else {
+                        format!("{skip_alert} {loss_line}")
+                    };
+                    (receipt, true, alert)
                 }
                 Err((msg, next)) => (
-                    module_receipt(action, &module_error_fields_with_next(action, &msg, next)),
+                    module_receipt(action, &module_error_fields_with_next(action, &msg, &next)),
                     false,
                     String::new(),
                 ),
@@ -7289,9 +7419,7 @@ pub fn wire_module_actions_with_shared(
             extensions: &'static [&'static str],
             no_port_msg: &str,
             no_project_msg: &str,
-            parse_file: impl FnOnce(&std::path::Path) -> Result<T, (String, &'static str)>
-            + Send
-            + 'static,
+            parse_file: impl FnOnce(&std::path::Path) -> Result<T, (String, String)> + Send + 'static,
             commit_parsed: impl FnOnce(
                 &UndoPort,
                 &std::path::Path,
@@ -7300,7 +7428,7 @@ pub fn wire_module_actions_with_shared(
                 u64,
             ) -> Result<
                 (crate::import_midi::MidiImportReport, &'static str),
-                (String, &'static str),
+                (String, String),
             > + 'static,
         ) {
             let started = std::time::Instant::now();
@@ -7321,23 +7449,36 @@ pub fn wire_module_actions_with_shared(
                 .as_str()
                 .parse::<yeban_model::EntityId>()
                 .ok();
-            let Some(selected_clip) = port.with_project(|project| {
-                selected_clip_raw.filter(|id| crate::import_midi::is_midi_clip(project, *id))
-            }) else {
-                let receipt = module_receipt(
-                    action,
-                    &module_error_fields_with_next(
-                        NO_ACTIVE_PROJECT_CODE,
-                        no_project_msg,
-                        &crate::tr!("请先打开或新建一个工程，再重新导入"),
-                    ),
-                );
-                finish_module_receipt(ui, &receipt, false, action, started);
-                return;
+            let selected_clip = match resolve_score_import_target(port, selected_clip_raw) {
+                ScoreImportTarget::Ready(clip) => clip,
+                ScoreImportTarget::ProjectClosed => {
+                    let receipt = module_receipt(
+                        action,
+                        &module_error_fields_with_next(
+                            NO_ACTIVE_PROJECT_CODE,
+                            no_project_msg,
+                            &crate::tr!("请先打开或新建一个工程，再重新导入"),
+                        ),
+                    );
+                    finish_module_receipt(ui, &receipt, false, action, started);
+                    return;
+                }
+                ScoreImportTarget::NoMidiClip => {
+                    let receipt = module_receipt(
+                        action,
+                        &module_error_fields_with_next(
+                            "no-midi-clip-selected",
+                            &crate::tr!("未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。"),
+                            &crate::tr!("先选中一个 MIDI 片段，再重新导入"),
+                        ),
+                    );
+                    finish_module_receipt(ui, &receipt, false, action, started);
+                    return;
+                }
             };
             let import_options = crate::import_midi::MidiImportOptions {
                 track_id: selected_track_entity(ui),
-                clip_id: selected_clip,
+                clip_id: Some(selected_clip),
                 ..Default::default()
             };
             let interactive = picker.can_prompt();
@@ -7410,7 +7551,7 @@ pub fn wire_module_actions_with_shared(
                 &crate::tr!("当前工程已被关闭，无法导入 MIDI。"),
                 |source| {
                     crate::import_midi::parse_midi_file(source)
-                        .map_err(|e| (e.to_string(), e.next_action()))
+                        .map_err(|e| (e.to_string(), e.next_action().to_owned()))
                 },
                 |port, source, parsed, opts, ts| {
                     crate::import_midi::import_midi_parsed(port, &parsed, opts, ts)
@@ -7423,7 +7564,7 @@ pub fn wire_module_actions_with_shared(
                             };
                             (report, origin)
                         })
-                        .map_err(|e| (e.to_string(), e.next_action()))
+                        .map_err(|e| (e.to_string(), e.next_action().to_owned()))
                 },
             );
         });
@@ -7445,16 +7586,17 @@ pub fn wire_module_actions_with_shared(
                 "import-musicxml",
                 "导入 MusicXML 文件",
                 &["musicxml", "mxl"],
-                "当前工程未处于可编辑状态，无法导入 MusicXML。",
-                "当前工程已被关闭，无法导入 MusicXML。",
+                &crate::tr!("当前工程未处于可编辑状态，无法导入 MusicXML。"),
+                &crate::tr!("当前工程已被关闭，无法导入 MusicXML。"),
                 |source| {
-                    crate::import_musicxml::read_score(source)
+                    crate::import_musicxml::read_score_with_report(source)
                         .map_err(crate::import_musicxml::MusicXmlImportError::Parse)
                         .map_err(|e| (e.to_string(), e.next_action()))
                 },
-                |port, source, score, opts, ts| {
-                    crate::import_musicxml::import_musicxml_score_with_options(
-                        port, &score, opts, ts,
+                |port, source, parsed, opts, ts| {
+                    let (score, skips) = parsed;
+                    crate::import_musicxml::import_musicxml_score_with_options_and_skips(
+                        port, &score, &skips, opts, ts,
                     )
                     .map(|mut report| {
                         report.path = Some(source.to_path_buf());
@@ -7462,6 +7604,8 @@ pub fn wire_module_actions_with_shared(
                             yeban_model::OpOrigin::Import => "import",
                             _ => "other",
                         };
+                        let skipped_elements =
+                            crate::import_musicxml::gui_skip_summary(&report.skips);
                         let mapped = crate::import_midi::MidiImportReport {
                             path: report.path,
                             notes: report.notes,
@@ -7475,6 +7619,7 @@ pub fn wire_module_actions_with_shared(
                             origin: report.origin,
                             losses: report.losses,
                             lyrics: report.lyrics,
+                            skipped_elements,
                         };
                         (mapped, origin)
                     })
@@ -9774,6 +9919,86 @@ mod t2016583_tests {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
 
     const ALL: [crate::cli::Language; 9] = [ZhCn, EnUs, DeDe, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu];
+
+    #[test]
+    fn score_import_targets_distinguish_closed_from_no_midi_clip() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        let project = Rc::new(RefCell::new(yeban_model::samples::demo_project()));
+        let session = crate::undo::UndoSession::open_from_shared(
+            "<test:score-import>",
+            "yeban-app",
+            Rc::clone(&project),
+            crate::host::now_ms(),
+        )
+        .expect("演示工程必须能建撤销会话");
+        let port = crate::undo::UndoPort::new(session);
+        let midi_clip = port
+            .with_project(|project| {
+                project.tracks.values().find_map(|track| {
+                    track
+                        .clips
+                        .values()
+                        .map(|placement| placement.clip_id)
+                        .find(|clip| crate::import_midi::is_midi_clip(project, *clip))
+                })
+            })
+            .flatten()
+            .expect("演示工程须至少有一个 MIDI 片段");
+
+        assert_eq!(
+            resolve_score_import_target(&port, None),
+            ScoreImportTarget::NoMidiClip,
+            "没选中片段必须走「未选中 MIDI 片段」，不是「工程已关闭」"
+        );
+        assert_eq!(
+            resolve_score_import_target(&port, Some(midi_clip)),
+            ScoreImportTarget::Ready(midi_clip),
+            "选中的是 MIDI 片段才允许导入"
+        );
+        // 旧实现的 `with_project` 双 Option 折叠：工程在、没选中时得到 Some(None)，
+        // 被当成「可导入」继续走兜底落点；这条判据锁死三态，不许再折叠。
+        let legacy = port.with_project(|project| {
+            None::<yeban_model::EntityId>
+                .filter(|id| crate::import_midi::is_midi_clip(project, *id))
+        });
+        assert_eq!(legacy, Some(None), "旧口径在现场确实是 Some(None)");
+        assert_ne!(
+            resolve_score_import_target(&port, None),
+            ScoreImportTarget::Ready(midi_clip),
+            "三态解析不得把未选中折叠成可导入"
+        );
+    }
+
+    #[test]
+    fn score_import_error_texts_are_in_every_catalog() {
+        const MSGIDS: [&str; 6] = [
+            "未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。",
+            "先选中一个 MIDI 片段，再重新导入",
+            "当前工程未处于可编辑状态，无法导入 MusicXML。",
+            "当前工程已被关闭，无法导入 MusicXML。",
+            "MusicXML 解析失败：{}",
+            "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试",
+        ];
+        for msgid in MSGIDS {
+            for lang in ALL.into_iter().filter(|lang| *lang != ZhCn) {
+                let text = crate::i18n::tr_in(lang, msgid);
+                assert_ne!(text, msgid, "{lang:?} 缺词表条目: {msgid}");
+                // 日语正文本来就用汉字，不能按汉字判「回退中文」。
+                assert!(
+                    lang == crate::cli::Language::JaJp
+                        || !text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                    "{lang:?} 回退到中文: {text}"
+                );
+            }
+            if msgid.contains("{}") {
+                let rendered =
+                    crate::i18n::trf_in(ZhCn, msgid, &["/tmp/score.musicxml".to_owned()]);
+                assert!(rendered.contains("/tmp/score.musicxml"));
+            }
+        }
+    }
 
     #[test]
     fn cancel_status_is_localised_for_all_nine_languages() {

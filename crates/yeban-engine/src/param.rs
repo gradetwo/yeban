@@ -599,47 +599,48 @@ pub enum GateField {
 }
 
 impl GateField {
-    /// 从模型参数名映射噪声门字段。
+    /// 与 dsp 唯一拼写表（`yeban_dsp::device_param::GateField`）的字段对应。
+    const fn to_dsp(self) -> yeban_dsp::device_param::GateField {
+        use yeban_dsp::device_param::GateField as D;
+        match self {
+            Self::ThresholdDb => D::ThresholdDb,
+            Self::RangeDb => D::RangeDb,
+            Self::Ratio => D::Ratio,
+            Self::AttackS => D::AttackS,
+            Self::HoldS => D::HoldS,
+            Self::ReleaseS => D::ReleaseS,
+            Self::Mode => D::Mode,
+            Self::HpfHz => D::HpfHz,
+            Self::LpfHz => D::LpfHz,
+            Self::HysteresisDb => D::HysteresisDb,
+        }
+    }
+
+    const fn from_dsp(field: yeban_dsp::device_param::GateField) -> Self {
+        use yeban_dsp::device_param::GateField as D;
+        match field {
+            D::ThresholdDb => Self::ThresholdDb,
+            D::RangeDb => Self::RangeDb,
+            D::Ratio => Self::Ratio,
+            D::AttackS => Self::AttackS,
+            D::HoldS => Self::HoldS,
+            D::ReleaseS => Self::ReleaseS,
+            D::Mode => Self::Mode,
+            D::HpfHz => Self::HpfHz,
+            D::LpfHz => Self::LpfHz,
+            D::HysteresisDb => Self::HysteresisDb,
+        }
+    }
+
+    /// 从模型参数名映射噪声门字段（snake / dotted 双认，拼写表只在 dsp 一处）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "gate.threshold_db" | "gate_threshold_db" => Some(Self::ThresholdDb),
-            "gate.range_db" | "gate_range_db" => Some(Self::RangeDb),
-            "gate.ratio" | "gate_ratio" => Some(Self::Ratio),
-            "gate.attack_s" | "gate_attack_s" => Some(Self::AttackS),
-            "gate.hold_s" | "gate_hold_s" => Some(Self::HoldS),
-            "gate.release_s" | "gate_release_s" => Some(Self::ReleaseS),
-            "gate.mode" | "gate_mode" => Some(Self::Mode),
-            "gate.hpf_hz" | "gate_hpf_hz" => Some(Self::HpfHz),
-            "gate.lpf_hz" | "gate_lpf_hz" => Some(Self::LpfHz),
-            "gate.hysteresis_db" | "gate_hysteresis_db" => Some(Self::HysteresisDb),
-            _ => None,
-        }
+        yeban_dsp::device_param::GateField::from_name(name).map(Self::from_dsp)
     }
 
     /// 把实时自动化数值写回 `NoiseGateParams`。
     pub fn store(self, params: &mut yeban_dsp::gate::NoiseGateParams, value: f32) {
-        if !value.is_finite() {
-            return;
-        }
-        match self {
-            Self::ThresholdDb => params.threshold_db = value,
-            Self::RangeDb => params.range_db = value,
-            Self::Ratio => params.ratio = value,
-            Self::AttackS => params.attack_s = value,
-            Self::HoldS => params.hold_s = value,
-            Self::ReleaseS => params.release_s = value,
-            Self::HpfHz => params.hpf_hz = value,
-            Self::LpfHz => params.lpf_hz = value,
-            Self::HysteresisDb => params.hysteresis_db = value,
-            Self::Mode => {
-                params.mode = match value.round() as i32 {
-                    1 => yeban_dsp::gate::GateMode::Expander,
-                    2 => yeban_dsp::gate::GateMode::Ducker,
-                    _ => yeban_dsp::gate::GateMode::Gate,
-                };
-            }
-        }
+        self.to_dsp().store(params, value);
     }
 }
 

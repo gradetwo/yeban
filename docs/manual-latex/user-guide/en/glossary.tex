@@ -16,19 +16,21 @@
   \item[section] A structural segment of the arrangement; modeled by SectionV3. 节.
   \item[scene] A set of clips launched together; modeled by SceneV3. 场景.
   \item[take] One recorded version of a passage; modeled by TakeGroup / TakeSegment. 录制片段.
+  \item[comp region (CompRegion)] A tick interval inside a placement that plays another candidate take instead (\texttt{comp\_regions}); the model and rendering exist, but GUI/MCP/CLI/TUI offer no editing entry and record landing only preserves them unchanged. 录制片段.
   \item[piano roll] A MIDI note editor with time on the horizontal axis and pitch on the vertical axis. 钢琴卷帘.
   \item[MIDI] The Musical Instrument Digital Interface: the format for note, velocity and controller data; the notes in a clip are MIDI events. MIDI.
   \item[note] A MIDI event with pitch, velocity and start/end time. 音符.
   \item[velocity] The strength value of a note. 力度.
   \item[grid] The evenly spaced time divisions on the timeline (1/1 to 1/64, seven steps, default 1/16); quantize and snap align to the grid.
   \item[quantize] Snapping note timing to the grid. 量化.
+  \item[swing] Two different scales: quantize swing 0--100\%, 0\% straight, 100\% half a cell late; drum-machine swing 500--1000‰, 500‰ straight (UI maximum 700‰). No groove templates. 摇摆。
   \item[snap] Snapping a move or drop point to the nearest grid line; off means free movement. 吸附.
   \item[step editing] Entering notes one fixed step at a time. 步进编辑.
   \item[playhead] The time cursor marking the current playback/edit position. 播放头.
   \item[playback marker] A location point on the timeline, added, jumped to, renamed and deleted from the right of the transport bar and saved with the project; distinct from section markers and punch points. 播放标记.
   \item[transport bar] The top bar with play/pause, stop, return to start, cycle, metronome and tempo controls. 走带栏.
   \item[punch-in / punch-out] The punch range on the transport bar: recording starts at the punch-in point and stops at the punch-out point; punch-in-ticks of -1 means no punch is set. 打点入 / 打点出.
-  \item[metronome / count-in] The metronome is a continuous beat during playback (toggled with Cmd/Ctrl+Alt+N); the count-in is a pre-record count, not a switch but a 0/1/2-bar cycle (Cmd/Ctrl+Alt+D, ToggleCountIn). The two are controlled separately. 节拍器与预备拍.
+  \item[metronome / count-in] The metronome is a continuous beat during playback (toggled with Cmd/Ctrl+Alt+N); the count-in is a pre-record count, not a switch but a 0/1/2-bar cycle (Cmd/Ctrl+Alt+D; the action name stays \texttt{ToggleCountIn}, though the behaviour is a cycle, not a switch). The two are controlled separately.
   \item[cycle / loop] Repeated playback over a selected range; key C. 循环.
   \item[tempo] Playback speed expressed in BPM. 速度.
   \item[tempo map] A table of tempo changes by tick: tick 0 uses the project base BPM, and a point at tick $>0$ switches to its BPM from that tick on. 速度图.
@@ -81,6 +83,8 @@
   \item[crossfade] A gain transition across the overlap of two adjacent clips. 交叉淡化.
   \item[stems] Audio files exported one per track. 分轨.
   \item[sample rate] Samples per second, e.g. 44.1 kHz; the audio-clock reference in project settings. 采样率.
+  \item[bit depth] The three export settings \texttt{16} / \texttt{24} / \texttt{32f}, compared verbatim; any other spelling (such as a bare \texttt{32} or \texttt{32F}) is rejected. FLAC accepts only \texttt{16} / \texttt{24}. 位深.
+  \item[dithering / TPDF] 16/24-bit integer PCM in WAV/BW64 automatically gets TPDF dither, with no off switch; FLAC quantises without dither; \texttt{32f} passes through unchanged, without dither. 抖动.
   \item[WAV export] Exporting the whole-project mix as a WAV file. WAV 导出.
   \item[loudness / LUFS / dBTP] Loudness in LUFS with a true-peak ceiling in dBTP; normalised only when the CLI or MCP explicitly supplies a target, otherwise nothing is normalised. 响度.
   \item[latency compensation / PDC] Compensation for the delay introduced by plugins and device chains, keeping paths time-aligned. 延迟补偿.
@@ -106,9 +110,9 @@
 
   \item[screen reader] Assistive technology that speaks interface elements and state aloud; Yeban exposes element roles, labels and default actions through the Slint accessibility tree (AccessKit), and state banners are announced with the banner role.
 
-  \item[autosave] Writing the project draft to \texttt{<name>.yeban.autosave} beside the project every 60 seconds; one copy, overwritten.
-  \item[backup] A copy of the \texttt{.yeban} file you make yourself; the app never creates \texttt{.bak} files, and the autosave draft is not a backup.
-  \item[crash recovery] Reopening the autosave draft from the recovery panel after a crash or forced quit.
+  \item[autosave] Writing the project draft to \texttt{<name>.yeban.autosave} beside the project every 60 seconds by default; the interval is configurable with \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), valid 5--3600 seconds, after a restart; one copy, overwritten.
+  \item[backup] A copy of the \texttt{.yeban} file you make yourself; the autosave draft is not a backup.
+  \item[crash recovery] Reopening the autosave draft from the recovery panel after a crash or forced quit; Esc only closes the panel and leaves the candidate pending, a discard-on-exit path deletes the draft, and a read-only legacy \texttt{.recover} sidecar is listed too.
 
   \item[clipboard (three in-process kinds)] The mutually exclusive in-process clip, note and automation clipboards; no interchange with the system clipboard, lost on quit.
   \item[drag-and-drop import] Dragging audio or MIDI files into the window to import them one by one; unsupported types are explicitly refused.

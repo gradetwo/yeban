@@ -25,6 +25,51 @@ pub enum GateDetector {
     Rms,
 }
 
+/// 噪声门参数的**唯一**事实源：定义域与缺省值。
+///
+/// `NoiseGateParams::DEFAULT`、[`NoiseGateParams::sanitised`] 的钳制与兜底，以及
+/// MCP 效果器参数契约里的 `min`/`max`/`default`（经 `yeban-model::effect_defaults`
+/// 转发）都读这批常量 —— 引擎与契约不再各写一份字面量（T-FIX-2017160，
+/// 审计 T-AUDIT-20261212-359）。
+pub mod spec {
+    /// 开门阈值（dBFS）：`(下界, 上界)` 与缺省。
+    pub const THRESHOLD_DB: (f32, f32) = (-80.0, 0.0);
+    /// 开门阈值缺省（dBFS）。
+    pub const THRESHOLD_DB_DEFAULT: f32 = -40.0;
+    /// 最大衰减下限（dB，负数）：`(下界, 上界)` 与缺省。
+    pub const RANGE_DB: (f32, f32) = (-96.0, 0.0);
+    /// 最大衰减下限缺省（dB）。
+    pub const RANGE_DB_DEFAULT: f32 = -80.0;
+    /// 关门/扩展比率（`:1`）：`(下界, 上界)` 与缺省。
+    pub const RATIO: (f32, f32) = (1.0, 100.0);
+    /// 比率缺省（`:1`）。
+    pub const RATIO_DEFAULT: f32 = 20.0;
+    /// 起振开门时间（秒）：`(下界, 上界)` 与缺省。
+    pub const ATTACK_S: (f32, f32) = (0.0001, 0.1);
+    /// 起振时间缺省（秒）。
+    pub const ATTACK_S_DEFAULT: f32 = 0.001;
+    /// 保持开门时间（秒）：`(下界, 上界)` 与缺省。
+    pub const HOLD_S: (f32, f32) = (0.0, 1.0);
+    /// 保持时间缺省（秒）。
+    pub const HOLD_S_DEFAULT: f32 = 0.020;
+    /// 释放关门时间（秒）：`(下界, 上界)` 与缺省。
+    pub const RELEASE_S: (f32, f32) = (0.005, 2.0);
+    /// 释放时间缺省（秒）。
+    pub const RELEASE_S_DEFAULT: f32 = 0.100;
+    /// 关门迟滞（dB）：`(下界, 上界)` 与缺省。
+    pub const HYSTERESIS_DB: (f32, f32) = (0.0, 12.0);
+    /// 迟滞缺省（dB）。
+    pub const HYSTERESIS_DB_DEFAULT: f32 = 2.0;
+    /// 侧链高通截止（Hz）：`(下界, 上界)`；`<= 下界` 视为旁通。
+    pub const HPF_HZ: (f32, f32) = (20.0, 2000.0);
+    /// 侧链高通缺省（Hz，`0` = 旁通）。
+    pub const HPF_HZ_DEFAULT: f32 = 0.0;
+    /// 侧链低通截止（Hz）：`(下界, 上界)`；`>= 上界` 视为旁通。
+    pub const LPF_HZ: (f32, f32) = (200.0, 20000.0);
+    /// 侧链低通缺省（Hz，取上界 = 旁通）。
+    pub const LPF_HZ_DEFAULT: f32 = 20000.0;
+}
+
 /// 噪声门/扩展器参数。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NoiseGateParams {
@@ -54,116 +99,88 @@ pub struct NoiseGateParams {
 
 impl Default for NoiseGateParams {
     fn default() -> Self {
-        Self {
-            threshold_db: -40.0,
-            range_db: -80.0,
-            ratio: 20.0,
-            attack_s: 0.001,
-            hold_s: 0.020,
-            release_s: 0.100,
-            hysteresis_db: 2.0,
-            hpf_hz: 0.0,
-            lpf_hz: 20000.0,
-            mode: GateMode::Gate,
-            detector: GateDetector::Peak,
-        }
+        Self::DEFAULT
     }
 }
 
 impl NoiseGateParams {
-    /// 扩展器推荐默认参数预设。
-    #[must_use]
-    pub fn expander_preset() -> Self {
-        Self {
-            threshold_db: -30.0,
-            range_db: -24.0,
-            ratio: 2.0,
-            attack_s: 0.005,
-            hold_s: 0.010,
-            release_s: 0.150,
-            hysteresis_db: 1.5,
-            hpf_hz: 0.0,
-            lpf_hz: 20000.0,
-            mode: GateMode::Expander,
-            detector: GateDetector::Peak,
-        }
-    }
+    /// 引擎缺省参数 —— 缺省值的**唯一**定义（`Default` 与 MCP 契约都取这里）。
+    ///
+    /// 它同时服务「设备缺参数时回退」与「人声去噪」两条真实音频路径，改动它就是
+    /// 改既有音频输出；新插入设备的初始旋钮位置另见 [`Self::INSERT_SEED`]。
+    pub const DEFAULT: Self = Self {
+        threshold_db: spec::THRESHOLD_DB_DEFAULT,
+        range_db: spec::RANGE_DB_DEFAULT,
+        ratio: spec::RATIO_DEFAULT,
+        attack_s: spec::ATTACK_S_DEFAULT,
+        hold_s: spec::HOLD_S_DEFAULT,
+        release_s: spec::RELEASE_S_DEFAULT,
+        hysteresis_db: spec::HYSTERESIS_DB_DEFAULT,
+        hpf_hz: spec::HPF_HZ_DEFAULT,
+        lpf_hz: spec::LPF_HZ_DEFAULT,
+        mode: GateMode::Gate,
+        detector: GateDetector::Peak,
+    };
 
-    /// 侧链闪避器 (Ducker) 推荐默认参数预设（G-S3）。
-    #[must_use]
-    pub fn ducker_preset() -> Self {
-        Self {
-            threshold_db: -24.0,
-            range_db: -12.0,
-            ratio: 10.0,
-            attack_s: 0.005,
-            hold_s: 0.050,
-            release_s: 0.200,
-            hysteresis_db: 2.0,
-            hpf_hz: 80.0, // 默认过滤低端次声
-            lpf_hz: 20000.0,
-            mode: GateMode::Ducker,
-            detector: GateDetector::Peak,
-        }
-    }
+    /// 一键插入门设备时的**插入种子**（T-FIX-2017160）。
+    ///
+    /// 与 [`Self::DEFAULT`] 分开登记：缺省值要服务回退与人声去噪（改它会改既有音频），
+    /// 插入种子只决定新设备插上时的旋钮位置。这组值就是 T-FIX-2017160 之前的契约缺省
+    /// （−60 dB / 10:1 / 2 ms / 50 ms / 120 ms），因此插入的可听行为不变。
+    pub const INSERT_SEED: Self = Self {
+        threshold_db: spec::THRESHOLD_DB_DEFAULT,
+        range_db: -60.0,
+        ratio: 10.0,
+        attack_s: 0.002,
+        hold_s: 0.05,
+        release_s: 0.12,
+        hysteresis_db: spec::HYSTERESIS_DB_DEFAULT,
+        hpf_hz: spec::HPF_HZ_DEFAULT,
+        lpf_hz: spec::LPF_HZ_DEFAULT,
+        mode: GateMode::Gate,
+        detector: GateDetector::Peak,
+    };
 
-    /// 钳制到合法物理定义域。
+    /// 钳制到合法物理定义域（边界与兜底全部取自 [`spec`]，不重复字面量）。
     #[must_use]
     pub fn sanitised(self) -> Self {
-        let threshold_db = if self.threshold_db.is_finite() {
-            self.threshold_db.clamp(-80.0, 0.0)
+        /// 有限值钳到 `bounds`，非有限值（NaN/∞）退回 `fallback`。
+        fn clamp_or(value: f32, bounds: (f32, f32), fallback: f32) -> f32 {
+            if value.is_finite() {
+                value.clamp(bounds.0, bounds.1)
+            } else {
+                fallback
+            }
+        }
+        // 侧链滤波：不够「进带」就当作旁通（`hpf <= 下界`、`lpf >= 上界` 均旁通），
+        // 与器件的 `key_hpf/key_lpf` 判定口径一致。
+        let hpf_hz = if self.hpf_hz.is_finite() && self.hpf_hz > spec::HPF_HZ.0 {
+            clamp_or(self.hpf_hz, spec::HPF_HZ, spec::HPF_HZ_DEFAULT)
         } else {
-            -40.0
+            spec::HPF_HZ_DEFAULT
         };
-        let range_db = if self.range_db.is_finite() {
-            self.range_db.clamp(-96.0, 0.0)
+        let lpf_hz = if self.lpf_hz.is_finite() && self.lpf_hz < spec::LPF_HZ.1 {
+            clamp_or(self.lpf_hz, spec::LPF_HZ, spec::LPF_HZ_DEFAULT)
         } else {
-            -80.0
-        };
-        let ratio = if self.ratio.is_finite() {
-            self.ratio.clamp(1.0, 100.0)
-        } else {
-            20.0
-        };
-        let attack_s = if self.attack_s.is_finite() {
-            self.attack_s.clamp(0.0001, 0.1)
-        } else {
-            0.001
-        };
-        let hold_s = if self.hold_s.is_finite() {
-            self.hold_s.clamp(0.0, 1.0)
-        } else {
-            0.020
-        };
-        let release_s = if self.release_s.is_finite() {
-            self.release_s.clamp(0.005, 2.0)
-        } else {
-            0.100
-        };
-        let hysteresis_db = if self.hysteresis_db.is_finite() {
-            self.hysteresis_db.clamp(0.0, 12.0)
-        } else {
-            2.0
-        };
-        let hpf_hz = if self.hpf_hz.is_finite() && self.hpf_hz > 20.0 {
-            self.hpf_hz.clamp(20.0, 2000.0)
-        } else {
-            0.0
-        };
-        let lpf_hz = if self.lpf_hz.is_finite() && self.lpf_hz < 20000.0 {
-            self.lpf_hz.clamp(200.0, 20000.0)
-        } else {
-            20000.0
+            spec::LPF_HZ_DEFAULT
         };
 
         Self {
-            threshold_db,
-            range_db,
-            ratio,
-            attack_s,
-            hold_s,
-            release_s,
-            hysteresis_db,
+            threshold_db: clamp_or(
+                self.threshold_db,
+                spec::THRESHOLD_DB,
+                spec::THRESHOLD_DB_DEFAULT,
+            ),
+            range_db: clamp_or(self.range_db, spec::RANGE_DB, spec::RANGE_DB_DEFAULT),
+            ratio: clamp_or(self.ratio, spec::RATIO, spec::RATIO_DEFAULT),
+            attack_s: clamp_or(self.attack_s, spec::ATTACK_S, spec::ATTACK_S_DEFAULT),
+            hold_s: clamp_or(self.hold_s, spec::HOLD_S, spec::HOLD_S_DEFAULT),
+            release_s: clamp_or(self.release_s, spec::RELEASE_S, spec::RELEASE_S_DEFAULT),
+            hysteresis_db: clamp_or(
+                self.hysteresis_db,
+                spec::HYSTERESIS_DB,
+                spec::HYSTERESIS_DB_DEFAULT,
+            ),
             hpf_hz,
             lpf_hz,
             mode: self.mode,

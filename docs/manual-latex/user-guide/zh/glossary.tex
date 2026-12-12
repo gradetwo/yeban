@@ -16,12 +16,14 @@
   \item[节（section）] 编曲结构的一段；模型为 SectionV3。
   \item[场景（scene）] 一组可一键激发的片段组合；模型为 SceneV3。
   \item[录制片段（take）] 一次录制产出的片段版本；模型为 TakeGroup / TakeSegment。
+  \item[comp 激活区间（CompRegion）] 摆放内一段改播另一条候选 take 的 tick 区间（\texttt{comp\_regions}）；模型与渲染存在，但 GUI/MCP/CLI/TUI 均无编辑入口，录音落地只原样保留。comp 激活区间 CompRegion。
   \item[钢琴卷帘（piano roll）] 以时间为横轴、音高为纵轴的 MIDI 音符编辑器。
   \item[MIDI] 一种数字乐器接口标准，传输音符、力度与控制器数据；片段里的音符就是 MIDI 事件。
   \item[音符（note）] 卷帘里的一条 MIDI 事件，含音高、力度、起止时间。
   \item[力度（velocity）] 音符的强弱值。
   \item[网格（grid）] 时间轴上的等距刻度线（1/1 至 1/64 七档，缺省 1/16）；量化与吸附都以网格为基准。
   \item[量化（quantize）] 把音符时间吸附到网格。
+  \item[摇摆（swing）] 两把不同的尺：量化摇摆 0--100\%，0\% 直拍、100\% 后移半格；鼓机摇摆 500--1000‰，500‰ 直拍（界面上限 700‰）。没有律动模板。
   \item[吸附（snap）] 把移动或落点自动对齐到最近网格线的开关；关掉则自由移动。
   \item[步进编辑（step editing）] 按固定步长逐格录入音符。
   \item[播放头（playhead）] 指示当前播放/编辑位置的时间游标。
@@ -29,7 +31,7 @@
   \item[走带栏（transport bar）] 顶部的播放/暂停、停止、归零、循环、节拍器与速度控制条。
   \item[循环（cycle / loop）] 在指定区间反复播放；快捷键 C。
   \item[打点入 / 打点出（punch-in / punch-out）] 走带栏的打点区间：到 punch-in 点开始录音，到 punch-out 点停止；punch-in-ticks 为 -1 表示未设打点。
-  \item[节拍器与预备拍（metronome / count-in）] 节拍器是播放中持续的节拍（Cmd/Ctrl+Alt+N 开关），预备拍是录音前的计数，不是开关，而是 0/1/2 小节三档循环（Cmd/Ctrl+Alt+D，ToggleCountIn）；两者分开控制。
+  \item[节拍器与预备拍（metronome / count-in）] 节拍器是播放中持续的节拍（Cmd/Ctrl+Alt+N 开关），预备拍是录音前的计数，不是开关，而是 0/1/2 小节三档循环（Cmd/Ctrl+Alt+D；动作名沿用 \texttt{ToggleCountIn}，实际行为是循环而非开关）；两者分开控制。
   \item[速度（tempo）] 以 BPM 表示的播放速度。
   \item[速度图（tempo map）] 按 tick 记录速度切换的表：tick 0 用工程基准 BPM，tick $>0$ 的切换点从该 tick 起换速度。速度图 Tempo map。
   \item[弹性拉伸（elastic stretch）] 音频片段级的时长变换：只改播放时长与淡化长度，不改音高与音频本体；比值存在 \texttt{stretch\_ratio}，不随速度图变化。弹性拉伸 Elastic stretch。
@@ -81,6 +83,8 @@
   \item[交叉淡化（crossfade）] 相邻片段重叠区间的增益过渡。
   \item[分轨（stems）] 把工程按轨分别导出的音频文件。
   \item[采样率（sample rate）] 每秒采样的次数，如 44.1 kHz；工程设置里的音频时钟基准。
+  \item[位深（bit depth）] 导出位深三档 \texttt{16} / \texttt{24} / \texttt{32f}，按原文逐字比较，其余写法（如裸 \texttt{32}、\texttt{32F}）被拒绝；FLAC 只接受 \texttt{16} / \texttt{24}。
+  \item[抖动（dithering / TPDF）] WAV/BW64 的 16/24 位整数 PCM 自动加 TPDF 抖动，没有关闭开关；FLAC 为无抖动量化；\texttt{32f} 原样透传，不加抖动。
   \item[WAV 导出（WAV export）] 把整轨工程混音导出为 WAV 文件。
   \item[响度（loudness / LUFS / dBTP）] 以 LUFS 计的响度与以 dBTP 计的真峰值；仅当 CLI 或 MCP 显式给出目标响度时才按目标响度与真峰值上限归一化；不给目标就不归一化。
   \item[延迟补偿（latency compensation / PDC）] 对插件与设备链引入的延迟做补偿，使各路信号时间对齐。
@@ -107,9 +111,9 @@
 
   \item[读屏（screen reader）] 把界面元素与状态朗读出来的辅助技术；夜半经 Slint 无障碍树（AccessKit）暴露元素角色、标签与默认动作，状态横幅以 banner 角色播报。
 
-  \item[自动保存（autosave）] 每 60 秒把工程草稿写到同目录 \texttt{<name>.yeban.autosave}，只有一份、覆盖写入。
-  \item[备份（backup）] 自己复制的 \texttt{.yeban} 副本；应用不自动生成 \texttt{.bak}，自动保存草稿不是备份。
-  \item[崩溃恢复（crash recovery）] 崩溃或强退后从恢复面板打开自动保存草稿继续工作。
+  \item[自动保存（autosave）] 默认每 60 秒把工程草稿写到同目录 \texttt{<name>.yeban.autosave}；间隔可用 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}（别名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL}）调整，范围 5--3600 秒，重启后生效；只有一份、覆盖写入。
+  \item[备份（backup）] 自己复制的 \texttt{.yeban} 副本；自动保存草稿不是备份。
+  \item[崩溃恢复（crash recovery）] 崩溃或强退后从恢复面板打开自动保存草稿继续工作；按 Esc 只关闭面板、不处理候选，放弃更改的退出路径会删除草稿；旧版留下的只读 \texttt{.recover} 旁挂也会列在面板中。
 
   \item[剪贴板（进程内三类）] 片段、音符、自动化三类互斥的进程内剪贴板；不与系统剪贴板互通，退出应用即失。
   \item[拖拽导入] 把音频或 MIDI 文件拖入窗口逐个导入；不支持的类型被明确拒绝。

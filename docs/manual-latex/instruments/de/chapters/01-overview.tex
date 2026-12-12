@@ -129,6 +129,26 @@ Timbres, keine Instrument-Presets der Benutzerbibliothek. Sie erscheinen nicht i
 Ergebnis von „Save current track as preset“ und hängen nicht von Dateien der
 Benutzerbibliothek ab.
 
+Beachten Sie die zwei verschiedenen Sechsergruppen: Die sechs
+Werks-Presets in der Preset-Bibliothek sind Sampler-Presets (Präfix
+\texttt{sys:}) und hängen von der Sample-Bibliothek ab --- solange die
+Sample-Bibliothek nicht installiert ist, ist die Preset-Liste leer und das
+Panel bietet einen Eintrag zum Herunterladen der Sample-Bibliothek; die sechs
+Werks-Presets erscheinen erst nach dem Download. Die sechs in der Tabelle
+oben, in der linken Bibliothek und im Rack, sind eingebaute
+Synthesizer-Klänge (Präfix \texttt{synth:}) und hängen nicht von der
+Sample-Bibliothek ab. Die Kopfzeile des Panels hat eine Schaltfläche zum
+Umgehen (Bypass) des Presets der aktuellen Spur, die im umgangenen Zustand
+zum Wiederherstellen einlädt; vor dem Anwenden eines Presets wird ein
+Schnappschuss der aktuellen Spur erstellt, und das Anwenden selbst ist
+rückgängig zu machen. Das Panel hat keine Suche, keinen Kategoriefilter,
+keine Sortierung und keine Favoriten; die Liste erscheint in fester
+Reihenfolge.
+
+Auf der MCP-Seite gibt es vier Preset-Werkzeuge: \texttt{yeban\_list\_presets} listet Presets (\texttt{kind} ist \texttt{system}/\texttt{user}/\texttt{all}, Standard \texttt{all}; \texttt{instrument} filtert nach Instrument-Slug); \texttt{yeban\_apply\_preset} wendet ein Preset auf eine Spur an (adressiert über \texttt{trackId}/\texttt{trackName}/\texttt{trackIndex}, \texttt{presetId} nennt das Preset; \texttt{categories} umfasst standardmäßig alle sechs Klassen \texttt{instrument}/\texttt{strip}/\texttt{effects}/\texttt{sends}/\texttt{macros}/\texttt{mix}, unbekannte Klassennamen werden laut abgelehnt); \texttt{yeban\_save\_preset} speichert die aktuelle Spur als Nutzer-Preset (\texttt{scope} standardmäßig \texttt{instrument}, oder \texttt{track}; \texttt{overwrite} standardmäßig falsch, ein doppelter Name wird laut abgelehnt); \texttt{yeban\_preset\_bypass} schaltet den Bypass. Anwenden und Bypass erzeugen standardmäßig nur einen Vorschlag; \texttt{autoMerge} wahr landet sofort auf main.
+
+Ein einzelnes Preset ist auf 64 KiB begrenzt; größere werden beim Speichern abgelehnt. Preset-IDs gibt es in zwei Formen: Fabrik-Presets sind \texttt{sys:<slug>:<name>}, Nutzer-Presets \texttt{user:<ulid>}; ein mit dem Projekt gespeichertes Nutzer-Preset wird als \texttt{presets/user/<ulid>.json} eingebettet. Das Panel zeigt Bereichsknöpfe für Spur-Snapshot und Instrument-Abstimmung, aber das Speichern in der Oberfläche wählt den Bereich automatisch nach dem Spurinhalt (siehe oben), anders als der MCP-Standard \texttt{instrument}. Der Snapshot vor dem Anwenden belegt einen einzigen Platz (\texttt{previous}) und wird vom nächsten Anwenden überschrieben; Bypass (\texttt{bypassed} wahr) stellt Verarbeitung und Sampler-Bindung dieses Snapshots wieder her und wird ohne Snapshot laut abgelehnt, Aufheben des Bypass wendet das aktuelle Preset erneut an. Unlesbare Dateien der Nutzerbibliothek werden übersprungen, ohne die ganze Liste zu blockieren: Das Panel meldet Anzahl und Dateinamen, die MCP-Liste führt sie in \texttt{skipped}. Jedes Instrument hat höchstens ein Standard-Fabrik-Preset, in der Liste als \texttt{default} markiert.
+
 \section{Entscheidungsvergleich: Sampling, Synthese und physikalische Modellierung}
 
 Drei Wege sind keine Ablösung voneinander, sondern drei Antworten auf die Frage,

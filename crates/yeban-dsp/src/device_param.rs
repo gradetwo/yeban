@@ -1678,3 +1678,160 @@ impl ModulationField {
         }
     }
 }
+
+/// 噪声门 / 扩展器 / 闪避器上**可被 `DeviceParam` 自动化落点**的字段（审计 544 I1）。
+///
+/// 拼写双认：插入种子与 MCP 写入用 snake 名（`gate_threshold_db` 等，规范名），
+/// 旧工程与自动化用 dotted 名（`gate.threshold_db` 等）。两套拼写只在
+/// [`GateField::SPELLINGS`] 一处登记，投影（`yeban-mix`）与实时自动化
+/// （`yeban-engine`）共用，避免一处认、一处不认时设备装得上却听不见。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum GateField {
+    /// 开门阈值（dBFS）。`gate_threshold_db` / `gate.threshold_db`。
+    ThresholdDb,
+    /// 最大衰减下限（dB）。`gate_range_db` / `gate.range_db`。
+    RangeDb,
+    /// 扩展/关门斜率比率。`gate_ratio` / `gate.ratio`。
+    Ratio,
+    /// 起振开门时间（秒）。`gate_attack_s` / `gate.attack_s`。
+    AttackS,
+    /// 保持时间（秒）。`gate_hold_s` / `gate.hold_s`。
+    HoldS,
+    /// 释放关门时间（秒）。`gate_release_s` / `gate.release_s`。
+    ReleaseS,
+    /// 工作模式（0=Gate, 1=Expander, 2=Ducker）。`gate_mode` / `gate.mode`。
+    Mode,
+    /// 侧链高通截止频率（Hz）。`gate_hpf_hz` / `gate.hpf_hz`。
+    HpfHz,
+    /// 侧链低通截止频率（Hz）。`gate_lpf_hz` / `gate.lpf_hz`。
+    LpfHz,
+    /// 关门迟滞量（dB）。`gate_hysteresis_db` / `gate.hysteresis_db`。
+    HysteresisDb,
+}
+
+impl GateField {
+    /// 全部字段。
+    pub const ALL: &'static [Self] = &[
+        Self::ThresholdDb,
+        Self::RangeDb,
+        Self::Ratio,
+        Self::AttackS,
+        Self::HoldS,
+        Self::ReleaseS,
+        Self::Mode,
+        Self::HpfHz,
+        Self::LpfHz,
+        Self::HysteresisDb,
+    ];
+
+    /// **全部拼写** → 字段（`20` 条 = `10` 个字段 × snake / dotted 双认）。
+    pub const SPELLINGS: &'static [(&'static str, Self)] = &[
+        ("gate_threshold_db", Self::ThresholdDb),
+        ("gate.threshold_db", Self::ThresholdDb),
+        ("gate_range_db", Self::RangeDb),
+        ("gate.range_db", Self::RangeDb),
+        ("gate_ratio", Self::Ratio),
+        ("gate.ratio", Self::Ratio),
+        ("gate_attack_s", Self::AttackS),
+        ("gate.attack_s", Self::AttackS),
+        ("gate_hold_s", Self::HoldS),
+        ("gate.hold_s", Self::HoldS),
+        ("gate_release_s", Self::ReleaseS),
+        ("gate.release_s", Self::ReleaseS),
+        ("gate_mode", Self::Mode),
+        ("gate.mode", Self::Mode),
+        ("gate_hpf_hz", Self::HpfHz),
+        ("gate.hpf_hz", Self::HpfHz),
+        ("gate_lpf_hz", Self::LpfHz),
+        ("gate.lpf_hz", Self::LpfHz),
+        ("gate_hysteresis_db", Self::HysteresisDb),
+        ("gate.hysteresis_db", Self::HysteresisDb),
+    ];
+
+    /// 名字 → 字段（大小写不敏感，snake / dotted 双认）。
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::SPELLINGS
+            .iter()
+            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
+            .map(|(_, field)| *field)
+    }
+
+    /// 规范名（snake，与插入种子 / MCP 写入一致）。
+    #[must_use]
+    pub const fn canonical_name(self) -> &'static str {
+        match self {
+            Self::ThresholdDb => "gate_threshold_db",
+            Self::RangeDb => "gate_range_db",
+            Self::Ratio => "gate_ratio",
+            Self::AttackS => "gate_attack_s",
+            Self::HoldS => "gate_hold_s",
+            Self::ReleaseS => "gate_release_s",
+            Self::Mode => "gate_mode",
+            Self::HpfHz => "gate_hpf_hz",
+            Self::LpfHz => "gate_lpf_hz",
+            Self::HysteresisDb => "gate_hysteresis_db",
+        }
+    }
+
+    /// 本字段是否是**开关**（噪声门没有开关字段）。
+    #[must_use]
+    pub const fn is_flag(self) -> bool {
+        false
+    }
+
+    /// 从参数结构里读这个字段。
+    #[must_use]
+    pub fn read(self, params: &crate::gate::NoiseGateParams) -> f32 {
+        match self {
+            Self::ThresholdDb => params.threshold_db,
+            Self::RangeDb => params.range_db,
+            Self::Ratio => params.ratio,
+            Self::AttackS => params.attack_s,
+            Self::HoldS => params.hold_s,
+            Self::ReleaseS => params.release_s,
+            Self::Mode => match params.mode {
+                crate::gate::GateMode::Gate => 0.0,
+                crate::gate::GateMode::Expander => 1.0,
+                crate::gate::GateMode::Ducker => 2.0,
+            },
+            Self::HpfHz => params.hpf_hz,
+            Self::LpfHz => params.lpf_hz,
+            Self::HysteresisDb => params.hysteresis_db,
+        }
+    }
+
+    /// 把**原生绝对值**写进参数结构（⛔ 不在这里钳制：钳制在 `sanitised()`；
+    /// 非有限值不写入，免得 NaN 毒化整台门）。
+    pub fn store(self, params: &mut crate::gate::NoiseGateParams, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
+        match self {
+            Self::ThresholdDb => params.threshold_db = value,
+            Self::RangeDb => params.range_db = value,
+            Self::Ratio => params.ratio = value,
+            Self::AttackS => params.attack_s = value,
+            Self::HoldS => params.hold_s = value,
+            Self::ReleaseS => params.release_s = value,
+            Self::Mode => {
+                params.mode = match value.round() as i32 {
+                    1 => crate::gate::GateMode::Expander,
+                    2 => crate::gate::GateMode::Ducker,
+                    _ => crate::gate::GateMode::Gate,
+                };
+            }
+            Self::HpfHz => params.hpf_hz = value,
+            Self::LpfHz => params.lpf_hz = value,
+            Self::HysteresisDb => params.hysteresis_db = value,
+        }
+    }
+
+    /// 与器件**同一次**钳制：把值写进一份 `DEFAULT`、`sanitised()`、再读回来。
+    #[must_use]
+    pub fn sanitise(self, value: f32) -> f32 {
+        let mut params = crate::gate::NoiseGateParams::DEFAULT;
+        self.store(&mut params, value);
+        self.read(&params.sanitised())
+    }
+}

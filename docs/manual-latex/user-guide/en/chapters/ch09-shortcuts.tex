@@ -13,10 +13,12 @@
 
 
 Yeban has a single authoritative shortcut policy table: the one shown under Help $\to$
-Keyboard Shortcuts, which is the same table printed by \texttt{yeban-app --print-shortcuts}.
+Keyboard Shortcuts, which shares its source with the table printed by \texttt{yeban-app --print-shortcuts}, although the two row sets differ (see the next paragraph).
 This chapter groups common keys by workflow as a memory aid; it is not a second
 authoritative table — for the full list and implementation status, use the in-app
 reference.
+
+The two row sets differ. The in-app panel shows 92 rows: the 86 policy-table bindings plus 6 UI-layer direct rows (I, H, Q, T, D, F4). The \texttt{--print-shortcuts} printout lists the 86 policy rows first, then comment blocks for same-cell spellings and for the modifier leaks below, and finally a separate section for the 6 direct keys. Five modifier leaks are registered in the printout's comment block but do not appear in the in-app panel: holding an extra Shift still matches the Alt form --- \texttt{Alt+Shift+S} (device stack tab, as \texttt{Alt+S}), \texttt{Alt+Shift+1} (Session view), \texttt{Alt+Shift+2} (Arrangement view), \texttt{Alt+Shift+Left} (nudge the selection 1 tick left) and \texttt{Alt+Shift+Right} (nudge the selection 1 tick right). This is existing parser behaviour, not separately registered bindings.
 
 \section{The Policy Table Shared with In-app Help}
 
@@ -52,7 +54,7 @@ The keys below come from the policy table SHORTCUTS and the UI-layer direct keys
   \item[Cmd/Ctrl+S] Save project; Cmd/Ctrl+Shift+S save as.
   \item[Cmd/Ctrl+Z] Undo; Cmd/Ctrl+Shift+Z redo; Cmd+Y and Ctrl+Y also redo on every platform, macOS included.
 
-  \item[Tab] View switch (canvas focus only); F5 Session view, F6 Arrangement view.
+  \item[Tab] View switch (canvas focus only); F5 Session view, F6 Arrangement view. The consequence of this navigation model, stated plainly: the controls of the main window cannot be walked one by one with Tab --- with the canvas focused, Tab switches view and Shift+Tab opens the device rack (the same action as F9, not reverse focus traversal); only during text input outside IME composition do Tab and Shift+Tab move focus between fields (see ``The IME exception'' below; for Tab traversal inside dialogs see ``Focus traversal inside dialogs''). Keyboard users operate the interface through the shortcuts in this chapter and screen-reader accessibility actions, not through a Tab order.
   \item[Cmd/Ctrl+K] Open the command palette.
   \item[Alt+1 / Alt+2] Switch to the Session / Arrangement view.
   \item[Z] Fit the selection to the viewport.
@@ -68,16 +70,14 @@ The keys below come from the policy table SHORTCUTS and the UI-layer direct keys
   \item[Enter] Return to start; C cycle playback toggle.
   \item[Cmd/Ctrl+Alt+N] Metronome on/off.
   \item[Cmd/Ctrl+T] Split selected clip at the playhead\index{playhead}.
-  \item[Cmd/Ctrl+C / V / X] Copy / paste / cut notes, clips, or automation.
   \item[Cmd/Ctrl+A] Select all notes in the current piano-roll scope.
   \item[Cmd/Ctrl+Alt+D] Cycle the count-in through 0/1/2 bars.
   \item[Cmd/Ctrl+M] Mute the selected clip.
 
   \item[Cmd/Ctrl+Alt+N] Toggle the metronome.
   \item[Cmd/Ctrl+T] Split selected clip at the playhead\index{playhead}.
-  \item[Cmd/Ctrl+C / V / X] Copy / paste / cut notes, clips, or automation.
 
-  \item[Cmd/Ctrl+C / V / X] Copy / paste / cut notes or clips. The clipboard has three mutually exclusive single slots, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP}: copying one clears the other two; the Edit menu Paste title is rewritten by content to Paste Notes / Paste Automation / Paste Clips, and is disabled when all three are empty. Automation-lane copy/paste rules are in Chapter~\ref{ch:automation-modulation}.
+  \item[Cmd/Ctrl+C / V / X] Copy / paste / cut notes, clips, or automation. The clipboard has three mutually exclusive single slots, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP}: copying one clears the other two; the Edit menu Paste title is rewritten by content to Paste Notes / Paste Automation / Paste Clips, and is disabled when all three are empty. Automation-lane copy/paste rules are in Chapter~\ref{ch:automation-modulation}.
   \item[Cmd/Ctrl+A] Select all notes in the current piano-roll scope.
   \item[Cmd/Ctrl+Alt+D] Cycle count-in levels 0/1/2 bars.
   \item[Cmd/Ctrl+M] Mute the selected clip.
@@ -95,10 +95,10 @@ The keys below come from the policy table SHORTCUTS and the UI-layer direct keys
 
   \item[Cmd/Ctrl+Alt+Up/Down] Selected track volume +1.0 dB / \texttt{-}1.0 dB.
   \item[Q / H] Only when the bottom console is open on the Piano Roll tab: Q opens Quantize, H opens Humanize; outside the Piano Roll, H toggles the hotspot overlay.
-  \item[\texttt{transport-jump-to-loop-start}] Jump to loop start: moves the playhead to the start of the loop range without changing playback state; if no loop range is set, it prompts you to set one first (with ``Set loop from selection''). No default shortcut; call it from ``Jump to loop start'' in the \texttt{Transport} menu, or run \texttt{transport-jump-to-loop-start} from the command entry.
+  \item[\texttt{transport-jump-to-loop-start}] Jump to loop start: moves the playhead to the start of the loop range without changing playback state; if no loop range is set, it prompts you to set one first (with ``Set loop from selection''). No default shortcut; call it from ``Jump to Loop Start'' in the \texttt{Transport} menu, or run \texttt{transport-jump-to-loop-start} from the command entry.
 \end{description}
 
-Following mode has no shortcut: Classic Catch is the default, Scroll in Play is chosen via the \texttt{scroll\_in\_play} setting (no switch in the current interface; see Chapter~\ref{ch:tracks-clips}). The command palette and menus likewise have no follow-mode entry.
+Following mode has no shortcut: Classic Catch is the default, and the switch lives in the Transport menu and the command palette (see Chapter~\ref{ch:tracks-clips}).
 
 \subsection{Bottom console and panels}
 
@@ -118,14 +118,21 @@ Following mode has no shortcut: Classic Catch is the default, Scroll in Play is 
 
   \item[Cmd/Ctrl+F] Focus the search field of the left inspector.
   \item[Cmd/Ctrl+Shift+A] Show automation lanes.
-  \item[Cmd/Ctrl+Shift+B] Open the unified browser (sounds/samples/presets/effects).
+  \item[Cmd/Ctrl+Shift+B] Open the unified browser (all/instruments/effects/samples).
   \item[P / E] Lower-console editor (toggle) (P and E perform the same action).
 
-  \item[Cmd/Ctrl+Shift+B] Open the unified browser (sounds/samples/presets/effects). (five tabs, two search semantics and the empty states are in the unified-browser subsection of chapter 1)
+  \item[Cmd/Ctrl+Shift+B] Open the unified browser (all/instruments/effects/samples). (four tabs, two search semantics and the empty states are in the unified-browser subsection of chapter 1)
+
+  \item[Cmd/Ctrl+Shift+B] Open the unified browser (category chips: All/Sounds/Effects/Samples).
+  \item[P / E] Lower-console editor (toggle) (P and E perform the same action).
+
+  \item[Cmd/Ctrl+Shift+B] Open the unified browser (category chips: All/Sounds/Effects/Samples). (categories and empty states are in the unified-browser subsection of chapter 1)
   \item[P / E] Toggle editor view (P and E perform the same action).
 \end{description}
 
 The left sidebar search box only filters the display and does not write to the project: the search string, category and selection are view state only; they never enter an Op, the \texttt{.yeban} file or the undo stack.
+
+The unified browser's categories are in fact just four chips: All, Sounds, Effects and Samples; there is no Presets category entry (presets go through the native preset library), and the Effects category currently has no real source, so it is always empty and shows its empty-state reason. All means sound entries plus sample entries. Clicking a left-browser entry first writes the entry name into the left search box, then guesses what to install from name keywords (eq/均衡, reverb/混响, delay/延迟, bass/808, synth, or a path ending in .sfz); with no keyword hit it silently does nothing, but the search box has still been overwritten with the entry name.
 
 \subsection{Recording and other}
 
@@ -141,12 +148,14 @@ The left sidebar search box only filters the display and does not write to the p
   \item[\texttt{]}] Blind-audition the AI proposal branch
 \end{description}
 
-The timecode is displayed in bar.beat.tick format (e.g. 003.02.001) and can be clicked to type a position (see below); during the record count-in the visible timecode shows 'Preparing' instead of bar.beat.tick numbers, and a separate count-in status label shows the remaining seconds with one decimal place (e.g. 2.0); once the count-in ends it returns to bar.beat.tick. External timecode sync (MTC/SMPTE) is not supported; Ableton Link is not supported; MIDI Clock supports host output, and as a slave it only updates the BPM shown in the interface without changing the project tempo (conditions and limits: see ``Hardware MIDI output and clock host'' in Chapter 5).
+The timecode is displayed in bar.beat.tick format (e.g. 003.02.001) and can be clicked to type a position (see below); during the record count-in the visible timecode shows 'Preparing' instead of bar.beat.tick numbers, and a separate count-in status label shows the remaining seconds with one decimal place (e.g. 2.0); once the count-in ends it returns to bar.beat.tick. External timecode sync (MTC/SMPTE) is not supported; Ableton Link is not supported; MIDI Clock supports host output, and as a slave it only updates the BPM shown in the interface without changing the project tempo (conditions and limits: see ``Hardware MIDI output and clock host'' in Chapter 5). Incoming MIDI Clock only detects BPM and updates the BPM readout; Start/Stop do not drive transport or lock phase.
 
 Click the timecode to type a position: bar number, bar:beat, bar:beat:tick and h:m:s syntaxes; h:m:s converts at a constant rate from the current BPM, and a third segment of 60 or more is reinterpreted as bar:beat:tick. There is no frame-rate option, drop-frame or project start timecode offset, and no video track; SMPTE-division MIDI import is rejected and FF 54 offsets are only counted as dropped.
+
+Click the timecode to type a position: bar number, bar:beat, bar:beat:tick and h:m:s syntaxes; h:m:s converts at a constant rate from the current BPM, and a third segment of 60 or more is reinterpreted as bar:beat:tick. There is no frame-rate option, drop-frame or project start timecode offset, and no video track; SMPTE-division MIDI import is rejected and FF 54 offsets are only counted as dropped. While typing, Esc discards the draft and returns to the authoritative readout without moving the transport; invalid input likewise does not move the transport and shows the notice ``时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）''; a bare bar number is also valid syntax even though the notice does not mention it.
 This version provides no MTC/SMPTE/Ableton Link sync; MIDI Clock only follows tempo (rewriting the project BPM when an external clock arrives) and sends 24-PPQN clock to MIDI output ports, with no transport-position clock alignment.
 
-The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.001); during the record count-in the visible timecode shows 'Preparing' instead of bar.beat.tick numbers, and a separate count-in status label shows the remaining seconds with one decimal place (e.g. 2.0); once the count-in ends it returns to bar.beat.tick. This version has no external timecode sync (MTC/SMPTE/Ableton Link). Incoming MIDI Clock only detects BPM and updates the BPM readout; Start/Stop do not drive transport or lock phase.
+The timecode uses bar.beat.tick format (e.g. 003.02.001); during the record count-in the visible timecode shows 'Preparing' instead of bar.beat.tick numbers, and a separate count-in status label shows the remaining seconds with one decimal place (e.g. 2.0); once the count-in ends it returns to bar.beat.tick. This version has no external timecode sync (MTC/SMPTE/Ableton Link). Incoming MIDI Clock only detects BPM and updates the BPM readout; Start/Stop do not drive transport or lock phase.
 
 % Start on a fresh page so the longtable caption/header never collide with the running head.
 \clearpage
@@ -245,7 +254,60 @@ Command id & Name & Category & Shortcut \\
 
 \texttt{transport-jump-to-loop-start} (jump to loop start) is a transport menu item and is not among the 13 palette commands; it has no default shortcut and is invoked from the menu.
 
-Capability boundaries: keys are not customizable --- the policy table is a compile-time constant with no rebinding entry point; there is no macro command recording (macros are device/track parameter macros, see Chapter~\ref{ch:automation-modulation}); and there is no script engine (batch execution via \texttt{--apply-ops} / \texttt{--dry-run}, see Chapter~\ref{ch:entry-points}).
+Capability boundaries: keys are not customizable --- the policy table is a compile-time constant with no rebinding entry point; there is no macro command recording (macros are device/track parameter macros, see Chapter~\ref{ch:automation-modulation}); and there is no script engine (batch execution via \texttt{--apply-ops} / \texttt{--dry-run}, see Chapter~\ref{ch:entry-points}). The command palette's command set is a fixed set (currently 46 commands, hardcoded in \texttt{modals.slint}) that cannot be added to or removed from; there are no user macro commands or command sequences, and a ``macro'' is a parameter knob that arrives with a preset (see Chapter~\ref{ch:automation-modulation}).
+
+Same-cell ambiguity and UI-direct keys: there are 3 aliases --- bare \texttt{=}, \texttt{-} and \texttt{Backspace} are covered by merged rows (\texttt{= / Cmd/Ctrl+=} zooms in, \texttt{- / Cmd/Ctrl+-} zooms out, \texttt{Delete/Backspace} deletes), not missing rows; and 5 modifier leaks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} and \texttt{Alt+Shift+Right} also resolve to the \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} and \texttt{Alt+Right} actions, so the extra Shift does not invalidate the chord. Both kinds are currently disclosed only in the comment lines of \texttt{--print-shortcuts}. There are also 6 UI-direct keys (bare \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} and \texttt{F4}): the parser table lets them through and the UI layer's \texttt{key-pressed} branch executes them, and they do not fire with Ctrl/Alt/Cmd held; \texttt{H} is context-dependent (toggles the architecture hotspot overlay generally, opens Humanize inside the piano-roll tab) and \texttt{Q} opens Quantize only inside the piano-roll tab. Priority: the parser table runs first, and UI-direct keys execute only as a fallback when the parser did not handle the key.
+
+Restoring defaults: there is no restore-defaults or reset-keybindings option. Keybindings are not stored in or loaded from \texttt{settings.json}; deleting the settings file does not affect keybindings and does not reset them to another set --- they are always the compile-time policy table.
+
+Keyboard-layout rules: resolution has two entry points, physical keys (\texttt{PhysicalKey} scan codes) and logical characters, and the GUI uses logical keys (\texttt{resolve\_logical}). On non-QWERTY layouts letter keys therefore match by character (the letter printed on the keycap is the letter that fires), while symbol keys (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) differ in position and character across layouts, so their matching varies by layout; if a symbol key stops working after a layout change, check by character position first.
+
+\subsection{Folding Scope, MIDI Learn, and Hint Surfaces}
+
+Scope of platform folding: the canonical form \texttt{Cmd/Ctrl+} is kept in
+the policy table itself and in this chapter; both display surfaces fold it to
+the single-platform form --- the in-app Help $\to$ Keyboard Shortcuts panel
+and the \texttt{--print-shortcuts} printout alike show \texttt{Cmd+} on macOS
+and \texttt{Ctrl+} elsewhere. Folding is therefore not limited to the print
+path, and the panel does not retain the canonical form either; to check the
+canonical spelling, use this chapter or the policy table source. The hint
+surfaces below are the exceptions: the status-bar hint string keeps the
+canonical form, while command-palette shortcut chips are already folded.
+
+Keyboard bindings, MIDI learn, and macro rebinding are three different things.
+Keyboard bindings are compile-time constants with no rebinding entry point
+(see the capability boundaries above). MIDI learn binds an external
+controller's CC number (0--127, channel-agnostic, at most one target per
+controller, up to 64 bindings; a controller already bound to a different
+target is refused rather than silently rebound): in the MIDI settings, arm
+``learn selected track volume'' or ``learn selected track pan'', and the next
+CC to arrive is captured and bound to that target; turning that controller
+then drives the currently selected track's volume or pan. Bindings are stored
+in the machine-local settings (they do not travel with the project) and can be
+deleted from the settings list. MIDI learn changes no keyboard binding.
+Macro rebinding, in turn, re-points one track parameter macro's mapping at a
+different automation target (the mapping depth is kept when the unit is the
+same and reset to the new target's default depth when it differs); a macro is
+a parameter macro, not a key binding and not macro command recording.
+
+Hint surfaces, registered: the status bar carries a fixed shortcut hint
+string (accessibility id \texttt{status-bar-shortcut-tip}) listing, in order,
+Space play/pause, Tab move focus (Arrangement view), F5/F6 switch view, 1--5
+tools, [ ] A/B blind audition, zoom \texttt{= / Cmd/Ctrl+=} and
+\texttt{- / Cmd/Ctrl+-}, and Shift+Z fit arrangement; the zoom item keeps the
+canonical \texttt{Cmd/Ctrl+} form and is not platform-folded. After saving a
+project, that spot temporarily shows the save result instead and the hint
+string is hidden. In the Arrangement view the status bar adds a marquee hint
+(\texttt{status-bar-marquee-hint}): Shift adds to the selection, Ctrl/Cmd
+subtracts --- note the reversed Ctrl/Cmd order compared with the canonical
+form. Each command-palette row carries a category chip on its right; commands
+that have a shortcut carry an additional shortcut chip whose key is already
+platform-folded (\texttt{Cmd+} on macOS, \texttt{Ctrl+} elsewhere), and
+commands without a shortcut have no such chip; an ESC chip sits at the top of
+the palette. Chips are display only --- clicking the row executes the command.
+A few command titles still embed the canonical form (for example
+\texttt{Cmd/Ctrl+S} in the save-project title) alongside the folded chip; that
+does not mean a different key.
 
 \subsection{The IME exception}
 
@@ -266,6 +328,8 @@ explaining "canvas focus" versus "text input + IME composition".
 Escape and Cmd/Ctrl and Alt combinations
 still go to the host and fire actions (except the six text-editing combinations
 opens Save As.
+A note on the printout's third column (``text input + IME composition''): it is a simulation that overlays the TextInput focus with a forced IME composition state, so every policy row reads \texttt{ConsumedByIme} there by construction. It is not a measurement of plain text focus without composition; for that case, the pass-through whitelist in the paragraph above applies.
+
 \subsection{Focus traversal inside dialogs}
 While a dialog is open, Tab moves focus between its controls, Shift+Tab moves
 in reverse, and Esc closes the dialog without saving. In the Humanize dialog,
@@ -291,11 +355,33 @@ Next to the metronome button in the transport bar sits a three-part stepper: \te
 
 This paragraph describes the interface and the model layer; the MCP route cannot change the volume. The MCP payload of \texttt{setTransportConfig} has no \texttt{metronomeVolume} field: the schema declares only \texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars} and \texttt{launchQuantization}, the last three are all required, and an extra key rejects the whole payload with \texttt{unknownTransportConfigField}. When the payload is parsed the volume is filled with the default 100 only as a placeholder; applying it to the project keeps the project's current value --- so MCP can neither set the volume nor reset it to 100. The \texttt{Op::SetTransportConfig} named in the previous paragraph is the model-layer undo unit, not the MCP operation of the same name; do not conflate the two. The value is a linear percentage, not a dB scale; 0 means silence while the metronome switch keeps its state; at the default 100 the project file omits the \texttt{metronome\_volume} key, and an older project without that key reads 100. At full volume the downbeat peak is 0.5.
 
-Count-in is not a switch but a \textbf{0 → 1 → 2 → 0} three-position cycle (\texttt{next\_count\_in\_bars} in \texttt{host.rs}: after 2 it returns to 0, not to 1). It \textbf{only takes effect when recording starts}: the record key reads \texttt{transport.count\_in\_bars} to size the pre-roll, while ordinary playback never reads that field and does not wait or shift its start because of it.
+Count-in is not a switch but a \textbf{0 → 1 → 2 → 0} three-position cycle (\texttt{next\_count\_in\_bars} in \texttt{host/exports\_library.rs}: after 2 it returns to 0, not to 1). It \textbf{only takes effect when recording starts}: the record key reads \texttt{transport.count\_in\_bars} to size the pre-roll, while ordinary playback never reads that field and does not wait or shift its start because of it.
 
 Defaults: the metronome starts off and count-in at 0 bars (the demo project presets 2 bars).
 When the bar is narrower than 2200 px, the stepper and the metronome button move into the ``\ldots'' overflow popup. The click is 1 kHz and 4 ms long, with a strong-beat gain of 0.5 and a weak-beat gain of 0.25 (about 6 dB apart), peak-normalised and truncated at 1024 frames. The metronome switch is off by default (\texttt{metronome\_enabled=false}) and is saved with the project.
 The accented beat cannot be switched off or changed: the first beat of a bar is always the strong beat and every other beat is weak. There is no switch in the interface, no field over MCP and no option at all that turns it off or alters the strong/weak relation.
+
+\subsection{Mouse Modifier Summary}
+
+Mouse modifier gestures are fixed like keys: hard-coded in the interface, with no settings entry and no rebinding entry point, and cannot be customized. The table summarizes the gestures on each surface; see the respective chapters for details.
+
+\begin{longtable}{@{}p{5.2cm}p{9.5cm}@{}}
+\toprule
+Gesture & Effect \\
+\midrule
+\endfirsthead
+\toprule
+Gesture & Effect \\
+\midrule
+\endhead
+\texttt{Shift+marquee / Ctrl/Cmd+marquee} & Add to / subtract from the selection of arrangement clips and roll notes (subtract takes precedence) \\
+\texttt{Shift/Ctrl/Cmd+click a note} & Add one note to the selection or remove it \\
+\texttt{Shift+drag a fader} & Fine adjustment at 0.1 dB/px (coarse drag 0.75 dB/px) \\
+\texttt{Alt+click the song overview} & Solo one of 8 frequency bands at the click height (inert when collapsed) \\
+\texttt{Alt+wheel} & Horizontal zoom in the piano roll (Shift redundant); vertical zoom in the arrangement \\
+\texttt{Alt+click / Cmd/Ctrl+click an automation point} & Delete the point / cycle its curve \\
+\bottomrule
+\end{longtable}
 
 \section{Help Topic Mapping}
 

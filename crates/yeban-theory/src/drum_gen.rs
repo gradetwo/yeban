@@ -142,7 +142,13 @@ pub fn generate_drum_pattern_for_role(
     }
     let swing = params.swing_permille.unwrap_or(preset.swing_permille);
     crate::swing::validate_swing_permille(swing)?;
-    let odd_delay = swung_onset_offset(STEP_TICKS * 2, swing)?.max(0) as u64;
+    // 延迟封顶到步长减一 tick：1000‰ 时原始延迟恰等于一整步，奇数步击会
+    // 落在下一格起点（步 15 甚至窜到下一小节第 0 格），步进网格按 tick
+    // 整除投影时便把击显示到下一格、开关原格也删不掉它。封顶后生成
+    // tick 仍在自己那一格内，投影与开关范围与生成步一致；与
+    // `rhythm::build_weighted_grid` 把第二槽位封顶到 `pair - 1` 同口径。
+    let odd_delay = (swung_onset_offset(STEP_TICKS * 2, swing)?.max(0) as u64)
+        .min(STEP_TICKS.saturating_sub(1));
 
     let tier_cap = max_tier(params.complexity);
     let velocity_factor = 0.55 + 0.45 * (f64::from(params.intensity) / 100.0);
@@ -265,5 +271,80 @@ fn emit_step(
             duration_ticks: duration_for(gm_key),
             pitch_semitones,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 步进网格投影格位（与 `yeban-app` 的 `drum_pattern_rows` 同口径：
+    /// 页内偏移对步长取整除）。`T-FIX-2017072` 回归判据。
+    fn projected_cell(tick: u64) -> u64 {
+        (tick % TICKS_PER_BAR) / STEP_TICKS
+    }
+
+    fn hihat_ticks(swing_permille: u16) -> Vec<u64> {
+        let preset = crate::drum_preset::factory_drum_style("trap")
+            .expect("factory presets parse")
+            .expect("trap preset exists");
+        let notes = generate_drum_pattern(
+            &preset,
+            &DrumGenParams {
+                complexity: 100,
+                intensity: 80,
+                swing_permille: Some(swing_permille),
+                seed: 0,
+                bars: 1,
+                fill: false,
+            },
+        )
+        .expect("swing within 500..=1000 generates");
+        notes
+            .iter()
+            .filter(|note| note.gm_key == 42)
+            .map(|note| note.tick)
+            .collect()
+    }
+
+    /// trap 的踩镲道在奇数步 1 与 15 上有击（tier 2，complexity 100 才出）。
+    /// 1000‰ 时奇数步击的生成 tick 必须仍落在自己那一格内，投影回奇数格；
+    /// 恰落在下一格起点会让步进网格把击显示到下一格（步 15 甚至窜到
+    /// 下一小节第 0 格），且开关该格删不掉它。
+    #[test]
+    fn swing_1000_odd_step_hits_project_to_their_own_cell() {
+        let ticks = hihat_ticks(1000);
+        for step in [1_u64, 15] {
+            let own_cell: Vec<u64> = ticks
+                .iter()
+                .copied()
+                .filter(|tick| projected_cell(*tick) == step && *tick < TICKS_PER_BAR)
+                .collect();
+            assert!(
+                !own_cell.is_empty(),
+                "swing 1000 permille: odd step {step} hit must project to cell {step}, \
+                 hihat ticks in bar: {ticks:?}"
+            );
+            assert!(
+                own_cell
+                    .iter()
+                    .all(|tick| *tick >= step * STEP_TICKS && *tick < (step + 1) * STEP_TICKS),
+                "swing 1000 permille: odd step {step} tick must stay inside its own cell, \
+                 got {own_cell:?}"
+            );
+        }
+    }
+
+    /// 700‰（GUI 上限）行为不变：奇数步延迟 96 tick，步 1 击落在
+    /// tick 336，投影回第 1 格。
+    #[test]
+    fn swing_700_odd_step_hit_projects_to_its_own_cell() {
+        let ticks = hihat_ticks(700);
+        assert!(
+            ticks.contains(&(STEP_TICKS + 96)),
+            "swing 700 permille: step 1 hit expected at tick {}, hihat ticks: {ticks:?}",
+            STEP_TICKS + 96
+        );
+        assert_eq!(projected_cell(STEP_TICKS + 96), 1);
     }
 }

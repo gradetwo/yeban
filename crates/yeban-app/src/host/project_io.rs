@@ -30,6 +30,15 @@ pub fn wire_save_with_engine(
     engine: Option<Rc<RefCell<EngineHost>>>,
 ) {
     crate::autosave::set_current_target(port.target.clone());
+    // T-FIX-2016749：装配时已有磁盘落点（`--open` 打开 / 换工程后重接线）⇒
+    // 窗口标题立刻指向该文件，不等下一次投影；用户显式重命名过的标题不覆盖。
+    if let Some(target) = port.target.as_deref()
+        && !ui.get_project_title_explicit()
+        && !crate::autosave::is_draft(target)
+        && !crate::autosave::is_stale_temp(target)
+    {
+        ui.set_window_title(window_title_for_path(target).into());
+    }
     let chosen: std::rc::Rc<std::cell::RefCell<Option<std::path::PathBuf>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let picker_save_as = std::rc::Rc::clone(&picker);
@@ -52,6 +61,7 @@ pub fn wire_save_with_engine(
         let active_target = crate::autosave::current_target();
         let was_unnamed =
             active_target.is_none() && remembered.is_none() && port.target.is_none();
+        let previous_target = active_target.clone().or_else(|| port.target.clone());
         let start_dir = project_save_start_dir(active_target.as_deref(), document_dir());
         let target = match remembered.or(active_target).or_else(|| port.target.clone()) {
             Some(path) => Some(path),
@@ -120,6 +130,9 @@ pub fn wire_save_with_engine(
             finish_save_entry(&ui, SaveEntrySignal::Cancelled);
             return;
         };
+        // T-FIX-2016749：落点变了（另存为到新文件）与首次保存一样要换标题；
+        // 原地保存落点不变，不动标题（显式重命名标题靠下面的 explicit 守卫）。
+        let target_changed = previous_target.as_deref() != Some(target.as_path());
         let live = live_port.as_ref().and_then(|live| {
             live.try_project().map(|project| {
                 (project, live.graph_arc(), live.assets_for_save_shared())
@@ -181,7 +194,7 @@ pub fn wire_save_with_engine(
         };
         let head = live_port.as_ref().and_then(|live| live.display().head);
         let fingerprint = live_port.as_ref().and_then(|live| live.fingerprint());
-        let rename_title = was_unnamed && !ui.get_project_title_explicit();
+        let rename_title = (was_unnamed || target_changed) && !ui.get_project_title_explicit();
         let saved_at = yeban_model::project::now_unix_ms();
         let worker_authority = authority.cloned();
         let save_weak = weak.clone();
@@ -547,6 +560,34 @@ pub(super) fn save_receipt_result_line(outcome: &crate::save_action::SaveOutcome
     }
 }
 
+/// T-FIX-2016749：窗口标题取工程文件名的 stem（`save-02.yeban` ⇒ `save-02`）；
+/// 无 stem 的怪路径回落整条路径，绝不给出空标题误认当前文件。
+#[must_use]
+pub(super) fn window_title_for_path(path: &std::path::Path) -> String {
+    path.file_stem().map_or_else(
+        || path.to_string_lossy().into_owned(),
+        |stem| stem.to_string_lossy().into_owned(),
+    )
+}
+
+/// T-FIX-2016749：投影期窗口标题的唯一口径。用户显式重命名过 ⇒ 工程标题；
+/// 否则已有磁盘落点 ⇒ 该文件 stem（另存为 / 打开后不被下一次投影刷回工程
+/// 标题）；无落点（未保存 / 草稿恢复）⇒ 工程标题。
+#[must_use]
+pub fn window_title_for_projection(ui: &MainWindow, project_title: &str) -> String {
+    if ui.get_project_title_explicit() {
+        return project_title.to_owned();
+    }
+    match crate::autosave::current_target() {
+        Some(path)
+            if !crate::autosave::is_draft(&path) && !crate::autosave::is_stale_temp(&path) =>
+        {
+            window_title_for_path(&path)
+        }
+        _ => project_title.to_owned(),
+    }
+}
+
 /// 保存结束的**唯一**收尾点（状态栏保存格 + 进度条 + 模块回执行三处）。
 pub fn apply_save_outcome(
     ui: &MainWindow,
@@ -590,23 +631,31 @@ pub fn apply_save_outcome(
         && ok
         && let crate::save_action::SaveOutcome::Saved { path, .. } = outcome
     {
-        let title = path.file_stem().map_or_else(
-            || path.to_string_lossy().into_owned(),
-            |stem| stem.to_string_lossy().into_owned(),
-        );
-        ui.set_window_title(title.into());
+        ui.set_window_title(window_title_for_path(path).into());
     }
 }
 
 /// ⭐ T-FIX-798：打开/新建工程成功后刷新状态栏的保存格，让它指向**当前**工程。
 #[inline]
 pub fn apply_opened_project_save_status(ui: &MainWindow, path: Option<&std::path::Path>) {
+    // T-FIX-2016749：换了工程 ⇒ 上一工程的显式标题标记作废，标题/落点与保存格
+    // 一起指向新工程；落点先行更新，紧随其后的全量投影才不会拿旧文件 stem
+    // 覆盖新标题（多工程切换不误认）。草稿/残留临时文件没有正式落点，与
+    // `retarget_autosave_target` 同口径置空，标题回落工程标题由投影写入。
+    ui.set_project_title_explicit(false);
     match path {
         Some(path) => {
             ui.set_save_status(format!("已打开：{}", path.display()).into());
             ui.set_save_succeeded(true);
+            if crate::autosave::is_draft(path) || crate::autosave::is_stale_temp(path) {
+                crate::autosave::set_current_target(None);
+            } else {
+                crate::autosave::set_current_target(Some(path.to_path_buf()));
+                ui.set_window_title(window_title_for_path(path).into());
+            }
         }
         None => {
+            crate::autosave::set_current_target(None);
             ui.set_save_status("未保存（当前工程尚未保存到磁盘）".into());
             ui.set_save_succeeded(false);
         }
@@ -6820,12 +6869,18 @@ impl ExportRangeMode {
         }
     }
 
-    pub(super) fn label(self) -> &'static str {
+    /// 按界面语言取范围标签（T-FIX-2017660）：中文 msgid 走词表，
+    /// 八语译文与导出弹窗三格按钮同源（.po 既有条目），不硬编码中文。
+    pub(super) fn label_in(self, lang: crate::cli::Language) -> String {
         match self {
-            Self::Full => "全曲",
-            Self::Cycle => "循环",
-            Self::Selection => "选中片段",
+            Self::Full => crate::i18n::tr_in(lang, "全曲"),
+            Self::Cycle => crate::i18n::tr_in(lang, "循环"),
+            Self::Selection => crate::i18n::tr_in(lang, "选中片段"),
         }
+    }
+
+    pub(super) fn label(self) -> String {
+        self.label_in(crate::host::current_language())
     }
 
     pub(super) fn from_text(text: &str) -> Option<Self> {
@@ -6877,9 +6932,12 @@ pub(super) fn range_label(
 ) -> String {
     let start_seconds = start_frame as f64 / f64::from(sample_rate_hz);
     let duration_seconds = frames as f64 / f64::from(sample_rate_hz);
-    format!(
-        "{prefix} {start_seconds:.3}–{:.3} 秒（{duration_seconds:.3} 秒）",
-        start_seconds + duration_seconds
+    crate::trf!(
+        "{} {}–{} 秒（{} 秒）",
+        prefix,
+        format!("{start_seconds:.3}"),
+        format!("{}", start_seconds + duration_seconds),
+        format!("{duration_seconds:.3}")
     )
 }
 
@@ -6911,14 +6969,31 @@ pub(super) fn range_from_ticks(
         frames,
         start_seconds: start_frame as f64 / f64::from(sample_rate_hz),
         duration_seconds: frames as f64 / f64::from(sample_rate_hz),
-        label: range_label(mode.label(), start_frame, frames, sample_rate_hz),
+        label: range_label(&mode.label(), start_frame, frames, sample_rate_hz),
     })
 }
 
-pub(super) fn full_range_readout(project: &YebanProjectV1) -> String {
-    crate::export_wav::project_audible_end_seconds(project).map_or_else(
-        || "全曲（空工程 / 无可播内容）".to_owned(),
-        |seconds| format!("全曲 0.000–{seconds:.3} 秒（{seconds:.3} 秒）"),
+pub(super) fn full_range_readout(ui: &MainWindow, project: &YebanProjectV1) -> String {
+    // 全曲读数的时长口径与导出解析保持一致：时长格填了有限正数就按它截取/补静音，
+    // 留空才回落到工程可闻尾。否则用户把 32 改成 300 后，读数仍停在 32 秒。
+    let entered = ui
+        .get_export_wav_seconds()
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+        .map(f64::from);
+    let seconds = entered.or_else(|| crate::export_wav::project_audible_end_seconds(project));
+    seconds.map_or_else(
+        || crate::tr!("全曲（空工程 / 无可播内容）"),
+        |seconds| {
+            crate::trf!(
+                "{} 0.000–{} 秒（{} 秒）",
+                ExportRangeMode::Full.label(),
+                format!("{seconds:.3}"),
+                format!("{seconds:.3}")
+            )
+        },
     )
 }
 
@@ -6935,7 +7010,7 @@ pub(super) fn mode_range(
             frames: 0,
             start_seconds: 0.0,
             duration_seconds: 0.0,
-            label: "全曲".to_owned(),
+            label: ExportRangeMode::Full.label(),
         }),
         ExportRangeMode::Cycle => {
             let span = cycle_tick_span(ui).ok_or_else(|| {
@@ -6979,13 +7054,13 @@ pub(super) fn readout_for_mode(
     sample_rate_hz: u32,
 ) -> String {
     match mode {
-        ExportRangeMode::Full => full_range_readout(project),
+        ExportRangeMode::Full => full_range_readout(ui, project),
         ExportRangeMode::Cycle => mode_range(mode, ui, project, sample_rate_hz)
             .map(|range| range.label)
-            .unwrap_or_else(|reason| format!("循环：{reason}")),
+            .unwrap_or_else(|reason| format!("{}：{reason}", ExportRangeMode::Cycle.label())),
         ExportRangeMode::Selection => mode_range(mode, ui, project, sample_rate_hz)
             .map(|range| range.label)
-            .unwrap_or_else(|reason| format!("选中片段：{reason}")),
+            .unwrap_or_else(|reason| format!("{}：{reason}", ExportRangeMode::Selection.label())),
     }
 }
 
@@ -9148,4 +9223,46 @@ pub(super) fn module_trace(action: &str, started: std::time::Instant, receipt: &
         "[yeban-app] ui-module-trace: action={action} elapsed_ms={:.3} receipt={receipt}",
         started.elapsed().as_secs_f64() * 1000.0
     );
+}
+
+#[cfg(test)]
+mod export_range_label_i18n_tests {
+    use super::ExportRangeMode;
+    use crate::cli::Language;
+
+    /// T-FIX-2017660：三档范围标签在九语下走词表 —— 中文原样，
+    /// 八语取 .po 译文（与导出弹窗按钮同源），不得回显中文硬编码。
+    #[test]
+    fn range_labels_are_localized_in_all_languages() {
+        let modes = [
+            ExportRangeMode::Full,
+            ExportRangeMode::Cycle,
+            ExportRangeMode::Selection,
+        ];
+        let zh: Vec<String> = modes.iter().map(|m| m.label_in(Language::ZhCn)).collect();
+        assert_eq!(zh, ["全曲", "循环", "选中片段"]);
+        for lang in Language::ALL {
+            if lang == Language::ZhCn {
+                continue;
+            }
+            for mode in modes {
+                let label = mode.label_in(lang);
+                assert!(
+                    !label.chars().any(crate::i18n::is_cjk) || lang == Language::JaJp,
+                    "{lang:?} {mode:?} 标签仍含中文硬编码: {label}"
+                );
+                assert_eq!(
+                    label,
+                    crate::i18n::tr_in(lang, &mode.label_in(Language::ZhCn)),
+                    "{lang:?} {mode:?} 必须取词表译文"
+                );
+            }
+        }
+        assert_eq!(ExportRangeMode::Full.label_in(Language::EnUs), "Whole song");
+        assert_eq!(ExportRangeMode::Cycle.label_in(Language::EnUs), "Loop");
+        assert_eq!(
+            ExportRangeMode::Selection.label_in(Language::EnUs),
+            "Selected clip"
+        );
+    }
 }

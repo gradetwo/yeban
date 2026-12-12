@@ -124,6 +124,19 @@ msgstr "Transient Shaper: Attack +0.0 · Sustain +0.0 (Inactive)"
 msgid "侧链键源： 无 (点击切换)"
 msgstr "Sidechain Key: None (Click to Switch)"
 
+msgid "侧链键源： 无可显示的音轨"
+msgstr "Sidechain Key: No Track to Display"
+
+
+msgid "侧链键源： 主总线不可侧链"
+msgstr "Sidechain Key: Master Bus Cannot Be Sidechained"
+
+msgid "侧链键源： 轨 {} (点击切换)"
+msgstr "Sidechain Key: Track {} (Click to Switch)"
+
+msgid "未知轨"
+msgstr "Unknown Track"
+
 msgid "均衡"
 msgstr "Balanced"
 
@@ -880,6 +893,15 @@ msgstr "Switch Track #{} Instrument / Insert"
 msgid "+ 添加总线效果"
 msgstr "+ Add Bus Effect"
 
+msgid "双振荡器 3D 波表合成器"
+msgstr "Dual-Oscillator 3D Wavetable Synth"
+
+msgid "含 64 个多麦克风分层鼓组"
+msgstr "Layered Drum Kit with 64 Multi-Mic Samples"
+
+msgid "模拟 SSL 4000G 总线粘合压缩"
+msgstr "SSL 4000G-Style Bus Glue Compressor"
+
 msgid "通道检查器"
 msgstr "Channel Inspector"
 
@@ -1274,8 +1296,8 @@ msgstr "Track names, part colors, and core M/S/R monitoring sit in the golden si
 msgid "② 内联全功能 DSP 设备机架 (Zero Popups)"
 msgstr "② Inline Full-Feature DSP Device Rack (Zero Popups)"
 
-msgid "原生波表合成器、8段动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达并具备毫秒级实时频谱。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
-msgstr "A native wavetable synth, an 8-band dynamic EQ, and a bus glue compressor live inline in the lower rack — every parameter one screen away, with millisecond real-time spectra.\nNo more overlapping popups hiding the timeline as in traditional workstations; double-click to pop a device out into its own window when needed."
+msgid "原生波表合成器、单带动态均衡器与总线粘合压缩器直接内联于底部机架，所有参数一屏触达，均衡器以参数频响曲线呈现。\n彻底告别传统工作站中弹窗重叠遮挡时间轴的痛点，双击亦可按需展开独立浮窗。"
+msgstr "A native wavetable synth, a single-band dynamic EQ, and a bus glue compressor live inline in the lower rack — every parameter one screen away, with the EQ shown as a parametric response curve.\nNo more overlapping popups hiding the timeline as in traditional workstations; double-click to pop a device out into its own window when needed."
 
 msgid "③ 即时混合工作流与无感缓冲热切"
 msgstr "③ Instant Hybrid Workflow & Seamless Buffer Hot-Swap"
@@ -5437,3 +5459,233 @@ msgstr "Automation point not moved: the drop snapped back to the original point;
 
 msgid "[yeban-app] 自动化点未移动：落点与原点相同，保持原值"
 msgstr "[yeban-app] Automation point not moved: drop equals the original point; keeping the original value"
+
+msgid "MusicXML 导入跳过了 {} 类/{} 次元素：{}"
+msgstr "MusicXML import skipped {} element kinds / {} occurrences: {}"
+
+# T-FIX-2017158: MIDI output status strings
+msgid "MIDI 输出已停用"
+msgstr "MIDI output disabled"
+
+msgid "没有找到 MIDI 输出设备"
+msgstr "No MIDI output device found"
+
+msgid "读取 MIDI 输出设备失败：{}"
+msgstr "Failed to read MIDI output devices: {}"
+
+msgid "MIDI 输出已连接：{}"
+msgstr "MIDI output connected: {}"
+
+msgid "MIDI 输出已连接：{}。保存设备选择失败：{}"
+msgstr "MIDI output connected: {}. Failed to save the device selection: {}"
+
+msgid "连接 MIDI 输出设备「{}」失败：{}"
+msgstr "Failed to connect MIDI output device \"{}\": {}"
+
+msgid "正在连接 MIDI 输出设备「{}」…"
+msgstr "Connecting to MIDI output device \"{}\"…"
+
+msgid "MIDI 输出已停用，保存设备选择失败：{}"
+msgstr "MIDI output disabled, but saving the device selection failed: {}"
+
+msgid "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output"
+msgstr "MIDI output is not enabled (feature-disabled): cargo build -p yeban-app --features midi-output"
+
+msgid "MIDI 学习已开始：转动控制器绑定到{}（再按一次取消）"
+msgstr "MIDI learn started: turn a controller to bind it to {} (press again to cancel)"
+
+msgid "MIDI 学习已取消"
+msgstr "MIDI learn cancelled"
+
+msgid "保存 MIDI 学习绑定失败：{}"
+msgstr "Failed to save MIDI learn bindings: {}"
+
+msgid "已删除 CC {} 的绑定"
+msgstr "Removed the binding for CC {}"
+
+msgid "收到未绑定的 CC {}（可在 MIDI 学习中绑定到选中轨参数）"
+msgstr "Received unbound CC {} (bind it to the selected track parameter in MIDI learn)"
+
+msgid "已绑定：CC {} → {}"
+msgstr "Bound: CC {} → {}"
+
+msgid "CC {} 已绑定到{}，无需重复绑定"
+msgstr "CC {} is already bound to {}, no need to bind again"
+
+msgid "CC {} 已绑定到{}，与{}冲突；请转另一个控制器"
+msgstr "CC {} is already bound to {}, which conflicts with {}; use another controller"
+
+msgid "MIDI 学习绑定已满（{} 条），请先删除一条再绑定"
+msgstr "MIDI learn bindings are full ({}), delete one before binding"
+
+msgid "已绑定的 CC 已到，但没有选中音轨，无法驱动目标参数"
+msgstr "A bound CC arrived, but no track is selected, so the target cannot be driven"
+
+msgid "MIDI 学习：CC {} → {}"
+msgstr "MIDI learn: CC {} → {}"
+
+msgid "MIDI 学习驱动失败：{}"
+msgstr "MIDI learn drive failed: {}"
+
+msgid "没有找到 MIDI 输入设备"
+msgstr "No MIDI input device found"
+
+msgid "读取 MIDI 输入设备失败：{}"
+msgstr "Failed to read MIDI input devices: {}"
+
+msgid "MIDI 输入已连接：{}"
+msgstr "MIDI input connected: {}"
+
+msgid "MIDI 输入已连接：{}。保存设备选择失败：{}"
+msgstr "MIDI input connected: {}. Saving the device choice failed: {}"
+
+msgid "连接 MIDI 输入设备「{}」失败：{}"
+msgstr "Failed to connect MIDI input device {}: {}"
+
+msgid "正在连接 MIDI 输入设备「{}」…"
+msgstr "Connecting MIDI input device {}…"
+
+msgid "MIDI 输入已停用"
+msgstr "MIDI input is disabled"
+
+msgid "MIDI 输入设备索引已失效，请刷新设备列表"
+msgstr "The MIDI input device index is stale, refresh the device list"
+
+msgid "MIDI 输入设备「{}」已断开或名称不唯一，请重新选择"
+msgstr "MIDI input device {} is disconnected or its name is not unique, choose again"
+
+msgid "无法确认 MIDI 输入设备「{}」：{}"
+msgstr "Cannot confirm MIDI input device {}: {}"
+
+msgid "没有可用的 MIDI 音轨或引擎（已忽略 {}，不支持 {}，输入队列丢弃 {}）"
+msgstr "No usable MIDI track or engine (ignored {}, unsupported {}, input queue dropped {})"
+
+msgid "MIDI 输入：收到无法处理的消息或丢失事件（不支持 {}，输入队列丢弃 {}，引擎拒绝 {}）"
+msgstr "MIDI input: unhandled messages or lost events (unsupported {}, input queue dropped {}, engine rejected {})"
+
+msgid "MIDI 输入已停用，保存设备选择失败：{}"
+msgstr "MIDI input is disabled, saving the device choice failed: {}"
+
+msgid "向右滚动设备链"
+msgstr "Scroll the device chain right"
+
+msgid "向左滚动设备链"
+msgstr "Scroll the device chain left"
+
+msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
+msgstr "Change the file name suffix to match the chosen format (wav / bw64 / flac / mp3 / ogg), or change the format in the dialog to match the suffix, then try again."
+
+msgid "已冻结当前轨（触发烘焙 WAV）"
+msgstr "Freeze applied to current track (WAV bake triggered)"
+
+msgid "已冻结当前轨（烘焙写出 WAV）"
+msgstr "Freeze applied to current track (WAV bake written)"
+
+msgid "已解冻当前轨（恢复实时渲染）"
+msgstr "Unfroze current track (live rendering restored)"
+
+msgid "请先选中一条要冻结/解冻的音轨"
+msgstr "Select a track to freeze / unfreeze first"
+
+msgid "没有可切换冻结状态的工程"
+msgstr "No project with a switchable freeze state"
+
+msgid "选中的音轨不在工程里"
+msgstr "The selected track is not in the project"
+
+msgid "冻结失败：{}"
+msgstr "Freeze failed: {}"
+
+msgid "解冻失败：{}"
+msgstr "Unfreeze failed: {}"
+
+msgid "该轨已经是冻结状态：不重复烘焙，也不改工程"
+msgstr "Track is already frozen: no repeat bake, and the project is unchanged"
+
+msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
+msgstr "Freeze bake skipped: track \"{}\" was not baked and falls back to the live source; reason: {}"
+
+msgid "向右滚动设备链"
+msgstr "Scroll device chain right"
+
+msgid "向左滚动设备链"
+msgstr "Scroll device chain left"
+
+msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
+msgstr "Change the file name suffix to match the selected format (wav / bw64 / flac / mp3 / ogg), or change the format in the dialog to match the suffix, then retry."
+
+msgid "清理未引用资产（先列清单，再确认删除）"
+msgstr "Clean up unreferenced assets (list first, then confirm deletion)"
+
+msgid "清理未用"
+msgstr "Clean up unused"
+
+
+msgid "确认清理"
+msgstr "Confirm cleanup"
+
+msgid "设备链横向滚动条"
+msgstr "Device chain horizontal scrollbar"
+
+msgid "{}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
+msgstr "{} didn't take effect: the model rejected this step, so the project is unchanged. Try again; if it still fails, this action isn't available right now."
+
+msgid "{}（需下载资源包）"
+msgstr "{} (sample pack download required)"
+
+msgid "补装原声鼓采样库（约 443 MB）"
+msgstr "Install the acoustic drum sample library (about 443 MB)"
+
+msgid "补装采样库（443 MB）"
+msgstr "Install sample library (443 MB)"
+
+msgid "未选中 MIDI 片段：先在编曲区选中一个 MIDI 片段，再导入。"
+msgstr "No MIDI clip selected: select a MIDI clip in the arrangement before importing."
+
+msgid "先选中一个 MIDI 片段，再重新导入"
+msgstr "Select a MIDI clip, then import again"
+
+msgid "当前工程未处于可编辑状态，无法导入 MusicXML。"
+msgstr "The current project is not editable; MusicXML cannot be imported."
+
+msgid "当前工程已被关闭，无法导入 MusicXML。"
+msgstr "The current project has been closed; MusicXML cannot be imported."
+
+msgid "MusicXML 解析失败：{}"
+msgstr "MusicXML parsing failed: {}"
+
+msgid "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试"
+msgstr "Confirm the file is .musicxml / .mxl; if it still fails, re-export it from the source application and try again"
+
+msgid "滚动跟随：Scroll in Play（播放头居中）"
+msgstr "Follow: Scroll in Play (centred playhead)"
+
+msgid "滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "Follow: Classic Catch (playhead at left edge)"
+
+msgid "滚动跟随开关（Scroll in Play / 经典 Catch）"
+msgstr "Toggle follow mode (Scroll in Play / Classic Catch)"
+
+# T-FIX-2017405: single exit-cleanup failure message (main.rs)
+msgid "退出清理失败：{}。下次启动恢复面板仍可能列出旧草稿；请手动删除它或检查目录权限。"
+msgstr "Exit cleanup failed: {}. The recovery panel may still list the old draft on next launch; delete it manually or check folder permissions."
+msgid "拍号无效：{}（请用 分子/分母，分子 1–32，分母 1/2/4/8/16/32）"
+msgstr "Invalid time signature: {} (use numerator/denominator, numerator 1-32, denominator 1/2/4/8/16/32)"
+
+msgid "拍号未改变：已经是 {}"
+msgstr "Time signature unchanged: already {}"
+
+msgid "拍号无法落点：{}（新网格算不出下一小节）"
+msgstr "Time signature cannot be placed: {} (the new grid has no next bar)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} {}–{} 秒（{} 秒）"
+msgstr "{} {}–{} s ({} s)"
+
+# T-FIX-2017660: export range readout templates
+msgid "全曲（空工程 / 无可播内容）"
+msgstr "Whole song (empty project / nothing to play)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} 0.000–{} 秒（{} 秒）"
+msgstr "{} 0.000–{} s ({} s)"

@@ -71,10 +71,10 @@ Der Ducker-Modus ist verfügbar (\texttt{gate.mode}=2), aber das bloße Umschalt
 
 \term{Parallelkompression} kombiniert ein Dry-Signal mit einer stark komprimierten Kopie, sodass Transienten und Details überleben, während sustainete Anteile dichter werden. Yeban kann das annähern: Erzeugen Sie eine Aux-Return-Spur, fügen Sie einen Kompressor auf dem Return ein, senden Sie die Quelle hinein und lassen Sie den Return zum Master führen, während der Dry-Pfad auf der Originalspur bleibt. Sends und Returns werden in Kapitel~\ref{chap:space-effects} behandelt; Kompressorparameter in Kapitel~\ref{chap:dynamics}. Das ist kein Plug-in-Schalter „parallel“, sondern die Summierung zweier Signalpfade; der Return-Kompressor bearbeitet jede Spur, die dorthin gesendet wird.
 
-\subsection{Gesang veredeln aus dem Dateimenü}
+\subsection{Gesang entrauschen (Noise Gate) aus dem Dateimenü}
 \label{sec:vocal-polish}
 
-Der Eintrag ``Gesang veredeln (Noise Gate / Atem / EQ)'' im Dateimenü (Befehl \texttt{audio:vocal-polish}) ist eine Ein-Klick-Aktion, kein Parameterdialog: Er bearbeitet immer das erste Audioclip der gewählten Spur, eine Auswahl eines anderen Clips gibt es nicht. Die Verarbeitung läuft einmal mit den \emph{Standardwerten} des Gates --- Schwelle, Bereich, Verhältnis, die drei Zeiten und die Sidechain-Filter sind die Werkseinstellungen von \texttt{NoiseGateParams}, nicht die Werte, die Sie in den Gate-Insert gedreht haben. Atemerkennung und Per-Note-EQ werden in diesem Build nicht ausgeführt: Der Aufruf übergibt leere Atemintervalle und leere Per-Note-Bänder, deshalb sind die Atem- und Per-Note-EQ-Zahlen in der Abschlussmeldung immer $0$. Das Audio wird als neues Clip geschrieben, benannt wie das Original mit dem Zusatz ``(veredelt)'', an Start und Länge des Originalclips; Originalclip und Asset bleiben unberührt, das überschreibt also nie Ihre Aufnahme, und die ganze Aktion ist ein gewöhnlicher Rückgängig-Schritt. Behandeln Sie den Eintrag als schnellen Gate-Durchlauf mit Standardwerten, nicht als abgestimmte Gesangskette.
+Der Eintrag ``Gesang entrauschen (Noise Gate)'' im Dateimenü (Befehl \texttt{audio:vocal-polish}) ist eine Ein-Klick-Aktion, kein Parameterdialog: Er bearbeitet immer das erste Audioclip der gewählten Spur, eine Auswahl eines anderen Clips gibt es nicht. Die Verarbeitung läuft einmal mit den \emph{Standardwerten} des Gates --- Schwelle, Bereich, Verhältnis, die drei Zeiten und die Sidechain-Filter sind die Werkseinstellungen von \texttt{NoiseGateParams}, nicht die Werte, die Sie in den Gate-Insert gedreht haben. Atemerkennung und Per-Note-EQ werden in diesem Build nicht ausgeführt: Der Aufruf übergibt leere Atemintervalle und leere Per-Note-Bänder, und die Abschlussmeldung nennt nur die entrauschten Samples und sagt, dass Atem/EQ unbearbeitet blieben. Das Audio wird als neues Clip geschrieben, benannt wie das Original mit dem Zusatz ``(去噪)'', an Start und Länge des Originalclips; Originalclip und Asset bleiben unberührt, das überschreibt also nie Ihre Aufnahme, und die ganze Aktion ist ein gewöhnlicher Rückgängig-Schritt. Behandeln Sie den Eintrag als schnellen Gate-Durchlauf mit Standardwerten, nicht als abgestimmte Gesangskette.
 
 \subsection{Experiment 3: Parallelkompression über einen Send}
 
@@ -153,6 +153,14 @@ Tieftonkonflikt & Kick und Bass überlappen in Grundton/Hüllkurve; Mono-Maker-E
   \item Öffnen Sie SIDE und prüfen Sie, ob zentrierte Dry-Anteile, die bleiben sollten, im Differenzsignal ungewöhnlich stark sind. Wenn ja, kehren Sie zu MONO zurück und untersuchen Sie Panorama und Breite dieser Spur.
   \item Machen Sie eine 1--2 dB Low-Shelf-Absenkung oder eine 1--2 dB Mid-Absenkung auf der verdächtigen Spur und kehren Sie dann zum vollen Mix zurück; ändern Sie jeweils nur eine Variable.
 \end{enumerate}
+
+\section{Keine Mix-Snapshots und kein Szenen-Recall}
+
+Yeban hat keinen Mix-Snapshot-Speicher und kein Szenen-Recall für Mixparameter: Es gibt keine snapshot-Schaltfläche, die Fader-, Panorama-, Send- oder Geräteeinstellungen speichert und später zurückruft. Eine Session-Szene startet nur die Clips in ihren Slots; das Starten einer Szene bewegt keinen Mixparameter, also verwechseln Sie eine Szene nicht mit einer Mix-Szene. Für Mix-A/B nutzen Sie Bypass, eine Referenzspur oder speichern das Projekt unter neuem Namen.
+
+Das einzige nutzerseitige Werkzeug mit snapshot im Namen, \texttt{compare\_song\_snapshots}, ist ebenfalls kein Mix-Recall: Es ist ein schreibgeschützter Struktur-Diff zweier \texttt{SongOverview}-Snapshots, die mit \texttt{get\_song\_overview} vor und nach einer Änderung aufgenommen werden; verglichen wird die Struktur auf Taktebene, am Projekt ändert sich nichts.
+
+Eine Szene kann den Höreindruck dennoch auf eine Nicht-Clip-Weise ändern: durch ihre Tempo-Übersteuerung. Ein gesetztes Szenentempo muss in 20--999 BPM liegen und übernimmt beim Start das Wiedergabetempo; ist es nicht gesetzt (None), folgt die Wiedergabe dem Projekttempo. Der Startzeitpunkt der Clips folgt außerdem der Startquantisierung, doch die bestimmt nur, wann Clips beginnen. Das Tempo ist die einzige Szenenwirkung neben dem Clipstart; Pegel, Panorama, Sends und Geräte bleiben unverändert.
 
 \section{Übungen}
 

@@ -17,12 +17,14 @@
   \item[section] Un segment structurel de l'arrangement ; modélisé par SectionV3. 节。
   \item[scène] Un ensemble de clips déclenchables ensemble ; modélisé par SceneV3. 场景。
   \item[prise] Une version enregistrée d'un passage ; modélisée par TakeGroup / TakeSegment. 录制片段。
+  \item[région comp (CompRegion)] Un intervalle de ticks dans une pose qui joue une autre prise candidate (\texttt{comp\_regions}) ; le modèle et le rendu existent, mais GUI/MCP/CLI/TUI n'offrent aucune entrée d'édition et le dépôt d'enregistrement ne fait que les conserver telles quelles. 录制片段。
   \item[rouleau de piano] Un éditeur de notes MIDI avec le temps en abscisse et la hauteur en ordonnée. 钢琴卷帘。
   \item[MIDI] L'interface numérique pour instruments de musique : le format des données de notes, de vélocité et de contrôleurs ; les notes d'un clip sont des événements MIDI. MIDI。
   \item[note] Un événement MIDI dans le rouleau, avec hauteur, vélocité et temps de début et de fin. 音符。
   \item[vélocité] La valeur d'intensité d'une note. 力度。
   \item[grille] Les divisions temporelles régulières de la timeline (de 1/1 à 1/64, sept crans, défaut 1/16) ; la quantification et l'accrochage s'alignent sur la grille.
   \item[quantification] Le fait d'aimanter le timing des notes sur la grille. 量化。
+  \item[swing] Deux échelles différentes : swing de quantification 0--100\%, 0\% droit, 100\% une demi-cellule en retard ; swing de boîte à rythmes 500--1000‰, 500‰ droit (maximum d’interface 700‰). Pas de modèles de groove. 摇摆。
   \item[accrochage (snap)] L'alignement d'un déplacement ou d'un point de chute sur la ligne de grille la plus proche ; coupé, le déplacement est libre. Dans le rouleau de piano, on parle d'« aimantation ». 吸附。
   \item[édition par pas] La saisie des notes une par une, à pas fixe. 步进编辑。
   \item[tête de lecture] Le curseur temporel qui indique la position actuelle de lecture ou d'édition. 播放头。
@@ -30,7 +32,7 @@
   \item[barre de transport] La barre supérieure avec les contrôles de lecture/pause, d'arrêt, de retour au début, de boucle, de métronome et de tempo. 走带栏。
   \item[boucle] La lecture répétée d'une plage donnée ; touche C. 循环。
   \item[point d'entrée / point de sortie (punch-in / punch-out)] La plage de punch sur la barre de transport : l'enregistrement commence au point d'entrée et s'arrête au point de sortie ; punch-in-ticks à -1 signifie aucun punch défini. 打点入 / 打点出。
-  \item[métronome et décompte] Le métronome est un battement continu pendant la lecture (Cmd/Ctrl+Alt+N pour l'activer ou le couper) ; le décompte est un compte avant l'enregistrement, pas un interrupteur mais un cycle de 0/1/2 mesures (Cmd/Ctrl+Alt+D, ToggleCountIn). Les deux se contrôlent séparément. 节拍器与预备拍。
+  \item[métronome et décompte] Le métronome est un battement continu pendant la lecture (Cmd/Ctrl+Alt+N pour l'activer ou le couper) ; le décompte est un compte avant l'enregistrement, pas un interrupteur mais un cycle de 0/1/2 mesures (Cmd/Ctrl+Alt+D ; le nom de l'action reste \texttt{ToggleCountIn}, mais le comportement est un cycle, pas un interrupteur). Les deux se contrôlent séparément.
   \item[tempo] La vitesse de lecture exprimée en BPM. 速度。
   \item[temps (beat)] L'unité rythmique de base ; le chiffrage de mesure compte les temps par mesure et leur valeur. 拍。
   \item[chiffrage de mesure] Le nombre de temps par mesure et la valeur du temps. 拍号。
@@ -82,6 +84,8 @@
   \item[fondu enchaîné] Une transition de gain sur le chevauchement de deux clips adjacents. 交叉淡化。
   \item[stems] Des fichiers audio exportés, un par piste. 分轨。
   \item[fréquence d'échantillonnage (sample rate)] Le nombre d'échantillons par seconde, par exemple 44,1 kHz ; la référence d'horloge audio des réglages du projet. 采样率。
+  \item[profondeur de bits (bit depth)] Les trois réglages d'exportation \texttt{16} / \texttt{24} / \texttt{32f}, comparés mot pour mot ; toute autre écriture (comme \texttt{32} seul ou \texttt{32F}) est rejetée. FLAC n'accepte que \texttt{16} / \texttt{24}. 位深。
+  \item[dithering / TPDF] Le PCM entier 16/24 bits en WAV/BW64 reçoit automatiquement un dither TPDF, sans interrupteur d'arrêt ; FLAC quantifie sans dither ; \texttt{32f} passe tel quel, sans dither. 抖动。
   \item[export WAV] L'exportation du mixage complet du projet sous forme de fichier WAV. WAV 导出。
   \item[sonie / LUFS / dBTP] La sonie en LUFS avec un plafond de crête vraie en dBTP ; normalisation seulement quand la CLI ou le MCP fournissent explicitement une cible, sans cible aucune normalisation. 响度。
   \item[compensation de latence / PDC] La compensation du délai introduit par les plug-ins et les chaînes d'appareils, pour garder les chemins alignés dans le temps. 延迟补偿。
@@ -108,9 +112,9 @@
 
   \item[lecteur d'écran (screen reader)] Technologie d'assistance qui prononce à voix haute les éléments et l'état de l'interface ; Yeban expose les rôles, étiquettes et actions par défaut des éléments via l'arbre d'accessibilité de Slint (AccessKit), et les bannières d'état sont annoncées avec le rôle banner.
 
-  \item[enregistrement automatique (autosave)] Écrit le brouillon du projet dans \texttt{<name>.yeban.autosave} à côté du projet toutes les 60 secondes ; une seule copie, écrasée.
-  \item[sauvegarde (backup)] Une copie du fichier \texttt{.yeban} faite par vous-même ; l'application ne crée jamais de fichiers \texttt{.bak} et le brouillon d'enregistrement automatique n'est pas une sauvegarde.
-  \item[récupération après plantage (crash recovery)] Rouvrir le brouillon d'enregistrement automatique depuis le panneau de récupération après un plantage ou une sortie forcée.
+  \item[enregistrement automatique (autosave)] Écrit le brouillon du projet dans \texttt{<name>.yeban.autosave} à côté du projet toutes les 60 secondes par défaut ; l'intervalle se règle avec \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), valable de 5 à 3600 secondes, après redémarrage ; une seule copie, écrasée.
+  \item[sauvegarde (backup)] Une copie du fichier \texttt{.yeban} faite par vous-même ; le brouillon d'enregistrement automatique n'est pas une sauvegarde.
+  \item[récupération après plantage (crash recovery)] Rouvrir le brouillon d'enregistrement automatique depuis le panneau de récupération après un plantage ou une sortie forcée ; Esc (Échap) ferme seulement le panneau et laisse le candidat en attente, une sortie avec abandon supprime le brouillon, et un ancien fichier \texttt{.recover} en lecture seule est aussi listé.
 
   \item[presse-papiers (trois types internes au processus)] Les presse-papiers de clips, notes et automation, mutuellement exclusifs et internes au processus ; aucun échange avec le presse-papiers système, perdus à la fermeture.
   \item[import par glisser-déposer] Glisser des fichiers audio ou MIDI dans la fenêtre pour les importer un par un ; les types non pris en charge sont explicitement refusés.

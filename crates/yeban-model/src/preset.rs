@@ -67,7 +67,7 @@ pub enum PresetError {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PresetScope {
-    /// 整轨快照：动 instrument、strip、effects、sends、aux、mix 六类。
+    /// 整轨快照：动 instrument、strip、effects、sends、macros、mix 六类。
     Track,
     /// 乐器调优：只动 instrument、strip、sends 三类；不动混音、不动路由结构。
     #[default]
@@ -95,6 +95,26 @@ pub struct PresetSend {
     /// 该发送走的效果（`freeverb` / `convolution`），仅作记录，不建设备。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect: Option<PresetSendEffect>,
+}
+
+/// 整轨快照的混音段：推子 / 声像 / 静音 / 独奏（T-FIX-2017105）。
+/// 每项可缺省：旧文件只写了 `mute` / `solo`，应用时只恢复写了的项；
+/// 未知键响亮拒绝，不静默丢弃已捕获字段。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PresetMix {
+    /// 推子（dB，`TrackV3::volume_db`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fader_db: Option<f32>,
+    /// 声像（-1.0..=1.0，`TrackV3::pan`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pan: Option<f32>,
+    /// 静音。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mute: Option<bool>,
+    /// 独奏。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub solo: Option<bool>,
 }
 
 /// 预制混响段：**键名就是引擎参数名**（`crates/yeban-engine/src/insert.rs` §8.1），
@@ -298,12 +318,10 @@ pub struct Preset {
     /// 发送边表。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<PresetSend>,
-    /// Aux 定义（只在整轨快照里出现）。
+    /// 混音（推子 / 声像 / 静音 / 独奏；只在整轨快照里出现，应用时真实恢复）。
+    /// 旧文件只有 `mute` / `solo` 两键，缺省兼容（T-FIX-2017105）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aux: Option<Value>,
-    /// 混音（`mute` / `solo` / 路由增益；只在整轨快照里出现；**不含
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mix: Option<Value>,
+    pub mix: Option<PresetMix>,
     /// 宏数组（绑定到通道条或发送参数）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub macros: Vec<MacroParameter>,
@@ -422,6 +440,30 @@ impl Preset {
                 return Err(PresetError::InvalidField {
                     field: "sends",
                     detail: "发送增益必须有限".to_owned(),
+                });
+            }
+        }
+        if let Some(mix) = self.mix {
+            if let Some(fader_db) = mix.fader_db
+                && !(crate::automation::NOMINAL_GAIN_MIN_DB
+                    ..=crate::automation::NOMINAL_GAIN_MAX_DB)
+                    .contains(&fader_db)
+            {
+                return Err(PresetError::InvalidField {
+                    field: "mix",
+                    detail: format!(
+                        "推子 {fader_db} dB 越界（合法域 {}..={} dB）",
+                        crate::automation::NOMINAL_GAIN_MIN_DB,
+                        crate::automation::NOMINAL_GAIN_MAX_DB
+                    ),
+                });
+            }
+            if let Some(pan) = mix.pan
+                && !(-1.0..=1.0).contains(&pan)
+            {
+                return Err(PresetError::InvalidField {
+                    field: "mix",
+                    detail: format!("声像 {pan} 越界（合法域 -1.0..=1.0）"),
                 });
             }
         }
@@ -929,4 +971,35 @@ pub fn effect_param_pairs(kind: &str, params: &Value) -> Vec<(String, f32)> {
         }
     }
     pairs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn preset_json(mix: &str) -> Vec<u8> {
+        format!(
+            r#"{{"format":1,"id":"user:test-mix","name":"mix","instrument":"internal","instrument_sfz":"","scope":"track","strip":{{}},"aux":{{"legacy":true}},"mix":{mix}}}"#
+        )
+        .into_bytes()
+    }
+
+    /// T-FIX-2017105：旧文件 mix 只有 mute/solo、且带已删的 aux 键，必须兼容解析。
+    #[test]
+    fn legacy_mix_and_aux_key_still_parse() {
+        let preset = Preset::parse(&preset_json(r#"{"mute":true,"solo":false}"#)).unwrap();
+        let mix = preset.mix.expect("mix 必须解析");
+        assert_eq!(mix.mute, Some(true));
+        assert_eq!(mix.solo, Some(false));
+        assert_eq!(mix.fader_db, None);
+        assert_eq!(mix.pan, None);
+    }
+
+    /// T-FIX-2017105：mix 未知键 / 越界值响亮拒绝，不静默丢弃。
+    #[test]
+    fn mix_unknown_key_and_out_of_range_rejected() {
+        assert!(Preset::parse(&preset_json(r#"{"routing_gain":-3.0}"#)).is_err());
+        assert!(Preset::parse(&preset_json(r#"{"pan":2.0}"#)).is_err());
+        assert!(Preset::parse(&preset_json(r#"{"fader_db":99.0}"#)).is_err());
+    }
 }

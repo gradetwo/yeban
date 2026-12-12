@@ -19,6 +19,8 @@
 
 下図はオフライン／書き出しの順序だけを示す。そのフェーダー／インサート順序をライブエンジンに当てはめない。
 
+上の 1 文の要約と下図はオフライン／書き出し順序（マスターフェーダーはインサートチェーンの前）だけを示します。リアルタイム試聴の順序は逆で、マスターインサートチェーン → マスターパン → マスターフェーダーです。
+
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
@@ -41,6 +43,8 @@
 \end{tikzpicture}
 \end{center}
 
+マスターミュートとマスターソロの意味：マスターミュートは試聴だけを止めメーターをゼロにし、書き出しでは自動でバイパスされます（\texttt{unmute\_master\_for\_export}）。マスターソロはランプが変わるだけで、\texttt{any\_solo} には参加せず、音声への作用は一切ありません。
+
 オフライン／書き出しの経路では、マスターフェーダーはインサートチェーンの\textbf{前}にある。フェーダーを上げると EQ、コンプレッション、リバーブへ入るレベルも上がり、書き出しリミッターはインサートの後の最終段である。ライブエンジンではマスターインサートチェーンが先に走り、次にマスター出力段パン、最後にマスターフェーダーが来る。ライブのフェーダーを上げてもモニタリングのレベルが変わるだけで、すでにバスを処理したインサートへのドライブは変わらない。一方の経路のフェーダー位置でもう一方を説明しないこと。マスターフェーダーをマスタリングゲインとして扱わないこと。最終シーリングを決めるのは書き出しリミッターである。
 
 オフライン／書き出し経路では、マスターフェーダーはインサートチェーンの\textbf{前}にある。フェーダーを上げると EQ、コンプレッション、リバーブへ入るレベルも上がり、書き出しリミッターはインサートの後の最終段である。ライブエンジンではマスターインサートチェーンが先に動き、次にマスター出力段パン、最後にマスターフェーダーが来る。ライブフェーダーを上げてもモニタリングレベルが変わるだけで、すでにバスを処理したインサートへのドライブは変わらない。一方の経路のフェーダー位置でもう一方を説明しない。マスターフェーダーをマスタリングゲインとして扱わない。最終シーリングは書き出しリミッターが決める。
@@ -58,6 +62,7 @@ AUXリターントラックは種別 \texttt{AuxReturn} を持ち、楽器を置
 
 存在したら、表示トラックのデバイスラックを開き、送り先セレクターを順に切り替えて目的の AUX リターンを表示し、「新規センド」をクリックする。センドエッジは一つのゲインフィールド \texttt{gain\_db} を運び、プリ／ポスト切替はない。UI に「フェーダー前／後のセンドポイント」選択はないので、他の DAW のプリ／ポスト慣習を仮定しない。
 
+\begin{itemize}
   \item トラックメニューの「+ 新規AUXセンドトラック」（同じコマンドはトップメニューでは「+ 新規AUXバストラック」と表示され、どちらも \texttt{AuxReturn} トラックを作る）
   \item デバイスラックのセンド領域にある「+ Aux return」ボタン
 \end{itemize}
@@ -89,6 +94,9 @@ AUXリターンは複数トラックで共有する処理に使う。
 
 共有リバーブでは、リバーブデバイスをウェット中心、ドライを少なく設定する。ドライ信号は音源トラックからマスターへ直接流れ続ける。そうでなければ同じドライ信号が AUXリターンにも現れ、二重ドライになる。センドエッジゲインは絶対 dB であり、パーセントではない。下げるとリバーブへ入るレベルが下がるが、音源トラックの直接経路は変わらない。
 
+ルーティングマトリクスはリアルタイムとオフラインで挙動が違う。出辺のないトラックはリアルタイムモニタリングでは既定で \texttt{Master} に単位ゲインで直結され、聞こえる。オフライン書き出しはサイドチェーン以外の辺で \texttt{Master} に到達できるノードだけをレンダリングするので、出辺のないトラックは書き出しから丸ごと外れる。\texttt{addRoutingNode} はどのトラックにも対応しない id をグラフに追加でき（パネルでは未知ノードと表示）、その幻影ノードは音を出さない。\texttt{Master} を源とする辺はリアルタイムで音を運ばず、サイドチェーンキーとしても除かれ、黙って無効になる。リアルタイムでレンダリングできるスロット上限は \texttt{MAX\_TRACK\_SLOTS} $=2048$ で、それを超えたトラックは警告なくリアルタイム計画から外れる。
+ルーティンググラフパネルの操作面は次の通り。新規作成は output（トラックから \texttt{AuxReturn}/\texttt{Master}、\texttt{AuxReturn} から \texttt{Master}）と send（トラックから \texttt{AuxReturn}）だけ。サイドチェーン以外の辺は同種の合法な宛先へつなぎ替えでき、サイドチェーンを含む任意の辺を切断できる。サイドチェーン辺はパネルで新規作成もつなぎ替えもできない。1トラックに複数の出力とセンドを持てるが、同じ源・宛先・kind の重複新規は拒否される。kind と宛先の制約は主に GUI 層のもので、モデルと MCP \texttt{connectRouting} は両端がグラフ内にあること、サイドチェーンと \texttt{SendToAux} の源がバスでないこと、音声辺が循環しないことだけを調べ、宛先の型は調べない。したがって \texttt{SendToAux} は \texttt{Master} へ直行でき、\texttt{AuxReturn} は \texttt{TrackToBus} で別の \texttt{AuxReturn} へ連鎖でき、通常トラックを合算宛先にでき、重複辺（id が別）も作れてリアルタイムでもオフラインでも1本ずつ合算され、実質2倍になる。辺ゲインの制限も層で違う。GUI のセンドフェーダーと \texttt{SendGain} オートメーション域は $-60$--$+12$ dB だが、モデルの \texttt{gain\_db} と MCP \texttt{setRoutingGain} は有限かどうかだけを調べ、制限しない。\texttt{setRoutingGain} は任意の辺に効くが、オートメーションできるのは \texttt{SendGain} レーンだけである。 層別の値域を補います。\texttt{SendGain} 自動化ポイントの書き込みは有限性のみを検査し、$-60..+12$ にはクランプしません（その範囲は GUI フェーダーとレーンの名目域です）。マクロ割り当てが \texttt{SendGain} を上書きする場合、エンジンは現在値にマクロの増分を加え、結果を $-96..+12$ dB にクランプします。
+
 \section{マスターバスチェーン}
 
 マスターバストラックは種別 \texttt{Master} を持つ。選択して \texttt{F9} を押すとデバイスラックが開き、インサートチェーンが見える。\texttt{X} または \texttt{F8} を押すとミキサーコンソールが開き、マスターフェーダー、メーター、チャンネルストリップが見える。
@@ -104,7 +112,7 @@ AUXリターンは複数トラックで共有する処理に使う。
 \hline
 合算 & ルーティンググラフが全トラック／AUXリターンを \texttt{Master} へ送る & 一つのトラックの周波数特性やダイナミクスを直す \\
 フェーダー & ミキサーコンソール（F8/X）のマスターフェーダー & リミッターやラウドネス正規化の代わり \\
-インサートチェーン & マスターデバイスラックのクイック挿入は EQ とリバーブのみ。コンプレッサー、ディレイ、リミッターは ops/MCP の insertDevice かユーザープリセットでマスターバスに入れる（コンプレッサーはトラックメニューから Aux リターンにも挿せる） & 長い「マスタリングプリセット」を積む。各デバイスには明示された理由が必要 \\
+インサートチェーン & マスターデバイスラックのクイック挿入は EQ とリバーブのみ。コンプレッサー、ディレイ、リミッターは ops/MCP の insertDevice （プリセットが書くのは Channel Strip、Saturation、Reverb、Convolution、Delay の 5 種類だけで、compressor\_*／limiter\_* のプリセットはありません。したがって Compressor と Limiter は insertDevice 経由のみ、プリセットから来られるのは Delay だけです）でマスターバスに入れる（コンプレッサーはトラックメニューから Aux リターンにも挿せる） & 長い「マスタリングプリセット」を積む。各デバイスには明示された理由が必要 \\
 書き出しリミッター & 書き出しダイアログのバスリミッタースイッチ & 調整可能なマスタリングリミッター。固定で書き出しごと \\
 \hline
 \end{tabular}
@@ -186,7 +194,7 @@ Yeban の UI は「LUFS」という文字を表示するが、ライブ表示と
 
 コントロールルームの積分 LUFS & BS.1770 ゲート付き積分ラウドネス（近似：UI スナップショットの新しい量子ごとにモーメンタリー読値を投入。下記参照）、実行中に更新 & モニタリング読値。書き出し後の測定行が引き続き納品読値 \\
 コントロールルームの dBTP & マスターメーターの $4\times$ サンプル間トゥルーピークホールド、実行中に更新 & モニタリング読値。書き出し後の測定行が引き続き納品読値 \\
-書き出し後の測定 & 書き出し後に 5 項目を測る：積分 LUFS、LRA、16$\times$ トゥルーピーク、最大モーメンタリー、最大ショートターム & 唯一使える納品表示。5 項目ともファイルの bext v2 EBU R128 ラウドネスブロックに書き込まれる。測定不能値は「not measured」と表示される \\
+書き出し後測定 & 3値：積分 LUFS、LRA、16$\times$ トゥルーピーク & 納品読み値。最大モーメンタリー/ショートタームなし、GUI WAV に \texttt{bext} なし、MCP Pcm24 の \texttt{bext} ラウドネス5項目は全て UNKNOWN。測定不可は「not measured」 \\
 \hline
 \end{tabular}
 \caption{UI の LUFS と書き出し後の測定}
@@ -201,17 +209,16 @@ Yeban の UI は「LUFS」という文字を表示するが、ライブ表示と
 
 \screenshot{export-wav-dialog}{WAV 書き出しダイアログ。サンプルレート、ビット深度、長さ、バスリミッタースイッチ、書き出し後の測定行}
 
-書き出し後の行の五つの数値:
+書き出し後の行の3つの数値は:
 
 \begin{itemize}
   \item \textbf{トゥルーピーク}: 16$\times$ オーバーサンプリングによる dBTP 表示。0 はフルスケール、正値はオーバー。
   \item \textbf{積分ラウドネス}: BS.1770-4 のゲート付き積分 LUFS。400 ms 未満、または絶対ゲート未満のプログラムは「not measured」と表示する。
   \item \textbf{LRA}: 3秒短期ヒストグラムの P95$-$P10 に $-20$ LU の相対ゲートを適用した値。3秒未満、またはゲートを超える短期値がない場合は「not measured」と表示する。ショートターム値は 1 秒刻みでサンプリングされ、100 ms 刻みではない。
-  \item \textbf{最大モーメンタリー}: 曲全体で最も大きい 400 ms モーメンタリーの LUFS。最も大きい瞬間を示すもので、積分ラウドネスではない。
-  \item \textbf{最大ショートターム}: 曲全体で最も大きい 3 秒ショートタームの LUFS。最も大きい 3 秒間を示すもので、積分ラウドネスではない。
+  \item \textbf{最大モーメンタリー/ショートタームは行にない}：GUI 測定行と \texttt{WavExportReport} はトゥルーピーク、積分 LUFS、LRA のみで、最大モーメンタリー/ショートターム項目はない。
 \end{itemize}
 
-5 項目（積分 LUFS、LRA、16$\times$ トゥルーピーク、最大モーメンタリー、最大ショートターム）は書き出したファイルの bext v2 EBU R128 ラウドネスブロックに入る（\texttt{to\_bext\_loudness}）。この WAV を開き直せば同じ数値が読めるので、聴き直す必要はない。
+訂正：5値が \texttt{bext} に書かれ同じ数で読み戻せるという旧記述は誤り。GUI WAV に \texttt{bext} はなく、MCP Pcm24 のみ \texttt{bext} を書き、ラウドネス5項目は全て UNKNOWN。\texttt{export\_master} に本番呼び出しはない。
 
 リセット規則：再生の停止または一時停止で積分ラウドネスとトゥルーピークホールドはクリアされる（各ポンプ刻みで再生中かどうかを確認し、再生していなければクリア）。ループ再生では累積が続きクリアされない。エンジンの再構築やストリーム切り替えでもリセットされる。
 
@@ -226,7 +233,8 @@ Yeban の UI は「LUFS」という文字を表示するが、ライブ表示と
 以下は現行ビルドに実際に存在するデータ面の登録である。他の DAW のような履歴カーブを前提にしないこと。
 
 \begin{itemize}
-  \item \textbf{\texttt{bext} v2 ラウドネスブロック}：オフラインのマスタリング測定は、積分ラウドネス、LRA、最大トゥルーピークに加え、最大モーメンタリー（400 ms）\texttt{max\_momentary\_lufs} と最大ショートターム（3 s）\texttt{max\_short\_term\_lufs} も測る。この五つは WAV/BW64 の \texttt{bext} v2 チャンクの EBU R128 ラウドネスブロック（積分、LRA、最大トゥルーピーク、最大モーメンタリー、最大ショートターム）にだけ書かれる。最大モーメンタリーと最大ショートタームは書き出しレポートにも画面の測定行にも MCP 応答にも現れない。測れない値は未知センチネルとして書かれ、偽の 0 にはならない。\texttt{bext} v1 にはラウドネスフィールドがなく、これらを載せられない。
+  \item \textbf{\texttt{bext} の真相}：GUI WAV に \texttt{bext} なし。MCP Pcm24 は \texttt{bext} を書くが5項目全て UNKNOWN で測定値を運ばない。\texttt{bext} v1 にラウドネス項目はない。最大モーメンタリー/ショートタームは GUI 行、\texttt{WavExportReport}、MCP 応答のいずれにもない。
+  \item 残留：CLI \texttt{--limiter} は \texttt{--export-wav} と必須ペアで、メインフェーダー後にバスリミッターを実行（既定オフ、33フレーム先読み補償）。TUI \texttt{:measure}/\texttt{:loudness} は書かずにレンダリングしトゥルーピーク/積分/LRA を測り、$-1.0$ dBTP 参照で判定（判定のみ）。MCP 語彙は \texttt{verdict}、\texttt{gainBound}、\texttt{reachability.cause}、\texttt{measurementNote}、失敗 \texttt{reasonKind}。\texttt{reachableIntegratedLufs} は MCP 応答のみで CLI レシートにない。モノ境界：バスリミッターとラウドネスプリセットは非ステレオを拒否、モノ測定はデュアルモノ複製、GUI モノ＋熱い事前検査はリミッターを自動有効化してから失敗。ステムにラウドネス目標/\texttt{normalize} なし（MCP 固定 false/none）。検証：重複スイッチ拒否、\texttt{--true-peak-ceiling} は $\le0$ のみで下限なし、\texttt{--export-wav} なしのラウドネススイッチは用法エラー、MCP \texttt{masteringClipper} 単独は \texttt{INVALID\_PARAMETER\_RANGE}。GUI 書き出しダイアログにピーク正規化はないが、クリップ右クリックメニューに $-1.0$ dBFS ピーク正規化がある。測定は量子化/符号化前の浮動小数サンプルで、デコード後と差が出うる。自動リミッター事前検査は K 重み付け非対応レートでは発動せず、モノでは発動して失敗する。
   \item \textbf{ラウドネス履歴カーブも系列書き出しもない}：1 s ごとにサンプリングされる内部の 3 s ショートターム系列（\texttt{short\_term\_values}）は LRA 計算のためだけに存在し、本番の消費者はいない。UI に履歴グラフはなく、CSV やその他の系列書き出しもない。ライブ側にあるのはヒストグラム累積器だけ、MCP 側にあるのは次の 64 件の読値テールだけである。
   \item \textbf{MCP 読値履歴}：\texttt{yeban\_query\_engine\_state} の \texttt{readingsStream} は直近 64 件のエンジン読値だけを保持する。前回応答の \texttt{readingsRevision} を \texttt{since} カーソルとして渡すと、それより大きいリビジョンの読値だけが返る。64 件のテールから既に外れたカーソルは \texttt{agedOut} を返し、増分は返らない。各読値は五つのラウドネスフィールド \texttt{integratedLufs}、\texttt{momentaryLufs}、\texttt{shortTermLufs}、\texttt{loudnessRangeLu}、\texttt{truePeakDbtp} を持つ。フィールドが \texttt{null} の場合は未測定、またはホストエンジンのミラーがないことを意味し、0 ではない。
   \item \textbf{書き出しレベル統計フィールド}：\texttt{headroomDb} はヘッドルームで $-\texttt{truePeakDbtp}$ に等しい（負なら既に超過、測れなければ \texttt{null}）。\texttt{clippedSamples} は $|sample|>1.0$ で 24-bit 量子化器に $\pm1.0$ へクランプされるサンプル数。\texttt{limiter\_reductions}（アンダースコア表記に注意）は今回書き出しバスリミッターが下げたサンプル数。\texttt{loudestSource} はソース別ピークが最大のソースである。最も大きいソース自体はフルスケールを超えていないのにマスターがクリップする場合、クリップは複数ソースの加算によるもので、そのソースだけを下げても直らない。提案どおりマスターを下げるか、ソースごとにバランスを取り直すこと。
@@ -238,25 +246,41 @@ Yeban の UI は「LUFS」という文字を表示するが、ライブ表示と
 
 \section{書き出しオプションとラウドネス目標}
 
-WAV 書き出しダイアログには五つの実在する操作子がある。
+書き出しダイアログは9グループ（書き出し範囲含む）：出力パス、サンプルレート、ビット深度、チャンネル、コンテナ、ADM データディレクトリ、書き出し範囲、長さ、バスリミッター。次の表で読む：
 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{@{}p{0.16\linewidth}p{0.24\linewidth}p{0.50\linewidth}@{}}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.16\linewidth}p{0.56\linewidth}@{}}
 \hline
-操作子 & 初期値 & 意味 \\
+コントロール & 既定 & 挙動 \\
 \hline
 出力パス & なし & 参照または入力。パスを埋めても書き出しは実行されない \\
 サンプルレート & \texttt{auto} & プロジェクトに従うか、\texttt{44100}、\texttt{48000}、\texttt{88200}、\texttt{96000}、\texttt{192000} を選ぶ。プロジェクトのレートを表示しないので、\texttt{auto} を固定 48 kHz と読まない \\
 ビット深度 & \texttt{24} & 16/24ビット整数は TPDF ディザを使う。32f 浮動小数点はディザなしで通過 \\
 秒数 & 可聴プロジェクト終端 & ダイアログを開いたときにシードされる。クリアすると8秒の既定に戻り、曲全体にはならない。長い残響や無音の末尾は自分で確認する \\
 バスリミッター & オフ & 書き出しごとのブール値。パラメータは固定。プロジェクトに保存されず、元に戻せない \\
+
+出力パス & なし & 参照または入力。パスだけでは書き出しません \\
+サンプルレート & \texttt{auto} & プロジェクトに従います。現在のレートは表示されないので、\texttt{auto} を固定 48 kHz と考えないこと \\
+ビット深度 & \texttt{24} & 整数 16/24 は TPDF ディザ、32f はディザなしでそのまま \\
+チャンネル & \texttt{2} & モノラル 1／ステレオ 2、既定はステレオ \\
+コンテナ & \texttt{WAV} & WAV か BW64 \\
+ADM データディレクトリ & 空 & 空なら ADM を書きません。入力すると BW64 で書き出します \\
+書き出し範囲 & 曲全体 & 曲全体／ループ／選択クリップ。ループや選択クリップは長さも自動で入ります \\
+長さ（秒） & プロジェクトの可聴末端 & 開いたときに設定。空にすると 8 秒の既定に戻り、曲全体にはなりません \\
+マスターバス・リミッター & オフ & 固定パラメータのブールスイッチで、プロジェクトにも履歴にも残りません。明示的にオフにしない場合、自動プリチェックが引き継ぐことがあります（下記） \\
 \hline
 \end{tabular}
-\caption{WAV 書き出しダイアログの実在する操作子}
+\caption{書き出しダイアログの操作面（範囲・コンテナ・ADM を含む）}
 \label{tab:export-options}
 \end{table}
+
+\begin{quote}
+\textbf{自動プリチェックと「リミッターを切って一度書き出す」の訂正}：ダイアログのスイッチを既定位置のままにするのは、切ったことになりません。プリチェックが真のピーク $-0.1$ dBFS 超を検出するとマスターバス・リミッターを\textbf{自動で有効}にして再レンダーし、受領結果の \texttt{autoLimiter\_on} が実際に効いたかを示します。制限なしの基準を読むには\textbf{明示的にオフ}にして書き出すか、先にプリチェックと \texttt{autoLimiter\_on} を見ます。「既定でオフ」は「この書き出しは制限なし」ではありません。マスターバス・リミッターはフェーダーとインサートチェーンの\textbf{後}、量子化とディザの\textbf{前}にあり、デバイスチェーンの Limiter とは別物です。
+\end{quote}
+
+CLI/MCP 側にはプリセット選択が\textbf{ありません}。\texttt{--loudness-target} や \texttt{targetLufs} のような数値パラメータだけで、下表の $-14$ / $-23$ は推奨値であり、選べるプリセット名ではありません。
 
 GUI にはラウドネス目標（LUFS）、トゥルーピークシーリング、ピーク正規化、ディザモード、ノイズシェイピング、マスタリングクリッパーの操作子が\textbf{ない}。書き出しダイアログにはなく、「ここで $-14$ LUFS を設定する」と主張する GUI 手順を書かない。
 
@@ -284,7 +308,7 @@ MCP レンダリングの \texttt{targetLufs} は $[-70,0]$ を受けける。�
 \subsection{マスタリングチェーン登記：クリッパー、自動リミッター、計量の定義}
 
 \begin{itemize}
-  \item \textbf{マスタリング・クリッパー段}：CLI \texttt{--mastering-clipper} と MCP \texttt{masteringClipper} は同じ段で、パラメータは \texttt{clipper\_drive\_db}（0--24、既定 6）、\texttt{clipper\_ceiling\_db}（$-6$--0、既定 $-1$）、\texttt{clipper\_knee\_db}（0--6、既定 3）、\texttt{clipper\_mix}（0--1、既定 1）、\texttt{clipper\_oversample}（1/2/4/8、既定 4）。テープサチュレーションの後、リミッターの前に位置し、ラウドネス目標と一緒に指定しなければならず、ラウドネスゲインの前にクレストファクターを下げる。\texttt{mix} が 1 未満ではドライ信号がクリッパーを迂回し、目標に物理的に到達できないことがある。レポートの \texttt{reachableIntegratedLufs} が到達可能な上限を示す。
+  \item \textbf{マスタリング・クリッパー段}：CLI \texttt{--mastering-clipper} と MCP \texttt{masteringClipper} は同じ段で、パラメータは \texttt{clipper\_drive\_db}（0--24、既定 6）、\texttt{clipper\_ceiling\_db}（$-6$--0、既定 $-1$）、\texttt{clipper\_knee\_db}（0--6、既定 3）、\texttt{clipper\_mix}（0--1、既定 1）、\texttt{clipper\_oversample}（1/2/4/8、既定 4）。テープサチュレーションの後、リミッターの前に位置し、ラウドネス目標と一緒に指定しなければならず、ラウドネスゲインの前にクレストファクターを下げる。\texttt{mix} が 1 未満ではドライ信号がクリッパーを迂回し、目標に物理的に到達できないことがある。レポートの \texttt{reachableIntegratedLufs} が到達可能な上限を示す。（注：\texttt{reachableIntegratedLufs} は MCP のみで CLI にない。ステムに目標なし。GUI ピーク正規化はクリップ右クリック $-1.0$ dBFS のみ。）
   \item \textbf{GUI 書き出しリミッターの自動事前チェック}：上記の「既定オフ、オン/オフのみ」は訂正が必要である。明示的にオフ（explicit-off）にしておらず、事前チェックの真ピークが $-0.1$ dBFS を超えると、GUI 書き出しは自動でリミッターを有効にして再レンダリングし、レポートに \texttt{auto\_limiter\_on} を出す。本当に無効化するのは explicit-off のみである。
   \item \textbf{ラウドネスプリセット選択入口はない}：上表のストリーミング $-14$ / EBU R128 $-23$ は数値例にすぎず、CLI/MCP は数値目標のみを受け付け、選択可能な内蔵プリセットはない。MCP の真ピーク上限は $-1.0$ dBTP 固定で単独設定できず、単独設定できるのは CLI \texttt{--true-peak-ceiling} のみで、上限のみの場合は減衰だけを行いラウドネスは上げない。
   \item \textbf{MCP ピーク正規化}：GUI にピーク正規化はないが、MCP \texttt{normalize:true} にはある。サンプルピークをフルスケールまで上げ、次に $0.0$ dBTP の真ピーク天井で trim する。\texttt{targetLufs} と併用する場合はピーク正規化が先、ラウドネス適用が後である。
@@ -323,6 +347,16 @@ MCP レンダリングの \texttt{targetLufs} は $[-70,0]$ を受けける。�
 \caption{書き出し前チェックリスト}
 \label{tab:export-checklist}
 \end{table}
+
+\subsection{フリーズ、ステム、MCP/CLI レンダリング登記}
+
+\begin{itemize}
+  \item \textbf{フリーズの流れ（ミックス面）}：フリーズはトラックをオフラインでオーディオに焼き、再生はその焼きを読み、トラックのリアルタイム CPU が解放される。内容とデバイスパラメータはロックされるが、ミキサーの音量、パン、センドゲイン、ミュート、ソロは生き続け、フェーダーはグレーアウトしない。解凍して編集したら再フリーズで焼き直す。書き出しは焼きを読まずライブソースから再レンダリングするので、フリーズが節約するのは再生 CPU のみ。ロック一覧と入口はユーザーガイド第3章にあり、ここでは繰り返さない。
+  \item \textbf{焼きの口径}：\texttt{Float32} 固定、プロジェクトサンプルレート、ノーマライズなし、書き出しラウドネス設定の影響も受けない。焼きクローンでは全トラックの mute/solo がリセットされ、マスターインサートは外される。内容がありマスターバスに届くバストラックはフリーズ可、マスターバスは不可。空・無音トラックは \texttt{NoAudibleContent} で拒否。成果物はシステム一時ディレクトリの \texttt{yeban-frozen-bake-<track>.wav} に落ちる。失敗は八種の \texttt{FreezeBakeError}：\texttt{TrackNotFound}、\texttt{TrackNotFrozen}、\texttt{MasterBus}、\texttt{NoAudibleContent}、\texttt{RenderFailed}、\texttt{UnexpectedChannels}、\texttt{DigestMismatch}、\texttt{BakeWriteFailed}。いずれも響亮に報告し、静かに格下げしない。
+  \item \textbf{MCP レンダリング選択肢}：\texttt{yeban\_render\_master} の \texttt{format} は必須で既定なし。合法値は六種 \texttt{wav}/\texttt{rf64}/\texttt{bw64}/\texttt{mp3}/\texttt{ogg}/\texttt{flac}。区間は \texttt{startTick}/\texttt{endTick}（左閉右開、真の区間レンダリング）、長さは \texttt{frames} か \texttt{durationSeconds}（併用時は同じフレーム数を指すこと）。他に \texttt{threads}、\texttt{contributions}（トラック別寄与、コスト $1+N$ 回）、サンプル予算 \texttt{maxSampleFiles}/\texttt{maxSampleFrames}、BW64 専用 \texttt{adm} オブジェクト。非同期は \texttt{yeban\_render\_master\_start} が即座に \texttt{renderId} を返し、\texttt{yeban\_render\_master\_status} が \texttt{state} と \texttt{phase}（\texttt{master} $\rightarrow$ \texttt{contributions} $\rightarrow$ \texttt{writing}）を返す。タイムアウトで結果を推測しない。
+  \item \textbf{ステム書き出し}：\texttt{yeban\_export\_stems} は信号のある全トラックを 32-bit float WAV にバウンスし \texttt{stems-manifest.json} を書く。ディザなし、ラウドネス再設定なし、トラック間レベル保持。\texttt{includeBuses} は既定オフで AuxReturn バスは既定では書き出されず \texttt{skippedTracks} に名指しされる。\texttt{trackIds} で部分集合（空配列は拒否）、\texttt{dryRun} は書かずに測るだけ。対象ファイルが既にあれば部分上書きせず一括拒否。主体口径はユーザーガイド第1・8章。
+  \item \textbf{CLI レンダリングスイッチ}：\texttt{--wav-frames}、\texttt{--wav-seconds}（互いに排他）、\texttt{--wav-bit-depth}、\texttt{--wav-sample-rate}、\texttt{--render-threads}、\texttt{--export-stems}、\texttt{--stems-track-ids}。CLI と MCP は同単位で、フレーム・秒・スレッド・ステム選択が一対一に対応し、\texttt{--wav-frames} は MCP \texttt{frames} とフレーム単位で一致する。入口を替えても口径は替わらない。
+\end{itemize}
 
 \section{未提供のものと境界}
 

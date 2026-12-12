@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-FREEZE-TRACK` · 作用域：`app:admin` · 副作用：`project-state` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
 
-冻结一条轨并走既有烘焙渲染旁路（`Op::SetTrackFrozen` 的 MCP 出口；冻结 S4）。`oldFrozen` 由服务端从当前工程读，调用方不传；重复冻结 ⇒ `CONFLICT` + `reason:"alreadyFrozen"` + `hint:"call yeban_unfreeze_track first"`。缺省建提案，`autoMerge:true` 可同次合并落工程；冻结后只接受混音（mute/solo）与解冻操作，内容编辑会被模型拒绝。
+冻结一条轨并走既有烘焙渲染旁路（`Op::SetTrackFrozen` 的 MCP 出口；冻结 S4）。`oldFrozen` 由服务端从当前工程读，调用方不传；重复冻结 ⇒ `CONFLICT` + `reason:"alreadyFrozen"` + `hint:"call yeban_unfreeze_track first"`。缺省建提案，`autoMerge:true` 可同次合并落工程；冻结后只接受混音（mute/solo、音量/声相/发送增益参数）、改名/颜色/文件夹/武装与解冻操作，内容编辑会被模型拒绝。
 
 ## 参数
 

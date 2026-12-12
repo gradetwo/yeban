@@ -348,22 +348,19 @@ pub fn pump_available(
     }
 }
 
-/// 实时 MIDI 时钟与自动化学习泵结果。
+/// 实时 MIDI 时钟泵结果。
 #[derive(Debug, Clone, Default)]
 pub struct LiveMidiSyncReport {
     /// 外部时钟检测到的最新 BPM（若本次收到时钟脉冲）。
     pub clock_bpm: Option<f64>,
     /// 外部时钟走带状态变化（`Some(true)` 启动/继续，`Some(false)` 停止）。
     pub clock_running: Option<bool>,
-    /// 本次触发的自动化学习映射 `(目标, 映射后物理值)`。
-    pub learned_updates: Vec<(yeban_model::AutomationTarget, f32)>,
 }
 
-/// 在实时 MIDI 泵中同步驱动外部 24-PPQN 时钟跟踪器与自动化 MIDI Learn 表。
-pub fn process_live_sync_and_learn(
+/// 在实时 MIDI 泵中同步驱动外部 24-PPQN 时钟跟踪器。
+pub fn process_live_sync(
     events: &[MidiEvent],
     clock: &mut yeban_midi_io::MidiClockTracker,
-    learn: &mut crate::midi_learn::AutomationLearnTable,
 ) -> LiveMidiSyncReport {
     let mut report = LiveMidiSyncReport::default();
     for &event in events {
@@ -381,11 +378,73 @@ pub fn process_live_sync_and_learn(
                 }
             }
         }
-        if let Some(update) = learn.handle_event(event) {
-            report.learned_updates.push(update);
-        }
     }
     report
+}
+
+/// 无目标轨时一条实时事件的去向（裁决 4294 / 审计 274 I3）。
+///
+/// 时钟/走带字节（`0xF8` / `0xFA` / `0xFB` / `0xFC`）由 `MidiClockTracker` 消费，
+/// **不得**计入「已忽略」计数：从时钟每拍 24 个 `0xF8`，照单全收会把「已忽略 N」
+/// 刷成天文数字，与「正在同步」自相矛盾。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiveEventDisposition {
+    /// 时钟/走带字节：进同步跟踪器，不进忽略计数。
+    Clock,
+    /// 控制改变（`0xBn`）：交给 MIDI Learn。
+    ControlChange,
+    /// 其余事件：无目标轨时确实被忽略。
+    Ignored,
+}
+
+/// 判定一条实时事件的去向（**唯一**处定义，泵与判据共用）。
+#[must_use]
+pub fn classify_live_event(event: &MidiEvent) -> LiveEventDisposition {
+    if yeban_midi_io::MidiClockMessage::from_status(event.status).is_some() {
+        return LiveEventDisposition::Clock;
+    }
+    match note_action(*event) {
+        NoteAction::ControlChange { .. } => LiveEventDisposition::ControlChange,
+        _ => LiveEventDisposition::Ignored,
+    }
+}
+
+#[cfg(test)]
+mod live_event_disposition_tests {
+    use super::{LiveEventDisposition, classify_live_event};
+    use yeban_midi_io::MidiEvent;
+
+    fn event(status: u8) -> MidiEvent {
+        MidiEvent {
+            timestamp_us: 0,
+            status,
+            data1: 0,
+            data2: 0,
+        }
+    }
+
+    #[test]
+    fn clock_and_transport_bytes_are_not_counted_as_ignored() {
+        // 裁决 4294 / 审计 274 I3：从时钟工作时每拍 24 个 0xF8 被计入「已忽略 N」，
+        // 与「正在同步」自相矛盾；时钟/走带字节必须归 Clock，不进忽略计数。
+        for status in [0xF8_u8, 0xFA, 0xFB, 0xFC] {
+            assert_eq!(
+                classify_live_event(&event(status)),
+                LiveEventDisposition::Clock,
+                "0x{status:02X} 是时钟/走带字节，不能算被忽略"
+            );
+        }
+        assert_eq!(
+            classify_live_event(&event(0xB0)),
+            LiveEventDisposition::ControlChange,
+            "控制改变走 MIDI Learn，不算忽略"
+        );
+        assert_eq!(
+            classify_live_event(&event(0x90)),
+            LiveEventDisposition::Ignored,
+            "无目标轨时的音符事件才是真的被忽略"
+        );
+    }
 }
 
 #[cfg(test)]

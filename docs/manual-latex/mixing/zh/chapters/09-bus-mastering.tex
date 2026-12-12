@@ -17,6 +17,8 @@
 
 下图只画离线/导出顺序；不要把它的推子/插入顺序套到实时引擎上。
 
+上文一句话总述与下图只画离线/导出顺序（主推子在插入链之前）；实时监听顺序相反：主总线插入链 → 主声相 → 主推子。
+
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
@@ -38,6 +40,8 @@
   \draw[arrow] (lim) -- (out);
 \end{tikzpicture}
 \end{center}
+
+主 mute 与主 solo 语义：主 mute 只静监听、电平表归零，导出自动旁通（\texttt{unmute\_master\_for\_export}）；主 solo 只换灯、不参与 \texttt{any\_solo}、无任何音频作用。
 
 在离线/导出路径上，主总线推子位于插入链\textbf{之前}：推子推高，进入 EQ/压缩/混响的电平也一起变高，导出限制器在插入链之后才兜底。在实时引擎里，主总线插入链先跑，然后是主总线输出级声相，最后才是主总线推子；推实时推子只改变监听电平，不改变已经处理过总线的插入链的驱动量。不要用一条路径的推子位置去解释另一条，也不要把主总线推子当作母带增益：导出限制器定最终天花板。
 
@@ -81,6 +85,9 @@
 
 共享混响要把混响器件设为高湿声比例、低干声，干声仍从原轨直达主总线；否则同一份干声会在辅助返回里再出现一次，变成双干声。发送边增益是绝对 dB，不是“百分比”；发送量调小，进混响的电平就小，但原轨直达声不变。
 
+路由矩阵的实时与离线口径并不一致。没有出边的轨在实时监听里默认直连 \texttt{Master}（单位增益），听得见；离线导出只渲染能沿非侧链边到达 \texttt{Master} 的节点，无出边的轨整轨不进导出。\texttt{addRoutingNode} 可以把不对应任何轨的 id 加进图（面板显示为未知节点），这种幻影节点不产生音频；以 \texttt{Master} 为源的边实时不搬运音频、作侧链键也被过滤，静默无效。实时可渲染槽位上限是 \texttt{MAX\_TRACK\_SLOTS} $=2048$，超出的轨静默不进实时计划，没有任何提示。
+路由图面板的操作面是：新建只有 output（轨到 \texttt{AuxReturn}/\texttt{Master}、\texttt{AuxReturn} 到 \texttt{Master}）与 send（轨到 \texttt{AuxReturn}）；非侧链边可改线到同类合法目的，任意边（含侧链）可断开；侧链边不能在面板新建或改线；一轨可有多条输出与发送，同源、同目的、同 kind 的重复新建会被拒。kind 的目的约束主要是 GUI 层：模型与 MCP \texttt{connectRouting} 只查端点在图内、侧链与 \texttt{SendToAux} 的源不是总线、音频边不成环，不查目的类型——\texttt{SendToAux} 可直达 \texttt{Master}，\texttt{AuxReturn} 可经 \texttt{TrackToBus} 串到另一 \texttt{AuxReturn}，普通轨可当汇流目的，重复边（不同 id）可建且实时与离线都逐条求和、等于双倍。边增益的钳制也分层：GUI 发送推子与 \texttt{SendGain} 自动化域是 $-60$--$+12$ dB，模型 \texttt{gain\_db} 与 MCP \texttt{setRoutingGain} 只查有限、不钳制；\texttt{setRoutingGain} 对任意边有效，但只有 \texttt{SendGain} 泳道可自动化。 分层口径补全：\texttt{SendGain} 自动化点写入只校验有限、不钳 $-60..+12$（该域是界面推子与泳道的名义域）；宏映射覆盖 \texttt{SendGain} 时，引擎把当前值加宏增量后夹在 $-96..+12$ dB。
+
 \section{主总线链}
 
 主总线轨的类型是 \texttt{Master}。选中主总线后按 \texttt{F9} 打开设备机架，能看到它的插入链；按 \texttt{X} 或 \texttt{F8} 打开混音控制台，能看到主总线推子、电平表与通道条。
@@ -96,7 +103,7 @@
 \hline
 求和 & 路由图把各轨/辅助返回汇入 \texttt{Master} & 不要用它修单轨的频响或动态 \\
 推子 & 混音控制台主总线推子（F8/X） & 不要用它替代限制器或响度归一化 \\
-插入链 & 主总线设备机架的快捷插入只有 EQ、Reverb；Compressor、Delay、Limiter 须经 ops/MCP 的 insertDevice 或用户预设装到主总线（Compressor 也可经轨道菜单装到辅助返回轨上） & 不要堆一长串“母带预设”；每台都要有可说明的理由 \\
+插入链 & 主总线设备机架的快捷插入只有 EQ、Reverb；Compressor、Delay、Limiter 须经 ops/MCP 的 insertDevice 装到主总线（预制应用只写 Channel Strip、Saturation、Reverb、Convolution、Delay 五类设备，没有 compressor\_*／limiter\_*；Compressor 与 Limiter 只能走 insertDevice，Delay 才可能来自预制）（Compressor 也可经轨道菜单装到辅助返回轨上） & 不要堆一长串“母带预设”；每台都要有可说明的理由 \\
 导出限制器 & 导出对话框的“母线限制器”开关 & 不要把它当成可调母带限制器；参数固定、每次导出才生效 \\
 \hline
 \end{tabular}
@@ -181,7 +188,7 @@
 
 控制室“积分 LUFS” & BS.1770 门限积分响度（近似口径：按界面 snapshot 的新量子喂 momentary 读数，见下），运行时更新 & 活表读数；导出实测行仍是交付读数 \\
 控制室“dBTP” & 主表的 4× 样本间真峰值保持，运行时更新 & 活表读数；导出实测行仍是交付读数 \\
-导出实测行 & 导出后测五项：积分 LUFS、LRA、16$\times$ 真峰值、最大瞬时（momentary）、最大短时（short-term） & 唯一可引用的交付读数；五项一并写入导出文件的 bext v2 EBU R128 响度块；测不出会写“未测出” \\
+导出实测行 & 导出后测三项：积分 LUFS、LRA、16$\times$ 真峰值 & 交付读数；没有最大瞬时/最大短时，GUI WAV 无 \texttt{bext}，MCP Pcm24 的 \texttt{bext} 响度五字段全为 UNKNOWN；测不出写“未测出” \\
 \hline
 \end{tabular}
 \caption{界面 LUFS 与导出实测行的口径}
@@ -196,17 +203,16 @@
 
 \screenshot{export-wav-dialog}{WAV 导出对话框：采样率、位深、时长、母线限制器开关与导出后的实测行}
 
-导出实测行的五个数是：
+导出实测行的三个数是：
 
 \begin{itemize}
   \item \textbf{真峰值}：16× 过采样的 dBTP 读数，0 为满量程，正数表示过载；
   \item \textbf{积分响度}：BS.1770-4 门限积分 LUFS；少于 400 ms 的节目或整体低于绝对门限会显示“未测出”；
   \item \textbf{LRA}：按 $-20$ LU 相对门限的 3 秒 短时直方图取 P95−P10；少于 3 秒 或没有短时值过门限会显示“未测出”。短时值按 1 s 步进采样，不是 100 ms 步进。
-  \item \textbf{最大瞬时}：全曲最大的 400 ms 瞬时 LUFS；看最响的那一瞬有多响，不是积分响度。
-  \item \textbf{最大短时}：全曲最大的 3 s 短时 LUFS；看最响的那 3 秒有多响，不是积分响度。
+  \item \textbf{最大瞬时/最大短时不在实测行}：GUI 测量行与 \texttt{WavExportReport} 只有真峰值、积分 LUFS、LRA 三值，没有最大瞬时（momentary）/最大短时（short-term）字段，不要把离线内部量当交付读数。
 \end{itemize}
 
-五项（积分 LUFS、LRA、16$\times$ 真峰值、最大瞬时、最大短时）一并写入导出文件的 bext v2 EBU R128 响度块（\texttt{to\_bext\_loudness}）；重开这个 WAV 读到的是同一组数，不必再听一遍。
+订正：五项写入 \texttt{bext}、重开同数的旧说法不成立。GUI 导出 WAV 没有 \texttt{bext} 块；只有 MCP Pcm24 母带写 \texttt{bext}，其响度五字段恒为 UNKNOWN。\texttt{export\_master} 无生产调用方，不能当作交付路径。
 
 重置规则：走带停止或暂停即清零积分与真峰值保持（每跳都检查“是否在播放”，停了就清）；循环重播继续累积、不清零；引擎重建或换流也会重置积分与真峰值保持。
 
@@ -221,7 +227,8 @@
 以下登记的是当前构建的真实数据面，不要按其他 DAW 的历史曲线功能推测：
 
 \begin{itemize}
-  \item \textbf{\texttt{bext} v2 响度块}：离线母带测量除积分响度、LRA 与最大真峰值外，还测最大瞬时（400 ms）\texttt{max\_momentary\_lufs} 与最大短时（3 s）\texttt{max\_short\_term\_lufs}。这五项只写进 WAV/BW64 的 \texttt{bext} v2 EBU R128 响度块（积分、LRA、最大真峰值、最大瞬时、最大短时）；最大瞬时与最大短时不进导出报告、不进界面实测行、也不进 MCP 响应。测不出的项在块里写未知哨兵，不写假 0；\texttt{bext} v1 没有响度字段，承载不了这组值。
+  \item \textbf{\texttt{bext} 响度真相}：GUI WAV 无 \texttt{bext}；MCP Pcm24 写 \texttt{bext} 但响度五字段（积分、LRA、最大真峰值、最大瞬时、最大短时）全为 UNKNOWN 哨兵，不承载实测值；\texttt{bext} v1 无响度字段。最大瞬时/最大短时不进 GUI 实测行、不进 \texttt{WavExportReport}、不进 MCP 响度响应。
+  \item 残留登记：CLI \texttt{--limiter} 必须与 \texttt{--export-wav} 配对，在主总线推子之后跑母线限制器（默认关，补偿 33 帧前瞻）。TUI \texttt{:measure}/\texttt{:loudness} 不写盘渲染后测真峰值/积分/LRA，真峰值按 $-1.0$ dBTP 参考判定（仅判读）。MCP 响度响应词表含 \texttt{verdict}、\texttt{gainBound}、\texttt{reachability.cause}、\texttt{measurementNote} 与失败 \texttt{reasonKind}；\texttt{reachableIntegratedLufs} 只在 MCP 响应，CLI 回执无此字段（CLI \texttt{--help} 若归 CLI 为误）。单声道边界：总线限制器与响度预设拒非立体声，单声道测量按双单声道复制；GUI 单声道加热门预检会自动启用限制器后报错。分轨无响度目标/\texttt{normalize}（MCP 硬编码 false/none），不存在分轨目标。校验：重复开关拒绝、\texttt{--true-peak-ceiling} 只有 $\le0$ 无下界、响度开关无 \texttt{--export-wav} 为用法错误、MCP \texttt{masteringClipper} 单独给报 \texttt{INVALID\_PARAMETER\_RANGE}。GUI 导出对话框无峰值归一化，但片段右键菜单有 $-1.0$ dBFS 峰值归一化。测量点为量化/编码前浮点样本，交付读数与解码后读数可能有差。自动限制器预检在不支持 K 加权的采样率不触发，单声道则触发后失败。
   \item \textbf{没有响度历史曲线或序列导出}：内部按 1 s 步进采样的 3 s 短时值序列（\texttt{short\_term\_values}）只服务于 LRA 计算，没有生产消费方；界面没有响度历史图，也没有 CSV 或其他序列导出。活表侧只有直方图累积器，MCP 侧只有下条的 64 条读数尾。
   \item \textbf{MCP 读数历史面}：\texttt{yeban\_query\_engine\_state} 的 \texttt{readingsStream} 只保留最近 64 条引擎读数。把上一次响应的 \texttt{readingsRevision} 作为 \texttt{since} 游标传入，只回修订号大于它的读数；游标太旧、已滚出 64 条尾时回 \texttt{agedOut} 且不回增量。每条读数的五个响度字段是 \texttt{integratedLufs}、\texttt{momentaryLufs}、\texttt{shortTermLufs}、\texttt{loudnessRangeLu}、\texttt{truePeakDbtp}；字段为 \texttt{null} 表示未测出或无宿主引擎镜像，不是 0。
   \item \textbf{导出电平统计字段}：\texttt{headroomDb} 是余量，等于 $-\texttt{truePeakDbtp}$（负值表示已过载，测不出为 \texttt{null}）；\texttt{clippedSamples} 是 $|sample|>1.0$、会被 24-bit 量化器钳在 $\pm1.0$ 的样本数；\texttt{limiter\_reductions}（注意下划线拼写）是导出母线限制器本次压过的样本数；\texttt{loudestSource} 是逐源峰值最大的源。若最响的源自身没有过满量程而母带仍削波，削波来自多源求和，只减这一条源解决不了，应按建议减母带或逐条配平。
@@ -233,25 +240,38 @@
 
 \section{导出选项与响度目标}
 
-WAV 导出对话框的五个真实控件：
+导出对话框共九组控件（含导出范围）：输出路径、采样率、位深、声道、容器、ADM 数据目录、导出范围、时长、母线限制器，按下表读：
 
 \begin{table}[htbp]
 \centering
 \small
-\begin{tabular}{@{}p{0.16\linewidth}p{0.24\linewidth}p{0.50\linewidth}@{}}
+\begin{tabular}{@{}p{0.18\linewidth}p{0.16\linewidth}p{0.56\linewidth}@{}}
 \hline
 控件 & 默认 & 口径 \\
 \hline
 输出路径 & 无 & 浏览/手填；只填路径，不导出 \\
 采样率 & \texttt{auto} & 跟随工程，或选 \texttt{44100}、\texttt{48000}、\texttt{88200}、\texttt{96000}、\texttt{192000}；不显示工程当前采样率，别把 \texttt{auto} 当固定 48 kHz \\
+
+输出路径 & 无 & 浏览或手填；只填路径不会导出 \\
+采样率 & \texttt{auto} & 跟随工程；不显示工程当前采样率，别把 \texttt{auto} 当固定 48 kHz \\
 位深 & \texttt{24} & 16/24 整数走 TPDF 抖动；32f 浮点透传，不抖动 \\
-时长（秒） & 工程可闻末端 & 打开时播种；清空后回退 8 秒缺省，不是整曲。长尾/静尾要自己确认 \\
-母线限制器 & 关 & 每次导出的布尔量；固定参数；不进工程、不进撤销栈 \\
+声道 & \texttt{2} & 单声道 1 / 立体声 2，默认立体声 \\
+容器 & \texttt{WAV} & WAV 与 BW64 二选一 \\
+ADM 数据目录 & 空 & 空 = 不写 ADM；填写即按 BW64 导出 \\
+导出范围 & 全曲 & 全曲 / 循环 / 选中片段；选循环或选中片段会自动带出时长 \\
+时长（秒） & 工程可闻末端 & 打开时播种；清空后回退 8 秒缺省，不是整曲 \\
+母线限制器 & 关 & 布尔开关、固定参数、不进工程与撤销栈；未显式关闭时自动预检仍可接管（见下） \\
 \hline
 \end{tabular}
-\caption{WAV 导出对话框的真实控件}
+\caption{导出对话框控件面（含输出范围、容器与 ADM）}
 \label{tab:export-options}
 \end{table}
+
+\begin{quote}
+\textbf{自动预检与“先关限制器”的订正}：如果只是把对话框里的开关留在默认位就导出，那不算关闭——预检发现真峰值高于 $-0.1$ dBFS 时会\textbf{自动启用}母线限制器重渲，回执里的 \texttt{autoLimiter\_on} 会写明它到底开没开。要读未限制的基线，必须\textbf{显式关闭}（explicit-off）再导出，或者先看预检读数与回执里的 \texttt{autoLimiter\_on}，别假设“默认关”就等于“这一趟没限制”。母线限制器在推子与插入链\textbf{之后}、量化与抖动\textbf{之前}，与设备链里的 Limiter 器件不是同一只。
+\end{quote}
+
+CLI/MCP 那边\textbf{没有}预设选择器：只有 \texttt{--loudness-target} 与 \texttt{targetLufs} 这类数值参数，下表里的 $-14$ / $-23$ 是推荐值，不是可以被选中的“预设名”。
 
 界面\textbf{没有}这些控件：响度目标（LUFS）、真峰值上限、峰值归一化、抖动模式、噪声整形、母带软削波。它们不在 GUI 里，不要按“导出对话框能设 $-14$ LUFS”写操作步骤。
 
@@ -279,7 +299,7 @@ MCP 渲染的 \texttt{targetLufs} 接受 $[-70,0]$，给了就施加增益去够
 \subsection{母带链登记：削波段、自动限制与计量口径}
 
 \begin{itemize}
-  \item \textbf{母带削波段}：CLI \texttt{--mastering-clipper} 与 MCP \texttt{masteringClipper} 是同一削波段，器件参数 \texttt{clipper\_drive\_db}（0--24，缺省 6）、\texttt{clipper\_ceiling\_db}（$-6$--0，缺省 $-1$）、\texttt{clipper\_knee\_db}（0--6，缺省 3）、\texttt{clipper\_mix}（0--1，缺省 1）、\texttt{clipper\_oversample}（1/2/4/8，缺省 4）。链位在磁带饱和之后、限制器之前；必须与响度目标同给，排在响度增益之前先降波峰因数。\texttt{mix} 低于 1 时干声绕过削波器，目标可能物理不可达，回执 \texttt{reachableIntegratedLufs} 给可达上限。
+  \item \textbf{母带削波段}：CLI \texttt{--mastering-clipper} 与 MCP \texttt{masteringClipper} 是同一削波段，器件参数 \texttt{clipper\_drive\_db}（0--24，缺省 6）、\texttt{clipper\_ceiling\_db}（$-6$--0，缺省 $-1$）、\texttt{clipper\_knee\_db}（0--6，缺省 3）、\texttt{clipper\_mix}（0--1，缺省 1）、\texttt{clipper\_oversample}（1/2/4/8，缺省 4）。链位在磁带饱和之后、限制器之前；必须与响度目标同给，排在响度增益之前先降波峰因数。\texttt{mix} 低于 1 时干声绕过削波器，目标可能物理不可达，回执 \texttt{reachableIntegratedLufs} 给可达上限。（注：\texttt{reachableIntegratedLufs} 只在 MCP 响应，CLI 回执无此字段；分轨无响度目标；GUI 峰值归一化仅片段右键菜单 $-1.0$ dBFS。）
   \item \textbf{GUI 导出限制器自动预检}：上文“默认关、只有开/关”须订正——未显式关闭（explicit-off）且预检真峰值高于 $-0.1$ dBFS 时，GUI 导出会自动打开限制器重渲染，回执报 \texttt{auto\_limiter\_on}；只有显式关闭才真正禁用。
   \item \textbf{没有响度预设选择入口}：上表流媒体 $-14$ / EBU R128 $-23$ 只是数值示例，CLI/MCP 只能传数值目标，没有可选的内置预设。MCP 真峰值上限固定 $-1.0$ dBTP 不可单独设；只有 CLI \texttt{--true-peak-ceiling} 可单独设上限，且只给上限时只衰减、不抬响度。
   \item \textbf{MCP 峰值归一化}：GUI 没有峰值归一化，但 MCP \texttt{normalize:true} 有：先把样本峰值抬到满量程，再按 $0.0$ dBTP 真峰值天花板 trim；与 \texttt{targetLufs} 同给时先峰值归一化、后施加响度。
@@ -318,6 +338,16 @@ MCP 渲染的 \texttt{targetLufs} 接受 $[-70,0]$，给了就施加增益去够
 \caption{导出前检查清单}
 \label{tab:export-checklist}
 \end{table}
+
+\subsection{冻结、分轨与 MCP/CLI 渲染登记}
+
+\begin{itemize}
+  \item \textbf{冻结工作流（混音面）}：冻结把轨离线烘焙成音频，播放读烘焙、释放该轨的实时 CPU；冻结后内容与设备参数锁定，但混音台音量、声像、发送增益、静音与独奏仍可用，推子不灰。解冻后改动须重新冻结才重烘焙；导出不读烘焙、按实时源重渲染，冻结省的只是播放 CPU。锁定清单与入口见用户手册第 3 章，本卷不重复。
+  \item \textbf{冻结烘焙口径}：烘焙固定 \texttt{Float32}、工程采样率、不归一化，也不受导出响度设置影响；烘焙克隆里全轨 mute/solo 复位、母带插入摘除。有内容且能到主总线的总线轨可冻结，主总线不可冻结；空轨或无可闻内容以 \texttt{NoAudibleContent} 拒绝。产物落系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}。失败分八类 \texttt{FreezeBakeError}：\texttt{TrackNotFound}、\texttt{TrackNotFrozen}、\texttt{MasterBus}、\texttt{NoAudibleContent}、\texttt{RenderFailed}、\texttt{UnexpectedChannels}、\texttt{DigestMismatch}、\texttt{BakeWriteFailed}，逐类响亮报错、不静默降级。
+  \item \textbf{MCP 渲染选项枚举}：\texttt{yeban\_render\_master} 的 \texttt{format} 必填、无缺省，合法值六种 \texttt{wav}/\texttt{rf64}/\texttt{bw64}/\texttt{mp3}/\texttt{ogg}/\texttt{flac}；区间用 \texttt{startTick}/\texttt{endTick}（左闭右开、真区间渲染），长度用 \texttt{frames} 或 \texttt{durationSeconds}（同给须指向同一帧数），另有 \texttt{threads}、\texttt{contributions}（逐轨贡献，成本 $1+N$ 次渲染）、采样预算 \texttt{maxSampleFiles}/\texttt{maxSampleFrames} 与仅 BW64 的 \texttt{adm} 对象。异步走 \texttt{yeban\_render\_master\_start} 立即返回 \texttt{renderId}，再用 \texttt{yeban\_render\_master\_status} 查 \texttt{state} 与 \texttt{phase}（\texttt{master} $\rightarrow$ \texttt{contributions} $\rightarrow$ \texttt{writing}），不要靠超时猜结果。
+  \item \textbf{分轨导出}：\texttt{yeban\_export\_stems} 把每条能出信号的轨弹成 32-bit float WAV 并写 \texttt{stems-manifest.json}；不抖动、不重定响度，保轨间电平。\texttt{includeBuses} 缺省关，AuxReturn 总线缺省不导、记入 \texttt{skippedTracks}；\texttt{trackIds} 点名子集（空数组拒绝），\texttt{dryRun} 只测不写；目标文件已存在则整批拒绝，不部分覆盖。主体口径见用户手册第 1、8 章。
+  \item \textbf{CLI 渲染开关}：\texttt{--wav-frames}、\texttt{--wav-seconds}（两者互斥）、\texttt{--wav-bit-depth}、\texttt{--wav-sample-rate}、\texttt{--render-threads}、\texttt{--export-stems} 与 \texttt{--stems-track-ids}。CLI 与 MCP 同量纲：帧数、秒数、线程数与分轨选取一一对应，\texttt{--wav-frames} 与 MCP \texttt{frames} 逐帧对齐，换入口不换口径。
+\end{itemize}
 
 \section{尚未提供与边界}
 

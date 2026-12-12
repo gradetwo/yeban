@@ -1090,7 +1090,10 @@ pub fn apply_view_domains(
     domains: ProjectionDirtyDomains,
 ) {
     if domains.contains(ProjectionDirtyDomains::TRANSPORT) {
-        set_str_if_changed(ui.get_window_title(), &view.title, |v| {
+        // T-FIX-2016749：标题口径见 `window_title_for_projection`——已有落点
+        // 时取文件 stem，否则另存为/打开后下一次投影就把标题刷回工程标题。
+        let window_title = window_title_for_projection(ui, &view.title);
+        set_str_if_changed(ui.get_window_title(), &window_title, |v| {
             ui.set_window_title(v)
         });
         if !ui.get_bpm_field_editing() {
@@ -2031,11 +2034,10 @@ pub fn apply_eq_curve(ui: &MainWindow, view: &ViewState) {
 
 /// ⭐ G-S1 / G-D4 / G-D5 / G-D6：动态与侧链控制扩展的注入 helper（不计入 `apply_view` 内部的 `ui.set_*` 预算行数）。
 pub fn apply_dynamics_and_sidechain(ui: &MainWindow, view: &ViewState) {
-    set_str_if_changed(
-        ui.get_sidechain_key_label(),
-        view.sidechain_key_label(),
-        |v| ui.set_sidechain_key_label(v),
-    );
+    let sidechain_label = view.sidechain_key_label_in(current_language());
+    set_str_if_changed(ui.get_sidechain_key_label(), &sidechain_label, |v| {
+        ui.set_sidechain_key_label(v)
+    });
     set_val_if_changed(
         ui.get_sidechain_available(),
         view.sidechain_available(),
@@ -2337,6 +2339,7 @@ pub use project_io::wav_export_in_progress_message;
 pub use project_io::wav_progress_elapsed_message;
 pub use project_io::wav_progress_receipt;
 pub use project_io::wav_progress_start_message;
+pub use project_io::window_title_for_projection;
 pub use project_io::wire_asset_pool_placement;
 pub use project_io::wire_drop_import;
 pub use project_io::wire_import_audio;

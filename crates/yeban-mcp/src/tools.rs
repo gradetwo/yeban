@@ -1780,7 +1780,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-IMPORT-MUSICXML",
         name: "yeban_import_musicxml",
         category: ToolCategory::Edit,
-        summary: "从磁盘导入 MusicXML / .mxl 文件到指定空 MIDI 片段，采纳速度/拍号并原子提交撤销历史。部件不分轨（全部音符合成单轨）；未采纳元数据原因见 `data.losses.aux_events`，响应字段见 `domain/import_musicxml.rs` 的 `describe()`。",
+        summary: "从磁盘导入 MusicXML / .mxl 文件到指定空 MIDI 片段，采纳速度/拍号并原子提交撤销历史。调号不采纳（key/clef 未实现，见 unsupportedElements），响应无 adoptedKeySignature 字段。部件不分轨（全部音符合成单轨）；未采纳元数据原因见 `data.losses.aux_events`，响应字段见 `domain/import_musicxml.rs` 的 `describe()`。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -2013,7 +2013,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         params: &[enum_param(
             "kind",
             false,
-            "只看某一类提案; 合法值见本参数的 enum 数组 (来源 `domain::proposal::PROPOSAL_KINDS`, 与提案恢复白名单 / 清单筛选 / 生产者常量同一张表: section / notes / macro / plugin / preset / move_track / generate_drum_pattern / otcp-correct); 其余取值 ⇒ `INVALID_PARAMETER_RANGE` (⛔ 不静默返回全部)",
+            "只看某一类提案; 合法值见本参数的 enum 数组 (来源 `domain::proposal::PROPOSAL_KINDS`, 与提案恢复白名单 / 清单筛选 / 生产者常量同一张表: section / notes / macro / plugin / preset / move_track / generate_drum_pattern / otcp-correct / freeze); 其余取值 ⇒ `INVALID_PARAMETER_RANGE` (⛔ 不静默返回全部)",
             proposal_kind_enum,
         )],
         errors: &[ErrorCode::InvalidParameterRange],
@@ -2491,7 +2491,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             array_param(
                 "categories",
                 false,
-                "应用类别（缺省 = 全部五类）：`instrument` / `strip` / `effects` / `sends` / `macros`；未知类名 ⇒ `INVALID_PARAMETER_RANGE`",
+                "应用类别（缺省 = 全部六类）：`instrument` / `strip` / `effects` / `sends` / `macros` / `mix`；未知类名 ⇒ `INVALID_PARAMETER_RANGE`",
                 crate::tools::string_items,
             ),
             param(
@@ -3110,7 +3110,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-FREEZE-TRACK",
         name: "yeban_freeze_track",
         category: ToolCategory::Edit,
-        summary: "冻结一条轨并走既有烘焙渲染旁路（`Op::SetTrackFrozen` 的 MCP 出口；冻结 S4）。`oldFrozen` 由服务端从当前工程读，调用方不传；重复冻结 ⇒ `CONFLICT` + `reason:\"alreadyFrozen\"` + `hint:\"call yeban_unfreeze_track first\"`。缺省建提案，`autoMerge:true` 可同次合并落工程；冻结后只接受混音（mute/solo）与解冻操作，内容编辑会被模型拒绝。",
+        summary: "冻结一条轨并走既有烘焙渲染旁路（`Op::SetTrackFrozen` 的 MCP 出口；冻结 S4）。`oldFrozen` 由服务端从当前工程读，调用方不传；重复冻结 ⇒ `CONFLICT` + `reason:\"alreadyFrozen\"` + `hint:\"call yeban_unfreeze_track first\"`。缺省建提案，`autoMerge:true` 可同次合并落工程；冻结后只接受混音（mute/solo、音量/声相/发送增益参数）、改名/颜色/文件夹/武装与解冻操作，内容编辑会被模型拒绝。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[
@@ -4018,6 +4018,27 @@ mod tests {
             description.chars().count() <= 1024,
             "edit_notes final description {} chars over 1024",
             description.chars().count()
+        );
+    }
+
+    /// T-FIX-2016915：`yeban_list_proposals.kind` 说明里逐字列出的合法值
+    /// 必须与 `PROPOSAL_KINDS` 全集一致（修前漏 `freeze`，只列八类）。
+    #[test]
+    fn list_proposals_kind_doc_lists_all_kinds_2016915() {
+        let spec = TOOLS
+            .iter()
+            .find(|spec| spec.name == "yeban_list_proposals")
+            .expect("yeban_list_proposals registered");
+        let kind = spec
+            .params
+            .iter()
+            .find(|param| param.name == "kind")
+            .expect("kind param registered");
+        let all = crate::domain::proposal::PROPOSAL_KINDS.join(" / ");
+        assert!(
+            kind.doc.contains(&all),
+            "kind doc must list every PROPOSAL_KINDS value ({all}): {}",
+            kind.doc
         );
     }
 

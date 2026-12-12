@@ -7,7 +7,8 @@ use std::sync::Arc;
 use yeban_mcp::domain::error::Fault;
 use yeban_mcp::domain::song_overview::{
     Profile, Resolution, SongOverviewProvider, SongOverviewRequest,
-    overview_html_report_with_title, rounded,
+    overview_html_report_score_only_with_title, overview_html_report_with_title, rounded,
+    strip_audio_fields_for_score_only,
 };
 use yeban_model::{AssetHash, YebanProjectV1};
 
@@ -87,7 +88,9 @@ pub struct OverviewExportReport {
     pub climax_bar: u64,
     /// 自动诊断出的异常条数。
     pub anomalies: usize,
-    /// 缓存命中（线 H 起如实报告）：单出口的一次性进程恒 `false`（新
+    /// 缓存命中（如实报告共享会话命中，T-FIX-2017560 裁决二选一取此档）：
+    /// 单出口的一次性进程恒 `false`；同一次调用两出口共用会话时，
+    /// 第二个出口命中同一份已算总览则报 `true`。
     pub cache_hit: bool,
 }
 
@@ -265,6 +268,12 @@ pub fn export_song_overview_in(
         "resolution".to_owned(),
         serde_json::Value::from(request.resolution.as_str()),
     );
+    if mode == RenderMode::ScoreOnly {
+        // 与 MCP `get_song_overview` scoreOnly 同语义（T-FIX-2017560）：
+        // 剥离音频派生字段哨兵、写 audioUnavailable/scoreOnly。
+        object.insert("scoreOnly".to_owned(), serde_json::Value::from(true));
+        strip_audio_fields_for_score_only(object);
+    }
     object.insert("cacheHit".to_owned(), serde_json::Value::from(cache_hit));
     object.insert(
         "renderMode".to_owned(),
@@ -322,7 +331,11 @@ pub fn export_song_overview_html_in(
     mode: RenderMode,
 ) -> Result<OverviewExportReport, OverviewExportError> {
     let (overview, provider, request, cache_hit) = session.compute(project, mode)?;
-    let text = overview_html_report_with_title(&overview, &project.title);
+    let text = if mode == RenderMode::ScoreOnly {
+        overview_html_report_score_only_with_title(&overview, &project.title)
+    } else {
+        overview_html_report_with_title(&overview, &project.title)
+    };
     let report: SaveReport = write_file_atomically(text.as_bytes(), path).map_err(|source| {
         OverviewExportError::Save {
             path: path.to_path_buf(),
@@ -356,4 +369,57 @@ fn lufs_range(overview: &yeban_mcp::output_schema::SongOverview) -> Option<(f64,
         }
     }
     (low <= high).then_some((low, high))
+}
+
+#[cfg(test)]
+mod score_only_cli_alignment_tests {
+    use super::*;
+
+    fn temp_path(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "yeban-overview-score-only-{}-{name}",
+            std::process::id()
+        ))
+    }
+
+    /// T-FIX-2017560：CLI score-only JSON 与 MCP 同语义——剥离音频派生
+    /// 字段、写 `audioUnavailable:true` 与 `scoreOnly:true`。
+    #[test]
+    fn cli_score_only_json_strips_audio_fields() {
+        let project = YebanProjectV1::default();
+        let path = temp_path("score.json");
+        let report = export_song_overview(&project, &path, None, &[], RenderMode::ScoreOnly)
+            .expect("score-only JSON 导出应成功");
+        assert_eq!(report.mode, RenderMode::ScoreOnly);
+        let text = std::fs::read_to_string(&path).expect("读回 JSON");
+        let _ = std::fs::remove_file(&path);
+        let data: serde_json::Value = serde_json::from_str(&text).expect("JSON 可解析");
+        assert_eq!(data["scoreOnly"], serde_json::Value::from(true));
+        assert_eq!(data["audioUnavailable"], serde_json::Value::from(true));
+        assert_eq!(data["renderMode"], serde_json::Value::from("score-only"));
+        assert!(
+            data["structural_summary"].get("dynamic_range_lu").is_none(),
+            "dynamic_range_lu 哨兵不得留存: {text}"
+        );
+        for row in data["bar_series"].as_array().expect("bar_series 数组") {
+            for field in ["lufs_short", "lufs_momentary_max", "bands_tilted_db"] {
+                assert!(row.get(field).is_none(), "{field} 应被剥离: {row}");
+            }
+        }
+    }
+
+    /// T-FIX-2017560：CLI score-only HTML 带与 MCP 相同的声明横幅。
+    #[test]
+    fn cli_score_only_html_carries_banner() {
+        let project = YebanProjectV1::default();
+        let path = temp_path("score.html");
+        export_song_overview_html(&project, &path, None, &[], RenderMode::ScoreOnly)
+            .expect("score-only HTML 导出应成功");
+        let text = std::fs::read_to_string(&path).expect("读回 HTML");
+        let _ = std::fs::remove_file(&path);
+        assert!(
+            text.contains("score-only-note") && text.contains("本次没有做音频分析"),
+            "HTML 应带 score-only 声明横幅"
+        );
+    }
 }

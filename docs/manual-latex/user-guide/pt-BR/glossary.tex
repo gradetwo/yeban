@@ -19,6 +19,7 @@
   \item[MIDI] O padrão para representar e trocar eventos de notas e controladores entre instrumentos e software. MIDI.
   \item[velocidade] O valor de intensidade de uma nota. 力度.
   \item[quantização] Ajustar o tempo das notas à grade. 量化.
+  \item[swing] Duas escalas diferentes: swing de quantização 0--100\%, 0\% reto, 100\% meia célula atrasado; swing da caixa de ritmos 500--1000‰, 500‰ reto (máximo de interface 700‰). Sem modelos de groove. 摇摆。
   \item[grade] A régua de tempo (de 1/1 a 1/64, sete níveis, padrão 1/16) no piano roll e na área de arranjo, referência da quantização e do snap.
   \item[snap] O recurso que atrai notas e clipes arrastados para a grade. 吸附.
   \item[edição por passos] Inserir notas um passo fixo por vez. 步进编辑.
@@ -27,12 +28,14 @@
   \item[barra de transporte] A barra superior com reproduzir/pausar, parar, voltar ao início, ciclo, metrônomo e tempo. 走带栏.
   \item[timecode] A exibição de posição editável por clique no formato compasso.batida.tick, mostrada no LCD da barra de transporte. 时间码.
   \item[ciclo / loop] Reprodução repetida de um intervalo selecionado; tecla C. 循环.
-  \item[metrônomo / contagem] O metrônomo é uma batida contínua durante a reprodução (Cmd/Ctrl+Alt+N para ligar e desligar); a contagem de entrada é uma contagem antes da gravação, não um interruptor, mas um ciclo de 0/1/2 compassos (Cmd/Ctrl+Alt+D, ToggleCountIn). Os dois são controlados separadamente. 节拍器与预备拍。
+  \item[metrônomo / contagem] O metrônomo é uma batida contínua durante a reprodução (Cmd/Ctrl+Alt+N para ligar e desligar); a contagem de entrada é uma contagem antes da gravação, não um interruptor, mas um ciclo de 0/1/2 compassos (Cmd/Ctrl+Alt+D; o nome da ação continua \texttt{ToggleCountIn}, mas o comportamento é um ciclo, não um interruptor). Os dois são controlados separadamente.
   \item[punch-in / punch-out] O trecho de punch da barra de transporte: a gravação começa no ponto de punch-in e termina no de punch-out; \texttt{punch-in-ticks} = -1 indica punch não definido. 打点入 / 打点出。
   \item[andamento] Velocidade de reprodução expressa em BPM. 速度.
   \item[mapa de andamento] Uma tabela de mudanças de andamento por tick: o tick 0 usa o BPM base do projeto e um ponto em tick $>0$ passa ao seu BPM a partir desse tick. 速度图.
   \item[esticamento elástico] Uma transformação de áudio por clipe que muda a duração de reprodução e o comprimento dos fades sem mudar o pitch nem os dados de áudio; a razão fica em \texttt{stretch\_ratio} e não segue o mapa de andamento. 弹性拉伸.
   \item[taxa de amostragem] O número de amostras de áudio por segundo (Hz); uma configuração de áudio do projeto. 采样率.
+  \item[profundidade de bits] Os três ajustes de exportação \texttt{16} / \texttt{24} / \texttt{32f}, comparados literalmente; qualquer outra grafia (como \texttt{32} puro ou \texttt{32F}) é rejeitada. FLAC aceita apenas \texttt{16} / \texttt{24}. 位深。
+  \item[dithering / TPDF] O PCM inteiro de 16/24 bits em WAV/BW64 recebe automaticamente dither TPDF, sem interruptor para desligar; FLAC quantiza sem dither; \texttt{32f} passa como está, sem dither. 抖动。
   \item[fórmula de compasso] Batidas por compasso e o valor da batida. 拍号.
   \item[mapa de andamento] Mudanças de andamento em ticks maiores que 0 (\texttt{tempo\_map}); o tick 0 usa o BPM base. 速度图。
   \item[mapa de compasso] Mudanças de compasso em ticks maiores que 0 (\texttt{time\_signature\_map}); o tick 0 usa a fórmula superior. 拍号映射。
@@ -80,6 +83,7 @@
   \item[matriz de disparo de clips] Uma visão Session que dispara clipes a partir de uma grade; Tab / F5 alterna. Clip 激发矩阵.
   \item[cena] Uma linha da matriz de disparo de clips; um conjunto de clipes disparados juntos. 场景.
   \item[take] Uma versão de clipe produzida por uma passada de gravação; o modelo é \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
+  \item[região comp (CompRegion)] Um intervalo de ticks dentro de uma colocação que toca outro take candidato (\texttt{comp\_regions}); o modelo e a renderização existem, mas GUI/MCP/CLI/TUI não oferecem entrada de edição e o pouso da gravação só as preserva sem alterações. 录制片段。
   \item[slot] Uma célula da matriz de disparo de clips, no cruzamento de uma cena com uma faixa. 槽位.
   \item[Máquina do Tempo] Um painel que desenha a cadeia de commits de desfazer como grafo e retorna a qualquer versão. 时光机.
   \item[DAG de histórico] O grafo direcionado acíclico formado por cada commit de edição. 提交图谱.
@@ -112,9 +116,9 @@
 
   \item[leitor de tela (screen reader)] Tecnologia assistiva que fala em voz alta os elementos e o estado da interface; o Yeban expõe papéis, rótulos e ações padrão dos elementos pela árvore de acessibilidade do Slint (AccessKit), e as faixas de estado são anunciadas com o papel banner.
 
-  \item[salvamento automático (autosave)] Grava o rascunho do projeto em \texttt{<name>.yeban.autosave} ao lado do projeto a cada 60 segundos; uma só cópia, sobrescrita.
-  \item[backup] Uma cópia do arquivo \texttt{.yeban} feita por você; o aplicativo nunca cria arquivos \texttt{.bak} e o rascunho de salvamento automático não é um backup.
-  \item[recuperação de falha (crash recovery)] Reabrir o rascunho de salvamento automático pelo painel de recuperação após uma falha ou saída forçada.
+  \item[salvamento automático (autosave)] Grava o rascunho do projeto em \texttt{<name>.yeban.autosave} ao lado do projeto a cada 60 segundos por padrão; o intervalo pode ser alterado com \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), válido de 5 a 3600 segundos, após reiniciar; uma só cópia, sobrescrita.
+  \item[backup] Uma cópia do arquivo \texttt{.yeban} feita por você; o rascunho de salvamento automático não é um backup.
+  \item[recuperação de falha (crash recovery)] Reabrir o rascunho de salvamento automático pelo painel de recuperação após uma falha ou saída forçada; Esc apenas fecha o painel e deixa o candidato pendente, a saída descartando alterações apaga o rascunho, e um sidecar \texttt{.recover} antigo somente leitura também é listado.
 
   \item[área de transferência (três tipos no processo)] As áreas de clipes, notas e automação, mutuamente exclusivas e dentro do processo; sem troca com a área de transferência do sistema, perdidas ao sair.
   \item[importação por arrastar e soltar] Arrastar arquivos de áudio ou MIDI para a janela e importá-los um a um; tipos não suportados são explicitamente recusados.
