@@ -350,6 +350,11 @@ EQ 是固定四段的塑形结构：低架、峰、峰、高架，段落类型�
 
 混响预延迟登记：早期反射没有独立控制，其形态随梳状/全通布局与 \texttt{reverb\_kind} 间接变化。改动 \texttt{reverb\_predelay} 并改变帧数时会清空预延迟线，湿路入口短暂中断，已在梳状线中的尾巴继续衰减。SFZ 总线混响的预延迟来自 \texttt{param4}（优先）或 \texttt{set\_cc} 的 offset+3，归一后乘 0.1 s，缺省 0.012 s。
 
+混响补充口径（类型 \texttt{reverb\_kind} 的 0 Room/1 Plate/2 Hall/3 Spring 映射见第 3 章注册表）：\texttt{reverb\_wet} 是线性干湿交叉淡化，干声增益为 $1-\texttt{wet}$，\texttt{wet} = 1 时干声完全消失，只剩湿声；它不是只往上叠湿声的电平。湿路立体声宽度固定为 0.8，\texttt{reverb\_width} 与 \texttt{reverb\_mix} 都不被引擎认，写了只会得到未知参数警告（进 \texttt{unrecognisedParams}），不会生效。\texttt{reverb\_decay\_s} 是实测标定的 T60（误差约 $\pm8\%$），上界 10 s；写 0 表示不设 T60，衰减改按 \texttt{reverb\_size} 映射梳状反馈 0.70--0.94。混响没有早期反射参数、没有 freeze/无限尾、也没有单独的尾音时长，空间差异只靠 \texttt{reverb\_kind}/\texttt{reverb\_size}/\texttt{reverb\_decay\_s} 三者。
+
+
+EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺省 1000）、高 1000…16000 Hz（缺省 4000）；中频 Q 为 0.3…6.0（缺省 0.9）。混响湿声的规范名是 \texttt{reverb\_wet}，不是 \texttt{reverb\_mix}；压缩阈值的规范名是 \texttt{threshold\_db}，不是 \texttt{compressor\_threshold}。自动化或 MCP 里请用规范名。
+
 \section{原生预制库}
 
 「文件 $\to$ 原生预设库\index{原生预设库 (native preset library)}...」打开独立的预设面板。面板做四件事：列出预设（工厂预设与用户库同列）、

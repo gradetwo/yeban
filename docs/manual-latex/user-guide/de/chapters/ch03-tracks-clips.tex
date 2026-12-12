@@ -578,7 +578,7 @@ Parameter & Einheit & Wertebereich & Vorgabe \\
 \texttt{deq\_cut\_db} & dB & $0.0$--$18.0$ & $0.0$ \\
 \texttt{deq\_q} & Q & $0.3$--$8.0$ & $0.9$ \\
 \texttt{deq\_ratio} & --- & $1.0$--$20.0$ & $4.0$ \\
-\multicolumn{4}{l}{\textbf{Hall (Freeverb)}} \\
+\multicolumn{4}{l}{\textbf{Reverb (Freeverb)}} \\
 \texttt{reverb\_size} & --- & $0.0$--$1.0$ & $0.45$ \\
 \texttt{reverb\_kind} & --- & $0.0$--$3.0$ & $0.0$ \\
 \texttt{reverb\_decay\_s} & s & $0.0$--$10.0$ & $0.0$ \\
@@ -676,6 +676,9 @@ Parameter-Aliase: \texttt{delay\_time}, \texttt{delay\_fb},
 \texttt{delay\_sync}.
 
 Die vier Delay-Sync-Parameter (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) sind nur statische Einstellungen und werden bei der Projektion in eine Delay-Zeit umgerechnet; sie können keine Automationsziele sein. Eine für sie gezeichnete Automationsspur wirkt nicht und wird als ohne Landepunkt (Residual) gemeldet. Die übrigen \texttt{delay\_*}-Parameter lassen sich normal automatisieren.
+
+Der Reverb-Typ \texttt{reverb\_kind} nimmt: 0 = Room (Standard), 1 = Plate, 2 = Hall, 3 = Spring. Die vier Einstellungen sind vier Abstimmungen derselben Freeverb-Topologie, nicht vier verschiedene Reverbs: Die Längenskalierung der Verzögerungslinien beträgt 1.00/0.82/1.30/0.64, die Dämpfungsoffsets 0/$-0.12$/$+0.08$/$+0.04$ (negativ = heller) und die Allpass-Rückkopplung 0.50/0.58/0.44/0.72. Spring ist nur eine Parametersatz-Näherung, kein physikalisches Federmodell; echte Federdispersion oder ein Boing sind nicht zu erwarten. Hall ist hier nur der Name des Typs \texttt{kind} = 2, nicht der Name des Reverb-Moduls. Die Reverb-Tabelle in Kapitel~7 listet nur die fünf üblichen Parameter; für den Typparameter ist dieses Register maßgeblich.
+
 
 Ein falsch geschriebener Parametername schlägt beim Schreiben laut fehl, wenn er nahe genug liegt: Bei einem Editierabstand von höchstens 2 zu einem erkannten Namen (zum Beispiel \texttt{eq\_low\_gian} gegenüber \texttt{eq\_low\_gain}) wird der Schreibvorgang mit dem nächstliegenden Vorschlag abgelehnt. Ein weiter entfernter unbekannter Name (zum Beispiel \texttt{reverb\_mix}) wird nicht stillschweigend wirksam, sondern landet in den zurückgelesenen \texttt{unrecognisedParams}.
 

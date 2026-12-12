@@ -400,20 +400,25 @@ Dynamik & Detektor-Mittelungsfenster & \texttt{detector\_s} & s & $0.0001\ldots{
 Dynamik & Attack & \texttt{attack\_s} & s & $0.0001\ldots{}10$ & $0.01$ \\
 Dynamik & Release & \texttt{release\_s} & s & $0.0001\ldots{}10$ & $0.1$ \\
 Dynamik & Make-up-Gain & \texttt{makeup\_db} & dB & $-24\ldots{}+24$ & $0$ \\
-\multicolumn{6}{l}{\textbf{Hall}} \\
-Hall & Wet-Anteil & \texttt{reverb\_wet} & --- & $0\ldots{}1$ & $0.25$ \\
-Hall & Größe & \texttt{reverb\_size} & --- & $0\ldots{}1$ & $0.45$ \\
-Hall & Abklingzeit T60 & \texttt{reverb\_decay\_s} & s & $0\ldots{}10$ & $0$ (0 = nach Größe) \\
-Hall & Hochfrequenz-Dämpfung & \texttt{reverb\_damp} & --- & $0\ldots{}1$ & $0.35$ \\
-Hall & Pre-Delay & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
+\multicolumn{6}{l}{\textbf{Reverb}} \\
+Reverb & Wet-Anteil & \texttt{reverb\_wet} & --- & $0\ldots{}1$ & $0.25$ \\
+Reverb & Größe & \texttt{reverb\_size} & --- & $0\ldots{}1$ & $0.45$ \\
+Reverb & Abklingzeit T60 & \texttt{reverb\_decay\_s} & s & $0\ldots{}10$ & $0$ (0 = nach Größe) \\
+Reverb & Hochfrequenz-Dämpfung & \texttt{reverb\_damp} & --- & $0\ldots{}1$ & $0.35$ \\
+Reverb & Pre-Delay & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
 \bottomrule
 \end{longtable}
 
 Der EQ ist eine feste Vierband-Struktur: Bass-Shelf, Peak, Peak, Höhen-Shelf, ohne umschaltbare Bandtypen; die Shelf-Steigung ist fest S=1 (etwa 12 dB/oct), der Low-Cut behält Q bei $1/\sqrt{2}$, und es gibt keinen Linearphasen-Modus. Die Bass-Shelf-Ecke liegt bei 20…1000 Hz (Standard 200), die Mittenmitte bei 200…8000 Hz (Standard 1000), die Hochmittenmitte bei 200…8000 Hz (Standard 3000) und die Höhen-Shelf-Ecke bei 1000…16000 Hz (Standard 4000); beide Mittenbänder behalten Q bei 0.3…6.0 (Standard 0.9). Nur der Bass-Shelf-Gain (\texttt{eq\_low\_gain}) ist in der Oberfläche ziehbar, alle übrigen Parameter werden über MCP oder Automatisierung geschrieben. Der kanonische Name für den Reverb-Nasspegel ist \texttt{reverb\_wet}, nicht \texttt{reverb\_mix}; der für die Kompressor-Schwelle ist \texttt{threshold\_db}, nicht \texttt{compressor\_threshold}. Verwenden Sie in Automatisierung und MCP die kanonischen Namen.
 
+Reverb-Anmerkungen (zur Zuordnung \texttt{reverb\_kind} 0 Room/1 Plate/2 Hall/3 Spring siehe das Register in Kapitel~3): \texttt{reverb\_wet} ist eine lineare Dry/Wet-Überblendung -- die Dry-Verstärkung beträgt $1-\texttt{wet}$, bei \texttt{wet} = 1 verschwindet das trockene Signal also vollständig und nur das Wet-Signal bleibt; es ist kein Pegel, der nur Wet-Signal hinzufügt. Die Stereo-Breite des Wet-Wegs ist fest auf 0.8 eingestellt, und weder \texttt{reverb\_width} noch \texttt{reverb\_mix} werden von der Engine erkannt: Wer sie schreibt, erhält nur eine Warnung über unbekannte Parameter (sie landen in \texttt{unrecognisedParams}) und ändert nichts. \texttt{reverb\_decay\_s} ist eine messtechnisch kalibrierte T60 (etwa $\pm8\%$), gedeckelt bei 10 s; 0 lässt die T60 ungesetzt, und der Abfall folgt dann \texttt{reverb\_size}, der auf eine Kamm-Rückkopplung von 0.70--0.94 abgebildet wird. Der Reverb hat keine Parameter für frühe Reflexionen, kein Freeze oder unendliches Ausklingen und keinen eigenen Regler für die Ausklinglänge; räumliche Unterschiede kommen nur von \texttt{reverb\_kind}/\texttt{reverb\_size}/\texttt{reverb\_decay\_s}.
+
+
+EQ-Frequenzbereiche: tief 20…1000 Hz (Standard 200), mittel 200…8000 Hz (Standard 1000), hoch 1000…16000 Hz (Standard 4000); mittleres Q 0,3…6,0 (Standard 0,9).
+
 
 \texttt{reverb\_decay\_s = 0} bedeutet: T60 ist nicht gesetzt, die Abklinglänge
-folgt \texttt{reverb\_size}. Der normierte Name für die Hall-Feuchte ist
+folgt \texttt{reverb\_size}. Der normierte Name für den Reverb-Wet-Anteil ist
 \texttt{reverb\_wet}, nicht \texttt{reverb\_mix}. Der normierte Name für die Kompressorschwelle ist \texttt{threshold\_db}, nicht \texttt{compressor\_threshold}. Eine vollständige, nach Gerät
 gegliederte Liste steht in \texttt{crates/yeban-mcp/src/effect\_params.rs}.
 

@@ -488,7 +488,7 @@ const REVERB: EffectGroup = EffectGroup {
             min: 0.0,
             max: 1.0,
             default: 0.25,
-            doc: "湿/干平衡（湿路电平）",
+            doc: "线性干湿交叉淡化（dry = 1 - wet；wet=1 时干声完全消失，只剩湿声）",
         },
         EffectParam {
             name: "reverb_predelay",

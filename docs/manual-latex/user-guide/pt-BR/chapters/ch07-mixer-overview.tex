@@ -390,6 +390,11 @@ O EQ é uma estrutura fixa de quatro bandas: shelf de graves, pico, pico, shelf 
 
 Registro do pré-delay da reverb: as reflexões iniciais não têm controle independente; sua forma segue indiretamente o arranjo comb/allpass e \texttt{reverb\_kind}. Mudar \texttt{reverb\_predelay} de modo a alterar o número de quadros limpa a linha de pré-delay, interrompendo brevemente a entrada molhada enquanto a cauda já nas linhas comb continua decaindo. O pré-delay da reverb de barramento SFZ vem de \texttt{param4} (preferido) ou de \texttt{set\_cc} em offset+3, normalizado e multiplicado por 0,1 s, com padrão de 0,012 s.
 
+Notas sobre o reverb (para a correspondência \texttt{reverb\_kind} 0 Room/1 Plate/2 Hall/3 Spring, veja o registro do capítulo~3): \texttt{reverb\_wet} é um crossfade linear seco/molhado -- o ganho seco é $1-\texttt{wet}$, portanto com \texttt{wet} = 1 o sinal seco desaparece por completo e resta só o molhado; não é um nível que apenas acrescenta sinal molhado por cima. A largura estéreo do caminho molhado é fixa em 0.8, e nem \texttt{reverb\_width} nem \texttt{reverb\_mix} são reconhecidos pelo motor: escrevê-los só gera um aviso de parâmetro desconhecido (vão para \texttt{unrecognisedParams}) e nada muda. \texttt{reverb\_decay\_s} é um T60 calibrado por medição (cerca de $\pm8\%$), com teto de 10 s; 0 deixa o T60 indefinido e o decaimento segue então \texttt{reverb\_size}, que corresponde a uma realimentação de pente de 0.70--0.94. O reverb não tem parâmetros de reflexões iniciais, nem freeze ou cauda infinita, nem controle separado de comprimento de cauda; as diferenças espaciais vêm só de \texttt{reverb\_kind}/\texttt{reverb\_size}/\texttt{reverb\_decay\_s}.
+
+
+Faixas de frequência do EQ: graves 20…1000 Hz (padrão 200), médios 200…8000 Hz (padrão 1000), agudos 1000…16000 Hz (padrão 4000); Q dos médios 0,3…6,0 (padrão 0,9). O nome canônico do nível wet da reverb é \texttt{reverb\_wet}, e não \texttt{reverb\_mix}; o do limiar do compressor é \texttt{threshold\_db}, e não \texttt{compressor\_threshold}. Use os nomes canônicos na automação e no MCP.
+
 \section{Biblioteca nativa de presets}
 
 «Arquivo $\rightarrow$ Biblioteca nativa de presets...» abre um painel de presets independente. O

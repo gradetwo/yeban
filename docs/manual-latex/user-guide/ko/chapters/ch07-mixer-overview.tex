@@ -369,6 +369,11 @@ EQ는 고정 네 밴드 구조입니다. 저역 셸프, 피크, 피크, 고역 �
 
 리버브 프리딜레이 등록: 초기 반사에는 독립 컨트롤이 없으며, 그 형태는 콤/올패스 배치와 \texttt{reverb\_kind}에서 간접적으로 정해집니다. 프레임 수가 바뀌도록 \texttt{reverb\_predelay}를 변경하면 프리딜레이 라인이 비워져 웨트 입력이 잠시 끊기고, 이미 콤 라인 안에 있는 테일은 계속 감쇠합니다. SFZ 버스 리버브 프리딜레이는 \texttt{param4}(우선) 또는 offset+3의 \texttt{set\_cc}에서 오며, 정규화해 0.1초를 곱하고 기본값은 0.012초입니다.
 
+리버브 보충(\texttt{reverb\_kind}의 0 Room/1 Plate/2 Hall/3 Spring 대응은 제~3장 등록표 참조): \texttt{reverb\_wet}는 선형 드라이/웻 크로스페이드로 드라이 게인은 $1-\texttt{wet}$이며, 따라서 \texttt{wet} = 1에서는 드라이 신호가 완전히 사라지고 웻만 남습니다. 웻을 위에 얹기만 하는 레벨이 아닙니다. 웻 경로의 스테레오 폭은 0.8로 고정되어 있고, \texttt{reverb\_width}도 \texttt{reverb\_mix}도 엔진이 인식하지 않습니다: 써도 알 수 없는 파라미터 경고만 나오고(\texttt{unrecognisedParams}에 들어감) 아무것도 바뀌지 않습니다. \texttt{reverb\_decay\_s}는 실측 교정된 T60(약 $\pm8\%$)이며 상한은 10 s입니다. 0은 T60 미설정을 뜻하고 감쇠는 \texttt{reverb\_size}를 따릅니다(콤 피드백 0.70--0.94에 대응). 리버브에는 초기 반사 파라미터도, freeze/무한 테일도, 별도의 테일 길이 컨트롤도 없으며 공간 차이는 \texttt{reverb\_kind}/\texttt{reverb\_size}/\texttt{reverb\_decay\_s} 세 가지에서만 옵니다.
+
+
+EQ 주파수 범위: 저역 20…1000 Hz(기본값 200), 중역 200…8000 Hz(기본값 1000), 고역 1000…16000 Hz(기본값 4000); 중역 Q는 0.3…6.0(기본값 0.9)입니다. 리버브 웻 레벨의 표준 이름은 \texttt{reverb\_wet}이며, \texttt{reverb\_mix}가 아닙니다. 컴프레서 임계값의 표준 이름은 \texttt{threshold\_db}이며, \texttt{compressor\_threshold}가 아닙니다. 자동화나 MCP에서는 표준 이름을 사용하십시오.
+
 \section{네이티브 프리셋 라이브러리}
 
 「파일 $\to$ 네이티브 프리셋 라이브러리...」\index{네이티브 프리셋 라이브러리 (native preset library)}를 열면 독립된 프리셋 패널이 열립니다. 패널에서는 여섯 가지를

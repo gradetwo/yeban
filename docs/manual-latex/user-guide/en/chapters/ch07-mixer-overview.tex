@@ -362,6 +362,11 @@ The EQ is a fixed four-band shaping structure: low shelf, peak, peak, high shelf
 
 Reverb predelay registration: early reflections have no independent control; their shape follows indirectly from the comb/allpass layout and \texttt{reverb\_kind}. Changing \texttt{reverb\_predelay} so the frame count changes clears the predelay line, briefly interrupting the wet input while the tail already in the comb lines keeps decaying. SFZ bus reverb predelay comes from \texttt{param4} (preferred) or \texttt{set\_cc} at offset+3, normalized and multiplied by 0.1 s, defaulting to 0.012 s.
 
+Reverb notes (for the \texttt{reverb\_kind} mapping 0 Room/1 Plate/2 Hall/3 Spring, see the Chapter~3 registry): \texttt{reverb\_wet} is a linear dry/wet crossfade -- the dry gain is $1-\texttt{wet}$, so at \texttt{wet} = 1 the dry signal disappears entirely and only the wet signal remains; it is not a level that merely adds wet signal on top. The wet stereo width is fixed at 0.8, and neither \texttt{reverb\_width} nor \texttt{reverb\_mix} is recognised by the engine: writing them only earns an unknown-parameter warning (they land in \texttt{unrecognisedParams}) and changes nothing. \texttt{reverb\_decay\_s} is a measurement-calibrated T60 (about $\pm8\%$), capped at 10 s; 0 leaves T60 unset and decay instead follows \texttt{reverb\_size}, which maps to comb feedback 0.70--0.94. The reverb has no early-reflection parameters, no freeze or infinite tail, and no separate tail-length control; spatial differences come only from \texttt{reverb\_kind}/\texttt{reverb\_size}/\texttt{reverb\_decay\_s}.
+
+
+EQ frequency ranges: low 20…1000 Hz (default 200), mid 200…8000 Hz (default 1000), high 1000…16000 Hz (default 4000); mid Q is 0.3…6.0 (default 0.9). The canonical name for reverb wet level is \texttt{reverb\_wet}, not \texttt{reverb\_mix}; the canonical name for the compressor threshold is \texttt{threshold\_db}, not \texttt{compressor\_threshold}. Use canonical names in automation and MCP.
+
 \section{Native presets}
 
 ``File $\rightarrow$ Native presets...'' opens a standalone preset\index{native presets} panel. The panel does
