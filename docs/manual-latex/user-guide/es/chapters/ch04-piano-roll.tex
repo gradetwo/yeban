@@ -208,7 +208,7 @@ El ajuste a la escala solo existe mediante la corrección de tono (OTCP): un di�
 
 \subsection{Caja de ritmos: inicio rápido y resolución de problemas}
 
-«Editar $\to$ Caja de ritmos (Drums)...» abre el diálogo de batería. La línea de pista destino del panel indica dónde aterriza el resultado: la interfaz y el TUI siempre crean una nueva pista de batería e instalan en ella el kit por defecto (se conserva el BPM del proyecto); nunca reutilizan la pista MIDI o melódica activa. Solo MCP con un \texttt{trackId} explícito aterriza en una pista existente, de modo que un clip de batería nunca se fuerza en una pista de audio ni en el bus maestro.
+«Editar $\to$ Caja de ritmos (Drums)...» abre el diálogo de batería. La línea de pista destino del panel indica dónde aterriza el resultado: la interfaz y el TUI siempre crean una nueva pista de batería <estilo> Drums, instalan en ella el kit por defecto y crean también una pista de retorno auxiliar <estilo> Drum Bus con los efectos de bus (se conserva el BPM del proyecto); nunca reutilizan la pista MIDI o melódica activa. Solo MCP con un \texttt{trackId} explícito aterriza en una pista existente, de modo que un clip de batería nunca se fuerza en una pista de audio ni en el bus maestro.
 
 Cinco entradas numéricas, una selección de estilo y un interruptor: estilo (uno), complejidad (0--100), intensidad (0--100), swing (interfaz 500--700‰, núcleo/MCP 500--1000‰), compases (1--16), semilla base (por defecto la del proyecto) y relleno del último compás. Elegir un estilo coloca su valor de swing fijo en el campo de swing. La misma semilla y los mismos parámetros producen en la segunda ejecución un clip idéntico byte a byte.
 
@@ -254,10 +254,11 @@ acordes queda fuera del alcance de este capítulo y no se describe como disponib
 \section{Inicio rápido de la caja de ritmos}
 
 El patrón de batería generado se edita en la rejilla de 16 pasos mediante \texttt{Editar $\to$ Rejilla de batería (Pattern)...}. Cada fila es una pista de batería (tecla GM), cada página un compás $\times$ 16 pasos; la ``Longitud del pattern'' (1--16) solo cambia la ventana de reproducción y no borra notas (acortar y alargar restaura). Véase la sección Secuenciación por pasos del capítulo de batería del manual de instrumentos.
+Las líneas de error de la rejilla de pasos se muestran actualmente en chino, independientemente del idioma de la interfaz.
 
 
 
-Editar $\to$ Caja de ritmos (Drums)... abre el diálogo: elige un estilo, ajusta complejidad/intensidad/swing/compases/semilla y genera un patrón MIDI editable. GUI/TUI siempre crean una nueva pista de batería, le instalan allí el kit de batería predeterminado (se conserva el BPM del proyecto) y nunca reutilizan la pista MIDI o melódica actual; solo MCP con \texttt{trackId} explícito usa una pista existente. El diálogo lista 26 estilos de fábrica a la izquierda y una fila de botones de rol de loop debajo. La generación es una edición deshacible y no sobrescribe instrumentos ni efectos existentes. Más detalles en el libro de instrumentos, capítulo 6.
+Editar $\to$ Caja de ritmos (Drums)... abre el diálogo: elige un estilo, ajusta complejidad/intensidad/swing/compases/semilla y genera un patrón MIDI editable. GUI/TUI siempre crean una nueva pista de batería <estilo> Drums, le instalan allí el kit de batería predeterminado y crean también una pista de retorno auxiliar <estilo> Drum Bus con los efectos de bus (se conserva el BPM del proyecto) y nunca reutilizan la pista MIDI o melódica actual; solo MCP con \texttt{trackId} explícito usa una pista existente. El diálogo lista 26 estilos de fábrica a la izquierda y una fila de botones de rol de loop debajo. La generación es una edición deshacible y no sobrescribe instrumentos ni efectos existentes. Más detalles en el libro de instrumentos, capítulo 6.
 
 \section{Corrección de tono (OTCP)}
 
