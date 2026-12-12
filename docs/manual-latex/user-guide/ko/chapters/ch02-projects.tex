@@ -87,6 +87,8 @@
 
 저장 진입점은 세 가지이며 옵션이 다릅니다. MCP \texttt{yeban\_save\_project}에는 \texttt{force}(변경 없음 단축을 무시하고 강제로 쓰기), \texttt{path} 다른 이름으로 저장(기존 대상은 \texttt{CONFLICT}이며 절대 덮어쓰지 않음), \texttt{includeUserPresets}(기본값 true, 사용자 프리셋 내장)가 있습니다. CLI는 \texttt{--save-as}만 있고 force도 프리셋 스위치도 없습니다. GUI는 항상 사용자 프리셋을 내장하고, 다른 이름으로 저장은 파일 대화상자에서 덮어쓰기 확인을 거칩니다. 저장할 때는 프로젝트 파일의 배타 쓰기 권고 잠금(\texttt{.yeban.lock})도 획득합니다. 다른 세션이 같은 프로젝트를 열고 있으면 잠금 파일, 보유자, 모드를 명시하며 \texttt{SaveError::Locked}로 쓰기를 거부합니다. 이는 올바른 동작입니다. 잠금 파일을 삭제해 우회하지 말고 상대가 종료하기를 기다리세요.
 
+녹음 중에는 저장과 다른 이름으로 저장이 그 자리에서 거부됩니다(\texttt{refuse\_save\_while\_recording}). 녹음이 끝날 때까지 대기열에 들어가지 않으므로 먼저 녹음을 멈춘 뒤 저장하세요. 다른 이름으로 저장 대화상자에는 현재 대상 파일명이, 대상이 없으면 프로젝트 제목(제목 없는 프로젝트는 현지화된 기본 이름)이 미리 채워집니다. 확장자 없는 이름을 고르면 \texttt{.yeban}이 자동으로 붙습니다. 덮어쓰기 확인은 대상이 이미 존재하고 현재 대상이 아닐 때만 나타납니다. 현재 대상을 다시 고르면 아무것도 묻지 않습니다. 대화상자를 취소하거나 이 환경에서 쓸 수 있는 대화상자가 없어도 모두 눈에 보이는 피드백이 나옵니다(``다른 이름으로 저장 취소됨'' 또는 ``다른 이름으로 저장 실패: 쓸 수 있는 파일 대화상자가 없음''). 프로젝트는 디스크에 저장되지 않은 상태로 남고, 조용히 실패하는 일은 없습니다. 로컬 설정 본체는 설정 디렉터리 안의 \texttt{settings.json}입니다. macOS에서는 \texttt{\textasciitilde/Library/Application Support/yeban/}, Windows에서는 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}, Linux에서는 \texttt{\$XDG\_CONFIG\_HOME}(없으면 \texttt{\textasciitilde/.config}) 아래 \texttt{yeban/}에 있으며 \texttt{YEBAN\_SETTINGS\_PATH}로 바꿀 수 있습니다. 쓰기는 같은 디렉터리의 프로세스 간 잠금 \texttt{settings.json.lock}으로 직렬화되고, 고유한 임시 이름 \texttt{settings.json.tmp.<pid>.<밀리초>.<번호>}에 쓴 뒤 원자적으로 이름을 바꿉니다. 남은 \texttt{.tmp} 파일은 설정 본체가 아닙니다.
+
 \subsection{포맷 버전과 호환성}
 
 모든 프로젝트 파일은 세 가지 버전 번호를 기록한다. \texttt{schema\_version} 은

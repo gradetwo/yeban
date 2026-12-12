@@ -85,6 +85,8 @@
 
 保存选项三入口口径不同：MCP \texttt{yeban\_save\_project} 有 \texttt{force}（忽略无改动短路、强制写盘）、\texttt{path} 另存为（目标已存在报 \texttt{CONFLICT}、绝不覆盖）与 \texttt{includeUserPresets}（缺省 true，内嵌用户预制）；CLI 只有 \texttt{--save-as}，无 force、无预制开关；GUI 恒内嵌用户预制，另存为走文件对话框、覆盖须经确认。保存时还会取工程文件的排他写建议锁（\texttt{.yeban.lock}）：另一会话正开着同一工程时拒写并报 \texttt{SaveError::Locked}，点名锁文件、持有者与模式——这是正确行为，正解是等对方退出，不要删锁文件绕过。
 
+录音进行中，保存与另存为会被直接拒绝（\texttt{refuse\_save\_while\_recording}），不会排队等录音结束；先停录再保存。另存为的对话框默认文件名取当前落点文件名，没有落点时取工程标题（未命名工程预填本地化名）；所选名字缺扩展名时自动补 \texttt{.yeban}。覆盖确认只在目标已存在、且不是当前落点时才出现；选回当前落点不弹确认。取消对话框或当前环境没有可用对话框时，界面都会给出可见反馈（「另存为已取消」或「另存为失败：没有可用的文件对话框」），工程仍未保存到磁盘，不会静默无事。本机设置本体是配置目录下的 \texttt{settings.json}：macOS 在 \texttt{\textasciitilde/Library/Application Support/yeban/}，Windows 在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}，Linux 在 \texttt{\$XDG\_CONFIG\_HOME}（未设时 \texttt{\textasciitilde/.config}）下的 \texttt{yeban/}；可用 \texttt{YEBAN\_SETTINGS\_PATH} 覆盖。写入经同目录跨进程锁 \texttt{settings.json.lock} 串行化，先写唯一临时名 \texttt{settings.json.tmp.<pid>.<毫秒>.<序号>} 再原子改名，残留的 \texttt{.tmp} 文件不是设置本体。
+
 \subsection{格式版本与兼容性}
 
 每个工程文件都记录三个版本号：\texttt{schema\_version}（文档格式版本，当前为 1）、

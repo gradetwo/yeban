@@ -109,4 +109,8 @@
 \item[MIDI Clock] 24 PPQN の拍パルス同期。ホスト時は再生で Start（0xFA）、Timing Clock（0xF8）、Stop（0xFC）を送り、スレーブ時はトランスポートの開始・停止ではなく BPM だけに追従します。
 
   \item[スクリーンリーダー（screen reader）] インターフェースの要素と状態を読み上げる支援技術。夜半は Slint のアクセシビリティツリー（AccessKit）を通じて要素のロール、ラベル、デフォルトアクションを公開し、状態バナーは banner ロールで通知されます。
+
+  \item[自動保存（autosave）] 60 秒ごとにプロジェクトのドラフトを同ディレクトリの \texttt{<name>.yeban.autosave} に書くこと。1 部のみで上書きされる。
+  \item[バックアップ（backup）] 自分で作る \texttt{.yeban} ファイルのコピー。アプリは \texttt{.bak} を作らず、自動保存ドラフトはバックアップではない。
+  \item[クラッシュ復元（crash recovery）] クラッシュや強制終了の後、復元パネルから自動保存ドラフトを開き直すこと。
 \end{description}

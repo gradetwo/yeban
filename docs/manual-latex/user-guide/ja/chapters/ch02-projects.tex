@@ -74,6 +74,8 @@
 
 保存の入口は 3 つでオプションが異なります。MCP \texttt{yeban\_save\_project} には \texttt{force}（変更なしの短絡を無視して書き込む）、\texttt{path} による別名保存（既存の宛先は \texttt{CONFLICT} で決して上書きしない）、\texttt{includeUserPresets}（既定 true、ユーザープリセットを埋め込む）があります。CLI は \texttt{--save-as} のみで force もプリセット切替もありません。GUI は常にユーザープリセットを埋め込み、別名保存はファイルダイアログで上書き確認を経ます。保存時にはプロジェクトファイルの排他書き込み助言ロック（\texttt{.yeban.lock}）も取得します。別のセッションが同じプロジェクトを開いていると、ロックファイル・保持者・モードを名指しして \texttt{SaveError::Locked} で書き込みを拒否します。これは正しい動作です。ロックファイルを削除して回避せず、相手の終了を待ってください。
 
+録音中は保存と名前を付けて保存がその場で拒否されます（\texttt{refuse\_save\_while\_recording}）。録音終了まで待機キューに入ることはありません。先に録音を止めてから保存してください。名前を付けて保存のダイアログには現在の保存先ファイル名が、保存先がなければプロジェクト名（無題の場合はローカライズされた既定名）があらかじめ入ります。拡張子のない名前を選ぶと \texttt{.yeban} が自動で付きます。上書き確認が出るのは、対象が既に存在し、かつ現在の保存先でない場合だけです。現在の保存先を選び直しても確認は出ません。ダイアログをキャンセルした場合も、この環境で使えるダイアログがない場合も、どちらも目に見える通知が出ます（「名前を付けて保存をキャンセルしました」「名前を付けて保存に失敗：使えるファイルダイアログがありません」）。プロジェクトはディスク未保存のままで、無言で失敗することはありません。ローカル設定の本体は設定ディレクトリ内の \texttt{settings.json} です。macOS では \texttt{\textasciitilde/Library/Application Support/yeban/}、Windows では \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}、Linux では \texttt{\$XDG\_CONFIG\_HOME}（未設定時は \texttt{\textasciitilde/.config}）配下の \texttt{yeban/} に置かれ、\texttt{YEBAN\_SETTINGS\_PATH} で上書きできます。書き込みは同じディレクトリのプロセス間ロック \texttt{settings.json.lock} で直列化され、一意な一時名 \texttt{settings.json.tmp.<pid>.<ミリ秒>.<連番>} に書いてから原子的に改名されます。残った \texttt{.tmp} ファイルは設定本体ではありません。
+
 \subsection{フォーマットのバージョンと互換性}
 
 各プロジェクトファイルは3つのバージョン番号を記録します。\texttt{schema\_version}

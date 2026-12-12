@@ -107,4 +107,8 @@
 \item[MIDI Clock] Synchronisation par impulsions de temps à 24 PPQN : en hôte, la lecture envoie Start (0xFA), Timing Clock (0xF8) et Stop (0xFC) ; en esclave, seul le BPM est suivi, pas le démarrage/arrêt du transport.
 
   \item[lecteur d'écran (screen reader)] Technologie d'assistance qui prononce à voix haute les éléments et l'état de l'interface ; Yeban expose les rôles, étiquettes et actions par défaut des éléments via l'arbre d'accessibilité de Slint (AccessKit), et les bannières d'état sont annoncées avec le rôle banner.
+
+  \item[enregistrement automatique (autosave)] Écrit le brouillon du projet dans \texttt{<name>.yeban.autosave} à côté du projet toutes les 60 secondes ; une seule copie, écrasée.
+  \item[sauvegarde (backup)] Une copie du fichier \texttt{.yeban} faite par vous-même ; l'application ne crée jamais de fichiers \texttt{.bak} et le brouillon d'enregistrement automatique n'est pas une sauvegarde.
+  \item[récupération après plantage (crash recovery)] Rouvrir le brouillon d'enregistrement automatique depuis le panneau de récupération après un plantage ou une sortie forcée.
 \end{description}

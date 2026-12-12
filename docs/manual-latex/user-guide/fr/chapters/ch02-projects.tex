@@ -86,6 +86,8 @@ Fermer la fenêtre, créer un projet vide, ouvrir un autre projet et créer depu
 
 Les trois points d'entrée d'enregistrement diffèrent par leurs options : MCP \texttt{yeban\_save\_project} offre \texttt{force} (ignorer le raccourci sans changement et écrire quand même), \texttt{path} pour enregistrer sous (une cible existante donne \texttt{CONFLICT} et n'est jamais écrasée) et \texttt{includeUserPresets} (true par défaut, intègre les préréglages utilisateur) ; la CLI n'a que \texttt{--save-as}, sans force ni interrupteur de préréglages ; l'interface graphique intègre toujours les préréglages utilisateur, et enregistrer sous passe par la boîte de dialogue avec confirmation d'écrasement. L'enregistrement prend aussi un verrou consultatif d'écriture exclusive sur le fichier projet (\texttt{.yeban.lock}) : si une autre session a le même projet ouvert, l'écriture est refusée avec \texttt{SaveError::Locked}, en nommant le fichier de verrou, le détenteur et le mode---ce refus est le comportement correct ; attendez la fin de l'autre session au lieu de supprimer le fichier de verrou.
 
+Pendant l'enregistrement, Enregistrer et Enregistrer sous sont refusés d'emblée (\texttt{refuse\_save\_while\_recording}) ; ils ne sont pas mis en attente jusqu'à la fin de l'enregistrement---arrêtez d'abord l'enregistrement, puis enregistrez. La boîte Enregistrer sous préremplit le nom du fichier cible actuel, ou le titre du projet s'il n'y a pas encore de cible (un projet sans titre reçoit un nom localisé) ; un nom choisi sans extension reçoit automatiquement \texttt{.yeban}. La confirmation d'écrasement n'apparaît que si la cible existe déjà et n'est pas la cible actuelle ; rechoisir la cible actuelle ne demande rien. Annuler la boîte, ou ne pas avoir de boîte utilisable dans cet environnement, produit dans les deux cas un retour visible (« Enregistrer sous annulé » ou « Échec d'Enregistrer sous : aucune boîte de fichiers utilisable »), le projet reste non enregistré sur le disque et rien n'échoue en silence. Les réglages locaux vivent dans \texttt{settings.json} au sein du répertoire de configuration : \texttt{\textasciitilde/Library/Application Support/yeban/} sous macOS, \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} sous Windows, et \texttt{yeban/} sous \texttt{\$XDG\_CONFIG\_HOME} (ou \texttt{\textasciitilde/.config} à défaut) sous Linux ; \texttt{YEBAN\_SETTINGS\_PATH} le remplace. Les écritures sont sérialisées par le verrou inter-processus \texttt{settings.json.lock} dans le même répertoire et passent par un nom temporaire unique \texttt{settings.json.tmp.<pid>.<millisecondes>.<n°>} avant un renommage atomique ; un \texttt{.tmp} restant n'est pas le fichier de réglages lui-même.
+
 \subsection{Version du format et compatibilité}
 
 Chaque fichier de projet enregistre trois numéros de version : \texttt{schema\_version}
@@ -158,7 +160,7 @@ D'où viennent les trois numéros de version et où se situe le seuil : \texttt{
 
 Un projet utilise \texttt{.yeban} extension et est le seul format de projet. Une
 conteneur contient des pistes, des clips, des notes, des chaînes d'appareils et les matériaux du projet
-utilisation (conservé dans le pool d'actifs, traité par le hash de contenu).
+utilisation (conservé dans le pool d'actifs\index{pool d'actifs (asset pool)}, traité par le hash de contenu).
 
 Le pool d'actifs signifie "le projet apporte ses propres matériaux": copie d'un projet à
 une autre machine et les échantillons audio qu'il utilise voyagent avec le conteneur ; les échantillons SFZ ne voyagent pas avec lui, le projet ne stocke que le chemin du SFZ.
@@ -272,6 +274,8 @@ projet vide; ils sont inscrits dans le nouveau projet:
   \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste du formulaire « Nouveau projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer. Il existe aussi un remplacement du taux d'échantillonnage côté périphérique (il ne change que le taux demandé au périphérique, jamais celui du projet) ; voir « Sortie et latence » au chapitre 11.
 
   \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. Le volet « Nouveau projet » présente ces cinq paliers comme cinq boutons côte à côte (pas une liste déroulante) : celui qu'on clique est retenu, et 48 kHz est allumé par défaut. Le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
+
+  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet\index{taux d'échantillonnage (sample rate)} ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste du formulaire « Nouveau projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
 \end{itemize}
 
 Ces conversions plus tard: la longueur de la barre vient du chiffrage de mesure (\texttt{BarGrid}), et la

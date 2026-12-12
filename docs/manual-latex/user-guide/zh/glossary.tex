@@ -106,4 +106,8 @@
 \item[MIDI Clock（MIDI 时钟）] 24 PPQN 节拍脉冲同步：主机播放时发 Start（0xFA）、Timing Clock（0xF8）与 Stop（0xFC）；从机只跟随 BPM，不跟走带启停。
 
   \item[读屏（screen reader）] 把界面元素与状态朗读出来的辅助技术；夜半经 Slint 无障碍树（AccessKit）暴露元素角色、标签与默认动作，状态横幅以 banner 角色播报。
+
+  \item[自动保存（autosave）] 每 60 秒把工程草稿写到同目录 \texttt{<name>.yeban.autosave}，只有一份、覆盖写入。
+  \item[备份（backup）] 自己复制的 \texttt{.yeban} 副本；应用不自动生成 \texttt{.bak}，自动保存草稿不是备份。
+  \item[崩溃恢复（crash recovery）] 崩溃或强退后从恢复面板打开自动保存草稿继续工作。
 \end{description}

@@ -111,4 +111,8 @@
 \item[MIDI Clock] Sincronização por pulsos de batida a 24 PPQN: como host, a reprodução envia Start (0xFA), Timing Clock (0xF8) e Stop (0xFC); como escravo, só o BPM é seguido, não o início/parada do transporte.
 
   \item[leitor de tela (screen reader)] Tecnologia assistiva que fala em voz alta os elementos e o estado da interface; o Yeban expõe papéis, rótulos e ações padrão dos elementos pela árvore de acessibilidade do Slint (AccessKit), e as faixas de estado são anunciadas com o papel banner.
+
+  \item[salvamento automático (autosave)] Grava o rascunho do projeto em \texttt{<name>.yeban.autosave} ao lado do projeto a cada 60 segundos; uma só cópia, sobrescrita.
+  \item[backup] Uma cópia do arquivo \texttt{.yeban} feita por você; o aplicativo nunca cria arquivos \texttt{.bak} e o rascunho de salvamento automático não é um backup.
+  \item[recuperação de falha (crash recovery)] Reabrir o rascunho de salvamento automático pelo painel de recuperação após uma falha ou saída forçada.
 \end{description}

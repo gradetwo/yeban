@@ -86,7 +86,6 @@
   \item[latency compensation / PDC] Compensation for the delay introduced by plugins and device chains, keeping paths time-aligned. 延迟补偿.
   \item[project archiving] Packaging a project with the materials it needs. 工程打包.
   \item[import] Reading an external MIDI or audio file into the project as a clip or an asset. 导入.
-  \item[project archive] Packaging a project with the materials it needs. 工程打包.
   \item[template] A reusable project skeleton used for New from Template or Save As Template. 模板.
   \item[recent projects] The locally recorded list of recently opened projects. 最近打开.
   \item[MissingSample] An SFZ or sample file on disk that cannot be found when saving or exporting (not found, unreadable, path escape, unsupported format), or a legacy path-mapping reuse failure; recorded as sfz_missing / sample_missing, the save is not refused, and the receipt names the missing count and first reason. 缺失样本.
@@ -106,4 +105,8 @@
 \item[MIDI Clock] 24 PPQN beat-pulse sync: as host, playback sends Start (0xFA), Timing Clock (0xF8) and Stop (0xFC); as slave, only the BPM is followed, not transport start/stop.
 
   \item[screen reader] Assistive technology that speaks interface elements and state aloud; Yeban exposes element roles, labels and default actions through the Slint accessibility tree (AccessKit), and state banners are announced with the banner role.
+
+  \item[autosave] Writing the project draft to \texttt{<name>.yeban.autosave} beside the project every 60 seconds; one copy, overwritten.
+  \item[backup] A copy of the \texttt{.yeban} file you make yourself; the app never creates \texttt{.bak} files, and the autosave draft is not a backup.
+  \item[crash recovery] Reopening the autosave draft from the recovery panel after a crash or forced quit.
 \end{description}
