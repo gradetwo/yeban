@@ -5651,3 +5651,11 @@ msgstr "MusicXML 분석 실패: {}"
 msgid "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试"
 msgstr "파일이 .musicxml / .mxl인지 확인하세요. 계속 실패하면 원본 소프트웨어에서 다시 내보내세요"
 
+msgid "滚动跟随：Scroll in Play（播放头居中）"
+msgstr "따라가기: Scroll in Play(재생 헤드 중앙)"
+
+msgid "滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "따라가기: 클래식 Catch(재생 헤드 왼쪽 끝)"
+
+msgid "滚动跟随开关（Scroll in Play / 经典 Catch）"
+msgstr "따라가기 모드 전환(Scroll in Play / 클래식 Catch)"

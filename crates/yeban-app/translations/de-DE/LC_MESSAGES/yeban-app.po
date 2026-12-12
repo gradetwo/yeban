@@ -5657,3 +5657,11 @@ msgstr "MusicXML-Analyse fehlgeschlagen: {}"
 msgid "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试"
 msgstr "Prüfen Sie, ob die Datei .musicxml / .mxl ist; wenn es weiterhin fehlschlägt, exportieren Sie sie erneut aus der Quellsoftware"
 
+msgid "滚动跟随：Scroll in Play（播放头居中）"
+msgstr "Folgen: Scroll in Play (Playhead mittig)"
+
+msgid "滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "Folgen: klassisches Catch (Playhead an linker Kante)"
+
+msgid "滚动跟随开关（Scroll in Play / 经典 Catch）"
+msgstr "Folgemodus umschalten (Scroll in Play / klassisches Catch)"

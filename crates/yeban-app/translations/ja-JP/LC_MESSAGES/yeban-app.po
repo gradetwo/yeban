@@ -5650,3 +5650,12 @@ msgstr "MusicXML の解析に失敗しました：{}"
 
 msgid "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试"
 msgstr "ファイルが .musicxml / .mxl であることを確認してください。それでも失敗する場合は、元のソフトウェアから再書き出ししてください"
+
+msgid "滚动跟随：Scroll in Play（播放头居中）"
+msgstr "追従：Scroll in Play（再生ヘッド中央）"
+
+msgid "滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "追従：クラシック Catch（再生ヘッド左端）"
+
+msgid "滚动跟随开关（Scroll in Play / 经典 Catch）"
+msgstr "追従モード切替（Scroll in Play / クラシック Catch）"

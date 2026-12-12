@@ -5657,3 +5657,11 @@ msgstr "MusicXML parsing failed: {}"
 msgid "确认文件是 .musicxml / .mxl；如仍失败，请从源软件重新导出后再试"
 msgstr "Confirm the file is .musicxml / .mxl; if it still fails, re-export it from the source application and try again"
 
+msgid "滚动跟随：Scroll in Play（播放头居中）"
+msgstr "Follow: Scroll in Play (centred playhead)"
+
+msgid "滚动跟随：经典 Catch（播放头贴左缘）"
+msgstr "Follow: Classic Catch (playhead at left edge)"
+
+msgid "滚动跟随开关（Scroll in Play / 经典 Catch）"
+msgstr "Toggle follow mode (Scroll in Play / Classic Catch)"

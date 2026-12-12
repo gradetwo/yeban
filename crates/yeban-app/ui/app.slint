@@ -1729,6 +1729,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("节拍器开关 (Cmd/Ctrl+Alt+N)"); activated => { root.command-execute("transport-metronome"); } }
             MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍：关 (Cmd/Ctrl+Alt+D)") : root.count-in-bars == 1 ? @tr("预备拍：1 小节 (Cmd/Ctrl+Alt+D)") : @tr("预备拍：2 小节 (Cmd/Ctrl+Alt+D)"); activated => { root.command-execute("transport-count-in"); } }
             MenuItem { title: root.input-monitor-enabled ? @tr("输入监听开关：开") : @tr("输入监听开关：关"); activated => { root.command-execute("transport-input-monitor"); } }
+            MenuItem { title: root.scroll-in-play ? @tr("滚动跟随：Scroll in Play（播放头居中）") : @tr("滚动跟随：经典 Catch（播放头贴左缘）"); activated => { root.command-execute("toggle-scroll-in-play"); } }
         }
         Menu {
             title: @tr("混音");

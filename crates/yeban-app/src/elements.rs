@@ -2476,6 +2476,7 @@ impl ElementRegistry {
             "transport-metronome",
             "transport-rewind",
             "transport-count-in",
+            "toggle-scroll-in-play",
             "track-add-audio",
             "track-add-aux",
             "track-delete",
