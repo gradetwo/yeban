@@ -17,6 +17,8 @@
 
 下图只画离线/导出顺序；不要把它的推子/插入顺序套到实时引擎上。
 
+上文一句话总述与下图只画离线/导出顺序（主推子在插入链之前）；实时监听顺序相反：主总线插入链 → 主声相 → 主推子。
+
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
@@ -38,6 +40,8 @@
   \draw[arrow] (lim) -- (out);
 \end{tikzpicture}
 \end{center}
+
+主 mute 与主 solo 语义：主 mute 只静监听、电平表归零，导出自动旁通（\texttt{unmute\_master\_for\_export}）；主 solo 只换灯、不参与 \texttt{any\_solo}、无任何音频作用。
 
 在离线/导出路径上，主总线推子位于插入链\textbf{之前}：推子推高，进入 EQ/压缩/混响的电平也一起变高，导出限制器在插入链之后才兜底。在实时引擎里，主总线插入链先跑，然后是主总线输出级声相，最后才是主总线推子；推实时推子只改变监听电平，不改变已经处理过总线的插入链的驱动量。不要用一条路径的推子位置去解释另一条，也不要把主总线推子当作母带增益：导出限制器定最终天花板。
 

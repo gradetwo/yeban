@@ -23,6 +23,8 @@ Le trajet du bus comporte deux ordres qu'il ne faut pas confondre.
 
 Le schéma ci-dessous ne montre que l'ordre hors ligne/exportation ; n'appliquez pas son ordre fader/inserts au moteur en direct.
 
+Le résumé en une phrase ci-dessus et la figure ci-dessous ne montrent que l'ordre hors ligne/export (fader master avant la chaîne d'inserts) ; l'ordre d'écoute en temps réel est inverse : chaîne d'inserts master, puis panoramique master, puis fader master.
+
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
@@ -44,6 +46,8 @@ Le schéma ci-dessous ne montre que l'ordre hors ligne/exportation ; n'appliquez
   \draw[arrow] (lim) -- (out);
 \end{tikzpicture}
 \end{center}
+
+Sémantique du mute et du solo master : le mute master ne coupe que l'écoute et met les vu-mètres à zéro, et l'export le contourne automatiquement (\texttt{unmute\_master\_for\_export}) ; le solo master ne change que le voyant, ne participe pas à \texttt{any\_solo} et n'a aucun effet audio.
 
 Dans le chemin hors ligne/exportation, le fader du bus principal se trouve \textbf{avant} la chaîne d'inserts : poussez le fader vers le haut et le niveau qui entre dans l'EQ, la compression et la réverbération augmente avec lui, et le limiteur d'exportation n'intervient qu'après les inserts. Dans le moteur en direct, la chaîne d'inserts du bus principal passe d'abord, puis le panoramique d'étage de sortie, puis le fader du bus principal ; pousser le fader en direct change le niveau de monitoring, mais pas le niveau d'attaque dans les inserts qui ont déjà traité le bus. N'utilisez pas la position du fader d'un chemin pour expliquer l'autre, et ne traitez pas le fader du bus principal comme un gain de mastering : le limiteur d'exportation fixe le plafond final.
 

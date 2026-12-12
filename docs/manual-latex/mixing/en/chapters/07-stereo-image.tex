@@ -213,6 +213,8 @@ Switch & Processing & Use & Boundary \\
 
 The order of the three switches is a contract: \textbf{SIDE first, then MONO, then DIM}. Therefore \texttt{SIDE} and \texttt{MONO} together still produce the difference signal, not silence; doing MONO first and SIDE second would subtract the two copies of $(L+R)/2$ and yield zero, which Yeban does not do. With all three off the stage is skipped entirely and touches no sample.
 
+Warning: MON B first folds to $L=R$, so then enabling SIDE computes $L-R=0$; B+SIDE is silence, and B+MONO is merely redundant.
+
 A checking routine:
 
 \begin{enumerate}
@@ -299,3 +301,4 @@ Common mistakes & \texttt{stereo-mistakes} \\
 Multi-channel assets carry one of three layouts: Identity (as-is), MonoToAll (mono spread to every channel; the import default) and StereoToMono (stereo folded down to mono). Assets with more than two channels are not supported on a stereo bus: they are refused or folded by the layout above, never silently mixed into something that merely sounds wide.
 
 Checking pan without binaural rendering: use the channel strip's MONO fold to hear phase cancellation, SIDE to hear only the difference signal, and DIM to drop the level while judging how centred the image is. All three are monitoring aids; none of them changes the export.
+

@@ -15,6 +15,8 @@ The bus path has two orders that must not be conflated.
 
 The diagram below shows only the offline/export order; do not apply its fader/insert order to the live engine.
 
+The one-sentence summary above and the figure below show only the offline/export order (master fader before the insert chain); the realtime monitoring order is the reverse: master insert chain, then master pan, then master fader.
+
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
@@ -36,6 +38,8 @@ The diagram below shows only the offline/export order; do not apply its fader/in
   \draw[arrow] (lim) -- (out);
 \end{tikzpicture}
 \end{center}
+
+Master mute and master solo semantics: master mute silences monitoring only and zeroes the meters, and export bypasses it automatically (\texttt{unmute\_master\_for\_export}); master solo only changes the lamp, does not participate in \texttt{any\_solo}, and has no audio effect at all.
 
 In the offline/export path the master fader sits \textbf{before} the insert chain: pushing it up raises the level entering EQ, compression and reverb, and the export limiter is the last stage after the inserts. In the live engine the master insert chain runs first, then the master output-stage pan, then the master fader; pushing the live fader changes monitoring level but not the drive into inserts that have already processed the bus. Do not use one path's fader position to explain the other, and do not treat the master fader as mastering gain: the export limiter sets the final ceiling.
 

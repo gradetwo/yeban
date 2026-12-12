@@ -23,6 +23,8 @@ Der Bus-Weg hat zwei Reihenfolgen, die nicht vermischt werden dürfen.
 
 Das Diagramm unten zeigt nur die Offline-/Export-Reihenfolge; übertragen Sie seine Fader-/Insert-Reihenfolge nicht auf die Live-Engine.
 
+Die Ein-Satz-Zusammenfassung oben und die Abbildung unten zeigen nur die Offline-/Export-Reihenfolge (Master-Fader vor der Insert-Kette); die Echtzeit-Abhörreihenfolge ist umgekehrt: Master-Insert-Kette, dann Master-Pan, dann Master-Fader.
+
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
@@ -44,6 +46,8 @@ Das Diagramm unten zeigt nur die Offline-/Export-Reihenfolge; übertragen Sie se
   \draw[arrow] (lim) -- (out);
 \end{tikzpicture}
 \end{center}
+
+Semantik von Master-Mute und Master-Solo: Master-Mute stummt nur die Abhöre und nullt die Meter, der Export umgeht es automatisch (\texttt{unmute\_master\_for\_export}); Master-Solo wechselt nur die Lampe, nimmt nicht an \texttt{any\_solo} teil und hat keinerlei Audiowirkung.
 
 Im Offline-/Export-Pfad sitzt der Master-Fader \textbf{vor} der Insert-Kette: Wird der Fader angehoben, steigt der Pegel, der in EQ, Kompression und Reverb eintritt, mit, und der Export-Limiter ist die letzte Stufe nach den Inserts. In der Live-Engine läuft zuerst die Master-Insert-Kette, dann das Master-Ausgangsstufen-Pan, dann der Master-Fader; das Anheben des Live-Faders ändert den Monitoring-Pegel, aber nicht den Drive in Inserts, die den Bus bereits bearbeitet haben. Nutze die Fader-Position des einen Pfads nicht, um den anderen zu erklären, und behandle den Master-Fader nicht als Mastering-Gain: Der Export-Limiter setzt die endgültige Decke.
 

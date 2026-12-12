@@ -288,6 +288,8 @@ Dois limites a mais devem ser explícitos. Primeiro, \texttt{DIM}/\texttt{MONO}/
 
 \screenshot{control-room-mono-side}{Sala de controle F4; os botões DIM/MONO/SIDE estão visíveis, com MONO ou SIDE aceso.}
 
+Aviso: MON B primeiro dobra para $L=R$ e depois SIDE calcula $L-R=0$; B+SIDE é silêncio e B+MONO é só redundante.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -416,3 +418,4 @@ Erros comuns & \texttt{stereo-mistakes} \\
 Assets multicanal usam um de três layouts: Identity (como está), MonoToAll (mono distribuído a todos os canais; padrão na importação) e StereoToMono (estéreo reduzido a mono). Assets com mais de dois canais não são suportados em um bus estéreo: são recusados ou reduzidos pelo layout acima, nunca misturados em silêncio em algo que só soa largo.
 
 Conferir o pan sem renderização binaural: a dobra MONO da tira de canal revela cancelamentos de fase, SIDE deixa ouvir só o sinal de diferença e DIM baixa o nível para julgar a centralização. As três são auxílios de monitoração; nenhuma altera a exportação.
+

@@ -213,6 +213,8 @@ Yeban은 모노와 스테레오 샘플 파일을 읽을 수 있지만 UI에는 S
 
 세 스위치의 순서는 계약이다. \textbf{SIDE 먼저, 그다음 MONO, 그다음 DIM}. 따라서 \texttt{SIDE}와 \texttt{MONO}를 함께 켜도 무음이 아니라 차이 신호가 나온다. MONO를 먼저 하고 SIDE를 나중에 하면 $(L+R)/2$의 두 복사본을 빼서 0이 되지만, Yeban은 그렇게 하지 않는다. 셋 다 끄면 이 단은 완전히 건너뛰어 어떤 샘플도 건드리지 않는다.
 
+경고: MON B는 먼저 $L=R$로 접히고 이후 SIDE는 $L-R=0$이 되므로 B+SIDE는 무음이고 B+MONO는 중복일 뿐입니다.
+
 점검 절차는 다음과 같다.
 
 \begin{enumerate}

@@ -213,6 +213,8 @@ SFZ 参数 & 含义 & 范围 & 默认 \\
 
 三个开关的顺序是契约：\textbf{先 SIDE、后 MONO、最后 DIM}。所以 \texttt{SIDE} 与 \texttt{MONO} 同时开，听到的仍是差分信号，不是静音；如果先 MONO 再 SIDE，$(L+R)/2$ 的左右相减会得 0，那是错的，夜半没有这样做。三个都关时整段跳过，一个样本都不碰。
 
+警告：MON B 先下混为 $L=R$，再开 SIDE 做 $L-R$ 得零，即 B+SIDE 等于静音；B+MONO 只是冗余。
+
 检查步骤：
 
 \begin{enumerate}

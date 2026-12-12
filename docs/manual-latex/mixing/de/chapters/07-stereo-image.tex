@@ -213,6 +213,8 @@ Schalter & Verarbeitung & Nutzen & Grenze \\
 
 Die Reihenfolge der drei Schalter ist ein Vertrag: \textbf{erst SIDE, dann MONO, dann DIM}. Daher ergeben \texttt{SIDE} und \texttt{MONO} zusammen weiterhin das Differenzsignal, nicht Stille; MONO zuerst und SIDE danach würde die zwei Kopien von $(L+R)/2$ voneinander abziehen und null ergeben, was Yeban nicht tut. Sind alle drei aus, wird die Stufe ganz übersprungen und berührt kein Sample.
 
+Warnung: MON B faltet zuerst auf $L=R$, danach ergibt SIDE $L-R=0$; B+SIDE ist Stille, B+MONO nur redundant.
+
 Eine Prüfroutine:
 
 \begin{enumerate}
@@ -299,3 +301,4 @@ Häufige Fehler & \texttt{stereo-mistakes} \\
 Mehrkanalige Assets tragen eines von drei Layouts: Identity (unverändert), MonoToAll (Mono auf alle Kanäle verteilt; Standard beim Import) und StereoToMono (Stereo auf Mono gefaltet). Assets mit mehr als zwei Kanälen werden auf einem Stereo-Bus nicht unterstützt: Sie werden abgelehnt oder per Layout gefaltet, nie still zu etwas gemischt, das nur breit klingt.
 
 Pan ohne Binaural-Rendering prüfen: Die MONO-Faltung des Kanalzugs macht Phasenauslöschungen hörbar, SIDE lässt nur das Differenzsignal hören, DIM senkt den Pegel für die Beurteilung der Mittenlage. Alle drei sind Monitoring-Hilfen; keine ändert den Export.
+

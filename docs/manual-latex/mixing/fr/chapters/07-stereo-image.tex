@@ -213,6 +213,8 @@ Switch & Processing & Use & Boundary \\
 
 L'ordre des trois commutateurs est un contrat : \textbf{SIDE d'abord, puis MONO, puis DIM}. Par conséquent, \texttt{SIDE} et \texttt{MONO} produisent toujours ensemble le signal de différence, et non le silence; faire MONO en premier et SIDE en second soustraire les deux copies de $(L+R)/2$ et donner zéro, ce que Yeban ne fait pas. Avec les trois hors de la scène est complètement sauté et touche aucun échantillon.
 
+Attention : MON B replie d'abord en $L=R$, puis SIDE calcule $L-R=0$ ; B+SIDE donne le silence et B+MONO est simplement redondant.
+
 Une routine de vérification :
 
 \begin{enumerate}
@@ -299,3 +301,4 @@ Erreurs communes & \texttt{stereo-mistakes} \\
 Les assets multicanaux portent l'une de trois dispositions : Identity (tel quel), MonoToAll (mono réparti sur tous les canaux ; valeur par défaut à l'import) et StereoToMono (stéréo repliée en mono). Les assets de plus de deux canaux ne sont pas pris en charge sur un bus stéréo : ils sont refusés ou repliés par la disposition ci-dessus, jamais mélangés en silence en quelque chose qui sonne simplement large.
 
 Vérifier le pan sans rendu binaural : le repli MONO de la tranche de canal fait entendre les annulations de phase, SIDE ne fait entendre que le signal différence, DIM abaisse le niveau pour juger du centrage. Ce sont des aides à l'écoute ; aucune ne change l'export.
+

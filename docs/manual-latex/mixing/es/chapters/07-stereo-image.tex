@@ -213,6 +213,8 @@ Interruptor & Procesamiento & Uso & Límite \\
 
 El orden de los tres interruptores es un contrato: \textbf{primero SIDE, luego MONO, luego DIM}. Por tanto, \texttt{SIDE} y \texttt{MONO} juntos siguen produciendo la señal diferencia, no silencio; hacer primero MONO y luego SIDE restaría las dos copias de $(L+R)/2$ y daría cero, lo que Yeban no hace. Con los tres apagados, la etapa se omite por completo y no toca ninguna muestra.
 
+Aviso: MON B primero pliega a $L=R$ y después SIDE calcula $L-R=0$; B+SIDE es silencio y B+MONO solo es redundante.
+
 Una rutina de comprobación:
 
 \begin{enumerate}
@@ -299,3 +301,4 @@ Errores comunes & \texttt{stereo-mistakes} \\
 Los assets multicanal llevan uno de tres diseños: Identity (tal cual), MonoToAll (mono repartido a todos los canales; valor por defecto al importar) y StereoToMono (estéreo plegado a mono). Los assets de más de dos canales no se admiten en un bus estéreo: se rechazan o se pliegan con el diseño anterior, nunca se mezclan en silencio en algo que solo suena ancho.
 
 Comprobar la panorámica sin renderizado binaural: el plegado MONO de la tira de canal deja oír las cancelaciones de fase, SIDE deja oír solo la señal diferencia y DIM baja el nivel para juzgar el centrado. Las tres son ayudas de monitorización; ninguna cambia la exportación.
+

@@ -21,6 +21,8 @@ El diagrama siguiente muestra solo el orden fuera de línea/exportación; no apl
 
 El diagrama siguiente muestra solo el orden sin conexión/de exportación; no apliques su orden fader/inserción al motor en vivo.
 
+El resumen de una frase anterior y la figura siguiente solo muestran el orden fuera de línea/exportación (fader master antes de la cadena de inserción); el orden de escucha en tiempo real es el inverso: cadena de inserción master, luego panorama master, luego fader master.
+
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
@@ -42,6 +44,8 @@ El diagrama siguiente muestra solo el orden sin conexión/de exportación; no ap
   \draw[arrow] (lim) -- (out);
 \end{tikzpicture}
 \end{center}
+
+Semántica del mute y el solo master: el mute master solo silencia la escucha y pone los medidores a cero, y la exportación lo evita automáticamente (\texttt{unmute\_master\_for\_export}); el solo master solo cambia la luz, no participa en \texttt{any\_solo} y no tiene ningún efecto de audio.
 
 En la ruta fuera de línea/exportación, el fader maestro se sitúa \textbf{antes} de la cadena de inserción: sube el fader y el nivel que entra en la EQ, la compresión y la reverberación sube con él, y el limitador de exportación es la última etapa después de las inserciones. En el motor en vivo, la cadena de inserción maestra va primero, luego el panorama de etapa de salida, y después el fader maestro; subir el fader en vivo cambia el nivel de monitorización, pero no la excitación que entra en las inserciones que ya han procesado el bus. No uses la posición del fader de una ruta para explicar la otra, y no trates el fader maestro como ganancia de masterización: el limitador de exportación fija el techo final.
 

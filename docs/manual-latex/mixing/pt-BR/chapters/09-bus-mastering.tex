@@ -19,6 +19,8 @@ O diagrama abaixo mostra apenas a ordem offline/exportação; não aplique sua o
 
 O diagrama abaixo mostra só a ordem offline/de exportação; não aplique sua ordem fader/inserts ao motor ao vivo.
 
+O resumo de uma frase acima e a figura abaixo mostram apenas a ordem offline/exportação (fader master antes da cadeia de inserção); a ordem de escuta em tempo real é a inversa: cadeia de inserção master, depois panorama master, depois fader master.
+
 \begin{center}
 \begin{tikzpicture}[
   box/.style={draw, rounded corners=2pt, minimum width=27mm, minimum height=8mm, align=center, font=\scriptsize},
@@ -40,6 +42,8 @@ O diagrama abaixo mostra só a ordem offline/de exportação; não aplique sua o
   \draw[arrow] (lim) -- (out);
 \end{tikzpicture}
 \end{center}
+
+Semântica do mute e do solo master: o mute master só silencia a escuta e zera os medidores, e a exportação o contorna automaticamente (\texttt{unmute\_master\_for\_export}); o solo master só muda a luz, não participa de \texttt{any\_solo} e não tem nenhum efeito de áudio.
 
 Na rota offline/exportação, o master fader fica \textbf{antes} da cadeia de inserts: suba o fader e o nível que entra no EQ, na compressão e no reverb sobe junto, e o limitador de exportação é o último estágio, depois dos inserts. No motor ao vivo, a cadeia de inserts do master vem primeiro, depois o pan de estágio de saída, e por fim o master fader; subir o fader ao vivo muda o nível de monitoração, mas não o drive que entra nos inserts que já processaram o bus. Não use a posição do fader de uma rota para explicar a outra, nem trate o master fader como ganho de masterização: o limitador de exportação define o teto final.
 
