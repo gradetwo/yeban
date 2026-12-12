@@ -1179,6 +1179,7 @@ export component ExportWavDialog inherits Rectangle {
                             height: 26px;
                             background: value == root.sample-rate ? Tokens.gold-deep : transparent;
                             accessible-role: button;
+                            accessible-id: "export-wav-sample-rate-option-" + value;
                             accessible-label: value;
                             accessible-action-default => {
                                 root.sample-rate = value;
@@ -1235,6 +1236,7 @@ export component ExportWavDialog inherits Rectangle {
                             height: 26px;
                             background: value == root.bit-depth ? Tokens.gold-deep : transparent;
                             accessible-role: button;
+                            accessible-id: "export-wav-bit-depth-option-" + value;
                             accessible-label: value;
                             accessible-action-default => {
                                 root.bit-depth = value;
@@ -1283,6 +1285,7 @@ export component ExportWavDialog inherits Rectangle {
         border-width: 1px;
         border-color: Tokens.gold;
         accessible-role: region;
+        accessible-id: "export-wav-close-prompt";
         accessible-label: @tr("WAV 导出仍在后台进行");
 
         UiTitleText {
@@ -1316,6 +1319,7 @@ export component ExportWavDialog inherits Rectangle {
             border-width: 1px;
             border-color: Tokens.gold;
             accessible-role: button;
+            accessible-id: "export-wav-cancel-and-close-button";
             accessible-label: @tr("取消导出并关闭");
             accessible-action-default => {
                 root.cancel();
@@ -1375,6 +1379,7 @@ export component ExportWavDialog inherits Rectangle {
             border-width: 1px;
             border-color: Tokens.gold;
             accessible-role: button;
+            accessible-id: "export-wav-continue-background-button";
             accessible-label: @tr("继续后台，关闭设置");
             accessible-action-default => {
                 root.close-prompt = false;
@@ -1435,6 +1440,7 @@ export component ExportWavDialog inherits Rectangle {
         border-width: 1px;
         border-color: Tokens.gold;
         accessible-role: region;
+        accessible-id: "export-wav-overwrite-prompt";
         accessible-label: @tr("目标文件已存在");
 
         UiTitleText {
@@ -1479,6 +1485,7 @@ export component ExportWavDialog inherits Rectangle {
             border-width: 1px;
             border-color: Tokens.gold;
             accessible-role: button;
+            accessible-id: "export-wav-overwrite-confirm-button";
             accessible-label: @tr("覆盖并导出");
             accessible-action-default => {
                 root.confirm-overwrite();
@@ -1536,6 +1543,7 @@ export component ExportWavDialog inherits Rectangle {
             border-width: 1px;
             border-color: Tokens.gold;
             accessible-role: button;
+            accessible-id: "export-wav-overwrite-cancel-button";
             accessible-label: @tr("取消");
             accessible-action-default => {
                 root.cancel-overwrite();
