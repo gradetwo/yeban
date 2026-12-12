@@ -6119,12 +6119,12 @@ pub fn wire_module_actions_with_shared(
     on_ui!(ui, on_cancel_export_wav, as_weak weak, move || {
         let ui = upgrade_ui!(weak);
         if cancel_wav_export() {
-            ui.set_module_status_text("正在取消 WAV 导出…".into());
+            ui.set_module_status_text(wav_cancel_status_text(current_language()).into());
             ui.set_module_status_succeeded(true);
         } else {
             ui.set_export_wav_exporting(false);
             ui.set_export_wav_progress(-1);
-            ui.set_toast_message("WAV 导出已经结束，没有可取消的任务".into());
+            ui.set_toast_message(wav_cancel_finished_text(current_language()).into());
             ui.set_toast_is_error(false);
             ui.set_show_floating_toast(true);
         }
@@ -9705,4 +9705,93 @@ pub(super) fn undo_tree_projection(
         labels,
         first_parent_commits.saturating_sub(UNDO_TREE_MAX_NODES),
     )
+}
+
+/// `T-FIX-2016583`（裁决 3688 F-04）：WAV 导出取消成功后的状态行，按界面语言本地化。
+///
+/// 九语译文取自 user-guide ch08「取消提示」段落括号内的既有译文（zh 保持原文），
+/// 中文态与旧硬编码逐字相同。
+fn wav_cancel_status_text(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "正在取消 WAV 导出…",
+        EnUs => "Cancelling the WAV export…",
+        DeDe => "WAV-Export wird abgebrochen…",
+        EsEs => "Cancelando la exportación WAV…",
+        FrFr => "Annulation de l'export WAV…",
+        JaJp => "WAV 書き出しをキャンセル中…",
+        KoKr => "WAV 내보내기를 취소하는 중…",
+        PtBr => "Cancelando a exportação WAV…",
+        RuRu => "Отмена экспорта WAV…",
+    }
+}
+
+/// `T-FIX-2016583`（裁决 3688 F-04）：导出已结束、无任务可取消时的提示，按界面语言本地化。
+fn wav_cancel_finished_text(lang: crate::cli::Language) -> &'static str {
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+    match lang {
+        ZhCn => "WAV 导出已经结束，没有可取消的任务",
+        EnUs => "The WAV export has already ended; there is nothing to cancel",
+        DeDe => "Der WAV-Export ist bereits beendet; es gibt nichts abzubrechen",
+        EsEs => "La exportación WAV ya ha terminado; no hay nada que cancelar",
+        FrFr => "L'export WAV est déjà terminé ; rien à annuler",
+        JaJp => "WAV 書き出しはすでに終了しています。キャンセルするものはありません",
+        KoKr => "WAV 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다",
+        PtBr => "A exportação WAV já terminou; não há nada para cancelar",
+        RuRu => "Экспорт WAV уже завершён; отменять нечего",
+    }
+}
+
+#[cfg(test)]
+mod t2016583_tests {
+    use super::*;
+    use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
+
+    const ALL: [crate::cli::Language; 9] = [ZhCn, EnUs, DeDe, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu];
+
+    #[test]
+    fn cancel_status_is_localised_for_all_nine_languages() {
+        let expected = [
+            "正在取消 WAV 导出…",
+            "Cancelling the WAV export…",
+            "WAV-Export wird abgebrochen…",
+            "Cancelando la exportación WAV…",
+            "Annulation de l'export WAV…",
+            "WAV 書き出しをキャンセル中…",
+            "WAV 내보내기를 취소하는 중…",
+            "Cancelando a exportação WAV…",
+            "Отмена экспорта WAV…",
+        ];
+        for (lang, want) in ALL.into_iter().zip(expected) {
+            assert_eq!(wav_cancel_status_text(lang), want);
+        }
+    }
+
+    #[test]
+    fn cancel_finished_is_localised_and_never_chinese_when_not_zh() {
+        let expected = [
+            "WAV 导出已经结束，没有可取消的任务",
+            "The WAV export has already ended; there is nothing to cancel",
+            "Der WAV-Export ist bereits beendet; es gibt nichts abzubrechen",
+            "La exportación WAV ya ha terminado; no hay nada que cancelar",
+            "L'export WAV est déjà terminé ; rien à annuler",
+            "WAV 書き出しはすでに終了しています。キャンセルするものはありません",
+            "WAV 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다",
+            "A exportação WAV já terminou; não há nada para cancelar",
+            "Экспорт WAV уже завершён; отменять нечего",
+        ];
+        for (lang, want) in ALL.into_iter().zip(expected) {
+            assert_eq!(wav_cancel_finished_text(lang), want);
+        }
+        for lang in ALL.into_iter().filter(|l| *l != ZhCn) {
+            assert!(
+                !wav_cancel_finished_text(lang).contains("取消"),
+                "{lang:?} 不得回退到中文"
+            );
+            assert!(
+                !wav_cancel_status_text(lang).contains("正在取消"),
+                "{lang:?} 不得回退到中文"
+            );
+        }
+    }
 }
