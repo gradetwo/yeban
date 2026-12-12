@@ -666,6 +666,19 @@ Experimental Logic and ALS export & \texttt{export-logic-als} \\
 Export a full-mix WAV with the limiter on and read the frame count and true peak in the receipt; then export stems, check file names and byte counts against \texttt{stems-manifest.json}, and find the rendered/skipped audio-clip counts in the receipt; finally export stems for the same project from the CLI and compare the audio samples from both routes.
 \end{exercise}
 
+\section{The ADM, ALS and Logic metadata surfaces}
+
+These three export paths each have their own metadata surface, and none of them is interchangeable:
+
+\begin{itemize}
+  \item \textbf{ADM exists only on the MCP face}: the render tool's \texttt{adm} object takes the optional subkeys \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna}, each a non-empty string; unknown subkeys are rejected outright, and supplying any chunk forces \texttt{format} to be \texttt{bw64} or the call fails with an out-of-range parameter. The chunks are written in BS.2088 order before \texttt{bext} and \texttt{data}; the receipt lists what was written in \texttt{admChunks}, and when nothing was written \texttt{admNote} says so. The command line has \textbf{no} ADM entry point, and ADM on a non-BW64 container such as FLAC or WAV is refused.
+  \item \textbf{ADM payloads are not content-checked}: chunk values are written as raw bytes, an empty file is refused, and the XML is never parsed; extra files in the export directory are neither packed nor cleaned up.
+  \item \textbf{BW64 without ADM differs by face}: the GUI refuses to export BW64 with no ADM chunk at all, while MCP and the command line happily produce BW64 without ADM. One container spec, three different strictness levels.
+  \item \textbf{ALS writes a subset}: \texttt{Creator} is always Yeban, \texttt{Name} carries the project title, and a \texttt{yeban-project} comment records the project id, writer, schema version and experimental feature. The project's description, created and modified times, tags and author are \textbf{not written}; each is listed in the mapping loss table.
+  \item \textbf{Logic's \texttt{MetaData.plist}}: fixed keys carry BPM, time signature, track count, sample rate and version 3; the remaining extension keys go to the loss table exactly as with ALS; key signature (SongKey and friends) is not written.
+  \item \textbf{Stem manifest top-level fields}: \texttt{format}, \texttt{version}, \texttt{outputDir}, \texttt{request}, \texttt{partial}, \texttt{auditionStateIgnored} (always true: audition state never reaches the stems), \texttt{stemsBasis} and \texttt{resumeFrom}. Read a manifest through exactly these fields.
+  \item \textbf{Import and absent surfaces}: importing audio brings only title and author into the project; other tags are dropped silently and never written back. There is no cue, iXML or smpl loop-point export; the project schema has no album, artist, genre, ISRC or cover fields; and export takes no metadata override parameter, so metadata changes must happen in the project itself.
+\end{itemize}
 \section*{Further Reading}
 \begin{itemize}
   \item \url{https://www.soundonsound.com/techniques}——Sound On Sound Techniques: background on delivery, mastering and format conversion that fills in the pre-export check order.

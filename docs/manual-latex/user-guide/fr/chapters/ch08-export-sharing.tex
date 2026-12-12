@@ -669,6 +669,19 @@ exportez une fois les stems pour le même projet depuis la ligne de commande et 
 des deux routes.
 \end{exercise}
 
+\section{Les surfaces de métadonnées d'ADM, ALS et Logic}
+
+Ces trois chemins d'export ont chacun leur surface de métadonnées, et aucune n'est interchangeable :
+
+\begin{itemize}
+  \item \textbf{ADM n'existe que sur la face MCP} : l'objet \texttt{adm} de l'outil de rendu accepte les sous-clés optionnelles \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna}, chacune une chaîne non vide ; les sous-clés inconnues sont rejetées et, dès qu'un bloc est fourni, \texttt{format} doit valoir \texttt{bw64}, sinon l'appel échoue sur un paramètre hors plage. Les blocs s'écrivent dans l'ordre BS.2088 avant \texttt{bext} et \texttt{data} ; le reçu les liste dans \texttt{admChunks}, et sans bloc \texttt{admNote} le dit explicitement. La ligne de commande n'a \textbf{aucune} entrée ADM, et l'ADM dans un conteneur non BW64 (FLAC, WAV) est refusé.
+  \item \textbf{Le contenu ADM n'est pas validé} : les valeurs sont écrites en octets bruts, un fichier vide est refusé, le XML n'est jamais analysé ; les fichiers supplémentaires du dossier d'export ne sont ni emballés ni nettoyés.
+  \item \textbf{BW64 sans ADM varie selon la face} : l'interface refuse d'exporter du BW64 sans aucun bloc ADM, tandis que MCP et la ligne de commande en produisent sans difficulté. Une seule spécification de conteneur, trois degrés de sévérité.
+  \item \textbf{ALS n'écrit qu'un sous-ensemble} : \texttt{Creator} vaut toujours Yeban, \texttt{Name} porte le titre du projet et un commentaire \texttt{yeban-project} consigne l'id, l'écrivain, la version de schéma et la fonction expérimentale. La description, les dates de création et de modification, les étiquettes et l'auteur du projet ne sont \textbf{pas} écrits : chacun figure dans la table des pertes du mapping.
+  \item \textbf{Le \texttt{MetaData.plist} de Logic} : les clés fixes portent BPM, mesure, nombre de pistes, fréquence d'échantillonnage et version 3 ; les autres clés d'extension vont dans la table des pertes comme pour ALS ; la tonalité (SongKey et consorts) n'est pas écrite.
+  \item \textbf{Champs de premier niveau du manifeste de stems} : \texttt{format}, \texttt{version}, \texttt{outputDir}, \texttt{request}, \texttt{partial}, \texttt{auditionStateIgnored} (toujours vrai : l'état d'écoute n'atteint jamais les stems), \texttt{stemsBasis} et \texttt{resumeFrom}. On lit un manifeste par ces champs-là, pas par d'autres.
+  \item \textbf{Import et surfaces absentes} : à l'import audio, seuls le titre et l'auteur entrent dans le projet ; les autres étiquettes sont silencieusement abandonnées et jamais réécrites. Il n'y a pas d'export de cue, d'iXML ni de points de boucle smpl ; le schéma de projet n'a pas de champ album, artiste, genre, ISRC ni pochette ; et l'export n'accepte aucun paramètre de substitution de métadonnées : les modifications se font dans le projet.
+\end{itemize}
 \section*{Lectures complémentaires}
 \begin{itemize}
   \item \url{https://www.soundonsound.com/techniques} — Sound On Sound, rubrique Techniques : lecture de fond sur la livraison, le mastering et la conversion de formats, pour compléter l'ordre des vérifications avant l'exportation.

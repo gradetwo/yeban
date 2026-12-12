@@ -625,6 +625,19 @@ MIDI：标准 SMF 的进出 & \texttt{export-midi-import} \\
 先导出整轨 WAV，打开限制器，读回执里的帧数与真峰值；再导出分轨，对照 \texttt{stems-manifest.json} 核对文件名与字节数，并从回执里找出音频片段的渲染/跳过计数；最后用命令行对同一工程导出一次分轨，比较两路音频样本是否一致。
 \end{exercise}
 
+\section{ADM、ALS 与 Logic 的元数据面}
+
+这三条导出路径各有一张元数据面，彼此不通用：
+
+\begin{itemize}
+  \item \textbf{ADM 只有 MCP 面}：渲染工具的 \texttt{adm} 对象子键 \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna} 全部可选，值须是非空字符串，未知子键直接拒绝；给出任一块时 \texttt{format} 必须是 \texttt{bw64}，否则报参数越界。四块按 BS.2088 顺序写在 \texttt{bext} 与 \texttt{data} 之前，回执里 \texttt{admChunks} 逐一列出写进去的块，一块没写时 \texttt{admNote} 明说未写。命令行\textbf{没有} ADM 入口，FLAC、WAV 等非 BW64 容器带 ADM 一律被拒。
+  \item \textbf{ADM 负载不校验内容}：四块的值按原样字节写入，空文件被拒、内容不做 XML 解析；导出目录里的额外文件不会进容器，也不会被清理。
+  \item \textbf{BW64 不带 ADM 的三面差异}：GUI 导出会拒绝「BW64 但没有任何 ADM 块」，MCP 与命令行则允许产出不带 ADM 的 BW64——同一个容器规格，三个入口的宽严不同。
+  \item \textbf{ALS 写入的是子集}：\texttt{Creator} 固定为 Yeban、\texttt{Name} 取工程标题，另有一条 \texttt{yeban-project} 注释记录工程 id、写入器、schema 版本与实验特性。工程元数据里的描述、创建与修改时间、标签、作者\textbf{不写入}，逐条列进映射损失表。
+  \item \textbf{Logic 的 \texttt{MetaData.plist}}：固定键写 BPM、拍号、轨道数、采样率与版本号 3，其余扩展键与 ALS 一样进损失表；调性（SongKey 一类）不写。
+  \item \textbf{分轨清单顶层字段}：\texttt{format}、\texttt{version}、\texttt{outputDir}、\texttt{request}、\texttt{partial}、\texttt{auditionStateIgnored}（恒为真，试听态不进分轨）、\texttt{stemsBasis}、\texttt{resumeFrom}。读清单时按这套顶层字段取值，别指望别的键。
+  \item \textbf{导入与缺席面}：导入音频只把标题与作者带进工程，其余标签静默丢弃且不回写。没有 cue／iXML／smpl 循环点导出；工程 schema 里没有 album／artist／genre／ISRC／封面字段；导出也没有元数据覆盖参数——要改元数据只能改工程本身。
+\end{itemize}
 \section*{延伸阅读}
 \begin{itemize}
   \item \url{https://www.soundonsound.com/techniques}——Sound On Sound 技术栏目：交付、母带与格式转换的背景阅读，补足导出前的检查顺序。

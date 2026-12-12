@@ -628,6 +628,19 @@ Experimenteller Logic- und ALS-Export & \texttt{export-logic-als} \\
 
 \paragraph{Übung} Exportieren Sie einen Gesamtmix als WAV mit aktiviertem Limiter und lesen Sie Frame-Anzahl und True Peak in der Quittung; exportieren Sie dann Stems, prüfen Sie Dateinamen und Byteanzahlen gegen \texttt{stems-manifest.json} und suchen Sie die gerenderten/übersprungenen Audio-Clip-Anzahlen in der Quittung; exportieren Sie schließlich dieselben Stems aus der CLI und vergleichen Sie die Audio-Samples beider Wege.
 
+\section{Die Metadatenflächen von ADM, ALS und Logic}
+
+Diese drei Exportwege haben je eine eigene Metadatenfläche, und keine ist mit der anderen austauschbar:
+
+\begin{itemize}
+  \item \textbf{ADM gibt es nur über MCP}: Das \texttt{adm}-Objekt des Render-Werkzeugs nimmt die optionalen Unterschlüssel \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna}, jeweils ein nicht leerer String; unbekannte Unterschlüssel werden abgelehnt, und sobald ein Block gesetzt ist, muss \texttt{format} gleich \texttt{bw64} sein, sonst scheitert der Aufruf mit einem Bereichsfehler. Die Blöcke werden in BS.2088-Reihenfolge vor \texttt{bext} und \texttt{data} geschrieben; die Quittung listet sie in \texttt{admChunks}, und ohne Block sagt \texttt{admNote} das ausdrücklich. Die Kommandozeile hat \textbf{keinen} ADM-Eingang, und ADM in einem Nicht-BW64-Container wie FLAC oder WAV wird abgelehnt.
+  \item \textbf{ADM-Nutzlasten werden nicht inhaltlich geprüft}: Die Werte gehen als Rohbytes in die Datei, eine leere Datei wird abgelehnt, XML wird nie geparst; zusätzliche Dateien im Exportverzeichnis werden weder eingepackt noch aufgeräumt.
+  \item \textbf{BW64 ohne ADM unterscheidet sich je Fläche}: Die GUI verweigert BW64 ganz ohne ADM-Block, MCP und Kommandozeile erzeugen es ohne Weiteres. Eine Containerspezifikation, drei unterschiedliche Strengegrade.
+  \item \textbf{ALS schreibt eine Teilmenge}: \texttt{Creator} ist immer Yeban, \texttt{Name} trägt den Projekttitel, und ein \texttt{yeban-project}-Kommentar hält Projekt-ID, Writer, Schema-Version und Experimental-Feature fest. Beschreibung, Erstell- und Änderungszeit, Tags und Autor des Projekts werden \textbf{nicht} geschrieben, sondern einzeln in der Mapping-Verlusttabelle geführt.
+  \item \textbf{Logics \texttt{MetaData.plist}}: Feste Schlüssel tragen BPM, Taktart, Spurenzahl, Samplerate und Version 3; die übrigen Erweiterungsschlüssel landen wie bei ALS in der Verlusttabelle; Tonart (SongKey und Verwandte) wird nicht geschrieben.
+  \item \textbf{Top-Level-Felder des Stem-Manifests}: \texttt{format}, \texttt{version}, \texttt{outputDir}, \texttt{request}, \texttt{partial}, \texttt{auditionStateIgnored} (immer wahr: der Vorschauzustand erreicht die Stems nie), \texttt{stemsBasis} und \texttt{resumeFrom}. Ein Manifest liest man über genau diese Felder.
+  \item \textbf{Import und fehlende Flächen}: Beim Audioimport kommen nur Titel und Autor ins Projekt, andere Tags werden still verworfen und nie zurückgeschrieben. Es gibt keinen cue-, iXML- oder smpl-Loop-Punkt-Export; das Projektschema kennt keine Felder für Album, Artist, Genre, ISRC oder Cover; und der Export nimmt keinen Metadaten-Override, Änderungen gehören ins Projekt selbst.
+\end{itemize}
 \section*{Weiterführende Literatur}
 \begin{itemize}
   \item \url{https://www.soundonsound.com/techniques}——Sound On Sound Techniques: Hintergrund zu Auslieferung, Mastering und Formatkonvertierung, der die Prüfreihenfolge vor dem Export ergänzt.

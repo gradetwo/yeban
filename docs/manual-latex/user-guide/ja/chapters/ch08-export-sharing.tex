@@ -616,6 +616,19 @@ MIDI の読み込みと書き出し（標準 SMF） & \texttt{export-midi-import
 
 \paragraph{ハンズオン演習} リミッターをオンにしてフルミックス WAV を書き出し、レシートでフレーム数と真のピークを読み取ろう。次にステムを書き出して \texttt{stems-manifest.json} とファイル名・バイト数を照合し、レシートからオーディオクリップのレンダリング数／スキップ数を確認しよう。最後に同じプロジェクトを CLI からステム書き出しし、両ルートのオーディオサンプルを比較してみよう。
 
+\section{ADM・ALS・Logic のメタデータ面}
+
+この 3 つの書き出し経路はそれぞれ別のメタデータ面を持ち、互換性はありません。
+
+\begin{itemize}
+  \item \textbf{ADM は MCP 面だけ}：レンダーツールの \texttt{adm} オブジェクトは任意のサブキー \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna} を取り、値は空でない文字列です。未知のサブキーは拒否され、いずれかのブロックを与えた時点で \texttt{format} は \texttt{bw64} でなければパラメータ範囲エラーになります。ブロックは BS.2088 の順で \texttt{bext} と \texttt{data} の前に書かれ、受領結果の \texttt{admChunks} に列挙され、何も書かなければ \texttt{admNote} がその旨を示します。コマンドラインに ADM の入口は\textbf{なく}、FLAC や WAV など BW64 以外のコンテナへの ADM は拒否されます。
+  \item \textbf{ADM の内容は検証しません}：値は生バイトのまま書き込まれ、空ファイルは拒否され、XML は解析しません。書き出し先にある余分なファイルは同梱も削除もされません。
+  \item \textbf{ADM なしの BW64 は面ごとに違います}：GUI は ADM ブロックが一つもない BW64 を拒否しますが、MCP とコマンドラインは問題なく生成します。同じコンテナ仕様で厳しさが 3 段階に分かれます。
+  \item \textbf{ALS が書くのは一部}：\texttt{Creator} は常に Yeban、\texttt{Name} はプロジェクト名、\texttt{yeban-project} コメントに id・書き出し元・schema バージョン・実験機能が入ります。プロジェクトの説明、作成・更新時刻、タグ、作者は\textbf{書かれず}、マッピング損失表に 1 件ずつ載ります。
+  \item \textbf{Logic の \texttt{MetaData.plist}}：固定キーに BPM、拍子、トラック数、サンプルレート、バージョン 3 が入り、残りの拡張キーは ALS と同じく損失表へ、調性（SongKey など）は書きません。
+  \item \textbf{ステムマニフェストの最上位フィールド}：\texttt{format}、\texttt{version}、\texttt{outputDir}、\texttt{request}、\texttt{partial}、\texttt{auditionStateIgnored}（常に真。試聴状態はステムに入りません）、\texttt{stemsBasis}、\texttt{resumeFrom}。マニフェストはこのフィールド群で読みます。
+  \item \textbf{取り込みと存在しない面}：音声取り込みでプロジェクトに入るのはタイトルと作者だけで、他のタグは黙って捨てられ書き戻されません。cue・iXML・smpl ループポイントの書き出しはなく、プロジェクト schema にアルバム・アーティスト・ジャンル・ISRC・ジャケットのフィールドはなく、書き出しにメタデータ上書きパラメータもありません。変更はプロジェクト側で行います。
+\end{itemize}
 \section*{さらに読む}
 \begin{itemize}
   \item \url{https://www.soundonsound.com/techniques}——Sound On Sound Techniques：納品、マスタリング、形式変換の背景。書き出し前の確認順を補う。

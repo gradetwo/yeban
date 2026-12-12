@@ -624,6 +624,19 @@ Exportação experimental de Logic e ALS & \texttt{export-logic-als} \\
 
 \paragraph{Exercício prático} Exporte um WAV da mixagem completa com o limitador ligado e leia a contagem de frames e o true peak no recibo; depois exporte os stems, confira os nomes de arquivo e as contagens de bytes com o \texttt{stems-manifest.json} e encontre as contagens de clips de áudio renderizados/ignorados no recibo; por fim, exporte os stems do mesmo projeto pela CLI e compare as amostras de áudio das duas rotas.
 
+\section{As superfícies de metadados de ADM, ALS e Logic}
+
+Estas três rotas de exportação têm cada uma sua superfície de metadados, e nenhuma é intercambiável:
+
+\begin{itemize}
+  \item \textbf{ADM só existe na face MCP}: o objeto \texttt{adm} da ferramenta de render aceita as subchaves opcionais \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna}, cada uma uma string não vazia; subchaves desconhecidas são recusadas e, havendo qualquer bloco, \texttt{format} precisa ser \texttt{bw64}, senão a chamada falha por parâmetro fora de faixa. Os blocos entram na ordem BS.2088 antes de \texttt{bext} e \texttt{data}; o recibo lista o que foi gravado em \texttt{admChunks} e, sem bloco, \texttt{admNote} diz isso. A linha de comando \textbf{não} tem entrada de ADM, e ADM em contêiner que não seja BW64 (FLAC, WAV) é recusado.
+  \item \textbf{O conteúdo do ADM não é validado}: os valores entram como bytes crus, arquivo vazio é recusado e o XML nunca é analisado; arquivos extras na pasta de exportação não são empacotados nem limpos.
+  \item \textbf{BW64 sem ADM varia por face}: a GUI recusa exportar BW64 sem nenhum bloco ADM, enquanto MCP e linha de comando produzem sem problema. Uma especificação de contêiner, três níveis de rigor.
+  \item \textbf{O ALS grava um subconjunto}: \texttt{Creator} é sempre Yeban, \texttt{Name} leva o título do projeto e um comentário \texttt{yeban-project} registra id, escritor, versão de schema e o recurso experimental. Descrição, datas de criação e modificação, tags e autor do projeto \textbf{não} são gravados: cada um vai para a tabela de perdas do mapeamento.
+  \item \textbf{O \texttt{MetaData.plist} do Logic}: chaves fixas levam BPM, compasso, número de faixas, taxa de amostragem e versão 3; as demais chaves de extensão vão para a tabela de perdas como no ALS; tonalidade (SongKey e afins) não é gravada.
+  \item \textbf{Campos de topo do manifesto de stems}: \texttt{format}, \texttt{version}, \texttt{outputDir}, \texttt{request}, \texttt{partial}, \texttt{auditionStateIgnored} (sempre verdadeiro: o estado de audição nunca chega aos stems), \texttt{stemsBasis} e \texttt{resumeFrom}. Um manifesto é lido por esses campos.
+  \item \textbf{Importação e superfícies ausentes}: importar áudio traz só título e autor para o projeto; as outras tags são descartadas em silêncio e nunca reescritas. Não há exportação de cue, iXML nem pontos de loop smpl; o schema do projeto não tem campos de álbum, artista, gênero, ISRC ou capa; e a exportação não aceita parâmetro de substituição de metadados: a mudança vai no próprio projeto.
+\end{itemize}
 \section*{Leitura adicional}
 \begin{itemize}
   \item \url{https://www.soundonsound.com/techniques}——Sound On Sound Techniques: contexto sobre entrega, mastering e conversão de formatos para completar a ordem de verificação antes da exportação.
