@@ -46,11 +46,11 @@ Règles de remise à zéro : l'arrêt ou la pause du transport remet à zéro la
 
 Un balayage \term{fréquence} pousse temporairement une bande étroite à un niveau exagéré, puis déplace lentement la fréquence centrale pour que vous puissiez trouver « où cela fait le plus mal ». C'est seulement une sonde : après avoir localisé le problème, ramenez le boost à zéro et utilisez une petite coupure. L'EQ à quatre bandes d'Yeban expose le \(Q\) comme champ numérique dans l'éditeur d'EQ de canal (pic médian et deuxième pic médian, 0,3–6, 0,9 par défaut), donc montez le \(Q\) d'abord pour un balayage étroit ; le glisser sur la courbe ne change que le gain et la fréquence centrale et ne touche jamais au \(Q\), donc une sonde faite uniquement en glissant reste plus large qu'un EQ dédié. Jugez par le mélange complet, pas par un seul numéro de fréquence.
 
-\term{Dynamic EQ} ne change le gain d'une bande que lorsque cette bande dépasse un seuil. La différence par rapport à un EQ statique n'est pas la forme de la courbe mais le déclencheur : un EQ statique coupe tout le temps ; un EQ dynamique coupe seulement au besoin. La bande de canal Yeban contient un étage d'EQ dynamique (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), placé après EQ et avant le filtre; la carte de périphérique n'a actuellement pas de boutons séparés pour ces cinq champs, donc ils sont écrits à travers la voie MCP \texttt{DeviceParam}, non en traînant la courbe à quatre bandes ni en modifiant son \texttt{eq\_mid2\_q}. L'EQ à quatre bandes est un biquad statique ; l'EQ dynamique est un autre étage. Ne les mélangez pas.
+\term{EQ dynamique} ne change le gain d'une bande que lorsque cette bande dépasse un seuil. La différence par rapport à un EQ statique n'est pas la forme de la courbe mais le déclencheur : un EQ statique coupe tout le temps ; un EQ dynamique coupe seulement au besoin. La bande de canal Yeban contient un étage d'EQ dynamique (\texttt{deq\_freq}, \texttt{deq\_threshold\_db}, \texttt{deq\_cut\_db}, \texttt{deq\_q}, \texttt{deq\_ratio}), placé après EQ et avant le filtre; la carte de périphérique n'a actuellement pas de boutons séparés pour ces cinq champs, donc ils sont écrits à travers la voie MCP \texttt{DeviceParam}, non en traînant la courbe à quatre bandes ni en modifiant son \texttt{eq\_mid2\_q}. L'EQ à quatre bandes est un biquad statique ; l'EQ dynamique est un autre étage. Ne les mélangez pas.
 
 \term{Compresseur multibande} divise le spectre en bandes, compresse chaque bande indépendamment et les résume. Il peut réduire les pics de basse fréquence sans toucher les hauts, mais il ajoute une phase de croisement et une interaction de bande. Yeban n'a actuellement aucun dispositif de compresseur multibande; le rack a un compresseur monobande. Pour tester « un seul bas de gamme », utilisez d'abord un EQ statique pour rendre le bas de gamme acceptable, puis utilisez le compresseur à bande unique pour le contrôle global, ou dirigez le bas de gamme vers une voie séparée si le projet permet le fractionnement; n'appelez pas un compresseur à bande unique « multiband ».
 
-\subsection{Experiment 2: balayage pour la boue et la dureté}
+\subsection{Expérience 2 : balayage pour la boue et la dureté}
 
 \begin{enumerate}
 \item Choisissez une voix ou une basse, en solo, et insérez l'EQ à quatre bandes. Poussez temporairement le gain moyen sur $+9$ dB.
@@ -64,10 +64,11 @@ Un balayage \term{fréquence} pousse temporairement une bande étroite à un niv
 \term{La compression sidechain} utilise le niveau d'une piste pour déclencher la compression sur une autre. Une utilisation classique est le kick qui déclenche la basse, de sorte que les graves s'effacent brièvement à chaque coup de pied, ou la voix qui déclenche le bus de musique, de sorte que l'accompagnement fasse place. Le rack de l'appareil Yeban a un panneau « Dynamique, chaîne latérale et commande transitoire ». Sa première ligne, « sidechain key source », peut être cliquée pour faire défiler : elle fait passer la source de clé de la piste affichée successivement à aucune, puis aux autres pistes ; le choix d'une source crée une arête \texttt{Sidechain}, et le détecteur du compresseur de la bande de canal peut lire le signal de clé quand une clé est présente. Le panneau n'a pas de boutons séparés de seuil et de profondeur de chaîne latérale ; à part la sélection de la source de clé, les paramètres suivent le contrat de compresseur. Ne dites pas ``il n'y a pas de sidechain'' et n'appelez pas un bouton de seuil ordinaire ``sidechain profondeur''.
 
 Le \term{gate} ferme ou atténue profondément un signal en dessous du seuil pour éliminer bruit, repisse et queues indésirables ; un \term{expander} réduit encore le signal sous le seuil pour augmenter le contraste de niveau, pas pour le couper ; le \term{ducker} baisse sa propre piste dès que le signal clé apparaît. Le gate de Yeban est câblé dans la chaîne d’appareils : \texttt{NoiseGate} se charge dans la chaîne d’insertion via \texttt{fx:gate} et est alimenté par la clé sidechain, \texttt{gate\_mode} $0/1/2$ signifie Gate/Expander/Ducker, et le contrat à sept paramètres ainsi que les paramètres sans entrée (hystérésis, filtres sidechain, détecteur) sont au chapitre 4. Augmenter le ratio d’un compresseur ne remplace pas un gate : le compresseur ne ferme pas le signal pendant les silences.
+Les deux agissent en dessous du seuil, le contraire d'un compresseur. Le DSP de Yeban contient un \texttt{gate.rs} séparé avec les modes Gate / Expander / Ducker, mais le groupe d'insertion NoiseGate est déjà câblé dans la chaîne de l'appareil ; un module gate indépendant n'a pas d'entrée séparée de rack ou de panneau, et ses paramètres s'écrivent via les données du projet ou MCP.
 
 \term{Compression parallèle} (parallel compression) combine le signal sec d'un même signal avec une version fortement comprimée, mélangés en proportion : les transitoires et les détails sont préservés tandis que les parties soutenues deviennent plus denses. Yeban peut le réaliser ainsi : créer une piste de retour auxiliaire, insérer un compresseur sur la piste de retour, envoyer la source dedans, et laisser le retour alimenter le bus principal pendant que le signal sec reste sur la piste d'origine. Les envois et retours sont couverts au chapitre~\ref{chap:space-effects} ; les paramètres du compresseur au chapitre~\ref{chap:dynamics}. Ce n'est pas un commutateur « parallèle » en plug-in, mais une superposition de deux voies de signal ; le compresseur de retour traite chaque piste qui lui est envoyée.
 
-\subsection{Experiment 3: compression parallèle à travers un send}
+\subsection{Expérience 3 : compression parallèle à travers un send}
 
 \begin{enumerate}
 \item Choisissez une piste de batterie ou de chant et créez une piste de retour. Insérez un compresseur sur le retour.
@@ -84,7 +85,7 @@ Le \term{gate} ferme ou atténue profondément un signal en dessous du seuil pou
 
 Largeur en Yeban n'est pas un bouton à côté du fader. C'est le \texttt{strip\_width} (échelle M/S) de la bande de canal; \texttt{mono\_below\_hz} rétrécit le côté basse fréquence. Les deux existent seulement lorsqu'une bande de canal est présente, et la carte de périphérique actuelle n'a pas de bouton de largeur/mono-maker : écrire \texttt{strip\_width} / \texttt{mono\_below\_hz} à travers la voie MCP \texttt{DeviceParam}, ou modifier les paramètres de périphérique dans le projet. Vérifiez la compatibilité mono dans l'écoute MONO/SIDE de la salle de contrôle : une partie à conserver qui disparaît dans MONO indique l'annulation gauche/droite ; une partie sèche centrée qui disparaît dans SIDE indique que le milieu est mangé par le signal de différence. Les commutateurs d'écoute n'affectent pas l'exportation.
 
-\subsection{Experiment 4: plus large n'est pas toujours mieux}
+\subsection{Expérience 4 : plus large n'est pas toujours mieux}
 
 \begin{enumerate}
 \item Choisissez une piste avec une largeur stéréo (pad, harmonie ou tambour). Utilisez MONO/SIDE pour savoir si sa largeur actuelle s'effondre en mono ; notez le résultat.
@@ -102,7 +103,7 @@ Yeban n'a actuellement aucun routage parallèle séparé : vous ne pouvez pas en
 
 \term{Écoute de référence} (reference monitoring) n'est pas « mettre une belle chanson en fond sonore ». C'est une piste de référence fixe, un niveau d'écoute fixe et un ordre de vérification fixe, de sorte que vous pouvez entendre les écarts de votre propre mix dans les mêmes conditions. Dans Yeban, mettez la référence sur sa propre piste audio et contournez les effets de cette piste, mais il n'existe pas de marqueur « référence en écoute seule » : une piste ordinaire non coupée entre dans l'exportation. Avant d'exporter, coupez la piste de référence ou déconnectez sa route de sortie ; couper coupe aussi l'écoute en direct, donc terminez d'abord l'écoute A/B, puis coupez (ou déconnectez) la référence, exportez, et rétablissez-la en revenant à l'écoute. Vérifiez au moins trois conditions : niveau normal, niveau après atténuation DIM et MONO/SIDE pour les signaux mono et les signaux de différence.
 
-\subsection{Experiment 5: coloration A/B et écoute de référence}
+\subsection{Expérience 5 : coloration A/B et écoute de référence}
 
 \begin{enumerate}
 \item Choisissez les tambours ou les basses. Déplacez le \texttt{tape\_drive} de l'étage de bande de 0 à 0,25, puis \texttt{tape\_mix} de 0 à 0,5 ; utilisez \texttt{tape\_trim\_db} pour ramener le niveau global au niveau pré-A/B.
@@ -120,15 +121,15 @@ La technique avancée répond finalement à « ce qui ne va pas, et quel étage 
 \small
 \begin{tabular}{@{}p{0.16\linewidth}p{0.34\linewidth}p{0.40\linewidth}@{}}
 \hline
-Symptom & Check first & Common fix \\
+Symptôme & Vérifier d'abord & Correctif courant \\
 \hline
-Mud & 250--500 Hz buildup across tracks; excess low end; long reverb tail & narrow cuts first; offset bass/kick; shorten \texttt{reverb\_decay\_s} or lower wet \\
-Harsh & sibilance/cymbal stacking at 2--5 kHz; overall high-shelf boost & cut 1--3 dB in the mid first; check whether every track is boosting highs; use channel-strip dynamic EQ only through \texttt{deq\_*} (MCP) \\
-Phase cancellation & a part disappears in MONO; SIDE unusually strong; delay/polarity inversion & check \texttt{sample\_delay\_invert} and parallel paths; revisit MONO/SIDE; do not mask with width \\
-Low-end fight & kick and bass fundamental/envelope overlap; mono-maker setting & adjust arrangement and pan first; small low-shelf cut; make kick and bass yield in frequency or time \\
+Boue & accumulation de 250--500 Hz sur les pistes ; excès de graves ; longue queue de réverbération & couper d'abord en bande étroite ; décaler basse/grosse caisse ; raccourcir \texttt{reverb\_decay\_s} ou baisser le wet \\
+Dureté & empilement de sibilance/cymbale à 2--5 kHz ; accentuation globale des aigus & couper d'abord de 1--3 dB dans les médiums ; vérifier si chaque piste accentue les aigus ; utiliser l'EQ dynamique de la tranche uniquement via \texttt{deq\_*} (MCP) \\
+Annulation de phase & une partie disparaît en MONO ; SIDE anormalement fort ; inversion de délai/polarité & vérifier \texttt{sample\_delay\_invert} et les chemins parallèles ; revoir MONO/SIDE ; ne pas masquer avec la largeur \\
+Lutte des graves & chevauchement des fondamentales/enveloppes de la grosse caisse et de la basse ; réglage du mono-maker & régler d'abord l'arrangement et le panoramique ; petite coupe en plateau grave ; faire céder la grosse caisse et la basse en fréquence ou dans le temps \\
 \hline
 \end{tabular}
-\caption{Check order for four common problems}
+\caption{Ordre de vérification pour quatre problèmes courants}
 \label{tab:advanced-troubleshooting}
 \end{table}
 
@@ -136,7 +137,7 @@ Low-end fight & kick and bass fundamental/envelope overlap; mono-maker setting &
 
 \term{Masquage basse fréquence} signifie que lorsque l'énergie basse fréquence est forte, l'oreille a plus de difficulté à entendre simultanément les détails moyens/hauts. Un « conflit » de basses fréquences n'est souvent pas résolu par EQ seul : vérifiez le timing kick/basse, si leurs attaques se heurtent, si les deux sont panés au centre, et seulement alors choisissez une coupe ou un retrait.
 
-\subsection{Experiment 6: localiser les problèmes avec MONO/SIDE}
+\subsection{Expérience 6 : localiser les problèmes avec MONO/SIDE}
 
 \begin{enumerate}
 \item Choisissez une section de 8 barres avec batterie, basse et voix. Écoutez en stéréo normal d'abord et notez l'endroit exact où la boue, la dureté, ou une partie disparue se produit.
