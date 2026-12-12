@@ -176,7 +176,7 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제~\ref{ch:piano-roll}~장
 
 따라서 「항상 1/16으로 스냅되고 끌 수 없다」는 지난 설명입니다(그것은 옛 구현이었습니다). 고정 240 tick 환산은 이제 판정과 비 UI 호출자에게만 남고, UI 경로는 언제나 이 한 쌍을 거칩니다.
 
-\section{늘이기, 병합, 다중 선택 편집}
+\section{클립 가장자리 조정, 병합, 다중 선택 편집}
 
 클립 가장자리를 드래그하면 시간 범위만 바뀌고, 노트의 음높이와 상대 타이밍은
 바뀌지 않는다(오디오 클립은 가장자리를 드래그하면 세 가지가 함께 바뀐다. 재생 구간, 왼쪽 가장자리를 끌 때 잘라낸 만큼 뒤로 밀리는 소재 내 시작 위치, 그리고 같은 만큼 짧아지는 페이드 인(왼쪽 가장자리) 또는 페이드 아웃(오른쪽 가장자리)이다). 인접한 클립을 하나의 연속된
@@ -650,7 +650,7 @@ GUI에는 고정/해제 진입점이 있습니다. 메뉴 「현재 트랙 고�
 트랙 유형 / 트랙 헤더 & \texttt{tracks-types-header} \\
 클립 만들기 & \texttt{clips-create} \\
 이동, 크기 조절, 잘라내기/복사/붙여넣기 & \texttt{clips-move-resize} \\
-병합 및 다중 선택 편집 & \texttt{clips-merge-multiselect} \\
+클립 가장자리 조정, 병합, 다중 선택 편집 & \texttt{clips-merge-multiselect} \\
 클립 파라미터 / 실행 매트릭스 & \texttt{clips-launch-matrix} \\
 트랙 간 드래그와 트랙 변경 & \texttt{clips-cross-track} \\
 플러그인과 ARA: 스캔, 불러오기, 바인딩 & \texttt{plugins-ara-panel} \\

@@ -20,7 +20,7 @@ chapter	section	anchor
 03	Track types / track header	tracks-types-header
 03	Create clips	clips-create
 03	Move, resize, cut/copy/paste	clips-move-resize
-03	Merge and multi-select editing	clips-merge-multiselect
+03	Trim, Merge and Multi-select Editing	clips-merge-multiselect
 03	Clip parameters / launch matrix	clips-launch-matrix
 03	Cross-track drag and track change	clips-cross-track
 03	Plugins and ARA: scan, load, bind	plugins-ara-panel

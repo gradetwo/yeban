@@ -3417,7 +3417,7 @@ pub(super) struct RegionAudioTransformView {
     pub(super) available: bool,
     /// 拉伸比标签（`1.00×`）。
     pub(super) stretch_label: String,
-    /// 音高标签（`+0 音分`）。
+    /// 音高标签（中文 `+0 音分`；单位走词表 `tr!("音分")` 翻译，T-FIX-2016496）。
     pub(super) pitch_label: String,
 }
 
@@ -3440,7 +3440,7 @@ pub(super) fn region_audio_transform_view(
     RegionAudioTransformView {
         available: true,
         stretch_label: format!("{:.2}×", transform.stretch_ratio),
-        pitch_label: format!("{:+.0} 音分", transform.pitch_shift_cents),
+        pitch_label: format!("{:+.0} {}", transform.pitch_shift_cents, crate::tr!("音分")),
     }
 }
 

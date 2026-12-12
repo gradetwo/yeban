@@ -20,7 +20,7 @@ chapter	section	anchor
 03	トラック種別／トラックヘッダー	tracks-types-header
 03	クリップの作成	clips-create
 03	移動・サイズ変更・カット／コピー／貼り付け	clips-move-resize
-03	伸縮・結合・複数選択編集	clips-merge-multiselect
+03	クリップ端の調整・結合・複数選択編集	clips-merge-multiselect
 03	クリップパラメータ／ローンチマトリクス	clips-launch-matrix
 03	トラック間のドラッグとトラック変更	clips-cross-track
 03	プラグインと ARA：スキャン、読み込み、バインド	plugins-ara-panel

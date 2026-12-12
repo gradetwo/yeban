@@ -169,7 +169,7 @@ Le déplacement d'un clip atterrit selon cette paire : accrochage actif, le tick
 
 « Toujours accroché au 1/16, impossible à désactiver » est donc périmé : c'était l'ancienne implémentation. La conversion fixe de 240 ticks ne sert plus qu'aux tests et aux appelants hors interface ; tout chemin d'interface passe par cette paire.
 
-\section{Étirement, fusion et multi-sélection}
+\section{Ajuster l'extension du clip, fusion et multi-sélection}
 
 Étirer le bord d'un clip ne change que sa durée, pas la hauteur ni le timing relatif de ses notes (pour un clip audio, tirer le bord change trois choses à la fois : la plage de lecture, le point de départ dans le matériau reculé de la quantité rognée quand on tire le bord gauche, et un fondu d'entrée (bord gauche) ou de sortie (bord droit) raccourci d'autant). Pour joindre des clips adjacents en un seul morceau continu, alignez d'abord leurs limites, puis fusionnez ; les deux clips deviennent un seul, et annuler permet de revenir en arrière. La fusion ne prend en charge que les placements MIDI simples, bout à bout sur la même piste ; les placements audio et ceux avec boucle, sourdine, fondu, décalage ou point de départ interne au matériau ne peuvent pas être fusionnés, et l'entrée indique la raison lorsque les conditions ne sont pas remplies.
 
@@ -671,7 +671,7 @@ Section & Rubrique d'aide \\
 Trois types de pistes / en-tête de piste & \texttt{tracks-types-header} \\
 Créer des clips & \texttt{clips-create} \\
 Déplacer, étirer et couper/copier/coller & \texttt{clips-move-resize} \\
-Étirement, fusion et multi-sélection & \texttt{clips-merge-multiselect} \\
+Ajuster l'extension du clip, fusion et multi-sélection & \texttt{clips-merge-multiselect} \\
 Paramètres du clip / matrice de lancement de clips & \texttt{clips-launch-matrix} \\
 Glisser-déposer inter-pistes et changement de piste & \texttt{clips-cross-track} \\
 Plugins et ARA : analyse, chargement et liaison & \texttt{plugins-ara-panel} \\

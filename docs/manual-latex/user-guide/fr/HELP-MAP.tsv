@@ -20,7 +20,7 @@ chapter	section	anchor
 03	Trois types de pistes / en-tête de piste	tracks-types-header
 03	Créer des clips	clips-create
 03	Déplacer, étirer et couper/copier/coller	clips-move-resize
-03	Étirement, fusion et multi-sélection	clips-merge-multiselect
+03	Ajuster l'extension du clip, fusion et multi-sélection	clips-merge-multiselect
 03	Paramètres du clip / matrice de lancement de clips	clips-launch-matrix
 03	Glisser-déposer inter-pistes et changement de piste	clips-cross-track
 03	Plugins et ARA : analyse, chargement et liaison	plugins-ara-panel

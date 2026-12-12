@@ -20,7 +20,7 @@ chapter	section	anchor
 03	Tipos de faixa / cabeçalho da faixa	tracks-types-header
 03	Criar clips	clips-create
 03	Mover, redimensionar, recortar/copiar/colar	clips-move-resize
-03	Mesclar e edição com multisseleção	clips-merge-multiselect
+03	Ajustar a extensão do clipe, mesclar e edição com multisseleção	clips-merge-multiselect
 03	Parâmetros de clip / matriz de disparo	clips-launch-matrix
 03	Arraste entre faixas e mudança de faixa	clips-cross-track
 03	Plug-in e ARA: verificação, carregamento e vinculação	plugins-ara-panel

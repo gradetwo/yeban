@@ -180,7 +180,7 @@ Ein Clip-Zug landet nach diesem Paar: ist Snapping an, wird der Ziel-Tick auf da
 
 „Immer auf 1/16 gesnappt und nicht abschaltbar“ ist damit veraltet: Das war die alte Implementierung. Die feste 240-Tick-Umrechnung bleibt nur für Tests und Nicht-UI-Aufrufer; jeder UI-Pfad geht über dieses Paar.
 
-\section{Dehnen, Zusammenführen und Bearbeiten mit Mehrfachauswahl}
+\section{Clip-Kanten ziehen, Zusammenführen und Bearbeiten mit Mehrfachauswahl}
 
 Das Ziehen an der Kante eines Clips ändert nur seine Zeitspanne, nicht die Tonhöhe oder
 das relative Timing seiner Noten (bei einer Audiospur ändert das Ziehen der Kante drei Dinge zugleich: den Wiedergabebereich, den Materialstart um die gekürzte Menge nach hinten (nur an der linken Kante) und einen um dieselbe Menge kürzeren Fade-in (links) bzw. Fade-out (rechts)). Um
@@ -706,7 +706,7 @@ Abschnitt & Hilfethema \\
 Spurtypen / Spur-Header & \texttt{tracks-types-header} \\
 Clips erstellen & \texttt{clips-create} \\
 Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen & \texttt{clips-move-resize} \\
-Zusammenführen und Bearbeiten mit Mehrfachauswahl & \texttt{clips-merge-multiselect} \\
+Clip-Kanten ziehen, Zusammenführen und Bearbeiten mit Mehrfachauswahl & \texttt{clips-merge-multiselect} \\
 Clip-Parameter / Launch-Matrix & \texttt{clips-launch-matrix} \\
 Spurübergreifendes Ziehen und Spurwechsel & \texttt{clips-cross-track} \\
 Plugins und ARA: scannen, laden, binden & \texttt{plugins-ara-panel} \\

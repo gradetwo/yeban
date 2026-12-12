@@ -20,7 +20,7 @@ chapter	section	anchor
 03	Типы дорожек / заголовок	tracks-types-header
 03	Создание клипов	clips-create
 03	Перемещение, размер, вырезание/копирование/вставка	clips-move-resize
-03	Объединение и правка нескольких выделений	clips-merge-multiselect
+03	Изменение длительности клипа, объединение и правка нескольких выделений	clips-merge-multiselect
 03	Параметры клипа / матрица запуска	clips-launch-matrix
 03	Перетаскивание между дорожками и смена дорожки	clips-cross-track
 03	Плагины и ARA: сканирование, загрузка, привязка	plugins-ara-panel

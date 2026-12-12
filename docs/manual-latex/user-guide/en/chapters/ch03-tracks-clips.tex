@@ -180,7 +180,7 @@ A clip drag lands on that pair: with snapping on, the target tick is rounded ont
 
 ``Always snaps to 1/16 and cannot be turned off'' is therefore out of date: that was the old implementation. The fixed 240-tick conversion is kept only for tests and non-UI callers; every UI path goes through this pair.
 
-\section{Stretch, Merge and Multi-select Editing}
+\section{Trim, Merge and Multi-select Editing}
 
 Dragging a clip's edge changes only its time span, not the pitch or relative timing of
 its notes (for an audio clip the edge drag changes three things at once: the playback range, the in-source start moved back by the trimmed amount when you drag the left edge, and a fade-in (left edge) or fade-out (right edge) shortened by the same amount). To join adjacent clips into one
@@ -683,7 +683,7 @@ Section & Help topic \\
 Track types / track header & \texttt{tracks-types-header} \\
 Create clips & \texttt{clips-create} \\
 Move, resize, cut/copy/paste & \texttt{clips-move-resize} \\
-Merge and multi-select editing & \texttt{clips-merge-multiselect} \\
+Trim, Merge and Multi-select Editing & \texttt{clips-merge-multiselect} \\
 Clip parameters / launch matrix & \texttt{clips-launch-matrix} \\
 Cross-track drag and track change & \texttt{clips-cross-track} \\
 Plugins and ARA: scan, load, bind & \texttt{plugins-ara-panel} \\

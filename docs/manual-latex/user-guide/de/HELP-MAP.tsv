@@ -20,7 +20,7 @@ chapter	section	anchor
 03	Spurtypen / Spur-Header	tracks-types-header
 03	Clips erstellen	clips-create
 03	Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen	clips-move-resize
-03	Zusammenführen und Bearbeiten mit Mehrfachauswahl	clips-merge-multiselect
+03	Clip-Kanten ziehen, Zusammenführen und Bearbeiten mit Mehrfachauswahl	clips-merge-multiselect
 03	Clip-Parameter / Launch-Matrix	clips-launch-matrix
 03	Spurübergreifendes Ziehen und Spurwechsel	clips-cross-track
 03	Plugins und ARA: scannen, laden, binden	plugins-ara-panel

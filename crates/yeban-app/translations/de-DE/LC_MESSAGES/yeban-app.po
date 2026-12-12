@@ -4878,3 +4878,6 @@ msgstr "Ordner konnte nicht geöffnet werden: {}"
 
 msgid "样本所在目录不存在：{}"
 msgstr "Sample-Ordner existiert nicht: {}"
+
+msgid "音分"
+msgstr "Cent"

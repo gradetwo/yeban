@@ -20,7 +20,7 @@ chapter	section	anchor
 03	三种轨道 / 轨道头	tracks-types-header
 03	创建片段	clips-create
 03	移动、拉伸与剪贴	clips-move-resize
-03	拉伸、合并与多选编辑	clips-merge-multiselect
+03	裁边、合并与多选编辑	clips-merge-multiselect
 03	片段参数与 Clip 激发矩阵	clips-launch-matrix
 03	跨轨拖动与换轨	clips-cross-track
 03	插件与 ARA：扫描、装载、绑定	plugins-ara-panel

@@ -4878,3 +4878,6 @@ msgstr "No se pudo abrir la carpeta: {}"
 
 msgid "样本所在目录不存在：{}"
 msgstr "La carpeta de la muestra no existe: {}"
+
+msgid "音分"
+msgstr "cents"

@@ -4878,3 +4878,6 @@ msgstr "Falha ao abrir a pasta: {}"
 
 msgid "样本所在目录不存在：{}"
 msgstr "A pasta da amostra não existe: {}"
+
+msgid "音分"
+msgstr "cents"
