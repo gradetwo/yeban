@@ -168,11 +168,15 @@ Conteúdo & Local no projeto \\
 Faixas / clips / notas & Dados de arranjo \\
 Cadeias de dispositivos & A sequência de dispositivos de cada faixa \\
 DAG de histórico & A cadeia de desfazer, salva com o projeto \\
-Materiais usados & Pool de assets, endereçado por hash de conteúdo \\
+Materiais (pool de assets) & Pool de assets, endereçado por hash de conteúdo (incluindo bytes do pool atualmente não referenciados) \\
+Presets do usuário embutidos & Cópias dos presets do usuário referenciados pelo projeto, \texttt{presets/user/} \\
+Propostas não mescladas & \texttt{proposals.json}, salvo com o projeto \\
 Configurações do projeto & Andamento / tonalidade / fórmula de compasso / taxa de amostragem \\
 \hline
 \end{tabular}
 \end{table}
+
+O arquivamento mantém todo o pool de assets: bytes do pool atualmente não referenciados permanecem no arquivo \texttt{.yeban}, e esta versão não tem comando nem leitura de limpeza de assets não usados em nível de projeto; apenas Salvar como modelo poda por referência (veja abaixo).
 
 \section{Modelos: novo a partir de modelo, salvar como, diretório de fábrica}
 
@@ -201,7 +205,7 @@ mantém apenas os recursos aos quais o projeto atual realmente faz referência e
 histórico de desfazer (e as propostas não mescladas), de modo que um projeto criado a partir
 dele começa com a pilha de desfazer vazia.
 
-Meus modelos podem ser renomeados ou excluídos diretamente no seletor: a renomeação acontece no lugar e a exclusão exige um segundo clique em «Confirmar exclusão» para confirmar. As duas ações mexem apenas na pasta de modelos do usuário; os modelos de fábrica continuam somente leitura.
+Meus modelos podem ser renomeados ou excluídos diretamente no seletor: a renomeação acontece no lugar e a exclusão exige um segundo clique em «Confirmar exclusão» para confirmar. As duas ações mexem apenas na pasta de modelos do usuário; os modelos de fábrica continuam somente leitura. Presets do usuário referenciados pelo projeto também são mantidos no modelo por referência.
 
 \screenshot{ch02-template-dialog}{A caixa de diálogo Salvar como modelo mostrando os três campos, a linha de dica e o estado de confirmação de mesmo nome}
 

@@ -164,11 +164,15 @@ Content & Location in the project \\
 Tracks / clips / notes & Arrangement data \\
 Device chains & The device sequence of each track \\
 History DAG & The undo chain, saved with the project \\
-Used materials & Asset pool, addressed by content hash \\
+Materials (asset pool) & Asset pool, addressed by content hash (including currently unreferenced pool bytes) \\
+Embedded user presets & Copies of user presets referenced by the project, \texttt{presets/user/} \\
+Unmerged proposals & \texttt{proposals.json}, saved with the project \\
 Project settings & Tempo / key / time signature / sample rate\index{sample rate} \\
 \hline
 \end{tabular}
 \end{table}
+
+Archiving keeps the whole asset pool: pool bytes that are currently unreferenced stay in the \texttt{.yeban} file, and this version has no project-level unused-asset cleanup command or readout; only Save As Template prunes by reference (see below).
 
 \section{Templates: New From Template, Save As, Factory Directory}
 
@@ -197,7 +201,7 @@ starting point: it keeps only the assets the current project actually references
 and drops the undo history (and any unmerged proposals), so a project created
 from it starts with an empty undo stack.
 
-User templates can be renamed or deleted directly in the template chooser: renaming happens in place, and deleting requires a second “Confirm Delete” click to confirm. Both actions touch only the user template folder; factory templates remain read-only.
+User templates can be renamed or deleted directly in the template chooser: renaming happens in place, and deleting requires a second “Confirm Delete” click to confirm. Both actions touch only the user template folder; factory templates remain read-only. User presets referenced by the project are likewise kept in the template by reference.
 
 \screenshot{ch02-template-dialog}{The Save As Template dialog showing the three fields, hint line and same-name confirmation state}
 

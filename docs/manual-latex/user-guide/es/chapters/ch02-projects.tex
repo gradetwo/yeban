@@ -174,11 +174,15 @@ Contenido & Ubicación en el proyecto \\
 Pistas / clips / notas & Datos de arreglo \\
 Cadenas de dispositivos & La secuencia de dispositivos de cada pista \\
 DAG de historial & La cadena de deshacer, guardada con el proyecto \\
-Materiales usados & Banco de recursos, direccionado por hash de contenido \\
+Materiales (banco de recursos) & Banco de recursos, direccionado por hash de contenido (incluidos los bytes del banco actualmente no referenciados) \\
+Presets de usuario incrustados & Copias de los presets de usuario referenciados por el proyecto, \texttt{presets/user/} \\
+Propuestas sin fusionar & \texttt{proposals.json}, guardado con el proyecto \\
 Ajustes del proyecto & Tempo / tonalidad / indicación de compás / frecuencia de muestreo\index{frecuencia de muestreo (sample rate)} \\
 \hline
 \end{tabular}
 \end{table}
+
+El archivado conserva todo el banco de recursos: los bytes del banco actualmente no referenciados permanecen en el archivo \texttt{.yeban}, y esta versión no tiene comando ni lectura de limpieza de recursos no usados a nivel de proyecto; solo «Guardar como plantilla» poda por referencia (véase abajo).
 
 \section{Plantillas: nuevo desde plantilla, guardar como, directorio de fábrica}
 
@@ -209,7 +213,7 @@ conserva solo los recursos a los que el proyecto actual hace referencia y descar
 historial de deshacer (y las propuestas sin fusionar), de modo que un proyecto creado
 a partir de ella empieza con la pila de deshacer vacía.
 
-Las plantillas de usuario se pueden renombrar o eliminar directamente en el selector: el cambio de nombre se hace en el sitio y la eliminación exige un segundo clic en «Confirmar eliminación» para confirmar. Ambas acciones afectan solo la carpeta de plantillas de usuario; las plantillas de fábrica siguen siendo de solo lectura.
+Las plantillas de usuario se pueden renombrar o eliminar directamente en el selector: el cambio de nombre se hace en el sitio y la eliminación exige un segundo clic en «Confirmar eliminación» para confirmar. Ambas acciones afectan solo la carpeta de plantillas de usuario; las plantillas de fábrica siguen siendo de solo lectura. Los presets de usuario referenciados por el proyecto también se conservan en la plantilla por referencia.
 
 \screenshot{ch02-template-dialog}{El diálogo Guardar como plantilla mostrando los tres campos, la línea de sugerencia y el estado de confirmación por mismo nombre}
 

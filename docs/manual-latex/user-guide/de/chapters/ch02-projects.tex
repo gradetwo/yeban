@@ -168,11 +168,15 @@ Inhalt & Ort im Projekt \\
 Spuren / Clips / Noten & Arrangement-Daten \\
 Geräteketten & Die Gerätefolge jeder Spur \\
 History-DAG & Die Rückgängig-Kette, mit dem Projekt gespeichert \\
-Verwendete Materialien & Asset-Pool, adressiert über den Inhalts-Hash \\
+Materialien (Asset-Pool) & Asset-Pool, adressiert über den Inhalts-Hash (einschließlich aktuell nicht referenzierter Pool-Bytes) \\
+Eingebettete Benutzer-Presets & Kopien der vom Projekt referenzierten Benutzer-Presets, \texttt{presets/user/} \\
+Nicht zusammengeführte Vorschläge & \texttt{proposals.json}, mit dem Projekt gespeichert \\
 Projekteinstellungen & Tempo / Tonart / Taktart / Abtastrate\index{Abtastrate} \\
 \hline
 \end{tabular}
 \end{table}
+
+Die Archivierung behält den gesamten Asset-Pool: aktuell nicht referenzierte Pool-Bytes bleiben in der \texttt{.yeban}-Datei, und diese Version hat keinen projektweiten Befehl oder keine Anzeige zum Aufräumen ungenutzter Assets; nur „Als Vorlage speichern“ beschneidet nach Referenz (siehe unten).
 
 \section{Vorlagen: Neu aus Vorlage, Als Vorlage speichern, Werksverzeichnis}
 
@@ -202,7 +206,7 @@ nur die Assets, auf die das aktuelle Projekt tatsächlich verweist, und verwirft
 Undo-Verlauf (und unzusammengeführte Vorschläge), sodass ein daraus erstelltes
 Projekt mit einem leeren Undo-Stapel beginnt.
 
-Eigene Vorlagen lassen sich im Vorlagenauswahlfenster direkt umbenennen oder löschen: Umbenennen geschieht an Ort und Stelle, Löschen verlangt einen zweiten Klick auf „Löschen bestätigen“ zur Bestätigung. Beides betrifft nur den Ordner der eigenen Vorlagen; Werksvorlagen bleiben schreibgeschützt.
+Eigene Vorlagen lassen sich im Vorlagenauswahlfenster direkt umbenennen oder löschen: Umbenennen geschieht an Ort und Stelle, Löschen verlangt einen zweiten Klick auf „Löschen bestätigen“ zur Bestätigung. Beides betrifft nur den Ordner der eigenen Vorlagen; Werksvorlagen bleiben schreibgeschützt. Vom Projekt referenzierte Benutzer-Presets werden ebenfalls per Referenz in der Vorlage behalten.
 
 \screenshot{ch02-template-dialog}{Der Dialog „Als Vorlage speichern“ mit drei Feldern, Hinweiszeile und Bestätigungszustand bei gleichem Namen}
 

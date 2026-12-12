@@ -462,7 +462,9 @@ experimental export as a stable format.
 
 The \texttt{.yeban} file is itself the package: tracks, clips, notes, device chains and
 the materials they use all live in one container, and saving is atomic (Chapter~\ref{ch:projects}).
-So "sharing a project" means sending that single \texttt{.yeban} file: the materials are already embedded in the container by content hash, so opening it on another machine does not turn it silent. Saving refuses to write when a referenced asset is missing and lists the missing hashes.
+So "sharing a project" means sending that single \texttt{.yeban} file: the materials are already embedded in the container by content hash, so opening it on another machine does not turn it silent. Missing material at save time falls into two classes: a missing asset referenced by an audio clip (absent from the asset index or with missing bytes) refuses the save and lists the missing hashes; a missing sampler SFZ/trigger sample instead lets the save proceed and records the gap in the save receipt \texttt{missingSamples} (track, binding, sample key, reason), while saving re-collects samples from the current sampler bindings and prunes stale embedded-sample entries that are no longer referenced. Failure to collect an embedded user preset (missing copy or over 64 KiB) likewise refuses the save.
+
+The archive actually writes five kinds of entries: \texttt{project.json}, \texttt{history.dag} (the undo chain), \texttt{proposals.json} (unmerged proposals), the \texttt{assets/} pool, and \texttt{presets/user/} embedded user presets. Archiving keeps the asset pool (including currently unreferenced pool bytes) and this version has no project-level unused-asset cleanup command; only Save As Template prunes by reference. Container limits: 2 GB per entry, 8 GB for the whole archive, a 100:1 expansion ratio, 4096 entries, and 64 KiB per embedded user preset; exceeding them refuses the save or the load.
 
 Diagnostics $\to$ Export Project Diagnostics Bundle produces a troubleshooting bundle,
 not artwork audio; attach it when asking someone to look at a broken project.

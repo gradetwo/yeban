@@ -170,11 +170,15 @@ Contenu & Emplacement dans le projet \\
 Pistes / clips / notes & Données d'arrangement \\
 Chaînes d'appareils & La séquence d'appareils de chaque piste \\
 DAG d'historique & La chaîne d'annulation, enregistrée avec le projet \\
-Matériaux utilisés & Réserve d'assets, adressée par empreinte de contenu \\
+Matériaux (réserve d'assets) & Réserve d'assets, adressée par empreinte de contenu (y compris les octets de la réserve actuellement non référencés) \\
+Préréglages utilisateur intégrés & Copies des préréglages utilisateur référencés par le projet, \texttt{presets/user/} \\
+Propositions non fusionnées & \texttt{proposals.json}, enregistré avec le projet \\
 Paramètres du projet & Tempo / tonalité / chiffrage de mesure / taux d'échantillonnage \\
 \hline
 \end{tabular}
 \end{table}
+
+L'archivage conserve toute la réserve d'assets : les octets de la réserve actuellement non référencés restent dans le fichier \texttt{.yeban}, et cette version n'a ni commande ni affichage de nettoyage des assets inutilisés au niveau du projet ; seul « Enregistrer comme modèle » élague par référence (voir ci-dessous).
 
 \section{Modèles : Nouveau à partir d'un modèle, Enregistrer comme modèle, répertoire d'usine}
 
@@ -204,7 +208,7 @@ par le projet actuel et abandonne l'historique d'annulation\index{historique d'a
 non fusionnées), de sorte qu'un projet créé à partir de lui démarre avec une pile
 d'annulation vide.
 
-Les modèles utilisateur peuvent être renommés ou supprimés directement dans le sélecteur : le renommage se fait sur place et la suppression exige un second clic sur « Confirmer la suppression » pour confirmer. Ces deux actions ne touchent que le dossier des modèles utilisateur ; les modèles d’usine restent en lecture seule.
+Les modèles utilisateur peuvent être renommés ou supprimés directement dans le sélecteur : le renommage se fait sur place et la suppression exige un second clic sur « Confirmer la suppression » pour confirmer. Ces deux actions ne touchent que le dossier des modèles utilisateur ; les modèles d’usine restent en lecture seule. Les préréglages utilisateur référencés par le projet sont également conservés dans le modèle par référence.
 
 \screenshot{ch02-template-dialog}{La boîte de dialogue Enregistrer sous le modèle montrant les trois champs, la ligne d'indice et l'état de confirmation du même nom}
 
