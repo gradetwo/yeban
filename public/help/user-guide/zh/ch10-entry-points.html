@@ -53,6 +53,11 @@ AI agent 用的 MCP 工具面。它们共用同一套工程模型与后端，所
 构建时，调用被门控的开关会得到点名 feature 的用法错误（退出码 2），而不是静默
 忽略。实验性导出（如 <code>--export-als</code>、<code>--export-logic</code>）默认关闭，
 给了开关才编译。 另有一道独立的门：UI 控制面用 <code>--enable-ui-mcp-http</code>（<code>ui/*</code> 命名空间、<code>/ui-mcp</code> 端点），与领域 MCP 的 <code>--enable-mcp-http</code>（<code>yeban_*</code>、<code>/mcp</code>）是两条开关，不是同一条。</p>
+<p><strong>开发者测量腿与 PDC 读数</strong>：往返延迟的测量腿不进产品界面，只以示例程序存在——
+<code>cargo run -p yeban-engine --example measure_latency -- --loopback</code>（七个开关、六种退出码、
+一行 <code>BENCH</code> 机读输出）；其口径与红线见第 11 章。内部延迟补偿的四个读数
+<code>pdc_alignment_frames</code>、<code>pdc_chain_compensation_max</code>、<code>pdc_compensated_nodes</code>、
+<code>pdc_edge_compensation_max</code> 经 MCP stage 29 暴露。</p>
 <h2>MCP</h2>
 <h3>两种形态，一份注册表</h3>
 <p>MCP 有两形态，共用同一份 <code>TOOLS</code> 注册表与同一个领域实现：</p>
@@ -61,13 +66,14 @@ AI agent 用的 MCP 工具面。它们共用同一套工程模型与后端，所
 <figure class="manual-fig"><img src="figures/ch10-mcp-modes.png" alt="MCP 状态面板：连接、模式、监听与在途请求四格；当前为形态 A 的进程内只读 HTTP 挂载" loading="lazy"><figcaption>MCP 状态面板：连接、模式、监听与在途请求四格；当前为形态 A 的进程内只读 HTTP 挂载</figcaption></figure>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">同一份 TOOLS 注册表</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形态 A：app 内挂载</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形态 B：独立二进制</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">环回 HTTP 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">stdio 批处理</span></div><figcaption>MCP 两形态共用一份注册表；网络监听只绑环回地址</figcaption></figure>
 <h3>工具数量别信文档里的手抄值</h3>
-<p>当前版本注册的领域 MCP 工具数为 <strong>55 个</strong>（10 个核心文档化工具 + 45 个扩展工具）；精确清单与后续增减仍以 crates/yeban-mcp/src/tools.rs 的常量与
+<p>当前版本注册的领域 MCP 工具数为 <strong>56 个</strong>（10 个核心文档化工具 + 46 个扩展工具）；精确清单与后续增减仍以 crates/yeban-mcp/src/tools.rs 的常量与
 schemas/mcp-tools.schema.json 的 enum 现读为准。</p>
 <p>SVS 歌唱工具（<code>synthesize_singing</code> / <code>svs_job</code>）是外部 Lingren SVS 服务的 MCP 客户端，
 不是宿主注入的 provider：MCP 服务端提交乐谱并通过 HTTP 查询任务。提交失败报
 <code>IO_ERROR</code>，而不是 <code>providerUnavailable</code> 契约；不会假装成功。</p>
 <p>本节只讲领域 MCP（<code>yeban-mcp</code>）的两形态；UI 控制面（<code>yeban-ui-mcp</code>）是另一控制面，负责看界面与测试模式下的界面操作，不属本节范围。</p>
 <p>同步与 MIDI 输出只能在界面里操作：MCP 的 <code>setTransportConfig</code> 只收 <code>kind</code> 与节拍器开关、预备小节数、启动量化，没有时钟字段（表外键会被拒绝），MIDI 输出与时钟主机也不在 MCP 面上。</p>
+<p>MCP 的 <code>setTransportConfig</code> 三个字段全部必填：<code>metronomeEnabled</code>、<code>countInBars</code>（0–255）与 <code>launchQuantization</code>。与 GUI 口径的差异：<code>countInBars</code> 可写 0–255，而 GUI 只能在 0/1/2 间循环，菜单文案对大于 2 的值仍显示「2 小节」、溢出层显示真实值；该操作没有音量字段，每次调用都会把节拍器音量重置为 100，并清空 punch、cycle 与 playhead。</p>
 <h2>帮助主题映射</h2>
 <table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI：先看帮助 / 常用开关</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI：feature 门控</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP：两种形态</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP：工具数量与 provider</td><td><code>entry-mcp-tools</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 按场景选对入口，知道 CLI 的常用开关与 feature 门控，并说清 MCP 两形态共用注册表、网络只绑环回地址。</p>

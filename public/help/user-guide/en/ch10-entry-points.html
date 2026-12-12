@@ -58,6 +58,13 @@ still need <code>--enable-mcp-http</code> or the environment variable
 switch yields a usage error naming the feature (exit code 2), never a silent ignore.
 Experimental exports such as <code>--export-als</code> and <code>--export-logic</code> are off
 by default and only compile when requested. There is a separate third gate: the UI control plane uses <code>--enable-ui-mcp-http</code> (the <code>ui/*</code> namespace, <code>/ui-mcp</code> endpoint), a different switch from the domain MCP&#x27;s <code>--enable-mcp-http</code> (<code>yeban_*</code>, <code>/mcp</code>).</p>
+<p><strong>Developer measurement leg and PDC readings</strong>: the roundtrip measurement leg is not part of
+the product UI; it exists only as an example binary —
+<code>cargo run -p yeban-engine --example measure_latency -- --loopback</code> (seven switches, six exit
+codes, one machine-readable <code>BENCH</code> line); its caveats and red lines are in
+chapter 11. Plugin delay compensation exposes four readings through MCP stage 29:
+<code>pdc_alignment_frames</code>, <code>pdc_chain_compensation_max</code>,
+<code>pdc_compensated_nodes</code>, <code>pdc_edge_compensation_max</code>.</p>
 <h2>MCP</h2>
 <h3>Two forms, one registry</h3>
 <p>MCP has two forms sharing a single <code>TOOLS</code> registry and the same domain
@@ -68,13 +75,14 @@ red line. <code>yeban-mcp</code>&#x27;s own <code>mcp-http</code> is never in it
 <figure class="manual-fig"><img src="figures/ch10-mcp-modes.png" alt="MCP status panel: connection, mode, listener, and in-flight requests; shown here for Form A&amp;#x27;s in-process read-only HTTP mount" loading="lazy"><figcaption>MCP status panel: connection, mode, listener, and in-flight requests; shown here for Form A&#x27;s in-process read-only HTTP mount</figcaption></figure>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">One TOOLS registry</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Form A: in-app mount</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Form B: standalone binary</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Loopback HTTP 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">stdio batch</span></div><figcaption>Both MCP forms share one registry; network listening binds only loopback</figcaption></figure>
 <h3>Don&#x27;t trust hand-copied tool counts</h3>
-<p>The current build registers <strong>55</strong> domain MCP tools (10 documented core tools + 45 extension tools); for the exact live list and future additions, always read the constants in <code>crates/yeban-mcp/src/tools.rs</code> and the enum in <code>schemas/mcp-tools.schema.json</code>.</p>
+<p>The current build registers <strong>56</strong> domain MCP tools (10 documented core tools + 46 extension tools); for the exact live list and future additions, always read the constants in <code>crates/yeban-mcp/src/tools.rs</code> and the enum in <code>schemas/mcp-tools.schema.json</code>.</p>
 <p>The SVS singing tools (<code>synthesize_singing</code> / <code>svs_job</code>) are an MCP client of
 an external Lingren SVS service, not a provider injected by the host: the MCP
 server submits a score and polls the job over HTTP. A failed submission reports
 <code>IO_ERROR</code>, not the <code>providerUnavailable</code> contract; no success is faked.</p>
 <p>This section covers only the two forms of the domain MCP (<code>yeban-mcp</code>); the UI control plane (<code>yeban-ui-mcp</code>) is a separate control plane for viewing the UI and, in test mode only, operating it, and is out of scope here.</p>
 <p>Sync and MIDI output are GUI-only: the MCP <code>setTransportConfig</code> accepts only <code>kind</code> plus the metronome switch, count-in bars and launch quantization; it has no clock fields (unknown keys are rejected), and MIDI output and the clock host are not on the MCP surface.</p>
+<p>The MCP <code>setTransportConfig</code> operation requires all three fields: <code>metronomeEnabled</code>, <code>countInBars</code> (0–255) and <code>launchQuantization</code>. Differences from the GUI: <code>countInBars</code> accepts 0–255 while the GUI only cycles 0/1/2, the menu label still reads “2 bars” for values above 2 while the overflow layer shows the real value; the operation has no volume field and every call resets the metronome volume to 100 and clears punch, cycle and playhead.</p>
 <h2>Help Topic Mapping</h2>
 <table><caption>Sections of this chapter <span class="math-inline">→</span> help topics</caption><thead><tr><th>Section</th><th>Help topic</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI: help / common switches</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI: feature gates</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP: two forms</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP: tool counts and providers</td><td><code>entry-mcp-tools</code></td></tr></tbody></table>
 <p><strong>What you will be able to do</strong> Pick the right entry for the situation, know common CLI switches and feature gates, and explain that both MCP forms share one registry while network listening binds only loopback.</p>

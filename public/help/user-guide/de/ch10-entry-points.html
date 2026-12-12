@@ -57,6 +57,13 @@ weiterhin <code>--enable-mcp-http</code> oder die Umgebungsvariable
 Schalters einen Nutzungsfehler, der das Feature nennt (Exit-Code 2), niemals ein stilles Ignorieren.
 Experimentelle Exporte wie <code>--export-als</code> und <code>--export-logic</code> sind standardmäßig aus
 und kompilieren nur auf Anfrage. Es gibt ein drittes, separates Tor: Die UI-Steuerungsebene nutzt <code>--enable-ui-mcp-http</code> (Namensraum <code>ui/*</code>, Endpunkt <code>/ui-mcp</code>) — ein anderer Schalter als das <code>--enable-mcp-http</code> des Domänen-MCP (<code>yeban_*</code>, <code>/mcp</code>).</p>
+<p><strong>Entwickler-Messstrecke und PDC-Werte</strong>: Die Umlaufzeit-Messstrecke gehört nicht zur
+Produktoberfläche; sie existiert nur als Beispielprogramm —
+<code>cargo run -p yeban-engine --example measure_latency -- --loopback</code> (sieben Schalter, sechs
+Exit-Codes, eine maschinenlesbare <code>BENCH</code>-Zeile); Einschränkungen und rote Linien stehen in
+Kapitel 11. Die Plugin-Latenzkompensation liefert vier Werte über MCP stage 29:
+<code>pdc_alignment_frames</code>, <code>pdc_chain_compensation_max</code>,
+<code>pdc_compensated_nodes</code>, <code>pdc_edge_compensation_max</code>.</p>
 <h2>MCP</h2>
 <h3>Zwei Formen, eine Registry</h3>
 <p>MCP hat zwei Formen, die eine einzige <code>TOOLS</code>-Registry und dieselbe Domänen-
@@ -67,13 +74,14 @@ rote Linie. Das eigene <code>mcp-http</code> von <code>yeban-mcp</code> ist nie 
 <figure class="manual-fig"><img src="figures/ch10-mcp-modes.png" alt="MCP-Statuspanel: Verbindung, Modus, Listener und laufende Anfragen; hier für den prozessinternen Nur-Lese-HTTP-Mount von Form A" loading="lazy"><figcaption>MCP-Statuspanel: Verbindung, Modus, Listener und laufende Anfragen; hier für den prozessinternen Nur-Lese-HTTP-Mount von Form A</figcaption></figure>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Ein TOOLS-Registry</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Form A: In-App-Mount</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Form B: eigenständiges Binary</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Loopback-HTTP 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">stdio-Batch</span></div><figcaption>Beide MCP-Formen teilen eine Registry; Netzwerk-Lauschen bindet nur Loopback</figcaption></figure>
 <h3>Handschriftlich kopierten Werkzeugzahlen nicht vertrauen</h3>
-<p>Der aktuelle Build registriert <strong>55</strong> Domänen-MCP-Werkzeuge (10 dokumentierte Kernwerkzeuge + 45 Erweiterungswerkzeuge); für die exakte Live-Liste und künftige Ergänzungen lesen Sie stets die Konstanten in <code>crates/yeban-mcp/src/tools.rs</code> und das Enum in <code>schemas/mcp-tools.schema.json</code>.</p>
+<p>Der aktuelle Build registriert <strong>56</strong> Domänen-MCP-Werkzeuge (10 dokumentierte Kernwerkzeuge + 46 Erweiterungswerkzeuge); für die exakte Live-Liste und künftige Ergänzungen lesen Sie stets die Konstanten in <code>crates/yeban-mcp/src/tools.rs</code> und das Enum in <code>schemas/mcp-tools.schema.json</code>.</p>
 <p>Die SVS-Gesangswerkzeuge (<code>synthesize_singing</code> / <code>svs_job</code>) sind ein MCP-Client eines
 externen Lingren-SVS-Dienstes, kein vom Host injizierter Provider: der MCP-Server
 übermittelt eine Partitur und fragt den Auftrag per HTTP ab. Eine fehlgeschlagene
 Übermittlung meldet <code>IO_ERROR</code>, nicht den <code>providerUnavailable</code>-Vertrag; Erfolg wird nicht vorgetäuscht.</p>
 <p>Dieser Abschnitt behandelt nur die zwei Formen des Domänen-MCP (<code>yeban-mcp</code>); die UI-Steuerungsebene (<code>yeban-ui-mcp</code>) ist eine eigene Steuerungsebene zum Betrachten der Oberfläche und — nur im Testmodus — zum Bedienen derselben und liegt außerhalb dieses Abschnitts.</p>
 <p>Synchronisation und MIDI-Ausgang gehen nur über die GUI: Das MCP-<code>setTransportConfig</code> akzeptiert nur <code>kind</code> plus Metronom-Schalter, Vorzähl-Takte und Start-Quantisierung; es hat keine Clock-Felder (unbekannte Schlüssel werden abgelehnt), und MIDI-Ausgang und Clock-Host sind nicht auf der MCP-Oberfläche.</p>
+<p>Die MCP-Operation <code>setTransportConfig</code> verlangt alle drei Felder: <code>metronomeEnabled</code>, <code>countInBars</code> (0–255) und <code>launchQuantization</code>. Unterschiede zur GUI: <code>countInBars</code> akzeptiert 0–255, während die GUI nur 0/1/2 durchläuft, die Menübeschriftung zeigt für Werte über 2 weiterhin „2 Takte“, die Überlauf-Ebene den echten Wert; die Operation hat kein Lautstärke-Feld, und jeder Aufruf setzt die Metronom-Lautstärke auf 100 zurück und löscht Punch, Cycle und Playhead.</p>
 <h2>Zuordnung zu Hilfethemen</h2>
 <table><caption>Abschnitte dieses Kapitels <span class="math-inline">→</span> Hilfethemen</caption><thead><tr><th>Abschnitt</th><th>Hilfethema</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI: Hilfe / häufige Schalter</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI: Feature-Gates</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP: zwei Formen</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP: Werkzeugzahlen und Provider</td><td><code>entry-mcp-tools</code></td></tr></tbody></table>
 <p><strong>Was Sie danach können</strong> Den richtigen Einstieg für die Situation wählen, häufige CLI-Schalter und Feature-Gates kennen und erklären, dass beide MCP-Formen eine Registry teilen, während Netzwerk-Lauschen nur Loopback bindet.</p>

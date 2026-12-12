@@ -58,6 +58,13 @@ variável de ambiente <code>YEBAN_MCP_HTTP=1</code>. Com <code>--no-default-feat
 uma chave controlada produz um erro de uso nomeando o recurso (código de saída 2), nunca uma
 ignorância silenciosa. Exportações experimentais como <code>--export-als</code> e
 <code>--export-logic</code> estão desligadas por padrão e só compilam quando solicitadas. Há uma terceira porta independente: o plano de controle da UI usa <code>--enable-ui-mcp-http</code> (espaço de nomes <code>ui/*</code>, ponto de extremidade <code>/ui-mcp</code>), uma chave diferente do <code>--enable-mcp-http</code> do MCP de domínio (<code>yeban_*</code>, <code>/mcp</code>).</p>
+<p><strong>Perna de medição para desenvolvedores e leituras PDC</strong>: a perna de medição de ida e volta não
+faz parte da interface do produto; existe apenas como programa de exemplo —
+<code>cargo run -p yeban-engine --example measure_latency -- --loopback</code> (sete opções, seis códigos
+de saída, uma linha <code>BENCH</code> legível por máquina); suas ressalvas e linhas vermelhas estão no
+capítulo 11. A compensação de latência de plugins expõe quatro leituras via MCP
+stage 29: <code>pdc_alignment_frames</code>, <code>pdc_chain_compensation_max</code>,
+<code>pdc_compensated_nodes</code>, <code>pdc_edge_compensation_max</code>.</p>
 <h2>MCP</h2>
 <h3>Duas formas, um registro</h3>
 <p>O MCP tem duas formas que compartilham um único registro <code>TOOLS</code> e a mesma
@@ -68,13 +75,14 @@ vermelha de segurança. O <code>mcp-http</code> do próprio <code>yeban-mcp</cod
 <figure class="manual-fig"><img src="figures/ch10-mcp-modes.png" alt="Painel de status do MCP: conexão, modo, escuta e solicitações em andamento; aqui, para a montagem HTTP interna somente leitura da forma A" loading="lazy"><figcaption>Painel de status do MCP: conexão, modo, escuta e solicitações em andamento; aqui, para a montagem HTTP interna somente leitura da forma A</figcaption></figure>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Um registro TOOLS</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Forma A: montagem no aplicativo</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Forma B: binário autônomo</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">HTTP de loopback 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">lotes por stdio</span></div><figcaption>Ambas as formas do MCP compartilham um registro; a escuta de rede vincula somente o loopback</figcaption></figure>
 <h3>Não confie em contagens de ferramentas copiadas à mão</h3>
-<p>A compilação atual registra <strong>55</strong> ferramentas MCP de domínio (10 ferramentas principais documentadas + 45 ferramentas de extensão); para a lista exata ao vivo e adições futuras, consulte sempre as constantes em <code>crates/yeban-mcp/src/tools.rs</code> e o enum em <code>schemas/mcp-tools.schema.json</code>.</p>
+<p>A compilação atual registra <strong>56</strong> ferramentas MCP de domínio (10 ferramentas principais documentadas + 46 ferramentas de extensão); para a lista exata ao vivo e adições futuras, consulte sempre as constantes em <code>crates/yeban-mcp/src/tools.rs</code> e o enum em <code>schemas/mcp-tools.schema.json</code>.</p>
 <p>As ferramentas de canto SVS (<code>synthesize_singing</code> / <code>svs_job</code>) são um cliente MCP de um
 serviço Lingren SVS externo, não um provedor injetado pelo host: o servidor MCP envia
 uma partitura e consulta o trabalho por HTTP. Uma submissão com falha informa
 <code>IO_ERROR</code>, não o contrato <code>providerUnavailable</code>; sucesso nunca é fingido.</p>
 <p>Esta seção trata apenas das duas formas do MCP de domínio (<code>yeban-mcp</code>); o plano de controle da IU (<code>yeban-ui-mcp</code>) é outro plano de controle, para ver a interface e, somente em modo de teste, operá-la, e está fora do escopo desta seção.</p>
 <p>Sincronização e saída MIDI só podem ser operadas na GUI: o <code>setTransportConfig</code> do MCP aceita apenas <code>kind</code> mais o interruptor do metrônomo, compassos de contagem regressiva e quantização de lançamento; não tem campos de relógio (chaves desconhecidas são rejeitadas), e a saída MIDI e o host de relógio não estão na superfície MCP.</p>
+<p>A operação MCP <code>setTransportConfig</code> exige os três campos: <code>metronomeEnabled</code>, <code>countInBars</code> (0–255) e <code>launchQuantization</code>. Diferenças para a GUI: <code>countInBars</code> aceita 0–255 enquanto a GUI só alterna 0/1/2, o rótulo do menu continua “2 compassos” para valores acima de 2 enquanto a camada de transbordamento mostra o valor real; a operação não tem campo de volume e cada chamada redefine o volume do metrônomo para 100 e limpa punch, cycle e playhead.</p>
 <h2>Mapeamento de tópicos de ajuda</h2>
 <table><caption>Seções deste capítulo <span class="math-inline">→</span> tópicos de ajuda</caption><thead><tr><th>Seção</th><th>Tópico de ajuda</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI: ajuda / chaves comuns</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI: recursos condicionais</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP: duas formas</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP: contagens de ferramentas e provedores</td><td><code>entry-mcp-tools</code></td></tr></tbody></table>
 <p><strong>O que você será capaz de fazer</strong> Escolher o ponto de entrada certo para a situação, conhecer as chaves comuns da CLI e os recursos condicionais, e explicar que ambas as formas do MCP compartilham um registro, enquanto a escuta de rede vincula somente o loopback.</p>

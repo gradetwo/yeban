@@ -60,6 +60,13 @@ MCP-связанная возможность <code>in-process-mcp</code> вкл
 с именем возможности (код выхода 2), а не молчаливое игнорирование.
 Экспериментальные экспорты, такие как <code>--export-als</code> и
 <code>--export-logic</code>, по умолчанию выключены и компилируются только по запросу. Есть и третьи, отдельные ворота: плоскость управления UI использует <code>--enable-ui-mcp-http</code> (пространство имён <code>ui/*</code>, конечная точка <code>/ui-mcp</code>) — это отдельный ключ, а не тот же <code>--enable-mcp-http</code> доменного MCP (<code>yeban_*</code>, <code>/mcp</code>).</p>
+<p><strong>Разработческая измерительная ветка и показатели PDC</strong>: ветка измерения кругового обхода не
+входит в интерфейс продукта, она существует только как пример программы —
+<code>cargo run -p yeban-engine --example measure_latency -- --loopback</code> (семь ключей, шесть кодов
+выхода, одна машиночитаемая строка <code>BENCH</code>); оговорки и красные линии — в
+главе 11. Компенсация задержки плагинов отдаёт четыре показателя через MCP
+stage 29: <code>pdc_alignment_frames</code>, <code>pdc_chain_compensation_max</code>,
+<code>pdc_compensated_nodes</code>, <code>pdc_edge_compensation_max</code>.</p>
 <h2>MCP</h2>
 <h3>Две формы, один реестр</h3>
 <p>MCP имеет две формы, разделяющие один реестр <code>TOOLS</code> и одну и ту же
@@ -70,12 +77,13 @@ MCP-связанная возможность <code>in-process-mcp</code> вкл
 <figure class="manual-fig"><img src="figures/ch10-mcp-modes.png" alt="Панель состояния MCP: подключение, режим, прослушивание и текущие запросы; здесь — внутрипроцессный HTTP-монтаж формы A только для чтения" loading="lazy"><figcaption>Панель состояния MCP: подключение, режим, прослушивание и текущие запросы; здесь — внутрипроцессный HTTP-монтаж формы A только для чтения</figcaption></figure>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">Один реестр TOOLS</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Форма A: монтаж в приложении</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Форма B: отдельный бинарник</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">Петлевой HTTP 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">пакетная обработка stdio</span></div><figcaption>Обе формы MCP разделяют один реестр; сетевое прослушивание привязано только к петлевому адресу</figcaption></figure>
 <h3>Не доверяйте переписанным вручную числам инструментов</h3>
-<p>Текущая сборка регистрирует <strong>55</strong> доменных инструментов MCP (10 документированных базовых инструментов + 45 инструментов расширения); для точного актуального списка и будущих добавлений всегда сверяйтесь с константами в <code>crates/yeban-mcp/src/tools.rs</code> и перечислением в <code>schemas/mcp-tools.schema.json</code>.</p>
+<p>Текущая сборка регистрирует <strong>56</strong> доменных инструментов MCP (10 документированных базовых инструментов + 46 инструментов расширения); для точного актуального списка и будущих добавлений всегда сверяйтесь с константами в <code>crates/yeban-mcp/src/tools.rs</code> и перечислением в <code>schemas/mcp-tools.schema.json</code>.</p>
 <p>Инструменты пения SVS (<code>synthesize_singing</code> / <code>svs_job</code>) — это MCP-клиент внешней
 службы Lingren SVS, а не провайдер, внедряемый хостом: MCP-сервер отправляет
 партитуру и опрашивает задание через HTTP. При неудачной отправке сообщается <code>IO_ERROR</code>, а не контракт <code>providerUnavailable</code>; успех не имитируется.</p>
 <p>В этом разделе рассматриваются только две формы доменного MCP (<code>yeban-mcp</code>); плоскость управления интерфейсом (<code>yeban-ui-mcp</code>) — отдельная плоскость управления, отвечающая за просмотр интерфейса и, только в тестовом режиме, за управление им, и в этот раздел не входит.</p>
 <p>Синхронизация и MIDI-выход настраиваются только в GUI: MCP-<code>setTransportConfig</code> принимает только <code>kind</code>, переключатель метронома, такты обратного отсчёта и квантование запуска; полей часов у него нет (неизвестные ключи отклоняются), а MIDI-выход и хост часов отсутствуют на поверхности MCP.</p>
+<p>Операция MCP <code>setTransportConfig</code> требует все три поля: <code>metronomeEnabled</code>, <code>countInBars</code> (0–255) и <code>launchQuantization</code>. Отличия от GUI: <code>countInBars</code> принимает 0–255, тогда как GUI циклически переключает только 0/1/2, подпись меню для значений больше 2 по-прежнему гласит «2 такта», а слой переполнения показывает реальное значение; у операции нет поля громкости, и каждый вызов сбрасывает громкость метронома к 100 и очищает punch, cycle и playhead.</p>
 <h2>Связь с темами справки</h2>
 <table><caption>Разделы этой главы <span class="math-inline">→</span> темы справки (вне приложения)</caption><thead><tr><th>Раздел</th><th>Тема справки</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI: справка / обычные ключи</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI: функциональные ограничения</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP: две формы</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP: числа инструментов и провайдеры</td><td><code>entry-mcp-tools</code></td></tr></tbody></table>
 <p><strong>Чему вы научитесь</strong> Выбирать подходящую точку входа для ситуации, знать обычные ключи CLI и ограничения сборки, а также объяснять, что обе формы MCP разделяют один реестр, а сетевое прослушивание привязано только к петлевому адресу.</p>

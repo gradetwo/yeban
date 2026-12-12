@@ -111,6 +111,7 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제 4 장), 오디오 트
 병합되지 않으며, &quot;대략 병합&quot;으로 조용히 낮추지도 않는다.</p>
 <p>여러 클립을 선택하면 복사, 잘라내기, 삭제가 그룹 전체에 적용된다. 그룹의 일부만
 선택한 경우 작업은 선택 범위를 따르며, 선택되지 않은 클립은 건드리지 않는다.</p>
+<p>탄성 스트레치/피치 시프트는 인스펙터 「탄성 · 스트레치 5% / 피치 10 센트」 카드에 있다: stretch_ratio 0.25–4.0, pitch_shift_cents <span class="math-inline">±</span>1200, 5%/10센트 단계와 GUI 단계 양자화 반올림; 풀 항목 단위 공유로 같은 클립의 모든 배치가 함께 바뀌며, 배치 길이만 바꾸는 가장자리 드래그와 다르다; 항등값은 저장되지 않고 reverse와 고정 순서로 겹친다. OTCP 매개변수와 제약: keyRoot 0–11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN_OPENTUNE_BIN,  /.local/bin/OpenTune), 모노 전용, OpenTune 미설정 시 오류, 이중 보정 거부, 동시성 상한 4, 비동기 폴링 제안 전달, 실패는 저장되지 않음(입구와 스냅 규칙은 4장). MCP에는 setClipAudioTransform 쓰기 면이 없고 영수증 읽기만 가능, GUI는 쓰기 가능; MIDI transposeClip은 반음, 오디오 피치는 센트. 샘플 일괄 –edit-samples와 수정 스위치는 기본주파수 50–1000 Hz, <span class="math-inline">±</span>0.5센트 데드존, <span class="math-inline">±</span>1200 상한, 길이 불변, 보고/건너뜀. signalsmith 프리셋은 고정 시드, 포먼트 보존 없음, formant_factor는 1.0만 허용. 실시간 Auto-Tune과 음표 드래그 튜닝은 없으며(noteOps는 MCP 통과만), 보정은 오프라인 비동기 전체 클립 snap이다.</p>
 <h2>클립 파라미터와 클립 실행 매트릭스</h2>
 <p>클립을 선택하면 인스펙터/클립 파라미터 영역에 클립의 정체성(이름, 소속 트랙)과
 편집 가능한 파라미터가 표시된다. Tab을 누르면 <strong>클립 실행 매트릭스</strong>

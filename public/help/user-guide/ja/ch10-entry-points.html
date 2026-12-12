@@ -56,6 +56,13 @@
 スイッチを呼び出すと黙って無視されるのではなく、該当 feature 名を挙げた使用法エラー（終了コード 2）が返る。
 <code>--export-als</code> や <code>--export-logic</code> などの実験的な書き出しはデフォルトで無効であり、
 明示的に指定したときのみコンパイルされる。 さらに独立した第 3 のゲートがある。UI 制御面は <code>--enable-ui-mcp-http</code>（<code>ui/*</code> 名前空間、<code>/ui-mcp</code> エンドポイント）を使い、ドメイン MCP の <code>--enable-mcp-http</code>（<code>yeban_*</code>、<code>/mcp</code>）とは別のスイッチである。</p>
+<p><strong>開発者向け測定レッグと PDC の読み</strong>：往復レイテンシーの測定レッグは製品 UI には入らず、
+サンプルプログラムとしてのみ存在します —
+<code>cargo run -p yeban-engine --example measure_latency -- --loopback</code>（スイッチ七つ、終了コード
+六種、機械可読な <code>BENCH</code> 一行）。但し書きとレッドラインは第 11 章に
+あります。プラグイン遅延補償は MCP stage 29 経由で四つの読みを出します：
+<code>pdc_alignment_frames</code>、<code>pdc_chain_compensation_max</code>、
+<code>pdc_compensated_nodes</code>、<code>pdc_edge_compensation_max</code>。</p>
 <h2>MCP</h2>
 <h3>2つの形態、1つのレジストリ</h3>
 <p>MCP には2つの形態があり、単一の <code>TOOLS</code> レジストリと同一のドメイン実装を共有している。</p>
@@ -65,13 +72,14 @@
 <figure class="manual-fig"><img src="figures/ch10-mcp-modes.png" alt="MCP ステータスパネル：接続・モード・リスン・実行中リクエストの4項目。ここでは形態 A のプロセス内読み取り専用 HTTP マウントを表示" loading="lazy"><figcaption>MCP ステータスパネル：接続・モード・リスン・実行中リクエストの4項目。ここでは形態 A のプロセス内読み取り専用 HTTP マウントを表示</figcaption></figure>
 <figure class="manual-diagram"><div class="diagram-flow"><span class="diagram-node">単一の TOOLS レジストリ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形態 A：アプリ内マウント</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">形態 B：スタンドアロンバイナリ</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">ループバック HTTP 127.0.0.1</span><span class="diagram-arrow" aria-hidden="true">→</span><span class="diagram-node">stdio バッチ</span></div><figcaption>MCP の両形態は1つのレジストリを共有し、ネットワーク待受はループバックのみにバインドする</figcaption></figure>
 <h3>手書き転記されたツール数を信用しない</h3>
-<p>現行ビルドでは <strong>55</strong> 個のドメイン MCP ツール（ドキュメント化されたコアツール 10 個＋拡張ツール 45 個）が登録されている。正確なライブ一覧および今後の追加分については、常に <code>crates/yeban-mcp/src/tools.rs</code> の定数と <code>schemas/mcp-tools.schema.json</code> の enum を参照すること。</p>
+<p>現行ビルドでは <strong>56</strong> 個のドメイン MCP ツール（ドキュメント化されたコアツール 10 個＋拡張ツール 46 個）が登録されている。正確なライブ一覧および今後の追加分については、常に <code>crates/yeban-mcp/src/tools.rs</code> の定数と <code>schemas/mcp-tools.schema.json</code> の enum を参照すること。</p>
 <p>SVS 歌声ツール（<code>synthesize_singing</code> / <code>svs_job</code>）は外部の Lingren SVS サービスに対する
 MCP クライアントであり、ホストが注入するプロバイダーではない。MCP サーバーが楽譜を
 送信し HTTP でジョブを問い合わせる。送信失敗は <code>providerUnavailable</code> ではなく
 <code>IO_ERROR</code> を報告し、成功を装うことはない。</p>
 <p>本節では領域 MCP（<code>yeban-mcp</code>）の2形態のみを扱う。UI 制御面（<code>yeban-ui-mcp</code>）は別の制御面であり、画面の閲覧とテストモード限定での画面操作を担うため、本節の範囲外である。</p>
 <p>同期と MIDI 出力は GUI でのみ操作できます。MCP の <code>setTransportConfig</code> は <code>kind</code> とメトロノームのスイッチ、カウントイン小節数、ローンチクオンタイズだけを受け付け、クロック用フィールドはありません（表外のキーは拒否されます）。MIDI 出力とクロックホストも MCP 面にはありません。</p>
+<p>MCP の <code>setTransportConfig</code> は 3 フィールドすべてが必須です：<code>metronomeEnabled</code>、<code>countInBars</code>（0–255）、<code>launchQuantization</code>。GUI との違い：<code>countInBars</code> は 0–255 を受け付けますが GUI は 0/1/2 の循環のみで、2 より大きい値でもメニュー表示は「2 小節」のまま、オーバーフロー層に実際の値が出ます。この操作には音量フィールドがなく、呼び出すたびにメトロノーム音量は 100 に戻り、punch、cycle、playhead が消去されます。</p>
 <h2>ヘルプトピック対応表</h2>
 <table><caption>本章の節 <span class="math-inline">→</span> ヘルプテーマ（アプリ外）</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI：ヘルプ／よく使うスイッチ</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI：フィーチャーゲート</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP：2つの形態</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP：ツール数とプロバイダー</td><td><code>entry-mcp-tools</code></td></tr></tbody></table>
 <p><strong>本章でできるようになること</strong> 状況に応じて適切な入口を選び、主要な CLI スイッチとフィーチャーゲートを把握し、MCP の両形態が1つのレジストリを共有しつつネットワーク待受はループバックのみに限定されることを説明できる。</p>

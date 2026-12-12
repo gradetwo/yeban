@@ -96,12 +96,13 @@
 <p>当前版本以音高车道的键标签提供音高参照；独立的音阶/和弦生成工具是否提供，
 以你所用版本的实际界面为准，未出现的入口不要当作已提供。「编辑 <span class="math-inline">→</span> 鼓机生成
 (Drums)...」则确实存在，可按风格、复杂度、种子生成鼓片段。</p>
+<p>音阶吸附只经音高校正（OTCP）提供：界面有校正对话框，MCP 有 <code>yeban_correct_pitch</code>、<code>yeban_correct_pitch_job</code>、<code>yeban_correct_pitch_notes</code> 三工具。口径：<code>keyRoot</code> 0–11、<code>scale</code> 八名（<code>major</code>/<code>minor</code>/<code>chromatic</code>/<code>harmonicMinor</code>/<code>dorian</code>/<code>mixolydian</code>/<code>pentatonicMajor</code>/<code>pentatonicMinor</code>）、<code>mode</code> 仅 <code>snapNotes</code> 可执行（<code>regenerate</code>/<code>notesOnly</code> 拒绝）、<code>tuningHz</code> 缺省 440、仅单声道，先提案后交付两段式；参数与约束全表见音频编辑登记。走带栏工程调式按钮点击循环 31 格（含无调号），标签恒为「根音 大调/小调」，无调号显示「—」；教会调式文本写入落盘折叠为父大调调号加 <code>is_minor</code>，调式身份不保存。调号只作显示与全曲总览回显，不驱动卷帘吸附、高亮或移调。生成面 <code>yeban_propose_section</code> 的 <code>scale</code> 收 16 个调式名与「C minor」写法并归一，别名如 <code>ionian</code>=<code>major</code>、<code>aeolian</code>=<code>natural_minor</code>，概念对照乐理册第 4 章。和弦轨是固定五块演示条 Cm9/AbMaj7/Fm11/G7#9/Cm11，试听力度固定 96，走选中轨或首轨、无音轨先建轨，与工程调号无关；显隐不持久化，重开回折叠；状态栏和弦格恒 (none)，无实时识别。卷帘没有调内高亮、折叠到调内或画音吸附到音阶，网格吸附与音阶吸附是两回事。三套词表：OTCP 八名、生成面 16 名、工程调号仅大/小调，同一 dorian 在三面写法即 <code>dorian</code>、<code>dorian</code> 与父大调调号。</p>
 <h3>鼓机快速上手与排障</h3>
 <p>「编辑 <span class="math-inline">→</span> 鼓机生成 (Drums)...」打开鼓机对话框。面板上的目标轨说明会写明
 落点：GUI 与 TUI 一律新建一条鼓轨并在新轨上装默认鼓组（保留工程 BPM），不复用当前 MIDI 或旋律轨；只有 MCP 显式给 trackId 时才落既有 MIDI 轨，不会把鼓片段
 硬塞进音频轨或主总线。</p>
-<p>五个输入与一个开关：风格（选一）、复杂度（0–100）、强度（0–100）、
-摇摆（500–700‰）、小节数（1–16）、基础种子（缺省取工程种子），以及
+<p>五个数字输入、一个风格选择与一个开关：风格（选一）、复杂度（0–100）、强度（0–100）、
+摇摆（界面 500–700‰，生成核心/MCP 500–1000‰）、小节数（1–16）、基础种子（缺省取工程种子），以及
 末小节填充。选中风格会把该风格的摇摆定值填进摇摆框。同一种子与同一组
 参数生成两次，片段逐字节一致。</p>
 <p>生成会作为一个可撤销编辑提交。目标轨已有音源（采样器或设备链）时，不会

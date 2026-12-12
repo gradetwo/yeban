@@ -100,6 +100,7 @@
 合并不执行，不会悄悄降级成&quot;近似合并&quot;。</p>
 <p>多选时（按住选择多个片段），复制、剪切、删除等编辑作用于整组；如果一组片段
 只被部分选中，操作范围以选区为准，不会波及未选中的片段。</p>
+<p>弹性拉伸/变调在检查器「弹性 · 拉伸 5% / 音高 10 音分」卡：stretch_ratio 0.25–4.0, pitch_shift_cents <span class="math-inline">±</span>1200，步进 5%/10 音分且 GUI 步进量化取整；池条目级共享，同片段多摆放同变，不同于边缘拖动只改摆放时值；恒等值不落盘，与 reverse 叠加按既定顺序。OTCP 音高校正参数与约束：keyRoot 0–11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN_OPENTUNE_BIN,  /.local/bin/OpenTune)、仅单声道、未配置 OpenTune 报错、双重校正拒绝、并发上限 4、异步轮询提案交付、失败不落盘（入口与吸附口径见第 4 章）。MCP 无 setClipAudioTransform 写面、只能读回执，GUI 可写；MIDI transposeClip 以半音、音频变调以音分。采样批处理 –edit-samples 及修饰开关测基频 50–1000 Hz、<span class="math-inline">±</span>0.5 音分死区、<span class="math-inline">±</span>1200 上限、时长不变并报告/跳过。signalsmith 预设固定种子、无共振峰保持选项、formant_factor 只接受 1.0。无实时 Auto-Tune、无逐音符拖拽修音（noteOps 仅 MCP 透传），校正为离线异步整片段 snap。</p>
 <h2>片段参数与 Clip 激发矩阵</h2>
 <p>选中片段后，检查器与片段参数区显示它的身份（名称、所属轨道）与可编辑参数。
 按 Tab 打开 <strong>Clip 激发矩阵</strong>（Session 视图），界面变成按格子排列的片段：

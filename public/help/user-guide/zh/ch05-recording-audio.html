@@ -88,6 +88,7 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 <p>预备拍有三档，按 0 → 1 → 2 → 0 循环，其中 0 就是关。缺省是 0：工程里的 <code>count_in_bars</code> 缺省 0，改了就随工程一起保存。界面入口在走带栏的「…」溢出菜单里，那一行按界面语言显示预备拍状态——关着时写「预备 关」，否则写小节数；点一次进一档，2 之后回到关。也可以按 <code>Cmd/Ctrl+Alt+D</code>，键位表见第九章。它只在起录时生效：录音键读这个字段算前导长度，普通播放不读它。</p>
 <p>没有独立的录音预卷选项：起录前导只有预备拍与 punch 区间两样，不必去找第三个开关。数拍期间走带栏会显示「预备拍剩余 N 秒」，随时间递减。</p>
 <p>咔哒声本身是固定的：1000 Hz 正弦、长 4 ms，没有音色或音色库选项，换不了声音。重音也固定：只有小节第一拍是强拍，强拍振幅约为弱拍的 2 倍；没有重音模式选项（无 3+3+2、无 6/8 二级重音、无细分点击）。预备拍在 4/4 下 1 小节响 4 声、2 小节响 8 声（每拍一声，4–8 声）。预备拍首声的强弱按绝对 tick 判小节头：起录点不在小节线上时，垫拍第一声是弱拍。垫拍期间走带栏显示「预备拍剩余 N 秒」倒计时读数。</p>
+<p>缺省档位：新建工程节拍器缺省关、预备拍缺省 0 小节（演示工程预置 2 小节）；音量缺省 100。其他入口：TUI 用 <code>:metronome [on|off|toggle]</code> 与 <code>:count-in [0|1|2]</code> 直接设值，命令动作 <code>transport-metronome</code> 与 <code>transport-count-in</code> 同样可达。没有逐拍视觉闪烁或拍指示灯：只有开关的开态高亮与预备拍剩余秒数标签。</p>
 <h3>段落带怎么读</h3>
 <p>编曲区顶部、标尺上方有一条段落带（高 18 像素）：它只画曲式段落，不画音频。工程里
 登记了段落时，每段按自己的小节范围占据一段色块，色标取自工程里该段落的颜色，
@@ -112,7 +113,8 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 <h3>硬件 MIDI 输出与时钟主机</h3>
 <p>界面入口：「设置 <span class="math-inline">→</span> MIDI 输出...」打开「MIDI 输出设置」对话框，可刷新端口列表、选择一个物理 MIDI 输出端口并查看状态行，选「停用 MIDI 输出」断开。默认构建包含 <code>midi-output</code> 特性。</p>
 <p>选定端口后，夜半就是 24 PPQN 的 MIDI Clock 主机：独立线程以 1 毫秒粒度运行；开始播放时发送 Start（0xFA），随后按工程 tempo map 的首个 BPM 值发送 Timing Clock 脉冲（0xF8，每拍 24 个），停止播放时发送 Stop（0xFC）。BPM 取 tempo map 首值，曲中速度变化时时钟输出不跟随；该值非有限或低于 20 时回落为 120。注意主机只有 0xFA 重启口径：Continue（0xFB）未接线，所以每次开始播放，外部设备收到的都是「从头开始」，不会从当前位置继续。</p>
-<p>反过来，外部 MIDI Clock 只会改写界面上的 BPM 显示值，不会改工程 tempo map，播放速度不跟随外部 BPM；且有生效条件：只有当前选中轨<em>不是</em> MIDI 轨时才跑时钟换算；选中 MIDI 轨后事件进引擎，界面 BPM 显示不再被外部时钟改写。换算边界：脉冲间隔只接受 4000–500000 微秒，估算 BPM 按旧值 0.85、新值 0.15 平滑，且只在大于 20 时生效，最后取整落到整数 BPM 显示（外部 120.4 会显示为 120）。从机不跟走带：外部 Start/Continue/Stop 不会启动或停止夜半的走带，换算结果只落界面 BPM 显示，走带投影刷新时还会以工程速度覆写该显示。此功能没有单独开关、没有状态提示：不想让外部时钟改写界面 BPM 显示，只能停用整个 MIDI 输入。</p>
+<p>反过来，外部 MIDI Clock 只会改写界面上的 BPM 显示值，不会改工程 tempo map，播放速度不跟随外部 BPM；且有生效条件：只有当前选中轨<em>不是</em> MIDI 轨时才跑时钟换算；选中 MIDI 轨后事件进引擎，界面 BPM 显示不再被外部时钟改写。换算边界：脉冲间隔只接受 4000–500000 微秒，估算 BPM 按旧值 0.85、新值 0.15 平滑，且只在大于 20 时生效，最后取整落到整数 BPM 显示（外部 120.4 会显示为 120）。从机不跟走带：外部 Start/Continue/Stop 不会启动或停止夜半的走带，换算结果只落界面 BPM 显示，走带投影刷新时还会以工程速度覆写该显示。此功能没有单独开关、没有状态提示：不想让外部时钟改写界面 BPM 显示，只能停用整个 MIDI 输入。
+MIDI 学习（把 CC 绑定到选中轨的音量或声相）的映射管理只有本节所述的 GUI 设置对话框一个入口，MCP、CLI 与快捷键均无此入口；映射曲线与驱动口径见第 11 章「MIDI 输入的边界」。</p>
 <h3>命令行 MIDI 采集：开关、时长与落点</h3>
 <p>命令行入口由五个开关组成，缺省值与拒绝口径都固定：</p>
 <ul><li><code>--midi-in &lt;port&gt;</code>：端口写成全十进制序号，或端口名子串（大小写敏感）；子串命中多于一个时报错并列出候选，不猜。需要 <code>midi-input</code> 特性。</li><li><code>--midi-in-seconds &lt;n&gt;</code>：采集时长，缺省 3 秒、上限 600 秒；到点必然退出。报告行给两个累计条数：<code>unsupported=</code>（收到的消息里不承载的条数）与 <code>dropped-events=</code>（环满被丢弃的事件条数），所以「采 3 秒少听到几条」会明说丢了几条，不悄悄少几条。</li><li><code>--midi-in-write-notes</code>：把这一批音符写进工程。每个音符一次 <code>Op::AddNote</code>，来源标记 <code>OpOrigin::MidiInput</code>，整批一次提交（可撤销、进提交史）；同一命令里的导出与 <code>--save-as</code> 能看到这批音符。</li><li><code>--midi-in-render &lt;path&gt;</code>：把同一批事件推进 <code>EngineEvent</code> 环并离线渲染成 24 位 WAV。它走与设备回调同一个 <code>process_quantum</code>，所以产物是「事件真的作用到合成器」的声音；报告行 <code>poly-notes-triggered=</code> 是事件到达器件的见证。这一路不需要先写工程；帧数、采样率、声道取 <code>--export-wav</code> 的缺省（8 秒、48 kHz、立体声），与 <code>--export-wav</code> 共用同一套量化实现，产物可比。</li><li><code>--midi-in-track</code>（值为序号或名字子串）：音符写进哪条、事件发往哪条。选择规则与端口同一套：全十进制按序号（从 0 起），否则按名字子串（大小写敏感）；命中 0 个列出可用音轨，命中多于一个列出候选而不猜。<strong>两路缺省不同</strong>：写谱面缺省 = 第一条带 MIDI 片段的非主总线轨，没有则响亮拒绝；仅渲染缺省 = 第一条非 master 音轨，不要求 MIDI 片段。</li></ul>
@@ -159,6 +161,10 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 <table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用内章节或应用外主题）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>开始录音 / 输入监测</td><td><code>record-panel-input</code></td></tr><tr><td>录音落地</td><td><code>record-landing</code></td></tr><tr><td>导入与摆放</td><td><code>audio-import-place</code></td></tr><tr><td>裁剪与淡化</td><td><code>audio-trim-fade</code></td></tr><tr><td>不要被「完成」提示误导</td><td><code>audio-receipt-honesty</code></td></tr><tr><td>硬件 MIDI 输出与时钟主机</td><td><code>midi-clock-host</code></td></tr><tr><td>素材池与音频资产管理</td><td><code>audio-asset-pool</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 完成一次录音并让片段落到目标轨上，导入音频、裁掉首尾、加淡入淡出，并通过回执核对导出结果。</p>
 <aside class="note"><p>新建一条音频轨，把播放头放到 001.01.000；先在「设置 <span class="math-inline">→</span> 音频...」确认输入设备与输入电平，给该轨点「录音准备 (Arm)」按钮（armed 时按钮显示 R；R 是录音键，不是 Arm 的快捷键），再按走带栏录音键录两小节、再按一次停录，确认片段出现在时间轴上；裁掉开头空白，给结尾加淡出；再用「导入音频文件...」导入一个素材并用「将最新导入音频摆放到当前音频轨」放到第二条轨；最后导出分轨，对照回执里的片段计数。</p></aside>
+<p><strong>输入延迟补偿与起录提示</strong>：设置里手填的输入延迟只接受 <span class="math-inline">0… 5000</span> ms 的有限值，
+空串 = 未测量（与字段说明同句：录音时响亮提示未补偿）；<span class="math-inline">0</span> ms（已校准为零）本次落点不偏移；
+大于 <span class="math-inline">0</span> 时落点前移，前移量夹到不越过 0，换算不出 tick 则本次不录。起录时三条提示与测量腿的
+限定口径集中在第 11 章的「往返延迟」节。</p>
 <h2>延伸阅读</h2>
 <ul><li><a href="https://manual.audacityteam.org/">https://manual.audacityteam.org/</a>——Audacity 手册：录音、裁剪、淡入淡出与音频格式的入门说明，补足音频编辑的基础操作。</li></ul>
 <nav class="manual-pager"><a href="ch04-piano-roll.html">← 钢琴卷帘</a><a href="ch06-automation-modulation.html">自动化与调制 →</a></nav>
