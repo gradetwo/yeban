@@ -14,7 +14,7 @@ SFZ é um arquivo de definição de texto. Não contém PCM e não empacota uma 
 no projeto; lista regiões e caminhos de samples. O Yeban analisa o SFZ, achata a tabela de regiões em um
 instrumento tocável e escolhe regiões por nota e velocidade. O projeto armazena apenas o caminho do SFZ
 vinculado a uma faixa, então o arquivo do projeto permanece pequeno, mas trocar de máquina, apagar uma
-biblioteca ou realocar samples pode quebrar esse caminho.
+biblioteca ou realocar samples pode quebrar esse caminho. Ao abrir um projeto com samples ausentes, aparece o painel de resgate de sons ausentes (veja o guia do usuário, capítulo 11, seção «Painel de resgate de sons ausentes»).
 
 Apenas uma fonte principal soa em uma faixa: a ordem de despacho é \textbf{drum machine > SFZ > polysynth}.
 Se uma faixa carrega drum machine, SFZ e sintetizador ao mesmo tempo, a drum machine vence e os outros dois

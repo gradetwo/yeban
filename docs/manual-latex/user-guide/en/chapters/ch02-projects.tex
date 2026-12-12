@@ -151,7 +151,7 @@ container holds tracks, clips, notes, device chains, and the materials the proje
 uses (kept in the asset pool\index{asset pool}, addressed by content hash).
 
 The asset pool means "the project brings its own materials": copy a project to
-another machine and the audio and SFZ samples it uses travel with the container.
+another machine and the audio it uses travels with the container; SFZ samples do not travel with it — the project stores only the SFZ path.
 Stem export and Save As Template both take the pool from the same source, matching
 the CLI and MCP behaviour (see Chapter~\ref{ch:export-sharing}).
 

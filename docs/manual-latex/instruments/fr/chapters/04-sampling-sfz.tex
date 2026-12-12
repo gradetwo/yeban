@@ -7,7 +7,7 @@ Un synthé calcule le son; un instrument échantillonné joue des enregistrement
 
 \section{Qu'est-ce que SFZ, et ce qu'il n'est pas}
 
-SFZ est un fichier de définition de texte. Il ne contient pas de PCM, et il ne contient pas une bibliothèque d'échantillons entière dans le projet; il énumère les régions et les chemins d'échantillonnage. Yeban analyse la SFZ, aplatit la table régionale en un instrument jouable, et choisit les régions par note et vitesse. Le projet ne stocke que le chemin de la SFZ lié à une piste, de sorte que le fichier du projet reste petit, mais les machines en mouvement, la suppression d'une bibliothèque ou le déplacement d'échantillons peuvent briser ce chemin.
+SFZ est un fichier de définition de texte. Il ne contient pas de PCM, et il ne contient pas une bibliothèque d'échantillons entière dans le projet; il énumère les régions et les chemins d'échantillonnage. Yeban analyse la SFZ, aplatit la table régionale en un instrument jouable, et choisit les régions par note et vitesse. Le projet ne stocke que le chemin de la SFZ lié à une piste, de sorte que le fichier du projet reste petit, mais les machines en mouvement, la suppression d'une bibliothèque ou le déplacement d'échantillons peuvent briser ce chemin. À l'ouverture d'un projet dont des échantillons manquent, le panneau de secours des sons manquants apparaît (voir le guide de l'utilisateur, chapitre 11, section « Panneau de secours des sons manquants »).
 
 Une seule source principale sonne sur une piste : l'ordre d'expédition est \textbf{drum machine > SFZ > poly synth}. Si une piste transporte une boîte à rythmes, une SFZ et un synthé à la fois, la boîte à rythmes gagne et les deux autres sont ignorés. C'est la règle établie "une source principale par piste", pas un bug.
 

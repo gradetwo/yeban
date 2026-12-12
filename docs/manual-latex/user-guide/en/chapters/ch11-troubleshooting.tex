@@ -270,6 +270,10 @@ fields in \texttt{git.txt} say the literal \texttt{unavailable}. Project files a
 \texttt{project/project.json}. Artwork audio is never included. Paths under \texttt{\$HOME}
 (and \texttt{\$USERPROFILE} on Windows) are replaced by the literal before writing.
 
+\section{Missing-Sounds Rescue Panel}
+
+When a project is opened and an SFZ or sample file referenced by a sampler track cannot be found, the application automatically opens the Missing-Sounds Rescue Panel (unless this project has been marked “Ignore, don't remind again”). The panel lists, track by track, the names of the missing samples and a distinguishable reason for each (file not found, unsupported format, path escaped outside the sample-library sandbox, file present but unreadable); if missing samples are only discovered after a sound has been loaded onto a track, the affected regions are muted region by region and counted in \texttt{silentRegionCount}, while the other regions keep sounding. The panel offers eight actions: “Not now, close” and “Not now” both only close the panel and record nothing; “Ignore, don't remind again” adds this project to the do-not-remind list, so the panel will no longer open automatically for it (for an unsaved project this lasts only for the current session); “Swap to / Download a similar sound” swaps the track's sampler for the suggested similar sound (swapping directly if it is installed, downloading it first if it is not); “Download the original sound” opens the original sound's pack in the Sound Library Manager, or reports that the original sound is not in the catalog; “Choose a local SFZ” picks a local SFZ file for the track; “Retry” lightly rescans the track along its current path; “Copy Reasons” copies the track's full missing-sample reasons to the clipboard; “Go to Sound Library Manager” opens the Sound Library Manager. If unresolved missing rows remain after a sound-library scan, the panel opens again.
+
 \section{Performance and Memory Thresholds}
 
 \subsection{Know the threshold}

@@ -7,7 +7,7 @@ A synth computes sound; a sampled instrument plays recordings. Yeban's sampling 
 
 \section{What SFZ is, and what it is not}
 
-SFZ is a text definition file. It does not contain PCM, and it does not pack a whole sample library into the project; it lists regions and sample paths. Yeban parses the SFZ, flattens the region table into a playable instrument, and chooses regions by note and velocity. The project stores only the path of the SFZ bound to a track, so the project file stays small, but moving machines, deleting a library, or relocating samples can break that path.
+SFZ is a text definition file. It does not contain PCM, and it does not pack a whole sample library into the project; it lists regions and sample paths. Yeban parses the SFZ, flattens the region table into a playable instrument, and chooses regions by note and velocity. The project stores only the path of the SFZ bound to a track, so the project file stays small, but moving machines, deleting a library, or relocating samples can break that path. When a project is opened with missing samples, the Missing-Sounds Rescue Panel appears (see the user guide, chapter 11, section “Missing-Sounds Rescue Panel”).
 
 Only one main source sounds on a track: the dispatch order is \textbf{drum machine > SFZ > poly synth}. If a track carries a drum machine, an SFZ, and a synth at once, the drum machine wins and the other two are ignored. That is the established "one main source per track" rule, not a bug.
 

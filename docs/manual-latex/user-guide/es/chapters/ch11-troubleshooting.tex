@@ -279,6 +279,10 @@ de trabajo nunca se incluye: el paquete no contiene ningún archivo de audio, so
 información de diagnóstico. Además, las rutas \texttt{\$HOME} se sustituyen antes de escribir
 por el literal \texttt{\$HOME}.
 
+\section{Panel de rescate de sonidos faltantes}
+
+Al abrir un proyecto cuyas pistas de sampler hacen referencia a archivos SFZ o de muestras que no se encuentran, la aplicación abre automáticamente el panel de rescate de sonidos faltantes (salvo que el proyecto se haya marcado como «Ignorar, no volver a avisar»). El panel enumera, pista por pista, los nombres de las muestras faltantes con un motivo distinguible (archivo no encontrado, formato no compatible, ruta fuera de la biblioteca de muestras, archivo presente pero ilegible); si las muestras faltantes solo se descubren después de cargar un sonido en una pista, las regiones afectadas se silencian una por una y se cuentan en \texttt{silentRegionCount}, mientras las demás regiones siguen sonando. El panel ofrece ocho acciones: «Ahora no, cerrar» y «Ahora no» solo cierran el panel, sin registrar nada; «Ignorar, no volver a avisar» añade este proyecto a la lista de no avisar, para que el panel ya no se abra automáticamente al abrirlo (en un proyecto sin guardar, solo durante la sesión actual); «Cambiar a / Descargar un sonido similar» cambia el sampler de la pista por el sonido similar sugerido (cambia directamente si está instalado, lo descarga primero si no lo está); «Descargar el sonido original» abre el paquete del sonido original en el gestor de la biblioteca de sonidos, o avisa de que el sonido original no está en el catálogo; «Elegir un SFZ local» elige un archivo SFZ local para la pista; «Reintentar» vuelve a escanear la pista por su ruta actual, de forma ligera; «Copiar motivos» copia en el portapapeles los motivos completos de las muestras faltantes de la pista; «Ir al gestor de la biblioteca de sonidos» abre el gestor de la biblioteca de sonidos. Si tras un escaneo de la biblioteca de sonidos quedan filas faltantes sin resolver, el panel vuelve a aparecer.
+
 \section{Rendimiento y umbrales de memoria}
 
 \subsection{Conoce el umbral}

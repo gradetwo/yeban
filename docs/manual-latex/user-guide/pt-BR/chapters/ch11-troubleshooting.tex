@@ -273,6 +273,10 @@ incluídos por padrão (critério de privacidade): só a opção explícita na e
 \texttt{\$HOME} (e \texttt{\$USERPROFILE} no Windows) são substituídos pelo literal antes da
 gravação.
 
+\section{Painel de resgate de sons ausentes}
+
+Ao abrir um projeto cujas faixas de sampler fazem referência a arquivos SFZ ou de samples que não são encontrados, o aplicativo abre automaticamente o painel de resgate de sons ausentes (salvo se o projeto tiver sido marcado como «Ignorar, não avisar novamente»). O painel enumera, faixa por faixa, os nomes dos samples ausentes com um motivo distinguível (arquivo não encontrado, formato não suportado, caminho fora da biblioteca de samples, arquivo presente mas ilegível); se os samples ausentes só forem descobertos depois de carregar um som em uma faixa, as regiões afetadas são silenciadas uma por uma e contadas em \texttt{silentRegionCount}, enquanto as demais regiões continuam soando. O painel oferece oito ações: «Agora não, fechar» e «Agora não» apenas fecham o painel, sem registrar nada; «Ignorar, não avisar novamente» adiciona este projeto à lista de não avisar, para que o painel já não se abra automaticamente ao abri-lo (em um projeto não salvo, apenas durante a sessão atual); «Trocar para / Baixar um som semelhante» troca o sampler da faixa pelo som semelhante sugerido (troca diretamente se estiver instalado, baixa primeiro se não estiver); «Baixar o som original» abre o pacote do som original no Gerenciador da Biblioteca de Sons, ou avisa que o som original não está no catálogo; «Escolher um SFZ local» escolhe um arquivo SFZ local para a faixa; «Tentar novamente» reescaneia a faixa de forma leve ao longo de seu caminho atual; «Copiar motivos» copia para a área de transferência os motivos completos dos samples ausentes da faixa; «Ir para o Gerenciador da Biblioteca de Sons» abre o Gerenciador da Biblioteca de Sons. Se após uma varredura da biblioteca de sons restarem linhas ausentes sem solução, o painel aparece novamente.
+
 \section{Desempenho e limites de memória}
 
 \subsection{Conheça o limiar}
