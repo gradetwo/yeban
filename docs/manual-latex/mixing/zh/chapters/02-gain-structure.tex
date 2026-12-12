@@ -63,6 +63,8 @@
 主总线电平表 & 左/右各 0.0–1.0 & 控制面 60 Hz 从主总线帧镜像 \\
 监听响度 & 积分/短时 LUFS、峰值 dBTP & 监听控制室显示；EBU R128 标注 \\
 \texttt{IN: 0.0dB} / \texttt{Ø} & 最大化混音台时显示 & 可编辑行：trim 为文本输入（无障碍 id \texttt{track-N-trim}，确认后经 \texttt{mixer-trim-set} 写入），Ø 为极性反转按钮（无障碍 id \texttt{track-N-mixer-polarity-button}，默认动作切换极性） \\
+
+\texttt{trim} / \texttt{Ø} & 最大化混音台与下坞最大化条 & trim 文本框可编辑并真写 \texttt{input\_gain\_db}（直接显示 dB 值、无 \texttt{IN:} 前缀；无通道条器件时显示 — 且编辑被响亮拒绝）；\texttt{Ø} 是可点极性反转钮 \\
 \hline
 \end{tabular}
 \caption{夜半通道条的可操作项与读数}
@@ -71,18 +73,20 @@
 
 \screenshot{mixer-channel-strip}{混音控制台最大化，单条通道条完整显示：名称、IN/Ø、推子 dB、声像、电平表。}
 
-推子位置与 dB 不是等比关系，而是线性映射到 −60.0–+6.0 dB。把推子从 0 dB
-往下拉一点，dB 变化很小；拉到行程底部，才是 −60 dB。读推子时看数字，不要只看
-帽子的高低。
+推子行程与 dB 是线性映射（−60.0–+6.0 dB，全程恒定速率）：0 dB 在行程约 90.9\% 处，从 0 dB 往下拉走完约 9\% 行程即到 −6 dB 附近，拉到底才是 −60 dB。读推子时看数字，不要只看帽子的高低。
 
 轨道电平表是归一化值，不是 dBFS 数值；它用于看“有没有信号、是否过界”，
 精确的峰值与响度看监听控制室——控制室只显示主总线的精确读数（积分/短时 LUFS 与峰值 dBTP），轨级精确峰值/RMS 只在无障碍属性中可见；其中 RMS 只在混音台电平表的无障碍标签中，下坞电平表的无障碍标签只含峰值。警告色阈值按视图区分：下坞通道条超过 0.8 转警告色；编曲区轨道行 0.6 以上为中段色、0.8 以上为顶段色；混音台 	exttt{LedMeter} 按段着色（绿 <0.65、琥珀 <0.85、红 $\geq$0.85，扁平模式为固定注入色、无阈值切换）；监听控制室 0.70 以上警告色、0.85 以上告警色。警告色是提示“接近上限”，不等于已经削波；但持续在警告区，导出前必须处理。
+
+电平表刻度与推子细节：归一化柱把 −120 dBFS 下限映射为 0、0 dBFS 映射为 1，即 fraction $=(\mathrm{dBFS}+120)/120$；LED 红段 $\ge0.85$ 即 $\ge-18$ dBFS、琥珀段 $\ge0.65$ 即 $\ge-42$ dBFS，下坞警告阈 0.8 即 −24 dBFS。柱显示本量子的峰值，不是 RMS 也不是峰值保持；RMS（$\tau=300$ ms）只进无障碍文本。引擎峰值保持以 20 dB/s 衰减且不上屏，LED 标记线另以约 12 dB/s 衰减（仅物理质感模式）。轨道表取样点在推子与插入之后、发送之前，主表在限制器之后。超过 0 dBFS 过载锁存：点主表清除，停播自动清除；连续 12 跳无新量子则电平 stale（柱置灰、文本 ``--''）。推子无刻度线与刻度数字：粗拖 0.75 dB/px、Shift 细调 0.1 dB/px、方向键 0.1 dB、Page 键 1.0 dB；底端 −60 dB 不是静音（线性增益 0.001），模型值可越界而界面钳位 −60..+6 dB。\texttt{solo\_safe}（独奏安全）在编排轨头设置：别轨独奏时该轨仍可闻，但静音压过独奏与 \texttt{solo\_safe}。通道条角标读开时显示 READ、有泳道但读关时显示 AUTO；读开时推子显示自动化求值。
 
 \subsection{通道条器件的完整参数契约}
 
 上表的推子与声像属于轨道控件；通道条本身还有下列器件参数。本版本多数参数没有
 GUI 控件：用 MCP 的 \texttt{DeviceParam} 通道写入，或直接编辑工程里的器件参数。
 最大化时出现的 trim 数值就是 \texttt{input\_gain\_db} 本身：它是高通级之前的真实输入增益，显示在可编辑的文本输入中（无障碍 id \texttt{track-N-trim}）。
+
+trim 文本框直接显示并可编辑 \texttt{input\_gain\_db}（高通级之前的真实输入增益，无 \texttt{IN:} 前缀；无通道条器件时显示 — 且编辑被响亮拒绝）。
 
 \begin{table}[htbp]
 \centering
@@ -92,6 +96,7 @@ GUI 控件：用 MCP 的 \texttt{DeviceParam} 通道写入，或直接编辑工�
 参数 & 作用 & 值域 & 缺省 \\
 \hline
 \texttt{input\_gain\_db} & 高通级之前的输入增益 & −60–24 dB & 0 dB \\
+\texttt{output\_gain\_db} & 通道条末级输出增益（非推子） & −60–24 dB & 0 dB \\
 \texttt{eq\_enabled} & 0 = 旁通四段塑形 EQ；1 = 启用 & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = 旁通低通滤波；1 = 启用 & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = 旁通动态级；1 = 启用 & 0/1 & 1 \\
@@ -103,6 +108,7 @@ GUI 控件：用 MCP 的 \texttt{DeviceParam} 通道写入，或直接编辑工�
 \texttt{deq\_cut\_db} & 动态 EQ 最大衰减；0 = 旁通 & 0–18 dB & 0 dB \\
 \texttt{deq\_q} & 动态 EQ 带 Q & 0.3–8 & 0.9 \\
 \texttt{deq\_ratio} & 动态 EQ 压缩比；1 = 不压 & 1–20 & 4 \\
+\texttt{strip\_width} & 立体声宽度（M/S 缩放；0 = 单声道，2 = 加倍） & 0–2 & 1 \\
 \texttt{mono\_below\_hz} & mono-maker 转折；$\le 0$ 旁通 & 0–1000 Hz & 0 \\
 \texttt{ms\_mid\_gain\_db} & M/S 中频峰增益；0 = 旁通 & −60–24 dB & 0 dB \\
 \texttt{ms\_mid\_freq\_hz} & M/S 中频峰中心 & 100–12000 Hz & 2000 Hz \\
@@ -155,8 +161,7 @@ GUI 控件：用 MCP 的 \texttt{DeviceParam} 通道写入，或直接编辑工�
         不需要整体变大。
   \item \term{把监听音量当混音音量}：DIM/MONO/SIDE 只改监听方式；主总线推子
         才是工程状态，两者不要混为一谈。
-  \item \term{把 IN:0.0dB 当输入增益旋钮}：当前它只是最大化混音台里的静态读数，
-        没有可编辑动作；需要改设备增益时，进设备链改对应效果器参数。
+    \item \term{以为 trim 框只是显示}：它可编辑并真写 \texttt{input\_gain\_db}，\texttt{Ø} 是可点极性反转钮；无通道条器件时 trim 显示 — 且编辑被响亮拒绝。
 \end{itemize}
 
 \section{练习}

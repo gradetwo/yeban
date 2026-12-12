@@ -60,6 +60,8 @@ Muet / solo & Booléen ; par défaut faux & Outils d'écoute ; ils ne suppriment
 Niveau de piste & Normalisé 0,0–1,0 & Provient du \texttt{MeterFrame} du moteur ; dans le bandeau du dock inférieur, au-dessus de 0,8 il passe à la couleur d'avertissement (seuils par vue ci-dessous) \\
 Niveaux du bus maître & Gauche/droite, chacun 0,0–1,0 & Recopiés depuis la trame master à 60 Hz \\
 Sonorité d'écoute & LUFS intégré/court terme, crête dBTP & Affichée dans la salle de contrôle ; étiquetée EBU R128 \\
+
+\texttt{trim} / \texttt{Ø} & mélangeur maximisé et tranche du dock maximisée & Le champ texte trim est modifiable et écrit réellement \texttt{input\_gain\_db} (affiche directement la valeur en dB, sans préfixe \texttt{IN:} ; sans dispositif de tranche il affiche — et les modifications sont refusées à voix haute) ; \texttt{Ø} est un bouton cliquable d’inversion de polarité \\
 \hline
 \end{tabular}
 \caption{Commandes et relevés de la tranche de canal de Yeban}
@@ -68,13 +70,17 @@ Sonorité d'écoute & LUFS intégré/court terme, crête dBTP & Affichée dans l
 
 \screenshot{mixer-channel-strip}{La console de mixage est maximisée et une tranche de canal est entièrement visible : nom, IN/Ø, fader en dB, panoramique et niveau.}
 
-La position du fader et les dB ne sont pas liés de façon exponentielle : la course correspond linéairement à −60,0 à +6,0 dB. Descendre légèrement le fader à partir de 0 dB ne change les dB que très peu ; ce n'est que près du bas de la course qu'il atteint −60 dB. Lisez le nombre, et pas seulement la hauteur du capuchon.
+La course du fader correspond linéairement aux dB ($-60,0$ à $+6,0$ dB à rythme constant) : 0 dB se situe à environ 90,9 \% de la course, descendre environ 9 \% de la course depuis 0 dB atteint environ $-6$ dB, et seul le bas est $-60$ dB. Lisez le nombre, et pas seulement la hauteur du capuchon.
 
 Le niveau de piste est une valeur normalisée, et non une valeur en dBFS. Utilisez-le pour voir s'il y a un signal et s'il dépasse les limites ; lisez le pic précis et la sonorité dans la salle de contrôle — la salle de contrôle n'affiche des mesures précises que pour le bus master (LUFS intégré/court terme et crête dBTP) ; les valeurs précises de crête/RMS par piste ne sont visibles que dans les attributs d'accessibilité ; le RMS ne figure que dans le libellé d'accessibilité du niveau de la console, tandis que le libellé du niveau du dock inférieur ne porte que la crête. Les seuils de la couleur d'avertissement varient selon la vue : dans le bandeau du dock inférieur, le niveau passe à la couleur d'avertissement au-dessus de 0,8 ; dans les lignes de piste de l'arrangement, au-dessus de 0,6 la bande médiane et au-dessus de 0,8 la bande supérieure ; le 	exttt{LedMeter} de la console colore par segment (vert en dessous de 0,65, ambre en dessous de 0,85, rouge à partir de 0,85 ; en mode plat, une couleur fixe injectée, sans bascule de seuil) ; dans la salle de contrôle, au-dessus de 0,70 la couleur d'avertissement et au-dessus de 0,85 la couleur d'alerte. La couleur d'avertissement signifie « proche du haut », et non « déjà en écrêtage ». S'il reste dans la zone d'avertissement, corrigez-le avant l'exportation.
+
+Échelle du niveau et détails du fader : la colonne normalisée fait correspondre un plancher de $-120$ dBFS à 0 et 0 dBFS à 1, soit fraction $=(\mathrm{dBFS}+120)/120$ ; le segment LED rouge à $\ge0.85$ vaut $\ge-18$ dBFS, l’ambre à $\ge0.65$ vaut $\ge-42$ dBFS, et l’avertissement du dock à 0.8 vaut $-24$ dBFS. La colonne montre le pic du quantum actuel, ni RMS ni pic maintenu ; le RMS ($\tau=300$ ms) n’apparaît que dans le texte d’accessibilité. Le maintien de pic du moteur décroît à 20 dB/s et n’est pas affiché ; la ligne repère LED décroît séparément à environ 12 dB/s (mode texture physique uniquement). Les niveaux de piste prélèvent après le fader et les inserts, avant les envois ; le niveau master, après le limiteur. La surcharge au-dessus de 0 dBFS se verrouille : cliquez le niveau master pour l’effacer, et arrêter la lecture l’efface automatiquement. Après 12 ticks consécutifs sans nouveau quantum, le niveau est stale (grisé, texte ``--''). Le fader n’a ni graduations ni chiffres d’échelle : glisser déplace 0.75 dB/px, glisser avec Shift 0.1 dB/px, les flèches 0.1 dB et les touches Page 1.0 dB ; le bas $-60$ dB n’est pas le silence (gain linéaire 0.001), et si la valeur du modèle peut sortir de la plage, l’interface la borne à $-60$..$+6$ dB. \texttt{solo\_safe} se règle dans l’en-tête de piste de l’arrangement : une piste solo-safe reste audible pendant qu’une autre est en solo, mais le mute prime sur solo et \texttt{solo\_safe}. Le badge affiche READ quand la lecture d’automation est activée et AUTO quand des couloirs existent mais que la lecture est désactivée ; lecture activée, le fader montre la valeur évaluée par l’automation.
 
 \subsection{Contrat complet des paramètres des dispositifs de la tranche de canal}
 
 Le fader et le panoramique du tableau ci-dessus sont des commandes de piste ; la tranche de canal possède en outre les paramètres de dispositif suivants. Dans cette version, la plupart de ces paramètres n'ont pas de commande dans l'interface graphique : écrivez-les via le canal \texttt{DeviceParam} de MCP, ou modifiez directement les paramètres des dispositifs dans le projet. La valeur de trim affichée une fois maximisée est \texttt{input\_gain\_db} lui-même : le vrai gain d'entrée avant l'étage passe-haut, affiché dans le champ de texte modifiable (id d'accessibilité \texttt{track-N-trim}).
+
+Le fader et le panoramique du tableau ci-dessus sont des commandes de piste ; la tranche de canal possède en outre les paramètres de dispositif suivants. Dans cette version, la plupart de ces paramètres n'ont pas de commande dans l'interface graphique : écrivez-les via le canal \texttt{DeviceParam} de MCP, ou modifiez directement les paramètres des dispositifs dans le projet. Le champ texte trim affiche et modifie directement \texttt{input\_gain\_db} (le vrai gain d'entrée avant l'étage passe-haut, sans préfixe \texttt{IN:} ; sans dispositif de tranche il affiche — et les modifications sont refusées à voix haute).
 
 \begin{table}[htbp]
 \centering
@@ -84,6 +90,7 @@ Le fader et le panoramique du tableau ci-dessus sont des commandes de piste ; la
 Paramètre & Fonction & Plage & Défaut \\
 \hline
 \texttt{input\_gain\_db} & Gain d'entrée avant l'étage passe-haut & −60–24 dB & 0 dB \\
+\texttt{output\_gain\_db} & Gain de sortie en fin de tranche (pas le fader) & −60–24 dB & 0 dB \\
 \texttt{eq\_enabled} & 0 = contournement de l'EQ de modelage à quatre bandes ; 1 = activé & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = contournement du filtre passe-bas ; 1 = activé & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = contournement de l'étage de dynamique ; 1 = activé & 0/1 & 1 \\
@@ -95,6 +102,7 @@ Paramètre & Fonction & Plage & Défaut \\
 \texttt{deq\_cut\_db} & Atténuation maximale de l'EQ dynamique ; 0 = contournement & 0–18 dB & 0 dB \\
 \texttt{deq\_q} & Facteur Q de la bande de l'EQ dynamique & 0,3–8 & 0,9 \\
 \texttt{deq\_ratio} & Taux de compression de l'EQ dynamique ; 1 = pas de compression & 1–20 & 4 \\
+\texttt{strip\_width} & Largeur stéréo (échelle M/S ; 0 = mono, 2 = doublée) & 0–2 & 1 \\
 \texttt{mono\_below\_hz} & Fréquence de coupure du mono-maker ; $\le 0$ contourne & 0–1000 Hz & 0 \\
 \texttt{ms\_mid\_gain\_db} & Gain de crête des médiums M/S ; 0 = contournement & −60–24 dB & 0 dB \\
 \texttt{ms\_mid\_freq\_hz} & Fréquence centrale de la crête des médiums M/S & 100–12000 Hz & 2000 Hz \\
@@ -132,7 +140,7 @@ Les trois champs \texttt{*\_enabled} sont des interrupteurs d'étage, et non un 
 \item \term{Utiliser le fader pour corriger l'écrêtage}\index{écrêtage numérique} : le fader ne peut que changer la taille d'un signal déjà écrêté ; il ne peut pas restaurer la forme d'onde.
 \item \term{Pousser chaque fader vers le haut} : si chaque piste passe à +6 dB, le bus principal n'écrêtera que plus tôt ; l'équilibre relatif ne nécessite pas d'augmentation globale.
 \item \term{Confondre le volume d'écoute avec le volume de mixage} : DIM/MONO/SIDE ne change que la façon dont vous écoutez. Le fader du bus principal reflète l'état du projet ; ne les confondez pas.
-\item \term{Prendre IN:0.0dB pour un bouton de gain d'entrée} : ce n'est actuellement qu'une lecture statique dans le mélangeur maximisé, sans aucune action modifiable. Pour modifier le gain d'un appareil, modifiez les paramètres de l'effet correspondant dans la chaîne d'appareils.
+\item \term{Croire que le champ trim n'est qu'un affichage} : il est modifiable et écrit réellement \texttt{input\_gain\_db}, et \texttt{Ø} est un bouton cliquable d'inversion de polarité ; sans dispositif de tranche, le trim affiche — et les modifications sont refusées à voix haute.
 \end{itemize}
 
 \section{Exercice}

@@ -54,6 +54,8 @@ Medidor de pista & Normalizado 0,0–1,0 & Proviene del 	exttt{MeterFrame} del m
 Medidores maestros & Izquierdo/derecho, cada uno 0,0–1,0 & Reflejan el fotograma maestro a 60 Hz \\
 Sonoridad de monitorización & LUFS integrada/a corto plazo, pico en dBTP & Se muestra en la sala de control; etiquetada como EBU R128 \\
 \texttt{IN: 0.0dB} / \texttt{Ø} & Se muestra cuando el mezclador está maximizado & Una fila editable: trim es un campo de texto (id de accesibilidad \texttt{track-N-trim}, se confirma con \texttt{mixer-trim-set}); Ø es un botón de inversión de polaridad (id de accesibilidad \texttt{track-N-mixer-polarity-button}, la acción predeterminada cambia la polaridad) \\
+
+\texttt{trim} / \texttt{Ø} & mezclador maximizado y tira del dock maximizada & El cuadro de texto trim es editable y escribe realmente \texttt{input\_gain\_db} (muestra el valor en dB directamente, sin prefijo \texttt{IN:}; sin dispositivo de canal muestra — y las ediciones se rechazan en voz alta); \texttt{Ø} es un botón pulsable de inversión de polaridad \\
 \hline
 \end{tabular}
 \caption{Controles y lecturas de la tira de canal de Yeban}
@@ -62,13 +64,17 @@ Sonoridad de monitorización & LUFS integrada/a corto plazo, pico en dBTP & Se m
 
 \screenshot{mixer-channel-strip}{La consola del mezclador está maximizada y una tira de canal está totalmente visible: nombre, IN/Ø, dB del fader, panorama y medidor.}
 
-La posición del fader y los dB no guardan una relación exponencial; el recorrido se mapea linealmente a −60,0 a +6,0 dB. Bajar el fader ligeramente desde 0 dB cambia los dB muy poco; solo cerca de la parte inferior del recorrido llega a −60 dB. Lee el número, no solo la altura de la tapa.
+El recorrido del fader se mapea linealmente a dB ($-60.0$ a $+6.0$ dB a ritmo constante): 0 dB está alrededor del 90,9 \% del recorrido, bajar alrededor del 9 \% del recorrido desde 0 dB llega a unos $-6$ dB, y solo el fondo es $-60$ dB. Lee el número, no solo la altura de la tapa.
 
 El medidor de pista es un valor normalizado, no un número en dBFS. Úsalo para ver si hay señal y si va demasiado alta; lee el pico preciso y la sonoridad en la sala de control — la sala de control solo muestra lecturas precisas del bus maestro (LUFS integrado/a corto plazo y pico dBTP); el pico/RMS preciso por pista solo es visible en los atributos de accesibilidad; el RMS solo está en la etiqueta de accesibilidad del medidor de la mesa, mientras que la etiqueta del medidor del dock inferior solo lleva el pico. Los umbrales del color de advertencia varían según la vista: en la tira del dock inferior el medidor pasa al color de advertencia por encima de 0,8; en las filas de pista del arreglo, por encima de 0,6 toma la banda media y por encima de 0,8 la banda superior; el 	exttt{LedMeter} de la mesa colorea por segmentos (verde por debajo de 0,65, ámbar por debajo de 0,85, rojo a partir de 0,85; en modo plano usa un color fijo inyectado, sin cambio por umbral); en la sala de control, por encima de 0,70 es color de advertencia y por encima de 0,85 color de alerta. El color de advertencia significa «cerca del tope», no «ya está recortando». Si se mantiene en la zona de advertencia, corrígelo antes de exportar.
+
+Escala del medidor y detalles del fader: la columna normalizada mapea un suelo de $-120$ dBFS a 0 y 0 dBFS a 1, es decir, fraction $=(\mathrm{dBFS}+120)/120$; el segmento rojo LED en $\ge0.85$ es $\ge-18$ dBFS, el ámbar en $\ge0.65$ es $\ge-42$ dBFS, y la advertencia del dock en 0.8 es $-24$ dBFS. La columna muestra el pico del cuanto actual, no RMS ni un pico retenido; el RMS ($\tau=300$ ms) aparece solo en el texto de accesibilidad. La retención de pico del motor decae a 20 dB/s y no se muestra; la línea marcadora LED decae por separado a unos 12 dB/s (solo modo de textura física). Los medidores de pista toman la señal tras el fader y los insertos, antes de los envíos; el medidor maestro, tras el limitador. La sobrecarga por encima de 0 dBFS se enclava: haz clic en el medidor maestro para borrarla, y detener la reproducción la borra automáticamente. Tras 12 ticks consecutivos sin cuanto nuevo el medidor queda stale (atenuado, texto ``--''). El fader no tiene marcas ni números de escala: arrastrar mueve 0.75 dB/px, arrastrar con Shift 0.1 dB/px, las flechas 0.1 dB y las teclas de página 1.0 dB; el fondo $-60$ dB no es silencio (ganancia lineal 0.001), y aunque el valor del modelo puede salir del rango, la interfaz lo limita a $-60$..$+6$ dB. \texttt{solo\_safe} se ajusta en la cabecera de pista del arreglo: una pista solo-safe sigue audible mientras otra está en solo, pero el mute prevalece sobre solo y \texttt{solo\_safe}. La insignia muestra READ con la lectura de automatización activada y AUTO cuando hay carriles pero la lectura está desactivada; con lectura activada, el fader muestra el valor evaluado por la automatización.
 
 \subsection{Contrato completo de parámetros de los dispositivos del canal}
 
 La tabla siguiente enumera los parámetros de los dispositivos del canal. La mayoría no tiene control en la GUI en esta versión: escríbalos por el canal MCP \texttt{DeviceParam} o edite los parámetros del dispositivo en el proyecto. El valor de trim mostrado al maximizar es el propio \texttt{input\_gain\_db}: la ganancia de entrada real antes de la etapa de paso alto, mostrada en el campo de texto editable (id de accesibilidad \texttt{track-N-trim}).
+
+La tabla siguiente enumera los parámetros de los dispositivos del canal. La mayoría no tiene control en la GUI en esta versión: escríbalos por el canal MCP \texttt{DeviceParam} o edite los parámetros del dispositivo en el proyecto. El cuadro de texto trim muestra y edita \texttt{input\_gain\_db} directamente (sin prefijo \texttt{IN:}; sin dispositivo de canal muestra — y las ediciones se rechazan en voz alta).
 
 \begin{table}[htbp]
 \centering
@@ -78,6 +84,7 @@ La tabla siguiente enumera los parámetros de los dispositivos del canal. La may
 Parámetro & Función & Rango & Valor por defecto \\
 \hline
 \texttt{input\_gain\_db} & Ganancia de entrada antes de la etapa de paso alto & $-60$–$24$ dB & 0 dB \\
+\texttt{output\_gain\_db} & Ganancia de salida al final del canal (no el fader) & $-60$–$24$ dB & 0 dB \\
 \texttt{eq\_enabled} & 0 = EQ de modelado de cuatro bandas apagado, 1 = encendido & 0/1 & 1 \\
 \texttt{filter\_enabled} & 0 = paso bajo apagado, 1 = encendido & 0/1 & 1 \\
 \texttt{compressor\_enabled} & 0 = etapa de dinámica apagada, 1 = encendida & 0/1 & 1 \\
@@ -89,6 +96,7 @@ Parámetro & Función & Rango & Valor por defecto \\
 \texttt{deq\_cut\_db} & Reducción máxima del EQ dinámico; 0 = apagado & 0–18 dB & 0 dB \\
 \texttt{deq\_q} & Q de la banda del EQ dinámico & 0.3–8 & 0.9 \\
 \texttt{deq\_ratio} & Relación de compresión del EQ dinámico; 1 = sin compresión & 1–20 & 4 \\
+\texttt{strip\_width} & Anchura estéreo (escala M/S; 0 = mono, 2 = duplicada) & 0–2 & 1 \\
 \texttt{mono\_below\_hz} & Frecuencia de corte del mono-maker; $\le 0$ apagado & 0–1000 Hz & 0 \\
 \texttt{ms\_mid\_gain\_db} & Ganancia del pico de medios M/S; 0 = apagado & $-60$–$24$ dB & 0 dB \\
 \texttt{ms\_mid\_freq\_hz} & Centro del pico de medios M/S & 100–12000 Hz & 2000 Hz \\
@@ -133,7 +141,7 @@ bandas del capítulo~\ref{chap:eq}.
   \item \term{Usar el fader para corregir el recorte}: el fader solo puede cambiar el tamaño de una señal ya recortada; no puede restaurar la forma de onda.
   \item \term{Subir todos los faders}: si todas las pistas suben +6 dB, el bus maestro solo recorta antes; el equilibrio relativo no requiere un aumento general.
   \item \term{Confundir el volumen de monitorización con el volumen de mezcla}: DIM/MONO/SIDE solo cambian cómo monitorizas. El fader maestro es estado del proyecto; no los confundas.
-  \item \term{Tratar IN:0.0dB como un mando de ganancia de entrada}: actualmente es solo una lectura estática en el mezclador maximizado, sin ninguna acción editable. Para cambiar la ganancia de dispositivo, edita los parámetros de efecto correspondientes en la cadena de dispositivos.
+    \item \term{Suponer que el cuadro trim es solo una pantalla}: es editable y escribe realmente \texttt{input\_gain\_db}, y \texttt{Ø} es un botón pulsable de inversión de polaridad; sin dispositivo de canal el trim muestra — y las ediciones se rechazan en voz alta.
 \end{itemize}
 
 \section{Ejercicio}
