@@ -441,6 +441,23 @@ Benutzerbibliothek ist weiterhin da.
 
 Gitarren-Preset und fehlende Tonabnehmerposition: Guitar Warm Room unter den sechs Factory-Presets ist ein Entwurf (Preset-JSON trägt \texttt{draft:true}), die Werte warten auf Gehörprüfung, und die zwei Makro-Regler sind noch nicht gemappt — Drehen wirkt nicht; seine Werte sind kein endgültiger Maßstab. Gitarren-SFZ sind emilyguitar und Spanish Classical Guitar, Kategorie Guitar; E-Gitarren-Tonabnehmerpositionen (Hals/Steg, Single-/Humbucker) haben keine Option und kommen nur aus SFZ-Regionen und Keyswitches.
 
+\subsection{Modellgrenzen von Routing und Bussen}
+
+Die folgenden Punkte sind nur im Quelltext sichtbar. Die Oberfläche meldet sie nicht, sie verändern aber, was Sie hören.
+
+\begin{itemize}
+  \item \textbf{Eine Folder-Spur ist kein Gruppenbus.} ``Folder'' erzeugt den Typ \texttt{Midi} (\texttt{NewTrackKind::track\_kind} in \texttt{bridge.rs}) und eine \texttt{TrackToBus}-Kante direkt zum Master; sie \textbf{summiert das Audio} der enthaltenen Spuren \textbf{nicht}.
+  \item \textbf{Der Abgriffpunkt eines Sends ist nicht wählbar.} Eine Send-Kante führt das Signal nach Fader, Gate, Inserts und Pan; einen Pre/Post-Schalter gibt es nicht.
+  \item \textbf{Mehrere Ausgänge addieren sich.} Eine zweite Ausgangskante entfernt die erste nicht; die Engine summiert alle Kanten. Die Verstärkung einer Ausgangskante lässt sich über Op/MCP ändern, die Oberfläche regelt nur die Send-Verstärkung.
+  \item \textbf{Der Kanalzug nennt nur ein Ziel.} \texttt{bus\_name} zeigt das erste Nicht-Master-Ziel in Kantenreihenfolge (\texttt{build\_track\_bus\_name\_index}); weitere Ziele erscheinen nirgends im Kanalzug.
+  \item \textbf{Sidechain geht auch pro Lane.} Eine Sidechain-Kante trägt \texttt{source\_lane} und \texttt{dest\_lane}; damit kann eine einzelne Drum-Lane statt der ganzen Spur einen Kompressor steuern.
+  \item \textbf{Die Verbindungsregeln der Oberfläche gelten nur dort.} Fester Aux der ersten Ebene, kein Bus in einen Bus, abgelehnte doppelte Kanten sind Regeln des Planers; Modell-Ops, MCP und Projektimport können Aux$\to$Aux, Spur$\to$Spur und doppelte Kanten anlegen, und die Engine leitet sie weiter und summiert sie.
+  \item \textbf{Dass der Master kein Sidechain-Ziel sein darf, gilt nur in der Oberfläche}; Modell und Engine akzeptieren und bewerten es.
+  \item \textbf{Echtzeit und Export behandeln ``kein Ausgang'' verschieden.} Nach dem Trennen des einzigen Ausgangs verbindet sich die Echtzeit implizit mit dem Master und klingt; der Offline-Export lässt die Spur weg und meldet sie in \texttt{unrouted\_tracks}. Eine Spur mit nur einer Send-Kante löst kein implizites Routing aus.
+  \item \textbf{Das Standard-Sendziel folgt der Identitätsordnung.} Ein neuer Send geht an den ersten \texttt{AuxReturn} in \texttt{BTreeMap}-Ordnung, nicht in Anlage- oder Anzeigereihenfolge.
+\end{itemize}
+
+
 \section{Arbeitsteilung mit dem Misch-Handbuch}
 
 Dieses Kapitel ist nur eine Übersicht: wo man Steuerelemente findet, grob wie ein

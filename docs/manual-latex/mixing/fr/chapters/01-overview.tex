@@ -92,6 +92,8 @@ sont enregistrées.
 
 La matrice de haut-parleurs propose aussi deux bus d'écoute : A, la paire stéréo plein spectre de proximité, dont l'état trim/mute s'applique toujours (trim met les deux canaux à l'échelle, mute écrit zéro) et dont le trajet stéréo n'est inchangé au bit près qu'à gain $1$ sans sourdine ; B, la référence mono à petite membrane, applique d'abord le mélange d'amplitude égale $m=(L+R)/2$, puis le gain du bus B. Le mélange B se fait avant DIM/MONO/SIDE, donc B reste toujours gauche = droite ; passer à B ne change que l'écoute et n'entre jamais dans le fichier exporté.
 
+La matrice de haut-parleurs propose aussi deux bus d'écoute : A, la paire stéréo plein spectre de proximité, garde son trajet stéréo inchangé au bit près ; B, la référence mono à petite membrane, applique d'abord le mélange d'amplitude égale $m=(L+R)/2$, puis le gain du bus B. Le mélange B se fait avant DIM/MONO/SIDE, donc B reste toujours gauche = droite ; passer à B ne change que l'écoute et n'entre jamais dans le fichier exporté. Ce A/B n'est pas deux paires d'enceintes physiques : les deux appliquent gain et sourdine sur place au meme tampon stereo, et B ne fait que replier ce tampon en une reference mono a amplitude egale (un repli de reference).
+
 \screenshot{mixer-console}{La console de mixage est ouverte avec au moins trois tranches de console ; le fader du bus principal et le niveau sont visibles.}
 
 \screenshot{control-room}{La salle de contrôle est déployée et les lectures de sonie intégrée / à court terme (LUFS) et de crête vraie (dBTP) sont visibles.}

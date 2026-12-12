@@ -45,6 +45,8 @@ Na rota offline/exportação, o master fader fica \textbf{antes} da cadeia de in
 
 No caminho offline/de exportação, o fader do master fica \textbf{antes} da cadeia de inserts: levantá-lo eleva o nível que entra no EQ, na compressão e no reverb, e o limitador de exportação é o último estágio, depois dos inserts. No motor ao vivo, a cadeia de inserts do master roda primeiro, depois o pan de estágio de saída do master e por fim o fader do master; levantar o fader ao vivo muda o nível de monitoração, mas não o drive de inserts que já processaram o bus. Não use a posição do fader de um caminho para explicar o outro, nem trate o fader do master como ganho de masterização: o teto final é definido pelo limitador de exportação.
 
+O master fader fica \textbf{antes} da cadeia de inserts, não depois dela. Suba o fader e o nível que entra no EQ, na compressão e no reverb sobe junto; o limitador de exportação é o último estágio, depois dos inserts. Não use o master fader para compensar um limitador, nem o trate como ganho de masterização: o fader muda o drive que entra na cadeia de inserts, enquanto o limitador muda o teto final. Ressalva: o texto acima descreve o caminho offline / exportacao; o motor em tempo real executa primeiro a cadeia de inserts do master, depois o pan e por ultimo o fader do master; o fader em tempo real muda apenas o nivel de monitoracao, nao a excursao dos inserts ja processados. Nao explique um caminho pela posicao do fader do outro.
+
 \section{Retornos auxiliares e sends}
 
 Uma faixa de retorno auxiliar tem o tipo \texttt{AuxReturn}; ela existe para soma e processamento compartilhado, não para hospedar um instrumento. Há duas entradas de criação:

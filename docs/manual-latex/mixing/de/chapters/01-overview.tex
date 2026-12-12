@@ -126,6 +126,8 @@ Projektzustand, und Änderungen daran werden gespeichert.
 
 Die Lautsprechermatrix wählt außerdem zwischen zwei Abhörbussen: A, das nahfeldstereo-Vollbereichspaar, dessen trim/mute-Zustand weiterhin gilt (trim skaliert beide Kanäle, mute schreibt Null) und dessen Stereopfad nur bei Verstärkung $1$ ohne Stummschaltung bitgenau unverändert bleibt; B, die Einzelmembran-Mono-Referenz, wendet zuerst die amplitudengleiche Summierung $m=(L+R)/2$ an, dann den B-Bus-Gain. B summiert vor DIM/MONO/SIDE, bleibt also immer links = rechts; der Wechsel zu B ändert nur die Abhöre und geht nie in die exportierte Datei.
 
+Die Lautsprechermatrix wählt außerdem zwischen zwei Abhörbussen: A, das nahfeldstereo-Vollbereichspaar, behält seinen Stereopfad bitgenau unverändert; B, die Einzelmembran-Mono-Referenz, wendet zuerst die amplitudengleiche Summierung $m=(L+R)/2$ an, dann den B-Bus-Gain. B summiert vor DIM/MONO/SIDE, bleibt also immer links = rechts; der Wechsel zu B ändert nur die Abhöre und geht nie in die exportierte Datei. Dieses A/B sind keine zwei physischen Lautsprecherpaare: beide legen Verstarkung und Stummschaltung direkt auf denselben Stereopuffer, und B faltet diesen Puffer nur gleichamplitudig zu einer Monoreferenz (eine Referenzfaltung).
+
 \screenshot{mixer-console}{Die Mischpult-Konsole ist geöffnet, mindestens drei Kanalzüge sind sichtbar; Master-Fader und Meter sind zu sehen.}
 
 \screenshot{control-room}{Der Kontrollraum ist aufgeklappt; integrierte/kurzzeitige LUFS und dBTP-Spitzenwerte sind sichtbar.}

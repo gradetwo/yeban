@@ -385,6 +385,23 @@ skipped-sends and skipped-macros suffixes are appended.
 
 Guitar preset and absent pickup positions: Guitar Warm Room among the six factory presets is a draft (its preset JSON carries \texttt{draft:true}), its values await ear-checking, and its two macro knobs are not yet mapped — turning them does nothing; do not treat its values as final. The guitar SFZ sounds are emilyguitar and Spanish Classical Guitar, category Guitar; electric-guitar pickup positions (neck/bridge, single/humbucker) have no option and can only come from SFZ regions and keyswitches.
 
+\subsection{Model Boundaries of Routing and Buses}
+
+The points below are visible only in the source. The UI does not announce them, but they change what you hear.
+
+\begin{itemize}
+  \item \textbf{A Folder track is not a group bus.} Creating ``Folder'' yields kind \texttt{Midi} (\texttt{NewTrackKind::track\_kind} in \texttt{bridge.rs}) and a \texttt{TrackToBus} edge straight to the master; it does \textbf{not} sum the audio of the tracks inside it.
+  \item \textbf{The send tap point cannot be chosen.} A send edge carries the signal after the fader, gate, inserts and pan; there is no pre/post switch.
+  \item \textbf{Several outputs add up.} Adding a second output edge does not remove the first; the engine sums every edge. Output-edge gain can be changed through ops/MCP, while the UI edits send gain only.
+  \item \textbf{The strip names one destination only.} \texttt{bus\_name} shows the first non-master destination in edge order (\texttt{build\_track\_bus\_name\_index}); other destinations appear nowhere on the strip.
+  \item \textbf{Sidechains can be per lane.} A sidechain edge carries \texttt{source\_lane} and \texttt{dest\_lane}, so one drum lane, not only a whole track, can drive a compressor.
+  \item \textbf{The UI connection rules are UI only.} A fixed first-level aux, no bus-into-bus, and rejected duplicate edges are planner rules; model ops, MCP and project import can create Aux$\to$Aux, track$\to$track and duplicate edges, and the engine still routes and sums them.
+  \item \textbf{The master as a sidechain destination is blocked in the UI only}; the model and the engine accept and evaluate it.
+  \item \textbf{Live and export disagree about ``no output''.} After the only output is disconnected, live monitoring still connects implicitly to the master and sounds; offline export drops that track and reports it in \texttt{unrouted\_tracks}. A track with only a send edge does not trigger implicit routing.
+  \item \textbf{The default send destination follows identity order.} A new send goes to the first \texttt{AuxReturn} in \texttt{BTreeMap} order, not creation or display order.
+\end{itemize}
+
+
 \section{Division of Labour with the Mixing Manual}
 
 This chapter is an overview only: where to find controls, roughly how a signal flows,

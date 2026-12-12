@@ -49,6 +49,8 @@ Im Offline-/Export-Pfad sitzt der Master-Fader \textbf{vor} der Insert-Kette: Wi
 
 Im Offline-/Export-Weg sitzt der Master-Fader \textbf{vor} der Insert-Kette: Wird er angehoben, steigt der Pegel, der in EQ, Kompression und Reverb eintritt, und der Export-Limiter ist die letzte Stufe nach den Inserts. In der Live-Engine läuft zuerst die Master-Insert-Kette, dann das Master-Ausgangs-Pan und dann der Master-Fader; der Live-Fader ändert den Monitoring-Pegel, aber nicht den Drive in Inserts, die den Bus bereits bearbeitet haben. Erklären Sie die eine Reihenfolge nicht mit der anderen und behandeln Sie den Master-Fader nicht als Mastering-Gain: Die endgültige Decke setzt der Export-Limiter.
 
+Der Master-Fader sitzt \textbf{vor} der Insert-Kette, nicht dahinter. Wird der Fader angehoben, steigt der Pegel, der in EQ, Kompression und Reverb eintritt, mit; der Export-Limiter ist die letzte Stufe nach den Inserts. Nutze den Master-Fader nicht, um einen Limiter auszugleichen, und behandle ihn nicht als Mastering-Gain: Der Fader ändert den Drive in die Insert-Kette, der Limiter die endgültige Decke. Prazisierung: Das oben beschriebene gilt fur den Offline-/Exportpfad; die Echtzeit-Engine fuhrt zuerst die Master-Insertkette aus, dann die Panorama-Stufe, und erst danach den Master-Fader. Der Echtzeit-Fader andert nur den Abhorpegel, nicht die Aussteuerung der bereits verarbeiteten Inserts. Die Faderposition des einen Pfads erklart nicht die des anderen.
+
 \section{Aux-Returns und Sends}
 
 Eine Aux-Return-Spur hat die Art \texttt{AuxReturn}; sie existiert für Summierung und gemeinsame Bearbeitung, nicht als Instrumentenplatz. Es gibt zwei Anlagewege:

@@ -364,6 +364,23 @@ EQ 是固定四段的塑形结构：低架、峰、峰、高架，段落类型�
 
 吉他预制与拾音缺席：六个工厂预制中的 Guitar Warm Room 是草案（预制 JSON 标 \texttt{draft:true}），数值待耳验定版，两个宏旋钮（混响量、明亮度）尚未映射，转动无效，不要把它的数值当定版口径。吉他 SFZ 音源为 emilyguitar 与 Spanish Classical Guitar，缺失分类 Guitar；电吉他拾音器档位（琴颈/琴桥、单双线圈）无选项，只能靠 SFZ 区域与键切换自带。
 
+\subsection{路由与总线的模型边界}
+
+下面几条是读源码才能看见的边界，界面不提示，但会影响你听到的结果。
+
+\begin{itemize}
+  \item \textbf{Folder 轨不是编组总线}：新建「Folder」得到的类型是 \texttt{Midi}（\texttt{bridge.rs} 的 \texttt{NewTrackKind::track\_kind}），默认边是轨到总线（\texttt{TrackToBus}）直连主总线，\textbf{不汇总子轨音频}。
+  \item \textbf{发送的取样点不可选}：发送边取的是推子后、门后、插入后、声像后的信号，没有 pre/post 开关。
+  \item \textbf{多路输出会累加}：给同一轨再加一条输出边不会移除旧边，引擎对所有边求和；输出边增益可经 Op/MCP 改，界面只能改发送增益。
+  \item \textbf{通道条只显示一个目的}：\texttt{bus\_name} 取边表序里第一个非 Master 目的地的轨名（\texttt{build\_track\_bus\_name\_index}），其余目的地不在通道条上显示。
+  \item \textbf{侧链可以逐件接}：侧链边带 \texttt{source\_lane} 与 \texttt{dest\_lane}，可以把鼓组里的一件当键源，不必整轨。
+  \item \textbf{界面的连线限制只是界面}：固定一级辅助、总线不能再接总线、重复边被拒，都是界面规划器的规则；模型 Op、MCP 与工程导入可以建 Aux$\to$Aux、轨$\to$轨与重复边，引擎照样搬运并求和。
+  \item \textbf{主总线当侧链目的只在界面被挡}：模型与引擎接受并求值。
+  \item \textbf{实时与导出对「没有输出」的处理不同}：断开唯一输出后，实时仍隐式直连主总线出声；离线导出会把该轨剔除并在结果里报 \texttt{unrouted\_tracks}。只有发送边的轨不触发隐式路由。
+  \item \textbf{默认发送目的地按身份序}：新发送接到身份序（\texttt{BTreeMap}）第一条 \texttt{AuxReturn}，不是创建序，也不是显示序。
+\end{itemize}
+
+
 \section{与混音手册的分工}
 
 本章只给一个概览：怎么找到控件、一路信号大致怎么走、发送与总线怎么接。

@@ -441,6 +441,23 @@ Abra otro proyecto y la misma biblioteca de usuario seguirá ahí.
 
 Preset de guitarra y posiciones de pastilla ausentes: Guitar Warm Room entre los seis presets de fábrica es un borrador (su JSON lleva \texttt{draft:true}), sus valores esperan comprobación auditiva y sus dos mandos macro aún no están mapeados: girarlos no hace nada; no tomes sus valores como definitivos. Los sonidos SFZ de guitarra son emilyguitar y Spanish Classical Guitar, categoría Guitar; las posiciones de pastilla de guitarra eléctrica (mástil/puente, simple/humbucker) no tienen opción y solo pueden venir de regiones SFZ y keyswitches.
 
+\subsection{Límites del modelo en enrutado y buses}
+
+Los puntos siguientes solo se ven en el código. La interfaz no los anuncia, pero cambian lo que escuchas.
+
+\begin{itemize}
+  \item \textbf{Una pista Folder no es un bus de grupo.} Crear «Folder» produce el tipo \texttt{Midi} (\texttt{NewTrackKind::track\_kind} en \texttt{bridge.rs}) y una arista \texttt{TrackToBus} directa al master; \textbf{no suma} el audio de las pistas que contiene.
+  \item \textbf{El punto de toma de un envío no se elige.} Una arista de envío lleva la señal después del fader, la puerta, los inserts y el pan; no hay conmutador pre/post.
+  \item \textbf{Varias salidas se suman.} Añadir una segunda arista de salida no elimina la primera; el motor suma todas las aristas. La ganancia de una arista de salida se cambia por op/MCP, la interfaz solo edita la ganancia de envío.
+  \item \textbf{La tira nombra un solo destino.} \texttt{bus\_name} toma el primer destino que no sea el master en el orden de aristas (\texttt{build\_track\_bus\_name\_index}); los demás destinos no aparecen en la tira.
+  \item \textbf{La sidechain puede ir por pieza.} Una arista de sidechain lleva \texttt{source\_lane} y \texttt{dest\_lane}: una pieza de la batería puede disparar un compresor, no solo la pista entera.
+  \item \textbf{Las reglas de conexión de la interfaz son solo de la interfaz.} Aux de primer nivel fijo, bus que no puede ir a otro bus y aristas duplicadas rechazadas son reglas del planificador; las ops del modelo, el MCP y la importación de proyecto pueden crear Aux$\to$Aux, pista$\to$pista y aristas duplicadas, y el motor las enruta y las suma igualmente.
+  \item \textbf{Que el master no pueda ser destino de sidechain solo se impide en la interfaz}; el modelo y el motor lo aceptan y lo evalúan.
+  \item \textbf{Tiempo real y exportación tratan distinto el «sin salida».} Al desconectar la única salida, el tiempo real sigue conectándose de forma implícita al master y suena; la exportación offline descarta esa pista y la informa en \texttt{unrouted\_tracks}. Una pista con solo un envío no dispara el enrutado implícito.
+  \item \textbf{El destino de envío por defecto sigue el orden de identidad.} Un envío nuevo va al primer \texttt{AuxReturn} en orden \texttt{BTreeMap}, no en orden de creación ni de visualización.
+\end{itemize}
+
+
 \section{Reparto de trabajo con el manual de mezcla}
 
 Este capítulo es solo una vista general: dónde encontrar los controles, a grandes

@@ -125,7 +125,7 @@ short-term loudness, and peak reading, and offers DIM ($-20$ dB), MONO, and SIDE
 not move any track fader. The master fader is still project state, and changes to
 it are saved.
 
-The speaker matrix also selects between two monitor buses: A, the near-field full-range stereo pair, keeps its stereo path bit-for-bit unchanged only at unity gain and when not muted; its trim still scales both channels and its mute writes zero. B, the single-membrane mono reference, first applies the equal-amplitude downmix $m=(L+R)/2$, then the B-bus gain. B mixes before DIM/MONO/SIDE, so it is always left = right; switching to B changes monitoring only and never enters the exported file.
+The speaker matrix also selects between two monitor buses: A, the near-field full-range stereo pair, keeps its stereo path bit-for-bit unchanged only at unity gain and when not muted; its trim still scales both channels and its mute writes zero. B, the single-membrane mono reference, first applies the equal-amplitude downmix $m=(L+R)/2$, then the B-bus gain. B mixes before DIM/MONO/SIDE, so it is always left = right; switching to B changes monitoring only and never enters the exported file. This A/B is not two pairs of physical speakers: both apply gain and mute in place to the same stereo buffer, and B only folds that buffer to a mono reference at equal amplitude (a reference fold).
 
 \screenshot{mixer-console}{The mixer console is open with at least three track channel strips; the master fader and meter are visible.}
 

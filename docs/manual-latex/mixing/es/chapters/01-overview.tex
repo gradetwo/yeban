@@ -75,6 +75,8 @@ La sala de control (F4, o Mezcla $\rightarrow$ Mostrar/Ocultar sala de control) 
 
 La matriz de altavoces también elige entre dos buses de escucha: A, el par estéreo near-field de rango completo, cuyo estado trim/mute sigue aplicándose (trim escala ambos canales, mute escribe cero) y cuyo camino estéreo solo queda intacto bit a bit con ganancia $1$ y sin silencio; B, la referencia mono de membrana pequeña, aplica primero la mezcla de igual amplitud $m=(L+R)/2$ y luego la ganancia del bus B. La mezcla de B ocurre antes de DIM/MONO/SIDE, así que B siempre queda izquierda = derecha; cambiar a B solo afecta la escucha y nunca entra en el archivo exportado.
 
+La matriz de altavoces también elige entre dos buses de escucha: A, el par estéreo near-field de rango completo, mantiene su camino estéreo intacto bit a bit; B, la referencia mono de membrana pequeña, aplica primero la mezcla de igual amplitud $m=(L+R)/2$ y luego la ganancia del bus B. La mezcla de B ocurre antes de DIM/MONO/SIDE, así que B siempre queda izquierda = derecha; cambiar a B solo afecta la escucha y nunca entra en el archivo exportado. Este A/B no son dos pares de altavoces fisicos: ambas aplican ganancia y silencio en el mismo bufer estereo, y B solo pliega ese bufer a una referencia mono de igual amplitud (un pliegue de referencia).
+
 \screenshot{mixer-console}{La consola del mezclador está abierta con al menos tres tiras de canal de pista; el fader maestro y el medidor están visibles.}
 
 \screenshot{control-room}{La sala de control está expandida y las lecturas de LUFS integrada/a corto plazo y de pico en dBTP están visibles.}

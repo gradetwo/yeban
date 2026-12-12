@@ -394,6 +394,23 @@ est toujours là.
 
 Preset guitare et positions de micro absentes : Guitar Warm Room parmi les six presets d'usine est un brouillon (son JSON porte \texttt{draft:true}), ses valeurs attendent une vérification à l'oreille et ses deux boutons macro ne sont pas encore mappés — les tourner ne fait rien ; ne prenez pas ses valeurs pour définitives. Les sons SFZ de guitare sont emilyguitar et Spanish Classical Guitar, catégorie Guitar ; les positions de micro de guitare électrique (manche/chevalet, simple/humbucker) n'ont pas d'option et ne peuvent venir que des régions SFZ et keyswitches.
 
+\subsection{Limites du modèle pour le routage et les bus}
+
+Les points ci-dessous ne se voient que dans le code. L'interface ne les signale pas, mais ils changent ce que vous entendez.
+
+\begin{itemize}
+  \item \textbf{Une piste Folder n'est pas un bus de groupe.} Créer « Folder » produit le type \texttt{Midi} (\texttt{NewTrackKind::track\_kind} dans \texttt{bridge.rs}) et une arête \texttt{TrackToBus} vers le master ; elle \textbf{ne somme pas} l'audio des pistes qu'elle contient.
+  \item \textbf{Le point de prélèvement d'un envoi n'est pas réglable.} Une arête d'envoi transporte le signal après le fader, la porte, les inserts et le pan ; il n'y a pas de commutateur pre/post.
+  \item \textbf{Plusieurs sorties s'additionnent.} Ajouter une seconde arête de sortie ne retire pas la première ; le moteur somme toutes les arêtes. Le gain d'une arête de sortie se modifie par op/MCP, l'interface ne règle que le gain d'envoi.
+  \item \textbf{La tranche n'affiche qu'une destination.} \texttt{bus\_name} reprend la première destination hors master dans l'ordre des arêtes (\texttt{build\_track\_bus\_name\_index}) ; les autres destinations n'apparaissent nulle part sur la tranche.
+  \item \textbf{La sidechain peut être par tranche d'instrument.} Une arête de sidechain porte \texttt{source\_lane} et \texttt{dest\_lane} : un fût de batterie peut piloter un compresseur, pas seulement une piste entière.
+  \item \textbf{Les règles de connexion de l'interface ne valent que dans l'interface.} Aux de premier niveau imposé, bus interdit vers un bus, arêtes en double refusées : ce sont des règles du planificateur ; les op du modèle, le MCP et l'import de projet peuvent créer Aux$\to$Aux, piste$\to$piste et des arêtes en double, et le moteur les route et les somme quand même.
+  \item \textbf{Interdire le master comme destination de sidechain n'existe que dans l'interface} ; le modèle et le moteur l'acceptent et l'évaluent.
+  \item \textbf{Le temps réel et l'export ne traitent pas « aucune sortie » de la même façon.} Une fois l'unique sortie déconnectée, le temps réel se raccorde implicitement au master et sonne ; l'export hors ligne écarte la piste et la signale dans \texttt{unrouted\_tracks}. Une piste qui n'a qu'un envoi ne déclenche pas ce routage implicite.
+  \item \textbf{La destination d'envoi par défaut suit l'ordre d'identité.} Un nouvel envoi va vers le premier \texttt{AuxReturn} dans l'ordre \texttt{BTreeMap}, ni l'ordre de création ni l'ordre d'affichage.
+\end{itemize}
+
+
 \section{Division du travail avec le manuel de mixage}
 
 Ce chapitre n'est qu'un aperçu : où trouver les commandes, comment un signal circule à peu près, et comment les envois et les bus sont raccordés. Le registre complet des paramètres d'effets est au chapitre~\ref{ch:tracks-clips} ; les usages typiques font partie du manuel distinct « Mixage et effets », qui les documente en regard des noms de paramètres du code. Les deux ouvrages s'accordent : ce chapitre dit « où », le volume de mixage dit « comment régler ».
