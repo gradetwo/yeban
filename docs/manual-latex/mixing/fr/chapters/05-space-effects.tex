@@ -59,7 +59,7 @@ Délai ping-pong & Échos alternés gauche/droite, retour limité à 0,95, derni
 \label{tab:space-devices}
 \end{table}
 
-L'ordre de la chaîne d'insertion est fixe : délai d'échantillonnage → source de bruit → tranche de console → façonnage des transitoires → saturation de bande magnétique → broyage → écrêteur → Freeverb → réverbération à convolution → délai ping-pong → limiteur. Autrement dit, le délai est toujours après la réverbération, et le limiteur passe toujours en dernier ; la réverbération et la convolution reçoivent le signal déjà traité par la tranche de console, le façonnage des transitoires, la saturation, le broyage et l'écrêteur. Cet ordre n'est pas une suggestion : c'est l'ordre réel de projection des dispositifs.
+L'ordre de la chaîne d'insertion est fixe : délai d'échantillonnage → source de bruit → gate → tranche de console → modulation → façonnage des transitoires → saturation de bande magnétique → broyage → comb → écrêteur → Freeverb → réverbération à convolution → délai ping-pong → limiteur. Autrement dit, le gate est avant la tranche, la modulation après, et le comb avant l'écrêteur ; le délai est toujours après la réverbération, et le limiteur passe toujours en dernier. Cet ordre n'est pas une suggestion ; c'est l'ordre réel de projection des appareils, et réordonner la liste ne change l'ordre qu'au sein d'un type.
 
 Yeban ne fait que du mono et du stéréo : pas de panneur surround, pas d'audio objet, pas d'ambisonics, pas de rendu binaural/HRTF, pas de mode d'écoute au casque ; l'export ne porte qu'un ou deux canaux. BW64/ADM n'est qu'un conteneur et un passe-plat de métadonnées, pas une voie de production immersive.
 

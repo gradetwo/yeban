@@ -53,10 +53,7 @@ Chaque passage ne note que ses propres problèmes et corrections : les problème
 
 \section{La chaîne de signal de Yeban}
 
-Dans Yeban, chaque piste traverse d'abord sa propre chaîne de périphériques, puis son fader et son panoramique,
-avant de rejoindre un bus auxiliaire ou le bus principal. Le bus principal envoie ensuite le signal final
-à la salle de contrôle. L'ordre de la chaîne de périphériques est l'ordre du flux de signal : l'instrument
-d'abord, les effets ensuite.
+Dans Yeban, le signal de chaque piste est généré par son instrument ou ses clips, passe par le fader (\texttt{volume\_db}, avant la chaîne d'insertion) et le gain d'entrée (trim) en tête de chaîne ; dans la chaîne, le traitement est groupé dans un ordre fixe par type d'appareil (réordonner la liste ne change l'ordre qu'au sein d'un type), puis passe par le vu-mètre et le panoramique vers un retour auxiliaire ou le bus master, qui alimente la régie d'écoute. Le schéma ci-dessous est simplifié : fader et panoramique sont dessinés dans la boîte de la tranche, ce qui ne signifie pas que le fader soit après la chaîne d'insertion.
 
 \begin{center}
 \begin{tikzpicture}[

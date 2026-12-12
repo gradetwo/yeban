@@ -87,10 +87,7 @@ Dynamik. Die Selbstprüfung ist erst fertig, wenn alle drei Durchgänge bestehen
 
 \section{Yebans Signalweg}
 
-In Yeban durchläuft jede Spur zuerst ihre eigene Gerätekette, dann ihren Fader
-und Pan, danach einen Aux-Bus oder den Master-Bus. Der Master-Bus gibt das
-endgültige Signal an den Kontrollraum. Die Reihenfolge der Gerätekette ist die
-Reihenfolge des Signalflusses: zuerst das Instrument, danach die Effekte.
+In Yeban wird das Signal jeder Spur von ihrem Instrument oder ihren Clips erzeugt, läuft über den Fader (\texttt{volume\_db}, vor der Insert-Kette) und die Eingangsverstärkung (Trim) am Kettenkopf in die Insert-Kette; innerhalb der Kette ist die Verarbeitung fest nach Gerätetyp gruppiert (Listen-Umsortieren ändert nur die Reihenfolge innerhalb eines Typs), dann über Meter und Panorama in einen Aux-Return oder den Master-Bus, der den Kontrollraum speist. Das Diagramm unten ist vereinfacht: Fader und Panorama stehen im Kanalzug-Kasten, was nicht heißt, dass der Fader hinter der Insert-Kette sitzt.
 
 \begin{center}
 \begin{tikzpicture}[

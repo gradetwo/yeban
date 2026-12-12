@@ -98,8 +98,7 @@ flag. It does not count towards the project-wide solo scan (\texttt{any\_solo\_e
 
 \subsection{Device chain: instruments first, effects after}
 
-Each track has a device chain: instruments first, effects after, and the order is the
-signal-flow order. The bottom Device Rack tab (F9) lets you toggle bypass and
+Each track has a device chain: instruments first, effects after, and list order is not processing order; processing is grouped in a fixed order by device type (see end of this section). The bottom Device Rack tab (F9) lets you toggle bypass and
 remove a device from its card (remove button); bypass is per-device and is not the same as deleting a device. The EQ and reverb buttons on the lower dock strip also insert devices (acting on the focused track); a device card itself has no insert affordance.
 
 The Track menu can insert four common devices directly into the current track:
@@ -184,6 +183,8 @@ succeed silently: the window states the reason and the project stays untouched.
 
 Scope matters: the master bus chain is not part of this button; master devices are
 still toggled one at a time.
+
+Processing order is fixed by device type, not by device-list order: sample delay $\to$ noise source $\to$ gate $\to$ channel strip $\to$ modulation $\to$ transient shaping $\to$ tape saturation $\to$ bit crusher $\to$ comb $\to$ clipper $\to$ Freeverb $\to$ convolution reverb $\to$ ping-pong delay $\to$ limiter. The up/down reorder only changes order within the same type; moving reverb above EQ does not make reverb run first. Bypass and latency compensation: a bypassed device is excluded from the PDC latency table, both its declared \texttt{latency\_samples} and derived latency (limiter lookahead, tape oversampling/modulation centre delay, clipper oversampling), so toggling bypass changes the compensation. Instrument bypass skips that instrument's sound generation; effect bypass passes the signal around the effect; in both cases the bypassed device's latency is not counted. \texttt{latency\_samples} is the device-declared sample count at the project sample rate.
 
 \section{Sends, Buses and the Control Room}
 

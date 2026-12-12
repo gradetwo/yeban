@@ -55,11 +55,7 @@ Cada passada registra só o seu tipo de problema e de correção: problemas caus
 
 \section{O caminho do sinal no Yeban}
 
-No Yeban, cada faixa passa pela sua própria cadeia de dispositivos, depois
-pelo seu fader e pan, e então para um bus auxiliar ou para o master bus.
-O master bus envia o sinal final para a sala de controle. A ordem da
-cadeia de dispositivos é a ordem do fluxo de sinal: primeiro o instrumento,
-depois os efeitos.
+No Yeban, o sinal de cada faixa é gerado pelo seu instrumento ou clips, passa pelo fader (\texttt{volume\_db}, antes da cadeia de inserts) e pelo ganho de entrada (trim) no início da cadeia; dentro da cadeia, o processamento é agrupado em ordem fixa por tipo de dispositivo (reordenar a lista só muda a ordem dentro de um tipo), depois passa pelo medidor e panorama para um retorno auxiliar ou o bus master, que alimenta a sala de controle. O diagrama abaixo é simplificado: fader e panorama estão desenhados dentro da caixa do channel strip, o que não significa que o fader fique depois da cadeia de inserts.
 
 \begin{center}
 \begin{tikzpicture}[

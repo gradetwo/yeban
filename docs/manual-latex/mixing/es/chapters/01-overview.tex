@@ -45,7 +45,7 @@ Cada pasada registra solo su tipo de problema y de corrección: los problemas ca
 
 \section{La ruta de señal de Yeban}
 
-En Yeban, cada pista pasa por su propia cadena de dispositivos, luego por su fader y su panorama, y después entra en un bus auxiliar o en el bus maestro. El bus maestro envía la señal final a la sala de control. El orden de la cadena de dispositivos es el orden del flujo de señal: primero el instrumento y después los efectos.
+En Yeban, la señal de cada pista la genera su instrumento o sus clips, pasa por el fader (\texttt{volume\_db}, antes de la cadena de inserción) y la ganancia de entrada (trim) al inicio de la cadena; dentro de la cadena el procesamiento se agrupa en orden fijo por tipo de dispositivo (reordenar la lista solo cambia el orden dentro de un tipo), luego pasa por el medidor y el panorama hacia un retorno auxiliar o el bus maestro, que alimenta la sala de control. El diagrama siguiente es simplificado: fader y panorama se dibujan dentro de la caja de la tira de canal, lo que no significa que el fader esté después de la cadena de inserción.
 
 \begin{center}
 \begin{tikzpicture}[

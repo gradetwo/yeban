@@ -117,8 +117,7 @@ macht die anderen Spuren nicht stumm.
 
 \subsection{Gerätekette: erst Instrumente, dann Effekte}
 
-Jede Spur hat eine Gerätekette: erst Instrumente, dann Effekte, und die Reihenfolge ist
-die Signalfluss-Reihenfolge. Die untere Registerkarte Geräte-Rack (F9) erlaubt es,
+Jede Spur hat eine Gerätekette: erst Instrumente, dann Effekte, und die Listenreihenfolge ist nicht die Verarbeitungsreihenfolge; die Verarbeitung ist fest nach Gerätetyp gruppiert (siehe Ende dieses Abschnitts). Die untere Registerkarte Geräte-Rack (F9) erlaubt es,
 den Bypass umzuschalten und ein Gerät über seine Karte (Löschknopf) zu entfernen; Bypass gilt pro Gerät und
 ist nicht dasselbe wie das Löschen eines Geräts. Die EQ- und Reverb-Schaltflächen in der unteren Dock-Leiste fügen ebenfalls Geräte ein (für die fokussierte Spur); eine Gerätekarte hat keinen Einfüge-Einstieg.
 
@@ -208,6 +207,8 @@ bleibt unverändert.
 
 Der Geltungsbereich zählt: Der Master-Bus gehört nicht zu diesem Knopf; seine Geräte
 werden weiterhin einzeln umgeschaltet.
+
+Die Verarbeitungsreihenfolge ist nach Gerätetyp fest, nicht nach Listenreihenfolge: Sample Delay $\to$ Rauschquelle $\to$ Gate $\to$ Kanalzug $\to$ Modulation $\to$ Transientenformung $\to$ Bandsättigung $\to$ Bit-Crusher $\to$ Comb $\to$ Clipper $\to$ Freeverb $\to$ Convolution-Reverb $\to$ Ping-Pong-Delay $\to$ Limiter. Auf/Ab ändert nur die Reihenfolge innerhalb desselben Typs; Reverb über EQ zu ziehen lässt Reverb nicht zuerst laufen. Bypass und Latenzkompensation: Ein gebypasstes Gerät wird aus der PDC-Latenztabelle ausgeschlossen, sowohl seine deklarierten \texttt{latency\_samples} als auch abgeleitete Latenz (Limiter-Lookahead, Band-Oversampling/Modulations-Mittenverzögerung, Clipper-Oversampling); Bypass umzuschalten ändert daher die Kompensation. Instrumenten-Bypass überspringt die Klangerzeugung dieses Instruments; Effekt-Bypass führt das Signal um den Effekt herum; in beiden Fällen zählt die Latenz des gebypassten Geräts nicht. \texttt{latency\_samples} ist die vom Gerät deklarierte Samplezahl bei der Projekt-Samplerate.
 
 \section{Sends, Busse und der Kontrollraum}
 

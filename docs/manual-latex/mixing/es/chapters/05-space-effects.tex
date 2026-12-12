@@ -59,7 +59,7 @@ Retardo ping-pong & Ecos alternos izquierda/derecha, realimentación limitada a 
 \label{tab:space-devices}
 \end{table}
 
-El orden de la cadena de inserción es fijo: retardo de muestras → fuente de ruido → tira de canal → modelado de transitorios → saturación de cinta → crusher → clipper → Freeverb → reverberación por convolución → retardo ping-pong → limitador. El retardo siempre va después de la reverberación, y el limitador siempre va el último; la reverberación y la convolución reciben la señal después de la tira de canal, el modelado de transitorios, la saturación de cinta, el crusher y el clipper. Este orden no es una sugerencia; es el orden real de proyección de dispositivos.
+El orden de la cadena de inserción es fijo: retardo de muestras → fuente de ruido → puerta (gate) → tira de canal → modulación → modelado de transitorios → saturación de cinta → crusher → comb → clipper → Freeverb → reverberación por convolución → retardo ping-pong → limitador. Es decir, la puerta va antes de la tira de canal, la modulación después y el comb antes del clipper; el retardo siempre va después de la reverberación y el limitador siempre va el último. Este orden no es una sugerencia; es el orden real de proyección de dispositivos, y reordenar la lista solo cambia el orden dentro de un tipo.
 
 Yeban solo hace mono y estéreo: no hay panorámica envolvente, ni audio de objetos, ni ambisonics, ni renderizado binaural/HRTF, ni modo de escucha con auriculares, y la exportación lleva uno o dos canales. BW64/ADM es un contenedor y un paso de metadatos, no una vía de producción inmersiva.
 
@@ -176,6 +176,8 @@ Parámetro & Significado & Rango & Valor predeterminado \\
 
 La reverberación y el retardo pueden vivir dentro de una pista o en un retorno compartido. Lo primero compra independencia; lo segundo, coherencia. Pregunta si esta pista necesita su propio espacio o el mismo espacio que un grupo.
 
+La reverberación y el retardo pueden vivir dentro de una pista o en un retorno compartido. Lo primero compra independencia, lo segundo coherencia. Pregunta si esta pista necesita su propia sala o la misma sala que un grupo.
+
 \begin{table}[htbp]
 \centering
 \footnotesize
@@ -187,6 +189,10 @@ La reverberación y el retardo pueden vivir dentro de una pista o en un retorno 
 Espacio de inserto & Independiente por pista, wet/dry directo; bueno cuando una voz principal o una caja necesita su propio espacio. & Cada pista necesita su propia reverberación; los espacios divergen y los cambios de ganancia posteriores también cambian la señal wet. & Común para el carácter específico de una pista; la base son los efectos de inserto como tratamiento por pista. & Selecciona una pista, instala la reverberación y ajusta el wet dentro de la cadena de insertos de la pista. \\
 Espacio de envío & Muchas pistas comparten un retorno; espacio coherente a menor coste, con ganancia de envío por pista. & Los ajustes del retorno son compartidos, así que una pista no puede tener un espacio distinto; añade enrutamiento y comprobaciones de ganancia. & Común para baterías, grupos de coros y secciones de instrumentos; la base es la práctica de envío y retorno auxiliar. & Crea un Aux Return, instala allí la reverberación y añade un envío desde las pistas de origen. \\
 Inserto más envío & La voz principal puede tener un espacio privado mientras la batería y los coros comparten otro; la estratificación más flexible. & El enrutamiento más complejo; la señal wet se cuenta dos veces con facilidad; comprueba cada envío e inserto frente al retorno. & Común en producciones densas: insertos para pistas clave, envíos para grupos; la base es la disposición comercial de mezcla. & Usa ambas entradas: define primero el espacio compartido y añade después un espacio privado para las pistas clave. \\
+
+Espacio de inserto & Independiente por pista, wet/dry directo; bueno cuando una voz principal o caja necesita su propia sala. & Cada pista necesita su propia reverberación; las salas divergen y los cambios posteriores de ganancia también cambian la señal wet. & Común para carácter específico de pista; base: efectos de inserción como tratamiento por pista. & Selecciona una pista, instala Reverb, ajusta el wet dentro de la cadena de inserción. \\
+Espacio de envío & Muchas pistas comparten un retorno; sala coherente a menor coste, con ganancia de envío por pista. & Los ajustes del retorno son compartidos, una pista no puede tener otra sala; añade comprobaciones de ruteo y ganancia. & Común para baterías, grupos de coros y secciones de instrumentos; base: práctica de envío/retorno auxiliar. & Crea un retorno auxiliar, instala Reverb en él y añade un envío desde las pistas fuente. \\
+Inserto más envío & La voz principal puede tener sala privada mientras batería y coros comparten otra; capas más flexibles. & Ruteo más complejo; la señal wet se cuenta dos veces con facilidad; revisa cada envío e inserto contra el retorno. & Común en producciones densas: insertos para pistas clave, envíos para grupos; base: disposición comercial de mezcla. & Usa ambas entradas: define primero la sala compartida y luego añade sala privada a las pistas clave. \\
 \bottomrule
 \end{tabular}
 \caption{Espacio de inserto frente a envío}
@@ -194,6 +200,8 @@ Inserto más envío & La voz principal puede tener un espacio privado mientras l
 \end{table}
 
 \noindent\textbf{Conclusión:} insertos para el carácter de una sola pista, envíos para la coherencia del grupo; si un espacio usa ambos, reconcilia las rutas wet.
+
+\noindent\textbf{Conclusión:} insertos para carácter de una pista, envíos para coherencia de grupo; si una sala usa ambos, reconcilia las rutas wet.
 
 \section{Errores comunes}
 

@@ -59,7 +59,7 @@ Ping-Pong-Delay & abwechselnde Links/Rechts-Echos, Feedback auf 0.95 begrenzt, l
 \label{tab:space-devices}
 \end{table}
 
-Die Reihenfolge der Insert-Kette ist fest: Sample Delay → Rauschquelle → Kanalzug → Transientenformung → Bandsättigung → Bit-Crusher → Clipper → Freeverb → Convolution-Reverb → Ping-Pong-Delay → Limiter. Delay liegt immer nach Reverb, und der Limiter läuft immer als Letztes; Reverb und Convolution empfangen das Signal nach Kanalzug, Transientenformung, Bandsättigung, Bit-Crusher und Clipper. Diese Reihenfolge ist kein Vorschlag, sondern die tatsächliche Geräteprojektionsreihenfolge.
+Die Reihenfolge der Insert-Kette ist fest: Sample Delay → Rauschquelle → Gate → Kanalzug → Modulation → Transientenformung → Bandsättigung → Bit-Crusher → Comb → Clipper → Freeverb → Convolution-Reverb → Ping-Pong-Delay → Limiter. Das Gate liegt also vor dem Kanalzug, die Modulation dahinter und der Comb vor dem Clipper; Delay liegt immer nach Reverb, und der Limiter läuft immer als Letztes. Diese Reihenfolge ist kein Vorschlag, sondern die tatsächliche Geräteprojektionsreihenfolge; Listen-Umsortieren ändert nur die Reihenfolge innerhalb eines Typs.
 
 Yeban macht nur Mono und Stereo: kein Surround-Panner, kein Object-Audio, kein Ambisonics, kein Binaural-/HRTF-Rendering und kein Kopfhörer-Monitoring-Modus; der Export trägt einen oder zwei Kanäle. BW64/ADM ist Container und Metadaten-Durchreichung, kein Weg zur Immersive-Produktion.
 
@@ -188,6 +188,8 @@ frei.
 
 Reverb und Delay können in einer Spur liegen oder auf einem gemeinsamen Return. Das erste kauft Unabhängigkeit, das zweite Zusammenhalt. Fragen Sie, ob diese Spur ihren eigenen Raum braucht oder denselben Raum wie eine Gruppe.
 
+Reverb und Delay können in einer Spur oder auf einem gemeinsamen Return leben. Das erste kauft Unabhängigkeit, das zweite Kohärenz. Fragen Sie, ob diese Spur ihren eigenen Raum braucht oder denselben Raum wie eine Gruppe.
+
 \begin{table}[htbp]
 \centering
 \footnotesize
@@ -199,6 +201,10 @@ Reverb und Delay können in einer Spur liegen oder auf einem gemeinsamen Return.
 Insert-Raum & Unabhängig pro Spur, direktes Wet/Dry; gut, wenn eine Leadstimme oder Snare ihren eigenen Raum braucht. & Jede Spur braucht ihren eigenen Reverb; Räume laufen auseinander, und spätere Gain-Änderungen ändern auch das Wet-Signal. & Üblich für spurtypischen Charakter; Grundlage sind Insert-Effekte als spurbezogene Bearbeitung. & Spur auswählen, Reverb installieren, Wet in der Insert-Kette der Spur einstellen. \\
 Send-Raum & Viele Spuren teilen einen Return; zusammenhängender Raum bei geringeren Kosten, mit Send-Gain pro Spur. & Return-Einstellungen sind geteilt, eine Spur kann keinen anderen Raum haben; mehr Routing und Gain-Prüfungen. & Üblich für Drumkits, Background-Vocal-Gruppen und Instrumentensektionen; Grundlage ist Send-/Aux-Return-Praxis. & Aux Return anlegen, dort Reverb installieren, dann Send von den Quellspuren hinzufügen. \\
 Insert plus Send & Lead kann einen privaten Raum haben, während Drums und Background-Vocals einen anderen teilen; flexibelste Schichtung. & Komplexestes Routing; Wet-Signal wird leicht doppelt gezählt; jeden Send und Insert gegen den Return prüfen. & Üblich in dichten Produktionen: Inserts für Schlüsselspuren, Sends für Gruppen; Grundlage ist kommerzielles Mixing-Layout. & Beide Einstiege nutzen: zuerst den gemeinsamen Raum festlegen, dann privaten Raum für Schlüsselspuren ergänzen. \\
+
+Insert-Raum & Unabhängig pro Spur, direktes Wet/Dry; gut, wenn eine Lead-Stimme oder Snare ihren eigenen Raum braucht. & Jede Spur braucht ihr eigenes Reverb; Räume divergieren, und spätere Gain-Änderungen ändern auch das Wet-Signal. & Üblich für spur-spezifischen Charakter; Grundlage ist Insert-Effekt als Behandlung pro Spur. & Spur auswählen, Reverb installieren, Wet in der Insert-Kette der Spur einstellen. \\
+Send-Raum & Viele Spuren teilen einen Return; kohärenter Raum zu geringeren Kosten, mit Send-Gain pro Spur. & Return-Einstellungen sind geteilt, eine Spur kann keinen anderen Raum haben; mehr Routing- und Gain-Prüfungen. & Üblich für Drumkits, Backing-Vocal-Gruppen und Instrumentensektionen; Grundlage ist Send/Aux-Return-Praxis. & Aux-Return erstellen, Reverb darauf installieren, dann Send von den Quellspuren hinzufügen. \\
+Insert plus Send & Lead kann einen privaten Raum haben, während Drums und Backing Vocals einen anderen teilen; flexibelste Schichtung. & Komplexestes Routing; Wet-Signal wird leicht doppelt gezählt; jeden Send und Insert gegen den Return prüfen. & Üblich in dichten Produktionen: Inserts für Schlüsselspuren, Sends für Gruppen; Grundlage ist kommerzielles Mischlayout. & Beide Einträge nutzen: zuerst den gemeinsamen Raum definieren, dann privaten Raum für Schlüsselspuren hinzufügen. \\
 \bottomrule
 \end{tabular}
 \caption{Insert- versus Send-Raum}
@@ -208,6 +214,8 @@ Insert plus Send & Lead kann einen privaten Raum haben, während Drums und Backg
 \noindent\textbf{Fazit:} Inserts für Einzelspur-Charakter, Sends für Gruppenzusammenhalt; nutzt ein Raum beides, die Wet-Wege abgleichen.
 \textbf{Vorgehen} & \textbf{Vorteile} & \textbf{Kosten / Grenzen} & \textbf{Übliche Praxis und Begründung} & \textbf{Einstieg in Yeban} \\
 \noindent\textbf{Fazit: Einzelspur-Charakter als Insert, Gruppeneinheit als Send; denselben Raum nicht zugleich als Insert und Send fahren, ohne die Wet-Wege abzugleichen.}
+
+\noindent\textbf{Fazit:} Inserts für Einzelspur-Charakter, Sends für Gruppenkohärenz; nutzt ein Raum beides, die Wet-Pfade abgleichen.
 
 \section{Häufige Fehler}
 

@@ -116,7 +116,7 @@ pistas.
 \subsection{Cadena de dispositivos: primero los instrumentos, después los efectos}
 
 Cada pista tiene una cadena de dispositivos: primero los instrumentos, después los
-efectos, y el orden es el orden del flujo de señal. La pestaña inferior del rack de
+efectos, y el orden de la lista no es el orden de procesamiento; el procesamiento se agrupa en orden fijo por tipo de dispositivo (véase el final de esta sección). La pestaña inferior del rack de
 dispositivos (F9) permite conmutar el bypass y quitar un dispositivo desde su tarjeta (botón eliminar); el bypass
 es por dispositivo y no es lo mismo que eliminar un dispositivo. Los botones EQ y reverberación de la barra del dock inferior también insertan dispositivos (sobre la pista enfocada); la tarjeta de un dispositivo no tiene entrada de inserción.
 
@@ -206,6 +206,8 @@ el proyecto no cambia.
 
 El alcance importa: el bus maestro no entra en este botón; sus dispositivos se siguen
 alternando de uno en uno.
+
+El orden de procesamiento es fijo por tipo de dispositivo, no por el orden de la lista: retardo de muestras $\to$ fuente de ruido $\to$ puerta (gate) $\to$ tira de canal $\to$ modulación $\to$ modelado de transitorios $\to$ saturación de cinta $\to$ crusher $\to$ comb $\to$ clipper $\to$ Freeverb $\to$ reverberación por convolución $\to$ retardo ping-pong $\to$ limitador. Subir/bajar solo cambia el orden dentro del mismo tipo; mover la reverberación encima del EQ no hace que se procese primero. Bypass y compensación de latencia: un dispositivo en bypass se excluye de la tabla de latencia PDC, tanto su \texttt{latency\_samples} declarado como la latencia derivada (anticipación del limitador, sobremuestreo/modulación de cinta, sobremuestreo del clipper), así que alternar el bypass cambia la compensación. El bypass de instrumento salta la generación de sonido de ese instrumento; el de efecto hace pasar la señal alrededor del efecto; en ambos casos la latencia del dispositivo en bypass no cuenta. \texttt{latency\_samples} es el número de muestras declarado por el dispositivo a la frecuencia del proyecto.
 
 \section{Envíos, buses y la sala de control}
 

@@ -96,13 +96,7 @@ Delay ping-pong & Ecos alternados esquerda/direita, feedback limitado a 0.95, ú
 \label{tab:space-devices}
 \end{table}
 
-A ordem da cadeia de inserts é fixa: delay de amostra → fonte de ruído →
-channel strip → modelagem de transientes → saturação de fita → crusher →
-clipper → Freeverb → reverb por convolução → delay ping-pong → limitador.
-O delay fica sempre depois do reverb, e o limitador sempre roda por último;
-o reverb e a convolução recebem o sinal depois do channel strip, da
-modelagem de transientes, da saturação de fita, do crusher e do clipper.
-Essa ordem não é uma sugestão; é a ordem real de projeção dos dispositivos.
+A ordem da cadeia de inserts é fixa: delay de amostra → fonte de ruído → gate → channel strip → modulação → modelagem de transientes → saturação de fita → crusher → comb → clipper → Freeverb → reverb por convolução → delay ping-pong → limitador. Ou seja, o gate fica antes do channel strip, a modulação depois dele e o comb antes do clipper; o delay sempre vem depois do reverb, e o limitador sempre roda por último. Essa ordem não é uma sugestão; é a ordem real de projeção dos dispositivos, e reordenar a lista só muda a ordem dentro de um tipo.
 
 O Yeban trabalha só em mono e estéreo: não há pan surround, áudio de objeto, ambisonics, renderização binaural/HRTF nem modo de monitoração em fones, e a exportação leva um ou dois canais. BW64/ADM é contêiner e passagem de metadados, não um caminho de produção imersiva.
 
@@ -269,6 +263,8 @@ limitado a 2,0 s. \texttt{delay\_sync\_dotted = 1} multiplica o tempo por
 
 Reverb e delay podem viver dentro de uma faixa ou num retorno compartilhado. O primeiro compra independência; o segundo, coerência. Pergunte se esta faixa precisa da sua própria sala ou da mesma sala que um grupo.
 
+Reverb e delay podem viver dentro de uma faixa ou num retorno compartilhado. O primeiro compra independência, o segundo coerência. Pergunte se esta faixa precisa da sua própria sala ou da mesma sala de um grupo.
+
 \begin{table}[htbp]
 \centering
 \footnotesize
@@ -280,6 +276,12 @@ Reverb e delay podem viver dentro de uma faixa ou num retorno compartilhado. O p
 Espaço de insert & Independente por faixa, wet/dry direto; bom quando um vocal principal ou uma caixa precisa da sua própria sala. & Cada faixa precisa do seu próprio reverb; os espaços divergem e mudanças posteriores de ganho também mudam o sinal wet. & Comum para o caráter específico de uma faixa; a base são os efeitos de insert como tratamento por faixa. & Selecione uma faixa, instale o reverb e ajuste o wet dentro da cadeia de inserts da faixa. \\
 Espaço de send & Muitas faixas compartilham um retorno; espaço coerente a custo menor, com ganho de send por faixa. & Os ajustes do retorno são compartilhados, então uma faixa não pode ter uma sala diferente; acrescenta roteamento e checagens de ganho. & Comum para kits de bateria, grupos de backing vocal e seções de instrumentos; a base é a prática de send/retorno auxiliar. & Crie um Aux Return, instale o reverb nele e adicione um send das faixas de origem. \\
 Insert mais send & O vocal principal pode ter um espaço privado enquanto bateria e backing vocals compartilham outro; a estratificação mais flexível. & O roteamento mais complexo; o sinal wet é fácil de contar duas vezes; confira cada send e insert contra o retorno. & Comum em produções densas: inserts para faixas-chave, sends para grupos; a base é o arranjo comercial de mixagem. & Use as duas entradas: defina primeiro o espaço compartilhado e depois acrescente um espaço privado para as faixas-chave. \\
+
+\textbf{Abordagem} & \textbf{Vantagem} & \textbf{Custo / limite} & \textbf{Preferência da indústria e base} & \textbf{Entrada no Yeban} \\
+\midrule
+Espaço de insert & Independente por faixa, wet/dry direto; bom quando um vocal principal ou caixa precisa da própria sala. & Cada faixa precisa do seu próprio reverb; os espaços divergem e mudanças posteriores de ganho também mudam o sinal wet. & Comum para caráter específico da faixa; base: efeitos de insert como tratamento por faixa. & Selecione uma faixa, instale Reverb e ajuste o wet dentro da cadeia de inserts. \\
+Espaço de send & Muitas faixas compartilham um retorno; espaço coerente a custo menor, com ganho de send por faixa. & Os ajustes do retorno são compartilhados, uma faixa não pode ter outra sala; adiciona checagens de roteamento e ganho. & Comum para baterias, grupos de backing vocal e seções de instrumentos; base: prática de send/retorno auxiliar. & Crie um retorno auxiliar, instale Reverb nele e adicione um send das faixas fonte. \\
+Insert mais send & O vocal principal pode ter sala privada enquanto bateria e backing vocals compartilham outra; camadas mais flexíveis. & Roteamento mais complexo; o sinal wet é fácil de contar duas vezes; confira cada send e insert contra o retorno. & Comum em produções densas: inserts para faixas-chave, sends para grupos; base: layout comercial de mixagem. & Use as duas entradas: defina primeiro o espaço compartilhado, depois adicione espaço privado às faixas-chave. \\
 \bottomrule
 \end{tabular}
 \caption{Espaço de insert versus send}
@@ -289,6 +291,8 @@ Insert mais send & O vocal principal pode ter um espaço privado enquanto bateri
 \noindent\textbf{Conclusão:} inserts para o caráter de uma só faixa, sends para a coerência do grupo; se um espaço usa os dois, reconcilie os caminhos wet.
 \caption{Espaço em inserto e espaço em envio}
 \noindent\textbf{Conclusão: caráter de faixa única em inserto, unidade de grupo em envio; não combine inserto e envio para o mesmo espaço sem conferir as rotas wet.}
+
+\noindent\textbf{Conclusão:} inserts para caráter de uma faixa, sends para coerência de grupo; se um espaço usa os dois, reconcilie os caminhos wet.
 
 \section{Erros comuns}
 

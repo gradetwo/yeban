@@ -110,7 +110,7 @@ autres pistes muettes.
 
 \subsection{Chaîne d'appareils : instruments d'abord, effets après}
 
-Chaque piste a une chaîne d'appareils : les instruments d'abord, les effets après, et l'ordre est celui du flux du signal. L'onglet « Rack d'appareils » en bas (F9) permet d'activer ou de désactiver le bypass et de supprimer un appareil depuis sa carte (bouton supprimer) ; le bypass s'applique appareil par appareil et n'équivaut pas à supprimer un appareil. Les boutons EQ et réverbération de la barre du dock inférieur insèrent aussi des appareils (sur la piste au focus) ; une carte d'appareil n'a pas d'entrée d'insertion.
+Chaque piste a une chaîne d'appareils : les instruments d'abord, les effets après, et l'ordre de la liste n'est pas l'ordre de traitement ; le traitement est groupé dans un ordre fixe par type d'appareil (voir fin de cette section). L'onglet « Rack d'appareils » en bas (F9) permet d'activer ou de désactiver le bypass et de supprimer un appareil depuis sa carte (bouton supprimer) ; le bypass s'applique appareil par appareil et n'équivaut pas à supprimer un appareil. Les boutons EQ et réverbération de la barre du dock inférieur insèrent aussi des appareils (sur la piste au focus) ; une carte d'appareil n'a pas d'entrée d'insertion.
 
 Le menu « Piste » permet d'insérer quatre appareils courants directement dans la piste active : l'égaliseur\index{égaliseur paramétrique (EQ)} paramétrique (EQ, pour façonner les fréquences), la réverbération spatiale (Reverb, pour le sens de l'espace) et le compresseur\index{compresseur} dynamique (Compressor, pour dompter la dynamique et mettre le son en avant) et le delay ping-pong (Delay, échos alternés gauche/droite). Les paramètres des appareils peuvent être automatisés : déployez une voie d'automatisation dans la zone d'arrangement (Cmd/Ctrl+Shift+A) ; les variations des paramètres dans le temps sont enregistrées avec le projet et appliquées à l'exportation (chapitre~\ref{ch:automation-modulation}).
 L'automatisation des paramètres d'appareil a des limites : le seul geste enregistrable est le gain de l'étage bas de l'EQ ; les autres paramètres d'appareil n'ont pas de geste d'enregistrement.
@@ -194,6 +194,8 @@ raison et le projet reste intact.
 
 Le périmètre compte : le bus principal n'est pas couvert par ce bouton ; ses appareils
 se basculent toujours un par un.
+
+L'ordre de traitement est fixe par type d'appareil, pas par l'ordre de la liste : délai d'échantillonnage $\to$ source de bruit $\to$ gate $\to$ tranche de console $\to$ modulation $\to$ façonnage des transitoires $\to$ saturation de bande $\to$ broyage $\to$ comb $\to$ écrêteur $\to$ Freeverb $\to$ réverbération à convolution $\to$ délai ping-pong $\to$ limiteur. Monter/descendre ne change l'ordre qu'au sein du même type ; mettre la réverbération au-dessus de l'EQ ne la fait pas traiter en premier. Bypass et compensation de latence : un appareil bypassé est exclu de la table de latence PDC, à la fois son \texttt{latency\_samples} déclaré et la latence dérivée (lookahead du limiteur, suréchantillonnage/modulation de la bande, suréchantillonnage de l'écrêteur), donc basculer le bypass change la compensation. Le bypass d'instrument saute la génération sonore de cet instrument ; le bypass d'effet fait passer le signal autour de l'effet ; dans les deux cas la latence de l'appareil bypassé ne compte pas. \texttt{latency\_samples} est le nombre d'échantillons déclaré par l'appareil à la fréquence du projet.
 
 \section{Envois, bus et régie d'écoute}
 

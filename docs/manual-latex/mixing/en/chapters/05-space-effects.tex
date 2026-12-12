@@ -59,7 +59,7 @@ Ping-pong delay & Alternating left/right echoes, feedback capped at 0.95, last s
 \label{tab:space-devices}
 \end{table}
 
-The insert chain order is fixed: sample delay → noise source → channel strip → transient shaping → tape saturation → bit crusher → clipper → Freeverb → convolution reverb → ping-pong delay → limiter. Delay is always after reverb, and the limiter always runs last; reverb and convolution receive the signal after the channel strip, transient shaping, tape saturation, bit crusher, and clipper. This order is not a suggestion; it is the actual device projection order.
+The insert chain order is fixed: sample delay → noise source → gate → channel strip → modulation → transient shaping → tape saturation → bit crusher → comb → clipper → Freeverb → convolution reverb → ping-pong delay → limiter. That is, the gate sits before the channel strip, modulation after it, and comb before the clipper; delay is always after reverb, and the limiter always runs last. This order is not a suggestion; it is the actual device projection order, and list reordering only changes order within a type.
 
 Yeban is mono and stereo only: there is no surround panner, no object audio, no ambisonics, no binaural/HRTF rendering and no headphone-monitoring mode, and export carries one or two channels. BW64/ADM is a container and metadata pass-through, not an immersive-production path.
 

@@ -112,8 +112,7 @@ faixas.
 
 \subsection{Cadeia de dispositivos: instrumentos primeiro, efeitos depois}
 
-Cada faixa tem uma cadeia de dispositivos: instrumentos primeiro, efeitos depois, e a ordem
-é a ordem do fluxo de sinal. A aba inferior Rack de dispositivos (F9) permite
+Cada faixa tem uma cadeia de dispositivos: instrumentos primeiro, efeitos depois, e a ordem da lista não é a ordem de processamento; o processamento é agrupado em ordem fixa por tipo de dispositivo (veja o fim desta seção). A aba inferior Rack de dispositivos (F9) permite
 alternar o bypass e remover um dispositivo pelo card (botão excluir); o bypass é por dispositivo e não é o
 mesmo que excluir um dispositivo. Os botões EQ e reverberação da barra do dock inferior também inserem dispositivos (na faixa em foco); o card de um dispositivo não tem entrada de inserção.
 
@@ -201,6 +200,8 @@ não dá certo em silêncio: a janela informa o motivo e o projeto não muda.
 
 O alcance importa: o barramento principal não entra nesse botão; seus dispositivos
 continuam sendo alternados um a um.
+
+A ordem de processamento é fixa por tipo de dispositivo, não pela ordem da lista: delay de amostra $\to$ fonte de ruído $\to$ gate $\to$ channel strip $\to$ modulação $\to$ modelagem de transientes $\to$ saturação de fita $\to$ crusher $\to$ comb $\to$ clipper $\to$ Freeverb $\to$ reverb por convolução $\to$ delay ping-pong $\to$ limitador. Subir/descer só muda a ordem dentro do mesmo tipo; mover o reverb para cima do EQ não faz o reverb processar primeiro. Bypass e compensação de latência: um dispositivo em bypass é excluído da tabela de latência PDC, tanto o seu \texttt{latency\_samples} declarado quanto a latência derivada (lookahead do limitador, oversampling/modulação da fita, oversampling do clipper), então alternar o bypass muda a compensação. Bypass de instrumento pula a geração de som desse instrumento; bypass de efeito passa o sinal ao redor do efeito; nos dois casos a latência do dispositivo em bypass não conta. \texttt{latency\_samples} é a contagem de amostras declarada pelo dispositivo na taxa do projeto.
 
 \section{Sends, buses e a Sala de Controle}
 

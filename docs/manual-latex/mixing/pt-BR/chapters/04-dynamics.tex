@@ -156,6 +156,12 @@ Ele oferece modo Gate (razão padrão 20:1), modo Expansor (razão padrão 2:1) 
 Os três modos compartilham um único conjunto de parâmetros: Gate (razão padrão 20:1), Expansor (razão padrão 2:1) e Ducker (razão padrão 10:1, limiar $-24$ dB, atenuação máxima $-12$ dB, ataque 5 ms, sustentação 50 ms, liberação 200 ms). Esses dois filtros atuam sobre o sinal de \textbf{chave}, não sobre o programa: no modo Ducker o programa é atenuado enquanto a chave fica acima do limiar, e a chave nunca entra na mixagem.
 O polimento de voz do menu Arquivo usa só os valores padrão do gate e não executa detecção de respirações nem EQ por nota; o limite está descrito na seção~\ref{sec:vocal-polish} do capítulo~\ref{chap:advanced-lab}.
 
+liberação 10–1000 ms (padrão 80), lookahead 1–192 quadros. Os botões de um clique do rack são EQ, Reverb e Delay; o Compressor é inserido pelo menu da faixa, painel esquerdo ou slot de efeito. O aether \texttt{fx:*} pode carregar todos os dez efeitos embutidos, incluindo o limitador (\texttt{fx:limiter}) e o noise gate (\texttt{fx:gate}), além de reverb por convolução, delay de amostra, clipper e saturação de fita. A linha da interface "Limiter: threshold\index{threshold (limiar)} -0.1 dBTP ·
+status normal (no overs)" é um texto fixo, não uma leitura de estado de
+um dispositivo limitador real.
+
+Gate e expansor agora vêm embutidos no Yeban como um grupo de insert unificado \texttt{NoiseGate}, conectado tanto à reprodução em tempo real quanto à exportação offline. Ele oferece modo Gate (razão padrão 20:1) e modo Expansor (razão padrão 2:1), com os parâmetros \texttt{gate.threshold\_db} ($-80$ a $0$ dB), \texttt{gate.range\_db} ($-96$ a $0$ dB), \texttt{gate.ratio} ($1$ a $100$), \texttt{gate.attack\_s}, \texttt{gate.hold\_s}, \texttt{gate.release\_s}, \texttt{gate.hysteresis\_db} e os filtros de sidechain \texttt{gate.hpf\_hz} / \texttt{gate.lpf\_hz}. O noise gate é carregado via aether \texttt{fx:gate}; seus parâmetros também podem ser escritos por dados do projeto ou MCP.
+
 \section{Comparação de decisão: compressão serial versus paralela}
 
 Compressão não é só «quanto». Com os mesmos ajustes, a compressão serial e a paralela fazem trabalhos diferentes: a serial muda a dinâmica de todo o sinal, enquanto a paralela mantém o original e só acrescenta uma camada densa. Decida se você precisa de controle de picos ou de preservação de transientes.
