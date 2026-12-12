@@ -1753,6 +1753,8 @@ pub enum ParseError {
     ExportMidiSaveAsSamePath,
     /// `--export-musicxml` 与 `--save-as` 指向同一个输出（与
     ExportMusicxmlSaveAsSamePath,
+    /// `--export-musicxml` 与 `--export-midi` 指向同一个输出（T-FIX-2016584）。
+    ExportMusicxmlMidiSamePath,
     /// WAV and another output in this batch share the same destination.
     ExportWavOutputSamePath {
         /// The output flag that conflicts with `--export-wav`.
@@ -1985,6 +1987,11 @@ impl fmt::Display for ParseError {
                 formatter,
                 "`--export-musicxml` 与 `--save-as` 指向同一路径 ⇒ 拒绝: 批处理先写 MusicXML、\
                  后写工程, 后者会覆盖前者; 两个输出路径必须不同"
+            ),
+            Self::ExportMusicxmlMidiSamePath => write!(
+                formatter,
+                "`--export-musicxml` 与 `--export-midi` 指向同一路径 ⇒ 拒绝: 批处理先写 MIDI、\
+                 后写 MusicXML, 后者会覆盖前者; 两个输出路径必须不同"
             ),
             Self::InspectLogicNotCompiled => write!(
                 formatter,
@@ -2937,6 +2944,11 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
         && same_output_target(musicxml, save_as)
     {
         return Err(ParseError::ExportMusicxmlSaveAsSamePath);
+    }
+    if let (Some(musicxml), Some(midi)) = (&options.export_musicxml, &options.export_midi)
+        && same_output_target(musicxml, midi)
+    {
+        return Err(ParseError::ExportMusicxmlMidiSamePath);
     }
     if let Some(wav) = &options.export_wav {
         for (other, destination) in [
@@ -6473,5 +6485,51 @@ pub fn finish(result: Result<Vec<String>, CliError>) -> ExitCode {
             eprintln!("yeban-app: {error}");
             ExitCode::from(error.exit_code())
         }
+    }
+}
+
+#[cfg(test)]
+mod t2016584_tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    #[test]
+    fn musicxml_and_midi_same_path_is_refused() {
+        let parsed = parse(&args(&[
+            "--open",
+            "song.yeban",
+            "--export-midi",
+            "out/song.mid",
+            "--export-musicxml",
+            "out/./song.mid",
+        ]));
+        assert!(
+            matches!(parsed, Err(ParseError::ExportMusicxmlMidiSamePath)),
+            "{parsed:?}"
+        );
+    }
+
+    #[test]
+    fn musicxml_and_midi_different_paths_still_parse() {
+        let parsed = parse(&args(&[
+            "--open",
+            "song.yeban",
+            "--export-midi",
+            "out/song.mid",
+            "--export-musicxml",
+            "out/song.musicxml",
+        ]));
+        assert!(parsed.is_ok(), "{parsed:?}");
+    }
+
+    #[test]
+    fn musicxml_midi_conflict_message_names_both_switches() {
+        let text = ParseError::ExportMusicxmlMidiSamePath.to_string();
+        assert!(text.contains("--export-musicxml"), "{text}");
+        assert!(text.contains("--export-midi"), "{text}");
+        assert!(text.contains("覆盖"), "{text}");
     }
 }
