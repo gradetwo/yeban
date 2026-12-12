@@ -41,6 +41,21 @@
 \RequirePackage{underscore}
 \RequirePackage[colorlinks=true,linkcolor=yebanblue,urlcolor=yebanblue,citecolor=yebanblue]{hyperref}
 
+% PDF metadata (website audit W13): every volume sets \title{...} in its
+% main.tex after loading this package, so capture it here and mirror it
+% into the PDF info dictionary as "<volume title> — 夜半 Yeban" with a
+% fixed author. \pdfstringdefDisableCommands keeps the music-theory
+% two-line titles (\\[0.3em]\large subtitle) readable as plain text.
+\pdfstringdefDisableCommands{%
+  \def\\[#1]{\space}%
+  \def\large{}%
+}
+\let\yeban@title\title
+\renewcommand{\title}[1]{%
+  \yeban@title{#1}%
+  \hypersetup{pdftitle={#1 — 夜半 Yeban},pdfauthor={夜半/Yeban}}%
+}
+
 \definecolor{yebanblue}{RGB}{31,78,120}
 \definecolor{yebangrey}{RGB}{89,89,89}
 \definecolor{yebanboxbg}{RGB}{240,245,250}
