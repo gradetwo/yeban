@@ -759,7 +759,7 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
     enum_param(
         "format",
         true,
-        "**必填**：输出容器/编码，合法值 `wav` / `rf64` / `bw64` / `mp3` / `ogg`；建议 `wav`（PCM 24-bit，兼容性最好）。**没有缺省值**，必须显式给出；缺参错误会给出可直接照抄的合法值。",
+        "**必填**：输出容器/编码，合法值 `wav` / `rf64` / `bw64` / `mp3` / `ogg` / `flac`（`flac` 为 24-bit 无损）；建议 `wav`（PCM 24-bit，兼容性最好）。**没有缺省值**，必须显式给出；缺参错误会给出可直接照抄的合法值。",
         render_master_formats,
     ),
     param(

@@ -52,7 +52,7 @@ pub use super::sfz::SampleLimits;
 use super::store;
 
 /// 允许的输出容器/编码。
-pub const FORMATS: [&str; 5] = ["wav", "rf64", "bw64", "mp3", "ogg"];
+pub const FORMATS: [&str; 6] = ["wav", "rf64", "bw64", "mp3", "ogg", "flac"];
 
 /// 交付容器的规范名字：WAV 家族三种来自 [`ContainerKind`]，两种有损编码各占一个
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +67,8 @@ pub enum ContainerName {
     Mp3,
     /// Ogg Vorbis。
     Ogg,
+    /// 原生 FLAC（24-bit 无损，非 WAV 家族容器）。
+    Flac,
 }
 
 impl ContainerName {
@@ -79,6 +81,7 @@ impl ContainerName {
             Self::Bw64 => "BW64",
             Self::Mp3 => "MP3",
             Self::Ogg => "OGG",
+            Self::Flac => "FLAC",
         }
     }
 
@@ -1342,7 +1345,7 @@ pub fn validate_with_sample_rate(
                         "reason": "missingRenderFormat",
                         "supportedFormats": FORMATS,
                         "expected": "one of supportedFormats",
-                        "hint": "`format` 是必填项：wav（24-bit PCM 母带）/ rf64 / bw64 / mp3（CBR 192 kbps）/ ogg（Vorbis q4.0）",);
+                        "hint": "`format` 是必填项：wav（24-bit PCM 母带）/ rf64 / bw64 / mp3（CBR 192 kbps）/ ogg（Vorbis q4.0）/ flac（24-bit 无损）",);
             }
             fault_json!(invalid_param, format!(
                     "不支持的输出格式 `{format}`：合法值只有 {}",
@@ -1352,7 +1355,7 @@ pub fn validate_with_sample_rate(
                     "received": format,
                     "supportedFormats": FORMATS,
                     "expected": "one of supportedFormats",
-                    "hint": "把 format 改成 wav / rf64 / bw64 / mp3 / ogg 之一；wav 是默认母带路径",)
+                    "hint": "把 format 改成 wav / rf64 / bw64 / mp3 / ogg / flac 之一；wav 是默认母带路径",)
         })?;
     if yeban_render::lossy::is_lossy(format) {
         let requested = arguments
@@ -3394,6 +3397,34 @@ pub fn build_cancellable(
             String::new(),
             String::new(),
             32,
+        )
+    } else if request.format() == "flac" {
+        // FLAC 是原生流而非 WAV 家族容器：不进 `write_master_container`，也不进
+        // `ContainerKind`；母带 FLAC 固定 24-bit 无损（确定性舍入、无抖动）。
+        let bytes = yeban_render::flac::encode_flac_pcm24(
+            &output.samples,
+            sample_rate,
+            u16::try_from(MASTER_CHANNELS).unwrap_or(2),
+        )
+        .map_err(|error| {
+            fault_json!(invalid_param, format!("`flac` 编码失败: {error}"), "field": "format",
+                    "reason": "losslessEncodeFailed",
+                    "received": "flac",
+                    "supportedFormats": FORMATS,
+                    "sampleRate": sample_rate,
+                    "detail": error.to_string(),)
+        })?;
+        let len = bytes.len();
+        (
+            bytes,
+            ContainerName::Flac,
+            0,
+            len,
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            24,
         )
     } else {
         let (bytes, kind, headers, payload, date, time, reference, history) =
