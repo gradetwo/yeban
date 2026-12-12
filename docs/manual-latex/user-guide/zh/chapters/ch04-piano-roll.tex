@@ -242,7 +242,7 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 打开方式：先选中一条音频片段，再用“编辑 $\rightarrow$ 音高校正 (OTCP)…”打开对话框；也可以用 MCP 工具 \texttt{yeban\_correct\_pitch} 提交、\texttt{yeban\_correct\_pitch\_job} 查状态、\texttt{yeban\_correct\_pitch\_notes} 读音符表。校正把片段里检测到的音符对齐到给定调式与调性：每个音符会得到一个目标 MIDI 音高，偏差以音分计。
 
-参数：\texttt{keyRoot} 为 0–11 的整数（C=0）；\texttt{scale} 为音阶名（major、minor、chromatic、harmonicMinor、dorian、mixolydian、pentatonicMajor、pentatonicMinor）；\texttt{mode} 缺省 \texttt{snapNotes}，v1 只执行它（regenerate、notesOnly 暂未开放）；\texttt{tuningHz} 为标准音频率，缺省 440，取值 (0, 20000]；\texttt{autoMerge} 为真时交付提案自动合并；\texttt{predictOnly} 为真时只做音符预测，不导出、不交付；\texttt{noteOps} 为对象数组，原样透传给音符编辑。
+参数：\texttt{keyRoot} 为 0–11 的整数（C=0）；\texttt{scale} 为音阶名（major、minor、chromatic、harmonicMinor、dorian、mixolydian、pentatonicMajor、pentatonicMinor），必填、无缺省值，留空或缺失都会报错（不同于 \texttt{mode}/\texttt{tuningHz}：GUI 留空或 MCP 省略时取缺省 \texttt{snapNotes}/440）；\texttt{mode} 缺省 \texttt{snapNotes}，v1 只执行它（regenerate、notesOnly 暂未开放）；\texttt{tuningHz} 为标准音频率，缺省 440，取值 (0, 20000]；合并口径分入口：GUI 对话框提交固定 \texttt{autoMerge=true}，交付提案立即自动合并；MCP \texttt{yeban\_correct\_pitch} 缺省 \texttt{autoMerge=false}，只建提案、须显式给 \texttt{true} 才当场合并；\texttt{predictOnly} 为真时只做音符预测，不导出、不交付；\texttt{noteOps} 为对象数组，原样透传给音符编辑。
 
 流程：提交后校正在后台线程执行，同时最多 4 个校正任务，超出会响亮拒绝；提交返回任务号（\texttt{jobId}）、状态与收据路径。用任务号轮询状态：未完成时返回校正前后的音符表与测量值；成功后取交付，交付把片段换成校正后资产（旧资产保留，历史仍引用），重复轮询不会重复建提案。音符表每行给出序号、片段内区间（秒）、检测音高→目标 MIDI 音高、偏差（音分）与是否已校正。若轮询时没有活跃工程，交付待定，打开工程后重轮询即可交付。
 

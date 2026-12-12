@@ -269,7 +269,7 @@ MCP でクリップ全体のノートを一括操作できます（各 1 回の�
 
 開き方：まずオーディオクリップを選び、「編集 $\rightarrow$ 音程補正 (OTCP)…」を使う。MCP ツール \texttt{yeban\_correct\_pitch}（送信）、\texttt{yeban\_correct\_pitch\_job}（状態確認）、\texttt{yeban\_correct\_pitch\_notes}（音符表を読む）でも同じことができる。補正はクリップ内で検出された音符を指定の調と音階に合わせる。各音符に目標 MIDI 音高が付き、ずれはセントで測る。
 
-パラメータ：\texttt{keyRoot} は 0–11 の整数（C=0）。\texttt{scale} は音階名（major、minor、chromatic、harmonicMinor、dorian、mixolydian、pentatonicMajor、pentatonicMinor）。\texttt{mode} の既定値は \texttt{snapNotes} で、v1 が実行するのはこれだけである（regenerate、notesOnly はまだ開放されていない）。\texttt{tuningHz} は基準音の周波数で、既定値 440、範囲は (0, 20000]。\texttt{autoMerge} を真にすると納品提案が自動でマージされる。\texttt{predictOnly} を真にすると音符の予測だけを行い、書き出しも納品もしない。\texttt{noteOps} はオブジェクトの配列で、音符編集へそのまま渡される。
+パラメータ：\texttt{keyRoot} は 0–11 の整数（C=0）。\texttt{scale} は音階名（major、minor、chromatic、harmonicMinor、dorian、mixolydian、pentatonicMajor、pentatonicMinor）で、必須・既定値なし：空欄や省略はエラーになる（GUI で空欄、MCP で省略した場合に \texttt{snapNotes}/440 が既定になる \texttt{mode}/\texttt{tuningHz} とは異なる）。\texttt{mode} の既定値は \texttt{snapNotes} で、v1 が実行するのはこれだけである（regenerate、notesOnly はまだ開放されていない）。\texttt{tuningHz} は基準音の周波数で、既定値 440、範囲は (0, 20000]。マージの扱いは入口で異なる：GUI ダイアログからの送信は \texttt{autoMerge=true} 固定で、納品提案は即座に自動マージされる。MCP \texttt{yeban\_correct\_pitch} の既定は \texttt{autoMerge=false}（提案のみ）で、明示的に \texttt{true} を与えた場合だけその場でマージされる。\texttt{predictOnly} を真にすると音符の予測だけを行い、書き出しも納品もしない。\texttt{noteOps} はオブジェクトの配列で、音符編集へそのまま渡される。
 
 流れ：送信すると補正はバックグラウンドスレッドで実行される。同時に実行できる補正タスクは最大 4 件で、それを超える送信ははっきりと拒否される。送信はタスク番号（\texttt{jobId}）、状態、レシートのパスを返す。タスク番号で状態を確認する。未完了の間は補正前後の音符表と計測値を返す。成功したら納品を受け取る。納品はクリップを補正後のアセットに置き換える（古いアセットは履歴が参照するため残る）。再度確認しても提案は二重に作られない。音符表の各行は、番号、クリップ内の区間（秒）、検出音高→目標 MIDI 音高、ずれ（セント）、補正済みかどうかを示す。確認時にアクティブなプロジェクトがない場合、納品は保留となり、プロジェクトを開いて再度確認すれば納品できる。
 
