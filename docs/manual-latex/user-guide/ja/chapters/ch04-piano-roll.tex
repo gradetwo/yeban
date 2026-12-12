@@ -156,7 +156,7 @@ Alt+←/→ のティック刻みを使ってください）。
 
 \subsection{表情レーン、ピッチベンド曲線と MPE}
 
-ロール下部の表情エリアにはモデル上5本のレーンがあります：Velocity、ModWheel（CC1）、Expression（CC11）、Sustain（CC64）、PitchBend（0--127、64が中心）。現在の画面で使えるのはベロシティレーンだけです（前節参照）。残り4本にはロール内の切替入口がありません。CC1、CC11、CC64 の点はトラックの \texttt{midiCc} オートメーションレーンに書きます（MCP オートメーション経由、値 0--127）。ピッチベンドレーンは内部コントローラ番号 120 の \texttt{midiCc} 目標に落ちます。aether アクション \texttt{piano-roll:expression-point} は再生ヘッド位置にピッチベンド中心点（正規化 0.5、すなわち 64）を1点書きます。
+ロール下部の表情エリアにはモデル上5本のレーンがあります：Velocity、ModWheel（CC1）、Expression（CC11）、Sustain（CC64）、PitchBend（0--127、64が中心）。現在の画面で使えるのはベロシティレーンだけです（前節参照）。残り4本にはロール内の切替入口がありません。CC1、CC11、CC64 の点はトラックの \texttt{midiCc} オートメーションレーンに書きます（MCP オートメーション経由、値 0--127）。ピッチベンドレーンは内部コントローラ番号 120 の \texttt{midiCc} 目標に落ちます。aether アクション \texttt{piano-roll:expression-point} は再生ヘッド位置にピッチベンド中心点（正規化 0.5、すなわち 64）を1点書きます。 \texttt{MidiCc} 対象の \texttt{controller} は 0--127、\texttt{channel} は任意のチャンネル 0--15 です（\texttt{None} は旧ドキュメントの既定）。インポート時は同じコントローラ番号をチャンネルごとに別レーンへ分け、エクスポート時はレーンの \texttt{channel} を使い、未設定ならトラック自身のチャンネルを使います。インポートでは CC7 が音量レーン、CC10 がパンレーン、その他の CC が \texttt{MidiCc} レーンに入り、Program Change と SysEx は理由を示して破棄されます。ピッチベンドの疑似番号 120 はエクスポート時にそのまま書かれ、書き出されたファイルでは All Sound Off の意味になります。
 
 各ノートにはピッチベンド曲線 \texttt{pitchBendCurve} も持たせられます。点は（tick, cents）の組で、tick は絶対 tick、厳密に昇順でなければならず、同じ tick の重複は拒否されます（\texttt{PitchBendTicksNotAscending}）。cents の範囲は -1200--1200 です。書き方は2通り：曲線全体の置換（\texttt{setNotePitchShape}、またはノート作成時の \texttt{pitchBendCurve}。空の曲線はベンドなし）と、単点の追加・変更・削除（\texttt{setNotePitchBendPoint}。cents が整数なら挿入または変更、\texttt{null} ならその tick の点を削除）。
 
@@ -381,6 +381,4 @@ MCP のノート編集 \texttt{addChord} は一度に1つのコードを書き�
   \item \url{https://www.apple.com/logic-pro/}——Logic Pro 公式ページ：ピアノロール、クオンタイズ、ドラム編集の構成を比較し、MIDI 編集の製品背景を補います。
 \end{itemize}
 
-MIDI Learn\index{MIDI Learn} の対象は二つだけです。選択トラックの音量と、選択トラックのパンです。バインディングは最大 64 件。一つのコントローラ番号は一つの対象にしか結び付かず、同じ番号を別の対象へ二重に結び付けると拒否されます。バインディングは MIDI チャンネルに依存せず、値は結び付けた番号に関わらず CC7／CC10 の曲線で換算されます。バインディングは \texttt{settings.json} の \texttt{midi\_learn\_bindings} に保存され、プロジェクトには入りません。任意対象の Learn（オートメーション Learn テーブル）は GUI で一度も有効化されず、バインディングも保存されないため実際には効きません。使える機能として書かないでください。Learn の駆動はスロットルされ、同値は重複排除されます。
-
-ピアノロールの表情レーンは五種類です。Velocity、CC1（モジュレーション）、CC11（エクスプレッション）、CC64（サステイン）、Pitch Bend。後の四つは \texttt{MidiCc} 点として書き込まれ、Pitch Bend は疑似コントローラ番号 120 を使います。書き出しは番号をそのまま出すため、疑似 120 は書き出した SMF では All Sound Off の意味になります。取り込みでは CC7 が音量レーン、CC10 がパンレーン、その他の CC は \texttt{MidiCc} レーンに入り、アフタータッチ、Program Change、SysEx は理由を添えて破棄されます。
+MIDI Learn\index{MIDI Learn} の対象は二つだけです（選択トラックの音量とパン）。割り当てと駆動の規則は第 5 章と第 11 章にあり、ここでは繰り返しません。

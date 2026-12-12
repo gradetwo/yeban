@@ -167,7 +167,7 @@ P는 하단 콘솔을 토글한다. 콘솔이 닫혀 있거나 다른 탭을 표
 
 \subsection{표현 레인, 피치벤드 곡선과 MPE}
 
-롤 하단의 표현 영역에는 모델상 다섯 개 레인이 있습니다: Velocity, ModWheel(CC1), Expression(CC11), Sustain(CC64), PitchBend(0--127, 64가 중심). 현재 화면에서 쓸 수 있는 것은 벨로시티 레인뿐입니다(앞 절 참조). 나머지 네 개는 롤 안에 전환 입구가 없습니다. CC1, CC11, CC64 점은 트랙의 \texttt{midiCc} 오토메이션 레인에 씁니다(MCP 오토메이션 경유, 값 0--127). 피치벤드 레인은 내부 컨트롤러 번호 120인 \texttt{midiCc} 대상에 떨어집니다. aether 액션 \texttt{piano-roll:expression-point}는 재생 헤드 위치에 피치벤드 중심점(정규화 0.5, 즉 64)을 한 점 씁니다.
+롤 하단의 표현 영역에는 모델상 다섯 개 레인이 있습니다: Velocity, ModWheel(CC1), Expression(CC11), Sustain(CC64), PitchBend(0--127, 64가 중심). 현재 화면에서 쓸 수 있는 것은 벨로시티 레인뿐입니다(앞 절 참조). 나머지 네 개는 롤 안에 전환 입구가 없습니다. CC1, CC11, CC64 점은 트랙의 \texttt{midiCc} 오토메이션 레인에 씁니다(MCP 오토메이션 경유, 값 0--127). 피치벤드 레인은 내부 컨트롤러 번호 120인 \texttt{midiCc} 대상에 떨어집니다. aether 액션 \texttt{piano-roll:expression-point}는 재생 헤드 위치에 피치벤드 중심점(정규화 0.5, 즉 64)을 한 점 씁니다. \texttt{MidiCc} 대상의 \texttt{controller}는 0--127이고 \texttt{channel}은 선택 채널 0--15입니다(\texttt{None}은 구 문서 기본값). 가져올 때는 같은 컨트롤러 번호를 채널별로 다른 레인으로 나누고, 내보낼 때는 레인의 \texttt{channel}을 쓰며 없으면 트랙 자체 채널을 씁니다. 가져오기에서 CC7은 볼륨 레인, CC10은 패닝 레인, 그 밖의 CC는 \texttt{MidiCc} 레인으로 들어가고 Program Change와 SysEx는 이유를 밝히고 버려집니다. 피치 벤드 의사 번호 120은 내보낼 때 그대로 쓰여 내보낸 파일에서는 All Sound Off 의미가 됩니다.
 
 각 노트에는 피치벤드 곡선 \texttt{pitchBendCurve}도 실을 수 있습니다. 점은 (tick, cents) 쌍이며 tick은 절대 tick으로 엄격히 오름차순이어야 하고, 같은 tick 중복은 거부됩니다(\texttt{PitchBendTicksNotAscending}). cents 범위는 -1200--1200입니다. 쓰는 방법은 두 가지입니다: 곡선 전체 교체(\texttt{setNotePitchShape}, 또는 노트 생성 시 \texttt{pitchBendCurve}. 빈 곡선은 벤드 없음)와 단점 추가·변경·삭제(\texttt{setNotePitchBendPoint}. cents가 정수면 삽입 또는 변경, \texttt{null}이면 그 tick의 점 삭제).
 
@@ -394,6 +394,4 @@ MCP 노트 편집 \texttt{addChord}는 한 번에 코드 하나를 씁니다. \t
   \item \url{https://www.apple.com/logic-pro/}——Logic Pro 공식 페이지: 피아노 롤, 퀀타이즈, 드럼 편집의 구성 방식을 비교해 MIDI 편집의 제품 맥락을 보완합니다.
 \end{itemize}
 
-MIDI Learn\index{MIDI Learn}의 대상은 두 가지뿐입니다. 선택 트랙의 볼륨과 선택 트랙의 팬입니다. 바인딩은 최대 64개입니다. 하나의 컨트롤러 번호는 하나의 대상에만 연결되며, 같은 번호를 다른 대상에 두 번째로 연결하면 거부됩니다. 바인딩은 MIDI 채널과 무관하고, 값은 연결된 번호와 무관하게 CC7/CC10 곡선으로 환산됩니다. 바인딩은 \texttt{settings.json}의 \texttt{midi\_learn\_bindings}에 저장되며 프로젝트 파일에는 들어가지 않습니다. 임의 대상 Learn(오토메이션 Learn 테이블)은 GUI에서 한 번도 무장되지 않고 바인딩도 저장되지 않아 실제로 동작하지 않습니다. 사용 가능한 기능으로 쓰지 마십시오. Learn 구동은 스로틀되고 같은 값은 중복 제거됩니다.
-
-피아노 롤의 표현 레인은 다섯 가지입니다. Velocity, CC1(모듈레이션), CC11(익스프레션), CC64(서스테인), Pitch Bend. 뒤의 네 가지는 \texttt{MidiCc} 포인트로 기록되고 Pitch Bend는 가상 컨트롤러 번호 120을 씁니다. 내보내기는 번호를 그대로 쓰기 때문에 가상 120은 내보낸 SMF에서 All Sound Off 의미가 됩니다. 가져오기에서는 CC7이 볼륨 레인, CC10이 팬 레인, 나머지 CC는 \texttt{MidiCc} 레인으로 들어가고, 애프터터치, Program Change, SysEx는 이유와 함께 버려집니다.
+MIDI Learn\index{MIDI Learn}의 대상은 두 가지뿐입니다(선택 트랙의 볼륨과 패닝). 바인딩과 구동 규칙은 5장과 11장에 있으며 여기서 반복하지 않습니다.

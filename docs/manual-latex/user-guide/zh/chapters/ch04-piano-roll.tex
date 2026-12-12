@@ -133,7 +133,7 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 \subsection{表情泳道、弯音曲线与 MPE}
 
-卷帘底部表情区在模型里有五条泳道：力度（Velocity）、调制轮（ModWheel，CC1）、表情（Expression，CC11）、延音踏板（Sustain，CC64）与弯音（PitchBend，0--127、64 为中心）。当前界面只暴露力度泳道（见上一节），其余四条在卷帘里没有切换入口：CC1、CC11、CC64 的点写在轨道的 \texttt{midiCc} 自动化泳道上（经 MCP 自动化写入，值 0--127），弯音泳道以内部控制器号 120 的 \texttt{midiCc} 目标落点；aether 动作 \texttt{piano-roll:expression-point} 可在播放头处写一个弯音中心点（归一化 0.5，即 64）。
+卷帘底部表情区在模型里有五条泳道：力度（Velocity）、调制轮（ModWheel，CC1）、表情（Expression，CC11）、延音踏板（Sustain，CC64）与弯音（PitchBend，0--127、64 为中心）。当前界面只暴露力度泳道（见上一节），其余四条在卷帘里没有切换入口：CC1、CC11、CC64 的点写在轨道的 \texttt{midiCc} 自动化泳道上（经 MCP 自动化写入，值 0--127），弯音泳道以内部控制器号 120 的 \texttt{midiCc} 目标落点；aether 动作 \texttt{piano-roll:expression-point} 可在播放头处写一个弯音中心点（归一化 0.5，即 64）。 \texttt{MidiCc} 目标的 \texttt{controller} 为 0--127，\texttt{channel} 为可选通道 0--15（\texttt{None} 表示旧文档缺省）；导入时同一控制器号按通道拆成不同泳道，导出时取泳道的 \texttt{channel}，未设时沿用本轨通道。导入时 CC7 进音量泳道、CC10 进声相泳道，其余 CC 进 \texttt{MidiCc} 泳道，Program Change 与 SysEx 丢弃并给出原因；弯音伪控制器号 120 导出时按号原样写出，在导出文件中是 All Sound Off 语义。
 
 每个音符还可带一条弯音曲线 \texttt{pitchBendCurve}：点是（tick，cents）对，tick 为绝对 tick 且必须严格升序，同 tick 重复会被拒（\texttt{PitchBendTicksNotAscending}），cents 范围 -1200--1200。两种写路径：整体替换（\texttt{setNotePitchShape} 或建音符时给 \texttt{pitchBendCurve}，空曲线即无弯音）与单点增删改（\texttt{setNotePitchBendPoint}，cents 为整数时插入或改值、为 \texttt{null} 时删除该 tick 的点）。
 
@@ -356,6 +356,4 @@ MCP 音符编辑的 \texttt{addChord} 一次写一个和弦：\texttt{notes} 各
   \item \url{https://www.apple.com/logic-pro/}——Logic Pro 官方页面：对照卷帘、量化与鼓编辑的组织方式，补足 MIDI 编辑的产品语境。
 \end{itemize}
 
-MIDI Learn\index{MIDI Learn} 只有两个目标：选中轨的音量与选中轨的声相。最多 64 条绑定；同一个控制器号只能绑一个目标，同号异目标的第二次绑定会被拒绝；绑定与 MIDI 通道无关，值按 CC7／CC10 曲线换算，与所绑号无关；绑定写在 \texttt{settings.json} 的 \texttt{midi\_learn\_bindings}，不进工程文件。任意目标的 Learn（自动化 Learn 表）界面从未武装、绑定不持久化，实际恒不生效——不要当作可用功能。Learn 驱动按节流处理并对同值去重。
-
-卷帘表情泳道共五类：Velocity、CC1（调制）、CC11（表情）、CC64（延音）、Pitch Bend。后四类写成 \texttt{MidiCc} 点，Pitch Bend 用伪控制器号 120。导出 SMF 时按号原样写出，因此伪 120 在导出文件中是 All Sound Off 语义。导入时 CC7 进音量泳道、CC10 进声相泳道，其余 CC 进 \texttt{MidiCc} 泳道；触后、Program Change 与 SysEx 丢弃并给出原因。
+MIDI 学习\index{MIDI 学习}只有两个目标（选中轨音量与声相），绑定与驱动口径见第 5 章与第 11 章，不在此重复。
