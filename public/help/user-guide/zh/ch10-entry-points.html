@@ -67,6 +67,7 @@ schemas/mcp-tools.schema.json 的 enum 现读为准。</p>
 不是宿主注入的 provider：MCP 服务端提交乐谱并通过 HTTP 查询任务。提交失败报
 <code>IO_ERROR</code>，而不是 <code>providerUnavailable</code> 契约；不会假装成功。</p>
 <p>本节只讲领域 MCP（<code>yeban-mcp</code>）的两形态；UI 控制面（<code>yeban-ui-mcp</code>）是另一控制面，负责看界面与测试模式下的界面操作，不属本节范围。</p>
+<p>同步与 MIDI 输出只能在界面里操作：MCP 的 <code>setTransportConfig</code> 只收 <code>kind</code> 与节拍器开关、预备小节数、启动量化，没有时钟字段（表外键会被拒绝），MIDI 输出与时钟主机也不在 MCP 面上。</p>
 <h2>帮助主题映射</h2>
 <table><caption>本章小节 <span class="math-inline">→</span> 帮助主题（应用外）</caption><thead><tr><th>本章小节</th><th>帮助主题</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI：先看帮助 / 常用开关</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI：feature 门控</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP：两种形态</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP：工具数量与 provider</td><td><code>entry-mcp-tools</code></td></tr></tbody></table>
 <p><strong>本章学完能做什么</strong> 按场景选对入口，知道 CLI 的常用开关与 feature 门控，并说清 MCP 两形态共用注册表、网络只绑环回地址。</p>

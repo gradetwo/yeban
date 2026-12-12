@@ -54,6 +54,7 @@
 <p>현재 빌드에는 총 <strong>55</strong>개의 도메인 MCP 도구(문서화된 핵심 도구 10개 + 확장 도구 45개)가 등록되어 있다. 정확한 실시간 목록과 향후 추가 항목은 항상 <code>crates/yeban-mcp/src/tools.rs</code>의 상수와 <code>schemas/mcp-tools.schema.json</code>의 열거형을 기준으로 확인한다.</p>
 <p>SVS 보컬 합성 도구(<code>synthesize_singing</code> / <code>svs_job</code>)는 호스트가 주입하는 프로바이더가 아니라 외부 Lingren(伶人) SVS 서비스에 대한 MCP 클라이언트다. MCP 서버가 악보를 제출하고 HTTP로 작업을 조회한다. 제출 실패는 <code>providerUnavailable</code>이 아니라 <code>IO_ERROR</code>를 보고하며, 성공한 척하지 않는다.</p>
 <p>이 절은 도메인 MCP(<code>yeban-mcp</code>)의 두 가지 형태만을 다룬다. UI 제어면(<code>yeban-ui-mcp</code>)은 화면을 보고 테스트 모드에서만 화면을 조작하는 별도의 제어면으로, 이 절의 범위 밖이다.</p>
+<p>동기화와 MIDI 출력은 GUI에서만 조작할 수 있습니다. MCP의 <code>setTransportConfig</code>는 <code>kind</code>와 메트로놈 스위치, 카운트인 마디 수, 실행 양자화만 받으며 클록 필드가 없습니다(표 밖 키는 거부됩니다). MIDI 출력과 클록 호스트도 MCP 표면에 없습니다.</p>
 <h2>도움말 토픽 매핑</h2>
 <table><caption>이 장의 각 절 <span class="math-inline">→</span> 도움말 주제</caption><thead><tr><th>절</th><th>도움말 토픽</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI: 도움말 / 주요 스위치</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI: 피처 게이트</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP: 두 가지 형태</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP: 도구 개수와 프로바이더</td><td><code>entry-mcp-tools</code></td></tr></tbody></table>
 <p><strong>할 수 있게 되는 것</strong> 상황에 맞는 진입점을 선택하고, 주요 CLI 스위치와 피처 게이트를 파악하며, 두 MCP 형태가 하나의 레지스트리를 공유하고 네트워크 수신 대기는 루프백에만 바인딩된다는 점을 설명할 수 있다.</p>

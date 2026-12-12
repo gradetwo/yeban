@@ -43,7 +43,9 @@ be able to save work confidently, find it again, and return to any past state.</
 <p>You can also open directly from the command line: <code>yeban-app --open &lt;path&gt;</code>.</p>
 <figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template and Rename Project" loading="lazy"><figcaption>The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template and Rename Project</figcaption></figure>
 <h3>Rename the Project</h3>
-<p>“Rename Project...” in the File menu opens the rename dialog with the current project title already filled in. Edit it, then press Enter to confirm or Esc to cancel; an empty title shows an error and the dialog stays open, keeping the old title. Confirming changes only the project title metadata, not the file name on disk; the change is undoable (Cmd/Ctrl+Z) and is written into the project file at the next save. Author, license and project description currently have no GUI editing entry.</p>
+<p>“Rename Project...” in the File menu opens the rename dialog with the current project title already filled in. Edit it, then press Enter to confirm or Esc to cancel; an empty title shows an error and the dialog stays open, keeping the old title. Confirming changes only the project title metadata, not the file name on disk; the change is undoable (Cmd/Ctrl+Z) and is written into the project file at the next save.</p>
+<h3>Project Info</h3>
+<p>“Project info...” in the File menu opens the project-info dialog, where the author, project description and tags can be edited; tags go one per line and blank lines are ignored. The license and attribution still have no GUI editing entry. The title is changed under “Rename Project...”. Where these fields are exported is shown in the metadata tables in Chapter 8.</p>
 <h3>The startup project chooser</h3>
 <p>When you launch without specifying a project, the startup project chooser appears.
 It groups entry points into <strong>Recent</strong>, <strong>Demo Projects</strong>,
@@ -70,6 +72,43 @@ with no field migration, and the interface shows a legacy-project compatibility
 notice. If an automatic back-fill or migration happens while opening, the notice
 states how many items were involved and whether the file was rewritten; the file
 itself stays unchanged until the next save. Download upgrades from the official releases page: <code>https://github.com/gradetwo/yeban/releases</code>; the upgrade prompt carries the same address. Opening works in two layers: the container layer first checks the ZIP structure and entries — the version-header probe (which reads only the version header and decodes no assets) is the pre-check entry used by the template list and refuses too-new or too-old files up front; after the file is fully read and deserialized, the document layer re-checks the same three version rules with <code>check_readable</code>, then <code>validate</code> re-checks the model invariants. Both layers share the same version constants; a container-layer refusal reports a container verdict, a document-layer refusal reports a version error, and a too-new file gets the upgrade prompt with the download address from either layer.</p>
+<h3>Writer identity while open, lock conflicts, and the boundaries</h3>
+<p><strong>Three mount forms, and what “locked on open” really means.</strong> A control-plane session serves a
+project from one of three sources: <code>File</code> (a project on disk, read-only, taking a shared read
+lock <code>SharedRead</code>), <code>WritableFile</code> (a project on disk with a single writer, taking an
+exclusive write lock <code>ExclusiveWrite</code>), and <code>InMemory</code> (an in-memory project with no file
+on disk, taking no lock) (crates/yeban-app/src/mcp_mount.rs:76-108). As soon as the GUI mounts the MCP
+control plane, the project is opened as <code>WritableFile</code> — that is “locked on open”
+(main.rs:1386). A plain GUI without the control plane takes the lock only at the moment it saves
+(save.rs:311 / :507). So do not read this as “the project stays locked for as long as it is open”.</p>
+<p><strong>A read-only session refuses to save.</strong> In a session mounted read-only, the host save action and
+<code>yeban_save_project</code> pass through the same <code>read_only</code> gate: not a single byte is
+written, and nothing falls back to writing a local path (that would create a second writer)
+(save_action.rs:249-260).</p>
+<p><strong>Do not confuse this “read-only” with three other uses.</strong> Factory templates being read-only, the
+timecode being a read-only display, and the track colour being a read-only projection all describe
+presentation or data provenance; the project read-only mode is exactly the mount form above, and the
+two are not the same thing.</p>
+<p><strong>A lock conflict has exactly two ways out.</strong> The message names the holder and its mode, and there
+are only two remedies: wait for the holding process to exit, or save from the session that holds the lock
+(save_action.rs:317-330). The repository has no force-unlock or lock-stealing entry point.</p>
+<p><strong>Deleting the lock file does not unlock anything.</strong> Occupancy is arbitrated by the OS advisory
+lock: it is released automatically when the process dies, and the metadata inside <code>.yeban.lock</code>
+does not take part in that decision (crates/yeban-mcp/src/domain/lock.rs:132). A leftover lock file may
+be deleted, but deleting it is neither an unlock procedure nor required cleanup.</p>
+<p><strong>What the lock file records.</strong> The metadata carries pid, hostname, app_version, lock_mode,
+started_at, last_heartbeat and project_path (lock.rs:161-176). The heartbeat is written once when the
+lock is taken and is not renewed afterwards; the 3-second renewal and 15-second staleness constants
+exist but are <em>not</em> takeover criteria (lock.rs:13-17) — never infer “the other side is dead”
+from the lock file&#x27;s timestamps, and staleness does not trigger a takeover.</p>
+<p><strong>Boundaries: no external-change detection and no real-time collaboration.</strong> The app does not watch
+the project file&#x27;s mtime and has no “file was modified externally” warning: an external rewrite while
+the project is open goes unnoticed and the next save simply overwrites it (concurrent writers are kept
+apart by the lock above); mtime is used only for draft staleness (autosave.rs:320) and the cover cache
+(host/project_io.rs:3555). There is also no multi-user real-time collaboration and no conflict merging:
+collaboration goes through MCP proposal branches <code>ai/proposal-{ulid}</code> merged from the proposal
+drawer (crates/yeban-mcp/src/domain/mod.rs:79); the drawer and A/B audition are covered in
+Chapter 1 and Chapter 9.</p>
 <h2>Project Files and the Asset Pool</h2>
 <p>A project uses the <code>.yeban</code> extension and is the only project format. One
 container holds tracks, clips, notes, device chains, and the materials the project
@@ -86,7 +125,7 @@ the CLI and MCP behaviour (see Chapter 8).</p>
 you saved). Selecting one creates a new project from that skeleton. The chooser
 groups entries by source, then style, then sub-style, and offers a search field
 that filters as you type. Every entry is listed — nothing is folded away; a long
-list scrolls instead of dropping entries. The two factory templates shipped with the app are 「单轨键盘入门」 (a single MIDI keyboard track) and 「鼓机入门」 (a single MIDI drum machine track).</p>
+list scrolls instead of dropping entries. (That is, every scanned entry; a file at the wrong level never appears — see below.) The two factory templates shipped with the app are 「单轨键盘入门」 (a single MIDI keyboard track) and 「鼓机入门」 (a single MIDI drum machine track).</p>
 <h3>Save as template</h3>
 <p>File <span class="math-inline">→</span> Save As Template... opens a dialog with three fields to fill: Style
 (top-level category), Sub-style (second-level category), and Template name. The
@@ -103,6 +142,8 @@ and drops the undo history (and any unmerged proposals), so a project created
 from it starts with an empty undo stack.</p>
 <p>User templates can be renamed or deleted directly in the template chooser: renaming happens in place, and deleting requires a second “Confirm Delete” click to confirm. Both actions touch only the user template folder; factory templates remain read-only.</p>
 <figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="The Save As Template dialog showing the three fields, hint line and same-name confirmation state" loading="lazy"><figcaption>The Save As Template dialog showing the three fields, hint line and same-name confirmation state</figcaption></figure>
+<h3>Template locations, scanning and startup details</h3>
+<ul><li><strong>Template roots</strong>: factory templates live in <code>assets/templates</code> under the installed resources root (read-only, never written); user templates live in <code>~{}/Music/Audio Music Apps/Project Templates</code> on macOS, <code>&amp;#36;XDG_DATA_HOME/yeban/templates</code> on Linux (default <code>~{}/.local/share/yeban/templates</code>), and <code>%APPDATA%\textbackslash yeban\textbackslash templates</code> on Windows. The user root must be an absolute path under your home directory, or it is rejected.</li><li><strong>Scan levels</strong>: only files at exactly three levels, <code>&lt;style&gt;/&lt;sub-style&gt;/&lt;name&gt;.yeban</code>, enter the list; non-directories, non-<code>.yeban</code> files, and files shallower or deeper are silently skipped — a misplaced file simply never appears. A missing root, a read failure, or a non-UTF-8 name goes into the scan diagnostics shown in the chooser; an entry that fails container precheck is still listed but not clickable, with its reason.</li><li><strong>Recent list</strong>: at most 10 entries; the same path is de-duplicated and moved to the front, and the oldest entry is evicted when full. Stale paths are pruned in the background; clicking an entry that no longer exists removes it and reports an error. There is no per-entry remove control; clearing the list is only the aether action <code>recent-clear</code>, with no GUI entry point.</li><li><strong>Three-segment name validation</strong>: style, sub-style and template name are trimmed and must be non-empty, and must not contain <code>/</code> or <code>\textbackslash</code>, dot segments or a leading <code>.</code>, or control characters; one trailing <code>.yeban</code> is stripped from the name. An existing name first reports that it exists without writing; only confirmation overwrites. Renaming stays in the same folder and never overwrites an existing template.</li><li><strong>Embedded-preset refusals</strong>: a template snapshot keeps only referenced assets, clears undo history and strips unmerged proposals; a referenced <code>user:</code> preset must embed a self-contained copy, and saving is refused — no dangling reference is written — when it is missing, corrupt or over the limits (16 MiB read limit, 64 KiB embedded limit).</li><li><strong>The startup chooser cannot be switched off</strong>: there is no “skip the chooser” or “reopen the last project” setting; opening a window without <code>--open</code> always shows the startup chooser (five categories: new, recent, demo, project templates, my templates), while <code>--open</code> goes straight into the project; closing the chooser leaves only a placeholder empty project.</li><li><strong>License prefill for new projects</strong>: an empty project is prefilled with license <code>GPL-3.0-only</code> and attribution information, written out with the project metadata on save.</li></ul>
 <h2>“Recent” and Recovery</h2>
 <p>Only projects with a location on disk go into Recent; templates and demo projects open as untitled copies and are not recorded. Opening by path (the startup chooser&#x27;s “Recent” or file-picker entry, or <code>--open</code> on the command line) and creating a project in the File menu and writing it to disk (or saving it) all record it. You find it under the
 “Recent” navigation category of the startup chooser: a single click only selects it — double-click, Enter, or the footer “Open” button opens it; the list
@@ -121,26 +162,29 @@ empty project; they are written into the new project:</p>
 after a meter change, <code>BarGrid</code> takes the meter of each segment (see below).
 When a time signature is invalid,
 the app reports the specific reason—the numerator is out of range 1–32, or the denominator is not one of 1, 2, 4, 8, 16 and 32 (localized to the UI language; the log keeps the Chinese original)—instead of quietly substituting a default.</p>
-<p>The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.001); during the record count-in it shows “预备” (getting ready), while the remaining seconds are shown by the count-in status label in the transport bar; this version has no external timecode sync (MTC/SMPTE/Ableton Link/MIDI Clock). Timecode conversion depends on the TimecodeGrid projection: when the time signature is invalid or there is no projection, the timecode falls back to tick text and never fabricates a 4/4 readout.</p>
-<p>After opening a project, there are two ways to change the time signature: the time-signature readout in the transport bar (click to edit, type numerator/denominator such as 3/4; bar lines reflow to the new signature while existing clips keep their ticks) and MCP: <code>setTimeSignature</code> (top-level time signature) and <code>setTimeSignaturePoint</code> (a point in the time-signature map).</p>
+<p>The timecode is a read-only display in bar.beat.tick format (e.g. 003.02.001); during the record count-in it shows “Preparing” (getting ready), while the remaining seconds are shown by the count-in status label in the transport bar; external timecode sync (MTC/SMPTE) is not supported; Ableton Link is not supported; MIDI Clock supports host output, and as a slave it only updates the BPM shown in the interface without changing the project tempo (conditions and limits: see “Hardware MIDI output and clock host” in Chapter 5). Timecode conversion depends on the TimecodeGrid projection: when the time signature is invalid or there is no projection, the timecode falls back to tick text and never fabricates a 4/4 readout.</p>
+<p>After opening a project, there are two ways to change the time signature: the time signature readout in the transport bar (click to edit, type numerator/denominator such as 3/4; bar lines reflow to the new signature while existing clips keep their ticks) and MCP: <code>setTimeSignature</code> (top-level time signature) and <code>setTimeSignaturePoint</code> (a point in the time signature map).</p>
 <h3>Time-signature changes and the overview boundary</h3>
 <p>A project uses the top-level time signature at tick 0; points in
 <code>time_signature_map</code> at tick <span class="math-inline">&gt;0</span> change the meter from that tick onward.
 Bar lines and timecode read <code>BarGrid</code> segment by segment, so after a 4/4 to
 3/4 change, bar length and timecode follow the new meter from that point. The
 top-bar meter readout and the piano-roll meter label still show only the top-level
-value; meter changes can be written four ways: the transport-bar meter readout (click to edit — the top-level meter changes with it, and the change point lands just after the next bar line following the playhead&#x27;s bar), the MCP <code>setTimeSignature</code> (top-level meter) and <code>setTimeSignaturePoint</code> (a map point) calls, a MIDI import (meter points are adopted only into an empty project; a non-empty project drops them wholesale), and a Logic import. Meter changes do not
+value; meter changes can be written four ways: the transport-bar meter readout (click to edit — the top-level meter changes with it, and the change point lands just after the next bar line following the playhead&#x27;s bar), the MCP <code>setTimeSignature</code> (top-level meter) and <code>setTimeSignaturePoint</code> (a map point) calls, a MIDI import (meter points are adopted only into a project with no sections, notes, audio or automation points; a project with content drops them wholesale; an out-of-range meter (numerator <span class="math-inline">&gt;32</span>, or a denominator outside 1/2/4/8/16/32) is not adopted even into such a project — the whole class is dropped, with the reason recorded), and a Logic import. Meter changes do not
 alter audio duration or clip length, and do not move existing notes or clips. The
 song overview&#x27;s note beat axis still uses the top-level meter; a non-empty map
 shows a notice about the meter gap. This is a registered limitation, not a failure.</p>
+<p>MCP&#x27;s <code>setTimeSignaturePoint</code> is not bound by the GUI placement rule: a meter point may land on any tick <span class="math-inline">≥ 1</span>, including a start that is not a bar line; such a change point truncates the preceding bar (the next bar number is rounded up). Inside a truncated bar the timecode only reads beats that actually exist: converting back a beat that does not exist, or a reading beyond the truncated part, is rejected rather than fabricated. Hand-editing a project file can produce such a truncated bar as well.</p>
 <p>Timecode readouts are fixed-width: 3 digits for the bar (from 1), 2 for the beat (from 1) and 3 for the in-beat tick (from 0), separated by dots — “001.02.240” means bar 1, beat 2, tick 240. A bar number longer than three digits is written in full, not truncated.</p>
-<p>Where the invalid-meter error can come from: the meter in the New Project form is a stepper — the numerator is clamped to 1–32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 — so a time-signature validation error cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e. inputs that are not the new-project form.</p>
+<p>Where the invalid-meter error can come from: the meter in the New Project form is a stepper — the numerator is clamped to 1–32 and the denominator only cycles through 1, 2, 4, 8, 16 and 32 — so a time signature validation error cannot be triggered by the new-project flow itself. It comes from hand-edited project files, external API writes or clip creation, i.e. inputs that are not the new-project form.</p>
 <h3>Tempo map and realtime transport</h3>
 <p>The Tempo value in the New Project form is only the base BPM (tick 0). A project also
 stores a tempo map (<code>tempo_map</code>): tick 0 uses the base BPM, and a point at
 tick <span class="math-inline">&gt;0</span> changes the tempo from that tick onward. The current GUI has no tempo-map
-editor; the map can only be written through the MCP <code>setTempoPoint</code> call or
-adopted from a MIDI import. Offline export, MCP master rendering and realtime transport
+editor; the map has three write paths: the MCP <code>setTempoPoint</code> call, a MIDI
+import and a Logic import. A MIDI tempo adoption sets no empty-project gate: tempo
+points read into a non-empty project still enter the map, which is not symmetric with
+the meter rules. Offline export, MCP master rendering and realtime transport
 all use the map for tick-to-frame conversion: the transport clock consumes tempo_map
 and changes speed at its points, so heard time and displayed transport time stay aligned.”</p>
 <p>The project sample rate is not the export sample rate. In the GUI WAV export dialog the sample-rate field follows the project while it is empty or set to <code>auto</code> (<code>project.sample_rate()</code>); entering a concrete Hz value overrides the sample rate of that one export (resampling when it differs). The override affects only that output and is never written back to the project, so the project&#x27;s audio sample rate is unchanged. MCP <code>yeban_render_master</code> uses an explicit <code>sampleRate</code> through the same override path.</p>

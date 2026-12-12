@@ -35,11 +35,11 @@
 <p>作品写好后要离开夜半：交给别的软件混音、送去母带、或只是留一份可播放的
 文件。这一章讲三种出口各导出什么，以及怎么核对导出的结果——「完成」两个字
 不等于真的导对了。</p>
-<h2>音频导出（WAV / MP3 / OGG）</h2>
+<h2>音频导出（WAV / BW64 / FLAC / MP3 / OGG）</h2>
 <h3>导出整轨混音</h3>
 <p>「文件 <span class="math-inline">→</span> 导出音频 (WAV)...」把整首作品混成一份 WAV 文件。对话框里可以设：</p>
-<ul><li><strong>输出路径</strong>：可用 Cmd/Ctrl+O 浏览选择。</li><li><strong>采样率</strong>：<code>auto</code>（跟随工程采样率），或固定档 <code>44100</code> / <code>48000</code> / <code>88200</code> / <code>96000</code> / <code>192000</code> Hz。固定档必须与工程采样率一致；选了不同的采样率会以 <code>SampleRateMismatch</code> 响亮拒绝且不写文件，绝不静默重采样。</li><li><strong>位深</strong>：可选 <code>16</code> / <code>24</code> / <code>32f</code>，跟随当前工程位深（无工程打开时为 24 位）。</li><li><strong>导出时长</strong>：以秒计。</li><li><strong>母线限制器</strong>：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。</li><li><strong>声道</strong>：<code>1</code>（单声道）/ <code>2</code>（立体声），默认立体声。</li><li><strong>导出范围</strong>：整轨混音、循环范围或选区，默认整轨混音（循环与选区仅在存在时可用）。</li><li><strong>ADM 数据目录</strong>：选 BW64 时填写包含 <code>axml</code> / <code>bxml</code> / <code>sxml</code> / <code>chna</code> 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由显式的 WAV / BW64 选择器决定，不由该目录是否为空推断。</li></ul>
-<p>输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 <code>.flac</code>（16 位与 24 位无损 PCM）、<code>.mp3</code>（MPEG-1/2 Layer III，CBR 192 kbps）和 <code>.ogg</code>（Ogg Vorbis，quality 4.0，支持单声道与立体声导出）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 <code>.wav</code>，<code>.flac</code> / <code>.mp3</code> / <code>.ogg</code> 可在路径栏手工改后缀。TPDF 抖动适用于 16/24 位整型 PCM（WAV/FLAC）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 <code>yeban_render_master</code> 接受 <code>wav</code>、<code>rf64</code>、<code>bw64</code>、<code>mp3</code>、<code>ogg</code> 五种格式。</p>
+<ul><li><strong>输出路径</strong>：可用 Cmd/Ctrl+O 浏览选择。</li><li><strong>采样率</strong>：<code>auto</code>（跟随工程采样率），或固定档 <code>44100</code> / <code>48000</code> / <code>88200</code> / <code>96000</code> / <code>192000</code> Hz。固定档必须与工程采样率一致；选了不同的采样率会以 <code>SampleRateMismatch</code> 响亮拒绝且不写文件，绝不静默重采样。</li><li><strong>位深</strong>：可选 <code>16</code> / <code>24</code> / <code>32f</code>，跟随当前工程位深（无工程打开时为 24 位）。</li><li><strong>导出时长</strong>：以秒计。</li><li><strong>母线限制器</strong>：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。但未显式关闭且预检真峰值高于 <span class="math-inline">-0.1</span> dBFS 时会自动打开限制器重渲染（回执 <code>auto_limiter_on</code>），只有显式关闭才真正禁用。</li><li><strong>声道</strong>：<code>1</code>（单声道）/ <code>2</code>（立体声），默认立体声。</li><li><strong>导出范围</strong>：整轨混音、循环范围或选区，默认整轨混音（循环与选区仅在存在时可用）。</li><li><strong>ADM 数据目录</strong>：选 BW64 时填写包含 <code>axml</code> / <code>bxml</code> / <code>sxml</code> / <code>chna</code> 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由显式的 WAV / BW64 选择器决定，不由该目录是否为空推断。</li></ul>
+<p>输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 <code>.flac</code>（16 位与 24 位无损 PCM）、<code>.mp3</code>（MPEG-1/2 Layer III，CBR 192 kbps）和 <code>.ogg</code>（Ogg Vorbis，quality 4.0，支持单声道与立体声导出）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 <code>.wav</code>，<code>.flac</code> / <code>.mp3</code> / <code>.ogg</code> 可在路径栏手工改后缀。TPDF 抖动适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 <code>yeban_render_master</code> 接受 <code>wav</code>、<code>rf64</code>、<code>bw64</code>、<code>mp3</code>、<code>ogg</code> 五种格式。</p>
 <figure class="manual-fig"><img src="figures/ch08-export-wav-dialog.png" alt="导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关" loading="lazy"><figcaption>导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关</figcaption></figure>
 <h3>格式、位深与抖动</h3>
 <ul><li><strong>格式/容器</strong>：无损容器用 WAV / BW64 格式选择器显式选择。WAV
@@ -65,11 +65,23 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 数字来自实际渲染，不是从输入框抄回来的；限制器开没开、有没有削波，看回执
 而不是凭感觉。
 注意：真峰值与限制器读数只在 GUI 回执里有；命令行 <code>exported-wav:</code> 一行没有这两项。</p>
+<h3>元数据、BEXT 与默认文件名</h3>
+<p>图形界面接受七种输出后缀：<code>.wav</code>、<code>.wave</code>、<code>.rf64</code>、<code>.bw64</code>、<code>.flac</code>、<code>.mp3</code>、<code>.ogg</code>；其中 <code>.wave</code> 是 WAV 的别名、<code>.rf64</code> 是 RF64/BW64 家族的别名。MCP 的 <code>yeban_render_master</code> 只接受五种格式名（<code>wav</code>、<code>rf64</code>、<code>bw64</code>、<code>mp3</code>、<code>ogg</code>），没有 <code>flac</code> 与 <code>wave</code>。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。</p>
+<p><strong>工程元数据字段去向</strong></p>
+<table><thead><tr><th></th><th><code>.yeban</code></th><th>WAV/BW64</th><th>MIDI</th><th>Stems</th></tr></thead><tbody><tr><td><code>title</code></td><td>是</td><td>否</td><td>是</td><td>否</td></tr><tr><td><code>author</code></td><td>是</td><td>否</td><td>是</td><td>否</td></tr><tr><td><code>license</code></td><td>是</td><td>否</td><td>否</td><td>否</td></tr><tr><td><code>attribution</code></td><td>是</td><td>否</td><td>否</td><td>否</td></tr><tr><td><code>metadata.description</code></td><td>是</td><td>否</td><td>否</td><td>否</td></tr><tr><td><code>metadata.tags</code></td><td>是</td><td>否</td><td>否</td><td>否</td></tr><tr><td><code>metadata.created_at_unix_ms</code></td><td>是</td><td>否</td><td>否</td><td>否</td></tr><tr><td><code>metadata.modified_at_unix_ms</code></td><td>是</td><td>否</td><td>否</td><td>否</td></tr><tr><td><code>id</code></td><td>是</td><td>否</td><td>否</td><td>否</td></tr></tbody></table>
+<p>只有 MCP 母带导出另外消费 <code>metadata.created_at_unix_ms</code> 与 <code>id</code>（写入 BEXT，见下表）。<code>metadata.tags</code>、<code>metadata.description</code>、<code>license</code> 与 <code>attribution</code> 只保留在 <code>.yeban</code> 工程文件内，不嵌入 WAV/BW64、MIDI 或分轨 manifest；图形界面的 WAV/BW64 导出不读任何工程元数据。</p>
+<p><strong>BEXT（bext）字段：只有 MCP Pcm24 写</strong></p>
+<table><thead><tr><th></th><th>GUI WAV</th><th>GUI BW64</th><th>MCP Pcm24</th><th>MCP Float32</th></tr></thead><tbody><tr><td><code>Description</code></td><td>—</td><td>—</td><td>空</td><td>—</td></tr><tr><td><code>Originator</code></td><td>—</td><td>—</td><td><code>Yeban DAW</code></td><td>—</td></tr><tr><td><code>OriginatorReference</code></td><td>—</td><td>—</td><td>ULID (26)</td><td>—</td></tr><tr><td><code>OriginationDate/Time</code></td><td>—</td><td>—</td><td><code>created_at</code></td><td>—</td></tr><tr><td><code>TimeReference</code></td><td>—</td><td>—</td><td>0</td><td>—</td></tr><tr><td><code>Version</code></td><td>—</td><td>—</td><td>2</td><td>—</td></tr><tr><td><code>UMID</code></td><td>—</td><td>—</td><td>64 B, 全 0</td><td>—</td></tr><tr><td><code>Loudness</code></td><td>—</td><td>—</td><td>UNKNOWN (5)</td><td>—</td></tr><tr><td><code>CodingHistory</code></td><td>—</td><td>—</td><td><code>A=PCM,F=&lt;sr&gt;,W=&lt;bd&gt;,M=stereo,T=Yeban-MCP</code></td><td>—</td></tr></tbody></table>
+<p>只有 MCP 的 Pcm24 母带写 BEXT；MCP Float32 不写，图形界面 BW64 的 bext 参数显式为空，图形界面普通 WAV 全文件没有 Bext 块。</p>
+<p><strong>入口与默认文件名</strong></p>
+<table><thead><tr><th>图形界面 WAV 浏览</th><th><code>ui-export.wav</code></th></tr></thead><tbody><tr><td>ALS 无头导出</td><td><code>ui-export.als</code></td></tr><tr><td>Logic 无头导出</td><td><code>ui-export.logicx</code></td></tr><tr><td>MCP 母带（与工程同目录；无工程路径时为 <code>master.master.&lt;format&gt;</code>）</td><td><code>&lt;stem&gt;.master.&lt;format&gt;</code></td></tr><tr><td>MIDI 建议名（见 MIDI 小节）</td><td><code>.mid</code></td></tr></tbody></table>
 <h2>导出预设与批量导出</h2>
 <p>导出预设只在命令行上：图形界面没有导出预设管理器，也没有地方保存一套「响度 + 母带」参数复用；界面里的「文件 <span class="math-inline">→</span> 原生预制库...」管的是音色与效果预制，不是导出。</p>
 <h3>响度目标、真峰值上限与母带削波段</h3>
 <p>给 <code>--export-wav</code> 配上这三个开关，就等于套用一份导出预设（与 MCP 的 <code>render_master</code> 同口径）：</p>
-<ul><li><code>--loudness-target &lt;lufs&gt;</code>：响度归一化目标，取值 <span class="math-inline">-70</span> 到 <span class="math-inline">0</span>；渲染后施加增益达到目标，偏离超过 <span class="math-inline">0.5</span> LU 时响亮失败且不写文件；不给就不归一化。</li><li><code>--true-peak-ceiling &lt;dbtp&gt;</code>：真峰值上限，必须 <span class="math-inline">≤ 0</span>；上限赢时减小增益（目标没达到是预期，回执如实报告）。只给上限不给目标时只做上限，不抬响度。</li><li><code>--mastering-clipper &lt;spec&gt;</code>：母带削波段，逗号分隔的 <code>driveDb</code>（0–24）、<code>ceilingDb</code>（<span class="math-inline">-6</span>–0）、<code>kneeDb</code>（0–6）、<code>mix</code>（0–1）、<code>oversample</code>（1/2/4/8）；缺省子键取默认值（drive 6、ceiling <span class="math-inline">-1</span>、knee 3、mix 1、x4）。<code>mix</code> 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，回执里的 <code>reachableIntegratedLufs</code> 给出当前参数的可达上限。本开关必须与 <code>--loudness-target</code> 同给（削波段排在响度增益之前）。</li></ul>
+<ul><li><code>--loudness-target &lt;lufs&gt;</code>：响度归一化目标，取值 <span class="math-inline">-70</span> 到 <span class="math-inline">0</span>；渲染后施加增益达到目标，偏离超过 <span class="math-inline">0.5</span> LU 时响亮失败且不写文件；不给就不归一化。</li><li><code>--true-peak-ceiling &lt;dbtp&gt;</code>：真峰值上限，必须 <span class="math-inline">≤ 0</span>；上限赢时减小增益（目标没达到是预期，回执如实报告）。只给上限不给目标时只做上限，不抬响度。</li><li><code>--mastering-clipper &lt;spec&gt;</code>：母带削波段，逗号分隔的 <code>driveDb</code>（0–24）、<code>ceilingDb</code>（<span class="math-inline">-6</span>–0）、<code>kneeDb</code>（0–6）、<code>mix</code>（0–1）、<code>oversample</code>（1/2/4/8）；缺省子键取默认值（drive 6、ceiling <span class="math-inline">-1</span>、knee 3、mix 1、x4）。<code>mix</code> 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，回执里的 <code>reachableIntegratedLufs</code> 给出当前参数的可达上限。本开关必须与 <code>--loudness-target</code> 同给（削波段排在响度增益之前）。</p>
+<p>注意：没有响度预设选择入口，只能传数值目标；MCP 真峰值上限固定 <span class="math-inline">-1.0</span> dBTP，只有 CLI <code>--true-peak-ceiling</code> 可单独设上限。</li></ul>
+<p>全曲概览的 LUFS 曲线是逐小节的瞬时（400 ms）最大值，不是积分曲线，也不是短时曲线，不得当作整曲积分响度来读。</p>
 <h3>批量导出：一次调用跑完多个输出</h3>
 <p>批处理路径一次调用可以给多个动作开关（例如 <code>--export-wav</code> 与 <code>--export-midi</code> 同时给）：进程按顺序执行全部请求，每个输出打印自己的报告行，跑完就退出，不起界面。同一路径冲突在参数校验阶段就被拒绝，不会让后一个输出覆盖前一个——<code>--export-wav</code> 与另一个输出共用一个落点、或 <code>--export-midi</code> 与 <code>--save-as</code> 同路径，都按用法错误拒绝。批处理里「先 MIDI、后保存工程」的顺序是固定的，所以这两者绝不能指向同一路径。</p>
 <p>批量导出的落点各自独立：每份输出写到自己的路径，没有任何一份是「顺带」写出的；报告行逐份列出实际写了什么，没写的一律显式报错，不静默跳过。</p>
@@ -154,11 +166,15 @@ conductor 轨在 tick 0 写速度与拍号基准，并写入工程 <code>tempo_m
 内容（音符或 CC）的轨道一条 MTrk，不可闻轨整条不导出但保留其通道槽位；音符的显式
 channel 逐条保留，只有未指定 channel 的音符回退到轨槽位，鼓轨强制 ch9；
 PPQ 与工程一致（960）。音符以外的构造不保证都能装进 SMF；需要完整工程时
-继续用 <code>.yeban</code> 容器。滑音（slide）折进弯音曲线（标准 E0 载体）；轨内最大弯音超过 ±2 半音时，编码器在该通道 tick 0 写 RPN 弯音灵敏度（CC 101/100/6/38）并按新范围换算全部弯音，上限 24 半音。导出还写调号（工程调号）、标题（工程标题 → conductor 轨名）与版权（工程署名 → FF 02）；空串不传。</p>
+继续用 <code>.yeban</code> 容器。滑音（slide）折进弯音曲线（标准 E0 载体）；轨内最大弯音超过 ±2 半音时，编码器在该通道 tick 0 写 RPN 弯音灵敏度（CC 101/100/6/38）并按新范围换算全部弯音，上限 24 半音。导出还写调号（工程调号）、标题（工程标题 → conductor 轨名）与版权（工程作者 <code>author</code> → FF 02；<code>attribution</code> 是另一字段，不写入 MIDI）；空串不传。</p>
+<p>拍号分母不是 2 的幂时，整个 SMF 导出失败（<code>UnsupportedTimeSignature</code>），不是跳过该点；正常入口建不出这种工程，只有手改工程文件才会触发。</p>
 <p>GUI 这条入口在有对话框的装配里先弹原生保存框：建议文件名由工程标题派生（保留
 字母、数字、空格、<code>-</code>、<code>_</code>，其余字符折成 <code>-</code>，空标题回落到
 <code>yeban</code>，截到 64 个字符），默认扩展名 <code>.mid</code>，用户删掉后缀时自动补上；
 取消则一位不写，状态行也不改。</p>
+<p><strong>写出的 MIDI meta/通道事件</strong></p>
+<table><thead><tr><th>事件</th><th>触发条件</th></tr></thead><tbody><tr><td><code>FF 02 Copyright</code></td><td>工程作者 <code>author</code> 非空时写；<code>attribution</code> 是另一字段，不写入 MIDI</td></tr><tr><td><code>FF 03 TrackName</code></td><td>conductor 轨为工程标题（空则 <code>Yeban Conductor</code>）；其余每轨写轨名</td></tr><tr><td><code>FF 05 Lyric</code></td><td>每个有歌词文本的音符写一条</td></tr><tr><td><code>FF 06 Marker</code></td><td>由工程段落（sections）生成：名称非空、结束 tick 大于开始 tick，同 tick 去重</td></tr><tr><td><code>FF 08 ProgramName</code></td><td>轨名匹配 GM 乐器名时自动写，并伴随 Program Change</td></tr><tr><td><code>FF 51 Tempo</code></td><td>速度图（tempo map）的 tick 0 基准与变更点</td></tr><tr><td><code>FF 58 TimeSignature</code></td><td>拍号图的 tick 0 基准与变更点</td></tr><tr><td><code>FF 59 KeySignature</code></td><td>工程调号</td></tr></tbody></table>
+<p>建议文件名的派生顺序是：先按 Unicode 字符截取标题前 64 个字符（含中文），再清洗（保留字母、数字、空格、<code>-</code>、<code>_</code>，其余折成 <code>-</code>），最后 trim；清洗后为空（包括全标点/全空白标题）时回落到 <code>yeban</code>。</p>
 <aside class="note"><p><strong>进阶与自动化参考（无头路径与命令行导出）</strong>：无头或装配期已定路径（NoPicker）才回落到模块路径
 约定：环境变量 <code>YEBAN_UI_EXPORT_MIDI_PATH</code> 最高优先，其次是工程目录，
 新建未保存工程落文档目录下的 <code>Yeban/</code>，文件名 <code>ui-export.mid</code>。目标
@@ -180,8 +196,9 @@ MIDI 片段、摆放并接到主总线。唯一的例外是只有一条 MTrk、�
 注意：导入带速度的 MIDI 时，即便工程已有内容，文件的 BPM 与
 <code>tempo_map</code> 也会被采纳：tick 0 写 <code>bpm</code>，tick <span class="math-inline">&gt;</span> 0 写变更点，
 工程里文件没有的旧速度点会被删除；已有音符绝对 tick 不变，但听感时长随新
-速度改变。拍号不同——只在空工程采纳。要直接指定来源文件，用
+速度改变。拍号不同——只在没有段落、音符、音频与自动化点的工程采纳；值域外拍号（分子 <span class="math-inline">&gt;32</span> 或分母不在 1/2/4/8/16/32）即使在这种工程里也不采纳，整类丢弃并留下原因。要直接指定来源文件，用
 <code>--open X.yeban --import-midi take.mid --save-as X.yeban</code>。</p>
+<p>导入含 SMPTE 时间分度的 MIDI 文件会在解析层被响亮拒绝（<code>UnsupportedTimecode</code>），不会悄悄换算；文件里的 SMPTE 偏移（FF 54）也被丢弃，模型没有对应字段。这与「不支持外部时间码同步」是两回事：前者是导入报错，后者是实时同步口径。</p>
 <h3>MusicXML 导入：从谱面导入音符</h3>
 <p>MusicXML 导入把谱面文件转成音符：命令行用 <code>--import-musicxml &lt;文件&gt;</code>，或在界面里用文件菜单「导入 MusicXML 文件…」。界面导入用当前选中的音轨；未指定音轨时，音符进入第一条已有 MIDI 片段的非 master 音轨并入已有片段；没有这样的音轨时，兜底取第一条空的非 master 音轨新建“Imported MusicXML”片段；只有 master 音轨时新建“MIDI 1”音轨；非 master 音轨都有片段时报错。与 MIDI 导入不同，MusicXML 导入不按 MTrk 或通道拆轨——谱面没有 MTrk 概念，谱面各声部的音符合并进单一目标片段。</p>
 <h3>实验性的 Logic 与 ALS 导出</h3>

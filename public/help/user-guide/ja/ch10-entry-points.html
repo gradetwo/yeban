@@ -71,6 +71,7 @@ MCP クライアントであり、ホストが注入するプロバイダーで�
 送信し HTTP でジョブを問い合わせる。送信失敗は <code>providerUnavailable</code> ではなく
 <code>IO_ERROR</code> を報告し、成功を装うことはない。</p>
 <p>本節では領域 MCP（<code>yeban-mcp</code>）の2形態のみを扱う。UI 制御面（<code>yeban-ui-mcp</code>）は別の制御面であり、画面の閲覧とテストモード限定での画面操作を担うため、本節の範囲外である。</p>
+<p>同期と MIDI 出力は GUI でのみ操作できます。MCP の <code>setTransportConfig</code> は <code>kind</code> とメトロノームのスイッチ、カウントイン小節数、ローンチクオンタイズだけを受け付け、クロック用フィールドはありません（表外のキーは拒否されます）。MIDI 出力とクロックホストも MCP 面にはありません。</p>
 <h2>ヘルプトピック対応表</h2>
 <table><caption>本章の節 <span class="math-inline">→</span> ヘルプテーマ（アプリ外）</caption><thead><tr><th>節</th><th>ヘルプトピック</th></tr></thead><tbody><tr><td>TUI</td><td><code>entry-tui</code></td></tr><tr><td>CLI：ヘルプ／よく使うスイッチ</td><td><code>entry-cli-switches</code></td></tr><tr><td>CLI：フィーチャーゲート</td><td><code>entry-cli-features</code></td></tr><tr><td>MCP：2つの形態</td><td><code>entry-mcp-forms</code></td></tr><tr><td>MCP：ツール数とプロバイダー</td><td><code>entry-mcp-tools</code></td></tr></tbody></table>
 <p><strong>本章でできるようになること</strong> 状況に応じて適切な入口を選び、主要な CLI スイッチとフィーチャーゲートを把握し、MCP の両形態が1つのレジストリを共有しつつネットワーク待受はループバックのみに限定されることを説明できる。</p>

@@ -43,7 +43,9 @@ de nuevo y volver a cualquier estado pasado.</p>
 <p>También puedes abrir directamente desde la línea de comandos: <code>yeban-app --open &lt;path&gt;</code>.</p>
 <figure class="manual-fig"><img src="figures/ch02-file-menu.png" alt="El menú Archivo desplegado, con Nuevo proyecto en blanco, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla y Renombrar proyecto etiquetados" loading="lazy"><figcaption>El menú Archivo desplegado, con Nuevo proyecto en blanco, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla y Renombrar proyecto etiquetados</figcaption></figure>
 <h3>Renombrar el proyecto</h3>
-<p>«Renombrar proyecto...» en el menú Archivo abre el diálogo de cambio de nombre con el título actual del proyecto ya rellenado. Edítelo y pulse Enter para confirmar o Esc para cancelar; un título vacío muestra un error y el diálogo permanece abierto, conservando el título anterior. La confirmación solo cambia el título del proyecto en los metadatos, no el nombre del archivo en el disco; el cambio se puede deshacer (Cmd/Ctrl+Z) y se escribe en el archivo del proyecto en el próximo guardado. El autor, la licencia y la descripción del proyecto no tienen actualmente ninguna entrada de edición en la interfaz gráfica.</p>
+<p>«Renombrar proyecto...» en el menú Archivo abre el diálogo de cambio de nombre con el título actual del proyecto ya rellenado. Edítelo y pulse Enter para confirmar o Esc para cancelar; un título vacío muestra un error y el diálogo permanece abierto, conservando el título anterior. La confirmación solo cambia el título del proyecto en los metadatos, no el nombre del archivo en el disco; el cambio se puede deshacer (Cmd/Ctrl+Z) y se escribe en el archivo del proyecto en el próximo guardado.</p>
+<h3>Información del proyecto</h3>
+<p>«Información del proyecto...» en el menú Archivo abre el diálogo de información del proyecto, donde se pueden editar el autor, la descripción del proyecto y las etiquetas; las etiquetas van una por línea y las líneas en blanco se ignoran. La licencia y la atribución siguen sin entrada de edición en la GUI. El título se cambia en «Renombrar el proyecto...». Adónde se exportan estos campos se muestra en las tablas de metadatos del capítulo 8.</p>
 <h3>El selector de proyectos al arrancar</h3>
 <p>Cuando arrancas sin especificar un proyecto, aparece el selector de proyectos al
 arrancar. Agrupa los puntos de entrada en <strong>Recientes</strong>,
@@ -73,6 +75,48 @@ migración de campos, y la interfaz muestra un aviso de compatibilidad de proyec
 antiguo. Si al abrir se produjo un relleno o una migración automática, el aviso
 indica cuántos elementos y si el archivo ya fue reescrito; el archivo en sí no
 cambia hasta el siguiente guardado. Descargue las actualizaciones desde la página oficial de versiones: <code>https://github.com/gradetwo/yeban/releases</code>; el aviso de actualización lleva la misma dirección. La apertura funciona en dos capas: la capa de contenedor comprueba primero la estructura ZIP y las entradas — la sonda de cabecera de versión (que solo lee la cabecera de versión y no decodifica assets) es la entrada de precomprobación que usa la lista de plantillas y rechaza de antemano los archivos demasiado nuevos o demasiado viejos; una vez leído y deserializado el archivo por completo, la capa de documento vuelve a comprobar las mismas tres reglas de versión con <code>check_readable</code> y después <code>validate</code> vuelve a comprobar los invariantes del modelo. Ambas capas comparten las mismas constantes de versión; un rechazo de la capa de contenedor informa un veredicto de contenedor, un rechazo de la capa de documento informa un error de versión, y un archivo demasiado nuevo recibe el aviso de actualización con la dirección de descarga en ambos casos.</p>
+<h3>Quién escribe con el proyecto abierto, conflictos de bloqueo y límites</h3>
+<p><strong>Tres formas de montaje y qué significa «abrir es bloquear».</strong> Una sesión del plano de control
+sirve el proyecto desde una de tres fuentes: <code>File</code> (proyecto en disco, solo lectura, toma un
+bloqueo compartido de lectura <code>SharedRead</code>), <code>WritableFile</code> (proyecto en disco con un
+único escritor, toma un bloqueo exclusivo de escritura <code>ExclusiveWrite</code>) e <code>InMemory</code>
+(proyecto en memoria sin archivo en disco, no toma bloqueo)
+(crates/yeban-app/src/mcp_mount.rs:76-108). En cuanto la GUI monta el plano de control MCP, el proyecto
+se abre como <code>WritableFile</code>: eso es «abrir es bloquear» (main.rs:1386). Una GUI sin plano de
+control toma el bloqueo solo en el momento de guardar (save.rs:311 / :507). Así que no lo lea como «el
+proyecto queda bloqueado todo el tiempo que está abierto».</p>
+<p><strong>Una sesión de solo lectura rechaza guardar.</strong> En una sesión montada como solo lectura, la acción
+de guardado del anfitrión y <code>yeban_save_project</code> pasan por la misma puerta <code>read_only</code>:
+no se escribe ni un byte, y tampoco se recurre a escribir una ruta local (eso crearía un segundo
+escritor) (save_action.rs:249-260).</p>
+<p><strong>No confunda este «solo lectura» con otros tres usos.</strong> Las plantillas de fábrica en solo lectura,
+el timecode como visualización de solo lectura y el color de pista como proyección de solo lectura
+describen presentación o procedencia de datos; el modo de solo lectura del proyecto es exactamente la
+forma de montaje anterior, y no son lo mismo.</p>
+<p><strong>Un conflicto de bloqueo tiene exactamente dos salidas.</strong> El mensaje nombra al titular y su modo, y
+solo hay dos remedios: esperar a que termine el proceso que lo tiene, o guardar desde la sesión que tiene
+el bloqueo (save_action.rs:317-330). El repositorio no tiene entrada para forzar el desbloqueo ni para
+robar el bloqueo.</p>
+<p><strong>Borrar el archivo de bloqueo no desbloquea nada.</strong> La ocupación la arbitra el bloqueo consultivo
+del sistema operativo: se libera solo cuando el proceso termina, y los metadatos de
+<code>.yeban.lock</code> no participan en esa decisión (crates/yeban-mcp/src/domain/lock.rs:132). Un archivo
+de bloqueo sobrante se puede borrar, pero borrarlo no es un procedimiento de desbloqueo ni una limpieza
+obligatoria.</p>
+<p><strong>Qué guarda el archivo de bloqueo.</strong> Los metadatos llevan pid, hostname, app_version, lock_mode,
+started_at, last_heartbeat y project_path (lock.rs:161-176). El latido se escribe una sola vez al
+tomar el bloqueo y después no se renueva; las constantes de 3 segundos de renovación y 15 segundos de
+obsolescencia están registradas, pero <em>no</em> son criterios de toma de control (lock.rs:13-17): no
+deduzca «el otro ya murió» de las marcas de tiempo del archivo de bloqueo, y la obsolescencia no dispara
+ninguna toma de control.</p>
+<p><strong>Límites: sin detección de cambios externos y sin colaboración en tiempo real.</strong> La app no vigila
+la mtime del archivo de proyecto y no tiene aviso de «el archivo se modificó por fuera»: una
+reescritura externa con el proyecto abierto pasa inadvertida y el siguiente guardado la sobrescribe (los
+escritores concurrentes los separa el bloqueo anterior); la mtime solo sirve para la caducidad de
+borradores (autosave.rs:320) y la caché de portada (host/project_io.rs:3555). Tampoco hay colaboración
+en tiempo real entre varias personas ni fusión de conflictos: la colaboración va por ramas de propuesta
+MCP <code>ai/proposal-{ulid}</code> fusionadas desde el cajón de propuestas
+(crates/yeban-mcp/src/domain/mod.rs:79); el cajón y la audición A/B están en el
+capítulo 1 y el capítulo 9.</p>
 <h2>Archivos de proyecto y el banco de recursos</h2>
 <p>Un proyecto usa la extensión <code>.yeban</code> y es el único formato de proyecto. Un contenedor <code>.yeban</code> guarda pistas, clips, notas, cadenas de dispositivos y los materiales que
 usa el proyecto (guardados en el banco de recursos, direccionados por hash de
@@ -91,7 +135,7 @@ tipos: <strong>Plantillas de fábrica</strong> (incluidas con la aplicación) y
 proyecto nuevo a partir de ese esqueleto. El selector agrupa las entradas por origen,
 luego por estilo y luego por subestilo, y ofrece un campo de búsqueda que filtra
 mientras escribes. Todas las entradas se listan — nada se pliega; una lista larga
-se desplaza en lugar de descartar entradas. Las dos plantillas de fábrica incluidas con la aplicación son 「单轨键盘入门」 (una sola pista MIDI de teclado) y 「鼓机入门」 (una sola pista MIDI de caja de ritmos).</p>
+se desplaza en lugar de descartar entradas. (Es decir, toda entrada escaneada; un archivo en el nivel equivocado nunca aparece, véase abajo.) Las dos plantillas de fábrica incluidas con la aplicación son 「单轨键盘入门」 (una sola pista MIDI de teclado) y 「鼓机入门」 (una sola pista MIDI de caja de ritmos).</p>
 <h3>Guardar como plantilla</h3>
 <p>Archivo <span class="math-inline">→</span> Guardar como plantilla... abre un diálogo con tres campos a rellenar:
 Estilo (categoría de primer nivel), Subestilo (categoría de segundo nivel) y Nombre
@@ -109,6 +153,8 @@ historial de deshacer (y las propuestas sin fusionar), de modo que un proyecto c
 a partir de ella empieza con la pila de deshacer vacía.</p>
 <p>Las plantillas de usuario se pueden renombrar o eliminar directamente en el selector: el cambio de nombre se hace en el sitio y la eliminación exige un segundo clic en «Confirmar eliminación» para confirmar. Ambas acciones afectan solo la carpeta de plantillas de usuario; las plantillas de fábrica siguen siendo de solo lectura.</p>
 <figure class="manual-fig"><img src="figures/ch02-template-dialog.png" alt="El diálogo Guardar como plantilla mostrando los tres campos, la línea de sugerencia y el estado de confirmación por mismo nombre" loading="lazy"><figcaption>El diálogo Guardar como plantilla mostrando los tres campos, la línea de sugerencia y el estado de confirmación por mismo nombre</figcaption></figure>
+<h3>Ubicaciones de plantillas, escaneo y detalles de inicio</h3>
+<ul><li><strong>Raíces de plantillas</strong>: las plantillas de fábrica están en <code>assets/templates</code> bajo la raíz de recursos instalada (solo lectura, nunca se escribe); las plantillas de usuario están en <code>~{}/Music/Audio Music Apps/Project Templates</code> en macOS, <code>&amp;#36;XDG_DATA_HOME/yeban/templates</code> en Linux (predeterminado <code>~{}/.local/share/yeban/templates</code>) y <code>%APPDATA%\textbackslash yeban\textbackslash templates</code> en Windows. La raíz de usuario debe ser una ruta absoluta bajo tu directorio personal, o se rechaza.</li><li><strong>Niveles de escaneo</strong>: solo entran en la lista los archivos en exactamente tres niveles, <code>&lt;estilo&gt;/&lt;subestilo&gt;/&lt;nombre&gt;.yeban</code>; los no directorios, los archivos que no son <code>.yeban</code> y los más superficiales o profundos se omiten en silencio: un archivo mal ubicado simplemente nunca aparece. Una raíz ausente, un error de lectura o un nombre no UTF-8 va a los diagnósticos de escaneo mostrados en el selector; una entrada que no pasa la comprobación previa del contenedor sigue listada pero no es clicable, con su motivo.</li><li><strong>Lista de recientes</strong>: como máximo 10 entradas; la misma ruta se deduplica y pasa al frente, y la entrada más antigua se expulsa cuando está llena. Las rutas caducadas se podan en segundo plano; hacer clic en una entrada que ya no existe la elimina y reporta un error. No hay control para quitar entradas individuales; vaciar la lista es solo la acción aether <code>recent-clear</code>, sin entrada en la GUI.</li><li><strong>Validación de nombres de tres segmentos</strong>: estilo, subestilo y nombre de plantilla se recortan y no pueden estar vacíos ni contener <code>/</code> o <code>\textbackslash</code>, segmentos de punto o un <code>.</code> inicial, ni caracteres de control; se quita un <code>.yeban</code> final del nombre. Un nombre existente primero reporta que existe sin escribir; solo la confirmación sobrescribe. Renombrar permanece en la misma carpeta y nunca sobrescribe una plantilla existente.</li><li><strong>Rechazos de presets incrustados</strong>: una instantánea de plantilla conserva solo los recursos referenciados, limpia el historial de deshacer y elimina las propuestas sin fusionar; un preset <code>user:</code> referenciado debe incrustar una copia autocontenida, y guardar se rechaza —no se escribe ninguna referencia colgante— cuando falta, está corrupto o supera los límites (16 MiB de lectura, 64 KiB incrustado).</li><li><strong>El selector de inicio no se puede desactivar</strong>: no hay ajuste de «saltar el selector» ni de «reabrir el último proyecto»; abrir una ventana sin <code>--open</code> siempre muestra el selector de inicio (cinco categorías: nuevo, recientes, demo, plantillas de proyecto, mis plantillas), mientras que <code>--open</code> entra directo al proyecto; cerrar el selector deja solo un proyecto vacío de marcador.</li><li><strong>Licencia prellenada en proyectos nuevos</strong>: un proyecto vacío viene prellenado con la licencia <code>GPL-3.0-only</code> e información de attribution, que se escribe con los metadatos del proyecto al guardar.</li></ul>
 <h2>Proyectos recientes y recuperación</h2>
 <p>Solo los proyectos con ubicación en disco entran en Proyectos recientes; las plantillas y los proyectos de demostración se abren como copias sin nombre y no se registran. Abrirlos por ruta (en el selector de arranque «Proyectos recientes» o el selector de archivos, o con <code>--open</code> en la línea de comandos) y crearlos en el menú Archivo escribiéndolos en disco (o guardándolos) los registra. La encuentras en la
 categoría «Recientes» del selector de arranque: un clic solo la selecciona; el doble clic, Enter o el botón «Abrir» del pie la abre; la
@@ -128,7 +174,7 @@ básicos para el proyecto vacío; se escriben en el proyecto nuevo:</p>
 del proyecto. Cuando una indicación de compás no es válida, la aplicación informa
 del motivo concreto (el numerador está fuera del rango 1–32 o el denominador no es uno de 1, 2, 4, 8, 16 y 32; localizado al idioma de la interfaz, el registro conserva el original chino) en lugar de sustituir un valor por defecto en
 silencio.</p>
-<p>El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación muestra «预备» (preparado); los segundos restantes se muestran en la etiqueta de estado de la cuenta atrás en la barra de transporte; esta versión no tiene sincronización externa de código de tiempo (MTC/SMPTE/Ableton Link/MIDI Clock). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4.</p>
+<p>El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 003.02.001); durante la cuenta atrás de grabación muestra «Preparación» (preparado); los segundos restantes se muestran en la etiqueta de estado de la cuenta atrás en la barra de transporte; la sincronización externa de código de tiempo (MTC/SMPTE) no está soportada; Ableton Link no está soportado; MIDI Clock admite salida como host, y como esclavo Yeban solo actualiza el BPM mostrado en la interfaz, sin cambiar el tempo del proyecto (condiciones y límites: véase «Salida MIDI por hardware y host de reloj» en el capítulo 5). La conversión del código de tiempo depende de la proyección TimecodeGrid: cuando la indicación de compás no es válida o no hay proyección, el código de tiempo vuelve al texto de ticks y nunca inventa una lectura en 4/4.</p>
 <p>Después de abrir un proyecto, hay dos formas de cambiar la indicación de compás: la lectura de indicación de compás en la barra de transporte (haz clic para editar, escribe numerador/denominador, por ejemplo 3/4; las líneas de compás se reordenan según la nueva indicación mientras los clips existentes conservan sus ticks) y MCP: <code>setTimeSignature</code> (indicación de compás de nivel superior) y <code>setTimeSignaturePoint</code> (un punto del mapa de indicación de compás).</p>
 <h3>Cambios de compás y límite del panorama general</h3>
 <p>Un proyecto usa la indicación de compás superior en el tick 0; los puntos de
@@ -136,19 +182,22 @@ silencio.</p>
 de compás y el código de tiempo leen <code>BarGrid</code> por tramos: tras un cambio de 4/4
 a 3/4, la longitud del compás y el código de tiempo siguen el nuevo compás desde ese
 punto. El indicador superior y la etiqueta de compás de la barra de transporte siguen mostrando solo
-el valor superior; el piano roll solo dibuja reglas de compases y pulsos; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar — la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP <code>setTimeSignature</code> (indicación superior) y <code>setTimeSignaturePoint</code> (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto vacío; un proyecto no vacío los descarta por completo) y una importación Logic.
+el valor superior; el piano roll solo dibuja reglas de compases y pulsos; los cambios de compás se escriben por cuatro vías: la lectura de indicación de compás en la barra de transporte (haz clic para editar — la indicación superior cambia con ella y el punto de cambio cae justo después de la siguiente línea de compás tras el compás del cabezal), las llamadas MCP <code>setTimeSignature</code> (indicación superior) y <code>setTimeSignaturePoint</code> (un punto del mapa), una importación MIDI (los puntos de compás solo se adoptan en un proyecto sin secciones, notas, audio ni puntos de automatización; un proyecto con contenido los descarta por completo; una indicación de compás fuera de rango (numerador <span class="math-inline">&gt;32</span> o denominador fuera de 1/2/4/8/16/32) no se adopta ni siquiera en un proyecto así: se descarta toda la clase y se deja registrado el motivo) y una importación Logic.
 El cambio de compás no altera la duración de audio ni la longitud de los clips, y no
 mueve notas o clips existentes. El eje de pulsos del panorama general sigue usando el
 compás superior; un mapa no vacío muestra un aviso sobre el hueco de compás. Es una limitación
 registrada, no un fallo.</p>
+<p>La llamada MCP <code>setTimeSignaturePoint</code> no está sujeta a la regla de colocación de la interfaz: un punto de compás puede caer en cualquier tick <span class="math-inline">≥ 1</span>, incluido un inicio que no sea línea de compás; un punto de cambio así acorta el compás anterior (el número del compás siguiente se redondea hacia arriba). Dentro de un compás acortado, el código de tiempo solo lee pulsos que existen de verdad: convertir de vuelta un pulso inexistente, o una lectura más allá de la parte acortada, se rechaza en lugar de inventarse. Editar a mano un archivo de proyecto también puede producir un compás acortado así.</p>
 <p>Las lecturas de timecode tienen ancho fijo: 3 dígitos para el compás (desde 1), 2 para el tiempo (desde 1) y 3 para el tick dentro del tiempo (desde 0), separados por puntos — «001.02.240» significa compás 1, tiempo 2, tick 240. Un número de compás de más de tres dígitos se escribe completo, sin truncar.</p>
 <p>De dónde puede venir el error de compás inválido: la indicación de compás en el formulario Nuevo proyecto es un paso a paso — el numerador está limitado a 1–32 y el denominador solo recorre 1, 2, 4, 8, 16 y 32 —, así que un error de validación de la indicación de compás no puede dispararse desde el propio flujo de creación. Viene de archivos de proyecto editados a mano, escrituras mediante una API externa o la creación de clips, es decir, de entradas ajenas al formulario de creación.</p>
 <h3>Mapa de tempo y transporte en tiempo real</h3>
 <p>El valor Tempo del formulario Nuevo proyecto es solo el BPM base (tick 0). Un proyecto
 también guarda un mapa de tempo (<code>tempo_map</code>): el tick 0 usa el BPM base y un
 punto en tick <span class="math-inline">&gt;0</span> cambia el tempo desde ese tick. La interfaz actual no tiene editor
-de mapa de tempo; el mapa solo puede escribirse mediante la llamada MCP
-<code>setTempoPoint</code> o adoptarse en una importación MIDI. La exportación fuera de
+de mapa de tempo; el mapa tiene tres vías de escritura: la llamada MCP
+<code>setTempoPoint</code>, una importación MIDI y una importación Logic. La adopción de tempo
+por importación MIDI no impone umbral de proyecto vacío: los puntos de tempo leídos en un
+proyecto no vacío entran igualmente en el mapa, lo que no es simétrico con las reglas de compás. La exportación fuera de
 línea, el renderizado master MCP y el transporte en tiempo real usan el mapa para
 convertir tick a fotograma: el reloj de transporte consume tempo_map y cambia de
 velocidad en sus puntos, así que el tiempo oído y el tiempo mostrado coinciden.</p>
