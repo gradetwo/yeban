@@ -58,6 +58,8 @@ move a janela de alturas, com a ferramenta de seleção (1), arrastar sobre uma 
 
 Limites da roda e do touchpad: no piano roll, \texttt{Alt+roda} sozinho amplia na horizontal, sem precisar de \texttt{Shift} (\texttt{Shift+Alt+roda} faz o mesmo); a mesma \texttt{Alt+roda} amplia na vertical no arranjo, ou seja, as duas superfícies usam eixos opostos. Não há tratamento de zoom por pinça (pinch), e \texttt{Ctrl/Cmd+roda} também não amplia: \texttt{Ctrl/Cmd} é ignorado e a roda se comporta como uma roda comum. No arranjo, um deslize horizontal do touchpad sem modificadores rola a linha do tempo de lado; um deslize diagonal com dois dedos rola os dois eixos sobre as linhas de faixa, enquanto sobre a régua e os cabeçalhos de faixa o componente vertical é descartado e resta só a rolagem horizontal. Não há ajustes de velocidade da roda, inversão de direção, rolagem natural nem modificador de zoom; só os ajustes do sistema podem mudá-los. O zoom com a roda avança um passo por evento de rolagem e só olha o sinal do delta, não o tamanho; o zoom vertical do arranjo avança $\pm$20 pontos percentuais por passo, limitado a 40\%--300\%, de modo que a sequência de pequenos deltas do touchpad salta vários passos seguidos.
 
+A régua do piano roll numera cada compasso sem passo de numeração (com pouca largura os números podem ser cortados); na extremidade esquerda da régua fica o rótulo da fórmula de compasso (por exemplo \texttt{4/4}, mostrando apenas o nível superior).
+
 \subsection{O playhead segue o motor}
 
 O playhead é a linha vertical sob a régua de tempo do Piano Roll. Sua posição não

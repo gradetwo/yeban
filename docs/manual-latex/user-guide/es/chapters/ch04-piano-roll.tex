@@ -58,6 +58,8 @@ desplazan el tiempo, la rueda normal mueve la ventana de alturas; con la herrami
 
 Límites de la rueda y el panel táctil: en el rollo de piano, \texttt{Alt+rueda} por sí solo amplía en horizontal, sin necesidad de \texttt{Shift} (\texttt{Shift+Alt+rueda} hace lo mismo); la misma \texttt{Alt+rueda} amplía en vertical en el arreglo, así que ambas superficies usan ejes opuestos. No hay tratamiento de zoom por pellizco (pinch), y \texttt{Ctrl/Cmd+rueda} tampoco amplía: \texttt{Ctrl/Cmd} se ignora y la rueda se comporta como una rueda normal. En el arreglo, un deslizamiento horizontal del panel táctil sin modificadores desplaza la línea de tiempo de lado; un deslizamiento diagonal con dos dedos desplaza ambos ejes sobre las filas de pista, mientras que sobre la regla y las cabeceras de pista el componente vertical se descarta y solo queda el desplazamiento horizontal. No hay ajustes de velocidad de la rueda, inversión de dirección, desplazamiento natural ni modificador de zoom; solo los ajustes del sistema pueden cambiarlos. El zoom con rueda avanza un paso por evento de desplazamiento y solo mira el signo del delta, no su tamaño; el zoom vertical del arreglo avanza $\pm$20 puntos porcentuales por paso, limitado a 40\%--300\%, así que la sucesión de pequeños deltas del panel táctil salta varios pasos seguidos.
 
+La regla del piano roll numera cada compás sin paso de numeración (con poco ancho los números pueden recortarse); en el extremo izquierdo de la regla está la etiqueta de Compás (por ejemplo \texttt{4/4}, solo muestra el Compás de nivel superior).
+
 \subsection{El cabezal de reproducción sigue al motor}
 
 El cabezal de reproducción es la línea vertical bajo la regla temporal del rollo.

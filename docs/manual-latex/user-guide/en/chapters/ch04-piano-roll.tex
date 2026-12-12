@@ -61,6 +61,8 @@ window, dragging an empty lane with the selection tool (1) draws a marquee, and 
 
 Wheel and trackpad boundaries: in the piano roll, \texttt{Alt+wheel} alone zooms horizontally, with no \texttt{Shift} needed (\texttt{Shift+Alt+wheel} does the same); the same \texttt{Alt+wheel} zooms vertically in the arrangement, so the two surfaces use opposite axes. There is no pinch-zoom handling, and \texttt{Ctrl/Cmd+wheel} does not zoom either: \texttt{Ctrl/Cmd} is ignored and the wheel behaves as a plain wheel. In the arrangement, an unmodified trackpad horizontal swipe scrolls the timeline sideways; a diagonal two-finger swipe scrolls both axes over the track rows, while over the ruler and track headers the vertical component is dropped and only horizontal scrolling remains. There are no settings for wheel speed, direction reversal, natural scrolling or the zoom modifier; only the system settings can change those. Wheel zoom moves one step per scroll event and only looks at the sign of the delta, not its size; arrangement vertical zoom steps by $\pm$20 percentage points, clamped to 40\%--300\%, so a trackpad's stream of small deltas jumps several steps in a row.
 
+The piano-roll ruler numbers every bar with no numbering stride (numbers can be clipped when narrow); at the left end of the ruler is the time-signature label (for example \texttt{4/4}, showing only the top-level signature).
+
 \subsection{The playhead follows the engine}
 
 The playhead is the vertical line under the roll's time ruler. Its position is
