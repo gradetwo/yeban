@@ -419,7 +419,7 @@ Attention : importer un fichier avec des informations de tempo adopte le BPM et 
 existantes gardent leurs ticks absolus, mais leur durée audible suit le nouveau tempo. Le chiffrage de mesure, lui, n'est adopté que dans un projet sans sections, notes, audio ni points d'automatisation ; un chiffrage hors limites (numérateur $>32$ ou dénominateur hors de 1/2/4/8/16/32) n'est pas adopté même dans un tel projet : toute la classe est rejetée, avec le motif consigné. Pour spécifier directement le fichier source,
 utilisez \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
-L'importation d'un fichier MIDI avec division temporelle SMPTE est rejetée bruyamment à l'analyse (\texttt{UnsupportedTimecode}) ; elle n'est jamais convertie en silence. Les décalages SMPTE du fichier (FF 54) sont également abandonnés, car le modèle n'a pas de champ pour eux. C'est différent de « pas de synchronisation externe de timecode » : l'un est une erreur d'importation, l'autre la règle de synchronisation en direct.
+L'importation d'un fichier MIDI avec division temporelle SMPTE est rejetée bruyamment à l'analyse (\texttt{UnsupportedTimecode}) ; elle n'est jamais convertie en silence. Les décalages SMPTE du fichier (FF 54) sont également abandonnés, car le modèle n'a pas de champ pour eux. C'est différent de « pas de synchronisation externe de timecode » : l'un est une erreur d'importation, l'autre la règle de synchronisation en direct. Les fichiers SMF au format 2 (Sequential) sont également rejetés explicitement à l'importation.
 
 \subsection{Importation MusicXML : importer des notes depuis une partition}
 

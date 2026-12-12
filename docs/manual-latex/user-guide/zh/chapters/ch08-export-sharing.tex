@@ -398,7 +398,7 @@ MIDI 片段、摆放并接到主总线。唯一的例外是只有一条 MTrk、�
 速度改变。拍号不同——只在没有段落、音符、音频与自动化点的工程采纳；值域外拍号（分子 $>32$ 或分母不在 1/2/4/8/16/32）即使在这种工程里也不采纳，整类丢弃并留下原因。要直接指定来源文件，用
 \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}。
 
-导入含 SMPTE 时间分度的 MIDI 文件会在解析层被响亮拒绝（\texttt{UnsupportedTimecode}），不会悄悄换算；文件里的 SMPTE 偏移（FF 54）也被丢弃，模型没有对应字段。这与「不支持外部时间码同步」是两回事：前者是导入报错，后者是实时同步口径。
+导入含 SMPTE 时间分度的 MIDI 文件会在解析层被响亮拒绝（\texttt{UnsupportedTimecode}），不会悄悄换算；文件里的 SMPTE 偏移（FF 54）也被丢弃，模型没有对应字段。这与「不支持外部时间码同步」是两回事：前者是导入报错，后者是实时同步口径。 SMF format 2（Sequential）文件同样在导入时被响亮拒绝。
 
 \subsection{MusicXML 导入：从谱面导入音符}
 
