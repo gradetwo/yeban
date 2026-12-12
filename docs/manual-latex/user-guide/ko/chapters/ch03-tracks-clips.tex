@@ -459,6 +459,16 @@ MCP의 옛 영수증은 \textbf{이름이 분리}되어 있습니다. GUI는
 곳이 있습니다. 불러올 때 찍은 상태 스냅숏은 연결과 함께 프로젝트로 들어가고 렌더 전에
 복원됩니다. 스냅숏 손상이나 복원 실패는 크게 실패하며, 기본 상태로 조용히 렌더하지 않습니다.
 
+\textbf{표준 스캔 디렉터리}: 패널 스캔이 읽는 플랫폼 표준 디렉터리는 다음과 같습니다(Linux와 macOS에는 사용자 디렉터리와 시스템 디렉터리가 있고, Windows에는 \texttt{COMMONPROGRAMFILES} 아래의 하나만 있으며 사용자별 디렉터리는 없습니다):
+\begin{itemize}
+  \item Linux: VST3 \texttt{\textasciitilde/.vst3}, \texttt{/usr/lib/vst3}; CLAP \texttt{\textasciitilde/.clap}, \texttt{/usr/lib/clap}.
+  \item macOS: VST3 \texttt{\textasciitilde/Library/Audio/Plug-Ins/VST3}, \texttt{/Library/Audio/Plug-Ins/VST3}; CLAP \texttt{\textasciitilde/Library/Audio/Plug-Ins/CLAP}, \texttt{/Library/Audio/Plug-Ins/CLAP}.
+  \item Windows: VST3 \texttt{\%COMMONPROGRAMFILES\%\textbackslash VST3}; CLAP \texttt{\%COMMONPROGRAMFILES\%\textbackslash CLAP}.
+\end{itemize}
+\textbf{환경 변수의 실제 역할}: \texttt{YEBAN\_VST3\_PATHS}와 \texttt{YEBAN\_CLAP\_PATHS}(여러 디렉터리는 Unix에서 콜론, Windows에서 세미콜론으로 구분)는 GUI 패널 스캔이 \textbf{읽지 않습니다}. 패널은 위 표준 디렉터리와 추가 스캔 디렉터리로 입력한 디렉터리만 스캔하므로, 이 변수를 설정해도 패널에 플러그인이 더 표시되지 않습니다. 이 변수들이 실제로 들어가는 곳은 불러오기 허용 게이트와 ARA 세션이 공유하는 플러그인 루트 목록입니다. VST3 플러그인을 불러올 때 그 정규 경로가 어느 루트 안에 있어야 하며, 그렇지 않으면 불러오기가 거부됩니다. 복구 방법은 이렇습니다. 추가 스캔 디렉터리로 발견됐더라도 모든 루트 밖에 있어 불러오기에서 거부됐다면, 발견된 것만으로는 허용되지 않습니다. 플러그인이 있는 디렉터리를 \texttt{YEBAN\_VST3\_PATHS}에 추가하고 앱을 다시 시작해(변수는 시작 전에 설정해야 합니다) 다시 불러오거나, 플러그인을 위 표준 디렉터리 중 하나로 옮기십시오. \texttt{.clap} 파일은 불러올 때 루트 포함 검사를 받지 않지만(확장자와 존재만 확인), 패널은 CLAP을 표준 디렉터리와 추가 스캔 디렉터리에서만 찾으므로 표준 위치 밖의 CLAP은 추가 스캔 디렉터리로 입력하십시오.
+
+\textbf{격리 하위 프로세스 워치독}: 오프라인 렌더링은 불러온 각 플러그인을 격리 하위 프로세스에서 실행하며, 각 명령에는 기본 5초 워치독이 있습니다. 시간 초과 시 하위 프로세스는 강제 종료되고 렌더링은 크게 실패하며, 프로세스 내 호스팅으로 \textbf{폴백하지 않습니다}. \texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS}(양의 정수 밀리초, 시작 전에 설정)로 이 시간 제한을 조정할 수 있고, 설정하지 않거나 0 또는 잘못된 값이면 기본 5초가 유지됩니다. 스캔 시 프로브 하위 프로세스(프로브 바이너리가 있을 때)에는 기본 3초의 별도 시간 제한이 있으며 \texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS}로 같은 방식으로 조정합니다. 시간 초과한 프로브는 강제 종료되어 실패 행으로 기록됩니다. 비트 브리지(bit-bridge)는 없습니다. 호스트와 다른 아키텍처용 플러그인(예: 64비트 호스트 안의 32비트 플러그인)은 브리지로 실행되지 않으니 호스트 아키텍처에 맞는 네이티브 버전을 사용하십시오.
+
 \subsection{플러그인 매개변수 편집과 매개변수 계약}
 
 플러그인 매개변수는「플러그인과 ARA」 패널에서 편집하지 않습니다. 패널에는 매개변수 컨트롤이 없고 스캔·불러오기·바인딩 진입점만 있습니다(바로 앞 절 참조). 플러그인 고유의 매개변수를 바꾸려면 플러그인 자체의 편집기 창을 여십시오. 이 빌드에서 사용할 수 있는 진입점은 명령줄 \texttt{--open-plugin-editor <플러그인 경로>}입니다(VST3 플러그인의 네이티브 편집기 창을 엽니다. macOS 1기).
