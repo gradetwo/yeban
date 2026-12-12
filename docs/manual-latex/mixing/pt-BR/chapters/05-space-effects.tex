@@ -341,6 +341,66 @@ bandas só podem ser escritas pelo arquivo de projeto ou MCP.
 \end{enumerate}
 \end{exercise}
 
+\section{Os dez ids \texttt{fx:} de dispositivo}
+
+A entrada de inserir dispositivo aceita uma família de ids com o prefixo \texttt{fx:}: eles trocam o slot da trilha selecionada pelo dispositivo indicado. As dez linhas abaixo são todas as grafias válidas, aliases incluídos; um nome errado falha em voz alta e não fica em silêncio.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.20\linewidth}p{0.44\linewidth}@{}}
+\hline
+id & Alias & Dispositivo inserido \\
+\hline
+\texttt{fx:eq} & — & EQ \\
+\texttt{fx:reverb} & — & Reverb \\
+\texttt{fx:compressor} & \texttt{fx:comp} & Compressor \\
+\texttt{fx:delay} & — & Delay \\
+\texttt{fx:convolution} & \texttt{fx:conv} & Reverb de convolução \\
+\texttt{fx:sample-delay} & \texttt{\detokenize{fx:sample_delay}} & Delay por amostra \\
+\texttt{fx:clipper} & — & Clipper \\
+\texttt{fx:tape} & — & Saturação de fita \\
+\texttt{fx:limiter} & — & Limitador \\
+\texttt{fx:gate} & — & Portão de ruído \\
+\hline
+\end{tabular}
+\caption{Os dez ids \texttt{fx:} que inserem um dispositivo}
+\label{tab:fx-install-ids}
+\end{table}
+
+\section{Grupos de contrato e dispositivos de um clique}
+
+O contrato de parâmetros divide os efeitos internos em 16 grupos. Dez deles correspondem a um dispositivo que se insere com um clique; o id do grupo é o nome do dispositivo e aparece na primeira coluna. Os outros seis não têm entrada de um clique e só aparecem como etapa da cadeia de inserção fixa ou como grupo puro de parâmetros. Enderece parâmetros com o id da primeira coluna e insira dispositivos com os ids \texttt{fx:} acima ou o botão do painel; não misture os dois.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+Id do grupo & Nome do grupo & Entrada \\
+\hline
+\texttt{channelStrip} & Canal (channel strip) & Só cadeia: etapa fixa 3 \\
+\texttt{eq} & EQ & EQ com um clique \\
+\texttt{filter} & Passa-baixa & Só parâmetros: etapa passa-baixa da cadeia, sem dispositivo próprio \\
+\texttt{dynamics} & Dinâmica (compressão) & Compressor com um clique \\
+\texttt{dynEq} & EQ dinâmico & Só parâmetros: sem dispositivo próprio \\
+\texttt{reverb} & Reverb (Freeverb) & Reverb com um clique \\
+\texttt{convolution} & Reverb de convolução & Reverb de convolução com um clique \\
+\texttt{delay} & Delay ping-pong & Delay com um clique \\
+\texttt{tape} & Saturação de fita & Saturação de fita com um clique \\
+\texttt{limiter} & Limitador & Limitador com um clique \\
+\texttt{clipper} & Clipper suave & Clipper com um clique \\
+\texttt{sampleDelay} & Delay por amostra & Delay por amostra com um clique \\
+\texttt{transient} & Modelagem de transientes & Só cadeia: etapa fixa 4 \\
+\texttt{crusher} & Bit crusher & Só cadeia: etapa fixa 6 \\
+\texttt{noise} & Fonte de ruído & Só cadeia: etapa fixa 2 \\
+\texttt{gate} & Portão de ruído & Portão de ruído com um clique \\
+\hline
+\end{tabular}
+\caption{Os dezesseis grupos de contrato e suas entradas}
+\label{tab:effect-group-map}
+\end{table}
+
 \section{Mapeamento de tópicos de ajuda}
 
 \begin{table}[htbp]

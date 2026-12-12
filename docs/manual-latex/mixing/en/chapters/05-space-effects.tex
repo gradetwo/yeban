@@ -221,6 +221,66 @@ Insert plus send & Lead can have a private space while drums and backing vocals 
 \end{enumerate}
 \end{exercise}
 
+\section{The ten \texttt{fx:} device ids}
+
+The add-device entry accepts a family of ids with the \texttt{fx:} prefix: they swap the selected track slot for the named device. The ten rows below are every legal spelling, aliases included; a wrong name fails loudly instead of quietly doing nothing.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.20\linewidth}p{0.44\linewidth}@{}}
+\hline
+id & Alias & Device installed \\
+\hline
+\texttt{fx:eq} & — & EQ \\
+\texttt{fx:reverb} & — & Reverb \\
+\texttt{fx:compressor} & \texttt{fx:comp} & Compressor \\
+\texttt{fx:delay} & — & Delay \\
+\texttt{fx:convolution} & \texttt{fx:conv} & Convolution reverb \\
+\texttt{fx:sample-delay} & \texttt{\detokenize{fx:sample_delay}} & Sample delay \\
+\texttt{fx:clipper} & — & Clipper \\
+\texttt{fx:tape} & — & Tape saturation \\
+\texttt{fx:limiter} & — & Limiter \\
+\texttt{fx:gate} & — & Noise gate \\
+\hline
+\end{tabular}
+\caption{The ten \texttt{fx:} ids that install a device}
+\label{tab:fx-install-ids}
+\end{table}
+
+\section{Contract groups mapped to one-click devices}
+
+The parameter contract splits the built-in effects into 16 groups. Ten of them stand for a device you can install in one click; their group id is the device name and is printed in the first column. The other six have no one-click entry and appear only as a slot of the fixed insert chain or as a pure parameter group. Address parameters with the first-column group id and install devices with the \texttt{fx:} ids above or the panel button; do not mix the two.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+Group id & Group name & Entry \\
+\hline
+\texttt{channelStrip} & Channel strip & Chain only: fixed chain slot 3 \\
+\texttt{eq} & EQ & One-click EQ \\
+\texttt{filter} & Low-pass filter & Parameters only: chain low-pass stage, no separate device \\
+\texttt{dynamics} & Dynamics (compression) & One-click compressor \\
+\texttt{dynEq} & Dynamic EQ & Parameters only: no separate device \\
+\texttt{reverb} & Reverb (Freeverb) & One-click reverb \\
+\texttt{convolution} & Convolution reverb & One-click convolution reverb \\
+\texttt{delay} & Ping-pong delay & One-click delay \\
+\texttt{tape} & Tape saturation & One-click tape saturation \\
+\texttt{limiter} & Limiter & One-click limiter \\
+\texttt{clipper} & Soft clipper & One-click clipper \\
+\texttt{sampleDelay} & Sample delay & One-click sample delay \\
+\texttt{transient} & Transient shaping & Chain only: fixed chain slot 4 \\
+\texttt{crusher} & Bit crusher & Chain only: fixed chain slot 6 \\
+\texttt{noise} & Noise source & Chain only: fixed chain slot 2 \\
+\texttt{gate} & Noise gate & One-click noise gate \\
+\hline
+\end{tabular}
+\caption{The sixteen contract groups and the entries that reach them}
+\label{tab:effect-group-map}
+\end{table}
+
 \section{Help-topic mapping}
 
 \begin{table}[htbp]

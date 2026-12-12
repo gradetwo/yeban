@@ -221,6 +221,66 @@ Inserto más envío & La voz principal puede tener un espacio privado mientras l
 \end{enumerate}
 \end{exercise}
 
+\section{Los diez identificadores \texttt{fx:} de dispositivo}
+
+La entrada de insertar dispositivo acepta una familia de identificadores con el prefijo \texttt{fx:}: cambian la ranura de la pista seleccionada por el dispositivo indicado. Las diez filas de abajo son todas las formas válidas, alias incluidos; un nombre mal escrito falla en voz alta y no se queda en silencio.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.20\linewidth}p{0.44\linewidth}@{}}
+\hline
+id & Alias & Dispositivo insertado \\
+\hline
+\texttt{fx:eq} & — & EQ \\
+\texttt{fx:reverb} & — & Reverb \\
+\texttt{fx:compressor} & \texttt{fx:comp} & Compresor \\
+\texttt{fx:delay} & — & Delay \\
+\texttt{fx:convolution} & \texttt{fx:conv} & Reverb de convolución \\
+\texttt{fx:sample-delay} & \texttt{\detokenize{fx:sample_delay}} & Delay por muestra \\
+\texttt{fx:clipper} & — & Clipper \\
+\texttt{fx:tape} & — & Saturación de cinta \\
+\texttt{fx:limiter} & — & Limitador \\
+\texttt{fx:gate} & — & Puerta de ruido \\
+\hline
+\end{tabular}
+\caption{Los diez identificadores \texttt{fx:} que insertan un dispositivo}
+\label{tab:fx-install-ids}
+\end{table}
+
+\section{Grupos de contrato frente a dispositivos de un clic}
+
+El contrato de parámetros reparte los efectos internos en 16 grupos. Diez corresponden a un dispositivo que se inserta con un clic; su id de grupo es el nombre del dispositivo y aparece en la primera columna. Los otros seis no tienen entrada de un clic y solo aparecen como etapa de la cadena de inserción fija o como grupo puro de parámetros. Dirija los parámetros con el id de la primera columna e inserte dispositivos con los identificadores \texttt{fx:} de arriba o el botón del panel; no mezcle ambos.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+Id de grupo & Nombre del grupo & Entrada \\
+\hline
+\texttt{channelStrip} & Canal (channel strip) & Solo cadena: etapa fija 3 \\
+\texttt{eq} & EQ & EQ con un clic \\
+\texttt{filter} & Filtro paso bajo & Solo parámetros: etapa de paso bajo de la cadena, sin dispositivo propio \\
+\texttt{dynamics} & Dinámica (compresión) & Compresor con un clic \\
+\texttt{dynEq} & EQ dinámico & Solo parámetros: sin dispositivo propio \\
+\texttt{reverb} & Reverb (Freeverb) & Reverb con un clic \\
+\texttt{convolution} & Reverb de convolución & Reverb de convolución con un clic \\
+\texttt{delay} & Delay ping-pong & Delay con un clic \\
+\texttt{tape} & Saturación de cinta & Saturación de cinta con un clic \\
+\texttt{limiter} & Limitador & Limitador con un clic \\
+\texttt{clipper} & Clipper suave & Clipper con un clic \\
+\texttt{sampleDelay} & Delay por muestra & Delay por muestra con un clic \\
+\texttt{transient} & Modelado de transientes & Solo cadena: etapa fija 4 \\
+\texttt{crusher} & Bit crusher & Solo cadena: etapa fija 6 \\
+\texttt{noise} & Fuente de ruido & Solo cadena: etapa fija 2 \\
+\texttt{gate} & Puerta de ruido & Puerta de ruido con un clic \\
+\hline
+\end{tabular}
+\caption{Los dieciséis grupos de contrato y sus entradas}
+\label{tab:effect-group-map}
+\end{table}
+
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]

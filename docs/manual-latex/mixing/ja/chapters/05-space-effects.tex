@@ -221,6 +221,66 @@ UI に「install convolution」ボタンはないため、このパラメータ�
 \end{enumerate}
 \end{exercise}
 
+\section{10 個の \texttt{fx:} デバイス id}
+
+デバイス導入の入口は \texttt{fx:} 接頭辞の id 群を受け付けます。選んだトラックのスロットを指定のデバイスに差し替えます。下の 10 行がすべての正しい書き方（別名 3 つを含む）です。名前を間違えると黙って何も起きずに終わらず、はっきり失敗します。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.26\linewidth}p{0.20\linewidth}p{0.44\linewidth}@{}}
+\hline
+id & 別名 & 導入されるデバイス \\
+\hline
+\texttt{fx:eq} & — & EQ \\
+\texttt{fx:reverb} & — & リバーブ \\
+\texttt{fx:compressor} & \texttt{fx:comp} & コンプレッサー \\
+\texttt{fx:delay} & — & ディレイ \\
+\texttt{fx:convolution} & \texttt{fx:conv} & コンボリューションリバーブ \\
+\texttt{fx:sample-delay} & \texttt{\detokenize{fx:sample_delay}} & サンプルディレイ \\
+\texttt{fx:clipper} & — & クリッパー \\
+\texttt{fx:tape} & — & テープサチュレーション \\
+\texttt{fx:limiter} & — & リミッター \\
+\texttt{fx:gate} & — & ノイズゲート \\
+\hline
+\end{tabular}
+\caption{デバイスを導入する 10 個の \texttt{fx:} id}
+\label{tab:fx-install-ids}
+\end{table}
+
+\section{契約グループとワンクリック導入デバイスの対応}
+
+パラメータ契約は内蔵エフェクトを 16 のグループに分けています。うち 10 グループはワンクリックで導入できるデバイスに対応し、グループ id がデバイス名と同じで第 1 列に並びます。残り 6 グループにワンクリックの入口はなく、固定インサートチェーンの 1 段、または純粋なパラメータグループとしてのみ現れます。パラメータは第 1 列のグループ id で、デバイスの導入は前節の \texttt{fx:} id かパネルのボタンで行い、両者を混ぜないでください。
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.22\linewidth}p{0.26\linewidth}p{0.42\linewidth}@{}}
+\hline
+グループ id & グループ名 & 入口 \\
+\hline
+\texttt{channelStrip} & チャンネルストリップ & チェーンのみ：固定チェーン第 3 段 \\
+\texttt{eq} & EQ & ワンクリックで EQ \\
+\texttt{filter} & ローパス & パラメータのみ：チェーンのローパス段、単体デバイスなし \\
+\texttt{dynamics} & ダイナミクス（コンプレッション） & ワンクリックでコンプレッサー \\
+\texttt{dynEq} & ダイナミック EQ & パラメータのみ：単体デバイスなし \\
+\texttt{reverb} & リバーブ（Freeverb） & ワンクリックでリバーブ \\
+\texttt{convolution} & コンボリューションリバーブ & ワンクリックでコンボリューションリバーブ \\
+\texttt{delay} & ピンポンディレイ & ワンクリックでディレイ \\
+\texttt{tape} & テープサチュレーション & ワンクリックでテープサチュレーション \\
+\texttt{limiter} & リミッター & ワンクリックでリミッター \\
+\texttt{clipper} & ソフトクリッパー & ワンクリックでクリッパー \\
+\texttt{sampleDelay} & サンプルディレイ & ワンクリックでサンプルディレイ \\
+\texttt{transient} & トランジェントシェイピング & チェーンのみ：固定チェーン第 4 段 \\
+\texttt{crusher} & ビットクラッシャー & チェーンのみ：固定チェーン第 6 段 \\
+\texttt{noise} & ノイズソース & チェーンのみ：固定チェーン第 2 段 \\
+\texttt{gate} & ノイズゲート & ワンクリックでノイズゲート \\
+\hline
+\end{tabular}
+\caption{16 の契約グループとその入口}
+\label{tab:effect-group-map}
+\end{table}
+
 \section{ヘルプトピック対応}
 
 \begin{table}[htbp]
