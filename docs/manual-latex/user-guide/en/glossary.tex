@@ -89,6 +89,13 @@
   \item[recent projects] The locally recorded list of recently opened projects. 最近打开.
   \item[MissingSample] An SFZ or sample file on disk that cannot be found when saving or exporting (not found, unreadable, path escape, unsupported format), or a legacy path-mapping reuse failure; recorded as sfz_missing / sample_missing, the save is not refused, and the receipt names the missing count and first reason. 缺失样本.
   \item[receipt] The measured-summary output produced after an operation, e.g.\ a stem-export receipt. 回执.
+  \item[slice] A segment cut from an audio file at a boundary; the batch slicer writes one WAV per slice and one SFZ region per slice. 切片.
+  \item[slice point] The boundary between two slices; detected from onsets by default, or set explicitly in seconds with \texttt{--slice-cuts}. 切片点.
+  \item[onset] The detected start of a sound event, used as the default cut point; not the same as the transient itself. 起音点.
+  \item[transient] The short, high-energy attack at the start of a sound; a slice point usually sits near it, but the two terms are not interchangeable. 瞬态.
+  \item[trigger] The MIDI event that starts a region or drum voice; SFZ \texttt{trigger} accepts \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} and \texttt{legato}. 触发.
+  \item[choke] A rule where one voice silences another, such as a closed hi-hat choking open hi-hats; Yeban's drum machine has no other choke group. 截断.
+  \item[one-shot] A sample that plays from start to end and ignores note-off; SFZ \texttt{loop\_mode=one\_shot}. 一次性采样.
   \item[TUI] The terminal-user-interface entry point. TUI.
   \item[CLI] The command-line entry point, e.g.\ \texttt{yeban-app --open X.yeban --export-stems stems/}. CLI.
   \item[MCP] The Model Context Protocol entry point exposing Yeban's \texttt{yeban_*} tool set. MCP.

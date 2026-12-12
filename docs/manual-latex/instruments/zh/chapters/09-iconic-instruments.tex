@@ -167,6 +167,8 @@ DJ Premier、Pete Rock、J Dilla 等制作人都长期使用 MPC 系列；
 
 批量的层合成与音准校正另有出口：\texttt{--edit-samples} 直接吃采样目录或 \texttt{.sfz}，产物写到 \texttt{--sample-edit-out}；细节见第 4 章「批量采样编辑（CLI）」。
 
+显式切点用 \texttt{--slice-cuts 0.50,1.25}：它覆盖 onset 检测，从第 0 帧起切，什么都不丢。onset 模式下，\texttt{--slice-min-gap-ms}（缺省 80）限制相邻切点的最小间隔，\texttt{--slice-threshold-db}（缺省 $-50$）设定绝对检测底线；\texttt{--slice-base-key}（缺省 60）是第 0 片的根音，之后每片升高一个半音。onset 模式从检测到的第一个 onset 开始切，之前的音频不会写入任何切片；若一个 onset 都没检出，则得到一整段 WAV。
+
 \textbf{边界}：切片是音频文件操作，不是工程内的鼓垫演奏；夜半没有
 MPC 的 16-pad 打击界面，也没有“MPC swing”旋钮。采样素材必须已获授权，
 不要把商业录音直接切片后发布。

@@ -206,25 +206,28 @@ la rainure. Traiter le MPC comme un seul pack son jette la moitié de ce qu'il
 Oui.
 
 \begin{sloppypar}
-\textbf{Yeban atterrissage} : matériel propre requis ; le chemin de coupe existe.
-Yeban n'a pas de surface de seize pads, mais il a une sortie de coupe par lots:
-\texttt{yeban-app} \texttt{--slice-audio loop.wav} \texttt{--slice-out ./loop-slices} coupe une
-boucle de tambours au début dans les fichiers \texttt{<stem>\_<nnn>.wav} et un
-Fichier \texttt{<stem>.sfz}. Charger cette SFZ dans une piste d'échantillonnage à travers la
-rack de l'appareil, puis réarrangez-le avec des notes MIDI. Le cadre rythmique peut utiliser
-\texttt{Acoustic Boom Bap} (par défaut 90 BPM). Pour la légère traînée du MPC,
-notes faibles dans le rouleau de piano ou utiliser la note
-\texttt{micro\_timing\_ticks} champ; l'interface graphique actuelle n'a pas de MPC dédié
-Panneau oscillant.
+\textbf{Application dans Yeban} : matériel propre requis ; la chaîne de découpe existe.
+Yeban n'a pas de surface de seize pads, mais propose une sortie de découpe par lots :
+\texttt{yeban-app} \texttt{--slice-audio loop.wav} \texttt{--slice-out ./loop-slices}
+découpe une boucle de batterie aux onsets (aux transitoires détectés) en fichiers
+\texttt{<stem>\_<nnn>.wav} et un fichier \texttt{<stem>.sfz}. Chargez ce SFZ dans une
+piste de sampler via le rack d'appareils, puis réorganisez-le avec des notes MIDI.
+Le cadre rythmique peut utiliser \texttt{Acoustic Boom Bap} (90 BPM par défaut).
+Pour le léger retard du MPC, décalez les notes des temps faibles dans le rouleau
+de piano ou utilisez le champ \texttt{micro\_timing\_ticks} de la note ; l'interface
+actuelle n'a pas de panneau de swing MPC dédié.
 \end{sloppypar}
 \textbf{Transformations de découpe} : la découpe par lots peut appliquer une transformation par tranche avec \texttt{--slice-transform} ; la valeur par défaut est \texttt{none} (aucune transformation). \texttt{tape:<rapport 0.25..=4>} est le varispeed (plus rapide et plus aigu au-dessus de 1) ; \texttt{shift:<cents -1200..=1200>} transpose sans changer la durée ; \texttt{stretch:<rapport 0.25..=4>} étire le temps sans changer la hauteur.
 
 
 La synthèse de couches et la correction de hauteur par lots ont leur propre sortie : \texttt{--edit-samples} prend un dossier d'échantillons ou un \texttt{.sfz} et écrit dans \texttt{--sample-edit-out} ; voir « Édition par lots d'échantillons (CLI) » au chapitre 4.
 
-\textbf{Limites}: le slice est une opération de fichier audio, pas de performance de pad
-à l'intérieur du projet. Yeban n'a pas de surface de 16 pads ni de bouton de « swing » de type MPC. Les échantillons doivent être libres de droits ; ne découpez pas un enregistrement commercial
-et publiez-le.
+Pour des points de coupe explicites, ajoutez \texttt{--slice-cuts 0.50,1.25} : cela remplace la détection d'onsets, coupe depuis la trame 0 et ne perd rien. En mode onset, \texttt{--slice-min-gap-ms} (défaut 80) fixe l'écart minimal entre onsets détectés, \texttt{--slice-threshold-db} (défaut $-50$) fixe le seuil absolu, et \texttt{--slice-base-key} (défaut 60) est la note racine de la tranche 0 ; chaque tranche suivante monte d'un demi-ton. Le mode onset commence au premier onset détecté : l'audio qui précède n'est écrit dans aucune tranche ; si aucun onset n'est détecté, on obtient un seul WAV sur toute la longueur.
+
+\textbf{Limites} : la découpe est une opération sur fichier audio, pas une
+interprétation sur pads dans le projet. Yeban n'a ni surface MPC de 16 pads ni
+bouton « swing MPC ». Les échantillons doivent être licenciés ; ne découpez pas
+un enregistrement commercial pour le publier.
 
 \section{Synthétiseurs}
 \label{sec:iconic-synths}
@@ -528,15 +531,17 @@ d'abord, écoutez une référence pour deux choses : le glissement de terrain et
 C'est un pic qui bouge avec. Alors décidez si un 303/VST3 externe en vaut la peine. Faites
 ne force pas Sub Bass à l'imiter.
 
-\subsection{Pourquoi le découpage et le swing se détruisent mutuellement}
+\subsection{Pourquoi la découpe et le swing peuvent se détruire mutuellement}
 \label{sec:iconic-why-slicing}
 
-Sciage coupe un fichier audio aux transitoires; swing pousse même battements ou faible
-C'est mieux plus tard. Les deux changent d'heure, mais à différentes couches: le slice change la
-limites à l'intérieur du fichier audio, swing change les temps de déclenchement de la note. Tranche
-d'abord et osciller plus tard : les tranches elles-mêmes ne bougent pas, seulement les déclencheurs
-Oui. Si une limite de tranche tombe au milieu d'une queue de tambour, le nouveau déclencheur
-après le swing coupe la queue et le résultat sonne plus haché, et non plus fluide.
+La découpe coupe un fichier audio aux transitoires ; le swing décale les temps
+forts ou faibles. Les deux modifient le temps, mais à des niveaux différents :
+la découpe déplace les frontières à l'intérieur du fichier audio, le swing
+déplace les instants de déclenchement des notes. Découpez d'abord, appliquez le
+swing ensuite : les tranches ne bougent pas, seuls les déclencheurs bougent. Si
+une frontière de tranche tombe au milieu de la queue d'un tambour, le nouveau
+déclencheur après le swing coupe cette queue : le résultat sonne plus haché, pas
+plus groovy.
 
 La sortie de slice de Yeban est un processus par lots : \texttt{--slice-audio} génère
 un WAV par apparition et une SFZ, et l'échantillonneur les joue à partir de notes MIDI.
@@ -548,6 +553,13 @@ la détection avec \texttt{--slice-min-gap-ms} et
 \texttt{--slice-threshold-db}, ou donnez des coupes explicites avec
 \texttt{--slice-cuts} ; voir le chapitre 4) ; pour réarranger le groove,
 coupez proprement d'abord, puis déplacez les déclencheurs dans le piano roll.
+
+La sortie de découpe de Yeban est un traitement par lots : \texttt{--slice-audio}
+génère un WAV par onset et un SFZ, et le sampler les joue depuis les notes MIDI.
+Le swing ou le micro-timing appartiennent à la couche des déclencheurs MIDI ; n'attendez pas à ce que les tranches se réorganisent d'elles-mêmes. Pour préserver
+le groove d'une boucle de batterie, placez les coupes entre les transitoires ;
+pour réorganiser le groove, découpez proprement d'abord, puis déplacez les
+déclencheurs dans le rouleau de piano.
 
 \subsection{Pourquoi les 707 et 909 ont des timbres métalliques différents}
 \label{sec:iconic-why-707-909}

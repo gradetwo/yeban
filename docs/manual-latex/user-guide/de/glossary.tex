@@ -90,6 +90,13 @@
   \item[MissingSample] Eine SFZ- oder Sample-Datei auf der Platte, die beim Speichern oder Exportieren nicht gefunden wird (nicht gefunden, unlesbar, Pfad-Escape, nicht unterstütztes Format), oder ein Fehler bei der Wiederverwendung einer alten Pfadzuordnung; aufgezeichnet als sfz_missing / sample_missing, das Speichern wird nicht verweigert, und der Beleg nennt die Anzahl der fehlenden Elemente und den ersten Grund. 缺失样本。
   \item[Quittung] Die gemessene Zusammenfassung, die nach einer Operation ausgegeben wird, z.\,B. eine Stem-Export-Quittung. 回执。
   \item[Testkriterium] Prüfbarer Prüfpunkt für die automatisierte Abnahme. 判据。
+  \item[Slice (Schnitt)] Ein an einer Grenze aus einer Audiodatei geschnittenes Segment; der Batch-Slicer schreibt ein WAV pro Slice und eine SFZ-Region pro Slice. 切片。
+  \item[Schnittpunkt] Die Grenze zwischen zwei Slices; standardmäßig aus Onsets erkannt oder mit \texttt{--slice-cuts} in Sekunden explizit gesetzt. 切片点。
+  \item[Onset (Einsatzbeginn)] Der erkannte Beginn eines Klangereignisses, der als Standard-Schnittpunkt dient; nicht dasselbe wie die Transiente selbst. 起音点。
+  \item[Transiente] Der kurze, energiereiche Anschlag am Anfang eines Klangs; ein Schnittpunkt liegt meist in seiner Nähe, die Begriffe sind aber nicht austauschbar. 瞬态。
+  \item[Trigger (Auslöser)] Das MIDI-Ereignis, das eine Region oder Drum-Stimme startet; SFZ-\texttt{trigger} akzeptiert \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} und \texttt{legato}. 触发。
+  \item[Choke (Abdämpfung)] Eine Regel, bei der eine Stimme eine andere verstummen lässt, etwa eine geschlossene Hi-Hat, die offene Hi-Hats abdämpft; Yebans Drumcomputer hat keine weitere Choke-Gruppe. 截断。
+  \item[One-Shot] Ein Sample, das von Anfang bis Ende spielt und Note-off ignoriert; SFZ-\texttt{loop\_mode=one\_shot}. 一次性采样。
   \item[TUI] Der Einstiegspunkt der Terminal-Benutzeroberfläche. TUI。
   \item[CLI] Der Kommandozeilen-Einstiegspunkt, z.\,B. \texttt{yeban-app --open X.yeban --export-stems stems/}. CLI。
   \item[MCP] Der Einstiegspunkt des Model-Context-Protokolls, der Yebans \texttt{yeban\_*}-Toolset bereitstellt. MCP。

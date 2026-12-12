@@ -91,6 +91,13 @@
   \item[MissingSample] Um arquivo SFZ ou de amostra em disco que não é encontrado ao salvar ou exportar (não encontrado, ilegível, escape de caminho, formato não suportado), ou uma falha ao reutilizar um mapeamento de caminho antigo; registrado como sfz_missing / sample_missing, o salvamento não é recusado, e o recibo indica a quantidade de itens ausentes e o primeiro motivo. 缺失样本。
   \item[recibo] A saída de resumo medido produzida após uma operação, por exemplo um recibo de exportação de stems. 回执.
   \item[critério de teste] Verificação assertável usada na aceitação automatizada. 判据。
+  \item[slice (fatia)] Um segmento cortado de um arquivo de áudio em um limite; o fatiador em lote grava um WAV por fatia e uma região SFZ por fatia. 切片.
+  \item[ponto de corte] O limite entre duas fatias; é detectado a partir dos onsets por padrão ou definido explicitamente em segundos com \texttt{--slice-cuts}. 切片点.
+  \item[onset (início de nota)] O início detectado de um evento sonoro, usado como ponto de corte padrão; não é o mesmo que o transiente. 起音点.
+  \item[transiente] O ataque curto e de alta energia no início de um som; o ponto de corte costuma ficar perto dele, mas os termos não são intercambiáveis. 瞬态.
+  \item[disparo (trigger)] O evento MIDI que inicia uma região ou uma voz de bateria; o \texttt{trigger} do SFZ aceita \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} e \texttt{legato}. 触发.
+  \item[choke (abafamento)] Uma regra em que uma voz silencia outra, como o chimbal fechado abafando os abertos; a caixa de ritmos do Yeban não tem outro grupo de choke. 截断.
+  \item[one-shot] Uma amostra que toca do início ao fim e ignora o note-off; \texttt{loop\_mode=one\_shot} no SFZ. 一次性采样.
   \item[TUI] O ponto de entrada da interface de usuário de terminal. TUI.
   \item[CLI] O ponto de entrada de linha de comando, por exemplo yeban-app --open X.yeban --export-stems stems/. CLI.
   \item[MCP] O ponto de entrada Model Context Protocol que expõe o conjunto de ferramentas yeban_* do Yeban. MCP.

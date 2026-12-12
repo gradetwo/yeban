@@ -90,6 +90,13 @@
   \item[MissingSample] Un fichier SFZ ou un échantillon sur le disque introuvable lors de l'enregistrement ou de l'exportation (fichier absent, illisible, chemin en évasion, format non pris en charge), ou un échec de réutilisation d'un ancien mappage de chemins ; enregistré comme sfz_missing / sample_missing, l'enregistrement n'est pas refusé et le reçu indique le nombre d'éléments manquants et la première raison.
   \item[reçu] La synthèse des mesures produite après une opération, par exemple un reçu d'exportation de stems. 回执。
   \item[critère de test] Vérification assertable utilisée pour la recette automatisée. 判据。
+  \item[slice (tranche)] Un segment de fichier audio découpé à une frontière ; le découpeur par lots écrit un WAV par tranche et une région SFZ par tranche. 切片。
+  \item[point de coupe] La frontière entre deux tranches ; détectée à partir des onsets par défaut, ou fixée explicitement en secondes avec \texttt{--slice-cuts}. 切片点。
+  \item[onset (début de note)] Le début détecté d'un événement sonore, utilisé comme point de coupe par défaut ; ce n'est pas le transitoire lui-même. 起音点。
+  \item[transitoire] L'attaque courte et énergique au début d'un son ; le point de coupe se place généralement près de lui, mais les deux termes ne sont pas interchangeables. 瞬态。
+  \item[déclencheur (trigger)] L'événement MIDI qui démarre une région ou une voix de batterie ; \texttt{trigger} SFZ accepte \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} et \texttt{legato}. 触发。
+  \item[choke (étouffement)] Une règle où une voix fait taire une autre, par exemple le charley fermé qui étouffe les charleys ouverts ; la boîte à rythmes de Yeban n'a pas d'autre groupe de choke. 截断。
+  \item[one-shot] Un échantillon lu du début à la fin qui ignore le note-off ; \texttt{loop\_mode=one\_shot} en SFZ. 一次性采样。
   \item[TUI] Le point d'entrée de l'interface utilisateur en terminal. TUI。
   \item[CLI] Le point d'entrée en ligne de commande, par exemple \texttt{yeban-app --open X.yeban --export-stems stems/}. CLI。
   \item[MCP] Le point d'entrée du protocole de contexte de modèle, qui expose l'ensemble d'outils \texttt{yeban\_*} de Yeban. MCP。

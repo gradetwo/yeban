@@ -223,6 +223,8 @@ swing panel.
 
 Batch layer synthesis and pitch correction have their own exit: \texttt{--edit-samples} takes a sample directory or a \texttt{.sfz} and writes to \texttt{--sample-edit-out}; see ``Batch sample editing (CLI)'' in Chapter 4.
 
+For explicit cut points, add \texttt{--slice-cuts 0.50,1.25}: this overrides onset detection, cuts from frame 0, and keeps everything. In onset mode, \texttt{--slice-min-gap-ms} (default 80) sets the minimum spacing between detected onsets, \texttt{--slice-threshold-db} (default $-50$) sets the absolute floor, and \texttt{--slice-base-key} (default 60) sets the root of slice 0; each later slice rises by one semitone. Onset mode starts at the first detected onset, so audio before it is not written to any slice; if no onset is detected, the result is one full-length WAV.
+
 \textbf{Boundary}: slicing is an audio-file operation, not pad performance
 inside the project. Yeban has no MPC 16-pad surface and no ``MPC swing''
 knob. Sample material must be licensed; do not slice a commercial recording

@@ -236,6 +236,8 @@ dedicado de swing do MPC.
 
 A síntese de camadas e a correção de altura em lote têm saída própria: \texttt{--edit-samples} recebe um diretório de samples ou um \texttt{.sfz} e grava em \texttt{--sample-edit-out}; veja «Edição em lote de samples (CLI)» no capítulo 4.
 
+Para cortes explícitos, use \texttt{--slice-cuts 0.50,1.25}: isso substitui a detecção de onsets, corta desde o quadro 0 e não descarta nada. No modo onset, \texttt{--slice-min-gap-ms} (padrão 80) define o intervalo mínimo entre onsets detectados, \texttt{--slice-threshold-db} (padrão $-50$) define o piso absoluto e \texttt{--slice-base-key} (padrão 60) é a nota raiz da fatia 0; cada fatia seguinte sobe um semitom. O modo onset começa no primeiro onset detectado, então o áudio anterior não é gravado em nenhuma fatia; se nenhum onset for detectado, o resultado é um único WAV de comprimento total.
+
 \textbf{Limites}: fatiar é uma operação sobre arquivo de áudio, não uma
 performance de pads dentro do projeto. O Yeban não tem superfície de
 16 pads do MPC nem knob de ``swing do MPC''. O material de sample precisa

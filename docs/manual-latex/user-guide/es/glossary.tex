@@ -90,6 +90,13 @@
   \item[MissingSample] Un archivo SFZ o de muestra en disco que no se encuentra al guardar o exportar (no encontrado, ilegible, escape de ruta, formato no compatible), o un fallo al reutilizar una asignación de ruta antigua; se registra como sfz_missing / sample_missing, el guardado no se deniega, y el recibo indica el número de elementos que faltan y el primer motivo. 缺失样本。
   \item[recibo] La síntesis de medidas producida tras una operación, por ejemplo un recibo de exportación de stems. 回执。
   \item[criterio de prueba] Comprobación verificable empleada en la aceptación automatizada. 判据。
+  \item[slice (corte)] Un segmento extraído de un archivo de audio en un límite; el cortador por lotes escribe un WAV por corte y una región SFZ por corte. 切片。
+  \item[punto de corte] El límite entre dos cortes; se detecta a partir de los onsets por defecto o se fija explícitamente en segundos con \texttt{--slice-cuts}. 切片点。
+  \item[onset (inicio de nota)] El inicio detectado de un evento sonoro, usado como punto de corte predeterminado; no es lo mismo que el transitorio. 起音点。
+  \item[transitorio] El ataque corto y de alta energía al inicio de un sonido; el punto de corte suele estar cerca, pero los términos no son intercambiables. 瞬态。
+  \item[disparo (trigger)] El evento MIDI que inicia una región o una voz de batería; \texttt{trigger} de SFZ acepta \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} y \texttt{legato}. 触发。
+  \item[choke (amortiguación)] Una regla por la que una voz silencia a otra, como el charles cerrado que amortigua los charles abiertos; la caja de ritmos de Yeban no tiene otro grupo de choke. 截断。
+  \item[one-shot] Una muestra que suena de principio a fin e ignora note-off; \texttt{loop\_mode=one\_shot} en SFZ. 一次性采样。
   \item[TUI] El punto de entrada de la interfaz de usuario en terminal. TUI。
   \item[CLI] El punto de entrada de la línea de comandos, por ejemplo \texttt{yeban-app --open X.yeban --export-stems stems/}. CLI。
   \item[MCP] El punto de entrada del protocolo de contexto de modelo, que expone el conjunto de herramientas \texttt{yeban\_*} de Yeban. MCP。

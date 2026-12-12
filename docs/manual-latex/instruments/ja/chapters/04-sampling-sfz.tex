@@ -77,6 +77,9 @@ UI 上には「SFZ」や「サンプルライブラリ」と書かれた箇所�
   \item \textbf{トリガーモードとキースイッチ}：\texttt{trigger} は五値——\texttt{attack}（既定値、押鍵時）、\texttt{release}（離鍵時、サステインペダル中はペダルを離すまで遅延）、\texttt{release\_key}（離鍵時、ペダル無視）、\texttt{first}（他の音を押さえていない押鍵時）、\texttt{legato}（他の音を押さえている押鍵時）。キースイッチの \texttt{sw\_last}/\texttt{sw\_default}/\texttt{sw\_lokey}（既定値 0）/\texttt{sw\_hikey}（既定値 127）/\texttt{sw\_down}/\texttt{sw\_up} は解析されるが、実行時の切替はまだ配線されていない：切替キーを押しても奏法は変わらない。\texttt{sw\_down} を書いたリージョン、あるいは \texttt{sw\_last} が \texttt{sw\_default} と異なる（\texttt{sw\_default} 未記載を含む）リージョンは決して鳴らず、\texttt{sw\_last} が \texttt{sw\_default} に等しい既定の奏法（または \texttt{sw\_up} のみ）だけが聞こえる。したがって Yeban ではキースイッチ付きライブラリは既定の奏法しか再生しない——操作ミスではない。
   \item \textbf{排他グループとポリフォニー上限}：\texttt{group} はリージョンをグループに割り当て、\texttt{off\_by} はこのリージョンが発音時に止めるグループを名指しする（\texttt{off\_by=0} は何も止めない）。開閉ハイハットの定番ペアである。\texttt{note\_polyphony} はグループ内の同一音高の同時発音数を、\texttt{polyphony} はグループ全体を制限し、どちらも 0 または未記載で無制限。これはリージョンレベルの制限であり、満杯時に古いボイスを奪うトラックあたり 16 ボイスのプールとは別物である。
 \end{itemize}
+\subsection{トリガーとループモード}
+\label{sec:sfz-trigger-loop}
+\texttt{trigger} は、どの MIDI イベントでリージョンを開始するかを決める。 \texttt{release\_key} もノートオフで開始するがペダルを無視する。 \texttt{loop\_mode} はサンプルの持続方法を決める。 \texttt{no\_loop}（既定）は末尾またはノートオフまで再生し、\texttt{one\_shot} は末尾まで再生してノートオフを無視する。 \texttt{loop\_continuous} はリリース段階でもループし、\texttt{loop\_sustain} はノートまたはペダルを押している間だけループする。 高度なモードは SFZ に直接書き、GUI の設定を期待しない。
 
 \subsection{MPC：サンプリングは「音色パック」ではない}
 

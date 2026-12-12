@@ -77,6 +77,9 @@ SFZ 的每个区域至少回答四件事：覆盖哪些键（\texttt{lokey}/\tex
   \item \textbf{触发方式与奏法切换（keyswitch）}：\texttt{trigger} 五值——\texttt{attack}（缺省，按下触发）、\texttt{release}（松键触发，延音踏板踩下时推迟到松踏板）、\texttt{release\_key}（松键触发，不理延音踏板）、\texttt{first}（按下且无其它音按住时触发）、\texttt{legato}（按下且有其它音按住时触发）。keyswitch 的 \texttt{sw\_last}/\texttt{sw\_default}/\texttt{sw\_lokey}（缺省 0）/\texttt{sw\_hikey}（缺省 127）/\texttt{sw\_down}/\texttt{sw\_up} 会被解析，但运行时切换尚未接线：按切换键不会改变奏法；写了 \texttt{sw\_down}、或 \texttt{sw\_last} 与 \texttt{sw\_default} 不同（包括没写 \texttt{sw\_default}）的区域恒不发声，只有 \texttt{sw\_last} 等于 \texttt{sw\_default} 的默认奏法（或仅写 \texttt{sw\_up}）能响。带奏法切换的库在夜半里只能听到默认奏法，这不是操作错误。
   \item \textbf{独占组与复音上限}：\texttt{group} 给区域编组，\texttt{off\_by} 写明本区域触发时关掉哪个组的声部（\texttt{off\_by=0} 不关任何组），常用于踩镲开闭互斥；\texttt{note\_polyphony} 限同一音高同一组的同时发声数，\texttt{polyphony} 限整个组的总发声数，两者写 0 或不写都不限制。这是区域级限制，与每轨 16 声部池满时窃取旧声部是两回事。
 \end{itemize}
+\subsection{触发与循环模式}
+\label{sec:sfz-trigger-loop}
+\texttt{loop\_mode} 决定采样如何持续：\texttt{no\_loop}（缺省）播到结尾或 note-off，\texttt{one\_shot} 播到结尾并忽略 note-off，\texttt{loop\_continuous} 连 release 阶段一起循环，\texttt{loop\_sustain} 只在音符或踏板按住时循环。
 
 \subsection{MPC：采样不是音色包}
 

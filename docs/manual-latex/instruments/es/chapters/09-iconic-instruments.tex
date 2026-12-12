@@ -210,7 +210,7 @@ desecha la mitad de lo que es.
 \textbf{Aterrizaje en Yeban}: se requiere material propio; existe la salida de
 corte por lotes. Yeban no tiene una superficie de dieciséis pads, pero tiene una
 salida de corte por lotes: \texttt{yeban-app} \texttt{--slice-audio loop.wav}
-\texttt{--slice-out ./loop-slices} corta un bucle de batería en los ataques en
+\texttt{--slice-out ./loop-slices} corta un bucle de batería en los onsets en
 archivos \texttt{<stem>\_<nnn>.wav} y un archivo \texttt{<stem>.sfz}. Carga ese SFZ
 en una pista de sampler a través del rack de dispositivos y luego reordénalo con
 notas MIDI. El marco rítmico puede usar \texttt{Acoustic Boom Bap} (90 BPM
@@ -222,6 +222,8 @@ GUI actual no tiene un panel dedicado de swing MPC.
 
 
 La síntesis de capas y la corrección de altura por lotes tienen su propia salida: \texttt{--edit-samples} toma un directorio de muestras o un \texttt{.sfz} y escribe en \texttt{--sample-edit-out}; véase «Edición por lotes de muestras (CLI)» en el capítulo 4.
+
+Para cortes explícitos, añade \texttt{--slice-cuts 0.50,1.25}: anula la detección de onsets, corta desde el fotograma 0 y no descarta nada. En el modo onset, \texttt{--slice-min-gap-ms} (valor predeterminado 80) fija la separación mínima entre onsets detectados, \texttt{--slice-threshold-db} (valor predeterminado $-50$) fija el umbral absoluto y \texttt{--slice-base-key} (valor predeterminado 60) es la nota raíz del corte 0; cada corte siguiente sube un semitono. El modo onset empieza en el primer onset detectado, así que el audio anterior no se escribe en ningún corte; si no se detecta ningún onset, se obtiene un único WAV de longitud completa.
 
 \textbf{Límite}: el corte es una operación sobre archivos de audio, no una
 interpretación en pads dentro del proyecto. Yeban no tiene superficie MPC de 16 pads
@@ -544,7 +546,7 @@ de la cola de un tambor, el nuevo disparo tras el swing corta la cola y el resul
 suena más troceado, no con más groove.
 
 La salida de corte de Yeban es un proceso por lotes: \texttt{--slice-audio} genera
-un WAV por ataque y un SFZ, y el sampler los reproduce desde notas MIDI. El swing o
+un WAV por onset y un SFZ, y el sampler los reproduce desde notas MIDI. El swing o
 la microtemporización pertenecen a la capa de disparo MIDI, no a la expectativa de
 que los cortes se reordenen solos. Para conservar el groove de un bucle de batería, deja que la detección de
 ataques ponga los cortes sobre los transitorios (los cortes se eligen

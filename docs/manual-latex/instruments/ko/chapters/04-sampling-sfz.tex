@@ -78,6 +78,9 @@ UI의 여러 곳에 「SFZ」 또는 「샘플 라이브러리」가 보이지�
   \item \textbf{트리거 모드와 키스위치}: \texttt{trigger}는 다섯 값입니다 -- \texttt{attack}(기본값, 누를 때), \texttt{release}(뗄 때, 서스테인 페달을 밟는 중이면 페달을 뗄 때까지 지연), \texttt{release\_key}(뗄 때, 페달 무시), \texttt{first}(다른 음을 누르지 않은 채 누를 때), \texttt{legato}(다른 음을 누른 채 누를 때). 키스위치 오피코드 \texttt{sw\_last}/\texttt{sw\_default}/\texttt{sw\_lokey}(기본값 0)/\texttt{sw\_hikey}(기본값 127)/\texttt{sw\_down}/\texttt{sw\_up}은 파싱되지만 실행 중 전환은 아직 연결되지 않았습니다: 전환 키를 눌러도 주법이 바뀌지 않습니다. \texttt{sw\_down}을 쓴 리전, 또는 \texttt{sw\_last}가 \texttt{sw\_default}와 다른(\texttt{sw\_default} 누락 포함) 리전은 절대 울리지 않으며, \texttt{sw\_last}가 \texttt{sw\_default}와 같은 기본 주법(또는 \texttt{sw\_up}만 있는 경우)만 들립니다. 따라서 Yeban에서 키스위치 라이브러리는 기본 주법만 재생합니다 -- 조작 실수가 아닙니다.
   \item \textbf{배타 그룹과 폴리포니 상한}: \texttt{group}은 리전을 그룹에 배정하고, \texttt{off\_by}는 이 리전이 울릴 때 멈추는 그룹을 지정합니다(\texttt{off\_by=0}은 아무것도 멈추지 않음). 열린/닫힌 하이햇의 전형적인 쌍입니다. \texttt{note\_polyphony}는 그룹 내 같은 음높이의 동시 발음 수를, \texttt{polyphony}는 그룹 전체를 제한하며, 둘 다 0이거나 없으면 무제한입니다. 이는 리전 수준 제한으로, 가득 차면 오래된 보이스를 빼앗는 트랙당 16보이스 풀과는 별개입니다.
 \end{itemize}
+\subsection{트리거 및 루프 모드}
+\label{sec:sfz-trigger-loop}
+\texttt{trigger}는 어떤 MIDI 이벤트가 리전을 시작하는지 정한다. \texttt{release\_key}도 노트 오프에서 시작하지만 페달을 무시한다. \texttt{loop\_mode}는 샘플의 지속 방식을 정한다. \texttt{no\_loop}(기본)는 끝 또는 노트 오프까지 재생하고, \texttt{one\_shot}은 끝까지 재생하며 노트 오프를 무시한다. \texttt{loop\_continuous}는 릴리스 단계까지 루프하고, \texttt{loop\_sustain}은 노트나 페달을 누르고 있는 동안만 루프한다. 고급 모드는 SFZ에 직접 쓰고 GUI 설정을 기대하지 않는다.
 
 \subsection{MPC: 샘플링은 사운드 팩이 아니다}
 

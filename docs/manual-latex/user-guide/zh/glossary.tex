@@ -89,6 +89,13 @@
   \item[缺失样本（MissingSample）] 保存/导出时磁盘上的 SFZ 或样本文件找不到（文件不存在、读不出、路径逃逸、格式不受支持），或旧路径映射复用失败；登记为 sfz_missing / sample_missing，保存不被阻断，回执点名缺失件数与首条原因。
   \item[回执（receipt）] 操作完成后给出的实测读数汇总，如导出分轨回执。
   \item[判据（test criterion）] 自动化验收用的可断言检查项。
+  \item[切片（slice）] 从音频文件按边界切出的一段；批处理切片器为每片写一个 WAV、在 SFZ 里写一个 region。
+  \item[切片点（slice point）] 两片之间的边界；缺省由 onset 检测给出，也可用 \texttt{--slice-cuts} 按秒显式指定。
+  \item[起音点（onset）] 检测到的声音起始位置，作为缺省切点；它不等于瞬态本身。
+  \item[瞬态（transient）] 声音开头短促的高能量起振段；切点通常落在它附近，但两个术语不能互换。
+  \item[触发（trigger）] 启动一个 region 或鼓声部的 MIDI 事件；SFZ 的 \texttt{trigger} 可取 \texttt{attack}、\texttt{release}、\texttt{release\_key}、\texttt{first}、\texttt{legato}。
+  \item[截断（choke）] 一个声部让另一个声部停止的规则，例如闭镲截断开镲；夜半鼓机只有这一组截断。
+  \item[一次性采样（one-shot）] 从开头播放到结尾并忽略 note-off 的采样；对应 SFZ 的 \texttt{loop\_mode=one\_shot}。
   \item[TUI] 终端用户界面入口。
   \item[CLI] 命令行入口，如 \texttt{yeban-app --open X.yeban --export-stems stems/}。
   \item[MCP] 模型上下文协议入口，夜半对外提供 \texttt{yeban_*} 工具集。
