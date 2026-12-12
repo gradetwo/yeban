@@ -227,6 +227,16 @@ MCP로 클립 전체의 노트를 일괄 작업할 수 있습니다(각각 실�
 
 편집 $\to$ 드럼 머신 생성 (Drums)...에서 대화상자가 열립니다. 스타일을 고르고 복잡도/강도/스윙/마디/시드를 설정해 편집 가능한 MIDI 드럼 패턴을 만듭니다. GUI/TUI는 항상 새 드럼 트랙을 만들고 그 트랙에 기본 드럼 키트를 설치하며(프로젝트 BPM 유지), 현재 MIDI 트랙이나 멜로디 트랙을 재사용하지 않습니다. MCP가 명시적 \texttt{trackId}를 줄 때만 기존 트랙에 배치됩니다. 대화상자 왼쪽에는 26개 공장 스타일과 그 아래 루프 역할 버튼이 있습니다. 생성은 실행 취소 가능한 편집이며 기존 악기나 이펙트를 덮어쓰지 않습니다. 자세한 내용은 악기 편 6장을 참고하세요.
 
+\section{음정 보정 (OTCP)}
+
+여는 방법: 먼저 오디오 클립을 선택한 뒤 「편집 $\rightarrow$ 음정 보정(OTCP)…」을 사용한다. MCP 도구 \texttt{yeban\_correct\_pitch}(제출), \texttt{yeban\_correct\_pitch\_job}(상태 조회), \texttt{yeban\_correct\_pitch\_notes}(음표 표 읽기)로도 같은 작업을 할 수 있다. 보정은 클립에서 검출된 음을 지정한 조와 음계에 맞춘다. 각 음마다 목표 MIDI 음높이가 정해지고, 편차는 센트로 잰다.
+
+매개변수: \texttt{keyRoot}는 0–11의 정수(C=0)이다. \texttt{scale}은 음계 이름(major, minor, chromatic, harmonicMinor, dorian, mixolydian, pentatonicMajor, pentatonicMinor)이다. \texttt{mode}의 기본값은 \texttt{snapNotes}이며, v1은 이것만 실행한다(regenerate, notesOnly는 아직 열려 있지 않다). \texttt{tuningHz}는 기준음 주파수이며, 기본값 440, 범위 (0, 20000]이다. \texttt{autoMerge}를 참으로 하면 납품 제안이 자동으로 병합된다. \texttt{predictOnly}를 참으로 하면 음 예측만 하고 내보내기와 납품은 하지 않는다. \texttt{noteOps}는 객체 배열이며, 음 편집으로 그대로 전달된다.
+
+흐름: 제출하면 보정은 백그라운드 스레드에서 실행된다. 동시에 실행할 수 있는 보정 작업은 최대 4개이며, 이를 초과하는 제출은 분명히 거부된다. 제출은 작업 번호(\texttt{jobId}), 상태, 영수증 경로를 반환한다. 작업 번호로 상태를 조회한다. 완료되지 않은 동안에는 보정 전후 음표 표와 측정값을 반환한다. 성공하면 납품을 받는다. 납품은 클립을 보정된 에셋으로 교체한다(이전 에셋은 이력이 참조하므로 남는다). 다시 조회해도 제안이 중복 생성되지 않는다. 음표 표의 각 행은 번호, 클립 내 구간(초), 검출 음높이→목표 MIDI 음높이, 편차(센트), 보정 여부를 보여준다. 조회 시 활성 프로젝트가 없으면 납품은 보류되며, 프로젝트를 열고 다시 조회하면 납품할 수 있다.
+
+주의: 같은 트랙에 이미 OpenTune 외부 이펙트 바인딩이 있으면 드라이버와 이펙트는 둘 중 하나만 선택할 수 있어 중복 보정은 거부된다. 예측만 하는(\texttt{predictOnly}) 작업에는 납품할 내보내기가 없다.
+
 \section{도움말 항목 매핑}
 
 \begin{table}[htbp]
@@ -245,6 +255,7 @@ MCP로 클립 전체의 노트를 일괄 작업할 수 있습니다(각각 실�
 퀀타이즈와 휴머나이즈 & \texttt{roll-quantize-humanize} \\
 스케일 도구 / 스텝 편집 & \texttt{roll-scale-step} \\
 드럼 생성: 빠른 시작과 문제 해결 & \texttt{drum-generation} \\
+음정 보정 (OTCP) & \texttt{roll-pitch-correction} \\
 \hline
 \end{tabular}
 \end{table}

@@ -197,6 +197,16 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 「编辑 $\to$ 鼓机生成 (Drums)...」打开鼓机对话框：选风格、调复杂度/强度/摇摆/小节数/种子，生成一段可继续编辑的 MIDI 鼓型。GUI 与 TUI 一律新建一条鼓轨（保留工程 BPM），不会落到当前 MIDI 轨；只有 MCP 显式给 \texttt{trackId} 时才落既有轨。对话框左列是 26 个出厂风格，风格行下方有一排乐句角色按钮，决定生成哪一段 loop。生成是一次可撤销编辑，不覆盖用户已有音源与效果。更完整说明见乐器书第 6 章。
 
+\section{音高校正 (OTCP)}
+
+打开方式：先选中一条音频片段，再用“编辑 $\rightarrow$ 音高校正 (OTCP)…”打开对话框；也可以用 MCP 工具 \texttt{yeban\_correct\_pitch} 提交、\texttt{yeban\_correct\_pitch\_job} 查状态、\texttt{yeban\_correct\_pitch\_notes} 读音符表。校正把片段里检测到的音符对齐到给定调式与调性：每个音符会得到一个目标 MIDI 音高，偏差以音分计。
+
+参数：\texttt{keyRoot} 为 0–11 的整数（C=0）；\texttt{scale} 为音阶名（major、minor、chromatic、harmonicMinor、dorian、mixolydian、pentatonicMajor、pentatonicMinor）；\texttt{mode} 缺省 \texttt{snapNotes}，v1 只执行它（regenerate、notesOnly 暂未开放）；\texttt{tuningHz} 为标准音频率，缺省 440，取值 (0, 20000]；\texttt{autoMerge} 为真时交付提案自动合并；\texttt{predictOnly} 为真时只做音符预测，不导出、不交付；\texttt{noteOps} 为对象数组，原样透传给音符编辑。
+
+流程：提交后校正在后台线程执行，同时最多 4 个校正任务，超出会响亮拒绝；提交返回任务号（\texttt{jobId}）、状态与收据路径。用任务号轮询状态：未完成时返回校正前后的音符表与测量值；成功后取交付，交付把片段换成校正后资产（旧资产保留，历史仍引用），重复轮询不会重复建提案。音符表每行给出序号、片段内区间（秒）、检测音高→目标 MIDI 音高、偏差（音分）与是否已校正。若轮询时没有活跃工程，交付待定，打开工程后重轮询即可交付。
+
+注意：同一轨道已挂 OpenTune 外部效果绑定时，驱动与效果二选一，拒绝重复校正；只做预测（\texttt{predictOnly}）的任务没有导出可交付。
+
 \section{帮助主题映射}
 
 \begin{table}[htbp]
@@ -215,6 +225,7 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 量化与人性化 & \texttt{roll-quantize-humanize} \\
 音阶与和弦工具 / 步进编辑 & \texttt{roll-scale-step} \\
 鼓机快速上手与排障 & \texttt{drum-generation} \\
+音高校正 (OTCP) & \texttt{roll-pitch-correction} \\
 \hline
 \end{tabular}
 \end{table}

@@ -259,6 +259,16 @@ Das generierte Drum-Pattern lässt sich über \texttt{Bearbeiten $\to$ Drum-Schr
 
 Bearbeiten $\to$ Drum Machine (Drums)... öffnet den Dialog: Stil wählen, Komplexität/Intensität/Swing/Takte/Seed einstellen und ein bearbeitbares MIDI-Drum-Pattern erzeugen. GUI/TUI erzeugen immer eine neue Drum-Spur (Projekt-BPM bleibt erhalten), nicht die aktuelle MIDI-Spur; nur MCP mit expliziter \texttt{trackId} nutzt eine bestehende Spur. Der Dialog listet links 26 Factory-Stile, darunter eine Reihe von Loop-Rollen-Schaltern. Die Generierung ist eine rückgängig machbare Änderung und überschreibt keine vorhandenen Instrumente oder Effekte. Einzelheiten im Instrumentenbuch, Kapitel 6.
 
+\section{Tonhöhenkorrektur (OTCP)}
+
+Zum Öffnen zuerst einen Audioclip auswählen und dann „Bearbeiten $\rightarrow$ Tonhöhenkorrektur (OTCP)…“ verwenden; die MCP-Werkzeuge \texttt{yeban\_correct\_pitch} (Einreichen), \texttt{yeban\_correct\_pitch\_job} (Status abfragen) und \texttt{yeban\_correct\_pitch\_notes} (Notentabelle lesen) machen dasselbe. Die Korrektur richtet die im Clip erkannten Noten an der angegebenen Tonart und Tonleiter aus: Jede Note erhält eine Ziel-MIDI-Tonhöhe, die Abweichung wird in Cent gemessen.
+
+Parameter: \texttt{keyRoot} ist eine ganze Zahl von 0 bis 11 (C=0); \texttt{scale} ist ein Tonleitername (major, minor, chromatic, harmonicMinor, dorian, mixolydian, pentatonicMajor, pentatonicMinor); \texttt{mode} ist standardmäßig \texttt{snapNotes}, und v1 führt nur diesen Modus aus (regenerate und notesOnly sind noch nicht freigegeben); \texttt{tuningHz} ist die Referenztonhöhe, Standard 440, im Bereich (0, 20000]; \texttt{autoMerge} auf wahr gesetzt führt den Auslieferungsvorschlag automatisch zusammen; \texttt{predictOnly} auf wahr gesetzt sagt nur Noten voraus, ohne Export und ohne Auslieferung; \texttt{noteOps} ist ein Array von Objekten, das unverändert an die Notenbearbeitung weitergereicht wird.
+
+Ablauf: Nach dem Einreichen läuft die Korrektur in einem Hintergrund-Thread; höchstens 4 Korrekturaufträge laufen gleichzeitig, weitere Einreichungen werden laut abgelehnt. Das Einreichen liefert eine Auftragsnummer (\texttt{jobId}), einen Status und einen Belegpfad. Mit der Auftragsnummer den Status abfragen: Solange der Auftrag nicht fertig ist, liefert die Abfrage die Notentabellen vor und nach der Korrektur sowie Messwerte; nach dem Erfolg die Auslieferung abholen --- sie tauscht den Clip gegen das korrigierte Asset aus (das alte Asset bleibt erhalten, da die Historie es noch referenziert). Erneutes Abfragen baut keinen zweiten Vorschlag. Jede Zeile der Notentabelle gibt den Index, den Bereich innerhalb des Clips (Sekunden), die erkannte Tonhöhe $\rightarrow$ Ziel-MIDI-Tonhöhe, die Abweichung (Cent) und an, ob sie korrigiert wurde. Wenn beim Abfragen kein aktives Projekt geöffnet ist, bleibt die Auslieferung ausstehend; das Projekt öffnen und erneut abfragen.
+
+Hinweis: Wenn dieselbe Spur bereits eine OpenTune-Bindung für externe Effekte hat, sind Treiber und Effekt Alternativen --- eine zweite Korrektur wird abgelehnt. Ein Nur-Vorhersage-Auftrag (\texttt{predictOnly}) hat keinen Export zur Auslieferung.
+
 \section{Zuordnung der Hilfethemen}
 
 \begin{table}[htbp]
@@ -277,6 +287,7 @@ Velocity-Bahn & \texttt{roll-velocity-lane} \\
 Quantisieren und Humanisieren & \texttt{roll-quantize-humanize} \\
 Tonleiterwerkzeuge / Schritt-Editing & \texttt{roll-scale-step} \\
 Trommelgenerierung: Schnellstart und Fehlerbehebung & \texttt{drum-generation} \\
+Tonhöhenkorrektur (OTCP) & \texttt{roll-pitch-correction} \\
 \hline
 \end{tabular}
 \end{table}

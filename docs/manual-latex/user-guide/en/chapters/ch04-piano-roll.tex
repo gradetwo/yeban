@@ -260,6 +260,16 @@ chapter's scope and is not described as available.
 
 Edit $\to$ Drum Machine (Drums)... opens the drum dialog: pick a style, set complexity/intensity/swing/bars/seed and generate an editable MIDI drum pattern. GUI and TUI always create a new drum track (project BPM preserved); they do not land on the current MIDI track — only MCP with an explicit \texttt{trackId} uses an existing track. The dialog lists 26 factory styles on the left, with a row of loop-role buttons below them deciding which phrase is generated. Generation is one undoable edit and does not overwrite existing instruments or effects. See the instruments book, chapter 6, for full details.
 
+\section{Pitch Correction (OTCP)}
+
+To open it, select an audio clip and use ``Edit $\rightarrow$ Pitch Correction (OTCP)...''; the MCP tools \texttt{yeban\_correct\_pitch} (submit), \texttt{yeban\_correct\_pitch\_job} (poll) and \texttt{yeban\_correct\_pitch\_notes} (read the note table) do the same. Correction snaps the notes detected in the clip to the given key and scale: every note gets a target MIDI pitch, and its deviation is measured in cents.
+
+Parameters: \texttt{keyRoot} is an integer from 0 to 11 (C=0); \texttt{scale} is a scale name (major, minor, chromatic, harmonicMinor, dorian, mixolydian, pentatonicMajor, pentatonicMinor); \texttt{mode} defaults to \texttt{snapNotes}, and v1 only runs it (regenerate and notesOnly are not open yet); \texttt{tuningHz} is the reference pitch, default 440, in (0, 20000]; \texttt{autoMerge} set to true auto-merges the delivery proposal; \texttt{predictOnly} set to true only predicts notes, with no export and no delivery; \texttt{noteOps} is an array of objects, passed through unchanged to note editing.
+
+Flow: after submission the correction runs in a background thread; at most 4 correction jobs run at once, and further submissions are loudly refused. Submission returns a job id (\texttt{jobId}), a status and a receipt path. Poll with the job id: while it is not finished it returns the note tables before and after correction plus measurements; once it succeeds, take the delivery, which swaps the clip to the corrected asset (the old asset is kept, since history still references it). Polling again does not build a second proposal. Each row of the note table gives the index, the range inside the clip (seconds), the detected pitch $\rightarrow$ target MIDI pitch, the deviation (cents) and whether it was corrected. If there is no active project when you poll, delivery stays pending; open the project and poll again.
+
+Note: if the same track already has an OpenTune external-effect binding, the driver and the effect are alternatives --- a second correction is refused. A predict-only (\texttt{predictOnly}) job has no export to deliver.
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]
@@ -278,6 +288,7 @@ Velocity lane & \texttt{roll-velocity-lane} \\
 Quantize and humanize & \texttt{roll-quantize-humanize} \\
 Scale tools / step editing & \texttt{roll-scale-step} \\
 Drum generation: quick start and troubleshooting & \texttt{drum-generation} \\
+Pitch Correction (OTCP) & \texttt{roll-pitch-correction} \\
 \hline
 \end{tabular}
 \end{table}

@@ -33,6 +33,7 @@ chapter	section	anchor
 04	Cuantizar y humanizar	roll-quantize-humanize
 04	Herramientas de escala / edición por pasos	roll-scale-step
 04	Generación de batería: inicio rápido y resolución de problemas	drum-generation
+04	Corrección de tono (OTCP)	roll-pitch-correction
 05	Panel de grabación / monitorización de entrada	record-panel-input
 05	Dónde caen las grabaciones	record-landing
 05	Importar y colocar	audio-import-place

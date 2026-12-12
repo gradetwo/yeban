@@ -33,6 +33,7 @@ chapter	section	anchor
 04	Квантование и гуманизация	roll-quantize-humanize
 04	Инструменты гаммы / пошаговый ввод	roll-scale-step
 04	Генерация ударных: быстрый старт и устранение неполадок	drum-generation
+04	Коррекция высоты (OTCP)	roll-pitch-correction
 05	Панель записи / мониторинг входа	record-panel-input
 05	Куда попадают записи	record-landing
 05	Импорт и размещение	audio-import-place

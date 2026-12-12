@@ -33,6 +33,7 @@ chapter	section	anchor
 04	Quantisieren und Humanisieren	roll-quantize-humanize
 04	Tonleiterwerkzeuge / Schritt-Editing	roll-scale-step
 04	Trommelgenerierung: Schnellstart und Fehlerbehebung	drum-generation
+04	Tonhöhenkorrektur (OTCP)	roll-pitch-correction
 05	Aufnahmefenster / Eingangsmonitoring	record-panel-input
 05	Wo Aufnahmen landen	record-landing
 05	Importieren und platzieren	audio-import-place

@@ -33,6 +33,7 @@ chapter	section	anchor
 04	퀀타이즈와 휴머나이즈	roll-quantize-humanize
 04	스케일 도구 / 스텝 편집	roll-scale-step
 04	드럼 생성: 빠른 시작과 문제 해결	drum-generation
+04	음정 보정 (OTCP)	roll-pitch-correction
 05	녹음 패널 / 입력 모니터링	record-panel-input
 05	녹음이 저장되는 곳	record-landing
 05	가져오기와 배치	audio-import-place

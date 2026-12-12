@@ -255,6 +255,16 @@ El patrón de batería generado se edita en la rejilla de 16 pasos mediante \tex
 
 Editar $\to$ Caja de ritmos (Drums)... abre el diálogo: elige un estilo, ajusta complejidad/intensidad/swing/compases/semilla y genera un patrón MIDI editable. GUI/TUI siempre crean una nueva pista de batería, le instalan allí el kit de batería predeterminado (se conserva el BPM del proyecto) y nunca reutilizan la pista MIDI o melódica actual; solo MCP con \texttt{trackId} explícito usa una pista existente. El diálogo lista 26 estilos de fábrica a la izquierda y una fila de botones de rol de loop debajo. La generación es una edición deshacible y no sobrescribe instrumentos ni efectos existentes. Más detalles en el libro de instrumentos, capítulo 6.
 
+\section{Corrección de tono (OTCP)}
+
+Para abrirla, selecciona un clip de audio y usa «Editar $\rightarrow$ Corrección de tono (OTCP)…»; las herramientas MCP \texttt{yeban\_correct\_pitch} (enviar), \texttt{yeban\_correct\_pitch\_job} (consultar el estado) y \texttt{yeban\_correct\_pitch\_notes} (leer la tabla de notas) hacen lo mismo. La corrección ajusta las notas detectadas en el clip a la tonalidad y la escala indicadas: cada nota recibe una altura MIDI objetivo, y su desviación se mide en cents.
+
+Parámetros: \texttt{keyRoot} es un entero de 0 a 11 (C=0); \texttt{scale} es un nombre de escala (major, minor, chromatic, harmonicMinor, dorian, mixolydian, pentatonicMajor, pentatonicMinor); \texttt{mode} es por defecto \texttt{snapNotes}, y v1 solo ejecuta ese modo (regenerate y notesOnly aún no están abiertos); \texttt{tuningHz} es la frecuencia de referencia, por defecto 440, en (0, 20000]; \texttt{autoMerge} en verdadero fusiona automáticamente la propuesta de entrega; \texttt{predictOnly} en verdadero solo predice notas, sin exportar ni entregar; \texttt{noteOps} es un array de objetos, que se pasa sin cambios a la edición de notas.
+
+Flujo: tras el envío, la corrección se ejecuta en un hilo en segundo plano; como máximo 4 tareas de corrección a la vez, y los envíos adicionales se rechazan de forma explícita. El envío devuelve un número de tarea (\texttt{jobId}), un estado y una ruta de recibo. Consulta el estado con el número de tarea: mientras no termine, devuelve las tablas de notas antes y después de la corrección y las mediciones; cuando termina con éxito, recoge la entrega, que sustituye el clip por el asset corregido (el asset antiguo se conserva, porque el historial aún lo referencia). Volver a consultar no crea una segunda propuesta. Cada fila de la tabla de notas indica el índice, el intervalo dentro del clip (segundos), la altura detectada $\rightarrow$ altura MIDI objetivo, la desviación (cents) y si se corrigió. Si no hay ningún proyecto activo al consultar, la entrega queda pendiente; abre el proyecto y vuelve a consultar.
+
+Nota: si la misma pista ya tiene un enlace de efecto externo OpenTune, el controlador y el efecto son alternativas: se rechaza una segunda corrección. Una tarea de solo predicción (\texttt{predictOnly}) no tiene exportación que entregar.
+
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]
@@ -273,6 +283,7 @@ Carril de velocidad & \texttt{roll-velocity-lane} \\
 Cuantizar y humanizar & \texttt{roll-quantize-humanize} \\
 Herramientas de escala / edición por pasos & \texttt{roll-scale-step} \\
 Generación de batería: inicio rápido y resolución de problemas & \texttt{drum-generation} \\
+Corrección de tono (OTCP) & \texttt{roll-pitch-correction} \\
 \hline
 \end{tabular}
 \end{table}

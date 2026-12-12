@@ -33,6 +33,7 @@ chapter	section	anchor
 04	Quantification et humanisation	roll-quantize-humanize
 04	Outils de gamme / édition par pas	roll-scale-step
 04	Boîte à rythmes : prise en main et dépannage	drum-generation
+04	Correction de hauteur (OTCP)	roll-pitch-correction
 05	Commencer l'enregistrement / Monitoring d'entrée	record-panel-input
 05	Où vont les enregistrements	record-landing
 05	Importer et placer	audio-import-place
