@@ -5964,21 +5964,17 @@ pub enum DropImportKind {
 
 #[must_use]
 /// 按扩展名判定拖入路径的导入种类（音频 / MIDI / 工程 / 未知）。
+///
+/// T-FIX-2016693：判定表只有一份 —— [`crate::drop_route::drop_route`]（音频复用
+/// `import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS`）；此函数只把它映射成"导入侧"三态。
+/// `.yeban` 工程与未知后缀在空态拖入里都不是"导入"，由调用方响亮拒绝。
 pub fn drop_import_kind(path: &std::path::Path) -> DropImportKind {
-    let extension = path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    // T-FIX-2015995：音频扩展名复用 `import_audio` 的同一常量（⛔ 不手抄），
-    // 与对话框过滤器、解码门保持同一集合；无扩展名时落到 `Unsupported`
-    // （拖入不按内容猜，与 `supported_audio_import_extension` 的放行不同）。
-    if crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.contains(&extension.as_str()) {
-        return DropImportKind::Audio;
-    }
-    match extension.as_str() {
-        "mid" | "midi" => DropImportKind::Midi,
-        _ => DropImportKind::Unsupported,
+    match crate::drop_route::drop_route(path) {
+        crate::drop_route::DropRoute::Audio => DropImportKind::Audio,
+        crate::drop_route::DropRoute::Midi => DropImportKind::Midi,
+        crate::drop_route::DropRoute::Project | crate::drop_route::DropRoute::Unsupported => {
+            DropImportKind::Unsupported
+        }
     }
 }
 
@@ -6090,8 +6086,10 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
             report_notice(
                 ui,
                 &format!(
-                    "不支持拖入的文件类型：{}；仅支持 WAV 音频与 .mid/.midi MIDI",
-                    path.display()
+                    "不支持拖入的文件类型：{}（后缀 {}）；可接受：{}",
+                    path.display(),
+                    crate::drop_route::drop_extension_label(path),
+                    crate::drop_route::accepted_drop_extensions_label()
                 ),
                 true,
             );

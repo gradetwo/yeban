@@ -27,13 +27,12 @@ fn main() {
         let Some(ui) = weak.upgrade() else {
             panic!("窗口已销毁")
         };
+        // T-FIX-2016693：冒烟也走真实的扩展名判定（`drop_route`），不再本地手抄清单 ——
+        // 真机上跑本二进制即验证与菜单导入同一集合。
         let accept = Rc::new(|paths: &[PathBuf]| {
-            paths.iter().all(|p| {
-                matches!(
-                    p.extension().and_then(|e| e.to_str()),
-                    Some("yeban" | "wav")
-                )
-            })
+            paths
+                .iter()
+                .all(|p| yeban_app::drop_route::drop_route(p).is_accepted())
         }) as yeban_app::macos_drop::DropHandler;
         let drop =
             Rc::new(|paths: &[PathBuf]| paths.len() == 2) as yeban_app::macos_drop::DropHandler;
@@ -46,8 +45,13 @@ fn main() {
             PathBuf::from("/tmp/a.yeban"),
             PathBuf::from("/tmp/a.wav"),
         ]);
+        let r5 = yeban_app::macos_drop::simulate_accept(&[PathBuf::from("/tmp/a.flac")]);
+        let r6 = yeban_app::macos_drop::simulate_accept(&[PathBuf::from("/tmp/a.aiff")]);
+        let r7 = yeban_app::macos_drop::simulate_accept(&[PathBuf::from("/tmp/a.mid")]);
+        let r8 = yeban_app::macos_drop::simulate_accept(&[PathBuf::from("/tmp/a.mp3")]);
         println!(
-            "SMOKE install=ok accept_project={r1} accept_audio={r2} reject_txt={r3} drop_two={r4}"
+            "SMOKE install=ok accept_project={r1} accept_audio={r2} reject_txt={r3} drop_two={r4} \
+             accept_flac={r5} accept_aiff={r6} accept_midi={r7} reject_mp3={r8}"
         );
         let _ = slint::quit_event_loop();
     })
