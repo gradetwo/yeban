@@ -180,6 +180,8 @@ The master bus GUI device rack offers only EQ and reverb buttons; there is no ma
 
 There are two limiters at export time and they must be kept apart. The device-chain Limiter is an ordinary insert: threshold default $-1$ dBFS, ceiling $-0.3$ dBFS, release $80$ ms, lookahead $48$ frames, true-peak detection on. Today the GUI has no button to insert it, and its parameters go through MCP/JSON. The export dialog's ``bus limiter'' is a different fixed-parameter limiter: threshold $0.9$ (about $-0.92$ dBFS), ceiling $0.95$ (about $-0.45$ dBFS), lookahead $33$ frames, true-peak detection off. It is off by default, is a per-export boolean, is not written into the project, and does not enter the undo stack.
 
+If the limiter is not explicitly off and the preflight true peak is above $-0.1$ dBFS, that export switches the bus limiter on and re-renders: the receipt field \texttt{auto\_limiter\_engaged} is true (the export log writes \texttt{auto\_limiter\_on=on}) and the preflight value is in \texttt{preflight\_true\_peak\_dbfs}. Only an explicit off really exports without the limiter.
+
 \begin{table}[htbp]
 \centering
 \small

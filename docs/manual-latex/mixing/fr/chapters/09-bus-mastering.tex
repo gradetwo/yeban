@@ -202,6 +202,12 @@ Paramètre & Signification & Plage & Défaut \\
 \texttt{limiter\_release\_ms} & temps de release & 10–1000 ms & 80 ms \\
 \texttt{limiter\_lookahead} & longueur de lookahead & 1–192 échantillons & 48 échantillons \\
 \texttt{limiter\_true\_peak} & 0 = crête d'échantillon ; 1 = détection de vraie crête & 0/1 & 1 \\
+
+\texttt{limiter\_threshold\_db} & threshold level at which limiting starts & −30–0 dBFS & −1 dBFS \\
+\texttt{limiter\_ceiling\_db} & output ceiling limit & −6–0 dBFS & −0.3 dBFS \\
+\texttt{limiter\_release\_ms} & release time & 10–1000 ms & 80 ms \\
+\texttt{limiter\_lookahead} & lookahead length & 1–192 images & 48 images \\
+\texttt{limiter\_true\_peak} & 0 = sample peak; 1 = true-peak detection & 0/1 & 1 \\
 \hline
 \end{tabular}
 \caption{Contrat de paramètres du limiteur de la chaîne de périphériques}

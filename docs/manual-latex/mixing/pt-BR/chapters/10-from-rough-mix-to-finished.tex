@@ -180,6 +180,8 @@ O rack de dispositivos da interface do master bus oferece só os botões de EQ e
 
 Há dois limitadores na hora da exportação e eles precisam ficar separados. O Limiter da cadeia de dispositivos é um insert comum: limiar padrão $-1$ dBFS, teto $-0.3$ dBFS, liberação $80$ ms, lookahead $48$ quadros, detecção de true peak ligada. Hoje a interface não tem botão para inseri-lo, e seus parâmetros passam por MCP/JSON. O ``limitador de bus'' da caixa de diálogo de exportação é outro limitador de parâmetros fixos: limiar $0.9$ (cerca de $-0.92$ dBFS), teto $0.95$ (cerca de $-0.45$ dBFS), lookahead $33$ quadros, detecção de true peak desligada. Ele vem desligado por padrão, é um booleano por exportação, não é escrito no projeto e não entra na pilha de desfazer.
 
+Se o limitador não estiver desligado de forma explícita e o true peak da pré-checagem passar de $-0{,}1$ dBFS, essa exportação liga o limitador de bus e renderiza de novo: o campo do recibo \texttt{auto\_limiter\_engaged} fica verdadeiro (o log escreve \texttt{auto\_limiter\_on=on}) e o valor medido está em \texttt{preflight\_true\_peak\_dbfs}. Só um desligamento explícito exporta de fato sem limitador.
+
 \begin{table}[htbp]
 \centering
 \small

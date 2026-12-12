@@ -180,6 +180,8 @@ Das GUI-Geräte-Rack des Master-Bus bietet nur EQ- und Reverb-Buttons; es gibt k
 
 Beim Export gibt es zwei Limiter, und sie müssen getrennt bleiben. Der Limiter in der Gerätekette ist ein gewöhnlicher Insert: Schwelle standardmäßig $-1$ dBFS, Ceiling $-0.3$ dBFS, Release $80$ ms, Lookahead $48$ Frames, True-Peak-Erkennung an. Heute hat die GUI keinen Button, um ihn einzufügen, und seine Parameter laufen über MCP/JSON. Der „Bus-Limiter“ im Exportdialog ist ein anderer Limiter mit festen Parametern: Schwelle $0.9$ (etwa $-0.92$ dBFS), Ceiling $0.95$ (etwa $-0.45$ dBFS), Lookahead $33$ Frames, True-Peak-Erkennung aus. Er ist standardmäßig aus, ist ein Boolean pro Export, wird nicht ins Projekt geschrieben und landet nicht im Undo-Stack.
 
+Ist der Limiter nicht ausdrücklich aus und liegt der True Peak der Vorprüfung über $-0.1$ dBFS, schaltet dieser Export den Bus-Limiter automatisch ein und rendert neu: Das Belegfeld \texttt{auto\_limiter\_engaged} ist wahr (das Exportprotokoll schreibt \texttt{auto\_limiter\_on=on}), der Vorprüfungswert steht in \texttt{preflight\_true\_peak\_dbfs}. Nur ein ausdrückliches Aus exportiert wirklich ohne Limiter.
+
 \begin{table}[htbp]
 \centering
 \small

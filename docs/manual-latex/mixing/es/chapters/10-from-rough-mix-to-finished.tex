@@ -180,6 +180,8 @@ El rack de dispositivos de la interfaz del bus maestro ofrece solo botones de EQ
 
 Hay dos limitadores en el momento de la exportación y hay que mantenerlos separados. El limitador de cadena de dispositivos es un inserto ordinario: umbral predeterminado $-1$ dBFS, techo $-0,3$ dBFS, liberación $80$ ms, anticipación $48$ fotogramas, detección de pico verdadero activada. Hoy la interfaz no tiene botón para insertarlo, y sus parámetros van mediante MCP/JSON. El «limitador de bus» del diálogo de exportación es un limitador distinto de parámetros fijos: umbral $0,9$ (aproximadamente $-0,92$ dBFS), techo $0,95$ (aproximadamente $-0,45$ dBFS), anticipación $33$ fotogramas, detección de pico verdadero desactivada. Está desactivado por defecto, es un booleano por exportación, no se escribe en el proyecto y no entra en la pila de deshacer.
 
+Si el limitador no está desactivado de forma explícita y el pico real de la precomprobación supera $-0,1$ dBFS, esa exportación activa el limitador de bus y vuelve a renderizar: el campo del recibo \texttt{auto\_limiter\_engaged} es verdadero (el registro escribe \texttt{auto\_limiter\_on=on}) y el valor previo queda en \texttt{preflight\_true\_peak\_dbfs}. Solo una desactivación explícita exporta de verdad sin limitador.
+
 \begin{table}[htbp]
 \centering
 \small

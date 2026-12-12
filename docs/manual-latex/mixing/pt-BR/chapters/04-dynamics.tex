@@ -145,7 +145,7 @@ O mestre como destino segue uma regra tripla: a GUI o bloqueia (rotulado e desat
 
 O contrato de efeitos do Yeban tem um grupo separado de limitador:
 limiar $-30$–$0$ dB (padrão $-1$), teto $-6$–$0$ dB (padrão $-0.3$),
-liberação 10–1000 ms (padrão 80), lookahead 1–192 quadros. O menu da faixa insere com um clique quatro efeitos (EQ, Reverb, Compressor, Delay); o limitador não está no menu da faixa, mas carrega por comandos \texttt{fx:} ou MCP (\texttt{BuiltinEffect}: dez tipos). A linha da interface "Limiter: threshold\index{threshold (limiar)} -0.1 dBTP ·
+liberação 10–1000 ms (padrão 80), lookahead 1–192 quadros, detecção de true peak \texttt{limiter\_true\_peak} (0/1, padrão 1, ligada). O true peak é um estimador: os picos entre amostras são achados por interpolação cúbica entre amostras vizinhas, e o critério não é a tabela de sobreamostragem 4$\times$ da ITU-R BS.1770-4. O menu da faixa insere com um clique quatro efeitos (EQ, Reverb, Compressor, Delay); o limitador não está no menu da faixa, mas carrega por comandos \texttt{fx:} ou MCP (\texttt{BuiltinEffect}: dez tipos). A linha da interface "Limiter: threshold\index{threshold (limiar)} -0.1 dBTP ·
 status normal (no overs)" é um texto fixo, não uma leitura de estado de
 um dispositivo limitador real.
 

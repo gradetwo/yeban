@@ -186,6 +186,8 @@ Le rack d'appareils de l'interface graphique du bus principal n'offre que des bo
 
 Il y a deux limiteurs à l'exportation, et il faut bien les distinguer. Le limiteur de la chaîne d'appareils est un insert ordinaire : seuil par défaut $-1$ dBFS, plafond $-0,3$ dBFS, libération $80$ ms, anticipation (lookahead) de $48$ échantillons, détection de vrai pic activée. Aujourd'hui, l'interface graphique n'a aucun bouton pour l'insérer, et ses paramètres passent par MCP/JSON. Le « limiteur de bus » de la boîte de dialogue d'exportation est un limiteur à paramètres fixes différent : seuil $0,9$ (environ $-0,92$ dBFS), plafond $0,95$ (environ $-0,45$ dBFS), anticipation de $33$ échantillons, détection de vrai pic désactivée. Il est désactivé par défaut ; c'est un réglage booléen valable pour une seule exportation, qui n'est pas enregistré dans le projet et n'entre pas dans la pile d'annulation.
 
+Si le limiteur n'est pas explicitement désactivé et que le true peak de la pré-vérification dépasse $-0{,}1$ dBFS, cette exportation active le limiteur de bus et refait le rendu~: le champ du reçu \texttt{auto\_limiter\_engaged} vaut vrai (le journal écrit \texttt{auto\_limiter\_on=on}) et la valeur mesurée est dans \texttt{preflight\_true\_peak\_dbfs}. Seule une désactivation explicite exporte réellement sans limiteur.
+
 \begin{table}[htbp]
 \centering
 \small
