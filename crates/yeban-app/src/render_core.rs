@@ -1045,42 +1045,52 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
 
     let mut limiter_reductions = 0u64;
     if options.limiter {
-        if options.channels.max(1) != 2 {
+        // T-FIX-2017675：单声道与立体声都支持（GUI 自动限制器预检热时会
+        // 无条件置 limiter=true，单声道用户不得被自动路径带进硬失败）；
+        // 多于 2 声道仍响亮拒绝，不静默跳过。
+        let channels = options.channels.max(1);
+        if channels > 2 {
             return Err(WavExportError::Render(format!(
-                "母线限制器只支持立体声导出（请求的 channels = {}）",
+                "母线限制器只支持单声道或立体声导出（请求的 channels = {}）",
                 options.channels
             )));
         }
         let requested = usize::try_from(options.frames).unwrap_or(0);
         let extra = LOOKAHEAD_SAMPLES;
-        let total = output.samples.len() / 2;
+        let total = output.samples.len() / channels;
         if total < requested + extra {
             return Err(WavExportError::Render(format!(
                 "限制器补偿需要 {requested} + {extra} 帧，计划只给出 {total} 帧"
             )));
         }
-        let mut left = Vec::with_capacity(total);
-        let mut right = Vec::with_capacity(total);
-        for pair in output.samples.as_chunks::<2>().0 {
-            left.push(pair[0]);
-            right.push(pair[1]);
-        }
         let mut limiter = BusLimiter::new();
-        let mut offset = 0usize;
-        while offset < total {
-            let frames = (total - offset).min(128);
-            limiter.process_stereo(
-                &mut left[offset..offset + frames],
-                &mut right[offset..offset + frames],
-            );
-            offset += frames;
-        }
+        let limited = if channels == 1 {
+            limiter.process_mono(&mut output.samples);
+            output.samples[extra..extra + requested].to_vec()
+        } else {
+            let mut left = Vec::with_capacity(total);
+            let mut right = Vec::with_capacity(total);
+            for pair in output.samples.as_chunks::<2>().0 {
+                left.push(pair[0]);
+                right.push(pair[1]);
+            }
+            let mut offset = 0usize;
+            while offset < total {
+                let frames = (total - offset).min(128);
+                limiter.process_stereo(
+                    &mut left[offset..offset + frames],
+                    &mut right[offset..offset + frames],
+                );
+                offset += frames;
+            }
+            let mut limited = Vec::with_capacity(requested * 2);
+            for frame in 0..requested {
+                limited.push(left[extra + frame]);
+                limited.push(right[extra + frame]);
+            }
+            limited
+        };
         limiter_reductions = limiter.reduction_count();
-        let mut limited = Vec::with_capacity(requested * 2);
-        for frame in 0..requested {
-            limited.push(left[extra + frame]);
-            limited.push(right[extra + frame]);
-        }
         output.samples = limited;
         output.frames = options.frames;
     }

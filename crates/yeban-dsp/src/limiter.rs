@@ -377,6 +377,26 @@ impl<const W: usize> Limiter<W> {
         frames
     }
 
+    /// 原地处理一段**单声道**样本（T-FIX-2017675：单声道导出开母线限制器）。
+    ///
+    /// 联动增益取 `max(|L|, |R|)`，故把同一信号同时喂左右两声道时增益
+    /// 恰为单声道口径，左声道输出即单声道限制结果——逐样本与复制立体声
+    /// 一致，不另写一套检波/增益逻辑。分块用栈上 scratch 承接右声道，
+    /// 零分配，实时路径可用。注意左右环形缓冲都会被单声道信号填充，
+    /// 同一实例中途切回立体声前应先 [`Self::reset`]。
+    pub fn process_mono(&mut self, mono: &mut [f32]) -> usize {
+        let frames = mono.len();
+        let mut scratch = [0.0_f32; 128];
+        let mut offset = 0;
+        while offset < frames {
+            let n = (frames - offset).min(scratch.len());
+            scratch[..n].copy_from_slice(&mono[offset..offset + n]);
+            self.process_stereo(&mut mono[offset..offset + n], &mut scratch[..n]);
+            offset += n;
+        }
+        frames
+    }
+
     #[inline(always)]
     fn process_stereo_inner<const TRUE_PEAK: bool>(&mut self, left: &mut [f32], right: &mut [f32]) {
         let frames = left.len();
@@ -552,4 +572,59 @@ fn intersample_peak(history: &[f32; 3], current: f32) -> f32 {
 #[must_use]
 fn nan_to_zero(sample: f32) -> f32 {
     if sample.is_nan() { 0.0 } else { sample }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LIMITER_CEILING, Limiter};
+
+    /// T-FIX-2017675：单声道限制必须与「同一信号复制到左右两声道跑立体声
+    /// 联动限制」逐样本一致（联动增益取 max(|L|,|R|)，L=R 时即单声道口径），
+    /// 且热信号峰值压到天花板内、真的发生过压限。
+    #[test]
+    fn process_mono_matches_duplicated_stereo_and_limits() {
+        let frames = 4096;
+        let mut mono: Vec<f32> = (0..frames)
+            .map(|i| {
+                let t = i as f32 / 48_000.0;
+                1.8 * (2.0 * core::f32::consts::PI * 440.0 * t).sin()
+            })
+            .collect();
+        let dry_peak = mono.iter().fold(0.0_f32, |acc, v| acc.max(v.abs()));
+        assert!(dry_peak > LIMITER_CEILING, "夹具必须是热信号: {dry_peak}");
+
+        let mut left = mono.clone();
+        let mut right = mono.clone();
+        let mut stereo = Limiter::new();
+        stereo.process_stereo(&mut left, &mut right);
+
+        let mut mono_limiter = Limiter::new();
+        let done = mono_limiter.process_mono(&mut mono);
+        assert_eq!(done, frames);
+        assert_eq!(mono, left, "单声道结果必须与复制立体声的左声道逐样本一致");
+        assert_eq!(left, right);
+        let peak = mono.iter().fold(0.0_f32, |acc, v| acc.max(v.abs()));
+        assert!(
+            peak <= LIMITER_CEILING + 1.0e-6,
+            "限制后峰值 {peak} 必须 ≤ 天花板 {LIMITER_CEILING}"
+        );
+        assert!(mono_limiter.engaged());
+        assert!(mono_limiter.reduction_count() > 0);
+        assert_eq!(
+            mono_limiter.reduction_count(),
+            stereo.reduction_count(),
+            "压限样本计数与立体声口径一致"
+        );
+    }
+
+    /// T-FIX-2017675：单声道静音直通为零且不误报压限；空块返回 0。
+    #[test]
+    fn process_mono_silence_and_empty() {
+        let mut limiter = Limiter::new();
+        assert_eq!(limiter.process_mono(&mut []), 0);
+        let mut silence = vec![0.0_f32; 512];
+        assert_eq!(limiter.process_mono(&mut silence), 512);
+        assert!(silence.iter().all(|v| *v == 0.0));
+        assert_eq!(limiter.reduction_count(), 0);
+    }
 }
