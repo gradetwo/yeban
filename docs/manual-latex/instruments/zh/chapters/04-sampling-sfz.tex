@@ -275,6 +275,14 @@ SFZ 是什么，不是什么 & \texttt{sfz-what-it-is} \\
 
 文件级 \texttt{<control>} 段支持四项：\texttt{default\_path} 给出样本相对路径的解析基准；\texttt{octave\_offset} 以八度为单位整体移位，限幅 $\pm 10$ 八度；\texttt{note\_offset} 以半音为单位移位，生效的 region 数见装载回执；\texttt{set\_ccN} 给出乐器级 CC 初值（如 \texttt{set\_cc7}）。
 
+\subsection{层级作用域、采样区间与门控}
+
+段头分五层：\texttt{<control>} 是文件级设置，\texttt{default\_path} 拼在相对 \texttt{sample} 路径之前（\texttt{sample} 以 \texttt{/} 开头时不拼）；\texttt{<global>} 对全部 region 生效，\texttt{<master>} 是中间层，\texttt{<group>} 对组内 region 生效，\texttt{<region>} 是单个可播放区域。普通 opcode 按 region、group、master、global 的次序取值，内层胜出；写新的 \texttt{<global>} 会清空 master 与 group，写新的 \texttt{<master>} 会清空 group。层级增益只认各自段：\texttt{<global>} 的 \texttt{global\_volume}、\texttt{<master>} 的 \texttt{master\_volume}、\texttt{<group>} 的 \texttt{group\_volume}，缺省均为 0 dB，合法域 $-144$--$6$ dB（越界是加载错误），三者换算成线性乘子相乘，再与 region 的 \texttt{volume} 一起决定响度。
+
+采样区间：\texttt{offset}（缺省 0）是起始采样点，\texttt{end} 是含终点的最后采样点，未写则播到文件末尾，\texttt{end=-1} 的区域静音不发声，\texttt{end} 不大于 \texttt{offset} 也不成区间。\texttt{direction} 缺省 \texttt{forward}，写 \texttt{reverse} 则从区间末尾倒播回起点。\texttt{count} 是整段重复次数：未写或写 0 都不重复，正数整段播该次数。循环四值 \texttt{no\_loop}、\texttt{one\_shot}、\texttt{loop\_continuous}、\texttt{loop\_sustain} 与 \texttt{loop\_start}、\texttt{loop\_end}、\texttt{loop\_count}、\texttt{loop\_crossfade} 的语义见触发与循环模式一节；其中 \texttt{loop\_end} 为 0 时回退到采样文件内嵌的 \texttt{smpl} 循环点（无内嵌点则延伸到播放区间末尾），\texttt{trigger=release}、\texttt{trigger=release\_key} 或 \texttt{count} 为正数的区域生效模式强制 \texttt{one\_shot}、不循环。
+
+CC 门分两种：\texttt{loccN}/\texttt{hiccN} 是状态门，CC $N$ 的当前值须落在闭区间内（缺省下界 0、上界 127）区域才可触发；\texttt{on\_loccN}/\texttt{on\_hiccN}（别名 \texttt{start\_loccN}/\texttt{start\_hiccN}）是触发门，CC 值从区间外跨入区间内时触发区域。关音方式由 \texttt{off\_mode} 决定：\texttt{fast}（缺省）立即切断，\texttt{normal} 进入 release 阶段按包络结束，\texttt{time} 在 \texttt{off\_time} 秒（缺省 0.006）内淡出；淡出曲线 \texttt{off\_curve} 只认 $-2$、$-1$、$0$、$1$、$2$、$10$（缺省 10），\texttt{off\_shape} 是曲线系数（缺省 $-10.3616$）。\texttt{note\_selfmask} 缺省 \texttt{on}：同音高声部超限时只有力度不高于新音的旧声部可被结束，写 \texttt{off} 则任何旧声部都可被结束。滤波力度跟踪 \texttt{fil\_veltrack} 与第二级 \texttt{fil2\_veltrack} 缺省均为 0 音分，合法域 $-9600$--$9600$ 音分；弯音范围 \texttt{bend\_up}、\texttt{bend\_down} 缺省 $+200$、$-200$ 音分，合法域 $\pm 9600$ 音分。\texttt{delay} 是起播延迟（秒，缺省 0，合法域 0--100）；\texttt{rt\_decay} 是释放采样的按住时长衰减（dB/秒，缺省 0，合法域 0--200），按住越久释放声越轻。\texttt{sample} 还可写内建波形伪样本 \texttt{*sine}、\texttt{*saw}、\texttt{*square}、\texttt{*triangle}（别名 \texttt{*tri}）、\texttt{*noise}，不读文件直接合成。文件级宏 \texttt{\#define \$NAME value} 定义后可在后续文本以 \texttt{\$NAME} 引用，未定义的变量原样保留并告警。通道限制 \texttt{lochan}/\texttt{hichan}（缺省 1/16）目前只有通道 1 生效：引擎查询恒为通道 1，不含通道 1 的区域静默不发声，也不会报错。
+
 \section*{延伸阅读}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://sfzformat.com/opcodes/}——SFZ opcode 参考：逐项核对 region、sample、pitch、velocity 等字段的真实语义。
