@@ -227,6 +227,8 @@ Lo siguiente registra las superficies de datos que realmente existen en la compi
   \item \textbf{La lectura integrada en vivo es aproximada}: el valor integrado de la sala de control no se acumula estrictamente bloque a bloque en bloques de 400 ms. Cada vez que una instantánea de la interfaz ve un nuevo cuanto del bus master, la lectura momentánea actual se introduce una vez en el acumulador de histograma con puerta, así que la ponderación sigue el ritmo de sondeo de la interfaz y el resultado es una aproximación; la medición tras exportar sigue siendo el valor de entrega. Mientras la reproducción está detenida, cada tick del medidor borra los bloqueos de sobrecarga, la acumulación integrada y la retención de pico verdadero, de modo que reproducir de nuevo tras detener integra desde cero en lugar de continuar la acumulación anterior a la detención.
 \end{itemize}
 
+La energía por bandas y las lecturas de sonoridad de esta sección son dos medidas distintas: el punto de aterrizaje unificado es la sección~\ref{sec:spectrum-analysis} --- sin analizador de espectro en tiempo real (RTA), solo las 8 bandas del resumen de canción sin conexión (compensación de inclinación rosa 4.5 dB/oct, suelo de $-120$ dB sin energía). No sustituya los LUFS por lecturas de banda ni infiera la distribución por bandas desde los LUFS.
+
 \section{Opciones de exportación y objetivos de sonoridad}
 
 El diálogo de exportación WAV tiene cinco controles reales:

@@ -94,6 +94,21 @@ Le gain du plateau bas a aussi un curseur séparé (\texttt{eq\_low\_gain}) ; il
 
 Le \(Q\) se règle dans l'éditeur d'EQ de canal, qui liste un bloc numérique par bande : plateau bas = gain et fréquence de coupure, pic médian = gain, fréquence et \(Q\), deuxième pic médian = gain, fréquence et \(Q\), plateau haut = gain et fréquence de coupure. Les bandes en plateau n'ont pas de \(Q\) (plateau bas et haut n'ont qu'une coupure et un gain) ; le \(Q\) appartient aux deux bandes en pic. Chaque bloc a un bouton « appliquer » qui valide la modification en une seule étape annulable ; si les paramètres d'une bande manquent sur l'appareil, ce bloc affiche « non connecté » et ses champs sont désactivés, sans faire semblant de fonctionner.
 
+\section{Analyse spectrale : pas d'analyseur temps réel, seulement les bandes hors ligne de l'aperçu}
+\label{sec:spectrum-analysis}
+
+D'abord l'absence : Yeban n'a \textbf{aucun} analyseur de spectre en temps réel (RTA) ; pendant la lecture, aucune courbe spectrale ne danse avec le signal. Le graphique de l'EQ dans le rack d'appareils est une \textbf{courbe de réponse en fréquence paramétrique} calculée à partir des quatre bandes, de 20 Hz--20 kHz en horizontal et $\pm18$ dB en vertical. Il dessine comment cet EQ modifiera le signal, pas le spectre du signal lui-même ; une courbe immobile ne signifie pas le silence, et sa forme n'est pas la répartition spectrale du matériau.
+
+La seule analyse d'énergie par bande est l'aperçu de morceau \textbf{hors ligne} (outil MCP \texttt{get\_song\_overview}) ; l'interface graphique n'a aucune surface d'analyse correspondante. Elle applique une STFT à l'audio rendu du morceau entier : fenêtre de 4096 échantillons, pas de 2048 échantillons (50\% de recouvrement), fenêtre de Hann, puis somme l'énergie en 8 bandes : 20--90 / 90--250 / 250--500 / 500--1000 / 1000--2000 / 2000--5000 / 5000--10000 / 10000--20000 Hz. Ces limites de bandes sont la définition fixe ; l'énergie est attribuée selon la bande dans laquelle tombe chaque case FFT, sans répartition interpolée.
+
+Ces paramètres n'ont \textbf{aucune option utilisateur} : taille FFT, fonction de fenêtre, taux de recouvrement et lissage ne sont pas réglables, ce sont des constantes fixes, et les réglages (settings) ne contiennent aucune clé associée. Ne cherchez pas dans les réglages une « résolution spectrale » ou un « lissage d'analyse » --- cela n'existe pas.
+
+Les énergies par bande portent une \textbf{compensation d'inclinaison rose} : corrigées avec une pente de 4.5 dB/oct référencée à 1000 Hz avant comparaison, donc une lecture est un « écart par rapport à un équilibre de type bruit rose », pas une énergie brute. Que les bandes graves lisent plus bas et les aiguës plus haut est l'effet attendu de la compensation, pas la preuve que le matériau manque de graves.
+
+Règle du plancher : quand l'audio est plus court qu'une fenêtre (4096 échantillons), ou qu'une bande n'a aucune énergie mesurable, cette bande est enregistrée à $-120$ dB. C'est un \textbf{plancher d'enregistrement, pas une mesure réelle} ; lisez $-120$ dB comme « pas de données / pas d'énergie » et ne le soustrayez pas des autres bandes.
+
+Cette section est le point d'atterrissage unifié des sujets d'analyse : l'énergie par bande est enregistrée ici, les règles de lecture de la sonie sont au chapitre~\ref{chap:bus-mastering}, et l'absence d'analyse de corrélation gauche/droite et de phase est énoncée dans la section de compatibilité mono du chapitre~\ref{chap:stereo-image}. Les trois endroits se renvoient l'un à l'autre ; aucun n'est un analyseur temps réel.
+
 \section{Corrections courantes par bande}
 
 \begin{table}[htbp]

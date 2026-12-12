@@ -94,6 +94,21 @@ Die Low-Shelf-Verstärkung hat zusätzlich einen eigenen Schieber (\texttt{eq\_l
 
 Die \(Q\) wird im Kanal-EQ-Editor gesetzt, der je Band einen Zahlenblock listet: Low-Shelf = Verstärkung und Eckfrequenz, Mid-Peak = Verstärkung, Frequenz und \(Q\), zweiter Mid-Peak ebenso Verstärkung, Frequenz und \(Q\), High-Shelf = Verstärkung und Eckfrequenz. Die Shelf-Bänder haben keine \(Q\) (Low- und High-Shelf haben nur eine Eckfrequenz und eine Verstärkung); die \(Q\) gehört zu den beiden Peak-Bändern. Jeder Block hat eine „Anwenden“-Taste, die die Änderung als einen rückgängig machbaren Schritt festschreibt; fehlen die Parameter eines Bands am Gerät, zeigt der Block „nicht angeschlossen“ und die Felder sind gesperrt, statt Betrieb vorzutäuschen.
 
+\section{Spektralanalyse: kein Echtzeit-Analysator, nur Offline-Bänder der Übersicht}
+\label{sec:spectrum-analysis}
+
+Zuerst die Abwesenheit: Yeban hat \textbf{keinen} Echtzeit-Spektrumanalysator (RTA); bei der Wiedergabe tanzt keine Spektralkurve mit dem Signal. Die EQ-Grafik im Geräte-Rack ist eine \textbf{parametrische Frequenzgangkurve}, berechnet aus den vier Bandparametern, horizontal 20 Hz--20 kHz und vertikal $\pm18$ dB. Sie zeichnet, wie dieser EQ das Signal verändern wird, nicht das Spektrum des Signals selbst; eine ruhige Kurve bedeutet keine Stille, und die Kurvenform ist nicht die Bandverteilung des Materials.
+
+Die einzige Bandenergie-Analyse ist die \textbf{Offline}-Songübersicht (MCP-Werkzeug \texttt{get\_song\_overview}); die GUI hat keine entsprechende Analysefläche. Sie führt eine STFT über das gerenderte Gesamt-Audio aus: Fensterlänge 4096 Samples, Schrittweite 2048 Samples (50\% Überlappung), Hann-Fenster, und summiert die Energie dann in 8 Bänder: 20--90 / 90--250 / 250--500 / 500--1000 / 1000--2000 / 2000--5000 / 5000--10000 / 10000--20000 Hz. Diese Bandgrenzen sind die feste Definition; die Energie wird dem Band zugeordnet, in das der jeweilige FFT-Bin fällt, ohne interpolierte Aufteilung.
+
+Diese Parameter haben \textbf{keine Benutzeroptionen}: FFT-Größe, Fensterfunktion, Überlappungsverhältnis und Glättung sind nicht einstellbar, es sind feste Konstanten, und die Einstellungen (settings) enthalten keine zugehörigen Schlüssel. Suchen Sie in den Einstellungen nicht nach einer „Spektralauflösung“ oder „Analyseglättung“ --- sie existiert nicht.
+
+Die Bandenergien tragen eine \textbf{Rosa-Neigungskompensation}: vor dem Vergleich mit einer Steigung von 4.5 dB/oct, referenziert auf 1000 Hz, korrigiert, sodass ein Wert eine „Abweichung von einer rosa-rauschartigen Balance“ ist, keine Rohenergie. Dass tiefe Bänder niedriger und hohe höher lesen, ist die erwartete Wirkung der Kompensation, kein Beweis, dass dem Material Tiefe fehlt.
+
+Bodenregel: Ist das Audio kürzer als ein Fenster (4096 Samples) oder hat ein Band keine messbare Energie, wird dieses Band als $-120$ dB aufgezeichnet. Das ist ein \textbf{Aufzeichnungsboden, kein echter Messwert}; lesen Sie $-120$ dB als „keine Daten / keine Energie“ und subtrahieren Sie es nicht von anderen Bändern.
+
+Dieser Abschnitt ist der einheitliche Landeplatz für Analysethemen: Bandenergie ist hier registriert, die Regeln für Lautheitswerte stehen in Kapitel~\ref{chap:bus-mastering}, und die Abwesenheit von Links/Rechts-Korrelations- und Phasenanalyse steht im Abschnitt zur Mono-Kompatibilität von Kapitel~\ref{chap:stereo-image}. Die drei Stellen verweisen aufeinander; keine davon ist ein Echtzeit-Analysator.
+
 \section{Häufige Bandkorrekturen}
 
 \begin{table}[htbp]

@@ -219,6 +219,8 @@ Una rutina de comprobación:
 
 La versión actual \textbf{no ofrece} análisis automático de compatibilidad mono, medidor de correlación izquierda/derecha, advertencia de cancelación de fase ni medidor de diferencia mono antes/después. \texttt{MONO} es un interruptor manual de monitorización, no un analizador; no te dirá «esta pista perdió 3 dB en mono». La ruta de exportación omite estos interruptores, así que no juzgues el nivel de exportación con \texttt{MONO} activado.
 
+El punto de aterrizaje unificado de los temas de análisis es la sección~\ref{sec:spectrum-analysis}: registra la ausencia de analizador de espectro en tiempo real (RTA), las 8 energías de banda del resumen de canción sin conexión y su suelo de registro de $-120$ dB. La ausencia de análisis de correlación/fase de esta sección se enlaza con aquella; ninguna de las dos es una superficie de análisis en tiempo real.
+
 \section{Errores comunes}
 
 \begin{table}[htbp]

@@ -94,6 +94,21 @@ The low-shelf gain also has a separate slider (\texttt{eq\_low\_gain}); it chang
 
 \(Q\) is edited in the channel EQ editor, which lists one numeric block per band: low shelf takes gain and corner frequency, the mid peak takes gain, frequency and \(Q\), the second mid peak likewise takes gain, frequency and \(Q\), and the high shelf takes gain and corner frequency. The shelving bands have no \(Q\) (low and high shelves only have a corner and a gain); \(Q\) belongs to the two peak bands. Each block has an apply button that commits the change as one undoable step; if a band's parameters are missing from the device, that block shows ``not connected'' and its fields are disabled instead of pretending to work.
 
+\section{Spectrum analysis: no real-time analyzer, only offline overview bands}
+\label{sec:spectrum-analysis}
+
+First, the absence: Yeban has \textbf{no} real-time spectrum analyzer (RTA); during playback there is no spectrum curve dancing with the signal. The EQ graph in the device rack is a \textbf{parametric frequency-response curve} computed from the four band parameters, spanning 20 Hz--20 kHz horizontally and $\pm18$ dB vertically. It draws how this EQ will change the signal, not the spectrum of the signal itself; a still curve does not mean silence, and the curve shape is not the material's band distribution.
+
+The only band-energy analysis is the \textbf{offline} song overview (MCP tool \texttt{get\_song\_overview}); the GUI has no corresponding analysis surface. It runs an STFT over the rendered whole-song audio: window length 4096 samples, hop 2048 samples (50\% overlap), Hann window, then sums energy into 8 bands: 20--90 / 90--250 / 250--500 / 500--1000 / 1000--2000 / 2000--5000 / 5000--10000 / 10000--20000 Hz. Those band edges are the fixed definition; energy is assigned by which band each FFT bin falls into, with no interpolated splitting.
+
+These parameters have \textbf{no user options}: FFT size, window function, overlap ratio and smoothing are not adjustable, they are all fixed constants, and settings contains no related keys. Do not look in settings for a ``spectrum resolution'' or ``analysis smoothing'' control --- it does not exist.
+
+Band energies carry a \textbf{pink-tilt compensation}: corrected at a slope of 4.5 dB/oct referenced to 1000 Hz before comparison, so a reading is ``deviation from a pink-noise-like balance'', not raw energy. Low bands reading lower and high bands reading higher is the expected effect of the compensation, not proof that the material lacks low end.
+
+Floor rule: when the audio is shorter than one window (4096 samples), or a band has no measurable energy, that band is recorded as $-120$ dB. That is a \textbf{recording floor, not a real measurement}; read $-120$ dB as ``no data / no energy'' and do not subtract it from other bands.
+
+This section is the unified landing point for analysis topics: band energy is registered here, loudness reading rules are in Chapter~\ref{chap:bus-mastering}, and the absence of left/right correlation and phase analysis is stated in the mono-compatibility section of Chapter~\ref{chap:stereo-image}. The three places point at each other; none of them is a real-time analyzer.
+
 \section{Common band fixes}
 
 \begin{table}[htbp]

@@ -229,6 +229,8 @@ Das Folgende registriert die Datenflächen, die es im aktuellen Build wirklich g
   \item \textbf{Der Live-Integrated-Wert ist eine Näherung}: Der Integrated-Wert im Control Room sammelt sich nicht strikt Block für Block über 400-ms-Blöcke. Jedes Mal, wenn ein UI-Snapshot ein neues Master-Bus-Quantum sieht, wird der aktuelle Momentanwert einmal in den gated Histogramm-Akkumulator eingespeist; die Gewichtung folgt also dem UI-Abfragetakt und das Ergebnis ist eine Näherung; die Messung nach dem Export bleibt der Lieferwert. Während die Wiedergabe gestoppt ist, löscht jeder Meter-Tick die Übersteuerungs-Latches, die Integrated-Akkumulation und den True-Peak-Hold, sodass erneutes Abspielen nach einem Stopp von null integriert statt die Akkumulation vor dem Stopp fortzusetzen.
 \end{itemize}
 
+Bandenergie und die Lautheitswerte dieses Abschnitts sind zwei verschiedene Maße: Der einheitliche Landeplatz ist Abschnitt~\ref{sec:spectrum-analysis} --- kein Echtzeit-Spektrumanalysator (RTA), nur die 8 Bänder der Offline-Songübersicht (Rosa-Neigungskompensation 4.5 dB/oct, Boden $-120$ dB bei fehlender Energie). Ersetzen Sie LUFS nicht durch Bandwerte und leiten Sie keine Bandverteilung aus LUFS ab.
+
 \section{Exportoptionen und Loudness-Ziele}
 
 Der WAV-Exportdialog hat fünf echte Bedienelemente:

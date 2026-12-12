@@ -415,6 +415,8 @@ Les points ci-dessous ne se voient que dans le code. L'interface ne les signale 
 
 Ce chapitre n'est qu'un aperçu : où trouver les commandes, comment un signal circule à peu près, et comment les envois et les bus sont raccordés. Le registre complet des paramètres d'effets est au chapitre~\ref{ch:tracks-clips} ; les usages typiques font partie du manuel distinct « Mixage et effets », qui les documente en regard des noms de paramètres du code. Les deux ouvrages s'accordent : ce chapitre dit « où », le volume de mixage dit « comment régler ».
 
+L'analyse spectrale est enregistrée en cohérence avec le manuel de mixage : Yeban n'a pas d'analyseur de spectre en temps réel (RTA), le graphique EQ du rack d'appareils est une courbe de réponse en fréquence paramétrique (20 Hz--20 kHz, $\pm18$ dB), pas le spectre du signal ; la seule analyse d'énergie par bande est l'aperçu de morceau hors ligne (\texttt{get\_song\_overview}, STFT fenêtre 4096, pas 2048, fenêtre de Hann, 8 bandes), l'interface graphique n'a aucune surface d'analyse correspondante, et les paramètres FFT n'ont aucune option utilisateur. Le point d'atterrissage unifié est la section d'analyse spectrale du chapitre EQ du manuel de mixage.
+
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]

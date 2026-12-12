@@ -275,6 +275,8 @@ Ce qui suit enregistre les surfaces de données qui existent réellement dans la
   \item \textbf{La lecture intégrée en direct est approximative} : la valeur intégrée de la salle de contrôle ne s'accumule pas strictement bloc par bloc en blocs de 400 ms. Chaque fois qu'un instantané de l'interface voit un nouveau quantum du bus principal, la lecture instantanée du moment est injectée une fois dans l'accumulateur d'histogramme à seuil ; la pondération suit donc le rythme d'interrogation de l'interface et le résultat est une approximation ; la mesure après exportation reste la valeur de livraison. Pendant l'arrêt de la lecture, chaque tick du compteur efface les verrous de surcharge, l'accumulation intégrée et le maintien de vraie crête, de sorte que relancer après un arrêt intègre depuis zéro au lieu de continuer l'accumulation d'avant l'arrêt.
 \end{itemize}
 
+L'énergie par bande et les lectures de sonie de cette section sont deux mesures différentes : le point d'atterrissage unifié est la section~\ref{sec:spectrum-analysis} --- pas d'analyseur de spectre en temps réel (RTA), seulement les 8 bandes de l'aperçu de morceau hors ligne (compensation d'inclinaison rose 4.5 dB/oct, plancher de $-120$ dB sans énergie). Ne remplacez pas les LUFS par les lectures de bandes, et ne déduisez pas la répartition par bandes des LUFS.
+
 \section{Options d'exportation et cibles de sonorité}
 
 La boîte de dialogue d'exportation WAV a cinq contrôles réels:

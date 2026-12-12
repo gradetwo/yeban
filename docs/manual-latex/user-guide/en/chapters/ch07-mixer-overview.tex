@@ -410,6 +410,8 @@ belong to the separate Mixing and Effects manual, which documents them against r
 parameter names in the code. The two agree in approach: this chapter says "where",
 that volume says "how to adjust".
 
+Spectrum analysis is registered consistently with the mixing manual: Yeban has no real-time spectrum analyzer (RTA), the device-rack EQ graph is a parametric frequency-response curve (20 Hz--20 kHz, $\pm18$ dB), not the signal spectrum; the only band-energy analysis is the offline song overview (\texttt{get\_song\_overview}, STFT window 4096, hop 2048, Hann window, 8 bands), the GUI has no corresponding analysis surface, and the FFT parameters have no user options. The unified landing point is the spectrum-analysis section of the mixing manual's EQ chapter.
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]

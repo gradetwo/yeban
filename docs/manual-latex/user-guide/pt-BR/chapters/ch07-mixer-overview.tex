@@ -434,6 +434,8 @@ cada efeito pertencem ao manual separado de Mixagem e Efeitos, que os documenta 
 nomes reais de parâmetros no código. O registro completo dos parâmetros de efeitos está no Capítulo~\ref{ch:tracks-clips}. Os dois concordam na abordagem: este capítulo diz
 ``onde''; aquele volume diz ``como ajustar''.
 
+A análise espectral é registrada em coerência com o manual de mixagem: o Yeban não tem analisador de espectro em tempo real (RTA), o gráfico EQ do rack de dispositivos é uma curva de resposta em frequência paramétrica (20 Hz--20 kHz, $\pm18$ dB), não o espectro do sinal; a única análise de energia por bandas é o resumo da música off-line (\texttt{get\_song\_overview}, STFT janela 4096, salto 2048, janela de Hann, 8 bandas), a interface gráfica não tem superfície de análise correspondente e os parâmetros FFT não têm opções do usuário. O ponto de pouso unificado é a seção de análise espectral do capítulo EQ do manual de mixagem.
+
 \section{Mapeamento de tópicos de ajuda}
 
 \begin{table}[htbp]

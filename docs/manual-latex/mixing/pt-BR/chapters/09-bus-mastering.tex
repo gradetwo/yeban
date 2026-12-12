@@ -225,6 +225,8 @@ O que segue registra as superfícies de dados que realmente existem na versão a
   \item \textbf{A leitura integrada ao vivo é aproximada}: o valor integrado da sala de controle não se acumula estritamente bloco a bloco em blocos de 400 ms. Cada vez que um instantâneo da interface vê um novo quantum do barramento master, a leitura momentânea atual é injetada uma vez no acumulador de histograma com gate, de modo que a ponderação segue o ritmo de consulta da interface e o resultado é uma aproximação; a medição após a exportação continua sendo o valor de entrega. Enquanto a reprodução está parada, cada tick do medidor limpa as travas de sobrecarga, a acumulação integrada e a retenção de pico verdadeiro, de modo que reproduzir de novo após parar integra do zero em vez de continuar a acumulação anterior à parada.
 \end{itemize}
 
+Energia por bandas e as leituras de loudness desta seção são duas medidas diferentes: o ponto de pouso unificado é a seção~\ref{sec:spectrum-analysis} --- sem analisador de espectro em tempo real (RTA), só as 8 bandas do resumo da música off-line (compensação de inclinação rosa 4.5 dB/oct, piso de $-120$ dB sem energia). Não substitua LUFS por leituras de banda nem infira a distribuição por bandas a partir dos LUFS.
+
 \section{Opções de exportação e alvos de loudness}
 
 A caixa de diálogo de exportação WAV tem cinco controles reais:

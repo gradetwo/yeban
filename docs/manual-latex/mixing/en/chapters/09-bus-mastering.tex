@@ -220,6 +220,8 @@ The following registers the data surfaces that actually exist in the current bui
   \item \textbf{The live integrated reading is approximate}: the control-room integrated value does not accumulate strictly block by block over 400 ms blocks. Each time a UI snapshot sees a new master-bus quantum, the current momentary reading is fed once into the gated histogram accumulator, so the weighting follows the UI polling cadence and the result is an approximation; the post-export measurement remains the delivery value. While playback is stopped, every meter tick clears the overload latches, the integrated accumulation and the true-peak hold, so playing again after a stop integrates from zero rather than continuing the pre-stop accumulation.
 \end{itemize}
 
+Band energy and this section's loudness readings are two different measures: the unified landing point is Section~\ref{sec:spectrum-analysis} --- no real-time spectrum analyzer (RTA), only the offline song overview's 8 bands (pink-tilt compensation 4.5 dB/oct, $-120$ dB floor when there is no energy). Do not substitute band readings for LUFS, or infer band distribution from LUFS.
+
 \section{Export options and loudness targets}
 
 The WAV export dialog has eight real control groups:

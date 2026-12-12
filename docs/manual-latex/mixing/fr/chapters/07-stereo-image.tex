@@ -219,6 +219,8 @@ Une routine de vérification :
 
 La version actuelle fait \textbf{not fournir une analyse automatique de monocompatibilité }, un compteur de corrélation gauche/droite, un avertissement d'annulation de phase ou un compteur de différence avant/après mono-double. \texttt{MONO} est un commutateur de surveillance manuel, pas un analyseur; il ne vous dira pas « cette piste a perdu 3 dB en mono ». Le chemin d'exportation contourne ces commutateurs, donc ne jugez pas le niveau d'exportation pendant que \texttt{MONO} est activé.
 
+Le point d'atterrissage unifié des sujets d'analyse est la section~\ref{sec:spectrum-analysis} : elle enregistre l'absence d'analyseur de spectre en temps réel (RTA), les 8 énergies de bandes de l'aperçu de morceau hors ligne et leur plancher d'enregistrement de $-120$ dB. L'absence d'analyse de corrélation/phase de cette section renvoie à cette section ; aucune des deux n'est une surface d'analyse en temps réel.
+
 \section{Erreurs communes}
 
 \begin{table}[htbp]

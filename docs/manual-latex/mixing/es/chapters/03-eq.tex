@@ -94,6 +94,21 @@ La ganancia del estante de graves también tiene un deslizador independiente (\t
 
 La \(Q\) se edita en el editor de EQ de canal, que lista un bloque numérico por banda: estante de graves = ganancia y esquina; pico de medios = ganancia, frecuencia y \(Q\); segundo pico de medios = ganancia, frecuencia y \(Q\); estante de agudos = ganancia y esquina. Las bandas de estante no tienen \(Q\) (graves y agudos solo tienen esquina y ganancia); la \(Q\) pertenece a las dos bandas de pico. Cada bloque tiene un botón «aplicar» que confirma el cambio como un solo paso deshacible; si faltan los parámetros de una banda en el dispositivo, ese bloque muestra «no conectado» y sus campos quedan deshabilitados, en lugar de fingir que funciona.
 
+\section{Análisis espectral: sin analizador en tiempo real, solo bandas sin conexión del resumen}
+\label{sec:spectrum-analysis}
+
+Primero, la ausencia: Yeban \textbf{no} tiene analizador de espectro en tiempo real (RTA); durante la reproducción ninguna curva espectral baila con la señal. El gráfico del EQ en el rack de dispositivos es una \textbf{curva de respuesta en frecuencia paramétrica} calculada a partir de los cuatro parámetros de banda, de 20 Hz--20 kHz en horizontal y $\pm18$ dB en vertical. Dibuja cómo este EQ cambiará la señal, no el espectro de la señal misma; una curva quieta no significa silencio, y su forma no es la distribución por bandas del material.
+
+El único análisis de energía por bandas es el resumen de canción \textbf{sin conexión} (herramienta MCP \texttt{get\_song\_overview}); la interfaz gráfica no tiene superficie de análisis correspondiente. Aplica una STFT sobre el audio renderizado de la canción completa: ventana de 4096 muestras, salto de 2048 muestras (50\% de solapamiento), ventana de Hann, y suma la energía en 8 bandas: 20--90 / 90--250 / 250--500 / 500--1000 / 1000--2000 / 2000--5000 / 5000--10000 / 10000--20000 Hz. Esos límites de banda son la definición fija; la energía se asigna según la banda en la que cae cada bin FFT, sin reparto interpolado.
+
+Estos parámetros \textbf{no tienen opciones de usuario}: el tamaño FFT, la función de ventana, la proporción de solapamiento y el suavizado no son ajustables, son constantes fijas, y los ajustes (settings) no contienen claves relacionadas. No busque en los ajustes una «resolución espectral» ni un «suavizado de análisis»: no existe.
+
+Las energías por banda llevan una \textbf{compensación de inclinación rosa}: corregidas con una pendiente de 4.5 dB/oct referenciada a 1000 Hz antes de comparar, así que una lectura es una «desviación respecto a un equilibrio tipo ruido rosa», no energía bruta. Que las bandas graves lean más bajo y las agudas más alto es el efecto esperado de la compensación, no prueba de que al material le falten graves.
+
+Regla del suelo: cuando el audio es más corto que una ventana (4096 muestras), o una banda no tiene energía medible, esa banda se registra como $-120$ dB. Es un \textbf{suelo de registro, no una medición real}; lea $-120$ dB como «sin datos / sin energía» y no lo reste de otras bandas.
+
+Esta sección es el punto de aterrizaje unificado de los temas de análisis: la energía por bandas se registra aquí, las reglas de lectura de sonoridad están en el capítulo~\ref{chap:bus-mastering}, y la ausencia de análisis de correlación izquierda/derecha y de fase se declara en la sección de compatibilidad mono del capítulo~\ref{chap:stereo-image}. Los tres lugares se remiten entre sí; ninguno es un analizador en tiempo real.
+
 \section{Correcciones comunes por banda}
 
 \begin{table}[htbp]
