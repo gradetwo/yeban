@@ -187,7 +187,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 不必到处找文件；SFZ 样本不随行，工程只存 SFZ 路径。导出分轨、另存为模板时，资产池都按同一
 来源取，与命令行和 MCP 的口径一致（见第~\ref{ch:export-sharing}~章）。
 
-资产池里可能留有工程与可解析历史都不再引用的素材。素材池面板会显示未引用资产的项数与总字节数；点「清理未用」先列出将删除的名称与大小，再点「确认清理」才删除。MCP 侧 \texttt{yeban\_query\_project} 的 \texttt{unreferencedAssets} 给出同一读数，\texttt{yeban\_cleanup\_unused\_assets} 缺省只列清单、\texttt{confirm:true} 才清理。清理走撤销链：保存后被删资产不再写出，被引用的素材不受影响，撤销清理可恢复。
+资产池里可能留有工程与可解析历史都不再引用的素材。素材池面板会显示未引用资产的项数与总字节数；点「清理未用」先列出将删除的名称与大小，再点「确认清理」才删除。MCP 侧 \texttt{yeban\_query\_project} 的 \texttt{unreferencedAssets} 给出同一读数，\texttt{yeban\_cleanup\_unused\_assets} 缺省只列清单、\texttt{confirm:true} 才清理。清理分两类：读数逐项给出 hash、名称、字节数与 \texttt{indexed} 标记；\texttt{indexed:true} 者以 \texttt{Op::RemoveAsset} 提交撤销链，撤销可恢复索引与池字节；\texttt{indexed:false} 的池孤儿不提交任何 op，字节仅移入会话暂存，撤销无从恢复，保存后永久丢失。保存后被删资产不再写出，被引用的素材不受影响；MCP 清理响应另列 \texttt{removed} 与 \texttt{failures}（如 \texttt{poolBytesMissing}）。
 
 \begin{table}[htbp]
 \centering
@@ -210,7 +210,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 \end{tabular}
 \end{table}
 
-归档保存保留整个资产池：当前未被引用的池内字节也会继续留在 \texttt{.yeban} 里，本版本没有工程级未用资产清理入口或读数；只有另存为模板时才按引用剪枝（见下）。
+归档保存保留整个资产池：当前未被引用的池内字节也会继续留在 \texttt{.yeban} 里；未用资产清理走上文素材池面板与 MCP 入口，另存为模板时另按引用剪枝（见下）。
 
 容器限额读写不对称，须先知道：写侧只受 ZIP32 天花板约束（最多 65534 个条目、单条与整包各约 4 GiB）；读侧上限更严（最多 4096 个条目、单条 2 GB、总解压 8 GB、膨胀比 100:1）。条目数或单条体积落入两者之间的区间时，保存会报成功、本机重开却报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge}——保存成功不代表本机可再打开。\texttt{.yeban} 只接受 stored（压缩法 0），写入恒为 stored、不压缩，体积接近素材原大小；用外部 zip/7-Zip 以默认 deflate 重打包会弄坏工程，打开时报不支持的压缩法。
 
