@@ -70,6 +70,9 @@
 
 改色用 MCP 的 \texttt{setTrackColor}（\texttt{null} 清除，清除后回退 \texttt{\#2C3A63}），或直接编辑 \texttt{project.json} 中对应轨道的 \texttt{TrackV3.color}。
 
+也没有预设色板：新建轨道的颜色字段为空（\texttt{None}），未设置前一律回退 \texttt{\#2C3A63}；能写入的只有上文的自由十六进制写法。轨道图标选项同样不存在：轨道没有图标字段，也没有图标选择器，轨道身份只靠名称与颜色区分。
+
+\section{片段的创建、移动、复制与分割}
 
 改色只能经 MCP：颜色由 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 里 \texttt{kind} 为 \texttt{setTrackColor} 的形态写入（\texttt{crates/yeban-mcp/src/domain/notes.rs}），\texttt{color} 必填，\texttt{null} 表示清除、回到主题默认色；界面侧没有任何拾色器或“改色”按钮。
 
@@ -641,6 +644,10 @@ GUI 已有冻结/解冻入口：「文件」菜单「冻结/解冻当前轨」�
 
 设置父级的入口在轨道右键菜单里，共三项：\textbf{+ 新建文件夹轨（收纳当前轨）}（\texttt{folder-create}）在当前轨位置插入一条文件夹轨并把当前轨收进去——当前轨原有父级时，新文件夹继承该父级，并在原父级折叠时展开它；\textbf{移入上方文件夹轨}（\texttt{folder-move-in}）找当前轨上方最近的文件夹轨并移入；\textbf{移出当前文件夹}（\texttt{folder-move-out}）把父级清回根。三项最终都写 \texttt{folder\_id}，但只有前两项会改变轨道列表。轨道头只在\textbf{该轨有子轨时}才显示折叠切换按钮（\texttt{track-<idx>-folder-toggle}），普通轨没有这个按钮。折叠状态记在 \texttt{folder\_collapsed}（\texttt{project.rs}）并随工程一起保存；缺键按展开读取。本节同时写已经落地的模型行为与界面入口。
 当前版本不要删除仍有子轨的文件夹父轨；否则子轨会留下悬空父级，工程下次打开会报 \texttt{TrackNotFound}。
+
+文件夹轨本身是一条 MIDI 轨，不是纯容器：新建文件夹轨的轨道类型是 \texttt{TrackKind::Midi}、路由是 \texttt{TrackToBus}、默认名 \texttt{Folder}（\texttt{crates/yeban-app/src/bridge.rs}），与普通 MIDI 轨一样能装片段与设备、能发声；删掉它删掉的是一条真实轨道，不只是解除分组。三个菜单项的实际口径是：\texttt{folder-move-in} 只把选中轨挂到它上方最近一条\emph{已有子轨}的轨道之下，空文件夹轨不是目标，上方找不到这样的轨道时响亮拒绝、不做任何改动；新父级若处于折叠态会自动展开。\texttt{folder-move-out} 直接把父级清为空、回到根轨，不回退到祖父级。\texttt{folder-create} 在选中轨位置新建文件夹轨，新文件夹继承选中轨原来的父级，选中轨变为它的子轨；原父级若折叠会自动展开（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。
+
+分组与折叠没有 MCP 写面：MCP 侧没有任何设置父级或折叠状态的操作（颜色可经 \texttt{setTrackColor} 写、\texttt{null} 清除，见轨道颜色小节），分组只能在界面里做。折叠的隐藏范围只作用于编曲视图：任一祖先折叠会隐藏其全部后代轨的行（\texttt{crates/yeban-app/src/bridge.rs} 的 \texttt{track\_hidden\_by\_folder}），但混音台与会话（Session）视图不同步隐藏，被隐藏的轨在那里照常列出。隐藏只是编曲视图不画该行，片段、自动化与发声都不受影响，经混音台、会话视图或其它入口仍可编辑。
 
 \section{帮助主题映射}
 
