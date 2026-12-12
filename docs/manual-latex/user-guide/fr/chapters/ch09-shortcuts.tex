@@ -297,6 +297,8 @@ Ce paragraphe décrit l'interface et la couche modèle ; la voie MCP ne peut pas
 Le compte à rebours n'est pas un interrupteur mais un cycle à trois positions \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs} : après 2 il revient à 0, pas à 1). Il n'agit \textbf{qu'au départ d'un enregistrement} : la touche d'enregistrement lit \texttt{transport.count\_in\_bars} pour dimensionner le décompte, tandis que la lecture normale ne lit jamais ce champ et n'attend ni ne décale son départ à cause de lui.
 Quand la barre fait moins de 2200 px de large, le sélecteur et le bouton de métronome passent dans le menu « \ldots ». Le clic fait 1 kHz et 4 ms, avec un gain de 0.5 sur le temps fort et de 0.25 sur le temps faible (environ 6 dB d'écart), normalisé en crête et tronqué à 1024 échantillons. L'interrupteur du métronome est coupé par défaut (\texttt{metronome\_enabled=false}) et enregistré avec le projet.
 
+Le compte à rebours n'est pas un interrupteur mais un cycle à trois positions \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host/exports\_library.rs} : après 2 il revient à 0, pas à 1). Il n'agit \textbf{qu'au départ d'un enregistrement} : la touche d'enregistrement lit \texttt{transport.count\_in\_bars} pour dimensionner le décompte, tandis que la lecture normale ne lit jamais ce champ et n'attend ni ne décale son départ à cause de lui.
+
 Valeurs par défaut : le métronome démarre coupé et le décompte à 0 mesure (le projet de démonstration prérègle 2 mesures).
 
 

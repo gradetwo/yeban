@@ -273,6 +273,8 @@ Este parágrafo descreve a interface e a camada de modelo; a via MCP não pode m
 A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele.
 Quando a barra tem menos de 2200 px de largura, o controle escalonado e o botão do metrônomo vão para o menu «\ldots». O clique tem 1 kHz e 4 ms, com ganho 0.5 no tempo forte e 0.25 no tempo fraco (cerca de 6 dB de diferença), normalizado em pico e truncado em 1024 quadros. O interruptor do metrônomo vem desligado por padrão (\texttt{metronome\_enabled=false}) e é salvo com o projeto.
 
+A contagem regressiva não é um interruptor, mas um ciclo de três posições \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host/exports\_library.rs}: depois de 2 volta a 0, não a 1). Ela só vale \textbf{ao iniciar uma gravação}: a tecla de gravação lê \texttt{transport.count\_in\_bars} para dimensionar a contagem prévia, enquanto a reprodução normal nunca lê esse campo nem espera ou desloca seu início por causa dele.
+
 Padrões: o metrônomo começa desligado e a contagem de entrada em 0 compassos (o projeto de demonstração pré-define 2 compassos).
 
 

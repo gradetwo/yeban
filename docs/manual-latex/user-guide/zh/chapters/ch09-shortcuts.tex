@@ -283,7 +283,7 @@ IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为
 
 这一段说的是界面与模型层；MCP 那条路不能改音量。MCP 的 \texttt{setTransportConfig} 载荷里没有 \texttt{metronomeVolume} 字段：schema 只声明 \texttt{kind}、\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization}，后三者全部必填，多带的键会把整份载荷拒掉并回 \texttt{unknownTransportConfigField}。解析载荷时音量只是临时填缺省 100，真正应用到工程时保留工程现值——所以 MCP 既设不了音量，也不会把它重置成 100。上一段提到的 \texttt{Op::SetTransportConfig} 是模型层的撤销单元，不是 MCP 的同名操作，别把两者混为一谈。音量数值是线性百分比、不是 dB 标度；0 即静音，但节拍器开关保持原状；缺省 100 时工程文件省略 \texttt{metronome\_volume} 键，旧工程无此键按 100 读。满音量强拍峰值 0.5。
 
-预备拍（Count-In）不是开关，而是 \textbf{0 → 1 → 2 → 0} 的三档循环（\texttt{host.rs} 的 \texttt{next\_count\_in\_bars}：2 之后回到 0，而不是退回 1）。它\textbf{只在起录时生效}：录音键读 \texttt{transport.count\_in\_bars} 算预备长度，普通播放不读这个字段，也不会因为档位而多等或改变播放起点。
+预备拍（Count-In）不是开关，而是 \textbf{0 → 1 → 2 → 0} 的三档循环（\texttt{host/exports\_library.rs} 的 \texttt{next\_count\_in\_bars}：2 之后回到 0，而不是退回 1）。它\textbf{只在起录时生效}：录音键读 \texttt{transport.count\_in\_bars} 算预备长度，普通播放不读这个字段，也不会因为档位而多等或改变播放起点。
 
 缺省档位：节拍器缺省关、预备拍缺省 0 小节（演示工程预置 2 小节）。
 栏宽不足 2200 px 时，步进器与节拍器键收进「\ldots」弹层。 咔哒声为 1 kHz、时长 4 ms，强拍增益 0.5、弱拍增益 0.25（约 6 dB 差），峰值归一后截断于 1024 帧。 节拍器开关缺省为关（\texttt{metronome\_enabled=false}），随工程保存。

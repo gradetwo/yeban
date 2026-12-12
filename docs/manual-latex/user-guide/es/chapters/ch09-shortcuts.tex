@@ -277,6 +277,8 @@ Este párrafo describe la interfaz y la capa de modelo; la vía MCP no puede cam
 La cuenta atrás no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host.rs}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él.
 Cuando la barra es más estrecha que 2200 px, el control escalonado y el botón del metrónomo pasan al menú emergente «\ldots». El clic es de 1 kHz y 4 ms, con ganancia 0.5 en el pulso fuerte y 0.25 en el débil (unos 6 dB de diferencia), normalizado en pico y truncado a 1024 fotogramas. El interruptor del metrónomo está apagado por defecto (\texttt{metronome\_enabled=false}) y se guarda con el proyecto.
 
+La cuenta atrás no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host/exports\_library.rs}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él.
+
 Valores por defecto: el metrónomo empieza apagado y la cuenta de entrada en 0 compases (el proyecto de demostración preajusta 2 compases).
 
 

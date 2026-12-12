@@ -256,7 +256,7 @@ Tab은 일반 양식처럼 필드 사이에서 포커스를 이동하며 위 동
 
 이 단락이 설명하는 것은 화면과 모델 계층이며, MCP 경로로는 볼륨을 바꿀 수 없습니다. MCP \texttt{setTransportConfig} 페이로드에는 \texttt{metronomeVolume} 필드가 없습니다. 스키마가 선언하는 것은 \texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars}, \texttt{launchQuantization}뿐이고 뒤의 세 필드는 모두 필수입니다. 여분의 키가 있으면 페이로드 전체가 거부되고 \texttt{unknownTransportConfigField}가 반환됩니다. 페이로드를 해석할 때 볼륨은 기본값 100으로 임시로 채워질 뿐이며, 프로젝트에 적용할 때는 프로젝트의 현재 값이 유지됩니다. 즉 MCP는 볼륨을 설정할 수도, 100으로 되돌릴 수도 없습니다. 앞 단락의 \texttt{Op::SetTransportConfig}는 모델 계층의 되돌리기 단위이며 같은 이름의 MCP 작업이 아닙니다. 둘을 혼동하지 마십시오. 값은 선형 퍼센트이고 dB 스케일이 아닙니다. 0은 무음이지만 메트로놈 스위치 상태는 그대로입니다. 기본값 100일 때 프로젝트 파일은 \texttt{metronome\_volume} 키를 생략하며, 그 키가 없는 예전 프로젝트는 100으로 읽습니다. 최대 볼륨에서 강박의 피크는 0.5입니다.
 
-카운트인은 스위치가 아니라 \textbf{0 → 1 → 2 → 0} 세 단계 순환입니다(\texttt{next\_count\_in\_bars}, \texttt{host.rs}: 2 다음은 1이 아니라 0). \textbf{녹음 시작 때만} 적용되며, 녹음 키가 \texttt{transport.count\_in\_bars} 를 읽어 앞 카운트 길이를 정합니다. 일반 재생은 이 필드를 읽지 않으므로 단계 때문에 기다리거나 시작 지점이 밀리지 않습니다.
+카운트인은 스위치가 아니라 \textbf{0 → 1 → 2 → 0} 세 단계 순환입니다(\texttt{next\_count\_in\_bars}, \texttt{host/exports\_library.rs}: 2 다음은 1이 아니라 0). \textbf{녹음 시작 때만} 적용되며, 녹음 키가 \texttt{transport.count\_in\_bars} 를 읽어 앞 카운트 길이를 정합니다. 일반 재생은 이 필드를 읽지 않으므로 단계 때문에 기다리거나 시작 지점이 밀리지 않습니다.
 
 기본값: 메트로놈은 꺼진 상태, 카운트인은 0마디로 시작합니다(데모 프로젝트는 2마디를 미리 설정).
 바 너비가 2200 px보다 좁으면 스테퍼와 메트로놈 버튼이 ‘\ldots’ 오버플로 팝업으로 들어갑니다. 클릭은 1 kHz, 길이 4 ms이며 강박 게인은 0.5, 약박 게인은 0.25(약 6 dB 차이)이고, 피크 정규화 후 1024프레임에서 잘립니다. 메트로놈 스위치는 기본값이 꺼짐(\texttt{metronome\_enabled=false})이며 프로젝트와 함께 저장됩니다.
