@@ -5490,3 +5490,99 @@ msgstr "MIDI出力は無効ですが、デバイス選択の保存に失敗し�
 
 msgid "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output"
 msgstr "MIDI出力は有効化されていません（feature-disabled）：cargo build -p yeban-app --features midi-output"
+
+msgid "MIDI 学习已开始：转动控制器绑定到{}（再按一次取消）"
+msgstr "MIDI 学習を開始しました：コントローラーを動かして{}に割り当てます（もう一度押すとキャンセル）"
+
+msgid "MIDI 学习已取消"
+msgstr "MIDI 学習をキャンセルしました"
+
+msgid "保存 MIDI 学习绑定失败：{}"
+msgstr "MIDI 学習の割り当てを保存できませんでした：{}"
+
+msgid "已删除 CC {} 的绑定"
+msgstr "CC {} の割り当てを削除しました"
+
+msgid "收到未绑定的 CC {}（可在 MIDI 学习中绑定到选中轨参数）"
+msgstr "未割り当ての CC {} を受信しました（MIDI 学習で選択トラックのパラメータに割り当てられます）"
+
+msgid "已绑定：CC {} → {}"
+msgstr "割り当てました：CC {} → {}"
+
+msgid "CC {} 已绑定到{}，无需重复绑定"
+msgstr "CC {} はすでに{}に割り当て済みです（再割り当ては不要）"
+
+msgid "CC {} 已绑定到{}，与{}冲突；请转另一个控制器"
+msgstr "CC {} はすでに{}に割り当て済みで{}と競合します。別のコントローラーを使ってください"
+
+msgid "MIDI 学习绑定已满（{} 条），请先删除一条再绑定"
+msgstr "MIDI 学習の割り当てが上限（{} 件）に達しました。先に 1 件削除してください"
+
+msgid "已绑定的 CC 已到，但没有选中音轨，无法驱动目标参数"
+msgstr "割り当て済みの CC が届きましたが、トラックが選択されていないため対象を動かせません"
+
+msgid "MIDI 学习：CC {} → {}"
+msgstr "MIDI 学習：CC {} → {}"
+
+msgid "MIDI 学习驱动失败：{}"
+msgstr "MIDI 学習による駆動に失敗しました：{}"
+
+msgid "没有找到 MIDI 输入设备"
+msgstr "MIDI 入力デバイスが見つかりません"
+
+msgid "读取 MIDI 输入设备失败：{}"
+msgstr "MIDI 入力デバイスの読み取りに失敗しました：{}"
+
+msgid "MIDI 输入已连接：{}"
+msgstr "MIDI 入力を接続しました：{}"
+
+msgid "MIDI 输入已连接：{}。保存设备选择失败：{}"
+msgstr "MIDI 入力を接続しました：{}。デバイス選択の保存に失敗しました：{}"
+
+msgid "连接 MIDI 输入设备「{}」失败：{}"
+msgstr "MIDI 入力デバイス「{}」への接続に失敗しました：{}"
+
+msgid "正在连接 MIDI 输入设备「{}」…"
+msgstr "MIDI 入力デバイス「{}」に接続しています…"
+
+msgid "MIDI 输入已停用"
+msgstr "MIDI 入力は停止しています"
+
+msgid "MIDI 输入设备索引已失效，请刷新设备列表"
+msgstr "MIDI 入力デバイスのインデックスが無効になりました。デバイス一覧を更新してください"
+
+msgid "MIDI 输入设备「{}」已断开或名称不唯一，请重新选择"
+msgstr "MIDI 入力デバイス「{}」が切断されたか名前が一意でありません。選び直してください"
+
+msgid "无法确认 MIDI 输入设备「{}」：{}"
+msgstr "MIDI 入力デバイス「{}」を確認できません：{}"
+
+msgid "没有可用的 MIDI 音轨或引擎（已忽略 {}，不支持 {}，输入队列丢弃 {}）"
+msgstr "利用できる MIDI トラックまたはエンジンがありません（無視 {}、非対応 {}、入力キュー破棄 {}）"
+
+msgid "MIDI 输入：收到无法处理的消息或丢失事件（不支持 {}，输入队列丢弃 {}，引擎拒绝 {}）"
+msgstr "MIDI 入力：処理できないメッセージまたは失われたイベント（非対応 {}、入力キュー破棄 {}、エンジン拒否 {}）"
+
+msgid "MIDI 输入已停用，保存设备选择失败：{}"
+msgstr "MIDI 入力は停止しています。デバイス選択の保存に失敗しました：{}"
+
+msgid "向右滚动设备链"
+msgstr "デバイスチェーンを右へスクロール"
+
+msgid "向左滚动设备链"
+msgstr "デバイスチェーンを左へスクロール"
+
+msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
+msgstr "ファイル名の拡張子を選択した形式（wav / bw64 / flac / mp3 / ogg）に合わせるか、ダイアログで形式を拡張子に合わせてから、もう一度試してください。"
+
+msgid "清理未引用资产（先列清单，再确认删除）"
+msgstr "未参照のアセットを整理（先に一覧、その後に削除を確認）"
+
+msgid "清理未用"
+msgstr "未使用を整理"
+
+msgid "确认清理"
+msgstr "整理を確認"
+
+msgid "设备链横向滚动条"
+msgstr "デバイスチェーンの横スクロールバー"

@@ -5493,3 +5493,99 @@ msgstr "MIDI 출력이 비활성화되었지만 장치 선택 저장에 실패�
 
 msgid "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output"
 msgstr "MIDI 출력이 활성화되지 않음 (feature-disabled): cargo build -p yeban-app --features midi-output"
+
+msgid "MIDI 学习已开始：转动控制器绑定到{}（再按一次取消）"
+msgstr "MIDI 학습 시작: 컨트롤러를 돌려 {}에 바인딩합니다(다시 누르면 취소)"
+
+msgid "MIDI 学习已取消"
+msgstr "MIDI 학습을 취소했습니다"
+
+msgid "保存 MIDI 学习绑定失败：{}"
+msgstr "MIDI 학습 바인딩을 저장하지 못했습니다: {}"
+
+msgid "已删除 CC {} 的绑定"
+msgstr "CC {} 바인딩을 삭제했습니다"
+
+msgid "收到未绑定的 CC {}（可在 MIDI 学习中绑定到选中轨参数）"
+msgstr "바인딩되지 않은 CC {} 수신(MIDI 학습에서 선택 트랙 파라미터에 바인딩할 수 있음)"
+
+msgid "已绑定：CC {} → {}"
+msgstr "바인딩됨: CC {} → {}"
+
+msgid "CC {} 已绑定到{}，无需重复绑定"
+msgstr "CC {}은(는) 이미 {}에 바인딩되어 있습니다(다시 할 필요 없음)"
+
+msgid "CC {} 已绑定到{}，与{}冲突；请转另一个控制器"
+msgstr "CC {}은(는) 이미 {}에 바인딩되어 {}와 충돌합니다. 다른 컨트롤러를 사용하세요"
+
+msgid "MIDI 学习绑定已满（{} 条），请先删除一条再绑定"
+msgstr "MIDI 학습 바인딩이 가득 찼습니다({}개). 먼저 하나를 삭제하세요"
+
+msgid "已绑定的 CC 已到，但没有选中音轨，无法驱动目标参数"
+msgstr "바인딩된 CC가 도착했지만 선택된 트랙이 없어 대상을 구동할 수 없습니다"
+
+msgid "MIDI 学习：CC {} → {}"
+msgstr "MIDI 학습: CC {} → {}"
+
+msgid "MIDI 学习驱动失败：{}"
+msgstr "MIDI 학습 구동 실패: {}"
+
+msgid "没有找到 MIDI 输入设备"
+msgstr "MIDI 입력 장치를 찾지 못했습니다"
+
+msgid "读取 MIDI 输入设备失败：{}"
+msgstr "MIDI 입력 장치를 읽지 못했습니다: {}"
+
+msgid "MIDI 输入已连接：{}"
+msgstr "MIDI 입력 연결됨: {}"
+
+msgid "MIDI 输入已连接：{}。保存设备选择失败：{}"
+msgstr "MIDI 입력 연결됨: {}. 장치 선택 저장 실패: {}"
+
+msgid "连接 MIDI 输入设备「{}」失败：{}"
+msgstr "MIDI 입력 장치 {} 연결 실패: {}"
+
+msgid "正在连接 MIDI 输入设备「{}」…"
+msgstr "MIDI 입력 장치 {}에 연결하는 중…"
+
+msgid "MIDI 输入已停用"
+msgstr "MIDI 입력이 비활성화되어 있습니다"
+
+msgid "MIDI 输入设备索引已失效，请刷新设备列表"
+msgstr "MIDI 입력 장치 색인이 만료되었습니다. 장치 목록을 새로 고치세요"
+
+msgid "MIDI 输入设备「{}」已断开或名称不唯一，请重新选择"
+msgstr "MIDI 입력 장치 {}이(가) 끊겼거나 이름이 고유하지 않습니다. 다시 선택하세요"
+
+msgid "无法确认 MIDI 输入设备「{}」：{}"
+msgstr "MIDI 입력 장치 {}을(를) 확인할 수 없습니다: {}"
+
+msgid "没有可用的 MIDI 音轨或引擎（已忽略 {}，不支持 {}，输入队列丢弃 {}）"
+msgstr "사용 가능한 MIDI 트랙이나 엔진이 없습니다(무시 {}, 미지원 {}, 입력 큐 폐기 {})"
+
+msgid "MIDI 输入：收到无法处理的消息或丢失事件（不支持 {}，输入队列丢弃 {}，引擎拒绝 {}）"
+msgstr "MIDI 입력: 처리할 수 없는 메시지 또는 유실된 이벤트(미지원 {}, 입력 큐 폐기 {}, 엔진 거부 {})"
+
+msgid "MIDI 输入已停用，保存设备选择失败：{}"
+msgstr "MIDI 입력이 비활성화되어 있습니다. 장치 선택 저장 실패: {}"
+
+msgid "向右滚动设备链"
+msgstr "장치 체인을 오른쪽으로 스크롤"
+
+msgid "向左滚动设备链"
+msgstr "장치 체인을 왼쪽으로 스크롤"
+
+msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
+msgstr "파일 이름 확장자를 선택한 형식(wav / bw64 / flac / mp3 / ogg)에 맞추거나, 대화상자에서 형식을 확장자에 맞춘 뒤 다시 시도하세요."
+
+msgid "清理未引用资产（先列清单，再确认删除）"
+msgstr "참조되지 않은 자산 정리(먼저 목록, 그다음 삭제 확인)"
+
+msgid "清理未用"
+msgstr "미사용 정리"
+
+msgid "确认清理"
+msgstr "정리 확인"
+
+msgid "设备链横向滚动条"
+msgstr "장치 체인 가로 스크롤바"

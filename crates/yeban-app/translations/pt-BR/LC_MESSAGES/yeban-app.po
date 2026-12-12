@@ -5496,3 +5496,99 @@ msgstr "Saída MIDI desativada, mas salvar a seleção do dispositivo falhou: {}
 
 msgid "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output"
 msgstr "A saída MIDI não está ativada (feature-disabled): cargo build -p yeban-app --features midi-output"
+
+msgid "MIDI 学习已开始：转动控制器绑定到{}（再按一次取消）"
+msgstr "Aprendizado MIDI iniciado: gire um controlador para vinculá-lo a {} (pressione de novo para cancelar)"
+
+msgid "MIDI 学习已取消"
+msgstr "Aprendizado MIDI cancelado"
+
+msgid "保存 MIDI 学习绑定失败：{}"
+msgstr "Falha ao salvar as vinculações de aprendizado MIDI: {}"
+
+msgid "已删除 CC {} 的绑定"
+msgstr "Vinculação do CC {} removida"
+
+msgid "收到未绑定的 CC {}（可在 MIDI 学习中绑定到选中轨参数）"
+msgstr "CC {} recebido sem vínculo (vincule ao parâmetro da faixa selecionada no aprendizado MIDI)"
+
+msgid "已绑定：CC {} → {}"
+msgstr "Vinculado: CC {} → {}"
+
+msgid "CC {} 已绑定到{}，无需重复绑定"
+msgstr "CC {} já está vinculado a {}, não é preciso repetir"
+
+msgid "CC {} 已绑定到{}，与{}冲突；请转另一个控制器"
+msgstr "CC {} já está vinculado a {}, o que conflita com {}; use outro controlador"
+
+msgid "MIDI 学习绑定已满（{} 条），请先删除一条再绑定"
+msgstr "As vinculações de aprendizado MIDI estão cheias ({}), exclua uma antes de vincular"
+
+msgid "已绑定的 CC 已到，但没有选中音轨，无法驱动目标参数"
+msgstr "Um CC vinculado chegou, mas nenhuma faixa está selecionada, então o alvo não pode ser acionado"
+
+msgid "MIDI 学习：CC {} → {}"
+msgstr "Aprendizado MIDI: CC {} → {}"
+
+msgid "MIDI 学习驱动失败：{}"
+msgstr "Falha ao acionar pelo aprendizado MIDI: {}"
+
+msgid "没有找到 MIDI 输入设备"
+msgstr "Nenhum dispositivo de entrada MIDI encontrado"
+
+msgid "读取 MIDI 输入设备失败：{}"
+msgstr "Falha ao ler os dispositivos de entrada MIDI: {}"
+
+msgid "MIDI 输入已连接：{}"
+msgstr "Entrada MIDI conectada: {}"
+
+msgid "MIDI 输入已连接：{}。保存设备选择失败：{}"
+msgstr "Entrada MIDI conectada: {}. Falha ao salvar a escolha do dispositivo: {}"
+
+msgid "连接 MIDI 输入设备「{}」失败：{}"
+msgstr "Falha ao conectar o dispositivo de entrada MIDI {}: {}"
+
+msgid "正在连接 MIDI 输入设备「{}」…"
+msgstr "Conectando o dispositivo de entrada MIDI {}…"
+
+msgid "MIDI 输入已停用"
+msgstr "A entrada MIDI está desativada"
+
+msgid "MIDI 输入设备索引已失效，请刷新设备列表"
+msgstr "O índice do dispositivo de entrada MIDI está desatualizado, atualize a lista de dispositivos"
+
+msgid "MIDI 输入设备「{}」已断开或名称不唯一，请重新选择"
+msgstr "O dispositivo de entrada MIDI {} foi desconectado ou o nome não é único, escolha de novo"
+
+msgid "无法确认 MIDI 输入设备「{}」：{}"
+msgstr "Não é possível confirmar o dispositivo de entrada MIDI {}: {}"
+
+msgid "没有可用的 MIDI 音轨或引擎（已忽略 {}，不支持 {}，输入队列丢弃 {}）"
+msgstr "Nenhuma faixa MIDI ou motor utilizável (ignorados {}, sem suporte {}, descartados da fila de entrada {})"
+
+msgid "MIDI 输入：收到无法处理的消息或丢失事件（不支持 {}，输入队列丢弃 {}，引擎拒绝 {}）"
+msgstr "Entrada MIDI: mensagens não processáveis ou eventos perdidos (sem suporte {}, descartados da fila de entrada {}, rejeitados pelo motor {})"
+
+msgid "MIDI 输入已停用，保存设备选择失败：{}"
+msgstr "A entrada MIDI está desativada; falha ao salvar a escolha do dispositivo: {}"
+
+msgid "向右滚动设备链"
+msgstr "Rolar a cadeia de dispositivos para a direita"
+
+msgid "向左滚动设备链"
+msgstr "Rolar a cadeia de dispositivos para a esquerda"
+
+msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
+msgstr "Altere o sufixo do nome do arquivo para coincidir com o formato escolhido (wav / bw64 / flac / mp3 / ogg), ou mude no diálogo o formato para coincidir com o sufixo, e tente de novo."
+
+msgid "清理未引用资产（先列清单，再确认删除）"
+msgstr "Limpar recursos sem referência (primeiro a lista, depois confirmar a exclusão)"
+
+msgid "清理未用"
+msgstr "Limpar não usados"
+
+msgid "确认清理"
+msgstr "Confirmar limpeza"
+
+msgid "设备链横向滚动条"
+msgstr "Barra de rolagem horizontal da cadeia de dispositivos"

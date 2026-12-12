@@ -60,7 +60,6 @@ mod enabled {
 
     const INPUT_CAPACITY: usize = 1_024;
     const PORT_CHECK_INTERVAL: Duration = Duration::from_secs(1);
-    const DISABLED: &str = "MIDI 输入已停用";
     /// Drive throttle (T-FIX-2012511): one commit per controller per 100 ms,
     const DRIVE_THROTTLE: Duration = Duration::from_millis(100);
 
@@ -208,7 +207,7 @@ mod enabled {
             }
             self.armed = Some(target);
             ui.set_midi_input_settings_status(
-                format!(
+                crate::trf!(
                     "MIDI 学习已开始：转动控制器绑定到{}（再按一次取消）",
                     target.label_in(crate::host::current_language())
                 )
@@ -220,7 +219,7 @@ mod enabled {
         /// Cancel an armed learn (dialog button / re-arm toggle).
         fn cancel(&mut self, ui: &MainWindow) {
             if self.armed.take().is_some() {
-                ui.set_midi_input_settings_status("MIDI 学习已取消".into());
+                ui.set_midi_input_settings_status(crate::tr!("MIDI 学习已取消").into());
                 self.refresh_ui(ui);
             }
         }
@@ -228,7 +227,7 @@ mod enabled {
         /// Persist the binding table; loud on failure.
         fn persist(&self, ui: &MainWindow) {
             if let Err(error) = (self.save)(self.table.bindings()) {
-                MidiInputSettings::fail(ui, &format!("保存 MIDI 学习绑定失败：{error}"));
+                MidiInputSettings::fail(ui, &crate::trf!("保存 MIDI 学习绑定失败：{}", error));
             }
         }
 
@@ -242,7 +241,9 @@ mod enabled {
             );
             if self.table.remove(controller) {
                 self.persist(ui);
-                ui.set_midi_input_settings_status(format!("已删除 CC {controller} 的绑定").into());
+                ui.set_midi_input_settings_status(
+                    crate::trf!("已删除 CC {} 的绑定", controller).into(),
+                );
                 self.refresh_ui(ui);
             }
         }
@@ -262,8 +263,9 @@ mod enabled {
                 Some(target) => self.drive_cc(ui, port, controller, value, target),
                 None => {
                     if self.reported_unknown.insert(controller) {
-                        let message = format!(
-                            "收到未绑定的 CC {controller}（可在 MIDI 学习中绑定到选中轨参数）"
+                        let message = crate::trf!(
+                            "收到未绑定的 CC {}（可在 MIDI 学习中绑定到选中轨参数）",
+                            controller
                         );
                         ui.set_midi_input_settings_status(message.clone().into());
                         report_notice(ui, &message, false);
@@ -281,7 +283,8 @@ mod enabled {
                 BindOutcome::Bound => {
                     self.persist(ui);
                     self.armed = None;
-                    let message = format!("已绑定：CC {controller} → {}", target.label_in(lang));
+                    let message =
+                        crate::trf!("已绑定：CC {} → {}", controller, target.label_in(lang));
                     ui.set_midi_input_settings_status(message.clone().into());
                     report_notice(ui, &message, false);
                     self.refresh_ui(ui);
@@ -289,8 +292,9 @@ mod enabled {
                 }
                 BindOutcome::AlreadyBound => {
                     self.armed = None;
-                    let message = format!(
-                        "CC {controller} 已绑定到{}，无需重复绑定",
+                    let message = crate::trf!(
+                        "CC {} 已绑定到{}，无需重复绑定",
+                        controller,
                         target.label_in(lang)
                     );
                     ui.set_midi_input_settings_status(message.into());
@@ -298,8 +302,9 @@ mod enabled {
                     true
                 }
                 BindOutcome::Conflict { existing } => {
-                    let message = format!(
-                        "CC {controller} 已绑定到{}，与{}冲突；请转另一个控制器",
+                    let message = crate::trf!(
+                        "CC {} 已绑定到{}，与{}冲突；请转另一个控制器",
+                        controller,
                         existing.label_in(lang),
                         target.label_in(lang)
                     );
@@ -309,7 +314,7 @@ mod enabled {
                     true
                 }
                 BindOutcome::TableFull => {
-                    let message = format!(
+                    let message = crate::trf!(
                         "MIDI 学习绑定已满（{} 条），请先删除一条再绑定",
                         MAX_BINDINGS
                     );
@@ -331,9 +336,9 @@ mod enabled {
         ) -> bool {
             if selected_track_entity(ui).is_none() {
                 if !self.drive_no_track_warned {
-                    let message = "已绑定的 CC 已到，但没有选中音轨，无法驱动目标参数";
-                    ui.set_midi_input_settings_status(message.into());
-                    report_notice(ui, message, true);
+                    let message = crate::tr!("已绑定的 CC 已到，但没有选中音轨，无法驱动目标参数");
+                    ui.set_midi_input_settings_status(message.clone().into());
+                    report_notice(ui, &message, true);
                     self.drive_no_track_warned = true;
                     return true;
                 }
@@ -393,8 +398,9 @@ mod enabled {
                 old_val,
                 new_val,
             };
-            let message = format!(
-                "MIDI 学习：CC {controller} → {}",
+            let message = crate::trf!(
+                "MIDI 学习：CC {} → {}",
+                controller,
                 target.label_in(crate::host::current_language())
             );
             match port.commit_ops_with_origin(now_ms(), OpOrigin::MidiInput, &message, vec![op]) {
@@ -407,7 +413,7 @@ mod enabled {
                 }
                 Err(error) => {
                     if !self.drive_failed_warned {
-                        let message = format!("MIDI 学习驱动失败：{error}");
+                        let message = crate::trf!("MIDI 学习驱动失败：{}", error);
                         ui.set_midi_input_settings_status(message.clone().into());
                         report_notice(ui, &message, true);
                         self.drive_failed_warned = true;
@@ -507,7 +513,9 @@ mod enabled {
             match result {
                 Ok(ports) => {
                     if ports.is_empty() && self.active.is_none() {
-                        ui.set_midi_input_settings_status("没有找到 MIDI 输入设备".into());
+                        ui.set_midi_input_settings_status(
+                            crate::tr!("没有找到 MIDI 输入设备").into(),
+                        );
                     }
                     self.ports = ports;
                     ui.set_midi_input_port_labels(ModelRc::new(VecModel::from(
@@ -520,7 +528,7 @@ mod enabled {
                 Err(error) => {
                     self.ports.clear();
                     ui.set_midi_input_port_labels(ModelRc::default());
-                    Self::fail(ui, &format!("读取 MIDI 输入设备失败：{error}"));
+                    Self::fail(ui, &crate::trf!("读取 MIDI 输入设备失败：{}", error));
                 }
             }
         }
@@ -547,11 +555,11 @@ mod enabled {
                 self.next_presence_check = Instant::now() + PORT_CHECK_INTERVAL;
             }
             ui.set_midi_input_active_port(name.into());
-            ui.set_midi_input_settings_status(format!("MIDI 输入已连接：{name}").into());
+            ui.set_midi_input_settings_status(crate::trf!("MIDI 输入已连接：{}", name).into());
             if persist && let Err(error) = (self.save)(Some(name)) {
                 Self::fail(
                     ui,
-                    &format!("MIDI 输入已连接：{name}。保存设备选择失败：{error}"),
+                    &crate::trf!("MIDI 输入已连接：{}。保存设备选择失败：{}", name, error),
                 );
             }
         }
@@ -593,7 +601,7 @@ mod enabled {
                             } else {
                                 Self::fail(
                                     ui,
-                                    &format!("连接 MIDI 输入设备「{name}」失败：{error}"),
+                                    &crate::trf!("连接 MIDI 输入设备「{}」失败：{}", name, error),
                                 );
                             }
                         }
@@ -659,7 +667,7 @@ mod enabled {
                     let (tx, rx) = std::sync::mpsc::channel();
                     self.pending_connect = Some((generation, target.clone(), persist, restore, rx));
                     ui.set_midi_input_settings_status(
-                        format!("正在连接 MIDI 输入设备「{name}」…").into(),
+                        crate::trf!("正在连接 MIDI 输入设备「{}」…", name).into(),
                     );
                     let _ = std::thread::Builder::new()
                         .name("yeban-midi-in-open".to_owned())
@@ -676,7 +684,10 @@ mod enabled {
                         if restore {
                             Self::fail_restore(ui, name);
                         } else {
-                            Self::fail(ui, &format!("连接 MIDI 输入设备「{name}」失败：{error}"));
+                            Self::fail(
+                                ui,
+                                &crate::trf!("连接 MIDI 输入设备「{}」失败：{}", name, error),
+                            );
                         }
                         return;
                     }
@@ -700,7 +711,7 @@ mod enabled {
             drop_connection_async(old);
             self.release_pending = true;
             ui.set_midi_input_active_port("".into());
-            ui.set_midi_input_settings_status(DISABLED.into());
+            ui.set_midi_input_settings_status(crate::tr!("MIDI 输入已停用").into());
         }
 
         fn pick(&mut self, ui: &MainWindow, index: i32) {
@@ -711,7 +722,7 @@ mod enabled {
             if let Some(name) = name {
                 self.connect(ui, &name, true, false);
             } else {
-                Self::fail(ui, "MIDI 输入设备索引已失效，请刷新设备列表");
+                Self::fail(ui, &crate::tr!("MIDI 输入设备索引已失效，请刷新设备列表"));
             }
         }
 
@@ -738,9 +749,12 @@ mod enabled {
                     if matches == 1 {
                         return;
                     }
-                    format!("MIDI 输入设备「{checked_name}」已断开或名称不唯一，请重新选择")
+                    crate::trf!(
+                        "MIDI 输入设备「{}」已断开或名称不唯一，请重新选择",
+                        checked_name
+                    )
                 }
-                Err(error) => format!("无法确认 MIDI 输入设备「{checked_name}」：{error}"),
+                Err(error) => crate::trf!("无法确认 MIDI 输入设备「{}」：{}", checked_name, error),
             };
             self.disconnect(ui);
             Self::fail(ui, &warning);
@@ -878,10 +892,11 @@ mod enabled {
                 let counts_changed =
                     discarded != 0 || dropped != self.dropped || unsupported != self.unsupported;
                 if counts_changed && !learn_reported {
-                    let message = format!(
-                        "没有可用的 MIDI 音轨或引擎（已忽略 {discarded}，不支持 {}，输入队列丢弃 {}）",
+                    let message = crate::trf!(
+                        "没有可用的 MIDI 音轨或引擎（已忽略 {}，不支持 {}，输入队列丢弃 {}）",
+                        discarded,
                         unsupported.saturating_sub(self.unsupported),
-                        dropped.saturating_sub(self.dropped),
+                        dropped.saturating_sub(self.dropped)
                     );
                     ui.set_midi_input_settings_status(message.as_str().into());
                     if !self.warned_target {
@@ -896,7 +911,7 @@ mod enabled {
             };
             if std::mem::take(&mut self.warned_target) {
                 ui.set_midi_input_settings_status(
-                    format!("MIDI 输入已连接：{}", active.port).into(),
+                    crate::trf!("MIDI 输入已连接：{}", active.port).into(),
                 );
             }
             let report = pump_once_with(&mut active.source, track, |batch| {
@@ -923,11 +938,11 @@ mod enabled {
             self.unsupported = report.unsupported;
             self.release_pending = report.refused != 0 || driver_dropped != 0;
             if self.release_pending || report.ignored != 0 || unsupported != 0 {
-                let warning = format!(
+                let warning = crate::trf!(
                     "MIDI 输入：收到无法处理的消息或丢失事件（不支持 {}，输入队列丢弃 {}，引擎拒绝 {}）",
                     report.ignored as u64 + unsupported,
                     driver_dropped,
-                    report.refused,
+                    report.refused
                 );
                 ui.set_midi_input_settings_status(warning.as_str().into());
                 if !self.reported_loss {
@@ -983,7 +998,7 @@ mod enabled {
     ) -> Rc<RefCell<MidiInputSettings>> {
         wire_close(ui);
         ui.set_midi_input_available(true);
-        ui.set_midi_input_settings_status(DISABLED.into());
+        ui.set_midi_input_settings_status(crate::tr!("MIDI 输入已停用").into());
         let state = Rc::new(RefCell::new(MidiInputSettings::new(
             backend,
             save,
@@ -1028,7 +1043,10 @@ mod enabled {
                 let mut state = disable_state.borrow_mut();
                 state.disconnect(&ui);
                 if let Err(error) = (state.save)(None) {
-                    MidiInputSettings::fail(&ui, &format!("{DISABLED}，保存设备选择失败：{error}"));
+                    MidiInputSettings::fail(
+                        &ui,
+                        &crate::trf!("MIDI 输入已停用，保存设备选择失败：{}", error),
+                    );
                 }
             }
         });

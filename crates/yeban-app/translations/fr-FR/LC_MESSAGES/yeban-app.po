@@ -5490,3 +5490,99 @@ msgstr "Sortie MIDI désactivée, mais l'enregistrement du choix du périphériq
 
 msgid "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output"
 msgstr "La sortie MIDI n'est pas activée (feature-disabled) : cargo build -p yeban-app --features midi-output"
+
+msgid "MIDI 学习已开始：转动控制器绑定到{}（再按一次取消）"
+msgstr "Apprentissage MIDI démarré : tournez un contrôleur pour le lier à {} (appuyez à nouveau pour annuler)"
+
+msgid "MIDI 学习已取消"
+msgstr "Apprentissage MIDI annulé"
+
+msgid "保存 MIDI 学习绑定失败：{}"
+msgstr "Échec de l'enregistrement des liaisons d'apprentissage MIDI : {}"
+
+msgid "已删除 CC {} 的绑定"
+msgstr "Liaison du CC {} supprimée"
+
+msgid "收到未绑定的 CC {}（可在 MIDI 学习中绑定到选中轨参数）"
+msgstr "CC {} reçu sans liaison (liez-le au paramètre de la piste sélectionnée dans l'apprentissage MIDI)"
+
+msgid "已绑定：CC {} → {}"
+msgstr "Lié : CC {} → {}"
+
+msgid "CC {} 已绑定到{}，无需重复绑定"
+msgstr "CC {} est déjà lié à {}, inutile de recommencer"
+
+msgid "CC {} 已绑定到{}，与{}冲突；请转另一个控制器"
+msgstr "CC {} est déjà lié à {}, en conflit avec {} ; utilisez un autre contrôleur"
+
+msgid "MIDI 学习绑定已满（{} 条），请先删除一条再绑定"
+msgstr "Les liaisons d'apprentissage MIDI sont pleines ({}) ; supprimez-en une avant de lier"
+
+msgid "已绑定的 CC 已到，但没有选中音轨，无法驱动目标参数"
+msgstr "Un CC lié est arrivé, mais aucune piste n'est sélectionnée : la cible ne peut pas être pilotée"
+
+msgid "MIDI 学习：CC {} → {}"
+msgstr "Apprentissage MIDI : CC {} → {}"
+
+msgid "MIDI 学习驱动失败：{}"
+msgstr "Échec du pilotage par apprentissage MIDI : {}"
+
+msgid "没有找到 MIDI 输入设备"
+msgstr "Aucun périphérique d'entrée MIDI trouvé"
+
+msgid "读取 MIDI 输入设备失败：{}"
+msgstr "Échec de la lecture des périphériques d'entrée MIDI : {}"
+
+msgid "MIDI 输入已连接：{}"
+msgstr "Entrée MIDI connectée : {}"
+
+msgid "MIDI 输入已连接：{}。保存设备选择失败：{}"
+msgstr "Entrée MIDI connectée : {}. Échec de l'enregistrement du choix de périphérique : {}"
+
+msgid "连接 MIDI 输入设备「{}」失败：{}"
+msgstr "Échec de la connexion du périphérique d'entrée MIDI {} : {}"
+
+msgid "正在连接 MIDI 输入设备「{}」…"
+msgstr "Connexion au périphérique d'entrée MIDI {}…"
+
+msgid "MIDI 输入已停用"
+msgstr "L'entrée MIDI est désactivée"
+
+msgid "MIDI 输入设备索引已失效，请刷新设备列表"
+msgstr "L'index du périphérique d'entrée MIDI n'est plus valide, actualisez la liste des périphériques"
+
+msgid "MIDI 输入设备「{}」已断开或名称不唯一，请重新选择"
+msgstr "Le périphérique d'entrée MIDI {} est déconnecté ou son nom n'est pas unique, choisissez à nouveau"
+
+msgid "无法确认 MIDI 输入设备「{}」：{}"
+msgstr "Impossible de confirmer le périphérique d'entrée MIDI {} : {}"
+
+msgid "没有可用的 MIDI 音轨或引擎（已忽略 {}，不支持 {}，输入队列丢弃 {}）"
+msgstr "Aucune piste MIDI ni moteur utilisables (ignorés {}, non pris en charge {}, perdus dans la file d'entrée {})"
+
+msgid "MIDI 输入：收到无法处理的消息或丢失事件（不支持 {}，输入队列丢弃 {}，引擎拒绝 {}）"
+msgstr "Entrée MIDI : messages non traités ou événements perdus (non pris en charge {}, perdus dans la file d'entrée {}, rejetés par le moteur {})"
+
+msgid "MIDI 输入已停用，保存设备选择失败：{}"
+msgstr "L'entrée MIDI est désactivée, échec de l'enregistrement du choix de périphérique : {}"
+
+msgid "向右滚动设备链"
+msgstr "Faire défiler la chaîne de périphériques vers la droite"
+
+msgid "向左滚动设备链"
+msgstr "Faire défiler la chaîne de périphériques vers la gauche"
+
+msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
+msgstr "Changez le suffixe du nom de fichier pour qu'il corresponde au format choisi (wav / bw64 / flac / mp3 / ogg), ou changez le format dans la boîte de dialogue pour qu'il corresponde au suffixe, puis réessayez."
+
+msgid "清理未引用资产（先列清单，再确认删除）"
+msgstr "Nettoyer les ressources non référencées (lister d'abord, puis confirmer la suppression)"
+
+msgid "清理未用"
+msgstr "Nettoyer l'inutilisé"
+
+msgid "确认清理"
+msgstr "Confirmer le nettoyage"
+
+msgid "设备链横向滚动条"
+msgstr "Barre de défilement horizontale de la chaîne de périphériques"

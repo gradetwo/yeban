@@ -5490,3 +5490,99 @@ msgstr "MIDI output disabled, but saving the device selection failed: {}"
 
 msgid "MIDI 输出未启用（feature-disabled）：cargo build -p yeban-app --features midi-output"
 msgstr "MIDI output is not enabled (feature-disabled): cargo build -p yeban-app --features midi-output"
+
+msgid "MIDI 学习已开始：转动控制器绑定到{}（再按一次取消）"
+msgstr "MIDI learn started: turn a controller to bind it to {} (press again to cancel)"
+
+msgid "MIDI 学习已取消"
+msgstr "MIDI learn cancelled"
+
+msgid "保存 MIDI 学习绑定失败：{}"
+msgstr "Failed to save MIDI learn bindings: {}"
+
+msgid "已删除 CC {} 的绑定"
+msgstr "Removed the binding for CC {}"
+
+msgid "收到未绑定的 CC {}（可在 MIDI 学习中绑定到选中轨参数）"
+msgstr "Received unbound CC {} (bind it to the selected track parameter in MIDI learn)"
+
+msgid "已绑定：CC {} → {}"
+msgstr "Bound: CC {} → {}"
+
+msgid "CC {} 已绑定到{}，无需重复绑定"
+msgstr "CC {} is already bound to {}, no need to bind again"
+
+msgid "CC {} 已绑定到{}，与{}冲突；请转另一个控制器"
+msgstr "CC {} is already bound to {}, which conflicts with {}; use another controller"
+
+msgid "MIDI 学习绑定已满（{} 条），请先删除一条再绑定"
+msgstr "MIDI learn bindings are full ({}), delete one before binding"
+
+msgid "已绑定的 CC 已到，但没有选中音轨，无法驱动目标参数"
+msgstr "A bound CC arrived, but no track is selected, so the target cannot be driven"
+
+msgid "MIDI 学习：CC {} → {}"
+msgstr "MIDI learn: CC {} → {}"
+
+msgid "MIDI 学习驱动失败：{}"
+msgstr "MIDI learn drive failed: {}"
+
+msgid "没有找到 MIDI 输入设备"
+msgstr "No MIDI input device found"
+
+msgid "读取 MIDI 输入设备失败：{}"
+msgstr "Failed to read MIDI input devices: {}"
+
+msgid "MIDI 输入已连接：{}"
+msgstr "MIDI input connected: {}"
+
+msgid "MIDI 输入已连接：{}。保存设备选择失败：{}"
+msgstr "MIDI input connected: {}. Saving the device choice failed: {}"
+
+msgid "连接 MIDI 输入设备「{}」失败：{}"
+msgstr "Failed to connect MIDI input device {}: {}"
+
+msgid "正在连接 MIDI 输入设备「{}」…"
+msgstr "Connecting MIDI input device {}…"
+
+msgid "MIDI 输入已停用"
+msgstr "MIDI input is disabled"
+
+msgid "MIDI 输入设备索引已失效，请刷新设备列表"
+msgstr "The MIDI input device index is stale, refresh the device list"
+
+msgid "MIDI 输入设备「{}」已断开或名称不唯一，请重新选择"
+msgstr "MIDI input device {} is disconnected or its name is not unique, choose again"
+
+msgid "无法确认 MIDI 输入设备「{}」：{}"
+msgstr "Cannot confirm MIDI input device {}: {}"
+
+msgid "没有可用的 MIDI 音轨或引擎（已忽略 {}，不支持 {}，输入队列丢弃 {}）"
+msgstr "No usable MIDI track or engine (ignored {}, unsupported {}, input queue dropped {})"
+
+msgid "MIDI 输入：收到无法处理的消息或丢失事件（不支持 {}，输入队列丢弃 {}，引擎拒绝 {}）"
+msgstr "MIDI input: unhandled messages or lost events (unsupported {}, input queue dropped {}, engine rejected {})"
+
+msgid "MIDI 输入已停用，保存设备选择失败：{}"
+msgstr "MIDI input is disabled, saving the device choice failed: {}"
+
+msgid "向右滚动设备链"
+msgstr "Scroll the device chain right"
+
+msgid "向左滚动设备链"
+msgstr "Scroll the device chain left"
+
+msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
+msgstr "Change the file name suffix to match the chosen format (wav / bw64 / flac / mp3 / ogg), or change the format in the dialog to match the suffix, then try again."
+
+msgid "清理未引用资产（先列清单，再确认删除）"
+msgstr "Clean up unreferenced assets (list first, then confirm deletion)"
+
+msgid "清理未用"
+msgstr "Clean up unused"
+
+msgid "确认清理"
+msgstr "Confirm cleanup"
+
+msgid "设备链横向滚动条"
+msgstr "Device chain horizontal scrollbar"
