@@ -32,6 +32,8 @@ diálogo oferece:
   \item \textbf{Limitador de bus}: desligado por padrão; quando ligado, a renderização aplica limitação de pico no bus para evitar clipping. Mas sem desligamento explícito e com pico verdadeiro da pré-verificação acima de $-0{,}1$ dBFS, o limitador é ativado automaticamente e renderiza de novo (campo \texttt{auto\_limiter\_on}); só explicit-off desativa de verdade.
   \item \textbf{Duração da exportação}: em segundos. Por padrão, a duração segue o fim audível do projeto; se esse fim passar de 1 hora (3600 segundos), ela é truncada em silêncio para 60:00, sem erro nem aviso, de modo que obras com mais de uma hora precisam de duração explícita ou exportações segmentadas.
   \item \textbf{Duração da exportação em quadros}: na linha de comando, \texttt{--wav-frames <n>} define o comprimento da renderização em quadros exatos (usado como está, sem conversão de segundos $\times$ taxa de amostragem); é mutuamente exclusivo com \texttt{--wav-seconds} (dê apenas um dos dois).
+
+  \item \textbf{Limitador master}: desligado por padrão; quando ligado, a renderização aplica limitação de pico no bus para evitar clipping.
   \item \textbf{Canais}: \texttt{1} (mono) / \texttt{2} (estéreo), estéreo por padrão.
   \item \textbf{Intervalo de exportação}: mixagem completa, intervalo de ciclo ou seleção, mixagem completa por padrão (o ciclo e a seleção só estão disponíveis quando existem).
   \item \textbf{Diretório de dados ADM}: com BW64, especifique um diretório contendo os quatro arquivos ADM \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (os nomes dos arquivos são os nomes dos blocos); com WAV, deixe-o vazio. Os cinco botões de formato explícitos são WAV / BW64 / FLAC / MP3 / OGG; o formato não é escolhido pelo fato de este diretório estar vazio.
@@ -189,6 +191,8 @@ Não há preajustes de exportação nomeados: a linha de comando e o MCP oferece
 \subsection{Alvo de loudness, teto de pico real e clipper de mastering}
 
 Passar estes três interruptores a \texttt{--export-wav} é um conjunto de interruptores de exportação (não um preajuste nomeado) (mesma definição de \texttt{render\_master} no MCP):
+
+Passar estes três interruptores a \texttt{--export-wav} é o preajuste de exportação (mesma definição de \texttt{yeban\_render\_master} no MCP):
 
 \begin{itemize}
   \item \texttt{--loudness-target <lufs>}: alvo de normalização\index{normalização de loudness} de loudness, de $-70$ a $0$; após a renderização aplica-se ganho para alcançá-lo, e a verificação de tolerância de $0{,}5$ LU só roda quando o ganho foi fixado pelo alvo: só então um desvio acima da tolerância falha ruidosamente sem gravar arquivo; quando o teto de pico real vence, nenhum desvio é julgado falha e o relatório declara a diferença com honestidade; sem ele, nada é normalizado.

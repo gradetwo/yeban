@@ -280,6 +280,8 @@ The three readings carry units: INTEGRATED and SHORT-TERM are in LUFS, TRUE PEAK
 
 The panel has a monitor-bus A/B switch: A is the main monitor (main, nearfield stereo), B is the alternate monitor (alt, a mono reference), and A is selected by default. The three buttons beside it are all off by default: DIM attenuates monitoring by a fixed $\times 0.1$ (about $-20$ dB, no steps); MONO sums left and right to $(L+R)/2$ on both channels, for checking phase cancellation; SIDE keeps only the difference signal $L-R$ on both channels. The three stack, in the fixed processing order SIDE $\to$ MONO $\to$ DIM. The whole chain acts only on live monitoring; offline rendering and export skip it entirely under \texttt{monitor\_bypass}.
 
+The three readings carry units: INTEGRATED and SHORT-TERM are in LUFS, TRUE PEAK in dBTP; the numbers already include the unit. When no measurement is available or the data is stale, the readout shows \texttt{--}. The master meter latches an overload at full red: it stays red after the level falls, and clears only when you click the master meter or stop playback; clearing also resets the integrated and true-peak holds. The panel has a monitor-bus A/B switch: A is the main full-range nearfield stereo monitors (main), B a mono reference (alt). Next to it are three buttons: DIM attenuates monitoring by 20 dB, MONO sums to mono to check phase cancellation, and SIDE keeps only the stereo difference signal (S = L $-$ R). The whole chain affects live monitoring only: rendering and export use \texttt{monitor\_bypass} and are unaffected.
+
 \screenshot{ch07-control-room}{The Control Room panel showing master-bus level and loudness readings}
 
 \subsection{Meters and Clip Indication}

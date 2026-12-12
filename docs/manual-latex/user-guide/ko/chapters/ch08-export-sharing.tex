@@ -188,6 +188,8 @@ MIDI 권장 이름(MIDI 소절 참조) & \texttt{.mid} \\
 
 \texttt{--export-wav}에 이 세 스위치를 주는 것은 내보내기 스위치 한 벌입니다(이름 있는 프리셋이 아님)(MCP \texttt{render\_master}와 같은 정의).
 
+\texttt{--export-wav}에 이 세 스위치를 주는 것이 곧 내보내기 프리셋입니다(MCP \texttt{yeban\_render\_master}와 같은 정의).
+
 \begin{itemize}
   \item \texttt{--loudness-target <lufs>}: 라우드니스 정규화\index{라우드니스 정규화 (loudness normalization)} 목표, $-70$에서 $0$. 렌더링 뒤 게인이 적용되어 목표에 맞춰지고, $0{,}5$ LU 허용 오차 검사는 게인이 목표로 정해진 경우에만 실행되며, 그 경우에만 허용 오차를 넘게 벗어나면 파일을 쓰지 않고 크게 실패합니다. 트루 피크 상한이 이기면 얼마나 벗어나도 실패로 판정하지 않고, 보고서가 차이를 그대로 알립니다. 주지 않으면 정규화하지 않습니다.
   \item \texttt{--true-peak-ceiling <dbtp>}: 트루 피크 상한, 반드시 $\le 0$. 상한이 이기면 게인이 줄어듭니다(목표 미달은 예상된 결과이며 그대로 보고합니다). 상한만 주면 상한만 적용하고 라우드니스를 올리지 않습니다.
