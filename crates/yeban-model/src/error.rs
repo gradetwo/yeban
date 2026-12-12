@@ -149,7 +149,7 @@ pub enum ModelError {
 
     /// 音频片段带非恒等弹性参数，但存在**开启循环**的摆放。
     #[error(
-        "audio clip transform on looping placement {placement}: disable loop or reset stretch/pitch"
+        "audio clip transform on looping placement {placement}: disable loop or reset stretch/pitch/reverse"
     )]
     AudioClipTransformOnLoopingPlacement {
         /// 冲突的摆放身份。

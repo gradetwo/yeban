@@ -206,7 +206,7 @@
 \subsection{弹性与移调：三类会被拒绝的情形}
 
 \begin{itemize}
-  \item \textbf{带循环的摆放不能改弹性与移调}：把片段改成非恒等的拉伸比或移调音分时，只要该片段在任意轨上有一处摆放带循环（\texttt{loop\_repeat}），操作就被拒绝并报 \texttt{AudioClipTransformOnLoopingPlacement}，界面提示「弹性参数没有生效：…」。先退出循环，或改用不带循环的摆放再改；恒等值（1.0 倍、0 音分）不受此限。
+  \item \textbf{带循环的摆放不能改弹性与移调}：把片段改成非恒等的拉伸比或移调音分时，只要该片段在任意轨上有一处摆放带循环（\texttt{loop\_repeat}），操作就被拒绝并报 \texttt{AudioClipTransformOnLoopingPlacement}，界面提示「弹性参数没有生效：…」。先退出循环，或改用不带循环的摆放再改；恒等值（1.0 倍、0 音分）不受此限。反序同样拒绝：片段已带非恒等拉伸、移调或反转时再开启会重复的循环，或在摆放带循环时打开反转，都会报同一错误，而不是静默无声。
   \item \textbf{多声道素材渲染不了弹性}：弹性渲染只接受 1 或 2 声道，其它声道数报 \texttt{UnsupportedChannels}，上层包成「弹性渲染失败」提示；现场录音或环绕素材会撞这道门。
   \item \textbf{轨道级调律与片段级移调不是一回事}：轨道的 \texttt{tune\_offset\_cents} 合法域是 $\pm 100$ 音分，片段级 \texttt{pitch\_shift\_cents} 是 $\pm 1200$ 音分——两级不同量级。界面没有轨道调律控件，只能经 MCP（\texttt{setTrackTune}）或直接改工程文件设置。
 \end{itemize}
