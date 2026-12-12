@@ -115,7 +115,7 @@ La barre de menus comprend neuf groupes : Fichier, Édition, Piste, Transport,
 Mixage, Affichage, Diagnostic, Paramètres, Aide. La barre de transport\index{barre de transport} se trouve
 tout en haut du contenu de la fenêtre (sous macOS/Windows, la barre de menus est
 dans la barre de menus système et n'occupe pas de place dans la fenêtre) :
-lecture / pause (Space), arrêt, retour à \texttt{001.01.000}, bascule de la
+lecture / pause (Space), arrêt, retour à \texttt{001.01.000} (le bouton Stop explicite arrête lui-même et revient à 0, tandis que \texttt{Space} garde la position), bascule de la
 Le code temporel de l'afficheur est BBB.BB.TTT : mesure (3 chiffres), temps (2 chiffres) et fraction de temps (3 chiffres), chacun complété par des zéros ; la mesure et le temps commencent à 1, la fraction à 0.
 Lorsque le projet comporte des cartes de tempo ou de chiffrage de mesure, le timecode du transport est produit par le formateur de grille du projet (\texttt{grid.timecode\_at}) et non par la formule fixe ci-dessus ; celle-ci ne s’applique que sans grille.
 lecture en boucle (C), métronome\index{métronome} et compte à rebours, ainsi que l'affichage du tempo (BPM),
@@ -285,7 +285,7 @@ et dire à quoi servent les cinq zones principales de l'interface.
 
 \begin{exercise}
 Créez un projet vide et importez un fichier audio (ou générez une tonalité d'essai WAV), puis placez ce clip sur la piste 1 ;
-sélectionnez le clip, cliquez sur « Définir la boucle depuis la sélection » dans la barre de transport pour fixer la plage (la barre affiche la lecture de la plage) ; la plage par défaut est 0..0 : appuyer sur C seul ne boucle pas ; appuyez ensuite sur Space pour lire et sur C pour activer/désactiver la boucle ; enregistrez avec
+sélectionnez le clip, cliquez sur le \ldots{} à droite de la barre de transport et choisissez « Définir la boucle depuis la sélection » pour fixer la plage (la barre affiche la lecture de la plage) ; la plage par défaut est 0..0 : appuyer sur C seul ne boucle pas ; appuyez ensuite sur Space pour lire et sur C pour activer/désactiver la boucle ; enregistrez avec
 Cmd/Ctrl+S ; exportez une fois le mix complet en WAV et une fois les stems ;
 enfin, rouvrez le projet via « Fichier $\to$ Ouvrir / Restaurer un projet... » et
 vérifiez que le clip est toujours là.
