@@ -572,6 +572,8 @@ $3/8$ 加附点等于 $2.25$ 个四分音符。\texttt{delay\_mix = 0} 时整级
 
 写错参数名时，写入会在够近时响亮失败：与某个已识别名字的编辑距离不超过 2（如 \texttt{eq\_low\_gian} 与 \texttt{eq\_low\_gain}），写入被拒绝并给出最近邻建议；离得更远的未知名字（如 \texttt{reverb\_mix}）不会静默生效，会进读回的 \texttt{unrecognisedParams}。
 
+预延迟补充登记：早期反射没有独立参数；\texttt{reverb\_predelay\_s} 是 \texttt{reverb\_predelay} 的别名，\texttt{conv\_pre\_delay\_s} 与 \texttt{conv\_predelay} 是 \texttt{conv\_predelay\_s} 的别名（均不区分大小写），非有限值回落到 0.0 s。预延迟线固定 9600 帧，192 kHz 下实际约 50 ms 封顶；Freeverb 写 0 仍有 1 帧，卷积写 0 为真零。
+
 \subsection{SFZ 与采样库管理}
 
 本节所说的“采样库”，就是「设置 $\to$ 音源管理...」打开的\textbf{音源管理}面板（界面英文名 Sound Library Manager）；手册沿用“采样库”这个称法，但界面里不会出现这个词。

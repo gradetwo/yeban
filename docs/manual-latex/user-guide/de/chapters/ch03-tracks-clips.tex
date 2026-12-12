@@ -679,6 +679,8 @@ Die vier Delay-Sync-Parameter (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync
 
 Ein falsch geschriebener Parametername schlägt beim Schreiben laut fehl, wenn er nahe genug liegt: Bei einem Editierabstand von höchstens 2 zu einem erkannten Namen (zum Beispiel \texttt{eq\_low\_gian} gegenüber \texttt{eq\_low\_gain}) wird der Schreibvorgang mit dem nächstliegenden Vorschlag abgelehnt. Ein weiter entfernter unbekannter Name (zum Beispiel \texttt{reverb\_mix}) wird nicht stillschweigend wirksam, sondern landet in den zurückgelesenen \texttt{unrecognisedParams}.
 
+Registrierungsnotiz zum Pre-Delay: Frühreflexionen haben keinen eigenen Parameter; \texttt{reverb\_predelay\_s} ist ein Alias von \texttt{reverb\_predelay}, und \texttt{conv\_pre\_delay\_s} und \texttt{conv\_predelay} sind Aliase von \texttt{conv\_predelay\_s} (alle nicht case-sensitiv), während nicht endliche Werte auf 0,0 s zurückfallen. Die Pre-Delay-Linie ist auf 9600 Frames festgelegt, sodass bei 192 kHz die praktische Decke etwa 50 ms beträgt; Freeverb mit geschriebener 0 hat noch 1 Frame, die Faltung bei 0 ist echtes Null.
+
 \subsection{SFZ und Sample-Bibliothek verwalten}
 
 Was dieser Abschnitt „Sample-Bibliothek“ nennt, ist das Panel \textbf{Sound-Library-Manager} unter Einstellungen $\to$ Sound-Library-Manager...; das Handbuch behält den Begriff, in der Oberfläche kommt er nicht vor.

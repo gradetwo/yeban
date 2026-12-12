@@ -654,6 +654,8 @@ The four delay-sync parameters (\texttt{delay\_sync\_enabled}/\texttt{delay\_syn
 
 A misspelled parameter name fails loudly at write time when it is close enough: within an edit distance of 2 of a recognised name (for example \texttt{eq\_low\_gian} against \texttt{eq\_low\_gain}), the write is refused with the nearest suggestion. A more distant unknown name (for example \texttt{reverb\_mix}) does not silently take effect; it lands in the read-back \texttt{unrecognisedParams}.
 
+Predelay registration note: early reflections have no independent parameter; \texttt{reverb\_predelay\_s} aliases \texttt{reverb\_predelay}, and \texttt{conv\_pre\_delay\_s} and \texttt{conv\_predelay} alias \texttt{conv\_predelay\_s} (all case-insensitive), while non-finite values fall back to 0.0 s. The predelay line is fixed at 9600 frames, so at 192 kHz the practical ceiling is about 50 ms; Freeverb written as 0 still has 1 frame, convolution at 0 is true zero.
+
 \subsection{SFZ and sample-library management}
 
 What this section calls the sample library is the \textbf{Sound Library Manager} panel opened from Settings $\to$ Sound Library Manager...; the manual keeps the term “sample library”, but the interface never uses that word.

@@ -418,6 +418,8 @@ caída sigue \texttt{reverb\_size}. El nombre canónico para la mezcla húmeda d
 reverb es \texttt{reverb\_wet}, no \texttt{reverb\_mix}. El nombre canónico para el umbral del compresor es \texttt{threshold\_db}, no \texttt{compressor\_threshold}. La lista completa por
 dispositivo está en \texttt{crates/yeban-mcp/src/effect\_params.rs}.
 
+Registro del predelay de reverb: las reflexiones tempranas no tienen control independiente; su forma sigue indirectamente la disposición comb/allpass y \texttt{reverb\_kind}. Cambiar \texttt{reverb\_predelay} de modo que cambie el número de frames vacía la línea de predelay e interrumpe brevemente la entrada húmeda mientras la cola ya presente en las líneas comb sigue decayendo. El predelay de la reverb de bus SFZ viene de \texttt{param4} (preferido) o de \texttt{set\_cc} en offset+3, normalizado y multiplicado por 0,1 s, con 0,012 s por defecto.
+
 \section{Preajustes nativos}
 
 «Archivo $\rightarrow$ Preajustes nativos...» abre un panel de presets\index{preajustes nativos (native presets)} independiente. El

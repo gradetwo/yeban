@@ -370,6 +370,10 @@ L'EQ est une structure fixe à quatre bandes : shelf grave, pic, pic, shelf aigu
 
 \section{Préréglages natifs}
 
+Enregistrement du pré-délai de réverbération : les réflexions précoces n'ont pas de contrôle indépendant ; leur forme suit indirectement la disposition comb/allpass et \texttt{reverb\_kind}. Modifier \texttt{reverb\_predelay} au point de changer le nombre de trames vide la ligne de pré-délai, interrompant brièvement l'entrée humide pendant que la queue déjà dans les lignes comb continue de décroître. Le pré-délai de la réverbération de bus SFZ vient de \texttt{param4} (prioritaire) ou de \texttt{set\_cc} à offset+3, normalisé et multiplié par 0,1 s, avec 0,012 s par défaut.
+
+\section{Bibliothèque de préréglages native}
+
 « Fichier $\rightarrow$ Bibliothèque de préréglages native... » ouvre un panneau de préréglages
 indépendant. Le panneau fait six choses : lister les préréglages (préréglages d'usine et
 bibliothèque utilisateur côte à côte), en appliquer un à la piste courante, enregistrer la piste

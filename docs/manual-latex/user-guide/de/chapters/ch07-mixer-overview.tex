@@ -417,6 +417,8 @@ folgt \texttt{reverb\_size}. Der normierte Name für die Hall-Feuchte ist
 \texttt{reverb\_wet}, nicht \texttt{reverb\_mix}. Der normierte Name für die Kompressorschwelle ist \texttt{threshold\_db}, nicht \texttt{compressor\_threshold}. Eine vollständige, nach Gerät
 gegliederte Liste steht in \texttt{crates/yeban-mcp/src/effect\_params.rs}.
 
+Registrierung des Hall-Pre-Delays: Frühreflexionen haben keine unabhängige Steuerung; ihre Form folgt indirekt aus dem Comb-/Allpass-Layout und \texttt{reverb\_kind}. Eine Änderung von \texttt{reverb\_predelay}, die die Framezahl ändert, leert die Pre-Delay-Linie und unterbricht kurz den Wet-Eingang, während die bereits in den Comb-Linien befindliche Fahne weiter abklingt. Das Pre-Delay des SFZ-Bus-Halls kommt aus \texttt{param4} (bevorzugt) oder \texttt{set\_cc} bei offset+3, normiert und mit 0,1 s multipliziert, Vorgabe 0,012 s.
+
 \section{Native Presets}
 
 „Datei $\rightarrow$ Native Presets...“ öffnet ein eigenständiges Preset-Panel\index{Native Presets}. Das Panel

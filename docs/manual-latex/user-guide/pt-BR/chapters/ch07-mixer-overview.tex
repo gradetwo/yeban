@@ -388,6 +388,10 @@ O EQ é uma estrutura fixa de quatro bandas: shelf de graves, pico, pico, shelf 
 
 \section{Presets nativos}
 
+Registro do pré-delay da reverb: as reflexões iniciais não têm controle independente; sua forma segue indiretamente o arranjo comb/allpass e \texttt{reverb\_kind}. Mudar \texttt{reverb\_predelay} de modo a alterar o número de quadros limpa a linha de pré-delay, interrompendo brevemente a entrada molhada enquanto a cauda já nas linhas comb continua decaindo. O pré-delay da reverb de barramento SFZ vem de \texttt{param4} (preferido) ou de \texttt{set\_cc} em offset+3, normalizado e multiplicado por 0,1 s, com padrão de 0,012 s.
+
+\section{Biblioteca nativa de presets}
+
 «Arquivo $\rightarrow$ Biblioteca nativa de presets...» abre um painel de presets independente. O
 painel faz seis coisas: listar presets (os de fábrica e a biblioteca do usuário lado a lado),
 aplicar um à faixa atual, salvar a faixa atual como preset, renomear um preset, remover

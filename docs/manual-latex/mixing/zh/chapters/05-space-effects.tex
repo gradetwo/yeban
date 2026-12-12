@@ -101,6 +101,8 @@ Freeverb 混响 & 8 梳状 + 4 全通/声道，单声道输入取中值，湿路
 
 \texttt{reverb\_damp} 只管尾巴的高频：数值越大，尾巴越暗、越短；它不影响直达声。\texttt{reverb\_predelay} 只推湿路，干声不动；0.012 s 是默认的 12 ms，拉到 0.1 s 就是 100 ms。\texttt{reverb\_wet} 是湿路电平，DSP 里干路自动取 1 − wet；它不是一个独立的“dry/wet”旋钮。
 
+早期反射没有独立控制：Freeverb 契约只有 size、damp、wet、predelay、kind 与 decay，早期反射的形态由梳状/全通布局与 \texttt{reverb\_kind} 间接决定，没有单独的电平、时间或开关。改动 \texttt{reverb\_predelay} 且换算后的帧数变化时，引擎会清空预延迟线并复位读指针，新输入要等新的预延迟走完才进入湿路；已经在梳状线里的尾巴不会被清掉，会继续衰减，所以听感是湿路入口短暂中断，而不是整条尾巴被切断。SFZ 总线混响走同一条路径：\texttt{param4} 优先，否则取 \texttt{set\_cc} 的 offset+3，两者都按 0--1 归一后乘 0.1 s，缺省为 0.012 s，运行期 CC 热改也经此写入。别名拼写同样有效且不区分大小写：\texttt{reverb\_predelay\_s} 等同 \texttt{reverb\_predelay}，卷积侧 \texttt{conv\_pre\_delay\_s} 与 \texttt{conv\_predelay} 等同 \texttt{conv\_predelay\_s}；写入非有限值（NaN/Inf）时，两侧预延迟都回落到 0.0 s。当前实现还有采样率上限：预延迟线固定 9600 帧，在 192 kHz 下即使写 0.1 s，实际也只约 50 ms（Freeverb 9599 帧、卷积 9600 帧）。另外 Freeverb 写 0 仍保留 1 帧预延迟，而卷积写 0 是真零延迟。
+
 注意：参数名有坑：\texttt{reverb\_mix} 与 \texttt{reverb\_width} 是引擎\textbf{刻意不认}的拼写。湿干比要写 \texttt{reverb\_wet}（或别名 \texttt{reverb\_wet\_mix}）；宽度没有曝光到契约，内部默认 0.8，不能拿 \texttt{reverb\_width} 当旋钮写。写成不认的名字，设备卡会把它列进“未识别参数”，声音不变。
 
 \section{卷积混响的参数}

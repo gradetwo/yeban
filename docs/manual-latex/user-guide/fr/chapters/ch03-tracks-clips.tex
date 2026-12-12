@@ -640,6 +640,8 @@ Les quatre paramètres de synchronisation du délai (\texttt{delay\_sync\_enable
 
 Un nom de paramètre mal orthographié échoue bruyamment à l'écriture quand il est assez proche : à une distance d'édition de 2 ou moins d'un nom reconnu (par exemple \texttt{eq\_low\_gian} contre \texttt{eq\_low\_gain}), l'écriture est refusée avec la suggestion la plus proche. Un nom inconnu plus éloigné (par exemple \texttt{reverb\_mix}) ne prend pas effet silencieusement ; il atterrit dans les \texttt{unrecognisedParams} relus.
 
+Note d'enregistrement du pré-délai : les réflexions précoces n'ont pas de paramètre indépendant ; \texttt{reverb\_predelay\_s} est un alias de \texttt{reverb\_predelay}, et \texttt{conv\_pre\_delay\_s} et \texttt{conv\_predelay} sont des alias de \texttt{conv\_predelay\_s} (tous insensibles à la casse), tandis que les valeurs non finies retombent à 0,0 s. La ligne de pré-délai est fixée à 9600 trames, donc à 192 kHz le plafond pratique est d'environ 50 ms ; Freeverb écrit à 0 garde 1 trame, la convolution à 0 est un vrai zéro.
+
 \subsection{SFZ et gestion de la bibliothèque d'échantillons}
 
 Ce que cette section appelle bibliothèque d'échantillons est le panneau \textbf{Gestionnaire de la bibliothèque de sons}, sous Réglages $\to$ Gestionnaire de la bibliothèque de sons... ; le manuel garde ce terme, mais l'interface ne l'emploie pas.

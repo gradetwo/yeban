@@ -360,6 +360,8 @@ Reverb & Pre-delay & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
 
 The EQ is a fixed four-band shaping structure: low shelf, peak, peak, high shelf, with no switchable band types; the shelf slope is fixed at S=1 (about 12 dB/oct), the low cut keeps Q at $1/\sqrt{2}$, and there is no linear-phase mode. The low shelf corner sits at 20…1000 Hz (default 200), the mid centre at 200…8000 Hz (default 1000), the high-mid centre at 200…8000 Hz (default 3000) and the high shelf corner at 1000…16000 Hz (default 4000); both mid bands keep Q at 0.3…6.0 (default 0.9). Only the low-shelf gain (\texttt{eq\_low\_gain}) is draggable in the UI; every other parameter is written through MCP or automation. The canonical name for reverb wet level is \texttt{reverb\_wet}, not \texttt{reverb\_mix}; the canonical name for the compressor threshold is \texttt{threshold\_db}, not \texttt{compressor\_threshold}. Use canonical names in automation and MCP.
 
+Reverb predelay registration: early reflections have no independent control; their shape follows indirectly from the comb/allpass layout and \texttt{reverb\_kind}. Changing \texttt{reverb\_predelay} so the frame count changes clears the predelay line, briefly interrupting the wet input while the tail already in the comb lines keeps decaying. SFZ bus reverb predelay comes from \texttt{param4} (preferred) or \texttt{set\_cc} at offset+3, normalized and multiplied by 0.1 s, defaulting to 0.012 s.
+
 \section{Native presets}
 
 ``File $\rightarrow$ Native presets...'' opens a standalone preset\index{native presets} panel. The panel does
