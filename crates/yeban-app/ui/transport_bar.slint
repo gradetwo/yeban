@@ -1723,7 +1723,7 @@ export component TransportHeaderBar inherits Rectangle {
                     if !root.overflow : Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-scale-button";
-                        accessible-label: @tr("全局工程调式： 点击循环切换");
+                        accessible-label: @tr("调性 / 音阶：点击循环切换");
                         accessible-action-default => {
                             root.change-scale(root.scale-next-key);
                         }
@@ -1753,7 +1753,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 root.change-scale(root.scale-next-key);
                             }
                         }
-                        TooltipBubble { text: @tr("全局工程调式： 点击循环切换"); is-visible: scale_touch.has-hover; }
+                        TooltipBubble { text: @tr("调性 / 音阶：点击循环切换"); is-visible: scale_touch.has-hover; }
                     }
                 }
             }
@@ -2060,7 +2060,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 height: 34px;
                                 accessible-role: button;
                                 accessible-id: "transport-overflow-scale-row";
-                                accessible-label: @tr("全局工程调式： 点击循环切换");
+                                accessible-label: @tr("调性 / 音阶：点击循环切换");
                                 accessible-action-default => {
                                     root.change-scale(root.scale-next-key);
                                     overflow-popup.close();

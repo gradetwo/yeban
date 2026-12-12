@@ -60,8 +60,8 @@ msgstr "Tempo du projet : cliquer pour modifier (20-999, décimales prises en ch
 
 
 
-msgid "全局工程调式： 点击循环切换"
-msgstr "Tonalité / gamme du projet : cliquer pour changer"
+msgid "调性 / 音阶：点击循环切换"
+msgstr "Tonalité / Gamme : cliquer pour changer"
 
 msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
 msgstr "Latence du buffer audio : cliquer pour changer à chaud (64/128/256/512/1024/2048 éch.)"
