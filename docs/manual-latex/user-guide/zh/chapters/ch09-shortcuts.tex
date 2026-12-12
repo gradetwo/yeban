@@ -37,7 +37,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 \section{按工作流分组的常用键}
 
-以下键位取自策略表 SHORTCUTS 与界面层直达键 UI_SHORTCUTS，按做事的顺序分组；其中 F4 属于后者，不在策略表内。
+以下键位取自策略表 SHORTCUTS 与界面层直达键 UI_SHORTCUTS，按做事的顺序分组。界面层直达键共六条：I、H、Q、T、D、F4，均不在策略表内。
 
 \subsection{工程与编辑}
 
@@ -98,10 +98,10 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 \subsection{常用键补表（44 条）}
 
-策略表共 86 条已实现绑定；下表按英文版的收录口径，把策略表中 44 条常用绑定（策略表的子集，全量见应用内速查）逐条列出；正文已出现的键也一并重列，便于集中查阅。键名保持策略表的规范写法，跨平台折叠规则同上。全量键位与落地状态仍以应用内速查为准。
+策略表共 86 条已实现绑定；下表按英文版的收录口径逐条列出 44 条常用键：其中 43 条是策略表的子集，另 1 条 T 是界面层直达键（不在策略表内，表中已标注）；全量见应用内速查。下表另补正文未展开的常用键，便于集中查阅。键名保持策略表的规范写法，跨平台折叠规则同上。全量键位与落地状态仍以应用内速查为准。
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{策略表中补入本章的 44 条已实现快捷键}\label{tab:ch09-common}\\
+\caption{补入本章的 44 条常用键（43 条策略表绑定 + 1 条界面层直达键 T）}\label{tab:ch09-common}\\
 \toprule
 键位 & 动作 \\
 \midrule
@@ -153,9 +153,43 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \texttt{Cmd/Ctrl+M} & 选中剪辑静音 \\
 \texttt{M} & 选中轨静音 \\
 \texttt{S} & 选中轨独奏 \\
-\texttt{T} & 悬停提示开关 \\
+\texttt{T} & 悬停提示开关（界面层直达键，不在策略表内） \\
 \bottomrule
 \end{longtable}
+
+\subsection{命令面板的 13 条命令}
+
+命令面板（Cmd/Ctrl+K 打开）内置 13 条命令，下表逐条列出 id、名称、分类与面板内快捷键（无快捷键者以 --- 表示）。
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{命令面板的 13 条命令}\label{tab:ch09-palette}\\
+\toprule
+命令 id & 名称 & 分类 & 快捷键 \\
+\midrule
+\endfirsthead
+\toprule
+命令 id & 名称 & 分类 & 快捷键 \\
+\midrule
+\endhead
+\texttt{file-new} & 新建空白工程 & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & 新建 MIDI 轨 & Track & Cmd/Ctrl+Shift+N \\
+\texttt{action-add-track} & 新增轨道 (Add Audio/MIDI Track) & Track & --- \\
+\texttt{persona-default} & 切换至：夜半全景工作区（默认 Production） & Layout & --- \\
+\texttt{persona-ableton} & 切换至：现场激发工作区（Clip 矩阵 Performance） & Layout & --- \\
+\texttt{persona-logic} & 切换至：线性编曲工作区（时间轴编曲 Arrange） & Layout & --- \\
+\texttt{persona-cubase} & 切换至：混音控制台工作区（母带监听 Mix \& Master） & Layout & --- \\
+\texttt{toggle-hotspots} & 打开/关闭创新工作流与架构透视 (Insights) & Help & H \\
+\texttt{toggle-tooltips} & 切换悬浮提示开关 & View & T \\
+\texttt{tab-stacked} & 切换底栏：设备堆叠 (Stacked) & View & F3 \\
+\texttt{tab-devices} & 切换底栏：设备机架 (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & 切换底栏：混音控制台 (Mixer) & View & X \\
+\texttt{tab-pianoroll} & 切换底栏：钢琴卷帘 (Piano Roll) & View & P \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start}（跳到循环起点）是走带菜单项，不在命令面板的 13 条之内；它无默认快捷键，从菜单调用。
+
+能力边界：键位不可自定义——策略表是编译期常量，没有重绑入口；没有宏命令录制（宏是设备/轨内参数宏，见第~\ref{ch:automation-modulation}~章）；没有脚本引擎（批次执行 \texttt{--apply-ops} / \texttt{--dry-run} 见第~\ref{ch:entry-points}~章）。
 
 \subsection{输入法的例外}
 
@@ -165,8 +199,7 @@ IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为
 提交后再按即可。F5/F6 也不例外：组字中同样被输入法吞掉，不切换视图。
 
 普通文本输入（未进入 IME 合成态）时，键归文本框（\texttt{PassThrough}），Tab
-做焦点轮转，与普通表单一致，不会触发上面的动作。唯一仍放行的键是
-Cmd/Ctrl+Shift+S，触发另存为。两列的说法要分清：\texttt{--print-shortcuts} 打印表确有「画布聚焦」与「文本输入 + IME 合成态」两列；应用内速查面板则是键位、动作、落地状态三列。ShortcutRow 本身只有标签、动作、键位、修饰键与落地状态五个字段，画布聚焦还是文本输入、是否处于 IME 合成态，由输入解析器按焦点与合成态判定（input.rs）。
+做焦点轮转，与普通表单一致，不会触发上面的动作。放行规则按源码登记（\texttt{input.rs} 的 \texttt{text\_input\_global\_shortcut}）：Esc 放行；方向键不放行；Cmd/Ctrl+C/V/X/A/Z/Y 不放行（留给文本框的复制、粘贴、剪切、全选、撤销、重做）；其余 Cmd/Ctrl 与 Alt 组合全部放行，包括 Ctrl+S 保存与 Cmd/Ctrl+Shift+S 另存为。两列的说法要分清：\texttt{--print-shortcuts} 打印表确有「画布聚焦」与「文本输入 + IME 合成态」两列；应用内速查面板则是键位、动作、落地状态三列。ShortcutRow 本身只有标签、动作、键位、修饰键与落地状态五个字段，画布聚焦还是文本输入、是否处于 IME 合成态，由输入解析器按焦点与合成态判定（input.rs）。
 
 \screenshot{ch09-shortcuts-panel}{「帮助 $\to$ 快捷键速查」面板，显示键位（含规范写法）、说明与落地状态三列（本版状态列为空）}
 
@@ -196,7 +229,7 @@ Cmd/Ctrl+Shift+S，触发另存为。两列的说法要分清：\texttt{--print-
 
 \section{帮助主题映射}
 
-\paragraph{A/B 盲听} A/B 盲听：[ 与 ] 是同一个开关，再按一次回到主线。默认提案为上次保存的状态。提示原文（Toast 逐字）：「暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听」「与上次保存无差异，没有可试听的内容」「还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比」。
+\paragraph{A/B 盲听} A/B 盲听：[ 与 ] 是方向性按键，不是同一个开关翻转——[ 定死主线，] 定死 AI 提案分支。默认提案为上次保存的状态。提示原文（Toast 逐字）：「暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听」「与上次保存无差异，没有可试听的内容」「还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比」。
 
 \begin{table}[htbp]
 \centering

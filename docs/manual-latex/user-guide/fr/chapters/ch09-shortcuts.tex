@@ -40,7 +40,7 @@ Sous macOS, les touches de fonction F1--F10 sont par défaut des touches systèm
 
 \section{Raccourcis courants par flux de travail}
 
-Les raccourcis ci-dessous proviennent du tableau des stratégies SHORTCUTS et des touches directes de la couche interface UI_SHORTCUTS, regroupés dans l'ordre où l'on travaille ; F4 appartient à ces dernières et n'est pas une entrée du tableau des stratégies.
+Les raccourcis ci-dessous proviennent du tableau des stratégies SHORTCUTS et des touches directes de la couche interface UI_SHORTCUTS, regroupés dans l'ordre où l'on travaille. Les touches directes de la couche interface sont au nombre de six : I, H, Q, T, D et F4 ; aucune n'est une entrée du tableau des stratégies.
 
 \subsection{Projets et édition}
 
@@ -101,11 +101,11 @@ Cliquez sur le timecode pour saisir une position : numéro de mesure, mesure:tem
 
 \subsection{Tableau complémentaire des raccourcis courants (44 entrées)}
 
-Le tableau des stratégies compte 86 liaisons déjà mises en œuvre au total ; le tableau ci-dessous en énumère 44 (les autres figurent dans les sections de flux de travail ci-dessus) ; les noms de touches conservent la notation canonique du tableau des stratégies, avec la même règle de
+Le tableau des stratégies compte 86 liaisons déjà mises en œuvre au total ; le tableau ci-dessous énumère 44 raccourcis courants : 43 sont un sous-ensemble du tableau des stratégies, et un, T, est une touche directe de la couche interface (pas une entrée du tableau des stratégies ; annotée dans le tableau) ; le tableau complète en outre les raccourcis courants que le texte ne développe pas ; les noms de touches conservent la notation canonique du tableau des stratégies, avec la même règle de
 repli par plateforme. Pour la liste complète et l'état de mise en œuvre, se reporter à la référence in-app.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{44 raccourcis déjà mis en œuvre ajoutés à ce chapitre depuis le tableau des stratégies}\label{tab:ch09-common}\\
+\caption{44 raccourcis courants ajoutés à ce chapitre (43 liaisons du tableau des stratégies + 1 touche directe T)}\label{tab:ch09-common}\\
 \toprule
 Touche & Action \\
 \midrule
@@ -157,9 +157,43 @@ Touche & Action \\
 \texttt{Cmd/Ctrl+M} & Couper le son du clip sélectionné \\
 \texttt{M} & Muet de la piste sélectionnée \\
 \texttt{S} & Solo de la piste sélectionnée \\
-\texttt{T} & Afficher / masquer les infobulles flottantes \\
+\texttt{T} & Afficher / masquer les infobulles flottantes (touche directe de la couche interface, pas une entrée du tableau des stratégies) \\
 \bottomrule
 \end{longtable}
+
+\subsection{Les 13 commandes de la palette de commandes}
+
+La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 13 commandes intégrées ; le tableau énumère l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas).
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{Les 13 commandes de la palette de commandes}\label{tab:ch09-palette}\\
+\toprule
+Id de commande & Nom & Catégorie & Raccourci \\
+\midrule
+\endfirsthead
+\toprule
+Id de commande & Nom & Catégorie & Raccourci \\
+\midrule
+\endhead
+\texttt{file-new} & Nouveau projet vide & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & Nouvelle piste MIDI & Track & Cmd/Ctrl+Shift+N \\
+\texttt{action-add-track} & Ajouter une piste (Add Audio/MIDI Track) & Track & --- \\
+\texttt{persona-default} & Basculer vers : espace panoramique Yeban (Production par défaut) & Layout & --- \\
+\texttt{persona-ableton} & Basculer vers : espace de performance live (matrice de clips Performance) & Layout & --- \\
+\texttt{persona-logic} & Basculer vers : espace d'arrangement linéaire (timeline Arrange) & Layout & --- \\
+\texttt{persona-cubase} & Basculer vers : espace console de mixage (Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Afficher / masquer le flux d'innovation et l'architecture (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Afficher / masquer les infobulles flottantes & View & T \\
+\texttt{tab-stacked} & Barre inférieure : appareils empilés (Stacked) & View & F3 \\
+\texttt{tab-devices} & Barre inférieure : rack d'appareils (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Barre inférieure : console de mixage (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Barre inférieure : piano roll (Piano Roll) & View & P \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start} (aller au début de la boucle) est un élément du menu transport et ne fait pas partie des 13 commandes de la palette ; sans raccourci par défaut, il s'appelle depuis le menu.
+
+Limites de capacité : les touches ne sont pas personnalisables --- le tableau des stratégies est une constante de compilation, sans point d'entrée pour réassigner ; il n'y a pas d'enregistrement de commandes macro (les macros sont des macros de paramètres d'appareil/piste, voir chapitre~\ref{ch:automation-modulation}) ; et il n'y a pas de moteur de script (exécution par lots via \texttt{--apply-ops} / \texttt{--dry-run}, voir chapitre~\ref{ch:entry-points}).
 
 \subsection{L'exception IME}
 
@@ -172,8 +206,7 @@ composition puis appuyer de nouveau sur la touche. F5/F6 ne font pas exception :
 
 En saisie de texte ordinaire (sans composition IME), les touches reviennent à la zone de
 texte (\texttt{PassThrough}) — Tab fait tourner le focus entre les champs, comme dans un
-formulaire normal — et ne déclenchent pas les actions ci-dessus. La seule touche qui
-agit encore est Cmd/Ctrl+Shift+S, qui ouvre « Enregistrer sous ». Le tableau des
+formulaire normal — et ne déclenchent pas les actions ci-dessus. La règle de passage, telle qu'enregistrée dans le code source (\texttt{text\_input\_global\_shortcut} dans \texttt{input.rs}) : Échap passe ; les flèches ne passent pas ; Cmd/Ctrl+C/V/X/A/Z/Y ne passent pas (ils restent à la zone de texte pour copier, coller, couper, tout sélectionner, annuler et rétablir) ; toutes les autres combinaisons Cmd/Ctrl et Alt passent, y compris Ctrl+S (enregistrer) et Cmd/Ctrl+Shift+S (« Enregistrer sous »). Le tableau des
 stratégies comporte deux colonnes distinctes qui expliquent la différence entre
 « focus sur le canevas » et « saisie de texte + composition IME ».
 
@@ -205,7 +238,7 @@ Valeurs par défaut : le métronome démarre coupé et le décompte à 0 mesure 
 
 \section{Cartographie des sujets d'aide}
 
-\paragraph{A/B blind audition} L'écoute aveugle A/B : les deux touches [ et ] actionnent le même interrupteur ; appuyer à nouveau revient à la ligne principale. La proposition par défaut est le dernier état enregistré. Textes des messages (Toast, mot pour mot, en chinois) : « 暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听 » ; « 与上次保存无差异，没有可试听的内容 » ; « 还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比 ».
+\paragraph{A/B blind audition} L'écoute aveugle A/B : les deux touches [ et ] sont directionnelles, et non les deux côtés d'un même interrupteur --- [ fixe la ligne principale, ] fixe la branche de proposition IA. La proposition par défaut est le dernier état enregistré. Textes des messages (Toast, mot pour mot, en chinois) : « 暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听 » ; « 与上次保存无差异，没有可试听的内容 » ; « 还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比 ».
 
 \begin{table}[htbp]
 \centering

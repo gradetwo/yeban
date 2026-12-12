@@ -39,7 +39,7 @@ Unter macOS sind die Funktionstasten F1--F10 standardmäßig Systemtasten (Helli
 
 \section{Häufige Tasten nach Arbeitsablauf}
 
-Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-direkten Tasten UI_SHORTCUTS, gruppiert in der Reihenfolge, in der Sie üblicherweise arbeiten; F4 gehört zu Letzteren und ist kein Eintrag der Richtlinientabelle.
+Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-direkten Tasten UI_SHORTCUTS, gruppiert in der Reihenfolge, in der Sie üblicherweise arbeiten. UI-direkte Tasten gibt es insgesamt sechs: I, H, Q, T, D und F4; keine davon ist ein Eintrag der Richtlinientabelle.
 
 \subsection{Projekte und Bearbeiten}
 
@@ -113,10 +113,10 @@ Timecode anklicken, um eine Position einzugeben: Taktnummer, Takt:Schlag, Takt:S
 \clearpage
 \subsection{Häufige Tasten (44)}
 
-Die Richtlinientabelle hat insgesamt 86 implementierte Bindungen; die Tabelle listet nach der Konvention der englischen Ausgabe 44 häufige Bindungen (eine Teilmenge davon; die vollständige Liste steht in der In-App-Referenz) auf; bereits im Kapitel genannte Tasten werden zur besseren Nachschlagbarkeit erneut aufgeführt. Die Tastennamen behalten die kanonische Schreibweise der Richtlinientabelle; die Plattformfaltung gilt wie oben. Die vollständige Liste und der Implementierungsstatus bleiben in der In-App-Referenz maßgeblich.
+Die Richtlinientabelle hat insgesamt 86 implementierte Bindungen; die Tabelle listet nach der Konvention der englischen Ausgabe 44 häufige Tasten auf: 43 davon sind eine Teilmenge der Richtlinientabelle, eine weitere, T, ist eine UI-direkte Taste (kein Eintrag der Richtlinientabelle; in der Tabelle vermerkt); die vollständige Liste steht in der In-App-Referenz. Die Tabelle ergänzt häufige Tasten, die der Fließtext nicht ausführt. Die Tastennamen behalten die kanonische Schreibweise der Richtlinientabelle; die Plattformfaltung gilt wie oben. Die vollständige Liste und der Implementierungsstatus bleiben in der In-App-Referenz maßgeblich.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{44 häufige Tasten, die in dieses Kapitel aufgenommen wurden}\label{tab:ch09-common}\\
+\caption{44 häufige Tasten in diesem Kapitel (43 Bindungen der Richtlinientabelle + 1 UI-direkte Taste T)}\label{tab:ch09-common}\\
 \toprule
 Taste & Aktion \\
 \midrule
@@ -168,9 +168,43 @@ Taste & Aktion \\
 \texttt{Cmd/Ctrl+M} & Ausgewählten Clip stumm schalten \\
 \texttt{M} & Ausgewählte Spur stummschalten \\
 \texttt{S} & Ausgewählte Spur solo schalten \\
-\texttt{T} & Schwebende Funktionshinweise ein-/ausblenden \\
+\texttt{T} & Schwebende Funktionshinweise ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle) \\
 \bottomrule
 \end{longtable}
+
+\subsection{Die 13 Befehle der Befehlspalette}
+
+Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 13 eingebaute Befehle; die Tabelle führt ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt).
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{Die 13 Befehle der Befehlspalette}\label{tab:ch09-palette}\\
+\toprule
+Befehls-ID & Name & Kategorie & Kurzbefehl \\
+\midrule
+\endfirsthead
+\toprule
+Befehls-ID & Name & Kategorie & Kurzbefehl \\
+\midrule
+\endhead
+\texttt{file-new} & Neues leeres Projekt & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & Neue MIDI-Spur & Track & Cmd/Ctrl+Shift+N \\
+\texttt{action-add-track} & Spur hinzufügen (Add Audio/MIDI Track) & Track & --- \\
+\texttt{persona-default} & Wechseln zu: Yeban-Panorama-Arbeitsbereich (Standard Production) & Layout & --- \\
+\texttt{persona-ableton} & Wechseln zu: Live-Performance-Arbeitsbereich (Clip-Matrix Performance) & Layout & --- \\
+\texttt{persona-logic} & Wechseln zu: linearer Arrange-Arbeitsbereich (Zeitachse Arrange) & Layout & --- \\
+\texttt{persona-cubase} & Wechseln zu: Mischpult-Arbeitsbereich (Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Innovations-Workflow und Architektur-Einblicke ein-/ausblenden (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Schwebende Hinweise ein-/ausblenden & View & T \\
+\texttt{tab-stacked} & Untere Leiste: Geräte-Stapel (Stacked) & View & F3 \\
+\texttt{tab-devices} & Untere Leiste: Geräte-Rack (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Untere Leiste: Mischpult (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Untere Leiste: Piano Roll (Piano Roll) & View & P \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start} (zum Loop-Anfang springen) ist ein Menüpunkt des Transports und gehört nicht zu den 13 Palettenbefehlen; er hat keinen Standard-Kurzbefehl und wird über das Menü aufgerufen.
+
+Fähigkeitsgrenzen: Tasten sind nicht anpassbar --- die Richtlinientabelle ist eine Konstante zur Übersetzungszeit ohne Eintrag zum Neubelegen; es gibt keine Makro-Befehlsaufzeichnung (Makros sind Geräte-/Spur-Parameter-Makros, siehe Kapitel~\ref{ch:automation-modulation}); und es gibt keine Skript-Engine (Stapelausführung über \texttt{--apply-ops} / \texttt{--dry-run}, siehe Kapitel~\ref{ch:entry-points}).
 
 \subsection{Die IME-Ausnahme}
 
@@ -178,7 +212,7 @@ Im Texteingabe- und IME-Kompositionsmodus wird jede Taste einschließlich F5/F6 
 Tastaturkürzel auslöst. Die Richtlinientabelle hat getrennte Spalten, die „Canvas-Fokus“
 gegen „Texteingabe + IME-Komposition“ erklären.
 
-Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) löst Cmd/Ctrl+Shift+S weiterhin „Speichern unter“ aus; das ist die zweite Ausnahme.
+Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) gilt die im Quelltext registrierte Durchlassregel (\texttt{text\_input\_global\_shortcut} in \texttt{input.rs}): Esc wird durchgelassen; Pfeiltasten werden nicht durchgelassen; Cmd/Ctrl+C/V/X/A/Z/Y werden nicht durchgelassen (sie bleiben dem Textfeld für Kopieren, Einfügen, Ausschneiden, Alles auswählen, Rückgängig und Wiederholen); alle übrigen Cmd/Ctrl- und Alt-Kombinationen werden durchgelassen, einschließlich Ctrl+S (Speichern) und Cmd/Ctrl+Shift+S (Speichern unter).
 
 \screenshot{ch09-shortcuts-panel}{Das Panel Hilfe $\to$ Tastaturkürzel mit drei Spalten: Tasten (einschließlich kanonischer Form), Aktionen und Implementierungsstatus (in dieser Version leer)}
 
@@ -208,7 +242,7 @@ Vorgaben: Das Metronom startet ausgeschaltet, der Count-in bei 0 Takten (das Dem
 
 \section{Zuordnung zu Hilfethemen}
 
-\paragraph{A/B-Blindabhörung} A/B-Blindabhörung: Die beiden Tasten [ und ] schalten denselben Umschalter; erneutes Drücken kehrt zur Hauptlinie zurück. Als Standardvorschlag dient der zuletzt gespeicherte Zustand. Hinweise (Toast-Texte, wörtlich, auf Chinesisch): „暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听“; „与上次保存无差异，没有可试听的内容“; „还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比“.
+\paragraph{A/B-Blindabhörung} A/B-Blindabhörung: Die beiden Tasten [ und ] sind richtungsgebunden, nicht zwei Seiten desselben Umschalters --- [ fixiert die Hauptlinie, ] fixiert den KI-Vorschlagszweig. Als Standardvorschlag dient der zuletzt gespeicherte Zustand. Hinweise (Toast-Texte, wörtlich, auf Chinesisch): „暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听“; „与上次保存无差异，没有可试听的内容“; „还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比“.
 
 \begin{table}[htbp]
 \centering

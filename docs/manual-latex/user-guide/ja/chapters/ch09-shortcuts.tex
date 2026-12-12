@@ -38,7 +38,7 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 
 \section{ワークフロー別のよく使うキー}
 
-以下のキーはポリシー表 SHORTCUTS と界面層直達キー UI_SHORTCUTS に由来し、作業を進める順にまとめている。F4 は後者に属し、ポリシー表の項目ではない。
+以下のキーはポリシー表 SHORTCUTS と界面層直達キー UI_SHORTCUTS に由来し、作業を進める順にまとめている。界面層直達キーは全部で 6 つ：I、H、Q、T、D、F4 で、いずれもポリシー表の項目ではない。
 
 \subsection{プロジェクトと編集}
 
@@ -112,10 +112,10 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 \clearpage
 \subsection{よく使うキー（44）}
 
-ポリシー表には実装済みのキー割り当てが合計 86 件あります。本表は英語版と同じ収録方針で、そのうち 44 件の常用キー割り当て（ポリシー表の部分集合、全量はアプリ内リファレンスが正本）を列挙します。本文ですでに説明したキーも参照しやすさのため再掲します。キー名はポリシー表の正規表記を保ち、プラットフォーム別の折り畳み規則は上記と同じです。完全な一覧と実装状況はアプリ内リファレンスが正本です。
+ポリシー表には実装済みのキー割り当てが合計 86 件あります。本表は英語版と同じ収録方針で 44 件の常用キーを列挙します：うち 43 件はポリシー表の部分集合、残り 1 件 T は界面層直達キー（ポリシー表の項目ではなく、表中に明記）です。全量はアプリ内リファレンスが正本です。本表は本文で展開していない常用キーを補います。キー名はポリシー表の正規表記を保ち、プラットフォーム別の折り畳み規則は上記と同じです。完全な一覧と実装状況はアプリ内リファレンスが正本です。
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{この章の常用 44 キー}\label{tab:ch09-common}\\
+\caption{この章の常用 44 キー（ポリシー表 43 件 + 界面層直達キー T 1 件）}\label{tab:ch09-common}\\
 \toprule
 キー & 動作 \\
 \midrule
@@ -167,9 +167,43 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 \texttt{Cmd/Ctrl+M} & 選択中のクリップをミュートする \\
 \texttt{M} & 選択中のトラックをミュートする。 \\
 \texttt{S} & 選択中のトラックをソロにする。 \\
-\texttt{T} & ホバーヒントを切り替える \\
+\texttt{T} & ホバーヒントを切り替える（界面層直達キー、ポリシー表の項目ではない） \\
 \bottomrule
 \end{longtable}
+
+\subsection{コマンドパレットの13コマンド}
+
+コマンドパレット（Cmd/Ctrl+K で開く）には 13 件の組み込みコマンドがあります。下表に id、名前、カテゴリ、パレット内ショートカット（ないものは ---）を列挙します。
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{コマンドパレットの13コマンド}\label{tab:ch09-palette}\\
+\toprule
+コマンド id & 名前 & カテゴリ & ショートカット \\
+\midrule
+\endfirsthead
+\toprule
+コマンド id & 名前 & カテゴリ & ショートカット \\
+\midrule
+\endhead
+\texttt{file-new} & 新規の空プロジェクト & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & 新規 MIDI トラック & Track & Cmd/Ctrl+Shift+N \\
+\texttt{action-add-track} & トラック追加 (Add Audio/MIDI Track) & Track & --- \\
+\texttt{persona-default} & 切替：夜半パノラマワークスペース（既定 Production） & Layout & --- \\
+\texttt{persona-ableton} & 切替：ライブ演奏ワークスペース（Clip マトリクス Performance） & Layout & --- \\
+\texttt{persona-logic} & 切替：リニアアレンジワークスペース（タイムライン Arrange） & Layout & --- \\
+\texttt{persona-cubase} & 切替：ミキシングコンソールワークスペース（Mix \& Master） & Layout & --- \\
+\texttt{toggle-hotspots} & 革新ワークフローとアーキテクチャ透視の表示切替 (Insights) & Help & H \\
+\texttt{toggle-tooltips} & ホバーヒントを切り替える & View & T \\
+\texttt{tab-stacked} & 下部バー：デバイススタック (Stacked) & View & F3 \\
+\texttt{tab-devices} & 下部バー：デバイスラック (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & 下部バー：ミキサーコンソール (Mixer) & View & X \\
+\texttt{tab-pianoroll} & 下部バー：ピアノロール (Piano Roll) & View & P \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start}（ループ開始位置へ移動）はトランスポートメニューの項目で、パレットの 13 件には含まれません。既定のショートカットはなく、メニューから呼び出します。
+
+能力の境界：キーはカスタマイズできません——ポリシー表はコンパイル時定数で、再割り当ての入口がありません。マクロコマンドの記録もありません（マクロはデバイス／トラックのパラメータマクロです。第~\ref{ch:automation-modulation}~章参照）。スクリプトエンジンもありません（\texttt{--apply-ops} / \texttt{--dry-run} によるバッチ実行は第~\ref{ch:entry-points}~章参照）。
 
 \subsection{IME の例外}
 
@@ -177,7 +211,7 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 吸収され（\texttt{ConsumedByIme}）、上記のアクションは発動しない——文字入力中にショートカットが誤爆するのを防ぐための意図的な
 設計である。「キャンバスフォーカス」と「テキスト入力＋IME 変換中」の2列があるのは印刷出力表だけで、アプリ内一覧にはキー・動作・実装状況の3列しかない。
 
-テキスト入力中でも IME 合成状態でない場合（\texttt{PassThrough}）、Cmd/Ctrl+Shift+S は引き続き「名前を付けて保存」を開きます。これが 2 つ目の例外です。
+テキスト入力中でも IME 合成状態でない場合（\texttt{PassThrough}）、ソースに登録された通過規則（\texttt{input.rs} の \texttt{text\_input\_global\_shortcut}）が適用されます：Esc は通過します。方向キーは通過しません。Cmd/Ctrl+C/V/X/A/Z/Y は通過しません（コピー、貼り付け、切り取り、全選択、元に戻す、やり直しのためテキストボックスに残ります）。その他の Cmd/Ctrl および Alt の組み合わせはすべて通過し、Ctrl+S（保存）と Cmd/Ctrl+Shift+S（名前を付けて保存）も含まれます。
 
 \screenshot{ch09-shortcuts-panel}{「ヘルプ $\to$ ショートカット一覧」パネル：キー（正規表記を含む）、アクション、実装状況の 3 列を表示（本版では実装状況列は空）}
 
@@ -207,7 +241,7 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 
 \section{ヘルプトピック対応表}
 
-\paragraph{A/B blind audition} A/B ブラインド試聴：[ と ] は同じスイッチを切り替えます。もう一度押すとメインラインに戻ります。既定の提案は最後に保存した状態です。メッセージ原文（Toast 逐語、中国語）：「暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听」「与上次保存无差异，没有可试听的内容」「还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比」。
+\paragraph{A/B blind audition} A/B ブラインド試聴：[ と ] は方向性キーで、同じスイッチの両側ではありません——[ はメインラインを固定し、] は AI 提案ブランチを固定します。既定の提案は最後に保存した状態です。メッセージ原文（Toast 逐語、中国語）：「暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听」「与上次保存无差异，没有可试听的内容」「还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比」。
 
 \begin{table}[htbp]
 \centering

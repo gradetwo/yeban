@@ -24,7 +24,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
 \section{작업 흐름별 주요 단축키}
 
-아래 키들은 정책 표 SHORTCUTS와 인터페이스 계층 직접 키 UI_SHORTCUTS에서 가져온 것이며, 실제 작업 순서에 맞춰 묶었다. F4는 후자에 속하며 정책 표 항목이 아니다.
+아래 키들은 정책 표 SHORTCUTS와 인터페이스 계층 직접 키 UI_SHORTCUTS에서 가져온 것이며, 실제 작업 순서에 맞춰 묶었다. 인터페이스 계층 직접 키는 모두 여섯 개(I, H, Q, T, D, F4)이며, 어느 것도 정책 표 항목이 아니다.
 
 \subsection{프로젝트 및 편집}
 
@@ -98,10 +98,10 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \clearpage
 \subsection{상용 키(44)}
 
-정책 표에는 이미 구현된 키 바인딩이 모두 86개 있으며, 이 표는 영어판과 같은 수록 기준에 따라 그중 44개의 자주 쓰는 키 바인딩(정책 표의 부분집합, 전체 목록은 앱 내 참조가 기준)을 나열하며, 본문에서 이미 설명한 키도 찾아보기 쉽도록 다시 싣습니다. 키 이름은 정책 표의 표준 표기를 유지하고 플랫폼별 표기 접힘 규칙은 위와 같습니다. 전체 목록과 구현 상태는 앱 내 참조가 기준입니다.
+정책 표에는 이미 구현된 키 바인딩이 모두 86개 있으며, 이 표는 영어판과 같은 수록 기준에 따라 자주 쓰는 키 44개를 나열합니다. 그중 43개는 정책 표의 부분집합이고, 나머지 1개 T는 인터페이스 계층 직접 키(정책 표 항목이 아니며 표에 표시)입니다. 전체 목록은 앱 내 참조가 기준입니다. 이 표는 본문에서 펼치지 않은 상용 키를 추가로 다룹니다. 키 이름은 정책 표의 표준 표기를 유지하고 플랫폼별 표기 접힘 규칙은 위와 같습니다. 전체 목록과 구현 상태는 앱 내 참조가 기준입니다.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{이 장에 추가한 상용 44키}\label{tab:ch09-common}\\
+\caption{이 장에 추가한 상용 44키(정책 표 바인딩 43개 + 인터페이스 계층 직접 키 T 1개)}\label{tab:ch09-common}\\
 \toprule
 키 & 동작 \\
 \midrule
@@ -153,15 +153,49 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \texttt{Cmd/Ctrl+M} & 선택한 클립을 음소거한다 \\
 \texttt{M} & 선택한 트랙을 음소거한다 \\
 \texttt{S} & 선택한 트랙을 솔로로 만든다 \\
-\texttt{T} & 호버 팁 켜기/끄기 \\
+\texttt{T} & 호버 팁 켜기/끄기(인터페이스 계층 직접 키, 정책 표 항목이 아님) \\
 \bottomrule
 \end{longtable}
+
+\subsection{명령 팔레트의 13개 명령}
+
+명령 팔레트(Cmd/Ctrl+K로 열기)에는 내장 명령이 13개 있습니다. 아래 표에 id, 이름, 범주, 팔레트 내 단축키(없는 경우 ---)를 나열합니다.
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{명령 팔레트의 13개 명령}\label{tab:ch09-palette}\\
+\toprule
+명령 id & 이름 & 범주 & 단축키 \\
+\midrule
+\endfirsthead
+\toprule
+명령 id & 이름 & 범주 & 단축키 \\
+\midrule
+\endhead
+\texttt{file-new} & 새 빈 프로젝트 & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & 새 MIDI 트랙 & Track & Cmd/Ctrl+Shift+N \\
+\texttt{action-add-track} & 트랙 추가 (Add Audio/MIDI Track) & Track & --- \\
+\texttt{persona-default} & 전환: 예반 파노라마 작업 공간 (기본 Production) & Layout & --- \\
+\texttt{persona-ableton} & 전환: 라이브 퍼포먼스 작업 공간 (클립 매트릭스 Performance) & Layout & --- \\
+\texttt{persona-logic} & 전환: 선형 편곡 작업 공간 (타임라인 Arrange) & Layout & --- \\
+\texttt{persona-cubase} & 전환: 믹싱 콘솔 작업 공간 (Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & 혁신 워크플로 및 아키텍처 투시 켜기/끄기 (Insights) & Help & H \\
+\texttt{toggle-tooltips} & 호버 팁 켜기/끄기 & View & T \\
+\texttt{tab-stacked} & 하단 바: 장치 스택 (Stacked) & View & F3 \\
+\texttt{tab-devices} & 하단 바: 장치 랙 (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & 하단 바: 믹서 콘솔 (Mixer) & View & X \\
+\texttt{tab-pianoroll} & 하단 바: 피아노 롤 (Piano Roll) & View & P \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start}(루프 시작으로 이동)는 전송 메뉴 항목으로, 팔레트의 13개 명령에 포함되지 않습니다. 기본 단축키가 없으며 메뉴에서 호출합니다.
+
+기능 경계: 키는 사용자 지정할 수 없습니다 --- 정책 표는 컴파일 시점 상수이며 다시 바인딩할 진입점이 없습니다. 매크로 명령 기록도 없습니다(매크로는 장치/트랙 파라미터 매크로입니다. \ref{ch:automation-modulation}장 참조). 스크립트 엔진도 없습니다(\texttt{--apply-ops} / \texttt{--dry-run} 일괄 실행은 \ref{ch:entry-points}장 참조).
 
 \subsection{IME 입력 예외}
 
 텍스트 입력 및 IME 조합 모드에서는 F5/F6을 포함한 모든 키가 입력기에 의해 소비되며(\texttt{ConsumedByIme}) 위의 동작을 실행하지 않는다. 이는 글자를 입력할 때 단축키가 오작동하지 않도록 의도된 설계다. 정책 표에는 ``캔버스 포커스''와 ``텍스트 입력 + IME 조합''을 구분해 설명하는 별도 열이 있다.
 
-텍스트 입력 중이지만 IME 조합 상태가 아니면 (\texttt{PassThrough}) Cmd/Ctrl+Shift+S는 계속 "다른 이름으로 저장"을 엽니다. 이것이 두 번째 예외입니다.
+텍스트 입력 중이지만 IME 조합 상태가 아니면 (\texttt{PassThrough}) 소스에 등록된 통과 규칙(\texttt{input.rs}의 \texttt{text\_input\_global\_shortcut})이 적용됩니다. Esc는 통과합니다. 방향키는 통과하지 않습니다. Cmd/Ctrl+C/V/X/A/Z/Y는 통과하지 않습니다(복사, 붙여넣기, 잘라내기, 모두 선택, 실행 취소, 다시 실행을 위해 텍스트 상자에 남습니다). 그 밖의 모든 Cmd/Ctrl 및 Alt 조합은 통과하며, Ctrl+S(저장)와 Cmd/Ctrl+Shift+S("다른 이름으로 저장")도 포함됩니다.
 
 \screenshot{ch09-shortcuts-panel}{키(표준 표기 포함), 동작, 구현 상태의 세 열을 보여 주는 도움말 $\to$ 단축키 패널(이 버전에서는 상태 열이 비어 있음)}
 
@@ -191,7 +225,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
 \section{도움말 토픽 매핑}
 
-\paragraph{A/B blind audition} A/B 블라인드 청취： [ 와 ] 는 동일한 스위치를 전환하며, 다시 누르면 메인 라인으로 돌아갑니다. 기본 제안은 마지막으로 저장한 상태입니다. 메시지 원문(Toast 그대로, 중국어): «暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听», «与上次保存无差异，没有可试听的内容», «还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比».
+\paragraph{A/B blind audition} A/B 블라인드 청취： [ 와 ] 는 방향성 키이며, 동일한 스위치의 양면이 아닙니다 --- [ 는 메인 라인을 고정하고, ] 는 AI 제안 브랜치를 고정합니다. 기본 제안은 마지막으로 저장한 상태입니다. 메시지 원문(Toast 그대로, 중국어): «暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听», «与上次保存无差异，没有可试听的内容», «还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比».
 
 \begin{table}[htbp]
 \centering

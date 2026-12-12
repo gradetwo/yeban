@@ -40,7 +40,7 @@ En macOS, las teclas de función F1--F10 son teclas del sistema por defecto (bri
 
 \section{Teclas habituales por flujo de trabajo}
 
-Las teclas siguientes proceden de la tabla de política SHORTCUTS y de las teclas directas de la capa de interfaz UI_SHORTCUTS, agrupadas en el orden en que sueles trabajar; F4 pertenece a estas últimas y no es una entrada de la tabla de política.
+Las teclas siguientes proceden de la tabla de política SHORTCUTS y de las teclas directas de la capa de interfaz UI_SHORTCUTS, agrupadas en el orden en que sueles trabajar. Las teclas directas de la capa de interfaz son seis en total: I, H, Q, T, D y F4; ninguna es una entrada de la tabla de política.
 
 \subsection{Proyectos y edición}
 
@@ -114,10 +114,10 @@ Haz clic en el código de tiempo para escribir una posición: número de compás
 \clearpage
 \subsection{Teclas comunes (44)}
 
-La tabla de política tiene 86 vinculaciones ya implementadas en total; la tabla enumera 44 de ellas (las demás están en las secciones de flujo de trabajo anteriores); las teclas citadas antes en el capítulo se repiten aquí para facilitar la consulta. Los nombres de tecla conservan la forma canónica de la tabla de política y el plegado por plataforma es el mismo que arriba. La lista completa y el estado de implementación siguen en la referencia in-app.
+La tabla de política tiene 86 vinculaciones ya implementadas en total; la tabla enumera 44 teclas comunes: 43 son un subconjunto de la tabla de política y una, T, es una tecla directa de la capa de interfaz (no es una entrada de la tabla de política; anotada en la tabla). La tabla añade además teclas comunes que el texto no desarrolla. Los nombres de tecla conservan la forma canónica de la tabla de política y el plegado por plataforma es el mismo que arriba. La lista completa y el estado de implementación siguen en la referencia in-app.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{44 teclas comunes de este capítulo}\label{tab:ch09-common}\\
+\caption{44 teclas comunes de este capítulo (43 vinculaciones de la tabla de política + 1 tecla directa T)}\label{tab:ch09-common}\\
 \toprule
 Tecla & Acción \\
 \midrule
@@ -169,9 +169,43 @@ Tecla & Acción \\
 \texttt{Cmd/Ctrl+M} & Silenciar el clip seleccionado \\
 \texttt{M} & Silenciar la pista seleccionada \\
 \texttt{S} & Poner en solo la pista seleccionada \\
-\texttt{T} & Alternar los consejos flotantes \\
+\texttt{T} & Alternar los consejos flotantes (tecla directa de la capa de interfaz, no es una entrada de la tabla de política) \\
 \bottomrule
 \end{longtable}
+
+\subsection{Los 13 comandos de la paleta de comandos}
+
+La paleta de comandos (se abre con Cmd/Ctrl+K) tiene 13 comandos integrados; la tabla enumera el id, el nombre, la categoría y el atajo en la paleta (--- cuando no hay).
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{Los 13 comandos de la paleta de comandos}\label{tab:ch09-palette}\\
+\toprule
+Id de comando & Nombre & Categoría & Atajo \\
+\midrule
+\endfirsthead
+\toprule
+Id de comando & Nombre & Categoría & Atajo \\
+\midrule
+\endhead
+\texttt{file-new} & Nuevo proyecto en blanco & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & Nueva pista MIDI & Track & Cmd/Ctrl+Shift+N \\
+\texttt{action-add-track} & Añadir pista (Add Audio/MIDI Track) & Track & --- \\
+\texttt{persona-default} & Cambiar a: espacio panorámico Yeban (Production predeterminado) & Layout & --- \\
+\texttt{persona-ableton} & Cambiar a: espacio de interpretación en vivo (matriz de clips Performance) & Layout & --- \\
+\texttt{persona-logic} & Cambiar a: espacio de arreglo lineal (línea de tiempo Arrange) & Layout & --- \\
+\texttt{persona-cubase} & Cambiar a: espacio de consola de mezcla (Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Mostrar / ocultar el flujo de innovación y la arquitectura (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Alternar los consejos flotantes & View & T \\
+\texttt{tab-stacked} & Barra inferior: dispositivos apilados (Stacked) & View & F3 \\
+\texttt{tab-devices} & Barra inferior: rack de dispositivos (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Barra inferior: consola de mezcla (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Barra inferior: piano roll (Piano Roll) & View & P \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start} (ir al inicio del bucle) es un elemento del menú de transporte y no está entre los 13 comandos de la paleta; no tiene atajo predeterminado y se invoca desde el menú.
+
+Límites de capacidad: las teclas no son personalizables --- la tabla de política es una constante en tiempo de compilación, sin punto de entrada para reasignar; no hay grabación de comandos macro (las macros son macros de parámetros de dispositivo/pista, véase el capítulo~\ref{ch:automation-modulation}); y no hay motor de scripts (ejecución por lotes con \texttt{--apply-ops} / \texttt{--dry-run}, véase el capítulo~\ref{ch:entry-points}).
 
 \subsection{La excepción del IME}
 
@@ -179,7 +213,7 @@ En la entrada de texto y en el modo de composición IME, todas las teclas, inclu
 F5/F6, son absorbidas (\texttt{ConsumedByIme}) por el método de entrada y no disparan las acciones anteriores
 — deliberadamente, para que teclear no dispare atajos. Hay que distinguir las dos columnas: la tabla impresa por \texttt{--print-shortcuts} sí tiene las columnas «foco en el lienzo» y «entrada de texto + composición IME»; el panel de atajos in-app, en cambio, tiene tres columnas (tecla, acción y estado de implementación). ShortcutRow solo tiene etiqueta, acción, tecla, modificadores y estado de implementación; es el analizador de entrada quien decide según el foco y el estado de composición IME (input.rs).
 
-En entrada de texto sin composición IME (\texttt{PassThrough}), Cmd/Ctrl+Shift+S sigue activando «Guardar como»; es la segunda excepción.
+En entrada de texto sin composición IME (\texttt{PassThrough}), rige la regla de paso registrada en el código fuente (\texttt{text\_input\_global\_shortcut} en \texttt{input.rs}): Esc pasa; las flechas no pasan; Cmd/Ctrl+C/V/X/A/Z/Y no pasan (quedan para el cuadro de texto: copiar, pegar, cortar, seleccionar todo, deshacer y rehacer); todas las demás combinaciones Cmd/Ctrl y Alt pasan, incluidos Ctrl+S (guardar) y Cmd/Ctrl+Shift+S («Guardar como»).
 
 \screenshot{ch09-shortcuts-panel}{El panel Ayuda $\to$ Atajos de teclado con tres columnas: teclas (con forma canónica), acciones y estado de implementación (vacía en esta versión)}
 
@@ -209,7 +243,7 @@ Valores por defecto: el metrónomo empieza apagado y la cuenta de entrada en 0 c
 
 \section{Mapa de temas de ayuda}
 
-\paragraph{A/B blind audition} Audición ciega A/B: las teclas [ y ] conmutan el mismo interruptor; volver a pulsarlas regresa a la línea principal. La propuesta predeterminada es el último estado guardado. Textos de los avisos (Toast, literales, en chino): «暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听»; «与上次保存无差异，没有可试听的内容»; «还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比».
+\paragraph{A/B blind audition} Audición ciega A/B: las teclas [ y ] son direccionales, no los dos lados de un mismo interruptor --- [ fija la línea principal, ] fija la rama de propuesta de IA. La propuesta predeterminada es el último estado guardado. Textos de los avisos (Toast, literales, en chino): «暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听»; «与上次保存无差异，没有可试听的内容»; «还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比».
 
 \begin{table}[htbp]
 \centering

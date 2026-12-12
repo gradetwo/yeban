@@ -41,7 +41,7 @@ On macOS the function keys F1--F10 are system keys by default (brightness, volum
 
 \section{Common Keys by Workflow}
 
-The keys below come from the policy table SHORTCUTS and the UI-layer direct keys UI_SHORTCUTS, grouped in the order you tend to work; F4 belongs to the latter and is not a policy-table entry.
+The keys below come from the policy table SHORTCUTS and the UI-layer direct keys UI_SHORTCUTS, grouped in the order you tend to work. There are six UI-layer direct keys in all: I, H, Q, T, D, and F4; none of them is a policy-table entry.
 
 \subsection{Projects and editing}
 
@@ -104,12 +104,12 @@ Click the timecode to type a position: bar number, bar:beat, bar:beat:tick and h
 \clearpage
 \subsection{Forty-four-key completion table}
 
-The policy table has 86 implemented bindings in all; the table below lists 44 of them (the rest appear in the workflow sections above). Key names keep the policy-table canonical form; platform folding is
+The policy table has 86 implemented bindings in all; the table below lists 44 common keys: 43 of them are a subset of the policy table, and one, T, is a UI-layer direct key (not a policy-table entry; annotated in the table). Key names keep the policy-table canonical form; platform folding is
 the same as above. The in-app reference remains authoritative for the full table
-and implementation status. The volume and pan rows are re-listed here for completeness even though they already appear under Arranging and editing clips.
+and implementation status. The table additionally covers common keys that the body text does not expand on.
 
 \begin{longtable}{@{}p{4.8cm}p{9.9cm}@{}}
-\caption{Forty-four implemented shortcuts added to this chapter from the policy table}\label{tab:ch09-common}\\
+\caption{Forty-four common keys added to this chapter (43 policy-table bindings + 1 UI-layer direct key T)}\label{tab:ch09-common}\\
 \toprule
 Key & Action \\
 \midrule
@@ -161,9 +161,43 @@ Key & Action \\
 \texttt{Cmd/Ctrl+M} & Mute the selected clip \\
 \texttt{M} & Mute the selected track \\
 \texttt{S} & Solo the selected track \\
-\texttt{T} & Toggle hover tips \\
+\texttt{T} & Toggle hover tips (UI-layer direct key, not a policy-table entry) \\
 \bottomrule
 \end{longtable}
+
+\subsection{The 13 command-palette commands}
+
+The command palette (opened with Cmd/Ctrl+K) has 13 built-in commands; the table lists each id, name, category, and in-palette shortcut (--- where there is none).
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{The 13 command-palette commands}\label{tab:ch09-palette}\\
+\toprule
+Command id & Name & Category & Shortcut \\
+\midrule
+\endfirsthead
+\toprule
+Command id & Name & Category & Shortcut \\
+\midrule
+\endhead
+\texttt{file-new} & New blank project & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & New MIDI track & Track & Cmd/Ctrl+Shift+N \\
+\texttt{action-add-track} & Add track (Add Audio/MIDI Track) & Track & --- \\
+\texttt{persona-default} & Switch to: Yeban panorama workspace (default Production) & Layout & --- \\
+\texttt{persona-ableton} & Switch to: live performance workspace (Clip matrix Performance) & Layout & --- \\
+\texttt{persona-logic} & Switch to: linear arrangement workspace (timeline Arrange) & Layout & --- \\
+\texttt{persona-cubase} & Switch to: mixing console workspace (Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Toggle innovation workflow and architecture insights (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Toggle hover tooltips & View & T \\
+\texttt{tab-stacked} & Bottom bar: stacked devices (Stacked) & View & F3 \\
+\texttt{tab-devices} & Bottom bar: device rack (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Bottom bar: mixer console (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Bottom bar: piano roll (Piano Roll) & View & P \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start} (jump to loop start) is a transport menu item and is not among the 13 palette commands; it has no default shortcut and is invoked from the menu.
+
+Capability boundaries: keys are not customizable --- the policy table is a compile-time constant with no rebinding entry point; there is no macro command recording (macros are device/track parameter macros, see Chapter~\ref{ch:automation-modulation}); and there is no script engine (batch execution via \texttt{--apply-ops} / \texttt{--dry-run}, see Chapter~\ref{ch:entry-points}).
 
 \subsection{The IME exception}
 
@@ -176,8 +210,7 @@ after committing the composition. F5/F6 are no exception: they are swallowed by 
 
 In plain text input without IME composition, keys go to the text box
 (\texttt{PassThrough}) — Tab moves focus between fields, as in a normal form —
-and do not trigger the actions above. The only key that still fires is
-Cmd/Ctrl+Shift+S, which opens Save As. The policy table has separate columns
+and do not trigger the actions above. The pass-through rule, as registered in the source (\texttt{text\_input\_global\_shortcut} in \texttt{input.rs}): Esc passes through; arrow keys do not; Cmd/Ctrl+C/V/X/A/Z/Y do not (they stay with the text box for copy, paste, cut, select all, undo, and redo); every other Cmd/Ctrl and Alt combination passes through, including Ctrl+S save and Cmd/Ctrl+Shift+S Save As. The policy table has separate columns
 explaining "canvas focus" versus "text input + IME composition".
 
 \screenshot{ch09-shortcuts-panel}{The Help $\to$ Shortcuts panel showing three columns: keys (with canonical form), actions, and implementation status (empty in this release)}
@@ -208,7 +241,7 @@ Defaults: the metronome starts off and count-in at 0 bars (the demo project pres
 
 \section{Help Topic Mapping}
 
-\paragraph{A/B blind audition} A/B blind audition: the two keys [ and ] toggle the same switch; pressing again returns to the main line. The default proposal is the last saved state. Toast texts (verbatim, shown in Chinese): ``暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听''; ``与上次保存无差异，没有可试听的内容''; ``还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比''.
+\paragraph{A/B blind audition} A/B blind audition: the two keys [ and ] are directional, not two sides of one toggle switch --- [ pins the main line, ] pins the AI proposal branch. The default proposal is the last saved state. Toast texts (verbatim, shown in Chinese): ``暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听''; ``与上次保存无差异，没有可试听的内容''; ``还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比''.
 
 \begin{table}[htbp]
 \centering

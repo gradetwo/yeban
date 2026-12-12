@@ -40,7 +40,7 @@ No macOS, as teclas de função F1--F10 são, por padrão, teclas do sistema (br
 
 \section{Teclas comuns por fluxo de trabalho}
 
-As teclas abaixo vêm da tabela de política SHORTCUTS e das teclas diretas da camada de interface UI_SHORTCUTS, agrupadas na ordem em que você tende a trabalhar; F4 pertence a estas últimas e não é uma entrada da tabela de política.
+As teclas abaixo vêm da tabela de política SHORTCUTS e das teclas diretas da camada de interface UI_SHORTCUTS, agrupadas na ordem em que você tende a trabalhar. As teclas diretas da camada de interface são seis no total: I, H, Q, T, D e F4; nenhuma é uma entrada da tabela de política.
 
 \subsection{Projetos e edição}
 
@@ -114,10 +114,10 @@ Clique no timecode para digitar uma posição: número do compasso, compasso:pul
 \clearpage
 \subsection{Teclas comuns (44)}
 
-A tabela de política tem 86 vinculações já implementadas no total; a tabela enumera 44 delas (as demais estão nas seções de fluxo de trabalho acima); as teclas já citadas no capítulo são repetidas aqui para facilitar a consulta. Os nomes das teclas mantêm a forma canônica da tabela de políticas e a adaptação por plataforma é a mesma acima. A lista completa e o status de implementação continuam na referência no aplicativo.
+A tabela de política tem 86 vinculações já implementadas no total; a tabela enumera 44 teclas comuns: 43 são um subconjunto da tabela de política e uma, T, é uma tecla direta da camada de interface (não é uma entrada da tabela de política; anotada na tabela). A tabela cobre ainda teclas comuns que o texto não desenvolve. Os nomes das teclas mantêm a forma canônica da tabela de políticas e a adaptação por plataforma é a mesma acima. A lista completa e o status de implementação continuam na referência no aplicativo.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{44 teclas comuns adicionadas a este capítulo}\label{tab:ch09-common}\\
+\caption{44 teclas comuns adicionadas a este capítulo (43 vinculações da tabela de política + 1 tecla direta T)}\label{tab:ch09-common}\\
 \toprule
 Tecla & Ação \\
 \midrule
@@ -169,9 +169,43 @@ Tecla & Ação \\
 \texttt{Cmd/Ctrl+M} & Silenciar o clipe selecionado \\
 \texttt{M} & Silenciar a faixa selecionada \\
 \texttt{S} & Colocar a faixa selecionada em solo \\
-\texttt{T} & Alternar as dicas ao passar o mouse \\
+\texttt{T} & Alternar as dicas ao passar o mouse (tecla direta da camada de interface, não é uma entrada da tabela de política) \\
 \bottomrule
 \end{longtable}
+
+\subsection{Os 13 comandos da paleta de comandos}
+
+A paleta de comandos (aberta com Cmd/Ctrl+K) tem 13 comandos integrados; a tabela enumera o id, o nome, a categoria e o atalho na paleta (--- quando não há).
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{Os 13 comandos da paleta de comandos}\label{tab:ch09-palette}\\
+\toprule
+Id do comando & Nome & Categoria & Atalho \\
+\midrule
+\endfirsthead
+\toprule
+Id do comando & Nome & Categoria & Atalho \\
+\midrule
+\endhead
+\texttt{file-new} & Novo projeto em branco & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & Nova faixa MIDI & Track & Cmd/Ctrl+Shift+N \\
+\texttt{action-add-track} & Adicionar faixa (Add Audio/MIDI Track) & Track & --- \\
+\texttt{persona-default} & Alternar para: espaço panorâmico Yeban (Production padrão) & Layout & --- \\
+\texttt{persona-ableton} & Alternar para: espaço de performance ao vivo (matriz de clipes Performance) & Layout & --- \\
+\texttt{persona-logic} & Alternar para: espaço de arranjo linear (linha do tempo Arrange) & Layout & --- \\
+\texttt{persona-cubase} & Alternar para: espaço da console de mixagem (Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Mostrar / ocultar o fluxo de inovação e a arquitetura (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Alternar as dicas ao passar o mouse & View & T \\
+\texttt{tab-stacked} & Barra inferior: dispositivos empilhados (Stacked) & View & F3 \\
+\texttt{tab-devices} & Barra inferior: rack de dispositivos (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Barra inferior: console de mixagem (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Barra inferior: piano roll (Piano Roll) & View & P \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start} (ir para o início do loop) é um item do menu de transporte e não está entre os 13 comandos da paleta; não tem atalho padrão e é invocado pelo menu.
+
+Limites de capacidade: as teclas não são personalizáveis --- a tabela de política é uma constante em tempo de compilação, sem ponto de entrada para reatribuir; não há gravação de comandos macro (macros são macros de parâmetros de dispositivo/faixa, veja o capítulo~\ref{ch:automation-modulation}); e não há motor de scripts (execução em lote com \texttt{--apply-ops} / \texttt{--dry-run}, veja o capítulo~\ref{ch:entry-points}).
 
 \subsection{A exceção do IME}
 
@@ -179,7 +213,7 @@ Na entrada de texto e no modo de composição do IME, todas as teclas, incluindo
 digitar não dispare atalhos. A tabela de política tem colunas separadas explicando ``foco
 no canvas'' versus ``entrada de texto + composição do IME''.
 
-Em entrada de texto sem composição IME (\texttt{PassThrough}), Cmd/Ctrl+Shift+S ainda aciona "Salvar como"; é a segunda exceção.
+Em entrada de texto sem composição IME (\texttt{PassThrough}), vale a regra de passagem registrada no código-fonte (\texttt{text\_input\_global\_shortcut} em \texttt{input.rs}): Esc passa; as setas não passam; Cmd/Ctrl+C/V/X/A/Z/Y não passam (ficam com a caixa de texto para copiar, colar, recortar, selecionar tudo, desfazer e refazer); todas as outras combinações Cmd/Ctrl e Alt passam, incluindo Ctrl+S (salvar) e Cmd/Ctrl+Shift+S ("Salvar como").
 
 \screenshot{ch09-shortcuts-panel}{O painel Ajuda $\to$ Atalhos de teclado exibindo três colunas: teclas (com forma canônica), ações e status de implementação (vazia nesta versão)}
 
@@ -209,7 +243,7 @@ Padrões: o metrônomo começa desligado e a contagem de entrada em 0 compassos 
 
 \section{Mapeamento de tópicos de ajuda}
 
-\paragraph{Audição cega A/B} Audição cega A/B: as teclas [ e ] alternam o mesmo interruptor; pressionar novamente volta à linha principal. A proposta padrão é o último estado salvo. Textos das mensagens (Toast, literais, em chinês): "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"; "与上次保存无差异，没有可试听的内容"; "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比".
+\paragraph{Audição cega A/B} Audição cega A/B: as teclas [ e ] são direcionais, não os dois lados de um mesmo interruptor --- [ fixa a linha principal, ] fixa a ramificação de proposta de IA. A proposta padrão é o último estado salvo. Textos das mensagens (Toast, literais, em chinês): "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"; "与上次保存无差异，没有可试听的内容"; "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比".
 
 \begin{table}[htbp]
 \centering
