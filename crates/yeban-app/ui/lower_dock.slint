@@ -290,7 +290,7 @@ export component UnifiedLowerDock inherits Rectangle {
     min-height: root.console-maximized ? 0px : root.dock-height;
     max-height: root.console-maximized ? 100000px : root.dock-height;
     vertical-stretch: root.console-maximized ? 1 : 0;
-    background: Theme.bg-panel;
+    background: Theme.persona-bg-panel;
     border-color: Theme.border-subtle;
     accessible-role: tab-list;
     accessible-id: "console-tab-rail";
@@ -317,7 +317,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     spacing: 4px;
 
                     Rectangle {
-                        background: root.active-tab == "stacked" ? Theme.accent : transparent;
+                        background: root.active-tab == "stacked" ? Tokens.accent : transparent;
                         border-radius: Theme.radius;
                         accessible-role: tab;
                         accessible-id: "dock-tab-stacked";
@@ -347,7 +347,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
 
                     Rectangle {
-                        background: root.active-tab == "devices" ? Theme.accent : transparent;
+                        background: root.active-tab == "devices" ? Tokens.accent : transparent;
                         border-radius: Theme.radius;
                         accessible-role: tab;
                         accessible-id: "dock-tab-devices";
@@ -377,7 +377,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
 
                     Rectangle {
-                        background: root.active-tab == "mixer" ? Theme.accent : transparent;
+                        background: root.active-tab == "mixer" ? Tokens.accent : transparent;
                         border-radius: Theme.radius;
                         accessible-role: tab;
                         accessible-id: "dock-tab-mixer";
@@ -407,7 +407,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
 
                     Rectangle {
-                        background: root.active-tab == "pianoroll" ? Theme.accent : transparent;
+                        background: root.active-tab == "pianoroll" ? Tokens.accent : transparent;
                         border-radius: Theme.radius;
                         accessible-role: tab;
                         accessible-id: "dock-tab-pianoroll";
@@ -437,7 +437,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
 
                     Rectangle {
-                        background: root.active-tab == "routing" ? Theme.accent : transparent;
+                        background: root.active-tab == "routing" ? Tokens.accent : transparent;
                         border-radius: Theme.radius;
                         accessible-role: tab;
                         accessible-id: "dock-tab-routing";
@@ -478,9 +478,9 @@ export component UnifiedLowerDock inherits Rectangle {
                         Rectangle {
                             height: 22px;
                             border-radius: 3px;
-                            background: root.macro-panel-open ? Theme.accent.with-alpha(0.22) : (dock-macro-btn.has-hover ? Tokens.line : Tokens.bg-lane2);
+                            background: root.macro-panel-open ? Tokens.accent.with-alpha(0.22) : (dock-macro-btn.has-hover ? Tokens.line : Tokens.bg-lane2);
                             border-width: 1px;
-                            border-color: root.macro-panel-open ? Theme.accent : Tokens.line;
+                            border-color: root.macro-panel-open ? Tokens.accent : Tokens.line;
                             HorizontalLayout {
                                 padding-left: 6px;
                                 padding-right: 6px;
@@ -489,7 +489,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     font-family: Tokens.font-ui;
                                     font-size: 9.5px;
                                     font-weight: 600;
-                                    color: root.macro-panel-open ? Theme.accent : Tokens.skin-text-body;
+                                    color: root.macro-panel-open ? Tokens.accent : Tokens.skin-text-body;
                                     vertical-alignment: center;
                                 }
                             }
@@ -507,9 +507,9 @@ export component UnifiedLowerDock inherits Rectangle {
                         Rectangle {
                             height: 22px;
                             border-radius: 3px;
-                            background: root.dock-instrument-menu-open ? Theme.accent.with-alpha(0.22) : (dock-inst-btn.has-hover ? Tokens.line : Tokens.bg-lane2);
+                            background: root.dock-instrument-menu-open ? Tokens.accent.with-alpha(0.22) : (dock-inst-btn.has-hover ? Tokens.line : Tokens.bg-lane2);
                             border-width: 1px;
-                            border-color: root.dock-instrument-menu-open ? Theme.accent : Tokens.line;
+                            border-color: root.dock-instrument-menu-open ? Tokens.accent : Tokens.line;
                             HorizontalLayout {
                                 padding-left: 6px;
                                 padding-right: 6px;
@@ -518,7 +518,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     font-family: Tokens.font-ui;
                                     font-size: 9.5px;
                                     font-weight: 600;
-                                    color: root.dock-instrument-menu-open ? Theme.accent : Tokens.skin-text-body;
+                                    color: root.dock-instrument-menu-open ? Tokens.accent : Tokens.skin-text-body;
                                     vertical-alignment: center;
                                 }
                             }
@@ -565,10 +565,10 @@ export component UnifiedLowerDock inherits Rectangle {
                             height: 22px;
                             border-radius: 3px;
                             background: root.plugin-panel-open
-                                ? Theme.accent.with-alpha(0.22)
+                                ? Tokens.accent.with-alpha(0.22)
                                 : (dock-plugin-btn.has-hover ? Tokens.line : Tokens.bg-lane2);
                             border-width: 1px;
-                            border-color: root.plugin-panel-open ? Theme.accent : Tokens.line;
+                            border-color: root.plugin-panel-open ? Tokens.accent : Tokens.line;
                             HorizontalLayout {
                                 padding-left: 6px;
                                 padding-right: 6px;
@@ -577,7 +577,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     font-family: Tokens.font-ui;
                                     font-size: 9.5px;
                                     font-weight: 600;
-                                    color: root.plugin-panel-open ? Theme.accent : Tokens.skin-text-body;
+                                    color: root.plugin-panel-open ? Tokens.accent : Tokens.skin-text-body;
                                     vertical-alignment: center;
                                 }
                             }
@@ -678,10 +678,10 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
 
                     Rectangle {
-                        background: root.selected-track-color.mix(Theme.bg-panel, 0.15);
+                        background: root.selected-track-color.mix(Theme.persona-bg-panel, 0.15);
                         border-radius: 4px;
                         border-width: 1px;
-                        border-color: root.selected-track-color.mix(Theme.bg-panel, 0.40);
+                        border-color: root.selected-track-color.mix(Theme.persona-bg-panel, 0.40);
                         height: 24px;
                         HorizontalLayout {
                             padding-left: 8px;
@@ -707,10 +707,10 @@ export component UnifiedLowerDock inherits Rectangle {
                         accessible-action-default => { root.console-maximize-toggle(); }
                         width: 26px;
                         height: 24px;
-                        background: max_btn_touch.has-hover ? Tokens.bg-panel : (root.console-maximized ? Theme.accent.with-alpha(0.25) : Tokens.bg-panel);
+                        background: max_btn_touch.has-hover ? Tokens.bg-panel : (root.console-maximized ? Tokens.accent.with-alpha(0.25) : Tokens.bg-panel);
                         border-radius: 4px;
                         border-width: 1px;
-                        border-color: root.console-maximized ? Theme.accent : Tokens.line-strong;
+                        border-color: root.console-maximized ? Tokens.accent : Tokens.line-strong;
 
                         if !root.console-maximized : Path {
                             width: 12px;
@@ -726,7 +726,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             height: 12px;
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
-                            stroke: Theme.accent;
+                            stroke: Tokens.accent;
                             stroke-width: 1.5px;
                             commands: "M 4 1 L 4 4 L 1 4 M 8 1 L 8 4 L 11 4 M 11 8 L 8 8 L 8 11 M 4 11 L 4 8 L 1 8";
                         }
@@ -1381,9 +1381,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                 height: 24px;
                                 horizontal-stretch: 1;
                                 border-radius: 3px;
-                                background: empty_add_synth.has-hover ? Theme.accent.with-alpha(0.25) : Tokens.bg-lane2;
+                                background: empty_add_synth.has-hover ? Tokens.accent.with-alpha(0.25) : Tokens.bg-lane2;
                                 border-width: 1px;
-                                border-color: Theme.accent.with-alpha(0.45);
+                                border-color: Tokens.accent.with-alpha(0.45);
                                 HorizontalLayout {
                                     alignment: center;
                                     Text { text: @tr("+ 内置合成器"); font-family: Tokens.font-ui; font-size: 9.5px; font-weight: 700; color: Tokens.skin-text-strong; vertical-alignment: center; }
@@ -1466,9 +1466,9 @@ export component UnifiedLowerDock inherits Rectangle {
                         Rectangle {
                             height: 24px;
                             border-radius: 3px;
-                            background: empty_add_plugin.has-hover ? Theme.accent.with-alpha(0.25) : Tokens.bg-lane2;
+                            background: empty_add_plugin.has-hover ? Tokens.accent.with-alpha(0.25) : Tokens.bg-lane2;
                             border-width: 1px;
-                            border-color: Theme.accent.with-alpha(0.45);
+                            border-color: Tokens.accent.with-alpha(0.45);
                             HorizontalLayout {
                                 alignment: center;
                                 Text { text: @tr("+ 插件与 ARA…"); font-family: Tokens.font-ui; font-size: 9.5px; font-weight: 700; color: Tokens.skin-text-strong; vertical-alignment: center; }
@@ -1518,7 +1518,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             background: Tokens.texture-physical ? (root.device-bypassed[idx] ? Tokens.void-brush : Tokens.panel-brush) : Theme.bg-surface;
                             border-radius: Theme.radius;
                             border-width: 1px;
-                            border-color: root.device-bypassed[idx] ? Theme.border-subtle : Theme.accent.with-alpha(0.45);
+                            border-color: root.device-bypassed[idx] ? Theme.border-subtle : Tokens.accent.with-alpha(0.45);
                             opacity: root.device-bypassed[idx] ? 0.65 : 1.0;
 
                             // T-FIX-2016085：卡片空白处横向拖动滚动条带。
@@ -1556,9 +1556,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                             width: 68px;
                                             height: 20px;
                                             border-radius: 3px;
-                                            background: root.device-bypassed[idx] ? Tokens.line : Theme.accent.with-alpha(0.25);
+                                            background: root.device-bypassed[idx] ? Tokens.line : Tokens.accent.with-alpha(0.25);
                                             border-width: 1px;
-                                            border-color: root.device-bypassed[idx] ? Tokens.line-strong : Theme.accent;
+                                            border-color: root.device-bypassed[idx] ? Tokens.line-strong : Tokens.accent;
                                             accessible-role: button;
                                             accessible-id: "device-" + idx + "-bypass-switch";
                                             accessible-label: root.device-bypassed[idx] ? @tr("启用设备 {}", dev_name) : @tr("旁路设备 {}", dev_name);
@@ -1575,7 +1575,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                                 padding-right: 6px;
                                                 Rectangle {
                                                     width: 8px; height: 8px; border-radius: 4px;
-                                                    background: root.device-bypassed[idx] ? Tokens.ink-2 : Theme.accent;
+                                                    background: root.device-bypassed[idx] ? Tokens.ink-2 : Tokens.accent;
                                                 }
                                                 Text {
                                                     text: root.device-bypassed[idx] ? @tr("启用设备") : @tr("旁通设备");
@@ -1900,7 +1900,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 HorizontalLayout {
                                     alignment: end;
                                     Rectangle {
-                                        background: Tokens.texture-physical ? (dev_swap_touch.has-hover ? Tokens.accent-brush : Tokens.raised-brush) : (dev_swap_touch.has-hover ? Theme.accent.with-alpha(0.22) : Tokens.bg-shell);
+                                        background: Tokens.texture-physical ? (dev_swap_touch.has-hover ? Tokens.accent-brush : Tokens.raised-brush) : (dev_swap_touch.has-hover ? Tokens.accent.with-alpha(0.22) : Tokens.bg-shell);
                                         border-radius: 3px;
                                         border-width: 1px;
                                         border-color: Tokens.line;
@@ -1965,7 +1965,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 y: 0;
                                 width: parent.width;
                                 height: parent.height;
-                                background: all_bypass_touch.has-hover ? Theme.accent.with-alpha(0.12) : transparent;
+                                background: all_bypass_touch.has-hover ? Tokens.accent.with-alpha(0.12) : transparent;
                                 border-radius: Theme.radius;
                                 all_bypass_touch := TouchArea {
                                     mouse-cursor: MouseCursor.pointer;
@@ -2059,8 +2059,8 @@ export component UnifiedLowerDock inherits Rectangle {
                                     horizontal-stretch: device_scrollbar.visible-frac;
                                     min-width: 40px;
                                     background: scroll_track_touch.has-hover || device_scrollbar.thumb-dragging
-                                        ? Theme.accent.with-alpha(0.55)
-                                        : Theme.accent.with-alpha(0.35);
+                                        ? Tokens.accent.with-alpha(0.55)
+                                        : Tokens.accent.with-alpha(0.35);
                                     border-radius: 8px;
                                 }
                                 Rectangle {
@@ -2162,7 +2162,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-shell;
                         border-radius: 4px;
                         border-width: 1px;
-                        border-color: trk.id == root.selected-track-id ? Theme.accent.with-alpha(0.85) : Tokens.skin-chip;
+                        border-color: trk.id == root.selected-track-id ? Tokens.accent.with-alpha(0.85) : Tokens.skin-chip;
                         clip: true;
 
                         TouchArea { clicked => { root.select-track(trk.id); } }
@@ -2210,9 +2210,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                         height: 12px;
                                         border-radius: 2px;
                                         border-width: 1px;
-                                        border-color: (root.track-eq-rows.length > tidx && root.track-eq-rows[tidx].present) ? Theme.accent : Tokens.skin-chip;
+                                        border-color: (root.track-eq-rows.length > tidx && root.track-eq-rows[tidx].present) ? Tokens.accent : Tokens.skin-chip;
                                         background: (root.track-eq-rows.length > tidx && root.track-eq-rows[tidx].present)
-                                            ? Theme.accent.with-alpha(0.18)
+                                            ? Tokens.accent.with-alpha(0.18)
                                             : Tokens.skin-inset;
                                         Text {
                                             text: "EQ";
@@ -2309,7 +2309,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 background: insert1_touch.has-hover ? Tokens.line : Tokens.bg-panel;
                                 border-radius: 2px;
                                 border-width: 1px;
-                                border-color: insert1_touch.has-hover ? Theme.accent : Tokens.line;
+                                border-color: insert1_touch.has-hover ? Tokens.accent : Tokens.line;
                                 HorizontalLayout {
                                     padding-left: 4px;
                                     padding-right: 4px;
@@ -2464,7 +2464,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             accessible-id: "mixer-send-gain-" + i;
                                             accessible-label: gain;
                                             text: gain;
-                                            font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent;
+                                            font-family: Tokens.font-mono; font-size: 8px; color: Tokens.accent;
                                         }
                                     }
                                 }
@@ -2526,9 +2526,9 @@ export component UnifiedLowerDock inherits Rectangle {
                                         width: 16px;
                                         height: 16px;
                                         border-radius: Tokens.radius-soft;
-                                        background: trk.soloed ? Theme.accent : Tokens.skin-inset;
+                                        background: trk.soloed ? Tokens.accent : Tokens.skin-inset;
                                         border-width: 1px;
-                                        border-color: trk.soloed ? Theme.accent : Tokens.line;
+                                        border-color: trk.soloed ? Tokens.accent : Tokens.line;
                                         drop-shadow-color: Tokens.shadow-color.with-alpha(Tokens.shadow-ctl-alpha);
                                         drop-shadow-offset-x: Tokens.shadow-ctl-offset-x;
                                         drop-shadow-offset-y: Tokens.shadow-ctl-offset-y;
@@ -2621,7 +2621,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                     border-radius: Tokens.radius-soft;
                                     background: Tokens.texture-physical ? (mix_pan_touch.has-hover ? Tokens.raised-brush : Tokens.panel-brush) : (mix_pan_touch.has-hover ? Tokens.line : Tokens.skin-inset);
                                     border-width: 1px;
-                                    border-color: mix_pan_touch.has-hover ? Theme.accent : Tokens.line;
+                                    border-color: mix_pan_touch.has-hover ? Tokens.accent : Tokens.line;
                                     drop-shadow-color: Tokens.shadow-color.with-alpha(Tokens.shadow-ctl-alpha);
                                     drop-shadow-offset-x: Tokens.shadow-ctl-offset-x;
                                     drop-shadow-offset-y: Tokens.shadow-ctl-offset-y;
@@ -3229,7 +3229,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-shell;
                         border-radius: 4px;
                         border-width: 1px;
-                        border-color: Theme.accent.with-alpha(0.35);
+                        border-color: Tokens.accent.with-alpha(0.35);
                         drop-shadow-color: Tokens.shadow-color.with-alpha(Tokens.shadow-panel-alpha);
                         drop-shadow-offset-x: Tokens.shadow-panel-offset-x;
                         drop-shadow-offset-y: Tokens.shadow-panel-offset-y;
@@ -3243,10 +3243,10 @@ export component UnifiedLowerDock inherits Rectangle {
 
                             Rectangle {
                                 height: 18px;
-                                background: Theme.accent.with-alpha(0.20);
+                                background: Tokens.accent.with-alpha(0.20);
                                 border-radius: 2px;
                                 border-width: 1px;
-                                border-color: Theme.accent.with-alpha(0.60);
+                                border-color: Tokens.accent.with-alpha(0.60);
                                 HorizontalLayout {
                                     padding-left: 4px;
                                     padding-right: 4px;
@@ -3255,7 +3255,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                         font-family: Tokens.font-mono;
                                         font-size: 8.5px;
                                         font-weight: 400;
-                                        color: Theme.accent;
+                                        color: Tokens.accent;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
                                     }
@@ -3518,7 +3518,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             y: 6.5px;
                                             width: parent.width;
                                             height: 2px;
-                                            background: Theme.accent;
+                                            background: Tokens.accent;
                                         }
 
                                         Rectangle {
@@ -3650,7 +3650,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                             font-family: Tokens.font-mono;
                                             font-size: 9px;
                                             font-weight: 400;
-                                            color: Theme.accent;
+                                            color: Tokens.accent;
                                             vertical-alignment: center;
                                         }
                                     }
@@ -3684,7 +3684,7 @@ export component UnifiedLowerDock inherits Rectangle {
                         background: add_mix_trk_touch.has-hover ? Tokens.panel-brush : Tokens.bg-lane2;
                         border-radius: 4px;
                         border-width: 1px;
-                        border-color: add_mix_trk_touch.has-hover ? Theme.accent : Tokens.line;
+                        border-color: add_mix_trk_touch.has-hover ? Tokens.accent : Tokens.line;
 
                         VerticalLayout {
                             alignment: start;
@@ -3694,7 +3694,7 @@ export component UnifiedLowerDock inherits Rectangle {
                                 text: "+";
                                 font-family: Tokens.font-mono;
                                 font-size: 16px;
-                                color: add_mix_trk_touch.has-hover ? Theme.accent : Tokens.skin-text-dim;
+                                color: add_mix_trk_touch.has-hover ? Tokens.accent : Tokens.skin-text-dim;
                                 horizontal-alignment: center;
                             }
                             add_mix_trk_label := Text {
@@ -3733,7 +3733,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     background: Tokens.bg-panel;
                     border-radius: Tokens.radius-md;
                     border-width: 1px;
-                    border-color: Theme.accent;
+                    border-color: Tokens.accent;
                     clip: true;
                     accessible-role: region;
                     accessible-id: "mixer-eq-panel";
@@ -3803,8 +3803,8 @@ export component UnifiedLowerDock inherits Rectangle {
                         height: 20px;
                         border-radius: 2px;
                         border-width: 1px;
-                        border-color: Theme.accent;
-                        background: Theme.accent.with-alpha(0.16);
+                        border-color: Tokens.accent;
+                        background: Tokens.accent.with-alpha(0.16);
                         Text {
                             text: @tr("装入通道 EQ");
                             width: parent.width;
@@ -3852,7 +3852,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             font-size: 9px; vertical-alignment: center; overflow: elide;
                         }
                         Rectangle {
-                            x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Theme.accent; background: Theme.accent.with-alpha(0.12);
+                            x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Tokens.accent; background: Tokens.accent.with-alpha(0.12);
                             Text { text: @tr("应用"); width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
                             eq0_apply_touch := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
@@ -3893,7 +3893,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             font-size: 9px; vertical-alignment: center; overflow: elide;
                         }
                         Rectangle {
-                            x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Theme.accent; background: Theme.accent.with-alpha(0.12);
+                            x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Tokens.accent; background: Tokens.accent.with-alpha(0.12);
                             Text { text: @tr("应用"); width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
                             eq1_apply_touch := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
@@ -3934,7 +3934,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             font-size: 9px; vertical-alignment: center; overflow: elide;
                         }
                         Rectangle {
-                            x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Theme.accent; background: Theme.accent.with-alpha(0.12);
+                            x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Tokens.accent; background: Tokens.accent.with-alpha(0.12);
                             Text { text: @tr("应用"); width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
                             eq2_apply_touch := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
@@ -3973,7 +3973,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             font-size: 9px; vertical-alignment: center; overflow: elide;
                         }
                         Rectangle {
-                            x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Theme.accent; background: Theme.accent.with-alpha(0.12);
+                            x: parent.width - 56px; y: 10px; width: 48px; height: 24px; border-radius: 2px; border-width: 1px; border-color: Tokens.accent; background: Tokens.accent.with-alpha(0.12);
                             Text { text: @tr("应用"); width: parent.width; height: parent.height; color: Tokens.skin-text-strong; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
                             eq3_apply_touch := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
@@ -4101,7 +4101,7 @@ export component UnifiedLowerDock inherits Rectangle {
         background: Tokens.bg-panel;
         border-radius: 6px;
         border-width: 1px;
-        border-color: Theme.accent;
+        border-color: Tokens.accent;
         drop-shadow-blur: 16px;
         drop-shadow-color: Tokens.skin-scrim;
         // T-FIX-2016154: 11 行 + 标题共 362px, 而菜单容器高取
@@ -4126,7 +4126,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     font-family: Tokens.font-ui;
                     font-size: 10px;
                     font-weight: 600;
-                    color: Theme.accent;
+                    color: Tokens.accent;
                     height: 20px;
                     vertical-alignment: center;
                 }
@@ -4145,7 +4145,7 @@ export component UnifiedLowerDock inherits Rectangle {
                 ] : Rectangle {
                     height: 28px;
                     border-radius: 4px;
-                    background: dock-inst-opt.has-hover ? Theme.accent.with-alpha(0.22) : transparent;
+                    background: dock-inst-opt.has-hover ? Tokens.accent.with-alpha(0.22) : transparent;
                     HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 8px;

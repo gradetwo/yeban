@@ -2347,7 +2347,7 @@ export component MainWindow inherits Window {
                         x: 2px;
                         width: 1px;
                         height: parent.height;
-                        background: split-a-touch.has-hover ? Theme.accent : Theme.border-subtle;
+                        background: split-a-touch.has-hover ? Tokens.accent : Theme.border-subtle;
                     }
                     split-a-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
@@ -2385,7 +2385,7 @@ export component MainWindow inherits Window {
                         x: 2px;
                         width: 1px;
                         height: parent.height;
-                        background: split-b-touch.has-hover ? Theme.accent : Theme.border-subtle;
+                        background: split-b-touch.has-hover ? Tokens.accent : Theme.border-subtle;
                     }
                     split-b-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
@@ -2604,7 +2604,7 @@ export component MainWindow inherits Window {
                         x: 2px;
                         width: 1px;
                         height: parent.height;
-                        background: split-d-touch.has-hover ? Theme.accent : Theme.border-subtle;
+                        background: split-d-touch.has-hover ? Tokens.accent : Theme.border-subtle;
                     }
                     split-d-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
@@ -2652,7 +2652,7 @@ export component MainWindow inherits Window {
                     y: 2px;
                     width: parent.width;
                     height: 1px;
-                    background: dock-split-touch.has-hover ? Theme.accent : Theme.border-subtle;
+                    background: dock-split-touch.has-hover ? Tokens.accent : Theme.border-subtle;
                 }
                 dock-split-touch := TouchArea {
                     mouse-cursor: MouseCursor.row-resize;
@@ -2929,7 +2929,7 @@ export component MainWindow inherits Window {
                     y: 0px;
                     width: 2px;
                     height: parent.height;
-                    background: root.receipt-is-error ? Tokens.record-red : Theme.accent;
+                    background: root.receipt-is-error ? Tokens.record-red : Tokens.accent;
                 }
 
                 Text {
@@ -2959,7 +2959,7 @@ export component MainWindow inherits Window {
                         y: 0px;
                         width: parent.width * root.module-status-progress / 100;
                         height: parent.height;
-                        background: Theme.accent;
+                        background: Tokens.accent;
                     }
                 }
 
@@ -3169,10 +3169,10 @@ export component MainWindow inherits Window {
                     width: 82px;
                     height: 18px;
                     visible: root.module-audio-placement-available;
-                    background: Theme.accent.with-alpha(0.18);
+                    background: Tokens.accent.with-alpha(0.18);
                     border-radius: Tokens.radius-sm;
                     border-width: 1px;
-                    border-color: Theme.accent;
+                    border-color: Tokens.accent;
                     accessible-role: button;
                     accessible-id: "module-receipt-place-new-track";
                     accessible-label: @tr("新建音频轨并放到播放头");
@@ -3395,7 +3395,7 @@ export component MainWindow inherits Window {
             background: Tokens.bg-void;
             border-radius: 6px;
             border-width: 1px;
-            border-color: (root.toast-is-error ? Tokens.record-red : Theme.accent).with-alpha(0.6);
+            border-color: (root.toast-is-error ? Tokens.record-red : Tokens.accent).with-alpha(0.6);
             accessible-role: banner;
             accessible-id: "toast-banner";
             accessible-label: @tr("提示：{}", root.toast-message);
@@ -3414,7 +3414,7 @@ export component MainWindow inherits Window {
                         height: 6px;
                         y: 14px;
                         border-radius: 3px;
-                        background: root.toast-is-error ? Tokens.record-red : Theme.accent;
+                        background: root.toast-is-error ? Tokens.record-red : Tokens.accent;
                     }
                     Text {
                         text: root.toast-message;
@@ -3433,7 +3433,7 @@ export component MainWindow inherits Window {
                     height: 18px;
                     y: 8px;
                     border-radius: 9px;
-                    background: Theme.accent;
+                    background: Tokens.accent;
                     accessible-role: button;
                     accessible-id: root.toast-action-copies-details ? "toast-copy-details-button" : root.toast-action-opens-midi-settings ? "toast-open-midi-settings-button" : "toast-locate-playhead-button";
                     accessible-label: root.toast-action-label;
@@ -4700,7 +4700,7 @@ export component MainWindow inherits Window {
                 background: Tokens.bg-void.with-alpha(0.97);
                 border-radius: 4px;
                 border-width: 1px;
-                border-color: Theme.accent.with-alpha(0.53);
+                border-color: Tokens.accent.with-alpha(0.53);
 
                 tip-layout := HorizontalLayout {
                     padding-left: 8px;
@@ -4712,7 +4712,7 @@ export component MainWindow inherits Window {
                         width: 4px;
                         height: 4px;
                         border-radius: 2px;
-                        background: Theme.accent;
+                        background: Tokens.accent;
                         y: (parent.height - self.height) / 2;
                     }
 
@@ -4839,7 +4839,7 @@ export component MainWindow inherits Window {
                         Rectangle {
                             width: max(0px, parent.width * root.open-project-progress);
                             height: parent.height;
-                            background: Theme.accent;
+                            background: Tokens.accent;
                             border-radius: 3px;
                         }
                     }

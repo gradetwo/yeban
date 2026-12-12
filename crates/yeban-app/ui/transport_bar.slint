@@ -114,7 +114,7 @@ component MetronomeVolumeControl inherits Rectangle {
 
 component IconInspectorToggle inherits Rectangle {
     in property <bool> active: false;
-    in property <color> active-color: Theme.accent;
+    in property <color> active-color: Tokens.accent;
     in property <color> inactive-color: Tokens.skin-text-dim;
 
     width: 14px;
@@ -168,7 +168,7 @@ component IconInspectorToggle inherits Rectangle {
 
 component IconClipMatrixToggle inherits Rectangle {
     in property <bool> active: false;
-    in property <color> active-color: Theme.accent;
+    in property <color> active-color: Tokens.accent;
     in property <color> inactive-color: Tokens.skin-text-dim;
 
     width: 14px;
@@ -218,7 +218,7 @@ component IconClipMatrixToggle inherits Rectangle {
 
 component IconLowerDockToggle inherits Rectangle {
     in property <bool> active: false;
-    in property <color> active-color: Theme.accent;
+    in property <color> active-color: Tokens.accent;
     in property <color> inactive-color: Tokens.skin-text-dim;
 
     width: 14px;
@@ -272,7 +272,7 @@ component IconLowerDockToggle inherits Rectangle {
 
 component IconControlRoomToggle inherits Rectangle {
     in property <bool> active: false;
-    in property <color> active-color: Theme.accent;
+    in property <color> active-color: Tokens.accent;
     in property <color> inactive-color: Tokens.skin-text-dim;
 
     width: 14px;
@@ -808,10 +808,10 @@ export component TransportHeaderBar inherits Rectangle {
                         background: root.show-browser ? Tokens.selection.mix(Tokens.bg-shell, 0.16) : transparent;
                         border-radius: 3px;
                         border-width: root.show-browser ? 1px : 0;
-                        border-color: Theme.accent.with-alpha(0.6);
+                        border-color: Tokens.accent.with-alpha(0.6);
                         IconInspectorToggle {
                             active: root.show-browser;
-                            active-color: Theme.accent;
+                            active-color: Tokens.accent;
                             inactive-color: Tokens.skin-text-dim;
                         }
                         touch_insp := TouchArea {
@@ -831,10 +831,10 @@ export component TransportHeaderBar inherits Rectangle {
                         background: root.show-clipmatrix ? Tokens.selection.mix(Tokens.bg-shell, 0.16) : transparent;
                         border-radius: 3px;
                         border-width: root.show-clipmatrix ? 1px : 0;
-                        border-color: Theme.accent.with-alpha(0.6);
+                        border-color: Tokens.accent.with-alpha(0.6);
                         IconClipMatrixToggle {
                             active: root.show-clipmatrix;
-                            active-color: Theme.accent;
+                            active-color: Tokens.accent;
                             inactive-color: Tokens.skin-text-dim;
                         }
                         touch_clip := TouchArea {
@@ -854,10 +854,10 @@ export component TransportHeaderBar inherits Rectangle {
                         background: root.show-lower-dock ? Tokens.selection.mix(Tokens.bg-shell, 0.16) : transparent;
                         border-radius: 3px;
                         border-width: root.show-lower-dock ? 1px : 0;
-                        border-color: Theme.accent.with-alpha(0.6);
+                        border-color: Tokens.accent.with-alpha(0.6);
                         IconLowerDockToggle {
                             active: root.show-lower-dock;
-                            active-color: Theme.accent;
+                            active-color: Tokens.accent;
                             inactive-color: Tokens.skin-text-dim;
                         }
                         touch_dock := TouchArea {
@@ -877,10 +877,10 @@ export component TransportHeaderBar inherits Rectangle {
                         background: root.show-control-room ? Tokens.selection.mix(Tokens.bg-shell, 0.16) : transparent;
                         border-radius: 3px;
                         border-width: root.show-control-room ? 1px : 0;
-                        border-color: Theme.accent.with-alpha(0.6);
+                        border-color: Tokens.accent.with-alpha(0.6);
                         IconControlRoomToggle {
                             active: root.show-control-room;
-                            active-color: Theme.accent;
+                            active-color: Tokens.accent;
                             inactive-color: Tokens.skin-text-dim;
                         }
                         touch_room := TouchArea {
@@ -914,10 +914,10 @@ export component TransportHeaderBar inherits Rectangle {
                         background: root.active-tool == "pointer" ? Tokens.selection.mix(Tokens.bg-shell, 0.16) : transparent;
                         border-radius: 3px;
                         border-width: root.active-tool == "pointer" ? 1px : 0;
-                        border-color: Theme.accent.with-alpha(0.6);
+                        border-color: Tokens.accent.with-alpha(0.6);
                         IconToolPointer {
                             selected: root.active-tool == "pointer";
-                            icon-color: root.active-tool == "pointer" ? Theme.accent : Tokens.skin-text-dim;
+                            icon-color: root.active-tool == "pointer" ? Tokens.accent : Tokens.skin-text-dim;
                         }
                         touch_ptr := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
@@ -936,10 +936,10 @@ export component TransportHeaderBar inherits Rectangle {
                         background: root.active-tool == "range" ? Tokens.selection.mix(Tokens.bg-shell, 0.16) : transparent;
                         border-radius: 3px;
                         border-width: root.active-tool == "range" ? 1px : 0;
-                        border-color: Theme.accent.with-alpha(0.6);
+                        border-color: Tokens.accent.with-alpha(0.6);
                         IconToolRange {
                             selected: root.active-tool == "range";
-                            icon-color: root.active-tool == "range" ? Theme.accent : Tokens.skin-text-dim;
+                            icon-color: root.active-tool == "range" ? Tokens.accent : Tokens.skin-text-dim;
                         }
                         touch_rng := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
@@ -958,10 +958,10 @@ export component TransportHeaderBar inherits Rectangle {
                         background: root.active-tool == "split" ? Tokens.selection.mix(Tokens.bg-shell, 0.16) : transparent;
                         border-radius: 3px;
                         border-width: root.active-tool == "split" ? 1px : 0;
-                        border-color: Theme.accent.with-alpha(0.6);
+                        border-color: Tokens.accent.with-alpha(0.6);
                         IconToolSplit {
                             selected: root.active-tool == "split";
-                            icon-color: root.active-tool == "split" ? Theme.accent : Tokens.skin-text-dim;
+                            icon-color: root.active-tool == "split" ? Tokens.accent : Tokens.skin-text-dim;
                         }
                         touch_splt := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
@@ -980,10 +980,10 @@ export component TransportHeaderBar inherits Rectangle {
                         background: root.active-tool == "draw" ? Tokens.selection.mix(Tokens.bg-shell, 0.16) : transparent;
                         border-radius: 3px;
                         border-width: root.active-tool == "draw" ? 1px : 0;
-                        border-color: Theme.accent.with-alpha(0.6);
+                        border-color: Tokens.accent.with-alpha(0.6);
                         IconToolDraw {
                             selected: root.active-tool == "draw";
-                            icon-color: root.active-tool == "draw" ? Theme.accent : Tokens.skin-text-dim;
+                            icon-color: root.active-tool == "draw" ? Tokens.accent : Tokens.skin-text-dim;
                         }
                         touch_drw := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
@@ -1136,7 +1136,7 @@ export component TransportHeaderBar inherits Rectangle {
                         border-radius: 3px;
                         background: Tokens.bg-lane2;
                         border-width: 1px;
-                        border-color: Theme.accent.with-alpha(0.55);
+                        border-color: Tokens.accent.with-alpha(0.55);
                         accessible-role: text;
                         accessible-id: "transport-record-count-in-status";
                         accessible-label: @tr("预备拍剩余 {} 秒", root.record-count-in-seconds);
@@ -1146,7 +1146,7 @@ export component TransportHeaderBar inherits Rectangle {
                             height: parent.height;
                             vertical-alignment: center;
                             text: @tr("预备拍剩余 {} 秒", root.record-count-in-seconds);
-                            color: Theme.accent;
+                            color: Tokens.accent;
                             font-size: 11px;
                         }
                     }
@@ -1225,11 +1225,11 @@ export component TransportHeaderBar inherits Rectangle {
                             ? @tr("循环播放开关：开 (C)")
                             : @tr("循环播放开关：关 (C)");
                         accessible-action-default => { root.toggle-loop(); }
-                        background: root.is-looping ? Theme.accent.with-alpha(0.22) : (btn_loop_touch.has-hover ? Tokens.bg-lane2 : transparent);
+                        background: root.is-looping ? Tokens.accent.with-alpha(0.22) : (btn_loop_touch.has-hover ? Tokens.bg-lane2 : transparent);
                         border-width: root.is-looping ? 1px : (btn_loop_touch.has-hover ? 1px : 0);
-                        border-color: root.is-looping ? Theme.accent.with-alpha(0.70) : Tokens.line-strong;
+                        border-color: root.is-looping ? Tokens.accent.with-alpha(0.70) : Tokens.line-strong;
                         IconTransportLoop {
-                            icon-color: root.is-looping ? Theme.accent : (btn_loop_touch.has-hover ? Tokens.skin-text-body : Tokens.skin-text-dim);
+                            icon-color: root.is-looping ? Tokens.accent : (btn_loop_touch.has-hover ? Tokens.skin-text-body : Tokens.skin-text-dim);
                         }
                         btn_loop_touch := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
@@ -1249,13 +1249,13 @@ export component TransportHeaderBar inherits Rectangle {
                             : @tr("节拍器开关：关 (Cmd/Ctrl+Alt+N)");
                         accessible-action-default => { root.toggle-metronome(); }
                         background: root.metronome-on
-                            ? Theme.accent.with-alpha(0.22)
+                            ? Tokens.accent.with-alpha(0.22)
                             : (btn_metronome_touch.has-hover ? Tokens.bg-lane2 : transparent);
                         border-width: root.metronome-on ? 1px : (btn_metronome_touch.has-hover ? 1px : 0);
-                        border-color: root.metronome-on ? Theme.accent.with-alpha(0.70) : Tokens.line-strong;
+                        border-color: root.metronome-on ? Tokens.accent.with-alpha(0.70) : Tokens.line-strong;
                         IconTransportMetronome {
                             icon-color: root.metronome-on
-                                ? Theme.accent
+                                ? Tokens.accent
                                 : (btn_metronome_touch.has-hover ? Tokens.skin-text-body : Tokens.skin-text-dim);
                         }
                         btn_metronome_touch := TouchArea {
@@ -1438,7 +1438,7 @@ export component TransportHeaderBar inherits Rectangle {
                                         horizontal-alignment: left;
                                         font-family: Tokens.font-mono;
                                         font-size: 12px;
-                                        color: Theme.accent;
+                                        color: Tokens.accent;
                                         font-weight: 400;
                                     }
                                     timecode-input := ImeAwareTextInput {
@@ -1447,7 +1447,7 @@ export component TransportHeaderBar inherits Rectangle {
                                         horizontal-alignment: left;
                                         font-family: Tokens.font-mono;
                                         font-size: 12px;
-                                        color: Theme.accent;
+                                        color: Tokens.accent;
                                         single-line: true;
                                         text <=> root.timecode-draft;
                                         accessible-role: text-input;
@@ -1652,7 +1652,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 text: root.launch-quantization-label;
                                 font-family: Tokens.font-mono;
                                 font-size: 11px;
-                                color: Theme.accent;
+                                color: Tokens.accent;
                                 overflow: elide;
                             }
                         }
@@ -1698,7 +1698,7 @@ export component TransportHeaderBar inherits Rectangle {
                                             Text {
                                                 width: 12px;
                                                 text: root.launch-quantization == index ? "●" : "";
-                                                color: Theme.accent;
+                                                color: Tokens.accent;
                                                 vertical-alignment: center;
                                             }
                                             Text {
@@ -1780,7 +1780,7 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-id: "workspace-export-wav-button";
                 accessible-label: @tr("导出音频 (WAV)...");
                 accessible-action-default => { root.open-export-wav(); }
-                Text { text: "WAV"; font-family: Tokens.font-mono; font-size: 9px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: "WAV"; font-family: Tokens.font-mono; font-size: 9px; color: Tokens.accent; horizontal-alignment: center; vertical-alignment: center; }
                 export_wav_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.open-export-wav(); } }
                 TooltipBubble { text: @tr("导出音频 (WAV)..."); is-visible: export_wav_touch.has-hover; }
             }
@@ -1795,7 +1795,7 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-id: "workspace-export-midi-button";
                 accessible-label: @tr("导出 MIDI 文件...");
                 accessible-action-default => { root.export-midi(); }
-                Text { text: "MID"; font-family: Tokens.font-mono; font-size: 9px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: "MID"; font-family: Tokens.font-mono; font-size: 9px; color: Tokens.accent; horizontal-alignment: center; vertical-alignment: center; }
                 export_midi_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.export-midi(); } }
                 TooltipBubble { text: @tr("导出 MIDI 文件..."); is-visible: export_midi_touch.has-hover; }
             }
@@ -1813,7 +1813,7 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-label: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)...");
                 // T-FIX-2016184：取消受理后按钮置灰——重复点击不再发取消指令。
                 accessible-action-default => { if (root.export-stems-exporting) { if (!root.export-stems-cancelling) { root.cancel-stems-export(); } } else { root.export-stems(); } }
-                Text { text: root.export-stems-exporting ? @tr("停止") : "STEM"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: root.export-stems-exporting ? @tr("停止") : "STEM"; font-family: Tokens.font-mono; font-size: 8px; color: Tokens.accent; horizontal-alignment: center; vertical-alignment: center; }
                 export_stems_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { if (root.export-stems-exporting) { if (!root.export-stems-cancelling) { root.cancel-stems-export(); } } else { root.export-stems(); } } }
                 TooltipBubble { text: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); is-visible: export_stems_touch.has-hover; }
             }
@@ -1828,7 +1828,7 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-id: "workspace-freeze-track-button";
                 accessible-label: @tr("冻结/解冻当前轨");
                 accessible-action-default => { root.freeze-track(); }
-                Text { text: "FRZ"; font-family: Tokens.font-mono; font-size: 8px; color: Theme.accent; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: "FRZ"; font-family: Tokens.font-mono; font-size: 8px; color: Tokens.accent; horizontal-alignment: center; vertical-alignment: center; }
                 freeze_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.freeze-track(); } }
                 TooltipBubble { text: @tr("冻结/解冻当前轨"); is-visible: freeze_touch.has-hover; }
             }
@@ -1848,7 +1848,7 @@ export component TransportHeaderBar inherits Rectangle {
                     text: @tr("打开工程");
                     font-family: Tokens.font-mono;
                     font-size: 9px;
-                    color: Theme.accent;
+                    color: Tokens.accent;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
@@ -1875,7 +1875,7 @@ export component TransportHeaderBar inherits Rectangle {
                     text: @tr("保存");
                     font-family: Tokens.font-mono;
                     font-size: 9px;
-                    color: Theme.accent;
+                    color: Tokens.accent;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
@@ -1901,7 +1901,7 @@ export component TransportHeaderBar inherits Rectangle {
                     text: "↶";
                     font-family: Tokens.font-mono;
                     font-size: 13px;
-                    color: root.undo-can-undo ? Theme.accent : Tokens.skin-text-dim;
+                    color: root.undo-can-undo ? Tokens.accent : Tokens.skin-text-dim;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
@@ -1927,7 +1927,7 @@ export component TransportHeaderBar inherits Rectangle {
                     text: "↷";
                     font-family: Tokens.font-mono;
                     font-size: 13px;
-                    color: root.undo-can-redo ? Theme.accent : Tokens.skin-text-dim;
+                    color: root.undo-can-redo ? Tokens.accent : Tokens.skin-text-dim;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
@@ -1955,7 +1955,7 @@ export component TransportHeaderBar inherits Rectangle {
                     text: "⋯";
                     font-family: Tokens.font-mono;
                     font-size: 13px;
-                    color: Theme.accent;
+                    color: Tokens.accent;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
@@ -2132,7 +2132,7 @@ export component TransportHeaderBar inherits Rectangle {
                                         text: "" + root.buffer-samples + " smp";
                                         font-family: Tokens.font-mono;
                                         font-size: 10.5px;
-                                        color: Theme.accent;
+                                        color: Tokens.accent;
                                         font-weight: 400;
                                         vertical-alignment: center;
                                     }

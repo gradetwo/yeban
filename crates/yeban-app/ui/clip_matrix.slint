@@ -14,7 +14,7 @@ export component HybridClipMatrixDrawer inherits Rectangle {
     callback execute-action(string);
 
     width: root.panel-width;
-    background: Theme.bg-panel;
+    background: Theme.persona-bg-panel;
     border-color: Theme.border-subtle;
 
     VerticalLayout {
@@ -40,7 +40,7 @@ export component HybridClipMatrixDrawer inherits Rectangle {
                         Rectangle {
                             height: 18px;
                             border-radius: 3px;
-                            background: cm_add_t.has-hover ? Theme.accent.with-alpha(0.25) : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
+                            background: cm_add_t.has-hover ? Tokens.accent.with-alpha(0.25) : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel);
                             border-width: 1px;
                             border-color: Theme.border-subtle;
                             HorizontalLayout {
@@ -76,16 +76,16 @@ export component HybridClipMatrixDrawer inherits Rectangle {
                         horizontal-stretch: 1;
                         min-width: 28px;
                         height: 22px;
-                        background: scene-index == root.current-scene-index ? Theme.accent.with-alpha(0.30) : (scene_touch.has-hover ? Tokens.skin-chip : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel));
+                        background: scene-index == root.current-scene-index ? Tokens.accent.with-alpha(0.30) : (scene_touch.has-hover ? Tokens.skin-chip : (Tokens.texture-physical ? Tokens.raised-brush : Tokens.bg-panel));
                         border-radius: 3px;
                         border-width: 1px;
-                        border-color: scene-index == root.current-scene-index ? Theme.accent : (scene_touch.has-hover ? Theme.accent : Theme.border-subtle);
+                        border-color: scene-index == root.current-scene-index ? Tokens.accent : (scene_touch.has-hover ? Tokens.accent : Theme.border-subtle);
                         Text {
                             text: "▶ S" + (scene-index + 1);
                             font-family: Tokens.font-mono;
                             font-size: root.scenes.length > 6 ? 8px : 10px;
                             font-weight: 400;
-                            color: Theme.accent;
+                            color: Tokens.accent;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                             overflow: elide;
@@ -145,10 +145,10 @@ export component HybridClipMatrixDrawer inherits Rectangle {
                     spacing: 4px;
 
                     Rectangle {
-                        background: trk.clip1 != "" ? (clip1_touch.has-hover ? trk.color.mix(Theme.bg-panel, 0.32) : trk.color.mix(Theme.bg-panel, 0.18)) : (clip1_touch.has-hover ? Tokens.bg-void.mix(Theme.bg-panel, 0.271) : Tokens.bg-void.mix(Theme.bg-panel, 0.145));
+                        background: trk.clip1 != "" ? (clip1_touch.has-hover ? trk.color.mix(Theme.persona-bg-panel, 0.32) : trk.color.mix(Theme.persona-bg-panel, 0.18)) : (clip1_touch.has-hover ? Tokens.bg-void.mix(Theme.persona-bg-panel, 0.271) : Tokens.bg-void.mix(Theme.persona-bg-panel, 0.145));
                         border-radius: 3px;
                         border-width: 1px;
-                        border-color: trk.clip1 != "" ? (clip1_touch.has-hover ? trk.color.mix(Theme.bg-panel, 0.85) : trk.color.mix(Theme.bg-panel, 0.5)) : Tokens.line;
+                        border-color: trk.clip1 != "" ? (clip1_touch.has-hover ? trk.color.mix(Theme.persona-bg-panel, 0.85) : trk.color.mix(Theme.persona-bg-panel, 0.5)) : Tokens.line;
 
 
                         HorizontalLayout {
@@ -181,10 +181,10 @@ export component HybridClipMatrixDrawer inherits Rectangle {
                     }
 
                     Rectangle {
-                        background: trk.clip2 != "" ? (clip2_touch.has-hover ? trk.color.mix(Theme.bg-panel, 0.32) : trk.color.mix(Theme.bg-panel, 0.18)) : (clip2_touch.has-hover ? Tokens.bg-void.mix(Theme.bg-panel, 0.271) : Tokens.bg-void.mix(Theme.bg-panel, 0.145));
+                        background: trk.clip2 != "" ? (clip2_touch.has-hover ? trk.color.mix(Theme.persona-bg-panel, 0.32) : trk.color.mix(Theme.persona-bg-panel, 0.18)) : (clip2_touch.has-hover ? Tokens.bg-void.mix(Theme.persona-bg-panel, 0.271) : Tokens.bg-void.mix(Theme.persona-bg-panel, 0.145));
                         border-radius: 3px;
                         border-width: 1px;
-                        border-color: trk.clip2 != "" ? (clip2_touch.has-hover ? trk.color.mix(Theme.bg-panel, 0.85) : trk.color.mix(Theme.bg-panel, 0.5)) : Tokens.line;
+                        border-color: trk.clip2 != "" ? (clip2_touch.has-hover ? trk.color.mix(Theme.persona-bg-panel, 0.85) : trk.color.mix(Theme.persona-bg-panel, 0.5)) : Tokens.line;
 
 
                         HorizontalLayout {
@@ -217,10 +217,10 @@ export component HybridClipMatrixDrawer inherits Rectangle {
                     }
 
                     Rectangle {
-                        background: trk.clip3 != "" ? (clip3_touch.has-hover ? trk.color.mix(Theme.bg-panel, 0.32) : trk.color.mix(Theme.bg-panel, 0.18)) : (clip3_touch.has-hover ? Tokens.bg-void.mix(Theme.bg-panel, 0.271) : Tokens.bg-void.mix(Theme.bg-panel, 0.145));
+                        background: trk.clip3 != "" ? (clip3_touch.has-hover ? trk.color.mix(Theme.persona-bg-panel, 0.32) : trk.color.mix(Theme.persona-bg-panel, 0.18)) : (clip3_touch.has-hover ? Tokens.bg-void.mix(Theme.persona-bg-panel, 0.271) : Tokens.bg-void.mix(Theme.persona-bg-panel, 0.145));
                         border-radius: 3px;
                         border-width: 1px;
-                        border-color: trk.clip3 != "" ? (clip3_touch.has-hover ? trk.color.mix(Theme.bg-panel, 0.85) : trk.color.mix(Theme.bg-panel, 0.5)) : Tokens.line;
+                        border-color: trk.clip3 != "" ? (clip3_touch.has-hover ? trk.color.mix(Theme.persona-bg-panel, 0.85) : trk.color.mix(Theme.persona-bg-panel, 0.5)) : Tokens.line;
 
 
                         HorizontalLayout {
@@ -253,10 +253,10 @@ export component HybridClipMatrixDrawer inherits Rectangle {
                     }
 
                     Rectangle {
-                        background: trk.clip4 != "" ? (clip4_touch.has-hover ? trk.color.mix(Theme.bg-panel, 0.32) : trk.color.mix(Theme.bg-panel, 0.18)) : (clip4_touch.has-hover ? Tokens.bg-void.mix(Theme.bg-panel, 0.271) : Tokens.bg-void.mix(Theme.bg-panel, 0.145));
+                        background: trk.clip4 != "" ? (clip4_touch.has-hover ? trk.color.mix(Theme.persona-bg-panel, 0.32) : trk.color.mix(Theme.persona-bg-panel, 0.18)) : (clip4_touch.has-hover ? Tokens.bg-void.mix(Theme.persona-bg-panel, 0.271) : Tokens.bg-void.mix(Theme.persona-bg-panel, 0.145));
                         border-radius: 3px;
                         border-width: 1px;
-                        border-color: trk.clip4 != "" ? (clip4_touch.has-hover ? trk.color.mix(Theme.bg-panel, 0.85) : trk.color.mix(Theme.bg-panel, 0.5)) : Tokens.line;
+                        border-color: trk.clip4 != "" ? (clip4_touch.has-hover ? trk.color.mix(Theme.persona-bg-panel, 0.85) : trk.color.mix(Theme.persona-bg-panel, 0.5)) : Tokens.line;
 
 
                         HorizontalLayout {
