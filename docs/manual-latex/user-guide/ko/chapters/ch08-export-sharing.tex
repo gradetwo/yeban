@@ -358,6 +358,8 @@ CLI에서도 스템을 내보낼 수 있다. \texttt{yeban-app --open X.yeban --
 
 \section{MIDI, Logic, ALS: 다른 DAW와의 교환}
 
+가져올 때 다음 13종 이벤트는 명시적으로 버려져 프로젝트에 들어가지 않습니다: ProgramChange (C0), PolyAftertouch (A0), ChannelAftertouch (D0), SysEx (F0), Escape (F7), TrackNumber (FF 00), CuePoint (FF 07), DeviceName (FF 09), MidiChannelPrefix (FF 20), MidiPort (FF 21), SmpteOffset (FF 54), SequencerSpecific (FF 7F), UnknownMeta(poly/channel aftertouch 포함). Text (FF 01)는 내용과 개수가 읽히지만 들어갈 곳이 없어 역시 프로젝트에 들어가지 않습니다. 버린 이유는 가져오기 보고서에 종류마다 영어 이유 문자열로 나오며, 화면의 손실 요약에 몇 개가 버려졌는지 표시됩니다.
+
 \subsection{MIDI: 표준 SMF 가져오기 및 내보내기}
 
 「파일 $\to$ MIDI 파일 내보내기...」는 현재 프로젝트를 표준 MIDI 파일(SMF\index{표준 MIDI 파일 (SMF)} 1)로 씁니다. 컨덕터 트랙은 tick 0에 템포와 박자 기준을 쓰고, 프로젝트의 \texttt{tempo\_map}과 \texttt{time\_signature\_map}의 tick $>$ 0 변경점도 씁니다. 실제로 내보낼 수 있는 MIDI 콘텐츠(음표 또는 CC)가 있는 가청 트랙마다 하나의 MTrk이 주어지며, 비가청 트랙은 통째로 제외되지만 채널 슬롯은 유지됩니다. 명시된 음표 채널은 음표마다 보존되며, 채널이 지정되지 않은 음표만 트랙 슬롯으로 폴백하고, 드럼 트랙은 채널 9로 강제됩니다. PPQ는 프로젝트와 일치합니다(960). 음표 이외의 구조가 SMF에 들어간다는 보장은 없습니다. 전체 프로젝트가 필요하면 \texttt{.yeban} 컨테이너를 계속 사용하십시오. 슬라이드는 피치 벤드 곡선에 접어 들어갑니다(표준 E0 캐리어). 트랙의 최대 벤드가 ±2반음을 초과하면 인코더는 해당 채널의 tick 0에 RPN 피치 벤드 감도(CC 101/100/6/38)를 쓰고 모든 벤드를 새 범위로 환산합니다(상한 24반음). 내보내기는 조표(프로젝트의 조), 제목(프로젝트 제목을 컨덕터 트랙 이름으로), 저작권 표시(프로젝트 저자명을 FF 02로)도 씁니다. 빈 문자열은 쓰지 않습니다.
@@ -386,6 +388,8 @@ CLI에서도 스템을 내보낼 수 있다. \texttt{yeban-app --open X.yeban --
 \normalsize
 
 권장 파일 이름 생성 순서: 먼저 제목을 Unicode 문자 기준 앞 64자로 자르고, 다음으로 정리하며(문자, 숫자, 공백, \texttt{-}, \texttt{\_}는 유지하고 나머지는 \texttt{-}로 접음), 마지막으로 trim합니다. 아무것도 남지 않으면(전부 구두점/공백인 제목 포함) \texttt{yeban}으로 폴백합니다.
+
+내보내는 CC는 읽기가 켜진(\texttt{read\_enabled}) 오토메이션 레인에서만 옵니다. 읽기가 꺼진 레인은 CC를 쓰지 않습니다. 볼륨 오토메이션은 CC7, 팬 오토메이션은 CC10을 쓰며, MidiCc 레인은 원래 컨트롤러 번호를 사용합니다. 이름이 있는 곡 형식 구간은 FF 06 marker(섹션 마커)로 내보내져 다른 DAW에서 한 줄의 섹션 마커로 표시됩니다. 빈 이름이나 퇴화된 구간(end\_tick $\le$ start\_tick)은 쓰지 않습니다.
 
 \begin{tipbox}
 \textbf{심화 및 자동화 참고(헤드리스 경로 및 명령줄 내보내기)}: 모듈 경로는 헤드리스/테스트(NoPicker) 폴백일 뿐입니다. 저장된 프로젝트는 프로젝트 디렉터리에 쓰고, 저장되지 않은 프로젝트는 문서 디렉터리 아래의 \texttt{Yeban/}에 파일 이름 \texttt{ui-export.mid}로 씁니다. \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}로 재정의할 수 있습니다. 임의의 경로를 지정하려면 CLI \texttt{--export-midi <path>}를 사용하십시오. \texttt{--open}이 없으면 CLI는 데모 프로젝트를 내보냅니다. CLI 경로의 확장자는 \texttt{.mid} 또는 \texttt{.midi}여야 하며, 확장자가 없으면 \texttt{.mid}가 자동으로 붙습니다.

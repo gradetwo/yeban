@@ -401,6 +401,8 @@ Cette entrée de l'interface demande d'abord où enregistrer : une boîte de dia
 
 Le nom suggéré est dérivé dans cet ordre : d'abord tronquer le titre à ses 64 premiers caractères Unicode, puis nettoyer (lettres, chiffres, espaces, \texttt{-} et \texttt{\_} sont conservés, le reste devient \texttt{-}), puis rogner ; s'il ne reste rien (y compris les titres tout en ponctuation ou espaces), repli sur \texttt{yeban}.
 
+Le CC exporté ne provient que des voies d'automatisation dont la lecture est activée (\texttt{read\_enabled}) : une voie lecture désactivée n'écrit aucun CC. L'automatisation de volume écrit CC7, celle de panoramique CC10, et une voie MidiCc garde son numéro de contrôleur d'origine. Les sections de forme nommées sont exportées comme marqueurs FF 06 (marker) et apparaissent dans les autres DAW comme une rangée de marqueurs de section ; les noms vides et les sections dégénérées (end\_tick $\le$ start\_tick) ne sont pas écrits.
+
 \begin{tipbox}
 \textbf{Référence avancée et automatisation (repli sans interface et export CLI)} : Le chemin de module n'est que le repli sans interface / de test (NoPicker) : pour un projet déjà enregistré, dans le répertoire du projet ; pour un projet non enregistré, dans \texttt{Yeban/} sous le répertoire Documents, sous le nom \texttt{ui-export.mid} ;
 on peut le remplacer par \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}. Pour spécifier un chemin quelconque,
@@ -430,6 +432,8 @@ utilisez \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}.
 
 L'importation d'un fichier MIDI avec division temporelle SMPTE est rejetée bruyamment à l'analyse (\texttt{UnsupportedTimecode}) ; elle n'est jamais convertie en silence. Les décalages SMPTE du fichier (FF 54) sont également abandonnés, car le modèle n'a pas de champ pour eux. C'est différent de « pas de synchronisation externe de timecode » : l'un est une erreur d'importation, l'autre la règle de synchronisation en direct. Les fichiers SMF au format 2 (Sequential) sont également rejetés explicitement à l'importation.
 Les cinq cases du résumé de pertes à l'import — \texttt{lyrics=} / \texttt{attached=} / \texttt{dropped=} / \texttt{non-utf8=} / \texttt{empty=} — sont le total des événements de paroles lus, ceux rattachés à des notes, ceux non rattachés, les non-UTF-8 et les vides. Le texte \texttt{FF 01} importé ne sert que de repli pour le nom de la piste conductor et n'est pas conservé comme événement éditable ; les événements de texte éditables ne sont pas pris en charge.
+
+À l'import, ces 13 types d'événements sont explicitement abandonnés et n'entrent jamais dans le projet : ProgramChange (C0), PolyAftertouch (A0), ChannelAftertouch (D0), SysEx (F0), Escape (F7), TrackNumber (FF 00), CuePoint (FF 07), DeviceName (FF 09), MidiChannelPrefix (FF 20), MidiPort (FF 21), SmpteOffset (FF 54), SequencerSpecific (FF 7F), UnknownMeta (dont poly/channel aftertouch). Text (FF 01) est lu avec son contenu et son nombre, mais n'a pas de destination et n'entre pas non plus dans le projet. Le rapport d'import donne la raison pour chaque type (une chaîne de raison en anglais par type), et le résumé des pertes de l'interface indique combien ont été abandonnés.
 
 \subsection{Importation MusicXML : importer des notes depuis une partition}
 

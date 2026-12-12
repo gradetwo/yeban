@@ -367,6 +367,8 @@ Cancelling is available only in the GUI; the command line and MCP take the no-ca
 
 \section{MIDI, Logic and ALS: exchanging with other DAWs}
 
+On import, these 13 event kinds are dropped outright and never enter the project: ProgramChange (C0), PolyAftertouch (A0), ChannelAftertouch (D0), SysEx (F0), Escape (F7), TrackNumber (FF 00), CuePoint (FF 07), DeviceName (FF 09), MidiChannelPrefix (FF 20), MidiPort (FF 21), SmpteOffset (FF 54), SequencerSpecific (FF 7F), UnknownMeta (including poly/channel aftertouch). Text (FF 01) is read out with its content and count but has no home, so it does not enter the project either. The import report gives the reason for each kind (one English reason string per kind), and the UI loss summary shows how many were dropped.
+
 \subsection{MIDI: standard SMF in and out}
 
 File $\to$ Export MIDI File... writes the current project as a Standard MIDI File
@@ -404,6 +406,8 @@ Event & Trigger \\
 \normalsize
 
 The suggested file name is derived in this order: first truncate the title to its first 64 Unicode characters, then sanitize (letters, digits, spaces, \texttt{-} and \texttt{\_} are kept, everything else folds to \texttt{-}), then trim; if nothing remains (including all-punctuation or all-whitespace titles) it falls back to \texttt{yeban}.
+
+Exported CC comes only from automation lanes with read enabled (\texttt{read\_enabled}): a lane with reading off writes no CC. Volume automation writes CC7, pan automation writes CC10, and a MidiCc lane keeps its original controller number. Named form sections export as FF 06 markers, showing up in other DAWs as a row of section markers; empty names and degenerate sections (end\_tick $\le$ start\_tick) are not written.
 
 \begin{tipbox}
 \textbf{Engineering / Automation Reference: Headless (NoPicker) Paths and CLI Export}: The module path is only the headless/test (NoPicker) fallback: a saved

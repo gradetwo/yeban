@@ -396,10 +396,14 @@ CLI からも同様にステムを書き出せる。\texttt{yeban-app --open X.y
 \normalsize
 
 推奨ファイル名の生成順序：まずタイトルを Unicode 文字で先頭 64 文字に切り取り、次にサニタイズし（英数字・空白・\texttt{-}・\texttt{\_} を残し、それ以外は \texttt{-} に折る）、最後に trim します。何も残らなければ（全て句読点／空白のタイトル含む）\texttt{yeban} にフォールバックします。
+書き出される CC は、読み取りが有効な（\texttt{read\_enabled}）オートメーションレーンからのみ来ます。 読み取りが無効なレーンは CC を書きません。 音量オートメーションは CC7、パンオートメーションは CC10 を書き、MidiCc レーンは元の
+コントローラー番号を使います。 名前のある曲式区間は FF 06 marker（セクションマーカー）として書き出され、他の DAW では一列のセクションマーカーとして表示されます。 空の名前や退化した区間（end\_tick $\le$ start\_tick）は書きません。
 
 \begin{tipbox}
 \textbf{上級・自動化向けリファレンス（ヘッドレス時のパス規約と CLI 書き出し）}：上書き確認を拒否した場合や \texttt{NoPicker}（ヘッドレス）では上書きを拒否してエラーとして失敗します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約に戻ります。保存済みプロジェクトはプロジェクトディレクトリへ、未保存プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/} に \texttt{ui-export.mid} として書き出され、\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} でそのフォールバックを上書きできます。任意のパスには引き続き CLI の \texttt{--export-midi <path>} を使います。\texttt{--open} を付けない場合、CLI はデモプロジェクトを書き出します。CLI パスの拡張子は \texttt{.mid} または \texttt{.midi} でなければならず、拡張子がない場合は \texttt{.mid} が自動で補われます。
 \end{tipbox}
+
+読み込み時、次の 13 種類のイベントは明確に破棄され、プロジェクトには入りません：ProgramChange (C0), PolyAftertouch (A0), ChannelAftertouch (D0), SysEx (F0), Escape (F7), TrackNumber (FF 00), CuePoint (FF 07), DeviceName (FF 09), MidiChannelPrefix (FF 20), MidiPort (FF 21), SmpteOffset (FF 54), SequencerSpecific (FF 7F), UnknownMeta（poly/channel aftertouch を含む）。Text (FF 01) は内容と件数が読み出されますが落とし先がなく、やはりプロジェクトには入りません。破棄の理由は読み込みレポートに種類ごとに英語の理由文字列で示され、界面の損失要約に何件破棄されたかが表示されます。
 
 \subsection{MIDI の読み込み}
 

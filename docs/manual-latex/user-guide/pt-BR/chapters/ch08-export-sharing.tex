@@ -399,6 +399,8 @@ Esta entrada da interface pergunta primeiro onde salvar: uma caixa de diálogo n
 
 mid}, que é reposta se o usuário apagar o sufixo; cancelar não escreve nada. Se o arquivo de destino já existir, o diálogo pede uma confirmação nativa de sobrescrita; o conjunto NoPicker trata isso como recusa, a mesma política da CLI \texttt{--export-midi}.
 
+O CC exportado vem apenas de pistas de automação com a leitura ativada (\texttt{read\_enabled}): uma pista com a leitura desligada não escreve CC. A automação de volume escreve CC7, a de panorama CC10, e uma pista MidiCc mantém seu número de controlador original. Seções de forma com nome são exportadas como marcadores FF 06 (marker) e aparecem em outros DAWs como uma fileira de marcadores de seção; nomes vazios e seções degeneradas (end\_tick $\le$ start\_tick) não são escritos.
+
 \begin{tipbox}
 \textbf{Referência avançada e de automação (respaldo sem interface e exportação via CLI)}: o caminho de módulo é apenas o respaldo sem interface / para testes (NoPicker): um projeto salvo grava em seu diretório de projeto; um projeto não salvo grava em \texttt{Yeban/} dentro do diretório de documentos, com o nome de arquivo \texttt{ui-export.mid}. Pode ser substituído com \texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH}. Para um caminho arbitrário, use a CLI \texttt{--export-midi <path>}; sem \texttt{--open}, a CLI exporta o projeto de demonstração. A extensão do caminho da CLI deve ser \texttt{.mid} ou \texttt{.midi}; sem extensão, a CLI acrescenta \texttt{.mid} automaticamente.
 \end{tipbox}
@@ -412,6 +414,8 @@ O timecode SMPTE e o formato 2 de SMF não são suportados: um arquivo com divis
 ; o tick 0 grava \texttt{bpm}, ticks $>$ 0 gravam pontos de mudança, e as notas existentes mantêm seus ticks absolutos, mas a duração audível segue o novo tempo
 
 No MIDI a letra segue outro caminho: na exportação, notas com \texttt{note.syllable} não vazia são escritas como metaeventos Lyric \texttt{FF 05}, e \texttt{data.lyrics} no recibo da ferramenta MCP \texttt{yeban\_export\_midi} é a contagem desses eventos. Os cinco baldes do resumo de perdas da importação — \texttt{lyrics=} / \texttt{attached=} / \texttt{dropped=} / \texttt{non-utf8=} / \texttt{empty=} — são o total de eventos de letra lidos, os anexados a notas, os não anexados, os não UTF-8 e os vazios. Note que \texttt{project.lyrics} é a linha do tempo LRC por versos e \texttt{note.syllable} é uma sílaba por nota: não são o mesmo campo, só convergem pelo \texttt{--export-lyrics}. O texto \texttt{FF 01} importado serve só como reserva para o nome da faixa conductor e não é guardado como evento editável; eventos de texto editáveis não são suportados.
+
+Na importação, estes 13 tipos de evento são descartados expressamente e nunca entram no projeto: ProgramChange (C0), PolyAftertouch (A0), ChannelAftertouch (D0), SysEx (F0), Escape (F7), TrackNumber (FF 00), CuePoint (FF 07), DeviceName (FF 09), MidiChannelPrefix (FF 20), MidiPort (FF 21), SmpteOffset (FF 54), SequencerSpecific (FF 7F), UnknownMeta (incluindo poly/channel aftertouch). Text (FF 01) é lido com seu conteúdo e sua contagem, mas não tem destino e também não entra no projeto. O relatório de importação traz o motivo de cada tipo (uma cadeia de motivo em inglês por tipo), e o resumo de perdas da interface mostra quantos foram descartados.
 
 \subsection{Importação de MusicXML: importar notas de uma partitura}
 
