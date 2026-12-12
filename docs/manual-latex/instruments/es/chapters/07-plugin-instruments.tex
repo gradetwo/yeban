@@ -27,6 +27,7 @@ Instrumento VST3 & Sí & Sí, como \texttt{ExternalInstrument} & Ejecución en t
 Efecto VST3 & Sí & Sí, como \texttt{ExternalEffect} & Ejecución en tiempo real en directo; la GUI sin conexión encadena todos los efectos vinculados no omitidos en orden de dispositivo \\
 CLAP & Sí & Sí, como \texttt{ExternalInstrument}/\texttt{ExternalEffect} & Segundo formato de la GUI; un efecto CLAP en directo se ejecuta como primero por pista \\
 AU / Audio Unit & No disponible & No disponible & El panel enumera VST3 + CLAP; AU no está disponible \\
+LV2 & No disponible & No disponible & El panel enumera VST3 + CLAP; LV2 no está disponible \\
 \hline
 \end{tabular}
 \caption{Formatos de plugin y alcance de ejecución}
@@ -224,6 +225,7 @@ Cada escaneo actualiza el registro de fallos \texttt{plugin-failures.json} (junt
         en silencio. Los efectos CLAP se ejecutan armados en el proceso de la aplicación.
         La exportación VST3 sin conexión y la vista previa de toda la canción también
         se ejecutan aisladas en un proceso hijo.
+  \item \textbf{El aislamiento en tiempo real cubre solo efectos VST3.} El proceso hijo en tiempo real anterior (\texttt{RealtimeHost}) se usa solo para efectos VST3: ante una caída, un tiempo de espera agotado o un error de protocolo, esa pista se puentea con un aviso ruidoso; los instrumentos VST3 siguen ejecutándose armados en el proceso de la aplicación, igual que los efectos CLAP. Un efecto VST3 en tiempo real está fijo a 48000 Hz: un proyecto con otra frecuencia de muestreo se rechaza al cargar (remuestrea el proyecto a 48 kHz o usa la renderización sin conexión); no hay cambio de velocidad ni remuestreo silencioso.
   \item \textbf{Sin editor de plugin residente (dentro de la GUI).} El panel solo escanea, carga y toma
         instantáneas de estado; la propia GUI del plugin no aparece, y Yeban no tiene
         asignación de parámetros. No puedes ``abrir el plugin y ajustarlo'' después de
@@ -237,13 +239,13 @@ Cada escaneo actualiza el registro de fallos \texttt{plugin-failures.json} (junt
         editor posterior.
   \item \textbf{El aislamiento fuera de proceso cubre tres tramos: tiempo real, sin conexión y escaneo.}
         El VST3 en tiempo real y sin conexión corre en un proceso hijo: audio por memoria
-        compartida, control por stdin/stdout, y un watchdog (5 segundos por defecto,
-        configurable con \texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS}) mata al hijo
+        compartida, control por stdin/stdout, y un watchdog  mata al hijo
         colgado o caído y puentea esa pista; no hay repliegue silencioso al host en
         proceso. El escaneo también pasa por un proceso hijo de sonda (si la sonda no
         está, se repliega al proceso); las instancias CLAP en tiempo real/GUI siguen
         en proceso. Antes de cargar se pasa la precomprobación \texttt{isolation\_preflight}.
 
+  \item \textbf{Tres tiempos límite y la ruta de la sonda se ajustan por separado.} El watchdog de aislamiento sin conexión es de 5 segundos por defecto (\texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS}), el de tiempo real de 100 milisegundos (\texttt{YEBAN\_RT\_PLUGIN\_TIMEOUT\_MS}) y la sonda de escaneo de 3 segundos (\texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS}); los tres son milisegundos enteros positivos, y sin ajustar, cero o un valor inválido vuelve a cada valor por defecto. El ejecutable sonda lo nombra \texttt{YEBAN\_PLUGIN\_PROBE\_BIN}; sin ajustar, se busca \texttt{yeban-plugin-probe} junto al ejecutable de la aplicación (aislamiento/tiempo real también miran el directorio padre), y en las rutas de aislamiento/tiempo real un archivo ajustado pero inexistente es un error ruidoso sin repliegue silencioso.
   \item \textbf{El aislamiento está activo para el render VST3 sin conexión y la sonda de escaneo, no solo para
         el escaneo.} La exportación VST3 sin conexión/vista previa completa se ejecuta
         en un proceso hijo: audio por memoria compartida, control por stdin/stdout, y

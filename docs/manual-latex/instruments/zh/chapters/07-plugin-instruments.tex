@@ -18,6 +18,7 @@ VST3 乐器 & 支持 & 支持，落到 \texttt{ExternalInstrument} & 支持实�
 VST3 效果器 & 支持 & 支持，落到 \texttt{ExternalEffect} & 支持实时执行；离线 GUI 按设备顺序串联执行全部非旁通带绑定效果器 \\
 CLAP & 支持 & 支持，落到 \texttt{ExternalInstrument}/\texttt{ExternalEffect} & GUI 第二格式；CLAP 效果器每轨首台实时执行 \\
 AU / Audio Unit & 未提供 & 未提供 & 面板列 VST3＋CLAP；AU 未提供 \\
+LV2 & 未提供 & 未提供 & 面板列 VST3＋CLAP；LV2 未提供 \\
 \hline
 \end{tabular}
 \caption{插件格式与执行范围}
@@ -162,10 +163,12 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 
 \begin{itemize}
   \item \textbf{实时与离线的隔离差异。} 实时播放中 VST3 走独立子进程（\texttt{RealtimeHost}），支持 MIDI CC 路由；插件崩溃、处理超时或协议出错时旁通该轨并在面板报错，不会静默顶替音色。CLAP 效果器在应用进程内武装执行。离线导出与整曲预览中的 VST3 同样在独立子进程里隔离执行。
+  \item \textbf{实时隔离只覆盖 VST3 效果器。} 上一项的实时子进程（\texttt{RealtimeHost}）只用于 VST3 效果器：崩溃、处理超时或协议出错时旁通该轨并响亮提示；VST3 乐器仍在应用进程内武装执行，CLAP 效果器同样在进程内。VST3 实时效果器固定 48000 Hz：工程采样率不是 48000 Hz 时拒绝装载（提示重采样到 48 kHz 或改用离线渲染），不会静默变速或重采样。
   \item \textbf{没有常驻插件编辑器（图形界面内）。} 面板只做扫描、装载、状态快照；插件自己的 GUI 不出现，夜半也没有参数映射。装载后不能“打开插件调参数”。macOS 命令行可用 \texttt{--open-plugin-editor <插件路径>} 打开模态编辑器（插件真实的 VST3 GUI，一期仅 macOS）；其它平台给该开关会响亮报错。插件窗口大小只由插件请求、宿主接受，用户无法手工缩放。
   \item \textbf{状态只在装载时抓一次。} 装载后插件内部状态变化不会自动回写；要更新状态，重新装载或等后续编辑器接线。
-  \item \textbf{进程外隔离覆盖实时、离线与扫描三段。} 实时与离线 VST3 在子进程里跑：音频缓冲走共享内存，控制走 stdin/stdout，看门狗（默认 5 秒，可用 \texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} 覆盖）会杀掉挂起或崩溃的子进程并旁通该轨；不会静默回退到进程内宿主。扫描同样走探针子进程（探针缺失时回退进程内），CLAP 实时/GUI 实例留在进程内；装载前先过 \texttt{isolation\_preflight} 预检。
+  \item \textbf{进程外隔离覆盖实时、离线与扫描三段。} 实时与离线 VST3 在子进程里跑：音频缓冲走共享内存，控制走 stdin/stdout，看门狗会杀掉挂起或崩溃的子进程并旁通该轨；不会静默回退到进程内宿主。扫描同样走探针子进程（探针缺失时回退进程内），CLAP 实时/GUI 实例留在进程内；装载前先过 \texttt{isolation\_preflight} 预检。
 
+  \item \textbf{三个超时与探针路径分开设置。} 离线隔离看门狗默认 5 秒（\texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS}），实时看门狗默认 100 毫秒（\texttt{YEBAN\_RT\_PLUGIN\_TIMEOUT\_MS}），扫描探针默认 3 秒（\texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS}）；三者都是正整数毫秒，未设置、填 0 或填无效值时回落各自默认。探针可执行文件由 \texttt{YEBAN\_PLUGIN\_PROBE\_BIN} 指定；未设置时在应用可执行文件同目录（隔离/实时还查上一级目录）找 \texttt{yeban-plugin-probe}，隔离/实时路径下该变量指向不存在的文件会响亮报错、不静默回退。
   \item \textbf{进程外隔离已在离线 VST3 渲染与扫描探针上线。} 离线 VST3 导出/整曲预览在子进程里跑：音频缓冲走共享内存，控制走 stdin/stdout，看门狗会杀掉挂起或崩溃的子进程；不会静默回退到进程内宿主。扫描候选经探针子进程隔离（无探针才回落进程内）；GUI 验证装载与 CLAP GUI 实例仍在进程内。无探针时坏插件在扫描时仍可能影响应用进程，不要把整个应用当沙箱。
   \item \textbf{AU 未提供。} 面板覆盖 VST3 与 CLAP；AU 没有入口。架构文档的 CLAP 注记是 GPLv3 §7 许可例外，不是格式支持声明。
   \item \textbf{设备机架的“商业插件宿主 [v2.0.0 · 未实现]”是旧占位。} 它指未来的隔离商业宿主，不是当前插件登记面板；真实入口是下坞“插件”/空链“+ 插件与 ARA…”。
