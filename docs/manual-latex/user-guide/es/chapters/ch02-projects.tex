@@ -86,6 +86,8 @@ La celda de guardado de la barra de estado refleja el estado en disco. Con una r
 
 Cerrar la ventana, crear un proyecto en blanco, abrir otro proyecto y crear uno desde una plantilla se interceptan siempre que haya cambios sin guardar: aparece una capa de confirmación titulada «Tienes cambios sin guardar». Los tres botones cambian según el punto de entrada: al salir, «Guardar y salir», «Salir sin guardar (descartar cambios)» y «Cancelar»; al crear un proyecto en blanco, «Guardar y continuar», «Descartar y crear nuevo» y «Cancelar»; al abrir, «Guardar y abrir», «Descartar y abrir» y «Cancelar»; desde plantilla, «Guardar y continuar», «Continuar sin guardar (descartar cambios)» y «Cancelar». «Cancelar» no hace nada; un botón de guardado ejecuta antes un guardado normal y se detiene ahí si la escritura falla (la barra de estado remite entonces al botón de descarte); un botón de descarte tira estos cambios y, en la ruta de salida, además borra el borrador de autoguardado del proyecto, así que el panel de recuperación ya no los ofrecerá después. Para conservar una vuelta atrás, guarda antes o crea una copia con «Guardar como».
 
+Los tres puntos de entrada para guardar difieren en opciones: MCP \texttt{yeban\_save\_project} ofrece \texttt{force} (ignorar el atajo sin cambios y escribir de todos modos), \texttt{path} para guardar como (un destino existente es \texttt{CONFLICT} y nunca se sobrescribe) e \texttt{includeUserPresets} (true por defecto, incrusta preajustes de usuario); la CLI solo tiene \texttt{--save-as}, sin force ni interruptor de preajustes; la GUI siempre incrusta los preajustes de usuario, y guardar como pasa por el diálogo de archivos con confirmación de sobrescritura. Guardar también toma un bloqueo consultivo de escritura exclusiva sobre el archivo del proyecto (\texttt{.yeban.lock}): si otra sesión tiene abierto el mismo proyecto, la escritura se rechaza con \texttt{SaveError::Locked}, nombrando el archivo de bloqueo, el titular y el modo; ese rechazo es el comportamiento correcto: espere a que la otra sesión salga en lugar de borrar el archivo de bloqueo.
+
 \subsection{Versión del formato y compatibilidad}
 
 Cada archivo de proyecto registra tres números de versión: \texttt{schema\_version}
@@ -185,6 +187,9 @@ Ajustes del proyecto & Tempo / tonalidad / indicación de compás / frecuencia d
 \end{table}
 
 El archivado conserva todo el banco de recursos: los bytes del banco actualmente no referenciados permanecen en el archivo \texttt{.yeban}, y esta versión no tiene comando ni lectura de limpieza de recursos no usados a nivel de proyecto; solo «Guardar como plantilla» poda por referencia (véase abajo).
+
+Los límites del contenedor son asimétricos entre escritura y lectura: la escritura solo está acotada por el techo ZIP32 (como máximo 65534 entradas, unos 4 GiB por entrada y para todo el archivo); la lectura es más estricta (como máximo 4096 entradas, 2 GB por entrada, 8 GB descomprimidos en total, ratio de expansión 100:1). Si el número de entradas o el tamaño de una entrada cae entre ambos, guardar informa éxito pero reabrir en esta máquina falla con \texttt{TooManyEntries} o \texttt{EntryTooLarge}: guardar con éxito no garantiza que el archivo pueda reabrirse aquí. Un archivo \texttt{.yeban} solo acepta entradas stored (método de compresión 0); la escritura es siempre stored y sin comprimir, así que el archivo se acerca al tamaño original del material. Reempaquetar con un zip/7-Zip externo en su deflate por defecto rompe el proyecto y se rechaza como método de compresión no admitido.
+
 
 \section{Plantillas: nuevo desde plantilla, guardar como, directorio de fábrica}
 

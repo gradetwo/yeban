@@ -83,6 +83,8 @@ The status-bar save cell mirrors the on-disk state. With a target path it shows 
 
 Closing the window, creating a new blank project, opening another project, and creating one from a template are all intercepted while the project has unsaved changes: a confirmation layer titled ``You have unsaved changes'' appears. The three buttons depend on the entry point---quitting offers ``Save and Quit'', ``Quit Without Saving (Discard Changes)'', and ``Cancel''; a new blank project offers ``Save and Continue'', ``Discard and Create New'', and ``Cancel''; opening offers ``Save and open'', ``Discard and open'', and ``Cancel''; creating from a template offers ``Save and Continue'', ``Continue Without Saving (Discard Changes)'', and ``Cancel''. ``Cancel'' does nothing; a saving button runs one normal save first and stops there if the write fails (the status bar then points at the discard button); a discard button drops these changes, and on the quit path the project's autosave draft is deleted as well, so the recovery panel will not offer them afterwards. To keep a way back, save first, or write a copy with ``Save As''.
 
+The three save entry points differ in options: MCP \texttt{yeban\_save\_project} offers \texttt{force} (ignore the no-change shortcut and write anyway), \texttt{path} for save-as (an existing target is a \texttt{CONFLICT} and is never overwritten), and \texttt{includeUserPresets} (default true, embeds user presets); the CLI has only \texttt{--save-as}, with no force and no preset switch; the GUI always embeds user presets, and save-as goes through the file dialog with an overwrite confirmation. Saving also takes an exclusive-write advisory lock on the project file (\texttt{.yeban.lock}): if another session has the same project open, the write is refused with \texttt{SaveError::Locked}, naming the lock file, holder, and mode---that refusal is correct behavior; wait for the other session to exit instead of deleting the lock file to bypass it.
+
 \subsection{Format Version and Compatibility}
 
 Every project file records three version numbers: \texttt{schema\_version} (the
@@ -175,6 +177,9 @@ Project settings & Tempo / key / time signature / sample rate\index{sample rate}
 \end{table}
 
 Archiving keeps the whole asset pool: pool bytes that are currently unreferenced stay in the \texttt{.yeban} file, and this version has no project-level unused-asset cleanup command or readout; only Save As Template prunes by reference (see below).
+
+Container limits are asymmetric between writing and reading, and this matters: the write side is bounded only by the ZIP32 ceiling (at most 65534 entries, about 4 GiB per entry and for the whole archive); the read side is stricter (at most 4096 entries, 2 GB per entry, 8 GB total unpacked, 100:1 expansion ratio). If the entry count or a single entry's size falls between the two, saving reports success yet reopening on this machine fails with \texttt{TooManyEntries} or \texttt{EntryTooLarge}---a successful save does not guarantee the file can be reopened here. A \texttt{.yeban} file accepts only stored entries (compression method 0); writing is always stored and uncompressed, so the file is close to the original size of its material. Repacking with an external zip/7-Zip at its default deflate breaks the project and is rejected as an unsupported compression method.
+
 
 \section{Templates: New From Template, Save As, Factory Directory}
 

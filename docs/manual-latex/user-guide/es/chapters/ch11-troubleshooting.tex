@@ -33,6 +33,9 @@ de cada uno:
   \item \textbf{Sala de control}: ¿el medidor del bus maestro muestra nivel? Nivel presente pero nada audible apunta al dispositivo de salida; sin nivel apunta al lado del proyecto.
 \end{enumerate}
 
+Tres fallos más de contenedor/guardado: primero, \texttt{TooManyEntries} o \texttt{EntryTooLarge} al abrir suele significar que el archivo se guardó en el hueco asimétrico (escritura 65534 entradas/unos 4 GiB por entrada, lectura 4096 entradas/2 GB por entrada/8 GB en total; véase el capítulo 2): reduzca entradas o material en una copia que aún se abra y guarde de nuevo. Segundo, «método de compresión no admitido» suele significar que el proyecto se reempaquetó con un zip/7-Zip externo en deflate: \texttt{.yeban} solo acepta stored (método 0), así que recupere el archivo original y no lo reempaquete. Tercero, \texttt{SaveError::Locked} al guardar significa que el bloqueo consultivo de escritura exclusiva (\texttt{.yeban.lock}) lo tiene otra sesión: espere a que salga; no borre el archivo de bloqueo.
+
+
 \textbf{Exportación en silencio / exportación fallida}: si la reproducción suena bien pero el archivo exportado está en silencio o la exportación falla, compruebe en orden: el silencio y el solo a nivel de pista sí afectan a la exportación de mezcla, pero un bus maestro silenciado se omite al exportar y un solo en el bus maestro nunca controla nada, así que no busque el problema en el bus maestro; la exportación de stems borra el silencio, el solo y el solo_safe de todas las pistas e ignora por completo el estado de escucha, así que no hay ningún estado de escucha que comprobar; si existe la ruta de salida y el formato es correcto. No lo confunda con el paquete de diagnóstico: el paquete es un archivo de diagnóstico para pedir ayuda (véase la sección «Un proyecto no se abre»); aquí se trata del audio exportado en sí.
 
 \screenshot{ch11-silence-checklist}{La lista de comprobación de silencio tal como se presenta en el panel de ayuda}

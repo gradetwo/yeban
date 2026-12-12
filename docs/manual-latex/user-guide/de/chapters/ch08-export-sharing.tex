@@ -446,6 +446,8 @@ Soll das Projektdokument mitgehen, nehmen Sie den zweiten Eintrag desselben Men�
 
 Ein Werk hat drei Ausgänge: einen zum Anhören, einen zum Überarbeiten und einen, der die Session wiederherstellt. Fragen Sie zuerst, was der Empfänger als Nächstes tun wird, dann wählen Sie den Ausgang.
 
+Schätzen Sie die Archivgröße als unkomprimiert: \texttt{.yeban}-Einträge sind immer stored, die Datei ist also annähernd so groß wie das Ausgangsmaterial; und erfolgreiches Speichern heißt nicht, dass dieser Rechner sie wieder öffnen kann---die Schreibgrenzen (65534 Einträge, etwa 4 GiB je Eintrag) sind weiter als die Lesegrenzen (4096 Einträge, 2 GB je Eintrag), und eine Datei dazwischen scheitert hier mit \texttt{TooManyEntries} oder \texttt{EntryTooLarge} (siehe Containergrenzen in Kapitel 2).
+
 \begin{table}[htbp]
 \centering
 \footnotesize

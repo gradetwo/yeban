@@ -489,6 +489,8 @@ To hand over the project document as well, use the second entry in the same menu
 
 One work has three exits: something to listen to, something to revise, and something that restores the session. Ask what the recipient will do next, then choose the exit.
 
+Estimate archive size as uncompressed: \texttt{.yeban} entries are always stored, so the file is close to the original size of its material; and a successful save does not guarantee this machine can reopen it---the write-side limits (65534 entries, about 4 GiB per entry) are wider than the read-side ones (4096 entries, 2 GB per entry), and a file in between fails to reopen here with \texttt{TooManyEntries} or \texttt{EntryTooLarge} (see the container limits in Chapter 2).
+
 \begin{table}[htbp]
 \centering
 \footnotesize

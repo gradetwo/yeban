@@ -477,6 +477,8 @@ S'il faut aussi transmettre le document du projet, utilisez la seconde entrée d
 Une même pièce a trois sorties : une à écouter, un ensemble à modifier, une pour revenir sur place. Demandez
 d'abord ce que votre interlocuteur va faire ensuite, puis choisissez la sortie.
 
+Estimez la taille de l'archive comme non compressée : les entrées \texttt{.yeban} sont toujours stored, le fichier reste donc proche de la taille d'origine du matériau ; et un enregistrement réussi ne garantit pas que cette machine puisse le rouvrir---les limites d'écriture (65534 entrées, environ 4 GiB par entrée) sont plus larges que celles de lecture (4096 entrées, 2 GB par entrée), et un fichier entre les deux échoue ici avec \texttt{TooManyEntries} ou \texttt{EntryTooLarge} (voir les limites du conteneur au chapitre 2).
+
 \begin{table}[htbp]
 \centering
 \footnotesize

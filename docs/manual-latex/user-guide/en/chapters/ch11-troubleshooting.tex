@@ -31,6 +31,9 @@ Work through these in order, changing only one thing per step and listening afte
   \item \textbf{Control Room}: does the master-bus meter show a level? Level present but nothing heard points to the output device; no level points to the project side.
 \end{enumerate}
 
+Three more container/save failures: first, \texttt{TooManyEntries} or \texttt{EntryTooLarge} on open usually means the file was saved into the asymmetric gap (write side 65534 entries/about 4 GiB per entry, read side 4096 entries/2 GB per entry/8 GB total; see Chapter 2)---trim entries or material in a copy that still opens and save again. Second, ``unsupported compression method'' usually means the project was repacked by an external zip/7-Zip with deflate: \texttt{.yeban} accepts only stored (method 0), so recover the original file and do not repack it. Third, \texttt{SaveError::Locked} on save means the exclusive-write advisory lock (\texttt{.yeban.lock}) is held by another session: wait for it to exit; do not delete the lock file to bypass it.
+
+
 \textbf{Export silent / export failed}: if playback sounds fine but the exported file is silent or the export fails, check in order: track-level mute/solo do affect a mix export, but a muted master bus is bypassed on export and a soloed master bus never gates anything, so do not troubleshoot the master bus; a stem export clears mute/solo/solo_safe on every track and ignores the audition state entirely, so there is no audition state to check; whether the output path exists and the format is right. Do not confuse this with the diagnostic bundle: the bundle is a diagnostic\index{troubleshooting} file for asking for help (see the ``A Project Will Not Open'' section); this is about the exported artwork audio itself.
 
 \screenshot{ch11-silence-checklist}{The silence checklist as presented in the help panel}

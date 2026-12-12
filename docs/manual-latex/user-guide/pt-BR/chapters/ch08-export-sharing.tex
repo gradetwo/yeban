@@ -437,6 +437,8 @@ Se for preciso entregar também o documento do projeto, use o segundo item do me
 
 Uma obra tem três saídas: algo para ouvir, algo para revisar e algo que restaura a sessão. Pergunte primeiro o que o destinatário fará em seguida e depois escolha a saída.
 
+Estime o tamanho do arquivo como não comprimido: as entradas \texttt{.yeban} são sempre stored, então o arquivo fica próximo do tamanho original do material; e salvar com sucesso não garante que esta máquina consiga reabri-lo---os limites de escrita (65534 entradas, cerca de 4 GiB por entrada) são mais amplos que os de leitura (4096 entradas, 2 GB por entrada), e um arquivo intermediário falha aqui com \texttt{TooManyEntries} ou \texttt{EntryTooLarge} (veja os limites do contêiner no capítulo 2).
+
 \begin{table}[htbp]
 \centering
 \footnotesize

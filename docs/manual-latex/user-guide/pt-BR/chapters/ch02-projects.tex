@@ -84,6 +84,8 @@ A célula de salvamento da barra de status reflete o estado em disco. Com um cam
 
 Fechar a janela, criar um projeto em branco, abrir outro projeto e criar a partir de um modelo são sempre interceptados quando há alterações não salvas: abre-se uma camada de confirmação com o título «Você tem alterações não salvas». Os três botões mudam conforme a entrada: sair, «Salvar e sair», «Sair sem salvar (descartar alterações)» e «Cancelar»; projeto em branco, «Salvar e continuar», «Descartar e criar novo» e «Cancelar»; abrir, «Salvar e abrir», «Descartar e abrir» e «Cancelar»; modelo, «Salvar e continuar», «Continuar sem salvar (descartar alterações)» e «Cancelar». «Cancelar» não faz nada; um botão de salvamento faz antes um salvamento normal e para ali se a gravação falhar (a barra de status passa a indicar o botão de descarte); um botão de descarte joga fora estas alterações e, no caminho de saída, apaga também o rascunho de salvamento automático\index{salvamento automático} do projeto, então o painel de recuperação\index{recuperação de projeto} não as oferecerá depois. Para manter um caminho de volta, salve antes ou crie uma cópia com «Salvar como».
 
+Os três pontos de entrada para salvar diferem nas opções: o MCP \texttt{yeban\_save\_project} oferece \texttt{force} (ignorar o atalho sem alterações e escrever mesmo assim), \texttt{path} para salvar como (um destino existente é \texttt{CONFLICT} e nunca é sobrescrito) e \texttt{includeUserPresets} (true por padrão, incorpora predefinições do usuário); a CLI só tem \texttt{--save-as}, sem force e sem chave de predefinições; a GUI sempre incorpora as predefinições do usuário, e salvar como passa pela caixa de diálogo de arquivos com confirmação de sobrescrita. Salvar também adquire um bloqueio consultivo de escrita exclusiva sobre o arquivo do projeto (\texttt{.yeban.lock}): se outra sessão tiver o mesmo projeto aberto, a escrita é recusada com \texttt{SaveError::Locked}, nomeando o arquivo de bloqueio, o detentor e o modo---essa recusa é o comportamento correto; aguarde a outra sessão sair em vez de excluir o arquivo de bloqueio.
+
 \subsection{Versão do formato e compatibilidade}
 
 Todo arquivo de projeto registra três números de versão: \texttt{schema\_version}
@@ -179,6 +181,9 @@ Configurações do projeto & Andamento / tonalidade / fórmula de compasso / tax
 \end{table}
 
 O arquivamento mantém todo o pool de assets: bytes do pool atualmente não referenciados permanecem no arquivo \texttt{.yeban}, e esta versão não tem comando nem leitura de limpeza de assets não usados em nível de projeto; apenas Salvar como modelo poda por referência (veja abaixo).
+
+Os limites do contêiner são assimétricos entre escrita e leitura: a escrita é limitada apenas pelo teto ZIP32 (no máximo 65534 entradas, cerca de 4 GiB por entrada e para todo o arquivo); a leitura é mais estrita (no máximo 4096 entradas, 2 GB por entrada, 8 GB descompactados no total, razão de expansão 100:1). Se o número de entradas ou o tamanho de uma entrada cair entre os dois, salvar relata sucesso, mas reabrir nesta máquina falha com \texttt{TooManyEntries} ou \texttt{EntryTooLarge}---salvar com sucesso não garante que o arquivo possa ser reaberto aqui. Um arquivo \texttt{.yeban} aceita apenas entradas stored (método de compressão 0); a escrita é sempre stored e sem compressão, então o arquivo fica próximo do tamanho original do material. Reempacotar com um zip/7-Zip externo no deflate padrão quebra o projeto e é rejeitado como método de compressão não suportado.
+
 
 \section{Modelos: novo a partir de modelo, salvar como, diretório de fábrica}
 

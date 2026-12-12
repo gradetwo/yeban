@@ -457,6 +457,8 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 
 同一个作品有三种出口：一份能听的、一组能改的、一个能回到现场的。先问对方下一步要做什么，再选出口。
 
+归档体积须按不压缩估算：\texttt{.yeban} 条目恒为 stored，体积接近素材原大小；且保存成功不代表本机可再打开——容器写侧上限（65534 条目、单条约 4 GiB）宽于读侧（4096 条目、单条 2 GB），落入区间的文件本机重开会报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge}（见第 2 章容器限额）。
+
 \begin{table}[htbp]
 \centering
 \footnotesize

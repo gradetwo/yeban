@@ -442,6 +442,8 @@ Si además hay que entregar el documento del proyecto, usa el segundo elemento d
 
 Una obra tiene tres salidas: algo para escuchar, algo para revisar y algo que restaura la sesión. Pregunta primero qué hará el destinatario a continuación y luego elige la salida.
 
+Estime el tamaño del archivo como sin comprimir: las entradas \texttt{.yeban} son siempre stored, así que el archivo se acerca al tamaño original del material; y guardar con éxito no garantiza que esta máquina pueda reabrirlo: los límites de escritura (65534 entradas, unos 4 GiB por entrada) son más amplios que los de lectura (4096 entradas, 2 GB por entrada), y un archivo intermedio falla aquí con \texttt{TooManyEntries} o \texttt{EntryTooLarge} (véanse los límites del contenedor en el capítulo 2).
+
 \begin{table}[htbp]
 \centering
 \footnotesize
