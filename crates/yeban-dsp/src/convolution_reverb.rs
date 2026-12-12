@@ -3,12 +3,10 @@
 use crate::convolution::{CONV_BLOCK_FRAMES, CONV_LATENCY, CONV_MAX_IR_FRAMES};
 use crate::convolution_stereo::TrueStereoConvolution;
 use crate::math::{db_to_gain, sanitise_sample_rate};
+use crate::reverb::{REVERB_MAX_PREDELAY_S, predelay_capacity_frames, predelay_frames};
 
-/// 预延迟的上限（秒）。`0.1 s` = `100 ms`。
-pub const MAX_PRE_DELAY_SECONDS: f32 = 0.1;
-
-/// 预延迟线的帧数上限。`9_600` = `100 ms @ 96 kHz`，与 [`crate::reverb`] 的
-pub const MAX_PRE_DELAY_FRAMES: usize = 9_600;
+/// 预延迟的上限（秒）。`0.1 s` = `100 ms`，与 Freeverb 共用同一契约值。
+pub const MAX_PRE_DELAY_SECONDS: f32 = REVERB_MAX_PREDELAY_S;
 
 /// IR 增益的下限（dB）。`-60 dB` 在听感上已是静音，但仍是正常数（不是 0）。
 pub const MIN_IR_GAIN_DB: f32 = -60.0;
@@ -59,15 +57,6 @@ fn sanitise(params: ConvolutionReverbParams) -> ConvolutionReverbParams {
         ir_gain_db: finite(params.ir_gain_db, fallback.ir_gain_db)
             .clamp(MIN_IR_GAIN_DB, MAX_IR_GAIN_DB),
     }
-}
-
-/// "秒"换算成预延迟线的帧数（单位：帧），并按上限钳制。
-fn frames_for_pre_delay(seconds: f32, sample_rate: f32) -> usize {
-    if !seconds.is_finite() {
-        return 0;
-    }
-    let frames = (seconds.clamp(0.0, MAX_PRE_DELAY_SECONDS) * sample_rate) as usize;
-    frames.min(MAX_PRE_DELAY_FRAMES)
 }
 
 /// 真立体声卷积混响：四条通路卷积 ＋ 预延迟 ＋ 湿干混合 ＋ IR 增益。
@@ -272,14 +261,15 @@ impl ConvolutionReverb {
 
     /// 按当前参数保证两条预延迟线已就绪，并处理**长度变更**。
     fn retune_pre_delay(&mut self) {
-        if self.pre[0].len() != MAX_PRE_DELAY_FRAMES {
-            self.pre = [
-                vec![0.0; MAX_PRE_DELAY_FRAMES],
-                vec![0.0; MAX_PRE_DELAY_FRAMES],
-            ];
+        // 容量只随采样率走（与 Freeverb 共用 predelay_capacity_frames）：
+        // 仅首次初始化或采样率变更时重新分配，set_params 同采样率下零分配，
+        // process 热路径从不触碰容量。192 kHz → 19_201 帧，装得下 0.1 s。
+        let capacity = predelay_capacity_frames(self.sample_rate);
+        if self.pre[0].len() != capacity {
+            self.pre = [vec![0.0; capacity], vec![0.0; capacity]];
             self.pre_index = 0;
         }
-        let wanted = frames_for_pre_delay(self.params.pre_delay_s, self.sample_rate);
+        let wanted = predelay_frames(self.params.pre_delay_s, self.sample_rate);
         if wanted != self.pre_len {
             for line in &mut self.pre {
                 line.fill(0.0);
@@ -306,5 +296,61 @@ impl core::fmt::Debug for ConvolutionReverb {
             .field("params", &self.params)
             .field("ir_gain", &self.ir_gain)
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T-FIX-2017036 (ruling 4293): pre-delay = 0.1 s must realise the full
+    /// 0.1 s at every sample rate, including 192 kHz (19_200 frames), not
+    /// silently cap at the old 9_600-frame buffer.
+    #[test]
+    fn pre_delay_full_tenth_second_at_192k_96k_48k() {
+        for (sample_rate, expected_frames) in [
+            (192_000.0_f32, 19_200_usize),
+            (96_000.0, 9_600),
+            (48_000.0, 4_800),
+        ] {
+            let mut reverb = ConvolutionReverb::new();
+            reverb.set_sample_rate(sample_rate);
+            reverb.set_params(ConvolutionReverbParams {
+                pre_delay_s: MAX_PRE_DELAY_SECONDS,
+                ..ConvolutionReverbParams::default()
+            });
+            assert_eq!(
+                reverb.pre_delay_frames(),
+                expected_frames,
+                "pre-delay frames at {sample_rate} Hz"
+            );
+            assert!(
+                reverb.pre[0].len() >= expected_frames && reverb.pre[1].len() >= expected_frames,
+                "pre-delay buffer too small at {sample_rate} Hz: {}",
+                reverb.pre[0].len()
+            );
+        }
+    }
+
+    /// Audio-level proof at 192 kHz: a unit impulse through a delta IR with
+    /// dry = 0 must first appear exactly 19_200 frames later.
+    #[test]
+    fn pre_delay_impulse_onset_at_192k_is_19200_frames() {
+        let mut reverb = ConvolutionReverb::new();
+        reverb.set_sample_rate(192_000.0);
+        reverb.set_mono_impulse_response(&[1.0]);
+        reverb.set_params(ConvolutionReverbParams {
+            pre_delay_s: MAX_PRE_DELAY_SECONDS,
+            dry: 0.0,
+            wet: 1.0,
+            ir_gain_db: 0.0,
+        });
+        assert!(reverb.is_configured());
+        let frames = 19_200 + 64;
+        let mut block = vec![0.0_f32; frames * 2];
+        block[0] = 1.0;
+        reverb.process(&mut block);
+        let onset = (0..frames).find(|&i| block[2 * i].abs() > 0.5);
+        assert_eq!(onset, Some(19_200), "wet impulse onset frame at 192 kHz");
     }
 }
