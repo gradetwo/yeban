@@ -7060,6 +7060,21 @@ mod marker_naming_tests {
     }
 }
 
+/// T-FIX-2017166：标记动作被模型拒绝时的九语回执。动作名与整句模板都走
+/// `tr!`/`trf!` 词表（动作名复用既有词条），不再经 `report_rejected`
+/// 的硬编码中文模板，避免非中文界面静默回退中文。
+fn report_marker_rejected(ui: &MainWindow, action: String) {
+    crate::etr!("[yeban-app] {} 提交被拒绝（工程未改）", action);
+    report_notice(
+        ui,
+        &crate::trf!(
+            "{}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。",
+            action
+        ),
+        true,
+    );
+}
+
 /// T-FIX-2006665：播放标记动作的接线（添加 / 跳转 / 重命名 / 删除）。
 pub fn wire_marker_actions(
     ui: &MainWindow,
@@ -7101,7 +7116,7 @@ pub fn wire_marker_actions(
             {
                 refresh_undo_window(&ui, port, true);
             } else {
-                report_rejected(&ui, "添加标记");
+                report_marker_rejected(&ui, crate::tr!("添加标记"));
             }
         }
     });
@@ -7198,7 +7213,7 @@ pub fn wire_marker_actions(
             {
                 refresh_undo_window(&ui, port, true);
             } else {
-                report_rejected(&ui, "重命名标记");
+                report_marker_rejected(&ui, crate::tr!("重命名标记"));
             }
         }
     });
@@ -7234,7 +7249,7 @@ pub fn wire_marker_actions(
                     false,
                 );
             } else {
-                report_rejected(&ui, "删除标记");
+                report_marker_rejected(&ui, crate::tr!("删除标记"));
             }
         }
     });

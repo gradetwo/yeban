@@ -5586,3 +5586,6 @@ msgstr "Confirmer le nettoyage"
 
 msgid "设备链横向滚动条"
 msgstr "Barre de défilement horizontale de la chaîne de périphériques"
+
+msgid "{}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
+msgstr "{} n'a pas pris effet : le modèle a refusé cette étape et le projet n'a pas changé. Réessayez ; si cela échoue encore, cette action n'est pas disponible pour le moment."

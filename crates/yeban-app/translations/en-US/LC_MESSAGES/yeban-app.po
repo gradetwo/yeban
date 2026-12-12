@@ -5586,3 +5586,6 @@ msgstr "Confirm cleanup"
 
 msgid "设备链横向滚动条"
 msgstr "Device chain horizontal scrollbar"
+
+msgid "{}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
+msgstr "{} didn't take effect: the model rejected this step, so the project is unchanged. Try again; if it still fails, this action isn't available right now."

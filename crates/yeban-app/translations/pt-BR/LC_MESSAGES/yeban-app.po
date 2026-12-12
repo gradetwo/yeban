@@ -5592,3 +5592,6 @@ msgstr "Confirmar limpeza"
 
 msgid "设备链横向滚动条"
 msgstr "Barra de rolagem horizontal da cadeia de dispositivos"
+
+msgid "{}没有生效：这一步被模型拒绝了，工程没有变化。再试一次；如果仍然不行，说明这个操作当前不适用。"
+msgstr "{} não foi aplicada: o modelo recusou esta etapa e o projeto não mudou. Tente novamente; se ainda falhar, esta ação não está disponível no momento."
