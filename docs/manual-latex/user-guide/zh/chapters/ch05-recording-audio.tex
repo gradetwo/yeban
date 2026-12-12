@@ -141,7 +141,7 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 
 读数本身是线性百分比、不是 dB 标度：发声侧直接按百分比线性乘入。调到 0 就是静音，但节拍器开关状态不变（音量与开关是两个独立字段）。读数框不可编辑、也没有可拖动的滑杆，只能点 $-$ / $+$ 各走 5；从缺省 100 一路点下去，界面可达的值都是 5 的倍数，像 37 这样的值只能在工程文件里手改，手改后界面步进以该现值为起点。
 
-预备拍有三档，按 0 → 1 → 2 → 0 循环，其中 0 就是关。界面只给这三档，字段却是 \texttt{u8}：MCP 与工程文件可以写 0--255，界面遇到大于 2 的值不报错，下一次点击直接跳回 0（本版不承诺拒绝越界值）。缺省是 0：工程里的 \texttt{count\_in\_bars} 缺省 0，改了就随工程一起保存。界面入口在走带栏的「\ldots」溢出菜单里，那一行按界面语言显示预备拍状态——关着时写「预备 关」，否则写小节数；点一次进一档，2 之后回到关。也可以按 \texttt{Cmd/Ctrl+Alt+D}，键位表见第九章。它只在起录时生效：录音键读这个字段算前导长度，普通播放不读它。
+预备拍有三档，按 0 → 1 → 2 → 0 循环，其中 0 就是关。界面、MCP 与工程文件同域，只接受 0--2，大于 2 的值响亮拒绝、不夹取。缺省是 0：工程里的 \texttt{count\_in\_bars} 缺省 0，改了就随工程一起保存。界面入口在走带栏的「\ldots」溢出菜单里，那一行按界面语言显示预备拍状态——关着时写「预备 关」，否则写小节数；点一次进一档，2 之后回到关。也可以按 \texttt{Cmd/Ctrl+Alt+D}，键位表见第九章。它只在起录时生效：录音键读这个字段算前导长度，普通播放不读它。
 
 \paragraph{预备拍的四个口径}（1）长度只按\textbf{基准 BPM 与顶层拍号}算：拍数 $=$ 预备小节 $\times$ 拍号分子，秒数 $=$ 拍数 $\times (4/\text{拍号分母}) \times 60 / \text{BPM}$，既不跟速度图也不跟拍号图。因此在变速或变拍号的段落起录时，倒数秒数、实际咔哒拍数与录音落点可能互相不一致——以落点为准，不要用倒数秒数反推小节数。（2）预备期间演奏不保留：数拍阶段不往 WAV 写任何帧，提前起音会被整段丢弃，没有 pre-roll 缓冲可救。（3）预备拍与 punch 的先后：先把预备拍数完，再按补偿后的起点判定 punch-in，所以 punch 段落不会吃掉预备拍。（4）无声预备拍有两条只写日志的静默路径——本次装配没接引擎，或工程缺拍号/拍号图无效；只有引擎发声通路报错时界面才弹提示。这个不对称是现状：按下录音却没有咔哒声时，先看日志。
 
@@ -152,8 +152,6 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 缺省档位：新建工程节拍器缺省关、预备拍缺省 0 小节（演示工程预置 2 小节）；音量缺省 100。其他入口：TUI 用 \texttt{:metronome [on|off|toggle]} 与 \texttt{:count-in [0|1|2]} 直接设值，命令动作 \texttt{transport-metronome} 与 \texttt{transport-count-in} 同样可达。没有逐拍视觉闪烁或拍指示灯：只有开关的开态高亮与预备拍剩余秒数标签。
 预备拍长度 = 预备小节数 × 工程顶层拍号的分子拍数，按工程 BPM 计（BPM 无效时回落 120）；拍号变化网格（\texttt{time\_signature\_map}）决定预备拍咔哒的重音位置，但不改变预备拍长度。
 
-MCP 侧的预备拍是另一套口径：\texttt{setTransportConfig} 的 \texttt{countInBars} 是整数 \texttt{0..=255}（\texttt{op\_schema.rs}），能设到 2 小节以上，远宽于上面 \textbf{0 → 1 → 2 → 0} 的三档。界面显示不出 3 以上的档位，两个域因此对不上：经 MCP 设成 3 或更大之后，在界面上再点一次预备档位，预备拍不会变成 4，而是直接回到 0（\texttt{next\_count\_in\_bars} 对 2 以上一律返回 0，\texttt{host/exports\_library.rs}）。另外 \texttt{setTransportConfig} 是整体替换：\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} 三个字段全部必填，音量不在其中，传音量会被当作不支持的键直接报 \texttt{unknownTransportConfigField}，调用时继承并保留当前音量、punch 与 playhead（\texttt{notes.rs}），只有 cycle 区间不保留。
-
 MCP 侧如今与界面同域：\texttt{setTransportConfig} 的 \texttt{countInBars} 是整数 \texttt{0..=2}（\texttt{MAX\_COUNT\_IN\_BARS}），与界面 \textbf{0 → 1 → 2 → 0} 三档一致；大于 2 响亮拒绝、不夹取，工程载入时大于 2 的值同样被拒。\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} 三个字段全部必填；节拍器音量不在载荷里，属 GUI-only（只能用走带栏步进控件改），传音量键会整条拒绝并报 \texttt{unknownTransportConfigField}（回列支持集合）；应用时保留工程现值音量，不会重置回 100。预备拍只在录音路径读：场景启动、普通播放与命令行 \texttt{--midi-in} 采集都不数预备拍。
 
 段落的写入形态只有两个：\texttt{setSection} 与 \texttt{removeSection}。\texttt{setSection} 的载荷带 \texttt{create=true} 时新建段落，身份与已有段落冲突会被拒绝；不带 \texttt{create} 时按 \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color} 逐键合并，只改给出的键，\texttt{color} 给 \texttt{null} 即清空色标——改名与移动边界都走这条 patch 路径。\texttt{removeSection} 按 \texttt{sectionId} 或 \texttt{sectionName} 二选一删除段落，两者并存会被拒绝。段落区间只校验结束 tick 大于起始 tick：起止可落在任意 tick，不要求对齐小节，段落之间可以重叠、也可以留空隙；重叠处按段落身份顺序叠画，后画的盖住先画的。
@@ -163,8 +161,6 @@ MCP 侧如今与界面同域：\texttt{setTransportConfig} 的 \texttt{countInBa
 咔哒声在构造期就算好波形，播放侧只做位置比对与乘加。四个参数都是常量、界面不暴露：基频 1000 Hz（\texttt{CLICK\_HZ}）、时长 4 ms（\texttt{CLICK\_MS}，按采样率换算后钳在 1 到 1024 帧）、强拍（小节第一拍）增益 0.5（\texttt{STRONG\_GAIN}）、弱拍增益 0.25（\texttt{WEAK\_GAIN}）。强弱比固定为 2:1，不可调；能调的只有走带栏的节拍器音量（0--100），它是总增益、同时缩放强弱两档。一个量子内最多触发 4 拍（\texttt{MAX\_BEATS\_PER\_QUANTUM}），更密的拍号不会让同一个量子响更多次。
 
 拨节拍器开关走的是「停走带 → 按新开关重载工程 → 把走带摆回原位」：原来在播放就继续播放并回到原位置，原来停着就保持停止；录音中拨开关会先停下、不会自动续录。恢复位置允许有界漂移，上限 16 tick（\texttt{MAX\_RESTORE\_DRIFT\_TICKS}）；本版界面不给这一读数，开关只按成败拨过去，界面上看不到漂移量。
-
-MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{metronome}、\texttt{countInBars}、\texttt{launchQuantization}），没有音量字段：带上音量键会被整条拒绝（\texttt{unknownTransportConfigField}，并回列支持集合），而当前节拍器音量会被保留，punch 与 playhead 同样保留，只有 cycle 区间会被清空。\texttt{countInBars} 接受 0--255 的整数并原样写进工程，没有 0--2 的夹取；界面上的预备拍键只在 0 → 1 → 2 → 0 之间循环，所以 3 及以上的值只能经 MCP 写入，保存与录音都按写入值执行。这两处行为本版尚未改变。
 
 MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization}），没有音量字段，音量属 GUI-only：带上音量键会被整条拒绝（\texttt{unknownTransportConfigField}，并回列支持集合），而工程现值音量会被保留、不会重置回 100。\texttt{countInBars} 只接受 0--2 的整数，越界响亮拒绝、不夹取也不写入，与界面 0 → 1 → 2 → 0 同域。
 
