@@ -321,9 +321,12 @@ Channel strip & Output gain (last stage, not the fader) & \texttt{output\_gain\_
 Channel strip & High-pass corner frequency (0 = bypass; 1--19 Hz clamps to 20 Hz) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = bypass) \\
 Channel strip & Stereo width & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
-EQ & Low-frequency gain & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Mid-frequency gain & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & High-frequency gain & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Low-shelf gain & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Mid peak gain & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & High-mid gain & \texttt{eq\_mid2\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & High-mid centre frequency & \texttt{eq\_mid2\_freq} & Hz & $200\ldots{}8000$ & $3000$ \\
+EQ & High-mid Q & \texttt{eq\_mid2\_q} & Q & $0.3\ldots{}6.0$ & $0.9$ \\
+EQ & High-shelf gain & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{Compressor}} \\
 Compressor & Dynamics stage switch & \texttt{compressor\_enabled} & --- & $0\ldots{}1$ & $1$ \\
 Compressor & Threshold & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
@@ -342,7 +345,7 @@ Reverb & Pre-delay & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
 \bottomrule
 \end{longtable}
 
-EQ frequency ranges: low 20…1000 Hz (default 200), mid 200…8000 Hz (default 1000), high 1000…16000 Hz (default 4000); mid Q is 0.3…6.0 (default 0.9). The canonical name for reverb wet level is \texttt{reverb\_wet}, not \texttt{reverb\_mix}; the canonical name for the compressor threshold is \texttt{threshold\_db}, not \texttt{compressor\_threshold}. Use canonical names in automation and MCP.
+The EQ is a fixed four-band shaping structure: low shelf, peak, peak, high shelf, with no switchable band types; the shelf slope is fixed at S=1 (about 12 dB/oct), the low cut keeps Q at $1/\sqrt{2}$, and there is no linear-phase mode. The low shelf corner sits at 20…1000 Hz (default 200), the mid centre at 200…8000 Hz (default 1000), the high-mid centre at 200…8000 Hz (default 3000) and the high shelf corner at 1000…16000 Hz (default 4000); both mid bands keep Q at 0.3…6.0 (default 0.9). Only the low-shelf gain (\texttt{eq\_low\_gain}) is draggable in the UI; every other parameter is written through MCP or automation. The canonical name for reverb wet level is \texttt{reverb\_wet}, not \texttt{reverb\_mix}; the canonical name for the compressor threshold is \texttt{threshold\_db}, not \texttt{compressor\_threshold}. Use canonical names in automation and MCP.
 
 \section{Native presets}
 

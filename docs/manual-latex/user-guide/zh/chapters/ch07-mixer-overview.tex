@@ -304,9 +304,12 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 通道条 & 低切转折频率（0 = 旁通；1--19 Hz 钳到 20 Hz） & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$（0 = 旁通） \\
 通道条 & 立体声宽度 & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
-EQ & 低频增益 & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & 中频增益 & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & 高频增益 & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 低架增益 & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 中频峰值增益 & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 第二中频增益 & \texttt{eq\_mid2\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 第二中频中心频率 & \texttt{eq\_mid2\_freq} & Hz & $200\ldots{}8000$ & $3000$ \\
+EQ & 第二中频品质因数 & \texttt{eq\_mid2\_q} & Q & $0.3\ldots{}6.0$ & $0.9$ \\
+EQ & 高架增益 & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{压缩}} \\
 压缩 & 动态级开关 & \texttt{compressor\_enabled} & --- & $0\ldots{}1$ & $1$ \\
 压缩 & 阈值 & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
@@ -325,7 +328,7 @@ EQ & 高频增益 & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \bottomrule
 \end{longtable}
 
-EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺省 1000）、高 1000…16000 Hz（缺省 4000）；中频 Q 为 0.3…6.0（缺省 0.9）。混响湿声的规范名是 \texttt{reverb\_wet}，不是 \texttt{reverb\_mix}；压缩阈值的规范名是 \texttt{threshold\_db}，不是 \texttt{compressor\_threshold}。自动化或 MCP 里请用规范名。
+EQ 是固定四段的塑形结构：低架、峰、峰、高架，段落类型不可切换；架子斜率固定 S=1（约 12 dB/oct），低切 Q 固定 $1/\sqrt{2}$，没有线性相位模式。低架转折频率 20…1000 Hz（缺省 200）、中频中心频率 200…8000 Hz（缺省 1000）、第二中频中心频率 200…8000 Hz（缺省 3000）、高架转折频率 1000…16000 Hz（缺省 4000）；两段中频的 Q 均为 0.3…6.0（缺省 0.9）。界面上只有低架增益（\texttt{eq\_low\_gain}）可以拖动，其余参数经 MCP 或自动化写入。混响湿声的规范名是 \texttt{reverb\_wet}，不是 \texttt{reverb\_mix}；压缩阈值的规范名是 \texttt{threshold\_db}，不是 \texttt{compressor\_threshold}。自动化或 MCP 里请用规范名。
 
 \section{原生预设库}
 

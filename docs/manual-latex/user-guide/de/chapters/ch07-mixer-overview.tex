@@ -370,9 +370,12 @@ Kanalzug & Ausgangsverstärkung (letzte Stufe, nicht der Fader) & \texttt{output
 Kanalzug & Hochpass-Eckfrequenz (0 = Bypass; 1--19 Hz werden auf 20 Hz geklemmt) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = Bypass) \\
 Kanalzug & Stereobreite & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
-EQ & Tieffrequenz-Gain & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Mittelfrequenz-Gain & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Hochfrequenz-Gain & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Bass-Shelf-Gain & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Mitten-Peak-Gain & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Hochmitten-Gain & \texttt{eq\_mid2\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Hochmitten-Mittenfrequenz & \texttt{eq\_mid2\_freq} & Hz & $200\ldots{}8000$ & $3000$ \\
+EQ & Hochmitten-Q & \texttt{eq\_mid2\_q} & Q & $0.3\ldots{}6.0$ & $0.9$ \\
+EQ & Höhen-Shelf-Gain & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{Dynamik}} \\
 Dynamik & Dynamikstufe ein/aus & \texttt{compressor\_enabled} & --- & $0\ldots{}1$ & $1$ \\
 Dynamik & Schwelle & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
@@ -391,7 +394,7 @@ Hall & Pre-Delay & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
 \bottomrule
 \end{longtable}
 
-EQ-Frequenzbereiche: tief 20…1000 Hz (Standard 200), mittel 200…8000 Hz (Standard 1000), hoch 1000…16000 Hz (Standard 4000); mittleres Q 0,3…6,0 (Standard 0,9).
+Der EQ ist eine feste Vierband-Struktur: Bass-Shelf, Peak, Peak, Höhen-Shelf, ohne umschaltbare Bandtypen; die Shelf-Steigung ist fest S=1 (etwa 12 dB/oct), der Low-Cut behält Q bei $1/\sqrt{2}$, und es gibt keinen Linearphasen-Modus. Die Bass-Shelf-Ecke liegt bei 20…1000 Hz (Standard 200), die Mittenmitte bei 200…8000 Hz (Standard 1000), die Hochmittenmitte bei 200…8000 Hz (Standard 3000) und die Höhen-Shelf-Ecke bei 1000…16000 Hz (Standard 4000); beide Mittenbänder behalten Q bei 0.3…6.0 (Standard 0.9). Nur der Bass-Shelf-Gain (\texttt{eq\_low\_gain}) ist in der Oberfläche ziehbar, alle übrigen Parameter werden über MCP oder Automatisierung geschrieben. Der kanonische Name für den Reverb-Nasspegel ist \texttt{reverb\_wet}, nicht \texttt{reverb\_mix}; der für die Kompressor-Schwelle ist \texttt{threshold\_db}, nicht \texttt{compressor\_threshold}. Verwenden Sie in Automatisierung und MCP die kanonischen Namen.
 
 
 \texttt{reverb\_decay\_s = 0} bedeutet: T60 ist nicht gesetzt, die Abklinglänge

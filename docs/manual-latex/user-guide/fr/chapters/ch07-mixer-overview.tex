@@ -326,9 +326,12 @@ Tranche de console & Gain de sortie (dernier étage, pas le fader) & \texttt{out
 Tranche de console & Fréquence de coupure du passe-haut (0 = bypass ; 1--19 Hz bridés à 20 Hz) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = bypass) \\
 Tranche de console & Largeur stéréo & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
-EQ & Gain des graves & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Gain des médiums & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Gain des aigus & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Gain graves (shelf) & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Gain médium (pic) & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Gain médium aigu & \texttt{eq\_mid2\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Fréquence centrale médium aigu & \texttt{eq\_mid2\_freq} & Hz & $200\ldots{}8000$ & $3000$ \\
+EQ & Facteur Q médium aigu & \texttt{eq\_mid2\_q} & Q & $0.3\ldots{}6.0$ & $0.9$ \\
+EQ & Gain aigus (shelf) & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{Compresseur}} \\
 Compresseur & Interrupteur de dynamique & \texttt{compressor\_enabled} & --- & $0\ldots{}1$ & $1$ \\
 Compresseur & Seuil & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
@@ -347,7 +350,7 @@ Réverbération & Pré-délai & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ &
 \bottomrule
 \end{longtable}
 
-Plages de fréquences de l'EQ : graves 20…1000 Hz (défaut 200), médiums 200…8000 Hz (défaut 1000), aigus 1000…16000 Hz (défaut 4000) ; Q des médiums 0,3…6,0 (défaut 0,9). Le nom canonique du niveau de réverbération est \texttt{reverb\_wet}, et non \texttt{reverb\_mix} ; celui du seuil de compression est \texttt{threshold\_db}, et non \texttt{compressor\_threshold}. Utilisez les noms canoniques dans l'automatisation ou MCP.
+L'EQ est une structure fixe à quatre bandes : shelf grave, pic, pic, shelf aigu, sans changement de type de bande ; la pente des shelves est fixée à S=1 (environ 12 dB/oct), le coupe-bas garde Q à $1/\sqrt{2}$ et il n'y a pas de mode à phase linéaire. Le coin du shelf grave est à 20…1000 Hz (défaut 200), le centre médium à 200…8000 Hz (défaut 1000), le centre médium aigu à 200…8000 Hz (défaut 3000) et le coin du shelf aigu à 1000…16000 Hz (défaut 4000) ; les deux bandes médium gardent Q à 0.3…6.0 (défaut 0.9). Seul le gain du shelf grave (\texttt{eq\_low\_gain}) se glisse dans l'interface ; tous les autres paramètres s'écrivent via MCP ou l'automation. Le nom canonique du niveau d'effet de la réverbération est \texttt{reverb\_wet}, pas \texttt{reverb\_mix} ; celui du seuil du compresseur est \texttt{threshold\_db}, pas \texttt{compressor\_threshold}. Utilisez les noms canoniques dans l'automation et MCP.
 
 \section{Préréglages natifs}
 

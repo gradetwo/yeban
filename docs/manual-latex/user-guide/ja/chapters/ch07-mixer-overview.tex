@@ -325,9 +325,12 @@ A：ニアフィールドメインモニター（main）、B：モノラルリ�
 チャンネルストリップ & ハイパス遮断周波数（0 = バイパス、1–19 Hz は 20 Hz にクランプ） & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = バイパス) \\
 チャンネルストリップ & ステレオ幅 & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
-EQ & 低域ゲイン & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & 中域ゲイン & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & 高域ゲイン & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 低域シェルフゲイン & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 中域ピークゲイン & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 中高域ゲイン & \texttt{eq\_mid2\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 中高域中心周波数 & \texttt{eq\_mid2\_freq} & Hz & $200\ldots{}8000$ & $3000$ \\
+EQ & 中高域 Q & \texttt{eq\_mid2\_q} & Q & $0.3\ldots{}6.0$ & $0.9$ \\
+EQ & 高域シェルフゲイン & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{ダイナミクス}} \\
 ダイナミクス & ダイナミクス段スイッチ & \texttt{compressor\_enabled} & --- & $0\ldots{}1$ & $1$ \\
 ダイナミクス & しきい値 & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
@@ -346,7 +349,7 @@ EQ & 高域ゲイン & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \bottomrule
 \end{longtable}
 
-EQ の周波数範囲：低域 20…1000 Hz（既定 200）、中域 200…8000 Hz（既定 1000）、高域 1000…16000 Hz（既定 4000）。中域 Q は 0.3…6.0（既定 0.9）です。
+EQ は固定四バンドの整形構造です。低域シェルフ、ピーク、ピーク、高域シェルフで、バンド種別は切り替えできません。シェルフの傾きは S=1（約 12 dB/oct）固定、ローカットの Q は $1/\sqrt{2}$ 固定で、リニアフェーズモードはありません。低域シェルフのコーナーは 20…1000 Hz（既定 200）、中域中心は 200…8000 Hz（既定 1000）、中高域中心は 200…8000 Hz（既定 3000）、高域シェルフのコーナーは 1000…16000 Hz（既定 4000）です。二つの中域バンドの Q はどちらも 0.3…6.0（既定 0.9）。UI でドラッグできるのは低域シェルフゲイン（\texttt{eq\_low\_gain}）だけで、その他のパラメータは MCP かオートメーションで書き込みます。リバーブのウェット量の標準名は \texttt{reverb\_wet} で \texttt{reverb\_mix} ではありません。コンプレッサーしきい値の標準名は \texttt{threshold\_db} で \texttt{compressor\_threshold} ではありません。オートメーションや MCP では標準名を使ってください。
 
 
 \texttt{reverb\_decay\_s = 0} は T60 未設定を意味し、減衰長は

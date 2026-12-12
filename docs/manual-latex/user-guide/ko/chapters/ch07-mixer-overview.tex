@@ -324,9 +324,12 @@ Compressor(다이내믹스 제어로 소리를 앞으로 끌어내기). 장치 �
 채널 스트립 & 하이패스 차단 주파수(0 = 바이패스; 1–19 Hz는 20 Hz로 클램프) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = 바이패스) \\
 채널 스트립 & 스테레오 폭 & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
-EQ & 저역 게인 & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & 중역 게인 & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & 고역 게인 & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 저역 셸프 게인 & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 중역 피크 게인 & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 중고역 게인 & \texttt{eq\_mid2\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & 중고역 중심 주파수 & \texttt{eq\_mid2\_freq} & Hz & $200\ldots{}8000$ & $3000$ \\
+EQ & 중고역 Q & \texttt{eq\_mid2\_q} & Q & $0.3\ldots{}6.0$ & $0.9$ \\
+EQ & 고역 셸프 게인 & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{다이내믹(컴프레서)}} \\
 다이내믹(컴프레서) & 다이내믹 단계 스위치 & \texttt{compressor\_enabled} & --- & $0\ldots{}1$ & $1$ \\
 다이내믹(컴프레서) & 임계값 & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
@@ -345,7 +348,7 @@ EQ & 고역 게인 & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \bottomrule
 \end{longtable}
 
-EQ 주파수 범위: 저역 20…1000 Hz(기본값 200), 중역 200…8000 Hz(기본값 1000), 고역 1000…16000 Hz(기본값 4000); 중역 Q는 0.3…6.0(기본값 0.9)입니다. 리버브 웻 레벨의 표준 이름은 \texttt{reverb\_wet}이며, \texttt{reverb\_mix}가 아닙니다. 컴프레서 임계값의 표준 이름은 \texttt{threshold\_db}이며, \texttt{compressor\_threshold}가 아닙니다. 자동화나 MCP에서는 표준 이름을 사용하십시오.
+EQ는 고정 네 밴드 구조입니다. 저역 셸프, 피크, 피크, 고역 셸프이며 밴드 종류는 바꿀 수 없습니다. 셸프 기울기는 S=1(약 12 dB/oct)로 고정, 로우컷 Q는 $1/\sqrt{2}$로 고정이며 리니어 페이즈 모드는 없습니다. 저역 셸프 코너는 20…1000 Hz(기본값 200), 중역 중심은 200…8000 Hz(기본값 1000), 중고역 중심은 200…8000 Hz(기본값 3000), 고역 셸프 코너는 1000…16000 Hz(기본값 4000)입니다. 두 중역 밴드의 Q는 모두 0.3…6.0(기본값 0.9)입니다. UI에서 드래그할 수 있는 것은 저역 셸프 게인(\texttt{eq\_low\_gain})뿐이며 나머지 파라미터는 MCP나 오토메이션으로 기록합니다. 리버브 웻 레벨의 표준 이름은 \texttt{reverb\_wet}이며 \texttt{reverb\_mix}가 아닙니다. 컴프레서 임계값의 표준 이름은 \texttt{threshold\_db}이며 \texttt{compressor\_threshold}가 아닙니다. 자동화나 MCP에서는 표준 이름을 사용하십시오.
 
 \section{네이티브 프리셋}
 

@@ -345,9 +345,12 @@ Channel strip & Ganho de saída (último estágio, não o fader) & \texttt{outpu
 Channel strip & Frequência de corte do passa-altas (0 = bypass; 1–19 Hz são levados a 20 Hz) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = bypass) \\
 Channel strip & Largura estéreo & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
-EQ & Ganho de graves & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Ganho de médios & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Ganho de agudos & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Ganho de graves (shelf) & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Ganho de médios (pico) & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Ganho de médio-agudo & \texttt{eq\_mid2\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Frequência central de médio-agudo & \texttt{eq\_mid2\_freq} & Hz & $200\ldots{}8000$ & $3000$ \\
+EQ & Fator Q de médio-agudo & \texttt{eq\_mid2\_q} & Q & $0.3\ldots{}6.0$ & $0.9$ \\
+EQ & Ganho de agudos (shelf) & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{Dinâmica (compressor)}} \\
 Dinâmica (compressor) & Interruptor de dinâmica & \texttt{compressor\_enabled} & --- & $0\ldots{}1$ & $1$ \\
 Dinâmica (compressor) & Limiar & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
@@ -366,7 +369,7 @@ Reverb (Freeverb) & Pré-atraso & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$
 \bottomrule
 \end{longtable}
 
-Faixas de frequência do EQ: graves 20…1000 Hz (padrão 200), médios 200…8000 Hz (padrão 1000), agudos 1000…16000 Hz (padrão 4000); Q dos médios 0,3…6,0 (padrão 0,9). O nome canônico do nível wet da reverb é \texttt{reverb\_wet}, e não \texttt{reverb\_mix}; o do limiar do compressor é \texttt{threshold\_db}, e não \texttt{compressor\_threshold}. Use os nomes canônicos na automação e no MCP.
+O EQ é uma estrutura fixa de quatro bandas: shelf de graves, pico, pico, shelf de agudos, sem tipos de banda comutáveis; a inclinação dos shelves é fixa em S=1 (cerca de 12 dB/oct), o corte de graves mantém Q em $1/\sqrt{2}$ e não há modo de fase linear. O canto do shelf de graves fica em 20…1000 Hz (padrão 200), o centro de médios em 200…8000 Hz (padrão 1000), o centro de médio-agudo em 200…8000 Hz (padrão 3000) e o canto do shelf de agudos em 1000…16000 Hz (padrão 4000); as duas bandas de médios mantêm Q em 0.3…6.0 (padrão 0.9). Só o ganho do shelf de graves (\texttt{eq\_low\_gain}) é arrastável na interface; os demais parâmetros são gravados por MCP ou automação. O nome canônico do nível molhado do reverb é \texttt{reverb\_wet}, não \texttt{reverb\_mix}; o do limiar do compressor é \texttt{threshold\_db}, não \texttt{compressor\_threshold}. Use os nomes canônicos em automação e MCP.
 
 \section{Presets nativos}
 

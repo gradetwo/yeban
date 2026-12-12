@@ -370,9 +370,12 @@ Tira de canal & Ganancia de salida (última etapa, no el fader) & \texttt{output
 Tira de canal & Frecuencia de corte del pasaaltos (0 = bypass; 1--19 Hz se limitan a 20 Hz) & \texttt{hpf\_hz} & Hz & $0\ldots{}1000$ & $0$ (0 = bypass) \\
 Tira de canal & Anchura estéreo & \texttt{strip\_width} & --- & $0\ldots{}2$ & $1$ \\
 \multicolumn{6}{l}{\textbf{EQ}} \\
-EQ & Ganancia de graves & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Ganancia de medios & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
-EQ & Ganancia de agudos & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Ganancia de graves (shelf) & \texttt{eq\_low\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Ganancia de medios (pico) & \texttt{eq\_mid\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Ganancia de medios agudos & \texttt{eq\_mid2\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
+EQ & Frecuencia central de medios agudos & \texttt{eq\_mid2\_freq} & Hz & $200\ldots{}8000$ & $3000$ \\
+EQ & Factor Q de medios agudos & \texttt{eq\_mid2\_q} & Q & $0.3\ldots{}6.0$ & $0.9$ \\
+EQ & Ganancia de agudos (shelf) & \texttt{eq\_high\_gain} & dB & $-18\ldots{}+18$ & $0$ \\
 \multicolumn{6}{l}{\textbf{Dinámica}} \\
 Dinámica & Interruptor de dinámica & \texttt{compressor\_enabled} & --- & $0\ldots{}1$ & $1$ \\
 Dinámica & Umbral & \texttt{threshold\_db} & dBFS & $-120\ldots{}+24$ & $-12$ \\
@@ -391,7 +394,7 @@ Reverb & Predelay & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
 \bottomrule
 \end{longtable}
 
-Rangos de frecuencia del EQ: graves 20…1000 Hz (predeterminado 200), medios 200…8000 Hz (predeterminado 1000), agudos 1000…16000 Hz (predeterminado 4000); Q de medios 0,3…6,0 (predeterminado 0,9).
+El EQ es una estructura fija de cuatro bandas: shelf de graves, pico, pico, shelf de agudos, sin tipos de banda conmutables; la pendiente de los shelves es fija S=1 (unos 12 dB/oct), el corte de graves mantiene Q en $1/\sqrt{2}$ y no hay modo de fase lineal. La esquina del shelf de graves está en 20…1000 Hz (por defecto 200), el centro de medios en 200…8000 Hz (por defecto 1000), el centro de medios agudos en 200…8000 Hz (por defecto 3000) y la esquina del shelf de agudos en 1000…16000 Hz (por defecto 4000); ambas bandas de medios mantienen Q en 0.3…6.0 (por defecto 0.9). Solo la ganancia del shelf de graves (\texttt{eq\_low\_gain}) se arrastra en la interfaz; el resto de parámetros se escriben por MCP o automatización. El nombre canónico del nivel húmedo del reverb es \texttt{reverb\_wet}, no \texttt{reverb\_mix}; el del umbral del compresor es \texttt{threshold\_db}, no \texttt{compressor\_threshold}. Use los nombres canónicos en automatización y MCP.
 
 
 \texttt{reverb\_decay\_s = 0} significa que T60 no está fijado y la duración de
