@@ -87,13 +87,16 @@ O modo de acompanhamento não tem atalho: o Catch\index{modo Catch (acompanhamen
 \begin{description}
   \item[P / F7] Piano Roll (P é um interruptor: se a console mostra o Piano Roll, P a recolhe; senão, abre a console na aba do Piano Roll. F7 abre a console e muda para o Piano Roll); X / F8 console do Mixer (X é um interruptor: se a console mostra o Mixer, X a recolhe; senão, abre a console na aba do Mixer. F8 abre a console e muda para a aba do Mixer); D / F9 rack de dispositivos (ambas abrem a console e mudam para o rack); F3 abre a console na aba da pilha de dispositivos.
   \item[Alt+S / Shift+Tab] Alt+S pilha de dispositivos (igual a F3); Shift+Tab rack de dispositivos (igual a F9); Shift+Tab não percorre o foco para trás.
+
+  \item[P / F7] Editor da console inferior (interruptor) (P é um interruptor: se a console mostra a aba do Piano Roll, P a recolhe; senão, abre a console na aba do Piano Roll, aba de destino padrão deste editor. F7 abre a console e muda para o Piano Roll); X / F8 console do Mixer (X é um interruptor: se a console mostra o Mixer, X a recolhe; senão, abre a console na aba do Mixer. F8 abre a console e muda para a aba do Mixer); D / F9 rack de dispositivos (ambas abrem a console e mudam para o rack); F3 abre a console na aba da pilha de dispositivos.
+  \item[Alt+S / Shift+Tab] Alt+S pilha de dispositivos (igual a F3); Shift+Tab rack de dispositivos (igual a F9).
   \item[F4] Mostrar/ocultar o console de monitoração à direita (Control Room) e o medidor de loudness (tecla direta da camada de interface, não é uma entrada da tabela de política).
   \item[T] Alternar as dicas ao passar o mouse (tecla direta da camada de interface, não é uma entrada da tabela de política).
   \item[I] Alternar o inspetor esquerdo.
   \item[Cmd/Ctrl+F] Focar o campo de pesquisa do inspetor esquerdo.
   \item[Cmd/Ctrl+Shift+A] Mostrar pistas de automação.
   \item[Cmd/Ctrl+Shift+B] Abrir o navegador unificado (sons/samples/presets/efeitos).
-  \item[P / E] Alternar visualização do editor (P e E executam a mesma ação).
+  \item[P / E] Editor da console inferior (interruptor) (P e E executam a mesma ação).
 \end{description}
 
 O campo de pesquisa da barra lateral esquerda apenas filtra a exibição e não escreve no projeto: a cadeia de pesquisa, a categoria e a seleção são apenas estado de vista; não entram em nenhuma Op, no arquivo \texttt{.yeban} nem na pilha de desfazer.
@@ -119,6 +122,7 @@ O timecode é uma exibição somente leitura, no formato compasso.pulso.tick (po
 \subsection{Teclas comuns (44)}
 
 A tabela de política tem 86 vinculações já implementadas no total; a tabela enumera 44 teclas comuns: 43 são um subconjunto da tabela de política e uma, T, é uma tecla direta da camada de interface (não é uma entrada da tabela de política; anotada na tabela). A tabela cobre ainda teclas comuns que o texto não desenvolve. Os nomes das teclas mantêm a forma canônica da tabela de políticas e a adaptação por plataforma é a mesma acima. A lista completa e o status de implementação continuam na referência no aplicativo.
+A tabela de política tem 86 linhas de vinculações já implementadas no total (mais 3 alias de teclas sem modificador: =, -, Backspace); a tabela enumera 44 delas (as demais estão nas seções de fluxo de trabalho acima); as teclas já citadas no capítulo são repetidas aqui para facilitar a consulta.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
 \caption{44 teclas comuns adicionadas a este capítulo (43 vinculações da tabela de política + 1 tecla direta T)}\label{tab:ch09-common}\\

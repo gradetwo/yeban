@@ -87,13 +87,16 @@ El modo de seguimiento no tiene atajo: el Catch clásico es el valor por defecto
 \begin{description}
   \item[P / F7] Piano Roll (P es un conmutador: si la consola muestra el Piano Roll lo pliega, si no abre la consola en la pestaña del Piano Roll; F7 abre la consola y cambia al Piano Roll); X / F8 consola del mezclador (X es un conmutador: si la consola muestra el mezclador lo pliega, si no abre la consola en la pestaña del mezclador; F8 abre la consola y cambia a la pestaña del mezclador); D / F9 rack de dispositivos (ambas abren la consola y cambian al rack); F3 abre la consola en la pestaña de la pila de dispositivos.
   \item[Alt+S / Shift+Tab] Alt+S pila de dispositivos (igual que F3); Shift+Tab rack de dispositivos (igual que F9); Shift+Tab no recorre el foco hacia atrás.
+
+  \item[P / F7] Editor de la consola inferior (conmutador) (P es un conmutador: si la consola muestra la pestaña del Piano Roll la pliega, si no abre la consola en la pestaña del Piano Roll, pestaña de destino predeterminada de este editor; F7 abre la consola y cambia al Piano Roll); X / F8 consola del mezclador (X es un conmutador: si la consola muestra el mezclador lo pliega, si no abre la consola en la pestaña del mezclador; F8 abre la consola y cambia a la pestaña del mezclador); D / F9 rack de dispositivos (ambas abren la consola y cambian al rack); F3 abre la consola en la pestaña de la pila de dispositivos.
+  \item[Alt+S / Shift+Tab] Alt+S pila de dispositivos (igual que F3); Shift+Tab rack de dispositivos (igual que F9).
   \item[F4] Mostrar/ocultar la consola de monitorización derecha (Control Room) y el medidor de sonoridad (tecla directa de la capa de interfaz, no es una entrada de la tabla de política).
   \item[T] Alternar los consejos flotantes (tecla directa de la capa de interfaz, no es una entrada de la tabla de política).
   \item[I] Conmutar el inspector izquierdo.
   \item[Cmd/Ctrl+F] Enfocar el campo de búsqueda del inspector izquierdo.
   \item[Cmd/Ctrl+Shift+A] Mostrar carriles de automatización.
   \item[Cmd/Ctrl+Shift+B] Abrir el navegador unificado (sonidos/muestras/presets/efectos).
-  \item[P / E] Conmutar la vista del editor (P y E realizan la misma acción).
+  \item[P / E] Editor de la consola inferior (conmutador) (P y E realizan la misma acción).
 \end{description}
 
 El campo de búsqueda de la barra lateral izquierda solo filtra la vista y no escribe en el proyecto: la cadena de búsqueda, la categoría y la selección son solo estado de vista; no entran en ninguna Op, en el archivo \texttt{.yeban} ni en la pila de deshacer.
@@ -120,6 +123,7 @@ El código de tiempo es solo de lectura, en formato compás.pulso.tick (p. ej. 0
 \subsection{Teclas comunes (44)}
 
 La tabla de política tiene 86 vinculaciones ya implementadas en total; la tabla enumera 44 teclas comunes: 43 son un subconjunto de la tabla de política y una, T, es una tecla directa de la capa de interfaz (no es una entrada de la tabla de política; anotada en la tabla). La tabla añade además teclas comunes que el texto no desarrolla. Los nombres de tecla conservan la forma canónica de la tabla de política y el plegado por plataforma es el mismo que arriba. La lista completa y el estado de implementación siguen en la referencia in-app.
+La tabla de política tiene 86 filas de vinculaciones ya implementadas en total (más 3 alias de teclas sin modificador: =, -, Backspace); la tabla enumera 44 de ellas (las demás están en las secciones de flujo de trabajo anteriores); las teclas citadas antes en el capítulo se repiten aquí para facilitar la consulta.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
 \caption{44 teclas comunes de este capítulo (43 vinculaciones de la tabla de política + 1 tecla directa T)}\label{tab:ch09-common}\\
