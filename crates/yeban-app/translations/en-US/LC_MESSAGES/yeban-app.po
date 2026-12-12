@@ -47,7 +47,6 @@ msgstr "Stop & Reset Playhead"
 msgid "播放 / 暂停走带 [Space]"
 msgstr "Play / Pause [Space]"
 
-
 msgid "选区循环播放开关 [C]"
 msgstr "Toggle Loop Playback [C]"
 
@@ -62,6 +61,9 @@ msgstr "Project Tempo: Click to edit (20-999, decimals supported)"
 
 msgid "调性 / 音阶：点击循环切换"
 msgstr "Key / Scale: Click to Cycle"
+
+msgid "全局工程调式： 点击循环切换"
+msgstr "Project Key / Scale: Click to Cycle"
 
 msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
 msgstr "Audio Buffer: Click to Hot-Swap (64/128/256/512/1024/2048 smp)"
@@ -351,7 +353,6 @@ msgstr "Diagnostics"
 
 msgid "执行 AI 声学检查与诊断"
 msgstr "Run AI Acoustic Check & Diagnostics"
-
 
 msgid "开启/关闭 悬浮功能提示 (T)"
 msgstr "Toggle Hover Tips (T)"
@@ -820,7 +821,6 @@ msgstr "Remove from the Track's Device Chain"
 msgid "实测曲线"
 msgstr "Measured Curve"
 
-
 msgid "切换"
 msgstr "Switch"
 
@@ -864,18 +864,6 @@ msgstr "Switch Track #{} Instrument / Insert"
 
 msgid "+ 添加总线效果"
 msgstr "+ Add Bus Effect"
-
-msgid "双振荡器 3D 波表合成器"
-msgstr "Dual-Oscillator 3D Wavetable Synth"
-
-msgid "内联实时频谱零延迟动态 EQ"
-msgstr "Inline Real-Time Spectrum, Zero-Latency Dynamic EQ"
-
-msgid "含 64 个多麦克风分层鼓组"
-msgstr "Layered Drum Kit with 64 Multi-Mic Samples"
-
-msgid "模拟 SSL 4000G 总线粘合压缩"
-msgstr "SSL 4000G-Style Bus Glue Compressor"
 
 msgid "通道检查器"
 msgstr "Channel Inspector"
@@ -979,9 +967,6 @@ msgstr "All"
 msgid "点击载入 {} 至当前轨道"
 msgstr "Click to Load {} onto the Current Track"
 
-msgid "2.8 秒大房间混响预设"
-msgstr "2.8-Second Large Hall Reverb Preset"
-
 msgid "{} 个片段"
 msgstr "{} Clips"
 
@@ -1052,7 +1037,6 @@ msgstr "Track {} Polarity Invert"
 msgid "极性反转此轨道"
 msgstr "Invert polarity of this track"
 
-
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "Track {} Meter — Peak {} RMS {} dBFS"
 
@@ -1103,23 +1087,11 @@ msgstr "Master Fader"
 msgid "Arrangement 线性编曲时间轴"
 msgstr "Arrangement — Linear Timeline"
 
-msgid "横向缩小"
-msgstr "Zoom Out Horizontally"
-
 msgid "横向缩放"
 msgstr "Horizontal Zoom"
 
-msgid "横向放大"
-msgstr "Zoom In Horizontally"
-
-msgid "纵向缩小"
-msgstr "Zoom Out Vertically"
-
 msgid "纵向缩放"
 msgstr "Vertical Zoom"
-
-msgid "纵向放大"
-msgstr "Zoom In Vertically"
 
 msgid "章节 {}"
 msgstr "Section {}"
@@ -1139,9 +1111,6 @@ msgstr "Track {} Arm"
 msgid "片段 {}"
 msgstr "Clip {}"
 
-msgid "（静音）"
-msgstr "(Muted)"
-
 msgid "片段拖动面 {}"
 msgstr "Clip Drag Surface {}"
 
@@ -1153,9 +1122,6 @@ msgstr "Clip drop track"
 
 msgid "走带光标"
 msgstr "Playhead Cursor"
-
-msgid "编曲横向滚动条"
-msgstr "Arrangement Horizontal Scrollbar"
 
 msgid "编曲空车道框选面"
 msgstr "Arrangement Empty-Lane Marquee Surface"
@@ -1354,10 +1320,6 @@ msgstr "Main Timecode"
 msgid "预备"
 msgstr "Preparing"
 
-
-
-
-
 msgid "保存工程"
 msgstr "Save Project"
 
@@ -1442,7 +1404,6 @@ msgstr "Clear Micro-Timing in the Current Selection"
 
 msgid "清除微时值"
 msgstr "Clear Micro-Timing"
-
 
 msgid "人性化或量化失败的原因"
 msgstr "Why Humanize or Quantize Failed"
@@ -1567,15 +1528,8 @@ msgstr "Latest MIDI Import Loss Summary (Classes / Events / Lost Lyrics / Note C
 
 # --- dialogs/undo_tree_modal.slint ---
 
-
-
-
-
 msgid "关闭时光机"
 msgstr "Close Time Machine"
-
-
-
 
 msgid "撤销一步 (Cmd/Ctrl+Z)"
 msgstr "Undo One Step (Cmd/Ctrl+Z)"
@@ -1594,7 +1548,6 @@ msgstr "Redo One Step ({} Redoable)"
 
 msgid "无历史可重做"
 msgstr "Nothing to Redo"
-
 
 # --- dialogs/musical_pr_drawer.slint ---
 
@@ -2005,7 +1958,6 @@ msgstr "Choose a Project"
 msgid "选择工程面板"
 msgstr "Project chooser panel"
 
-
 msgid "选择要打开的工程，或新建一个。演示与模板以未命名副本打开，不回写原文件。"
 msgstr "Choose a project to open, or create a new one. Demos and templates open as untitled copies and never overwrite the original file."
 
@@ -2350,7 +2302,6 @@ msgstr "Cancel check"
 
 msgid "正在取消…"
 msgstr "Cancelling…"
-
 
 msgid "非官方音源：用 SFZ Doctor 检查并自动修复？"
 msgstr "Non-official library: check and auto-repair with SFZ Doctor?"
@@ -2742,7 +2693,6 @@ msgstr "Choose a .jsfx file to inject into ysfx"
 
 # --- T-FIX-301 follow-up: overview analysis status msgid (pre-existing gap on main) ---
 
-
 # --- T-FIX-533: macro panel export-only badge ---
 msgid "仅导出：实时监听尚未执行宏"
 msgstr "Export only: macros are not applied during live playback"
@@ -2797,9 +2747,6 @@ msgstr "Set Loop From Selection"
 msgid "跳转到循环起点"
 msgstr "Jump to Loop Start"
 
-msgid "把选中片段的范围设为循环区间"
-msgstr "Set the loop region to the selected clips"
-
 msgid "循环区间"
 msgstr "Loop Region"
 
@@ -2830,12 +2777,11 @@ msgid "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）"
 msgstr "Zoom horizontally out (- or Shift+Alt+scroll) [= / Cmd/Ctrl+=]"
 
 msgid "空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
-msgstr "Space Play/Pause · Tab Moves Focus (Arrangement) · F5/F6 Switch View · 1–5 Tools · [ ] A/B Blind Test · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
+msgstr "Space Play/Pause · Tab Moves Focus (Arrangement) · F5/F6 Switch View · 1–5 Tools · [ ] A/B Blind Test · Zoom = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
 
 # T-FIX-977: explicit View menu + arrangement capsule Fit entry.
 msgid "全曲总览 Fit Arrangement (Shift+Z)"
 msgstr "Fit Arrangement (Shift+Z)"
-
 
 msgid "主控推子 (dB)"
 msgstr "Master fader (dB)"
@@ -2881,7 +2827,6 @@ msgstr "Bypassed"
 
 msgid "已启用"
 msgstr "Active"
-
 
 msgid "调性 / 音阶"
 msgstr "Key / Scale"
@@ -3122,7 +3067,6 @@ msgstr "Choose timbre preset "
 msgid "当前设备："
 msgstr "Current device: "
 
-
 msgid "停止下载"
 msgstr "Stop download"
 
@@ -3140,12 +3084,6 @@ msgstr "Scanning…"
 
 msgid "录音 [R]"
 msgstr "Record [R]"
-
-msgid "设置 Punch-in 打点（当前播放头）"
-msgstr "Set punch-in at the playhead"
-
-msgid "设置 Punch-out 打点（当前播放头）"
-msgstr "Set punch-out at the playhead"
 
 msgid "清除 Punch 打点"
 msgstr "Clear punch markers"
@@ -3375,7 +3313,6 @@ msgstr "Template scan warning"
 msgid "演示读取失败"
 msgstr "Failed to read demos"
 
-
 msgid "禁用"
 msgstr "Disable"
 
@@ -3471,8 +3408,6 @@ msgstr "Count-In: Off"
 msgid "预备 {} 小节"
 msgstr "Count-In: {} bars"
 
-msgid "预备拍小节数（点击循环 0/1/2）"
-msgstr "Count-In bars (click to cycle 0/1/2)"
 msgid "导出工程诊断报告包"
 msgstr "Export Project Diagnostics Bundle"
 
@@ -3529,9 +3464,6 @@ msgid "取消扫描"
 msgstr "Cancel scan"
 
 # --- T-FIX-918: discoverable MIDI entry ---
-msgid "新建 MIDI 片段并打开钢琴卷帘"
-msgstr "New MIDI clip and open the piano roll"
-
 msgid "新建 MIDI 片段并打开钢琴卷帘..."
 msgstr "New MIDI clip and open the piano roll..."
 
@@ -4054,14 +3986,6 @@ msgid "应用片段增益"
 msgstr "Apply clip gain"
 
 # --- T-FIX-2005668：punch tooltip / velocity lane label ---
-msgid "Punch-in：{} tick"
-msgstr "Punch-in: {} tick"
-
-# --- T-FIX-2005668：punch tooltip / velocity lane label ---
-msgid "Punch-out：{} tick"
-msgstr "Punch-out: {} tick"
-
-# --- T-FIX-2005668：punch tooltip / velocity lane label ---
 msgid "力度数值"
 msgstr "Velocity"
 
@@ -4188,9 +4112,6 @@ msgstr "Input Monitoring Status"
 
 msgid "输入监听电平"
 msgstr "Input Monitoring Level"
-
-msgid "输入监听："
-msgstr "Input Monitoring:"
 
 msgid "采样率选择"
 msgstr "Sample Rate Selection"
@@ -4396,7 +4317,6 @@ msgstr "No output device; the sample rate cannot be switched"
 
 msgid "此设备不支持切换采样率"
 msgstr "This device does not support switching the sample rate"
-
 
 msgid "自适应"
 msgstr "adaptive"
@@ -4778,12 +4698,6 @@ msgstr "Audio to MIDI Clip"
 
 msgid "路径过长：导出目标 `{}` 加上临时文件名后为 `{}`，共 {} 个 UTF-16 单元，超过 Windows MAX_PATH 上限 {}（不含结尾 NUL）。已在渲染前拒绝，未写出任何字节；请缩短目录或文件名后重试。"
 msgstr "Path too long: export target `{}` with the temporary file name becomes `{}`, {} UTF-16 units in total, exceeding the Windows MAX_PATH limit of {} (excluding the terminating NUL). Rejected before rendering; no bytes were written. Shorten the directory or file name and try again."
-
-msgid "正在准备界面… {}%"
-msgstr "Preparing interface… {}%"
-
-msgid "通道条忽略警告 {} 条，首条：{}"
-msgstr "Ignored channel-strip warnings: {}, first: {}"
 
 msgid "通道条忽略 {} 轨 / {} 台设备（无离线路径）"
 msgstr "Ignored channel strip: {} track(s) / {} device(s) (reason: no offline strip path)"

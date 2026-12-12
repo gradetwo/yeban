@@ -47,7 +47,6 @@ msgstr "정지 및 재생 헤드 리셋"
 msgid "播放 / 暂停走带 [Space]"
 msgstr "재생 / 일시 정지 [Space]"
 
-
 msgid "选区循环播放开关 [C]"
 msgstr "선택 구간 반복 재생 전환 [C]"
 
@@ -62,6 +61,9 @@ msgstr "프로젝트 템포: 클릭하여 편집 (20-999, 소수 지원)"
 
 msgid "调性 / 音阶：点击循环切换"
 msgstr "조 / 스케일: 클릭하여 순환 전환"
+
+msgid "全局工程调式： 点击循环切换"
+msgstr "프로젝트 키 / 스케일: 클릭하여 순환 전환"
 
 msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
 msgstr "오디오 버퍼: 클릭하여 핫 스왑 (64/128/256/512/1024/2048 smp)"
@@ -351,7 +353,6 @@ msgstr "진단"
 
 msgid "执行 AI 声学检查与诊断"
 msgstr "AI 어쿠스틱 검사 및 진단 실행"
-
 
 msgid "开启/关闭 悬浮功能提示 (T)"
 msgstr "호버 팁 켜기 / 끄기 (T)"
@@ -820,7 +821,6 @@ msgstr "트랙 디바이스 체인에서 제거"
 msgid "实测曲线"
 msgstr "실측 곡선"
 
-
 msgid "切换"
 msgstr "전환"
 
@@ -864,18 +864,6 @@ msgstr "트랙 #{} 악기 / 인서트 전환"
 
 msgid "+ 添加总线效果"
 msgstr "+ 버스 이펙트 추가"
-
-msgid "双振荡器 3D 波表合成器"
-msgstr "듀얼 오실레이터 3D 웨이브테이블 신스"
-
-msgid "内联实时频谱零延迟动态 EQ"
-msgstr "인라인 실시간 스펙트럼, 제로 레이턴시 다이내믹 EQ"
-
-msgid "含 64 个多麦克风分层鼓组"
-msgstr "64개 멀티 마이크 레이어 드럼 키트 포함"
-
-msgid "模拟 SSL 4000G 总线粘合压缩"
-msgstr "SSL 4000G 스타일 버스 글루 컴프레션 시뮬레이션"
 
 msgid "通道检查器"
 msgstr "채널 인스펙터"
@@ -979,9 +967,6 @@ msgstr "전체"
 msgid "点击载入 {} 至当前轨道"
 msgstr "클릭하여 {}를 현재 트랙에 불러오기"
 
-msgid "2.8 秒大房间混响预设"
-msgstr "2.8초 대형 홀 리버브 프리셋"
-
 msgid "{} 个片段"
 msgstr "{}개의 클립"
 
@@ -1052,7 +1037,6 @@ msgstr "트랙 {} 극성 반전"
 msgid "极性反转此轨道"
 msgstr "이 트랙의 극성 반전"
 
-
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "트랙 {} 미터 — 피크 {} RMS {} dBFS"
 
@@ -1103,23 +1087,11 @@ msgstr "마스터 페이더"
 msgid "Arrangement 线性编曲时间轴"
 msgstr "Arrangement 리니어 편곡 타임라인"
 
-msgid "横向缩小"
-msgstr "가로 축소"
-
 msgid "横向缩放"
 msgstr "가로 확대 / 축소"
 
-msgid "横向放大"
-msgstr "가로 확대"
-
-msgid "纵向缩小"
-msgstr "세로 축소"
-
 msgid "纵向缩放"
 msgstr "세로 확대 / 축소"
-
-msgid "纵向放大"
-msgstr "세로 확대"
 
 msgid "章节 {}"
 msgstr "섹션 {}"
@@ -1139,9 +1111,6 @@ msgstr "트랙 {} 녹음 준비"
 msgid "片段 {}"
 msgstr "클립 {}"
 
-msgid "（静音）"
-msgstr "(음소거됨)"
-
 msgid "片段拖动面 {}"
 msgstr "클립 드래그 영역 {}"
 
@@ -1153,9 +1122,6 @@ msgstr "클립 드롭 대상 트랙"
 
 msgid "走带光标"
 msgstr "재생 헤드 커서"
-
-msgid "编曲横向滚动条"
-msgstr "편곡 가로 스크롤바"
 
 msgid "编曲空车道框选面"
 msgstr "편곡 빈 레인 마퀴 선택 영역"
@@ -1354,10 +1320,6 @@ msgstr "메인 타임코드"
 msgid "预备"
 msgstr "준비"
 
-
-
-
-
 msgid "保存工程"
 msgstr "프로젝트 저장"
 
@@ -1442,7 +1404,6 @@ msgstr "선택 영역의 마이크로 타이밍 지우기"
 
 msgid "清除微时值"
 msgstr "마이크로 타이밍 지우기"
-
 
 msgid "人性化或量化失败的原因"
 msgstr "휴머나이즈 또는 퀀타이즈 실패 원인"
@@ -1567,15 +1528,8 @@ msgstr "최근 MIDI 파일 가져오기 손실 요약 (클래스 수 / 이벤트
 
 # --- dialogs/undo_tree_modal.slint ---
 
-
-
-
-
 msgid "关闭时光机"
 msgstr "타임머신 닫기"
-
-
-
 
 msgid "撤销一步 (Cmd/Ctrl+Z)"
 msgstr "한 단계 실행 취소 (Cmd/Ctrl+Z)"
@@ -1594,7 +1548,6 @@ msgstr "한 단계 다시 실행 ({}단계 다시 실행 가능)"
 
 msgid "无历史可重做"
 msgstr "다시 실행할 기록 없음"
-
 
 # --- dialogs/musical_pr_drawer.slint ---
 
@@ -1999,7 +1952,6 @@ msgstr "프로젝트 선택"
 msgid "选择工程面板"
 msgstr "프로젝트 선택 패널"
 
-
 msgid "选择要打开的工程，或新建一个。演示与模板以未命名副本打开，不回写原文件。"
 msgstr "열 프로젝트를 선택하거나 새로 만드세요. 데모와 템플릿은 제목 없는 복사본으로 열리며 원본 파일을 덮어쓰지 않습니다."
 
@@ -2344,7 +2296,6 @@ msgstr "검사 취소"
 
 msgid "正在取消…"
 msgstr "취소 중…"
-
 
 msgid "非官方音源：用 SFZ Doctor 检查并自动修复？"
 msgstr "비공식 라이브러리: SFZ Doctor로 점검하고 자동 복구할까요?"
@@ -2736,7 +2687,6 @@ msgstr ".jsfx 파일을 선택해 ysfx에 주입"
 
 # --- T-FIX-301 follow-up: overview analysis status msgid (pre-existing gap on main) ---
 
-
 # --- T-FIX-533: macro panel export-only badge ---
 msgid "仅导出：实时监听尚未执行宏"
 msgstr "내보내기 전용: 재생 중에는 매크로가 아직 적용되지 않습니다"
@@ -2791,9 +2741,6 @@ msgstr "선택 영역을 루프로 설정"
 msgid "跳转到循环起点"
 msgstr "루프 시작으로 이동"
 
-msgid "把选中片段的范围设为循环区间"
-msgstr "선택한 클립 범위를 루프 구간으로 설정"
-
 msgid "循环区间"
 msgstr "루프 구간"
 
@@ -2824,12 +2771,11 @@ msgid "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）"
 msgstr "가로 축소 (- 또는 Shift+Alt+휠) [= / Cmd/Ctrl+=]"
 
 msgid "空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
-msgstr "스페이스 재생 / 일시 정지 · Tab 포커스 이동 (편곡 보기) · F5/F6 보기 전환 · 1–5 도구 · [ ] A/B 블라인드 테스트 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
+msgstr "스페이스 재생 / 일시 정지 · Tab 포커스 이동 (편곡 보기) · F5/F6 보기 전환 · 1–5 도구 · [ ] A/B 블라인드 테스트 · 확대/축소 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
 
 # T-FIX-977: explicit View menu + arrangement capsule Fit entry.
 msgid "全曲总览 Fit Arrangement (Shift+Z)"
 msgstr "전체 보기 Fit Arrangement (Shift+Z)"
-
 
 msgid "主控推子 (dB)"
 msgstr "마스터 페이더 (dB)"
@@ -2875,7 +2821,6 @@ msgstr "바이패스됨"
 
 msgid "已启用"
 msgstr "활성"
-
 
 msgid "调性 / 音阶"
 msgstr "조 / 스케일"
@@ -3122,7 +3067,6 @@ msgstr "음색 프리셋 선택 "
 msgid "当前设备："
 msgstr "현재 장치: "
 
-
 msgid "停止下载"
 msgstr "다운로드 중지"
 
@@ -3140,12 +3084,6 @@ msgstr "스캔 중…"
 
 msgid "录音 [R]"
 msgstr "녹음 [R]"
-
-msgid "设置 Punch-in 打点（当前播放头）"
-msgstr "재생 헤드에 펀치 인 설정"
-
-msgid "设置 Punch-out 打点（当前播放头）"
-msgstr "재생 헤드에 펀치 아웃 설정"
 
 msgid "清除 Punch 打点"
 msgstr "펀치 마커 지우기"
@@ -3375,7 +3313,6 @@ msgstr "템플릿 스캔 경고"
 msgid "演示读取失败"
 msgstr "데모를 읽지 못했습니다"
 
-
 msgid "禁用"
 msgstr "비활성화"
 
@@ -3471,8 +3408,6 @@ msgstr "카운트인: 꺼짐"
 msgid "预备 {} 小节"
 msgstr "카운트인: {}마디"
 
-msgid "预备拍小节数（点击循环 0/1/2）"
-msgstr "카운트인 마디 수 (클릭하여 0/1/2 순환)"
 msgid "导出工程诊断报告包"
 msgstr "프로젝트 진단 보고서 패키지 내보내기"
 
@@ -3529,9 +3464,6 @@ msgid "取消扫描"
 msgstr "검사 취소"
 
 # --- T-FIX-918: discoverable MIDI entry ---
-msgid "新建 MIDI 片段并打开钢琴卷帘"
-msgstr "새 MIDI 클립을 만들고 피아노 롤 열기"
-
 msgid "新建 MIDI 片段并打开钢琴卷帘..."
 msgstr "새 MIDI 클립을 만들고 피아노 롤 열기..."
 
@@ -4054,14 +3986,6 @@ msgid "应用片段增益"
 msgstr "클립 게인 적용"
 
 # --- T-FIX-2005668：punch tooltip / velocity lane label ---
-msgid "Punch-in：{} tick"
-msgstr "Punch-in: {} tick"
-
-# --- T-FIX-2005668：punch tooltip / velocity lane label ---
-msgid "Punch-out：{} tick"
-msgstr "Punch-out: {} tick"
-
-# --- T-FIX-2005668：punch tooltip / velocity lane label ---
 msgid "力度数值"
 msgstr "벨로시티"
 
@@ -4188,9 +4112,6 @@ msgstr "입력 모니터링 상태"
 
 msgid "输入监听电平"
 msgstr "입력 모니터링 레벨"
-
-msgid "输入监听："
-msgstr "입력 모니터링:"
 
 msgid "采样率选择"
 msgstr "샘플 레이트 선택"
@@ -4396,7 +4317,6 @@ msgstr "출력 장치가 없어 샘플 레이트를 전환할 수 없습니다"
 
 msgid "此设备不支持切换采样率"
 msgstr "이 장치는 샘플 레이트 전환을 지원하지 않습니다"
-
 
 msgid "自适应"
 msgstr "자동 적응"
@@ -4778,12 +4698,6 @@ msgstr "오디오를 MIDI 클립으로 변환"
 
 msgid "路径过长：导出目标 `{}` 加上临时文件名后为 `{}`，共 {} 个 UTF-16 单元，超过 Windows MAX_PATH 上限 {}（不含结尾 NUL）。已在渲染前拒绝，未写出任何字节；请缩短目录或文件名后重试。"
 msgstr "경로가 너무 깁니다: 내보내기 대상 `{}`에 임시 파일 이름을 더하면 `{}`가 되어 총 {} UTF-16 단위로 Windows MAX_PATH 한계 {}(종료 NUL 제외)를 초과합니다. 렌더링 전에 거부했으며 바이트를 쓰지 않았습니다. 디렉터리나 파일 이름을 줄이고 다시 시도하세요."
-
-msgid "正在准备界面… {}%"
-msgstr "인터페이스를 준비하는 중… {}%"
-
-msgid "通道条忽略警告 {} 条，首条：{}"
-msgstr "무시된 채널 스트립 경고 {}건, 첫 번째: {}"
 
 msgid "通道条忽略 {} 轨 / {} 台设备（无离线路径）"
 msgstr "{}개 트랙 / {}대 장치에서 채널 스트립 무시됨 (이유: 오프라인 실행 경로 없음)"

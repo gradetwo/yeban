@@ -47,7 +47,6 @@ msgstr "停止と再生ヘッドリセット"
 msgid "播放 / 暂停走带 [Space]"
 msgstr "再生／一時停止 [Space]"
 
-
 msgid "选区循环播放开关 [C]"
 msgstr "選択範囲ループ再生切替 [C]"
 
@@ -62,6 +61,9 @@ msgstr "プロジェクトテンポ：クリックで編集（20-999、小数対
 
 msgid "调性 / 音阶：点击循环切换"
 msgstr "調 / スケール：クリックで切替"
+
+msgid "全局工程调式： 点击循环切换"
+msgstr "プロジェクトキー／スケール：クリックで切替"
 
 msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
 msgstr "オーディオバッファ：クリックでホット切替（64/128/256/512/1024/2048 smp）"
@@ -351,7 +353,6 @@ msgstr "診断"
 
 msgid "执行 AI 声学检查与诊断"
 msgstr "AI音響チェックと診断を実行"
-
 
 msgid "开启/关闭 悬浮功能提示 (T)"
 msgstr "ホバーチップ表示切替 (T)"
@@ -820,7 +821,6 @@ msgstr "トラックのデバイスチェーンから除去"
 msgid "实测曲线"
 msgstr "実測曲線"
 
-
 msgid "切换"
 msgstr "切替"
 
@@ -864,18 +864,6 @@ msgstr "トラック#{}の音色／インサートを切替"
 
 msgid "+ 添加总线效果"
 msgstr "+ バスエフェクトを追加"
-
-msgid "双振荡器 3D 波表合成器"
-msgstr "デュアルオシレーター3Dウェーブテーブルシンセ"
-
-msgid "内联实时频谱零延迟动态 EQ"
-msgstr "インライン・リアルタイムスペクトラム、ゼロレイテンシーダイナミックEQ"
-
-msgid "含 64 个多麦克风分层鼓组"
-msgstr "64マルチマイクレイヤードラムキット"
-
-msgid "模拟 SSL 4000G 总线粘合压缩"
-msgstr "SSL 4000G風バスグルーコンプレッサー"
 
 msgid "通道检查器"
 msgstr "チャンネルインスペクター"
@@ -979,9 +967,6 @@ msgstr "すべて"
 msgid "点击载入 {} 至当前轨道"
 msgstr "クリックで{}を現在のトラックへ読み込み"
 
-msgid "2.8 秒大房间混响预设"
-msgstr "2.8秒大ホールリバーブプリセット"
-
 msgid "{} 个片段"
 msgstr "{} 個のクリップ"
 
@@ -1052,7 +1037,6 @@ msgstr "トラック{}極性反転"
 msgid "极性反转此轨道"
 msgstr "このトラックの極性を反転"
 
-
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "トラック{}メーター ピーク{} RMS {} dBFS"
 
@@ -1103,23 +1087,11 @@ msgstr "マスターフェーダー"
 msgid "Arrangement 线性编曲时间轴"
 msgstr "Arrangementリニアアレンジタイムライン"
 
-msgid "横向缩小"
-msgstr "横方向に縮小"
-
 msgid "横向缩放"
 msgstr "横方向ズーム"
 
-msgid "横向放大"
-msgstr "横方向に拡大"
-
-msgid "纵向缩小"
-msgstr "縦方向に縮小"
-
 msgid "纵向缩放"
 msgstr "縦方向ズーム"
-
-msgid "纵向放大"
-msgstr "縦方向に拡大"
 
 msgid "章节 {}"
 msgstr "セクション{}"
@@ -1139,9 +1111,6 @@ msgstr "トラック{}録音待機"
 msgid "片段 {}"
 msgstr "クリップ{}"
 
-msgid "（静音）"
-msgstr "（ミュート）"
-
 msgid "片段拖动面 {}"
 msgstr "クリップドラッグ面{}"
 
@@ -1153,9 +1122,6 @@ msgstr "クリップのドロップ先トラック"
 
 msgid "走带光标"
 msgstr "再生ヘッドカーソル"
-
-msgid "编曲横向滚动条"
-msgstr "アレンジ横スクロールバー"
 
 msgid "编曲空车道框选面"
 msgstr "アレンジ空レーンの矩形選択面"
@@ -1354,10 +1320,6 @@ msgstr "メインタイムコード"
 msgid "预备"
 msgstr "準備"
 
-
-
-
-
 msgid "保存工程"
 msgstr "プロジェクトを保存"
 
@@ -1442,7 +1404,6 @@ msgstr "選択範囲のマイクロタイミングをクリア"
 
 msgid "清除微时值"
 msgstr "マイクロタイミングをクリア"
-
 
 msgid "人性化或量化失败的原因"
 msgstr "ヒューマナイズまたはクオンタイズ失敗の理由"
@@ -1567,15 +1528,8 @@ msgstr "直近のMIDIファイル読み込み損失サマリー（クラス数�
 
 # --- dialogs/undo_tree_modal.slint ---
 
-
-
-
-
 msgid "关闭时光机"
 msgstr "タイムマシンを閉じる"
-
-
-
 
 msgid "撤销一步 (Cmd/Ctrl+Z)"
 msgstr "1ステップ取り消し (Cmd/Ctrl+Z)"
@@ -1594,7 +1548,6 @@ msgstr "1ステップやり直し（{}ステップやり直し可能）"
 
 msgid "无历史可重做"
 msgstr "やり直す履歴なし"
-
 
 # --- dialogs/musical_pr_drawer.slint ---
 
@@ -1999,7 +1952,6 @@ msgstr "プロジェクトを選択"
 msgid "选择工程面板"
 msgstr "プロジェクト選択パネル"
 
-
 msgid "选择要打开的工程，或新建一个。演示与模板以未命名副本打开，不回写原文件。"
 msgstr "開くプロジェクトを選ぶか、新規作成してください。デモとテンプレートは無題のコピーとして開き、元のファイルには書き戻しません。"
 
@@ -2344,7 +2296,6 @@ msgstr "チェックをキャンセル"
 
 msgid "正在取消…"
 msgstr "キャンセル中…"
-
 
 msgid "非官方音源：用 SFZ Doctor 检查并自动修复？"
 msgstr "非公式ライブラリ：SFZ Doctorでチェックして自動修復しますか？"
@@ -2736,7 +2687,6 @@ msgstr ".jsfx ファイルを選択して ysfx に注入"
 
 # --- T-FIX-301 follow-up: overview analysis status msgid (pre-existing gap on main) ---
 
-
 # --- T-FIX-533: macro panel export-only badge ---
 msgid "仅导出：实时监听尚未执行宏"
 msgstr "書き出しのみ：再生中はマクロがまだ適用されません"
@@ -2791,9 +2741,6 @@ msgstr "選択範囲をループに設定"
 msgid "跳转到循环起点"
 msgstr "ループ開始位置へ移動"
 
-msgid "把选中片段的范围设为循环区间"
-msgstr "選択したクリップの範囲をループ区間に設定"
-
 msgid "循环区间"
 msgstr "ループ区間"
 
@@ -2829,7 +2776,6 @@ msgstr "スペース 再生／一時停止・Tab フォーカス移動（編曲�
 # T-FIX-977: explicit View menu + arrangement capsule Fit entry.
 msgid "全曲总览 Fit Arrangement (Shift+Z)"
 msgstr "全体表示 Fit Arrangement (Shift+Z)"
-
 
 msgid "主控推子 (dB)"
 msgstr "マスターフェーダー (dB)"
@@ -2875,7 +2821,6 @@ msgstr "バイパス中"
 
 msgid "已启用"
 msgstr "有効"
-
 
 msgid "调性 / 音阶"
 msgstr "調 / スケール"
@@ -3122,7 +3067,6 @@ msgstr "音色プリセットを選択 "
 msgid "当前设备："
 msgstr "現在のデバイス："
 
-
 msgid "停止下载"
 msgstr "ダウンロードを停止"
 
@@ -3140,12 +3084,6 @@ msgstr "スキャン中…"
 
 msgid "录音 [R]"
 msgstr "録音 [R]"
-
-msgid "设置 Punch-in 打点（当前播放头）"
-msgstr "再生ヘッドにパンチインを設定"
-
-msgid "设置 Punch-out 打点（当前播放头）"
-msgstr "再生ヘッドにパンチアウトを設定"
 
 msgid "清除 Punch 打点"
 msgstr "パンチマーカーを消去"
@@ -3375,7 +3313,6 @@ msgstr "テンプレートスキャン警告"
 msgid "演示读取失败"
 msgstr "デモの読み込みに失敗しました"
 
-
 msgid "禁用"
 msgstr "無効化"
 
@@ -3471,8 +3408,6 @@ msgstr "カウントイン：オフ"
 msgid "预备 {} 小节"
 msgstr "カウントイン：{} 小節"
 
-msgid "预备拍小节数（点击循环 0/1/2）"
-msgstr "カウントイン小節数（クリックで 0/1/2 を切替）"
 msgid "导出工程诊断报告包"
 msgstr "プロジェクト診断レポートパッケージを出力"
 
@@ -3529,9 +3464,6 @@ msgid "取消扫描"
 msgstr "スキャンをキャンセル"
 
 # --- T-FIX-918: discoverable MIDI entry ---
-msgid "新建 MIDI 片段并打开钢琴卷帘"
-msgstr "新しいMIDIクリップを作成しピアノロールを開く"
-
 msgid "新建 MIDI 片段并打开钢琴卷帘..."
 msgstr "新しいMIDIクリップを作成しピアノロールを開く..."
 
@@ -4054,14 +3986,6 @@ msgid "应用片段增益"
 msgstr "クリップゲインを適用"
 
 # --- T-FIX-2005668：punch tooltip / velocity lane label ---
-msgid "Punch-in：{} tick"
-msgstr "Punch-in：{} tick"
-
-# --- T-FIX-2005668：punch tooltip / velocity lane label ---
-msgid "Punch-out：{} tick"
-msgstr "Punch-out：{} tick"
-
-# --- T-FIX-2005668：punch tooltip / velocity lane label ---
 msgid "力度数值"
 msgstr "ベロシティ"
 
@@ -4188,9 +4112,6 @@ msgstr "入力モニター状態"
 
 msgid "输入监听电平"
 msgstr "入力モニターレベル"
-
-msgid "输入监听："
-msgstr "入力モニター："
 
 msgid "采样率选择"
 msgstr "サンプルレート選択"
@@ -4396,7 +4317,6 @@ msgstr "出力デバイスがありません。サンプルレートを切り替
 
 msgid "此设备不支持切换采样率"
 msgstr "このデバイスはサンプルレートの切り替えに対応していません"
-
 
 msgid "自适应"
 msgstr "自動適応"
@@ -4778,12 +4698,6 @@ msgstr "オーディオを MIDI クリップに変換"
 
 msgid "路径过长：导出目标 `{}` 加上临时文件名后为 `{}`，共 {} 个 UTF-16 单元，超过 Windows MAX_PATH 上限 {}（不含结尾 NUL）。已在渲染前拒绝，未写出任何字节；请缩短目录或文件名后重试。"
 msgstr "パスが長すぎます：書き出し先 `{}` は一時ファイル名を加えると `{}` になり、合計 {} UTF-16 単位で、Windows MAX_PATH の上限 {}（終端 NUL を除く）を超えます。レンダリング前に拒否し、バイトは書き出していません。ディレクトリまたはファイル名を短くして再試行してください。"
-
-msgid "正在准备界面… {}%"
-msgstr "インターフェースを準備しています… {}%"
-
-msgid "通道条忽略警告 {} 条，首条：{}"
-msgstr "無視されたチャンネルストリップの警告 {} 件、最初：{}"
 
 msgid "通道条忽略 {} 轨 / {} 台设备（无离线路径）"
 msgstr "チャンネルストリップを {} トラック / {} 台で無視（理由：オフライン実行経路なし）"

@@ -47,7 +47,6 @@ msgstr "Arrêter et réinitialiser"
 msgid "播放 / 暂停走带 [Space]"
 msgstr "Lecture / Pause [Space]"
 
-
 msgid "选区循环播放开关 [C]"
 msgstr "Lecture en boucle de la sélection [C]"
 
@@ -62,6 +61,9 @@ msgstr "Tempo du projet : cliquer pour modifier (20-999, décimales prises en ch
 
 msgid "调性 / 音阶：点击循环切换"
 msgstr "Tonalité / Gamme : cliquer pour changer"
+
+msgid "全局工程调式： 点击循环切换"
+msgstr "Tonalité / gamme du projet : cliquer pour changer"
 
 msgid "音频缓冲区延迟： 点击热切换 (64/128/256/512/1024/2048 smp)"
 msgstr "Latence du buffer audio : cliquer pour changer à chaud (64/128/256/512/1024/2048 éch.)"
@@ -351,7 +353,6 @@ msgstr "Diagnostic"
 
 msgid "执行 AI 声学检查与诊断"
 msgstr "Lancer le contrôle acoustique IA"
-
 
 msgid "开启/关闭 悬浮功能提示 (T)"
 msgstr "Activer / désactiver les info-bulles (T)"
@@ -820,7 +821,6 @@ msgstr "Retirer de la chaîne d'appareils de la piste"
 msgid "实测曲线"
 msgstr "Courbe mesurée"
 
-
 msgid "切换"
 msgstr "Basculer"
 
@@ -864,18 +864,6 @@ msgstr "Changer l'instrument / l'insert de la piste #{}"
 
 msgid "+ 添加总线效果"
 msgstr "+ Ajouter un effet de bus"
-
-msgid "双振荡器 3D 波表合成器"
-msgstr "Synthé à table d'ondes 3D à double oscillateur"
-
-msgid "内联实时频谱零延迟动态 EQ"
-msgstr "EQ dynamique à spectre temps réel intégré, latence zéro"
-
-msgid "含 64 个多麦克风分层鼓组"
-msgstr "Kit de batterie multicouche à 64 échantillons multi-micros"
-
-msgid "模拟 SSL 4000G 总线粘合压缩"
-msgstr "Compresseur de bus colle façon SSL 4000G"
 
 msgid "通道检查器"
 msgstr "Inspecteur de piste"
@@ -979,9 +967,6 @@ msgstr "Tout"
 msgid "点击载入 {} 至当前轨道"
 msgstr "Cliquer pour charger {} sur la piste actuelle"
 
-msgid "2.8 秒大房间混响预设"
-msgstr "Preset de réverbération large salle de 2,8 secondes"
-
 msgid "{} 个片段"
 msgstr "{} clips"
 
@@ -1052,7 +1037,6 @@ msgstr "Inversion de polarité de la piste {}"
 msgid "极性反转此轨道"
 msgstr "Inverser la polarité de cette piste"
 
-
 msgid "轨道 {} 电平表 峰值 {} RMS {} dBFS"
 msgstr "Mesureur de la piste {} — crête {} RMS {} dBFS"
 
@@ -1103,23 +1087,11 @@ msgstr "Fader master"
 msgid "Arrangement 线性编曲时间轴"
 msgstr "Arrangement — Timeline linéaire"
 
-msgid "横向缩小"
-msgstr "Zoom arrière horizontal"
-
 msgid "横向缩放"
 msgstr "Zoom horizontal"
 
-msgid "横向放大"
-msgstr "Zoom avant horizontal"
-
-msgid "纵向缩小"
-msgstr "Zoom arrière vertical"
-
 msgid "纵向缩放"
 msgstr "Zoom vertical"
-
-msgid "纵向放大"
-msgstr "Zoom avant vertical"
 
 msgid "章节 {}"
 msgstr "Section {}"
@@ -1139,9 +1111,6 @@ msgstr "Armement de la piste {}"
 msgid "片段 {}"
 msgstr "Clip {}"
 
-msgid "（静音）"
-msgstr "(Muet)"
-
 msgid "片段拖动面 {}"
 msgstr "Surface de glisser du clip {}"
 
@@ -1153,9 +1122,6 @@ msgstr "Piste de dépôt du clip"
 
 msgid "走带光标"
 msgstr "Curseur de lecture"
-
-msgid "编曲横向滚动条"
-msgstr "Barre de défilement horizontale de l'arrangement"
 
 msgid "编曲空车道框选面"
 msgstr "Surface de sélection par rectangle des pistes vides d'arrangement"
@@ -1354,10 +1320,6 @@ msgstr "Timecode principal"
 msgid "预备"
 msgstr "Préparation"
 
-
-
-
-
 msgid "保存工程"
 msgstr "Enregistrer le projet"
 
@@ -1442,7 +1404,6 @@ msgstr "Effacer le micro-timing de la sélection"
 
 msgid "清除微时值"
 msgstr "Effacer le micro-timing"
-
 
 msgid "人性化或量化失败的原因"
 msgstr "Pourquoi l'humanisation ou la quantification a échoué"
@@ -1567,15 +1528,8 @@ msgstr "Dernier résumé des pertes d'import de fichier MIDI (classes / événem
 
 # --- dialogs/undo_tree_modal.slint ---
 
-
-
-
-
 msgid "关闭时光机"
 msgstr "Fermer la machine à remonter le temps"
-
-
-
 
 msgid "撤销一步 (Cmd/Ctrl+Z)"
 msgstr "Annuler une étape (Cmd/Ctrl+Z)"
@@ -1594,7 +1548,6 @@ msgstr "Rétablir une étape ({} rétablissables)"
 
 msgid "无历史可重做"
 msgstr "Rien à rétablir"
-
 
 # --- dialogs/musical_pr_drawer.slint ---
 
@@ -1999,7 +1952,6 @@ msgstr "Choisir un projet"
 msgid "选择工程面板"
 msgstr "Panneau de choix de projet"
 
-
 msgid "选择要打开的工程，或新建一个。演示与模板以未命名副本打开，不回写原文件。"
 msgstr "Choisissez un projet à ouvrir ou créez-en un nouveau. Les démos et les modèles s'ouvrent comme copies sans titre et ne réécrivent jamais le fichier d'origine."
 
@@ -2344,7 +2296,6 @@ msgstr "Annuler le bilan"
 
 msgid "正在取消…"
 msgstr "Annulation…"
-
 
 msgid "非官方音源：用 SFZ Doctor 检查并自动修复？"
 msgstr "Bibliothèque non officielle : vérifier et réparer automatiquement avec SFZ Doctor ?"
@@ -2736,7 +2687,6 @@ msgstr "Choisissez un fichier .jsfx à injecter dans ysfx"
 
 # --- T-FIX-301 follow-up: overview analysis status msgid (pre-existing gap on main) ---
 
-
 # --- T-FIX-533: macro panel export-only badge ---
 msgid "仅导出：实时监听尚未执行宏"
 msgstr "Export uniquement : la macro n'est pas encore appliquée pendant la lecture en direct"
@@ -2791,9 +2741,6 @@ msgstr "Définir la boucle depuis la sélection"
 msgid "跳转到循环起点"
 msgstr "Aller au début de la boucle"
 
-msgid "把选中片段的范围设为循环区间"
-msgstr "Définir la zone de boucle sur les clips sélectionnés"
-
 msgid "循环区间"
 msgstr "Zone de boucle"
 
@@ -2824,12 +2771,11 @@ msgid "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）"
 msgstr "Dézoomer horizontalement (- ou Shift+Alt+molette) [= / Cmd/Ctrl+=]"
 
 msgid "空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
-msgstr "Espace Lecture / Pause · Tab déplace le focus (vue arrangement) · F5/F6 changer de vue · 1–5 outils · [ ] écoute à l'aveugle A/B · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
+msgstr "Espace Lecture / Pause · Tab déplace le focus (vue arrangement) · F5/F6 changer de vue · 1–5 outils · [ ] écoute à l'aveugle A/B · Zoom = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
 
 # T-FIX-977: explicit View menu + arrangement capsule Fit entry.
 msgid "全曲总览 Fit Arrangement (Shift+Z)"
 msgstr "Vue d'ensemble Fit Arrangement (Shift+Z)"
-
 
 msgid "主控推子 (dB)"
 msgstr "Fader principal (dB)"
@@ -2875,7 +2821,6 @@ msgstr "Contourné"
 
 msgid "已启用"
 msgstr "Actif"
-
 
 msgid "调性 / 音阶"
 msgstr "Tonalité / Gamme"
@@ -3122,7 +3067,6 @@ msgstr "Choisir le préréglage de timbre "
 msgid "当前设备："
 msgstr "Appareil actuel : "
 
-
 msgid "停止下载"
 msgstr "Arrêter le téléchargement"
 
@@ -3140,12 +3084,6 @@ msgstr "Analyse…"
 
 msgid "录音 [R]"
 msgstr "Enregistrer [R]"
-
-msgid "设置 Punch-in 打点（当前播放头）"
-msgstr "Placer le point d’entrée sur la tête de lecture"
-
-msgid "设置 Punch-out 打点（当前播放头）"
-msgstr "Placer le point de sortie sur la tête de lecture"
 
 msgid "清除 Punch 打点"
 msgstr "Effacer les points d’enregistrement"
@@ -3375,7 +3313,6 @@ msgstr "Avertissement d'analyse du modèle"
 msgid "演示读取失败"
 msgstr "Échec de lecture des démos"
 
-
 msgid "禁用"
 msgstr "Désactiver"
 
@@ -3471,8 +3408,6 @@ msgstr "Compte à rebours : désactivé"
 msgid "预备 {} 小节"
 msgstr "Compte à rebours : {} mesures"
 
-msgid "预备拍小节数（点击循环 0/1/2）"
-msgstr "Mesures de compte à rebours (cliquer pour parcourir 0/1/2)"
 msgid "导出工程诊断报告包"
 msgstr "Exporter le paquet de diagnostic du projet"
 
@@ -3529,9 +3464,6 @@ msgid "取消扫描"
 msgstr "Annuler l’analyse"
 
 # --- T-FIX-918: discoverable MIDI entry ---
-msgid "新建 MIDI 片段并打开钢琴卷帘"
-msgstr "Nouveau clip MIDI et ouverture du piano roll"
-
 msgid "新建 MIDI 片段并打开钢琴卷帘..."
 msgstr "Nouveau clip MIDI et ouverture du piano roll..."
 
@@ -4054,14 +3986,6 @@ msgid "应用片段增益"
 msgstr "Appliquer le gain du clip"
 
 # --- T-FIX-2005668：punch tooltip / velocity lane label ---
-msgid "Punch-in：{} tick"
-msgstr "Punch-in : {} tick"
-
-# --- T-FIX-2005668：punch tooltip / velocity lane label ---
-msgid "Punch-out：{} tick"
-msgstr "Punch-out : {} tick"
-
-# --- T-FIX-2005668：punch tooltip / velocity lane label ---
 msgid "力度数值"
 msgstr "Vélocité"
 
@@ -4188,9 +4112,6 @@ msgstr "État de l'écoute d'entrée"
 
 msgid "输入监听电平"
 msgstr "Niveau d'écoute d'entrée"
-
-msgid "输入监听："
-msgstr "Écoute d'entrée :"
 
 msgid "采样率选择"
 msgstr "Sélection de la fréquence d'échantillonnage"
@@ -4396,7 +4317,6 @@ msgstr "Aucun appareil de sortie ; impossible de changer le taux d'échantillonn
 
 msgid "此设备不支持切换采样率"
 msgstr "Cet appareil ne permet pas de changer le taux d'échantillonnage"
-
 
 msgid "自适应"
 msgstr "adaptatif"
@@ -4778,12 +4698,6 @@ msgstr "Audio vers clip MIDI"
 
 msgid "路径过长：导出目标 `{}` 加上临时文件名后为 `{}`，共 {} 个 UTF-16 单元，超过 Windows MAX_PATH 上限 {}（不含结尾 NUL）。已在渲染前拒绝，未写出任何字节；请缩短目录或文件名后重试。"
 msgstr "Chemin trop long : la cible d'export `{}` avec le nom de fichier temporaire devient `{}`, soit {} unités UTF-16 au total, au-delà de la limite MAX_PATH de Windows de {} (hors NUL final). Rejeté avant le rendu ; aucun octet écrit. Raccourcissez le répertoire ou le nom de fichier, puis réessayez."
-
-msgid "正在准备界面… {}%"
-msgstr "Préparation de l'interface… {}%"
-
-msgid "通道条忽略警告 {} 条，首条：{}"
-msgstr "Avertissements de tranches de canal ignorées : {}, premier : {}"
 
 msgid "通道条忽略 {} 轨 / {} 台设备（无离线路径）"
 msgstr "Bande de canal ignorée : {} piste(s) / {} appareil(s) (raison : pas de chemin hors ligne)"
