@@ -1967,6 +1967,18 @@ impl Op {
                         bus: edge.source_node,
                     });
                 }
+                if edge.kind == crate::project::RoutingKind::Sidechain
+                    && ((!doc.master_bus_track_id.is_nil()
+                        && edge.destination_node == doc.master_bus_track_id)
+                        || doc
+                            .tracks
+                            .get(&edge.destination_node)
+                            .is_some_and(|track| track.kind == crate::project::TrackKind::Master))
+                {
+                    return Err(ModelError::SidechainDestinationIsMaster {
+                        master: edge.destination_node,
+                    });
+                }
                 if edge.kind == crate::project::RoutingKind::SendToAux
                     && doc.tracks.get(&edge.source_node).is_some_and(|track| {
                         matches!(
@@ -1982,6 +1994,44 @@ impl Op {
                 }
                 if doc.routing_graph.edges.contains_key(&edge.id) {
                     return Err(ModelError::duplicate_entity_id(edge.id));
+                }
+                if edge.kind == crate::project::RoutingKind::Sidechain {
+                    // 目的组口径（裁决 4581 B3）：节点级边以目的节点为组；
+                    // lane 边以目的轨 lane_chains 中含 dest_lane 的组为组，
+                    // 无组命中时以该 lane 键本身为组。不同组互不冲突
+                    // （鼓预置同轨多组 lane 侧链依赖此口径），同组第二条
+                    // 只会静默不求值（首边胜出），响亮拒绝。
+                    #[derive(PartialEq)]
+                    enum DestGroup {
+                        Node,
+                        LaneGroup(usize),
+                        LaneKey(u8),
+                    }
+                    let dest_group = |dest_lane: Option<u8>| match dest_lane {
+                        None => DestGroup::Node,
+                        Some(key) => doc
+                            .tracks
+                            .get(&edge.destination_node)
+                            .and_then(|track| {
+                                track
+                                    .lane_chains
+                                    .iter()
+                                    .position(|chain| chain.keys.contains(&key))
+                            })
+                            .map_or(DestGroup::LaneKey(key), DestGroup::LaneGroup),
+                    };
+                    let group = dest_group(edge.dest_lane);
+                    if let Some(existing) = doc.routing_graph.edges.values().find(|existing| {
+                        existing.kind == crate::project::RoutingKind::Sidechain
+                            && existing.destination_node == edge.destination_node
+                            && dest_group(existing.dest_lane) == group
+                    }) {
+                        return Err(ModelError::SidechainDestinationAlreadyKeyed {
+                            destination: edge.destination_node,
+                            existing_edge: existing.id,
+                            dest_lane: edge.dest_lane,
+                        });
+                    }
                 }
                 if edge.kind != crate::project::RoutingKind::Sidechain
                     && doc

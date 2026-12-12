@@ -410,6 +410,32 @@ pub enum ModelError {
         bus: EntityId,
     },
 
+    /// 侧链目的是主总线（T-FIX-2017251，裁决 4581 B2）：键输入只能喂音轨 /
+    /// 辅助返回的检波器，喂 Master 没有求值落点，必须响亮拒绝。
+    #[error(
+        "sidechain destination `{master}` is the master bus; sidechain key input must target a track or aux return, not master"
+    )]
+    SidechainDestinationIsMaster {
+        /// 被当作侧链目的的主总线身份。
+        master: EntityId,
+    },
+
+    /// 同一目的组已有侧链键边（T-FIX-2017251，裁决 4581 B3）：求值口径是
+    /// 每目的组首边胜出，第二条边只会静默不求值，必须响亮拒绝。
+    /// 目的组：节点级边以目的节点为组，lane 边以目的轨 lane_chains 中
+    /// 含 `dest_lane` 的组为组（无组命中时以该 lane 键本身为组）。
+    #[error(
+        "sidechain destination `{destination}` already has a key edge `{existing_edge}` for this destination group (dest lane {dest_lane:?}); only one sidechain key per destination group is evaluated, disconnect the existing edge first"
+    )]
+    SidechainDestinationAlreadyKeyed {
+        /// 冲突的目的节点身份。
+        destination: EntityId,
+        /// 已存在的侧链边身份。
+        existing_edge: EntityId,
+        /// 新边的目的 lane 键（节点级边为 `None`）。
+        dest_lane: Option<u8>,
+    },
+
     /// 发送源是总线（辅助返回 / 主总线）：**只有 MIDI/音频轨能建发送**。
     #[error("send source `{bus}` is a bus; only audio/MIDI tracks may send to an aux return")]
     SendSourceIsBus {
