@@ -113,6 +113,16 @@ pub enum ModelError {
         value: i32,
     },
 
+    /// 预备小节数越界（合法域 `0..=MAX_COUNT_IN_BARS`，预备拍只数 0/1/2 小节）。
+    #[error(
+        "count-in bars {value} out of range 0..={max}",
+        max = crate::project::MAX_COUNT_IN_BARS
+    )]
+    CountInBarsOutOfRange {
+        /// 实际收到的预备小节数。
+        value: u8,
+    },
+
     /// 摆放的淡入淡出时长越界（T-FIX-374）。
     #[error(
         "clip fade in {fade_in_ticks} / out {fade_out_ticks} ticks invalid for duration {duration_ticks}"

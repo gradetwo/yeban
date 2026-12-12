@@ -231,6 +231,7 @@ pub fn code_for_model(error: &ModelError) -> ErrorCode {
         | ModelError::AudioClipPitchOutOfRange { .. }
         | ModelError::ClipSourceStartOnMidiPlacement { .. }
         | ModelError::TrackTuneOutOfRange { .. }
+        | ModelError::CountInBarsOutOfRange { .. }
         | ModelError::ZeroDuration
         | ModelError::BpmOutOfRange { .. }
         | ModelError::TimeSignatureNumeratorOutOfRange { .. }

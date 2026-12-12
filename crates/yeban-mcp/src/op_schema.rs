@@ -932,7 +932,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setTransportConfig",
-                "整体替换走带配置（三个字段全部必填）",
+                "整体替换走带配置（三个字段全部必填；节拍器音量不在载荷内，保持工程现值，改开关/预备拍/量化不会打回 100%）",
                 &["kind", "metronomeEnabled", "countInBars", "launchQuantization"],
                 json!({
                     "kind": kind("setTransportConfig"),
@@ -940,8 +940,8 @@ pub fn ops_items() -> Value {
                     "countInBars": {
                         "type": "integer",
                         "minimum": 0,
-                        "maximum": 255,
-                        "description": "预备小节数",
+                        "maximum": 2,
+                        "description": "预备小节数（0..=2，与界面 `next_count_in_bars` 同域；越界响亮拒绝，不静默夹取）",
                     },
                     "launchQuantization": {
                         "type": "string",

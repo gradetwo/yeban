@@ -2303,7 +2303,11 @@ impl Op {
                 )?;
                 Ok(())
             }
-            Self::SetTransportConfig { old_config, .. } => {
+            Self::SetTransportConfig {
+                old_config,
+                new_config,
+            } => {
+                new_config.validate()?;
                 self.reject_if(doc.transport != *old_config)?;
                 Ok(())
             }
