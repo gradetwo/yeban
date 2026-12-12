@@ -12,8 +12,8 @@
 
 
 
-自动化\index{自动化曲线 (automation)}让参数随时间变化：你可以画一条曲线，也可以在播放中写入一个点（Touch 在松手时只写一个点）。
-这一章讲怎么显示泳道、四种写入模式各是什么意思，以及当前版本在调制\index{调制 (modulation)}上的
+自动化\index{自动化曲线 (automation)}让参数随时间变化：你可以画一条曲线，也可以在播放中写入一个点（「触碰」在松手时只写一个点）。
+这一章讲怎么显示泳道、模型四个写入枚举与界面两个状态，以及当前版本在调制\index{调制 (modulation)}上的
 真实边界。
 
 \section{自动化曲线与写入模式}
@@ -61,32 +61,30 @@ Cmd/Ctrl+单击 & 循环切换该点的曲线：直线 $\to$ 指数 $\to$ 对数
 
 \subsection{四种写入模式}
 
-夜半的模型定义了四种自动化写入模式，理解它们能避免「录了一堆没用的曲线」：
+夜半的模型定义了四种自动化写入模式，但界面只显示「关」与「触碰」两个状态，并在这两者之间循环；Write 与 Latch 只在模型和旧工程里存在，界面不提供，读回时都按「触碰」处理。
 
 \begin{description}
-  \item[Off（不录制）] 默认值。播放时不写入任何自动化；手动改参数不会改动曲线。
-  \item[Write（写到底）] 模型里有这个模式，但当前界面只在 Off 与 Touch 之间循环；旧工程里读出的 Write 没有真实行为，按 Touch 处理。Write 与 Latch 只是状态相同——两者均模型定义、界面不提供、旧工程读回按 Touch——但它们是不同的模式。
-  \item[Touch（触碰写入）] 松手时在播放头位置写一个点（tick、值）。须已有泳道、写入模式非 Off、正在播放。适合「推一下再放开」的修正。
-  \item[Latch（锁存写入）] 与 Write 状态相同，而非行为相同：模型里有这个模式，但当前界面不提供；旧工程里读出的 Latch 没有真实行为，按 Touch 处理。（模型里两者不同：Write 是走带时参数一动就写，Latch 是一直写到显式停止。）
+  \item[关（Off）] 默认值。播放时不写入任何自动化；手动改参数不会改动曲线。
+  \item[触碰（Touch）] 松手时在播放头位置写一个点（tick、值）。须已有泳道、写入模式不是「关」、正在播放。适合「推一下再放开」的修正。
 \end{description}
 
 \begin{table}[htbp]
 \centering
-\caption{四种写入模式对照}
+\caption{界面写入状态对照}
 \label{tab:ch06-write-modes}
 \begin{tabular}{ll}
 \hline
-模式 & 松手后的行为 \\
+界面状态 & 松手后的行为 \\
 \hline
-Off & 不写入 \\
-Write & 无真实行为（按 Touch 处理） \\
-Touch & 松手时写一个点 \\
-Latch & 无真实行为（按 Touch 处理） \\
+关（Off） & 不写入 \\
+触碰（Touch） & 松手时写一个点 \\
 \hline
 \end{tabular}
 \end{table}
 
-Off 有一个例外：移动某条轨的音量推子时，仍会把整条已读启用的音量曲线平移同样的分贝数——所有顶点一起移动，与推子移动在同一个撤销步骤里——这样曲线保持形状、声音不跳变。这不是录制，而是推子与曲线保持同步。 平移时每个顶点逐点钳制在增益的名义范围（\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB 到 \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB）：已经贴边的顶点不会走满整个推子位移。
+模型里另有 Write（走带时参数一动就写）与 Latch（一直写到显式停止）；两者当前都没有界面入口，旧工程读回时都按「触碰」处理。
+
+「关」有一个例外：移动某条轨的音量推子时，仍会把整条已读启用的音量曲线平移同样的分贝数——所有顶点一起移动，与推子移动在同一个撤销步骤里——这样曲线保持形状、声音不跳变。这不是录制，而是推子与曲线保持同步。 平移时每个顶点逐点钳制在增益的名义范围（\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB 到 \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB）：已经贴边的顶点不会走满整个推子位移。
 
 剪贴板、吸附、折叠与 MCP 上限：复制取选中轨全部带点泳道（主总线或无点时无内容），粘贴以播放头锚定首点、相对偏移保持、同 tick 先删后贴、值钳到目标域、一步撤销；跨轨时 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} 可重定向，\texttt{DeviceParam}/\texttt{SendGain} 跨轨拒绝（automation clipboard）。单击增/改点、Shift+单击强制新增与拖动落点的 tick 经 \texttt{snap\_tick} 吸附钢琴卷帘网格（含吸附开关）；删点与切曲线不吸附，只按 8 像素容差取最近点。泳道头折叠/展开按钮只存界面模型 \texttt{automation-lane-folded}，不进工程，重开全展开；泳道头读开关按钮点按切换 \texttt{readEnabled}，成隐式形状时整泳道移除。MCP \texttt{yeban\_edit\_automation} 一次写一个点、缺省只读、ticks 读数最多 256（\texttt{MAX\_READ\_TICKS}）、curve 只接受规范名 Linear/Exponential/Logarithmic/SCurve、pointId 缺省确定性派生；删点走 \texttt{removeAutomationPoint}、改属性走 \texttt{setAutomationLane}。跟随不对称汇总：只有音量推子平移已读启用音量泳道（逐点钳 $-60..+12$、同撤销步），声相/发送/设备参数改静态值不平移对应泳道。
 
@@ -165,10 +163,10 @@ LFO 的真实边界 & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{本章学完能做什么} 显示并编辑自动化曲线，说清 Off/Write/Touch/Latch 的区别，并知道 LFO 已接进合成器，须经工程 JSON 设备音色键或预置（\texttt{lfo\_depth} 等）设定。
+\paragraph{本章学完能做什么} 显示并编辑自动化曲线，说清界面「关/触碰」两态与模型 Write/Latch 的区别，并知道 LFO 已接进合成器，须经工程 JSON 设备音色键或预置（\texttt{lfo\_depth} 等）设定。
 
 \begin{exercise}
-在一条轨上展开自动化泳道，选音量参数，先确认已有音量泳道、写入模式不是 Off 且处于播放中，用 Touch 模式推一下音量再松手，确认只在松手时刻写入一个点（不是一段）；改回 Off，手动拖动一个顶点并试听差异；最后加载一份由工程 JSON 设备音色键（\texttt{lfo\_depth} 大于 0、\texttt{lfo\_target=Pitch}）或携带这些键的预置构成的音色，确认得到颤音（界面没有专门的 LFO 旋钮，设备面板也够不着 \texttt{lfo_*}）。
+在一条轨上展开自动化泳道，选音量参数，先确认已有音量泳道、写入模式不是「关」且处于播放中，用「触碰」模式推一下音量再松手，确认只在松手时刻写入一个点（不是一段）；改回「关」，手动拖动一个顶点并试听差异；最后加载一份由工程 JSON 设备音色键（\texttt{lfo\_depth} 大于 0、\texttt{lfo\_target=Pitch}）或携带这些键的预置构成的音色，确认得到颤音（界面没有专门的 LFO 旋钮，设备面板也够不着 \texttt{lfo_*}）。
 \end{exercise}
 
 \section*{延伸阅读}

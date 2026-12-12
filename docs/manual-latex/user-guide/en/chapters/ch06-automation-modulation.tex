@@ -6,13 +6,13 @@
 \chapter{Automation and Modulation}
 \label{ch:automation-modulation}
 
-\classquote{明者因时而变，知者随事而制。}{Discourses on Salt and Iron, "On the Confucians"}{Automation is change written into time; a static setting cannot respond to what the song is doing now.}[The wise change with the times; the knowledgeable shape their rules to the matter.]
+\classquote{明者因时而变，知者随事而制。}{Discourses on Salt and Iron, "On the Confucians" (《盐铁论·论儒》)}{Automation is change written into time; a static setting cannot respond to what the song is doing now.}[The wise change with the times; the knowledgeable shape their rules to the matter.]
 
 
 
 
 
-Automation\index{automation} lets parameters change over time: draw a curve, or write a single point while playing back (Touch writes one point on release). This chapter covers showing lanes, what the four write modes mean,
+Automation\index{automation} lets parameters change over time: draw a curve, or write a single point while playing back (Touch writes one point on release). This chapter covers showing lanes, what the four model write modes mean and the two states the UI exposes,
 and the real boundary of modulation\index{modulation} in the current build.
 
 \section{Automation Curves and Write Modes}
@@ -31,7 +31,7 @@ you can read the curve directly against clip positions.
 
 A lane's curve is made of points in time order. Neighbouring points are joined by a curve segment whose shape is one of four --- Linear (straight), Exponential, Logarithmic, or SCurve (ease in and out); a new point starts as Linear. Adding one gives the parameter a value at a point in time. Drag a vertex to change its
 time or value; delete one and the curve re-connects across the gap. Curves are saved
-with the project; on export they apply only to targets that have an export landing. During playback, only an applied lane (read enabled and its target landed in the realtime engine) drives its parameter from the curve; an unapplied lane is marked ``not landed (export only)'' and does not drive the parameter during playback. Lanes for MIDI CC, volume, or pan count as landed during realtime playback and are not marked ``not landed''; whether a Macro lane is marked ``not landed (export only)'' depends on the cascade condition in the macro panel subsection below, and only fails when that condition fails; when read is off the lane shows the read-off badge instead and is not marked ``not landed''.
+with the project; on export they apply only to targets that have an export landing. During playback, only an applied lane (read enabled and its target landed in the realtime engine) drives its parameter from the curve; an unapplied lane is marked ``Not applied (export only)'' and does not drive the parameter during playback. Lanes for MIDI CC, volume, or pan count as landed during realtime playback and are not marked ``not landed''; whether a Macro lane is marked ``Not applied (export only)'' depends on the cascade condition in the macro panel subsection below, and only fails when that condition fails; when read is off the lane shows the read-off badge instead and is not marked ``not landed''.
 
 During playback, the lane's current-value label follows the playhead, updating tick by tick: the reading is the automation value at the playhead's tick.
 
@@ -65,31 +65,28 @@ Pressing and dragging on empty space is not a vertex gesture: it starts a clip m
 
 \subsection{The four write modes}
 
-Yeban's model defines four automation write modes; knowing them avoids recording
-curves you did not mean to:
+Yeban's model defines four automation write modes, but the UI exposes only two states and cycles between Off and Touch. Write and Latch exist only in the model and in old projects; the UI does not offer them, and both are treated as Touch when read back.
 
 \begin{description}
   \item[Off] The default. Nothing is written during playback; manual parameter changes do not alter the curve.
-  \item[Write] The model defines this mode, but the UI only cycles Off $\leftrightarrow$ Touch; a Write mode read back from an old project has no real behavior and is treated as Touch. Write and Latch are in the same state --- both are defined in the model, neither is offered by the UI, and both are treated as Touch when read back --- but they are different modes.
   \item[Touch] On release, writes one point (tick, value) at the playhead position. Requires an existing lane, a write mode other than Off, and playback in progress. Good for a single corrective nudge.
-  \item[Latch] Same state as Write, not the same behavior: the model defines this mode, but the UI does not offer it; a Latch mode read back from an old project has no real behavior and is treated as Touch. (In the model the two differ: Write writes whenever the parameter changes during playback, while Latch keeps writing until explicitly stopped.)
 \end{description}
 
 \begin{table}[htbp]
 \centering
-\caption{Write modes compared}
+\caption{UI write states compared}
 \label{tab:ch06-write-modes}
 \begin{tabular}{ll}
 \hline
-Mode & After you release \\
+UI state & After you release \\
 \hline
 Off & No writing \\
-Write & No real behavior (treated as Touch) \\
 Touch & Writes one point on release \\
-Latch & No real behavior (treated as Touch) \\
 \hline
 \end{tabular}
 \end{table}
+
+In the model, Write writes whenever the parameter changes during playback, and Latch keeps writing until explicitly stopped; neither has a UI entry today, and both are treated as Touch when read back from an old project.
 
 One exception to Off: moving a track's volume fader still shifts the whole read-enabled volume curve by the same amount --- every one of its points moves by the fader's change in dB, in the same undo step as the fader move --- so the curve keeps its shape and the sound does not jump. This is not a recording; the fader and the curve stay in step. Each vertex is clamped point by point to the nominal gain range as the curve is shifted (\texttt{NOMINAL\_GAIN\_MIN\_DB} = $-60$\,dB to \texttt{NOMINAL\_GAIN\_MAX\_DB} = $+12$\,dB): a vertex already at the edge does not move by the whole fader delta.
 
@@ -114,7 +111,7 @@ Macros themselves are not created or deleted in the panel: there is no create/de
 
 A mapping is a target plus a depth, and the depth is in the target's own units. When the macro reaches 1.0, the target is offset from its static value by one depth --- a gain target with depth 6.0 is +6\,dB at full macro; at macro 0 the mapping adds no offset.
 
-The realtime boundary has two layers. The badge (the landing decision) is conditional: lanes for MIDI CC, volume, or pan count as landed and are not marked ``not landed''; a Macro lane needs at least one point, an existing macro, and at least one mapping with non-zero depth that points at a landed target (volume/pan/MIDI CC always land, sends depend on the edge, device parameters depend on the realtime landing point, Macro-to-Macro can cascade further, up to 8 levels; a cycle or a chain with no landed target does not land), and only when that fails is it marked ``not landed (export only)''. The audible layer is unaffected by the badge: the panel header still reads ``Export only: macros are not applied during live playback'', and dragging a macro or drawing a Macro lane is evaluated through the mapping cascade in export (and MCP rendering) only --- you will not hear it in realtime monitoring.
+The realtime boundary has two layers. The badge (the landing decision) is conditional: lanes for MIDI CC, volume, or pan count as landed and are not marked ``not landed''; a Macro lane needs at least one point, an existing macro, and at least one mapping with non-zero depth that points at a landed target (volume/pan/MIDI CC always land, sends depend on the edge, device parameters depend on the realtime landing point, Macro-to-Macro can cascade further, up to 8 levels; a cycle or a chain with no landed target does not land), and only when that fails is it marked ``Not applied (export only)''. The audible layer is unaffected by the badge: the panel header still reads ``Export only: macros are not applied during live playback'', and dragging a macro or drawing a Macro lane is evaluated through the mapping cascade in export (and MCP rendering) only --- you will not hear it in realtime monitoring.
 
 \subsection{The real LFO boundary}
 
@@ -158,7 +155,7 @@ LFO boundary & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{What you will be able to do} Show and edit automation curves, explain Off, Write, Touch and Latch, and know that the LFO is wired into the synthesizer and must be set via project JSON instrument keys or a preset (\texttt{lfo\_depth} and friends).
+\paragraph{What you will be able to do} Show and edit automation curves, explain the UI's Off/Touch states and the model-only Write/Latch modes, and know that the LFO is wired into the synthesizer and must be set via project JSON instrument keys or a preset (\texttt{lfo\_depth} and friends).
 
 \begin{exercise}
 Expand an automation lane on a track, select the volume parameter, with an existing lane, a write mode other than Off and playback running, use Touch mode to nudge the volume and confirm that a single point is written on release (not a segment); switch back to Off, drag a vertex manually and compare by ear; finally load a preset or project-JSON instrument keys with \texttt{lfo\_depth} above 0 and \texttt{lfo\_target=Pitch} and confirm you get vibrato (there is no dedicated LFO knob in the GUI and the device panel cannot reach \texttt{lfo_*}).

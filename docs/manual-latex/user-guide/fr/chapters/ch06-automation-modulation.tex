@@ -6,13 +6,13 @@
 \chapter{Automatisation et modulation}
 \label{ch:automation-modulation}
 
-\classquote{明者因时而变，知者随事而制。}{Discourses on Salt and Iron, “On the Confucians” (《盐铁论·论儒》)}{Traduction : Celui qui voit clair change avec le temps ; celui qui sait s'adapte aux circonstances. Note : l'automation, c'est écrire le changement dans le temps ; un réglage statique ne peut pas répondre à ce que la chanson fait à cet instant.}
+\classquote{明者因时而变，知者随事而制。}{Discours sur le sel et le fer, « Sur les confucianistes » (《盐铁论·论儒》)}{Traduction : « Les sages changent avec leur temps ; les connaisseurs adaptent leurs règles aux circonstances. » L'automation, c'est écrire le changement dans le temps ; un réglage statique ne peut pas répondre à ce que la chanson fait à cet instant.}
 
 
 
 
 
-L'automatisation\index{automatisation} permet de changer les paramètres au fil du temps : dessiner une courbe\index{courbe d'automatisation} ou écrire un point pendant la lecture (Touch écrit un point au relâchement). Ce chapitre présente les voies, ce que signifient les quatre modes d'écriture,
+L'automatisation\index{automatisation} permet de changer les paramètres au fil du temps : dessiner une courbe\index{courbe d'automatisation} ou écrire un point pendant la lecture (Touch écrit un point au relâchement). Ce chapitre présente les voies, ce que signifient les quatre modes du modèle et les deux états de l'interface,
 et la limite réelle de modulation\index{modulation de paramètre} dans la construction actuelle.
 
 \section{Courbes d'automatisation et modes d'écriture}
@@ -64,33 +64,30 @@ Appuyer et glisser dans le vide n'est pas un geste de sommet : cela lance une s�
 
 \subsection{Les quatre modes d'écriture}
 
-Le modèle d'Yeban définit quatre modes d'écriture d'automatisation; savoir les évite l'enregistrement
-vous ne vouliez pas :
+Le modèle d'Yeban définit quatre modes d'écriture, mais l'interface n'affiche que deux états et alterne entre Arrêt et Touche. Write et Latch n'existent que dans le modèle et dans les anciens projets ; l'interface ne les propose pas et les traite tous deux comme Touche à la relecture.
 
 \begin{description}
-  \item[Off] Par défaut. Rien n'est écrit pendant la lecture; les modifications manuelles des paramètres ne modifient pas la courbe.
-  \item[Write] Le modèle définit ce mode, mais l'interface ne fait défiler que Off $\leftrightarrow$ Touch ; un mode Write relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touch. Write et Latch partagent le même état — les deux sont définis dans le modèle, aucun n'est proposé par l'interface, et tous deux sont traités comme Touch à la relecture — mais ce sont deux modes différents.
-  \item[Touch] À la libération, écrit un point (tick, valeur) à la position de la tête de lecture. Exige une voie déjà existante, un mode d'écriture autre que Off et une lecture en cours. Bon pour un seul coup correct.
-  \item[Latch] Même état que Write, pas le même comportement : le modèle définit ce mode, mais l'interface ne le propose pas ; un mode Latch relu depuis un ancien projet n'a pas de comportement réel et est traité comme Touch. (Dans le modèle, les deux diffèrent : Write écrit dès que le paramètre change pendant la lecture, tandis que Latch continue d'écrire jusqu'à un arrêt explicite.)
+  \item[Arrêt (Off)] Par défaut. Rien n'est écrit pendant la lecture ; les modifications manuelles des paramètres ne modifient pas la courbe.
+  \item[Touche (Touch)] Au relâchement, écrit un point (tick, valeur) à la position de la tête de lecture. Exige une voie déjà existante, un mode d'écriture autre que Arrêt et une lecture en cours. Bon pour un seul coup correct.
 \end{description}
 
 \begin{table}[htbp]
 \centering
-\caption{Comparaison des modes d'écriture}
+\caption{États d'écriture de l'interface}
 \label{tab:ch06-write-modes}
 \begin{tabular}{ll}
 \hline
-Mode & Après relâchement \\
+État de l'interface & Après relâchement \\
 \hline
-Off & Aucune écriture \\
-Write & Aucun comportement réel (traité comme Touch) \\
-Touch & Écrit un point au relâchement \\
-Latch & Aucun comportement réel (traité comme Touch) \\
+Arrêt (Off) & Aucune écriture \\
+Touche (Touch) & Écrit un point au relâchement \\
 \hline
 \end{tabular}
 \end{table}
 
-Une exception à Off : déplacer le fader de volume d'une piste décale quand même toute la courbe de volume à lecture activée du même montant --- tous ses sommets bougent de la variation du fader en dB, dans la limite de la plage nominale de gain (\texttt{NOMINAL\_GAIN\_MIN\_DB} = -60,0 dB à \texttt{NOMINAL\_GAIN\_MAX\_DB} = +12,0 dB) : un sommet déjà au bord de la plage ne bouge pas de tout le décalage, dans la même étape d'annulation que le mouvement du fader --- pour que la courbe garde sa forme et que le son ne saute pas. Ce n'est pas un enregistrement ; le fader et la courbe restent synchronisés.
+Dans le modèle, Write écrit dès que le paramètre change pendant la lecture, tandis que Latch continue d'écrire jusqu'à un arrêt explicite ; aucun des deux n'a d'entrée dans l'interface, et tous deux sont traités comme Touche à la relecture d'un ancien projet.
+
+Une exception à Arrêt : déplacer le fader de volume d'une piste décale quand même toute la courbe de volume à lecture activée du même montant --- tous ses sommets bougent de la variation du fader en dB, dans la limite de la plage nominale de gain (\texttt{NOMINAL\_GAIN\_MIN\_DB} = -60,0 dB à \texttt{NOMINAL\_GAIN\_MAX\_DB} = +12,0 dB) : un sommet déjà au bord de la plage ne bouge pas de tout le décalage, dans la même étape d'annulation que le mouvement du fader --- pour que la courbe garde sa forme et que le son ne saute pas. Ce n'est pas un enregistrement ; le fader et la courbe restent synchronisés.
 
 Presse-papiers, accrochage, pliage et limites MCP : copier prend toutes les voies avec points de la piste sélectionnée (rien pour le bus principal ou une piste sans points) ; coller ancre le premier point à la tête de lecture, garde les décalages relatifs, supprime avant de coller au même tick, borne les valeurs au domaine cible et forme une seule étape d'annulation ; entre pistes \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} sont redirigés, tandis que \texttt{DeviceParam}/\texttt{SendGain} sont refusés entre pistes (automation clipboard). L'ajout/édition au clic, l'ajout forcé Maj+clic et le dépôt par glisser s'accrochent à la grille du piano roll via \texttt{snap\_tick} (interrupteur d'accrochage inclus) ; supprimer un point et changer de courbe ne s'accrochent pas, seulement le point le plus proche à 8 px près. Le bouton plier/déplier de la tête de voie ne vit que dans le modèle d'interface \texttt{automation-lane-folded}, n'est pas enregistré dans le projet, et tout commence déplié à la réouverture ; le bouton commutateur de lecture de la tête de voie bascule \texttt{readEnabled} et supprime la voie si elle devient la forme implicite. MCP \texttt{yeban\_edit\_automation} écrit un point par appel, est en lecture seule par défaut, lit au plus 256 ticks (\texttt{MAX\_READ\_TICKS}), n'accepte que les noms canoniques de courbe Linear/Exponential/Logarithmic/SCurve et dérive pointId de façon déterministe par défaut ; supprimez via \texttt{removeAutomationPoint}, changez les attributs via \texttt{setAutomationLane}. Résumé de l'asymétrie de suivi : seul le fader de volume décale la voie de volume à lecture activée (borne par point $-60..+12$, même étape d'annulation) ; les changements statiques de panoramique/envoi/paramètre d'appareil ne décalent pas leurs voies.
 
@@ -98,7 +95,7 @@ Presse-papiers, accrochage, pliage et limites MCP : copier prend toutes les voie
 
 \subsection{Lier un paramètre}
 
-Une voie d'automatisation se lie à un paramètre spécifique sur une piste donnée, et la cible est fixée dès la création de la voie — il n'y a pas de sélecteur de cible dans la voie : la première voie d'un paramètre apparaît quand son premier sommet est validé (par exemple en appelant \texttt{yeban\_edit\_automation} avec la cible) ; glisser un fader pendant la lecture (enregistrement Touch) ne crée pas de voie. Paramètres de l'appareil (par exemple\ sur un effet d'insertion) peut également être des cibles d'automatisation ; insérer l'appareil, puis créer une voie pour son paramètre de la même façon. La cible d'une voie existante ne peut pas être changée dans l'interface — pour automatiser un autre paramètre, créez une voie pour ce paramètre. Les changements de paramètres et l'automatisation écrit partager un chemin de commit, donc annuler restaure pas à pas — vous n'obtiendrez pas de changement de courbe que le projet n'a pas enregistré.
+Une voie d'automatisation se lie à un paramètre spécifique sur une piste donnée, et la cible est fixée dès la création de la voie — il n'y a pas de sélecteur de cible dans la voie : la première voie d'un paramètre apparaît quand son premier sommet est validé (par exemple en appelant \texttt{yeban\_edit\_automation} avec la cible) ; glisser un fader pendant la lecture (enregistrement Touch) ne crée pas de voie. Les paramètres d'appareil (par exemple\ sur un effet d'insertion) peuvent également être des cibles d'automatisation ; insérer l'appareil, puis créer une voie pour son paramètre de la même façon. La cible d'une voie existante ne peut pas être changée dans l'interface — pour automatiser un autre paramètre, créez une voie pour ce paramètre. Les changements de paramètres et l'écriture d'automatisation partagent un chemin de validation, donc annuler restaure pas à pas — vous n'obtiendrez pas de changement de courbe que le projet n'a pas enregistré.
 
 Portée des paramètres d'appareil : il s'agit uniquement des appareils intégrés (channel strip, EQ, compresseur, reverb, etc.) ; les paramètres des plug-ins externes VST3/CLAP n'ont pas d'adresse d'automatisation dans le modèle et ne peuvent jamais être des cibles. Seul le gain de l'étage bas de l'EQ dispose d'un geste d'enregistrement ; une fois qu'une piste existe pour un paramètre d'appareil, les gestes de piste dans l'interface peuvent modifier ses points — seul le premier point d'un paramètre d'appareil autre que l'EQ doit être écrit via MCP.
 L'exportation non plus n'est pas inconditionnelle : elle ne s'applique que si la cible a un point de chute à l'export ; les envois sidechain ou inexistants et les noms de paramètres inconnus n'ont pas de point de chute et ne s'appliquent pas non plus à l'export.
@@ -147,7 +144,7 @@ par les clés d'instrument du JSON de projet ou une préconfiguration. Il n'y a 
 \label{tab:ch06-help}
 \begin{tabular}{ll}
 \hline
-Section & Help topic \\
+Section & Sujet d'aide \\
 \hline
 Afficher les voies & \texttt{automation-show-lanes} \\
 Dessiner et modifier la courbe & \texttt{automation-edit-curve} \\
@@ -158,10 +155,10 @@ La vraie limite de LFO & \texttt{modulation-lfo-boundary} \\
 \end{tabular}
 \end{table}
 
-\paragraph{Ce que vous pourrez faire} Afficher et modifier les courbes d'automatisation, expliquer Off/Write/Touch/Latch, et savoir que le LFO est connecté au synthétiseur et se règle via les clés d'instrument du JSON de projet ou une préconfiguration (\texttt{lfo\_depth} et associés).
+\paragraph{Ce que vous pourrez faire} Afficher et modifier les courbes d'automatisation, expliquer les états Arrêt/Touche de l'interface et les modes Write/Latch propres au modèle, et savoir que le LFO est connecté au synthétiseur et se règle via les clés d'instrument du JSON de projet ou une préconfiguration (\texttt{lfo\_depth} et associés).
 
 \begin{exercise}
-Étendre une voie d'automatisation sur une piste, sélectionner le paramètre volume, avec une voie déjà créée, un mode d'écriture autre que Off et la lecture en cours, utiliser le mode Touch pour pousser le volume puis relâcher, et confirmer qu'un seul point est écrit au relâchement (pas un segment); revenir à Off, glisser un sommet manuellement et comparer par oreille; enfin charger une préconfiguration ou des clés d'instrument du JSON de projet avec \texttt{lfo\_depth} supérieur à 0 et \texttt{lfo\_target=Pitch}, et confirmer le vibrato (il n'y a pas de bouton LFO dédié dans l'interface et le panneau d'appareil n'atteint pas les clés \texttt{lfo\_*}).
+Étendre une voie d'automatisation sur une piste, sélectionner le paramètre volume, avec une voie déjà créée, un mode d'écriture autre que Arrêt et la lecture en cours, utiliser le mode Touche pour pousser le volume puis relâcher, et confirmer qu'un seul point est écrit au relâchement (pas un segment); revenir à Arrêt, glisser un sommet manuellement et comparer par oreille; enfin charger une préconfiguration ou des clés d'instrument du JSON de projet avec \texttt{lfo\_depth} supérieur à 0 et \texttt{lfo\_target=Pitch}, et confirmer le vibrato (il n'y a pas de bouton LFO dédié dans l'interface et le panneau d'appareil n'atteint pas les clés \texttt{lfo\_*}).
 \end{exercise}
 
 \section*{Lectures complémentaires}
