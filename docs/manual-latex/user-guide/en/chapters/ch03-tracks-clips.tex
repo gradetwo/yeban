@@ -353,12 +353,14 @@ receipt path applies. The criterion is that the row indices of the member tracks
 
 The plug-in entry lives in the mixer's device rack: the ``Plug-in'' button on the local
 action row, or ``+ Plugin \& ARA…'' on an empty device chain. The ``Plug-in \& ARA''
-panel puts VST3 on the left and ARA on the right:
+panel puts the plug-ins (VST3 and CLAP) on the left and ARA on the right:
 
 \begin{enumerate}
   \item \textbf{Scan}: enter one or more directories in Extra scan directories
         (separate them with semicolons) and click Scan. The app also reads the
-        standard VST3 locations; a broken module does not abort the whole scan but
+        standard VST3 and CLAP locations (CLAP plug-ins load only through this
+        panel); the scan count adds both kinds together. A broken module does not
+        abort the whole scan but
         stays in the list as a red Failed row with its reason.
   \item \textbf{Load}: select a Usable row and click Load to current track. Loading
         performs a validation load; the original error appears in the red error row
@@ -374,6 +376,24 @@ panel puts VST3 on the left and ARA on the right:
 In this version the VST3 scan and load entry exists only in the GUI ``Plug-in \& ARA''
 panel; the CLI has no corresponding plugin switch. At most 64 ARA sessions are kept
 at once; unbind one before adding more.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\hline
+Platform & VST3 & CLAP \\
+\hline
+Windows & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash VST3} & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash CLAP} \\
+macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newline /Library/Audio/Plug-Ins/VST3} & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/CLAP\newline /Library/Audio/Plug-Ins/CLAP} \\
+Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
+\hline
+\end{tabular}
+\caption{Plug-in search paths: standard directories and environment variables}
+\label{tab:ch03-plugin-paths}
+\end{table}
+
+Two environment variables, \texttt{YEBAN\_VST3\_PATHS} and \texttt{YEBAN\_CLAP\_PATHS}, list extra plug-in roots. In the plug-in path check they come before the standard directories above, so a plug-in or scan directory outside the standard locations is accepted only after its root is added there. The separator differs between the two places: Extra scan directories always splits on semicolons, while the two environment variables use the platform PATH separator---semicolons on Windows, colons on macOS and Linux.
+
 
 The status line above the list shows the counts in the current language; it reads ``Scanned N classes: X usable, Y failed, Z skipped (controller/compat classes), W disabled''.
 The skipped and disabled parts are omitted by default; once any plugin is disabled,

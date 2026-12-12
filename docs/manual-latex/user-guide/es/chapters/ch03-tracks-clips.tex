@@ -351,13 +351,14 @@ fila se fija en 0 (solo se aplica el recorte horizontal) y se muestra el mismo c
 
 La entrada de plugins es el rack de dispositivos del mixer: el botón «Plug-in» de
 la fila de acciones local, o «+ Plug-in y ARA…» en una cadena de dispositivos
-vacía. El diálogo «Plug-in y ARA» muestra VST3 a la izquierda y ARA a la derecha.
+vacía. El diálogo «Plug-in y ARA» muestra los plugins (VST3 y CLAP) a la izquierda y ARA a la derecha.
 
 \begin{enumerate}
   \item \textbf{Escanear}: escriba uno o varios directorios en «Directorios de
         escaneo adicionales» (separados por punto y coma) y pulse «Escanear». La
-        app también lee las ubicaciones VST3 estándar; un módulo roto no aborta
-        todo el escaneo, sino que queda como fila roja «Error: <motivo>» con su motivo.
+        app también lee las ubicaciones VST3 y CLAP estándar (el CLAP solo se
+        carga desde este panel); el recuento abarca ambos tipos. Un módulo roto no
+        aborta todo el escaneo, sino que queda como fila roja «Error: <motivo>» con su motivo.
   \item \textbf{Cargar}: seleccione una fila «Disponible» y pulse «Cargar en la
         pista actual». La carga hace una carga de validación; el error original
         aparece en la fila roja y no se sustituye por otro plugin predeterminado.
@@ -376,6 +377,24 @@ vacía. El diálogo «Plug-in y ARA» muestra VST3 a la izquierda y ARA a la der
 En esta versión la entrada de escaneo y carga VST3 existe solo en la GUI; la CLI
 no tiene interruptor. Se conservan como máximo 64 sesiones ARA a la vez; desvincule
 una antes de añadir otra.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\hline
+Plataforma & VST3 & CLAP \\
+\hline
+Windows & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash VST3} & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash CLAP} \\
+macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newline /Library/Audio/Plug-Ins/VST3} & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/CLAP\newline /Library/Audio/Plug-Ins/CLAP} \\
+Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
+\hline
+\end{tabular}
+\caption{Rutas de búsqueda de plugins: directorios estándar y variables de entorno}
+\label{tab:ch03-plugin-paths}
+\end{table}
+
+Dos variables de entorno, \texttt{YEBAN\_VST3\_PATHS} y \texttt{YEBAN\_CLAP\_PATHS}, añaden raíces de plugins. En la comprobación de rutas van antes que los directorios estándar de arriba, así que un plugin o directorio de escaneo fuera de los lugares estándar solo se acepta cuando su raíz se añade ahí. La separación difiere: el campo «Directorios de escaneo adicionales» siempre separa por punto y coma, mientras que las dos variables usan el separador de PATH de la plataforma — punto y coma en Windows, dos puntos en macOS y Linux.
+
 
 La línea de estado sobre la lista resume cada escaneo en cifras (disponibles,
 fallidas, omitidas por controladores/compatibilidad y desactivadas). Las partes de

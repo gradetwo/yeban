@@ -363,13 +363,15 @@ erscheint. Das Kriterium dafür ist, dass sich die Zeilenindizes der Mitgliedssp
 
 Der Plugin-Eingang ist das Geräterack im Mixer: die Schaltfläche „Plug-in“ in der
 lokalen Aktionszeile oder „+ Plug-in \& ARA…“ an einer leeren Gerätekette. Der
-Dialog „Plug-in \& ARA“ zeigt links VST3 und rechts ARA.
+Dialog „Plug-in \& ARA“ zeigt links die Plug-ins (VST3 und CLAP) und rechts ARA.
 
 \begin{enumerate}
   \item \textbf{Scannen}: in „Zusätzliche Scan-Verzeichnisse“ ein oder mehrere
         Verzeichnisse eintragen (durch Semikolons getrennt) und „Scannen“ drücken.
-        Die App liest auch die Standard-VST3-Orte; ein defektes Modul bricht den
-        ganzen Scan nicht ab, sondern bleibt als rote Zeile „Fehlgeschlagen“ mit
+        Die App liest auch die Standard-VST3- und Standard-CLAP-Orte (CLAP wird
+        nur über dieses Panel geladen); die Scan-Zählung umfasst beide Arten. Ein
+        defektes Modul bricht den ganzen Scan nicht ab, sondern bleibt als rote
+        Zeile „Fehlgeschlagen“ mit
         Grund in der Liste.
   \item \textbf{Laden}: eine Zeile „Verfügbar“ auswählen und „Auf aktuelle Spur
         laden“ drücken. Das Laden macht ein Validierungsladen; der Originalfehler
@@ -391,6 +393,24 @@ Dialog „Plug-in \& ARA“ zeigt links VST3 und rechts ARA.
 In dieser Version gibt es den VST3-Scan- und Ladeeingang nur in der GUI; die CLI
 hat keinen Schalter. Höchstens 64 ARA-Sitzungen bleiben gleichzeitig; vorher eine
 lösen.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\hline
+Plattform & VST3 & CLAP \\
+\hline
+Windows & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash VST3} & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash CLAP} \\
+macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newline /Library/Audio/Plug-Ins/VST3} & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/CLAP\newline /Library/Audio/Plug-Ins/CLAP} \\
+Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
+\hline
+\end{tabular}
+\caption{Plugin-Suchpfade: Standardverzeichnisse und Umgebungsvariablen}
+\label{tab:ch03-plugin-paths}
+\end{table}
+
+Zwei Umgebungsvariablen, \texttt{YEBAN\_VST3\_PATHS} und \texttt{YEBAN\_CLAP\_PATHS}, listen zusätzliche Plugin-Wurzeln. Bei der Pfadprüfung stehen sie vor den Standardverzeichnissen oben: ein Plugin oder Scan-Verzeichnis außerhalb der Standardorte wird erst akzeptiert, wenn seine Wurzel dort eingetragen ist. Die Trennung unterscheidet sich: das Feld „Zusätzliche Scan-Verzeichnisse“ trennt immer an Semikolons, die beiden Umgebungsvariablen am PATH-Trennzeichen der Plattform — Semikolon unter Windows, Doppelpunkt unter macOS und Linux.
+
 
 Die Statuszeile über der Liste zeigt die Zähler in der aktuellen Sprache; sie lautet „N Klassen gescannt: X nutzbar, Y fehlgeschlagen, Z übersprungen, W deaktiviert“. Übersprungen- und Deaktiviert-Angabe entfallen standardmäßig; sobald ein Plugin
 deaktiviert ist, erscheinen beide zusammen (die Übersprungen-Zahl kann 0 sein); zusätzliche Scan-Verzeichnisse, die es nicht gibt, werden

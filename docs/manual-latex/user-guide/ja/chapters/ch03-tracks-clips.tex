@@ -315,12 +315,14 @@ Session はミキサーのスナップショットを保存も呼び出しもし
 
 プラグインの入口はミキサーのデバイスラックです。ローカル操作行の「プラグイン」
 ボタン、または空のデバイスチェーンの「+ プラグインと ARA…」を使います。
-「プラグインと ARA」ダイアログは左が VST3、右が ARA です。
+「プラグインと ARA」ダイアログは左がプラグイン（VST3 と CLAP）、右が ARA です。
 
 \begin{enumerate}
   \item \textbf{スキャン}: 「追加スキャンディレクトリ」に 1 つ以上のディレクトリ
         を入れ（複数はセミコロン区切り）、「スキャン」を押します。アプリは
-        標準の VST3 位置も読みます。壊れたモジュールはスキャン全体を中断せず、
+        標準の VST3 位置と標準の CLAP 位置も読みます（CLAP はこのパネルからのみ
+        読み込みます）。スキャンの件数は両方を合わせて数えます。壊れたモジュールは
+        スキャン全体を中断せず、
         理由付きの赤い「失敗」行として一覧に残ります。
   \item \textbf{読み込み}: 「利用可能」行を選び、「現在のトラックに読み込む」を
         押します。読み込みは検証読み込みを行い、元のエラーは赤いエラー行に
@@ -340,6 +342,24 @@ Session はミキサーのスナップショットを保存も呼び出しもし
 この版では VST3 のスキャンと読み込み入口は GUI の「プラグインと ARA」パネル
 だけにあり、CLI に対応するスイッチはありません。ARA セッションは同時に最大
 64 件です。増やす前に 1 件を解除してください。
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\hline
+プラットフォーム & VST3 & CLAP \\
+\hline
+Windows & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash VST3} & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash CLAP} \\
+macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newline /Library/Audio/Plug-Ins/VST3} & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/CLAP\newline /Library/Audio/Plug-Ins/CLAP} \\
+Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
+\hline
+\end{tabular}
+\caption{プラグインの検索パス：標準ディレクトリと環境変数}
+\label{tab:ch03-plugin-paths}
+\end{table}
+
+2 つの環境変数 \texttt{YEBAN\_VST3\_PATHS} と \texttt{YEBAN\_CLAP\_PATHS} でプラグインのルートを追加できます。読み込みのパス検査では上の標準ディレクトリより前に並ぶため、標準の場所の外にあるプラグインやスキャンディレクトリは、そのルートをここに足して初めて受け付けられます。区切り方は 2 か所で異なります。「追加スキャンディレクトリ」は常にセミコロン区切り、2 つの環境変数はプラットフォームの PATH 区切り（Windows はセミコロン、macOS と Linux はコロン）です。
+
 
 一覧の上の状態行は現在の言語で件数を表示します。「N クラスをスキャン：X 使用可能、Y 失敗、Z スキップ、W 無効化」。
 スキップと無効の部分は既定では省かれます。無効のプラグインが 1 つでも

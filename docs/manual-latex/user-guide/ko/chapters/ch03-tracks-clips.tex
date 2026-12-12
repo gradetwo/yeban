@@ -341,11 +341,13 @@ Session은 믹서 스냅샷을 저장하거나 불러오지 않습니다. 프로
 
 플러그인 입구는 믹서의 장치 랙입니다. 로컬 작업 줄의 "플러그인" 버튼 또는 빈
 장치 체인의 "+ 플러그인과 ARA…"를 씁니다. "플러그인과 ARA" 대화상자는 왼쪽이
-VST3, 오른쪽이 ARA입니다.
+플러그인(VST3과 CLAP), 오른쪽이 ARA입니다.
 
 \begin{enumerate}
   \item \textbf{스캔}: "추가 스캔 디렉터리"에 하나 이상의 디렉터리를 넣고(여러
-        개는 세미콜론으로 구분) "스캔"을 누릅니다. 앱은 표준 VST3 위치도 읽습니다.
+        개는 세미콜론으로 구분) "스캔"을 누릅니다. 앱은 표준 VST3 위치와 표준 CLAP
+        위치도 읽습니다(CLAP은 이 패널에서만 불러옵니다). 스캔 개수는 두 종류를
+        합쳐 셉니다.
         망가진 모듈은 전체 스캔을 중단하지 않고 이유가 붙은 빨간 "실패" 줄로
         목록에 남습니다.
   \item \textbf{불러오기}: "사용 가능" 줄을 고르고 "현재 트랙에 불러오기"를
@@ -361,6 +363,24 @@ VST3, 오른쪽이 ARA입니다.
 이 버전에서 VST3 스캔과 불러오기 입구는 GUI의 "플러그인과 ARA" 패널에만 있고,
 CLI에는 해당 스위치가 없습니다. ARA 세션은 동시에 최대 64개이며, 늘리기 전에
 하나를 풀어야 합니다.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\hline
+플랫폼 & VST3 & CLAP \\
+\hline
+Windows & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash VST3} & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash CLAP} \\
+macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newline /Library/Audio/Plug-Ins/VST3} & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/CLAP\newline /Library/Audio/Plug-Ins/CLAP} \\
+Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
+\hline
+\end{tabular}
+\caption{플러그인 검색 경로: 표준 디렉터리와 환경 변수}
+\label{tab:ch03-plugin-paths}
+\end{table}
+
+환경 변수 \texttt{YEBAN\_VST3\_PATHS}와 \texttt{YEBAN\_CLAP\_PATHS}로 플러그인 루트를 추가할 수 있습니다. 불러오기 경로 검사에서 이 디렉터리들은 위 표준 디렉터리보다 앞에 놓이므로, 표준 위치 밖의 플러그인이나 스캔 디렉터리는 그 루트를 여기에 넣어야 받아들여집니다. 구분 방식은 두 곳이 다릅니다. "추가 스캔 디렉터리"는 항상 세미콜론으로 나누고, 두 환경 변수는 플랫폼의 PATH 구분자(Windows는 세미콜론, macOS와 Linux는 콜론)를 씁니다.
+
 
 목록 위의 상태 줄은 현재 언어로 개수를 보여준다. 「N개 클래스 스캔: X개 사용 가능, Y개 실패, Z개 건너뜀, W개 비활성화」. 건너뜀과 비활성 부분은 기본으로 생략되며, 비활성 플러그인이 하나라도 있으면
 둘이 함께 나온다(건너뜀 수는 0일 수 있다). 존재하지 않는 추가 스캔 디렉터리는 하나씩 이름으로

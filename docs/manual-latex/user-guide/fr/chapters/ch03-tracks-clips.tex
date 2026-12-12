@@ -340,16 +340,34 @@ ramené à 0 (seul le recadrage horizontal s'applique) et le même accusé s'aff
 
 \subsection{VST3 / CLAP et ARA : analyse, chargement et liaison}
 
-L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage : le bouton « Plug-in » de la ligne d'action locale, ou « + Plug-in et ARA… » sur une chaîne d'appareils vide. Une fois le panneau « Plug-in et ARA » ouvert, VST3 est à gauche et ARA à droite :
+L'entrée des plugins se trouve dans le rack d'appareils de la console de mixage : le bouton « Plug-in » de la ligne d'action locale, ou « + Plug-in et ARA… » sur une chaîne d'appareils vide. Une fois le panneau « Plug-in et ARA » ouvert, les plugins (VST3 et CLAP) sont à gauche et ARA à droite :
 
 \begin{enumerate}
-  \item \textbf{Analyser} : dans « Répertoires d'analyse supplémentaires », saisissez un ou plusieurs répertoires (plusieurs, séparés par des points-virgules), puis cliquez sur « Analyser ». L'application lit aussi les emplacements VST3 standard de la machine ; un module défectueux n'interrompt pas toute l'analyse : il reste dans la liste sur une ligne « Échec » en rouge, avec la raison de l'échec.
+  \item \textbf{Analyser} : dans « Répertoires d'analyse supplémentaires », saisissez un ou plusieurs répertoires (plusieurs, séparés par des points-virgules), puis cliquez sur « Analyser ». L'application lit aussi les emplacements VST3 et CLAP standard de la machine (le CLAP ne se charge que depuis ce panneau) ; le décompte couvre les deux familles. Un module défectueux n'interrompt pas toute l'analyse : il reste dans la liste sur une ligne « Échec » en rouge, avec la raison de l'échec.
   \item \textbf{Chargement} : sélectionnez une ligne « Disponible », puis cliquez sur « Charger sur la piste courante ». Le chargement effectue un chargement de validation ; en cas d'échec, le message d'erreur d'origine s'affiche sur une ligne d'erreur rouge, sans qu'un autre plugin par défaut soit substitué.
   \item \textbf{Limites de la lecture en temps réel} : le panneau indique explicitement « Les effets CLAP s'exécutent pendant la lecture en direct (le premier par piste) ; VST3 est seulement enregistré et ne s'exécute pas en direct ; l'export hors ligne et la prévisualisation exécutent la chaîne de plugins chargés (un instrument + tous les effets par piste) » (\texttt{crates/yeban-app/src/plugin\_panel.rs}). Ne comprenez pas « chargement réussi » comme si le jeu en temps réel passait déjà par ce plugin. « Chargé » ne signifie pas la même chose pour les deux formats : le CLAP chargé sonne déjà en direct ; le VST3 chargé ne s'exécute que lors de l'export hors ligne et de la prévisualisation complète.
   \item \textbf{ARA} : dans la colonne de droite, saisissez le chemin du plugin et le chemin du WAV d'entrée, le tempo (BPM), le nombre de boucles, cochez « Muet » si besoin, puis cliquez sur « Lier » ; une session sélectionnée peut être « Interrogée » pour connaître l'état de l'analyse, les régions et le nombre de notes en tête/queue ; après avoir saisi le chemin de sortie et la taille de bloc, « Rendre » produit un WAV, la progression et le résultat étant affichés dans le panneau.
 \end{enumerate}
 
 Dans cette version, l'entrée d'analyse et de chargement VST3 n'existe que dans le panneau « Plug-in et ARA » de l'interface graphique ; la ligne de commande n'a pas de commutateur de plugin correspondant. Les sessions ARA sont conservées au maximum 64 à la fois ; au-delà, il faut d'abord en délier une.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\hline
+Plateforme & VST3 & CLAP \\
+\hline
+Windows & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash VST3} & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash CLAP} \\
+macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newline /Library/Audio/Plug-Ins/VST3} & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/CLAP\newline /Library/Audio/Plug-Ins/CLAP} \\
+Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
+\hline
+\end{tabular}
+\caption{Chemins de recherche des plugins : répertoires standard et variables d'environnement}
+\label{tab:ch03-plugin-paths}
+\end{table}
+
+Deux variables d'environnement, \texttt{YEBAN\_VST3\_PATHS} et \texttt{YEBAN\_CLAP\_PATHS}, ajoutent des racines de plugins. Dans la vérification des chemins elles passent avant les répertoires standard ci-dessus : un plugin ou un répertoire d'analyse hors des emplacements standard n'est accepté qu'une fois sa racine ajoutée là. La séparation diffère : le champ « Répertoires d'analyse supplémentaires » sépare toujours par points-virgules, tandis que les deux variables suivent le séparateur de PATH de la plateforme — point-virgule sous Windows, deux-points sous macOS et Linux.
+
 
 La ligne d'état au-dessus de la liste affiche les comptes dans la langue actuelle ; elle affiche
 « N classes scannées : X utilisables, Y en échec, Z ignorées, W désactivées ». Les mentions ignorées et désactivées sont omises par défaut ; dès qu'un plugin

@@ -303,11 +303,12 @@ Session 不保存、也不调用混音台快照；工程只保存场景名、速
 \subsection{VST3 / CLAP 与 ARA：扫描、装载、绑定}
 
 插件入口在混音控制台的设备机架：本地操作行的「插件」按钮，或空设备链上的
-「+ 插件与 ARA…」。打开「插件与 ARA」面板后，左侧是 VST3，右侧是 ARA：
+「+ 插件与 ARA…」。打开「插件与 ARA」面板后，左侧是插件（VST3 与 CLAP），右侧是 ARA：
 
 \begin{enumerate}
   \item \textbf{扫描}：在「额外扫描目录」填入一个或多个目录（多个用分号分隔），
-        点「扫描」。应用同时读取本机标准 VST3 位置；坏模块不会中断整次扫描，
+        点「扫描」。应用同时读取本机标准 VST3 与标准 CLAP 位置（CLAP 只在本面板
+        装载）；扫描计数把两类一起算。坏模块不会中断整次扫描，
         而是以红色「失败」行留在列表里，并给出失败原因。
   \item \textbf{装载}：选中一条「可用」行，点「装载到当前轨」。装载会做验证
         加载，失败原文显示在红色错误行，不会拿别的默认插件顶替。
@@ -320,6 +321,24 @@ Session 不保存、也不调用混音台快照；工程只保存场景名、速
 
 本版 VST3 的扫描与装载入口只在 GUI 的「插件与 ARA」面板，命令行没有对应的
 插件开关。ARA 会话最多同时保留 64 条，超过要先解绑。
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\hline
+平台 & VST3 & CLAP \\
+\hline
+Windows & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash VST3} & {\ttfamily\footnotesize \%COMMONPROGRAMFILES\%\textbackslash CLAP} \\
+macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newline /Library/Audio/Plug-Ins/VST3} & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/CLAP\newline /Library/Audio/Plug-Ins/CLAP} \\
+Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
+\hline
+\end{tabular}
+\caption{插件搜索路径：标准目录与环境变量}
+\label{tab:ch03-plugin-paths}
+\end{table}
+
+两个环境变量 \texttt{YEBAN\_VST3\_PATHS} 与 \texttt{YEBAN\_CLAP\_PATHS} 用来追加插件根目录：它们在装载准入校验里排在标准目录之前，所以放在标准位置之外的插件或扫描目录，要把其根目录加进这两个变量才会被接受。切分方式两处不同：「额外扫描目录」栏恒按分号切分；两个环境变量按平台的 PATH 分隔符切——Windows 分号，macOS 与 Linux 冒号。
+
 
 列表上方的状态行把一次扫描折成四段计数：「扫描 N 个类：X 可用，Y 失败，Z 跳过
 （控制器／兼容类），W 已禁用」。跳过与已禁用两段默认省略；只要出现被禁用插件，两段就一起写出（跳过数可能为
