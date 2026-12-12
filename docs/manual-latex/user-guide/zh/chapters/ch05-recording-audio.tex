@@ -126,10 +126,12 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 
 MCP 侧的预备拍是另一套口径：\texttt{setTransportConfig} 的 \texttt{countInBars} 是整数 \texttt{0..=255}（\texttt{op\_schema.rs}），能设到 2 小节以上，远宽于上面 \textbf{0 → 1 → 2 → 0} 的三档。界面显示不出 3 以上的档位，两个域因此对不上：经 MCP 设成 3 或更大之后，在界面上再点一次预备档位，预备拍不会变成 4，而是直接回到 0（\texttt{next\_count\_in\_bars} 对 2 以上一律返回 0，\texttt{host/exports\_library.rs}）。另外 \texttt{setTransportConfig} 是整体替换：\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} 三个字段全部必填，音量不在其中，传音量会被当作不支持的键直接报 \texttt{unknownTransportConfigField}，调用时音量一律写回缺省 100（\texttt{notes.rs}）——只想改预备拍长度，也会把当前音量丢掉。
 
+段落的写入形态只有两个：\texttt{setSection} 与 \texttt{removeSection}。\texttt{setSection} 的载荷带 \texttt{create=true} 时新建段落，身份与已有段落冲突会被拒绝；不带 \texttt{create} 时按 \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color} 逐键合并，只改给出的键，\texttt{color} 给 \texttt{null} 即清空色标——改名与移动边界都走这条 patch 路径。\texttt{removeSection} 按 \texttt{sectionId} 或 \texttt{sectionName} 二选一删除段落，两者并存会被拒绝。段落区间只校验结束 tick 大于起始 tick：起止可落在任意 tick，不要求对齐小节，段落之间可以重叠、也可以留空隙；重叠处按段落身份顺序叠画，后画的盖住先画的。
+
 \subsection{段落带怎么读}
 
 编曲区顶部、标尺上方有一条段落带（高 18 像素）：它只画曲式段落，不画音频。工程里
-登记了段落时，每段按自己的小节范围占据一段色块，色标取自工程里该段落的颜色，
+登记了段落时，每段按自己的 tick 范围占据一段色块，色标取自工程里该段落的颜色，
 名字以 11 像素字排在自己的块里；名字放不下就省略号截断，不会溢出到相邻段落。
 段落带跟着编曲区一起横向滚动，和标尺、网格用同一条滚动位置。
 

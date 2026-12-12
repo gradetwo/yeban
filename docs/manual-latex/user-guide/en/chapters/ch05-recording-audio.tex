@@ -152,7 +152,7 @@ The MCP side uses a different domain. \texttt{setTransportConfig} takes \texttt{
 
 Above the arrangement and just above the ruler sits the section band (18 pixels high):
 it draws only structural sections, never audio. For each section registered in the
-project, one coloured block spans that section's bar range, tinted with the colour the
+project, one coloured block spans that section's tick range, tinted with the colour the
 project stores for it, with the name set in 11-pixel type inside the block; a name that
 does not fit is elided with an ellipsis instead of spilling into the next section. The
 band scrolls horizontally with the arrangement, sharing the scroll position of the ruler
@@ -162,6 +162,8 @@ When the project holds no section at all, the band's height is 0 and the arrange
 layout is exactly the same as without it. The band is only a marker: it changes nothing
 about playback, recording or snapping, and a recording still lands according to the
 punch interval and the selected track (see the previous subsection).
+
+Sections have exactly two write forms: \texttt{setSection} and \texttt{removeSection}. With \texttt{create=true} in its payload, \texttt{setSection} creates a new section, and an identity that collides with an existing section is rejected; without \texttt{create} it merges per key over \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color}, changing only the keys given, and \texttt{color} set to \texttt{null} clears the colour tag --- renaming and moving boundaries both go through this patch path. \texttt{removeSection} deletes a section addressed by \texttt{sectionId} or by \texttt{sectionName}, exactly one of the two; giving both is rejected. A section range is validated only for end tick greater than start tick: the bounds may sit on any tick, need not align to bars, and sections may overlap or leave gaps; where they overlap they are drawn stacked in section-identity order, later ones covering earlier ones.
 
 \subsection{Hardware MIDI input}
 

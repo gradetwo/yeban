@@ -213,7 +213,7 @@ Die Zuordnungsverwaltung von MIDI Learn (einen CC an Lautstärke oder Panorama d
 
 Über dem Arrangement und direkt über dem Lineal verläuft die Abschnittsleiste (18 Pixel
 hoch): Sie zeichnet nur Formabschnitte, niemals Audio. Für jeden im Projekt eingetragenen
-Abschnitt deckt ein farbiger Block seinen Taktbereich ab, eingefärbt mit der im Projekt
+Abschnitt deckt ein farbiger Block seinen Tick-Bereich ab, eingefärbt mit der im Projekt
 gespeicherten Farbe, und der Name steht in 11-Pixel-Schrift im Block; ein zu langer Name
 wird mit Auslassungspunkten gekürzt, statt in den Nachbarabschnitt zu laufen. Die Leiste
 scrollt horizontal mit dem Arrangement und teilt sich die Scrollposition mit Lineal und
@@ -223,6 +223,8 @@ Enthält das Projekt keinen einzigen Abschnitt, ist die Höhe der Leiste 0 und d
 des Arrangements ist genau dasselbe wie ohne sie. Die Leiste ist nur eine Markierung: Sie
 ändert nichts an Wiedergabe, Aufnahme oder Einrasten, und eine Aufnahme landet weiterhin
 nach Punch-Intervall und ausgewählter Spur (siehe vorigen Unterabschnitt).
+
+Abschnitte haben genau zwei Schreibformen: \texttt{setSection} und \texttt{removeSection}. Mit \texttt{create=true} in der Nutzlast legt \texttt{setSection} einen neuen Abschnitt an, und eine Identität, die mit einem vorhandenen Abschnitt kollidiert, wird abgelehnt; ohne \texttt{create} führt es schlüsselweise über \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color} zusammen und ändert nur die angegebenen Schlüssel, wobei \texttt{color} mit \texttt{null} die Farbmarkierung löscht --- Umbenennen und Grenzverschieben laufen beide über diesen Patch-Weg. \texttt{removeSection} löscht einen Abschnitt, adressiert über \texttt{sectionId} oder über \texttt{sectionName}, genau eines von beiden; beide zusammen werden abgelehnt. Ein Abschnittsbereich wird nur darauf geprüft, dass der End-Tick größer als der Start-Tick ist: Die Grenzen dürfen auf beliebigen Ticks liegen, müssen nicht an Takten ausgerichtet sein, und Abschnitte dürfen sich überlappen oder Lücken lassen; wo sie sich überlappen, werden sie in der Reihenfolge ihrer Identität übereinander gezeichnet, spätere über früheren.
 
 \subsection{Importieren und platzieren}
 

@@ -214,7 +214,7 @@ La gestión de asignaciones de MIDI Learn (vincular un CC al volumen o al panora
 
 Sobre el arreglo y justo encima de la regla corre la banda de secciones (18 píxeles de
 alto): solo dibuja secciones de forma, nunca audio. Por cada sección registrada en el
-proyecto, un bloque coloreado cubre su rango de compases, teñido con el color que el
+proyecto, un bloque coloreado cubre su rango de ticks, teñido con el color que el
 proyecto guarda para ella, y el nombre se compone a 11 píxeles dentro del bloque; un
 nombre que no cabe se recorta con puntos suspensivos en lugar de invadir la sección
 vecina. La banda se desplaza horizontalmente con el arreglo, compartiendo la posición de
@@ -224,6 +224,8 @@ Cuando el proyecto no tiene ninguna sección, la altura de la banda es 0 y la di
 del arreglo es exactamente la misma que sin ella. La banda es solo una marca: no cambia
 nada en reproducción, grabación ni ajuste, y una toma sigue cayendo según el intervalo de
 punch y la pista seleccionada (véase la subsección anterior).
+
+Las secciones tienen exactamente dos formas de escritura: \texttt{setSection} y \texttt{removeSection}. Con \texttt{create=true} en su carga, \texttt{setSection} crea una sección nueva, y una identidad que colisiona con una sección existente se rechaza; sin \texttt{create} fusiona clave a clave sobre \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color}, cambiando solo las claves dadas, y \texttt{color} con \texttt{null} borra la marca de color --- renombrar y mover los límites van por esta vía de parche. \texttt{removeSection} elimina una sección direccionada por \texttt{sectionId} o por \texttt{sectionName}, exactamente uno de los dos; dar ambos se rechaza. Un rango de sección solo se valida para que el tick final sea mayor que el inicial: los límites pueden caer en cualquier tick, no necesitan alinearse a compases, y las secciones pueden solaparse o dejar huecos; donde se solapan se dibujan apiladas en orden de identidad de sección, las posteriores sobre las anteriores.
 
 \subsection{Importar y colocar}
 

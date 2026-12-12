@@ -142,7 +142,7 @@ Le côté MCP utilise un autre domaine. \texttt{setTransportConfig} prend \textt
 
 Au-dessus de l'arrangement, juste au-dessus de la règle, court la bande de sections
 (18 pixels de haut) : elle ne dessine que les sections de forme, jamais l'audio. Pour
-chaque section enregistrée dans le projet, un bloc coloré couvre sa plage de mesures,
+chaque section enregistrée dans le projet, un bloc coloré couvre sa plage de ticks,
 teinté de la couleur que le projet stocke pour elle, avec le nom composé en 11 pixels
 dans le bloc ; un nom trop long est élidé par des points de suspension au lieu de
 déborder sur la section voisine. La bande défile horizontalement avec l'arrangement, en
@@ -152,6 +152,8 @@ Quand le projet ne contient aucune section, la hauteur de la bande est de 0 et l
 en page de l'arrangement est exactement la même qu'en son absence. La bande n'est qu'un
 repère : elle ne change rien à la lecture, à l'enregistrement ni à l'aimantation, et une
 prise atterrit toujours selon l'intervalle de punch et la piste cible — les pistes audio armées d'abord, puis la piste audio sélectionnée (voir la sous-section précédente).
+
+Les sections n'ont que deux formes d'écriture : \texttt{setSection} et \texttt{removeSection}. Avec \texttt{create=true} dans sa charge, \texttt{setSection} crée une nouvelle section, et une identité en collision avec une section existante est rejetée ; sans \texttt{create}, elle fusionne clé par clé sur \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color}, ne changeant que les clés données, et \texttt{color} à \texttt{null} efface l'étiquette de couleur --- renommer et déplacer les bornes passent par cette voie de patch. \texttt{removeSection} supprime une section adressée par \texttt{sectionId} ou par \texttt{sectionName}, exactement l'un des deux ; donner les deux est rejeté. Une plage de section n'est validée que pour un tick de fin supérieur au tick de début : les bornes peuvent tomber sur n'importe quel tick, sans alignement sur les mesures, et les sections peuvent se chevaucher ou laisser des vides ; là où elles se chevauchent, elles sont dessinées empilées dans l'ordre d'identité des sections, les dernières recouvrant les premières.
 
 \subsection{Entrée MIDI matérielle}
 
