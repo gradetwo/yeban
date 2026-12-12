@@ -6402,6 +6402,8 @@ pub(super) struct PluginPanelState {
     /// T-FIX-352：在飞绑定的回传通道与取消闸。
     pub(super) bind_rx: Option<std::sync::mpsc::Receiver<AraBindMessage>>,
     pub(super) bind_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// T-FIX-2016392：最近一次扫描汇总；切语言时重算状态行（否则状态行仍显示旧语言）。
+    pub(super) last_scan: Option<crate::plugin_panel::ScanReport>,
 }
 
 thread_local! {
@@ -6526,6 +6528,8 @@ pub(super) fn plugin_set_rows(
 ) {
     let status = report.status_text();
     let zero_hint = report.scope.zero_result_hint();
+    // T-FIX-2016392：存最近一次扫描汇总，供切语言时重算状态行。
+    state.last_scan = Some(report.clone());
     let mut rows = report.rows;
     crate::plugin_panel::prioritize_failed_rows(&mut rows);
     let first_usable = rows.iter().position(|row| row.usable && !row.disabled);
@@ -6547,6 +6551,11 @@ pub(super) fn plugin_set_rows(
     }
 }
 
+/// 扫描进行中的状态行（T-FIX-2016392：裁决 3424 G1 本地化；译文未经母语复核）。
+fn plugin_scan_running_text(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "扫描中…（后台读取本机插件目录）"; "Scanning… (reading local plugin directories in the background)"; "Analyse… (lecture des répertoires de plug-ins locaux en arrière-plan)"; "Escaneando… (leyendo los directorios de plug-ins locales en segundo plano)"; "Escaneando… (lendo os diretórios de plug-ins locais em segundo plano)"; "スキャン中…（バックグラウンドでローカルのプラグインディレクトリを読み取り中）"; "스캔 중… (백그라운드에서 로컬 플러그인 디렉터리를 읽는 중)"; "Сканирование… (чтение локальных каталогов плагинов в фоновом режиме)"; "Scannen… (lokale Plug-in-Verzeichnisse werden im Hintergrund gelesen)")
+}
+
 /// 语言切换后重画插件列表并重写常驻说明；没有装配插件面板 ⇒ 不假装已刷新。
 pub(super) fn refresh_plugin_panel_language(ui: &MainWindow) {
     // 面板没开就不重建行模型（T-FIX-2016014 切换耗时：此前每次切
@@ -6559,6 +6568,19 @@ pub(super) fn refresh_plugin_panel_language(ui: &MainWindow) {
     let rows = state.borrow().rows.clone();
     ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(&rows, lang))));
     ui.set_plugin_notice(crate::plugin_panel::plugin_registration_note_in(lang).into());
+    // T-FIX-2016392：状态行也随语言重算，否则切语言后仍显示旧语言。
+    // 扫描进行中时显示本地化后的进行中串；否则用存下的最近一次汇总重算。
+    if state.borrow().scan_rx.is_some() {
+        ui.set_plugin_scan_status(plugin_scan_running_text(lang).into());
+    } else if let Some(report) = state.borrow().last_scan.clone() {
+        let mut status = report.status_text_in(lang);
+        if rows.is_empty()
+            && let Some(hint) = report.scope.zero_result_hint()
+        {
+            status = format!("{status}。{hint}");
+        }
+        ui.set_plugin_scan_status(status.into());
+    }
 }
 
 /// 语言切换后重画缺声救援面板；面板没开或没有活引用 ⇒ 保持原样。
@@ -6608,6 +6630,8 @@ pub fn seed_plugin_panel_rows(
         let mut state_borrow = state.borrow_mut();
         state_borrow.rows = rows;
         state_borrow.selected = selected;
+        // T-FIX-2016392：直接种行时无对应扫描汇总，清掉旧汇总，免得切语言时按旧汇总重算状态行。
+        state_borrow.last_scan = None;
     }
     let rows_for_ui = state.borrow().rows.clone();
     ui.set_plugin_rows(ModelRc::new(VecModel::from(plugin_ui_rows(
@@ -6676,13 +6700,16 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
         move || {
             let ui = try_upgrade_ui!(weak);
             if state.borrow().scan_rx.is_some() {
-                ui.set_plugin_scan_status("扫描尚未结束…".into());
+                ui.set_plugin_scan_status(
+                    crate::l9!(current_language() => "扫描尚未结束…"; "Scan not finished yet…"; "Analyse pas encore terminée…"; "El escaneo aún no ha terminado…"; "A verificação ainda não terminou…"; "スキャンはまだ終わっていません…"; "스캔이 아직 끝나지 않았습니다…"; "Сканирование ещё не завершено…"; "Scan noch nicht beendet…")
+                        .into(),
+                );
                 return;
             }
             let paths = ui.get_plugin_scan_paths().to_string();
             let (tx, rx) = std::sync::mpsc::channel();
             state.borrow_mut().scan_rx = Some(rx);
-            ui.set_plugin_scan_status("扫描中…（后台读取本机插件目录）".into());
+            ui.set_plugin_scan_status(plugin_scan_running_text(current_language()).into());
             ui.set_plugin_error("".into());
             let worker_weak = weak.clone();
             std::thread::spawn(move || {
@@ -6824,7 +6851,14 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
                 return;
             };
             if !row.usable {
-                ui.set_plugin_error(format!("插件不可用，拒绝装载: {}", row.state()).into());
+                ui.set_plugin_error(
+                    format!(
+                        "{}: {}",
+                        crate::l9!(current_language() => "插件不可用，拒绝装载"; "Plugin unavailable, load refused"; "Plug-in indisponible, chargement refusé"; "Plug-in no disponible, carga rechazada"; "Plug-in indisponível, carregamento recusado"; "プラグインは利用できません。ロードを拒否しました"; "플러그인을 사용할 수 없어 로드를 거부했습니다"; "Плагин недоступен, загрузка отклонена"; "Plug-in nicht verfügbar, Laden abgelehnt"),
+                        row.state()
+                    )
+                    .into(),
+                );
                 return;
             }
             let Some(track_info) = port.with_project(|project| {

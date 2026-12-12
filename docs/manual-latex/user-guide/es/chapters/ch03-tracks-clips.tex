@@ -371,8 +371,8 @@ no tiene interruptor. Se conservan como máximo 64 sesiones ARA a la vez; desvin
 una antes de añadir otra.
 
 La línea de estado sobre la lista resume cada escaneo en cifras (disponibles,
-fallidas, omitidas por controladores/compatibilidad y desactivadas; el formato de esa
-línea de resumen sigue sin traducirse al español y se muestra como cadena en chino). Las partes de omitidas y desactivadas se omiten por defecto; en cuanto haya
+fallidas, omitidas por controladores/compatibilidad y desactivadas). Las partes de
+omitidas y desactivadas se omiten por defecto; en cuanto haya
 un plugin desactivado, ambas aparecen juntas (el número de omitidas puede ser 0); los directorios de escaneo adicionales que no existen se nombran
 uno por uno.
 
@@ -383,12 +383,10 @@ lanza de inmediato un nuevo escaneo para que vuelva a contar.
 
 \textbf{Escanear de nuevo}: no hay un botón «Volver a escanear» aparte — pulsar
 «Escanear» otra vez tras cambiar los directorios es el nuevo escaneo. Si aún hay
-un escaneo en curso, el segundo clic se rechaza con «扫描尚未结束…» (cadena en
-chino aún sin traducir al español); la petición no se encola ni se descarta en silencio.
+un escaneo en curso, el segundo clic se rechaza con «El escaneo aún no ha terminado…»; la petición no se encola ni se descarta en silencio.
 
 \textbf{Cómo se ve un plugin inservible}: cargar una fila fallida o
-«Desactivado» se rechaza; la línea de error muestra «插件不可用，拒绝装载: …»
-(cadena en chino aún sin traducir al español) y no se sustituye por otro plugin. Al abrir un proyecto no hay
+«Desactivado» se rechaza; la línea de error muestra «Plug-in no disponible, carga rechazada: …» y no se sustituye por otro plugin. Al abrir un proyecto no hay
 aviso de plugins ausentes: solo se descubre al cargar de verdad en esa pista.
 
 Tres reglas más gobiernan el alojamiento de plugins en los renders sin conexión. Los efectos

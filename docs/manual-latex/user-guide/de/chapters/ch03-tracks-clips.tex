@@ -384,8 +384,7 @@ In dieser Version gibt es den VST3-Scan- und Ladeeingang nur in der GUI; die CLI
 hat keinen Schalter. Höchstens 64 ARA-Sitzungen bleiben gleichzeitig; vorher eine
 lösen.
 
-Die Statuszeile über der Liste ist ein fest verdrahteter chinesischer UI-Text und
-nicht ins Deutsche übersetzt; sie lautet „扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用“. Übersprungen- und Deaktiviert-Angabe entfallen standardmäßig; sobald ein Plugin
+Die Statuszeile über der Liste zeigt die Zähler in der aktuellen Sprache; sie lautet „N Klassen gescannt: X nutzbar, Y fehlgeschlagen, Z übersprungen, W deaktiviert“. Übersprungen- und Deaktiviert-Angabe entfallen standardmäßig; sobald ein Plugin
 deaktiviert ist, erscheinen beide zusammen (die Übersprungen-Zahl kann 0 sein); zusätzliche Scan-Verzeichnisse, die es nicht gibt, werden
 einzeln beim Namen genannt.
 
@@ -397,12 +396,11 @@ die Zählung eingeht.
 
 \textbf{Erneut scannen}: es gibt keine eigene Schaltfläche „Neu scannen“ — nach
 geänderten Verzeichnissen noch einmal „Scannen“ zu drücken ist der erneute Scan.
-Läuft noch ein Scan, wird der zweite Klick abgelehnt mit „扫描尚未结束…“ (chinesischer
-UI-Text, ohne deutsche Übersetzung); die Anfrage wird weder eingereiht noch stillschweigend verworfen.
+Läuft noch ein Scan, wird der zweite Klick abgelehnt mit „Scan noch nicht beendet…“; die Anfrage wird weder eingereiht noch stillschweigend verworfen.
 
 \textbf{Wie ein unbrauchbares Plugin aussieht}: das Laden einer Zeile
 „Fehlgeschlagen“ oder „Deaktiviert“ wird abgelehnt; die rote Zeile schreibt
-„插件不可用，拒绝装载: …“ (fest verdrahteter chinesischer UI-Text, nicht ins Deutsche übersetzt), und kein anderes Plugin springt
+„Plug-in nicht verfügbar, Laden abgelehnt: …“, und kein anderes Plugin springt
 ein. Beim Öffnen eines Projekts gibt es keinen Hinweis auf fehlende Plugins —
 das fällt erst auf, wenn Sie auf dieser Spur tatsächlich laden.
 

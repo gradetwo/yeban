@@ -370,7 +370,7 @@ Nesta versão a entrada de verificação e carregamento VST3 existe só na GUI; 
 tem chave correspondente. No máximo 64 sessões ARA ficam abertas ao mesmo tempo;
 desvincule uma antes de adicionar outra.
 
-A linha de estado acima da lista é uma string de interface chinesa codificada no código, não traduzida para português: «扫描 N 个类：X 可用，Y 失败，Z 跳过（控制器／兼容类），W 已禁用». As partes de ignoradas e desativadas são omitidas por padrão; assim que houver
+A linha de estado acima da lista mostra as contagens no idioma atual: «N classes escaneadas: X utilizáveis, Y com falha, Z ignoradas, W desativadas». As partes de ignoradas e desativadas são omitidas por padrão; assim que houver
 um plugin desativado, as duas aparecem juntas (o número de ignoradas pode ser 0); diretórios de verificação extras inexistentes são nomeados um a um.
 
 \textbf{Desativar e reativar}: toda linha «disponível» tem um interruptor
@@ -380,10 +380,10 @@ dispara na hora uma nova verificação para que ela volte a contar.
 
 \textbf{Escaneie de novo}: não há um botão separado de nova verificação — clicar de
 novo em «Escaneie» depois de mudar os diretórios é a nova verificação. Se uma verificação
-ainda estiver em curso, o segundo clique é recusado com «扫描尚未结束…» (string de interface chinesa codificada no código); o pedido não entra na fila nem é descartado em silêncio.
+ainda estiver em curso, o segundo clique é recusado com «A verificação ainda não terminou…»; o pedido não entra na fila nem é descartado em silêncio.
 
 \textbf{Como é um plugin inutilizável}: carregar uma linha «com falha» ou
-«desativada» é recusado; a linha vermelha diz «插件不可用，拒绝装载: …» (string de interface chinesa codificada no código) e nenhum outro plugin é posto no lugar. Ao abrir um projeto não há aviso de
+«desativada» é recusado; a linha vermelha diz «Plug-in indisponível, carregamento recusado: …» e nenhum outro plugin é posto no lugar. Ao abrir um projeto não há aviso de
 plugin ausente: isso só aparece quando você realmente carrega naquela pista.
 
 Mais três regras regem a hospedagem de plugins nos renders offline. Os efeitos não são

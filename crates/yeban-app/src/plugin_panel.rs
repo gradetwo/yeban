@@ -281,30 +281,47 @@ impl ScanReport {
     /// 面板扫描状态行：总数、可用、失败与跳过口径一句话说清；
     #[must_use]
     pub fn status_text(&self) -> String {
+        self.status_text_in(crate::host::current_language())
+    }
+
+    /// 在 `lang` 下的面板扫描状态行（T-FIX-2016392：裁决 3424 G1 本地化）。
+    /// 九语译文以手册 ch07:55 括号内译文为准；ja/ko 缺失目录后缀为本单新写译文。
+    #[must_use]
+    pub fn status_text_in(&self, lang: Language) -> String {
+        let total = self.rows.len();
         let base = if self.disabled > 0 {
-            format!(
-                "扫描 {} 个类：{} 可用，{} 失败，{} 跳过（控制器／兼容类），{} 已禁用",
-                self.rows.len(),
-                self.usable,
-                self.failed,
-                self.skipped,
-                self.disabled
-            )
+            crate::l9!(lang;
+                format!("扫描 {total} 个类：{usable} 可用，{failed} 失败，{skipped} 跳过（控制器／兼容类），{disabled} 已禁用", usable = self.usable, failed = self.failed, skipped = self.skipped, disabled = self.disabled);
+                format!("Scanned {total} classes: {usable} usable, {failed} failed, {skipped} skipped (controller/compat classes), {disabled} disabled", usable = self.usable, failed = self.failed, skipped = self.skipped, disabled = self.disabled);
+                format!("{total} classes scannées : {usable} utilisables, {failed} en échec, {skipped} ignorées, {disabled} désactivées", usable = self.usable, failed = self.failed, skipped = self.skipped, disabled = self.disabled);
+                format!("{total} clases escaneadas: {usable} utilizables, {failed} fallidas, {skipped} omitidas, {disabled} desactivadas", usable = self.usable, failed = self.failed, skipped = self.skipped, disabled = self.disabled);
+                format!("{total} classes escaneadas: {usable} utilizáveis, {failed} com falha, {skipped} ignoradas, {disabled} desativadas", usable = self.usable, failed = self.failed, skipped = self.skipped, disabled = self.disabled);
+                format!("{total} クラスをスキャン：{usable} 使用可能、{failed} 失敗、{skipped} スキップ、{disabled} 無効化", usable = self.usable, failed = self.failed, skipped = self.skipped, disabled = self.disabled);
+                format!("{total}개 클래스 스캔: {usable}개 사용 가능, {failed}개 실패, {skipped}개 건너뜀, {disabled}개 비활성화", usable = self.usable, failed = self.failed, skipped = self.skipped, disabled = self.disabled);
+                format!("Отсканировано классов: {total}, доступно: {usable}, сбой: {failed}, пропущено: {skipped}, отключено: {disabled}", usable = self.usable, failed = self.failed, skipped = self.skipped, disabled = self.disabled);
+                format!("{total} Klassen gescannt: {usable} nutzbar, {failed} fehlgeschlagen, {skipped} übersprungen, {disabled} deaktiviert", usable = self.usable, failed = self.failed, skipped = self.skipped, disabled = self.disabled))
         } else if self.skipped == 0 {
-            format!(
-                "扫描 {} 个类：{} 可用，{} 失败",
-                self.rows.len(),
-                self.usable,
-                self.failed
-            )
+            crate::l9!(lang;
+                format!("扫描 {total} 个类：{usable} 可用，{failed} 失败", usable = self.usable, failed = self.failed);
+                format!("Scanned {total} classes: {usable} usable, {failed} failed", usable = self.usable, failed = self.failed);
+                format!("{total} classes scannées : {usable} utilisables, {failed} en échec", usable = self.usable, failed = self.failed);
+                format!("{total} clases escaneadas: {usable} utilizables, {failed} fallidas", usable = self.usable, failed = self.failed);
+                format!("{total} classes escaneadas: {usable} utilizáveis, {failed} com falha", usable = self.usable, failed = self.failed);
+                format!("{total} クラスをスキャン：{usable} 使用可能、{failed} 失敗", usable = self.usable, failed = self.failed);
+                format!("{total}개 클래스 스캔: {usable}개 사용 가능, {failed}개 실패", usable = self.usable, failed = self.failed);
+                format!("Отсканировано классов: {total}, доступно: {usable}, сбой: {failed}", usable = self.usable, failed = self.failed);
+                format!("{total} Klassen gescannt: {usable} nutzbar, {failed} fehlgeschlagen", usable = self.usable, failed = self.failed))
         } else {
-            format!(
-                "扫描 {} 个类：{} 可用，{} 失败，{} 跳过（控制器／兼容类）",
-                self.rows.len(),
-                self.usable,
-                self.failed,
-                self.skipped
-            )
+            crate::l9!(lang;
+                format!("扫描 {total} 个类：{usable} 可用，{failed} 失败，{skipped} 跳过（控制器／兼容类）", usable = self.usable, failed = self.failed, skipped = self.skipped);
+                format!("Scanned {total} classes: {usable} usable, {failed} failed, {skipped} skipped (controller/compat classes)", usable = self.usable, failed = self.failed, skipped = self.skipped);
+                format!("{total} classes scannées : {usable} utilisables, {failed} en échec, {skipped} ignorées", usable = self.usable, failed = self.failed, skipped = self.skipped);
+                format!("{total} clases escaneadas: {usable} utilizables, {failed} fallidas, {skipped} omitidas", usable = self.usable, failed = self.failed, skipped = self.skipped);
+                format!("{total} classes escaneadas: {usable} utilizáveis, {failed} com falha, {skipped} ignoradas", usable = self.usable, failed = self.failed, skipped = self.skipped);
+                format!("{total} クラスをスキャン：{usable} 使用可能、{failed} 失敗、{skipped} スキップ", usable = self.usable, failed = self.failed, skipped = self.skipped);
+                format!("{total}개 클래스 스캔: {usable}개 사용 가능, {failed}개 실패, {skipped}개 건너뜀", usable = self.usable, failed = self.failed, skipped = self.skipped);
+                format!("Отсканировано классов: {total}, доступно: {usable}, сбой: {failed}, пропущено: {skipped}", usable = self.usable, failed = self.failed, skipped = self.skipped);
+                format!("{total} Klassen gescannt: {usable} nutzbar, {failed} fehlgeschlagen, {skipped} übersprungen", usable = self.usable, failed = self.failed, skipped = self.skipped))
         };
         if self.missing_roots.is_empty() {
             base
@@ -315,10 +332,17 @@ impl ScanReport {
                 .map(|path| path.display().to_string())
                 .collect::<Vec<_>>()
                 .join("、");
-            format!(
-                "{base}。{} 个额外扫描目录不存在，已跳过：{paths}",
-                self.missing_roots.len()
-            )
+            let missing = self.missing_roots.len();
+            crate::l9!(lang;
+                format!("{base}。{missing} 个额外扫描目录不存在，已跳过：{paths}");
+                format!("{base}. {missing} extra scan directories do not exist, skipped: {paths}");
+                format!("{base}. {missing} répertoires de scan supplémentaires n'existent pas, ignorés : {paths}");
+                format!("{base}. {missing} directorios extra de escaneo no existen, omitidos: {paths}");
+                format!("{base}. {missing} diretórios extras de escaneamento não existem, ignorados: {paths}");
+                format!("{base}。追加スキャンディレクトリ{missing}件が存在しないためスキップしました：{paths}");
+                format!("{base}. 추가 스캔 디렉터리 {missing}개가 존재하지 않아 건너뛰었습니다: {paths}");
+                format!("{base}. {missing} дополнительных каталогов сканирования не существует, пропущено: {paths}");
+                format!("{base}. {missing} zusätzliche Scan-Verzeichnisse existieren nicht, übersprungen: {paths}"))
         }
     }
 }
@@ -1278,4 +1302,188 @@ fn decode_wav_to_pcm(path: &Path, active_bytes: u64) -> Result<AraDecoded, Strin
 
 fn tuid_hex(id: &yeban_plugin_host::types::Tuid) -> String {
     id.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(test)]
+mod scan_status_text_tests {
+    use super::*;
+    use crate::cli::Language;
+
+    fn row(usable: bool, skipped: bool, disabled: bool) -> PluginRow {
+        PluginRow {
+            path: String::new(),
+            vendor: String::new(),
+            class_name: String::new(),
+            class_id: String::new(),
+            kind: String::new(),
+            usable,
+            skipped,
+            error: None,
+            ara: false,
+            disabled,
+        }
+    }
+
+    fn report(
+        rows: Vec<PluginRow>,
+        usable: usize,
+        failed: usize,
+        skipped: usize,
+        disabled: usize,
+    ) -> ScanReport {
+        ScanReport {
+            rows,
+            usable,
+            failed,
+            skipped,
+            disabled,
+            scope: ScanScope::default(),
+            missing_roots: Vec::new(),
+        }
+    }
+
+    fn report_with_missing_roots(mut r: ScanReport, roots: &[&str]) -> ScanReport {
+        r.missing_roots = roots.iter().map(std::path::PathBuf::from).collect();
+        r
+    }
+
+    const LANGS: [Language; 9] = [
+        Language::ZhCn,
+        Language::EnUs,
+        Language::FrFr,
+        Language::EsEs,
+        Language::PtBr,
+        Language::JaJp,
+        Language::KoKr,
+        Language::RuRu,
+        Language::DeDe,
+    ];
+
+    /// T-FIX-2016392：三分支全量形式（disabled>0），九语与手册 ch07:55 括号内译文一致。
+    #[test]
+    fn status_text_full_form_nine_languages() {
+        let r = report(
+            vec![
+                row(true, false, false),
+                row(true, false, false),
+                row(true, false, false),
+                row(false, false, false),
+                row(false, true, false),
+                row(false, false, true),
+            ],
+            3,
+            1,
+            1,
+            1,
+        );
+        let expected = [
+            "扫描 6 个类：3 可用，1 失败，1 跳过（控制器／兼容类），1 已禁用",
+            "Scanned 6 classes: 3 usable, 1 failed, 1 skipped (controller/compat classes), 1 disabled",
+            "6 classes scannées : 3 utilisables, 1 en échec, 1 ignorées, 1 désactivées",
+            "6 clases escaneadas: 3 utilizables, 1 fallidas, 1 omitidas, 1 desactivadas",
+            "6 classes escaneadas: 3 utilizáveis, 1 com falha, 1 ignoradas, 1 desativadas",
+            "6 クラスをスキャン：3 使用可能、1 失敗、1 スキップ、1 無効化",
+            "6개 클래스 스캔: 3개 사용 가능, 1개 실패, 1개 건너뜀, 1개 비활성화",
+            "Отсканировано классов: 6, доступно: 3, сбой: 1, пропущено: 1, отключено: 1",
+            "6 Klassen gescannt: 3 nutzbar, 1 fehlgeschlagen, 1 übersprungen, 1 deaktiviert",
+        ];
+        for (lang, want) in LANGS.iter().zip(expected.iter()) {
+            assert_eq!(r.status_text_in(*lang), *want, "lang {lang:?}");
+        }
+    }
+
+    /// T-FIX-2016392：短形式（skipped==0 且 disabled==0），九语。
+    #[test]
+    fn status_text_short_form_nine_languages() {
+        let r = report(
+            vec![
+                row(true, false, false),
+                row(true, false, false),
+                row(true, false, false),
+                row(false, false, false),
+            ],
+            3,
+            1,
+            0,
+            0,
+        );
+        let expected = [
+            "扫描 4 个类：3 可用，1 失败",
+            "Scanned 4 classes: 3 usable, 1 failed",
+            "4 classes scannées : 3 utilisables, 1 en échec",
+            "4 clases escaneadas: 3 utilizables, 1 fallidas",
+            "4 classes escaneadas: 3 utilizáveis, 1 com falha",
+            "4 クラスをスキャン：3 使用可能、1 失敗",
+            "4개 클래스 스캔: 3개 사용 가능, 1개 실패",
+            "Отсканировано классов: 4, доступно: 3, сбой: 1",
+            "4 Klassen gescannt: 3 nutzbar, 1 fehlgeschlagen",
+        ];
+        for (lang, want) in LANGS.iter().zip(expected.iter()) {
+            assert_eq!(r.status_text_in(*lang), *want, "lang {lang:?}");
+        }
+    }
+
+    /// T-FIX-2016392：无禁用形式（disabled==0 且 skipped>0），九语。
+    #[test]
+    fn status_text_no_disabled_form_nine_languages() {
+        let r = report(
+            vec![
+                row(true, false, false),
+                row(true, false, false),
+                row(true, false, false),
+                row(false, false, false),
+                row(false, true, false),
+            ],
+            3,
+            1,
+            1,
+            0,
+        );
+        let expected = [
+            "扫描 5 个类：3 可用，1 失败，1 跳过（控制器／兼容类）",
+            "Scanned 5 classes: 3 usable, 1 failed, 1 skipped (controller/compat classes)",
+            "5 classes scannées : 3 utilisables, 1 en échec, 1 ignorées",
+            "5 clases escaneadas: 3 utilizables, 1 fallidas, 1 omitidas",
+            "5 classes escaneadas: 3 utilizáveis, 1 com falha, 1 ignoradas",
+            "5 クラスをスキャン：3 使用可能、1 失敗、1 スキップ",
+            "5개 클래스 스캔: 3개 사용 가능, 1개 실패, 1개 건너뜀",
+            "Отсканировано классов: 5, доступно: 3, сбой: 1, пропущено: 1",
+            "5 Klassen gescannt: 3 nutzbar, 1 fehlgeschlagen, 1 übersprungen",
+        ];
+        for (lang, want) in LANGS.iter().zip(expected.iter()) {
+            assert_eq!(r.status_text_in(*lang), *want, "lang {lang:?}");
+        }
+    }
+
+    /// T-FIX-2016392：缺失目录后缀（短形式 + 2 个缺失根），九语。
+    #[test]
+    fn status_text_missing_roots_suffix_nine_languages() {
+        let base = report(
+            vec![
+                row(true, false, false),
+                row(true, false, false),
+                row(true, false, false),
+                row(false, false, false),
+            ],
+            3,
+            1,
+            0,
+            0,
+        );
+        let r = report_with_missing_roots(base, &["/a", "/b"]);
+        let expected = [
+            "扫描 4 个类：3 可用，1 失败。2 个额外扫描目录不存在，已跳过：/a、/b",
+            "Scanned 4 classes: 3 usable, 1 failed. 2 extra scan directories do not exist, skipped: /a、/b",
+            "4 classes scannées : 3 utilisables, 1 en échec. 2 répertoires de scan supplémentaires n'existent pas, ignorés : /a、/b",
+            "4 clases escaneadas: 3 utilizables, 1 fallidas. 2 directorios extra de escaneo no existen, omitidos: /a、/b",
+            "4 classes escaneadas: 3 utilizáveis, 1 com falha. 2 diretórios extras de escaneamento não existem, ignorados: /a、/b",
+            "4 クラスをスキャン：3 使用可能、1 失敗。追加スキャンディレクトリ2件が存在しないためスキップしました：/a、/b",
+            "4개 클래스 스캔: 3개 사용 가능, 1개 실패. 추가 스캔 디렉터리 2개가 존재하지 않아 건너뛰었습니다: /a、/b",
+            "Отсканировано классов: 4, доступно: 3, сбой: 1. 2 дополнительных каталогов сканирования не существует, пропущено: /a、/b",
+            "4 Klassen gescannt: 3 nutzbar, 1 fehlgeschlagen. 2 zusätzliche Scan-Verzeichnisse existieren nicht, übersprungen: /a、/b",
+        ];
+        for (lang, want) in LANGS.iter().zip(expected.iter()) {
+            assert_eq!(r.status_text_in(*lang), *want, "lang {lang:?}");
+        }
+    }
 }
