@@ -53,6 +53,8 @@ Le bord gauche de l'en-tête porte aussi une barre de couleur de 3,5 px (5 px lo
 \screenshot{ch03-track-header}{Gros plan d'un en-tête de piste indiquant la barre de couleur au bord gauche, le bouton Menu de piste, le nom, mute/solo et le volume}
 
 
+La piste d'accords a deux accès pour un même interrupteur : l'option d'affichage « Afficher / masquer la piste d'accords » du menu de piste et le bouton à deux états dans la rangée d'arrangement (« Développer les accords » une fois réduite, « Réduire les accords » une fois développée). Elle démarre réduite ; la visibilité n'est pas conservée et elle se rouvre réduite (voir le chapitre 4).
+
 \subsection{Hauteur de piste}
 
 La hauteur de ligne de chaque piste peut être réglée individuellement : on définit d'abord une hauteur de base pour une piste (une surcharge par piste), puis on applique un pourcentage global, et enfin on borne le résultat entre 44 et 320 pixels. La formule est \texttt{clamp(base × pourcentage / 100, 44, 320)} : la surcharge vient en premier, le pourcentage multiplie ensuite, et la borne est appliquée en dernier — les trois étapes ont lieu exactement une fois, dans cette seule formule.

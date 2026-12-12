@@ -305,6 +305,46 @@ MCP でクリップ全体のノートを一括操作できます（各 1 回の�
 
 登記補遺（現状と不在）：OpenTune 補正の入口は、オーディオクリップ選択時の「編集 $\rightarrow$ 音程補正 (OTCP)…」または MCP ツール \texttt{yeban\_correct\_pitch}。流れはバックグラウンド非同期ジョブ（同時最大 4）$\rightarrow$ \texttt{yeban\_correct\_pitch\_job} でポーリング $\rightarrow$ 提案交付でアセットを差し替え（旧アセット保持）、\texttt{autoMerge} は既定オフ、\texttt{predictOnly} は予測音符のみ返し、失敗時は何も書き込まない。フォルマント補正は未実装：\texttt{formant\_factor} は 1.0 のみ受け付け、他値は構築時に硬く拒否され、signalsmith にもフォルマント保持オプションはない。制限と拒否面：モノラルのみ（ステレオは \texttt{otcpStereoUnsupported}）、既存の OpenTune 外部バインディングがあると二重補正を拒否（\texttt{otcpDoubleCorrection}）、\texttt{mode} は \texttt{snapNotes} のみ、\texttt{keyRoot} 0--11、\texttt{scale} 8 値、\texttt{tuningHz} (0, 20000] 既定 440、OpenTune バイナリはユーザーが用意する API ブランチビルド必須（\texttt{YEBAN\_OPENTUNE\_BIN} または \textasciitilde{}/.local/bin/OpenTune）で、欠落・能力不足は大きくエラーになる。人声移調 DSP の九パラメータ：\texttt{shift\_cents} セント（既定 0、$\pm$1200 上限）、\texttt{snap\_to\_semitone} 真偽値（既定オフ、100 セント倍数へ吸着）、\texttt{formant\_factor} 無次元（1.0 のみ）、\texttt{lookahead\_samples} サンプル（既定 5、上限 64）、\texttt{chunk\_samples} サンプル（既定 480）、\texttt{estimation\_window\_samples} サンプル（既定 2048、下限 512）、\texttt{min\_autocorr\_peak} 無次元（既定 0.5、(0, 1)）、\texttt{reanchor\_relative\_change} 相対偏差（既定 0.02、(0, 0.5]）、\texttt{transition\_fade\_s} 秒（既定 0.005、非負）。スライス shift の実際：\texttt{chunk\_samples} のスライス単位で処理し chunk ごとにレシートと有声フラグを出す。サンプル調律は $|\mathrm{shift}| \le 0.5$ セントの不感帯では素通し、1200 セント超は拒否、長さ不変。補正音符表は OpenTune が検出した音符で夜半の楽譜ではなく、プローブは過分割し短い断片を含む。ジョブレシートが無ければ空表でなく \texttt{otcpNotesUnavailable} を報告し、v1 は音符を随時計算しない。
 
+\subsection{コードの書き込み、メロディキーと ChordKind 全表}
+
+MCP のノート編集 \texttt{addChord} は一度に1つのコードを書きます。\texttt{notes} の全音が同じ開始 tick を共有し、開始がそろわない場合は大きく拒否されます（\texttt{chordStartTickMismatch}、\texttt{data.opIndex} がグループを指名）。音ごとの \texttt{add} に展開され、取り消しの意味は同じで、未知のキーも拒否されます。クリップ作成時（\texttt{create:true}）も \texttt{addChord} は使えますが、空のバッチは拒否されます。
+
+\texttt{yeban\_propose\_section} のメロディ声部は \texttt{includeMelody} で有効になり、さらに4つのキーを取ります。\texttt{melodyLower}（音高ウィンドウの下端、MIDI 音高 0--127、既定 48）、\texttt{melodyUpper}（上端、0--127、既定 84。\texttt{melodyLower} はこれを超えてはならず、等しい場合は単一音高）、\texttt{melodyMaxLeap}（隣り合う音の最大跳躍、半音距離 0--127、既定 12。0 は同音反復のみ）、\texttt{melodySeed}（u64 整数。同じパラメータとシードで同じメロディになり、省略時はセクションの同一性から導出されセクションごとに異なります）。4キーとも \texttt{includeMelody:true} が必要で、なければ \texttt{INVALID\_PARAMETER\_RANGE} で拒否され、範囲外の値も同じコードです。変えるのは音高の選択だけで、点を除いたり長さを変えたりはしません。
+
+\texttt{ChordKind} は23種あります。下表は宣言順に、標準サフィックスと音度式を示します（b はフラット、\# はシャープ。長三和音のサフィックスは空です）。
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+種類 & サフィックス & 音度 \\
+\hline
+\texttt{Major} & \texttt{---} & 1 3 5 \\
+\texttt{Minor} & \texttt{m} & 1 b3 5 \\
+\texttt{Diminished} & \texttt{dim} & 1 b3 b5 \\
+\texttt{Augmented} & \texttt{aug} & 1 3 \#5 \\
+\texttt{Sus2} & \texttt{sus2} & 1 2 5 \\
+\texttt{Sus4} & \texttt{sus4} & 1 4 5 \\
+\texttt{Six} & \texttt{6} & 1 3 5 6 \\
+\texttt{Dominant7} & \texttt{7} & 1 3 5 b7 \\
+\texttt{Major7} & \texttt{maj7} & 1 3 5 7 \\
+\texttt{Minor7} & \texttt{m7} & 1 b3 5 b7 \\
+\texttt{HalfDiminished7} & \texttt{m7b5} & 1 b3 b5 b7 \\
+\texttt{Diminished7} & \texttt{dim7} & 1 b3 b5 bb7 \\
+\texttt{MinorMajor7} & \texttt{mMaj7} & 1 b3 5 7 \\
+\texttt{Dominant9} & \texttt{9} & 1 3 5 b7 9 \\
+\texttt{Major9} & \texttt{maj9} & 1 3 5 7 9 \\
+\texttt{Minor9} & \texttt{m9} & 1 b3 5 b7 9 \\
+\texttt{Dominant11} & \texttt{11} & 1 3 5 b7 9 11 \\
+\texttt{Dominant13} & \texttt{13} & 1 3 5 b7 9 13 \\
+\texttt{Dominant7Sus4} & \texttt{7sus4} & 1 4 5 b7 \\
+\texttt{Add9} & \texttt{add9} & 1 3 5 9 \\
+\texttt{SixNine} & \texttt{6/9} & 1 3 5 6 9 \\
+\texttt{Minor11} & \texttt{m11} & 1 b3 5 b7 9 11 \\
+\texttt{Dominant7Sharp9} & \texttt{7\#9} & 1 3 5 b7 \#9 \\
+\hline
+\end{tabular}
+\end{center}
+
 \section{ヘルプトピックの対応}
 
 \begin{table}[htbp]

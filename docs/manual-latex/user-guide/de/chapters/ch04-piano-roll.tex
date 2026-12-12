@@ -366,6 +366,46 @@ Jede Note hat 13 Felder. Tonhöhe, Velocity, Länge und Kanal (sowie die Startpo
 
 Registrierungsnachtrag (Stand und Fehlendes): Der OpenTune-Korrektureinstieg ist „Bearbeiten $\rightarrow$ Tonhöhenkorrektur (OTCP)\ldots{}“ bei ausgewähltem Audioclip oder das MCP-Werkzeug \texttt{yeban\_correct\_pitch}; Ablauf: asynchroner Hintergrundjob (höchstens 4 gleichzeitig) $\rightarrow$ \texttt{yeban\_correct\_pitch\_job} abfragen $\rightarrow$ Vorschlagsauslieferung tauscht das Asset (altes Asset bleibt), \texttt{autoMerge} standardmäßig aus, \texttt{predictOnly} liefert nur vorhergesagte Noten, Fehler schreiben nichts. Formantkorrektur ist nicht implementiert: \texttt{formant\_factor} akzeptiert nur 1.0, andere Werte werden bei der Konstruktion hart abgelehnt; signalsmith hat ebenfalls keine Formanterhaltung. Grenzen und Ablehnungen: nur Mono (Stereo: \texttt{otcpStereoUnsupported}), vorhandene externe OpenTune-Bindung lehnt Doppelkorrektur ab (\texttt{otcpDoubleCorrection}), \texttt{mode} nur \texttt{snapNotes}, \texttt{keyRoot} 0--11, \texttt{scale} acht Werte, \texttt{tuningHz} (0, 20000], Standard 440; die OpenTune-Binärdatei muss ein selbst bereitgestellter API-Branch-Build sein (\texttt{YEBAN\_OPENTUNE\_BIN} oder \textasciitilde{}/.local/bin/OpenTune), Fehlen oder mangelnde Fähigkeit meldet laut Fehler. Die neun DSP-Parameter der Gesangstransposition: \texttt{shift\_cents} in Cent (Standard 0, $\pm$1200 Grenze), \texttt{snap\_to\_semitone} boolesch (Standard aus, rastet auf Vielfache von 100 Cent), \texttt{formant\_factor} dimensionslos (nur 1.0), \texttt{lookahead\_samples} in Samples (Standard 5, max. 64), \texttt{chunk\_samples} in Samples (Standard 480), \texttt{estimation\_window\_samples} in Samples (Standard 2048, min. 512), \texttt{min\_autocorr\_peak} dimensionslos (Standard 0.5, (0, 1)), \texttt{reanchor\_relative\_change} relative Abweichung (Standard 0.02, (0, 0.5]), \texttt{transition\_fade\_s} in Sekunden (Standard 0.005, nicht negativ). Slice-Shift in der Praxis: Verarbeitung in Scheiben von \texttt{chunk\_samples} mit Beleg und Stimmhaft-Flag je Chunk; Sample-Stimmung geht innerhalb der Totzone $|\mathrm{shift}| \le 0.5$ Cent unverändert durch, über 1200 Cent wird abgelehnt, Dauer bleibt. Die korrigierte Notentabelle enthält von OpenTune erkannte Noten, keine Yeban-Partitur; die Sonde übersegmentiert mit kurzen Fragmenten. Ohne Jobbeleg meldet sie \texttt{otcpNotesUnavailable} statt einer leeren Tabelle; v1 berechnet keine Noten auf Abruf.
 
+\subsection{Akkord schreiben, Melodie-Schlüssel und alle ChordKind}
+
+Das MCP-Noten-\texttt{addChord} schreibt einen Akkord auf einmal: Alle Töne in \texttt{notes} teilen denselben Start; ungleiche Starts werden laut abgelehnt (\texttt{chordStartTickMismatch}, \texttt{data.opIndex} nennt die Gruppe). Es wird zu einzelnen \texttt{add} expandiert, mit derselben Rückgängig-Semantik; unbekannte Schlüssel werden ebenfalls abgelehnt. Beim Erstellen eines Clips (\texttt{create:true}) ist \texttt{addChord} erlaubt, eine leere Liste nicht.
+
+Die Melodiestimme von \texttt{yeban\_propose\_section} wird mit \texttt{includeMelody} eingeschaltet und hat vier weitere Schlüssel: \texttt{melodyLower} (unteres Ende des Tonhöhenfensters, MIDI-Tonhöhe 0--127, Standard 48), \texttt{melodyUpper} (oberes Ende, 0--127, Standard 84; \texttt{melodyLower} darf nicht größer sein, Gleichheit bedeutet einen einzigen Ton), \texttt{melodyMaxLeap} (größter Sprung zwischen Nachbartönen, Halbtonabstand 0--127, Standard 12; 0 erlaubt nur Tonwiederholung) und \texttt{melodySeed} (u64-Ganzzahl; gleiche Parameter und gleicher Seed ergeben dieselbe Melodie; ohne Angabe aus der Abschnittsidentität abgeleitet, je Abschnitt verschieden). Alle vier verlangen \texttt{includeMelody:true}, sonst Ablehnung mit \texttt{INVALID\_PARAMETER\_RANGE}; Werte außerhalb des Bereichs ebenso. Sie ändern nur die Tonwahl, filtern keine Punkte und ändern keine Dauern.
+
+Es gibt 23 \texttt{ChordKind}-Arten; die Tabelle listet in Deklarationsreihenfolge das kanonische Suffix und die Stufenformel (b = erniedrigt, \# = erhöht; der Dur-Dreiklang hat ein leeres Suffix):
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+Art & Suffix & Stufen \\
+\hline
+\texttt{Major} & \texttt{---} & 1 3 5 \\
+\texttt{Minor} & \texttt{m} & 1 b3 5 \\
+\texttt{Diminished} & \texttt{dim} & 1 b3 b5 \\
+\texttt{Augmented} & \texttt{aug} & 1 3 \#5 \\
+\texttt{Sus2} & \texttt{sus2} & 1 2 5 \\
+\texttt{Sus4} & \texttt{sus4} & 1 4 5 \\
+\texttt{Six} & \texttt{6} & 1 3 5 6 \\
+\texttt{Dominant7} & \texttt{7} & 1 3 5 b7 \\
+\texttt{Major7} & \texttt{maj7} & 1 3 5 7 \\
+\texttt{Minor7} & \texttt{m7} & 1 b3 5 b7 \\
+\texttt{HalfDiminished7} & \texttt{m7b5} & 1 b3 b5 b7 \\
+\texttt{Diminished7} & \texttt{dim7} & 1 b3 b5 bb7 \\
+\texttt{MinorMajor7} & \texttt{mMaj7} & 1 b3 5 7 \\
+\texttt{Dominant9} & \texttt{9} & 1 3 5 b7 9 \\
+\texttt{Major9} & \texttt{maj9} & 1 3 5 7 9 \\
+\texttt{Minor9} & \texttt{m9} & 1 b3 5 b7 9 \\
+\texttt{Dominant11} & \texttt{11} & 1 3 5 b7 9 11 \\
+\texttt{Dominant13} & \texttt{13} & 1 3 5 b7 9 13 \\
+\texttt{Dominant7Sus4} & \texttt{7sus4} & 1 4 5 b7 \\
+\texttt{Add9} & \texttt{add9} & 1 3 5 9 \\
+\texttt{SixNine} & \texttt{6/9} & 1 3 5 6 9 \\
+\texttt{Minor11} & \texttt{m11} & 1 b3 5 b7 9 11 \\
+\texttt{Dominant7Sharp9} & \texttt{7\#9} & 1 3 5 b7 \#9 \\
+\hline
+\end{tabular}
+\end{center}
+
 \section{Zuordnung der Hilfethemen}
 
 \begin{table}[htbp]

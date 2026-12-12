@@ -59,6 +59,8 @@ The far left edge of the header also carries a 3.5 px color bar (5 px when the t
 \screenshot{ch03-track-header}{Close-up of a track header labelling the left-edge color bar, Track Menu button, name, mute/solo and volume}
 
 
+The chord track has two entries for one switch: the track-menu display option ``Show / Hide Chord Track'' and the in-row two-state button in the arrangement area (``Expand Chords'' when folded, ``Collapse Chords'' when expanded). It starts folded; visibility is not persisted and it reopens folded (see chapter 4).
+
 \subsection{Track height}
 
 Each track's row height can be adjusted individually: first set a base height for a track (a per-track override), then apply a global percentage on top, and finally clamp the result to 44--320 pixels. The formula is \texttt{clamp(base × percent / 100, 44, 320)}: the override comes first, the percent multiplies after it, and the clamp happens last — all three happen exactly once, in this one formula.

@@ -278,6 +278,46 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 登记补遗（现状与缺席）：OpenTune 校正入口为选中音频片段后「编辑 $\rightarrow$ 音高校正 (OTCP)…」或 MCP \texttt{yeban\_correct\_pitch}；流程为后台异步任务（同时最多 4 个）$\rightarrow$ \texttt{yeban\_correct\_pitch\_job} 轮询 $\rightarrow$ 提案交付换资产（旧资产保留），\texttt{autoMerge} 缺省关、\texttt{predictOnly} 只返预测音符，失败不落盘。共振峰修正未实现：\texttt{formant\_factor} 只接受 1.0，其余值构造期硬拒绝，signalsmith 亦无共振峰保持选项。限定与拒绝面：仅单声道（立体声 \texttt{otcpStereoUnsupported}）、已挂 OpenTune 外部绑定拒绝双重校正（\texttt{otcpDoubleCorrection}）、\texttt{mode} 仅 \texttt{snapNotes}、\texttt{keyRoot} 0--11、\texttt{scale} 八值、\texttt{tuningHz} (0, 20000] 缺省 440、OpenTune 二进制须用户自备 API 分支构建（\texttt{YEBAN\_OPENTUNE\_BIN} 或 \textasciitilde{}/.local/bin/OpenTune），缺失或能力不足响亮报错。人声移调 DSP 九参数：\texttt{shift\_cents} 音分（缺省 0，$\pm$1200 上限）、\texttt{snap\_to\_semitone} 布尔（缺省关，吸附 100 音分整数倍）、\texttt{formant\_factor} 无量纲（只 1.0）、\texttt{lookahead\_samples} 采样（缺省 5，上限 64）、\texttt{chunk\_samples} 采样（缺省 480）、\texttt{estimation\_window\_samples} 采样（缺省 2048，下限 512）、\texttt{min\_autocorr\_peak} 无量纲（缺省 0.5，(0, 1)）、\texttt{reanchor\_relative\_change} 相对偏差（缺省 0.02，(0, 0.5]）、\texttt{transition\_fade\_s} 秒（缺省 0.005，非负）。切片 shift 实际口径：移调按 \texttt{chunk\_samples} 切片处理、逐 chunk 出收据与浊音标志；样本音准校正 $|\mathrm{shift}| \le 0.5$ 音分死区直通、$>1200$ 音分拒绝、时长不变。校正音符表是 OpenTune 检测到的音符、不是夜半乐谱，探针会过分割含短碎片；无任务收据时报 \texttt{otcpNotesUnavailable} 不返空表，v1 不现算。
 
+\subsection{和弦写入、旋律键与 ChordKind 全表}
+
+MCP 音符编辑的 \texttt{addChord} 一次写一个和弦：\texttt{notes} 各音共享同一起点，起点不齐响亮拒绝（\texttt{chordStartTickMismatch}，\texttt{data.opIndex} 点名第几组）；它展开成逐音的 \texttt{add}，撤销语义与 \texttt{add} 相同，操作对象上的未知键同样被拒绝。新建片段（\texttt{create:true}）时 \texttt{addChord} 亦在允许之列，空批拒绝。
+
+\texttt{yeban\_propose\_section} 的旋律声部由 \texttt{includeMelody} 开启，另有四键：\texttt{melodyLower}（音高窗口下端，MIDI 音高 0--127，缺省 48）、\texttt{melodyUpper}（上端，0--127，缺省 84；须 \texttt{melodyLower} 不大于 \texttt{melodyUpper}，相等即单音音域）、\texttt{melodyMaxLeap}（相邻两音跳进上界，半音距离 0--127，缺省 12；0 只许同音反复）与 \texttt{melodySeed}（取音种子，u64 整数，同参数同种子得同一旋律；缺省由段落身份派生、每段不同）。四键都要求与 \texttt{includeMelody:true} 同给，否则以 \texttt{INVALID\_PARAMETER\_RANGE} 拒绝；越界同码。四键只改音高选择，不筛点、不改时值。
+
+和弦种类 \texttt{ChordKind} 共 23 种，下表按声明顺序列规范后缀与音级公式（b 为降、\# 为升；大三和弦后缀为空）：
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+种类 & 后缀 & 音级 \\
+\hline
+\texttt{Major} & \texttt{---} & 1 3 5 \\
+\texttt{Minor} & \texttt{m} & 1 b3 5 \\
+\texttt{Diminished} & \texttt{dim} & 1 b3 b5 \\
+\texttt{Augmented} & \texttt{aug} & 1 3 \#5 \\
+\texttt{Sus2} & \texttt{sus2} & 1 2 5 \\
+\texttt{Sus4} & \texttt{sus4} & 1 4 5 \\
+\texttt{Six} & \texttt{6} & 1 3 5 6 \\
+\texttt{Dominant7} & \texttt{7} & 1 3 5 b7 \\
+\texttt{Major7} & \texttt{maj7} & 1 3 5 7 \\
+\texttt{Minor7} & \texttt{m7} & 1 b3 5 b7 \\
+\texttt{HalfDiminished7} & \texttt{m7b5} & 1 b3 b5 b7 \\
+\texttt{Diminished7} & \texttt{dim7} & 1 b3 b5 bb7 \\
+\texttt{MinorMajor7} & \texttt{mMaj7} & 1 b3 5 7 \\
+\texttt{Dominant9} & \texttt{9} & 1 3 5 b7 9 \\
+\texttt{Major9} & \texttt{maj9} & 1 3 5 7 9 \\
+\texttt{Minor9} & \texttt{m9} & 1 b3 5 b7 9 \\
+\texttt{Dominant11} & \texttt{11} & 1 3 5 b7 9 11 \\
+\texttt{Dominant13} & \texttt{13} & 1 3 5 b7 9 13 \\
+\texttt{Dominant7Sus4} & \texttt{7sus4} & 1 4 5 b7 \\
+\texttt{Add9} & \texttt{add9} & 1 3 5 9 \\
+\texttt{SixNine} & \texttt{6/9} & 1 3 5 6 9 \\
+\texttt{Minor11} & \texttt{m11} & 1 b3 5 b7 9 11 \\
+\texttt{Dominant7Sharp9} & \texttt{7\#9} & 1 3 5 b7 \#9 \\
+\hline
+\end{tabular}
+\end{center}
+
 \section{帮助主题映射}
 
 \begin{table}[htbp]

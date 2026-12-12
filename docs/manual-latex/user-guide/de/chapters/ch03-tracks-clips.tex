@@ -58,6 +58,8 @@ Am linken Rand des Headers sitzt außerdem ein 3,5 px breiter Farbbalken (5 px b
 \screenshot{ch03-track-header}{Nahaufnahme eines Spur-Headers mit Beschriftung des Farbbalkens am linken Rand, der Spurmenü-Schaltfläche, des Namens, von Stumm/Solo und der Lautstärke}
 
 
+Die Akkordspur hat zwei Zugänge zu einem Schalter: die Anzeigeoption „Akkordspur ein-/ausblenden“ im Spurmenü und die zweistufige Schaltfläche in der Arrangement-Zeile („Akkorde ausklappen“ im eingeklappten, „Akkorde einklappen“ im ausgeklappten Zustand). Sie startet eingeklappt; die Sichtbarkeit wird nicht gespeichert und öffnet wieder eingeklappt (siehe Kapitel 4).
+
 \subsection{Spurhöhe}
 
 Die Zeilenhöhe jeder Spur lässt sich einzeln einstellen: Zuerst wird eine Basishöhe für eine Spur gesetzt (eine spurbezogene Überschreibung), dann ein globaler Prozentsatz darauf angewendet, und das Ergebnis schließlich auf 44--320 Pixel begrenzt. Die Formel lautet \texttt{clamp(Basis × Prozent / 100, 44, 320)}: Die Überschreibung kommt zuerst, der Prozentsatz multipliziert danach, und die Begrenzung erfolgt zuletzt — alle drei Schritte finden genau einmal in dieser einen Formel statt.

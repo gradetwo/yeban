@@ -310,6 +310,46 @@ Chaque note comporte 13 champs. La hauteur, la vélocité, la durée et le canal
 
 Addenda d'enregistrement (état et absences) : l'entrée de correction OpenTune est « Édition $\rightarrow$ Correction de hauteur (OTCP)\ldots{} » avec un clip audio sélectionné, ou l'outil MCP \texttt{yeban\_correct\_pitch} ; le flux est une tâche asynchrone en arrière-plan (4 au maximum) $\rightarrow$ interroger \texttt{yeban\_correct\_pitch\_job} $\rightarrow$ la livraison de la proposition remplace l'actif (l'ancien est conservé), \texttt{autoMerge} désactivé par défaut, \texttt{predictOnly} ne renvoie que les notes prédites, et un échec n'écrit rien. La correction de formants n'est pas implémentée : \texttt{formant\_factor} n'accepte que 1.0, toute autre valeur est rejetée durement à la construction ; signalsmith n'a pas non plus d'option de préservation des formants. Limites et rejets : mono uniquement (stéréo : \texttt{otcpStereoUnsupported}), une liaison externe OpenTune existante rejette la double correction (\texttt{otcpDoubleCorrection}), \texttt{mode} uniquement \texttt{snapNotes}, \texttt{keyRoot} 0--11, \texttt{scale} huit valeurs, \texttt{tuningHz} (0, 20000], défaut 440 ; le binaire OpenTune doit être une compilation de la branche API fournie par l'utilisateur (\texttt{YEBAN\_OPENTUNE\_BIN} ou \textasciitilde{}/.local/bin/OpenTune), son absence ou une capacité manquante donne une erreur sonore. Les neuf paramètres DSP de transposition vocale : \texttt{shift\_cents} en cents (défaut 0, limite $\pm$1200), \texttt{snap\_to\_semitone} booléen (défaut désactivé, aimante aux multiples de 100 cents), \texttt{formant\_factor} sans dimension (1.0 seulement), \texttt{lookahead\_samples} en échantillons (défaut 5, max. 64), \texttt{chunk\_samples} en échantillons (défaut 480), \texttt{estimation\_window\_samples} en échantillons (défaut 2048, min. 512), \texttt{min\_autocorr\_peak} sans dimension (défaut 0.5, (0, 1)), \texttt{reanchor\_relative\_change} écart relatif (défaut 0.02, (0, 0.5]) et \texttt{transition\_fade\_s} en secondes (défaut 0.005, non négatif). Shift par slices en pratique : traitement par slices de \texttt{chunk\_samples} avec reçu et drapeau voisé par chunk ; l'accord d'échantillon passe inchangé dans la zone morte $|\mathrm{shift}| \le 0.5$ cent, est rejeté au-delà de 1200 cents et conserve la durée. Le tableau de notes corrigées contient les notes détectées par OpenTune, pas une partition Yeban ; la sonde sur-segmente avec de courts fragments. Sans reçu de tâche, il signale \texttt{otcpNotesUnavailable} au lieu d'un tableau vide ; v1 ne calcule pas de notes à la demande.
 
+\subsection{Écrire des accords, clés de mélodie et tous les ChordKind}
+
+Le \texttt{addChord} d'édition de notes MCP écrit un accord à la fois : toutes les notes de \texttt{notes} partagent le même début, et des débuts inégaux sont refusés bruyamment (\texttt{chordStartTickMismatch}, \texttt{data.opIndex} nommant le groupe). Il se déploie en opérations \texttt{add} par note, avec la même sémantique d'annulation ; les clés inconnues sont aussi refusées. Lors de la création d'un clip (\texttt{create:true}), \texttt{addChord} est permis ; un lot vide est refusé.
+
+La voix de mélodie de \texttt{yeban\_propose\_section} s'active par \texttt{includeMelody} et prend quatre clés de plus : \texttt{melodyLower} (bas de la fenêtre de hauteur, hauteur MIDI 0--127, défaut 48), \texttt{melodyUpper} (haut, 0--127, défaut 84 ; \texttt{melodyLower} ne doit pas le dépasser, l'égalité signifie une seule hauteur), \texttt{melodyMaxLeap} (plus grand saut entre notes voisines, distance en demi-tons 0--127, défaut 12 ; 0 ne permet que la répétition) et \texttt{melodySeed} (entier u64 ; mêmes paramètres et même graine donnent la même mélodie ; omis, il est dérivé de l'identité de la section et diffère par section). Les quatre exigent \texttt{includeMelody:true}, sinon refus avec \texttt{INVALID\_PARAMETER\_RANGE} ; les valeurs hors plage reçoivent le même code. Elles ne changent que le choix de hauteur : aucun point filtré, aucune durée modifiée.
+
+Il y a 23 valeurs de \texttt{ChordKind} ; le tableau liste, dans l'ordre de déclaration, le suffixe canonique et la formule de degrés (b est bémol, \# est dièse ; le suffixe de la triade majeure est vide) :
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+Type & Suffixe & Degrés \\
+\hline
+\texttt{Major} & \texttt{---} & 1 3 5 \\
+\texttt{Minor} & \texttt{m} & 1 b3 5 \\
+\texttt{Diminished} & \texttt{dim} & 1 b3 b5 \\
+\texttt{Augmented} & \texttt{aug} & 1 3 \#5 \\
+\texttt{Sus2} & \texttt{sus2} & 1 2 5 \\
+\texttt{Sus4} & \texttt{sus4} & 1 4 5 \\
+\texttt{Six} & \texttt{6} & 1 3 5 6 \\
+\texttt{Dominant7} & \texttt{7} & 1 3 5 b7 \\
+\texttt{Major7} & \texttt{maj7} & 1 3 5 7 \\
+\texttt{Minor7} & \texttt{m7} & 1 b3 5 b7 \\
+\texttt{HalfDiminished7} & \texttt{m7b5} & 1 b3 b5 b7 \\
+\texttt{Diminished7} & \texttt{dim7} & 1 b3 b5 bb7 \\
+\texttt{MinorMajor7} & \texttt{mMaj7} & 1 b3 5 7 \\
+\texttt{Dominant9} & \texttt{9} & 1 3 5 b7 9 \\
+\texttt{Major9} & \texttt{maj9} & 1 3 5 7 9 \\
+\texttt{Minor9} & \texttt{m9} & 1 b3 5 b7 9 \\
+\texttt{Dominant11} & \texttt{11} & 1 3 5 b7 9 11 \\
+\texttt{Dominant13} & \texttt{13} & 1 3 5 b7 9 13 \\
+\texttt{Dominant7Sus4} & \texttt{7sus4} & 1 4 5 b7 \\
+\texttt{Add9} & \texttt{add9} & 1 3 5 9 \\
+\texttt{SixNine} & \texttt{6/9} & 1 3 5 6 9 \\
+\texttt{Minor11} & \texttt{m11} & 1 b3 5 b7 9 11 \\
+\texttt{Dominant7Sharp9} & \texttt{7\#9} & 1 3 5 b7 \#9 \\
+\hline
+\end{tabular}
+\end{center}
+
 \section{Cartographie des sujets d'aide}
 
 \begin{table}[htbp]

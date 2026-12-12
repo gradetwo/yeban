@@ -58,6 +58,8 @@ El borde izquierdo de la cabecera también lleva una barra de color de 3,5 px (5
 \screenshot{ch03-track-header}{Primer plano de una cabecera de pista con la barra de color del borde izquierdo, el botón de menú de pista, el nombre, silencio/solo y volumen etiquetados}
 
 
+La pista de acordes tiene dos accesos a un mismo interruptor: la opción de visualización «Mostrar / ocultar la pista de acordes» del menú de pista y el botón de dos estados en la fila del arreglo («Expandir acordes» cuando está contraída, «Contraer acordes» cuando está expandida). Empieza contraída; la visibilidad no se guarda y se reabre contraída (véase el capítulo 4).
+
 \subsection{Altura de pista}
 
 La altura de fila de cada pista se puede ajustar individualmente: primero se establece una altura base para una pista (una anulación por pista), luego se aplica un porcentaje global encima, y por último el resultado se limita a 44--320 píxeles. La fórmula es \texttt{clamp(base × porcentaje / 100, 44, 320)}: la anulación va primero, el porcentaje multiplica después y el límite se aplica al final; los tres pasos ocurren exactamente una vez, en esta única fórmula.

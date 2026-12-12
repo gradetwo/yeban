@@ -350,6 +350,46 @@ Cada nota tiene 13 campos. La altura, la velocidad, la duración y el canal (y l
 
 Adenda de registro (estado y ausencias): la entrada de corrección OpenTune es «Editar $\rightarrow$ Corrección de tono (OTCP)\ldots{}» con un clip de audio seleccionado, o la herramienta MCP \texttt{yeban\_correct\_pitch}; el flujo es un trabajo asíncrono en segundo plano (máximo 4 a la vez) $\rightarrow$ consultar \texttt{yeban\_correct\_pitch\_job} $\rightarrow$ la entrega de la propuesta sustituye el activo (el antiguo se conserva), \texttt{autoMerge} desactivado por defecto, \texttt{predictOnly} solo devuelve notas predichas y un fallo no escribe nada. La corrección de formantes no está implementada: \texttt{formant\_factor} solo acepta 1.0 y cualquier otro valor se rechaza de forma dura al construir; signalsmith tampoco tiene opción de preservar formantes. Límites y rechazos: solo mono (estéreo: \texttt{otcpStereoUnsupported}), una vinculación externa OpenTune existente rechaza la doble corrección (\texttt{otcpDoubleCorrection}), \texttt{mode} solo \texttt{snapNotes}, \texttt{keyRoot} 0--11, \texttt{scale} ocho valores, \texttt{tuningHz} (0, 20000] con 440 por defecto; el binario OpenTune debe ser una compilación de la rama API aportada por el usuario (\texttt{YEBAN\_OPENTUNE\_BIN} o \textasciitilde{}/.local/bin/OpenTune), y su ausencia o falta de capacidad da error sonoro. Los nueve parámetros DSP de transposición vocal: \texttt{shift\_cents} en cents (defecto 0, límite $\pm$1200), \texttt{snap\_to\_semitone} booleano (defecto desactivado, ajusta a múltiplos de 100 cents), \texttt{formant\_factor} adimensional (solo 1.0), \texttt{lookahead\_samples} en muestras (defecto 5, máx. 64), \texttt{chunk\_samples} en muestras (defecto 480), \texttt{estimation\_window\_samples} en muestras (defecto 2048, mín. 512), \texttt{min\_autocorr\_peak} adimensional (defecto 0.5, (0, 1)), \texttt{reanchor\_relative\_change} desviación relativa (defecto 0.02, (0, 0.5]) y \texttt{transition\_fade\_s} en segundos (defecto 0.005, no negativo). Shift por slices en la práctica: procesa slices de \texttt{chunk\_samples} con recibo y marca de sonoridad por chunk; la afinación de muestras pasa sin cambio dentro de la zona muerta $|\mathrm{shift}| \le 0.5$ cents, se rechaza sobre 1200 cents y conserva la duración. La tabla de notas corregidas contiene notas detectadas por OpenTune, no una partitura de Yeban; la sonda sobresegmenta e incluye fragmentos cortos. Sin recibo de trabajo informa \texttt{otcpNotesUnavailable} en vez de una tabla vacía; v1 no calcula notas bajo demanda.
 
+\subsection{Escribir acordes, claves de melodía y todos los ChordKind}
+
+El \texttt{addChord} de edición de notas MCP escribe un acorde cada vez: todas las notas de \texttt{notes} comparten el mismo inicio, y los inicios desiguales se rechazan en voz alta (\texttt{chordStartTickMismatch}, con \texttt{data.opIndex} indicando el grupo). Se expande a operaciones \texttt{add} por nota, con la misma semántica de deshacer; las claves desconocidas también se rechazan. Al crear un clip (\texttt{create:true}), \texttt{addChord} está permitido; un lote vacío se rechaza.
+
+La voz de melodía de \texttt{yeban\_propose\_section} se activa con \texttt{includeMelody} y admite cuatro claves más: \texttt{melodyLower} (extremo inferior de la ventana de altura, altura MIDI 0--127, por defecto 48), \texttt{melodyUpper} (extremo superior, 0--127, por defecto 84; \texttt{melodyLower} no debe superarlo, y la igualdad significa una sola altura), \texttt{melodyMaxLeap} (salto máximo entre notas vecinas, distancia en semitonos 0--127, por defecto 12; 0 solo permite repetir la altura) y \texttt{melodySeed} (entero u64; mismos parámetros y semilla dan la misma melodía; si se omite, se deriva de la identidad de la sección y difiere por sección). Las cuatro exigen \texttt{includeMelody:true}; en caso contrario se rechazan con \texttt{INVALID\_PARAMETER\_RANGE}, igual que los valores fuera de rango. Solo cambian la elección de altura: no filtran puntos ni cambian duraciones.
+
+Hay 23 valores de \texttt{ChordKind}; la tabla enumera, en orden de declaración, el sufijo canónico y la fórmula de grados (b es bemol, \# es sostenido; el sufijo de la tríada mayor está vacío):
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+Tipo & Sufijo & Grados \\
+\hline
+\texttt{Major} & \texttt{---} & 1 3 5 \\
+\texttt{Minor} & \texttt{m} & 1 b3 5 \\
+\texttt{Diminished} & \texttt{dim} & 1 b3 b5 \\
+\texttt{Augmented} & \texttt{aug} & 1 3 \#5 \\
+\texttt{Sus2} & \texttt{sus2} & 1 2 5 \\
+\texttt{Sus4} & \texttt{sus4} & 1 4 5 \\
+\texttt{Six} & \texttt{6} & 1 3 5 6 \\
+\texttt{Dominant7} & \texttt{7} & 1 3 5 b7 \\
+\texttt{Major7} & \texttt{maj7} & 1 3 5 7 \\
+\texttt{Minor7} & \texttt{m7} & 1 b3 5 b7 \\
+\texttt{HalfDiminished7} & \texttt{m7b5} & 1 b3 b5 b7 \\
+\texttt{Diminished7} & \texttt{dim7} & 1 b3 b5 bb7 \\
+\texttt{MinorMajor7} & \texttt{mMaj7} & 1 b3 5 7 \\
+\texttt{Dominant9} & \texttt{9} & 1 3 5 b7 9 \\
+\texttt{Major9} & \texttt{maj9} & 1 3 5 7 9 \\
+\texttt{Minor9} & \texttt{m9} & 1 b3 5 b7 9 \\
+\texttt{Dominant11} & \texttt{11} & 1 3 5 b7 9 11 \\
+\texttt{Dominant13} & \texttt{13} & 1 3 5 b7 9 13 \\
+\texttt{Dominant7Sus4} & \texttt{7sus4} & 1 4 5 b7 \\
+\texttt{Add9} & \texttt{add9} & 1 3 5 9 \\
+\texttt{SixNine} & \texttt{6/9} & 1 3 5 6 9 \\
+\texttt{Minor11} & \texttt{m11} & 1 b3 5 b7 9 11 \\
+\texttt{Dominant7Sharp9} & \texttt{7\#9} & 1 3 5 b7 \#9 \\
+\hline
+\end{tabular}
+\end{center}
+
 \section{Mapa de temas de ayuda}
 
 \begin{table}[htbp]

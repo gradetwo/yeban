@@ -351,6 +351,46 @@ Every note carries 13 fields. Four of them (pitch, velocity, duration and channe
 
 Registration addendum (status and absences): the OpenTune correction entry is ``Edit $\rightarrow$ Pitch Correction (OTCP)\ldots'' with an audio clip selected, or the MCP tool \texttt{yeban\_correct\_pitch}; the flow is a background asynchronous job (at most 4 at once) $\rightarrow$ poll \texttt{yeban\_correct\_pitch\_job} $\rightarrow$ proposal delivery swaps the asset (the old asset is retained), \texttt{autoMerge} defaults off, \texttt{predictOnly} returns predicted notes only, and failure writes nothing. Formant correction is not implemented: \texttt{formant\_factor} accepts only 1.0 and any other value is hard-rejected at construction; signalsmith likewise has no formant-preservation option. Limits and rejection surface: mono only (stereo gives \texttt{otcpStereoUnsupported}), an existing external OpenTune binding rejects double correction (\texttt{otcpDoubleCorrection}), \texttt{mode} is \texttt{snapNotes} only, \texttt{keyRoot} is 0--11, \texttt{scale} has eight values, \texttt{tuningHz} is (0, 20000] defaulting to 440, and the OpenTune binary must be a user-supplied API-branch build (\texttt{YEBAN\_OPENTUNE\_BIN} or \textasciitilde{}/.local/bin/OpenTune); a missing binary or missing capability errors loudly. The nine vocal pitch-shift DSP parameters: \texttt{shift\_cents} in cents (default 0, $\pm$1200 limit), \texttt{snap\_to\_semitone} boolean (default off, snaps to multiples of 100 cents), \texttt{formant\_factor} dimensionless (1.0 only), \texttt{lookahead\_samples} in samples (default 5, max 64), \texttt{chunk\_samples} in samples (default 480), \texttt{estimation\_window\_samples} in samples (default 2048, min 512), \texttt{min\_autocorr\_peak} dimensionless (default 0.5, (0, 1)), \texttt{reanchor\_relative\_change} relative deviation (default 0.02, (0, 0.5]), and \texttt{transition\_fade\_s} in seconds (default 0.005, non-negative). Slice shift in practice: shifting processes slices of \texttt{chunk\_samples} with a per-chunk receipt and voiced flag; sample tuning passes through within the $|\mathrm{shift}| \le 0.5$ cent deadband, rejects above 1200 cents, and preserves duration. The corrected note table holds notes detected by OpenTune, not a Yeban score; the probe over-segments and includes short fragments. With no job receipt it reports \texttt{otcpNotesUnavailable} rather than an empty table, and v1 does not compute notes on demand.
 
+\subsection{Writing chords, melody keys, and all ChordKind values}
+
+MCP note editing \texttt{addChord} writes one chord at a time: every note in \texttt{notes} shares one start tick, and mismatched starts are refused loudly (\texttt{chordStartTickMismatch}, with \texttt{data.opIndex} naming the group). It expands into per-note \texttt{add} operations with the same undo semantics, and unknown keys on the operation are likewise refused. When creating a clip (\texttt{create:true}), \texttt{addChord} is allowed; an empty batch is refused.
+
+The melody voice of \texttt{yeban\_propose\_section} is switched on by \texttt{includeMelody} and takes four more keys: \texttt{melodyLower} (lower end of the pitch window, MIDI pitch 0--127, default 48), \texttt{melodyUpper} (upper end, 0--127, default 84; \texttt{melodyLower} must not exceed it, and equality means a single-pitch range), \texttt{melodyMaxLeap} (largest leap between adjacent notes, semitone distance 0--127, default 12; 0 allows only repeated pitches), and \texttt{melodySeed} (a u64 integer; same parameters and seed give the same melody; omitted, it is derived from the section identity and differs per section). All four require \texttt{includeMelody:true}, otherwise they are refused with \texttt{INVALID\_PARAMETER\_RANGE}; out-of-range values get the same code. They change pitch choice only: no points are filtered and no durations change.
+
+There are 23 \texttt{ChordKind} values; the table lists, in declaration order, the canonical suffix and degree formula (b is flat, \# is sharp; the major triad suffix is empty):
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+Kind & Suffix & Degrees \\
+\hline
+\texttt{Major} & \texttt{---} & 1 3 5 \\
+\texttt{Minor} & \texttt{m} & 1 b3 5 \\
+\texttt{Diminished} & \texttt{dim} & 1 b3 b5 \\
+\texttt{Augmented} & \texttt{aug} & 1 3 \#5 \\
+\texttt{Sus2} & \texttt{sus2} & 1 2 5 \\
+\texttt{Sus4} & \texttt{sus4} & 1 4 5 \\
+\texttt{Six} & \texttt{6} & 1 3 5 6 \\
+\texttt{Dominant7} & \texttt{7} & 1 3 5 b7 \\
+\texttt{Major7} & \texttt{maj7} & 1 3 5 7 \\
+\texttt{Minor7} & \texttt{m7} & 1 b3 5 b7 \\
+\texttt{HalfDiminished7} & \texttt{m7b5} & 1 b3 b5 b7 \\
+\texttt{Diminished7} & \texttt{dim7} & 1 b3 b5 bb7 \\
+\texttt{MinorMajor7} & \texttt{mMaj7} & 1 b3 5 7 \\
+\texttt{Dominant9} & \texttt{9} & 1 3 5 b7 9 \\
+\texttt{Major9} & \texttt{maj9} & 1 3 5 7 9 \\
+\texttt{Minor9} & \texttt{m9} & 1 b3 5 b7 9 \\
+\texttt{Dominant11} & \texttt{11} & 1 3 5 b7 9 11 \\
+\texttt{Dominant13} & \texttt{13} & 1 3 5 b7 9 13 \\
+\texttt{Dominant7Sus4} & \texttt{7sus4} & 1 4 5 b7 \\
+\texttt{Add9} & \texttt{add9} & 1 3 5 9 \\
+\texttt{SixNine} & \texttt{6/9} & 1 3 5 6 9 \\
+\texttt{Minor11} & \texttt{m11} & 1 b3 5 b7 9 11 \\
+\texttt{Dominant7Sharp9} & \texttt{7\#9} & 1 3 5 b7 \#9 \\
+\hline
+\end{tabular}
+\end{center}
+
 \section{Help Topic Mapping}
 
 \begin{table}[htbp]

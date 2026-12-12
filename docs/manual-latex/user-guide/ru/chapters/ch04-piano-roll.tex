@@ -339,6 +339,46 @@ $\cdot$ диапазон высот», а при выключенной прив
 
 Дополнение к реестру (состояние и отсутствия): вход коррекции OpenTune --- «Правка $\rightarrow$ Коррекция высоты (OTCP)\ldots{}» при выбранном аудиоклипе или MCP-инструмент \texttt{yeban\_correct\_pitch}; поток: фоновая асинхронная задача (не более 4 одновременно) $\rightarrow$ опрос \texttt{yeban\_correct\_pitch\_job} $\rightarrow$ доставка предложения заменяет актив (старый сохраняется), \texttt{autoMerge} по умолчанию выключен, \texttt{predictOnly} возвращает только предсказанные ноты, сбой ничего не записывает. Коррекция формант не реализована: \texttt{formant\_factor} принимает только 1.0, любое другое значение жёстко отклоняется при конструировании; у signalsmith также нет сохранения формант. Ограничения и отказы: только моно (стерео: \texttt{otcpStereoUnsupported}), существующая внешняя привязка OpenTune отклоняет двойную коррекцию (\texttt{otcpDoubleCorrection}), \texttt{mode} только \texttt{snapNotes}, \texttt{keyRoot} 0--11, \texttt{scale} восемь значений, \texttt{tuningHz} (0, 20000], по умолчанию 440; бинарник OpenTune должен быть пользовательской сборкой API-ветки (\texttt{YEBAN\_OPENTUNE\_BIN} или \textasciitilde{}/.local/bin/OpenTune), отсутствие или нехватка возможностей даёт громкую ошибку. Девять DSP-параметров вокальной транспозиции: \texttt{shift\_cents} в центах (по умолчанию 0, предел $\pm$1200), \texttt{snap\_to\_semitone} логический (по умолчанию выкл., привязка к кратным 100 центам), \texttt{formant\_factor} безразмерный (только 1.0), \texttt{lookahead\_samples} в сэмплах (по умолчанию 5, макс. 64), \texttt{chunk\_samples} в сэмплах (по умолчанию 480), \texttt{estimation\_window\_samples} в сэмплах (по умолчанию 2048, мин. 512), \texttt{min\_autocorr\_peak} безразмерный (по умолчанию 0.5, (0, 1)), \texttt{reanchor\_relative\_change} относительное отклонение (по умолчанию 0.02, (0, 0.5]) и \texttt{transition\_fade\_s} в секундах (по умолчанию 0.005, неотрицательный). Slice shift на практике: обработка срезами по \texttt{chunk\_samples} с квитанцией и флагом звонкости на каждый chunk; настройка сэмпла проходит без изменений в мёртвой зоне $|\mathrm{shift}| \le 0.5$ цента, отклоняется выше 1200 центов и сохраняет длительность. Таблица исправленных нот содержит ноты, обнаруженные OpenTune, а не партитуру Yeban; зонд пере-сегментирует и включает короткие фрагменты. Без квитанции задачи сообщает \texttt{otcpNotesUnavailable} вместо пустой таблицы; v1 не вычисляет ноты по требованию.
 
+\subsection{Запись аккордов, ключи мелодии и все ChordKind}
+
+\texttt{addChord} редактирования нот MCP пишет один аккорд за раз: все ноты в \texttt{notes} имеют общее начало, а несовпадающие начала громко отклоняются (\texttt{chordStartTickMismatch}, \texttt{data.opIndex} называет группу). Он разворачивается в понотные операции \texttt{add} с той же семантикой отмены; неизвестные ключи также отклоняются. При создании клипа (\texttt{create:true}) \texttt{addChord} разрешён, пустой пакет отклоняется.
+
+Мелодический голос \texttt{yeban\_propose\_section} включается через \texttt{includeMelody} и принимает ещё четыре ключа: \texttt{melodyLower} (нижний конец окна высоты, MIDI-высота 0--127, по умолчанию 48), \texttt{melodyUpper} (верхний конец, 0--127, по умолчанию 84; \texttt{melodyLower} не должен его превышать, равенство означает одну высоту), \texttt{melodyMaxLeap} (наибольший скачок между соседними нотами, расстояние в полутонах 0--127, по умолчанию 12; 0 разрешает только повтор высоты) и \texttt{melodySeed} (целое u64; те же параметры и зерно дают ту же мелодию; без него выводится из идентичности секции и различается по секциям). Все четыре требуют \texttt{includeMelody:true}, иначе отклонение с \texttt{INVALID\_PARAMETER\_RANGE}; значения вне диапазона получают тот же код. Они меняют только выбор высоты: точки не фильтруются, длительности не меняются.
+
+Значений \texttt{ChordKind} всего 23; таблица приводит в порядке объявления канонический суффикс и формулу ступеней (b — бемоль, \# — диез; суффикс мажорного трезвучия пуст):
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+Вид & Суффикс & Ступени \\
+\hline
+\texttt{Major} & \texttt{---} & 1 3 5 \\
+\texttt{Minor} & \texttt{m} & 1 b3 5 \\
+\texttt{Diminished} & \texttt{dim} & 1 b3 b5 \\
+\texttt{Augmented} & \texttt{aug} & 1 3 \#5 \\
+\texttt{Sus2} & \texttt{sus2} & 1 2 5 \\
+\texttt{Sus4} & \texttt{sus4} & 1 4 5 \\
+\texttt{Six} & \texttt{6} & 1 3 5 6 \\
+\texttt{Dominant7} & \texttt{7} & 1 3 5 b7 \\
+\texttt{Major7} & \texttt{maj7} & 1 3 5 7 \\
+\texttt{Minor7} & \texttt{m7} & 1 b3 5 b7 \\
+\texttt{HalfDiminished7} & \texttt{m7b5} & 1 b3 b5 b7 \\
+\texttt{Diminished7} & \texttt{dim7} & 1 b3 b5 bb7 \\
+\texttt{MinorMajor7} & \texttt{mMaj7} & 1 b3 5 7 \\
+\texttt{Dominant9} & \texttt{9} & 1 3 5 b7 9 \\
+\texttt{Major9} & \texttt{maj9} & 1 3 5 7 9 \\
+\texttt{Minor9} & \texttt{m9} & 1 b3 5 b7 9 \\
+\texttt{Dominant11} & \texttt{11} & 1 3 5 b7 9 11 \\
+\texttt{Dominant13} & \texttt{13} & 1 3 5 b7 9 13 \\
+\texttt{Dominant7Sus4} & \texttt{7sus4} & 1 4 5 b7 \\
+\texttt{Add9} & \texttt{add9} & 1 3 5 9 \\
+\texttt{SixNine} & \texttt{6/9} & 1 3 5 6 9 \\
+\texttt{Minor11} & \texttt{m11} & 1 b3 5 b7 9 11 \\
+\texttt{Dominant7Sharp9} & \texttt{7\#9} & 1 3 5 b7 \#9 \\
+\hline
+\end{tabular}
+\end{center}
+
 \section{Соответствие разделов справке}
 
 \begin{table}[htbp]

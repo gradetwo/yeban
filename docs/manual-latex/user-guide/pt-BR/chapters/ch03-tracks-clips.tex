@@ -55,6 +55,8 @@ A borda esquerda do cabeçalho também traz uma barra de cor de 3,5 px (5 px qua
 \screenshot{ch03-track-header}{Close-up do cabeçalho de uma faixa rotulando a barra de cor da borda esquerda, o botão Menu da faixa, o nome, mudo/solo e o volume}
 
 
+A faixa de acordes tem dois acessos para um mesmo interruptor: a opção de exibição «Mostrar / ocultar a faixa de acordes» do menu da faixa e o botão de dois estados na linha do arranjo («Expandir acordes» quando recolhida, «Recolher acordes» quando expandida). Ela começa recolhida; a visibilidade não é salva e ela reabre recolhida (veja o capítulo 4).
+
 \subsection{Altura da faixa}
 
 A altura de linha de cada faixa pode ser ajustada individualmente: primeiro define-se uma altura base para uma faixa (uma substituição por faixa), depois aplica-se uma porcentagem global sobre ela e, por fim, o resultado é limitado a 44--320 pixels. A fórmula é \texttt{clamp(base × porcentagem / 100, 44, 320)}: a substituição vem primeiro, a porcentagem multiplica depois e o limite é aplicado por último; os três passos acontecem exatamente uma vez, nesta única fórmula.
