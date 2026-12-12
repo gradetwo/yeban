@@ -194,6 +194,14 @@ Las entradas que fallan en el escaneo tienen además un registro propio, \texttt
   \item \textbf{El tope de bloque de plugin es 8192 muestras.} El procesamiento de plugins sin conexión nunca supera 8192 muestras por bloque.
 \end{itemize}
 
+\section{Reglas de escaneo, registro de fallos y tabla de desactivación}
+
+Los directorios extra de escaneo no se persisten: los escritos en el panel viven solo esta sesión y se borran al reiniciar la app o reabrir el panel. Son distintos de las variables de entorno. \texttt{YEBAN\_VST3\_PATHS} y \texttt{YEBAN\_CLAP\_PATHS} no entran en las raíces de escaneo de la GUI; solo entran en el conjunto de raíces de la puerta de ruta de carga. Las raíces de escaneo de la GUI son los valores de la plataforma más los directorios extra de esta sesión. Las dos variables usan separador según plataforma: \texttt{:} en Unix, \texttt{;} en Windows; los directorios extra del panel usan siempre \texttt{;} en toda plataforma. No los confunda.
+
+El escaneo recorre subdirectorios hasta una profundidad de 16, con protección contra ciclos (no se reentra en directorios visitados); un paquete \texttt{.vst3} se analiza, no se entra en él; las filas duplicadas con el mismo \texttt{class\_id} se colapsan en una. Aislamiento del escaneo: si el binario sonda \texttt{yeban-plugin-probe} está presente, cada candidato se sondea en su propio subproceso (tiempo límite por defecto 3 segundos, ajustable con \texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS}), un plugin que falla o se cuelga solo pierde ese candidato; solo sin el binario sonda el escaneo vuelve a cargar en proceso, donde un plugin malo aún puede afectar al proceso de la app. La herramienta MCP \texttt{yeban\_scan\_plugins} está desactivada de forma dura y siempre devuelve \texttt{vst3GuiOnly} sin escanear ni cargar; el panel GUI es la única entrada de escaneo.
+
+Cada escaneo actualiza el registro de fallos \texttt{plugin-failures.json} (junto a \texttt{settings.json}): con clave \texttt{classId} guarda \texttt{last\_result} y \texttt{crash\_count}; un fallo al guardar va solo a stderr y no interrumpe el escaneo. La desactivación tiene dos niveles: nivel módulo (nombre de clase vacío) salta todo el paquete antes de escanear y nunca lo carga; nivel clase sigue enumerando el módulo y cargándolo con la sonda, solo la fila de esa clase se filtra como desactivada. Cada entrada de \texttt{plugin\_status} guarda ruta, nombre de clase y \texttt{disabled}; tolerancia a edición manual: \texttt{disabled} ausente vale \texttt{true}, las entradas con \texttt{false} no se conservan, una tabla vacía elimina la clave, y el tope es 512 entradas descartando las más antiguas.
+
 \section{Límites y riesgos}
 
 \begin{itemize}
@@ -223,6 +231,12 @@ Las entradas que fallan en el escaneo tienen además un registro propio, \texttt
         proceso. El escaneo también pasa por un proceso hijo de sonda (si la sonda no
         está, se repliega al proceso); las instancias CLAP en tiempo real/GUI siguen
         en proceso. Antes de cargar se pasa la precomprobación \texttt{isolation\_preflight}.
+
+  \item \textbf{El aislamiento está activo para el render VST3 sin conexión y la sonda de escaneo, no solo para
+        el escaneo.} La exportación VST3 sin conexión/vista previa completa se ejecuta
+        en un proceso hijo: audio por memoria compartida, control por stdin/stdout, y
+        un watchdog mata al hijo colgado o caído; no hay repliegue silencioso al host
+        en proceso. Los candidatos de escaneo se aíslan por sonda en subprocesos (en proceso solo sin el binario sonda); la carga de validación de la GUI y las instancias CLAP de la GUI siguen en proceso. Sin sonda, un plugin defectuoso durante el escaneo aún puede afectar al proceso de la aplicación; no trates toda la aplicación como un sandbox.
   \item \textbf{AU no disponible.} El panel cubre VST3 y CLAP; AU no tiene entrada. La
         nota CLAP de la arquitectura es la excepción de licencia GPLv3 §7, no una
         declaración de compatibilidad de formato.

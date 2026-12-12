@@ -138,6 +138,14 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
   \item \textbf{插件块上限 8192 帧。} 离线插件处理单块不超过 8192 帧。
 \end{itemize}
 
+\section{扫描口径、失败台账与禁用表}
+
+额外扫描目录不持久化：面板里填的额外目录只活在本次会话，重启应用或重开面板即清空，下次要重新填写；它与环境变量是两条路。\texttt{YEBAN\_VST3\_PATHS} 与 \texttt{YEBAN\_CLAP\_PATHS} 不进 GUI 扫描根，只进装载路径门的根集合（VST3）与装载根核对；GUI 扫描根只有平台默认根加本次额外目录。两个环境变量的分隔符随平台：Unix 用 \texttt{:}、Windows 用 \texttt{;}；面板额外目录则全平台用 \texttt{;} 分隔，不要混用。
+
+扫描遍历递归进入子目录，深度上限 16 层，防环（已访问目录不重复进入）；\texttt{.vst3} 包只解析不进入包内继续找；同 \texttt{class\_id} 的重复行去重塌缩为一行。扫描隔离：探针二进制 \texttt{yeban-plugin-probe} 在场时逐候选子进程隔离探针（超时缺省 3 秒，可用 \texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS} 改），坏插件崩溃或挂起只废该候选；无探针二进制时才回落进程内加载，此时坏插件仍可能影响应用进程。MCP 工具 \texttt{yeban\_scan\_plugins} 硬禁用，恒返回 \texttt{vst3GuiOnly}，不扫描、不加载；扫描入口只有 GUI 面板。
+
+每次扫描更新失败台账 \texttt{plugin-failures.json}（与 \texttt{settings.json} 同目录）：以 \texttt{classId} 为键记 \texttt{last\_result} 与 \texttt{crash\_count}，保存失败仅写 stderr、不打断扫描。禁用分两级：模块级（类名为空）在扫描前整包跳过、根本不加载；类级则模块仍被枚举、探针仍加载，只是该类的行被过滤为已禁用。禁用表 \texttt{plugin\_status} 每条含路径、类名与 \texttt{disabled} 字段；手改容错口径：\texttt{disabled} 缺省按 \texttt{true}，写 \texttt{false} 的条目不保留，表为空时整键删除，上限 512 条、超了丢最旧。
+
 \section{边界与风险}
 
 \begin{itemize}
@@ -145,6 +153,8 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
   \item \textbf{没有常驻插件编辑器（图形界面内）。} 面板只做扫描、装载、状态快照；插件自己的 GUI 不出现，夜半也没有参数映射。装载后不能“打开插件调参数”。macOS 命令行可用 \texttt{--open-plugin-editor <插件路径>} 打开模态编辑器（插件真实的 VST3 GUI，一期仅 macOS）；其它平台给该开关会响亮报错。插件窗口大小只由插件请求、宿主接受，用户无法手工缩放。
   \item \textbf{状态只在装载时抓一次。} 装载后插件内部状态变化不会自动回写；要更新状态，重新装载或等后续编辑器接线。
   \item \textbf{进程外隔离覆盖实时、离线与扫描三段。} 实时与离线 VST3 在子进程里跑：音频缓冲走共享内存，控制走 stdin/stdout，看门狗（默认 5 秒，可用 \texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} 覆盖）会杀掉挂起或崩溃的子进程并旁通该轨；不会静默回退到进程内宿主。扫描同样走探针子进程（探针缺失时回退进程内），CLAP 实时/GUI 实例留在进程内；装载前先过 \texttt{isolation\_preflight} 预检。
+
+  \item \textbf{进程外隔离已在离线 VST3 渲染与扫描探针上线。} 离线 VST3 导出/整曲预览在子进程里跑：音频缓冲走共享内存，控制走 stdin/stdout，看门狗会杀掉挂起或崩溃的子进程；不会静默回退到进程内宿主。扫描候选经探针子进程隔离（无探针才回落进程内）；GUI 验证装载与 CLAP GUI 实例仍在进程内。无探针时坏插件在扫描时仍可能影响应用进程，不要把整个应用当沙箱。
   \item \textbf{AU 未提供。} 面板覆盖 VST3 与 CLAP；AU 没有入口。架构文档的 CLAP 注记是 GPLv3 §7 许可例外，不是格式支持声明。
   \item \textbf{设备机架的“商业插件宿主 [v2.0.0 · 未实现]”是旧占位。} 它指未来的隔离商业宿主，不是当前插件登记面板；真实入口是下坞“插件”/空链“+ 插件与 ARA…”。
   \item \textbf{第二台外部乐器不会顶替第一台。} 首台非旁通带绑定乐器胜出；其余进收据，不静默换源。
