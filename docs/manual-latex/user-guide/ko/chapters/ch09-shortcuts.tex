@@ -8,7 +8,7 @@
 
 \classquote{以无厚入有间，恢恢乎其于游刃必有余地矣。}{《庄子·养生主》}{한국어 번역: “두께 없는 칼날로 틈이 있는 곳에 들어가니, 넓고도 여유로워 칼날을 놀리기에 반드시 남는 자리가 있다.” 단축키는 자주 쓰는 동작을 막힘없이 이어 준다. 손이 길을 익히면 마음은 온전히 음악에 머물 수 있다.}
 
-Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움말 $\to$ 단축키에 표시되는 표가 그것이며, \texttt{yeban-app --print-shortcuts}가 출력하는 표와 완전히 동일하다. 이 장은 기억을 돕기 위해 자주 쓰는 키를 작업 흐름별로 묶어 소개할 뿐, 두 번째 권위 표가 아니다. 전체 목록과 구현 상태는 앱 내부 레퍼런스를 확인하라.
+Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움말 $\to$ 단축키 안내에 표시되는 표가 그것이며, \texttt{yeban-app --print-shortcuts}가 출력하는 표와 완전히 동일하다. 이 장은 기억을 돕기 위해 자주 쓰는 키를 작업 흐름별로 묶어 소개할 뿐, 두 번째 권위 표가 아니다. 전체 목록과 구현 상태는 앱 내부 레퍼런스를 확인하라.
 
 \section{앱 내부 도움말과 공유되는 정책 표}
 
@@ -201,13 +201,13 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
 텍스트 입력 중이지만 IME 조합 상태가 아니면 (\texttt{PassThrough}) 소스에 등록된 통과 규칙(\texttt{input.rs}의 \texttt{text\_input\_global\_shortcut})이 적용됩니다. Esc는 통과합니다. 방향키는 통과하지 않습니다. Cmd/Ctrl+C/V/X/A/Z/Y는 통과하지 않습니다(복사, 붙여넣기, 잘라내기, 모두 선택, 실행 취소, 다시 실행을 위해 텍스트 상자에 남습니다). 그 밖의 모든 Cmd/Ctrl 및 Alt 조합은 통과하며, Ctrl+S(저장)와 Cmd/Ctrl+Shift+S("다른 이름으로 저장")도 포함됩니다.
 
-\screenshot{ch09-shortcuts-panel}{키(표준 표기 포함), 동작, 구현 상태의 세 열을 보여 주는 도움말 $\to$ 단축키 패널(이 버전에서는 상태 열이 비어 있음)}
+\screenshot{ch09-shortcuts-panel}{키(표준 표기 포함), 동작, 구현 상태의 세 열을 보여 주는 도움말 $\to$ 단축키 안내 패널(이 버전에서는 상태 열이 비어 있음)}
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
-  \node[box] (a) {도움말 $\to$ 단축키};
+  \node[box] (a) {도움말 $\to$ 단축키 안내};
   \node[box, right=of a] (b) {--print-shortcuts};
   \node[box, below=of a] (c) {이 장: 작업 흐름별 안내};
   \draw[<->] (a)--(b); \draw[->] (a)--(c);
@@ -255,7 +255,7 @@ IME 입력 예외 & \texttt{shortcuts-ime-exception} \\
 \paragraph{스냅이 꺼져 있으면 그리드 간격은 0}
 피아노 롤 스냅 스위치가 꺼져 있으면(\texttt{roll\_snap\_ticks\_from\_ui}가 0), $\leftarrow$/$\rightarrow$와 Shift+$\leftarrow$/Shift+$\rightarrow$의 「한 그리드」는 0 tick입니다. 이 두 조합은 아무것도 움직이지 않으며 1 tick으로 \emph{되돌아가지 않습니다}. 이때 미세 이동은 Alt+$\leftarrow$/Alt+$\rightarrow$(고정 1 tick)를 쓰거나 스냅을 다시 켜십시오.
 
-\paragraph{실습 과제} 도움말 $\to$ 단축키를 열어 이 장에 나온 키 중 자주 쓰지만 덜 익숙했던 키 세 개를 골라 보자. \texttt{yeban-app --print-shortcuts}를 실행해 동일한 바인딩이 출력되는지 확인하고, 마지막으로 키보드만 사용해 ``프로젝트 열기 $\to$ 클립 분할 $\to$ 저장''을 수행해 보라.
+\paragraph{실습 과제} 도움말 $\to$ 단축키 안내를 열어 이 장에 나온 키 중 자주 쓰지만 덜 익숙했던 키 세 개를 골라 보자. \texttt{yeban-app --print-shortcuts}를 실행해 동일한 바인딩이 출력되는지 확인하고, 마지막으로 키보드만 사용해 ``프로젝트 열기 $\to$ 클립 분할 $\to$ 저장''을 수행해 보라.
 
 \section*{더 읽을거리}
 \begin{itemize}

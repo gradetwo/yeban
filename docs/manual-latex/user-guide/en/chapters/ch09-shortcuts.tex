@@ -13,7 +13,7 @@
 
 
 Yeban has a single authoritative shortcut policy table: the one shown under Help $\to$
-Shortcuts, which is the same table printed by \texttt{yeban-app --print-shortcuts}.
+Keyboard Shortcuts, which is the same table printed by \texttt{yeban-app --print-shortcuts}.
 This chapter groups common keys by workflow as a memory aid; it is not a second
 authoritative table — for the full list and implementation status, use the in-app
 reference.
@@ -216,13 +216,13 @@ In plain text input without IME composition, keys go to the text box
 and do not trigger the actions above. The pass-through rule, as registered in the source (\texttt{text\_input\_global\_shortcut} in \texttt{input.rs}): Esc passes through; arrow keys do not; Cmd/Ctrl+C/V/X/A/Z/Y do not (they stay with the text box for copy, paste, cut, select all, undo, and redo); every other Cmd/Ctrl and Alt combination passes through, including Ctrl+S save and Cmd/Ctrl+Shift+S Save As. The policy table has separate columns
 explaining "canvas focus" versus "text input + IME composition".
 
-\screenshot{ch09-shortcuts-panel}{The Help $\to$ Shortcuts panel showing three columns: keys (with canonical form), actions, and implementation status (empty in this release)}
+\screenshot{ch09-shortcuts-panel}{The Help $\to$ Keyboard Shortcuts panel showing three columns: keys (with canonical form), actions, and implementation status (empty in this release)}
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}[node distance=1.2cm, >=stealth,
     box/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.9cm}]
-  \node[box] (a) {Help $\to$ Shortcuts};
+  \node[box] (a) {Help $\to$ Keyboard Shortcuts};
   \node[box, right=of a] (b) {--print-shortcuts};
   \node[box, below=of a] (c) {This chapter: by workflow};
   \draw[<->] (a)--(b); \draw[->] (a)--(c);
@@ -271,7 +271,7 @@ When the piano-roll snap switch is off (\texttt{roll\_snap\_ticks\_from\_ui} ret
 \paragraph{What you will be able to do} Find high-frequency keys by workflow, understand the \texttt{Cmd/Ctrl+} platform folding, and know that the full list lives in the in-app reference, not this chapter.
 
 \begin{exercise}
-Open Help $\to$ Shortcuts and pick three keys from this chapter that you use often but know less well; run \texttt{yeban-app --print-shortcuts} and confirm it shows the same bindings; finally, using only the keyboard, do "open project $\to$ split a clip $\to$ save".
+Open Help $\to$ Keyboard Shortcuts and pick three keys from this chapter that you use often but know less well; run \texttt{yeban-app --print-shortcuts} and confirm it shows the same bindings; finally, using only the keyboard, do "open project $\to$ split a clip $\to$ save".
 \end{exercise}
 
 \section*{Further Reading}
