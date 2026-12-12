@@ -543,6 +543,18 @@ ALS & Keeps Ableton Live session and devices; convenient for electronic collabor
 
 Export covers audio and project-exchange formats only: no video container, video codec, or frame-rate option, and no video file is produced. The frames in \texttt{--wav-frames} are audio sample frames (render length) — same word, different meaning from video frames; do not convert by frame rate.
 
+\section{Lyrics Timeline and Playback Markers}
+
+\subsection{Lyrics timeline and LRC export}
+
+The lyrics timeline hangs off the project (\texttt{project.lyrics}): each entry is a start tick plus text. Empty text is illegal (\texttt{LyricTextEmpty}), start ticks must be strictly ascending (\texttt{LyricStartNotAscending}), and the time base is 960 PPQ. On the command line, \texttt{--export-lyrics <path.lrc>} exports an LRC file: the header carries \texttt{[ti:]}, \texttt{[ar:]}, \texttt{[by:Yeban]}, \texttt{[length:]} and \texttt{[offset:0]}, timestamps are exact to the centisecond and rounded; a project without lyrics writes the header tags only and reports \texttt{lines=0} in the receipt. The file lands atomically and needs no display.
+
+Lyrics also travel through three carriers: MIDI export writes note syllables as \texttt{FF 05} lyric meta events; MusicXML import collects lyrics into \texttt{plan.lyrics}; SVS synthesis reads \texttt{score.notes[].lyric}, where an empty string or \texttt{'<SP>'} means a rest.
+
+\subsection{Playback markers}
+
+Playback markers (\texttt{PlaybackMarker}: a tick plus an optional label) are stored in the project and saved with it. The marker strip in the transport bar offers add, jump to previous/next, jump to a marker from the list, rename and delete; each action is a single undo step (the model side has \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}). These are the ``section markers'' mentioned in the arrangement overview in Chapter 1.
+
 \section{Help Topic Mapping}
 
 \paragraph{Lyrics and marker exchange rules} Lyrics are not a track but a top-level project \texttt{lyrics} timeline (each line a \texttt{start\_tick} plus text, start ticks strictly ascending); the only write path is MCP \texttt{setLyrics} whole-table replacement (exactly one of \texttt{lines} or \texttt{lrcText}), the GUI has no lyric-track editing or sing-along display, and the CLI only exports LRC via \texttt{--export-lyrics}---there is no LRC import. LRC export merges timeline lines with note \texttt{syllable} values: adjacent syllables in the same placement at most 1 beat apart join into one line, muted placements are skipped, loop copies are expanded, and at the same tick the timeline line wins; imported MIDI lyrics (FF 05) attach back to note \texttt{syllable} values and do not enter the top-level timeline. For markers, exported SMF FF 06 markers come only from sections (empty-named sections skipped, only the first kept per tick); general playback markers do not enter the SMF and are lost on export. Imported FF 06 markers become section ranges (later one wins per tick; non-UTF-8 or zero-length counted as dropped) and do not restore playback markers.

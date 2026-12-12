@@ -539,6 +539,18 @@ fonctionnalités expérimentales : confirmez d'abord la DAW et la version de vot
 
 L'export ne couvre que l'audio et les formats d'échange de projet : pas de conteneur vidéo, pas de codec vidéo, pas d'option de fréquence d'images, aucun fichier vidéo n'est produit. Les frames de \texttt{--wav-frames} sont des trames d'échantillons audio (durée de rendu) — même mot, sens différent des images vidéo ; ne convertissez pas par fréquence d'images.
 
+\section{Ligne de temps des paroles et marqueurs de lecture}
+
+\subsection{Paroles et export LRC}
+
+La ligne de temps des paroles est portée par le projet (\texttt{project.lyrics}) : chaque entrée associe un tick de début et un texte. Un texte vide est illégal (\texttt{LyricTextEmpty}), les ticks de début doivent être strictement croissants (\texttt{LyricStartNotAscending}) et la base de temps est 960 PPQ. En ligne de commande, \texttt{--export-lyrics <path.lrc>} exporte un LRC : l'en-tête porte \texttt{[ti:]}, \texttt{[ar:]}, \texttt{[by:Yeban]}, \texttt{[length:]} et \texttt{[offset:0]}, les horodatages sont exacts au centième de seconde et arrondis ; un projet sans paroles n'écrit que les balises d'en-tête et indique \texttt{lines=0} dans le reçu. Le fichier est écrit de façon atomique et ne demande aucun écran.
+
+Les paroles passent aussi par trois supports : l'export MIDI écrit les syllabes des notes en événements méta de paroles \texttt{FF 05} ; l'import MusicXML range les paroles dans \texttt{plan.lyrics} ; la synthèse SVS lit \texttt{score.notes[].lyric}, une chaîne vide ou \texttt{'<SP>'} valant un silence.
+
+\subsection{Marqueurs de lecture}
+
+Les marqueurs de lecture (\texttt{PlaybackMarker} : un tick plus un nom facultatif) sont stockés dans le projet et enregistrés avec lui. La bande de marqueurs de la barre de transport permet d'ajouter, d'aller au précédent/suivant, d'aller à un marqueur de la liste, de renommer et de supprimer ; chaque action est une seule étape d'annulation (côté modèle : \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}). Ce sont les « marqueurs de section » cités dans la vue d'ensemble de l'arrangement au chapitre 1.
+
 \section{Cartographie des sujets d'aide}
 
 \paragraph{Règles d'échange des paroles et marqueurs} Les paroles ne sont pas une piste mais un axe temporel \texttt{lyrics} au niveau du projet (chaque ligne : un \texttt{start\_tick} plus du texte, ticks de début strictement croissants) ; la seule écriture est le remplacement de toute la table via MCP \texttt{setLyrics} (exactement l'un de \texttt{lines} ou \texttt{lrcText}), l'interface n'a ni édition de piste de paroles ni affichage karaoké, et la CLI n'exporte le LRC que via \texttt{--export-lyrics}---il n'y a pas d'import LRC. L'export LRC fusionne les lignes de l'axe avec les \texttt{syllable} des notes : les syllabes adjacentes d'un même placement à au plus 1 temps d'écart forment une ligne, les placements muets sont ignorés, les copies en boucle sont dépliées, et au même tick la ligne de l'axe l'emporte ; les paroles MIDI importées (FF 05) se rattachent aux \texttt{syllable} des notes et n'entrent pas dans l'axe de niveau projet. Côté marqueurs, les marqueurs FF 06 du SMF exporté ne viennent que des sections (sections sans nom ignorées, seul le premier gardé par tick) ; les marqueurs de lecture généraux n'entrent pas dans le SMF et sont perdus à l'export. Les FF 06 importés deviennent des plages de section (le dernier l'emporte par tick ; non-UTF-8 ou longueur nulle comptés dropped) et ne restaurent pas les marqueurs de lecture.

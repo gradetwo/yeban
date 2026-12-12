@@ -500,6 +500,18 @@ ALS & Behält Ableton-Live-Session und Geräte; praktisch für elektronische Zus
 
 Der Export kennt nur Audio- und Projekt-Austauschformate: kein Video-Container, kein Video-Codec, keine Framerate-Option, es entsteht keine Videodatei. Die frames in \texttt{--wav-frames} sind Audio-Sample-Frames (Renderlänge), gleichnamig aber nicht dasselbe wie Videoframes; nicht per Framerate umrechnen.
 
+\section{Liedtext-Zeitleiste und Wiedergabemarken}
+
+\subsection{Liedtext-Zeitleiste und LRC-Export}
+
+Die Liedtext-Zeitleiste hängt am Projekt (\texttt{project.lyrics}): Jeder Eintrag besteht aus Start-Tick und Text. Leerer Text ist unzulässig (\texttt{LyricTextEmpty}), die Start-Ticks müssen streng aufsteigend sein (\texttt{LyricStartNotAscending}), Zeitbasis sind 960 PPQ. Auf der Kommandozeile exportiert \texttt{--export-lyrics <path.lrc>} eine LRC-Datei: Der Kopf enthält \texttt{[ti:]}, \texttt{[ar:]}, \texttt{[by:Yeban]}, \texttt{[length:]} und \texttt{[offset:0]}, Zeitstempel sind auf Zentelsekunden genau und gerundet; ein Projekt ohne Liedtext schreibt nur die Kopf-Tags und meldet \texttt{lines=0} im Beleg. Die Datei wird atomar geschrieben und braucht keinen Bildschirm.
+
+Der Liedtext läuft über drei Träger: Der MIDI-Export schreibt Notensilben als \texttt{FF 05}-Lyric-Meta-Events; der MusicXML-Import sammelt Liedtext in \texttt{plan.lyrics}; die SVS-Synthese liest \texttt{score.notes[].lyric}, wobei eine leere Zeichenkette oder \texttt{'<SP>'} eine Pause bedeutet.
+
+\subsection{Wiedergabemarken}
+
+Wiedergabemarken (\texttt{PlaybackMarker}: Tick plus optionaler Name) liegen im Projekt und werden mit ihm gespeichert. Die Markenleiste der Transportleiste bietet Hinzufügen, Sprung zum vorherigen/nächsten, Sprung zu einer Marke aus der Liste, Umbenennen und Löschen; jede Aktion ist ein Undo-Schritt (Modellseite: \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}). Es sind die »Abschnittsmarkierungen« aus der Arrangement-Übersicht in Kapitel 1.
+
 \section{Zuordnung der Hilfethemen}
 
 \paragraph{Austauschregeln für Liedtext und Marker} Liedtext ist keine Spur, sondern eine \texttt{lyrics}-Zeitachse auf Projektebene (jede Zeile ein \texttt{start\_tick} plus Text, Start-Ticks streng aufsteigend); der einzige Schreibweg ist das Ersetzen der ganzen Tabelle per MCP \texttt{setLyrics} (genau eines von \texttt{lines} oder \texttt{lrcText}), die GUI hat keine Liedtextspur-Bearbeitung und keine Mitsing-Anzeige, und die CLI exportiert LRC nur per \texttt{--export-lyrics}---einen LRC-Import gibt es nicht. Der LRC-Export führt Zeitachsen-Zeilen mit Noten-\texttt{syllable}-Werten zusammen: benachbarte Silben derselben Platzierung mit höchstens 1 Beat Abstand werden eine Zeile, stumme Platzierungen werden übersprungen, Loop-Kopien werden entfaltet, und bei gleichem Tick gewinnt die Zeitachsen-Zeile; importierter MIDI-Liedtext (FF 05) hängt sich wieder an Noten-\texttt{syllable}-Werte und gelangt nicht in die Zeitachse auf Projektebene. Bei Markern stammen exportierte SMF-FF 06-Marker nur aus Abschnitten (Abschnitte ohne Namen übersprungen, pro Tick nur der erste behalten); allgemeine Wiedergabemarker gelangen nicht in die SMF und gehen beim Export verloren. Importierte FF 06-Marker werden Abschnittsbereiche (pro Tick gewinnt der spätere; Nicht-UTF-8 oder Länge null zählt als dropped) und stellen keine Wiedergabemarker wieder her.

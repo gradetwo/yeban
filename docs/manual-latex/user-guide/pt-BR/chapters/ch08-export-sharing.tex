@@ -491,6 +491,18 @@ ALS & Mantém a sessão e os dispositivos do Ableton Live; conveniente para a co
 
 A exportação cobre apenas áudio e formatos de troca de projeto: sem contêiner de vídeo, sem codec de vídeo nem opção de taxa de quadros, nenhum arquivo de vídeo é produzido. Os frames de \texttt{--wav-frames} são quadros de amostras de áudio (duração da renderização) — mesmo nome, significado diferente dos quadros de vídeo; não converta pela taxa de quadros.
 
+\section{Linha de tempo de letras e marcadores de reprodução}
+
+\subsection{Letras e exportação LRC}
+
+A linha de tempo de letras fica no projeto (\texttt{project.lyrics}): cada entrada é um tick de início mais um texto. Texto vazio é ilegal (\texttt{LyricTextEmpty}), os ticks de início precisam ser estritamente crescentes (\texttt{LyricStartNotAscending}) e a base de tempo é 960 PPQ. Na linha de comando, \texttt{--export-lyrics <path.lrc>} exporta um LRC: o cabeçalho traz \texttt{[ti:]}, \texttt{[ar:]}, \texttt{[by:Yeban]}, \texttt{[length:]} e \texttt{[offset:0]}, os carimbos de tempo são exatos ao centésimo e arredondados; um projeto sem letras grava apenas as tags de cabeçalho e informa \texttt{lines=0} no recibo. O arquivo é gravado de forma atômica e não precisa de tela.
+
+As letras também passam por três vias: a exportação MIDI grava as sílabas das notas como eventos meta de letra \texttt{FF 05}; a importação MusicXML reúne as letras em \texttt{plan.lyrics}; a síntese SVS lê \texttt{score.notes[].lyric}, em que string vazia ou \texttt{'<SP>'} significa pausa.
+
+\subsection{Marcadores de reprodução}
+
+Os marcadores de reprodução (\texttt{PlaybackMarker}: um tick mais um nome opcional) ficam no projeto e são salvos com ele. A faixa de marcadores da barra de transporte oferece adicionar, ir ao anterior/próximo, ir a um marcador da lista, renomear e excluir; cada ação é um único passo de desfazer (no modelo: \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}). São os «marcadores de seção» citados na visão geral do arranjo no capítulo 1.
+
 \section{Mapeamento de tópicos de ajuda}
 
 \paragraph{Regras de troca de letra e marcadores} A letra não é uma trilha, mas um eixo temporal \texttt{lyrics} no nível do projeto (cada linha: um \texttt{start\_tick} mais texto, ticks iniciais estritamente crescentes); a única escrita é a substituição de toda a tabela via MCP \texttt{setLyrics} (exatamente um de \texttt{lines} ou \texttt{lrcText}), a GUI não tem edição de trilha de letra nem exibição de acompanhamento, e a CLI só exporta LRC com \texttt{--export-lyrics}---não há importação de LRC. A exportação LRC mescla as linhas do eixo com os \texttt{syllable} das notas: sílabas adjacentes da mesma colocação a no máximo 1 batida se unem numa linha, colocações mudas são ignoradas, cópias em loop são expandidas e, no mesmo tick, vence a linha do eixo; a letra MIDI importada (FF 05) volta a se anexar aos \texttt{syllable} das notas e não entra no eixo de nível de projeto. Quanto aos marcadores, os FF 06 do SMF exportado vêm apenas das seções (seções sem nome ignoradas, só o primeiro mantido por tick); marcadores de reprodução gerais não entram no SMF e se perdem na exportação. FF 06 importados viram intervalos de seção (por tick vence o último; não UTF-8 ou comprimento zero contam como dropped) e não restauram marcadores de reprodução.

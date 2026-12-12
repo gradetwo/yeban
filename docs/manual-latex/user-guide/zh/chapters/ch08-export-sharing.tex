@@ -511,6 +511,18 @@ ALS & 保留 Ableton Live 的会话与设备；电子协作方便。 & 专有格
 
 导出只有音频与工程交换格式：没有视频容器、视频编码或帧率选项，导出不出视频文件。命令行 \texttt{--wav-frames} 里的 frames 指音频采样帧（渲染长度），与视频帧同名不同义，不要按帧率换算。
 
+\section{歌词时间轴与播放标记}
+
+\subsection{歌词时间轴与 LRC 导出}
+
+歌词时间轴挂在工程上（\texttt{project.lyrics}）：每一行是「起始 tick + 文本」。文本为空的行非法（\texttt{LyricTextEmpty}），起始 tick 必须严格升序（\texttt{LyricStartNotAscending}），时间基准是 960 PPQ。命令行用 \texttt{--export-lyrics <path.lrc>} 导出 LRC：头部写 \texttt{[ti:]}、\texttt{[ar:]}、\texttt{[by:Yeban]}、\texttt{[length:]}、\texttt{[offset:0]}，时间戳精确到厘秒并四舍五入；没有歌词的工程只写头部标签，回执里 \texttt{lines=0}。文件原子落盘，不需要显示器。
+
+歌词还经三条通道出入：MIDI 导出把音符的音节写成 \texttt{FF 05} 歌词元事件；MusicXML 导入把歌词收进 \texttt{plan.lyrics}；SVS 合成读 \texttt{score.notes[].lyric}，空串或 \texttt{'<SP>'} 表示休止。
+
+\subsection{播放标记}
+
+播放标记（\texttt{PlaybackMarker}：位置 tick + 可选名称）存在工程里，随工程保存。走带条的标记带提供添加、跳到上一个/下一个、从列表跳到指定标记、重命名与删除；每个动作都是一步撤销（模型侧是 \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}）。第 1 章「编曲区概览」提到的「段落标记」就是它们。
+
 \section{帮助主题映射}
 
 \paragraph{歌词与标记的交换口径} 歌词不是轨道，而是工程顶层 \texttt{lyrics} 时间轴（每行 \texttt{start\_tick} 加文本，起始 tick 严格升序）；写入只有 MCP \texttt{setLyrics} 整表替换（\texttt{lines} 与 \texttt{lrcText} 恰好二选一），图形界面无歌词轨编辑与跟唱显示，命令行只有 \texttt{--export-lyrics} 导出 LRC、无 LRC 导入。LRC 导出汇聚时间轴行与音符 \texttt{syllable}：同摆放相邻音节间隔不超过 1 拍合成一行、静音摆放跳过、循环拷贝展开、同 tick 以时间轴行为准；导入 MIDI 歌词（FF 05）贴回音符 \texttt{syllable}、不进顶层时间轴。标记方面，导出 SMF 的 FF 06 marker 只来自段落（空名段落跳过、同 tick 只留首个），通用播放标记不进 SMF、导出即丢失；导入 FF 06 落成段落区间（同 tick 后者胜、非 UTF-8 或零长计入 dropped），不恢复播放标记。
