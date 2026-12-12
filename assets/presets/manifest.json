@@ -1,0 +1,92 @@
+{
+  "$schema": "../../schemas/assets.manifest.schema.json",
+  "category": "presets",
+  "version": "1.0.0",
+  "items": [
+    {
+      "id": "preset-directory-readme",
+      "name": "README.md",
+      "relative_path": "assets/presets/README.md",
+      "sha256": "ad2359a348c5e3cd6c17512dfd35d8b7c9147b510e826ec69566b769b4a9be28",
+      "size_bytes": 1677,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "目录说明；不是预制内容。新增任何工厂预制时必须逐条登记 license / sha256 / size_bytes。"
+    },
+    {
+      "id": "sys:karoryfer-bigcat-cello:cello-warm-hall",
+      "name": "Cello Warm Hall",
+      "relative_path": "assets/presets/cello-warm-hall.json",
+      "sha256": "608f508cb2b434b5121c24dbe1ea8e889aba8a4a21be80cb9cae03b1613efe82",
+      "size_bytes": 1866,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂乐器预制（系统预制，只读）；数值全是草案值，待耳验，登记只登记不改数值。"
+    },
+    {
+      "id": "sys:karoryfer-big-rusty-drums:drums-punchy-room",
+      "name": "Drums Punchy Room",
+      "relative_path": "assets/presets/drums-punchy-room.json",
+      "sha256": "f357a39cd4ab969852db86f1fd0d9abe8d37f100ea53cd828ca9faa0a5b1fed6",
+      "size_bytes": 1921,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂乐器预制（系统预制，只读）；数值全是草案值，待耳验，登记只登记不改数值。"
+    },
+    {
+      "id": "sys:ixox-flute:flute-airy-hall",
+      "name": "Flute Airy Hall",
+      "relative_path": "assets/presets/flute-airy-hall.json",
+      "sha256": "ae0ec4f84965d12e6dc8b4774c573ca71d24a12c6ba19425acd3a8b50b339996",
+      "size_bytes": 1824,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂乐器预制（系统预制，只读）；数值全是草案值，待耳验，登记只登记不改数值。"
+    },
+    {
+      "id": "sys:freepats-spanish-classical-guitar:guitar-warm-room",
+      "name": "Guitar Warm Room",
+      "relative_path": "assets/presets/guitar-warm-room.json",
+      "sha256": "e327d76fb809f8820d4a9689ee376087d72453d6c596c27dc6a75c050e729391",
+      "size_bytes": 2047,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂乐器预制（系统预制，只读）；数值全是草案值，待耳验，登记只登记不改数值。"
+    },
+    {
+      "id": "sys:salamander-grand:piano-warm-room",
+      "name": "Piano Warm Room",
+      "relative_path": "assets/presets/piano-warm-room.json",
+      "sha256": "b9094e9452bb0ca3ccf9f6a2ff2784624c83740497f0c2e0e687e7c2fe5fd001",
+      "size_bytes": 1866,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂乐器预制（系统预制，只读）；数值全是草案值，待耳验，登记只登记不改数值。"
+    },
+    {
+      "id": "sys:karoryfer-bear-sax:sax-warm-room",
+      "name": "Sax Warm Room",
+      "relative_path": "assets/presets/sax-warm-room.json",
+      "sha256": "e3fbab91950754f56e0b3b2eb5cf2382d1807ee10abe8eb8fd5993e435d9b63d",
+      "size_bytes": 1829,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂乐器预制（系统预制，只读）；数值全是草案值，待耳验，登记只登记不改数值。"
+    }
+  ],
+  "note": "工厂预制：README 与六件工厂乐器预制（Piano/Cello/Guitar/Flute/Sax/Drums）。每件预制 JSON 作为独立 item 登记许可证与 SHA-256，与其它资产同口径；数值全是草案值，待耳验，登记不改数值。"
+}
