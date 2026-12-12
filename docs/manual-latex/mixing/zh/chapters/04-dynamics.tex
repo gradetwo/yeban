@@ -101,7 +101,13 @@ GR 读数 & 固定显示 0.0 dB & 不是实时衰减表 \\
 
 压缩器通常监听自己所在的轨。用侧链时，它的检波器改为监听另一条轨：增益衰减仍然作用于目标轨自己的信号，但增益何时动作跟随键轨。键信号永远不会进入目标轨的混音。
 
-在设备机架里选键：“侧链键源： 无 (点击切换)”这一行每点一次就切换到下一条可选轨。同样的连接也可以用 MCP \texttt{connectRouting}、边类型 \texttt{Sidechain} 建立。键必须是轨：总线和主总线不能做键源，主总线本身也不能被侧链。版本 1 每个目标只允许一个键。键取自源轨渲染后的输出，在其插入链之后（对轨而言是推子后）；目标压缩器关闭时，键被忽略。
+在设备机架里选键：“侧链键源： 无 (点击切换)”这一行每点一次就切换到下一条可选轨。同样的节点级连接也可以用 MCP \texttt{connectRouting}、边类型 \texttt{Sidechain} 建立。键必须是轨：总线和主总线不能做键源；主总线作目的的三方口径见下。版本 1 节点级每个目标只允许一个键，lane 级每个目的组至多一条。键取自源轨渲染后的输出，在其插入链之后（对轨而言是推子后）；目标压缩器关闭时，键被忽略。
+
+节点级侧链在编译时有六道静默过滤，任一命中边就不求值且无任何提示：带 lane 端点的边不走节点级；源为主总线；目的非主总线且不在轨表内；源不在可渲染槽位；源有入边音频且带器件；目的非主总线且源 \texttt{EntityId} 不小于目的 \texttt{EntityId}；同一目的已有键路由时后边丢弃（边 id 序先到先得）。其中 id 序、源带器件、后边丢弃三条用户无从预判：边建了、标签显示已接，实际不压，也没有任何提示。
+
+逐件 lane 侧链是同轨内的组对组键控：边带 \texttt{source\_lane}/\texttt{dest\_lane}，目的组须静态武装（其链会执行压缩），每目的组至多一条；诊断计数 \texttt{lane\_edges\_declared}（声明数）与 \texttt{lane\_edges\_evaluated}（真求值数）之差即未求值数。鼓预置生成会自动建 lane 边，路由图里看到自环 \texttt{Sidechain} 边属正常。
+
+主总线作目的有三方口径：GUI 拦截（标签「主总线不可侧链」并禁用），模型只校验源，MCP \texttt{connectRouting} 可建 Sidechain 到 master 的边且引擎明确求值——经 MCP 建的主总线侧链会真的压主总线压缩器。键增益上，节点级不读 \texttt{gain\_db}、键恒单位增益，MCP \texttt{gainDb}/\texttt{setRoutingGain} 写入后节点级无效果；只有 lane 级读 \texttt{gain\_db}（缺省 1.0）。\texttt{connectRouting} 的 schema 无 lane 字段，lane 边只能由鼓预置生成或工程文件手写。GUI 循环候选按轨的 \texttt{EntityId} 序（\texttt{BTreeMap}）而非界面轨序，轨多时点击次数与界面轨序对不上属正常。\texttt{AuxReturn} 可被选为目的（GUI 只拦 master），编译求值，与普通轨目的同规则。\texttt{gate.hpf\_hz}/\texttt{gate.lpf\_hz} 是门限检波滤波而非外部键输入，与 \texttt{Sidechain} 边无关。
 
 \section{限制器、门限器、扩展器的现状}
 
