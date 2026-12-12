@@ -52,11 +52,16 @@ Scheitelpunkt ziehen & Ändert Zeit und Wert dieses Scheitelpunkts in einem Schr
 Shift+Klick & Fügt unbedingt einen neuen Scheitelpunkt hinzu, auch in der Nähe eines vorhandenen — dessen Wert bleibt unberührt \\
 Alt+Klick & Löscht den nächsten Scheitelpunkt innerhalb der Toleranz; ist kein Scheitelpunkt in der Nähe, erscheint eine Ablehnungsmeldung („此处没有可删除的点“, kein löschbarer Punkt hier) und nichts wird gelöscht \\
 Cmd/Ctrl+Klick & Wechselt die Kurve dieses Scheitelpunkts im Kreis: Linear $\to$ Exponentiell $\to$ Logarithmisch $\to$ S-Kurve $\to$ Linear (nur die Kurve) \\
+
+Alt+Klick & Löscht den nächsten Scheitelpunkt innerhalb der Toleranz; ist kein Scheitelpunkt in der Nähe, wird die Ablehnung laut gemeldet (Hinweis, dass es hier keinen löschbaren Punkt gibt), nicht stillschweigend \\
+Cmd/Ctrl+Klick & Wechselt die Kurve dieses Scheitelpunkts im Kreis: Linear $\to$ Exponentiell $\to$ Logarithmisch $\to$ S-förmig $\to$ Linear (nur die Kurve) \\
 \hline
 \end{tabular}
 \end{table}
 
 Die Quelle des Einrastens ist zu unterscheiden: Der Tick von Klick-Hinzufügen/Ändern, Shift+Klick und Drag-Ablage rastet nach dem Einrast-Schalter und Raster des \textbf{Piano Rolls} ein (\texttt{roll\_snap\_enabled} samt Notenwert/Modus des Roll-Rasters), nicht nach dem Einrast-Schalter der Arrangement-Werkzeugleiste (\texttt{arr\_snap\_enabled} gilt nur für die Arrangement-Ebene); ist das Roll-Einrasten aus, rastet nichts ein. Löschen und Kurvenwechsel rasten nicht ein und nehmen nur den nächsten Scheitelpunkt innerhalb der 8-Pixel-Toleranz auf der Zeitachse. Im Projekt-JSON und über MCP gibt es für die Kurvenform nur die vier kanonischen Literale \texttt{Linear}, \texttt{Exponential}, \texttt{Logarithmic} und \texttt{SCurve} (TitleCase); Aliase und Kleinschreibung werden abgelehnt --- die deutschen Namen in diesem Kapitel (Linear, Exponentiell, Logarithmisch, S-Kurve) sind nur Anzeigenamen.
+
+Die Ticks der Punkte rasten am Raster ein: Der Tick beim Hinzufügen/Ändern per Klick, beim Hinzufügen mit Shift+Klick und beim Ablegen nach dem Ziehen wird über \texttt{snap\_tick} am aktuellen Pianorollen-Raster eingerastet; das Raster stammt aus \texttt{roll\_snap\_ticks\_from\_ui} (aktuelle Einstellung von Pianorollen-Raster und Einrastschalter). Jede Spur lässt sich außerdem einzeln ein-/ausklappen: Der Spurenkopf hat eine Klappschaltfläche (\texttt{fold-toggle}), die nur diese eine Spur ein- oder ausklappt, unabhängig vom Anzeigen/Ausblenden aller Spuren.
 
 Scheitelpunkte tragen keine sichtbare Markierung: Die Kurve ist ein einzelner 1,5\,px breiter
 Pfadstrich und ein Scheitelpunkt nur eine Ecke, ohne Punkt oder Griff; die Trefferprüfung nutzt

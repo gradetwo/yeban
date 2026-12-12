@@ -51,12 +51,16 @@ Click a vertex & Change that vertex's value in place (same tick, curve unchanged
 Drag a vertex & Change that vertex's time and value in one step, committed once on release; undo restores the original vertex \\
 Shift+click & Always add a new vertex, even when clicking near an existing vertex — its value is left untouched \\
 Alt+click & Delete the nearest vertex within tolerance; when no vertex is near, a rejection toast appears (``此处没有可删除的点'' --- no deletable point here) and nothing is deleted \\
+
+Alt+click & Delete the nearest vertex within tolerance; when no vertex is near, the refusal is reported loudly (a notice that there is no point to delete here), not silently \\
 Cmd/Ctrl+click & Cycle that vertex's curve: Linear $\to$ Exponential $\to$ Logarithmic $\to$ SCurve $\to$ Linear (curve only) \\
 \hline
 \end{tabular}
 \end{table}
 
 Mind which control drives snapping: the tick of click add/edit, Shift+click and drag drop snaps to the \textbf{piano roll} snap toggle and grid (\texttt{roll\_snap\_enabled} plus the roll grid's note value/mode), not the arrangement toolbar's snap toggle (\texttt{arr\_snap\_enabled} governs only the arrangement layer); with roll snap off, nothing snaps. Deleting points and cycling curves do not snap and only take the nearest vertex within the 8 px time-axis tolerance. In project JSON and MCP the curve shape has exactly four canonical literals, \texttt{Linear}, \texttt{Exponential}, \texttt{Logarithmic} and \texttt{SCurve} (TitleCase); aliases and lowercase spellings are rejected --- the names in this chapter are display names only.
+
+Point ticks snap to the grid: the tick for click add/edit, Shift+click add, and drag drop all snap through \texttt{snap\_tick} to the current piano-roll grid, taken from \texttt{roll\_snap\_ticks\_from\_ui} (the current piano-roll grid and snap-switch settings). Each lane can also be folded/expanded individually: the lane head has a fold button (\texttt{fold-toggle}) that collapses or expands only that one lane, independent of showing/hiding all lanes.
 
 Vertices have no visible marker: the curve is a single 1.5\,px stroked path and a vertex is only
 a corner, with no dot or handle; hit-testing still uses the time-axis 8 px tolerance (dragging also requires the pointer to be within 8 px vertically), so click by position.

@@ -81,6 +81,9 @@ UI 요소 & 사실 \\
 \hline
 레인 라벨 & 라벨은 UI 언어를 따른다(9개 언어 템플릿): 기본 언어인 중국어는 ``音量''／``声相''／``发送 <边 ID>''를, 영어는 ``Volume''／``Pan''／``Send <edge ID>''를 표시한다. 디바이스 파라미터는 그 이름을, 매크로는 그 이름을, MIDI CC는 ``CC <번호>''를 표시한다 \\
 읽기/쓰기 배지 & 배지는 UI 언어를 따른다: 읽기 꺼짐은 중국어로 ``读关''(영어로 ``Read off''), \texttt{Off}가 아닌 쓰기 모드는 중국어로 ``● 触碰''(영어로 ``● Touch'')으로 표시된다 \\
+
+레인 라벨 & 라벨은 UI 언어를 따릅니다(9개 언어 템플릿). 한국어에서는 “음량”／“팬”／“전송 <간선 ID>”로 표시되고, 장치 파라미터는 그 이름, 매크로는 그 이름, MIDI CC는 “CC <번호>”로 표시됩니다 \\
+읽기/쓰기 배지 & 배지는 UI 언어를 따릅니다. 읽기 꺼짐이면 “읽기꺼짐”, \texttt{Off}가 아닌 쓰기 모드이면 “\ensuremath{\bullet} 터치”로 표시됩니다 \\
 커브 색 & 읽기가 켜지면 밝게; 읽기가 꺼지면 어둡게, 하지만 포인트는 남음 \\
 마스터 버스 & 마스터 버스 트랙의 레인은 어레인지먼트에 그려지지 않음; 마스터 믹싱은 콘솔 스트립에 남음 \\
 빈 레인 & 포인트가 없는 레인은 저장되지 않음; UI는 프로젝트에 이미 존재하는 레인만 그림 \\
@@ -89,6 +92,8 @@ UI 요소 & 사실 \\
 \caption{자동화 레인의 표시 방식}
 \label{tab:automation-display}
 \end{table}
+
+점의 tick은 그리드에 스냅됩니다. 클릭으로 추가/수정, Shift+클릭으로 추가, 드래그해 놓은 위치의 tick은 모두 \texttt{snap\_tick}을 거쳐 현재 피아노롤 그리드에 스냅되며, 그리드는 \texttt{roll\_snap\_ticks\_from\_ui}(피아노롤 그리드와 스냅 스위치의 현재 설정)에서 가져옵니다. 각 레인은 개별적으로 접고 펼 수도 있습니다. 레인 헤드에 접기 버튼(\texttt{fold-toggle})이 있어 그 레인만 접거나 펼치며, 전체 레인 표시/숨기기와는 독립적입니다.
 
 선언된 이름이 없으면 장치 파라미터 레인은 \texttt{장치 \{슬롯\} 파라미터 \{인덱스\}}, 매크로 레인은 \texttt{매크로 \{인덱스\}}로 대체됩니다. 숫자는 슬롯·파라미터·매크로 인덱스이며 사용자가 붙인 이름이 아닙니다.
 
@@ -132,6 +137,8 @@ Shift+클릭 & 포인트 명시적 추가 & 기존 포인트의 8픽셀 허용 �
 커브 변경 & 맞은 포인트를 Ctrl+클릭해 커브를 순환 & 선형 → 지수 → 로그 → S 커브 → 선형 순환; MCP \texttt{curve}나 프로젝트 JSON으로도 가능 \\
 레인 생성 & UI 진입점 없음 & 첫 포인트를 쓰거나(MCP \texttt{yeban\_edit\_automation}) 프로젝트 JSON 편집 \\
 읽기/쓰기 플래그 & 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환; 레인 머리에는 \texttt{readEnabled}를 전환하는 읽기 스위치 버튼도 있음 & 읽기 스위치와 쓰기 모드 속성은 MCP \texttt{set\allowbreak Automation\allowbreak Lane}로 변경 \\
+
+읽기/쓰기 플래그 & 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환; 각 레인 헤드에는 64px 읽기 스위치 버튼(클릭해 전환, 툴팁 있음)도 있어 읽기 켜짐/꺼짐을 표시합니다 & 읽기 스위치와 쓰기 모드 속성은 MCP로도 변경할 수 있습니다(병행 진입점) \texttt{set\allowbreak Automation\allowbreak Lane}로 변경 \\
 \hline
 \end{tabular}
 \caption{자동화 포인트의 UI 편집 진입점}
@@ -221,6 +228,8 @@ Yeban은 샘플이나 부동소수점 초가 아니라 960 PPQ의 정수 클록�
 
 레인 머리에는 읽기 스위치 버튼이 있다. 클릭하면 \texttt{readEnabled}가 전환되고, 암시적 모양이 되면 레인 전체가 제거된다. 녹음 암은 없다. 쓰기 모드에도 진입점이 있다. 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환한다(배지는 ``● Touch''만 표시한다). \texttt{readEnabled}, \texttt{writeMode} 또는 명시적 \texttt{domain}을 바꾸려면 MCP \texttt{yeban\_edit\_notes}에서 \texttt{ops}에
 어레인지먼트 뷰에서는 각 레인에 클릭 가능한 읽기 스위치가 있어 \texttt{readEnabled}를 뒤집고, 배지는 읽기 상태를 표시한다.
+
+각 레인 헤드에는 64px 읽기 스위치 버튼(클릭해 전환, 툴팁 있음)이 있어 읽기 켜짐/꺼짐을 표시하고, 배지도 동시에 읽기/쓰기 상태를 표시합니다. 녹음 암은 없습니다. 쓰기 모드에는 진입점이 있다. 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환한다(배지는 ``● Touch''만 표시한다). \texttt{readEnabled}, \texttt{writeMode} 또는 명시적 \texttt{domain}을 바꾸려면 MCP \texttt{yeban\_edit\_notes}에서 \texttt{ops}에
 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}을 넣는다; 레인
 전체를 제거하려면 같은 모양에 \texttt{remove: true}를 쓴다. 레인을 빈 채로
 만들 수는 없다: 모델은 ``포인트 없음, 읽기 켜짐, Off, 오버라이드 없음''이라는
@@ -463,6 +472,8 @@ UI에서 레인 생성/삭제 & 포인트를 쓰거나 프로젝트를 편집하
 일괄 삭제 & 없음; Alt+클릭으로 한 번에 하나씩 삭제 \\
 포인트 커브 변경 & 있음; Ctrl+클릭으로 커브를 순환; 클릭은 커브를 보존하고 새 포인트는 선형 \\
 읽기/쓰기 스위치와 모드 선택기 & 쓰기 모드 버튼: 있음(레인마다 하나, \texttt{Off}↔\texttt{Touch}); 읽기 스위치 버튼: 있음(레인 머리, \texttt{readEnabled} 전환); 읽기 속성은 MCP로도 변경 \\
+
+읽기/쓰기 스위치와 모드 선택기 & 쓰기 모드 버튼: 있음(레인마다 하나, \texttt{Off}↔\texttt{Touch}); 읽기 스위치 버튼: 있음(레인 헤드마다 하나, 64px, 클릭해 전환); MCP는 병행 진입점 \\
 \texttt{Write}/\texttt{Touch}/\texttt{Latch} 분리 & 없음; \texttt{Off}가 아닌 세 모드 모두 릴리스 시 포인트 하나를 씀 \\
 연속 페이더 녹음 & 없음; 릴리스 하나가 포인트 하나를 씀 \\
 센드 게인 슬라이더 녹음 & 없음; 슬라이더는 정적 라우팅 게인만 바꿈 \\

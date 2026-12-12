@@ -71,6 +71,8 @@ Empty lane & a lane with no points is not persisted; the UI draws only lanes tha
 \label{tab:automation-display}
 \end{table}
 
+Point ticks snap to the grid: the tick for click add/edit, Shift+click add, and drag drop all snap through \texttt{snap\_tick} to the current piano-roll grid, taken from \texttt{roll\_snap\_ticks\_from\_ui} (the current piano-roll grid and snap-switch settings). Each lane can also be folded/expanded individually: the lane head has a fold button (\texttt{fold-toggle}) that collapses or expands only that one lane, independent of showing/hiding all lanes.
+
 When the declared name is absent, the device-parameter lane falls back to a nine-language template — English shows \texttt{device \{slot\} param \{index\}} (Chinese shows “设备 \{slot\} 参数 \{index\}”) — and the macro lane to \texttt{macro \{index\}} (Chinese “宏 \{index\}”); the numbers are slot/parameter/macro indices, not user-given names.
 
 \screenshot{automation-lane-overview}{Arrangement view with several automation lanes visible, including volume, pan and device-parameter bands with read/write badges}
@@ -109,6 +111,8 @@ Shift+click & add a point explicitly & creates a point even inside the 8 px tole
 Change curve & Ctrl+click the hit point to cycle its curve & Linear → Exponential → Logarithmic → SCurve → Linear; also via MCP \texttt{curve} or project JSON \\
 Create lane & no UI entry & write the first point (MCP \texttt{yeban\_edit\_automation}) or edit project JSON \\
 Read/write flags & one ``write mode'' button per lane, toggling between \texttt{Off} and \texttt{Touch}; the lane head also has a read-switch button toggling \texttt{readEnabled} & read switch and write-mode attributes still change through MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+
+Read/write flags & one ``write mode'' button per lane, toggling between \texttt{Off} and \texttt{Touch}; each lane head also has a 64px read-switch button (click to toggle, with tooltip) showing read on/off & read switch and write-mode attributes also change through MCP (parallel entry) \texttt{set\allowbreak Automation\allowbreak Lane} \\
 \hline
 \end{tabular}
 \caption{UI edit entry points for automation points}
@@ -192,6 +196,8 @@ For legacy projects whose lane already stores \texttt{Write} or \texttt{Latch}, 
 
 The lane head has a read-switch button: clicking toggles \texttt{readEnabled}, and if the lane becomes the implicit shape it is removed entirely; there is no record arm. Write mode also has an entry point — one ``write mode'' button per lane, toggling between \texttt{Off} and \texttt{Touch} (the badge only ever shows ``\ensuremath{\bullet} Touch''). To change \texttt{readEnabled}, \texttt{writeMode} or an explicit \texttt{domain}, use MCP \texttt{yeban\_edit\_notes} with \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; to remove the whole lane, use \texttt{remove: true} in the same shape. A lane cannot be created empty: the model refuses to persist the implicit shape ``no points, read on, Off, no override''. Write the first point through \texttt{yeban\_edit\_automation}; the lane appears with the point, then its attributes can be changed.
 In the arrangement view each lane has a clickable read switch that flips \texttt{readEnabled}; the badge shows the read state.
+
+Each lane head has a 64px read-switch button (click to toggle, with tooltip) showing read on/off, and the badge shows read/write state at the same time. There is no record arm. Write mode does have an entry point — one ``write mode'' button per lane, toggling between \texttt{Off} and \texttt{Touch} (the badge only ever shows ``\ensuremath{\bullet} Touch''). To change \texttt{readEnabled}, \texttt{writeMode} or an explicit \texttt{domain}, use MCP \texttt{yeban\_edit\_notes} with \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; to remove the whole lane, use \texttt{remove: true} in the same shape. A lane cannot be created empty: the model refuses to persist the implicit shape ``no points, read on, Off, no override''. Write the first point through \texttt{yeban\_edit\_automation}; the lane appears with the point, then its attributes can be changed.
 
 \subsection{Recording actually writes one point}
 
@@ -385,6 +391,8 @@ Marquee-select points & none; dragging an empty band only marquee-selects clips,
 Batch delete & none; points are deleted one at a time with Alt+click \\
 Change point curve & yes; Ctrl+click cycles the curve; clicking preserves the curve, new points are linear \\
 Read/write switches and mode selector & write-mode button: yes (one per lane, \texttt{Off}$\leftrightarrow$\texttt{Touch}); read-switch button: yes (lane head, toggles \texttt{readEnabled}); read attributes also change through MCP \\
+
+Read/write switches and mode selector & write-mode button: yes (one per lane, \texttt{Off}$\leftrightarrow$\texttt{Touch}); read-switch button: yes (one per lane head, 64px, click to toggle); MCP is a parallel entry \\
 \texttt{Write}/\texttt{Touch}/\texttt{Latch} separation & none; all three non-\texttt{Off} modes write one point on release \\
 Continuous fader recording & none; one release writes one point \\
 Send-gain slider recording & none; the slider only changes the static routing gain \\

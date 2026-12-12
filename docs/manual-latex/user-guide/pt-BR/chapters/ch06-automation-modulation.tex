@@ -51,12 +51,16 @@ Clicar em um vértice & Muda o valor desse vértice no lugar (mesmo tick, curva 
 Arrastar um vértice & Muda seu tempo e seu valor em um só passo, confirmado uma só vez ao soltar; desfazer restaura o vértice original \\
 Shift+clique & Adiciona sempre um vértice novo, mesmo perto de um vértice existente — seu valor fica intacto \\
 Alt+clique & Exclui o vértice mais próximo dentro da tolerância; se não houver nenhum vértice por perto, aparece um aviso de recusa («此处没有可删除的点», nenhum ponto excluível aqui) e nada é excluído \\
+
+Alt+clique & Exclui o vértice mais próximo dentro da tolerância; se não houver nenhum vértice por perto, a recusa é avisada em voz alta (aviso de que não há nenhum ponto para excluir aqui), não em silêncio \\
 Cmd/Ctrl+clique & Alterna a curva desse vértice em ciclo: Linear $\to$ Exponencial $\to$ Logarítmica $\to$ Curva em S $\to$ Linear (só a curva) \\
 \hline
 \end{tabular}
 \end{table}
 
 Distinga a fonte do encaixe: o tick de adicionar/editar com clique, Shift+clique e soltar arrastando encaixa na chave e na grade do \textbf{piano roll} (\texttt{roll\_snap\_enabled} e o valor de nota/modo da grade do roll), não na chave de encaixe da barra de ferramentas do arranjo (\texttt{arr\_snap\_enabled} só rege a camada de arranjo); com o encaixe do roll desligado, nada encaixa. Excluir pontos e trocar a curva não encaixam e só pegam o vértice mais próximo dentro da tolerância de 8 px no eixo de tempo. No JSON do projeto e no MCP a forma da curva tem só quatro literais canônicos, \texttt{Linear}, \texttt{Exponential}, \texttt{Logarithmic} e \texttt{SCurve} (TitleCase); apelidos e grafias em minúsculas são recusados --- os nomes deste capítulo (Linear, Exponencial, Logarítmica, Curva em S) são só nomes de exibição.
+
+Os ticks dos pontos se ajustam à grade: o tick ao adicionar/editar com clique, ao adicionar com Shift+clique e ao soltar após arrastar se ajusta por \texttt{snap\_tick} à grade atual do piano roll, tomada de \texttt{roll\_snap\_ticks\_from\_ui} (ajustes atuais da grade do piano roll e da chave de ajuste). Cada faixa também pode ser recolhida/expandida individualmente: o cabeçalho da faixa tem um botão de recolher (\texttt{fold-toggle}) que só recolhe ou expande aquela faixa, independentemente de mostrar/ocultar todas as faixas.
 
 Os vértices não têm marca visível: a curva é um único traço de 1,5\,px e um vértice é apenas
 uma quina, sem ponto nem alça; o teste de acerto continua com a tolerância de 8 px no eixo de tempo (arrastar também exige 8 px na vertical), então clique pela posição.

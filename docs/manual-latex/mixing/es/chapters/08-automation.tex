@@ -62,6 +62,9 @@ Elemento de la interfaz & Hecho \\
 \hline
 Etiqueta del carril & Las etiquetas siguen el idioma de la interfaz (plantillas en nueve idiomas): el chino, idioma predeterminado, muestra «音量»／«声相»／«发送 <边 ID>»; el inglés muestra «Volume»／«Pan»／«Send <edge ID>»; un parámetro de dispositivo muestra su nombre, una macro su nombre, MIDI CC muestra «CC <número>» \\
 Insignia de lectura/escritura & La insignia sigue el idioma de la interfaz: lectura apagada muestra «读关» en chino («Read off» en inglés); un modo de escritura distinto de \texttt{Off} muestra «\ensuremath{\bullet} 触碰» en chino («\ensuremath{\bullet} Touch» en inglés) \\
+
+Etiqueta del carril & Las etiquetas siguen el idioma de la interfaz (plantillas en nueve idiomas): en español se muestra «Volumen»／«Panorámica»／«Envío <ID de arista>»; un parámetro de dispositivo muestra su nombre, una macro su nombre, MIDI CC muestra «CC <número>» \\
+Insignia de lectura/escritura & La insignia sigue el idioma de la interfaz: lectura apagada muestra «Lectura apag.»; un modo de escritura distinto de \texttt{Off} muestra «\ensuremath{\bullet} Toque» \\
 Color de la curva & brillante cuando la lectura está activada; tenue cuando la lectura está desactivada, pero los puntos permanecen \\
 Bus maestro & los carriles de la pista del bus maestro no se dibujan en el arreglo; la mezcla maestra permanece en la tira de la consola \\
 Carril vacío & un carril sin puntos no persiste; la interfaz solo dibuja los carriles que ya existen en el proyecto \\
@@ -70,6 +73,8 @@ Carril vacío & un carril sin puntos no persiste; la interfaz solo dibuja los ca
 \caption{Cómo se muestran los carriles de automatización}
 \label{tab:automation-display}
 \end{table}
+
+Los ticks de los puntos se ajustan a la rejilla: el tick al añadir/editar con clic, al añadir con Shift+clic y al soltar tras arrastrar se ajusta mediante \texttt{snap\_tick} a la rejilla actual del piano roll, tomada de \texttt{roll\_snap\_ticks\_from\_ui} (ajustes actuales de rejilla del piano roll e interruptor de ajuste). Cada carril también puede plegarse/desplegarse por separado: la cabecera del carril tiene un botón de plegado (\texttt{fold-toggle}) que solo pliega o despliega ese carril, independientemente de mostrar/ocultar todos los carriles.
 
 Si falta el nombre declarado, la pista de parámetro de dispositivo recurre a \texttt{dispositivo \{ranura\} parámetro \{índice\}} y la pista de macro a \texttt{macro \{índice\}}; los números son índices de ranura, parámetro o macro, no nombres puestos por el usuario.
 
@@ -111,6 +116,8 @@ Mayús+clic & añadir un punto explícito & crea un punto incluso dentro de la t
 Cambiar curva & Ctrl+clic en el punto alcanzado para ciclar su curva & lineal → exponencial → logarítmica → curva en S → lineal; también mediante MCP \texttt{curve} o JSON del proyecto \\
 Crear carril & sin entrada en la interfaz & escribe el primer punto (MCP \texttt{yeban\_edit\_automation}) o edita el JSON del proyecto \\
 Indicadores de lectura/escritura & un botón «modo de escritura» por carril, que alterna entre \texttt{Off} y \texttt{Touch}; la cabecera del carril también tiene un botón de interruptor de lectura que alterna \texttt{readEnabled} & el interruptor de lectura y los atributos del modo de escritura siguen cambiándose mediante MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+
+Indicadores de lectura/escritura & un botón «modo de escritura» por carril, que alterna entre \texttt{Off} y \texttt{Touch}; cada cabecera de carril tiene además un botón de interruptor de lectura de 64px (clic para alternar, con tooltip) que muestra lectura encendida/apagada & el interruptor de lectura y los atributos del modo de escritura también se cambian mediante MCP (entrada paralela) \texttt{set\allowbreak Automation\allowbreak Lane} \\
 \hline
 \end{tabular}
 \caption{Puntos de entrada de la interfaz para editar puntos de automatización}
@@ -194,6 +201,8 @@ Si una pista de un proyecto antiguo aún guarda \texttt{Write} o \texttt{Latch},
 
 La cabecera del carril tiene un botón de interruptor de lectura: al pulsarlo se alterna \texttt{readEnabled}, y si el carril pasa a la forma implícita se elimina entero; no hay armado de grabación. El modo de escritura también tiene un punto de entrada: un botón «modo de escritura» por carril, que alterna entre \texttt{Off} y \texttt{Touch} (la insignia solo muestra «\ensuremath{\bullet} Toque»). Para cambiar \texttt{readEnabled}, \texttt{writeMode} o un \texttt{domain} explícito, usa MCP \texttt{yeban\_edit\_notes} con \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} en \texttt{ops}; para eliminar todo el carril, usa \texttt{remove: true} en la misma forma. Un carril no puede crearse vacío: el modelo se niega a persistir la forma implícita «sin puntos, lectura activada, Off, sin anulación». Escribe el primer punto mediante \texttt{yeban\_edit\_automation}; el carril aparece con el punto, y luego se pueden cambiar sus atributos.
 En la vista de arreglo cada carril tiene un interruptor de lectura clicable que invierte \texttt{readEnabled}; la insignia muestra el estado de lectura.
+
+Cada cabecera de carril tiene un botón de interruptor de lectura de 64px (clic para alternar, con tooltip) que muestra lectura encendida/apagada, y la insignia muestra a la vez el estado de lectura/escritura. No hay armado de grabación. El modo de escritura sí tiene un punto de entrada: un botón «modo de escritura» por carril, que alterna entre \texttt{Off} y \texttt{Touch} (la insignia solo muestra «\ensuremath{\bullet} Toque»). Para cambiar \texttt{readEnabled}, \texttt{writeMode} o un \texttt{domain} explícito, usa MCP \texttt{yeban\_edit\_notes} con \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} en \texttt{ops}; para eliminar todo el carril, usa \texttt{remove: true} en la misma forma. Un carril no puede crearse vacío: el modelo se niega a persistir la forma implícita «sin puntos, lectura activada, Off, sin anulación». Escribe el primer punto mediante \texttt{yeban\_edit\_automation}; el carril aparece con el punto, y luego se pueden cambiar sus atributos.
 
 \subsection{La grabación realmente escribe un punto}
 
@@ -387,6 +396,8 @@ Selección de puntos por marco & ninguna; arrastrar una banda vacía solo selecc
 Borrado en lote & ninguno; los puntos se eliminan de uno en uno con Alt+clic \\
 Cambiar la curva de un punto & sí; Ctrl+clic cicla la curva; el clic conserva la curva, los puntos nuevos son lineales \\
 Interruptores de lectura/escritura y selector de modo & botón de modo de escritura: sí (uno por carril, \texttt{Off}$\leftrightarrow$\texttt{Touch}); botón de interruptor de lectura: sí (cabecera del carril, alterna \texttt{readEnabled}); los atributos de lectura también cambian mediante MCP \\
+
+Interruptores de lectura/escritura y selector de modo & botón de modo de escritura: sí (uno por carril, \texttt{Off}$\leftrightarrow$\texttt{Touch}); botón de interruptor de lectura: sí (uno por cabecera de carril, 64px, clic para alternar); MCP es una entrada paralela \\
 Separación de \texttt{Write}/\texttt{Touch}/\texttt{Latch} & ninguna; los tres modos distintos de \texttt{Off} escriben un punto al soltar \\
 Grabación continua de fader & ninguna; una soltada escribe un punto \\
 Grabación del deslizador de ganancia de envío & ninguna; el deslizador solo cambia la ganancia estática de enrutado \\

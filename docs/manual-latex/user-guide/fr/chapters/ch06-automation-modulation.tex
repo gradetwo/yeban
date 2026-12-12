@@ -49,12 +49,16 @@ Cliquer un sommet & Modifier la valeur de ce sommet sur place (même temps, cour
 Glisser un sommet & Modifier son temps et sa valeur en une fois, validé une seule fois au relâcher ; annuler restaure le sommet d'origine \\
 Shift+clic & Ajouter toujours un nouveau sommet, même près d'un sommet existant — sa valeur reste intacte \\
 Alt+clic & Supprimer le sommet le plus proche dans la tolérance ; s'il n'y a pas de sommet à proximité, un message de refus s'affiche («此处没有可删除的点», aucun point supprimable ici) et rien n'est supprimé \\
+
+Alt+clic & Supprimer le sommet le plus proche dans la tolérance ; s'il n'y a pas de sommet à proximité, le refus est signalé bruyamment (avis qu'il n'y a aucun point à supprimer ici), pas en silence \\
 Cmd/Ctrl+clic & Faire défiler la courbe de ce sommet : Linéaire $\to$ Exponentielle $\to$ Logarithmique $\to$ Courbe en S $\to$ Linéaire (courbe seulement) \\
 \hline
 \end{tabular}
 \end{table}
 
 Distinguez la source de l'accrochage : le tick d'ajout/édition au clic, de Maj+clic et de dépôt par glisser s'accroche à l'interrupteur et à la grille du \textbf{piano roll} (\texttt{roll\_snap\_enabled} et la valeur de note/le mode de la grille du roll), pas à l'interrupteur d'accrochage de la barre d'outils d'arrangement (\texttt{arr\_snap\_enabled} ne régit que la couche arrangement) ; accrochage du roll éteint, rien ne s'accroche. Supprimer un point et changer de courbe ne s'accrochent pas et ne prennent que le sommet le plus proche dans la tolérance de 8 px sur l'axe du temps. Dans le JSON du projet et via MCP, la forme de courbe n'a que quatre littéraux canoniques, \texttt{Linear}, \texttt{Exponential}, \texttt{Logarithmic} et \texttt{SCurve} (TitleCase) ; alias et graphies en minuscules sont refusés --- les noms de ce chapitre (Linéaire, Exponentielle, Logarithmique, Courbe en S) ne sont que des noms d'affichage.
+
+Les ticks des points s'alignent sur la grille : le tick lors de l'ajout/modification par clic, de l'ajout par Shift+clic et du dépôt après glisser s'aligne via \texttt{snap\_tick} sur la grille actuelle du piano roll, prise de \texttt{roll\_snap\_ticks\_from\_ui} (réglages actuels de la grille du piano roll et de l'interrupteur d'alignement). Chaque voie peut aussi être pliée/dépliée individuellement : la tête de voie a un bouton de pliage (\texttt{fold-toggle}) qui ne replie ou ne déplie que cette voie, indépendamment de l'affichage/masquage de toutes les voies.
 
 Les sommets n'ont aucune marque visible : la courbe est un seul chemin tracé de 1,5\,px et un
 sommet n'est qu'un angle, sans pastille ni poignée ; le test de proximité reste à 8 px sur l'axe du temps (un glissement exige en plus d'être à 8 px près verticalement), donc on

@@ -62,6 +62,9 @@ Dans la vue de l'arrangement, une piste peut avoir plusieurs voies d'automatisat
 \hline
 Étiquette de voie & Les étiquettes suivent la langue de l'interface (modèles en neuf langues) : le chinois, langue par défaut, affiche « 音量 »／« 声相 »／« 发送 <边 ID> » ; l'anglais affiche « Volume »／« Pan »／« Send <edge ID> » ; un paramètre d'appareil affiche son nom, une macro son nom, MIDI CC affiche « CC <numéro> » \\
 Insigne lecture/écriture & L'insigne suit la langue de l'interface : lecture désactivée affiche « 读关 » en chinois (« Read off » en anglais) ; un mode d'écriture différent de \texttt{Off} affiche « \ensuremath{\bullet} 触碰 » en chinois (« \ensuremath{\bullet} Touch » en anglais) \\
+
+Étiquette de voie & Les étiquettes suivent la langue de l'interface (modèles en neuf langues) : en français s'affiche « Volume »／« Panoramique »／« Envoi <ID d'arête> » ; un paramètre d'appareil affiche son nom, une macro son nom, MIDI CC affiche « CC <numéro> » \\
+Insigne lecture/écriture & L'insigne suit la langue de l'interface : lecture arrêtée affiche « Lecture arrêt » ; un mode d'écriture différent de \texttt{Off} affiche « \ensuremath{\bullet} Touche » \\
 Couleur de la courbe & claire quand la lecture est active ; atténuée quand elle est inactive, mais les points restent \\
 Bus maître & les voies de la piste du bus maître ne sont pas dessinées dans l'arrangement ; le mixage du bus maître reste sur la console \\
 Voie vide & une voie sans point n'est pas persistée ; l'interface ne dessine que les voies déjà présentes dans le projet \\
@@ -70,6 +73,8 @@ Voie vide & une voie sans point n'est pas persistée ; l'interface ne dessine qu
 \caption{Comment les voies d'automatisation sont affichées}
 \label{tab:automation-display}
 \end{table}
+
+Les ticks des points s'alignent sur la grille : le tick lors de l'ajout/modification par clic, de l'ajout par Shift+clic et du dépôt après glisser s'aligne via \texttt{snap\_tick} sur la grille actuelle du piano roll, prise de \texttt{roll\_snap\_ticks\_from\_ui} (réglages actuels de la grille du piano roll et de l'interrupteur d'alignement). Chaque voie peut aussi être pliée/dépliée individuellement : la tête de voie a un bouton de pliage (\texttt{fold-toggle}) qui ne replie ou ne déplie que cette voie, indépendamment de l'affichage/masquage de toutes les voies.
 
 Si le nom déclaré manque, la piste de paramètre d’appareil retombe sur \texttt{appareil \{slot\} paramètre \{index\}} et la piste de macro sur \texttt{macro \{index\}} ; les nombres sont des index de slot, de paramètre ou de macro, pas des noms choisis par l’utilisateur.
 
@@ -111,6 +116,8 @@ Supprimer un point & Alt+clic sur le point touché (tolérance 8 px) & aussi via
 Changer la courbe & Ctrl+clic sur le point touché pour faire tourner sa courbe & linéaire → exponentielle → logarithmique → courbe en S → linéaire ; aussi via MCP \texttt{curve} ou JSON du projet \\
 Créer une voie & aucune entrée d'interface & écrire le premier point (MCP \texttt{yeban\_edit\_automation}) ou modifier le JSON du projet \\
 Drapeaux lecture/écriture & un bouton « mode d’écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} ; la tête de voie a aussi un bouton commutateur de lecture qui bascule \texttt{readEnabled} & le commutateur de lecture et les attributs du mode d’écriture se modifient toujours via MCP \texttt{set\allowbreak Automation\allowbreak Lane} \\
+
+Drapeaux lecture/écriture & un bouton « mode d’écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} ; chaque tête de voie a en outre un bouton commutateur de lecture de 64px (clic pour basculer, avec infobulle) montrant lecture activée/arrêtée & le commutateur de lecture et les attributs du mode d’écriture se modifient aussi via MCP (entrée parallèle) \texttt{set\allowbreak Automation\allowbreak Lane} \\
 \hline
 \end{tabular}
 \caption{Points d'entrée d'édition des points d'automatisation dans l'interface}
@@ -194,6 +201,8 @@ Si une piste d’un ancien projet stocke encore \texttt{Write} ou \texttt{Latch}
 
 La tête de voie a un bouton commutateur de lecture : un clic bascule \texttt{readEnabled}, et si la voie devient la forme implicite elle est supprimée entièrement ; il n'y a pas de bras d'enregistrement. Le mode d'écriture a aussi un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « \textbullet{} Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
 Dans la vue arrangement, chaque voie a un commutateur de lecture cliquable qui inverse \texttt{readEnabled} ; l'insigne montre l'état de lecture.
+
+Chaque tête de voie a un bouton commutateur de lecture de 64px (clic pour basculer, avec infobulle) montrant lecture activée/arrêtée, et l'insigne montre en même temps l'état lecture/écriture. Il n'y a pas de bras d'enregistrement. Le mode d'écriture a bien un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « \textbullet{} Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
 
 \subsection{Enregistrement écrit en fait un point}
 
@@ -387,6 +396,8 @@ Sélection au lasso des points & aucune ; glisser une bande vide ne sélectionne
 Suppression par lot & aucune ; les points sont supprimés un par un avec Alt+clic \\
 Changer la courbe d’un point & oui ; Ctrl+clic fait tourner la courbe ; le clic conserve la courbe, les nouveaux points sont linéaires \\
 Commutateurs lecture/écriture et sélecteur de mode & bouton mode d’écriture : oui (un par voie, \texttt{Off}$\leftrightarrow$\texttt{Touch}) ; bouton commutateur de lecture : oui (tête de voie, bascule \texttt{readEnabled}) ; les attributs de lecture changent aussi via MCP \\
+
+Commutateurs lecture/écriture et sélecteur de mode & bouton mode d’écriture : oui (un par voie, \texttt{Off}$\leftrightarrow$\texttt{Touch}) ; bouton commutateur de lecture : oui (un par tête de voie, 64px, clic pour basculer) ; MCP est une entrée parallèle \\
 Séparation \texttt{Write}/\texttt{Touch}/\texttt{Latch} & aucune ; les trois modes non-\texttt{Off} écrivent un point au relâchement \\
 Enregistrement continu du fader & aucun ; un relâchement écrit un point \\
 Enregistrement du curseur de gain d'envoi & aucun ; le curseur ne change que le gain statique du routage \\
