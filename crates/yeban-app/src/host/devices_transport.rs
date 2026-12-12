@@ -6398,44 +6398,111 @@ pub fn refresh_timeline_block_selected(ui: &MainWindow) {
     let primary_str = primary.as_str();
     let blocks = ui.get_timeline_blocks();
     let block_count = blocks.row_count();
+    let cur_sel = ui.get_timeline_block_selected();
+    let cur_pri = ui.get_timeline_block_primary();
 
     if selected_count == 0 && primary_str.is_empty() {
-        let cur_sel = ui.get_timeline_block_selected();
-        let sel_all_false = cur_sel.row_count() == block_count && cur_sel.iter().all(|flag| !flag);
-        if !sel_all_false {
-            let flags = vec![false; block_count];
-            ui.set_timeline_block_selected(ModelRc::new(VecModel::from(flags)));
+        let cleared_sel = cur_sel
+            .as_any()
+            .downcast_ref::<VecModel<bool>>()
+            .is_some_and(|vec| {
+                if vec.row_count() != block_count {
+                    return false;
+                }
+                for i in 0..block_count {
+                    if vec.row_data(i) == Some(true) {
+                        vec.set_row_data(i, false);
+                    }
+                }
+                true
+            });
+        if !cleared_sel {
+            ui.set_timeline_block_selected(ModelRc::new(VecModel::from(vec![false; block_count])));
         }
-        let cur_pri = ui.get_timeline_block_primary();
-        let pri_all_false = cur_pri.row_count() == block_count && cur_pri.iter().all(|flag| !flag);
-        if !pri_all_false {
-            let flags = vec![false; block_count];
-            ui.set_timeline_block_primary(ModelRc::new(VecModel::from(flags)));
+        let cleared_pri = cur_pri
+            .as_any()
+            .downcast_ref::<VecModel<bool>>()
+            .is_some_and(|vec| {
+                if vec.row_count() != block_count {
+                    return false;
+                }
+                for i in 0..block_count {
+                    if vec.row_data(i) == Some(true) {
+                        vec.set_row_data(i, false);
+                    }
+                }
+                true
+            });
+        if !cleared_pri {
+            ui.set_timeline_block_primary(ModelRc::new(VecModel::from(vec![false; block_count])));
+        }
+        return;
+    }
+
+    let sel_vec = cur_sel
+        .as_any()
+        .downcast_ref::<VecModel<bool>>()
+        .filter(|vec| vec.row_count() == block_count);
+    let pri_vec = cur_pri
+        .as_any()
+        .downcast_ref::<VecModel<bool>>()
+        .filter(|vec| vec.row_count() == block_count);
+
+    enum SelectedMatcher {
+        Empty,
+        Single(slint::SharedString),
+        Small(Vec<slint::SharedString>),
+        Set(std::collections::HashSet<slint::SharedString>),
+    }
+    impl SelectedMatcher {
+        fn contains(&self, id: &slint::SharedString) -> bool {
+            match self {
+                Self::Empty => false,
+                Self::Single(only) => only.as_str() == id.as_str(),
+                Self::Small(list) => list
+                    .iter()
+                    .any(|candidate| candidate.as_str() == id.as_str()),
+                Self::Set(set) => set.contains(id),
+            }
+        }
+    }
+
+    let matcher = if selected_count == 0 {
+        SelectedMatcher::Empty
+    } else if selected_count == 1 {
+        selected_model
+            .row_data(0)
+            .map_or(SelectedMatcher::Empty, SelectedMatcher::Single)
+    } else if selected_count > 16 {
+        SelectedMatcher::Set(selected_model.iter().collect())
+    } else {
+        SelectedMatcher::Small(selected_model.iter().collect())
+    };
+
+    if let (Some(sel_vec), Some(pri_vec)) = (sel_vec, pri_vec) {
+        for (i, block) in blocks.iter().enumerate() {
+            let next_sel = matcher.contains(&block.clip_ulid);
+            if sel_vec.row_data(i) != Some(next_sel) {
+                sel_vec.set_row_data(i, next_sel);
+            }
+            let next_pri = !primary_str.is_empty() && block.clip_ulid.as_str() == primary_str;
+            if pri_vec.row_data(i) != Some(next_pri) {
+                pri_vec.set_row_data(i, next_pri);
+            }
         }
         return;
     }
 
     let mut flags = Vec::with_capacity(block_count);
     let mut primary_flags = Vec::with_capacity(block_count);
-    if selected_count > 16 {
-        let selected_set: std::collections::HashSet<slint::SharedString> =
-            selected_model.iter().collect();
-        for block in blocks.iter() {
-            flags.push(selected_set.contains(&block.clip_ulid));
-            primary_flags.push(!primary_str.is_empty() && block.clip_ulid.as_str() == primary_str);
-        }
-    } else {
-        let selected: Vec<slint::SharedString> = selected_model.iter().collect();
-        for block in blocks.iter() {
-            let id = block.clip_ulid.as_str();
-            flags.push(selected.iter().any(|candidate| candidate.as_str() == id));
-            primary_flags.push(!primary_str.is_empty() && id == primary_str);
-        }
+    for block in blocks.iter() {
+        flags.push(matcher.contains(&block.clip_ulid));
+        primary_flags.push(!primary_str.is_empty() && block.clip_ulid.as_str() == primary_str);
     }
-    write_slice_if_changed(ui.get_timeline_block_selected(), &flags, |model| {
+    write_slice_if_changed(cur_sel, &flags, |model| {
         ui.set_timeline_block_selected(model)
     });
-    write_slice_if_changed(ui.get_timeline_block_primary(), &primary_flags, |model| {
+    write_slice_if_changed(cur_pri, &primary_flags, |model| {
         ui.set_timeline_block_primary(model)
     });
 }

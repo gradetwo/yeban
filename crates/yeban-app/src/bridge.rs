@@ -6861,7 +6861,7 @@ impl ViewState {
             .filter_map(|id| project.tracks.get(id))
             .map(|t| t.clips.len())
             .sum();
-        let topology_unchanged = self.project_id == project.id.to_canonical_string()
+        let topology_unchanged = self.project_id.parse::<EntityId>().ok() == Some(project.id)
             && self.ticks_per_pixel == ticks_per_pixel
             && self.bar_length_ticks == bar_ticks
             && !self.has_meter_changes
@@ -6873,7 +6873,7 @@ impl ViewState {
                 .tracks
                 .iter()
                 .zip(display_ids.iter())
-                .all(|(tv, id)| tv.id == id.to_canonical_string());
+                .all(|(tv, id)| tv.id.parse::<EntityId>().ok() == Some(*id));
 
         if !topology_unchanged {
             *self = Self::from_project_with_zoom_cursor_layout_and_selection(
@@ -6959,13 +6959,20 @@ impl ViewState {
         self.collapsed = self.tracks.iter().map(|t| t.folder_collapsed).collect();
 
         // 3. 自动化泳道（仅在工程或当前视图含泳道时刷新）
-        self.automation_lanes = crate::automation::project_lanes_with_rows_folded(
-            project,
-            &rows,
-            ticks_per_pixel,
-            cursor_tick,
-            folded,
-        )?;
+        if !self.automation_lanes.is_empty()
+            || project
+                .tracks
+                .values()
+                .any(|track| !track.automation_lanes.is_empty())
+        {
+            self.automation_lanes = crate::automation::project_lanes_with_rows_folded(
+                project,
+                &rows,
+                ticks_per_pixel,
+                cursor_tick,
+                folded,
+            )?;
+        }
         Ok(true)
     }
 
@@ -7876,19 +7883,23 @@ impl ViewState {
                 clip_ids.insert(note.clip_id.as_str());
             }
         } else {
-            for id in selected_ulids {
-                for note in &self.notes {
-                    if &note.id != id {
-                        continue;
-                    }
-                    count += 1;
-                    min_pitch = min_pitch.min(note.pitch);
-                    max_pitch = max_pitch.max(note.pitch);
-                    span = Some(match span {
-                        None => (note.start_tick, note.end_tick),
-                        Some((start, end)) => (start.min(note.start_tick), end.max(note.end_tick)),
-                    });
-                    clip_ids.insert(note.clip_id.as_str());
+            for note in &self.notes {
+                let freq = selected_ulids
+                    .iter()
+                    .filter(|id| id.as_str() == note.id.as_str())
+                    .count();
+                if freq == 0 {
+                    continue;
+                }
+                count += freq;
+                min_pitch = min_pitch.min(note.pitch);
+                max_pitch = max_pitch.max(note.pitch);
+                span = Some(match span {
+                    None => (note.start_tick, note.end_tick),
+                    Some((start, end)) => (start.min(note.start_tick), end.max(note.end_tick)),
+                });
+                clip_ids.insert(note.clip_id.as_str());
+                if count == selected_ulids.len() {
                     break;
                 }
             }

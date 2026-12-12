@@ -8008,33 +8008,41 @@ pub(super) fn active_requests_i32(active: usize) -> i32 {
 }
 
 pub(super) fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
-    let selected: Vec<String> = {
-        use slint::Model as _;
-        ui.get_selected_ulids()
-            .iter()
-            .map(|id| id.to_string())
-            .collect()
-    };
+    use slint::Model as _;
     let lang = current_language();
-    let summary = view.selection_summary(&selected);
-    let selection = match summary {
-        Some(ref summary) => {
-            let start = view.timecode_at(summary.start_tick);
-            let end = view.timecode_at(summary.end_tick);
-            if summary.count > 0 {
-                status_selection_notes_full(summary, &start, &end, lang)
-            } else {
-                status_selection_range(&start, &end, lang)
+    let selected_model = ui.get_selected_ulids();
+    if selected_model.row_count() == 0 {
+        set_str_if_changed(
+            ui.get_status_selection(),
+            status_selection_empty_for(lang),
+            |v| ui.set_status_selection(v),
+        );
+    } else {
+        let selected: Vec<String> = selected_model.iter().map(|id| id.to_string()).collect();
+        let selection = match view.selection_summary(&selected) {
+            Some(ref summary) => {
+                let start = view.timecode_at(summary.start_tick);
+                let end = view.timecode_at(summary.end_tick);
+                if summary.count > 0 {
+                    status_selection_notes_full(summary, &start, &end, lang)
+                } else {
+                    status_selection_range(&start, &end, lang)
+                }
             }
-        }
-        None => status_selection_empty_for(lang).to_owned(),
-    };
-    ui.set_status_selection(selection.into());
-    #[rustfmt::skip]
-    ui.set_status_device(
-        status_device_cell_text(&view.audio_config_display, lang, ui.get_audio_output_silent())
-            .into(),
+            None => status_selection_empty_for(lang).to_owned(),
+        };
+        set_str_if_changed(ui.get_status_selection(), &selection, |v| {
+            ui.set_status_selection(v)
+        });
+    }
+    let device_text = status_device_cell_text(
+        &view.audio_config_display,
+        lang,
+        ui.get_audio_output_silent(),
     );
+    set_str_if_changed(ui.get_status_device(), &device_text, |v| {
+        ui.set_status_device(v)
+    });
 }
 
 /// 同 [`refresh_undo`]，但调用方**已经**持有活窗口（键盘路径就是这样）。
