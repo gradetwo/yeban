@@ -84,12 +84,12 @@ L'export hors ligne et la prévisualisation complète exécutent la chaîne de p
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, >=latex, node distance=4mm]
-  \node[draw, rounded corners, minimum width=18mm, minimum height=7mm] (scan) {scan VST3/CLAP};
-  \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {usable row\\pick instrument};
-  \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {path gate\\validate load};
-  \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\binding + latency + state};
+  \node[draw, rounded corners, minimum width=18mm, minimum height=7mm] (scan) {analyser VST3/CLAP};
+  \node[draw, rounded corners, right=of scan, minimum width=18mm, minimum height=7mm, align=center] (row) {ligne utilisable\\choisir l'instrument};
+  \node[draw, rounded corners, right=of row, minimum width=20mm, minimum height=7mm, align=center] (gate) {porte de chemin\\valider le chargement};
+  \node[draw, rounded corners, below=of gate, minimum width=26mm, minimum height=7mm, align=center] (dev) {ExternalInstrument\\liaison + latence + état};
   \node[draw, rounded corners, left=of dev, minimum width=22mm, minimum height=7mm, align=center] (rt) {temps réel\\VST3/CLAP armé en direct};
-  \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {offline export/full preview\\tous les effets dans l'ordre};
+  \node[draw, rounded corners, right=of dev, minimum width=27mm, minimum height=7mm, align=center] (off) {export hors ligne/aperçu complet\\tous les effets dans l'ordre};
   \draw[->] (scan) -- (row);
   \draw[->] (row) -- (gate);
   \draw[->] (gate) -- (dev);
