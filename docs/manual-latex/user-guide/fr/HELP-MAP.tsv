@@ -9,6 +9,9 @@ chapter	section	anchor
 01	Créer une piste, placer un clip, jouer	project-first-arrange
 01	Enregistrer et exporter	project-save-export
 02	Huit entrées dans le menu Fichier	project-file-menu
+
+02	Sept entrées dans le menu Fichier	project-file-menu
+02	Association de fichiers et ouverture par double-clic	file-association
 02	Le choix du projet de démarrage	project-startup-chooser
 02	Sauver est atomique	project-atomic-save
 02	Fichiers de projet et le groupe d'actifs	project-container-assets
@@ -21,6 +24,9 @@ chapter	section	anchor
 03	Créer des clips	clips-create
 03	Déplacer, étirer et couper/copier/coller	clips-move-resize
 03	Ajuster l'extension du clip, fusion et multi-sélection	clips-merge-multiselect
+
+03	Presse-papiers (trois types internes au processus)	clipboard-in-process
+03	Étirement, fusion et multi-sélection	clips-merge-multiselect
 03	Paramètres du clip / matrice de lancement de clips	clips-launch-matrix
 03	Glisser-déposer inter-pistes et changement de piste	clips-cross-track
 03	Plugins et ARA : analyse, chargement et liaison	plugins-ara-panel
@@ -38,6 +44,7 @@ chapter	section	anchor
 05	Commencer l'enregistrement / Monitoring d'entrée	record-panel-input
 05	Où vont les enregistrements	record-landing
 05	Importer et placer	audio-import-place
+05	Import par glisser-déposer	drag-import
 05	Rognage et fondus	audio-trim-fade
 05	Ne vous laissez pas tromper par le message « terminé »	audio-receipt-honesty
 05	Sortie MIDI matérielle et hôte d'horloge	midi-clock-host

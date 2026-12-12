@@ -37,6 +37,10 @@ You can also open directly from the command line: \texttt{yeban-app --open <path
 
 \screenshot{ch02-file-menu}{The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template, Rename Project and Project info}
 
+File association and double-click open: the Linux DEB registers the MIME type \texttt{application/x-yeban} with desktop entry \texttt{Exec=yeban --open \%F}, so double-clicking a \texttt{.yeban} file opens it in Yeban; macOS declares the UTI \texttt{dev.yeban.project} with \texttt{LSHandlerRank} set to \texttt{Owner}, so double-clicking opens in Yeban there too. The Windows MSI has no ProgId or extension association, so double-clicking will not open Yeban: open from inside the app, or associate manually in the system and launch with a bare path (\texttt{yeban-app <path>.yeban}). A bare \texttt{.yeban} path argument must point to an existing file and is mutually exclusive with \texttt{--open}; giving both is rejected.
+
+\screenshot{ch02-file-menu}{The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template and Rename Project}
+
 \subsection{Rename the Project}
 
 ``Rename Project...'' in the File menu opens the rename dialog with the current project title already filled in. Edit it, then press Enter to confirm or Esc to cancel; an empty title shows an error and the dialog stays open, keeping the old title. Confirming changes only the project title metadata, not the file name on disk; the change is undoable (Cmd/Ctrl+Z) and is written into the project file at the next save.
@@ -516,6 +520,9 @@ A proposal (Musical PR) is in one of three states, open/merged/rejected: a rejec
 Section & Help topic \\
 \hline
 Eight entries in the File menu & \texttt{project-file-menu} \\
+
+Seven entries in the File menu & \texttt{project-file-menu} \\
+File association and double-click open & \texttt{file-association} \\
 Startup project chooser & \texttt{project-startup-chooser} \\
 Saving is atomic & \texttt{project-atomic-save} \\
 Project files and asset pool & \texttt{project-container-assets} \\

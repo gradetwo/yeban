@@ -131,6 +131,8 @@ The bar count follows the clip's pixel width: about one bar per 3 px, clamped to
   \item \textbf{Split}: select a clip and press Cmd/Ctrl+T to cut it at the playhead.
 \end{itemize}
 
+The clipboard lives inside the process: the clip, note and automation clipboards are mutually exclusive (copying one kind clears the other two), valid only for this run, with no interchange with the system clipboard --- nothing can be pasted across applications, and quitting the app loses it. The system clipboard has exactly one entry point: copying the missing-sound reasons in the rescue panel (see Chapter 11).
+
 Dragging previews the destination before you release; you can cancel mid-drag without
 leaving a half-finished state.
 
@@ -787,6 +789,9 @@ Track types / track header & \texttt{tracks-types-header} \\
 Create clips & \texttt{clips-create} \\
 Move, resize, cut/copy/paste & \texttt{clips-move-resize} \\
 Trim, Merge and Multi-select Editing & \texttt{clips-merge-multiselect} \\
+
+Clipboard (three in-process kinds) & \texttt{clipboard-in-process} \\
+Merge and multi-select editing & \texttt{clips-merge-multiselect} \\
 Clip parameters / launch matrix & \texttt{clips-launch-matrix} \\
 Cross-track drag and track change & \texttt{clips-cross-track} \\
 Plugins and ARA: scan, load, bind & \texttt{plugins-ara-panel} \\

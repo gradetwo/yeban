@@ -27,6 +27,8 @@ could go stale.
 
 Start it with \texttt{yeban-tui [project.yeban]} (no argument opens the demo project); \texttt{yeban-tui --write-demo <path>} writes the demo project (with assets) as a \texttt{.yeban} file and exits; \texttt{yeban-tui --help} prints usage and a key summary, and the full keymap table lives in the crate's README. The TUI shares the engine host, project read/write and shortcut policy table with the GUI; only the presentation layer differs.
 
+The TUI clipboard is separate from the GUI: clips and notes each have their own clipboard (Ctrl+C copy, Ctrl+V paste, Ctrl+X cut, acting on the clip grid or the note view depending on focus), clip paste lands at the bar cursor on the selected track and note paste lands at the cursor tick inside the note view; the TUI has no automation clipboard and does not interchange with the GUI clipboard.
+
 \begin{table}[htbp]
 \centering
 \caption{What each entry point suits}

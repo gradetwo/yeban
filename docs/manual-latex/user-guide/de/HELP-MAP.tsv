@@ -9,6 +9,9 @@ chapter	section	anchor
 01	Spur, Clip und Wiedergabe	project-first-arrange
 01	Speichern und Exportieren	project-save-export
 02	Acht Einträge im Datei-Menü	project-file-menu
+
+02	Sieben Einträge im Datei-Menü	project-file-menu
+02	Dateizuordnung und Doppelklick-Öffnen	file-association
 02	Start-Projektauswahl	project-startup-chooser
 02	Speichern ist atomar	project-atomic-save
 02	Projektdateien und Asset-Pool	project-container-assets
@@ -21,6 +24,9 @@ chapter	section	anchor
 03	Clips erstellen	clips-create
 03	Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen	clips-move-resize
 03	Clip-Kanten ziehen, Zusammenführen und Bearbeiten mit Mehrfachauswahl	clips-merge-multiselect
+
+03	Zwischenablage (drei prozessinterne Arten)	clipboard-in-process
+03	Zusammenführen und Bearbeiten mit Mehrfachauswahl	clips-merge-multiselect
 03	Clip-Parameter / Launch-Matrix	clips-launch-matrix
 03	Spurübergreifendes Ziehen und Spurwechsel	clips-cross-track
 03	Plugins und ARA: scannen, laden, binden	plugins-ara-panel
@@ -38,6 +44,7 @@ chapter	section	anchor
 05	Aufnahmefenster / Eingangsmonitoring	record-panel-input
 05	Wo Aufnahmen landen	record-landing
 05	Importieren und platzieren	audio-import-place
+05	Import per Ziehen und Ablegen	drag-import
 05	Kürzen und Ein-/Ausblenden	audio-trim-fade
 05	Lassen Sie sich nicht von „vollständig“ täuschen	audio-receipt-honesty
 05	Hardware-MIDI-Ausgang und Clock-Host	midi-clock-host

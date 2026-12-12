@@ -38,6 +38,10 @@
 
 \screenshot{ch02-file-menu}{파일 메뉴를 펼친 모습. 새 빈 프로젝트, 템플릿에서 새로 만들기, 프로젝트 열기/복원, 프로젝트 저장, 다른 이름으로 저장, 템플릿으로 저장, 프로젝트 이름 바꾸기, 프로젝트 정보를 표시}
 
+파일 연결과 두 번 클릭으로 열기: Linux DEB는 MIME 형식 \texttt{application/x-yeban}을 등록하고 데스크톱 항목은 \texttt{Exec=yeban --open \%F}이므로, \texttt{.yeban} 파일을 두 번 클릭하면 Yeban으로 열립니다. macOS는 UTI \texttt{dev.yeban.project}를 선언하고 \texttt{LSHandlerRank}가 \texttt{Owner}라서 두 번 클릭하면 역시 Yeban으로 열립니다. Windows MSI에는 ProgId/확장자 연결이 없어 두 번 클릭해도 Yeban으로 열리지 않습니다. 앱 안에서 열거나, 시스템에서 수동으로 연결한 뒤 옵션 없는 경로로 실행하세요(\texttt{yeban-app <경로>.yeban}). 옵션 없는 \texttt{.yeban} 경로 인수는 존재하는 파일을 가리켜야 하며 \texttt{--open}과 서로 배타적이라, 둘을 함께 주면 거부됩니다.
+
+\screenshot{ch02-file-menu}{파일 메뉴를 펼친 모습. 새 빈 프로젝트, 템플릿에서 새로 만들기, 프로젝트 열기/복원, 프로젝트 저장, 다른 이름으로 저장, 템플릿으로 저장, 프로젝트 이름 바꾸기를 표시}
+
 \subsection{프로젝트 이름 바꾸기}
 
 파일 메뉴의 「프로젝트 이름 바꾸기...」를 열면 현재 프로젝트 제목이 이미 입력된 이름 바꾸기 대화상자가 열립니다. 편집한 뒤 Enter를 눌러 확인하거나 Esc를 눌러 취소합니다. 제목이 비어 있으면 오류가 표시되고 대화상자가 열린 채로 유지되며 이전 제목이 유지됩니다. 확인하면 프로젝트 제목 메타데이터만 바뀌고 디스크의 파일 이름은 바뀌지 않습니다. 이 변경은 실행 취소가 가능하며(Cmd/Ctrl+Z) 다음 저장 때 프로젝트 파일에 기록됩니다.
@@ -481,6 +485,9 @@ Yeban에는 별도의 “버전 기록” 기능이 없습니다. 모든 편집�
 절 & 도움말 주제 \\
 \hline
 File 메뉴의 여덟 항목 & \texttt{project-file-menu} \\
+
+File 메뉴의 일곱 항목 & \texttt{project-file-menu} \\
+파일 연결과 두 번 클릭으로 열기 & \texttt{file-association} \\
 시작 프로젝트 선택기 & \texttt{project-startup-chooser} \\
 저장은 원자적입니다 & \texttt{project-atomic-save} \\
 프로젝트 파일과 자산 풀 & \texttt{project-container-assets} \\

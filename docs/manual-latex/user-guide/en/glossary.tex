@@ -109,4 +109,8 @@
   \item[autosave] Writing the project draft to \texttt{<name>.yeban.autosave} beside the project every 60 seconds; one copy, overwritten.
   \item[backup] A copy of the \texttt{.yeban} file you make yourself; the app never creates \texttt{.bak} files, and the autosave draft is not a backup.
   \item[crash recovery] Reopening the autosave draft from the recovery panel after a crash or forced quit.
+
+  \item[clipboard (three in-process kinds)] The mutually exclusive in-process clip, note and automation clipboards; no interchange with the system clipboard, lost on quit.
+  \item[drag-and-drop import] Dragging audio or MIDI files into the window to import them one by one; unsupported types are explicitly refused.
+  \item[file association] The operating-system registration binding the \texttt{.yeban} extension to Yeban; registered on Linux and macOS, not by the Windows MSI.
 \end{description}

@@ -37,6 +37,10 @@
 
 \screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息八项}
 
+文件关联与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%F}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。Windows MSI 没有 ProgId／扩展名关联，双击不会用夜半打开：请从应用内打开，或在系统里手动关联后以裸路径启动（\texttt{yeban-app <路径>.yeban}）。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。
+
+\screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程七项}
+
 \subsection{重命名工程}
 
 「文件」菜单中的「重命名工程...」打开重命名对话框，输入框里已填好当前工程标题。 改好后按 Enter 确认、Esc 取消；标题留空时对话框会报错并不关闭，旧标题保留。 确认后只改工程标题这项元数据，不改磁盘文件名；改动可撤销（Cmd/Ctrl+Z），随下一次保存写进工程文件。
@@ -442,6 +446,9 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 本章小节 & 帮助主题 \\
 \hline
 文件菜单里的八个入口 & \texttt{project-file-menu} \\
+
+文件菜单里的七个入口 & \texttt{project-file-menu} \\
+文件关联与双击打开 & \texttt{file-association} \\
 启动工程选择器 & \texttt{project-startup-chooser} \\
 保存是原子的 & \texttt{project-atomic-save} \\
 工程文件与资产池 & \texttt{project-container-assets} \\

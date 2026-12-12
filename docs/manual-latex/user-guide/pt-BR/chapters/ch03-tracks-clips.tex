@@ -128,6 +128,8 @@ O número de barras segue a largura em pixels do clipe: cerca de uma barra a cad
   \item \textbf{Dividir}: selecione um clip e pressione Cmd/Ctrl+T para cortá-lo no playhead.
 \end{itemize}
 
+A área de transferência vive dentro do processo: as áreas de clipes, notas e automação excluem-se mutuamente (copiar um tipo apaga os outros dois), valem só para esta execução e não trocam nada com a área de transferência do sistema --- não dá para colar em outro aplicativo, e sair do aplicativo a perde. A área de transferência do sistema tem um único ponto de entrada: copiar os motivos dos sons faltantes no painel de resgate (veja o capítulo 11).
+
 Arrastar mostra uma prévia do destino antes de soltar; é possível cancelar no meio do
 arraste sem deixar um estado pela metade.
 
@@ -783,6 +785,9 @@ Tipos de faixa / cabeçalho da faixa & \texttt{tracks-types-header} \\
 Criar clips & \texttt{clips-create} \\
 Mover, redimensionar, recortar/copiar/colar & \texttt{clips-move-resize} \\
 Ajustar a extensão do clipe, mesclar e edição com multisseleção & \texttt{clips-merge-multiselect} \\
+
+Área de transferência (três tipos no processo) & \texttt{clipboard-in-process} \\
+Mesclar e edição com multisseleção & \texttt{clips-merge-multiselect} \\
 Parâmetros de clip / matriz de disparo & \texttt{clips-launch-matrix} \\
 Arraste entre faixas e mudança de faixa & \texttt{clips-cross-track} \\
 Plug-in e ARA: verificação, carregamento e vinculação & \texttt{plugins-ara-panel} \\

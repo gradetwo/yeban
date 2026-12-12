@@ -16,6 +16,8 @@ Yeban은 터미널 사용자 인터페이스(TUI) 진입점을 제공하며, 소
 
 \texttt{yeban-tui [프로젝트.yeban]}로 실행한다(인수 없으면 데모 프로젝트가 열린다). \texttt{yeban-tui --write-demo <경로>}는 내장 데모 프로젝트를 \texttt{.yeban} 파일로 쓰고 종료한다. \texttt{yeban-tui --help}는 사용법과 키 요약을 보여 주며, 전체 키맵 표는 해당 크레이트의 README에 있다. TUI는 GUI와 엔진 호스트, 프로젝트 읽기/쓰기, 단축키 정책 표를 공유하고, 표현 계층만 다르다.
 
+TUI 클립보드는 GUI와 분리되어 있습니다. 클립과 음표에 각각 독립 클립보드가 있고(Ctrl+C 복사, Ctrl+V 붙여넣기, Ctrl+X 잘라내기; 포커스에 따라 클립 격자나 음표 보기에 작용), 클립 붙여넣기는 선택 트랙의 마디 커서 위치에, 음표 붙여넣기는 음표 보기 안 커서 tick에 떨어집니다. TUI에는 자동화 클립보드가 없고 GUI 클립보드와도 주고받지 않습니다.
+
 \begin{table}[htbp]
 \centering
 \caption{각 진입점에 적합한 용도}

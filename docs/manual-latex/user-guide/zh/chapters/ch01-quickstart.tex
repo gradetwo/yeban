@@ -89,6 +89,8 @@ macOS 上先运行 \texttt{xcode-select --install}，再用 \texttt{git clone ht
 \label{fig:ch01-flow}
 \end{figure}
 
+双击打开的平台口径：Linux（DEB）与 macOS 上双击 \texttt{.yeban} 文件会用夜半打开（文件关联见第 2 章）；Windows MSI 没有注册扩展名关联，双击不会用夜半打开，请从应用内打开，或手动关联后以裸路径启动。
+
 \subsection{首次启动与新手引导}
 
 第一次启动时，应用\emph{不会}自动打开新手引导\index{新手引导 (onboarding tour)}：启动选择器开着时会抑制它，关闭后也不会补弹；用 \texttt{--open} 启动时按设计跳过。想看引导请从「帮助 $\to$ 新手引导」手动打开。引导带你认界面：欢迎页、走带栏\index{走带栏 (transport bar)}、轨道区、钢琴卷帘、混音控制台，最后是检查器\index{检查器 (inspector)}与音色库\index{音色库 (sound library)}。共 7 步，只有钢琴卷帘与混音控制台两步会真的切换下琴台页签；检查器步只在左侧检查器未显示时才打开它；其余步骤只移动导览卡片，不切换界面。

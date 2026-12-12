@@ -103,6 +103,8 @@
   \item \textbf{分割}：选中片段后按 Cmd/Ctrl+T，在播放头处切开。
 \end{itemize}
 
+剪贴板是进程内的：片段、音符、自动化三类剪贴板互斥（复制一类会清掉另外两类），只在本次运行内有效，不与系统剪贴板互通，不能跨应用粘贴，退出应用即丢失。系统剪贴板只有一个入口：缺音源救援面板里的复制缺失原因（见第 11 章）。
+
 拖动过程有预览：应用会显示片段将要落到的位置，松手才真正写入工程；拖动中可以
 取消，不会留下半途状态。
 
@@ -703,6 +705,9 @@ GUI 已有冻结/解冻入口：「文件」菜单「冻结/解冻当前轨」�
 创建片段 & \texttt{clips-create} \\
 移动、拉伸与剪贴 & \texttt{clips-move-resize} \\
 裁边、合并与多选编辑 & \texttt{clips-merge-multiselect} \\
+
+剪贴板（进程内三类） & \texttt{clipboard-in-process} \\
+拉伸、合并与多选编辑 & \texttt{clips-merge-multiselect} \\
 片段参数与 Clip 激发矩阵 & \texttt{clips-launch-matrix} \\
 跨轨拖动与换轨 & \texttt{clips-cross-track} \\
 插件与 ARA：扫描、装载、绑定 & \texttt{plugins-ara-panel} \\

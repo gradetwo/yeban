@@ -38,6 +38,10 @@ También puedes abrir directamente desde la línea de comandos: \texttt{yeban-ap
 
 \screenshot{ch02-file-menu}{El menú Archivo desplegado, con Nuevo proyecto en blanco, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla, Renombrar proyecto e Información del proyecto etiquetados}
 
+Asociación de archivos y apertura con doble clic: el DEB de Linux registra el tipo MIME \texttt{application/x-yeban} con la entrada de escritorio \texttt{Exec=yeban --open \%F}, así que hacer doble clic en un archivo \texttt{.yeban} lo abre en Yeban; macOS declara el UTI \texttt{dev.yeban.project} con \texttt{LSHandlerRank} en \texttt{Owner}, y allí el doble clic también abre en Yeban. El MSI de Windows no tiene ProgId ni asociación de extensión, así que el doble clic no abrirá Yeban: abre desde la aplicación, o asocia manualmente en el sistema y arranca con una ruta sin opciones (\texttt{yeban-app <ruta>.yeban}). Un argumento de ruta \texttt{.yeban} sin opciones debe apuntar a un archivo existente y es mutuamente excluyente con \texttt{--open}; dar ambos se rechaza.
+
+\screenshot{ch02-file-menu}{El menú Archivo desplegado, con Nuevo proyecto en blanco, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla y Renombrar proyecto etiquetados}
+
 \subsection{Renombrar el proyecto}
 
 «Renombrar proyecto...» en el menú Archivo abre el diálogo de cambio de nombre con el título actual del proyecto ya rellenado. Edítelo y pulse Enter para confirmar o Esc para cancelar; un título vacío muestra un error y el diálogo permanece abierto, conservando el título anterior. La confirmación solo cambia el título del proyecto en los metadatos, no el nombre del archivo en el disco; el cambio se puede deshacer (Cmd/Ctrl+Z) y se escribe en el archivo del proyecto en el próximo guardado.
@@ -538,6 +542,9 @@ Una propuesta (Musical PR) está en uno de tres estados, open/merged/rejected: e
 Sección & Tema de ayuda \\
 \hline
 Ocho entradas en el menú Archivo & \texttt{project-file-menu} \\
+
+Siete entradas en el menú Archivo & \texttt{project-file-menu} \\
+Asociación de archivos y apertura con doble clic & \texttt{file-association} \\
 Selector de proyectos al arrancar & \texttt{project-startup-chooser} \\
 Guardar es atómico & \texttt{project-atomic-save} \\
 Archivos de proyecto y banco de recursos & \texttt{project-container-assets} \\

@@ -234,6 +234,10 @@ Colocar el último audio importado en la pista de audio actual lo pone en la lí
 tiempo de la pista de audio actual. El punto de colocación sigue al cabezal de reproducción y a la pista seleccionada — si no hay ninguna pista de audio válida seleccionada, el clip cae en la primera pista de audio del proyecto —, así que comprueba ambos antes de colocar
 para no poner material en la pista equivocada o en la posición equivocada.
 
+tiempo de la pista de audio actual. El punto de colocación sigue al cabezal de
+reproducción y a la pista seleccionada, así que comprueba ambos antes de colocar
+para no poner material en la pista equivocada o en la posición equivocada. Sin una pista de audio seleccionada válida (nada seleccionado, una pista que no es de audio o el bus maestro), la colocación recae en la primera pista de audio existente en orden interno de EntityId, que no tiene por qué ser la pista más alta de la interfaz.
+
 \subsection{Importación por arrastrar y soltar}
 
 Al soltar un archivo en la ventana se clasifica solo por extensión, nunca por contenido: audio (\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff}, \texttt{.aifc}), MIDI (\texttt{.mid}, \texttt{.midi}) y todo lo demás no compatible, incluidos los archivos sin extensión. El audio soltado se importa en segundo plano y, al terminar, crea automáticamente una pista de audio nueva y coloca el clip en el cabezal de reproducción; el MIDI soltado se analiza en segundo plano y crea clips con las opciones de importación MIDI predeterminadas. Los tipos no compatibles se rechazan explícitamente con el mensaje «Tipo de archivo soltado no compatible: <ruta>; solo se admite audio WAV y MIDI .mid/.midi» (en chino en la aplicación). El mensaje dice solo WAV, pero la tabla de clasificación acepta en realidad las siete extensiones de audio anteriores.
@@ -320,6 +324,7 @@ Sección & Tema de ayuda \\
 Panel de grabación / monitorización de entrada & \texttt{record-panel-input} \\
 Dónde caen las grabaciones & \texttt{record-landing} \\
 Importar y colocar & \texttt{audio-import-place} \\
+Importación arrastrando y soltando & \texttt{drag-import} \\
 Recortar y fundir & \texttt{audio-trim-fade} \\
 No te dejes engañar por «completo» & \texttt{audio-receipt-honesty} \\
 Salida MIDI por hardware y host de reloj & \texttt{midi-clock-host} \\

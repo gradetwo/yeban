@@ -9,6 +9,9 @@ chapter	section	anchor
 01	Дорожка, клип и воспроизведение	project-first-arrange
 01	Сохранение и экспорт	project-save-export
 02	Восемь пунктов меню «Файл»	project-file-menu
+
+02	Семь пунктов меню «Файл»	project-file-menu
+02	Ассоциация файлов и открытие двойным щелчком	file-association
 02	Начальный выбор проекта	project-startup-chooser
 02	Атомарность сохранения	project-atomic-save
 02	Файлы проекта и пул ассетов	project-container-assets
@@ -21,6 +24,9 @@ chapter	section	anchor
 03	Создание клипов	clips-create
 03	Перемещение, размер, вырезание/копирование/вставка	clips-move-resize
 03	Изменение длительности клипа, объединение и правка нескольких выделений	clips-merge-multiselect
+
+03	Буфер обмена (три внутрипроцессных вида)	clipboard-in-process
+03	Объединение и правка нескольких выделений	clips-merge-multiselect
 03	Параметры клипа / матрица запуска	clips-launch-matrix
 03	Перетаскивание между дорожками и смена дорожки	clips-cross-track
 03	Плагины и ARA: сканирование, загрузка, привязка	plugins-ara-panel
@@ -38,6 +44,7 @@ chapter	section	anchor
 05	Панель записи / мониторинг входа	record-panel-input
 05	Куда попадают записи	record-landing
 05	Импорт и размещение	audio-import-place
+05	Импорт перетаскиванием	drag-import
 05	Обрезка и затухание	audio-trim-fade
 05	Не верьте сообщению «готово»	audio-receipt-honesty
 05	Аппаратный MIDI-выход и хост часов	midi-clock-host

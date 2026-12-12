@@ -37,6 +37,10 @@ Sie können auch direkt von der Kommandozeile öffnen: \texttt{yeban-app --open 
 
 \screenshot{ch02-file-menu}{Das aufgeklappte Datei-Menü mit den Einträgen Neues leeres Projekt, Neu aus Vorlage, Öffnen/Wiederherstellen, Speichern, Speichern unter, Als Vorlage speichern, Projekt umbenennen und Projektinformationen}
 
+Dateizuordnung und Doppelklick-Öffnen: Das Linux-DEB registriert den MIME-Typ \texttt{application/x-yeban} mit dem Desktop-Eintrag \texttt{Exec=yeban --open \%F}, ein Doppelklick auf eine \texttt{.yeban}-Datei öffnet sie also in Yeban; macOS deklariert die UTI \texttt{dev.yeban.project} mit \texttt{LSHandlerRank} auf \texttt{Owner}, auch dort öffnet der Doppelklick in Yeban. Das Windows-MSI hat keine ProgId- oder Erweiterungszuordnung, ein Doppelklick öffnet Yeban also nicht: Öffnen Sie aus der App heraus oder ordnen Sie im System manuell zu und starten Sie mit einem bloßen Pfad (\texttt{yeban-app <Pfad>.yeban}). Ein bloßes \texttt{.yeban}-Pfadargument muss auf eine existierende Datei zeigen und schließt \texttt{--open} aus; beides zusammen wird abgelehnt.
+
+\screenshot{ch02-file-menu}{Das aufgeklappte Datei-Menü mit den Einträgen Neues leeres Projekt, Neu aus Vorlage, Öffnen/Wiederherstellen, Speichern, Speichern unter, Als Vorlage speichern und Projekt umbenennen}
+
 \subsection{Projekt umbenennen}
 
 „Projekt umbenennen...“ im Datei-Menü öffnet den Dialog zum Umbenennen, in dem der aktuelle Projekttitel bereits eingetragen ist. Ändern Sie ihn und bestätigen Sie mit Eingabe oder brechen Sie mit Esc ab; ein leerer Titel zeigt einen Fehler an und der Dialog bleibt geöffnet, der alte Titel bleibt erhalten. Die Bestätigung ändert nur den Projekttitel in den Metadaten, nicht den Dateinamen auf der Festplatte; die Änderung ist rückgängig zu machen (Cmd/Ctrl+Z) und wird beim nächsten Speichern in die Projektdatei geschrieben.
@@ -530,6 +534,9 @@ Ein Vorschlag (Musical PR) hat einen von drei Zuständen, open/merged/rejected: 
 Abschnitt & Hilfethema \\
 \hline
 Acht Einträge im Datei-Menü & \texttt{project-file-menu} \\
+
+Sieben Einträge im Datei-Menü & \texttt{project-file-menu} \\
+Dateizuordnung und Doppelklick-Öffnen & \texttt{file-association} \\
 Start-Projektauswahl & \texttt{project-startup-chooser} \\
 Speichern ist atomar & \texttt{project-atomic-save} \\
 Projektdateien und Asset-Pool & \texttt{project-container-assets} \\

@@ -130,6 +130,8 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제~\ref{ch:piano-roll}~장
   \item \textbf{분할}: 클립을 선택하고 Cmd/Ctrl+T를 눌러 재생 헤드에서 자른다.
 \end{itemize}
 
+클립보드는 프로세스 안에 있습니다. 클립, 음표, 자동화 세 클립보드는 서로 배타적이며(한 종류를 복사하면 나머지 둘이 지워집니다), 이번 실행에서만 유효하고 시스템 클립보드와 주고받지 않습니다. 다른 앱에 붙여넣을 수 없고 앱을 종료하면 사라집니다. 시스템 클립보드의 입구는 하나뿐입니다. 누락 음원 구조 패널에서 누락 이유를 복사하는 것입니다(11장 참조).
+
 드래그 중에는 놓기 전에 도착 위치를 미리 보여 준다. 드래그 도중 취소할 수 있으며,
 중간에 멈춘 상태를 남기지 않는다.
 
@@ -760,6 +762,9 @@ GUI에는 고정/해제 진입점이 있습니다. 파일 메뉴의 「현재 �
 클립 만들기 & \texttt{clips-create} \\
 이동, 크기 조절, 잘라내기/복사/붙여넣기 & \texttt{clips-move-resize} \\
 클립 가장자리 조정, 병합, 다중 선택 편집 & \texttt{clips-merge-multiselect} \\
+
+클립보드(프로세스 내 세 종류) & \texttt{clipboard-in-process} \\
+병합 및 다중 선택 편집 & \texttt{clips-merge-multiselect} \\
 클립 파라미터 / 실행 매트릭스 & \texttt{clips-launch-matrix} \\
 트랙 간 드래그와 트랙 변경 & \texttt{clips-cross-track} \\
 플러그인과 ARA: 스캔, 불러오기, 바인딩 & \texttt{plugins-ara-panel} \\

@@ -265,6 +265,8 @@ $2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回�
   \item \textbf{导出诊断包}：「诊断 $\to$ 导出工程诊断报告包（不含工程，默认）」产出的是排障用的诊断包（不是作品音频）。找人帮忙时附上它，比只描述现象有用得多；包内清单与占位标记见下文「诊断包内容」小节。 需要连工程文档一起交时，用同菜单第二项「导出工程诊断报告包（含工程文档 JSON）」。
   \item \textbf{如实记录错误}：如果应用给出错误码或缺失清单，把原文记下来；不要用「看起来像上次那个问题」替代实测读数。 错误码按「码 → 含义 / 触发条件 / 处理建议」查表，见架构文档第 7.2.1 节的逐码含义表（\texttt{YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md}，以 \texttt{ErrorCode::ALL} 为准）。
   \item \textbf{提示「被别处锁住 / 被占用」}：说明另一个会话正开着这份工程。出路只有两条——等它退出，或从那个会话里保存；没有强制破锁入口，删掉 \texttt{.yeban.lock} 也解不了锁（占用由操作系统建议锁仲裁，与文件在不在无关）。口径见第~\ref{ch:projects}~章。
+
+  \item \textbf{缺音源救援面板与系统剪贴板}：打开工程发现缺失音源时，救援面板逐条列出缺失原因，其复制原因按钮把轨道、音源路径与每条缺样本的路径和理由写入系统剪贴板，可粘贴到别处求助；这是应用写系统剪贴板的唯一入口，片段/音符/自动化剪贴板都在进程内（见第 3 章）。复制失败会显示平台错误原文，可重试。
 \end{enumerate} 关闭窗口、新建或打开另一个工程前若有未保存改动，会先出现「有未保存的改动」确认层（见第~\ref{ch:projects}~章「保存是原子的」）；选放弃项即丢弃这次改动，恢复面板只处理崩溃与断电留下的草稿。
 
 \textbf{警告码（WarningCode）}：警告不是失败，不阻断导出或渲染；它只提示结果可能不如预期，请按码名核对后决定是否调整。18 个警告码为：\texttt{containmentOverlapNoCrossfade}, \texttt{deviceOnSilentTrack}, \texttt{exportClipping}, \texttt{exportTruePeak}, \texttt{incompleteDrumNoteMap}, \texttt{masterFaderAboveUnity}, \texttt{missingAudioAssets}, \texttt{normalizeTruePeakUnverified}, \texttt{peakAboveFullScale}, \texttt{sameNameClipExists}, \texttt{sfzCcGatedSilence}, \texttt{sfzParserWarning}, \texttt{sfzSampleBudgetTruncated}, \texttt{sfzSamplesUnreadable}, \texttt{silentSources}, \texttt{unrecognisedEffectParam}, \texttt{unroutedTracks}, \texttt{unrecognisedInstrumentParam}。权威来源是 \texttt{schemas/mcp-tools.schema.json} 的 \texttt{definitions.WarningCode}。

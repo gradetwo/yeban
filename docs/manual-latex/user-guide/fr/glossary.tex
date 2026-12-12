@@ -111,4 +111,8 @@
   \item[enregistrement automatique (autosave)] Écrit le brouillon du projet dans \texttt{<name>.yeban.autosave} à côté du projet toutes les 60 secondes ; une seule copie, écrasée.
   \item[sauvegarde (backup)] Une copie du fichier \texttt{.yeban} faite par vous-même ; l'application ne crée jamais de fichiers \texttt{.bak} et le brouillon d'enregistrement automatique n'est pas une sauvegarde.
   \item[récupération après plantage (crash recovery)] Rouvrir le brouillon d'enregistrement automatique depuis le panneau de récupération après un plantage ou une sortie forcée.
+
+  \item[presse-papiers (trois types internes au processus)] Les presse-papiers de clips, notes et automation, mutuellement exclusifs et internes au processus ; aucun échange avec le presse-papiers système, perdus à la fermeture.
+  \item[import par glisser-déposer] Glisser des fichiers audio ou MIDI dans la fenêtre pour les importer un par un ; les types non pris en charge sont explicitement refusés.
+  \item[association de fichiers] L'enregistrement du système liant l'extension \texttt{.yeban} à Yeban ; enregistré sous Linux et macOS, pas par le MSI Windows.
 \end{description}

@@ -230,6 +230,10 @@ MIDI Learn(CC를 선택된 트랙의 볼륨이나 패닝에 바인딩)의 매핑
 
 파일을 편곡 영역이나 창에 끌어다 놓아 하나씩 가져올 수도 있습니다(\texttt{wire\_drop\_import}): 가져올 수 있는 오디오는 위 확장자를 따르고, \texttt{.mid}/\texttt{.midi}는 MIDI 가져오기를 거치며, 그 외 형식(\texttt{.mp3} 포함)은 명시적으로 거부됩니다. 끌어다 놓은 내용에 가져올 수 있는 파일 경로가 없으면 그 사실을 알리는 알림이 표시됩니다.
 
+현재 오디오 트랙의 타임라인에 놓입니다. 배치 위치는 재생 헤드와 선택된 트랙을
+따르므로, 잘못된 트랙이나 잘못된 위치에 자료를 놓지 않도록 배치 전에 둘을 모두
+확인하십시오. 유효하게 선택된 오디오 트랙이 없으면(선택 없음, 오디오가 아닌 트랙 선택, 또는 마스터 버스 선택) 배치는 프로젝트 안 기존 오디오 트랙 중 내부 EntityId 순서로 첫 번째 트랙으로 돌아가며, 화면에서 가장 위의 트랙이 아닐 수 있습니다.
+
 \subsection{자르기와 페이드}
 
 클립을 배치한 뒤 왼쪽이나 오른쪽 가장자리를 드래그하면 클립의 시간 범위가
@@ -303,6 +307,7 @@ MCP에서는 \texttt{fadeInTicks}/\texttt{fadeOutTicks}를 붙여 배치를 추�
 녹음 패널 / 입력 모니터링 & \texttt{record-panel-input} \\
 녹음이 저장되는 곳 & \texttt{record-landing} \\
 가져오기와 배치 & \texttt{audio-import-place} \\
+끌어다 놓아 가져오기 & \texttt{drag-import} \\
 자르기와 페이드 & \texttt{audio-trim-fade} \\
 “완료” 메시지에 속지 마세요 & \texttt{audio-receipt-honesty} \\
 하드웨어 MIDI 출력과 클록 호스트 & \texttt{midi-clock-host} \\

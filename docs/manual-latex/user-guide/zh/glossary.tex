@@ -110,4 +110,8 @@
   \item[自动保存（autosave）] 每 60 秒把工程草稿写到同目录 \texttt{<name>.yeban.autosave}，只有一份、覆盖写入。
   \item[备份（backup）] 自己复制的 \texttt{.yeban} 副本；应用不自动生成 \texttt{.bak}，自动保存草稿不是备份。
   \item[崩溃恢复（crash recovery）] 崩溃或强退后从恢复面板打开自动保存草稿继续工作。
+
+  \item[剪贴板（进程内三类）] 片段、音符、自动化三类互斥的进程内剪贴板；不与系统剪贴板互通，退出应用即失。
+  \item[拖拽导入] 把音频或 MIDI 文件拖入窗口逐个导入；不支持的类型被明确拒绝。
+  \item[文件关联] 操作系统把 \texttt{.yeban} 扩展名绑定到夜半的注册；Linux 与 macOS 已注册，Windows MSI 未注册。
 \end{description}

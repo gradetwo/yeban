@@ -222,6 +222,7 @@ Un fichier audio individuel est limité à 256 MiB ; tout fichier plus grand est
 
 On peut aussi déposer des fichiers sur la zone d'arrangement ou la fenêtre ; ils sont importés un par un (\texttt{wire\_drop\_import}) : l'audio importable suit les extensions ci-dessus, \texttt{.mid}/\texttt{.midi} passe par l'import MIDI, et les autres types (y compris \texttt{.mp3}) sont refusés explicitement ; si le contenu déposé ne contient aucun chemin de fichier importable, un message l'indique.
 
+« Fichier $\to$ Importer un fichier audio... » lit l'audio dans le projet ; Les extensions audio acceptées sont \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} et \texttt{.aifc}. Le \texttt{.mp3} ne peut pas être importé (c'est un format d'export uniquement) ; glisser-déposer ou importer un fichier \texttt{.mp3} est explicitement refusé. « Piste $\to$ Placer le dernier audio importé sur la piste audio actuelle » le met sur la timeline de la piste audio actuelle. Le point de chute du clip dépend de la tête de lecture et de la piste audio sélectionnée — si aucune piste audio valide n'est sélectionnée, le clip est déposé sur la première piste audio existante du projet dans l'ordre interne des EntityId, qui n'est pas forcément la piste la plus haute de l'interface : vérifiez donc la position de la tête de lecture et la piste sélectionnée avant de placer, pour éviter de déposer le matériel sur la mauvaise piste ou au mauvais endroit.
 \subsection{Ce qu'est réellement un fondu}
 
 Un fondu n'est pas une courbe d'enveloppe de gain que l'on dessine librement : chaque clip
@@ -290,6 +291,7 @@ Section & Sujet d'aide \\
 Commencer l'enregistrement / Monitoring d'entrée & \texttt{record-panel-input} \\
 Où vont les enregistrements & \texttt{record-landing} \\
 Importer et placer & \texttt{audio-import-place} \\
+Import par glisser-déposer & \texttt{drag-import} \\
 Rognage et fondus & \texttt{audio-trim-fade} \\
 Ne vous laissez pas tromper par le message « terminé » & \texttt{audio-receipt-honesty} \\
 Sortie MIDI matérielle et hôte d'horloge & \texttt{midi-clock-host} \\

@@ -190,6 +190,10 @@ MIDI 学习（把 CC 绑定到选中轨的音量或声相）的映射管理只�
 单个音频文件上限 256 MiB，超过会被明确拒绝（不截断）。 无扩展名的音频文件也可导入，按文件内容判定格式（无后缀的 RIFF WAV 仍可导入）。
 位置。
 
+摆放到当前音频轨」把它放到当前音频轨的时间轴上。片段的落点由播放头与当前
+选中轨决定，所以摆放前先确认播放头位置和选中轨，避免片段落到错误的轨或
+位置。 无有效选中音频轨时（未选中、选中的不是音频轨或选中主总线），摆放回落到工程内既有音频轨中按内部 EntityId 序的第一条，未必是界面上最靠上的那条。
+
 \subsection{拖放导入}
 
 把文件拖进窗口时，按扩展名分三类，不按文件内容猜：音频（\texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg}、\texttt{.aif}、\texttt{.aiff}、\texttt{.aifc}）、MIDI（\texttt{.mid}、\texttt{.midi}），其余一律不支持——没有扩展名的文件也归不支持。音频拖入后在后台导入，完成后自动新建一条音频轨，并把片段摆到播放头；MIDI 拖入后在后台解析，按缺省 MIDI 导入选项创建片段。不支持的类型会被明确拒绝，提示原文是「不支持拖入的文件类型：<路径>；仅支持 WAV 音频与 .mid/.midi MIDI」。注意提示里只写 WAV，但判定表实际接受上面七种音频扩展名。
@@ -284,6 +288,7 @@ MIDI 学习（把 CC 绑定到选中轨的音量或声相）的映射管理只�
 开始录音 / 输入监测 & \texttt{record-panel-input} \\
 录音落地 & \texttt{record-landing} \\
 导入与摆放 & \texttt{audio-import-place} \\
+拖拽导入 & \texttt{drag-import} \\
 裁剪与淡化 & \texttt{audio-trim-fade} \\
 不要被「完成」提示误导 & \texttt{audio-receipt-honesty} \\
 硬件 MIDI 输出与时钟主机 & \texttt{midi-clock-host} \\

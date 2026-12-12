@@ -242,6 +242,9 @@ Die Import-Abrechnung hat zwei Platzierungsschaltflächen: „Auf aktuelle Spur�
 
 Dateien können auch auf den Arrangement-Bereich oder das Fenster gezogen und einzeln importiert werden (\texttt{wire\_drop\_import}): Importierbares Audio folgt den obigen Endungen, \texttt{.mid}/\texttt{.midi} läuft über den MIDI-Import, andere Typen (einschließlich \texttt{.mp3}) werden ausdrücklich abgelehnt; enthält das Gezogene keinen importierbaren Dateipfad, meldet ein Hinweis genau das.
 
+Der Landepunkt folgt dem Playhead und der ausgewählten Spur, prüfen Sie also beides vor
+dem Platzieren, um Material nicht auf die falsche Spur oder an die falsche Position zu legen. Ohne gültig ausgewählte Audiospur (nichts ausgewählt, keine Audiospur ausgewählt oder der Master-Bus ausgewählt) fällt das Platzieren auf die erste vorhandene Audiospur in interner EntityId-Reihenfolge zurück, die nicht die oberste Spur der Oberfläche sein muss.
+
 \subsection{Kürzen und Ein-/Ausblenden}
 
 Nach dem Platzieren ändert das Ziehen an der linken oder rechten Kante eines Clips seine Zeitspanne: führende
@@ -331,6 +334,7 @@ Abschnitt & Hilfethema \\
 Aufnahmefenster / Eingangsmonitoring & \texttt{record-panel-input} \\
 Wo Aufnahmen landen & \texttt{record-landing} \\
 Importieren und platzieren & \texttt{audio-import-place} \\
+Import per Ziehen und Ablegen & \texttt{drag-import} \\
 Kürzen und Ein-/Ausblenden & \texttt{audio-trim-fade} \\
 Lassen Sie sich nicht von „vollständig“ täuschen & \texttt{audio-receipt-honesty} \\
 Hardware-MIDI-Ausgang und Clock-Host & \texttt{midi-clock-host} \\

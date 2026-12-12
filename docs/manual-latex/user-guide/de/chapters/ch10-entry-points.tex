@@ -27,6 +27,8 @@ veralten könnten.
 
 Start mit \texttt{yeban-tui [Projekt.yeban]} (ohne Argument öffnet sich das Demo-Projekt); \texttt{yeban-tui --write-demo <Pfad>} schreibt das eingebaute Demo-Projekt als \texttt{.yeban}-Datei und beendet sich; \texttt{yeban-tui --help} zeigt Verwendung und eine Tastenübersicht, die vollständige Tastentabelle steht in der README des Crates. Die TUI teilt sich Engine-Host, Projekt-Lesen/Schreiben und Tastaturkürzel-Richtlinientabelle mit der GUI; nur die Darstellungsschicht unterscheidet sich.
 
+Die TUI-Zwischenablage ist von der GUI getrennt: Clips und Noten haben je eine eigene Zwischenablage (Ctrl+C kopieren, Ctrl+V einfügen, Ctrl+X ausschneiden, je nach Fokus im Clip-Raster oder in der Notenansicht), Clip-Einfügen landet am Takt-Cursor auf der ausgewählten Spur und Noten-Einfügen am Cursor-Tick in der Notenansicht; die TUI hat keine Automations-Zwischenablage und tauscht nichts mit der GUI-Zwischenablage aus.
+
 \begin{table}[htbp]
 \centering
 \caption{Wofür welcher Einstieg passt}

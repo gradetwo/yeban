@@ -27,6 +27,8 @@ pourraient devenir obsolètes.
 
 On le lance avec \texttt{yeban-tui [projet.yeban]} (sans argument, le projet de démonstration s'ouvre) ; \texttt{yeban-tui --write-demo <chemin>} écrit le projet de démonstration intégré dans un fichier \texttt{.yeban} puis quitte ; \texttt{yeban-tui --help} affiche l'usage et un résumé des touches, et la table complète des touches figure dans le README du crate. La TUI partage l'hôte moteur, la lecture/écriture de projets et la table de politique de raccourcis avec l'interface graphique ; seule la couche de présentation diffère.
 
+Le presse-papiers du TUI est séparé de celui de l'interface graphique : les clips et les notes ont chacun leur presse-papiers (Ctrl+C copier, Ctrl+V coller, Ctrl+X couper, selon le focus sur la grille de clips ou la vue des notes), le collage de clip atterrit au curseur de mesure sur la piste sélectionnée et le collage de notes au tick du curseur dans la vue des notes ; le TUI n'a pas de presse-papiers d'automation et n'échange rien avec celui de l'interface graphique.
+
 \begin{table}[htbp]
 \centering
 \caption{À quoi convient chaque point d'entrée}

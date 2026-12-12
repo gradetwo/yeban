@@ -229,6 +229,9 @@ The import receipt has two placement buttons: ``Place on current track'' puts th
 
 Files can also be dropped onto the arrangement area or the window and are imported one by one (\texttt{wire\_drop\_import}): importable audio follows the extensions above, \texttt{.mid}/\texttt{.midi} goes through MIDI import, and other types (including \texttt{.mp3}) are refused explicitly; when the dropped content contains no importable file path, a notice says so (``no importable file path in the dropped content'').
 
+The landing point follows the playhead and the selected track, so check both before
+placing to avoid putting material on the wrong track or at the wrong position. With no valid selected audio track (nothing selected, a non-audio track selected, or the master bus selected), placement falls back to the first existing audio track in internal EntityId order, which need not be the topmost track in the interface.
+
 \subsection{Trim and fade}
 
 Once placed, dragging a clip's left or right edge changes its time span: trimming
@@ -318,6 +321,7 @@ Section & Help topic \\
 Start recording / input monitoring & \texttt{record-panel-input} \\
 Where recordings land & \texttt{record-landing} \\
 Import and place & \texttt{audio-import-place} \\
+Drag-and-drop import & \texttt{drag-import} \\
 Trim and fade & \texttt{audio-trim-fade} \\
 Don't be misled by ``complete'' & \texttt{audio-receipt-honesty} \\
 Hardware MIDI output and clock host & \texttt{midi-clock-host} \\

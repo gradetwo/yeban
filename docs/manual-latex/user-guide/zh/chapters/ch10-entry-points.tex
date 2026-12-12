@@ -24,6 +24,8 @@ AI agent 用的 MCP\index{MCP 工具面} 工具面。它们共用同一套工程
 
 启动时敲 \texttt{yeban-tui [工程文件.yeban]}（无参数打开演示工程）；\texttt{yeban-tui --write-demo <路径>} 把内置演示工程写成 \texttt{.yeban} 文件后退出；\texttt{yeban-tui --help} 显示用法与键位摘要，完整键位表见该 crate 的 README。TUI 与 GUI 共用同一套引擎宿主、工程读写与快捷键策略表，只换呈现层。
 
+TUI 的剪贴板与 GUI 分开：片段与音符各有独立剪贴板（Ctrl+C 复制、Ctrl+V 粘贴、Ctrl+X 剪切，按焦点作用于片段网格或音符视图），片段粘贴落到选中轨的小节光标处，音符粘贴在音符视图内落到光标 tick；TUI 没有自动化剪贴板，且与 GUI 剪贴板不互通。
+
 \begin{table}[htbp]
 \centering
 \caption{四种入口各适合什么}

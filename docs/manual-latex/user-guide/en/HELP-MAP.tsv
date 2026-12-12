@@ -9,6 +9,9 @@ chapter	section	anchor
 01	Track, clip and playback	project-first-arrange
 01	Save and export	project-save-export
 02	Eight entries in the File menu	project-file-menu
+
+02	Seven entries in the File menu	project-file-menu
+02	File association and double-click open	file-association
 02	Startup project chooser	project-startup-chooser
 02	Saving is atomic	project-atomic-save
 02	Project files and asset pool	project-container-assets
@@ -21,6 +24,9 @@ chapter	section	anchor
 03	Create clips	clips-create
 03	Move, resize, cut/copy/paste	clips-move-resize
 03	Trim, Merge and Multi-select Editing	clips-merge-multiselect
+
+03	Clipboard (three in-process kinds)	clipboard-in-process
+03	Merge and multi-select editing	clips-merge-multiselect
 03	Clip parameters / launch matrix	clips-launch-matrix
 03	Cross-track drag and track change	clips-cross-track
 03	Plugins and ARA: scan, load, bind	plugins-ara-panel
@@ -38,6 +44,7 @@ chapter	section	anchor
 05	Start recording / input monitoring	record-panel-input
 05	Where recordings land	record-landing
 05	Import and place	audio-import-place
+05	Drag-and-drop import	drag-import
 05	Trim and fade	audio-trim-fade
 05	Don't be misled by ``complete''	audio-receipt-honesty
 05	Hardware MIDI output and clock host	midi-clock-host

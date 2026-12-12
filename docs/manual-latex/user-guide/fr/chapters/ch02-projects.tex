@@ -37,6 +37,10 @@ Vous pouvez également ouvrir directement depuis la ligne de commande : \texttt{
 
 \screenshot{ch02-file-menu}{Le menu Fichier déployé, avec les entrées Nouveau projet vide, Nouveau à partir d'un modèle, Ouvrir / Restaurer un projet, Enregistrer, Enregistrer sous, Enregistrer comme modèle, Renommer le projet et Informations du projet}
 
+Association de fichiers et ouverture par double-clic : le DEB Linux enregistre le type MIME \texttt{application/x-yeban} avec l'entrée de bureau \texttt{Exec=yeban --open \%F}, donc double-cliquer un fichier \texttt{.yeban} l'ouvre dans Yeban ; macOS déclare l'UTI \texttt{dev.yeban.project} avec \texttt{LSHandlerRank} à \texttt{Owner}, le double-clic y ouvre aussi dans Yeban. Le MSI Windows n'a ni ProgId ni association d'extension, le double-clic n'ouvrira donc pas Yeban : ouvrez depuis l'application, ou associez manuellement dans le système puis lancez avec un chemin nu (\texttt{yeban-app <chemin>.yeban}). Un argument de chemin \texttt{.yeban} nu doit pointer vers un fichier existant et est mutuellement exclusif avec \texttt{--open} ; donner les deux est refusé.
+
+\screenshot{ch02-file-menu}{Le menu Fichier déployé, avec les entrées Nouveau projet vide, Nouveau à partir d'un modèle, Ouvrir / Restaurer un projet, Enregistrer, Enregistrer sous, Enregistrer comme modèle et Renommer le projet}
+
 \subsection{Renommer le projet}
 
 « Renommer le projet...» dans le menu Fichier ouvre la boîte de dialogue de renommage, avec le titre actuel du projet déjà rempli. Modifiez-le, puis appuyez sur Entrée pour confirmer ou sur Échap pour annuler ; un titre vide affiche une erreur et la boîte reste ouverte, l'ancien titre est conservé. La confirmation ne change que le titre du projet dans les métadonnées, pas le nom du fichier sur le disque ; la modification est annulable (Cmd/Ctrl+Z) et est écrite dans le fichier du projet au prochain enregistrement.
@@ -535,6 +539,9 @@ Une proposition (Musical PR) est dans l'un de trois états, open/merged/rejected
 Section & Sujet d'aide \\
 \hline
 Huit entrées dans le menu Fichier & \texttt{project-file-menu} \\
+
+Sept entrées dans le menu Fichier & \texttt{project-file-menu} \\
+Association de fichiers et ouverture par double-clic & \texttt{file-association} \\
 Le choix du projet de démarrage & \texttt{project-startup-chooser} \\
 Sauver est atomique & \texttt{project-atomic-save} \\
 Fichiers de projet et le groupe d'actifs & \texttt{project-container-assets} \\

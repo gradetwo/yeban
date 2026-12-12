@@ -241,6 +241,9 @@ O recibo de importação tem dois botões de colocação: ``Colocar na faixa atu
 
 Também é possível soltar arquivos na área de arranjo ou na janela, importados um a um (\texttt{wire\_drop\_import}): o áudio importável segue as extensões acima, \texttt{.mid}/\texttt{.midi} passa pela importação MIDI e os demais tipos (incluindo \texttt{.mp3}) são recusados explicitamente; quando o conteúdo solto não contém nenhum caminho de arquivo importável, um aviso informa isso.
 
+da faixa de áudio atual. O ponto de chegada segue o playhead e a faixa selecionada, então
+confira ambos antes de colocar para não pôr material na faixa errada ou na posição errada. Sem uma faixa de áudio selecionada válida (nada selecionado, uma faixa que não é de áudio ou o bus master), a colocação recai na primeira faixa de áudio existente em ordem interna de EntityId, que não precisa ser a faixa mais alta da interface.
+
 \subsection{Cortar e aplicar fade}
 
 Uma vez colocado, arrastar a borda esquerda ou direita de um clip muda seu intervalo de
@@ -329,6 +332,7 @@ Seção & Tópico de ajuda \\
 Painel de gravação / monitoração de entrada & \texttt{record-panel-input} \\
 Onde as gravações vão parar & \texttt{record-landing} \\
 Importar e colocar & \texttt{audio-import-place} \\
+Importação por arrastar e soltar & \texttt{drag-import} \\
 Cortar e aplicar fade & \texttt{audio-trim-fade} \\
 Não se deixe enganar por ``complete'' & \texttt{audio-receipt-honesty} \\
 Saída MIDI por hardware e host de relógio & \texttt{midi-clock-host} \\

@@ -131,6 +131,8 @@ Die Balkenanzahl folgt der Pixelbreite des Clips: etwa ein Balken je 3 px, begre
   \item \textbf{Teilen}: Einen Clip auswählen und Cmd/Ctrl+T drücken, um ihn an der Abspielposition zu teilen.
 \end{itemize}
 
+Die Zwischenablage lebt im Prozess: Clip-, Noten- und Automations-Zwischenablage schließen sich gegenseitig aus (Kopieren einer Art löscht die beiden anderen), gelten nur für diesen Lauf und tauschen nichts mit der System-Zwischenablage aus --- Einfügen in andere Apps geht nicht, und beim Beenden geht sie verloren. Die System-Zwischenablage hat genau einen Eingang: das Kopieren der Gründe für fehlende Sounds im Rettungsbereich (siehe Kapitel 11).
+
 Das Ziehen zeigt vor dem Loslassen eine Vorschau des Ziels; man kann mitten im Ziehen
 abbrechen, ohne einen halbfertigen Zustand zu hinterlassen.
 
@@ -816,6 +818,9 @@ Spurtypen / Spur-Header & \texttt{tracks-types-header} \\
 Clips erstellen & \texttt{clips-create} \\
 Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen & \texttt{clips-move-resize} \\
 Clip-Kanten ziehen, Zusammenführen und Bearbeiten mit Mehrfachauswahl & \texttt{clips-merge-multiselect} \\
+
+Zwischenablage (drei prozessinterne Arten) & \texttt{clipboard-in-process} \\
+Zusammenführen und Bearbeiten mit Mehrfachauswahl & \texttt{clips-merge-multiselect} \\
 Clip-Parameter / Launch-Matrix & \texttt{clips-launch-matrix} \\
 Spurübergreifendes Ziehen und Spurwechsel & \texttt{clips-cross-track} \\
 Plugins und ARA: scannen, laden, binden & \texttt{plugins-ara-panel} \\

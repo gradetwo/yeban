@@ -122,6 +122,8 @@ Le nombre de barres suit la largeur en pixels du clip : environ une barre pour 3
   \item \textbf{Séparer} : sélectionnez un clip et appuyez sur Cmd/Ctrl+T pour le couper à la tête de lecture.
 \end{itemize}
 
+Le presse-papiers vit dans le processus : les presse-papiers de clips, de notes et d'automation s'excluent mutuellement (copier un type efface les deux autres), ne valent que pour cette session, sans échange avec le presse-papiers système --- impossible de coller vers une autre application, et quitter l'application le perd. Le presse-papiers système n'a qu'un seul point d'entrée : copier les raisons des sons manquants dans le panneau de secours (voir chapitre 11).
+
 Le glisser-déposer offre un aperçu : l'application montre où le clip va atterrir, et ce n'est qu'au relâchement que le déplacement est réellement écrit dans le projet ; on peut annuler en cours de glisser, sans laisser d'état à moitié terminé.
 
 \begin{figure}[htbp]
@@ -783,6 +785,9 @@ Trois types de pistes / en-tête de piste & \texttt{tracks-types-header} \\
 Créer des clips & \texttt{clips-create} \\
 Déplacer, étirer et couper/copier/coller & \texttt{clips-move-resize} \\
 Ajuster l'extension du clip, fusion et multi-sélection & \texttt{clips-merge-multiselect} \\
+
+Presse-papiers (trois types internes au processus) & \texttt{clipboard-in-process} \\
+Étirement, fusion et multi-sélection & \texttt{clips-merge-multiselect} \\
 Paramètres du clip / matrice de lancement de clips & \texttt{clips-launch-matrix} \\
 Glisser-déposer inter-pistes et changement de piste & \texttt{clips-cross-track} \\
 Plugins et ARA : analyse, chargement et liaison & \texttt{plugins-ara-panel} \\

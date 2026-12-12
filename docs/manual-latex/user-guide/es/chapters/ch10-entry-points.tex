@@ -29,6 +29,8 @@ propio punto de entrada, no copiados a mano aquí donde podrían quedar obsoleto
 
 Se inicia con \texttt{yeban-tui [proyecto.yeban]} (sin argumento abre el proyecto de demostración); \texttt{yeban-tui --write-demo <ruta>} escribe el proyecto de demostración integrado como archivo \texttt{.yeban} y sale; \texttt{yeban-tui --help} muestra el uso y un resumen de teclas, y la tabla completa de teclas está en el README del crate. La TUI comparte el host del motor, la lectura/escritura de proyectos y la tabla de política de atajos con la GUI; solo cambia la capa de presentación.
 
+El portapapeles del TUI está separado del de la interfaz gráfica: los clips y las notas tienen cada uno su portapapeles (Ctrl+C copiar, Ctrl+V pegar, Ctrl+X cortar, según el foco en la cuadrícula de clips o la vista de notas), el pegado de clips cae en el cursor de compás de la pista seleccionada y el de notas en el tick del cursor dentro de la vista de notas; el TUI no tiene portapapeles de automatización y no intercambia nada con el de la interfaz gráfica.
+
 \begin{table}[htbp]
 \centering
 \caption{Para qué sirve cada punto de entrada}

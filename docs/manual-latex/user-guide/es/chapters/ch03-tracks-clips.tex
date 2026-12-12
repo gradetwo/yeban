@@ -131,6 +131,8 @@ El número de barras sigue la anchura en píxeles del clip: aproximadamente una 
   \item \textbf{Dividir}: selecciona un clip y pulsa Cmd/Ctrl+T para cortarlo en el cabezal de reproducción.
 \end{itemize}
 
+El portapapeles vive dentro del proceso: los portapapeles de clips, notas y automatización se excluyen mutuamente (copiar un tipo borra los otros dos), valen solo para esta sesión y no intercambian nada con el portapapeles del sistema: no se puede pegar en otra aplicación y al salir se pierde. El portapapeles del sistema tiene un único punto de entrada: copiar los motivos de sonidos faltantes en el panel de rescate (véase el capítulo 11).
+
 Arrastrar previsualiza el destino antes de soltar; puedes cancelar a mitad de
 arrastre sin dejar un estado a medio terminar.
 
@@ -810,6 +812,9 @@ Tipos de pista / cabecera de pista & \texttt{tracks-types-header} \\
 Crear clips & \texttt{clips-create} \\
 Mover, redimensionar, cortar/copiar/pegar & \texttt{clips-move-resize} \\
 Ajustar la extensión del clip, fusionar y editar con multiselección & \texttt{clips-merge-multiselect} \\
+
+Portapapeles (tres tipos dentro del proceso) & \texttt{clipboard-in-process} \\
+Fusionar y editar con multiselección & \texttt{clips-merge-multiselect} \\
 Parámetros de clip / matriz de lanzamiento & \texttt{clips-launch-matrix} \\
 Arrastre entre pistas y cambio de pista & \texttt{clips-cross-track} \\
 Plug-in y ARA: escanear, cargar, vincular & \texttt{plugins-ara-panel} \\
