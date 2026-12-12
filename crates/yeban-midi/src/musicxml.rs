@@ -1,6 +1,6 @@
 //! MusicXML (`.musicxml`) 的**只读**导入 MVP：手写极简 pull parser，**零新依赖**。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::midi::{
     DEFAULT_PPQ, MidiAuxEventCounts, MidiAuxEventKind, MidiFormat, MidiTempo, ParsedMidi,
@@ -244,22 +244,29 @@ impl MusicXmlImportReport {
     }
 }
 
-/// 把“元素名 ⇒ 次数”和“元素名 ⇒ 影响小节”合成按名字排序的回执条目。
-fn collect_skipped(
-    counts: &BTreeMap<String, u64>,
-    sites: &BTreeMap<String, BTreeSet<MusicXmlMeasureRef>>,
-) -> Vec<MusicXmlSkippedElement> {
-    counts
-        .iter()
-        .map(|(name, count)| MusicXmlSkippedElement {
-            name: name.clone(),
-            count: *count,
-            measures: sites
-                .get(name)
-                .map(|set| set.iter().cloned().collect())
-                .unwrap_or_default(),
-        })
-        .collect()
+/// 把“元素名 ⇒ (次数, 小节下标)”一次性转为按名字排序的计数表与回执条目。
+fn finalize_skipped(
+    entries: BTreeMap<&str, (u64, Vec<usize>)>,
+    all_measures: &[MusicXmlMeasureRef],
+) -> (BTreeMap<String, u64>, Vec<MusicXmlSkippedElement>) {
+    let mut counts = BTreeMap::new();
+    let mut items = Vec::with_capacity(entries.len());
+    for (name, (count, indices)) in entries {
+        let mut measures: Vec<MusicXmlMeasureRef> = indices
+            .into_iter()
+            .map(|idx| all_measures[idx].clone())
+            .collect();
+        measures.sort();
+        measures.dedup();
+        let owned_name = name.to_owned();
+        counts.insert(owned_name.clone(), count);
+        items.push(MusicXmlSkippedElement {
+            name: owned_name,
+            count,
+            measures,
+        });
+    }
+    (counts, items)
 }
 
 /// 一条跳过元素的短格式（最多 4 个位置）。
@@ -474,104 +481,132 @@ impl<'a> Tokenizer<'a> {
     /// 取下一个事件；EOF ⇒ `None`。
     fn next(&mut self) -> Result<Option<Event<'a>>, MusicXmlError> {
         let bytes = self.text.as_bytes();
-        while self.pos < bytes.len() {
+        let len = bytes.len();
+        while self.pos < len {
+            if bytes[self.pos] != b'<' {
+                let start = self.pos;
+                let mut i = start;
+                let mut all_ascii_ws = true;
+                let mut has_non_ascii = false;
+                while i < len {
+                    let b = bytes[i];
+                    if b == b'<' {
+                        break;
+                    }
+                    if b >= 0x80 {
+                        has_non_ascii = true;
+                        all_ascii_ws = false;
+                    } else if !b.is_ascii_whitespace() {
+                        all_ascii_ws = false;
+                    }
+                    i += 1;
+                }
+                self.pos = i;
+                if all_ascii_ws {
+                    continue;
+                }
+                let chunk = &self.text[start..i];
+                if !has_non_ascii || !chunk.trim().is_empty() {
+                    return Ok(Some(Event::Text(chunk)));
+                }
+                continue;
+            }
             let rest = &self.text[self.pos..];
-            if rest.starts_with("<!--") {
-                let end = rest
-                    .find("-->")
-                    .ok_or_else(|| self.malformed("注释未闭合"))?;
-                self.pos += end + 3;
-                continue;
-            }
-            if rest.starts_with("<?") {
-                let end = rest
-                    .find("?>")
-                    .ok_or_else(|| self.malformed("处理指令未闭合"))?;
-                self.pos += end + 2;
-                continue;
-            }
-            if rest.starts_with("<![CDATA[") {
-                let end = rest
-                    .find("]]>")
-                    .ok_or_else(|| self.malformed("CDATA 未闭合"))?;
-                let body = &rest[9..end];
-                self.pos += end + 3;
-                return Ok(Some(Event::Cdata(body)));
-            }
-            if rest.starts_with("<!") {
-                let raw = rest.as_bytes();
-                let mut depth = 0usize;
-                let mut index = 2usize;
-                let mut found = false;
-                while index < raw.len() {
-                    match raw[index] {
-                        b'[' => depth += 1,
-                        b']' => depth = depth.saturating_sub(1),
-                        b'>' if depth == 0 => {
+            let raw = rest.as_bytes();
+            match raw.get(1) {
+                Some(b'/') => {
+                    let end = raw[2..]
+                        .iter()
+                        .position(|&b| b == b'>')
+                        .ok_or_else(|| self.malformed("结束标签未闭合"))?
+                        + 2;
+                    let name = rest[2..end].trim();
+                    self.pos += end + 1;
+                    return Ok(Some(Event::End { name }));
+                }
+                Some(b'!') => {
+                    if raw.starts_with(b"<!--") {
+                        let end = rest
+                            .find("-->")
+                            .ok_or_else(|| self.malformed("注释未闭合"))?;
+                        self.pos += end + 3;
+                        continue;
+                    }
+                    if raw.starts_with(b"<![CDATA[") {
+                        let end = rest
+                            .find("]]>")
+                            .ok_or_else(|| self.malformed("CDATA 未闭合"))?;
+                        let body = &rest[9..end];
+                        self.pos += end + 3;
+                        return Ok(Some(Event::Cdata(body)));
+                    }
+                    let mut depth = 0usize;
+                    let mut index = 2usize;
+                    let mut found = false;
+                    while index < raw.len() {
+                        match raw[index] {
+                            b'[' => depth += 1,
+                            b']' => depth = depth.saturating_sub(1),
+                            b'>' if depth == 0 => {
+                                found = true;
+                                break;
+                            }
+                            _ => {}
+                        }
+                        index += 1;
+                    }
+                    if !found {
+                        return Err(self.malformed("声明未闭合"));
+                    }
+                    self.pos += index + 1;
+                    continue;
+                }
+                Some(b'?') => {
+                    let end = rest
+                        .find("?>")
+                        .ok_or_else(|| self.malformed("处理指令未闭合"))?;
+                    self.pos += end + 2;
+                    continue;
+                }
+                _ => {
+                    let mut index = 1usize;
+                    let mut quote = 0u8;
+                    let mut found = false;
+                    while index < raw.len() {
+                        let byte = raw[index];
+                        if quote != 0 {
+                            if byte == quote {
+                                quote = 0;
+                            }
+                        } else if byte == b'"' || byte == b'\'' {
+                            quote = byte;
+                        } else if byte == b'>' {
                             found = true;
                             break;
                         }
-                        _ => {}
+                        index += 1;
                     }
-                    index += 1;
-                }
-                if !found {
-                    return Err(self.malformed("声明未闭合"));
-                }
-                self.pos += index + 1;
-                continue;
-            }
-            if rest.starts_with("</") {
-                let end = rest
-                    .find('>')
-                    .ok_or_else(|| self.malformed("结束标签未闭合"))?;
-                let name = rest[2..end].trim();
-                self.pos += end + 1;
-                return Ok(Some(Event::End { name }));
-            }
-            if rest.starts_with('<') {
-                let raw = rest.as_bytes();
-                let mut index = 1usize;
-                let mut quote = 0u8;
-                let mut found = false;
-                while index < raw.len() {
-                    let byte = raw[index];
-                    if quote != 0 {
-                        if byte == quote {
-                            quote = 0;
-                        }
-                    } else if byte == b'"' || byte == b'\'' {
-                        quote = byte;
-                    } else if byte == b'>' {
-                        found = true;
-                        break;
+                    if !found {
+                        return Err(self.malformed("起始标签未闭合"));
                     }
-                    index += 1;
+                    let body = &rest[1..index];
+                    let trimmed = body.trim_end();
+                    let empty = trimmed.ends_with('/');
+                    let body = if empty {
+                        trimmed.trim_end_matches('/').trim_end()
+                    } else {
+                        body
+                    };
+                    let name_end = body
+                        .as_bytes()
+                        .iter()
+                        .position(|&b| b.is_ascii_whitespace() || b == b'/')
+                        .unwrap_or(body.len());
+                    let name = &body[..name_end];
+                    let attrs = &body[name_end..];
+                    self.pos += index + 1;
+                    return Ok(Some(Event::Start { name, attrs, empty }));
                 }
-                if !found {
-                    return Err(self.malformed("起始标签未闭合"));
-                }
-                let body = &rest[1..index];
-                let trimmed = body.trim_end();
-                let empty = trimmed.ends_with('/');
-                let body = if empty {
-                    trimmed.trim_end_matches('/').trim_end()
-                } else {
-                    body
-                };
-                let name_end = body
-                    .find(|character: char| character.is_ascii_whitespace() || character == '/')
-                    .unwrap_or(body.len());
-                let name = &body[..name_end];
-                let attrs = &body[name_end..];
-                self.pos += index + 1;
-                return Ok(Some(Event::Start { name, attrs, empty }));
-            }
-            let end = rest.find('<').unwrap_or(rest.len());
-            let chunk = &rest[..end];
-            self.pos += end;
-            if !chunk.trim().is_empty() {
-                return Ok(Some(Event::Text(chunk)));
             }
         }
         Ok(None)
@@ -699,7 +734,9 @@ impl NoteBuilder {
 struct Parser<'a> {
     tokenizer: Tokenizer<'a>,
     stack: Vec<&'a str>,
-    pending: String,
+    collect_text: bool,
+    pending_slice: Option<&'a str>,
+    pending_buf: String,
     divisions: u32,
     root_seen: bool,
     tempos: Vec<MidiTempo>,
@@ -729,26 +766,29 @@ struct Parser<'a> {
     beat_type: Option<u32>,
     in_dynamics: bool,
     current_velocity: u8,
-    ignored: BTreeMap<String, u64>,
-    unsupported: BTreeMap<String, u64>,
+    /// 跳过/未实现元素：直接借用源切片并记录惰性实例化后的小节下标，解析末尾统一转出。
+    ignored: BTreeMap<&'a str, (u64, Vec<usize>)>,
+    unsupported: BTreeMap<&'a str, (u64, Vec<usize>)>,
     /// 当前 `<part>` 的 id / 名称（用于把跳过位置记到具体小节）。
     current_part_id: String,
     current_part_name: String,
     /// 当前 part 内的小节序号（`<measure>` 缺 `number` 时用它）。
     measure_seq: u32,
-    /// 当前打开的 `<measure>`；`None` = 不在小节内（谱头/全局元素）。
-    current_measure: Option<MusicXmlMeasureRef>,
-    /// 元素名 ⇒ 影响小节（去重、有序）。
-    ignored_sites: BTreeMap<String, BTreeSet<MusicXmlMeasureRef>>,
-    unsupported_sites: BTreeMap<String, BTreeSet<MusicXmlMeasureRef>>,
+    /// 是否处于 `<measure>` 内；小节引用仅在真的出现跳过元素时才惰性物化。
+    in_measure: bool,
+    current_measure_number: Option<&'a str>,
+    current_measure_idx: Option<usize>,
+    measures: Vec<MusicXmlMeasureRef>,
 }
 
 impl<'a> Parser<'a> {
     fn new(text: &'a str) -> Self {
         Self {
             tokenizer: Tokenizer::new(text),
-            stack: Vec::new(),
-            pending: String::new(),
+            stack: Vec::with_capacity(16),
+            collect_text: false,
+            pending_slice: None,
+            pending_buf: String::new(),
             divisions: 1,
             root_seen: false,
             tempos: Vec::new(),
@@ -777,10 +817,22 @@ impl<'a> Parser<'a> {
             current_part_id: String::new(),
             current_part_name: String::new(),
             measure_seq: 0,
-            current_measure: None,
-            ignored_sites: BTreeMap::new(),
-            unsupported_sites: BTreeMap::new(),
+            in_measure: false,
+            current_measure_number: None,
+            current_measure_idx: None,
+            measures: Vec::new(),
         }
+    }
+
+    #[inline]
+    fn pending_str(&self) -> &str {
+        self.pending_slice.unwrap_or(&self.pending_buf)
+    }
+
+    #[inline]
+    fn clear_pending(&mut self) {
+        self.pending_slice = None;
+        self.pending_buf.clear();
     }
 
     fn run(mut self) -> Result<(MusicXmlScore, MusicXmlImportReport), MusicXmlError> {
@@ -788,15 +840,20 @@ impl<'a> Parser<'a> {
         while let Some(event) = self.tokenizer.next()? {
             match event {
                 Event::Text(raw) => {
-                    let wanted = self.stack.last().is_some_and(|top| is_text_element(top));
-                    if wanted {
+                    if self.collect_text {
                         self.push_text(raw)?;
                     }
                 }
                 Event::Cdata(raw) => {
-                    let wanted = self.stack.last().is_some_and(|top| is_text_element(top));
-                    if wanted {
-                        self.pending.push_str(raw);
+                    if self.collect_text {
+                        if self.pending_slice.is_none() && self.pending_buf.is_empty() {
+                            self.pending_slice = Some(raw);
+                        } else {
+                            if let Some(prev) = self.pending_slice.take() {
+                                self.pending_buf.push_str(prev);
+                            }
+                            self.pending_buf.push_str(raw);
+                        }
                     }
                 }
                 Event::Start { name, attrs, empty } => {
@@ -816,8 +873,9 @@ impl<'a> Parser<'a> {
                             });
                         }
                         self.stack.push(name);
+                        self.collect_text = is_text_element(name);
                     }
-                    self.pending.clear();
+                    self.clear_pending();
                     self.on_start(name, attrs)?;
                     if empty {
                         self.on_end(name)?;
@@ -833,8 +891,9 @@ impl<'a> Parser<'a> {
                             });
                         }
                     }
+                    self.collect_text = self.stack.last().is_some_and(|top| is_text_element(top));
                     self.on_end(name)?;
-                    self.pending.clear();
+                    self.clear_pending();
                 }
             }
         }
@@ -858,9 +917,12 @@ impl<'a> Parser<'a> {
                 tempo.denominator_pow2,
             )
         });
+        let (ignored_elements, ignored_items) = finalize_skipped(self.ignored, &self.measures);
+        let (unsupported_elements, unsupported_items) =
+            finalize_skipped(self.unsupported, &self.measures);
         let report = MusicXmlImportReport {
-            ignored: collect_skipped(&self.ignored, &self.ignored_sites),
-            unsupported: collect_skipped(&self.unsupported, &self.unsupported_sites),
+            ignored: ignored_items,
+            unsupported: unsupported_items,
         };
         Ok((
             MusicXmlScore {
@@ -868,15 +930,15 @@ impl<'a> Parser<'a> {
                 ppq: DEFAULT_PPQ,
                 tempos: self.tempos,
                 parts: self.parts,
-                ignored_elements: self.ignored,
-                unsupported_elements: self.unsupported,
+                ignored_elements,
+                unsupported_elements,
             },
             report,
         ))
     }
 
     /// 起始标签（或自闭合标签）的语义。
-    fn on_start(&mut self, name: &str, attrs: &str) -> Result<(), MusicXmlError> {
+    fn on_start(&mut self, name: &'a str, attrs: &'a str) -> Result<(), MusicXmlError> {
         match name {
             "part" => {
                 self.in_part = true;
@@ -890,7 +952,9 @@ impl<'a> Parser<'a> {
                 self.current_part_id = id;
                 self.current_part_name = part_name;
                 self.measure_seq = 0;
-                self.current_measure = None;
+                self.in_measure = false;
+                self.current_measure_number = None;
+                self.current_measure_idx = None;
                 self.cursor = 0;
                 self.last_note_start = 0;
                 self.in_dynamics = false;
@@ -904,14 +968,9 @@ impl<'a> Parser<'a> {
             }
             "measure" => {
                 self.measure_seq = self.measure_seq.saturating_add(1);
-                let number = attr_value(attrs, "number")
-                    .map(ToOwned::to_owned)
-                    .unwrap_or_else(|| self.measure_seq.to_string());
-                self.current_measure = Some(MusicXmlMeasureRef {
-                    part_id: self.current_part_id.clone(),
-                    part_name: self.current_part_name.clone(),
-                    number,
-                });
+                self.in_measure = true;
+                self.current_measure_number = attr_value(attrs, "number");
+                self.current_measure_idx = None;
             }
             "score-part" => {
                 self.in_score_part = true;
@@ -997,17 +1056,21 @@ impl<'a> Parser<'a> {
                     self.current_velocity = parse_sound_dynamics(text)?;
                 }
             }
-            name if self.in_dynamics => {
+            "pitch" | "step" | "octave" | "duration" | "voice" | "staff" | "alter" | "rest"
+            | "attributes" | "divisions" | "beats" | "beat-type" | "notations" | "display-step"
+            | "display-octave" | "chromatic" | "octave-change" | "score-partwise" | "part-list"
+            | "part-name" => {}
+            _ => {
                 if let Some(velocity) = dynamic_mark_velocity(name) {
-                    self.current_velocity = velocity;
+                    if self.in_dynamics {
+                        self.current_velocity = velocity;
+                    }
+                } else if is_unsupported_element(name) {
+                    self.count_unsupported(name);
+                } else {
+                    self.count_ignored(name);
                 }
             }
-            _ => {}
-        }
-        if is_unsupported_element(name) {
-            self.count_unsupported(name);
-        } else if !is_whitelisted(name) {
-            self.count_ignored(name);
         }
         Ok(())
     }
@@ -1015,13 +1078,19 @@ impl<'a> Parser<'a> {
     /// 结束标签的语义（文本已经攒在 `pending` 里）。
     fn on_end(&mut self, name: &str) -> Result<(), MusicXmlError> {
         match name {
-            "measure" => self.current_measure = None,
+            "measure" => {
+                self.in_measure = false;
+                self.current_measure_number = None;
+                self.current_measure_idx = None;
+            }
             "part" => {
                 self.in_part = false;
                 self.current_part_id.clear();
                 self.current_part_name.clear();
                 self.measure_seq = 0;
-                self.current_measure = None;
+                self.in_measure = false;
+                self.current_measure_number = None;
+                self.current_measure_idx = None;
             }
             "divisions" => {
                 let value = self.parse_u32("divisions")?;
@@ -1085,10 +1154,10 @@ impl<'a> Parser<'a> {
                 }
             }
             "step" => {
-                let text = self.pending.trim();
+                let text = self.pending_str().trim();
                 let step = match text.chars().next() {
                     Some(character) => {
-                        step_index(character).ok_or(MusicXmlError::InvalidNumber {
+                        step_index(character).ok_or_else(|| MusicXmlError::InvalidNumber {
                             element: "step",
                             text: text.to_owned(),
                         })?
@@ -1105,10 +1174,10 @@ impl<'a> Parser<'a> {
                 }
             }
             "display-step" => {
-                let text = self.pending.trim();
+                let text = self.pending_str().trim();
                 let step = match text.chars().next() {
                     Some(character) => {
-                        step_index(character).ok_or(MusicXmlError::InvalidNumber {
+                        step_index(character).ok_or_else(|| MusicXmlError::InvalidNumber {
                             element: "display-step",
                             text: text.to_owned(),
                         })?
@@ -1125,39 +1194,41 @@ impl<'a> Parser<'a> {
                 }
             }
             "alter" => {
-                let text = self.pending.trim().to_owned();
+                let text = self.pending_str().trim();
                 let alter = text
                     .parse::<f64>()
                     .map_err(|_| MusicXmlError::InvalidNumber {
                         element: "alter",
-                        text: text.clone(),
+                        text: text.to_owned(),
                     })?;
                 if !alter.is_finite() || alter.fract() != 0.0 {
-                    return Err(MusicXmlError::UnsupportedAlter { text });
+                    return Err(MusicXmlError::UnsupportedAlter {
+                        text: text.to_owned(),
+                    });
                 }
                 if let Some(note) = self.note.as_mut() {
                     note.alter = alter as i32;
                 }
             }
             "octave" => {
-                let text = self.pending.trim().to_owned();
+                let text = self.pending_str().trim();
                 let octave = text
                     .parse::<i32>()
                     .map_err(|_| MusicXmlError::InvalidNumber {
                         element: "octave",
-                        text: text.clone(),
+                        text: text.to_owned(),
                     })?;
                 if let Some(note) = self.note.as_mut() {
                     note.octave = Some(octave);
                 }
             }
             "display-octave" => {
-                let text = self.pending.trim().to_owned();
+                let text = self.pending_str().trim();
                 let octave = text
                     .parse::<i32>()
                     .map_err(|_| MusicXmlError::InvalidNumber {
                         element: "display-octave",
-                        text: text.clone(),
+                        text: text.to_owned(),
                     })?;
                 if let Some(note) = self.note.as_mut() {
                     note.octave = Some(octave);
@@ -1197,7 +1268,7 @@ impl<'a> Parser<'a> {
                 self.current_score_part = None;
             }
             "part-name" => {
-                let text = self.pending.trim().to_owned();
+                let text = self.pending_str().trim().to_owned();
                 if self.in_score_part {
                     if let Some(id) = self.current_score_part.clone() {
                         self.part_names.insert(id, text);
@@ -1272,23 +1343,37 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    /// 文本段的实体展开（只对白名单叶子元素调用）。
-    fn push_text(&mut self, raw: &str) -> Result<(), MusicXmlError> {
+    /// 文本段的实体展开（只对白名单叶子元素调用；无 `&` 且单段时零拷贝）。
+    fn push_text(&mut self, raw: &'a str) -> Result<(), MusicXmlError> {
+        let first_amp = raw.as_bytes().iter().position(|&b| b == b'&');
+        if first_amp.is_none() && self.pending_slice.is_none() && self.pending_buf.is_empty() {
+            self.pending_slice = Some(raw);
+            return Ok(());
+        }
+        if let Some(prev) = self.pending_slice.take() {
+            self.pending_buf.push_str(prev);
+        }
+        let Some(mut index) = first_amp else {
+            self.pending_buf.push_str(raw);
+            return Ok(());
+        };
         let mut rest = raw;
-        while let Some(index) = rest.find('&') {
-            self.pending.push_str(&rest[..index]);
+        loop {
+            self.pending_buf.push_str(&rest[..index]);
             let tail = &rest[index..];
-            let semi = tail.find(';').ok_or(MusicXmlError::Malformed {
-                offset: self.tokenizer.pos,
-                detail: "实体引用未闭合",
-            })?;
+            let semi = tail.as_bytes().iter().position(|&b| b == b';').ok_or(
+                MusicXmlError::Malformed {
+                    offset: self.tokenizer.pos,
+                    detail: "实体引用未闭合",
+                },
+            )?;
             let entity = &tail[1..semi];
             match entity {
-                "amp" => self.pending.push('&'),
-                "lt" => self.pending.push('<'),
-                "gt" => self.pending.push('>'),
-                "quot" => self.pending.push('"'),
-                "apos" => self.pending.push('\''),
+                "amp" => self.pending_buf.push('&'),
+                "lt" => self.pending_buf.push('<'),
+                "gt" => self.pending_buf.push('>'),
+                "quot" => self.pending_buf.push('"'),
+                "apos" => self.pending_buf.push('\''),
                 _ => {
                     let code = entity.strip_prefix('#').and_then(|digits| {
                         match digits.strip_prefix(['x', 'X']) {
@@ -1297,7 +1382,7 @@ impl<'a> Parser<'a> {
                         }
                     });
                     match code.and_then(char::from_u32) {
-                        Some(character) => self.pending.push(character),
+                        Some(character) => self.pending_buf.push(character),
                         None => {
                             return Err(MusicXmlError::UnknownEntity {
                                 name: entity.to_owned(),
@@ -1307,30 +1392,59 @@ impl<'a> Parser<'a> {
                 }
             }
             rest = &tail[semi + 1..];
+            match rest.as_bytes().iter().position(|&b| b == b'&') {
+                Some(next_amp) => index = next_amp,
+                None => {
+                    self.pending_buf.push_str(rest);
+                    return Ok(());
+                }
+            }
         }
-        self.pending.push_str(rest);
-        Ok(())
+    }
+
+    /// 惰性物化当前 `<measure>` 的引用（仅在该小节确实出现跳过/未实现元素时分配）。
+    fn ensure_measure_idx(&mut self) -> Option<usize> {
+        if !self.in_measure {
+            return None;
+        }
+        if let Some(idx) = self.current_measure_idx {
+            return Some(idx);
+        }
+        let number = self
+            .current_measure_number
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| self.measure_seq.to_string());
+        let idx = self.measures.len();
+        self.measures.push(MusicXmlMeasureRef {
+            part_id: self.current_part_id.clone(),
+            part_name: self.current_part_name.clone(),
+            number,
+        });
+        self.current_measure_idx = Some(idx);
+        Some(idx)
     }
 
     /// 登记一个白名单之外的元素，并记下它影响的小节。
-    fn count_ignored(&mut self, name: &str) {
-        *self.ignored.entry(name.to_owned()).or_insert(0) += 1;
-        if let Some(measure) = self.current_measure.clone() {
-            self.ignored_sites
-                .entry(name.to_owned())
-                .or_default()
-                .insert(measure);
+    fn count_ignored(&mut self, name: &'a str) {
+        let m_idx = self.ensure_measure_idx();
+        let entry = self.ignored.entry(name).or_insert((0, Vec::new()));
+        entry.0 += 1;
+        if let Some(idx) = m_idx
+            && entry.1.last() != Some(&idx)
+        {
+            entry.1.push(idx);
         }
     }
 
     /// 登记一个"已知但未实现"的元素，并记下它影响的小节。
-    fn count_unsupported(&mut self, name: &str) {
-        *self.unsupported.entry(name.to_owned()).or_insert(0) += 1;
-        if let Some(measure) = self.current_measure.clone() {
-            self.unsupported_sites
-                .entry(name.to_owned())
-                .or_default()
-                .insert(measure);
+    fn count_unsupported(&mut self, name: &'a str) {
+        let m_idx = self.ensure_measure_idx();
+        let entry = self.unsupported.entry(name).or_insert((0, Vec::new()));
+        entry.0 += 1;
+        if let Some(idx) = m_idx
+            && entry.1.last() != Some(&idx)
+        {
+            entry.1.push(idx);
         }
     }
 
@@ -1342,52 +1456,47 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_u64(&self, element: &'static str) -> Result<u64, MusicXmlError> {
-        self.pending
-            .trim()
-            .parse::<u64>()
+        let text = self.pending_str().trim();
+        text.parse::<u64>()
             .map_err(|_| MusicXmlError::InvalidNumber {
                 element,
-                text: self.pending.trim().to_owned(),
+                text: text.to_owned(),
             })
     }
 
     fn parse_i32(&self, element: &'static str) -> Result<i32, MusicXmlError> {
-        self.pending
-            .trim()
-            .parse::<i32>()
+        let text = self.pending_str().trim();
+        text.parse::<i32>()
             .map_err(|_| MusicXmlError::InvalidNumber {
                 element,
-                text: self.pending.trim().to_owned(),
+                text: text.to_owned(),
             })
     }
 
     fn parse_u32(&self, element: &'static str) -> Result<u32, MusicXmlError> {
-        self.pending
-            .trim()
-            .parse::<u32>()
+        let text = self.pending_str().trim();
+        text.parse::<u32>()
             .map_err(|_| MusicXmlError::InvalidNumber {
                 element,
-                text: self.pending.trim().to_owned(),
+                text: text.to_owned(),
             })
     }
 
     fn parse_u16(&self, element: &'static str) -> Result<u16, MusicXmlError> {
-        self.pending
-            .trim()
-            .parse::<u16>()
+        let text = self.pending_str().trim();
+        text.parse::<u16>()
             .map_err(|_| MusicXmlError::InvalidNumber {
                 element,
-                text: self.pending.trim().to_owned(),
+                text: text.to_owned(),
             })
     }
 
     fn parse_u8(&self, element: &'static str) -> Result<u8, MusicXmlError> {
-        self.pending
-            .trim()
-            .parse::<u8>()
+        let text = self.pending_str().trim();
+        text.parse::<u8>()
             .map_err(|_| MusicXmlError::InvalidNumber {
                 element,
-                text: self.pending.trim().to_owned(),
+                text: text.to_owned(),
             })
     }
 }
@@ -1416,53 +1525,6 @@ fn is_text_element(name: &str) -> bool {
 /// "已知但本 MVP 未实现"的元素（登记在 [`MusicXmlScore::unsupported_elements`](crate::musicxml::MusicXmlScore::unsupported_elements)）。
 fn is_unsupported_element(name: &str) -> bool {
     matches!(name, "key" | "clef")
-}
-
-/// 白名单：本 MVP 会**按其位置决定行为**的元素。
-fn is_whitelisted(name: &str) -> bool {
-    matches!(
-        name,
-        "score-partwise"
-            | "part"
-            | "measure"
-            | "attributes"
-            | "divisions"
-            | "time"
-            | "beats"
-            | "beat-type"
-            | "note"
-            | "chord"
-            | "pitch"
-            | "rest"
-            | "step"
-            | "alter"
-            | "octave"
-            | "unpitched"
-            | "display-step"
-            | "display-octave"
-            | "duration"
-            | "tie"
-            | "tied"
-            | "voice"
-            | "staff"
-            | "backup"
-            | "forward"
-            | "grace"
-            | "transpose"
-            | "chromatic"
-            | "octave-change"
-            | "sound"
-            | "dynamics"
-            | "notations"
-            | "part-list"
-            | "score-part"
-            | "part-name"
-    ) || is_dynamic_mark(name)
-}
-
-/// 是否是常见 `<dynamics>` 记号（大小写敏感，MusicXML 用小写）。
-fn is_dynamic_mark(name: &str) -> bool {
-    dynamic_mark_velocity(name).is_some()
 }
 
 /// 常见 MusicXML `<dynamics>` 记号 ⇒ MIDI 力度。
@@ -1562,6 +1624,9 @@ const fn step_letter(step: u8) -> char {
 
 /// `divisions` 单位 ⇒ 960 PPQ tick（四舍五入）。
 fn ticks_from_units(units: u64, divisions: u32) -> Result<u64, MusicXmlError> {
+    if divisions == u32::from(DEFAULT_PPQ) {
+        return Ok(units);
+    }
     let numerator = u128::from(units) * u128::from(DEFAULT_PPQ);
     let denominator = u128::from(divisions);
     let rounded = (numerator + denominator / 2) / denominator;

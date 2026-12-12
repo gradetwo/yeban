@@ -81,7 +81,11 @@ pub struct MusicXmlExportReport {
 impl MusicXmlExportReport {
     /// 记一次不支持项。
     pub fn count_unsupported(&mut self, reason: &str) {
-        *self.unsupported.entry(reason.to_owned()).or_insert(0) += 1;
+        if let Some(slot) = self.unsupported.get_mut(reason) {
+            *slot += 1;
+        } else {
+            self.unsupported.insert(reason.to_owned(), 1);
+        }
     }
 
     /// 是否一切都能原样表达。
@@ -209,8 +213,13 @@ fn velocity_to_dynamic_mark(velocity: u8) -> &'static str {
 }
 
 /// 工程里**不能**进 MusicXML 的项 ⇒ 次数（与写出器报告合并后返回）。
+#[inline]
 fn count(counts: &mut BTreeMap<String, u64>, reason: &str) {
-    *counts.entry(reason.to_owned()).or_insert(0) += 1;
+    if let Some(slot) = counts.get_mut(reason) {
+        *slot += 1;
+    } else {
+        counts.insert(reason.to_owned(), 1);
+    }
 }
 
 /// T-FIX-2005996：把工程摊成写出侧分数；同时给出被跳过的项计数。
@@ -286,6 +295,7 @@ pub fn project_to_export_score(
                     if placement.loop_config.enabled {
                         count(&mut counts, "loop-not-unrolled");
                     }
+                    notes.reserve(source_notes.len());
                     for note in source_notes.values() {
                         if note.probability.is_some() {
                             count(&mut counts, "note-probability-not-exported");
@@ -415,15 +425,14 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
         part_ids.push("P1".to_owned());
     }
 
-    let mut xml = String::with_capacity(4096);
+    let total_notes: usize = score.parts.iter().map(|part| part.notes.len()).sum();
+    let mut xml = String::with_capacity(4096 + total_notes.saturating_mul(160));
     xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     xml.push_str("<score-partwise version=\"4.0\">\n");
     if !score.title.trim().is_empty() {
-        let _ = writeln!(
-            xml,
-            "<work><work-title>{}</work-title></work>",
-            escape(&score.title)
-        );
+        xml.push_str("<work><work-title>");
+        push_escaped(&mut xml, &score.title);
+        xml.push_str("</work-title></work>\n");
     }
     if let Some(composer) = score
         .composer
@@ -431,35 +440,29 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
         .map(str::trim)
         .filter(|text| !text.is_empty())
     {
-        let _ = writeln!(
-            xml,
-            "<identification><creator type=\"composer\">{}</creator></identification>",
-            escape(composer)
-        );
+        xml.push_str("<identification><creator type=\"composer\">");
+        push_escaped(&mut xml, composer);
+        xml.push_str("</creator></identification>\n");
     }
     xml.push_str("<part-list>\n");
     for (index, id) in part_ids.iter().enumerate() {
-        let name = score
+        xml.push_str("<score-part id=\"");
+        push_escaped(&mut xml, id);
+        xml.push_str("\"><part-name>");
+        match score
             .parts
             .get(index)
             .map(|part| part.name.trim())
             .filter(|name| !name.is_empty())
-            .map_or_else(
-                || {
-                    if index == 0 {
-                        "Music".to_owned()
-                    } else {
-                        format!("Part {}", index + 1)
-                    }
-                },
-                str::to_owned,
-            );
-        let _ = writeln!(
-            xml,
-            "<score-part id=\"{}\"><part-name>{}</part-name></score-part>",
-            escape(id),
-            escape(&name)
-        );
+        {
+            Some(name) => push_escaped(&mut xml, name),
+            None if index == 0 => xml.push_str("Music"),
+            None => {
+                xml.push_str("Part ");
+                push_u64(&mut xml, (index + 1) as u64);
+            }
+        }
+        xml.push_str("</part-name></score-part>\n");
     }
     xml.push_str("</part-list>\n");
 
@@ -475,12 +478,14 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
             .map_or(&[], |part| part.notes.as_slice());
         let mut writer = PartWriter::new(
             measure_ticks,
-            initial_attributes.clone(),
+            &initial_attributes,
             &mut report,
             if index == 0 { &events } else { &[] },
             last_velocity,
         );
-        let _ = writeln!(xml, "<part id=\"{}\">", escape(id));
+        xml.push_str("<part id=\"");
+        push_escaped(&mut xml, id);
+        xml.push_str("\">\n");
         writer.write_part(&mut xml, notes);
         last_velocity = writer.last_velocity;
         xml.push_str("</part>\n");
@@ -491,9 +496,9 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
     Ok(MusicXmlExport { xml, report })
 }
 
-struct PartWriter<'r, 'e> {
+struct PartWriter<'r, 'e, 'a> {
     measure_ticks: u64,
-    initial_attributes: String,
+    initial_attributes: &'a str,
     cursor: u64,
     measure_index: u64,
     measure_open: bool,
@@ -505,10 +510,10 @@ struct PartWriter<'r, 'e> {
     report: &'r mut MusicXmlExportReport,
 }
 
-impl<'r, 'e> PartWriter<'r, 'e> {
+impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
     fn new(
         measure_ticks: u64,
-        initial_attributes: String,
+        initial_attributes: &'a str,
         report: &'r mut MusicXmlExportReport,
         events: &'e [Event],
         last_velocity: u8,
@@ -578,18 +583,19 @@ impl<'r, 'e> PartWriter<'r, 'e> {
         self.close_measure(xml);
     }
 
+    #[inline]
     fn ensure_measure(&mut self, xml: &mut String) {
         if self.measure_open {
             return;
         }
         self.measure_open = true;
-        let number = self.measure_index + 1;
+        xml.push_str("<measure number=\"");
+        push_u64(xml, self.measure_index + 1);
+        xml.push_str("\">");
         if self.measure_index == 0 {
-            let attrs = self.initial_attributes.clone();
-            let _ = writeln!(xml, "<measure number=\"{number}\">{attrs}");
-        } else {
-            let _ = writeln!(xml, "<measure number=\"{number}\">");
+            xml.push_str(self.initial_attributes);
         }
+        xml.push('\n');
     }
 
     fn close_measure(&mut self, xml: &mut String) {
@@ -604,11 +610,11 @@ impl<'r, 'e> PartWriter<'r, 'e> {
         (self.measure_index + 1).saturating_mul(self.measure_ticks)
     }
 
+    #[inline]
     fn emit_rest(&mut self, xml: &mut String, duration: u64) {
-        let _ = writeln!(
-            xml,
-            "<note><rest/><duration>{duration}</duration><voice>1</voice></note>"
-        );
+        xml.push_str("<note><rest/><duration>");
+        push_u64(xml, duration);
+        xml.push_str("</duration><voice>1</voice></note>\n");
         self.report.rests += 1;
     }
 
@@ -769,21 +775,28 @@ impl<'r, 'e> PartWriter<'r, 'e> {
             xml.push_str("<chord/>");
         }
         let (step, alter, octave) = pitch_parts(note.key);
-        let _ = write!(xml, "<pitch><step>{step}</step>");
+        xml.push_str("<pitch><step>");
+        xml.push(step);
+        xml.push_str("</step>");
         if alter != 0 {
-            let _ = write!(xml, "<alter>{alter}</alter>");
+            xml.push_str("<alter>1</alter>");
         }
-        let _ = write!(
-            xml,
-            "<octave>{octave}</octave></pitch><duration>{duration}</duration>"
-        );
+        xml.push_str("<octave>");
+        push_i32(xml, octave);
+        xml.push_str("</octave></pitch><duration>");
+        push_u64(xml, duration);
+        xml.push_str("</duration>");
         if tie_start {
             xml.push_str("<tie type=\"start\"/>");
         }
         if tie_stop {
             xml.push_str("<tie type=\"stop\"/>");
         }
-        let _ = write!(xml, "<voice>{voice}</voice><staff>{staff}</staff>");
+        xml.push_str("<voice>");
+        push_u64(xml, u64::from(voice));
+        xml.push_str("</voice><staff>");
+        push_u64(xml, u64::from(staff));
+        xml.push_str("</staff>");
         if tie_start || tie_stop {
             xml.push_str("<notations>");
             if tie_start {
@@ -818,18 +831,50 @@ fn pitch_parts(key: u8) -> (char, i8, i32) {
     (step, alter, (key / 12) as i32 - 1)
 }
 
-/// 最小 XML 文本转义（`& < > " '`）。
-fn escape(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len());
-    for character in text.chars() {
-        match character {
-            '&' => escaped.push_str("&amp;"),
-            '<' => escaped.push_str("&lt;"),
-            '>' => escaped.push_str("&gt;"),
-            '"' => escaped.push_str("&quot;"),
-            '\'' => escaped.push_str("&apos;"),
-            other => escaped.push(other),
+/// 快速无格式化开销的无符号整数 ASCII 追加。
+#[inline]
+fn push_u64(out: &mut String, mut value: u64) {
+    let mut buf = [0u8; 20];
+    let mut idx = buf.len();
+    loop {
+        idx -= 1;
+        buf[idx] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
         }
     }
-    escaped
+    if let Ok(s) = core::str::from_utf8(&buf[idx..]) {
+        out.push_str(s);
+    }
+}
+
+/// 快速无格式化开销的有符号整数 ASCII 追加。
+#[inline]
+fn push_i32(out: &mut String, value: i32) {
+    if value < 0 {
+        out.push('-');
+    }
+    push_u64(out, u64::from(value.unsigned_abs()));
+}
+
+/// 最小 XML 文本转义（`& < > " '`），直接写入目标缓冲，无特殊字符时单次切片拷贝。
+#[inline]
+fn push_escaped(out: &mut String, text: &str) {
+    let bytes = text.as_bytes();
+    let mut last = 0usize;
+    for (i, &b) in bytes.iter().enumerate() {
+        let repl = match b {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'"' => "&quot;",
+            b'\'' => "&apos;",
+            _ => continue,
+        };
+        out.push_str(&text[last..i]);
+        out.push_str(repl);
+        last = i + 1;
+    }
+    out.push_str(&text[last..]);
 }
