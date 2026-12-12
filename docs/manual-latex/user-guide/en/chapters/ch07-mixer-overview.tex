@@ -306,6 +306,8 @@ There are two master thresholds: the dock master strip shares the channel strips
 
 \textbf{When it clears}: (1) clicking the master meter bar (the UI's \texttt{meter-over-clear}); (2) \textbf{the transport stopping} — every refresh checks whether playback is running and clears when it is not (\texttt{host.rs} \texttt{pump\_meters}). Clearing also resets the Control Room's integrated and true-peak holds, so the next playback latches anew from that moment.
 
+\textbf{Stale and hold rules}: when no fresh quantum arrives for more than \texttt{METER\_STALE\_AFTER\_TICKS} ($12$) refresh cycles, the levels count as stale: the bars grey out and the peak and RMS readouts show \texttt{--} (\texttt{meters.rs} \texttt{is\_stale}). That means the engine has stopped or a device has dropped and the interface is receiving no new levels; it is not an audio dropout, and the display returns to live on its own once data flows again. The master-bus true-peak hold is the maximum true peak over all quanta since the last clear; each quantum is booked only once, and only finite values above $-120$ dBFS count. Clearing resets the integrated loudness and the true-peak hold together. If the number of interface rows differs from the number of projected tracks, it warns only once (\texttt{note\_length\_mismatch}); after alignment is restored, the next mismatch warns again (\texttt{clear\_length\_mismatch}) instead of flooding every frame.
+
 \subsection{Master Bus Mute and Solo}
 
 The master channel strip carries mute (\texttt{dock-master-mute}) and solo (\texttt{dock-master-solo}) buttons too, but the two behave asymmetrically and that must be stated plainly:

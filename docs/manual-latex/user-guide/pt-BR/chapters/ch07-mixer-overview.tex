@@ -330,6 +330,8 @@ A \textbf{detecção de clipping} é «pico acima de $0$ dBFS», avaliada por qu
 
 \textbf{Quando limpa}: (1) ao clicar na barra de nível master (o \texttt{meter-over-clear} da interface); (2) \textbf{ao parar o transporte} — cada atualização verifica se há reprodução e limpa quando não há (\texttt{host.rs} \texttt{pump\_meters}). A limpeza também reinicia as retenções de integrado e de pico real da Sala de Controle, então a próxima reprodução volta a reter a partir daquele instante.
 
+\textbf{Obsoleto (stale) e retenção}: se nenhum quantum novo chegar por mais de \texttt{METER\_STALE\_AFTER\_TICKS} ($12$) ciclos de atualização, os níveis são considerados obsoletos: as barras ficam cinzentas e as leituras de pico e RMS mostram \texttt{--} (\texttt{meters.rs} \texttt{is\_stale}). Isso significa que o motor parou ou um dispositivo caiu e a interface não recebe níveis novos; não é uma perda de áudio, e a exibição volta sozinha ao tempo real quando os dados voltam. A retenção de true peak do barramento principal é o máximo dos true peaks de todos os quanta desde a última limpeza; cada quantum entra uma única vez e só contam valores finitos acima de $-120$ dBFS. Limpar reinicia juntos o loudness integrado e a retenção de true peak. Se o número de linhas da interface diferir do número de faixas projetadas, o aviso sai uma única vez (\texttt{note\_length\_mismatch}); depois que o alinhamento volta, a próxima divergência avisa de novo (\texttt{clear\_length\_mismatch}), em vez de inundar cada quadro.
+
 \subsection{Mudo e solo do barramento principal}
 
 A tira de canal master também tem botões de mudo (\texttt{dock-master-mute}) e solo (\texttt{dock-master-solo}), mas os dois se comportam de forma assimétrica — e isso precisa ficar explícito:
