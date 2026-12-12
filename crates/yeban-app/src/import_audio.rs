@@ -18,6 +18,10 @@ pub const MAX_AUDIO_FILE_BYTES: u64 = 256 * 1024 * 1024;
 /// 保持既有路径。WAV 同时保留 `read_plain_wav` 宽松 RIFF 回退。
 pub use yeban_decode::SUPPORTED_AUDIO_IMPORT_EXTENSIONS;
 
+/// 拖入接受的 MIDI 扩展名（**唯一事实源**，`drop_import_kind` 与拒绝文案解析共用，
+/// ⛔ 不得在别处手抄一份会漂移的清单）。裁决 4239 / 审计 215 F-02。
+pub const SUPPORTED_MIDI_IMPORT_EXTENSIONS: [&str; 2] = ["mid", "midi"];
+
 /// 路径的扩展名是否在解码器接受面内；**无扩展名时返回真**（解码按内容判定，
 /// 无后缀的 RIFF WAV 仍可导入，⛔ 不能因缺后缀拒收）。
 #[must_use]

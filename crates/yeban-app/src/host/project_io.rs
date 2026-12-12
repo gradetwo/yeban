@@ -5981,7 +5981,43 @@ pub fn drop_import_kind(path: &std::path::Path) -> DropImportKind {
         crate::drop_route::DropRoute::Project | crate::drop_route::DropRoute::Unsupported => {
             DropImportKind::Unsupported
         }
+
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    // T-FIX-2015995：音频扩展名复用 `import_audio` 的同一常量（⛔ 不手抄），
+    // 与对话框过滤器、解码门保持同一集合；无扩展名时落到 `Unsupported`
+    // （拖入不按内容猜，与 `supported_audio_import_extension` 的放行不同）。
+    if crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.contains(&extension.as_str()) {
+        return DropImportKind::Audio;
     }
+    if crate::import_audio::SUPPORTED_MIDI_IMPORT_EXTENSIONS.contains(&extension.as_str()) {
+        return DropImportKind::Midi;
+    }
+    DropImportKind::Unsupported
+}
+
+/// 拖入拒绝文案：扩展名清单**由唯一事实源派生**（音频 + MIDI 常量），
+/// ⛔ 不手抄第二份会漂移的清单；九语同步。裁决 4239 / 审计 215 F-02。
+#[must_use]
+pub fn unsupported_drop_message(path: &std::path::Path, lang: crate::cli::Language) -> String {
+    let mut extensions: Vec<&str> = crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.to_vec();
+    extensions.extend(crate::import_audio::SUPPORTED_MIDI_IMPORT_EXTENSIONS);
+    let list = extensions.join(" / ");
+    let path = path.display();
+    crate::l9!(lang;
+        format!("不支持拖入的文件类型：{path}；只接受这些扩展名：{list}（音频 + MIDI）");
+        format!("Unsupported file type dropped: {path}; only these extensions are accepted: {list} (audio + MIDI)");
+        format!("Type de fichier non pris en charge : {path} ; seules ces extensions sont acceptées : {list} (audio + MIDI)");
+        format!("Tipo de archivo no admitido: {path}; solo se aceptan estas extensiones: {list} (audio + MIDI)");
+        format!("Tipo de arquivo não aceito: {path}; apenas estas extensões são aceitas: {list} (áudio + MIDI)");
+        format!("ドラッグされたファイル形式には対応していません：{path}；対応する拡張子は {list}（オーディオ + MIDI）です");
+        format!("드래그한 파일 형식은 지원하지 않습니다: {path}; 지원하는 확장자는 {list}(오디오 + MIDI)입니다");
+        format!("Неподдерживаемый тип файла: {path}; принимаются только эти расширения: {list} (аудио + MIDI)");
+        format!("Nicht unterstützter Dateityp: {path}; akzeptiert werden nur diese Endungen: {list} (Audio + MIDI)")
+    )
 }
 
 #[cfg(test)]
@@ -6014,6 +6050,38 @@ mod drop_import_kind_tests {
             DropImportKind::Unsupported,
             "拖入无后缀文件不按内容猜（与规划层放行不同）"
         );
+    }
+
+    #[test]
+    fn unsupported_drop_message_lists_every_accepted_extension() {
+        // 裁决 4239 / 审计 215 F-02：拒绝文案必须与真实接受面一致，
+        // 且扩展名清单由 `import_audio` 的唯一事实源派生，不得手抄第二份。
+        use super::unsupported_drop_message;
+        use crate::cli::Language;
+        for lang in [
+            Language::ZhCn,
+            Language::EnUs,
+            Language::DeDe,
+            Language::JaJp,
+        ] {
+            let message = unsupported_drop_message(Path::new("tone.mp3"), lang);
+            for extension in crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS {
+                assert!(
+                    message.contains(extension),
+                    "拒绝文案缺少音频扩展名 {extension}: {message}"
+                );
+            }
+            for extension in crate::import_audio::SUPPORTED_MIDI_IMPORT_EXTENSIONS {
+                assert!(
+                    message.contains(extension),
+                    "拒绝文案缺少 MIDI 扩展名 {extension}: {message}"
+                );
+            }
+            assert!(
+                message.contains("tone.mp3"),
+                "拒绝文案必须点名触发拒绝的路径: {message}"
+            );
+        }
     }
 }
 
@@ -6097,6 +6165,8 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
                     crate::drop_route::drop_extension_label(path),
                     crate::drop_route::accepted_drop_extensions_label()
                 ),
+
+                &unsupported_drop_message(path, current_language()),
                 true,
             );
         }
