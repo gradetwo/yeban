@@ -92,7 +92,7 @@ O recibo de exportação traz leituras medidas: contagem de frames, true peak e 
 do limitador\index{limitador de exportação}, além do local de saída. Esses números vêm da renderização real, não de copiar
 de volta os campos de entrada; se o limitador estava ligado e se houve clipping deve ser
 lido no recibo, não adivinhado.
-Nota: as leituras de true peak e do limitador aparecem apenas no recibo da GUI; a linha \texttt{exported-wav:} da CLI não as traz.
+Nota: as leituras de true peak e do limitador aparecem apenas no recibo da GUI; a linha \texttt{exported-wav:} da CLI não as traz. Com \texttt{--debug} (ou um arquivo de log), a CLI imprime os dois valores na linha de detalhe de depuração; clipping ou um preset de sonoridade também geram uma nota na CLI.
 
 \subsection{Metadados, BEXT e nomes de arquivo padrão}
 
@@ -272,7 +272,7 @@ no diretório fixo padrão abaixo, e você pode escolher outra pasta. Cancelar o
 cancela a exportação em silêncio: nada é gravado e nenhum erro é informado. Stems não têm
 diálogo de opções de formato, profundidade de bits ou taxa de amostragem (ao contrário da
 exportação WAV da mixagem completa); os únicos parâmetros vivem no caminho CLI/MCP
-(\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds}, \texttt{dryRun}).
+(\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds}, \texttt{dryRun}, \texttt{includeBuses}).
 
 Quando não há seletor de pastas disponível (builds headless e execuções dirigidas por MCP),
 a exportação recai em um diretório fixo. A ferramenta MCP \texttt{yeban\_export\_stems} não usa esse respaldo: se faltar \texttt{outDir}, rejeita a chamada em voz alta com um erro.
@@ -303,8 +303,8 @@ Se não existir nenhum arquivo de destino, a exportação vai direto ao seletor 
 O recibo de stems é um conjunto de campos estruturados (outcome/dir/stems/skipped/bytes/manifest e contagens de clips de áudio…); a linha legível diz «Exportação de stems concluída · N stems (M ignorados) → diretório de saída». O prefixo \texttt{exported-stems:} aparece apenas no recibo da linha de comando, não no da interface. Além da contagem ``ignorado'' no nível da faixa,
 observe a dimensão dos \textbf{clips de áudio}: contagens de clips renderizados/ignorados.
 Se todos os clips de áudio de um stem foram ignorados, a mensagem deve ser rebaixada para
-um aviso em vez de continuar dizendo apenas ``stems complete''. Quando você vir
-``complete'', conferir as contagens de clips no recibo é um bom hábito. Cada linha \texttt{stem:} do recibo também traz \texttt{path=}, \texttt{fileName=} e \texttt{bytes=}, de modo que dá para conferir os arquivos em disco sem abrir o manifest; o manifest traz ainda o \texttt{sha256} de cada stem e o total \texttt{bytesTotal} — as duas evidências se complementam.
+um aviso em vez de continuar dizendo apenas ``stems concluídos''. Quando você vir
+``concluído'', conferir as contagens de clips no recibo é um bom hábito. Cada linha \texttt{stem:} do recibo também traz \texttt{path=}, \texttt{fileName=} e \texttt{bytes=}, de modo que dá para conferir os arquivos em disco sem abrir o manifest; o manifest traz ainda o \texttt{sha256} de cada stem e o total \texttt{bytesTotal} — as duas evidências se complementam.
 
 \begin{tipbox}
 \textbf{Referência avançada e de automação (campos do recibo estruturado e renderização paralela)}: o recibo persistente da GUI é \textbf{uma} linha estruturada \texttt{module:action=export-stems:outcome=ok:...} com \texttt{dir}, \texttt{stems}, \texttt{skipped}, \texttt{bytes}, \texttt{renders}, \texttt{manifest}, \texttt{audio\_clips\_rendered}/\texttt{audio\_clips\_skipped} e \texttt{stem\_index\_rule} (opcionalmente \texttt{skipped\_master}, \texttt{stem\_index\_gaps}, \texttt{missing}; com avisos, também \texttt{durability\_warnings} e \texttt{durability\_warning}, \texttt{strip\_warnings} e \texttt{strip\_warning}). Um aviso de persistência aparece em três superfícies: uma linha \texttt{committed=true durability=warning} no recibo de texto, os campos \texttt{durability\_warnings} e \texttt{durability\_warning} no recibo da GUI e a chave \texttt{durabilityWarnings} no manifesto e no MCP. Sem avisos ela não nomeia faixa por faixa: a lista por faixa \texttt{skippedTracks} existe apenas em recibos MCP/CLI; a GUI informa apenas contagens; com um \texttt{stripWarning}, os recibos estruturados também incluem um campo \texttt{reason} legível por máquina, e o \texttt{strip\_warning} do recibo da GUI nomeia o nome e o \texttt{trackId} da primeira faixa avisada. Exportações de stems com múltiplas faixas rodam em paralelo (configurável via \texttt{--render-threads} na CLI) para acelerar projetos grandes.
@@ -331,7 +331,7 @@ sem janela e sem sessão MCP. Seu recibo é a linha \texttt{exported-stems:} mai
 
 Ao iniciar uma exportação de stems, aparece primeiro uma linha: «Exportando stems…»; a cada stem concluído, a linha é atualizada para «Exportando stems concluídos/total · nome da faixa», de modo que sempre se vê quantos foram feitos e qual faixa acabou de terminar.
 
-Enquanto uma exportação de stems está em andamento, o botão de exportação na barra de transporte se transforma em STOP («Cancelar exportação de stems»). Clicar nele cancela: aparece «Cancelando a exportação de stems… (os stems concluídos serão mantidos)». O cancelamento só surte efeito no próximo ponto de verificação; os stems já gravados por completo são mantidos, o manifest registra \texttt{cancelled:true} e a lista de faixas ausentes \texttt{missingTracks}, e a linha final diz «Exportação de stems cancelada · N concluídos, M ausentes · ficheiros existentes inalterados · diretório de saída». Se não houver exportação em andamento, pressionar parar informa: «A exportação de stems já terminou; não há nada para cancelar.»
+Enquanto uma exportação de stems está em andamento, o botão de exportação na barra de transporte se transforma em STOP («Cancelar exportação de stems»). Clicar nele cancela: aparece «Cancelando a exportação de stems… (os stems concluídos serão mantidos)». O cancelamento só surte efeito no próximo ponto de verificação; os stems já gravados por completo são mantidos, o manifest registra \texttt{cancelled:true} e a lista de faixas ausentes \texttt{missingTracks}, e a linha final diz «Exportação de stems cancelada · N concluídos, M ausentes · arquivos existentes inalterados · diretório de saída». Se não houver exportação em andamento, pressionar parar informa: «A exportação de stems já terminou; não há nada para cancelar.»
 
 Disparar outra exportação enquanto uma está em andamento é recusado em voz alta: «Já existe uma exportação de stems em andamento. Aguarde ou cancele primeiro.»
 
@@ -345,7 +345,7 @@ Arquivo $\to$ Exportar arquivo MIDI... grava o projeto atual como um arquivo MID
 
 Se o denominador de uma fórmula de compasso não for uma potência de dois, toda a exportação SMF falha (\texttt{UnsupportedTimeSignature}) em vez de pular esse ponto; nenhuma via normal cria um projeto assim --- só editar à mão um arquivo de projeto pode provocá-lo.
 
-Esta entrada da interface pergunta primeiro onde salvar: uma caixa de diálogo nativa de salvamento abre com o título do projeto como nome de arquivo sugerido. O nome sugerido deriva do título do projeto (mantém letras, dígitos, espaços, \texttt{-} e \texttt{\_}; qualquer outro caractere vira \texttt{-}; um título vazio recai em \texttt{yeban}; truncado a 64 caracteres), com a extensão padrão \texttt{.mid}, que é reposta se o usuário apagar o sufixo; cancelar não escreve nada.
+Esta entrada da interface pergunta primeiro onde salvar: uma caixa de diálogo nativa de salvamento abre com o título do projeto como nome de arquivo sugerido. O nome sugerido deriva do título do projeto (mantém letras, dígitos, espaços, \texttt{-} e \texttt{\_}; qualquer outro caractere vira \texttt{-}; um título vazio recai em \texttt{yeban}; truncado a 64 caracteres), com a extensão padrão \texttt{.mid}, que é reposta se o usuário apagar o sufixo; cancelar não escreve nada. Se o arquivo de destino já existir, a montagem do diálogo pede primeiro uma confirmação nativa de substituição; a montagem NoPicker trata isso como recusa de substituir, a mesma política da CLI \texttt{--export-midi}.
 
 \textbf{Eventos meta/canal MIDI gravados}
 
@@ -390,7 +390,7 @@ O Yeban não tem visualização de pauta integrada. A importação tem item no m
 
 \subsection{Exportação experimental de Logic e ALS}
 
-Ambas as rotas existem atrás de recursos não padrão: os comutadores CLI, as ferramentas MCP (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) e as entradas de menu da GUI só existem quando o recurso correspondente está compilado. As entradas da GUI escrevem seguindo o caminho de módulo (as variáveis de ambiente \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} têm prioridade máxima, depois o diretório do projeto; um projeto novo não salvo cai em \texttt{Yeban/} dentro do diretório de documentos); a GUI não mostra diálogo de salvamento. Uma compilação padrão trata o comutador como erro de uso (código de saída 2) e a mensagem nomeia o recurso a ativar. Ambas imprimem a tabela de perdas de mapeamento linha a linha no stdout; não pare em «exportação completa».
+Ambas as rotas existem atrás de recursos não padrão: os comutadores CLI, as ferramentas MCP (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) e as entradas de menu da GUI só existem quando o recurso correspondente está compilado. As entradas da GUI escrevem seguindo o caminho de módulo (as variáveis de ambiente \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} têm prioridade máxima, depois o diretório do projeto; um projeto novo não salvo cai em \texttt{Yeban/} dentro do diretório de documentos); a GUI não mostra diálogo de salvamento. Uma compilação padrão trata o comutador como erro de uso (código de saída 2) e a mensagem nomeia o recurso a ativar. Se a paleta de comandos ou um script contornar o menu, a camada de ação ainda recusa a exportação com uma mensagem de «não suportado nesta compilação», em vez de não fazer nada em silêncio. Ambas imprimem a tabela de perdas de mapeamento linha a linha no stdout; não pare em «exportação completa».
 
 \begin{itemize}
   \item \texttt{--export-logic <dir>}: grava um bundle de projeto do Logic Pro (\texttt{.logicx} é um diretório). Um sufixo \texttt{.logicx} ausente é acrescentado automaticamente; um existente não é duplicado. A saída passou por uma aceitação humana de três faixas no Logic Pro 12.2, mas não a extrapole para qualquer projeto, versão ou conteúdo de plugins.
@@ -526,9 +526,9 @@ Seção & Tópico de ajuda \\
 Mixagem completa / opções da caixa de diálogo & \texttt{export-wav-dialog} \\
 Ler o recibo WAV & \texttt{export-wav-receipt} \\
 Quando usar stems & \texttt{export-stems-purpose} \\
-Confira o recibo, não apenas ``complete'' & \texttt{export-stems-receipt} \\
+Confira o recibo, não apenas ``concluído'' & \texttt{export-stems-receipt} \\
 Empacotamento e arquivamento de projetos & \texttt{export-project-archive} \\
-Exportação MIDI (SMF) & \texttt{export-midi-import} \\
+Importação e exportação MIDI (SMF) & \texttt{export-midi-import} \\
 Exportação experimental de Logic e ALS & \texttt{export-logic-als} \\
 \hline
 \end{tabular}

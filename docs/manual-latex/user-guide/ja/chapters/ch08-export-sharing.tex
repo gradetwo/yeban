@@ -91,7 +91,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 書き出しレシート（受領証）には実測値が記載される。フレーム数、真のピーク（True Peak）\index{トゥルーピーク上限 (true peak ceiling)}、リミッターの作動量、
 そして出力先パスである。これらの数値は入力欄の値を転記したものではなく、実際のレンダリングから計測されたものである。
 リミッターが作動したか、クリッピングが発生したかは、推測ではなくレシートから読み取るべきである。
-注意：真のピークとリミッターの読み値は GUI のレシートにのみあり、CLI の \texttt{exported-wav:} 行にはない。
+注意：真のピークとリミッターの読み値は GUI のレシートにのみあり、CLI の \texttt{exported-wav:} 行にはない。CLI に \texttt{--debug}（またはログファイル）を指定するとデバッグ詳細行にこの 2 値が出力され、クリップ時やラウドネスプリセット使用時にも CLI は注記を出します。
 
 \subsection{メタデータ・BEXT・既定ファイル名}
 
@@ -278,7 +278,7 @@ GUI では、「ファイル $\to$ ステムを書き出し...」を選ぶと、
 何も書き込まれず、エラーも報告されません。ステムには、フルミックス WAV 書き出しの
 ようなフォーマット／ビット深度／サンプルレートのオプションダイアログはありません。
 パラメーターは CLI／MCP パスにだけ存在します（\texttt{--export-stems}、
-\texttt{--stems-track-ids}、\texttt{trackIds}、\texttt{dryRun}）。
+\texttt{--stems-track-ids}、\texttt{trackIds}、\texttt{dryRun}、\texttt{includeBuses}）。
 
 フォルダー選択ダイアログが利用できない場合（ヘッドレスビルドや MCP 駆動の実行）、
 書き出しは固定ディレクトリにフォールバックします。MCP ツール \texttt{yeban\_export\_stems} はこのフォールバックを使いません。\texttt{outDir} が欠けていると、呼び出しを明確にエラーで拒否します。
@@ -396,7 +396,7 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
 
 \subsection{実験的な Logic / ALS 書き出し}
 
-どちらのルートも実験的で、既定で無効なビルドフィーチャーの背後にあります。CLI は \texttt{--export-logic <dir>} と \texttt{--export-als <path>} のスイッチを常に受け付けますが、既定ビルドでは使用法エラー（終了コード 2）として扱われ、メッセージは有効化すべきフィーチャー名を示します。GUI では、対応するフィーチャー（\texttt{experimental-logic-export} / \texttt{experimental-als-export}）がビルドにコンパイルされている場合にだけ Logic / ALS のメニュー項目が現れます。コンパイルされていなければ、灰色表示ではなく項目自体が存在しません。MCP でも対応するフィーチャーを有効にしたビルドで \texttt{yeban\_export\_logic}（\texttt{experimental-logic-export}）と \texttt{yeban\_export\_als}（\texttt{experimental-als-export}）のツールが利用できます。GUI の項目はモジュールパスに書き出します（環境変数 \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} が最優先、次にプロジェクトディレクトリ、未保存の新規プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/}）。GUI に保存ダイアログはありません。どちらのルートもマッピング損失表を stdout に 1 行ずつ出力します。「書き出し完了」だけで止まらないでください。
+どちらのルートも実験的で、既定で無効なビルドフィーチャーの背後にあります。CLI は \texttt{--export-logic <dir>} と \texttt{--export-als <path>} のスイッチを常に受け付けますが、既定ビルドでは使用法エラー（終了コード 2）として扱われ、メッセージは有効化すべきフィーチャー名を示します。GUI では、対応するフィーチャー（\texttt{experimental-logic-export} / \texttt{experimental-als-export}）がビルドにコンパイルされている場合にだけ Logic / ALS のメニュー項目が現れます。コンパイルされていなければ、灰色表示ではなく項目自体が存在しません。MCP でも対応するフィーチャーを有効にしたビルドで \texttt{yeban\_export\_logic}（\texttt{experimental-logic-export}）と \texttt{yeban\_export\_als}（\texttt{experimental-als-export}）のツールが利用できます。GUI の項目はモジュールパスに書き出します（環境変数 \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} が最優先、次にプロジェクトディレクトリ、未保存の新規プロジェクトはドキュメントディレクトリ下の \texttt{Yeban/}）。GUI に保存ダイアログはありません。コマンドパレットやスクリプトでメニューを迂回した場合も、アクション層は「このビルドでは未対応」と明示して拒否し、黙って何もしないことはありません。どちらのルートもマッピング損失表を stdout に 1 行ずつ出力します。「書き出し完了」だけで止まらないでください。
 
 \begin{itemize}
   \item \texttt{--export-logic <dir>}：Logic Pro プロジェクトバンドル（\texttt{.logicx} はディレクトリ）を書き出します。\texttt{.logicx} サフィックスが欠けていれば自動で補完され、既にあれば重ねて付けません。出力は Logic Pro 12.2 で 3 トラックの人工受け入れを通過しましたが、任意のプロジェクト・バージョン・プラグイン内容に外挿しないでください。
@@ -533,7 +533,7 @@ WAV レシートの読み方 & \texttt{export-wav-receipt} \\
 ステムを使う場面 & \texttt{export-stems-purpose} \\
 「完了」だけでなくレシートを確認する & \texttt{export-stems-receipt} \\
 プロジェクトのパッケージ化とアーカイブ & \texttt{export-project-archive} \\
-MIDI 書き出し（標準 SMF） & \texttt{export-midi-import} \\
+MIDI の読み込みと書き出し（標準 SMF） & \texttt{export-midi-import} \\
 実験的な Logic / ALS 書き出し & \texttt{export-logic-als} \\
 \hline
 \end{tabular}

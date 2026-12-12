@@ -90,7 +90,7 @@ The export receipt gives measured readings: frame count, true peak\index{true pe
 workload, plus the output location. These numbers come from the actual render, not
 from copying back the input fields; whether the limiter was on and whether clipping
 occurred should be read from the receipt, not guessed.
-Note: true-peak and limiter readings appear only in the GUI receipt; the CLI \texttt{exported-wav:} line has neither.
+Note: true-peak and limiter readings appear only in the GUI receipt; the CLI \texttt{exported-wav:} line has neither. With the CLI \texttt{--debug} flag (or a log file) both values are printed in the debug detail line, and clipping or a loudness preset also produces a CLI note.
 
 \subsection{Metadata, BEXT and default file names}
 
@@ -273,7 +273,7 @@ Cancelling the picker cancels the export silently — nothing is written and no
 error is reported. Stems have no format, bit-depth or sample-rate options dialog
 (unlike the full-mix WAV export); the only parameters live on the CLI/MCP path
 (\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds},
-\texttt{dryRun}).
+\texttt{dryRun}, \texttt{includeBuses}).
 
 When no folder picker is available (headless builds and MCP-driven runs), the
 export falls back to a fixed directory. The MCP tool \texttt{yeban\_export\_stems} does not use this fallback: if \texttt{outDir} is missing, it rejects the call loudly with an error.
@@ -355,7 +355,7 @@ need the whole project. Slides fold into the pitch-bend curve (the standard E0 c
 
 If a time signature denominator is not a power of two, the whole SMF export fails (\texttt{UnsupportedTimeSignature}) rather than skipping that point; no normal entry point can create such a project --- only hand-editing a project file can trigger it.
 
-This GUI entry first asks where to save: a native save dialog opens with the project title as the suggested file name. The suggested name is derived from the project title (keeps letters, digits, spaces, \texttt{-} and \texttt{\_}; every other character becomes \texttt{-}; an empty title falls back to \texttt{yeban}; truncated to 64 characters), with the default extension \texttt{.mid}, which is added back if the user deletes the suffix; cancelling writes nothing.
+This GUI entry first asks where to save: a native save dialog opens with the project title as the suggested file name. The suggested name is derived from the project title (keeps letters, digits, spaces, \texttt{-} and \texttt{\_}; every other character becomes \texttt{-}; an empty title falls back to \texttt{yeban}; truncated to 64 characters), with the default extension \texttt{.mid}, which is added back if the user deletes the suffix; cancelling writes nothing. If the target file already exists, the dialog assembly asks for a native overwrite confirmation first; the NoPicker assembly treats it as a refusal to overwrite, the same policy as the CLI \texttt{--export-midi}.
 
 \textbf{MIDI meta/channel events written}
 
@@ -429,7 +429,7 @@ Yeban has no built-in staff view. Import has a File-menu entry while export has 
 
 Both routes exist behind non-default features: the CLI switches, the MCP tools (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) and the GUI menu entries are all gated on the feature being compiled in. The GUI entries write along the module path (environment variables \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} take top priority, then the project directory; a new unsaved project lands in \texttt{Yeban/} under the documents directory); the GUI shows no save dialog. A default build
 treats the switch as a usage error (exit code 2), and the message names the feature
-to enable. Both print the mapping-loss table line by line to stdout; do not stop at
+to enable. If a command palette or a script bypasses the menu, the action layer still refuses the export with an explicit "not supported in this build" message instead of doing nothing silently. Both print the mapping-loss table line by line to stdout; do not stop at
 "export complete".
 
 \begin{itemize}

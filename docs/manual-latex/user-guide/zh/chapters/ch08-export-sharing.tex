@@ -84,7 +84,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 导出回执给出实测读数：帧数、真峰值\index{真峰值上限 (true peak ceiling)}与限制器的工作量，以及输出位置。这些
 数字来自实际渲染，不是从输入框抄回来的；限制器开没开、有没有削波，看回执
 而不是凭感觉。
-注意：真峰值与限制器读数只在 GUI 回执里有；命令行 \texttt{exported-wav:} 一行没有这两项。
+注意：真峰值与限制器读数只在 GUI 回执里有；命令行 \texttt{exported-wav:} 一行没有这两项。 但 CLI 加 \texttt{--debug}（或写日志文件）时会在调试明细行打印这两项，削波或启用响度预设时命令行也会另给提示。
 
 \subsection{元数据、BEXT 与默认文件名}
 
@@ -249,7 +249,7 @@ GUI 里「文件 $\to$ 导出分轨 (Stems)...」会先问文件夹：文件夹�
 固定默认目录打开，你也可以另选文件夹。取消选择器会静默取消导出——不写盘，
 也不报错。分轨没有格式/位深/采样率选项对话框（与整轨混音 WAV 导出不同）；
 参数只存在于 CLI/MCP 路径（\texttt{--export-stems}、\texttt{--stems-track-ids}、
-\texttt{trackIds}、\texttt{dryRun}）。
+\texttt{trackIds}、\texttt{dryRun}、\texttt{includeBuses}）。
 
 没有文件夹选择器可用时（无头构建与 MCP 驱动的运行），导出回退到固定目录。MCP 工具 \texttt{yeban\_export\_stems} 不用这个回退：缺 \texttt{outDir} 时响亮拒绝并报错。
 
@@ -415,7 +415,7 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
         因此不声称能被 Live 11/12 打开。
   \item \texttt{--import-logic <bundle> --save-as <out.yeban>}：把 Logic 工程
         导入成 \texttt{.yeban}，必须显式给落点。没有摆放事件的区域会按
-        provisional 轮转，损失表会列出；不要把这类区域当成精确定位。
+        暂定顺序轮转（provisional），损失表会列出；不要把这类区域当成精确定位。
 \end{itemize}
 
 需要这些实验特性时，按仓库构建说明重新编译。三个非默认特性名分别是：

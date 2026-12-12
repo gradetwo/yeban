@@ -91,7 +91,7 @@ La confirmation est à usage unique : exporter à nouveau vers la même cible re
 Le reçu d'exportation donne des valeurs mesurées : nombre de trames, pic réel et charge de travail du limiteur,
 ainsi que l'emplacement de sortie. Ces chiffres proviennent du rendu réel, et non des champs de saisie recopiés ;
 que le limiteur soit activé ou non, qu'il y ait eu écrêtage ou non, c'est le reçu qu'il faut lire, et non deviner.
-Note : les lectures de pic réel et de limiteur ne figurent que dans le reçu de l'interface graphique ; la ligne \texttt{exported-wav:} de la CLI ne les contient pas.
+Note : les lectures de pic réel et de limiteur ne figurent que dans le reçu de l'interface graphique ; la ligne \texttt{exported-wav:} de la CLI ne les contient pas. Avec \texttt{--debug} (ou un fichier journal), la CLI imprime ces deux valeurs dans la ligne de détail de débogage ; un écrêtage ou un préréglage de sonie ajoute aussi une note.
 
 \subsection{Métadonnées, BEXT et noms de fichiers par défaut}
 
@@ -272,7 +272,7 @@ choisir un autre dossier. Annuler le sélecteur annule l'exportation silencieuse
 n'est écrit et aucune erreur n'est signalée. Les stems n'ont pas de boîte de dialogue
 d'options de format, de profondeur de bits ou de fréquence d'échantillonnage (contrairement
 à l'exportation WAV du mixage complet) ; les seuls paramètres vivent sur le chemin CLI/MCP
-(\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds}, \texttt{dryRun}).
+(\texttt{--export-stems}, \texttt{--stems-track-ids}, \texttt{trackIds}, \texttt{dryRun}, \texttt{includeBuses}).
 
 Quand aucun sélecteur de dossier n'est disponible (versions headless et exécutions pilotées
 par MCP), l'exportation retombe sur un répertoire fixe. L'outil MCP \texttt{yeban\_export\_stems} n'utilise pas ce repli : si \texttt{outDir} manque, il rejette l'appel bruyamment avec une erreur.
@@ -351,7 +351,7 @@ garanties de tenir dans un SMF ; pour un projet complet, continuez à utiliser l
 
 Si le dénominateur d'un chiffrage de mesure n'est pas une puissance de deux, tout l'export SMF échoue (\texttt{UnsupportedTimeSignature}) au lieu de sauter ce point ; aucune voie normale ne peut créer un tel projet --- seule la modification à la main d'un fichier de projet peut le déclencher.
 
-Cette entrée de l'interface demande d'abord où enregistrer : une boîte de dialogue native de sauvegarde s'ouvre avec le titre du projet comme nom de fichier suggéré. Le nom suggéré dérive du titre du projet : il conserve lettres, chiffres, espaces, \texttt{-} et \texttt{\_} ; tout autre caractère devient \texttt{-} ; un titre vide retombe sur \texttt{yeban} ; tronqué à 64 caractères, avec l'extension par défaut \texttt{.mid}, rajoutée si l'utilisateur supprime le suffixe ; une annulation n'écrit rien.
+Cette entrée de l'interface demande d'abord où enregistrer : une boîte de dialogue native de sauvegarde s'ouvre avec le titre du projet comme nom de fichier suggéré. Le nom suggéré dérive du titre du projet : il conserve lettres, chiffres, espaces, \texttt{-} et \texttt{\_} ; tout autre caractère devient \texttt{-} ; un titre vide retombe sur \texttt{yeban} ; tronqué à 64 caractères, avec l'extension par défaut \texttt{.mid}, rajoutée si l'utilisateur supprime le suffixe ; une annulation n'écrit rien. Si le fichier de destination existe déjà, l'assemblage du dialogue demande d'abord une confirmation native d'écrasement ; l'assemblage NoPicker la traite comme un refus d'écraser, même politique que la CLI \texttt{--export-midi}.
 
 \textbf{Événements meta/canal MIDI écrits}
 
@@ -418,7 +418,7 @@ Yeban n'a pas de vue portée intégrée. L'import a une entrée dans le menu Fic
 \subsection{Exportations expérimentales vers Logic et ALS}
 
 Ces deux exportations existent derrière des fonctionnalités non activées par défaut : les commutateurs CLI, les outils MCP (\texttt{yeban\_export\_logic} / \texttt{yeban\_export\_als}) et les entrées de menu de l'interface sont tous conditionnés par la compilation de la fonctionnalité. Les entrées de l'interface écrivent selon le chemin du module (les variables d'environnement \texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} / \texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} sont prioritaires, puis le répertoire du projet ; un projet nouveau non enregistré tombe dans \texttt{Yeban/} sous le répertoire Documents) ; l'interface n'affiche pas de boîte de sauvegarde. Dans une compilation par défaut, passer ces options est considéré comme une erreur d'usage (code de sortie 2), et le message d'erreur nomme la fonctionnalité à activer.
-Toutes deux écrivent le tableau des pertes de correspondance ligne par ligne sur stdout ; ne vous contentez
+Si la palette de commandes ou un script contourne le menu, la couche d'action refuse tout de même l'export avec un message « non pris en charge dans cette compilation » au lieu de ne rien faire en silence. Toutes deux écrivent le tableau des pertes de correspondance ligne par ligne sur stdout ; ne vous contentez
 pas de « export terminé ».
 
 \begin{itemize}
@@ -432,7 +432,7 @@ pas de « export terminé ».
         prétend pas qu'il puisse être ouvert par Live 11/12.
   \item \texttt{--import-logic <bundle> --save-as <sortie.yeban>} : importe un projet Logic en
         \texttt{.yeban}, en spécifiant explicitement la destination. Les régions sans événement de placement
-        sont placées par rotation provisional, et le tableau des pertes les énumère ; ne considérez pas ces
+        sont placées par rotation provisoire, et le tableau des pertes les énumère ; ne considérez pas ces
         régions comme positionnées avec précision.
 \end{itemize}
 
