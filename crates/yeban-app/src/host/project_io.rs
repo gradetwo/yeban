@@ -6869,12 +6869,18 @@ impl ExportRangeMode {
         }
     }
 
-    pub(super) fn label(self) -> &'static str {
+    /// 按界面语言取范围标签（T-FIX-2017660）：中文 msgid 走词表，
+    /// 八语译文与导出弹窗三格按钮同源（.po 既有条目），不硬编码中文。
+    pub(super) fn label_in(self, lang: crate::cli::Language) -> String {
         match self {
-            Self::Full => "全曲",
-            Self::Cycle => "循环",
-            Self::Selection => "选中片段",
+            Self::Full => crate::i18n::tr_in(lang, "全曲"),
+            Self::Cycle => crate::i18n::tr_in(lang, "循环"),
+            Self::Selection => crate::i18n::tr_in(lang, "选中片段"),
         }
+    }
+
+    pub(super) fn label(self) -> String {
+        self.label_in(crate::host::current_language())
     }
 
     pub(super) fn from_text(text: &str) -> Option<Self> {
@@ -6926,9 +6932,12 @@ pub(super) fn range_label(
 ) -> String {
     let start_seconds = start_frame as f64 / f64::from(sample_rate_hz);
     let duration_seconds = frames as f64 / f64::from(sample_rate_hz);
-    format!(
-        "{prefix} {start_seconds:.3}–{:.3} 秒（{duration_seconds:.3} 秒）",
-        start_seconds + duration_seconds
+    crate::trf!(
+        "{} {}–{} 秒（{} 秒）",
+        prefix,
+        format!("{start_seconds:.3}"),
+        format!("{}", start_seconds + duration_seconds),
+        format!("{duration_seconds:.3}")
     )
 }
 
@@ -6960,7 +6969,7 @@ pub(super) fn range_from_ticks(
         frames,
         start_seconds: start_frame as f64 / f64::from(sample_rate_hz),
         duration_seconds: frames as f64 / f64::from(sample_rate_hz),
-        label: range_label(mode.label(), start_frame, frames, sample_rate_hz),
+        label: range_label(&mode.label(), start_frame, frames, sample_rate_hz),
     })
 }
 
@@ -6976,8 +6985,15 @@ pub(super) fn full_range_readout(ui: &MainWindow, project: &YebanProjectV1) -> S
         .map(f64::from);
     let seconds = entered.or_else(|| crate::export_wav::project_audible_end_seconds(project));
     seconds.map_or_else(
-        || "全曲（空工程 / 无可播内容）".to_owned(),
-        |seconds| format!("全曲 0.000–{seconds:.3} 秒（{seconds:.3} 秒）"),
+        || crate::tr!("全曲（空工程 / 无可播内容）"),
+        |seconds| {
+            crate::trf!(
+                "{} 0.000–{} 秒（{} 秒）",
+                ExportRangeMode::Full.label(),
+                format!("{seconds:.3}"),
+                format!("{seconds:.3}")
+            )
+        },
     )
 }
 
@@ -6994,7 +7010,7 @@ pub(super) fn mode_range(
             frames: 0,
             start_seconds: 0.0,
             duration_seconds: 0.0,
-            label: "全曲".to_owned(),
+            label: ExportRangeMode::Full.label(),
         }),
         ExportRangeMode::Cycle => {
             let span = cycle_tick_span(ui).ok_or_else(|| {
@@ -7041,10 +7057,10 @@ pub(super) fn readout_for_mode(
         ExportRangeMode::Full => full_range_readout(ui, project),
         ExportRangeMode::Cycle => mode_range(mode, ui, project, sample_rate_hz)
             .map(|range| range.label)
-            .unwrap_or_else(|reason| format!("循环：{reason}")),
+            .unwrap_or_else(|reason| format!("{}：{reason}", ExportRangeMode::Cycle.label())),
         ExportRangeMode::Selection => mode_range(mode, ui, project, sample_rate_hz)
             .map(|range| range.label)
-            .unwrap_or_else(|reason| format!("选中片段：{reason}")),
+            .unwrap_or_else(|reason| format!("{}：{reason}", ExportRangeMode::Selection.label())),
     }
 }
 
@@ -9207,4 +9223,46 @@ pub(super) fn module_trace(action: &str, started: std::time::Instant, receipt: &
         "[yeban-app] ui-module-trace: action={action} elapsed_ms={:.3} receipt={receipt}",
         started.elapsed().as_secs_f64() * 1000.0
     );
+}
+
+#[cfg(test)]
+mod export_range_label_i18n_tests {
+    use super::ExportRangeMode;
+    use crate::cli::Language;
+
+    /// T-FIX-2017660：三档范围标签在九语下走词表 —— 中文原样，
+    /// 八语取 .po 译文（与导出弹窗按钮同源），不得回显中文硬编码。
+    #[test]
+    fn range_labels_are_localized_in_all_languages() {
+        let modes = [
+            ExportRangeMode::Full,
+            ExportRangeMode::Cycle,
+            ExportRangeMode::Selection,
+        ];
+        let zh: Vec<String> = modes.iter().map(|m| m.label_in(Language::ZhCn)).collect();
+        assert_eq!(zh, ["全曲", "循环", "选中片段"]);
+        for lang in Language::ALL {
+            if lang == Language::ZhCn {
+                continue;
+            }
+            for mode in modes {
+                let label = mode.label_in(lang);
+                assert!(
+                    !label.chars().any(crate::i18n::is_cjk) || lang == Language::JaJp,
+                    "{lang:?} {mode:?} 标签仍含中文硬编码: {label}"
+                );
+                assert_eq!(
+                    label,
+                    crate::i18n::tr_in(lang, &mode.label_in(Language::ZhCn)),
+                    "{lang:?} {mode:?} 必须取词表译文"
+                );
+            }
+        }
+        assert_eq!(ExportRangeMode::Full.label_in(Language::EnUs), "Whole song");
+        assert_eq!(ExportRangeMode::Cycle.label_in(Language::EnUs), "Loop");
+        assert_eq!(
+            ExportRangeMode::Selection.label_in(Language::EnUs),
+            "Selected clip"
+        );
+    }
 }

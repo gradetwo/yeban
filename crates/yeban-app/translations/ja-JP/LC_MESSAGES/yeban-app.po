@@ -5671,3 +5671,15 @@ msgstr "拍子記号は変更されていません：すでに {} です"
 
 msgid "拍号无法落点：{}（新网格算不出下一小节）"
 msgstr "拍子記号を配置できません：{}（新しいグリッドに次の小節がありません）"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} {}–{} 秒（{} 秒）"
+msgstr "{} {}–{} 秒（{} 秒）"
+
+# T-FIX-2017660: export range readout templates
+msgid "全曲（空工程 / 无可播内容）"
+msgstr "曲全体（空のプロジェクト / 再生内容なし）"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} 0.000–{} 秒（{} 秒）"
+msgstr "{} 0.000–{} 秒（{} 秒）"

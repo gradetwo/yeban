@@ -5674,3 +5674,15 @@ msgstr "Compás sin cambios: ya es {}"
 
 msgid "拍号无法落点：{}（新网格算不出下一小节）"
 msgstr "El compás no se puede ubicar: {} (la nueva rejilla no tiene compás siguiente)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} {}–{} 秒（{} 秒）"
+msgstr "{} {}–{} s ({} s)"
+
+# T-FIX-2017660: export range readout templates
+msgid "全曲（空工程 / 无可播内容）"
+msgstr "Canción completa (proyecto vacío / nada que reproducir)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} 0.000–{} 秒（{} 秒）"
+msgstr "{} 0.000–{} s ({} s)"

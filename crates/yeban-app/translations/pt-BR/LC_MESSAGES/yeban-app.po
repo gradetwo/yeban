@@ -5677,3 +5677,15 @@ msgstr "Fórmula de compasso inalterada: já é {}"
 
 msgid "拍号无法落点：{}（新网格算不出下一小节）"
 msgstr "A fórmula de compasso não pode ser posicionada: {} (a nova grade não tem próximo compasso)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} {}–{} 秒（{} 秒）"
+msgstr "{} {}–{} s ({} s)"
+
+# T-FIX-2017660: export range readout templates
+msgid "全曲（空工程 / 无可播内容）"
+msgstr "Música inteira (projeto vazio / nada para tocar)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} 0.000–{} 秒（{} 秒）"
+msgstr "{} 0.000–{} s ({} s)"

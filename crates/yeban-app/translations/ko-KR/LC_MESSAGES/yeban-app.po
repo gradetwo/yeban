@@ -5671,3 +5671,15 @@ msgstr "박자표가 바뀌지 않았습니다: 이미 {}입니다"
 
 msgid "拍号无法落点：{}（新网格算不出下一小节）"
 msgstr "박자표를 배치할 수 없습니다: {} (새 그리드에 다음 마디가 없습니다)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} {}–{} 秒（{} 秒）"
+msgstr "{} {}–{}초 ({}초)"
+
+# T-FIX-2017660: export range readout templates
+msgid "全曲（空工程 / 无可播内容）"
+msgstr "전체 곡 (빈 프로젝트 / 재생할 내용 없음)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} 0.000–{} 秒（{} 秒）"
+msgstr "{} 0.000–{}초 ({}초)"

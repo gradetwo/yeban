@@ -5677,3 +5677,15 @@ msgstr "Taktart unverändert: bereits {}"
 
 msgid "拍号无法落点：{}（新网格算不出下一小节）"
 msgstr "Taktart kann nicht gesetzt werden: {} (das neue Raster hat keinen nächsten Takt)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} {}–{} 秒（{} 秒）"
+msgstr "{} {}–{} s ({} s)"
+
+# T-FIX-2017660: export range readout templates
+msgid "全曲（空工程 / 无可播内容）"
+msgstr "Ganzes Stück (leeres Projekt / nichts zu spielen)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} 0.000–{} 秒（{} 秒）"
+msgstr "{} 0.000–{} s ({} s)"

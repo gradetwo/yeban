@@ -5675,3 +5675,15 @@ msgstr "Размер не изменён: уже {}"
 
 msgid "拍号无法落点：{}（新网格算不出下一小节）"
 msgstr "Размер нельзя разместить: {} (в новой сетке нет следующего такта)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} {}–{} 秒（{} 秒）"
+msgstr "{} {}–{} с ({} с)"
+
+# T-FIX-2017660: export range readout templates
+msgid "全曲（空工程 / 无可播内容）"
+msgstr "Весь трек (пустой проект / нечего воспроизводить)"
+
+# T-FIX-2017660: export range readout templates
+msgid "{} 0.000–{} 秒（{} 秒）"
+msgstr "{} 0.000–{} с ({} с)"
