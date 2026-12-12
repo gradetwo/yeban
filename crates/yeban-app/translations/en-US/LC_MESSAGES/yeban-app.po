@@ -127,7 +127,6 @@ msgstr "Sidechain Key: None (Click to Switch)"
 msgid "侧链键源： 无可显示的音轨"
 msgstr "Sidechain Key: No Track to Display"
 
-msgstr "Sidechain Key: No Track to Show"
 
 msgid "侧链键源： 主总线不可侧链"
 msgstr "Sidechain Key: Master Bus Cannot Be Sidechained"
