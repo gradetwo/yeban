@@ -131,6 +131,8 @@ Bande & Problème courant & Traitement \\
 \label{tab:eq-bands}
 \end{table}
 
+Dans le tableau, « passe-haut » désigne le coupe-bas de la tranche de canal \texttt{hpf\_hz} (0 = contournement, 20--1000 Hz) ; l'égaliseur de modelage à quatre bandes n'a pas de bande passe-haut propre.
+
 Ces chiffres sont des points de départ, et non des prescriptions. Ce qui importe, c'est de savoir si une source a encore besoin de tant d'espace dans l'ensemble. Si deux pistes se masquent, résolvez le problème d'abord avec le panoramique, le niveau ou l'arrangement ; l'EQ n'est qu'un outil parmi d'autres.
 
 
@@ -175,7 +177,7 @@ EQ correctif et EQ de modelage sur deux appareils & Un appareil ne corrige que l
 \begin{tipbox}
 \textbf{Approche de Dave Pensado} (source : \emph{Pensado's Place}, série « Into The Lair ») : avant de rehausser les aigus pour la brillance, utilisez un filtre passe-haut pour nettoyer les sous-graves inaudibles mais gourmands en réserve sur les pistes qui ne sont pas des basses ; très souvent, un mix sonne terne parce que l'accumulation de graves masque le haut du spectre.\\
 \textbf{Dans Yeban} : coupez d'abord les graves inutiles sur les voix, les guitares et les claviers avec l'égaliseur de modelage à quatre bandes, puis réévaluez la clarté globale avant de rehausser les aigus.
-Notez que le coupe-bas de Yeban n'a qu'une seule pente, 12 dB/oct ; nettoyez les infra-graves en comptant sur cette pente, pas sur une plus raide.
+Notez que le coupe-bas de Yeban n'a qu'une seule pente, 12 dB/oct ; nettoyez les infra-graves en comptant sur cette pente, pas sur une plus raide.L'entrée du coupe-bas est \texttt{hpf\_hz} sur la tranche de canal (0 = contournement, 20--1000 Hz), pas une bande de l'égaliseur de modelage à quatre bandes.
 \end{tipbox}
 
 \section{Exercices}
@@ -208,6 +210,8 @@ Limites et erreurs courantes & \texttt{eq-boundaries} \\
 \end{tabular}
 \caption{Correspondance des rubriques d'aide pour le chapitre 3}
 \end{table}
+
+Note : \texttt{eq-three-band} dans le tableau est un id d'ancre hérité sur lequel le registre d'aide de l'application indexe encore ; il désigne l'égaliseur de modelage à quatre bandes de ce chapitre. Le renommer exige de le faire avec le côté application et fait l'objet d'un suivi séparé.
 
 \section*{Lectures complémentaires}
 \begin{itemize}[leftmargin=1.5em]

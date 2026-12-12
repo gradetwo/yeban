@@ -131,6 +131,8 @@ Band & Common problem & Direction \\
 \label{tab:eq-bands}
 \end{table}
 
+In the table, ``high-pass'' means the channel-strip low cut \texttt{hpf\_hz} (0 bypasses, 20--1000 Hz); the four-band shaping EQ has no high-pass band of its own.
+
 These numbers are starting points, not prescriptions. What matters is whether a source still needs that much space in the whole. If two tracks mask each other, solve it with pan, level, or arrangement first; EQ is only one tool.
 
 
@@ -175,7 +177,7 @@ Two EQ stages & One stage corrects problems, one shapes tone; diagnosis and roll
 \begin{tipbox}
 \textbf{Dave Pensado approach} (source: \emph{Pensado's Place} ``Into The Lair'' series): Before boosting treble for brightness, high-pass unnecessary sub-energy on non-bass tracks; very often a mix sounds dull because low-end buildup masks the upper midrange.\\
 \textbf{In Yeban}: Cut unneeded lows on vocals, guitars and keys with the 4-band sculpting EQ first, then reassess overall clarity before boosting highs.
-Note that Yeban's low cut has only one slope, 12 dB/oct; clean sub-lows expecting that slope, not a steeper one.
+Note that Yeban's low cut has only one slope, 12 dB/oct; clean sub-lows expecting that slope, not a steeper one.The low-cut entry is \texttt{hpf\_hz} on the channel strip (0 bypasses, 20--1000 Hz), not a band of the four-band shaping EQ.
 \end{tipbox}
 
 \section{Exercise}
@@ -208,6 +210,8 @@ Boundaries and common mistakes & \texttt{eq-boundaries} \\
 \end{tabular}
 \caption{Help-topic mapping for Chapter 3}
 \end{table}
+
+Note: \texttt{eq-three-band} in the table is a legacy anchor id that the app's help registry still keys on; it denotes the four-band shaping EQ of this chapter. Renaming it must happen together with the app side and is tracked separately.
 
 \section*{Further Reading}
 \begin{itemize}[leftmargin=1.5em]

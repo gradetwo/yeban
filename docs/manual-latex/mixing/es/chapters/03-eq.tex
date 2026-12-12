@@ -131,6 +131,8 @@ Banda & Problema común & Dirección \\
 \label{tab:eq-bands}
 \end{table}
 
+En la tabla, «paso alto» se refiere al corte de graves de la tira de canal \texttt{hpf\_hz} (0 = bypass, 20--1000 Hz); la EQ de modelado de cuatro bandas no tiene banda de paso alto propia.
+
 Estos números son puntos de partida, no recetas. Lo que importa es si una fuente sigue necesitando tanto espacio en el conjunto. Si dos pistas se enmascaran entre sí, resuélvelo primero con panorama, nivel o arreglo; la EQ es solo una herramienta.
 
 \section{Comparación de decisiones: EQ antes o después de la compresión}
@@ -174,7 +176,7 @@ Dos etapas de EQ & Una etapa corrige problemas y otra da forma al tono; el diagn
 \begin{tipbox}
 \textbf{Enfoque de Dave Pensado} (fuente: serie «Into The Lair» de \emph{Pensado's Place}): Antes de realzar los agudos para dar brillo, pasa por alto la energía innecesaria de subgraves en las pistas que no son de bajo; muy a menudo una mezcla suena apagada porque la acumulación de graves enmascara el rango de medios-altos.\\
 \textbf{En Yeban}: Corta primero los graves innecesarios en voces, guitarras y teclados con la EQ de modelado de 4 bandas, y luego reevalúa la claridad general antes de realzar los agudos.
-Ten en cuenta que el corte de graves de Yeban tiene una sola pendiente, 12 dB/oct; limpia los subgraves contando con esa pendiente, no con una más pronunciada.
+Ten en cuenta que el corte de graves de Yeban tiene una sola pendiente, 12 dB/oct; limpia los subgraves contando con esa pendiente, no con una más pronunciada.La entrada del corte de graves es \texttt{hpf\_hz} en la tira de canal (0 = bypass, 20--1000 Hz), no una banda de la EQ de modelado de cuatro bandas.
 \end{tipbox}
 
 \section{Ejercicio}
@@ -207,6 +209,8 @@ Límites y errores comunes & \texttt{eq-boundaries} \\
 \end{tabular}
 \caption{Mapa de temas de ayuda del capítulo 3}
 \end{table}
+
+Nota: \texttt{eq-three-band} en la tabla es un id de ancla heredado con el que el registro de ayuda de la app sigue indexando; designa la EQ de modelado de cuatro bandas de este capítulo. Renombrarlo exige hacerlo junto con el lado de la app y se sigue por separado.
 
 \section*{Lecturas recomendadas}
 \begin{itemize}[leftmargin=1.5em]

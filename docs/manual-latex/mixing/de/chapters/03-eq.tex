@@ -131,6 +131,8 @@ Band & Häufiges Problem & Richtung \\
 \label{tab:eq-bands}
 \end{table}
 
+„Hochpass“ in der Tabelle meint den Low-Cut des Kanalzugs \texttt{hpf\_hz} (0 = Bypass, 20--1000 Hz); der vierteilige Formungs-EQ hat selbst kein Hochpass-Band.
+
 Diese Zahlen sind Ausgangspunkte, keine Vorschriften. Entscheidend ist, ob eine Quelle im Ganzen noch so viel Platz braucht. Maskieren sich zwei Spuren gegenseitig, löst man das zuerst mit Panorama, Pegel oder Arrangement; der EQ ist nur ein Werkzeug.
 
 \section{Entscheidungsvergleich: EQ vor oder nach der Kompression}
@@ -174,7 +176,7 @@ Zwei EQ-Stufen & Eine Stufe korrigiert Probleme, eine formt den Klang; Diagnose 
 \begin{tipbox}
 \textbf{Ansatz von Dave Pensado} (Quelle: \emph{Pensado's Place}, Reihe „Into The Lair“): Bevor man Höhen für Helligkeit anhebt, auf Nicht-Bass-Spuren unnötige Sub-Energie hochpassen; sehr oft klingt ein Mix dumpf, weil Tiefmittenauftrieb die oberen Mitten maskiert.\\
 \textbf{In Yeban}: Zuerst mit dem vierteiligen Formungs-EQ unnötige Tiefen bei Stimme, Gitarren und Keys absenken und dann die Gesamtklarheit neu beurteilen, bevor Höhen angehoben werden.
-Beachten Sie: Der Low-Cut von Yeban hat nur eine Flanke, 12 dB/oct; räumen Sie Sub-Tiefen mit dieser Erwartung auf, nicht mit einer steileren.
+Beachten Sie: Der Low-Cut von Yeban hat nur eine Flanke, 12 dB/oct; räumen Sie Sub-Tiefen mit dieser Erwartung auf, nicht mit einer steileren.Der Low-Cut sitzt als \texttt{hpf\_hz} im Kanalzug (0 = Bypass, 20--1000 Hz), nicht in einem Band des vierteiligen Formungs-EQ.
 \end{tipbox}
 
 \section{Übung}
@@ -207,6 +209,8 @@ Grenzen und häufige Fehler & \texttt{eq-boundaries} \\
 \end{tabular}
 \caption{Zuordnung der Hilfe-Themen für Kapitel 3}
 \end{table}
+
+Hinweis: \texttt{eq-three-band} in der Tabelle ist eine historische Anker-ID, auf die die Hilfe-Registry der App weiterhin schlüsselt; gemeint ist der vierteilige Formungs-EQ dieses Kapitels. Eine Umbenennung muss zusammen mit der App-Seite erfolgen und wird getrennt verfolgt.
 
 \section*{Weiterführende Literatur}
 \begin{itemize}[leftmargin=1.5em]
