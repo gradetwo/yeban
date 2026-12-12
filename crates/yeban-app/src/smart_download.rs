@@ -88,10 +88,31 @@ pub fn prompt_line(plan: &SmartPlan, lang: Language) -> String {
         .collect();
     match lang {
         Language::ZhCn => format!("智能下载缺失音源：{}", items.join(sep)),
+        Language::EnUs => format!("Smart download missing sound sources: {}", items.join(sep)),
+        Language::FrFr => format!(
+            "Téléchargement intelligent des sources sonores manquantes: {}",
+            items.join(sep)
+        ),
+        Language::EsEs => format!(
+            "Descarga inteligente de fuentes de sonido faltantes: {}",
+            items.join(sep)
+        ),
+        Language::PtBr => format!(
+            "Download inteligente de fontes sonoras ausentes: {}",
+            items.join(sep)
+        ),
         Language::JaJp => format!(
             "不足している音源をスマートダウンロード：{}",
             items.join(sep)
         ),
-        _ => format!("Smart download for missing sounds: {}", items.join(sep)),
+        Language::KoKr => format!("누락된 사운드 소스 스마트 다운로드: {}", items.join(sep)),
+        Language::RuRu => format!(
+            "Умная загрузка отсутствующих источников звука: {}",
+            items.join(sep)
+        ),
+        Language::DeDe => format!(
+            "Fehlende Klangquellen intelligent herunterladen: {}",
+            items.join(sep)
+        ),
     }
 }
