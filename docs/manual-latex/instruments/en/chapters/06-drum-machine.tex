@@ -147,7 +147,7 @@ Last-bar fill & Replace last bar with fill & on/off & on \\
 
 The Style default is not blindly the first item. On the first open, the dialog selects the first available style; on a later open it keeps the last valid selection, and if that style has become unavailable it falls back to the first available one. A style whose required SFZ assets are missing is never selected.
 
-Picking a style seeds the swing field with that style's fixed value; blank complexity, intensity, and bars seed as 50, 80, and 4; a blank seed uses the project seed. Picking a style also generates a preview loop immediately through the same generation path and replaces the previous preview draft, so styles can be compared without stacking loops; the dialog stays open for that comparison. Parse failure leaves the dialog open, writes the reason in the error line, and submits nothing. Generating twice with the same style and parameters produces byte-identical clip content.
+Picking a style seeds the swing field with that style's fixed value; blank complexity, intensity, and bars seed as 50, 80, and 4; a blank seed uses the project seed. Parse failure leaves the dialog open, writes the reason in the error line, and submits nothing. Generating twice with the same style and parameters produces byte-identical clip content.
 
 \screenshot{drum-gen-dialog}{The "Drum Machine" dialog is open: style list on the left, complexity/intensity/swing/bars/seed/fill on the right, target-track line and "Generate" button at the bottom.}
 

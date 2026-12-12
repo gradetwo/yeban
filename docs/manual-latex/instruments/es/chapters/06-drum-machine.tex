@@ -85,7 +85,7 @@ físicas de hardware girará los controles en la dirección equivocada.
 
 Las otras nueve voces son tres toms (grave/medio/agudo, que comparten un conjunto
 de parámetros de tom), aro, shaker, cencerro, crash, ride y bajo 808 independiente.
-Cada una tiene su propia frecuencia, caída, nivel y panorama, pero la estructura sigue
+Cada tom tiene su propia frecuencia; los tres toms comparten un conjunto de caída/nivel/panorama, mientras que aro, shaker, cencerro, crash, ride y 808 tienen caída, nivel y panorama independientes, pero la estructura sigue
 siendo ``forma de onda/ruido + envolvente + filtro'', una receta más que un modelo de
 circuito. El bombo, la caja y el 808 están estrictamente centrados en todos los
 estilos de fábrica; el panorama de las demás voces es específico de cada estilo, no
@@ -208,7 +208,7 @@ interruptor de fill del último compás, una línea de pista de destino y un bot
 \hline
 Control & Significado & Rango & Predeterminado \\
 \hline
-Estilo & Preset de fábrica, elige uno & 26 elementos & primer elemento \\
+Estilo & Preset de fábrica, elige uno & 26 elementos & primero disponible; último válido al reabrir \\
 Complejidad & Densidad/capas & 0–100 & 50 \\
 Intensidad & Escalado de velocidad & 0–100 & 80 \\
 Swing & Retraso de semicorchea impar (por mil) & Interfaz 500–700 & valor del preset \\
@@ -220,6 +220,8 @@ Fill del último compás & Sustituir el último compás por el fill & activado/d
 \caption{Controles del diálogo de generación de batería}
 \label{tab:drum-dialog}
 \end{table}
+
+El valor por defecto de estilo no es ciegamente el primer elemento. En la primera apertura, el diálogo selecciona el primer estilo disponible; en una apertura posterior conserva la última selección válida y, si ese estilo ha dejado de estar disponible, retrocede al primero disponible. Un estilo cuyos assets SFZ necesarios faltan nunca se selecciona.
 
 Elegir un estilo siembra el campo de swing con el valor fijo de ese estilo; los
 campos de complejidad, intensidad y compases en blanco se siembran como 50, 80 y 4;

@@ -58,7 +58,7 @@ Clap\index{Clap} & Bandgefiltertes weißes Rauschen × mehrere kurze Onsets; der
 
 Der „Bandpass“ ist hier eine Näherung aus Tiefpassstufen: \texttt{hihat\_highpass\_hz} ist die Ecke dieser Tiefpassstufe, keine untere Bandpasskante; der effektive Durchlassbereich ist schmaler, als der Name vermuten lässt. \texttt{tone\_level} und \texttt{noise\_level} der Snare sind Pegel zweier Komponenten, kein RMS-Verhältnis. Wer diese Namen als hardwarephysikalische Größen liest, dreht die Regler in die falsche Richtung.
 
-Die übrigen neun Stimmen sind drei Toms (Low/Mid/High, mit einem gemeinsamen Tom-Parametersatz), Rim, Shaker, Cowbell, Crash, Ride und ein unabhängiger 808-Bass. Jede hat eigene Frequenz, Decay, Pegel und Pan, aber die Struktur bleibt „Wellenform/Rauschen + Hüllkurve + Filter“, ein Rezept statt eines Schaltungsmodells. Kick, Snare und 808 sind in jedem Factory-Stil strikt mittig; das Panning der übrigen Stimmen ist stilabhängig, nicht global.
+Die übrigen neun Stimmen sind drei Toms (Low/Mid/High, mit einem gemeinsamen Tom-Parametersatz), Rim, Shaker, Cowbell, Crash, Ride und ein unabhängiger 808-Bass. Jedes Tom hat eine eigene Frequenz; die drei Toms teilen sich einen Decay-/Pegel-/Pan-Satz, während Rim, Shaker, Cowbell, Crash, Ride und 808 jeweils eigenes Decay, eigenen Pegel und eigenes Pan haben, aber die Struktur bleibt „Wellenform/Rauschen + Hüllkurve + Filter“, ein Rezept statt eines Schaltungsmodells. Kick, Snare und 808 sind in jedem Factory-Stil strikt mittig; das Panning der übrigen Stimmen ist stilabhängig, nicht global.
 
 Die Drum Machine hat 16 Slots. Ein 17. gleichzeitiger Trigger stiehlt einen klingenden Slot; ein Closed-Hat-Trigger blendet alle klingenden Open Hats aus (umgekehrt gilt das nicht: Open Hat erstickt kein Closed Hat). Es gibt keine weiteren Choke-Gruppen, keine unabhängigen Ausgänge pro Stimme und keine Sends pro Stimme.
 
@@ -134,7 +134,7 @@ Der Einstieg ist „Bearbeiten → Drum Machine (Drums)...“. Die linke Spalte 
 \hline
 Steuerelement & Bedeutung & Bereich & Standard \\
 \hline
-Stil & Factory-Preset, eines wählen & 26 Einträge & erster Eintrag \\
+Stil & Factory-Preset, eines wählen & 26 Einträge & erster verfügbarer; zuletzt gültiger bei erneutem Öffnen \\
 Komplexität & Dichte/Layer & 0–100 & 50 \\
 Intensität & Skalierung der Anschlagstärke & 0–100 & 80 \\
 Swing & Verzögerung ungerader Sechzehntel (Promille) & UI 500–700 & Preset-Wert \\
@@ -146,6 +146,8 @@ Fill im letzten Takt & Letzten Takt durch Fill ersetzen & an/aus & an \\
 \caption{Steuerelemente im Drum-Machine-Dialog}
 \label{tab:drum-dialog}
 \end{table}
+
+Der Stil-Standard ist nicht blind der erste Eintrag. Beim ersten Öffnen wählt der Dialog den ersten verfügbaren Stil; beim erneuten Öffnen behält er die zuletzt gültige Auswahl, und ist dieser Stil nicht mehr verfügbar, fällt er auf den ersten verfügbaren zurück. Ein Stil, dessen benötigte SFZ-Assets fehlen, wird nie gewählt.
 
 Die Wahl eines Stils füllt das Swing-Feld mit dem festen Wert dieses Stils vor; leere Komplexität, Intensität und Takte werden als 50, 80 und 4 vorbelegt; ein leerer Seed nutzt den Projekt-Seed. Ein Parse-Fehler lässt den Dialog offen, schreibt den Grund in die Fehlerzeile und übermittelt nichts. Zweimaliges Generieren mit demselben Stil und denselben Parametern erzeugt byte-identischen Clip-Inhalt.
 

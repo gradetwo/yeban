@@ -58,7 +58,7 @@ Clap & Ruído branco filtrado por passa-banda × múltiplos ataques curtos; o ú
 
 O "passa-banda" aqui é uma aproximação construída a partir de estágios passa-baixa: \texttt{hihat\_highpass\_hz} é o canto daquele estágio passa-baixa, não a borda inferior de um passa-banda; a banda passante efetiva é mais estreita do que o nome sugere. O \texttt{tone\_level} e o \texttt{noise\_level} da caixa são níveis de dois componentes, não uma razão RMS. Tratar esses nomes como grandezas físicas de hardware vai girar os controles para o lado errado.
 
-As outras nove vozes são três toms (grave/médio/agudo, compartilhando um conjunto de parâmetros de tom), aro, shaker, cowbell, crash, ride e baixo 808 independente. Cada uma tem frequência, decaimento, nível e pan próprios, mas a estrutura continua sendo "forma de onda/ruído + envelope + filtro", uma receita e não um modelo de circuito. Bumbo, caixa e 808 são estritamente centralizados em todos os estilos de fábrica; o pan das outras vozes é específico do estilo, não global.
+As outras nove vozes são três toms (grave/médio/agudo, compartilhando um conjunto de parâmetros de tom), aro, shaker, cowbell, crash, ride e baixo 808 independente. Cada tom tem a sua própria frequência; os três toms partilham um conjunto de decaimento/nível/pan, enquanto aro, shaker, cowbell, crash, ride e 808 têm decaimento, nível e pan independentes, mas a estrutura continua sendo "forma de onda/ruído + envelope + filtro", uma receita e não um modelo de circuito. Bumbo, caixa e 808 são estritamente centralizados em todos os estilos de fábrica; o pan das outras vozes é específico do estilo, não global.
 
 A drum machine tem 16 slots. Um 17º disparo simultâneo rouba um slot que está soando; um disparo de hi-hat fechado desvanece todos os hi-hats abertos que estão soando (o inverso não é verdade: o hi-hat aberto não dá choke no hi-hat fechado). Não há outros grupos de choke, nem saídas independentes por voz, nem sends por voz.
 
@@ -134,7 +134,7 @@ A entrada é "Editar $\to$ Caixa de ritmos (Drums)...". A coluna esquerda da cai
 \hline
 Controle & Significado & Faixa & Padrão \\
 \hline
-Estilo & Preset de fábrica, escolha um & 26 itens & primeiro item \\
+Estilo & Preset de fábrica, escolha um & 26 itens & primeiro disponível; último válido ao reabrir \\
 Complexidade & Densidade/camadas & 0–100 & 50 \\
 Intensidade & Escala de velocidade & 0–100 & 80 \\
 Swing & Atraso de semicolcheia ímpar (por mil) & Interface 500–700 & valor do preset \\
@@ -146,6 +146,8 @@ Fill do último compasso & Substituir o último compasso pelo fill & ligado/desl
 \caption{Controles da caixa de diálogo de geração de bateria}
 \label{tab:drum-dialog}
 \end{table}
+
+O padrão de estilo não é cegamente o primeiro item. Na primeira abertura, a caixa de diálogo seleciona o primeiro estilo disponível; numa abertura posterior, mantém a última seleção válida e, se esse estilo tiver ficado indisponível, recua para o primeiro disponível. Um estilo cujos assets SFZ necessários estão em falta nunca é selecionado.
 
 Escolher um estilo preenche o campo de swing com o valor fixo daquele estilo; complexidade, intensidade e compassos em branco são preenchidos como 50, 80 e 4; uma semente em branco usa a semente do projeto. Uma falha de análise deixa a caixa de diálogo aberta, escreve o motivo na linha de erro e não envia nada. Gerar duas vezes com o mesmo estilo e parâmetros produz conteúdo de clip idêntico byte a byte.
 

@@ -19,19 +19,19 @@ La "boîte à rythmes\index{boîte à rythmes}" de Yeban a deux entrées : un \t
 \small
 \begin{tabular}{@{}p{0.13\linewidth}p{0.24\linewidth}p{0.24\linewidth}p{0.25\linewidth}@{}}
 \hline
-Family & Source & Keys & Styles \\
+Famille & Source & Touches & Styles \\
 \hline
-Acoustic & Virtuosity Drums basic kit (SFZ, GM mapping) & Per the bound SFZ program's key map & 7: boombap / funk / jazz / pop / rnb / rock / anison \\
-Electronic & Built-in synth drum machine \texttt{Yeban Drum Kit (Synth)} & 5 core keys + 9 optional keys & 19: drill / edm / hiphop / house / lofi / phonk / techno / trap \newline
+Acoustique & Kit de base Virtuosity Drums (SFZ, mapping GM) & Selon la carte de touches du programme SFZ lié & 7: boombap / funk / jazz / pop / rnb / rock / anison \\
+Électronique & Boîte à rythmes de synthèse intégrée \texttt{Yeban Drum Kit (Synth)} & 5 touches principales + 9 touches optionnelles & 19: drill / edm / hiphop / house / lofi / phonk / techno / trap \newline
 afro-house / melodic-techno / guofeng-pop / kpop / city-pop / pluggnb \newline
 amapiano / rage / tech-house / speed-garage / bedroom-pop \\
 \hline
 \end{tabular}
-\caption{The two drum-kit routes}
+\caption{Les deux parcours de kits de batterie}
 \label{tab:drum-families}
 \end{table}
 
-Une piste peut héberger une seule source, de sorte que l'acoustique et l'électronique ne peuvent pas fonctionner en parallèle sur la même piste. Pour utiliser un kit échantillonné et la boîte à rythmes de synth, utilisez deux pistes. La carte électronique de la clé est GM percussions: coeur 36 coup, 38 pièges, 39 clap, 42 chapeau fermé, 46 chapeau ouvert; option 37 jante, 43/45/48 bas/haute tom, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 basse indépendante 808.
+Une piste peut héberger une seule source, de sorte que l'acoustique et l'électronique ne peuvent pas fonctionner en parallèle sur la même piste. Pour utiliser un kit échantillonné et la boîte à rythmes de synth, utilisez deux pistes. La carte électronique de la clé est GM percussions: grosse caisse 36, caisse claire 38, clap 39, charleston fermé 42, charleston ouvert 46 ; optionnel : rim 37, toms grave/médium/aigu 43/45/48, 49 crash, 51 ride, 56 cowbell, 82 shaker, 35 basse indépendante 808.
 
 La carte acoustique suit le programme SFZ lié; n'applique pas la règle électronique 46 open-hat aveuglément. Certains programmes acoustiques plient le chapeau ouvert en 42 et le contrôlent avec la pédale CC4 ; la carte du kit de base par défaut d'Yeban dépend du fichier SFZ réel, et non de la table électronique de ce chapitre.
 
@@ -44,21 +44,21 @@ La boîte à rythmes électronique a 14 voix, toutes les recettes de \textbf{syn
 \small
 \begin{tabular}{@{}p{0.12\linewidth}p{0.46\linewidth}p{0.34\linewidth}@{}}
 \hline
-Voice & Synthesis structure & Key parameters \\
+Voix & Structure de synthèse & Paramètres clés \\
 \hline
-Kick & A sine sweeping exponentially from \texttt{glide\_hz} to \texttt{tune\_hz} + exponential amplitude envelope & Tune, glide start, glide time, decay, level, pan \\
-Snare & Two fixed-frequency sines summed + a noise band, with separate envelopes & Tone frequency/ratio/decay, noise band edges, noise decay, level \\
-Hi-hat & Six inharmonic square waves summed → band-pass approximation → very fast decay; closed and open share the recipe & Base frequency, edges, closed/open decay, level \\
-Clap & Band-passed white noise × multiple short onsets; the last onset carries a long tail & Edges, burst count, burst spacing/decay, tail decay \\
+Grosse caisse & Une sinusoïde balayant exponentiellement de \texttt{glide\_hz} à \texttt{tune\_hz} + enveloppe d'amplitude exponentielle & Accord, début de glissement, temps de glissement, décroissance, niveau, panoramique \\
+Caisse claire & Deux sinusoïdes à fréquence fixe additionnées + une bande de bruit, avec enveloppes séparées & Fréquence/ratio/décroissance du ton, bords de la bande de bruit, décroissance du bruit, niveau \\
+Charleston & Six ondes carrées inharmoniques additionnées → approximation passe-bande → décroissance très rapide ; fermé et ouvert partagent la recette & Fréquence de base, bords, décroissance fermé/ouvert, niveau \\
+Clap & Bruit blanc filtré passe-bande × plusieurs attaques courtes ; la dernière attaque porte une longue queue & Bords, nombre de salves, espacement/décroissance des salves, décroissance de queue \\
 \hline
 \end{tabular}
-\caption{Synthesis structures of the five core voices}
+\caption{Structures de synthèse des cinq voix principales}
 \label{tab:drum-core-voices}
 \end{table}
 
 Le «band-pass» ici est une approximation construite à partir des étapes de passe bas : \texttt{hihat\_highpass\_hz} est le coin de ce passage bas, et non pas un bord inférieur de passe bande ; le bandeau effectif est plus étroit que le nom suggéré. Les \texttt{tone\_level} et \texttt{noise\_level} du snare sont des niveaux de deux composants, et non un rapport RMS. Traiter ces noms comme des quantités matérielles physiques va tourner les contrôles de la mauvaise manière.
 
-Les neuf autres voix sont trois toms (faible/milieu/haut, partage d'un jeu de paramètres de tom), jante, shaker, cowbell, crash, ride, et basse indépendante 808. Chacun a sa propre fréquence, désintégration, niveau et poêle, mais la structure est toujours "onde/bruit + enveloppe + filtre", une recette plutôt qu'un modèle de circuit. Kick, snare et 808 sont strictement centrés dans chaque style d'usine; le panning des autres voix est spécifique au style, pas global.
+Les neuf autres voix sont trois toms (faible/milieu/haut, partage d'un jeu de paramètres de tom), jante, shaker, cowbell, crash, ride, et basse indépendante 808. Chaque tom a sa propre fréquence ; les trois toms partagent un même jeu décroissance/niveau/panoramique, tandis que rim, shaker, cowbell, crash, ride et 808 ont chacun décroissance, niveau et panoramique indépendants, mais la structure est toujours "onde/bruit + enveloppe + filtre", une recette plutôt qu'un modèle de circuit. Kick, snare et 808 sont strictement centrés dans chaque style d'usine; le panning des autres voix est spécifique au style, pas global.
 
 La boîte à rythmes a 16 emplacements. Un 17e déclencheur simultané vole un emplacement qui sonne ; un déclencheur de charley fermé fait disparaître en fondu tous les charleys ouverts qui sonnent (l'inverse n'est pas vrai : le charley ouvert n'étouffe pas le charley fermé). Il n'y a pas d'autres groupes d'étouffement, pas de sorties indépendantes par voix et pas d'envois par voix.
 
@@ -82,9 +82,9 @@ Une barre de style usine est 16 étapes de 16 notes (PPQ 960, 4 beats/bar $\Righ
 
 Les marques C/S/E indiquent simplement le niveau 0/1/2; elles ne sont pas le modèle réel d'un style quelconque. Tier est la couche "squelette / standard / remplissage" : la complexité inférieure à 34 ne prend que le niveau 0 ; 34–66 prend les niveaux 0+1 ; 67 et plus loin prend les trois et laisse le piège ajouter des notes fantômes à faible vitesse en étapes vides à côté d'un frappe primaire, en utilisant un hachage de graine. Une complexité plus élevée signifie plus dense, pas un style différent.
 
-L'intensité ne change pas les niveaux, seulement la vitesse : le facteur est l'intensité $0.55 + 0.45 \times$/100. L'intensité 100 correspond à la vitesse initiale du préréglage; l'intensité 0 le compresse à 55%. Swing is in per-mille: 500 is straight, and larger values delay every odd sixteenth step more. The UI accepts 500–700; the generation core itself accepts 500–1000. Ratchet divides one step into up to 8 sub-hits, with sub-hit velocity scaled by $0.85 + 0.15 \times k/n$; it is not "retrigger the same step", but multiple onsets inside one step.
+L'intensité ne change pas les niveaux, seulement la vitesse : le facteur est $0.55 + 0.45 \times \text{intensité}/100$. L'intensité 100 correspond à la vitesse initiale du préréglage; l'intensité 0 le compresse à 55%. Le swing est en pour mille : 500 est droit, et des valeurs plus grandes retardent davantage chaque pas de seizième impair. L'interface accepte 500–700 ; le noyau de génération accepte lui-même 500–1000. Le ratchet divise un pas en jusqu'à 8 sous-attaques, la vélocité des sous-attaques étant mise à l'échelle par $0.85 + 0.15 \times k/n$ ; ce n'est pas « redéclencher le même pas », mais plusieurs attaques dans un même pas.
 
-Remplir n'entre en vigueur que lorsque « le remplissage demandé, le préréglage a rempli et les barres totales $\geq$ 2 » : la dernière barre est remplacée entièrement par la table de remplissage, et les voies absentes du remplissage du reste de la barre. Les voies mélodiques peuvent porter un quatrième élément optionnel, pitch, mais seulement pour les berlines et 808 voies; génération l'écrit comme une courbe de pente constante, pas une transposition par sous-hit.
+Remplir n'entre en vigueur que lorsque « le remplissage demandé, le préréglage a rempli et les barres totales $\geq$ 2 » : la dernière barre est remplacée entièrement par la table de remplissage, et les voies absentes du remplissage du reste de la barre. Les voies mélodiques peuvent porter un quatrième élément optionnel, pitch, mais seulement pour les voies cowbell et 808 ; la génération l'écrit comme une courbe de pitch-bend constante, pas une transposition par sous-attaque.
 
 Le déterminisme est un contrat dur : même style, mêmes paramètres, même graine $\Rightarrow$ octet-identique clip. La seule source aléatoire est la décision de la note fantôme, un pur haschisch de graine, clé GM, et étape globale; il ne lit pas d'horloge et aucun état global.
 
@@ -120,8 +120,6 @@ La génération GUI/TUI crée toujours une nouvelle piste de batterie (BPM du pr
   \draw[->] (fx) -- (bus);
 \end{tikzpicture}
 \end{center}
-
-
 \section{Préréglages de batterie et résultat de la génération}
 
 Vingt-six styles d'usine sont compilés dans le programme et listés par l'interface dans un
@@ -169,20 +167,22 @@ L'entrée est "Éditer → Boîte à rythmes (Drums)...". La colonne de gauche d
 \small
 \begin{tabular}{@{}llll@{}}
 \hline
-Control & Meaning & Range & Default \\
+Contrôle & Signification & Plage & Défaut \\
 \hline
-Style & Factory preset, choose one & 26 items & first item \\
-Complexity & Density/layers & 0–100 & 50 \\
-Intensity & Velocity scaling & 0–100 & 80 \\
-Swing & Odd-sixteenth delay (per-mille) & UI 500–700 & preset value \\
-Bars & Generated length & 1–16 & 4 \\
-Base seed & Salt for ghost-note hash & u64 & project seed \\
-Last-bar fill & Replace last bar with fill & on/off & on \\
+Style & Préréglage d'usine, en choisir un & 26 items & premier disponible ; dernier valide à la réouverture \\
+Complexité & Densité/couches & 0–100 & 50 \\
+Intensité & Mise à l'échelle de la vélocité & 0–100 & 80 \\
+Swing & Retard des seizièmes impairs (pour mille) & Interface 500–700 & valeur du préréglage \\
+Mesures & Longueur générée & 1–16 & 4 \\
+Graine de base & Sel pour le hachage des notes fantômes & u64 & graine du projet \\
+Fill de dernière mesure & Remplacer la dernière mesure par le fill & on/off & on \\
 \hline
 \end{tabular}
-\caption{Controls in the drum generation dialog}
+\caption{Contrôles de la boîte de dialogue de génération de batterie}
 \label{tab:drum-dialog}
 \end{table}
+
+Le style par défaut n'est pas aveuglément le premier élément. À la première ouverture, la boîte de dialogue sélectionne le premier style disponible ; à une ouverture ultérieure, elle conserve la dernière sélection valide et, si ce style est devenu indisponible, revient au premier disponible. Un style dont les assets SFZ requis manquent n'est jamais sélectionné.
 
 Choisir un style graines le champ oscillant avec la valeur fixe de ce style; la complexité blanche, l'intensité et les barres graines 50, 80 et 4; une graine blanche utilise la graine projet. L'échec d'analyse laisse le dialogue ouvert, écrit la raison dans la ligne d'erreur, et ne soumet rien. Générer deux fois avec le même style et les mêmes paramètres produit un contenu de clip identique octet.
 
@@ -210,8 +210,8 @@ Les notes portent une probabilité de déclenchement \texttt{probability} (0--1)
 \section{Ce que Yeban n'a pas}
 
 \begin{itemize}
-\item \textbf{Aucune entrée de sauvegarde pour les kits/styles personnalisés.} Les 26 styles sont en lecture seule en usine; la carte de périphérique affiche les paramètres du tambour mais ne peut pas tourner la désintégration ou la désintégration du snare.
-\item \textbf{No 808/909 modélisation de circuits.} Les 14 voix sont des recettes de synthèse; "808/909" est une recette au niveau des paramètres, pas de modélisation analogique au niveau des transistors, et il n'y a pas de propagation des composants.
+\item \textbf{Aucune entrée de sauvegarde pour les kits/styles personnalisés.} Les 26 styles sont en lecture seule en usine; la carte de périphérique affiche les paramètres du tambour mais ne peut pas régler l'accord de la grosse caisse ni la décroissance de la caisse claire.
+\item \textbf{Aucune modélisation de circuits 808/909.} Les 14 voix sont des recettes de synthèse; "808/909" est une recette au niveau des paramètres, pas de modélisation analogique au niveau des transistors, et il n'y a pas de propagation des composants.
 \item \textbf{Aucune sortie indépendante par voix, envoi par voix ou compression parallèle.} La boîte à rythmes est une sortie résumée (avec le panoramique par voix), pas une boîte avec des sorties séparées.
 \item \textbf{Aucun deuxième groupe d'étouffement.} Seul le chapeau fermé s'étouffe à l'ouverture; crash, toms, et d'autres n'ont pas d'étouffement.
 \item \textbf{Aucune deuxième batterie de synthé sur la même piste.} Une piste, une source; pour coucher acoustiquement et électroniquement, utiliser deux pistes.
@@ -233,20 +233,20 @@ Les notes portent une probabilité de déclenchement \texttt{probability} (0--1)
 \small
 \begin{tabular}{@{}p{0.40\linewidth}p{0.48\linewidth}@{}}
 \hline
-Section & In-app help anchor \\
+Section & Ancre d'aide dans l'application \\
 \hline
-Two timbre routes & \texttt{drum-families} \\
-How the drum timbres are synthesized & \texttt{drum-voice-synthesis} \\
-Step sequencing & \texttt{drum-step-sequencing} \\
-Drum presets and what generation produces & \texttt{drum-presets-generation} \\
-Using the dialog & \texttt{drum-dialog} \\
-What Yeban does not have & \texttt{drum-current-limits} \\
+Deux parcours de timbres & \texttt{drum-families} \\
+Comment les timbres de batterie sont synthétisés & \texttt{drum-voice-synthesis} \\
+Programmation pas à pas & \texttt{drum-step-sequencing} \\
+Préréglages de batterie et résultat de la génération & \texttt{drum-presets-generation} \\
+Utiliser la boîte de dialogue & \texttt{drum-dialog} \\
+Ce que Yeban n'a pas & \texttt{drum-current-limits} \\
 \hline
 \end{tabular}
-\caption{Help-topic mapping for Chapter 6}
+\caption{Mappage des sujets d'aide du chapitre 6}
 \end{table}
 
-\section*{Further Reading}
+\section*{Lectures complémentaires}
 \begin{itemize}[leftmargin=1.5em]
 \item \url{https://www.soundonsound.com/reviews} — Revues Sound On Sound: lire les revues de batterie-machine et rythmique-outil, et remplir le séquençage des étapes, le timbre et les compromis de rainure.
 \item \url{https://www.yamaha.com/en/musical_instrument_guide/} — Yamaha instrument guide: comprendre les rôles de batterie-kit à travers la production sonore et le jeu de percussions acoustiques.
