@@ -524,34 +524,26 @@ impl VoiceFilter {
     /// 逐样本处理一个单声道样本。直通时**原样返回**（逐位恒等）。
     #[inline]
     pub fn process(&mut self, x: f32) -> f32 {
-        if self.active == 0 {
-            return x;
-        }
-        if self
-            .sections
-            .iter()
-            .take(usize::from(self.active))
-            .any(|section| !section.v1.is_finite() || !section.v2.is_finite())
-        {
-            for section in self.sections.iter_mut().take(usize::from(self.active)) {
-                section.v1 = 0.0;
-                section.v2 = 0.0;
+        match self.active {
+            0 => x,
+            1 => self.sections[0].process(x),
+            2 => {
+                let y = self.sections[0].process(x);
+                self.sections[1].process(y)
             }
-            return 0.0;
-        }
-        if self.is_pink() {
-            let mut sum = 0.0f32;
-            for section in self.sections.iter_mut().take(usize::from(self.active)) {
-                sum += section.process(x);
+            _ => {
+                if self.is_pink() {
+                    let s0 = self.sections[0].process(x);
+                    let s1 = self.sections[1].process(x);
+                    let s2 = self.sections[2].process(x);
+                    let y = (s0 + s1 + s2 + 0.184_8_f32 * x) * 0.28_f32;
+                    return if y.is_finite() { y } else { 0.0 };
+                }
+                let y = self.sections[0].process(x);
+                let y = self.sections[1].process(y);
+                self.sections[2].process(y)
             }
-            let y = (sum + 0.184_8_f32 * x) * 0.28_f32;
-            return if y.is_finite() { y } else { 0.0 };
         }
-        let mut y = x;
-        for section in self.sections.iter_mut().take(usize::from(self.active)) {
-            y = section.process(y);
-        }
-        y
     }
 
     /// 本滤波器在 `freq`（Hz）处的幅频响应（dB），供测试与诊断
@@ -685,26 +677,19 @@ impl ThreeBandEq {
     /// 逐样本处理单声道输入；直通时**原样返回**。
     #[inline]
     pub fn process(&mut self, x: f32) -> f32 {
-        if self.active == 0 {
-            return x;
-        }
-        if self
-            .sections
-            .iter()
-            .take(usize::from(self.active))
-            .any(|section| !section.v1.is_finite() || !section.v2.is_finite())
-        {
-            for section in self.sections.iter_mut().take(usize::from(self.active)) {
-                section.v1 = 0.0;
-                section.v2 = 0.0;
+        match self.active {
+            0 => x,
+            1 => self.sections[0].process(x),
+            2 => {
+                let y = self.sections[0].process(x);
+                self.sections[1].process(y)
             }
-            return 0.0;
+            _ => {
+                let y = self.sections[0].process(x);
+                let y = self.sections[1].process(y);
+                self.sections[2].process(y)
+            }
         }
-        let mut y = x;
-        for section in self.sections.iter_mut().take(usize::from(self.active)) {
-            y = section.process(y);
-        }
-        y
     }
 }
 
