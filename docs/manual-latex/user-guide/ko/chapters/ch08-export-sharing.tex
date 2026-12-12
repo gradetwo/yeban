@@ -626,9 +626,7 @@ LRC는 \texttt{project.lyrics}만이 아닙니다. 명시적 가사 행은 음�
 
 가사는 세 경로로도 오갑니다. MIDI 내보내기는 노트 음절을 \texttt{FF 05} 가사 메타 이벤트로 씁니다. MusicXML 가져오기는 가사를 \texttt{plan.lyrics}에 모읍니다. SVS 합성은 \texttt{score.notes[].lyric}을 읽고, 빈 문자열이나 \texttt{'<SP>'}는 쉼을 뜻합니다. 마커의 경우 내보내는 SMF의 \texttt{FF 06}은 섹션에서만 오며(빈 이름 섹션은 건너뛰고, 같은 tick에서는 첫 번째만 유지), 범용 재생 마커는 SMF에 들어가지 않아 내보낼 때 사라집니다. 가져온 \texttt{FF 06}은 섹션 구간이 되며(같은 tick에서는 나중 것이 이기고, UTF-8이 아니거나 길이가 0이면 dropped로 셈), 재생 마커를 복원하지 않습니다. 가져온 MIDI 가사(\texttt{FF 05})는 음표 \texttt{syllable}에 다시 붙으며 최상위 타임라인에 들어가지 않습니다.
 
-\subsection{재생 마커}
-
-재생 마커(\texttt{PlaybackMarker}: 틱과 선택적 이름)는 프로젝트에 저장되어 프로젝트와 함께 보존됩니다. 트랜스포트 바의 마커 띠에서 추가, 이전/다음으로 이동, 목록에서 특정 마커로 이동, 이름 변경, 삭제를 할 수 있습니다. 각 동작은 한 번의 실행 취소로 되돌아갑니다(모델 쪽은 \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}). 제1장 편곡 보기 개요에서 말한 「구간 마커」가 이것입니다.
+재생 마커(위치 표시점이며 구간 마커·펀치 점과는 별개)의 정의와 조작은 제3장 「재생 마커(playback marker)」 소절에 있으며, 이 장에서는 반복하지 않습니다.
 
 \section{도움말 토픽 매핑}
 

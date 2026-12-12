@@ -688,9 +688,7 @@ Le LRC n'est pas seulement \texttt{project.lyrics} : les lignes explicites sont 
 
 Les paroles passent aussi par trois supports : l'export MIDI écrit les syllabes des notes en événements méta de paroles \texttt{FF 05} ; l'import MusicXML range les paroles dans \texttt{plan.lyrics} ; la synthèse SVS lit \texttt{score.notes[].lyric}, une chaîne vide ou \texttt{'<SP>'} valant un silence. Côté marqueurs, les marqueurs \texttt{FF 06} du SMF exporté ne viennent que des sections (sections sans nom ignorées, seul le premier gardé par tick) ; les marqueurs de lecture généraux n'entrent pas dans le SMF et sont perdus à l'export. Les \texttt{FF 06} importés deviennent des plages de section (le dernier l'emporte par tick ; non-UTF-8 ou longueur nulle comptés dropped) et ne restaurent pas les marqueurs de lecture ; les paroles MIDI importées (\texttt{FF 05}) se rattachent aux \texttt{syllable} des notes et n'entrent pas dans l'axe de niveau projet.
 
-\subsection{Marqueurs de lecture}
-
-Les marqueurs de lecture (\texttt{PlaybackMarker} : un tick plus un nom facultatif) sont stockés dans le projet et enregistrés avec lui. La bande de marqueurs de la barre de transport permet d'ajouter, d'aller au précédent/suivant, d'aller à un marqueur de la liste, de renommer et de supprimer ; chaque action est une seule étape d'annulation (côté modèle : \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}). Ce sont les « marqueurs de section » cités dans la vue d'ensemble de l'arrangement au chapitre 1.
+Les marqueurs de lecture (points de repérage, distincts des marqueurs de section et des points punch) sont définis et manipulés comme le décrit la sous-section « Marqueurs de lecture (playback marker) » du chapitre 3 ; ce chapitre ne répète pas ce texte.
 
 \section{Cartographie des sujets d'aide}
 

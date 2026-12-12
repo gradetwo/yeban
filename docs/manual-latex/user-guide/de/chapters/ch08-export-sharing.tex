@@ -660,9 +660,7 @@ Das LRC ist nicht nur \texttt{project.lyrics}: Explizite Textzeilen werden mit Z
 
 Der Liedtext läuft über drei Träger: Der MIDI-Export schreibt Notensilben als \texttt{FF 05}-Lyric-Meta-Events; der MusicXML-Import sammelt Liedtext in \texttt{plan.lyrics}; die SVS-Synthese liest \texttt{score.notes[].lyric}, wobei eine leere Zeichenkette oder \texttt{'<SP>'} eine Pause bedeutet. Bei Markern stammen exportierte SMF-\texttt{FF 06}-Marker nur aus Abschnitten (Abschnitte ohne Namen übersprungen, pro Tick nur der erste behalten); allgemeine Wiedergabemarker gelangen nicht in die SMF und gehen beim Export verloren. Importierte \texttt{FF 06}-Marker werden Abschnittsbereiche (pro Tick gewinnt der spätere; Nicht-UTF-8 oder Länge null zählt als dropped) und stellen keine Wiedergabemarker wieder her; importierter MIDI-Liedtext (\texttt{FF 05}) hängt sich wieder an Noten-\texttt{syllable}-Werte und gelangt nicht in die Zeitachse auf Projektebene.
 
-\subsection{Wiedergabemarken}
-
-Wiedergabemarken (\texttt{PlaybackMarker}: Tick plus optionaler Name) liegen im Projekt und werden mit ihm gespeichert. Die Markenleiste der Transportleiste bietet Hinzufügen, Sprung zum vorherigen/nächsten, Sprung zu einer Marke aus der Liste, Umbenennen und Löschen; jede Aktion ist ein Undo-Schritt (Modellseite: \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}). Es sind die »Abschnittsmarkierungen« aus der Arrangement-Übersicht in Kapitel 1.
+Wiedergabemarken (Locatorpunkte, verschieden von Abschnittsmarkierungen und Punch-Punkten) sind im Unterabschnitt »Wiedergabemarken (playback marker)« in Kapitel 3 definiert und beschrieben; dieses Kapitel wiederholt den Text nicht.
 
 \section{Zuordnung der Hilfethemen}
 

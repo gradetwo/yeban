@@ -653,9 +653,7 @@ El LRC no es solo \texttt{project.lyrics}: los versos explícitos se fusionan co
 
 Las letras también viajan por tres portadores: la exportación MIDI escribe las sílabas de las notas como eventos meta de letra \texttt{FF 05}; la importación MusicXML recoge las letras en \texttt{plan.lyrics}; la síntesis SVS lee \texttt{score.notes[].lyric}, donde una cadena vacía o \texttt{'<SP>'} significa silencio. En cuanto a marcadores, los \texttt{FF 06} del SMF exportado solo proceden de secciones (secciones sin nombre omitidas, solo se conserva el primero por tick); los marcadores de reproducción generales no entran en el SMF y se pierden al exportar. Los \texttt{FF 06} importados se convierten en rangos de sección (por tick gana el último; no UTF-8 o longitud cero cuentan como dropped) y no restauran marcadores de reproducción; la letra MIDI importada (\texttt{FF 05}) se adjunta de nuevo a los \texttt{syllable} de las notas y no entra en el eje de nivel de proyecto.
 
-\subsection{Marcadores de reproducción}
-
-Los marcadores de reproducción (\texttt{PlaybackMarker}: un tick más un nombre opcional) viven en el proyecto y se guardan con él. La franja de marcadores de la barra de transporte ofrece añadir, saltar al anterior/siguiente, saltar a un marcador de la lista, renombrar y borrar; cada acción es un solo paso de deshacer (en el modelo: \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}). Son los «marcadores de sección» que menciona la vista general del arreglo en el capítulo 1.
+Los marcadores de reproducción (puntos de localización, distintos de los marcadores de sección y de los puntos punch) se definen y se manejan como describe el apartado «Marcadores de reproducción (playback marker)» del capítulo 3; este capítulo no repite ese texto.
 
 \section{Mapa de temas de ayuda}
 

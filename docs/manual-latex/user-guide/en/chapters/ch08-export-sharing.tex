@@ -690,9 +690,7 @@ The LRC is not just \texttt{project.lyrics}: explicit lyric lines are merged wit
 
 Lyrics also travel through three carriers: MIDI export writes note syllables as \texttt{FF 05} lyric meta events; MusicXML import collects lyrics into \texttt{plan.lyrics}; SVS synthesis reads \texttt{score.notes[].lyric}, where an empty string or \texttt{'<SP>'} means a rest. For markers, exported SMF \texttt{FF 06} markers come only from sections (empty-named sections skipped, only the first kept per tick); general playback markers do not enter the SMF and are lost on export. Imported \texttt{FF 06} markers become section ranges (later one wins per tick; non-UTF-8 or zero-length counted as dropped) and do not restore playback markers; imported MIDI lyrics (\texttt{FF 05}) attach back to note \texttt{syllable} values and do not enter the top-level timeline.
 
-\subsection{Playback markers}
-
-Playback markers (\texttt{PlaybackMarker}: a tick plus an optional label) are stored in the project and saved with it. The marker strip in the transport bar offers add, jump to previous/next, jump to a marker from the list, rename and delete; each action is a single undo step (the model side has \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}). These are the ``section markers'' mentioned in the arrangement overview in Chapter 1.
+Playback markers (locator points, distinct from section markers and punch points) are defined and operated as described in the ``Playback markers'' subsection of Chapter 3; this chapter does not repeat that text.
 
 \section{Help Topic Mapping}
 

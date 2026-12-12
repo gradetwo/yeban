@@ -651,9 +651,7 @@ LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \textt
 
 歌词还经三条通道出入：MIDI 导出把音符的音节写成 \texttt{FF 05} 歌词元事件；MusicXML 导入把歌词收进 \texttt{plan.lyrics}；SVS 合成读 \texttt{score.notes[].lyric}，空串或 \texttt{'<SP>'} 表示休止。 标记方面，导出 SMF 的 \texttt{FF 06} marker 只来自段落（空名段落跳过、同 tick 只留首个），通用播放标记不进 SMF、导出即丢失；导入 \texttt{FF 06} 落成段落区间（同 tick 后者胜、非 UTF-8 或零长计入 dropped），不恢复播放标记；导入 MIDI 歌词（\texttt{FF 05}）贴回音符 \texttt{syllable}、不进顶层时间轴。
 
-\subsection{播放标记}
-
-播放标记（\texttt{PlaybackMarker}：位置 tick + 可选名称）存在工程里，随工程保存。走带条的标记带提供添加、跳到上一个/下一个、从列表跳到指定标记、重命名与删除；每个动作都是一步撤销（模型侧是 \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}）。第 1 章「编曲区概览」提到的「段落标记」就是它们。
+播放标记（定位点，与段落标记、punch 打点是三回事）的定义与操作见第 3 章「播放标记（playback marker）」小节，本章不重复。
 
 \section{帮助主题映射}
 
