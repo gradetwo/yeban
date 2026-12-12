@@ -85,8 +85,8 @@ real; pressionar apenas \texttt{A} não a alterna.
 \hline
 Elemento da interface & Fato \\
 \hline
-Rótulo da faixa & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-Emblema de leitura/escrita & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 关/触碰” \\
+Rótulo da faixa & Os rótulos seguem o idioma da interface (modelos em nove idiomas): o chinês, idioma padrão, mostra «音量»／«声相»／«发送 <边 ID>»; o inglês mostra «Volume»／«Pan»／«Send <edge ID>»; um parâmetro de dispositivo mostra seu nome, uma macro seu nome, MIDI CC mostra «CC <número>» \\
+Emblema de leitura/escrita & O emblema segue o idioma da interface: leitura desligada mostra «读关» em chinês («Read off» em inglês); um modo de escrita diferente de \texttt{Off} mostra «\ensuremath{\bullet} 触碰» em chinês («\ensuremath{\bullet} Touch» em inglês) \\
 Cor da curva & brilhante quando a leitura está ligada; fraca quando a leitura está desligada, mas os pontos permanecem \\
 Master bus & as faixas na faixa do master bus não são desenhadas no arranjo; a mixagem do master fica na faixa do console \\
 Faixa vazia & uma faixa sem pontos não é persistida; a interface desenha apenas faixas que já existem no projeto \\
@@ -233,9 +233,10 @@ Modo de escrita & Significado projetado & Implementação atual \\
 \label{tab:automation-write-modes}
 \end{table}
 
-Se uma faixa de um projeto antigo ainda guarda \texttt{Write} ou \texttt{Latch}, o botão de modo de gravação a trata como \texttt{Touch} no primeiro clique; um segundo clique a passa para \texttt{Off}.
+Se uma faixa de um projeto antigo ainda guarda \texttt{Write} ou \texttt{Latch}, o botão exibe o modo guardado como \texttt{Touch}, mas o primeiro clique o passa diretamente para \texttt{Off}; não há etapa intermediária de «tratado como Touch».
 
 A cabeça da faixa tem um botão de chave de leitura: clicar alterna \texttt{readEnabled}, e se a faixa virar a forma implícita ela é removida inteira; não há armação de gravação. O modo de escrita também tem um ponto de entrada: um botão «modo de escrita» por faixa, que alterna entre \texttt{Off} e \texttt{Touch} (o emblema só mostra «\ensuremath{\bullet} Toque»). Para mudar
+Na visão de arranjo, cada faixa tem uma chave de leitura clicável que inverte \texttt{readEnabled}; o emblema mostra o estado de leitura.
 \texttt{readEnabled}, \texttt{writeMode} ou um \texttt{domain} explícito,
 use o MCP \texttt{yeban\_edit\_notes} com \texttt{kind: "set\allowbreak
 Automation\allowbreak Lane"} em \texttt{ops}; para remover a faixa inteira,

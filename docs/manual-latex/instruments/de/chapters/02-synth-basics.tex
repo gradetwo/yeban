@@ -3,11 +3,7 @@
 
 \classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{Übersetzung: Weder zu schnell noch zu langsam — die Hand findet es, und der Geist folgt. Hinweis: Synth-Parameter haben keinen einzigen richtigen Wert; balancieren Sie das Gehörte mit dem Gefühlten.}
 
-Dieses Kapitel erklärt die Signalkette des eingebauten Poly-Synthesizers, seine
-neun projizierbaren Parameter und die exakten Werte der sechs Werkspresets. Die
-Parameternamen, Bereiche und Standardwerte stammen aus dem
-Geräteprojektionscode der Engine; die Werte sind ohne jede Verarbeitung außer
-Rundung wiedergegeben.
+Dieses Kapitel erklärt die Signalkette des eingebauten Poly-Synthesizers, die neun Filter- und Oszillatorparameter, die das Standardinstrument formen, und die exakten Werte der sechs Werkspresets. Die Engine verarbeitet derzeit insgesamt 24 Parameternamen: die neun unten plus vier Amplitudenhüllkurven-Schlüssel, vier globale LFO-Schlüssel, fünf Filterhüllkurven-Schlüssel und die Aliase \texttt{cutoff} / \texttt{res}. Parameternamen, Bereiche und Standardwerte stammen aus dem Geräteprojektionscode der Engine; die Werte sind ohne jede Verarbeitung außer Rundung wiedergegeben.
 
 \section{Signalfluss}
 
@@ -30,7 +26,7 @@ und der Hüllkurve gemischt.
   \node[box, below=of osc1] (osc2) {OSC 2\\Wavetable + Pegel + Verstimmung};
   \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
   \node[box, right=of mix] (filter) {Vierpoliges\\Ladder-Tiefpass};
-  \node[box, right=of filter] (env) {Amplitudenhüllkurve\\festes ADSR};
+  \node[box, right=of filter] (env) {Amplitudenhüllkurve\\ADSR};
   \node[box, right=of env] (out) {Insert-Kette\\und Bus};
 
   \draw[arrow] (osc1) -- (mix);
@@ -48,12 +44,7 @@ umgangen; bei 1 sind es +36 dB Vorverstärkung, dazwischen gleichmäßig in dB
 verteilt. Der Ausgang ist selbstkompensiert, sodass ein höherer Drive-Wert die
 Obertöne ändert und nicht die Gesamtlautstärke.
 
-Die Amplitudenhüllkurve ist ein festes ADSR: Attack 5 ms, Decay 80 ms, Sustain
-0,7 und Release 50 ms. Die aktuelle Oberfläche bietet keine einstellbaren
-ADSR-Regler und weder LFO noch Modulationsmatrix oder getrennte Regler für
-Hüllkurvenphasen. Tragen Sie hier keine Reglernamen aus anderen Synthesizern ein.
-Wenn diese später verdrahtet werden, suchen Sie zuerst die entsprechende
-Parameterprojektion im Code und erweitern Sie dann dieses Kapitel.
+Die Amplitudenhüllkurve beträgt standardmäßig 5 ms Attack, 80 ms Decay, 0,7 Sustain und 50 ms Release, wenn das Projekt keine Hüllkurven-Schlüssel schreibt; diese vier Werte sind Standardwerte, kein festes Verhalten. Das Projekt kann sie mit \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} und \texttt{release\_s} überschreiben, und die Engine klingt mit den überschriebenen Werten. Ein globaler LFO ist ebenfalls verdrahtet (\texttt{lfo\_wave}, \texttt{lfo\_rate\_hz}, \texttt{lfo\_depth}, \texttt{lfo\_target}), und das Filter hat seine eigene Hüllkurve mit fünf Schlüsseln (\texttt{filter\_env\_attack\_s}, \texttt{filter\_env\_decay\_s}, \texttt{filter\_env\_sustain}, \texttt{filter\_env\_release\_s}, \texttt{filter\_env\_depth}). Die Gerätekarte in der GUI bietet keine eigenen ADSR-Regler, aber das ist eine Eigenschaft der Oberfläche, nicht der Engine: Schließen Sie aus den fehlenden Reglern nicht, dass die Fähigkeit nicht existiert. Es gibt weiterhin keine Modulationsmatrix; halten Sie sie getrennt von LFO und Hüllkurven, die verdrahtet sind. Tragen Sie hier keine Reglernamen aus anderen Synthesizern ein.
 
 \section{Die neun projizierbaren Parameter}
 
@@ -127,7 +118,7 @@ Sub Bass & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\

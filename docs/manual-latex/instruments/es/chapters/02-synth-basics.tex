@@ -3,11 +3,7 @@
 
 \classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{Traducción: Ni demasiado rápido ni demasiado lento — la mano lo encuentra y la mente lo sigue. Nota: los parámetros de un sinte no tienen un único valor correcto; equilibra lo que oyes con lo que sientes.}
 
-Este capítulo explica la cadena de señal del polisintetizador integrado, sus nueve
-parámetros proyectables y los valores exactos de los seis presets de fábrica. Los
-nombres, rangos y valores predeterminados de los parámetros proceden del código de
-proyección de dispositivos del motor; los valores se reproducen sin ninguna
-elaboración más allá del redondeo.
+Este capítulo explica la cadena de señal del polisintetizador integrado, los nueve parámetros de filtro y oscilador que dan forma al instrumento predeterminado y los valores exactos de los seis presets de fábrica. El motor consume ahora 24 nombres de parámetros en total: los nueve siguientes más cuatro claves de envolvente de amplitud, cuatro claves globales de LFO, cinco claves de envolvente de filtro y los alias \texttt{cutoff} / \texttt{res}. Los nombres, rangos y valores predeterminados proceden del código de proyección de dispositivos del motor; los valores se reproducen sin ninguna elaboración más allá del redondeo.
 
 \section{Cadena de señal}
 
@@ -29,7 +25,7 @@ las ramas se mezclan antes del paso bajo y la envolvente.
   \node[box, below=of osc1] (osc2) {OSC 2\\wavetable + level + detune};
   \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
   \node[box, right=of mix] (filter) {Four-pole\\ladder low-pass};
-  \node[box, right=of filter] (env) {Amplitude envelope\\fixed ADSR};
+  \node[box, right=of filter] (env) {Amplitude envelope\\ADSR};
   \node[box, right=of env] (out) {Insert chain\\and bus};
 
   \draw[arrow] (osc1) -- (mix);
@@ -47,12 +43,7 @@ omite con exactitud bit a bit; con 1 es +36 dB de preganancia, repartida de form
 uniforme en dB en los valores intermedios. La salida está autocompensada, así que
 subir el drive cambia los armónicos en lugar de la sonoridad general.
 
-La envolvente de amplitud es un ADSR fijo: 5 ms de ataque, 80 ms de caída, 0,7 de
-sostenido y 50 ms de liberación. La interfaz actual no expone mandos de ADSR
-ajustables, ni LFO, matriz de modulación ni controles separados de las etapas de
-la envolvente. No apliques aquí nombres de controles de otros sintetizadores. Si
-se conectan más adelante, busca primero la proyección de parámetros correspondiente
-en el código y luego amplía este capítulo.
+La envolvente de amplitud es por defecto de 5 ms de ataque, 80 ms de caída, 0,7 de sostenido y 50 ms de liberación cuando el proyecto no escribe claves de envolvente; esos cuatro valores son predeterminados, no un comportamiento fijo. El proyecto puede sobrescribirlos con \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} y \texttt{release\_s}, y el motor suena con los valores sobrescritos. Un LFO global también está conectado (\texttt{lfo\_wave}, \texttt{lfo\_rate\_hz}, \texttt{lfo\_depth}, \texttt{lfo\_target}), y el filtro tiene su propia envolvente de cinco claves (\texttt{filter\_env\_attack\_s}, \texttt{filter\_env\_decay\_s}, \texttt{filter\_env\_sustain}, \texttt{filter\_env\_release\_s}, \texttt{filter\_env\_depth}). La tarjeta de dispositivo en la GUI no expone mandos de ADSR dedicados, pero eso es una propiedad de la interfaz, no del motor: no concluyas de la ausencia de mandos que la capacidad no existe. Sigue sin haber matriz de modulación; mantenla separada del LFO y las envolventes, que sí están conectados. No apliques aquí nombres de controles de otros sintetizadores.
 
 \section{Los nueve parámetros proyectables}
 
@@ -123,7 +114,7 @@ Sub Bass & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\

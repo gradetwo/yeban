@@ -3,9 +3,7 @@
 
 \classquote{不徐不疾，得之于手而应于心。}{『장자·천도』 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{번역: 너무 빠르지도 느리지도 않다 — 손이 찾고 마음이 따른다. 참고: 신시사이저 파라미터에는 단 하나의 정답이 없다. 들리는 것과 느껴지는 것의 균형을 찾아라.}
 
-이 장은 내장 폴리 신시사이저의 신호 체인, 아홉 개의 투영 가능한 파라미터, 그리고 여섯 개의 팩토리 프리셋의 정확한 값을 설명한다.
-파라미터 이름, 범위, 기본값은 엔진의 디바이스 투영 코드에서 가져왔으며,
-값은 반올림 외의 어떤 처리도 없이 그대로 재현했다.
+이 장은 내장 폴리 신시사이저의 신호 체인, 기본 악기를 만드는 아홉 개의 필터 및 오실레이터 파라미터, 그리고 여섯 개의 팩토리 프리셋의 정확한 값을 설명한다. 엔진은 현재 총 24개의 파라미터 이름을 소비한다: 아래 아홉 개에 앰플리튜드 엔벨로프 키 네 개, 전역 LFO 키 네 개, 필터 엔벨로프 키 다섯 개, 그리고 \texttt{cutoff} / \texttt{res} 별칭을 더한 것이다. 파라미터 이름, 범위, 기본값은 엔진의 디바이스 투영 코드에서 가져왔으며, 값은 반올림 외의 어떤 처리도 없이 그대로 재현했다.
 
 \section{신호 체인}
 
@@ -26,7 +24,7 @@
   \node[box, below=of osc1] (osc2) {OSC 2\\웨이브테이블 + 레벨 + 디튠};
   \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
   \node[box, right=of mix] (filter) {4극\\래더 로우패스};
-  \node[box, right=of filter] (env) {앰플리튜드 엔벨로프\\고정 ADSR};
+  \node[box, right=of filter] (env) {앰플리튜드 엔벨로프\\ADSR};
   \node[box, right=of env] (out) {인서트 체인\\및 버스};
 
   \draw[arrow] (osc1) -- (mix);
@@ -42,10 +40,7 @@
 1이면 +36 dB의 프리게인이며, 중간은 dB 단위로 균등하게 분포한다. 출력은 자기 보상되므로,
 드라이브를 올리면 전체 음량이 아니라 하모닉스가 바뀐다.
 
-앰플리튜드 엔벨로프는 고정된 ADSR이다: 어택 5 ms, 디케이 80 ms, 서스테인 0.7,
-릴리즈 50 ms. 현재 인터페이스는 조절 가능한 ADSR 노브를 제공하지 않으며, LFO, 모듈레이션 매트릭스,
-또는 별도의 엔벨로프 단계 컨트롤도 없다. 다른 신시사이저의 컨트롤 이름을 여기에 그대로 대입하지 말라.
-나중에 연결된다면 코드에서 먼저 해당 파라미터 투영을 찾은 뒤, 이 장을 확장하라.
+앰플리튜드 엔벨로프는 프로젝트가 엔벨로프 키를 쓰지 않을 때 어택 5 ms, 디케이 80 ms, 서스테인 0.7, 릴리즈 50 ms가 기본값이다. 이 네 값은 기본값이지 고정된 동작이 아니다. 프로젝트는 \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain}, \texttt{release\_s}로 덮어쓸 수 있으며, 엔진은 덮어쓴 값으로 소리를 낸다. 전역 LFO도 연결되어 있고(\texttt{lfo\_wave}, \texttt{lfo\_rate\_hz}, \texttt{lfo\_depth}, \texttt{lfo\_target}), 필터에는 자체 다섯 키 엔벨로프(\texttt{filter\_env\_attack\_s}, \texttt{filter\_env\_decay\_s}, \texttt{filter\_env\_sustain}, \texttt{filter\_env\_release\_s}, \texttt{filter\_env\_depth})가 있다. GUI 디바이스 카드에는 전용 ADSR 노브가 없지만, 그것은 인터페이스의 속성이지 엔진의 속성이 아니다. 노브가 없다고 능력이 없다고 결론짓지 말라. 모듈레이션 매트릭스는 여전히 없다. 연결된 LFO 및 엔벨로프와 분리해서 생각하라. 다른 신시사이저의 컨트롤 이름을 여기에 그대로 대입하지 말라.
 
 \section{아홉 개의 투영 가능한 파라미터}
 
@@ -112,7 +107,7 @@ Sub Bass & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-프리셋 & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+프리셋 & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\

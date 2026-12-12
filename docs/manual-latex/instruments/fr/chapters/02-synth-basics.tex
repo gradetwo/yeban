@@ -3,19 +3,16 @@
 
 \classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{Traduction: Ni trop rapide ni trop lent — la main la trouve et l'esprit suit. Note : les paramètres synthés n'ont pas de valeur correcte unique ; équilibrez ce que vous entendez avec ce que vous ressentez.}
 
-Ce chapitre explique la chaîne de signal du polysynthétiste intégré, ses neuf
-les paramètres réalisables, et les valeurs exactes des six préréglages d'usine. Les
-les noms de paramètres, les plages et les valeurs par défaut proviennent de la projection de l'appareil du moteur;
-code; les valeurs sont reproduites sans aucun traitement au-delà de l'arrondi.
+Ce chapitre explique la chaîne de signal du polysynthétiseur intégré, les neuf paramètres de filtre et d'oscillateur qui façonnent l'instrument par défaut, et les valeurs exactes des six préréglages d'usine. Le moteur consomme désormais 24 noms de paramètres au total : les neuf ci-dessous plus quatre clés d'enveloppe d'amplitude, quatre clés globales de LFO, cinq clés d'enveloppe de filtre et les alias \texttt{cutoff} / \texttt{res}. Les noms de paramètres, les plages et les valeurs par défaut proviennent du code de projection d'appareil du moteur ; les valeurs sont reproduites sans aucun traitement au-delà de l'arrondi.
 
 \section{Chaîne de signal}
 
-Le synthé intégré utilise une piscine vocale de taille fixe par piste, tenant au plus 16
+Le synthé intégré utilise une réserve de voix de taille fixe par piste, tenant au plus 16
 Des voix qui sonnent. Chaque voix a deux branches oscillatrices, une échelle à quatre pôles
 filtre passe-bas\index{filtre passe-bas}, et enveloppe\index{enveloppe ADSR} d'amplitude. Les deux branches tirent de la même cinq
 Tables d'ondes\index{synthèse par table d'ondes}: \texttt{hollow}, \texttt{organ}, \texttt{vocal},
 \texttt{metallic} et \texttt{glass}. Chaque branche a son propre niveau et sa propre détune;
-les branches sont mélangées avant le passage inférieur et l'enveloppe.
+les branches sont mélangées avant le passe-bas et l'enveloppe.
 
 \begin{center}
 \resizebox{\textwidth}{!}{\begin{tikzpicture}[
@@ -28,7 +25,7 @@ les branches sont mélangées avant le passage inférieur et l'enveloppe.
   \node[box, below=of osc1] (osc2) {OSC 2\\wavetable + level + detune};
   \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
   \node[box, right=of mix] (filter) {Four-pole\\ladder low-pass};
-  \node[box, right=of filter] (env) {Amplitude envelope\\fixed ADSR};
+  \node[box, right=of filter] (env) {Amplitude envelope\\ADSR};
   \node[box, right=of env] (out) {Insert chain\\and bus};
 
   \draw[arrow] (osc1) -- (mix);
@@ -45,11 +42,7 @@ Au niveau de la commande 0, le stade de distorsion est contourné de façon exac
 avant la course, répartie uniformément en dB entre les deux. La sortie est auto-compensée, donc
 le fait de tourner le lecteur change l'harmonique plutôt que la sonorité globale.
 
-L'enveloppe d'amplitude est une ADSR fixe: attaque de 5 ms, désintégration de 80 ms, maintien de 0,7,
-et 50 ms de relâchement. L'interface actuelle n'expose aucun bouton ADSR réglable, et non
-LFO, matrice de modulation ou commandes séparées au niveau de l'enveloppe. Ne pas appliquer de contrôle
-les noms d'autres synthétiseurs ici. Si ces derniers sont câblés plus tard, trouvez le
-projection de paramètres correspondante dans le code d'abord, puis étendre ce chapitre.
+L'enveloppe d'amplitude vaut par défaut 5 ms d'attaque, 80 ms de décroissance, 0,7 de maintien et 50 ms de relâchement lorsque le projet n'écrit aucune clé d'enveloppe ; ces quatre valeurs sont des valeurs par défaut, pas un comportement fixe. Le projet peut les remplacer par \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} et \texttt{release\_s}, et le moteur sonne avec les valeurs remplacées. Un LFO global est aussi câblé (\texttt{lfo\_wave}, \texttt{lfo\_rate\_hz}, \texttt{lfo\_depth}, \texttt{lfo\_target}), et le filtre a sa propre enveloppe à cinq clés (\texttt{filter\_env\_attack\_s}, \texttt{filter\_env\_decay\_s}, \texttt{filter\_env\_sustain}, \texttt{filter\_env\_release\_s}, \texttt{filter\_env\_depth}). La carte d'appareil dans l'interface n'expose aucun bouton ADSR dédié, mais c'est une propriété de l'interface, pas du moteur : ne concluez pas de l'absence de boutons que la capacité n'existe pas. Il n'y a toujours pas de matrice de modulation ; gardez-la séparée du LFO et des enveloppes, qui sont câblés. N'appliquez pas ici les noms de contrôles d'autres synthétiseurs.
 
 \section{Les neuf paramètres projectables}
 
@@ -119,7 +112,7 @@ Sub Bass & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\

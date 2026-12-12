@@ -3,8 +3,7 @@
 
 \classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》}{不快不慢，手上做得顺、心里也对得上；合成器的参数没有唯一正确值，要在听感与手感之间找平衡。}
 
-本章说明内置复音合成器的信号链、九个可投影参数，以及六个工厂预设的具体取值。
-参数名、范围和默认值取自引擎的设备投影代码；数值不做四舍五入以外的加工。
+本章说明内置复音合成器的信号链、塑造默认乐器的九个滤波与振荡器参数，以及六个工厂预设的具体取值。引擎目前共消费 24 个参数名：下述九个，加上四个振幅包络键、四个全局 LFO 键、五个滤波器包络键，以及 \texttt{cutoff} / \texttt{res} 别名。参数名、范围和默认值取自引擎的设备投影代码；数值不做四舍五入以外的加工。
 
 \section{信号链}
 
@@ -24,7 +23,7 @@
   \node[box, below=of osc1] (osc2) {OSC 2\\波表 + 电平 + 失谐};
   \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
   \node[box, right=of mix] (filter) {四极梯形\\低通};
-  \node[box, right=of filter] (env) {振幅包络\\固定 ADSR};
+  \node[box, right=of filter] (env) {振幅包络\\ADSR};
   \node[box, right=of env] (out) {到插入链\\与总线};
 
   \draw[arrow] (osc1) -- (mix);
@@ -39,10 +38,7 @@
 共振\index{共振 (resonance)}与驱动都是 0 到 1 的旋钮值。驱动为 0 时失真级逐位旁通，为 1 时是 +36 dB
 预增益，中间按等 dB 分布；输出侧有自补偿，拧驱动主要换谐波，不换整体音量。
 
-振幅包络是固定的 ADSR：起振 5 ms、衰减 80 ms、 sustain 0.7、释放 50 ms。
-当前界面没有提供可调的 ADSR 旋钮，也没有 LFO、调制矩阵或独立包络段控件；
-写手册时不应把其他合成器的控件名套到这里。后续若接线，应先在代码里找到对应的
-参数投影，再补写本章。
+振幅包络在工程未写入包络键时默认为起振 5 ms、衰减 80 ms、sustain 0.7、释放 50 ms；这四个数值是默认值，不是固定行为。工程可用 \texttt{attack\_s}、\texttt{decay\_s}、\texttt{sustain}、\texttt{release\_s} 覆盖，引擎会按覆盖值发声。全局 LFO 也已接线（\texttt{lfo\_wave}、\texttt{lfo\_rate\_hz}、\texttt{lfo\_depth}、\texttt{lfo\_target}），滤波器有自己的五键包络（\texttt{filter\_env\_attack\_s}、\texttt{filter\_env\_decay\_s}、\texttt{filter\_env\_sustain}、\texttt{filter\_env\_release\_s}、\texttt{filter\_env\_depth}）。GUI 设备卡没有专用 ADSR 旋钮，但那是界面的属性，不是引擎的：不要因为没有旋钮就断定能力不存在。仍无调制矩阵；请与已接线的 LFO 和包络分开。不要把其他合成器的控件名套到这里。
 
 \section{九个可投影参数}
 
@@ -108,7 +104,7 @@ Sub Bass & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-预设 & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+预设 & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\

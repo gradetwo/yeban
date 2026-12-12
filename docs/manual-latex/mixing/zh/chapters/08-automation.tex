@@ -60,8 +60,8 @@
 \hline
 界面元素 & 事实 \\
 \hline
-泳道标签 & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-读/写角标 & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 关/触碰” \\
+泳道标签 & 标签随界面语言（九语模板）：中文（默认语言）显示“音量”／“声相”／“发送 <边 ID>”；英文显示“Volume”／“Pan”／“Send <edge ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
+读/写角标 & 角标随界面语言：读关闭时中文显示“读关”（英文“Read off”）；写模式非 \texttt{Off} 时中文显示“\ensuremath{\bullet} 触碰”（英文“\ensuremath{\bullet} Touch”） \\
 曲线颜色 & 读打开时用亮色；读关闭时用暗色，但点仍在 \\
 主总线 & 主总线轨的泳道不在编排视图绘制；主总线的混音在调音台通道条上做 \\
 空泳道 & 没有点的泳道不持久化；界面只画工程里已经存在的泳道 \\
@@ -183,9 +183,10 @@ Shift+单击 & 明确新增一个点 & 落在既有点 8 像素容差内也新�
 \label{tab:automation-write-modes}
 \end{table}
 
-旧工程里若泳道存的是 \texttt{Write} 或 \texttt{Latch}，写模式按钮第一次按 \texttt{Touch} 处理；再点一次才回到 \texttt{Off}。
+旧工程里若泳道存的是 \texttt{Write} 或 \texttt{Latch}，按钮把存的模式显示为 \texttt{Touch}，但第一次点按直接回到 \texttt{Off}；没有中间的“按 Touch 处理”一步。
 
 泳道头有读开关按钮：点按切换 \texttt{readEnabled}，切换后成隐式形状时整泳道移除；没有录制臂。写模式也有入口——每条泳道一个“写入模式”按钮，点按在 \texttt{Off} 与 \texttt{Touch} 间切换（角标只显示“\ensuremath{\bullet} 触碰”）。要改 \texttt{readEnabled}、\texttt{writeMode} 或显式 \texttt{domain}，走 MCP 的 \texttt{yeban\_edit\_notes}，在 \texttt{ops} 里给 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}；把整条泳道取走用同一条里的 \texttt{remove: true}。新建泳道不能先建一条空泳道：模型拒绝持久化“无点、读开、Off、无覆盖”的隐式形状；先用 \texttt{yeban\_edit\_automation} 写第一个点，泳道随点出现，再改属性。
+编排视图里每条泳道都有可点击的读开关，点按翻转 \texttt{readEnabled}，角标显示读状态；没有录制臂。
 
 \subsection{录制实际只写一个点}
 

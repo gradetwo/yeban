@@ -79,8 +79,8 @@
 \hline
 UI 요소 & 사실 \\
 \hline
-레인 라벨 & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-읽기/쓰기 배지 & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“$\bullet$ 关/触碰” \\
+레인 라벨 & 라벨은 UI 언어를 따른다(9개 언어 템플릿): 기본 언어인 중국어는 ``音量''／``声相''／``发送 <边 ID>''를, 영어는 ``Volume''／``Pan''／``Send <edge ID>''를 표시한다. 디바이스 파라미터는 그 이름을, 매크로는 그 이름을, MIDI CC는 ``CC <번호>''를 표시한다 \\
+읽기/쓰기 배지 & 배지는 UI 언어를 따른다: 읽기 꺼짐은 중국어로 ``读关''(영어로 ``Read off''), \texttt{Off}가 아닌 쓰기 모드는 중국어로 ``● 触碰''(영어로 ``● Touch'')으로 표시된다 \\
 커브 색 & 읽기가 켜지면 밝게; 읽기가 꺼지면 어둡게, 하지만 포인트는 남음 \\
 마스터 버스 & 마스터 버스 트랙의 레인은 어레인지먼트에 그려지지 않음; 마스터 믹싱은 콘솔 스트립에 남음 \\
 빈 레인 & 포인트가 없는 레인은 저장되지 않음; UI는 프로젝트에 이미 존재하는 레인만 그림 \\
@@ -215,9 +215,10 @@ Yeban은 샘플이나 부동소수점 초가 아니라 960 PPQ의 정수 클록�
 \label{tab:automation-write-modes}
 \end{table}
 
-이전 프로젝트의 레인이 \texttt{Write} 또는 \texttt{Latch}를 저장하고 있으면 쓰기 모드 버튼은 첫 클릭에서 \texttt{Touch}로 처리하고, 한 번 더 클릭하면 \texttt{Off}로 돌아갑니다.
+이전 프로젝트의 레인이 \texttt{Write} 또는 \texttt{Latch}를 저장하고 있으면 버튼은 저장된 모드를 \texttt{Touch}로 표시하지만, 첫 클릭에서 직접 \texttt{Off}로 돌아갑니다. ``Touch로 처리''하는 중간 단계는 없습니다.
 
 레인 머리에는 읽기 스위치 버튼이 있다. 클릭하면 \texttt{readEnabled}가 전환되고, 암시적 모양이 되면 레인 전체가 제거된다. 녹음 암은 없다. 쓰기 모드에도 진입점이 있다. 레인마다 ``쓰기 모드'' 버튼이 하나 있어 \texttt{Off}와 \texttt{Touch} 사이를 전환한다(배지는 ``● Touch''만 표시한다). \texttt{readEnabled}, \texttt{writeMode} 또는 명시적 \texttt{domain}을 바꾸려면 MCP \texttt{yeban\_edit\_notes}에서 \texttt{ops}에
+어레인지먼트 뷰에서는 각 레인에 클릭 가능한 읽기 스위치가 있어 \texttt{readEnabled}를 뒤집고, 배지는 읽기 상태를 표시한다.
 \texttt{kind: "set\allowbreak Automation\allowbreak Lane"}을 넣는다; 레인
 전체를 제거하려면 같은 모양에 \texttt{remove: true}를 쓴다. 레인을 빈 채로
 만들 수는 없다: 모델은 ``포인트 없음, 읽기 켜짐, Off, 오버라이드 없음''이라는

@@ -60,8 +60,8 @@ Dans la vue de l'arrangement, une piste peut avoir plusieurs voies d'automatisat
 \hline
 Élément d'interface & Fait \\
 \hline
-Étiquette de voie & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-Insigne lecture/écriture & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“$\bullet$ 关/触碰” \\
+Étiquette de voie & Les étiquettes suivent la langue de l'interface (modèles en neuf langues) : le chinois, langue par défaut, affiche « 音量 »／« 声相 »／« 发送 <边 ID> » ; l'anglais affiche « Volume »／« Pan »／« Send <edge ID> » ; un paramètre d'appareil affiche son nom, une macro son nom, MIDI CC affiche « CC <numéro> » \\
+Insigne lecture/écriture & L'insigne suit la langue de l'interface : lecture désactivée affiche « 读关 » en chinois (« Read off » en anglais) ; un mode d'écriture différent de \texttt{Off} affiche « \ensuremath{\bullet} 触碰 » en chinois (« \ensuremath{\bullet} Touch » en anglais) \\
 Couleur de la courbe & claire quand la lecture est active ; atténuée quand elle est inactive, mais les points restent \\
 Bus maître & les voies de la piste du bus maître ne sont pas dessinées dans l'arrangement ; le mixage du bus maître reste sur la console \\
 Voie vide & une voie sans point n'est pas persistée ; l'interface ne dessine que les voies déjà présentes dans le projet \\
@@ -128,7 +128,7 @@ Yeban utilise une horloge entière à 960 PPQ, pas des échantillons ni des seco
 \small
 \begin{tabular}{@{}lll@{}}
 \hline
-Duration & ticks & Position in 4/4 \\
+Durée & ticks & Position en 4/4 \\
 \hline
 Noire (un temps) & 960 & une barre = quatre temps = 3{,}840 ticks \\
 Double-croche & 240 & une barre = seize doubles-croches \\
@@ -181,16 +181,17 @@ Write mode & Designed meaning & Current implementation \\
 \texttt{Off} & do not record & gate closed; no gesture writes a point \\
 \texttt{Write} & write whenever the parameter changes during playback & only writes one point on release of a volume/pan/EQ-low-gain gesture; no ``write while playing'' \\
 \texttt{Touch} & write only while the control is touched; stop on release & same release path as \texttt{Write}; no extra branch \\
-\texttt{Latch} & keep writing until an explicit stop & same release path as \texttt{Write}; no ``latch until stop'' \\
+\texttt{Latch} & continuer à écrire jusqu'à un arrêt explicite & même chemin de relâchement que \texttt{Write} ; pas de « maintien jusqu'à l'arrêt » \\
 \hline
 \end{tabular}
 \caption{Designed meaning of the four write modes and the current implementation; the three non-\texttt{Off} modes are not yet separated}
 \label{tab:automation-write-modes}
 \end{table}
 
-Si une piste d’un ancien projet stocke encore \texttt{Write} ou \texttt{Latch}, le bouton de mode d’écriture la traite comme \texttt{Touch} au premier clic ; un second clic la passe à \texttt{Off}.
+Si une piste d’un ancien projet stocke encore \texttt{Write} ou \texttt{Latch}, le bouton affiche le mode stocké comme \texttt{Touch}, mais le premier clic le passe directement à \texttt{Off} ; il n'y a pas d'étape intermédiaire « traité comme Touch ».
 
 La tête de voie a un bouton commutateur de lecture : un clic bascule \texttt{readEnabled}, et si la voie devient la forme implicite elle est supprimée entièrement ; il n'y a pas de bras d'enregistrement. Le mode d'écriture a aussi un point d'entrée — un bouton « mode d'écriture » par voie, qui bascule entre \texttt{Off} et \texttt{Touch} (le badge ne montre jamais que « \textbullet{} Touch »). Pour modifier \texttt{readEnabled}, \texttt{writeMode} ou un \texttt{domain} explicite, utilisez MCP \texttt{yeban\_edit\_notes} avec \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} dans \texttt{ops}; pour supprimer toute la voie, utilisez \texttt{remove: true} dans la même forme. Une voie ne peut pas être créée vide : le modèle refuse de persister la forme implicite « aucun point, lu, éteint, aucune overoverover ». Écrivez le premier point via \texttt{yeban\_edit\_automation}; la voie apparaît avec le point, puis ses attributs peuvent être modifiés.
+Dans la vue arrangement, chaque voie a un commutateur de lecture cliquable qui inverse \texttt{readEnabled} ; l'insigne montre l'état de lecture.
 
 \subsection{Enregistrement écrit en fait un point}
 
@@ -227,7 +228,7 @@ Tick & Bar & Value & Intent \\
 7{,}680 & 3 & $-6$ dB & verse enters \\
 15{,}360 & 5 & $0$ dB & chorus at full fader \\
 23{,}040 & 7 & $0$ dB & hold \\
-30{,}720 & 9 (end) & $-12$ dB & outro pulls back \\
+30{,}720 & 9 (end) & $-12$ dB & l'outro recule \\
 \hline
 \end{tabular}
 \caption{Volume automation example; values are absolute dB}

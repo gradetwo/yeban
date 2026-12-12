@@ -60,8 +60,8 @@ In der Arrangement-Ansicht kann eine Spur mehrere Automationsspuren haben. Mehre
 \hline
 UI-Element & Fakt \\
 \hline
-Spurlabel & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-Lese-/Schreib-Badge & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 关/触碰” \\
+Spurlabel & Labels folgen der UI-Sprache (Neun-Sprachen-Vorlagen): Chinesisch, die Standardsprache, zeigt „音量“／„声相“／„发送 <边 ID>“; Englisch zeigt „Volume“／„Pan“／„Send <edge ID>“; ein Geräteparameter zeigt seinen Namen, ein Makro seinen Namen, MIDI CC zeigt „CC <Nummer>“ \\
+Lese-/Schreib-Badge & Das Badge folgt der UI-Sprache: Lesen aus zeigt „读关“ auf Chinesisch („Read off“ auf Englisch); ein Schreibmodus ungleich \texttt{Off} zeigt „\ensuremath{\bullet} 触碰“ auf Chinesisch („\ensuremath{\bullet} Touch“ auf Englisch) \\
 Kurvenfarbe & hell, wenn Lesen an ist; gedimmt, wenn Lesen aus ist, die Punkte bleiben \\
 Master-Bus & Spuren auf der Master-Bus-Spur werden im Arrangement nicht gezeichnet; Master-Mixing bleibt am Konsolenstreifen \\
 Leere Spur & eine Spur ohne Punkte wird nicht persistiert; die UI zeichnet nur Spuren, die im Projekt bereits existieren \\
@@ -187,9 +187,10 @@ Schreibmodus & Gedachte Bedeutung & Aktuelle Implementierung \\
 \label{tab:automation-write-modes}
 \end{table}
 
-Speichert eine Spur in einem alten Projekt noch \texttt{Write} oder \texttt{Latch}, behandelt der Schreibmodus-Knopf sie beim ersten Klick als \texttt{Touch}; ein weiterer Klick schaltet auf \texttt{Off}.
+Speichert eine Spur in einem alten Projekt noch \texttt{Write} oder \texttt{Latch}, zeigt der Knopf den gespeicherten Modus als \texttt{Touch} an, aber der erste Klick schaltet direkt auf \texttt{Off}; es gibt keinen Zwischenschritt „als Touch behandelt“.
 
 Der Spurkopf hat eine Leseschalter-Schaltfläche: Ein Klick schaltet \texttt{readEnabled} um, und wird die Spur zur impliziten Form, wird sie ganz entfernt; eine Aufnahmebereitschaft gibt es nicht. Der Schreibmodus hat ebenfalls einen Einstieg — eine Schaltfläche „Schreibmodus“ je Spur, die zwischen \texttt{Off} und \texttt{Touch} umschaltet (das Badge zeigt immer nur „\ensuremath{\bullet} Touch“). Um \texttt{readEnabled}, \texttt{writeMode} oder eine explizite \texttt{domain} zu ändern, nutzen Sie MCP \texttt{yeban\_edit\_notes} mit \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} in \texttt{ops}; um die ganze Spur zu entfernen, \texttt{remove: true} in derselben Form. Eine Spur kann nicht leer erzeugt werden: Das Modell verweigert die implizite Form „keine Punkte, Lesen an, Off, kein Override“ zu persistieren. Schreiben Sie den ersten Punkt über \texttt{yeban\_edit\_automation}; die Spur erscheint mit dem Punkt, dann lassen sich ihre Attribute ändern.
+In der Arrangement-Ansicht hat jede Spur einen anklickbaren Leseschalter, der \texttt{readEnabled} umschaltet; das Badge zeigt den Lesezustand.
 
 \subsection{Aufnahme schreibt tatsächlich einen Punkt}
 

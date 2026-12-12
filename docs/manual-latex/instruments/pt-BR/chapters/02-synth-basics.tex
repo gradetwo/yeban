@@ -3,10 +3,7 @@
 
 \classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{Tradução: Nem rápido demais, nem devagar demais — a mão encontra e a mente acompanha. Nota: os parâmetros de um sintetizador não têm um único valor correto; equilibre o que você ouve com o que sente.}
 
-Este capítulo explica a cadeia de sinal do polysynth integrado, seus nove
-parâmetros projetáveis e os valores exatos dos seis presets de fábrica. Os
-nomes, intervalos e valores padrão dos parâmetros vêm do código de projeção de dispositivos
-do mecanismo; os valores são reproduzidos sem nenhum processamento além de arredondamento.
+Este capítulo explica a cadeia de sinal do polysynth integrado, os nove parâmetros de filtro e oscilador que moldam o instrumento padrão e os valores exatos dos seis presets de fábrica. O mecanismo agora consome 24 nomes de parâmetros no total: os nove abaixo mais quatro chaves de envelope de amplitude, quatro chaves globais de LFO, cinco chaves de envelope de filtro e os aliases \texttt{cutoff} / \texttt{res}. Os nomes, intervalos e valores padrão dos parâmetros vêm do código de projeção de dispositivos do mecanismo; os valores são reproduzidos sem nenhum processamento além de arredondamento.
 
 \section{Cadeia de sinal}
 
@@ -28,7 +25,7 @@ os ramos são misturados antes do passa-baixas e do envelope.
   \node[box, below=of osc1] (osc2) {OSC 2\\wavetable + level + detune};
   \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
   \node[box, right=of mix] (filter) {Four-pole\\ladder low-pass};
-  \node[box, right=of filter] (env) {Amplitude envelope\\fixed ADSR};
+  \node[box, right=of filter] (env) {Amplitude envelope\\ADSR};
   \node[box, right=of env] (out) {Insert chain\\and bus};
 
   \draw[arrow] (osc1) -- (mix);
@@ -45,11 +42,7 @@ Com drive 0, o estágio de distorção é desviado com exatidão de bit; com 1, 
 pré-ganho, distribuídos uniformemente em dB entre os extremos. A saída é autocompensada, de modo
 que aumentar o drive muda os harmônicos em vez da sonoridade geral.
 
-O envelope de amplitude é um ADSR\index{envelope ADSR} fixo: ataque de 5 ms, decaimento de 80 ms, sustentação de 0,7
-e liberação de 50 ms. A interface atual não expõe knobs de ADSR ajustáveis, nem
-LFO, matriz de modulação ou controles separados de estágio de envelope. Não aplique aqui nomes
-de controles de outros sintetizadores. Se forem conectados depois, encontre primeiro
-a projeção de parâmetro correspondente no código e então amplie este capítulo.
+O envelope de amplitude é, por padrão, ataque de 5 ms, decaimento de 80 ms, sustentação de 0,7 e liberação de 50 ms quando o projeto não escreve chaves de envelope; esses quatro valores são padrões, não comportamento fixo. O projeto pode sobrescrevê-los com \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} e \texttt{release\_s}, e o mecanismo soa com os valores sobrescritos. Um LFO global também está conectado (\texttt{lfo\_wave}, \texttt{lfo\_rate\_hz}, \texttt{lfo\_depth}, \texttt{lfo\_target}), e o filtro tem seu próprio envelope de cinco chaves (\texttt{filter\_env\_attack\_s}, \texttt{filter\_env\_decay\_s}, \texttt{filter\_env\_sustain}, \texttt{filter\_env\_release\_s}, \texttt{filter\_env\_depth}). O cartão de dispositivo na GUI não expõe knobs de ADSR dedicados, mas isso é uma propriedade da interface, não do mecanismo: não conclua da ausência de knobs que a capacidade não existe. Continua não havendo matriz de modulação; mantenha-a separada do LFO e dos envelopes, que estão conectados. Não aplique aqui nomes de controles de outros sintetizadores.
 
 \section{Os nove parâmetros projetáveis}
 
@@ -119,7 +112,7 @@ Sub Bass & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+Preset & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\

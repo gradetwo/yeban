@@ -60,8 +60,8 @@
 \hline
 UI 要素 & 事実 \\
 \hline
-レーンラベル & 界面固定显示中文：“音量”／“声相”／“发送 <边 ID>”；设备参数显示参数名，宏显示宏名，MIDI CC 显示“CC <号>” \\
-リード／ライトバッジ & 界面固定显示中文：读关闭显示“读关”；写模式非 \texttt{Off} 时显示“\ensuremath{\bullet} 关/触碰” \\
+レーンラベル & ラベルは UI 言語に従う（9 言語テンプレート）：既定言語の中国語では「音量」／「声相」／「发送 <边 ID>」、英語では「Volume」／「Pan」／「Send <edge ID>」と表示される。デバイスパラメーターはその名前、マクロはその名前、MIDI CC は「CC <番号>」を表示する \\
+リード／ライトバッジ & バッジは UI 言語に従う：リードオフは中国語で「读关」（英語で「Read off」）、\texttt{Off} 以外のライトモードは中国語で「\ensuremath{\bullet} 触碰」（英語で「\ensuremath{\bullet} Touch」）と表示される \\
 カーブ色 & リードオンでは明るい。リードオフでは暗いが、ポイントは残る \\
 マスターバス & マスターバストラックのレーンはアレンジメントに描かれない。マスターのミックスはコンソールストリップ上で行う \\
 空レーン & ポイントのないレーンは永続化されない。UI はプロジェクトにすでに存在するレーンだけを描く \\
@@ -186,9 +186,10 @@ Yeban はサンプルや浮動小数点秒ではなく、960 PPQ の整数クロ
 \label{tab:automation-write-modes}
 \end{table}
 
-旧プロジェクトのレーンが \texttt{Write} または \texttt{Latch} を保存している場合、書き込みモードボタンは最初のクリックで \texttt{Touch} として扱い、もう一度クリックすると \texttt{Off} になります。
+旧プロジェクトのレーンが \texttt{Write} または \texttt{Latch} を保存している場合、ボタンは保存されたモードを \texttt{Touch} として表示するが、最初のクリックで直接 \texttt{Off} になる。「Touch として扱う」中間ステップはない。
 
 レーン頭にはリードスイッチボタンがある。クリックで \texttt{readEnabled} を切り替え、暗黙形になるとレーン全体が削除される。録音アームはない。ライトモードにも入口がある。レーンごとに「書き込みモード」ボタンが一つあり、\texttt{Off} と \texttt{Touch} を切り替える（バッジは「\ensuremath{\bullet} Touch」だけを表示する）。\texttt{readEnabled}、\texttt{writeMode}、明示的な \texttt{domain} を変えるには、MCP \texttt{yeban\_edit\_notes} の \texttt{ops} で \texttt{kind: "set\allowbreak Automation\allowbreak Lane"} を使う。レーン全体を削除するには、同じ形で \texttt{remove: true} を使う。レーンを空で作成できない。モデルは「ポイントなし、リードオン、Off、オーバーライドなし」という暗黙形の永続化を拒否する。最初のポイントを \texttt{yeban\_edit\_automation} で書き、ポイントとともにレーンが現れた後、その属性を変えられる。
+バッジはリード状態を表示する。
 
 \subsection{録音が実際に書くのは一点}
 

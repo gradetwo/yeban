@@ -3,7 +3,7 @@
 
 \classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》}{日本語訳：「遅すぎず速すぎず、手に体得して心に呼応する。」注：シンセのパラメーターに唯一の正解はない。耳で聴いた響きと手の感覚との釣り合いを取ることが肝要である。}
 
-本章では、内蔵ポリシンセの信号経路、投影可能な 9 つのパラメーター、および 6 つのファクトリープリセットの正確な値を解説する。パラメーター名、有効範囲、既定値はエンジンのデバイス投影コードに由来し、丸め処理以外の加工は加えていない。
+本章では、内蔵ポリシンセの信号経路、既定の楽器を形作る 9 つのフィルター／オシレーター・パラメーター、および 6 つのファクトリープリセットの正確な値を解説する。エンジンは現在、合計 24 のパラメーター名を消費する：以下の 9 つに加え、振幅エンベロープの 4 キー、グローバル LFO の 4 キー、フィルター・エンベロープの 5 キー、および \texttt{cutoff} / \texttt{res} エイリアスである。パラメーター名、有効範囲、既定値はエンジンのデバイス投影コードに由来し、丸め処理以外の加工は加えていない。
 
 \section{信号経路}
 
@@ -20,7 +20,7 @@
   \node[box, below=of osc1] (osc2) {OSC 2\\wavetable + level + detune};
   \node[sum, right=of osc1, yshift=-8mm] (mix) {+};
   \node[box, right=of mix] (filter) {Four-pole\\ladder low-pass};
-  \node[box, right=of filter] (env) {Amplitude envelope\\fixed ADSR};
+  \node[box, right=of filter] (env) {Amplitude envelope\\ADSR};
   \node[box, right=of env] (out) {Insert chain\\and bus};
 
   \draw[arrow] (osc1) -- (mix);
@@ -33,7 +33,7 @@
 
 フィルターは 4 極ラダー・ローパスフィルターである。デバイスはカットオフを 20 Hz からサンプルレートの 0.45 倍までにクランプし、レゾナンス\index{レゾナンス (resonance)}とドライブは 0〜1 のノブ値として扱う。ドライブが 0 のときは歪み段がビット単位で完全にバイパスされ、1 のときは +36 dB のプリゲインとなり、その間は dB 基準で均等に配分される。出力は自動補正されるため、ドライブを上げても全体の音量ではなく倍音構成が変化する。
 
-振幅エンベロープは固定 ADSR（アタック 5 ms、ディケイ 80 ms、サステイン 0.7、リリース 50 ms）である。現行インターフェースには調整可能な ADSR ノブ、LFO、モジュレーションマトリクス、個別のエンベロープ段階コントロールは公開されていない。他のシンセサイザーの操作子名をここに当てはめてはならない。将来これらが配線された場合は、まずコード内のパラメーター投影を確認したうえで本章を拡張すること。
+振幅エンベロープは、プロジェクトがエンベロープ・キーを書かない場合、アタック 5 ms、ディケイ 80 ms、サステイン 0.7、リリース 50 ms が既定値である。これら 4 つの値は既定値であり、固定された挙動ではない。プロジェクトは \texttt{attack\_s}、\texttt{decay\_s}、\texttt{sustain}、\texttt{release\_s} で上書きでき、エンジンは上書きされた値で発音する。グローバル LFO も配線されており（\texttt{lfo\_wave}、\texttt{lfo\_rate\_hz}、\texttt{lfo\_depth}、\texttt{lfo\_target}）、フィルターには独自の 5 キー・エンベロープ（\texttt{filter\_env\_attack\_s}、\texttt{filter\_env\_decay\_s}、\texttt{filter\_env\_sustain}、\texttt{filter\_env\_release\_s}、\texttt{filter\_env\_depth}）がある。GUI のデバイスカードには専用の ADSR ノブがないが、それはインターフェースの性質であってエンジンの性質ではない。ノブがないことから能力が存在しないと結論してはならない。モジュレーションマトリクスは依然としてない。配線済みの LFO やエンベロープとは分けて考えること。他のシンセサイザーの操作子名をここに当てはめてはならない。
 
 \section{投影可能な 9 つのパラメーター}
 
@@ -93,7 +93,7 @@ Sub Bass & 420 & 0.35 & 0.25 \\
 \small
 \begin{tabular}{@{}lrrrrrr@{}}
 \hline
-プリセット & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune} & \texttt{osc2\_level} & \texttt{osc2\_detune} \\
+プリセット & \texttt{osc1\_wave} & \texttt{osc2\_wave} & \texttt{osc1\_level} & \texttt{osc1\_detune\_cents} & \texttt{osc2\_level} & \texttt{osc2\_detune\_cents} \\
 \hline
 Hollow Lead & 0 & 0 & 0.90 & $-4$ & 0.35 & $+5$ \\
 Warm Organ & 1 & 1 & 0.80 & $-5$ & 0.60 & $+6$ \\
