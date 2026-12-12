@@ -355,10 +355,13 @@ de ações local, ou «+ Plug-in e ARA…» em uma cadeia de dispositivos vazia.
         também lê os locais VST3 e CLAP padrão (o CLAP só é carregado neste painel);
         a contagem da verificação soma os dois tipos. Um módulo quebrado não aborta a
         verificação inteira, mas fica como linha vermelha «Falhou» com o motivo.
+Os efeitos CLAP aparecem na mesma lista, vindos da mesma verificação sobre os mesmos diretórios.
   \item \textbf{Carregar}: selecione uma linha «Disponível» e clique em «Carregar na
         faixa atual». O carregamento faz uma carga de validação; o erro original
         aparece na linha vermelha e nenhum outro plugin padrão é substituído.
   \item \textbf{Limite em tempo real}: Instrumentos/efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo; a exportação offline e a prévia executam a cadeia de plugins carregados em ordem (primeiro instrumento + todos os efeitos por faixa).
+
+  \item \textbf{Limite em tempo real}: o painel diz «Instrumentos/efeitos VST3 e efeitos CLAP (o primeiro por faixa) são executados durante a reprodução ao vivo; a exportação offline e a prévia executam a cadeia de plugins carregados em ordem (primeiro instrumento + todos os efeitos por faixa)». Carregar só significa que o plugin entrou na cadeia da faixa; soar ao vivo depende de ele ser o primeiro instrumento da faixa.
   \item \textbf{ARA}: à direita, preencha caminho do plugin, WAV de entrada, tempo
         (BPM), repetições e mute opcional, e clique em «Vincular»; selecione uma
         sessão e «Consultar» mostra status da análise, regiões, cabeça/cauda e

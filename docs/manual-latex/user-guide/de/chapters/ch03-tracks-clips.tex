@@ -373,6 +373,7 @@ Dialog „Plug-in \& ARA“ zeigt links die Plug-ins (VST3 und CLAP) und rechts 
         defektes Modul bricht den ganzen Scan nicht ab, sondern bleibt als rote
         Zeile „Fehlgeschlagen“ mit
         Grund in der Liste.
+        CLAP-Effekte erscheinen in derselben Liste, ermittelt im selben Scan-Durchlauf über dieselben Verzeichnisse.
   \item \textbf{Laden}: eine Zeile „Verfügbar“ auswählen und „Auf aktuelle Spur
         laden“ drücken. Das Laden macht ein Validierungsladen; der Originalfehler
         erscheint in der roten Fehlerzeile, und kein anderes Standard-Plugin wird
@@ -383,6 +384,8 @@ Dialog „Plug-in \& ARA“ zeigt links die Plug-ins (VST3 und CLAP) und rechts 
         führen die geladene Plug-in-Kette aus (ein Instrument + alle Effekte
         pro Spur)“. „Geladen“ bedeutet für die beiden Formate nicht dasselbe: ein geladenes CLAP klingt bereits live; ein geladenes VST3 wird nur beim Offline-Export und in der Gesamtvorschau ausgeführt.
   \item \textbf{Echtzeit-Grenze}: VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur).
+
+  \item \textbf{Echtzeit-Grenze}: das Panel sagt „VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur)“. Ein erfolgreiches Laden heißt nur, dass das Plug-in in der Kette der Spur liegt; ob es live klingt, hängt davon ab, ob es das erste Instrument der Spur ist.
   \item \textbf{ARA}: rechts Plugin-Pfad, Eingabe-WAV, Tempo (BPM), Schleifen und
         optional Stumm einfüllen, dann „Binden“; eine Sitzung auswählen und
         „Abfragen“ zeigt Analysestatus, Regionen, Kopf/Ende und Notenzahl. Mit
