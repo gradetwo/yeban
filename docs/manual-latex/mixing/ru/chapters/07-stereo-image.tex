@@ -34,13 +34,13 @@ Pan отвечает «где этот звук помещён слева или
   branch/.style={draw, dashed, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=2mm]}, thick}
 ]
-  \node[box] (src) {source: audio clip\\or SFZ region};
-  \node[box, right=of src] (tpan) {track pan\\$\mathrm{pan}=-1..+1$};
-  \node[box, right=of tpan] (strip) {channel strip\\width/mid/mono};
-  \node[box, right=of strip] (bus) {bus and master\\their own pan};
-  \node[box, right=of bus] (mon) {control room\\MONO/SIDE/DIM};
-  \node[box, below=of mon] (out) {audio output\\export bypasses monitor};
-  \node[branch, below=of strip] (sfz) {SFZ region image\\pan→width→position};
+  \node[box] (src) {источник: аудиоклип\\или регион SFZ};
+  \node[box, right=of src] (tpan) {панорама трека\\$\mathrm{pan}=-1..+1$};
+  \node[box, right=of tpan] (strip) {канальная полоса\\ширина/mid/моно};
+  \node[box, right=of strip] (bus) {шина и мастер\\своя панорама};
+  \node[box, right=of bus] (mon) {контрольная комната\\MONO/SIDE/DIM};
+  \node[box, below=of mon] (out) {аудиовыход\\экспорт обходит мониторинг};
+  \node[branch, below=of strip] (sfz) {образ региона SFZ\\pan→width→position};
   \draw[arrow] (src) -- (tpan);
   \draw[arrow] (tpan) -- (strip);
   \draw[arrow] (strip) -- (bus);

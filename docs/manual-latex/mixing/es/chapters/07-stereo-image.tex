@@ -34,13 +34,13 @@ El panorama de pista mueve toda la pista a izquierda o derecha; la anchura de la
   branch/.style={draw, dashed, rounded corners=2pt, minimum width=24mm, minimum height=7mm, align=center, font=\scriptsize},
   arrow/.style={-{Latex[length=2mm]}, thick}
 ]
-  \node[box] (src) {source: audio clip\\or SFZ region};
-  \node[box, right=of src] (tpan) {track pan\\$\mathrm{pan}=-1..+1$};
-  \node[box, right=of tpan] (strip) {channel strip\\width/mid/mono};
-  \node[box, right=of strip] (bus) {bus and master\\their own pan};
-  \node[box, right=of bus] (mon) {control room\\MONO/SIDE/DIM};
-  \node[box, below=of mon] (out) {audio output\\export bypasses monitor};
-  \node[branch, below=of strip] (sfz) {SFZ region image\\pan→width→position};
+  \node[box] (src) {fuente: clip de audio\\o región SFZ};
+  \node[box, right=of src] (tpan) {panorama de pista\\$\mathrm{pan}=-1..+1$};
+  \node[box, right=of tpan] (strip) {tira de canal\\anchura/mid/mono};
+  \node[box, right=of strip] (bus) {bus y maestro\\su propio panorama};
+  \node[box, right=of bus] (mon) {sala de control\\MONO/SIDE/DIM};
+  \node[box, below=of mon] (out) {salida de audio\\la exportación omite la monitorización};
+  \node[branch, below=of strip] (sfz) {imagen de región SFZ\\pan→width→position};
   \draw[arrow] (src) -- (tpan);
   \draw[arrow] (tpan) -- (strip);
   \draw[arrow] (strip) -- (bus);

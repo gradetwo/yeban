@@ -45,7 +45,7 @@ chapter	section	anchor
 06	Modos de escrita	automation-write-modes
 06	Vincular um parâmetro	automation-target-binding
 06	Limite do LFO	modulation-lfo-boundary
-07	Abrir o Mixer / channel strip	mixer-channel-strip
+07	Abrir o Mixer / tira de canal	mixer-channel-strip
 07	Ordem da cadeia de inserts	mixer-insert-chain
 07	Sends e buses auxiliares	mixer-sends-buses
 07	Sala de Controle	mixer-control-room
