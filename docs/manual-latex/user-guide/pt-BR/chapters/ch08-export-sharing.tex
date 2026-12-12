@@ -503,6 +503,14 @@ As letras também passam por três vias: a exportação MIDI grava as sílabas d
 
 Os marcadores de reprodução (\texttt{PlaybackMarker}: um tick mais um nome opcional) ficam no projeto e são salvos com ele. A faixa de marcadores da barra de transporte oferece adicionar, ir ao anterior/próximo, ir a um marcador da lista, renomear e excluir; cada ação é um único passo de desfazer (no modelo: \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}). São os «marcadores de seção» citados na visão geral do arranjo no capítulo 1.
 
+\section{MusicXML: troca com softwares de notação}
+
+\subsection{Importar MusicXML}
+A cadeia de fallback da importação de MusicXML está descrita na subseção de importação de MusicXML anterior deste capítulo; a ferramenta MCP é \texttt{yeban\_import\_musicxml}.
+\subsection{Exportar MusicXML}
+
+Na linha de comando, \texttt{--export-musicxml <path>}, ou a ferramenta MCP \texttt{yeban\_export\_musicxml} (sem \texttt{path} devolve o XML inline; com \texttt{path} grava de forma atômica e o recibo informa \texttt{path}/\texttt{bytes}/\texttt{sha256}). Regras: uma parte por faixa MIDI audível com notas, 960 PPQ, tempo e compasso no tick 0, com \texttt{tempo\_map} e \texttt{time\_signature\_map} tick a tick; posicionamentos mudos, faixas de áudio e o bus master são ignorados e contados; loops exportam apenas a primeira passada; um destino existente é recusado em vez de sobrescrito; a gravação é atômica. A exportação MusicXML não tem item de menu: só linha de comando ou MCP.
+
 \section{Mapeamento de tópicos de ajuda}
 
 \paragraph{Regras de troca de letra e marcadores} A letra não é uma trilha, mas um eixo temporal \texttt{lyrics} no nível do projeto (cada linha: um \texttt{start\_tick} mais texto, ticks iniciais estritamente crescentes); a única escrita é a substituição de toda a tabela via MCP \texttt{setLyrics} (exatamente um de \texttt{lines} ou \texttt{lrcText}), a GUI não tem edição de trilha de letra nem exibição de acompanhamento, e a CLI só exporta LRC com \texttt{--export-lyrics}---não há importação de LRC. A exportação LRC mescla as linhas do eixo com os \texttt{syllable} das notas: sílabas adjacentes da mesma colocação a no máximo 1 batida se unem numa linha, colocações mudas são ignoradas, cópias em loop são expandidas e, no mesmo tick, vence a linha do eixo; a letra MIDI importada (FF 05) volta a se anexar aos \texttt{syllable} das notas e não entra no eixo de nível de projeto. Quanto aos marcadores, os FF 06 do SMF exportado vêm apenas das seções (seções sem nome ignoradas, só o primeiro mantido por tick); marcadores de reprodução gerais não entram no SMF e se perdem na exportação. FF 06 importados viram intervalos de seção (por tick vence o último; não UTF-8 ou comprimento zero contam como dropped) e não restauram marcadores de reprodução.

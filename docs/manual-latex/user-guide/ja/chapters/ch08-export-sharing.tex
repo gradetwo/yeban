@@ -508,6 +508,14 @@ ALS & Ableton Live のセッションとデバイスを保持。電子音楽の�
 
 再生マーカー（\texttt{PlaybackMarker}：ティックと任意の名前）はプロジェクトに保存され、プロジェクトと一緒に保存されます。トランスポートバーのマーカー帯から、追加、前/次へのジャンプ、一覧からのマーカーへのジャンプ、名前の変更、削除ができます。どの操作も 1 回の取り消しで戻ります（モデル側は \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}）。第 1 章の編曲ビュー概観で触れた「セクションマーカー」がこれです。
 
+\section{MusicXML：記譜ソフトとのやり取り}
+
+\subsection{MusicXML の取り込み}
+MusicXML インポートのフォールバック手順は、本章の前半にある MusicXML インポートの小節を参照してください。MCP ツールは \texttt{yeban\_import\_musicxml} です。
+\subsection{MusicXML の書き出し}
+
+コマンドラインでは \texttt{--export-musicxml <path>}、または MCP ツール \texttt{yeban\_export\_musicxml}（\texttt{path} を渡さない場合は XML をインラインで返し、渡すと原子的に書き出して受領証に \texttt{path}/\texttt{bytes}/\texttt{sha256} を出します）。規則：音の鳴るノート付き MIDI トラックごとに 1 パート、960 PPQ、テンポと拍子は tick 0 に書き、\texttt{tempo\_map} と \texttt{time\_signature\_map} を tick ごとに出力；ミュートされた配置、オーディオトラック、マスターバスはスキップして数える；ループは最初の 1 回だけ書き出す；既存の出力先は上書きせず拒否；書き込みは原子的。MusicXML の書き出しにメニュー項目はなく、コマンドラインか MCP だけです。
+
 \section{ヘルプトピック対応表}
 
 \paragraph{歌詞とマーカーの交換規則} 歌詞はトラックではなく、プロジェクト最上位の \texttt{lyrics} タイムラインです（各行は \texttt{start\_tick} とテキスト、開始 tick は厳密に昇順）。書き込みは MCP \texttt{setLyrics} による全体置換のみ（\texttt{lines} と \texttt{lrcText} のちょうど一方）で、GUI に歌詞トラック編集や追唱表示はなく、CLI は \texttt{--export-lyrics} で LRC を書き出すのみで LRC 取り込みはありません。LRC 書き出しはタイムライン行と音符の \texttt{syllable} を統合します：同じ配置で間隔が1拍以内の隣接音節は1行に合成され、ミュート配置は跳ばされ、ループコピーは展開され、同 tick ではタイムライン行が優先します。取り込んだ MIDI 歌詞（FF 05）は音符の \texttt{syllable} に貼り戻され、最上位タイムラインには入りません。マーカーについては、書き出す SMF の FF 06 はセクション由来のみ（空名セクションは跳ばされ、同 tick では最初の1つだけ保持）で、汎用再生マーカーは SMF に入らず書き出しで失われます。取り込んだ FF 06 はセクション区間になり（同 tick では後勝ち、非 UTF-8 や長さゼロは dropped として計数）、再生マーカーは復元されません。

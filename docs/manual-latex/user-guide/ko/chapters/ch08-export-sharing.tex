@@ -492,6 +492,14 @@ ALS & Ableton Live 세션과 디바이스를 유지합니다. 일렉트로닉 �
 
 재생 마커(\texttt{PlaybackMarker}: 틱과 선택적 이름)는 프로젝트에 저장되어 프로젝트와 함께 보존됩니다. 트랜스포트 바의 마커 띠에서 추가, 이전/다음으로 이동, 목록에서 특정 마커로 이동, 이름 변경, 삭제를 할 수 있습니다. 각 동작은 한 번의 실행 취소로 되돌아갑니다(모델 쪽은 \texttt{AddPlaybackMarker} / \texttt{DeletePlaybackMarker} / \texttt{RenamePlaybackMarker}). 제1장 편곡 보기 개요에서 말한 「구간 마커」가 이것입니다.
 
+\section{MusicXML: 기보 소프트웨어와 주고받기}
+
+\subsection{MusicXML 가져오기}
+MusicXML 가져오기의 대체 절차는 이 장 앞부분의 MusicXML 가져오기 절을 참조하십시오. MCP 도구는 \texttt{yeban\_import\_musicxml}입니다.
+\subsection{MusicXML 내보내기}
+
+명령줄에서는 \texttt{--export-musicxml <path>}, 또는 MCP 도구 \texttt{yeban\_export\_musicxml}(\texttt{path}를 주지 않으면 XML을 인라인으로 돌려주고, 주면 원자적으로 기록하며 영수증에 \texttt{path}/\texttt{bytes}/\texttt{sha256}을 남깁니다). 규칙: 소리가 나고 노트가 있는 MIDI 트랙마다 파트 하나, 960 PPQ, 템포와 박자는 tick 0에 기록하고 \texttt{tempo\_map}과 \texttt{time\_signature\_map}을 tick마다 출력; 음소거된 배치, 오디오 트랙, 마스터 버스는 건너뛰고 집계; 루프는 첫 번째 패스만 내보냄; 대상이 이미 있으면 덮어쓰지 않고 거부; 기록은 원자적. MusicXML 내보내기에는 메뉴 항목이 없고 명령줄이나 MCP에서만 씁니다.
+
 \section{도움말 토픽 매핑}
 
 \paragraph{가사와 마커 교환 규칙} 가사는 트랙이 아니라 프로젝트 최상위 \texttt{lyrics} 타임라인입니다(각 행은 \texttt{start\_tick}과 텍스트, 시작 tick은 엄격히 오름차순). 쓰기는 MCP \texttt{setLyrics}의 전체 표 교체뿐이며(\texttt{lines}와 \texttt{lrcText} 중 정확히 하나), GUI에는 가사 트랙 편집이나 따라 부르기 표시가 없고, CLI는 \texttt{--export-lyrics}로 LRC를 내보내기만 하며 LRC 가져오기는 없습니다. LRC 내보내기는 타임라인 행과 음표 \texttt{syllable}을 합칩니다: 같은 배치에서 간격이 1박 이내인 인접 음절은 한 행으로 합쳐지고, 음소거 배치는 건너뛰며, 루프 복사는 펼쳐지고, 같은 tick에서는 타임라인 행이 우선합니다. 가져온 MIDI 가사(FF 05)는 음표 \texttt{syllable}에 다시 붙으며 최상위 타임라인에 들어가지 않습니다. 마커의 경우 내보내는 SMF의 FF 06은 섹션에서만 오며(빈 이름 섹션은 건너뛰고, 같은 tick에서는 첫 번째만 유지), 범용 재생 마커는 SMF에 들어가지 않아 내보낼 때 사라집니다. 가져온 FF 06은 섹션 구간이 되며(같은 tick에서는 나중 것이 이기고, UTF-8이 아니거나 길이가 0이면 dropped로 셈), 재생 마커를 복원하지 않습니다.
