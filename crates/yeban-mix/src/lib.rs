@@ -9,7 +9,7 @@ pub use yeban_dsp::clipper::ClipperParams;
 use yeban_dsp::comb::CombParams;
 pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
 pub use yeban_dsp::delay::DelayParams;
-use yeban_dsp::gate::{GateMode, NoiseGateParams};
+use yeban_dsp::gate::NoiseGateParams;
 pub use yeban_dsp::limiter::LimiterParams;
 pub use yeban_dsp::modulation::{ModulationKind, ModulationParams};
 pub use yeban_dsp::noise_source::NoiseParams;
@@ -22,7 +22,7 @@ use yeban_dsp::device_param::{DelayStageParams, ModulationField, delay_params_fr
 
 /// 参数名拼写表的**唯一事实源**（dsp `device_param`）再导出。
 pub use yeban_dsp::device_param::{
-    ClipperField, ConvolutionField, CrusherField, DelayField, LimiterField, NoiseField,
+    ClipperField, ConvolutionField, CrusherField, DelayField, GateField, LimiterField, NoiseField,
     ReverbField, SampleDelayField, StripField, TapeField, TransientField,
 };
 use yeban_dsp::noise::Rng;
@@ -1032,59 +1032,17 @@ pub fn modulation_of(device: &DeviceDefinition) -> Option<ModulationParams> {
     }
 }
 
+/// 单台设备 → 噪声门参数（dsp `GateField`，snake / dotted 双认拼写，审计 544 I1）。
 fn gate_of(device: &DeviceDefinition) -> Option<NoiseGateParams> {
-    let mut touched = false;
     let mut params = NoiseGateParams::default();
+    let mut seen = false;
     for param in &device.params {
-        match param.name.as_str() {
-            "gate.threshold_db" => {
-                params.threshold_db = param.value;
-                touched = true;
-            }
-            "gate.range_db" => {
-                params.range_db = param.value;
-                touched = true;
-            }
-            "gate.ratio" => {
-                params.ratio = param.value;
-                touched = true;
-            }
-            "gate.attack_s" => {
-                params.attack_s = param.value;
-                touched = true;
-            }
-            "gate.hold_s" => {
-                params.hold_s = param.value;
-                touched = true;
-            }
-            "gate.release_s" => {
-                params.release_s = param.value;
-                touched = true;
-            }
-            "gate.mode" => {
-                params.mode = match param.value.round() as i32 {
-                    1 => GateMode::Expander,
-                    2 => GateMode::Ducker,
-                    _ => GateMode::Gate,
-                };
-                touched = true;
-            }
-            "gate.hpf_hz" => {
-                params.hpf_hz = param.value;
-                touched = true;
-            }
-            "gate.lpf_hz" => {
-                params.lpf_hz = param.value;
-                touched = true;
-            }
-            "gate.hysteresis_db" => {
-                params.hysteresis_db = param.value;
-                touched = true;
-            }
-            _ => {}
+        if let Some(field) = GateField::from_name(&param.name) {
+            field.store(&mut params, param.value);
+            seen = true;
         }
     }
-    touched.then_some(params)
+    if seen { Some(params) } else { None }
 }
 
 /// 从单台设备投影梳状滤波器参数（含 `comb_freq_hz` / `comb_resonance` / `comb_mix` 任一字段即识别）。
@@ -1165,6 +1123,7 @@ mod tests {
 #[cfg(test)]
 mod gate_projection_tests {
     use super::*;
+    use yeban_dsp::gate::GateMode;
     use yeban_model::ParameterValue;
 
     fn gate_device(pairs: &[(&str, f32)]) -> DeviceDefinition {
@@ -1212,5 +1171,35 @@ mod gate_projection_tests {
         assert!((params.hpf_hz - 80.0).abs() < 1e-6);
         assert!((params.lpf_hz - 20000.0).abs() < 1e-6);
         assert_eq!(params.mode, GateMode::Gate);
+    }
+
+    /// 审计 544 I1：fx:gate 插入种子与 MCP 写入用 snake 名
+    /// （`gate_threshold_db` 等），投影必须与 dotted 名同等识别，
+    /// 否则设备装得上却不进 gate 投影、听不见。
+    #[test]
+    fn gate_of_projects_snake_seed_names() {
+        let device = gate_device(&[
+            ("gate_threshold_db", -24.0),
+            ("gate_range_db", -60.0),
+            ("gate_ratio", 8.0),
+            ("gate_attack_s", 0.002),
+            ("gate_hold_s", 0.05),
+            ("gate_release_s", 0.2),
+            ("gate_mode", 1.0),
+            ("gate_hpf_hz", 100.0),
+            ("gate_lpf_hz", 8000.0),
+            ("gate_hysteresis_db", 3.0),
+        ]);
+        let params = gate_of(&device).expect("snake-named gate device must be recognised");
+        assert!((params.threshold_db - (-24.0)).abs() < 1e-6);
+        assert!((params.range_db - (-60.0)).abs() < 1e-6);
+        assert!((params.ratio - 8.0).abs() < 1e-6);
+        assert!((params.attack_s - 0.002).abs() < 1e-6);
+        assert!((params.hold_s - 0.05).abs() < 1e-6);
+        assert!((params.release_s - 0.2).abs() < 1e-6);
+        assert_eq!(params.mode, GateMode::Expander);
+        assert!((params.hpf_hz - 100.0).abs() < 1e-6);
+        assert!((params.lpf_hz - 8000.0).abs() < 1e-6);
+        assert!((params.hysteresis_db - 3.0).abs() < 1e-6);
     }
 }
