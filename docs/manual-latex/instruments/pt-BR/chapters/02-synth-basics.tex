@@ -239,8 +239,10 @@ equivale ao chorus do Juno; é uma aproximação com os parâmetros disponíveis
 baixistas, mas a pista de dança o transformou em lead ácido. Ele nos lembra que ressonância e cutoff não
 são decoração: mudam a percepção de altura e o groove. Empurre o \texttt{resonance} de 0,2 para 0,5 e os
 harmônicos ao redor do cutoff são enfatizados, de modo que o centro de gravidade melódico se move; isso
-não é volume, e o \texttt{drive} não deve ser usado para compensar. O Yeban não tem controles de glide ou
-accent de 303; o que você pode praticar é o julgamento de ``uma linha mais um filtro''.
+não é volume, e o \texttt{drive} não deve ser usado para compensar. O Yeban não tem controles dedicados de glide ou accent estilo 303, mas o slide
+e o pitch bend no nível da nota soam de fato: o \texttt{slide} de uma nota a move
+em direção a uma altura alvo e seu \texttt{pitch\_bend\_curve} a curva ao longo do
+tempo; o que você pode praticar é o julgamento de ``uma linha mais um filtro''.
 
 A lição comum: deixe uma linha clara primeiro e depois acrescente a segunda; ouça fase e detune antes de
 falar de espessura. Parâmetros são mãos; ouvir é o ouvido. Não deixe um nome de preset ouvir por você.
@@ -273,7 +275,7 @@ Wavetable & Varre formas de onda diferentes ao longo do tempo para criar textura
 \begin{exercise}
 \begin{enumerate}
   \item Em uma faixa MIDI com o sintetizador integrado, mantenha \texttt{osc2\_level} em 0 e ouça cada uma das cinco formas de onda de \texttt{osc1\_wave} (0 a 4) nas regiões de C3 e C5, observando como o conteúdo harmônico muda com a altura.
-  \item Eleve \texttt{osc2\_level} para 0.7 e teste \texttt{osc2\_detune\_cents} em 0, +8 e +18 cents para ouvir o batimento de fase e o ganho de corpo; depois ajuste \texttt{cutoff\_hz} e \texttt{resonance} até encontrar um timbre presente sem soar áspero nem abafado.
+  \item Eleve o segundo ramo (\texttt{osc2\_level = 0.7}) e teste \texttt{osc2\_detune\_cents} em 0, +8 e +18 cents para ouvir o batimento de fase e o ganho de corpo; depois ajuste \texttt{cutoff\_hz} e \texttt{resonance} até encontrar um timbre presente sem soar áspero nem abafado.
 \end{enumerate}
 \end{exercise}
 
