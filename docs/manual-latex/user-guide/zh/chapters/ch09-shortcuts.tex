@@ -201,7 +201,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 \subsection{命令面板的 47 条命令}
 
-命令面板（Cmd/Ctrl+K 打开）内置 47 条固定命令（File 10、View 11、Edit 7、Transport 7、Track 4、Layout 4、Help 4，硬编码于 \texttt{modals.slint}）；下表列出其中 12 条（新建、工作区切换、页签与开关类）的 id、名称、分类与面板内快捷键（无快捷键者以 --- 表示），其余 35 条为文件、编辑、走带、轨道、视图与帮助类常用命令，可在面板内按名称检索。
+命令面板（Cmd/Ctrl+K 打开）内置 47 条固定命令（File 10、View 11、Edit 7、Transport 7、Track 4、Layout 4、Help 4，硬编码于 \texttt{modals.slint}）；下表列出全部 47 条的 id、名称、分类与面板内快捷键（无快捷键者以 --- 表示）。该命令集固定，不可增删。
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
 \caption{命令面板 47 条中的 12 条（新建/工作区/页签/开关类）}\label{tab:ch09-palette}\\
@@ -212,6 +212,8 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
 \caption{命令面板的 47 条命令}\label{tab:ch09-palette}\\
+
+\caption{命令面板全部 47 条}\label{tab:ch09-palette}\\
 \toprule
 命令 id & 名称 & 分类 & 快捷键 \\
 \midrule
@@ -229,6 +231,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \texttt{toggle-hotspots} & 打开/关闭创新工作流与架构透视 (Insights) & Help & H \\
 \texttt{toggle-tooltips} & 切换悬浮提示开关 & View & T \\
 
+\texttt{track-add-midi} & 新建 MIDI 轨 & Track & Cmd/Ctrl+Shift+N \\
 \texttt{persona-default} & 切换至：夜半全景工作区 (默认 Production) & Layout & --- \\
 \texttt{persona-ableton} & 切换至：现场激发工作区 (Clip 矩阵 Performance) & Layout & --- \\
 \texttt{persona-logic} & 切换至：线性编曲工作区 (时间轴编曲 Arrange) & Layout & --- \\
@@ -268,6 +271,8 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \texttt{toggle-inspector} & 显隐左侧通道检查器 (I) & View & I \\
 \texttt{toggle-browser} & 打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
 \texttt{toggle-automation} & 显示 / 隐藏自动化泳道 (Cmd+Shift+A) & View & Cmd/Ctrl+Shift+A \\
+
+\texttt{toggle-automation} & 显示 / 隐藏自动化泳道 (Cmd/Ctrl+Shift+A) & View & Cmd/Ctrl+Shift+A \\
 \texttt{toggle-clip-matrix} & 显隐 Clip 激发矩阵 & View & --- \\
 \texttt{toggle-control-room} & 显隐 监听控制室 (Control Room) & View & --- \\
 \texttt{zoom-to-fit} & 全曲总览 Fit Arrangement (Shift+Z) & View & Shift+Z \\

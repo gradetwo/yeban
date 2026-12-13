@@ -1,4 +1,5 @@
 % Yeban User Guide — Chapter 9: Shortcuts and Command Reference (Russian)
+% T-FIX-2018803: строки таблицы команд переведены с исходника zh/en; не проверено носителем языка.
 % T-DOC-001 chapter-by-chapter delivery; translated from the English source.
 % Sources: cli.rs SHORTCUTS (the single authoritative table), help.rs in-app reference,
 % docs/manual/README.md writing rule (no second hand-copied key table).
@@ -194,7 +195,7 @@
 
 \subsection{47 команд палитры команд}
 
-В палитре команд (открывается Cmd/Ctrl+K) 47 встроенных фиксированных команд (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4; жёстко заданы в \texttt{modals.slint}); таблица перечисляет 12 из них (команды создания, переключения рабочего пространства, вкладок и переключателей) с id, названием, категорией и сочетанием в палитре (---, если его нет), а остальные 35 — обычные команды файла, редактирования, транспорта, дорожки, вида и справки, которые можно найти по имени внутри палитры.
+В палитре команд (открывается Cmd/Ctrl+K) 47 встроенных фиксированных команд (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4; жёстко заданы в \texttt{modals.slint}); таблица ниже перечисляет все 47 с id, названием, категорией и сочетанием в палитре (---, если его нет). Набор фиксирован: команды нельзя добавить или удалить.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
 \caption{12 из 47 команд палитры (создание/рабочее пространство/вкладки/переключатели)}\label{tab:ch09-palette}\\
@@ -205,6 +206,8 @@
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
 \caption{47 команд палитры команд}\label{tab:ch09-palette}\\
+
+\caption{Все 47 команд палитры}\label{tab:ch09-palette}\\
 \toprule
 Id команды & Название & Категория & Сочетание \\
 \midrule
@@ -225,6 +228,53 @@ Id команды & Название & Категория & Сочетание \
 \texttt{tab-devices} & Нижняя панель: стойка устройств (Devices) & View & Shift+Tab \\
 \texttt{tab-mixer} & Нижняя панель: микшерная консоль (Mixer) & View & X \\
 \texttt{tab-pianoroll} & Нижняя панель: пиано-ролл (Piano Roll) & View & P \\
+
+\texttt{track-add-midi} & Новая MIDI-дорожка & Track & Cmd/Ctrl+Shift+N \\
+\texttt{persona-default} & Переключиться на: панорамную рабочую область Yeban (Production по умолчанию) & Layout & --- \\
+\texttt{persona-ableton} & Переключиться на: рабочую область живого запуска (матрица клипов, Performance) & Layout & --- \\
+\texttt{persona-logic} & Переключиться на: рабочую область линейной аранжировки (таймлайн, Arrange) & Layout & --- \\
+\texttt{persona-cubase} & Переключиться на: рабочую область микшера (мастер-контроль, Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Включить/выключить инновационный рабочий процесс и архитектуру (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Переключить всплывающие подсказки (Toggle Hover Tooltips) & View & T \\
+\texttt{tab-stacked} & Переключить нижнюю панель: стек устройств (Stacked) & View & F3 \\
+\texttt{tab-devices} & Переключить нижнюю панель: рэк устройств (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Переключить нижнюю панель: микшер (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Переключить нижнюю панель: пиано-ролл (Piano Roll) & View & P \\
+\texttt{file-open} & Открыть / Восстановить проект... & File & Cmd/Ctrl+O \\
+\texttt{file-save} & Сохранить проект (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
+\texttt{file-save-as} & Сохранить как (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
+\texttt{file-new-from-template} & Создать из шаблона... & File & --- \\
+\texttt{open-export-wav} & Экспорт аудио (WAV)... & File & --- \\
+\texttt{export-stems} & Экспорт стемов (Stems)... & File & --- \\
+\texttt{export-midi} & Экспорт MIDI-файла... & File & --- \\
+\texttt{import-audio} & Импорт аудиофайла... & File & --- \\
+\texttt{import-midi} & Импорт MIDI-файла... & File & --- \\
+\texttt{edit-copy} & Копировать клип (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
+\texttt{edit-cut} & Вырезать клип (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
+\texttt{edit-paste} & Вставить клип (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
+\texttt{undo-step} & Отменить (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
+\texttt{redo-step} & Вернуть (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
+\texttt{open-quantize} & Квантование нот (Quantize)... & Edit & --- \\
+\texttt{open-humanize} & Хуманизация нот... & Edit & --- \\
+\texttt{transport-play} & Воспроизведение / Пауза (Space) & Transport & Space \\
+\texttt{transport-stop} & Стоп & Transport & --- \\
+\texttt{transport-loop} & Повтор воспроизведения (C) & Transport & C \\
+\texttt{transport-metronome} & Включить/выключить метроном (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
+\texttt{transport-rewind} & Вернуться к 001.01.000 (Enter) & Transport & Enter \\
+\texttt{transport-count-in} & Переключить отсчёт (Cmd/Ctrl+Alt+D) & Transport & Cmd/Ctrl+Alt+D \\
+\texttt{toggle-scroll-in-play} & Переключить режим слежения (Scroll in Play / классический Catch) & Transport & --- \\
+\texttt{track-add-audio} & + Новая аудиодорожка & Track & --- \\
+\texttt{track-add-aux} & + Новая вспомогательная шина & Track & --- \\
+\texttt{track-delete} & Удалить выбранную дорожку & Track & --- \\
+\texttt{toggle-inspector} & Показать/скрыть левый инспектор канала (I) & View & I \\
+\texttt{toggle-browser} & Открыть браузер · Звуки/Сэмплы/Пресеты/Эффекты (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-automation} & Показать / скрыть дорожки автоматизации (Cmd/Ctrl+Shift+A) & View & Cmd/Ctrl+Shift+A \\
+\texttt{toggle-clip-matrix} & Показать/скрыть матрицу запуска клипов & View & --- \\
+\texttt{toggle-control-room} & Показать/скрыть контрольную комнату (Control Room) & View & --- \\
+\texttt{zoom-to-fit} & Общий вид Fit Arrangement (Shift+Z) & View & Shift+Z \\
+\texttt{help-manual} & Руководство пользователя & Help & --- \\
+\texttt{help-shortcuts} & Горячие клавиши & Help & --- \\
+\texttt{open-sound-library} & Управление библиотекой звуков... & Help & --- \\
 \bottomrule
 \end{longtable}
 

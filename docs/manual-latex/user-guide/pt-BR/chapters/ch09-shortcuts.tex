@@ -1,4 +1,5 @@
 % Guia do Usuário do Yeban — Capítulo 9: Atalhos e referência de comandos (português)
+% T-FIX-2018803: entradas da tabela de comandos traduzidas do original zh/en; sem revisão de falante nativo.
 % Entrega capítulo por capítulo do T-DOC-001, escrita antes da tarefa CH09.
 % Fontes: cli.rs SHORTCUTS (a única tabela oficial), referência no aplicativo em help.rs,
 % regra de redação de docs/manual/README.md (nada de segunda tabela de teclas copiada à mão).
@@ -193,7 +194,7 @@ Tecla & Ação \\
 
 \subsection{Os 47 comandos da paleta de comandos}
 
-A paleta de comandos (aberta com Cmd/Ctrl+K) tem 47 comandos fixos integrados (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4; codificados em \texttt{modals.slint}); a tabela enumera 12 deles (comandos de novo item, troca de espaço de trabalho, abas e interruptores) com id, nome, categoria e atalho na paleta (--- quando não há), e os 35 restantes são comandos comuns de arquivo, edição, transporte, faixa, exibição e ajuda, pesquisáveis pelo nome dentro da paleta.
+A paleta de comandos (aberta com Cmd/Ctrl+K) tem 47 comandos fixos integrados (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4; codificados em \texttt{modals.slint}); a tabela abaixo enumera os 47 com id, nome, categoria e atalho na paleta (--- quando não há). O conjunto é fixo: não é possível adicionar nem remover comandos.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
 \caption{12 dos 47 comandos da paleta (novo/espaço de trabalho/abas/interruptores)}\label{tab:ch09-palette}\\
@@ -204,6 +205,8 @@ Limites: o texto de dica no topo da paleta é apenas texto estático --- não h�
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
 \caption{Os 47 comandos da paleta de comandos}\label{tab:ch09-palette}\\
+
+\caption{Todos os 47 comandos da paleta}\label{tab:ch09-palette}\\
 \toprule
 Id do comando & Nome & Categoria & Atalho \\
 \midrule
@@ -224,6 +227,53 @@ Id do comando & Nome & Categoria & Atalho \\
 \texttt{tab-devices} & Barra inferior: rack de dispositivos (Devices) & View & Shift+Tab \\
 \texttt{tab-mixer} & Barra inferior: console de mixagem (Mixer) & View & X \\
 \texttt{tab-pianoroll} & Barra inferior: piano roll (Piano Roll) & View & P \\
+
+\texttt{track-add-midi} & Nova faixa MIDI & Track & Cmd/Ctrl+Shift+N \\
+\texttt{persona-default} & Mudar para: workspace Panorama do Yeban (padrão Production) & Layout & --- \\
+\texttt{persona-ableton} & Mudar para: workspace de Performance ao vivo (matriz de Clips Performance) & Layout & --- \\
+\texttt{persona-logic} & Mudar para: workspace de Arranjo linear (arranjo na linha do tempo) & Layout & --- \\
+\texttt{persona-cubase} & Mudar para: workspace do Mixer (monitoramento de masterização, Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Ativar/desativar fluxo de trabalho inovador e visão da arquitetura (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Alternar dicas flutuantes (Toggle Hover Tooltips) & View & T \\
+\texttt{tab-stacked} & Alternar dock inferior: pilha de dispositivos (Stacked) & View & F3 \\
+\texttt{tab-devices} & Alternar dock inferior: rack de dispositivos (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Alternar dock inferior: mixer (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Alternar dock inferior: Piano Roll & View & P \\
+\texttt{file-open} & Abrir / restaurar projeto... & File & Cmd/Ctrl+O \\
+\texttt{file-save} & Salvar projeto (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
+\texttt{file-save-as} & Salvar como (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
+\texttt{file-new-from-template} & Novo a partir de modelo... & File & --- \\
+\texttt{open-export-wav} & Exportar áudio (WAV)... & File & --- \\
+\texttt{export-stems} & Exportar stems... & File & --- \\
+\texttt{export-midi} & Exportar arquivo MIDI... & File & --- \\
+\texttt{import-audio} & Importar arquivo de áudio... & File & --- \\
+\texttt{import-midi} & Importar arquivo MIDI... & File & --- \\
+\texttt{edit-copy} & Copiar clip (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
+\texttt{edit-cut} & Recortar clip (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
+\texttt{edit-paste} & Colar clip (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
+\texttt{undo-step} & Desfazer (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
+\texttt{redo-step} & Refazer (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
+\texttt{open-quantize} & Quantizar notas (Quantize)... & Edit & --- \\
+\texttt{open-humanize} & Humanizar notas... & Edit & --- \\
+\texttt{transport-play} & Reproduzir / Pausar (Space) & Transport & Space \\
+\texttt{transport-stop} & Parar & Transport & --- \\
+\texttt{transport-loop} & Ativar/desativar loop (C) & Transport & C \\
+\texttt{transport-metronome} & Ativar/desativar metrônomo (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
+\texttt{transport-rewind} & Voltar a 001.01.000 (Enter) & Transport & Enter \\
+\texttt{transport-count-in} & Alternar contagem de entrada (Cmd/Ctrl+Alt+D) & Transport & Cmd/Ctrl+Alt+D \\
+\texttt{toggle-scroll-in-play} & Alternar modo de acompanhamento (Scroll in Play / Catch clássico) & Transport & --- \\
+\texttt{track-add-audio} & + Nova faixa de áudio & Track & --- \\
+\texttt{track-add-aux} & + Nova faixa de bus auxiliar & Track & --- \\
+\texttt{track-delete} & Excluir a faixa selecionada & Track & --- \\
+\texttt{toggle-inspector} & Mostrar/ocultar o inspetor de canal esquerdo (I) & View & I \\
+\texttt{toggle-browser} & Abrir o navegador · Sons/Samples/Presets/Efeitos (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-automation} & Mostrar / ocultar as lanes de automação (Cmd/Ctrl+Shift+A) & View & Cmd/Ctrl+Shift+A \\
+\texttt{toggle-clip-matrix} & Mostrar/ocultar a matriz de disparo de Clips & View & --- \\
+\texttt{toggle-control-room} & Mostrar/ocultar a sala de controle (Control Room) & View & --- \\
+\texttt{zoom-to-fit} & Visão geral Fit Arrangement (Shift+Z) & View & Shift+Z \\
+\texttt{help-manual} & Manual do usuário & Help & --- \\
+\texttt{help-shortcuts} & Atalhos de teclado & Help & --- \\
+\texttt{open-sound-library} & Gerenciador da Biblioteca de Sons... & Help & --- \\
 \bottomrule
 \end{longtable}
 

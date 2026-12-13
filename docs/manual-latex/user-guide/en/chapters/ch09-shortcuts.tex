@@ -209,7 +209,7 @@ Key & Action \\
 
 \subsection{The 47 command-palette commands}
 
-The command palette (opened with Cmd/Ctrl+K) has 47 built-in fixed commands (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4; hardcoded in \texttt{modals.slint}); the table lists 12 of them (new-item, workspace-switching, tab, and toggle commands) with id, name, category, and in-palette shortcut (--- where there is none), and the remaining 35 are common file, edit, transport, track, view, and help commands searchable by name inside the palette.
+The command palette (opened with Cmd/Ctrl+K) has 47 built-in fixed commands (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4; hardcoded in \texttt{modals.slint}); the table below lists all 47 with id, name, category, and in-palette shortcut (--- where there is none). The set is fixed: commands cannot be added or removed.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
 \caption{12 of the 47 command-palette commands (new-item/workspace/tab/toggle)}\label{tab:ch09-palette}\\
@@ -220,6 +220,8 @@ Boundary notes: the hint text at the top of the palette is static text only --- 
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
 \caption{The 47 command-palette commands}\label{tab:ch09-palette}\\
+
+\caption{All 47 command-palette commands}\label{tab:ch09-palette}\\
 \toprule
 Command id & Name & Category & Shortcut \\
 \midrule
@@ -240,6 +242,54 @@ Command id & Name & Category & Shortcut \\
 \texttt{tab-devices} & Bottom bar: device rack (Devices) & View & Shift+Tab \\
 \texttt{tab-mixer} & Bottom bar: mixer console (Mixer) & View & X \\
 \texttt{tab-pianoroll} & Bottom bar: piano roll (Piano Roll) & View & P \\
+
+\texttt{file-new} & New Blank Project & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & New MIDI Track & Track & Cmd/Ctrl+Shift+N \\
+\texttt{persona-default} & Switch to: Yeban Panorama Workspace (Default Production) & Layout & --- \\
+\texttt{persona-ableton} & Switch to: Live Launch Workspace (Clip Matrix Performance) & Layout & --- \\
+\texttt{persona-logic} & Switch to: Linear Arrangement Workspace (Timeline Arrange) & Layout & --- \\
+\texttt{persona-cubase} & Switch to: Mixer Workspace (Mastering Monitoring, Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Toggle Innovation Workflow \& Architecture Insights & Help & H \\
+\texttt{toggle-tooltips} & Toggle Hover Tooltips & View & T \\
+\texttt{tab-stacked} & Switch Lower Dock: Device Stack (Stacked) & View & F3 \\
+\texttt{tab-devices} & Switch Lower Dock: Device Rack (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Switch Lower Dock: Mixer Console (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Switch Lower Dock: Piano Roll & View & P \\
+\texttt{file-open} & Open / Restore Project... & File & Cmd/Ctrl+O \\
+\texttt{file-save} & Save Project (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
+\texttt{file-save-as} & Save As (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
+\texttt{file-new-from-template} & New From Template... & File & --- \\
+\texttt{open-export-wav} & Export Audio (WAV)... & File & --- \\
+\texttt{export-stems} & Export Stems... & File & --- \\
+\texttt{export-midi} & Export MIDI File... & File & --- \\
+\texttt{import-audio} & Import Audio File... & File & --- \\
+\texttt{import-midi} & Import MIDI File... & File & --- \\
+\texttt{edit-copy} & Copy Clip (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
+\texttt{edit-cut} & Cut Clip (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
+\texttt{edit-paste} & Paste Clip (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
+\texttt{undo-step} & Undo (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
+\texttt{redo-step} & Redo (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
+\texttt{open-quantize} & Quantize Notes (Quantize)... & Edit & --- \\
+\texttt{open-humanize} & Humanize Notes... & Edit & --- \\
+\texttt{transport-play} & Play / Pause (Space) & Transport & Space \\
+\texttt{transport-stop} & Stop & Transport & --- \\
+\texttt{transport-loop} & Toggle Loop (C) & Transport & C \\
+\texttt{transport-metronome} & Metronome toggle (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
+\texttt{transport-rewind} & Return to 001.01.000 (Enter) & Transport & Enter \\
+\texttt{transport-count-in} & Count-in toggle (Cmd/Ctrl+Alt+D) & Transport & Cmd/Ctrl+Alt+D \\
+\texttt{toggle-scroll-in-play} & Toggle follow mode (Scroll in Play / Classic Catch) & Transport & --- \\
+\texttt{track-add-audio} & + New Audio Track & Track & --- \\
+\texttt{track-add-aux} & + New Aux Bus Track & Track & --- \\
+\texttt{track-delete} & Delete Selected Track & Track & --- \\
+\texttt{toggle-inspector} & Toggle Left Channel Inspector (I) & View & I \\
+\texttt{toggle-browser} & Open Browser · Sounds/Samples/Presets/Effects (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-automation} & Show / Hide Automation Lanes (Cmd/Ctrl+Shift+A) & View & Cmd/Ctrl+Shift+A \\
+\texttt{toggle-clip-matrix} & Toggle Clip Launch Matrix & View & --- \\
+\texttt{toggle-control-room} & Toggle Control Room & View & --- \\
+\texttt{zoom-to-fit} & Fit Arrangement (Shift+Z) & View & Shift+Z \\
+\texttt{help-manual} & User Manual & Help & --- \\
+\texttt{help-shortcuts} & Keyboard Shortcuts & Help & --- \\
+\texttt{open-sound-library} & Sound Library Manager... & Help & --- \\
 \bottomrule
 \end{longtable}
 
