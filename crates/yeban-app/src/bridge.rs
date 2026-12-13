@@ -2795,6 +2795,10 @@ impl NewTrackKind {
             // 文件夹轨独立计数；否则普通 MIDI 轨数会把首个 Folder 编号
             // 顶跳号（审计 T-AUDIT-20261212-596 B1）。
             Self::Folder => track.kind == TrackKind::Midi && is_default_folder_name(&track.name),
+            // 镜像面：默认名 `Folder`/`Folder <n>` 的 Midi 轨属于文件夹，不占
+            // MIDI 序号（否则 `Folder 1` + `MIDI 1` 之后的新 MIDI 轨会跳成
+            // `MIDI 3`，审计 2017773 残留）。
+            Self::Midi => track.kind == TrackKind::Midi && !is_default_folder_name(&track.name),
             _ => track.kind == self.track_kind(),
         }
     }
@@ -11315,6 +11319,60 @@ mod tests {
             )),
             "清理批次必须移除上一条草稿的片段"
         );
+    }
+
+    /// 建一个只含主总线 + 给定名字的 MIDI 轨的工程（默认名判据的夹具）。
+    fn project_with_named_midi(names: &[&str]) -> YebanProjectV1 {
+        let mut project = demo_project();
+        let template = project
+            .tracks
+            .values()
+            .find(|track| track.kind == TrackKind::Midi)
+            .cloned()
+            .expect("演示夹具必须有 MIDI 轨");
+        project
+            .tracks
+            .retain(|_, track| track.kind == TrackKind::Master);
+        for name in names {
+            let mut track = template.clone();
+            track.id = EntityId::new();
+            track.name = (*name).to_owned();
+            project.tracks.insert(track.id, track);
+        }
+        project
+    }
+
+    /// 审计 2017773 镜像面：默认名 Folder 轨不占 MIDI 序号。
+    #[test]
+    fn folder_track_does_not_take_a_midi_number() {
+        let project = project_with_named_midi(&["Folder 1", "MIDI 1"]);
+        assert_eq!(new_track_name(&project, NewTrackKind::Midi), "MIDI 2");
+        assert_eq!(new_track_name(&project, NewTrackKind::Folder), "Folder 2");
+    }
+
+    /// Folder 侧口径不回退：只数默认名的文件夹轨，普通 MIDI 轨不占 Folder 号。
+    #[test]
+    fn folder_counting_still_ignores_plain_midi_tracks() {
+        let project = project_with_named_midi(&["Folder 1", "Lead"]);
+        assert_eq!(new_track_name(&project, NewTrackKind::Folder), "Folder 2");
+        // 普通 MIDI 轨照旧占 MIDI 号，但 Folder 1 不再顶一个号。
+        assert_eq!(new_track_name(&project, NewTrackKind::Midi), "MIDI 2");
+    }
+
+    /// 改过名的文件夹轨不再占号（默认名判据按名字，不按身份猜）。
+    #[test]
+    fn renamed_folder_track_stops_counting() {
+        let project = project_with_named_midi(&["Pad"]);
+        assert_eq!(new_track_name(&project, NewTrackKind::Folder), "Folder 1");
+        assert_eq!(new_track_name(&project, NewTrackKind::Midi), "MIDI 2");
+    }
+
+    /// 其它轨种不受影响：没有音频轨时仍是 Audio 1。
+    #[test]
+    fn audio_numbering_is_unchanged() {
+        let project = project_with_named_midi(&["Folder 1", "MIDI 1"]);
+        assert_eq!(new_track_name(&project, NewTrackKind::Audio), "Audio 1");
+        assert_eq!(new_track_name(&project, NewTrackKind::AuxReturn), "Aux 1");
     }
 }
 
