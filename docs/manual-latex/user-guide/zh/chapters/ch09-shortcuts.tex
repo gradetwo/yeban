@@ -206,12 +206,12 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \bottomrule
 \end{longtable}
 
-\subsection{命令面板的 13 条命令}
+\subsection{命令面板的 47 条命令}
 
-命令面板（Cmd/Ctrl+K 打开）内置 13 条命令，下表逐条列出 id、名称、分类与面板内快捷键（无快捷键者以 --- 表示）。
+命令面板（Cmd/Ctrl+K 打开）内置 47 条固定命令（File 10、View 11、Edit 7、Transport 7、Track 4、Layout 4、Help 4，硬编码于 \texttt{modals.slint}）；下表列出其中 12 条（新建、工作区切换、页签与开关类）的 id、名称、分类与面板内快捷键（无快捷键者以 --- 表示），其余 35 条为文件、编辑、走带、轨道、视图与帮助类常用命令，可在面板内按名称检索。
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{命令面板的 13 条命令}\label{tab:ch09-palette}\\
+\caption{命令面板 47 条中的 12 条（新建/工作区/页签/开关类）}\label{tab:ch09-palette}\\
 \toprule
 命令 id & 名称 & 分类 & 快捷键 \\
 \midrule
@@ -222,7 +222,6 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \endhead
 \texttt{file-new} & 新建空白工程 & File & Cmd/Ctrl+N \\
 \texttt{track-add-midi} & 新建 MIDI 轨 & Track & Cmd/Ctrl+Shift+N \\
-\texttt{action-add-track} & 新增轨道 (Add Audio/MIDI Track) & Track & --- \\
 \texttt{persona-default} & 切换至：夜半全景工作区（默认 Production） & Layout & --- \\
 \texttt{persona-ableton} & 切换至：现场激发工作区（Clip 矩阵 Performance） & Layout & --- \\
 \texttt{persona-logic} & 切换至：线性编曲工作区（时间轴编曲 Arrange） & Layout & --- \\
@@ -236,9 +235,9 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \bottomrule
 \end{longtable}
 
-\texttt{transport-jump-to-loop-start}（跳到循环起点）是走带菜单项，不在命令面板的 13 条之内；它无默认快捷键，从菜单调用。
+\texttt{transport-jump-to-loop-start}（跳到循环起点）是走带菜单项，不在命令面板的 47 条之内；它无默认快捷键，从菜单调用。 与「编辑」菜单的分工：面板含 Edit 类 7 条（复制、剪切、粘贴、撤销、重做、量化、人性化），这 7 条同时也在「编辑」菜单中，两集交集即这 7 条、并非为空；「编辑」菜单另有撤销树、合并片段、卷帘吸附、鼓机生成、鼓机步进网格、音高校正与 AI 编曲提案抽屉 7 项不在面板内。
 
-能力边界：键位不可自定义——策略表是编译期常量，没有重绑入口；没有宏命令录制（宏是设备/轨内参数宏，见第~\ref{ch:automation-modulation}~章）；没有脚本引擎（批次执行 \texttt{--apply-ops} / \texttt{--dry-run} 见第~\ref{ch:entry-points}~章）。 命令面板的命令集为固定集（当前 46 条，硬编码于 \texttt{modals.slint}），不可增删；没有用户宏命令或命令序列，「宏」是随预置而来的参数旋钮，见第~\ref{ch:automation-modulation}~章。
+能力边界：键位不可自定义——策略表是编译期常量，没有重绑入口；没有宏命令录制（宏是设备/轨内参数宏，见第~\ref{ch:automation-modulation}~章）；没有脚本引擎（批次执行 \texttt{--apply-ops} / \texttt{--dry-run} 见第~\ref{ch:entry-points}~章）。 命令面板的命令集为固定集（当前 47 条，硬编码于 \texttt{modals.slint}），不可增删；没有用户宏命令或命令序列，「宏」是随预置而来的参数旋钮，见第~\ref{ch:automation-modulation}~章。
 
 同格多义与界面直达键：别名 3 条——裸 \texttt{=}、\texttt{-}、\texttt{Backspace} 由合并行覆盖（\texttt{= / Cmd/Ctrl+=} 放大、\texttt{- / Cmd/Ctrl+-} 缩小、\texttt{Delete/Backspace} 删除），不是漏行；修饰泄漏 5 条——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} 也解析成 \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} 的动作，多按的 Shift 不使组合失效。这两类目前只在 \texttt{--print-shortcuts} 的注释行披露。另有界面直达键 6 条（裸键 \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表放行、界面层 \texttt{key-pressed} 分支执行，带 Ctrl/Alt/Cmd 时不触发；\texttt{H} 上下文双义（一般显隐架构热区透视，钢琴卷帘页签内打开人性化），\texttt{Q} 仅钢琴卷帘页签内打开量化。优先级：解析表先行，界面直达键只在解析表未处理时兜底执行。
 

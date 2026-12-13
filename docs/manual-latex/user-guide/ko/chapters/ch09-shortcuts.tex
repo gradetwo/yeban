@@ -188,12 +188,12 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \bottomrule
 \end{longtable}
 
-\subsection{명령 팔레트의 13개 명령}
+\subsection{명령 팔레트의 47개 명령}
 
-명령 팔레트(Cmd/Ctrl+K로 열기)에는 내장 명령이 13개 있습니다. 아래 표에 id, 이름, 범주, 팔레트 내 단축키(없는 경우 ---)를 나열합니다.
+명령 팔레트(Cmd/Ctrl+K로 열기)에는 내장 고정 명령이 47개 있습니다(File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4; \texttt{modals.slint}에 하드코딩). 아래 표에는 그중 12개(새 항목, 작업 공간 전환, 탭, 토글 명령)의 id, 이름, 범주, 팔레트 내 단축키(없는 경우 ---)를 나열하며, 나머지 35개는 파일, 편집, 전송, 트랙, 보기, 도움말 계열의 상용 명령으로 팔레트 안에서 이름으로 검색할 수 있습니다.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{명령 팔레트의 13개 명령}\label{tab:ch09-palette}\\
+\caption{명령 팔레트 47개 중 12개(새 항목/작업 공간/탭/토글)}\label{tab:ch09-palette}\\
 \toprule
 명령 id & 이름 & 범주 & 단축키 \\
 \midrule
@@ -204,7 +204,6 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \endhead
 \texttt{file-new} & 새 빈 프로젝트 & File & Cmd/Ctrl+N \\
 \texttt{track-add-midi} & 새 MIDI 트랙 & Track & Cmd/Ctrl+Shift+N \\
-\texttt{action-add-track} & 트랙 추가 (Add Audio/MIDI Track) & Track & --- \\
 \texttt{persona-default} & 전환: 예반 파노라마 작업 공간 (기본 Production) & Layout & --- \\
 \texttt{persona-ableton} & 전환: 라이브 퍼포먼스 작업 공간 (클립 매트릭스 Performance) & Layout & --- \\
 \texttt{persona-logic} & 전환: 선형 편곡 작업 공간 (타임라인 Arrange) & Layout & --- \\
@@ -218,9 +217,9 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \bottomrule
 \end{longtable}
 
-\texttt{transport-jump-to-loop-start}(루프 시작으로 이동)는 전송 메뉴 항목으로, 팔레트의 13개 명령에 포함되지 않습니다. 기본 단축키가 없으며 메뉴에서 호출합니다.
+\texttt{transport-jump-to-loop-start}(루프 시작으로 이동)는 전송 메뉴 항목으로, 팔레트의 47개 명령에 포함되지 않습니다. 기본 단축키가 없으며 메뉴에서 호출합니다. 「편집」 메뉴와의 분담: 팔레트에는 Edit 범주 명령이 7개(복사, 잘라내기, 붙여넣기, 실행 취소, 다시 실행, 퀀타이즈, 휴머나이즈) 있으며, 이 7개는 모두 「편집」 메뉴에도 있습니다. 즉 두 집합의 교집합은 이 7개 명령이며 비어 있지 않습니다. 「편집」 메뉴에는 팔레트에 없는 항목이 7개 더 있습니다(실행 취소 트리, 클립 병합, 롤 스냅, 드럼 생성, 드럼 스텝 패턴, 피치 보정, AI 편곡 제안 서랍).
 
-기능 경계: 키는 사용자 지정할 수 없습니다 --- 정책 표는 컴파일 시점 상수이며 다시 바인딩할 진입점이 없습니다. 매크로 명령 기록도 없습니다(매크로는 장치/트랙 파라미터 매크로입니다. \ref{ch:automation-modulation}장 참조). 스크립트 엔진도 없습니다(\texttt{--apply-ops} / \texttt{--dry-run} 일괄 실행은 \ref{ch:entry-points}장 참조). 명령 팔레트의 명령 집합은 고정 집합(현재 46개, \texttt{modals.slint}에 하드코딩)이며 추가하거나 삭제할 수 없습니다. 사용자 매크로 명령이나 명령 시퀀스는 없고, 「매크로」는 프리셋에 딸려 오는 파라미터 노브입니다(\ref{ch:automation-modulation}장 참조).
+기능 경계: 키는 사용자 지정할 수 없습니다 --- 정책 표는 컴파일 시점 상수이며 다시 바인딩할 진입점이 없습니다. 매크로 명령 기록도 없습니다(매크로는 장치/트랙 파라미터 매크로입니다. \ref{ch:automation-modulation}장 참조). 스크립트 엔진도 없습니다(\texttt{--apply-ops} / \texttt{--dry-run} 일괄 실행은 \ref{ch:entry-points}장 참조). 명령 팔레트의 명령 집합은 고정 집합(현재 47개, \texttt{modals.slint}에 하드코딩)이며 추가하거나 삭제할 수 없습니다. 사용자 매크로 명령이나 명령 시퀀스는 없고, 「매크로」는 프리셋에 딸려 오는 파라미터 노브입니다(\ref{ch:automation-modulation}장 참조).
 
 같은 셀의 다의성과 UI 직행 키: 별칭이 3건 있습니다---맨 \texttt{=}, \texttt{-}, \texttt{Backspace}는 병합 행이 커버합니다(\texttt{= / Cmd/Ctrl+=} 확대, \texttt{- / Cmd/Ctrl+-} 축소, \texttt{Delete/Backspace} 삭제). 행 누락이 아닙니다. 수정자 누출이 5건 있습니다---\texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left}, \texttt{Alt+Shift+Right}도 \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left}, \texttt{Alt+Right} 동작으로 해결되며, 추가 Shift가 조합을 무효로 만들지 않습니다. 두 종류 모두 현재 \texttt{--print-shortcuts}의 주석 행에서만 공개됩니다. UI 직행 키는 6건(맨 \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D}, \texttt{F4}): 파서 표는 통과시키고 UI 층의 \texttt{key-pressed} 분기가 실행하며, Ctrl/Alt/Cmd와 함께면 발화하지 않습니다. \texttt{H}는 맥락 의존적(일반적으로 아키텍처 핫스폿 오버레이 토글, 피아노롤 탭 안에서는 Humanize 열기)이고 \texttt{Q}는 피아노롤 탭 안에서만 Quantize를 엽니다. 우선순위: 파서 표가 먼저이고, UI 직행 키는 파서가 처리하지 않은 경우의 폴백으로만 실행됩니다.
 

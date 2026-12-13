@@ -200,12 +200,12 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 \bottomrule
 \end{longtable}
 
-\subsection{コマンドパレットの13コマンド}
+\subsection{コマンドパレットの47コマンド}
 
-コマンドパレット（Cmd/Ctrl+K で開く）には 13 件の組み込みコマンドがあります。下表に id、名前、カテゴリ、パレット内ショートカット（ないものは ---）を列挙します。
+コマンドパレット（Cmd/Ctrl+K で開く）には 47 件の組み込み固定コマンドがあります（File 10、View 11、Edit 7、Transport 7、Track 4、Layout 4、Help 4。\texttt{modals.slint} にハードコード）。下表にはそのうち 12 件（新規作成・ワークスペース切替・タブ・トグル系）の id、名前、カテゴリ、パレット内ショートカット（ないものは ---）を列挙し、残り 35 件はファイル・編集・トランスポート・トラック・表示・ヘルプ系の常用コマンドで、パレット内で名前検索できます。
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{コマンドパレットの13コマンド}\label{tab:ch09-palette}\\
+\caption{コマンドパレット47件中の12件（新規/ワークスペース/タブ/トグル系）}\label{tab:ch09-palette}\\
 \toprule
 コマンド id & 名前 & カテゴリ & ショートカット \\
 \midrule
@@ -216,7 +216,6 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 \endhead
 \texttt{file-new} & 新規の空プロジェクト & File & Cmd/Ctrl+N \\
 \texttt{track-add-midi} & 新規 MIDI トラック & Track & Cmd/Ctrl+Shift+N \\
-\texttt{action-add-track} & トラック追加 (Add Audio/MIDI Track) & Track & --- \\
 \texttt{persona-default} & 切替：夜半パノラマワークスペース（既定 Production） & Layout & --- \\
 \texttt{persona-ableton} & 切替：ライブ演奏ワークスペース（Clip マトリクス Performance） & Layout & --- \\
 \texttt{persona-logic} & 切替：リニアアレンジワークスペース（タイムライン Arrange） & Layout & --- \\
@@ -230,9 +229,9 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 \bottomrule
 \end{longtable}
 
-\texttt{transport-jump-to-loop-start}（ループ開始位置へ移動）はトランスポートメニューの項目で、パレットの 13 件には含まれません。既定のショートカットはなく、メニューから呼び出します。
+\texttt{transport-jump-to-loop-start}（ループ開始位置へ移動）はトランスポートメニューの項目で、パレットの 47 件には含まれません。既定のショートカットはなく、メニューから呼び出します。 「編集」メニューとの分工：パレットには Edit カテゴリのコマンドが 7 件（コピー、カット、ペースト、取り消し、やり直し、クオンタイズ、ヒューマナイズ）あり、この 7 件はすべて「編集」メニューにもあります。つまり両集合の交わりはこの 7 件で、空ではありません。「編集」メニューにはさらに、パレットにない 7 項目（取り消しツリー、クリップ結合、ロールスナップ、ドラム生成、ドラムステップパターン、ピッチ補正、AI 編曲提案ドロワー）があります。
 
-能力の境界：キーはカスタマイズできません——ポリシー表はコンパイル時定数で、再割り当ての入口がありません。マクロコマンドの記録もありません（マクロはデバイス／トラックのパラメータマクロです。第~\ref{ch:automation-modulation}~章参照）。スクリプトエンジンもありません（\texttt{--apply-ops} / \texttt{--dry-run} によるバッチ実行は第~\ref{ch:entry-points}~章参照）。 コマンドパレットのコマンド集合は固定集合（現在 46 件、\texttt{modals.slint} にハードコード）で、追加も削除もできません。ユーザーのマクロコマンドやコマンド列はなく、「マクロ」はプリセットに付いてくるパラメータのノブです（第~\ref{ch:automation-modulation}~章参照）。
+能力の境界：キーはカスタマイズできません——ポリシー表はコンパイル時定数で、再割り当ての入口がありません。マクロコマンドの記録もありません（マクロはデバイス／トラックのパラメータマクロです。第~\ref{ch:automation-modulation}~章参照）。スクリプトエンジンもありません（\texttt{--apply-ops} / \texttt{--dry-run} によるバッチ実行は第~\ref{ch:entry-points}~章参照）。 コマンドパレットのコマンド集合は固定集合（現在 47 件、\texttt{modals.slint} にハードコード）で、追加も削除もできません。ユーザーのマクロコマンドやコマンド列はなく、「マクロ」はプリセットに付いてくるパラメータのノブです（第~\ref{ch:automation-modulation}~章参照）。
 
 同一セルの多義と UI 直達キー：別名が 3 件あります——素の \texttt{=}、\texttt{-}、\texttt{Backspace} は統合行でカバーされます（\texttt{= / Cmd/Ctrl+=} 拡大、\texttt{- / Cmd/Ctrl+-} 縮小、\texttt{Delete/Backspace} 削除）。行の欠落ではありません。修飾漏れが 5 件あります——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} も \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} の動作に解決され、余分な Shift で組み合わせは無効になりません。どちらも現在は \texttt{--print-shortcuts} のコメント行でのみ開示されています。UI 直達キーは 6 件（素の \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表は素通しし、UI 層の \texttt{key-pressed} 分岐が実行します。Ctrl/Alt/Cmd 併用では発火しません。\texttt{H} は文脈依存（通常はアーキテクチャ・ホットスポット表示の切替、ピアノロールタブ内では Humanize を開く）、\texttt{Q} はピアノロールタブ内でのみ Quantize を開きます。優先順位：解析表が先で、UI 直達キーは解析表が処理しなかった場合のフォールバックとしてのみ実行されます。
 

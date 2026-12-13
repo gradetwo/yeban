@@ -140,7 +140,6 @@ O timecode usa o formato compasso.pulso.tick (por exemplo, 003.02.001); durante 
 \subsection{Teclas comuns (44)}
 
 A tabela de política tem 86 vinculações já implementadas no total; a tabela enumera 44 teclas comuns: 43 são um subconjunto da tabela de política e uma, T, é uma tecla direta da camada de interface (não é uma entrada da tabela de política; anotada na tabela). A tabela cobre ainda teclas comuns que o texto não desenvolve. Os nomes das teclas mantêm a forma canônica da tabela de políticas e a adaptação por plataforma é a mesma acima. A lista completa e o status de implementação continuam na referência no aplicativo.
-A tabela de política tem 86 linhas de vinculações já implementadas no total (mais 3 alias de teclas sem modificador: =, -, Backspace); a tabela enumera 44 delas (as demais estão nas seções de fluxo de trabalho acima); as teclas já citadas no capítulo são repetidas aqui para facilitar a consulta.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
 \caption{44 teclas comuns adicionadas a este capítulo (43 vinculações da tabela de política + 1 tecla direta T)}\label{tab:ch09-common}\\
@@ -199,12 +198,12 @@ Tecla & Ação \\
 \bottomrule
 \end{longtable}
 
-\subsection{Os 13 comandos da paleta de comandos}
+\subsection{Os 47 comandos da paleta de comandos}
 
-A paleta de comandos (aberta com Cmd/Ctrl+K) tem 13 comandos integrados; a tabela enumera o id, o nome, a categoria e o atalho na paleta (--- quando não há).
+A paleta de comandos (aberta com Cmd/Ctrl+K) tem 47 comandos fixos integrados (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4; codificados em \texttt{modals.slint}); a tabela enumera 12 deles (comandos de novo item, troca de espaço de trabalho, abas e interruptores) com id, nome, categoria e atalho na paleta (--- quando não há), e os 35 restantes são comandos comuns de arquivo, edição, transporte, faixa, exibição e ajuda, pesquisáveis pelo nome dentro da paleta.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{Os 13 comandos da paleta de comandos}\label{tab:ch09-palette}\\
+\caption{12 dos 47 comandos da paleta (novo/espaço de trabalho/abas/interruptores)}\label{tab:ch09-palette}\\
 \toprule
 Id do comando & Nome & Categoria & Atalho \\
 \midrule
@@ -215,7 +214,6 @@ Id do comando & Nome & Categoria & Atalho \\
 \endhead
 \texttt{file-new} & Novo projeto em branco & File & Cmd/Ctrl+N \\
 \texttt{track-add-midi} & Nova faixa MIDI & Track & Cmd/Ctrl+Shift+N \\
-\texttt{action-add-track} & Adicionar faixa (Add Audio/MIDI Track) & Track & --- \\
 \texttt{persona-default} & Alternar para: espaço panorâmico Yeban (Production padrão) & Layout & --- \\
 \texttt{persona-ableton} & Alternar para: espaço de performance ao vivo (matriz de clipes Performance) & Layout & --- \\
 \texttt{persona-logic} & Alternar para: espaço de arranjo linear (linha do tempo Arrange) & Layout & --- \\
@@ -229,9 +227,9 @@ Id do comando & Nome & Categoria & Atalho \\
 \bottomrule
 \end{longtable}
 
-\texttt{transport-jump-to-loop-start} (ir para o início do loop) é um item do menu de transporte e não está entre os 13 comandos da paleta; não tem atalho padrão e é invocado pelo menu.
+\texttt{transport-jump-to-loop-start} (ir para o início do loop) é um item do menu de transporte e não está entre os 47 comandos da paleta; não tem atalho padrão e é invocado pelo menu. Divisão com o menu Editar: a paleta contém 7 comandos da categoria Edit (copiar, recortar, colar, desfazer, refazer, quantizar, humanizar), e todos os 7 também aparecem no menu Editar; a interseção dos dois conjuntos são esses 7 comandos, não o conjunto vazio. O menu Editar contém ainda 7 itens que não estão na paleta (árvore de desfazer, mesclar clipes, encaixe do rolo, geração de bateria, padrão de passos de bateria, correção de altura e a gaveta de propostas de arranjo com IA).
 
-Limites de capacidade: as teclas não são personalizáveis --- a tabela de política é uma constante em tempo de compilação, sem ponto de entrada para reatribuir; não há gravação de comandos macro (macros são macros de parâmetros de dispositivo/faixa, veja o capítulo~\ref{ch:automation-modulation}); e não há motor de scripts (execução em lote com \texttt{--apply-ops} / \texttt{--dry-run}, veja o capítulo~\ref{ch:entry-points}). O conjunto de comandos da paleta é fixo (atualmente 46 comandos, codificados em \texttt{modals.slint}) e não pode ser ampliado nem reduzido; não há comandos macro do usuário nem sequências de comandos, e uma «macro» é um botão de parâmetro que chega com uma predefinição (veja o capítulo~\ref{ch:automation-modulation}).
+Limites de capacidade: as teclas não são personalizáveis --- a tabela de política é uma constante em tempo de compilação, sem ponto de entrada para reatribuir; não há gravação de comandos macro (macros são macros de parâmetros de dispositivo/faixa, veja o capítulo~\ref{ch:automation-modulation}); e não há motor de scripts (execução em lote com \texttt{--apply-ops} / \texttt{--dry-run}, veja o capítulo~\ref{ch:entry-points}). O conjunto de comandos da paleta é fixo (atualmente 47 comandos, codificados em \texttt{modals.slint}) e não pode ser ampliado nem reduzido; não há comandos macro do usuário nem sequências de comandos, e uma «macro» é um botão de parâmetro que chega com uma predefinição (veja o capítulo~\ref{ch:automation-modulation}).
 
 Ambiguidade na mesma célula e teclas diretas da interface: há 3 apelidos --- \texttt{=}, \texttt{-} e \texttt{Backspace} puros são cobertos por linhas mescladas (\texttt{= / Cmd/Ctrl+=} amplia, \texttt{- / Cmd/Ctrl+-} reduz, \texttt{Delete/Backspace} exclui), não são linhas faltantes; e 5 vazamentos de modificador --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} e \texttt{Alt+Shift+Right} também resolvem para as ações de \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} e \texttt{Alt+Right}, o Shift extra não invalida o acorde. Ambos os tipos só são divulgados nas linhas de comentário de \texttt{--print-shortcuts}. Há também 6 teclas diretas da interface (\texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} e \texttt{F4} puros): a tabela do analisador as deixa passar e o ramo \texttt{key-pressed} da camada de interface as executa, sem disparar com Ctrl/Alt/Cmd; \texttt{H} depende do contexto (mostra/oculta a visão de zonas de arquitetura em geral, abre Humanize na aba piano-roll) e \texttt{Q} abre Quantize apenas na aba piano-roll. Prioridade: a tabela do analisador vem primeiro, e as teclas diretas só executam como reserva se o analisador não tratou a tecla.
 

@@ -199,12 +199,12 @@ Taste & Aktion \\
 \bottomrule
 \end{longtable}
 
-\subsection{Die 13 Befehle der Befehlspalette}
+\subsection{Die 47 Befehle der Befehlspalette}
 
-Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 13 eingebaute Befehle; die Tabelle führt ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt).
+Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 47 eingebaute feste Befehle (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4; fest in \texttt{modals.slint} verdrahtet); die Tabelle führt 12 davon (Neu-, Arbeitsbereichs-, Tab- und Umschaltbefehle) mit ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt), die übrigen 35 sind gängige Datei-, Bearbeitungs-, Transport-, Spur-, Ansichts- und Hilfebefehle, die in der Palette nach Namen suchbar sind.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{Die 13 Befehle der Befehlspalette}\label{tab:ch09-palette}\\
+\caption{12 der 47 Befehle der Befehlspalette (Neu/Arbeitsbereich/Tab/Umschalter)}\label{tab:ch09-palette}\\
 \toprule
 Befehls-ID & Name & Kategorie & Kurzbefehl \\
 \midrule
@@ -215,7 +215,6 @@ Befehls-ID & Name & Kategorie & Kurzbefehl \\
 \endhead
 \texttt{file-new} & Neues leeres Projekt & File & Cmd/Ctrl+N \\
 \texttt{track-add-midi} & Neue MIDI-Spur & Track & Cmd/Ctrl+Shift+N \\
-\texttt{action-add-track} & Spur hinzufügen (Add Audio/MIDI Track) & Track & --- \\
 \texttt{persona-default} & Wechseln zu: Yeban-Panorama-Arbeitsbereich (Standard Production) & Layout & --- \\
 \texttt{persona-ableton} & Wechseln zu: Live-Performance-Arbeitsbereich (Clip-Matrix Performance) & Layout & --- \\
 \texttt{persona-logic} & Wechseln zu: linearer Arrange-Arbeitsbereich (Zeitachse Arrange) & Layout & --- \\
@@ -229,9 +228,9 @@ Befehls-ID & Name & Kategorie & Kurzbefehl \\
 \bottomrule
 \end{longtable}
 
-\texttt{transport-jump-to-loop-start} (zum Loop-Anfang springen) ist ein Menüpunkt des Transports und gehört nicht zu den 13 Palettenbefehlen; er hat keinen Standard-Kurzbefehl und wird über das Menü aufgerufen.
+\texttt{transport-jump-to-loop-start} (zum Loop-Anfang springen) ist ein Menüpunkt des Transports und gehört nicht zu den 47 Palettenbefehlen; er hat keinen Standard-Kurzbefehl und wird über das Menü aufgerufen. Arbeitsteilung mit dem Bearbeiten-Menü: Die Palette enthält 7 Befehle der Kategorie Edit (Kopieren, Ausschneiden, Einfügen, Rückgängig, Wiederholen, Quantisieren, Humanisieren), und alle 7 stehen auch im Bearbeiten-Menü; die Schnittmenge beider Mengen ist also diese 7 Befehle, nicht leer. Das Bearbeiten-Menü enthält zusätzlich 7 Punkte, die nicht in der Palette sind (Undo-Baum, Clips zusammenführen, Roll-Snap, Drum-Generierung, Drum-Step-Muster, Tonhöhenkorrektur und die KI-Arrangement-Vorschlagsschublade).
 
-Fähigkeitsgrenzen: Tasten sind nicht anpassbar --- die Richtlinientabelle ist eine Konstante zur Übersetzungszeit ohne Eintrag zum Neubelegen; es gibt keine Makro-Befehlsaufzeichnung (Makros sind Geräte-/Spur-Parameter-Makros, siehe Kapitel~\ref{ch:automation-modulation}); und es gibt keine Skript-Engine (Stapelausführung über \texttt{--apply-ops} / \texttt{--dry-run}, siehe Kapitel~\ref{ch:entry-points}). Die Befehlsmenge der Befehlspalette ist eine feste Menge (derzeit 46 Befehle, fest in \texttt{modals.slint} verdrahtet) und lässt sich weder erweitern noch verkleinern; es gibt keine benutzerdefinierten Makrobefehle oder Befehlsfolgen, und ein „Makro“ ist ein Parameterregler, der mit einer Voreinstellung kommt (siehe Kapitel~\ref{ch:automation-modulation}).
+Fähigkeitsgrenzen: Tasten sind nicht anpassbar --- die Richtlinientabelle ist eine Konstante zur Übersetzungszeit ohne Eintrag zum Neubelegen; es gibt keine Makro-Befehlsaufzeichnung (Makros sind Geräte-/Spur-Parameter-Makros, siehe Kapitel~\ref{ch:automation-modulation}); und es gibt keine Skript-Engine (Stapelausführung über \texttt{--apply-ops} / \texttt{--dry-run}, siehe Kapitel~\ref{ch:entry-points}). Die Befehlsmenge der Befehlspalette ist eine feste Menge (derzeit 47 Befehle, fest in \texttt{modals.slint} verdrahtet) und lässt sich weder erweitern noch verkleinern; es gibt keine benutzerdefinierten Makrobefehle oder Befehlsfolgen, und ein „Makro“ ist ein Parameterregler, der mit einer Voreinstellung kommt (siehe Kapitel~\ref{ch:automation-modulation}).
 
 Mehrdeutigkeit in derselben Zelle und UI-Direkttasten: Es gibt 3 Aliase --- bloßes \texttt{=}, \texttt{-} und \texttt{Backspace} werden von zusammengeführten Zeilen abgedeckt (\texttt{= / Cmd/Ctrl+=} vergrößert, \texttt{- / Cmd/Ctrl+-} verkleinert, \texttt{Delete/Backspace} löscht), es fehlen keine Zeilen; und 5 Modifikator-Lecks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} und \texttt{Alt+Shift+Right} lösen auch die Aktionen von \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} und \texttt{Alt+Right} aus, das zusätzliche Shift macht den Akkord also nicht ungültig. Beide Arten werden derzeit nur in den Kommentarzeilen von \texttt{--print-shortcuts} offengelegt. Dazu kommen 6 UI-Direkttasten (bloß \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} und \texttt{F4}): Die Parser-Tabelle lässt sie durch, der \texttt{key-pressed}-Zweig der UI-Schicht führt sie aus, und mit Ctrl/Alt/Cmd lösen sie nicht aus; \texttt{H} ist kontextabhängig (allgemein Architektur-Hotspot-Overlay ein/aus, im Piano-Roll-Tab Humanize öffnen) und \texttt{Q} öffnet Quantize nur im Piano-Roll-Tab. Priorität: Die Parser-Tabelle läuft zuerst, UI-Direkttasten greifen nur als Rückfall, wenn der Parser die Taste nicht behandelt hat.
 
