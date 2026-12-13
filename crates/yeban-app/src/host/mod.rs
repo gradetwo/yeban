@@ -1388,14 +1388,10 @@ pub fn apply_view_domains(
             let selected_clip_model = ui.get_selected_clip_ulids();
             let selected_clip_count = selected_clip_model.row_count();
             if selected_clip_count == 0 {
-                let cur_clip_sel = ui.get_clip_selected_flags();
-                let all_false = cur_clip_sel.row_count() == view.clips.len()
-                    && cur_clip_sel.iter().all(|flag| !flag);
-                if !all_false {
-                    ui.set_clip_selected_flags(ModelRc::new(VecModel::from(vec![
-                        false;
-                        view.clips.len()
-                    ])));
+                // T-FIX-2017774：长度变化走行级 insert/remove，不整份换模型。
+                let cleared = vec![false; view.clips.len()];
+                if !update_bool_model_in_place(&ui.get_clip_selected_flags(), &cleared) {
+                    ui.set_clip_selected_flags(ModelRc::new(VecModel::from(cleared)));
                 }
             } else if selected_clip_count > 16 {
                 let selected_set: std::collections::HashSet<SharedString> =
