@@ -17,7 +17,7 @@ lugar, para masterizarla o simplemente como un archivo reproducible. Este capít
 cubre lo que produce cada ruta de exportación y cómo verificar el resultado — la
 palabra «completo» por sí sola no significa que se exportara bien.
 
-\section{Exportación de audio (WAV / .wave / .rf64 / BW64 / FLAC / MP3 / OGG)}
+\section{Exportación de audio (WAV / .wave / BW64 / FLAC / MP3 / OGG)}
 
 \subsection{Exportar la mezcla completa}
 
@@ -108,7 +108,7 @@ Dos detalles de implementación: la cadena vendor de la cabecera de comentarios 
 \begin{itemize}
   \item \textbf{Nombre por defecto de la mezcla completa en la interfaz}: si no eliges otra ruta, el nombre sale del título del proyecto --- \texttt{/}, \texttt{\textbackslash}, \texttt{:}, \texttt{*}, \texttt{?}, \texttt{"}, \texttt{<}, \texttt{>}, \texttt{|} y los caracteres de control pasan a \texttt{-}; se recortan los espacios de los extremos y un \texttt{.} final; un resultado vacío cae en \texttt{ui-export.wav}, si no se conservan los primeros 100 caracteres y se añade \texttt{.wav}.
   \item \textbf{Nombre por defecto del máster en MCP}: \texttt{yeban\_render\_master} sin ruta de salida usa \texttt{<raíz del archivo de proyecto>.master.<format>}, en la carpeta del archivo de proyecto.
-  \item \textbf{Juego completo de sufijos}: solo se aceptan \texttt{wav}, \texttt{wave}, \texttt{rf64}, \texttt{bw64}, \texttt{flac}, \texttt{mp3} y \texttt{ogg} (sin distinguir mayúsculas); cualquier otro sufijo se rechaza en voz alta antes de renderizar y no se escribe ni un byte. Una ruta manual sin extensión recibe \texttt{.wav}.
+  \item \textbf{Juego completo de sufijos}: seis sufijos escribibles --- \texttt{wav}, \texttt{wave}, \texttt{bw64}, \texttt{flac}, \texttt{mp3} y \texttt{ogg} (sin distinguir mayúsculas); \texttt{rf64} no es escribible --- la GUI y la CLI no tienen contenedor RF64 que escribir (una cabecera RF64 solo sale del salto automático por encima de 4 GiB o del formato \texttt{rf64} de MCP), así que un nombre \texttt{.rf64} se rechaza en voz alta antes de renderizar y no se escribe ni un byte; cualquier otro sufijo también. Una ruta manual sin extensión recibe \texttt{.wav}.
   \item \textbf{Metadatos MIDI}: el meta evento de copyright lleva el autor del proyecto (no se escribe si está vacío), los marcadores de sección se escriben en su posición (texto vacío se omite) y cada pista lleva su nombre; en el formato paralelo la pista del director toma el título del proyecto, y \texttt{Yeban Conductor} si el título está vacío.
   \item \textbf{Metadatos MusicXML}: el título va a \texttt{work-title} (no se escribe si está vacío) y el compositor a \texttt{creator type="composer"} (del autor del proyecto, no se escribe si está vacío).
   \item \textbf{El ADM cambia según el punto de entrada}: la GUI fuerza el emparejamiento --- con WAV el directorio de datos ADM debe estar vacío y con BW64 debe estar relleno. La línea de comandos no tiene una entrada explícita de contenedor BW64/ADM (sin parámetro de directorio ADM; el ADM solo se escribe mediante la GUI o MCP); cambiar solo el sufijo de salida de \texttt{--export-wav} a \texttt{.bw64} no cambia el contenedor a BW64 --- un sufijo que no coincide con el contenedor elegido se rechaza ruidosamente y no se escribe ningún byte. En MCP \texttt{adm} puede omitirse y \texttt{bw64} se puede escribir sin ADM --- entonces el \texttt{admNote} del recibo dice que no se escribió ningún bloque ADM.
@@ -156,7 +156,7 @@ Campos de rango del recibo: con un rango de ciclo o de selección (todo menos la
 
 \subsection{Metadatos, BEXT y nombres de archivo por defecto}
 
-La GUI acepta siete sufijos de salida: \texttt{.wav}, \texttt{.wave}, \texttt{.rf64}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} y \texttt{.ogg}; \texttt{.wave} es un alias de WAV y \texttt{.rf64} no es un contenedor seleccionable: escribir ese sufijo se rechaza en voz alta. MCP \texttt{yeban\_render\_master} acepta seis nombres de formato (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), sin \texttt{wave}. Los campos de información del proyecto se editan en la subsección Información del proyecto del capítulo 2; las tablas siguientes muestran adónde se exportan.
+El diálogo de exportación solo ofrece cinco formatos (WAV, BW64, FLAC, MP3, OGG), y un nombre de archivo puede llevar además \texttt{.wave} como alias de WAV; \texttt{.rf64} no está entre ellos y no es un contenedor seleccionable: escribir ese sufijo se rechaza en voz alta. MCP \texttt{yeban\_render\_master} acepta seis nombres de formato (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), sin \texttt{wave}. El formato de muestra del máster está fijado en Pcm24 (\texttt{flac} es por tanto 24 bits sin pérdida). Los campos de información del proyecto se editan en la subsección Información del proyecto del capítulo 2; las tablas siguientes muestran adónde se exportan.
 
 \textbf{Adónde van los campos de metadatos del proyecto}
 

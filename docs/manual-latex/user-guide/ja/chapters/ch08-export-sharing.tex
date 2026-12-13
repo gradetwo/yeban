@@ -16,7 +16,7 @@
 あるいは単に再生可能なファイルとして残すためである。本章では各書き出しルートが何を出力し、その結果を
 どのように検証するかを解説する——「完了」という表示だけでは、正しく書き出されたとは限らないからである。
 
-\section{オーディオ書き出し（WAV / .wave / .rf64 / BW64 / FLAC / MP3 / OGG）}
+\section{オーディオ書き出し（WAV / .wave / BW64 / FLAC / MP3 / OGG）}
 
 \subsection{フルミックスを書き出す}
 
@@ -109,7 +109,7 @@ GUI とコマンドラインの書き出しではメタデータタグを書か�
 \begin{itemize}
   \item \textbf{画面でのミックス全体の既定名}：別のパスを指定しない場合、名前はプロジェクト名から作られます——\texttt{/}、\texttt{\textbackslash}、\texttt{:}、\texttt{*}、\texttt{?}、\texttt{"}、\texttt{<}、\texttt{>}、\texttt{|} と制御文字はそれぞれ \texttt{-} になり、前後の空白と末尾の \texttt{.} を除きます。空になった場合は \texttt{ui-export.wav}、そうでなければ先頭 100 文字に \texttt{.wav} を付けます。
   \item \textbf{MCP のマスター既定名}：\texttt{yeban\_render\_master} で出力パスを省略すると \texttt{<プロジェクトファイルの stem>.master.<format>} となり、プロジェクトファイルと同じフォルダに置かれます。
-  \item \textbf{対応する拡張子の全体}：\texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} の 7 つだけを受け付けます（大文字小文字は区別しません）。それ以外は書き出し前に明確に拒否され、1 バイトも書きません。手動指定のパスに拡張子がなければ \texttt{.wav} を補います。
+  \item \textbf{対応する拡張子の全体}：書き出せる拡張子は 6 つです——\texttt{wav}、\texttt{wave}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg}（大文字小文字は区別しません）。\texttt{rf64} は書き出せません。GUI と CLI には書き出せる RF64 コンテナがなく（RF64 ヘッダーは 4 GiB 超の自動切り替えか MCP の \texttt{rf64} 形式でしか作られません）、\texttt{.rf64} の名前は書き出し前に明確に拒否され、1 バイトも書きません。それ以外の拡張子も同様です。手動指定のパスに拡張子がなければ \texttt{.wav} を補います。
   \item \textbf{MIDI のメタデータ}：著作権メタイベントにプロジェクトの作者を書き（空なら書きません）、セクションマーカーをその位置に書き（テキストが空なら省きます）、各トラックにトラック名を付けます。並列形式では指揮トラック名がプロジェクト名になり、名前が空なら \texttt{Yeban Conductor} です。
   \item \textbf{MusicXML のメタデータ}：楽譜のタイトルは \texttt{work-title}（空なら書きません）、作曲者は \texttt{creator type="composer"}（プロジェクトの作者、空なら書きません）に書きます。
   \item \textbf{ADM は入口ごとに異なります}：GUI はペアを強制します。WAV では ADM データフォルダを空にし、BW64 では必ず指定します。コマンドラインには明示的な BW64/ADM コンテナ入口がありません（ADM フォルダの引数はなく、ADM は GUI か MCP でのみ書けます）。\texttt{--export-wav} の出力拡張子を \texttt{.bw64} に変えるだけではコンテナは BW64 に切り替わりません。選択したコンテナと食い違う拡張子は明確に拒否され、1 バイトも書かれません。MCP では \texttt{adm} を省略でき、\texttt{bw64} も ADM なしで書き出せます。その場合レシートの \texttt{admNote} が ADM ブロックを書いていないことを明示します。
@@ -156,7 +156,7 @@ FLAC 書き出しのサンプルレート上限は 655350 Hz（合法範囲 1--6
 
 \subsection{メタデータ・BEXT・既定ファイル名}
 
-GUI が受け付ける出力拡張子は 7 種です：\texttt{.wav}、\texttt{.wave}、\texttt{.rf64}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}。\texttt{.wave} は WAV の別名、\texttt{.rf64} は選べるコンテナではなく、その拡張子で書くことは明確に拒否される。MCP の \texttt{yeban\_render\_master} は 6 種の形式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}）を受け付け、\texttt{wave} はありません。プロジェクト情報フィールド自体の編集は第 2 章「プロジェクト情報」小節で行い、下表はその書き出し先を示します。
+書き出しダイアログの形式は 5 種だけ（WAV、BW64、FLAC、MP3、OGG）で、ファイル名には WAV の別名として \texttt{.wave} も使えます。\texttt{.rf64} はそこになく選べるコンテナではないため、その拡張子で書くことは明確に拒否されます。MCP の \texttt{yeban\_render\_master} は 6 種の形式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}）を受け付け、\texttt{wave} はありません。マスターのサンプル形式は Pcm24 に固定です（\texttt{flac} は 24 ビット可逆になります）。プロジェクト情報フィールド自体の編集は第 2 章「プロジェクト情報」小節で行い、下表はその書き出し先を示します。
 
 \textbf{プロジェクト・メタデータ項目の行き先}
 
