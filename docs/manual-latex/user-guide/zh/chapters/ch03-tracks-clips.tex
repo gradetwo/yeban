@@ -737,6 +737,8 @@ GUI 没有倒放与片段送量控件，声相也不在检查器里：这三项�
 
 轨道的 \texttt{frozen} 字段是\textbf{两态}：缺键表示未冻结；\texttt{true} 表示已冻结；显式 \texttt{false} 与缺键同义，同样按未冻结读取（序列化三种写法只有两个结果）。旧工程没有这个键时，载入后按\emph{未冻结}读取（\texttt{TrackV3::is\_frozen()}，project.rs）。
 
+轨道的 \texttt{frozen} 字段是\textbf{三态}：缺键表示未冻结；\texttt{true} 表示已冻结；显式 \texttt{false} 与缺键同义，同样按未冻结读取（缺键与显式 \texttt{false} 都读作未冻结，只有 \texttt{true} 是已冻结）。旧工程没有这个键时，载入后按\emph{未冻结}读取（\texttt{TrackV3::is\_frozen()}，project.rs）。
+
 冻结会让 Yeban 把轨道离线渲染成一份烘焙音频（bake）。之后播放读取这份烘焙：
 轨道仍然发声，但内容按已冻结处理。
 
@@ -757,6 +759,12 @@ GUI 已有冻结/解冻入口：「文件」菜单「冻结/解冻当前轨」�
 两者都会自行读取旧状态，调用不匹配时给出明确提示并拒绝。
 
 \textbf{烘焙失败：}离线烘焙产不出来时，不会注入任何烘焙，轨道回退到实时声源，而不是变成哑音。从界面或 aether 动作发起冻结时，烘焙被跳过会弹出提示，点名该轨与原因；但重开工程或状态变化触发的重烘失败只记入内部报告与标准错误输出，界面不另行提示，不能指望每次失败都可见。失败原因共八类（\texttt{FreezeBakeError}）：\texttt{TrackNotFound}（工程里没有这条轨）、\texttt{TrackNotFrozen}（目标轨未冻结）、\texttt{MasterBus}（主总线不可冻结）、\texttt{NoAudibleContent}（无可闻内容）、\texttt{RenderFailed}（离线渲染被拒绝，附逐字原因）、\texttt{UnexpectedChannels}（产物不是立体声）、\texttt{DigestMismatch}（产物自检摘要不一致）、\texttt{BakeWriteFailed}（临时 WAV 落盘失败）。
+
+MCP 的冻结/解冻只产出提案：工具返回的是一份待合并草稿，必须在 GUI 里合并后才生效，不会直接改工程；重复冻结或对未冻结轨解冻按冲突拒绝并给提示。本地化边界：这些冻结/解冻提示（未选中、已冻结、冻结成功、冻结失败、烘焙跳过）目前是中文硬编码、无翻译条目，非中文界面同样显示中文。
+
+\textbf{烘焙失败：}离线烘焙产不出来时，不会注入任何烘焙。轨道会回退到实时
+声源，而不是变成哑音；报告会点名该轨和确切原因。因此缺少烘焙是一个可见状态，
+不是静默的数据丢失。
 
 \textbf{全部可闻渲染：}烘焙在「全部可闻」状态下渲染：当前静音、独奏与独奏安全不影响烘焙内容，母带链上的插入也不参与烘焙。
 

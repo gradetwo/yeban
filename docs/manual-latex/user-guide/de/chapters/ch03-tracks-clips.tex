@@ -866,13 +866,20 @@ Die Liste reicht weiter. Clip-Pool-Einträge, die auf der eingefrorenen Spur lie
 \textbf{Strukturoperationen an Geräteslots und Erhalt beim Auftauen:} Die obige Geräteliste entspricht den Operationen \texttt{InsertDevice}, \texttt{RemoveDevice}, \texttt{MoveDevice}, \texttt{SetDeviceBypassed}, \texttt{SetDeviceName}, \texttt{SetPluginBinding}, \texttt{SetDeviceIrAsset}, \texttt{SetTrackSampler}, \texttt{SetTrackLaneChains}, \texttt{SetTrackPreset} und \texttt{SetTrackTune}, die im eingefrorenen Zustand alle von der Sperre abgelehnt werden. Auftauen löscht nur die Frozen-Markierung und den Bake-Cache: Gerätekette, Insert-Kette, Lane-Ketten, Sampler-Bindung und Preset bleiben unverändert erhalten und müssen nicht neu aufgebaut werden; nach dem Auftauen lassen sich diese Strukturen wieder bearbeiten.
 
 \textbf{Einfrieren in der Oberfläche:} Die GUI hat einen Ein-/Auftauen-Einstieg: die
-Schaltfläche „FRZ“ in der Transportleiste (\texttt{workspace-freeze-track-button}; sowie der Menüeintrag „Aktuellen Track einfrieren / auftauen“ im
+Schaltfläche „FRZ“ in der Transportleiste (\texttt{workspace-freeze-track-button}; sowie der Menüeintrag „Aktuellen Track einfrieren / auftauen“ (Menüwortlaut; im Kapitel sonst „Spur“) im
 Datei-Menü). Ein Projekt mit \texttt{frozen:true} lässt sich normal öffnen und in der
 Oberfläche auftauen. Als paralleler Weg bleiben die MCP-Werkzeuge
 \texttt{yeban\_unfreeze\_track} (auftauen) und \texttt{yeban\_freeze\_track} (einfrieren);
 beide lesen den alten Zustand selbst und lehnen einen unpassenden Aufruf mit einem klaren Hinweis ab.
 
 \textbf{Bake-Fehler:} Kann der Offline-Bake nicht erzeugt werden, wird kein Bake injiziert; die Spur fällt auf die Live-Quelle zurück und wird nicht stumm geschaltet. Wird das Einfrieren aus der Oberfläche oder per aether-Aktion ausgelöst, meldet ein Hinweis die übersprungene Spur samt Grund; schlägt dagegen ein erneuter Bake beim Wiederöffnen des Projekts oder nach einer Zustandsänderung fehl, steht das nur im internen Bericht und auf der Standardfehlerausgabe, ohne weiteren Hinweis in der Oberfläche --- nicht jeder Fehlschlag ist also sichtbar. Es gibt acht Fehlerarten (\texttt{FreezeBakeError}): \texttt{TrackNotFound} (Spur nicht im Projekt), \texttt{TrackNotFrozen} (Zielspur nicht eingefroren), \texttt{MasterBus} (Master-Bus nicht einfrierbar), \texttt{NoAudibleContent} (kein hörbarer Inhalt), \texttt{RenderFailed} (Offline-Rendering abgelehnt, mit wörtlichem Grund), \texttt{UnexpectedChannels} (Ergebnis nicht stereo), \texttt{DigestMismatch} (Selbstprüfungs-Digest des Ergebnisses stimmt nicht), \texttt{BakeWriteFailed} (temporäre WAV konnte nicht geschrieben werden).
+
+MCP-Einfrieren/Auftauen erzeugt nur einen Vorschlag: Das Werkzeug liefert einen Entwurf, der erst nach dem Zusammenführen in der GUI wirkt; das Projekt wird nie direkt geändert. Bereits eingefroren bzw. nicht eingefroren wird als Konflikt mit Hinweis abgelehnt. Lokalisierungsgrenze: Diese Einfrier-Hinweise (keine Auswahl, bereits eingefroren, eingefroren, Einfrieren fehlgeschlagen, Bake übersprungen) sind fest auf Chinesisch verdrahtet, ohne Übersetzungseinträge; auch nicht-chinesische Oberflächen zeigen Chinesisch.
+
+\textbf{Bake-Fehler:} Kann der Offline-Bake nicht erzeugt werden, wird kein Bake
+injiziert. Die Spur fällt dann auf die Live-Quelle zurück und wird nicht stumm
+geschaltet; der Bericht nennt die Spur und den genauen Grund. Ein fehlender Bake
+ist also ein sichtbarer Zustand, kein stiller Datenverlust.
 
 \textbf{Alles-hörbar-Rendering:} Das Bake wird im Zustand „alles hörbar“ gerendert: Stumm, Solo und Solo-Sicherheit beeinflussen den Bake-Inhalt nicht, und die Inserts der Master-Kette nehmen am Bake nicht teil.
 
