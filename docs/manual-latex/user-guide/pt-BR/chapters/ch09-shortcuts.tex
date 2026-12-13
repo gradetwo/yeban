@@ -97,7 +97,6 @@ O modo de acompanhamento não tem atalho: o Catch\index{modo Catch (acompanhamen
 
   \item[X] Interruptor da console do Mixer (recolhe a console enquanto ela mostra o Mixer; caso contrário, abre a console na aba do Mixer).
   \item[D] Abre a console na aba do rack de dispositivos.
-  \item[Alt+S / Shift+Tab] Alt+S pilha de dispositivos (igual a F3); Shift+Tab rack de dispositivos (igual a F9).
   \item[F4] Mostrar/ocultar o console de monitoração à direita (Control Room) e o medidor de loudness (tecla direta da camada de interface, não é uma entrada da tabela de política).
   \item[T] Alternar as dicas ao passar o mouse (tecla direta da camada de interface, não é uma entrada da tabela de política).
   \item[I] Alternar o inspetor esquerdo.
@@ -300,7 +299,7 @@ Em entrada de texto sem composição IME (\texttt{PassThrough}), as teclas perte
 Com um diálogo aberto, Tab move o foco entre seus controles, Shift+Tab move em
 sentido inverso e Esc fecha o diálogo sem salvar. No diálogo Humanize, Tab é
 interceptado pelo seu FocusScope e Shift+Tab percorre os controles em ordem
-inversa.
+inversa.O cabeçalho de faixa é o único controle alcançável com Tab: Tab não leva o foco a nenhum outro controle, só o cabeçalho de faixa está na cadeia de foco.
 
 Sobre a terceira coluna da saída («entrada de texto + composição IME»): é uma simulação que sobrepõe o foco TextInput a um estado de composição IME forçado, de modo que cada linha da tabela de política mostra ali \texttt{ConsumedByIme} por construção. Não é uma medição do foco de texto simples sem composição; para esse caso vale a lista branca do parágrafo acima.
 

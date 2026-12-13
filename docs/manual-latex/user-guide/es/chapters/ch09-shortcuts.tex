@@ -97,7 +97,6 @@ El modo de seguimiento no tiene atajo: el Catch clásico es el valor por defecto
 
   \item[X] Conmutador de la consola del mezclador (pliega la consola mientras muestra el mezclador; si no, la abre en la pestaña del mezclador).
   \item[D] Abre la consola en la pestaña del rack de dispositivos.
-  \item[Alt+S / Shift+Tab] Alt+S pila de dispositivos (igual que F3); Shift+Tab rack de dispositivos (igual que F9).
   \item[F4] Mostrar/ocultar la consola de monitorización derecha (Control Room) y el medidor de sonoridad (tecla directa de la capa de interfaz, no es una entrada de la tabla de política).
   \item[T] Alternar los consejos flotantes (tecla directa de la capa de interfaz, no es una entrada de la tabla de política).
   \item[I] Conmutar el inspector izquierdo.
@@ -304,7 +303,7 @@ En entrada de texto sin composición IME (\texttt{PassThrough}), las teclas pert
 Con un diálogo abierto, Tab mueve el foco entre sus controles, Shift+Tab lo
 mueve en sentido inverso y Esc cierra el diálogo sin guardar. En el diálogo
 Humanize, Tab es interceptado por su FocusScope y Shift+Tab recorre los
-controles en orden inverso.
+controles en orden inverso.La cabecera de pista es el único control alcanzable con Tab: Tab no lleva el foco a ningún otro control, solo la cabecera de pista está en la cadena de foco.
 
 Sobre la tercera columna de la salida («entrada de texto + composición IME»): es una simulación que superpone el foco TextInput con un estado de composición IME forzado, de modo que cada fila de la tabla de política muestra allí \texttt{ConsumedByIme} por construcción. No es una medición del foco de texto simple sin composición; para ese caso rige la lista blanca del párrafo anterior.
 
