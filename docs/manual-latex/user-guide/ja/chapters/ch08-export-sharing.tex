@@ -513,6 +513,8 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
 
 書き出しはここまでです。夜半は組版も印刷もしません。紙の譜面が必要なら、この MusicXML を外部の記譜ソフトに渡してください。
 
+\paragraph{歌詞は MusicXML に書かれない} 音符の \texttt{syllable} も \texttt{phonemes} もファイルに届きません。書き出した \texttt{<note>} に \texttt{<lyric>} 子要素は付かず、歌詞や音素を持つ音符ごとに損失トークン \texttt{note-lyrics-not-exported} を 1 件記録し（\texttt{crates/yeban-midi/src/musicxml\_export.rs:316}）、受領書に件数をまとめます。取り込み側も不完全です。MusicXML の解析は \texttt{<lyric>} を読まず、\texttt{plan.lyrics} は常にゼロ、ノートに \texttt{syllable} も付かないため、譜面の往復では歌詞が黙って失われます（取り込み件数は 0 で、破棄としても報告されません）。
+
 ギターの運指と弦の指示は読み込まれません。MusicXML の \texttt{technical} 配下の \texttt{fingering}（運指）、\texttt{string}（弦番号）、\texttt{fret}（フレット）と \texttt{staff-tuning}（チューニング）は読み込み時に破棄され、音符の属性にはなりません。破棄された要素は MCP 読み込みレシートの \texttt{ignoredElements} でのみ確認でき、GUI とコマンドラインの読み込みでは現在、破棄リストは表示されません。MusicXML 書き出しも運指・弦・チューニングを書かないため、読み込みから書き出しへの往復ではこれらの記号は保持されません。音符自体にも運指や弦を注記できず、プロジェクトはそのような情報を保存しません。TAB 専用形式（Guitar Pro など）は読み込めず、楽譜の読み込みは MusicXML と \texttt{.mxl} のみです。
 
 ギターの運指と弦の指示は読み込まれません。MusicXML の \texttt{technical} 配下の \texttt{fingering}（運指）、\texttt{string}（弦番号）、\texttt{fret}（フレット）と \texttt{staff-tuning}（チューニング）は読み込み時に破棄され、音符の属性にはなりません。破棄された要素はスキップレシートに計上され、MCP の \texttt{ignoredElements}、コマンドラインの \texttt{skippedDetail}、画面の読み込み警告のいずれでも確認できます。MusicXML 書き出しも運指・弦・チューニングを書かないため、読み込みから書き出しへの往復ではこれらの記号は保持されません。音符自体にも運指や弦を注記できず、プロジェクトはそのような情報を保存しません。TAB 専用形式（Guitar Pro など）は読み込めず、楽譜の読み込みは MusicXML と \texttt{.mxl} のみです。
@@ -530,6 +532,8 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
 Logic 書き出しでは、夜半側のどの設定でも変えられない時間コード関連の3項目が固定値で書かれます。フレームレート索引 \texttt{FrameRateIndex} は常に 1、\texttt{isTimeCodeBased} は常に \texttt{false}、\texttt{VideoFiles} は常に空リストです。つまり書き出された Logic プロジェクトには動画ファイル参照がなく、タイムコード基準でもありません。特定のフレームレートやタイムコード合わせが必要なら Logic 側で変更してください。夜半の書き出し設定では変更できません。
 
 ALS 書き出しではセクションは名前と時間だけを持つ Locator になります。セクション色は書き出されず、対応損失表の項目としてだけ現れます。セクション色が Live に残ることは期待せず、Live 側で付け直してください。
+
+\paragraph{ALS のセクションは開始だけを持つ} 各セクションは Locator 1 つになり、\texttt{<Time>} には \texttt{start\_tick} だけが書かれ、\texttt{end\_tick} は書かれません——次のセクションの開始が前のセクションの終わりであり、書き出しはセクションごとに対応損失を 1 件記録します（「未対応: セクション区間の終点 —— Locator は開始のみ、N セクションの \texttt{end\_tick} は未書き出し」、\texttt{crates/yeban-render/src/als.rs:453}）。セクションの色も書かれません。Live の色整数エンコードに対応物がこのリポジトリにないため、色付きセクションごとに損失 1 件となり、Live で開き直すときは次の開始から区間を逆算し、配色を付け直す必要があります。
 
 これらの実験的機能を使うには、リポジトリのビルド説明に従って再ビルドしてください。3 つの非既定機能名は次のとおりです。
 \begin{itemize}
@@ -652,7 +656,7 @@ Lyrics timeline（歌詞タイムライン、README では「歌詞トラック�
 
 LRC は \texttt{project.lyrics} だけではありません。明示的な歌詞行は、音符の音節 \texttt{note.syllable} から集めた行と統合され、同じ \texttt{start\_tick} では明示的な行が優先されます。 集約規則：同じ配置で間隔が 960 tick（1拍）以内の隣接音節は1行に合成され、ミュート配置は跳ばされ、ループコピーは展開されます。
 
-歌詞はほかにも 3 つの経路で出入りします。MIDI 書き出しはノートの音節を \texttt{FF 05} の歌詞メタイベントとして書きます。MusicXML 取り込みは歌詞を \texttt{plan.lyrics} に集めます。SVS 合成は \texttt{score.notes[].lyric} を読み、空文字列または \texttt{'<SP>'} は休符を意味します。 マーカーについては、書き出す SMF の \texttt{FF 06} はセクション由来のみ（空名セクションは跳ばされ、同 tick では最初の1つだけ保持）で、汎用再生マーカーは SMF に入らず書き出しで失われます。取り込んだ \texttt{FF 06} はセクション区間になり（同 tick では後勝ち、非 UTF-8 や長さゼロは dropped として計数）、再生マーカーは復元されません。取り込んだ MIDI 歌詞（\texttt{FF 05}）は音符の \texttt{syllable} に貼り戻され、最上位タイムラインには入りません。
+歌詞はほかにも 3 つの経路で出入りします。MIDI 書き出しはノートの音節を \texttt{FF 05} の歌詞メタイベントとして書きます。MusicXML 取り込みは \texttt{<lyric>} を読みません。解析時に歌詞表を作らないため \texttt{plan.lyrics} は常にゼロで、ノートに \texttt{syllable} も付きません。SVS 合成は \texttt{score.notes[].lyric} を読み、空文字列または \texttt{'<SP>'} は休符を意味します。 マーカーについては、書き出す SMF の \texttt{FF 06} はセクション由来のみ（空名セクションは跳ばされ、同 tick では最初の1つだけ保持）で、汎用再生マーカーは SMF に入らず書き出しで失われます。取り込んだ \texttt{FF 06} はセクション区間になり（同 tick では後勝ち、非 UTF-8 や長さゼロは dropped として計数）、再生マーカーは復元されません。取り込んだ MIDI 歌詞（\texttt{FF 05}）は音符の \texttt{syllable} に貼り戻され、最上位タイムラインには入りません。
 
 再生マーカー（定位点であり、セクションマーカーやパンチ点とは別物）の定義と操作は第 3 章「再生マーカー（playback marker）」小節にあり、本章では繰り返しません。
 

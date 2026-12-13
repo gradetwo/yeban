@@ -509,6 +509,8 @@ MusicXML 导出没有界面入口：命令行用 \texttt{--export-musicxml <path
 
 导出到此为止：夜半不生成排版、也不打印，需要纸面谱面请把这份 MusicXML 交给外部制谱软件。
 
+\paragraph{歌词不写进 MusicXML} 音符的 \texttt{syllable} 与 \texttt{phonemes} 都不落盘：导出的 \texttt{<note>} 没有 \texttt{<lyric>} 子元素，每遇一个带歌词或音素的音符就记一条计损标识 \texttt{note-lyrics-not-exported}（\texttt{crates/yeban-midi/src/musicxml\_export.rs:316}），回执按条数汇总。导入侧同样不全：MusicXML 解析不读 \texttt{<lyric>}，\texttt{plan.lyrics} 恒为零、音符也拿不到 \texttt{syllable}，所以谱面往返会静默丢歌词（导入计数为 0，不算丢弃）。
+
 吉他指法与弦位不在导入范围内：MusicXML 的 \texttt{technical} 下 \texttt{fingering}（指法）、\texttt{string}（弦号）、\texttt{fret}（品位）与 \texttt{staff-tuning}（定弦）导入时即被丢弃，不会变成音符属性；丢弃的元素只在 MCP 导入回执的 \texttt{ignoredElements} 中可见，界面与命令行导入当前不显示丢弃清单。MusicXML 导出同样不写指法、弦位与定弦，导入再导出往返不保留这些标记。音符本身也不能标注指法或弦位，工程不保存此类信息。TAB 专用格式（如 Guitar Pro）不支持导入，乐谱导入只有 MusicXML 与 \texttt{.mxl}。
 
 吉他指法与弦位不在导入范围内：MusicXML 的 \texttt{technical} 下 \texttt{fingering}（指法）、\texttt{string}（弦号）、\texttt{fret}（品位）与 \texttt{staff-tuning}（定弦）导入时即被丢弃，不会变成音符属性；丢弃的元素计入跳过回执，MCP 的 \texttt{ignoredElements}、命令行的 \texttt{skippedDetail} 与界面导入告警均可见。MusicXML 导出同样不写指法、弦位与定弦，导入再导出往返不保留这些标记。音符本身也不能标注指法或弦位，工程不保存此类信息。TAB 专用格式（如 Guitar Pro）不支持导入，乐谱导入只有 MusicXML 与 \texttt{.mxl}。
@@ -540,6 +542,8 @@ Live Set (.als)...」与「导出 Logic Pro 工程 (.logicx)...」两项，落�
 Logic 导出另有三项写死的时间码字段，夜半侧没有设置可以调整：帧率索引 \texttt{FrameRateIndex} 恒为 1、\texttt{isTimeCodeBased} 恒为 \texttt{false}、\texttt{VideoFiles} 恒为空列表。也就是说，导出的 Logic 工程不带视频文件引用，也不按时间码定位；需要按画面帧率或时间码对齐时，只能在 Logic 里改，夜半的导出设置改不了这三项。
 
 ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，只进映射损失表逐条登记；指望在 Live 里保留段落色会落空，颜色须在 Live 里重设。
+
+\paragraph{ALS 里段落只有起点} 每个段落落成一个 Locator：\texttt{<Time>} 只写 \texttt{start\_tick}，\texttt{end\_tick} 不导出——下一段落的起点即上一段的终点，导出逐段记一条映射损失「未映射: 段落区间终点 —— Locator 只有起点, N 个段落的 \texttt{end\_tick} 未导出」（\texttt{crates/yeban-render/src/als.rs:453}）。段落色标同样不写：Live 的颜色整数编码在仓库内没有对应物，带色段落逐条计损，所以 Live 里重开要靠下一段起点倒推区间并重设配色。
 
 需要这些实验特性时，按仓库构建说明重新编译。三个非默认特性名分别是：
 \begin{itemize}
@@ -663,7 +667,7 @@ MusicXML & 谱面交换通用，记谱软件可读；音符与速度/拍号可�
 
 LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \texttt{note.syllable} 汇聚出的行合并，同一 \texttt{start\_tick} 时显式行优先。 汇聚口径：同一摆放内相邻音节间隔不超过 960 tick（1 拍）合成一行，静音摆放跳过，循环拷贝展开。
 
-歌词还经三条通道出入：MIDI 导出把音符的音节写成 \texttt{FF 05} 歌词元事件；MusicXML 导入把歌词收进 \texttt{plan.lyrics}；SVS 合成读 \texttt{score.notes[].lyric}，空串或 \texttt{'<SP>'} 表示休止。 标记方面，导出 SMF 的 \texttt{FF 06} marker 只来自段落（空名段落跳过、同 tick 只留首个），通用播放标记不进 SMF、导出即丢失；导入 \texttt{FF 06} 落成段落区间（同 tick 后者胜、非 UTF-8 或零长计入 dropped），不恢复播放标记；导入 MIDI 歌词（\texttt{FF 05}）贴回音符 \texttt{syllable}、不进顶层时间轴。
+歌词还经三条通道出入：MIDI 导出把音符的音节写成 \texttt{FF 05} 歌词元事件；MusicXML 导入不读 \texttt{<lyric>}：解析时不建歌词表，\texttt{plan.lyrics} 恒为零、音符也拿不到 \texttt{syllable}；SVS 合成读 \texttt{score.notes[].lyric}，空串或 \texttt{'<SP>'} 表示休止。 标记方面，导出 SMF 的 \texttt{FF 06} marker 只来自段落（空名段落跳过、同 tick 只留首个），通用播放标记不进 SMF、导出即丢失；导入 \texttt{FF 06} 落成段落区间（同 tick 后者胜、非 UTF-8 或零长计入 dropped），不恢复播放标记；导入 MIDI 歌词（\texttt{FF 05}）贴回音符 \texttt{syllable}、不进顶层时间轴。
 
 播放标记（定位点，与段落标记、punch 打点是三回事）的定义与操作见第 3 章「播放标记（playback marker）」小节，本章不重复。
 

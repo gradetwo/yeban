@@ -502,6 +502,8 @@ MusicXML 내보내기에는 GUI 항목이 없습니다. 명령줄의 \texttt{--e
 
 내보내기는 여기까지입니다. 밤반은 조판도 인쇄도 하지 않습니다. 종이 악보가 필요하면 이 MusicXML을 외부 기보 소프트웨어에 넘기십시오.
 
+\paragraph{가사는 MusicXML에 쓰이지 않는다} 음표의 \texttt{syllable}도 \texttt{phonemes}도 파일에 들어가지 않습니다. 내보낸 \texttt{<note>}에는 \texttt{<lyric>} 자식이 없고, 가사나 음소가 있는 음표마다 손실 토큰 \texttt{note-lyrics-not-exported}를 1건 기록하며(\texttt{crates/yeban-midi/src/musicxml\_export.rs:316}) 영수증에 건수를 합산합니다. 가져오기 쪽도 불완전합니다. MusicXML 해석은 \texttt{<lyric>}를 읽지 않아 \texttt{plan.lyrics}는 항상 0이고 음표에 \texttt{syllable}도 붙지 않으므로, 악보 왕복에서는 가사가 조용히 사라집니다(가져오기 건수는 0이며 버림으로도 보고되지 않습니다).
+
 기타 운지와 현 지시는 가져오지 않는다. MusicXML의 \texttt{technical} 아래 \texttt{fingering}(운지), \texttt{string}(현 번호), \texttt{fret}(프렛)과 \texttt{staff-tuning}(튜닝)은 가져올 때 버려지며 음표 속성이 되지 않는다. 버려진 요소는 MCP 가져오기 영수증의 \texttt{ignoredElements}에서만 볼 수 있고, GUI와 명령줄 가져오기는 현재 버림 목록을 표시하지 않는다. MusicXML 내보내기도 운지, 현, 튜닝을 쓰지 않으므로 가져오기-내보내기 왕복에서는 이 표시가 보존되지 않는다. 음표 자체에도 운지나 현을 표기할 수 없고, 프로젝트는 그런 정보를 저장하지 않는다. TAB 전용 형식(Guitar Pro 등)은 가져올 수 없으며, 악보 가져오기는 MusicXML과 \texttt{.mxl}뿐이다.
 
 기타 운지와 현 지시는 가져오지 않는다. MusicXML의 \texttt{technical} 아래 \texttt{fingering}(운지), \texttt{string}(현 번호), \texttt{fret}(프렛)과 \texttt{staff-tuning}(튜닝)은 가져올 때 버려지며 음표 속성이 되지 않는다. 버려진 요소는 건너뜀 영수증에 집계되며 MCP \texttt{ignoredElements}, 명령줄 \texttt{skippedDetail}, 화면 가져오기 경고 모두에서 볼 수 있다. MusicXML 내보내기도 운지, 현, 튜닝을 쓰지 않으므로 가져오기-내보내기 왕복에서는 이 표시가 보존되지 않는다. 음표 자체에도 운지나 현을 표기할 수 없고, 프로젝트는 그런 정보를 저장하지 않는다. TAB 전용 형식(Guitar Pro 등)은 가져올 수 없으며, 악보 가져오기는 MusicXML과 \texttt{.mxl}뿐이다.
@@ -519,6 +521,8 @@ MusicXML 내보내기에는 GUI 항목이 없습니다. 명령줄의 \texttt{--e
 Logic 내보내기는 Yeban의 어떤 설정으로도 바꿀 수 없는 타임코드 필드 세 가지를 고정값으로 씁니다. 프레임 레이트 인덱스 \texttt{FrameRateIndex}는 항상 1이고, \texttt{isTimeCodeBased}는 항상 \texttt{false}이며, \texttt{VideoFiles}는 항상 빈 목록입니다. 따라서 내보낸 Logic 프로젝트에는 비디오 파일 참조가 없고 타임코드 기반도 아닙니다. 특정 프레임 레이트나 타임코드 정렬이 필요하면 Logic에서 바꾸십시오. Yeban의 내보내기 설정으로는 바꿀 수 없습니다.
 
 ALS로 내보낼 때 섹션은 이름과 시간만 담은 Locator가 됩니다. 섹션 색상은 내보내지지 않고 매핑 손실 표의 항목으로만 나타납니다. 섹션 색상이 Live에 남을 것으로 기대하지 말고 Live에서 다시 설정하세요.
+
+\paragraph{ALS의 섹션은 시작만 갖는다} 각 섹션은 Locator 하나가 되며 \texttt{<Time>}에는 \texttt{start\_tick}만 쓰이고 \texttt{end\_tick}은 쓰이지 않습니다——다음 섹션의 시작이 이전 섹션의 끝이며, 내보내기는 섹션마다 매핑 손실 1건을 기록합니다(“미대응: 섹션 구간의 끝 —— Locator는 시작만 가지며 N개 섹션의 \texttt{end\_tick}은 내보내지 않음”, \texttt{crates/yeban-render/src/als.rs:453}). 섹션 색도 쓰이지 않습니다. Live의 색 정수 인코딩에 이 저장소 안의 대응물이 없어 색이 있는 섹션마다 손실 1건이 되며, Live에서 다시 열 때는 다음 시작에서 구간을 역산하고 색을 다시 지정해야 합니다.
 
 이러한 실험적 기능을 사용하려면 저장소의 빌드 설명에 따라 다시 빌드하십시오. 기본값이 아닌 세 기능 이름은 다음과 같습니다.
 \begin{itemize}
@@ -638,7 +642,7 @@ Lyrics timeline(가사 타임라인, README에서는 ``가사 트랙''이라고�
 
 LRC는 \texttt{project.lyrics}만이 아닙니다. 명시적 가사 행은 음표 음절 \texttt{note.syllable}에서 모은 행과 합쳐지며, 같은 \texttt{start\_tick}에서는 명시적 행이 우선합니다. 집계 규칙: 같은 배치에서 간격이 960 tick(1박) 이내인 인접 음절은 한 행으로 합쳐지고, 음소거 배치는 건너뛰며, 루프 복사는 펼쳐집니다.
 
-가사는 세 경로로도 오갑니다. MIDI 내보내기는 노트 음절을 \texttt{FF 05} 가사 메타 이벤트로 씁니다. MusicXML 가져오기는 가사를 \texttt{plan.lyrics}에 모읍니다. SVS 합성은 \texttt{score.notes[].lyric}을 읽고, 빈 문자열이나 \texttt{'<SP>'}는 쉼을 뜻합니다. 마커의 경우 내보내는 SMF의 \texttt{FF 06}은 섹션에서만 오며(빈 이름 섹션은 건너뛰고, 같은 tick에서는 첫 번째만 유지), 범용 재생 마커는 SMF에 들어가지 않아 내보낼 때 사라집니다. 가져온 \texttt{FF 06}은 섹션 구간이 되며(같은 tick에서는 나중 것이 이기고, UTF-8이 아니거나 길이가 0이면 dropped로 셈), 재생 마커를 복원하지 않습니다. 가져온 MIDI 가사(\texttt{FF 05})는 음표 \texttt{syllable}에 다시 붙으며 최상위 타임라인에 들어가지 않습니다.
+가사는 세 경로로도 오갑니다. MIDI 내보내기는 노트 음절을 \texttt{FF 05} 가사 메타 이벤트로 씁니다. MusicXML 가져오기는 \texttt{<lyric>}를 읽지 않습니다. 해석할 때 가사 표를 만들지 않으므로 \texttt{plan.lyrics}는 항상 0이고 음표에 \texttt{syllable}도 붙지 않습니다. SVS 합성은 \texttt{score.notes[].lyric}을 읽고, 빈 문자열이나 \texttt{'<SP>'}는 쉼을 뜻합니다. 마커의 경우 내보내는 SMF의 \texttt{FF 06}은 섹션에서만 오며(빈 이름 섹션은 건너뛰고, 같은 tick에서는 첫 번째만 유지), 범용 재생 마커는 SMF에 들어가지 않아 내보낼 때 사라집니다. 가져온 \texttt{FF 06}은 섹션 구간이 되며(같은 tick에서는 나중 것이 이기고, UTF-8이 아니거나 길이가 0이면 dropped로 셈), 재생 마커를 복원하지 않습니다. 가져온 MIDI 가사(\texttt{FF 05})는 음표 \texttt{syllable}에 다시 붙으며 최상위 타임라인에 들어가지 않습니다.
 
 재생 마커(위치 표시점이며 구간 마커·펀치 점과는 별개)의 정의와 조작은 제3장 「재생 마커(playback marker)」 소절에 있으며, 이 장에서는 반복하지 않습니다.
 
