@@ -15,7 +15,7 @@ exclure, un élément à la fois. Chaque section va de la cause la plus probable
 facile à vérifier vers les niveaux du projet et du périphérique ; ne changez qu'une chose
 à la fois et écoutez après chaque changement. Une règle de conduite : Yeban consigne les
 faits essentiels dans les reçus et la barre de statut — ne concluez pas sur la seule
-impression que « ça a l'air normal ».
+impression que « ça a l'air normal ». En cas de succès la ligne d'état affiche « Appareil audio reconnecté ; le retour du son dépend de l'état de l'extrémité (édition et export ne sont pas affectés) » ; en cas d'échec « Échec de reconnexion de l'appareil audio, nouvelle tentative avec repli (édition et export ne sont pas affectés) ».
 
 \section{Pas de son}
 
@@ -379,7 +379,7 @@ preuve que les assertions de la cible ont vraiment été exécutées — confirm
 
 \section{Déconnexion d’appareil et reconnexion automatique}
 
-La surveillance de l’extrémité interroge à 1 Hz : lorsque la sortie système par défaut change, qu’un appareil est débranché ou que le flux se bloque, elle confirme sur plusieurs battements (changement de défaut / appareil absent 2 battements, inconnu 3, bloqué 2) avant d’afficher « reconnexion… » ou « changement de sortie… » dans la ligne d’état. Les reconnexions échouées reculent de 1 → 2 → 4 … secondes, plafonnées à 30 s, avec un avis indiquant que l’édition et l’export ne sont pas affectés. Le retour du son dépend de l’extrémité elle-même : sous Windows, une extrémité bloquée par COM peut se reconnecter sans fin --- ce n’est pas une corruption du projet ; édition, rendu et export continuent de fonctionner. Après un changement d’appareil, le prochain enregistrement utilise la nouvelle entrée.
+La surveillance de l’extrémité interroge à 1 Hz : lorsque la sortie système par défaut change, qu’un appareil est débranché ou que le flux se bloque, elle confirme sur plusieurs battements (changement de défaut / appareil absent 2 battements, inconnu 3, bloqué 2) avant d’afficher « Appareil audio déconnecté, reconnexion automatique… » ou « L'appareil audio par défaut du système a changé, changement de sortie… » « Connexion de sortie audio perdue, récupération automatique… » dans la ligne d’état. Les reconnexions échouées reculent de 1 → 2 → 4 … secondes, plafonnées à 30 s, avec un avis indiquant que l’édition et l’export ne sont pas affectés. Le retour du son dépend de l’extrémité elle-même : sous Windows, une extrémité bloquée par COM peut se reconnecter sans fin --- ce n’est pas une corruption du projet ; édition, rendu et export continuent de fonctionner. Après un changement d’appareil, le prochain enregistrement utilise la nouvelle entrée.
 
 \section{Messages d'erreur, bannières toast et reçus d'avertissement}
 
