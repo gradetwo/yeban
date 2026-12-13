@@ -480,7 +480,7 @@ pub fn wire_device_rack(ui: &MainWindow, port: &Rc<UndoPort>) -> InstrumentProbe
             apply_pending_sample_library_download(&ui, &state, &port);
             if state.is_in_flight() {
                 ui.set_sample_library_status(
-                    "采样库下载已在进行中⏳（⛔ 不并发、⛔ 不排队）".into(),
+                    crate::l9!(current_language(); "采样库下载已在进行中⏳（⛔ 不并发、⛔ 不排队）".to_string(); "A sample library download is already running ⏳ (⛔ no concurrency, ⛔ no queueing)".to_string(); "Un téléchargement de bibliothèque d'échantillons est déjà en cours ⏳ (⛔ pas de concurrence, ⛔ pas de file d'attente)".to_string(); "Ya hay una descarga de biblioteca de muestras en curso ⏳ (⛔ sin concurrencia, ⛔ sin cola)".to_string(); "Já há um download da biblioteca de amostras em andamento ⏳ (⛔ sem concorrência, ⛔ sem fila)".to_string(); "サンプルライブラリのダウンロードがすでに進行中です ⏳（⛔ 同時実行なし、⛔ 待ち行列なし）".to_string(); "샘플 라이브러리 다운로드가 이미 진행 중입니다 ⏳(⛔ 동시 실행 없음, ⛔ 대기열 없음)".to_string(); "Загрузка библиотеки сэмплов уже идёт ⏳ (⛔ без параллельных загрузок, ⛔ без очереди)".to_string(); "Ein Sample-Bibliothek-Download läuft bereits ⏳ (⛔ keine Parallelität, ⛔ keine Warteschlange)".to_string()).into(),
                 );
                 return;
             }
