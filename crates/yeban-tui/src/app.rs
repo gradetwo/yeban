@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use yeban_app::bridge::{self, BuiltinEffect, NewTrackKind};
 use yeban_app::engine_host::{
-    EditMark, EngineHost, PublishOutcome, SceneLaunchDisposition, SceneLaunchRequest,
+    EditMark, EngineHost, LoopPlan, PublishOutcome, SceneLaunchDisposition, SceneLaunchRequest,
 };
 use yeban_app::export_wav::{WavExportOptions, WavMeasurement, measure_master_samples};
 use yeban_app::import_audio::{AudioImportOptions, AudioImportReport};
@@ -890,7 +890,8 @@ pub struct App {
     record_path: PathBuf,
     /// 进行中的录音会话；`None` = 未录。
     record: Option<RecordSession>,
-    /// 循环开关（GUI `cycle_enabled` / `is_looping` 的 TUI 镜像：纯用户面状态，
+    /// 循环开关（GUI `cycle_enabled` / `is_looping` 的 TUI 镜像：开关本身是
+    /// 用户面状态，经 [`App::sync_loop_plan`] 与工程区间一起喂给宿主回卷，
     loop_enabled: bool,
     /// reload 时领到的电平消费端（本宿主负责抽干，纪律同 GUI）。
     collector: Option<MeterCollector>,
@@ -1835,6 +1836,10 @@ impl App {
         self.host.pump_wall_clock();
         self.retry_deferred_publish();
         self.report_audio_issues();
+        // T-FIX-2017685：每跳把循环计划同步给宿主（与 GUI live_surface 同口径；
+        // 值没变时 set_loop_plan 内部直接返回），工程区间被编辑/撤销/重开后
+        // 下一跳即生效，心跳里的 enforce_loop 据此回卷。
+        self.sync_loop_plan();
         let _ = self.host.heartbeat();
         if self.automation_project_pending {
             self.automation_project_pending = false;
@@ -2643,21 +2648,89 @@ impl App {
         format!("节拍器 {metronome} · 循环 {cycle} · 预备拍 {count_in}")
     }
 
-    /// `:loop [on|off|toggle]` 与 GUI `ToggleCycle` 的唯一落点（同一段日志/状态）。
+    /// 当前循环计划：开关 = 本地 `loop_enabled`（GUI `cycle_enabled`/`is_looping`
+    /// 的镜像，打开工程默认关，与 GUI ForceOff 同口径），区间 = 工程
+    /// `transport.cycle_start/end_tick`（与 GUI 文档→界面同步同一事实源）。
+    #[must_use]
+    pub fn loop_plan(&self) -> LoopPlan {
+        LoopPlan {
+            enabled: self.loop_enabled,
+            start_tick: self.project.transport.cycle_start_tick.unwrap_or(0),
+            end_tick: self.project.transport.cycle_end_tick.unwrap_or(0),
+        }
+    }
+
+    /// 把 [`Self::loop_plan`] 写给宿主（T-FIX-2017685：此前从不喂，`:loop`
+    /// 是只翻本地布尔的假开关，播放永不回卷）。
+    fn sync_loop_plan(&mut self) {
+        let plan = self.loop_plan();
+        self.host.set_loop_plan(plan);
+    }
+
+    /// `:loop [on|off|toggle|<start_tick> <end_tick>]` 与 GUI `ToggleCycle`
+    /// 的唯一落点。给两个 tick = 设区间：写进工程走带配置（可撤销、随工程
+    /// 保存，与 GUI `persist_cycle_range` 同源）并打开循环。
     fn set_loop(&mut self, arg: &str) {
+        let parts: Vec<&str> = arg.split_whitespace().collect();
+        if parts.len() == 2
+            && let (Ok(start), Ok(end)) = (parts[0].parse::<u64>(), parts[1].parse::<u64>())
+        {
+            self.set_loop_range(start, end);
+            return;
+        }
         let next = match arg {
             "" | "toggle" => !self.loop_enabled,
             "on" => true,
             "off" => false,
             _ => {
-                self.log_line("用法：:loop [on|off|toggle]".to_owned());
+                self.log_line("用法：:loop [on|off|toggle|<start_tick> <end_tick>]".to_owned());
                 return;
             }
         };
         self.loop_enabled = next;
+        self.sync_loop_plan();
+        let plan = self.loop_plan();
+        if next && !plan.is_active() {
+            // 与 GUI 一样开关照翻，但必须响亮：没区间就不会回卷，不冒充已循环。
+            self.log_line(
+                "循环开，但工程未设循环区间，播放不会回卷（:loop <start_tick> <end_tick> 设区间）"
+                    .to_owned(),
+            );
+        } else if next {
+            self.log_line(format!(
+                "循环开（区间 {}–{} tick，与 GUI 走带栏同一开关，播放到终点回卷）",
+                plan.start_tick, plan.end_tick
+            ));
+        } else {
+            self.log_line("循环关（与 GUI 走带栏同一开关）".to_owned());
+        }
+    }
+
+    /// 设循环区间并打开循环（GUI「按选区设循环」落区间的 TUI 等价入口）。
+    fn set_loop_range(&mut self, start: u64, end: u64) {
+        if end <= start {
+            self.log_line(format!(
+                "循环区间无效：结束 tick 必须大于开始 tick（{start} - {end}），未设置"
+            ));
+            return;
+        }
+        let old_config = self.project.transport;
+        let mut new_config = old_config;
+        new_config.cycle_start_tick = Some(start);
+        new_config.cycle_end_tick = Some(end);
+        if new_config != old_config {
+            let op = Op::SetTransportConfig {
+                old_config,
+                new_config,
+            };
+            if !self.commit_edit_result("tui: set loop range", vec![op], "循环区间") {
+                return;
+            }
+        }
+        self.loop_enabled = true;
+        self.sync_loop_plan();
         self.log_line(format!(
-            "循环{}（与 GUI 走带栏同一开关）",
-            if next { "开" } else { "关" }
+            "循环开（区间 {start}–{end} tick，与 GUI 走带栏同一开关，播放到终点回卷）"
         ));
     }
 
@@ -7705,7 +7778,7 @@ impl App {
             "信息：:help 显示本清单；:log | :messages 打开日志；:a11y | :semantics 语义清单；:info | :clock 工程信息；:device [on|off|status] 设备状态",
             "工程：:new [模板] 新建工程；:new! 强制新建；:template [模板] 打开模板/列出模板库；:template! 强制；:open <path> 打开工程；:open! 强制打开；:demo 打开演示工程；:demo! 强制；:sessions [查询] 列出最近会话；:sessions! 强制；:save-as-template <路径> 另存为模板；:save-as-template! 覆盖同名模板",
             "保存退出：:w [路径] 保存；:wq 保存并退出；:w! 强制保存；:q 退出；:q! 强制退出",
-            "播放走带：:play 播放；:stop 停止；:rewind 回到开头；:loop 循环；:record 录音开关；:seek <小节> 定位；:tempo <BPM> 设速度；:metronome 节拍器；:count-in 预备拍",
+            "播放走带：:play 播放；:stop 停止；:rewind 回到开头；:loop [on|off|<start> <end>] 循环；:record 录音开关；:seek <小节> 定位；:tempo <BPM> 设速度；:metronome 节拍器；:count-in 预备拍",
             "编辑：:clipedit | :ce 片段编辑；:quantize 量化；:humanize 人性化；:phase-align 相位对齐；:otcp OTCP；:clip 新建片段；:track [midi|audio|aux|delete] 新建/删除轨；:move <位置> 移动选中轨；:height <px>|auto 轨高；:height% <百分比> 全局高度",
             "视图音色：:view session|arrangement 切换视图；:notes 音符视图；:pool 片段池；:browse 浏览器；:browser [过滤词] 浏览器；:instrument 乐器；:sfz SFZ；:effect 效果；:scene 场景；:sound 音源；:sounds 音源库；:auto 自动化；:measure | :loudness 测量（不写盘）",
             "混音预制：:mix reset volume|pan 混音复位；:macro <号> <值> 写宏；:preset list|apply|save|bypass 预制管理；:rack [list]|add|remove|bypass 机架",
