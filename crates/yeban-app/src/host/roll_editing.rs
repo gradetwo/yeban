@@ -8659,44 +8659,73 @@ pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayo
     ui.set_console_maximized(layout.console_maximized);
     if let Some(window) = layout.window {
         let handle = ui.window();
-        let mut corrected = window;
-        let mut clamped = false;
-        let (size, position) = if window.maximized {
-            ((window.width, window.height), (window.x, window.y))
-        } else {
-            let area = crate::work_area::client_area_physical().unwrap_or(
-                crate::work_area::PhysicalArea {
-                    x: 0,
-                    y: 0,
-                    width: 0,
-                    height: 0,
-                },
+        let ui_scale = handle.scale_factor();
+        let current_scale = crate::work_area::effective_scale_factor(ui_scale);
+        if window.maximized {
+            // 最大化时的尺寸/位置由窗口管理器定：先把保存值还回去，再交给
+            // `set_maximized`（Slint 会套上最大化），不做任何夹取。
+            handle.set_size(slint::PhysicalSize::new(window.width, window.height));
+            handle.set_position(slint::PhysicalPosition::new(window.x, window.y));
+            handle.set_maximized(true);
+            return;
+        }
+        if window.scale_milli.is_none() {
+            // 旧设置文件没记缩放比 ⇒ 只能按当前缩放比折，逻辑尺寸会随 DPI
+            // 走样；响亮记一行，下一次写回就补上（T-FIX-2019200）。
+            eprintln!(
+                "[yeban-app] window layout has no scale_milli (legacy settings); restoring at the \
+                 current scale {current_scale:.3} --- logical size may shift, the next save records it"
             );
-            let ((width, height), (x, y)) = crate::work_area::fit_physical_rect(
-                (window.width, window.height),
-                (window.x, window.y),
-                area,
+        }
+        let area = crate::work_area::client_area_for(
+            (window.x, window.y),
+            (window.width, window.height),
+            ui_scale,
+        );
+        if area.is_none() {
+            // 拿不到保存位置所在显示器的可用区：**不夹**（否则副屏的负坐标
+            // 会被推回主屏），位置原样保留并响亮记日志（T-FIX-2019200）。
+            eprintln!(
+                "[yeban-app] no work area found around the saved window rect (x={} y={} {}x{}); \
+                 keeping the saved position as-is",
+                window.x, window.y, window.width, window.height
             );
-            corrected.width = width;
-            corrected.height = height;
-            corrected.x = x;
-            corrected.y = y;
-            clamped = corrected != window;
-            if area.width > 0 && area.height > 0 {
-                let (logical_width, logical_height) = crate::work_area::logical_size_for_physical(
-                    (width, height),
-                    handle.scale_factor(),
-                );
-                align_min_size(ui, logical_width, logical_height);
-            }
-            ((width, height), (x, y))
-        };
-        handle.set_size(slint::PhysicalSize::new(size.0, size.1));
-        handle.set_position(slint::PhysicalPosition::new(position.0, position.1));
-        handle.set_maximized(window.maximized);
-        if clamped {
+        }
+        let saved_scale = window
+            .scale_milli
+            .map(|milli| f32::from(u16::try_from(milli).unwrap_or(u16::MAX)) / 1000.0);
+        let placement = crate::work_area::plan_restored_placement(
+            (window.width, window.height),
+            (window.x, window.y),
+            saved_scale,
+            current_scale,
+            area,
+        );
+        align_min_size(ui, placement.size.0, placement.size.1);
+        handle.set_size(slint::LogicalSize::new(
+            placement.size.0 as f32,
+            placement.size.1 as f32,
+        ));
+        handle.set_position(slint::LogicalPosition::new(
+            placement.pos.0 as f32,
+            placement.pos.1 as f32,
+        ));
+        handle.set_maximized(false);
+        if placement.clamped {
             let mut fitted_layout = layout.clone();
-            fitted_layout.window = Some(corrected);
+            let ((width, height), (x, y)) = crate::work_area::physical_rect_from_logical(
+                placement.size,
+                placement.pos,
+                current_scale,
+            );
+            fitted_layout.window = Some(crate::settings::WindowGeometry {
+                x,
+                y,
+                width,
+                height,
+                maximized: false,
+                scale_milli: Some(window_scale_milli(current_scale)),
+            });
             crate::settings::store_layout(Some(fitted_layout));
         }
     }
@@ -8709,30 +8738,16 @@ pub fn snapshot_window_layout(ui: &MainWindow) -> crate::settings::WindowLayout 
     let size = handle.size();
     let position = handle.position();
     let maximized = handle.is_maximized();
-    let mut geometry = crate::settings::WindowGeometry {
+    let geometry = crate::settings::WindowGeometry {
         x: position.x,
         y: position.y,
         width: size.width,
         height: size.height,
         maximized,
+        // 保存**实际**几何与当时的缩放比：这里不夹取（夹取只在恢复时做），
+        // 否则在副屏上退出时就已经把位置改写回主屏了（T-FIX-2019200）。
+        scale_milli: Some(window_scale_milli(handle.scale_factor().into())),
     };
-    if !maximized && let Some(area) = crate::work_area::client_area_physical() {
-        let ((width, height), (x, y)) = crate::work_area::fit_physical_rect(
-            (geometry.width, geometry.height),
-            (geometry.x, geometry.y),
-            area,
-        );
-        let fitted = crate::settings::WindowGeometry {
-            x,
-            y,
-            width,
-            height,
-            ..geometry
-        };
-        if fitted != geometry {
-            geometry = fitted;
-        }
-    }
     crate::settings::WindowLayout {
         window: Some(geometry),
         left_panel_width: ui.get_left_panel_width(),
@@ -8747,6 +8762,19 @@ pub fn snapshot_window_layout(ui: &MainWindow) -> crate::settings::WindowLayout 
         left_panel_tab: ui.get_left_panel_tab().as_str().to_owned(),
         console_tab: ui.get_console_tab(),
         console_maximized: ui.get_console_maximized(),
+    }
+}
+
+/// 窗口缩放比折成设置文件里的整数形态（×1000，同
+/// [`crate::settings::WindowGeometry::scale_milli`]）。
+fn window_scale_milli(scale: f64) -> u32 {
+    let scale = crate::work_area::effective_scale_factor(scale as f32);
+    let milli = (scale * 1000.0).round();
+    let range = crate::settings::WINDOW_SCALE_MILLI_RANGE;
+    if milli.is_finite() {
+        milli.clamp(*range.start() as f64, *range.end() as f64) as u32
+    } else {
+        1000
     }
 }
 

@@ -505,6 +505,9 @@ windows-sys = { workspace = true, features = [
     # 用于把「完整路径」原样交回 `save_path` 解析（旧 rfd 公共对话框会在
     # 文件名框里把 `C:/...` 当非法文件名，先弹「文件名无效」）。
     "Win32_UI_Controls_Dialogs",
+    # T-FIX-2019200：MonitorFromRect / GetMonitorInfoW / MONITORINFO，
+    # 取「保存位置所在显示器」的工作区（多显示器恢复布局）。
+    "Win32_Graphics_Gdi",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -633,7 +633,15 @@ pub struct WindowGeometry {
     pub height: u32,
     /// 退出时是否最大化。
     pub maximized: bool,
+    /// 保存时的窗口缩放比 ×1000（物理 → 逻辑的除数，T-FIX-2019200）。
+    ///
+    /// 恢复时用**它**把保存的物理尺寸折回逻辑尺寸 ⇒ DPI 变化后窗口的逻辑
+    /// 大小不变；缺失（旧设置文件）时回退当前缩放比并响亮度记日志。
+    pub scale_milli: Option<u32>,
 }
+
+/// 窗口缩放比的合法档（×1000）：0.5 × … × 4 ×（Windows 可到 5 倍）。
+pub const WINDOW_SCALE_MILLI_RANGE: std::ops::RangeInclusive<u32> = 500..=5000;
 
 /// 五条面板尺寸的钳位界（逻辑像素）：与 `ui/app.slint` 拖拽处理器里的
 pub const LEFT_PANEL_WIDTH_RANGE: (f32, f32) = (200.0, 380.0);
@@ -1211,6 +1219,13 @@ fn clamped_size(
     json_f32(object, key).map_or(default, |value| value.clamp(range.0, range.1))
 }
 
+/// 读保存的窗口缩放比（×1000）；缺失或越界 ⇒ `None`（恢复时回退当前缩放比）。
+fn parse_window_scale_milli(object: &serde_json::Map<String, serde_json::Value>) -> Option<u32> {
+    let value = object.get("scale_milli")?.as_u64()?;
+    let value = u32::try_from(value).ok()?;
+    WINDOW_SCALE_MILLI_RANGE.contains(&value).then_some(value)
+}
+
 /// 解析窗口几何：四个数（x / y / width / height）任一缺失、类型错或
 fn parse_window_geometry(value: &serde_json::Value) -> Option<WindowGeometry> {
     let object = value.as_object()?;
@@ -1230,6 +1245,7 @@ fn parse_window_geometry(value: &serde_json::Value) -> Option<WindowGeometry> {
         width: u32::try_from(width).ok()?,
         height: u32::try_from(height).ok()?,
         maximized: json_bool(object, "maximized").unwrap_or(false),
+        scale_milli: parse_window_scale_milli(object),
     })
 }
 
@@ -1310,6 +1326,7 @@ fn layout_to_json(layout: &WindowLayout) -> serde_json::Value {
                 "width": window.width,
                 "height": window.height,
                 "maximized": window.maximized,
+                "scale_milli": window.scale_milli,
             }),
         );
     }
@@ -2325,6 +2342,53 @@ mod tests {
             "yeban-settings-{tag}-{}-{stamp}.json",
             std::process::id()
         ))
+    }
+
+    #[test]
+    fn window_geometry_roundtrips_scale_milli_and_tolerates_legacy_files() {
+        // T-FIX-2019200：新写回带 scale_milli，旧文件缺该字段照样能读（回退当前）。
+        let path = temp_settings_path("scale-milli");
+        let settings = Settings {
+            layout: Some(WindowLayout {
+                window: Some(WindowGeometry {
+                    x: -1900,
+                    y: 40,
+                    width: 1600,
+                    height: 900,
+                    maximized: false,
+                    scale_milli: Some(1500),
+                }),
+                ..WindowLayout::default()
+            }),
+            ..Settings::default()
+        };
+        save_to(&path, &settings).expect("写设置");
+        let loaded = load_from(&path);
+        let window = loaded
+            .layout
+            .and_then(|layout| layout.window)
+            .expect("窗口几何应能读回");
+        assert_eq!(window.x, -1900);
+        assert_eq!(window.width, 1600);
+        assert_eq!(window.scale_milli, Some(1500));
+
+        let legacy = serde_json::json!({
+            "layout": { "window": { "x": -1920, "y": 0, "width": 1600, "height": 900 } }
+        });
+        let parsed = parse_window_geometry(&legacy["layout"]["window"]).expect("旧文件几何仍可读");
+        assert_eq!(
+            parsed.scale_milli, None,
+            "缺 scale_milli ⇒ None（恢复时回退当前缩放比）"
+        );
+        let out_of_range = serde_json::json!({
+            "x": 0, "y": 0, "width": 1600, "height": 900, "scale_milli": 50
+        });
+        assert_eq!(
+            parse_window_geometry(&out_of_range).and_then(|geometry| geometry.scale_milli),
+            None,
+            "越界缩放比按缺失处理"
+        );
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

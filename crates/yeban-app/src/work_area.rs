@@ -143,23 +143,227 @@ pub fn fit_preferred(ui_scale: f32) -> Option<(f64, f64)> {
     Some(fit_size(PREFERRED, MIN, area))
 }
 
-/// 恢复布局的几何按**物理**口径夹：尺寸不超可用区，位置推回区内。
+/// 恢复布局的落点计划（T-FIX-2019200），**逻辑像素**，可直接喂给
+/// `Window::set_size` / `Window::set_position`。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RestoredPlacement {
+    /// 逻辑宽高。
+    pub size: (f64, f64),
+    /// 逻辑左上角。
+    pub pos: (f64, f64),
+    /// 是否找到了保存位置所在显示器的**可用内容区**（物理，已扣非客户区）。
+    /// `false` = 该平台/该情形拿不到显示器信息 ⇒ 位置原样保留（不夹回主屏）。
+    pub area_found: bool,
+    /// 尺寸或位置是否被收过。
+    pub clamped: bool,
+}
+
+/// 纯函数：把**保存的**物理几何折成恢复时的逻辑几何。
+///
+/// - 尺寸除以**保存时**的缩放比 ⇒ 显示器 DPI 变了，窗口的逻辑大小不变；
+///   保存时没有缩放比（旧设置文件）才退回当前缩放比（调用方响亮记日志）。
+/// - 位置除以**当前**缩放比：Slint 再乘回去，绝对物理落点不变（多显示器
+///   时副屏的负坐标因此能原样恢复）。
+/// - `area` 是保存位置所在显示器的可用内容区（物理）；给了才夹，且夹的
+///   范围就是那块屏 ⇒ 副屏上的窗口不会被推回主屏。
 #[must_use]
-pub fn fit_physical_rect(
-    size: (u32, u32),
-    pos: (i32, i32),
-    area: PhysicalArea,
-) -> ((u32, u32), (i32, i32)) {
-    if area.width == 0 || area.height == 0 {
-        return (size, pos);
+pub fn plan_restored_placement(
+    saved_size: (u32, u32),
+    saved_pos: (i32, i32),
+    saved_scale: Option<f32>,
+    current_scale: f64,
+    area: Option<PhysicalArea>,
+) -> RestoredPlacement {
+    let current = sane_scale(current_scale);
+    let saved = saved_scale.map(f64::from).map_or(current, sane_scale);
+    let mut size = (
+        f64::from(saved_size.0) / saved,
+        f64::from(saved_size.1) / saved,
+    );
+    let mut pos = (
+        f64::from(saved_pos.0) / current,
+        f64::from(saved_pos.1) / current,
+    );
+    let Some(area) = area.filter(|area| area.width > 0 && area.height > 0) else {
+        return RestoredPlacement {
+            size,
+            pos,
+            area_found: false,
+            clamped: false,
+        };
+    };
+    let logical = Area {
+        x: f64::from(area.x) / current,
+        y: f64::from(area.y) / current,
+        width: f64::from(area.width) / current,
+        height: f64::from(area.height) / current,
+    };
+    let before = (size, pos);
+    size = (
+        size.0.min(logical.width).max(1.0),
+        size.1.min(logical.height).max(1.0),
+    );
+    pos = (
+        pos.0.clamp(
+            logical.x,
+            (logical.x + logical.width - size.0).max(logical.x),
+        ),
+        pos.1.clamp(
+            logical.y,
+            (logical.y + logical.height - size.1).max(logical.y),
+        ),
+    );
+    RestoredPlacement {
+        size,
+        pos,
+        area_found: true,
+        clamped: size != before.0 || pos != before.1,
     }
-    let w = size.0.min(area.width);
-    let h = size.1.min(area.height);
-    let max_x = i64::from(area.x) + i64::from(area.width) - i64::from(w);
-    let max_y = i64::from(area.y) + i64::from(area.height) - i64::from(h);
-    let x = i64::from(pos.0).clamp(i64::from(area.x), max_x.max(i64::from(area.x)));
-    let y = i64::from(pos.1).clamp(i64::from(area.y), max_y.max(i64::from(area.y)));
-    ((w, h), (x as i32, y as i32))
+}
+
+/// 把逻辑几何折回**物理**像素（写回设置时用，与 [`plan_restored_placement`]
+/// 的除法互为逆运算）。
+#[must_use]
+pub fn physical_rect_from_logical(
+    size: (f64, f64),
+    pos: (f64, f64),
+    scale: f64,
+) -> ((u32, u32), (i32, i32)) {
+    let scale = sane_scale(scale);
+    let to_physical = |value: f64| (value * scale).round();
+    let width = round_to_u32(to_physical(size.0));
+    let height = round_to_u32(to_physical(size.1));
+    let clamp_i32 = |value: f64| {
+        value
+            .clamp(f64::from(i32::MIN), f64::from(i32::MAX))
+            .round() as i32
+    };
+    (
+        (width, height),
+        (clamp_i32(to_physical(pos.0)), clamp_i32(to_physical(pos.1))),
+    )
+}
+
+fn sane_scale(scale: f64) -> f64 {
+    if scale.is_finite() && scale > 0.05 {
+        scale
+    } else {
+        1.0
+    }
+}
+
+/// 保存位置所在显示器（Windows）/主屏（macOS、X11）的可用内容区（物理）。
+///
+/// `pos` / `size` 是**保存的**物理矩形：Windows 用 `MonitorFromRect` +
+/// `MONITOR_DEFAULTTONEAREST` 取所在（或最近）显示器；macOS 与 X11 只有
+/// 单屏/桌面级信息，保存矩形与那块区**完全不相交**时返回 `None`
+/// ⇒ 调用方原样保留位置并响亮记日志，绝不把副屏坐标夹回主屏。
+#[must_use]
+pub fn client_area_for(pos: (i32, i32), size: (u32, u32), ui_scale: f32) -> Option<PhysicalArea> {
+    let work = work_area_around(pos, size)?;
+    let (frame_w, frame_h) = frame_physical_for(ui_scale);
+    let width = work.width.saturating_sub(frame_w);
+    let height = work.height.saturating_sub(frame_h);
+    if width == 0 || height == 0 {
+        return None;
+    }
+    Some(PhysicalArea {
+        width,
+        height,
+        ..work
+    })
+}
+
+/// 保存矩形与给定区域是否有交集（半开区间；零尺寸不算）。
+fn intersects(area: PhysicalArea, pos: (i32, i32), size: (u32, u32)) -> bool {
+    if size.0 == 0 || size.1 == 0 || area.width == 0 || area.height == 0 {
+        return false;
+    }
+    let area_right = i64::from(area.x) + i64::from(area.width);
+    let area_bottom = i64::from(area.y) + i64::from(area.height);
+    let right = i64::from(pos.0) + i64::from(size.0);
+    let bottom = i64::from(pos.1) + i64::from(size.1);
+    i64::from(pos.0) < area_right
+        && i64::from(area.x) < right
+        && i64::from(pos.1) < area_bottom
+        && i64::from(area.y) < bottom
+}
+
+/// 单屏/桌面级平台：只在保存矩形与那块区域相交时认账。
+fn single_area_around(
+    area: Option<PhysicalArea>,
+    pos: (i32, i32),
+    size: (u32, u32),
+) -> Option<PhysicalArea> {
+    area.filter(|area| intersects(*area, pos, size))
+}
+
+/// Windows：保存矩形所在（或最近）显示器的整窗工作区。
+#[cfg(windows)]
+fn work_area_around(pos: (i32, i32), size: (u32, u32)) -> Option<PhysicalArea> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect,
+    };
+
+    let right = i64::from(pos.0) + i64::from(size.0);
+    let bottom = i64::from(pos.1) + i64::from(size.1);
+    let clamp_i32 = |value: i64| value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    let rect = RECT {
+        left: pos.0,
+        top: pos.1,
+        right: clamp_i32(right),
+        bottom: clamp_i32(bottom),
+    };
+    // SAFETY: `rect` 是本次调用独占的栈上 `RECT`，`MonitorFromRect` 只读它；
+    // `info` 同样是栈上独占、`cbSize` 按结构体真实大小填好，`GetMonitorInfoW`
+    // 只往里写，不持有指针、不跨线程。
+    let (monitor, mut info) = unsafe {
+        (
+            MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST),
+            MONITORINFO {
+                cbSize: u32::try_from(core::mem::size_of::<MONITORINFO>()).ok()?,
+                rcMonitor: rect,
+                rcWork: rect,
+                dwFlags: 0,
+            },
+        )
+    };
+    if monitor.is_null() {
+        return None;
+    }
+    // SAFETY: 同上；句柄来自上一条调用，结构体由本函数独占。
+    if unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 {
+        return None;
+    }
+    let width = info.rcWork.right - info.rcWork.left;
+    let height = info.rcWork.bottom - info.rcWork.top;
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    Some(PhysicalArea {
+        x: info.rcWork.left,
+        y: info.rcWork.top,
+        width: width as u32,
+        height: height as u32,
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn work_area_around(pos: (i32, i32), size: (u32, u32)) -> Option<PhysicalArea> {
+    // 只读主屏：保存矩形与主屏工作区不相交 ⇒ 不认账（见 `client_area_for`）。
+    single_area_around(primary_work_area_physical(), pos, size)
+}
+
+#[cfg(target_os = "linux")]
+fn work_area_around(pos: (i32, i32), size: (u32, u32)) -> Option<PhysicalArea> {
+    // `_NET_WORKAREA` 是桌面级（单 X screen 覆盖所有显示器），整块就是可夹范围。
+    single_area_around(primary_work_area_physical(), pos, size)
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+fn work_area_around(_pos: (i32, i32), _size: (u32, u32)) -> Option<PhysicalArea> {
+    None
 }
 
 /// 主屏**整窗**工作区的物理像素（未扣非客户区）。
@@ -200,9 +404,16 @@ fn primary_work_area_physical() -> Option<PhysicalArea> {
     })
 }
 
-/// Windows 的缩放比：系统 DPI / 96。
+/// Windows 的缩放比：**窗口当前所在显示器的 DPI** / 96。
+///
+/// `ui_scale` 就是 Slint 的 `window.scale_factor()`（每显示器 DPI 感知）；
+/// 只有它不可用时才退回 `GetDpiForSystem`（T-FIX-2019200：混用不同 DPI 的
+/// 显示器时，按系统 DPI 算非客户区会让夹取范围与实际窗口差一圈）。
 #[cfg(windows)]
-fn effective_scale(_ui_scale: f32) -> f64 {
+fn effective_scale(ui_scale: f32) -> f64 {
+    if ui_scale.is_finite() && ui_scale > 0.05 {
+        return f64::from(ui_scale);
+    }
     let dpi = system_dpi();
     if dpi == 0 { 1.0 } else { f64::from(dpi) / 96.0 }
 }
@@ -215,9 +426,36 @@ fn system_dpi() -> u32 {
     unsafe { GetDpiForSystem() }
 }
 
+/// 按**窗口**缩放比取非客户区（T-FIX-2019200）：Windows 用窗口所在显示器的
+/// DPI 换算；macOS 与 X11 的非客户区按 0 处理。
+fn frame_physical_for(ui_scale: f32) -> (u32, u32) {
+    #[cfg(windows)]
+    {
+        let scale = effective_scale(ui_scale);
+        let dpi = (scale * 96.0).round();
+        let dpi = if dpi.is_finite() && dpi >= 48.0 {
+            dpi.min(f64::from(u32::MAX)) as u32
+        } else {
+            system_dpi()
+        };
+        frame_physical_at_dpi(dpi)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = ui_scale;
+        frame_physical()
+    }
+}
+
 /// Windows：非客户区（左右边框 + 标题栏 + 下边框 + **原生菜单条**）的物理尺寸。
 #[cfg(windows)]
 fn frame_physical() -> (u32, u32) {
+    frame_physical_at_dpi(system_dpi())
+}
+
+/// Windows：按**给定 DPI** 算非客户区（窗口所在显示器口径，T-FIX-2019200）。
+#[cfg(windows)]
+fn frame_physical_at_dpi(dpi: u32) -> (u32, u32) {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
     use windows_sys::Win32::UI::WindowsAndMessaging::WS_OVERLAPPEDWINDOW;
@@ -230,8 +468,7 @@ fn frame_physical() -> (u32, u32) {
     };
     // SAFETY: `rect` 是本次调用独占的栈上 `RECT`，函数只往里写；样式与扩展样式
     // 都是常量，不持有指针、不跨线程。
-    let ok =
-        unsafe { AdjustWindowRectExForDpi(&mut rect, WS_OVERLAPPEDWINDOW, 1, 0, system_dpi()) };
+    let ok = unsafe { AdjustWindowRectExForDpi(&mut rect, WS_OVERLAPPEDWINDOW, 1, 0, dpi) };
     if ok == 0 {
         return (0, 0);
     }
@@ -243,36 +480,47 @@ fn frame_physical() -> (u32, u32) {
     (w as u32, h as u32)
 }
 
-/// macOS：`NSScreen.mainScreen.visibleFrame`。
+/// macOS：`NSScreen.mainScreen.visibleFrame`（**保留原点**，T-FIX-2019200）。
+///
+/// Cocoa 的全局坐标原点在左下、y 向上；这里用主屏 `frame` 高度翻成
+/// 「左上为原点、y 向下」的屏幕坐标，与 Windows / X11 的口径一致。
 #[cfg(target_os = "macos")]
 fn primary_work_area_physical() -> Option<PhysicalArea> {
-    let (w, h, backing) = macos_visible_frame()?;
+    let (x, y, w, h, backing) = macos_visible_frame()?;
     if !(backing.is_finite() && backing > 0.05) {
         return None;
     }
-    let (w, h) = (w * backing, h * backing);
+    let (x, y, w, h) = (x * backing, y * backing, w * backing, h * backing);
     if !(w.is_finite() && h.is_finite() && w >= 1.0 && h >= 1.0) {
         return None;
     }
+    if !(x.is_finite() && y.is_finite()) {
+        return None;
+    }
     Some(PhysicalArea {
-        x: 0,
-        y: 0,
+        x: x.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32,
+        y: y.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32,
         width: round_to_u32(w),
         height: round_to_u32(h),
     })
 }
 
 #[cfg(target_os = "macos")]
-fn macos_visible_frame() -> Option<(f64, f64, f64)> {
+fn macos_visible_frame() -> Option<(f64, f64, f64, f64, f64)> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSScreen;
 
     let mtm = MainThreadMarker::new()?;
     let screen = NSScreen::mainScreen(mtm)?;
-    let frame = screen.visibleFrame();
+    let frame = screen.frame();
+    let visible = screen.visibleFrame();
+    // 左上原点：主屏 frame 顶部 -（visible 底部 + 高度）。
+    let top = frame.origin.y + frame.size.height - (visible.origin.y + visible.size.height);
     Some((
-        frame.size.width,
-        frame.size.height,
+        visible.origin.x,
+        top,
+        visible.size.width,
+        visible.size.height,
         screen.backingScaleFactor(),
     ))
 }
@@ -281,7 +529,7 @@ fn macos_visible_frame() -> Option<(f64, f64, f64)> {
 #[cfg(target_os = "macos")]
 fn effective_scale(_ui_scale: f32) -> f64 {
     macos_visible_frame()
-        .map(|(_, _, backing)| backing)
+        .map(|(.., backing)| backing)
         .filter(|backing| backing.is_finite() && *backing > 0.05)
         .unwrap_or(1.0)
 }
@@ -391,7 +639,111 @@ fn frame_physical() -> (u32, u32) {
     (0, 0)
 }
 
-#[cfg(target_os = "macos")]
 fn round_to_u32(value: f64) -> u32 {
     value.round().clamp(1.0, f64::from(u32::MAX)) as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LEFT_SCREEN: PhysicalArea = PhysicalArea {
+        x: -1920,
+        y: 0,
+        width: 1920,
+        height: 1080,
+    };
+
+    #[test]
+    fn negative_position_on_left_screen_survives_restore() {
+        let placement =
+            plan_restored_placement((1600, 900), (-1900, 40), Some(1.5), 1.5, Some(LEFT_SCREEN));
+        assert!(placement.area_found);
+        assert!(!placement.clamped, "副屏上的窗口不该被改写");
+        assert_eq!(placement.pos, (-1900.0 / 1.5, 40.0 / 1.5));
+        assert_eq!(placement.size, (1600.0 / 1.5, 900.0 / 1.5));
+    }
+
+    #[test]
+    fn logical_size_is_kept_across_dpi_change() {
+        // 保存时 150% ⇒ 2400×1350 物理 = 1600×900 逻辑；恢复到 100% 屏幕
+        // 仍是 1600×900 逻辑（物理 1600×900）—— 逻辑尺寸不缩水。
+        let placement =
+            plan_restored_placement((2400, 1350), (0, 0), Some(1.5), 1.0, Some(LEFT_SCREEN));
+        assert_eq!(placement.size, (1600.0, 900.0));
+        // 反向：保存时 100%，恢复到 200% 屏幕（3840×2160 物理）⇒ 逻辑尺寸同样不变。
+        let placement = plan_restored_placement(
+            (1600, 900),
+            (0, 0),
+            Some(1.0),
+            2.0,
+            Some(PhysicalArea {
+                x: 0,
+                y: 0,
+                width: 3840,
+                height: 2160,
+            }),
+        );
+        assert_eq!(placement.size, (1600.0, 900.0));
+        assert_eq!(placement.pos, (0.0, 0.0));
+    }
+
+    #[test]
+    fn missing_saved_scale_falls_back_to_current_scale() {
+        let placement = plan_restored_placement(
+            (1600, 900),
+            (100, 100),
+            None,
+            2.0,
+            Some(PhysicalArea {
+                x: 0,
+                y: 0,
+                width: 1920,
+                height: 1080,
+            }),
+        );
+        assert_eq!(placement.size, (800.0, 450.0));
+        assert_eq!(placement.pos, (50.0, 50.0));
+    }
+
+    #[test]
+    fn no_area_keeps_position_instead_of_clamping_to_primary() {
+        let placement = plan_restored_placement((1600, 900), (-1900, 40), Some(1.0), 1.0, None);
+        assert!(!placement.area_found);
+        assert!(!placement.clamped);
+        assert_eq!(placement.pos, (-1900.0, 40.0));
+    }
+
+    #[test]
+    fn oversized_window_is_clamped_into_its_own_screen() {
+        let placement = plan_restored_placement(
+            (4000, 3000),
+            (-4000, -100),
+            Some(1.0),
+            1.0,
+            Some(LEFT_SCREEN),
+        );
+        assert!(placement.area_found);
+        assert!(placement.clamped);
+        assert_eq!(placement.size, (1920.0, 1080.0));
+        assert_eq!(placement.pos, (-1920.0, 0.0));
+    }
+
+    #[test]
+    fn physical_roundtrip_matches_saved_geometry() {
+        let (size, pos) = physical_rect_from_logical(
+            (1600.0 / 1.5, 900.0 / 1.5),
+            (-1900.0 / 1.5, 40.0 / 1.5),
+            1.5,
+        );
+        assert_eq!(size, (1600, 900));
+        assert_eq!(pos, (-1900, 40));
+    }
+
+    #[test]
+    fn intersect_needs_a_real_overlap() {
+        assert!(intersects(LEFT_SCREEN, (-1900, 40), (1600, 900)));
+        assert!(!intersects(LEFT_SCREEN, (0, 0), (1600, 900)));
+        assert!(!intersects(LEFT_SCREEN, (-1920, 0), (0, 900)));
+    }
 }
