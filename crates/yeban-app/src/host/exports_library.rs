@@ -2225,6 +2225,8 @@ pub(super) enum SoundLibraryUsePackStatus {
     NoTrack,
     /// 包里没找到能直接用的 .sfz。
     Incomplete { pack_name: String },
+    /// ⭐ T-FIX-2019207：点下就同步置位的中间态（首反馈不等工作线程与事件循环）。
+    Switching { pack_name: String },
     /// 已用到某条轨。
     Applied {
         pack_name: String,
@@ -2309,6 +2311,7 @@ impl SoundLibraryUsePackStatus {
                 }
             },
             Self::Incomplete { pack_name } => crate::l9!(lang; format!( "「{pack_name}」装得不完整：包里没找到能直接用的 .sfz。请在混音台手动指定文件。" ); format!( "“{pack_name}” is incompletely installed: no directly usable .sfz was found in the pack. Please specify the file manually in the mixer." ); format!( "« {pack_name} » est installé de façon incomplète : aucun .sfz directement utilisable n’a été trouvé dans le pack. Veuillez indiquer le fichier manuellement dans la table de mixage." ); format!( "«{pack_name}» está instalado de forma incompleta: no se encontró ningún .sfz directamente utilizable en el paquete. Especifica el archivo manualmente en la mesa de mezclas." ); format!( "«{pack_name}» está instalado de forma incompleta: nenhum .sfz diretamente utilizável foi encontrado no pacote. Especifique o arquivo manualmente no mixer." ); format!( "「{pack_name}」のインストールが不完全です。パック内に直接使える .sfz が見つかりませんでした。ミキサーでファイルを手動で指定してください。" ); format!( "“{pack_name}” 설치가 불완전합니다. 팩에서 바로 사용할 수 있는 .sfz를 찾지 못했습니다. 믹서에서 파일을 직접 지정해 주세요." ); format!( "«{pack_name}» установлен не полностью: в пакете не найден .sfz, который можно использовать напрямую. Укажите файл вручную в микшере." ); format!( "„{pack_name}“ ist unvollständig installiert: Im Paket wurde keine direkt verwendbare .sfz gefunden. Bitte geben Sie die Datei manuell im Mischpult an." )),
+            Self::Switching { pack_name } => crate::l9!(lang; format!("正在把「{pack_name}」换到选中轨…"); format!( "Switching “{pack_name}” onto the selected track…" ); format!( "Remplacement par « {pack_name} » sur la piste sélectionnée…" ); format!( "Cambiando a «{pack_name}» en la pista seleccionada…" ); format!( "Trocando para «{pack_name}» na faixa selecionada…" ); format!( "「{pack_name}」を選択中のトラックに切り替えています…" ); format!( "“{pack_name}”(으)로 선택한 트랙을 바꾸는 중…" ); format!( "Переключаю на «{pack_name}» на выбранной дорожке…" ); format!( "„{pack_name}“ wird auf die ausgewählte Spur umgestellt…" )),
             Self::Applied {
                 pack_name,
                 track_name,
@@ -5765,6 +5768,16 @@ pub(super) fn wire_sound_library_dialog_inner(
                     .unwrap_or_else(|| pack_id.to_string());
                 (name, None)
             };
+            // T-FIX-2019207：首反馈必须在点按的同一帧到位——先把中间态同步写上，再去
+            // 解析 .sfz / 提交，别让首帧空等到工作线程返回、再排进播放期繁忙的事件循环。
+            ui.set_sound_library_status(
+                SoundLibraryUsePackStatus::Switching {
+                    pack_name: pack_name.clone(),
+                }
+                .text_in(current_language())
+                .into(),
+            );
+            ui.set_sound_library_status_is_error(false);
             static USE_PACK_GEN: std::sync::atomic::AtomicU64 =
                 std::sync::atomic::AtomicU64::new(0);
             thread_local! {
