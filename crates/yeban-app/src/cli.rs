@@ -357,14 +357,6 @@ pub fn usage_text() -> String {
   --wav-bit-depth <d>      --export-wav 的 WAV/FLAC 位深：16 | 24 | 32f (默认 24)；32f 配 FLAC 响亮拒绝
                            (不写文件、不降位深; WAV/BW64 的 16/24 走 TPDF 抖动,
                             FLAC 16/24 确定性舍入不抖动; 32f 是浮点**透传**, 不抖动;
-
-  --wav-bit-depth <d>      --export-wav 的 WAV/FLAC 位深：16 | 24 | 32f (默认 24)；32f 对 FLAC
-                           在入口响亮拒绝 (不写文件、不降位深; FLAC 仅 16/24)
-                           (TPDF 抖动只用于 WAV/BW64 的 16/24; FLAC 是确定性舍入, 无抖动;
-                            32f 是浮点**透传**, 不抖动;
-
-  --wav-bit-depth <d>      --export-wav 的 WAV/FLAC 位深：16 | 24 | 32f (默认 24)；32f 配 FLAC 响亮拒绝、不写文件
-                           (16/24 走 TPDF 抖动; 32f 是浮点**透传**, 不抖动;
                             ⛔ 写 `32` 是用法错误 —— 本仓 32 位只有浮点一种容器)
   --wav-sample-rate <hz>   --export-wav 的输出采样率, 只接受工程采样率, 其余值会被拒收 (MP3 只接受九种 MPEG 采样率):
                            (工程率须是规范枚举之一: 44100 | 48000 | 88200 | 96000 | 192000;

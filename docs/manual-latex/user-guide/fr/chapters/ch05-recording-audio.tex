@@ -208,7 +208,7 @@ Les sections n'ont que deux formes d'écriture : \texttt{setSection} et \texttt{
 Entrée graphique : Paramètres $\to$ Entrée MIDI... ouvre la boîte « Paramètres d’entrée MIDI »,
 où l’on peut rafraîchir et choisir un port MIDI physique. Sélectionner un port le connecte
 immédiatement ; le nom du périphérique est mémorisé et restauré au prochain lancement.
-« Désactiver l’entrée MIDI » déconnecte. Pendant la connexion, les événements arrivent directement au moteur et sont audibles. Les événements en direct vont sur la piste MIDI actuellement sélectionnée, qui doit contenir un clip MIDI, et les notes atterrissent dans le premier clip MIDI de cette piste ; sans clip, il n'y a pas de cible : les notes en direct sont ignorées et comptées comme ignorées, et aucun clip n'est créé. Le bouton « Entrée MIDI (matériel) » de la barre
+« Désactiver l’entrée MIDI » déconnecte. Pendant la connexion, les événements arrivent directement au moteur et sont audibles. Les événements en direct vont sur la piste MIDI actuellement sélectionnée ; aucun clip MIDI n'est requis pour l'écoute en direct. Le bouton « Entrée MIDI (matériel) » de la barre
 des modules fait une capture séparée de 3 secondes par défaut, durée configurable par la variable d'environnement \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} (jusqu'à 600 secondes), et écrit les notes appariées sur la
 première piste hors bus principal contenant un clip MIDI ; en l’absence d’une telle piste,
 l’opération échoue bruyamment en indiquant la raison.

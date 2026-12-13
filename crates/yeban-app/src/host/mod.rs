@@ -2292,7 +2292,6 @@ pub use project_io::demo_cover_decode_count_for_test;
 pub use project_io::demo_download_in_progress_status;
 pub use project_io::drop_import_kind;
 pub use project_io::drop_import_path;
-pub use project_io::drop_project_unavailable_message;
 pub use project_io::ensure_default_parent_dir;
 pub use project_io::export_format_requires_bw64;
 pub use project_io::export_wav_default_target;

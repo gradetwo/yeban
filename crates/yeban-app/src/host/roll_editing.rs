@@ -9576,7 +9576,7 @@ mod roll_status_line_i18n_tests {
         const LANGS: [&str; 8] = [
             "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
         ];
-        const MSGIDS: [&str; 13] = [
+        const MSGIDS: [&str; 14] = [
             "先选中音符，再改通道",
             "通道已到 0..=15 边界（或音符已不存在）",
             "通道 {}（右键可改）",
@@ -9588,6 +9588,7 @@ mod roll_status_line_i18n_tests {
             "片段未裁剪",
             "钢琴卷帘音域: {}",
             "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）",
+            "整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）",
             "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）",
             "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）",
         ];
@@ -9619,7 +9620,7 @@ mod roll_status_line_i18n_tests {
         assert_eq!(
             crate::i18n::trf_in(
                 Language::JaJp,
-                "ピアノロール音域: {}",
+                "钢琴卷帘音域: {}",
                 &["C1–C7".to_owned()]
             ),
             "ピアノロール音域: C1–C7"

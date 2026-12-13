@@ -274,13 +274,6 @@ impl Host {
         out
     }
 
-    /// 全部插件根：VST3 根＋CLAP 根（ARA 会话与扫描目录校验用）。
-    #[must_use]
-    pub fn all_search_paths(extra: &[PathBuf]) -> Vec<PathBuf> {
-        let mut out = Self::vst3_search_paths(extra);
-        out.extend(Self::env_clap_search_paths());
-        out.extend(Self::default_clap_search_paths());
-
     /// 全部扫描根（VST3 根＋CLAP 根；只供双格式扫描目录校验，
     /// 装载门不得用全集，须按格式取 [`Self::vst3_search_paths`]）。
     #[must_use]

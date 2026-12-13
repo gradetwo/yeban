@@ -180,6 +180,10 @@ jobs:
       - name: 守卫牙齿自检 (每枚 check_*.py 对故意做坏的输入必须报红)
         run: python3 scripts/guards/check_guard_teeth.py
 
+      # T-FIX-2019225：错误提示硬编码中文普查，只许降不许升。同样必须逐条直调（§22.6）。
+      - name: 硬编码中文错误普查 (只许降不许升)
+        run: python3 scripts/guards/check_hardcoded_error_i18n.py
+
       - name: JSON Schema 契约 (schema 自身合法性)
         run: |
           set -euo pipefail

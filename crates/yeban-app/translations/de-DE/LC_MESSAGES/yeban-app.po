@@ -5840,6 +5840,9 @@ msgstr "Klavierrollen-Bereich: {}"
 msgid "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"
 msgstr "Gruppenziehen abgelehnt: ein Mitglied würde den Anfang der Zeitachse überschreiten (Gruppenabstand bleibt erhalten)"
 
+msgid "整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）"
+msgstr "Gruppenziehen abgelehnt: ein Mitglied würde den Trackbereich verlassen (ursprünglicher Track und Position bleiben erhalten)"
+
 msgid "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）"
 msgstr "Clip-Verschieben abgelehnt: Voraussetzungen abgelaufen oder Clip existiert nicht mehr (ursprüngliche Position wiederhergestellt)"
 

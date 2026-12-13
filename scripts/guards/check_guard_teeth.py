@@ -292,6 +292,11 @@ def mut_ui_shell_sample(stage: Path, backups: dict) -> None:
 
 
 
+def mut_hardcoded_error_i18n(stage, bk):
+    append_text(stage, "crates/yeban-app/src/lib.rs",
+                '\nfn teeth_probe() -> Result<(), String> { Err("牙齿探针错误".to_string()) }\n', bk)
+
+
 def mut_hardcoded_english_ui(stage, bk):
     append_text(stage, "crates/yeban-app/ui/app.slint",
                 '\nText { text: "Teeth Probe Label"; }\n', bk)
@@ -323,6 +328,9 @@ MUTANTS: dict[str, list[tuple[str, object]]] = {
     ],
     "check_ui_shell_criteria.py": [
         ("注入一只空壳判据", mut_ui_shell_sample),
+    ],
+    "check_hardcoded_error_i18n.py": [
+        ("注入一处硬编码中文错误", mut_hardcoded_error_i18n),
     ],
     "check_hardcoded_english_ui.py": [
         ("注入一处硬编码英文文案", mut_hardcoded_english_ui),
