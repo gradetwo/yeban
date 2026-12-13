@@ -2913,6 +2913,9 @@ pub fn build_cancellable(
             track.volume_db = 0.0;
         }
     }
+    if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+        return Err(Fault::render_cancelled());
+    }
     let timbre =
         EngineTimbre::from_project_armed(&timbre_project, sample_rate as f32, |track, raw| {
             match prepare_sampler_track(
@@ -2967,6 +2970,9 @@ pub fn build_cancellable(
         .map(|node| (*node, false))
         .chain(bus_source_nodes.iter().map(|node| (*node, true)))
     {
+        if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+            return Err(Fault::render_cancelled());
+        }
         let track = project.tracks.get(&node).ok_or_else(|| {
             render_failed(
                 "路由图里的源节点没有对应的音轨, 无法知道该渲染什么",

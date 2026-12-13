@@ -73,10 +73,10 @@ fn cancel_during_basis_render_returns_quickly_with_zero_commit() {
         "对照应在输出目录落盘 3 个 WAV"
     );
 
-    // 取消跑：在对照耗时的 1/10（上限 500ms）后置位——既适配并行导出后的更短对照耗时，
-    // 又保证仍在基线渲染阶段内触发取消。
+    // 取消跑：在对照耗时的 1/12（20–200ms）后置位——并行导出下对照≈1 次基线＋并行分轨
+    // （约 2×基线耗时而非串行时的 4×），1/3 对照仍显著短于整条基线，同时避免 CI 抖动误报。
     let cancel_delay =
-        (control_elapsed / 10).clamp(Duration::from_millis(20), Duration::from_millis(500));
+        (control_elapsed / 12).clamp(Duration::from_millis(20), Duration::from_millis(200));
     let cancel = Arc::new(AtomicBool::new(false));
     let setter = Arc::clone(&cancel);
     std::thread::spawn(move || {
@@ -84,11 +84,11 @@ fn cancel_during_basis_render_returns_quickly_with_zero_commit() {
         setter.store(true, Ordering::SeqCst);
     });
     let (batch, cancelled_elapsed) = export(&project, &cancelled_dir, Some(&cancel));
-    let threshold = control_elapsed / 5;
+    let threshold = (control_elapsed / 3).max(cancel_delay + Duration::from_millis(250));
     assert!(batch.cancelled, "置位取消后批次应标记 cancelled");
     assert!(
         cancelled_elapsed < threshold,
-        "取消收尾应 < 对照的 1/5（{:?}），实际 {:?}（对照 {:?}）",
+        "取消收尾应 < 阈值（{:?}），实际 {:?}（对照 {:?}）",
         threshold,
         cancelled_elapsed,
         control_elapsed
