@@ -173,16 +173,24 @@ fn no_matching_kind_error(
 /// 宿主（无状态；扫描与加载均为关联函数，便于 MCP 层直接调用）。
 pub struct Host;
 
+/// 解析环境变量里的路径列表：逐项去掉首尾空白，再跳过空项。
+///
+/// VST3 与 CLAP 两个入口共用这一处；GUI 的额外目录也按同一口径 trim，
+/// 避免 `C:\A; C:\B` 的第二项带前导空格而失效。
+fn parse_path_list(value: &str) -> Vec<PathBuf> {
+    value
+        .split(PATH_LIST_SEP)
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
 impl Host {
     /// 环境变量 `YEBAN_VST3_PATHS` 列出的目录（空串项跳过）。
     #[must_use]
     pub fn env_search_paths() -> Vec<PathBuf> {
-        std::env::var("YEBAN_VST3_PATHS")
-            .unwrap_or_default()
-            .split(PATH_LIST_SEP)
-            .filter(|item| !item.is_empty())
-            .map(PathBuf::from)
-            .collect()
+        parse_path_list(&std::env::var("YEBAN_VST3_PATHS").unwrap_or_default())
     }
 
     /// 平台标准 VST3 目录（Linux `~/.vst3`＋`/usr/lib/vst3`；
@@ -215,12 +223,7 @@ impl Host {
     /// 环境变量 `YEBAN_CLAP_PATHS` 列出的目录（空串项跳过；CLAP 只接 GUI）。
     #[must_use]
     pub fn env_clap_search_paths() -> Vec<PathBuf> {
-        std::env::var("YEBAN_CLAP_PATHS")
-            .unwrap_or_default()
-            .split(PATH_LIST_SEP)
-            .filter(|item| !item.is_empty())
-            .map(PathBuf::from)
-            .collect()
+        parse_path_list(&std::env::var("YEBAN_CLAP_PATHS").unwrap_or_default())
     }
 
     /// CLAP 标准目录（Linux `~/.clap`＋`/usr/lib/clap`；
@@ -863,5 +866,32 @@ fn is_bundle_binary(path: &Path) -> bool {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         path.extension().is_some_and(|ext| ext == "so")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn path_list_trims_each_item_and_skips_empty_ones() {
+        let raw = format!("alpha{PATH_LIST_SEP} beta {PATH_LIST_SEP}{PATH_LIST_SEP}gamma");
+        assert_eq!(
+            parse_path_list(&raw),
+            vec![
+                PathBuf::from("alpha"),
+                PathBuf::from("beta"),
+                PathBuf::from("gamma")
+            ]
+        );
+    }
+
+    #[test]
+    fn path_list_preserves_internal_spaces() {
+        let raw = format!(" C:\\Program Files\\VST3 {PATH_LIST_SEP} ");
+        assert_eq!(
+            parse_path_list(&raw),
+            vec![PathBuf::from("C:\\Program Files\\VST3")]
+        );
     }
 }

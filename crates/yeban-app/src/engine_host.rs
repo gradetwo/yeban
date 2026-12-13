@@ -1579,9 +1579,10 @@ pub struct EngineHost {
     /// ⭐ **方向性盲听键定死的那一侧**（T-FIX-2016519，裁决 3591 F-02）：
     /// `None` ＝ 没有盲听在跑；`Some(Proposal)` ＝ 已经按 `]` 进到提案侧。
     audition_target: Option<AuditionTarget>,
-    /// ⭐ 逐格激发用的**最近一版完整工程**（仅在未注入 `project_reader` 时作后备缓存）。
+    /// ⭐ **最近一版已发布工程**：增量发布差分基准（T-FIX-2017774），
+    /// 兼作逐格激发在未注入 `project_reader` 时的后备缓存。
     last_project: Option<YebanProjectV1>,
-    /// 按需读取当前工程的回调（注入后 `reload`/`publish_project` 无需每跳深拷贝整份工程）。
+    /// 按需读取当前工程的回调（逐格激发读当前版；增量发布差分基准是 `last_project`）。
     project_reader: Option<Box<dyn Fn() -> Option<YebanProjectV1>>>,
     /// 已解析过的 SFZ 路径缓存 `(project_dir, raw_path) -> resolved_path`，避免 60Hz 热路径反复 `stat()`。
     sfz_resolved_cache: std::collections::HashMap<(Option<PathBuf>, String), PathBuf>,
@@ -2552,9 +2553,10 @@ impl EngineHost {
         self.vst3_live_instruments = vst3_live_instruments;
         self.vst3_notice_seen = crate::vst3_live::Vst3LiveStatus::Healthy;
         self.snapshot_revision = revision;
-        if self.project_reader.is_none() {
-            self.last_project = Some(project.clone());
-        }
+        // T-FIX-2017774：增量发布要拿上一版工程做差分，reader 只能读当前版，
+        // 故无论是否注入 reader 都缓存上一版；旧门控使生产环境 last_project
+        // 恒为 None，增量路径永不命中，每次编辑都全量重建快照+全 arm 链。
+        self.last_project = Some(project.clone());
         self.automation_last_values.clear();
         self.automation_plan_mark = None;
         self.wall_clock_pump_last = None;
@@ -2758,9 +2760,10 @@ impl EngineHost {
             self.snapshot_revision = revision;
             self.last_mark = Some(mark);
             self.deferred_mark = None;
-            if self.project_reader.is_none() {
-                self.last_project = Some(project.clone());
-            }
+            // T-FIX-2017774：增量发布要拿上一版工程做差分，reader 只能读当前版，
+            // 故无论是否注入 reader 都缓存上一版；旧门控使生产环境 last_project
+            // 恒为 None，增量路径永不命中，每次编辑都全量重建快照+全 arm 链。
+            self.last_project = Some(project.clone());
             return Ok(PublishOutcome::Published(revision));
         }
         let snapshot =
@@ -2808,9 +2811,10 @@ impl EngineHost {
         self.vst3_live_instruments = vst3_live_instruments;
         self.last_mark = Some(mark);
         self.deferred_mark = None;
-        if self.project_reader.is_none() {
-            self.last_project = Some(project.clone());
-        }
+        // T-FIX-2017774：增量发布要拿上一版工程做差分，reader 只能读当前版，
+        // 故无论是否注入 reader 都缓存上一版；旧门控使生产环境 last_project
+        // 恒为 None，增量路径永不命中，每次编辑都全量重建快照+全 arm 链。
+        self.last_project = Some(project.clone());
         Ok(PublishOutcome::Published(revision))
     }
 

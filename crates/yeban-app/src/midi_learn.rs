@@ -200,39 +200,89 @@ pub fn cc_value_to_param(value: u8, target: LearnTarget) -> f32 {
     }
 }
 
+/// Outcome of [`parse_bindings`]: the bindings that loaded, plus one
+/// descriptor per dropped entry (deduplicated, in file order) so the
+/// caller can report them loudly instead of silently discarding them
+/// (T-FIX-2017778, audit 620 F-07).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ParsedBindings {
+    /// Bindings that loaded, in file order (dedupe + cap applied).
+    pub bindings: Vec<MidiLearnBinding>,
+    /// Raw descriptors of dropped entries, e.g. `controller=200`,
+    /// `target="foo"`, `controller=20 (duplicate)`, `over the 64 cap: 3`.
+    pub dropped: Vec<String>,
+}
+
+impl ParsedBindings {
+    fn drop_entry(&mut self, descriptor: String) {
+        if !self.dropped.contains(&descriptor) {
+            self.dropped.push(descriptor);
+        }
+    }
+}
+
 /// Parse the `midi_learn_bindings` key from a settings JSON value.
+/// A missing or `null` key means no bindings were stored (silent);
+/// every entry that cannot load is named in
+/// [`ParsedBindings::dropped`] instead of vanishing silently.
 #[must_use]
-pub fn parse_bindings(root: &serde_json::Value) -> Vec<MidiLearnBinding> {
-    let items = some_or_return!(
-        root.get("midi_learn_bindings")
-            .and_then(serde_json::Value::as_array),
-        Vec::new()
-    );
-    let mut bindings: Vec<MidiLearnBinding> = Vec::new();
+pub fn parse_bindings(root: &serde_json::Value) -> ParsedBindings {
+    let mut parsed = ParsedBindings::default();
+    let Some(raw) = root.get("midi_learn_bindings") else {
+        return parsed;
+    };
+    if raw.is_null() {
+        return parsed;
+    }
+    let Some(items) = raw.as_array() else {
+        parsed.drop_entry(format!("midi_learn_bindings={raw}"));
+        return parsed;
+    };
+    let mut over_cap = 0usize;
     for item in items {
-        let controller = some_or_continue!(
-            item.get("controller")
-                .and_then(serde_json::Value::as_u64)
-                .and_then(|value| u8::try_from(value).ok())
-                .filter(|value| *value <= 127)
-        );
-        let target = some_or_continue!(
-            item.get("target")
-                .and_then(serde_json::Value::as_str)
-                .and_then(parse_target)
-        );
-        if bindings
+        let controller = item
+            .get("controller")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u8::try_from(value).ok())
+            .filter(|value| *value <= 127);
+        let Some(controller) = controller else {
+            let raw = item
+                .get("controller")
+                .map_or_else(|| "missing".to_owned(), ToString::to_string);
+            parsed.drop_entry(format!("controller={raw}"));
+            continue;
+        };
+        let target = item
+            .get("target")
+            .and_then(serde_json::Value::as_str)
+            .and_then(parse_target);
+        let Some(target) = target else {
+            let raw = item
+                .get("target")
+                .map_or_else(|| "missing".to_owned(), ToString::to_string);
+            parsed.drop_entry(format!("target={raw}"));
+            continue;
+        };
+        if parsed
+            .bindings
             .iter()
             .any(|binding| binding.controller == controller)
         {
+            parsed.drop_entry(format!("controller={controller} (duplicate)"));
             continue;
         }
-        bindings.push(MidiLearnBinding { controller, target });
-        if bindings.len() >= MAX_BINDINGS {
-            break;
+        if parsed.bindings.len() >= MAX_BINDINGS {
+            over_cap += 1;
+            continue;
         }
+        parsed
+            .bindings
+            .push(MidiLearnBinding { controller, target });
     }
-    bindings
+    if over_cap > 0 {
+        parsed.drop_entry(format!("over the {MAX_BINDINGS} cap: {over_cap}"));
+    }
+    parsed
 }
 
 /// The inverse of [`parse_bindings`]: serialize bindings for `settings.json`.
@@ -308,6 +358,81 @@ mod tests {
         let en = table.display_strings_in(Language::EnUs);
         assert_eq!(en, vec!["CC 20 → Selected track volume".to_string()]);
         assert!(!en[0].contains('选'));
+    }
+
+    /// T-FIX-2017778（审计620 F-07）：无效绑定不得静默丢弃——每类丢弃
+    /// （controller 越界/非数、target 无效、重复、超 64 上限、整键非数组）
+    /// 都要在报告里具名且去重；合法项照常装载，缺键/null 静默为空。
+    #[test]
+    fn parse_bindings_reports_every_dropped_entry() {
+        let root = serde_json::json!({
+            "midi_learn_bindings": [
+                {"controller": 20, "target": "selected-track-volume"},
+                {"controller": 200, "target": "selected-track-volume"},
+                {"controller": 200, "target": "selected-track-pan"},
+                {"controller": -1, "target": "selected-track-pan"},
+                {"controller": "21", "target": "selected-track-pan"},
+                {"target": "selected-track-pan"},
+                {"controller": 22, "target": "no-such-target"},
+                {"controller": 23},
+                {"controller": 20, "target": "selected-track-pan"},
+                {"controller": 24, "target": "selected-track-pan"}
+            ]
+        });
+        let parsed = parse_bindings(&root);
+        assert_eq!(
+            parsed.bindings,
+            vec![
+                MidiLearnBinding {
+                    controller: 20,
+                    target: LearnTarget::SelectedTrackVolume
+                },
+                MidiLearnBinding {
+                    controller: 24,
+                    target: LearnTarget::SelectedTrackPan
+                },
+            ],
+            "合法项行为不变"
+        );
+        assert_eq!(
+            parsed.dropped,
+            vec![
+                "controller=200".to_owned(),
+                "controller=-1".to_owned(),
+                "controller=\"21\"".to_owned(),
+                "controller=missing".to_owned(),
+                "target=\"no-such-target\"".to_owned(),
+                "target=missing".to_owned(),
+                "controller=20 (duplicate)".to_owned(),
+            ],
+            "每类丢弃具名且同名去重（controller=200 只报一次）"
+        );
+
+        // 超 64 上限：多出的合法项计数报告，不静默截断。
+        let many: Vec<_> = (0..70u64)
+            .map(|controller| {
+                serde_json::json!({"controller": controller, "target": "selected-track-pan"})
+            })
+            .collect();
+        let parsed = parse_bindings(&serde_json::json!({"midi_learn_bindings": many}));
+        assert_eq!(parsed.bindings.len(), MAX_BINDINGS);
+        assert_eq!(parsed.dropped, vec!["over the 64 cap: 6".to_owned()]);
+
+        // 整键非数组响亮报告；缺键与 null 是「未存过」，静默为空。
+        let parsed = parse_bindings(&serde_json::json!({"midi_learn_bindings": "oops"}));
+        assert!(parsed.bindings.is_empty());
+        assert_eq!(
+            parsed.dropped,
+            vec!["midi_learn_bindings=\"oops\"".to_owned()]
+        );
+        for root in [
+            serde_json::json!({}),
+            serde_json::json!({"midi_learn_bindings": null}),
+            serde_json::json!({"midi_learn_bindings": []}),
+        ] {
+            let parsed = parse_bindings(&root);
+            assert!(parsed.bindings.is_empty() && parsed.dropped.is_empty());
+        }
     }
 
     /// 绑定语义不动：0/1 之外不是目标，重复绑定/冲突/满表判定保持。

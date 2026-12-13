@@ -9,7 +9,9 @@
 use std::path::{Path, PathBuf};
 
 /// Windows 传统路径上限（含结尾 NUL 的 `MAX_PATH`）。
-pub use yeban_model::path_limits::WINDOWS_MAX_PATH_UTF16_UNITS as LEGACY_MAX_PATH;
+pub use yeban_model::path_limits::{
+    WINDOWS_MAX_PATH_UTF16_UNITS as LEGACY_MAX_PATH, path_utf16_units,
+};
 
 /// 路径规范化失败的原因。
 #[derive(Debug)]
@@ -159,7 +161,7 @@ fn long_path(path: &Path) -> Result<PathBuf, PathNormalizeError> {
 #[cfg(windows)]
 fn verbatim_if_needed(path: PathBuf) -> PathBuf {
     let text = path.to_string_lossy();
-    if text.starts_with(r"\\?\") || text.chars().count() < LEGACY_MAX_PATH {
+    if text.starts_with(r"\\?\") || path_utf16_units(&path) < LEGACY_MAX_PATH {
         return path;
     }
     if let Some(unc) = text.strip_prefix(r"\\") {

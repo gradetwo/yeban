@@ -135,6 +135,20 @@ Yeban은 잠금을 우회해 남의 프로젝트를 덮어쓰지 않습니다. �
 있는 경로나 파일 이름으로 다시 시도하세요.
 \end{itemize}
 
+\subsection{Windows 저장 경로 추가 거부}
+위의 일반 범주 외에 "다른 이름으로 저장"은 쓰기 전에 다음 Windows 경로를 거부합니다. 메시지에 경로나 파일 이름이 표시되며, 이름이나 경로를 바꿔 다시 시도합니다.
+\begin{itemize}
+\item \textbf{DriveRelative}: 드라이브 문자만 있고 백슬래시가 없음(예: \texttt{\detokenize{C:foo}}). 절대 경로(\texttt{\detokenize{C:\...}})를 쓰거나 파일 이름만 입력합니다.
+\item \textbf{RootedWithoutDrive}: 단일 백슬래시로 시작하고 드라이브 문자가 없음(예: \texttt{\detokenize{\Users\...}}). 드라이브 문자를 추가하거나(\texttt{\detokenize{C:\Users\...}}) 파일 이름만 입력합니다.
+\item \textbf{InvalidFileNameChar}: 파일 이름에 Windows가 금지한 문자(예: \texttt{< > : " / \textbackslash{} | ? *})가 있음. 해당 문자를 지웁니다. 폴더는 파일 이름 앞에 씁니다.
+\item \textbf{TrailingChar}: 파일 이름이 점 또는 공백으로 끝남. 끝의 점이나 공백을 지웁니다.
+\item \textbf{ReservedName}: \texttt{CON}, \texttt{NUL}, \texttt{COM1} 같은 예약 장치 이름. 다른 이름을 씁니다.
+\item \textbf{TooLong}: 파일 이름이 255 UTF-16 단위를 초과. 이름을 줄입니다.
+\item \textbf{PathTooLong}: 전체 저장 경로가 260 UTF-16 단위에 도달. 폴더나 파일 이름을 줄입니다. \texttt{\textbackslash\textbackslash?\textbackslash} 접두사의 확장 길이 경로는 예외입니다.
+\end{itemize}
+구문 분석은 \texttt{/}와 \texttt{\textbackslash} 혼용을 허용하고 연속 구분자를 하나로 합칩니다(UNC 앞의 백슬래시 두 개는 유지). UNC는 최소 \texttt{server/share/file} 세 단계가 필요합니다. 길이는 문자 수가 아니라 UTF-16 단위로 세며, 비 BMP 문자는 2단위입니다. 아카이브 항목은 \texttt{/}를 쓰는 ASCII 상대 경로만 허용하고 백슬래시, 콜론, 절대 경로, \texttt{..}를 거부합니다.
+
+
 \subsection{포맷 버전과 호환성}
 
 모든 프로젝트 파일은 세 가지 버전 번호를 기록한다. \texttt{schema\_version} 은

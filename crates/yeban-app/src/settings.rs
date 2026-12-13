@@ -132,6 +132,15 @@ pub enum SettingsWarning {
         /// 原始值渲染（不译）。
         value: String,
     },
+    /// 持久化的 `midi_learn_bindings` 有条目无法装载（T-FIX-2017778）：
+    /// 无效 target、controller 越界、重复、超上限的条目被丢弃，
+    /// 但必须逐条具名响亮告警，不得静默丢弃。
+    DroppedMidiLearnBindings {
+        /// 设置文件路径（不译）。
+        path: PathBuf,
+        /// 被丢弃条目的原始描述（已去重，不译）。
+        dropped: Vec<String>,
+    },
 }
 
 /// `record_save_failure` 的事项闭集（语言有显式选择与
@@ -309,6 +318,11 @@ impl SettingsWarning {
                     .collect::<Vec<_>>()
                     .join("/");
                 crate::l9!(lang; format!( "设置文件（{path}）里的 audio_sample_rate={value} 不是支持的采样率（仅 {supported} Hz），已忽略该值并回落「跟随工程」；请改成支持档位或删除该项。" ); format!( "audio_sample_rate={value} in the settings file ({path}) is not a supported sample rate (only {supported} Hz); the value was ignored and the rate falls back to following the project --- change it to a supported rate or delete the entry." ); format!( "audio_sample_rate={value} dans le fichier de réglages ({path}) n'est pas une fréquence d'échantillonnage prise en charge (seulement {supported} Hz) ; la valeur a été ignorée et la fréquence suit le projet --- remplacez-la par une fréquence prise en charge ou supprimez l'entrée." ); format!( "audio_sample_rate={value} en el archivo de ajustes ({path}) no es una frecuencia de muestreo compatible (solo {supported} Hz); el valor se ignoró y la frecuencia sigue al proyecto: cámbielo por una frecuencia compatible o elimine la entrada." ); format!( "audio_sample_rate={value} no arquivo de configurações ({path}) não é uma taxa de amostragem suportada (apenas {supported} Hz); o valor foi ignorado e a taxa segue o projeto --- troque por uma taxa suportada ou apague a entrada." ); format!( "設定ファイル（{path}）の audio_sample_rate={value} は対応サンプルレートではありません（{supported} Hz のみ）。この値を無視して「プロジェクトに従う」に戻しました。対応値に直すか項目を削除してください。" ); format!( "설정 파일({path})의 audio_sample_rate={value}은(는) 지원되는 샘플 레이트가 아닙니다({supported} Hz만 가능). 해당 값을 무시하고 「프로젝트 따르기」로 되돌렸습니다. 지원 값으로 바꾸거나 항목을 삭제하세요." ); format!( "audio_sample_rate={value} в файле настроек ({path}) не является поддерживаемой частотой дискретизации (только {supported} Гц); значение проигнорировано, частота следует за проектом --- замените его поддерживаемым или удалите запись." ); format!( "audio_sample_rate={value} in der Einstellungsdatei ({path}) ist keine unterstützte Abtastrate (nur {supported} Hz); der Wert wurde ignoriert und die Rate folgt dem Projekt --- ändern Sie ihn auf eine unterstützte Rate oder löschen Sie den Eintrag." ))
+            }
+            Self::DroppedMidiLearnBindings { path, dropped } => {
+                let path = path.display();
+                let dropped = dropped.join(", ");
+                crate::l9!(lang; format!( "设置文件（{path}）里的 MIDI 学习绑定有条目无法装载，已丢弃：{dropped}。合法条目照常生效；请修正或删除这些条目。" ); format!( "Some MIDI learn bindings in the settings file ({path}) could not be loaded and were dropped: {dropped}. Valid entries still apply --- fix or delete these entries." ); format!( "Certaines liaisons d'apprentissage MIDI du fichier de réglages ({path}) n'ont pas pu être chargées et ont été abandonnées : {dropped}. Les entrées valides s'appliquent toujours --- corrigez ou supprimez ces entrées." ); format!( "Algunos enlaces de aprendizaje MIDI del archivo de ajustes ({path}) no se pudieron cargar y se descartaron: {dropped}. Las entradas válidas siguen vigentes: corrija o elimine estas entradas." ); format!( "Alguns vínculos de aprendizado MIDI no arquivo de configurações ({path}) não puderam ser carregados e foram descartados: {dropped}. As entradas válidas continuam valendo --- corrija ou apague estas entradas." ); format!( "設定ファイル（{path}）の MIDI ラーン割り当てに読み込めない項目があり、破棄しました：{dropped}。有効な項目はそのまま有効です。これらの項目を直すか削除してください。" ); format!( "설정 파일({path})의 MIDI 학습 바인딩 중 불러올 수 없는 항목이 있어 버렸습니다: {dropped}. 유효한 항목은 그대로 적용됩니다. 해당 항목을 고치거나 삭제하세요." ); format!( "Некоторые привязки MIDI-обучения в файле настроек ({path}) не удалось загрузить, они отброшены: {dropped}. Действительные записи по-прежнему действуют --- исправьте или удалите эти записи." ); format!( "Einige MIDI-Learn-Zuordnungen in der Einstellungsdatei ({path}) konnten nicht geladen werden und wurden verworfen: {dropped}. Gültige Einträge gelten weiterhin --- korrigieren oder löschen Sie diese Einträge." ))
             }
         }
     }
@@ -735,7 +749,7 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         audio_input_device: parse_audio_device_name(&value, "audio_input_device"),
         midi_input_device: parse_audio_device_name(&value, "midi_input_device"),
         midi_output_device: parse_audio_device_name(&value, "midi_output_device"),
-        midi_learn_bindings: crate::midi_learn::parse_bindings(&value),
+        midi_learn_bindings: parse_midi_learn_bindings(&value, path),
         scroll_in_play: value
             .get("scroll_in_play")
             .and_then(serde_json::Value::as_bool)
@@ -753,6 +767,25 @@ pub fn load_from(path: &std::path::Path) -> Settings {
         audio_sample_rate: parse_audio_sample_rate(&value, path),
         audio_parallel_workers: parse_audio_parallel_workers(&value),
     }
+}
+
+/// 解析 MIDI 学习绑定（T-FIX-2017778，审计620 F-07）：合法条目照常
+/// 装载；无效 target、controller 越界、重复、超上限的条目逐条具名
+/// 响亮告警（stderr + 待发警告台账），不得静默丢弃。
+fn parse_midi_learn_bindings(
+    root: &serde_json::Value,
+    path: &std::path::Path,
+) -> Vec<crate::midi_learn::MidiLearnBinding> {
+    let parsed = crate::midi_learn::parse_bindings(root);
+    if !parsed.dropped.is_empty() {
+        let warning = SettingsWarning::DroppedMidiLearnBindings {
+            path: path.to_path_buf(),
+            dropped: parsed.dropped,
+        };
+        eprintln!("[yeban-app] {}", warning.message_in(Language::ZhCn));
+        record_warning(warning);
+    }
+    parsed.bindings
 }
 
 /// 解析一个音频设备名键（T-FIX-71）：是字符串且非空 ⇒ `Some`；
@@ -2409,6 +2442,67 @@ mod tests {
             warnings[0]
                 .message_in(Language::EnUs)
                 .contains("not a supported sample rate"),
+            "英文告警须同义"
+        );
+    }
+
+    /// T-FIX-2017778 判据：持久化的无效 MIDI 学习绑定必须响亮告警
+    /// （进待发警告台账、逐条具名），合法条目照常装载；全合法、
+    /// 缺键、`null` 不告警；同一坏文件重复解析只记一条。
+    #[test]
+    fn dropped_midi_learn_bindings_warn_loudly() {
+        let path = temp_settings_path("dropped-midi-learn-bindings");
+        let _ = take_pending_warnings();
+
+        let clean = serde_json::json!({
+            "midi_learn_bindings": [
+                {"controller": 20, "target": "selected-track-volume"}
+            ]
+        });
+        assert_eq!(parse_midi_learn_bindings(&clean, &path).len(), 1);
+        assert!(parse_midi_learn_bindings(&serde_json::json!({}), &path).is_empty());
+        assert!(
+            parse_midi_learn_bindings(&serde_json::json!({"midi_learn_bindings": null}), &path)
+                .is_empty()
+        );
+        assert!(
+            take_pending_warnings().is_empty(),
+            "全合法/缺键/null 不得告警"
+        );
+
+        let dirty = serde_json::json!({
+            "midi_learn_bindings": [
+                {"controller": 20, "target": "selected-track-volume"},
+                {"controller": 200, "target": "selected-track-pan"},
+                {"controller": 21, "target": "no-such-target"},
+                {"controller": 20, "target": "selected-track-pan"}
+            ]
+        });
+        assert_eq!(
+            parse_midi_learn_bindings(&dirty, &path).len(),
+            1,
+            "合法条目照常装载"
+        );
+        // 同一坏文件再解析一次：去重，不新增。
+        assert_eq!(parse_midi_learn_bindings(&dirty, &path).len(), 1);
+
+        let warnings = take_pending_warnings();
+        assert_eq!(warnings.len(), 1, "同一坏文件只记一条：{warnings:?}");
+        assert!(matches!(
+            warnings[0],
+            SettingsWarning::DroppedMidiLearnBindings { .. }
+        ));
+        let message = warnings[0].message_in(Language::ZhCn);
+        assert!(
+            message.contains("controller=200")
+                && message.contains("target=\"no-such-target\"")
+                && message.contains("controller=20 (duplicate)"),
+            "告警须逐条具名丢弃项：{message}"
+        );
+        assert!(
+            warnings[0]
+                .message_in(Language::EnUs)
+                .contains("could not be loaded and were dropped"),
             "英文告警须同义"
         );
     }

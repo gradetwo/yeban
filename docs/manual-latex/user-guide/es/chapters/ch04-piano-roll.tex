@@ -10,8 +10,6 @@
 
 
 
-
-
 El Piano Roll\index{Piano Roll} es donde se escriben las notas MIDI: el tiempo corre en horizontal y
 la altura en vertical. Este capítulo cubre cómo abrirlo, dibujar notas, editar la
 velocidad\index{velocidad (velocity)} y cuantizar\index{cuantización (quantize)}, además de los límites actuales del arrastre de notas.
@@ -192,14 +190,14 @@ El aftertouch es una superficie dividida --- descartado al importar, usable en v
 
 \subsection{Cuantizar y humanizar}
 
-Editar $\to$ Cuantizar notas (Quantize)... abre el diálogo de cuantización. En la sección «Cuantizar», elige un «Valor de rejilla» de 1/1 a 1/64, cambia el «Carácter de rejilla» entre «Regular / Con puntillo / Tresillo» y ajusta «Swing (0--100 \%)» e «Intensidad (0--100\%)». Los valores predeterminados son 1/16, Regular, Swing 0 e Intensidad 100; después de eso, el Valor de rejilla sigue la rejilla actual del rollo (el valor de rejilla del diálogo está vinculado de forma bidireccional a la rejilla del rollo), así que el diálogo se abre con la rejilla que el rollo esté usando. La intensidad 100 ajusta del todo a la rejilla y 0 deja la posición intacta. Cuantizar afecta solo a la selección actual; sin notas seleccionadas afecta a todo el clip, y el diálogo lo indica antes de aplicar («Se aplica a todo el clip»).
-
 Editar $\to$ Cuantizar notas (Quantize)... abre el diálogo de cuantización. En la sección «Cuantizar», elige un «Valor de rejilla» de 1/1 a 1/64, cambia el «Carácter de rejilla» entre «Regular / Con puntillo / Tresillo» y ajusta «Swing (0--100 \%)» e «Intensidad (0--100\%)». Los valores predeterminados son 1/16, Regular, Swing 0 e Intensidad 100; después de eso, el Valor de rejilla sigue la rejilla actual del rollo (el valor de rejilla del diálogo está vinculado de forma bidireccional a la rejilla del rollo), así que el diálogo se abre con la rejilla que el rollo esté usando. la intensidad 100 ajusta del todo a la rejilla y 0 deja la posición intacta. Cuantizar afecta solo a la selección actual; sin notas seleccionadas afecta a todo el clip, y el diálogo lo indica antes de aplicar («Se aplica a todo el clip»). Sin un clip seleccionado, cuantizar y humanizar se rechazan y el diálogo indica «Sin clip seleccionado: selecciona primero un clip»; nunca se aplican a todo el proyecto.
 
 Editar $\to$ Humanizar notas... abre el diálogo de humanización con variación de tiempo, variación de velocidad y semilla base para que el resultado mecánico suene más natural. La intensidad pertenece solo a la sección de cuantización, no a los parámetros de humanización. Ambas operaciones afectan solo a la selección actual, o a todo el clip si no hay notas seleccionadas. La variación de tiempo es un desplazamiento de microtiempo dentro de ±240 micro ticks; un valor mayor que 240 se satura en silencio a ±240, y la variación de velocidad está limitada a 0--127.
 
 Cuantizar y humanizar son el mismo diálogo («Humanizar $\cdot$ Cuantizar»); las dos entradas de menú solo difieren en qué sección recibe el foco al abrirse: Cuantizar enfoca la sección de cuantización y Humanizar la de humanización.
 Ambas entradas abren el mismo diálogo; solo cambia dónde cae el foco al abrirlo.
+
+Cuantizar y humanizar comparten el diálogo Humanizar $\cdot$ Cuantizar: al reabrirlo en la misma sesión se conservan las entradas anteriores (valor de rejilla, modificador, swing, intensidad, fluctuación y semilla) en vez de volver a los valores de fábrica. El botón Borrar microtiempo solo existe en ese diálogo; la barra de herramientas y los menús no tienen una segunda entrada.
 
 El botón «Valor de rejilla» de la cabecera del rollo muestra el valor actual; al abrir su lista se elige de 1/1 a 1/64. Arriba está el interruptor «Snap del piano roll» (Sí / No), y el botón contiguo «Cambiar el carácter de rejilla» alterna «Regular / Con puntillo / Tresillo». Con el snap desactivado, dibujar, arrastrar, dividir, copiar y mover con precisión ya no se alinean a la rejilla; Cuantizar sigue usando la rejilla elegida en el diálogo.
 
@@ -249,7 +247,6 @@ Arrastrar una barra de velocidad con varias notas seleccionadas es relativo: tod
 Al hacer clic derecho en el área de desplazamiento del piano roll se abre su menú contextual, con cuatro elementos: \textbf{Humanizar...}, \textbf{Cuantizar...}, \textbf{Canal +1}, \textbf{Canal -1}. Humanizar... y Cuantizar... abren el mismo diálogo de humanización/cuantización que las entradas del menú Editar del apartado anterior; no se repiten aquí. Canal +1 / -1 desplaza el canal MIDI de todas las notas seleccionadas en uno hacia arriba o abajo, limitado a 0--15; sin notas seleccionadas no cambia nada y la línea de estado pide seleccionar notas primero.
 
 \paragraph{Parámetros de \texttt{velocityShapeClip} y \texttt{humanizeClip}} \texttt{velocityShapeClip} exige \texttt{seed} (derivado por pista); son opcionales \texttt{comfortMin}/\texttt{comfortMax} (65/95), \texttt{accentMin} (101), \texttt{ghostMin}/\texttt{ghostMax} (35/50), \texttt{strengthPermille} (1000; 0 deja la velocidad sin cambios) y \texttt{jitter} ($\pm3$, como máximo $\pm20$). Las bandas deben cumplir $1\le\texttt{ghostMin}\le\texttt{ghostMax}\le\texttt{comfortMin}\le\texttt{comfortMax}<\texttt{accentMin}\le127$, o la operación se rechaza. En un acorde, la nota más grave es el bajo, la más aguda (y cualquier nota suelta) es la melodía y el resto es acompañamiento; una nota en \texttt{ghostMax} o por debajo sigue siendo nota fantasma, y una nota en \texttt{accentMin} o por encima --- o una nota de melodía en un tiempo (960 ticks) --- sigue siendo acento. Los resultados se limitan a 1--127. \texttt{humanizeClip} usa por defecto \texttt{model=uniform}; \texttt{model=structured} añade \texttt{timingStdTicks}/\texttt{velocityStd} ($\sigma$ gaussiana, por defecto un tercio de la amplitud de fluctuación), \texttt{arAlphaPermille} (800, máximo 950), \texttt{hmmStayPermille} (800, 0--990, máximo 990), \texttt{hurstPermille} (810, rango 500--950) y \texttt{fgnWeightPermille} (500, rango 0--1000; 0 desactiva esa capa). En ambos modelos, un \texttt{velocityJitter} distinto de cero limita el resultado a 1--127, así que humanizar nunca crea velocidad 0; \texttt{velocityJitter=0} deja la velocidad intacta. En resumen: el modelado lleva la velocidad a bandas por rol, humanizar la dispersa alrededor de sus valores actuales, y ninguno puede producir 0 ni superar 127.
-
 
 \subsection{Herramientas de escala y acordes}
 
@@ -316,7 +313,6 @@ acordes queda fuera del alcance de este capítulo y no se describe como disponib
 
 El patrón de batería generado se edita en la rejilla de 16 pasos mediante \texttt{Editar $\to$ Rejilla de batería (Pattern)...}. Cada fila es una pista de batería (tecla GM), cada página un compás $\times$ 16 pasos; la ``Longitud del pattern'' (1--16) solo cambia la ventana de reproducción y no borra notas (acortar y alargar restaura). Véase la sección Secuenciación por pasos del capítulo de batería del manual de instrumentos.
 Las líneas de error de la rejilla de pasos se muestran actualmente en chino, independientemente del idioma de la interfaz.
-
 
 
 Editar $\to$ Caja de ritmos (Drums)... abre el diálogo: elige un estilo, ajusta complejidad/intensidad/swing/compases/semilla y genera un patrón MIDI editable. GUI/TUI siempre crean una nueva pista de batería <estilo> Drums, le instalan allí el kit de batería predeterminado y crean también una pista de retorno auxiliar <estilo> Drum Bus con los efectos de bus (se conserva el BPM del proyecto) y nunca reutilizan la pista MIDI o melódica actual; solo MCP con \texttt{trackId} explícito usa una pista existente. El diálogo lista 26 estilos de fábrica a la izquierda y una fila de botones de rol de loop debajo. La generación es una edición deshacible y no sobrescribe instrumentos ni efectos existentes. Más detalles en el libro de instrumentos, capítulo 6.

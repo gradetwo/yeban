@@ -1,7 +1,9 @@
 //! **「另存为」路径解析**（T-FIX-1120）：把用户粘进文件名框的完整路径拆成
 
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use crate::path_normalize::{LEGACY_MAX_PATH, path_utf16_units};
 
 /// 一条解析后的保存落点。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,14 +79,14 @@ pub enum SavePathError {
     TooLong {
         /// 用户输入的文件名（最后一段）。
         name: String,
-        /// 实际字符数。
-        chars: usize,
+        /// 实际 UTF-16 单元数（Windows 长度口径）。
+        units: usize,
     },
     /// Windows 传统保存对话框/路径总长度已到 `MAX_PATH` 边界；对话框可能
     /// 已经把用户输入的文件名截短，必须拒绝写盘而不是保存一个改名文件。
     PathTooLong {
-        /// 实际字符数。
-        chars: usize,
+        /// 实际 UTF-16 单元数（Windows 长度口径）。
+        units: usize,
     },
 }
 
@@ -93,48 +95,112 @@ impl fmt::Display for SavePathError {
         match self {
             Self::Empty => write!(
                 f,
-                "文件名为空。请输入文件名（例如 `我的工程.yeban`），或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
+                "{}",
+                crate::tr!(
+                    "文件名为空。请输入文件名（例如 `我的工程.yeban`），或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
+                )
             ),
             Self::Nul => write!(
                 f,
-                "路径里有不可见的 NUL 字符。请重新复制路径，去掉隐藏字符后再试。"
+                "{}",
+                crate::tr!("路径里有不可见的 NUL 字符。请重新复制路径，去掉隐藏字符后再试。")
             ),
             Self::DriveRelative(input) => write!(
                 f,
-                "路径 `{input}` 是盘符相对路径（盘符后没有反斜杠）。请改成绝对路径，例如 `C:\\...`，或只填文件名。"
+                "{}",
+                crate::trf!(
+                    "路径 `{}` 是盘符相对路径（盘符后没有反斜杠）。请改成绝对路径，例如 `C:\\...`，或只填文件名。",
+                    input
+                )
             ),
             Self::RootedWithoutDrive(input) => write!(
                 f,
-                "路径 `{input}` 没有盘符，Windows 无法确定存到哪个盘。请补上盘符（例如 `C:\\Users\\...`），或只填文件名。"
+                "{}",
+                crate::trf!(
+                    "路径 `{}` 没有盘符，Windows 无法确定存到哪个盘。请补上盘符（例如 `C:\\Users\\...`），或只填文件名。",
+                    input
+                )
             ),
             Self::MissingFileName(input) => write!(
                 f,
-                "路径 `{input}` 最后缺少文件名。请在末尾补上文件名（例如 `我的工程.yeban`）。"
+                "{}",
+                crate::trf!(
+                    "路径 `{}` 最后缺少文件名。请在末尾补上文件名（例如 `我的工程.yeban`）。",
+                    input
+                )
             ),
             Self::InvalidFileNameChar { name, ch } => write!(
                 f,
-                "文件名 `{name}` 含 Windows 不允许的字符 `{ch}`。请删掉 `{ch}`；文件名里不能带冒号，目录只能写在路径前面。"
+                "{}",
+                crate::trf!(
+                    "文件名 `{}` 含 Windows 不允许的字符 `{}`。请删掉 `{}`；文件名里不能带冒号，目录只能写在路径前面。",
+                    name,
+                    ch,
+                    ch
+                )
             ),
-            Self::TrailingChar { name, ch } => write!(
-                f,
-                "文件名 `{name}` 以{}结尾，Windows 会截断或拒绝。请删掉末尾的{}。",
-                if *ch == '.' { "点" } else { "空格" },
-                if *ch == '.' { "点" } else { "空格" }
-            ),
+            Self::TrailingChar { name, ch } => {
+                let kind = if *ch == ' ' {
+                    crate::l9!(
+                        crate::host::current_language();
+                        "空格";
+                        "space";
+                        "espace";
+                        "espacio";
+                        "espaço";
+                        "空白";
+                        "공백";
+                        "пробел";
+                        "Leerzeichen"
+                    )
+                } else {
+                    crate::l9!(
+                        crate::host::current_language();
+                        "点";
+                        "dot";
+                        "point";
+                        "punto";
+                        "ponto";
+                        "点";
+                        "점";
+                        "точка";
+                        "Punkt"
+                    )
+                };
+                write!(
+                    f,
+                    "{}",
+                    crate::trf!(
+                        "文件名 `{}` 以{}结尾，Windows 会截断或拒绝。请删掉末尾的{}。",
+                        name,
+                        kind,
+                        kind
+                    )
+                )
+            }
             Self::ReservedName(name) => write!(
-                f,
-                "`{name}` 是 Windows 保留设备名，不能作为文件名。请换一个名字（例如 `我的工程.yeban`）。"
-            ),
-            Self::TooLong { name, chars } => write!(
-                f,
-                "文件名 `{name}` 过长（{chars} 个字符，上限 255）。请缩短文件名后再试。"
-            ),
-            Self::PathTooLong { chars } => write!(
                 f,
                 "{}",
                 crate::trf!(
-                    "保存路径总长度 {} 个字符，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。",
-                    chars
+                    "`{}` 是 Windows 保留设备名，不能作为文件名。请换一个名字（例如 `我的工程.yeban`）。",
+                    name
+                )
+            ),
+            Self::TooLong { name, units } => write!(
+                f,
+                "{}",
+                crate::trf!(
+                    "文件名 `{}` 过长（{} 个 UTF-16 单元，上限 255）。请缩短文件名后再试。",
+                    name,
+                    units
+                )
+            ),
+            Self::PathTooLong { units } => write!(
+                f,
+                "{}",
+                crate::trf!(
+                    "保存路径总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。",
+                    units
                 )
             ),
         }
@@ -266,9 +332,9 @@ fn non_empty_parts(input: &str) -> Vec<&str> {
 /// 的尾部截掉；此时不能拿返回值继续写盘。已显式带 `\\?\` 的扩展长度路径
 /// 不受此限。
 fn validate_total_path_length(normalized: &str) -> Result<(), SavePathError> {
-    let chars = normalized.chars().count();
-    if chars >= crate::path_normalize::LEGACY_MAX_PATH && !normalized.starts_with(r"\\?\") {
-        return Err(SavePathError::PathTooLong { chars });
+    let units = path_utf16_units(Path::new(normalized));
+    if units >= LEGACY_MAX_PATH && !normalized.starts_with(r"\\?\") {
+        return Err(SavePathError::PathTooLong { units });
     }
     Ok(())
 }
@@ -342,11 +408,11 @@ fn validate_file_name(name: &str) -> Result<(), SavePathError> {
     if reserved {
         return Err(SavePathError::ReservedName(name.to_owned()));
     }
-    let chars = name.chars().count();
-    if chars > 255 {
+    let units = path_utf16_units(Path::new(name));
+    if units > 255 {
         return Err(SavePathError::TooLong {
             name: name.to_owned(),
-            chars,
+            units,
         });
     }
     Ok(())

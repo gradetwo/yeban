@@ -10,8 +10,6 @@
 
 
 
-
-
 O Piano Roll é onde as notas MIDI são escritas: o tempo corre na horizontal, a altura
 na vertical. Este capítulo cobre como abri-lo, desenhar notas, editar a velocidade\index{velocidade MIDI (velocity)} e
 quantizar, além dos limites atuais do arraste de notas.
@@ -187,13 +185,13 @@ O aftertouch é uma superfície dividida --- descartado na importação, utiliz�
 
 \subsection{Quantizar e humanizar}
 
-Editar $\to$ Quantizar notas (Quantize)... abre a caixa de diálogo de quantização. Na seção de quantização, escolha um «Valor da grade» de 1/1 a 1/64, alterne o «Caráter da grade» entre «Regular / Pontuada / Quiáltera» e ajuste «Swing (0--100\%)» e «Intensidade (0--100\%)». Os padrões são 1/16, Regular, Swing 0 e Intensidade 100; depois disso, o Valor da grade acompanha a grade atual do Piano Roll (o valor da grade do diálogo está vinculado de forma bidirecional à grade do Piano Roll), de modo que o diálogo abre com a grade que o Piano Roll estiver usando. A intensidade 100 alinha totalmente à grade e 0 mantém a posição. A quantização afeta apenas a seleção atual; sem notas selecionadas, afeta o clipe inteiro, e a caixa de diálogo informa «Aplica-se ao clipe inteiro» antes de aplicar.
-
 Editar $\to$ Quantizar notas (Quantize)... abre a caixa de diálogo de quantização. Na seção de quantização, escolha um «Valor da grade» de 1/1 a 1/64, alterne o «Caráter da grade» entre «Regular / Pontuada / Quiáltera» e ajuste «Swing (0--100\%)» e «Intensidade (0--100\%)». Os padrões são 1/16, Regular, Swing 0 e Intensidade 100; depois disso, o Valor da grade acompanha a grade atual do Piano Roll (o valor da grade do diálogo está vinculado de forma bidirecional à grade do Piano Roll), de modo que o diálogo abre com a grade que o Piano Roll estiver usando. a intensidade 100 alinha totalmente à grade e 0 mantém a posição. A quantização afeta apenas a seleção atual; sem notas selecionadas, afeta o clipe inteiro, e a caixa de diálogo informa «Aplica-se ao clipe inteiro» antes de aplicar. Sem um clipe selecionado, quantizar e humanizar são rejeitados e a caixa de diálogo informa «Nenhum clipe selecionado: selecione um clipe primeiro»; eles nunca se aplicam ao projeto inteiro.
 
 Editar $\to$ Humanizar notas... abre a caixa de diálogo de humanização com quantidade de jitter de timing (ticks), quantidade de jitter de velocidade (±n) e semente base, para tornar o resultado mecânico mais natural. A intensidade pertence apenas à seção de quantização, não aos parâmetros de humanização. Ambas as operações afetam apenas a seleção atual, ou o clipe inteiro quando não há notas selecionadas. O jitter de timing é um deslocamento de microtiming dentro de ±240 micro ticks; valores acima de 240 saturam silenciosamente em ±240, e o jitter de velocidade é limitado a 0--127.
 
 Quantizar e humanizar são a mesma caixa de diálogo («Humanizar $\cdot$ Quantizar»); as duas entradas de menu diferem apenas em qual seção recebe o foco ao abrir: Quantizar foca a seção de quantização e Humanizar a de humanização.
+
+Quantizar e humanizar compartilham a caixa Humanizar $\cdot$ Quantizar: reabri-la na mesma sessão mantém as entradas anteriores (valor de grade, modificador, swing, intensidade, flutuação e semente) em vez de voltar aos padrões de fábrica. O botão Limpar microtempo existe só nessa caixa; a barra de ferramentas e os menus não têm segunda entrada.
 
 O botão «Valor da grade» no topo do Piano Roll mostra o valor atual; na lista, escolha de 1/1 a 1/64. No topo da lista fica o interruptor «Snap do piano roll» (Ligado / Desligado), e o botão ao lado, «Alternar o caráter da grade», alterna «Regular / Pontuada / Quiáltera». Com o snap desligado, desenhar, arrastar, dividir, copiar e mover com precisão deixam de se alinhar à grade; a quantização continua usando a grade escolhida na caixa de diálogo.
 
@@ -244,7 +242,6 @@ Clicar com o botão direito na área de rolagem do piano roll abre seu menu de c
 
 \paragraph{Parâmetros de \texttt{velocityShapeClip} e \texttt{humanizeClip}} \texttt{velocityShapeClip} exige \texttt{seed} (derivado por faixa); são opcionais \texttt{comfortMin}/\texttt{comfortMax} (65/95), \texttt{accentMin} (101), \texttt{ghostMin}/\texttt{ghostMax} (35/50), \texttt{strengthPermille} (1000; 0 deixa a velocidade inalterada) e \texttt{jitter} ($\pm3$, no máximo $\pm20$). As bandas devem satisfazer $1\le\texttt{ghostMin}\le\texttt{ghostMax}\le\texttt{comfortMin}\le\texttt{comfortMax}<\texttt{accentMin}\le127$, ou a operação é recusada. Num acorde, a nota mais grave é o baixo, a mais aguda (e qualquer nota sozinha) é a melodia e o resto é acompanhamento; uma nota em \texttt{ghostMax} ou abaixo continua nota fantasma, e uma nota em \texttt{accentMin} ou acima --- ou uma nota de melodia num tempo (960 ticks) --- continua acento. Os resultados são limitados a 1--127. \texttt{humanizeClip} usa por padrão \texttt{model=uniform}; \texttt{model=structured} acrescenta \texttt{timingStdTicks}/\texttt{velocityStd} ($\sigma$ gaussiano, por padrão um terço da amplitude de flutuação), \texttt{arAlphaPermille} (800, no máximo 950), \texttt{hmmStayPermille} (800, 0--990, no máximo 990), \texttt{hurstPermille} (810, faixa 500--950) e \texttt{fgnWeightPermille} (500, faixa 0--1000; 0 desativa essa camada). Nos dois modelos, um \texttt{velocityJitter} diferente de zero limita o resultado a 1--127, então humanizar nunca cria velocidade 0; \texttt{velocityJitter=0} deixa a velocidade intacta. Em resumo: a modelagem leva a velocidade a bandas por papel, humanizar a espalha em torno dos valores atuais, e nenhum dos dois pode produzir 0 nem passar de 127.
 
-
 \subsection{Ferramentas de escala e acordes}
 
 A versão atual oferece rótulos de teclas nas pistas de altura como referências de altura; ferramentas autônomas de geração de escalas/acordes não são oferecidas nesta
@@ -290,7 +287,6 @@ deste capítulo e não é descrita como disponível. A análise harmônica está
 
 O pattern de bateria gerado pode ser editado na grade de 16 passos via \texttt{Editar $\to$ Grade de bateria (Pattern)...}. Cada linha é uma faixa de bateria (tecla GM), cada página é um compasso $\times$ 16 passos; o comprimento do pattern (1--16) altera apenas a janela de reprodução e não apaga notas (encurtar e estender restaura). Veja a seção Sequenciamento por passos no capítulo de bateria do manual de instrumentos.
 As linhas de erro da grade de passos são atualmente exibidas em chinês, independentemente do idioma da interface.
-
 
 
 Editar $\to$ Caixa de ritmos (Drums)... abre a caixa: escolha um estilo, ajuste complexidade/intensidade/swing/compassos/semente e gere um padrão MIDI editável. A GUI e a TUI sempre criam uma nova faixa de bateria <estilo> Drums, instalam nela o kit de bateria padrão e também criam uma faixa de retorno auxiliar <estilo> Drum Bus com os efeitos de bus (BPM do projeto preservado) e nunca reutilizam a faixa MIDI ou melódica atual; apenas MCP com \texttt{trackId} explícito usa uma faixa existente. A caixa lista 26 estilos de fábrica à esquerda, com uma fileira de botões de papel de loop abaixo. A geração é uma edição desfeita e não sobrescreve instrumentos ou efeitos existentes. Veja o livro de instrumentos, capítulo 6.

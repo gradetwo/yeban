@@ -2297,6 +2297,15 @@ pub fn apply_meters(ui: &MainWindow, snapshot: &MeterSnapshot) {
     }
 }
 
+/// 就地同步 Slint `VecModel` 到 `values`：公共前后缀不动，中段逐行改写，
+/// 长度差用行级 insert/remove 补齐。返回 `false` 仅当模型不是 `VecModel`
+/// （调用方才整份替换）。
+///
+/// T-FIX-2017774：旧实现长度一变就返回 `false`，调用方整份换新模型 ——
+/// 一次双击建片段（片段数 0→1）触发十余个模型 reset（clip 平行数组、
+/// timeline-blocks、选中标志、资产池等），Slint 侧 repeater 委托全量重建、
+/// 脏区扩到整棵绑定子树，首帧可见更新被拖到数百毫秒。行级 insert/remove
+/// 只通知增删的那一行，失效范围收敛到新片段本身。
 pub(super) fn update_model_in_place<T: Clone + 'static, V>(
     model: &ModelRc<T>,
     values: &[V],
@@ -2307,13 +2316,32 @@ pub(super) fn update_model_in_place<T: Clone + 'static, V>(
         slint::Model::as_any(model).downcast_ref::<VecModel<T>>(),
         false
     );
-    if slint::Model::row_count(vec) != values.len() {
-        return false;
+    let old_len = slint::Model::row_count(vec);
+    let new_len = values.len();
+    let row_eq = |old_index: usize, new_index: usize| {
+        slint::Model::row_data(vec, old_index)
+            .is_some_and(|current| eq(&current, &values[new_index]))
+    };
+    let mut start = 0;
+    while start < old_len.min(new_len) && row_eq(start, start) {
+        start += 1;
     }
-    for (index, value) in values.iter().enumerate() {
-        if slint::Model::row_data(vec, index).is_none_or(|current| !eq(&current, value)) {
-            vec.set_row_data(index, to_item(value));
+    let (mut old_end, mut new_end) = (old_len, new_len);
+    while old_end > start && new_end > start && row_eq(old_end - 1, new_end - 1) {
+        old_end -= 1;
+        new_end -= 1;
+    }
+    let overlap = (old_end - start).min(new_end - start);
+    for offset in 0..overlap {
+        if !row_eq(start + offset, start + offset) {
+            vec.set_row_data(start + offset, to_item(&values[start + offset]));
         }
+    }
+    for _ in overlap..(old_end - start) {
+        vec.remove(start + overlap);
+    }
+    for offset in overlap..(new_end - start) {
+        vec.insert(start + offset, to_item(&values[start + offset]));
     }
     true
 }
@@ -6702,39 +6730,13 @@ pub fn refresh_timeline_block_selected(ui: &MainWindow) {
     let cur_pri = ui.get_timeline_block_primary();
 
     if selected_count == 0 && primary_str.is_empty() {
-        let cleared_sel = cur_sel
-            .as_any()
-            .downcast_ref::<VecModel<bool>>()
-            .is_some_and(|vec| {
-                if vec.row_count() != block_count {
-                    return false;
-                }
-                for i in 0..block_count {
-                    if vec.row_data(i) == Some(true) {
-                        vec.set_row_data(i, false);
-                    }
-                }
-                true
-            });
-        if !cleared_sel {
-            ui.set_timeline_block_selected(ModelRc::new(VecModel::from(vec![false; block_count])));
+        // T-FIX-2017774：长度变化也走行级 insert/remove，不整份换模型。
+        let cleared = vec![false; block_count];
+        if !update_bool_model_in_place(&cur_sel, &cleared) {
+            ui.set_timeline_block_selected(ModelRc::new(VecModel::from(cleared.clone())));
         }
-        let cleared_pri = cur_pri
-            .as_any()
-            .downcast_ref::<VecModel<bool>>()
-            .is_some_and(|vec| {
-                if vec.row_count() != block_count {
-                    return false;
-                }
-                for i in 0..block_count {
-                    if vec.row_data(i) == Some(true) {
-                        vec.set_row_data(i, false);
-                    }
-                }
-                true
-            });
-        if !cleared_pri {
-            ui.set_timeline_block_primary(ModelRc::new(VecModel::from(vec![false; block_count])));
+        if !update_bool_model_in_place(&cur_pri, &cleared) {
+            ui.set_timeline_block_primary(ModelRc::new(VecModel::from(cleared)));
         }
         return;
     }

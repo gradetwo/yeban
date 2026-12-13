@@ -196,6 +196,8 @@ Edit $\to$ Humanize Notes... opens the Humanize dialog with ``Timing Jitter (Tic
 
 Quantize and Humanize are the same dialog (``Humanize $\cdot$ Quantize''); the two menu entries differ only in which section receives focus on open --- Quantize focuses the Quantize section, Humanize the Humanize section.
 
+Quantize and Humanize share the Humanize $\cdot$ Quantize dialog: reopening it in the same session keeps the previous inputs (grid note value, modifier, swing, strength, jitter and seed) instead of resetting to factory defaults. The Clear Micro-Timing button exists only in that dialog; the toolbar and menus have no second entry.
+
 The grid-note value button at the top of the roll shows the current value; open its list to choose 1/1 to 1/64. Piano Roll Snap (ON / OFF) sits at the top of that list, and the adjacent Grid feel button cycles Straight / Dotted / Triplet. With snap off, drawing, dragging, splitting, copying and nudging no longer align to the grid; Quantize still uses the grid chosen in the Quantize dialog.
 
 \paragraph{Humanize defaults and the structured model} In the GUI Humanize section, timing jitter and velocity jitter both default to 10, and the base seed defaults to the project seed; the seed is derived per track, so the same seed on the same track reproduces the same result. The GUI offers uniform jitter only, with no model choice; MCP \texttt{humanizeClip} additionally has a \texttt{model=structured} structured model (Gaussian $\sigma$ defaulting to one third of the jitter amplitude, autoregressive coefficient $\alpha$ defaulting to 800‰ with a maximum of 950‰). This is a GUI/MCP asymmetry: the structured model is reachable only through MCP.

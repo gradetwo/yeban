@@ -138,6 +138,20 @@ name, so the write is refused instead of turning a long file name into an 8.3
 short name. Do: retry with a path or file name that can be normalized.
 \end{itemize}
 
+\subsection{Additional Windows save-path rejections}
+Besides the general categories above, Save As also rejects the following Windows path cases before writing; the message names the path or file name, and the fix is to rename or choose another path.
+\begin{itemize}
+\item \textbf{DriveRelative}: only a drive letter, with no backslash (for example \texttt{\detokenize{C:foo}}). Use an absolute path (\texttt{\detokenize{C:\...}}) or only a file name.
+\item \textbf{RootedWithoutDrive}: starts with a single backslash and has no drive letter (for example \texttt{\detokenize{\Users\...}}). Add a drive letter (\texttt{\detokenize{C:\Users\...}}) or enter only a file name.
+\item \textbf{InvalidFileNameChar}: the file name contains a character Windows forbids (for example \texttt{< > : " / \textbackslash{} | ? *}). Remove it; folders must come before the file name.
+\item \textbf{TrailingChar}: the file name ends with a dot or a space. Remove the trailing dot or space.
+\item \textbf{ReservedName}: the file name is a reserved device name such as \texttt{CON}, \texttt{NUL}, or \texttt{COM1}. Choose another name.
+\item \textbf{TooLong}: the file name exceeds 255 UTF-16 units. Shorten it.
+\item \textbf{PathTooLong}: the whole save path reaches 260 UTF-16 units. Shorten the folder or file name; an extended-length path with the \texttt{\textbackslash\textbackslash?\textbackslash} prefix is exempt.
+\end{itemize}
+Parsing accepts mixed \texttt{/} and \texttt{\textbackslash} and collapses repeated separators to one (keeping the two leading backslashes of a UNC path); a UNC path needs at least \texttt{server/share/file}. Length is counted in UTF-16 units, not characters: a non-BMP character takes two units. Archive entries accept only ASCII relative paths with \texttt{/}, and reject backslashes, colons, absolute paths, and \texttt{..}.
+
+
 \subsection{Format Version and Compatibility}
 
 Every project file records three version numbers: \texttt{schema\_version} (the

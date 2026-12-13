@@ -57,9 +57,9 @@ Cmd/Ctrl+单击 & 循环切换该点的曲线：线性 $\to$ 指数 $\to$ 对数
 \end{tabular}
 \end{table}
 
-吸附的控制源要分清：单击新增/改值、Shift+单击与拖动落点的 tick 按\textbf{钢琴卷帘}的吸附开关与网格吸附（\texttt{roll\_snap\_enabled} 与卷帘网格的音符值/模式），不是编曲工具栏的吸附开关（\texttt{arr\_snap\_enabled} 只管编曲层）；关掉卷帘吸附则不吸附。删点与切曲线不吸附，只取时间轴 8 像素容差内最近的顶点。曲线形状在工程 JSON 与 MCP 里只有四个规范字面量 \texttt{Linear}、\texttt{Exponential}、\texttt{Logarithmic}、\texttt{SCurve}（TitleCase），别名与小写写法一律拒绝；本章的中文名（线性、指数、对数、S 形）只是显示译名。
+吸附的控制源要分清：单击新增/改值、Shift+单击与拖动落点的 tick 按\textbf{钢琴卷帘}的吸附开关与网格吸附（\texttt{roll\_snap\_enabled} (\texttt{snap\_tick}, \texttt{roll\_snap\_ticks\_from\_ui}) 与卷帘网格的音符值/模式），不是编曲工具栏的吸附开关（\texttt{arr\_snap\_enabled} 只管编曲层）；关掉卷帘吸附则不吸附。删点与切曲线不吸附，只取时间轴 8 像素容差内最近的顶点。曲线形状在工程 JSON 与 MCP 里只有四个规范字面量 \texttt{Linear}、\texttt{Exponential}、\texttt{Logarithmic}、\texttt{SCurve}（TitleCase），别名与小写写法一律拒绝；本章的中文名（线性、指数、对数、S 形）只是显示译名。
 
-断点的 tick 吸附到网格：单击增/改、Shift+单击新增、拖动落点的 tick 都经 \texttt{snap\_tick} 吸附到当前卷帘网格，网格取自 \texttt{roll\_snap\_ticks\_from\_ui}（卷帘网格与吸附开关的当前设置）。每条泳道还可单独折叠/展开：泳道头有折叠按钮（\texttt{fold-toggle}），只收起或展开这一条泳道，与整体显示/隐藏泳道相互独立。
+每条泳道还可单独折叠/展开：泳道头有折叠按钮（\texttt{fold-toggle}），只收起或展开这一条泳道，与整体显示/隐藏泳道相互独立。
 
 顶点没有可见标记：曲线是一条 1.5\,px 描边的路径，顶点只是拐点，没有圆点或手柄；命中仍按
 时间轴 8 像素容差（拖动另需纵向 8 像素内），点按要凭位置。回执也不对称：只有单击改值成功会写 tick 与「旧值 $\to$ 新值」，
@@ -85,7 +85,7 @@ MIDI CC & （空） & $0$--$127$（原生） \\
 
 TUI 则有选中点，与 GUI 相反：自动化视图里 j/k 在点列表中移动选中点，a 在小节光标处按当前生效值落一个点，+/\- 按步长微调选中点的值（音量 0.5\,dB、声相 0.05），Delete 删除选中点；在选中点的精确 tick 写值时，值越出泳道有效值域直接拒绝、不钳制。
 
-\subsection{四种写入模式（模型四种，界面两态）}
+\subsection{四种写入模式（模型四种，短名四种）}
 
 模型定义了四种自动化写入模式，但\textbf{界面与 MCP 的入口不同}：泳道头的写模式按钮只在「关」与「触碰」之间循环（\texttt{Off}$\to$\texttt{Touch}，再从 \texttt{Touch}、\texttt{Write} 或 \texttt{Latch} 一律回到 \texttt{Off}）——也就是说，界面上的 Write/Latch 点一下就直接跳回「关」，不会停在它们上面；MCP 的 \texttt{setAutomationLane} 可以把写入模式直接设成 \texttt{Write} 或 \texttt{Latch}，旧工程读回的 Write/Latch 也按原值保留，界面角标与写模式按钮按实际模式显示短名（关/触碰/写入/锁存）。
 
@@ -103,7 +103,7 @@ Write 与 Latch 并不是「只在模型里存在」：MCP 的 \texttt{setAutoma
 
 「关」以外的写入模式是另一套：播放中把写入模式设成非「关」（\texttt{Touch}/\texttt{Write}/\texttt{Latch}，后者两个只能经 MCP 设置），音量推子不再平移整条曲线，而是在播放头位置写一个 \texttt{Touch} 单点——此时整条平移被跳过，推子的静态值与曲线读数会短暂不一致，直到松手写出点位。停止状态下推子仍只改静态值，不写点；只有武装了写入模式的泳道才出点，未武装的轨不受影响。
 
-剪贴板、吸附、折叠与 MCP 上限：复制取选中轨全部带点泳道（主总线或无点时无内容），粘贴以播放头锚定首点、相对偏移保持、同 tick 先删后贴、值钳到目标域、一步撤销；跨轨时 \texttt{TrackVolume}/\texttt{TrackPan}/\texttt{Macro}/\texttt{MidiCc} 可重定向，\texttt{DeviceParam}/\texttt{SendGain} 跨轨拒绝（automation clipboard）。单击增/改点、Shift+单击强制新增与拖动落点的 tick 经 \texttt{snap\_tick} 吸附钢琴卷帘网格（含吸附开关）；删点与切曲线不吸附，只按 8 像素容差取最近点。泳道头折叠/展开按钮只存界面模型 \texttt{automation-lane-folded}，不进工程，重开全展开；泳道头读开关按钮点按切换 \texttt{readEnabled}，成隐式形状时整泳道移除。 泳道头的写模式按钮本身是一个带文字的按钮：文案形如「写入模式 {}（点击切换）」，括号里的 {} 是当前模式（Off/Touch/Write/Latch 的界面显示名）；点一下按上面的循环换档，Write/Latch 会被直接推回「关」。切档会写一条回执，形如「自动化写入模式：{} → {}（{} · {}）」——旧模式、新模式、轨名、目标名四段齐全；而删点、切曲线、拖动顶点都不写回执，只有单击改值写改值回执，两者的差别在反馈上看得见。MCP \texttt{yeban\_edit\_automation} 一次写一个点、缺省只读、ticks 读数最多 256（\texttt{MAX\_READ\_TICKS}）、curve 只接受规范名 Linear/Exponential/Logarithmic/SCurve、pointId 缺省确定性派生；删点走 \texttt{removeAutomationPoint}、改属性走 \texttt{setAutomationLane}。跟随不对称汇总：只有音量推子平移已读启用音量泳道（逐点钳 $-60..+12$、同撤销步），声相/发送/设备参数改静态值不平移对应泳道。 MCP 写点时 \texttt{value} 超出泳道有效值域会被响亮拒绝、不是钳制（与剪贴板粘贴的钳制不同）；\texttt{curve} 省略时缺省 \texttt{Linear}。
+折叠与 MCP 上限：泳道头折叠/展开按钮只存界面模型 \texttt{automation-lane-folded}，不进工程，重开全展开；泳道头读开关按钮点按切换 \texttt{readEnabled}，成隐式形状时整泳道移除。 泳道头的写模式按钮本身是一个带文字的按钮：文案形如「写入模式 {}（点击切换）」，括号里的 {} 是当前模式（Off/Touch/Write/Latch 的界面显示名）；点一下按上面的循环换档，Write/Latch 会被直接推回「关」。切档会写一条回执，形如「自动化写入模式：{} → {}（{} · {}）」——旧模式、新模式、轨名、目标名四段齐全；而删点、切曲线、拖动顶点都不写回执，只有单击改值写改值回执，两者的差别在反馈上看得见。MCP \texttt{yeban\_edit\_automation} 一次写一个点、缺省只读、ticks 读数最多 256（\texttt{MAX\_READ\_TICKS}）、curve 只接受规范名 Linear/Exponential/Logarithmic/SCurve、pointId 缺省确定性派生；删点走 \texttt{removeAutomationPoint}、改属性走 \texttt{setAutomationLane}。跟随不对称汇总：只有音量推子平移已读启用音量泳道（逐点钳 $-60..+12$、同撤销步），声相/发送/设备参数改静态值不平移对应泳道。 MCP 写点时 \texttt{value} 超出泳道有效值域会被响亮拒绝、不是钳制（与剪贴板粘贴的钳制不同）；\texttt{curve} 省略时缺省 \texttt{Linear}。
 
 快捷键那条路也要说清：时间线与卷帘共用同一个 Cmd/Ctrl+C，复制什么由选区决定、并按固定顺序回落——有音符选区就复制音符，没有就复制片段选区，再没有就复制选中轨的全部自动化点集，三样都没有才响亮提示失败；复制任一类都会清空另外两类（音符/自动化/片段三槽互斥）。Cmd/Ctrl+V 只按剪贴板里有什么分流，优先级固定为音符 $\to$ 自动化 $\to$ 片段：音符槽非空走音符粘贴，为空才看自动化槽，两者都空才贴片段；选区不参与这条判据，所以「有音符选区但音符槽为空」时贴出来的是片段，而不是直接失败。键位与编辑菜单的改写见第~\ref{ch:shortcuts}~章。
 

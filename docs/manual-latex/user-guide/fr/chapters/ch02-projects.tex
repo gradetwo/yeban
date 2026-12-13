@@ -145,6 +145,20 @@ Windows ; l'écriture est refusée plutôt que de transformer un nom long en nom
 court 8.3. À faire : réessayer avec un chemin ou un nom normalisable.
 \end{itemize}
 
+\subsection{Refus supplémentaires de chemins d'enregistrement sous Windows}
+En plus des catégories générales ci-dessus, « Enregistrer sous » refuse les cas Windows suivants avant toute écriture ; le message nomme le chemin ou le fichier, et la solution est de renommer ou de choisir un autre chemin.
+\begin{itemize}
+\item \textbf{DriveRelative} : lettre de lecteur seule, sans barre oblique inverse (par exemple \texttt{\detokenize{C:foo}}). Utilisez un chemin absolu (\texttt{\detokenize{C:\...}}) ou seulement un nom de fichier.
+\item \textbf{RootedWithoutDrive} : commence par une seule barre oblique inverse et n'a pas de lettre de lecteur (par exemple \texttt{\detokenize{\Users\...}}). Ajoutez une lettre de lecteur (\texttt{\detokenize{C:\Users\...}}) ou saisissez seulement un nom de fichier.
+\item \textbf{InvalidFileNameChar} : le nom contient un caractère interdit par Windows (par exemple \texttt{< > : " / \textbackslash{} | ? *}). Supprimez-le ; les dossiers doivent précéder le nom.
+\item \textbf{TrailingChar} : le nom se termine par un point ou une espace. Supprimez le point ou l'espace final.
+\item \textbf{ReservedName} : le nom est un nom de périphérique réservé comme \texttt{CON}, \texttt{NUL} ou \texttt{COM1}. Choisissez un autre nom.
+\item \textbf{TooLong} : le nom dépasse 255 unités UTF-16. Raccourcissez-le.
+\item \textbf{PathTooLong} : le chemin complet atteint 260 unités UTF-16. Raccourcissez le dossier ou le nom ; un chemin étendu préfixé par \texttt{\textbackslash\textbackslash?\textbackslash} en est exempté.
+\end{itemize}
+L'analyse accepte \texttt{/} et \texttt{\textbackslash} mélangés et réduit les séparateurs répétés à un seul (en conservant les deux barres initiales d'un chemin UNC) ; un chemin UNC exige au moins \texttt{server/share/file}. La longueur se compte en unités UTF-16, pas en caractères : un caractère hors BMP occupe deux unités. Les entrées d'archive n'acceptent que des chemins relatifs ASCII avec \texttt{/} et refusent les barres obliques inverses, les deux-points, les chemins absolus et \texttt{..}.
+
+
 \subsection{Version du format et compatibilité}
 
 Chaque fichier de projet enregistre trois numéros de version : \texttt{schema\_version}

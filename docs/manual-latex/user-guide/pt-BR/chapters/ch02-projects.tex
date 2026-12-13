@@ -147,6 +147,20 @@ longo em nome curto 8.3. O que fazer: tente de novo com um caminho ou nome que
 possa ser normalizado.
 \end{itemize}
 
+\subsection{Rejeições adicionais de caminhos de salvamento no Windows}
+Além das categorias gerais acima, «Salvar como» rejeita os seguintes casos do Windows antes de gravar; a mensagem informa o caminho ou o nome, e a solução é renomear ou escolher outro caminho.
+\begin{itemize}
+\item \textbf{DriveRelative}: apenas uma letra de unidade, sem barra invertida (por exemplo, \texttt{\detokenize{C:foo}}). Use um caminho absoluto (\texttt{\detokenize{C:\...}}) ou apenas um nome de arquivo.
+\item \textbf{RootedWithoutDrive}: começa com uma única barra invertida e não tem letra de unidade (por exemplo, \texttt{\detokenize{\Users\...}}). Adicione uma letra de unidade (\texttt{\detokenize{C:\Users\...}}) ou digite apenas um nome de arquivo.
+\item \textbf{InvalidFileNameChar}: o nome contém um caractere proibido pelo Windows (por exemplo, \texttt{< > : " / \textbackslash{} | ? *}). Remova-o; as pastas devem vir antes do nome.
+\item \textbf{TrailingChar}: o nome termina em ponto ou espaço. Remova o ponto ou espaço final.
+\item \textbf{ReservedName}: o nome é um dispositivo reservado como \texttt{CON}, \texttt{NUL} ou \texttt{COM1}. Escolha outro nome.
+\item \textbf{TooLong}: o nome excede 255 unidades UTF-16. Encurte-o.
+\item \textbf{PathTooLong}: o caminho completo atinge 260 unidades UTF-16. Encurte a pasta ou o nome; um caminho estendido com o prefixo \texttt{\textbackslash\textbackslash?\textbackslash} é isento.
+\end{itemize}
+A análise aceita \texttt{/} e \texttt{\textbackslash} misturados e reduz separadores repetidos a um (preservando as duas barras iniciais de um caminho UNC); um caminho UNC exige pelo menos \texttt{server/share/file}. O comprimento é contado em unidades UTF-16, não em caracteres: um caractere fora do BMP ocupa duas unidades. Entradas de arquivo aceitam apenas caminhos relativos ASCII com \texttt{/} e rejeitam barras invertidas, dois-pontos, caminhos absolutos e \texttt{..}.
+
+
 \subsection{Versão do formato e compatibilidade}
 
 Todo arquivo de projeto registra três números de versão: \texttt{schema\_version}

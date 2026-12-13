@@ -132,6 +132,20 @@
 正規化できるパスやファイル名で再試行してください。
 \end{itemize}
 
+\subsection{Windows 保存パスの追加拒否}
+上記の一般カテゴリに加え、「名前を付けて保存」は書き込み前に次の Windows パスを拒否します。メッセージにはパスまたはファイル名が入り、名前か保存先を変えて再試行します。
+\begin{itemize}
+\item \textbf{DriveRelative}：ドライブ文字だけで、バックスラッシュがない（例：\texttt{\detokenize{C:foo}}）。絶対パス（\texttt{\detokenize{C:\...}}）にするか、ファイル名だけを入力します。
+\item \textbf{RootedWithoutDrive}：単一のバックスラッシュで始まり、ドライブ文字がない（例：\texttt{\detokenize{\Users\...}}）。ドライブ文字を追加する（\texttt{\detokenize{C:\Users\...}}）か、ファイル名だけを入力します。
+\item \textbf{InvalidFileNameChar}：ファイル名に Windows が禁止する文字が含まれる（例：\texttt{< > : " / \textbackslash{} | ? *}）。その文字を削除します。フォルダーはファイル名の前に書きます。
+\item \textbf{TrailingChar}：ファイル名が点または空白で終わる。末尾の点または空白を削除します。
+\item \textbf{ReservedName}：\texttt{CON}、\texttt{NUL}、\texttt{COM1} などの予約デバイス名。別の名前にします。
+\item \textbf{TooLong}：ファイル名が 255 UTF-16 単位を超える。短くします。
+\item \textbf{PathTooLong}：保存パス全体が 260 UTF-16 単位に達する。フォルダー名またはファイル名を短くします。\texttt{\textbackslash\textbackslash?\textbackslash} 接頭辞の拡張長パスは対象外です。
+\end{itemize}
+解析は \texttt{/} と \texttt{\textbackslash} の混在を受け入れ、連続する区切りを 1 つにまとめます（UNC 先頭の 2 つのバックスラッシュは保持）。UNC は少なくとも \texttt{server/share/file} の 3 段が必要です。長さは文字数ではなく UTF-16 単位で数え、非 BMP 文字は 2 単位です。アーカイブ項目は \texttt{/} を使う ASCII 相対パスのみを受け入れ、バックスラッシュ、コロン、絶対パス、\texttt{..} を拒否します。
+
+
 \subsection{フォーマットのバージョンと互換性}
 
 各プロジェクトファイルは3つのバージョン番号を記録します。\texttt{schema\_version}

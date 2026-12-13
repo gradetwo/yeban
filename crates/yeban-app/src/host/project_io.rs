@@ -6557,7 +6557,10 @@ pub fn user_visible_path(path: &std::path::Path) -> std::path::PathBuf {
         None
     };
     match stripped {
-        Some(visible) if visible.chars().count() < crate::path_normalize::LEGACY_MAX_PATH => {
+        Some(visible)
+            if crate::path_normalize::path_utf16_units(std::path::Path::new(&visible))
+                < crate::path_normalize::LEGACY_MAX_PATH =>
+        {
             std::path::PathBuf::from(visible)
         }
         _ => path.to_path_buf(),

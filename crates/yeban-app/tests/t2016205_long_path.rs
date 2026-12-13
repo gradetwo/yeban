@@ -29,12 +29,29 @@ fn path_with_total_chars(total: usize, tail: &str) -> String {
     path
 }
 
+fn path_with_total_utf16(total: usize, tail: &str) -> String {
+    let prefix = r"C:\pp\";
+    let mut name = String::from("😀");
+    let fixed =
+        prefix.encode_utf16().count() + name.encode_utf16().count() + tail.encode_utf16().count();
+    assert!(total > fixed, "requested total is too small");
+    name.push_str(&"a".repeat(total - fixed));
+    name.push_str(tail);
+    let path = format!("{prefix}{name}");
+    assert_eq!(path.encode_utf16().count(), total);
+    assert!(
+        name.encode_utf16().count() <= 255,
+        "file name must stay legal in UTF-16 units"
+    );
+    path
+}
+
 #[test]
 fn overlong_save_as_is_refused_not_silently_shortened() {
     let target = path_with_total_chars(264, " 导出.yeban");
     let parsed = parse_save_path(&target);
     match parsed {
-        Err(SavePathError::PathTooLong { chars }) => assert_eq!(chars, 264),
+        Err(SavePathError::PathTooLong { units }) => assert_eq!(units, 264),
         other => panic!("264-char save target must be refused before any write, got {other:?}"),
     }
     assert!(
@@ -48,6 +65,42 @@ fn short_control_path_still_parses() {
     let target = path_with_total_chars(258, " 导出.yeban");
     let parsed = parse_save_path(&target).expect("258-char control path must parse");
     assert_eq!(parsed.normalized(), target);
+}
+
+#[test]
+fn non_bmp_path_at_260_utf16_units_is_refused() {
+    let target = path_with_total_utf16(260, ".yeban");
+    assert_eq!(
+        target.chars().count(),
+        259,
+        "the old char count must be under 260"
+    );
+    match parse_save_path(&target) {
+        Err(SavePathError::PathTooLong { units }) => assert_eq!(units, 260),
+        other => panic!("260-UTF-16-unit path must be refused, got {other:?}"),
+    }
+}
+
+#[test]
+fn non_bmp_path_below_260_utf16_units_still_parses() {
+    let target = path_with_total_utf16(259, ".yeban");
+    let parsed = parse_save_path(&target).expect("259-UTF-16-unit control path must parse");
+    assert_eq!(parsed.normalized(), target);
+}
+
+#[test]
+fn non_bmp_file_name_over_255_utf16_units_is_refused() {
+    let target = format!(r"C:\pp\{}", "😀".repeat(128));
+    assert_eq!(target.encode_utf16().count(), 262);
+    assert_eq!(
+        target.chars().count(),
+        134,
+        "the old char count must be under 255"
+    );
+    match parse_save_path(&target) {
+        Err(SavePathError::TooLong { units, .. }) => assert_eq!(units, 256),
+        other => panic!("256-UTF-16-unit file name must be refused, got {other:?}"),
+    }
 }
 
 #[cfg(windows)]

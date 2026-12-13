@@ -974,6 +974,75 @@ mod navigation_anchor_tests {
 }
 
 #[cfg(test)]
+mod update_model_in_place_tests {
+    use super::update_model_in_place;
+    use slint::{Model as _, ModelRc, VecModel};
+
+    fn model_of(values: &[i32]) -> ModelRc<i32> {
+        ModelRc::new(VecModel::from(values.to_vec()))
+    }
+
+    fn rows(model: &ModelRc<i32>) -> Vec<i32> {
+        model.iter().collect()
+    }
+
+    fn identity(model: &ModelRc<i32>) -> usize {
+        model.as_any().downcast_ref::<VecModel<i32>>().unwrap() as *const _ as usize
+    }
+
+    /// T-FIX-2017774：长度变化必须就地 insert/remove 同步同一模型，
+    /// 不得返回 false 逼调用方整份换模型（reset 全量失效拖慢首帧）。
+    #[test]
+    fn length_changes_sync_in_place_without_model_reset() {
+        // 双击建片段口径：空 -> 1 行。
+        let model = model_of(&[]);
+        let before = identity(&model);
+        assert!(update_model_in_place(&model, &[7], |c, v| c == v, |v| *v));
+        assert_eq!(rows(&model), vec![7]);
+        assert_eq!(identity(&model), before);
+
+        // 中间插入：公共前后缀不动。
+        let model = model_of(&[1, 2, 4, 5]);
+        let before = identity(&model);
+        assert!(update_model_in_place(
+            &model,
+            &[1, 2, 3, 4, 5],
+            |c, v| c == v,
+            |v| *v
+        ));
+        assert_eq!(rows(&model), vec![1, 2, 3, 4, 5]);
+        assert_eq!(identity(&model), before);
+
+        // 中间删除 + 中段改写。
+        assert!(update_model_in_place(
+            &model,
+            &[1, 9, 5],
+            |c, v| c == v,
+            |v| *v
+        ));
+        assert_eq!(rows(&model), vec![1, 9, 5]);
+        assert_eq!(identity(&model), before);
+
+        // 全删与全量替换。
+        assert!(update_model_in_place(
+            &model,
+            &[] as &[i32],
+            |c, v| c == v,
+            |v| *v
+        ));
+        assert!(rows(&model).is_empty());
+        assert!(update_model_in_place(
+            &model,
+            &[3, 1],
+            |c, v| c == v,
+            |v| *v
+        ));
+        assert_eq!(rows(&model), vec![3, 1]);
+        assert_eq!(identity(&model), before);
+    }
+}
+
+#[cfg(test)]
 mod clip_create_refresh_domain_tests {
     use super::ProjectionDirtyDomains;
 
