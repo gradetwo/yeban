@@ -1,8 +1,61 @@
 //! 最小 ZIP 读写器（ZIP32 子集）—— 零第三方依赖、无 `unsafe`、无 panic。
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::crc32::crc32;
+
+/// 启用并发 CRC-32 的最小总数据字节数（1 MiB）。
+const PARALLEL_CRC_MIN_BYTES: u64 = 1_048_576;
+/// 容器校验并发线程上限（避免小容器或大核数机器过度建线程）。
+const MAX_CONTAINER_WORKERS: usize = 4;
+
+fn compute_crc32_batch(slices: &[&[u8]], total_bytes: u64) -> Vec<u32> {
+    if slices.len() <= 1 || total_bytes < PARALLEL_CRC_MIN_BYTES {
+        return slices.iter().map(|data| crc32(data)).collect();
+    }
+    let workers = std::thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(1)
+        .min(MAX_CONTAINER_WORKERS)
+        .min(slices.len());
+    if workers <= 1 {
+        return slices.iter().map(|data| crc32(data)).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let mut out = vec![0u32; slices.len()];
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers - 1);
+        for _ in 1..workers {
+            handles.push(scope.spawn(|| {
+                let mut local = Vec::new();
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    if index >= slices.len() {
+                        break;
+                    }
+                    local.push((index, crc32(slices[index])));
+                }
+                local
+            }));
+        }
+        loop {
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            if index >= slices.len() {
+                break;
+            }
+            out[index] = crc32(slices[index]);
+        }
+        for handle in handles {
+            if let Ok(local) = handle.join() {
+                for (index, value) in local {
+                    out[index] = value;
+                }
+            }
+        }
+    });
+    out
+}
 use super::{ContainerEntry, ContainerError, ContainerLimits};
 
 /// Local file header 签名。
@@ -161,10 +214,12 @@ pub(crate) fn write_zip_borrowed(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, C
         });
     }
 
-    let mut out: Vec<u8> = Vec::new();
-    let mut central: Vec<u8> = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut total: u64 = 0;
+    let mut local_cap: usize = 0;
+    let mut central_cap: usize = 0;
+    let mut prepared: Vec<(String, &[u8], u32)> = Vec::with_capacity(entries.len());
+    let mut slices: Vec<&[u8]> = Vec::with_capacity(entries.len());
 
     for (raw_name, data) in entries {
         let name = super::normalize_entry_name(raw_name)?;
@@ -188,11 +243,30 @@ pub(crate) fn write_zip_borrowed(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, C
                 max: u64::from(ZIP64_SENTINEL_U32),
             });
         }
+        local_cap = local_cap
+            .saturating_add(LOCAL_HEADER_LEN)
+            .saturating_add(name.len())
+            .saturating_add(data.len());
+        central_cap = central_cap
+            .saturating_add(CENTRAL_HEADER_LEN)
+            .saturating_add(name.len());
+        slices.push(*data);
+        prepared.push((name, *data, size));
+    }
+
+    let crcs = compute_crc32_batch(&slices, total);
+    let mut out: Vec<u8> = Vec::with_capacity(
+        local_cap
+            .saturating_add(central_cap)
+            .saturating_add(EOCD_LEN),
+    );
+    let mut central: Vec<u8> = Vec::with_capacity(central_cap);
+
+    for ((name, data, size), signature) in prepared.into_iter().zip(crcs) {
         let offset = u32::try_from(out.len()).map_err(|_| ContainerError::ArchiveTooLarge {
             actual: out.len() as u64,
             max: u64::from(ZIP64_SENTINEL_U32),
         })?;
-        let signature = crc32(data);
         let name_len = name.len() as u16;
 
         out.extend_from_slice(&LOCAL_FILE_HEADER_SIGNATURE.to_le_bytes());
@@ -402,7 +476,17 @@ pub(crate) fn read_zip(
 
     let records = parse_central_directory(bytes, cd_start, cd_end, count)?;
 
-    let mut entries: Vec<ContainerEntry> = Vec::with_capacity(records.len());
+    struct ValidatedEntry<'a> {
+        index: usize,
+        raw_name: &'a str,
+        safe_name: String,
+        expected_crc: u32,
+        data: &'a [u8],
+        is_duplicate: bool,
+    }
+
+    let mut validated: Vec<ValidatedEntry<'_>> = Vec::with_capacity(records.len());
+    let mut data_slices: Vec<&[u8]> = Vec::with_capacity(records.len());
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut data_spans: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
     let mut actual_total: u64 = 0;
@@ -483,23 +567,37 @@ pub(crate) fn read_zip(
             });
         }
 
-        let actual_crc = crc32(located.data);
-        if actual_crc != record.crc {
+        let is_duplicate = !seen.insert(safe_name.to_ascii_lowercase());
+        data_slices.push(located.data);
+        validated.push(ValidatedEntry {
+            index,
+            raw_name: record.name.as_str(),
+            safe_name,
+            expected_crc: record.crc,
+            data: located.data,
+            is_duplicate,
+        });
+    }
+
+    let actual_crcs = compute_crc32_batch(&data_slices, actual_total);
+    let mut entries: Vec<ContainerEntry> = Vec::with_capacity(validated.len());
+    for (item, actual_crc) in validated.into_iter().zip(actual_crcs) {
+        if actual_crc != item.expected_crc {
             return Err(ContainerError::CrcMismatch {
-                index,
-                name: record.name.clone(),
-                declared: record.crc,
+                index: item.index,
+                name: item.raw_name.to_owned(),
+                declared: item.expected_crc,
                 actual: actual_crc,
             });
         }
-
-        if !seen.insert(safe_name.to_ascii_lowercase()) {
-            return Err(ContainerError::DuplicateEntryName { name: safe_name });
+        if item.is_duplicate {
+            return Err(ContainerError::DuplicateEntryName {
+                name: item.safe_name,
+            });
         }
-
         entries.push(ContainerEntry {
-            name: safe_name,
-            data: located.data.to_vec(),
+            name: item.safe_name,
+            data: item.data.to_vec(),
         });
     }
 

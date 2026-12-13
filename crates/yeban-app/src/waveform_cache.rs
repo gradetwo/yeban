@@ -2,7 +2,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 /// 峰值金字塔**最细一层**的桶大小（帧）。
@@ -215,22 +215,52 @@ pub fn spawn_batch_shared(jobs: Vec<(String, std::sync::Arc<Vec<u8>>)>) {
         store.inflight = true;
         store.finished = false;
     }
+    let mut seen_assets = BTreeSet::new();
+    let jobs: Vec<(String, std::sync::Arc<Vec<u8>>)> = jobs
+        .into_iter()
+        .filter(|(asset, _)| seen_assets.insert(asset.clone()))
+        .collect();
     let spawned = std::thread::Builder::new()
         .name("yeban-waveform".to_owned())
         .spawn(move || {
-            for (asset, bytes) in jobs {
-                if load_from_disk(&asset) {
-                    continue;
+            let workers = if jobs.len() <= 1 {
+                1
+            } else {
+                std::thread::available_parallelism()
+                    .map(usize::from)
+                    .unwrap_or(1)
+                    .min(4)
+                    .min(jobs.len())
+            };
+            if workers <= 1 {
+                for (asset, bytes) in jobs {
+                    process_waveform_job(asset, &bytes);
                 }
-                match decode_envelope(&bytes) {
-                    Some(envelope) => {
-                        write_envelope_to_disk(&asset, &envelope);
-                        insert_envelope(asset, envelope);
+            } else {
+                let next = AtomicUsize::new(0);
+                let jobs_ref = &jobs;
+                std::thread::scope(|scope| {
+                    for _ in 1..workers {
+                        scope.spawn(|| {
+                            loop {
+                                let idx = next.fetch_add(1, Ordering::Relaxed);
+                                if idx >= jobs_ref.len() {
+                                    break;
+                                }
+                                let (ref asset, ref bytes) = jobs_ref[idx];
+                                process_waveform_job(asset.clone(), bytes);
+                            }
+                        });
                     }
-                    None => {
-                        store().failed.insert(asset);
+                    loop {
+                        let idx = next.fetch_add(1, Ordering::Relaxed);
+                        if idx >= jobs_ref.len() {
+                            break;
+                        }
+                        let (ref asset, ref bytes) = jobs_ref[idx];
+                        process_waveform_job(asset.clone(), bytes);
                     }
-                }
+                });
             }
             let mut store = store();
             store.inflight = false;
@@ -240,6 +270,21 @@ pub fn spawn_batch_shared(jobs: Vec<(String, std::sync::Arc<Vec<u8>>)>) {
         let mut store = store();
         store.inflight = false;
         store.finished = false;
+    }
+}
+
+fn process_waveform_job(asset: String, bytes: &[u8]) {
+    if load_from_disk(&asset) {
+        return;
+    }
+    match decode_envelope(bytes) {
+        Some(envelope) => {
+            write_envelope_to_disk(&asset, &envelope);
+            insert_envelope(asset, envelope);
+        }
+        None => {
+            store().failed.insert(asset);
+        }
     }
 }
 
@@ -588,53 +633,71 @@ fn decode_envelope(bytes: &[u8]) -> Option<Envelope> {
     let decoded =
         yeban_decode::decode_bytes(bytes, &yeban_decode::DecodeOptions::default()).ok()?;
     let channels = usize::from(decoded.channels()).max(1);
-    let mono = fold_channels(decoded.samples(), channels);
-    build_envelope(&mono)
+    build_envelope_from_interleaved(decoded.samples(), channels)
 }
 
-/// 交错 PCM ⇒ 每帧一个 `|s|` 最大值（单声道包络）。
-fn fold_channels(samples: &[f32], channels: usize) -> Vec<f32> {
-    if channels <= 1 {
-        return samples.to_vec();
-    }
-    samples
-        .chunks_exact(channels)
-        .map(|frame| {
-            frame
-                .iter()
-                .fold(0.0_f32, |acc, sample| acc.max(sample.abs()))
-        })
-        .collect()
-}
-
-/// 单声道 PCM ⇒ min/max 金字塔（**构建一次**，查询按像素选层）。
-fn build_envelope(mono: &[f32]) -> Option<Envelope> {
-    if mono.is_empty() {
+/// 交错 PCM 直接单遍归约成 min/max 金字塔底层（零中间 `mono` 缓冲区分配，结果与先折叠再建塔逐位一致）。
+fn build_envelope_from_interleaved(samples: &[f32], channels: usize) -> Option<Envelope> {
+    let frames = if channels <= 1 {
+        samples.len()
+    } else {
+        samples.len() / channels
+    };
+    if frames == 0 {
         return None;
     }
-    let frames = mono.len();
     let bucket = frames
         .div_ceil(MAX_BASE_BINS)
         .clamp(MIN_BASE_BUCKET_FRAMES, BASE_BUCKET_FRAMES);
     let bins = frames.div_ceil(bucket);
     let mut mins = Vec::with_capacity(bins);
     let mut maxs = Vec::with_capacity(bins);
-    for index in 0..bins {
-        let start = index * bucket;
-        let end = ((index + 1) * bucket).min(frames);
-        let slice = &mono[start..end];
-        let mut min = 0.0_f32;
-        let mut max = 0.0_f32;
-        if let Some(first) = slice.first() {
-            min = *first;
-            max = *first;
+
+    if channels <= 1 {
+        for slice in samples.chunks(bucket) {
+            let first = slice[0];
+            let mut min = first;
+            let mut max = first;
+            for &sample in &slice[1..] {
+                min = min.min(sample);
+                max = max.max(sample);
+            }
+            mins.push(min);
+            maxs.push(max);
         }
-        for &sample in slice {
-            min = min.min(sample);
-            max = max.max(sample);
+    } else if channels == 2 {
+        let (pairs, _) = samples.as_chunks::<2>();
+        for slice in pairs.chunks(bucket) {
+            let first = 0.0_f32.max(slice[0][0].abs()).max(slice[0][1].abs());
+            let mut min = first;
+            let mut max = first;
+            for &[left, right] in &slice[1..] {
+                let sample = 0.0_f32.max(left.abs()).max(right.abs());
+                min = min.min(sample);
+                max = max.max(sample);
+            }
+            mins.push(min);
+            maxs.push(max);
         }
-        mins.push(min);
-        maxs.push(max);
+    } else {
+        let used = &samples[..frames * channels];
+        for chunk in used.chunks(bucket * channels) {
+            let mut frame_iter = chunk.chunks_exact(channels);
+            if let Some(first_frame) = frame_iter.next() {
+                let first = first_frame
+                    .iter()
+                    .fold(0.0_f32, |acc, sample| acc.max(sample.abs()));
+                let mut min = first;
+                let mut max = first;
+                for frame in frame_iter {
+                    let sample = frame.iter().fold(0.0_f32, |acc, s| acc.max(s.abs()));
+                    min = min.min(sample);
+                    max = max.max(sample);
+                }
+                mins.push(min);
+                maxs.push(max);
+            }
+        }
     }
     let mut levels = vec![Level { bucket, mins, maxs }];
     while levels.last().is_some_and(|level| level.mins.len() > 1) {

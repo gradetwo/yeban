@@ -639,10 +639,19 @@ pub fn write_project_container_preencoded_verified(
     let mut ordered: Vec<(&AssetHash, &[u8])> = assets.to_vec();
     ordered.sort_by(|left, right| left.0.cmp(right.0));
 
+    let mut unverified: Vec<(usize, &AssetHash, &[u8])> = Vec::new();
+    let mut unverified_bytes: u64 = 0;
     let mut names: Vec<String> = Vec::with_capacity(ordered.len());
-    for &(hash, data) in &ordered {
+    for (idx, &(hash, data)) in ordered.iter().enumerate() {
         if !verified_asset_hashes.contains(hash) {
-            let actual = AssetHash::of_bytes(data);
+            unverified.push((idx, hash, data));
+            unverified_bytes = unverified_bytes.saturating_add(data.len() as u64);
+        }
+        names.push(asset_entry_name(hash));
+    }
+    if !unverified.is_empty() {
+        let actual_hashes = compute_asset_hashes_batch(&unverified, unverified_bytes);
+        for ((_, hash, _), actual) in unverified.into_iter().zip(actual_hashes) {
             if &actual != hash {
                 return Err(ContainerError::AssetHashMismatch {
                     declared: hash.to_string(),
@@ -650,7 +659,6 @@ pub fn write_project_container_preencoded_verified(
                 });
             }
         }
-        names.push(asset_entry_name(hash));
     }
 
     let mut entries: Vec<(&str, &[u8])> =
@@ -670,6 +678,70 @@ pub fn write_project_container_preencoded_verified(
         entries.push((name, data));
     }
     zip::write_zip_borrowed(&entries)
+}
+
+/// 启用并发 SHA-256 资产校验的最小总字节数（1 MiB）。
+const PARALLEL_HASH_MIN_BYTES: u64 = 1_048_576;
+/// 资产哈希校验并发线程上限。
+const MAX_HASH_WORKERS: usize = 4;
+
+fn compute_asset_hashes_batch(
+    items: &[(usize, &AssetHash, &[u8])],
+    total_bytes: u64,
+) -> Vec<AssetHash> {
+    if items.len() <= 1 || total_bytes < PARALLEL_HASH_MIN_BYTES {
+        return items
+            .iter()
+            .map(|(_, _, data)| AssetHash::of_bytes(data))
+            .collect();
+    }
+    let workers = std::thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(1)
+        .min(MAX_HASH_WORKERS)
+        .min(items.len());
+    if workers <= 1 {
+        return items
+            .iter()
+            .map(|(_, _, data)| AssetHash::of_bytes(data))
+            .collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut out: Vec<Option<AssetHash>> = vec![None; items.len()];
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers - 1);
+        for _ in 1..workers {
+            handles.push(scope.spawn(|| {
+                let mut local = Vec::new();
+                loop {
+                    let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if idx >= items.len() {
+                        break;
+                    }
+                    local.push((idx, AssetHash::of_bytes(items[idx].2)));
+                }
+                local
+            }));
+        }
+        loop {
+            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if idx >= items.len() {
+                break;
+            }
+            out[idx] = Some(AssetHash::of_bytes(items[idx].2));
+        }
+        for handle in handles {
+            if let Ok(local) = handle.join() {
+                for (idx, hash) in local {
+                    out[idx] = Some(hash);
+                }
+            }
+        }
+    });
+    out.into_iter()
+        .enumerate()
+        .map(|(idx, hash)| hash.unwrap_or_else(|| AssetHash::of_bytes(items[idx].2)))
+        .collect()
 }
 
 /// 校验一条内嵌预制条目（名形 + 64 KiB 上限）。
@@ -774,7 +846,9 @@ pub fn read_project_container(
     let mut history_dag: Option<Vec<u8>> = None;
     let mut proposals: Option<Vec<u8>> = None;
     let mut assets: Vec<(AssetHash, Vec<u8>)> = Vec::new();
+    let mut asset_bytes_total: u64 = 0;
     let mut embedded_presets: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut first_structural_err: Option<ContainerError> = None;
     for entry in archive.into_entries() {
         if entry.name == PROJECT_JSON_NAME {
             project_json = Some(entry.data);
@@ -783,23 +857,47 @@ pub fn read_project_container(
         } else if entry.name == PROPOSALS_JSON_NAME {
             proposals = Some(entry.data);
         } else if let Some(digest) = entry.name.strip_prefix(ASSETS_PREFIX) {
-            let hash = AssetHash::parse(digest).map_err(|_| ContainerError::InvalidAssetName {
-                name: entry.name.clone(),
-            })?;
-            let actual = AssetHash::of_bytes(&entry.data);
-            if actual != hash {
+            let hash = match AssetHash::parse(digest) {
+                Ok(hash) => hash,
+                Err(_) => {
+                    first_structural_err = Some(ContainerError::InvalidAssetName {
+                        name: entry.name.clone(),
+                    });
+                    break;
+                }
+            };
+            asset_bytes_total = asset_bytes_total.saturating_add(entry.data.len() as u64);
+            assets.push((hash, entry.data));
+        } else if entry.name.starts_with(EMBEDDED_PRESET_PREFIX) {
+            if let Err(err) = validate_embedded_preset_entry(&entry.name, &entry.data) {
+                first_structural_err = Some(err);
+                break;
+            }
+            embedded_presets.push((entry.name, entry.data));
+        } else {
+            first_structural_err =
+                Some(ContainerError::UnexpectedContainerEntry { name: entry.name });
+            break;
+        }
+    }
+    if !assets.is_empty() {
+        let to_check: Vec<(usize, &AssetHash, &[u8])> = assets
+            .iter()
+            .enumerate()
+            .map(|(idx, (hash, data))| (idx, hash, data.as_slice()))
+            .collect();
+        let actual_hashes = compute_asset_hashes_batch(&to_check, asset_bytes_total);
+        for ((hash, _), actual) in assets.iter().zip(actual_hashes) {
+            if &actual != hash {
                 return Err(ContainerError::AssetHashMismatch {
                     declared: hash.to_string(),
                     actual: actual.to_string(),
                 });
             }
-            assets.push((hash, entry.data));
-        } else if entry.name.starts_with(EMBEDDED_PRESET_PREFIX) {
-            validate_embedded_preset_entry(&entry.name, &entry.data)?;
-            embedded_presets.push((entry.name, entry.data));
-        } else {
-            return Err(ContainerError::UnexpectedContainerEntry { name: entry.name });
         }
+    }
+    if let Some(err) = first_structural_err {
+        return Err(err);
     }
     let project_json = project_json.ok_or(ContainerError::MissingProjectJson)?;
     let mut load_notes = Vec::new();
