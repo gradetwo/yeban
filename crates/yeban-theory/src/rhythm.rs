@@ -335,7 +335,6 @@ pub fn grouped_swung_metric_grid(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WeightedGrid {
     grid: MetricGrid,
-    selected: Vec<GridHit>,
 }
 
 impl WeightedGrid {
@@ -346,7 +345,7 @@ impl WeightedGrid {
 
     /// 逐 onset 的重量表，与 [`MetricGrid::hits`] **逐位相同**。
     pub(crate) fn selected(&self) -> &[GridHit] {
-        &self.selected
+        self.grid.hits()
     }
 }
 
@@ -375,10 +374,12 @@ pub(crate) fn build_weighted_grid(
         });
     }
 
-    let mut order: Vec<u32> = (0..cells as u32).collect();
-    order.sort_by_key(|&cell| (core::cmp::Reverse(weight_of(cell)), cell));
-    order.truncate(wanted);
-    order.sort_unstable();
+    let mut scored: Vec<(u32, u8)> = (0..cells as u32)
+        .map(|cell| (cell, weight_of(cell)))
+        .collect();
+    scored.sort_unstable_by_key(|&(cell, weight)| (core::cmp::Reverse(weight), cell));
+    scored.truncate(wanted);
+    scored.sort_unstable_by_key(|&(cell, _)| cell);
 
     let bar_ticks = meter.ticks_per_bar();
 
@@ -391,10 +392,10 @@ pub(crate) fn build_weighted_grid(
         ),
     };
 
-    let mut hits = Vec::with_capacity(bars as usize * wanted);
-    for bar in 0..bars {
-        let bar_start = bar as u64 * bar_ticks;
-        for &cell in &order {
+    // 单小节模板仅计算一次，后续各小节直接平移 `bar_start`。
+    let bar_pattern: Vec<(u64, u32, u8)> = scored
+        .into_iter()
+        .map(|(cell, weight)| {
             let local = u64::from(cell) * GRID_CELL_TICKS;
             let local_tick = match second_slot {
                 None => local,
@@ -407,11 +408,19 @@ pub(crate) fn build_weighted_grid(
                     }
                 }
             };
+            (local_tick, cell, weight)
+        })
+        .collect();
+
+    let mut hits = Vec::with_capacity(bars as usize * wanted);
+    for bar in 0..bars {
+        let bar_start = bar as u64 * bar_ticks;
+        for &(local_tick, cell, weight) in &bar_pattern {
             hits.push(GridHit {
                 tick: bar_start + local_tick,
                 bar,
                 cell,
-                weight: weight_of(cell),
+                weight,
             });
         }
     }
@@ -423,7 +432,6 @@ pub(crate) fn build_weighted_grid(
             .collect::<Vec<_>>()
     );
     Ok(WeightedGrid {
-        selected: hits.clone(),
         grid: MetricGrid {
             meter,
             bars,

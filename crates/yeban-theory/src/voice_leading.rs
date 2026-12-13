@@ -104,80 +104,111 @@ const DEFAULT_FOUR_VOICES: [VoiceRange; 4] = [
     },
 ];
 
-/// 单个候选声位。
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct Voicing {
-    voices: Vec<Pitch>,
+/// 某和弦在给定音域下的扁平候选声位表（按字典序严格升序、无重复）。
+struct CandidateLayer {
+    /// 连续存储 `count * voice_count` 个 MIDI 音高字节。
+    data: Vec<u8>,
+    voice_count: usize,
+    /// 按最低声部音高 `v0 ∈ 0..=127` 建立的前缀下标表，用于 O(1) 截断 `max_voice_jump` 范围。
+    v0_offsets: [usize; 129],
 }
 
-impl Voicing {
-    /// 声部总跨度，用于在总移动量相同时偏好紧凑排列。
-    fn spread(&self) -> i32 {
-        match (self.voices.first(), self.voices.last()) {
-            (Some(low), Some(high)) => i32::from(high.value() - low.value()),
-            _ => 0,
+impl CandidateLayer {
+    #[inline]
+    fn len(&self) -> usize {
+        self.data.len() / self.voice_count
+    }
+
+    #[inline]
+    fn voicing(&self, idx: usize) -> &[u8] {
+        let start = idx * self.voice_count;
+        &self.data[start..start + self.voice_count]
+    }
+
+    #[inline]
+    fn spread(&self, idx: usize) -> i64 {
+        let v = self.voicing(idx);
+        i64::from(v[self.voice_count - 1] - v[0])
+    }
+}
+
+/// 枚举某个音级掩码在给定音域下的**全部**候选声位（扁平存储、零逐声位堆分配）。
+fn build_candidate_layer(
+    pc_mask: u16,
+    ranges: &[VoiceRange],
+) -> Result<CandidateLayer, TheoryError> {
+    let voice_count = ranges.len();
+    if voice_count < 2 {
+        return Err(TheoryError::TooFewVoices { count: voice_count });
+    }
+    let mut tones = [0u8; 128];
+    let mut tone_count = 0usize;
+    for value in 0..=127u8 {
+        if (pc_mask & (1u16 << (value % 12))) != 0 {
+            tones[tone_count] = value;
+            tone_count += 1;
         }
     }
-}
-
-/// 枚举某个和弦在给定音域下的**全部**候选声位。
-fn candidate_voicings(chord: &[Pitch], ranges: &[VoiceRange]) -> Result<Vec<Voicing>, TheoryError> {
-    if ranges.is_empty() || ranges.len() < 2 {
-        return Err(TheoryError::TooFewVoices {
-            count: ranges.len(),
-        });
+    if tone_count < voice_count {
+        return Err(TheoryError::TooManyVoices { count: voice_count });
     }
-    let mut tones: Vec<u8> = chord.iter().map(|p| p.value()).collect();
-    tones.sort_unstable();
-    tones.dedup();
-    if tones.len() < ranges.len() {
-        return Err(TheoryError::TooManyVoices {
-            count: ranges.len(),
-        });
-    }
-    let mut results: Vec<Voicing> = Vec::new();
-    let mut current = vec![0u8; ranges.len()];
-    recurse(0, &mut current, &tones, ranges, &mut results);
-    results.sort();
-    results.dedup();
-    if results.is_empty() {
+    let allowed = &tones[..tone_count];
+    let mut data: Vec<u8> = Vec::new();
+    let mut current = vec![0u8; voice_count];
+    recurse(0, 0, &mut current, allowed, ranges, &mut data);
+    if data.is_empty() {
         return Err(TheoryError::NoFeasibleVoicing);
     }
-    Ok(results)
+    let count = data.len() / voice_count;
+    let mut v0_offsets = [0usize; 129];
+    let mut cur_v0 = 0usize;
+    for idx in 0..count {
+        let v0 = usize::from(data[idx * voice_count]);
+        while cur_v0 <= v0 {
+            v0_offsets[cur_v0] = idx;
+            cur_v0 += 1;
+        }
+    }
+    while cur_v0 <= 128 {
+        v0_offsets[cur_v0] = count;
+        cur_v0 += 1;
+    }
+    Ok(CandidateLayer {
+        data,
+        voice_count,
+        v0_offsets,
+    })
 }
 
 /// 逐声部枚举：第 `index` 个声部在自己的音域里取一个比前一个声部更高的和弦音。
+/// 由于 `allowed` 严格升序，输出天然按字典序严格升序且无重复。
 fn recurse(
     index: usize,
+    min_tone_idx: usize,
     current: &mut [u8],
-    tones: &[u8],
+    allowed: &[u8],
     ranges: &[VoiceRange],
-    results: &mut Vec<Voicing>,
+    data: &mut Vec<u8>,
 ) {
     if index == ranges.len() {
-        let voices = current
-            .iter()
-            .filter_map(|&value| Pitch::new(i32::from(value)).ok())
-            .collect();
-        results.push(Voicing { voices });
+        data.extend_from_slice(current);
         return;
     }
     let range = ranges[index];
-    let floor = if index == 0 {
-        range.lower.value()
-    } else {
-        current[index - 1].saturating_add(1)
-    };
-    let start = floor.max(range.lower.value());
-    let end = range.upper.value();
-    if start > end {
-        return;
+    let low = range.lower.value();
+    let high = range.upper.value();
+    let mut pos = min_tone_idx;
+    while pos < allowed.len() && allowed[pos] < low {
+        pos += 1;
     }
-    for value in start..=end {
-        if tones.binary_search(&value).is_ok() {
-            current[index] = value;
-            recurse(index + 1, current, tones, ranges, results);
+    while pos < allowed.len() {
+        let value = allowed[pos];
+        if value > high {
+            break;
         }
+        current[index] = value;
+        recurse(index + 1, pos + 1, current, allowed, ranges, data);
+        pos += 1;
     }
 }
 
@@ -211,26 +242,11 @@ pub fn realize(
     spans: &[ChordSpan],
     constraints: &VoicingConstraints,
 ) -> Result<VoiceLeadingResult, TheoryError> {
-    if constraints.voice_count() < 2 {
-        return Err(TheoryError::TooFewVoices {
-            count: constraints.voice_count(),
-        });
+    let voice_count = constraints.voice_count();
+    if voice_count < 2 {
+        return Err(TheoryError::TooFewVoices { count: voice_count });
     }
-    let mut layers: Vec<Vec<Voicing>> = Vec::with_capacity(spans.len());
-    for span in spans {
-        let mut wanted = [false; 12];
-        for pitch_class in span.chord.pitch_classes() {
-            wanted[usize::from(pitch_class.semitones())] = true;
-        }
-        let mut tones: Vec<Pitch> = Vec::new();
-        for value in 0..=127u8 {
-            if wanted[usize::from(value % 12)] {
-                tones.push(Pitch::from_raw(value));
-            }
-        }
-        layers.push(candidate_voicings(&tones, constraints.ranges)?);
-    }
-    if layers.is_empty() {
+    if spans.is_empty() {
         return Ok(VoiceLeadingResult {
             voicings: Vec::new(),
             movements: Vec::new(),
@@ -239,56 +255,135 @@ pub fn realize(
         });
     }
 
-    let mut beam: Vec<(i64, Voicing, Vec<Voicing>)> = layers[0]
-        .iter()
-        .map(|voicing| {
-            (
-                i64::from(voicing.spread()),
-                voicing.clone(),
-                vec![voicing.clone()],
-            )
-        })
+    // 同一音级集合的和弦在整首走向中往往重复出现，按 12-bit 掩码复用候选声位表。
+    let mut layer_pool: Vec<(u16, CandidateLayer)> = Vec::new();
+    let mut span_layers: Vec<usize> = Vec::with_capacity(spans.len());
+    for span in spans {
+        let mut pc_mask = 0u16;
+        for pitch_class in span.chord.pitch_classes() {
+            pc_mask |= 1u16 << pitch_class.semitones();
+        }
+        if let Some(pos) = layer_pool.iter().position(|(mask, _)| *mask == pc_mask) {
+            span_layers.push(pos);
+        } else {
+            let layer = build_candidate_layer(pc_mask, constraints.ranges)?;
+            let pos = layer_pool.len();
+            layer_pool.push((pc_mask, layer));
+            span_layers.push(pos);
+        }
+    }
+
+    let first_layer = &layer_pool[span_layers[0]].1;
+    let mut beam: Vec<(i64, usize)> = (0..first_layer.len())
+        .map(|cand_idx| (first_layer.spread(cand_idx), cand_idx))
         .collect();
-    beam.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    beam.sort_unstable();
     beam.truncate(SEARCH_BEAM);
 
-    for layer in &layers[1..] {
-        let mut next: Vec<(i64, Voicing, Vec<Voicing>)> = Vec::new();
-        for (cost, previous, path) in &beam {
-            for candidate in layer {
-                let movements: Vec<u8> = previous
-                    .voices
-                    .iter()
-                    .zip(candidate.voices.iter())
-                    .map(|(from, to)| from.semitone_distance_to(*to).unsigned_abs() as u8)
-                    .collect();
-                if movements
-                    .iter()
-                    .any(|&step| i16::from(step) > constraints.max_voice_jump)
+    // 仅保存每层束内条目的回溯指针 `(cand_idx, parent_beam_idx)`，避免搜索期深拷贝整条路径。
+    let mut backpointers: Vec<Vec<(usize, usize)>> = Vec::with_capacity(spans.len());
+    backpointers.push(beam.iter().map(|&(_, cand_idx)| (cand_idx, 0)).collect());
+
+    let max_jump = constraints.max_voice_jump;
+    let max_jump_u8 = if max_jump >= 0 {
+        Some(max_jump.min(255) as u8)
+    } else {
+        None
+    };
+
+    for step in 1..span_layers.len() {
+        let Some(jump_limit) = max_jump_u8 else {
+            return Err(TheoryError::NoFeasibleVoicing);
+        };
+        let prev_layer = &layer_pool[span_layers[step - 1]].1;
+        let curr_layer = &layer_pool[span_layers[step]].1;
+        let mut top = [(i64::MAX, usize::MAX, 0usize); SEARCH_BEAM];
+        let mut top_len = 0usize;
+        let mut worst_cost = i64::MAX;
+        let mut worst_cand = usize::MAX;
+
+        for (parent_idx, &(cost, prev_cand_idx)) in beam.iter().enumerate() {
+            if top_len == SEARCH_BEAM && cost > worst_cost {
+                break;
+            }
+            let prev = prev_layer.voicing(prev_cand_idx);
+            let lo_v0 = usize::from(prev[0].saturating_sub(jump_limit));
+            let hi_v0 = usize::from(prev[0].saturating_add(jump_limit).min(127));
+            let cand_start = curr_layer.v0_offsets[lo_v0];
+            let cand_end = curr_layer.v0_offsets[hi_v0 + 1];
+            for cand_idx in cand_start..cand_end {
+                let cand = curr_layer.voicing(cand_idx);
+                let mut delta = 0i64;
+                let mut ok = true;
+                for v in 0..voice_count {
+                    let dist = prev[v].abs_diff(cand[v]);
+                    if dist > jump_limit {
+                        ok = false;
+                        break;
+                    }
+                    delta += i64::from(dist);
+                }
+                if !ok {
+                    continue;
+                }
+                let new_cost = cost + delta + i64::from(cand[voice_count - 1] - cand[0]);
+                if top_len == SEARCH_BEAM
+                    && (new_cost > worst_cost || (new_cost == worst_cost && cand_idx >= worst_cand))
                 {
                     continue;
                 }
-                let delta = movements.iter().map(|&step| i64::from(step)).sum::<i64>();
-                let new_cost = cost + delta + i64::from(candidate.spread());
-                let mut new_path = path.clone();
-                new_path.push(candidate.clone());
-                next.push((new_cost, candidate.clone(), new_path));
+                let key = (new_cost, cand_idx);
+                let pos = top[..top_len].partition_point(|&(c, idx, _)| (c, idx) < key);
+                if pos < top_len && top[pos].0 == new_cost && top[pos].1 == cand_idx {
+                    continue;
+                }
+                let new_len = (top_len + 1).min(SEARCH_BEAM);
+                if pos < new_len {
+                    top.copy_within(pos..new_len - 1, pos + 1);
+                    top[pos] = (new_cost, cand_idx, parent_idx);
+                    top_len = new_len;
+                    if top_len == SEARCH_BEAM {
+                        worst_cost = top[SEARCH_BEAM - 1].0;
+                        worst_cand = top[SEARCH_BEAM - 1].1;
+                    }
+                }
             }
         }
-        if next.is_empty() {
+        if top_len == 0 {
             return Err(TheoryError::NoFeasibleVoicing);
         }
-        next.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-        next.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
-        next.truncate(SEARCH_BEAM);
-        beam = next;
+
+        beam.clear();
+        let mut layer_bp = Vec::with_capacity(top_len);
+        for &(cost, cand_idx, parent_idx) in &top[..top_len] {
+            beam.push((cost, cand_idx));
+            layer_bp.push((cand_idx, parent_idx));
+        }
+        backpointers.push(layer_bp);
     }
 
-    let (_, _, path) = beam
+    if beam.is_empty() {
+        return Err(TheoryError::NoFeasibleVoicing);
+    }
+    let mut chosen = vec![0usize; span_layers.len()];
+    let mut cursor = 0usize;
+    for step in (0..span_layers.len()).rev() {
+        let (cand_idx, parent_idx) = backpointers[step][cursor];
+        chosen[step] = cand_idx;
+        cursor = parent_idx;
+    }
+    let voicings: Vec<Vec<Pitch>> = chosen
         .into_iter()
-        .next()
-        .ok_or(TheoryError::NoFeasibleVoicing)?;
-    let voicings: Vec<Vec<Pitch>> = path.into_iter().map(|voicing| voicing.voices).collect();
+        .enumerate()
+        .map(|(step, cand_idx)| {
+            layer_pool[span_layers[step]]
+                .1
+                .voicing(cand_idx)
+                .iter()
+                .map(|&v| Pitch::from_raw(v))
+                .collect()
+        })
+        .collect();
 
     let mut movements: Vec<Vec<u8>> = Vec::with_capacity(voicings.len().saturating_sub(1));
     let mut total_movement = 0u32;

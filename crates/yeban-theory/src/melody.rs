@@ -209,61 +209,78 @@ pub fn melody_over_chords(
         scale_mask[pc.semitones() as usize] = true;
     }
 
+    let mut scale_candidates = [0u8; 128];
+    let mut scale_count = 0usize;
+    for pitch in constraints.lower..=constraints.upper {
+        if scale_mask[(pitch % 12) as usize] {
+            scale_candidates[scale_count] = pitch;
+            scale_count += 1;
+        }
+    }
+    let scale_slice = &scale_candidates[..scale_count];
+
+    let spans_monotonic = spans
+        .windows(2)
+        .all(|w| w[0].start_tick <= w[0].end_tick() && w[0].end_tick() <= w[1].start_tick);
+    let mut span_cursor = 0usize;
+    let mut cached_span: Option<usize> = None;
+    let mut chord_mask = [false; 12];
+    let mut chord_candidates = [0u8; 128];
+    let mut chord_count = 0usize;
+
     let total_ticks = grid.total_ticks();
     let hits = grid.hits();
     let mut notes = Vec::with_capacity(hits.len());
     let mut previous: Option<u8> = None;
 
     for (index, hit) in hits.iter().enumerate() {
-        let chord_mask = spans
-            .iter()
-            .find(|span| span.start_tick <= hit.tick && hit.tick < span.end_tick())
-            .map_or([false; 12], |span| {
-                let mut mask = [false; 12];
-                for pc in span.chord.pitch_classes() {
+        let active_span = if spans_monotonic {
+            while span_cursor < spans.len() && spans[span_cursor].end_tick() <= hit.tick {
+                span_cursor += 1;
+            }
+            if span_cursor < spans.len()
+                && spans[span_cursor].start_tick <= hit.tick
+                && hit.tick < spans[span_cursor].end_tick()
+            {
+                Some(span_cursor)
+            } else {
+                None
+            }
+        } else {
+            spans
+                .iter()
+                .position(|span| span.start_tick <= hit.tick && hit.tick < span.end_tick())
+        };
+
+        if active_span != cached_span {
+            cached_span = active_span;
+            chord_mask = [false; 12];
+            chord_count = 0;
+            if let Some(s_idx) = active_span {
+                for pc in spans[s_idx].chord.pitch_classes() {
                     let slot = pc.semitones() as usize;
                     if scale_mask[slot] {
-                        mask[slot] = true;
+                        chord_mask[slot] = true;
                     }
                 }
-                mask
-            });
-
-        let mut scale_candidates = [0u8; 128];
-        let mut scale_count = 0usize;
-        let mut chord_candidates = [0u8; 128];
-        let mut chord_count = 0usize;
-        for pitch in constraints.lower..=constraints.upper {
-            let slot = (pitch % 12) as usize;
-            if !scale_mask[slot] {
-                continue;
-            }
-            scale_candidates[scale_count] = pitch;
-            scale_count += 1;
-            if hit.weight >= CHORD_TONE_WEIGHT_FLOOR && chord_mask[slot] {
-                chord_candidates[chord_count] = pitch;
-                chord_count += 1;
+                for &pitch in scale_slice {
+                    if chord_mask[(pitch % 12) as usize] {
+                        chord_candidates[chord_count] = pitch;
+                        chord_count += 1;
+                    }
+                }
             }
         }
 
         let salt = MELODY_PITCH_SALT.wrapping_add(index as u64);
-        let pitch = pick_within_leap(
-            &chord_candidates[..chord_count],
-            previous,
-            constraints.max_leap,
-            seed,
-            salt,
-        )
-        .or_else(|| {
-            pick_within_leap(
-                &scale_candidates[..scale_count],
-                previous,
-                constraints.max_leap,
-                seed,
-                salt,
-            )
-        })
-        .ok_or(TheoryError::NoFeasibleVoicing)?;
+        let preferred: &[u8] = if hit.weight >= CHORD_TONE_WEIGHT_FLOOR {
+            &chord_candidates[..chord_count]
+        } else {
+            &[]
+        };
+        let pitch = pick_within_leap(preferred, previous, constraints.max_leap, seed, salt)
+            .or_else(|| pick_within_leap(scale_slice, previous, constraints.max_leap, seed, salt))
+            .ok_or(TheoryError::NoFeasibleVoicing)?;
         previous = Some(pitch);
         notes.push(MelodyNote {
             start_tick: hit.tick,
@@ -288,7 +305,7 @@ pub fn melody_over_chords(
     })
 }
 
-/// 在候选里过滤出满足跳进上界的那些，再用 [`derive_index`] 确定性地取一个。
+/// 在升序候选里按二分定位满足跳进上界的连续区间，再用 [`derive_index`] 确定性地取一个。
 fn pick_within_leap(
     candidates: &[u8],
     previous: Option<u8>,
@@ -296,19 +313,20 @@ fn pick_within_leap(
     seed: u64,
     salt: u64,
 ) -> Option<u8> {
-    let mut feasible = [0u8; 128];
-    let mut count = 0usize;
-    for &pitch in candidates {
-        if previous.is_some_and(|last| pitch.abs_diff(last) > max_leap) {
-            continue;
+    let slice = match previous {
+        None => candidates,
+        Some(last) => {
+            let min_p = last.saturating_sub(max_leap);
+            let max_p = last.saturating_add(max_leap);
+            let lo = candidates.partition_point(|&p| p < min_p);
+            let hi = lo + candidates[lo..].partition_point(|&p| p <= max_p);
+            &candidates[lo..hi]
         }
-        feasible[count] = pitch;
-        count += 1;
-    }
-    if count == 0 {
+    };
+    if slice.is_empty() {
         return None;
     }
-    Some(feasible[derive_index(seed, salt, count)])
+    Some(slice[derive_index(seed, salt, slice.len())])
 }
 
 /// 用该流派**登记的**音阶、走向、拍号与摇摆比例生成一条旋律。
