@@ -759,12 +759,31 @@ impl EngineSnapshot {
         revision: u64,
         tempo: &TempoMap,
     ) -> Result<Self, SnapshotError> {
-        Self::from_project_with_latencies_and_tempo_and_ir(
+        Self::from_project_with_latencies_and_tempo_and_ir_and_unity(
             project,
             revision,
             &LatencyTable::from_project_with_derived(project),
             tempo,
             &|_| None,
+            None,
+        )
+    }
+
+    /// 与 [`Self::from_project_with_tempo`] 相同，但将 `unity_volume_tracks` 中指定轨道的
+    /// 初始推子按 `0.0 dB` 处理，避免调用方仅为了把总线推子归零而深拷贝整个工程。
+    pub fn from_project_with_tempo_and_unity_tracks(
+        project: &YebanProjectV1,
+        revision: u64,
+        tempo: &TempoMap,
+        unity_volume_tracks: &std::collections::BTreeSet<EntityId>,
+    ) -> Result<Self, SnapshotError> {
+        Self::from_project_with_latencies_and_tempo_and_ir_and_unity(
+            project,
+            revision,
+            &LatencyTable::from_project_with_derived(project),
+            tempo,
+            &|_| None,
+            (!unity_volume_tracks.is_empty()).then_some(unity_volume_tracks),
         )
     }
 
@@ -774,6 +793,24 @@ impl EngineSnapshot {
         latencies: &LatencyTable,
         tempo: &TempoMap,
         ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Result<Self, SnapshotError> {
+        Self::from_project_with_latencies_and_tempo_and_ir_and_unity(
+            project,
+            revision,
+            latencies,
+            tempo,
+            ir_resolver,
+            None,
+        )
+    }
+
+    fn from_project_with_latencies_and_tempo_and_ir_and_unity(
+        project: &YebanProjectV1,
+        revision: u64,
+        latencies: &LatencyTable,
+        tempo: &TempoMap,
+        ir_resolver: &dyn Fn(&str) -> Option<Vec<u8>>,
+        unity_volume_tracks: Option<&std::collections::BTreeSet<EntityId>>,
     ) -> Result<Self, SnapshotError> {
         let macro_overrides = compute_macro_overrides(project);
         let effective_routing: std::borrow::Cow<'_, RoutingGraph> =
@@ -804,6 +841,9 @@ impl EngineSnapshot {
         let sample_rate = project.audio_config.sample_rate.hz();
         for (id, track) in &project.tracks {
             let mut tp = TrackParams::from_track(track, latencies.get(id));
+            if unity_volume_tracks.is_some_and(|set| set.contains(id)) {
+                tp.volume_db = 0.0;
+            }
             if let Some(&vol) = macro_overrides.track_volume_db.get(id) {
                 tp.volume_db = vol;
             }

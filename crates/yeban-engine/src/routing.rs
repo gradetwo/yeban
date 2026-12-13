@@ -51,6 +51,10 @@ pub fn edge_carries_audio(
 pub struct RoutingPlan {
     /// 可渲染节点（不含 master），按 PDC 拓扑序；前 `len` 项有效，上限
     slots: Vec<EntityId>,
+    /// 节点到 `slots` 下标的 O(log T) 索引（避免实时回调线性扫描 `slots`）。
+    slot_index: BTreeMap<EntityId, usize>,
+    /// 与 `slots` 同长：该槽是否收到任意其它节点的音频出边（编译期预计算，避免每块 O(T² log T)）。
+    has_incoming: Vec<bool>,
     /// 每个节点的出边（含"没有出边 ⇒ 直连 master"的默认项）。
     routes: BTreeMap<EntityId, Vec<RouteTarget>>,
     /// 是否存在**非 master** 的目的地 ⇒ 实时侧是否需要总线暂存池。
@@ -117,21 +121,6 @@ pub struct LaneKeyLayout {
     pub groups: Vec<Vec<u8>>,
     /// 与 `groups` 同序：该组作目的时是否静态武装（链会执行压缩）。
     pub armed_groups: Vec<bool>,
-}
-
-/// `node` 是否会收到别的节点搬来的音频（[`RoutingPlan::has_incoming_audio`] 的
-#[must_use]
-fn node_has_incoming_audio(
-    slots: &[EntityId],
-    routes: &BTreeMap<EntityId, Vec<RouteTarget>>,
-    node: &EntityId,
-) -> bool {
-    slots.contains(node)
-        && slots.iter().any(|source| {
-            routes
-                .get(source)
-                .is_some_and(|targets| targets.iter().any(|route| route.destination() == *node))
-        })
 }
 
 impl RoutingPlan {
@@ -203,6 +192,16 @@ impl RoutingPlan {
             .enumerate()
             .map(|(index, node)| (*node, index))
             .collect();
+        let mut has_incoming = vec![false; slots.len()];
+        for source in &slots {
+            if let Some(targets) = routes.get(source) {
+                for route in targets {
+                    if let Some(&dest_slot) = slot_index.get(&route.destination()) {
+                        has_incoming[dest_slot] = true;
+                    }
+                }
+            }
+        }
         let mut key_routes: BTreeMap<EntityId, usize> = BTreeMap::new();
         let mut key_sources: BTreeMap<EntityId, usize> = BTreeMap::new();
         let mut lane_edges_declared = 0usize;
@@ -225,7 +224,7 @@ impl RoutingPlan {
             let Some(&source_slot) = slot_index.get(&source) else {
                 continue;
             };
-            if node_has_incoming_audio(&slots, &routes, &source)
+            if has_incoming[source_slot]
                 && tracks.get(&source).map_or(0, TrackParams::device_count) > 0
             {
                 continue;
@@ -245,6 +244,8 @@ impl RoutingPlan {
 
         Self {
             slots,
+            slot_index,
+            has_incoming,
             routes,
             uses_buses,
             key_routes,
@@ -341,7 +342,7 @@ impl RoutingPlan {
     /// 目的地节点在总线暂存池里的下标（不在池里 ⇒ `None`）。
     #[must_use]
     pub fn slot_of(&self, node: &EntityId) -> Option<usize> {
-        self.slots.iter().position(|candidate| candidate == node)
+        self.slot_index.get(node).copied()
     }
 
     /// 是否存在**非 master** 的目的地 ⇒ 实时侧要跑总线暂存/转发那一段。
@@ -353,7 +354,11 @@ impl RoutingPlan {
     /// `node` 是否会**收到**别的节点搬来的音频（即它是某条出边的目的地）。
     #[must_use]
     pub fn has_incoming_audio(&self, node: &EntityId) -> bool {
-        node_has_incoming_audio(&self.slots, &self.routes, node)
+        self.slot_index
+            .get(node)
+            .copied()
+            .and_then(|slot| self.has_incoming.get(slot).copied())
+            .unwrap_or(false)
     }
 
     /// 目的节点的键源抽头槽位（侧链 v1）：`None` = 该目的没有已求值的键路由

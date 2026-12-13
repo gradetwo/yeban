@@ -679,12 +679,34 @@ impl StripProjection {
     }
 }
 
+/// 无堆分配的 ASCII 小写借用：99% 参数名本就是小写，直接零拷贝零分配透传；
+/// 含大写且长度 ≤ 64 字节时落栈缓冲，仅超长字符串回退堆分配。
+#[inline]
+fn with_ascii_lower<R>(name: &str, f: impl FnOnce(&str) -> R) -> R {
+    if !name.bytes().any(|b| b.is_ascii_uppercase()) {
+        return f(name);
+    }
+    let bytes = name.as_bytes();
+    if bytes.len() <= 64 {
+        let mut buf = [0u8; 64];
+        for (dst, &src) in buf.iter_mut().zip(bytes) {
+            *dst = src.to_ascii_lowercase();
+        }
+        let lower = std::str::from_utf8(&buf[..bytes.len()]).unwrap_or("");
+        return f(lower);
+    }
+    let owned = name.to_ascii_lowercase();
+    f(&owned)
+}
+
 /// 单台设备 → 通道条参数（`None` = 一个已识别名字都没有）。
 #[must_use]
 pub fn strip_of(device: &DeviceDefinition) -> Option<ChannelStripParams> {
     let mut resolved = StripProjection::default();
     for param in &device.params {
-        resolved.apply(&param.name.to_ascii_lowercase(), param.value);
+        with_ascii_lower(&param.name, |lower| {
+            resolved.apply(lower, param.value);
+        });
     }
     resolved.into_params()
 }
@@ -758,44 +780,45 @@ pub fn convolution_projection(device: &DeviceDefinition) -> Option<ConvolutionPa
     let mut predelay_s = 0.0f32;
     let mut seen = false;
     for param in &device.params {
-        let name = param.name.to_ascii_lowercase();
         let value = param.value;
-        if let Some(field) = ConvolutionField::from_name(&name) {
-            field.store(&mut params, value);
-            seen = true;
-            continue;
-        }
-        match name.as_str() {
-            "conv_ir_decay_s" | "conv_ir_decay" => {
-                decay_s = value;
+        with_ascii_lower(&param.name, |name| {
+            if let Some(field) = ConvolutionField::from_name(name) {
+                field.store(&mut params, value);
                 seen = true;
+                return;
             }
-            "conv_ir_seed" => {
-                seed = value as u32;
-                seen = true;
+            match name {
+                "conv_ir_decay_s" | "conv_ir_decay" => {
+                    decay_s = value;
+                    seen = true;
+                }
+                "conv_ir_seed" => {
+                    seed = value as u32;
+                    seen = true;
+                }
+                "conv_ir_stereo" => {
+                    stereo = value != 0.0;
+                    seen = true;
+                }
+                "conv_ir_len_s" | "conv_ir_len" => {
+                    len_s = value;
+                    seen = true;
+                }
+                "conv_ir_lowpass_hz" | "conv_ir_lp_hz" => {
+                    lowpass_hz = value;
+                    seen = true;
+                }
+                "conv_ir_highpass_hz" | "conv_ir_hp_hz" => {
+                    highpass_hz = value;
+                    seen = true;
+                }
+                "conv_ir_predelay_s" => {
+                    predelay_s = value;
+                    seen = true;
+                }
+                _ => {}
             }
-            "conv_ir_stereo" => {
-                stereo = value != 0.0;
-                seen = true;
-            }
-            "conv_ir_len_s" | "conv_ir_len" => {
-                len_s = value;
-                seen = true;
-            }
-            "conv_ir_lowpass_hz" | "conv_ir_lp_hz" => {
-                lowpass_hz = value;
-                seen = true;
-            }
-            "conv_ir_highpass_hz" | "conv_ir_hp_hz" => {
-                highpass_hz = value;
-                seen = true;
-            }
-            "conv_ir_predelay_s" => {
-                predelay_s = value;
-                seen = true;
-            }
-            _ => {}
-        }
+        });
     }
     if seen {
         Some((

@@ -498,62 +498,89 @@ impl DelayLine {
         let capacity = self.buffer.len();
         let mut write = self.write;
         if self.delay == 0 {
-            for sample in buf.iter() {
-                self.buffer[write] = *sample;
-                write += 1;
+            let mut offset = 0usize;
+            while offset < buf.len() {
+                let seg = (buf.len() - offset).min(capacity - write);
+                self.buffer[write..write + seg].copy_from_slice(&buf[offset..offset + seg]);
+                write += seg;
                 if write == capacity {
                     write = 0;
                 }
+                offset += seg;
             }
             self.write = write;
             return;
         }
-        let mut read = (write + capacity - self.delay) % capacity;
-        for sample in buf.iter_mut() {
-            let delayed = self.buffer[read];
-            self.buffer[write] = *sample;
-            *sample = delayed;
-            write += 1;
+        let delay = self.delay;
+        let mut read = (write + capacity - delay) % capacity;
+        let mut offset = 0usize;
+        while offset < buf.len() {
+            let seg = (buf.len() - offset)
+                .min(capacity - write)
+                .min(capacity - read)
+                .min(delay);
+            // `seg <= delay` 且 `read` 落后 `write` 恰好 `delay` 帧，因此 `[read..read+seg]`
+            // 与 `[write..write+seg]` 永不重叠，先读出再写入与逐帧循环逐位一致。
+            let mut scratch = [0.0f32; 128];
+            let chunk = seg.min(scratch.len());
+            scratch[..chunk].copy_from_slice(&self.buffer[read..read + chunk]);
+            self.buffer[write..write + chunk].copy_from_slice(&buf[offset..offset + chunk]);
+            buf[offset..offset + chunk].copy_from_slice(&scratch[..chunk]);
+            write += chunk;
             if write == capacity {
                 write = 0;
             }
-            read += 1;
+            read += chunk;
             if read == capacity {
                 read = 0;
             }
+            offset += chunk;
         }
         self.write = write;
     }
 
     /// 处理 `input` 写入 `output`（按较短者长度工作，不 panic）。
     pub fn process(&mut self, input: &[f32], output: &mut [f32]) {
+        let len = input.len().min(output.len());
+        if len == 0 {
+            return;
+        }
         let capacity = self.buffer.len();
         let mut write = self.write;
         if self.delay == 0 {
-            for (out, inp) in output.iter_mut().zip(input) {
-                *out = *inp;
-                self.buffer[write] = *inp;
-                write += 1;
+            output[..len].copy_from_slice(&input[..len]);
+            let mut offset = 0usize;
+            while offset < len {
+                let seg = (len - offset).min(capacity - write);
+                self.buffer[write..write + seg].copy_from_slice(&input[offset..offset + seg]);
+                write += seg;
                 if write == capacity {
                     write = 0;
                 }
+                offset += seg;
             }
             self.write = write;
             return;
         }
-        let mut read = (write + capacity - self.delay) % capacity;
-        for (out, inp) in output.iter_mut().zip(input) {
-            let delayed = self.buffer[read];
-            self.buffer[write] = *inp;
-            *out = delayed;
-            write += 1;
+        let delay = self.delay;
+        let mut read = (write + capacity - delay) % capacity;
+        let mut offset = 0usize;
+        while offset < len {
+            let seg = (len - offset)
+                .min(capacity - write)
+                .min(capacity - read)
+                .min(delay);
+            output[offset..offset + seg].copy_from_slice(&self.buffer[read..read + seg]);
+            self.buffer[write..write + seg].copy_from_slice(&input[offset..offset + seg]);
+            write += seg;
             if write == capacity {
                 write = 0;
             }
-            read += 1;
+            read += seg;
             if read == capacity {
                 read = 0;
             }
+            offset += seg;
         }
         self.write = write;
     }
@@ -567,33 +594,45 @@ impl DelayLine {
         let mut write = self.write;
         let delay = self.delay;
         if delay == 0 {
-            for index in 0..frames {
-                self.buffer[write] = left[index];
-                self.buffer_r[write] = right[index];
-                write += 1;
+            let mut offset = 0usize;
+            while offset < frames {
+                let seg = (frames - offset).min(capacity - write);
+                self.buffer[write..write + seg].copy_from_slice(&left[offset..offset + seg]);
+                self.buffer_r[write..write + seg].copy_from_slice(&right[offset..offset + seg]);
+                write += seg;
                 if write == capacity {
                     write = 0;
                 }
+                offset += seg;
             }
             self.write = write;
             return;
         }
         let mut read = (write + capacity - delay) % capacity;
-        for index in 0..frames {
-            let delayed_left = self.buffer[read];
-            let delayed_right = self.buffer_r[read];
-            self.buffer[write] = left[index];
-            self.buffer_r[write] = right[index];
-            left[index] = delayed_left;
-            right[index] = delayed_right;
-            write += 1;
+        let mut offset = 0usize;
+        while offset < frames {
+            let seg = (frames - offset)
+                .min(capacity - write)
+                .min(capacity - read)
+                .min(delay);
+            let mut scratch_l = [0.0f32; 128];
+            let mut scratch_r = [0.0f32; 128];
+            let chunk = seg.min(scratch_l.len());
+            scratch_l[..chunk].copy_from_slice(&self.buffer[read..read + chunk]);
+            scratch_r[..chunk].copy_from_slice(&self.buffer_r[read..read + chunk]);
+            self.buffer[write..write + chunk].copy_from_slice(&left[offset..offset + chunk]);
+            self.buffer_r[write..write + chunk].copy_from_slice(&right[offset..offset + chunk]);
+            left[offset..offset + chunk].copy_from_slice(&scratch_l[..chunk]);
+            right[offset..offset + chunk].copy_from_slice(&scratch_r[..chunk]);
+            write += chunk;
             if write == capacity {
                 write = 0;
             }
-            read += 1;
+            read += chunk;
             if read == capacity {
                 read = 0;
             }
+            offset += chunk;
         }
         self.write = write;
     }

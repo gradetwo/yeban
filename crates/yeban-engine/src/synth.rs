@@ -830,6 +830,8 @@ pub struct ScheduledNote {
     gain: f32,
     /// ⭐ 音高形状下标（[`NoteSchedule::pitch_shapes`]；[`NO_PITCH_SHAPE`] = 无）。
     pitch_shape: u16,
+    /// 构造期预计算的“更早开始且尚未结束”的音符数（`trigger=first`/`legato` O(1) 读取）。
+    held_before: u32,
 }
 
 impl ScheduledNote {
@@ -853,7 +855,14 @@ impl ScheduledNote {
             phase_inc: phase_increment(freq_hz, sample_rate),
             gain,
             pitch_shape: NO_PITCH_SHAPE,
+            held_before: 0,
         }
+    }
+
+    /// 构造期预计算的在 `start_sample` 时刻仍被按住的更早音符数。
+    #[must_use]
+    pub const fn held_before(&self) -> u32 {
+        self.held_before
     }
 
     /// ⭐ 挂一个音高形状下标（`#311b`；由 [`crate::snapshot`] 的投影调用）。
@@ -1100,8 +1109,34 @@ impl Default for NoteSchedule {
 
 impl NoteSchedule {
     /// 由**已排序**的音符序列构造（轨增益门 ＝ **单位增益** `1.0`；调律偏移 ＝ `0.0`）。
+    /// 构造期以 O(N log N) 扫描线预计算每颗音符的 `held_before`，实时触发期直接 O(1) 读取。
     #[must_use]
-    pub const fn from_sorted(notes: Vec<ScheduledNote>) -> Self {
+    pub fn from_sorted(mut notes: Vec<ScheduledNote>) -> Self {
+        if notes.len() > 1 {
+            if notes
+                .windows(2)
+                .all(|w| w[0].start_sample <= w[1].start_sample)
+            {
+                let mut active_ends: std::collections::BinaryHeap<std::cmp::Reverse<u64>> =
+                    std::collections::BinaryHeap::new();
+                for note in &mut notes {
+                    while let Some(&std::cmp::Reverse(end)) = active_ends.peek() {
+                        if end <= note.start_sample {
+                            active_ends.pop();
+                        } else {
+                            break;
+                        }
+                    }
+                    note.held_before = u32::try_from(active_ends.len()).unwrap_or(u32::MAX);
+                    active_ends.push(std::cmp::Reverse(note.end_sample));
+                }
+            } else {
+                for idx in 0..notes.len() {
+                    let at = notes[idx].start_sample;
+                    notes[idx].held_before = held_before(&notes, idx, at);
+                }
+            }
+        }
         Self {
             notes,
             track_gain: 1.0,
@@ -3376,11 +3411,7 @@ fn render_slot_core(
                     }
                     if note.end_sample > cursor_frame
                         && {
-                            slot.sfz.set_held_notes(Some(held_before(
-                                notes,
-                                slot.cursor,
-                                note.start_sample,
-                            )));
+                            slot.sfz.set_held_notes(Some(note.held_before()));
                             true
                         }
                         && slot.sfz.trigger_note_with_pitch(
@@ -3463,11 +3494,7 @@ fn render_slot_core(
                     }
                     None => match sfz {
                         Some(plan) => {
-                            slot.sfz.set_held_notes(Some(held_before(
-                                notes,
-                                slot.cursor,
-                                note.start_sample,
-                            )));
+                            slot.sfz.set_held_notes(Some(note.held_before()));
                             if slot.sfz.trigger_note_with_pitch(
                                 plan,
                                 note.pitch,

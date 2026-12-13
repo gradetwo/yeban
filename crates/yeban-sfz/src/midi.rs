@@ -11,6 +11,16 @@ pub struct MidiOpcode<'a> {
 }
 
 impl<'a> MidiOpcode<'a> {
+    /// 转为 `'static` 所有权形式。
+    #[must_use]
+    pub fn into_owned(self) -> MidiOpcode<'static> {
+        MidiOpcode {
+            name: Cow::Owned(self.name.into_owned()),
+            value: Cow::Owned(self.value.into_owned()),
+            line: self.line,
+        }
+    }
+
     /// 登记一个 opcode（解析器内部使用）。
     pub(crate) fn new(name: Cow<'a, str>, value: Cow<'a, str>, line: usize) -> Self {
         Self { name, value, line }
@@ -43,6 +53,19 @@ pub struct MidiSection<'a> {
 }
 
 impl<'a> MidiSection<'a> {
+    /// 转为 `'static` 所有权形式。
+    #[must_use]
+    pub fn into_owned(self) -> MidiSection<'static> {
+        MidiSection {
+            line: self.line,
+            opcodes: self
+                .opcodes
+                .into_iter()
+                .map(MidiOpcode::into_owned)
+                .collect(),
+        }
+    }
+
     /// 用段头行号与已收集的 opcode 构造一条声明（解析器内部使用）。
     pub(crate) fn new(line: usize, opcodes: Vec<MidiOpcode<'a>>) -> Self {
         Self { line, opcodes }

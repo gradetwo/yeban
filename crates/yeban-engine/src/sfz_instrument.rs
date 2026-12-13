@@ -133,6 +133,9 @@ pub struct SfzInstrument {
     has_disabled_key_bound: bool,
     /// 构造期提取的记法检测证据元数据（免 `adapt_notation` 重复解析）。
     notation_regions: Vec<NotationRegionMeta>,
+    /// 已解析的所有权版 [`Instrument`] 缓存（与 `external_shift` 同步，克隆 O(1) 共享，
+    /// 避免每次 `with_instrument` / 离线单音渲染重新词法解析整个 SFZ 文件）。
+    parsed_cache: Arc<std::sync::OnceLock<Instrument<'static>>>,
 }
 
 /// ⭐ 一次记法适配的**施加来源**（阶段 2；徽标与回执据此区分三种移位）。
@@ -164,6 +167,8 @@ impl SfzInstrument {
         let region_count = parsed.regions().len();
         let warnings = parsed.warnings().to_vec();
         let cached = extract_cached_meta(&parsed);
+        let parsed_cache = Arc::new(std::sync::OnceLock::new());
+        let _ = parsed_cache.set(parsed.into_owned());
         Ok(Self {
             text,
             sources: None,
@@ -177,6 +182,7 @@ impl SfzInstrument {
             key_range_unshifted: cached.key_range_unshifted,
             has_disabled_key_bound: cached.has_disabled_key_bound,
             notation_regions: cached.notation_regions,
+            parsed_cache,
         })
     }
 
@@ -193,6 +199,8 @@ impl SfzInstrument {
         let region_count = parsed.regions().len();
         let warnings = parsed.warnings().to_vec();
         let cached = extract_cached_meta(&parsed);
+        let parsed_cache = Arc::new(std::sync::OnceLock::new());
+        let _ = parsed_cache.set(parsed.into_owned());
         Ok(Self {
             text,
             sources: Some(Arc::from(resolution.sources)),
@@ -206,6 +214,7 @@ impl SfzInstrument {
             key_range_unshifted: cached.key_range_unshifted,
             has_disabled_key_bound: cached.has_disabled_key_bound,
             notation_regions: cached.notation_regions,
+            parsed_cache,
         })
     }
 
@@ -239,8 +248,11 @@ impl SfzInstrument {
         &self.text
     }
 
-    /// **用时现解析**：把借用式 [`Instrument`] 限制在闭包内 ⇒ 无需自引用结构。
+    /// 优先命中已解析缓存，仅在外部移位变更后的首次访问按需重解析一次并缓存。
     pub fn with_instrument<R>(&self, f: impl FnOnce(&Instrument<'_>) -> R) -> Result<R, SfzError> {
+        if let Some(cached) = self.parsed_cache.get() {
+            return Ok(f(cached));
+        }
         let limits = ParseLimits::default();
         let instrument = match self.sources.as_deref() {
             Some(sources) => {
@@ -248,7 +260,9 @@ impl SfzInstrument {
             }
             None => parse_text_with_external_shift(&self.text, &limits, self.external_shift)?,
         };
-        Ok(f(&instrument))
+        let owned = instrument.into_owned();
+        let cached = self.parsed_cache.get_or_init(|| owned);
+        Ok(f(cached))
     }
 
     /// 当前**外部移位**（半音；文件自带 (a) 之外的那份，见 [`Self::external_shift`] 字段）。
@@ -265,7 +279,10 @@ impl SfzInstrument {
 
     /// 直接设置外部移位（半音）。不清检测报告（报告描述的是**检测**，
     pub fn set_external_shift(&mut self, shift: i32) {
-        self.external_shift = shift;
+        if self.external_shift != shift {
+            self.external_shift = shift;
+            self.parsed_cache = Arc::new(std::sync::OnceLock::new());
+        }
     }
 
     /// ⭐ **装载侧记法适配**（阶段 2，设计 §14.4）：在控制侧装载期跑一次。
@@ -275,7 +292,7 @@ impl SfzInstrument {
         override_shift: Option<i32>,
     ) -> Result<NotationAdaptation, SfzError> {
         if let Some(shift) = override_shift {
-            self.external_shift = shift;
+            self.set_external_shift(shift);
             self.notation_detection = None;
             return Ok(NotationAdaptation {
                 applied_shift: shift,
@@ -303,7 +320,7 @@ impl SfzInstrument {
             .collect();
         let detection = detect_notation_shift(&evidence);
         let applied_shift = detection.applied_shift.unwrap_or(0);
-        self.external_shift = applied_shift;
+        self.set_external_shift(applied_shift);
         let source = if detection.is_hit() {
             NotationShiftSource::AutoDetected
         } else {
@@ -357,13 +374,23 @@ impl SfzInstrument {
     pub fn regions_matching(&self, note: u8, velocity: u8) -> Result<Vec<usize>, SfzError> {
         self.with_instrument(|instrument| {
             let query = RegionQuery::new(note, velocity);
-            instrument
-                .regions()
-                .iter()
-                .enumerate()
-                .filter(|(_, region)| region.matches_query(&query))
-                .map(|(index, _)| index)
-                .collect::<Vec<usize>>()
+            if note < 128 {
+                let regions = instrument.regions();
+                instrument
+                    .key_bucket_indices(note)
+                    .iter()
+                    .map(|&idx| idx as usize)
+                    .filter(|&idx| regions[idx].matches_query(&query))
+                    .collect::<Vec<usize>>()
+            } else {
+                instrument
+                    .regions()
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, region)| region.matches_query(&query))
+                    .map(|(index, _)| index)
+                    .collect::<Vec<usize>>()
+            }
         })
     }
 
@@ -768,7 +795,18 @@ impl SfzInstrument {
             let mut written = 0usize;
             let rand =
                 occurrence.map(|k| yeban_sfz::instrument::trigger_rand(u64::from(k), note, 1));
-            for region in instrument.regions() {
+            let regions = instrument.regions();
+            let bucket_indices = if note < 128 {
+                Some(instrument.key_bucket_indices(note))
+            } else {
+                None
+            };
+            let iter_len = bucket_indices.map_or(regions.len(), |b| b.len());
+            for pos in 0..iter_len {
+                let region = match bucket_indices {
+                    Some(b) => &regions[b[pos] as usize],
+                    None => &regions[pos],
+                };
                 if !region.matches_query(&query) {
                     continue;
                 }
@@ -3620,6 +3658,14 @@ pub struct PreparedSfz {
     /// ⭐ **keyswitch 键位并集**（T-FIX-2016973）：全部 `sw_last` 区域的
     /// `[sw_lokey, sw_hikey]` 并集；域内 note-on 更新池的"最后按下"记录。
     keyswitch_keys: [u64; 2],
+    /// 构造期缓存：非中性 `pan` 区域数（实时每块免扫全部区域）。
+    regions_with_pan: usize,
+    /// 构造期缓存：含 `pan_onccN` 调制区域数（实时每块免扫全部区域）。
+    regions_with_cc_pan: usize,
+    /// 构造期缓存：去重样本表是否含多声道样本（实时每块免扫全部样本）。
+    has_multichannel_samples: bool,
+    /// 构造期预计算的 `off_mode=time` 淡出曲线（按 `region_index` 升序），避免实时线程跑 354 次 `pow`/`log`。
+    off_fades: Vec<(u16, FadeRamp)>,
 }
 
 /// ✂️ **摊平后的一份样本**：路径（去重键）＋ PCM ＋ 声道数 ＋ 原始采样率。
@@ -3948,6 +3994,13 @@ impl PreparedSfz {
         });
         let keyswitch_keys = keyswitch_key_mask(&regions);
         let key_index = Box::new(RegionKeyIndex::build(&regions));
+        let regions_with_pan = regions.iter().filter(|region| region.pan != 0.0).count();
+        let regions_with_cc_pan = regions
+            .iter()
+            .filter(|region| region.has_pan_modulation())
+            .count();
+        let has_multichannel_samples = samples.iter().any(|sample| sample.channels() > 1);
+        let off_fades = precompute_off_fades(&regions, engine_hz);
         Ok(Self {
             regions,
             key_index,
@@ -3966,6 +4019,10 @@ impl PreparedSfz {
             has_rand,
             has_release,
             keyswitch_keys,
+            regions_with_pan,
+            regions_with_cc_pan,
+            has_multichannel_samples,
+            off_fades,
         })
     }
 
@@ -4020,6 +4077,13 @@ impl PreparedSfz {
         });
         let keyswitch_keys = keyswitch_key_mask(&regions);
         let key_index = Box::new(RegionKeyIndex::build(&regions));
+        let regions_with_pan = regions.iter().filter(|region| region.pan != 0.0).count();
+        let regions_with_cc_pan = regions
+            .iter()
+            .filter(|region| region.has_pan_modulation())
+            .count();
+        let has_multichannel_samples = samples.iter().any(|sample| sample.channels() > 1);
+        let off_fades = precompute_off_fades(&regions, engine_hz);
         Ok(Self {
             regions,
             key_index,
@@ -4038,6 +4102,10 @@ impl PreparedSfz {
             has_rand,
             has_release,
             keyswitch_keys,
+            regions_with_pan,
+            regions_with_cc_pan,
+            has_multichannel_samples,
+            off_fades,
         })
     }
 
@@ -4098,17 +4166,14 @@ impl PreparedSfz {
 
     /// 声明了**非中性**区域 `pan` 的区域条数（`0` ⇒ 整张表都不需要分声道）。
     #[must_use]
-    pub fn regions_with_pan(&self) -> usize {
-        self.regions
-            .iter()
-            .filter(|region| region.pan != 0.0)
-            .count()
+    pub const fn regions_with_pan(&self) -> usize {
+        self.regions_with_pan
     }
 
     /// 本条乐器有没有**多声道**样本（去重样本表里任一 `channels > 1`）。
     #[must_use]
-    pub fn has_multichannel_samples(&self) -> bool {
-        self.samples.iter().any(|sample| sample.channels() > 1)
+    pub const fn has_multichannel_samples(&self) -> bool {
+        self.has_multichannel_samples
     }
 
     /// 区域声相（百分比；`0` ＝ 中性）。单声道通路不施加，分声道通路按它分左右。
@@ -4119,11 +4184,42 @@ impl PreparedSfz {
 
     /// 表里带 `pan_onccN` 的区域条数（`0` ⇒ 静态 `pan` 就是全部真相）。
     #[must_use]
-    pub fn regions_with_cc_pan(&self) -> usize {
-        self.regions
-            .iter()
-            .filter(|region| region.has_pan_modulation())
-            .count()
+    pub const fn regions_with_cc_pan(&self) -> usize {
+        self.regions_with_cc_pan
+    }
+
+    /// 取构造期预计算的 `off_mode=time` 淡出斜坡（实时路径 O(log K)，零 `pow`/`log`）。
+    #[must_use]
+    fn precomputed_off_fade(&self, region_index: usize) -> Option<FadeRamp> {
+        let key = u16::try_from(region_index).ok()?;
+        let pos = self
+            .off_fades
+            .binary_search_by_key(&key, |(idx, _)| *idx)
+            .ok()?;
+        Some(self.off_fades[pos].1)
+    }
+
+    /// 预计算整张 SFZ 表的 128×128 `(pitch, velocity)` 命中位图：
+    /// `cov[pitch] & (1u128 << velocity) != 0` 与 `regions.iter().any(|r| r.accepts(pitch, velocity))` 逐位等价。
+    #[must_use]
+    pub fn key_velocity_coverage(&self) -> [u128; 128] {
+        let mut cov = [0u128; 128];
+        for region in &self.regions {
+            let vmask = u128::from(region.vel_mask[0]) | (u128::from(region.vel_mask[1]) << 64);
+            if vmask == 0 {
+                continue;
+            }
+            for (half, &mask) in region.key_mask.iter().enumerate() {
+                let mut km = mask;
+                let base = half * 64;
+                while km != 0 {
+                    let bit = km.trailing_zeros() as usize;
+                    cov[base + bit] |= vmask;
+                    km &= km - 1;
+                }
+            }
+        }
+        cov
     }
 
     /// ⭐⭐ **`cutoff` 调制的逐块增量**（stage 5）：按区域下标取
@@ -4566,6 +4662,37 @@ type FlattenedRegions = (
     [Option<BusEffect>; BUS_COUNT],
 );
 
+fn precompute_off_fades(regions: &[PreparedRegion], engine_hz: f32) -> Vec<(u16, FadeRamp)> {
+    let mut table = Vec::new();
+    for (index, region) in regions.iter().enumerate() {
+        if region.off_mode() != OffMode::Time {
+            continue;
+        }
+        let Ok(key) = u16::try_from(index) else {
+            break;
+        };
+        let frames = seconds_to_frames(region.off_time_seconds(), engine_hz);
+        if frames > 0 {
+            table.push((
+                key,
+                FadeRamp::new_shaped(frames, region.off_curve(), region.off_shape()),
+            ));
+        }
+    }
+    table
+}
+
+fn default_velocity_gain_table() -> &'static [f32; 128] {
+    static DEFAULT_TABLE: std::sync::OnceLock<[f32; 128]> = std::sync::OnceLock::new();
+    DEFAULT_TABLE.get_or_init(|| {
+        let mut table = [0.0f32; 128];
+        for (velocity, slot) in table.iter_mut().enumerate() {
+            *slot = yeban_sfz::velocity::veltrack_gain(velocity as u8, 100.0);
+        }
+        table
+    })
+}
+
 fn flatten_regions(
     instrument: &SfzInstrument,
     engine_hz: f32,
@@ -4575,6 +4702,7 @@ fn flatten_regions(
         let cc_seeds = CcSeedTable::from_cc_defaults(parsed.cc_defaults());
         let buses = extract_bus_effects(parsed);
         let mut regions = Vec::with_capacity(parsed.regions().len());
+        let mut veltrack_cache: BTreeMap<u32, [f32; 128]> = BTreeMap::new();
         let mut pitch_egs: Vec<PitchEg> = Vec::new();
         let mut eg_defs: Vec<EgDef> = Vec::new();
         let mut lfo_defs: Vec<LfoDef> = Vec::new();
@@ -4713,10 +4841,27 @@ fn flatten_regions(
             } else {
                 (u16::MAX, 0)
             };
-            let mut velocity_gain = [0.0f32; 128];
-            for (velocity, slot) in velocity_gain.iter_mut().enumerate() {
-                *slot = region.velocity_gain(velocity as u8);
-            }
+            let velocity_gain = if region.velocity_curve.is_none()
+                && region.amp_veltrack.to_bits() == 100.0_f32.to_bits()
+            {
+                *default_velocity_gain_table()
+            } else if region.velocity_curve.is_none() {
+                *veltrack_cache
+                    .entry(region.amp_veltrack.to_bits())
+                    .or_insert_with(|| {
+                        let mut table = [0.0f32; 128];
+                        for (velocity, slot) in table.iter_mut().enumerate() {
+                            *slot = region.velocity_gain(velocity as u8);
+                        }
+                        table
+                    })
+            } else {
+                let mut table = [0.0f32; 128];
+                for (velocity, slot) in table.iter_mut().enumerate() {
+                    *slot = region.velocity_gain(velocity as u8);
+                }
+                table
+            };
 
             let baked = bake_cc_mods(region.cc_modulations(), |index| {
                 parsed.modulation_curve(index)
@@ -6599,14 +6744,8 @@ impl SfzVoicePool {
             None
         };
         let regions = plan.regions();
-        // keyswitch 状态快照（T-FIX-2016973）：循环内要可变借用池，先抄出。
+        // keyswitch 状态快照（T-FIX-2016973）：`self.is_key_down` 在循环前半段只读，免抄 1 KB `keys_down_until`。
         let last_keyswitch = self.last_keyswitch;
-        let keys_down = self.keys_down;
-        let keys_down_until = self.keys_down_until;
-        let key_down = |key: u8| {
-            keys_down[usize::from(key) / 64] & (1u64 << (key % 64)) != 0
-                && keys_down_until[usize::from(key)] > start_sample
-        };
         let candidate_indices: &[u16] = if is_note_on {
             plan.note_on_region_indices(note)
         } else if is_cc {
@@ -6643,7 +6782,10 @@ impl SfzVoicePool {
             if !region.cc_gates_ok(cc) {
                 continue;
             }
-            if !region.keyswitch_ok(last_keyswitch, key_down) {
+            if !region.keyswitch_ok(last_keyswitch, |key| {
+                self.keys_down[usize::from(key) / 64] & (1u64 << (key % 64)) != 0
+                    && self.keys_down_until[usize::from(key)] > start_sample
+            }) {
                 continue;
             }
             if !region.trigger.held_notes_ok(self.held_notes) {
@@ -6787,16 +6929,21 @@ impl SfzVoicePool {
                 continue;
             }
             if victim_region.off_mode() == OffMode::Time {
-                let frames = seconds_to_frames(victim_region.off_time_seconds(), plan.engine_hz());
-                if frames == 0 {
-                    self.voices[index].silence();
-                    self.fade[index] = FadeRamp::NONE;
+                if let Some(fade) = plan.precomputed_off_fade(region_index) {
+                    self.fade[index] = fade;
                 } else {
-                    self.fade[index] = FadeRamp::new_shaped(
-                        frames,
-                        victim_region.off_curve(),
-                        victim_region.off_shape(),
-                    );
+                    let frames =
+                        seconds_to_frames(victim_region.off_time_seconds(), plan.engine_hz());
+                    if frames == 0 {
+                        self.voices[index].silence();
+                        self.fade[index] = FadeRamp::NONE;
+                    } else {
+                        self.fade[index] = FadeRamp::new_shaped(
+                            frames,
+                            victim_region.off_curve(),
+                            victim_region.off_shape(),
+                        );
+                    }
                 }
                 continue;
             }
@@ -7043,6 +7190,9 @@ impl SfzVoicePool {
     ) {
         let mut bank = self.take_bank(plan, out.len());
         for index in 0..SFZ_VOICES_PER_TRACK {
+            if !self.voices[index].active && !self.pending_active[index] {
+                continue;
+            }
             let sends = plan.region_effect_sends(self.voices[index].region_index);
             let bus = bank
                 .as_deref_mut()
@@ -7071,6 +7221,9 @@ impl SfzVoicePool {
         right[..frames].fill(0.0);
         let mut bank = self.take_bank(plan, frames);
         for index in 0..SFZ_VOICES_PER_TRACK {
+            if !self.voices[index].active && !self.pending_active[index] {
+                continue;
+            }
             let pan = plan.region_pan_with_cc(usize::from(self.voices[index].region_index), cc);
             let (gain_l, gain_r) = crate::mixer::centered_pan_gains(
                 pan / 100.0,
@@ -7423,14 +7576,15 @@ impl SfzVoicePool {
             gain_db: 0.0,
             active: false,
         };
-        eq.configure(
-            plan.regions()
-                .get(usize::from(voice.region_index))
-                .map_or([inactive; 3], |region| {
-                    region.eq_dsp_bands(voice.velocity(), cc)
-                }),
-            plan.engine_hz(),
-        );
+        let eq_bands = plan
+            .regions()
+            .get(usize::from(voice.region_index))
+            .map_or([inactive; 3], |region| {
+                region.eq_dsp_bands(voice.velocity(), cc)
+            });
+        if eq_bands.iter().any(|band| band.active) || !eq.is_bypassed() {
+            eq.configure(eq_bands, plan.engine_hz());
+        }
         let fetch_channel = channel.min(usize::from(sample.channels().max(1)) - 1);
         let mut env = readings.env.map(|run| {
             EnvRun::new(
@@ -7536,11 +7690,7 @@ impl SfzVoicePool {
             &mut eq,
             &mut egs,
             &mut lfos,
-            plan.region_base_cutoff_hz(
-                usize::from(voice.region_index),
-                voice.note(),
-                voice.velocity(),
-            ),
+            readings.base_cutoff_hz,
             plan.region_cutoff_cc_delta_hz(
                 usize::from(voice.region_index),
                 voice.note(),

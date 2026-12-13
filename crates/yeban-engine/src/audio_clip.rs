@@ -130,6 +130,9 @@ pub struct AudioClipSpan {
     transform: AudioClipTransform,
     /// 逐片段等功率声像（`-1.0` 全左 / `0.0` 居中 / `1.0` 全右）。
     pan: f32,
+    /// 投影期预计算的左右声像增益（实时每块免算 `cosf`/`sinf`）。
+    pan_l: f32,
+    pan_r: f32,
     /// 逐片段混响送量的线性增益（`send_db ≤ -60` ⇒ `0.0`）。
     /// 在混音时与干声一起 accumulate，使插入式混响设备对该片段贡献更多湿声。
     send_gain: f32,
@@ -223,6 +226,8 @@ pub const MAX_AUDIO_SPANS_PER_TRACK: usize = 8192;
 pub struct AudioClipSchedule {
     /// span（一个摆放可以展开成多遍；非循环摆放是 1:1）。
     spans: Vec<AudioClipSpan>,
+    /// 与 `spans` 同长的前缀最大 `end`（单调非降，支持 `mix_into` O(log N) 跳过已结束 span）。
+    max_end_prefix: Vec<u64>,
     /// 产生这些 span 的**摆放数**（`#249` 的读数口径，与 [`Self::len`] 分开）。
     placements: usize,
     /// 因 [`MAX_AUDIO_SPANS_PER_TRACK`] 容量上限而没有物化的 span 数
@@ -554,6 +559,10 @@ pub fn project_audio_clips_with_tempo(
                     let source_start_raw =
                         base_source.saturating_add(seg_start.saturating_sub(placement_start));
                     let source_offset = scale_frames(source_start_raw, transform.stretch_ratio);
+                    let (pan_l, pan_r) = crate::mixer::centered_pan_gains(
+                        mix.pan,
+                        crate::mixer::PanLaw::ConstantPowerMinus3dB,
+                    );
                     spans.push(AudioClipSpan {
                         start: shift(mapped_start),
                         end: shift(mapped_end),
@@ -566,6 +575,8 @@ pub fn project_audio_clips_with_tempo(
                         transform,
                         fade_window: fade_window.clone(),
                         pan: mix.pan,
+                        pan_l,
+                        pan_r,
                         send_gain,
                     });
                 }
@@ -600,6 +611,8 @@ pub fn project_audio_clips_with_tempo(
                 track_gain(mix.send_db)
             };
             let pan = mix.pan;
+            let (pan_l, pan_r) =
+                crate::mixer::centered_pan_gains(pan, crate::mixer::PanLaw::ConstantPowerMinus3dB);
             let source_start_raw = placement.source_start_samples.unwrap_or(0);
             let source_start = scale_frames(source_start_raw, transform.stretch_ratio);
             let fade_window = fade_by_placement.get(&placement.id).map(Arc::clone);
@@ -634,6 +647,8 @@ pub fn project_audio_clips_with_tempo(
                     transform,
                     fade_window: fade_window.clone(),
                     pan,
+                    pan_l,
+                    pan_r,
                     send_gain,
                 });
             };
@@ -710,10 +725,19 @@ pub fn project_audio_clips_with_tempo(
                 .then(a.source_offset.cmp(&b.source_offset))
                 .then(a.gain.to_bits().cmp(&b.gain.to_bits()))
         });
+        let mut max_end_prefix = Vec::with_capacity(spans.len());
+        let mut running_end = 0u64;
+        for span in &spans {
+            if span.end > running_end {
+                running_end = span.end;
+            }
+            max_end_prefix.push(running_end);
+        }
         schedules.insert(
             *id,
             AudioClipSchedule {
                 spans,
+                max_end_prefix,
                 placements,
                 dropped_spans,
                 stereo_spans: 0,
@@ -742,7 +766,10 @@ pub fn mix_into(
         return;
     };
     let block_end = block_start.saturating_add(block_len);
-    for span in &schedule.spans {
+    let first_idx = schedule
+        .max_end_prefix
+        .partition_point(|&max_end| max_end <= block_start);
+    for span in &schedule.spans[first_idx..] {
         if span.start >= block_end {
             break;
         }
@@ -780,9 +807,8 @@ pub fn mix_into(
         if out_end > frames_len {
             continue;
         }
-        // 逐片段声像（等功率 −3 dB）；pan == 0 时 (1,1)，无额外开销。
-        let (pan_l, pan_r) =
-            crate::mixer::centered_pan_gains(span.pan, crate::mixer::PanLaw::ConstantPowerMinus3dB);
+        // 投影期预计算的逐片段等功率声像增益。
+        let (pan_l, pan_r) = (span.pan_l, span.pan_r);
         // 混响送量并入该片段送入轨道效果链的信号：send 越高，插入式混响
         // 对该片段贡献的湿声越多。dry 仍按 1.0 保留（send 是附加量）。
         let send = span.send_gain;
@@ -912,14 +938,23 @@ mod p0_interval_transform_tests {
             transform,
             fade_window: None,
             pan: 0.0,
+            pan_l: 1.0,
+            pan_r: 1.0,
             send_gain: 0.0,
         }
     }
 
     fn schedule(spans: Vec<AudioClipSpan>) -> AudioClipSchedule {
         let placements = spans.len();
+        let mut max_end_prefix = Vec::with_capacity(spans.len());
+        let mut running = 0u64;
+        for s in &spans {
+            running = running.max(s.end);
+            max_end_prefix.push(running);
+        }
         AudioClipSchedule {
             spans,
+            max_end_prefix,
             placements,
             dropped_spans: 0,
             stereo_spans: 0,

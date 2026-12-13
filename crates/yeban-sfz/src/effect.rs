@@ -100,6 +100,20 @@ pub struct Effect<'a> {
 }
 
 impl<'a> Effect<'a> {
+    /// 转为 `'static` 所有权形式，供引擎层缓存已解析的 `Instrument<'static>` 免重复词法/语法解析。
+    #[must_use]
+    pub fn into_owned(self) -> Effect<'static> {
+        Effect {
+            bus: self.bus,
+            bus_raw: self.bus_raw.map(|v| Cow::Owned(v.into_owned())),
+            type_name: self.type_name.map(|v| Cow::Owned(v.into_owned())),
+            param_offset: self.param_offset,
+            dsp_order: self.dsp_order,
+            params: self.params,
+            sends: self.sends,
+        }
+    }
+
     /// 这条 `<effect>` 的目标总线（缺省 [`EffectBus::Main`]）。
     #[must_use]
     pub fn bus(&self) -> EffectBus {

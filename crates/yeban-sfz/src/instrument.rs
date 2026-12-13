@@ -1445,6 +1445,113 @@ pub fn merged_cc_defaults(
 }
 
 impl<'a> Region<'a> {
+    /// 将借用的文本切片提升为 `'static` 所有权，供缓存跨解析调用复用。
+    #[must_use]
+    pub fn into_owned(self) -> Region<'static> {
+        Region {
+            sample: Cow::Owned(self.sample.into_owned()),
+            line: self.line,
+            effect_sends: self.effect_sends,
+            default_path: self.default_path.map(|path| Cow::Owned(path.into_owned())),
+            lokey: self.lokey,
+            hikey: self.hikey,
+            pitch_keycenter: self.pitch_keycenter,
+            pitch_keycenter_spelling: self.pitch_keycenter_spelling,
+            declared_note_shift: self.declared_note_shift,
+            trigger_by_note: self.trigger_by_note,
+            trigger: self.trigger,
+            off_mode: self.off_mode,
+            off_time: self.off_time,
+            off_curve: self.off_curve,
+            off_shape: self.off_shape,
+            rt_decay: self.rt_decay,
+            lovel: self.lovel,
+            hivel: self.hivel,
+            lochan: self.lochan,
+            hichan: self.hichan,
+            amp_veltrack: self.amp_veltrack,
+            velocity_curve: self.velocity_curve,
+            amp_keytrack: self.amp_keytrack,
+            amp_keycenter: self.amp_keycenter,
+            loop_start: self.loop_start,
+            loop_end: self.loop_end,
+            loop_mode: self.loop_mode,
+            loop_count: self.loop_count,
+            count: self.count,
+            loop_crossfade: self.loop_crossfade,
+            ampeg_attack: self.ampeg_attack,
+            ampeg_hold: self.ampeg_hold,
+            ampeg_decay: self.ampeg_decay,
+            ampeg_sustain: self.ampeg_sustain,
+            ampeg_release: self.ampeg_release,
+            ampeg_delay: self.ampeg_delay,
+            ampeg_start: self.ampeg_start,
+            ampeg_dynamic: self.ampeg_dynamic,
+            var_mods: self.var_mods,
+            cc_mods: self.cc_mods,
+            ampeg_vel2: self.ampeg_vel2,
+            fileg: self.fileg,
+            pitcheg: self.pitcheg,
+            amplfo: self.amplfo,
+            fillfo: self.fillfo,
+            pitchlfo: self.pitchlfo,
+            lfos: self.lfos,
+            offset: self.offset,
+            delay: self.delay,
+            delay_ccs: self.delay_ccs,
+            offset_random: self.offset_random,
+            end: self.end,
+            direction: self.direction,
+            tune: self.tune,
+            transpose: self.transpose,
+            pitch_keytrack: self.pitch_keytrack,
+            fil_type: self.fil_type,
+            cutoff: self.cutoff,
+            resonance: self.resonance,
+            fil_gain: self.fil_gain,
+            fil_keytrack: self.fil_keytrack,
+            fil_keycenter: self.fil_keycenter,
+            fil_veltrack: self.fil_veltrack,
+            fil2_type: self.fil2_type,
+            cutoff2: self.cutoff2,
+            resonance2: self.resonance2,
+            fil2_keytrack: self.fil2_keytrack,
+            fil2_keycenter: self.fil2_keycenter,
+            fil2_veltrack: self.fil2_veltrack,
+            fil2_gain: self.fil2_gain,
+            eq: self.eq,
+            bend_up: self.bend_up,
+            bend_down: self.bend_down,
+            volume: self.volume,
+            scope_gain: self.scope_gain,
+            amp_random: self.amp_random,
+            amplitude: self.amplitude,
+            pan: self.pan,
+            position: self.position,
+            width: self.width,
+            seq_position: self.seq_position,
+            seq_length: self.seq_length,
+            lorand: self.lorand,
+            hirand: self.hirand,
+            group: self.group,
+            off_by: self.off_by,
+            note_polyphony: self.note_polyphony,
+            polyphony: self.polyphony,
+            sw_last: self.sw_last,
+            sw_default: self.sw_default,
+            sw_lokey: self.sw_lokey,
+            sw_hikey: self.sw_hikey,
+            sw_down: self.sw_down,
+            sw_up: self.sw_up,
+            pitch_eg: self.pitch_eg,
+            cc_gates: self.cc_gates,
+            cc_triggers: self.cc_triggers,
+            crossfades: self.crossfades,
+            labels: self.labels.into_owned(),
+            source_line: self.source_line,
+        }
+    }
+
     /// 本区域的 `sample=` 是不是**内建静音伪样本** [`BUILTIN_SILENCE_SAMPLE`]
     #[must_use]
     pub fn is_builtin_silence(&self) -> bool {
@@ -1842,6 +1949,37 @@ impl<'a> Instrument<'a> {
         &self.regions
     }
 
+    /// 按 MIDI 音符（`0..=127`）返回覆盖该音符的 region 下标切片（严格按文件出现顺序升序）。
+    #[must_use]
+    pub fn key_bucket_indices(&self, note: u8) -> &[u32] {
+        self.key_buckets
+            .get(usize::from(note))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// 将借用的解析结果提升为 `'static` 所有权，供 `SfzInstrument` 缓存免重复解析。
+    #[must_use]
+    pub fn into_owned(self) -> Instrument<'static> {
+        Instrument {
+            regions: self.regions.into_iter().map(Region::into_owned).collect(),
+            curves: self.curves,
+            effects: self.effects.into_iter().map(Effect::into_owned).collect(),
+            midi_sections: self
+                .midi_sections
+                .into_iter()
+                .map(MidiSection::into_owned)
+                .collect(),
+            control_cc_labels: self
+                .control_cc_labels
+                .into_iter()
+                .map(|(cc, label)| (cc, Cow::Owned(label.into_owned())))
+                .collect(),
+            control_cc_defaults: self.control_cc_defaults,
+            key_buckets: self.key_buckets,
+            warnings: self.warnings,
+        }
+    }
+
     /// 文件自带移位 (a) 的**逐 region 归属**：产出 `(region 下标, 移位半音)`，
     pub fn declared_note_shifts(&self) -> impl Iterator<Item = (usize, i32)> + '_ {
         self.regions
@@ -2038,16 +2176,20 @@ impl<'a> Instrument<'a> {
 
         let rand = trigger_rand(query.occurrence, query.note, query.channel);
 
-        let mut seq_length = 1u32;
+        let mut first_match: Option<&Region<'a>> = None;
         for &index in bucket {
             let region = &self.regions[index as usize];
             if region_matches(region, query) && region.accepts_rand(rand) {
-                seq_length = region.seq_length.max(1);
+                first_match = Some(region);
                 break;
             }
         }
-
+        let first = first_match?;
+        let seq_length = first.seq_length.max(1);
         let target = (query.occurrence % u64::from(seq_length)) as u32 + 1;
+        if seq_length == 1 || first.seq_position == target {
+            return Some(first);
+        }
         for &index in bucket {
             let region = &self.regions[index as usize];
             if region.seq_position == target
@@ -2057,14 +2199,7 @@ impl<'a> Instrument<'a> {
                 return Some(region);
             }
         }
-
-        for &index in bucket {
-            let region = &self.regions[index as usize];
-            if region_matches(region, query) && region.accepts_rand(rand) {
-                return Some(region);
-            }
-        }
-        None
+        Some(first)
     }
 }
 

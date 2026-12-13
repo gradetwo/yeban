@@ -26,6 +26,22 @@ pub struct Labels<'a> {
 }
 
 impl<'a> Labels<'a> {
+    /// 转为 `'static` 所有权形式（供 `Instrument::into_owned` 缓存解析结果）。
+    #[must_use]
+    pub fn into_owned(self) -> Labels<'static> {
+        Labels {
+            region_label: self.region_label.map(|v| Cow::Owned(v.into_owned())),
+            group_label: self.group_label.map(|v| Cow::Owned(v.into_owned())),
+            master_label: self.master_label.map(|v| Cow::Owned(v.into_owned())),
+            global_label: self.global_label.map(|v| Cow::Owned(v.into_owned())),
+            keyswitch_label: self.keyswitch_label.map(|v| Cow::Owned(v.into_owned())),
+            cc_labels: self
+                .cc_labels
+                .into_iter()
+                .map(|(k, v)| (k, Cow::Owned(v.into_owned())))
+                .collect(),
+        }
+    }
     /// 生效的**作用域**标签：`region_label` 优先，其次 `group_label`、`master_label`、
     #[must_use]
     pub fn scope_label(&self) -> Option<&str> {
