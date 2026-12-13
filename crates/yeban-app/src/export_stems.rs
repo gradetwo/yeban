@@ -475,7 +475,7 @@ pub fn export_stems_with_progress(
     out_dir: &Path,
     track_ids: Option<&[String]>,
     assets: &[(AssetHash, Vec<u8>)],
-    progress: &mut dyn FnMut(&StemProgress),
+    progress: &mut (dyn FnMut(&StemProgress) + Send),
 ) -> Result<ExportStemsReport, ExportStemsError> {
     export_stems_with_progress_cancellable(
         project,
@@ -510,7 +510,7 @@ pub fn export_stems_with_progress_cancellable<B: AsRef<[u8]>>(
     track_ids: Option<&[String]>,
     assets: &[(AssetHash, B)],
     cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
-    progress: &mut dyn FnMut(&StemProgress),
+    progress: &mut (dyn FnMut(&StemProgress) + Send),
     confirmed_overwrite_targets: Option<&[PathBuf]>,
 ) -> Result<ExportStemsReport, ExportStemsError> {
     let mut arguments = Map::new();
@@ -613,7 +613,7 @@ mod tests {
         track_ids: Option<&[String]>,
         assets: &[(AssetHash, Vec<u8>)],
         cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
-        progress: &mut dyn FnMut(&StemProgress),
+        progress: &mut (dyn FnMut(&StemProgress) + Send),
     ) -> Result<ExportStemsReport, ExportStemsError> {
         let confirmed = super::existing_target_files(project, out_dir);
         super::export_stems_with_progress_cancellable(

@@ -7831,6 +7831,27 @@ pub fn stems_progress_text(
     }
 }
 
+/// T-FIX-2016751：逐轨进度读数（第 n/N 条 + 当前轨名）；百分比由
+/// [`report_stems_progress_with_track`] 用轨内帧数折算后追加，首轨渲染期间
+/// 也会前进，不再长期停在 0%。
+#[must_use]
+pub fn stems_progress_text_with_track(
+    lang: crate::cli::Language,
+    done: usize,
+    total: usize,
+    current: Option<&str>,
+) -> String {
+    if done == 0 && current.is_none() {
+        return crate::l9!(lang; format!("正在导出分轨 0/{total} · 准备中"); format!("Exporting stems 0/{total} · preparing"); format!("Export des stems 0/{total} · préparation"); format!("Exportando stems 0/{total} · preparando"); format!("Exportando stems 0/{total} · preparando"); format!("ステム書き出し 0/{total} · 準備中"); format!("스템 내보내기 0/{total} · 준비 중"); format!("Экспорт стемов 0/{total} · подготовка"); format!("Stem-Export 0/{total} · Vorbereitung"));
+    }
+    let index = done.saturating_add(1).min(total.max(1));
+    let base = crate::l9!(lang; format!("正在导出分轨 第 {index}/{total} 条"); format!("Exporting stem {index}/{total}"); format!("Export du stem {index}/{total}"); format!("Exportando stem {index}/{total}"); format!("Exportando stem {index}/{total}"); format!("ステム書き出し中 {index}/{total}"); format!("스템 내보내기 {index}/{total}"); format!("Экспорт стема {index}/{total}"); format!("Stem-Export {index}/{total}"));
+    match current {
+        Some(name) => format!("{base} · {name}"),
+        None => base,
+    }
+}
+
 /// T-FIX-2003176：分轨导出在途时再次触发的拒绝文案（九语闭集）。
 pub fn stems_export_in_progress_message(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
@@ -7852,6 +7873,11 @@ pub fn stems_export_in_progress_message(lang: crate::cli::Language) -> &'static 
 /// T-FIX-2003176：用户按下停止后的中性在途文案（九语闭集）。
 pub fn stems_cancel_requested_message(lang: crate::cli::Language) -> &'static str {
     crate::l9!(lang => "正在取消分轨导出…（已完成的文件会保留）"; "Cancelling stem export… (finished stems will be kept)"; "Annulation de l'export des stems… (les stems terminés seront conservés)"; "Cancelando la exportación de stems… (los stems terminados se conservarán)"; "Cancelando a exportação de stems… (os stems concluídos serão mantidos)"; "ステム書き出しをキャンセル中…（完了済みのファイルは保持されます）"; "스템 내보내기를 취소하는 중… (완료된 파일은 유지됩니다)"; "Отмена экспорта стемов… (завершённые стемы сохранятся)"; "Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)")
+}
+
+/// T-FIX-2016751：取消已受理、但 worker 还没进入渲染时的明确回执。
+pub fn stems_cancel_not_started_message(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "分轨导出已取消（尚未开始渲染，未生成任何文件）"; "Stem export cancelled before rendering started; no files were written"; "Export des stems annulé avant le début du rendu ; aucun fichier écrit"; "Exportación de stems cancelada antes de renderizar; no se escribió ningún archivo"; "Exportação de stems cancelada antes da renderização; nenhum ficheiro foi escrito"; "ステム書き出しはレンダリング開始前にキャンセルされ、ファイルは作成されていません"; "스템 내보내기가 렌더링 시작 전에 취소되어 파일이 생성되지 않았습니다"; "Экспорт стемов отменён до начала рендеринга; файлы не созданы"; "Stem-Export vor dem Rendern abgebrochen; es wurden keine Dateien geschrieben")
 }
 
 /// T-FIX-2003176：无在途批次时按停止的提示（九语闭集）。
@@ -8247,12 +8273,28 @@ pub fn demo_download_in_progress_status(
 
 /// 分轨导出在途进度写点（T-FIX-936：常驻状态行 ＋ 结构化回执，⛔ 不走 toast）。
 pub fn report_stems_progress(ui: &MainWindow, text: &str, done: usize, total: usize) {
-    // T-FIX-2015912：百分比复用 StemProgress::percent（总数 0 时 -1，进度条
-    // 隐藏）；文本后追加百分比，回执字段不动（百分比由 done/total 导出）。
+    report_stems_progress_with_track(ui, text, done, total, 0, 0, false);
+}
+
+/// T-FIX-2016751：带轨内帧数的分轨在途进度写点；整批百分比把当前轨的
+/// 完成帧折算进去（首轨渲染期间也前进），回执行仍只记 done/total。
+/// `track_active` 区分预渲染（整工程基线，`current=None`）与逐轨渲染；
+/// 逐轨阶段必须走整批百分比，不能误落回预渲染的固定 12% 份额。
+pub fn report_stems_progress_with_track(
+    ui: &MainWindow,
+    text: &str,
+    done: usize,
+    total: usize,
+    track_done: u64,
+    track_total: u64,
+    track_active: bool,
+) {
     let percent = yeban_mcp::domain::stems::StemProgress {
         done,
         total,
-        current: None,
+        current: track_active.then(String::new),
+        track_done,
+        track_total,
     }
     .percent();
     let receipt = module_receipt(

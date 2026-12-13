@@ -3590,7 +3590,7 @@ pub fn wire_aether_actions(
                         // 响亮拒绝，⛔ 不再只回布尔放行整批覆盖。
                         let export_worker = std::thread::spawn(move || {
                             let mut progress = |sample: &yeban_mcp::domain::stems::StemProgress| {
-                                let text = stems_progress_text(
+                                let text = stems_progress_text_with_track(
                                     lang,
                                     sample.done,
                                     sample.total,
@@ -3598,13 +3598,31 @@ pub fn wire_aether_actions(
                                 );
                                 let done = sample.done;
                                 let total = sample.total;
+                                let track_percent = sample.track_percent();
+                                let track_done = sample.track_done;
+                                let track_total = sample.track_total;
+                                let track_active = sample.current.is_some();
                                 // T-FIX-2016184：记下最近一次进度——取消受理后状态行
                                 // 保留“n/m · 当前轨”，而不是回落到 0/0。
+                                // T-FIX-2016751：同时记轨内百分比，取消终局能报“已到第几轨”。
                                 if let Ok(mut slot) = LAST_STEMS_PROGRESS.lock() {
-                                    *slot = Some((done, total, sample.current.clone()));
+                                    *slot = Some((
+                                        done,
+                                        total,
+                                        sample.current.clone(),
+                                        track_percent,
+                                    ));
                                 }
                                 let _ = weak_progress.upgrade_in_event_loop(move |ui| {
-                                    report_stems_progress(&ui, &text, done, total);
+                                    report_stems_progress_with_track(
+                                        &ui,
+                                        &text,
+                                        done,
+                                        total,
+                                        track_done,
+                                        track_total,
+                                        track_active,
+                                    );
                                 });
                             };
                             let result =
@@ -3636,6 +3654,25 @@ pub fn wire_aether_actions(
                                                 report.missing_tracks.len(),
                                                 &out_for_msg,
                                             );
+                                            // T-FIX-2016751：取消终局必须能区分“渲染已开始、
+                                            // 到第几轨”与“尚未开始渲染”，空目录不再两义。
+                                            let (done, total, current, _track_percent) =
+                                                last_stems_progress();
+                                            let cancelled_line = if current.is_some() {
+                                                let reached =
+                                                    done.saturating_add(1).min(total);
+                                                let track = current
+                                                    .as_deref()
+                                                    .map(|name| format!(" · {name}"))
+                                                    .unwrap_or_default();
+                                                format!(
+                                                    "{cancelled_line} · 已到第 {reached}/{total} 轨{track}"
+                                                )
+                                            } else {
+                                                format!(
+                                                    "{cancelled_line} · 尚未开始渲染，未生成文件"
+                                                )
+                                            };
                                             ui.set_toast_message(cancelled_line.clone().into());
                                             // T-FIX-2015912：取消后常驻状态行也要明写“已取消”，
                                             // 否则仍保留最后一条“Exporting stems n/m”进度文本。
@@ -3743,10 +3780,15 @@ pub fn wire_aether_actions(
                             // T-FIX-2016184：受理后置灰两个取消按钮；状态行保留
                             // 最近一次进度（n/m · 当前轨），不再回落到 0/0。
                             set_export_stems_cancelling(&ui, true);
-                            let (done, total, current) = last_stems_progress();
-                            let mut text = stems_cancel_requested_message(lang).to_owned();
-                            if total > 0 {
-                                text = format!("{text} · {done}/{total}");
+                            let (done, total, current, _track_percent) = last_stems_progress();
+                            let mut text = if current.is_some() {
+                                stems_cancel_requested_message(lang).to_owned()
+                            } else {
+                                stems_cancel_not_started_message(lang).to_owned()
+                            };
+                            if current.is_some() {
+                                let reached = done.saturating_add(1).min(total);
+                                text = format!("{text} · 已到第 {reached}/{total} 轨");
                                 if let Some(current) = &current {
                                     text = format!("{text} · {current}");
                                 }

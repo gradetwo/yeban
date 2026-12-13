@@ -2838,6 +2838,20 @@ pub fn build_cancellable(
     assets: &dyn AssetStore,
     cancel: Option<&AtomicBool>,
 ) -> Result<RenderArtifact, Fault> {
+    build_cancellable_with_progress(project, project_path, request, now_ms, assets, cancel, None)
+}
+
+/// 与 [`build_cancellable`] 相同，另把逐块渲染帧数上报给调用方
+/// （T-FIX-2016751：分轨导出需要轨内百分比，不再只在整条轨完成时刷新）。
+pub fn build_cancellable_with_progress(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    request: &RenderRequest,
+    now_ms: u64,
+    assets: &dyn AssetStore,
+    cancel: Option<&AtomicBool>,
+    progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
+) -> Result<RenderArtifact, Fault> {
     let sample_rate = request.sample_rate.hz();
     let path = request.output_path(project_path)?;
     store::guard_file_output(&path, Some(project_path), request.format())?;
@@ -3258,7 +3272,7 @@ pub fn build_cancellable(
         );
     }
     let mut output = plan
-        .execute_with_progress_cancellable(registry, None, cancel)
+        .execute_with_progress_cancellable(registry, progress, cancel)
         .map_err(|error| {
             if matches!(error, RenderError::Cancelled) {
                 Fault::render_cancelled()
