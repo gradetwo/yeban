@@ -5754,3 +5754,56 @@ msgstr "Aucune ligne de plug-in sélectionnée à basculer"
 msgid "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态"
 msgstr "L'écriture de la liste des plug-ins désactivés dans les réglages a échoué : elle reste active pour cette session, mais l'ancien état peut revenir au prochain démarrage"
 
+msgid "创建用户模板目录 `{}` 失败: {}"
+msgstr "Échec de la création du répertoire de modèles utilisateur `{}` : {}"
+
+msgid "读取工程容器失败：{}"
+msgstr "Échec de la lecture du conteneur de projet : {}"
+
+msgid "不是可读的工程容器：{}"
+msgstr "Ce n'est pas un conteneur de projet lisible : {}"
+
+msgid "用户模板根 `{}` 不可访问：{}"
+msgstr "La racine des modèles utilisateur `{}` est inaccessible : {}"
+
+msgid "用户模板 `{}` 不可访问：{}"
+msgstr "Le modèle utilisateur `{}` est inaccessible : {}"
+
+msgid "删除用户模板 `{}` 失败：{}"
+msgstr "Échec de la suppression du modèle utilisateur `{}` : {}"
+
+msgid "用户模板 `{}` 改名失败：{}"
+msgstr "Échec du renommage du modèle utilisateur `{}` : {}"
+
+msgid "{}不能为空"
+msgstr "{} ne peut pas être vide"
+
+msgid "{}不能包含路径分隔符（/ 或 \\）：`{}`"
+msgstr "{} ne peut pas contenir de séparateurs de chemin (/ ou \\) : `{}`"
+
+msgid "{}不能是点段或以 `.` 开头：`{}`"
+msgstr "{} ne peut pas être un segment point ni commencer par `.` : `{}`"
+
+msgid "{}不能包含控制字符"
+msgstr "{} ne peut pas contenir de caractères de contrôle"
+
+msgid "模板名不能为空"
+msgstr "Le nom du modèle ne peut pas être vide"
+
+msgid "内嵌预制 `{}` 解析失败：{}"
+msgstr "Échec de l'analyse du préréglage intégré `{}` : {}"
+
+msgid "用户预制 `{}` 损坏：{}"
+msgstr "Le préréglage utilisateur `{}` est endommagé : {}"
+
+msgid "缺用户预制 `{}`"
+msgstr "Préréglage utilisateur `{}` manquant"
+
+msgid "内嵌预制 `{}` 序列化失败：{}"
+msgstr "Échec de la sérialisation du préréglage intégré `{}` : {}"
+
+msgid "用户预制标识 `{}` 无法映射成包内条目名"
+msgstr "L'identifiant de préréglage utilisateur `{}` ne peut pas être mappé à un nom d'entrée du paquet"
+
+msgid "模板落盘失败: {}"
+msgstr "Échec de l'écriture du modèle sur le disque : {}"

@@ -5759,3 +5759,56 @@ msgstr "No hay ninguna fila de Plug-in seleccionada para alternar"
 msgid "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态"
 msgstr "No se pudo escribir la lista de Plug-in desactivados en los ajustes: sigue vigente en esta sesión, pero el estado anterior podría volver en el próximo arranque"
 
+msgid "创建用户模板目录 `{}` 失败: {}"
+msgstr "No se pudo crear el directorio de plantillas de usuario `{}`: {}"
+
+msgid "读取工程容器失败：{}"
+msgstr "No se pudo leer el contenedor del proyecto: {}"
+
+msgid "不是可读的工程容器：{}"
+msgstr "No es un contenedor de proyecto legible: {}"
+
+msgid "用户模板根 `{}` 不可访问：{}"
+msgstr "La raíz de plantillas de usuario `{}` no es accesible: {}"
+
+msgid "用户模板 `{}` 不可访问：{}"
+msgstr "La plantilla de usuario `{}` no es accesible: {}"
+
+msgid "删除用户模板 `{}` 失败：{}"
+msgstr "No se pudo eliminar la plantilla de usuario `{}`: {}"
+
+msgid "用户模板 `{}` 改名失败：{}"
+msgstr "No se pudo renombrar la plantilla de usuario `{}`: {}"
+
+msgid "{}不能为空"
+msgstr "{} no puede estar vacío"
+
+msgid "{}不能包含路径分隔符（/ 或 \\）：`{}`"
+msgstr "{} no puede contener separadores de ruta (/ o \\): `{}`"
+
+msgid "{}不能是点段或以 `.` 开头：`{}`"
+msgstr "{} no puede ser un segmento de punto ni empezar con `.`: `{}`"
+
+msgid "{}不能包含控制字符"
+msgstr "{} no puede contener caracteres de control"
+
+msgid "模板名不能为空"
+msgstr "El nombre de plantilla no puede estar vacío"
+
+msgid "内嵌预制 `{}` 解析失败：{}"
+msgstr "No se pudo analizar el preset incrustado `{}`: {}"
+
+msgid "用户预制 `{}` 损坏：{}"
+msgstr "El preset de usuario `{}` está dañado: {}"
+
+msgid "缺用户预制 `{}`"
+msgstr "Falta el preset de usuario `{}`"
+
+msgid "内嵌预制 `{}` 序列化失败：{}"
+msgstr "No se pudo serializar el preset incrustado `{}`: {}"
+
+msgid "用户预制标识 `{}` 无法映射成包内条目名"
+msgstr "El id de preset de usuario `{}` no se puede mapear a un nombre de entrada del paquete"
+
+msgid "模板落盘失败: {}"
+msgstr "No se pudo guardar la plantilla en disco: {}"

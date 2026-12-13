@@ -5762,3 +5762,56 @@ msgstr "No plug-in row is selected to toggle"
 msgid "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态"
 msgstr "Writing the disabled plug-in list back to settings failed: it still applies this session, but the old state may return on the next start"
 
+msgid "创建用户模板目录 `{}` 失败: {}"
+msgstr "Failed to create user template directory `{}`: {}"
+
+msgid "读取工程容器失败：{}"
+msgstr "Failed to read project container: {}"
+
+msgid "不是可读的工程容器：{}"
+msgstr "Not a readable project container: {}"
+
+msgid "用户模板根 `{}` 不可访问：{}"
+msgstr "User template root `{}` is not accessible: {}"
+
+msgid "用户模板 `{}` 不可访问：{}"
+msgstr "User template `{}` is not accessible: {}"
+
+msgid "删除用户模板 `{}` 失败：{}"
+msgstr "Failed to delete user template `{}`: {}"
+
+msgid "用户模板 `{}` 改名失败：{}"
+msgstr "Failed to rename user template `{}`: {}"
+
+msgid "{}不能为空"
+msgstr "{} must not be empty"
+
+msgid "{}不能包含路径分隔符（/ 或 \\）：`{}`"
+msgstr "{} must not contain path separators (/ or \\): `{}`"
+
+msgid "{}不能是点段或以 `.` 开头：`{}`"
+msgstr "{} must not be a dot segment or start with `.`: `{}`"
+
+msgid "{}不能包含控制字符"
+msgstr "{} must not contain control characters"
+
+msgid "模板名不能为空"
+msgstr "Template name must not be empty"
+
+msgid "内嵌预制 `{}` 解析失败：{}"
+msgstr "Failed to parse embedded preset `{}`: {}"
+
+msgid "用户预制 `{}` 损坏：{}"
+msgstr "User preset `{}` is damaged: {}"
+
+msgid "缺用户预制 `{}`"
+msgstr "Missing user preset `{}`"
+
+msgid "内嵌预制 `{}` 序列化失败：{}"
+msgstr "Failed to serialize embedded preset `{}`: {}"
+
+msgid "用户预制标识 `{}` 无法映射成包内条目名"
+msgstr "User preset id `{}` cannot be mapped to a package entry name"
+
+msgid "模板落盘失败: {}"
+msgstr "Failed to write template to disk: {}"

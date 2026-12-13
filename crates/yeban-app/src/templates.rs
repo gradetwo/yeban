@@ -106,7 +106,7 @@ fn validate_user_template_root(root: &Path) -> Result<(), String> {
 pub fn ensure_user_template_root(root: &Path) -> Result<(), String> {
     validate_user_template_root(root)?;
     std::fs::create_dir_all(root)
-        .map_err(|error| format!("创建用户模板目录 `{}` 失败: {error}", root.display()))
+        .map_err(|error| crate::trf!("创建用户模板目录 `{}` 失败: {}", root.display(), error))
 }
 
 /// 模板来自哪个根目录。
@@ -309,10 +309,10 @@ fn inspect_template_container(path: &Path) -> Result<(), String> {
     {
         return hit.clone();
     }
-    let bytes = std::fs::read(path).map_err(|error| format!("读取工程容器失败：{error}"))?;
+    let bytes = std::fs::read(path).map_err(|error| crate::trf!("读取工程容器失败：{}", error))?;
     let outcome = read_project_document_header(&bytes, &ContainerLimits::default())
         .map(|_header| ())
-        .map_err(|error| format!("不是可读的工程容器：{error}"));
+        .map_err(|error| crate::trf!("不是可读的工程容器：{}", error));
     if let Some(key) = cache_key
         && let Ok(mut guard) = cache.lock()
     {
@@ -742,9 +742,9 @@ fn resolve_user_template_path(user_root: &Path, entry: &TemplateEntry) -> Result
         ));
     }
     let root = std::fs::canonicalize(user_root)
-        .map_err(|error| format!("用户模板根 `{}` 不可访问：{error}", user_root.display()))?;
+        .map_err(|error| crate::trf!("用户模板根 `{}` 不可访问：{}", user_root.display(), error))?;
     let path = std::fs::canonicalize(&entry.path)
-        .map_err(|error| format!("用户模板 `{}` 不可访问：{error}", entry.path.display()))?;
+        .map_err(|error| crate::trf!("用户模板 `{}` 不可访问：{}", entry.path.display(), error))?;
     if !path.starts_with(&root) {
         return Err(format!(
             "用户模板 `{}` 不在用户模板根 `{}` 之下，拒绝改动",
@@ -765,7 +765,7 @@ fn resolve_user_template_path(user_root: &Path, entry: &TemplateEntry) -> Result
 pub fn delete_user_template(user_root: &Path, entry: &TemplateEntry) -> Result<(), String> {
     let path = resolve_user_template_path(user_root, entry)?;
     std::fs::remove_file(&path)
-        .map_err(|error| format!("删除用户模板 `{}` 失败：{error}", path.display()))
+        .map_err(|error| crate::trf!("删除用户模板 `{}` 失败：{}", path.display(), error))
 }
 
 /// 把一份**用户模板**改名（同一「曲风 / 子曲风」目录内换文件名，审计 198 F3）。
@@ -787,7 +787,7 @@ pub fn rename_user_template(
         ));
     }
     std::fs::rename(&path, &target)
-        .map_err(|error| format!("用户模板 `{}` 改名失败：{error}", path.display()))?;
+        .map_err(|error| crate::trf!("用户模板 `{}` 改名失败：{}", path.display(), error))?;
     Ok(target)
 }
 
@@ -808,28 +808,36 @@ pub fn user_category_hint(entries: &[TemplateEntry]) -> Vec<String> {
 pub fn validate_template_segment(field: &str, raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(format!("{field}不能为空"));
+        return Err(crate::trf!("{}不能为空", field));
     }
     if trimmed.contains('/') || trimmed.contains('\\') {
-        return Err(format!("{field}不能包含路径分隔符（/ 或 \\）：`{trimmed}`"));
+        return Err(crate::trf!(
+            "{}不能包含路径分隔符（/ 或 \\）：`{}`",
+            field,
+            trimmed
+        ));
     }
     if trimmed == "." || trimmed == ".." || trimmed.starts_with('.') {
-        return Err(format!("{field}不能是点段或以 `.` 开头：`{trimmed}`"));
+        return Err(crate::trf!(
+            "{}不能是点段或以 `.` 开头：`{}`",
+            field,
+            trimmed
+        ));
     }
     if trimmed.chars().any(char::is_control) {
-        return Err(format!("{field}不能包含控制字符"));
+        return Err(crate::trf!("{}不能包含控制字符", field));
     }
     Ok(trimmed.to_owned())
 }
 
 /// 模板名校验：在 [`validate_template_segment`] 之上剥掉一个尾随 `.yeban`。
 pub fn validate_template_name(raw: &str) -> Result<String, String> {
-    let name = validate_template_segment("模板名", raw)?;
+    let name = validate_template_segment(&crate::tr!("模板名"), raw)?;
     let stripped = name
         .strip_suffix(&format!(".{TEMPLATE_FILE_EXTENSION}"))
         .unwrap_or(&name);
     if stripped.is_empty() {
-        return Err("模板名不能为空".to_owned());
+        return Err(crate::tr!("模板名不能为空"));
     }
     Ok(stripped.to_owned())
 }
@@ -991,7 +999,7 @@ fn referenced_embedded_presets(
             continue;
         }
         let preset = Preset::parse(bytes).map_err(|error| {
-            SaveTemplateError::Preset(format!("内嵌预制 `{id}` 解析失败：{error}"))
+            SaveTemplateError::Preset(crate::trf!("内嵌预制 `{}` 解析失败：{}", id, error))
         })?;
         if preset.id != id {
             return Err(SaveTemplateError::Preset(format!(
@@ -1022,17 +1030,18 @@ fn referenced_embedded_presets(
                 path.display()
             ))
         })?;
-        let preset = Preset::parse(&bytes)
-            .map_err(|error| SaveTemplateError::Preset(format!("用户预制 `{id}` 损坏：{error}")))?;
+        let preset = Preset::parse(&bytes).map_err(|error| {
+            SaveTemplateError::Preset(crate::trf!("用户预制 `{}` 损坏：{}", id, error))
+        })?;
         embedded.insert(id.to_owned(), preset);
     }
     let mut out = Vec::new();
     for id in &ids {
         let preset = embedded
             .get(id)
-            .ok_or_else(|| SaveTemplateError::Preset(format!("缺用户预制 `{id}`")))?;
+            .ok_or_else(|| SaveTemplateError::Preset(crate::trf!("缺用户预制 `{}`", id)))?;
         let bytes = serde_json::to_vec(preset).map_err(|error| {
-            SaveTemplateError::Preset(format!("内嵌预制 `{id}` 序列化失败：{error}"))
+            SaveTemplateError::Preset(crate::trf!("内嵌预制 `{}` 序列化失败：{}", id, error))
         })?;
         if bytes.len() > PRESET_MAX_BYTES {
             return Err(SaveTemplateError::Preset(format!(
@@ -1041,7 +1050,7 @@ fn referenced_embedded_presets(
             )));
         }
         let entry = embedded_entry_name(id).ok_or_else(|| {
-            SaveTemplateError::Preset(format!("用户预制标识 `{id}` 无法映射成包内条目名"))
+            SaveTemplateError::Preset(crate::trf!("用户预制标识 `{}` 无法映射成包内条目名", id))
         })?;
         out.push((entry, bytes));
     }
@@ -1059,9 +1068,10 @@ pub fn save_template_archive(
     overwrite: bool,
 ) -> Result<TemplateSaveReport, SaveTemplateError> {
     validate_user_template_root(user_root).map_err(SaveTemplateError::Invalid)?;
-    let style = validate_template_segment("曲风", style).map_err(SaveTemplateError::Invalid)?;
-    let substyle =
-        validate_template_segment("子曲风", substyle).map_err(SaveTemplateError::Invalid)?;
+    let style = validate_template_segment(&crate::tr!("曲风"), style)
+        .map_err(SaveTemplateError::Invalid)?;
+    let substyle = validate_template_segment(&crate::tr!("子曲风"), substyle)
+        .map_err(SaveTemplateError::Invalid)?;
     let name = validate_template_name(name).map_err(SaveTemplateError::Invalid)?;
     let target = template_target_path(user_root, &style, &substyle, &name);
     if target.exists() && !overwrite {
@@ -1078,13 +1088,13 @@ pub fn save_template_archive(
     let snapshot = template_snapshot(archive)?;
     let report = if overwrite {
         crate::save::save_archive_file(&snapshot, &target)
-            .map_err(|error| SaveTemplateError::Io(format!("模板落盘失败: {error}")))
+            .map_err(|error| SaveTemplateError::Io(crate::trf!("模板落盘失败: {}", error)))
     } else {
         crate::save::save_new_archive_file(&snapshot, &target).map_err(|error| match error {
             crate::save::SaveError::TargetExists { .. } | crate::save::SaveError::Locked(_) => {
                 SaveTemplateError::Exists(target.clone())
             }
-            error => SaveTemplateError::Io(format!("模板落盘失败: {error}")),
+            error => SaveTemplateError::Io(crate::trf!("模板落盘失败: {}", error)),
         })
     }?;
     Ok(TemplateSaveReport {
@@ -1109,9 +1119,10 @@ pub(crate) fn save_template_parts<B: crate::save::AssetBytes>(
     overwrite: bool,
 ) -> Result<TemplateSaveReport, SaveTemplateError> {
     validate_user_template_root(user_root).map_err(SaveTemplateError::Invalid)?;
-    let style = validate_template_segment("曲风", style).map_err(SaveTemplateError::Invalid)?;
-    let substyle =
-        validate_template_segment("子曲风", substyle).map_err(SaveTemplateError::Invalid)?;
+    let style = validate_template_segment(&crate::tr!("曲风"), style)
+        .map_err(SaveTemplateError::Invalid)?;
+    let substyle = validate_template_segment(&crate::tr!("子曲风"), substyle)
+        .map_err(SaveTemplateError::Invalid)?;
     let name = validate_template_name(name).map_err(SaveTemplateError::Invalid)?;
     let target = template_target_path(user_root, &style, &substyle, &name);
     if target.exists() && !overwrite {
@@ -1156,7 +1167,7 @@ pub(crate) fn save_template_parts<B: crate::save::AssetBytes>(
             &target,
             None,
         )
-        .map_err(|error| SaveTemplateError::Io(format!("模板落盘失败: {error}")))
+        .map_err(|error| SaveTemplateError::Io(crate::trf!("模板落盘失败: {}", error)))
     } else {
         crate::save::save_new_archive_parts_file(
             &project,
@@ -1171,7 +1182,7 @@ pub(crate) fn save_template_parts<B: crate::save::AssetBytes>(
             crate::save::SaveError::TargetExists { .. } | crate::save::SaveError::Locked(_) => {
                 SaveTemplateError::Exists(target.clone())
             }
-            error => SaveTemplateError::Io(format!("模板落盘失败: {error}")),
+            error => SaveTemplateError::Io(crate::trf!("模板落盘失败: {}", error)),
         })
     }?;
     Ok(TemplateSaveReport {

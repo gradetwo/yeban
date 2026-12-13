@@ -5758,3 +5758,56 @@ msgstr "Keine Plug-in-Zeile zum Umschalten ausgewählt"
 msgid "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态"
 msgstr "Das Zurückschreiben der Liste deaktivierter Plug-ins in die Einstellungen ist fehlgeschlagen: Sie gilt in dieser Sitzung weiter, beim nächsten Start kann jedoch der alte Zustand zurückkehren"
 
+msgid "创建用户模板目录 `{}` 失败: {}"
+msgstr "Benutzer-Vorlagenverzeichnis `{}` konnte nicht erstellt werden: {}"
+
+msgid "读取工程容器失败：{}"
+msgstr "Projektcontainer konnte nicht gelesen werden: {}"
+
+msgid "不是可读的工程容器：{}"
+msgstr "Kein lesbarer Projektcontainer: {}"
+
+msgid "用户模板根 `{}` 不可访问：{}"
+msgstr "Benutzer-Vorlagenstamm `{}` ist nicht zugänglich: {}"
+
+msgid "用户模板 `{}` 不可访问：{}"
+msgstr "Benutzer-Vorlage `{}` ist nicht zugänglich: {}"
+
+msgid "删除用户模板 `{}` 失败：{}"
+msgstr "Benutzer-Vorlage `{}` konnte nicht gelöscht werden: {}"
+
+msgid "用户模板 `{}` 改名失败：{}"
+msgstr "Benutzer-Vorlage `{}` konnte nicht umbenannt werden: {}"
+
+msgid "{}不能为空"
+msgstr "{} darf nicht leer sein"
+
+msgid "{}不能包含路径分隔符（/ 或 \\）：`{}`"
+msgstr "{} darf keine Pfadtrennzeichen enthalten (/ oder \\): `{}`"
+
+msgid "{}不能是点段或以 `.` 开头：`{}`"
+msgstr "{} darf kein Punktsegment sein oder mit `.` beginnen: `{}`"
+
+msgid "{}不能包含控制字符"
+msgstr "{} darf keine Steuerzeichen enthalten"
+
+msgid "模板名不能为空"
+msgstr "Vorlagenname darf nicht leer sein"
+
+msgid "内嵌预制 `{}` 解析失败：{}"
+msgstr "Eingebettetes Preset `{}` konnte nicht geparst werden: {}"
+
+msgid "用户预制 `{}` 损坏：{}"
+msgstr "Benutzer-Preset `{}` ist beschädigt: {}"
+
+msgid "缺用户预制 `{}`"
+msgstr "Benutzer-Preset `{}` fehlt"
+
+msgid "内嵌预制 `{}` 序列化失败：{}"
+msgstr "Eingebettetes Preset `{}` konnte nicht serialisiert werden: {}"
+
+msgid "用户预制标识 `{}` 无法映射成包内条目名"
+msgstr "Benutzer-Preset-ID `{}` kann keinem Paketeintragsnamen zugeordnet werden"
+
+msgid "模板落盘失败: {}"
+msgstr "Vorlage konnte nicht auf Datenträger geschrieben werden: {}"

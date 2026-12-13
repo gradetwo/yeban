@@ -5756,3 +5756,56 @@ msgstr "Nenhuma linha de Plug-in selecionada para alternar"
 msgid "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态"
 msgstr "Falha ao gravar a lista de Plug-in desativados nas configurações: ela continua valendo nesta sessão, mas o estado antigo pode voltar na próxima inicialização"
 
+msgid "创建用户模板目录 `{}` 失败: {}"
+msgstr "Falha ao criar o diretório de modelos do usuário `{}`: {}"
+
+msgid "读取工程容器失败：{}"
+msgstr "Falha ao ler o contêiner do projeto: {}"
+
+msgid "不是可读的工程容器：{}"
+msgstr "Não é um contêiner de projeto legível: {}"
+
+msgid "用户模板根 `{}` 不可访问：{}"
+msgstr "A raiz de modelos do usuário `{}` não está acessível: {}"
+
+msgid "用户模板 `{}` 不可访问：{}"
+msgstr "O modelo do usuário `{}` não está acessível: {}"
+
+msgid "删除用户模板 `{}` 失败：{}"
+msgstr "Falha ao excluir o modelo do usuário `{}`: {}"
+
+msgid "用户模板 `{}` 改名失败：{}"
+msgstr "Falha ao renomear o modelo do usuário `{}`: {}"
+
+msgid "{}不能为空"
+msgstr "{} não pode ficar vazio"
+
+msgid "{}不能包含路径分隔符（/ 或 \\）：`{}`"
+msgstr "{} não pode conter separadores de caminho (/ ou \\): `{}`"
+
+msgid "{}不能是点段或以 `.` 开头：`{}`"
+msgstr "{} não pode ser um segmento de ponto nem começar com `.`: `{}`"
+
+msgid "{}不能包含控制字符"
+msgstr "{} não pode conter caracteres de controle"
+
+msgid "模板名不能为空"
+msgstr "O nome do modelo não pode ficar vazio"
+
+msgid "内嵌预制 `{}` 解析失败：{}"
+msgstr "Falha ao analisar o preset incorporado `{}`: {}"
+
+msgid "用户预制 `{}` 损坏：{}"
+msgstr "O preset do usuário `{}` está danificado: {}"
+
+msgid "缺用户预制 `{}`"
+msgstr "Preset do usuário `{}` ausente"
+
+msgid "内嵌预制 `{}` 序列化失败：{}"
+msgstr "Falha ao serializar o preset incorporado `{}`: {}"
+
+msgid "用户预制标识 `{}` 无法映射成包内条目名"
+msgstr "O id de preset do usuário `{}` não pode ser mapeado para um nome de entrada do pacote"
+
+msgid "模板落盘失败: {}"
+msgstr "Falha ao gravar o modelo em disco: {}"
