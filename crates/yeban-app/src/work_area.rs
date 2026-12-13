@@ -279,6 +279,7 @@ pub fn client_area_for(pos: (i32, i32), size: (u32, u32), ui_scale: f32) -> Opti
 }
 
 /// 保存矩形与给定区域是否有交集（半开区间；零尺寸不算）。
+#[cfg(any(not(windows), test))]
 fn intersects(area: PhysicalArea, pos: (i32, i32), size: (u32, u32)) -> bool {
     if size.0 == 0 || size.1 == 0 || area.width == 0 || area.height == 0 {
         return false;
@@ -294,6 +295,7 @@ fn intersects(area: PhysicalArea, pos: (i32, i32), size: (u32, u32)) -> bool {
 }
 
 /// 单屏/桌面级平台：只在保存矩形与那块区域相交时认账。
+#[cfg(not(windows))]
 fn single_area_around(
     area: Option<PhysicalArea>,
     pos: (i32, i32),
@@ -461,12 +463,6 @@ fn frame_physical_for(ui_scale: f32) -> (u32, u32) {
         let _ = ui_scale;
         frame_physical()
     }
-}
-
-/// Windows：非客户区（左右边框 + 标题栏 + 下边框 + **原生菜单条**）的物理尺寸。
-#[cfg(windows)]
-fn frame_physical() -> (u32, u32) {
-    frame_physical_at_dpi(system_dpi())
 }
 
 /// Windows：按**给定 DPI** 量非客户区（窗口所在显示器口径）。

@@ -98,7 +98,7 @@ impl ExportContainer {
 /// 这里补齐映射；`.rf64` / `.wav` / `.wave` 仍返回 `None` ——
 /// `.wav` / `.wave` 由调用方给的缺省容器承载；`.rf64` 本构建没有 RF64
 /// 写入器，由 [`planned_export_container`] 在渲染前响亮拒绝，绝不落回 `Wav`。
-
+///
 /// `.wav` / `.wave` 由 `Wav` 容器承载（普通 RIFF 头，超过 4 GiB 不自动升级；
 /// 自动升级只发生在 MCP 的 `ContainerPlan` 路径），`.rf64` 没有对应容器，
 /// 落回 `Wav` 后由 [`planned_export_container`] 响亮拒绝。
