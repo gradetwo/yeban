@@ -26,7 +26,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 \begin{itemize}
   \item \textbf{出力パス}：Cmd/Ctrl+O で参照・選択できる。
   \item \textbf{サンプルレート}：\texttt{auto}（プロジェクトの設定に従う）または固定値 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定値はプロジェクトのサンプルレートと一致しなければならず、異なる値を選ぶと \texttt{SampleRateMismatch} で明確に拒否され、ファイルは書き込まれず、無言でリサンプリングされることはない。
-  \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。自動ビット深度モードではプロジェクトのビット深度に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。
+  \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。既定ではプロジェクトのビット深度に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。この追従はダイアログを開くときの初期値にすぎず、画面に自動スイッチはありません。手でビット深度を選ぶと追従は止まり、別のプロジェクトやプロジェクトのビット深度を変えた後に開き直しても、最後に手で選んだ値のままです（\texttt{crates/yeban-app/src/host/exports\_library.rs:6160}, \texttt{export\_wav\_dialog.slint:1243}）。
   \item \textbf{長さ（書き出し長さ）}：秒単位で指定。
   \item \textbf{長さ（書き出し長さ）}：秒単位で指定。既定の長さはプロジェクトの可聴末尾に従う。その末尾が 1 時間（3600 秒）を超える場合はエラーも警告もなく静かに 60:00 に切り詰められるため、1 時間を超える作品では長さを明示するか分割して書き出す必要がある。
   \item \textbf{長さ（フレーム単位）}：コマンドラインの \texttt{--wav-frames <n>} でフレーム単位の書き出し長を指定する（正確なフレーム数、そのまま使用し、秒$\times$サンプルレート換算はしない）。\texttt{--wav-seconds} とは排他（どちらか一方のみ指定）。
@@ -37,7 +37,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。ただし明示的にオフにしておらず事前チェックの真ピークが $-0.1$ dBFS を超えると、リミッターが自動で有効になり再レンダリングされる（レポート項目 \texttt{auto\_limiter\_on}）。本当に無効化するのは explicit-off のみである。
 \end{itemize}
 
-出力ファイルの拡張子によって可逆圧縮や非可逆コーデックも選択できます。WAV に加えて \texttt{.flac}（16/24 ビット可逆 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）、\texttt{.ogg}（Ogg Vorbis、quality 4.0）をサポートします。ダイアログには可逆コンテナ用の WAV / BW64 形式選択があり、ウィンドウ幅が狭い場合のトランスポートのオーバーフローポップアップからもオーディオ書き出しおよびステム書き出し\index{ステム書き出し (stems export)}を実行できます。形式と ADM データディレクトリの整合性が必須であり、WAV は ADM ディレクトリを空に、BW64 は指定する必要があり、不整合は 1 バイトも書かずに明確に拒否されます。拡張子だけを変えても BW64 にはなりません。参照ボタンの既定は \texttt{.wav} なので、\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} はパス欄に手入力してください。TPDF ディザ\index{TPDF ディザ (dithering)}は 16/24 ビット整数 PCM（WAV/BW64 のみ。FLAC はディザなし 16/24 ビット量子化）に適用されます。88.2/96/192 kHz のサンプリングレートは WAV、FLAC、OGG で有効であり、44.1/48 kHz は全形式で利用できます。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg} の 5 形式に対応します。 ダイアログのチャンネル選択（\texttt{1} モノラル / \texttt{2} ステレオ）はすべての書き出しコンテナ（WAV / BW64 / FLAC / MP3 / OGG）に適用され、OGG 専用ではありません。
+出力ファイルの拡張子によって可逆圧縮や非可逆コーデックも選択できます。WAV に加えて \texttt{.flac}（16/24 ビット可逆 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III、CBR 192 kbps）、\texttt{.ogg}（Ogg Vorbis、quality 4.0）をサポートします。ダイアログには可逆コンテナ用の WAV / BW64 形式選択があり、ウィンドウ幅が狭い場合のトランスポートのオーバーフローポップアップからもオーディオ書き出しおよびステム書き出し\index{ステム書き出し (stems export)}を実行できます。形式と ADM データディレクトリの整合性が必須であり、WAV は ADM ディレクトリを空に、BW64 は指定する必要があり、不整合は 1 バイトも書かずに明確に拒否されます。拡張子だけを変えても BW64 にはなりません。参照ボタンの既定は \texttt{.wav} なので、\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} はパス欄に手入力してください。TPDF ディザ\index{TPDF ディザ (dithering)}は 16/24 ビット整数 PCM（WAV/BW64 のみ。FLAC はディザなし 16/24 ビット量子化）に適用されます。88.2/96/192 kHz のサンプリングレートは WAV、FLAC、OGG で有効であり、44.1/48 kHz は全形式で利用できます。MP3 は MPEG の 9 種類のサンプリングレートのみ受け付け、リサンプリングは行いません。MCP の \texttt{yeban\_render\_master} は \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} の 6 形式に対応します。 ダイアログのチャンネル選択（\texttt{1} モノラル / \texttt{2} ステレオ）はすべての書き出しコンテナ（WAV / BW64 / FLAC / MP3 / OGG）に適用され、OGG 専用ではありません。
 
 ビット深度とディザは WAV と同様に BW64 にも適用されます。FLAC は 16/24 ビットのみで、\texttt{32f} との組み合わせは明確に拒否され、ファイルは書かれません。
 
