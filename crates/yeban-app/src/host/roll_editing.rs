@@ -6728,6 +6728,19 @@ pub(super) fn clear_clip_drag(ui: &MainWindow) {
     CLIP_DRAG_GROUP.with(|cell| cell.borrow_mut().clear());
 }
 
+/// 拖拽松手后的重投影**延后到下一轮事件循环**：release 回调仍在处理指针 `up`，
+/// 同步替换 `timeline-blocks` 模型会销毁正在派发事件的 `TouchArea`；后续快速
+/// 手势的 `down` 落不到新实例上，表现为连续拖拽只前两次生效（T-FIX-2016767）。
+fn defer_clip_drag_reproject(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        if let Some(ui) = weak.upgrade() {
+            refresh_undo_window(&ui, &port, true);
+        }
+    });
+}
+
 /// 按下那一刻的拖动组：选区集里**包含**这一按的片段 ⇒ 拖整组；否则只拖这一条
 pub(super) fn snapshot_clip_drag_group(
     ui: &MainWindow,
@@ -7525,7 +7538,7 @@ pub(super) fn commit_clip_drag(
         ui.set_module_status_succeeded(false);
         return;
     }
-    refresh_undo_window(ui, port, true);
+    defer_clip_drag_reproject(ui, port);
 }
 
 /// `Escape` / `PointerEventKind.cancel` 的收尾：**丢弃**草稿（⛔ 不提交）。
@@ -7659,7 +7672,7 @@ pub(super) fn commit_clip_trim(
         ui.set_module_status_succeeded(false);
         return;
     }
-    refresh_undo_window(ui, port, true);
+    defer_clip_drag_reproject(ui, port);
 }
 
 /// `Escape` / `PointerEventKind.cancel` 的裁剪收尾：丢弃草稿（⛔ 不提交）。
@@ -7761,14 +7774,14 @@ pub(super) fn commit_clip_fade_drag(
         Err(reason) => {
             eprintln!("[yeban-app] fade 把手拖动被拒绝：{reason}");
             report_rejected(ui, "片段淡入淡出");
-            refresh_undo_window(ui, port, true);
+            defer_clip_drag_reproject(ui, port);
             return;
         }
     };
     if !ops.is_empty() && port.commit_ops(now_ms(), "drag clip fade", ops).is_err() {
         report_rejected(ui, "片段淡入淡出");
     }
-    refresh_undo_window(ui, port, true);
+    defer_clip_drag_reproject(ui, port);
 }
 
 /// `Escape` / 指针取消：丢弃 fade 草稿（⛔ 不提交）。

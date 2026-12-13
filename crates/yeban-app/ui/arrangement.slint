@@ -2696,9 +2696,18 @@ export component ArrangementViewport inherits Rectangle {
                                                         self.covered-grab-y = 0px;
                                                     } else if root.clip-dragging {
                                                         root.clip-dragging = false;
-                                                        if root.clip-drag-moved && root.clip-drag-ulid == blk.clip_ulid {
+                                                        // 极速手势里 `move` 可能被 winit 合并掉，松手时
+                                                        // `clip-drag-moved` 仍是 false；用松手点与按下点
+                                                        // 的位移兜底，避免整次拖动被当成单击丢弃
+                                                        // （T-FIX-2016767）。
+                                                        let released_moved = root.clip-drag-moved
+                                                            || (self.mouse-x - root.clip-drag-origin-x) > 4px
+                                                            || (root.clip-drag-origin-x - self.mouse-x) > 4px
+                                                            || (self.mouse-y - root.clip-drag-origin-y) > 4px
+                                                            || (root.clip-drag-origin-y - self.mouse-y) > 4px;
+                                                        if released_moved && root.clip-drag-ulid == blk.clip_ulid {
                                                             root.clip-drag-release(blk.clip_ulid, self.mouse-x, root.track-ys[idx] + 4px + self.mouse-y);
-                                                        } else if root.clip-drag-moved {
+                                                        } else if released_moved {
                                                             root.clip-drag-cancel();
                                                         } else {
                                                             root.clip-drag-cancel();
