@@ -154,11 +154,9 @@ fn fft_radix2_impl<const INVERSE: bool>(
     }
 
     if INVERSE {
+        // 本卷积器只消费实部 `re`（对称共轭频谱的实信号 IFFT），省去 256 次死虚部缩放。
         let scale = 1.0 / n as f32;
         for value in re.iter_mut() {
-            *value *= scale;
-        }
-        for value in im.iter_mut() {
             *value *= scale;
         }
     }

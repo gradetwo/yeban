@@ -583,12 +583,11 @@ impl NoiseGate {
         {
             return false;
         }
+        // `20 * log10(1e-6) == 10 * log10(1e-12) == -120.0`（常数，免每静音块调 `log10f`）。
+        const SILENT_LEVEL_DB: f32 = -120.0;
         let (above_open, level_db) = match self.params.detector {
-            GateDetector::Peak => (1e-6_f32 >= self.open_thresh_lin, gain_to_db(1e-6)),
-            GateDetector::Rms => (
-                1e-12_f32 >= self.open_thresh_pow,
-                10.0 * libm::log10f(1e-12),
-            ),
+            GateDetector::Peak => (1e-6_f32 >= self.open_thresh_lin, SILENT_LEVEL_DB),
+            GateDetector::Rms => (1e-12_f32 >= self.open_thresh_pow, SILENT_LEVEL_DB),
         };
         if above_open {
             return false;

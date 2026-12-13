@@ -621,18 +621,28 @@ impl ChannelStrip {
     /// 换参数。**不清状态**（与 [`Compressor::set_params`] 同纪律）。
     pub fn set_params(&mut self, params: ChannelStripParams) {
         let params = params.sanitised();
-        self.input_gain = db_to_gain(params.input_gain_db);
-        self.output_gain = db_to_gain(params.output_gain_db);
-        let (cutoff, resonance, drive) = (
-            params.filter.cutoff_hz,
-            params.filter.resonance,
-            params.filter.drive,
-        );
-        self.filter_l
-            .configure(self.sample_rate, cutoff, resonance, drive);
-        self.filter_r
-            .configure(self.sample_rate, cutoff, resonance, drive);
-        self.compressor.set_params(params.compressor);
+        if params == self.params {
+            return;
+        }
+        if params.input_gain_db != self.params.input_gain_db {
+            self.input_gain = db_to_gain(params.input_gain_db);
+        }
+        if params.output_gain_db != self.params.output_gain_db {
+            self.output_gain = db_to_gain(params.output_gain_db);
+        }
+        if params.filter != self.params.filter {
+            let (cutoff, resonance, drive) = (
+                params.filter.cutoff_hz,
+                params.filter.resonance,
+                params.filter.drive,
+            );
+            self.filter_l
+                .configure(self.sample_rate, cutoff, resonance, drive);
+            self.filter_r.copy_coeffs_from(&self.filter_l);
+        }
+        if params.compressor != self.params.compressor {
+            self.compressor.set_params(params.compressor);
+        }
         if params.hpf != self.params.hpf {
             configure_hpf(&mut self.hpf_l, self.sample_rate, params.hpf);
             configure_hpf(&mut self.hpf_r, self.sample_rate, params.hpf);

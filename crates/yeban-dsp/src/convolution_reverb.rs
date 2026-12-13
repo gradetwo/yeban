@@ -69,6 +69,8 @@ pub struct ConvolutionReverb {
     pre_len: usize,
     /// 预延迟线的写/读头。
     pre_index: usize,
+    /// 连续写入预延迟线的全零帧计数（达到 `pre_len` 且 `kernels.is_idle_silent()` 时允许整块跳过）。
+    pre_silent_frames: usize,
     /// 采样率（Hz），只用于"秒 → 帧"换算。
     sample_rate: f32,
     /// 当前参数（已净化）。
@@ -88,6 +90,7 @@ impl ConvolutionReverb {
             pre: [Vec::new(), Vec::new()],
             pre_len: 0,
             pre_index: 0,
+            pre_silent_frames: usize::MAX,
             sample_rate: DEFAULT_SAMPLE_RATE,
             params: ConvolutionReverbParams {
                 pre_delay_s: 0.0,
@@ -218,14 +221,24 @@ impl ConvolutionReverb {
 
     /// 处理一个**至多** [`CONV_BLOCK_FRAMES`] 帧的子块（`chunk.len() == 2 · frames`）。
     fn process_chunk(&mut self, chunk: &mut [f32], frames: usize) {
-        if self.pre_len == 0
+        let all_zero = chunk[..2 * frames].iter().all(|&s| s.to_bits() == 0);
+        if all_zero
             && self.kernels.is_idle_silent()
-            && chunk.iter().all(|&s| s.to_bits() == 0)
+            && (self.pre_len == 0 || self.pre_silent_frames >= self.pre_len)
         {
-            self.pre[0][0] = 0.0;
-            self.pre[1][0] = 0.0;
-            self.pre_index = 0;
+            if self.pre_len == 0 {
+                self.pre[0][0] = 0.0;
+                self.pre[1][0] = 0.0;
+                self.pre_index = 0;
+            } else {
+                self.pre_index = (self.pre_index + frames) % self.pre_len;
+            }
             return;
+        }
+        if all_zero {
+            self.pre_silent_frames = self.pre_silent_frames.saturating_add(frames);
+        } else {
+            self.pre_silent_frames = 0;
         }
         let samples = 2 * frames;
         for sample in &mut chunk[..samples] {

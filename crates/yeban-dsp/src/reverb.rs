@@ -537,11 +537,24 @@ impl Reverb {
             kind: params.kind,
             decay_s: sanitise(params.decay_s, FALLBACK.decay_s).clamp(0.0, REVERB_MAX_DECAY_S),
         };
+        let prev = self.params;
+        if params == prev && self.configured {
+            return;
+        }
         self.params = params;
-        if self.configured && params.kind != self.layout_kind {
+        let relayout = self.configured && params.kind != self.layout_kind;
+        if relayout {
             self.relayout_kind(params.kind);
         }
-        self.apply_gain_model();
+        if !self.configured
+            || relayout
+            || params.kind != prev.kind
+            || params.decay_s != prev.decay_s
+            || params.size != prev.size
+            || params.damp != prev.damp
+        {
+            self.apply_gain_model();
+        }
         if self.configured {
             // 缓冲已在 set_sample_rate 按当前采样率定容，此处只改逻辑长度，零分配。
             let wanted = predelay_frames(params.predelay, self.sample_rate)

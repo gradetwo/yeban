@@ -1281,10 +1281,9 @@ impl InsertRuntime {
                 let mut state = ConvolutionReverb::new();
                 state.set_sample_rate(sample_rate_f32);
                 let ir = plan.ir();
-                let silence = vec![0.0f32; ir.len()];
                 let frames = match plan.ir_r() {
-                    Some(right) => state.set_impulse_response(ir, &silence, &silence, right),
-                    None => state.set_impulse_response(ir, &silence, &silence, ir),
+                    Some(right) => state.set_stereo_impulse_response(ir, right),
+                    None => state.set_mono_impulse_response(ir),
                 };
                 if frames == 0 {
                     return None;

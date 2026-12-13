@@ -2214,9 +2214,10 @@ fn render_node_with_upstream(
                 let chunk = (context.frames - offset).min(AUTOMATION_BLOCK_SIZE);
                 let block_first = context.first_frame.saturating_add(offset as u64);
                 for automation in device_param_automations.iter_mut() {
-                    if let (Some(value), Some(field)) =
-                        (automation.value_at_block(block_first), automation.field())
-                    {
+                    if let (Some(value), Some(field)) = (
+                        automation.value_changed_at_block(block_first),
+                        automation.field(),
+                    ) {
                         inserts.apply_device_params(field, value);
                     }
                 }

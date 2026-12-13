@@ -359,12 +359,19 @@ impl<const W: usize> Limiter<W> {
         if frames == 0 {
             return 0;
         }
-        if self.deque_len == 0
+        let idle_zero = self.deque_len == 0
+            || (self.gain == 1.0
+                && self.deque_len == 1
+                && self.peak_deque[self.deque_head].1 == 0.0
+                && self.history == [[0.0; 3]; 2]);
+        if idle_zero
             && left[..frames]
                 .iter()
                 .zip(right[..frames].iter())
                 .all(|(&l, &r)| nan_to_zero(l) == 0.0 && nan_to_zero(r) == 0.0)
         {
+            self.deque_len = 0;
+            self.deque_head = 0;
             left[..frames].fill(0.0);
             right[..frames].fill(0.0);
             return frames;

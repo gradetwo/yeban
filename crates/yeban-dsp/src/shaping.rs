@@ -739,6 +739,11 @@ pub struct TransientShaper {
     fast: [f32; 2],
     /// 慢包络跟随器，每声道一个。
     slow: [f32; 2],
+    /// 缓存采样率对应的三个常数一阶平滑系数（免每块跑 3 次 `libm::expf`）。
+    cached_sr_bits: u32,
+    rect_coeff: f32,
+    fast_coeff: f32,
+    slow_coeff: f32,
 }
 
 impl TransientShaper {
@@ -749,6 +754,10 @@ impl TransientShaper {
             rect: [[0.0; 2]; 2],
             fast: [0.0; 2],
             slow: [0.0; 2],
+            cached_sr_bits: 0,
+            rect_coeff: 0.0,
+            fast_coeff: 0.0,
+            slow_coeff: 0.0,
         }
     }
 
@@ -815,9 +824,16 @@ impl TransientShaper {
             return;
         }
         let sample_rate = sanitise_sample_rate(sample_rate);
-        let rect_coeff = one_pole(RECT_HZ, sample_rate);
-        let fast_coeff = one_pole(FAST_HZ, sample_rate);
-        let slow_coeff = one_pole(SLOW_HZ, sample_rate);
+        let sr_bits = sample_rate.to_bits();
+        if self.cached_sr_bits != sr_bits {
+            self.rect_coeff = one_pole(RECT_HZ, sample_rate);
+            self.fast_coeff = one_pole(FAST_HZ, sample_rate);
+            self.slow_coeff = one_pole(SLOW_HZ, sample_rate);
+            self.cached_sr_bits = sr_bits;
+        }
+        let rect_coeff = self.rect_coeff;
+        let fast_coeff = self.fast_coeff;
+        let slow_coeff = self.slow_coeff;
         let params = params.sanitised();
         let attack = params.attack_amt;
         let sustain = params.sustain_amt;

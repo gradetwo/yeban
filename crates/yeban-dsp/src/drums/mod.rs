@@ -1192,6 +1192,8 @@ fn steal_priority(slot: &Slot) -> u8 {
 pub struct DrumMachine<const SLOTS: usize = DRUM_SLOTS> {
     slots: [Slot; SLOTS],
     params: DrumKitParams,
+    /// 缓存 13 个鼓件的等功率声像表（只在 `new`/`set_params` 更新，免每块跑 26 次 `cosf`/`sinf`）。
+    pan_table: [(f32, f32); DrumVoice::ALL.len()],
     sample_rate: f32,
     /// 窃取淡出帧数（默认 3 ms ⇒ @48 kHz = 144 帧）。判据可覆盖成 0（硬窃取）。
     steal_fade_frames: u32,
@@ -1209,9 +1211,12 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
     #[must_use]
     pub fn new(sample_rate: u32) -> Self {
         let sample_rate = sample_rate_from_u32(sample_rate);
+        let params = DrumKitParams::DEFAULT;
+        let pan_table = params.pan_table();
         Self {
             slots: [Slot::IDLE; SLOTS],
-            params: DrumKitParams::DEFAULT,
+            params,
+            pan_table,
             sample_rate,
             steal_fade_frames: steal_fade_frames_for(sample_rate),
             trigger_seed: 0,
@@ -1299,6 +1304,7 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
     /// 换参数：钳到合法域，并对**没有在淡出**的在响槽位重算系数
     pub fn set_params(&mut self, params: DrumKitParams) {
         self.params = params.sanitised();
+        self.pan_table = self.params.pan_table();
         for slot in &mut self.slots {
             if slot.active && slot.fade_remaining == 0 {
                 slot.generator.reconfigure(&self.params, self.sample_rate);
@@ -1466,7 +1472,7 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
         }
         let block_end = position.saturating_add(frames as u64);
         let master = self.params.master_level;
-        let pan_table = self.params.pan_table();
+        let pan_table = self.pan_table;
         let mut sounding: u64 = 0;
         let mut any_active = false;
         for slot in &mut self.slots {

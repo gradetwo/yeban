@@ -230,17 +230,24 @@ impl DelayLine {
         let channels = self.channels;
         let frames = common / channels;
         let capacity_frames = self.delay_frames;
-        for frame in 0..frames {
-            let in_base = frame * channels;
-            let out_base = in_base;
-            let slot = self.frame_cursor * channels;
-            out[out_base..out_base + channels].copy_from_slice(&self.buffer[slot..slot + channels]);
-            self.buffer[slot..slot + channels].copy_from_slice(&input[in_base..in_base + channels]);
-            self.frame_cursor += 1;
-            if self.frame_cursor == capacity_frames {
-                self.frame_cursor = 0;
+        let mut cursor = self.frame_cursor;
+        let mut frame = 0usize;
+        while frame < frames {
+            let seg = (frames - frame).min(capacity_frames - cursor);
+            let sample_count = seg * channels;
+            let io_base = frame * channels;
+            let slot_base = cursor * channels;
+            out[io_base..io_base + sample_count]
+                .copy_from_slice(&self.buffer[slot_base..slot_base + sample_count]);
+            self.buffer[slot_base..slot_base + sample_count]
+                .copy_from_slice(&input[io_base..io_base + sample_count]);
+            cursor += seg;
+            if cursor == capacity_frames {
+                cursor = 0;
             }
+            frame += seg;
         }
+        self.frame_cursor = cursor;
         let tail = frames * channels;
         out[tail..common].copy_from_slice(&input[tail..common]);
     }

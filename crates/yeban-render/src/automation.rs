@@ -294,6 +294,8 @@ pub struct TrackGainAutomation {
     blocks: u64,
     /// 最近一次块级曲线值（dB）。
     last_db: Option<f32>,
+    /// 与 `last_db` 对应的已换算线性比率（平段免重复调 `libm::powf`）。
+    last_target: f32,
 }
 
 impl TrackGainAutomation {
@@ -381,6 +383,7 @@ impl TrackGainAutomation {
             macro_cascade,
             blocks: 0,
             last_db: None,
+            last_target: 1.0,
         };
         automation.snap_to_start();
         automation
@@ -416,6 +419,7 @@ impl TrackGainAutomation {
     pub fn reset_for_execution(&mut self) {
         self.blocks = 0;
         self.last_db = None;
+        self.last_target = 1.0;
         self.compiled_lane.reset();
         self.macro_cascade.reset();
         self.snap_to_start();
@@ -583,8 +587,14 @@ impl TrackGainAutomation {
             .unwrap_or(0);
         let target = match self.composed_db_at(tick) {
             Some(value) => {
-                self.last_db = Some(value);
-                automation_ratio(value, self.static_gain)
+                if self.last_db.map(f32::to_bits) == Some(value.to_bits()) {
+                    self.last_target
+                } else {
+                    self.last_db = Some(value);
+                    let ratio = automation_ratio(value, self.static_gain);
+                    self.last_target = ratio;
+                    ratio
+                }
             }
             None => 1.0,
         };
@@ -1720,6 +1730,18 @@ impl DeviceParamAutomation {
         }
         self.last_value = Some(value);
         Some(value)
+    }
+
+    /// 块边界求值，且仅当与上一块值比特不同（或首块）时返回 `Some(value)`，
+    /// 供渲染器在平段跳过重复的 `apply_device_params` 系数重算（逐位等价）。
+    pub fn value_changed_at_block(&mut self, first_frame: u64) -> Option<f32> {
+        let prev = self.last_value;
+        let value = self.value_at_block(first_frame)?;
+        if prev.map(f32::to_bits) == Some(value.to_bits()) {
+            None
+        } else {
+            Some(value)
+        }
     }
 }
 

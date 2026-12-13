@@ -124,6 +124,14 @@ impl LadderFilter {
         self.makeup = drive_makeup_for(self.drive);
     }
 
+    /// 复用同参数声道的滤波系数（保留本声道积分器状态，免重复算 `tanf`/`powf`）。
+    pub(crate) fn copy_coeffs_from(&mut self, other: &Self) {
+        self.coeff = other.coeff;
+        self.feedback = other.feedback;
+        self.drive = other.drive;
+        self.makeup = other.makeup;
+    }
+
     /// 当前单极点系数（测试/调试可读）。
     #[must_use]
     pub const fn coefficient(&self) -> f32 {
