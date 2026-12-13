@@ -85,7 +85,7 @@
   \item[位深（bit depth）] 导出位深三档 \texttt{16} / \texttt{24} / \texttt{32f}，按原文逐字比较，其余写法（如裸 \texttt{32}、\texttt{32F}）被拒绝；FLAC 只接受 \texttt{16} / \texttt{24}。
   \item[抖动（dithering / TPDF）] WAV/BW64 的 16/24 位整数 PCM 自动加 TPDF 抖动，没有关闭开关；FLAC 为无抖动量化；\texttt{32f} 原样透传，不加抖动。
   \item[WAV 导出（WAV export）] 把整轨工程混音导出为 WAV 文件。
-  \item[响度（loudness / LUFS / dBTP）] 以 LUFS 计的响度与以 dBTP 计的真峰值；仅当 CLI 或 MCP 显式给出目标响度时才按目标响度与真峰值上限归一化；不给目标就不归一化。
+  \item[响度（loudness / LUFS / dBTP）] 以 LUFS 计的响度与以 dBTP 计的真峰值；仅当 CLI 或 MCP 显式给出目标响度时才按目标响度与真峰值上限归一化；不给目标就不归一化。 例外：MCP \texttt{normalize:true} 是峰值归一化（缩放至满量程、真峰值天花板 $0.0$ dBTP），不给响度目标也会归一化。相关读数：LRA（\texttt{loudnessRangeLu}）、\texttt{suggestedTrimDb}、\texttt{loudness.verdict}、\texttt{loudness.gainBound}，见第 8 章。
   \item[延迟补偿（latency compensation / PDC）] 对插件与设备链引入的延迟做补偿，使各路信号时间对齐。
   \item[导入（import）] 把外部的 MIDI 或音频文件读进工程，成为片段或资产。
   \item[工程打包（project archiving）] 把工程与所需素材打包归档。

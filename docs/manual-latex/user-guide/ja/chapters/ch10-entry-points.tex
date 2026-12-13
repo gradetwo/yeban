@@ -160,6 +160,8 @@ MCP には2つの形態があり、単一の \texttt{TOOLS} レジストリと�
 
 現行ビルドでは \textbf{56} 個のドメイン MCP ツール（ドキュメント化されたコアツール 10 個＋拡張ツール 46 個）が登録されている。正確なライブ一覧および今後の追加分については、常に \texttt{crates/yeban-mcp/src/tools.rs} の定数と \texttt{schemas/mcp-tools.schema.json} の enum を参照すること。 MCP ツールの \texttt{yeban\_scan\_plugins} と \texttt{yeban\_load\_plugin} はハード無効化されており、固定エラーコード \texttt{vst3GuiOnly} を即座に返します（第 3 章のプラグイン節参照）。
 
+MCP マスターレンダリングのラウドネス面は第 8 章に登録されています。\texttt{normalize} ピークノーマライズ（フルスケール、トゥルーピーク上限 $0.0$ dBTP、\texttt{targetLufs} と併用可能で先に適用）、\texttt{suggestedTrimDb} のクリッピング助言、LRA（\texttt{loudnessRangeLu}）、判定語彙 \texttt{loudness.verdict}（\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}）と \texttt{loudness.gainBound}（\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}）です。
+
 SVS 歌声ツール（\texttt{synthesize\_singing} / \texttt{svs\_job}）は外部の Lingren SVS サービスに対する
 MCP クライアントであり、ホストが注入するプロバイダーではない。MCP サーバーが楽譜を
 送信し HTTP でジョブを問い合わせる。送信失敗は \texttt{providerUnavailable} ではなく

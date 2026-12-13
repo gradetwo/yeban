@@ -172,6 +172,8 @@ vivo y futuras incorporaciones, consulta siempre las constantes en
 \texttt{crates/yeban-mcp/src/tools.rs} y el enum en
 \texttt{schemas/mcp-tools.schema.json}.
 
+La superficie de sonoridad del renderizado MCP del máster está registrada en el capítulo 8: normalización de pico \texttt{normalize} (escala completa, techo de pico real $0{,}0$ dBTP, combinable con \texttt{targetLufs} y aplicada antes), el consejo de recorte \texttt{suggestedTrimDb}, el LRA (\texttt{loudnessRangeLu}) y el vocabulario de veredicto \texttt{loudness.verdict} (\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}) con \texttt{loudness.gainBound} (\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}).
+
 Las herramientas de canto SVS (\texttt{synthesize\_singing} / \texttt{svs\_job}) son un cliente MCP de un
 servicio externo Lingren SVS, no un proveedor inyectado por el host: el servidor MCP
 envía una partitura y consulta el trabajo por HTTP. Un envío fallido informa

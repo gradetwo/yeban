@@ -164,6 +164,8 @@ vermelha de segurança. O \texttt{mcp-http} do próprio \texttt{yeban-mcp} nunca
 
 A compilação atual registra \textbf{56} ferramentas MCP de domínio (10 ferramentas principais documentadas + 46 ferramentas de extensão); para a lista exata ao vivo e adições futuras, consulte sempre as constantes em \texttt{crates/yeban-mcp/src/tools.rs} e o enum em \texttt{schemas/mcp-tools.schema.json}. As ferramentas MCP \texttt{yeban\_scan\_plugins} e \texttt{yeban\_load\_plugin} estão desativadas de forma rígida e retornam imediatamente o código de erro fixo \texttt{vst3GuiOnly} (veja a seção de plug-ins do capítulo 3).
 
+A superfície de loudness da renderização MCP do master está registrada no capítulo 8: normalização de pico \texttt{normalize} (escala completa, teto de true peak $0{,}0$ dBTP, combinável com \texttt{targetLufs} e aplicada antes), o conselho de clipping \texttt{suggestedTrimDb}, o LRA (\texttt{loudnessRangeLu}) e o vocabulário de veredito \texttt{loudness.verdict} (\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}) com \texttt{loudness.gainBound} (\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}).
+
 As ferramentas de canto SVS (\texttt{synthesize\_singing} / \texttt{svs\_job}) são um cliente MCP de um
 serviço Lingren SVS externo, não um provedor injetado pelo host: o servidor MCP envia
 uma partitura e consulta o trabalho por HTTP. Uma submissão com falha informa

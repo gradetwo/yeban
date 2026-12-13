@@ -79,8 +79,6 @@
 
 抖动是确定性的，种子按入口分三档：GUI 与 CLI 导出的种子缺省恒为 \textbf{1}，所以同一工程重复导出逐字节相同；MCP 的 \texttt{yeban\_render\_master} 由「工程的 \texttt{rng\_seed} + 母线节点」派生种子，因此同一工程用 GUI 与用 MCP 导出的抖动序列不同（音频内容一致，只有抖动底不同）；录音恒用种子 1。另有三条不属于「导出抖动」的路径：录音恒写 24 位整数并加 TPDF；样本编辑写回按原文件位深四舍五入，\textbf{不加}抖动；分轨导出恒 32-bit Float，不加抖动。
 
-位深按原文逐字比较，所以 \texttt{32F} 或 \texttt{f32} 同样被拒，命令行与界面同一个错法得到同一个拒绝。采样率、位深或时长不可用时，导出会带错误信息失败且\textbf{不写文件}——不会留下半截文件，也不会静默换一个位深。
-
 \texttt{.mp3} / \texttt{.ogg} 是有损编码：MP3 只接受 8 / 11.025 / 12 / 16 /
 22.05 / 24 / 32 / 44.1 / 48 kHz 九种采样率，工程的 88.2 / 96 / 192 kHz
 会报错且不偷偷重采样；OGG 接受不超过 192 kHz 的采样率。有损没有位深、抖动、
@@ -230,6 +228,8 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 
 注意：没有响度预设选择入口，只能传数值目标。MCP \texttt{yeban\_render\_master} 另有峰值归一化选项 \texttt{normalize}（布尔，缺省 \texttt{false}）：\texttt{true} 时先按样本峰值缩放至满量程，再测真峰值，超过 $0.0$ dBTP 时追加 trim 压回该天花板（响应 \texttt{data.normalize} 报 \texttt{truePeakCeilingDbtp} 与 \texttt{truePeakTrimDb}）；全零信号不改动。与 \texttt{targetLufs} 同给时先归一化、后响度增益。真峰值上限分路径：\texttt{normalize} 路径为 $0.0$ dBTP，\texttt{targetLufs}/\texttt{masteringClipper} 路径固定 $-1.0$ dBTP 且 MCP 无单独上限参数；只有 CLI \texttt{--true-peak-ceiling} 可单独设上限。
 \end{itemize}
+
+导出实测还报 LRA（响度范围，单位 LU；MCP 引擎读数字段 \texttt{loudnessRangeLu}）：由 1 秒步进的短时响度过绝对门限与相对门限 $-20$ LU 后取第 95 与第 10 百分位之差，样本不足 3 秒或无短时值过门限时为 \texttt{null}。削波预警带 \texttt{suggestedTrimDb}：建议削减量 $=-(\lceil\text{真峰值 dBTP}\times2\rceil/2)$ dB（向上取整到 0.5 dB 步进，真峰值不超过 0 时为 0），只报建议、不自动改增益。给 \texttt{targetLufs} 时回执 \texttt{loudness.verdict} 取 \texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget} 四值之一（容差 $0.5$ LU；没给目标为 \texttt{noTarget}，只报读数不判定），\texttt{loudness.gainBound} 报增益由哪个约束定下：\texttt{loudnessTarget}（目标定下）/\texttt{truePeakCeiling}（真峰值上限赢了、目标未达到）/\texttt{nothingToDo}（增益 0 dB、无需改动）。
 
 全曲概览的 LUFS 曲线是逐小节的瞬时（400 ms）最大值，不是积分曲线，也不是短时曲线，不得当作整曲积分响度来读。
 
