@@ -2480,8 +2480,8 @@ msgstr "Plug-in- & ARA-Panel schließen"
 msgid "块大小"
 msgstr "Blockgröße"
 
-msgid "尚未扫描。点「扫描」读取本机 VST3；坏插件会以红色失败行留在列表里。"
-msgstr "Noch nicht gescannt. Klicken Sie auf „Scannen“, um lokale VST3-Plug-ins einzulesen; fehlerhafte Plug-ins bleiben als rote Fehlerzeilen in der Liste."
+msgid "尚未扫描。点「扫描」读取本机 VST3 与 CLAP；坏插件会以红色失败行留在列表里。"
+msgstr "Noch nicht gescannt. Klicken Sie auf „Scannen“, um lokale VST3- und CLAP-Plug-ins einzulesen; fehlerhafte Plug-ins bleiben als rote Fehlerzeilen in der Liste."
 
 msgid "循环"
 msgstr "Schleife"
@@ -2492,8 +2492,8 @@ msgstr "Plug-in- & ARA-Panel öffnen"
 msgid "扫描"
 msgstr "Scannen"
 
-msgid "扫描 VST3 插件"
-msgstr "VST3-Plug-ins scannen"
+msgid "扫描 VST3 / CLAP 插件"
+msgstr "VST3-/CLAP-Plug-ins scannen"
 
 msgid "插件"
 msgstr "Plug-in"
@@ -5831,3 +5831,24 @@ msgstr "Clip-Verschieben abgelehnt: Voraussetzungen abgelaufen oder Clip existie
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Clip-Kürzen abgelehnt: Voraussetzungen abgelaufen oder Clip existiert nicht mehr (ursprünglicher Zustand wiederhergestellt)"
 
+
+msgid "VST3 扫描 0 个候选：扫描根 {} 个，存在 {} 个，实际遍历 {} 个目录，解析出 {} 个候选。扫描范围: {}。已递归标准根下的厂商子目录（不进入 .vst3 包内部）；若插件不在上述目录，请在「插件与 ARA」面板的「额外扫描目录」里填上其所在目录后重新扫描（扫描只读标准根与「额外扫描目录」）。"
+msgstr "VST3-Scan: 0 Kandidaten – Scan-Wurzeln: {}, vorhanden: {}, tatsächlich durchlaufene Verzeichnisse: {}, ermittelte Kandidaten: {}. Scanbereich: {}. Unter den Standardwurzeln wird rekursiv in Herstellerverzeichnisse gegangen (das Innere von .vst3-Paketen nicht); liegt ein Plug-in außerhalb dieser Verzeichnisse, tragen Sie sein Verzeichnis im Panel „Plug-in & ARA“ unter „Zusätzliche Scan-Verzeichnisse“ ein und scannen Sie erneut (der Scan liest nur die Standardwurzeln und die zusätzlichen Scan-Verzeichnisse)."
+
+msgid "另有 {} 个 .vst3 包无当前平台/架构库。"
+msgstr "Weitere {} .vst3-Pakete haben keine Bibliothek für die aktuelle Plattform/Architektur."
+
+msgid "递归已到深度上限 {}，更深目录未扫描。"
+msgstr "Die Rekursion hat das Tiefenlimit {} erreicht; tiefere Verzeichnisse wurden nicht gescannt."
+
+msgid "（调用方未给出扫描根）"
+msgstr "(der Aufrufer hat keine Scan-Wurzeln angegeben)"
+
+msgid "音频导出设置"
+msgstr "Audio-Export-Einstellungen"
+
+msgid "音频导出设置面板"
+msgstr "Panel für Audio-Export-Einstellungen"
+
+msgid "导出音频 · 选项"
+msgstr "Audio exportieren · Optionen"

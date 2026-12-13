@@ -266,6 +266,8 @@ $2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回�
   \item \texttt{audio\_input\_device}：已保存的输入设备显示名，规则与输出键相同。
 \end{itemize}
 
+编码口径：设置文件须是不带 BOM 的 UTF-8；带 UTF-8 BOM 的文件会让整份 JSON 解析失败，按「损坏」处理——整份回落默认设置，原文件改名备份为 \texttt{.corrupt-<毫秒>}（\texttt{settings.rs} 的 \texttt{load\_from}）。写侧恒写无 BOM 的 UTF-8、行尾 LF（\texttt{save\_to}）；手改后另存也请保持这一编码。
+
 未知键（含手加的 \texttt{shortcuts}）在解析时被静默忽略，下次保存设置时被丢弃，不会给出冲突提示；手改 \texttt{settings.json} 只能改已有键，不能靠加键新增功能。
 
 \section{工程打不开}

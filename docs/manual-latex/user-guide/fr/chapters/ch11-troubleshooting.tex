@@ -295,6 +295,8 @@ Six clés audio sont disponibles si vous éditez \texttt{settings.json} à la ma
   \item \texttt{audio\_input\_device} : le nom d'affichage enregistré du périphérique d'entrée, avec les mêmes règles que la clé de sortie.
 \end{itemize}
 
+Encodage : le fichier de réglages doit être en UTF-8 sans BOM ; un fichier portant un BOM UTF-8 ne s'analyse pas du tout et est traité comme corrompu --- les réglages par défaut reviennent et le fichier d'origine est renommé en \texttt{.corrupt-<millisecondes>} (\texttt{load\_from} dans \texttt{settings.rs}). L'écriture produit toujours de l'UTF-8 sans BOM avec des fins de ligne LF (\texttt{save\_to}) ; gardez cet encodage quand vous éditez à la main.
+
 Les clés inconnues (y compris un \texttt{shortcuts} ajouté à la main) sont ignorées en silence à l'analyse et abandonnées au prochain enregistrement des paramètres, sans avertissement de conflit ; modifier \texttt{settings.json} à la main ne peut changer que les clés existantes, pas ajouter de fonctions par de nouvelles clés.
 
 \section{Un projet ne s'ouvre pas}

@@ -30,6 +30,7 @@ offers:
   \item \textbf{Bus limiter}: off by default; when on, rendering applies peak limiting on the bus to prevent clipping. But when not explicitly switched off and the precheck true peak exceeds $-0.1$ dBFS, the limiter is enabled automatically and the export re-renders (report field \texttt{auto\_limiter\_on}); only explicit-off truly disables it.
   \item \textbf{Export Duration (Seconds)}: the length to render, in seconds. By default the duration follows the audible end of the project; if that end lies beyond 1 hour (3600 seconds) it is silently truncated to 60:00, with no error and no warning, so works longer than one hour need an explicit duration or segmented exports.
   \item \textbf{Export length in frames}: on the command line, \texttt{--wav-frames <n>} sets the render length in exact frames (used as-is, no seconds $\times$ sample-rate conversion); mutually exclusive with \texttt{--wav-seconds} (give only one).
+  \item \textbf{Fallback duration and duration source}: when the project has no audible end (empty project or fully silent), the command line falls back to 8 seconds; the receipt prints \texttt{secondsSource=} (\texttt{projectEnd} / \texttt{explicit} / \texttt{fallback}) and \texttt{projectEndSeconds=}, and the GUI receipt uses the same fields.
 
   \item \textbf{Channels}: \texttt{1} (mono) / \texttt{2} (stereo), stereo by default.
   \item \textbf{Export range}: full mix, cycle range or selection, full mix by default (cycle and selection are available only when a cycle or a selection exists).

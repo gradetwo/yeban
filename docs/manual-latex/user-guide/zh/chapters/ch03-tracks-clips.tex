@@ -400,8 +400,9 @@ MCP \texttt{yeban\_launch\_scene} 只收必填 \texttt{sceneId}（当前工程�
         头尾/音符数；填输出路径与块大小后「渲染」成 WAV，进度与结果都在面板里。
 \end{enumerate}
 
-本版 VST3 的扫描与装载入口只在 GUI 的「插件与 ARA」面板，命令行没有对应的
-插件开关。ARA 会话最多同时保留 64 条，超过要先解绑。
+本版 VST3 的扫描与装载入口只在 GUI 的「插件与 ARA」面板，命令行没有扫描／装载开关；
+插件编辑器的入口则是命令行 \texttt{--open-plugin-editor <插件路径>}（打开 VST3 原生编辑器
+窗口，macOS 一期；其它平台响亮失败）。ARA 会话最多同时保留 64 条，超过要先解绑。
 \begin{table}[htbp]
 \centering
 \small
@@ -414,11 +415,9 @@ macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newl
 Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
 \hline
 \end{tabular}
-\caption{插件搜索路径：标准目录与环境变量}
+\caption{插件搜索路径：标准目录}
 \label{tab:ch03-plugin-paths}
 \end{table}
-
-两个环境变量 \texttt{YEBAN\_VST3\_PATHS} 与 \texttt{YEBAN\_CLAP\_PATHS} 不进 GUI 扫描根，只进装载路径门的根集合：VST3 装载时规范路径必须落在平台默认根或 \texttt{YEBAN\_VST3\_PATHS} 的根内，标准位置之外的 VST3 要把其根目录加进该变量才会被接受；CLAP 装载不查根，不必为 CLAP 设置 \texttt{YEBAN\_CLAP\_PATHS}。该变量只是被并进这张共享根表，既不改变 CLAP 的装载准入，也不改变 GUI 面板的扫描结果。切分方式两处不同：「额外扫描目录」栏恒按分号切分；两个环境变量按平台的 PATH 分隔符切——Windows 分号，macOS 与 Linux 冒号。
 
 两个环境变量 \texttt{YEBAN\_VST3\_PATHS} 与 \texttt{YEBAN\_CLAP\_PATHS} 不进 GUI 扫描根；装载路径门的根集合只有 \texttt{YEBAN\_VST3\_PATHS} 与平台 VST3 标准目录这一份，\texttt{YEBAN\_CLAP\_PATHS} 与 CLAP 标准目录只进扫描与 ARA 的根表、不放行任何 VST3：VST3 装载时规范路径必须落在平台默认根或 \texttt{YEBAN\_VST3\_PATHS} 的根内，标准位置之外的 VST3 要把其根目录加进该变量才会被接受；CLAP 装载不查根，不必为 CLAP 设置 \texttt{YEBAN\_CLAP\_PATHS}。切分方式两处不同：「额外扫描目录」栏恒按分号切分；两个环境变量按平台的 PATH 分隔符切——Windows 分号，macOS 与 Linux 冒号。
 
@@ -792,7 +791,7 @@ GUI 没有倒放与片段送量控件，声相也不在检查器里：这三项�
 \subsection{播放标记（playback marker）}
 播放标记是打在时间轴上的定位点，和段落标记（划分歌曲结构）、punch 打点（划定录音进出区间）是三回事：播放标记只管跳转定位，不划分结构、也不触发录音。 入口在走带栏右侧的 \texttt{+} / \texttt{<} / \texttt{>} / \texttt{-} /「改名」/「标记列表」；走带栏太窄时这些入口收进 \ldots{} 溢出菜单。 点 \texttt{+} 在当前播放头处添加标记，默认标签是英文 \texttt{Marker N}（代码未本地化）；标记随工程保存。 \texttt{>} 跳到严格大于当前 tick 的下一个标记、\texttt{<} 跳到严格小于当前 tick 的上一个标记，两端都不环绕。 \texttt{-} 只删除与播放头精确相等的标记；「改名」改的是播放头处或之前最近的一个标记。 「标记列表」按 tick 升序排列，点一行即跳到该标记。 播放标记没有菜单项，也没有默认快捷键。
 \section{轨道冻结：哪些编辑被锁住，哪些仍然可用}
-轨道的 \texttt{frozen} 字段是\textbf{两态}：\texttt{true} 表示已冻结，缺键与显式 \texttt{false} 都读作未冻结（\texttt{TrackV3::is\_frozen()} 把 \texttt{None} 与 \texttt{Some(false)} 都当未冻结，\texttt{crates/yeban-model/src/project.rs}）。字段是可选布尔且未冻结时不写盘（\texttt{skip\_serializing\_if = "Option::is\_none"}），所以工程里只会有 \texttt{true} 或没有这个键，\texttt{false} 不是第三种状态。旧工程没有这个键时，载入后按\emph{未冻结}读取。
+轨道的 \texttt{frozen} 字段是\textbf{可选布尔，共三种写法}：\texttt{true}、\texttt{false} 与缺键；读数只有两种——\texttt{true} 表示已冻结，\texttt{false} 与缺键都读作未冻结（\texttt{TrackV3::is\_frozen()} 把 \texttt{None} 与 \texttt{Some(false)} 都当未冻结，\texttt{crates/yeban-model/src/project.rs}）。写盘时未冻结不写这个键（\texttt{skip\_serializing\_if = "Option::is\_none"}），所以工程文件里通常只出现 \texttt{true} 或没有这个键。旧工程没有这个键时，载入后按\emph{未冻结}读取。
 
 冻结会让 Yeban 把轨道离线渲染成一份烘焙音频（bake），播放随后读这份烘焙：轨道仍然发声，内容按已冻结处理。
 
@@ -806,7 +805,7 @@ GUI 没有倒放与片段送量控件，声相也不在检查器里：这三项�
 
 \textbf{烘焙失败：}离线烘焙产不出来时不会注入任何烘焙，轨道回退到实时声源，而不是变成哑音。失败原因共八类（\texttt{FreezeBakeError}）：\texttt{TrackNotFound}、\texttt{TrackNotFrozen}、\texttt{MasterBus}、\texttt{NoAudibleContent}、\texttt{RenderFailed}（附逐字原因）、\texttt{UnexpectedChannels}、\texttt{DigestMismatch} 与 \texttt{BakeWriteFailed}。可见性分两档：从界面或 aether 动作发起冻结时，烘焙被跳过会弹提示点名该轨与原因；重开工程或状态变化触发的重烘失败只记入内部报告与标准错误输出，界面不另行提示。\textbf{失败记忆分两条路径：}异步烘焙（arm worker）把失败按缓存键记进失败表，键不变就不再重试；默认的同步烘焙路径\emph{不写}失败表，每次引擎快照都会重新尝试，同一条坏轨因此可能被反复烘焙。二者都不静默：失败每次都进烘焙报告。
 
-\textbf{烘焙缓存何时失效：}烘焙 PCM 缓存在内存里，每次烘焙同时把临时 WAV 写到系统临时目录；解冻只清内存缓存，不删临时文件，重开工程须重新烘焙。每条冻结轨的缓存键是以下状态的哈希：本轨本身（含器件链、自动化与片段摆放）、本轨引用的片段池条目、基准 \texttt{bpm}、\texttt{tempo\_map}、拍号与 \texttt{audio\_config}（\texttt{bake\_cache\_key\_for\_track}，\texttt{crates/yeban-app/src/freeze\_bake.rs}）。键不变就复用烘焙，键一变，下一次引擎快照就重新烘焙：改本轨音量、声像、改名或改色虽不被冻结锁定，仍会触发重烘；改共享片段池条目、速度图、拍号或音频配置同样触发；改其它无关轨道则不会。例外：本轨有入边路由时，缓存键退化为整个工程的哈希，工程的任何改动都会让它重烘。逐轨缓存键不含出边 \texttt{gain\_db}：普通源轨改发送增益不触发重烘。
+\textbf{烘焙缓存何时失效：}烘焙 PCM 缓存在内存里，每次烘焙同时把临时 WAV 写到系统临时目录；解冻只清内存缓存，不删临时文件，重开工程须重新烘焙。每条冻结轨的缓存键是以下状态的哈希：本轨本身（含器件链、自动化与片段摆放）、本轨引用的片段池条目、基准 \texttt{bpm}、\texttt{tempo\_map}、拍号与 \texttt{audio\_config}（\texttt{bake\_cache\_key\_for\_track}，\texttt{crates/yeban-app/src/freeze\_bake.rs}）。键不变就复用烘焙，键一变，下一次引擎快照就重新烘焙：改本轨音量、声像、改名或改色虽不被冻结锁定，仍会触发重烘；改共享片段池条目、速度图、拍号或音频配置同样触发；改其它无关轨道则不会。例外：本轨有入边路由时，缓存键退化为整个工程的哈希，工程的任何改动都会让它重烘。逐轨缓存键不含出边 \texttt{gain\_db}：普通源轨改发送增益不触发重烘。静音、独奏与独奏安全（\texttt{mute}、\texttt{solo}、\texttt{solo\_safe}）不被冻结锁定，冻结轨上也能切换，但这三位属于本轨结构、被算进缓存键：切换它们会让键变化并在下一次引擎快照时重烘；烘焙前这三者一律复位为可闻，所以烘焙内容不变，只是白跑一次烘焙。
 
 \textbf{入口面：}GUI 有两个冻结入口——「文件」菜单的「冻结/解冻当前轨」与走带条 FRZ 按钮（\texttt{workspace-freeze-track-button}），两者都对当前选中轨切换状态；含 \texttt{frozen:true} 的工程可正常打开，也可从界面解冻。MCP 工具 \texttt{yeban\_freeze\_track} 与 \texttt{yeban\_unfreeze\_track} 缺省只建提案，带 \texttt{autoMerge:true} 才落入工程；可选参数 \texttt{includeOps}（布尔，缺省 \texttt{false}，为真时回传完整 op 载荷）与 \texttt{mergeCommitMessage}（字符串，最多 2000 字符，仅随 \texttt{autoMerge:true} 生效）；重复冻结已冻结轨报 \texttt{alreadyFrozen} 冲突，对未冻结轨解冻报 \texttt{notFrozen} 冲突。Aether 动作 \texttt{track:freeze-bounce} 只冻结、不解冻，名字里的 bounce 不表示原地并轨。CLI 参数面（\texttt{crates/yeban-app/src/cli.rs}）没有 \texttt{--freeze}、\texttt{--unfreeze} 或 bounce 开关，也没有冻结快捷键。
 

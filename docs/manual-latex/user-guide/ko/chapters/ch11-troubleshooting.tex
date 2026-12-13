@@ -257,6 +257,8 @@ $5$ 쓸 만한 판독을 얻지 못함. 판정은 네 가지: \texttt{within-tar
   \item \texttt{audio\_input\_device}: 저장된 입력 장치 표시 이름. 규칙은 출력 키와 같습니다.
 \end{itemize}
 
+인코딩 기준: 설정 파일은 BOM 없는 UTF-8이어야 합니다. UTF-8 BOM이 붙은 파일은 전체 해석이 실패해 '손상'으로 처리되며——기본 설정으로 돌아가고 원본 파일은 \texttt{.corrupt-<밀리초>}로 이름이 바뀝니다(\texttt{settings.rs}의 \texttt{load\_from}). 쓰기 쪽은 항상 BOM 없는 UTF-8에 LF 줄바꿈입니다(\texttt{save\_to}). 직접 편집해 저장할 때도 이 인코딩을 유지하십시오.
+
 알 수 없는 키(직접 추가한 \texttt{shortcuts} 포함)는 파싱할 때 조용히 무시되고 다음 설정 저장 때 버려지며, 충돌 안내는 나오지 않습니다. \texttt{settings.json}을 직접 편집해서는 기존 키만 바꿀 수 있고, 키를 추가해 기능을 늘릴 수는 없습니다.
 
 \section{프로젝트가 열리지 않을 때}

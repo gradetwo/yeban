@@ -31,7 +31,7 @@
 
 表里保留跨平台的规范写法 \texttt{Cmd/Ctrl+}：macOS 上渲染成 \texttt{Cmd+}，
 其余平台渲染成 \texttt{Ctrl+}。所以你在 Windows 上看到的 \texttt{Ctrl+S}，与
-macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「（未实现）」标记，
+macOS 上的 \texttt{Cmd+S}，是同一条规范键位。Windows 上 \texttt{Win+X} 与本表的 \texttt{Ctrl+X} 走同一分支：\texttt{input.rs} 的 \texttt{Modifiers::command()} 取 \texttt{ctrl || meta}，Windows 的 meta 即 Win 键，所以表里所有 \texttt{Cmd/Ctrl+X} 行用 \texttt{Win+X} 同样触发（系统保留的组合除外）。若将来有键带「（未实现）」标记，
 表示该键已绑定、也能解析出动作，但宿主还没有对应实现，按下会被拒绝——那不是
 键坏了。本版本已无未实现条目，表里目前没有带该标记的行。
 
@@ -69,7 +69,6 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
   \item[Cmd/Ctrl+C / V / X] 复制 / 粘贴 / 剪切音符、片段或自动化。剪贴板是 \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP} 三个互斥单槽：复制其一清空另外两个；编辑菜单「粘贴」标题随内容改写为粘贴音符 / 粘贴自动化 / 粘贴片段，三者皆空时禁用。自动化泳道的复制粘贴规则见第~\ref{ch:automation-modulation}~章。
   \item[Cmd/Ctrl+A] 全选当前卷帘作用域里的音符。
   \item[Cmd/Ctrl+Alt+D] 预备拍档位 0/1/2 小节（循环）。
-  \item[Cmd/Ctrl+M] 选中剪辑静音。
   \item[= / Cmd/Ctrl+=、- / Cmd/Ctrl+-] 时间轴水平放大 / 缩小。
   \item[Cmd/Ctrl+↑/↓] 音轨垂直缩小 / 放大。
 
@@ -106,14 +105,10 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
   \item[Cmd/Ctrl+F] 聚焦左侧检查器搜索框。
   \item[Cmd/Ctrl+Shift+A] 自动化泳道显示。
-  \item[Cmd/Ctrl+Shift+B] 打开统一浏览器（全部/音色/效果/采样）。
   \item[P / E] 下琴台编辑器（开关）（P 与 E 同动作）。
 
   \item[Cmd/Ctrl+Shift+B] 打开统一浏览器（全部/音色/效果/采样）。（四个标签、两种搜索口径与空态见第 1 章「统一浏览器」一节）
 
-  \item[Cmd/Ctrl+Shift+B] 打开统一浏览器（分类 chip：全部/音色/效果/采样）。
-
-  \item[Cmd/Ctrl+Shift+B] 打开统一浏览器（分类 chip：全部/音色/效果/采样）。（分类与空态见第 1 章「统一浏览器」一节）
 \end{description}
 
 左栏搜索框只过滤显示、不写工程：搜索串、分类与选中均为视图态，不进 Op、\texttt{.yeban} 文件或撤销栈。
@@ -192,7 +187,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \texttt{Alt+2} & 切换到 Arrangement 视图 \\
 \texttt{Cmd/Ctrl+Alt+D} & 预备拍档位 0/1/2 小节（循环） \\
 \texttt{Cmd/Ctrl+D} & 复制音符/片段（音符副本右移一个网格步长；片段副本落在原片段结束处） \\
-\texttt{Cmd/Ctrl+M} & 选中剪辑静音 \\
+\texttt{Cmd/Ctrl+M} & 选中片段静音 \\
 \texttt{M} & 选中轨静音 \\
 \texttt{S} & 选中轨独奏 \\
 \texttt{T} & 悬停提示开关（界面层直达键，不在策略表内） \\
@@ -290,9 +285,9 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 运行时的快捷键冲突提示目前不存在：速查面板与 \texttt{--print-shortcuts} 的每条绑定都没有冲突字段，按下已被占用的组合不会弹提示、也不会提示改写绑定；前面 Shift+Tab 的避让注记是文档里的静态说明，不是运行时提示。
 
-同格多义与界面直达键：别名 3 条——裸 \texttt{=}、\texttt{-}、\texttt{Backspace} 由合并行覆盖（\texttt{= / Cmd/Ctrl+=} 放大、\texttt{- / Cmd/Ctrl+-} 缩小、\texttt{Delete/Backspace} 删除），不是漏行；修饰泄漏 5 条——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} 也解析成 \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} 的动作，多按的 Shift 不使组合失效。这两类目前只在 \texttt{--print-shortcuts} 的注释行披露。另有界面直达键 6 条（裸键 \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表放行、界面层 \texttt{key-pressed} 分支执行，带 Ctrl/Alt/Cmd 时不触发；\texttt{H} 上下文双义（一般显隐架构热区透视，钢琴卷帘页签内打开人性化），\texttt{Q} 仅钢琴卷帘页签内打开量化。优先级：解析表先行，界面直达键只在解析表未处理时兜底执行。
+同格多义与界面直达键：别名 3 条——裸 \texttt{=}、\texttt{-}、\texttt{Backspace} 由合并行覆盖（\texttt{= / Cmd/Ctrl+=} 放大、\texttt{- / Cmd/Ctrl+-} 缩小、\texttt{Delete/Backspace} 删除），不是漏行；修饰泄漏 5 条——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} 也解析成 \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} 的动作，多按的 Shift 不使组合失效。这两类目前只在 \texttt{--print-shortcuts} 的注释行披露。另有界面直达键 6 条（裸键 \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表放行、界面层 \texttt{key-pressed} 分支执行，带 Ctrl/Alt/Cmd 时不触发，带 Shift 时同样触发（\texttt{app.slint} 的门槛只排除 Ctrl/Meta/Alt，Shift 不在排除之列，大小写并列）；\texttt{H} 上下文双义（一般显隐架构热区透视，钢琴卷帘页签内打开人性化），\texttt{Q} 仅钢琴卷帘页签内打开量化。优先级：解析表先行，界面直达键只在解析表未处理时兜底执行。
 
-同格多义与界面直达键：别名 5 条——裸 \texttt{=}、\texttt{-}、\texttt{Backspace} 由合并行覆盖（\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 放大、\texttt{- / Cmd/Ctrl+-} 缩小、\texttt{Delete/Backspace} 删除），不是漏行；修饰泄漏 5 条——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} 也解析成 \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} 的动作，多按的 Shift 不使组合失效。这两类目前只在 \texttt{--print-shortcuts} 的注释行披露。另有界面直达键 6 条（裸键 \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表放行、界面层 \texttt{key-pressed} 分支执行，带 Ctrl/Alt/Cmd 时不触发；\texttt{H} 上下文双义（一般显隐架构热区透视，钢琴卷帘页签内打开人性化），\texttt{Q} 仅钢琴卷帘页签内打开量化。优先级：解析表先行，界面直达键只在解析表未处理时兜底执行。 另登记两项解析器行为：F5/F6 在任意修饰组合（Cmd/Alt/Shift 任一混搭）下都切视图（文本焦点下带 Cmd/Alt 的组合仍穿过文本门切视图，裸 F5/F6 则归文本框）；裸 \texttt{+} 与 \texttt{Cmd/Ctrl++} 同样放大。界面直达键 Shift 同按亦触发（Shift+I/H/Q/T/D 及 Shift+F4）。最后，全部 \texttt{Cmd/Ctrl+} 绑定在每个平台都双吃 Ctrl 与 Cmd/Super——macOS 上 Ctrl+S、Windows/Linux 上 Super+S 触发同一绑定；平台折叠只改显示形。
+同格多义与界面直达键：别名 5 条——裸 \texttt{=}、\texttt{-}、\texttt{Backspace} 由合并行覆盖（\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 放大、\texttt{- / Cmd/Ctrl+-} 缩小、\texttt{Delete/Backspace} 删除），不是漏行；修饰泄漏 5 条——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} 也解析成 \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} 的动作，多按的 Shift 不使组合失效。这两类目前只在 \texttt{--print-shortcuts} 的注释行披露。另有界面直达键 6 条（裸键 \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表放行、界面层 \texttt{key-pressed} 分支执行，带 Ctrl/Alt/Cmd 时不触发，带 Shift 时同样触发（\texttt{app.slint} 的门槛只排除 Ctrl/Meta/Alt，Shift 不在排除之列，大小写并列）；\texttt{H} 上下文双义（一般显隐架构热区透视，钢琴卷帘页签内打开人性化），\texttt{Q} 仅钢琴卷帘页签内打开量化。优先级：解析表先行，界面直达键只在解析表未处理时兜底执行。 另登记两项解析器行为：F5/F6 在任意修饰组合（Cmd/Alt/Shift 任一混搭）下都切视图（文本焦点下带 Cmd/Alt 的组合仍穿过文本门切视图，裸 F5/F6 则归文本框）；裸 \texttt{+} 与 \texttt{Cmd/Ctrl++} 同样放大。界面直达键 Shift 同按亦触发（Shift+I/H/Q/T/D 及 Shift+F4）。最后，全部 \texttt{Cmd/Ctrl+} 绑定在每个平台都双吃 Ctrl 与 Cmd/Super——macOS 上 Ctrl+S、Windows/Linux 上 Super+S 触发同一绑定；平台折叠只改显示形。
 
 恢复默认：没有恢复默认或重置键位的选项。键位不随 \texttt{settings.json} 存取，删除设置文件不影响键位，也不会把键位重置为另一套；键位始终是编译期策略表。 方案层面同样没有入口：没有快捷键方案的导入或导出、没有预设方案切换、也没有恢复默认方案的选项。\texttt{--print-shortcuts} 只是把策略表以文本打印到标准输出，是单向输出，打印结果不能回导入，应用也没有读取它的导入路径。
 
@@ -331,8 +326,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 与 \texttt{- / Cmd/Ctrl+-}、Shift+Z 全曲总览；
 其中缩放一项保留规范写法 \texttt{Cmd/Ctrl+}，不做平台折叠。保存工程后，
 该位置暂时改显保存结果，提示串随之隐藏。编曲视图下状态栏还会多一条框选
-提示（\texttt{status-bar-marquee-hint}）：Shift 加选、Ctrl/Cmd 减选——注意
-这里写的是 Ctrl/Cmd，与规范写法的顺序相反。命令面板每一行右侧有类别芯片；
+提示（\texttt{status-bar-marquee-hint}）：Shift 加选、Cmd/Ctrl 减选。命令面板每一行右侧有类别芯片；
 有快捷键的命令再多一枚快捷键芯片，芯片上的键位已按平台折叠（macOS 显示
 \texttt{Cmd+}、其余平台显示 \texttt{Ctrl+}），没有快捷键的命令则没有这枚
 芯片；面板顶部另有一枚 ESC 芯片。芯片只是展示，点击整行才执行命令；个别
@@ -406,8 +400,8 @@ Tab 的三态模型明示如下（焦点分类见 \texttt{input.rs} 的 \texttt{
 手势 & 作用 \\
 \midrule
 \endhead
-\texttt{Shift+框选 / Ctrl/Cmd+框选} & 编排片段与卷帘音符加选 / 减选（减选优先） \\
-\texttt{Shift/Ctrl/Cmd+单击音符} & 把一颗音符加入选区或从选区去掉 \\
+\texttt{Shift+框选 / Cmd/Ctrl+框选} & 编排片段与卷帘音符加选 / 减选（减选优先） \\
+\texttt{Shift+单击音符 / Cmd/Ctrl+单击音符} & 把一颗音符加入选区或从选区去掉 \\
 \texttt{Shift+拖推子} & 细调 0.1 dB/px（粗拖 0.75 dB/px） \\
 \texttt{Alt+单击全曲总览} & 按点击高度独奏 8 个频段之一（折叠时无效） \\
 \texttt{Alt+滚轮} & 卷帘横向缩放（Shift 冗余）；编排区纵向缩放 \\

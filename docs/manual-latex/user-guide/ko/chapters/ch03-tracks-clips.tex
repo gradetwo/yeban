@@ -422,9 +422,11 @@ MCP 도구 \texttt{yeban\_launch\_scene}은 필수 \texttt{sceneId}(현재 프�
         "렌더"로 WAV를 만들며, 진행과 결과는 패널에 남습니다.
 \end{enumerate}
 
-이 버전에서 VST3 스캔과 불러오기 입구는 GUI의 "플러그인과 ARA" 패널에만 있고,
-CLI에는 해당 스위치가 없습니다. ARA 세션은 동시에 최대 64개이며, 늘리기 전에
-하나를 풀어야 합니다.
+이 버전에서 VST3 스캔과 불러오기 입구는 GUI의 "플러그인과 ARA" 패널에만 있고, CLI에는
+스캔·불러오기 스위치가 없습니다. 반면 플러그인 편집기 입구는 명령줄
+\texttt{--open-plugin-editor <플러그인 경로>}입니다(VST3 플러그인의 네이티브 편집기 창을
+엽니다. macOS 1기, 그 밖의 플랫폼에서는 크게 실패합니다). ARA 세션은 동시에 최대
+64개이며, 늘리기 전에 하나를 풀어야 합니다.
 \begin{table}[htbp]
 \centering
 \small
@@ -437,11 +439,9 @@ macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newl
 Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
 \hline
 \end{tabular}
-\caption{플러그인 검색 경로: 표준 디렉터리와 환경 변수}
+\caption{플러그인 검색 경로: 표준 디렉터리}
 \label{tab:ch03-plugin-paths}
 \end{table}
-
-환경 변수 \texttt{YEBAN\_VST3\_PATHS}와 \texttt{YEBAN\_CLAP\_PATHS}는 GUI 스캔 루트에 들어가지 않고 로드 경로 게이트의 루트 집합에만 들어갑니다. VST3를 불러올 때 정규 경로는 플랫폼 기본 루트나 \texttt{YEBAN\_VST3\_PATHS}의 루트 안에 있어야 하며, 표준 위치 밖의 VST3는 그 루트를 여기에 넣어야 받아들여집니다. CLAP 불러오기는 루트를 검사하지 않으므로 CLAP을 위해 \texttt{YEBAN\_CLAP\_PATHS}를 설정할 필요가 없습니다.이 변수는 공유 루트 표에 합쳐질 뿐, CLAP 불러오기 허용도 GUI 패널의 스캔 결과도 바꾸지 않습니다. 구분 방식은 두 곳이 다릅니다. 추가 스캔 디렉터리 칸은 항상 세미콜론으로 나누고, 두 환경 변수는 플랫폼의 PATH 구분자(Windows는 세미콜론, macOS와 Linux는 콜론)를 씁니다.
 
 환경 변수 \texttt{YEBAN\_VST3\_PATHS}와 \texttt{YEBAN\_CLAP\_PATHS}는 GUI 스캔 루트에 들어가지 않습니다. 로드 경로 게이트의 루트 집합은 VST3 쪽 하나뿐이며(\texttt{YEBAN\_VST3\_PATHS}와 플랫폼 VST3 표준 디렉터리), \texttt{YEBAN\_CLAP\_PATHS}와 CLAP 표준 디렉터리는 스캔/ARA 루트 표에만 들어가고 VST3를 통과시키지 않습니다. VST3를 불러올 때 정규 경로는 플랫폼 기본 루트나 \texttt{YEBAN\_VST3\_PATHS}의 루트 안에 있어야 하며, 표준 위치 밖의 VST3는 그 루트를 여기에 넣어야 받아들여집니다. CLAP 불러오기는 루트를 검사하지 않으므로 CLAP을 위해 \texttt{YEBAN\_CLAP\_PATHS}를 설정할 필요가 없습니다. 구분 방식은 두 곳이 다릅니다. 추가 스캔 디렉터리 칸은 항상 세미콜론으로 나누고, 두 환경 변수는 플랫폼의 PATH 구분자(Windows는 세미콜론, macOS와 Linux는 콜론)를 씁니다.
 
@@ -836,7 +836,7 @@ GUI에는 반전과 클립 센드 조작자가 없고 패너도 인스펙터에 
 \subsection{재생 마커(playback marker)}
 재생 마커는 타임라인 위의 위치 지점입니다. 곡 구조를 나누는 섹션 마커도, 녹음 시작과 종료를 정하는 펀치 지점도 아니며, 이동에만 쓰입니다. 조작은 전송 바 오른쪽의 \texttt{+} / \texttt{<} / \texttt{>} / \texttt{-} / 「이름 바꾸기」 / 「마커 목록」에 있고, 바가 좁으면 \ldots{} 오버플로 메뉴로 들어갑니다. \texttt{+}는 현재 재생 헤드 위치에 마커를 추가하며 기본 레이블은 영어 \texttt{Marker N}(코드에서 현지화되지 않음)입니다. 마커는 프로젝트와 함께 저장됩니다. \texttt{>}는 현재 tick보다 엄격히 뒤의 다음 마커로, \texttt{<}는 엄격히 앞의 이전 마커로 이동하며 어느 쪽도 순환하지 않습니다. 「이름 바꾸기」는 재생 헤드 위치 또는 그 앞 가장 가까운 마커를 대상으로 합니다. 「마커 목록」은 tick 오름차순이며 행을 클릭하면 해당 마커로 이동합니다.
 \section{트랙 고정(동결): 무엇이 잠기고 무엇이 계속 움직이는가}
-트랙의 \texttt{frozen} 필드는 \textbf{이상태}입니다: \texttt{true}는 고정됨, 키 없음과 명시적 \texttt{false}는 모두 고정되지 않음으로 읽힙니다(\texttt{TrackV3::is\_frozen()}가 \texttt{None}과 \texttt{Some(false)}를 같게 취급, \texttt{crates/yeban-model/src/project.rs}). 이 필드는 선택적 불리언이며 고정되지 않은 동안에는 기록되지 않으므로(\texttt{skip\_serializing\_if = "Option::is\_none"}), 프로젝트에는 \texttt{true}가 있거나 키가 없거나 둘 중 하나이고 \texttt{false}는 세 번째 상태가 아닙니다. 이 키가 없는 예전 프로젝트는 \emph{고정되지 않음}으로 읽힙니다.
+트랙의 \texttt{frozen} 필드는 \textbf{선택적 불리언이며 쓰는 방식이 세 가지}입니다: \texttt{true}, \texttt{false}, 키 없음. 읽을 때는 두 상태뿐이며 \texttt{true}는 고정됨, \texttt{false}와 키 없음은 모두 고정되지 않음으로 읽힙니다(\texttt{TrackV3::is\_frozen()}가 \texttt{None}과 \texttt{Some(false)}를 같게 취급, \texttt{crates/yeban-model/src/project.rs}). 고정되지 않은 동안에는 기록되지 않으므로(\texttt{skip\_serializing\_if = "Option::is\_none"}), 프로젝트 파일에는 보통 \texttt{true}가 있거나 키가 없습니다. 이 키가 없는 예전 프로젝트는 \emph{고정되지 않음}으로 읽힙니다.
 
 고정하면 Yeban이 트랙을 오프라인으로 렌더링해 베이크 오디오를 만들고, 재생은 그 베이크를 읽습니다. 트랙은 계속 소리 나지만 내용은 고정된 것으로 취급됩니다.
 
@@ -850,7 +850,7 @@ GUI에는 반전과 클립 센드 조작자가 없고 패너도 인스펙터에 
 
 \textbf{베이크 실패:} 오프라인 베이크를 만들 수 없으면 베이크를 주입하지 않고 트랙은 무음이 아니라 라이브 소스로 되돌아갑니다. 실패 사유는 여덟 가지(\texttt{FreezeBakeError}): \texttt{TrackNotFound}, \texttt{TrackNotFrozen}, \texttt{MasterBus}, \texttt{NoAudibleContent}, \texttt{RenderFailed}(사유를 그대로 첨부), \texttt{UnexpectedChannels}, \texttt{DigestMismatch}, \texttt{BakeWriteFailed}. 가시성은 두 단계입니다: UI나 aether 액션에서 고정하면 건너뛴 베이크에 대해 트랙과 사유를 알리는 알림이 뜹니다. 프로젝트 재개방이나 상태 변화로 인한 재베이크 실패는 내부 보고서와 표준 오류 출력에만 기록되고 UI에는 추가 알림이 없습니다. \textbf{실패 기억은 두 경로입니다:} 비동기 베이크(arm worker)는 실패를 캐시 키별로 실패 표에 기록하고 키가 바뀌지 않으면 재시도하지 않습니다. 기본 동기 베이크 경로는 그 표를 \emph{쓰지 않으므로} 엔진 스냅샷마다 다시 시도하고, 같은 고장 난 트랙이 반복해서 베이크될 수 있습니다. 어느 쪽도 조용하지 않습니다: 실패는 매번 베이크 보고서에 남습니다.
 
-\textbf{베이크 캐시가 무효가 되는 때:} 베이크된 PCM은 메모리에 캐시되고, 베이크할 때마다 임시 WAV도 시스템 임시 디렉터리에 기록됩니다. 해제는 메모리 캐시만 지우고 임시 파일은 지우지 않으며, 프로젝트를 다시 열면 다시 베이크합니다. 고정 트랙별 캐시 키는 트랙 자체(장치 체인, 오토메이션, 클립 배치), 참조하는 클립 풀 항목, 기준 \texttt{bpm}, \texttt{tempo\_map}, 박자, \texttt{audio\_config}의 해시입니다(\texttt{bake\_cache\_key\_for\_track}, \texttt{crates/yeban-app/src/freeze\_bake.rs}). 키가 그대로면 베이크를 재사용하고, 키가 바뀌면 다음 엔진 스냅샷에서 다시 베이크합니다: 이 트랙의 볼륨·팬·이름·색 변경은 고정으로 잠기지 않지만 재베이크를 일으키고, 공유 클립 풀 항목, 템포 맵, 박자, 오디오 설정 변경도 마찬가지이며, 무관한 다른 트랙 변경은 일으키지 않습니다. 예외: 이 트랙에 입력 라우팅 에지가 있으면 키가 프로젝트 전체 해시로 퇴화해 어떤 변경이든 재베이크가 됩니다. 트랙별 키에는 출력 에지의 \texttt{gain\_db}가 포함되지 않아, 일반 소스 트랙의 센드 게인 변경은 재베이크를 일으키지 않습니다.
+\textbf{베이크 캐시가 무효가 되는 때:} 베이크된 PCM은 메모리에 캐시되고, 베이크할 때마다 임시 WAV도 시스템 임시 디렉터리에 기록됩니다. 해제는 메모리 캐시만 지우고 임시 파일은 지우지 않으며, 프로젝트를 다시 열면 다시 베이크합니다. 고정 트랙별 캐시 키는 트랙 자체(장치 체인, 오토메이션, 클립 배치), 참조하는 클립 풀 항목, 기준 \texttt{bpm}, \texttt{tempo\_map}, 박자, \texttt{audio\_config}의 해시입니다(\texttt{bake\_cache\_key\_for\_track}, \texttt{crates/yeban-app/src/freeze\_bake.rs}). 키가 그대로면 베이크를 재사용하고, 키가 바뀌면 다음 엔진 스냅샷에서 다시 베이크합니다: 이 트랙의 볼륨·팬·이름·색 변경은 고정으로 잠기지 않지만 재베이크를 일으키고, 공유 클립 풀 항목, 템포 맵, 박자, 오디오 설정 변경도 마찬가지이며, 무관한 다른 트랙 변경은 일으키지 않습니다. 예외: 이 트랙에 입력 라우팅 에지가 있으면 키가 프로젝트 전체 해시로 퇴화해 어떤 변경이든 재베이크가 됩니다. 트랙별 키에는 출력 에지의 \texttt{gain\_db}가 포함되지 않아, 일반 소스 트랙의 센드 게인 변경은 재베이크를 일으키지 않습니다.음소거·솔로·솔로 세이프(\texttt{mute}, \texttt{solo}, \texttt{solo\_safe})는 고정으로 잠기지 않아 고정된 트랙에서도 전환할 수 있지만, 이 셋은 트랙 구조의 일부로 캐시 키에 들어갑니다. 전환하면 키가 바뀌어 다음 엔진 스냅숏에서 다시 베이크합니다. 베이크는 먼저 셋을 모두 들리도록 되돌리므로 베이크 내용은 그대로이고 베이크만 한 번 헛되이 돕니다.
 
 \textbf{진입점:} UI에는 두 곳이 있습니다 --- 파일 메뉴의 "현재 트랙 고정/해제"와 트랜스포트 바의 FRZ 버튼(\texttt{workspace-freeze-track-button})이며, 둘 다 선택된 트랙을 전환합니다. \texttt{frozen:true}가 있는 프로젝트는 정상적으로 열리고 UI에서 해제할 수 있습니다. MCP 도구 \texttt{yeban\_freeze\_track}과 \texttt{yeban\_unfreeze\_track}은 기본적으로 제안만 만들고 \texttt{autoMerge:true}일 때만 프로젝트에 기록합니다. 선택 파라미터는 \texttt{includeOps}(불리언, 기본 \texttt{false}, 참이면 전체 op 페이로드 반환)와 \texttt{mergeCommitMessage}(문자열, 최대 2000자, \texttt{autoMerge:true}일 때만 유효)입니다. 이미 고정된 트랙의 재고정은 \texttt{alreadyFrozen} 충돌, 고정되지 않은 트랙의 해제는 \texttt{notFrozen} 충돌입니다. Aether 액션 \texttt{track:freeze-bounce}는 고정만 하고 해제하지 않으며, 이름의 bounce는 제자리 바운스를 뜻하지 않습니다. CLI 인자면(\texttt{crates/yeban-app/src/cli.rs})에는 \texttt{--freeze}, \texttt{--unfreeze}, bounce 스위치도, 고정 단축키도 없습니다.
 

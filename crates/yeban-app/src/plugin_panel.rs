@@ -360,6 +360,55 @@ impl ScanReport {
     }
 }
 
+/// 0 个候选时的**响亮提示**（T-FIX-2019264 / 裁决 4779 F2）：面板扫描只读平台
+/// 标准根与「额外扫描目录」，既不读 `YEBAN_VST3_PATHS`，也不接受 MCP 的 `paths`
+/// 实参（`yeban_scan_plugins` 按 `vst3GuiOnly` 硬禁用），所以指引必须落在
+/// 「额外扫描目录」上；整串按 `lang` 本地化，不再硬拼中文。
+#[must_use]
+pub fn zero_result_hint_in(scope: &ScanScope, lang: Language) -> Option<String> {
+    if scope.candidates != 0 {
+        return None;
+    }
+    let roots = if scope.roots.is_empty() {
+        crate::i18n::tr_in(lang, "（调用方未给出扫描根）")
+    } else {
+        scope
+            .roots
+            .iter()
+            .map(|root| root.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut hint = crate::i18n::trf_in(
+        lang,
+        "VST3 扫描 0 个候选：扫描根 {} 个，存在 {} 个，实际遍历 {} 个目录，解析出 {} 个候选。扫描范围: {}。已递归标准根下的厂商子目录（不进入 .vst3 包内部）；若插件不在上述目录，请在「插件与 ARA」面板的「额外扫描目录」里填上其所在目录后重新扫描（扫描只读标准根与「额外扫描目录」）。",
+        &[
+            scope.roots.len().to_string(),
+            scope.existing_roots.len().to_string(),
+            scope.visited_dirs.to_string(),
+            scope.candidates.to_string(),
+            roots,
+        ],
+    );
+    if scope.unresolved_bundles != 0 {
+        hint.push(' ');
+        hint.push_str(&crate::i18n::trf_in(
+            lang,
+            "另有 {} 个 .vst3 包无当前平台/架构库。",
+            &[scope.unresolved_bundles.to_string()],
+        ));
+    }
+    if scope.depth_limited {
+        hint.push(' ');
+        hint.push_str(&crate::i18n::trf_in(
+            lang,
+            "递归已到深度上限 {}，更深目录未扫描。",
+            &[scope.depth_limit.to_string()],
+        ));
+    }
+    Some(hint)
+}
+
 /// T-FIX-2004126：把失败行稳定置顶，保证损坏插件的失败行在扫描结束后第一屏可见。
 pub fn prioritize_failed_rows(rows: &mut [PluginRow]) {
     rows.sort_by_key(|row| row.usable || row.skipped || row.disabled);

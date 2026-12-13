@@ -290,6 +290,8 @@ Hay seis claves de audio disponibles si editas \texttt{settings.json} a mano (un
   \item \texttt{audio\_input\_device}: el nombre visible guardado del dispositivo de entrada, con las mismas reglas que la clave de salida.
 \end{itemize}
 
+Codificación: el archivo de ajustes debe ser UTF-8 sin BOM; un archivo con BOM UTF-8 no se analiza entero y se trata como dañado --- vuelven los valores predeterminados y el archivo original se renombra a \texttt{.corrupt-<milisegundos>} (\texttt{load\_from} en \texttt{settings.rs}). La escritura siempre produce UTF-8 sin BOM con finales de línea LF (\texttt{save\_to}); mantén esa codificación al editar y guardar a mano.
+
 Las claves desconocidas (incluida una \texttt{shortcuts} añadida a mano) se ignoran en silencio al analizar y se descartan la próxima vez que se guarden los ajustes, sin aviso de conflicto; editar \texttt{settings.json} a mano solo puede cambiar claves existentes, no añadir funciones con claves nuevas.
 
 \section{Un proyecto no se abre}

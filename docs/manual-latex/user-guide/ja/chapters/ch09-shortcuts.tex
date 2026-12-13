@@ -33,7 +33,7 @@ Yeban（夜半）には唯一の権威あるショートカット\index{ショ�
 
 ポリシー表ではクロスプラットフォームの正規表記 \texttt{Cmd/Ctrl+} を保持している。macOS では
 \texttt{Cmd+} として、その他のプラットフォームでは \texttt{Ctrl+} として表示される。したがって
-Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バインドである。「（未実装）」と
+Windows の \texttt{Ctrl+S} と macOS の \texttt{Cmd+S} は同一の正規バインドである。Windows では \texttt{Win+X} が上の \texttt{Ctrl+X} と同じ分岐に入ります：\texttt{input.rs} の \texttt{Modifiers::command()} は \texttt{ctrl || meta} で、Windows の meta は Win キーなので、\texttt{Cmd/Ctrl+X} の各行は \texttt{Win+X} でも同じ動作になります（システムが予約した組み合わせを除く）。「（未実装）」と
 記されたキーはバインド済みでアクションにも解決されるが、ホスト側にまだ実装がなく押下が拒否される
 状態を示す——キーの故障ではない。本バージョンには未実装の項目はもうなく、表には現在そのマークの付いた行はありません。
 
@@ -99,14 +99,10 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
   \item[I] 左インスペクターの表示切替。
   \item[Cmd/Ctrl+F] 左インスペクターの検索欄にフォーカスする。
   \item[Cmd/Ctrl+Shift+A] オートメーションレーンを表示。
-  \item[Cmd/Ctrl+Shift+B] 統合ブラウザ（すべて／音色／エフェクト／サンプル）を開く。
   \item[P / E] 下コンソールエディター（トグル）（P と E は同じ動作）。
 
   \item[Cmd/Ctrl+Shift+B] 統合ブラウザ（すべて／音色／エフェクト／サンプル）を開く。（4 つのタブ、2 つの検索口径、空状態は第 1 章「統合ブラウザ」の節にあります）
 
-  \item[Cmd/Ctrl+Shift+B] 統合ブラウザ（分類 chip：すべて／サウンド／エフェクト／サンプル）を開く。
-
-  \item[Cmd/Ctrl+Shift+B] 統合ブラウザ（分類 chip：すべて／サウンド／エフェクト／サンプル）を開く。（分類と空状態は第 1 章「統合ブラウザ」の節にあります）
 \end{description}
 
 左サイドバーの検索欄は表示を絞り込むだけで、プロジェクトには書き込まない。検索文字列・分類・選択はビュー状態にすぎず、Op や \texttt{.yeban} ファイル、取り消しスタックには入らない。
@@ -344,9 +340,9 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 
 実行時のショートカット競合検出・通知は現時点で存在しません。アプリ内パネルと \texttt{--print-shortcuts} のどのバインド行にも競合フィールドはなく、使用済みの組み合わせを押しても通知は出ず、再割り当ても提案されません。上記の Shift+Tab 回避の注記はマニュアル上の静的な説明であり、実行時の通知ではありません。
 
-同一セルの多義と UI 直達キー：別名が 3 件あります——素の \texttt{=}、\texttt{-}、\texttt{Backspace} は統合行でカバーされます（\texttt{= / Cmd/Ctrl+=} 拡大、\texttt{- / Cmd/Ctrl+-} 縮小、\texttt{Delete/Backspace} 削除）。行の欠落ではありません。修飾漏れが 5 件あります——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} も \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} の動作に解決され、余分な Shift で組み合わせは無効になりません。どちらも現在は \texttt{--print-shortcuts} のコメント行でのみ開示されています。UI 直達キーは 6 件（素の \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表は素通しし、UI 層の \texttt{key-pressed} 分岐が実行します。Ctrl/Alt/Cmd 併用では発火しません。\texttt{H} は文脈依存（通常はアーキテクチャ・ホットスポット表示の切替、ピアノロールタブ内では Humanize を開く）、\texttt{Q} はピアノロールタブ内でのみ Quantize を開きます。優先順位：解析表が先で、UI 直達キーは解析表が処理しなかった場合のフォールバックとしてのみ実行されます。
+同一セルの多義と UI 直達キー：別名が 3 件あります——素の \texttt{=}、\texttt{-}、\texttt{Backspace} は統合行でカバーされます（\texttt{= / Cmd/Ctrl+=} 拡大、\texttt{- / Cmd/Ctrl+-} 縮小、\texttt{Delete/Backspace} 削除）。行の欠落ではありません。修飾漏れが 5 件あります——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} も \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} の動作に解決され、余分な Shift で組み合わせは無効になりません。どちらも現在は \texttt{--print-shortcuts} のコメント行でのみ開示されています。UI 直達キーは 6 件（素の \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表は素通しし、UI 層の \texttt{key-pressed} 分岐が実行します。Ctrl/Alt/Cmd 併用では発火しませんが、Shift 併用では発火します（\texttt{app.slint} のしきい値は Ctrl/Meta/Alt のみを除外し、Shift は除外されず、大文字・小文字の両方が並記されています）。\texttt{H} は文脈依存（通常はアーキテクチャ・ホットスポット表示の切替、ピアノロールタブ内では Humanize を開く）、\texttt{Q} はピアノロールタブ内でのみ Quantize を開きます。優先順位：解析表が先で、UI 直達キーは解析表が処理しなかった場合のフォールバックとしてのみ実行されます。
 
-同一セルの多義と UI 直達キー：別名が 5 件あります——素の \texttt{=}、\texttt{-}、\texttt{Backspace} は統合行でカバーされます（\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 拡大、\texttt{- / Cmd/Ctrl+-} 縮小、\texttt{Delete/Backspace} 削除）。行の欠落ではありません。修飾漏れが 5 件あります——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} も \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} の動作に解決され、余分な Shift で組み合わせは無効になりません。どちらも現在は \texttt{--print-shortcuts} のコメント行でのみ開示されています。UI 直達キーは 6 件（素の \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表は素通しし、UI 層の \texttt{key-pressed} 分岐が実行します。Ctrl/Alt/Cmd 併用では発火しません。\texttt{H} は文脈依存（通常はアーキテクチャ・ホットスポット表示の切替、ピアノロールタブ内では Humanize を開く）、\texttt{Q} はピアノロールタブ内でのみ Quantize を開きます。優先順位：解析表が先で、UI 直達キーは解析表が処理しなかった場合のフォールバックとしてのみ実行されます。 パーサの挙動をさらに2件登録する：F5/F6 はあらゆる修飾キーの組み合わせ（Cmd/Alt/Shift の任意の混在）でビューを切り替える（テキストフォーカス時も Cmd/Alt を伴う組み合わせはテキスト門を通過して切り替わり、素の F5/F6 はテキストボックスへ渡る）。素の \texttt{+} と \texttt{Cmd/Ctrl++} も拡大する。UI 直達キーは Shift 同時押しでも発火する（Shift+I/H/Q/T/D および Shift+F4）。最後に、すべての \texttt{Cmd/Ctrl+} バインドはどのプラットフォームでも Ctrl と Cmd/Super の両方を受け付ける——macOS の Ctrl+S も Windows/Linux の Super+S も同じバインドを発火し、プラットフォーム折りたたみは表示形だけを変える。
+同一セルの多義と UI 直達キー：別名が 5 件あります——素の \texttt{=}、\texttt{-}、\texttt{Backspace} は統合行でカバーされます（\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 拡大、\texttt{- / Cmd/Ctrl+-} 縮小、\texttt{Delete/Backspace} 削除）。行の欠落ではありません。修飾漏れが 5 件あります——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} も \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} の動作に解決され、余分な Shift で組み合わせは無効になりません。どちらも現在は \texttt{--print-shortcuts} のコメント行でのみ開示されています。UI 直達キーは 6 件（素の \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表は素通しし、UI 層の \texttt{key-pressed} 分岐が実行します。Ctrl/Alt/Cmd 併用では発火しませんが、Shift 併用では発火します（\texttt{app.slint} のしきい値は Ctrl/Meta/Alt のみを除外し、Shift は除外されず、大文字・小文字の両方が並記されています）。\texttt{H} は文脈依存（通常はアーキテクチャ・ホットスポット表示の切替、ピアノロールタブ内では Humanize を開く）、\texttt{Q} はピアノロールタブ内でのみ Quantize を開きます。優先順位：解析表が先で、UI 直達キーは解析表が処理しなかった場合のフォールバックとしてのみ実行されます。 パーサの挙動をさらに2件登録する：F5/F6 はあらゆる修飾キーの組み合わせ（Cmd/Alt/Shift の任意の混在）でビューを切り替える（テキストフォーカス時も Cmd/Alt を伴う組み合わせはテキスト門を通過して切り替わり、素の F5/F6 はテキストボックスへ渡る）。素の \texttt{+} と \texttt{Cmd/Ctrl++} も拡大する。UI 直達キーは Shift 同時押しでも発火する（Shift+I/H/Q/T/D および Shift+F4）。最後に、すべての \texttt{Cmd/Ctrl+} バインドはどのプラットフォームでも Ctrl と Cmd/Super の両方を受け付ける——macOS の Ctrl+S も Windows/Linux の Super+S も同じバインドを発火し、プラットフォーム折りたたみは表示形だけを変える。
 
 既定への復元：既定に戻す、またはキー割り当てをリセットするオプションはありません。キー割り当ては \texttt{settings.json} に保存も読み込みもされません。設定ファイルを削除してもキーには影響せず、別のセットにリセットされることもありません——常にコンパイル時ポリシー表が使われます。 スキームの面でも入口はありません。キー割り当てスキームのインポートやエクスポートはなく、プリセットスキームの切り替えも、既定スキームへの復元オプションもありません。\texttt{--print-shortcuts} はポリシー表をテキストとして標準出力に印字するだけの一方向出力で、印字結果を読み戻すことはできず、アプリにもそれを読むインポート経路はありません。
 
@@ -396,8 +392,7 @@ learn はキーボードバインディングを一切変更しません。マ�
 保存すると、その場所には一時的に保存結果が表示され、ヒント文字列は隠れます。
 アレンジ表示ではステータスバーに範囲選択ヒント
 （\texttt{status-bar-marquee-hint}）も加わります：Shift で選択に追加、
-Ctrl/Cmd で選択から除外——正規表記とは逆の Ctrl/Cmd 順である点に注意して
-ください。コマンドパレットの各行の右側にはカテゴリチップがあり、ショートカットを
+Cmd/Ctrl で選択から除外します。コマンドパレットの各行の右側にはカテゴリチップがあり、ショートカットを
 持つコマンドにはさらにショートカットチップが付きます。そのキーは
 プラットフォーム折りたたみ済みで（macOS では \texttt{Cmd+}、それ以外では
 \texttt{Ctrl+}）、ショートカットのないコマンドにはこのチップがありません。
@@ -475,8 +470,8 @@ MCP 側にはより広いカウントインのドメインがあります。 こ
 操作 & 作用 \\
 \midrule
 \endhead
-\texttt{Shift+範囲選択 / Ctrl/Cmd+範囲選択} & アレンジのクリップとロールのノートを追加 / 減算（減算が優先） \\
-\texttt{Shift/Ctrl/Cmd+ノートをクリック} & ノート 1 つを選択に追加または外す \\
+\texttt{Shift+範囲選択 / Cmd/Ctrl+範囲選択} & アレンジのクリップとロールのノートを追加 / 減算（減算が優先） \\
+\texttt{Shift+ノートをクリック / Cmd/Ctrl+ノートをクリック} & ノート 1 つを選択に追加または外す \\
 \texttt{Shift+フェーダーをドラッグ} & 微調整 0.1 dB/px（粗いドラッグは 0.75 dB/px） \\
 \texttt{Alt+概要をクリック} & クリック位置の高さで 8 帯域のうち 1 つをソロ（折りたたみ時は無効） \\
 \texttt{Alt+ホイール} & ピアノロールで横ズーム（Shift は冗長）。アレンジでは縦ズーム \\

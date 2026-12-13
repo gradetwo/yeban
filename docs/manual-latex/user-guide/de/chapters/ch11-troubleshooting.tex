@@ -288,6 +288,8 @@ Sechs Audio-Schlüssel stehen zur Verfügung, wenn Sie \texttt{settings.json} vo
   \item \texttt{audio\_input\_device}: der gespeicherte Anzeigename des Eingangsgeräts, mit denselben Regeln wie der Ausgangsschlüssel.
 \end{itemize}
 
+Kodierung: Die Einstellungsdatei muss UTF-8 ohne BOM sein; eine Datei mit UTF-8-BOM lässt sich als Ganzes nicht einlesen und gilt als beschädigt --- es gelten die Standardeinstellungen, und die Originaldatei wird nach \texttt{.corrupt-<Millisekunden>} umbenannt (\texttt{load\_from} in \texttt{settings.rs}). Die Schreibseite schreibt immer UTF-8 ohne BOM mit LF-Zeilenenden (\texttt{save\_to}); behalten Sie diese Kodierung beim manuellen Bearbeiten bei.
+
 Unbekannte Schlüssel (einschließlich eines von Hand hinzugefügten \texttt{shortcuts}) werden beim Einlesen still ignoriert und beim nächsten Speichern der Einstellungen verworfen, ohne Konflikthinweis; durch Bearbeiten von \texttt{settings.json} lassen sich nur vorhandene Schlüssel ändern, keine Funktionen durch neue Schlüssel hinzufügen.
 
 \section{Ein Projekt lässt sich nicht öffnen}

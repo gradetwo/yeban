@@ -52,52 +52,6 @@ pub struct ScanScope {
     pub depth_limited: bool,
 }
 
-impl ScanScope {
-    /// 0 候选时给用户的**响亮提示**：列出扫描根、实际遍历目录数、递归口径
-    #[must_use]
-    pub fn zero_result_hint(&self) -> Option<String> {
-        if self.candidates != 0 {
-            return None;
-        }
-        let roots = if self.roots.is_empty() {
-            "（调用方未给出扫描根）".to_owned()
-        } else {
-            self.roots
-                .iter()
-                .map(|root| root.display().to_string())
-                .collect::<Vec<_>>()
-                .join("、")
-        };
-        let mut facts = vec![
-            format!(
-                "扫描根 {} 个，存在 {} 个",
-                self.roots.len(),
-                self.existing_roots.len()
-            ),
-            format!("实际遍历 {} 个目录", self.visited_dirs),
-            format!("解析出 {} 个候选", self.candidates),
-        ];
-        if self.unresolved_bundles != 0 {
-            facts.push(format!(
-                "另有 {} 个 .vst3 包无当前平台/架构库",
-                self.unresolved_bundles
-            ));
-        }
-        if self.depth_limited {
-            facts.push(format!(
-                "递归已到深度上限 {}，更深目录未扫描",
-                self.depth_limit
-            ));
-        }
-        Some(format!(
-            "VST3 扫描 0 个候选：{}。扫描范围: {roots}。\
-             已递归标准根下的厂商子目录（不进入 .vst3 包内部）；\
-             若插件在未覆盖的目录，请把该目录加入 YEBAN_VST3_PATHS 或用 paths 实参。",
-            facts.join("，")
-        ))
-    }
-}
-
 /// 把一次 `Vst3Instance::open` 失败折成结构化记录。
 fn instantiation_failure(
     cid: &crate::types::Tuid,

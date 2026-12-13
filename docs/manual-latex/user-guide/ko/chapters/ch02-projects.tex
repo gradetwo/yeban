@@ -93,6 +93,8 @@
 
 저장 진입점은 세 가지이며 옵션이 다릅니다. MCP \texttt{yeban\_save\_project}에는 \texttt{force}(변경 없음 단축을 무시하고 강제로 쓰기), \texttt{path} 다른 이름으로 저장(기존 대상은 \texttt{CONFLICT}이며 절대 덮어쓰지 않음), \texttt{includeUserPresets}(기본값 true, 사용자 프리셋 내장)가 있습니다. CLI는 \texttt{--save-as}만 있고 force도 프리셋 스위치도 없습니다. GUI는 항상 사용자 프리셋을 내장하고, 다른 이름으로 저장은 파일 대화상자에서 덮어쓰기 확인을 거칩니다. 저장할 때는 프로젝트 파일의 배타 쓰기 권고 잠금(\texttt{.yeban.lock})도 획득합니다. 다른 세션이 같은 프로젝트를 열고 있으면 잠금 파일, 보유자, 모드를 명시하며 \texttt{SaveError::Locked}로 쓰기를 거부합니다. 이는 올바른 동작입니다. 잠금 파일을 삭제해 우회하지 말고 상대가 종료하기를 기다리세요.
 
+검증 기준: 화면에서 저장하면 \texttt{parse\_save\_path}의 전체 해석(따옴표 제거, 구분자 통합, 예약 이름·길이·금지 문자 검사)을 거칩니다. CLI의 \texttt{--save-as}는 받은 인자를 그대로 아카이브 쓰기에 넘기며 이 해석을 거치지 않습니다——시스템이 그 이름을 받아들이는지는 쓰기 결과로 결정되고, 실패하면 경로와 근본 오류를 보고하며 다른 이름으로 바꾸지 않습니다.
+
 녹음 중에는 저장과 다른 이름으로 저장이 그 자리에서 거부됩니다(\texttt{refuse\_save\_while\_recording}). 녹음이 끝날 때까지 대기열에 들어가지 않으므로 먼저 녹음을 멈춘 뒤 저장하세요. 다른 이름으로 저장 대화상자에는 현재 대상 파일명이, 대상이 없으면 프로젝트 제목(제목 없는 프로젝트는 현지화된 기본 이름)이 미리 채워집니다. 확장자 없는 이름을 고르면 \texttt{.yeban}이 자동으로 붙습니다. 덮어쓰기 확인은 플랫폼과 진입점에 따라 층이 나뉩니다. Windows 네이티브 다른 이름으로 저장 대화상자는 \texttt{OFN\_OVERWRITEPROMPT}를 가지므로 기존 파일을 고르는 순간 Windows가 한 번 묻습니다. 대화상자가 돌아온 뒤 앱이 ``이미 존재합니다. 덮어쓸까요?''라고 다시 묻고, 호스트 층 확인 문구는 대상이 기존 프로젝트여도 항상 ``새 빈 프로젝트로 덮어쓸까요?''입니다. 그래서 Windows에서는 두 번 물을 수 있고 현재 대상을 다시 골라도 확인이 생략되지 않습니다. 문구와 실제 대상이 어긋날 수 있으니 ``덮어쓰기''로 읽으십시오. 대화상자를 취소하거나 이 환경에서 쓸 수 있는 대화상자가 없어도 모두 눈에 보이는 피드백이 나옵니다(``다른 이름으로 저장 취소됨'' 또는 ``다른 이름으로 저장 실패: 쓸 수 있는 파일 대화상자가 없음''). 프로젝트는 디스크에 저장되지 않은 상태로 남고, 조용히 실패하는 일은 없습니다. 로컬 설정 본체는 설정 디렉터리 안의 \texttt{settings.json}입니다. macOS에서는 \texttt{\textasciitilde/Library/Application Support/yeban/}, Windows에서는 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}, Linux에서는 \texttt{\$XDG\_CONFIG\_HOME}(없으면 \texttt{\textasciitilde/.config}) 아래 \texttt{yeban/}에 있으며 \texttt{YEBAN\_SETTINGS\_PATH}로 바꿀 수 있습니다. 쓰기는 같은 디렉터리의 프로세스 간 잠금 \texttt{settings.json.lock}으로 직렬화되고, 고유한 임시 이름 \texttt{settings.json.tmp.<pid>.<밀리초>.<번호>}에 쓴 뒤 원자적으로 이름을 바꿉니다. 남은 \texttt{.tmp} 파일은 설정 본체가 아닙니다. MIDI learn 바인딩 등 머신 로컬 설정을 다른 머신으로 옮기는 유일한 통로는 이 \texttt{settings.json} 본체를 복사하는 것입니다. 진단 번들 안의 \texttt{config.json}은 쓰기 전에 비식별화된 사본이라 설정으로 다시 가져올 수 없고, 키 바인딩도 그 파일에 들어 있지 않습니다.
 
 \subsection{저장에 실패할 때: 오류 종류}
@@ -150,6 +152,9 @@ Yeban은 잠금을 우회해 남의 프로젝트를 덮어쓰지 않습니다. �
 \item \textbf{TooLong}: 파일 이름이 255 UTF-16 단위를 초과. 이름을 줄입니다.
 \item \textbf{PathTooLong}: 전체 저장 경로가 260 UTF-16 단위에 도달. 폴더나 파일 이름을 줄입니다. \texttt{\textbackslash\textbackslash?\textbackslash} 접두사의 확장 길이 경로는 예외입니다.
 \end{itemize}
+
+허용 규칙이 두 가지 더 있습니다. 전체를 감싼 따옴표는 한 겹만 먼저 벗겨지므로 탐색기의 '경로 복사'로 붙여넣은 경로를 그대로 쓸 수 있습니다(한 겹만 벗겨지고, 남은 따옴표는 검증에 그대로 참여합니다). 드라이브 문자는 대소문자 모두 허용하며 입력한 그대로 보존합니다(\texttt{\detokenize{c:\...}}가 \texttt{\detokenize{C:\...}}로 바뀌지 않습니다). \texttt{\detokenize{C:foo}} 같은 드라이브 상대 경로와 \texttt{\detokenize{\foo}} 같은 드라이브 없는 루트는 거부됩니다——위의 DriveRelative와 RootedWithoutDrive를 보십시오.
+
 구문 분석은 \texttt{/}와 \texttt{\textbackslash} 혼용을 허용하고 연속 구분자를 하나로 합칩니다(UNC 앞의 백슬래시 두 개는 유지). UNC는 최소 \texttt{server/share/file} 세 단계가 필요합니다. 길이는 문자 수가 아니라 UTF-16 단위로 세며, 비 BMP 문자는 2단위입니다. 아카이브 항목은 \texttt{/}를 쓰는 ASCII 상대 경로만 허용하고 백슬래시, 콜론, 절대 경로, \texttt{..}를 거부합니다.
 
 
@@ -296,7 +301,7 @@ Content & Location in the project \\
 \begin{itemize}
   \item\textbf{템플릿 루트}: 팩토리 템플릿은 설치된 리소스 루트 아래 \texttt{assets/templates}에 있습니다(읽기 전용, 절대 쓰지 않음). 사용자 템플릿은 macOS에서 \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates}, Linux에서 \texttt{\$XDG\_DATA\_HOME/yeban/templates}(기본값 \texttt{\textasciitilde{}/.local/share/yeban/templates}), Windows에서 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates}입니다. 사용자 루트는 홈 디렉터리 아래의 절대 경로여야 하며, 그렇지 않으면 거부됩니다.
   \item \textbf{스캔 단계}: 정확히 3단계인 \texttt{<스타일>/<하위 스타일>/<이름>.yeban} 파일만 목록에 들어갑니다. 디렉터리가 아닌 것, \texttt{.yeban}이 아닌 파일, 더 얕거나 깊은 단계의 파일은 조용히 건너뜁니다 — 잘못 둔 파일은 그냥 나타나지 않습니다. 루트 없음, 읽기 실패, UTF-8이 아닌 이름은 선택기에 표시되는 스캔 진단에 들어갑니다. 컨테이너 사전 검사에 실패한 항목은 목록에 남지만 클릭할 수 없고 이유가 붙습니다.
-  \item\textbf{최근 항목 목록}: 최대 10개입니다. 같은 경로는 중복 제거되어 맨 앞으로 이동하고, 가득 차면 가장 오래된 항목이 밀려납니다. 만료된 경로는 백그라운드에서 제거되며, 더 이상 존재하지 않는 항목을 클릭하면 제거되고 오류가 보고됩니다. 항목별 제거 수단은 없으며, 목록 비우기는 aether 동작 \texttt{recent-clear}뿐이고 GUI 진입점은 없습니다.
+  \item\textbf{최근 항목 목록}: 최대 10개입니다. 같은 경로는 중복 제거되어 맨 앞으로 이동하고, 가득 차면 가장 오래된 항목이 밀려납니다. 만료된 경로는 백그라운드에서 제거되며, 더 이상 존재하지 않는 항목을 클릭하면 제거되고 오류가 보고됩니다. 항목별 제거 수단은 없으며, 목록 비우기는 aether 동작 \texttt{recent-clear}뿐이고 GUI 진입점은 없습니다. 경계: 이 목록은 앱 안(시작 선택기)에만 있습니다. Windows 작업 표시줄의 점프 목록과 탐색기의 '최근 사용한 파일'에는 프로젝트가 나타나지 않습니다——설치 패키지 \texttt{resources/windows/yeban.wxs}는 시작 메뉴 바로 가기만 만들고, 코드에는 JumpList·\texttt{ICustomDestinationList}·AppUserModelID 호출이 없습니다.
   \item \textbf{3구간 이름 검증}: 스타일, 하위 스타일, 템플릿 이름은 다듬어지며 비어 있을 수 없고, \texttt{/}나 \texttt{\textbackslash}, 점 구간이나 맨 앞의 \texttt{.}, 제어 문자를 포함할 수 없습니다. 이름 끝의 \texttt{.yeban} 하나는 제거됩니다. 기존 이름은 먼저 존재한다고 보고하고 쓰지 않으며, 확인해야만 덮어씁니다. 이름 변경은 같은 폴더 안에서 이뤄지며 기존 템플릿을 덮어쓰지 않습니다.
   \item\textbf{내장 프리셋 거부}: 템플릿 스냅샷은 참조된 에셋만 유지하고, 실행 취소 기록을 지우고, 병합되지 않은 제안을 제거합니다. 참조된 \texttt{user:} 프리셋은 자체 완결 사본을 내장해야 하며, 없거나 손상됐거나 한도를 넘으면(읽기 한도 16 MiB, 내장 한도 64 KiB) 저장이 거부되어 매달린 참조가 쓰이지 않습니다.아카이브 범위를 분명히 하면, 템플릿은 오디오 클립이 참조하는 에셋 바이트와 \texttt{embedded\_samples} 내장 샘플만 가져갑니다. 참조되지 않은 에셋 풀 바이트는 잘라내고, SFZ 샘플은 템플릿에 내장되지 않습니다. 프로젝트에는 SFZ 경로만 저장되므로 다른 컴퓨터에서 열려면 자신의 샘플 라이브러리가 필요합니다.
   \item\textbf{시작 선택기는 끌 수 없습니다}: 「선택기 건너뛰기」나 「마지막 프로젝트 다시 열기」 설정은 없습니다. \texttt{--open} 없이 창을 열면 항상 시작 선택기가 표시되고(새로 만들기, 최근, 데모, 프로젝트 템플릿, 내 템플릿의 다섯 분류), \texttt{--open}을 주면 프로젝트로 바로 들어갑니다. 선택기를 닫으면 자리표시자 빈 프로젝트만 남습니다.이름에 대해: 시작 선택기의 분류 이름 '프로젝트 템플릿'과 템플릿 선택기의 그룹 이름 '팩토리 템플릿'은 같은 번들 템플릿을 가리키는 두 화면의 이름입니다. '내 템플릿'은 두 곳에서 같은 이름입니다.

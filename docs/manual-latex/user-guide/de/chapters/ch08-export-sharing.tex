@@ -31,6 +31,7 @@ Der Dialog bietet:
   \item \textbf{Master-Limiter}: standardmäßig aus; wenn aktiviert, wendet das Rendern eine Spitzenbegrenzung auf dem Bus an, um Clipping zu verhindern. Wenn aber nicht explizit ausgeschaltet und der True Peak der Vorprüfung über $-0{,}1$ dBFS liegt, wird der Limiter automatisch aktiviert und neu gerendert (Berichtsfeld \texttt{auto\_limiter\_on}); nur explicit-off deaktiviert ihn wirklich.
   \item \textbf{Exportdauer}: in Sekunden. Standardmäßig folgt die Dauer dem hörbaren Projektende; liegt dieses Ende jenseits von 1 Stunde (3600 Sekunden), wird sie still auf 60:00 gekürzt, ohne Fehler und ohne Hinweis --- Werke über einer Stunde brauchen eine ausdrückliche Dauer oder segmentierte Exporte.
   \item \textbf{Exportlänge in Frames}: in der Befehlszeile legt \texttt{--wav-frames <n>} die Renderlänge in exakten Frames fest (wird unverändert übernommen, keine Umrechnung Sekunden $\times$ Abtastrate); schließt sich mit \texttt{--wav-seconds} gegenseitig aus (nur eines von beiden angeben).
+  \item \textbf{Rückfalllänge und Längenquelle}: Hat das Projekt kein hörbares Ende (leeres Projekt oder völlig still), fällt die Befehlszeile auf 8 Sekunden zurück; die Quittung druckt \texttt{secondsSource=} (\texttt{projectEnd} / \texttt{explicit} / \texttt{fallback}) und \texttt{projectEndSeconds=}, die GUI-Quittung nutzt dieselben Felder.
   \item \textbf{Kanäle}: \texttt{1} (Mono) / \texttt{2} (Stereo), standardmäßig Stereo.
   \item \textbf{Exportbereich}: Gesamtmix, Cycle-Bereich oder Auswahl, standardmäßig Gesamtmix (Cycle und Auswahl nur verfügbar, wenn ein Cycle bzw. eine Auswahl existiert).
   \item \textbf{ADM-Datenverzeichnis}: Bei BW64 ein Verzeichnis angeben, das mindestens eine der ADM-Dateien \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} enthält (Dateinamen sind Blocknamen; fehlende Blöcke werden nicht geschrieben, keine davon oder ein fehlendes Verzeichnis wird laut abgelehnt); bei WAV leer lassen. Die fünf expliziten Formatknöpfe sind WAV / BW64 / FLAC / MP3 / OGG; das Format wird nicht danach bestimmt, ob dieses Verzeichnis leer ist.
@@ -97,8 +98,6 @@ ADM-Semantik; die Bittiefe im Receipt ist nur die Eingangspräzision des
 Encoders, kein Master.
 
 TPDF-Dither gilt nur für WAV/BW64; FLAC quantisiert deterministisch gerundet ohne Dither, und \texttt{32f} wird in WAV/BW64 unverändert durchgereicht.
-
-Die Bittiefe wird zeichengenau verglichen, deshalb werden auch \texttt{32F} oder \texttt{f32} abgelehnt; derselbe Tippfehler scheitert in der Kommandozeile genauso. Eine unbrauchbare Samplerate, Bittiefe oder Dauer lässt den Export mit einer Meldung scheitern, und es wird \textbf{keine Datei geschrieben} --- weder eine abgeschnittene noch stillschweigend eine andere Tiefe.
 
 88.2/96/192 kHz gelten für WAV, FLAC und OGG, 44.1/48 kHz für alle Formate. \texttt{.mp3} / \texttt{.ogg} sind verlustbehaftet: MP3 akzeptiert nur die neun MPEG-Raten (8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz), ein MP3-Export mit 88.2 / 96 / 192 kHz scheitert ohne stilles Resampling; OGG akzeptiert Raten bis 192 kHz. Verlustbehaftete Ausgabe hat keine Bittiefen-, Dither-, BWF- oder ADM-Semantik; die Bittiefe im Receipt ist nur die Eingangspräzision des Encoders, kein Master.
 

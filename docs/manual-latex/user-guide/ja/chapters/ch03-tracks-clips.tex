@@ -406,9 +406,12 @@ MCP ツール \texttt{yeban\_launch\_scene} は必須の \texttt{sceneId}（現�
         パネルに残ります。
 \end{enumerate}
 
-この版では VST3 のスキャンと読み込み入口は GUI の「プラグインと ARA」パネル
-だけにあり、CLI に対応するスイッチはありません。ARA セッションは同時に最大
-64 件です。増やす前に 1 件を解除してください。
+この版では VST3 のスキャンと読み込み入口は GUI の「プラグインと ARA」パネルだけにあり、
+CLI にはスキャン／読み込みのスイッチがありません。プラグインエディタの入口は逆に
+コマンドライン \texttt{--open-plugin-editor <プラグインのパス>} です（VST3 プラグインの
+ネイティブエディタウィンドウを開きます。macOS 第 1 期、それ以外のプラットフォームでは
+明示的に失敗します）。ARA セッションは同時に最大 64 件です。増やす前に 1 件を解除して
+ください。
 \begin{table}[htbp]
 \centering
 \small
@@ -421,11 +424,9 @@ macOS & {\ttfamily\footnotesize \textasciitilde/Library/Audio/Plug-Ins/VST3\newl
 Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {\ttfamily\footnotesize \textasciitilde/.clap\newline /usr/lib/clap} \\
 \hline
 \end{tabular}
-\caption{プラグインの検索パス：標準ディレクトリと環境変数}
+\caption{プラグインの検索パス：標準ディレクトリ}
 \label{tab:ch03-plugin-paths}
 \end{table}
-
-2 つの環境変数 \texttt{YEBAN\_VST3\_PATHS} と \texttt{YEBAN\_CLAP\_PATHS} は GUI スキャンルートには入らず、ロードのパスゲートのルート集合にだけ入ります。VST3 の読み込みでは正規パスがプラットフォーム既定ルートか \texttt{YEBAN\_VST3\_PATHS} のルート内に無ければならず、標準の場所の外にある VST3 はそのルートをここに足して初めて受け付けられます。CLAP の読み込みはルートを検査しないため、CLAP のために \texttt{YEBAN\_CLAP\_PATHS} を設定する必要はありません。この変数は共有ルート表に併合されるだけで、CLAP の読み込み許可も GUI パネルのスキャン結果も変えません。区切り方は 2 か所で異なります。「追加スキャンディレクトリ」は常にセミコロン区切り、2 つの環境変数はプラットフォームの PATH 区切り（Windows はセミコロン、macOS と Linux はコロン）です。
 
 2 つの環境変数 \texttt{YEBAN\_VST3\_PATHS} と \texttt{YEBAN\_CLAP\_PATHS} は GUI スキャンルートには入りません。ロードのパスゲートのルート集合は VST3 側だけ（\texttt{YEBAN\_VST3\_PATHS} とプラットフォームの VST3 標準ディレクトリ）で、\texttt{YEBAN\_CLAP\_PATHS} と CLAP 標準ディレクトリはスキャン／ARA のルート表にだけ入り、VST3 を一切通しません。VST3 の読み込みでは正規パスがプラットフォーム既定ルートか \texttt{YEBAN\_VST3\_PATHS} のルート内に無ければならず、標準の場所の外にある VST3 はそのルートをここに足して初めて受け付けられます。CLAP の読み込みはルートを検査しないため、CLAP のために \texttt{YEBAN\_CLAP\_PATHS} を設定する必要はありません。区切り方は 2 か所で異なります。「追加スキャンディレクトリ」は常にセミコロン区切り、2 つの環境変数はプラットフォームの PATH 区切り（Windows はセミコロン、macOS と Linux はコロン）です。
 
@@ -827,7 +828,7 @@ GUI には反転とクリップセンドの操作子がなく、パンもイン�
 \subsection{再生マーカー（playback marker）}
 再生マーカーはタイムライン上の位置ポイントです。 曲の構成を分けるセクションマーカーとも、録音の開始／終了を区切るパンチポイントとも別物で、移動のためだけに使います。 操作はトランスポートバー右側の \texttt{+} / \texttt{<} / \texttt{>} / \texttt{-} /「名前変更」/「マーカー一覧」にあり、バーが狭いときは \ldots{} オーバーフローメニューに収まります。 \texttt{+} は現在の再生ヘッド位置にマーカーを追加し、既定ラベルは英語の \texttt{Marker N}（コード未ローカライズ）です。 \texttt{>} は現在の tick より厳密に後ろの次のマーカーへ、\texttt{<} は厳密に前のマーカーへ移動し、どちらも循環しません。 \texttt{-} は再生ヘッドと正確に一致するマーカーだけを削除します。
 \section{トラックの凍結：何がロックされ、何が動き続けるか}
-トラックの \texttt{frozen} フィールドは\textbf{二状態}です：\texttt{true} が凍結、キーの欠落と明示的な \texttt{false} はいずれも未凍結として読まれます（\texttt{TrackV3::is\_frozen()} は \texttt{None} と \texttt{Some(false)} を同じに扱う、\texttt{crates/yeban-model/src/project.rs}）。このフィールドは省略可能なブール値で、未凍結のあいだは書き出されません（\texttt{skip\_serializing\_if = "Option::is\_none"}）。したがってプロジェクトには \texttt{true} があるかキーが無いかのどちらかで、\texttt{false} は第三の状態ではありません。このキーを持たない古いプロジェクトは\emph{未凍結}として読み込まれます。
+トラックの \texttt{frozen} フィールドは\textbf{省略可能なブール値で、書き方は三通り}：\texttt{true}、\texttt{false}、キーの欠落。読み取りの結果は二通りだけで、\texttt{true} が凍結、\texttt{false} とキーの欠落はいずれも未凍結として読まれます（\texttt{TrackV3::is\_frozen()} は \texttt{None} と \texttt{Some(false)} を同じに扱う、\texttt{crates/yeban-model/src/project.rs}）。未凍結のあいだは書き出されないため（\texttt{skip\_serializing\_if = "Option::is\_none"}）、プロジェクトファイルには通常 \texttt{true} があるかキーが無いかのどちらかです。このキーを持たない古いプロジェクトは\emph{未凍結}として読み込まれます。
 
 凍結すると Yeban はトラックをオフラインでレンダリングしてベイク音声を作り、再生はそのベイクを読みます。トラックは鳴り続けますが、内容は凍結済みとして扱われます。
 
@@ -841,7 +842,7 @@ GUI には反転とクリップセンドの操作子がなく、パンもイン�
 
 \textbf{ベイクの失敗：}オフラインのベイクが作れないときはベイクを注入せず、トラックは無音になるのではなくライブ音源に戻ります。失敗理由は八種類（\texttt{FreezeBakeError}）：\texttt{TrackNotFound}、\texttt{TrackNotFrozen}、\texttt{MasterBus}、\texttt{NoAudibleContent}、\texttt{RenderFailed}（理由を逐語で添付）、\texttt{UnexpectedChannels}、\texttt{DigestMismatch}、\texttt{BakeWriteFailed}。可視性は二段階です：UI や aether アクションから凍結した場合、スキップされたベイクはトラック名と理由を示す通知を出します。プロジェクト再オープンや状態変化による再ベイクの失敗は内部レポートと標準エラー出力にだけ記録され、UI には追加通知が出ません。\textbf{失敗の記憶は二経路：}非同期ベイク（arm worker）は失敗をキャッシュキーごとに失敗表へ記録し、キーが変わらなければ再試行しません。既定の同期ベイク経路はその表を\emph{書かない}ため、エンジンスナップショットのたびに再試行し、同じ壊れたトラックが繰り返しベイクされ得ます。どちらも無言ではありません：失敗は毎回ベイクレポートに入ります。
 
-\textbf{ベイクキャッシュが無効になる条件：}ベイク済み PCM はメモリにキャッシュされ、ベイクのたびに一時 WAV もシステムの一時ディレクトリへ書かれます。解除はメモリ上のキャッシュだけを消し、一時ファイルは削除しません。プロジェクトを開き直すと再ベイクになります。凍結トラックごとのキャッシュキーは、そのトラック自身（デバイスチェーン、オートメーション、クリップ配置）、参照するクリッププール項目、基準 \texttt{bpm}、\texttt{tempo\_map}、拍子、\texttt{audio\_config} のハッシュです（\texttt{bake\_cache\_key\_for\_track}、\texttt{crates/yeban-app/src/freeze\_bake.rs}）。キーが変わらなければベイクを再利用し、変われば次のエンジンスナップショットで再ベイクします：このトラックの音量・パン・名前・色の変更は凍結でロックされませんが再ベイクを引き起こし、共有クリッププール項目、テンポマップ、拍子、オーディオ設定の変更も同様です。無関係な別トラックの変更では起きません。例外：このトラックに入力ルーティングエッジがあると、キーはプロジェクト全体のハッシュに退化し、どの変更でも再ベイクになります。トラック単位のキーには出力エッジの \texttt{gain\_db} は含まれず、通常のソーストラックのセンドゲイン変更では再ベイクになりません。
+\textbf{ベイクキャッシュが無効になる条件：}ベイク済み PCM はメモリにキャッシュされ、ベイクのたびに一時 WAV もシステムの一時ディレクトリへ書かれます。解除はメモリ上のキャッシュだけを消し、一時ファイルは削除しません。プロジェクトを開き直すと再ベイクになります。凍結トラックごとのキャッシュキーは、そのトラック自身（デバイスチェーン、オートメーション、クリップ配置）、参照するクリッププール項目、基準 \texttt{bpm}、\texttt{tempo\_map}、拍子、\texttt{audio\_config} のハッシュです（\texttt{bake\_cache\_key\_for\_track}、\texttt{crates/yeban-app/src/freeze\_bake.rs}）。キーが変わらなければベイクを再利用し、変われば次のエンジンスナップショットで再ベイクします：このトラックの音量・パン・名前・色の変更は凍結でロックされませんが再ベイクを引き起こし、共有クリッププール項目、テンポマップ、拍子、オーディオ設定の変更も同様です。無関係な別トラックの変更では起きません。例外：このトラックに入力ルーティングエッジがあると、キーはプロジェクト全体のハッシュに退化し、どの変更でも再ベイクになります。トラック単位のキーには出力エッジの \texttt{gain\_db} は含まれず、通常のソーストラックのセンドゲイン変更では再ベイクになりません。ミュート・ソロ・ソロセーフ（\texttt{mute}、\texttt{solo}、\texttt{solo\_safe}）は凍結でロックされず、凍結トラック上でも切り替えられますが、この三つはトラック構造の一部としてキャッシュキーに含まれます。切り替えるとキーが変わり、次のエンジンスナップショットで再ベイクします。ベイクは事前に三つとも可聴へ戻すため、ベイク内容は変わらず、ベイクが無駄に一度走るだけです。
 
 \textbf{入口：}UI には二つあります——「ファイル」メニューの「現在のトラックを凍結/解除」とトランスポートバーの FRZ ボタン（\texttt{workspace-freeze-track-button}）で、どちらも選択中のトラックを切り替えます。\texttt{frozen:true} を含むプロジェクトは普通に開け、UI から解除もできます。MCP ツール \texttt{yeban\_freeze\_track} と \texttt{yeban\_unfreeze\_track} は既定では提案を作るだけで、\texttt{autoMerge:true} のときだけプロジェクトに書き込みます。任意パラメータは \texttt{includeOps}（ブール、既定 \texttt{false}、真なら op の全ペイロードを返す）と \texttt{mergeCommitMessage}（文字列、最大 2000 文字、\texttt{autoMerge:true} のときだけ有効）です。凍結済みトラックの再凍結は \texttt{alreadyFrozen} の衝突、未凍結トラックの解除は \texttt{notFrozen} の衝突になります。Aether アクション \texttt{track:freeze-bounce} は凍結だけで解除はせず、名前の bounce はその場でのバウンスを意味しません。CLI 引数面（\texttt{crates/yeban-app/src/cli.rs}）には \texttt{--freeze}、\texttt{--unfreeze}、bounce スイッチも凍結のショートカットもありません。
 

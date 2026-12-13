@@ -6626,8 +6626,9 @@ pub(super) fn plugin_set_rows(
     state: &mut PluginPanelState,
     report: crate::plugin_panel::ScanReport,
 ) {
-    let status = report.status_text();
-    let zero_hint = report.scope.zero_result_hint();
+    let lang = current_language();
+    let status = report.status_text_in(lang);
+    let zero_hint = crate::plugin_panel::zero_result_hint_in(&report.scope, lang);
     // T-FIX-2016392：存最近一次扫描汇总，供切语言时重算状态行。
     state.last_scan = Some(report.clone());
     let mut rows = report.rows;
@@ -6642,7 +6643,7 @@ pub(super) fn plugin_set_rows(
     ))));
     ui.set_plugin_selected_row(first_usable.map_or(-1, |index| index as i32));
     let status = match zero_hint {
-        Some(hint) if row_count == 0 => format!("{status}。{hint}"),
+        Some(hint) if row_count == 0 => format!("{status} {hint}"),
         _ => status,
     };
     ui.set_plugin_scan_status(status.into());
@@ -6675,9 +6676,9 @@ pub(super) fn refresh_plugin_panel_language(ui: &MainWindow) {
     } else if let Some(report) = state.borrow().last_scan.clone() {
         let mut status = report.status_text_in(lang);
         if rows.is_empty()
-            && let Some(hint) = report.scope.zero_result_hint()
+            && let Some(hint) = crate::plugin_panel::zero_result_hint_in(&report.scope, lang)
         {
-            status = format!("{status}。{hint}");
+            status = format!("{status} {hint}");
         }
         ui.set_plugin_scan_status(status.into());
     }

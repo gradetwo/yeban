@@ -263,6 +263,8 @@ DAC/ADC のアナログ段は\textbf{含まない}）。仮想ループバック
   \item \texttt{audio\_input\_device}: 保存済み入力デバイスの表示名。規則は出力キーと同じです。
 \end{itemize}
 
+エンコーディングの口径：設定ファイルは BOM なしの UTF-8 である必要があります。UTF-8 BOM が付いたファイルは丸ごと解析に失敗し「破損」として扱われ——既定設定に戻り、元のファイルは \texttt{.corrupt-<ミリ秒>} に改名されます（\texttt{settings.rs} の \texttt{load\_from}）。書き込み側は常に BOM なし UTF-8・LF 改行です（\texttt{save\_to}）。手で編集して保存するときもこのエンコーディングを保ってください。
+
 未知のキー（手で追加した \texttt{shortcuts} を含む）は解析時に静かに無視され、次回設定保存時に破棄されます。競合の警告も出ません。\texttt{settings.json} の手編集で変えられるのは既存キーだけで、キーを足して機能を追加することはできません。
 
 \section{プロジェクトが開けない}

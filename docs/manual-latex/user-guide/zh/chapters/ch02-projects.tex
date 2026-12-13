@@ -91,6 +91,8 @@
 
 保存选项三入口口径不同：MCP \texttt{yeban\_save\_project} 有 \texttt{force}（忽略无改动短路、强制写盘）、\texttt{path} 另存为（目标已存在报 \texttt{CONFLICT}、绝不覆盖）与 \texttt{includeUserPresets}（缺省 true，内嵌用户预制）；CLI 只有 \texttt{--save-as}，无 force、无预制开关；GUI 恒内嵌用户预制，另存为走文件对话框、覆盖须经确认。保存时还会取工程文件的排他写建议锁（\texttt{.yeban.lock}）：另一会话正开着同一工程时拒写并报 \texttt{SaveError::Locked}，点名锁文件、持有者与模式——这是正确行为，正解是等对方退出，不要删锁文件绕过。
 
+校验口径：界面保存走 \texttt{parse\_save\_path} 的全套解析（剥引号、归一分隔符、保留名/长度/非法字符校验）；CLI 的 \texttt{--save-as} 收参后直接交给归档写盘，不过这套解析——命令行给的名字能否被系统接受由写盘结果决定，失败时报路径与底层错误，不做别名改写。
+
 录音进行中，保存与另存为会被直接拒绝（\texttt{refuse\_save\_while\_recording}），不会排队等录音结束；先停录再保存。另存为的对话框默认文件名取当前落点文件名，没有落点时取工程标题（未命名工程预填本地化名）；所选名字缺扩展名时自动补 \texttt{.yeban}。覆盖确认按平台与入口分层：Windows 原生另存为对话框带 \texttt{OFN\_OVERWRITEPROMPT}，选到已存在的文件时系统先问一次；对话框返回后应用还会再弹一次「已存在。要覆盖它吗？」，宿主层确认文案统一写成「要用一份新的空白工程覆盖它吗？」——即便覆盖的是已有工程也这么写。因此 Windows 上可能连问两次，选回当前落点也不会跳过；文案与实际对象可能不一致，按「覆盖」理解即可。取消对话框或当前环境没有可用对话框时，界面都会给出可见反馈（「另存为已取消」或「另存为失败：没有可用的文件对话框」），工程仍未保存到磁盘，不会静默无事。本机设置本体是配置目录下的 \texttt{settings.json}：macOS 在 \texttt{\textasciitilde/Library/Application Support/yeban/}，Windows 在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}，Linux 在 \texttt{\$XDG\_CONFIG\_HOME}（未设时 \texttt{\textasciitilde/.config}）下的 \texttt{yeban/}；可用 \texttt{YEBAN\_SETTINGS\_PATH} 覆盖。写入经同目录跨进程锁 \texttt{settings.json.lock} 串行化，先写唯一临时名 \texttt{settings.json.tmp.<pid>.<毫秒>.<序号>} 再原子改名，残留的 \texttt{.tmp} 文件不是设置本体。 迁移本机设置（包括 MIDI learn 绑定等）到另一台机器，唯一通道是拷贝这份 \texttt{settings.json} 本体；诊断包里的 \texttt{config.json} 是写前脱敏的副本，不能回导入当设置用，快捷键也不在这个文件里。
 
 \subsection{保存失败的错误面}
@@ -136,6 +138,9 @@
 \item \textbf{TooLong}：文件名超过 255 个 UTF-16 单元。处置：缩短文件名。
 \item \textbf{PathTooLong}：整个保存路径达到 260 个 UTF-16 单元。处置：缩短目录或文件名；带 \texttt{\textbackslash\textbackslash?\textbackslash} 前缀的扩展长度路径不受此限。
 \end{itemize}
+
+两条同样生效的接受规则：整串首尾的一层引号会先被剥掉，从资源管理器「复制为路径」粘来的 \texttt{\detokenize{"C:\x\a.yeban"}} 可直接用（只剥一层，多写的引号照旧参与校验）；盘符大小写都接受且按键入原样保留，\texttt{\detokenize{c:\...}} 不会被改写成 \texttt{\detokenize{C:\...}}。\texttt{\detokenize{C:foo}} 这类盘符相对与 \texttt{\detokenize{\foo}} 这类无盘符根被拒，见上一小节的 DriveRelative 与 RootedWithoutDrive。
+
 路径解析接受混用 \texttt{/} 与 \texttt{\textbackslash}，并把连续分隔符压成一个（保留 UNC 开头的两个反斜杠）；UNC 至少要有 \texttt{server/share/file} 三段。长度按 UTF-16 单元计，不是字符数：非 BMP 字符占 2 个单元。容器条目只接受 ASCII 相对路径，分隔符用 \texttt{/}，拒绝反斜杠、冒号、绝对路径和 \texttt{..}。
 
 
@@ -258,7 +263,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 \begin{itemize}
   \item\textbf{模板根目录}：工厂模板在安装资源根下的 \texttt{assets/templates}（只读、从不写入）；用户模板在 macOS 为 \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates}，Linux 为 \texttt{\$XDG\_DATA\_HOME/yeban/templates}（缺省 \texttt{\textasciitilde{}/.local/share/yeban/templates}），Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates}。用户根必须是绝对路径且位于主目录下，否则拒绝使用。
   \item \textbf{扫描层级}：只有恰好三级 \texttt{<曲风>/<子曲风>/<模板名>.yeban} 的文件才进清单；非目录、非 \texttt{.yeban}、更深或更浅层级的文件被静默跳过——放错位置即无声消失。根目录不存在、读取失败或名称不是 UTF-8 时进扫描诊断并在选择器显示；容器预检失败的条目仍列出但不可点，并带原因。
-  \item\textbf{最近打开清单}：上限 10 条，同路径去重并移到队首，满后最旧条目被挤掉；失效路径在后台剔除，点击已不存在的条目会将其移除并报错。没有单条移除入口，清空清单只有 aether 动作 \texttt{recent-clear}，图形界面无入口。
+  \item\textbf{最近打开清单}：上限 10 条，同路径去重并移到队首，满后最旧条目被挤掉；失效路径在后台剔除，点击已不存在的条目会将其移除并报错。没有单条移除入口，清空清单只有 aether 动作 \texttt{recent-clear}，图形界面无入口。 边界：这份清单只在应用内（启动选择器）；Windows 任务栏右键的跳转列表与资源管理器的「最近使用的文件」都不会出现工程——安装包 \texttt{resources/windows/yeban.wxs} 只装开始菜单快捷方式，代码里没有 JumpList / \texttt{ICustomDestinationList} / AppUserModelID 调用。
   \item \textbf{三段命名校验}：另存为模板的曲风、子曲风、模板名三段都会去空白且不能为空，禁止 \texttt{/} 与 \texttt{\textbackslash}、点段与以 \texttt{.} 开头、控制字符；模板名会剥掉一个尾随 \texttt{.yeban}。同名时先报已存在、不写盘，确认后才覆盖；改名在同目录换名，不覆盖已有模板。
   \item\textbf{预制内嵌拒绝面}：模板快照只保留被引用的资产，撤销历史清空、未合并提案剥离；引用的 \texttt{user:} 预制必须能内嵌自包含副本，缺失、损坏或超限（读取上限 16 MiB、内嵌上限 64 KiB）时拒绝保存，不写出悬空引用。归档口径说清：模板只带走被音频片段引用的素材字节与 \texttt{embedded\_samples} 内嵌样本，未被引用的资产池字节一律剪掉；SFZ 样本不内嵌进模板，工程里只存 SFZ 路径，换机打开须自备样本库。
   \item\textbf{启动选择器不可关闭}：设置里没有「跳过选择器」或「重开上次工程」开关；开窗口且未给 \texttt{--open} 时每次必出启动选择器（新建、最近、演示、工程模板、我的模板五分类），给了 \texttt{--open} 则直进工程；关闭选择器只保留占位空工程。称谓说明：启动选择器的分类名「工程模板」与模板选择器的分组名「工厂模板」指的是同一批随应用提供的模板，只是两个界面的叫法不同；「我的模板」在两处同名。

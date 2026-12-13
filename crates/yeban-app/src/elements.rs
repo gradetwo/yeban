@@ -388,7 +388,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("plugin-panel-title", Text, "插件与 ARA 面板标题"),
                 ("plugin-panel-close", Button, "关闭插件与 ARA 面板"),
                 ("plugin-scan-paths", TextInput, "插件扫描路径（每行一条）"),
-                ("plugin-scan-button", Button, "扫描 VST3 插件"),
+                ("plugin-scan-button", Button, "扫描 VST3 / CLAP 插件"),
                 ("plugin-scan-status", Text, "插件扫描状态与计数"),
                 ("plugin-jsfx-path", TextInput, "ysfx JSFX 文件路径（可选，仅 GUI）"),
                 ("plugin-jsfx-browse", Button, "选择 ysfx 的 JSFX 文件"),
