@@ -741,6 +741,11 @@ pub fn settings_path() -> PathBuf {
         .join(SETTINGS_FILE_NAME)
 }
 
+/// 只剥文件头**一个** U+FEFF（T-FIX-2019269 F1）。
+fn strip_leading_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
 /// 从 `path` 读设置：文件不存在 ⇒ 默认设置（全 `None`），调用方按
 #[must_use]
 pub fn load_from(path: &std::path::Path) -> Settings {
@@ -757,7 +762,11 @@ pub fn load_from(path: &std::path::Path) -> Settings {
             return Settings::default();
         }
     };
-    let value = match serde_json::from_str::<serde_json::Value>(&text) {
+    // T-FIX-2019269 F1：Windows 记事本/VS Code 的「UTF-8 with BOM」会在文件头留一个
+    // U+FEFF，`serde_json` 直接判语法错误 ⇒ 整份设置被当损坏改名并回落默认
+    // （语言/主题/设备/MIDI 绑定全丢）。只剥**文件头一个** BOM，正文里的 FEFF 原样保留。
+    let text = strip_leading_bom(&text);
+    let value = match serde_json::from_str::<serde_json::Value>(text) {
         Ok(value) => value,
         Err(error) => {
             let backup = backup_corrupt_settings_file(path);
@@ -2657,6 +2666,79 @@ mod tests {
             "英文告警须同义"
         );
     }
+    /// T-FIX-2019269 F1：Windows 编辑器存下的 UTF-8 BOM 不得把整份设置判损坏。
+    #[test]
+    fn leading_bom_settings_load_cleanly() {
+        let path = temp_settings_path("bom-valid");
+        std::fs::write(
+            &path,
+            "\u{feff}{\"language\":\"de\",\"theme\":\"brand\",\"debug_output\":true}",
+        )
+        .expect("write BOM settings");
+        let _ = take_pending_warnings_for(&path);
+        let settings = load_from(&path);
+        assert_eq!(
+            settings.language,
+            Some(Language::DeDe),
+            "BOM 后的键必须生效"
+        );
+        assert_eq!(settings.theme, Some(crate::cli::Theme::Brand));
+        assert!(settings.debug_output, "布尔键同样要读进来");
+        assert!(
+            take_pending_warnings_for(&path).is_empty(),
+            "带 BOM 的合法设置不得告警"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn without_bom_settings_load_unchanged() {
+        let path = temp_settings_path("no-bom");
+        std::fs::write(&path, "{\"language\":\"ja\"}").expect("write plain settings");
+        let _ = take_pending_warnings_for(&path);
+        assert_eq!(load_from(&path).language, Some(Language::JaJp));
+        assert!(take_pending_warnings_for(&path).is_empty());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// 只有文件头那**一个** BOM 被剥掉；BOM 之后仍是坏 JSON 时照样走损坏路径。
+    #[test]
+    fn bom_with_broken_json_still_counts_as_corrupt() {
+        let path = temp_settings_path("bom-broken");
+        std::fs::write(&path, "\u{feff}{\"language\":").expect("write broken BOM settings");
+        let _ = take_pending_warnings_for(&path);
+        let settings = load_from(&path);
+        assert_eq!(settings.language, None, "坏 JSON 必须回落默认");
+        let warnings = take_pending_warnings_for(&path);
+        assert!(
+            matches!(warnings.as_slice(), [SettingsWarning::CorruptFile { .. }]),
+            "BOM+坏 JSON 仍须判损坏：{warnings:?}"
+        );
+        assert!(
+            !path.exists(),
+            "判损坏时原文件必须已改名备份（.corrupt-<ms>），不得留在原地"
+        );
+        for entry in std::fs::read_dir(std::env::temp_dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("yeban-settings-bom-broken-") && name.contains(".corrupt-") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    /// 只剥文件头一个：正文中间的 FEFF 不参与剥离（否则会改动用户字符串）。
+    #[test]
+    fn only_the_leading_bom_is_stripped() {
+        assert_eq!(strip_leading_bom("\u{feff}{}"), "{}");
+        assert_eq!(strip_leading_bom("{}\u{feff}"), "{}\u{feff}");
+        assert_eq!(strip_leading_bom("\u{feff}\u{feff}{}"), "\u{feff}{}");
+        assert_eq!(strip_leading_bom("{}"), "{}");
+    }
+
     /// T-FIX-2018303 验收：手加未知键启动必须点名告警，已知键照常生效。
     #[test]
     fn unknown_settings_keys_warn_loudly_and_are_named() {

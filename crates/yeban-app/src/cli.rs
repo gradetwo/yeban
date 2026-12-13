@@ -1834,6 +1834,17 @@ pub enum ParseError {
     SamplerTrackWithoutTrackSampler,
     /// ⭐ 任务单 `#331`：`--track-sampler` 与 `--sampler-track` 的**条数对不上**，
     SamplerInstallMismatch(String),
+    /// ⭐ T-FIX-2019269 F3：Windows 上 `--save-as` 的落点过不了与 GUI 同一套校验。
+    InvalidSaveTarget {
+        /// 出问题的开关（`--save-as`）。
+        option: &'static str,
+        /// 用户给的路径原文。
+        path: String,
+        /// 稳定 ASCII 类别（`reserved-device-name` 等）。
+        category: &'static str,
+        /// 面向用户的解释（已本地化）。
+        reason: String,
+    },
 }
 
 impl ParseError {
@@ -1857,6 +1868,15 @@ impl fmt::Display for ParseError {
             Self::DuplicateOption(option) => {
                 write!(formatter, "`{option}` 只能给一次 (给两次 = 目标不明确)")
             }
+            Self::InvalidSaveTarget {
+                option,
+                path,
+                category,
+                reason,
+            } => write!(
+                formatter,
+                "`{option}` 的目标 `{path}` 在 Windows 上不能落盘（类别: {category}）：{reason}"
+            ),
             Self::MidiExportSavePathConflict(path) => write!(
                 formatter,
                 "`--export-midi` 与 `--save-as` 指向同一文件 `{}` ⇒ 拒绝（MIDI 字节会被工程保存静默互覆）",
@@ -2210,6 +2230,30 @@ fn same_output_target(left: &Path, right: &Path) -> bool {
     )
 }
 
+/// CLI 输出落点的 Windows 校验（T-FIX-2019269 F3）。
+///
+/// 与 GUI 的 `win_save_dialog::choose_save` 共用**同一份**规则
+/// （`save_path::parse_save_path`）——不复制任何一条保留名/尾点/长度判断。
+/// 非 Windows 平台保持历史直通语义：命令行路径原样交给系统。
+fn validate_save_target(option: &'static str, raw: &str) -> Result<(), ParseError> {
+    #[cfg(windows)]
+    {
+        crate::save_path::parse_save_path(raw)
+            .map(|_| ())
+            .map_err(|error| ParseError::InvalidSaveTarget {
+                option,
+                path: raw.to_owned(),
+                category: error.category(),
+                reason: error.to_string(),
+            })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (option, raw);
+        Ok(())
+    }
+}
+
 /// 解析 argv（**不含** `argv[0]`）。
 pub fn parse(args: &[String]) -> Result<Options, ParseError> {
     if args
@@ -2283,6 +2327,7 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             }
             "--save-as" => {
                 let value = take_value("--save-as", inline, args, &mut cursor)?;
+                validate_save_target("--save-as", &value)?;
                 set_once(&mut options.save_as, "--save-as", PathBuf::from(value))?;
             }
             "--export-elements" => {

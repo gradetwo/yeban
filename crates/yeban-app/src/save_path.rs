@@ -207,6 +207,25 @@ impl fmt::Display for SavePathError {
     }
 }
 
+impl SavePathError {
+    /// 稳定的 ASCII 类别标签（日志/CLI 报错用；随语言变化的解释另有 `Display`）。
+    #[must_use]
+    pub const fn category(&self) -> &'static str {
+        match self {
+            Self::Empty => "empty",
+            Self::Nul => "nul",
+            Self::DriveRelative(_) => "drive-relative",
+            Self::RootedWithoutDrive(_) => "rooted-without-drive",
+            Self::MissingFileName(_) => "missing-file-name",
+            Self::InvalidFileNameChar { .. } => "invalid-file-name-char",
+            Self::TrailingChar { .. } => "trailing-dot-or-space",
+            Self::ReservedName(_) => "reserved-device-name",
+            Self::TooLong { .. } => "file-name-too-long",
+            Self::PathTooLong { .. } => "path-too-long",
+        }
+    }
+}
+
 impl std::error::Error for SavePathError {}
 
 /// 解析用户输入：接受裸文件名、盘符绝对路径、UNC，以及混用/重复的 `/` 与 `\`。
