@@ -1000,10 +1000,24 @@ fn find_note<'a>(
     })
 }
 
-/// 非恒等变换与循环摆放互斥的唯一判定（T-FIX-2017679 / T-FIX-2018104）：
-/// `SetClipAudioTransform` 的正序守卫与 `SetClipAudioExtras` 的反序守卫
-/// 共用，命中即指名第一条循环摆放并响亮拒绝。
-fn reject_transform_on_looping_placements(
+/// 单条摆放的互斥守卫（T-FIX-2019247）：新增摆放、改时长这类会改动循环窗口的
+/// 入口共用 [`YebanProjectV1::audio_transform_loop_conflict`]，命中即指名该摆放
+/// 响亮拒绝，绝不静默交给渲染层跳过。
+fn reject_transform_on_looping_placement(
+    doc: &YebanProjectV1,
+    placement: &ClipPlacement,
+) -> Result<(), ModelError> {
+    if let Some(placement) = doc.audio_transform_loop_conflict(placement) {
+        return Err(ModelError::AudioClipTransformOnLoopingPlacement { placement });
+    }
+    Ok(())
+}
+
+/// 按片段寻址的互斥守卫（T-FIX-2017679 / T-FIX-2018104）：`SetClipAudioTransform`
+/// 的正序守卫与 `SetClipAudioExtras` 的反序守卫共用。这两处的新变换要到 commit
+/// 才落盘，判定时不能读片段现存的变换值：由调用方确认新变换非恒等后，这里只找
+/// 该片段第一条会重复的循环摆放并指名拒绝。
+fn reject_looping_placement_for_clip(
     doc: &YebanProjectV1,
     clip_id: EntityId,
 ) -> Result<(), ModelError> {
@@ -1421,6 +1435,9 @@ impl Op {
                 if track.clips.contains_key(&placement.id) {
                     return Err(ModelError::duplicate_entity_id(placement.id));
                 }
+                // 已带非恒等变换的片段再插一条会重复的循环摆放，渲染三路会整段
+                // 静默跳过；在此与正/反序守卫同一口径响亮拒绝。
+                reject_transform_on_looping_placement(doc, placement)?;
                 Ok(())
             }
             Self::RemoveClipPlacement {
@@ -1538,6 +1555,11 @@ impl Op {
                         duration_ticks: *new_duration_ticks,
                     });
                 }
+                // 加长摆放会让原本不重复的循环窗口开始重复；带非恒等变换时同样
+                // 落入渲染静默跳过，按同一守卫在改动前拒绝。
+                let mut prospective = *current;
+                prospective.duration_ticks = *new_duration_ticks;
+                reject_transform_on_looping_placement(doc, &prospective)?;
                 Ok(())
             }
             Self::SetClipPlacementFade {
@@ -1688,17 +1710,7 @@ impl Op {
                 // 关循环、或终点不小于时值（无重复计划）的窗口不受影响。
                 let mut prospective = *current;
                 prospective.loop_config = *new_loop_config;
-                if prospective.loop_repeat().is_some()
-                    && doc
-                        .clip_pool
-                        .get(&current.clip_id)
-                        .and_then(|entry| entry.content.audio_transform())
-                        .is_some_and(|transform| !transform.is_identity())
-                {
-                    return Err(ModelError::AudioClipTransformOnLoopingPlacement {
-                        placement: *placement_id,
-                    });
-                }
+                reject_transform_on_looping_placement(doc, &prospective)?;
                 Ok(())
             }
             Self::MoveClipPlacement {
@@ -1881,7 +1893,7 @@ impl Op {
                     reverse: false,
                 };
                 if !new_transform.is_identity() {
-                    reject_transform_on_looping_placements(doc, *clip_id)?;
+                    reject_looping_placement_for_clip(doc, *clip_id)?;
                 }
                 Ok(())
             }
@@ -1929,7 +1941,7 @@ impl Op {
                 // 这一跳变：关反转、只改声像/送量、以及旧文档已存的
                 // 循环+反转状态的逃生路径都不受影响。
                 if !old_reverse && *new_reverse {
-                    reject_transform_on_looping_placements(doc, *clip_id)?;
+                    reject_looping_placement_for_clip(doc, *clip_id)?;
                 }
                 Ok(())
             }

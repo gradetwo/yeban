@@ -2351,6 +2351,19 @@ pub struct YebanProjectV1 {
 }
 
 impl YebanProjectV1 {
+    /// 非恒等音频变换与「会重复的循环窗口」互斥的**唯一**判定
+    /// （T-FIX-2017679 正/反序守卫、T-FIX-2019247 新增摆放与改时长共用）：
+    /// 命中时返回该摆放身份，调用方据此响亮拒绝，绝不静默跳过。
+    #[must_use]
+    pub fn audio_transform_loop_conflict(&self, placement: &ClipPlacement) -> Option<EntityId> {
+        placement.loop_repeat()?;
+        let transform = self
+            .clip_pool
+            .get(&placement.clip_id)
+            .and_then(|entry| entry.content.audio_transform())?;
+        (!transform.is_identity()).then_some(placement.id)
+    }
+
     /// 从 `from_tick` 出发的下一个标记点（`tick` 严格大于当前位置）。
     #[must_use]
     pub fn marker_after(&self, from_tick: u64) -> Option<&PlaybackMarker> {
@@ -2565,6 +2578,9 @@ impl YebanProjectV1 {
                     return Err(ModelError::AudioClipTransformOnLoopingPlacement {
                         placement: placement.id,
                     });
+
+                if let Some(placement) = self.audio_transform_loop_conflict(placement) {
+                    return Err(ModelError::AudioClipTransformOnLoopingPlacement { placement });
                 }
             }
         }
