@@ -7292,11 +7292,13 @@ pub(super) fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFad
     }
 }
 
-/// 选中片段 → `clip_pool` 里的音频增益与资产哈希（非音频 / 无摆放 ⇒ 带原因的拒绝）。
+/// 选中片段 → `clip_pool` 里的音频增益、资产哈希与摆放窗口
+/// （素材内起始帧 + 窗口帧数，与波形绘制 `waveform_peaks_for` 同口径；
+/// 非音频 / 无摆放 ⇒ 带原因的拒绝）。
 pub(super) fn selected_audio_clip(
     project: &YebanProjectV1,
     ui: &MainWindow,
-) -> Result<(EntityId, f32, String), String> {
+) -> Result<(EntityId, f32, String, u64, u64), String> {
     let selected = selected_clip_ulids_or_primary(ui);
     let primary = some_or_return!(
         selected.first(),
@@ -7311,7 +7313,23 @@ pub(super) fn selected_audio_clip(
     );
     match &entry.content {
         yeban_model::project::ClipContent::Audio { asset, gain_db, .. } => {
-            Ok((placement.clip_id, *gain_db, asset.0.clone()))
+            // T-FIX-2017877 B1：窗口帧数与 bridge::clip_view 的 source_frames
+            // 同一换算（duration_ticks × 基准 BPM × 采样率），保证归一化取峰
+            // 区间与波形绘制区间一致。
+            let source_frames = yeban_model::time_math::ticks_to_frames(
+                placement.duration_ticks,
+                project.bpm,
+                yeban_model::ids::PPQ,
+                project.audio_config.sample_rate.hz(),
+            )
+            .unwrap_or(0);
+            Ok((
+                placement.clip_id,
+                *gain_db,
+                asset.0.clone(),
+                placement.source_start_samples.unwrap_or(0),
+                source_frames,
+            ))
         }
         yeban_model::project::ClipContent::Midi { .. } => {
             Err("[编曲] 该片段是 MIDI，峰值归一化与增益调整只对音频片段有效".to_owned())
@@ -7354,22 +7372,23 @@ pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
         update_toast(ui, "[编曲] 峰值归一化失败：没有打开的工程");
         return;
     };
-    let (clip_id, old_gain_db, asset) = match selected_res {
+    let (clip_id, old_gain_db, asset, source_start_samples, source_frames) = match selected_res {
         Ok(values) => values,
         Err(message) => {
             update_toast(ui, &message);
             return;
         }
     };
-    let peaks = crate::waveform_cache::peaks(&asset, usize::MAX);
-    let peak = peaks.iter().copied().fold(0.0_f32, f32::max);
-    if peaks.is_empty() {
+    // T-FIX-2017877 B1：按摆放窗口取峰（与波形绘制同源），不再取整条资产
+    // 峰值——裁切片段窗口外更响的瞬态不参与，窗口峰值才能落到 -1.0 dBFS。
+    let Some(peak) = crate::waveform_cache::span_peak(&asset, source_start_samples, source_frames)
+    else {
         update_toast(
             ui,
             "[编曲] 峰值归一化失败：该片段的波形尚未测出（资产缺失或未分析）",
         );
         return;
-    }
+    };
     if !peak.is_finite() || peak <= 0.0 {
         update_toast(ui, "[编曲] 峰值归一化失败：该片段是静默源（峰值 0）");
         return;

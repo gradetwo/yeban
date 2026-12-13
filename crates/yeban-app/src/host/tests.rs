@@ -838,6 +838,7 @@ mod timeline_window_tests {
             width_px: 10.0,
             is_audio: false,
             gain_label: "0 dB".into(),
+            gain_db: 0.0,
             color: Color::from_rgb_u8(0, 0, 0),
             base_color: Color::from_rgb_u8(0, 0, 0),
             text_color: Color::from_rgb_u8(255, 255, 255),

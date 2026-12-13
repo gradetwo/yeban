@@ -4936,6 +4936,7 @@ pub(super) fn timeline_block_data(
         width_px: clip.width.max(12.0),
         is_audio,
         gain_label: crate::bridge::clip_gain_label_text(clip.muted, clip.gain_db).into(),
+        gain_db: clip.gain_db.filter(|db| db.is_finite()).unwrap_or(0.0),
         color: col,
         base_color: to_color(base_rgb),
         text_color: to_color(crate::bridge::clip_text_color(base_rgb)),

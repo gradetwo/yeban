@@ -116,6 +116,20 @@ pub fn peaks_for_span(asset: &str, bins: usize, start_frame: u64, frame_count: u
     project_span(&envelope, bins, start, end)
 }
 
+/// 资产在 `[start_frame, start_frame + frame_count)` 这一段的峰值幅度。
+///
+/// 与波形绘制同源（[`peaks_for_span`]）：裁切片段只看**摆放窗口内**的峰值，
+/// 窗口外更响的瞬态不参与。未分析 / 区间为空 ⇒ `None`。
+/// `frame_count == 0` 沿用 [`peaks_for_span`] 口径 = 整条资产。
+#[must_use]
+pub fn span_peak(asset: &str, start_frame: u64, frame_count: u64) -> Option<f32> {
+    let peaks = peaks_for_span(asset, usize::MAX, start_frame, frame_count);
+    if peaks.is_empty() {
+        return None;
+    }
+    Some(peaks.iter().copied().fold(0.0_f32, f32::max))
+}
+
 /// 可见窗投影：把 `[start, end)` 帧投影成 `bins` 个节点（每节点一个幅度）。
 fn project_span(envelope: &Envelope, bins: usize, start: u64, end: u64) -> Vec<f32> {
     let bins = bins.clamp(1, MAX_PEAK_NODES);
@@ -923,4 +937,65 @@ fn build_envelope_from_interleaved(samples: &[f32], channels: usize) -> Option<E
         }
     }
     Some(finish_envelope_pyramid(frames, bucket, mins, maxs))
+}
+
+#[cfg(test)]
+mod span_peak_tests {
+    use super::{Envelope, Level, peaks, span_peak, store};
+    use std::sync::Arc;
+
+    /// T-FIX-2017877 B1：裁切片段归一化只看摆放窗口内峰值。
+    /// 窗口外有满幅瞬态（桶 0 = 1.0）、窗口内峰值 0.25 时，
+    /// 整资产峰值 = 1.0（旧口径，归一化后窗口只到 -13.0 dBFS，达不到 -1.0），
+    /// 区间峰值必须 = 0.25，使增益公式把窗口峰值落到 -1.0 dBFS。
+    #[test]
+    fn span_peak_excludes_louder_transient_outside_window() {
+        let asset = "t2017877-span-peak-fixture";
+        // 10 桶 × 256 帧；桶 0 满幅，桶 1..=4 为 0.25，其余 0.1。
+        let mut maxs = vec![0.1_f32; 10];
+        maxs[0] = 1.0;
+        for slot in &mut maxs[1..=4] {
+            *slot = 0.25;
+        }
+        let envelope = Envelope {
+            levels: vec![Level {
+                bucket: 256,
+                mins: maxs.iter().map(|v| -v).collect(),
+                maxs,
+            }],
+            frames: 2560,
+        };
+        store()
+            .envelopes
+            .insert(asset.to_owned(), Arc::new(envelope));
+
+        let whole = peaks(asset, usize::MAX)
+            .iter()
+            .copied()
+            .fold(0.0_f32, f32::max);
+        assert_eq!(whole, 1.0, "整资产峰值含窗口外瞬态（旧口径对照）");
+
+        let span = span_peak(asset, 256, 256 * 4).expect("窗口内应有峰值");
+        assert_eq!(span, 0.25, "区间峰值不得被窗口外瞬态抬高");
+
+        // 归一化增益公式（old + (-1 - 20log10(peak))）作用于区间峰值后，
+        // 窗口峰值恰落 -1.0 dBFS；作用于整资产峰值则差 12.04 dB。
+        let target = 10.0_f32.powf(-1.0 / 20.0);
+        let gain_db = -1.0 - 20.0 * span.log10();
+        let landed = span * 10.0_f32.powf(gain_db / 20.0);
+        assert!(
+            (landed - target).abs() < 1e-6,
+            "窗口峰值应落 -1.0 dBFS，实得 {landed}"
+        );
+        let old_gain_db = -1.0 - 20.0 * whole.log10();
+        let old_landed = span * 10.0_f32.powf(old_gain_db / 20.0);
+        assert!(
+            old_landed < target * 0.5,
+            "旧口径窗口峰值远低于 -1.0 dBFS（红对照），实得 {old_landed}"
+        );
+
+        assert_eq!(span_peak(asset, 2560, 256), None, "区间越界为空");
+        assert_eq!(span_peak("t2017877-missing", 0, 256), None, "未分析为空");
+        store().envelopes.remove(asset);
+    }
 }
