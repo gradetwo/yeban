@@ -254,11 +254,22 @@ impl Host {
         out
     }
 
-    /// 全部扫描根（环境变量在前，平台标准路径在后；调用方可再追加 `paths`）。
+    /// VST3 根：平台默认＋`YEBAN_VST3_PATHS`＋调用方额外目录（GUI 额外目录）。
+    /// VST3 装载门只认这一组，CLAP 根不放行 `.vst3`（裁决4786）。
     #[must_use]
     pub fn vst3_search_paths(extra: &[PathBuf]) -> Vec<PathBuf> {
         let mut out = Self::env_search_paths();
         out.extend(Self::default_search_paths());
+
+        out.extend(extra.iter().cloned());
+        out
+    }
+
+    /// CLAP 根：平台默认＋`YEBAN_CLAP_PATHS`＋调用方额外目录（GUI 额外目录）。
+    #[must_use]
+    pub fn clap_search_paths(extra: &[PathBuf]) -> Vec<PathBuf> {
+        let mut out = Self::env_clap_search_paths();
+        out.extend(Self::default_clap_search_paths());
         out.extend(extra.iter().cloned());
         out
     }
@@ -269,6 +280,13 @@ impl Host {
         let mut out = Self::vst3_search_paths(extra);
         out.extend(Self::env_clap_search_paths());
         out.extend(Self::default_clap_search_paths());
+
+    /// 全部扫描根（VST3 根＋CLAP 根；只供双格式扫描目录校验，
+    /// 装载门不得用全集，须按格式取 [`Self::vst3_search_paths`]）。
+    #[must_use]
+    pub fn all_search_paths(extra: &[PathBuf]) -> Vec<PathBuf> {
+        let mut out = Self::vst3_search_paths(extra);
+        out.extend(Self::clap_search_paths(&[]));
         out
     }
 
@@ -350,7 +368,7 @@ impl Host {
             Ok(()) => Ok(canonical),
             Err(canonical_roots) => Err(HostError::InvalidPluginPath(format!(
                 "扫描目录 `{}`（规范路径 {}）不在任何插件根内；允许根：{}。\
-                 要扫描根外目录，先把其目录加入环境变量 YEBAN_VST3_PATHS",
+                 要扫描根外目录，先把其目录加入环境变量 YEBAN_VST3_PATHS（VST3）或 YEBAN_CLAP_PATHS（CLAP）",
                 path.display(),
                 canonical.display(),
                 canonical_roots
@@ -894,6 +912,36 @@ mod tests {
                 PathBuf::from("gamma")
             ]
         );
+    }
+
+    #[test]
+    fn vst3_gate_rejects_clap_root_and_accepts_vst3_root() {
+        let base = std::env::temp_dir().join(format!("yeban-vst3-gate-{}", std::process::id()));
+        let vst3_root = base.join("vst3-root");
+        let clap_root = base.join("clap-root");
+        std::fs::create_dir_all(&vst3_root).expect("create vst3 root");
+        std::fs::create_dir_all(&clap_root).expect("create clap root");
+        let in_vst3 = vst3_root.join("Good.vst3");
+        let in_clap = clap_root.join("Sneaky.vst3");
+        std::fs::write(&in_vst3, b"x").expect("write vst3 fixture");
+        std::fs::write(&in_clap, b"x").expect("write clap fixture");
+        // 生产根组装：VST3 根含额外目录，不含 CLAP 默认根。
+        let roots = Host::vst3_search_paths(std::slice::from_ref(&vst3_root));
+        for clap_default in Host::default_clap_search_paths() {
+            assert!(
+                !roots.contains(&clap_default),
+                "VST3 roots must not contain CLAP root {clap_default:?}"
+            );
+        }
+        assert!(
+            Host::validate_plugin_path_in_roots(&in_vst3.to_string_lossy(), &roots).is_ok(),
+            "vst3 under VST3 root must pass"
+        );
+        assert!(
+            Host::validate_plugin_path_in_roots(&in_clap.to_string_lossy(), &roots).is_err(),
+            "vst3 under CLAP-only root must be rejected"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

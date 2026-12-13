@@ -532,19 +532,21 @@ pub fn failure_ledger_path() -> PathBuf {
 /// 扫描本机插件；`extra_paths` 是 GUI 的“额外目录”文本，多个用 `;` 分隔。
 #[must_use]
 pub fn scan(extra_paths: &str) -> ScanReport {
-    let mut paths = Host::default_search_paths();
-    paths.extend(Host::default_clap_search_paths());
     let mut extra_roots: Vec<PathBuf> = Vec::new();
     for piece in extra_paths.split(';') {
         let trimmed = piece.trim();
         if !trimmed.is_empty() {
-            let root = PathBuf::from(trimmed);
-            extra_roots.push(root.clone());
-            paths.push(root);
+            extra_roots.push(PathBuf::from(trimmed));
         }
     }
+    // VST3 与 CLAP 各扫各的根（裁决4786）：额外目录两边都算，
+    // 但 CLAP 默认根不再喂 VST3 扫描器、VST3 默认根不再喂 CLAP 扫描器。
+    let mut vst3_paths = Host::default_search_paths();
+    vst3_paths.extend(extra_roots.iter().cloned());
+    let mut clap_paths = Host::default_clap_search_paths();
+    clap_paths.extend(extra_roots.iter().cloned());
     let blacklist = settings::plugin_status();
-    let report = scan_paths_with_blacklist(&paths, &blacklist);
+    let report = scan_paths_with_blacklist(&vst3_paths, &clap_paths, &blacklist);
     let missing_roots: Vec<PathBuf> = extra_roots
         .into_iter()
         .filter(|root| !root.is_dir())
@@ -578,14 +580,18 @@ fn any_class_disabled_on_path(blacklist: &[PluginStatusEntry], path: &str) -> bo
 }
 
 /// 扫描给定路径并应用插件禁用表（T-FIX-2002209）。
-fn scan_paths_with_blacklist(paths: &[PathBuf], blacklist: &[PluginStatusEntry]) -> ScanReport {
+fn scan_paths_with_blacklist(
+    vst3_paths: &[PathBuf],
+    clap_paths: &[PathBuf],
+    blacklist: &[PluginStatusEntry],
+) -> ScanReport {
     let skip_paths: Vec<String> = blacklist
         .iter()
         .filter(|entry| entry.disabled && entry.class_id.is_empty())
         .map(|entry| entry.path.clone())
         .collect();
-    let (mut descriptors, scope) = Host::scan_with_scope_skipping(paths, &skip_paths);
-    descriptors.extend(Host::scan_clap_skipping(paths, &skip_paths));
+    let (mut descriptors, scope) = Host::scan_with_scope_skipping(vst3_paths, &skip_paths);
+    descriptors.extend(Host::scan_clap_skipping(clap_paths, &skip_paths));
     let mut rows = Vec::new();
     for descriptor in descriptors {
         if descriptor.classes.is_empty() {
