@@ -160,7 +160,7 @@ The count-in counts bars only \textbf{before} recording; normal playback never c
 is the count-in before a take. That is also why the clicks still sound when the metronome switch is off, as long as the metronome volume is above 0:
 starting a recording with a 1- or 2-bar count-in plays exactly that many clicks (the host forces a
 metronome plan for the pre-roll and tries to restore the pre-recording state when the take starts (a failed restore is only logged, so the return is not guaranteed)).
-To have a click on every beat while recording, leave the metronome switch on. Switch path: \texttt{Cmd/Ctrl+Alt+D} cycles 0 $\to$ 1 $\to$ 2 $\to$ 0 bars, the menu offers three items (count-in: off / 1 bar / 2 bars), the default is 0 (off), and before recording starts the interface shows a remaining-seconds countdown.
+To have a click on every beat while recording, leave the metronome switch on. Switch path: \texttt{Cmd/Ctrl+Alt+D} cycles 0 $\to$ 1 $\to$ 2 $\to$ 0 bars, the menu holds that single row, each click advancing one step and the label reading "Count-In: Off", "Count-In: 1 bar" or "Count-In: 2 bars", the default is 0 (off), and before recording starts the interface shows a remaining-seconds countdown.
 
 The readout itself is a linear percentage, not a dB scale: the sounding side multiplies it in linearly. Setting it to 0 silences the click, but the metronome switch state stays as it was (volume and the switch are two independent fields). The readout box is not editable and there is no draggable slider --- only the $-$ / $+$ buttons, five steps each; starting from the default 100 every reachable value is a multiple of five, so a value such as 37 can only be typed into the project file by hand, after which the buttons step from that current value.
 
