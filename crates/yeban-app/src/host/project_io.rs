@@ -54,9 +54,9 @@ pub fn wire_save_with_engine(
             return;
         }
         #[cfg(feature = "in-process-mcp")]
-        let authority = authority.as_ref();
+        let authority = authority.clone();
         #[cfg(not(feature = "in-process-mcp"))]
-        let authority = None;
+        let authority: Option<crate::save_action::AuthorityHandle> = None;
         let remembered = chosen.borrow().clone();
         let active_target = crate::autosave::current_target();
         let was_unnamed =
@@ -133,22 +133,6 @@ pub fn wire_save_with_engine(
         // T-FIX-2016749：落点变了（另存为到新文件）与首次保存一样要换标题；
         // 原地保存落点不变，不动标题（显式重命名标题靠下面的 explicit 守卫）。
         let target_changed = previous_target.as_deref() != Some(target.as_path());
-        let live = live_port.as_ref().and_then(|live| {
-            live.try_project().map(|project| {
-                (project, live.graph_arc(), live.assets_for_save_shared())
-            })
-        });
-        #[cfg(feature = "in-process-mcp")]
-        let raw_embedded_entries = live_port
-            .as_ref()
-            .map_or_else(Vec::new, |live| live.embedded_presets());
-        #[cfg(not(feature = "in-process-mcp"))]
-        let embedded_presets: Vec<(String, Vec<u8>)> = {
-            eprintln!(
-                "[yeban-app] 内嵌预设需要 in-process-mcp feature；本次构建未启用，保存不携带内嵌预设"
-            );
-            Vec::new()
-        };
         static SAVE_IN_FLIGHT: std::sync::atomic::AtomicBool =
             std::sync::atomic::AtomicBool::new(false);
         if SAVE_IN_FLIGHT
@@ -163,40 +147,39 @@ pub fn wire_save_with_engine(
             announce_save_in_progress(&ui, "正在后台保存工程，请稍候…");
             return;
         }
-        // T-FIX-2015927：点击后立即在底栏显示“保存中…”并亮起进度条；
-        // 完成/失败时由 apply_save_outcome 切回“已保存 …”/“保存失败 …”并清进度条。
+        // T-FIX-2016750：先把“保存中…”亮到界面上，再做快照/图/资产等预取。
+        // 真机上一版 105KB 工程在 live.try_project() 的权威域锁/拷贝上阻塞约
+        // 605ms，而提示排在其后；现在 UI 线程只做廉价 Arc 搬运，工程快照改到
+        // worker 里从权威句柄取，点击后 100ms 内就能看到忙碌提示。完成/失败时
+        // 由 apply_save_outcome 切回“已保存 …”/“保存失败 …”并清进度条。
         ui.set_save_status(crate::tr!("保存中…").into());
         ui.set_module_status_progress(0);
+        let fallback_project = port.project.borrow().clone();
+        let worker_graph = live_port.as_ref().map(|live| live.graph_arc());
+        let worker_assets = live_port
+            .as_ref()
+            .map_or_else(Vec::new, |live| live.assets_for_save_shared());
         let proposals = live_port.as_ref().and_then(|live| live.proposals());
-        let (worker_project, worker_graph, worker_assets) = match live {
-            Some((mut project, graph, assets)) => {
-                let refresh = crate::plugin_live::refresh_plugin_states_before_save(&mut project);
-                if refresh.refreshed > 0 {
-                    report_notice(
-                        &ui,
-                        &format!("已重抓 {} 台插件的最新状态", refresh.refreshed),
-                        false,
-                    );
-                }
-                for (device_name, error) in &refresh.failures {
-                    report_notice(
-                        &ui,
-                        &format!(
-                            "插件状态重抓失败（{device_name}）：{error}。该设备按装载时旧快照保存，工程其余部分不受影响。"
-                        ),
-                        true,
-                    );
-                }
-                project.transport.playhead_ticks = Some(playhead_tick(&ui));
-                (project, Some(graph), assets)
-            }
-            None => (port.project.borrow().clone(), None, Vec::new()),
-        };
         let head = live_port.as_ref().and_then(|live| live.display().head);
         let fingerprint = live_port.as_ref().and_then(|live| live.fingerprint());
         let rename_title = (was_unnamed || target_changed) && !ui.get_project_title_explicit();
         let saved_at = yeban_model::project::now_unix_ms();
-        let worker_authority = authority.cloned();
+        let worker_authority = authority.clone();
+        let authority_for_worker = authority;
+        #[cfg(not(feature = "in-process-mcp"))]
+        let _ = &authority_for_worker;
+        let playhead_ticks = playhead_tick(&ui);
+        #[cfg(feature = "in-process-mcp")]
+        let raw_embedded_entries = live_port
+            .as_ref()
+            .map_or_else(Vec::new, |live| live.embedded_presets());
+        #[cfg(not(feature = "in-process-mcp"))]
+        let embedded_presets: Vec<(String, Vec<u8>)> = {
+            eprintln!(
+                "[yeban-app] 内嵌预设需要 in-process-mcp feature；本次构建未启用，保存不携带内嵌预设"
+            );
+            Vec::new()
+        };
         let save_weak = weak.clone();
         if let Some(eng) = engine.as_ref() {
             PENDING_SAVE_ENGINE.with(|slot| *slot.borrow_mut() = Some(Rc::clone(eng)));
@@ -220,6 +203,44 @@ pub fn wire_save_with_engine(
         let save_handle = std::thread::spawn(move || {
             if let Some(prev) = prev_save_worker {
                 let _ = prev.join();
+            }
+            #[cfg(feature = "in-process-mcp")]
+            let (mut worker_project, worker_graph) = match authority_for_worker.as_ref() {
+                Some(authority) => match authority.project() {
+                    Some(project) => (project, Some(authority.graph_arc())),
+                    None => (fallback_project, None),
+                },
+                None => (fallback_project, worker_graph),
+            };
+            #[cfg(not(feature = "in-process-mcp"))]
+            let (mut worker_project, worker_graph) = (fallback_project, worker_graph);
+            worker_project.transport.playhead_ticks = Some(playhead_ticks);
+            // 插件活实例登记表是 UI 线程 thread-local；当前产品里恒空，
+            // 这里保留保存前重抓的调用点，等编辑器真正登记活实例后再改
+            // 成“UI 收集状态、worker 应用”的两段式。
+            let refresh = crate::plugin_live::refresh_plugin_states_before_save(&mut worker_project);
+            if refresh.refreshed > 0 {
+                let notice_weak = save_weak.clone();
+                let message = format!("已重抓 {} 台插件的最新状态", refresh.refreshed);
+                let _ = notice_weak.upgrade_in_event_loop(move |ui| {
+                    report_notice(&ui, &message, false);
+                });
+            }
+            if !refresh.failures.is_empty() {
+                let notice_weak = save_weak.clone();
+                let message = refresh
+                    .failures
+                    .iter()
+                    .map(|(device_name, error)| {
+                        format!(
+                            "插件状态重抓失败（{device_name}）：{error}。该设备按装载时旧快照保存，工程其余部分不受影响。"
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let _ = notice_weak.upgrade_in_event_loop(move |ui| {
+                    report_notice(&ui, &message, true);
+                });
             }
             #[cfg(feature = "in-process-mcp")]
             let embedded_presets = {
@@ -7810,6 +7831,27 @@ pub fn stems_progress_text(
     }
 }
 
+/// T-FIX-2016751：逐轨进度读数（第 n/N 条 + 当前轨名）；百分比由
+/// [`report_stems_progress_with_track`] 用轨内帧数折算后追加，首轨渲染期间
+/// 也会前进，不再长期停在 0%。
+#[must_use]
+pub fn stems_progress_text_with_track(
+    lang: crate::cli::Language,
+    done: usize,
+    total: usize,
+    current: Option<&str>,
+) -> String {
+    if done == 0 && current.is_none() {
+        return crate::l9!(lang; format!("正在导出分轨 0/{total} · 准备中"); format!("Exporting stems 0/{total} · preparing"); format!("Export des stems 0/{total} · préparation"); format!("Exportando stems 0/{total} · preparando"); format!("Exportando stems 0/{total} · preparando"); format!("ステム書き出し 0/{total} · 準備中"); format!("스템 내보내기 0/{total} · 준비 중"); format!("Экспорт стемов 0/{total} · подготовка"); format!("Stem-Export 0/{total} · Vorbereitung"));
+    }
+    let index = done.saturating_add(1).min(total.max(1));
+    let base = crate::l9!(lang; format!("正在导出分轨 第 {index}/{total} 条"); format!("Exporting stem {index}/{total}"); format!("Export du stem {index}/{total}"); format!("Exportando stem {index}/{total}"); format!("Exportando stem {index}/{total}"); format!("ステム書き出し中 {index}/{total}"); format!("스템 내보내기 {index}/{total}"); format!("Экспорт стема {index}/{total}"); format!("Stem-Export {index}/{total}"));
+    match current {
+        Some(name) => format!("{base} · {name}"),
+        None => base,
+    }
+}
+
 /// T-FIX-2003176：分轨导出在途时再次触发的拒绝文案（九语闭集）。
 pub fn stems_export_in_progress_message(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
@@ -7831,6 +7873,11 @@ pub fn stems_export_in_progress_message(lang: crate::cli::Language) -> &'static 
 /// T-FIX-2003176：用户按下停止后的中性在途文案（九语闭集）。
 pub fn stems_cancel_requested_message(lang: crate::cli::Language) -> &'static str {
     crate::l9!(lang => "正在取消分轨导出…（已完成的文件会保留）"; "Cancelling stem export… (finished stems will be kept)"; "Annulation de l'export des stems… (les stems terminés seront conservés)"; "Cancelando la exportación de stems… (los stems terminados se conservarán)"; "Cancelando a exportação de stems… (os stems concluídos serão mantidos)"; "ステム書き出しをキャンセル中…（完了済みのファイルは保持されます）"; "스템 내보내기를 취소하는 중… (완료된 파일은 유지됩니다)"; "Отмена экспорта стемов… (завершённые стемы сохранятся)"; "Stem-Export wird abgebrochen… (fertige Stems bleiben erhalten)")
+}
+
+/// T-FIX-2016751：取消已受理、但 worker 还没进入渲染时的明确回执。
+pub fn stems_cancel_not_started_message(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "分轨导出已取消（尚未开始渲染，未生成任何文件）"; "Stem export cancelled before rendering started; no files were written"; "Export des stems annulé avant le début du rendu ; aucun fichier écrit"; "Exportación de stems cancelada antes de renderizar; no se escribió ningún archivo"; "Exportação de stems cancelada antes da renderização; nenhum ficheiro foi escrito"; "ステム書き出しはレンダリング開始前にキャンセルされ、ファイルは作成されていません"; "스템 내보내기가 렌더링 시작 전에 취소되어 파일이 생성되지 않았습니다"; "Экспорт стемов отменён до начала рендеринга; файлы не созданы"; "Stem-Export vor dem Rendern abgebrochen; es wurden keine Dateien geschrieben")
 }
 
 /// T-FIX-2003176：无在途批次时按停止的提示（九语闭集）。
@@ -8226,12 +8273,28 @@ pub fn demo_download_in_progress_status(
 
 /// 分轨导出在途进度写点（T-FIX-936：常驻状态行 ＋ 结构化回执，⛔ 不走 toast）。
 pub fn report_stems_progress(ui: &MainWindow, text: &str, done: usize, total: usize) {
-    // T-FIX-2015912：百分比复用 StemProgress::percent（总数 0 时 -1，进度条
-    // 隐藏）；文本后追加百分比，回执字段不动（百分比由 done/total 导出）。
+    report_stems_progress_with_track(ui, text, done, total, 0, 0, false);
+}
+
+/// T-FIX-2016751：带轨内帧数的分轨在途进度写点；整批百分比把当前轨的
+/// 完成帧折算进去（首轨渲染期间也前进），回执行仍只记 done/total。
+/// `track_active` 区分预渲染（整工程基线，`current=None`）与逐轨渲染；
+/// 逐轨阶段必须走整批百分比，不能误落回预渲染的固定 12% 份额。
+pub fn report_stems_progress_with_track(
+    ui: &MainWindow,
+    text: &str,
+    done: usize,
+    total: usize,
+    track_done: u64,
+    track_total: u64,
+    track_active: bool,
+) {
     let percent = yeban_mcp::domain::stems::StemProgress {
         done,
         total,
-        current: None,
+        current: track_active.then(String::new),
+        track_done,
+        track_total,
     }
     .percent();
     let receipt = module_receipt(

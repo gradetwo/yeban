@@ -986,6 +986,9 @@ pub fn export(
     )
 }
 
+/// 基线预渲染在整批进度里保留的百分比份额；其余份额按轨数与轨内帧数分配。
+const PREPARE_SHARE_PERCENT: i32 = 12;
+
 /// 一次分轨进度采样（T-FIX-936：流式落盘的检查点发出；与
 #[derive(Clone, Debug)]
 pub struct StemProgress {
@@ -995,15 +998,65 @@ pub struct StemProgress {
     pub total: usize,
     /// 刚完成的那条分轨的轨名（`done == 0` 的起始采样为 `None`）。
     pub current: Option<String>,
+    /// 当前轨已渲染的帧数（T-FIX-2016751：轨内进度；0 表示尚未进入渲染）。
+    pub track_done: u64,
+    /// 当前轨需要渲染的总帧数（`0` 表示未知/未开始）。
+    pub track_total: u64,
 }
 
 impl StemProgress {
     /// 本批百分比（`-1` = 总数为 0，无从算起；与下载读数同一口径）。
+    /// T-FIX-2016751：基线预渲染占固定份额，之后把当前轨的轨内帧数折算进
+    /// 整批百分比，首轨渲染期间也持续前进，而不是等整条轨落盘后才跳到 1/N。
     #[must_use]
     pub fn percent(&self) -> i32 {
-        self.done
-            .checked_mul(100)
-            .and_then(|scaled| scaled.checked_div(self.total))
+        if self.total == 0 {
+            return -1;
+        }
+        // 预渲染（基线整工程渲染）期间用保留份额显示，首轨开始后从该份额
+        // 继续向上爬，避免六个轨的批次在前 2 秒一直停在 0%。
+        // done>0 且无当前轨是取消/终局快照口径（2016184），按已完成份额算，
+        // 不得回落到预渲染份额。
+        if self.current.is_none() && self.done == 0 {
+            if self.track_total == 0 {
+                return 0;
+            }
+            let fraction = self
+                .track_done
+                .min(self.track_total)
+                .saturating_mul(100)
+                .checked_div(self.track_total)
+                .unwrap_or(0);
+            return (fraction * PREPARE_SHARE_PERCENT as u64 / 100) as i32;
+        }
+        let track_scaled = if self.track_total > 0 {
+            self.track_done
+                .min(self.track_total)
+                .saturating_mul(100)
+                .checked_div(self.track_total)
+                .unwrap_or(0) as usize
+        } else {
+            0
+        };
+        let scaled = self.done.saturating_mul(100).saturating_add(track_scaled);
+        let percent = PREPARE_SHARE_PERCENT as usize
+            + scaled
+                .saturating_mul(100 - PREPARE_SHARE_PERCENT as usize)
+                .checked_div(self.total.saturating_mul(100))
+                .unwrap_or(0);
+        percent.min(100) as i32
+    }
+
+    /// 当前轨内的百分比（无当前轨/未知总帧时 `-1`）。
+    #[must_use]
+    pub fn track_percent(&self) -> i32 {
+        if self.track_total == 0 {
+            return -1;
+        }
+        self.track_done
+            .min(self.track_total)
+            .saturating_mul(100)
+            .checked_div(self.track_total)
             .map_or(-1, |value| value as i32)
     }
 }
@@ -1026,7 +1079,7 @@ pub fn export_streaming_with_progress(
     request: &StemRequest,
     now_ms: u64,
     assets: &dyn render::AssetStore,
-    progress: &mut dyn FnMut(&StemProgress),
+    progress: &mut (dyn FnMut(&StemProgress) + Send),
 ) -> Result<StemBatch, Fault> {
     export_streaming_with_progress_cancellable(
         project,
@@ -1053,7 +1106,7 @@ pub fn export_streaming_with_progress_cancellable(
     now_ms: u64,
     assets: &dyn render::AssetStore,
     cancel: Option<&AtomicBool>,
-    progress: &mut dyn FnMut(&StemProgress),
+    progress: &mut (dyn FnMut(&StemProgress) + Send),
     confirmed_overwrite_targets: Option<&[PathBuf]>,
 ) -> Result<StemBatch, Fault> {
     store::guard_directory_output(&request.out_dir, Some(project_path))?;
@@ -1221,7 +1274,7 @@ fn export_with_sink(
     assets: &dyn render::AssetStore,
     mut sink: StemWriter<'_>,
     cancel: Option<&AtomicBool>,
-    progress: &mut dyn FnMut(&StemProgress),
+    progress: &mut (dyn FnMut(&StemProgress) + Send),
     confirmed_overwrite_targets: Option<&[PathBuf]>,
 ) -> Result<StemBatch, Fault> {
     store::guard_directory_output(&request.out_dir, Some(project_path))?;
@@ -1247,18 +1300,45 @@ fn export_with_sink(
         }
     }
     let (queue, mut skipped) = stem_queue(project, request);
+    let total_hint = queue.len();
+    // T-FIX-2016751：渲染线程要上报轨内帧数；`FnMut` 回调用互斥量串行化，
+    // 避免并行波次同时重入调用方回调。基线预渲染也走同一写点，前 2 秒不再
+    // 一直停在 0%。
+    let progress = std::sync::Mutex::new(progress);
+    let emit_progress = |sample: &StemProgress| {
+        if let Ok(mut callback) = progress.lock() {
+            (**callback)(sample);
+        }
+    };
+    emit_progress(&StemProgress {
+        done: 0,
+        total: total_hint,
+        current: None,
+        track_done: 0,
+        track_total: 0,
+    });
     let basis_project = project_without_audition(project);
     let basis_request = stem_render_request(&basis_project, None, None);
+    let baseline_progress = |track_done: u64, track_total: u64| {
+        emit_progress(&StemProgress {
+            done: 0,
+            total: total_hint,
+            current: None,
+            track_done,
+            track_total,
+        });
+    };
     // T-FIX-2016184：基线渲染本身就是一次全工程渲染，取消令牌须在渲染块
     // 内生效；否则取消要等整条基线渲完才停。取消时零提交（计划表尚未算出，
     // 缺失按请求范围计）。
-    let basis = match render::build_cancellable(
+    let basis = match render::build_cancellable_with_progress(
         &basis_project,
         project_path,
         &basis_request,
         now_ms,
         assets,
         cancel,
+        Some(&baseline_progress),
     ) {
         Ok(basis) => basis,
         Err(fault) if fault.is_render_cancelled() => {
@@ -1406,11 +1486,6 @@ fn export_with_sink(
     let batch_id = EntityId::new().to_canonical_string();
     let mut staged: Vec<(PathBuf, PathBuf)> = Vec::with_capacity(planned.len());
     let total = planned.len();
-    progress(&StemProgress {
-        done: 0,
-        total,
-        current: None,
-    });
     /// 零拷贝 `Sync` 资产池视图：在主线程上按工程引用的资产哈希一次性借出 `&[u8]`，
     /// 使有界多轨并行渲染无需给 `AssetStore` trait 加 `Sync` 约束。
     struct ScopedAssetStore<'a>(BTreeMap<yeban_model::AssetHash, &'a [u8]>);
@@ -1460,67 +1535,82 @@ fn export_with_sink(
     // 取消/报错时同样遵守 T-FIX-2016182 零提交约定（清理全部暂存，旧文件不动）。
     let max_workers = std::thread::available_parallelism()
         .map_or(1, std::num::NonZeroUsize::get)
-        .clamp(1, 4);
-    let render_single_stem = |track_id: EntityId, path: PathBuf, kind: &StemKind| {
-        let mut stem_project = project_without_audition(project);
-        match kind {
-            StemKind::Source => {
-                for &node in &source_nodes {
-                    if node == track_id {
-                        continue;
+        .clamp(1, 4)
+        // T-FIX-2016751：少量轨时按轨序串行，UI 能稳定显示“第 n/N 条”
+        // 与轨内百分比；大批量仍保留有界并行。
+        .min(if total <= 8 { 1 } else { 4 });
+    let render_single_stem =
+        |position: usize, track_id: EntityId, name: String, path: PathBuf, kind: &StemKind| {
+            let mut stem_project = project_without_audition(project);
+            match kind {
+                StemKind::Source => {
+                    for &node in &source_nodes {
+                        if node == track_id {
+                            continue;
+                        }
+                        if let Some(track) = stem_project.tracks.get_mut(&node) {
+                            track.mute = true;
+                        }
                     }
-                    if let Some(track) = stem_project.tracks.get_mut(&node) {
-                        track.mute = true;
+                }
+                StemKind::Bus {
+                    ancestors,
+                    descendants,
+                } => {
+                    for &node in &source_nodes {
+                        if ancestors.contains(&node) {
+                            continue;
+                        }
+                        if let Some(track) = stem_project.tracks.get_mut(&node) {
+                            track.mute = true;
+                        }
                     }
+                    for &node in &content_bus_nodes {
+                        if ancestors.contains(&node) {
+                            continue;
+                        }
+                        if let Some(track) = stem_project.tracks.get_mut(&node) {
+                            track.clips.clear();
+                            track.sampler = None;
+                        }
+                    }
+                    let flow: BTreeSet<EntityId> = ancestors.union(descendants).copied().collect();
+                    stem_project.routing_graph.edges.retain(|_, edge| {
+                        if edge.kind == RoutingKind::Sidechain {
+                            return true;
+                        }
+                        let (source, destination) = (edge.source_node, edge.destination_node);
+                        if !flow.contains(&source) || !flow.contains(&destination) {
+                            return false;
+                        }
+                        !(ancestors.contains(&source)
+                            && descendants.contains(&destination)
+                            && source != track_id
+                            && destination != track_id)
+                    });
                 }
             }
-            StemKind::Bus {
-                ancestors,
-                descendants,
-            } => {
-                for &node in &source_nodes {
-                    if ancestors.contains(&node) {
-                        continue;
-                    }
-                    if let Some(track) = stem_project.tracks.get_mut(&node) {
-                        track.mute = true;
-                    }
-                }
-                for &node in &content_bus_nodes {
-                    if ancestors.contains(&node) {
-                        continue;
-                    }
-                    if let Some(track) = stem_project.tracks.get_mut(&node) {
-                        track.clips.clear();
-                        track.sampler = None;
-                    }
-                }
-                let flow: BTreeSet<EntityId> = ancestors.union(descendants).copied().collect();
-                stem_project.routing_graph.edges.retain(|_, edge| {
-                    if edge.kind == RoutingKind::Sidechain {
-                        return true;
-                    }
-                    let (source, destination) = (edge.source_node, edge.destination_node);
-                    if !flow.contains(&source) || !flow.contains(&destination) {
-                        return false;
-                    }
-                    !(ancestors.contains(&source)
-                        && descendants.contains(&destination)
-                        && source != track_id
-                        && destination != track_id)
+            let stem_request = stem_render_request(&stem_project, Some(basis.frames), Some(path));
+            let track_name = name;
+            let track_progress = move |track_done: u64, track_total: u64| {
+                emit_progress(&StemProgress {
+                    done: position,
+                    total,
+                    current: Some(track_name.clone()),
+                    track_done,
+                    track_total,
                 });
-            }
-        }
-        let stem_request = stem_render_request(&stem_project, Some(basis.frames), Some(path));
-        render::build_cancellable(
-            &stem_project,
-            project_path,
-            &stem_request,
-            now_ms,
-            &scoped_assets,
-            cancel,
-        )
-    };
+            };
+            render::build_cancellable_with_progress(
+                &stem_project,
+                project_path,
+                &stem_request,
+                now_ms,
+                &scoped_assets,
+                cancel,
+                Some(&track_progress),
+            )
+        };
     let mut planned_iter = planned.into_iter().enumerate();
     loop {
         let mut wave: Vec<(usize, EntityId, String, String, PathBuf, StemKind)> =
@@ -1550,10 +1640,12 @@ fn export_with_sink(
         }
         let wave_start = wave[0].0;
         // T-FIX-2015912：波次渲染开始前先报首条轨的“正在渲”，并复检取消令牌。
-        progress(&StemProgress {
+        emit_progress(&StemProgress {
             done: wave_start,
             total,
             current: Some(wave[0].2.clone()),
+            track_done: 0,
+            track_total: 0,
         });
         if is_cancelled(cancel) {
             discard_staged_temps(&staged);
@@ -1571,7 +1663,7 @@ fn export_with_sink(
         let wave_results: Vec<WaveStemResult> = if wave.len() == 1 {
             let (position, track_id, name, file_name, path, kind) =
                 wave.into_iter().next().expect("non-empty wave");
-            let rendered = render_single_stem(track_id, path, &kind);
+            let rendered = render_single_stem(position, track_id, name.clone(), path, &kind);
             vec![(position, track_id, name, file_name, rendered)]
         } else {
             let render_ref = &render_single_stem;
@@ -1580,7 +1672,8 @@ fn export_with_sink(
                     .into_iter()
                     .map(|(position, track_id, name, file_name, path, kind)| {
                         scope.spawn(move || {
-                            let rendered = render_ref(track_id, path, &kind);
+                            let rendered =
+                                render_ref(position, track_id, name.clone(), path, &kind);
                             (position, track_id, name, file_name, rendered)
                         })
                     })
@@ -1597,10 +1690,12 @@ fn export_with_sink(
         };
         for (position, track_id, name, file_name, rendered) in wave_results {
             if position > wave_start {
-                progress(&StemProgress {
+                emit_progress(&StemProgress {
                     done: position,
                     total,
                     current: Some(name.clone()),
+                    track_done: 0,
+                    track_total: 0,
                 });
             }
             let artifact = match rendered {
@@ -1705,10 +1800,12 @@ fn export_with_sink(
                 }
                 row.artifact.bytes = Vec::new();
             }
-            progress(&StemProgress {
+            emit_progress(&StemProgress {
                 done: position + 1,
                 total,
                 current: Some(row.name.clone()),
+                track_done: 0,
+                track_total: 0,
             });
             stems.push(row);
         }
@@ -2243,6 +2340,58 @@ mod regression_tests {
             "every existing same-name target must be reported"
         );
         std::fs::remove_dir_all(&dir).expect("remove fixture dir");
+    }
+
+    #[test]
+    fn progress_percent_advances_through_prepare_and_tracks() {
+        let initial = StemProgress {
+            done: 0,
+            total: 6,
+            current: None,
+            track_done: 0,
+            track_total: 0,
+        };
+        assert_eq!(initial.percent(), 0);
+        let preparing_half = StemProgress {
+            done: 0,
+            total: 6,
+            current: None,
+            track_done: 50,
+            track_total: 100,
+        };
+        assert_eq!(preparing_half.percent(), 6);
+        let first_track_start = StemProgress {
+            done: 0,
+            total: 6,
+            current: Some("Kick".to_owned()),
+            track_done: 0,
+            track_total: 100,
+        };
+        assert_eq!(first_track_start.percent(), 12);
+        let first_track_half = StemProgress {
+            done: 0,
+            total: 6,
+            current: Some("Kick".to_owned()),
+            track_done: 50,
+            track_total: 100,
+        };
+        assert_eq!(first_track_half.percent(), 19);
+        let first_done = StemProgress {
+            done: 1,
+            total: 6,
+            current: Some("Kick".to_owned()),
+            track_done: 0,
+            track_total: 0,
+        };
+        assert_eq!(first_done.percent(), 26);
+        let all_done = StemProgress {
+            done: 6,
+            total: 6,
+            current: Some("Bass".to_owned()),
+            track_done: 0,
+            track_total: 0,
+        };
+        assert_eq!(all_done.percent(), 100);
     }
 
     #[test]

@@ -533,7 +533,6 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("export-wav-format-flac", Button, "FLAC"),
                 ("export-wav-format-mp3", Button, "MP3"),
                 ("export-wav-format-ogg", Button, "OGG（Vorbis）"),
-                ("export-wav-sample-rate-input", Combobox, "采样率（auto / 44100 / 48000 / 96000）"),
 
                 ("export-wav-format-flac", Button, "FLAC"),
                 ("export-wav-format-mp3", Button, "MP3"),
