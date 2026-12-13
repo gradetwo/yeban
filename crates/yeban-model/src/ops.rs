@@ -1000,6 +1000,25 @@ fn find_note<'a>(
     })
 }
 
+/// 非恒等变换与循环摆放互斥的唯一判定（T-FIX-2017679 / T-FIX-2018104）：
+/// `SetClipAudioTransform` 的正序守卫与 `SetClipAudioExtras` 的反序守卫
+/// 共用，命中即指名第一条循环摆放并响亮拒绝。
+fn reject_transform_on_looping_placements(
+    doc: &YebanProjectV1,
+    clip_id: EntityId,
+) -> Result<(), ModelError> {
+    for track in doc.tracks.values() {
+        for placement in track.clips.values() {
+            if placement.clip_id == clip_id && placement.loop_repeat().is_some() {
+                return Err(ModelError::AudioClipTransformOnLoopingPlacement {
+                    placement: placement.id,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Op {
     #[inline]
     fn reject_if(&self, mismatch: bool) -> Result<(), ModelError> {
@@ -1862,15 +1881,7 @@ impl Op {
                     reverse: false,
                 };
                 if !new_transform.is_identity() {
-                    for track in doc.tracks.values() {
-                        for placement in track.clips.values() {
-                            if placement.clip_id == *clip_id && placement.loop_repeat().is_some() {
-                                return Err(ModelError::AudioClipTransformOnLoopingPlacement {
-                                    placement: placement.id,
-                                });
-                            }
-                        }
-                    }
+                    reject_transform_on_looping_placements(doc, *clip_id)?;
                 }
                 Ok(())
             }
@@ -1918,15 +1929,7 @@ impl Op {
                 // 这一跳变：关反转、只改声像/送量、以及旧文档已存的
                 // 循环+反转状态的逃生路径都不受影响。
                 if !old_reverse && *new_reverse {
-                    for track in doc.tracks.values() {
-                        for placement in track.clips.values() {
-                            if placement.clip_id == *clip_id && placement.loop_repeat().is_some() {
-                                return Err(ModelError::AudioClipTransformOnLoopingPlacement {
-                                    placement: placement.id,
-                                });
-                            }
-                        }
-                    }
+                    reject_transform_on_looping_placements(doc, *clip_id)?;
                 }
                 Ok(())
             }
