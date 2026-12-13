@@ -11,7 +11,7 @@
 
 Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움말 $\to$ 단축키 안내에 표시되는 표가 그것이며, \texttt{yeban-app --print-shortcuts}가 출력하는 표와 출처는 같지만 행 집합은 서로 다르다(다음 단락 참조). 이 장은 기억을 돕기 위해 자주 쓰는 키를 작업 흐름별로 묶어 소개할 뿐, 두 번째 권위 표가 아니다. 전체 목록과 구현 상태는 앱 내부 레퍼런스를 확인하라.
 
-행 집합은 서로 다르다. 앱 내부 패널은 정책 표 바인딩 86개에 UI 층 직행 행 6개(I, H, Q, T, D, F4)를 더한 92행을 보여 준다. 반면 \texttt{--print-shortcuts} 출력은 정책 표 86행을 먼저 나열하고, 같은 셀 표기와 아래 수정자 누출에 대한 주석 블록을 붙인 뒤, 마지막에 직행 키 6개의 별도 섹션을 둔다. 출력의 주석 블록에는 수정자 누출 5건이 등록되어 있지만 앱 내부 패널에는 이 목록이 표시되지 않는다. Shift를 추가로 눌러도 Alt 형태에 일치한다 — \texttt{Alt+Shift+S}(장치 스택 탭, \texttt{Alt+S}와 동일), \texttt{Alt+Shift+1}(Session 뷰), \texttt{Alt+Shift+2}(Arrangement 뷰), \texttt{Alt+Shift+Left}(선택을 1 tick 왼쪽으로), \texttt{Alt+Shift+Right}(선택을 1 tick 오른쪽으로). 이는 파서의 기존 동작이며 별도로 등록된 바인딩이 아니다.
+행 집합은 서로 다르다. 앱 내부 패널은 정책 표 바인딩 86개에 UI 층 직행 행 6개(I, H, Q, T, D, F4)를 더한 92행을 보여 준다. 반면 \texttt{--print-shortcuts} 출력은 정책 표 86행을 먼저 나열하고, 같은 셀 표기와 아래 수정자 누출에 대한 주석 블록을 붙인 뒤, 마지막에 직행 키 6개의 별도 섹션을 둔다. 출력의 주석 블록에는 수정자 누출 5건이 등록되어 있지만 앱 내부 패널에는 이 목록이 표시되지 않는다. Shift를 추가로 눌러도 Alt 형태에 일치한다 — \texttt{Alt+Shift+S}(디바이스 스택 탭, \texttt{Alt+S}와 동일), \texttt{Alt+Shift+1}(Session 뷰), \texttt{Alt+Shift+2}(Arrangement 뷰), \texttt{Alt+Shift+Left}(선택을 1 tick 왼쪽으로), \texttt{Alt+Shift+Right}(선택을 1 tick 오른쪽으로). 이는 파서의 기존 동작이며 별도로 등록된 바인딩이 아니다.
 
 \section{앱 내부 도움말과 공유되는 정책 표}
 
@@ -217,7 +217,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \texttt{persona-cubase} & 전환: 믹싱 콘솔 작업 공간 (Mix \& Master) & Layout & --- \\
 \texttt{toggle-hotspots} & 혁신 워크플로 및 아키텍처 투시 켜기/끄기 (Insights) & Help & H \\
 \texttt{toggle-tooltips} & 호버 팁 켜기/끄기 & View & T \\
-\texttt{tab-stacked} & 하단 바: 장치 스택 (Stacked) & View & F3 \\
+\texttt{tab-stacked} & 하단 바: 디바이스 스택 (Stacked) & View & F3 \\
 \texttt{tab-devices} & 하단 바: 디바이스 랙 (Devices) & View & Shift+Tab \\
 \texttt{tab-mixer} & 하단 바: 믹서 콘솔 (Mixer) & View & X \\
 \texttt{tab-pianoroll} & 하단 바: 피아노 롤 (Piano Roll) & View & P \\

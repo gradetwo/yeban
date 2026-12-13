@@ -2544,7 +2544,7 @@ msgid "取消插件装载"
 msgstr "플러그인 불러오기 취소"
 
 msgid "设备机架内"
-msgstr "장치 랙 내"
+msgstr "디바이스 랙 내"
 
 msgid "输出 wav"
 msgstr "출력 wav"
