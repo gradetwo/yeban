@@ -56,9 +56,6 @@ msgstr "Current Timecode: Bar.Beat.Tick"
 msgid "工程主速度： 点击编辑输入 (20-999, 支持小数)"
 msgstr "Project Tempo: Click to edit (20-999, decimals supported)"
 
-
-
-
 msgid "调性 / 音阶：点击循环切换"
 msgstr "Key / Scale: Click to Cycle"
 
@@ -126,7 +123,6 @@ msgstr "Sidechain Key: None (Click to Switch)"
 
 msgid "侧链键源： 无可显示的音轨"
 msgstr "Sidechain Key: No Track to Display"
-
 
 msgid "侧链键源： 主总线不可侧链"
 msgstr "Sidechain Key: Master Bus Cannot Be Sidechained"
@@ -4712,7 +4708,6 @@ msgstr "Failed to normalize path `{}`: {}"
 msgid "保存目标 `{}` 无法取得 Windows 长名 ⇒ 拒绝写盘（避免把长文件名改成 8.3 短名）: {}"
 msgstr "Save target `{}` cannot be resolved to its Windows long name ⇒ refusing to write (to avoid renaming a long file name to an 8.3 short name): {}"
 
-
 msgid "保存落点不可用：{}"
 msgstr "Save destination unavailable: {}"
 
@@ -5609,7 +5604,6 @@ msgstr "Clean up unreferenced assets (list first, then confirm deletion)"
 msgid "清理未用"
 msgstr "Clean up unused"
 
-
 msgid "确认清理"
 msgstr "Confirm cleanup"
 
@@ -5717,13 +5711,11 @@ msgstr "Select a note first, then change its channel"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "The channel has reached the 0..=15 limit (or the note no longer exists)"
 
+msgid "通道 跟随轨道（右键可改）"
 msgstr "The channel is already at the 0..=15 boundary (or the note no longer exists)"
 
 msgid "通道 {}（右键可改）"
 msgstr "Channel {} (right-click to change)"
-
-msgid "通道 跟随轨道（右键可改）"
-msgstr "Channel: follow track (right-click to change)"
 
 msgid "MIDI 时钟发送失败（累计 {} 次）：{}；输出口按不在场处理"
 msgstr "Sending MIDI clock failed ({} times so far): {}; the output port is treated as absent"
@@ -5839,6 +5831,4 @@ msgstr "Clip move refused: preconditions expired or the clip no longer exists (r
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Clip trim refused: preconditions expired or the clip no longer exists (restored to the original state)"
-
-msgstr "Channel follows the track (right-click to change)"
 

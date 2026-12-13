@@ -56,9 +56,6 @@ msgstr "Timecode actuel : mesure.temps.tick"
 msgid "工程主速度： 点击编辑输入 (20-999, 支持小数)"
 msgstr "Tempo du projet : cliquer pour modifier (20-999, décimales prises en charge)"
 
-
-
-
 msgid "调性 / 音阶：点击循环切换"
 msgstr "Tonalité / Gamme : cliquer pour changer"
 
@@ -129,7 +126,6 @@ msgstr "Source sidechain : aucune piste à afficher"
 
 msgid "侧链键源： 主总线不可侧链"
 msgstr "Source sidechain : le bus master ne peut pas servir de clé"
-
 
 msgid "侧链键源： 轨 {} (点击切换)"
 msgstr "Source sidechain : piste {} (cliquer pour changer)"
@@ -4712,7 +4708,6 @@ msgstr "Échec de la normalisation du chemin `{}` : {}"
 msgid "保存目标 `{}` 无法取得 Windows 长名 ⇒ 拒绝写盘（避免把长文件名改成 8.3 短名）: {}"
 msgstr "La cible d'enregistrement `{}` ne peut pas être résolue en son nom long Windows ⇒ écriture refusée (pour éviter de renommer un nom de fichier long en nom court 8.3) : {}"
 
-
 msgid "保存落点不可用：{}"
 msgstr "Destination d'enregistrement indisponible : {}"
 
@@ -5603,13 +5598,11 @@ msgstr "Faire défiler la chaîne de périphériques vers la gauche"
 msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
 msgstr "Changez le suffixe du nom de fichier pour qu'il corresponde au format choisi (wav / bw64 / flac / mp3 / ogg), ou changez le format dans la boîte de dialogue pour qu'il corresponde au suffixe, puis réessayez."
 
-
 msgid "清理未引用资产（先列清单，再确认删除）"
 msgstr "Nettoyer les ressources non référencées (lister d'abord, puis confirmer la suppression)"
 
 msgid "清理未用"
 msgstr "Nettoyer l'inutilisé"
-
 
 msgid "确认清理"
 msgstr "Confirmer le nettoyage"
@@ -5716,13 +5709,6 @@ msgstr "Sélectionnez d'abord une note, puis changez son canal"
 
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "Le canal a atteint la limite 0..=15 (ou la note n'existe plus)"
-
-# --- T-FIX-2018608: note channel status line (audit 652 D1) ---
-msgid "先选中音符，再改通道"
-msgstr "Sélectionnez d'abord une note, puis modifiez son canal"
-
-msgid "通道已到 0..=15 边界（或音符已不存在）"
-msgstr "Le canal est déjà à la limite 0..=15 (ou la note n'existe plus)"
 
 msgid "通道 {}（右键可改）"
 msgstr "Canal {} (clic droit pour modifier)"
@@ -5844,6 +5830,4 @@ msgstr "Déplacement du clip refusé : préconditions expirées ou clip inexista
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Rognage du clip refusé : préconditions expirées ou clip inexistant (état d'origine restauré)"
-
-msgstr "Le canal suit la piste (clic droit pour modifier)"
 

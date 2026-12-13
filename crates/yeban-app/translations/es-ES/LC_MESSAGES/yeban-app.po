@@ -56,9 +56,6 @@ msgstr "Código de tiempo actual: compás.pulso.tic"
 msgid "工程主速度： 点击编辑输入 (20-999, 支持小数)"
 msgstr "Tempo del proyecto: clic para editar (20-999, admite decimales)"
 
-
-
-
 msgid "调性 / 音阶：点击循环切换"
 msgstr "Tonalidad / Escala: clic para cambiar"
 
@@ -129,7 +126,6 @@ msgstr "Fuente de sidechain: no hay pista que mostrar"
 
 msgid "侧链键源： 主总线不可侧链"
 msgstr "Fuente de sidechain: el bus maestro no puede ser clave"
-
 
 msgid "侧链键源： 轨 {} (点击切换)"
 msgstr "Fuente de sidechain: pista {} (clic para cambiar)"
@@ -4712,7 +4708,6 @@ msgstr "No se pudo normalizar la ruta `{}`: {}"
 msgid "保存目标 `{}` 无法取得 Windows 长名 ⇒ 拒绝写盘（避免把长文件名改成 8.3 短名）: {}"
 msgstr "El destino de guardado `{}` no se puede resolver a su nombre largo de Windows ⇒ se rechaza la escritura (para evitar renombrar un nombre de archivo largo a un nombre corto 8.3): {}"
 
-
 msgid "保存落点不可用：{}"
 msgstr "Destino de guardado no disponible: {}"
 
@@ -5715,13 +5710,6 @@ msgstr "Selecciona primero una nota y luego cambia su canal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "El canal ha llegado al límite 0..=15 (o la nota ya no existe)"
 
-# --- T-FIX-2018608: note channel status line (audit 652 D1) ---
-msgid "先选中音符，再改通道"
-msgstr "Seleccione primero una nota y luego cambie su canal"
-
-msgid "通道已到 0..=15 边界（或音符已不存在）"
-msgstr "El canal ya está en el límite 0..=15 (o la nota ya no existe)"
-
 msgid "通道 {}（右键可改）"
 msgstr "Canal {} (clic derecho para cambiar)"
 
@@ -5842,6 +5830,4 @@ msgstr "Movimiento del fragmento rechazado: condiciones previas caducadas o el f
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Recorte del fragmento rechazado: condiciones previas caducadas o el fragmento ya no existe (estado original restaurado)"
-
-msgstr "El canal sigue a la pista (clic derecho para cambiar)"
 

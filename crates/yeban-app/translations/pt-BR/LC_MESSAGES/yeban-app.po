@@ -56,9 +56,6 @@ msgstr "Timecode atual: compasso.batimento.tick"
 msgid "工程主速度： 点击编辑输入 (20-999, 支持小数)"
 msgstr "Tempo do projeto: clique para editar (20-999, suporta decimais)"
 
-
-
-
 msgid "调性 / 音阶：点击循环切换"
 msgstr "Tonalidade / Escala: clique para alternar"
 
@@ -129,7 +126,6 @@ msgstr "Fonte de sidechain: nenhuma faixa para exibir"
 
 msgid "未知轨"
 msgstr "Faixa desconhecida"
-
 
 msgid "侧链键源： 主总线不可侧链"
 msgstr "Fonte de sidechain: o bus master não aceita sidechain"
@@ -4712,7 +4708,6 @@ msgstr "Falha ao normalizar o caminho `{}`: {}"
 msgid "保存目标 `{}` 无法取得 Windows 长名 ⇒ 拒绝写盘（避免把长文件名改成 8.3 短名）: {}"
 msgstr "O destino de salvamento `{}` não pode ser resolvido para seu nome longo do Windows ⇒ escrita recusada (para evitar renomear um nome de arquivo longo para um nome curto 8.3): {}"
 
-
 msgid "保存落点不可用：{}"
 msgstr "Destino de salvamento indisponível: {}"
 
@@ -5715,13 +5710,6 @@ msgstr "Selecione primeiro uma nota e depois mude o canal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "O canal chegou ao limite 0..=15 (ou a nota não existe mais)"
 
-# --- T-FIX-2018608: note channel status line (audit 652 D1) ---
-msgid "先选中音符，再改通道"
-msgstr "Selecione uma nota primeiro e depois altere seu canal"
-
-msgid "通道已到 0..=15 边界（或音符已不存在）"
-msgstr "O canal já está no limite 0..=15 (ou a nota não existe mais)"
-
 msgid "通道 {}（右键可改）"
 msgstr "Canal {} (clique com o botão direito para alterar)"
 
@@ -5842,6 +5830,4 @@ msgstr "Movimento do clipe recusado: pré-condições expiradas ou o clipe não 
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Aparo do clipe recusado: pré-condições expiradas ou o clipe não existe mais (estado original restaurado)"
-
-msgstr "O canal segue a faixa (clique com o botão direito para alterar)"
 

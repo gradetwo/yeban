@@ -56,9 +56,6 @@ msgstr "Aktueller Timecode: Takt.Schlag.Tick"
 msgid "工程主速度： 点击编辑输入 (20-999, 支持小数)"
 msgstr "Projekttempo: Klicken zum Bearbeiten (20-999, Dezimalzahlen unterstützt)"
 
-
-
-
 msgid "调性 / 音阶：点击循环切换"
 msgstr "Tonart / Tonleiter: Klicken zum Wechseln"
 
@@ -4711,7 +4708,6 @@ msgstr "Pfad `{}` konnte nicht normalisiert werden: {}"
 msgid "保存目标 `{}` 无法取得 Windows 长名 ⇒ 拒绝写盘（避免把长文件名改成 8.3 短名）: {}"
 msgstr "Speicherziel `{}` kann nicht in seinen Windows-Langnamen aufgelöst werden ⇒ Schreiben verweigert (um zu vermeiden, dass ein langer Dateiname in einen 8.3-Kurznamen umbenannt wird): {}"
 
-
 msgid "保存落点不可用：{}"
 msgstr "Speicherziel nicht verfügbar: {}"
 
@@ -5714,13 +5710,6 @@ msgstr "Wähle zuerst eine Note aus und ändere dann ihren Kanal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "Der Kanal hat die Grenze 0..=15 erreicht (oder die Note existiert nicht mehr)"
 
-# --- T-FIX-2018608: note channel status line (audit 652 D1) ---
-msgid "先选中音符，再改通道"
-msgstr "Wählen Sie zuerst eine Note aus, dann ändern Sie den Kanal"
-
-msgid "通道已到 0..=15 边界（或音符已不存在）"
-msgstr "Der Kanal ist bereits an der Grenze 0..=15 (oder die Note existiert nicht mehr)"
-
 msgid "通道 {}（右键可改）"
 msgstr "Kanal {} (Rechtsklick zum Ändern)"
 
@@ -5841,6 +5830,4 @@ msgstr "Clip-Verschieben abgelehnt: Voraussetzungen abgelaufen oder Clip existie
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Clip-Kürzen abgelehnt: Voraussetzungen abgelaufen oder Clip existiert nicht mehr (ursprünglicher Zustand wiederhergestellt)"
-
-msgstr "Kanal folgt der Spur (Rechtsklick zum Ändern)"
 
