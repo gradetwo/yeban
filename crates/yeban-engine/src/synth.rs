@@ -1756,14 +1756,8 @@ impl SynthEngine {
 
     /// **离线/控制侧的武装入口**：从快照把工程里的乐器装进合成器。
     pub fn arm_from_snapshot(&mut self, snapshot: &EngineSnapshot) -> Result<(), SnapshotError> {
+        Self::validate_snapshot(snapshot)?;
         let master = snapshot.master();
-        if snapshot.tracks().is_empty()
-            && snapshot.tones().is_empty()
-            && snapshot.drums().is_empty()
-            && snapshot.sfz().is_empty()
-        {
-            return Err(SnapshotError::NoMasterBus);
-        }
         self.begin_snapshot(
             snapshot.sample_rate(),
             snapshot.tracks().keys().filter(|id| **id != master),
@@ -1773,6 +1767,18 @@ impl SynthEngine {
         self.align_cursors(snapshot.schedules().iter().filter(|(id, _)| **id != master));
         self.set_track_gain_scales(snapshot);
         self.arm_lane_from_snapshot(snapshot);
+        Ok(())
+    }
+
+    /// 校验快照是否具备可武装的主总线/轨道结构（零堆分配，与 [`Self::arm_from_snapshot`] 错误口径一致）。
+    pub fn validate_snapshot(snapshot: &EngineSnapshot) -> Result<(), SnapshotError> {
+        if snapshot.tracks().is_empty()
+            && snapshot.tones().is_empty()
+            && snapshot.drums().is_empty()
+            && snapshot.sfz().is_empty()
+        {
+            return Err(SnapshotError::NoMasterBus);
+        }
         Ok(())
     }
 
@@ -1797,13 +1803,7 @@ impl SynthEngine {
         snapshot: &EngineSnapshot,
         track: EntityId,
     ) -> Result<(), SnapshotError> {
-        if snapshot.tracks().is_empty()
-            && snapshot.tones().is_empty()
-            && snapshot.drums().is_empty()
-            && snapshot.sfz().is_empty()
-        {
-            return Err(SnapshotError::NoMasterBus);
-        }
+        Self::validate_snapshot(snapshot)?;
         let armable = track != snapshot.master() && snapshot.tracks().contains_key(&track);
         let tracks = armable.then_some(&track).into_iter();
         let tones = armable

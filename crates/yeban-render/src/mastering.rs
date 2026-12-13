@@ -619,13 +619,8 @@ pub fn measure_master_cancellable_at(
     let right_slice = &right[..frames];
     let phases = oversampling.phases();
 
-    let ((scan, integrated_lufs), (left_peak, right_peak)) = rayon::join(
-        || {
-            rayon::join(
-                || scan_short_term(rate, left_slice, right_slice),
-                || GatedLoudness::integrated_stereo_at(rate, left_slice, right_slice),
-            )
-        },
+    let (scan, (left_peak, right_peak)) = rayon::join(
+        || GatedLoudness::scan_stereo_with_integrated(rate, left_slice, right_slice),
         || {
             rayon::join(
                 || measure_channel_true_peak(left_slice, phases, cancel),
@@ -635,11 +630,10 @@ pub fn measure_master_cancellable_at(
     );
 
     let scan = scan?;
-    let integrated_lufs = integrated_lufs?;
     let true_peak = left_peak?.max(right_peak?);
 
     Some(MasterLoudness {
-        integrated_lufs,
+        integrated_lufs: scan.integrated_lufs,
         loudness_range_lu: loudness_range_from_short_term(&scan.short_terms),
         max_momentary_lufs: scan.max_momentary_lufs,
         max_short_term_lufs: scan.max_short_term_lufs,
@@ -651,20 +645,8 @@ pub fn measure_master_cancellable_at(
 /// 按 **1 s 步进**采样 3 s 短时窗口的读数（LUFS）; 采样率不受支持 ⇒ `None`。
 #[must_use]
 pub fn short_term_values(sample_rate: u32, left: &[f32], right: &[f32]) -> Option<Vec<f32>> {
-    scan_short_term(sample_rate as f32, left, right).map(|scan| scan.short_terms)
-}
-
-/// 短时扫描的内部结果: 1 s 步进的短时值 + 窗口最大值。
-struct Scan {
-    short_terms: Vec<f32>,
-    max_momentary_lufs: f32,
-    max_short_term_lufs: f32,
-}
-
-/// 用一个 [`GatedLoudness`] 喂完整段信号, 每 **1 s** 读一次短时值。
-fn scan_short_term(sample_rate: f32, left: &[f32], right: &[f32]) -> Option<Scan> {
-    let mut meter = GatedLoudness::for_sample_rate(sample_rate)?;
-    let step = sample_rate.round() as usize;
+    let mut meter = GatedLoudness::for_sample_rate(sample_rate as f32)?;
+    let step = (sample_rate as f32).round() as usize;
     if step == 0 {
         return None;
     }
@@ -680,11 +662,7 @@ fn scan_short_term(sample_rate: f32, left: &[f32], right: &[f32]) -> Option<Scan
     if start < frames {
         meter.add_stereo(&left[start..frames], &right[start..frames]);
     }
-    Some(Scan {
-        short_terms,
-        max_momentary_lufs: meter.max_momentary_lufs(),
-        max_short_term_lufs: meter.max_short_term_lufs(),
-    })
+    Some(short_terms)
 }
 
 /// 由 1 s 步进的短时值算 **LRA**（LU）; 没有任何值过门限 ⇒ `None`。

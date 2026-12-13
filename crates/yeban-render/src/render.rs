@@ -559,14 +559,21 @@ impl OutputStage {
             }
         }
         if self.pan_left != 1.0 || self.pan_right != 1.0 {
-            for frame in 0..frames {
-                let base = frame * channels;
-                out[base] *= self.pan_left;
-                if channels > 1 {
-                    out[base + 1] *= self.pan_right;
+            if channels == 2 {
+                for [l, r] in out[..frames * 2].as_chunks_mut::<2>().0 {
+                    *l *= self.pan_left;
+                    *r *= self.pan_right;
                 }
-                for channel in 2..channels {
-                    out[base + channel] = 0.0;
+            } else {
+                for frame in 0..frames {
+                    let base = frame * channels;
+                    out[base] *= self.pan_left;
+                    if channels > 1 {
+                        out[base + 1] *= self.pan_right;
+                    }
+                    for channel in 2..channels {
+                        out[base + channel] = 0.0;
+                    }
                 }
             }
         }
@@ -2074,12 +2081,19 @@ fn render_node_chunk(
             key_buffers: done_keys,
             offset: upstream_offset,
         };
-        render_node_with_upstream(state, &upstream, context, width)?;
-        my_buf[upstream_offset..upstream_offset + width].copy_from_slice(&state.buffer[..width]);
-        if state.key_tap {
-            my_key[upstream_offset..upstream_offset + width]
-                .copy_from_slice(&state.key_buffer[..width]);
-        }
+        let out_key = if state.key_tap {
+            Some(&mut my_key[upstream_offset..upstream_offset + width])
+        } else {
+            None
+        };
+        render_node_with_upstream(
+            state,
+            &upstream,
+            context,
+            width,
+            &mut my_buf[upstream_offset..upstream_offset + width],
+            out_key,
+        )?;
     }
     Ok(())
 }
@@ -2092,7 +2106,25 @@ fn render_node(
     width: usize,
 ) -> Result<(), RenderError> {
     let upstream = UpstreamView::States(done);
-    render_node_with_upstream(state, &upstream, context, width)
+    let mut out_buf = std::mem::take(&mut state.buffer);
+    let mut out_key = if state.key_tap {
+        Some(std::mem::take(&mut state.key_buffer))
+    } else {
+        None
+    };
+    let result = render_node_with_upstream(
+        state,
+        &upstream,
+        context,
+        width,
+        &mut out_buf[..width],
+        out_key.as_deref_mut().map(|buf| &mut buf[..width]),
+    );
+    state.buffer = out_buf;
+    if let Some(buf) = out_key {
+        state.key_buffer = buf;
+    }
+    result
 }
 
 fn render_node_with_upstream(
@@ -2100,10 +2132,12 @@ fn render_node_with_upstream(
     done: &UpstreamView<'_>,
     context: BlockContext,
     width: usize,
+    buffer: &mut [f32],
+    out_key: Option<&mut [f32]>,
 ) -> Result<(), RenderError> {
     let NodeState {
         node,
-        buffer,
+        buffer: _,
         source,
         incoming,
         send_automations,
@@ -2114,9 +2148,9 @@ fn render_node_with_upstream(
         inserts,
         phase_delay,
         phase_invert,
-        key_buffer,
+        key_buffer: _,
         key_input,
-        key_tap,
+        key_tap: _,
         key_gain,
         output,
     } = state;
@@ -2204,7 +2238,7 @@ fn render_node_with_upstream(
             }
         }
     }
-    if *key_tap {
+    if let Some(key_buffer) = out_key {
         key_buffer[..width].copy_from_slice(&buffer[..width]);
     }
     output.apply(

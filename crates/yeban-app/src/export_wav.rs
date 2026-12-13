@@ -748,14 +748,21 @@ pub fn measure_master_samples(
     }
     let mut left = Vec::with_capacity(frames);
     let mut right = Vec::with_capacity(frames);
-    for frame in 0..frames {
-        let base = frame * channels;
-        left.push(samples[base]);
-        right.push(if channels >= 2 {
-            samples[base + 1]
-        } else {
-            samples[base]
-        });
+    if channels == 2 {
+        for &[l, r] in samples[..frames * 2].as_chunks::<2>().0 {
+            left.push(l);
+            right.push(r);
+        }
+    } else {
+        for frame in 0..frames {
+            let base = frame * channels;
+            left.push(samples[base]);
+            right.push(if channels >= 2 {
+                samples[base + 1]
+            } else {
+                samples[base]
+            });
+        }
     }
     let master = yeban_render::mastering::measure_master(sample_rate, &left, &right)?;
     Some(WavMeasurement {

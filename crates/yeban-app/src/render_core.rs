@@ -508,9 +508,7 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
             }
         }
         let snapshot = std::sync::Arc::new(snapshot);
-        let mut probe = SynthEngine::new(snapshot.sample_rate());
-        probe
-            .arm_from_snapshot(&snapshot)
+        SynthEngine::validate_snapshot(&snapshot)
             .map_err(|error| WavExportError::Engine(error.to_string()))?;
         Some(snapshot)
     } else {

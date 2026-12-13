@@ -795,12 +795,21 @@ impl GatedLoudness {
 
     /// 喂入一段**立体声**样本；长度不等时按较短者工作（**不 panic**）。
     pub fn add_stereo(&mut self, left: &[f32], right: &[f32]) {
+        self.add_stereo_with_hop_observer(left, right, |_| {});
+    }
+
+    fn add_stereo_with_hop_observer(
+        &mut self,
+        left: &[f32],
+        right: &[f32],
+        mut on_hop: impl FnMut(f64),
+    ) {
         let frames = left.len().min(right.len());
         if self.k.is_stereo_state_zero()
             && left[..frames].iter().all(|&s| s.to_bits() == 0)
             && right[..frames].iter().all(|&s| s.to_bits() == 0)
         {
-            self.advance_silent_frames(frames);
+            self.advance_silent_frames_with_hop_observer(frames, on_hop);
             return;
         }
         let mut offset = 0usize;
@@ -814,7 +823,9 @@ impl GatedLoudness {
             self.hop_frames += step;
             offset += step;
             if self.hop_frames == self.hop_samples {
+                let completed_sum = self.hop_sum;
                 self.finish_hop();
+                on_hop(completed_sum);
             }
         }
     }
@@ -843,13 +854,23 @@ impl GatedLoudness {
     }
 
     /// 批量推进若干全零帧（K 加权状态已归零时与逐帧调用逐位等价）。
-    fn advance_silent_frames(&mut self, mut remaining: usize) {
+    fn advance_silent_frames(&mut self, remaining: usize) {
+        self.advance_silent_frames_with_hop_observer(remaining, |_| {});
+    }
+
+    fn advance_silent_frames_with_hop_observer(
+        &mut self,
+        mut remaining: usize,
+        mut on_hop: impl FnMut(f64),
+    ) {
         while remaining > 0 {
             let step = remaining.min(self.hop_samples - self.hop_frames);
             self.hop_frames += step;
             remaining -= step;
             if self.hop_frames == self.hop_samples {
+                let completed_sum = self.hop_sum;
                 self.finish_hop();
+                on_hop(completed_sum);
             }
         }
     }
@@ -944,24 +965,123 @@ impl GatedLoudness {
                 block_energies.push(z);
             }
         });
-        if gated_count == 0 {
-            return Some(f32::NEG_INFINITY);
-        }
-        let relative_gate = lufs_f64(gated_sum / gated_count as f64) + RELATIVE_GATE_LU;
-        let rel_gate_energy = libm::pow(10.0, (relative_gate - LUFS_OFFSET_DB) / 10.0);
-        let mut sum = 0.0f64;
-        let mut count = 0usize;
-        for z in block_energies {
-            if z > rel_gate_energy {
-                sum += z;
-                count += 1;
-            }
-        }
-        if count == 0 {
-            return Some(f32::NEG_INFINITY);
-        }
-        Some(lufs_of(sum / count as f64))
+        Some(finalize_integrated_blocks(
+            &block_energies,
+            gated_sum,
+            gated_count,
+        ))
     }
+
+    /// 单遍 K 加权扫描立体声，同时产出门限积分响度、1 秒步进短时序列及瞬时/短时最大值。
+    ///
+    /// 与分别调用 `integrated_stereo_at` + 按 1 秒步进 `add_stereo` 逐位等价，但省去一整遍 K 加权滤波。
+    #[must_use]
+    pub fn scan_stereo_with_integrated(
+        sample_rate: f32,
+        left: &[f32],
+        right: &[f32],
+    ) -> Option<StereoLoudnessScan> {
+        let mut meter = Self::for_sample_rate(sample_rate)?;
+        let step = sample_rate.round() as usize;
+        if step == 0 {
+            return None;
+        }
+        let hop = meter.hop_samples;
+        let block = hop * GATING_HOPS_PER_BLOCK;
+        let frames = left.len().min(right.len());
+        let estimated_blocks = if hop > 0 {
+            frames
+                .saturating_div(hop)
+                .saturating_sub(GATING_HOPS_PER_BLOCK - 1)
+        } else {
+            0
+        };
+        let mut block_energies = Vec::with_capacity(estimated_blocks);
+        let abs_gate_energy = libm::pow(10.0, (ABSOLUTE_GATE_LUFS - LUFS_OFFSET_DB) / 10.0);
+        let mut gated_sum = 0.0f64;
+        let mut gated_count = 0usize;
+        let mut gating_ring = [0.0f64; GATING_HOPS_PER_BLOCK];
+        let mut gating_pos = 0usize;
+        let mut gating_filled = 0usize;
+        let mut on_hop = |hop_sum: f64| {
+            if block == 0 {
+                return;
+            }
+            gating_ring[gating_pos] = hop_sum;
+            gating_pos += 1;
+            if gating_pos == GATING_HOPS_PER_BLOCK {
+                gating_pos = 0;
+            }
+            if gating_filled < GATING_HOPS_PER_BLOCK {
+                gating_filled += 1;
+            }
+            if gating_filled == GATING_HOPS_PER_BLOCK {
+                let sum: f64 = gating_ring.iter().sum();
+                let z = sum / block as f64;
+                if z > abs_gate_energy {
+                    gated_sum += z;
+                    gated_count += 1;
+                    block_energies.push(z);
+                }
+            }
+        };
+
+        let mut short_terms = Vec::with_capacity(frames / step + 1);
+        let mut start = 0usize;
+        while start + step <= frames {
+            let end = start + step;
+            meter.add_stereo_with_hop_observer(&left[start..end], &right[start..end], &mut on_hop);
+            short_terms.push(meter.short_term_lufs());
+            start = end;
+        }
+        if start < frames {
+            meter.add_stereo_with_hop_observer(
+                &left[start..frames],
+                &right[start..frames],
+                &mut on_hop,
+            );
+        }
+        let integrated_lufs = finalize_integrated_blocks(&block_energies, gated_sum, gated_count);
+        Some(StereoLoudnessScan {
+            integrated_lufs,
+            short_terms,
+            max_momentary_lufs: meter.max_momentary_lufs(),
+            max_short_term_lufs: meter.max_short_term_lufs(),
+        })
+    }
+}
+
+/// 单遍立体声响度扫描结果（门限积分 + 1 秒步进短时序列 + 瞬时/短时最大值）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct StereoLoudnessScan {
+    /// BS.1770-4 门限积分响度（LUFS）。
+    pub integrated_lufs: f32,
+    /// 按 1 秒步进采样的 3 秒短时响度序列（LUFS）。
+    pub short_terms: Vec<f32>,
+    /// 全程最大瞬时响度（400 ms，LUFS）。
+    pub max_momentary_lufs: f32,
+    /// 全程最大短时响度（3 s，LUFS）。
+    pub max_short_term_lufs: f32,
+}
+
+fn finalize_integrated_blocks(block_energies: &[f64], gated_sum: f64, gated_count: usize) -> f32 {
+    if gated_count == 0 {
+        return f32::NEG_INFINITY;
+    }
+    let relative_gate = lufs_f64(gated_sum / gated_count as f64) + RELATIVE_GATE_LU;
+    let rel_gate_energy = libm::pow(10.0, (relative_gate - LUFS_OFFSET_DB) / 10.0);
+    let mut sum = 0.0f64;
+    let mut count = 0usize;
+    for &z in block_energies {
+        if z > rel_gate_energy {
+            sum += z;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return f32::NEG_INFINITY;
+    }
+    lufs_of(sum / count as f64)
 }
 
 /// 输入侧的数值卫生：非有限样本按 0 处理（与 [`crate::meter::sanitize_sample`] 同口径）。
@@ -969,4 +1089,65 @@ impl GatedLoudness {
 #[must_use]
 fn clean(sample: f32) -> f32 {
     if sample.is_finite() { sample } else { 0.0 }
+}
+
+#[cfg(test)]
+mod scan_tests {
+    use super::*;
+
+    #[test]
+    fn scan_stereo_with_integrated_matches_separate_passes_bit_exact() {
+        let sr = 48_000.0_f32;
+        let step = sr.round() as usize;
+        // 4.5s mixed silence + stereo sine burst + tail silence
+        let total = step * 4 + step / 2;
+        let mut left = vec![0.0_f32; total];
+        let mut right = vec![0.0_f32; total];
+        for i in (step / 2)..(step * 3 + step / 4) {
+            let t = i as f32 / sr;
+            left[i] = 0.25 * libm::sinf(2.0 * core::f32::consts::PI * 440.0 * t);
+            right[i] = 0.18 * libm::sinf(2.0 * core::f32::consts::PI * 660.0 * t);
+        }
+
+        let scan = GatedLoudness::scan_stereo_with_integrated(sr, &left, &right)
+            .expect("48 kHz must be supported");
+        let expected_integrated = GatedLoudness::integrated_stereo_at(sr, &left, &right)
+            .expect("48 kHz must be supported");
+
+        let mut meter = GatedLoudness::for_sample_rate(sr).expect("48 kHz");
+        let mut expected_short_terms = Vec::new();
+        let mut start = 0usize;
+        while start + step <= total {
+            meter.add_stereo(&left[start..start + step], &right[start..start + step]);
+            expected_short_terms.push(meter.short_term_lufs());
+            start += step;
+        }
+        if start < total {
+            meter.add_stereo(&left[start..total], &right[start..total]);
+        }
+
+        assert_eq!(
+            scan.integrated_lufs.to_bits(),
+            expected_integrated.to_bits()
+        );
+        assert_eq!(
+            scan.max_momentary_lufs.to_bits(),
+            meter.max_momentary_lufs().to_bits()
+        );
+        assert_eq!(
+            scan.max_short_term_lufs.to_bits(),
+            meter.max_short_term_lufs().to_bits()
+        );
+        assert_eq!(scan.short_terms.len(), expected_short_terms.len());
+        for (a, b) in scan.short_terms.iter().zip(expected_short_terms.iter()) {
+            assert_eq!(a.to_bits(), b.to_bits());
+        }
+
+        // Pure silence (< 400ms and > 3s)
+        let silent = vec![0.0_f32; step * 4];
+        let silent_scan =
+            GatedLoudness::scan_stereo_with_integrated(sr, &silent, &silent).expect("48 kHz");
+        assert_eq!(silent_scan.integrated_lufs, f32::NEG_INFINITY);
+        assert_eq!(silent_scan.short_terms.len(), 4);
+    }
 }
