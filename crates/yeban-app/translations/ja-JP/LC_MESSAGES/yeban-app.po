@@ -5861,3 +5861,39 @@ msgstr "オーディオ書き出し設定パネル"
 
 msgid "导出音频 · 选项"
 msgstr "オーディオを書き出す · オプション"
+
+msgid "另存为"
+msgstr "名前を付けて保存"
+
+msgid "导入 MIDI 文件"
+msgstr "MIDI ファイルを読み込む"
+
+msgid "导入 MusicXML 文件"
+msgstr "MusicXML ファイルを読み込む"
+
+msgid "选择 SFZ 音色文件"
+msgstr "SFZ 音色ファイルを選択"
+
+msgid "选择 ysfx 的 JSFX 文件"
+msgstr "ysfx 用の JSFX ファイルを選択"
+
+msgid "选择 WAV 导出路径"
+msgstr "WAV 書き出し先を選択"
+
+msgid "选择分轨导出文件夹（主总线已排除）"
+msgstr "ステム書き出しフォルダーを選択（マスターバス除外）"
+
+msgid "选择样本文件"
+msgstr "サンプルファイルを選択"
+
+msgid "所有文件 (*.*)"
+msgstr "すべてのファイル (*.*)"
+
+msgid "目录不存在：{}。请先创建这个目录，或把路径改到已有的目录后重试。"
+msgstr "フォルダーがありません：{}。先に作成するか、既存のフォルダーに変更してください。"
+
+msgid "系统保存对话框打开失败（错误码 0x{}）。请重试；若仍失败，先在文件名框只填文件名，再在对话框里选目录。"
+msgstr "システムの保存ダイアログを開けませんでした（エラーコード 0x{}）。再試行してください。それでも失敗する場合は、ファイル名だけを入力し、ダイアログでフォルダーを選んでください。"
+
+msgid "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
+msgstr "ファイル名を取得できませんでした。もう一度入力するか、完全なパスを貼り付けてください（例：`C:\\Users\\Administrator\\Work\\MyProject.yeban`）。"

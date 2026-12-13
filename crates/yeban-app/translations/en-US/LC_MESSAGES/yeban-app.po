@@ -5862,3 +5862,39 @@ msgstr "Audio export settings panel"
 
 msgid "导出音频 · 选项"
 msgstr "Export audio · Options"
+
+msgid "另存为"
+msgstr "Save As"
+
+msgid "导入 MIDI 文件"
+msgstr "Import MIDI file"
+
+msgid "导入 MusicXML 文件"
+msgstr "Import MusicXML file"
+
+msgid "选择 SFZ 音色文件"
+msgstr "Choose SFZ instrument file"
+
+msgid "选择 ysfx 的 JSFX 文件"
+msgstr "Choose a JSFX file for ysfx"
+
+msgid "选择 WAV 导出路径"
+msgstr "Choose the WAV export path"
+
+msgid "选择分轨导出文件夹（主总线已排除）"
+msgstr "Choose the stems export folder (master bus excluded)"
+
+msgid "选择样本文件"
+msgstr "Choose a sample file"
+
+msgid "所有文件 (*.*)"
+msgstr "All files (*.*)"
+
+msgid "目录不存在：{}。请先创建这个目录，或把路径改到已有的目录后重试。"
+msgstr "The folder does not exist: {}. Create it first, or point the path at an existing folder and retry."
+
+msgid "系统保存对话框打开失败（错误码 0x{}）。请重试；若仍失败，先在文件名框只填文件名，再在对话框里选目录。"
+msgstr "The system save dialog could not open (error code 0x{}). Retry; if it still fails, type only the file name in the name box and pick the folder in the dialog."
+
+msgid "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
+msgstr "No file name was returned. Type the file name again, or paste a full path (for example `C:\\Users\\Administrator\\Work\\MyProject.yeban`)."

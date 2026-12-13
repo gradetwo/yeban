@@ -3442,7 +3442,7 @@ pub fn wire_aether_actions(
                             dir
                         } else if picker.can_prompt() {
                             let request = crate::file_picker::PickerRequest::folder(
-                                "选择分轨导出文件夹（主总线已排除）",
+                                crate::file_picker::PickerTitle::StemsFolder.text(),
                             )
                             .in_directory(stems_output_dir());
                             match picker.choose_folder(&request) {
@@ -4248,8 +4248,14 @@ pub fn wire_aether_actions(
                 report_notice(&ui, &crate::tr!("没有可修复的缺失样本"), true);
                 return;
             };
-            let request = crate::file_picker::PickerRequest::open("选择样本文件")
-                .with_extensions(["wav", "flac", "ogg", "aif", "aiff"]);
+            let request = crate::file_picker::PickerRequest::open(
+                crate::file_picker::PickerTitle::Sample.text(),
+            )
+            .with_extensions(
+                crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS
+                    .iter()
+                    .copied(),
+            );
             let picked = some_or_return!(picker.choose_open(&request));
             match crate::sfz_load::copy_replacement_sample(&picked, &missing) {
                 Ok(_target) => {

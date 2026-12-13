@@ -85,7 +85,7 @@ pub fn wire_save_with_engine(
                     .and_then(|live| live.with_project(|project| project.title.clone()))
                     .unwrap_or_else(|| port.project.borrow().title.clone());
                 let mut request = crate::file_picker::PickerRequest::save(
-                    "另存为",
+                    crate::file_picker::PickerTitle::SaveProjectAs.text(),
                     default_project_file_name(&title),
                 )
                 .with_extensions(["yeban"]);
@@ -422,8 +422,11 @@ pub(super) fn save_as_picker_request(
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
         .unwrap_or_else(|| default_project_file_name(project_title));
-    let mut request =
-        crate::file_picker::PickerRequest::save("另存为", file_name).with_extensions(["yeban"]);
+    let mut request = crate::file_picker::PickerRequest::save(
+        crate::file_picker::PickerTitle::SaveProjectAs.text(),
+        file_name,
+    )
+    .with_extensions(["yeban"]);
     if let Some(dir) = project_save_start_dir(current_target, document_dir()) {
         request = request.in_directory(dir);
     }
@@ -2436,7 +2439,10 @@ pub(super) fn begin_open_project(
 ) {
     let started = std::time::Instant::now();
     let picked = picker.choose_open(
-        &crate::file_picker::PickerRequest::open("打开工程").with_extensions(["yeban"]),
+        &crate::file_picker::PickerRequest::open(
+            crate::file_picker::PickerTitle::OpenProject.text(),
+        )
+        .with_extensions(["yeban"]),
     );
     let Some(path) = picked else {
         return;
@@ -2693,8 +2699,11 @@ pub fn wire_new_project(
                 return;
             }
             let picked = picker.choose_save(
-                &crate::file_picker::PickerRequest::save("新建工程", "project.yeban")
-                    .with_extensions(["yeban"]),
+                &crate::file_picker::PickerRequest::save(
+                    crate::file_picker::PickerTitle::NewProject.text(),
+                    "project.yeban",
+                )
+                .with_extensions(["yeban"]),
             );
             let Some(path) = picked else {
                 return;
@@ -5512,7 +5521,10 @@ pub(super) fn wire_startup_chooser_with_scan(
         ui.on_startup_open_existing(move || {
             let ui = upgrade_ui!(weak);
             let picked = picker.choose_open(
-                &crate::file_picker::PickerRequest::open("打开工程").with_extensions(["yeban"]),
+                &crate::file_picker::PickerRequest::open(
+                    crate::file_picker::PickerTitle::OpenProject.text(),
+                )
+                .with_extensions(["yeban"]),
             );
             let Some(path) = picked else {
                 return;
@@ -6402,7 +6414,10 @@ pub fn wire_import_audio(
         if cancel_active_audio_import(&ui) {
             return;
         }
-        let request = crate::file_picker::PickerRequest::open("导入音频").with_extensions(
+        let request = crate::file_picker::PickerRequest::open(
+            crate::file_picker::PickerTitle::ImportAudio.text(),
+        )
+        .with_extensions(
             crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS
                 .iter()
                 .copied(),

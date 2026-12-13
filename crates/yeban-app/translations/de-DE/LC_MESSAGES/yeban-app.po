@@ -5861,3 +5861,39 @@ msgstr "Panel für Audio-Export-Einstellungen"
 
 msgid "导出音频 · 选项"
 msgstr "Audio exportieren · Optionen"
+
+msgid "另存为"
+msgstr "Speichern unter"
+
+msgid "导入 MIDI 文件"
+msgstr "MIDI-Datei importieren"
+
+msgid "导入 MusicXML 文件"
+msgstr "MusicXML-Datei importieren"
+
+msgid "选择 SFZ 音色文件"
+msgstr "SFZ-Instrumentdatei wählen"
+
+msgid "选择 ysfx 的 JSFX 文件"
+msgstr "JSFX-Datei für ysfx wählen"
+
+msgid "选择 WAV 导出路径"
+msgstr "WAV-Exportpfad wählen"
+
+msgid "选择分轨导出文件夹（主总线已排除）"
+msgstr "Stem-Exportordner wählen (Master-Bus ausgenommen)"
+
+msgid "选择样本文件"
+msgstr "Sample-Datei wählen"
+
+msgid "所有文件 (*.*)"
+msgstr "Alle Dateien (*.*)"
+
+msgid "目录不存在：{}。请先创建这个目录，或把路径改到已有的目录后重试。"
+msgstr "Der Ordner existiert nicht: {}. Legen Sie ihn zuerst an oder wählen Sie einen vorhandenen Ordner."
+
+msgid "系统保存对话框打开失败（错误码 0x{}）。请重试；若仍失败，先在文件名框只填文件名，再在对话框里选目录。"
+msgstr "Das System-Speichern-Dialogfeld ließ sich nicht öffnen (Fehlercode 0x{}). Versuchen Sie es erneut; falls es weiter scheitert, tragen Sie nur den Dateinamen ein und wählen den Ordner im Dialog."
+
+msgid "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
+msgstr "Es wurde kein Dateiname übernommen. Geben Sie den Dateinamen erneut ein oder fügen Sie einen vollständigen Pfad ein (z. B. `C:\\Users\\Administrator\\Work\\MeinProjekt.yeban`)."

@@ -5861,3 +5861,39 @@ msgstr "Panel de ajustes de exportación de audio"
 
 msgid "导出音频 · 选项"
 msgstr "Exportar audio · Opciones"
+
+msgid "另存为"
+msgstr "Guardar como"
+
+msgid "导入 MIDI 文件"
+msgstr "Importar archivo MIDI"
+
+msgid "导入 MusicXML 文件"
+msgstr "Importar archivo MusicXML"
+
+msgid "选择 SFZ 音色文件"
+msgstr "Elegir archivo de instrumento SFZ"
+
+msgid "选择 ysfx 的 JSFX 文件"
+msgstr "Elegir un archivo JSFX para ysfx"
+
+msgid "选择 WAV 导出路径"
+msgstr "Elegir la ruta de exportación WAV"
+
+msgid "选择分轨导出文件夹（主总线已排除）"
+msgstr "Elegir la carpeta de exportación de stems (bus maestro excluido)"
+
+msgid "选择样本文件"
+msgstr "Elegir un archivo de sample"
+
+msgid "所有文件 (*.*)"
+msgstr "Todos los archivos (*.*)"
+
+msgid "目录不存在：{}。请先创建这个目录，或把路径改到已有的目录后重试。"
+msgstr "La carpeta no existe: {}. Créala primero o elige una carpeta existente."
+
+msgid "系统保存对话框打开失败（错误码 0x{}）。请重试；若仍失败，先在文件名框只填文件名，再在对话框里选目录。"
+msgstr "No se pudo abrir el diálogo de guardado del sistema (código de error 0x{}). Reinténtalo; si sigue fallando, escribe solo el nombre de archivo y elige la carpeta en el diálogo."
+
+msgid "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
+msgstr "No se recibió ningún nombre de archivo. Vuelve a escribirlo o pega una ruta completa (por ejemplo `C:\\Users\\Administrator\\Work\\MiProyecto.yeban`)."

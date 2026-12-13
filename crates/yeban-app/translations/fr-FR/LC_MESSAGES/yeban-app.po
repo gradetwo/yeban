@@ -5861,3 +5861,39 @@ msgstr "Panneau des réglages d'export audio"
 
 msgid "导出音频 · 选项"
 msgstr "Exporter l'audio · Options"
+
+msgid "另存为"
+msgstr "Enregistrer sous"
+
+msgid "导入 MIDI 文件"
+msgstr "Importer un fichier MIDI"
+
+msgid "导入 MusicXML 文件"
+msgstr "Importer un fichier MusicXML"
+
+msgid "选择 SFZ 音色文件"
+msgstr "Choisir un fichier d'instrument SFZ"
+
+msgid "选择 ysfx 的 JSFX 文件"
+msgstr "Choisir un fichier JSFX pour ysfx"
+
+msgid "选择 WAV 导出路径"
+msgstr "Choisir le chemin d'export WAV"
+
+msgid "选择分轨导出文件夹（主总线已排除）"
+msgstr "Choisir le dossier d'export des stems (bus master exclu)"
+
+msgid "选择样本文件"
+msgstr "Choisir un fichier d'échantillon"
+
+msgid "所有文件 (*.*)"
+msgstr "Tous les fichiers (*.*)"
+
+msgid "目录不存在：{}。请先创建这个目录，或把路径改到已有的目录后重试。"
+msgstr "Le dossier n'existe pas : {}. Créez-le d'abord ou choisissez un dossier existant."
+
+msgid "系统保存对话框打开失败（错误码 0x{}）。请重试；若仍失败，先在文件名框只填文件名，再在对话框里选目录。"
+msgstr "Le dialogue d'enregistrement système n'a pas pu s'ouvrir (code d'erreur 0x{}). Réessayez ; s'il échoue encore, saisissez seulement le nom du fichier et choisissez le dossier dans le dialogue."
+
+msgid "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
+msgstr "Aucun nom de fichier n'a été récupéré. Saisissez-le à nouveau ou collez un chemin complet (par exemple `C:\\Users\\Administrator\\Work\\MonProjet.yeban`)."

@@ -7052,7 +7052,7 @@ pub fn wire_module_actions_with_shared(
             let default_target = paths.borrow().export_midi.clone();
             let target = if picker.can_prompt() {
                 let request = crate::file_picker::PickerRequest::save(
-                    "导出 MIDI",
+                    crate::file_picker::PickerTitle::MidiExport.text(),
                     midi_export_suggested_name(&project_title),
                 )
                 .with_extensions(["mid"]);
@@ -7443,7 +7443,7 @@ pub fn wire_module_actions_with_shared(
             timer: &Rc<RefCell<crate::ui_scheduler::UiTimer>>,
             default_path: std::path::PathBuf,
             action: &'static str,
-            picker_title: &'static str,
+            picker_title: crate::file_picker::PickerTitle,
             extensions: &'static [&'static str],
             no_port_msg: &str,
             no_project_msg: &str,
@@ -7511,7 +7511,7 @@ pub fn wire_module_actions_with_shared(
             };
             let interactive = picker.can_prompt();
             let source = if interactive {
-                let request = crate::file_picker::PickerRequest::open(picker_title)
+                let request = crate::file_picker::PickerRequest::open(picker_title.text())
                     .with_extensions(extensions.iter().copied());
                 some_or_return!(picker.choose_open(&request))
             } else {
@@ -7573,7 +7573,7 @@ pub fn wire_module_actions_with_shared(
                 &timer_midi,
                 default_path,
                 "import-midi",
-                "导入 MIDI 文件",
+                crate::file_picker::PickerTitle::MidiFile,
                 &["mid", "midi"],
                 &crate::tr!("当前工程未处于可编辑状态，无法导入 MIDI。"),
                 &crate::tr!("当前工程已被关闭，无法导入 MIDI。"),
@@ -7612,7 +7612,7 @@ pub fn wire_module_actions_with_shared(
                 &timer_xml,
                 default_path,
                 "import-musicxml",
-                "导入 MusicXML 文件",
+                crate::file_picker::PickerTitle::MusicXml,
                 &["musicxml", "mxl"],
                 &crate::tr!("当前工程未处于可编辑状态，无法导入 MusicXML。"),
                 &crate::tr!("当前工程已被关闭，无法导入 MusicXML。"),

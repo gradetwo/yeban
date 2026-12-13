@@ -4815,8 +4815,9 @@ pub fn wire_plugin_jsfx_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picke
     let weak = ui.as_weak();
     ui.on_pick_plugin_jsfx(move || {
         let ui = upgrade_ui!(weak);
-        let request = crate::file_picker::PickerRequest::open("选择 ysfx 的 JSFX 文件")
-            .with_extensions(["jsfx"]);
+        let request =
+            crate::file_picker::PickerRequest::open(crate::file_picker::PickerTitle::Jsfx.text())
+                .with_extensions(["jsfx"]);
         let path = some_or_return!(picker.choose_open(&request));
         ui.set_plugin_jsfx_path(SharedString::from(path.to_string_lossy().as_ref()));
     });
@@ -4844,8 +4845,11 @@ pub fn wire_export_wav_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picker
                 .map(std::path::Path::to_path_buf);
             (name, directory)
         };
-        let mut request = crate::file_picker::PickerRequest::save("选择 WAV 导出路径", name)
-            .with_extensions(["wav"]);
+        let mut request = crate::file_picker::PickerRequest::save(
+            crate::file_picker::PickerTitle::WavExport.text(),
+            name,
+        )
+        .with_extensions(["wav"]);
         if let Some(directory) = directory {
             request = request.in_directory(directory);
         }
