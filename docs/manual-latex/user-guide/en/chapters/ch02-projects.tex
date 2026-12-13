@@ -59,6 +59,8 @@ a recent project returns you to where you left off.
 
 \screenshot{ch02-startup-chooser}{The startup project chooser with its navigation categories and the ``New Project'' entry}
 
+The New project column shows only an ``Empty project'' card at first; tempo, key signature, time signature and sample rate stay folded behind the ``Details'' row (no shortcut, never auto-expanded) --- defaults are under New project parameters below. All list categories share one search field that filters as you type and shows a clear button once it has text; demos switch between shelf and stack views; a demo download has a confirm dialog, a progress bar, cancel and retry-on-failure; a missing bundled library opens its own dialog with cancel, manual pick and retry; an empty list shows an empty state; the footer always holds ``Open existing project...'' and ``Cancel'', and the title-bar close button or Esc only closes the chooser without creating a project; a row is selected by a click and opened by double-click or Enter. The download status line (not downloaded / downloaded / total unknown) and failure messages are hard-coded Chinese and stay Chinese in the eight non-Chinese UIs.
+
 \subsection{Saving is atomic}
 
 Saving is atomic\index{atomic save}: content is written to a temporary location first and replaces the
@@ -202,7 +204,7 @@ does not take part in that decision (crates/yeban-mcp/src/domain/lock.rs:132). A
 be deleted, but deleting it is neither an unlock procedure nor required cleanup.
 
 \textbf{What the lock file records.} The metadata carries pid, hostname, app\_version, lock\_mode,
-started\_at, last\_heartbeat and project\_path (lock.rs:161-176). The heartbeat is written once when the
+started\_at, last\_heartbeat and project\_path (lock.rs:161-176).  Opening the dialog pre-fills the style and sub-style of the last successful save and shows a category hint: an existing name reuses that category, a new name creates one (the hint says none when no category exists yet); a static line at the bottom also states that clip contents are not stripped --- only actually referenced assets are kept, clips stay intact.The heartbeat is written once when the
 lock is taken and is not renewed afterwards; the 3-second renewal and 15-second staleness constants
 exist but are \emph{not} takeover criteria (lock.rs:13-17) --- never infer ``the other side is dead''
 from the lock file's timestamps, and staleness does not trigger a takeover.
@@ -354,7 +356,7 @@ empty project; they are written into the new project:
   \item \textbf{Tempo (BPM)}: accepted range 20--999; out-of-range or invalid input is loudly rejected (no new project is created, and the error is written to the receipt), not silently folded back into the legal domain.
   \item \textbf{Key signature}: it can be unset (the factory state of a canonical empty project), or use sharps/flats from $-7$ to $+7$. After a project is open, change the key signature with the key/scale button on the transport bar: each click steps one cell through a 31-cell table --- no key signature, 15 major cells (sharps/flats $-7$ to $+7$), 15 minor cells, then wraps back to no key signature; it is the only GUI entry for changing the key signature of an open project.
   \item \textbf{Time signature}: numerator 1--32; denominator only 1, 2, 4, 8, 16 or 32.
-  \item \textbf{Sample rate}: the project's audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value. The new-project dropdown lists exactly these five and starts with 48 kHz selected; sample rate is chosen only when creating a project, and an existing project has no switch entry. There is also a device-side sample-rate override (it changes only the device's requested rate, never the project rate); see ``Output and latency'' in Chapter 11.
+  \item \textbf{Sample rate}: the project's audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value.Those five values sit side by side as five buttons inside Details (not a dropdown), with 48 kHz preselected. There is also a device-side sample-rate override (it changes only the device's requested rate, never the project rate); see ``Output and latency'' in Chapter 11.
 
   \item \textbf{Sample rate}: the project's audio sample rate; only five fixed steps: 44.1 / 48 / 88.2 / 96 / 192 kHz, never an arbitrary Hz value. The new-project pane puts those five steps side by side as five buttons (not a dropdown): click one to take it, and 48 kHz is lit by default. Sample rate is chosen only when creating a project, and an existing project has no switch entry.
 \end{itemize}
