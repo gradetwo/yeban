@@ -432,11 +432,13 @@ La ligne d'état au-dessus de la liste affiche les comptes dans la langue actuel
 d'analyse supplémentaires inexistants sont nommés un par un.
 
 \textbf{Désactiver et réactiver} : le panneau ne filtre pas selon la disponibilité : les lignes utilisables, en échec, ignorées et désactivées affichent toutes un commutateur « Désactiver »/« Activer », donc les lignes en échec et ignorées se basculent aussi ; une ligne en échec n'a pas d'identifiant de classe et est donc désactivée au niveau module (tout le chemin est ignoré avant la prochaine analyse), tandis qu'une ligne avec identifiant de classe est désactivée au niveau classe (seule cette classe est masquée). Une entrée désactivée devient « désactivée », ne compte plus comme
+
+\textbf{Désactiver et réactiver} : chaque ligne peut être basculée — disponible, en échec ou déjà désactivée ; désactiver une ligne en échec l'inscrit aussi dans la liste, et l'analyse suivante l'ignore selon la règle à deux niveaux. Une entrée désactivée devient « désactivée », ne compte plus comme
 disponible et ne peut plus être chargée ; un clic sur « Activer » sur une ligne
 désactivée relance aussitôt une analyse pour qu'elle compte de nouveau. La
 liste des désactivés (liste noire) est conservée dans le fichier de réglages
 local \texttt{settings.json}, sous la clé \texttt{plugin\_status} ; c'est
-une configuration locale, non enregistrée avec le fichier de projet.
+une configuration locale, non enregistrée avec le fichier de projet.Le fichier se trouve dans le répertoire de configuration de la plate-forme : Linux \texttt{\$XDG\_CONFIG\_HOME/yeban/settings.json} (sinon \texttt{\textasciitilde/.config/yeban/settings.json}), macOS \texttt{\textasciitilde/Library/Application Support/yeban/settings.json}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json} ; \texttt{YEBAN\_SETTINGS\_PATH} le redirige vers un autre fichier, et le registre d'échecs \texttt{plugin-failures.json} reste toujours à côté. La liste ne filtre que la liste d'analyse et ne touche jamais au projet : un plugin déjà lié dans un projet n'est pas affecté et se charge et sonne toujours à l'ouverture.
 Supprimer la clé \texttt{plugin\_status} de \texttt{settings.json} vide
 toute la liste, et une clé absente vaut liste vide. Pour tout réactiver,
 cliquez sur « Activer » dans chaque ligne désactivée, ou supprimez la clé

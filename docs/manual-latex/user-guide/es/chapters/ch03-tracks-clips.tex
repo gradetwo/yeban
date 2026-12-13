@@ -466,11 +466,13 @@ fallidas, omitidas por controladores/compatibilidad y desactivadas). Las partes 
 uno por uno.
 
 \textbf{Desactivar y reactivar}: el panel no filtra por disponibilidad: las filas utilizables, fallidas, omitidas y desactivadas muestran todas un interruptor «Desactivar»/«Activar», así que las filas fallidas y omitidas también se pueden alternar; una fila fallida no tiene identificador de clase y por eso se desactiva a nivel de módulo (toda la ruta se omite antes del siguiente escaneo), mientras que una fila con identificador de clase se desactiva a nivel de clase (solo se oculta esa clase). Al desactivarla, la entrada pasa a «Desactivado», deja de contar
+
+\textbf{Desactivar y reactivar}: cada fila se puede conmutar: disponible, fallida o ya desactivada; desactivar una fila fallida también la inscribe en la lista, y el siguiente escaneo la omite según la regla de dos niveles. Al desactivarla, la entrada pasa a «Desactivado», deja de contar
 como disponible y no se puede cargar; pulsar «Activar» en una fila «Desactivado»
 lanza de inmediato un nuevo escaneo para que vuelva a contar. La lista de
 desactivados (lista negra) se guarda en el archivo local de ajustes
 \texttt{settings.json}, en la clave \texttt{plugin\_status}; es configuración
-local y no se guarda con el archivo del proyecto. Borrar la clave
+local y no se guarda con el archivo del proyecto.El archivo está en el directorio de configuración de la plataforma: Linux \texttt{\$XDG\_CONFIG\_HOME/yeban/settings.json} (o \texttt{\textasciitilde/.config/yeban/settings.json}), macOS \texttt{\textasciitilde/Library/Application Support/yeban/settings.json}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}; \texttt{YEBAN\_SETTINGS\_PATH} lo redirige a otro archivo, y el registro de fallos \texttt{plugin-failures.json} siempre queda junto a él. La lista solo filtra la lista de escaneo y nunca toca el proyecto: un plugin ya vinculado en un proyecto no se ve afectado y sigue cargándose y sonando al abrirlo. Borrar la clave
 \texttt{plugin\_status} de \texttt{settings.json} vacía toda la lista, y si
 la clave no existe se trata como una lista vacía. Para volver a activarlo
 todo, pulse «Activar» en cada fila desactivada o borre la clave y vuelva a

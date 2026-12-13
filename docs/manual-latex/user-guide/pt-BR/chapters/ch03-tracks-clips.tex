@@ -459,11 +459,13 @@ As duas variáveis de ambiente \texttt{YEBAN\_VST3\_PATHS} e \texttt{YEBAN\_CLAP
 A linha de estado acima da lista mostra as contagens no idioma atual: «N classes escaneadas: X utilizáveis, Y com falha, Z ignoradas, W desativadas». As partes de ignoradas e desativadas são omitidas por padrão, em três casos: sem plugins ignorados nem desativados, as duas partes não aparecem; com plugins ignorados mas nenhum desativado, apenas a parte de ignoradas é acrescentada após o número de falhas; assim que houver um plugin desativado, as quatro partes aparecem juntas (o número de ignoradas pode ser 0); diretórios de verificação extras inexistentes são nomeados um a um.
 
 \textbf{Desativar e reativar}: o painel não filtra por disponibilidade: linhas utilizáveis, com falha, ignoradas e desativadas mostram todas um interruptor «Desativar»/«Ativar», então linhas com falha e ignoradas também podem ser alternadas; uma linha com falha não tem identificador de classe e por isso é desativada no nível de módulo (todo o caminho é ignorado antes da próxima verificação), enquanto uma linha com identificador de classe é desativada no nível de classe (só essa classe é ocultada). Desativada, a entrada passa a «desativada», deixa de contar como
+
+\textbf{Desativar e reativar}: toda linha pode ser alternada — disponível, com falha ou já desativada; desativar uma linha com falha também a grava na lista, e a próxima verificação a ignora pela regra de dois níveis. Desativada, a entrada passa a «desativada», deixa de contar como
 disponível e não pode ser carregada; clicar em «Ativar» numa linha desativada
 dispara na hora uma nova verificação para que ela volte a contar. A lista de
 desativados (lista negra) fica guardada no arquivo local de configurações
 \texttt{settings.json}, na chave \texttt{plugin\_status}; é configuração
-local e não é salva com o arquivo do projeto. Apagar a chave
+local e não é salva com o arquivo do projeto.O arquivo fica no diretório de configuração da plataforma: Linux \texttt{\$XDG\_CONFIG\_HOME/yeban/settings.json} (ou \texttt{\textasciitilde/.config/yeban/settings.json}), macOS \texttt{\textasciitilde/Library/Application Support/yeban/settings.json}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}; \texttt{YEBAN\_SETTINGS\_PATH} redireciona para outro arquivo, e o registro de falhas \texttt{plugin-failures.json} fica sempre ao lado. A lista filtra apenas a lista de escaneamento e nunca mexe no projeto: um plug-in já vinculado num projeto não é afetado e continua carregando e soando ao abrir. Apagar a chave
 \texttt{plugin\_status} de \texttt{settings.json} esvazia toda a lista, e a
 ausência da chave é tratada como lista vazia. Para reativar tudo, clique em
 «Ativar» em cada linha desativada ou apague a chave e verifique novamente.

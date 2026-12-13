@@ -448,10 +448,12 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 지목된다.
 
 \textbf{비활성화와 다시 활성화}: 패널은 사용 가능 여부로 거르지 않고 사용 가능·실패·건너뜀·비활성 모든 행에 「비활성화」/「활성화」 스위치를 그린다. 실패 행과 건너뜀 행도 전환할 수 있으며, 실패 행은 클래스 ID가 없어 모듈 단위 비활성이 된다(다음 스캔 전에 경로 전체가 건너뛰어진다). 클래스 ID가 있는 행은 클래스 단위 비활성이며 그 클래스만 숨는다. 비활성화하면 그 항목은 「비활성」이 되어 사용 가능으로 집계되지 않고
+
+\textbf{비활성화와 다시 활성화}: 목록의 모든 행(사용 가능·실패·이미 비활성)을 전환할 수 있다. 실패 행을 비활성화해도 같은 목록에 기록되며, 다음 스캔에서 두 단계 규칙으로 건너뛴다. 비활성화하면 그 항목은 「비활성」이 되어 사용 가능으로 집계되지 않고
 불러올 수도 없다. 비활성 행에서 「활성화」를 누르면 곧바로 새 스캔이 시작되어
 다시 집계에 들어간다. 비활성화 목록(블랙리스트)은 로컬 설정 파일
 \texttt{settings.json}의 \texttt{plugin\_status} 키에 저장되며, 프로젝트
-파일과 함께 저장되지 않는 로컬 설정이다. \texttt{settings.json}에서
+파일과 함께 저장되지 않는 로컬 설정이다.파일 위치는 플랫폼 설정 디렉터리로, Linux는 \texttt{\$XDG\_CONFIG\_HOME/yeban/settings.json}(미설정 시 \texttt{\textasciitilde/.config/yeban/settings.json}), macOS는 \texttt{\textasciitilde/Library/Application Support/yeban/settings.json}, Windows는 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}이다. \texttt{YEBAN\_SETTINGS\_PATH}로 다른 파일을 가리킬 수 있고, 실패 원장 \texttt{plugin-failures.json}은 항상 그 옆에 있다. 이 목록은 스캔 목록만 걸러내고 프로젝트는 건드리지 않는다. 프로젝트에 이미 바인딩된 플러그인은 영향을 받지 않고 열면 그대로 로드되어 소리 난다. \texttt{settings.json}에서
 \texttt{plugin\_status} 키를 삭제하면 목록 전체가 비워지고, 키가 없으면 빈
 목록으로 취급된다. 모두 다시 활성화하려면 비활성 행마다 「활성화」를 누르거나,
 키를 삭제한 뒤 다시 스캔하면 된다.

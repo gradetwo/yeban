@@ -479,12 +479,14 @@ Die Statuszeile über der Liste zeigt die Zähler in der aktuellen Sprache; sie 
 einzeln beim Namen genannt.
 
 \textbf{Deaktivieren und wieder aktivieren}: das Panel filtert nicht nach Verfügbarkeit: nutzbare, fehlgeschlagene, übersprungene und deaktivierte Zeilen zeigen alle einen Schalter „Deaktivieren“/„Aktivieren“, auch fehlgeschlagene und übersprungene Zeilen lassen sich also umschalten; eine fehlgeschlagene Zeile hat keine Klassen-ID und wird deshalb auf Modulebene deaktiviert (der ganze Pfad wird vor dem nächsten Scan übersprungen), während eine Zeile mit Klassen-ID auf Klassenebene deaktiviert wird (nur diese Klasse wird ausgeblendet). Deaktiviert wird der Eintrag zu „Deaktiviert“, zählt nicht
+
+\textbf{Deaktivieren und wieder aktivieren}: jede Zeile lässt sich umschalten – verfügbar, fehlgeschlagen oder bereits deaktiviert; auch eine fehlgeschlagene Zeile landet beim Deaktivieren in der Liste, und der nächste Scan überspringt sie nach der Zwei-Stufen-Regel. Deaktiviert wird der Eintrag zu „Deaktiviert“, zählt nicht
 mehr als verfügbar und lässt sich nicht laden; ein Klick „Aktivieren“ auf einer
 deaktivierten Zeile startet sofort einen neuen Scan, damit der Eintrag wieder in
 die Zählung eingeht. Die Deaktivierungsliste (Blacklist) wird in der lokalen
 Einstellungsdatei \texttt{settings.json} unter dem Schlüssel
 \texttt{plugin\_status} gespeichert; sie ist lokale Konfiguration und wird
-nicht mit der Projektdatei gespeichert. Löschen Sie den Schlüssel
+nicht mit der Projektdatei gespeichert.Die Datei liegt im Plattform-Konfigurationsverzeichnis: Linux \texttt{\$XDG\_CONFIG\_HOME/yeban/settings.json} (sonst \texttt{\textasciitilde/.config/yeban/settings.json}), macOS \texttt{\textasciitilde/Library/Application Support/yeban/settings.json}, Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}; \texttt{YEBAN\_SETTINGS\_PATH} lenkt sie auf eine andere Datei um, und das Fehlerledger \texttt{plugin-failures.json} liegt immer daneben. Die Liste filtert nur die Scanliste und rührt das Projekt nicht an: ein bereits im Projekt gebundenes Plugin bleibt unberührt und wird beim Öffnen weiterhin geladen und klingt. Löschen Sie den Schlüssel
 \texttt{plugin\_status} aus \texttt{settings.json}, um die gesamte Liste zu
 leeren; ein fehlender Schlüssel gilt als leere Liste. Um alles wieder zu
 aktivieren, klicken Sie in jeder deaktivierten Zeile auf „Aktivieren“ oder

@@ -12,16 +12,13 @@ de	工程没有主总线，无法给主总线装设备	pre-existing:cjk-residue
 de	扫描	pre-existing:cjk-residue
 de	扫描 VST3 插件	pre-existing:cjk-residue
 de	插件	pre-existing:cjk-residue
-en	available	pre-existing:case-space-drift
 en	disabled	pre-existing:case-space-drift
 en	工程没有主总线，无法给主总线装设备	pre-existing:cjk-residue
 es	aplicar	pre-existing:case-space-drift
-es	disponible	pre-existing:case-space-drift
 es	没有撤销会话，无法生成	pre-existing:cjk-residue
 fr	+ 插件与 ARA…	pre-existing:cjk-residue
 fr	VST3 插件	pre-existing:cjk-residue
 fr	appliquer	pre-existing:case-space-drift
-fr	disponible	pre-existing:case-space-drift
 fr	écoute	pre-existing:case-space-drift
 fr	打开插件与 ARA 面板	pre-existing:cjk-residue
 fr	扫描	pre-existing:cjk-residue
@@ -30,14 +27,12 @@ fr	插件	pre-existing:cjk-residue
 fr	没有撤销会话，无法生成	pre-existing:cjk-residue
 fr	目标轨：<name>	pre-existing:cjk-residue
 ko	工程没有主总线，无法给主总线装设备	pre-existing:cjk-residue
-pt-BR	disponível	pre-existing:case-space-drift
 ko	没有撤销会话，无法生成	pre-existing:cjk-residue
 ko	预备	pre-existing:cjk-residue
 pt-BR	没有撤销会话，无法生成	pre-existing:cjk-residue
 pt-BR	预备	pre-existing:cjk-residue
 ru	+ 插件与 ARA…	pre-existing:cjk-residue
 ru	VST3 插件	pre-existing:cjk-residue
-ru	доступно	pre-existing:case-space-drift
 ru	применить	pre-existing:case-space-drift
 ru	工程没有主总线， 无法给主总线装设备	pre-existing:cjk-residue
 ru	打开插件与 ARA 面板	pre-existing:cjk-residue

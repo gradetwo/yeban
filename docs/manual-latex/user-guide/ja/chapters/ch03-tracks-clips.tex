@@ -433,11 +433,13 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 スキャンディレクトリは 1 件ずつ名前で示されます。
 
 \textbf{無効化と再有効化}：パネルは利用可否で絞り込まず、利用可能・失敗・スキップ・無効のどの行にも「無効化」／「有効化」スイッチを出します。失敗行とスキップ行も切り替えられ、失敗行はクラス ID を持たないためモジュール単位の無効化になります（次回スキャン前にパスごとスキップされます）。クラス ID を持つ行はクラス単位の無効化で、そのクラスだけが隠れます。
+
+\textbf{無効化と再有効化}：一覧の各行（利用可能・失敗・既に無効）を切り替えられる。失敗行を無効化しても同じリストに記録され、次のスキャンでは二段階規則で飛ばされる。
 無効化すると項目は「無効」になり、利用可能として数えられず、読み込めません。
 無効行で「有効化」を押すと、すぐに新しいスキャンが始まり、再び集計に加わります。
 無効化リスト（ブラックリスト）は、本機の設定ファイル \texttt{settings.json} の
 \texttt{plugin\_status} キーに保存されます。これは本機設定であり、プロジェクト
-ファイルには保存されません。\texttt{settings.json} から
+ファイルには保存されません。ファイルの場所はプラットフォームの設定ディレクトリで、Linux は \texttt{\$XDG\_CONFIG\_HOME/yeban/settings.json}（未設定なら \texttt{\textasciitilde/.config/yeban/settings.json}）、macOS は \texttt{\textasciitilde/Library/Application Support/yeban/settings.json}、Windows は \texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}。\texttt{YEBAN\_SETTINGS\_PATH} で別ファイルへ一括で向けられ、失敗台帳 \texttt{plugin-failures.json} は常にその隣に置かれる。このリストはスキャン一覧を絞るだけでプロジェクトには触れない。プロジェクトに既にバインドされたプラグインは影響を受けず、開けば従来どおりロードされて鳴る。\texttt{settings.json} から
 \texttt{plugin\_status} キーを削除するとリスト全体が空になり、キーがなければ
 空リストとして扱われます。すべて再有効化するには、無効行ごとに「有効化」を
 押すか、キーを削除して再スキャンしてください。
