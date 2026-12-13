@@ -295,6 +295,8 @@ Es gibt genau 2 Werkvorlagen mit folgenden Vorgaben: „Einspuriger Keyboard-Ein
 
 \screenshot{ch02-template-dialog}{Der Dialog „Als Vorlage speichern“ mit drei Feldern, Hinweiszeile und Bestätigungszustand bei gleichem Namen}
 
+Kategoriehinweis und Wiederverwendung: Der Dialog „Als Vorlage speichern“ listet die bereits vorhandenen Paare (Stil / Substil) der Benutzervorlagen; ein vorhandenes Paar wird wiederverwendet, ein neuer Name legt einen neuen Ordner an. Der gespeicherte Schnappschuss entfernt keine Clip-Inhalte --- Clips, Noten und Automatisierung gehen unverändert in die Vorlage; nur nicht referenzierte Assets, der Undo-Stapel und nicht zusammengeführte Vorschläge werden beschnitten. Ist das Benutzervorlagen-Wurzelverzeichnis unbrauchbar (nicht absolut, außerhalb des Home-Verzeichnisses oder nicht lesbar), wird das Speichern abgelehnt und der Fehlertext in die Hinweiszeile des Dialogs geschrieben, ohne Schreibzugriff. Validierungsfehler, IO-Fehler und Scan-Diagnosen des Vorlagenmoduls sind weiterhin hart kodiertes Chinesisch und in den anderen acht UI-Sprachen unübersetzt --- eine nicht lokalisierte Grenze. Namenskonflikte vergleichen Pfadliterale: Auf einem case-insensitiven Dateisystem treffen ``Drum'' und ``drum'' einander und überschreiben sich, ohne zusätzliche Groß-/Kleinschreibungsfaltung. Jede Auswahlebene (Stil, Substil, Vorlagenname) sortiert nach Byteordnung; gleichnamige Fabrik- und Benutzervorlagen stehen nebeneinander, ohne Deduplizierung oder Verdeckung.
+
 \subsection{Vorlagenorte, Scan und Startdetails}
 
 \begin{itemize}

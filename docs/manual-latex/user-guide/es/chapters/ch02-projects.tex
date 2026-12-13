@@ -304,6 +304,8 @@ Hay exactamente 2 plantillas de fábrica con estos valores: «Iniciación al tec
 
 \screenshot{ch02-template-dialog}{El diálogo Guardar como plantilla mostrando los tres campos, la línea de sugerencia y el estado de confirmación por mismo nombre}
 
+Aviso de categoría y reutilización: el diálogo Guardar como plantilla lista los pares (estilo / subestilo) ya presentes en las plantillas de usuario; un par existente se reutiliza y un nombre nuevo crea una carpeta nueva. La instantánea guardada no elimina el contenido de los clips: clips, notas y automatización entran intactos; solo se podan los recursos no referenciados, la pila de deshacer y las propuestas sin fusionar. Si la raíz de plantillas de usuario no sirve (no absoluta, fuera del directorio personal o ilegible) se rechaza el guardado y el texto del error vuelve a la línea de aviso del diálogo, sin escribir en disco. Los errores de validación, de E/S y los diagnósticos de escaneo del módulo siguen en chino codificado y no se traducen en las otras ocho interfaces: un límite sin localizar. Los conflictos de nombre comparan rutas literales: en un sistema de archivos insensible a mayúsculas ``Drum'' y ``drum'' coinciden y se sobrescriben, sin plegado adicional. Cada nivel del selector (estilo, subestilo, nombre) ordena por bytes; las plantillas de fábrica y de usuario con el mismo nombre triple se listan en paralelo, sin deduplicar ni ocultar.
+
 \subsection{Ubicaciones de plantillas, escaneo y detalles de inicio}
 
 \begin{itemize}

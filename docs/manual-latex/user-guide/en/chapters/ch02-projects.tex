@@ -285,6 +285,8 @@ There are exactly 2 factory templates with these defaults: ``Single-Track Keyboa
 
 \screenshot{ch02-template-dialog}{The Save As Template dialog showing the three fields, hint line and same-name confirmation state}
 
+Category hint and reuse: the Save As Template dialog lists the (style / sub-style) pairs already present among user templates; typing an existing pair reuses that folder, a new name creates a new folder. The saved snapshot does not strip clip content --- clips, notes and automation go into the template unchanged; only unreferenced assets, the undo stack and unmerged proposals are pruned. If the user template root is unusable (not absolute, outside the home directory, or unreadable) the save is refused and the error text is written back into the dialog hint line, with no disk writes. Validation errors, IO errors and scan diagnostics in the template module are still hard-coded Chinese and are not translated in the other eight UI languages --- an unlocalized boundary. Same-name conflicts compare path literals: on a case-insensitive filesystem ``Drum'' and ``drum'' hit each other and overwrite, with no extra case folding. Each chooser level (style, sub-style, template name) sorts by byte order, and a factory and a user template with the same three-part name are listed side by side without de-duplication or shadowing.
+
 \subsection{Template locations, scanning and startup details}
 
 \begin{itemize}
