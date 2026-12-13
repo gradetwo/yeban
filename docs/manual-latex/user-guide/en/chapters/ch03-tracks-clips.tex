@@ -306,11 +306,13 @@ At the right end of the timeline clip block (to the right of the title) the gain
 
 Clip gain only means something for audio clips: MIDI clips have no such parameter, and a
 gain request aimed at a MIDI clip is rejected outright rather than silently treated as
-0 dB. There are two write entries, both ultimately through \texttt{Op::SetClipGain}: the GUI's
+0 dB. There are two entries for changing an existing clip's gain, both ultimately through \texttt{Op::SetClipGain}: the GUI's
 clip context menu item ``Clip gain (dB)'' (the audio-only entry described above), and the MCP
 tool \texttt{yeban\_edit\_notes}. With MCP, put one op of the form
 \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} into the proposal's
 \texttt{ops}; that value only reaches the project when the proposal is merged.
+
+Gain can also be written when the clip is created: the MCP tool \texttt{yeban\_import\_audio} accepts an optional \texttt{gainDb} (default 0.0; it must be a finite number, with no dB floor or ceiling) and writes it straight into the new clip's \texttt{gain\_db}, whether or not the clip is placed on a track; when \texttt{clipId} is omitted it also feeds the deterministic derivation of the clip's identity, so changing the gain yields a different clip. \texttt{svs\_job} likewise accepts an optional \texttt{gainDb} (default 0.0), but only together with a \texttt{trackId} placement---giving \texttt{gainDb} without \texttt{trackId} is refused loudly---and forwards it to the same import path when placing. The GUI ``Clip gain (dB)'' field, by contrast, does not project the current value: it starts out as \texttt{0.0}, opening the menu does not fill in the clip's real gain, and afterwards it keeps whatever text was last typed; read the real gain from the timeline label, because applying without editing writes back whatever number the field shows.
 
 The value is in dB and only has to be finite: there is no dB floor or ceiling (no ±12 dB
 clamping). Playback adds clip gain and track volume in dB and then converts to linear

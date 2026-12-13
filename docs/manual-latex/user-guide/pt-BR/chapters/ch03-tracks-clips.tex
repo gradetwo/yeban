@@ -306,9 +306,11 @@ Na extremidade direita do bloco do clipe na linha do tempo (à direita do títul
 
 O ganho de clipe só faz sentido para clipes de áudio: um clipe MIDI não tem esse
 parâmetro, e um pedido de ganho dirigido a um clipe MIDI é recusado de forma explícita,
-nunca tratado em silêncio como 0 dB. Há duas entradas de escrita, ambas em última instância por \texttt{Op::SetClipGain}: o item de menu de contexto do clipe da GUI «Ganho do clipe (dB)» (a entrada somente de áudio descrita acima) e a ferramenta MCP \texttt{yeban\_edit\_notes}: coloque uma operação
+nunca tratado em silêncio como 0 dB. Há duas entradas para alterar o ganho de um clipe existente, ambas em última instância por \texttt{Op::SetClipGain}: o item de menu de contexto do clipe da GUI «Ganho do clipe (dB)» (a entrada só para áudio descrita acima) e a ferramenta MCP \texttt{yeban\_edit\_notes}: coloque uma operação
 \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} nas \texttt{ops} da
 proposta; o valor só chega ao projeto quando a proposta é mesclada.
+
+O ganho também pode ser escrito na criação do clipe: a ferramenta MCP \texttt{yeban\_import\_audio} aceita um \texttt{gainDb} opcional (padrão 0.0; deve ser um número finito, sem piso nem teto em dB) e o escreve diretamente no \texttt{gain\_db} do clipe novo, seja ele colocado numa faixa ou não; se \texttt{clipId} for omitido, ele também participa da derivação determinística da identidade do clipe, de modo que mudar o ganho produz outro clipe. O \texttt{svs\_job} aceita igualmente um \texttt{gainDb} opcional (padrão 0.0), mas só junto com uma colocação por \texttt{trackId} --- dar \texttt{gainDb} sem \texttt{trackId} é recusado em voz alta --- e, ao colocar, o repassa ao mesmo caminho de importação. O campo da GUI «Ganho do clipe (dB)», por outro lado, não projeta o valor atual: começa em \texttt{0.0}, abrir o menu não preenche o ganho real do clipe e depois ele conserva o último texto digitado; o ganho real se lê no rótulo da linha do tempo, pois aplicar sem editar grava de volta o número que o campo mostra.
 
 O valor é em dB e só precisa ser finito: não há piso nem teto em dB (nada de limitar a
 ±12 dB). A reprodução soma o ganho do clipe e o volume da faixa em dB e então converte

@@ -310,9 +310,11 @@ En el extremo derecho del bloque del clip en la línea de tiempo (a la derecha d
 
 La ganancia de clip solo tiene sentido para clips de audio: un clip MIDI no tiene ese
 parámetro, y una petición de ganancia dirigida a un clip MIDI se rechaza de forma
-explícita, nunca se trata en silencio como 0 dB. Hay dos entradas de escritura, ambas en última instancia a través de \texttt{Op::SetClipGain}: el elemento de menú contextual del clip de la GUI «Ganancia del clip (dB)» (la entrada solo de audio descrita arriba) y la herramienta MCP \texttt{yeban\_edit\_notes}: pon una operación
+explícita, nunca se trata en silencio como 0 dB. Hay dos entradas para cambiar la ganancia de un clip existente, ambas en última instancia a través de \texttt{Op::SetClipGain}: el elemento de menú contextual del clip de la GUI «Ganancia del clip (dB)» (la entrada solo de audio descrita arriba) y la herramienta MCP \texttt{yeban\_edit\_notes}: pon una operación
 \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} en las \texttt{ops} de la
 propuesta; el valor solo llega al proyecto cuando la propuesta se fusiona.
+
+La ganancia también puede escribirse al crear el clip: la herramienta MCP \texttt{yeban\_import\_audio} acepta un \texttt{gainDb} opcional (por defecto 0.0; debe ser un número finito, sin suelo ni techo en dB) y lo escribe directamente en el \texttt{gain\_db} del clip nuevo, se coloque o no en una pista; si se omite \texttt{clipId}, también participa en la derivación determinista de la identidad del clip, de modo que cambiar la ganancia produce otro clip. \texttt{svs\_job} acepta igualmente un \texttt{gainDb} opcional (por defecto 0.0), pero solo junto con una colocación mediante \texttt{trackId} ---dar \texttt{gainDb} sin \texttt{trackId} se rechaza en voz alta--- y al colocar lo pasa a la misma ruta de importación. El campo de la GUI «Ganancia del clip (dB)», en cambio, no proyecta el valor actual: empieza en \texttt{0.0}, abrir el menú no rellena la ganancia real del clip y después conserva el último texto escrito; la ganancia real se lee en la etiqueta de la línea de tiempo, porque aplicar sin editar vuelve a escribir el número que muestra el campo.
 
 El valor está en dB y solo debe ser finito: no hay suelo ni techo en dB (no se recorta a
 ±12 dB). La reproducción suma la ganancia del clip y el volumen de la pista en dB y luego

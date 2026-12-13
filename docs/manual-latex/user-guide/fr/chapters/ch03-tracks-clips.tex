@@ -292,9 +292,11 @@ Les entrées refusent bruyamment (la notification indique la raison) au lieu d'i
 
 Le gain de clip n'a de sens que pour les clips audio : un clip MIDI n'a pas ce paramètre,
 et une demande de gain visant un clip MIDI est refusée explicitement, jamais traitée
-silencieusement comme 0 dB. Il y a deux points d'écriture, tous deux in fine via \texttt{Op::SetClipGain} : l'élément de menu contextuel du clip de la GUI « Gain du clip (dB) » (l'entrée audio uniquement décrite ci-dessus) et l'outil MCP \texttt{yeban\_edit\_notes} :
+silencieusement comme 0 dB. Il y a deux points d'écriture pour modifier le gain d'un clip existant, tous deux in fine via \texttt{Op::SetClipGain} : l'élément de menu contextuel du clip de la GUI « Gain du clip (dB) » (l'entrée audio uniquement décrite ci-dessus) et l'outil MCP \texttt{yeban\_edit\_notes} :
 placez une opération \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} dans
 les \texttt{ops} de la proposition ; la valeur n'atteint le projet qu'après fusion.
+
+Le gain peut aussi s'écrire dès la création du clip : l'outil MCP \texttt{yeban\_import\_audio} accepte un \texttt{gainDb} optionnel (0.0 par défaut ; il doit être un nombre fini, sans plancher ni plafond dB) et l'écrit directement dans le \texttt{gain\_db} du nouveau clip, que celui-ci soit placé sur une piste ou non ; si \texttt{clipId} est omis, il participe aussi à la dérivation déterministe de l'identité du clip, de sorte que changer le gain produit un autre clip. \texttt{svs\_job} accepte de même un \texttt{gainDb} optionnel (0.0 par défaut), mais seulement avec un placement par \texttt{trackId} --- donner \texttt{gainDb} sans \texttt{trackId} est refusé bruyamment --- et le transmet au même chemin d'import lors du placement. Le champ GUI « Gain du clip (dB) », en revanche, ne projette pas la valeur actuelle : il démarre à \texttt{0.0}, l'ouverture du menu ne remplit pas le gain réel du clip, et il conserve ensuite le dernier texte saisi ; le gain réel se lit sur l'étiquette de la timeline, car appliquer sans modifier réécrit le nombre affiché dans le champ.
 
 La valeur est en dB et doit seulement être finie : il n'y a ni plancher ni plafond dB
 (pas d'écrêtage à ±12 dB). La lecture additionne le gain du clip et le volume de la piste
