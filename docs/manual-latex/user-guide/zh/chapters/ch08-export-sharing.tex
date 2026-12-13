@@ -410,7 +410,6 @@ PPQ 与工程一致（960）。音符以外的构造不保证都能装进 SMF；
 
 拍号分母不是 2 的幂时，整个 SMF 导出失败（\texttt{UnsupportedTimeSignature}），不是跳过该点；正常入口建不出这种工程，只有手改工程文件才会触发。
 
-继续用 \texttt{.yeban} 容器。滑音（slide）折进弯音曲线（标准 E0 载体）；轨内最大弯音超过 ±2 半音时，编码器在该通道 tick 0 写 RPN 弯音灵敏度（CC 101/100/6/38）并按新范围换算全部弯音，上限 24 半音。导出还写调号（工程调号）、标题（工程标题 → conductor 轨名）与版权（工程署名 → FF 02）；空串不传。拍号分母不是 2 的幂时，整个 SMF 导出失败（UnsupportedTimeSignature）；正常入口建不出这种工程，只有手改工程文件会触发。
 
 GUI 这条入口在有对话框的装配里先弹原生保存框：建议文件名由工程标题派生（保留
 字母、数字、空格、\texttt{-}、\texttt{\_}，其余字符折成 \texttt{-}，空标题回落到
@@ -646,7 +645,7 @@ LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \textt
 \toprule
 \textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
 \midrule
-MIDI & 通用、可编辑音符与鼓点；几乎任何 DAW 都能收。 & 不携带音频、插件与设备状态；phonemes、probability / ratchet、loop_config 不导出。probability、ratchet、micro\_timing\_ticks、pitch\_bend\_curve、phonemes 五个音符字段只能经 MCP 写入，MIDI 导出时不带出（见第 4 章）。 & 常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。 & “文件 $\to$ 导出 MIDI”；核对轨道映射与鼓点。 \\
+MIDI & 通用、可编辑音符与鼓点；几乎任何 DAW 都能收。 & 不携带音频、插件与设备状态；phonemes、probability / ratchet、loop_config 不导出。 probability、ratchet、phonemes 只能经 MCP 写入且不导出；micro\_timing\_ticks 由 GUI 人性化/量化/清除与 MCP 写入、同样不导出；pitch\_bend\_curve 与 slide 在 MIDI 导出时折进标准 E0 弯音事件（见第 4 章）。 & 常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。 & “文件 $\to$ 导出 MIDI”；核对轨道映射与鼓点。 \\
 Logic 工程 & 实验性写出 Logic 工程 bundle；音色来自供体通道条，用户 EQ/混响/采样器不进 bundle，不保留插件状态。 & 专有格式、实验特性；对方需要 Logic，版本差异要核。 & 常见于 Logic 用户之间的交接；依据是 DAW 原生工程的协作习惯。 & CLI 实验特性 --export-logic；GUI 入口以本版为准，未编译时响亮说明。 \\
 ALS & 实验性写出 Ableton 风格 LiveSet XML；不声称能被 Live 打开，不保留会话与设备状态。 & 专有格式、实验特性；版本与插件依赖强。 & 常见于 Ableton 用户之间的交接；依据是 Live 原生工程的协作习惯。 & CLI 实验特性 --export-als；GUI 入口以本版为准，未编译时响亮说明。 \\
 MusicXML & 谱面交换通用，记谱软件可读；音符与速度/拍号可编辑。 & 不携带音频、插件与排版；导出只有 CLI/MCP、无界面入口，.mxl 只进不出。 & 常见于与记谱软件交接；依据是 MusicXML 的谱面交换地位。 & CLI --export-musicxml 或 MCP yeban\_export\_musicxml；导入有文件菜单入口。 \\

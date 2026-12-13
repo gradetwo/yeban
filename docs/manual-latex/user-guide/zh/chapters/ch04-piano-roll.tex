@@ -135,9 +135,11 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 卷帘底部表情区在模型里有五条泳道：力度（Velocity）、调制轮（ModWheel，CC1）、表情（Expression，CC11）、延音踏板（Sustain，CC64）与弯音（PitchBend，0--127、64 为中心）。当前界面只暴露力度泳道（见上一节），其余四条在卷帘里没有切换入口：CC1、CC11、CC64 的点写在轨道的 \texttt{midiCc} 自动化泳道上（经 MCP 自动化写入，值 0--127），弯音泳道以内部控制器号 120 的 \texttt{midiCc} 目标落点；aether 动作 \texttt{piano-roll:expression-point} 可在播放头处写一个弯音中心点（归一化 0.5，即 64）。 \texttt{MidiCc} 目标的 \texttt{controller} 为 0--127，\texttt{channel} 为可选通道 0--15（\texttt{None} 表示旧文档缺省）；导入时同一控制器号按通道拆成不同泳道，导出时取泳道的 \texttt{channel}，未设时沿用本轨通道。导入时 CC7 进音量泳道、CC10 进声相泳道，其余 CC 进 \texttt{MidiCc} 泳道，Program Change 与 SysEx 丢弃并给出原因；弯音伪控制器号 120 导出时按号原样写出，在导出文件中是 All Sound Off 语义。
 
-每个音符还可带一条弯音曲线 \texttt{pitchBendCurve}：点是（tick，cents）对，tick 为绝对 tick 且必须严格升序，同 tick 重复会被拒（\texttt{PitchBendTicksNotAscending}），cents 范围 -1200--1200。两种写路径：整体替换（\texttt{setNotePitchShape} 或建音符时给 \texttt{pitchBendCurve}，空曲线即无弯音）与单点增删改（\texttt{setNotePitchBendPoint}，cents 为整数时插入或改值、为 \texttt{null} 时删除该 tick 的点）。
+每个音符还可带一条弯音曲线 \texttt{pitchBendCurve}：点是（tick，cents）对，tick 为绝对 tick 且必须严格升序，同 tick 重复会被拒（\texttt{PitchBendTicksNotAscending}），cents 范围 -1200--1200。两种写路径：整体替换（\texttt{setNotePitchShape} 或建音符时给 \texttt{pitchBendCurve}，空曲线即无弯音）与单点增删改（\texttt{setPitchBendPoint}，cents 为整数时插入或改值、为 \texttt{null} 时删除该 tick 的点）。 滑音的写入口须点名键名：\texttt{setNotePitchShape} 要求 \texttt{newPitchBendCurve} 与 \texttt{newSlide} 两键一并给出（\texttt{newSlide} 为对象，或 \texttt{null} 清空滑音）；滑音对象里 \texttt{durationTicks}（$\ge1$）与 \texttt{targetPitch}（0--127）必填，\texttt{curve} 可选、缺省 \texttt{Linear}。建音符时的 \texttt{slide} 字段用同一组键。
 
 触后是「导入丢弃、实时可用」的分裂面：SMF 导入时复音触后（0xA0）与通道触后（0xD0）都被丢弃，模型没有对应字段，导入报告会点名；但实时演奏的通道触后（0xD0）会被接收并映射为 MPE 压力（值除以 127）。MPE 本身按 16 个通道各自保存弯音、触后压力（0--1）与 CC74 音色/滑音（0--1），各声部按所属通道独立消费；没有收到任何非零 MPE 调制时走零开销快路径，不改变普通演奏的开销与听感。
+
+MPE 三轴的消费映射须登记：弯音以音分直接作用于声部音高；压力把声部增益乘以 $1+0.5\times$压力；CC74 滑音把滤波截止频率乘以 $2^{2\times\text{slide}}$（最高 4 倍），滤波被旁路时滑音无作用。耦合面：MPE 写入同时覆盖轨道全局 CC 表——\texttt{cc\_values[74]} 写 slide$\times127$、\texttt{cc\_values[11]} 写 pressure$\times127$，最后到达的通道胜出，故 MPE 压力会静默驱动整轨 CC11 表情值。实时复音触后（0xA0）被静默忽略（仅计数），只有通道触后（0xD0）可用，逐音符复音压力的控制器得不到响应。双发面：实时弯音同时发出通用 PitchBend 轮（7 位、丢弃 LSB、整轨 $\pm200$ 音分）与 MPE 表达，成员通道弯音听感是 MPE 弯音叠加至多 $\pm2$ 半音整轨弯音；CC74 同样同时发出通用 ControlChange 与 MPE 表达。状态一致性注明：泵路径在压力到达时保留该通道既有弯音/滑音，但公开的 \texttt{engine\_event\_for} 辅助函数每次通道压力都把弯音与滑音清零（当前只有测试调用方）；上文「按通道保存」只对泵路径成立。
 
 \subsection{量化与人性化}
 
@@ -169,7 +171,7 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 
 \subsection{微时值、人性化缺省与 MCP 批量操作}
 
-每颗音符可带一个微时值偏移 \texttt{micro\_timing\_ticks}（$-240$ 至 $+240$ tick，随工程持久保存，缺省无偏移）：它只挪动发声时刻，不改音符起点与时值。量化按强度同比拉回微时值——强度 100\% 时清空，强度越低保留越多；人性化把时值抖动写进微时值（结果夹在 $\pm240$ tick 硬边界内）；卷帘头的「清除微时值」按钮把选区（无选区时整片段）的微时值清掉。经 MCP 时，\texttt{setNoteExpression} 的 \texttt{microTimingTicks} 字段可读写该值（$-240$ 至 $+240$，\texttt{null} 为清空；该操作三个表现力字段须一并给出）。
+每颗音符可带一个微时值偏移 \texttt{micro\_timing\_ticks}（$-240$ 至 $+240$ tick，随工程持久保存，缺省无偏移）：它只挪动发声时刻，不改音符起点与时值。量化按强度同比拉回微时值——强度 100\% 时清空，强度越低保留越多；人性化把时值抖动写进微时值（结果夹在 $\pm240$ tick 硬边界内）；卷帘头的「清除微时值」按钮把选区（无选区时整片段）的微时值清掉。经 MCP 时，\texttt{setNoteExpression} 的 \texttt{microTimingTicks} 字段可读写该值（$-240$ 至 $+240$，\texttt{null} 为清空；该操作三个表现力字段须一并给出）。 契约补全：\texttt{setNoteExpression} 的 \texttt{probability}（0.0--1.0）、\texttt{ratchet}（1--16）与 \texttt{microTimingTicks} 三键全部必填，缺键不等于 \texttt{null}（缺键被拒），\texttt{null} 把该字段清回缺省（必然触发 / 1 / 0）。\texttt{probability} 的判定由工程 \texttt{rng\_seed} 与音符 id 确定性派生，不随循环重掷；\texttt{ratchet} 把音符时值等分成该数目的脉冲依次触发。
 
 人性化缺省：时值抖动 10 tick、力度抖动 10、基础种子缺省取工程种子；有效种子按轨派生，同一（种子，轨）重放同一份手感，不同轨抖动序列不同。量化强度同比缩放微时值，且量化只改音符起点、时值不变。量化与人性化作用于当前选区，无音符选区时作用于整片段；未选中片段时拒绝执行并提示先选片段。选中的片段里没有音符时，对话框报错「选中的片段里没有音符」而不应用。
 
@@ -274,7 +276,7 @@ P 是底部卷帘的开关：控制台关着或在别的页签时，按 P 会打
 \texttt{channel} & 是：右键「通道 +1 / -1」 & None＝跟随轨道 \\
 \texttt{probability} & 仅 MCP & None＝必然触发 \\
 \texttt{ratchet} & 仅 MCP & None＝1 \\
-\texttt{micro\_timing\_ticks} & 仅 MCP & None＝0 \\
+\texttt{micro\_timing\_ticks} & GUI 人性化/量化/清除 + MCP & None＝0 \\
 \texttt{slide} & 仅 MCP & None \\
 \texttt{pitch\_bend\_curve} & 仅 MCP & 空＝无弯音 \\
 \texttt{syllable} & 仅 MCP & None \\

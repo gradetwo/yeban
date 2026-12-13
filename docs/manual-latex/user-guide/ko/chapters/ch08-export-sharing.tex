@@ -620,7 +620,7 @@ DAW 간 전달에서는 먼저 “음표를 보낼 것인가, 세션을 보낼 �
 \toprule
 \textbf{방법} & \textbf{장점} & \textbf{대가 / 제한} & \textbf{업계 선호와 근거} & \textbf{Yeban 진입점} \\
 \midrule
-MIDI & 범용적이며 음표와 드럼을 편집할 수 있고, 거의 모든 DAW가 받습니다. & 오디오, 플러그인, 디바이스 상태를 담지 않습니다. phonemes, probability / ratchet, loop\_config는 내보내지지 않습니다. probability, ratchet, micro\_timing\_ticks, pitch\_bend\_curve, phonemes 다섯 노트 필드는 MCP로만 쓸 수 있으며 MIDI 내보내기에 포함되지 않습니다(4장 참조). & DAW 간 교환과 편곡 협업에 일반적입니다. 근거는 MIDI의 범용 교환 지위입니다. & 파일 $\to$ MIDI 내보내기. 트랙 매핑과 드럼 음표를 확인하십시오. \\
+MIDI & 범용적이며 음표와 드럼을 편집할 수 있고, 거의 모든 DAW가 받습니다. & 오디오, 플러그인, 디바이스 상태를 담지 않습니다. phonemes, probability / ratchet, loop\_config는 내보내지지 않습니다. probability, ratchet, phonemes는 MCP로만 쓸 수 있으며 내보내지지 않습니다. micro\_timing\_ticks는 GUI 휴머나이즈/퀀타이즈/지우기와 MCP로 쓰며 역시 내보내지지 않습니다. pitch\_bend\_curve와 slide는 MIDI 내보내기 시 표준 E0 벤드 이벤트로 접힙니다(4장 참조). & DAW 간 교환과 편곡 협업에 일반적입니다. 근거는 MIDI의 범용 교환 지위입니다. & 파일 $\to$ MIDI 내보내기. 트랙 매핑과 드럼 음표를 확인하십시오. \\
 Logic 프로젝트 & 실험적으로 Logic 프로젝트 번들을 씁니다. 음색은 도너 채널 스트립에서 오며, 내 EQ/리버브/샘플러는 번들에 들어가지 않아 플러그인 상태는 유지되지 않습니다. & 독점 포맷이며 실험적입니다. 받는 쪽에 Logic이 필요하고 버전 차이를 확인해야 합니다. & Logic 사용자 간 전달에 일반적입니다. 근거는 네이티브 프로젝트 협업 관행입니다. & CLI 실험 기능 --export-logic. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다. \\
 ALS & 실험적으로 Ableton 스타일 LiveSet XML을 씁니다. Live에서 열 수 있다고 주장하지 않으며 세션·디바이스 상태도 유지되지 않습니다. & 독점 포맷이며 실험적입니다. 버전과 플러그인 의존성이 강합니다. & Ableton 사용자 간 전달에 일반적입니다. 근거는 네이티브 Live 프로젝트 협업 관행입니다. & CLI 실험 기능 --export-als. GUI 진입점은 이 빌드에 따라 다르며, 사용할 수 없는 빌드는 분명히 밝혀야 합니다. \\
 MusicXML & 일반적인 악보 교환 형식으로 기보 소프트웨어에서 읽을 수 있습니다. 음표와 템포/박자는 편집 가능합니다. & 오디오, 플러그인, 레이아웃은 없습니다. 내보내기는 CLI/MCP만 있고 GUI 진입점은 없으며 .mxl은 가져오기 전용입니다. & 기보 소프트웨어로 넘길 때 일반적입니다. 근거는 악보 교환에서 MusicXML의 위치입니다. & CLI --export-musicxml 또는 MCP yeban\_export\_musicxml. 가져오기는 파일 메뉴 진입점이 있습니다. \\
