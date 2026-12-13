@@ -88,9 +88,15 @@
 路由矩阵的实时与离线口径并不一致。没有出边的轨在实时监听里默认直连 \texttt{Master}（单位增益），听得见；离线导出只渲染能沿非侧链边到达 \texttt{Master} 的节点，无出边的轨整轨不进导出。\texttt{addRoutingNode} 可以把不对应任何轨的 id 加进图（面板显示为未知节点），这种幻影节点不产生音频；以 \texttt{Master} 为源的边实时不搬运音频、作侧链键也被过滤，静默无效。实时可渲染槽位上限是 \texttt{MAX\_TRACK\_SLOTS} $=2048$，超出的轨静默不进实时计划，没有任何提示。
 路由图面板的操作面是：新建只有 output（轨到 \texttt{AuxReturn}/\texttt{Master}、\texttt{AuxReturn} 到 \texttt{Master}）与 send（轨到 \texttt{AuxReturn}）；非侧链边可改线到同类合法目的，任意边（含侧链）可断开；侧链边不能在面板新建或改线；一轨可有多条输出与发送，同源、同目的、同 kind 的重复新建会被拒。kind 的目的约束主要是 GUI 层：模型与 MCP \texttt{connectRouting} 只查端点在图内、侧链与 \texttt{SendToAux} 的源不是总线、音频边不成环，不查目的类型——\texttt{SendToAux} 可直达 \texttt{Master}，\texttt{AuxReturn} 可经 \texttt{TrackToBus} 串到另一 \texttt{AuxReturn}，普通轨可当汇流目的，重复边（不同 id）可建且实时与离线都逐条求和、等于双倍。边增益的钳制也分层：GUI 发送推子与 \texttt{SendGain} 自动化域是 $-60$--$+12$ dB，模型 \texttt{gain\_db} 与 MCP \texttt{setRoutingGain} 只查有限、不钳制；\texttt{setRoutingGain} 对任意边有效，但只有 \texttt{SendGain} 泳道可自动化。 分层口径补全：\texttt{SendGain} 自动化点写入只校验有限、不钳 $-60..+12$（该域是界面推子与泳道的名义域）；宏映射覆盖 \texttt{SendGain} 时，引擎把当前值加宏增量后夹在 $-96..+12$ dB。
 
+\paragraph{外部插件在离线导出里会真被执行，也真会被跳过} 导出渲染按轨加载已绑定的外部乐器与效果器（\texttt{crates/yeban-app/src/render\_core.rs:810}、\texttt{:966}），回执分 \texttt{pluginsExecuted} 与 \texttt{pluginsNotExecuted} 两栏（\texttt{crates/yeban-mcp/src/domain/render.rs:2657}），两栏都空时整组字段不出现；导出状态行同样按这两栏列出（\texttt{crates/yeban-app/src/export\_wav.rs:480}）。未执行栏逐条附原因：\texttt{未绑定插件}、\texttt{第二台绑定设备，首台胜出}（\texttt{crates/yeban-render/src/plugin\_hosting.rs:96}），以及无源总线轨上的外部效果器一律跳过、原因写作 \texttt{无源总线轨，效果器不接}（\texttt{crates/yeban-app/src/render\_core.rs:943}）——所以把共享混响放在辅助返回、再往这条只有汇流没有自身声源的轨上挂外部效果器，导出时不执行、不报错，只在未执行栏留一行。旁路的设备两栏都不进。
+
+\paragraph{装的是乐器还是效果器} MCP 装设备用 \texttt{kind} 选种类：\texttt{instrument}（缺省，落 \texttt{ExternalInstrument}）或 \texttt{effect}（落 \texttt{ExternalEffect}），其它值报 \texttt{INVALID\_PARAMETER\_RANGE}（\texttt{crates/yeban-mcp/src/tools.rs:2190}）。不写 \texttt{kind} 就按乐器装，装成乐器后不会当插入效果处理。发送边的源不能是总线或主总线，\texttt{connectRouting} 报 \texttt{SendSourceIsBus}（\texttt{crates/yeban-model/src/ops.rs:2032}）；侧链键另有 \texttt{SidechainSourceIsBus} 与 \texttt{SidechainDestinationIsMaster}（\texttt{crates/yeban-model/src/error.rs:408}）。
+
 \section{主总线链}
 
 主总线轨的类型是 \texttt{Master}。选中主总线后按 \texttt{F9} 打开设备机架，能看到它的插入链；按 \texttt{X} 或 \texttt{F8} 打开混音控制台，能看到主总线推子、电平表与通道条。
+
+\paragraph{主总线推子与轨道推子挂在不同一级} 通道条是“源 → 插入 → 推子 → 声相 → 母线”：轨道与总线的推子挂输出级（插入链之后、母线求和之前，\texttt{crates/yeban-render/src/render.rs:449}），主总线的推子改挂输入级（入边求和之后、插入链之前，\texttt{crates/yeban-render/src/render.rs:1505}），主总线声相仍在输出级。后果是两边不对称：拉轨道推子不改变它自己插入链的输入电平，拉主总线推子会改变母带插入链的输入电平。主总线设备机架的快捷插入只有 EQ 与 Reverb（\texttt{crates/yeban-app/src/host/devices\_transport.rs:308}）；\texttt{insert-compressor} 走 \texttt{fx:compressor}、按 1 起的轨道序号装设备，\texttt{insert-delay} 走展示轨，而展示轨的取法明确排除主总线（\texttt{crates/yeban-app/src/bridge.rs:8871}），所以这两条命令都碰不到主总线——Compressor、Delay、Limiter 装到主总线只能经 ops/MCP 的 \texttt{insertDevice}。
 
 主总线能做的事：
 
