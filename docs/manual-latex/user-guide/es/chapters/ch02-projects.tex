@@ -149,6 +149,20 @@ largo en un nombre corto 8.3. Qué hacer: reintenta con una ruta o nombre que s�
 se pueda normalizar.
 \end{itemize}
 
+\subsection{Rechazos adicionales de rutas de guardado en Windows}
+Además de las categorías generales anteriores, «Guardar como» rechaza los siguientes casos de Windows antes de escribir; el mensaje indica la ruta o el nombre, y la solución es renombrar o elegir otra ruta.
+\begin{itemize}
+\item \textbf{DriveRelative}: solo una letra de unidad, sin barra invertida (por ejemplo, \texttt{\detokenize{C:foo}}). Usa una ruta absoluta (\texttt{\detokenize{C:\...}}) o solo un nombre de archivo.
+\item \textbf{RootedWithoutDrive}: empieza por una sola barra invertida y no tiene letra de unidad (por ejemplo, \texttt{\detokenize{\Users\...}}). Añade una letra de unidad (\texttt{\detokenize{C:\Users\...}}) o escribe solo un nombre de archivo.
+\item \textbf{InvalidFileNameChar}: el nombre contiene un carácter prohibido por Windows (por ejemplo, \texttt{< > : " / \textbackslash{} | ? *}). Elimínalo; las carpetas deben ir antes del nombre.
+\item \textbf{TrailingChar}: el nombre termina en punto o espacio. Elimina el punto o espacio final.
+\item \textbf{ReservedName}: el nombre es un dispositivo reservado como \texttt{CON}, \texttt{NUL} o \texttt{COM1}. Elige otro nombre.
+\item \textbf{TooLong}: el nombre supera 255 unidades UTF-16. Acórtalo.
+\item \textbf{PathTooLong}: la ruta completa alcanza 260 unidades UTF-16. Acorta la carpeta o el nombre; una ruta extendida con el prefijo \texttt{\textbackslash\textbackslash?\textbackslash} queda exenta.
+\end{itemize}
+El análisis acepta \texttt{/} y \texttt{\textbackslash} mezclados y reduce los separadores repetidos a uno (conservando las dos barras iniciales de una ruta UNC); una ruta UNC necesita al menos \texttt{server/share/file}. La longitud se cuenta en unidades UTF-16, no en caracteres: un carácter no BMP ocupa dos unidades. Las entradas de archivo solo aceptan rutas relativas ASCII con \texttt{/} y rechazan barras invertidas, dos puntos, rutas absolutas y \texttt{..}.
+
+
 \subsection{Versión del formato y compatibilidad}
 
 Cada archivo de proyecto registra tres números de versión: \texttt{schema\_version}

@@ -4712,8 +4712,6 @@ msgstr "Failed to normalize path `{}`: {}"
 msgid "保存目标 `{}` 无法取得 Windows 长名 ⇒ 拒绝写盘（避免把长文件名改成 8.3 短名）: {}"
 msgstr "Save target `{}` cannot be resolved to its Windows long name ⇒ refusing to write (to avoid renaming a long file name to an 8.3 short name): {}"
 
-msgid "保存路径总长度 {} 个字符，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
-msgstr "The save path is {} characters long, reaching the legacy Windows path limit of 260. The save dialog may have truncated the file name; nothing was written. Shorten the folder or file name and try again."
 
 msgid "保存落点不可用：{}"
 msgstr "Save destination unavailable: {}"
@@ -5689,3 +5687,34 @@ msgstr "Whole song (empty project / nothing to play)"
 # T-FIX-2017660: export range readout templates
 msgid "{} 0.000–{} 秒（{} 秒）"
 msgstr "{} 0.000–{} s ({} s)"
+
+# T-FIX-2019214: SavePathError details (UTF-16 length口径)
+msgid "文件名为空。请输入文件名（例如 `我的工程.yeban`），或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
+msgstr "The file name is empty. Enter a file name (for example `My Project.yeban`), or paste a full path (for example `C:\\Users\\Administrator\\Work\\My Project.yeban`)."
+
+msgid "路径里有不可见的 NUL 字符。请重新复制路径，去掉隐藏字符后再试。"
+msgstr "The path contains an invisible NUL character. Copy the path again and remove the hidden character."
+
+msgid "路径 `{}` 是盘符相对路径（盘符后没有反斜杠）。请改成绝对路径，例如 `C:\\...`，或只填文件名。"
+msgstr "The path `{}` is drive-relative (no backslash after the drive letter). Use an absolute path such as `C:\\...`, or enter only a file name."
+
+msgid "路径 `{}` 没有盘符，Windows 无法确定存到哪个盘。请补上盘符（例如 `C:\\Users\\...`），或只填文件名。"
+msgstr "The path `{}` has no drive letter, so Windows cannot tell which drive to use. Add a drive letter (for example `C:\\Users\\...`), or enter only a file name."
+
+msgid "路径 `{}` 最后缺少文件名。请在末尾补上文件名（例如 `我的工程.yeban`）。"
+msgstr "The path `{}` has no file name at the end. Add a file name (for example `My Project.yeban`)."
+
+msgid "文件名 `{}` 含 Windows 不允许的字符 `{}`。请删掉 `{}`；文件名里不能带冒号，目录只能写在路径前面。"
+msgstr "The file name `{}` contains a character Windows does not allow: `{}`. Remove `{}`; a file name cannot contain a colon, and folders must come before the file name."
+
+msgid "文件名 `{}` 以{}结尾，Windows 会截断或拒绝。请删掉末尾的{}。"
+msgstr "The file name `{}` ends with a {}; Windows will truncate or reject it. Remove the trailing {}."
+
+msgid "`{}` 是 Windows 保留设备名，不能作为文件名。请换一个名字（例如 `我的工程.yeban`）。"
+msgstr "`{}` is a reserved Windows device name and cannot be used as a file name. Choose another name (for example `My Project.yeban`)."
+
+msgid "文件名 `{}` 过长（{} 个 UTF-16 单元，上限 255）。请缩短文件名后再试。"
+msgstr "The file name `{}` is too long ({} UTF-16 units; the limit is 255). Shorten the file name and try again."
+
+msgid "保存路径总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
+msgstr "The total save path is {} UTF-16 units, reaching the legacy Windows limit of 260. The save dialog may have truncated the file name; nothing was written. Shorten the folder or file name and try again."

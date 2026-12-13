@@ -121,6 +121,20 @@
 文件名改成 8.3 短名。处置：换一个可规范化的路径或文件名后重试。
 \end{itemize}
 
+\subsection{Windows 保存路径的额外拒绝}
+除上面的通用类别外，另存为的文件名/路径解析还会按 Windows 规则拒绝以下情形；提示会带具体路径或文件名，处置均为换名或换路径后重试。
+\begin{itemize}
+\item \textbf{DriveRelative}：只有盘符、后面没有反斜杠（如 \texttt{\detokenize{C:foo}}）。处置：改成绝对路径（\texttt{\detokenize{C:\...}}）或只写文件名。
+\item \textbf{RootedWithoutDrive}：以单个反斜杠开头、没有盘符（如 \texttt{\detokenize{\Users\...}}）。处置：补盘符（\texttt{\detokenize{C:\Users\...}}）或只写文件名。
+\item \textbf{InvalidFileNameChar}：文件名含 Windows 禁止的字符（如 \texttt{< > : " / \textbackslash{} | ? *}）。处置：删掉该字符；目录只能写在路径前面。
+\item \textbf{TrailingChar}：文件名以点或空格结尾。处置：删掉末尾的点或空格。
+\item \textbf{ReservedName}：文件名是 \texttt{CON}、\texttt{NUL}、\texttt{COM1} 等保留设备名。处置：换一个名字。
+\item \textbf{TooLong}：文件名超过 255 个 UTF-16 单元。处置：缩短文件名。
+\item \textbf{PathTooLong}：整个保存路径达到 260 个 UTF-16 单元。处置：缩短目录或文件名；带 \texttt{\textbackslash\textbackslash?\textbackslash} 前缀的扩展长度路径不受此限。
+\end{itemize}
+路径解析接受混用 \texttt{/} 与 \texttt{\textbackslash}，并把连续分隔符压成一个（保留 UNC 开头的两个反斜杠）；UNC 至少要有 \texttt{server/share/file} 三段。长度按 UTF-16 单元计，不是字符数：非 BMP 字符占 2 个单元。容器条目只接受 ASCII 相对路径，分隔符用 \texttt{/}，拒绝反斜杠、冒号、绝对路径和 \texttt{..}。
+
+
 \subsection{格式版本与兼容性}
 
 每个工程文件都记录三个版本号：\texttt{schema\_version}（文档格式版本，当前为 1）、

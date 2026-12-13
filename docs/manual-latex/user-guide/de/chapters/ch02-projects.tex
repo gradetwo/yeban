@@ -146,6 +146,20 @@ einen 8.3-Kurznamen zu verwandeln. Vorgehen: mit einem normalisierbaren Pfad
 oder Dateinamen erneut versuchen.
 \end{itemize}
 
+\subsection{Zusätzliche Windows-Ablehnungen beim Speichern}
+Neben den allgemeinen Kategorien oben lehnt „Speichern unter“ die folgenden Windows-Pfadfälle vor dem Schreiben ab; die Meldung nennt Pfad oder Dateinamen, die Abhilfe ist Umbenennen oder ein anderer Pfad.
+\begin{itemize}
+\item \textbf{DriveRelative}: nur ein Laufwerksbuchstabe ohne Backslash (z. B. \texttt{\detokenize{C:foo}}). Absoluten Pfad (\texttt{\detokenize{C:\...}}) oder nur einen Dateinamen verwenden.
+\item \textbf{RootedWithoutDrive}: beginnt mit einem einzelnen Backslash und hat keinen Laufwerksbuchstaben (z. B. \texttt{\detokenize{\Users\...}}). Laufwerksbuchstaben ergänzen (\texttt{\detokenize{C:\Users\...}}) oder nur einen Dateinamen eingeben.
+\item \textbf{InvalidFileNameChar}: Der Dateiname enthält ein von Windows verbotenes Zeichen (z. B. \texttt{< > : " / \textbackslash{} | ? *}). Zeichen entfernen; Ordner gehören vor den Dateinamen.
+\item \textbf{TrailingChar}: Der Dateiname endet mit einem Punkt oder Leerzeichen. Das abschließende Zeichen entfernen.
+\item \textbf{ReservedName}: Der Dateiname ist ein reservierter Gerätename wie \texttt{CON}, \texttt{NUL} oder \texttt{COM1}. Anderen Namen wählen.
+\item \textbf{TooLong}: Der Dateiname überschreitet 255 UTF-16-Einheiten. Namen kürzen.
+\item \textbf{PathTooLong}: Der gesamte Speicherpfad erreicht 260 UTF-16-Einheiten. Ordner- oder Dateinamen kürzen; ein erweiterter Pfad mit dem Präfix \texttt{\textbackslash\textbackslash?\textbackslash} ist ausgenommen.
+\end{itemize}
+Die Analyse akzeptiert gemischte \texttt{/} und \texttt{\textbackslash} und fasst aufeinanderfolgende Trennzeichen zu einem zusammen (die zwei führenden Backslashes eines UNC-Pfads bleiben erhalten); ein UNC-Pfad braucht mindestens \texttt{server/share/file}. Die Länge zählt UTF-16-Einheiten, nicht Zeichen: ein Nicht-BMP-Zeichen belegt zwei Einheiten. Archiveinträge akzeptieren nur ASCII-Relativpfade mit \texttt{/} und lehnen Backslashes, Doppelpunkte, absolute Pfade und \texttt{..} ab.
+
+
 \subsection{Formatversion und Kompatibilität}
 
 Jede Projektdatei führt drei Versionsnummern: \texttt{schema\_version} (das

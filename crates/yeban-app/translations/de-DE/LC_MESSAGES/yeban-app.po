@@ -4711,8 +4711,6 @@ msgstr "Pfad `{}` konnte nicht normalisiert werden: {}"
 msgid "保存目标 `{}` 无法取得 Windows 长名 ⇒ 拒绝写盘（避免把长文件名改成 8.3 短名）: {}"
 msgstr "Speicherziel `{}` kann nicht in seinen Windows-Langnamen aufgelöst werden ⇒ Schreiben verweigert (um zu vermeiden, dass ein langer Dateiname in einen 8.3-Kurznamen umbenannt wird): {}"
 
-msgid "保存路径总长度 {} 个字符，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
-msgstr "Der Speicherpfad ist {} Zeichen lang und erreicht die klassische Windows-Pfadgrenze von 260. Der Speicherdialog hat den Dateinamen möglicherweise gekürzt; es wurde nichts geschrieben. Kürzen Sie Ordner oder Dateiname und versuchen Sie es erneut."
 
 msgid "保存落点不可用：{}"
 msgstr "Speicherziel nicht verfügbar: {}"
@@ -5685,3 +5683,34 @@ msgstr "Ganzes Stück (leeres Projekt / nichts zu spielen)"
 # T-FIX-2017660: export range readout templates
 msgid "{} 0.000–{} 秒（{} 秒）"
 msgstr "{} 0.000–{} s ({} s)"
+
+# T-FIX-2019214: SavePathError details (UTF-16 length口径)
+msgid "文件名为空。请输入文件名（例如 `我的工程.yeban`），或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
+msgstr "Der Dateiname ist leer. Geben Sie einen Dateinamen ein (z. B. `Mein Projekt.yeban`) oder fügen Sie einen vollständigen Pfad ein (z. B. `C:\\Users\\Administrator\\Work\\Mein Projekt.yeban`)."
+
+msgid "路径里有不可见的 NUL 字符。请重新复制路径，去掉隐藏字符后再试。"
+msgstr "Der Pfad enthält ein unsichtbares NUL-Zeichen. Kopieren Sie den Pfad erneut und entfernen Sie das versteckte Zeichen."
+
+msgid "路径 `{}` 是盘符相对路径（盘符后没有反斜杠）。请改成绝对路径，例如 `C:\\...`，或只填文件名。"
+msgstr "Der Pfad `{}` ist laufwerksrelativ (kein Backslash nach dem Laufwerksbuchstaben). Verwenden Sie einen absoluten Pfad wie `C:\\...` oder geben Sie nur einen Dateinamen ein."
+
+msgid "路径 `{}` 没有盘符，Windows 无法确定存到哪个盘。请补上盘符（例如 `C:\\Users\\...`），或只填文件名。"
+msgstr "Dem Pfad `{}` fehlt ein Laufwerksbuchstabe; Windows kann nicht bestimmen, auf welches Laufwerk gespeichert werden soll. Ergänzen Sie einen Laufwerksbuchstaben (z. B. `C:\\Users\\...`) oder geben Sie nur einen Dateinamen ein."
+
+msgid "路径 `{}` 最后缺少文件名。请在末尾补上文件名（例如 `我的工程.yeban`）。"
+msgstr "Am Ende des Pfads `{}` fehlt ein Dateiname. Ergänzen Sie einen Dateinamen (z. B. `Mein Projekt.yeban`)."
+
+msgid "文件名 `{}` 含 Windows 不允许的字符 `{}`。请删掉 `{}`；文件名里不能带冒号，目录只能写在路径前面。"
+msgstr "Der Dateiname `{}` enthält ein von Windows nicht erlaubtes Zeichen: `{}`. Entfernen Sie `{}`; ein Dateiname darf keinen Doppelpunkt enthalten, und Ordner gehören vor den Dateinamen."
+
+msgid "文件名 `{}` 以{}结尾，Windows 会截断或拒绝。请删掉末尾的{}。"
+msgstr "Der Dateiname `{}` endet mit einem {}; Windows kürzt oder lehnt ihn ab. Entfernen Sie das abschließende {}."
+
+msgid "`{}` 是 Windows 保留设备名，不能作为文件名。请换一个名字（例如 `我的工程.yeban`）。"
+msgstr "`{}` ist ein reservierter Windows-Gerätename und kann nicht als Dateiname verwendet werden. Wählen Sie einen anderen Namen (z. B. `Mein Projekt.yeban`)."
+
+msgid "文件名 `{}` 过长（{} 个 UTF-16 单元，上限 255）。请缩短文件名后再试。"
+msgstr "Der Dateiname `{}` ist zu lang ({} UTF-16-Einheiten; Grenze 255). Kürzen Sie den Dateinamen und versuchen Sie es erneut."
+
+msgid "保存路径总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
+msgstr "Der gesamte Speicherpfad umfasst {} UTF-16-Einheiten und erreicht damit die klassische Windows-Grenze von 260. Der Speichern-Dialog hat den Dateinamen möglicherweise gekürzt; es wurde nichts geschrieben. Kürzen Sie Ordner- oder Dateinamen und versuchen Sie es erneut."
