@@ -86,7 +86,12 @@
           <Shortcut Id="sct.Yeban" Name="Yeban" Description="Yeban - AI-native DAW"
                     Target="[INSTALLFOLDER]yeban-app.exe" WorkingDirectory="INSTALLFOLDER" />
           <RemoveFolder Id="rmf.ProgramsYeban" On="uninstall" />
-          <RegistryValue Root="HKCU" Key="Software\Yeban" Name="installed"
+          <!-- T-FIX-2019298：perMachine 包必须以机器级 HKLM 值作 KeyPath。
+               旧版 HKCU\Software\Yeban\installed 不再被读取，升级/卸载后可能
+               留在各用户 hive；它无运行时消费者，保留无害。不要用
+               RemoveRegistryValue 清它：MSI 以管理员身份运行，HKCU 只代表
+               该管理员用户，清不到其他用户，反而可能误删他人值。 -->
+          <RegistryValue Root="HKLM" Key="Software\Yeban" Name="installed"
                          Type="integer" Value="1" KeyPath="yes" />
         </Component>
       </Directory>
