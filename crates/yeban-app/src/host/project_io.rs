@@ -85,7 +85,7 @@ pub fn wire_save_with_engine(
                     .and_then(|live| live.with_project(|project| project.title.clone()))
                     .unwrap_or_else(|| port.project.borrow().title.clone());
                 let mut request = crate::file_picker::PickerRequest::save(
-                    "另存为",
+                    crate::file_picker::PickerTitle::SaveProjectAs.text(),
                     default_project_file_name(&title),
                 )
                 .with_extensions(["yeban"]);
@@ -422,8 +422,11 @@ pub(super) fn save_as_picker_request(
         .filter(|name| !name.is_empty())
         .map(str::to_owned)
         .unwrap_or_else(|| default_project_file_name(project_title));
-    let mut request =
-        crate::file_picker::PickerRequest::save("另存为", file_name).with_extensions(["yeban"]);
+    let mut request = crate::file_picker::PickerRequest::save(
+        crate::file_picker::PickerTitle::SaveProjectAs.text(),
+        file_name,
+    )
+    .with_extensions(["yeban"]);
     if let Some(dir) = project_save_start_dir(current_target, document_dir()) {
         request = request.in_directory(dir);
     }
@@ -2436,7 +2439,10 @@ pub(super) fn begin_open_project(
 ) {
     let started = std::time::Instant::now();
     let picked = picker.choose_open(
-        &crate::file_picker::PickerRequest::open("打开工程").with_extensions(["yeban"]),
+        &crate::file_picker::PickerRequest::open(
+            crate::file_picker::PickerTitle::OpenProject.text(),
+        )
+        .with_extensions(["yeban"]),
     );
     let Some(path) = picked else {
         return;
@@ -2693,8 +2699,11 @@ pub fn wire_new_project(
                 return;
             }
             let picked = picker.choose_save(
-                &crate::file_picker::PickerRequest::save("新建工程", "project.yeban")
-                    .with_extensions(["yeban"]),
+                &crate::file_picker::PickerRequest::save(
+                    crate::file_picker::PickerTitle::NewProject.text(),
+                    "project.yeban",
+                )
+                .with_extensions(["yeban"]),
             );
             let Some(path) = picked else {
                 return;
@@ -5512,7 +5521,10 @@ pub(super) fn wire_startup_chooser_with_scan(
         ui.on_startup_open_existing(move || {
             let ui = upgrade_ui!(weak);
             let picked = picker.choose_open(
-                &crate::file_picker::PickerRequest::open("打开工程").with_extensions(["yeban"]),
+                &crate::file_picker::PickerRequest::open(
+                    crate::file_picker::PickerTitle::OpenProject.text(),
+                )
+                .with_extensions(["yeban"]),
             );
             let Some(path) = picked else {
                 return;
@@ -6030,6 +6042,8 @@ pub(super) fn import_audio_path_with_placement(
 /// T-FIX-2005342：空态拖入文件的分派类别。后缀判定只有这一张表，
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropImportKind {
+    /// `.yeban` 工程：打开工程（与 macOS 原生拖放同一语义），**不是**导入。
+    Project,
     /// PCM / float WAV（`import_audio` 唯一支持的音频格式）。
     Audio,
     /// 标准 MIDI 文件（`.mid` / `.midi`）。
@@ -6039,39 +6053,99 @@ pub enum DropImportKind {
 }
 
 #[must_use]
-/// 按扩展名判定拖入路径的导入种类（音频 / MIDI / 工程 / 未知）。
+/// 按扩展名判定拖入路径的分派种类（工程 / 音频 / MIDI / 未知）。
 ///
-/// T-FIX-2016693：判定表只有一份 —— [`crate::drop_route::drop_route`]（音频复用
-/// `import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS`）；此函数只把它映射成"导入侧"三态。
-/// `.yeban` 工程与未知后缀在空态拖入里都不是"导入"，由调用方响亮拒绝。
+/// T-FIX-2016693 / T-FIX-2019100：判定表只有一份 —— [`crate::drop_route::drop_route`]（音频复用
+/// `import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS`）；此函数只把它一对一映射成拖入分派。
+/// `.yeban` 工程走打开工程分支（三平台统一），未知后缀响亮拒绝。
 pub fn drop_import_kind(path: &std::path::Path) -> DropImportKind {
     match crate::drop_route::drop_route(path) {
+        crate::drop_route::DropRoute::Project => DropImportKind::Project,
         crate::drop_route::DropRoute::Audio => DropImportKind::Audio,
         crate::drop_route::DropRoute::Midi => DropImportKind::Midi,
-        crate::drop_route::DropRoute::Project | crate::drop_route::DropRoute::Unsupported => {
-            DropImportKind::Unsupported
+        crate::drop_route::DropRoute::Unsupported => DropImportKind::Unsupported,
+    }
+}
+
+thread_local! {
+    /// 拖入 `.yeban` 时用来打开工程的运行时（由 `run_gui` 在启动时装入一次）。
+    /// Slint 拖入落点与 macOS 原生桥接走同一个 [`OpenProjectRuntime`]，语义一致。
+    static DROP_OPEN_RUNTIME: std::cell::RefCell<Option<std::rc::Rc<dyn OpenProjectRuntime>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 装入拖入工程用的运行时；重复装入以最后一次为准（换工程后仍指向同一打开入口）。
+pub fn install_drop_open_runtime(runtime: std::rc::Rc<dyn OpenProjectRuntime>) {
+    DROP_OPEN_RUNTIME.with(|slot| *slot.borrow_mut() = Some(runtime));
+}
+
+fn drop_open_runtime() -> Option<std::rc::Rc<dyn OpenProjectRuntime>> {
+    DROP_OPEN_RUNTIME.with(|slot| slot.borrow().clone())
+}
+
+/// 拖入工程的**唯一**打开入口：Slint 拖入落点与 macOS 原生桥接共用它，
+/// 成功/失败回执只在这里定义一次。返回是否成功（macOS 原生回调据此答 AppKit）。
+pub fn open_dropped_project(ui: &MainWindow, path: &std::path::Path) -> bool {
+    let Some(runtime) = drop_open_runtime() else {
+        report_notice(
+            ui,
+            &drop_project_unavailable_message(path, current_language()),
+            true,
+        );
+        return false;
+    };
+    match runtime.open_runtime(ui, path) {
+        Ok(()) => {
+            report_notice(ui, &format!("已打开拖入的工程：{}", path.display()), false);
+            true
+        }
+        Err(error) => {
+            report_notice(
+                ui,
+                &format!("打开拖入的工程失败：{error} · {}", path.display()),
+                true,
+            );
+            false
         }
     }
 }
 
-/// 拖入拒绝文案：扩展名清单**由唯一事实源派生**（音频 + MIDI 常量），
-/// ⛔ 不手抄第二份会漂移的清单；九语同步。裁决 4239 / 审计 215 F-02。
+/// 拖入工程但宿主没装运行时的响亮回执（不静默当作导入或丢弃）。九语同步。
 #[must_use]
-pub fn unsupported_drop_message(path: &std::path::Path, lang: crate::cli::Language) -> String {
-    let mut extensions: Vec<&str> = crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS.to_vec();
-    extensions.extend(crate::import_audio::SUPPORTED_MIDI_IMPORT_EXTENSIONS);
-    let list = extensions.join(" / ");
+pub fn drop_project_unavailable_message(
+    path: &std::path::Path,
+    lang: crate::cli::Language,
+) -> String {
     let path = path.display();
     crate::l9!(lang;
-        format!("不支持拖入的文件类型：{path}；只接受这些扩展名：{list}（音频 + MIDI）");
-        format!("Unsupported file type dropped: {path}; only these extensions are accepted: {list} (audio + MIDI)");
-        format!("Type de fichier non pris en charge : {path} ; seules ces extensions sont acceptées : {list} (audio + MIDI)");
-        format!("Tipo de archivo no admitido: {path}; solo se aceptan estas extensiones: {list} (audio + MIDI)");
-        format!("Tipo de arquivo não aceito: {path}; apenas estas extensões são aceitas: {list} (áudio + MIDI)");
-        format!("ドラッグされたファイル形式には対応していません：{path}；対応する拡張子は {list}（オーディオ + MIDI）です");
-        format!("드래그한 파일 형식은 지원하지 않습니다: {path}; 지원하는 확장자는 {list}(오디오 + MIDI)입니다");
-        format!("Неподдерживаемый тип файла: {path}; принимаются только эти расширения: {list} (аудио + MIDI)");
-        format!("Nicht unterstützter Dateityp: {path}; akzeptiert werden nur diese Endungen: {list} (Audio + MIDI)")
+        format!("拖入的工程无法打开：{path}；本次运行没有装入打开工程的运行时（不会按导入处理）");
+        format!("Cannot open the dropped project: {path}; no project-open runtime is installed in this run (it is not treated as an import)");
+        format!("Impossible d'ouvrir le projet déposé : {path} ; aucun moteur d'ouverture de projet n'est installé dans cette exécution (aucun traitement en import)");
+        format!("No se puede abrir el proyecto arrastrado: {path}; esta ejecución no tiene runtime de apertura de proyectos (no se trata como importación)");
+        format!("Não é possível abrir o projeto arrastado: {path}; esta execução não tem runtime de abertura de projetos (não é tratado como importação)");
+        format!("ドラッグされたプロジェクトを開けません：{path}；この実行にはプロジェクトを開くランタイムが組み込まれていません（インポートとしては扱いません）");
+        format!("드래그한 프로젝트를 열 수 없습니다: {path}; 이 실행에는 프로젝트 열기 런타임이 없습니다(가져오기로 처리하지 않습니다)");
+        format!("Не удалось открыть перетащенный проект: {path}; в этом запуске не установлен рантайм открытия проектов (как импорт он не обрабатывается)");
+        format!("Das abgelegte Projekt kann nicht geöffnet werden: {path}; in diesem Lauf ist keine Laufzeit zum Öffnen von Projekten installiert (keine Behandlung als Import)")
+    )
+}
+
+/// 拖入拒绝文案：扩展名清单**由唯一事实源派生**（[`crate::drop_route::accepted_drop_extensions_label`]：
+/// 音频 + MIDI + `.yeban` 工程），⛔ 不手抄第二份会漂移的清单；九语同步。裁决 4239 / 审计 215 F-02。
+#[must_use]
+pub fn unsupported_drop_message(path: &std::path::Path, lang: crate::cli::Language) -> String {
+    let list = crate::drop_route::accepted_drop_extensions_label();
+    let path = path.display();
+    crate::l9!(lang;
+        format!("不支持拖入的文件类型：{path}；只接受这些扩展名：{list}");
+        format!("Unsupported file type dropped: {path}; only these extensions are accepted: {list}");
+        format!("Type de fichier non pris en charge : {path} ; seules ces extensions sont acceptées : {list}");
+        format!("Tipo de archivo no admitido: {path}; solo se aceptan estas extensiones: {list}");
+        format!("Tipo de arquivo não aceito: {path}; apenas estas extensões são aceitas: {list}");
+        format!("ドラッグされたファイル形式には対応していません：{path}；対応する拡張子は {list} です");
+        format!("드래그한 파일 형식은 지원하지 않습니다: {path}; 지원하는 확장자는 {list}입니다");
+        format!("Неподдерживаемый тип файла: {path}; принимаются только эти расширения: {list}");
+        format!("Nicht unterstützter Dateityp: {path}; akzeptiert werden nur diese Endungen: {list}")
     )
 }
 
@@ -6079,6 +6153,42 @@ pub fn unsupported_drop_message(path: &std::path::Path, lang: crate::cli::Langua
 mod drop_import_kind_tests {
     use super::{DropImportKind, drop_import_kind};
     use std::path::Path;
+
+    /// T-FIX-2019100：`.yeban` 拖入必须分派到打开工程（与 macOS 原生同一语义），
+    /// 不得再被归成 Unsupported；扩展名大小写不敏感。
+    #[test]
+    fn yeban_project_routes_to_project_open() {
+        for path in ["/tmp/song.yeban", "/tmp/song.YEBAN", "/tmp/song.Yeban"] {
+            assert_eq!(
+                drop_import_kind(Path::new(path)),
+                DropImportKind::Project,
+                "{path} 必须走打开工程分支"
+            );
+        }
+    }
+
+    /// T-FIX-2019100：音频 / MIDI 分派不回归；未知后缀仍响亮拒绝。
+    #[test]
+    fn audio_and_midi_routing_does_not_regress() {
+        assert_eq!(
+            drop_import_kind(Path::new("tone.flac")),
+            DropImportKind::Audio
+        );
+        for path in ["take.mid", "take.MIDI"] {
+            assert_eq!(
+                drop_import_kind(Path::new(path)),
+                DropImportKind::Midi,
+                "{path}"
+            );
+        }
+        for path in ["tone.mp3", "tone.rf64", "tone", "song.yeban.bak"] {
+            assert_eq!(
+                drop_import_kind(Path::new(path)),
+                DropImportKind::Unsupported,
+                "{path} 必须拒绝"
+            );
+        }
+    }
 
     #[test]
     fn wave_and_wav_are_audio_mp3_is_unsupported() {
@@ -6109,16 +6219,11 @@ mod drop_import_kind_tests {
 
     #[test]
     fn unsupported_drop_message_lists_every_accepted_extension() {
-        // 裁决 4239 / 审计 215 F-02：拒绝文案必须与真实接受面一致，
-        // 且扩展名清单由 `import_audio` 的唯一事实源派生，不得手抄第二份。
+        // 裁决 4239 / 审计 215 F-02 / T-FIX-2019100：拒绝文案必须与真实接受面一致
+        // （音频 + MIDI + `.yeban` 工程），且清单由 `drop_route` 的唯一事实源派生。
         use super::unsupported_drop_message;
         use crate::cli::Language;
-        for lang in [
-            Language::ZhCn,
-            Language::EnUs,
-            Language::DeDe,
-            Language::JaJp,
-        ] {
+        for lang in Language::ALL {
             let message = unsupported_drop_message(Path::new("tone.mp3"), lang);
             for extension in crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS {
                 assert!(
@@ -6133,16 +6238,41 @@ mod drop_import_kind_tests {
                 );
             }
             assert!(
+                message.contains(&format!(".{}", crate::drop_route::PROJECT_EXTENSION)),
+                "拒绝文案缺少工程扩展名: {message}"
+            );
+            assert!(
                 message.contains("tone.mp3"),
                 "拒绝文案必须点名触发拒绝的路径: {message}"
             );
         }
     }
+
+    /// T-FIX-2019100：拖入工程但没装打开运行时时必须响亮点名（不当作导入、不静默丢弃）。
+    #[test]
+    fn project_drop_without_runtime_is_loud_in_every_language() {
+        use super::drop_project_unavailable_message;
+        use crate::cli::Language;
+        for lang in Language::ALL {
+            let message = drop_project_unavailable_message(Path::new("/tmp/song.yeban"), lang);
+            assert!(
+                message.contains("/tmp/song.yeban"),
+                "回执必须点名路径（{lang:?}）: {message}"
+            );
+            assert!(
+                message.len() > 40,
+                "回执必须说明原因而不是一句空话（{lang:?}）: {message}"
+            );
+        }
+    }
 }
 
-/// T-FIX-2005342：把一个拖入路径落成工程里的片段（或无理由不静默地拒绝）。
+/// T-FIX-2005342 / T-FIX-2019100：把一个拖入路径落成打开工程或片段（或无理由不静默地拒绝）。
 pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::Path) {
     match drop_import_kind(path) {
+        DropImportKind::Project => {
+            open_dropped_project(ui, path);
+        }
         DropImportKind::Audio => {
             import_audio_path_with_placement(ui, Rc::clone(port), path, true);
             report_notice(
@@ -6221,7 +6351,10 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
     }
 }
 
-/// T-FIX-2005342：`DropArea::dropped` 的宿主落点。Slint 的 `data-transfer`
+/// 拖入内容解析不出路径时的回执：口径与接受面一致（音频 / MIDI / `.yeban` 工程）。
+const DROP_EMPTY_PATHS_NOTICE: &str = "拖入内容里没有可处理的文件路径（音频 / MIDI / .yeban 工程）";
+
+/// T-FIX-2005342 / T-FIX-2019100：`DropArea::dropped` 的宿主落点。Slint 的 `data-transfer`
 pub fn wire_drop_import(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();
     let port = Rc::clone(port);
@@ -6231,12 +6364,12 @@ pub fn wire_drop_import(ui: &MainWindow, port: &Rc<UndoPort>) {
             let paths: Vec<_> = match data.file_paths() {
                 Ok(iter) => iter.collect(),
                 Err(_) => {
-                    report_notice(&ui, "拖入内容里没有可导入的文件路径", true);
+                    report_notice(&ui, DROP_EMPTY_PATHS_NOTICE, true);
                     return;
                 }
             };
             if paths.is_empty() {
-                report_notice(&ui, "拖入内容里没有可导入的文件路径", true);
+                report_notice(&ui, DROP_EMPTY_PATHS_NOTICE, true);
                 return;
             }
             for path in paths {
@@ -6281,7 +6414,10 @@ pub fn wire_import_audio(
         if cancel_active_audio_import(&ui) {
             return;
         }
-        let request = crate::file_picker::PickerRequest::open("导入音频").with_extensions(
+        let request = crate::file_picker::PickerRequest::open(
+            crate::file_picker::PickerTitle::ImportAudio.text(),
+        )
+        .with_extensions(
             crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS
                 .iter()
                 .copied(),

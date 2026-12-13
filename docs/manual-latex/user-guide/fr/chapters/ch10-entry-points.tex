@@ -163,6 +163,8 @@ ligne rouge. Le \texttt{mcp-http} propre de \texttt{yeban-mcp} n'est jamais dans
 
 La version actuelle enregistre \textbf{56} outils MCP de domaine (10 outils de base documentés + 46 outils d'extension) ; pour la liste exacte en direct et les ajouts futurs, lisez toujours les constantes dans \texttt{crates/yeban-mcp/src/tools.rs} et l'énumération dans \texttt{schemas/mcp-tools.schema.json}. Les outils MCP \texttt{yeban\_scan\_plugins} et \texttt{yeban\_load\_plugin} sont désactivés en dur et renvoient immédiatement le code d'erreur fixe \texttt{vst3GuiOnly} (voir la section plug-ins du chapitre 3).
 
+La surface de sonie du rendu MCP du master est enregistrée au chapitre 8 : normalisation de crête \texttt{normalize} (pleine échelle, plafond de crête vraie $0{,}0$ dBTP, combinable avec \texttt{targetLufs} et appliquée avant), le conseil d'écrêtage \texttt{suggestedTrimDb}, le LRA (\texttt{loudnessRangeLu}) et le vocabulaire de verdict \texttt{loudness.verdict} (\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}) avec \texttt{loudness.gainBound} (\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}).
+
 Les outils de chant SVS (\texttt{synthesize\_singing} / \texttt{svs\_job}) sont un client MCP d'un service
 Lingren SVS externe, et non un fournisseur injecté par l'hôte : le serveur MCP soumet
 une partition et interroge le travail via HTTP. Un échec de soumission signale

@@ -94,7 +94,7 @@ en una máquina sin pantalla. En una máquina con poca memoria, compila con
 \label{fig:ch01-flow}
 \end{figure}
 
-Apertura con doble clic según la plataforma: en Linux (DEB) y macOS, hacer doble clic en un archivo \texttt{.yeban} lo abre en Yeban (véase la asociación de archivos en el capítulo 2); el MSI de Windows no registra asociación de extensión, así que el doble clic no abrirá Yeban: abre desde la aplicación, o asocia manualmente y arranca con una ruta sin opciones.
+Apertura con doble clic según la plataforma: en Linux (DEB) y macOS, hacer doble clic en un archivo \texttt{.yeban} lo abre en Yeban (véase la asociación de archivos en el capítulo 2); el MSI de Windows no registra asociación de extensión, así que el doble clic no abrirá Yeban: abre desde la aplicación, o asocia manualmente y arranca con una ruta sin opciones. Arrastrar y soltar sigue la misma división: en macOS un archivo \texttt{.yeban} se puede soltar directamente en la ventana; en Windows y Linux hoy no hay destino para proyectos, así que un proyecto soltado se rechaza o se ignora sin más (solo el arreglo vacío acepta audio y MIDI).
 
 \subsection{Primer arranque y la visita guiada}
 
@@ -109,12 +109,14 @@ visible; los demás solo mueven la tarjeta.
 
 \screenshot{ch01-onboarding-tour}{La tarjeta abierta manualmente desde Ayuda $\to$ Visita guiada, detenida en el paso «barra de transporte»}
 
+El marco del tour (``Tour $\cdot$ paso x/y'' y los botones ``Atrás / Omitir tour / No volver a mostrar / Siguiente / Empezar'') sigue el idioma de la interfaz; los siete títulos y textos están fijados en chino, también en las ocho interfaces no chinas.
+
 \section{Vista general de la interfaz}
 
 \subsection{Barra de menús y barra de transporte}
 
 La barra de menús tiene nueve grupos: Archivo, Editar, Pista, Transporte, Mezcla,
-Vista, Diagnóstico, Ajustes y Ayuda. La barra de transporte, en la parte superior, tiene
+Vista, Diagnóstico, Ajustes y Ayuda. La barra de menús viene del \texttt{MenuBar} de Slint: en macOS se integra en la barra de menús del sistema y no ocupa espacio en la ventana; en Windows y Linux es una franja de menú dentro de la ventana, que ocupa su primera línea. La barra de transporte, en la parte superior, tiene
 reproducir/pausa (Space), detener, volver a \texttt{001.01.000}, conmutador de
 ciclo (C) y metrónomo\index{metrónomo (metronome)}, además de la pantalla de tempo (BPM). La pantalla de BPM se puede editar con un clic; la entrada por pulsación (tap) está solo en el selector de inicio. La cuenta previa no tiene botón en la propia barra de transporte: se ciclan 0/1/2 compases desde la fila de cuenta previa de la capa de desbordamiento «\ldots» o desde el menú «Transporte» (Cmd/Ctrl+Alt+D); el botón del metrónomo y su volumen solo aparecen en la barra cuando esta mide al menos 2200px de ancho, y pasan a la capa de desbordamiento si es más estrecha; al grabar, aquí solo se muestra el
 tiempo restante. Junto al interruptor del metrónomo está el volumen del metrónomo (botón $-$, lectura en porcentaje, botón $+$, paso 5, rango 0--100, valor por defecto 100); con la barra estrecha pasa al menú emergente de desbordamiento «\ldots», que también expone las acciones de exportación de audio y de stems. A su derecha está el selector de espacio de trabajo:
@@ -185,8 +187,6 @@ maximiza/restaura la consola. A la derecha puedes abrir la
 sala de control (F4), que muestra la monitorización maestra y las lecturas de
 sonoridad. La barra de estado inferior muestra información de selección,
 la celda de acordes (actualmente muestra (none): el reconocimiento de acordes es una carencia registrada, no una lectura en vivo), sugerencias de atajos y la configuración de audio
-
-la celda de acordes (sin lectura por ahora: muestra (none)), sugerencias de atajos y la configuración de audio
 del proyecto (frecuencia de muestreo / profundidad de bits) --- lo que pide el proyecto,
 no lo que negoció el dispositivo; el nombre real del dispositivo y el resultado negociado
 están en Ajustes, página Audio; debajo está el panel de resumen de la canción. Al pasar el cursor sobre un

@@ -16,37 +16,35 @@
 文件。这一章讲三种出口各导出什么，以及怎么核对导出的结果——「完成」两个字
 不等于真的导对了。
 
-\section{音频导出（WAV / .wave / .rf64 / BW64 / FLAC / MP3 / OGG）}
+\section{音频导出（WAV / .wave / BW64 / FLAC / MP3 / OGG）}
 
 \subsection{导出整轨混音}
 
 「文件 $\to$ 导出音频 (WAV)...」把整首作品混成一份 WAV 文件。对话框里可以设：
 
 \begin{itemize}
-  \item \textbf{输出路径}：可用 Cmd/Ctrl+O 浏览选择。
+  \item \textbf{输出路径}：路径框可直接输入，也可点右侧的浏览按钮打开系统保存对话框——它只填路径框、不触发导出；此处没有快捷键。
   \item \textbf{采样率}：\texttt{auto}（跟随工程采样率），或固定档 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定档必须与工程采样率一致；选了不同的采样率会以 \texttt{SampleRateMismatch} 响亮拒绝且不写文件，绝不静默重采样。
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，跟随当前工程位深（无工程打开时为 24 位）。这一跟随只是打开对话框时的初值，界面没有自动开关：手动选过位深后就不再跟随，换工程或改工程位深再开对话框仍停在上次手选值（\texttt{crates/yeban-app/src/host/exports\_library.rs:6160}、\texttt{export\_wav\_dialog.slint:1243}）。
-  \item \textbf{导出时长}：以秒计。
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。但未显式关闭且预检真峰值高于 $-0.1$ dBFS 时会自动打开限制器重渲染（回执 \texttt{auto\_limiter\_on}），只有显式关闭才真正禁用。
   \item \textbf{导出时长}：以秒计。默认时长取工程可闻末端；可闻末端超过 1 小时（3600 秒）时静默截断到 60:00，不报错、不提示；超过一小时的作品须显式填时长或分段导出。
   \item \textbf{导出帧数}：命令行 \texttt{--wav-frames <n>} 以帧数指定渲染长度（精确帧数，原样使用，不做秒$\times$采样率换算）；与 \texttt{--wav-seconds} 互斥（二者只给其一）。
-
-  \item \textbf{主总线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。
+  \item \textbf{回退时长与时长来源}：工程没有可闻末端（空工程或全静音）时，命令行回退 8 秒；回执打印 \texttt{secondsSource=}（\texttt{projectEnd} / \texttt{explicit} / \texttt{fallback}）与 \texttt{projectEndSeconds=}，界面回执同口径。
   \item \textbf{声道}：\texttt{1}（单声道）/ \texttt{2}（立体声），默认立体声。
   \item \textbf{导出范围}：整轨混音、循环范围或选区，默认整轨混音（循环与选区仅在存在时可用）。
-  \item \textbf{ADM 数据目录}：选 BW64 时填写包含 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 四个文件的目录（文件名即块名）；选 WAV 时留空。格式由五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）决定，不由该目录是否为空推断。
+  \item \textbf{ADM 数据目录}：选 BW64 时填写一个目录，里面至少放 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 之一（文件名即块名；缺的块不写，一个都没有或目录不存在会被响亮拒绝）；选 WAV 时留空。格式由五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）决定，不由该目录是否为空推断。
 \end{itemize}
 
-输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有显式的无损容器格式选择器（WAV / BW64）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} 六种格式。 界面里的声道选择（\texttt{1} 单声道 / \texttt{2} 立体声）适用于全部导出容器（WAV / BW64 / FLAC / MP3 / OGG），不是 OGG 专属。
+输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} 六种格式。 界面里的声道选择（\texttt{1} 单声道 / \texttt{2} 立体声）适用于全部导出容器（WAV / BW64 / FLAC / MP3 / OGG），不是 OGG 专属。
 
 这两个有损参数固定不可调：MP3 码率 192 kbps 与 OGG quality 4.0 是产品缺省，GUI、CLI 与 MCP 都没有对应开关。
 
 母带渲染另有异步对偶入口：\texttt{yeban\_render\_master\_start} 提交后台渲染并返回 \texttt{renderId}，\texttt{yeban\_render\_master\_status} 按 \texttt{renderId} 轮询进度与结果；行为细节以 \path{docs/mcp/tools/yeban_render_master_start.md} 与 \path{docs/mcp/tools/yeban_render_master_status.md} 为准。
-文件超过 4 GiB 时会自动切换为 RF64 头（RIFF 上限为 4 GiB $-$ 1）；但文件名写 \texttt{.rf64} 后缀会被响亮拒绝——界面与 CLI 没有 RF64 容器可选，RF64 头只由超限自动升级或 MCP 的 \texttt{rf64} 格式强制产生。界面没有 RF64 按钮：该切换是自动行为，不可选也不可关。
+经 MCP 导出时，文件超过 4 GiB 会自动切换为 RF64 头（RIFF 上限为 4 GiB $-$ 1）；界面与 CLI 的普通 WAV 不做此升级，文件名写 \texttt{.rf64} 后缀会被响亮拒绝——界面与 CLI 没有 RF64 容器可选，RF64 头只由 MCP 超限自动升级或 MCP 的 \texttt{rf64} 格式强制产生。界面没有 RF64 按钮：MCP 的该切换是自动行为，不可选也不可关。
 
 另有三处口径只在某一侧成立，容易混用：\textbf{采样率}——界面与命令行要求导出采样率等于工程采样率，不一致以 \texttt{SampleRateMismatch} 拒绝且不写文件；MCP 的 \texttt{yeban\_render\_master} 的 \texttt{sampleRate} 缺省即工程率（原样透传、不重采样），显式给一个不同值时才用 rubato sinc 重采样，非法值仍拒绝。\textbf{位深缺省}四处不同：界面跟随工程（模型缺省 \texttt{32f}），命令行缺省 \texttt{24}，MCP 恒 \texttt{24} 且无位深参数，分轨恒 \texttt{32f}；可写值只有 \texttt{16}/\texttt{24}/\texttt{32f} 三种，裸 \texttt{32} 被拒。\textbf{声道}——母线限制器支持单声道与立体声，单声道导出（包括预检自动打开限制器）同样做峰值限制；单声道素材按单声道落盘，不做上混。
 
-命令行与 MCP 的位深/声道面再明示四条：CLI 用 \texttt{--wav-bit-depth}（\texttt{16}/\texttt{24}/\texttt{32f}，缺省 \texttt{24}、不跟随工程位深）与 \texttt{--wav-sample-rate}（只接受工程采样率）选位深与采样率，\texttt{.flac} 与 \texttt{.bw64} 后缀在 CLI 同样可用，\texttt{32f} 配 FLAC 在 CLI 与界面一样响亮拒绝、不写文件。MCP 没有 \texttt{bitDepth} 参数、也没有声道参数：母带恒 24 位立体声，分轨恒 \texttt{32f}，无位深/声道可选。RF64 只经 MCP 的 \texttt{rf64} 格式名强制写出（任意大小都写 RF64 头）；界面与 CLI 给文件名写 \texttt{.rf64} 后缀会被响亮拒绝（本构建没有对应容器），\texttt{.wav} 负载超过 4 GiB 时才自动升级为 RF64 头。MP3/OGG 是有损编码、没有位深语义：显式选 \texttt{16} 位（或任何位深）会被静默忽略、不拒绝，与 FLAC 配 \texttt{32f} 的响亮拒绝不对称，交付时不要把所选位深当作有损文件的属性。
+命令行与 MCP 的位深/声道面再明示四条：CLI 用 \texttt{--wav-bit-depth}（\texttt{16}/\texttt{24}/\texttt{32f}，缺省 \texttt{24}、不跟随工程位深）与 \texttt{--wav-sample-rate}（只接受工程采样率）选位深与采样率，\texttt{.flac} 与 \texttt{.bw64} 后缀在 CLI 同样可用，\texttt{32f} 配 FLAC 在 CLI 与界面一样响亮拒绝、不写文件。MCP 没有 \texttt{bitDepth} 参数、也没有声道参数：母带恒 24 位立体声，分轨恒 \texttt{32f}，无位深/声道可选。RF64 只经 MCP 的 \texttt{rf64} 格式名强制写出（任意大小都写 RF64 头）；界面与 CLI 给文件名写 \texttt{.rf64} 后缀会被响亮拒绝（界面与 CLI 没有 RF64 容器），只有 MCP 的 \texttt{wav} 负载超过 4 GiB 时才自动升级为 RF64 头。MP3/OGG 是有损编码、没有位深语义：显式选 \texttt{16} 位（或任何位深）会被静默忽略、不拒绝，与 FLAC 配 \texttt{32f} 的响亮拒绝不对称，交付时不要把所选位深当作有损文件的属性。
 
 \screenshot{ch08-export-wav-dialog}{导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关}
 
@@ -60,26 +58,27 @@
 \begin{itemize}
   \item \textbf{格式/容器}：对话框有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）。WAV
         要求 ADM 数据目录留空，BW64 要求填写；不一致会在写入任何字节前
-        响亮拒绝。输出路径以 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 结尾时后缀
-        优先于格式按钮，否则由格式按钮决定容器；只改后缀不会选 BW64。
+        响亮拒绝。后缀必须与所按的格式按钮严格一致：选 WAV 就写 \texttt{.wav} / \texttt{.wave}，
+        其余格式各用自己的后缀；不一致会在写入任何字节前响亮拒绝，后缀不会替你换容器，
+        只改后缀也不会选 BW64。
+
+  \item \textbf{格式/容器}：对话框有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）。WAV 要求 ADM 数据目录留空，BW64 要求填写；不一致会在写入任何字节前响亮拒绝。容器只由格式按钮决定：输出路径后缀必须与按钮一致，不一致时以 \texttt{container-suffix-mismatch} 在渲染前响亮拒绝、一个字节都不落，程序不会自动改后缀，也不会自动切换按钮；只有路径没写扩展名时才由所选格式补上规范后缀。在路径栏手工把后缀改成 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 时，还必须点对应格式按钮，否则会被拒绝；\texttt{.rf64} 没有对应按钮，任何情况下都被拒绝。
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认
         跟随当前工程位深（无工程打开时为 24 位）。裸写 \texttt{32} 会被拒绝：32 位在本产品只有浮点一种
         容器，\texttt{32f} 才是无歧义写法。FLAC 只接受 \texttt{16} / \texttt{24}；\texttt{32f} 请选 WAV 或 BW64，不要把 \texttt{32f} 与 FLAC 组合。
   \item \textbf{抖动}：WAV/BW64 的 16 / 24 位整数自动加 TPDF 抖动，没有关闭开关；
         FLAC 使用确定性舍入，不加 TPDF；\texttt{32f} 在 WAV/BW64 原样透传，不加抖动。
-  \item \textbf{ADM}：只能写进 BW64；目标后缀是 \texttt{.mp3} / \texttt{.ogg}
-        时会响亮拒绝，一个字节都不落。
+  \item \textbf{ADM}：只能写进 BW64；目标后缀是 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}
+        时同样响亮拒绝（ADM 非空而容器不是 BW64），一个字节都不落。
 \end{itemize}
 
 位深按原文逐字比较，所以 \texttt{32F} 或 \texttt{f32} 同样被拒，命令行与界面同一个错法得到同一个拒绝。采样率、位深或时长不可用时，导出会带错误信息失败且\textbf{不写文件}——不会留下半截文件，也不会静默换一个位深。
 
-三处口径再钉死：\texttt{normalize} 路径的真峰值天花板是 $0.0$ dBTP，追加 trim 时多留 $0.01$ dB 余量吸收浮点舍入；只有给 \texttt{targetLufs} 或 \texttt{masteringClipper} 时才固定 $-1.0$ dBTP，两条路径不要混读。\texttt{.bw64} 后缀与 BW64 按钮等价，都写 BS.2088 容器；\texttt{.rf64} 后缀仍被响亮拒绝——本构建没有 RF64 写入器。有损采样的拒绝分两处：MCP 在渲染前就拒，界面在编码时才拒，报错都指名采样率。回执里的位深字段是实际写出的精度（有损时只是编码器输入精度）；界面位深是闭合下拉，逐字比较只约束命令行与 MCP 的字面值，用户填不出被拒的值。
+三处口径再钉死：\texttt{normalize} 路径的真峰值天花板是 $0.0$ dBTP，追加 trim 时多留 $0.01$ dB 余量吸收浮点舍入；只有给 \texttt{targetLufs} 或 \texttt{masteringClipper} 时才固定 $-1.0$ dBTP，两条路径不要混读。\texttt{.bw64} 后缀与 BW64 按钮等价，都写 BS.2088 容器；\texttt{.rf64} 后缀仍被响亮拒绝——界面与 CLI 没有 RF64 容器，RF64 只经 MCP 的 \texttt{rf64} 格式写出。有损采样的拒绝分两处：MCP 在渲染前就拒，界面在编码时才拒，报错都指名采样率。回执里的位深字段是实际写出的精度（有损时只是编码器输入精度）；界面位深是闭合下拉，逐字比较只约束命令行与 MCP 的字面值，用户填不出被拒的值。
 
-格式边界汇总（以实际落盘为准）：\texttt{.wave} 后缀同样受支持，\texttt{.rf64} 后缀则被响亮拒绝；WAV 负载超过 4 GiB 时自动切 RF64 容器。选 \texttt{32f} 且后缀为 \texttt{.flac} 时导出被响亮拒绝、不写文件（FLAC 只写 16/24 位），不会静默降为 16 位。导出采样率只能等于工程采样率，要换导出采样率只能先改工程采样率；工程采样率只有 44100/48000/88200/96000/192000 Hz 五档，没有 176.4 kHz 与 384 kHz。MP3 固定 CBR 192 kbps、OGG 固定 quality 4.0，均不可调，也没有 VBR 选项。streaming $-14$ LUFS 与 EBU R128 $-23$ LUFS 这类命名预设没有 GUI/CLI/MCP 入口，需要时自己填 \texttt{--loudness-target} 数值。导出声道只有单声道与立体声，没有 5.1 多声道导出，BW64/ADM 也不改变这一点。
+格式边界汇总（以实际落盘为准）：\texttt{.wave} 后缀同样受支持，\texttt{.rf64} 后缀则被响亮拒绝；MCP 的 WAV 负载超过 4 GiB 时自动切 RF64 容器，界面与 CLI 的普通 WAV 不升级。选 \texttt{32f} 且后缀为 \texttt{.flac} 时导出被响亮拒绝、不写文件（FLAC 只写 16/24 位），不会静默降为 16 位。导出采样率只能等于工程采样率，要换导出采样率只能先改工程采样率；工程采样率只有 44100/48000/88200/96000/192000 Hz 五档，没有 176.4 kHz 与 384 kHz。MP3 固定 CBR 192 kbps、OGG 固定 quality 4.0，均不可调，也没有 VBR 选项。streaming $-14$ LUFS 与 EBU R128 $-23$ LUFS 这类命名预设没有 GUI/CLI/MCP 入口，需要时自己填 \texttt{--loudness-target} 数值。导出声道只有单声道与立体声，没有 5.1 多声道导出，BW64/ADM 也不改变这一点。
 
 抖动是确定性的，种子按入口分三档：GUI 与 CLI 导出的种子缺省恒为 \textbf{1}，所以同一工程重复导出逐字节相同；MCP 的 \texttt{yeban\_render\_master} 由「工程的 \texttt{rng\_seed} + 母线节点」派生种子，因此同一工程用 GUI 与用 MCP 导出的抖动序列不同（音频内容一致，只有抖动底不同）；录音恒用种子 1。另有三条不属于「导出抖动」的路径：录音恒写 24 位整数并加 TPDF；样本编辑写回按原文件位深四舍五入，\textbf{不加}抖动；分轨导出恒 32-bit Float，不加抖动。
-
-位深按原文逐字比较，所以 \texttt{32F} 或 \texttt{f32} 同样被拒，命令行与界面同一个错法得到同一个拒绝。采样率、位深或时长不可用时，导出会带错误信息失败且\textbf{不写文件}——不会留下半截文件，也不会静默换一个位深。
 
 \texttt{.mp3} / \texttt{.ogg} 是有损编码：MP3 只接受 8 / 11.025 / 12 / 16 /
 22.05 / 24 / 32 / 44.1 / 48 kHz 九种采样率，工程的 88.2 / 96 / 192 kHz
@@ -98,7 +97,9 @@ GUI 与命令行导出不写元数据标签，也不嵌入封面图（MCP Pcm24 
 \begin{itemize}
   \item \textbf{界面整轨默认名}：路径栏没另填时，文件名取自工程标题——\texttt{/}、\texttt{\textbackslash}、\texttt{:}、\texttt{*}、\texttt{?}、\texttt{"}、\texttt{<}、\texttt{>}、\texttt{|} 与控制字符逐个换成 \texttt{-}，再去掉首尾空白与结尾的 \texttt{.}；空结果回退为 \texttt{ui-export.wav}，否则取前 100 个字符再加 \texttt{.wav}。
   \item \textbf{MCP 母带默认名}：\texttt{yeban\_render\_master} 省略输出路径时用 \texttt{<工程文件 stem>.master.<format>}，落在工程文件同目录。
-  \item \textbf{完整后缀集}：只放行 \texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} 七个后缀（大小写不敏感）；其余后缀在渲染前响亮拒绝，一个字节都不落。手动导出路径没写扩展名时补 \texttt{.wav}。
+  \item \textbf{完整后缀集}：可写后缀为六种 \texttt{wav}、\texttt{wave}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg}（大小写不敏感）；\texttt{rf64} 不在可写之列——界面与命令行没有 RF64 容器可写（RF64 头只由超 4 GiB 自动升级或 MCP 的 \texttt{rf64} 格式产生），写 \texttt{.rf64} 会在渲染前被响亮拒绝，一个字节都不落；其余后缀同样在渲染前拒绝。手动导出路径没写扩展名时补 \texttt{.wav}。
+
+  \item \textbf{完整后缀集}：文件名后缀门放行 \texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} 七个（大小写不敏感），其余后缀在渲染前响亮拒绝、一个字节都不落；但 \texttt{rf64} 只过这道门——本构建没有 RF64 写入器，容器一致性检查必拒，所以真正可写的是 \texttt{wav} / \texttt{wave} / \texttt{bw64} / \texttt{flac} / \texttt{mp3} / \texttt{ogg} 六个。手动导出路径没写扩展名时补 \texttt{.wav}。
   \item \textbf{MIDI 元数据}：版权元事件写工程作者（空的就不写），段落 marker 按位置写入（文本空的跳过），每轨带轨名；并行格式下指挥轨名用工程标题，标题为空时写 \texttt{Yeban Conductor}。
   \item \textbf{MusicXML 元数据}：乐谱标题写 \texttt{work-title}（空的就不写），作曲者写 \texttt{creator type="composer"}（取工程作者，空的就不写）。
   \item \textbf{ADM 在各入口的差别}：图形界面强制配对——选 WAV 时 ADM 数据目录必须留空，选 BW64 时必须填写。命令行没有显式的 BW64/ADM 容器入口（没有 ADM 目录参数，ADM 只能经图形界面或 MCP 写入）；只把 \texttt{--export-wav} 的输出后缀改成 \texttt{.bw64} 不会把容器切换成 BW64，后缀与所选容器不一致会被响亮拒绝、一个字节都不落。MCP 的 \texttt{adm} 参数可省略，\texttt{bw64} 不带 ADM 也能写，此时回执的 \texttt{admNote} 明说没有写入 ADM 块。
@@ -145,7 +146,11 @@ FLAC 导出的采样率上限为 655350 Hz（合法范围 1--655350 Hz）；高�
 
 \subsection{元数据、BEXT 与默认文件名}
 
-图形界面接受七种输出后缀：\texttt{.wav}、\texttt{.wave}、\texttt{.rf64}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}；其中 \texttt{.wave} 是 WAV 的别名、\texttt{.rf64} 不是可选容器、写该后缀会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
+图形界面导出对话框的格式只有五种（WAV、BW64、FLAC、MP3、OGG），文件名后缀另可用 \texttt{.wave} 作 WAV 的别名；\texttt{.rf64} 不在其中、不是可选容器，写该后缀会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}，母带样本格式固定为 Pcm24（\texttt{flac} 即 24 位无损）。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
+
+图形界面可写的输出后缀是六种：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}，且必须与格式按钮一致；\texttt{.wave} 是 WAV 的别名，\texttt{.rf64} 会被响亮拒绝（本构建没有 RF64 写入器），只有 \texttt{.wav} 负载超过 4 GiB 时才自动写成 RF64 头。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
+
+图形界面接受六种可写的输出后缀：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}；其中 \texttt{.wave} 是 WAV 的别名。\texttt{.rf64} 在文件名后缀门内，但没有对应容器、写了会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}；MCP 的 \texttt{rf64} 是另一入口，不受图形界面后缀约束。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
 
 \textbf{工程元数据字段去向}
 
@@ -231,6 +236,8 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 注意：没有响度预设选择入口，只能传数值目标。MCP \texttt{yeban\_render\_master} 另有峰值归一化选项 \texttt{normalize}（布尔，缺省 \texttt{false}）：\texttt{true} 时先按样本峰值缩放至满量程，再测真峰值，超过 $0.0$ dBTP 时追加 trim 压回该天花板（响应 \texttt{data.normalize} 报 \texttt{truePeakCeilingDbtp} 与 \texttt{truePeakTrimDb}）；全零信号不改动。与 \texttt{targetLufs} 同给时先归一化、后响度增益。真峰值上限分路径：\texttt{normalize} 路径为 $0.0$ dBTP，\texttt{targetLufs}/\texttt{masteringClipper} 路径固定 $-1.0$ dBTP 且 MCP 无单独上限参数；只有 CLI \texttt{--true-peak-ceiling} 可单独设上限。
 \end{itemize}
 
+导出实测还报 LRA（响度范围，单位 LU；MCP 引擎读数字段 \texttt{loudnessRangeLu}）：由 1 秒步进的短时响度过绝对门限与相对门限 $-20$ LU 后取第 95 与第 10 百分位之差，样本不足 3 秒或无短时值过门限时为 \texttt{null}。削波预警带 \texttt{suggestedTrimDb}：建议削减量 $=-(\lceil\text{真峰值 dBTP}\times2\rceil/2)$ dB（向上取整到 0.5 dB 步进，真峰值不超过 0 时为 0），只报建议、不自动改增益。给 \texttt{targetLufs} 时回执 \texttt{loudness.verdict} 取 \texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget} 四值之一（容差 $0.5$ LU；没给目标为 \texttt{noTarget}，只报读数不判定），\texttt{loudness.gainBound} 报增益由哪个约束定下：\texttt{loudnessTarget}（目标定下）/\texttt{truePeakCeiling}（真峰值上限赢了、目标未达到）/\texttt{nothingToDo}（增益 0 dB、无需改动）。
+
 全曲概览的 LUFS 曲线是逐小节的瞬时（400 ms）最大值，不是积分曲线，也不是短时曲线，不得当作整曲积分响度来读。
 
 真峰值测量口径：导出/母带 $16\times$ 过采样（通用检测器缺省 $8\times$，实时电平表 $4\times$），三者可能差零点几个 dB，交付以导出回执为准。母带归一化有硬拒绝条件，命中即报错且不写文件：声道数不是 2 时拒绝且不降混（单声道加响度目标会被硬拒）；采样率没有 K 计权系数时拒绝；母带静音（响度测不出）时拒绝；归一化后出现非有限样本时拒绝。
@@ -239,7 +246,7 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 
 \subsection{批量导出：一次调用跑完多个输出}
 
-批处理路径一次调用可以给多个动作开关（例如 \texttt{--export-wav} 与 \texttt{--export-midi} 同时给）：进程按顺序执行全部请求，每个输出打印自己的报告行，跑完就退出，不起界面。以下同路径配对在参数校验阶段就被拒绝，均按用法错误拒绝：\texttt{--export-wav} 与任一输出同落点、\texttt{--export-midi} 与 \texttt{--save-as} 同路径、\texttt{--export-musicxml} 与 \texttt{--save-as} 同路径。批处理里「先 MIDI、后保存工程」的顺序是固定的，所以这两者绝不能指向同一路径。
+批处理路径一次调用可以给多个动作开关（例如 \texttt{--export-wav} 与 \texttt{--export-midi} 同时给）：进程按顺序执行全部请求，每个输出打印自己的报告行，跑完就退出，不起界面。以下同路径配对在参数校验阶段就被拒绝，均按用法错误拒绝：\texttt{--export-wav} 与任一输出同落点、\texttt{--export-midi} 与 \texttt{--save-as} 同路径、\texttt{--export-musicxml} 与 \texttt{--save-as} 同路径、\texttt{--export-musicxml} 与 \texttt{--export-midi} 同路径。批处理里 MIDI 总是先写，所以 \texttt{--export-midi} 绝不能与 \texttt{--save-as} 或 \texttt{--export-musicxml} 指向同一路径。
 
 批量导出的落点各自独立：每份输出写到自己的路径，没有任何一份是「顺带」写出的；报告行逐份列出实际写了什么，没写的一律显式报错，不静默跳过。
 
@@ -407,7 +414,6 @@ PPQ 与工程一致（960）。音符以外的构造不保证都能装进 SMF；
 
 拍号分母不是 2 的幂时，整个 SMF 导出失败（\texttt{UnsupportedTimeSignature}），不是跳过该点；正常入口建不出这种工程，只有手改工程文件才会触发。
 
-继续用 \texttt{.yeban} 容器。滑音（slide）折进弯音曲线（标准 E0 载体）；轨内最大弯音超过 ±2 半音时，编码器在该通道 tick 0 写 RPN 弯音灵敏度（CC 101/100/6/38）并按新范围换算全部弯音，上限 24 半音。导出还写调号（工程调号）、标题（工程标题 → conductor 轨名）与版权（工程署名 → FF 02）；空串不传。拍号分母不是 2 的幂时，整个 SMF 导出失败（UnsupportedTimeSignature）；正常入口建不出这种工程，只有手改工程文件会触发。
 
 GUI 这条入口在有对话框的装配里先弹原生保存框：建议文件名由工程标题派生（保留
 字母、数字、空格、\texttt{-}、\texttt{\_}，其余字符折成 \texttt{-}，空标题回落到
@@ -512,8 +518,6 @@ MusicXML 导出没有界面入口：命令行用 \texttt{--export-musicxml <path
 导出到此为止：夜半不生成排版、也不打印，需要纸面谱面请把这份 MusicXML 交给外部制谱软件。
 
 \paragraph{歌词不写进 MusicXML} 音符的 \texttt{syllable} 与 \texttt{phonemes} 都不落盘：导出的 \texttt{<note>} 没有 \texttt{<lyric>} 子元素，每遇一个带歌词或音素的音符就记一条计损标识 \texttt{note-lyrics-not-exported}（\texttt{crates/yeban-midi/src/musicxml\_export.rs:316}），回执按条数汇总。导入侧同样不全：MusicXML 解析不读 \texttt{<lyric>}，\texttt{plan.lyrics} 恒为零、音符也拿不到 \texttt{syllable}，所以谱面往返会静默丢歌词（导入计数为 0，不算丢弃）。
-
-吉他指法与弦位不在导入范围内：MusicXML 的 \texttt{technical} 下 \texttt{fingering}（指法）、\texttt{string}（弦号）、\texttt{fret}（品位）与 \texttt{staff-tuning}（定弦）导入时即被丢弃，不会变成音符属性；丢弃的元素只在 MCP 导入回执的 \texttt{ignoredElements} 中可见，界面与命令行导入当前不显示丢弃清单。MusicXML 导出同样不写指法、弦位与定弦，导入再导出往返不保留这些标记。音符本身也不能标注指法或弦位，工程不保存此类信息。TAB 专用格式（如 Guitar Pro）不支持导入，乐谱导入只有 MusicXML 与 \texttt{.mxl}。
 
 吉他指法与弦位不在导入范围内：MusicXML 的 \texttt{technical} 下 \texttt{fingering}（指法）、\texttt{string}（弦号）、\texttt{fret}（品位）与 \texttt{staff-tuning}（定弦）导入时即被丢弃，不会变成音符属性；丢弃的元素计入跳过回执，MCP 的 \texttt{ignoredElements}、命令行的 \texttt{skippedDetail} 与界面导入告警均可见。MusicXML 导出同样不写指法、弦位与定弦，导入再导出往返不保留这些标记。音符本身也不能标注指法或弦位，工程不保存此类信息。TAB 专用格式（如 Guitar Pro）不支持导入，乐谱导入只有 MusicXML 与 \texttt{.mxl}。
 
@@ -643,7 +647,7 @@ LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \textt
 \toprule
 \textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
 \midrule
-MIDI & 通用、可编辑音符与鼓点；几乎任何 DAW 都能收。 & 不携带音频、插件与设备状态；phonemes、probability / ratchet、loop_config 不导出。probability、ratchet、micro\_timing\_ticks、pitch\_bend\_curve、phonemes 五个音符字段只能经 MCP 写入，MIDI 导出时不带出（见第 4 章）。 & 常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。 & “文件 $\to$ 导出 MIDI”；核对轨道映射与鼓点。 \\
+MIDI & 通用、可编辑音符与鼓点；几乎任何 DAW 都能收。 & 不携带音频、插件与设备状态；phonemes、probability / ratchet、loop_config 不导出。 probability、ratchet、phonemes 只能经 MCP 写入且不导出；micro\_timing\_ticks 由 GUI 人性化/量化/清除与 MCP 写入、同样不导出；pitch\_bend\_curve 与 slide 在 MIDI 导出时折进标准 E0 弯音事件（见第 4 章）。 & 常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。 & “文件 $\to$ 导出 MIDI”；核对轨道映射与鼓点。 \\
 Logic 工程 & 实验性写出 Logic 工程 bundle；音色来自供体通道条，用户 EQ/混响/采样器不进 bundle，不保留插件状态。 & 专有格式、实验特性；对方需要 Logic，版本差异要核。 & 常见于 Logic 用户之间的交接；依据是 DAW 原生工程的协作习惯。 & CLI 实验特性 --export-logic；GUI 入口以本版为准，未编译时响亮说明。 \\
 ALS & 实验性写出 Ableton 风格 LiveSet XML；不声称能被 Live 打开，不保留会话与设备状态。 & 专有格式、实验特性；版本与插件依赖强。 & 常见于 Ableton 用户之间的交接；依据是 Live 原生工程的协作习惯。 & CLI 实验特性 --export-als；GUI 入口以本版为准，未编译时响亮说明。 \\
 MusicXML & 谱面交换通用，记谱软件可读；音符与速度/拍号可编辑。 & 不携带音频、插件与排版；导出只有 CLI/MCP、无界面入口，.mxl 只进不出。 & 常见于与记谱软件交接；依据是 MusicXML 的谱面交换地位。 & CLI --export-musicxml 或 MCP yeban\_export\_musicxml；导入有文件菜单入口。 \\

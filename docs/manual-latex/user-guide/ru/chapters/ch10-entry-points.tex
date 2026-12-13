@@ -165,6 +165,8 @@ MCP имеет две формы, разделяющие один реестр \
 
 Текущая сборка регистрирует \textbf{56} доменных инструментов MCP (10 документированных базовых инструментов + 46 инструментов расширения); для точного актуального списка и будущих добавлений всегда сверяйтесь с константами в \texttt{crates/yeban-mcp/src/tools.rs} и перечислением в \texttt{schemas/mcp-tools.schema.json}. Инструменты MCP \texttt{yeban\_scan\_plugins} и \texttt{yeban\_load\_plugin} жёстко отключены и немедленно возвращают фиксированный код ошибки \texttt{vst3GuiOnly} (см.\ раздел о плагинах в главе 3).
 
+Поверхность громкости MCP-рендеринга мастера зарегистрирована в главе 8: пиковая нормализация \texttt{normalize} (полная шкала, потолок истинного пика $0{,}0$ дБTP, сочетается с \texttt{targetLufs} и применяется раньше), совет по клиппингу \texttt{suggestedTrimDb}, LRA (\texttt{loudnessRangeLu}) и словарь вердикта \texttt{loudness.verdict} (\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}) с \texttt{loudness.gainBound} (\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}).
+
 Инструменты пения SVS (\texttt{synthesize\_singing} / \texttt{svs\_job}) — это MCP-клиент внешней
 службы Lingren SVS, а не провайдер, внедряемый хостом: MCP-сервер отправляет
 партитуру и опрашивает задание через HTTP. При неудачной отправке сообщается \texttt{IO\_ERROR}, а не контракт \texttt{providerUnavailable}; успех не имитируется.

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 #[cfg(windows)]
 use windows_sys::Win32::UI::Controls::Dialogs::{
     CommDlgExtendedError, GetSaveFileNameW, OFN_EXPLORER, OFN_NOCHANGEDIR, OFN_NOVALIDATE,
-    OFN_OVERWRITEPROMPT, OPENFILENAMEW,
+    OPENFILENAMEW,
 };
 #[cfg(windows)]
 use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
@@ -18,6 +18,9 @@ use crate::file_picker::PickerRequest;
 use crate::save_path::parse_save_path;
 
 /// 弹出保存对话框，返回**已解析、已校验**的落点。
+///
+/// **覆盖确认只做一次**（T-FIX-2019267 F1）：这里不开启系统的覆盖提示标志，
+/// 也不弹自己的覆盖询问；落点已存在时由上层宿主层问一次，选回当前落点则零确认。
 #[cfg(windows)]
 pub(crate) fn choose_save(request: &PickerRequest) -> Option<PathBuf> {
     let raw = show_dialog(request)?;
@@ -40,23 +43,11 @@ pub(crate) fn choose_save(request: &PickerRequest) -> Option<PathBuf> {
     {
         show_error(
             request,
-            &format!(
+            &crate::trf!(
                 "目录不存在：{}。请先创建这个目录，或把路径改到已有的目录后重试。",
                 parent.display()
             ),
         );
-        return None;
-    }
-
-    if path.is_file()
-        && rfd::MessageDialog::new()
-            .set_title(request.title.clone())
-            .set_description(format!("{} 已存在。要覆盖它吗？", path.display()))
-            .set_buttons(rfd::MessageButtons::OkCancel)
-            .set_level(rfd::MessageLevel::Warning)
-            .show()
-            != rfd::MessageDialogResult::Ok
-    {
         return None;
     }
 
@@ -104,7 +95,7 @@ fn show_dialog(request: &PickerRequest) -> Option<String> {
             .as_ref()
             .map_or(std::ptr::null(), |value| value.as_ptr()),
         lpstrTitle: title.as_ptr(),
-        Flags: OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_NOVALIDATE | OFN_OVERWRITEPROMPT,
+        Flags: OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_NOVALIDATE,
         nFileOffset: 0,
         nFileExtension: 0,
         lpstrDefExt: def_ext
@@ -132,8 +123,9 @@ fn show_dialog(request: &PickerRequest) -> Option<String> {
         }
         show_error(
             request,
-            &format!(
-                "系统保存对话框打开失败（错误码 0x{error:04X}）。请重试；若仍失败，先在文件名框只填文件名，再在对话框里选目录。"
+            &crate::trf!(
+                "系统保存对话框打开失败（错误码 0x{}）。请重试；若仍失败，先在文件名框只填文件名，再在对话框里选目录。",
+                format!("{error:04X}")
             ),
         );
         return None;
@@ -147,7 +139,9 @@ fn show_dialog(request: &PickerRequest) -> Option<String> {
     if raw.trim().is_empty() {
         show_error(
             request,
-            "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。",
+            &crate::tr!(
+                "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
+            ),
         );
         return None;
     }
@@ -156,14 +150,7 @@ fn show_dialog(request: &PickerRequest) -> Option<String> {
 
 #[cfg(windows)]
 fn filter_for(request: &PickerRequest) -> (String, String) {
-    let Some(extension) = request.extensions.first() else {
-        return ("所有文件 (*.*)".to_owned(), "*.*".to_owned());
-    };
-    let extension = extension.trim_start_matches('.');
-    (
-        format!("{} (*.{extension})", request.title),
-        format!("*.{extension}"),
-    )
+    crate::file_picker::save_filter_spec(&request.title, &request.extensions)
 }
 
 #[cfg(windows)]

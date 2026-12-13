@@ -3442,7 +3442,7 @@ pub fn wire_aether_actions(
                             dir
                         } else if picker.can_prompt() {
                             let request = crate::file_picker::PickerRequest::folder(
-                                "选择分轨导出文件夹（主总线已排除）",
+                                crate::file_picker::PickerTitle::StemsFolder.text(),
                             )
                             .in_directory(stems_output_dir());
                             match picker.choose_folder(&request) {
@@ -4248,8 +4248,14 @@ pub fn wire_aether_actions(
                 report_notice(&ui, &crate::tr!("没有可修复的缺失样本"), true);
                 return;
             };
-            let request = crate::file_picker::PickerRequest::open("选择样本文件")
-                .with_extensions(["wav", "flac", "ogg", "aif", "aiff"]);
+            let request = crate::file_picker::PickerRequest::open(
+                crate::file_picker::PickerTitle::Sample.text(),
+            )
+            .with_extensions(
+                crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS
+                    .iter()
+                    .copied(),
+            );
             let picked = some_or_return!(picker.choose_open(&request));
             match crate::sfz_load::copy_replacement_sample(&picked, &missing) {
                 Ok(_target) => {
@@ -4936,6 +4942,7 @@ pub(super) fn timeline_block_data(
         width_px: clip.width.max(12.0),
         is_audio,
         gain_label: crate::bridge::clip_gain_label_text(clip.muted, clip.gain_db).into(),
+        gain_db: clip.gain_db.filter(|db| db.is_finite()).unwrap_or(0.0),
         color: col,
         base_color: to_color(base_rgb),
         text_color: to_color(crate::bridge::clip_text_color(base_rgb)),
@@ -6625,8 +6632,9 @@ pub(super) fn plugin_set_rows(
     state: &mut PluginPanelState,
     report: crate::plugin_panel::ScanReport,
 ) {
-    let status = report.status_text();
-    let zero_hint = report.scope.zero_result_hint();
+    let lang = current_language();
+    let status = report.status_text_in(lang);
+    let zero_hint = crate::plugin_panel::zero_result_hint_in(&report.scope, lang);
     // T-FIX-2016392：存最近一次扫描汇总，供切语言时重算状态行。
     state.last_scan = Some(report.clone());
     let mut rows = report.rows;
@@ -6641,7 +6649,7 @@ pub(super) fn plugin_set_rows(
     ))));
     ui.set_plugin_selected_row(first_usable.map_or(-1, |index| index as i32));
     let status = match zero_hint {
-        Some(hint) if row_count == 0 => format!("{status}。{hint}"),
+        Some(hint) if row_count == 0 => format!("{status} {hint}"),
         _ => status,
     };
     ui.set_plugin_scan_status(status.into());
@@ -6674,9 +6682,9 @@ pub(super) fn refresh_plugin_panel_language(ui: &MainWindow) {
     } else if let Some(report) = state.borrow().last_scan.clone() {
         let mut status = report.status_text_in(lang);
         if rows.is_empty()
-            && let Some(hint) = report.scope.zero_result_hint()
+            && let Some(hint) = crate::plugin_panel::zero_result_hint_in(&report.scope, lang)
         {
-            status = format!("{status}。{hint}");
+            status = format!("{status} {hint}");
         }
         ui.set_plugin_scan_status(status.into());
     }
@@ -6846,7 +6854,9 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
                     plugin_set_rows(&ui, &mut state.borrow_mut(), report);
                 }
                 Some(Err(())) => {
-                    ui.set_plugin_scan_status("扫描线程异常结束；没有结果可显示".into());
+                    ui.set_plugin_scan_status(
+                        crate::tr!("扫描线程异常结束；没有结果可显示").into(),
+                    );
                 }
                 None => {}
             }
@@ -6868,7 +6878,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
             ui.set_plugin_selected_row(index as i32);
             ui.set_ara_plugin_path(path.into());
             ui.set_plugin_error("".into());
-            ui.set_plugin_notice(format!("已选中: {title}").into());
+            ui.set_plugin_notice(crate::trf!("已选中: {}", title).into());
         }
     });
 
@@ -6883,7 +6893,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
                 .get(usize::try_from(index).unwrap_or(usize::MAX))
                 .cloned()
             else {
-                ui.set_plugin_error("没有选中可切换的插件行".into());
+                ui.set_plugin_error(crate::tr!("没有选中可切换的插件行").into());
                 return;
             };
             let entry = crate::settings::PluginStatusEntry {
@@ -6897,7 +6907,8 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
             let want_disabled = !row.disabled;
             if !crate::settings::set_plugin_disabled_async(&entry, want_disabled) {
                 ui.set_plugin_error(
-                    "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态".into(),
+                    crate::tr!("插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态")
+                        .into(),
                 );
             } else {
                 ui.set_plugin_error("".into());

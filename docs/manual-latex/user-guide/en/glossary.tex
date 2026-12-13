@@ -19,6 +19,8 @@
   \item[comp region (CompRegion)] A tick interval inside a placement that plays another candidate take instead (\texttt{comp\_regions}); the model and rendering exist, but GUI/MCP/CLI/TUI offer no editing entry and record landing only preserves them unchanged. 录制片段.
   \item[piano roll] A MIDI note editor with time on the horizontal axis and pitch on the vertical axis. 钢琴卷帘.
   \item[MIDI] The Musical Instrument Digital Interface: the format for note, velocity and controller data; the notes in a clip are MIDI events. MIDI.
+  \item[CC (Control Change)] A MIDI control-change message (status byte \texttt{0xB0}) carrying a controller number 0--127 and a 7-bit value; this product's CC lanes, SFZ \texttt{on\_cc} and MIDI Learn all address controllers by number.
+  \item[MIDI Learn] Binding an incoming CC to the selected track's volume or pan; the binding acts through the session-wide global CC bank, is not locked to a track, lives in the machine-local \texttt{settings.json} and is capped at 64 entries.
   \item[note] A MIDI event with pitch, velocity and start/end time. 音符.
   \item[velocity] The strength value of a note. 力度.
   \item[grid] The evenly spaced time divisions on the timeline (1/1 to 1/64, seven steps, default 1/16); quantize and snap align to the grid.
@@ -85,7 +87,7 @@
   \item[bit depth] The three export settings \texttt{16} / \texttt{24} / \texttt{32f}, compared verbatim; any other spelling (such as a bare \texttt{32} or \texttt{32F}) is rejected. FLAC accepts only \texttt{16} / \texttt{24}. 位深.
   \item[dithering / TPDF] 16/24-bit integer PCM in WAV/BW64 automatically gets TPDF dither, with no off switch; FLAC quantises without dither; \texttt{32f} passes through unchanged, without dither. 抖动.
   \item[WAV export] Exporting the whole-project mix as a WAV file. WAV 导出.
-  \item[loudness / LUFS / dBTP] Loudness in LUFS with a true-peak ceiling in dBTP; normalised only when the CLI or MCP explicitly supplies a target, otherwise nothing is normalised. 响度.
+  \item[loudness / LUFS / dBTP] Loudness in LUFS with a true-peak ceiling in dBTP; normalised only when the CLI or MCP explicitly supplies a target, otherwise nothing is normalised. Exception: MCP \texttt{normalize:true} is peak normalisation (scaled to full scale, true-peak ceiling $0.0$ dBTP) and normalises even without a loudness target. Related readings: LRA (\texttt{loudnessRangeLu}), \texttt{suggestedTrimDb}, \texttt{loudness.verdict}, \texttt{loudness.gainBound}; see Chapter 8. 响度.
   \item[latency compensation / PDC] Compensation for the delay introduced by plugins and device chains, keeping paths time-aligned. 延迟补偿.
   \item[project archiving] Packaging a project with the materials it needs. 工程打包.
   \item[import] Reading an external MIDI or audio file into the project as a clip or an asset. 导入.
@@ -107,7 +109,7 @@
   \item[ULID] A sortable unique-identifier representation used for entities. ULID.
   \item[help topic] A help-topic anchor named in lowercase English with hyphens; most topics are currently available only outside the app. 帮助主题.
   \item[guided tour] The in-app seven-step tour of the interface --- welcome page, transport bar, arrangement area, piano roll, mixer console, then inspector and sound library; open it by hand from Help $\to$ Guided Tour, as it does not pop up automatically while the startup chooser is open. 新手引导.
-\item[MIDI Clock] 24 PPQN beat-pulse sync: as host, playback sends Start (0xFA), Timing Clock (0xF8) and Stop (0xFC); as slave, only the BPM is followed, not transport start/stop.
+\item[MIDI Clock] 24 PPQN beat-pulse sync: as host, playback sends Start (0xFA), Timing Clock (0xF8) and Stop (0xFC); as slave, it only rewrites the on-screen BPM display --- it does not change the tempo map, playback speed does not follow, and transport start/stop is not followed.
 
   \item[screen reader] Assistive technology that speaks interface elements and state aloud; Yeban exposes element roles, labels and default actions through the Slint accessibility tree (AccessKit), and state banners are announced with the banner role.
 

@@ -163,6 +163,8 @@ rote Linie. Das eigene \texttt{mcp-http} von \texttt{yeban-mcp} ist nie in seine
 
 Der aktuelle Build registriert \textbf{56} Domänen-MCP-Werkzeuge (10 dokumentierte Kernwerkzeuge + 46 Erweiterungswerkzeuge); für die exakte Live-Liste und künftige Ergänzungen lesen Sie stets die Konstanten in \texttt{crates/yeban-mcp/src/tools.rs} und das Enum in \texttt{schemas/mcp-tools.schema.json}. Die MCP-Werkzeuge \texttt{yeban\_scan\_plugins} und \texttt{yeban\_load\_plugin} sind hart deaktiviert und geben sofort den festen Fehlercode \texttt{vst3GuiOnly} zurück (siehe Plug-in-Abschnitt in Kapitel 3).
 
+Die Lautheitsfläche des MCP-Master-Renderings ist in Kapitel 8 registriert: Spitzennormalisierung \texttt{normalize} (Vollaussteuerung, Spitzenobergrenze $0{,}0$ dBTP, mit \texttt{targetLufs} kombinierbar und davor angewendet), der Clipping-Rat \texttt{suggestedTrimDb}, die LRA (\texttt{loudnessRangeLu}) und das Urteilvokabular \texttt{loudness.verdict} (\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}) mit \texttt{loudness.gainBound} (\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}).
+
 Die SVS-Gesangswerkzeuge (\texttt{synthesize\_singing} / \texttt{svs\_job}) sind ein MCP-Client eines
 externen Lingren-SVS-Dienstes, kein vom Host injizierter Provider: der MCP-Server
 übermittelt eine Partitur und fragt den Auftrag per HTTP ab. Eine fehlgeschlagene

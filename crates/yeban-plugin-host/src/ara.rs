@@ -1449,7 +1449,7 @@ impl AraSession {
         clip: AraClip,
         placement: AraPlacement,
     ) -> Result<Self, HostError> {
-        let roots = crate::host::Host::all_search_paths(&[]);
+        let roots = crate::host::Host::vst3_search_paths(&[]);
         Self::open_with_roots(module_path, plugin_name, clip, placement, &roots)
     }
 

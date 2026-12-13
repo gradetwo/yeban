@@ -398,12 +398,14 @@ export component ArrangementViewport inherits Rectangle {
     property <length> clip-context-menu-y: 0px;
     property <bool> clip-context-open: false;
 
-    function open-clip-context-menu(clip-ulid: string, clip-label: string, local-x: length, local-y: length) {
+    function open-clip-context-menu(clip-ulid: string, clip-label: string, clip-gain-db: float, local-x: length, local-y: length) {
         if root.selected-clip-ulid != clip-ulid {
             root.clip-select(clip-ulid);
         }
         root.clip-context-clip-ulid = clip-ulid;
         root.clip-context-label = clip-label;
+        // T-FIX-2017877 A2：增益输入框打开时预填当前片段增益，不再恒为 0.0。
+        root.clip-gain-draft = "\{clip-gain-db}";
         root.clip-context-menu-x = Math.min(root.width - 250px, Math.max(0px, local-x));
         root.clip-context-menu-y = Math.min(root.height - 476px, Math.max(0px, local-y));
         root.clip-context-open = true;
@@ -2641,6 +2643,7 @@ export component ArrangementViewport inherits Rectangle {
                                                     root.open-clip-context-menu(
                                                         blk.clip_ulid,
                                                         blk.label,
+                                                        blk.gain_db,
                                                         root.timeline-origin-x + blk-vis-x + self.mouse-x,
                                                         arr_lanes_container.y + root.track-ys[idx] + arr_tracks_flickable.content-y + 4px + self.mouse-y,
                                                     );

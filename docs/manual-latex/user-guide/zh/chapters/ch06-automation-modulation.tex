@@ -130,18 +130,20 @@ CC 10（声相） & 0--127 & 声相泳道（\texttt{AutomationTarget::TrackPan}�
 \end{tabular}
 \end{table}
 
-导入 MIDI 时 CC 7 与 CC 10 被吃掉，直接进音量、声相泳道，不再生成 \texttt{MidiCc} 泳道；导出时也不双写——这两个号只活在音量、声相泳道里。
+导入 MIDI 时 CC 7 与 CC 10 被吃掉，直接进音量、声相泳道，不再生成 \texttt{MidiCc} 泳道；导出时音量、声相泳道各写 CC7/CC10；但 \texttt{MidiCc} 目标的 \texttt{controller} 允许 7 与 10，两条泳道并存时各写一遍、不去重（同 tick 只按协议序排序）。
 
 RPN 弯音灵敏度也按标准四条 CC 走：CC 101 与 CC 100 选 RPN 号，CC 6 与 CC 38 写数据。只有选中 RPN 0（\texttt{(0, 0)}）时，CC 6 写半音部分、CC 38 写音分部分，弯音范围 $=$ 半音 $\times 100 +$ 音分（单位音分），默认 2 半音 0 音分；写 CC 99 或 CC 98（NRPN）会取消 RPN 选择。导出时弯音设定展开成 \texttt{(101,0)(100,0)(6,半音)(38,0)} 四条；同一 tick 同一通道的 CC 按协议序排序——101、100、99、98、6、38 排在其余控制器之前，其余按控制器号升序。
 
 
 \subsection{CC 64 延音踏板}
 
-CC 64 即延音踏板（Damper Pedal / Sustain）。0--63 判为抬起，64--127 判为踩下；半踏板按 $v/64$ 缩放保持区间。踏板驱动 release：踩下期间松键的音符继续发声，抬起时才释放，发声终点按 \texttt{pedal\_hold\_end\_tick} 延后。实时走带与离线导出同源。
+CC 64 即延音踏板（Damper Pedal / Sustain）。0--63 判为抬起，64--127 判为踩下；没有半踏板深度缩放：0--63 与 64--127 两档判定，中间值同样按 64 折档，CC64 泳道与实时输入同一条。踏板驱动 release：踩下期间松键的音符继续发声，抬起时才释放，发声终点按 \texttt{pedal\_hold\_end\_tick} 延后。实时走带与离线导出同源。
 
 \subsection{CC 74 与 MPE 滑音轴}
 
 MPE 每通道三轴：弯音、压力、滑音；滑音轴就是 CC 74。成员通道 1--15 默认 $\pm 48$ 半音弯音范围，主通道 0 默认 $\pm 2$ 半音。
+
+同一条弯音的 7 位兄弟路径：实时输入同时发布 7 位 \texttt{PitchBend}（\texttt{value14 >> 7}）与 14 位归一化的 \texttt{MpeExpression}。MPE 这条按通道给半音偏移（主通道 0 $\pm2$、成员通道 1--15 $\pm48$，见本节开头），7 位这条只按 SFZ 区域的 \texttt{bend\_up} / \texttt{bend\_down}（缺省 $\pm200$ 音分）改采样器声部速率（见第 3 章）。两者作用面不同、不叠加；分辨率也不同——7 位这条把 14 位截成 7 位、丢掉 LSB，MPE 这条保留 14 位再归一化。
 
 MPE 区是固定区：主通道 0、成员通道 1--15 写死，没有区配置，不能改主通道、成员数或关闭 MPE。另，SMF 导入时 CC7/CC10 只认首个出现的通道：同一轨第二通道的 CC7/CC10 静默跳过、不进音量/声相泳道；其他 CC 按通道分泳道保留。
 
@@ -161,7 +163,7 @@ MPE 区是固定区：主通道 0、成员通道 1--15 写死，没有区配置�
 与自动化写入共用同一条提交路径，因此撤销可以逐步还原，不会出现「曲线改了
 但工程没记」的情况。
 
-设备参数的范围要说清：这里只指内置设备（通道条、EQ、压缩、混响等）；外部 VST3/CLAP 插件参数在模型里没有自动化地址，永远不能成为目标。可录制手势也只有 EQ 低架增益；设备参数泳道一旦存在，界面泳道手势就能编辑其点，但界面没有为非 EQ 设备参数新建泳道或写入第一个点的入口——首条泳道与第一个点只能经 MCP（\texttt{yeban\_edit\_automation}）生成。
+设备参数的范围要说清：这里只指内置设备（通道条、EQ、压缩、混响等）；外部 VST3/CLAP 插件参数不走按种类拒绝的路径：模型按设备槽与参数序号寻址（\texttt{slotIndex}/\texttt{paramIndex}），不按 \texttt{DeviceKind} 拒绝；实际限制在界面——本版装载的外部插件参数表为空，界面上没有可选参数，因此通常没有可绑的目标。可录制手势也只有 EQ 低架增益；设备参数泳道一旦存在，界面泳道手势就能编辑其点，但界面没有为非 EQ 设备参数新建泳道或写入第一个点的入口——首条泳道与第一个点只能经 MCP（\texttt{yeban\_edit\_automation}）生成；该工具取三个参数：\texttt{paramName} 是目标参数名（与插件参数契约同一套规范名），\texttt{slotIndex} 与 \texttt{paramIndex} 定位设备槽与参数序号，两者缺省都是 $0$。
 导出也不是无条件：只有目标在导出落点表里有落点时才生效；侧链或查不到的发送边、未知参数名等没有导出落点，导出里也不生效。
 
 泳道取值域覆盖经 MCP \texttt{setAutomationLane} 的 \texttt{lane.domain} 给出：对象 \texttt{\{"min":\ldots,"max":\ldots\}} 覆盖目标的名义值域，\texttt{null} 清除覆盖回到名义值域，省略该键保留现值；两端点按大小排序成闭区间（写反不报错），任一端点非有限则整次拒绝。单位由目标派生（\texttt{AutomationUnit} 四类：\texttt{Decibels}、\texttt{Normalized}、\texttt{Bipolar}、\texttt{Native}），轴标签只有 \texttt{Decibels} 带 \texttt{dB} 后缀，其余三类无后缀。宏映射的 \texttt{depth} 必须有限，非有限深度在提交校验时拒绝。LFO 波形缺省为 \texttt{Sine}（正弦，未给 \texttt{lfo\_wave} 时即正弦）。

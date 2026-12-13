@@ -58,6 +58,8 @@
   \item[Preset] Eine speicherbare und ladbare Kombination von Geräteparametern. 预设。
   \item[SFZ] Ein Beschreibungsformat für Sample-Instrumente; Yeban kann SFZ-Dateien laden. SFZ。
   \item[MIDI] Das Protokoll für Noten- und Steuerdaten; Clips und Spuren tragen MIDI-Noten. MIDI。
+  \item[CC (Controller Change)] MIDI-Control-Change-Nachricht (Statusbyte \texttt{0xB0}) mit Controllernummer 0--127 und 7-Bit-Wert; CC-Spuren, SFZ-\texttt{on\_cc} und MIDI Learn adressieren Controller über ihre Nummer.
+  \item[MIDI Learn] Ein eingehendes CC auf Lautstärke oder Panorama der ausgewählten Spur legen; die Bindung wirkt über die sitzungsweite globale CC-Bank, ist nicht an eine Spur gebunden, liegt in der lokalen \texttt{settings.json} und ist auf 64 Einträge begrenzt.
   \item[Plugin] Ein externes Instrumenten- oder Effektmodul. 插件。
   \item[ARA] Eine Plugin-Schnittstelle, über die ein Plugin auf Audiodaten und deren Analyse zugreift; VST3 und ARA werden im Plugin-Dialog verwaltet. ARA。
   \item[Mischpult] Ein unterer Tab mit einem Kanalzug pro Spur; geöffnet mit X / F8. 混音控制台。
@@ -69,8 +71,8 @@
   \item[Bus] Ein Weg, der mehrere Sends empfängt und summiert. 总线。
   \item[Aux-Return-Spur] Eine Spur, die Sends empfängt und summiert (Modellart AuxReturn); der Menütext zum Anlegen lautet „+ Neue Aux-Bus-Spur“. Pro Projekt unbegrenzt viele; beim Stem-Export standardmäßig übersprungen und nur mit explizit gesetztem includeBuses: true exportiert. 辅助返回轨。
   \item[Kontrollraum] Ein rechtes Panel mit Master-Monitoring und Lautheitsanzeige; F4 schaltet ihn um. 监听控制室。
-  \item[Eingangsmitschnitt (Input Monitoring)] Schalter für das Echtzeit-Mithören des Aufnahmeeingangs; er gibt den gewählten Eingangsport wieder. 输入监听。
-  \item[Lautheit / LUFS / dBTP] Die wahrgenommene Lautstärke eines Signals in LUFS und der wahre Spitzenwert in dBTP; der Kontrollraum zeigt beide an, und beim Export wird gegen Ziel-Lautheit und Spitzenobergrenze geprüft; normalisiert wird nur, wenn CLI oder MCP ausdrücklich ein Ziel angeben, sonst nicht. 响度。
+  \item[Eingangsmonitoring (Input Monitoring)] Schalter für das Echtzeit-Mithören des Aufnahmeeingangs; er gibt den gewählten Eingangsport wieder. 输入监听。
+  \item[Lautheit / LUFS / dBTP] Die wahrgenommene Lautstärke eines Signals in LUFS und der wahre Spitzenwert in dBTP; der Kontrollraum zeigt beide an, und beim Export wird gegen Ziel-Lautheit und Spitzenobergrenze geprüft; normalisiert wird nur, wenn CLI oder MCP ausdrücklich ein Ziel angeben, sonst nicht. Ausnahme: MCP \texttt{normalize:true} ist Spitzennormalisierung (auf Vollaussteuerung skaliert, Spitzenobergrenze $0{,}0$ dBTP) und normalisiert auch ohne Lautheitsziel. Verwandte Werte: LRA (\texttt{loudnessRangeLu}), \texttt{suggestedTrimDb}, \texttt{loudness.verdict}, \texttt{loudness.gainBound}; siehe Kapitel 8. 响度。
   \item[Latenzkompensation (PDC)] Gleicht die von Plugins und Gerätekette eingeführte Latenz aus, damit alle Signalwege zeitlich ausgerichtet sind. 延迟补偿。
   \item[Stumm / Solo] Die zwei Schalter im Spur-Header: Stumm schaltet die Spur stumm; Solo: Sobald eine Spur auf Solo steht, werden alle Spuren stumm, die weder Solo noch solo-safe sind; mehrere Spuren können gleichzeitig Solo sein, solo-safe Spuren klingen weiter, und Stumm geht vor Solo. 静音 / 独奏。
   \item[Automation] Eine aufgezeichnete und wiedergegebene Parameterkurve über die Zeit; Cmd/Ctrl+Shift+A zeigt ihre Spur. 自动化。
@@ -107,7 +109,7 @@
   \item[ULID] Eine sortierbare Eindeutigkeitsdarstellung, die für Entitäten verwendet wird. ULID。
   \item[Hilfethema] Ein Hilfethemen-Anker, benannt in englischen Kleinbuchstaben mit Bindestrichen; die meisten Themen sind derzeit nur außerhalb der App verfügbar. 帮助主题。
   \item[Geführte Tour] Die eingebaute Tour durch die Oberfläche in sieben Schritten --- Willkommensseite, Transportleiste, Arrangierbereich, Piano-Rolle, Mischpult, dann Inspektor und Klangbibliothek; von Hand über Hilfe $\to$ Geführte Tour zu öffnen, sie erscheint nicht automatisch, solange der Startdialog offen ist. 新手引导。
-\item[MIDI Clock] Schlagpuls-Synchronisation mit 24 PPQN: Als Host sendet die Wiedergabe Start (0xFA), Timing Clock (0xF8) und Stop (0xFC); als Slave wird nur das BPM gefolgt, nicht Transport-Start/Stopp.
+\item[MIDI Clock] Schlagpuls-Synchronisation mit 24 PPQN: Als Host sendet die Wiedergabe Start (0xFA), Timing Clock (0xF8) und Stop (0xFC); als Slave schreibt sie nur die BPM-Anzeige auf dem Bildschirm um --- sie ändert die Tempo-Map nicht, die Wiedergabegeschwindigkeit folgt nicht, und Transport-Start/Stopp wird nicht gefolgt.
 
   \item[Screenreader] Hilfstechnik, die Oberflächenelemente und Zustände vorliest; Yeban legt Rollen, Beschriftungen und Standardaktionen der Elemente über den Accessibility-Baum von Slint (AccessKit) offen, und Zustandsbanner werden mit der Rolle banner angesagt.
 

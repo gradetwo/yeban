@@ -56,9 +56,6 @@ msgstr "Timecode atual: compasso.batimento.tick"
 msgid "工程主速度： 点击编辑输入 (20-999, 支持小数)"
 msgstr "Tempo do projeto: clique para editar (20-999, suporta decimais)"
 
-
-
-
 msgid "调性 / 音阶：点击循环切换"
 msgstr "Tonalidade / Escala: clique para alternar"
 
@@ -129,7 +126,6 @@ msgstr "Fonte de sidechain: nenhuma faixa para exibir"
 
 msgid "未知轨"
 msgstr "Faixa desconhecida"
-
 
 msgid "侧链键源： 主总线不可侧链"
 msgstr "Fonte de sidechain: o bus master não aceita sidechain"
@@ -319,8 +315,8 @@ msgstr "Mixagem"
 msgid "打开底部 混音控制台 (X)"
 msgstr "Abrir o mixer inferior (X)"
 
-msgid "打开底部 设备机架 (D / F9)"
-msgstr "Abrir o rack de dispositivos inferior (D / F9)"
+msgid "打开底部 设备机架 (D / F9 / Shift+Tab)"
+msgstr "Abrir o rack de dispositivos inferior (D / F9 / Shift+Tab)"
 
 msgid "主控推子归 0 dB"
 msgstr "Redefinir o fader master para 0 dB"
@@ -343,11 +339,11 @@ msgstr "Mixer (X)"
 msgid "设备机架"
 msgstr "Rack de dispositivos"
 
-msgid "设备机架 (D / F9)"
-msgstr "Rack de dispositivos (D / F9)"
+msgid "设备机架 (D / F9 / Shift+Tab)"
+msgstr "Rack de dispositivos (D / F9 / Shift+Tab)"
 
-msgid "设备堆叠 (F3)"
-msgstr "Pilha de dispositivos (F3)"
+msgid "设备堆叠 (F3 / Alt+S)"
+msgstr "Pilha de dispositivos (F3 / Alt+S)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Maximizar/restaurar o console inferior"
@@ -408,8 +404,8 @@ msgstr "Diagnóstico acústico"
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "Gaveta de propostas musicais (Musical PR)"
 
-msgid "打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"
-msgstr "Abrir o navegador · Sons/Samples/Presets/Efeitos (Cmd/Ctrl+Shift+B)"
+msgid "打开浏览器 · 音色/采样/效果 (Cmd/Ctrl+Shift+B)"
+msgstr "Abrir o navegador · Sons/Samples/Efeitos (Cmd/Ctrl+Shift+B)"
 
 msgid "效果"
 msgstr "Efeitos"
@@ -768,23 +764,23 @@ msgstr "Console inferior"
 msgid "设备堆叠"
 msgstr "Pilha de dispositivos"
 
-msgid "设备堆叠：效果器与混音控制台双层视图 [Alt+S]"
-msgstr "Pilha de dispositivos: exibição em duas camadas de efeitos e mixer [Alt+S]"
+msgid "设备堆叠：效果器与混音控制台双层视图 [F3 / Alt+S]"
+msgstr "Pilha de dispositivos: exibição em duas camadas de efeitos e mixer [F3 / Alt+S]"
 
-msgid "设备机架：效果器与虚拟乐器 [D]"
-msgstr "Rack de dispositivos: efeitos e instrumentos virtuais [D]"
+msgid "设备机架：效果器与虚拟乐器 [D / F9]"
+msgstr "Rack de dispositivos: efeitos e instrumentos virtuais [D / F9]"
 
 msgid "混音控制台"
 msgstr "Mixer"
 
-msgid "混音控制台 [X]"
-msgstr "Mixer [X]"
+msgid "混音控制台 [X / F8]"
+msgstr "Mixer [X / F8]"
 
 msgid "钢琴卷帘"
 msgstr "Piano Roll"
 
-msgid "钢琴卷帘 [P]"
-msgstr "Piano Roll [P]"
+msgid "钢琴卷帘 [P / F7]"
+msgstr "Piano Roll [P / F7]"
 
 msgid "音色 [v]"
 msgstr "Instrumento [V]"
@@ -1019,8 +1015,8 @@ msgstr "Nada selecionado"
 msgid "未选中片段 · 在编曲区点一个片段"
 msgstr "Nenhum clip selecionado · Clique em um clip no arranjo"
 
-msgid "浏览器：音色 / 采样 / 预设 / 效果链，一个入口 [B]"
-msgstr "Navegador: sons / samples / presets / cadeias de efeitos, uma única entrada [B]"
+msgid "浏览器：音色 / 采样 / 效果链，一个入口（Cmd/Ctrl+Shift+B）"
+msgstr "Navegador: sons / samples / cadeias de efeitos, uma única entrada (Cmd/Ctrl+Shift+B)"
 
 msgid "片段级"
 msgstr "Nível de clip"
@@ -1449,15 +1445,6 @@ msgid "人性化或量化失败的原因"
 msgstr "Por que Humanizar ou Quantizar falhou"
 
 # --- dialogs/export_wav_dialog.slint ---
-
-msgid "WAV 导出设置"
-msgstr "Configurações de exportação WAV"
-
-msgid "WAV 导出设置面板"
-msgstr "Painel de configurações de exportação WAV"
-
-msgid "导出 WAV · 选项"
-msgstr "Exportar WAV · Opções"
 
 msgid "关闭导出设置"
 msgstr "Fechar configurações de exportação"
@@ -2484,8 +2471,8 @@ msgstr "Fechar o painel de plug-ins e ARA"
 msgid "块大小"
 msgstr "Tamanho do bloco"
 
-msgid "尚未扫描。点「扫描」读取本机 VST3；坏插件会以红色失败行留在列表里。"
-msgstr "Ainda não escaneado. Clique em «Escaneie» para ler os plug-ins VST3 locais; plug-ins defeituosos permanecem na lista como linhas vermelhas de falha."
+msgid "尚未扫描。点「扫描」读取本机 VST3 与 CLAP；坏插件会以红色失败行留在列表里。"
+msgstr "Ainda não escaneado. Clique em «Escaneie» para ler os plug-ins VST3 e CLAP locais; plug-ins defeituosos permanecem na lista como linhas vermelhas de falha."
 
 msgid "循环"
 msgstr "Repetição"
@@ -2496,8 +2483,8 @@ msgstr "Abrir o painel de plug-ins e ARA"
 msgid "扫描"
 msgstr "Escaneie"
 
-msgid "扫描 VST3 插件"
-msgstr "Escaneie plug-ins VST3"
+msgid "扫描 VST3 / CLAP 插件"
+msgstr "Escaneie plug-ins VST3 e CLAP"
 
 msgid "插件"
 msgstr "Plug-in"
@@ -4082,7 +4069,7 @@ msgid "主时间码： 点击编辑输入 (小节:拍 或 时:分:秒)"
 msgstr "Timecode principal: clique para editar (compasso:batida ou h:m:s)"
 
 msgid "关闭输入监听"
-msgstr "Desativar o monitoramento de entrada"
+msgstr "Desativar o monitoração de entrada"
 
 msgid "删除标记"
 msgstr "Excluir marcador"
@@ -4121,7 +4108,7 @@ msgid "总输出独奏： 只换灯，不参与 any_solo，不静音轨道"
 msgstr "Solo da saída principal: apenas o indicador, não faz parte de any_solo, não silencia faixas"
 
 msgid "打开输入监听"
-msgstr "Ativar o monitoramento de entrada"
+msgstr "Ativar o monitoração de entrada"
 
 msgid "添加标记"
 msgstr "Adicionar marcador"
@@ -4139,7 +4126,7 @@ msgid "立体声"
 msgstr "Estéreo"
 
 msgid "输入监听开关"
-msgstr "Interruptor de monitoramento de entrada"
+msgstr "Interruptor de monitoração de entrada"
 
 msgid "输入监听开关：关"
 msgstr "Monitoramento de entrada: desligado"
@@ -4148,10 +4135,10 @@ msgid "输入监听开关：开"
 msgstr "Monitoramento de entrada: ligado"
 
 msgid "输入监听状态"
-msgstr "Estado do monitoramento de entrada"
+msgstr "Estado do monitoração de entrada"
 
 msgid "输入监听电平"
-msgstr "Nível de monitoramento de entrada"
+msgstr "Nível de monitoração de entrada"
 
 msgid "采样率选择"
 msgstr "Seleção da taxa de amostragem"
@@ -4712,7 +4699,6 @@ msgstr "Falha ao normalizar o caminho `{}`: {}"
 msgid "保存目标 `{}` 无法取得 Windows 长名 ⇒ 拒绝写盘（避免把长文件名改成 8.3 短名）: {}"
 msgstr "O destino de salvamento `{}` não pode ser resolvido para seu nome longo do Windows ⇒ escrita recusada (para evitar renomear um nome de arquivo longo para um nome curto 8.3): {}"
 
-
 msgid "保存落点不可用：{}"
 msgstr "Destino de salvamento indisponível: {}"
 
@@ -4865,6 +4851,15 @@ msgstr "Monitoração de entrada desativada"
 
 msgid "输入监听未接通：{}"
 msgstr "Monitoração de entrada não conectada: {}"
+
+msgid "输入监听是关的；先打开监听再重试输入设备"
+msgstr "A monitoração de entrada está desligada; ligue-a antes de tentar novamente o dispositivo de entrada"
+
+msgid "输入监听已重新探测到输入设备"
+msgstr "Monitoração de entrada: dispositivo de entrada detectado novamente"
+
+msgid "输入监听仍未接通：{}"
+msgstr "A monitoração de entrada continua sem conexão: {}"
 
 msgid "启动量化档位无效（{}）"
 msgstr "Quantização de lançamento inválida ({})"
@@ -5606,10 +5601,6 @@ msgstr "Altere o sufixo do nome do arquivo para coincidir com o formato escolhid
 msgid "清理未引用资产（先列清单，再确认删除）"
 msgstr "Limpar recursos sem referência (primeiro a lista, depois confirmar a exclusão)"
 
-
-msgid "清理未引用资产（先列清单，再确认删除）"
-msgstr "Limpar os recursos não referenciados (primeiro a lista, depois confirme a exclusão)"
-
 msgid "清理未用"
 msgstr "Limpar não usados"
 
@@ -5712,3 +5703,188 @@ msgstr "O nome de arquivo `{}` é longo demais ({} unidades UTF-16; limite 255).
 
 msgid "保存路径总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
 msgstr "O caminho de salvamento total tem {} unidades UTF-16 e atinge o limite clássico do Windows de 260. A caixa de diálogo pode ter truncado o nome; nada foi gravado. Encurte a pasta ou o nome e tente novamente."
+
+msgid "先选中音符，再改通道"
+msgstr "Selecione primeiro uma nota e depois mude o canal"
+
+msgid "通道已到 0..=15 边界（或音符已不存在）"
+msgstr "O canal chegou ao limite 0..=15 (ou a nota não existe mais)"
+
+msgid "通道 {}（右键可改）"
+msgstr "Canal {} (clique com o botão direito para alterar)"
+
+msgid "通道 跟随轨道（右键可改）"
+msgstr "Canal: seguir a pista (clique com o botão direito para alterar)"
+
+msgid "MIDI 时钟发送失败（累计 {} 次）：{}；输出口按不在场处理"
+msgstr "Falha ao enviar o relógio MIDI ({} vezes até agora): {}; a porta de saída é tratada como ausente"
+
+msgid "无法确认 MIDI 输出设备「{}」：{}"
+msgstr "Não foi possível confirmar o dispositivo de saída MIDI “{}”: {}"
+
+msgid "MIDI 输出设备「{}」已不在场，MIDI 时钟停止发送；重新接入后会自动重连"
+msgstr "O dispositivo de saída MIDI “{}” não está mais presente, então o envio do relógio MIDI parou; ele se reconecta automaticamente ao ser plugado de novo"
+
+msgid "启动时钟"
+msgstr "Iniciar relógio"
+
+msgid "发送时钟脉冲"
+msgstr "Enviar pulso de relógio"
+
+msgid "停止时钟"
+msgstr "Parar relógio"
+
+# --- plugin panel feedback (T-FIX-2018701) ---
+msgid "扫描线程异常结束；没有结果可显示"
+msgstr "A thread de varredura terminou de forma inesperada; não há resultados para mostrar"
+
+msgid "已选中: {}"
+msgstr "Selecionado: {}"
+
+msgid "没有选中可切换的插件行"
+msgstr "Nenhuma linha de Plug-in selecionada para alternar"
+
+msgid "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态"
+msgstr "Falha ao gravar a lista de Plug-in desativados nas configurações: ela continua valendo nesta sessão, mas o estado antigo pode voltar na próxima inicialização"
+
+msgid "创建用户模板目录 `{}` 失败: {}"
+msgstr "Falha ao criar o diretório de modelos do usuário `{}`: {}"
+
+msgid "读取工程容器失败：{}"
+msgstr "Falha ao ler o contêiner do projeto: {}"
+
+msgid "不是可读的工程容器：{}"
+msgstr "Não é um contêiner de projeto legível: {}"
+
+msgid "用户模板根 `{}` 不可访问：{}"
+msgstr "A raiz de modelos do usuário `{}` não está acessível: {}"
+
+msgid "用户模板 `{}` 不可访问：{}"
+msgstr "O modelo do usuário `{}` não está acessível: {}"
+
+msgid "删除用户模板 `{}` 失败：{}"
+msgstr "Falha ao excluir o modelo do usuário `{}`: {}"
+
+msgid "用户模板 `{}` 改名失败：{}"
+msgstr "Falha ao renomear o modelo do usuário `{}`: {}"
+
+msgid "{}不能为空"
+msgstr "{} não pode ficar vazio"
+
+msgid "{}不能包含路径分隔符（/ 或 \\）：`{}`"
+msgstr "{} não pode conter separadores de caminho (/ ou \\): `{}`"
+
+msgid "{}不能是点段或以 `.` 开头：`{}`"
+msgstr "{} não pode ser um segmento de ponto nem começar com `.`: `{}`"
+
+msgid "{}不能包含控制字符"
+msgstr "{} não pode conter caracteres de controle"
+
+msgid "模板名不能为空"
+msgstr "O nome do modelo não pode ficar vazio"
+
+msgid "内嵌预制 `{}` 解析失败：{}"
+msgstr "Falha ao analisar o preset incorporado `{}`: {}"
+
+msgid "用户预制 `{}` 损坏：{}"
+msgstr "O preset do usuário `{}` está danificado: {}"
+
+msgid "缺用户预制 `{}`"
+msgstr "Preset do usuário `{}` ausente"
+
+msgid "内嵌预制 `{}` 序列化失败：{}"
+msgstr "Falha ao serializar o preset incorporado `{}`: {}"
+
+msgid "用户预制标识 `{}` 无法映射成包内条目名"
+msgstr "O id de preset do usuário `{}` não pode ser mapeado para um nome de entrada do pacote"
+
+msgid "模板落盘失败: {}"
+msgstr "Falha ao gravar o modelo em disco: {}"
+
+msgid "该位置已有音符，铅笔不重复创建（单击与选择工具一样只改选区）"
+msgstr "Já existe uma nota nesta posição; o lápis não cria duplicata (um clique só muda a seleção, como a ferramenta de seleção)"
+
+msgid "试听: 行号超出可发声范围"
+msgstr "Prévia: a linha está fora do alcance audível"
+
+msgid "整组未移动"
+msgstr "Grupo não movido"
+
+msgid "片段未移动"
+msgstr "Clipe não movido"
+
+msgid "片段未裁剪"
+msgstr "Clipe não aparado"
+
+msgid "钢琴卷帘音域: {}"
+msgstr "Extensão da piano roll: {}"
+
+msgid "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"
+msgstr "Arrasto do grupo recusado: um membro cruzaria o início da linha do tempo (espaçamento do grupo mantido)"
+
+msgid "整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）"
+msgstr "Arrasto do grupo recusado: um membro sairia do intervalo de faixas (faixa e posição originais mantidas)"
+
+msgid "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）"
+msgstr "Movimento do clipe recusado: pré-condições expiradas ou o clipe não existe mais (posição original restaurada)"
+
+msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
+msgstr "Aparo do clipe recusado: pré-condições expiradas ou o clipe não existe mais (estado original restaurado)"
+
+
+msgid "VST3 扫描 0 个候选：扫描根 {} 个，存在 {} 个，实际遍历 {} 个目录，解析出 {} 个候选。扫描范围: {}。已递归标准根下的厂商子目录（不进入 .vst3 包内部）；若插件不在上述目录，请在「插件与 ARA」面板的「额外扫描目录」里填上其所在目录后重新扫描（扫描只读标准根与「额外扫描目录」）。"
+msgstr "Verificação VST3: 0 candidatos — raízes de verificação: {}, existentes: {}, diretórios percorridos: {}, candidatos analisados: {}. Escopo da verificação: {}. Os subdiretórios de fabricantes sob as raízes padrão são percorridos recursivamente (o interior dos pacotes .vst3 não); se um plug-in estiver fora desses diretórios, informe o diretório em «Diretórios extras de verificação» no painel «Plug-in e ARA» e verifique novamente (a verificação lê apenas as raízes padrão e os diretórios extras)."
+
+msgid "另有 {} 个 .vst3 包无当前平台/架构库。"
+msgstr "Outros {} pacotes .vst3 não têm biblioteca para a plataforma/arquitetura atual."
+
+msgid "递归已到深度上限 {}，更深目录未扫描。"
+msgstr "A recursão atingiu o limite de profundidade {}; diretórios mais profundos não foram verificados."
+
+msgid "（调用方未给出扫描根）"
+msgstr "(o chamador não informou raízes de verificação)"
+
+msgid "音频导出设置"
+msgstr "Configurações de exportação de áudio"
+
+msgid "音频导出设置面板"
+msgstr "Painel de configurações de exportação de áudio"
+
+msgid "导出音频 · 选项"
+msgstr "Exportar áudio · Opções"
+
+msgid "另存为"
+msgstr "Salvar como"
+
+msgid "导入 MIDI 文件"
+msgstr "Importar arquivo MIDI"
+
+msgid "导入 MusicXML 文件"
+msgstr "Importar arquivo MusicXML"
+
+msgid "选择 SFZ 音色文件"
+msgstr "Escolher arquivo de instrumento SFZ"
+
+msgid "选择 ysfx 的 JSFX 文件"
+msgstr "Escolher um arquivo JSFX para o ysfx"
+
+msgid "选择 WAV 导出路径"
+msgstr "Escolher o caminho de exportação WAV"
+
+msgid "选择分轨导出文件夹（主总线已排除）"
+msgstr "Escolher a pasta de exportação de stems (bus master excluído)"
+
+msgid "选择样本文件"
+msgstr "Escolher um arquivo de sample"
+
+msgid "所有文件 (*.*)"
+msgstr "Todos os arquivos (*.*)"
+
+msgid "目录不存在：{}。请先创建这个目录，或把路径改到已有的目录后重试。"
+msgstr "A pasta não existe: {}. Crie-a primeiro ou escolha uma pasta existente."
+
+msgid "系统保存对话框打开失败（错误码 0x{}）。请重试；若仍失败，先在文件名框只填文件名，再在对话框里选目录。"
+msgstr "Não foi possível abrir a caixa de salvamento do sistema (código de erro 0x{}). Tente novamente; se continuar falhando, digite apenas o nome do arquivo e escolha a pasta na caixa."
+
+msgid "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
+msgstr "Nenhum nome de arquivo foi obtido. Digite novamente ou cole um caminho completo (por exemplo `C:\\Users\\Administrator\\Work\\MeuProjeto.yeban`)."

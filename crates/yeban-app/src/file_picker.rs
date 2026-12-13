@@ -178,6 +178,72 @@ pub fn with_default_extension(path: PathBuf, extension: &str) -> PathBuf {
     path.with_extension(extension)
 }
 
+/// 原生对话框**标题**的唯一来源：调用点只给语义，九语文本在这里定义一次。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PickerTitle {
+    /// 打开工程。
+    OpenProject,
+    /// 工程另存为。
+    SaveProjectAs,
+    /// 新建工程。
+    NewProject,
+    /// 导入音频。
+    ImportAudio,
+    /// 导入 MIDI 文件。
+    MidiFile,
+    /// 导出 MIDI 文件。
+    MidiExport,
+    /// 导入 MusicXML 文件。
+    MusicXml,
+    /// 选择 SFZ 音色文件。
+    Sfz,
+    /// 选择 ysfx 的 JSFX 文件。
+    Jsfx,
+    /// 选择 WAV 导出路径。
+    WavExport,
+    /// 选择分轨导出文件夹。
+    StemsFolder,
+    /// 选择样本文件。
+    Sample,
+}
+
+impl PickerTitle {
+    /// 当前界面语言的标题文本。
+    #[must_use]
+    pub fn text(self) -> String {
+        use crate::tr;
+        match self {
+            Self::OpenProject => tr!("打开工程"),
+            Self::SaveProjectAs => tr!("另存为"),
+            Self::NewProject => tr!("新建工程"),
+            Self::ImportAudio => tr!("导入音频"),
+            Self::MidiFile => tr!("导入 MIDI 文件"),
+            Self::MidiExport => tr!("导出 MIDI"),
+            Self::MusicXml => tr!("导入 MusicXML 文件"),
+            Self::Sfz => tr!("选择 SFZ 音色文件"),
+            Self::Jsfx => tr!("选择 ysfx 的 JSFX 文件"),
+            Self::WavExport => tr!("选择 WAV 导出路径"),
+            Self::StemsFolder => tr!("选择分轨导出文件夹（主总线已排除）"),
+            Self::Sample => tr!("选择样本文件"),
+        }
+    }
+}
+
+/// 保存对话框的过滤串：**全部**扩展名都要出现（Windows 用 `*.a;*.b`），
+/// 空列表退回“所有文件”。纯逻辑，测试在任意平台可跑。
+#[must_use]
+pub fn save_filter_spec(title: &str, extensions: &[String]) -> (String, String) {
+    if extensions.is_empty() {
+        return (crate::tr!("所有文件 (*.*)"), "*.*".to_owned());
+    }
+    let patterns: Vec<String> = extensions
+        .iter()
+        .map(|extension| format!("*.{}", extension.trim_start_matches('.')))
+        .collect();
+    let pattern = patterns.join(";");
+    (format!("{title} ({pattern})"), pattern)
+}
+
 /// SFZ 音色文件选择请求：固定从有界的采样库根起步。
 ///
 /// Windows 原生对话框未指定起始目录时会落到系统默认（上次目录/桌面/文档）；
@@ -185,7 +251,7 @@ pub fn with_default_extension(path: PathBuf, extension: &str) -> PathBuf {
 /// [`crate::samples::library_root`] 统一定义，存在时才作为起点（不存在则仍由平台决定）。
 #[must_use]
 pub fn sfz_open_request() -> PickerRequest {
-    let mut request = PickerRequest::open("选择 SFZ 音色文件").with_extensions(["sfz"]);
+    let mut request = PickerRequest::open(PickerTitle::Sfz.text()).with_extensions(["sfz"]);
     let library = crate::samples::library_root();
     if library.is_dir() {
         request = request.in_directory(library);
@@ -203,6 +269,47 @@ mod tests {
         assert_eq!(request.title, "选择 SFZ 音色文件");
         assert_eq!(request.extensions, vec!["sfz".to_owned()]);
         assert!(request.file_name.is_none());
+    }
+
+    /// T-FIX-2019267 F7: every extension reaches the filter, not only the first.
+    #[test]
+    fn save_filter_spec_lists_every_extension() {
+        let extensions = vec!["wav".to_owned(), "wave".to_owned(), ".flac".to_owned()];
+        let (label, pattern) = save_filter_spec("导出音频", &extensions);
+        assert_eq!(pattern, "*.wav;*.wave;*.flac");
+        assert_eq!(label, "导出音频 (*.wav;*.wave;*.flac)");
+    }
+
+    #[test]
+    fn save_filter_spec_falls_back_to_all_files() {
+        let (label, pattern) = save_filter_spec("导出音频", &[]);
+        assert_eq!(pattern, "*.*");
+        assert!(label.ends_with("(*.*)"), "label = {label}");
+    }
+
+    /// T-FIX-2019267 F4: picker titles are localized, never raw literals at call sites.
+    #[test]
+    fn picker_titles_are_non_empty_and_distinct() {
+        let all = [
+            PickerTitle::OpenProject,
+            PickerTitle::SaveProjectAs,
+            PickerTitle::NewProject,
+            PickerTitle::ImportAudio,
+            PickerTitle::MidiFile,
+            PickerTitle::MidiExport,
+            PickerTitle::MusicXml,
+            PickerTitle::Sfz,
+            PickerTitle::Jsfx,
+            PickerTitle::WavExport,
+            PickerTitle::StemsFolder,
+            PickerTitle::Sample,
+        ];
+        let mut seen = std::collections::BTreeSet::new();
+        for title in all {
+            let text = title.text();
+            assert!(!text.is_empty(), "{title:?} is empty");
+            assert!(seen.insert(text.clone()), "duplicate picker title: {text}");
+        }
     }
 
     #[test]

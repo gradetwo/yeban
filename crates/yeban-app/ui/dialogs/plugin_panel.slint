@@ -331,7 +331,7 @@ export component PluginPanelDialog inherits Rectangle {
                         label: @tr("扫描");
                         primary: true;
                         accessible-id: "plugin-scan-button";
-                        accessible-label: @tr("扫描 VST3 插件");
+                        accessible-label: @tr("扫描 VST3 / CLAP 插件");
                         clicked => { root.scan(); }
                     }
                 }
@@ -377,7 +377,7 @@ export component PluginPanelDialog inherits Rectangle {
                         y: 12px;
                         width: parent.width - 24px;
                         height: 40px;
-                        text: @tr("尚未扫描。点「扫描」读取本机 VST3；坏插件会以红色失败行留在列表里。");
+                        text: @tr("尚未扫描。点「扫描」读取本机 VST3 与 CLAP；坏插件会以红色失败行留在列表里。");
                         color: Tokens.ink-2;
                         font-size: Tokens.font-size-xs;
                         wrap: word-wrap;

@@ -40,6 +40,14 @@ const SWAP_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_PENDING_BEFORE_DRAIN: usize = 256;
 /// 音频线程每轮最多能跑的量子数上限（防跑飞；同时也是"长时压测"的规模证明）。
 const MAX_AUDIO_QUANTA: u64 = 4_000_000;
+/// harness 整体 wall-clock 上限：单次交换预算只约束"失败"路径（连续 9 次超时即中止），
+/// "慢但成功"路径（低核争用下每次握手都慢、却不超时）此前无任何整体上界，
+/// 可静默跑数十分钟且无输出（T-FIX-2019526 实测单核每轮 63s、正常 11.7s）。
+/// 超限由看门狗线程响亮 fail 并打印进度，绝不静默挂死。
+const WALL_CAP: Duration = Duration::from_secs(600);
+/// 覆盖 [`WALL_CAP`] 的环境变量（秒）：仅供人为构造"超限响亮 fail"的验证，
+/// 默认不设时恒为 [`WALL_CAP`]；设了却解析不了是配置错误，响亮 panic 不静默回退。
+const WALL_CAP_ENV: &str = "YEBAN_CHURN_WALL_CAP_SECS";
 
 const AUDIO_RUNNING: u8 = 0;
 const AUDIO_STOP: u8 = 1;
@@ -114,6 +122,92 @@ static AUDIO_STATE: AtomicU8 = AtomicU8::new(AUDIO_RUNNING);
 static LAST_REVISION: AtomicU64 = AtomicU64::new(1);
 /// 音频线程累计完成的渲染量子数（= 主线程 60Hz 排空的"音频时钟"）。
 static AUDIO_QUANTA: AtomicU64 = AtomicU64::new(0);
+
+/// 看门狗进度读数：当前轮次序号（0 起，= 已完成轮数）。
+static PROGRESS_ROUND: AtomicU64 = AtomicU64::new(0);
+/// 看门狗进度读数：本轮已推进到的交换序号（0 起）。
+static PROGRESS_SWAPS: AtomicU64 = AtomicU64::new(0);
+/// 看门狗进度读数：当前阶段（见 `STAGE_*`）。
+static PROGRESS_STAGE: AtomicU8 = AtomicU8::new(STAGE_IDLE);
+
+const STAGE_IDLE: u8 = 0;
+const STAGE_STARTUP: u8 = 1;
+const STAGE_CHURN: u8 = 2;
+const STAGE_BACKLOG: u8 = 3;
+const STAGE_JOIN: u8 = 4;
+const STAGE_ATTRIBUTION: u8 = 5;
+const STAGE_DONE: u8 = 6;
+
+fn stage_name(stage: u8) -> &'static str {
+    match stage {
+        STAGE_STARTUP => "音频线程启动等待",
+        STAGE_CHURN => "高频交换",
+        STAGE_BACKLOG => "尾段积压",
+        STAGE_JOIN => "等待音频线程 join",
+        STAGE_ATTRIBUTION => "归属窗口对账",
+        STAGE_DONE => "全部轮次完成",
+        _ => "未开始",
+    }
+}
+
+fn set_stage(stage: u8) {
+    PROGRESS_STAGE.store(stage, Ordering::Relaxed);
+}
+
+/// 整体 wall-clock 上限（默认 [`WALL_CAP`]，可经 [`WALL_CAP_ENV`] 覆盖做超限验证）。
+fn wall_cap() -> Duration {
+    match std::env::var(WALL_CAP_ENV) {
+        Ok(raw) => {
+            let secs: u64 = raw
+                .parse()
+                .unwrap_or_else(|_| panic!("{WALL_CAP_ENV}={raw:?} 不是合法秒数"));
+            Duration::from_secs(secs)
+        }
+        Err(_) => WALL_CAP,
+    }
+}
+
+/// 起看门狗线程：超整体上限即打印进度并以失败码退出整个 harness。
+/// 用独立线程而非主循环检查，是为了连"主线程卡在 join / 音频线程卡在量子内"
+/// 这类主线程无机会自查的阶段也覆盖到——超限一律响亮，绝不静默挂死。
+fn spawn_wall_cap_watchdog(cap: Duration) {
+    let started = Instant::now();
+    std::thread::spawn(move || {
+        loop {
+            if started.elapsed() > cap {
+                eprintln!(
+                    "[MUST-GATE-012] FAIL: 整体 wall-clock 超限（上限 {:?}，已跑 {:?}）：\
+                     已完成 {} / {ROUNDS} 轮，本轮交换进度 {} / {}，阶段={}，\
+                     音频量子={}，音频已观察 revision={}",
+                    cap,
+                    started.elapsed(),
+                    PROGRESS_ROUND.load(Ordering::Relaxed),
+                    PROGRESS_SWAPS.load(Ordering::Relaxed),
+                    SWAPS_PER_ROUND + BACKLOG_PER_ROUND,
+                    stage_name(PROGRESS_STAGE.load(Ordering::Relaxed)),
+                    AUDIO_QUANTA.load(Ordering::Relaxed),
+                    LAST_REVISION.load(Ordering::Relaxed),
+                );
+                std::process::exit(1);
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    });
+}
+
+/// 等待退避：纯自旋的主线程会在低核上饿死音频线程、把每次握手拖慢一个数量级
+/// （T-FIX-2019526 单核实测每轮 63s vs 正常 11.7s），故每 4096 次 spin 让出一次 CPU；
+/// 返回 `true` 表示到了检查等待预算的节拍。
+fn spin_backoff(spins: &mut u32) -> bool {
+    std::hint::spin_loop();
+    *spins = spins.wrapping_add(1);
+    if spins.is_multiple_of(4096) {
+        std::thread::yield_now();
+        true
+    } else {
+        false
+    }
+}
 
 /// 一轮压测的参数。
 #[derive(Clone, Copy, Debug)]
@@ -248,9 +342,7 @@ fn wait_for_revision(
         if LAST_REVISION.load(Ordering::Acquire) >= target {
             return true;
         }
-        std::hint::spin_loop();
-        spins = spins.wrapping_add(1);
-        if spins.is_multiple_of(4096) && started.elapsed() > budget {
+        if spin_backoff(&mut spins) && started.elapsed() > budget {
             return false;
         }
     }
@@ -261,9 +353,7 @@ fn wait_for_revision_inert(target: u64, budget: Duration) -> bool {
     let started = Instant::now();
     let mut spins = 0u32;
     while LAST_REVISION.load(Ordering::Acquire) < target {
-        std::hint::spin_loop();
-        spins = spins.wrapping_add(1);
-        if spins.is_multiple_of(4096) && started.elapsed() > budget {
+        if spin_backoff(&mut spins) && started.elapsed() > budget {
             return false;
         }
     }
@@ -380,13 +470,14 @@ fn run_round(spec: &RoundSpec, project: &YebanProjectV1, main_thread: ThreadId) 
         })
     };
 
+    set_stage(STAGE_STARTUP);
     let startup_deadline = Instant::now();
+    let mut startup_spins = 0u32;
     while AUDIO_QUANTA.load(Ordering::Acquire) == 0 {
-        if startup_deadline.elapsed() > SWAP_TIMEOUT {
+        if spin_backoff(&mut startup_spins) && startup_deadline.elapsed() > SWAP_TIMEOUT {
             failures.push("音频线程在预算内没有跑出一个量子".to_owned());
             break;
         }
-        std::hint::spin_loop();
     }
 
     if spec.transport {
@@ -411,9 +502,12 @@ fn run_round(spec: &RoundSpec, project: &YebanProjectV1, main_thread: ThreadId) 
     let mut window_max_gap = 0u64;
     let mut window_tick_base = 0u64;
 
+    set_stage(STAGE_CHURN);
     for index in 0..scheduled {
+        PROGRESS_SWAPS.store(index, Ordering::Relaxed);
         let in_backlog = index >= spec.swaps;
         if index == spec.swaps {
+            set_stage(STAGE_BACKLOG);
             report.churn_quanta = AUDIO_QUANTA.load(Ordering::Acquire);
             close_tick_window(
                 window_index,
@@ -512,6 +606,7 @@ fn run_round(spec: &RoundSpec, project: &YebanProjectV1, main_thread: ThreadId) 
     report.backlog_before_attribution = queue.pending();
 
     AUDIO_STATE.store(AUDIO_STOP, Ordering::Release);
+    set_stage(STAGE_JOIN);
     let audio = match audio_handle.join() {
         Ok(audio) => audio,
         Err(_) => {
@@ -520,6 +615,7 @@ fn run_round(spec: &RoundSpec, project: &YebanProjectV1, main_thread: ThreadId) 
         }
     };
     report.audio = audio;
+    set_stage(STAGE_ATTRIBUTION);
     report.swaps = spec.swaps;
     report.publishes = scheduled;
 
@@ -856,8 +952,10 @@ fn judgement_body() -> ExitCode {
     let main_thread = std::thread::current().id();
     let project = yeban_model::samples::filled_project();
 
+    let cap = wall_cap();
+    spawn_wall_cap_watchdog(cap);
     println!(
-        "[MUST-GATE-012] 规模: {ROUNDS} 轮 × {SWAPS_PER_ROUND} 次交换 + 每轮 {BACKLOG_PER_ROUND} 次尾段积压 = {} 次发布（目标 ≥ 50 000）",
+        "[MUST-GATE-012] 规模: {ROUNDS} 轮 × {SWAPS_PER_ROUND} 次交换 + 每轮 {BACKLOG_PER_ROUND} 次尾段积压 = {} 次发布（目标 ≥ 50 000）；整体 wall-clock 上限 {cap:?}",
         ROUNDS as u64 * (SWAPS_PER_ROUND + BACKLOG_PER_ROUND)
     );
 
@@ -922,7 +1020,9 @@ fn judgement_body() -> ExitCode {
     let mut total_audio_releases = 0u64;
     let mut total_attribution = 0u64;
 
-    for spec in &specs {
+    for (round_index, spec) in specs.iter().enumerate() {
+        PROGRESS_ROUND.store(round_index as u64, Ordering::Relaxed);
+        PROGRESS_SWAPS.store(0, Ordering::Relaxed);
         let report = run_round(spec, &project, main_thread);
         total_swaps += report.swaps;
         total_backlog += report.publishes - report.swaps;
@@ -999,6 +1099,9 @@ fn judgement_body() -> ExitCode {
             failures.push(line);
         }
     }
+
+    PROGRESS_ROUND.store(ROUNDS as u64, Ordering::Relaxed);
+    set_stage(STAGE_DONE);
 
     if total_swaps < 50_000 {
         failures.push(format!(

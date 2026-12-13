@@ -92,7 +92,7 @@ uma máquina sem monitor. Em uma máquina com pouca memória, compile com
 \label{fig:ch01-flow}
 \end{figure}
 
-Abertura com clique duplo por plataforma: no Linux (DEB) e no macOS, clicar duas vezes em um arquivo \texttt{.yeban} abre no Yeban (veja a associação de arquivos no capítulo 2); o MSI do Windows não registra associação de extensão, então o clique duplo não abrirá o Yeban --- abra de dentro do aplicativo, ou associe manualmente e inicie com um caminho puro.
+Abertura com clique duplo por plataforma: no Linux (DEB) e no macOS, clicar duas vezes em um arquivo \texttt{.yeban} abre no Yeban (veja a associação de arquivos no capítulo 2); o MSI do Windows não registra associação de extensão, então o clique duplo não abrirá o Yeban --- abra de dentro do aplicativo, ou associe manualmente e inicie com um caminho puro. Arrastar e soltar segue a mesma divisão: no macOS um arquivo \texttt{.yeban} pode ser solto direto na janela; no Windows e no Linux hoje não há alvo para projetos, então um projeto solto é recusado ou simplesmente ignorado (só o arranjo vazio aceita áudio e MIDI).
 
 \subsection{Primeira execução e a visita guiada}
 
@@ -107,12 +107,14 @@ apenas movem o cartão.
 
 \screenshot{ch01-onboarding-tour}{O cartão aberto manualmente em Ajuda $\to$ Visita guiada, parado no passo da ``barra de transporte''}
 
+A moldura do tour (``Tour $\cdot$ passo x/y'' e os botões ``Voltar / Pular tour / Não mostrar novamente / Próximo / Começar'') segue o idioma da interface; os sete títulos e textos estão fixos em chinês, inclusive nas oito interfaces não chinesas.
+
 \section{Visão geral da interface}
 
 \subsection{Barra de menus e barra de transporte}
 
 A barra de menus tem nove grupos: Arquivo, Editar, Faixa, Transporte, Mixagem, Exibir,
-Diagnóstico, Configurações e Ajuda. A barra de transporte no topo tem reproduzir/pausar (Espaço), parar,
+Diagnóstico, Configurações e Ajuda. A barra de menus vem do \texttt{MenuBar} do Slint: no macOS ela entra na barra de menus do sistema e não ocupa espaço dentro da janela; no Windows e no Linux é uma faixa de menu dentro da janela, ocupando a primeira linha. A barra de transporte no topo tem reproduzir/pausar (Espaço), parar,
 voltar para \texttt{001.01.000} (o próprio botão Stop para e volta a 0, enquanto \texttt{Space} mantém a posição), alternância de loop (C) e metrônomo\index{metrônomo},
 O código de tempo do LCD é BBB.BB.TTT: compasso (3 dígitos), batida (2 dígitos) e tick dentro da batida (3 dígitos), cada um preenchido com zeros; compasso e batida começam em 1, o tick em 0.
 Quando o projeto tem mapas de andamento ou fórmula de compasso, o timecode do transporte é gerado pelo formatador de grade do projeto (\texttt{grid.timecode\_at}), não pela fórmula fixa acima; a fórmula fixa vale apenas sem grade.
@@ -171,7 +173,7 @@ Quando há N entradas e nenhuma acerta, o estado vazio diz ``nenhuma entrada cor
 \subsection{Console inferior e bordas}
 
 A console inferior tem cinco abas: Piano Roll (P / F7), console do Mixer (X / F8), rack de dispositivos (D / F9),
-pilha de dispositivos (F3) e gráfico de roteamento (menu Exibir, sem atalho próprio); Cmd/Ctrl+Alt+M maximiza/restaura o console.
+pilha de dispositivos (F3) e Grafo de roteamento (menu Exibir, sem atalho próprio); Cmd/Ctrl+Alt+M maximiza/restaura o console.
 À direita é possível abrir a Sala de Controle (F4),
 mostrando a monitoração do master e as leituras de loudness. A barra de status na parte
 inferior mostra informações da seleção, a célula de acordes (sem leitura no momento, exibe “(none)”), dicas de

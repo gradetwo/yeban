@@ -20,6 +20,8 @@
   \item[région comp (CompRegion)] Un intervalle de ticks dans une pose qui joue une autre prise candidate (\texttt{comp\_regions}) ; le modèle et le rendu existent, mais GUI/MCP/CLI/TUI n'offrent aucune entrée d'édition et le dépôt d'enregistrement ne fait que les conserver telles quelles. 录制片段。
   \item[rouleau de piano] Un éditeur de notes MIDI avec le temps en abscisse et la hauteur en ordonnée. 钢琴卷帘。
   \item[MIDI] L'interface numérique pour instruments de musique : le format des données de notes, de vélocité et de contrôleurs ; les notes d'un clip sont des événements MIDI. MIDI。
+  \item[CC (Control Change)] Message MIDI de changement de contrôle (octet d'état \texttt{0xB0}) portant un numéro de contrôleur 0--127 et une valeur 7 bits ; les couloirs CC, le \texttt{on\_cc} SFZ et MIDI Learn adressent le contrôleur par son numéro.
+  \item[MIDI Learn] Lier un CC entrant au volume ou au panoramique de la piste sélectionnée ; la liaison agit via la banque globale de CC de la session, n'est pas fixée à une piste, vit dans le \texttt{settings.json} local et se limite à 64 entrées.
   \item[note] Un événement MIDI dans le rouleau, avec hauteur, vélocité et temps de début et de fin. 音符。
   \item[vélocité] La valeur d'intensité d'une note. 力度。
   \item[grille] Les divisions temporelles régulières de la timeline (de 1/1 à 1/64, sept crans, défaut 1/16) ; la quantification et l'accrochage s'alignent sur la grille.
@@ -86,7 +88,7 @@
   \item[profondeur de bits (bit depth)] Les trois réglages d'exportation \texttt{16} / \texttt{24} / \texttt{32f}, comparés mot pour mot ; toute autre écriture (comme \texttt{32} seul ou \texttt{32F}) est rejetée. FLAC n'accepte que \texttt{16} / \texttt{24}. 位深。
   \item[dithering / TPDF] Le PCM entier 16/24 bits en WAV/BW64 reçoit automatiquement un dither TPDF, sans interrupteur d'arrêt ; FLAC quantifie sans dither ; \texttt{32f} passe tel quel, sans dither. 抖动。
   \item[export WAV] L'exportation du mixage complet du projet sous forme de fichier WAV. WAV 导出。
-  \item[sonie / LUFS / dBTP] La sonie en LUFS avec un plafond de crête vraie en dBTP ; normalisation seulement quand la CLI ou le MCP fournissent explicitement une cible, sans cible aucune normalisation. 响度。
+  \item[sonie / LUFS / dBTP] La sonie en LUFS avec un plafond de crête vraie en dBTP ; normalisation seulement quand la CLI ou le MCP fournissent explicitement une cible, sans cible aucune normalisation. Exception : le \texttt{normalize:true} de MCP est une normalisation de crête (mise à pleine échelle, plafond de crête vraie $0{,}0$ dBTP) et normalise même sans cible de sonie. Lectures liées : LRA (\texttt{loudnessRangeLu}), \texttt{suggestedTrimDb}, \texttt{loudness.verdict}, \texttt{loudness.gainBound} ; voir le chapitre 8. 响度。
   \item[compensation de latence / PDC] La compensation du délai introduit par les plug-ins et les chaînes d'appareils, pour garder les chemins alignés dans le temps. 延迟补偿。
   \item[archivage de projet] L'empaquetage d'un projet avec les matériaux dont il a besoin. 工程打包。
   \item[importation] La lecture d'un fichier MIDI ou audio externe dans le projet, comme clip ou comme ressource. 导入。
@@ -108,7 +110,7 @@
   \item[ULID] Une représentation d'identifiant unique triable, utilisée pour les entités. ULID。
   \item[sujet d'aide] Une ancre de sujet d'aide nommée en anglais minuscule avec des traits d'union ; la plupart des sujets ne sont actuellement disponibles qu'en dehors de l'application. 帮助主题。
   \item[visite guidée] La visite intégrée de l'interface en sept étapes --- page d'accueil, barre de transport, zone d'arrangement, rouleau de piano, console de mixage, puis inspecteur et bibliothèque de sons ; elle s'ouvre à la main via Aide $\to$ Visite guidée et ne surgit pas automatiquement tant que le sélecteur de démarrage est ouvert. 新手引导。
-\item[MIDI Clock] Synchronisation par impulsions de temps à 24 PPQN : en hôte, la lecture envoie Start (0xFA), Timing Clock (0xF8) et Stop (0xFC) ; en esclave, seul le BPM est suivi, pas le démarrage/arrêt du transport.
+\item[MIDI Clock] Synchronisation par impulsions de temps à 24 PPQN : en hôte, la lecture envoie Start (0xFA), Timing Clock (0xF8) et Stop (0xFC) ; en esclave, elle ne réécrit que l'affichage du BPM à l'écran : elle ne change pas la carte de tempo, la vitesse de lecture ne suit pas, et le démarrage/arrêt du transport n'est pas suivi.
 
   \item[lecteur d'écran (screen reader)] Technologie d'assistance qui prononce à voix haute les éléments et l'état de l'interface ; Yeban expose les rôles, étiquettes et actions par défaut des éléments via l'arbre d'accessibilité de Slint (AccessKit), et les bannières d'état sont annoncées avec le rôle banner.
 

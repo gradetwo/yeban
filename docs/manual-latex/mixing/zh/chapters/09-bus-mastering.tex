@@ -234,7 +234,7 @@
 
 \begin{itemize}
   \item \textbf{\texttt{bext} 响度真相}：GUI WAV 无 \texttt{bext}；MCP Pcm24 写 \texttt{bext} 但响度五字段（积分、LRA、最大真峰值、最大瞬时、最大短时）全为 UNKNOWN 哨兵，不承载实测值；\texttt{bext} v1 无响度字段。最大瞬时/最大短时不进 GUI 实测行、不进 \texttt{WavExportReport}、不进 MCP 响度响应。
-  \item 残留登记：CLI \texttt{--limiter} 必须与 \texttt{--export-wav} 配对，在主总线推子之后跑母线限制器（默认关，补偿 33 帧前瞻）。TUI \texttt{:measure}/\texttt{:loudness} 不写盘渲染后测真峰值/积分/LRA，真峰值按 $-1.0$ dBTP 参考判定（仅判读）。MCP 响度响应词表含 \texttt{verdict}、\texttt{gainBound}、\texttt{reachability.cause}、\texttt{measurementNote} 与失败 \texttt{reasonKind}；\texttt{reachableIntegratedLufs} 只在 MCP 响应，CLI 回执无此字段（CLI \texttt{--help} 若归 CLI 为误）。单声道边界：总线限制器与响度预设拒非立体声，单声道测量按双单声道复制；GUI 单声道加热门预检会自动启用限制器后报错。分轨无响度目标/\texttt{normalize}（MCP 硬编码 false/none），不存在分轨目标。校验：重复开关拒绝、\texttt{--true-peak-ceiling} 只有 $\le0$ 无下界、响度开关无 \texttt{--export-wav} 为用法错误、MCP \texttt{masteringClipper} 单独给报 \texttt{INVALID\_PARAMETER\_RANGE}。GUI 导出对话框无峰值归一化，但片段右键菜单有 $-1.0$ dBFS 峰值归一化。测量点为量化/编码前浮点样本，交付读数与解码后读数可能有差。自动限制器预检在不支持 K 加权的采样率不触发，单声道则触发后失败。
+  \item 残留登记：CLI \texttt{--limiter} 必须与 \texttt{--export-wav} 配对，在主总线推子之后跑母线限制器（默认关，补偿 33 帧前瞻）。TUI \texttt{:measure}/\texttt{:loudness} 不写盘渲染后测真峰值/积分/LRA，真峰值按 $-1.0$ dBTP 参考判定（仅判读）。MCP 响度响应词表含 \texttt{verdict}、\texttt{gainBound}、\texttt{reachability.cause}、\texttt{measurementNote} 与失败 \texttt{reasonKind}；\texttt{reachableIntegratedLufs} 只在 MCP 响应，CLI 回执无此字段（CLI \texttt{--help} 若归 CLI 为误）。单声道边界：总线限制器支持单声道与立体声，超过 2 声道响亮拒绝；响度预设仍拒非立体声，单声道测量按双单声道复制；GUI 单声道加热门预检会自动启用限制器并正常限制。分轨无响度目标/\texttt{normalize}（MCP 硬编码 false/none），不存在分轨目标。校验：重复开关拒绝、\texttt{--true-peak-ceiling} 只有 $\le0$ 无下界、响度开关无 \texttt{--export-wav} 为用法错误、MCP \texttt{masteringClipper} 单独给报 \texttt{INVALID\_PARAMETER\_RANGE}。GUI 导出对话框无峰值归一化，但片段右键菜单有 $-1.0$ dBFS 峰值归一化。测量点为量化/编码前浮点样本，交付读数与解码后读数可能有差。自动限制器预检在不支持 K 加权的采样率不触发；单声道触发后按单声道正常限制，不再失败。
   \item \textbf{没有响度历史曲线或序列导出}：内部按 1 s 步进采样的 3 s 短时值序列（\texttt{short\_term\_values}）只服务于 LRA 计算，没有生产消费方；界面没有响度历史图，也没有 CSV 或其他序列导出。活表侧只有直方图累积器，MCP 侧只有下条的 64 条读数尾。
   \item \textbf{MCP 读数历史面}：\texttt{yeban\_query\_engine\_state} 的 \texttt{readingsStream} 只保留最近 64 条引擎读数。把上一次响应的 \texttt{readingsRevision} 作为 \texttt{since} 游标传入，只回修订号大于它的读数；游标太旧、已滚出 64 条尾时回 \texttt{agedOut} 且不回增量。每条读数的五个响度字段是 \texttt{integratedLufs}、\texttt{momentaryLufs}、\texttt{shortTermLufs}、\texttt{loudnessRangeLu}、\texttt{truePeakDbtp}；字段为 \texttt{null} 表示未测出或无宿主引擎镜像，不是 0。
   \item \textbf{导出电平统计字段}：\texttt{headroomDb} 是余量，等于 $-\texttt{truePeakDbtp}$（负值表示已过载，测不出为 \texttt{null}）；\texttt{clippedSamples} 是 $|sample|>1.0$、会被 24-bit 量化器钳在 $\pm1.0$ 的样本数；\texttt{limiter\_reductions}（注意下划线拼写）是导出母线限制器本次压过的样本数；\texttt{loudestSource} 是逐源峰值最大的源。若最响的源自身没有过满量程而母带仍削波，削波来自多源求和，只减这一条源解决不了，应按建议减母带或逐条配平。
@@ -257,7 +257,7 @@
 \hline
 输出路径 & 无 & 浏览或手填；只填路径不会导出 \\
 采样率 & \texttt{auto} & 跟随工程；不显示工程当前采样率，别把 \texttt{auto} 当固定 48 kHz \\
-位深 & \texttt{24} & 16/24 整数走 TPDF 抖动；32f 浮点透传，不抖动；FLAC 确定性舍入不抖动，32f 配 FLAC 响亮拒绝 \\
+位深 & \texttt{24} & WAV/BW64 的 16/24 整数走 TPDF 抖动；32f 浮点透传，不抖动；FLAC 确定性舍入不抖动，32f 配 FLAC 响亮拒绝 \\
 声道 & \texttt{2} & 单声道 1 / 立体声 2，默认立体声 \\
 容器 & \texttt{WAV} & WAV 与 BW64 二选一 \\
 ADM 数据目录 & 空 & 空 = 不写 ADM；填写即按 BW64 导出 \\
@@ -307,7 +307,7 @@ MCP 渲染的 \texttt{targetLufs} 接受 $[-70,0]$，给了就施加增益去够
   \item \textbf{没有响度预设选择入口}：上表流媒体 $-14$ / EBU R128 $-23$ 只是数值示例，CLI/MCP 只能传数值目标，没有可选的内置预设。MCP 真峰值上限固定 $-1.0$ dBTP 不可单独设；只有 CLI \texttt{--true-peak-ceiling} 可单独设上限，且只给上限时只衰减、不抬响度。
   \item \textbf{MCP 峰值归一化}：GUI 没有峰值归一化，但 MCP \texttt{normalize:true} 有：先把样本峰值抬到满量程，再按 $0.0$ dBTP 真峰值天花板 trim；与 \texttt{targetLufs} 同给时先峰值归一化、后施加响度。
   \item \textbf{积分读数重置}：控制室积分 LUFS 与真峰值保持自引擎就绪起累积；引擎重建（adopt）或清过载锁存时重置，没有手动重置按钮。停播即重置积分读数与真峰值保持，再播从零累积。活表积分以每量子 momentary 读数喂直方图，与离线 400 ms/100 ms hop 门限积分不完全同构，上文“由 400 ms 块累积”是近似表述，活表与导出实测可有小差。
-  \item \textbf{Limiter 真峰值口径与削波建议}：\texttt{limiter\_true\_peak} 的 1 是三次插值估计器，不是 BS.1770-4 的 4$\times$ 过采样表；压峰目标取阈值与天花板较低者。它与导出 16$\times$ 实测、控制室 4$\times$ 保持是三套口径。检查清单里的“建议减 X dB”对应回执字段 \texttt{suggestedTrimDb}。
+  \item \textbf{Limiter 真峰值口径与削波建议}：\texttt{limiter\_true\_peak} 的 1 是三次插值估计器，不是 BS.1770-4 的 4$\times$ 过采样表；输出渐近线是天花板（ceiling），阈值（threshold）只决定何时开始限制：峰值超过阈值后增益按天花板/峰值压低。它与导出 16$\times$ 实测、控制室 4$\times$ 保持是三套口径。检查清单里的“建议减 X dB”对应回执字段 \texttt{suggestedTrimDb}。
 \end{itemize}
 
 \section{导出前检查清单}

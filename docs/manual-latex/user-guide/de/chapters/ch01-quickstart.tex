@@ -93,7 +93,7 @@ Arbeitsspeicher mit \texttt{cargo build --profile release-small -p yeban-app}.
 \label{fig:ch01-flow}
 \end{figure}
 
-Doppelklick-Verhalten je Plattform: Unter Linux (DEB) und macOS öffnet ein Doppelklick auf eine \texttt{.yeban}-Datei sie in Yeban (siehe Dateizuordnung in Kapitel 2); das Windows-MSI registriert keine Erweiterungszuordnung, ein Doppelklick öffnet Yeban also nicht --- öffnen Sie aus der App heraus oder ordnen Sie manuell zu und starten Sie mit einem bloßen Pfad.
+Doppelklick-Verhalten je Plattform: Unter Linux (DEB) und macOS öffnet ein Doppelklick auf eine \texttt{.yeban}-Datei sie in Yeban (siehe Dateizuordnung in Kapitel 2); das Windows-MSI registriert keine Erweiterungszuordnung, ein Doppelklick öffnet Yeban also nicht --- öffnen Sie aus der App heraus oder ordnen Sie manuell zu und starten Sie mit einem bloßen Pfad. Drag-and-drop folgt derselben Aufteilung: Unter macOS lässt sich eine \texttt{.yeban}-Datei direkt ins Fenster ziehen; unter Windows und Linux gibt es heute keine Projekt-Ablagefläche, ein abgelegtes Projekt wird also abgelehnt oder einfach ignoriert (nur das leere Arrangement nimmt Audio und MIDI).
 
 \subsection{Erster Start und die Geführte Tour}
 
@@ -109,12 +109,14 @@ der Inspektor-Schritt öffnet den Inspektor nur, wenn er noch nicht sichtbar ist
 
 \screenshot{ch01-onboarding-tour}{Die über Hilfe $\to$ Geführte Tour geöffnete Karte, angehalten beim Schritt ``Transportleiste''}
 
+Die Rahmenbeschriftung der Tour (``Tour $\cdot$ Schritt x/y'' und die Schaltflächen ``Zurück / Tour überspringen / Nicht mehr zeigen / Weiter / Loslegen'') folgt der Oberflächensprache; die sieben Titel und Texte sind fest auf Chinesisch, auch in den acht nicht-chinesischen Oberflächen.
+
 \section{Überblick über die Benutzeroberfläche}
 
 \subsection{Menüleiste und Transportleiste}
 
 Die Menüleiste hat neun Gruppen: Datei, Bearbeiten, Spur, Transport, Mix, Ansicht, Diagnose,
-Einstellungen und Hilfe. Die Transportleiste oben enthält Wiedergabe/Pause (Leertaste), Stopp, Rückkehr zu
+Einstellungen und Hilfe. Die Menüleiste stammt aus Slints \texttt{MenuBar}: unter macOS geht sie in die Systemmenüleiste ein und belegt keinen Platz im Fenster, unter Windows und Linux ist sie eine Menüleiste im Fenster und belegt dessen oberste Zeile. Die Transportleiste oben enthält Wiedergabe/Pause (Leertaste), Stopp, Rückkehr zu
 \texttt{001.01.000}, Schleifen-Umschalter (C) und Metronom\index{Metronom} sowie die Tempoanzeige (BPM). Die BPM-Anzeige lässt sich per Klick bearbeiten; die Tap-Eingabe gibt es nur im Start-Auswahldialog. Der Count-in hat keine Taste auf der Transportleiste selbst: 0/1/2 Takte werden über die Count-in-Zeile in der „\ldots“-Überlauf-Ebene oder über das Menü Transport (Cmd/Ctrl+Alt+D) durchlaufen; Metronom-Taste und Lautstärke erscheinen auf der Leiste selbst nur ab 2200px Breite und wandern bei schmalerer Leiste in die Überlauf-Ebene; während des Count-ins wird hier nur
 Der Count-in lässt sich über die Count-in-Taste in der Transportleiste (0/1/2 Takte)
 

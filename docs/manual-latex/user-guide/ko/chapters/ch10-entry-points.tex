@@ -138,6 +138,8 @@ MCP는 단일 \texttt{TOOLS} 레지스트리와 동일한 도메인 구현을 �
 
 현재 빌드에는 총 \textbf{56}개의 도메인 MCP 도구(문서화된 핵심 도구 10개 + 확장 도구 46개)가 등록되어 있다. 정확한 실시간 목록과 향후 추가 항목은 항상 \texttt{crates/yeban-mcp/src/tools.rs}의 상수와 \texttt{schemas/mcp-tools.schema.json}의 열거형을 기준으로 확인한다. MCP 도구 \texttt{yeban\_scan\_plugins}와 \texttt{yeban\_load\_plugin}은 하드 비활성화되어 고정 오류 코드 \texttt{vst3GuiOnly}를 즉시 반환합니다(제3장 플러그인 절 참조).
 
+MCP 마스터 렌더링의 라우드니스 면은 8장에 등록되어 있습니다. \texttt{normalize} 피크 노멀라이즈(풀 스케일, 트루 피크 상한 $0.0$ dBTP, \texttt{targetLufs}와 함께 쓸 수 있고 먼저 적용), \texttt{suggestedTrimDb} 클리핑 조언, LRA(\texttt{loudnessRangeLu}), 판정 어휘 \texttt{loudness.verdict}(\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget})와 \texttt{loudness.gainBound}(\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo})입니다.
+
 SVS 보컬 합성 도구(\texttt{synthesize\_singing} / \texttt{svs\_job})는 호스트가 주입하는 프로바이더가 아니라 외부 Lingren(伶人) SVS 서비스에 대한 MCP 클라이언트다. MCP 서버가 악보를 제출하고 HTTP로 작업을 조회한다. 제출 실패는 \texttt{providerUnavailable}이 아니라 \texttt{IO\_ERROR}를 보고하며, 성공한 척하지 않는다.
 
 이 절은 도메인 MCP(\texttt{yeban-mcp})의 두 가지 형태만을 다룬다. UI 제어면(\texttt{yeban-ui-mcp})은 화면을 보고 테스트 모드에서만 화면을 조작하는 별도의 제어면으로, 이 절의 범위 밖이다.

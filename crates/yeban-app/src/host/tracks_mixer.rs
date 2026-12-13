@@ -373,6 +373,15 @@ pub(super) fn playhead_tick(ui: &MainWindow) -> u64 {
     u64::try_from(ui.get_playhead_ticks()).unwrap_or(0)
 }
 
+/// 「移出当前文件夹」要撤的父文件夹：**根轨（`folder_id == None`）与「工程里没有这条轨」**
+/// 都返回 `None`，调用方据此走同一条可见拒绝出口，⛔ 不得静默无操作（裁决 4839 残留）。
+#[must_use]
+pub(super) fn folder_move_out_parent(
+    track_folder: Option<Option<Option<EntityId>>>,
+) -> Option<EntityId> {
+    track_folder.flatten().flatten()
+}
+
 /// ⭐ 任务单 `#192`：窗口上的**选中轨原文**（编辑器视图态）—— 唯一的读点。
 #[must_use]
 pub(super) fn selected_track_id(ui: &MainWindow) -> Option<String> {
@@ -1457,14 +1466,15 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
                 }
                 return;
             };
-            let track_folder = some_or_return!(port.with_project(|project| {
-                project.tracks.get(&track_id).map(|track| track.folder_id)
-            }));
-            let Some(old_parent) = track_folder else {
+            let track_folder = port
+                .with_project(|project| project.tracks.get(&track_id).map(|track| track.folder_id));
+            // 裁决 4839 残留：根轨（本来就不在任何文件夹里）点「移出当前文件夹」原先
+            // 静默 return，界面上没有任何反馈；这里与「工程里没有这条轨」走同一个
+            // 可见拒绝出口，保证每次手势都有回执。
+            let Some(old_parent) = folder_move_out_parent(track_folder) else {
                 report_rejected(&ui, "移出文件夹");
                 return;
             };
-            let old_parent = some_or_return!(old_parent);
             let op = yeban_model::ops::Op::SetTrackFolder {
                 track_id,
                 old_folder: Some(old_parent),
@@ -4805,8 +4815,9 @@ pub fn wire_plugin_jsfx_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picke
     let weak = ui.as_weak();
     ui.on_pick_plugin_jsfx(move || {
         let ui = upgrade_ui!(weak);
-        let request = crate::file_picker::PickerRequest::open("选择 ysfx 的 JSFX 文件")
-            .with_extensions(["jsfx"]);
+        let request =
+            crate::file_picker::PickerRequest::open(crate::file_picker::PickerTitle::Jsfx.text())
+                .with_extensions(["jsfx"]);
         let path = some_or_return!(picker.choose_open(&request));
         ui.set_plugin_jsfx_path(SharedString::from(path.to_string_lossy().as_ref()));
     });
@@ -4834,8 +4845,11 @@ pub fn wire_export_wav_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picker
                 .map(std::path::Path::to_path_buf);
             (name, directory)
         };
-        let mut request = crate::file_picker::PickerRequest::save("选择 WAV 导出路径", name)
-            .with_extensions(["wav"]);
+        let mut request = crate::file_picker::PickerRequest::save(
+            crate::file_picker::PickerTitle::WavExport.text(),
+            name,
+        )
+        .with_extensions(["wav"]);
         if let Some(directory) = directory {
             request = request.in_directory(directory);
         }
@@ -5961,9 +5975,13 @@ pub fn wire_input_monitor(
         ui.on_input_monitor_toggle(move || {
             let ui = try_upgrade_ui!(weak);
             match toggle_input_monitor(&ui, engine_for_toggle.as_ref()) {
-                Ok(true) => report_notice(&ui, "输入监听：已开启（电平表常驻）", false),
-                Ok(false) => report_notice(&ui, "输入监听：已关闭", false),
-                Err(error) => report_notice(&ui, &format!("输入监听未接通：{error}"), true),
+                Ok(true) => report_notice(
+                    &ui,
+                    &crate::tr!("输入监听已开启：武装一条音频轨后即可听到输入（监听中）"),
+                    false,
+                ),
+                Ok(false) => report_notice(&ui, &crate::tr!("输入监听已关闭"), false),
+                Err(error) => report_notice(&ui, &crate::trf!("输入监听未接通：{}", error), true),
             }
         });
     }
@@ -5975,7 +5993,11 @@ pub fn wire_input_monitor(
             let ui = try_upgrade_ui!(weak);
             let enabled = runtime.borrow().enabled;
             if !enabled {
-                report_notice(&ui, "输入监听是关的；先打开监听再重试输入设备", true);
+                report_notice(
+                    &ui,
+                    &crate::tr!("输入监听是关的；先打开监听再重试输入设备"),
+                    true,
+                );
                 return;
             }
             if let Some(engine) = engine.as_ref() {
@@ -5986,13 +6008,13 @@ pub fn wire_input_monitor(
                     let mut state = runtime.borrow_mut();
                     state.probe = Some(source);
                     state.probe_error = None;
-                    report_notice(&ui, "输入监听：已重新探测到输入设备", false);
+                    report_notice(&ui, &crate::tr!("输入监听已重新探测到输入设备"), false);
                 }
                 Err(error) => {
                     let mut state = runtime.borrow_mut();
                     state.probe = None;
                     state.probe_error = Some(error.clone());
-                    report_notice(&ui, &format!("输入监听仍未接通：{error}"), true);
+                    report_notice(&ui, &crate::trf!("输入监听仍未接通：{}", error), true);
                 }
             }
             refresh_input_monitor_view(&ui, engine.as_ref());
@@ -7530,4 +7552,36 @@ pub fn apply_pending_instrument_probe(
         }
     }
     true
+}
+
+#[cfg(test)]
+mod folder_move_out_tests {
+    use super::folder_move_out_parent;
+
+    /// 有父文件夹：返回该父轨道，允许提交 `SetTrackFolder`。
+    #[test]
+    fn child_track_returns_parent_folder() {
+        let parent = yeban_model::EntityId::new();
+        assert_eq!(
+            folder_move_out_parent(Some(Some(Some(parent)))),
+            Some(parent),
+            "子轨移出应拿到父文件夹身份"
+        );
+    }
+
+    /// 根轨（`folder_id == None`）：`None` ⇒ 调用方必须**可见拒绝**，⛔ 不许静默 return。
+    #[test]
+    fn root_track_yields_none_for_loud_refusal() {
+        assert_eq!(
+            folder_move_out_parent(Some(Some(None))),
+            None,
+            "根轨没有父文件夹，必须走可见拒绝"
+        );
+    }
+
+    /// 工程里没有这条轨：同样 `None`，与根轨共用一条拒绝出口。
+    #[test]
+    fn missing_track_yields_none() {
+        assert_eq!(folder_move_out_parent(None), None);
+    }
 }

@@ -1406,7 +1406,7 @@ fn zoom_shortcuts_are_implemented_in_the_host_table_and_rendered_output() {
     }
 }
 
-/// 判据 B11e: `Cmd/Ctrl+D → 复制到下一格` 已落地 —— 宿主认它, 快捷表也说能用, 渲染不带 `(未实现)`。
+/// 判据 B11e: `Cmd/Ctrl+D → 复制选区（音符右移一格；片段落在原片段结束处）` 已落地 —— 宿主认它, 快捷表也说能用, 渲染不带 `(未实现)`。
 #[test]
 fn duplicate_shortcut_is_implemented_in_the_host_table_and_rendered_output() {
     use yeban_app::cli::shortcut_rows;
@@ -1415,9 +1415,17 @@ fn duplicate_shortcut_is_implemented_in_the_host_table_and_rendered_output() {
     let rows = shortcut_rows();
     let row = rows
         .iter()
-        .find(|row| row.label.contains("复制到下一格"))
+        .find(|row| row.label.contains("复制选区"))
         .expect("表里必须有复制行");
     assert!(row.implemented, "复制键必须已实现");
+    // 判据（T-FIX-2019262 F6）: 标签必须与实现一致 —— 片段副本落在原片段结束处
+    // （`duplicate_clip_placement_ops_for` 取 `start_tick + duration_ticks`），
+    // 不能只写"下一格"（那只是音符的右移一个网格）。
+    assert!(
+        row.label.contains("片段落在原片段结束处"),
+        "复制行标签必须写明片段副本落点: {}",
+        row.label
+    );
     assert!(
         action_has_implementation(row.action),
         "宿主必须消费复制动作"
@@ -1427,7 +1435,7 @@ fn duplicate_shortcut_is_implemented_in_the_host_table_and_rendered_output() {
     let rendered = run
         .stdout
         .lines()
-        .find(|line| line.contains("复制到下一格"))
+        .find(|line| line.contains("复制选区"))
         .expect("渲染输出里必须有复制行");
     assert!(
         rendered.contains("Action(Duplicate)"),
@@ -2875,5 +2883,55 @@ fn wav_bit_depth_32_stays_a_usage_error_and_points_at_32f() {
         !target.exists(),
         "用法错误 ⇒ 一个字节都不许落盘: {}",
         target.display()
+    );
+}
+
+/// 判据（审计547 残留，裁决 4764）：`--export-lyrics` 的帮助串与**真产物**都不宣称
+/// `[length:…]` 头标签——导出路径不传总时长，`render_lrc` 的 `Some` 分支走不到。
+#[test]
+fn export_lyrics_help_and_header_never_claim_a_length_tag() {
+    let claim = concat!("[len", "gth:");
+
+    let help = invoke(&["--help"]);
+    assert_eq!(help.code, 0, "--help 必须是退出码 0: {help:?}");
+    assert!(
+        help.stdout.contains("--export-lyrics"),
+        "--help 必须列出 --export-lyrics"
+    );
+    assert!(
+        help.stdout.contains("[ti:") && help.stdout.contains("[offset:0]"),
+        "--help 必须点名真会写出的头标签"
+    );
+    assert!(
+        !help.stdout.contains(claim),
+        "帮助串不得再宣称 {claim}…] 头标签（导出实现从不写它）: {help:?}"
+    );
+
+    let dir = scratch_dir("export-lyrics");
+    let source = write_real_container(&dir, "song.yeban");
+    let target = dir.join("song.lrc");
+    let run = invoke(&[
+        "--open",
+        &source.display().to_string(),
+        "--export-lyrics",
+        &target.display().to_string(),
+    ]);
+    assert_eq!(run.code, 0, "--export-lyrics 必须是退出码 0: {run:?}");
+    let exported = line_with(&run.stdout, "exported-lyrics:").expect("必须有 exported-lyrics: 行");
+    assert!(exported.contains("song.lrc"), "{exported}");
+
+    let lrc = std::fs::read_to_string(&target).expect("LRC 必须落盘");
+    assert!(lrc.contains("[ti:"), "头标签必须含 [ti:]:\n{lrc}");
+    assert!(
+        lrc.contains("[by:Yeban]"),
+        "头标签必须含 [by:Yeban]:\n{lrc}"
+    );
+    assert!(
+        lrc.contains("[offset:0]"),
+        "头标签必须含 [offset:0]:\n{lrc}"
+    );
+    assert!(
+        !lrc.contains(claim),
+        "产物里不得出现 {claim}…] 头标签（导出不传总时长）:\n{lrc}"
     );
 }

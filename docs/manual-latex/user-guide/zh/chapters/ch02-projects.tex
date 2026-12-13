@@ -36,7 +36,9 @@
 
 \screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息、原生预设库九项}
 
-文件关联与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%F}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。Windows MSI 没有 ProgId／扩展名关联，双击不会用夜半打开：请从应用内打开，或在系统里手动关联后以裸路径启动（\texttt{yeban-app <路径>.yeban}）。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。
+文件关联与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%F}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。Windows MSI 没有 ProgId／扩展名关联，双击不会用夜半打开：请从应用内打开，或在系统里手动关联后以裸路径启动（\texttt{"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe" <路径>.yeban}；MSI 没有把安装目录写进 PATH，默认 shell 里直接敲 \texttt{yeban-app} 解析不到，所以要么写完整路径，要么先 \texttt{cd} 进安装目录再执行）。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。
+
+拖放打开：macOS 的窗口接了原生拖放桥，把 \texttt{.yeban} 拖进窗口就直接打开工程，拖入音频走后台导入，拖入 MIDI 走空态导入，其它后缀会响亮拒绝并列出可接受的扩展名；工程与音频、MIDI 是三条互不替代的路由。Windows 与 Linux 目前只有编曲区空态那一个落点（\texttt{arrangement-empty-drop-zone}），它只收音频与 MIDI，拖入 \texttt{.yeban} 会被拒绝并提示「只接受这些扩展名（音频 + MIDI）」；工程里已有轨道时连这个落点也没有，拖工程文件不会有任何反应。
 
 \screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息、原生预设库九项}
 
@@ -57,6 +59,8 @@
 回到上次的工作。
 
 \screenshot{ch02-startup-chooser}{启动工程选择器，四个分类标签与「新建工程」一栏}
+
+「新建工程」一栏首屏只有一张「空工程」卡片；速度、调号、拍号、采样率默认收在「详情」行后面，点开才出现（无快捷键，也不会自动展开），缺省值见下文「新建工程参数」。分类列表（最近打开、演示工程、工程模板、我的模板）共用检索框，边输边筛、有字时出现清空按钮；演示可在唱片架与堆叠视图间切换；演示下载有确认弹窗、进度条、取消与失败重试；随包音源缺失时另开对话框，可取消、手动选择或重试；列表为空有空态提示；页脚固定「打开已有工程...」与「取消」，标题栏关闭与 Esc 只关选择器、不建工程；行单击选中，双击或回车打开。下载条上的状态文案（未下载 / 已下载 / 总量未知）与失败消息目前硬编码中文，非中文界面一样显示中文。
 
 \subsection{保存是原子的}
 
@@ -83,11 +87,13 @@
 
 状态栏的保存格直接反映磁盘状态。工程有落点时显示「已打开：路径」，此时 \texttt{save-succeeded=true} 只表示这一格不是失败态，并不代表内容已经写入磁盘；工程没有落点时显示「未保存（当前工程尚未保存到磁盘）」，且 \texttt{save-succeeded=false}，保存格用红字醒目提示。从崩溃恢复打开草稿时，恢复出来的内容以当前 head 作为保存点，不会因为「刚从磁盘恢复」而被误判成未保存改动。编辑后若有未保存改动，同一格用红字显示「有未保存改动（尚未写盘）」；撤销/重做回到保存点时翻回「已保存：路径」。红字只表示「尚未写盘」，不是错误。
 
-关闭窗口、新建空白工程、打开另一个工程、从模板\index{工程模板 (project template)}新建这四类操作，在工程有未保存改动时都会先被拦一次：弹出标题为「有未保存的改动」的确认层。三个按钮随入口而变——退出是「保存并退出」「直接退出（放弃改动）」「取消」，新建空白工程是「保存并继续」「放弃并新建」「取消」，打开工程是「保存并打开」「放弃并打开」「取消」，从模板新建是「保存并继续」「直接继续（放弃改动）」「取消」。选「取消」什么都不发生；选保存型按钮会先走一次正常保存，存盘失败就停在这一步（状态栏会提示改用放弃型按钮）；选放弃型按钮即丢弃这次改动，且退出这一支会把本工程的自动保存草稿一并清掉，事后恢复面板里找不回来。想留后路就先保存，或先「另存为」落一份。
+关闭窗口、新建空白工程、打开另一个工程、从模板\index{工程模板 (project template)}新建这四类操作，在工程有未保存改动时都会先被拦一次：弹出标题为「有未保存的改动」的确认层。三个按钮随入口而变——退出是「保存并退出」「直接退出（放弃改动）」「取消」，新建空白工程是「保存并继续」「放弃并新建」「取消」，打开工程是「保存并打开」「放弃并打开」「取消」，从模板新建是「保存并继续」「直接继续（放弃改动）」「取消」。选「取消」什么都不发生；选保存型按钮会先走一次正常保存，存盘失败就停在这一步（状态栏会提示改用放弃型按钮）；选放弃型按钮即丢弃这次改动，且退出这一支会把本工程的自动保存草稿一并清掉，事后恢复面板里找不回来。想留后路就先保存，或先「另存为」落一份。 边界：应用没有系统托盘，也没有「最小化到后台」；关闭窗口就是退出（有未保存改动时先过上面的确认层），录音与导出不会在后台继续跑。
 
 保存选项三入口口径不同：MCP \texttt{yeban\_save\_project} 有 \texttt{force}（忽略无改动短路、强制写盘）、\texttt{path} 另存为（目标已存在报 \texttt{CONFLICT}、绝不覆盖）与 \texttt{includeUserPresets}（缺省 true，内嵌用户预制）；CLI 只有 \texttt{--save-as}，无 force、无预制开关；GUI 恒内嵌用户预制，另存为走文件对话框、覆盖须经确认。保存时还会取工程文件的排他写建议锁（\texttt{.yeban.lock}）：另一会话正开着同一工程时拒写并报 \texttt{SaveError::Locked}，点名锁文件、持有者与模式——这是正确行为，正解是等对方退出，不要删锁文件绕过。
 
-录音进行中，保存与另存为会被直接拒绝（\texttt{refuse\_save\_while\_recording}），不会排队等录音结束；先停录再保存。另存为的对话框默认文件名取当前落点文件名，没有落点时取工程标题（未命名工程预填本地化名）；所选名字缺扩展名时自动补 \texttt{.yeban}。覆盖确认只在目标已存在、且不是当前落点时才出现；选回当前落点不弹确认。取消对话框或当前环境没有可用对话框时，界面都会给出可见反馈（「另存为已取消」或「另存为失败：没有可用的文件对话框」），工程仍未保存到磁盘，不会静默无事。本机设置本体是配置目录下的 \texttt{settings.json}：macOS 在 \texttt{\textasciitilde/Library/Application Support/yeban/}，Windows 在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}，Linux 在 \texttt{\$XDG\_CONFIG\_HOME}（未设时 \texttt{\textasciitilde/.config}）下的 \texttt{yeban/}；可用 \texttt{YEBAN\_SETTINGS\_PATH} 覆盖。写入经同目录跨进程锁 \texttt{settings.json.lock} 串行化，先写唯一临时名 \texttt{settings.json.tmp.<pid>.<毫秒>.<序号>} 再原子改名，残留的 \texttt{.tmp} 文件不是设置本体。 迁移本机设置（包括 MIDI learn 绑定等）到另一台机器，唯一通道是拷贝这份 \texttt{settings.json} 本体；诊断包里的 \texttt{config.json} 是写前脱敏的副本，不能回导入当设置用，快捷键也不在这个文件里。
+校验口径：界面保存走 \texttt{parse\_save\_path} 的全套解析（剥引号、归一分隔符、保留名/长度/非法字符校验）；CLI 的 \texttt{--save-as} 收参后直接交给归档写盘，不过这套解析——命令行给的名字能否被系统接受由写盘结果决定，失败时报路径与底层错误，不做别名改写。
+
+录音进行中，保存与另存为会被直接拒绝（\texttt{refuse\_save\_while\_recording}），不会排队等录音结束；先停录再保存。另存为的对话框默认文件名取当前落点文件名，没有落点时取工程标题（未命名工程预填本地化名）；所选名字缺扩展名时自动补 \texttt{.yeban}。覆盖确认按平台与入口分层：Windows 原生另存为对话框带 \texttt{OFN\_OVERWRITEPROMPT}，选到已存在的文件时系统先问一次；对话框返回后应用还会再弹一次「已存在。要覆盖它吗？」，宿主层确认文案统一写成「要用一份新的空白工程覆盖它吗？」——即便覆盖的是已有工程也这么写。因此 Windows 上可能连问两次，选回当前落点也不会跳过；文案与实际对象可能不一致，按「覆盖」理解即可。取消对话框或当前环境没有可用对话框时，界面都会给出可见反馈（「另存为已取消」或「另存为失败：没有可用的文件对话框」），工程仍未保存到磁盘，不会静默无事。本机设置本体是配置目录下的 \texttt{settings.json}：macOS 在 \texttt{\textasciitilde/Library/Application Support/yeban/}，Windows 在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}，Linux 在 \texttt{\$XDG\_CONFIG\_HOME}（未设时 \texttt{\textasciitilde/.config}）下的 \texttt{yeban/}；可用 \texttt{YEBAN\_SETTINGS\_PATH} 覆盖。写入经同目录跨进程锁 \texttt{settings.json.lock} 串行化，先写唯一临时名 \texttt{settings.json.tmp.<pid>.<毫秒>.<序号>} 再原子改名，残留的 \texttt{.tmp} 文件不是设置本体。 迁移本机设置（包括 MIDI learn 绑定等）到另一台机器，唯一通道是拷贝这份 \texttt{settings.json} 本体；诊断包里的 \texttt{config.json} 是写前脱敏的副本，不能回导入当设置用，快捷键也不在这个文件里。
 
 \subsection{保存失败的错误面}
 
@@ -132,6 +138,11 @@
 \item \textbf{TooLong}：文件名超过 255 个 UTF-16 单元。处置：缩短文件名。
 \item \textbf{PathTooLong}：整个保存路径达到 260 个 UTF-16 单元。处置：缩短目录或文件名；带 \texttt{\textbackslash\textbackslash?\textbackslash} 前缀的扩展长度路径不受此限。
 \end{itemize}
+
+保存侧过滤器口径（Windows）：保存对话框是自研的 Win32 公共对话框，过滤器把请求的全部扩展名并列（形如 *.wav;*.flac），默认扩展名取列表第一项；请求没有扩展名时过滤器回落「所有文件 (*.*)」。打开侧走另一条实现，同样把请求的全部扩展名并列在同一个过滤器里。
+
+两条同样生效的接受规则：整串首尾的一层引号会先被剥掉，从资源管理器「复制为路径」粘来的 \texttt{\detokenize{"C:\x\a.yeban"}} 可直接用（只剥一层，多写的引号照旧参与校验）；盘符大小写都接受且按键入原样保留，\texttt{\detokenize{c:\...}} 不会被改写成 \texttt{\detokenize{C:\...}}。\texttt{\detokenize{C:foo}} 这类盘符相对与 \texttt{\detokenize{\foo}} 这类无盘符根被拒，见上一小节的 DriveRelative 与 RootedWithoutDrive。
+
 路径解析接受混用 \texttt{/} 与 \texttt{\textbackslash}，并把连续分隔符压成一个（保留 UNC 开头的两个反斜杠）；UNC 至少要有 \texttt{server/share/file} 三段。长度按 UTF-16 单元计，不是字符数：非 BMP 字符占 2 个单元。容器条目只接受 ASCII 相对路径，分隔符用 \texttt{/}，拒绝反斜杠、冒号、绝对路径和 \texttt{..}。
 
 
@@ -154,7 +165,7 @@
 （磁盘上的工程，单一写者，取排他写锁 \texttt{ExclusiveWrite}）、\texttt{InMemory}
 （没有磁盘对应物的内存工程，不取锁）（crates/yeban-app/src/mcp\_mount.rs:76-108）。GUI 一旦挂载
 MCP 控制面，工程就以 \texttt{WritableFile} 打开——这就是「打开即锁」（main.rs:1386）；
-纯 GUI 不挂控制面时，锁只在保存那一刻取（save.rs:311 / :507）。所以不要读成「打开工程就一直锁着」。
+纯 GUI 不挂控制面时，锁只在保存那一刻取。所以不要读成「打开工程就一直锁着」。
 
 \textbf{只读会话保存会被拒。}以只读形态挂载的会话，宿主保存动作与 \texttt{yeban\_save\_project}
 走同一个 \texttt{read\_only} 门：一个字节都不写，也不会退回去写本地路径（那会造出第二个写者）
@@ -241,7 +252,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 \subsection{另存为模板}
 
-「文件 $\to$ 另存为模板...」打开保存对话框：要填三段——曲风（一级分类）、子曲风（二级分类）、模板名；三段合起来就是模板在用户模板目录下的路径，只有三段全相同时才算同名冲突。如果同名模板已存在，第一次点「存为模板」不会写盘：对话框留在原地，按钮变成「覆盖已有模板」，再点一次才原子替换旧模板；改动三段中任意一格，覆盖状态立即作废（那已经是另一条路径）。用户模板目录在第一次使用时创建；目录不可用时，对话框会显示错误原因，而不是静默失败。存成的模板是一份干净的起点：只保留当前工程实际引用的素材，剥离撤销栈（和未合并的提案），从它新建的工程撤销栈从空开始。
+「文件 $\to$ 另存为模板...」打开保存对话框：要填三段——曲风（一级分类）、子曲风（二级分类）、模板名；三段合起来就是模板在用户模板目录下的路径，只有三段全相同时才算同名冲突。如果同名模板已存在，第一次点「存为模板」不会写盘：对话框留在原地，按钮变成「覆盖已有模板」，再点一次才原子替换旧模板；改动三段中任意一格，覆盖状态立即作废（那已经是另一条路径）。用户模板目录在第一次使用时创建；目录不可用时，对话框会直接关闭，错误原因写进状态区的模块回执（\texttt{template-dir}），对话框内的错误行来不及显示。存成的模板是一份干净的起点：只保留当前工程实际引用的素材，剥离撤销栈（和未合并的提案），从它新建的工程撤销栈从空开始。打开对话框时会预填上一次成功保存的曲风与子曲风，并给一行分类提示：填已有的名字就复用该分类，填新名字就新建分类（没有可用分类时提示写明「无」）；对话框底部的静态说明还写明「片段内容不剥离」——素材只留实际引用，片段内容原样保留。
 
 用户模板可以在模板选择器里直接改名或删除：改名就地编辑，删除需要再点一次「确认删除」。两件事都只动用户模板目录，工厂模板只读。
 
@@ -254,7 +265,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 \begin{itemize}
   \item\textbf{模板根目录}：工厂模板在安装资源根下的 \texttt{assets/templates}（只读、从不写入）；用户模板在 macOS 为 \texttt{\textasciitilde{}/Music/Audio Music Apps/Project Templates}，Linux 为 \texttt{\$XDG\_DATA\_HOME/yeban/templates}（缺省 \texttt{\textasciitilde{}/.local/share/yeban/templates}），Windows 为 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash templates}。用户根必须是绝对路径且位于主目录下，否则拒绝使用。
   \item \textbf{扫描层级}：只有恰好三级 \texttt{<曲风>/<子曲风>/<模板名>.yeban} 的文件才进清单；非目录、非 \texttt{.yeban}、更深或更浅层级的文件被静默跳过——放错位置即无声消失。根目录不存在、读取失败或名称不是 UTF-8 时进扫描诊断并在选择器显示；容器预检失败的条目仍列出但不可点，并带原因。
-  \item\textbf{最近打开清单}：上限 10 条，同路径去重并移到队首，满后最旧条目被挤掉；失效路径在后台剔除，点击已不存在的条目会将其移除并报错。没有单条移除入口，清空清单只有 aether 动作 \texttt{recent-clear}，图形界面无入口。
+  \item\textbf{最近打开清单}：上限 10 条，同路径去重并移到队首，满后最旧条目被挤掉；失效路径在后台剔除，点击已不存在的条目会将其移除并报错。没有单条移除入口，清空清单只有 aether 动作 \texttt{recent-clear}，图形界面无入口。 边界：这份清单只在应用内（启动选择器）；Windows 任务栏右键的跳转列表与资源管理器的「最近使用的文件」都不会出现工程——安装包 \texttt{resources/windows/yeban.wxs} 只装开始菜单快捷方式，代码里没有 JumpList / \texttt{ICustomDestinationList} / AppUserModelID 调用。
   \item \textbf{三段命名校验}：另存为模板的曲风、子曲风、模板名三段都会去空白且不能为空，禁止 \texttt{/} 与 \texttt{\textbackslash}、点段与以 \texttt{.} 开头、控制字符；模板名会剥掉一个尾随 \texttt{.yeban}。同名时先报已存在、不写盘，确认后才覆盖；改名在同目录换名，不覆盖已有模板。
   \item\textbf{预制内嵌拒绝面}：模板快照只保留被引用的资产，撤销历史清空、未合并提案剥离；引用的 \texttt{user:} 预制必须能内嵌自包含副本，缺失、损坏或超限（读取上限 16 MiB、内嵌上限 64 KiB）时拒绝保存，不写出悬空引用。归档口径说清：模板只带走被音频片段引用的素材字节与 \texttt{embedded\_samples} 内嵌样本，未被引用的资产池字节一律剪掉；SFZ 样本不内嵌进模板，工程里只存 SFZ 路径，换机打开须自备样本库。
   \item\textbf{启动选择器不可关闭}：设置里没有「跳过选择器」或「重开上次工程」开关；开窗口且未给 \texttt{--open} 时每次必出启动选择器（新建、最近、演示、工程模板、我的模板五分类），给了 \texttt{--open} 则直进工程；关闭选择器只保留占位空工程。称谓说明：启动选择器的分类名「工程模板」与模板选择器的分组名「工厂模板」指的是同一批随应用提供的模板，只是两个界面的叫法不同；「我的模板」在两处同名。
@@ -282,11 +293,9 @@ GUI 自动保存的细节\index{自动保存 (autosave)}：草稿与正式工程
 
 写盘回执由独立的 250 毫秒定时器轮询收取（\texttt{poll\_autosave\_events}），所以草稿写完到状态行更新最多滞后约 250 毫秒；这与写盘间隔（默认 60 秒）是两回事。历史上限运行期没有写入入口：\texttt{set\_max\_commits} 无生产调用点，正常运行恒为 1024；\texttt{max\_commits=0}（不设上限，MCP 的 \texttt{historyMaxCommits} 读数同此口径）只能来自手工改过的 \texttt{history.dag}，界面、MCP 与命令行都设不出来。
 
-自动保存没有开关、不能禁用：界面、设置键、命令行与 MCP 都没有关闭入口，环境变量设 \texttt{0} 也只钳到 5 秒。主名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} 与别名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL} 同时设置且不一致时，以主名为准并给出告警。草稿由单通道后台写盘线程写出：还没开工的旧快照会被更新的快照覆盖，上一份还在写时本跳直接跳过、不排队。草稿是完整归档，含 \texttt{history.dag}，恢复后撤销历史随之回来；恢复回执以 \texttt{history=restored} 或 \texttt{history=absent} 标明草稿带没带历史。在恢复面板按 Esc 只关面板：候选仍未处置；只有恰好是当前草稿路径的候选才使自动保存继续整跳让路，\texttt{.recover} 候选不挡，且没有文档化的重开入口——扫描只在启动或工程重定向时触发。恢复打开走严格校验（缺资产与预制引用都按严格口径），草稿引用的资产缺失时恢复会失败，先补回资产池再恢复。工程同目录还有锁文件 \texttt{<name>.yeban.lock}：保存取排他写建议锁，被另一个活着的持有者占用时拒绝保存；平台没有实现建议锁时显式拒绝，绝不静默放行并发写（规范的心跳 3 秒、陈旧 15 秒为常量口径，当前实现不发送心跳、也不以陈旧判据接管）。设置文件损坏时，原文件备份为同目录 \texttt{settings.json.corrupt-<毫秒>} 后再重建。 每一跳只以一个具名结果结束：快照交给后台写盘线程时为 \texttt{Queued}（写盘结果随后回报）；上一份草稿还在写时整跳跳过、不排队，为 \texttt{SkippedInFlight}；写盘失败时为 \texttt{Failed}，状态行会报告失败且基线不抬，后续跳可重试。残缺草稿隔离时先改名为 \texttt{<name>.yeban.autosave.corrupt}，该名已被占用时依次改名为 \texttt{<name>.yeban.autosave.corrupt.1}、\texttt{<name>.yeban.autosave.corrupt.2}。本工程残留临时文件按文件名形态 \texttt{<工程文件名>.tmp-<id>} 识别，其中 id 为 8--40 个 ASCII 字母、数字或连字符。
+自动保存没有开关、不能禁用：界面、设置键、命令行与 MCP 都没有关闭入口，环境变量设 \texttt{0} 也只钳到 5 秒。主名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} 与别名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL} 同时设置且不一致时，以主名为准并给出告警。草稿由单通道后台写盘线程写出：还没开工的旧快照会被更新的快照覆盖，上一份还在写时本跳直接跳过、不排队。草稿是完整归档，含 \texttt{history.dag}，恢复后撤销历史随之回来；恢复回执以 \texttt{history=restored} 或 \texttt{history=absent} 标明草稿带没带历史。在恢复面板按 Esc 只关面板：候选仍未处置；只有恰好是当前草稿路径的候选才使自动保存继续整跳让路，\texttt{.recover} 候选不挡，且没有文档化的重开入口——扫描只在启动或工程重定向时触发。恢复打开走严格校验（缺资产与预制引用都按严格口径），草稿引用的资产缺失时恢复会失败，先补回资产池再恢复。工程同目录还有锁文件 \texttt{<name>.yeban.lock}：保存取排他写建议锁，被另一个活着的持有者占用时拒绝保存；平台没有实现建议锁时显式拒绝，绝不静默放行并发写（规范的心跳 3 秒、陈旧 15 秒为常量口径，当前实现不发送心跳、也不以陈旧判据接管）。设置文件损坏时，原文件备份为同目录 \texttt{settings.json.corrupt-<毫秒>} 后再重建。 每一跳只以一个具名结果结束：快照交给后台写盘线程时为 \texttt{Queued}（写盘结果随后回报）；上一份草稿还在写时整跳跳过、不排队，为 \texttt{SkippedInFlight}；写盘失败时为 \texttt{Failed}，状态行会报告失败且基线不抬，后续跳可重试。残缺草稿隔离时先改名为 \texttt{<name>.yeban.autosave.corrupt}，该名已被占用时依次改名为 \texttt{<name>.yeban.autosave.corrupt.1}、\texttt{<name>.yeban.autosave.corrupt.2}。本工程残留临时文件按文件名形态 \texttt{<工程文件名>.tmp-<id>} 识别，其中 id 为 8--40 个 ASCII 字母、数字或连字符。 间隔在应用装配时读一次环境变量，运行中再改不生效，必须重启应用。保留份数没有上限，也不自动清理：残缺草稿隔离成 \texttt{.corrupt}、重名依次编号 \texttt{.corrupt.<n>}，设置文件损坏备份是同目录的 \texttt{settings.json.corrupt-<毫秒>}，两者只增不减。三类间隔告警——越界钳到端点、非法值回落 60 秒、两个变量同时设置且不一致——都是硬编码中文，换成其它界面语言照样显示中文；两个变量冲突时主名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} 胜出，并在告警里点名。
 
 最近清单最多保留 10 条（\texttt{RECENT\_PROJECTS\_MAX}），超出时从尾部丢弃最旧的一条；后台清理还会把已不是文件的条目（被删除或移走）从清单里摘掉，所以条目会自己消失，不是故障。若点开一条文件已不存在的条目，应用会报错说明不能打开，并把该条目从清单移除，当前工程不受影响。
-
-GUI 自动保存不能关闭：没有设置页选项、没有界面开关、也没有 MCP 入口，能改的只有间隔。间隔在应用装配时读一次环境变量，运行中再改不生效，必须重启应用。保留份数没有上限，也不自动清理：残缺草稿隔离成 \texttt{.corrupt}、重名依次编号 \texttt{.corrupt.<n>}，设置文件损坏备份是同目录的 \texttt{settings.json.corrupt-<毫秒>}，两者只增不减。三类间隔告警——越界钳到端点、非法值回落 60 秒、两个变量同时设置且不一致——都是硬编码中文，换成其它界面语言照样显示中文；两个变量冲突时主名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} 胜出，并在告警里点名。
 
 TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|status|now]}，四档都要认全：\texttt{on} 开、\texttt{off} 关、\texttt{status}（或不带参数）看状态、\texttt{now} 立即落一份。它缺省关闭，开启后\textbf{每次编辑提交就写一次快照}，不是按 60 秒定时器触发。快照落在工程同目录的 \texttt{<stem>.autosave.yeban}；没有工程落点时落在系统临时目录的 \texttt{yeban-tui-<id>.autosave.yeban}。它和 GUI 草稿名不同，两者别混：TUI 是 \texttt{.autosave.yeban}，GUI 是 \texttt{.yeban.autosave}。快照不随保存或退出清理，开启后在工程目录里长期留着，要清得自己删。失败口径也分两种：\texttt{:autosave now} 失败会报一行，编辑触发的写盘失败只在 verbose 下记录、平时不报——这是当前实现，如实登记，不代表行为已改。
 
@@ -302,7 +311,7 @@ TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|stat
   \item \textbf{速度（BPM）}：可填范围内为 20--999；越界或非法输入会被响亮拒绝（新工程不创建，错误写进回执），不会静默收回到合法域。
   \item \textbf{调号}：可以不设（规范空工程的出厂态就是无调号），也可选升降号范围 $-7$ 到 $+7$。打开工程后改调号走走带栏的「调性 / 音阶」按钮：每点一次按 31 格表前进一步——无调号、大调 15 格（升降号 $-7$ 到 $+7$）、小调 15 格，走完回绕到无调号；这是打开工程后改调号的唯一图形界面入口。
   \item \textbf{拍号}：分子 1--32；分母只接受 1、2、4、8、16、32。
-  \item \textbf{采样率}：工程的音频采样率；只有五个固定档位：44.1 / 48 / 88.2 / 96 / 192 kHz，不接受任意 Hz。新建工程的下拉只列这五档，缺省选中 48 kHz；采样率只能在新建工程时选定，已有工程没有切换入口。 设备侧还有一层采样率覆盖（只改设备请求率、不改工程率），见第 11 章「输出与延迟」。
+  \item \textbf{采样率}：工程的音频采样率；只有五个固定档位：44.1 / 48 / 88.2 / 96 / 192 kHz，不接受任意 Hz。这五档在「详情」里并排成五枚按钮（不是下拉），缺省选中 48 kHz。 设备侧还有一层采样率覆盖（只改设备请求率、不改工程率），见第 11 章「输出与延迟」。
 
   \item \textbf{采样率}：工程的音频采样率；只有五个固定档位：44.1 / 48 / 88.2 / 96 / 192 kHz，不接受任意 Hz。新建工程把五个档位并排成五枚按钮（不是下拉）：点哪枚选哪档，缺省点亮 48 kHz；采样率只能在新建工程时选定，已有工程没有切换入口。
 \end{itemize}
@@ -342,13 +351,9 @@ MCP 的 \texttt{setTimeSignaturePoint} 不受 GUI 落点约束：拍号点可落
 
 点击走带时间码可输入定位，四种语法：小节号（如 \texttt{12}）、小节:拍（如 \texttt{12:3}）、小节:拍:tick（如 \texttt{12:3:240}）、时:分:秒（如 \texttt{0:01:30}）；确认后播放头跳到该位置。时:分:秒按当前 BPM 恒速换算：工程含速度映射时，它与真实墙钟时刻可以不一致；第三段大于或等于 60（或写满三位）时自动改判为小节:拍:tick。本版本没有帧率选项、没有 drop-frame、也没有工程起始时间码偏移；没有视频轨，不能导入视频或预览画面，配乐同步靠外部播放器记下的时:分:秒加 marker。MIDI 导入时，SMPTE 分度的文件会被响亮拒绝；FF 54 SMPTE 偏移不保留，只进丢弃计数——从影视工程导出的 MIDI 带的偏移导入后会静默丢失，仅计数提示，须自行核对。敲入编辑时按 Esc 作废草稿、回退到权威读数，不移动走带；非法输入同样不移动走带，并弹出提示「时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）」；提示文案未提的纯小节号也是合法语法。
 
-影视时间码缺席明示：没有 HH:MM:SS:FF 格式、没有帧率档位、没有 drop-frame、没有起始偏移，时间码只有小节.拍.分拍一种口径。SMPTE 邻接面排查：MIDI 文件若用 SMPTE 时间分度，导入在解析层响亮拒绝（报错「不支持 SMPTE 时间码分度」）；文件内的 SMPTE 偏移元事件（FF 54）模型无对应字段，导入时丢弃并计数，排查时看导入报告的丢弃计数；给 ARA/VST3 宿主上报的 frame\_rate 恒为 0，插件侧拿不到帧率属预期。
+影视时间码缺席明示：没有 HH:MM:SS:FF 格式、没有帧率档位、没有 drop-frame、没有起始偏移，时间码只有小节.拍.分拍一种口径。SMPTE 邻接面排查：MIDI 文件若用 SMPTE 时间分度，导入在解析层响亮拒绝（报错「不支持 SMPTE 时间码分度」）；文件内的 SMPTE 偏移元事件（FF 54）模型无对应字段，导入时丢弃并计数，排查时看导入报告的丢弃计数；给 ARA/VST3 宿主上报的 frame\_rate 恒为 0，插件侧拿不到帧率属预期。 Song Position Pointer（SPP，0xF2）不发送也不处理，MTC quarter-frame（0xF1）不识别：入站时钟只认 0xF8/0xFA/0xFB/0xFC。
 
-时间码读数只读（位置只能点顶部时间码敲入，不能拖动改值），格式为小节.拍.分拍（如 003.02.001）；录音倒计时期间时间码显示「预备」，剩余秒数由走带栏的状态标签显示；本版本没有外部时间码同步（MTC/SMPTE/Ableton Link）。 时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。 入站 MIDI Clock 只检测 BPM 并更新界面 BPM 读数；Start/Stop 不驱动走带，也不锁相位。
-
-时间码可点击敲入定位（语法见下文速度图节后登记段），亦为位置显示，格式为小节.拍.分拍（如 003.02.001）；录音倒计时期间时间码显示「预备」，剩余秒数由走带栏的状态标签显示；本版本没有外部时间码同步（MTC/SMPTE/Ableton Link；MIDI Clock 主机输出不在此列，见第 5 章时钟登记）。 时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。
-
-时间码格式为小节.拍.分拍（如 003.02.001）；录音倒计时期间时间码显示「预备」，剩余秒数由走带栏的状态标签显示；本版本没有外部时间码同步（MTC/SMPTE/Ableton Link）。 时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。 入站 MIDI Clock 只检测 BPM 并更新界面 BPM 读数；Start/Stop 不驱动走带，也不锁相位。
+时间码读数是只读显示：位置只能在顶部时间码点击敲入、不能拖动改值，格式为小节.拍.分拍（如 003.02.001）；敲入语法见本节后段（纯小节号、小节:拍、小节:拍:tick、时:分:秒）。录音倒计时期间时间码显示「预备」，剩余秒数由走带栏的状态标签显示。本版本没有外部时间码同步：MTC、SMPTE 与 Ableton Link 的走带同步均不支持；MIDI Clock 不在此列——它支持主机输出，入站只检测 BPM 并更新界面读数，Start/Stop 不驱动走带、也不锁相位（条件与边界见第 5 章「硬件 MIDI 输出与时钟主机」）。时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。
 
 打开工程后改拍号有两条路径：走带栏的拍号读数（点击可编辑，输入分子/分母，如 3/4；改后小节线按新拍号重排，已有片段的 tick 不变）与 MCP 的 \texttt{setTimeSignature}（改顶层拍号）与 \texttt{setTimeSignaturePoint}（改拍号映射点）。
 
@@ -406,15 +411,15 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 启动时的主题按这个顺序决定：\texttt{--theme} 启动参数优先，其次是上次在菜单里选过的主题，最后是默认主题。注意 \texttt{--theme} 只做本次启动的临时覆盖，不写回设置；想让选择留下来，在菜单里点选。质感的初始值同样由启动参数 \texttt{--texture}（\texttt{flat} / \texttt{physical}）注入。
 
-没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT\_STYLE} 定）是两层东西，互不代替。 同样没有高对比模式，没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。 字体族也按操作系统写死，没有字体选择：界面字体在 macOS 为 PingFang SC、Linux 为 Noto Sans CJK SC、Windows 为 Microsoft YaHei UI，等宽字体固定为 JetBrains Mono、衬线字体固定为 Noto Serif SC。在 \texttt{settings.json} 里手写 \texttt{font\_size}、\texttt{ui\_scale} 之类的键会被静默忽略，下次保存设置时还会被抹除，不要靠手改设置文件调字号或缩放。
+没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT\_STYLE} 定）是两层东西，互不代替。 同样没有高对比模式，没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。 字体族也按操作系统写死，没有字体选择：界面字体在 macOS 为 PingFang SC、Linux 为 Noto Sans CJK SC、Windows 为 Microsoft YaHei UI，等宽字体固定为 JetBrains Mono、衬线字体固定为 Noto Serif SC。在 \texttt{settings.json} 里手写 \texttt{font\_size}、\texttt{ui\_scale} 之类的键会被静默忽略，下次保存设置时还会被抹除，不要靠手改设置文件调字号或缩放。 字体是单族、没有回退链：系统没装该族时由系统字体匹配兜底，可能缺字或字形不同；界面里没有换字体或加回退族的入口。
 
 设置菜单完整清单共十项：语言（子菜单）、质感（子菜单）、主题（子菜单）、调试输出、GitHub 代理加速、恢复默认布局、音频...、MIDI 输入...、MIDI 输出...、音源管理...；「恢复默认布局」把窗口布局清回默认并清除已保存的布局。设置里没有快捷键项，键位不可自定义（见第 9 章）。
 
 \section{读屏与键盘可达性}
 
-界面经 Slint 的无障碍支持（accessibility）接入操作系统的无障碍树（AccessKit），读屏软件读到的是控件的角色、标签与默认动作，而不是像素。标注口径是：可交互控件带 \texttt{accessible-role}（button、slider、switch、tab 等）、\texttt{accessible-label}（读屏朗读的标签，含快捷键提示，如「重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)」）与稳定的 \texttt{accessible-id}；主要控件另带 \texttt{accessible-action-default}，读屏触发它等同于点击。按当前源码实测，界面文件里 \texttt{accessible-label} 有 804 处、\texttt{accessible-role} 有 815 处、\texttt{accessible-action-default} 有 420 处。 无障碍由控件自身的 \texttt{accessible-label}/\texttt{accessible-role} 属性提供，没有全局无障碍开关：设置里没有减少动态效果（reduce-motion）、高对比（high-contrast）或屏幕阅读器（screen-reader）设置项。
+界面经 Slint 的无障碍支持（accessibility）接入操作系统的无障碍树（AccessKit），读屏软件读到的是控件的角色、标签与默认动作，而不是像素。标注口径是：可交互控件带 \texttt{accessible-role}（button、slider、switch、tab 等）、\texttt{accessible-label}（读屏朗读的标签，含快捷键提示，如「重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)」）与稳定的 \texttt{accessible-id}；主要控件另带 \texttt{accessible-action-default}，读屏触发它等同于点击。按当前源码实测，界面文件里 \texttt{accessible-label} 有 811 处、\texttt{accessible-role} 有 822 处、\texttt{accessible-action-default} 有 426 处。 无障碍由控件自身的 \texttt{accessible-label}/\texttt{accessible-role} 属性提供，没有全局无障碍开关：设置里没有减少动态效果（reduce-motion）、高对比（high-contrast）或屏幕阅读器（screen-reader）设置项。
 
-状态变化经横幅播报：操作回执横幅与引擎错误横幅都带 banner 角色（\texttt{toast-banner} / \texttt{engine-error-banner}），读屏会把新横幅当作状态通知读出，不必去状态栏里找。
+状态变化经横幅播报：操作回执横幅与引擎错误横幅都带 banner 角色（\texttt{toast-banner} / \texttt{engine-error-banner}），读屏会把新横幅当作状态通知读出，不必去状态栏里找。 边界：这些提示只是应用窗口内的横幅，不是系统通知，也不进 Windows 通知中心；窗口不在前台或已切到别的应用时看不到，应用不会另发系统级提醒。
 
 键盘方面，焦点域（FocusScope）划分各面板的键盘归属，全局快捷键与文本输入焦点的放行规则见第 9 章；能用鼠标点的走带与编辑动作，绝大多数都有对应快捷键或命令面板条目。
 
@@ -423,6 +428,21 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置；目前也没有高对比度模式（该模式尚未实现）。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT\_STYLE} 定）是两层东西，互不代替。 同样没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。
 
 另有三个入口面登记在此：\texttt{--print-theme} 启动参数把请求的主题、生效的调色板来源与本二进制实际编译进来的 Slint 风格如实打印出来，是区分运行期调色板与 \texttt{SLINT\_STYLE} 编译期风格的唯一验证入口；界面缩放跟随系统 \texttt{scale_factor}（即操作系统的显示缩放），非法值回退 1.0；字太小就调大系统显示缩放，界面随之等比放大。不提供单独的缩放 / 字号设置：CLI 没有 \texttt{--font} / \texttt{--scale} 开关，也没有设置项或环境变量，MCP 没有对应工具，TUI 的字号归终端管；\textbf{设置 $\to$ 语言}子菜单列九项（中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch），当前语言带勾，点选即刻切换并写入 \texttt{settings.language} 持久化，下次启动沿用。
+
+窗口位置与多显示器：窗口几何存在设置的 \texttt{WindowLayout.window} 里，单位是物理像素，\texttt{x} 可以为负（副屏在主屏左侧时就是负坐标），并与当时的面板尺寸、缩放比（\texttt{scale\_milli}，×1000）一起存；退出时写回，下次启动按存的几何恢复。恢复时先按保存的位置找它所在显示器的工作区：找得到就把矩形收进该显示器可用区，副屏上的负坐标照旧保留、不会被拉回主屏，收动过就立刻把修正后的几何写回设置；找不到该显示器的工作区时不做夹取、原坐标原样恢复，并在标准错误打一行日志。缩放比与当前不同时按保存值折算逻辑尺寸；旧设置文件没记 \texttt{scale\_milli} 时按当前缩放比恢复并记一行日志，下一次写回补上。最大化时尺寸与位置交给窗口管理器，不做夹取。Windows 的缩放取系统 DPI/96。
+
+\subsection{配色可达性现状（登记项）}
+
+本节只登记当前配色与色觉可达性的真实状态，不承诺排期。
+
+\begin{itemize}
+  \item \textbf{色盲 / 高对比模式}：没有。设计文档第 7.4 节的 UI-A11Y-004 要求差异不得只靠红绿色相，须用纹理与几何形态做多维冗余编码；同一节明示高对比度模式与 AAA 对比级别「未实现（当前不可用，为设计目标）」。设置里没有对应开关，切主题只换调色板，不做色觉缺陷模拟。
+  \item \textbf{差异视图}（音乐 PR 抽屉）：新增 / 删除 / 改写三类变更同时用颜色与纹理编码——新增 \texttt{\#22c55e} 加斜纹，删除 \texttt{\#ef4444} 加虚线，改写 \texttt{\#f59e0b} 加边框；颜色不是唯一线索，但纹理条各 5 段，粒度较粗，对色觉缺陷用户不保证可分辨。
+  \item \textbf{状态色令牌跨主题固定}：\texttt{skin-arm}（电平红 \texttt{\#b0655f} / \texttt{\#bd6a63}）、\texttt{skin-mute}（琥珀 \texttt{\#b08a45} / \texttt{\#b3903f}）、\texttt{skin-solo}（青 \texttt{\#4d8f92} / \texttt{\#5389a4}）、\texttt{skin-meter-low}（绿 \texttt{\#55997f} / \texttt{\#5aa184}）与差异三色都不随八支主题变化，只随扁平 / 实体质感换值；语义色中仅 \texttt{record-red} 跟随主题，\texttt{warn-amber} 只随质感换值。
+  \item \textbf{轨道头电平阈值}：大于 0.8 走 \texttt{skin-arm}（红），大于 0.6 走 \texttt{skin-mute}（琥珀），其余走 \texttt{skin-meter-low}（绿）；三档在灰度下主要靠亮度差区分。LED 指示灯另有 0.65 / 0.85 两档阈值，与轨道头不是一套，不要混读。
+  \item \textbf{Solo 与 Mute 同色}：两键开启态都用 \texttt{skin-mute}，只靠字母 S / M 与左右位置区分，不是双色方案；\texttt{solo-safe} 用青色 \texttt{skin-solo}。
+  \item \textbf{次级文字对比度}：\texttt{ink-2} 在品牌、墨泊、孤烟三支主题下对面板底色约 2.2:1 至 3.6:1，低于设计文档要求的 WCAG AA 4.5:1；工程侧有 \texttt{contrast\_ratio} 公式（\texttt{bridge.rs}），但没有覆盖 \texttt{ink-2} 的对比度门禁。此处只如实披露现状，配色属代码与设计面，本次不改。
+\end{itemize}
 
 \section{撤销即版本：时光机}
 

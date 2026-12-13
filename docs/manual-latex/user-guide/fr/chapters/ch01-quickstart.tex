@@ -94,7 +94,7 @@ construisez avec \texttt{cargo build --profile release-small -p yeban-app}.
 \label{fig:ch01-flow}
 \end{figure}
 
-Ouverture par double-clic selon la plateforme : sous Linux (DEB) et macOS, double-cliquer un fichier \texttt{.yeban} l'ouvre dans Yeban (voir l'association de fichiers au chapitre 2) ; le MSI Windows n'enregistre aucune association d'extension, le double-clic n'ouvrira donc pas Yeban --- ouvrez depuis l'application, ou associez manuellement puis lancez avec un chemin nu.
+Ouverture par double-clic selon la plateforme : sous Linux (DEB) et macOS, double-cliquer un fichier \texttt{.yeban} l'ouvre dans Yeban (voir l'association de fichiers au chapitre 2) ; le MSI Windows n'enregistre aucune association d'extension, le double-clic n'ouvrira donc pas Yeban --- ouvrez depuis l'application, ou associez manuellement puis lancez avec un chemin nu. Le glisser-déposer suit la même répartition : sous macOS, un fichier \texttt{.yeban} peut être déposé directement dans la fenêtre ; sous Windows et Linux il n'y a aujourd'hui aucune cible pour les projets, un projet déposé est donc refusé ou simplement ignoré (seul l'arrangement vide accepte l'audio et le MIDI).
 
 \subsection{Premier lancement et visite guidée}
 
@@ -109,14 +109,15 @@ l'ouvre que s'il n'est pas déjà visible ; les autres déplacent seulement la c
 
 \screenshot{ch01-onboarding-tour}{La carte ouverte manuellement via Aide $\to$ Visite guidée, arrêtée à l'étape « barre de transport »}
 
+L'habillage du tour (``Visite $\cdot$ étape x/y'' et les boutons ``Précédent / Ignorer la visite / Ne plus afficher / Suivant / Commencer'') suit la langue de l'interface ; les sept titres et textes restent figés en chinois, y compris dans les huit interfaces non chinoises.
+
 \section{Aperçu de l'interface}
 
 \subsection{Barre de menus et barre de transport}
 
 La barre de menus comprend neuf groupes : Fichier, Édition, Piste, Transport,
 Mixage, Affichage, Diagnostic, Paramètres, Aide. La barre de transport\index{barre de transport} se trouve
-tout en haut du contenu de la fenêtre (sous macOS/Windows, la barre de menus est
-dans la barre de menus système et n'occupe pas de place dans la fenêtre) :
+tout en haut du contenu de la fenêtre (la barre de menus vient du \texttt{MenuBar} de Slint : sous macOS, elle rejoint la barre de menus système et n'occupe aucune place dans la fenêtre ; sous Windows et Linux, c'est une bande de menu dans la fenêtre, qui occupe la première ligne) :
 lecture / pause (Space), arrêt, retour à \texttt{001.01.000} (le bouton Stop explicite arrête lui-même et revient à 0, tandis que \texttt{Space} garde la position), bascule de la
 Le code temporel de l'afficheur est BBB.BB.TTT : mesure (3 chiffres), temps (2 chiffres) et fraction de temps (3 chiffres), chacun complété par des zéros ; la mesure et le temps commencent à 1, la fraction à 0.
 Lorsque le projet comporte des cartes de tempo ou de chiffrage de mesure, le timecode du transport est produit par le formateur de grille du projet (\texttt{grid.timecode\_at}) et non par la formule fixe ci-dessus ; celle-ci ne s’applique que sans grille.
@@ -220,7 +221,7 @@ Space & Lecture / pause \\
 Shift+Space & Identique à Space (lecture / pause) ; la reprise depuis le curseur n'est pas implémentée séparément \\
 C & Bascule de la lecture en boucle \\
 Entrée & Retour au début \\
-Tab / F5 & Changement de vue / vue Session \\
+Tab / F5 & Changement de vue (focus sur le canevas uniquement) / vue Session \\
 F6 & Vue Arrangement \\
 P / F7 & Rouleau de piano \\
 X / F8 & Console de mixage \\

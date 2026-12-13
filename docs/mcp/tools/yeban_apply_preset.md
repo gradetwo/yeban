@@ -15,7 +15,7 @@
 | `trackName` | `string` | 否 | —（说明未给） | 按音轨名寻址（与 `trackId` / `trackIndex` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；名字不存在时响亮报错；同名多条轨时响亮报错并给候选，不猜；空字符串响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份；约束：≤200 |
 | `trackIndex` | `integer` | 否 | —（说明未给） | 按显示位置寻址（`display_track_ids` 里的位置，不含主总线；与 `trackId` / `trackName` 三选一或并存；并存必须指向同一条轨，不一致响亮拒绝；越界响亮拒绝）。成功响应以 `resolvedIds.trackId` 回显解析出的身份 |
 | `presetId` | `string` | 是 | —（说明未给） | 预制标识（`sys:<乐器>:<名>` 或 `user:<ulid>`）；查不到 ⇒ `ENTITY_NOT_FOUND` |
-| `categories` | `array` | 否 | `=`（摘自说明） | 应用类别（缺省 = 全部五类）：`instrument` / `strip` / `effects` / `sends` / `macros`；未知类名 ⇒ `INVALID_PARAMETER_RANGE` |
+| `categories` | `array` | 否 | `=`（摘自说明） | 应用类别（缺省 = 全部六类）：`instrument` / `strip` / `effects` / `sends` / `macros` / `mix`；未知类名 ⇒ `INVALID_PARAMETER_RANGE` |
 | `includeOps` | `boolean` | 否 | `false`（摘自说明） | 是否回传完整 op 载荷: 缺省 false = 只回结构化字段 (willCreate + opCount/opKinds), true = 额外回传逐条 ops (审查用途) [BASELINE-006] |
 | `autoMerge` | `boolean` | 否 | `false`（摘自说明） | [ADR-0029]：缺省 false = 只建提案。true = 同次调用内背靠背执行既有 `yeban_merge_proposal` 合并，响应 = 提案回执 ⊕ 合并回执；第二步失败 ⇒ 提案保持 Open，错误 `data` 带 `proposalCreated:true` + `proposalId` + `proposalRemainsOpen:true` |
 | `mergeCommitMessage` | `string` | 否 | `同手动合并的既有缺省`（摘自说明） | [ADR-0029]: `autoMerge` 合并提交的信息, 只随 `autoMerge:true` 生效; 缺省同手动合并的既有缺省 `\"merge proposal {id}\"`；约束：≤2000 |

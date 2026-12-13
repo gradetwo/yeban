@@ -19,6 +19,8 @@
   \item[comp 激活区间（CompRegion）] 摆放内一段改播另一条候选 take 的 tick 区间（\texttt{comp\_regions}）；模型与渲染存在，但 GUI/MCP/CLI/TUI 均无编辑入口，录音落地只原样保留。comp 激活区间 CompRegion。
   \item[钢琴卷帘（piano roll）] 以时间为横轴、音高为纵轴的 MIDI 音符编辑器。
   \item[MIDI] 一种数字乐器接口标准，传输音符、力度与控制器数据；片段里的音符就是 MIDI 事件。
+  \item[CC（Control Change）] MIDI 控制变化消息（状态字节 \texttt{0xB0}），带控制器号 0--127 与 7 位值；本产品的 CC 泳道、SFZ 的 \texttt{on\_cc} 与 MIDI 学习都按控制器号寻址。
+  \item[MIDI 学习（MIDI Learn）] 把收到的 CC 绑到选中轨音量或声相的功能；绑定按会话级全局 CC bank 生效，不锁定轨道，存本机 \texttt{settings.json}，上限 64 条。
   \item[音符（note）] 卷帘里的一条 MIDI 事件，含音高、力度、起止时间。
   \item[力度（velocity）] 音符的强弱值。
   \item[网格（grid）] 时间轴上的等距刻度线（1/1 至 1/64 七档，缺省 1/16）；量化与吸附都以网格为基准。
@@ -85,7 +87,7 @@
   \item[位深（bit depth）] 导出位深三档 \texttt{16} / \texttt{24} / \texttt{32f}，按原文逐字比较，其余写法（如裸 \texttt{32}、\texttt{32F}）被拒绝；FLAC 只接受 \texttt{16} / \texttt{24}。
   \item[抖动（dithering / TPDF）] WAV/BW64 的 16/24 位整数 PCM 自动加 TPDF 抖动，没有关闭开关；FLAC 为无抖动量化；\texttt{32f} 原样透传，不加抖动。
   \item[WAV 导出（WAV export）] 把整轨工程混音导出为 WAV 文件。
-  \item[响度（loudness / LUFS / dBTP）] 以 LUFS 计的响度与以 dBTP 计的真峰值；仅当 CLI 或 MCP 显式给出目标响度时才按目标响度与真峰值上限归一化；不给目标就不归一化。
+  \item[响度（loudness / LUFS / dBTP）] 以 LUFS 计的响度与以 dBTP 计的真峰值；仅当 CLI 或 MCP 显式给出目标响度时才按目标响度与真峰值上限归一化；不给目标就不归一化。 例外：MCP \texttt{normalize:true} 是峰值归一化（缩放至满量程、真峰值天花板 $0.0$ dBTP），不给响度目标也会归一化。相关读数：LRA（\texttt{loudnessRangeLu}）、\texttt{suggestedTrimDb}、\texttt{loudness.verdict}、\texttt{loudness.gainBound}，见第 8 章。
   \item[延迟补偿（latency compensation / PDC）] 对插件与设备链引入的延迟做补偿，使各路信号时间对齐。
   \item[导入（import）] 把外部的 MIDI 或音频文件读进工程，成为片段或资产。
   \item[工程打包（project archiving）] 把工程与所需素材打包归档。
@@ -107,7 +109,7 @@
   \item[ULID] 实体的可排序唯一身份表示。
   \item[帮助主题（help topic）] 帮助主题锚点，用英文小写连字符命名；多数主题目前仅在应用外提供，应用内暂未提供。
   \item[新手引导（guided tour）] 应用内 7 步界面导览，依次认欢迎页、走带栏、轨道区、钢琴卷帘、混音控制台、检查器与音色库；从「帮助 $\to$ 新手引导」手动打开，启动选择器开着时不会自动弹出。
-\item[MIDI Clock（MIDI 时钟）] 24 PPQN 节拍脉冲同步：主机播放时发 Start（0xFA）、Timing Clock（0xF8）与 Stop（0xFC）；从机只跟随 BPM，不跟走带启停。
+\item[MIDI Clock（MIDI 时钟）] 24 PPQN 节拍脉冲同步：主机播放时发 Start（0xFA）、Timing Clock（0xF8）与 Stop（0xFC）；从机只改写界面 BPM 显示，不改 tempo map、播放速度不跟随，也不跟走带启停。
 
   \item[读屏（screen reader）] 把界面元素与状态朗读出来的辅助技术；夜半经 Slint 无障碍树（AccessKit）暴露元素角色、标签与默认动作，状态横幅以 banner 角色播报。
 

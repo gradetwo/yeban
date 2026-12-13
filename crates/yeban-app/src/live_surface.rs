@@ -1411,8 +1411,10 @@ impl LiveUi {
         picker: &dyn yeban_app::file_picker::FilePicker,
         save_first: bool,
     ) -> Result<OpenViaPicker, PortError> {
-        let request =
-            yeban_app::file_picker::PickerRequest::open("打开工程").with_extensions(["yeban"]);
+        let request = yeban_app::file_picker::PickerRequest::open(
+            yeban_app::file_picker::PickerTitle::OpenProject.text(),
+        )
+        .with_extensions(["yeban"]);
         let path = some_or_return!(picker.choose_open(&request), Ok(OpenViaPicker::Cancelled));
         let text = path.to_string_lossy().into_owned();
         self.open_project(&text, save_first)?;

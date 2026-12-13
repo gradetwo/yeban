@@ -77,7 +77,7 @@ fn plugin_registration_only_note_in(lang: Language) -> &'static str {
 
 /// 插件崩溃与原生代码执行风险声明（T-FIX-339 / 审计 E6 修订；T-FIX-2017503 按审计 535 Q-2
 /// 改为子进程隔离口径）：用户可见提示的**唯一**文本来源。
-pub const PLUGIN_CRASH_RISK_NOTE: &str = "VST3 的扫描与离线渲染都在隔离子进程里跑：崩溃或超时只终止子进程，渲染响亮失败、不回退进程内。实时侧只有 VST3 效果器走独立子进程（崩溃或超时旁通该轨并提示），VST3 乐器与 CLAP 效果器在进程内执行，CLAP 的扫描同样在进程内加载模块。加载第三方原生插件等同于以当前用户权限运行任意本地代码，未验证的插件仍有崩溃与安全风险。";
+pub const PLUGIN_CRASH_RISK_NOTE: &str = "VST3 的扫描与离线渲染都在隔离子进程里跑：崩溃或超时只终止子进程，渲染响亮失败、不回退进程内。实时侧只有 VST3 效果器走独立子进程（崩溃或超时旁通该轨并提示），VST3 乐器与 CLAP 效果器在进程内执行，CLAP 的扫描同样在进程内加载模块；面板的装载验证本身在应用进程内加载模块（VST3 装载前只预检探针二进制在场，CLAP 装载走路径门、不做该预检），Windows 构建没有实时隔离子进程，实时 VST3 效果器装载会响亮报错、不回退进程内。加载第三方原生插件等同于以当前用户权限运行任意本地代码，未验证的插件仍有崩溃与安全风险。";
 
 /// 在 `lang` 下的插件崩溃与代码执行风险说明。中文态直接返回常量；其余八语不得残留中文。
 #[must_use]
@@ -86,28 +86,28 @@ pub fn plugin_crash_risk_note_in(lang: Language) -> &'static str {
     match lang {
         ZhCn => PLUGIN_CRASH_RISK_NOTE,
         EnUs => {
-            "VST3 scanning and offline rendering run in an isolated subprocess: a crash or timeout only terminates the subprocess, the render fails loudly and never falls back in-process. On the live side only VST3 effects get a separate subprocess (crash or timeout bypasses that track with a notice); VST3 instruments and CLAP effects run in-process, and CLAP scanning loads the module in-process too. Loading a third-party native plugin is equivalent to running arbitrary native code with your user privileges, and an unverified plugin still carries crash and security risks."
+            "VST3 scanning and offline rendering run in an isolated subprocess: a crash or timeout only terminates the subprocess, the render fails loudly and never falls back in-process. On the live side only VST3 effects get a separate subprocess (crash or timeout bypasses that track with a notice); VST3 instruments and CLAP effects run in-process, and CLAP scanning loads the module in-process too; the panel's own load verification still loads the module in the app process (VST3 only preflights that the probe binary exists first, CLAP loads go through the path gate with no such preflight), and Windows builds have no realtime isolation subprocess at all, so loading a realtime VST3 effect fails loudly instead of falling back in-process. Loading a third-party native plugin is equivalent to running arbitrary native code with your user privileges, and an unverified plugin still carries crash and security risks."
         }
         FrFr => {
-            "L'analyse et le rendu hors ligne des VST3 s'exécutent dans un sous-processus isolé : un plantage ou un dépassement ne termine que ce sous-processus, le rendu échoue bruyamment et ne retombe jamais dans le processus principal. Côté direct, seuls les effets VST3 ont un sous-processus dédié (un plantage ou un dépassement contourne cette piste avec un avertissement) ; les instruments VST3 et les effets CLAP s'exécutent dans le processus principal, et l'analyse CLAP charge aussi le module dans le processus principal. Charger un plugin natif tiers revient à exécuter du code natif arbitraire avec vos privilèges utilisateur, et un plugin non vérifié présente toujours des risques de plantage et de sécurité."
+            "L'analyse et le rendu hors ligne des VST3 s'exécutent dans un sous-processus isolé : un plantage ou un dépassement ne termine que ce sous-processus, le rendu échoue bruyamment et ne retombe jamais dans le processus principal. Côté direct, seuls les effets VST3 ont un sous-processus dédié (un plantage ou un dépassement contourne cette piste avec un avertissement) ; les instruments VST3 et les effets CLAP s'exécutent dans le processus principal, et l'analyse CLAP charge aussi le module dans le processus principal ; la vérification de chargement du panneau charge elle-même le module dans le processus de l'application (pour un VST3, seul le précontrôle de présence du binaire sonde a lieu avant, un chargement CLAP passe par la porte de chemin sans ce précontrôle), et les builds Windows n'ont aucun sous-processus d'isolation temps réel : charger un effet VST3 temps réel échoue bruyamment au lieu de retomber dans le processus principal. Charger un plugin natif tiers revient à exécuter du code natif arbitraire avec vos privilèges utilisateur, et un plugin non vérifié présente toujours des risques de plantage et de sécurité."
         }
         EsEs => {
-            "El escaneo y el render sin conexión de VST3 corren en un subproceso aislado: un fallo o un tiempo de espera agotado solo termina ese subproceso, el render falla de forma ruidosa y nunca vuelve al proceso principal. En directo solo los efectos VST3 tienen subproceso propio (un fallo o un tiempo agotado puentea esa pista con aviso); los instrumentos VST3 y los efectos CLAP se ejecutan en el proceso principal, y el escaneo de CLAP también carga el módulo en el proceso principal. Cargar un plugin nativo de terceros equivale a ejecutar código nativo arbitrario con tus privilegios de usuario, y un plugin no verificado sigue implicando riesgos de bloqueo y de seguridad."
+            "El escaneo y el render sin conexión de VST3 corren en un subproceso aislado: un fallo o un tiempo de espera agotado solo termina ese subproceso, el render falla de forma ruidosa y nunca vuelve al proceso principal. En directo solo los efectos VST3 tienen subproceso propio (un fallo o un tiempo agotado puentea esa pista con aviso); los instrumentos VST3 y los efectos CLAP se ejecutan en el proceso principal, y el escaneo de CLAP también carga el módulo en el proceso principal; la verificación de carga del panel carga el módulo en el proceso de la aplicación (en VST3 solo se comprueba antes que exista el binario sonda, y una carga CLAP pasa por la puerta de ruta sin esa comprobación), y las compilaciones de Windows no tienen subproceso de aislamiento en tiempo real, así que cargar un efecto VST3 en directo falla ruidosamente en vez de volver al proceso principal. Cargar un plugin nativo de terceros equivale a ejecutar código nativo arbitrario con tus privilegios de usuario, y un plugin no verificado sigue implicando riesgos de bloqueo y de seguridad."
         }
         PtBr => {
-            "A verificação e o render offline de VST3 rodam num subprocesso isolado: uma queda ou estouro de tempo só encerra esse subprocesso, o render falha de forma ruidosa e nunca volta ao processo principal. No lado ao vivo, só os efeitos VST3 têm subprocesso próprio (queda ou estouro contorna essa faixa com aviso); instrumentos VST3 e efeitos CLAP rodam no processo principal, e a verificação de CLAP também carrega o módulo no processo principal. Carregar um plugin nativo de terceiros equivale a executar código nativo arbitrário com seus privilégios de usuário, e um plugin não verificado ainda traz riscos de travamento e de segurança."
+            "A verificação e o render offline de VST3 rodam num subprocesso isolado: uma queda ou estouro de tempo só encerra esse subprocesso, o render falha de forma ruidosa e nunca volta ao processo principal. No lado ao vivo, só os efeitos VST3 têm subprocesso próprio (queda ou estouro contorna essa faixa com aviso); instrumentos VST3 e efeitos CLAP rodam no processo principal, e a varredura de CLAP também carrega o módulo no processo principal; a verificação de carregamento do painel carrega o módulo no processo do aplicativo (no VST3 só se pré-verifica que o binário sonda existe, e um carregamento CLAP passa pelo portão de caminho sem essa pré-verificação), e as compilações para Windows não têm subprocesso de isolamento em tempo real: carregar um efeito VST3 ao vivo falha de forma ruidosa em vez de voltar ao processo principal. Carregar um plugin nativo de terceiros equivale a executar código nativo arbitrário com seus privilégios de usuário, e um plugin não verificado ainda traz riscos de travamento e de segurança."
         }
         JaJp => {
-            "VST3 のスキャンとオフライン書き出しは隔離サブプロセスで動きます。クラッシュやタイムアウトで終わるのはそのサブプロセスだけで、書き出しは明確に失敗し、プロセス内へは戻りません。リアルタイム側で専用サブプロセスを使うのは VST3 エフェクトだけで（クラッシュやタイムアウトはそのトラックをバイパスして通知）、VST3 楽器と CLAP エフェクトはプロセス内で実行され、CLAP のスキャンもプロセス内でモジュールを読み込みます。サードパーティ製ネイティブプラグインの読み込みは、現在のユーザー権限で任意のネイティブコードを実行することと同等であり、未検証のプラグインには依然としてクラッシュとセキュリティのリスクがあります。"
+            "VST3 のスキャンとオフライン書き出しは隔離サブプロセスで動きます。クラッシュやタイムアウトで終わるのはそのサブプロセスだけで、書き出しは明確に失敗し、プロセス内へは戻りません。リアルタイム側で専用サブプロセスを使うのは VST3 エフェクトだけで（クラッシュやタイムアウトはそのトラックをバイパスして通知）、VST3 楽器と CLAP エフェクトはプロセス内で実行され、CLAP のスキャンもプロセス内でモジュールを読み込みます。パネルの読み込み検証自体もアプリのプロセス内でモジュールを読み込み（VST3 は読み込み前にプローブ実行ファイルの存在を確認するだけで、CLAP の読み込みはパス門を通りこの確認をしません）、Windows ビルドにはリアルタイム隔離サブプロセスがないため、リアルタイム VST3 エフェクトの読み込みは明確に失敗し、プロセス内へは戻りません。サードパーティ製ネイティブプラグインの読み込みは、現在のユーザー権限で任意のネイティブコードを実行することと同等であり、未検証のプラグインには依然としてクラッシュとセキュリティのリスクがあります。"
         }
         KoKr => {
-            "VST3의 스캔과 오프라인 렌더는 격리된 서브프로세스에서 돌아갑니다. 크래시나 시간 초과는 그 서브프로세스만 종료하고, 렌더는 분명하게 실패하며 프로세스 안으로 되돌아가지 않습니다. 실시간 쪽에서 전용 서브프로세스를 쓰는 것은 VST3 이펙트뿐이며(크래시나 시간 초과는 그 트랙을 바이패스하고 알림), VST3 악기와 CLAP 이펙트는 프로세스 안에서 실행되고 CLAP 스캔도 프로세스 안에서 모듈을 읽어 들입니다. 타사 네이티브 플러그인을 로드하는 것은 현재 사용자 권한으로 임의의 네이티브 코드를 실행하는 것과 같으며, 검증되지 않은 플러그인은 여전히 충돌과 보안 위험을 안고 있습니다."
+            "VST3의 스캔과 오프라인 렌더는 격리된 서브프로세스에서 돌아갑니다. 크래시나 시간 초과는 그 서브프로세스만 종료하고, 렌더는 분명하게 실패하며 프로세스 안으로 되돌아가지 않습니다. 실시간 쪽에서 전용 서브프로세스를 쓰는 것은 VST3 이펙트뿐이며(크래시나 시간 초과는 그 트랙을 바이패스하고 알림), VST3 악기와 CLAP 이펙트는 프로세스 안에서 실행되고 CLAP 스캔도 프로세스 안에서 모듈을 읽어 들입니다. 패널의 로드 검증 자체도 앱 프로세스 안에서 모듈을 읽어 들이며(VST3는 로드 전에 프로브 실행 파일 존재만 미리 확인하고, CLAP 로드는 경로 게이트를 거쳐 이 확인을 하지 않습니다), Windows 빌드에는 실시간 격리 서브프로세스가 없어 실시간 VST3 이펙트 로드는 프로세스 안으로 되돌아가지 않고 분명하게 실패합니다. 타사 네이티브 플러그인을 로드하는 것은 현재 사용자 권한으로 임의의 네이티브 코드를 실행하는 것과 같으며, 검증되지 않은 플러그인은 여전히 충돌과 보안 위험을 안고 있습니다."
         }
         RuRu => {
-            "Сканирование и офлайн-рендер VST3 идут в изолированном подпроцессе: сбой или таймаут завершает только этот подпроцесс, рендер громко падает и никогда не возвращается в основной процесс. В реальном времени отдельный подпроцесс есть только у эффектов VST3 (сбой или таймаут обходит эту дорожку с уведомлением); инструменты VST3 и эффекты CLAP исполняются в основном процессе, и сканирование CLAP тоже загружает модуль в основном процессе. Загрузка стороннего нативного плагина равносильна выполнению произвольного нативного кода с правами текущего пользователя, и непроверенный плагин по-прежнему несёт риск сбоя и угрозу безопасности."
+            "Сканирование и офлайн-рендер VST3 идут в изолированном подпроцессе: сбой или таймаут завершает только этот подпроцесс, рендер громко падает и никогда не возвращается в основной процесс. В реальном времени отдельный подпроцесс есть только у эффектов VST3 (сбой или таймаут обходит эту дорожку с уведомлением); инструменты VST3 и эффекты CLAP исполняются в основном процессе, и сканирование CLAP тоже загружает модуль в основном процессе; сама проверочная загрузка панели тоже грузит модуль в процессе приложения (для VST3 заранее проверяется лишь наличие бинарника-зонда, а загрузка CLAP идёт через путевой шлюз без этой проверки), и в сборках для Windows нет подпроцесса изоляции реального времени, поэтому загрузка живого эффекта VST3 громко падает, а не откатывается в основной процесс. Загрузка стороннего нативного плагина равносильна выполнению произвольного нативного кода с правами текущего пользователя, и непроверенный плагин по-прежнему несёт риск сбоя и угрозу безопасности."
         }
         DeDe => {
-            "Scannen und Offline-Rendern von VST3 laufen in einem isolierten Unterprozess: Ein Absturz oder Timeout beendet nur diesen Unterprozess, das Rendern schlägt deutlich fehl und fällt nie in den Hauptprozess zurück. Live bekommen nur VST3-Effekte einen eigenen Unterprozess (Absturz oder Timeout umgeht diese Spur mit Hinweis); VST3-Instrumente und CLAP-Effekte laufen im Hauptprozess, und auch das CLAP-Scannen lädt das Modul im Hauptprozess. Das Laden eines nativen Drittanbieter-Plug-ins ist gleichbedeutend mit dem Ausführen beliebigen nativen Codes mit Ihren Benutzerrechten; ein ungeprüftes Plug-in birgt weiterhin Absturz- und Sicherheitsrisiken."
+            "Scannen und Offline-Rendern von VST3 laufen in einem isolierten Unterprozess: Ein Absturz oder Timeout beendet nur diesen Unterprozess, das Rendern schlägt deutlich fehl und fällt nie in den Hauptprozess zurück. Live bekommen nur VST3-Effekte einen eigenen Unterprozess (Absturz oder Timeout umgeht diese Spur mit Hinweis); VST3-Instrumente und CLAP-Effekte laufen im Hauptprozess, und auch das CLAP-Scannen lädt das Modul im Hauptprozess; die Ladeverifikation des Panels lädt das Modul ebenfalls im Prozess der Anwendung (bei VST3 wird vorher nur geprüft, ob die Probe-Binärdatei vorhanden ist; ein CLAP-Laden geht durch das Pfad-Gate ohne diese Vorprüfung), und Windows-Builds haben keinen Echtzeit-Isolationsunterprozess, sodass das Laden eines Live-VST3-Effekts deutlich fehlschlägt statt in den Hauptprozess zurückzufallen. Das Laden eines nativen Drittanbieter-Plug-ins ist gleichbedeutend mit dem Ausführen beliebigen nativen Codes mit Ihren Benutzerrechten; ein ungeprüftes Plug-in birgt weiterhin Absturz- und Sicherheitsrisiken."
         }
     }
 }
@@ -360,6 +360,55 @@ impl ScanReport {
     }
 }
 
+/// 0 个候选时的**响亮提示**（T-FIX-2019264 / 裁决 4779 F2）：面板扫描只读平台
+/// 标准根与「额外扫描目录」，既不读 `YEBAN_VST3_PATHS`，也不接受 MCP 的 `paths`
+/// 实参（`yeban_scan_plugins` 按 `vst3GuiOnly` 硬禁用），所以指引必须落在
+/// 「额外扫描目录」上；整串按 `lang` 本地化，不再硬拼中文。
+#[must_use]
+pub fn zero_result_hint_in(scope: &ScanScope, lang: Language) -> Option<String> {
+    if scope.candidates != 0 {
+        return None;
+    }
+    let roots = if scope.roots.is_empty() {
+        crate::i18n::tr_in(lang, "（调用方未给出扫描根）")
+    } else {
+        scope
+            .roots
+            .iter()
+            .map(|root| root.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut hint = crate::i18n::trf_in(
+        lang,
+        "VST3 扫描 0 个候选：扫描根 {} 个，存在 {} 个，实际遍历 {} 个目录，解析出 {} 个候选。扫描范围: {}。已递归标准根下的厂商子目录（不进入 .vst3 包内部）；若插件不在上述目录，请在「插件与 ARA」面板的「额外扫描目录」里填上其所在目录后重新扫描（扫描只读标准根与「额外扫描目录」）。",
+        &[
+            scope.roots.len().to_string(),
+            scope.existing_roots.len().to_string(),
+            scope.visited_dirs.to_string(),
+            scope.candidates.to_string(),
+            roots,
+        ],
+    );
+    if scope.unresolved_bundles != 0 {
+        hint.push(' ');
+        hint.push_str(&crate::i18n::trf_in(
+            lang,
+            "另有 {} 个 .vst3 包无当前平台/架构库。",
+            &[scope.unresolved_bundles.to_string()],
+        ));
+    }
+    if scope.depth_limited {
+        hint.push(' ');
+        hint.push_str(&crate::i18n::trf_in(
+            lang,
+            "递归已到深度上限 {}，更深目录未扫描。",
+            &[scope.depth_limit.to_string()],
+        ));
+    }
+    Some(hint)
+}
+
 /// T-FIX-2004126：把失败行稳定置顶，保证损坏插件的失败行在扫描结束后第一屏可见。
 pub fn prioritize_failed_rows(rows: &mut [PluginRow]) {
     rows.sort_by_key(|row| row.usable || row.skipped || row.disabled);
@@ -530,19 +579,21 @@ pub fn failure_ledger_path() -> PathBuf {
 /// 扫描本机插件；`extra_paths` 是 GUI 的“额外目录”文本，多个用 `;` 分隔。
 #[must_use]
 pub fn scan(extra_paths: &str) -> ScanReport {
-    let mut paths = Host::default_search_paths();
-    paths.extend(Host::default_clap_search_paths());
     let mut extra_roots: Vec<PathBuf> = Vec::new();
     for piece in extra_paths.split(';') {
         let trimmed = piece.trim();
         if !trimmed.is_empty() {
-            let root = PathBuf::from(trimmed);
-            extra_roots.push(root.clone());
-            paths.push(root);
+            extra_roots.push(PathBuf::from(trimmed));
         }
     }
+    // VST3 与 CLAP 各扫各的根（裁决4786）：额外目录两边都算，
+    // 但 CLAP 默认根不再喂 VST3 扫描器、VST3 默认根不再喂 CLAP 扫描器。
+    let mut vst3_paths = Host::default_search_paths();
+    vst3_paths.extend(extra_roots.iter().cloned());
+    let mut clap_paths = Host::default_clap_search_paths();
+    clap_paths.extend(extra_roots.iter().cloned());
     let blacklist = settings::plugin_status();
-    let report = scan_paths_with_blacklist(&paths, &blacklist);
+    let report = scan_paths_with_blacklist(&vst3_paths, &clap_paths, &blacklist);
     let missing_roots: Vec<PathBuf> = extra_roots
         .into_iter()
         .filter(|root| !root.is_dir())
@@ -576,14 +627,18 @@ fn any_class_disabled_on_path(blacklist: &[PluginStatusEntry], path: &str) -> bo
 }
 
 /// 扫描给定路径并应用插件禁用表（T-FIX-2002209）。
-fn scan_paths_with_blacklist(paths: &[PathBuf], blacklist: &[PluginStatusEntry]) -> ScanReport {
+fn scan_paths_with_blacklist(
+    vst3_paths: &[PathBuf],
+    clap_paths: &[PathBuf],
+    blacklist: &[PluginStatusEntry],
+) -> ScanReport {
     let skip_paths: Vec<String> = blacklist
         .iter()
         .filter(|entry| entry.disabled && entry.class_id.is_empty())
         .map(|entry| entry.path.clone())
         .collect();
-    let (mut descriptors, scope) = Host::scan_with_scope_skipping(paths, &skip_paths);
-    descriptors.extend(Host::scan_clap_skipping(paths, &skip_paths));
+    let (mut descriptors, scope) = Host::scan_with_scope_skipping(vst3_paths, &skip_paths);
+    descriptors.extend(Host::scan_clap_skipping(clap_paths, &skip_paths));
     let mut rows = Vec::new();
     for descriptor in descriptors {
         if descriptor.classes.is_empty() {

@@ -1101,21 +1101,19 @@ fn run_gui(
             true,
             Some(&undo_port),
         );
+        // T-FIX-2019100：三平台统一 —— Slint 拖入的 .yeban 走与 macOS 原生拖放相同的打开入口。
+        host::install_drop_open_runtime(Rc::clone(&open_runtime));
         #[cfg(target_os = "macos")]
         {
             use std::cell::RefCell;
             thread_local! {
-                static DROP_RT: RefCell<Option<Rc<dyn host::OpenProjectRuntime>>> = const { RefCell::new(None) };
                 static DROP_PORT: RefCell<Option<Rc<yeban_app::undo::UndoPort>>> = const { RefCell::new(None) };
             }
-            DROP_RT.with(|cell| *cell.borrow_mut() = Some(Rc::clone(&open_runtime)));
             DROP_PORT.with(|cell| *cell.borrow_mut() = Some(Rc::clone(&undo_port)));
             let weak = slint::ComponentHandle::as_weak(&ui);
             let scheduled = slint::invoke_from_event_loop(move || {
                 let Some(ui) = weak.upgrade() else { return };
-                let rt = DROP_RT.with(|cell| cell.borrow().clone());
                 let port = DROP_PORT.with(|cell| cell.borrow().clone());
-                let Some(rt) = rt else { return };
                 let Some(port) = port else { return };
                 let weak = slint::ComponentHandle::as_weak(&ui);
                 let accept: yeban_app::macos_drop::DropHandler = Rc::new(move |paths| {
@@ -1170,24 +1168,8 @@ fn run_gui(
                         // `host::import_audio_path`，MIDI 走既有的空态拖入 MIDI 路径。
                         match yeban_app::drop_route::drop_route(path) {
                             yeban_app::drop_route::DropRoute::Project => {
-                                match rt.open_runtime(&ui, path) {
-                                    Ok(()) => host::report_notice(
-                                        &ui,
-                                        &format!("已打开拖入的工程 · {}", path.display()),
-                                        false,
-                                    ),
-                                    Err(error) => {
-                                        host::report_notice(
-                                            &ui,
-                                            &format!(
-                                                "打开拖入的工程失败：{error} · {}",
-                                                path.display()
-                                            ),
-                                            true,
-                                        );
-                                        accepted = false;
-                                    }
-                                }
+                                // 与 Slint 落点同一入口：回执、九语提示只在 host 定义一次。
+                                accepted &= host::open_dropped_project(&ui, path);
                             }
                             yeban_app::drop_route::DropRoute::Audio => {
                                 host::import_audio_path(&ui, Rc::clone(&port), path);

@@ -1,4 +1,5 @@
 % Guide de l'utilisateur Yeban — Chapitre 9 : Raccourcis et référence des commandes (français)
+% T-FIX-2018803 : entrées du tableau des commandes traduites depuis la source zh/en ; non relues par un locuteur natif.
 % T-DOC-001, livraison chapitre par chapitre, rédigé avant la tâche CH09.
 % Sources : cli.rs SHORTCUTS (le seul tableau faisant autorité), help.rs référence in-app,
 % docs/manual/README.md règle d'écriture (pas de second tableau de touches recopié à la main).
@@ -33,7 +34,7 @@ choses : expliquer la notation canonique des touches, et choisir les opérations
 
 Le tableau conserve la notation canonique multiplateforme \texttt{Cmd/Ctrl+} : sur macOS, elle s'affiche comme
 \texttt{Cmd+}, ailleurs comme \texttt{Ctrl+}. Ainsi, le \texttt{Ctrl+S} que vous voyez sous Windows et le
-\texttt{Cmd+S} sur macOS sont une seule et même liaison canonique. Si une touche porte un jour la marque
+\texttt{Cmd+S} sur macOS sont une seule et même liaison canonique. Sous Windows, \texttt{Win+X} emprunte la même branche que \texttt{Ctrl+X} ci-dessus : \texttt{Modifiers::command()} de \texttt{input.rs} vaut \texttt{ctrl || meta}, et sous Windows meta est la touche Win ; chaque ligne \texttt{Cmd/Ctrl+X} se déclenche donc aussi avec \texttt{Win+X} (sauf combinaisons réservées par le système). Si une touche porte un jour la marque
 « (non implémenté) », cela signifie qu'elle est liée et résolue en une action, mais que l'hôte n'a pas encore
 d'implémentation correspondante et rejette la pression — ce n'est pas la touche qui est défectueuse. Cette version
 ne comporte plus d'entrée non implémentée ; le tableau ne contient actuellement aucune ligne portant cette marque.
@@ -51,7 +52,7 @@ Les raccourcis ci-dessous proviennent du tableau des stratégies SHORTCUTS et de
   \item[Cmd/Ctrl+Shift+N] Nouvelle piste de synthétiseur MIDI.
   \item[Cmd/Ctrl+O] Ouvrir le projet.
   \item[Cmd/Ctrl+S] Enregistrer le projet ; Cmd/Ctrl+Shift+S enregistrer sous.
-  \item[Cmd/Ctrl+Z] Annuler ; Cmd/Ctrl+Shift+Z rétablir ; Cmd+Y et Ctrl+Y refont aussi sur toutes les plateformes, macOS compris.
+  \item[Cmd/Ctrl+Z] Annuler ; Cmd/Ctrl+Shift+Z et Cmd/Ctrl+Y rétablir.
 
   \item[Tab] Basculer de vue (focus sur le canevas seulement) ; F5 vue Session, F6 vue Arrangement. La conséquence de ce modèle de navigation, dite explicitement : les contrôles de la fenêtre principale ne se parcourent pas un à un avec Tab --- lorsque le canevas a le focus, Tab bascule de vue et Shift+Tab ouvre le rack de périphériques (la même action que F9, pas un parcours inverse du focus) ; ce n'est que pendant la saisie de texte hors composition IME que Tab et Shift+Tab déplacent le focus entre les champs (voir « L'exception IME » ci-dessous ; pour le parcours Tab dans les dialogues, voir « Parcours du focus dans les dialogues »). Les utilisateurs au clavier commandent l'interface par les raccourcis de ce chapitre et les actions d'accessibilité du lecteur d'écran, pas par un ordre Tab.
   \item[Cmd/Ctrl+K] Ouvrir la palette de commandes.
@@ -72,7 +73,6 @@ Les raccourcis ci-dessous proviennent du tableau des stratégies SHORTCUTS et de
   \item[Cmd/Ctrl+C / V / X] Copier / coller / couper des notes, des clips ou de l'automation. Le presse-papiers compte trois emplacements uniques mutuellement exclusifs, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP} : en copier un vide les deux autres ; le titre Coller du menu Édition est réécrit selon le contenu en Coller les notes / Coller l'automatisation / Coller les clips, et il est désactivé quand les trois sont vides. Les règles de copier/coller des voies d'automatisation sont au chapitre~\ref{ch:automation-modulation}.
   \item[Cmd/Ctrl+A] Tout sélectionner : les notes dans la portée du piano roll courant.
   \item[Cmd/Ctrl+Alt+D] Faire défiler le décompte sur 0/1/2 mesures.
-  \item[Cmd/Ctrl+M] Rendre muet le clip sélectionné.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Zoom\index{zoom de la timeline} avant / arrière sur la ligne de temps (horizontalement).
   \item[Cmd/Ctrl+↑/↓] Zoom arrière / avant sur les pistes (verticalement).
 
@@ -100,8 +100,6 @@ Le mode de suivi n'a pas de raccourci : le Catch classique est par défaut, et l
   \item[P / F7] Piano roll (P est un interrupteur : si la console affiche le piano roll, P la replie, sinon P ouvre la console sur l'onglet piano roll ; F7 ouvre la console et bascule sur le piano roll) ; X / F8 console de mixage (X est un interrupteur : si la console affiche le mixage, X la replie, sinon X ouvre la console sur l'onglet mixage ; F8 ouvre la console et bascule sur l'onglet mixage) ; D / F9 rack d’appareils (les deux ouvrent la console et basculent sur le rack) ; F3 ouvre la console sur l'onglet pile de périphériques.
   \item[Alt+S / Shift+Tab] Alt+S : pile de périphériques (même action que F3) ; Shift+Tab : rack de périphériques (même action que F9) ; Shift+Tab ne parcourt pas le focus en sens inverse.
 
-  \item[P / F7] Éditeur de la console inférieure (interrupteur) (P est un interrupteur : si la console affiche l'onglet piano roll, P la replie, sinon P ouvre la console sur l'onglet piano roll, onglet d'arrivée par défaut de cet éditeur ; F7 ouvre la console et bascule sur le piano roll) ; X / F8 console de mixage (X est un interrupteur : si la console affiche le mixage, X la replie, sinon X ouvre la console sur l'onglet mixage ; F8 ouvre la console et bascule sur l'onglet mixage) ; D / F9 rack d’appareils (les deux ouvrent la console et basculent sur le rack) ; F3 ouvre la console sur l'onglet pile de périphériques.
-
   \item[X] Interrupteur de la console de mixage (replie la console quand elle affiche le mixage, sinon l'ouvre sur l'onglet mixage).
   \item[D] Ouvre la console sur l'onglet du rack d’appareils.
   \item[F4] Afficher / masquer la salle de contrôle à droite (Control Room) et le sonomètre (touche directe de la couche interface, pas une entrée du tableau des stratégies).
@@ -111,16 +109,10 @@ Le mode de suivi n'a pas de raccourci : le Catch classique est par défaut, et l
 
   \item[Cmd/Ctrl+F] Focaliser le champ de recherche de l'inspecteur de gauche.
   \item[Cmd/Ctrl+Shift+A] Afficher les voies d'automatisation.
-  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (tout / instruments / effets / échantillons).
   \item[P / E] Éditeur de la console inférieure (interrupteur) (P et E ont la même action).
 
   \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (tout / instruments / effets / échantillons). (les quatre onglets, les deux critères de recherche et les états vides sont dans la sous-section du navigateur unifié du chapitre 1)
 
-  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (chips de catégorie : Tout/Sons/Effets/Échantillons).
-  \item[P / E] Éditeur de la console inférieure (interrupteur) (P et E ont la même action).
-
-  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (chips de catégorie : Tout/Sons/Effets/Échantillons). (catégories et états vides sont dans la sous-section du navigateur unifié du chapitre 1)
-  \item[P / E] Basculer la vue de l'éditeur (P et E ont la même action).
 \end{description}
 
 Le champ de recherche de la colonne de gauche ne fait que filtrer l'affichage, sans écrire dans le projet : la chaîne recherchée, la catégorie et la sélection ne sont que de l'état de vue ; elles n'entrent ni dans une Op, ni dans le fichier \texttt{.yeban}, ni dans la pile d'annulation.
@@ -133,9 +125,9 @@ Les catégories du navigateur unifié ne sont en fait que quatre chips : Tout, S
   \item[R] Enregistrement en marche / arrêt.
 Le timecode s'affiche au format mesure.temps.tick (par ex. 003.02.001) et se clique pour saisir une position (voir ci-dessous) ; pendant le compte à rebours d'enregistrement, il affiche « Préparation » (prêt) ; les secondes restantes, avec une décimale (par ex. 2.0), s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; la synchronisation externe de timecode (MTC/SMPTE) n'est pas prise en charge ; Ableton Link n'est pas pris en charge ; MIDI Clock prend en charge la sortie en mode hôte, et en mode esclave Yeban ne met à jour que le BPM affiché dans l'interface, sans modifier le tempo du projet (conditions et limites : voir « Sortie MIDI matérielle et hôte d'horloge » au chapitre 5). Le MIDI Clock entrant détecte seulement les BPM et met à jour l'affichage des BPM ; Start/Stop ne pilotent pas le transport et ne verrouillent pas la phase.
 
-Cliquez sur le timecode pour saisir une position : numéro de mesure, mesure:temps, mesure:temps:tick et h:m:s ; h:m:s convertit à taux constant depuis le BPM actuel, et un troisième segment de 60 ou plus est réinterprété en mesure:temps:tick. Ni option de cadence d'images, ni drop-frame, ni décalage de timecode de début, ni piste vidéo ; l'import MIDI à division SMPTE est rejeté et les décalages FF 54 sont seulement comptés comme abandonnés. Pendant la saisie, Échap annule le brouillon et revient à l'affichage de référence sans déplacer le transport ; une saisie invalide ne déplace pas non plus le transport et affiche l'avis « 时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）» ; un numéro de mesure seul est aussi une syntaxe valide, même si l'avis ne le mentionne pas.
+Cliquez sur le timecode pour saisir une position : numéro de mesure, mesure:temps, mesure:temps:tick et h:m:s ; h:m:s convertit à taux constant depuis le BPM actuel, et un troisième segment de 60 ou plus est réinterprété en mesure:temps:tick. Ni option de cadence d'images, ni drop-frame, ni décalage de timecode de début, ni piste vidéo ; l'import MIDI à division SMPTE est rejeté et les décalages FF 54 sont seulement comptés comme abandonnés. Pendant la saisie, Échap annule le brouillon et revient à l'affichage de référence sans déplacer le transport ; une saisie invalide ne déplace pas non plus le transport et affiche l'avis « Timecode invalide : utilisez Mesure:Temps ou H:Min:Sec (ou 001.01.000)» ; un numéro de mesure seul est aussi une syntaxe valide, même si l'avis ne le mentionne pas.
 
-Le timecode est au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « 预备 » (prêt) ; les secondes restantes, avec une décimale (par ex. 2.0), s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link). Le MIDI Clock entrant détecte seulement les BPM et met à jour l'affichage des BPM ; Start/Stop ne pilotent pas le transport et ne verrouillent pas la phase.
+Le timecode est au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « Préparation » (prêt) ; les secondes restantes, avec une décimale (par ex. 2.0), s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link). Le MIDI Clock entrant détecte seulement les BPM et met à jour l'affichage des BPM ; Start/Stop ne pilotent pas le transport et ne verrouillent pas la phase.
 
 Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « Préparation » (prêt) ; les secondes restantes, avec une décimale (par ex. 2.0), s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link). Le MIDI Clock entrant détecte seulement les BPM et met à jour l'affichage des BPM ; Start/Stop ne pilotent pas le transport et ne verrouillent pas la phase.
 
@@ -203,7 +195,7 @@ Touche & Action \\
 \texttt{Alt+1} & Basculer vers la vue Session \\
 \texttt{Alt+2} & Basculer vers la vue Arrangement \\
 \texttt{Cmd/Ctrl+Alt+D} & Faire défiler le compte à rebours par paliers 0/1/2 mesures \\
-\texttt{Cmd/Ctrl+D} & Dupliquer notes/clip (le clip atterrit à la fin de l'original) \\
+\texttt{Cmd/Ctrl+D} & Dupliquer notes/clip (les copies de notes avancent d'un pas de grille ; la copie du clip atterrit à la fin de l'original) \\
 \texttt{Cmd/Ctrl+M} & Couper le son du clip sélectionné \\
 \texttt{M} & Muet de la piste sélectionnée \\
 \texttt{S} & Solo de la piste sélectionnée \\
@@ -213,10 +205,19 @@ Touche & Action \\
 
 \subsection{Les 47 commandes de la palette de commandes}
 
-La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 47 commandes fixes intégrées (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4 ; codées en dur dans \texttt{modals.slint}) ; le tableau en énumère 12 (commandes de nouvel élément, de changement d'espace de travail, d'onglets et d'interrupteurs) avec l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas), et les 35 restantes sont des commandes courantes de fichier, d'édition, de transport, de piste, d'affichage et d'aide, recherchables par nom dans la palette.
+La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 47 commandes fixes intégrées (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4 ; codées en dur dans \texttt{modals.slint}) ; le tableau ci-dessous énumère les 47 avec l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas). L'ensemble est fixe : on ne peut ni ajouter ni retirer de commande.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
 \caption{12 des 47 commandes de la palette (nouveau/espace de travail/onglets/interrupteurs)}\label{tab:ch09-palette}\\
+
+La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 47 commandes intégrées ; le tableau énumère l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas).
+
+Limites : le texte d'aide en haut de la palette n'est qu'un texte statique --- il n'y a ni champ de saisie, ni filtrage par recherche, ni navigation au clavier ; les commandes ne s'exécutent qu'en cliquant une ligne à la souris (Échap ferme). Outre Cmd/Ctrl+K, la couche de débordement de la barre de transport comporte aussi une entrée ``Palette de commandes`` (\texttt{transport-overflow-command-palette-row}) ouvrant la même palette. Le badge de catégorie à droite de chaque ligne (File/View/Edit/Transport/Track/Layout/Help) reste en anglais et n'est pas localisé avec la langue de l'interface.
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{Les 47 commandes de la palette de commandes}\label{tab:ch09-palette}\\
+
+\caption{Les 47 commandes de la palette}\label{tab:ch09-palette}\\
 \toprule
 Id de commande & Nom & Catégorie & Raccourci \\
 \midrule
@@ -226,7 +227,7 @@ Id de commande & Nom & Catégorie & Raccourci \\
 \midrule
 \endhead
 \texttt{file-new} & Nouveau projet vide & File & Cmd/Ctrl+N \\
-\texttt{track-add-midi} & Nouvelle piste MIDI & Track & Cmd/Ctrl+Shift+N \\
+\texttt{track-add-midi} & Nouvelle piste de synthétiseur MIDI (titre dans la palette : « Nouvelle piste MIDI ») & Track & Cmd/Ctrl+Shift+N \\
 \texttt{persona-default} & Basculer vers : espace panoramique Yeban (Production par défaut) & Layout & --- \\
 \texttt{persona-ableton} & Basculer vers : espace de performance live (matrice de clips Performance) & Layout & --- \\
 \texttt{persona-logic} & Basculer vers : espace d'arrangement linéaire (timeline Arrange) & Layout & --- \\
@@ -234,21 +235,130 @@ Id de commande & Nom & Catégorie & Raccourci \\
 \texttt{toggle-hotspots} & Afficher / masquer le flux d'innovation et l'architecture (Insights) & Help & H \\
 \texttt{toggle-tooltips} & Afficher / masquer les infobulles flottantes & View & T \\
 \texttt{tab-stacked} & Barre inférieure : appareils empilés (Stacked) & View & F3 \\
-\texttt{tab-devices} & Barre inférieure : rack d'appareils (Devices) & View & Shift+Tab \\
+\texttt{tab-devices} & Barre inférieure : Rack d'appareils (Devices) & View & Shift+Tab \\
 \texttt{tab-mixer} & Barre inférieure : console de mixage (Mixer) & View & X \\
 \texttt{tab-pianoroll} & Barre inférieure : piano roll (Piano Roll) & View & P \\
+
+\texttt{track-add-midi} & Nouvelle piste MIDI & Track & Cmd/Ctrl+Shift+N \\
+\texttt{persona-default} & Basculer vers : espace de travail panoramique Yeban (Production par défaut) & Layout & --- \\
+\texttt{persona-ableton} & Basculer vers : espace de travail Live (matrice de clips Performance) & Layout & --- \\
+\texttt{persona-logic} & Basculer vers : espace de travail d'arrangement linéaire (Arrange) & Layout & --- \\
+\texttt{persona-cubase} & Basculer vers : espace de travail de console de mixage (écoute de mastering, Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Activer / désactiver le workflow d'innovation et l'aperçu de l'architecture (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Basculer les info-bulles (Toggle Hover Tooltips) & View & T \\
+\texttt{tab-stacked} & Basculer la barre inférieure : pile d'appareils (Stacked) & View & F3 \\
+\texttt{tab-devices} & Basculer la barre inférieure : rack d'appareils (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Basculer la barre inférieure : console de mixage (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Basculer la barre inférieure : Piano Roll & View & P \\
+\texttt{file-open} & Ouvrir / Restaurer un projet... & File & Cmd/Ctrl+O \\
+\texttt{file-save} & Enregistrer le projet (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
+\texttt{file-save-as} & Enregistrer sous (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
+\texttt{file-new-from-template} & Nouveau à partir d'un modèle... & File & --- \\
+\texttt{open-export-wav} & Exporter l'audio (WAV)... & File & --- \\
+\texttt{export-stems} & Exporter les stems... & File & --- \\
+\texttt{export-midi} & Exporter un fichier MIDI... & File & --- \\
+\texttt{import-audio} & Importer un fichier audio... & File & --- \\
+\texttt{import-midi} & Importer un fichier MIDI... & File & --- \\
+\texttt{edit-copy} & Copier le clip (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
+\texttt{edit-cut} & Couper le clip (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
+\texttt{edit-paste} & Coller le clip (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
+\texttt{undo-step} & Annuler (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
+\texttt{redo-step} & Rétablir (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
+\texttt{open-quantize} & Quantifier les notes (Quantize)... & Edit & --- \\
+\texttt{open-humanize} & Humaniser les notes... & Edit & --- \\
+\texttt{transport-play} & Lecture / Pause (Space) & Transport & Space \\
+\texttt{transport-stop} & Arrêter & Transport & --- \\
+\texttt{transport-loop} & Boucle (C) & Transport & C \\
+\texttt{transport-metronome} & Activer/désactiver le métronome (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
+\texttt{transport-rewind} & Retour à 001.01.000 (Entrée) & Transport & Enter \\
+\texttt{transport-count-in} & Basculer le décompte (Cmd/Ctrl+Alt+D) & Transport & Cmd/Ctrl+Alt+D \\
+\texttt{toggle-scroll-in-play} & Basculer le mode de suivi (Scroll in Play / Catch classique) & Transport & --- \\
+\texttt{track-add-audio} & + Nouvelle piste audio & Track & --- \\
+\texttt{track-add-aux} & + Nouvelle piste de bus auxiliaire & Track & --- \\
+\texttt{track-delete} & Supprimer la piste sélectionnée & Track & --- \\
+\texttt{toggle-inspector} & Afficher / masquer l'inspecteur de piste (I) & View & I \\
+\texttt{toggle-browser} & Ouvrir le navigateur · Sons/Échantillons/Effets (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-automation} & Afficher / masquer les pistes d'automation (Cmd/Ctrl+Shift+A) & View & Cmd/Ctrl+Shift+A \\
+\texttt{toggle-clip-matrix} & Afficher / masquer la matrice de lancement de clips & View & --- \\
+\texttt{toggle-control-room} & Afficher / masquer la régie d'écoute (Control Room) & View & --- \\
+\texttt{zoom-to-fit} & Vue d'ensemble Fit Arrangement (Shift+Z) & View & Shift+Z \\
+\texttt{help-manual} & Manuel d'utilisation & Help & --- \\
+\texttt{help-shortcuts} & Raccourcis clavier & Help & --- \\
+\texttt{open-sound-library} & Gestionnaire de la bibliothèque de sons... & Help & --- \\
 \bottomrule
 \end{longtable}
 
 \texttt{transport-jump-to-loop-start} (aller au début de la boucle) est un élément du menu transport et ne fait pas partie des 47 commandes de la palette ; sans raccourci par défaut, il s'appelle depuis le menu. Répartition avec le menu Édition : la palette contient 7 commandes de la catégorie Edit (copier, couper, coller, annuler, rétablir, quantifier, humaniser), et ces 7 figurent aussi dans le menu Édition ; l'intersection des deux ensembles est donc ces 7 commandes, et non l'ensemble vide. Le menu Édition contient en outre 7 éléments absents de la palette (arbre d'annulation, fusion de clips, magnétisme du rouleau, génération de batterie, motif pas à pas de batterie, correction de hauteur et tiroir de propositions d'arrangement par IA).
 
+\texttt{persona-default} & Basculer vers : espace de travail panoramique Yeban (Production par défaut) & Layout & --- \\
+\texttt{persona-ableton} & Basculer vers : espace de travail Live (matrice de clips Performance) & Layout & --- \\
+\texttt{persona-logic} & Basculer vers : espace de travail d'arrangement linéaire (Arrange) & Layout & --- \\
+\texttt{persona-cubase} & Basculer vers : espace de travail de console de mixage (écoute de mastering, Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Activer / désactiver le workflow d'innovation et l'aperçu de l'architecture (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Basculer les info-bulles (Toggle Hover Tooltips) & View & T \\
+\texttt{tab-stacked} & Basculer la barre inférieure : pile d'appareils (Stacked) & View & F3 \\
+\texttt{tab-devices} & Basculer la barre inférieure : rack d'appareils (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Basculer la barre inférieure : console de mixage (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Basculer la barre inférieure : Piano Roll & View & P \\
+\texttt{file-open} & Ouvrir / Restaurer un projet… & File & Cmd/Ctrl+O \\
+\texttt{file-save} & Enregistrer le projet (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
+\texttt{file-save-as} & Enregistrer sous (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
+\texttt{file-new-from-template} & Nouveau à partir d'un modèle... & File & --- \\
+\texttt{open-export-wav} & Exporter l'audio (WAV)… & File & --- \\
+\texttt{export-stems} & Exporter les stems… & File & --- \\
+\texttt{export-midi} & Exporter un fichier MIDI… & File & --- \\
+\texttt{import-audio} & Importer un fichier audio… & File & --- \\
+\texttt{import-midi} & Importer un fichier MIDI… & File & --- \\
+\texttt{edit-copy} & Copier le clip (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
+\texttt{edit-cut} & Couper le clip (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
+\texttt{edit-paste} & Coller le clip (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
+\texttt{undo-step} & Annuler (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
+\texttt{redo-step} & Rétablir (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
+\texttt{open-quantize} & Quantifier les notes (Quantize)… & Edit & --- \\
+\texttt{open-humanize} & Humaniser les notes… & Edit & --- \\
+\texttt{transport-play} & Lecture / Pause (Space) & Transport & Space \\
+\texttt{transport-stop} & Arrêter & Transport & --- \\
+\texttt{transport-loop} & Boucle (C) & Transport & C \\
+\texttt{transport-metronome} & Activer/désactiver le métronome (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
+\texttt{transport-rewind} & Retour à 001.01.000 (Entrée) & Transport & Enter \\
+\texttt{transport-count-in} & Basculer le décompte (Cmd/Ctrl+Alt+D) & Transport & Cmd/Ctrl+Alt+D \\
+\texttt{toggle-scroll-in-play} & Basculer le mode de suivi (Scroll in Play / Catch classique) & Transport & --- \\
+\texttt{track-add-audio} & + Nouvelle piste audio & Track & --- \\
+\texttt{track-add-aux} & + Nouvelle piste de bus auxiliaire & Track & --- \\
+\texttt{track-delete} & Supprimer la piste sélectionnée & Track & --- \\
+\texttt{toggle-inspector} & Afficher / masquer l'inspecteur de piste (I) & View & I \\
+\texttt{toggle-browser} & Ouvrir le navigateur · Sons/Échantillons/Effets (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-automation} & Afficher / masquer les pistes d'automation (Cmd+Shift+A) & View & Cmd/Ctrl+Shift+A \\
+\texttt{toggle-clip-matrix} & Afficher / masquer la matrice de lancement de clips & View & --- \\
+\texttt{toggle-control-room} & Afficher / masquer la régie d'écoute (Control Room) & View & --- \\
+\texttt{zoom-to-fit} & Vue d'ensemble Fit Arrangement (Shift+Z) & View & Shift+Z \\
+\texttt{help-manual} & Manuel d'utilisation & Help & --- \\
+\texttt{help-shortcuts} & Raccourcis clavier & Help & --- \\
+\texttt{open-sound-library} & Gestionnaire de la bibliothèque de sons... & Help & --- \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start} (aller au début de la boucle) est un élément du menu transport et ne fait pas partie des 47 commandes de la palette ; sans raccourci par défaut, il s'appelle depuis le menu.
+
 Limites de capacité : les touches ne sont pas personnalisables --- le tableau des stratégies est une constante de compilation, sans point d'entrée pour réassigner ; il n'y a pas d'enregistrement de commandes macro (les macros sont des macros de paramètres d'appareil/piste, voir chapitre~\ref{ch:automation-modulation}) ; et il n'y a pas de moteur de script (exécution par lots via \texttt{--apply-ops} / \texttt{--dry-run}, voir chapitre~\ref{ch:entry-points}). L'ensemble des commandes de la palette est fixe (actuellement 47 commandes, codées en dur dans \texttt{modals.slint}) et ne peut être ni étendu ni réduit ; il n'y a ni commandes macro utilisateur ni séquences de commandes, et une « macro » est un bouton de paramètre qui arrive avec une préconfiguration (voir chapitre~\ref{ch:automation-modulation}).
 
-Ambiguïté dans la même case et touches directes de l'interface : il y a 3 alias --- \texttt{=}, \texttt{-} et \texttt{Backspace} nus sont couverts par des lignes fusionnées (\texttt{= / Cmd/Ctrl+=} zoome en avant, \texttt{- / Cmd/Ctrl+-} zoome en arrière, \texttt{Delete/Backspace} supprime), ce ne sont pas des lignes manquantes ; et 5 fuites de modificateur --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} et \texttt{Alt+Shift+Right} déclenchent aussi les actions de \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} et \texttt{Alt+Right}, le Shift supplémentaire n'invalide donc pas l'accord. Les deux sortes ne sont divulguées que dans les lignes de commentaire de \texttt{--print-shortcuts}. Il y a aussi 6 touches directes de l'interface (\texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} et \texttt{F4} nus) : le tableau d'analyse les laisse passer et la branche \texttt{key-pressed} de la couche interface les exécute, sans déclenchement avec Ctrl/Alt/Cmd ; \texttt{H} dépend du contexte (affiche/masque l'aperçu des zones d'architecture en général, ouvre Humanize dans l'onglet piano-roll) et \texttt{Q} n'ouvre Quantize que dans l'onglet piano-roll. Priorité : le tableau d'analyse passe d'abord, les touches directes ne s'exécutent qu'en repli si l'analyseur n'a pas traité la touche.
+Il n'existe aujourd'hui aucune détection ni alerte de conflit de raccourcis à l'exécution : aucune ligne de liaison du panneau ni de \texttt{--print-shortcuts} ne porte de champ de conflit, et appuyer sur une combinaison déjà prise n'affiche ni alerte ni proposition de réaffectation ; la note d'évitement de Shift+Tab ci-dessus est une indication statique du manuel, pas une alerte d'exécution.
+
+Ambiguïté dans la même case et touches directes de l'interface : il y a 3 alias --- \texttt{=}, \texttt{-} et \texttt{Backspace} nus sont couverts par des lignes fusionnées (\texttt{= / Cmd/Ctrl+=} zoome en avant, \texttt{- / Cmd/Ctrl+-} zoome en arrière, \texttt{Delete/Backspace} supprime), ce ne sont pas des lignes manquantes ; et 5 fuites de modificateur --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} et \texttt{Alt+Shift+Right} déclenchent aussi les actions de \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} et \texttt{Alt+Right}, le Shift supplémentaire n'invalide donc pas l'accord. Les deux sortes ne sont divulguées que dans les lignes de commentaire de \texttt{--print-shortcuts}. Il y a aussi 6 touches directes de l'interface (\texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} et \texttt{F4} nus) : le tableau d'analyse les laisse passer et la branche \texttt{key-pressed} de la couche interface les exécute, sans déclenchement avec Ctrl/Alt/Cmd, mais avec Shift ils se déclenchent (le seuil d'\texttt{app.slint} n'exclut que Ctrl/Meta/Alt ; Shift n'est pas exclu et les deux casses sont listées) ; \texttt{H} dépend du contexte (affiche/masque l'aperçu des zones d'architecture en général, ouvre Humanize dans l'onglet piano-roll) et \texttt{Q} n'ouvre Quantize que dans l'onglet piano-roll. Priorité : le tableau d'analyse passe d'abord, les touches directes ne s'exécutent qu'en repli si l'analyseur n'a pas traité la touche.
+
+Ambiguïté dans la même case et touches directes de l'interface : il y a 5 alias --- \texttt{=}, \texttt{-} et \texttt{Backspace} nus sont couverts par des lignes fusionnées (\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} zoome en avant, \texttt{- / Cmd/Ctrl+-} zoome en arrière, \texttt{Delete/Backspace} supprime), ce ne sont pas des lignes manquantes ; et 5 fuites de modificateur --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} et \texttt{Alt+Shift+Right} déclenchent aussi les actions de \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} et \texttt{Alt+Right}, le Shift supplémentaire n'invalide donc pas l'accord. Les deux sortes ne sont divulguées que dans les lignes de commentaire de \texttt{--print-shortcuts}. Il y a aussi 6 touches directes de l'interface (\texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} et \texttt{F4} nus) : le tableau d'analyse les laisse passer et la branche \texttt{key-pressed} de la couche interface les exécute, sans déclenchement avec Ctrl/Alt/Cmd, mais avec Shift ils se déclenchent (le seuil d'\texttt{app.slint} n'exclut que Ctrl/Meta/Alt ; Shift n'est pas exclu et les deux casses sont listées) ; \texttt{H} dépend du contexte (affiche/masque l'aperçu des zones d'architecture en général, ouvre Humanize dans l'onglet piano-roll) et \texttt{Q} n'ouvre Quantize que dans l'onglet piano-roll. Priorité : le tableau d'analyse passe d'abord, les touches directes ne s'exécutent qu'en repli si l'analyseur n'a pas traité la touche. Deux autres comportements de l'analyseur sont enregistrés ici : F5 et F6 changent de vue sous toute combinaison de modificateurs (Cmd/Alt/Shift en tout mélange ; en focus texte, un accord Cmd/Alt franchit encore la porte texte et change de vue, tandis que F5/F6 nus vont au champ de texte), et \texttt{+} nu ainsi que \texttt{Cmd/Ctrl++} zooment aussi en avant. Les touches directes de l'interface se déclenchent aussi avec Shift maintenu (Shift+I/H/Q/T/D et Shift+F4). Enfin, toute liaison \texttt{Cmd/Ctrl+} accepte à la fois Ctrl et Cmd/Super sur chaque plateforme : Ctrl+S sous macOS et Super+S sous Windows/Linux déclenchent la même liaison ; le pliage par plateforme ne change que la forme affichée.
 
 Restaurer les valeurs par défaut : il n'y a pas d'option de restauration ou de réinitialisation des touches. Les affectations ne sont ni stockées dans ni chargées depuis \texttt{settings.json} ; supprimer le fichier de réglages n'affecte pas les touches et ne les réinitialise pas vers un autre jeu --- c'est toujours le tableau de stratégies de compilation. Au niveau des schémas, il n'y a pas davantage d'entrée : il n'y a ni import ni export de schémas de touches, ni bascule entre schémas prédéfinis, ni option de restauration d'un schéma par défaut. \texttt{--print-shortcuts} imprime seulement le tableau de stratégies en texte sur la sortie standard ; c'est une sortie à sens unique, l'impression ne peut pas être réimportée et l'application n'a aucun chemin d'import qui la lise.
 
 Règles de disposition du clavier : la résolution a deux entrées, les touches physiques (codes de balayage \texttt{PhysicalKey}) et les caractères logiques, et l'interface graphique utilise les touches logiques (\texttt{resolve\_logical}). Sur les dispositions non-QWERTY, les lettres correspondent donc par caractère (la lettre imprimée sur la touche déclenche), tandis que les symboles (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) diffèrent en position et en caractère selon la disposition, donc leur correspondance varie ; si un symbole cesse de fonctionner après un changement de disposition, vérifier d'abord par position de caractère.
+
+\subsection{Commandes macro et \texttt{yeban\_set\_macro}}
+
+Une macro n'est pas un enregistrement de commandes macro (voir les limites de capacité ci-dessus), mais un bouton de paramètre attaché à une piste ; le panneau des macros et les affectations en cascade sont au chapitre~\ref{ch:automation-modulation}. L'outil MCP \texttt{yeban\_set\_macro} pilote une seule macro et compte 11 paramètres : le trio d'adressage \texttt{trackId}, \texttt{trackName}, \texttt{trackIndex} (en choisir un), les obligatoires \texttt{macroIndex} et \texttt{value}, plus \texttt{mappings}, \texttt{includeOps}, \texttt{autoMerge}, \texttt{mergeCommitMessage} et les paramètres communs \texttt{dryRun} et \texttt{idempotencyKey}. \texttt{value} est la position de la macro, dans l'intervalle $0$..$1$ ; les valeurs hors intervalle sont rejetées par la couche modèle. \texttt{mappings} remplace toute la liste d'affectations ; chaque entrée porte un \texttt{target} et un \texttt{depth}, où \texttt{depth} se compte dans l'unité propre de la cible et doit être fini.
+
+\subsection{Interface terminal (TUI)}
+
+La référence de ce chapitre décrit l'interface graphique de bureau ; l'interface terminal a ses trois modes façon Vi (Normal, Insert, Command). En mode Normal, les touches de navigation sont \texttt{h}/\texttt{l} (curseur de mesure à gauche/droite), \texttt{j}/\texttt{k} (sélectionner la piste suivante/précédente) et \texttt{gg}/\texttt{G} (aller au début/à la fin), et Tab fait tourner le focus entre les trois volets : liste des pistes, grille de clips et inspecteur.
 
 \subsection{Portée du pliage, MIDI learn et surfaces d'aide}
 
@@ -288,14 +398,13 @@ Surfaces d'aide, enregistrées : la barre d'état porte une chaîne d'aide fixe
 (id d'accessibilité \texttt{status-bar-shortcut-tip}) énumérant, dans l'ordre,
 Space lecture/pause, Tab déplacement du focus (vue Arrangement), F5/F6
 changement de vue, 1--5 outils, [ ] écoute aveugle A/B, zoom
-\texttt{= / Cmd/Ctrl+=} et \texttt{- / Cmd/Ctrl+-}, et Shift+Z ajuster
+\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} et \texttt{- / Cmd/Ctrl+-}, et Shift+Z ajuster
 l'arrangement ; l'élément de zoom conserve la forme canonique
 \texttt{Cmd/Ctrl+} et n'est pas plié par plateforme. Après l'enregistrement
 d'un projet, cet emplacement affiche temporairement le résultat de
 l'enregistrement et la chaîne d'aide est masquée. En vue Arrangement, la barre
 d'état ajoute une aide de sélection par cadre
-(\texttt{status-bar-marquee-hint}) : Shift ajoute à la sélection, Ctrl/Cmd
-retire --- notez l'ordre inversé Ctrl/Cmd par rapport à la forme canonique.
+(\texttt{status-bar-marquee-hint}) : Shift ajoute à la sélection, Cmd/Ctrl retire.
 Chaque ligne de la palette de commandes porte à droite un badge de catégorie ;
 les commandes dotées d'un raccourci portent en plus un badge de raccourci dont
 la touche est déjà pliée par plateforme (\texttt{Cmd+} sur macOS,
@@ -308,30 +417,22 @@ une autre touche.
 
 \subsection{L'exception IME}
 
-Deux règles différentes s'appliquent, selon qu'une méthode de saisie compose du texte
-(\texttt{resolve\_logical} dans \texttt{input.rs}) :
+Deux règles différentes s'appliquent, selon qu'une méthode de saisie compose du texte (\texttt{resolve\_logical} dans \texttt{input.rs}).
 
-Pendant la composition IME, chaque touche est interceptée dans son ensemble
-(\texttt{ConsumedByIme}) — même « Enregistrer sous » ne passe pas ; il faut valider la
-composition puis appuyer de nouveau sur la touche. F5/F6 ne font pas exception : elles sont elles aussi absorbées par l'IME et ne changent pas de vue pendant la composition.
+Pendant la composition IME, chaque touche est interceptée dans son ensemble (\texttt{ConsumedByIme}) --- même « Enregistrer sous » ne passe pas ; il faut valider la composition puis appuyer de nouveau sur la touche. F5/F6 ne font pas exception : elles sont elles aussi absorbées par l'IME et ne changent pas de vue pendant la composition.
 
-En saisie de texte ordinaire (sans composition IME), les touches reviennent à la zone de
-texte (\texttt{PassThrough}) — Tab fait tourner le focus entre les champs, comme dans un
-formulaire normal — et ne déclenchent pas les actions ci-dessus. La règle de passage, telle qu'enregistrée dans le code source (\texttt{text\_input\_global\_shortcut} dans \texttt{input.rs}) : Échap passe ; les flèches ne passent pas ; Cmd/Ctrl+C/V/X/A/Z/Y ne passent pas (ils restent à la zone de texte pour copier, coller, couper, tout sélectionner, annuler et rétablir) ; toutes les autres combinaisons Cmd/Ctrl et Alt passent, y compris Ctrl+S (enregistrer) et Cmd/Ctrl+Shift+S (« Enregistrer sous »). Le tableau des
-Ce qui agit encore, c'est Échap et tous les accords non utilisés pour l'édition de texte (sauf C/V/X/A/Z/Y et les flèches) : par exemple Cmd/Ctrl+S enregistre, Cmd/Ctrl+Shift+S ouvre « Enregistrer sous », et les accords avec Alt déclenchent toujours leurs actions.
-Échap et les
-combinaisons Cmd/Ctrl et Alt reviennent cependant à l'hôte et déclenchent des
-stratégies comporte deux colonnes distinctes qui expliquent la différence entre
-« focus sur le canevas » et « saisie de texte + composition IME ».
+En saisie de texte ordinaire (sans composition IME), les touches reviennent à la zone de texte (\texttt{PassThrough}) --- Tab fait tourner le focus entre les champs, comme dans un formulaire normal --- et ne déclenchent pas les actions ci-dessus. La règle de passage, telle qu'enregistrée dans le code source (\texttt{text\_input\_global\_shortcut} dans \texttt{input.rs}) : Échap passe ; les flèches ne passent pas ; Cmd/Ctrl+C/V/X/A/Z/Y ne passent pas (ils restent à la zone de texte pour copier, coller, couper, tout sélectionner, annuler et rétablir) ; toutes les autres combinaisons Cmd/Ctrl et Alt passent, y compris Ctrl+S (enregistrer) et Cmd/Ctrl+Shift+S (« Enregistrer sous »). Il faut distinguer les deux colonnes : la sortie de \texttt{--print-shortcuts} comporte bien les colonnes « focus sur le canevas » et « saisie de texte + composition IME » ; le panneau de référence intégré compte en revanche trois colonnes --- touche, action et état de mise en œuvre. Une ShortcutRow ne porte elle-même que libellé, action, touche, modificateurs et état de mise en œuvre ; c'est le résolveur d'entrée qui décide, selon le focus et l'état de composition, si le focus est sur le canevas ou en saisie de texte et si une composition IME est active (input.rs).
 
 À propos de la troisième colonne de la sortie (« saisie de texte + composition IME ») : c'est une simulation qui superpose le focus TextInput et un état de composition IME forcé, de sorte que chaque ligne du tableau des stratégies y affiche \texttt{ConsumedByIme} par construction. Ce n'est pas une mesure du simple focus texte sans composition ; pour ce cas, la liste blanche du paragraphe ci-dessus s'applique.
 
 \subsection{Parcours du focus dans les boîtes de dialogue}
 
 Quand une boîte de dialogue est ouverte, Tab déplace le focus entre ses
-contrôles, Maj+Tab le déplace en sens inverse et Échap ferme la boîte sans
+contrôles, Shift+Tab le déplace en sens inverse et Échap ferme la boîte sans
 enregistrer. Dans la boîte Humanize, Tab est intercepté par son FocusScope et
-Maj+Tab parcourt les contrôles en ordre inverse.L’en-tête de piste est le seul contrôle atteignable au Tab : Tab n’amène le focus dans aucun autre contrôle, seul l’en-tête de piste figure dans la chaîne de focus.
+Maj+Tab parcourt les contrôles en ordre inverse. L’en-tête de piste est le seul contrôle atteignable au Tab : Tab n’amène le focus dans aucun autre contrôle, seul l’en-tête de piste figure dans la chaîne de focus.
+
+Shift+Tab parcourt les contrôles en ordre inverse.L’en-tête de piste est le seul contrôle atteignable au Tab : Tab n’amène le focus dans aucun autre contrôle, seul l’en-tête de piste figure dans la chaîne de focus.
 
 \screenshot{ch09-shortcuts-panel}{Panneau « Aide $\to$ Raccourcis clavier » affichant trois colonnes : touches (avec notation canonique), actions et état de mise en œuvre (vide dans cette version)}
 
@@ -362,11 +463,11 @@ Absences, dites explicitement : cette version n'a ni thème à contraste élevé
 
 \subsection{Volume du métronome et paliers du compte à rebours}
 
-À côté du bouton de métronome dans la barre de transport se trouve un sélecteur à trois parties : \texttt{$-$} à gauche, la valeur au centre, \texttt{$+$} à droite (identifiant d'accessibilité \texttt{transport-metronome-volume} avec \texttt{-down} / \texttt{-readout} / \texttt{-up}). La valeur va de \textbf{0--100} (pour cent) avec \textbf{100} par défaut ; chaque appui bouge de $\pm$5 et l'hôte borne à nouveau les valeurs hors plage. Le volume n'est qu'un champ du projet (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}) ; les changements passent par le même point de construction \texttt{Op::SetTransportConfig}, donc ils sont \textbf{annulables et enregistrés avec le projet}. Il ne change pas de moteur et n'arrête pas le transport : l'instantané du moteur multiplie le pourcentage dans le plan du métronome. Ce sélecteur ne se trouve dans la barre de transport que si la fenêtre fait au moins 2200px de large ; plus étroite, il passe dans le panneau de débordement et son identifiant gagne le suffixe \texttt{-overflow} (\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}).
+À côté du bouton de métronome dans la barre de transport se trouve un sélecteur à trois parties : \texttt{$-$} à gauche, la valeur au centre, \texttt{$+$} à droite (identifiant d'accessibilité \texttt{transport-metronome-volume} avec \texttt{-down} / \texttt{-readout} / \texttt{-up}). La valeur va de \textbf{0--100} (pour cent) avec \textbf{100} par défaut ; chaque appui bouge de $\pm$5 et l'hôte borne à nouveau les valeurs hors plage. Le volume n'est qu'un champ du projet (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}) ; les changements passent par le même point de construction \texttt{Op::SetTransportConfig}, donc ils sont \textbf{annulables et enregistrés avec le projet}. Il ne change pas de moteur et n'arrête pas le transport : l'instantané du moteur multiplie le pourcentage dans le plan du métronome. Ce sélecteur ne se trouve dans la barre de transport que si la barre de transport fait au moins 2200px de large ; plus étroite, il passe dans le panneau de débordement et son identifiant gagne le suffixe \texttt{-overflow} (\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}).
 
 Ce paragraphe décrit l'interface et la couche modèle ; la voie MCP ne peut pas changer le volume. La charge utile MCP de \texttt{setTransportConfig} n'a pas de champ \texttt{metronomeVolume} : le schéma ne déclare que \texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars} et \texttt{launchQuantization}, les trois derniers étant tous obligatoires, et toute clé supplémentaire rejette l'ensemble avec \texttt{unknownTransportConfigField}. Au décodage, le volume n'est rempli qu'avec le défaut 100 à titre provisoire ; à l'application au projet, la valeur courante du projet est conservée --- le MCP ne peut donc ni régler le volume ni le remettre à 100. Le \texttt{Op::SetTransportConfig} cité au paragraphe précédent est l'unité d'annulation de la couche modèle, pas l'opération MCP du même nom ; ne confondez pas les deux. La valeur est un pourcentage linéaire, pas une échelle en dB ; 0 vaut silence tandis que l'interrupteur du métronome garde son état ; au défaut 100 le fichier du projet omet la clé \texttt{metronome\_volume}, et un ancien projet sans cette clé lit 100. À plein volume, la crête du temps fort vaut 0.5.
 
-Le compte à rebours n'est pas un interrupteur mais un cycle à trois positions \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host/exports\_library.rs} : après 2 il revient à 0, pas à 1). Il n'agit \textbf{qu'au départ d'un enregistrement} : la touche d'enregistrement lit \texttt{transport.count\_in\_bars} pour dimensionner le décompte, tandis que la lecture normale ne lit jamais ce champ et n'attend ni ne décale son départ à cause de lui. Dans la palette de commandes, cette entrée s'intitule « Basculer le décompte (Cmd/Ctrl+Alt+D) » (texte source chinois : 预备拍开关) ; malgré le mot « basculer/interrupteur » du titre, l'action est le cycle à trois paliers ci-dessus, pas un interrupteur à deux états.
+Le compte à rebours n'est pas un interrupteur mais un cycle à trois positions \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host/exports\_library.rs} : après 2 il revient à 0, pas à 1). Il n'agit \textbf{qu'au départ d'un enregistrement} : la touche d'enregistrement lit \texttt{transport.count\_in\_bars} pour dimensionner le décompte, tandis que la lecture normale ne lit jamais ce champ et n'attend ni ne décale son départ à cause de lui. Dans la palette de commandes, cette entrée s'intitule « Basculer le décompte (Cmd/Ctrl+Alt+D) » ; malgré le mot « basculer/interrupteur » du titre, l'action est le cycle à trois paliers ci-dessus, pas un interrupteur à deux états.
 Quand la barre fait moins de 2200 px de large, le sélecteur et le bouton de métronome passent dans le menu « \ldots ». Le clic fait 1 kHz et 4 ms, avec un gain de 0.5 sur le temps fort et de 0.25 sur le temps faible (environ 6 dB d'écart), normalisé en crête et tronqué à 1024 échantillons. L'interrupteur du métronome est coupé par défaut (\texttt{metronome\_enabled=false}) et enregistré avec le projet.
 
 Valeurs par défaut : le métronome démarre coupé et le décompte à 0 mesure (le projet de démonstration prérègle 2 mesures).
@@ -389,8 +490,8 @@ Geste & Effet \\
 Geste & Effet \\
 \midrule
 \endhead
-\texttt{Shift+cadre / Ctrl/Cmd+cadre} & Ajouter à / soustraire de la sélection des clips de l'arrangement et des notes du rouleau (la soustraction prime) \\
-\texttt{Shift/Ctrl/Cmd+clic sur une note} & Ajouter une note à la sélection ou l'en retirer \\
+\texttt{Shift+cadre / Cmd/Ctrl+cadre} & Ajouter à / soustraire de la sélection des clips de l'arrangement et des notes du rouleau (la soustraction prime) \\
+\texttt{Shift+clic sur une note / Cmd/Ctrl+clic sur une note} & Ajouter une note à la sélection ou l'en retirer \\
 \texttt{Shift+glisser un fader} & Réglage fin à 0,1 dB/px (glissement grossier 0,75 dB/px) \\
 \texttt{Alt+clic sur la vue d'ensemble} & Solo de l'une des 8 bandes de fréquences à la hauteur du clic (sans effet repliée) \\
 \texttt{Alt+molette} & Zoom horizontal dans le rouleau de piano (Shift redondant) ; zoom vertical dans l'arrangement \\

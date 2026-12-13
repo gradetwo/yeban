@@ -23,7 +23,8 @@ use crate::export_midi::{
     export_project_to_file_with_policy,
 };
 use crate::export_wav::{
-    SUPPORTED_EXPORT_SUFFIXES, WAV_BIT_DEPTH_CHOICES, parse_wav_bit_depth_token,
+    SUPPORTED_EXPORT_SUFFIXES, WAV_BIT_DEPTH_CHOICES, container_preset_for_export_path,
+    parse_wav_bit_depth_token,
 };
 use crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS;
 use crate::input::{
@@ -353,8 +354,9 @@ pub fn usage_text() -> String {
                            (**方波 + 首尾包络**) 仅作回退/判据对照, 不是默认音源;
                            与 --export-midi 同族: 不给 --open 时导出演示工程;
                            位深 / 采样率 / 时长 / 帧数由下面四条选
-  --wav-bit-depth <d>      --export-wav 的 WAV/FLAC 位深：16 | 24 | 32f (默认 24)；32f 对 FLAC 降为 16 位
-                           (16/24 走 TPDF 抖动; 32f 是浮点**透传**, 不抖动;
+  --wav-bit-depth <d>      --export-wav 的 WAV/FLAC 位深：16 | 24 | 32f (默认 24)；32f 配 FLAC 响亮拒绝
+                           (不写文件、不降位深; WAV/BW64 的 16/24 走 TPDF 抖动,
+                            FLAC 16/24 确定性舍入不抖动; 32f 是浮点**透传**, 不抖动;
                             ⛔ 写 `32` 是用法错误 —— 本仓 32 位只有浮点一种容器)
   --wav-sample-rate <hz>   --export-wav 的输出采样率, 只接受工程采样率, 其余值会被拒收 (MP3 只接受九种 MPEG 采样率):
                            (工程率须是规范枚举之一: 44100 | 48000 | 88200 | 96000 | 192000;
@@ -528,7 +530,7 @@ pub fn usage_text() -> String {
   --export-lyrics <path.lrc> 把当前工程的歌词时间轴导出成 LRC (词 + 时间戳):
                            每行词一个 `[mm:ss.cc]行` 时间戳 (与 Wang 的参照 LRC
                            `winter.lrc` 同一口径: 厘秒四舍五入, `[ti:标题]` /
-                           `[ar:作者]` / `[by:Yeban]` / `[length:时:分.厘秒]` /
+                           `[ar:作者]` / `[by:Yeban]` /
                            `[offset:0]` 头标签, 无词的工程只出头标签);
                            ⭐ 不开窗口、不建 MCP 会话、不占端口、不碰会话令牌 ⇒ **没有显示器
                            的机器上也能批量导出**; 落盘走**原子**实现 (同目录临时文件 -> rename,
@@ -1832,6 +1834,17 @@ pub enum ParseError {
     SamplerTrackWithoutTrackSampler,
     /// ⭐ 任务单 `#331`：`--track-sampler` 与 `--sampler-track` 的**条数对不上**，
     SamplerInstallMismatch(String),
+    /// ⭐ T-FIX-2019269 F3：Windows 上 `--save-as` 的落点过不了与 GUI 同一套校验。
+    InvalidSaveTarget {
+        /// 出问题的开关（`--save-as`）。
+        option: &'static str,
+        /// 用户给的路径原文。
+        path: String,
+        /// 稳定 ASCII 类别（`reserved-device-name` 等）。
+        category: &'static str,
+        /// 面向用户的解释（已本地化）。
+        reason: String,
+    },
 }
 
 impl ParseError {
@@ -1855,6 +1868,15 @@ impl fmt::Display for ParseError {
             Self::DuplicateOption(option) => {
                 write!(formatter, "`{option}` 只能给一次 (给两次 = 目标不明确)")
             }
+            Self::InvalidSaveTarget {
+                option,
+                path,
+                category,
+                reason,
+            } => write!(
+                formatter,
+                "`{option}` 的目标 `{path}` 在 Windows 上不能落盘（类别: {category}）：{reason}"
+            ),
             Self::MidiExportSavePathConflict(path) => write!(
                 formatter,
                 "`--export-midi` 与 `--save-as` 指向同一文件 `{}` ⇒ 拒绝（MIDI 字节会被工程保存静默互覆）",
@@ -2208,6 +2230,30 @@ fn same_output_target(left: &Path, right: &Path) -> bool {
     )
 }
 
+/// CLI 输出落点的 Windows 校验（T-FIX-2019269 F3）。
+///
+/// 与 GUI 的 `win_save_dialog::choose_save` 共用**同一份**规则
+/// （`save_path::parse_save_path`）——不复制任何一条保留名/尾点/长度判断。
+/// 非 Windows 平台保持历史直通语义：命令行路径原样交给系统。
+fn validate_save_target(option: &'static str, raw: &str) -> Result<(), ParseError> {
+    #[cfg(windows)]
+    {
+        crate::save_path::parse_save_path(raw)
+            .map(|_| ())
+            .map_err(|error| ParseError::InvalidSaveTarget {
+                option,
+                path: raw.to_owned(),
+                category: error.category(),
+                reason: error.to_string(),
+            })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (option, raw);
+        Ok(())
+    }
+}
+
 /// 解析 argv（**不含** `argv[0]`）。
 pub fn parse(args: &[String]) -> Result<Options, ParseError> {
     if args
@@ -2281,6 +2327,7 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             }
             "--save-as" => {
                 let value = take_value("--save-as", inline, args, &mut cursor)?;
+                validate_save_target("--save-as", &value)?;
                 set_once(&mut options.save_as, "--save-as", PathBuf::from(value))?;
             }
             "--export-elements" => {
@@ -4384,7 +4431,7 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("Tab → 视图切换 (仅画布聚焦)", Action::ToggleView, PhysicalKey::Tab, Modifiers::none(), true),
     sc!("Cmd/Ctrl+T → 在播放头处切分选中的片段", Action::SplitAtPlayhead, PhysicalKey::KeyT, Modifiers::meta(), true),
     sc!("X → 混音控制台开/关", Action::ToggleMixer, PhysicalKey::KeyX, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+Shift+B → 打开统一浏览器（音色/采样/预设/效果）", Action::ToggleBrowser, PhysicalKey::KeyB, Modifiers::meta_shift(), true),
+    sc!("Cmd/Ctrl+Shift+B → 打开统一浏览器（全部/音色/效果/采样）", Action::ToggleBrowser, PhysicalKey::KeyB, Modifiers::meta_shift(), true),
     sc!("E → 编辑器视图切换", Action::ToggleEditor, PhysicalKey::KeyE, Modifiers::none(), true),
     sc!("P → 钢琴卷帘开/关", Action::ToggleEditor, PhysicalKey::KeyP, Modifiers::none(), true),
     sc!("C → 循环播放开关", Action::ToggleCycle, PhysicalKey::KeyC, Modifiers::none(), true),
@@ -4394,7 +4441,7 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("Cmd/Ctrl+A → 全选当前卷帘作用域里的音符", Action::SelectAllNotes, PhysicalKey::KeyA, Modifiers::ctrl(), true),
     sc!("Cmd/Ctrl+↑ → 音轨垂直缩小", Action::VerticalZoomOut, PhysicalKey::UpArrow, Modifiers::meta(), true),
     sc!("Cmd/Ctrl+↓ → 音轨垂直放大", Action::VerticalZoomIn, PhysicalKey::DownArrow, Modifiers::meta(), true),
-    sc!("= / Cmd/Ctrl+= → 时间轴水平放大", Action::ZoomIn, PhysicalKey::Equal, Modifiers::meta(), true),
+    sc!("= / + / Cmd/Ctrl+= / Cmd/Ctrl++ → 时间轴水平放大", Action::ZoomIn, PhysicalKey::Equal, Modifiers::meta(), true),
     sc!("- / Cmd/Ctrl+- → 时间轴水平缩小", Action::ZoomOut, PhysicalKey::Minus, Modifiers::meta(), true),
     sc!("F5 → Session 视图", Action::ShowView(View::Session), PhysicalKey::F5, Modifiers::none(), true),
     sc!("F6 → Arrangement 视图", Action::ShowView(View::Arrangement), PhysicalKey::F6, Modifiers::none(), true),
@@ -4413,7 +4460,7 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("Cmd/Ctrl+Y → 重做", Action::Redo, PhysicalKey::KeyY, Modifiers::meta(), true),
     sc!("Cmd/Ctrl+Shift+H → 时光机", Action::OpenTimeMachine, PhysicalKey::KeyH, Modifiers::ctrl_shift(), true),
     sc!("Cmd/Ctrl+K → 打开命令面板", Action::OpenCommandPalette, PhysicalKey::KeyK, Modifiers::ctrl(), true),
-    sc!("Cmd/Ctrl+D → 复制到下一格", Action::Duplicate, PhysicalKey::KeyD, Modifiers::meta(), true),
+    sc!("Cmd/Ctrl+D → 复制选区（音符右移一格；片段落在原片段结束处）", Action::Duplicate, PhysicalKey::KeyD, Modifiers::meta(), true),
     sc!("Delete/Backspace → 删除", Action::DeleteSelection, PhysicalKey::Delete, Modifiers::none(), true),
     sc!("B → 箭头/铅笔切换", Action::TogglePencilTool, PhysicalKey::KeyB, Modifiers::none(), true),
     sc!("Cmd/Ctrl+F → 聚焦左栏搜索框", Action::FocusSidebarSearch, PhysicalKey::KeyF, Modifiers::ctrl(), true),
@@ -4488,13 +4535,30 @@ pub struct ShortcutAlias {
 }
 
 /// [`ShortcutAlias`] 清单。**每一格都必须真的被解析器命中**，否则判据红。
-const SHORTCUT_ROW_ALIASES: [ShortcutAlias; 3] = [
+const SHORTCUT_ROW_ALIASES: [ShortcutAlias; 5] = [
     ShortcutAlias {
         key: PhysicalKey::Equal,
         modifiers: Modifiers::none(),
         action: Action::ZoomIn,
         spelling: "=",
-        covered_by: "= / Cmd/Ctrl+= → 时间轴水平放大",
+        covered_by: "= / + / Cmd/Ctrl+= / Cmd/Ctrl++ → 时间轴水平放大",
+    },
+    // T-FIX-2019226（审计 044 N2）：裸 `+` 与 `Cmd/Ctrl++`（美式布局即
+    // Shift+=）同样放大，此前无任何登记。逻辑键入口按字符 `+` 命中，
+    // 物理键仍是 Equal 格。
+    ShortcutAlias {
+        key: PhysicalKey::Equal,
+        modifiers: Modifiers::shift(),
+        action: Action::ZoomIn,
+        spelling: "+",
+        covered_by: "= / + / Cmd/Ctrl+= / Cmd/Ctrl++ → 时间轴水平放大",
+    },
+    ShortcutAlias {
+        key: PhysicalKey::Equal,
+        modifiers: Modifiers::meta_shift(),
+        action: Action::ZoomIn,
+        spelling: "Cmd/Ctrl++",
+        covered_by: "= / + / Cmd/Ctrl+= / Cmd/Ctrl++ → 时间轴水平放大",
     },
     ShortcutAlias {
         key: PhysicalKey::Minus,
@@ -4593,6 +4657,35 @@ pub fn parser_modifier_leaks() -> &'static [ParserModifierLeak] {
     &PARSER_MODIFIER_LEAKS
 }
 
+/// 解析器**任意修饰组合都命中**的键（T-FIX-2019226，审计 044 N1）：
+/// `resolve_logical` 在修饰分支之前只按 key 匹配 `F5`/`F6`，故
+/// Cmd/Alt/Shift 任意组合都切视图；文本焦点下带 Cmd/Alt 的组合还会穿过
+/// 文本门（`text_input_global_shortcut` 放行 command/alt）同样切视图。
+/// 与 [`PARSER_MODIFIER_LEAKS`] 同为既有口径登记，收窄属另一单。
+pub struct ParserAnyModifierKey {
+    /// 键位。
+    pub key: PhysicalKey,
+    /// 解析出来的动作（与修饰组合无关）。
+    pub action: Action,
+}
+
+const PARSER_ANY_MODIFIER_KEYS: [ParserAnyModifierKey; 2] = [
+    ParserAnyModifierKey {
+        key: PhysicalKey::F5,
+        action: Action::ShowView(View::Session),
+    },
+    ParserAnyModifierKey {
+        key: PhysicalKey::F6,
+        action: Action::ShowView(View::Arrangement),
+    },
+];
+
+/// [`PARSER_ANY_MODIFIER_KEYS`] 的只读视图。
+#[must_use]
+pub fn parser_any_modifier_keys() -> &'static [ParserAnyModifierKey] {
+    &PARSER_ANY_MODIFIER_KEYS
+}
+
 /// **界面层直达键**的一行：解析表放行、`ui/app.slint` 的 `key-pressed` 分支执行。
 pub struct UiShortcutRow {
     /// 与 [`ShortcutRow::label`] 同款的规范写法：`键 → 效果（上下文）`。
@@ -4601,39 +4694,48 @@ pub struct UiShortcutRow {
     pub text: &'static str,
     /// 修饰位：`app.slint` 的每一条界面层臂都先排除 Ctrl / Alt / Cmd ⇒ 一律裸键。
     pub modifiers: Modifiers,
+    /// Shift 同按是否仍触发（T-FIX-2019226，审计 044 N4）：界面层臂不排除
+    /// shift，且大写 text 被显式匹配 ⇒ Shift+I/H/Q/T/D（及 Shift+F4）同样触发。
+    pub shift_also_fires: bool,
 }
 
 /// [`UiShortcutRow`] 清单：解析表**看不见**、但用户按键真的有反应的键。
 const UI_SHORTCUTS: [UiShortcutRow; 6] = [
     UiShortcutRow {
-        label: "I → 显隐左侧通道检查器（界面层直达）",
+        label: "I → 显隐左侧通道检查器（界面层直达，Shift+I 同样触发）",
         text: "i",
         modifiers: Modifiers::none(),
+        shift_also_fires: true,
     },
     UiShortcutRow {
-        label: "H → 显隐架构热区透视；钢琴卷帘页签内打开人性化（界面层直达）",
+        label: "H → 显隐架构热区透视；钢琴卷帘页签内打开人性化（界面层直达，Shift+H 同样触发）",
         text: "h",
         modifiers: Modifiers::none(),
+        shift_also_fires: true,
     },
     UiShortcutRow {
-        label: "Q → 钢琴卷帘页签内打开量化（仅钢琴卷帘页签）",
+        label: "Q → 钢琴卷帘页签内打开量化（仅钢琴卷帘页签，Shift+Q 同样触发）",
         text: "q",
         modifiers: Modifiers::none(),
+        shift_also_fires: true,
     },
     UiShortcutRow {
-        label: "T → 显隐悬浮功能提示（界面层直达）",
+        label: "T → 显隐悬浮功能提示（界面层直达，Shift+T 同样触发）",
         text: "t",
         modifiers: Modifiers::none(),
+        shift_also_fires: true,
     },
     UiShortcutRow {
-        label: "D → 打开底部「设备机架」页签（界面层直达）",
+        label: "D → 打开底部「设备机架」页签（界面层直达，Shift+D 同样触发）",
         text: "d",
         modifiers: Modifiers::none(),
+        shift_also_fires: true,
     },
     UiShortcutRow {
-        label: "F4 → 显隐监听控制室与响度计（界面层直达）",
+        label: "F4 → 显隐监听控制室与响度计（界面层直达，Shift+F4 同样触发）",
         text: "\u{f707}",
         modifiers: Modifiers::none(),
+        shift_also_fires: true,
     },
 ];
 
@@ -4787,6 +4889,13 @@ pub fn shortcut_lines() -> Vec<String> {
                 "#   {} 今天也会解析成 {:?}",
                 chord_label(leak.key, leak.modifiers),
                 Resolution::Action(leak.action),
+            ));
+        }
+        for any in &PARSER_ANY_MODIFIER_KEYS {
+            lines.push(format!(
+                "#   {:?} 带任意修饰组合（Cmd/Alt/Shift 任一组合）今天也会解析成 {:?}",
+                any.key,
+                Resolution::Action(any.action),
             ));
         }
     }
@@ -5822,6 +5931,9 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             wav_seconds,
             wav_frames,
         );
+        // CLI 没有容器选择参数：容器由输出后缀预设（T-FIX-2019224），
+        // 否则恒 Wav 会把 .flac/.mp3/.ogg/.bw64 全在后缀门拒绝。
+        wav_options.container = container_preset_for_export_path(path);
         wav_options.limiter = options.wav_limiter;
         wav_options.threads = options.wav_threads;
         wav_options.loudness = match (options.loudness_target, options.true_peak_ceiling) {
@@ -6529,6 +6641,23 @@ mod t2016584_tests {
         );
     }
 
+    /// T-FIX-2018305（裁决 4776）：`--wav-bit-depth` 帮助串须与实现同口径 ——
+    /// 32f 配 FLAC 响亮拒绝（不降位深），TPDF 只在 WAV/BW64，FLAC 确定性舍入。
+    #[test]
+    fn wav_bit_depth_help_states_flac_rejection_and_tpdf_scope() {
+        let usage = usage_text();
+        assert!(
+            usage.contains("32f 配 FLAC 响亮拒绝")
+                && usage.contains("WAV/BW64 的 16/24 走 TPDF 抖动")
+                && usage.contains("FLAC 16/24 确定性舍入不抖动"),
+            "帮助串须写清 32f/FLAC 拒绝与 TPDF 适用范围"
+        );
+        assert!(
+            !usage.contains("32f 对 FLAC 降为 16 位") && !usage.contains("(16/24 走 TPDF 抖动"),
+            "旧的降位深/全容器 TPDF 口径不得残留"
+        );
+    }
+
     #[test]
     fn musicxml_and_midi_same_path_is_refused() {
         let parsed = parse(&args(&[
@@ -6586,5 +6715,88 @@ mod t2016584_tests {
         assert!(text.contains("--export-musicxml"), "{text}");
         assert!(text.contains("--export-midi"), "{text}");
         assert!(text.contains("覆盖"), "{text}");
+    }
+}
+
+#[cfg(test)]
+mod t2019226_tests {
+    use super::*;
+    use crate::input::{Focus, LogicalKey};
+
+    /// 审计 044 N1：F5/F6 任意修饰组合都切视图（登记口径，非收窄）。
+    #[test]
+    fn f5_f6_resolve_under_every_modifier_combination() {
+        let canvas = InputContext::new();
+        for any in parser_any_modifier_keys() {
+            for bits in 0..16u8 {
+                let modifiers = Modifiers {
+                    ctrl: bits & 1 != 0,
+                    shift: bits & 2 != 0,
+                    alt: bits & 4 != 0,
+                    meta: bits & 8 != 0,
+                };
+                assert_eq!(
+                    canvas.resolve(any.key, modifiers),
+                    Resolution::Action(any.action),
+                    "{:?} bits={bits:04b}",
+                    any.key
+                );
+            }
+        }
+        // 文本焦点：裸 F5 透传给文本控件，Cmd+F5 穿过文本门仍切视图。
+        let mut text = InputContext::new();
+        text.set_focus(Focus::TextInput);
+        assert_eq!(
+            text.resolve(PhysicalKey::F5, Modifiers::none()),
+            Resolution::PassThrough
+        );
+        assert_eq!(
+            text.resolve(PhysicalKey::F5, Modifiers::meta()),
+            Resolution::Action(Action::ShowView(View::Session))
+        );
+    }
+
+    /// 审计 044 N2：裸 `+` 与 Cmd/Ctrl++ 同样放大，且别名登记齐全。
+    #[test]
+    fn plus_spellings_zoom_in_and_are_registered() {
+        let canvas = InputContext::new();
+        assert_eq!(
+            canvas.resolve_logical(LogicalKey::Character('+'), Modifiers::shift()),
+            Resolution::Action(Action::ZoomIn)
+        );
+        assert_eq!(
+            canvas.resolve_logical(LogicalKey::Character('+'), Modifiers::meta_shift()),
+            Resolution::Action(Action::ZoomIn)
+        );
+        let spellings: Vec<&str> = shortcut_aliases().iter().map(|a| a.spelling).collect();
+        assert!(spellings.contains(&"+"), "{spellings:?}");
+        assert!(spellings.contains(&"Cmd/Ctrl++"), "{spellings:?}");
+        for alias in shortcut_aliases() {
+            assert!(
+                alias.covered_by.contains(alias.spelling),
+                "别名 {} 须写在覆盖行标签里：{}",
+                alias.spelling,
+                alias.covered_by
+            );
+        }
+    }
+
+    /// 审计 044 N4/N7：直达键 Shift 同按登记、浏览器标签无「预设」。
+    #[test]
+    fn ui_direct_shift_and_browser_label_registered() {
+        for row in ui_shortcut_rows() {
+            assert!(row.shift_also_fires, "{}", row.label);
+            assert!(row.label.contains("Shift+"), "{}", row.label);
+        }
+        let browser = shortcut_rows()
+            .iter()
+            .find(|row| row.action == Action::ToggleBrowser)
+            .expect("ToggleBrowser 行");
+        assert!(!browser.label.contains("预设"), "{}", browser.label);
+        assert!(
+            browser.label.contains("全部/音色/效果/采样"),
+            "{}",
+            browser.label
+        );
     }
 }

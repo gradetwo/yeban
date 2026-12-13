@@ -59,6 +59,8 @@
   \item[preset] Una combinación de parámetros de dispositivos que se puede guardar y cargar. 预设。
   \item[SFZ] Un formato de descripción de instrumento muestreado; Yeban puede cargar archivos SFZ. SFZ。
   \item[MIDI] El protocolo de datos de notas y control; los clips y las pistas llevan notas MIDI. MIDI。
+  \item[CC (Control Change)] Mensaje MIDI de cambio de control (byte de estado \texttt{0xB0}) con número de controlador 0--127 y valor de 7 bits; los carriles CC, el \texttt{on\_cc} de SFZ y MIDI Learn direccionan el controlador por número.
+  \item[MIDI Learn] Vincular un CC entrante al volumen o al panorama de la pista seleccionada; la vinculación actúa por el banco global de CC de la sesión, no se fija a una pista, vive en el \texttt{settings.json} local y se limita a 64 entradas.
   \item[plugin] Un módulo externo de instrumento o efecto. 插件。
   \item[ARA] Una interfaz de plugin que da a un plugin acceso a los datos de audio y a su análisis; VST3 y ARA se gestionan en el diálogo de plugins. ARA。
   \item[consola del mezclador] Una pestaña inferior con una tira de canal por pista; se abre con X / F8. 混音控制台。
@@ -70,7 +72,7 @@
   \item[bus] Un camino que recibe y suma varios envíos. 总线。
   \item[sala de control] Un panel a la derecha con la escucha principal y las lecturas de sonoridad; F4 lo muestra o lo oculta. 监听控制室。
   \item[monitorización de entrada] Interruptor de escucha en tiempo real de la entrada de grabación; reproduce el puerto de entrada seleccionado. 输入监听。
-  \item[sonoridad / LUFS / dBTP] La intensidad percibida de una señal en LUFS y el pico real en dBTP; la sala de control muestra ambas y al exportar se comprueban contra el objetivo de sonoridad y el techo de pico; solo se normaliza cuando la CLI o el MCP dan un objetivo explícito, sin objetivo no hay normalización. 响度。
+  \item[sonoridad / LUFS / dBTP] La intensidad percibida de una señal en LUFS y el pico real en dBTP; la sala de control muestra ambas y al exportar se comprueban contra el objetivo de sonoridad y el techo de pico; solo se normaliza cuando la CLI o el MCP dan un objetivo explícito, sin objetivo no hay normalización. Excepción: el \texttt{normalize:true} de MCP es normalización de pico (escalado a escala completa, techo de pico real $0{,}0$ dBTP) y normaliza incluso sin objetivo de sonoridad. Lecturas relacionadas: LRA (\texttt{loudnessRangeLu}), \texttt{suggestedTrimDb}, \texttt{loudness.verdict}, \texttt{loudness.gainBound}; véase el capítulo 8. 响度。
   \item[compensación de latencia (PDC)] Compensa la latencia que introducen los plugins y la cadena de dispositivos para alinear en el tiempo todas las señales. 延迟补偿。
   \item[silencio / solo] Los dos interruptores de la cabecera de pista: el silencio silencia la pista; solo: en cuanto una pista está en solo, se silencian todas las que no están en solo ni son solo-safe; varias pistas pueden estar en solo a la vez, las solo-safe siguen sonando y el silencio gana al solo. 静音 / 独奏。
   \item[automatización] Una curva de parámetro grabada y reproducida en el tiempo; Cmd/Ctrl+Shift+A muestra su carril. 自动化。
@@ -107,7 +109,7 @@
   \item[ULID] Una representación de identificador único ordenable, usada para las entidades. ULID。
   \item[tema de ayuda] Un ancla de tema de ayuda nombrada en inglés en minúsculas con guiones; la mayoría de los temas solo están disponibles actualmente fuera de la aplicación. 帮助主题。
   \item[visita guiada] El recorrido integrado de la interfaz en siete pasos --- página de bienvenida, barra de transporte, vista de arreglo, piano roll, consola del mezclador y, por último, inspector y biblioteca de sonidos; se abre a mano desde Ayuda $\to$ Visita guiada y no aparece automáticamente mientras el selector de arranque está abierto. 新手引导。
-\item[MIDI Clock] Sincronización por pulsos de pulso a 24 PPQN: como host, la reproducción envía Start (0xFA), Timing Clock (0xF8) y Stop (0xFC); como esclavo solo se sigue el BPM, no el inicio/parada del transporte.
+\item[MIDI Clock] Sincronización por pulsos de pulso a 24 PPQN: como host, la reproducción envía Start (0xFA), Timing Clock (0xF8) y Stop (0xFC); como esclavo solo reescribe la visualización de BPM en pantalla: no cambia el mapa de tempo, la velocidad de reproducción no sigue y el inicio/parada del transporte tampoco se sigue.
 
   \item[lector de pantalla (screen reader)] Tecnología de asistencia que pronuncia en voz alta los elementos y el estado de la interfaz; Yeban expone roles, etiquetas y acciones predeterminadas de los elementos mediante el árbol de accesibilidad de Slint (AccessKit), y las pancartas de estado se anuncian con el rol banner.
 

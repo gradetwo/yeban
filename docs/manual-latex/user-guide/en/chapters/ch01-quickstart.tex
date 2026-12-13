@@ -91,7 +91,7 @@ machine without a display. On a memory-tight machine, build with
 \label{fig:ch01-flow}
 \end{figure}
 
-Double-click behaviour by platform: on Linux (DEB) and macOS, double-clicking a \texttt{.yeban} file opens it in Yeban (see file association in Chapter 2); the Windows MSI registers no extension association, so double-clicking will not open Yeban --- open from inside the app, or associate manually and launch with a bare path.
+Double-click behaviour by platform: on Linux (DEB) and macOS, double-clicking a \texttt{.yeban} file opens it in Yeban (see file association in Chapter 2); the Windows MSI registers no extension association, so double-clicking will not open Yeban --- open from inside the app, or associate manually and launch with a bare path. Drag-and-drop follows the same split: on macOS a \texttt{.yeban} file can be dropped straight into the window; on Windows and Linux there is no project drop target today, so a dropped project is refused or simply ignored (only the empty arrangement accepts audio and MIDI).
 
 \subsection{First launch and the Guided Tour}
 
@@ -107,13 +107,14 @@ $\to$ Guided Tour.
 
 \screenshot{ch01-onboarding-tour}{The Guided Tour card opened by hand from Help $\to$ Guided Tour, stopped at the ``transport bar'' step}
 
+The overlay chrome (``Tour \textperiodcentered{} step x/y'' and the buttons ``Back / Skip tour / Don't show again / Next / Get started'') follows the UI language; the seven step titles and bodies are hard-coded Chinese, so non-Chinese UIs still read Chinese.
+
 \section{Interface Overview}
 
 \subsection{Menu bar and transport bar}
 
 The menu bar has nine groups: File, Edit, Track, Transport, Mix, View, Diagnostics,
-Settings and Help. The transport bar sits at the top of the window content (on macOS and
-Windows the menu bar lives in the system menu bar and takes no space inside the window) and
+Settings and Help. The transport bar sits at the top of the window content (the menu bar comes from Slint's \texttt{MenuBar}: on macOS it joins the system menu bar and takes no space inside the window; on Windows and Linux it is an in-window menu strip that occupies the top row of the window) and
 has play/pause (Space), stop, return to
 \texttt{001.01.000} (the explicit Stop button itself also stops and returns to 0, while \texttt{Space} keeps the position), cycle toggle (C) and metronome\index{metronome}, plus the tempo (BPM) display with
 click-to-edit (click the readout, type a value, press Enter to commit). The LCD timecode
@@ -176,8 +177,8 @@ When N entries exist but none match, the empty state says "no entries match "<qu
 \subsection{Bottom console and edges}
 
 The bottom console has five tabs: piano roll (P / F7), mixer console (X / F8),
-device rack (D / F9), device stack (F3) and routing map (no dedicated shortcut; View
-menu $\to$ Routing Map); Cmd/Ctrl+Alt+M maximises/restores the console.
+device rack (D / F9), device stack (F3) and routing graph (no dedicated shortcut; View
+menu $\to$ Routing graph); Cmd/Ctrl+Alt+M maximises/restores the console.
 On the right you can open the Control Room (F4),
 showing master monitoring and loudness readings. The status bar at the bottom shows
 selection info, the chord cell (it currently shows (none): chord recognition is a

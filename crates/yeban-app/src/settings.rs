@@ -91,9 +91,44 @@ fn unique_temp_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// `settings.json` 的顶层键闭集（T-FIX-2018303）：读取时不在表内的键一律视为
+/// 未知键并响亮告警。新增键必须同时加进这张表和 `save_to_unlocked`，
+/// `saved_keys_are_all_known` 测试会盯着两侧不漂移。
+const SETTINGS_KNOWN_KEYS: &[&str] = &[
+    "version",
+    "language",
+    "theme",
+    "layout",
+    "recent_projects",
+    "help",
+    "debug_output",
+    "audio_output_device",
+    "audio_input_device",
+    "midi_input_device",
+    "midi_output_device",
+    "midi_learn_bindings",
+    "scroll_in_play",
+    "smart_download",
+    "github_proxy",
+    "ignored_missing_sounds_projects",
+    "input_latency_ms",
+    "audio_buffer_size",
+    "audio_sample_rate",
+    "audio_parallel_workers",
+    "plugin_status",
+];
+
 /// 一条待展示的设置警告（T-FIX-299；T-FIX-432 改为结构化记账）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsWarning {
+    /// 设置文件里有解析器不认识的顶层键（T-FIX-2018303）：这些键已被忽略，
+    /// 下一次写回时会随整文件重写被删除。
+    UnknownKeys {
+        /// 设置文件路径（不译）。
+        path: PathBuf,
+        /// 未知键名（按字典序，已去重，不译）。
+        keys: Vec<String>,
+    },
     /// 一次设置写回失败。
     SaveFailure {
         /// 事项（七种闭集之一）。
@@ -277,6 +312,12 @@ impl SettingsWarning {
                         crate::l9!(lang; format!( "设置文件已损坏（{path}），已用默认设置，原文件备份失败，原文件未动。" ); format!( "Settings file is corrupt ({path}); defaults are in use, backing up the original file failed, the original file was not touched." ); format!( "Le fichier de réglages est corrompu ({path}) ; les réglages par défaut sont utilisés, la sauvegarde du fichier d'origine a échoué, le fichier d'origine n'a pas été touché." ); format!( "El archivo de ajustes está dañado ({path}); se usan los valores predeterminados, no se pudo respaldar el archivo original, el archivo original no se tocó." ); format!( "O arquivo de configurações está corrompido ({path}); os padrões estão em uso, falhou o backup do arquivo original, o arquivo original não foi tocado." ); format!( "設定ファイルが破損しています（{path}）。デフォルト設定を使用しています。元のファイルのバックアップに失敗しました。元のファイルは変更していません。" ); format!( "설정 파일이 손상되었습니다({path}). 기본 설정을 사용 중이며, 원본 파일 백업에 실패했습니다. 원본 파일은 건드리지 않았습니다." ); format!( "Файл настроек повреждён ({path}); используются значения по умолчанию, создать резервную копию исходного файла не удалось, исходный файл не тронут." ); format!( "Einstellungsdatei ist beschädigt ({path}); Standardeinstellungen werden verwendet, die Sicherung der Originaldatei ist fehlgeschlagen, die Originaldatei wurde nicht verändert." ))
                     }
                 }
+            }
+            Self::UnknownKeys { path, keys } => {
+                let path = path.display();
+                let n = keys.len();
+                let list = keys.join(", ");
+                crate::l9!(lang; format!( "设置文件里有 {n} 个未知键（{path}）：{list}。它们已被忽略，下次写回设置时会被删除；若这些键来自更新版本，请先备份该文件。" ); format!( "Settings file has {n} unknown key(s) ({path}): {list}. They were ignored and will be deleted the next time settings are saved; back up the file first if they come from a newer version." ); format!( "Le fichier de réglages contient {n} clé(s) inconnue(s) ({path}) : {list}. Elles ont été ignorées et seront supprimées au prochain enregistrement des réglages ; sauvegardez d'abord le fichier si elles proviennent d'une version plus récente." ); format!( "El archivo de ajustes contiene {n} clave(s) desconocida(s) ({path}): {list}. Se ignoraron y se eliminarán la próxima vez que se guarden los ajustes; haga copia del archivo si provienen de una versión más reciente." ); format!( "O arquivo de configurações tem {n} chave(s) desconhecida(s) ({path}): {list}. Elas foram ignoradas e serão removidas na próxima gravação das configurações; faça backup do arquivo se vierem de uma versão mais nova." ); format!( "設定ファイルに未知のキーが {n} 個あります（{path}）：{list}。これらは無視され、次に設定を書き戻すときに削除されます。新しいバージョン由来の場合は、先にファイルをバックアップしてください。" ); format!( "설정 파일에 알 수 없는 키가 {n}개 있습니다({path}): {list}. 이 키들은 무시되었고 다음 설정 저장 시 삭제됩니다. 더 새로운 버전에서 온 것이라면 먼저 파일을 백업하세요." ); format!( "В файле настроек есть неизвестные ключи ({n}) ({path}): {list}. Они проигнорированы и будут удалены при следующей записи настроек; если они из более новой версии, сначала сделайте резервную копию файла." ); format!( "Die Einstellungsdatei enthält {n} unbekannte Schlüssel ({path}): {list}. Sie wurden ignoriert und werden beim nächsten Schreiben der Einstellungen gelöscht; sichern Sie die Datei vorher, falls sie aus einer neueren Version stammen." ))
             }
             Self::LockFailure { path, error } => {
                 let path = path.display();
@@ -592,7 +633,15 @@ pub struct WindowGeometry {
     pub height: u32,
     /// 退出时是否最大化。
     pub maximized: bool,
+    /// 保存时的窗口缩放比 ×1000（物理 → 逻辑的除数，T-FIX-2019200）。
+    ///
+    /// 恢复时用**它**把保存的物理尺寸折回逻辑尺寸 ⇒ DPI 变化后窗口的逻辑
+    /// 大小不变；缺失（旧设置文件）时回退当前缩放比并响亮度记日志。
+    pub scale_milli: Option<u32>,
 }
+
+/// 窗口缩放比的合法档（×1000）：0.5 × … × 4 ×（Windows 可到 5 倍）。
+pub const WINDOW_SCALE_MILLI_RANGE: std::ops::RangeInclusive<u32> = 500..=5000;
 
 /// 五条面板尺寸的钳位界（逻辑像素）：与 `ui/app.slint` 拖拽处理器里的
 pub const LEFT_PANEL_WIDTH_RANGE: (f32, f32) = (200.0, 380.0);
@@ -692,6 +741,11 @@ pub fn settings_path() -> PathBuf {
         .join(SETTINGS_FILE_NAME)
 }
 
+/// 只剥文件头**一个** U+FEFF（T-FIX-2019269 F1）。
+fn strip_leading_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
 /// 从 `path` 读设置：文件不存在 ⇒ 默认设置（全 `None`），调用方按
 #[must_use]
 pub fn load_from(path: &std::path::Path) -> Settings {
@@ -708,7 +762,11 @@ pub fn load_from(path: &std::path::Path) -> Settings {
             return Settings::default();
         }
     };
-    let value = match serde_json::from_str::<serde_json::Value>(&text) {
+    // T-FIX-2019269 F1：Windows 记事本/VS Code 的「UTF-8 with BOM」会在文件头留一个
+    // U+FEFF，`serde_json` 直接判语法错误 ⇒ 整份设置被当损坏改名并回落默认
+    // （语言/主题/设备/MIDI 绑定全丢）。只剥**文件头一个** BOM，正文里的 FEFF 原样保留。
+    let text = strip_leading_bom(&text);
+    let value = match serde_json::from_str::<serde_json::Value>(text) {
         Ok(value) => value,
         Err(error) => {
             let backup = backup_corrupt_settings_file(path);
@@ -728,6 +786,23 @@ pub fn load_from(path: &std::path::Path) -> Settings {
             error: None,
         });
         return Settings::default();
+    }
+    // T-FIX-2018303：未知顶层键不得静默——点名告警并说明写回时会被删除。
+    if let Some(object) = value.as_object() {
+        let mut unknown: Vec<String> = object
+            .keys()
+            .filter(|key| !SETTINGS_KNOWN_KEYS.contains(&key.as_str()))
+            .cloned()
+            .collect();
+        if !unknown.is_empty() {
+            unknown.sort();
+            let warning = SettingsWarning::UnknownKeys {
+                path: path.to_path_buf(),
+                keys: unknown,
+            };
+            eprintln!("[yeban-app] {}", warning.message_in(Language::ZhCn));
+            record_warning(warning);
+        }
     }
     Settings {
         language: value
@@ -1153,6 +1228,13 @@ fn clamped_size(
     json_f32(object, key).map_or(default, |value| value.clamp(range.0, range.1))
 }
 
+/// 读保存的窗口缩放比（×1000）；缺失或越界 ⇒ `None`（恢复时回退当前缩放比）。
+fn parse_window_scale_milli(object: &serde_json::Map<String, serde_json::Value>) -> Option<u32> {
+    let value = object.get("scale_milli")?.as_u64()?;
+    let value = u32::try_from(value).ok()?;
+    WINDOW_SCALE_MILLI_RANGE.contains(&value).then_some(value)
+}
+
 /// 解析窗口几何：四个数（x / y / width / height）任一缺失、类型错或
 fn parse_window_geometry(value: &serde_json::Value) -> Option<WindowGeometry> {
     let object = value.as_object()?;
@@ -1172,6 +1254,7 @@ fn parse_window_geometry(value: &serde_json::Value) -> Option<WindowGeometry> {
         width: u32::try_from(width).ok()?,
         height: u32::try_from(height).ok()?,
         maximized: json_bool(object, "maximized").unwrap_or(false),
+        scale_milli: parse_window_scale_milli(object),
     })
 }
 
@@ -1252,6 +1335,7 @@ fn layout_to_json(layout: &WindowLayout) -> serde_json::Value {
                 "width": window.width,
                 "height": window.height,
                 "maximized": window.maximized,
+                "scale_milli": window.scale_milli,
             }),
         );
     }
@@ -2270,6 +2354,53 @@ mod tests {
     }
 
     #[test]
+    fn window_geometry_roundtrips_scale_milli_and_tolerates_legacy_files() {
+        // T-FIX-2019200：新写回带 scale_milli，旧文件缺该字段照样能读（回退当前）。
+        let path = temp_settings_path("scale-milli");
+        let settings = Settings {
+            layout: Some(WindowLayout {
+                window: Some(WindowGeometry {
+                    x: -1900,
+                    y: 40,
+                    width: 1600,
+                    height: 900,
+                    maximized: false,
+                    scale_milli: Some(1500),
+                }),
+                ..WindowLayout::default()
+            }),
+            ..Settings::default()
+        };
+        save_to(&path, &settings).expect("写设置");
+        let loaded = load_from(&path);
+        let window = loaded
+            .layout
+            .and_then(|layout| layout.window)
+            .expect("窗口几何应能读回");
+        assert_eq!(window.x, -1900);
+        assert_eq!(window.width, 1600);
+        assert_eq!(window.scale_milli, Some(1500));
+
+        let legacy = serde_json::json!({
+            "layout": { "window": { "x": -1920, "y": 0, "width": 1600, "height": 900 } }
+        });
+        let parsed = parse_window_geometry(&legacy["layout"]["window"]).expect("旧文件几何仍可读");
+        assert_eq!(
+            parsed.scale_milli, None,
+            "缺 scale_milli ⇒ None（恢复时回退当前缩放比）"
+        );
+        let out_of_range = serde_json::json!({
+            "x": 0, "y": 0, "width": 1600, "height": 900, "scale_milli": 50
+        });
+        assert_eq!(
+            parse_window_geometry(&out_of_range).and_then(|geometry| geometry.scale_milli),
+            None,
+            "越界缩放比按缺失处理"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
     fn startup_language_cli_stored_detected_precedence() {
         // T-FIX-2016014 验收：--lang / 已存选择 / 自动检测三路各测。
         assert_eq!(
@@ -2397,6 +2528,7 @@ mod tests {
                 | SettingsWarning::CorruptFile { path, .. }
                 | SettingsWarning::LockFailure { path, .. }
                 | SettingsWarning::UnsupportedAudioSampleRate { path, .. }
+                | SettingsWarning::UnknownKeys { path, .. }
                 | SettingsWarning::DroppedMidiLearnBindings { path, .. } => {
                     path.as_path() == target
                 }
@@ -2533,5 +2665,153 @@ mod tests {
                 .contains("could not be loaded and were dropped"),
             "英文告警须同义"
         );
+    }
+    /// T-FIX-2019269 F1：Windows 编辑器存下的 UTF-8 BOM 不得把整份设置判损坏。
+    #[test]
+    fn leading_bom_settings_load_cleanly() {
+        let path = temp_settings_path("bom-valid");
+        std::fs::write(
+            &path,
+            "\u{feff}{\"language\":\"de\",\"theme\":\"brand\",\"debug_output\":true}",
+        )
+        .expect("write BOM settings");
+        let _ = take_pending_warnings_for(&path);
+        let settings = load_from(&path);
+        assert_eq!(
+            settings.language,
+            Some(Language::DeDe),
+            "BOM 后的键必须生效"
+        );
+        assert_eq!(settings.theme, Some(crate::cli::Theme::Brand));
+        assert!(settings.debug_output, "布尔键同样要读进来");
+        assert!(
+            take_pending_warnings_for(&path).is_empty(),
+            "带 BOM 的合法设置不得告警"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn without_bom_settings_load_unchanged() {
+        let path = temp_settings_path("no-bom");
+        std::fs::write(&path, "{\"language\":\"ja\"}").expect("write plain settings");
+        let _ = take_pending_warnings_for(&path);
+        assert_eq!(load_from(&path).language, Some(Language::JaJp));
+        assert!(take_pending_warnings_for(&path).is_empty());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// 只有文件头那**一个** BOM 被剥掉；BOM 之后仍是坏 JSON 时照样走损坏路径。
+    #[test]
+    fn bom_with_broken_json_still_counts_as_corrupt() {
+        let path = temp_settings_path("bom-broken");
+        std::fs::write(&path, "\u{feff}{\"language\":").expect("write broken BOM settings");
+        let _ = take_pending_warnings_for(&path);
+        let settings = load_from(&path);
+        assert_eq!(settings.language, None, "坏 JSON 必须回落默认");
+        let warnings = take_pending_warnings_for(&path);
+        assert!(
+            matches!(warnings.as_slice(), [SettingsWarning::CorruptFile { .. }]),
+            "BOM+坏 JSON 仍须判损坏：{warnings:?}"
+        );
+        assert!(
+            !path.exists(),
+            "判损坏时原文件必须已改名备份（.corrupt-<ms>），不得留在原地"
+        );
+        for entry in std::fs::read_dir(std::env::temp_dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("yeban-settings-bom-broken-") && name.contains(".corrupt-") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    /// 只剥文件头一个：正文中间的 FEFF 不参与剥离（否则会改动用户字符串）。
+    #[test]
+    fn only_the_leading_bom_is_stripped() {
+        assert_eq!(strip_leading_bom("\u{feff}{}"), "{}");
+        assert_eq!(strip_leading_bom("{}\u{feff}"), "{}\u{feff}");
+        assert_eq!(strip_leading_bom("\u{feff}\u{feff}{}"), "\u{feff}{}");
+        assert_eq!(strip_leading_bom("{}"), "{}");
+    }
+
+    /// T-FIX-2018303 验收：手加未知键启动必须点名告警，已知键照常生效。
+    #[test]
+    fn unknown_settings_keys_warn_loudly_and_are_named() {
+        let path = temp_settings_path("unknown-keys");
+        std::fs::write(
+            &path,
+            "{\"language\":\"en\",\"future_key_a\":1,\"future_key_b\":{\"x\":2}}",
+        )
+        .expect("write dirty settings");
+        let _ = take_pending_warnings_for(&path);
+        let settings = load_from(&path);
+        assert_eq!(settings.language, Some(Language::EnUs), "已知键照常生效");
+        let warnings = take_pending_warnings_for(&path);
+        assert_eq!(warnings.len(), 1, "未知键只记一条：{warnings:?}");
+        let SettingsWarning::UnknownKeys { keys, .. } = &warnings[0] else {
+            panic!("须记未知键告警：{warnings:?}");
+        };
+        assert_eq!(
+            keys,
+            &vec!["future_key_a".to_owned(), "future_key_b".to_owned()],
+            "按键名字典序点名"
+        );
+        let zh = warnings[0].message_in(Language::ZhCn);
+        assert!(
+            zh.contains("future_key_a") && zh.contains("future_key_b"),
+            "中文告警须点名每个未知键：{zh}"
+        );
+        assert!(
+            warnings[0]
+                .message_in(Language::EnUs)
+                .contains("unknown key"),
+            "英文告警须同义"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// T-FIX-2018303 漂移守卫：写盘侧新增的顶层键必须同步进 `SETTINGS_KNOWN_KEYS`，
+    /// 否则自家写出的文件会在下次启动被当成未知键告警。
+    #[test]
+    fn saved_keys_are_all_known() {
+        let path = temp_settings_path("known-keys");
+        let settings = Settings {
+            debug_output: true,
+            scroll_in_play: true,
+            smart_download: Some(false),
+            github_proxy: Some(true),
+            audio_output_device: Some("dev-out".to_owned()),
+            audio_input_device: Some("dev-in".to_owned()),
+            midi_input_device: Some("midi-in".to_owned()),
+            midi_output_device: Some("midi-out".to_owned()),
+            input_latency_ms: Some(12.5),
+            audio_buffer_size: Some(256),
+            audio_sample_rate: Some(48_000),
+            audio_parallel_workers: Some(2),
+            ..Settings::default()
+        };
+        save_to(&path, &settings).expect("wrote settings");
+        let text = std::fs::read_to_string(&path).expect("read settings");
+        let value: serde_json::Value = serde_json::from_str(&text).expect("valid json");
+        let unknown: Vec<&String> = value
+            .as_object()
+            .expect("settings object")
+            .keys()
+            .filter(|key| !SETTINGS_KNOWN_KEYS.contains(&key.as_str()))
+            .collect();
+        assert!(unknown.is_empty(), "写盘键不在闭集内：{unknown:?}");
+        let _ = take_pending_warnings_for(&path);
+        let _ = load_from(&path);
+        let warnings = take_pending_warnings_for(&path);
+        assert!(
+            warnings.is_empty(),
+            "自家写出的文件不得报未知键：{warnings:?}"
+        );
+        let _ = std::fs::remove_file(&path);
     }
 }

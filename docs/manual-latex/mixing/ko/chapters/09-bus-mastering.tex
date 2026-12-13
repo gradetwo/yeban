@@ -233,7 +233,7 @@ Yeban UI는 ``LUFS''라는 글자를 보여 주지만, 실시간 읽기와 내�
 
 \begin{itemize}
   \item \textbf{\texttt{bext} 진실}: GUI WAV에 \texttt{bext} 없음. MCP Pcm24는 \texttt{bext}를 쓰지만 다섯 항목 모두 UNKNOWN이라 측정값을 담지 않는다. \texttt{bext} v1에는 라우드니스 항목이 없다. 최대 모멘터리/숏텀은 GUI 라인, \texttt{WavExportReport}, MCP 응답 어디에도 없다.
-  \item 잔류: CLI \texttt{--limiter}는 \texttt{--export-wav}와 필수 쌍이며 메인 페이더 뒤 버스 리미터를 실행한다(기본 꺼짐, 33프레임 룩어헤드 보상). TUI \texttt{:measure}/\texttt{:loudness}는 쓰지 않고 렌더링해 트루 피크/인티그레이티드/LRA를 재고 $-1.0$ dBTP 기준으로 판정한다(판정만). MCP 어휘는 \texttt{verdict}, \texttt{gainBound}, \texttt{reachability.cause}, \texttt{measurementNote}, 실패 \texttt{reasonKind}. \texttt{reachableIntegratedLufs}는 MCP 응답에만 있고 CLI 영수증에 없다. 모노 경계: 버스 리미터와 라우드니스 프리셋은 비스테레오를 거부하고, 모노 측정은 듀얼 모노 복제이며, GUI 모노+뜨거운 사전 검사는 리미터를 자동 켠 뒤 실패한다. 스템에는 라우드니스 목표/\texttt{normalize}가 없다(MCP 고정 false/none). 검증: 중복 스위치 거부, \texttt{--true-peak-ceiling}은 $\le0$만 있고 하한 없음, \texttt{--export-wav} 없는 라우드니스 스위치는 사용법 오류, MCP \texttt{masteringClipper} 단독은 \texttt{INVALID\_PARAMETER\_RANGE}. GUI 내보내기 대화상자에는 피크 정규화가 없지만 클립 우클릭 메뉴에는 $-1.0$ dBFS 피크 정규화가 있다. 측정은 양자화/인코딩 전 부동소수 샘플이라 디코딩 후와 다를 수 있다. 자동 리미터 사전 검사는 K 가중 없는 레이트에서 발동하지 않고 모노에서는 발동 후 실패한다.
+  \item 잔류: CLI \texttt{--limiter}는 \texttt{--export-wav}와 필수 쌍이며 메인 페이더 뒤 버스 리미터를 실행한다(기본 꺼짐, 33프레임 룩어헤드 보상). TUI \texttt{:measure}/\texttt{:loudness}는 쓰지 않고 렌더링해 트루 피크/인티그레이티드/LRA를 재고 $-1.0$ dBTP 기준으로 판정한다(판정만). MCP 어휘는 \texttt{verdict}, \texttt{gainBound}, \texttt{reachability.cause}, \texttt{measurementNote}, 실패 \texttt{reasonKind}. \texttt{reachableIntegratedLufs}는 MCP 응답에만 있고 CLI 영수증에 없다. 모노 경계: 버스 리미터는 모노와 스테레오를 지원하고 2채널 초과는 크게 거부한다. 라우드니스 프리셋은 여전히 비스테레오를 거부하고, 모노 측정은 듀얼 모노 복제이며, GUI 모노+뜨거운 사전 검사는 리미터를 자동 켜고 정상적으로 제한한다. 스템에는 라우드니스 목표/\texttt{normalize}가 없다(MCP 고정 false/none). 검증: 중복 스위치 거부, \texttt{--true-peak-ceiling}은 $\le0$만 있고 하한 없음, \texttt{--export-wav} 없는 라우드니스 스위치는 사용법 오류, MCP \texttt{masteringClipper} 단독은 \texttt{INVALID\_PARAMETER\_RANGE}. GUI 내보내기 대화상자에는 피크 정규화가 없지만 클립 우클릭 메뉴에는 $-1.0$ dBFS 피크 정규화가 있다. 측정은 양자화/인코딩 전 부동소수 샘플이라 디코딩 후와 다를 수 있다. 자동 리미터 사전 검사는 K 가중 없는 레이트에서 발동하지 않는다. 모노에서는 발동해 실패하지 않고 정상적으로 제한한다.
   \item \textbf{라우드니스 히스토리 곡선도 시리즈 내보내기도 없다}: 1 s마다 샘플링되는 내부 3 s 숏텀 시리즈(\texttt{short\_term\_values})는 LRA 계산만을 위해 존재하며 프로덕션 소비자가 없다. UI에 히스토리 그래프가 없고 CSV나 그 밖의 시리즈 내보내기도 없다. 라이브 쪽에는 히스토그램 누적기만, MCP 쪽에는 아래 64개 읽기 꼬리만 있다.
   \item \textbf{MCP 읽기 히스토리}: \texttt{yeban\_query\_engine\_state}의 \texttt{readingsStream}은 가장 최근 64개의 엔진 읽기만 보관한다. 이전 응답의 \texttt{readingsRevision}을 \texttt{since} 커서로 넘기면 그보다 큰 리비전의 읽기만 반환된다. 64개 꼬리에서 이미 밀려난 커서는 \texttt{agedOut}을 반환하고 증분은 반환하지 않는다. 각 읽기는 다섯 개의 라우드니스 필드 \texttt{integratedLufs}, \texttt{momentaryLufs}, \texttt{shortTermLufs}, \texttt{loudnessRangeLu}, \texttt{truePeakDbtp}를 가진다. 필드가 \texttt{null}이면 측정되지 않았거나 호스트 엔진 미러가 없다는 뜻이지 0이 아니다.
   \item \textbf{내보내기 레벨 통계 필드}: \texttt{headroomDb}는 헤드룸으로 $-\texttt{truePeakDbtp}$와 같다(음수면 이미 초과, 측정할 수 없으면 \texttt{null}). \texttt{clippedSamples}는 $|sample|>1.0$이어서 24-bit 양자화기가 $\pm1.0$으로 클램프할 샘플 수다. \texttt{limiter\_reductions}(밑줄 표기에 주의)는 이번에 내보내기 버스 리미터가 줄인 샘플 수다. \texttt{loudestSource}는 소스별 피크가 가장 큰 소스다. 가장 큰 소스 자체는 풀 스케일을 넘지 않았는데도 마스터가 클리핑된다면 클리핑은 여러 소스의 합산에서 온 것이며, 그 소스 하나만 줄여서는 해결되지 않는다. 제안대로 마스터를 줄이거나 소스별로 다시 균형을 맞추라.
@@ -256,7 +256,7 @@ Yeban UI는 ``LUFS''라는 글자를 보여 주지만, 실시간 읽기와 내�
 \hline
 출력 경로 & 없음 & 찾아보기 또는 직접 입력. 경로만으로는 내보내지 않습니다 \\
 샘플 레이트 & \texttt{auto} & 프로젝트를 따릅니다. 현재 레이트를 표시하지 않으므로 \texttt{auto}를 고정 48 kHz로 보면 안 됩니다 \\
-비트 깊이 & \texttt{24} & 정수 16/24는 TPDF 디더, 32f는 디더 없이 그대로; FLAC은 디더 없이 결정적으로 반올림하고, 32f와 FLAC 조합은 분명히 거부 \\
+비트 깊이 & \texttt{24} & WAV/BW64의 정수 16/24는 TPDF 디더, 32f는 디더 없이 그대로; FLAC은 디더 없이 결정적으로 반올림하고, 32f와 FLAC 조합은 분명히 거부 \\
 채널 & \texttt{2} & 모노 1 / 스테레오 2, 기본은 스테레오 \\
 컨테이너 & \texttt{WAV} & WAV 또는 BW64 \\
 ADM 데이터 디렉터리 & 빈 값 & 비우면 ADM을 쓰지 않고, 채우면 BW64로 내보냅니다 \\
@@ -306,7 +306,7 @@ MCP 렌더링의 \texttt{targetLufs}는 $[-70,0]$을 받는다. 값을 주면 �
   \item \textbf{라우드니스 프리셋 선택 입구는 없다}: 위 표의 스트리밍 $-14$ / EBU R128 $-23$은 수치 예시일 뿐이며 CLI/MCP는 수치 목표만 받고 선택 가능한 내장 프리셋은 없다. MCP 진피크 상한은 $-1.0$ dBTP 고정이라 따로 설정할 수 없고, 따로 설정하는 것은 CLI \texttt{--true-peak-ceiling}뿐이며 상한만 주면 감쇠만 하고 라우드니스를 올리지 않는다.
   \item \textbf{MCP 피크 정규화}: GUI에는 피크 정규화가 없지만 MCP \texttt{normalize:true}에는 있다. 샘플 피크를 풀 스케일까지 올린 뒤 $0.0$ dBTP 진피크 천장으로 trim한다. \texttt{targetLufs}와 함께 주면 피크 정규화가 먼저, 라우드니스 적용이 나중이다.
   \item \textbf{적분 표시 리셋}: 컨트롤룸 적분 LUFS와 진피크 홀드는 엔진 준비 시점부터 누적되며 엔진 재구축(adopt)이나 과부하 래치 해제 때 리셋되고 수동 리셋 버튼은 없다. 정지하면 적분 표시와 진피크 홀드가 리셋되고, 다시 재생하면 0부터 누적된다. 라이브 적분은 퀀텀별 momentary 읽기로 히스토그램을 채우며 오프라인 400 ms/100 ms hop 게이트 적분과 완전히 동형이 아니므로, 위의 ``400 ms 블록 누적''은 근사 표현이고 라이브값과 내보내기 실측에 작은 차이가 있을 수 있다.
-  \item \textbf{Limiter 진피크 정의와 제안}: \texttt{limiter\_true\_peak} 값 1은 3차 보간 추정기이며 BS.1770-4의 4$\times$ 오버샘플링 표가 아니다. 피크 목표는 임계값과 천장 중 낮은 쪽이다. 내보내기 16$\times$ 실측, 컨트롤룸 4$\times$ 홀드와 다른 세 번째 정의이다. 체크리스트의 ``X dB 줄이기 제안''은 보고서 필드 \texttt{suggestedTrimDb}에 대응한다.
+  \item \textbf{Limiter 진피크 정의와 제안}: \texttt{limiter\_true\_peak} 값 1은 3차 보간 추정기이며 BS.1770-4의 4$\times$ 오버샘플링 표가 아니다. 출력 점근선은 천장(ceiling)이며 임계값(threshold)은 제한이 시작되는 시점만 정한다. 피크가 임계값을 넘으면 게인은 천장/피크 비율로 낮아진다. 내보내기 16$\times$ 실측, 컨트롤룸 4$\times$ 홀드와 다른 세 번째 정의이다. 체크리스트의 ``X dB 줄이기 제안''은 보고서 필드 \texttt{suggestedTrimDb}에 대응한다.
 \end{itemize}
 
 \section{내보내기 전 체크리스트}

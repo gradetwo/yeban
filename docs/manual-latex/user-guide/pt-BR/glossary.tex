@@ -17,6 +17,8 @@
   \item[piano roll] Um editor de notas MIDI com tempo no eixo horizontal e altura no eixo vertical. 钢琴卷帘.
   \item[nota] Um evento MIDI com altura, velocidade e tempo de início/fim. 音符.
   \item[MIDI] O padrão para representar e trocar eventos de notas e controladores entre instrumentos e software. MIDI.
+  \item[CC (Control Change)] Mensagem MIDI de mudança de controle (byte de status \texttt{0xB0}) com número de controlador 0--127 e valor de 7 bits; as lanes CC, o \texttt{on\_cc} do SFZ e o MIDI Learn endereçam o controlador pelo número.
+  \item[MIDI Learn] Vincular um CC recebido ao volume ou ao panorama da faixa selecionada; a vinculação age pelo banco global de CC da sessão, não fica presa a uma faixa, vive no \texttt{settings.json} local e tem limite de 64 entradas.
   \item[velocidade] O valor de intensidade de uma nota. 力度.
   \item[quantização] Ajustar o tempo das notas à grade. 量化.
   \item[swing] Duas escalas diferentes: swing de quantização 0--100\%, 0\% reto, 100\% meia célula atrasado; swing da caixa de ritmos 500--1000‰, 500‰ reto (máximo de interface 700‰). Sem modelos de groove. 摇摆。
@@ -70,7 +72,7 @@
   \item[faixa de retorno auxiliar] Uma faixa que recebe e soma sends (tipo do modelo AuxReturn); o texto do menu de nova faixa é «+ Nova faixa de bus auxiliar». Sem limite por projeto; ignorada por padrão na exportação de stems e exportada apenas com includeBuses: true explícito. 辅助返回轨.
   \item[sala de controle] Um painel direito com monitoração master e leituras de loudness; F4 alterna. 监听控制室.
   \item[monitoração de entrada] Chave de escuta em tempo real da entrada de gravação; reproduz a porta de entrada selecionada. 输入监听。
-  \item[loudness / LUFS / dBTP] O volume percebido em LUFS e o true peak em dBTP; a sala de controle mostra os dois e, na exportação, eles são verificados contra o alvo de loudness e o teto de pico; só normaliza quando a CLI ou o MCP dão um alvo explícito, sem alvo não normaliza. 响度。
+  \item[loudness / LUFS / dBTP] O volume percebido em LUFS e o true peak em dBTP; a sala de controle mostra os dois e, na exportação, eles são verificados contra o alvo de loudness e o teto de pico; só normaliza quando a CLI ou o MCP dão um alvo explícito, sem alvo não normaliza. Exceção: o \texttt{normalize:true} do MCP é normalização de pico (escalado à escala completa, teto de true peak $0{,}0$ dBTP) e normaliza mesmo sem alvo de loudness. Leituras relacionadas: LRA (\texttt{loudnessRangeLu}), \texttt{suggestedTrimDb}, \texttt{loudness.verdict}, \texttt{loudness.gainBound}; veja o capítulo 8. 响度。
   \item[compensação de latência (PDC)] Compensa a latência introduzida por plugins e pela cadeia de dispositivos para alinhar os sinais no tempo. 延迟补偿。
   \item[mudo / solo] Interruptores no cabeçalho da faixa: mudo silencia a faixa; solo: quando qualquer faixa está em solo, todas as que não estão em solo nem são solo-safe ficam mudas; várias faixas podem estar em solo ao mesmo tempo, as solo-safe continuam soando e mudo vence o solo. 静音 / 独奏.
   \item[automação] Uma curva de parâmetro ao longo do tempo gravada e reproduzida; Cmd/Ctrl+Shift+A mostra a faixa. 自动化.
@@ -107,7 +109,7 @@
   \item[ULID] Uma representação de identificador único ordenável usada para entidades. ULID.
   \item[tópico de ajuda] Uma âncora de tópico de ajuda nomeada em inglês minúsculo com hífens; a maioria está disponível apenas fora do app. 帮助主题.
   \item[visita guiada] O tour integrado da interface em sete passos --- página de boas-vindas, barra de transporte, área de arranjo, piano roll, console de mixagem e, por fim, inspetor e biblioteca de sons; abre-se à mão em Ajuda $\to$ Visita guiada e não surge automaticamente enquanto o seletor de inicialização está aberto. 新手引导。
-\item[MIDI Clock] Sincronização por pulsos de batida a 24 PPQN: como host, a reprodução envia Start (0xFA), Timing Clock (0xF8) e Stop (0xFC); como escravo, só o BPM é seguido, não o início/parada do transporte.
+\item[MIDI Clock] Sincronização por pulsos de batida a 24 PPQN: como host, a reprodução envia Start (0xFA), Timing Clock (0xF8) e Stop (0xFC); como escravo, só reescreve a exibição de BPM na tela: não muda o mapa de tempo, a velocidade de reprodução não segue e o início/parada do transporte também não é seguido.
 
   \item[leitor de tela (screen reader)] Tecnologia assistiva que fala em voz alta os elementos e o estado da interface; o Yeban expõe papéis, rótulos e ações padrão dos elementos pela árvore de acessibilidade do Slint (AccessKit), e as faixas de estado são anunciadas com o papel banner.
 

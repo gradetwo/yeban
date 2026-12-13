@@ -1582,7 +1582,7 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 .collect()
         };
         if selected.is_empty() {
-            ui.set_roll_edit_status("先选中音符，再改通道".into());
+            ui.set_roll_edit_status(crate::tr!("先选中音符，再改通道").into());
             return;
         }
         let Some(ops) = port.with_project(|project| {
@@ -1625,7 +1625,7 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
             return;
         };
         if ops.is_empty() {
-            ui.set_roll_edit_status("通道已到 0..=15 边界（或音符已不存在）".into());
+            ui.set_roll_edit_status(crate::tr!("通道已到 0..=15 边界（或音符已不存在）").into());
             return;
         }
         if port.commit_ops(now_ms(), "set note channel", ops).is_err() {
@@ -1809,7 +1809,7 @@ pub(super) fn install_roll_click(
                         roll_row_for_pitch(&ui, pitch),
                     );
                 } else {
-                    ui.set_module_status("试听: 行号超出可发声范围".into());
+                    ui.set_module_status(crate::tr!("试听: 行号超出可发声范围").into());
                     ui.set_module_status_succeeded(false);
                 }
                 return;
@@ -1886,8 +1886,8 @@ pub(super) fn install_roll_click(
                         })
                     })
                     .map_or_else(String::new, |channel| match channel {
-                        Some(channel) => format!("通道 {channel}（右键可改）"),
-                        None => "通道 跟随轨道（右键可改）".to_owned(),
+                        Some(channel) => crate::trf!("通道 {}（右键可改）", channel),
+                        None => crate::tr!("通道 跟随轨道（右键可改）"),
                     })
             } else {
                 String::new()
@@ -1917,7 +1917,9 @@ pub(super) fn install_roll_click(
                 crate::input::ToolClick::DrawNote => {
                     if let Some(index) = hit {
                         let pitch = view.notes[index].pitch;
-                        ui.set_roll_edit_status(PENCIL_EXISTING_NOTE_SELECTED_STATUS.into());
+                        ui.set_roll_edit_status(
+                            crate::i18n::tr(PENCIL_EXISTING_NOTE_SELECTED_STATUS).into(),
+                        );
                         ui.invoke_piano_key_audition(
                             midi_pitch_name(pitch).into(),
                             roll_row_for_pitch(&ui, pitch),
@@ -6589,7 +6591,46 @@ pub fn clip_trim_ops_for(
     ops
 }
 
-/// 裁剪手势的像素位移 ⇒ `(裁掉的 tick, 新时长 tick)`（纯函数）。
+/// 裁剪手势的像素位移 ⇒ `(裁掉的 tick, 新时长 tick)`（纯函数，显式网格版）。
+///
+/// 生产裁边路径传 `arr_snap_ticks_from_ui`（编排吸附控件唯一读点，关吸附 ⇒
+/// `0` 自由落点），与剪辑拖动统一（T-FIX-2018003，审计 573 B1）。
+#[must_use]
+pub fn clip_trim_target_duration_with_grid(
+    start_tick: u64,
+    old_duration_ticks: u64,
+    edge: ClipTrimEdge,
+    delta_px: f32,
+    ticks_per_pixel: u64,
+    grid_ticks: u64,
+) -> (u64, u64) {
+    if old_duration_ticks <= 1 {
+        return (0, old_duration_ticks);
+    }
+    match edge {
+        ClipTrimEdge::Start => {
+            let target =
+                clip_drag_target_tick_with_grid(start_tick, delta_px, ticks_per_pixel, grid_ticks)
+                    .clamp(
+                        start_tick,
+                        start_tick.saturating_add(old_duration_ticks - 1),
+                    );
+            let trimmed = target - start_tick;
+            (trimmed, old_duration_ticks - trimmed)
+        }
+        ClipTrimEdge::End => {
+            let old_end = start_tick.saturating_add(old_duration_ticks);
+            let target_end =
+                clip_drag_target_tick_with_grid(old_end, delta_px, ticks_per_pixel, grid_ticks)
+                    .clamp(start_tick.saturating_add(1), old_end);
+            let new_duration = target_end - start_tick;
+            (old_duration_ticks - new_duration, new_duration)
+        }
+    }
+}
+
+/// 旧入口（固定 1/16 网格）保留给既有判据 / 非 UI 调用方；生产裁边改走
+/// [`clip_trim_target_duration_with_grid`] + `arr_snap_ticks_from_ui`。
 #[must_use]
 pub fn clip_trim_target_duration(
     start_tick: u64,
@@ -6598,26 +6639,14 @@ pub fn clip_trim_target_duration(
     delta_px: f32,
     ticks_per_pixel: u64,
 ) -> (u64, u64) {
-    if old_duration_ticks <= 1 {
-        return (0, old_duration_ticks);
-    }
-    match edge {
-        ClipTrimEdge::Start => {
-            let target = clip_drag_target_tick(start_tick, delta_px, ticks_per_pixel).clamp(
-                start_tick,
-                start_tick.saturating_add(old_duration_ticks - 1),
-            );
-            let trimmed = target - start_tick;
-            (trimmed, old_duration_ticks - trimmed)
-        }
-        ClipTrimEdge::End => {
-            let old_end = start_tick.saturating_add(old_duration_ticks);
-            let target_end = clip_drag_target_tick(old_end, delta_px, ticks_per_pixel)
-                .clamp(start_tick.saturating_add(1), old_end);
-            let new_duration = target_end - start_tick;
-            (old_duration_ticks - new_duration, new_duration)
-        }
-    }
+    clip_trim_target_duration_with_grid(
+        start_tick,
+        old_duration_ticks,
+        edge,
+        delta_px,
+        ticks_per_pixel,
+        ROLL_SNAP_GRID_TICKS,
+    )
 }
 
 /// `Cmd/Ctrl+Shift+←/→`（±1 ms）/ `Cmd/Ctrl+Shift+Alt+←/→`（±0.1 ms）：把\"选中音频
@@ -7265,11 +7294,13 @@ pub(super) fn clip_menu_fade(ui: &MainWindow, port: &Rc<UndoPort>, menu: ClipFad
     }
 }
 
-/// 选中片段 → `clip_pool` 里的音频增益与资产哈希（非音频 / 无摆放 ⇒ 带原因的拒绝）。
+/// 选中片段 → `clip_pool` 里的音频增益、资产哈希与摆放窗口
+/// （素材内起始帧 + 窗口帧数，与波形绘制 `waveform_peaks_for` 同口径；
+/// 非音频 / 无摆放 ⇒ 带原因的拒绝）。
 pub(super) fn selected_audio_clip(
     project: &YebanProjectV1,
     ui: &MainWindow,
-) -> Result<(EntityId, f32, String), String> {
+) -> Result<(EntityId, f32, String, u64, u64), String> {
     let selected = selected_clip_ulids_or_primary(ui);
     let primary = some_or_return!(
         selected.first(),
@@ -7284,7 +7315,23 @@ pub(super) fn selected_audio_clip(
     );
     match &entry.content {
         yeban_model::project::ClipContent::Audio { asset, gain_db, .. } => {
-            Ok((placement.clip_id, *gain_db, asset.0.clone()))
+            // T-FIX-2017877 B1：窗口帧数与 bridge::clip_view 的 source_frames
+            // 同一换算（duration_ticks × 基准 BPM × 采样率），保证归一化取峰
+            // 区间与波形绘制区间一致。
+            let source_frames = yeban_model::time_math::ticks_to_frames(
+                placement.duration_ticks,
+                project.bpm,
+                yeban_model::ids::PPQ,
+                project.audio_config.sample_rate.hz(),
+            )
+            .unwrap_or(0);
+            Ok((
+                placement.clip_id,
+                *gain_db,
+                asset.0.clone(),
+                placement.source_start_samples.unwrap_or(0),
+                source_frames,
+            ))
         }
         yeban_model::project::ClipContent::Midi { .. } => {
             Err("[编曲] 该片段是 MIDI，峰值归一化与增益调整只对音频片段有效".to_owned())
@@ -7327,22 +7374,23 @@ pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
         update_toast(ui, "[编曲] 峰值归一化失败：没有打开的工程");
         return;
     };
-    let (clip_id, old_gain_db, asset) = match selected_res {
+    let (clip_id, old_gain_db, asset, source_start_samples, source_frames) = match selected_res {
         Ok(values) => values,
         Err(message) => {
             update_toast(ui, &message);
             return;
         }
     };
-    let peaks = crate::waveform_cache::peaks(&asset, usize::MAX);
-    let peak = peaks.iter().copied().fold(0.0_f32, f32::max);
-    if peaks.is_empty() {
+    // T-FIX-2017877 B1：按摆放窗口取峰（与波形绘制同源），不再取整条资产
+    // 峰值——裁切片段窗口外更响的瞬态不参与，窗口峰值才能落到 -1.0 dBFS。
+    let Some(peak) = crate::waveform_cache::span_peak(&asset, source_start_samples, source_frames)
+    else {
         update_toast(
             ui,
             "[编曲] 峰值归一化失败：该片段的波形尚未测出（资产缺失或未分析）",
         );
         return;
-    }
+    };
     if !peak.is_finite() || peak <= 0.0 {
         update_toast(ui, "[编曲] 峰值归一化失败：该片段是静默源（峰值 0）");
         return;
@@ -7486,8 +7534,8 @@ pub(super) fn commit_clip_drag(
             } else {
                 "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"
             };
-            ui.set_module_status(reason.into());
-            ui.set_module_status_text("整组未移动".into());
+            ui.set_module_status(crate::i18n::tr(reason).into());
+            ui.set_module_status_text(crate::tr!("整组未移动").into());
             ui.set_module_status_succeeded(false);
         }
         return;
@@ -7563,8 +7611,8 @@ pub(super) fn commit_clip_drag(
     }
     if port.commit_ops(now_ms(), "select: move clip", ops).is_err() {
         let reason = "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）";
-        ui.set_module_status(reason.into());
-        ui.set_module_status_text("片段未移动".into());
+        ui.set_module_status(crate::i18n::tr(reason).into());
+        ui.set_module_status_text(crate::tr!("片段未移动").into());
         ui.set_module_status_succeeded(false);
         return;
     }
@@ -7651,12 +7699,13 @@ pub(super) fn preview_clip_trim(
         return;
     };
     let ticks_per_pixel = roll_ticks_per_pixel(ui);
-    let (trimmed, _) = clip_trim_target_duration(
+    let (trimmed, _) = clip_trim_target_duration_with_grid(
         start_tick,
         duration_ticks,
         edge,
         x - ui.get_clip_trim_origin_x(),
         ticks_per_pixel,
+        arr_snap_ticks_from_ui(ui),
     );
     ui.set_clip_trim_preview_px(clip_drag_preview_dx_px(0, trimmed, ticks_per_pixel));
 }
@@ -7679,14 +7728,16 @@ pub(super) fn commit_clip_trim(
     clear_clip_trim(ui);
     let port = some_or_return!(port);
     let ticks_per_pixel = roll_ticks_per_pixel(ui);
+    let arr_snap = arr_snap_ticks_from_ui(ui);
     let Some(Some(ops)) = port.with_project(|project| {
         let (_, _, placement) = clip_placement_for(project, clip_ulid)?;
-        let (trimmed, _) = clip_trim_target_duration(
+        let (trimmed, _) = clip_trim_target_duration_with_grid(
             placement.start_tick,
             placement.duration_ticks,
             edge,
             x - origin,
             ticks_per_pixel,
+            arr_snap,
         );
         Some(clip_trim_ops_for(project, clip_ulid, edge, trimmed))
     }) else {
@@ -7697,8 +7748,8 @@ pub(super) fn commit_clip_trim(
     }
     if port.commit_ops(now_ms(), "trim clip", ops).is_err() {
         let reason = "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）";
-        ui.set_module_status(reason.into());
-        ui.set_module_status_text("片段未裁剪".into());
+        ui.set_module_status(crate::i18n::tr(reason).into());
+        ui.set_module_status_text(crate::tr!("片段未裁剪").into());
         ui.set_module_status_succeeded(false);
         return;
     }
@@ -8077,7 +8128,7 @@ pub(super) fn install_roll_scroll(
                     let next_pitch = (i32::from(current_pitch) + steps).clamp(0, 112) as u8;
                     if next_pitch != current_pitch {
                         let range_label = apply_roll_pitch_range(&ui, next_pitch);
-                        ui.set_module_status(format!("钢琴卷帘音域: {range_label}").into());
+                        ui.set_module_status(crate::trf!("钢琴卷帘音域: {}", range_label).into());
                         ui.set_module_status_succeeded(true);
                         pitch_changed = true;
                     }
@@ -8629,44 +8680,73 @@ pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayo
     ui.set_console_maximized(layout.console_maximized);
     if let Some(window) = layout.window {
         let handle = ui.window();
-        let mut corrected = window;
-        let mut clamped = false;
-        let (size, position) = if window.maximized {
-            ((window.width, window.height), (window.x, window.y))
-        } else {
-            let area = crate::work_area::client_area_physical().unwrap_or(
-                crate::work_area::PhysicalArea {
-                    x: 0,
-                    y: 0,
-                    width: 0,
-                    height: 0,
-                },
+        let ui_scale = handle.scale_factor();
+        let current_scale = crate::work_area::effective_scale_factor(ui_scale);
+        if window.maximized {
+            // 最大化时的尺寸/位置由窗口管理器定：先把保存值还回去，再交给
+            // `set_maximized`（Slint 会套上最大化），不做任何夹取。
+            handle.set_size(slint::PhysicalSize::new(window.width, window.height));
+            handle.set_position(slint::PhysicalPosition::new(window.x, window.y));
+            handle.set_maximized(true);
+            return;
+        }
+        if window.scale_milli.is_none() {
+            // 旧设置文件没记缩放比 ⇒ 只能按当前缩放比折，逻辑尺寸会随 DPI
+            // 走样；响亮记一行，下一次写回就补上（T-FIX-2019200）。
+            eprintln!(
+                "[yeban-app] window layout has no scale_milli (legacy settings); restoring at the \
+                 current scale {current_scale:.3} --- logical size may shift, the next save records it"
             );
-            let ((width, height), (x, y)) = crate::work_area::fit_physical_rect(
-                (window.width, window.height),
-                (window.x, window.y),
-                area,
+        }
+        let area = crate::work_area::client_area_for(
+            (window.x, window.y),
+            (window.width, window.height),
+            ui_scale,
+        );
+        if area.is_none() {
+            // 拿不到保存位置所在显示器的可用区：**不夹**（否则副屏的负坐标
+            // 会被推回主屏），位置原样保留并响亮记日志（T-FIX-2019200）。
+            eprintln!(
+                "[yeban-app] no work area found around the saved window rect (x={} y={} {}x{}); \
+                 keeping the saved position as-is",
+                window.x, window.y, window.width, window.height
             );
-            corrected.width = width;
-            corrected.height = height;
-            corrected.x = x;
-            corrected.y = y;
-            clamped = corrected != window;
-            if area.width > 0 && area.height > 0 {
-                let (logical_width, logical_height) = crate::work_area::logical_size_for_physical(
-                    (width, height),
-                    handle.scale_factor(),
-                );
-                align_min_size(ui, logical_width, logical_height);
-            }
-            ((width, height), (x, y))
-        };
-        handle.set_size(slint::PhysicalSize::new(size.0, size.1));
-        handle.set_position(slint::PhysicalPosition::new(position.0, position.1));
-        handle.set_maximized(window.maximized);
-        if clamped {
+        }
+        let saved_scale = window
+            .scale_milli
+            .map(|milli| f32::from(u16::try_from(milli).unwrap_or(u16::MAX)) / 1000.0);
+        let placement = crate::work_area::plan_restored_placement(
+            (window.width, window.height),
+            (window.x, window.y),
+            saved_scale,
+            current_scale,
+            area,
+        );
+        align_min_size(ui, placement.size.0, placement.size.1);
+        handle.set_size(slint::LogicalSize::new(
+            placement.size.0 as f32,
+            placement.size.1 as f32,
+        ));
+        handle.set_position(slint::LogicalPosition::new(
+            placement.pos.0 as f32,
+            placement.pos.1 as f32,
+        ));
+        handle.set_maximized(false);
+        if placement.clamped {
             let mut fitted_layout = layout.clone();
-            fitted_layout.window = Some(corrected);
+            let ((width, height), (x, y)) = crate::work_area::physical_rect_from_logical(
+                placement.size,
+                placement.pos,
+                current_scale,
+            );
+            fitted_layout.window = Some(crate::settings::WindowGeometry {
+                x,
+                y,
+                width,
+                height,
+                maximized: false,
+                scale_milli: Some(window_scale_milli(current_scale)),
+            });
             crate::settings::store_layout(Some(fitted_layout));
         }
     }
@@ -8679,30 +8759,17 @@ pub fn snapshot_window_layout(ui: &MainWindow) -> crate::settings::WindowLayout 
     let size = handle.size();
     let position = handle.position();
     let maximized = handle.is_maximized();
-    let mut geometry = crate::settings::WindowGeometry {
+    let geometry = crate::settings::WindowGeometry {
         x: position.x,
         y: position.y,
         width: size.width,
         height: size.height,
         maximized,
+        // 保存**实际**几何与当时的缩放比：这里不夹取（夹取只在恢复时做），
+        // 否则在副屏上退出时就已经把位置改写回主屏了（T-FIX-2019200）。
+        scale_milli: Some(window_scale_milli(handle.scale_factor().into())),
     };
-    if !maximized && let Some(area) = crate::work_area::client_area_physical() {
-        let ((width, height), (x, y)) = crate::work_area::fit_physical_rect(
-            (geometry.width, geometry.height),
-            (geometry.x, geometry.y),
-            area,
-        );
-        let fitted = crate::settings::WindowGeometry {
-            x,
-            y,
-            width,
-            height,
-            ..geometry
-        };
-        if fitted != geometry {
-            geometry = fitted;
-        }
-    }
+
     crate::settings::WindowLayout {
         window: Some(geometry),
         left_panel_width: ui.get_left_panel_width(),
@@ -8717,6 +8784,19 @@ pub fn snapshot_window_layout(ui: &MainWindow) -> crate::settings::WindowLayout 
         left_panel_tab: ui.get_left_panel_tab().as_str().to_owned(),
         console_tab: ui.get_console_tab(),
         console_maximized: ui.get_console_maximized(),
+    }
+}
+
+/// 窗口缩放比折成设置文件里的整数形态（×1000，同
+/// [`crate::settings::WindowGeometry::scale_milli`]）。
+fn window_scale_milli(scale: f64) -> u32 {
+    let scale = crate::work_area::effective_scale_factor(scale as f32);
+    let milli = (scale * 1000.0).round();
+    let range = crate::settings::WINDOW_SCALE_MILLI_RANGE;
+    if milli.is_finite() {
+        milli.clamp(*range.start() as f64, *range.end() as f64) as u32
+    } else {
+        1000
     }
 }
 
@@ -9449,5 +9529,66 @@ mod clip_fade_menu_bar_tests {
             },
         );
         assert!(clip_fade_menu_targets(&project, ClipFadeMenu::InBar, 7680, None, None).is_err());
+    }
+}
+
+#[cfg(test)]
+mod roll_status_line_i18n_tests {
+    /// 裁决 4918 / 审计 649 D1：钢琴卷帘状态行动态文案必须进八份词表，
+    /// 每条恰好 1 条（中文为源串，合九语言）。
+    #[test]
+    fn every_roll_status_msgid_exists_once_in_each_catalog() {
+        const LANGS: [&str; 8] = [
+            "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
+        ];
+        const MSGIDS: [&str; 14] = [
+            "先选中音符，再改通道",
+            "通道已到 0..=15 边界（或音符已不存在）",
+            "通道 {}（右键可改）",
+            "通道 跟随轨道（右键可改）",
+            "该位置已有音符，铅笔不重复创建（单击与选择工具一样只改选区）",
+            "试听: 行号超出可发声范围",
+            "整组未移动",
+            "片段未移动",
+            "片段未裁剪",
+            "钢琴卷帘音域: {}",
+            "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）",
+            "整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）",
+            "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）",
+            "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）",
+        ];
+        for lang in LANGS {
+            let path = format!(
+                "{}/translations/{lang}/LC_MESSAGES/yeban-app.po",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let catalog = std::fs::read_to_string(&path).expect("read catalog");
+            for msgid in MSGIDS {
+                let needle = format!("msgid \"{msgid}\"");
+                assert_eq!(
+                    catalog.matches(&needle).count(),
+                    1,
+                    "{lang} 词表里 `{msgid}` 必须恰好 1 条"
+                );
+            }
+        }
+    }
+
+    /// 占位参数必须真按目标语言渲染（不留中文外壳、不丢参数）。
+    #[test]
+    fn roll_status_placeholders_render_in_target_language() {
+        use crate::cli::Language;
+        assert_eq!(
+            crate::i18n::trf_in(Language::EnUs, "通道 {}（右键可改）", &["3".to_owned()]),
+            "Channel 3 (right-click to change)"
+        );
+        assert_eq!(
+            crate::i18n::trf_in(Language::JaJp, "钢琴卷帘音域: {}", &["C1–C7".to_owned()]),
+            "ピアノロール音域: C1–C7"
+        );
+        assert_eq!(
+            crate::i18n::tr_in(Language::KoKr, "整组未移动"),
+            "그룹이 이동되지 않았습니다"
+        );
     }
 }
