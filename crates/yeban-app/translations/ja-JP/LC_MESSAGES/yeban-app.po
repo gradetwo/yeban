@@ -1450,14 +1450,14 @@ msgstr "ヒューマナイズまたはクオンタイズ失敗の理由"
 
 # --- dialogs/export_wav_dialog.slint ---
 
-msgid "WAV 导出设置"
-msgstr "WAV書き出し設定"
+msgid "オーディオ書き出し設定"
+msgstr "オーディオ書き出し設定"
 
-msgid "WAV 导出设置面板"
-msgstr "WAV書き出し設定パネル"
+msgid "オーディオ書き出し設定パネル"
+msgstr "オーディオ書き出し設定パネル"
 
-msgid "导出 WAV · 选项"
-msgstr "WAV書き出し・オプション"
+msgid "オーディオを書き出す · オプション"
+msgstr "オーディオを書き出す · オプション"
 
 msgid "关闭导出设置"
 msgstr "書き出し設定を閉じる"

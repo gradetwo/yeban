@@ -36,7 +36,7 @@ diálogo ofrece:
   \item \textbf{Limitador maestro}: desactivado por defecto; cuando está activado, el renderizado aplica limitación de picos en el bus para evitar el recorte.
   \item \textbf{Canales}: \texttt{1} (mono) / \texttt{2} (estéreo), estéreo por defecto.
   \item \textbf{Rango de exportación}: mezcla completa, rango de ciclo o selección, mezcla completa por defecto (el ciclo y la selección solo están disponibles cuando existen).
-  \item \textbf{Directorio de datos ADM}: con BW64, especifique un directorio con los cuatro archivos ADM \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (los nombres de archivo son los nombres de bloque); con WAV, déjelo vacío. Los cinco botones de formato explícitos son WAV / BW64 / FLAC / MP3 / OGG; el formato no lo elige el hecho de que este directorio esté vacío.
+  \item \textbf{Directorio de datos ADM}: con BW64, especifique un directorio con al menos uno de los archivos ADM \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (los nombres de archivo son los nombres de bloque; los bloques ausentes no se escriben, y ninguno de los cuatro o un directorio inexistente se rechaza en voz alta); con WAV, déjelo vacío. Los cinco botones de formato explícitos son WAV / BW64 / FLAC / MP3 / OGG; el formato no lo elige el hecho de que este directorio esté vacío.
 \end{itemize}
 
 La extensión del archivo de salida también elige compresión sin pérdida y códecs con pérdida: además de WAV se admiten \texttt{.flac} (PCM sin pérdida de 16 y 24 bits), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) y \texttt{.ogg} (Ogg Vorbis, calidad 4,0). El diálogo también ofrece una selección explícita de contenedor sin pérdida (WAV / BW64), y en ventanas estrechas el menú emergente de desbordamiento del transporte también expone las acciones de exportación de audio y de stems. El formato debe coincidir con el directorio ADM: WAV exige un directorio ADM vacío y BW64 uno relleno; cualquier incoherencia se rechaza ruidosamente antes de escribir ningún byte. Cambiar solo el sufijo no elige BW64; el botón Examinar genera por defecto \texttt{.wav}, así que \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} deben escribirse a mano en el campo de ruta. El dithering TPDF se aplica al PCM entero de 16/24 bits (solo WAV/BW64; FLAC es cuantización de 16/24 bits sin dither). Las opciones de 88.2/96/192 kHz son válidas para WAV, FLAC y OGG, y 44.1/48 kHz funcionan para todos los formatos; MP3 acepta únicamente las nueve frecuencias MPEG y nunca se remuestrea. MCP \texttt{yeban\_render\_master} acepta seis formatos: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}. La selección de canales del diálogo (\texttt{1} mono / \texttt{2} estéreo) se aplica a todos los contenedores de exportación (WAV / BW64 / FLAC / MP3 / OGG); no es específica de OGG.
@@ -66,18 +66,19 @@ Rango y duración editada a mano: tras elegir ciclo o selección, el campo de du
 \begin{itemize}
   \item \textbf{Formato/contenedor}: cinco botones de formato explícitos (WAV / BW64 / FLAC / MP3 / OGG). WAV exige un
         directorio ADM vacío, BW64 exige uno relleno, y cualquier incoherencia se
-        rechaza antes de escribir. Una ruta que termina en \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} elige
-        por sufijo el formato y tiene prioridad sobre el botón de formato; en
-        caso contrario el botón decide el contenedor, y cambiar solo el sufijo
-        no elige BW64.
+        rechaza antes de escribir. El sufijo debe coincidir exactamente con el botón de formato pulsado (WAV
+        acepta \texttt{.wav} / \texttt{.wave}, cada otro formato su propio sufijo); cualquier
+        incoherencia se rechaza en voz alta antes de escribir ningún byte, el sufijo
+        nunca cambia el contenedor por usted, y cambiar solo el sufijo no elige BW64.
   \item \textbf{Profundidad de bits}: \texttt{16} / \texttt{24} / \texttt{32f},
         por defecto, la profundidad de bits del proyecto actual (24 cuando no hay ningún proyecto abierto). Un \texttt{32} solo se rechaza: 32 bits aquí solo
         tiene contenedor flotante, \texttt{32f} es la grafía inequívoca. FLAC solo acepta \texttt{16} / \texttt{24}; para \texttt{32f} elige WAV o BW64 y no combines \texttt{32f} con FLAC.
   \item \textbf{Dither}: la salida entera de 16/24 bits en WAV/BW64 siempre lleva
         dither TPDF, sin interruptor; FLAC usa redondeo determinista sin TPDF;
         \texttt{32f} pasa intacto en WAV/BW64.
-  \item \textbf{ADM}: solo BW64; con sufijo destino \texttt{.mp3} / \texttt{.ogg}
-        se rechaza ruidosamente antes de escribir cualquier byte.
+  \item \textbf{ADM}: solo BW64; con sufijo destino \texttt{.flac} / \texttt{.mp3} /
+        \texttt{.ogg} también se rechaza ruidosamente (ADM no vacío fuera de BW64),
+        antes de escribir cualquier byte.
 \end{itemize}
 
 La profundidad de bits se compara carácter a carácter, así que \texttt{32F} o \texttt{f32} también se rechazan; la misma errata falla igual en la línea de comandos. Una frecuencia, profundidad o duración inservible hace que la exportación falle con un mensaje y \textbf{no se escribe ningún archivo}: nunca un archivo truncado ni un cambio silencioso a otra profundidad.
@@ -155,6 +156,8 @@ Campos de rango del recibo: con un rango de ciclo o de selección (todo menos la
 \subsection{Metadatos, BEXT y nombres de archivo por defecto}
 
 El diálogo de exportación solo ofrece cinco formatos (WAV, BW64, FLAC, MP3, OGG), y un nombre de archivo puede llevar además \texttt{.wave} como alias de WAV; \texttt{.rf64} no está entre ellos y no es un contenedor seleccionable: escribir ese sufijo se rechaza en voz alta. MCP \texttt{yeban\_render\_master} acepta seis nombres de formato (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), sin \texttt{wave}. El formato de muestra del máster está fijado en Pcm24 (\texttt{flac} es por tanto 24 bits sin pérdida). Los campos de información del proyecto se editan en la subsección Información del proyecto del capítulo 2; las tablas siguientes muestran adónde se exportan.
+
+La GUI puede escribir seis sufijos de salida: \texttt{.wav}, \texttt{.wave}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} y \texttt{.ogg}, y cada uno debe coincidir con el botón de formato; \texttt{.wave} es un alias de WAV, mientras que \texttt{.rf64} se rechaza en voz alta: esta compilación no tiene escritor RF64, y solo una carga \texttt{.wav} de más de 4 GiB pasa a una cabecera RF64. MCP \texttt{yeban\_render\_master} acepta seis nombres de formato (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), sin \texttt{wave}. Los campos de información del proyecto se editan en la subsección Información del proyecto del capítulo 2; las tablas siguientes muestran adónde se exportan.
 
 \textbf{Adónde van los campos de metadatos del proyecto}
 

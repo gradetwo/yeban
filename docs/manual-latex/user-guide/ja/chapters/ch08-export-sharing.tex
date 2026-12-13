@@ -33,7 +33,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
   \item \textbf{チャンネル}：\texttt{1}（モノラル）/ \texttt{2}（ステレオ）、既定はステレオ。
   \item \textbf{書き出し範囲}：全曲・ループ区間・選択クリップから選択（既定は全曲）。
   \item \textbf{形式}：五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）から選択する。
-  \item \textbf{ADM データディレクトリ}：BW64 書き出し時に \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna} を含むディレクトリを指定する（WAV 選択時は空にする）。
+  \item \textbf{ADM データディレクトリ}：BW64 書き出し時に \texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna} のうち少なくとも一つを含むディレクトリを指定する（ファイル名がブロック名。無いブロックは書かれず、一つも無い場合やディレクトリが無い場合は明確に拒否される。WAV 選択時は空にする）。
   \item \textbf{マスターリミッター}：既定ではオフ。オンにすると、レンダリング時にバス上でピークリミッティングを適用しクリッピングを防ぐ。ただし明示的にオフにしておらず事前チェックの真ピークが $-0.1$ dBFS を超えると、リミッターが自動で有効になり再レンダリングされる（レポート項目 \texttt{auto\_limiter\_on}）。本当に無効化するのは explicit-off のみである。
 \end{itemize}
 
@@ -65,10 +65,11 @@ CLI と MCP のビット深度/チャンネルについてさらに四点。CLI 
 
 \begin{itemize}
   \item \textbf{形式／コンテナ}: ダイアログには五つの明示的な形式ボタン（WAV / BW64 / FLAC / MP3 / OGG）
-        があります。出力パスが \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} で終わる場合は
-        サフィックスが形式ボタンより優先され、それ以外は形式ボタンがコンテナを
-        決めます。ADM データディレクトリとの整合性が必須です：
-        \textbf{BW64} を選んだ場合は ADM データディレクトリ（\texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna}）
+        があります。サフィックスは押した形式ボタンと厳密に一致しなければならず（WAV は
+        \texttt{.wav} / \texttt{.wave}、他の形式はそれぞれ固有のサフィックス）、不一致は
+        1 バイトも書く前に明確に拒否されます。サフィックスがコンテナを代わりに
+        切り替えることはありません。ADM データディレクトリとの整合性が必須です：
+        \textbf{BW64} を選んだ場合は ADM データディレクトリ（\texttt{axml}/\texttt{bxml}/\texttt{sxml}/\texttt{chna} のうち少なくとも一つ）
         の指定が必須であり、\textbf{WAV} を選んだ場合は ADM データディレクトリを空にする必要があります。
         不整合な組み合わせは 1 バイトも書かずに明確に拒否されます。
   \item \textbf{ビット深度}: \texttt{16} / \texttt{24} / \texttt{32f}。自動ビット深度では
@@ -78,9 +79,9 @@ CLI と MCP のビット深度/チャンネルについてさらに四点。CLI 
   \item \textbf{ディザ}: WAV/BW64 の 16/24 ビット整数出力には常に TPDF ディザが付き、
         オフスイッチはありません。FLAC は決定的な丸めを使い TPDF は付きません。
         \texttt{32f} は WAV/BW64 でそのまま通します。
-  \item \textbf{ADM}: BW64 専用です。出力サフィックスが \texttt{.mp3} / \texttt{.ogg}
-        の場合、または形式が WAV のまま ADM ディレクトリが指定されている場合は、
-        1 バイトも書く前に明確に拒否します。
+  \item \textbf{ADM}: BW64 専用です。出力サフィックスが \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}
+        の場合も（BW64 以外で ADM が空でないため）、または形式が WAV のまま ADM ディレクトリが
+        指定されている場合は、1 バイトも書く前に明確に拒否します。
 \end{itemize}
 
 ビット深度は文字列として厳密に比較されるため、\texttt{32F} や \texttt{f32} も拒否され、コマンドラインでも同じ誤りは同じ理由で失敗する。サンプルレート・ビット深度・長さのいずれかが使えない場合、書き出しはメッセージを出して失敗し、\textbf{ファイルは書かれない}。途中まで書かれたファイルも、黙って別のビット深度に変えることもない。

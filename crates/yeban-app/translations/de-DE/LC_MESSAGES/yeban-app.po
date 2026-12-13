@@ -1449,14 +1449,14 @@ msgstr "Grund für fehlgeschlagenes Humanisieren oder Quantisieren"
 
 # --- dialogs/export_wav_dialog.slint ---
 
-msgid "WAV 导出设置"
-msgstr "WAV-Exporteinstellungen"
+msgid "Audio-Exporteinstellungen"
+msgstr "Audio-Exporteinstellungen"
 
-msgid "WAV 导出设置面板"
-msgstr "WAV-Exporteinstellungen-Panel"
+msgid "Audio-Exporteinstellungen-Panel"
+msgstr "Audio-Exporteinstellungen-Panel"
 
-msgid "导出 WAV · 选项"
-msgstr "WAV exportieren · Optionen"
+msgid "Audio exportieren · Optionen"
+msgstr "Audio exportieren · Optionen"
 
 msgid "关闭导出设置"
 msgstr "Exporteinstellungen schließen"

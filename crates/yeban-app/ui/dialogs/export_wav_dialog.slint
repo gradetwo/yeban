@@ -47,7 +47,7 @@ export component ExportWavDialog inherits Rectangle {
 
     accessible-role: region;
     accessible-id: "export-wav-dialog";
-    accessible-label: @tr("WAV 导出设置");
+    accessible-label: @tr("音频导出设置");
 
     TouchArea {
         x: 0;
@@ -100,14 +100,14 @@ export component ExportWavDialog inherits Rectangle {
 
             accessible-role: region;
             accessible-id: "export-wav-panel";
-            accessible-label: @tr("WAV 导出设置面板");
+            accessible-label: @tr("音频导出设置面板");
 
             UiTitleText {
                 x: Tokens.space-6;
                 y: Tokens.space-4;
                 width: parent.width - 96px;
                 height: 24px;
-                text: @tr("导出 WAV · 选项");
+                text: @tr("导出音频 · 选项");
                 color: Tokens.gold-bright;
                 font-size: Tokens.font-size-xl;
             }

@@ -35,7 +35,7 @@ offers:
   \item \textbf{Master Limiter}: off by default; when on, rendering applies peak limiting on the bus to prevent clipping.
   \item \textbf{Channels}: \texttt{1} (mono) / \texttt{2} (stereo), stereo by default.
   \item \textbf{Export range}: full mix, cycle range or selection, full mix by default (cycle and selection are available only when a cycle or a selection exists).
-  \item \textbf{ADM data directory}: when BW64 is selected, specify a directory containing the four ADM files \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (file names are block names); when WAV is selected, leave it empty. The five explicit format buttons are WAV / BW64 / FLAC / MP3 / OGG; the format is not chosen by whether this directory is empty.
+  \item \textbf{ADM data directory}: when BW64 is selected, specify a directory holding at least one of \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} (file names are block names; missing blocks are not written, and a directory with none of them is refused loudly); when WAV is selected, leave it empty. The five explicit format buttons are WAV / BW64 / FLAC / MP3 / OGG; the format is not chosen by whether this directory is empty.
 \end{itemize}
 
 The output file suffix also selects lossless compression and lossy codecs: \texttt{.flac} (16-bit and 24-bit lossless PCM), \texttt{.mp3} (MPEG-1/2 Layer III, CBR 192 kbps) and \texttt{.ogg} (Ogg Vorbis, quality 4.0) are supported in addition to WAV. The dialog also has an explicit lossless-container format selector (WAV / BW64), and on narrow windows the transport overflow popup likewise provides audio and stem export\index{stem export} actions. Format and ADM data directory must agree: WAV requires an empty directory, BW64 a filled one, and a mismatch is refused loudly before any byte is written. Changing the suffix alone does not select BW64; browsing defaults to \texttt{.wav}, so type \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} manually in the path field. TPDF dither\index{TPDF dither} applies to 16/24-bit integer PCM (WAV/BW64 only; FLAC is undithered 16/24-bit quantization). The 88.2/96/192 kHz sample-rate options apply to WAV, FLAC and OGG, and 44.1/48 kHz work for all formats; MP3 accepts only the nine MPEG sample rates and is never resampled. MCP \texttt{yeban\_render\_master} accepts six formats: \texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}. The channel selection in the dialog (\texttt{1} mono / \texttt{2} stereo) applies to every export container (WAV / BW64 / FLAC / MP3 / OGG); it is not specific to OGG.
@@ -63,20 +63,21 @@ Range and a hand-edited duration: after choosing cycle or selection, the duratio
 \begin{itemize}
   \item \textbf{Format/container}: the dialog has five explicit format buttons
         (WAV / BW64 / FLAC / MP3 / OGG). WAV requires an empty ADM data directory, BW64 a
-        filled one. A filled directory holds the four ADM files \texttt{axml},
+        filled one. A filled directory must hold at least one of \texttt{axml},
         \texttt{bxml}, \texttt{sxml} and \texttt{chna} (each file name is its block
-        name). A mismatch is refused loudly before any byte is written. A path ending in \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} selects
-        that format by suffix and takes precedence over the format button;
-        otherwise the button decides the container, and changing the suffix
-        alone does not select BW64.
+        name; missing blocks are not written, and none of them is refused loudly). A mismatch is refused loudly before any byte is written. The suffix must match the pressed format button exactly (WAV takes
+        \texttt{.wav} / \texttt{.wave}, every other format its own suffix); a mismatch is
+        refused loudly before any byte is written, the suffix never switches the
+        container for you, and changing the suffix alone does not select BW64.
   \item \textbf{Bit depth}: \texttt{16} / \texttt{24} / \texttt{32f}, default
         the current project's bit depth (24 when no project is open). A bare \texttt{32} is rejected: 32-bit has only a floating-point
         container here, so \texttt{32f} is the unambiguous spelling. FLAC accepts only \texttt{16} / \texttt{24}; for \texttt{32f} choose WAV or BW64 and do not combine \texttt{32f} with FLAC.
   \item \textbf{Dither}: 16/24-bit integer output in WAV/BW64 always gets TPDF
         dither, with no off switch; FLAC uses deterministic rounding without
         TPDF; \texttt{32f} passes through untouched in WAV/BW64.
-  \item \textbf{ADM}: BW64 only; with a \texttt{.mp3} / \texttt{.ogg} target suffix
-        the export is refused loudly before any byte is written.
+  \item \textbf{ADM}: BW64 only; with a \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} target
+        suffix the export is refused loudly as well (non-empty ADM outside BW64),
+        before any byte is written.
 \end{itemize}
 
 Bit depth is compared literally, so \texttt{32F} or \texttt{f32} is rejected as well; the CLI rejects the same spelling identically. An unusable sample rate, bit depth or duration makes the export fail with a message and \textbf{no file is written} --- never a truncated file and never a silent fallback to a different depth.
@@ -106,6 +107,8 @@ Two implementation details: the vendor string in the OGG comment header is the e
   \item \textbf{Default whole-mix name in the UI}: with no other path filled in, the name comes from the project title --- \texttt{/}, \texttt{\textbackslash}, \texttt{:}, \texttt{*}, \texttt{?}, \texttt{"}, \texttt{<}, \texttt{>}, \texttt{|} and control characters each become \texttt{-}; leading and trailing spaces and a trailing \texttt{.} are trimmed; an empty result falls back to \texttt{ui-export.wav}, otherwise the first 100 characters are kept and \texttt{.wav} is appended.
   \item \textbf{Default master name in MCP}: \texttt{yeban\_render\_master} without an output path uses \texttt{<project file stem>.master.<format>}, in the project file's directory.
   \item \textbf{Full suffix set}: six writable suffixes --- \texttt{wav}, \texttt{wave}, \texttt{bw64}, \texttt{flac}, \texttt{mp3} and \texttt{ogg} (case-insensitive); \texttt{rf64} is not writable --- GUI and CLI have no RF64 container to write (an RF64 header comes only from the over-4-GiB automatic upgrade or the MCP \texttt{rf64} format), so a \texttt{.rf64} name is refused loudly before rendering, not a byte is written; any other suffix is refused the same way before rendering. A manual export path without an extension gets \texttt{.wav} appended.
+
+  \item \textbf{Suffix set}: six suffixes are writable --- \texttt{wav}, \texttt{wave}, \texttt{bw64}, \texttt{flac}, \texttt{mp3} and \texttt{ogg} (case-insensitive) --- and the suffix must match the selected format button; \texttt{rf64} and every other suffix is refused loudly before rendering, not a byte is written (this build has no RF64 writer, and only a \texttt{.wav} payload over 4 GiB is upgraded to an RF64 header). A manual export path without an extension gets \texttt{.wav} appended.
   \item \textbf{MIDI metadata}: the copyright meta event carries the project author (not written when empty), section markers are written at their position (empty text skipped), every track carries its name; in the parallel format the conductor track is named after the project title, and \texttt{Yeban Conductor} when the title is empty.
   \item \textbf{MusicXML metadata}: the score title goes to \texttt{work-title} (not written when empty), the composer to \texttt{creator type="composer"} (from the project author, not written when empty).
   \item \textbf{ADM differs by entry point}: the GUI forces the pairing --- with WAV the ADM data directory must be empty, with BW64 it must be filled. The command line has no explicit BW64/ADM container entry (no ADM directory parameter; ADM can only be written through the GUI or MCP); merely changing the \texttt{--export-wav} output suffix to \texttt{.bw64} does not switch the container to BW64 --- a suffix that disagrees with the selected container is refused loudly and not one byte is written. In MCP \texttt{adm} may be omitted, and \texttt{bw64} can be written without it --- the receipt's \texttt{admNote} then states that no ADM chunk was written.
@@ -154,6 +157,8 @@ Range receipt fields: for a cycle or selection range (anything but the full song
 \subsection{Metadata, BEXT and default file names}
 
 The export dialog offers five formats (WAV, BW64, FLAC, MP3, OGG), and a file name may also use \texttt{.wave} as an alias for WAV; \texttt{.rf64} is not among them and is not a selectable container --- writing that suffix is refused loudly. MCP \texttt{yeban\_render\_master} accepts six format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), with no \texttt{wave}. The master sample format is fixed at Pcm24 (\texttt{flac} is thus 24-bit lossless). The project-info fields themselves are edited in the Project Info subsection of Chapter 2; the tables below show where they are exported.
+
+The GUI can write six output suffixes: \texttt{.wav}, \texttt{.wave}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} and \texttt{.ogg}, and each must match the format button; \texttt{.wave} is an alias for WAV, while \texttt{.rf64} is refused loudly --- this build has no RF64 writer, and only a \texttt{.wav} payload over 4 GiB switches to an RF64 header. MCP \texttt{yeban\_render\_master} accepts six format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), with no \texttt{wave}. The project-info fields themselves are edited in the Project Info subsection of Chapter 2; the tables below show where they are exported.
 
 \textbf{Where project metadata fields go}
 

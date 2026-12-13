@@ -1449,14 +1449,14 @@ msgstr "휴머나이즈 또는 퀀타이즈 실패 원인"
 
 # --- dialogs/export_wav_dialog.slint ---
 
-msgid "WAV 导出设置"
-msgstr "WAV 내보내기 설정"
+msgid "오디오 내보내기 설정"
+msgstr "오디오 내보내기 설정"
 
-msgid "WAV 导出设置面板"
-msgstr "WAV 내보내기 설정 패널"
+msgid "오디오 내보내기 설정 패널"
+msgstr "오디오 내보내기 설정 패널"
 
-msgid "导出 WAV · 选项"
-msgstr "WAV 내보내기 · 옵션"
+msgid "오디오 내보내기 · 옵션"
+msgstr "오디오 내보내기 · 옵션"
 
 msgid "关闭导出设置"
 msgstr "내보내기 설정 닫기"

@@ -34,7 +34,7 @@ Der Dialog bietet:
   \item \textbf{Exportlänge in Frames}: in der Befehlszeile legt \texttt{--wav-frames <n>} die Renderlänge in exakten Frames fest (wird unverändert übernommen, keine Umrechnung Sekunden $\times$ Abtastrate); schließt sich mit \texttt{--wav-seconds} gegenseitig aus (nur eines von beiden angeben).
   \item \textbf{Kanäle}: \texttt{1} (Mono) / \texttt{2} (Stereo), standardmäßig Stereo.
   \item \textbf{Exportbereich}: Gesamtmix, Cycle-Bereich oder Auswahl, standardmäßig Gesamtmix (Cycle und Auswahl nur verfügbar, wenn ein Cycle bzw. eine Auswahl existiert).
-  \item \textbf{ADM-Datenverzeichnis}: Bei BW64 ein Verzeichnis mit den vier ADM-Dateien \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} angeben (Dateinamen sind Blocknamen); bei WAV leer lassen. Die fünf expliziten Formatknöpfe sind WAV / BW64 / FLAC / MP3 / OGG; das Format wird nicht danach bestimmt, ob dieses Verzeichnis leer ist.
+  \item \textbf{ADM-Datenverzeichnis}: Bei BW64 ein Verzeichnis angeben, das mindestens eine der ADM-Dateien \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} enthält (Dateinamen sind Blocknamen; fehlende Blöcke werden nicht geschrieben, keine davon oder ein fehlendes Verzeichnis wird laut abgelehnt); bei WAV leer lassen. Die fünf expliziten Formatknöpfe sind WAV / BW64 / FLAC / MP3 / OGG; das Format wird nicht danach bestimmt, ob dieses Verzeichnis leer ist.
 \end{itemize}
 
 Drei Punkte, festgezurrt: Der \texttt{normalize}-Pfad begrenzt den True Peak auf $0.0$ dBTP und lässt beim Trim $0.01$ dB Sicherheitsabstand gegen Float-Rundung; nur \texttt{targetLufs} oder \texttt{masteringClipper} setzen $-1.0$ dBTP fest, die beiden Pfade nicht vermischen. Der Suffix \texttt{.bw64} ist dem BW64-Knopf gleichwertig und schreibt den BS.2088-Container; \texttt{.rf64} wird weiterhin laut abgelehnt, dieser Build hat keinen RF64-Writer. Die Ablehnung verlustbehafteter Sampleraten geschieht an zwei Stellen: MCP lehnt vor dem Rendern ab, die GUI erst beim Encodieren, beide nennen die Samplerate. Das Bittiefen-Feld im Beleg ist die tatsächlich geschriebene Präzision (bei Verlust nur Encoder-Eingangspräzision); die GUI-Bittiefe ist ein geschlossenes Dropdown, der Literalvergleich bindet nur CLI- und MCP-Werte.
@@ -66,17 +66,19 @@ Bereich und handgeänderte Dauer: Nach der Wahl von Loop oder Auswahl wird das D
 \begin{itemize}
   \item \textbf{Format/Container}: fünf explizite Formatknöpfe (WAV / BW64 / FLAC / MP3 / OGG). WAV verlangt ein
         leeres ADM-Verzeichnis, BW64 ein gefülltes, und jede Abweichung wird vor
-        dem Schreiben abgelehnt. Ein Zielpfad auf \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} wählt per
-        Suffix das Format und hat Vorrang vor dem Formatknopf; sonst bestimmt der
-        Formatknopf den Container, und nur die Endung ändern wählt BW64 nicht.
+        dem Schreiben abgelehnt. Die Endung muss genau zum gedrückten Formatknopf passen (WAV nimmt
+        \texttt{.wav} / \texttt{.wave}, jedes andere Format seine eigene Endung); eine Abweichung
+        wird vor dem ersten Byte laut abgelehnt, die Endung tauscht den Container nie
+        für Sie aus, und nur die Endung ändern wählt BW64 nicht.
   \item \textbf{Bittiefe}: \texttt{16} / \texttt{24} / \texttt{32f}, Standard
         ist die Bittiefe des aktuellen Projekts (24, wenn kein Projekt geöffnet ist). Ein blankes \texttt{32} wird abgelehnt: 32 Bit hat hier nur den
         Float-Container, \texttt{32f} ist die eindeutige Schreibweise. FLAC akzeptiert nur \texttt{16} / \texttt{24}; für \texttt{32f} WAV oder BW64 wählen und \texttt{32f} nicht mit FLAC kombinieren.
   \item \textbf{Dither}: 16/24-Bit-Integer-Ausgabe in WAV/BW64 bekommt immer
         TPDF-Dither, ohne Ausschalter; FLAC nutzt deterministisches Runden ohne
         TPDF; \texttt{32f} wird in WAV/BW64 unverändert durchgereicht.
-  \item \textbf{ADM}: nur BW64; bei Ziel-Endung \texttt{.mp3} / \texttt{.ogg} wird
-        der Export vor dem ersten Byte laut abgelehnt.
+  \item \textbf{ADM}: nur BW64; bei Ziel-Endung \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}
+        wird der Export ebenso laut abgelehnt (nicht-leeres ADM außerhalb BW64),
+        vor dem ersten Byte.
 \end{itemize}
 
 Die Bittiefe wird zeichengenau verglichen, deshalb werden auch \texttt{32F} oder \texttt{f32} abgelehnt; derselbe Tippfehler scheitert in der Kommandozeile genauso. Eine unbrauchbare Samplerate, Bittiefe oder Dauer lässt den Export mit einer Meldung scheitern, und es wird \textbf{keine Datei geschrieben} --- weder eine abgeschnittene noch stillschweigend eine andere Tiefe.

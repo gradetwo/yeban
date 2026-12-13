@@ -520,8 +520,8 @@ fn register_static_elements(registry: &mut ElementRegistry) {
             false,
             &[
                 ("export-wav-measurement", Text, "导出实测：真峰值 / 积分响度 / LRA"),
-                ("export-wav-dialog", Region, "导出 WAV 对话框"),
-                ("export-wav-panel", Region, "导出 WAV 选项面板"),
+                ("export-wav-dialog", Region, "音频导出对话框"),
+                ("export-wav-panel", Region, "音频导出选项面板"),
                 ("export-wav-close-button", Button, "关闭导出对话框"),
                 ("export-wav-path-input", TextInput, "导出目标路径（留空用默认路径）"),
                 ("export-wav-adm-dir-input", TextInput, "BW64 ADM 目录（留空不写 ADM 块）"),
