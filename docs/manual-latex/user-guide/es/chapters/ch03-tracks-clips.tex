@@ -607,6 +607,11 @@ Parámetro & Unidad & Rango & Valor por defecto \\
 \texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
 \texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
 \texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Filtro peine (comb)}} \\
+\texttt{comb\_freq\_hz} & Hz & $30.0$--$18000.0$ & $220.0$ \\
+\texttt{comb\_feedback} & --- & $0.0$--$1.0$ & $0.6$ \\
+\texttt{comb\_mix} & --- & $0.0$--$1.0$ & $0.5$ \\
+\multicolumn{4}{l}{\footnotesize Alias: \texttt{comb\_freq} es \texttt{comb\_freq\_hz}, \texttt{comb\_resonance} es \texttt{comb\_feedback}; cualquiera de los tres identifica el dispositivo como filtro peine} \\
 \multicolumn{4}{l}{\textbf{Delay ping-pong}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -681,10 +686,7 @@ $2.25$ negras. Con \texttt{delay\_mix = 0} la etapa entera no se construye;
 la inserción con un clic en la interfaz pone \texttt{delay\_mix} a $0.3$, a
 diferencia del $0.0$ por defecto del contrato. Los cuatro parámetros de
 sincronización (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
-\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) hoy pueden elegirse
-como destinos de automatización pero no afectan a la reproducción (defecto
-conocido, con corrección de código encargada aparte; no confíes en ello hasta
-que llegue); la automatización de los demás parámetros \texttt{delay\_*}
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) siguen siendo direccionables como nombres de parámetro, pero \texttt{is\_automatable} es false: solo se convierten en tiempo de retardo en la proyección, el render no tiene aterrizaje y el carril se reporta con fuerza como residuo; la escritura estática no se ve afectada; la automatización de los demás parámetros \texttt{delay\_*}
 funciona con normalidad. Con ping-pong, la entrada se baja a mono en la línea
 izquierda, así que la primera repetición suena a la izquierda y las siguientes
 alternan izquierda/derecha por realimentación cruzada; sin ping-pong las dos
@@ -719,6 +721,38 @@ El tipo de reverberación \texttt{reverb\_kind} toma: 0 = Room (por defecto), 1 
 Un nombre de parámetro mal escrito falla de forma audible al escribir cuando está lo bastante cerca: con una distancia de edición de 2 o menos respecto a un nombre reconocido (por ejemplo \texttt{eq\_low\_gian} frente a \texttt{eq\_low\_gain}), la escritura se rechaza con la sugerencia más cercana. Un nombre desconocido más lejano (por ejemplo \texttt{reverb\_mix}) no surte efecto en silencio; termina en los \texttt{unrecognisedParams} que se leen de vuelta.
 
 Nota de registro del predelay: las reflexiones tempranas no tienen parámetro independiente; \texttt{reverb\_predelay\_s} es alias de \texttt{reverb\_predelay}, y \texttt{conv\_pre\_delay\_s} y \texttt{conv\_predelay} son alias de \texttt{conv\_predelay\_s} (todos sin distinción de mayúsculas), mientras que los valores no finitos vuelven a 0,0 s. La línea de predelay está fija en 9600 frames, así que a 192 kHz el techo práctico es de unos 50 ms; Freeverb escrito en 0 aún tiene 1 frame, la convolución en 0 es cero verdadero.
+
+\subsection{La familia de modulación: chorus, flanger y vibrato}
+
+La familia de modulación (\texttt{chorus}/\texttt{flanger}/\texttt{vibrato}) no está en
+la tabla de contrato anterior: \texttt{EFFECT\_GROUPS} registra solo grupos de efectos
+y la familia se resuelve aparte mediante \texttt{DeviceParamField::Modulation}. Cada
+una de las tres variantes tiene seis campos, $18$ en total; el nombre es el prefijo
+de la variante más el campo, el dominio y el recorte son comunes
+(\texttt{ModulationParams::sanitised}) y los valores por defecto cambian por variante.
+
+Los nombres completos son del tipo \texttt{chorus\_rate\_hz}, \texttt{flanger\_depth\_ms} y \texttt{vibrato\_mix}.
+
+\begin{longtable}{@{}p{4.2cm}llp{1.8cm}p{1.8cm}p{1.8cm}@{}}
+\caption{Parámetros de la familia de modulación (\texttt{DeviceParamField::Modulation})}\label{tab:ch03-modulation-params}\\
+\toprule
+Campo & Unidad & Dominio & Defecto chorus & Defecto flanger & Defecto vibrato \\
+\midrule
+\endfirsthead
+\toprule
+Campo & Unidad & Dominio & Defecto chorus & Defecto flanger & Defecto vibrato \\
+\midrule
+\endhead
+\texttt{rate\_hz} & Hz & $0.0$--$20.0$ & $0.5$ & $0.3$ & $5.0$ \\
+\texttt{depth\_ms} & ms & $0.0$--$10.0$ & $8.0$ & $4.0$ & $4.0$ \\
+\texttt{delay\_ms} & ms & $0.0$--$30.0$ & $15.0$ & $1.0$ & $5.0$ \\
+\texttt{feedback} & --- & $-0.9$--$0.9$ & $0.0$ & $0.4$ & $0.0$ \\
+\texttt{mix} & --- & $0.0$--$1.0$ & $0.4$ & $0.5$ & $1.0$ \\
+\texttt{stereo\_phase} & --- & $0.0$--$1.0$ & $0.5$ & $0.0$ & $0.0$ \\
+\end{longtable}
+
+El retardo base más la profundidad no supera $40$\,ms; un \texttt{feedback} negativo
+invierte la fase.
 
 \subsection{Ducker: \texttt{gate\_mode} $=2$}
 

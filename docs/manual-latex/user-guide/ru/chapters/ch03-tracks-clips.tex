@@ -602,6 +602,11 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 \texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
 \texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
 \texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Гребенчатый фильтр (comb)}} \\
+\texttt{comb\_freq\_hz} & Hz & $30.0$--$18000.0$ & $220.0$ \\
+\texttt{comb\_feedback} & --- & $0.0$--$1.0$ & $0.6$ \\
+\texttt{comb\_mix} & --- & $0.0$--$1.0$ & $0.5$ \\
+\multicolumn{4}{l}{\footnotesize Псевдонимы: \texttt{comb\_freq} — это \texttt{comb\_freq\_hz}, \texttt{comb\_resonance} — это \texttt{comb\_feedback}; любое из трёх полей опознаёт устройство как гребенчатый фильтр} \\
 \multicolumn{4}{l}{\textbf{Пинг-понг дилэй}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -675,10 +680,7 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 строится; вставка одним щелчком в интерфейсе ставит \texttt{delay\_mix} в
 $0.3$, в отличие от контрактного значения по умолчанию $0.0$. Четыре параметра
 синхронизации (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
-\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) сейчас можно выбрать
-целями автоматизации, но на воспроизведение они не влияют (известный дефект,
-исправление кода заказано отдельно; до его появления не полагайтесь на это);
-автоматизация остальных параметров \texttt{delay\_*} работает как обычно. При
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) по-прежнему разрешаются по имени параметра, но \texttt{is\_automatable} равно false: они переводятся во время задержки только на этапе проекции, при рендере точки приземления нет, и полоса громко помечается как остаток; статическая запись не затрагивается; автоматизация остальных параметров \texttt{delay\_*} работает как обычно. При
 пинг-понге вход сводится в моно в левую линию, поэтому первый повтор слева, а
 дальнейшие чередуются слева/справа через перекрёстную обратную связь; без
 пинг-понга две линии независимы и сохраняют стереокартину.
@@ -711,6 +713,38 @@ $0.001$, \texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp}
 Неправильно написанное имя параметра громко завершается ошибкой при записи, если оно достаточно близко: при расстоянии редактирования не более 2 до распознанного имени (например, \texttt{eq\_low\_gian} против \texttt{eq\_low\_gain}) запись отклоняется с ближайшим предложением. Более далёкое неизвестное имя (например, \texttt{reverb\_mix}) молча не вступает в силу, а попадает в считываемые обратно \texttt{unrecognisedParams}.
 
 Регистрационная заметка о предзадержке: у ранних отражений нет независимого параметра; \texttt{reverb\_predelay\_s} — алиас \texttt{reverb\_predelay}, а \texttt{conv\_pre\_delay\_s} и \texttt{conv\_predelay} — алиасы \texttt{conv\_predelay\_s} (все нечувствительны к регистру), а неконечные значения возвращаются к 0,0 с. Линия предзадержки фиксирована на 9600 кадров, поэтому при 192 кГц практический потолок — около 50 мс; Freeverb с записанным 0 всё ещё имеет 1 кадр, свёртка при 0 — истинный ноль.
+
+\subsection{Семейство модуляции: chorus, flanger и vibrato}
+
+Семейства модуляции (\texttt{chorus}/\texttt{flanger}/\texttt{vibrato}) нет в таблице
+контракта выше: \texttt{EFFECT\_GROUPS} регистрирует только группы эффектов, а
+семейство разбирается отдельно через \texttt{DeviceParamField::Modulation}. У каждого
+из трёх видов шесть полей, всего $18$; имя параметра --- префикс вида плюс имя поля,
+диапазон и ограничение общие (\texttt{ModulationParams::sanitised}), значения по
+умолчанию различаются по видам.
+
+Полные имена выглядят как \texttt{chorus\_rate\_hz}, \texttt{flanger\_depth\_ms} и \texttt{vibrato\_mix}.
+
+\begin{longtable}{@{}p{4.2cm}llp{1.8cm}p{1.8cm}p{1.8cm}@{}}
+\caption{Параметры семейства модуляции (\texttt{DeviceParamField::Modulation})}\label{tab:ch03-modulation-params}\\
+\toprule
+Поле & Единица & Диапазон & Умолч. chorus & Умолч. flanger & Умолч. vibrato \\
+\midrule
+\endfirsthead
+\toprule
+Поле & Единица & Диапазон & Умолч. chorus & Умолч. flanger & Умолч. vibrato \\
+\midrule
+\endhead
+\texttt{rate\_hz} & Hz & $0.0$--$20.0$ & $0.5$ & $0.3$ & $5.0$ \\
+\texttt{depth\_ms} & ms & $0.0$--$10.0$ & $8.0$ & $4.0$ & $4.0$ \\
+\texttt{delay\_ms} & ms & $0.0$--$30.0$ & $15.0$ & $1.0$ & $5.0$ \\
+\texttt{feedback} & --- & $-0.9$--$0.9$ & $0.0$ & $0.4$ & $0.0$ \\
+\texttt{mix} & --- & $0.0$--$1.0$ & $0.4$ & $0.5$ & $1.0$ \\
+\texttt{stereo\_phase} & --- & $0.0$--$1.0$ & $0.5$ & $0.0$ & $0.0$ \\
+\end{longtable}
+
+Базовая задержка плюс глубина не превышает $40$\,мс; отрицательный \texttt{feedback}
+инвертирует фазу.
 
 \subsection{Дакер (Ducker): \texttt{gate\_mode} $=2$}
 

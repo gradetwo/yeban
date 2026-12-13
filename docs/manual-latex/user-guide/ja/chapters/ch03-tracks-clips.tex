@@ -571,6 +571,11 @@ Windows では、環境変数 \texttt{YEBAN\_VST3\_PATHS} と \texttt{YEBAN\_CLA
 \texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
 \texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
 \texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{コムフィルター（comb）}} \\
+\texttt{comb\_freq\_hz} & Hz & $30.0$--$18000.0$ & $220.0$ \\
+\texttt{comb\_feedback} & --- & $0.0$--$1.0$ & $0.6$ \\
+\texttt{comb\_mix} & --- & $0.0$--$1.0$ & $0.5$ \\
+\multicolumn{4}{l}{\footnotesize 別名：\texttt{comb\_freq} は \texttt{comb\_freq\_hz}、\texttt{comb\_resonance} は \texttt{comb\_feedback}。三つのいずれかがあればそのデバイスをコムフィルターと判定します} \\
 \multicolumn{4}{l}{\textbf{ピンポンディレイ}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -643,9 +648,7 @@ $\times 1.5$）で、\texttt{num/den} は全音符を 1 と数えます。num �
 段そのものが作られません。画面のワンクリック挿入は \texttt{delay\_mix} を
 $0.3$ にし、契約の既定 $0.0$ と異なります。同期の 4 パラメータ
 （\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
-\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}）は現在オートメーション
-先に選べますが再生には効きません（既知の不具合で、コード修正は別途発注済み。
-入るまでは頼らないでください）。他の \texttt{delay\_*} のオートメーションは
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}）はパラメータ名としては引き続き解決できますが、\texttt{is\_automatable} は false です。投影期にのみ遅延時間へ換算され、レンダリングに着地点がなく、レーンは残留として明示的に報されます。静的な書き込みは影響を受けません。他の \texttt{delay\_*} のオートメーションは
 通常どおり効きます。ピンポン・オンでは入力はモノに落として左ラインへ入り、
 最初の繰り返しは左、以後は交叉フィードバックで左右交互になります。オフでは
 2 本のラインは独立でステレオ像を保ちます。\texttt{delay\_damp} が $0$ なら
@@ -676,6 +679,38 @@ BPM を変えると遅延も追随し、遅いテンポでは結果が $2.0$ s �
 パラメータ名の綴り間違いは、十分に近い場合、書き込み時に明示的に失敗します。認識済みの名前との編集距離が 2 以内（たとえば \texttt{eq\_low\_gian} と \texttt{eq\_low\_gain}）の場合、書き込みは最も近い候補とともに拒否されます。もっと離れた未知の名前（たとえば \texttt{reverb\_mix}）は黙って有効になることはなく、読み戻される \texttt{unrecognisedParams} に入ります。
 
 プリディレイ登録注記：初期反射には独立したパラメータがない。\texttt{reverb\_predelay\_s} は \texttt{reverb\_predelay} の別名であり、\texttt{conv\_pre\_delay\_s} と \texttt{conv\_predelay} は \texttt{conv\_predelay\_s} の別名である（いずれも大文字小文字を区別しない）。非有限値は 0.0 秒に戻る。プリディレイ線は 9600 フレーム固定のため、192 kHz では実質の上限は約 50 ms である。Freeverb に 0 と書いても 1 フレーム残り、畳み込みの 0 は真のゼロである。
+
+\subsection{変調ファミリー：コーラス、フランジャー、ビブラート}
+
+変調ファミリー（\texttt{chorus}/\texttt{flanger}/\texttt{vibrato}）は上の契約表には
+含まれません。\texttt{EFFECT\_GROUPS} はエフェクト群だけを登録し、このファミリーは
+\texttt{DeviceParamField::Modulation} が別に解決します。三種はそれぞれ六つの
+フィールド、計 $18$ 個です。パラメータ名は種の接頭辞とフィールド名を繋いだもので、
+値域とクランプは三種共通（\texttt{ModulationParams::sanitised}）、既定値は種ごとに
+異なります。
+
+完全な名前は \texttt{chorus\_rate\_hz}、\texttt{flanger\_depth\_ms}、\texttt{vibrato\_mix} のようになります。
+
+\begin{longtable}{@{}p{4.2cm}llp{1.8cm}p{1.8cm}p{1.8cm}@{}}
+\caption{変調ファミリーのパラメータ（\texttt{DeviceParamField::Modulation}）}\label{tab:ch03-modulation-params}\\
+\toprule
+フィールド & 単位 & 値域 & コーラス既定 & フランジャー既定 & ビブラート既定 \\
+\midrule
+\endfirsthead
+\toprule
+フィールド & 単位 & 値域 & コーラス既定 & フランジャー既定 & ビブラート既定 \\
+\midrule
+\endhead
+\texttt{rate\_hz} & Hz & $0.0$--$20.0$ & $0.5$ & $0.3$ & $5.0$ \\
+\texttt{depth\_ms} & ms & $0.0$--$10.0$ & $8.0$ & $4.0$ & $4.0$ \\
+\texttt{delay\_ms} & ms & $0.0$--$30.0$ & $15.0$ & $1.0$ & $5.0$ \\
+\texttt{feedback} & --- & $-0.9$--$0.9$ & $0.0$ & $0.4$ & $0.0$ \\
+\texttt{mix} & --- & $0.0$--$1.0$ & $0.4$ & $0.5$ & $1.0$ \\
+\texttt{stereo\_phase} & --- & $0.0$--$1.0$ & $0.5$ & $0.0$ & $0.0$ \\
+\end{longtable}
+
+基遅延と深さの和は $40$\,ms を超えません。\texttt{feedback} が負のときは位相が
+反転します。
 
 \subsection{ダッカー（Ducker）：\texttt{gate\_mode} $=2$}
 

@@ -601,6 +601,11 @@ Parameter & Unit & Range & Default \\
 \texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
 \texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
 \texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Comb filter (comb)}} \\
+\texttt{comb\_freq\_hz} & Hz & $30.0$--$18000.0$ & $220.0$ \\
+\texttt{comb\_feedback} & --- & $0.0$--$1.0$ & $0.6$ \\
+\texttt{comb\_mix} & --- & $0.0$--$1.0$ & $0.5$ \\
+\multicolumn{4}{l}{\footnotesize Aliases: \texttt{comb\_freq} is \texttt{comb\_freq\_hz}, \texttt{comb\_resonance} is \texttt{comb\_feedback}; any of the three marks the device as a comb filter} \\
 \multicolumn{4}{l}{\textbf{Ping-pong delay}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -674,10 +679,7 @@ notes. With \texttt{delay\_mix = 0} the whole stage is not built; one-click
 insertion in the interface sets \texttt{delay\_mix} to $0.3$, unlike the
 contract default of $0.0$. The four sync parameters
 (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
-\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) can currently be
-chosen as automation targets but have no effect on playback (a known defect
-with a separate code fix dispatched; do not rely on it until that lands);
-automation of the other \texttt{delay\_*} parameters works normally. With
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) are still addressable as parameter names, but \texttt{is\_automatable} is false: they are converted only at projection time, rendering has no landing, and a lane is loudly reported as residual; static writes are unaffected; automation of the other \texttt{delay\_*} parameters works normally. With
 ping-pong on, the input is downmixed to mono into the left line, so the first
 repeat is on the left and later repeats alternate left/right through cross
 feedback; with ping-pong off the two lines are independent and keep the stereo
@@ -710,6 +712,38 @@ The reverb type \texttt{reverb\_kind} takes: 0 = Room (the default), 1 = Plate, 
 A misspelled parameter name fails loudly at write time when it is close enough: within an edit distance of 2 of a recognised name (for example \texttt{eq\_low\_gian} against \texttt{eq\_low\_gain}), the write is refused with the nearest suggestion. A more distant unknown name (for example \texttt{reverb\_mix}) does not silently take effect; it lands in the read-back \texttt{unrecognisedParams}.
 
 Predelay registration note: early reflections have no independent parameter; \texttt{reverb\_predelay\_s} aliases \texttt{reverb\_predelay}, and \texttt{conv\_pre\_delay\_s} and \texttt{conv\_predelay} alias \texttt{conv\_predelay\_s} (all case-insensitive), while non-finite values fall back to 0.0 s. The predelay line is fixed at 9600 frames, so at 192 kHz the practical ceiling is about 50 ms; Freeverb written as 0 still has 1 frame, convolution at 0 is true zero.
+
+\subsection{The modulation family: chorus, flanger and vibrato}
+
+The modulation family (\texttt{chorus}/\texttt{flanger}/\texttt{vibrato}) is not in
+the contract table above: \texttt{EFFECT\_GROUPS} registers effect groups only, and
+the family is resolved separately by \texttt{DeviceParamField::Modulation}. Each of
+the three kinds has six fields, $18$ in total; a parameter name is the kind prefix
+plus the field name, the range and clamping are shared by all three
+(\texttt{ModulationParams::sanitised}), and the defaults differ per kind.
+
+Full names look like \texttt{chorus\_rate\_hz}, \texttt{flanger\_depth\_ms} and \texttt{vibrato\_mix}.
+
+\begin{longtable}{@{}p{4.2cm}llp{1.8cm}p{1.8cm}p{1.8cm}@{}}
+\caption{Modulation-family parameters (\texttt{DeviceParamField::Modulation})}\label{tab:ch03-modulation-params}\\
+\toprule
+Field & Unit & Range & Chorus default & Flanger default & Vibrato default \\
+\midrule
+\endfirsthead
+\toprule
+Field & Unit & Range & Chorus default & Flanger default & Vibrato default \\
+\midrule
+\endhead
+\texttt{rate\_hz} & Hz & $0.0$--$20.0$ & $0.5$ & $0.3$ & $5.0$ \\
+\texttt{depth\_ms} & ms & $0.0$--$10.0$ & $8.0$ & $4.0$ & $4.0$ \\
+\texttt{delay\_ms} & ms & $0.0$--$30.0$ & $15.0$ & $1.0$ & $5.0$ \\
+\texttt{feedback} & --- & $-0.9$--$0.9$ & $0.0$ & $0.4$ & $0.0$ \\
+\texttt{mix} & --- & $0.0$--$1.0$ & $0.4$ & $0.5$ & $1.0$ \\
+\texttt{stereo\_phase} & --- & $0.0$--$1.0$ & $0.5$ & $0.0$ & $0.0$ \\
+\end{longtable}
+
+Base delay plus depth stays within $40$\,ms; a negative \texttt{feedback} inverts
+phase.
 
 \subsection{Ducker: \texttt{gate\_mode} $=2$}
 

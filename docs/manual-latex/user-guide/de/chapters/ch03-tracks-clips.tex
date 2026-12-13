@@ -616,6 +616,11 @@ Parameter & Einheit & Wertebereich & Vorgabe \\
 \texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
 \texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
 \texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Kammfilter (comb)}} \\
+\texttt{comb\_freq\_hz} & Hz & $30.0$--$18000.0$ & $220.0$ \\
+\texttt{comb\_feedback} & --- & $0.0$--$1.0$ & $0.6$ \\
+\texttt{comb\_mix} & --- & $0.0$--$1.0$ & $0.5$ \\
+\multicolumn{4}{l}{\footnotesize Aliasse: \texttt{comb\_freq} ist \texttt{comb\_freq\_hz}, \texttt{comb\_resonance} ist \texttt{comb\_feedback}; jedes der drei Felder erkennt das Gerät als Kammfilter} \\
 \multicolumn{4}{l}{\textbf{Pingpong-Delay}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -690,9 +695,7 @@ entspricht $2.25$ Vierteln. Bei \texttt{delay\_mix = 0} wird die ganze Stufe
 nicht gebaut; das Einfügen per Klick in der Oberfläche setzt
 \texttt{delay\_mix} auf $0.3$, anders als der Vertragsstandard $0.0$. Die vier
 Sync-Parameter (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
-\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) lassen sich derzeit
-als Automationsziele wählen, wirken bei der Wiedergabe aber nicht (bekannter
-Fehler, Code-Fix gesondert beauftragt; bis dahin nicht darauf verlassen); die
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) sind weiterhin als Parameternamen adressierbar, aber \texttt{is\_automatable} ist false: sie werden nur in der Projektion in eine Delay-Zeit umgerechnet, beim Rendern gibt es keine Landung, und eine Lane wird laut als Rest gemeldet; statische Schreibzugriffe bleiben unberührt; die
 Automation der übrigen \texttt{delay\_*}-Parameter wirkt normal. Bei
 Ping-Pong wird der Eingang mono in die linke Linie gemischt, die erste
 Wiederholung liegt also links und spätere wechseln per Kreuzkopplung
@@ -728,6 +731,38 @@ Der Reverb-Typ \texttt{reverb\_kind} nimmt: 0 = Room (Standard), 1 = Plate, 2 = 
 Ein falsch geschriebener Parametername schlägt beim Schreiben laut fehl, wenn er nahe genug liegt: Bei einem Editierabstand von höchstens 2 zu einem erkannten Namen (zum Beispiel \texttt{eq\_low\_gian} gegenüber \texttt{eq\_low\_gain}) wird der Schreibvorgang mit dem nächstliegenden Vorschlag abgelehnt. Ein weiter entfernter unbekannter Name (zum Beispiel \texttt{reverb\_mix}) wird nicht stillschweigend wirksam, sondern landet in den zurückgelesenen \texttt{unrecognisedParams}.
 
 Registrierungsnotiz zum Pre-Delay: Frühreflexionen haben keinen eigenen Parameter; \texttt{reverb\_predelay\_s} ist ein Alias von \texttt{reverb\_predelay}, und \texttt{conv\_pre\_delay\_s} und \texttt{conv\_predelay} sind Aliase von \texttt{conv\_predelay\_s} (alle nicht case-sensitiv), während nicht endliche Werte auf 0,0 s zurückfallen. Die Pre-Delay-Linie ist auf 9600 Frames festgelegt, sodass bei 192 kHz die praktische Decke etwa 50 ms beträgt; Freeverb mit geschriebener 0 hat noch 1 Frame, die Faltung bei 0 ist echtes Null.
+
+\subsection{Die Modulationsfamilie: Chorus, Flanger und Vibrato}
+
+Die Modulationsfamilie (\texttt{chorus}/\texttt{flanger}/\texttt{vibrato}) steht nicht in
+der Vertragstabelle oben: \texttt{EFFECT\_GROUPS} registriert nur Effektgruppen, die
+Familie wird separat über \texttt{DeviceParamField::Modulation} aufgelöst. Jede der
+drei Arten hat sechs Felder, insgesamt $18$; der Parametername ist Präfix plus
+Feldname, Bereich und Begrenzung teilen alle drei
+(\texttt{ModulationParams::sanitised}), die Standardwerte unterscheiden sich je Art.
+
+Vollständige Namen sehen wie \texttt{chorus\_rate\_hz}, \texttt{flanger\_depth\_ms} und \texttt{vibrato\_mix} aus.
+
+\begin{longtable}{@{}p{4.2cm}llp{1.8cm}p{1.8cm}p{1.8cm}@{}}
+\caption{Parameter der Modulationsfamilie (\texttt{DeviceParamField::Modulation})}\label{tab:ch03-modulation-params}\\
+\toprule
+Feld & Einheit & Bereich & Chorus-Standard & Flanger-Standard & Vibrato-Standard \\
+\midrule
+\endfirsthead
+\toprule
+Feld & Einheit & Bereich & Chorus-Standard & Flanger-Standard & Vibrato-Standard \\
+\midrule
+\endhead
+\texttt{rate\_hz} & Hz & $0.0$--$20.0$ & $0.5$ & $0.3$ & $5.0$ \\
+\texttt{depth\_ms} & ms & $0.0$--$10.0$ & $8.0$ & $4.0$ & $4.0$ \\
+\texttt{delay\_ms} & ms & $0.0$--$30.0$ & $15.0$ & $1.0$ & $5.0$ \\
+\texttt{feedback} & --- & $-0.9$--$0.9$ & $0.0$ & $0.4$ & $0.0$ \\
+\texttt{mix} & --- & $0.0$--$1.0$ & $0.4$ & $0.5$ & $1.0$ \\
+\texttt{stereo\_phase} & --- & $0.0$--$1.0$ & $0.5$ & $0.0$ & $0.0$ \\
+\end{longtable}
+
+Basisdelay plus Tiefe bleibt innerhalb von $40$\,ms; ein negatives \texttt{feedback}
+invertiert die Phase.
 
 \subsection{Ducker: \texttt{gate\_mode} $=2$}
 

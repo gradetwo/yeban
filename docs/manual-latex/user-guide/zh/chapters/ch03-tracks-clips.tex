@@ -555,6 +555,11 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 \texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
 \texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
 \texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{梳状滤波器（comb）}} \\
+\texttt{comb\_freq\_hz} & Hz & $30.0$--$18000.0$ & $220.0$ \\
+\texttt{comb\_feedback} & --- & $0.0$--$1.0$ & $0.6$ \\
+\texttt{comb\_mix} & --- & $0.0$--$1.0$ & $0.5$ \\
+\multicolumn{4}{l}{\footnotesize 别名：\texttt{comb\_freq} 即 \texttt{comb\_freq\_hz}，\texttt{comb\_resonance} 即 \texttt{comb\_feedback}；三项任一出现即把设备识别为梳状滤波器} \\
 \multicolumn{4}{l}{\textbf{乒乓延迟}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -625,8 +630,7 @@ $\times 1.5$）换算，\texttt{num/den} 以全音符为 1，先钳到 $1\ldots1
 $3/8$ 加附点等于 $2.25$ 个四分音符。\texttt{delay\_mix = 0} 时整级不建；
 界面一键插入会把 \texttt{delay\_mix} 置 $0.3$，与契约缺省 $0.0$ 不同。
 同步四参数（\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
-\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}）当前可被选为自动化
-目标但回放无效果（已知缺陷，代码修复单另派；落地前不要依赖它），其余
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}）可被寻址作参数名，但 \texttt{is\_automatable} 为 false：只在投影期换算成延迟时间，渲染无落点，泳道会被响亮报为残留；静态写面不受影响，其余
 \texttt{delay\_*} 参数自动化正常生效。乒乓开启时输入先下混单声道写入左线，
 首拍在左、此后经交叉反馈左右交替；关乒乓时两条线独立、保留声像。
 \texttt{delay\_damp} 为 $0$ 时重复明亮，为 $1$ 时每次重复大幅失去高频；
@@ -653,6 +657,36 @@ $0.001$，\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp}
 写错参数名时，写入会在够近时响亮失败：与某个已识别名字的编辑距离不超过 2（如 \texttt{eq\_low\_gian} 与 \texttt{eq\_low\_gain}），写入被拒绝并给出最近邻建议；离得更远的未知名字（如 \texttt{reverb\_mix}）不会静默生效，会进读回的 \texttt{unrecognisedParams}。
 
 预延迟补充登记：早期反射没有独立参数；\texttt{reverb\_predelay\_s} 是 \texttt{reverb\_predelay} 的别名，\texttt{conv\_pre\_delay\_s} 与 \texttt{conv\_predelay} 是 \texttt{conv\_predelay\_s} 的别名（均不区分大小写），非有限值回落到 0.0 s。预延迟线固定 9600 帧，192 kHz 下实际约 50 ms 封顶；Freeverb 写 0 仍有 1 帧，卷积写 0 为真零。
+
+\subsection{调制族：合唱、镶边与颤音}
+
+调制族（\texttt{chorus}/\texttt{flanger}/\texttt{vibrato}）不在上一张契约表里：
+\texttt{EFFECT\_GROUPS} 只登记效果器组，调制族由
+\texttt{DeviceParamField::Modulation} 单独解析。三族各有六个字段，共 $18$ 个；
+参数名由族前缀加字段名拼成，值域与钳制三族共用
+（\texttt{ModulationParams::sanitised}），缺省按族不同。
+
+完整名字形如 \texttt{chorus\_rate\_hz}、\texttt{flanger\_depth\_ms}、\texttt{vibrato\_mix}。
+
+\begin{longtable}{@{}p{4.2cm}llp{1.8cm}p{1.8cm}p{1.8cm}@{}}
+\caption{调制族参数（\texttt{DeviceParamField::Modulation}）}\label{tab:ch03-modulation-params}\\
+\toprule
+字段 & 单位 & 值域 & 合唱缺省 & 镶边缺省 & 颤音缺省 \\
+\midrule
+\endfirsthead
+\toprule
+字段 & 单位 & 值域 & 合唱缺省 & 镶边缺省 & 颤音缺省 \\
+\midrule
+\endhead
+\texttt{rate\_hz} & Hz & $0.0$--$20.0$ & $0.5$ & $0.3$ & $5.0$ \\
+\texttt{depth\_ms} & ms & $0.0$--$10.0$ & $8.0$ & $4.0$ & $4.0$ \\
+\texttt{delay\_ms} & ms & $0.0$--$30.0$ & $15.0$ & $1.0$ & $5.0$ \\
+\texttt{feedback} & --- & $-0.9$--$0.9$ & $0.0$ & $0.4$ & $0.0$ \\
+\texttt{mix} & --- & $0.0$--$1.0$ & $0.4$ & $0.5$ & $1.0$ \\
+\texttt{stereo\_phase} & --- & $0.0$--$1.0$ & $0.5$ & $0.0$ & $0.0$ \\
+\end{longtable}
+
+基延迟与深度之和不超过 $40$\,ms；\texttt{feedback} 取负值时反相。
 
 \subsection{闪避器（Ducker）：\texttt{gate\_mode} $=2$}
 

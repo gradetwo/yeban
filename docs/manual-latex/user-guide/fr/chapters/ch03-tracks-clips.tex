@@ -576,6 +576,11 @@ Paramètre & Unité & Plage & Par défaut \\
 \texttt{conv\_ir\_lowpass\_hz} & Hz & $0.0$--$24000.0$ & $0.0$ \\
 \texttt{conv\_ir\_highpass\_hz} & Hz & $0.0$--$12000.0$ & $0.0$ \\
 \texttt{conv\_ir\_predelay\_s} & s & $0.0$--$0.5$ & $0.0$ \\
+\multicolumn{4}{l}{\textbf{Filtre en peigne (comb)}} \\
+\texttt{comb\_freq\_hz} & Hz & $30.0$--$18000.0$ & $220.0$ \\
+\texttt{comb\_feedback} & --- & $0.0$--$1.0$ & $0.6$ \\
+\texttt{comb\_mix} & --- & $0.0$--$1.0$ & $0.5$ \\
+\multicolumn{4}{l}{\footnotesize Alias : \texttt{comb\_freq} est \texttt{comb\_freq\_hz}, \texttt{comb\_resonance} est \texttt{comb\_feedback} ; l'un des trois identifie l'appareil comme filtre en peigne} \\
 \multicolumn{4}{l}{\textbf{Délai ping-pong}} \\
 \texttt{delay\_time\_s} & s & $0.001$--$2.0$ & $0.3$ \\
 \texttt{delay\_feedback} & --- & $0.0$--$0.95$ & $0.3$ \\
@@ -650,10 +655,7 @@ de bloc. Le défaut $3/8$ pointé vaut $2.25$ noires. Avec
 un clic dans l'interface met \texttt{delay\_mix} à $0.3$, contrairement au
 défaut contractuel de $0.0$. Les quatre paramètres de synchronisation
 (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/
-\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) peuvent actuellement
-être choisis comme cibles d'automation mais restent sans effet à la lecture
-(défaut connu, correction de code commandée séparément ; ne comptez pas
-dessus avant son arrivée) ; l'automation des autres paramètres
+\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) restent adressables comme noms de paramètre, mais \texttt{is\_automatable} vaut false : ils ne sont convertis en temps de délai qu'à la projection, le rendu n'a pas de point de chute et la piste est signalée bruyamment comme résidu ; l'écriture statique n'est pas affectée ; l'automation des autres paramètres
 \texttt{delay\_*} fonctionne normalement. En ping-pong, l'entrée est réduite
 en mono dans la ligne gauche : la première répétition est à gauche, puis les
 suivantes alternent gauche/droite par rétroaction croisée ; sans ping-pong,
@@ -689,6 +691,39 @@ Le type de réverbération \texttt{reverb\_kind} prend : 0 = Room (par défaut),
 Un nom de paramètre mal orthographié échoue bruyamment à l'écriture quand il est assez proche : à une distance d'édition de 2 ou moins d'un nom reconnu (par exemple \texttt{eq\_low\_gian} contre \texttt{eq\_low\_gain}), l'écriture est refusée avec la suggestion la plus proche. Un nom inconnu plus éloigné (par exemple \texttt{reverb\_mix}) ne prend pas effet silencieusement ; il atterrit dans les \texttt{unrecognisedParams} relus.
 
 Note d'enregistrement du pré-délai : les réflexions précoces n'ont pas de paramètre indépendant ; \texttt{reverb\_predelay\_s} est un alias de \texttt{reverb\_predelay}, et \texttt{conv\_pre\_delay\_s} et \texttt{conv\_predelay} sont des alias de \texttt{conv\_predelay\_s} (tous insensibles à la casse), tandis que les valeurs non finies retombent à 0,0 s. La ligne de pré-délai est fixée à 9600 trames, donc à 192 kHz le plafond pratique est d'environ 50 ms ; Freeverb écrit à 0 garde 1 trame, la convolution à 0 est un vrai zéro.
+
+\subsection{La famille de modulation : chorus, flanger et vibrato}
+
+La famille de modulation (\texttt{chorus}/\texttt{flanger}/\texttt{vibrato}) n'est pas
+dans la table de contrat ci-dessus : \texttt{EFFECT\_GROUPS} n'enregistre que des
+groupes d'effets, la famille est résolue séparément par
+\texttt{DeviceParamField::Modulation}. Chacune des trois variantes a six champs, $18$
+au total ; le nom est le préfixe de variante suivi du champ, la plage et l'écrêtage
+sont communs (\texttt{ModulationParams::sanitised}), les valeurs par défaut diffèrent
+par variante.
+
+Les noms complets ressemblent à \texttt{chorus\_rate\_hz}, \texttt{flanger\_depth\_ms} et \texttt{vibrato\_mix}.
+
+\begin{longtable}{@{}p{4.2cm}llp{1.8cm}p{1.8cm}p{1.8cm}@{}}
+\caption{Paramètres de la famille de modulation (\texttt{DeviceParamField::Modulation})}\label{tab:ch03-modulation-params}\\
+\toprule
+Champ & Unité & Plage & Défaut chorus & Défaut flanger & Défaut vibrato \\
+\midrule
+\endfirsthead
+\toprule
+Champ & Unité & Plage & Défaut chorus & Défaut flanger & Défaut vibrato \\
+\midrule
+\endhead
+\texttt{rate\_hz} & Hz & $0.0$--$20.0$ & $0.5$ & $0.3$ & $5.0$ \\
+\texttt{depth\_ms} & ms & $0.0$--$10.0$ & $8.0$ & $4.0$ & $4.0$ \\
+\texttt{delay\_ms} & ms & $0.0$--$30.0$ & $15.0$ & $1.0$ & $5.0$ \\
+\texttt{feedback} & --- & $-0.9$--$0.9$ & $0.0$ & $0.4$ & $0.0$ \\
+\texttt{mix} & --- & $0.0$--$1.0$ & $0.4$ & $0.5$ & $1.0$ \\
+\texttt{stereo\_phase} & --- & $0.0$--$1.0$ & $0.5$ & $0.0$ & $0.0$ \\
+\end{longtable}
+
+Le délai de base plus la profondeur reste sous $40$\,ms ; un \texttt{feedback}
+négatif inverse la phase.
 
 \subsection{Ducker : \texttt{gate\_mode} $=2$}
 
