@@ -160,6 +160,10 @@ MCP 侧如今与界面同域：\texttt{setTransportConfig} 的 \texttt{countInBa
 
 段落的写入形态只有两个：\texttt{setSection} 与 \texttt{removeSection}。\texttt{setSection} 的载荷带 \texttt{create=true} 时新建段落，身份与已有段落冲突会被拒绝；不带 \texttt{create} 时按 \texttt{name} / \texttt{startTick} / \texttt{endTick} / \texttt{color} 逐键合并，只改给出的键，\texttt{color} 给 \texttt{null} 即清空色标——改名与移动边界都走这条 patch 路径。\texttt{removeSection} 按 \texttt{sectionId} 或 \texttt{sectionName} 二选一删除段落，两者并存会被拒绝。段落区间只校验结束 tick 大于起始 tick：起止可落在任意 tick，不要求对齐小节，段落之间可以重叠、也可以留空隙；重叠处按段落身份顺序叠画，后画的盖住先画的。
 
+预备拍与走带是绑在一起的一步：起录时走带停着，预备拍会先起播走带，数完再停回原处（只停这次预备拍启动的走带）；起录时原本就在播放，则预备拍不碰走带、数完继续播。强制起播被引擎拒绝时这次起录直接失败并报渠道、写入与确认读数，不会静默跳过预备拍。
+
+节拍器音量的值域只在两头收口：工程字段是 8 位无符号整数（0--255），载入时不校验范围；宿主按「值 $/$ 100」直接线性乘入、不夹取；引擎把最终增益钳在 0--1。所以手改工程文件写 200 或 255 都等同 100，界面 0--100 的步进控件是唯一带钳制的写入入口。
+
 \subsection{咔哒声参数、拨开关与 MCP 走带配置}
 
 咔哒声在构造期就算好波形，播放侧只做位置比对与乘加。四个参数都是常量、界面不暴露：基频 1000 Hz（\texttt{CLICK\_HZ}）、时长 4 ms（\texttt{CLICK\_MS}，按采样率换算后钳在 1 到 1024 帧）、强拍（小节第一拍）增益 0.5（\texttt{STRONG\_GAIN}）、弱拍增益 0.25（\texttt{WEAK\_GAIN}）。强弱比固定为 2:1，不可调；能调的只有走带栏的节拍器音量（0--100），它是总增益、同时缩放强弱两档。一个量子内最多触发 4 拍（\texttt{MAX\_BEATS\_PER\_QUANTUM}），更密的拍号不会让同一个量子响更多次。

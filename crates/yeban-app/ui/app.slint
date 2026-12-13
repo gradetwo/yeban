@@ -2063,6 +2063,12 @@ export component MainWindow inherits Window {
                         root.dock-instrument-menu-open = false;
                         return accept;
                     }
+                    // T-FIX-2016765: 混音台声像/推子拖拽在手时，Esc 取消本次
+                    // 手势并回写起点值，解除指针捕获。此前该回调只声明未接线，
+                    // 拖拽失去 Up 后只能重启应用。
+                    if (root.mixer-cancel-gesture()) {
+                        return accept;
+                    }
                     return accept;
                 }
             }
