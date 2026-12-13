@@ -404,8 +404,8 @@ msgstr "어쿠스틱 진단"
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "뮤지컬 제안 서랍 (Musical PR)"
 
-msgid "打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"
-msgstr "브라우저 열기 · 사운드/샘플/프리셋/효과 (Cmd/Ctrl+Shift+B)"
+msgid "打开浏览器 · 音色/采样/效果 (Cmd/Ctrl+Shift+B)"
+msgstr "브라우저 열기 · 사운드/샘플/효과 (Cmd/Ctrl+Shift+B)"
 
 msgid "效果"
 msgstr "효과"
@@ -1015,8 +1015,8 @@ msgstr "선택 없음"
 msgid "未选中片段 · 在编曲区点一个片段"
 msgstr "선택된 클립 없음 · 편곡에서 클립을 클릭하세요"
 
-msgid "浏览器：音色 / 采样 / 预设 / 效果链，一个入口 [B]"
-msgstr "브라우저: 사운드 / 샘플 / 프리셋 / 이펙트 체인, 하나의 진입점 [B]"
+msgid "浏览器：音色 / 采样 / 效果链，一个入口（Cmd/Ctrl+Shift+B）"
+msgstr "브라우저: 사운드 / 샘플 / 이펙트 체인, 하나의 진입점 (Cmd/Ctrl+Shift+B)"
 
 msgid "片段级"
 msgstr "클립 수준"

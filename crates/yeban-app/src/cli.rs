@@ -4415,7 +4415,7 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("Cmd/Ctrl+Y → 重做", Action::Redo, PhysicalKey::KeyY, Modifiers::meta(), true),
     sc!("Cmd/Ctrl+Shift+H → 时光机", Action::OpenTimeMachine, PhysicalKey::KeyH, Modifiers::ctrl_shift(), true),
     sc!("Cmd/Ctrl+K → 打开命令面板", Action::OpenCommandPalette, PhysicalKey::KeyK, Modifiers::ctrl(), true),
-    sc!("Cmd/Ctrl+D → 复制到下一格", Action::Duplicate, PhysicalKey::KeyD, Modifiers::meta(), true),
+    sc!("Cmd/Ctrl+D → 复制选区（音符右移一格；片段落在原片段结束处）", Action::Duplicate, PhysicalKey::KeyD, Modifiers::meta(), true),
     sc!("Delete/Backspace → 删除", Action::DeleteSelection, PhysicalKey::Delete, Modifiers::none(), true),
     sc!("B → 箭头/铅笔切换", Action::TogglePencilTool, PhysicalKey::KeyB, Modifiers::none(), true),
     sc!("Cmd/Ctrl+F → 聚焦左栏搜索框", Action::FocusSidebarSearch, PhysicalKey::KeyF, Modifiers::ctrl(), true),

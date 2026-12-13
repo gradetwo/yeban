@@ -1406,7 +1406,7 @@ fn zoom_shortcuts_are_implemented_in_the_host_table_and_rendered_output() {
     }
 }
 
-/// 判据 B11e: `Cmd/Ctrl+D → 复制到下一格` 已落地 —— 宿主认它, 快捷表也说能用, 渲染不带 `(未实现)`。
+/// 判据 B11e: `Cmd/Ctrl+D → 复制选区（音符右移一格；片段落在原片段结束处）` 已落地 —— 宿主认它, 快捷表也说能用, 渲染不带 `(未实现)`。
 #[test]
 fn duplicate_shortcut_is_implemented_in_the_host_table_and_rendered_output() {
     use yeban_app::cli::shortcut_rows;
@@ -1415,9 +1415,17 @@ fn duplicate_shortcut_is_implemented_in_the_host_table_and_rendered_output() {
     let rows = shortcut_rows();
     let row = rows
         .iter()
-        .find(|row| row.label.contains("复制到下一格"))
+        .find(|row| row.label.contains("复制选区"))
         .expect("表里必须有复制行");
     assert!(row.implemented, "复制键必须已实现");
+    // 判据（T-FIX-2019262 F6）: 标签必须与实现一致 —— 片段副本落在原片段结束处
+    // （`duplicate_clip_placement_ops_for` 取 `start_tick + duration_ticks`），
+    // 不能只写"下一格"（那只是音符的右移一个网格）。
+    assert!(
+        row.label.contains("片段落在原片段结束处"),
+        "复制行标签必须写明片段副本落点: {}",
+        row.label
+    );
     assert!(
         action_has_implementation(row.action),
         "宿主必须消费复制动作"
@@ -1427,7 +1435,7 @@ fn duplicate_shortcut_is_implemented_in_the_host_table_and_rendered_output() {
     let rendered = run
         .stdout
         .lines()
-        .find(|line| line.contains("复制到下一格"))
+        .find(|line| line.contains("复制选区"))
         .expect("渲染输出里必须有复制行");
     assert!(
         rendered.contains("Action(Duplicate)"),

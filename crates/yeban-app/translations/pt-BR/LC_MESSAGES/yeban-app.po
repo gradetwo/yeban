@@ -404,8 +404,8 @@ msgstr "Diagnóstico acústico"
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "Gaveta de propostas musicais (Musical PR)"
 
-msgid "打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"
-msgstr "Abrir o navegador · Sons/Samples/Presets/Efeitos (Cmd/Ctrl+Shift+B)"
+msgid "打开浏览器 · 音色/采样/效果 (Cmd/Ctrl+Shift+B)"
+msgstr "Abrir o navegador · Sons/Samples/Efeitos (Cmd/Ctrl+Shift+B)"
 
 msgid "效果"
 msgstr "Efeitos"
@@ -1015,8 +1015,8 @@ msgstr "Nada selecionado"
 msgid "未选中片段 · 在编曲区点一个片段"
 msgstr "Nenhum clip selecionado · Clique em um clip no arranjo"
 
-msgid "浏览器：音色 / 采样 / 预设 / 效果链，一个入口 [B]"
-msgstr "Navegador: sons / samples / presets / cadeias de efeitos, uma única entrada [B]"
+msgid "浏览器：音色 / 采样 / 效果链，一个入口（Cmd/Ctrl+Shift+B）"
+msgstr "Navegador: sons / samples / cadeias de efeitos, uma única entrada (Cmd/Ctrl+Shift+B)"
 
 msgid "片段级"
 msgstr "Nível de clip"

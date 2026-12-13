@@ -404,8 +404,8 @@ msgstr "音響診断"
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "音楽提案ドロワー (Musical PR)"
 
-msgid "打开浏览器 · 音色/采样/预设/效果 (Cmd/Ctrl+Shift+B)"
-msgstr "ブラウザを開く · サウンド/サンプル/プリセット/エフェクト (Cmd/Ctrl+Shift+B)"
+msgid "打开浏览器 · 音色/采样/效果 (Cmd/Ctrl+Shift+B)"
+msgstr "ブラウザを開く · サウンド/サンプル/エフェクト (Cmd/Ctrl+Shift+B)"
 
 msgid "效果"
 msgstr "エフェクト"
@@ -1015,8 +1015,8 @@ msgstr "未選択"
 msgid "未选中片段 · 在编曲区点一个片段"
 msgstr "クリップ未選択 · アレンジでクリップをクリック"
 
-msgid "浏览器：音色 / 采样 / 预设 / 效果链，一个入口 [B]"
-msgstr "ブラウザ：サウンド / サンプル / プリセット / エフェクトチェーン、入口は一つ [B]"
+msgid "浏览器：音色 / 采样 / 效果链，一个入口（Cmd/Ctrl+Shift+B）"
+msgstr "ブラウザ：サウンド / サンプル / エフェクトチェーン、入口は一つ（Cmd/Ctrl+Shift+B）"
 
 msgid "片段级"
 msgstr "クリップレベル"
