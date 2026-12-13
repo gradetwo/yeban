@@ -4168,8 +4168,7 @@ pub fn wire_aether_actions(
         let picker = Rc::clone(&picker);
         move |index| {
             let ui = try_upgrade_ui!(weak);
-            let request = crate::file_picker::PickerRequest::open("选择 SFZ 音色文件")
-                .with_extensions(["sfz"]);
+            let request = crate::file_picker::sfz_open_request();
             let path = some_or_return!(picker.choose_open(&request));
             let text = path.to_string_lossy();
             commit_sampler_binding(&ui, &port, index, Some(&text), "set track sampler");
@@ -6180,8 +6179,7 @@ pub fn wire_missing_sounds_dialog(
                     .get(usize::try_from(index).unwrap_or(usize::MAX))
                     .cloned()
             );
-            let request = crate::file_picker::PickerRequest::open("选择 SFZ 音色文件")
-                .with_extensions(["sfz"]);
+            let request = crate::file_picker::sfz_open_request();
             let picked = some_or_return!(picker.choose_open(&request));
             let picked = picked.to_string_lossy().into_owned();
             if !commit_sampler_binding(

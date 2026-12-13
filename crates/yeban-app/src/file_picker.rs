@@ -177,3 +177,41 @@ pub fn with_default_extension(path: PathBuf, extension: &str) -> PathBuf {
     let extension = extension.trim_start_matches('.');
     path.with_extension(extension)
 }
+
+/// SFZ 音色文件选择请求：固定从有界的采样库根起步。
+///
+/// Windows 原生对话框未指定起始目录时会落到系统默认（上次目录/桌面/文档）；
+/// 目录项多或在网络盘上时，shell 视图要数百毫秒才可交互。采样库根由
+/// [`crate::samples::library_root`] 统一定义，存在时才作为起点（不存在则仍由平台决定）。
+#[must_use]
+pub fn sfz_open_request() -> PickerRequest {
+    let mut request = PickerRequest::open("选择 SFZ 音色文件").with_extensions(["sfz"]);
+    let library = crate::samples::library_root();
+    if library.is_dir() {
+        request = request.in_directory(library);
+    }
+    request
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sfz_request_keeps_title_and_filter() {
+        let request = sfz_open_request();
+        assert_eq!(request.title, "选择 SFZ 音色文件");
+        assert_eq!(request.extensions, vec!["sfz".to_owned()]);
+        assert!(request.file_name.is_none());
+    }
+
+    #[test]
+    fn sfz_request_uses_library_root_when_it_exists() {
+        let library = crate::samples::library_root();
+        let request = sfz_open_request();
+        assert_eq!(request.directory.is_some(), library.is_dir());
+        if library.is_dir() {
+            assert_eq!(request.directory.as_deref(), Some(library.as_path()));
+        }
+    }
+}

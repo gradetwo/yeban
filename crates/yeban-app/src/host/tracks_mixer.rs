@@ -4783,7 +4783,7 @@ pub fn wire_mixer_sampler_browse(ui: &MainWindow, picker: Rc<dyn crate::file_pic
     ui.on_mixer_sampler_browse(move |index| {
         let ui = upgrade_ui!(weak);
         let request =
-            crate::file_picker::PickerRequest::open("选择 SFZ 音色文件").with_extensions(["sfz"]);
+            crate::file_picker::sfz_open_request();
         let path = some_or_return!(picker.choose_open(&request));
         let text = SharedString::from(path.to_string_lossy().as_ref());
         let mut paths: Vec<SharedString> = {
