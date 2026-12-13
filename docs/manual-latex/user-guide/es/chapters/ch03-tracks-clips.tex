@@ -460,13 +460,10 @@ Las dos variables de entorno \texttt{YEBAN\_VST3\_PATHS} y \texttt{YEBAN\_CLAP\_
 
 
 La línea de estado sobre la lista resume cada escaneo en cifras (disponibles,
-fallidas, omitidas por controladores/compatibilidad y desactivadas). Las partes de
-omitidas y desactivadas se omiten por defecto; en cuanto haya
-un plugin desactivado, ambas aparecen juntas (el número de omitidas puede ser 0); los directorios de escaneo adicionales que no existen se nombran
+fallidas, omitidas por controladores/compatibilidad y desactivadas). Las partes de omitidas y desactivadas se omiten por defecto, en tres casos: sin plugins omitidos ni desactivados no aparece ninguna de las dos; con plugins omitidos pero ninguno desactivado solo se añade la parte de omitidas tras el número de fallidas; en cuanto haya un plugin desactivado, las cuatro partes aparecen juntas (el número de omitidas puede ser 0); los directorios de escaneo adicionales que no existen se nombran
 uno por uno.
 
-\textbf{Desactivar y reactivar}: cada fila «disponible» tiene un interruptor
-«Desactivar». Al desactivarla, la entrada pasa a «Desactivado», deja de contar
+\textbf{Desactivar y reactivar}: el panel no filtra por disponibilidad: las filas utilizables, fallidas, omitidas y desactivadas muestran todas un interruptor «Desactivar»/«Activar», así que las filas fallidas y omitidas también se pueden alternar; una fila fallida no tiene identificador de clase y por eso se desactiva a nivel de módulo (toda la ruta se omite antes del siguiente escaneo), mientras que una fila con identificador de clase se desactiva a nivel de clase (solo se oculta esa clase). Al desactivarla, la entrada pasa a «Desactivado», deja de contar
 como disponible y no se puede cargar; pulsar «Activar» en una fila «Desactivado»
 lanza de inmediato un nuevo escaneo para que vuelva a contar. La lista de
 desactivados (lista negra) se guarda en el archivo local de ajustes
@@ -481,10 +478,7 @@ Los fallos solo se registran en el historial; no desactivan ni bloquean un plugi
 La desactivación
 tiene dos niveles (a nivel de clase y a nivel de módulo), con un máximo de 512
 entradas; tanto al desactivar como al reactivar se vuelve a escanear, y las filas
-con fallos de escaneo se ponen arriba de todo en rojo como «Error». El criterio
-autorizado de los dos niveles, el límite de 512 y el registro de fallos
-(\texttt{plugin-failures.json}) está en el capítulo ch07 del manual de instrumentos;
-no se repite aquí.
+con fallos de escaneo se ponen arriba de todo en rojo como «Error». El orden exacto de comprobación y los campos del registro de fallos (\texttt{plugin-failures.json}) se describen en el capítulo ch07 del manual de instrumentos.
 
 \textbf{Raíces cargables}: el alcance de carga de VST3 son las raíces
 predeterminadas de la plataforma más las raíces de la variable de entorno

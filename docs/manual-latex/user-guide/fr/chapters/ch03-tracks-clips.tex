@@ -426,12 +426,10 @@ Les deux variables d'environnement \texttt{YEBAN\_VST3\_PATHS} et \texttt{YEBAN\
 
 
 La ligne d'état au-dessus de la liste affiche les comptes dans la langue actuelle ; elle affiche
-« N classes scannées : X utilisables, Y en échec, Z ignorées, W désactivées ». Les mentions ignorées et désactivées sont omises par défaut ; dès qu'un plugin
-est désactivé, les deux apparaissent ensemble (le nombre d'ignorées peut être 0) ; les répertoires de
+« N classes scannées : X utilisables, Y en échec, Z ignorées, W désactivées ». Les mentions ignorées et désactivées sont omises par défaut, selon trois cas : sans plugin ignoré ni désactivé, les deux mentions sont absentes ; avec des plugins ignorés mais aucun désactivé, seule la mention des ignorées s'ajoute après le nombre d'échecs ; dès qu'un plugin est désactivé, les quatre mentions apparaissent ensemble (le nombre d'ignorées peut être 0) ; les répertoires de
 d'analyse supplémentaires inexistants sont nommés un par un.
 
-\textbf{Désactiver et réactiver} : chaque ligne « disponible » a un commutateur
-« Désactiver ». Une entrée désactivée devient « désactivée », ne compte plus comme
+\textbf{Désactiver et réactiver} : le panneau ne filtre pas selon la disponibilité : les lignes utilisables, en échec, ignorées et désactivées affichent toutes un commutateur « Désactiver »/« Activer », donc les lignes en échec et ignorées se basculent aussi ; une ligne en échec n'a pas d'identifiant de classe et est donc désactivée au niveau module (tout le chemin est ignoré avant la prochaine analyse), tandis qu'une ligne avec identifiant de classe est désactivée au niveau classe (seule cette classe est masquée). Une entrée désactivée devient « désactivée », ne compte plus comme
 disponible et ne peut plus être chargée ; un clic sur « Activer » sur une ligne
 désactivée relance aussitôt une analyse pour qu'elle compte de nouveau. La
 liste des désactivés (liste noire) est conservée dans le fichier de réglages
@@ -449,6 +447,8 @@ lignes en échec de scan ne sont pas remontées en tête de liste, même en roug
 critère de référence des deux niveaux, de la limite de 512 et du registre des
 échecs (\texttt{plugin-failures.json}) figure au chapitre ch07 du manuel des
 instruments ; il n'est pas répété ici.
+
+lignes en échec de scan sont placées en tête de liste en rouge « Échec ». L'ordre exact des contrôles et les champs du registre des échecs (\texttt{plugin-failures.json}) sont décrits au chapitre ch07 du manuel des instruments.
 
 \textbf{Racines chargeables} : la portée de chargement VST3 correspond aux
 racines par défaut de la plate-forme plus celles de la variable d'environnement

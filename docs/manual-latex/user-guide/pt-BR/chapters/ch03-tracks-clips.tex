@@ -454,11 +454,9 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 As duas variáveis de ambiente \texttt{YEBAN\_VST3\_PATHS} e \texttt{YEBAN\_CLAP\_PATHS} não entram nas raízes de escaneamento da GUI; entram apenas no conjunto de raízes da porta de caminho de carregamento: ao carregar VST3, o caminho canônico deve estar numa raiz padrão da plataforma ou numa raiz de \texttt{YEBAN\_VST3\_PATHS}, então um VST3 fora dos locais padrão só é aceito depois que sua raiz é acrescentada ali. O carregamento CLAP não verifica raízes, então não é preciso definir \texttt{YEBAN\_CLAP\_PATHS} para CLAP. A separação difere: o campo de diretórios extras de verificação sempre separa com ponto e vírgula; as duas variáveis usam o separador PATH da plataforma --- ponto e vírgula no Windows, dois-pontos no macOS e no Linux.
 
 
-A linha de estado acima da lista mostra as contagens no idioma atual: «N classes escaneadas: X utilizáveis, Y com falha, Z ignoradas, W desativadas». As partes de ignoradas e desativadas são omitidas por padrão; assim que houver
-um plugin desativado, as duas aparecem juntas (o número de ignoradas pode ser 0); diretórios de verificação extras inexistentes são nomeados um a um.
+A linha de estado acima da lista mostra as contagens no idioma atual: «N classes escaneadas: X utilizáveis, Y com falha, Z ignoradas, W desativadas». As partes de ignoradas e desativadas são omitidas por padrão, em três casos: sem plugins ignorados nem desativados, as duas partes não aparecem; com plugins ignorados mas nenhum desativado, apenas a parte de ignoradas é acrescentada após o número de falhas; assim que houver um plugin desativado, as quatro partes aparecem juntas (o número de ignoradas pode ser 0); diretórios de verificação extras inexistentes são nomeados um a um.
 
-\textbf{Desativar e reativar}: toda linha «disponível» tem um interruptor
-«Desativar». Desativada, a entrada passa a «desativada», deixa de contar como
+\textbf{Desativar e reativar}: o painel não filtra por disponibilidade: linhas utilizáveis, com falha, ignoradas e desativadas mostram todas um interruptor «Desativar»/«Ativar», então linhas com falha e ignoradas também podem ser alternadas; uma linha com falha não tem identificador de classe e por isso é desativada no nível de módulo (todo o caminho é ignorado antes da próxima verificação), enquanto uma linha com identificador de classe é desativada no nível de classe (só essa classe é ocultada). Desativada, a entrada passa a «desativada», deixa de contar como
 disponível e não pode ser carregada; clicar em «Ativar» numa linha desativada
 dispara na hora uma nova verificação para que ela volte a contar. A lista de
 desativados (lista negra) fica guardada no arquivo local de configurações
@@ -469,7 +467,7 @@ ausência da chave é tratada como lista vazia. Para reativar tudo, clique em
 «Ativar» em cada linha desativada ou apague a chave e verifique novamente.
 Falhas são apenas registradas no histórico; elas não desativam nem bloqueiam um plugin automaticamente — a desativação é apenas manual.
 
-A desativação tem dois níveis (classe/módulo), com limite de 512 entradas; tanto a desativação quanto a ativação disparam uma nova verificação, e as linhas com falha de escaneamento ficam no topo da lista, em vermelho. O contrato autoritativo dos dois níveis, do limite de 512 e do registro de falhas (\texttt{plugin-failures.json}) está no capítulo ch07 do manual de instrumentos, e não é repetido aqui.
+A desativação tem dois níveis (classe/módulo), com limite de 512 entradas; tanto a desativação quanto a ativação disparam uma nova verificação, e as linhas com falha de escaneamento ficam no topo da lista, em vermelho. A ordem exata de verificação e os campos do registro de falhas (\texttt{plugin-failures.json}) estão no capítulo ch07 do manual de instrumentos.
 
 \textbf{Raízes carregáveis}: o alcance carregável do VST3 são as raízes padrão da plataforma mais as raízes da variável de ambiente \texttt{YEBAN\_VST3\_PATHS}; os «Diretórios de verificação adicionais» do painel só afetam o escaneamento, não o carregamento — um diretório ali pode ser escaneado, mas talvez não possa ser carregado. CLAP não verifica as raízes VST3. Veja o capítulo ch07 do manual de instrumentos.
 

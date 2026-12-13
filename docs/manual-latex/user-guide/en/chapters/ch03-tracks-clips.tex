@@ -461,11 +461,10 @@ The two environment variables \texttt{YEBAN\_VST3\_PATHS} and \texttt{YEBAN\_CLA
 
 
 The status line above the list shows the counts in the current language; it reads ``Scanned N classes: X usable, Y failed, Z skipped (controller/compat classes), W disabled''.
-The skipped and disabled parts are omitted by default; once any plugin is disabled,
-both are printed together (the skipped count may be 0); extra scan
+The skipped and disabled parts are omitted by default, in three cases: with neither skipped nor disabled plugins both parts are absent; with skipped but no disabled plugins only the skipped part is appended after the failed count; as soon as any plugin is disabled, all four parts are printed together (the skipped count may be 0); extra scan
 directories that do not exist are named one by one.
 
-\textbf{Disable and re-enable}: every ``available'' row has a ``Disable'' switch.
+\textbf{Disable and re-enable}: the panel does not filter by availability: usable, failed, skipped and disabled rows all render a ``Disable''/``Enable'' switch, so failed and skipped rows can be toggled too; a failed row carries no class id and is therefore disabled at module level (its whole path is skipped before the next scan), while a row with a class id is disabled at class level (only that class is hidden).
 A disabled entry becomes ``disabled''; it no longer counts as available and cannot
 be loaded. Pressing ``Enable'' on a disabled row starts a new scan right away so
 the entry counts again. The disabled list (blacklist) is stored in the local
@@ -479,9 +478,7 @@ Failures are only recorded in the ledger; they do not automatically disable or b
 
 Disabling has two levels (class-level / module-level), with a
 cap of 512 entries; both disabling and enabling trigger a rescan, and plugins that
-fail to scan are pinned to the top as red ``Failed'' rows. The authoritative rules
-for the two disable levels, the 512 cap, and the failure ledger (\texttt{plugin-failures.json})
-are in the instruments manual ch07 and are not repeated here.
+fail to scan are pinned to the top as red ``Failed'' rows. The exact decision order and the fields of the failure ledger (\texttt{plugin-failures.json}) are described in the instruments manual ch07.
 
 \textbf{Loadable roots}: the loadable scope for VST3 is the platform default roots plus the roots in
 the \texttt{YEBAN\_VST3\_PATHS} environment variable; the panel's ``Extra scan directories'' affect scanning only, not loading ---

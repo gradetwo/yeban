@@ -473,12 +473,10 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 Die beiden Umgebungsvariablen \texttt{YEBAN\_VST3\_PATHS} und \texttt{YEBAN\_CLAP\_PATHS} gelangen nicht in die GUI-Scan-Wurzeln, sondern nur in die Wurzelmenge des Lade-Pfad-Gates: Beim Laden von VST3 muss der kanonische Pfad in einer Plattform-Standardwurzel oder einer Wurzel aus \texttt{YEBAN\_VST3\_PATHS} liegen; ein VST3 außerhalb der Standardorte wird erst akzeptiert, wenn seine Wurzel dort eingetragen ist. Das Laden von CLAP prüft keine Wurzeln; \texttt{YEBAN\_CLAP\_PATHS} muss für CLAP nicht gesetzt werden. Die Trennung unterscheidet sich: Das Feld für zusätzliche Scan-Verzeichnisse trennt immer mit Semikolons; die beiden Umgebungsvariablen nutzen den PATH-Trenner der Plattform --- Semikolon unter Windows, Doppelpunkt unter macOS und Linux.
 
 
-Die Statuszeile über der Liste zeigt die Zähler in der aktuellen Sprache; sie lautet „N Klassen gescannt: X nutzbar, Y fehlgeschlagen, Z übersprungen, W deaktiviert“. Übersprungen- und Deaktiviert-Angabe entfallen standardmäßig; sobald ein Plugin
-deaktiviert ist, erscheinen beide zusammen (die Übersprungen-Zahl kann 0 sein); zusätzliche Scan-Verzeichnisse, die es nicht gibt, werden
+Die Statuszeile über der Liste zeigt die Zähler in der aktuellen Sprache; sie lautet „N Klassen gescannt: X nutzbar, Y fehlgeschlagen, Z übersprungen, W deaktiviert“. Übersprungen- und Deaktiviert-Angabe entfallen standardmäßig, und zwar in drei Fällen: ohne übersprungene und ohne deaktivierte Plugins fehlen beide Angaben; mit übersprungenen, aber ohne deaktivierte Plugins wird nur die Übersprungen-Angabe an die Fehlgeschlagen-Zahl gehängt; sobald ein Plugin deaktiviert ist, erscheinen alle vier Angaben zusammen (die Übersprungen-Zahl kann 0 sein); zusätzliche Scan-Verzeichnisse, die es nicht gibt, werden
 einzeln beim Namen genannt.
 
-\textbf{Deaktivieren und wieder aktivieren}: jede Zeile „Verfügbar“ hat einen
-Schalter „Deaktivieren“. Deaktiviert wird der Eintrag zu „Deaktiviert“, zählt nicht
+\textbf{Deaktivieren und wieder aktivieren}: das Panel filtert nicht nach Verfügbarkeit: nutzbare, fehlgeschlagene, übersprungene und deaktivierte Zeilen zeigen alle einen Schalter „Deaktivieren“/„Aktivieren“, auch fehlgeschlagene und übersprungene Zeilen lassen sich also umschalten; eine fehlgeschlagene Zeile hat keine Klassen-ID und wird deshalb auf Modulebene deaktiviert (der ganze Pfad wird vor dem nächsten Scan übersprungen), während eine Zeile mit Klassen-ID auf Klassenebene deaktiviert wird (nur diese Klasse wird ausgeblendet). Deaktiviert wird der Eintrag zu „Deaktiviert“, zählt nicht
 mehr als verfügbar und lässt sich nicht laden; ein Klick „Aktivieren“ auf einer
 deaktivierten Zeile startet sofort einen neuen Scan, damit der Eintrag wieder in
 die Zählung eingeht. Die Deaktivierungsliste (Blacklist) wird in der lokalen
@@ -494,9 +492,7 @@ Fehler werden nur im Protokoll vermerkt; sie deaktivieren oder sperren ein Plug-
 Deaktivieren hat zwei Stufen (Klassenebene/Modulebene) mit einer
 Obergrenze von 512 Einträgen; sowohl Deaktivieren als auch Aktivieren lösen einen erneuten
 Scan aus, und Plugins, die beim Scannen fehlschlagen, stehen als rote Zeilen „Fehlgeschlagen“
-obenan. Die maßgeblichen Regeln zu den zwei Deaktivierungsstufen, der 512er-Grenze und dem
-Fehlerprotokoll (\texttt{plugin-failures.json}) finden Sie im Instrumente-Handbuch, Kapitel~7; hier wird darauf nicht
-noch einmal eingegangen.
+obenan. Die genaue Prüfreihenfolge und die Felder des Fehlerprotokolls (\texttt{plugin-failures.json}) stehen im Instrumente-Handbuch, Kapitel~7.
 
 \textbf{Ladbare Wurzeln}: Der ladbare Bereich für VST3 sind die Plattform-Standardwurzeln plus die Wurzeln in der
 Umgebungsvariable \texttt{YEBAN\_VST3\_PATHS}; die „Zusätzlichen Scan-Verzeichnisse“ des Panels betreffen nur das Scannen,
