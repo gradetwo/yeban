@@ -94,7 +94,7 @@
 
 저장 진입점은 세 가지이며 옵션이 다릅니다. MCP \texttt{yeban\_save\_project}에는 \texttt{force}(변경 없음 단축을 무시하고 강제로 쓰기), \texttt{path} 다른 이름으로 저장(기존 대상은 \texttt{CONFLICT}이며 절대 덮어쓰지 않음), \texttt{includeUserPresets}(기본값 true, 사용자 프리셋 내장)가 있습니다. CLI는 \texttt{--save-as}만 있고 force도 프리셋 스위치도 없습니다. GUI는 항상 사용자 프리셋을 내장하고, 다른 이름으로 저장은 파일 대화상자에서 덮어쓰기 확인을 거칩니다. 저장할 때는 프로젝트 파일의 배타 쓰기 권고 잠금(\texttt{.yeban.lock})도 획득합니다. 다른 세션이 같은 프로젝트를 열고 있으면 잠금 파일, 보유자, 모드를 명시하며 \texttt{SaveError::Locked}로 쓰기를 거부합니다. 이는 올바른 동작입니다. 잠금 파일을 삭제해 우회하지 말고 상대가 종료하기를 기다리세요.
 
-녹음 중에는 저장과 다른 이름으로 저장이 그 자리에서 거부됩니다(\texttt{refuse\_save\_while\_recording}). 녹음이 끝날 때까지 대기열에 들어가지 않으므로 먼저 녹음을 멈춘 뒤 저장하세요. 다른 이름으로 저장 대화상자에는 현재 대상 파일명이, 대상이 없으면 프로젝트 제목(제목 없는 프로젝트는 현지화된 기본 이름)이 미리 채워집니다. 확장자 없는 이름을 고르면 \texttt{.yeban}이 자동으로 붙습니다. 덮어쓰기 확인은 대상이 이미 존재하고 현재 대상이 아닐 때만 나타납니다. 현재 대상을 다시 고르면 아무것도 묻지 않습니다. 대화상자를 취소하거나 이 환경에서 쓸 수 있는 대화상자가 없어도 모두 눈에 보이는 피드백이 나옵니다(``다른 이름으로 저장 취소됨'' 또는 ``다른 이름으로 저장 실패: 쓸 수 있는 파일 대화상자가 없음''). 프로젝트는 디스크에 저장되지 않은 상태로 남고, 조용히 실패하는 일은 없습니다. 로컬 설정 본체는 설정 디렉터리 안의 \texttt{settings.json}입니다. macOS에서는 \texttt{\textasciitilde/Library/Application Support/yeban/}, Windows에서는 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}, Linux에서는 \texttt{\$XDG\_CONFIG\_HOME}(없으면 \texttt{\textasciitilde/.config}) 아래 \texttt{yeban/}에 있으며 \texttt{YEBAN\_SETTINGS\_PATH}로 바꿀 수 있습니다. 쓰기는 같은 디렉터리의 프로세스 간 잠금 \texttt{settings.json.lock}으로 직렬화되고, 고유한 임시 이름 \texttt{settings.json.tmp.<pid>.<밀리초>.<번호>}에 쓴 뒤 원자적으로 이름을 바꿉니다. 남은 \texttt{.tmp} 파일은 설정 본체가 아닙니다.
+녹음 중에는 저장과 다른 이름으로 저장이 그 자리에서 거부됩니다(\texttt{refuse\_save\_while\_recording}). 녹음이 끝날 때까지 대기열에 들어가지 않으므로 먼저 녹음을 멈춘 뒤 저장하세요. 다른 이름으로 저장 대화상자에는 현재 대상 파일명이, 대상이 없으면 프로젝트 제목(제목 없는 프로젝트는 현지화된 기본 이름)이 미리 채워집니다. 확장자 없는 이름을 고르면 \texttt{.yeban}이 자동으로 붙습니다. 덮어쓰기 확인은 대상이 이미 존재하고 현재 대상이 아닐 때만 나타납니다. 현재 대상을 다시 고르면 아무것도 묻지 않습니다. 대화상자를 취소하거나 이 환경에서 쓸 수 있는 대화상자가 없어도 모두 눈에 보이는 피드백이 나옵니다(``다른 이름으로 저장 취소됨'' 또는 ``다른 이름으로 저장 실패: 쓸 수 있는 파일 대화상자가 없음''). 프로젝트는 디스크에 저장되지 않은 상태로 남고, 조용히 실패하는 일은 없습니다. 로컬 설정 본체는 설정 디렉터리 안의 \texttt{settings.json}입니다. macOS에서는 \texttt{\textasciitilde/Library/Application Support/yeban/}, Windows에서는 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}, Linux에서는 \texttt{\$XDG\_CONFIG\_HOME}(없으면 \texttt{\textasciitilde/.config}) 아래 \texttt{yeban/}에 있으며 \texttt{YEBAN\_SETTINGS\_PATH}로 바꿀 수 있습니다. 쓰기는 같은 디렉터리의 프로세스 간 잠금 \texttt{settings.json.lock}으로 직렬화되고, 고유한 임시 이름 \texttt{settings.json.tmp.<pid>.<밀리초>.<번호>}에 쓴 뒤 원자적으로 이름을 바꿉니다. 남은 \texttt{.tmp} 파일은 설정 본체가 아닙니다. MIDI learn 바인딩 등 머신 로컬 설정을 다른 머신으로 옮기는 유일한 통로는 이 \texttt{settings.json} 본체를 복사하는 것입니다. 진단 번들 안의 \texttt{config.json}은 쓰기 전에 비식별화된 사본이라 설정으로 다시 가져올 수 없고, 키 바인딩도 그 파일에 들어 있지 않습니다.
 
 \subsection{저장에 실패할 때: 오류 종류}
 
@@ -428,6 +428,8 @@ MCP의 \texttt{setTimeSignaturePoint}는 GUI 배치 규칙에 묶이지 않습�
 
 프로젝트 쪽 \texttt{audio\_config.block\_size}는 다섯 단계(64/128/256/512/1024프레임)이고 장치 버퍼 덮어쓰기는 여섯 단계(2048프레임까지)입니다. 11장을 보세요.
 
+화면의 버퍼 레이블은 \texttt{smp} 단위를 씁니다(예: \texttt{512 smp}). \texttt{smp}는 샘플 프레임의 약자로, 숫자는 이 절의 「프레임」과 같은 수입니다(512 smp = 512 프레임). 밀리초가 아닙니다. 밀리초로 바꾸려면 프레임 수를 샘플레이트로 나눕니다(예: 48 kHz에서 512 프레임은 약 10.7 ms). 여섯 단계 레이블과 밀리초의 대응은 11장을 보세요.
+
 \section{테마와 외관}
 
 화면 색상과 질감은 설정 메뉴에서 바꿉니다. 선택하면 다시 시작하지 않아도 바로 적용됩니다.
@@ -441,7 +443,7 @@ MCP의 \texttt{setTimeSignaturePoint}는 GUI 배치 규칙에 묶이지 않습�
 
 시작 시 테마는 다음 우선순위로 정해집니다. 먼저 \texttt{--theme} 실행 인수, 다음으로 메뉴에서 마지막으로 선택한 테마, 마지막으로 기본 테마입니다. \texttt{--theme}은 이번 실행에만 임시로 적용되며 설정에 저장되지 않으니 주의하십시오. 선택을 유지하려면 메뉴에서 선택하십시오. 질감의 초기값도 마찬가지로 실행 인수 \texttt{--texture}(\texttt{flat} / \texttt{physical})에서 주입됩니다.
 
-없는 것은 찾지 마십시오. 다크 / 라이트 한 번에 전환하는 기능은 없습니다. 라이트 팔레트는 등록만 되어 있을 뿐 실행 중에 전환할 수 없습니다. 글꼴 크기 설정도 없습니다. 또 \texttt{--theme}이 선택하는 것은 실행 중 팔레트이며, 빌드 시 \texttt{SLINT\_STYLE}로 정해지는 Slint 컴파일 시점 스타일과는 다른 층이므로 서로를 대신하지 않습니다. 마찬가지로 고대비 모드도, UI 배율 / 글꼴 크기 배율 설정도, 모션 줄이기(reduce motion) 스위치도 없습니다.
+없는 것은 찾지 마십시오. 다크 / 라이트 한 번에 전환하는 기능은 없습니다. 라이트 팔레트는 등록만 되어 있을 뿐 실행 중에 전환할 수 없습니다. 글꼴 크기 설정도 없습니다. 또 \texttt{--theme}이 선택하는 것은 실행 중 팔레트이며, 빌드 시 \texttt{SLINT\_STYLE}로 정해지는 Slint 컴파일 시점 스타일과는 다른 층이므로 서로를 대신하지 않습니다. 마찬가지로 고대비 모드도, UI 배율 / 글꼴 크기 배율 설정도, 모션 줄이기(reduce motion) 스위치도 없습니다. 글꼴 패밀리도 운영체제별로 고정되어 있고 글꼴 선택 기능은 없습니다. UI 글꼴은 macOS에서 PingFang SC, Linux에서 Noto Sans CJK SC, Windows에서 Microsoft YaHei UI이며, 고정폭 글꼴은 JetBrains Mono, 세리프 글꼴은 Noto Serif SC로 고정되어 있습니다. \texttt{settings.json}에 \texttt{font\_size}나 \texttt{ui\_scale} 같은 키를 손으로 써 넣어도 조용히 무시되고, 다음에 설정을 저장할 때 지워지므로 설정 파일을 편집해 글자 크기나 배율을 조정하려 하지 마십시오.
 
 설정 메뉴는 모두 10개 항목입니다: 언어(하위 메뉴), 질감(하위 메뉴), 테마(하위 메뉴), 디버그 출력, GitHub 프록시 가속, 기본 레이아웃 복원, 오디오..., MIDI 입력..., MIDI 출력..., 음원 관리.... 기본 레이아웃 복원은 창 레이아웃을 기본값으로 되돌리고 저장된 레이아웃을 지웁니다. 설정에는 단축키 항목이 없으며 키 바인딩을 사용자 지정할 수 없습니다(9장 참조).
 
@@ -455,9 +457,9 @@ MCP의 \texttt{setTimeSignaturePoint}는 GUI 배치 규칙에 묶이지 않습�
 
 요소 목록을 감사하려면 실행 플래그 \texttt{--dump-elements}가 의미 요소 레지스트리를 표준 출력에 한 줄에 하나씩, 안정적인 순서로 출력합니다. 스크린 리더가 보는 것과 항목별로 대조할 수 있습니다.
 
-없는 것은 찾지 마십시오. 다크 / 라이트 한 번에 전환하는 기능은 없습니다. 라이트 팔레트는 등록만 되어 있을 뿐 실행 중에 전환할 수 없습니다. 글꼴 크기 설정도 없습니다. 현재 고대비 모드도 없습니다(이 모드는 아직 구현되지 않았습니다). 또 \texttt{--theme}이 선택하는 것은 실행 중 팔레트이며, 빌드 시 \texttt{SLINT\_STYLE}로 정해지는 Slint 컴파일 시점 스타일과는 다른 층이므로 서로를 대신하지 않습니다.
+없는 것은 찾지 마십시오. 다크 / 라이트 한 번에 전환하는 기능은 없습니다. 라이트 팔레트는 등록만 되어 있을 뿐 실행 중에 전환할 수 없습니다. 글꼴 크기 설정도 없습니다. 현재 고대비 모드도 없습니다(이 모드는 아직 구현되지 않았습니다). 또 \texttt{--theme}이 선택하는 것은 실행 중 팔레트이며, 빌드 시 \texttt{SLINT\_STYLE}로 정해지는 Slint 컴파일 시점 스타일과는 다른 층이므로 서로를 대신하지 않습니다. 마찬가지로 UI 배율 / 글꼴 크기 배율 설정도, 모션 줄이기(reduce motion) 스위치도 없습니다.
 
-진입점이 세 가지 더 있습니다. 실행 인수 \texttt{--print-theme}은 요청한 테마, 실제 팔레트 출처, 이 바이너리에 실제로 컴파일된 Slint 스타일을 그대로 출력하며, 실행 중 팔레트와 \texttt{SLINT_STYLE} 빌드 시점 스타일을 구분하는 유일한 검증 진입점입니다. 인터페이스 배율은 시스템 \texttt{scale_factor}를 따르고, 잘못된 값은 1.0으로 되돌아가며, 별도의 배율/글자 크기 설정은 없습니다(CLI 스위치, 설정 항목, 환경 변수 모두 없음). \textbf{설정 $\to$ 언어} 하위 메뉴에는 아홉 항목(中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch)이 있고 현재 언어에 체크 표시가 붙으며, 선택하면 즉시 전환되고 \texttt{settings.language}에 저장되어 다음 실행 때도 유지됩니다.
+진입점이 세 가지 더 있습니다. 실행 인수 \texttt{--print-theme}은 요청한 테마, 실제 팔레트 출처, 이 바이너리에 실제로 컴파일된 Slint 스타일을 그대로 출력하며, 실행 중 팔레트와 \texttt{SLINT\_STYLE} 빌드 시점 스타일을 구분하는 유일한 검증 진입점입니다. 인터페이스 배율은 시스템 \texttt{scale_factor}(즉 운영체제의 디스플레이 배율)를 따르고, 잘못된 값은 1.0으로 되돌아갑니다. 글자가 작으면 시스템 디스플레이 배율을 키우십시오. 인터페이스 전체가 비례해 커집니다. 별도의 배율/글자 크기 설정은 없습니다. CLI에는 \texttt{--font} / \texttt{--scale} 스위치가 없고, 설정 항목도 환경 변수도 없으며, MCP에는 대응 도구가 없고, TUI의 글자 크기는 터미널 소관입니다. \textbf{설정 $\to$ 언어} 하위 메뉴에는 아홉 항목(中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch)이 있고 현재 언어에 체크 표시가 붙으며, 선택하면 즉시 전환되고 \texttt{settings.language}에 저장되어 다음 실행 때도 유지됩니다.
 
 \section{실행 취소가 곧 버전 관리: 편곡 버전 타임머신}
 

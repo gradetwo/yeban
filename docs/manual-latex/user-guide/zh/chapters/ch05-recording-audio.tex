@@ -124,6 +124,8 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 
 当前限制明示：多遍 take 只有第一遍可播（active take 固定为首遍），切换 take 与 comp 区间尚无界面入口、也无 MCP 入口；模型层 \texttt{TakeGroup}（含 comp 区间）已落地，本节只明示缺席，不代表已有切换功能。
 
+模型层口径补登记：take 组存于工程 \texttt{take\_groups}（键为摆放身份），含候选 take 列表、\texttt{active\_take} 下标与 \texttt{comp\_regions}；comp 区间以相对摆放起点的半开 tick 区间 [start, end) 指定改播的候选 take 下标，区间外播 active take，区间须按序不重叠且落在摆放时长内，下标越界、区间重叠或组挂在循环摆放上都会被校验响亮拒绝。改组走模型操作 \texttt{SetClipTakes}（设置、替换或拆组，摆放自身片段须等于组的 active take），但该操作没有 GUI、MCP 或 CLI 入口：切换 active take 与编辑 comp 区间目前只能改工程文件，载入时按同一校验拒绝非法组。新 take 追加落地时 \texttt{active\_take} 重置为 0（仍播首遍）、旧 \texttt{comp\_regions} 原样保留。负登记：没有 overdub/replace 录音模式，没有 take lanes；MCP \texttt{yeban\_record\_wav} 只是内存测试音落盘，没有 loop 参数、也不读预备拍。预备拍与循环叠加时只在首遍之前数拍，绕圈各遍不再重数。
+
 起录期打点拒绝与降级：punch-out 不晚于起录点时拒绝起录（一帧都录不到，须先清除或重设打点）；punch-in 的 tick 到帧换算无解时本遍不设门控，punch-out 换算无解时本遍不自动收尾，两者现仅写日志、界面不提示，落点仍按 punch 区间裁剪。
 
 循环、打点与多轨叠加时：额外遍按轨逐条挂到各轨首遍的摆放上成 take 组；同内容遍去重，不重复加入；工程里没有音频轨时，录音 WAV 仍留在盘上，但不挂入工程。
@@ -164,7 +166,7 @@ MCP 侧如今与界面同域：\texttt{setTransportConfig} 的 \texttt{countInBa
 
 拨节拍器开关走的是「停走带 → 按新开关重载工程 → 把走带摆回原位」：原来在播放就继续播放并回到原位置，原来停着就保持停止；录音中拨开关会先停下、不会自动续录。恢复位置允许有界漂移，上限 16 tick（\texttt{MAX\_RESTORE\_DRIFT\_TICKS}）；本版界面不给这一读数，开关只按成败拨过去，界面上看不到漂移量。
 
-MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization}），没有音量字段，音量属 GUI-only：带上音量键会被整条拒绝（\texttt{unknownTransportConfigField}，并回列支持集合），而工程现值音量会被保留、不会重置回 100。\texttt{countInBars} 只接受 0--2 的整数，越界响亮拒绝、不夹取也不写入，与界面 0 → 1 → 2 → 0 同域。
+MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization}），没有音量字段，音量属 GUI-only：带上音量键会被整条拒绝（\texttt{unknownTransportConfigField}，并回列支持集合），而工程现值音量会被保留、不会重置回 100。\texttt{countInBars} 只接受 0--2 的整数，越界响亮拒绝、不夹取也不写入，与界面 0 → 1 → 2 → 0 同域。应用时除音量外，punch 区间、cycle 区间与保存的播放头也全部继承工程现值，不会因改这三个字段被清掉。
 
 \subsection{段落带怎么读}
 
@@ -264,6 +266,14 @@ MIDI 学习（把 CC 绑定到选中轨的音量或声相）的映射管理只�
 摆放到当前音频轨」把它放到当前音频轨的时间轴上。片段的落点由播放头与当前
 选中轨决定，所以摆放前先确认播放头位置和选中轨，避免片段落到错误的轨或
 位置。 无有效选中音频轨时（未选中、选中的不是音频轨或选中主总线），摆放回落到工程内既有音频轨中按内部 EntityId 序的第一条，未必是界面上最靠上的那条。
+
+\subsection{声道数与采样率：导入成功不等于能播}
+
+导入解码接受最多 64 声道的素材进资产池，池里存的是文件原始字节，导入时没有声道映射或采样率转换选项。但播放注入只接受 1 声道（单声道）与 2 声道（立体声）：3--64 声道素材会在注入时被永久拒绝并报 \texttt{UnsupportedChannels}，片段摆上时间轴也发不出声；离线导出与渲染同样不下混这类片段，而是跳过并在报告里点名，其余片段照常渲染。环绕或多轨录音素材须先在外部拆成单声道或立体声文件再导入——界面与 MCP 都没有拆分、选声道或映射选项。
+
+声道映射只有三条固定规则：同声道数逐声道直通（\texttt{identity}）；单声道复制到每一个母线声道（\texttt{mono-to-all}）；双声道进单声道母线取 $(L+R)/2$（\texttt{stereo-to-mono}）。没有其它组合，也没有可调参数。
+
+采样率同理：导入不转换、存原字节；播放注入与导出定形时，素材采样率与工程（导出）采样率不一致才自动重采样，同率直通不处理。因此重采样失败要到播放注入或导出定形时才暴露（注入报错，或导出跳过该片段并在报告里写明原因），导入成功并不保证之后一定能播、能导出。
 
 \subsection{拖放导入}
 

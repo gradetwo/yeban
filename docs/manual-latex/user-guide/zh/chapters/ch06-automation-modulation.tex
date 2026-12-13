@@ -85,7 +85,7 @@ MIDI CC & （空） & $0$--$127$（原生） \\
 
 TUI 则有选中点，与 GUI 相反：自动化视图里 j/k 在点列表中移动选中点，a 在小节光标处按当前生效值落一个点，+/\- 按步长微调选中点的值（音量 0.5\,dB、声相 0.05），Delete 删除选中点；在选中点的精确 tick 写值时，值越出泳道有效值域直接拒绝、不钳制。
 
-\subsection{四种写入模式}
+\subsection{四种写入模式（模型四种，界面两态）}
 
 模型定义了四种自动化写入模式，但\textbf{界面与 MCP 的入口不同}：泳道头的写模式按钮只在「关」与「触碰」之间循环（\texttt{Off}$\to$\texttt{Touch}，再从 \texttt{Touch}、\texttt{Write} 或 \texttt{Latch} 一律回到 \texttt{Off}）——也就是说，界面上的 Write/Latch 点一下就直接跳回「关」，不会停在它们上面；MCP 的 \texttt{setAutomationLane} 可以把写入模式直接设成 \texttt{Write} 或 \texttt{Latch}，旧工程读回的 Write/Latch 也按原值保留，界面角标与写模式按钮按实际模式显示短名（关/触碰/写入/锁存）。
 
@@ -96,21 +96,6 @@ TUI 则有选中点，与 GUI 相反：自动化视图里 j/k 在点列表中移
   \item[锁存（Latch）] 设计语义是一直写到显式停止；当前无分流，与触碰同走松手写一点。界面按钮点一次即回「关」，只能经 MCP \texttt{setAutomationLane} 停在此模式；角标与按钮显示「锁存」。
 \end{description}
 
-\begin{table}[htbp]
-\centering
-\caption{界面写入状态对照}
-\label{tab:ch06-write-modes}
-\begin{tabular}{ll}
-\hline
-界面状态 & 松手后的行为 \\
-\hline
-关（Off） & 不写入 \\
-触碰（Touch） & 松手时写一个点 \\
-写入（Write） & 角标与按钮显示「写入」；点一次回「关」；MCP 可设；无分流，同触碰松手写一点 \\
-锁存（Latch） & 角标与按钮显示「锁存」；点一次回「关」；MCP 可设；无分流，同触碰松手写一点 \\
-\hline
-\end{tabular}
-\end{table}
 
 Write 与 Latch 并不是「只在模型里存在」：MCP 的 \texttt{setAutomationLane} 能把泳道设成这两个值，旧工程读回也保留；缺的只是界面按钮——按钮点一次就把它们推回「关」，所以想停在 Write/Latch 上只能走 MCP。
 

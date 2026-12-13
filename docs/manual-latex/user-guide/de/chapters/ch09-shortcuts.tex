@@ -105,13 +105,11 @@ Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, der Scha
   \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Alle/Instrumente/Effekte/Samples).
   \item[P / E] Editor der unteren Konsole (Schalter) (P und E sind dieselbe Aktion).
 
-  \item[Cmd/Ctrl+Shift+A] Automations-Lanes anzeigen.
   \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Alle/Instrumente/Effekte/Samples). (vier Reiter, zwei Suchregeln und die Leerzustände stehen im Abschnitt zum einheitlichen Browser in Kapitel 1)
 
   \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Kategorie-Chips: Alle/Sounds/Effekte/Samples).
   \item[P / E] Editor der unteren Konsole (Schalter) (P und E sind dieselbe Aktion).
 
-  \item[Cmd/Ctrl+Shift+A] Automations-Lanes anzeigen.
   \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Kategorie-Chips: Alle/Sounds/Effekte/Samples). (Kategorien und Leerzustände stehen im Abschnitt zum einheitlichen Browser in Kapitel 1)
   \item[P / E] Editor-Ansicht ein-/ausblenden (P und E sind dieselbe Aktion).
 \end{description}
@@ -237,7 +235,7 @@ Fähigkeitsgrenzen: Tasten sind nicht anpassbar --- die Richtlinientabelle ist e
 
 Mehrdeutigkeit in derselben Zelle und UI-Direkttasten: Es gibt 3 Aliase --- bloßes \texttt{=}, \texttt{-} und \texttt{Backspace} werden von zusammengeführten Zeilen abgedeckt (\texttt{= / Cmd/Ctrl+=} vergrößert, \texttt{- / Cmd/Ctrl+-} verkleinert, \texttt{Delete/Backspace} löscht), es fehlen keine Zeilen; und 5 Modifikator-Lecks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} und \texttt{Alt+Shift+Right} lösen auch die Aktionen von \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} und \texttt{Alt+Right} aus, das zusätzliche Shift macht den Akkord also nicht ungültig. Beide Arten werden derzeit nur in den Kommentarzeilen von \texttt{--print-shortcuts} offengelegt. Dazu kommen 6 UI-Direkttasten (bloß \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} und \texttt{F4}): Die Parser-Tabelle lässt sie durch, der \texttt{key-pressed}-Zweig der UI-Schicht führt sie aus, und mit Ctrl/Alt/Cmd lösen sie nicht aus; \texttt{H} ist kontextabhängig (allgemein Architektur-Hotspot-Overlay ein/aus, im Piano-Roll-Tab Humanize öffnen) und \texttt{Q} öffnet Quantize nur im Piano-Roll-Tab. Priorität: Die Parser-Tabelle läuft zuerst, UI-Direkttasten greifen nur als Rückfall, wenn der Parser die Taste nicht behandelt hat.
 
-Standard wiederherstellen: Es gibt keine Option zum Wiederherstellen der Standards oder Zurücksetzen der Tastenbelegung. Die Belegung wird nicht in \texttt{settings.json} gespeichert oder daraus geladen; das Löschen der Einstellungsdatei ändert die Belegung nicht und setzt sie auch nicht auf einen anderen Satz zurück --- es gilt immer die Richtlinientabelle zur Übersetzungszeit.
+Standard wiederherstellen: Es gibt keine Option zum Wiederherstellen der Standards oder Zurücksetzen der Tastenbelegung. Die Belegung wird nicht in \texttt{settings.json} gespeichert oder daraus geladen; das Löschen der Einstellungsdatei ändert die Belegung nicht und setzt sie auch nicht auf einen anderen Satz zurück --- es gilt immer die Richtlinientabelle zur Übersetzungszeit. Auch auf Schemaebene gibt es keinen Einstieg: Es gibt keinen Import oder Export von Tastenbelegungsschemata, kein Umschalten zwischen Voreinstellungsschemata und keine Option zum Wiederherstellen eines Standardschemas. \texttt{--print-shortcuts} gibt die Richtlinientabelle nur als Text auf die Standardausgabe aus; das ist eine Einwegausgabe, der Ausdruck kann nicht zurückimportiert werden, und die Anwendung hat keinen Importweg, der ihn liest.
 
 Tastaturlayout-Regeln: Die Auflösung hat zwei Eingänge, physische Tasten (\texttt{PhysicalKey}-Scancodes) und logische Zeichen, und die GUI nutzt logische Tasten (\texttt{resolve\_logical}). Bei Nicht-QWERTY-Layouts treffen Buchstabentasten daher nach Zeichen (der auf der Kappe gedruckte Buchstabe löst aus), während Symboltasten (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) sich je Layout in Position und Zeichen unterscheiden und daher layoutabhängig treffen; fällt eine Symboltaste nach Layoutwechsel aus, zuerst nach Zeichenposition prüfen.
 

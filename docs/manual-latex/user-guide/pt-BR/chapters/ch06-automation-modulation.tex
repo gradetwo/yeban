@@ -91,7 +91,7 @@ Ao pressionar em uma lane, os gestos são distribuídos em prioridade fixa: prim
 
 A TUI tem ponto selecionado, o contrário da GUI: na vista de automação, j/k movem o ponto selecionado na lista de pontos, a deposita um ponto no cursor de compasso com o valor efetivo atual, +/\- ajustam o valor do ponto selecionado em um passo (volume 0.5\,dB, panorama 0.05) e Delete remove o ponto selecionado; escrever um valor no tick exato do ponto selecionado rejeita valores fora do domínio efetivo da lane em vez de limitá-los.
 
-\subsection{Os quatro modos de gravação}
+\subsection{Os quatro modos de gravação (quatro modos do modelo, dois estados da GUI)}
 
 O modelo define quatro modos de gravação de automação, mas os dois pontos de entrada diferem. O botão de modo no cabeçalho da lane só alterna Desligado $\to$ Touch, e a partir de Touch, Write ou Latch ele sempre volta para Desligado — ou seja, na interface Write e Latch jogam a faixa direto para Desligado em vez de permanecer neles. O \texttt{setAutomationLane} do MCP define Write ou Latch diretamente, e um Write/Latch lido de projeto antigo é preservado como está; o selo e o botão de modo mostram o modo real pelo nome curto (Desligado/Toque/Escrita/Trava).
 
@@ -102,21 +102,6 @@ O modelo define quatro modos de gravação de automação, mas os dois pontos de
   \item[Trava (Latch)] Por projeto, grava até uma parada explícita; hoje não há desvio: segue a mesma via do Toque (um ponto ao soltar). Um clique no botão devolve a faixa para Desligado; ficar aqui é só pelo MCP (\texttt{setAutomationLane}); o selo e o botão mostram «Trava».
 \end{description}
 
-\begin{table}[htbp]
-\centering
-\caption{Estados de escrita da interface}
-\label{tab:ch06-write-modes}
-\begin{tabular}{ll}
-\hline
-Estado da interface & Depois que você solta \\
-\hline
-Desligado (Off) & Não grava \\
-Toque (Touch) & Escreve um ponto ao soltar \\
-Escrita (Write) & O selo e o botão mostram «Escrita»; um clique volta a Desligado; ajustável pelo MCP; sem desvio, como Toque um ponto ao soltar \\
-Trava (Latch) & O selo e o botão mostram «Trava»; um clique volta a Desligado; ajustável pelo MCP; sem desvio, como Toque um ponto ao soltar \\
-\hline
-\end{tabular}
-\end{table}
 
 Fora de \emph{Desligado} o fader deixa de deslocar o carril: em reprodução, com o modo em \texttt{Touch}, \texttt{Write} ou \texttt{Latch} (os dois últimos só via MCP), o fader de volume escreve um único ponto \texttt{Touch} na cabeça de reprodução em vez de mover a curva inteira --- o deslocamento do carril todo é pulado, e o valor estático do fader e a leitura da curva divergem por um instante até o ponto ser escrito ao soltar. Parado, o fader continua mudando só o valor estático e não escreve nada; pontos só saem em carris armados com um modo de gravação, e faixas não armadas não são afetadas. O botão de modo de gravação do cabeçalho do carril é um botão com texto: sua legenda é a string localizada \texttt{Modo de gravação \{atual\}} mais uma dica de clicar para ciclar; um clique cicla como descrito acima e empurra \texttt{Write}/\texttt{Latch} direto de volta para \emph{Desligado}. Ciclar escreve um recibo cujo texto de origem é 自动化写入模式：\{\} → \{\}（\{\} · \{\}）, isto é, modo antigo, modo novo, nome da faixa e alvo --- os quatro campos presentes ---, enquanto apagar um ponto, trocar a curva e arrastar um vértice não escrevem recibo algum e só uma mudança de valor por clique bem-sucedida escreve recibo de alteração.
 

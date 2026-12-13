@@ -227,6 +227,11 @@ impl DeviceInputFactory {
     pub const LABEL: &'static str = "device-input-stream";
 
     /// 请求引擎的配置（⭐ 与 `RecordOptions` 的映射，唯一处）。
+    ///
+    /// T-FIX-2017682（审计 258 B2）：录音输入腿与输出腿同口径走已存
+    /// 缓冲档位（`audio_buffer_size`），不再硬编码默认块长——此前用户
+    /// 在设置/走带栏选的档位只作用于输出腿，录音开流永远 128 帧。
+    /// 无已存档位或已存值不在六档内时落回 `DEFAULT_BLOCK_FRAMES`。
     #[must_use]
     pub fn engine_config(options: &RecordOptions) -> EngineConfig {
         Self::engine_config_for(options, options.channels.max(1))
@@ -237,7 +242,10 @@ impl DeviceInputFactory {
     fn engine_config_for(options: &RecordOptions, channels: u16) -> EngineConfig {
         EngineConfig {
             sample_rate: options.sample_rate,
-            block_frames: DEFAULT_BLOCK_FRAMES as u32,
+            block_frames: crate::settings::resolve_audio_buffer_frames(
+                crate::settings::load().audio_buffer_size,
+                DEFAULT_BLOCK_FRAMES as u32,
+            ),
             channels: channels.max(1),
             share_mode: ShareMode::default(),
         }

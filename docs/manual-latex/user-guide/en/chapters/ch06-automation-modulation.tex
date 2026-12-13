@@ -90,7 +90,7 @@ Pressing in a lane dispatches gestures in a fixed priority: Alt first (delete po
 
 The TUI does have a selected point, the opposite of the GUI: in the automation view j/k move the selected point in the point list, a drops a point at the bar cursor with the current effective value, +/\- nudge the selected point's value by one step (volume 0.5\,dB, pan 0.05), and Delete removes the selected point; writing a value at the selected point's exact tick rejects values outside the lane's effective domain instead of clamping them.
 
-\subsection{The four write modes}
+\subsection{The four write modes (four model modes, two UI states)}
 
 Yeban's model defines four automation write modes, but the two entry points differ. The lane-head write-mode button only cycles Off $\to$ Touch, and from Touch, Write or Latch it always jumps back to Off --- so in the UI, Write and Latch send the lane straight back to Off instead of stopping there. MCP's \texttt{setAutomationLane} can set a lane to Write or Latch directly, and an old project's Write/Latch is preserved as read; the badge and the write-mode button show the actual mode by its short name (Off/Touch/Write/Latch).
 
@@ -101,21 +101,6 @@ Yeban's model defines four automation write modes, but the two entry points diff
   \item[Latch] By design, keeps writing until an explicit stop; currently there is no diversion --- it takes the same write-one-point-on-release path as Touch. One click on the UI button sends the lane back to Off, so staying here is MCP-only (\texttt{setAutomationLane}); the badge and button show ``Latch''.
 \end{description}
 
-\begin{table}[htbp]
-\centering
-\caption{UI write states compared}
-\label{tab:ch06-write-modes}
-\begin{tabular}{ll}
-\hline
-UI state & After you release \\
-\hline
-Off & No writing \\
-Touch & Writes one point on release \\
-Write & Badge and button show ``Write''; one click back to Off; MCP can set it; no diversion, same one point on release as Touch \\
-Latch & Badge and button show ``Latch''; one click back to Off; MCP can set it; no diversion, same one point on release as Touch \\
-\hline
-\end{tabular}
-\end{table}
 
 Outside \emph{Off} the fader stops shifting the lane: during playback, with the mode set to \texttt{Touch}, \texttt{Write} or \texttt{Latch} (the last two only reachable through MCP), the volume fader writes a single \texttt{Touch} point at the playhead instead of moving the whole curve --- the whole-lane shift is skipped, and the fader's static value and the curve reading disagree briefly until the point is written on release. While stopped the fader still only changes the static value and writes nothing; only lanes armed with a write mode emit points, and unarmed tracks are unaffected. The lane-header write-mode button is a labelled button whose text is the localised string \texttt{Write mode \{current\}} plus a click-to-cycle hint; one click cycles as described above and pushes \texttt{Write}/\texttt{Latch} straight back to \emph{Off}. Cycling writes a receipt whose source text is 自动化写入模式：\{\} → \{\}（\{\} · \{\}）, i.e.\ old mode, new mode, track name and target --- all four fields present --- while deleting a point, cycling a curve and dragging a vertex write no receipt at all, and only a successful click value change writes a value-change receipt.
 
