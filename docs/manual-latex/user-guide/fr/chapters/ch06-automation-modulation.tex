@@ -146,6 +146,8 @@ CC 64 est la pédale de sustain (Damper Pedal / Sustain). 0--63 vaut relevé, 64
 
 MPE donne trois axes par canal : bend, pression et glissement ; l'axe de glissement est CC 74. Les canaux membres 1--15 ont par défaut une plage de bend de $\pm 48$ demi-tons, le canal maître 0 de $\pm 2$ demi-tons.
 
+Le frère 7 bits du même bend : l'entrée live publie à la fois un \texttt{PitchBend} 7 bits (\texttt{value14 >> 7}) et une \texttt{MpeExpression} normalisée 14 bits. Celle de MPE donne des décalages en demi-tons par canal (canal maître 0 $\pm2$, membres 1--15 $\pm48$, comme ci-dessus), celle de 7 bits ne met à l'échelle que les voix du sampler via \texttt{bend\_up} / \texttt{bend\_down} de la région SFZ (par défaut $\pm200$ cents, voir le chapitre 3). Surfaces différentes, pas d'addition ; la résolution diffère aussi --- la route 7 bits tronque la valeur 14 bits à 7 bits et jette le LSB, la route MPE conserve les 14 bits avant normalisation.
+
 La zone MPE est fixe : canal maître 0 et canaux membres 1--15 sont câblés en dur, sans configuration de zone --- impossible de changer le canal maître, le nombre de membres ou de désactiver MPE. Par ailleurs, l\'import SMF ne reconnaît CC7/CC10 que sur le premier canal où ils apparaissent : le CC7/CC10 d\'un second canal de la même piste est silencieusement sauté et n\'atteint jamais les couloirs volume/panoramique ; les autres CC sont conservés en couloirs par canal.
 
 

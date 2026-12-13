@@ -148,6 +148,8 @@ CC 64 ist das Dämpferpedal (Sustain). 0--63 gilt als losgelassen, 64--127 als g
 
 MPE gibt jedem Kanal drei Achsen: Pitch Bend, Pressure und Slide; die Gleitachse ist CC 74. Mitgliedskanäle 1--15 haben standardmäßig $\pm 48$ Halbtöne Bend-Bereich, der Master-Kanal 0 $\pm 2$ Halbtöne.
 
+Der 7-Bit-Bruder desselben Bends: Der Live-Eingang veröffentlicht zugleich einen 7-Bit-\texttt{PitchBend} (\texttt{value14 >> 7}) und eine 14-Bit-normalisierte \texttt{MpeExpression}. Der MPE-Weg liefert Halbton-Offsets pro Kanal (Masterkanal 0 $\pm2$, Mitglieder 1--15 $\pm48$, siehe oben), der 7-Bit-Weg skaliert nur Sampler-Stimmen über \texttt{bend\_up} / \texttt{bend\_down} der SFZ-Region (Standard $\pm200$ Cent, siehe Kapitel 3). Verschiedene Flächen, keine Addition; auch die Auflösung ist anders --- der 7-Bit-Weg schneidet den 14-Bit-Wert auf 7 Bit und verwirft das LSB, der MPE-Weg behält alle 14 Bit vor der Normalisierung.
+
 Die MPE-Zone ist fest: Master-Kanal 0 und Mitgliedskanäle 1--15 sind fest verdrahtet, es gibt keine Zonenkonfiguration --- Master-Kanal, Mitgliederzahl oder ein Abschalten von MPE lassen sich nicht einstellen. Außerdem erkennt der SMF-Import CC7/CC10 nur auf dem zuerst auftretenden Kanal: CC7/CC10 eines zweiten Kanals derselben Spur werden still übersprungen und erreichen die Lautstärke-/Panorama-Spur nicht; andere CC bleiben in kanalgetrennten Spuren erhalten.
 
 
