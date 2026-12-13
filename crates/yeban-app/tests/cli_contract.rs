@@ -2877,3 +2877,53 @@ fn wav_bit_depth_32_stays_a_usage_error_and_points_at_32f() {
         target.display()
     );
 }
+
+/// 判据（审计547 残留，裁决 4764）：`--export-lyrics` 的帮助串与**真产物**都不宣称
+/// `[length:…]` 头标签——导出路径不传总时长，`render_lrc` 的 `Some` 分支走不到。
+#[test]
+fn export_lyrics_help_and_header_never_claim_a_length_tag() {
+    let claim = concat!("[len", "gth:");
+
+    let help = invoke(&["--help"]);
+    assert_eq!(help.code, 0, "--help 必须是退出码 0: {help:?}");
+    assert!(
+        help.stdout.contains("--export-lyrics"),
+        "--help 必须列出 --export-lyrics"
+    );
+    assert!(
+        help.stdout.contains("[ti:") && help.stdout.contains("[offset:0]"),
+        "--help 必须点名真会写出的头标签"
+    );
+    assert!(
+        !help.stdout.contains(claim),
+        "帮助串不得再宣称 {claim}…] 头标签（导出实现从不写它）: {help:?}"
+    );
+
+    let dir = scratch_dir("export-lyrics");
+    let source = write_real_container(&dir, "song.yeban");
+    let target = dir.join("song.lrc");
+    let run = invoke(&[
+        "--open",
+        &source.display().to_string(),
+        "--export-lyrics",
+        &target.display().to_string(),
+    ]);
+    assert_eq!(run.code, 0, "--export-lyrics 必须是退出码 0: {run:?}");
+    let exported = line_with(&run.stdout, "exported-lyrics:").expect("必须有 exported-lyrics: 行");
+    assert!(exported.contains("song.lrc"), "{exported}");
+
+    let lrc = std::fs::read_to_string(&target).expect("LRC 必须落盘");
+    assert!(lrc.contains("[ti:"), "头标签必须含 [ti:]:\n{lrc}");
+    assert!(
+        lrc.contains("[by:Yeban]"),
+        "头标签必须含 [by:Yeban]:\n{lrc}"
+    );
+    assert!(
+        lrc.contains("[offset:0]"),
+        "头标签必须含 [offset:0]:\n{lrc}"
+    );
+    assert!(
+        !lrc.contains(claim),
+        "产物里不得出现 {claim}…] 头标签（导出不传总时长）:\n{lrc}"
+    );
+}
