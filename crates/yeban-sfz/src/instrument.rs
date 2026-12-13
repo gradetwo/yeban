@@ -1273,33 +1273,7 @@ pub fn resolve_sample_under_roots(
     root: &Path,
     sample: &str,
 ) -> Result<PathBuf, SfzError> {
-    if sample.is_empty() {
-        return Err(SfzError::SampleInvalidPath {
-            path: sample.to_owned(),
-        });
-    }
-    if sample.contains('\0') {
-        return Err(SfzError::SampleInvalidPath {
-            path: sample.to_owned(),
-        });
-    }
-    let normalized = sample.replace('\\', "/");
-    if normalized.as_bytes().get(1) == Some(&b':')
-        && normalized
-            .as_bytes()
-            .first()
-            .is_some_and(u8::is_ascii_alphabetic)
-    {
-        return if normalized.as_bytes().get(2) == Some(&b'/') {
-            Err(SfzError::SampleAbsolutePath {
-                path: sample.to_owned(),
-            })
-        } else {
-            Err(SfzError::SampleEscape {
-                path: sample.to_owned(),
-            })
-        };
-    }
+    validate_sample_syntax_for_roots(sample)?;
     let root_canon = root
         .canonicalize()
         .map_err(|_| SfzError::SampleInvalidPath {
@@ -1310,7 +1284,17 @@ pub fn resolve_sample_under_roots(
         .map_err(|_| SfzError::SampleInvalidPath {
             path: base.display().to_string(),
         })?;
-    let lexical = Path::new(&normalized);
+    resolve_sample_under_canonical_roots(&base_canon, &root_canon, sample)
+}
+
+/// 在已规范化的 `base_canon` 与 `root_canon` 下解析 `sample=`（批量解析时复用，免去逐样本重复 `canonicalize`）。
+pub fn resolve_sample_under_canonical_roots(
+    base_canon: &Path,
+    root_canon: &Path,
+    sample: &str,
+) -> Result<PathBuf, SfzError> {
+    let normalized = validate_sample_syntax_for_roots(sample)?;
+    let lexical = Path::new(normalized.as_ref());
     let absolute = is_absolute_sample_path(lexical);
     let candidate = if absolute {
         lexical.to_path_buf()
@@ -1318,7 +1302,7 @@ pub fn resolve_sample_under_roots(
         base_canon.join(lexical)
     };
     let candidate_lexical = normalize_dot_components(&candidate);
-    if !candidate_lexical.starts_with(&root_canon) {
+    if !candidate_lexical.starts_with(root_canon) {
         return Err(if absolute && !candidate.exists() {
             SfzError::SampleAbsolutePath {
                 path: sample.to_owned(),
@@ -1339,7 +1323,7 @@ pub fn resolve_sample_under_roots(
                         .map_err(|_| SfzError::SampleInvalidPath {
                             path: ancestor.display().to_string(),
                         })?;
-                if !ancestor_canon.starts_with(&root_canon) {
+                if !ancestor_canon.starts_with(root_canon) {
                     return Err(SfzError::SampleEscape {
                         path: sample.to_owned(),
                     });
@@ -1353,12 +1337,42 @@ pub fn resolve_sample_under_roots(
             });
         }
     };
-    if !candidate_canon.starts_with(&root_canon) {
+    if !candidate_canon.starts_with(root_canon) {
         return Err(SfzError::SampleEscape {
             path: sample.to_owned(),
         });
     }
     Ok(candidate_canon)
+}
+
+fn validate_sample_syntax_for_roots(sample: &str) -> Result<std::borrow::Cow<'_, str>, SfzError> {
+    if sample.is_empty() || sample.contains('\0') {
+        return Err(SfzError::SampleInvalidPath {
+            path: sample.to_owned(),
+        });
+    }
+    let normalized = if sample.contains('\\') {
+        std::borrow::Cow::Owned(sample.replace('\\', "/"))
+    } else {
+        std::borrow::Cow::Borrowed(sample)
+    };
+    if normalized.as_bytes().get(1) == Some(&b':')
+        && normalized
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphabetic)
+    {
+        return if normalized.as_bytes().get(2) == Some(&b'/') {
+            Err(SfzError::SampleAbsolutePath {
+                path: sample.to_owned(),
+            })
+        } else {
+            Err(SfzError::SampleEscape {
+                path: sample.to_owned(),
+            })
+        };
+    }
+    Ok(normalized)
 }
 
 /// `sample=` 的路径是否**绝对**：POSIX 根（前导 `/`）在**任何宿主**上都算绝对。

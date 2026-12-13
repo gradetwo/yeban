@@ -595,12 +595,12 @@ pub fn load_sfz_adapted(
             "文件不含任何 <region>（0 regions），无法发声：请确认文件是有效的 SFZ 乐器"
         )));
     }
+    let resolver = SamplePathResolver::new(path);
     let root_cache = std::cell::RefCell::new(BTreeMap::<PathBuf, Option<i32>>::new());
     let adaptation = instrument
         .adapt_notation(
             &|sample_path| {
-                let resolved =
-                    ok_or_return!(resolve_sample_path(path, Path::new(sample_path)), None);
+                let resolved = ok_or_return!(resolver.resolve(Path::new(sample_path)), None);
                 if !is_wav_suffix(&resolved) {
                     return None;
                 }
@@ -614,15 +614,26 @@ pub fn load_sfz_adapted(
             override_shift,
         )
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
-    let declared_shifts: Vec<(usize, i32)> = instrument
-        .with_instrument(|parsed| parsed.declared_note_shifts().collect())
+    let (declared_shifts, light_samples): (Vec<(usize, i32)>, Vec<String>) = instrument
+        .with_instrument(|parsed| {
+            let shifts = parsed.declared_note_shifts().collect();
+            let samples = parsed
+                .regions()
+                .iter()
+                .filter(|region| {
+                    !region.is_builtin_silence() && region.builtin_waveform().is_none()
+                })
+                .map(|region| region.sample_path().into_owned())
+                .collect();
+            (shifts, samples)
+        })
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
     let key_range = instrument
         .key_range()
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
     // ⭐ T-FIX-2016039：在已解析的乐器上跑轻量缺失样本探针（只判存在性、不解码
     // PCM），一次算好供摘要与面板行共用，不在两处各扫一遍。
-    let missing_samples = missing_samples_light(&instrument, path)?;
+    let missing_samples = missing_samples_light_from_samples(&light_samples, path, &resolver);
     let probe = probe_note
         .map(|note| probe_note_energy(&instrument, note, engine_hz))
         .transpose()?;
@@ -776,6 +787,35 @@ fn read_wav_smpl_loop(path: &Path) -> Option<SampleLoop> {
     parse_wav_smpl_loop(&scan_wav_smpl_payload(path)?)
 }
 
+/// 内存字节腿的 `smpl` 块扫描（与 [`scan_wav_smpl_payload`] 同口径，零额外文件打开）。
+fn scan_wav_smpl_payload_from_bytes(bytes: &[u8]) -> Option<&[u8]> {
+    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return None;
+    }
+    let mut offset = 12usize;
+    while offset + 8 <= bytes.len() {
+        let tag = &bytes[offset..offset + 4];
+        let size = usize::try_from(u32::from_le_bytes([
+            bytes[offset + 4],
+            bytes[offset + 5],
+            bytes[offset + 6],
+            bytes[offset + 7],
+        ]))
+        .ok()?;
+        let data_start = offset + 8;
+        let data_end = data_start.checked_add(size)?;
+        if data_end > bytes.len() {
+            return None;
+        }
+        if tag == b"smpl" {
+            let take = size.min(1024);
+            return Some(&bytes[data_start..data_start + take]);
+        }
+        offset = data_end.checked_add(size & 1)?;
+    }
+    None
+}
+
 /// ⭐ **流式扫 chunk 取 `smpl` 块 payload**（loop 点与嵌入根音共用这一遍扫描）。
 fn scan_wav_smpl_payload(path: &Path) -> Option<Vec<u8>> {
     use std::io::{Read as _, Seek as _, SeekFrom};
@@ -862,6 +902,46 @@ fn unsupported_channel_count(path: &Path, channels: u16) -> UnreadableSample {
 
 /// **WAV 腿**（任务单 `#79`／`#83` 的形状；⭐ 立体声样本通路片改走保声道读法）。
 fn decode_with_hound(path: &Path) -> Result<(InMemorySample, u64, String), UnreadableSample> {
+    // 快路径：文件体积不可能超过 DFD 帧阈值（最小 16-bit 单声道 = 2 字节/帧）时，
+    // 跳过 DFD probe 并单次整读进内存，同时在内存切片上解码 PCM 与扫描 `smpl` 循环点（3 次打开 → 1 次）。
+    let dfd_min_bytes = (yeban_engine::dfd::DEFAULT_DFD_THRESHOLD_FRAMES as u64).saturating_mul(2);
+    if let Ok(meta) = std::fs::metadata(path)
+        && meta.len() <= dfd_min_bytes
+        && let Ok(bytes) = std::fs::read(path)
+    {
+        let display = path.display().to_string();
+        return match yeban_render::wav::read_plain_wav_f32_from_bytes(&bytes, &display) {
+            Ok((pcm, channels, sample_rate, describe)) => {
+                if channels > 2 {
+                    return Err(unsupported_channel_count(path, channels));
+                }
+                let frames =
+                    u64::try_from(pcm.len() / usize::from(channels.max(1))).unwrap_or(u64::MAX);
+                let loop_points =
+                    scan_wav_smpl_payload_from_bytes(&bytes).and_then(parse_wav_smpl_loop);
+                Ok((
+                    InMemorySample {
+                        pcm: Arc::new(pcm),
+                        channels,
+                        sample_hz: sample_rate as f32,
+                        loop_points,
+                        dfd: None,
+                    },
+                    frames,
+                    describe,
+                ))
+            }
+            Err(error) => {
+                let reason = classify_sample_failure(path, &error);
+                Err(UnreadableSample {
+                    path: display,
+                    reason,
+                    detail: format!("`{}`: {error}", path.display()),
+                })
+            }
+        };
+    }
+
     // 大于 DFD 阈值的 PCM/Float WAV 自动启用磁盘流式读取（仅预载头部帧进内存，后续由实时 DFD 后台流式供数）
     if let Ok(Some(dfd_desc)) = yeban_engine::dfd::DfdSampleDesc::probe_wav(
         path,
@@ -1550,18 +1630,56 @@ pub fn region_sample_for(
     }
 }
 
+/// 批量样本路径解析器：构造时对 SFZ 父目录与库根各做一次 `canonicalize`，
+/// 避免 1000+ 区域 SFZ 逐样本重复做数千次目录规范化系统调用。
+struct SamplePathResolver<'a> {
+    sfz_path: &'a Path,
+    canonical: Option<(PathBuf, PathBuf)>,
+}
+
+impl<'a> SamplePathResolver<'a> {
+    fn new(sfz_path: &'a Path) -> Self {
+        let base = sfz_path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+        let root = yeban_sfz::instrument::library_root_for_sfz(sfz_path);
+        let canonical = root
+            .canonicalize()
+            .ok()
+            .zip(base.canonicalize().ok())
+            .map(|(root_canon, base_canon)| (base_canon, root_canon));
+        Self {
+            sfz_path,
+            canonical,
+        }
+    }
+
+    fn resolve(&self, sample: &Path) -> Result<PathBuf, SfzError> {
+        if let Some((base_canon, root_canon)) = &self.canonical {
+            let normalized = normalize_sample_path(sample);
+            let normalized_str = normalized.to_string_lossy();
+            yeban_sfz::instrument::resolve_sample_under_canonical_roots(
+                base_canon,
+                root_canon,
+                normalized_str.as_ref(),
+            )
+        } else {
+            resolve_sample_path(self.sfz_path, sample)
+        }
+    }
+}
+
 /// 解析一个 `sample=` 的**真路径**（⛔ 唯一实现：新解码管线与 [`region_sample_for`] 共用）。
 fn resolve_sample_path(sfz_path: &Path, sample: &Path) -> Result<PathBuf, SfzError> {
-    let normalized = normalize_sample_path(sample)
-        .into_owned()
-        .to_string_lossy()
-        .into_owned();
+    let normalized = normalize_sample_path(sample);
+    let normalized_str = normalized.to_string_lossy();
     let base = sfz_path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
     let root = yeban_sfz::instrument::library_root_for_sfz(sfz_path);
-    yeban_sfz::instrument::resolve_sample_under_roots(&base, &root, &normalized)
+    yeban_sfz::instrument::resolve_sample_under_roots(&base, &root, normalized_str.as_ref())
 }
 
 /// ⭐ **T-FIX-577**：列出这份 SFZ 里**解析不到文件**的 `sample=` 目标（去重，保持出现序）。
@@ -1597,12 +1715,24 @@ fn missing_samples_light(
                 .collect::<Vec<_>>()
         })
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    let resolver = SamplePathResolver::new(sfz_path);
+    Ok(missing_samples_light_from_samples(
+        &samples, sfz_path, &resolver,
+    ))
+}
+
+fn missing_samples_light_from_samples(
+    samples: &[String],
+    sfz_path: &Path,
+    resolver: &SamplePathResolver<'_>,
+) -> Vec<MissingSample> {
+    let mut checked: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
     let mut missing: Vec<MissingSample> = Vec::new();
     for sample in samples {
-        if missing.iter().any(|seen| seen.sample == sample) {
+        if !checked.insert(sample.as_str()) {
             continue;
         }
-        match resolve_sample_path(sfz_path, Path::new(&sample)) {
+        match resolver.resolve(Path::new(sample)) {
             Ok(resolved) if resolved.is_file() => {}
             Ok(resolved) => missing.push(MissingSample {
                 sample: sample.clone(),
@@ -1611,7 +1741,7 @@ fn missing_samples_light(
                 detail: format!("文件不存在：{}", resolved.display()),
             }),
             Err(error) => {
-                let reason = classify_resolve_error(sfz_path, &sample, &error);
+                let reason = classify_resolve_error(sfz_path, sample, &error);
                 missing.push(MissingSample {
                     sample: sample.clone(),
                     path: sample.clone(),
@@ -1621,7 +1751,7 @@ fn missing_samples_light(
             }
         }
     }
-    Ok(missing)
+    missing
 }
 
 /// 解析失败时的**可判别理由**（`#83` 口径；T-FIX-1137 起逃逸单独成档）：
@@ -2099,18 +2229,26 @@ fn decode_sfz_plan_core(
     let referenced = instrument
         .referenced_sample_paths()
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
-    let builtin_waveforms: BTreeMap<String, (BuiltinWaveform, i32)> = instrument
+    let (builtin_waveforms, builtin_silent_region_count): (
+        BTreeMap<String, (BuiltinWaveform, i32)>,
+        usize,
+    ) = instrument
         .with_instrument(|parsed| {
             let mut map = BTreeMap::new();
+            let mut silent = 0usize;
             for region in parsed.regions() {
+                if region.is_builtin_silence() {
+                    silent += 1;
+                }
                 if let Some(waveform) = region.builtin_waveform() {
                     map.entry(region.sample_path().into_owned())
                         .or_insert((waveform, region.pitch_keycenter));
                 }
             }
-            map
+            (map, silent)
         })
         .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+    let resolver = SamplePathResolver::new(sfz_path);
     enum SampleJob {
         Builtin {
             raw: String,
@@ -2155,7 +2293,7 @@ fn decode_sfz_plan_core(
             });
             continue;
         }
-        match resolve_sample_path(sfz_path, Path::new(raw)) {
+        match resolver.resolve(Path::new(raw)) {
             Ok(resolved) => {
                 file_indices.push(jobs.len());
                 jobs.push(SampleJob::File {
@@ -2190,52 +2328,54 @@ fn decode_sfz_plan_core(
         let cancelled = std::sync::atomic::AtomicBool::new(false);
         let jobs_ref = &jobs;
         let file_indices_ref = &file_indices;
-        let results_mutex: Vec<std::sync::Mutex<Option<Result<InMemorySample, UnreadableSample>>>> =
-            (0..file_indices.len())
-                .map(|_| std::sync::Mutex::new(None))
-                .collect();
-        std::thread::scope(|scope| {
-            for _ in 0..workers {
-                let next_idx = &next_idx;
-                let attempted = &attempted;
-                let cancelled = &cancelled;
-                let results_ref = &results_mutex;
-                scope.spawn(move || {
-                    loop {
-                        if cancel.is_some_and(|generation| generation.is_cancelled()) {
-                            cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
-                            break;
-                        }
-                        let pos = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if pos >= file_indices_ref.len() {
-                            break;
-                        }
-                        let SampleJob::File { resolved, .. } = &jobs_ref[file_indices_ref[pos]]
-                        else {
-                            continue;
-                        };
-                        attempted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let outcome =
-                            decode_sample_classified_raw(resolved).map(|(sample, _, _)| {
-                                if keep_pcm {
-                                    sample
-                                } else {
-                                    InMemorySample {
-                                        pcm: std::sync::Arc::new(Vec::new()),
-                                        channels: sample.channels,
-                                        sample_hz: sample.sample_hz,
-                                        loop_points: sample.loop_points,
-                                        dfd: None,
+        let worker_batches: Vec<Vec<(usize, Result<InMemorySample, UnreadableSample>)>> =
+            std::thread::scope(|scope| {
+                let mut handles = Vec::with_capacity(workers);
+                for _ in 0..workers {
+                    let next_idx = &next_idx;
+                    let attempted = &attempted;
+                    let cancelled = &cancelled;
+                    handles.push(scope.spawn(move || {
+                        let mut local =
+                            Vec::with_capacity(file_indices_ref.len() / workers.max(1) + 1);
+                        loop {
+                            if cancel.is_some_and(|generation| generation.is_cancelled()) {
+                                cancelled.store(true, std::sync::atomic::Ordering::Relaxed);
+                                break;
+                            }
+                            let pos = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if pos >= file_indices_ref.len() {
+                                break;
+                            }
+                            let SampleJob::File { resolved, .. } = &jobs_ref[file_indices_ref[pos]]
+                            else {
+                                continue;
+                            };
+                            attempted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let outcome =
+                                decode_sample_classified_raw(resolved).map(|(sample, _, _)| {
+                                    if keep_pcm {
+                                        sample
+                                    } else {
+                                        InMemorySample {
+                                            pcm: std::sync::Arc::new(Vec::new()),
+                                            channels: sample.channels,
+                                            sample_hz: sample.sample_hz,
+                                            loop_points: sample.loop_points,
+                                            dfd: None,
+                                        }
                                     }
-                                }
-                            });
-                        if let Ok(mut slot) = results_ref[pos].lock() {
-                            *slot = Some(outcome);
+                                });
+                            local.push((pos, outcome));
                         }
-                    }
-                });
-            }
-        });
+                        local
+                    }));
+                }
+                handles
+                    .into_iter()
+                    .filter_map(|handle| handle.join().ok())
+                    .collect()
+            });
         read_probe::add_sample_decodes(attempted.load(std::sync::atomic::Ordering::Relaxed));
         if cancelled.load(std::sync::atomic::Ordering::Relaxed)
             || cancel.is_some_and(|generation| generation.is_cancelled())
@@ -2244,8 +2384,10 @@ fn decode_sfz_plan_core(
                 "SFZ 装载已被新请求取代（代际已前进）".to_owned(),
             ));
         }
-        for (dst, slot) in file_results.iter_mut().zip(results_mutex) {
-            *dst = slot.into_inner().ok().flatten();
+        for batch in worker_batches {
+            for (pos, outcome) in batch {
+                file_results[pos] = Some(outcome);
+            }
         }
     } else {
         for (pos, &job_idx) in file_indices.iter().enumerate() {
@@ -2304,15 +2446,7 @@ fn decode_sfz_plan_core(
         .iter()
         .map(UnreadableSample::row)
         .collect();
-    let builtin_silent_region_count = instrument
-        .with_instrument(|parsed| {
-            parsed
-                .regions()
-                .iter()
-                .filter(|region| region.is_builtin_silence())
-                .count()
-        })
-        .map_err(|error| SfzLoadError::Parse(error.to_string()))?;
+
     if cancel.is_some_and(|generation| generation.is_cancelled()) {
         return Err(SfzLoadError::Cancelled(
             "SFZ 装载已被新请求取代（代际已前进）".to_owned(),
