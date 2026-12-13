@@ -96,7 +96,7 @@ fn wait_until(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
         if start.elapsed() >= timeout {
             return false;
         }
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(5));
         yeban_app::ui_scheduler::pump();
     }
 }
@@ -188,7 +188,11 @@ fn sfz_load_progress_then_cancel_releases_busy() {
     });
     assert!(progressed, "30 秒内进度快照未前进（decoded 不足 18）");
     fx.port.ui().invoke_load_sfz_progress_requested();
-    pump_for(Duration::from_millis(300));
+    // 立即发出取消，避免后续 sleep / PNG 截图期间后台并行解码跑满 900/900；
+    // 取消只置原子标志，不改当前进度横幅，直到下方 drain 才切为「已取消」。
+    let cancel_t0 = Instant::now();
+    fx.port.ui().invoke_cancel_sfz_load();
+    yeban_app::ui_scheduler::pump();
     let progress_row = fx.snap("load1 PROGRESS");
     assert!(
         progress_row.contains("/900") && progress_row.contains('%'),
@@ -199,9 +203,6 @@ fn sfz_load_progress_then_cancel_releases_busy() {
         "进度条须大于 0，实际：{progress_row}"
     );
     fx.shot("load1-progress.png");
-    // 取消：工作线程须停下（decoded 远不到 900），而不是跑完全程。
-    let cancel_t0 = Instant::now();
-    fx.port.ui().invoke_cancel_sfz_load();
     let stopped = wait_until(Duration::from_secs(30), || {
         !matches!(host::sfz_load_state(), SfzLoadState::Loading { .. })
     });

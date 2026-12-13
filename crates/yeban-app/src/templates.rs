@@ -360,7 +360,11 @@ where
 /// 扫描两个根目录，返回全部模板**和被跳过的诊断**。
 pub fn list_templates(roots: &TemplateRoots) -> TemplateListing {
     let mut listing = TemplateListing::default();
-    let factory_names = load_factory_name_i18n(&roots.factory, &mut listing.diagnostics);
+    let factory_names = if roots.factory.exists() {
+        load_factory_name_i18n(&roots.factory, &mut listing.diagnostics)
+    } else {
+        BTreeMap::new()
+    };
     list_templates_in(
         &roots.factory,
         TemplateSource::Factory,

@@ -14,6 +14,7 @@ fn read_crate_file(rel: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
     std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()))
+        .replace("\r\n", "\n")
 }
 
 /// 全量重投影入口必须刷新全部脏域。

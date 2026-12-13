@@ -906,8 +906,8 @@ impl TrackPanAutomation {
                             if channels > 1 {
                                 frame[1] *= right;
                             }
-                            for sample in &mut frame[2..] {
-                                *sample = 0.0;
+                            if let Some(extra) = frame.get_mut(2..) {
+                                extra.fill(0.0);
                             }
                         }
                     }
