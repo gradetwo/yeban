@@ -161,8 +161,6 @@ MPE 三轴的消费映射须登记：弯音以音分直接作用于声部音高�
 
 \paragraph{MCP 的 \texttt{quantizeClip}} MCP 的 \texttt{quantizeClip} 是整片段量化，允许出现的键只有 \texttt{kind}、\texttt{gridTicks}、\texttt{strengthPermille}：\texttt{gridTicks} 必填且必须非零（0 会被拒绝）；\texttt{strengthPermille} 可选、取值 0--1000、缺省 1000（= 完全贴格）。该形态\textbf{没有摇摆字段}：摇摆只存在于上面的对话框里。
 
-\paragraph{摇摆} 「人性化 · 量化」对话框的「量化」区还提供「摇摆」输入（0--100\%）。0\% 为直拍；100\% 时每一对网格中的后一条线后移半格，中间值按比例后移。音符吸附到最近的网格线（等距时取较晚者）；已经在网格上的音符仅在摇摆为 0\% 时才保持不动：摇摆大于 0\% 时网格线本身会移动，偶数线上的音符不动，奇数线上的音符随其延后的线移动。
-
 \screenshot{ch04-humanize-dialog}{量化与人性化对话框：量化区有网格音符值、网格修饰、摇摆与强度；人性化区有时值抖动、力度抖动与基础种子}
 
 量化只动音符的起始 tick，时值与结束点不量化，靠量化收不齐音尾；既有微时值按强度缩放，强度 100 时微时值被拉回 0。人性化缺省时值抖动与力度抖动各 10，基础种子缺省取工程的 \texttt{rng\_seed}，同一种子结果确定；时值抖动只动微时值，不动起始 tick。MCP 面同样有三件整片段工具：\texttt{quantizeClip} 只接受 \texttt{gridTicks}（任意非零 tick）与 \texttt{strengthPermille}，没有摇摆字段，也不能按音符值档位传参；\texttt{humanizeClip} 另有 \texttt{structured} 结构化抖动模型；\texttt{velocityShapeClip} 做批量力度塑形，缺省舒适区 65--95、重音下限 101、幽灵音 35--50。
