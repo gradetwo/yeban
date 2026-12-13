@@ -266,6 +266,9 @@ MCP：工具数量与 provider & \texttt{entry-mcp-tools} \\
 用 \texttt{yeban-app --help} 找出导出分轨的确切开关，对同一工程分别用 GUI 与 CLI 导出一次分轨并对照回执；运行 \texttt{yeban-app --print-shortcuts} 与 GUI 速查面板对照；最后确认不带 \texttt{--enable-mcp-http} 时 MCP HTTP 端口没有在监听。
 \end{exercise}
 
+\subsection*{设置文件与环境变量}
+设置集中在一份本机设置文件里：语言、界面布局、最近打开清单、主题与调试开关共用同一份\index{设置 (settings)}。「设置」菜单的条目是：语言（九种）、材质（扁平 / 实体）、主题（默认 / 品牌 / 墨泊 / 孤烟 / Material / Fluent / Cupertino / 原生）、调试输出（勾选开关）、GitHub 代理加速（勾选开关）、恢复默认布局，以及「音频...」「MIDI 输入...」「MIDI 输出...」「音源管理...」四个对话框入口。读取时只认已实现的键：手写进设置文件的其它键（例如 \texttt{autosave\_interval}）被静默忽略，下一次任何设置写盘都会把它整条删掉，不报警、不写回执。自动保存间隔只来自环境变量 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}（别名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL}），不是设置键：合法 5--3600 秒，越界钳到端点、非法回落 60 秒，两变量同时设置且不一致时主名胜出并告警，只在启动时读一次，改后须重启；TUI 不读这个变量。
+
 \section*{延伸阅读}
 \begin{itemize}
   \item \url{https://clig.dev/}——Command Line Interface Guidelines：命令行接口的通用设计原则，补足 CLI 开关、退出码与帮助文本的阅读方法。

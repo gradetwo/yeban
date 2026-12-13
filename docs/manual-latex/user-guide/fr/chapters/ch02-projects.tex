@@ -601,6 +601,8 @@ Annuler, c'est versionner : la machine à remonter le temps des versions & \text
 Créez un projet à partir d'un modèle, définissez le tempo à 96 BPM et le chiffrage de mesure 3/4; enregistrez-le, puis enregistrez-le en tant que modèle; effectuez plusieurs modifications, annulez Cmd/Ctrl+Z et sautez à la version la plus ancienne avec la machine à remonter le temps des versions; enfin quittez, rouvrez à partir de «Récents» dans le sélecteur de démarrage et vérifiez que les paramètres ont survécu.
 \end{exercise}
 
+\paragraph{Les projets ne portent aucun réglage d'enregistrement automatique ni de sauvegarde} Les réglages de projet ne contiennent que le contenu du projet (fréquence d'échantillonnage, tempo, mesure, tonalité et similaires) ; ils n'incluent ni enregistrement automatique ni sauvegarde : l'intervalle n'existe que comme variable d'environnement de l'application \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}, les brouillons et les copies isolées n'ont pas d'interrupteur par projet, et la conservation est illimitée et jamais nettoyée\index{sauvegarde}. Le fichier de réglages local (langue, disposition, récents, thème, commutateurs de débogage) est lui aussi au niveau de l'application ; voir le chapitre des points d'entrée\index{réglages}.
+
 \section*{Lectures complémentaires}
 \begin{itemize}
   \item \url{https://www.ableton.com/en/live/} — Page officielle d'Ableton Live : voir comment un autre DAW organise projets, sessions et versions, pour compléter la perspective comparative sur la structure des projets.

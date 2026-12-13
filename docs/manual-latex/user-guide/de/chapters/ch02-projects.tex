@@ -590,6 +590,8 @@ Rückgängig ist Versionierung: die Zeitmaschine & \texttt{project-undo-tree} \\
 
 \paragraph{Praktische Übung} Erstellen Sie ein Projekt aus einer Vorlage, setzen Sie Tempo auf 96 BPM und Taktart auf 3/4; speichern Sie es und dann als Vorlage; machen Sie mehrere Bearbeitungen, nehmen Sie mit Cmd/Ctrl+Z zurück und springen Sie mit der Zeitmaschine zur frühesten Version; beenden Sie schließlich die App, öffnen Sie das Projekt über „Zuletzt geöffnet“ in der Startauswahl und prüfen Sie, ob die Einstellungen erhalten geblieben sind.
 
+\paragraph{Projekte haben keine Autospeicherungs- oder Sicherungseinstellungen} Die Projekteinstellungen tragen nur Projektinhalt (Abtastrate, Tempo, Taktart, Tonart und Ähnliches) und enthalten keine Autospeicherungs- oder Sicherungseinstellungen: das Intervall gibt es nur als anwendungweite Umgebungsvariable \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}, Entwürfe und isolierte Kopien haben keinen projektspezifischen Schalter, und die Aufbewahrung ist unbegrenzt und wird nie aufgeräumt\index{Sicherung}. Die lokale Einstellungsdatei (Sprache, Layout, zuletzt geöffnet, Theme, Debug-Schalter) ist ebenfalls anwendungweit; siehe das Kapitel zu den Einstiegspunkten\index{Einstellungen}.
+
 \section*{Weiterführende Literatur}
 \begin{itemize}
   \item \url{https://www.ableton.com/en/live/} --- offizielle Seite von Ableton Live: sehen Sie, wie eine andere DAW Projekte, Sessions und Versionen organisiert, und ergänzen Sie die vergleichende Sicht auf den Projektaufbau.

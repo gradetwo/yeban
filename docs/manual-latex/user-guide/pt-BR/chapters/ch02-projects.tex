@@ -595,6 +595,8 @@ Desfazer é versionar: máquina do tempo do arranjo & \texttt{project-undo-tree}
 
 \paragraph{Exercício prático} Crie um projeto a partir de um modelo, defina o andamento para 96 BPM e a fórmula de compasso para 3/4; salve-o e depois salve-o como modelo; faça várias edições, desfaça com Cmd/Ctrl+Z e volte à versão mais antiga com a máquina do tempo do arranjo; por fim, saia, reabra a partir de Projetos recentes no seletor inicial e verifique se as configurações sobreviveram.
 
+\paragraph{Projetos não têm ajustes de salvamento automático nem de backup} As configurações do projeto carregam apenas conteúdo do projeto (taxa de amostragem, tempo, compasso, tonalidade e afins); não incluem salvamento automático nem backup: o intervalo existe somente como variável de ambiente da aplicação \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}, rascunhos e cópias isoladas não têm interruptor por projeto, e a retenção não tem limite nem limpeza automática\index{backup}. O arquivo local de configurações (idioma, disposição, recentes, tema, interruptores de depuração) também é da aplicação; veja o capítulo de pontos de entrada\index{configurações}.
+
 \section*{Leitura adicional}
 \begin{itemize}
   \item \url{https://www.ableton.com/en/live/} — página oficial do Ableton Live: veja como outro DAW organiza projetos, sessões e versões, completando a perspectiva comparativa da estrutura do projeto.

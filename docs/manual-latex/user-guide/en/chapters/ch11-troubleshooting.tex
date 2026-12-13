@@ -407,6 +407,8 @@ Minimum verification and CI verdict & \texttt{troubleshoot-verification} \\
 Reproduce "no sound": mute a track then unmute it, bypass then restore an effect, auditioning after each step and naming which step restored sound; then export a diagnostic bundle and confirm it is a diagnostic file, not the piece; finally run the minimum verification set in a low-memory environment and record the unrunnable items honestly as \texttt{not\_run}.
 \end{exercise}
 
+\paragraph{Hand-editing the settings file: unknown keys are dropped silently} The settings file is JSON and only implemented keys are read: an unknown key you add (for example \texttt{autosave\_interval}) has no effect and is removed entirely by the next settings write, with no prompt and no error. To change the auto-save interval set \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) and restart. If the settings file itself is damaged, the original is first backed up beside it as \texttt{settings.json.corrupt-<millis>} and then rebuilt; those backups only accumulate, so delete them yourself when needed.
+
 \section*{Further Reading}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/man/faq.html}——Audacity FAQ: troubleshooting Q\&A for silence, devices and formats that adds a general audio-fault check order.

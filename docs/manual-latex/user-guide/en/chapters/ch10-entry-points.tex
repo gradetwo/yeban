@@ -296,6 +296,9 @@ MCP: tool counts and providers & \texttt{entry-mcp-tools} \\
 Use \texttt{yeban-app --help} to find the exact stem-export switch, export stems from both the GUI and CLI for the same project and compare receipts; run \texttt{yeban-app --print-shortcuts} against the GUI panel; finally confirm that without \texttt{--enable-mcp-http} the MCP HTTP port is not listening.
 \end{exercise}
 
+\subsection*{Settings file and environment variables}
+Settings live in one local settings file: language, window layout, the recent-projects list, theme and the debug switches share it\index{settings}. The Settings menu contains language (nine), texture (flat / physical), theme (default / brand / inkmoor / plume / Material / Fluent / Cupertino / native), debug output (check toggle), GitHub proxy acceleration (check toggle), reset layout, and the four dialog entries Audio..., MIDI input..., MIDI output..., Sound library.... Only implemented keys are read: any other key written into the file by hand (for example \texttt{autosave\_interval}) is ignored silently, and the next settings write drops it entirely, with no warning and no receipt. The auto-save interval comes only from the \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} environment variable (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), not from a settings key: valid 5--3600 seconds, out-of-range clamped to the ends, invalid falls back to 60 seconds, and when both variables are set and differ the primary name wins with a warning; it is read once at startup, so a change needs a restart, and the TUI does not read it.
+
 \section*{Further Reading}
 \begin{itemize}
   \item \url{https://clig.dev/}—Command Line Interface Guidelines: general CLI design principles that help you read switches, exit codes and help text.

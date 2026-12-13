@@ -602,6 +602,8 @@ Deshacer es versionar: la máquina del tiempo de versiones & \texttt{project-und
 
 \paragraph{Ejercicio práctico} Crea un proyecto desde una plantilla, fija el tempo en 96 BPM y la indicación de compás en 3/4; guárdalo y luego guárdalo como plantilla; haz varias ediciones, deshaz con Cmd/Ctrl+Z y salta a la versión más antigua con la máquina del tiempo de versiones; por último sal, vuelve a abrirlo desde Proyectos recientes en el selector de arranque y comprueba que los ajustes sobrevivieron.
 
+\paragraph{Los proyectos no llevan ajustes de autoguardado ni de copias} Los ajustes del proyecto solo contienen contenido del proyecto (frecuencia de muestreo, tempo, compás, tonalidad y similares); no incluyen autoguardado ni copias: el intervalo existe únicamente como variable de entorno de la aplicación \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}, los borradores y las copias aisladas no tienen interruptor por proyecto, y la retención no tiene límite ni se limpia nunca\index{copia de seguridad}. El archivo local de ajustes (idioma, disposición, recientes, tema, interruptores de depuración) también es de la aplicación; véase el capítulo de puntos de entrada\index{ajustes}.
+
 \section*{Lecturas complementarias}
 \begin{itemize}
   \item \url{https://www.ableton.com/en/live/}: página oficial de Ableton Live; observe cómo otro DAW organiza proyectos, sesiones y versiones, para completar la perspectiva comparada de la estructura del proyecto.

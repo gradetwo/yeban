@@ -581,6 +581,8 @@ Undo is versioning: Time Machine & \texttt{project-undo-tree} \\
 Create a project from a template, set tempo to 96 BPM and time signature 3/4; save it, then save it as a template; make several edits, undo with Cmd/Ctrl+Z and jump back to the earliest version with the Time Machine; finally quit, reopen from Recent in the startup chooser and verify the settings survived.
 \end{exercise}
 
+\paragraph{Projects carry no auto-save or backup settings} Project settings hold project content only (sample rate, tempo, time signature, key and the like); they contain no auto-save or backup settings: the interval exists solely as the application-level \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} environment variable, drafts and quarantined copies have no per-project switch, and retention is unbounded and never cleaned\index{backup}. The local settings file (language, layout, recent list, theme, debug switches) is application-level as well; see the entry-points chapter\index{settings}.
+
 \section*{Further Reading}
 \begin{itemize}
   \item \url{https://www.ableton.com/en/live/}——Ableton Live official page: see how another DAW organizes projects, sessions and versions, adding a comparative view of project structure.

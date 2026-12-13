@@ -296,6 +296,9 @@ MCP: contagens de ferramentas e provedores & \texttt{entry-mcp-tools} \\
 
 \paragraph{Exercício prático} Use \texttt{yeban-app --help} para encontrar a chave exata de exportação de stems, exporte os stems pela GUI e pela CLI para o mesmo projeto e compare os recibos; execute \texttt{yeban-app --print-shortcuts} e compare com o painel da GUI; por fim, confirme que sem \texttt{--enable-mcp-http} a porta HTTP do MCP não está escutando.
 
+\subsection*{Arquivo de configurações e variáveis de ambiente}
+As configurações ficam em um único arquivo local: idioma, disposição da janela, lista de projetos recentes, tema e os interruptores de depuração o compartilham\index{configurações}. O menu Configurações contém idioma (nove), textura (plana / física), tema (padrão / marca / inkmoor / plume / Material / Fluent / Cupertino / nativo), saída de depuração (caixa de seleção), aceleração do proxy do GitHub (caixa de seleção), restaurar disposição e as quatro entradas de diálogo Áudio..., Entrada MIDI..., Saída MIDI..., Biblioteca de sons.... Só as chaves implementadas são lidas: qualquer outra chave escrita à mão no arquivo (por exemplo \texttt{autosave\_interval}) é ignorada em silêncio e a próxima gravação de configurações a remove por inteiro, sem aviso nem recibo. O intervalo do salvamento automático vem apenas da variável de ambiente \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}), não de uma chave: válido 5--3600 segundos, fora da faixa fixado nos extremos, inválido volta a 60 segundos, e se as duas variáveis estiverem definidas e diferirem o nome principal vence com um aviso; é lida uma vez na inicialização, mudar exige reiniciar, e a TUI não a lê.
+
 \section*{Leitura complementar}
 \begin{itemize}
   \item \url{https://clig.dev/}---Command Line Interface Guidelines: princípios gerais de design de interfaces de linha de comando que complementam a leitura de chaves, códigos de saída e textos de ajuda.

@@ -424,6 +424,8 @@ de vérifications dans un environnement à faible mémoire et consignez honnête
 éléments impossibles à exécuter comme \texttt{not\_run}.
 \end{exercise}
 
+\paragraph{Modifier le fichier de réglages à la main : les clés inconnues sont supprimées en silence} Le fichier de réglages est du JSON et seules les clés implémentées sont lues : une clé inconnue que vous ajoutez (par exemple \texttt{autosave\_interval}) reste sans effet et la prochaine écriture des réglages la supprime entièrement, sans avertissement ni erreur. Pour changer l'intervalle d'enregistrement automatique, définissez \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) puis redémarrez. Si le fichier de réglages lui-même est endommagé, l'original est d'abord sauvegardé à côté sous \texttt{settings.json.corrupt-<millis>} puis reconstruit ; ces sauvegardes ne font que s'accumuler, supprimez-les vous-même au besoin.
+
 \section*{Lectures complémentaires}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/man/faq.html} — FAQ d'Audacity : questions-réponses de dépannage sur l'absence de son, les périphériques et les formats, qui complètent l'ordre de vérification général des pannes audio.

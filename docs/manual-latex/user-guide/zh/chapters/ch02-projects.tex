@@ -511,6 +511,8 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 用「从模板新建」建一个工程，改速度到 96 BPM、拍号 3/4；保存后另存为模板；故意做几次编辑，用 Cmd/Ctrl+Z 撤销再用时光机跳回最早的版本；最后关闭应用，从启动选择器的「最近打开」重新打开，核对设置还在。
 \end{exercise}
 
+\paragraph{工程里没有自动保存与备份设置} 工程设置只承载工程内容（采样率、速度、拍号、调式等），不含自动保存与备份：间隔只有应用级环境变量 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} 一处，草稿与隔离副本没有每工程开关，保留份数没有上限也不自动清理\index{备份 (backup)}；本机设置文件（语言、布局、最近清单、主题、调试开关）另属应用级，见入口一章\index{设置 (settings)}。
+
 \section*{延伸阅读}
 \begin{itemize}
   \item \url{https://www.ableton.com/en/live/}——Ableton Live 官方页面：看另一种 DAW 如何组织工程、会话与版本，补足工程结构的比较视角。

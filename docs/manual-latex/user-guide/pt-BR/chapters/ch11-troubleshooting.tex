@@ -412,6 +412,8 @@ Verificação mínima e veredito do CI & \texttt{troubleshoot-verification} \\
 
 \paragraph{Exercício prático} Reproduza o ``sem som'': silencie uma faixa e depois remova o mudo, alterne o bypass de um efeito e depois restaure-o, ouvindo após cada passo e nomeando qual passo restaurou o som; depois exporte um pacote de diagnóstico e confirme que é um arquivo de diagnóstico, não a obra; por fim, execute o conjunto mínimo de verificação em um ambiente de pouca memória e registre os itens não executáveis honestamente como \texttt{not\_run}.
 
+\paragraph{Editar o arquivo de configurações à mão: chaves desconhecidas são descartadas em silêncio} O arquivo de configurações é JSON e só as chaves implementadas são lidas: uma chave desconhecida que você acrescentar (por exemplo \texttt{autosave\_interval}) não tem efeito e a próxima gravação de configurações a remove por inteiro, sem aviso nem erro. Para mudar o intervalo do salvamento automático defina \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) e reinicie. Se o próprio arquivo de configurações estiver danificado, o original é primeiro copiado ao lado como \texttt{settings.json.corrupt-<millis>} e depois reconstruído; essas cópias só se acumulam, apague-as você mesmo quando precisar.
+
 \section*{Leitura complementar}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/man/faq.html}——FAQ do Audacity: perguntas e respostas de solução de problemas sobre silêncio, dispositivos e formatos que acrescentam uma ordem geral de verificação de falhas de áudio.
