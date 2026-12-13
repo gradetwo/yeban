@@ -528,14 +528,7 @@ fn load_container(
         }
         Err(error) => return Err(container_fault(path, &error)),
     };
-    archive
-        .project
-        .check_readable()
-        .map_err(|error| super::error::from_model("工程版本门", &error))?;
-    archive
-        .project
-        .validate()
-        .map_err(|error| super::error::from_model("工程结构校验", &error))?;
+    // `read_project_container` 已在内部执行 `check_readable()` 与 `validate()`，免重复扫描。
     let graph = decode_history_dag(path, &archive.history_dag)?;
     let proposals = decode_proposals(path, archive.proposals.as_deref())?;
     Ok(LoadedProject {

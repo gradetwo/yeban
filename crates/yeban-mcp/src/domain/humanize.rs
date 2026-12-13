@@ -341,15 +341,6 @@ pub(crate) fn hmm_states(
 }
 
 /// 分数高斯噪声自协方差 `γ(k)`（Hurst 指数 H；k ≥ 0；γ(0) = 1）。
-#[must_use]
-fn fgn_autocovariance(k: usize, two_h: f64) -> f64 {
-    if k == 0 {
-        return 1.0;
-    }
-    let k = k as f64;
-    0.5 * (libm::pow(k + 1.0, two_h) - 2.0 * libm::pow(k, two_h) + libm::pow(k - 1.0, two_h))
-}
-
 /// 生成 `count` 个平稳标准正态分数高斯噪声（Hosking 精确模拟）。
 #[must_use]
 pub(crate) fn fgn_normals(
@@ -360,10 +351,21 @@ pub(crate) fn fgn_normals(
     let total = count + 1;
     let two_h = 2.0 * f64::from(hurst_permille) / 1000.0;
     let mut gamma = Vec::with_capacity(total);
-    for k in 0..total {
-        gamma.push(fgn_autocovariance(k, two_h));
+    if total > 0 {
+        gamma.push(1.0);
+    }
+    if total > 1 {
+        let mut pow_prev = 0.0f64;
+        let mut pow_curr = 1.0f64; // 1^two_h = 1.0
+        for k in 1..total {
+            let pow_next = libm::pow((k + 1) as f64, two_h);
+            gamma.push(0.5 * (pow_next - 2.0 * pow_curr + pow_prev));
+            pow_prev = pow_curr;
+            pow_curr = pow_next;
+        }
     }
     let mut phi = vec![0.0f64; total];
+    let mut prev = vec![0.0f64; total];
     let mut values = Vec::with_capacity(total);
     let mut variance = gamma[0]; // v_0 = γ(0) = 1
     for n in 0..total {
@@ -381,7 +383,7 @@ pub(crate) fn fgn_normals(
         } else {
             0.0
         };
-        let prev = phi.clone();
+        prev[1..n].copy_from_slice(&phi[1..n]);
         for j in 1..n {
             phi[j] = prev[j] - phi_nn * prev[n - j];
         }

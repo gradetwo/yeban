@@ -3560,7 +3560,10 @@ fn propose_draft_impl(
     );
     let sampler_warnings = sampler_binding_warnings_for_changed_tracks(domain, project, &simulated);
     let clip_receipt = receipt.map(|request| build_clip_receipt(&simulated, request));
-    let base_digest = store::digest_of(store::serialize_project(project)?.as_bytes());
+    let base_digest = match domain.project_digest() {
+        Some(digest) => digest,
+        None => store::digest_of_project(project)?,
+    };
     Ok(Plan::Propose {
         draft: Box::new(ProposalDraft {
             kind,
@@ -8255,10 +8258,9 @@ pub(crate) fn apply_propose(
     sound_sources: &Option<Value>,
     resolved_ids: &Value,
 ) -> Result<ToolResponse, Fault> {
-    let project = domain
-        .active_project()
-        .cloned()
-        .ok_or_else(no_active_project)?;
+    if domain.active_project().is_none() {
+        return Err(no_active_project());
+    }
     let now_ms = domain.now_ms();
     let proposal_id = EntityId::new();
     let branch = format!(
@@ -8339,7 +8341,7 @@ pub(crate) fn apply_propose(
     };
     domain.proposals.insert(proposal_id, record);
 
-    let project_digest = store::digest_of_project(&project)?;
+    let project_digest = domain.project_digest().ok_or_else(no_active_project)?;
     let unwired = draft_unwired(&wire_projection);
     let inserted_device_ids: Vec<String> = draft
         .ops
@@ -9209,13 +9211,7 @@ fn apply_merge(
         .depth_of(&merge_commit)
         .map_err(|failure| error::from_model("合并提交深度读取", &failure))?;
 
-    let new_digest = domain
-        .active_project()
-        .map(store::serialize_project)
-        .transpose()?
-        .map_or(Value::Null, |json| {
-            Value::from(store::digest_of(json.as_bytes()))
-        });
+    let new_digest = domain.project_digest().map_or(Value::Null, Value::from);
     if let Some(record) = domain.proposals.get_mut(&proposal_id) {
         record.status = ProposalStatus::Merged;
         record.merge_commit = Some(merge_commit);

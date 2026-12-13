@@ -21,7 +21,11 @@ struct PrefixCache {
 pub struct TempoMap {
     base_bpm: f64,
     points: BTreeMap<u64, f64>,
-    /// Lazily built prefix tables (OPT-07). Derived state only: it is never
+    /// 无锁快速槽（首次查询的 `(ppq, sample_rate)` 命中后跨核零锁、零原子写读取）。
+    frames_fast: std::sync::OnceLock<(u64, u32, Option<std::sync::Arc<SegmentPrefix>>)>,
+    /// 无锁快速槽（首次查询的 `ppq` 命中后跨核零锁读取）。
+    micros_fast: std::sync::OnceLock<(u64, Option<std::sync::Arc<SegmentPrefix>>)>,
+    /// 非常用 `(ppq, sample_rate)` 回退缓存。
     prefix: std::sync::Mutex<PrefixCache>,
 }
 
@@ -30,6 +34,8 @@ impl Clone for TempoMap {
         Self {
             base_bpm: self.base_bpm,
             points: self.points.clone(),
+            frames_fast: std::sync::OnceLock::new(),
+            micros_fast: std::sync::OnceLock::new(),
             prefix: std::sync::Mutex::new(PrefixCache::default()),
         }
     }
@@ -66,6 +72,8 @@ impl TempoMap {
         Self {
             base_bpm,
             points,
+            frames_fast: std::sync::OnceLock::new(),
+            micros_fast: std::sync::OnceLock::new(),
             prefix: std::sync::Mutex::new(PrefixCache::default()),
         }
     }
@@ -76,6 +84,8 @@ impl TempoMap {
         Self {
             base_bpm: bpm,
             points: BTreeMap::new(),
+            frames_fast: std::sync::OnceLock::new(),
+            micros_fast: std::sync::OnceLock::new(),
             prefix: std::sync::Mutex::new(PrefixCache::default()),
         }
     }
@@ -105,8 +115,14 @@ impl TempoMap {
         Some(SegmentPrefix { starts, bpms, cum })
     }
 
-    /// Prefix table for frame queries, built once per `(ppq, sample_rate)`.
+    /// Prefix table for frame queries, lock-free on the fast slot once initialized.
     fn frames_prefix(&self, ppq: u64, sample_rate: u32) -> Option<std::sync::Arc<SegmentPrefix>> {
+        if let Some((cached_ppq, cached_rate, table)) = self.frames_fast.get()
+            && *cached_ppq == ppq
+            && *cached_rate == sample_rate
+        {
+            return table.clone();
+        }
         let mut cache = self
             .prefix
             .lock()
@@ -120,12 +136,18 @@ impl TempoMap {
         let table = self
             .build_prefix(|delta, bpm| tick_span_frames(delta, bpm, ppq, sample_rate))
             .map(std::sync::Arc::new);
+        let _ = self.frames_fast.set((ppq, sample_rate, table.clone()));
         cache.frames = Some((ppq, sample_rate, table.clone()));
         table
     }
 
-    /// Prefix table for microsecond queries, built once per `ppq`.
+    /// Prefix table for microsecond queries, lock-free on the fast slot once initialized.
     fn micros_prefix(&self, ppq: u64) -> Option<std::sync::Arc<SegmentPrefix>> {
+        if let Some((cached_ppq, table)) = self.micros_fast.get()
+            && *cached_ppq == ppq
+        {
+            return table.clone();
+        }
         let mut cache = self
             .prefix
             .lock()
@@ -138,6 +160,7 @@ impl TempoMap {
         let table = self
             .build_prefix(|delta, bpm| tick_span_micros(delta, bpm, ppq))
             .map(std::sync::Arc::new);
+        let _ = self.micros_fast.set((ppq, table.clone()));
         cache.micros = Some((ppq, table.clone()));
         table
     }
@@ -273,6 +296,71 @@ impl TempoMap {
                     Some((ticks.round() as u64).max(1))
                 }
             };
+        }
+
+        // 单次取回前缀表并直接按目标帧反查段，避免 80-130 次锁竞争与重复二分。
+        if let Some(prefix) = self.frames_prefix(ppq, sample_rate) {
+            let frames_at = |tick: u64| -> Option<u64> {
+                if tick == 0 {
+                    return Some(0);
+                }
+                let segment = prefix.starts.partition_point(|&start| start <= tick) - 1;
+                let total = prefix.cum[segment]
+                    + tick_span_frames(
+                        tick - prefix.starts[segment],
+                        prefix.bpms[segment],
+                        ppq,
+                        sample_rate,
+                    )?;
+                round_units(total)
+            };
+            let start_frame = frames_at(start_tick)?;
+            if let Some(target_frame) = start_frame.checked_add(frames) {
+                #[allow(clippy::cast_precision_loss)]
+                let target_f = target_frame as f64;
+                let segment = prefix.cum.partition_point(|&cum| cum <= target_f) - 1;
+                let local = ticks_in_span(
+                    target_f - prefix.cum[segment],
+                    prefix.bpms[segment],
+                    ppq,
+                    sample_rate,
+                )?;
+                let est_end = match prefix.starts.get(segment + 1) {
+                    Some(&next_start) => prefix.starts[segment]
+                        .saturating_add(local.min(next_start - prefix.starts[segment])),
+                    None => prefix.starts[segment].saturating_add(local),
+                };
+                if est_end >= start_tick {
+                    let mut cand = est_end - start_tick;
+                    // 微调至严格满足 `frames_at(start_tick + cand) - start_frame >= frames` 的最小非负整数 `cand`。
+                    while frames_at(start_tick.saturating_add(cand))?.saturating_sub(start_frame)
+                        < frames
+                    {
+                        if start_tick.checked_add(cand).is_none() || cand == u64::MAX {
+                            return None;
+                        }
+                        cand = cand.saturating_add(1);
+                    }
+                    while cand > 0
+                        && frames_at(start_tick.saturating_add(cand - 1))?
+                            .saturating_sub(start_frame)
+                            >= frames
+                    {
+                        cand -= 1;
+                    }
+                    if rounding == FrameToTickRounding::Round && cand > 0 {
+                        let below = cand - 1;
+                        let above_frames =
+                            frames_at(start_tick.saturating_add(cand))?.saturating_sub(start_frame);
+                        let below_frames = frames_at(start_tick.saturating_add(below))?
+                            .saturating_sub(start_frame);
+                        if below_frames.abs_diff(frames) < above_frames.abs_diff(frames) {
+                            return Some(below.max(1));
+                        }
+                    }
+                    return Some(cand.max(1));
+                }
+            }
         }
 
         let min_bpm = self.points.values().copied().fold(self.base_bpm, f64::min);
@@ -430,6 +518,9 @@ impl TempoMap {
         }
         if tick == 0 {
             return Some(0);
+        }
+        if self.points.is_empty() {
+            return round_units(tick_span_micros(tick, self.base_bpm, ppq)?);
         }
         match self.micros_prefix(ppq) {
             Some(prefix) => {

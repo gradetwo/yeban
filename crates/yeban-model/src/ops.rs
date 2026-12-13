@@ -2863,9 +2863,25 @@ impl Op {
         Ok(inverse)
     }
 
-    /// 应用逆操作（等价于 `self.invert(doc)?.apply(doc)`）。
+    /// 应用逆操作（等价于 `self.invert(doc)?.apply(doc)`，批处理原位逆序零分配）。
     pub fn apply_inverse(&self, doc: &mut YebanProjectV1) -> Result<(), ModelError> {
-        let inverse = self.invert(doc)?;
+        if let Self::Batch { ops, .. } = self {
+            let mut undone = 0usize;
+            for op in ops.iter().rev() {
+                match op.apply_inverse(doc) {
+                    Ok(()) => undone += 1,
+                    Err(error) => {
+                        let start = ops.len() - undone;
+                        for redo in &ops[start..] {
+                            redo.apply(doc)?;
+                        }
+                        return Err(error);
+                    }
+                }
+            }
+            return Ok(());
+        }
+        let inverse = self.structural_inverse()?;
         inverse.apply(doc)
     }
 
@@ -4576,19 +4592,14 @@ impl Op {
                 Ok(())
             }
             Self::Batch { ops, .. } => {
-                let mut applied_inverses: Vec<Self> = Vec::with_capacity(ops.len());
+                let mut applied = 0usize;
                 for op in ops {
-                    let inverse = match op.structural_inverse() {
-                        Ok(inverse) => inverse,
-                        Err(error) => {
-                            rollback_batch(doc, &applied_inverses)?;
-                            return Err(error);
-                        }
-                    };
                     match op.apply(doc) {
-                        Ok(()) => applied_inverses.push(inverse),
+                        Ok(()) => applied += 1,
                         Err(error) => {
-                            rollback_batch(doc, &applied_inverses)?;
+                            for done in ops[..applied].iter().rev() {
+                                done.apply_inverse(doc)?;
+                            }
                             return Err(error);
                         }
                     }
@@ -4597,14 +4608,6 @@ impl Op {
             }
         }
     }
-}
-
-/// 按相反顺序回放已成功施加的批量子操作的结构化逆操作。
-fn rollback_batch(doc: &mut YebanProjectV1, applied_inverses: &[Op]) -> Result<(), ModelError> {
-    for inverse in applied_inverses.iter().rev() {
-        inverse.apply(doc)?;
-    }
-    Ok(())
 }
 
 /// 读取 [`AutomationTarget`] 指向的当前参数值。

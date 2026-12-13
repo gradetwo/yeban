@@ -2078,11 +2078,13 @@ pub fn plan_midi_import(
         let duration = end.saturating_sub(start).max(1);
         let audible = if target_clip_id == dest_clip_id {
             effective_dest_placement.as_ref().is_some_and(|placement| {
-                placement
-                    .note_copies_limited(start, duration, 1)
-                    .copies
-                    .iter()
-                    .any(|(copy_start, _)| *copy_start < placement.duration_ticks)
+                let mut hit = false;
+                placement.for_each_note_copy_limited(start, duration, 1, |copy_start, _| {
+                    if copy_start < placement.duration_ticks {
+                        hit = true;
+                    }
+                });
+                hit
             })
         } else {
             split_duration.is_some_and(|placement_duration| start < placement_duration)

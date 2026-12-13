@@ -56,6 +56,61 @@ fn compute_crc32_batch(slices: &[&[u8]], total_bytes: u64) -> Vec<u32> {
     });
     out
 }
+fn compute_crc32_and_sha256_batch(
+    items: &[(&[u8], bool)],
+    total_bytes: u64,
+) -> Vec<(u32, Option<crate::ids::AssetHash>)> {
+    let eval = |(data, want_sha): &(&[u8], bool)| {
+        let crc = crc32(data);
+        let sha = want_sha.then(|| crate::ids::AssetHash::of_bytes(data));
+        (crc, sha)
+    };
+    if items.len() <= 1 || total_bytes < PARALLEL_CRC_MIN_BYTES {
+        return items.iter().map(eval).collect();
+    }
+    let workers = std::thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(1)
+        .min(MAX_CONTAINER_WORKERS)
+        .min(items.len());
+    if workers <= 1 {
+        return items.iter().map(eval).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let mut out: Vec<(u32, Option<crate::ids::AssetHash>)> = vec![(0u32, None); items.len()];
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(workers - 1);
+        for _ in 1..workers {
+            handles.push(scope.spawn(|| {
+                let mut local = Vec::new();
+                loop {
+                    let index = next.fetch_add(1, Ordering::Relaxed);
+                    if index >= items.len() {
+                        break;
+                    }
+                    local.push((index, eval(&items[index])));
+                }
+                local
+            }));
+        }
+        loop {
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            if index >= items.len() {
+                break;
+            }
+            out[index] = eval(&items[index]);
+        }
+        for handle in handles {
+            if let Ok(local) = handle.join() {
+                for (index, value) in local {
+                    out[index] = value;
+                }
+            }
+        }
+    });
+    out
+}
+
 use super::{ContainerEntry, ContainerError, ContainerLimits};
 
 /// Local file header 签名。
@@ -431,11 +486,19 @@ fn parse_central_directory(
     Ok(records)
 }
 
-/// 读取并校验一个 `.yeban` 容器，应用 `MUST-GATE-006` / `MUST-GATE-007` 两条防御。
-pub(crate) fn read_zip(
-    bytes: &[u8],
+/// 零拷贝借用条目（供 `read_project_container` 单遍并发算 CRC-32 + SHA-256 并免拷贝解析 `project.json`）。
+pub(crate) struct BorrowedZipEntry<'a> {
+    pub(crate) name: String,
+    pub(crate) data: &'a [u8],
+    pub(crate) sha256: Option<crate::ids::AssetHash>,
+}
+
+/// 读取并校验一个 `.yeban` 容器，返回借用切片（并按 `sha256_prefix` 同遍并发计算 SHA-256）。
+pub(crate) fn read_zip_borrowed<'a>(
+    bytes: &'a [u8],
     limits: &ContainerLimits,
-) -> Result<Vec<ContainerEntry>, ContainerError> {
+    sha256_prefix: Option<&str>,
+) -> Result<Vec<BorrowedZipEntry<'a>>, ContainerError> {
     let eocd = find_eocd(bytes)?;
     let mut tail = Reader::new(bytes, eocd);
     let _signature = tail.u32()?;
@@ -476,17 +539,17 @@ pub(crate) fn read_zip(
 
     let records = parse_central_directory(bytes, cd_start, cd_end, count)?;
 
-    struct ValidatedEntry<'a> {
+    struct ValidatedEntry<'a, 'r> {
         index: usize,
-        raw_name: &'a str,
+        raw_name: &'r str,
         safe_name: String,
         expected_crc: u32,
         data: &'a [u8],
         is_duplicate: bool,
     }
 
-    let mut validated: Vec<ValidatedEntry<'_>> = Vec::with_capacity(records.len());
-    let mut data_slices: Vec<&[u8]> = Vec::with_capacity(records.len());
+    let mut validated: Vec<ValidatedEntry<'a, '_>> = Vec::with_capacity(records.len());
+    let mut hash_items: Vec<(&[u8], bool)> = Vec::with_capacity(records.len());
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut data_spans: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
     let mut actual_total: u64 = 0;
@@ -568,7 +631,8 @@ pub(crate) fn read_zip(
         }
 
         let is_duplicate = !seen.insert(safe_name.to_ascii_lowercase());
-        data_slices.push(located.data);
+        let want_sha = sha256_prefix.is_some_and(|prefix| safe_name.starts_with(prefix));
+        hash_items.push((located.data, want_sha));
         validated.push(ValidatedEntry {
             index,
             raw_name: record.name.as_str(),
@@ -579,9 +643,9 @@ pub(crate) fn read_zip(
         });
     }
 
-    let actual_crcs = compute_crc32_batch(&data_slices, actual_total);
-    let mut entries: Vec<ContainerEntry> = Vec::with_capacity(validated.len());
-    for (item, actual_crc) in validated.into_iter().zip(actual_crcs) {
+    let checks = compute_crc32_and_sha256_batch(&hash_items, actual_total);
+    let mut entries: Vec<BorrowedZipEntry<'a>> = Vec::with_capacity(validated.len());
+    for (item, (actual_crc, sha256)) in validated.into_iter().zip(checks) {
         if actual_crc != item.expected_crc {
             return Err(ContainerError::CrcMismatch {
                 index: item.index,
@@ -595,13 +659,29 @@ pub(crate) fn read_zip(
                 name: item.safe_name,
             });
         }
-        entries.push(ContainerEntry {
+        entries.push(BorrowedZipEntry {
             name: item.safe_name,
-            data: item.data.to_vec(),
+            data: item.data,
+            sha256,
         });
     }
 
     Ok(entries)
+}
+
+/// 读取并校验一个 `.yeban` 容器，应用 `MUST-GATE-006` / `MUST-GATE-007` 两条防御。
+pub(crate) fn read_zip(
+    bytes: &[u8],
+    limits: &ContainerLimits,
+) -> Result<Vec<ContainerEntry>, ContainerError> {
+    let borrowed = read_zip_borrowed(bytes, limits, None)?;
+    Ok(borrowed
+        .into_iter()
+        .map(|entry| ContainerEntry {
+            name: entry.name,
+            data: entry.data.to_vec(),
+        })
+        .collect())
 }
 
 /// 只取出 `project.json` 的归档探针：完整执行结构 / 安全判定，但**不复制任何

@@ -219,6 +219,12 @@ impl DecodedAsset {
         &self.samples
     }
 
+    /// 交出交织 `f32` 样本所有权（零拷贝转移，免 46 MB 级 `to_vec()` 克隆）。
+    #[must_use]
+    pub fn into_samples(self) -> Vec<f32> {
+        self.samples
+    }
+
     /// 帧数（每声道的采样数）。
     #[must_use]
     pub fn frame_count(&self) -> u64 {

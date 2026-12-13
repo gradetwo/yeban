@@ -236,11 +236,123 @@ pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
     Ok(Value::Object(root))
 }
 
+/// 与 `YebanProjectV1` 顶层字段逐字一致但跳过 `clip_pool` 的借用序列化视图：
+/// 避免 `yeban_get_project` 在不需要 `clip_pool.full` 时把十万音符整树转成 `serde_json::Value` 再丢弃。
+#[derive(serde::Serialize)]
+struct ProjectViewShallow<'a> {
+    schema_version: u32,
+    min_reader_version: u32,
+    writer_version: &'a str,
+    id: yeban_model::ids::EntityId,
+    title: &'a str,
+    author: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    license: &'a Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attribution: &'a Option<String>,
+    bpm: f64,
+    tempo_map: &'a std::collections::BTreeMap<u64, f64>,
+    time_signature: yeban_model::TimeSignature,
+    time_signature_map: &'a std::collections::BTreeMap<u64, yeban_model::TimeSignature>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key_signature: &'a Option<yeban_model::KeySignature>,
+    audio_config: &'a yeban_model::project::ProjectAudioConfig,
+    rng_seed: u64,
+    metadata: &'a yeban_model::project::ProjectMetadata,
+    transport: &'a yeban_model::project::TransportConfig,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    markers: &'a Vec<yeban_model::project::PlaybackMarker>,
+    sections: &'a std::collections::BTreeMap<yeban_model::ids::EntityId, yeban_model::SectionV3>,
+    tracks: &'a std::collections::BTreeMap<yeban_model::ids::EntityId, yeban_model::TrackV3>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    track_order: &'a Vec<yeban_model::ids::EntityId>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    take_groups:
+        &'a std::collections::BTreeMap<yeban_model::ids::EntityId, yeban_model::project::TakeGroup>,
+    master_bus_track_id: yeban_model::ids::EntityId,
+    routing_graph: &'a yeban_model::RoutingGraph,
+    scenes: &'a std::collections::BTreeMap<yeban_model::ids::EntityId, yeban_model::SceneV3>,
+    assets: &'a std::collections::BTreeMap<yeban_model::AssetHash, yeban_model::AssetMetadata>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    embedded_samples: &'a std::collections::BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    lyrics: &'a Vec<yeban_model::lyrics::LyricLine>,
+    #[serde(flatten, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    unknown_fields: &'a std::collections::BTreeMap<String, Value>,
+}
+
 /// 稀疏视图：`fields` 为空时是工程的**稀疏顶层视图**（`clip_pool` 只给摘要）。
 pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value, Fault> {
-    let full = serde_json::to_value(project)
-        .map_err(|error| Fault::io_msg(format!("序列化工程视图失败: {error}")))?;
-    let mut object = full.as_object().cloned().unwrap_or_default();
+    // 穷举解构 `YebanProjectV1`，确保未来新增字段时编译期强制同步 `ProjectViewShallow`。
+    let YebanProjectV1 {
+        schema_version,
+        min_reader_version,
+        writer_version,
+        id,
+        title,
+        author,
+        license,
+        attribution,
+        bpm,
+        tempo_map,
+        time_signature,
+        time_signature_map,
+        key_signature,
+        audio_config,
+        rng_seed,
+        metadata,
+        transport,
+        markers,
+        sections,
+        tracks,
+        track_order,
+        take_groups,
+        master_bus_track_id,
+        routing_graph,
+        scenes,
+        clip_pool: _,
+        assets,
+        embedded_samples,
+        lyrics,
+        unknown_fields,
+    } = project;
+    let shallow = ProjectViewShallow {
+        schema_version: *schema_version,
+        min_reader_version: *min_reader_version,
+        writer_version,
+        id: *id,
+        title,
+        author,
+        license,
+        attribution,
+        bpm: *bpm,
+        tempo_map,
+        time_signature: *time_signature,
+        time_signature_map,
+        key_signature,
+        audio_config,
+        rng_seed: *rng_seed,
+        metadata,
+        transport,
+        markers,
+        sections,
+        tracks,
+        track_order,
+        take_groups,
+        master_bus_track_id: *master_bus_track_id,
+        routing_graph,
+        scenes,
+        assets,
+        embedded_samples,
+        lyrics,
+        unknown_fields,
+    };
+    let mut object = match serde_json::to_value(&shallow)
+        .map_err(|error| Fault::io_msg(format!("序列化工程视图失败: {error}")))?
+    {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    };
     object.insert(
         "nonMasterTrackCount".to_owned(),
         serde_json::json!(
@@ -267,10 +379,9 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
                 }
             }
             Some(("clip_pool", "full")) => {
-                out.insert(
-                    "clip_pool".to_owned(),
-                    full.get("clip_pool").cloned().unwrap_or(Value::Null),
-                );
+                let full_pool = serde_json::to_value(&project.clip_pool)
+                    .map_err(|error| Fault::io_msg(format!("序列化片段池视图失败: {error}")))?;
+                out.insert("clip_pool".to_owned(), full_pool);
             }
             Some(("sections", "timeline")) => {
                 out.insert(

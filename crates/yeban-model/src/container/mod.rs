@@ -602,6 +602,149 @@ pub fn write_project_container_with_presets_borrowed(
     write_project_container_with_proposals_borrowed(project, history_dag, assets, presets, None)
 }
 
+/// 按工程规模预估 JSON 序列化字节数，免 `notes-100k` 保存时 `Vec` 二十余次倍增拷贝。
+fn estimated_project_json_bytes(project: &YebanProjectV1) -> usize {
+    let note_count: usize = project
+        .clip_pool
+        .values()
+        .filter_map(|entry| entry.content.notes())
+        .map(std::collections::BTreeMap::len)
+        .sum();
+    4096usize
+        .saturating_add(project.tracks.len().saturating_mul(1024))
+        .saturating_add(note_count.saturating_mul(220))
+}
+
+/// 零克隆覆盖 `writer_version` 序列化 `YebanProjectV1`（与克隆改字段后 `serde_json::to_vec` 逐字节一致）。
+#[derive(serde::Serialize)]
+struct ProjectWithWriterVersion<'a> {
+    schema_version: u32,
+    min_reader_version: u32,
+    writer_version: &'a str,
+    id: crate::ids::EntityId,
+    title: &'a str,
+    author: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    license: &'a Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    attribution: &'a Option<String>,
+    bpm: f64,
+    tempo_map: &'a std::collections::BTreeMap<u64, f64>,
+    time_signature: crate::TimeSignature,
+    time_signature_map: &'a std::collections::BTreeMap<u64, crate::TimeSignature>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key_signature: &'a Option<crate::KeySignature>,
+    audio_config: &'a crate::project::ProjectAudioConfig,
+    rng_seed: u64,
+    metadata: &'a crate::project::ProjectMetadata,
+    transport: &'a crate::project::TransportConfig,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    markers: &'a Vec<crate::project::PlaybackMarker>,
+    sections: &'a std::collections::BTreeMap<crate::ids::EntityId, crate::project::SectionV3>,
+    tracks: &'a std::collections::BTreeMap<crate::ids::EntityId, crate::project::TrackV3>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    track_order: &'a Vec<crate::ids::EntityId>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    take_groups: &'a std::collections::BTreeMap<crate::ids::EntityId, crate::project::TakeGroup>,
+    master_bus_track_id: crate::ids::EntityId,
+    routing_graph: &'a crate::project::RoutingGraph,
+    scenes: &'a std::collections::BTreeMap<crate::ids::EntityId, crate::project::SceneV3>,
+    clip_pool: &'a std::collections::BTreeMap<crate::ids::EntityId, crate::project::ClipPoolEntry>,
+    assets: &'a std::collections::BTreeMap<AssetHash, crate::project::AssetMetadata>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    embedded_samples: &'a std::collections::BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    lyrics: &'a Vec<crate::lyrics::LyricLine>,
+    #[serde(flatten, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    unknown_fields: &'a std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+/// 将工程以指定的 `writer_version` 序列化为 JSON 字节（预分配容量、零 `YebanProjectV1::clone`）。
+pub fn serialize_project_with_writer_version(
+    project: &YebanProjectV1,
+    writer_version: &str,
+) -> Result<Vec<u8>, ContainerError> {
+    let mut json = Vec::with_capacity(estimated_project_json_bytes(project));
+    if project.writer_version == writer_version {
+        serde_json::to_writer(&mut json, project).map_err(|error| {
+            ContainerError::ContainerSerialization {
+                detail: error.to_string(),
+            }
+        })?;
+        return Ok(json);
+    }
+    let YebanProjectV1 {
+        schema_version,
+        min_reader_version,
+        writer_version: _,
+        id,
+        title,
+        author,
+        license,
+        attribution,
+        bpm,
+        tempo_map,
+        time_signature,
+        time_signature_map,
+        key_signature,
+        audio_config,
+        rng_seed,
+        metadata,
+        transport,
+        markers,
+        sections,
+        tracks,
+        track_order,
+        take_groups,
+        master_bus_track_id,
+        routing_graph,
+        scenes,
+        clip_pool,
+        assets,
+        embedded_samples,
+        lyrics,
+        unknown_fields,
+    } = project;
+    let wrapped = ProjectWithWriterVersion {
+        schema_version: *schema_version,
+        min_reader_version: *min_reader_version,
+        writer_version,
+        id: *id,
+        title,
+        author,
+        license,
+        attribution,
+        bpm: *bpm,
+        tempo_map,
+        time_signature: *time_signature,
+        time_signature_map,
+        key_signature,
+        audio_config,
+        rng_seed: *rng_seed,
+        metadata,
+        transport,
+        markers,
+        sections,
+        tracks,
+        track_order,
+        take_groups,
+        master_bus_track_id: *master_bus_track_id,
+        routing_graph,
+        scenes,
+        clip_pool,
+        assets,
+        embedded_samples,
+        lyrics,
+        unknown_fields,
+    };
+    serde_json::to_writer(&mut json, &wrapped).map_err(|error| {
+        ContainerError::ContainerSerialization {
+            detail: error.to_string(),
+        }
+    })?;
+    Ok(json)
+}
+
 /// 同 [`write_project_container_with_presets_borrowed`]，另加可选的未合并
 pub fn write_project_container_with_proposals_borrowed(
     project: &YebanProjectV1,
@@ -610,10 +753,12 @@ pub fn write_project_container_with_proposals_borrowed(
     presets: &[(&str, &[u8])],
     proposals: Option<&[u8]>,
 ) -> Result<Vec<u8>, ContainerError> {
-    let json =
-        serde_json::to_vec(project).map_err(|error| ContainerError::ContainerSerialization {
+    let mut json = Vec::with_capacity(estimated_project_json_bytes(project));
+    serde_json::to_writer(&mut json, project).map_err(|error| {
+        ContainerError::ContainerSerialization {
             detail: error.to_string(),
-        })?;
+        }
+    })?;
     let empty_verified = std::collections::BTreeSet::new();
     write_project_container_preencoded_verified(
         &json,
@@ -841,21 +986,20 @@ pub fn read_project_container(
     bytes: &[u8],
     limits: &ContainerLimits,
 ) -> Result<ProjectArchive, ContainerError> {
-    let archive = read_container(bytes, limits)?;
-    let mut project_json: Option<Vec<u8>> = None;
+    let entries = zip::read_zip_borrowed(bytes, limits, Some(ASSETS_PREFIX))?;
+    let mut project_json: Option<&[u8]> = None;
     let mut history_dag: Option<Vec<u8>> = None;
     let mut proposals: Option<Vec<u8>> = None;
-    let mut assets: Vec<(AssetHash, Vec<u8>)> = Vec::new();
-    let mut asset_bytes_total: u64 = 0;
+    let mut assets: Vec<(AssetHash, &[u8], Option<AssetHash>)> = Vec::new();
     let mut embedded_presets: Vec<(String, Vec<u8>)> = Vec::new();
     let mut first_structural_err: Option<ContainerError> = None;
-    for entry in archive.into_entries() {
+    for entry in entries {
         if entry.name == PROJECT_JSON_NAME {
             project_json = Some(entry.data);
         } else if entry.name == HISTORY_DAG_NAME {
-            history_dag = Some(entry.data);
+            history_dag = Some(entry.data.to_vec());
         } else if entry.name == PROPOSALS_JSON_NAME {
-            proposals = Some(entry.data);
+            proposals = Some(entry.data.to_vec());
         } else if let Some(digest) = entry.name.strip_prefix(ASSETS_PREFIX) {
             let hash = match AssetHash::parse(digest) {
                 Ok(hash) => hash,
@@ -866,36 +1010,31 @@ pub fn read_project_container(
                     break;
                 }
             };
-            asset_bytes_total = asset_bytes_total.saturating_add(entry.data.len() as u64);
-            assets.push((hash, entry.data));
+            assets.push((hash, entry.data, entry.sha256));
         } else if entry.name.starts_with(EMBEDDED_PRESET_PREFIX) {
-            if let Err(err) = validate_embedded_preset_entry(&entry.name, &entry.data) {
+            if let Err(err) = validate_embedded_preset_entry(&entry.name, entry.data) {
                 first_structural_err = Some(err);
                 break;
             }
-            embedded_presets.push((entry.name, entry.data));
+            embedded_presets.push((entry.name, entry.data.to_vec()));
         } else {
             first_structural_err =
                 Some(ContainerError::UnexpectedContainerEntry { name: entry.name });
             break;
         }
     }
-    if !assets.is_empty() {
-        let to_check: Vec<(usize, &AssetHash, &[u8])> = assets
-            .iter()
-            .enumerate()
-            .map(|(idx, (hash, data))| (idx, hash, data.as_slice()))
-            .collect();
-        let actual_hashes = compute_asset_hashes_batch(&to_check, asset_bytes_total);
-        for ((hash, _), actual) in assets.iter().zip(actual_hashes) {
-            if &actual != hash {
-                return Err(ContainerError::AssetHashMismatch {
-                    declared: hash.to_string(),
-                    actual: actual.to_string(),
-                });
-            }
+    let mut owned_assets: Vec<(AssetHash, Vec<u8>)> = Vec::with_capacity(assets.len());
+    for (hash, data, sha256) in assets {
+        let actual = sha256.unwrap_or_else(|| AssetHash::of_bytes(data));
+        if actual != hash {
+            return Err(ContainerError::AssetHashMismatch {
+                declared: hash.to_string(),
+                actual: actual.to_string(),
+            });
         }
+        owned_assets.push((hash, data.to_vec()));
     }
+    let assets = owned_assets;
     if let Some(err) = first_structural_err {
         return Err(err);
     }
@@ -903,7 +1042,7 @@ pub fn read_project_container(
     let mut load_notes = Vec::new();
     let (project_res, unsorted_nodes_len) =
         crate::project::with_unsorted_routing_nodes_probe(|| {
-            serde_json::from_slice::<YebanProjectV1>(&project_json)
+            serde_json::from_slice::<YebanProjectV1>(project_json)
         });
     let project = project_res.map_err(|error| ContainerError::InvalidProjectJson {
         detail: error.to_string(),

@@ -671,7 +671,6 @@ pub fn plan(
         simulated
             .validate()
             .map_err(|error| error::from_model("自动化点校验", &error))?;
-        simulated_project = Some(simulated.clone());
         let mut after = Vec::with_capacity(read_ticks.len());
         for tick in &read_ticks {
             after.push(AutomationReading::read(&simulated, &target, *tick)?);
@@ -687,7 +686,9 @@ pub fn plan(
             old_value: old_point.map(|old| old.value),
             op,
         });
-        offline_render_support(&simulated, &target)
+        let support = offline_render_support(&simulated, &target);
+        simulated_project = Some(simulated);
+        support
     } else {
         offline_render_support(project, &target)
     };
@@ -960,10 +961,9 @@ fn serde_name<T: serde::Serialize>(value: &T) -> String {
         .unwrap_or_else(|| "unknown".to_owned())
 }
 
-/// 工程内容摘要（与 `Domain::project_digest` 同口径：规范化 JSON 的 SHA-256）。
+/// 工程内容摘要（与 `Domain::project_digest` 同口径：规范化 JSON 的 SHA-256，流式零大缓冲分配）。
 fn digest_of(project: &YebanProjectV1) -> Result<String, Fault> {
-    let json = super::store::serialize_project(project)?;
-    Ok(super::store::digest_of(json.as_bytes()))
+    super::store::digest_of_project(project)
 }
 
 /// **施加**一次自动化编辑：提交那一条 op（若有），并校验预测与真实结果一致。

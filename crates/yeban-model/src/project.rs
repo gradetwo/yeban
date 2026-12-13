@@ -2545,25 +2545,21 @@ impl YebanProjectV1 {
                 return Err(ModelError::track_not_found(folder_id));
             }
             for placement in track.clips.values() {
-                if !self.clip_pool.contains_key(&placement.clip_id) {
-                    return Err(ModelError::clip_not_found(placement.clip_id));
-                }
-                if matches!(
-                    self.clip_pool
-                        .get(&placement.clip_id)
-                        .map(|entry| &entry.content),
-                    Some(ClipContent::Midi { .. })
-                ) && (placement.fade_in_ticks.is_some() || placement.fade_out_ticks.is_some())
+                let entry = some_or_return!(
+                    self.clip_pool.get(&placement.clip_id),
+                    Err(ModelError::clip_not_found(placement.clip_id))
+                );
+                if matches!(entry.content, ClipContent::Midi { .. })
+                    && (placement.fade_in_ticks.is_some() || placement.fade_out_ticks.is_some())
                 {
                     return Err(ModelError::ClipFadeOnMidiPlacement {
                         placement: placement.id,
                     });
                 }
                 if placement.loop_repeat().is_some()
-                    && self
-                        .clip_pool
-                        .get(&placement.clip_id)
-                        .and_then(|entry| entry.content.audio_transform())
+                    && entry
+                        .content
+                        .audio_transform()
                         .is_some_and(|transform| !transform.is_identity())
                 {
                     return Err(ModelError::AudioClipTransformOnLoopingPlacement {
@@ -2574,11 +2570,14 @@ impl YebanProjectV1 {
         }
 
         if !self.take_groups.is_empty() {
-            let mut owners: BTreeMap<EntityId, usize> = BTreeMap::new();
+            let mut owners: BTreeMap<EntityId, (usize, ClipPlacement)> = BTreeMap::new();
             for track in self.tracks.values() {
                 for placement in track.clips.values() {
                     if self.take_groups.contains_key(&placement.id) {
-                        *owners.entry(placement.id).or_insert(0) += 1;
+                        owners
+                            .entry(placement.id)
+                            .and_modify(|(count, _)| *count += 1)
+                            .or_insert((1, *placement));
                     }
                 }
             }
@@ -2586,23 +2585,15 @@ impl YebanProjectV1 {
                 if group.id != *placement_id {
                     return Err(ModelError::entity_key_mismatch(*placement_id, group.id));
                 }
-                match owners.get(placement_id).copied().unwrap_or(0) {
-                    0 => {
+                let placement = match owners.get(placement_id) {
+                    None => {
                         return Err(ModelError::TakeGroupOrphan {
                             placement: *placement_id,
                         });
                     }
-                    1 => {}
-                    _ => return Err(ModelError::duplicate_entity_id(*placement_id)),
-                }
-                let placement = self
-                    .tracks
-                    .values()
-                    .find_map(|track| track.clips.get(placement_id))
-                    .copied()
-                    .ok_or(ModelError::TakeGroupOrphan {
-                        placement: *placement_id,
-                    })?;
+                    Some(&(1, placement)) => placement,
+                    Some(_) => return Err(ModelError::duplicate_entity_id(*placement_id)),
+                };
                 group.validate_shape(&self.clip_pool, &placement)?;
                 let active_clip = some_or_return!(
                     group.active_clip(),
@@ -2624,7 +2615,7 @@ impl YebanProjectV1 {
             return Err(ModelError::FolderCycle { path });
         }
 
-        {
+        if !self.track_order.is_empty() {
             let mut seen = std::collections::BTreeSet::new();
             for id in &self.track_order {
                 if !seen.insert(*id) {
@@ -2703,6 +2694,9 @@ impl YebanProjectV1 {
 
     /// 找一条 `folder_id` 父链环（闭合路径，首尾同一轨道）。
     fn folder_cycle_path(&self) -> Option<Vec<EntityId>> {
+        if !self.tracks.values().any(|track| track.folder_id.is_some()) {
+            return None;
+        }
         let parents: BTreeMap<EntityId, Option<EntityId>> = self
             .tracks
             .iter()
