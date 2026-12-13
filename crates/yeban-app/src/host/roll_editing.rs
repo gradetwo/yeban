@@ -1662,7 +1662,7 @@ pub fn roll_marquee_hits(
         if note.pitch < min_pitch || note.pitch > max_pitch {
             continue;
         }
-        if clip_scope.is_some_and(|scope| note.clip_id.as_str() != scope) {
+        if clip_scope.is_some_and(|scope| note.clip_id.as_ref() != scope) {
             continue;
         }
         let left = note.x - left_edge;
@@ -1834,7 +1834,7 @@ pub(super) fn install_roll_click(
             if hit.is_none() && velocity_tool {
                 hit =
                     velocity_bar_at(&ui, view, painted.0, painted.1).filter(|&index| match scope {
-                        Some(scope) => view.notes[index].clip_id.as_str() == scope,
+                        Some(scope) => view.notes[index].clip_id.as_ref() == scope,
                         None => true,
                     });
             }
@@ -1969,7 +1969,7 @@ pub(super) fn install_roll_click(
                         return;
                     };
                     let split_tick = view.snapped_tick_at(scroll, x, roll_snap_ticks_from_ui(&ui));
-                    let note_clip_id = view.notes[index].clip_id.as_str();
+                    let note_clip_id = view.notes[index].clip_id.as_ref();
                     let note_id = view.notes[index].id.as_str();
                     let selected_clip = ui.get_selected_clip_ulid();
                     let selected_track = ui.get_selected_track_id();

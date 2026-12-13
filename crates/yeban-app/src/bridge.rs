@@ -1448,8 +1448,8 @@ pub struct NoteView {
     pub index: usize,
     /// `MidiNote::id` 的 26 字符规范文本 —— `note-{ulid}-rect` 的 `{ulid}` 段。
     pub id: String,
-    /// 来自哪个片段池条目（`ClipPoolEntry::id`），让音符身份可回溯。
-    pub clip_id: String,
+    /// 来自哪个片段池条目（`ClipPoolEntry::id`），让音符身份可回溯（按片段共享，避免十万音符逐条堆分配）。
+    pub clip_id: std::sync::Arc<str>,
     /// 起始 tick（`MidiNote::start_tick`）。
     pub start_tick: u64,
     /// 结束 tick（`start_tick + duration_ticks`，`checked_add`）。
@@ -6683,14 +6683,14 @@ impl ViewState {
         for entry in project.clip_pool.values() {
             let entry_notes = some_or_continue!(entry.content.notes());
             let placement_start_tick = clip_start_ticks.get(&entry.id).copied().unwrap_or(0);
-            let clip_id_str = entry.id.to_canonical_string();
+            let clip_id: std::sync::Arc<str> = std::sync::Arc::from(entry.id.to_canonical_string());
             for note in entry_notes.values() {
                 if midi_clip_count > 1 && !seen.insert(note.id) {
                     continue;
                 }
                 let index = notes.len();
                 notes.push(note_view(
-                    &clip_id_str,
+                    &clip_id,
                     note,
                     placement_start_tick,
                     index,
@@ -6722,13 +6722,21 @@ impl ViewState {
             bar_positions.push(as_px(tick_to_px(tick, ticks_per_pixel)?));
         }
 
-        let mut note_x_order: Vec<u32> = (0..notes.len() as u32).collect();
-        note_x_order.sort_unstable_by(|a, b| {
-            notes[*a as usize]
-                .x
-                .total_cmp(&notes[*b as usize].x)
-                .then_with(|| a.cmp(b))
-        });
+        let note_x_order: Vec<u32> = if notes.len() <= 1
+            || notes
+                .windows(2)
+                .all(|w| w[0].x.total_cmp(&w[1].x) != std::cmp::Ordering::Greater)
+        {
+            (0..notes.len() as u32).collect()
+        } else {
+            let mut keyed: Vec<(f32, u32)> = notes
+                .iter()
+                .enumerate()
+                .map(|(i, n)| (n.x, i as u32))
+                .collect();
+            keyed.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+            keyed.into_iter().map(|(_, idx)| idx).collect()
+        };
         let block_count = note_x_order.len().div_ceil(NOTE_BLOCK_SIZE);
         let mut note_block_max_right = Vec::with_capacity(block_count);
         let mut note_block_prefix_max = Vec::with_capacity(block_count);
@@ -7623,7 +7631,7 @@ impl ViewState {
                 if note.pitch < min_pitch || note.pitch > max_pitch {
                     return None;
                 }
-                if clip_scope.is_some_and(|scope| note.clip_id.as_str() != scope) {
+                if clip_scope.is_some_and(|scope| note.clip_id.as_ref() != scope) {
                     return None;
                 }
                 let note_y = if base_pitch == PITCH_LANE_BASE {
@@ -7749,11 +7757,11 @@ impl ViewState {
                     return false;
                 }
                 if let Some(scope) = clip_scope {
-                    if note.clip_id.as_str() != scope {
+                    if note.clip_id.as_ref() != scope {
                         return false;
                     }
                 } else if let Some(allowed) = allowed_clips
-                    && !allowed.contains(note.clip_id.as_str())
+                    && !allowed.contains(note.clip_id.as_ref())
                 {
                     return false;
                 }
@@ -7807,9 +7815,9 @@ impl ViewState {
                     return false;
                 }
                 if let Some(scope) = clip_scope {
-                    note.clip_id.as_str() == scope
+                    note.clip_id.as_ref() == scope
                 } else if let Some(allowed) = allowed_clips {
-                    allowed.contains(note.clip_id.as_str())
+                    allowed.contains(note.clip_id.as_ref())
                 } else {
                     true
                 }
@@ -7838,7 +7846,7 @@ impl ViewState {
                 note.y
             });
             out.rows.push(note.row);
-            out.clip_ids.push(note.clip_id.clone());
+            out.clip_ids.push(note.clip_id.to_string());
             out.ulids.push(note.id.clone());
             out.velocities.push(note.velocity_normalized);
             out.has_micro_timing.push(note.has_micro_timing);
@@ -7900,7 +7908,7 @@ impl ViewState {
                     None => (note.start_tick, note.end_tick),
                     Some((start, end)) => (start.min(note.start_tick), end.max(note.end_tick)),
                 });
-                clip_ids.insert(note.clip_id.as_str());
+                clip_ids.insert(note.clip_id.as_ref());
             }
         } else {
             for note in &self.notes {
@@ -7918,7 +7926,7 @@ impl ViewState {
                     None => (note.start_tick, note.end_tick),
                     Some((start, end)) => (start.min(note.start_tick), end.max(note.end_tick)),
                 });
-                clip_ids.insert(note.clip_id.as_str());
+                clip_ids.insert(note.clip_id.as_ref());
                 if count == selected_ulids.len() {
                     break;
                 }
@@ -8560,7 +8568,7 @@ pub fn pan_display(pan_millis: i32) -> String {
 
 /// 投影一个 MIDI 音符：身份 / 力度来自模型，**位置**由 tick / 音高整数派生。
 fn note_view(
-    clip_id_str: &str,
+    clip_id: &std::sync::Arc<str>,
     note: &MidiNote,
     placement_start_tick: u64,
     index: usize,
@@ -8580,7 +8588,7 @@ fn note_view(
     Ok(NoteView {
         index,
         id: note.id.to_canonical_string(),
-        clip_id: clip_id_str.to_owned(),
+        clip_id: std::sync::Arc::clone(clip_id),
         start_tick,
         end_tick,
         duration_ticks: note.duration_ticks,

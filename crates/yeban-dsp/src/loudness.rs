@@ -921,11 +921,24 @@ impl GatedLoudness {
     #[must_use]
     fn integrated_at(sample_rate: f32, left: &[f32], right: Option<&[f32]>) -> Option<f32> {
         coefficients_for(sample_rate)?;
-        let mut block_energies = Vec::new();
+        let hop = hop_samples(sample_rate);
+        let frames = match right {
+            Some(right) => left.len().min(right.len()),
+            None => left.len(),
+        };
+        let estimated_blocks = if hop > 0 {
+            frames
+                .saturating_div(hop)
+                .saturating_sub(GATING_HOPS_PER_BLOCK - 1)
+        } else {
+            0
+        };
+        let mut block_energies = Vec::with_capacity(estimated_blocks);
+        let abs_gate_energy = libm::pow(10.0, (ABSOLUTE_GATE_LUFS - LUFS_OFFSET_DB) / 10.0);
         let mut gated_sum = 0.0f64;
         let mut gated_count = 0usize;
         visit_gating_blocks(sample_rate, left, right, |z| {
-            if lufs_f64(z) > ABSOLUTE_GATE_LUFS {
+            if z > abs_gate_energy {
                 gated_sum += z;
                 gated_count += 1;
                 block_energies.push(z);
@@ -935,10 +948,11 @@ impl GatedLoudness {
             return Some(f32::NEG_INFINITY);
         }
         let relative_gate = lufs_f64(gated_sum / gated_count as f64) + RELATIVE_GATE_LU;
+        let rel_gate_energy = libm::pow(10.0, (relative_gate - LUFS_OFFSET_DB) / 10.0);
         let mut sum = 0.0f64;
         let mut count = 0usize;
         for z in block_energies {
-            if lufs_f64(z) > relative_gate {
+            if z > rel_gate_energy {
                 sum += z;
                 count += 1;
             }

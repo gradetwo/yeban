@@ -936,7 +936,7 @@ pub(super) fn roll_scope_key_and_range(
     for note in &view.notes {
         if allowed
             .as_ref()
-            .is_some_and(|set| !set.contains(note.clip_id.as_str()))
+            .is_some_and(|set| !set.contains(note.clip_id.as_ref()))
         {
             continue;
         }

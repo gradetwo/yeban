@@ -206,15 +206,20 @@ impl Wavetable {
         fft(&mut re, &mut im, false);
 
         let mut levels = Vec::with_capacity(LEVELS);
+        let mut level_re = vec![0.0f64; n];
+        let mut level_im = vec![0.0f64; n];
+        let half = n / 2;
         for level in 0..LEVELS {
-            let mut level_re = re.clone();
-            let mut level_im = im.clone();
-            let top = level_top(level);
-            for (k, (r, i)) in level_re.iter_mut().zip(level_im.iter_mut()).enumerate() {
-                let bin = if k <= n / 2 { k } else { n - k };
-                if bin == 0 || bin as u32 > top {
-                    *r = 0.0;
-                    *i = 0.0;
+            level_re.fill(0.0);
+            level_im.fill(0.0);
+            let max_bin = (level_top(level) as usize).min(half);
+            if max_bin > 0 {
+                level_re[1..=max_bin].copy_from_slice(&re[1..=max_bin]);
+                level_im[1..=max_bin].copy_from_slice(&im[1..=max_bin]);
+                let neg_start = (n - max_bin).max(half + 1);
+                if neg_start < n {
+                    level_re[neg_start..n].copy_from_slice(&re[neg_start..n]);
+                    level_im[neg_start..n].copy_from_slice(&im[neg_start..n]);
                 }
             }
             fft(&mut level_re, &mut level_im, true);

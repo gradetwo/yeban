@@ -43,7 +43,8 @@ impl EntityId {
     /// 规范文本形式（26 字符、大写 Crockford Base32）。
     #[must_use]
     pub fn to_canonical_string(&self) -> String {
-        self.0.to_string()
+        let mut buf = [0u8; ulid::ULID_LEN];
+        self.0.array_to_str(&mut buf).to_owned()
     }
 
     /// `true` 表示这是空 (`nil`) 身份，即 [`Default`] 值。
@@ -62,7 +63,8 @@ impl Default for EntityId {
 
 impl fmt::Display for EntityId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.to_canonical_string())
+        let mut buf = [0u8; ulid::ULID_LEN];
+        f.write_str(self.0.array_to_str(&mut buf))
     }
 }
 
