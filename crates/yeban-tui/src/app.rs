@@ -2876,6 +2876,29 @@ impl App {
         self.apply_history_outcome("重做", self.port.perform(action));
     }
 
+    /// 解析 `:undo [N]` / `:redo [N]` 的可选步数；省略为 1，0 或非整数响亮拒绝。
+    fn parse_history_steps(&mut self, rest: &str, command: &str) -> Option<usize> {
+        let rest = rest.trim();
+        if rest.is_empty() {
+            return Some(1);
+        }
+        match rest.parse::<usize>() {
+            Ok(0) => {
+                self.log_line(format!(
+                    "用法：:{command} [N]（N 为正整数，省略为 1；收到 `0`）"
+                ));
+                None
+            }
+            Ok(steps) => Some(steps),
+            Err(_) => {
+                self.log_line(format!(
+                    "用法：:{command} [N]（N 为正整数，省略为 1；收到 `{rest}`）"
+                ));
+                None
+            }
+        }
+    }
+
     fn apply_history_outcome(&mut self, what: &str, outcome: ActionOutcome) {
         match outcome {
             ActionOutcome::Changed { steps, .. } => {
@@ -7775,11 +7798,11 @@ impl App {
     fn log_command_help(&mut self) {
         const HELP_LINES: &[&str] = &[
             "命令清单（:help）——动词按组列出，`!` 为强制版：",
-            "信息：:help 显示本清单；:log | :messages 打开日志；:a11y | :semantics 语义清单；:info | :clock 工程信息；:device [on|off|status] 设备状态",
+            "信息：:help 显示本清单；:history 历史时光机摘要；:log | :messages 打开日志；:a11y | :semantics 语义清单；:info | :clock 工程信息；:device [on|off|status] 设备状态",
             "工程：:new [模板] 新建工程；:new! 强制新建；:template [模板] 打开模板/列出模板库；:template! 强制；:open <path> 打开工程；:open! 强制打开；:demo 打开演示工程；:demo! 强制；:sessions [查询] 列出最近会话；:sessions! 强制；:save-as-template <路径> 另存为模板；:save-as-template! 覆盖同名模板",
             "保存退出：:w [路径] 保存；:wq 保存并退出；:w! 强制保存；:q 退出；:q! 强制退出",
             "播放走带：:play 播放；:stop 停止；:rewind 回到开头；:loop [on|off|<start> <end>] 循环；:record 录音开关；:seek <小节> 定位；:tempo <BPM> 设速度；:metronome 节拍器；:count-in 预备拍",
-            "编辑：:clipedit | :ce 片段编辑；:quantize 量化；:humanize 人性化；:phase-align 相位对齐；:otcp OTCP；:clip 新建片段；:track [midi|audio|aux|delete] 新建/删除轨；:move <位置> 移动选中轨；:height <px>|auto 轨高；:height% <百分比> 全局高度",
+            "编辑：:clipedit | :ce 片段编辑；:quantize 量化；:humanize 人性化；:phase-align 相位对齐；:otcp OTCP；:clip 新建片段；:track [midi|audio|aux|delete] 新建/删除轨；:move <位置> 移动选中轨；:height <px>|auto 轨高；:height% <百分比> 全局高度；:undo [N] 撤销；:redo [N] 重做",
             "视图音色：:view session|arrangement 切换视图；:notes 音符视图；:pool 片段池；:browse 浏览器；:browser [过滤词] 浏览器；:instrument 乐器；:sfz SFZ；:effect 效果；:scene 场景；:sound 音源；:sounds 音源库；:auto 自动化；:measure | :loudness 测量（不写盘）",
             "混音预制：:mix reset volume|pan 混音复位；:macro <号> <值> 写宏；:preset list|apply|save|bypass 预制管理；:rack [list]|add|remove|bypass 机架",
             "导入导出诊断：:export wav|midi <path> 导出；:import audio|midi <path> 导入；:stems <目录> 导出分轨；:diag | :diagnostics [目录] 诊断包；:drum <风格> 生成鼓机；:reload | :reload-engine 重载引擎",
@@ -8189,6 +8212,16 @@ impl App {
             "console" => self.command_console(rest),
             "ai" => self.command_ai(rest),
             "tool" => self.command_tool(rest),
+            "undo" => {
+                if let Some(steps) = self.parse_history_steps(rest, "undo") {
+                    self.undo(steps);
+                }
+            }
+            "redo" => {
+                if let Some(steps) = self.parse_history_steps(rest, "redo") {
+                    self.redo(steps);
+                }
+            }
             "history" => self.report_history_summary(),
             "autosave" => self.command_autosave(rest),
             "preset" => {
@@ -8569,7 +8602,7 @@ impl App {
             .head
             .map_or_else(|| "初始根".to_owned(), |id| id.to_canonical_string());
         self.log_line(format!(
-            "历史时光机：分支 {} · {} 次提交 / {} 分支 · 头 {head} · 可撤销 {} 步 · 可重做 {} 步（:undo N / :redo N）",
+            "历史时光机：分支 {} · {} 次提交 / {} 分支 · 头 {head} · 可撤销 {} 步 · 可重做 {} 步（:undo [N] / :redo [N]，省略 N=1）",
             display.branch,
             display.commit_count,
             display.branch_count,
