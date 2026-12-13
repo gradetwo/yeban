@@ -5721,6 +5721,11 @@ msgstr "Wähle zuerst eine Note aus und ändere dann ihren Kanal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "Der Kanal hat die Grenze 0..=15 erreicht (oder die Note existiert nicht mehr)"
 
+msgstr "Zuerst eine Note auswählen, dann den Kanal ändern"
+
+msgid "通道已到 0..=15 边界（或音符已不存在）"
+msgstr "Kanal ist bereits an der Grenze 0..=15 (oder die Note existiert nicht mehr)"
+
 msgid "通道 {}（右键可改）"
 msgstr "Kanal {} (Rechtsklick zum Ändern)"
 
@@ -5811,3 +5816,32 @@ msgstr "Benutzer-Preset-ID `{}` kann keinem Paketeintragsnamen zugeordnet werden
 
 msgid "模板落盘失败: {}"
 msgstr "Vorlage konnte nicht auf Datenträger geschrieben werden: {}"
+
+msgstr "Kanal: Spur folgen (Rechtsklick zum Ändern)"
+
+msgid "该位置已有音符，铅笔不重复创建（单击与选择工具一样只改选区）"
+msgstr "An dieser Stelle liegt bereits eine Note; der Stift legt keine zweite an (ein Klick ändert nur die Auswahl, wie beim Auswahlwerkzeug)"
+
+msgid "试听: 行号超出可发声范围"
+msgstr "Vorschau: Die Zeile liegt außerhalb des hörbaren Bereichs"
+
+msgid "整组未移动"
+msgstr "Gruppe nicht verschoben"
+
+msgid "片段未移动"
+msgstr "Clip nicht verschoben"
+
+msgid "片段未裁剪"
+msgstr "Clip nicht gekürzt"
+
+msgid "钢琴卷帘音域: {}"
+msgstr "Klavierrollen-Bereich: {}"
+
+msgid "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"
+msgstr "Gruppenziehen abgelehnt: ein Mitglied würde den Anfang der Zeitachse überschreiten (Gruppenabstand bleibt erhalten)"
+
+msgid "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）"
+msgstr "Clip-Verschieben abgelehnt: Voraussetzungen abgelaufen oder Clip existiert nicht mehr (ursprüngliche Position wiederhergestellt)"
+
+msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
+msgstr "Clip-Kürzen abgelehnt: Voraussetzungen abgelaufen oder Clip existiert nicht mehr (ursprünglicher Zustand wiederhergestellt)"

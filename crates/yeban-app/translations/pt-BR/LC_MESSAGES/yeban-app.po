@@ -5719,6 +5719,11 @@ msgstr "Selecione primeiro uma nota e depois mude o canal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "O canal chegou ao limite 0..=15 (ou a nota não existe mais)"
 
+msgstr "Selecione uma nota primeiro e depois mude o canal"
+
+msgid "通道已到 0..=15 边界（或音符已不存在）"
+msgstr "O canal já está no limite 0..=15 (ou a nota não existe mais)"
+
 msgid "通道 {}（右键可改）"
 msgstr "Canal {} (clique com o botão direito para alterar)"
 
@@ -5809,3 +5814,32 @@ msgstr "O id de preset do usuário `{}` não pode ser mapeado para um nome de en
 
 msgid "模板落盘失败: {}"
 msgstr "Falha ao gravar o modelo em disco: {}"
+
+msgstr "Canal: seguir a trilha (clique com o botão direito para alterar)"
+
+msgid "该位置已有音符，铅笔不重复创建（单击与选择工具一样只改选区）"
+msgstr "Já existe uma nota nesta posição; o lápis não cria duplicata (um clique só muda a seleção, como a ferramenta de seleção)"
+
+msgid "试听: 行号超出可发声范围"
+msgstr "Prévia: a linha está fora do alcance audível"
+
+msgid "整组未移动"
+msgstr "Grupo não movido"
+
+msgid "片段未移动"
+msgstr "Clipe não movido"
+
+msgid "片段未裁剪"
+msgstr "Clipe não aparado"
+
+msgid "钢琴卷帘音域: {}"
+msgstr "Extensão da piano roll: {}"
+
+msgid "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"
+msgstr "Arrasto do grupo recusado: um membro cruzaria o início da linha do tempo (espaçamento do grupo mantido)"
+
+msgid "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）"
+msgstr "Movimento do clipe recusado: pré-condições expiradas ou o clipe não existe mais (posição original restaurada)"
+
+msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
+msgstr "Aparo do clipe recusado: pré-condições expiradas ou o clipe não existe mais (estado original restaurado)"

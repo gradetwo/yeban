@@ -5722,6 +5722,8 @@ msgstr "Selecciona primero una nota y luego cambia su canal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "El canal ha llegado al límite 0..=15 (o la nota ya no existe)"
 
+msgstr "El canal ya está en el límite 0..=15 (o la nota ya no existe)"
+
 msgid "通道 {}（右键可改）"
 msgstr "Canal {} (clic derecho para cambiar)"
 
@@ -5812,3 +5814,30 @@ msgstr "El id de preset de usuario `{}` no se puede mapear a un nombre de entrad
 
 msgid "模板落盘失败: {}"
 msgstr "No se pudo guardar la plantilla en disco: {}"
+
+msgid "该位置已有音符，铅笔不重复创建（单击与选择工具一样只改选区）"
+msgstr "Ya hay una nota en esta posición; el lápiz no crea un duplicado (un clic solo cambia la selección, igual que la herramienta de selección)"
+
+msgid "试听: 行号超出可发声范围"
+msgstr "Escucha: la fila está fuera del rango audible"
+
+msgid "整组未移动"
+msgstr "Grupo no movido"
+
+msgid "片段未移动"
+msgstr "Fragmento no movido"
+
+msgid "片段未裁剪"
+msgstr "Fragmento no recortado"
+
+msgid "钢琴卷帘音域: {}"
+msgstr "Rango del piano-roll: {}"
+
+msgid "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"
+msgstr "Arrastre del grupo rechazado: un miembro cruzaría el inicio de la línea de tiempo (espaciado del grupo conservado)"
+
+msgid "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）"
+msgstr "Movimiento del fragmento rechazado: condiciones previas caducadas o el fragmento ya no existe (posición original restaurada)"
+
+msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
+msgstr "Recorte del fragmento rechazado: condiciones previas caducadas o el fragmento ya no existe (estado original restaurado)"

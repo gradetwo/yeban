@@ -5725,6 +5725,8 @@ msgstr "Select a note first, then change its channel"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "The channel has reached the 0..=15 limit (or the note no longer exists)"
 
+msgstr "Channel is already at the 0..=15 boundary (or the note no longer exists)"
+
 msgid "通道 {}（右键可改）"
 msgstr "Channel {} (right-click to change)"
 
@@ -5815,3 +5817,30 @@ msgstr "User preset id `{}` cannot be mapped to a package entry name"
 
 msgid "模板落盘失败: {}"
 msgstr "Failed to write template to disk: {}"
+
+msgid "该位置已有音符，铅笔不重复创建（单击与选择工具一样只改选区）"
+msgstr "A note already exists here; the pencil does not create a duplicate (a click only changes the selection, like the select tool)"
+
+msgid "试听: 行号超出可发声范围"
+msgstr "Preview: the row is outside the audible range"
+
+msgid "整组未移动"
+msgstr "Group not moved"
+
+msgid "片段未移动"
+msgstr "Clip not moved"
+
+msgid "片段未裁剪"
+msgstr "Clip not trimmed"
+
+msgid "钢琴卷帘音域: {}"
+msgstr "Piano-roll range: {}"
+
+msgid "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"
+msgstr "Group drag refused: a member would cross the start of the timeline (group spacing kept)"
+
+msgid "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）"
+msgstr "Clip move refused: preconditions expired or the clip no longer exists (restored to the original position)"
+
+msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
+msgstr "Clip trim refused: preconditions expired or the clip no longer exists (restored to the original state)"

@@ -5717,6 +5717,8 @@ msgstr "Sélectionnez d'abord une note, puis changez son canal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "Le canal a atteint la limite 0..=15 (ou la note n'existe plus)"
 
+msgstr "Le canal est déjà à la limite 0..=15 (ou la note n'existe plus)"
+
 msgid "通道 {}（右键可改）"
 msgstr "Canal {} (clic droit pour modifier)"
 
@@ -5807,3 +5809,30 @@ msgstr "L'identifiant de préréglage utilisateur `{}` ne peut pas être mappé 
 
 msgid "模板落盘失败: {}"
 msgstr "Échec de l'écriture du modèle sur le disque : {}"
+
+msgid "该位置已有音符，铅笔不重复创建（单击与选择工具一样只改选区）"
+msgstr "Une note existe déjà ici ; le crayon ne la duplique pas (un clic ne change que la sélection, comme l'outil de sélection)"
+
+msgid "试听: 行号超出可发声范围"
+msgstr "Écoute : la ligne est hors de la plage audible"
+
+msgid "整组未移动"
+msgstr "Groupe non déplacé"
+
+msgid "片段未移动"
+msgstr "Clip non déplacé"
+
+msgid "片段未裁剪"
+msgstr "Clip non rogné"
+
+msgid "钢琴卷帘音域: {}"
+msgstr "Étendue du piano-roll : {}"
+
+msgid "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"
+msgstr "Glisser du groupe refusé : un membre franchirait le début de la timeline (espacement du groupe conservé)"
+
+msgid "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）"
+msgstr "Déplacement du clip refusé : préconditions expirées ou clip inexistant (position d'origine restaurée)"
+
+msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
+msgstr "Rognage du clip refusé : préconditions expirées ou clip inexistant (état d'origine restauré)"

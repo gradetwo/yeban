@@ -1809,7 +1809,7 @@ pub(super) fn install_roll_click(
                         roll_row_for_pitch(&ui, pitch),
                     );
                 } else {
-                    ui.set_module_status("试听: 行号超出可发声范围".into());
+                    ui.set_module_status(crate::tr!("试听: 行号超出可发声范围").into());
                     ui.set_module_status_succeeded(false);
                 }
                 return;
@@ -1917,7 +1917,9 @@ pub(super) fn install_roll_click(
                 crate::input::ToolClick::DrawNote => {
                     if let Some(index) = hit {
                         let pitch = view.notes[index].pitch;
-                        ui.set_roll_edit_status(PENCIL_EXISTING_NOTE_SELECTED_STATUS.into());
+                        ui.set_roll_edit_status(
+                            crate::i18n::tr(PENCIL_EXISTING_NOTE_SELECTED_STATUS).into(),
+                        );
                         ui.invoke_piano_key_audition(
                             midi_pitch_name(pitch).into(),
                             roll_row_for_pitch(&ui, pitch),
@@ -7532,8 +7534,8 @@ pub(super) fn commit_clip_drag(
             } else {
                 "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"
             };
-            ui.set_module_status(reason.into());
-            ui.set_module_status_text("整组未移动".into());
+            ui.set_module_status(crate::i18n::tr(reason).into());
+            ui.set_module_status_text(crate::tr!("整组未移动").into());
             ui.set_module_status_succeeded(false);
         }
         return;
@@ -7609,8 +7611,8 @@ pub(super) fn commit_clip_drag(
     }
     if port.commit_ops(now_ms(), "select: move clip", ops).is_err() {
         let reason = "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）";
-        ui.set_module_status(reason.into());
-        ui.set_module_status_text("片段未移动".into());
+        ui.set_module_status(crate::i18n::tr(reason).into());
+        ui.set_module_status_text(crate::tr!("片段未移动").into());
         ui.set_module_status_succeeded(false);
         return;
     }
@@ -7746,8 +7748,8 @@ pub(super) fn commit_clip_trim(
     }
     if port.commit_ops(now_ms(), "trim clip", ops).is_err() {
         let reason = "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）";
-        ui.set_module_status(reason.into());
-        ui.set_module_status_text("片段未裁剪".into());
+        ui.set_module_status(crate::i18n::tr(reason).into());
+        ui.set_module_status_text(crate::tr!("片段未裁剪").into());
         ui.set_module_status_succeeded(false);
         return;
     }
@@ -8126,7 +8128,7 @@ pub(super) fn install_roll_scroll(
                     let next_pitch = (i32::from(current_pitch) + steps).clamp(0, 112) as u8;
                     if next_pitch != current_pitch {
                         let range_label = apply_roll_pitch_range(&ui, next_pitch);
-                        ui.set_module_status(format!("钢琴卷帘音域: {range_label}").into());
+                        ui.set_module_status(crate::trf!("钢琴卷帘音域: {}", range_label).into());
                         ui.set_module_status_succeeded(true);
                         pitch_changed = true;
                     }
@@ -9562,5 +9564,69 @@ mod clip_fade_menu_bar_tests {
             },
         );
         assert!(clip_fade_menu_targets(&project, ClipFadeMenu::InBar, 7680, None, None).is_err());
+    }
+}
+
+#[cfg(test)]
+mod roll_status_line_i18n_tests {
+    /// 裁决 4918 / 审计 649 D1：钢琴卷帘状态行动态文案必须进八份词表，
+    /// 每条恰好 1 条（中文为源串，合九语言）。
+    #[test]
+    fn every_roll_status_msgid_exists_once_in_each_catalog() {
+        const LANGS: [&str; 8] = [
+            "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
+        ];
+        const MSGIDS: [&str; 13] = [
+            "先选中音符，再改通道",
+            "通道已到 0..=15 边界（或音符已不存在）",
+            "通道 {}（右键可改）",
+            "通道 跟随轨道（右键可改）",
+            "该位置已有音符，铅笔不重复创建（单击与选择工具一样只改选区）",
+            "试听: 行号超出可发声范围",
+            "整组未移动",
+            "片段未移动",
+            "片段未裁剪",
+            "钢琴卷帘音域: {}",
+            "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）",
+            "片段移动被拒：前置条件已过期或片段已不存在（已恢复原位）",
+            "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）",
+        ];
+        for lang in LANGS {
+            let path = format!(
+                "{}/translations/{lang}/LC_MESSAGES/yeban-app.po",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let catalog = std::fs::read_to_string(&path).expect("read catalog");
+            for msgid in MSGIDS {
+                let needle = format!("msgid \"{msgid}\"");
+                assert_eq!(
+                    catalog.matches(&needle).count(),
+                    1,
+                    "{lang} 词表里 `{msgid}` 必须恰好 1 条"
+                );
+            }
+        }
+    }
+
+    /// 占位参数必须真按目标语言渲染（不留中文外壳、不丢参数）。
+    #[test]
+    fn roll_status_placeholders_render_in_target_language() {
+        use crate::cli::Language;
+        assert_eq!(
+            crate::i18n::trf_in(Language::EnUs, "通道 {}（右键可改）", &["3".to_owned()]),
+            "Channel 3 (right-click to change)"
+        );
+        assert_eq!(
+            crate::i18n::trf_in(
+                Language::JaJp,
+                "ピアノロール音域: {}",
+                &["C1–C7".to_owned()]
+            ),
+            "ピアノロール音域: C1–C7"
+        );
+        assert_eq!(
+            crate::i18n::tr_in(Language::KoKr, "整组未移动"),
+            "그룹이 이동되지 않았습니다"
+        );
     }
 }
