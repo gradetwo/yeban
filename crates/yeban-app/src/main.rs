@@ -1544,8 +1544,10 @@ mod clock_bpm_tests {
     use super::clock_bpm;
 
     fn project_with_tempo() -> yeban_model::YebanProjectV1 {
-        let mut project = yeban_model::YebanProjectV1::default();
-        project.bpm = 100.0;
+        let mut project = yeban_model::YebanProjectV1 {
+            bpm: 100.0,
+            ..Default::default()
+        };
         project.tempo_map.insert(3_840, 140.0);
         project.tempo_map.insert(7_680, 90.0);
         project

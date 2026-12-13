@@ -3708,10 +3708,9 @@ pub fn wire_drum_gen_dialog(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
         // 在 UI 线程上跑，1 vCPU 上可达百毫秒级。提示只是建议文案（生成时
         // 引擎装载仍会真查），按 (风格 id, SFZ 路径) 缓存 30 s，重复切回
         // 同一风格不再重扫磁盘。
+        type KitNoteCacheEntry = (String, Option<String>, std::time::Instant, String);
         thread_local! {
-            static KIT_NOTE_CACHE: RefCell<
-                Option<(String, Option<String>, std::time::Instant, String)>,
-            > = const { RefCell::new(None) };
+            static KIT_NOTE_CACHE: RefCell<Option<KitNoteCacheEntry>> = const { RefCell::new(None) };
         }
         if let Some(note) = KIT_NOTE_CACHE.with(|slot| {
             slot.borrow().as_ref().and_then(|(id, sfz, at, note)| {

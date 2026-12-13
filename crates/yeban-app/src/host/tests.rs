@@ -1015,7 +1015,7 @@ fn library_status_lines_is_never_raw_chinese() {
             let rest = &src[start..];
             let trimmed = rest.trim_start();
             if let Some(literal) = trimmed.strip_prefix('"') {
-                let end = literal.find('"').map_or(literal.len(), |e| e);
+                let end = literal.find('"').unwrap_or(literal.len());
                 let body = &literal[..end];
                 if body.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)) {
                     let line = src[..start].bytes().filter(|b| *b == b'\n').count() + 1;

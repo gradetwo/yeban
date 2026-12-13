@@ -11296,6 +11296,7 @@ mod sidechain_key_i18n_tests {
     }
 }
 
+#[cfg(test)]
 mod device_latency_label_tests {
     use super::device_latency_label;
     use crate::cli::Language;
