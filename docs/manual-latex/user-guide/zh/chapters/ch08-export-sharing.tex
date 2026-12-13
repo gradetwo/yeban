@@ -60,6 +60,8 @@
         响亮拒绝。后缀必须与所按的格式按钮严格一致：选 WAV 就写 \texttt{.wav} / \texttt{.wave}，
         其余格式各用自己的后缀；不一致会在写入任何字节前响亮拒绝，后缀不会替你换容器，
         只改后缀也不会选 BW64。
+
+  \item \textbf{格式/容器}：对话框有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）。WAV 要求 ADM 数据目录留空，BW64 要求填写；不一致会在写入任何字节前响亮拒绝。容器只由格式按钮决定：输出路径后缀必须与按钮一致，不一致时以 \texttt{container-suffix-mismatch} 在渲染前响亮拒绝、一个字节都不落，程序不会自动改后缀，也不会自动切换按钮；只有路径没写扩展名时才由所选格式补上规范后缀。在路径栏手工把后缀改成 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 时，还必须点对应格式按钮，否则会被拒绝；\texttt{.rf64} 没有对应按钮，任何情况下都被拒绝。
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认
         跟随当前工程位深（无工程打开时为 24 位）。裸写 \texttt{32} 会被拒绝：32 位在本产品只有浮点一种
         容器，\texttt{32f} 才是无歧义写法。FLAC 只接受 \texttt{16} / \texttt{24}；\texttt{32f} 请选 WAV 或 BW64，不要把 \texttt{32f} 与 FLAC 组合。
@@ -95,6 +97,8 @@ GUI 与命令行导出不写元数据标签，也不嵌入封面图（MCP Pcm24 
   \item \textbf{界面整轨默认名}：路径栏没另填时，文件名取自工程标题——\texttt{/}、\texttt{\textbackslash}、\texttt{:}、\texttt{*}、\texttt{?}、\texttt{"}、\texttt{<}、\texttt{>}、\texttt{|} 与控制字符逐个换成 \texttt{-}，再去掉首尾空白与结尾的 \texttt{.}；空结果回退为 \texttt{ui-export.wav}，否则取前 100 个字符再加 \texttt{.wav}。
   \item \textbf{MCP 母带默认名}：\texttt{yeban\_render\_master} 省略输出路径时用 \texttt{<工程文件 stem>.master.<format>}，落在工程文件同目录。
   \item \textbf{完整后缀集}：可写后缀为六种 \texttt{wav}、\texttt{wave}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg}（大小写不敏感）；\texttt{rf64} 不在可写之列——界面与命令行没有 RF64 容器可写（RF64 头只由超 4 GiB 自动升级或 MCP 的 \texttt{rf64} 格式产生），写 \texttt{.rf64} 会在渲染前被响亮拒绝，一个字节都不落；其余后缀同样在渲染前拒绝。手动导出路径没写扩展名时补 \texttt{.wav}。
+
+  \item \textbf{完整后缀集}：文件名后缀门放行 \texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} 七个（大小写不敏感），其余后缀在渲染前响亮拒绝、一个字节都不落；但 \texttt{rf64} 只过这道门——本构建没有 RF64 写入器，容器一致性检查必拒，所以真正可写的是 \texttt{wav} / \texttt{wave} / \texttt{bw64} / \texttt{flac} / \texttt{mp3} / \texttt{ogg} 六个。手动导出路径没写扩展名时补 \texttt{.wav}。
   \item \textbf{MIDI 元数据}：版权元事件写工程作者（空的就不写），段落 marker 按位置写入（文本空的跳过），每轨带轨名；并行格式下指挥轨名用工程标题，标题为空时写 \texttt{Yeban Conductor}。
   \item \textbf{MusicXML 元数据}：乐谱标题写 \texttt{work-title}（空的就不写），作曲者写 \texttt{creator type="composer"}（取工程作者，空的就不写）。
   \item \textbf{ADM 在各入口的差别}：图形界面强制配对——选 WAV 时 ADM 数据目录必须留空，选 BW64 时必须填写。命令行没有显式的 BW64/ADM 容器入口（没有 ADM 目录参数，ADM 只能经图形界面或 MCP 写入）；只把 \texttt{--export-wav} 的输出后缀改成 \texttt{.bw64} 不会把容器切换成 BW64，后缀与所选容器不一致会被响亮拒绝、一个字节都不落。MCP 的 \texttt{adm} 参数可省略，\texttt{bw64} 不带 ADM 也能写，此时回执的 \texttt{admNote} 明说没有写入 ADM 块。
@@ -144,6 +148,8 @@ FLAC 导出的采样率上限为 655350 Hz（合法范围 1--655350 Hz）；高�
 图形界面导出对话框的格式只有五种（WAV、BW64、FLAC、MP3、OGG），文件名后缀另可用 \texttt{.wave} 作 WAV 的别名；\texttt{.rf64} 不在其中、不是可选容器，写该后缀会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}，母带样本格式固定为 Pcm24（\texttt{flac} 即 24 位无损）。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
 
 图形界面可写的输出后缀是六种：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}，且必须与格式按钮一致；\texttt{.wave} 是 WAV 的别名，\texttt{.rf64} 会被响亮拒绝（本构建没有 RF64 写入器），只有 \texttt{.wav} 负载超过 4 GiB 时才自动写成 RF64 头。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
+
+图形界面接受六种可写的输出后缀：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}；其中 \texttt{.wave} 是 WAV 的别名。\texttt{.rf64} 在文件名后缀门内，但没有对应容器、写了会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}；MCP 的 \texttt{rf64} 是另一入口，不受图形界面后缀约束。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
 
 \textbf{工程元数据字段去向}
 
