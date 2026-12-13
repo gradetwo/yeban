@@ -10,8 +10,6 @@
 
 
 
-
-
 Dieses Kapitel ist nach Symptom geordnet: was Sie sehen, dann was auszuschließen ist. Jeder Abschnitt
 geht von der wahrscheinlichsten und am leichtesten prüfbaren Ursache zu Projekt- und Geräteebenen;
 ändern Sie jeweils eine Sache und hören Sie danach hin. Eine durchgehende Regel: Yeban
@@ -32,7 +30,6 @@ Arbeiten Sie diese Punkte der Reihe nach durch, ändern Sie pro Schritt nur eine
 \end{enumerate}
 
 Drei weitere Container-/Speicherfehler: Erstens bedeutet \texttt{TooManyEntries} oder \texttt{EntryTooLarge} beim Öffnen meist, dass die Datei in die asymmetrische Lücke gespeichert wurde (Schreibseite 65534 Einträge/etwa 4 GiB je Eintrag, Leseseite 4096 Einträge/2 GB je Eintrag/8 GB insgesamt; siehe Kapitel 2)---reduzieren Sie Einträge oder Material in einer noch öffenbaren Kopie und speichern Sie erneut. Zweitens heißt ``nicht unterstützte Kompressionsmethode'' meist, dass das Projekt mit externem zip/7-Zip per deflate neu gepackt wurde: \texttt{.yeban} akzeptiert nur stored (Methode 0), stellen Sie also die Originaldatei wieder her und packen Sie sie nicht neu. Drittens bedeutet \texttt{SaveError::Locked} beim Speichern, dass die exklusive Schreib-Empfehlungssperre (\texttt{.yeban.lock}) von einer anderen Sitzung gehalten wird: Warten Sie deren Ende ab; löschen Sie die Sperrdatei nicht.
-
 
 \textbf{Export still / Export fehlgeschlagen}: Wenn die Wiedergabe klingt, die exportierte Datei aber still ist oder der Export fehlschlägt, prüfen Sie in dieser Reihenfolge: Stummschaltung und Solo auf Spurebene wirken sich auf einen Mix-Export aus, aber ein stummer Masterbus wird beim Export umgangen und ein Solo auf dem Masterbus steuert nie etwas, also suchen Sie den Fehler nicht am Masterbus; ein Stem-Export löscht Mute/Solo/solo_safe auf allen Spuren und ignoriert den Abhörzustand vollständig, es gibt also keinen Abhörzustand zu prüfen; ob der Ausgabepfad existiert und das Format das richtige ist. Verwechseln Sie dies nicht mit dem Diagnosepaket: Das Paket ist eine Diagnosedatei, um Hilfe zu bitten (siehe Abschnitt „Ein Projekt lässt sich nicht öffnen"); hier geht es um die exportierte Audioaufnahme selbst.
 
@@ -86,6 +83,9 @@ Weitere Grenzen der Controller-Zuordnung: Eine Bindung kann nicht auf eine feste
 
 Wird während des Lernens ein CC bewegt, der schon an dasselbe Ziel gebunden ist, meldet die Anwendung, dass keine erneute Bindung nötig ist, und beendet das Lernen automatisch (sie bleibt nicht scharf); nur bei Konflikt und voller Liste bleibt sie scharf und wartet auf einen anderen Controller oder darauf, dass zuerst eine Bindung gelöscht wird. Entspricht der umgerechnete Steuerwert dem zuletzt übermittelten Wert oder dem aktuellen Parameterwert, wird er übersprungen --- kein Commit und kein Eintrag in der Widerruf-Historie. Beim Einlesen von \texttt{midi\_learn\_bindings} wird nach Controllernummer dedupliziert (pro CC bleibt der erste Eintrag), nach 64 Einträgen abgeschnitten, und Einträge mit Controllernummer über 127 oder unbekanntem Ziel werden übersprungen.
 
+
+Zu Kanälen und MPE siehe Kapitel 5, „Kanäle und MPE“: Es gibt keinen Kanalfilter und keine Maske, jeder Kanal speist die gewählte Spur; der Bend-Bereich ist $\pm 2$ Halbtöne am Master und $\pm 48$ an Mitgliedern, Kanal-Druck ist die MPE-Druckachse.
+
 \subsection{Kein MIDI-Signal}
 
 Wenn Sie spielen und kein MIDI-Signal ankommt, prüfen Sie drei Dinge in dieser Reihenfolge: Ist das Gerät angeschlossen (sichtbar unter Einstellungen $\to$ Audio...)? Ist der richtige Port gewählt (Menü „MIDI-Eingabe..."; die App merkt sich Ihre letzte Wahl)? Hat die aktuell ausgewählte MIDI-Spur eine MIDI-Clip-Platzierung, und ist das Monitoring eingeschaltet? Wenn alle drei Punkte stimmen und trotzdem kein Signal ankommt, schließen Sie zuerst eine Eingabegrenze aus: MIDI Learn ist in dieser Version verfügbar; wenn das Lernen scharf ist, aber keine Bindung erscheint, drücken Sie „Lautstärke lernen…“ oder „Panorama lernen…“ und bewegen Sie einen Controller; prüfen Sie dann, ob ein Signal ankommt.
@@ -120,7 +120,6 @@ Wird ein anderes Ausgabegerät gewählt und das neue öffnet nicht, setzt die Ap
 gemeinsam zurück — den Geräteeintrag in der Einstellungsdatei, den Live-Wert der laufenden
 Ausgabe und den gewählten Index im Panel. Der Toast zeigt eine einzige Zeile: „Weiter mit „{}“: Ausgabegerät „{}“ konnte nicht geöffnet werden ({}).“; die Detailmeldung zeigt vier Zeilen: „Wechseln des Ausgabegeräts fehlgeschlagen: {}“ / „Ursache: {}“ / „Zurückgefallen auf: {}“ / „Versuchen Sie: zurück zu den Lautsprechern wechseln; das Programm schließen, das dieses Gerät verwendet; das Gerät neu anstecken oder den Audiodienst neu starten.“ Ein gescheiterter Wechsel hinterlässt
 also nie den halben Zustand, in dem die Einstellungen A sagen und tatsächlich B spielt; ein nur gerade abwesendes Gerät wird so nie zum schlechten Standard beim nächsten Start.
-
 
 Auch der Wechsel der Puffergröße rollt zurück: Öffnet sich die neue Stufe nicht, setzt die App drei Stellen gemeinsam zurück — den Puffergrößen-Eintrag in der Einstellungsdatei, den gewählten Index im Panel und die Pufferanzeige in der Transportleiste — und meldet „Puffergröße wechseln fehlgeschlagen: …; auf die vorherige Puffergröße zurückgefallen“. Ein gescheiterter Wechsel hinterlässt also nie eine nie wirksam gewordene Stufe als schlechten Standard beim nächsten Start. Ein erfolgreicher Wechsel hat zwei Ausgänge: Akzeptiert das Gerät den festen Puffer, meldet die App „Puffergröße auf N Frames gewechselt (wirksam und gespeichert)“; akzeptiert es den festen N-Frame-Puffer nicht, sagt die Meldung ausdrücklich, dass mit dem Backend-Standard geöffnet wurde und die Statuszeile („Backend-Standard“) den tatsächlichen Puffer zeigt — sie behauptet nie, die feste Größe sei wirksam. Antippen der Pufferzeile und die Zeile „Puffer: N smp“ im Überlaufmenü nehmen denselben echten Sechs-Stufen-Weg 64 $\to$ 128 $\to$ 256 $\to$ 512 $\to$ 1024 $\to$ 2048 $\to$ 64 (Einstellungen speichern, Gerät neu öffnen, bei Fehler drei Stellen zurückrollen); es ist kein sofortiger Hot-Swap, und das Überlaufmenü zeigt keine DSP-CPU-Last mehr (dafür gibt es keine echte Quelle). Der Pufferwechsel folgt demselben Muster: laufend „Puffergröße wird auf N Frames gewechselt…“; ohne Projekt wird nur „Puffergröße als N Frames gespeichert (wirksam beim nächsten Öffnen eines Projekts)“ gemeldet. Pufferwechsel-Meldungen folgen der UI-Sprache.
 

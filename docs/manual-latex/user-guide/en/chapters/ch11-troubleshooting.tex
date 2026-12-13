@@ -10,8 +10,6 @@
 
 
 
-
-
 This chapter is organised by symptom: what you see, then what to rule out. Each section
 moves from the most likely and easiest-to-check cause towards project and device levels;
 change one thing at a time and audition after each. One guiding rule throughout: Yeban
@@ -32,7 +30,6 @@ Work through these in order, changing only one thing per step and listening afte
 \end{enumerate}
 
 Three more container/save failures: first, \texttt{TooManyEntries} or \texttt{EntryTooLarge} on open usually means the file was saved into the asymmetric gap (write side 65534 entries/about 4 GiB per entry, read side 4096 entries/2 GB per entry/8 GB total; see Chapter 2)---trim entries or material in a copy that still opens and save again. Second, ``unsupported compression method'' usually means the project was repacked by an external zip/7-Zip with deflate: \texttt{.yeban} accepts only stored (method 0), so recover the original file and do not repack it. Third, \texttt{SaveError::Locked} on save means the exclusive-write advisory lock (\texttt{.yeban.lock}) is held by another session: wait for it to exit; do not delete the lock file to bypass it.
-
 
 \textbf{Export silent / export failed}: if playback sounds fine but the exported file is silent or the export fails, check in order: track-level mute/solo do affect a mix export, but a muted master bus is bypassed on export and a soloed master bus never gates anything, so do not troubleshoot the master bus; a stem export clears mute/solo/solo_safe on every track and ignores the audition state entirely, so there is no audition state to check; whether the output path exists and the format is right. Do not confuse this with the diagnostic bundle: the bundle is a diagnostic\index{troubleshooting} file for asking for help (see the ``A Project Will Not Open'' section); this is about the exported artwork audio itself.
 
@@ -81,6 +78,8 @@ Further controller-mapping boundaries: a binding cannot be locked to a fixed tra
 
 If, while learn is armed, you move a CC that is already bound to the same target, the app says no rebinding is needed and ends the arming automatically (it does not stay armed); only a conflict or a full table stays armed, waiting for a different controller or for you to delete a binding first. A drive value that converts to the same value as the last commit, or to the parameter's current value, is skipped --- no commit and no undo-history entry. On load, \texttt{midi\_learn\_bindings} is deduplicated by controller number (only the first entry per CC is kept), truncated after 64 entries, and entries with a controller number above 127 or an unknown target name are skipped.
 
+For channels and MPE see chapter 5, "Channels and MPE": there is no channel filter or mask, every channel feeds the selected track; bend range is $\pm 2$ semitones on the master and $\pm 48$ on members, and channel pressure is the MPE pressure axis.
+
 \subsection{MIDI no signal}
 
 If you play and get no MIDI signal, check three things in order: is the device connected (visible under Settings $\to$ Audio...)? Is the right port selected (MIDI Input... menu; the app remembers your last choice)? Does the currently selected MIDI track have a MIDI clip placed on it, and is monitoring on? If all three check out and there is still no signal, first rule out an input boundary: MIDI Learn is available in this version; if learn is armed but no binding appears, press “Learn volume…” or “Learn pan…” and move a controller, then check whether a signal arrives.
@@ -120,7 +119,6 @@ the half-state where the settings say A while B is actually playing.
 The buffer milliseconds in the status line are a \textbf{nominal} value (negotiated buffer frames
 $\div$ sample rate), not a measured round-trip latency; a measured round trip needs a
 loopback measurement.
-
 
 Choosing a different buffer size rolls back the same way: if the new slot fails to open, the app rolls three places back together — the buffer-size entry in the settings file, the selected index in the panel, and the buffer readout in the transport bar — and reports ``Switching buffer size failed: ...; reverted to the previous buffer size''. A failed switch therefore never leaves a slot that never took effect as a bad default for the next launch. A successful switch has two outcomes: when the device accepts the fixed buffer it reports ``Buffer size switched to N frames (in effect and saved)''; when the device does not accept the N-frame fixed buffer, the prompt says plainly that it opened with the backend default and the status line's ``backend default'' is the actual buffer --- it never claims the fixed size took effect. Tapping the buffer row and the ``Buffer: N smp'' overflow-menu row both take the same real six-step path 64 $\to$ 128 $\to$ 256 $\to$ 512 $\to$ 1024 $\to$ 2048 $\to$ 64 (save settings, reopen the device, roll back three places on failure); it is not an instant hot swap, and the overflow menu no longer shows a DSP CPU load figure (there is no real source for one). Buffer switching follows the same pattern: in progress ``Switching buffer size to N frames...''; with no project it only saves ``Buffer size saved as N frames (takes effect the next time a project opens)''. Buffer-switch prompts follow the UI language.
 

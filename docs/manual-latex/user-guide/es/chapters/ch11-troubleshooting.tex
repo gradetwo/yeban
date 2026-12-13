@@ -10,8 +10,6 @@
 
 
 
-
-
 Este capítulo está organizado por síntoma: lo que ves y luego qué descartar. Cada
 sección avanza desde la causa más probable y más fácil de comprobar hacia los niveles
 de proyecto y dispositivo; cambia una sola cosa cada vez y escucha después de cada
@@ -34,7 +32,6 @@ de cada uno:
 \end{enumerate}
 
 Tres fallos más de contenedor/guardado: primero, \texttt{TooManyEntries} o \texttt{EntryTooLarge} al abrir suele significar que el archivo se guardó en el hueco asimétrico (escritura 65534 entradas/unos 4 GiB por entrada, lectura 4096 entradas/2 GB por entrada/8 GB en total; véase el capítulo 2): reduzca entradas o material en una copia que aún se abra y guarde de nuevo. Segundo, «método de compresión no admitido» suele significar que el proyecto se reempaquetó con un zip/7-Zip externo en deflate: \texttt{.yeban} solo acepta stored (método 0), así que recupere el archivo original y no lo reempaquete. Tercero, \texttt{SaveError::Locked} al guardar significa que el bloqueo consultivo de escritura exclusiva (\texttt{.yeban.lock}) lo tiene otra sesión: espere a que salga; no borre el archivo de bloqueo.
-
 
 \textbf{Exportación en silencio / exportación fallida}: si la reproducción suena bien pero el archivo exportado está en silencio o la exportación falla, compruebe en orden: el silencio y el solo a nivel de pista sí afectan a la exportación de mezcla, pero un bus maestro silenciado se omite al exportar y un solo en el bus maestro nunca controla nada, así que no busque el problema en el bus maestro; la exportación de stems borra el silencio, el solo y el solo_safe de todas las pistas e ignora por completo el estado de escucha, así que no hay ningún estado de escucha que comprobar; si existe la ruta de salida y el formato es correcto. No lo confunda con el paquete de diagnóstico: el paquete es un archivo de diagnóstico para pedir ayuda (véase la sección «Un proyecto no se abre»); aquí se trata del audio exportado en sí.
 
@@ -88,6 +85,8 @@ Otros límites del mapeo de controladores: una asignación no puede bloquearse e
 
 Si durante el aprendizaje mueve un CC que ya está asignado al mismo destino, la aplicación indica que no hace falta reasignarlo y termina el aprendizaje automáticamente (no permanece armado); solo un conflicto o la lista llena permanecen armados, a la espera de otro controlador o de que primero borre una asignación. Un valor de control que se convierte en el mismo valor que el último envío, o en el valor actual del parámetro, se omite: sin envío y sin entrada en el historial de deshacer. Al cargar, \texttt{midi\_learn\_bindings} se deduplica por número de controlador (solo se conserva la primera entrada por CC), se trunca tras 64 entradas, y las entradas con número de controlador mayor que 127 o con un destino desconocido se omiten.
 
+Para canales y MPE véase el capítulo 5, «Canales y MPE»: no hay filtro ni máscara de canales, todos los canales alimentan la pista seleccionada; el rango de bend es $\pm 2$ semitonos en el maestro y $\pm 48$ en los miembros, y la presión de canal es el eje de presión MPE.
+
 \subsection{Sin señal MIDI}
 
 Si toca y no llega señal MIDI, compruebe tres cosas en orden: ¿está conectado el dispositivo (visible en Ajustes $\to$ Audio...)? ¿Está seleccionado el puerto correcto (menú «Entrada MIDI...»; la aplicación recuerda su última elección)? ¿Tiene la pista MIDI seleccionada actualmente una colocación de clip MIDI, y está activada la monitorización? Si las tres cosas están bien y sigue sin haber señal, descarte primero un límite de entrada: el MIDI Learn está disponible en esta versión; si está armado pero no aparece ninguna asignación, pulse «Aprender volumen…» o «Aprender paneo…» y mueva un controlador; después compruebe si llega señal.
@@ -123,7 +122,6 @@ Al elegir otra salida y no poder abrirse la nueva, la aplicación revierte tres 
 vez — la entrada del dispositivo en el archivo de ajustes, el valor vivo de la salida en
 marcha y el índice seleccionado en el panel. El toast muestra una sola línea: «Se sigue usando «{}»: no se pudo abrir el dispositivo de salida «{}» ({}).»; el detalle muestra cuatro líneas: «Error al cambiar el dispositivo de salida: {}» / «Motivo: {}» / «Se volvió a: {}» / «Pruebe: volver a los altavoces; cerrar el programa que usa este dispositivo; desconectar y volver a conectar el dispositivo o reiniciar el servicio de audio.» Un cambio fallido nunca deja el estado a medias en el que
 los ajustes dicen A y en realidad suena B.
-
 
 Cambiar el tamaño del búfer también retrocede: si el nuevo nivel no se abre, la aplicación revierte tres lugares a la vez — la entrada del tamaño de búfer en el archivo de ajustes, el índice seleccionado en el panel y la lectura del búfer en la barra de transporte — y avisa «Error al cambiar el tamaño del búfer: …; se volvió al tamaño de búfer anterior». Un cambio fallido nunca deja un nivel que nunca llegó a aplicarse como mal valor por defecto en el próximo arranque. Un cambio con éxito tiene dos resultados: si el dispositivo acepta el búfer fijo, avisa «Tamaño de búfer cambiado a N fotogramas (aplicado y guardado)»; si no acepta el búfer fijo de N fotogramas, el aviso dice claramente que se abrió con el valor predeterminado del backend y que la línea de estado («predeterminado del backend») muestra el búfer real, sin afirmar nunca que el tamaño fijo se aplicó. Tocar la fila del búfer y la fila «Búfer: N smp» del menú desbordado siguen la misma ruta real de seis escalones 64 $\to$ 128 $\to$ 256 $\to$ 512 $\to$ 1024 $\to$ 2048 $\to$ 64 (guardar ajustes, reabrir el dispositivo y revertir tres lugares si falla); no es un intercambio instantáneo en caliente, y el menú ya no muestra carga de CPU DSP (no hay una fuente real). Los avisos de cambio de búfer siguen el idioma de la interfaz.
 

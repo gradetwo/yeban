@@ -10,8 +10,6 @@
 
 
 
-
-
 Ce chapitre est organisé par symptôme : d'abord ce que vous voyez, puis ce qu'il faut
 exclure, un élément à la fois. Chaque section va de la cause la plus probable et la plus
 facile à vérifier vers les niveaux du projet et du périphérique ; ne changez qu'une chose
@@ -34,7 +32,6 @@ Travaillez dans l'ordre, en ne changeant qu'une chose par étape et en écoutant
 \end{enumerate}
 
 Trois autres échecs de conteneur/enregistrement : d'abord, \texttt{TooManyEntries} ou \texttt{EntryTooLarge} à l'ouverture signifie en général que le fichier a été enregistré dans l'écart asymétrique (écriture 65534 entrées/environ 4 GiB par entrée, lecture 4096 entrées/2 GB par entrée/8 GB au total ; voir chapitre 2)---réduisez les entrées ou le matériau dans une copie qui s'ouvre encore, puis enregistrez à nouveau. Ensuite, « méthode de compression non prise en charge » signifie en général que le projet a été recompressé par un zip/7-Zip externe en deflate : \texttt{.yeban} n'accepte que stored (méthode 0), récupérez donc le fichier d'origine sans le recompresser. Enfin, \texttt{SaveError::Locked} à l'enregistrement signifie que le verrou consultatif d'écriture exclusive (\texttt{.yeban.lock}) est détenu par une autre session : attendez sa fin ; ne supprimez pas le fichier de verrou.
-
 
 \textbf{Export silencieux / export échoué}: si la lecture sonne bien mais que le fichier exporté est silencieux ou que l'export échoue, vérifiez dans l'ordre : la sourdine et le solo au niveau des pistes affectent bien l'export du mixage, mais un bus master en sourdine est contourné à l'export et un solo sur le bus master ne commande jamais rien, donc ne cherchez pas le problème du côté du bus master ; un export de stems efface la sourdine, le solo et le solo_safe de toutes les pistes et ignore entièrement l'état d'écoute, il n'y a donc aucun état d'écoute à vérifier ; si le chemin de sortie existe et si le format est le bon. Ne confondez pas ceci avec le paquet de diagnostic : le paquet est un fichier de diagnostic pour demander de l'aide (voir la section « Un projet ne s'ouvre pas ») ; il s'agit ici de l'audio exporté lui-même.
 
@@ -83,6 +80,8 @@ Les règles de correspondance et de pilotage de MIDI Learn sont les suivantes : 
 Autres limites du mappage de contrôleurs : une affectation ne peut pas être verrouillée sur une piste fixe, et il n'y a ni banque de pistes ni pagination --- elle se résout toujours sur la piste sélectionnée à l'arrivée du CC. Il n'y a pas non plus de mode d'encodeur relatif ; chaque valeur est lue comme une position absolue. Un CC affecté n'est pas absorbé : il pilote son paramètre et reste transmis à l'instrument de la piste MIDI sélectionnée, qui reçoit donc aussi le même CC. Aucun protocole de surface de contrôle Mackie ou HUI n'est pris en charge, et il n'y a pas d'indicateur de position de banque. Dans la liste des affectations, cliquer sur une entrée (affichée avec une croix) supprime cette affectation ; appuyer à nouveau sur le même bouton d'apprentissage pendant que l'apprentissage est armé annule l'armement. Apprendre une surface à 8 faders un par un ne peut mettre différents CC que sur le volume/panoramique de la même piste sélectionnée, pas un fader par piste.
 
 Si, pendant l'apprentissage, vous bougez un CC déjà affecté à la même cible, l'application indique qu'aucune réaffectation n'est nécessaire et termine l'apprentissage automatiquement (elle ne reste pas armée) ; seuls un conflit ou une liste pleine restent armés, en attente d'un autre contrôleur ou de la suppression préalable d'une affectation. Une valeur de pilotage qui se convertit en la même valeur que le dernier envoi, ou en la valeur actuelle du paramètre, est ignorée : aucun envoi et aucune entrée dans l'historique d'annulation. Au chargement, \texttt{midi\_learn\_bindings} est dédupliqué par numéro de contrôleur (seule la première entrée par CC est conservée), tronqué après 64 entrées, et les entrées dont le numéro de contrôleur dépasse 127 ou dont la cible est inconnue sont ignorées.
+
+Pour les canaux et MPE, voir le chapitre 5, « Canaux et MPE » : pas de filtre ni de masque de canaux, tous les canaux alimentent la piste sélectionnée ; la plage de bend est de $\pm 2$ demi-tons sur le maître et $\pm 48$ sur les membres, et la pression de canal est l’axe de pression MPE.
 
 \subsection{Pas de signal MIDI}
 
