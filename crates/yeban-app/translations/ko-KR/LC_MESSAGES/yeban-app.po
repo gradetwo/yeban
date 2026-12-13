@@ -764,23 +764,23 @@ msgstr "하단 콘솔"
 msgid "设备堆叠"
 msgstr "디바이스 스택"
 
-msgid "设备堆叠：效果器与混音控制台双层视图 [Alt+S]"
-msgstr "디바이스 스택: 이펙트 및 믹서 콘솔 이중 레이어 보기 [Alt+S]"
+msgid "设备堆叠：效果器与混音控制台双层视图 [F3 / Alt+S]"
+msgstr "디바이스 스택: 이펙트 및 믹서 콘솔 이중 레이어 보기 [F3 / Alt+S]"
 
-msgid "设备机架：效果器与虚拟乐器 [D]"
-msgstr "디바이스 랙: 이펙트 및 가상 악기 [D]"
+msgid "设备机架：效果器与虚拟乐器 [D / F9]"
+msgstr "디바이스 랙: 이펙트 및 가상 악기 [D / F9]"
 
 msgid "混音控制台"
 msgstr "믹서 콘솔"
 
-msgid "混音控制台 [X]"
-msgstr "믹서 콘솔 [X]"
+msgid "混音控制台 [X / F8]"
+msgstr "믹서 콘솔 [X / F8]"
 
 msgid "钢琴卷帘"
 msgstr "피아노 롤"
 
-msgid "钢琴卷帘 [P]"
-msgstr "피아노 롤 [P]"
+msgid "钢琴卷帘 [P / F7]"
+msgstr "피아노 롤 [P / F7]"
 
 msgid "音色 [v]"
 msgstr "악기 [v]"

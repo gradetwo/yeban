@@ -525,8 +525,6 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
 
 \paragraph{歌詞は MusicXML に書かれない} 音符の \texttt{syllable} も \texttt{phonemes} もファイルに届きません。書き出した \texttt{<note>} に \texttt{<lyric>} 子要素は付かず、歌詞や音素を持つ音符ごとに損失トークン \texttt{note-lyrics-not-exported} を 1 件記録し（\texttt{crates/yeban-midi/src/musicxml\_export.rs:316}）、受領書に件数をまとめます。取り込み側も不完全です。MusicXML の解析は \texttt{<lyric>} を読まず、\texttt{plan.lyrics} は常にゼロ、ノートに \texttt{syllable} も付かないため、譜面の往復では歌詞が黙って失われます（取り込み件数は 0 で、破棄としても報告されません）。
 
-ギターの運指と弦の指示は読み込まれません。MusicXML の \texttt{technical} 配下の \texttt{fingering}（運指）、\texttt{string}（弦番号）、\texttt{fret}（フレット）と \texttt{staff-tuning}（チューニング）は読み込み時に破棄され、音符の属性にはなりません。破棄された要素は MCP 読み込みレシートの \texttt{ignoredElements} でのみ確認でき、GUI とコマンドラインの読み込みでは現在、破棄リストは表示されません。MusicXML 書き出しも運指・弦・チューニングを書かないため、読み込みから書き出しへの往復ではこれらの記号は保持されません。音符自体にも運指や弦を注記できず、プロジェクトはそのような情報を保存しません。TAB 専用形式（Guitar Pro など）は読み込めず、楽譜の読み込みは MusicXML と \texttt{.mxl} のみです。
-
 ギターの運指と弦の指示は読み込まれません。MusicXML の \texttt{technical} 配下の \texttt{fingering}（運指）、\texttt{string}（弦番号）、\texttt{fret}（フレット）と \texttt{staff-tuning}（チューニング）は読み込み時に破棄され、音符の属性にはなりません。破棄された要素はスキップレシートに計上され、MCP の \texttt{ignoredElements}、コマンドラインの \texttt{skippedDetail}、画面の読み込み警告のいずれでも確認できます。MusicXML 書き出しも運指・弦・チューニングを書かないため、読み込みから書き出しへの往復ではこれらの記号は保持されません。音符自体にも運指や弦を注記できず、プロジェクトはそのような情報を保存しません。TAB 専用形式（Guitar Pro など）は読み込めず、楽譜の読み込みは MusicXML と \texttt{.mxl} のみです。
 
 \subsection{実験的な Logic / ALS 書き出し}

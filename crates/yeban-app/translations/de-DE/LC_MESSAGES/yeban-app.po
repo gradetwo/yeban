@@ -764,23 +764,23 @@ msgstr "Untere Konsole"
 msgid "设备堆叠"
 msgstr "Geräte-Stapel"
 
-msgid "设备堆叠：效果器与混音控制台双层视图 [Alt+S]"
-msgstr "Geräte-Stapel: Zweischichtige Ansicht aus Effekten & Mischpult [Alt+S]"
+msgid "设备堆叠：效果器与混音控制台双层视图 [F3 / Alt+S]"
+msgstr "Geräte-Stapel: Zweischichtige Ansicht aus Effekten & Mischpult [F3 / Alt+S]"
 
-msgid "设备机架：效果器与虚拟乐器 [D]"
-msgstr "Geräte-Rack: Effekte & virtuelle Instrumente [D]"
+msgid "设备机架：效果器与虚拟乐器 [D / F9]"
+msgstr "Geräte-Rack: Effekte & virtuelle Instrumente [D / F9]"
 
 msgid "混音控制台"
 msgstr "Mischpult"
 
-msgid "混音控制台 [X]"
-msgstr "Mischpult [X]"
+msgid "混音控制台 [X / F8]"
+msgstr "Mischpult [X / F8]"
 
 msgid "钢琴卷帘"
 msgstr "Piano-Rolle"
 
-msgid "钢琴卷帘 [P]"
-msgstr "Piano-Rolle [P]"
+msgid "钢琴卷帘 [P / F7]"
+msgstr "Piano-Rolle [P / F7]"
 
 msgid "音色 [v]"
 msgstr "Instrument [v]"

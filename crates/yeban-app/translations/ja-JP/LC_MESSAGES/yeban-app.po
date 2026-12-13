@@ -764,23 +764,23 @@ msgstr "下部コンソール"
 msgid "设备堆叠"
 msgstr "デバイススタック"
 
-msgid "设备堆叠：效果器与混音控制台双层视图 [Alt+S]"
-msgstr "デバイススタック：エフェクトとミキサーコンソールの二層ビュー [Alt+S]"
+msgid "设备堆叠：效果器与混音控制台双层视图 [F3 / Alt+S]"
+msgstr "デバイススタック：エフェクトとミキサーコンソールの二層ビュー [F3 / Alt+S]"
 
-msgid "设备机架：效果器与虚拟乐器 [D]"
-msgstr "デバイスラック：エフェクトとバーチャル楽器 [D]"
+msgid "设备机架：效果器与虚拟乐器 [D / F9]"
+msgstr "デバイスラック：エフェクトとバーチャル楽器 [D / F9]"
 
 msgid "混音控制台"
 msgstr "ミキサーコンソール"
 
-msgid "混音控制台 [X]"
-msgstr "ミキサーコンソール [X]"
+msgid "混音控制台 [X / F8]"
+msgstr "ミキサーコンソール [X / F8]"
 
 msgid "钢琴卷帘"
 msgstr "ピアノロール"
 
-msgid "钢琴卷帘 [P]"
-msgstr "ピアノロール [P]"
+msgid "钢琴卷帘 [P / F7]"
+msgstr "ピアノロール [P / F7]"
 
 msgid "音色 [v]"
 msgstr "音色 [v]"

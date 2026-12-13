@@ -764,23 +764,23 @@ msgstr "Lower Console"
 msgid "设备堆叠"
 msgstr "Device Stack"
 
-msgid "设备堆叠：效果器与混音控制台双层视图 [Alt+S]"
-msgstr "Device Stack: Dual-Layer Effects & Mixer View [Alt+S]"
+msgid "设备堆叠：效果器与混音控制台双层视图 [F3 / Alt+S]"
+msgstr "Device Stack: Dual-Layer Effects & Mixer View [F3 / Alt+S]"
 
-msgid "设备机架：效果器与虚拟乐器 [D]"
-msgstr "Device Rack: Effects & Virtual Instruments [D]"
+msgid "设备机架：效果器与虚拟乐器 [D / F9]"
+msgstr "Device Rack: Effects & Virtual Instruments [D / F9]"
 
 msgid "混音控制台"
 msgstr "Mixer Console"
 
-msgid "混音控制台 [X]"
-msgstr "Mixer Console [X]"
+msgid "混音控制台 [X / F8]"
+msgstr "Mixer Console [X / F8]"
 
 msgid "钢琴卷帘"
 msgstr "Piano Roll"
 
-msgid "钢琴卷帘 [P]"
-msgstr "Piano Roll [P]"
+msgid "钢琴卷帘 [P / F7]"
+msgstr "Piano Roll [P / F7]"
 
 msgid "音色 [v]"
 msgstr "Instrument [V]"
