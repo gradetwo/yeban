@@ -206,7 +206,7 @@ graph TD
 
 `[UI-NOTE-004]` **高阶编曲辅助生态 (Advanced Composition Helpers)**：
 1. **Ghost Notes（幽灵透视音轨，快捷键 `Alt+V`；未实现，设计目标）**：在当前音轨背景以 25% 半透明灰度透视其他任意参考轨（如和弦轨）的音符轮廓；双击任意幽灵音符无缝切换编辑焦点；
-2. **Quick Strum（吉他扫弦拟真器，快捷键 `Alt+S`；未实现，设计目标）**：框选柱式和弦后按下，自动施加 5~25ms 的阶梯微时延与力度动态衰减曲线；⚠ **快捷键冲突已登记**：`Alt+S` 现已被设备堆叠 Tab 占用（`crates/yeban-app/src/input.rs:1644-1645`，`Alt+S` → `SelectConsoleTab{index:3}`），Quick Strum 若落地须另选按键；
+2. **Quick Strum（吉他扫弦拟真器，快捷键 `Alt+S`；未实现，设计目标）**：框选柱式和弦后按下，自动施加 5~25ms 的阶梯微时延与力度动态衰减曲线；⚠ **快捷键冲突已登记**：`Alt+S` 现已被设备堆叠 Tab 占用（`crates/yeban-app/src/input.rs` 的自有修饰键分支：`Alt+S` → `Action::SelectConsoleTab { index: 3 }`，行号随代码演进，以符号为准），Quick Strum 若落地须另选按键；
 3. **Stamp Chords（和弦印章库，快捷键 `Alt+C`；未实现，设计目标）**：内置九和弦、十一和弦、挂留和弦词典，单击一次精准印出专业级密集和声；
 4. **Slide Notes (原生滑音音符)**：直接绑定 `MidiNote.slide` 字段；发声时不重新触发击弦，而是将正在发声的音符平滑变频滑动至目标音高。
 

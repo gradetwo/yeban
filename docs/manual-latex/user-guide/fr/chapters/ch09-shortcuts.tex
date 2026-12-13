@@ -236,7 +236,7 @@ Id de commande & Nom & Catégorie & Raccourci \\
 \texttt{toggle-hotspots} & Afficher / masquer le flux d'innovation et l'architecture (Insights) & Help & H \\
 \texttt{toggle-tooltips} & Afficher / masquer les infobulles flottantes & View & T \\
 \texttt{tab-stacked} & Barre inférieure : appareils empilés (Stacked) & View & F3 \\
-\texttt{tab-devices} & Barre inférieure : rack d'appareils (Devices) & View & Shift+Tab \\
+\texttt{tab-devices} & Barre inférieure : Rack d'appareils (Devices) & View & Shift+Tab \\
 \texttt{tab-mixer} & Barre inférieure : console de mixage (Mixer) & View & X \\
 \texttt{tab-pianoroll} & Barre inférieure : piano roll (Piano Roll) & View & P \\
 
@@ -343,6 +343,8 @@ Id de commande & Nom & Catégorie & Raccourci \\
 
 Limites de capacité : les touches ne sont pas personnalisables --- le tableau des stratégies est une constante de compilation, sans point d'entrée pour réassigner ; il n'y a pas d'enregistrement de commandes macro (les macros sont des macros de paramètres d'appareil/piste, voir chapitre~\ref{ch:automation-modulation}) ; et il n'y a pas de moteur de script (exécution par lots via \texttt{--apply-ops} / \texttt{--dry-run}, voir chapitre~\ref{ch:entry-points}). L'ensemble des commandes de la palette est fixe (actuellement 47 commandes, codées en dur dans \texttt{modals.slint}) et ne peut être ni étendu ni réduit ; il n'y a ni commandes macro utilisateur ni séquences de commandes, et une « macro » est un bouton de paramètre qui arrive avec une préconfiguration (voir chapitre~\ref{ch:automation-modulation}).
 
+Il n'existe aujourd'hui aucune détection ni alerte de conflit de raccourcis à l'exécution : aucune ligne de liaison du panneau ni de \texttt{--print-shortcuts} ne porte de champ de conflit, et appuyer sur une combinaison déjà prise n'affiche ni alerte ni proposition de réaffectation ; la note d'évitement de Shift+Tab ci-dessus est une indication statique du manuel, pas une alerte d'exécution.
+
 Ambiguïté dans la même case et touches directes de l'interface : il y a 3 alias --- \texttt{=}, \texttt{-} et \texttt{Backspace} nus sont couverts par des lignes fusionnées (\texttt{= / Cmd/Ctrl+=} zoome en avant, \texttt{- / Cmd/Ctrl+-} zoome en arrière, \texttt{Delete/Backspace} supprime), ce ne sont pas des lignes manquantes ; et 5 fuites de modificateur --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} et \texttt{Alt+Shift+Right} déclenchent aussi les actions de \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} et \texttt{Alt+Right}, le Shift supplémentaire n'invalide donc pas l'accord. Les deux sortes ne sont divulguées que dans les lignes de commentaire de \texttt{--print-shortcuts}. Il y a aussi 6 touches directes de l'interface (\texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} et \texttt{F4} nus) : le tableau d'analyse les laisse passer et la branche \texttt{key-pressed} de la couche interface les exécute, sans déclenchement avec Ctrl/Alt/Cmd ; \texttt{H} dépend du contexte (affiche/masque l'aperçu des zones d'architecture en général, ouvre Humanize dans l'onglet piano-roll) et \texttt{Q} n'ouvre Quantize que dans l'onglet piano-roll. Priorité : le tableau d'analyse passe d'abord, les touches directes ne s'exécutent qu'en repli si l'analyseur n'a pas traité la touche.
 
 Restaurer les valeurs par défaut : il n'y a pas d'option de restauration ou de réinitialisation des touches. Les affectations ne sont ni stockées dans ni chargées depuis \texttt{settings.json} ; supprimer le fichier de réglages n'affecte pas les touches et ne les réinitialise pas vers un autre jeu --- c'est toujours le tableau de stratégies de compilation. Au niveau des schémas, il n'y a pas davantage d'entrée : il n'y a ni import ni export de schémas de touches, ni bascule entre schémas prédéfinis, ni option de restauration d'un schéma par défaut. \texttt{--print-shortcuts} imprime seulement le tableau de stratégies en texte sur la sortie standard ; c'est une sortie à sens unique, l'impression ne peut pas être réimportée et l'application n'a aucun chemin d'import qui la lise.
@@ -426,9 +428,11 @@ En saisie de texte ordinaire (sans composition IME), les touches reviennent à l
 \subsection{Parcours du focus dans les boîtes de dialogue}
 
 Quand une boîte de dialogue est ouverte, Tab déplace le focus entre ses
-contrôles, Maj+Tab le déplace en sens inverse et Échap ferme la boîte sans
+contrôles, Shift+Tab le déplace en sens inverse et Échap ferme la boîte sans
 enregistrer. Dans la boîte Humanize, Tab est intercepté par son FocusScope et
 Maj+Tab parcourt les contrôles en ordre inverse. L’en-tête de piste est le seul contrôle atteignable au Tab : Tab n’amène le focus dans aucun autre contrôle, seul l’en-tête de piste figure dans la chaîne de focus.
+
+Shift+Tab parcourt les contrôles en ordre inverse.L’en-tête de piste est le seul contrôle atteignable au Tab : Tab n’amène le focus dans aucun autre contrôle, seul l’en-tête de piste figure dans la chaîne de focus.
 
 \screenshot{ch09-shortcuts-panel}{Panneau « Aide $\to$ Raccourcis clavier » affichant trois colonnes : touches (avec notation canonique), actions et état de mise en œuvre (vide dans cette version)}
 

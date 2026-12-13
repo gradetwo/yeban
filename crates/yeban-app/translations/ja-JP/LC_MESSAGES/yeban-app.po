@@ -319,8 +319,8 @@ msgstr "ミックス"
 msgid "打开底部 混音控制台 (X)"
 msgstr "下部ミキサーコンソールを開く (X)"
 
-msgid "打开底部 设备机架 (D / F9)"
-msgstr "下部デバイスラックを開く (D / F9)"
+msgid "打开底部 设备机架 (D / F9 / Shift+Tab)"
+msgstr "下部デバイスラックを開く (D / F9 / Shift+Tab)"
 
 msgid "主控推子归 0 dB"
 msgstr "マスターバスフェーダーを0 dBへ"
@@ -343,11 +343,11 @@ msgstr "ミキサーコンソール (X)"
 msgid "设备机架"
 msgstr "デバイスラック"
 
-msgid "设备机架 (D / F9)"
-msgstr "デバイスラック (D / F9)"
+msgid "设备机架 (D / F9 / Shift+Tab)"
+msgstr "デバイスラック (D / F9 / Shift+Tab)"
 
-msgid "设备堆叠 (F3)"
-msgstr "デバイススタック (F3)"
+msgid "设备堆叠 (F3 / Alt+S)"
+msgstr "デバイススタック (F3 / Alt+S)"
 
 msgid "最大化/还原底部控制台"
 msgstr "下部コンソールを最大化／復元"

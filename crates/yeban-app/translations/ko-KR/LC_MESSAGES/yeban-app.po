@@ -318,8 +318,8 @@ msgstr "믹스"
 msgid "打开底部 混音控制台 (X)"
 msgstr "하단 믹서 콘솔 열기 (X)"
 
-msgid "打开底部 设备机架 (D / F9)"
-msgstr "하단 디바이스 랙 열기 (D / F9)"
+msgid "打开底部 设备机架 (D / F9 / Shift+Tab)"
+msgstr "하단 디바이스 랙 열기 (D / F9 / Shift+Tab)"
 
 msgid "主控推子归 0 dB"
 msgstr "마스터 버스 페이더 0 dB로 재설정"
@@ -342,11 +342,11 @@ msgstr "믹서 콘솔 (X)"
 msgid "设备机架"
 msgstr "디바이스 랙"
 
-msgid "设备机架 (D / F9)"
-msgstr "디바이스 랙 (D / F9)"
+msgid "设备机架 (D / F9 / Shift+Tab)"
+msgstr "디바이스 랙 (D / F9 / Shift+Tab)"
 
-msgid "设备堆叠 (F3)"
-msgstr "디바이스 스택 (F3)"
+msgid "设备堆叠 (F3 / Alt+S)"
+msgstr "디바이스 스택 (F3 / Alt+S)"
 
 msgid "最大化/还原底部控制台"
 msgstr "하단 콘솔 최대화 / 복원"

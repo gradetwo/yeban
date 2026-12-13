@@ -319,8 +319,8 @@ msgstr "Mix"
 msgid "打开底部 混音控制台 (X)"
 msgstr "Open Lower Mixer Console (X)"
 
-msgid "打开底部 设备机架 (D / F9)"
-msgstr "Open Lower Device Rack (D / F9)"
+msgid "打开底部 设备机架 (D / F9 / Shift+Tab)"
+msgstr "Open Lower Device Rack (D / F9 / Shift+Tab)"
 
 msgid "主控推子归 0 dB"
 msgstr "Reset Master Fader to 0 dB"
@@ -343,11 +343,11 @@ msgstr "Mixer Console (X)"
 msgid "设备机架"
 msgstr "Device Rack"
 
-msgid "设备机架 (D / F9)"
-msgstr "Device Rack (D / F9)"
+msgid "设备机架 (D / F9 / Shift+Tab)"
+msgstr "Device Rack (D / F9 / Shift+Tab)"
 
-msgid "设备堆叠 (F3)"
-msgstr "Device Stack (F3)"
+msgid "设备堆叠 (F3 / Alt+S)"
+msgstr "Device Stack (F3 / Alt+S)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Maximize / Restore Lower Console"

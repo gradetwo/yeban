@@ -319,8 +319,8 @@ msgstr "Mezcla"
 msgid "打开底部 混音控制台 (X)"
 msgstr "Abrir el mezclador inferior (X)"
 
-msgid "打开底部 设备机架 (D / F9)"
-msgstr "Abrir el rack de dispositivos inferior (D / F9)"
+msgid "打开底部 设备机架 (D / F9 / Shift+Tab)"
+msgstr "Abrir el rack de dispositivos inferior (D / F9 / Shift+Tab)"
 
 msgid "主控推子归 0 dB"
 msgstr "Restablecer el fader maestro a 0 dB"
@@ -343,11 +343,11 @@ msgstr "Mezclador (X)"
 msgid "设备机架"
 msgstr "Rack de dispositivos"
 
-msgid "设备机架 (D / F9)"
-msgstr "Rack de dispositivos (D / F9)"
+msgid "设备机架 (D / F9 / Shift+Tab)"
+msgstr "Rack de dispositivos (D / F9 / Shift+Tab)"
 
-msgid "设备堆叠 (F3)"
-msgstr "Pila de dispositivos (F3)"
+msgid "设备堆叠 (F3 / Alt+S)"
+msgstr "Pila de dispositivos (F3 / Alt+S)"
 
 msgid "最大化/还原底部控制台"
 msgstr "Maximizar / restaurar la consola inferior"
