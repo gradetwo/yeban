@@ -32,7 +32,7 @@ The File menu has nine project-related items:
 
 Drag-and-drop routing follows the extension (case-insensitive, never guessed from content): \texttt{.yeban} opens a project and is not an import; the seven audio extensions \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} and \texttt{.mid} / \texttt{.midi} are imported; files with no extension and all other extensions (such as \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}) are refused loudly, naming the extension. The MCP tool names sit alongside \texttt{yeban\_import\_midi}: \texttt{yeban\_import\_musicxml}, \texttt{yeban\_import\_audio} and \texttt{yeban\_export\_midi}.
 
-You can also open directly from the command line: \texttt{yeban-app --open <path>}.
+You can also open directly from the command line: \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <path>} (the installed build does not write PATH; a bare \texttt{yeban-app} works only after adding that directory to PATH).
 
 \screenshot{ch02-file-menu}{The File menu expanded, labelling New Blank Project, New From Template, Open/Restore, Save, Save As, Save As Template, Rename Project and Project info and Native presets}
 
@@ -162,6 +162,15 @@ Two more accept rules apply: one layer of surrounding quotes is stripped first, 
 
 Parsing accepts mixed \texttt{/} and \texttt{\textbackslash} and collapses repeated separators to one (keeping the two leading backslashes of a UNC path); a UNC path needs at least \texttt{server/share/file}. Length is counted in UTF-16 units, not characters: a non-BMP character takes two units. Archive entries accept only ASCII relative paths with \texttt{/}, and reject backslashes, colons, absolute paths, and \texttt{..}.
 
+
+
+\subsection{The read-only install directory and command-line save paths on Windows}
+
+The Windows MSI installs into \texttt{Program Files\textbackslash Yeban} (\texttt{perMachine}), which is read-only for a standard account: saving a project into the install directory fails with the \texttt{Io} category (insufficient permissions), and the message carries the path and the underlying error. Save into Documents or another user-writable folder instead; do not run Yeban as administrator to make the save succeed, because the project file and the settings under \texttt{\%APPDATA\%} would then belong to the administrator account and be invisible to a normal launch.
+
+A relative \texttt{--save-as} path on the command line is resolved against the working directory at launch, while the Save As dialog always returns an absolute path, so the two sides can differ. On Windows the command line also runs the save-path rules above (reserved names, trailing dot or space, drive-relative, 260 UTF-16 units) first: an invalid target exits as a usage error (exit code 2) with the option name, path and category, and is never silently renamed onto disk; other platforms skip that pre-check and let the filesystem report the error.
+
+Lengths are counted in UTF-16 code units throughout: one ASCII character is 1, one CJK character is 1, one emoji or other supplementary-plane character is 2; the limits are 255 units for the file name and 260 units for the whole path, and an extended length path with the \texttt{\textbackslash\textbackslash?\textbackslash} prefix is exempt from the 260 limit.
 
 \subsection{Format Version and Compatibility}
 
@@ -608,6 +617,7 @@ Seven entries in the File menu & \texttt{project-file-menu} \\
 File association and double-click open & \texttt{file-association} \\
 Startup project chooser & \texttt{project-startup-chooser} \\
 Saving is atomic & \texttt{project-atomic-save} \\
+The read-only install directory and command-line save paths on Windows & \texttt{project-windows-readonly-install} \\
 Project files and asset pool & \texttt{project-container-assets} \\
 New from template & \texttt{project-template-new} \\
 Save As Template & \texttt{project-template-save} \\

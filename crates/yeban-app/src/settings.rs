@@ -523,9 +523,9 @@ pub const RECENT_PROJECTS_MAX: usize = 10;
 /// 防止设置文件被大量临时工程无限撑大；超出时丢最旧的一条。
 pub const IGNORED_MISSING_SOUNDS_MAX: usize = 32;
 
-/// 缺音源提醒忽略清单的工程身份：复用最近清单的规范化绝对路径口径。
+/// 缺音源提醒忽略清单的工程身份：复用最近清单的身份键（同一份规范化/大小写口径）。
 fn missing_sounds_project_identity(path: &std::path::Path) -> String {
-    recent_project_identity(path).to_string_lossy().into_owned()
+    recent_project_key(path)
 }
 
 /// 这个工程的缺音源救援面板是否已被用户「不再提醒」（T-FIX-2015929）。
@@ -565,10 +565,7 @@ pub fn ignore_missing_sounds_for_project(path: &std::path::Path) -> bool {
 pub fn ignore_missing_sounds_for_project_async(path: &std::path::Path) {
     let raw_path = path.to_path_buf();
     let settings_file = settings_path();
-    let quick_identity = std::path::absolute(&raw_path)
-        .unwrap_or_else(|_| raw_path.clone())
-        .to_string_lossy()
-        .into_owned();
+    let quick_identity = recent_project_key(&raw_path);
     if let Ok(mut slot) = SETTINGS_CACHE.lock()
         && let Some(cached) = slot.as_mut()
         && cached.path == settings_file
@@ -591,28 +588,68 @@ pub fn ignore_missing_sounds_for_project_async(path: &std::path::Path) {
     }
 }
 
-/// T-FIX-310：路径身份统一为**规范化绝对路径**。
-fn recent_project_identity(path: &std::path::Path) -> std::path::PathBuf {
-    std::fs::canonicalize(path)
-        .or_else(|_| std::path::absolute(path))
-        .unwrap_or_else(|_| path.to_path_buf())
+/// `\\?\C:\…` → `C:\…`；`\\?\UNC\srv\share\…` → `\\srv\share\…`；其它原样返回。
+///
+/// Windows 的 `canonicalize` 返回扩展长度路径，直接显示会给用户看一串 `\\?\`
+/// 前缀；UNC 形式还原成普通的 `\\server\share`（T-FIX-2019287 F1）。
+fn strip_verbatim_prefix(text: &str) -> String {
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{rest}");
+    }
+    text.strip_prefix(r"\\?\").unwrap_or(text).to_owned()
 }
 
-/// 把一次打开记进最近清单（纯函数）：同路径旧记录先摘掉，新记录插到
+/// 去重比较键：NTFS 大小写不敏感，Windows 上折小写，其它平台逐字比较。
+///
+/// `fold_case` 显式传入而不是直接读 `cfg!`，这样非 Windows 的测试主机也能
+/// 覆盖 Windows 那一支（T-FIX-2019287 F1）。
+fn recent_identity_key(display: &str, fold_case: bool) -> String {
+    if fold_case {
+        display.to_lowercase()
+    } else {
+        display.to_owned()
+    }
+}
+
+/// 最近清单/缺音源忽略清单共用的**显示**路径：规范化绝对路径并剥 `\\?\` 前缀。
+fn recent_project_display(path: &std::path::Path) -> String {
+    let resolved = std::fs::canonicalize(path)
+        .or_else(|_| std::path::absolute(path))
+        .unwrap_or_else(|_| path.to_path_buf());
+    strip_verbatim_prefix(&resolved.to_string_lossy())
+}
+
+/// 身份键（落盘/比较用）：显示路径 + 平台大小写口径。
+fn recent_project_key(path: &std::path::Path) -> String {
+    recent_identity_key(&recent_project_display(path), cfg!(windows))
+}
+
+/// **已存记录**的比较键：旧记录可能还带 `\\?\` 前缀，先剥再按平台折大小写。
+fn stored_recent_key(path: &std::path::Path) -> String {
+    recent_identity_key(
+        &strip_verbatim_prefix(&path.to_string_lossy()),
+        cfg!(windows),
+    )
+}
+
+/// 把一次打开记进最近清单（纯函数）：同身份旧记录先摘掉，新记录插到
 #[must_use]
 pub fn touch_recent_project(
     list: &[RecentProject],
     path: &std::path::Path,
     opened_at_unix_ms: u64,
 ) -> Vec<RecentProject> {
-    let path = recent_project_identity(path);
+    // 存**显示路径**（保留用户原始大小写、不带 `\\?\`），比较用身份键：
+    // Windows 上 `C:\Music\Song.yeban` 与 `c:\music\song.yeban` 是同一条。
+    let display = recent_project_display(path);
+    let key = recent_identity_key(&display, cfg!(windows));
     let mut out: Vec<RecentProject> = Vec::with_capacity(list.len() + 1);
     out.push(RecentProject {
-        path: path.clone(),
+        path: std::path::PathBuf::from(&display),
         opened_at_unix_ms,
     });
     for entry in list {
-        if recent_project_identity(&entry.path) != path {
+        if stored_recent_key(&entry.path) != key {
             out.push(entry.clone());
         }
     }
@@ -1120,16 +1157,21 @@ fn parse_recent_projects(root: &serde_json::Value) -> Vec<RecentProject> {
     let mut out: Vec<RecentProject> = Vec::new();
     for item in items {
         let path = some_or_continue!(recent_project_path_from_json(item));
-        let path = recent_project_identity(&path);
-        if out.iter().any(|entry| entry.path == path) {
+        let display = recent_project_display(&path);
+        let key = recent_identity_key(&display, cfg!(windows));
+        if out
+            .iter()
+            .any(|entry| stored_recent_key(&entry.path) == key)
+        {
             continue;
         }
         let opened_at_unix_ms = item
             .get("opened_at_unix_ms")
             .and_then(serde_json::Value::as_u64)
             .unwrap_or(0);
+        // 落盘/显示都用剥过前缀的路径，旧文件里的 `\\?\` 记录这次就被洗掉。
         out.push(RecentProject {
-            path,
+            path: std::path::PathBuf::from(display),
             opened_at_unix_ms,
         });
         if out.len() >= RECENT_PROJECTS_MAX {
@@ -1723,11 +1765,11 @@ pub fn prune_recent_projects(list: &[RecentProject]) -> Vec<RecentProject> {
 
 /// ⭐ 从最近清单**移除一条**（T-FIX-312）：读-改-写同一条默认路径，
 pub fn forget_recent_project(path: &std::path::Path) -> Result<(), String> {
-    let path = recent_project_identity(path);
+    let key = recent_project_key(path);
     update(|settings| {
         settings
             .recent_projects
-            .retain(|entry| recent_project_identity(&entry.path) != path);
+            .retain(|entry| stored_recent_key(&entry.path) != key);
     })
     .map(|_| ())
     .map_err(|error| format!("从最近清单移除写回失败（清单未变）: {error}"))
@@ -2737,6 +2779,68 @@ mod tests {
         assert_eq!(strip_leading_bom("{}\u{feff}"), "{}\u{feff}");
         assert_eq!(strip_leading_bom("\u{feff}\u{feff}{}"), "\u{feff}{}");
         assert_eq!(strip_leading_bom("{}"), "{}");
+    }
+
+    /// T-FIX-2019287 F1：`\\?\` 前缀只剥在显示路径上，UNC 还原成普通形式。
+    #[test]
+    fn verbatim_prefix_is_stripped_from_display_paths() {
+        assert_eq!(
+            strip_verbatim_prefix(r"\\?\C:\Music\Song.yeban"),
+            r"C:\Music\Song.yeban"
+        );
+        assert_eq!(
+            strip_verbatim_prefix(r"\\?\UNC\srv\share\Song.yeban"),
+            r"\\srv\share\Song.yeban"
+        );
+        assert_eq!(
+            strip_verbatim_prefix(r"C:\Music\Song.yeban"),
+            r"C:\Music\Song.yeban",
+            "普通路径不得改动"
+        );
+        assert_eq!(
+            strip_verbatim_prefix(r"C:\Music\?\Song.yeban"),
+            r"C:\Music\?\Song.yeban",
+            "只有文件头的前缀被剥，正文里的同样字符要保留"
+        );
+    }
+
+    /// T-FIX-2019287 F1：NTFS 大小写不敏感 ⇒ Windows 口径下两条记录同一身份。
+    #[test]
+    fn windows_identity_folds_case() {
+        let upper = r"C:\Music\Song.yeban";
+        let lower = r"c:\music\song.yeban";
+        assert_eq!(
+            recent_identity_key(upper, true),
+            recent_identity_key(lower, true),
+            "Windows 上大小写不同仍是同一工程"
+        );
+        assert_ne!(
+            recent_identity_key(upper, false),
+            recent_identity_key(lower, false),
+            "非 Windows 平台保持逐字比较"
+        );
+    }
+
+    /// T-FIX-2019287 F1：旧记录带 `\\?\` 前缀时，新打开不得写成第二条。
+    #[test]
+    fn recent_list_dedupes_verbatim_prefix_entries() {
+        let path = temp_settings_path("recent-verbatim");
+        std::fs::write(&path, b"x").expect("write temp project");
+        let canonical = std::fs::canonicalize(&path).expect("canonicalize temp project");
+        let verbatim = std::path::PathBuf::from(format!(r"\\?\{}", canonical.display()));
+        let list = vec![RecentProject {
+            path: verbatim,
+            opened_at_unix_ms: 1,
+        }];
+        let out = touch_recent_project(&list, &path, 2);
+        assert_eq!(out.len(), 1, "前缀差异不得留下两条记录：{out:?}");
+        assert_eq!(out[0].opened_at_unix_ms, 2, "保留最新一次打开时间");
+        assert!(
+            !out[0].path.to_string_lossy().starts_with(r"\\?\"),
+            "显示路径不得带扩展前缀：{:?}",
+            out[0].path
+        );
+        let _ = std::fs::remove_file(&path);
     }
 
     /// T-FIX-2018303 验收：手加未知键启动必须点名告警，已知键照常生效。

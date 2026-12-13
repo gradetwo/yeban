@@ -1,5 +1,6 @@
 chapter	section	anchor
 01	安装与首次启动	getting-started-install
+01	卸载与清理	getting-started-uninstall
 01	首次启动与新手引导	getting-started-onboarding
 01	菜单栏与走带栏	interface-transport
 01	中部：编曲区	interface-arrangement
@@ -13,6 +14,7 @@ chapter	section	anchor
 02	文件关联与双击打开	file-association
 02	启动工程选择器	project-startup-chooser
 02	保存是原子的	project-atomic-save
+02	Windows 上的只读安装目录与命令行保存路径	project-windows-readonly-install
 02	工程文件与资产池	project-container-assets
 02	从模板新建	project-template-new
 02	另存为模板	project-template-save

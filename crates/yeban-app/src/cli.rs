@@ -2165,7 +2165,10 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
-/// macOS 文件关联入口：裸 `.yeban` 路径（双击工程文件时由 LaunchServices 传入）
+/// 文件关联/裸路径入口：argv 里直接给 `.yeban` 工程路径（**平台无关**）。
+///
+/// macOS 由 LaunchServices 传入，Windows 由用户手动关联 `.yeban` 后双击传入，
+/// Linux 由桌面文件关联传入；三条路都走这里，别按平台删退路（T-FIX-2019287 F3）。
 fn is_launchable_project_path(raw: &str) -> bool {
     !raw.starts_with('-')
         && raw.to_ascii_lowercase().ends_with(".yeban")

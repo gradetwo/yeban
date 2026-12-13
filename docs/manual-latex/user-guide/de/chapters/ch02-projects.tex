@@ -32,7 +32,7 @@ Das Datei-Menü enthält neun projektbezogene Einträge:
 
 Die Drag-and-Drop-Routen folgen der Erweiterung (ohne Rücksicht auf Groß-/Kleinschreibung, nie nach Inhalt geraten): \texttt{.yeban} öffnet ein Projekt und ist kein Import; die sieben Audio-Erweiterungen \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} sowie \texttt{.mid} / \texttt{.midi} werden importiert; Dateien ohne Erweiterung und alle anderen Erweiterungen (etwa \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}) werden laut abgelehnt, wobei die Erweiterung genannt wird. Die MCP-Werkzeugnamen stehen neben \texttt{yeban\_import\_midi}: \texttt{yeban\_import\_musicxml}, \texttt{yeban\_import\_audio} und \texttt{yeban\_export\_midi}.
 
-Sie können auch direkt von der Kommandozeile öffnen: \texttt{yeban-app --open <path>}.
+Sie können auch direkt von der Kommandozeile öffnen: \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <Pfad>} (die installierte Fassung schreibt kein PATH; ein bloßes \texttt{yeban-app} funktioniert erst, nachdem das Verzeichnis in PATH aufgenommen wurde).
 
 \screenshot{ch02-file-menu}{Das aufgeklappte Datei-Menü mit den Einträgen Neues leeres Projekt, Neu aus Vorlage, Öffnen/Wiederherstellen, Speichern, Speichern unter, Als Vorlage speichern, Projekt umbenennen und Projektinformationen und Native presets}
 
@@ -170,6 +170,15 @@ Zwei weitere Annahme-Regeln gelten: Eine Lage umschließender Anführungszeichen
 
 Die Analyse akzeptiert gemischte \texttt{/} und \texttt{\textbackslash} und fasst aufeinanderfolgende Trennzeichen zu einem zusammen (die zwei führenden Backslashes eines UNC-Pfads bleiben erhalten); ein UNC-Pfad braucht mindestens \texttt{server/share/file}. Die Länge zählt UTF-16-Einheiten, nicht Zeichen: ein Nicht-BMP-Zeichen belegt zwei Einheiten. Archiveinträge akzeptieren nur ASCII-Relativpfade mit \texttt{/} und lehnen Backslashes, Doppelpunkte, absolute Pfade und \texttt{..} ab.
 
+
+
+\subsection{Schreibgeschütztes Installationsverzeichnis und Kommandozeilen-Speicherpfade unter Windows}
+
+Das Windows-MSI installiert nach \texttt{Program Files\textbackslash Yeban} (\texttt{perMachine}); für ein Standardkonto ist dieses Verzeichnis schreibgeschützt. Ein Projekt dorthin zu speichern scheitert mit der Kategorie \texttt{Io} (fehlende Berechtigung), die Meldung enthält Pfad und Originalfehler. Speichern Sie stattdessen unter \emph{Dokumente} oder in einem anderen beschreibbaren Ordner; starten Sie Yeban nicht als Administrator, nur damit das Speichern klappt — dann gehören Projektdatei und Einstellungen unter \texttt{\%APPDATA\%} dem Administratorkonto und sind bei einem normalen Start unsichtbar.
+
+Ein relativer Pfad bei \texttt{--save-as} wird gegen das Arbeitsverzeichnis beim Start aufgelöst, der Speichern-unter-Dialog liefert dagegen immer einen absoluten Pfad; beide Seiten können also abweichen. Unter Windows prüft die Kommandozeile zuerst dieselben Speicherpfadregeln (reservierte Namen, Punkt oder Leerzeichen am Ende, Laufwerks-relativ, 260 UTF-16-Einheiten): Ein ungültiges Ziel endet als Nutzungsfehler (Exit-Code 2) mit Optionsname, Pfad und Kategorie und wird nie still umbenannt geschrieben; andere Plattformen überspringen diese Vorprüfung und lassen das Dateisystem den Fehler melden.
+
+Längen zählen durchgehend in UTF-16-Einheiten: ein ASCII-Zeichen zählt 1, ein CJK-Zeichen 1, ein Emoji oder anderes Zeichen der Supplementary Plane 2; die Grenzen sind 255 Einheiten für den Dateinamen und 260 für den gesamten Pfad, und ein Pfad mit dem Präfix \texttt{\textbackslash\textbackslash?\textbackslash} ist von der 260er-Grenze ausgenommen.
 
 \subsection{Formatversion und Kompatibilität}
 
@@ -614,6 +623,7 @@ Sieben Einträge im Datei-Menü & \texttt{project-file-menu} \\
 Dateizuordnung und Doppelklick-Öffnen & \texttt{file-association} \\
 Start-Projektauswahl & \texttt{project-startup-chooser} \\
 Speichern ist atomar & \texttt{project-atomic-save} \\
+Schreibgeschütztes Installationsverzeichnis und Kommandozeilen-Speicherpfade unter Windows & \texttt{project-windows-readonly-install} \\
 Projektdateien und Asset-Pool & \texttt{project-container-assets} \\
 Neu aus Vorlage & \texttt{project-template-new} \\
 Als Vorlage speichern & \texttt{project-template-save} \\

@@ -32,7 +32,7 @@
 
 拖放路由按扩展名判定（大小写不敏感，不按内容猜）：\texttt{.yeban} 是打开工程、不是导入；七种音频扩展 \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} 与 \texttt{.mid} / \texttt{.midi} 走导入；无扩展名及其它扩展（如 \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}）响亮拒绝并点名扩展。MCP 侧对应工具名与 \texttt{yeban\_import\_midi} 同列登记：\texttt{yeban\_import\_musicxml}、\texttt{yeban\_import\_audio}、\texttt{yeban\_export\_midi}。
 
-命令行也可以直接打开：\texttt{yeban-app --open <路径>}。
+命令行也可以直接打开：\texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <路径>}（安装包版不写 PATH；先 cd 进安装目录或把该目录加入 PATH 后，才可用裸 \texttt{yeban-app}）。
 
 \screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息、原生预设库九项}
 
@@ -145,6 +145,15 @@
 
 路径解析接受混用 \texttt{/} 与 \texttt{\textbackslash}，并把连续分隔符压成一个（保留 UNC 开头的两个反斜杠）；UNC 至少要有 \texttt{server/share/file} 三段。长度按 UTF-16 单元计，不是字符数：非 BMP 字符占 2 个单元。容器条目只接受 ASCII 相对路径，分隔符用 \texttt{/}，拒绝反斜杠、冒号、绝对路径和 \texttt{..}。
 
+
+
+\subsection{Windows 上的只读安装目录与命令行保存路径}
+
+Windows MSI 把程序装进 \texttt{Program Files\textbackslash Yeban}（\texttt{perMachine}），该目录对标准账户只读：把工程另存到安装目录下会以 \texttt{Io} 类别失败（权限不足），提示带路径与原样错误。处置：存到「文档」等工作区，或另建用户可写目录；不要为了让保存成功而用管理员身份运行夜半——那会把工程文件与 \texttt{\%APPDATA\%} 下的设置记在管理员账户名下，平时启动反而看不到。
+
+命令行 \texttt{--save-as} 的相对路径按启动时的工作目录解析；界面另存为拿到的始终是绝对路径，所以两侧行为可能不同。Windows 上命令行同样先过上面那套保存路径规则（保留名、尾点尾空格、盘符相对、260 个 UTF-16 单元）：不合法时直接按用法错误退出（退出码 2），提示给出选项名、路径与类别，不会静默改名落盘；其它平台不做这层预检，交给文件系统报错。
+
+长度一律按 UTF-16 码元计：一个 ASCII 字符算 1，一个汉字算 1，一个表情或增补平面字符算 2；上限是文件名 255、整条路径 260 个码元，带 \texttt{\textbackslash\textbackslash?\textbackslash} 前缀的扩展长度路径不受 260 限制。
 
 \subsection{格式版本与兼容性}
 
@@ -531,6 +540,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 文件关联与双击打开 & \texttt{file-association} \\
 启动工程选择器 & \texttt{project-startup-chooser} \\
 保存是原子的 & \texttt{project-atomic-save} \\
+Windows 上的只读安装目录与命令行保存路径 & \texttt{project-windows-readonly-install} \\
 工程文件与资产池 & \texttt{project-container-assets} \\
 从模板新建 & \texttt{project-template-new} \\
 另存为模板 & \texttt{project-template-save} \\

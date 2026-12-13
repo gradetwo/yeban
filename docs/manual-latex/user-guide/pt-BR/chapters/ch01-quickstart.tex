@@ -94,6 +94,17 @@ uma máquina sem monitor. Em uma máquina com pouca memória, compile com
 
 Abertura com clique duplo por plataforma: no Linux (DEB) e no macOS, clicar duas vezes em um arquivo \texttt{.yeban} abre no Yeban (veja a associação de arquivos no capítulo 2); o MSI do Windows não registra associação de extensão, então o clique duplo não abrirá o Yeban --- abra de dentro do aplicativo, ou associe manualmente e inicie com um caminho puro. Arrastar e soltar segue a mesma divisão: no macOS um arquivo \texttt{.yeban} pode ser solto direto na janela; no Windows e no Linux hoje não há alvo para projetos, então um projeto solto é recusado ou simplesmente ignorado (só o arranjo vazio aceita áudio e MIDI).
 
+O MSI do Windows instala para \textbf{todos os usuários} (\texttt{perMachine}, em \texttt{Program Files\textbackslash Yeban}, o que exige direitos de administrador), então uma instalação atende a máquina inteira; já as configurações\index{configurações} existem uma vez por conta do Windows (\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}): idioma, tema, dispositivos de áudio e MIDI, vinculações de MIDI learn e disposição das janelas seguem a conta, portanto outra conta do Windows na mesma máquina precisa configurar tudo de novo. No macOS e no Linux as configurações também ficam por conta sob \texttt{\$HOME}; elas não vêm no instalador.
+
+Um MSI sem assinatura aciona primeiro o SmartScreen no Windows: aparece \emph{O Windows protegeu o computador} e é preciso escolher \emph{Mais informações} $\to$ \emph{Executar assim mesmo} para continuar. Em seguida a instalação \texttt{perMachine} pede elevação por UAC; uma conta padrão precisa digitar uma senha de administrador. Os dois avisos vêm da ausência de assinatura e do escopo da instalação, não de um pacote danificado.
+
+A versão instalada \emph{não} adiciona a pasta ao PATH: use o caminho completo na linha de comando, \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <caminho>}, ou coloque a pasta de instalação no PATH antes de digitar \texttt{yeban-app}; um \texttt{yeban-app} puro não é encontrado em um shell padrão.
+
+\subsection{Desinstalar e limpar}
+
+No Windows abra \emph{Configurações} $\to$ \emph{Aplicativos} $\to$ \emph{Aplicativos instalados} e desinstale o Yeban (a instalação \texttt{perMachine} exige direitos de administrador). A desinstalação remove apenas \texttt{Program Files\textbackslash Yeban} e o atalho do menu Iniciar: \texttt{\%APPDATA\%\textbackslash yeban} (\texttt{settings.json}, \texttt{plugin-failures.json}), o cache em \texttt{\%LOCALAPPDATA\%\textbackslash yeban} e seus projetos permanecem, então reinstalar recupera as configurações antigas. Para limpar de vez, apague essas duas pastas à mão (faça backup do \texttt{settings.json} antes); os projetos ficam na pasta que você escolheu e a desinstalação nunca os toca.
+
+
 \subsection{Primeira execução e a visita guiada}
 
 Na primeira execução, o aplicativo \emph{não} abre automaticamente a visita guiada: se o
@@ -268,6 +279,7 @@ Um clipe também pode ser \textbf{silenciado sozinho}: selecione-o e pressione \
 Seção & Tópico de ajuda \\
 \hline
 Instalação e primeira execução & \texttt{getting-started-install} \\
+Desinstalar e limpar & \texttt{getting-started-uninstall} \\
 Visita guiada & \texttt{getting-started-onboarding} \\
 Barra de menus e barra de transporte & \texttt{interface-transport} \\
 Área de arranjo & \texttt{interface-arrangement} \\

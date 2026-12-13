@@ -1,5 +1,6 @@
 chapter	section	anchor
 01	Installation und erster Start	getting-started-install
+01	Deinstallieren und aufräumen	getting-started-uninstall
 01	Geführte Tour	getting-started-onboarding
 01	Menüleiste und Transportleiste	interface-transport
 01	Arrangierbereich	interface-arrangement
@@ -13,6 +14,7 @@ chapter	section	anchor
 02	Dateizuordnung und Doppelklick-Öffnen	file-association
 02	Start-Projektauswahl	project-startup-chooser
 02	Speichern ist atomar	project-atomic-save
+02	Schreibgeschütztes Installationsverzeichnis und Kommandozeilen-Speicherpfade unter Windows	project-windows-readonly-install
 02	Projektdateien und Asset-Pool	project-container-assets
 02	Neu aus Vorlage	project-template-new
 02	Als Vorlage speichern	project-template-save

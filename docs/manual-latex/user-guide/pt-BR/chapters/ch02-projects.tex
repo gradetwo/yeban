@@ -33,7 +33,7 @@ O menu Arquivo tem nove itens relacionados a projetos:
 
 As rotas de arrastar e soltar seguem a extensão (sem distinguir maiúsculas, nunca adivinhadas pelo conteúdo): \texttt{.yeban} abre um projeto e não é uma importação; as sete extensões de áudio \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} e \texttt{.mid} / \texttt{.midi} são importadas; arquivos sem extensão e todas as outras extensões (como \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}) são recusados em voz alta nomeando a extensão. Os nomes das ferramentas MCP figuram ao lado de \texttt{yeban\_import\_midi}: \texttt{yeban\_import\_musicxml}, \texttt{yeban\_import\_audio} e \texttt{yeban\_export\_midi}.
 
-Também é possível abrir diretamente pela linha de comando: \texttt{yeban-app --open <path>}.
+Também é possível abrir diretamente pela linha de comando: \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <caminho>} (a versão instalada não escreve no PATH; um \texttt{yeban-app} puro só funciona depois de adicionar essa pasta ao PATH).
 
 \screenshot{ch02-file-menu}{O menu Arquivo expandido, rotulando Novo projeto em branco, Novo a partir de modelo, Abrir/Restaurar, Salvar, Salvar como, Salvar como modelo, Renomear projeto e Informações do projeto e Native presets}
 
@@ -171,6 +171,15 @@ Valem mais duas regras de aceitação: uma camada de aspas envolventes é removi
 
 A análise aceita \texttt{/} e \texttt{\textbackslash} misturados e reduz separadores repetidos a um (preservando as duas barras iniciais de um caminho UNC); um caminho UNC exige pelo menos \texttt{server/share/file}. O comprimento é contado em unidades UTF-16, não em caracteres: um caractere fora do BMP ocupa duas unidades. Entradas de arquivo aceitam apenas caminhos relativos ASCII com \texttt{/} e rejeitam barras invertidas, dois-pontos, caminhos absolutos e \texttt{..}.
 
+
+
+\subsection{O diretório de instalação somente leitura e os caminhos de salvamento na linha de comando no Windows}
+
+O MSI do Windows instala em \texttt{Program Files\textbackslash Yeban} (\texttt{perMachine}), um diretório somente leitura para uma conta padrão: salvar um projeto ali falha com a categoria \texttt{Io} (permissões insuficientes), e a mensagem traz o caminho e o erro original. Salve em \emph{Documentos} ou em outra pasta em que o usuário possa escrever; não execute o Yeban como administrador só para o salvamento passar, pois o arquivo do projeto e as configurações em \texttt{\%APPDATA\%} passariam a pertencer à conta de administrador e ficariam invisíveis na execução normal.
+
+Um caminho relativo em \texttt{--save-as} é resolvido contra o diretório de trabalho na inicialização, enquanto a caixa Salvar como sempre devolve um caminho absoluto, então os dois lados podem divergir. No Windows a linha de comando também aplica antes as mesmas regras de caminho (nomes reservados, ponto ou espaço final, relativo à unidade, 260 unidades UTF-16): um destino inválido termina como erro de uso (código de saída 2) com o nome da opção, o caminho e a categoria, e nunca é renomeado em silêncio na gravação; as outras plataformas dispensam essa verificação prévia e deixam o sistema de arquivos relatar o erro.
+
+Os comprimentos são sempre contados em unidades UTF-16: um caractere ASCII conta 1, um caractere CJK conta 1, um emoji ou outro caractere do plano suplementar conta 2; os limites são 255 unidades para o nome do arquivo e 260 para o caminho inteiro, e um caminho estendido com o prefixo \texttt{\textbackslash\textbackslash?\textbackslash} fica isento do limite de 260.
 
 \subsection{Versão do formato e compatibilidade}
 
@@ -625,6 +634,7 @@ Sete entradas no menu Arquivo & \texttt{project-file-menu} \\
 Associação de arquivos e abertura com clique duplo & \texttt{file-association} \\
 Seletor de projeto inicial & \texttt{project-startup-chooser} \\
 Salvar é atômico & \texttt{project-atomic-save} \\
+O diretório de instalação somente leitura e os caminhos de salvamento na linha de comando no Windows & \texttt{project-windows-readonly-install} \\
 Arquivos de projeto e pool de assets & \texttt{project-container-assets} \\
 Novo a partir de modelo & \texttt{project-template-new} \\
 Salvar como modelo & \texttt{project-template-save} \\

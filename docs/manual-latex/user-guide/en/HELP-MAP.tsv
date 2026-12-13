@@ -1,5 +1,6 @@
 chapter	section	anchor
 01	Installation and first launch	getting-started-install
+01	Uninstalling and cleaning up	getting-started-uninstall
 01	Guided Tour	getting-started-onboarding
 01	Menu bar and transport bar	interface-transport
 01	Arrangement area	interface-arrangement
@@ -13,6 +14,7 @@ chapter	section	anchor
 02	File association and double-click open	file-association
 02	Startup project chooser	project-startup-chooser
 02	Saving is atomic	project-atomic-save
+02	The read-only install directory and command-line save paths on Windows	project-windows-readonly-install
 02	Project files and asset pool	project-container-assets
 02	New from template	project-template-new
 02	Save As Template	project-template-save

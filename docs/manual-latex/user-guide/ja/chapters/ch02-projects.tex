@@ -30,7 +30,7 @@
 
 ドラッグ＆ドロップのルーティングは拡張子で判定します（大文字小文字を区別せず、内容からは推測しません）：\texttt{.yeban} はプロジェクトを開くもので、インポートではありません。7種のオーディオ拡張子 \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} と \texttt{.mid} / \texttt{.midi} はインポートされます。拡張子なしとその他の拡張子（\texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3} など）は、拡張子を明示してはっきり拒否されます。MCP ツール名は \texttt{yeban\_import\_midi} と並べて記します：\texttt{yeban\_import\_musicxml}、\texttt{yeban\_import\_audio}、\texttt{yeban\_export\_midi}。
 
-コマンドラインから直接開くこともできます：\texttt{yeban-app --open <path>}。
+コマンドラインから直接開くこともできます：\texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <パス>}（インストール版は PATH を書き換えません。裸の \texttt{yeban-app} は、このディレクトリを PATH に追加してから使えます）。
 
 \screenshot{ch02-file-menu}{展開した「ファイル」メニュー。新規空白プロジェクト、テンプレートから新規作成、開く／復元、保存、名前を付けて保存、テンプレートとして保存、プロジェクト名を変更、プロジェクト情報、Native presetsにラベルを付けた図}
 
@@ -156,6 +156,15 @@
 
 解析は \texttt{/} と \texttt{\textbackslash} の混在を受け入れ、連続する区切りを 1 つにまとめます（UNC 先頭の 2 つのバックスラッシュは保持）。UNC は少なくとも \texttt{server/share/file} の 3 段が必要です。長さは文字数ではなく UTF-16 単位で数え、非 BMP 文字は 2 単位です。アーカイブ項目は \texttt{/} を使う ASCII 相対パスのみを受け入れ、バックスラッシュ、コロン、絶対パス、\texttt{..} を拒否します。
 
+
+
+\subsection{Windows の読み取り専用インストール先とコマンドラインの保存パス}
+
+Windows の MSI は \texttt{Program Files\textbackslash Yeban}（\texttt{perMachine}）にインストールし、このフォルダーは標準アカウントでは読み取り専用です。インストール先へプロジェクトを保存すると \texttt{Io} 区分（権限不足）で失敗し、パスと元のエラーが表示されます。「ドキュメント」など書き込めるフォルダーに保存してください。保存を通すために夜半を管理者として実行しないでください。プロジェクトファイルと \texttt{\%APPDATA\%} の設定が管理者アカウントのものになり、通常の起動では見えなくなります。
+
+コマンドラインの \texttt{--save-as} に相対パスを渡すと起動時の作業ディレクトリを基準に解決されますが、名前を付けて保存のダイアログは常に絶対パスを返すため、両者は一致しないことがあります。Windows ではコマンドラインも上記の保存パス規則（予約名、末尾のピリオドや空白、ドライブ相対、260 UTF-16 単位）を先に適用し、不正な指定は使い方のエラー（終了コード 2）として、オプション名・パス・区分を示して終了します。黙って改名して書き込むことはありません。他のプラットフォームはこの事前検査を行わず、ファイルシステムのエラーをそのまま報告します。
+
+長さはすべて UTF-16 コード単位で数えます。ASCII 文字は 1、漢字などの CJK 文字は 1、絵文字や追加面の文字は 2 です。上限はファイル名 255 単位、パス全体 260 単位で、\texttt{\textbackslash\textbackslash?\textbackslash} 接頭辞の拡張長パスは 260 の制限を受けません。
 
 \subsection{フォーマットのバージョンと互換性}
 
@@ -558,6 +567,7 @@ Yeban には独立した「履歴バージョン」機能はありません。�
 ファイル関連付けとダブルクリックで開く & \texttt{file-association} \\
 起動時プロジェクト選択画面 & \texttt{project-startup-chooser} \\
 保存はアトミック & \texttt{project-atomic-save} \\
+Windows の読み取り専用インストール先とコマンドラインの保存パス & \texttt{project-windows-readonly-install} \\
 プロジェクトファイルとアセットプール & \texttt{project-container-assets} \\
 テンプレートから新規作成 & \texttt{project-template-new} \\
 テンプレートとして保存 & \texttt{project-template-save} \\

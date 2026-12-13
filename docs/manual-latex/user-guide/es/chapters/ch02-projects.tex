@@ -33,7 +33,7 @@ El menú Archivo tiene nueve elementos relacionados con el proyecto:
 
 Las rutas de arrastrar y soltar siguen la extensión (sin distinguir mayúsculas, nunca adivinadas por el contenido): \texttt{.yeban} abre un proyecto y no es una importación; las siete extensiones de audio \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} y \texttt{.mid} / \texttt{.midi} se importan; los archivos sin extensión y todas las demás extensiones (como \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}) se rechazan en voz alta nombrando la extensión. Los nombres de herramientas MCP figuran junto a \texttt{yeban\_import\_midi}: \texttt{yeban\_import\_musicxml}, \texttt{yeban\_import\_audio} y \texttt{yeban\_export\_midi}.
 
-También puedes abrir directamente desde la línea de comandos: \texttt{yeban-app --open <path>}.
+También puedes abrir directamente desde la línea de comandos: \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <ruta>} (la versión instalada no escribe el PATH; un \texttt{yeban-app} a secas solo funciona tras añadir ese directorio al PATH).
 
 \screenshot{ch02-file-menu}{El menú Archivo desplegado, con Nuevo proyecto en blanco, Nuevo desde plantilla, Abrir/Restaurar, Guardar, Guardar como, Guardar como plantilla, Renombrar proyecto e Información del proyecto y Native presets etiquetados}
 
@@ -173,6 +173,15 @@ Rigen dos reglas de aceptación más: se quita primero una capa de comillas envo
 
 El análisis acepta \texttt{/} y \texttt{\textbackslash} mezclados y reduce los separadores repetidos a uno (conservando las dos barras iniciales de una ruta UNC); una ruta UNC necesita al menos \texttt{server/share/file}. La longitud se cuenta en unidades UTF-16, no en caracteres: un carácter no BMP ocupa dos unidades. Las entradas de archivo solo aceptan rutas relativas ASCII con \texttt{/} y rechazan barras invertidas, dos puntos, rutas absolutas y \texttt{..}.
 
+
+
+\subsection{El directorio de instalación de solo lectura y las rutas de guardado en la línea de comandos en Windows}
+
+El MSI de Windows instala en \texttt{Program Files\textbackslash Yeban} (\texttt{perMachine}), un directorio de solo lectura para una cuenta estándar: guardar un proyecto ahí falla con la categoría \texttt{Io} (permisos insuficientes) y el mensaje incluye la ruta y el error original. Guarde en \emph{Documentos} o en otra carpeta donde el usuario pueda escribir; no ejecute Yeban como administrador para que el guardado funcione, porque entonces el archivo del proyecto y los ajustes de \texttt{\%APPDATA\%} quedarían a nombre de la cuenta de administrador y no se verían al iniciar normalmente.
+
+Una ruta relativa en \texttt{--save-as} se resuelve contra el directorio de trabajo del arranque, mientras que el diálogo Guardar como siempre devuelve una ruta absoluta, así que ambos lados pueden diferir. En Windows la línea de comandos aplica primero esas mismas reglas de ruta (nombres reservados, punto o espacio final, relativa a unidad, 260 unidades UTF-16): un destino inválido termina como error de uso (código de salida 2) con el nombre de la opción, la ruta y la categoría, y nunca se renombra en silencio al escribir; otras plataformas omiten esa comprobación previa y dejan que el sistema de archivos informe del error.
+
+Las longitudes se cuentan siempre en unidades UTF-16: un carácter ASCII cuenta 1, un carácter CJK cuenta 1, un emoji u otro carácter del plano suplementario cuenta 2; los límites son 255 unidades para el nombre de archivo y 260 para la ruta completa, y una ruta extendida con el prefijo \texttt{\textbackslash\textbackslash?\textbackslash} queda exenta del límite de 260.
 
 \subsection{Versión del formato y compatibilidad}
 
@@ -622,6 +631,7 @@ Siete entradas en el menú Archivo & \texttt{project-file-menu} \\
 Asociación de archivos y apertura con doble clic & \texttt{file-association} \\
 Selector de proyectos al arrancar & \texttt{project-startup-chooser} \\
 Guardar es atómico & \texttt{project-atomic-save} \\
+El directorio de instalación de solo lectura y las rutas de guardado en la línea de comandos en Windows & \texttt{project-windows-readonly-install} \\
 Archivos de proyecto y banco de recursos & \texttt{project-container-assets} \\
 Nuevo desde plantilla & \texttt{project-template-new} \\
 Guardar como plantilla & \texttt{project-template-save} \\

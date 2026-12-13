@@ -32,7 +32,7 @@ Le menu Fichier comporte neuf éléments liés au projet :
 
 Les routes du glisser-déposer suivent l'extension (sans tenir compte de la casse, jamais devinées d'après le contenu) : \texttt{.yeban} ouvre un projet et n'est pas un import ; les sept extensions audio \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} ainsi que \texttt{.mid} / \texttt{.midi} sont importées ; les fichiers sans extension et toutes les autres extensions (comme \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}) sont refusés bruyamment en nommant l'extension. Les noms d'outils MCP figurent à côté de \texttt{yeban\_import\_midi} : \texttt{yeban\_import\_musicxml}, \texttt{yeban\_import\_audio} et \texttt{yeban\_export\_midi}.
 
-Vous pouvez également ouvrir directement depuis la ligne de commande : \texttt{yeban-app --open <path>}.
+Vous pouvez également ouvrir directement depuis la ligne de commande : \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <chemin>} (la version installée n’écrit pas le PATH ; un simple \texttt{yeban-app} ne marche qu’après avoir ajouté ce dossier au PATH).
 
 \screenshot{ch02-file-menu}{Le menu Fichier déployé, avec les entrées Nouveau projet vide, Nouveau à partir d'un modèle, Ouvrir / Restaurer un projet, Enregistrer, Enregistrer sous, Enregistrer comme modèle, Renommer le projet et Informations du projet et Native presets}
 
@@ -169,6 +169,15 @@ Deux règles d'acceptation supplémentaires s'appliquent : une couche de guillem
 
 L'analyse accepte \texttt{/} et \texttt{\textbackslash} mélangés et réduit les séparateurs répétés à un seul (en conservant les deux barres initiales d'un chemin UNC) ; un chemin UNC exige au moins \texttt{server/share/file}. La longueur se compte en unités UTF-16, pas en caractères : un caractère hors BMP occupe deux unités. Les entrées d'archive n'acceptent que des chemins relatifs ASCII avec \texttt{/} et refusent les barres obliques inverses, les deux-points, les chemins absolus et \texttt{..}.
 
+
+
+\subsection{Le dossier d’installation en lecture seule et les chemins d’enregistrement en ligne de commande sous Windows}
+
+Le MSI Windows installe dans \texttt{Program Files\textbackslash Yeban} (\texttt{perMachine}), un dossier en lecture seule pour un compte standard : y enregistrer un projet échoue avec la catégorie \texttt{Io} (permissions insuffisantes), le message portant le chemin et l’erreur d’origine. Enregistrez plutôt dans \emph{Documents} ou dans un autre dossier accessible en écriture ; ne lancez pas Yeban en administrateur pour que l’enregistrement passe, car le fichier de projet et les réglages sous \texttt{\%APPDATA\%} appartiendraient alors au compte administrateur et resteraient invisibles au lancement normal.
+
+Un chemin relatif passé à \texttt{--save-as} est résolu par rapport au répertoire de travail au lancement, alors que la boîte Enregistrer sous renvoie toujours un chemin absolu : les deux côtés peuvent donc différer. Sous Windows, la ligne de commande applique d’abord les mêmes règles de chemin (noms réservés, point ou espace final, relatif au lecteur, 260 unités UTF-16) : une cible invalide se termine en erreur d’usage (code de sortie 2) avec le nom de l’option, le chemin et la catégorie, et n’est jamais renommée en silence à l’écriture ; les autres plateformes sautent ce contrôle préalable et laissent le système de fichiers signaler l’erreur.
+
+Les longueurs se comptent partout en unités UTF-16 : un caractère ASCII compte 1, un caractère CJK compte 1, un emoji ou tout autre caractère du plan supplémentaire compte 2 ; les limites sont 255 unités pour le nom de fichier et 260 pour le chemin complet, et un chemin étendu préfixé par \texttt{\textbackslash\textbackslash?\textbackslash} échappe à la limite de 260.
 
 \subsection{Version du format et compatibilité}
 
@@ -628,6 +637,7 @@ Sept entrées dans le menu Fichier & \texttt{project-file-menu} \\
 Association de fichiers et ouverture par double-clic & \texttt{file-association} \\
 Le choix du projet de démarrage & \texttt{project-startup-chooser} \\
 Sauver est atomique & \texttt{project-atomic-save} \\
+Le dossier d’installation en lecture seule et les chemins d’enregistrement en ligne de commande sous Windows & \texttt{project-windows-readonly-install} \\
 Fichiers de projet et le groupe d'actifs & \texttt{project-container-assets} \\
 Nouveau à partir d'un modèle & \texttt{project-template-new} \\
 Enregistrer comme modèle & \texttt{project-template-save} \\

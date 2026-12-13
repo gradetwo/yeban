@@ -93,6 +93,17 @@ macOS에서는 먼저 \texttt{xcode-select --install}을 실행한 뒤 \texttt{g
 
 두 번 클릭으로 여는 동작은 플랫폼마다 다릅니다. Linux(DEB)와 macOS에서는 \texttt{.yeban} 파일을 두 번 클릭하면 Yeban으로 열립니다(파일 연결은 2장 참조). Windows MSI는 확장자 연결을 등록하지 않으므로 두 번 클릭해도 Yeban으로 열리지 않습니다. 앱 안에서 열거나, 수동으로 연결한 뒤 옵션 없는 경로로 실행하세요. 끌어다 놓기도 같은 구도입니다. macOS에서는 \texttt{.yeban}을 창에 그대로 떨어뜨려 열 수 있습니다. Windows와 Linux에는 아직 프로젝트용 드롭 지점이 없어 떨어뜨린 프로젝트는 거부되거나 아무 반응이 없습니다(빈 편곡 영역만 오디오와 MIDI를 받습니다).
 
+Windows MSI는 \textbf{모든 사용자}용으로 설치됩니다(\texttt{perMachine}, \texttt{Program Files\textbackslash Yeban}에 설치, 관리자 권한 필요). 설치 한 번이면 PC 전체가 사용할 수 있습니다. 반면 설정\index{설정}은 Windows 계정마다 하나씩(\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}) 존재하며, 언어·테마·오디오 및 MIDI 장치·MIDI 학습 바인딩·창 배치는 모두 계정을 따릅니다. 같은 PC라도 다른 Windows 계정으로 로그인하면 각각 다시 설정해야 합니다. macOS와 Linux도 설정을 \texttt{\$HOME} 아래 계정별로 저장하며, 설치 프로그램에 포함되지 않습니다.
+
+서명되지 않은 MSI는 Windows에서 먼저 SmartScreen에 걸립니다. “Windows에서 PC를 보호했습니다”가 뜨면 “추가 정보” $\to$ “실행”을 선택해야 계속됩니다. 이어서 \texttt{perMachine} 설치가 UAC로 관리자 권한을 요구하며, 표준 계정은 관리자 암호를 입력해야 합니다. 두 안내는 서명 여부와 설치 범위 때문이며, 패키지 손상이 아닙니다.
+
+설치본은 설치 폴더를 PATH에 \emph{추가하지 않습니다}. 명령줄에서는 전체 경로 \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <경로>}를 쓰거나, 설치 폴더를 PATH에 넣은 뒤 \texttt{yeban-app}을 실행하세요. 기본 셸에서 \texttt{yeban-app}만 입력하면 찾지 못합니다.
+
+\subsection{제거와 정리}
+
+Windows에서는 “설정” $\to$ “앱” $\to$ “설치된 앱”에서 Yeban을 제거합니다(\texttt{perMachine} 설치는 관리자 권한 필요). 제거는 \texttt{Program Files\textbackslash Yeban}과 시작 메뉴 바로 가기만 지우며, \texttt{\%APPDATA\%\textbackslash yeban}(\texttt{settings.json}, \texttt{plugin-failures.json}), \texttt{\%LOCALAPPDATA\%\textbackslash yeban} 캐시와 프로젝트 파일은 남으므로 다시 설치하면 이전 설정이 그대로 돌아옵니다. 완전히 지우려면 이 두 폴더를 직접 삭제하세요(삭제 전 \texttt{settings.json} 백업). 프로젝트 파일은 사용자가 고른 폴더에 있고 제거가 건드리지 않습니다.
+
+
 \subsection{첫 실행과 온보딩 투어}
 
 첫 실행 시 앱은 온보딩 투어\index{온보딩 투어 (onboarding tour)}를 \emph{자동으로 열지 않습니다}: 시작 선택기가 열려 있으면 투어가
@@ -262,6 +273,7 @@ SFZ 악기를 고른 뒤 타임라인에 오디오 클립을 놓습니다. Space
 절 & 도움말 주제 \\
 \hline
 설치와 첫 실행 & \texttt{getting-started-install} \\
+제거와 정리 & \texttt{getting-started-uninstall} \\
 온보딩 투어 & \texttt{getting-started-onboarding} \\
 메뉴 바와 전송 바 & \texttt{interface-transport} \\
 편곡 영역 & \texttt{interface-arrangement} \\
