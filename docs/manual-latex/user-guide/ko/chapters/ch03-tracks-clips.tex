@@ -640,15 +640,15 @@ Windows에서는 환경 변수 \texttt{YEBAN\_VST3\_PATHS}와 \texttt{YEBAN\_CLA
 \texttt{noise\_seed} & --- & $0.0$--$16777215.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{노이즈 게이트/익스팬더/더커 (gate)}} \\
 \texttt{gate\_threshold\_db} & dB & $-80.0$--$0.0$ & $-40.0$ \\
-\texttt{gate\_range\_db} & dB & $-96.0$--$0.0$ & $-60.0$ \\
-\texttt{gate\_ratio} & :1 & $1.0$--$100.0$ & $10.0$ \\
-\texttt{gate\_attack\_s} & s & $0.0005$--$0.25$ & $0.002$ \\
-\texttt{gate\_hold\_s} & s & $0.0$--$1.0$ & $0.05$ \\
-\texttt{gate\_release\_s} & s & $0.005$--$2.0$ & $0.12$ \\
+\texttt{gate\_range\_db} & dB & $-96.0$--$0.0$ & $-80.0$ \\
+\texttt{gate\_ratio} & :1 & $1.0$--$100.0$ & $20.0$ \\
+\texttt{gate\_attack\_s} & s & $0.0001$--$0.1$ & $0.001$ \\
+\texttt{gate\_hold\_s} & s & $0.0$--$1.0$ & $0.02$ \\
+\texttt{gate\_release\_s} & s & $0.005$--$2.0$ & $0.1$ \\
 \texttt{gate\_mode} & --- & $0.0$--$2.0$ & $0.0$ \\
 \texttt{gate\_hpf\_hz} & Hz & $20.0$--$2000.0$ & $0.0$ \\
 \texttt{gate\_lpf\_hz} & Hz & $200.0$--$20000.0$ & $20000.0$ \\
-\texttt{gate\_hysteresis\_db} & dB & $0.0$--$24.0$ & $2.0$ \\
+\texttt{gate\_hysteresis\_db} & dB & $0.0$--$12.0$ & $2.0$ \\
 \bottomrule
 \end{longtable}
 
@@ -725,7 +725,7 @@ $2.0$ s 상한에 잘립니다. 핑퐁은 교차 피드백으로 반복마다 �
 
 \subsection{더커(Ducker): \texttt{gate\_mode} $=2$}
 
-위 표의 마지막 그룹이 노이즈 게이트 그룹(gate)이다. \texttt{gate\_mode}는 $0$이 게이트, $1$이 익스팬더, $2$가 더커이며 기본값은 $0$이다. 더커 모드에서 검파기는 사이드체인 키 신호를 본다(키 소스 연결은 제~\ref{ch:mixer-overview}~장의 사이드체인 키 소스 절 참조). 키 신호가 \texttt{gate\_threshold\_db}를 넘으면 이 트랙의 프로그램 신호가 낮아지고, 키 신호 자체는 믹스에 들어가지 않는다. \texttt{gate\_range\_db}가 더킹 깊이의 상한이다---프로그램을 어디까지 깊이 누르는지(음수 값. $0$은 더킹 없음, $-12$는 최대 $12$ dB 낮춤). \texttt{gate\_ratio}는 감쇠 기울기, \texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s}는 눌림·유지·복귀 시간, \texttt{gate\_hysteresis\_db}는 스레시홀드 근처 떨림 방지, \texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz}는 검파 신호만 필터링한다(기본값 $0$/$20000$은 바이패스). \texttt{gate\_mode}만 바꿔서는 프리셋이 적용되지 않는다. 권장 더커 시작값은 하나씩 써야 한다: threshold $-24$ dB, range $-12$ dB, ratio $10$, attack $0.005$ s, hold $0.05$ s, release $0.2$ s, hysteresis $2$ dB, hpf $80$ Hz.
+위 표의 마지막 그룹이 노이즈 게이트 그룹(gate)이다. \texttt{gate\_mode}는 $0$이 게이트, $1$이 익스팬더, $2$가 더커이며 기본값은 $0$이다. 더커 모드에서 검파기는 사이드체인 키 신호를 본다(키 소스 연결은 제~\ref{ch:mixer-overview}~장의 사이드체인 키 소스 절 참조). 키 신호가 \texttt{gate\_threshold\_db}를 넘으면 이 트랙의 프로그램 신호가 낮아지고, 키 신호 자체는 믹스에 들어가지 않는다. \texttt{gate\_range\_db}가 더킹 깊이의 상한이다---프로그램을 어디까지 깊이 누르는지(음수 값. $0$은 더킹 없음, $-12$는 최대 $12$ dB 낮춤). \texttt{gate\_ratio}는 감쇠 기울기, \texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s}는 눌림·유지·복귀 시간, \texttt{gate\_hysteresis\_db}는 스레시홀드 근처 떨림 방지, \texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz}는 검파 신호만 필터링한다(기본값 $0$/$20000$은 바이패스). \texttt{gate\_mode}만 바꿔서는 프리셋이 적용되지 않는다. 권장 더커 시작값은 하나씩 써야 한다: threshold $-24$ dB, range $-12$ dB, ratio $10$, attack $0.005$ s, hold $0.05$ s, release $0.2$ s, hysteresis $2$ dB, hpf $80$ Hz. \texttt{NoiseGate}를 한 번에 삽입하면 삽입 시드(range $-60$ dB, ratio $10$, attack $0.002$ s, hold $0.05$ s, release $0.12$ s)로 노브가 놓인다. 이는 초기 노브 위치이며 위 표의 계약 기본값이 아니다.
 
 GUI에는 더커(노이즈 게이트도) 편집기가 없다. 랙 버튼도 파라미터 패널도 없으므로 화면에서 노브를 찾지 말 것. 장착은 \texttt{fx:gate} 명령이나 MCP의 \texttt{insertDevice}(기기 \texttt{NoiseGate})로 하고, 파라미터는 프로젝트 데이터, MCP 또는 오토메이션 레인으로 쓴다---열 개 파라미터 모두 자동화할 수 있고, 점 별칭 \texttt{gate.*}는 밑줄 이름과 동등하다. 검파 타입은 파라미터 계약에 없으며 항상 피크 검파이다.
 

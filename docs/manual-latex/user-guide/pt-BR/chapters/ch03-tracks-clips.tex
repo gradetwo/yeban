@@ -647,15 +647,15 @@ Parâmetro & Unidade & Faixa & Padrão \\
 \texttt{noise\_seed} & --- & $0.0$--$16777215.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Porta de ruído / expansor / ducker (gate)}} \\
 \texttt{gate\_threshold\_db} & dB & $-80.0$--$0.0$ & $-40.0$ \\
-\texttt{gate\_range\_db} & dB & $-96.0$--$0.0$ & $-60.0$ \\
-\texttt{gate\_ratio} & :1 & $1.0$--$100.0$ & $10.0$ \\
-\texttt{gate\_attack\_s} & s & $0.0005$--$0.25$ & $0.002$ \\
-\texttt{gate\_hold\_s} & s & $0.0$--$1.0$ & $0.05$ \\
-\texttt{gate\_release\_s} & s & $0.005$--$2.0$ & $0.12$ \\
+\texttt{gate\_range\_db} & dB & $-96.0$--$0.0$ & $-80.0$ \\
+\texttt{gate\_ratio} & :1 & $1.0$--$100.0$ & $20.0$ \\
+\texttt{gate\_attack\_s} & s & $0.0001$--$0.1$ & $0.001$ \\
+\texttt{gate\_hold\_s} & s & $0.0$--$1.0$ & $0.02$ \\
+\texttt{gate\_release\_s} & s & $0.005$--$2.0$ & $0.1$ \\
 \texttt{gate\_mode} & --- & $0.0$--$2.0$ & $0.0$ \\
 \texttt{gate\_hpf\_hz} & Hz & $20.0$--$2000.0$ & $0.0$ \\
 \texttt{gate\_lpf\_hz} & Hz & $200.0$--$20000.0$ & $20000.0$ \\
-\texttt{gate\_hysteresis\_db} & dB & $0.0$--$24.0$ & $2.0$ \\
+\texttt{gate\_hysteresis\_db} & dB & $0.0$--$12.0$ & $2.0$ \\
 \bottomrule
 \end{longtable}
 
@@ -739,7 +739,7 @@ inverte a fase.
 
 \subsection{Ducker: \texttt{gate\_mode} $=2$}
 
-O último grupo da tabela acima é o grupo da porta de ruído (gate): \texttt{gate\_mode} vale $0$ para gate, $1$ para expansor e $2$ para ducker, com padrão $0$. No modo ducker, o detector observa o sinal de chave do sidechain (veja a seção de fonte de sidechain do capítulo~\ref{ch:mixer-overview} para conectar uma fonte de chave): quando a chave passa de \texttt{gate\_threshold\_db}, o sinal de programa desta faixa é abaixado, e a chave em si nunca entra na mixagem. \texttt{gate\_range\_db} é o limite de profundidade do ducking --- até onde o programa é empurrado para baixo (valor negativo; $0$ significa sem ducking, $-12$ significa no máximo $12$ dB de redução); \texttt{gate\_ratio} é a inclinação da redução, \texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s} são os tempos de descida, sustentação e retorno, \texttt{gate\_hysteresis\_db} evita oscilação no limiar, e \texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz} filtram apenas o sinal do detector (os padrões $0$/$20000$ significam bypass). Mudar só o \texttt{gate\_mode} não aplica nenhum preset; escreva o ponto de partida recomendado do ducker valor a valor: threshold $-24$ dB, range $-12$ dB, ratio $10$, attack $0{,}005$ s, hold $0{,}05$ s, release $0{,}2$ s, hysteresis $2$ dB, hpf $80$ Hz.
+O último grupo da tabela acima é o grupo da porta de ruído (gate): \texttt{gate\_mode} vale $0$ para gate, $1$ para expansor e $2$ para ducker, com padrão $0$. No modo ducker, o detector observa o sinal de chave do sidechain (veja a seção de fonte de sidechain do capítulo~\ref{ch:mixer-overview} para conectar uma fonte de chave): quando a chave passa de \texttt{gate\_threshold\_db}, o sinal de programa desta faixa é abaixado, e a chave em si nunca entra na mixagem. \texttt{gate\_range\_db} é o limite de profundidade do ducking --- até onde o programa é empurrado para baixo (valor negativo; $0$ significa sem ducking, $-12$ significa no máximo $12$ dB de redução); \texttt{gate\_ratio} é a inclinação da redução, \texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s} são os tempos de descida, sustentação e retorno, \texttt{gate\_hysteresis\_db} evita oscilação no limiar, e \texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz} filtram apenas o sinal do detector (os padrões $0$/$20000$ significam bypass). Mudar só o \texttt{gate\_mode} não aplica nenhum preset; escreva o ponto de partida recomendado do ducker valor a valor: threshold $-24$ dB, range $-12$ dB, ratio $10$, attack $0{,}005$ s, hold $0{,}05$ s, release $0{,}2$ s, hysteresis $2$ dB, hpf $80$ Hz. Inserir \texttt{NoiseGate} com um clique posiciona os botões pela semente de inserção (range $-60$ dB, ratio $10$, attack $0{,}002$ s, hold $0{,}05$ s, release $0{,}12$ s); essa é a posição inicial dos botões, não o padrão de contrato da tabela acima.
 
 A GUI não tem editor de ducker (nem de porta de ruído): não há botão no rack nem painel de parâmetros, então não procure controles na interface. Carregue-o com o comando \texttt{fx:gate} ou com o \texttt{insertDevice} do MCP (dispositivo \texttt{NoiseGate}) e escreva os parâmetros pelos dados do projeto, pelo MCP ou por lanes de automação --- os dez parâmetros podem ser automatizados, e os aliases com ponto \texttt{gate.*} equivalem aos nomes com sublinhado. O tipo de detector não está no contrato de parâmetros; a detecção é sempre de pico.
 
