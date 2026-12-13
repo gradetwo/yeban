@@ -286,18 +286,8 @@ impl Convolution {
         }
     }
 
-    /// 设定脉冲响应。**这是本类型唯一的分配入口**，必须在音频回调之外调用。
-    pub fn set_impulse_response(&mut self, ir: &[f32]) -> usize {
-        let frames = ir.len().min(CONV_MAX_IR_FRAMES);
-        if frames == 0 {
-            return self.reject_impulse_response();
-        }
-
-        if ir[..frames].iter().all(|&v| v == 0.0) {
-            return self.set_silent_impulse_response(frames);
-        }
-
-        let partitions = frames.div_ceil(CONV_BLOCK_FRAMES);
+    /// 按目标分区数预分配全部内部缓冲（同长度重复调用时零分配）。
+    fn ensure_buffers(&mut self, partitions: usize) {
         let span = partitions * CONV_BINS;
         if self.ir_re.len() != span {
             self.ir_re = vec![0.0; span];
@@ -329,6 +319,23 @@ impl Convolution {
         }
         if self.hist_nonzero.len() < partitions {
             self.hist_nonzero.resize(partitions, false);
+        }
+    }
+
+    /// 设定脉冲响应。**这是本类型唯一的分配入口**，必须在音频回调之外调用。
+    pub fn set_impulse_response(&mut self, ir: &[f32]) -> usize {
+        let frames = ir.len().min(CONV_MAX_IR_FRAMES);
+        if frames == 0 {
+            return self.reject_impulse_response();
+        }
+
+        let partitions = frames.div_ceil(CONV_BLOCK_FRAMES);
+        // 即便整条 IR 全为零（例如引擎预建卷积池时的全零占位预热），也要把内部缓冲预分配到位，
+        // 保证后续实时线程首次切入同长度非零 IR 时零分配。
+        self.ensure_buffers(partitions);
+
+        if ir[..frames].iter().all(|&v| v == 0.0) {
+            return self.set_silent_impulse_response(frames);
         }
 
         let mut any_ir_nonzero = false;
