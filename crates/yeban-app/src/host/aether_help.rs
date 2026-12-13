@@ -6846,7 +6846,9 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
                     plugin_set_rows(&ui, &mut state.borrow_mut(), report);
                 }
                 Some(Err(())) => {
-                    ui.set_plugin_scan_status("扫描线程异常结束；没有结果可显示".into());
+                    ui.set_plugin_scan_status(
+                        crate::tr!("扫描线程异常结束；没有结果可显示").into(),
+                    );
                 }
                 None => {}
             }
@@ -6868,7 +6870,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
             ui.set_plugin_selected_row(index as i32);
             ui.set_ara_plugin_path(path.into());
             ui.set_plugin_error("".into());
-            ui.set_plugin_notice(format!("已选中: {title}").into());
+            ui.set_plugin_notice(crate::trf!("已选中: {}", title).into());
         }
     });
 
@@ -6883,7 +6885,7 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
                 .get(usize::try_from(index).unwrap_or(usize::MAX))
                 .cloned()
             else {
-                ui.set_plugin_error("没有选中可切换的插件行".into());
+                ui.set_plugin_error(crate::tr!("没有选中可切换的插件行").into());
                 return;
             };
             let entry = crate::settings::PluginStatusEntry {
@@ -6897,7 +6899,8 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
             let want_disabled = !row.disabled;
             if !crate::settings::set_plugin_disabled_async(&entry, want_disabled) {
                 ui.set_plugin_error(
-                    "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态".into(),
+                    crate::tr!("插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态")
+                        .into(),
                 );
             } else {
                 ui.set_plugin_error("".into());

@@ -5745,3 +5745,17 @@ msgstr "Enviar pulso de reloj"
 
 msgid "停止时钟"
 msgstr "Detener reloj"
+
+# --- plugin panel feedback (T-FIX-2018701) ---
+msgid "扫描线程异常结束；没有结果可显示"
+msgstr "El hilo de escaneo terminó de forma inesperada; no hay resultados que mostrar"
+
+msgid "已选中: {}"
+msgstr "Seleccionado: {}"
+
+msgid "没有选中可切换的插件行"
+msgstr "No hay ninguna fila de Plug-in seleccionada para alternar"
+
+msgid "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态"
+msgstr "No se pudo escribir la lista de Plug-in desactivados en los ajustes: sigue vigente en esta sesión, pero el estado anterior podría volver en el próximo arranque"
+

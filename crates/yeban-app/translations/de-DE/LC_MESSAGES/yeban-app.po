@@ -5744,3 +5744,17 @@ msgstr "Taktimpuls senden"
 
 msgid "停止时钟"
 msgstr "Takt stoppen"
+
+# --- plugin panel feedback (T-FIX-2018701) ---
+msgid "扫描线程异常结束；没有结果可显示"
+msgstr "Der Scan-Thread wurde unerwartet beendet; es gibt keine Ergebnisse zum Anzeigen"
+
+msgid "已选中: {}"
+msgstr "Ausgewählt: {}"
+
+msgid "没有选中可切换的插件行"
+msgstr "Keine Plug-in-Zeile zum Umschalten ausgewählt"
+
+msgid "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态"
+msgstr "Das Zurückschreiben der Liste deaktivierter Plug-ins in die Einstellungen ist fehlgeschlagen: Sie gilt in dieser Sitzung weiter, beim nächsten Start kann jedoch der alte Zustand zurückkehren"
+

@@ -5748,3 +5748,17 @@ msgstr "Send clock pulse"
 
 msgid "停止时钟"
 msgstr "Stop clock"
+
+# --- plugin panel feedback (T-FIX-2018701) ---
+msgid "扫描线程异常结束；没有结果可显示"
+msgstr "The scan thread ended unexpectedly; there are no results to show"
+
+msgid "已选中: {}"
+msgstr "Selected: {}"
+
+msgid "没有选中可切换的插件行"
+msgstr "No plug-in row is selected to toggle"
+
+msgid "插件禁用表写回设置失败：本次会话仍生效，但下次启动可能恢复旧状态"
+msgstr "Writing the disabled plug-in list back to settings failed: it still applies this session, but the old state may return on the next start"
+
