@@ -70,6 +70,10 @@
 
 颜色取自工程的轨道色字段（可为空）。合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字，大小写不限，3 位按 CSS 规则展开成 6 位；界面显示时统一规范为 \texttt{\#RRGGBB}。字段缺失、留空或写法非法（含空白、\texttt{\#RRGGBBAA}、\texttt{rgb(...)} 等）时，回退到 \texttt{\#2C3A63}，不会猜测相近颜色。
 
+颜色面补登记：Session 片段格底色按轨色与标记色混色，淡入/淡出区再由 \texttt{clip\_fade\_color} 以 50\% 权重派生；新建轨 \texttt{color=None}，不自动轮换调色板，界面显示中性色；MCP \texttt{setTrackColor} 不校验十六进制，任意字符串都会写入、只在显示时回退；主控改色同样走 \texttt{setTrackColor}；选中轨色同时出现在左侧面板与底部控制台；色块的无障碍标签在颜色名为空时回退为轨道名。
+
+颜色取自工程的轨道色字段（可为空）。合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字，大小写不限，3 位按 CSS 规则展开成 6 位；界面显示时统一规范为 \texttt{\#RRGGBB}。字段缺失、留空或写法非法（含空白、\texttt{\#RRGGBBAA}、\texttt{rgb(...)} 等）时，回退到中性石板色 \texttt{\#2C3A63}，不会猜测相近颜色。
+
 轨道色目前是只读投影：色标只用于显示，界面没有拾色器或改色入口，点击色标不会改色。
 
 轨道色标是轨道的身份色，不是录音或播放状态。它决定编曲区轨道头左缘的竖条（3.5px，选中时 5px），并派生出其它显示色：时间线片段的底色、文字与标记由轨道色按对比度派生；段落卡的整张背景用段落自己的颜色；会话视图里每个场景显示 12$\times$12 的色块。选中轨道的颜色还会作为底部控制台的强调色。 派生阈值登记如下（\texttt{bridge.rs} 的 \texttt{clip\_base\_color} / \texttt{clip\_text\_color}）：片段底色若与白字的对比度不足 3.05，就逐步压暗（保持色相与饱和度、降低明度）直到与白字对比 $\geq$3.05 为止；片段文字色在近白（\texttt{\#F1F5F9}）、纯白、纯黑三者中按序取第一个与底色对比 $\geq$4.5 者，三者皆不足时回退纯黑。对比度按 WCAG 相对亮度公式计算。用户不能直接指定片段底色或文字色，改轨道色即按上述阈值重新派生。
@@ -84,7 +88,7 @@
 
 轨道头左缘的竖条是轨道身份色、不按类型着色；类型信息来自一颗文本徽标：有第一插入槽时显示其音色或效果名（\texttt{insert1}），该槽为空时显示轨道类型文本（\texttt{midi} / \texttt{audio} / \texttt{aux-return}），末尾带「[v]」，点击徽标打开音色/效果选择菜单（\texttt{crates/yeban-app/ui/arrangement.slint:1832}）。没有另配图标字形。
 
-场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:812}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
+场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:812}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
 
 经 MCP 写段落色（\texttt{setSection} 的 \texttt{color}）时，合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字；空串与非法写法会被响亮拒绝、整笔不写入，不会静默存下再在显示时回退 \texttt{\#2C3A63}。清除颜色传 \texttt{null}。
 
