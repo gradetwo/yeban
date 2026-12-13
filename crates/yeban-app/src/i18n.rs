@@ -331,4 +331,51 @@ mod arrangement_folder_lane_catalog_tests {
             }
         }
     }
+
+    /// T-FIX-2017778（审计620 F-04）：MIDI 学习 12 条提示文案必须在
+    /// 8 份词表各恰好 1 条且译文非空，八语界面不得回落中文。
+    #[test]
+    fn midi_learn_terms_exist_once_with_translation_in_each_catalog() {
+        const LANGS: [&str; 8] = [
+            "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
+        ];
+        const MSGIDS: [&str; 12] = [
+            "MIDI 学习已开始：转动控制器绑定到{}（再按一次取消）",
+            "MIDI 学习已取消",
+            "保存 MIDI 学习绑定失败：{}",
+            "已删除 CC {} 的绑定",
+            "收到未绑定的 CC {}（可在 MIDI 学习中绑定到选中轨参数）",
+            "已绑定：CC {} → {}",
+            "CC {} 已绑定到{}，无需重复绑定",
+            "CC {} 已绑定到{}，与{}冲突；请转另一个控制器",
+            "MIDI 学习绑定已满（{} 条），请先删除一条再绑定",
+            "已绑定的 CC 已到，但没有选中音轨，无法驱动目标参数",
+            "MIDI 学习：CC {} → {}",
+            "MIDI 学习驱动失败：{}",
+        ];
+        for lang in LANGS {
+            let path = format!(
+                "{}/translations/{lang}/LC_MESSAGES/yeban-app.po",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let catalog = std::fs::read_to_string(&path).expect("read catalog");
+            for msgid in MSGIDS {
+                let needle = format!("msgid \"{msgid}\"");
+                assert_eq!(
+                    catalog.matches(&needle).count(),
+                    1,
+                    "{lang} 的 {msgid} 必须恰好 1 条"
+                );
+                let after = &catalog[catalog.find(&needle).expect("msgid present")..];
+                let msgstr = after
+                    .lines()
+                    .find_map(|line| line.strip_prefix("msgstr \""))
+                    .expect("msgstr present");
+                assert!(
+                    !msgstr.trim_end_matches('"').trim().is_empty(),
+                    "{lang} 的 {msgid} 译文不得为空"
+                );
+            }
+        }
+    }
 }
