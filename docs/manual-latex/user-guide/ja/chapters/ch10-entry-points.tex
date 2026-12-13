@@ -167,7 +167,7 @@ MCP クライアントであり、ホストが注入するプロバイダーで�
 
 同期と MIDI 出力は GUI でのみ操作できます。MCP の \texttt{setTransportConfig} は \texttt{kind} とメトロノームのスイッチ、カウントイン小節数、ローンチクオンタイズだけを受け付け、クロック用フィールドはありません（表外のキーは拒否されます）。MIDI 出力とクロックホストも MCP 面にはありません。
 
-MCP の \texttt{setTransportConfig} は 3 フィールドすべてが必須です：\texttt{metronomeEnabled}、\texttt{countInBars}（0--2）、\texttt{launchQuantization}。\texttt{countInBars} は GUI と同ドメインで 0/1/2 のみを受け付け、2 を超える値は大きく拒否され、クランプもされず、画面に表示できない段を MCP で書くこともできません。この操作には音量フィールドがなく、呼び出すたびに現在のメトロノーム音量・punch・playhead が保持され、消去されるのは cycle 区間だけです。
+MCP の \texttt{setTransportConfig} は 3 フィールドすべてが必須です：\texttt{metronomeEnabled}、\texttt{countInBars}（0--2）、\texttt{launchQuantization}。\texttt{countInBars} は GUI と同ドメインで 0/1/2 のみを受け付け、2 を超える値は大きく拒否され、クランプもされず、画面に表示できない段を MCP で書くこともできません。この操作には音量フィールドがなく、呼び出すたびに走帯フィールドは一切消されません。現在のメトロノーム音量、punch の両端、cycle の開始と終了、保存された再生ヘッドがすべてプロジェクトの現在値を継承します（\texttt{crates/yeban-mcp/src/domain/notes.rs:7477}）。
 \subsection{MCP エラーコード一覧}
 MCP 呼び出しが失敗すると、\texttt{result.error.code} は下表 21 コードのいずれかになる（権威ある一覧は \texttt{crates/yeban-mcp/src/tools.rs} の \texttt{ErrorCode}）。 まず応答の hint を読み、次に右列に従う。
 \begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
