@@ -346,6 +346,8 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 
 同一セルの多義と UI 直達キー：別名が 3 件あります——素の \texttt{=}、\texttt{-}、\texttt{Backspace} は統合行でカバーされます（\texttt{= / Cmd/Ctrl+=} 拡大、\texttt{- / Cmd/Ctrl+-} 縮小、\texttt{Delete/Backspace} 削除）。行の欠落ではありません。修飾漏れが 5 件あります——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} も \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} の動作に解決され、余分な Shift で組み合わせは無効になりません。どちらも現在は \texttt{--print-shortcuts} のコメント行でのみ開示されています。UI 直達キーは 6 件（素の \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表は素通しし、UI 層の \texttt{key-pressed} 分岐が実行します。Ctrl/Alt/Cmd 併用では発火しません。\texttt{H} は文脈依存（通常はアーキテクチャ・ホットスポット表示の切替、ピアノロールタブ内では Humanize を開く）、\texttt{Q} はピアノロールタブ内でのみ Quantize を開きます。優先順位：解析表が先で、UI 直達キーは解析表が処理しなかった場合のフォールバックとしてのみ実行されます。
 
+同一セルの多義と UI 直達キー：別名が 5 件あります——素の \texttt{=}、\texttt{-}、\texttt{Backspace} は統合行でカバーされます（\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 拡大、\texttt{- / Cmd/Ctrl+-} 縮小、\texttt{Delete/Backspace} 削除）。行の欠落ではありません。修飾漏れが 5 件あります——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} も \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} の動作に解決され、余分な Shift で組み合わせは無効になりません。どちらも現在は \texttt{--print-shortcuts} のコメント行でのみ開示されています。UI 直達キーは 6 件（素の \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表は素通しし、UI 層の \texttt{key-pressed} 分岐が実行します。Ctrl/Alt/Cmd 併用では発火しません。\texttt{H} は文脈依存（通常はアーキテクチャ・ホットスポット表示の切替、ピアノロールタブ内では Humanize を開く）、\texttt{Q} はピアノロールタブ内でのみ Quantize を開きます。優先順位：解析表が先で、UI 直達キーは解析表が処理しなかった場合のフォールバックとしてのみ実行されます。 パーサの挙動をさらに2件登録する：F5/F6 はあらゆる修飾キーの組み合わせ（Cmd/Alt/Shift の任意の混在）でビューを切り替える（テキストフォーカス時も Cmd/Alt を伴う組み合わせはテキスト門を通過して切り替わり、素の F5/F6 はテキストボックスへ渡る）。素の \texttt{+} と \texttt{Cmd/Ctrl++} も拡大する。UI 直達キーは Shift 同時押しでも発火する（Shift+I/H/Q/T/D および Shift+F4）。最後に、すべての \texttt{Cmd/Ctrl+} バインドはどのプラットフォームでも Ctrl と Cmd/Super の両方を受け付ける——macOS の Ctrl+S も Windows/Linux の Super+S も同じバインドを発火し、プラットフォーム折りたたみは表示形だけを変える。
+
 既定への復元：既定に戻す、またはキー割り当てをリセットするオプションはありません。キー割り当ては \texttt{settings.json} に保存も読み込みもされません。設定ファイルを削除してもキーには影響せず、別のセットにリセットされることもありません——常にコンパイル時ポリシー表が使われます。 スキームの面でも入口はありません。キー割り当てスキームのインポートやエクスポートはなく、プリセットスキームの切り替えも、既定スキームへの復元オプションもありません。\texttt{--print-shortcuts} はポリシー表をテキストとして標準出力に印字するだけの一方向出力で、印字結果を読み戻すことはできず、アプリにもそれを読むインポート経路はありません。
 
 キーボードレイアウトの規則：解決には物理キー（\texttt{PhysicalKey} スキャンコード）と論理文字の 2 入口があり、GUI は論理キー（\texttt{resolve\_logical}）を使います。そのため非 QWERTY レイアウトでは英字キーは文字で一致し（キーキャップに印字された文字が発火）、記号キー（\texttt{=}、\texttt{-}、\texttt{[}、\texttt{]}）はレイアウトごとに位置と文字が異なるため一致結果も変わります。レイアウト変更後に記号キーが効かなくなったら、まず文字位置で確認してください。
@@ -388,7 +390,7 @@ learn はキーボードバインディングを一切変更しません。マ�
 ヒント面の登録：ステータスバーには固定のショートカットヒント文字列
 （アクセシビリティ id \texttt{status-bar-shortcut-tip}）があり、順に Space
 再生／一時停止、Tab フォーカス移動（アレンジ表示）、F5/F6 表示切替、1--5
-ツール、[ ] A/B ブラインド試聴、ズーム \texttt{= / Cmd/Ctrl+=} と
+ツール、[ ] A/B ブラインド試聴、ズーム \texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} と
 \texttt{- / Cmd/Ctrl+-}、Shift+Z 全体表示を列挙します。ズーム項目は正規表記
 \texttt{Cmd/Ctrl+} を保持し、プラットフォーム折りたたみされません。プロジェクトを
 保存すると、その場所には一時的に保存結果が表示され、ヒント文字列は隠れます。

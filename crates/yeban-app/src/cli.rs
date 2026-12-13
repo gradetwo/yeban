@@ -4390,7 +4390,7 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("Tab → 视图切换 (仅画布聚焦)", Action::ToggleView, PhysicalKey::Tab, Modifiers::none(), true),
     sc!("Cmd/Ctrl+T → 在播放头处切分选中的片段", Action::SplitAtPlayhead, PhysicalKey::KeyT, Modifiers::meta(), true),
     sc!("X → 混音控制台开/关", Action::ToggleMixer, PhysicalKey::KeyX, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+Shift+B → 打开统一浏览器（音色/采样/预设/效果）", Action::ToggleBrowser, PhysicalKey::KeyB, Modifiers::meta_shift(), true),
+    sc!("Cmd/Ctrl+Shift+B → 打开统一浏览器（全部/音色/效果/采样）", Action::ToggleBrowser, PhysicalKey::KeyB, Modifiers::meta_shift(), true),
     sc!("E → 编辑器视图切换", Action::ToggleEditor, PhysicalKey::KeyE, Modifiers::none(), true),
     sc!("P → 钢琴卷帘开/关", Action::ToggleEditor, PhysicalKey::KeyP, Modifiers::none(), true),
     sc!("C → 循环播放开关", Action::ToggleCycle, PhysicalKey::KeyC, Modifiers::none(), true),
@@ -4400,7 +4400,7 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("Cmd/Ctrl+A → 全选当前卷帘作用域里的音符", Action::SelectAllNotes, PhysicalKey::KeyA, Modifiers::ctrl(), true),
     sc!("Cmd/Ctrl+↑ → 音轨垂直缩小", Action::VerticalZoomOut, PhysicalKey::UpArrow, Modifiers::meta(), true),
     sc!("Cmd/Ctrl+↓ → 音轨垂直放大", Action::VerticalZoomIn, PhysicalKey::DownArrow, Modifiers::meta(), true),
-    sc!("= / Cmd/Ctrl+= → 时间轴水平放大", Action::ZoomIn, PhysicalKey::Equal, Modifiers::meta(), true),
+    sc!("= / + / Cmd/Ctrl+= / Cmd/Ctrl++ → 时间轴水平放大", Action::ZoomIn, PhysicalKey::Equal, Modifiers::meta(), true),
     sc!("- / Cmd/Ctrl+- → 时间轴水平缩小", Action::ZoomOut, PhysicalKey::Minus, Modifiers::meta(), true),
     sc!("F5 → Session 视图", Action::ShowView(View::Session), PhysicalKey::F5, Modifiers::none(), true),
     sc!("F6 → Arrangement 视图", Action::ShowView(View::Arrangement), PhysicalKey::F6, Modifiers::none(), true),
@@ -4494,13 +4494,30 @@ pub struct ShortcutAlias {
 }
 
 /// [`ShortcutAlias`] 清单。**每一格都必须真的被解析器命中**，否则判据红。
-const SHORTCUT_ROW_ALIASES: [ShortcutAlias; 3] = [
+const SHORTCUT_ROW_ALIASES: [ShortcutAlias; 5] = [
     ShortcutAlias {
         key: PhysicalKey::Equal,
         modifiers: Modifiers::none(),
         action: Action::ZoomIn,
         spelling: "=",
-        covered_by: "= / Cmd/Ctrl+= → 时间轴水平放大",
+        covered_by: "= / + / Cmd/Ctrl+= / Cmd/Ctrl++ → 时间轴水平放大",
+    },
+    // T-FIX-2019226（审计 044 N2）：裸 `+` 与 `Cmd/Ctrl++`（美式布局即
+    // Shift+=）同样放大，此前无任何登记。逻辑键入口按字符 `+` 命中，
+    // 物理键仍是 Equal 格。
+    ShortcutAlias {
+        key: PhysicalKey::Equal,
+        modifiers: Modifiers::shift(),
+        action: Action::ZoomIn,
+        spelling: "+",
+        covered_by: "= / + / Cmd/Ctrl+= / Cmd/Ctrl++ → 时间轴水平放大",
+    },
+    ShortcutAlias {
+        key: PhysicalKey::Equal,
+        modifiers: Modifiers::meta_shift(),
+        action: Action::ZoomIn,
+        spelling: "Cmd/Ctrl++",
+        covered_by: "= / + / Cmd/Ctrl+= / Cmd/Ctrl++ → 时间轴水平放大",
     },
     ShortcutAlias {
         key: PhysicalKey::Minus,
@@ -4599,6 +4616,35 @@ pub fn parser_modifier_leaks() -> &'static [ParserModifierLeak] {
     &PARSER_MODIFIER_LEAKS
 }
 
+/// 解析器**任意修饰组合都命中**的键（T-FIX-2019226，审计 044 N1）：
+/// `resolve_logical` 在修饰分支之前只按 key 匹配 `F5`/`F6`，故
+/// Cmd/Alt/Shift 任意组合都切视图；文本焦点下带 Cmd/Alt 的组合还会穿过
+/// 文本门（`text_input_global_shortcut` 放行 command/alt）同样切视图。
+/// 与 [`PARSER_MODIFIER_LEAKS`] 同为既有口径登记，收窄属另一单。
+pub struct ParserAnyModifierKey {
+    /// 键位。
+    pub key: PhysicalKey,
+    /// 解析出来的动作（与修饰组合无关）。
+    pub action: Action,
+}
+
+const PARSER_ANY_MODIFIER_KEYS: [ParserAnyModifierKey; 2] = [
+    ParserAnyModifierKey {
+        key: PhysicalKey::F5,
+        action: Action::ShowView(View::Session),
+    },
+    ParserAnyModifierKey {
+        key: PhysicalKey::F6,
+        action: Action::ShowView(View::Arrangement),
+    },
+];
+
+/// [`PARSER_ANY_MODIFIER_KEYS`] 的只读视图。
+#[must_use]
+pub fn parser_any_modifier_keys() -> &'static [ParserAnyModifierKey] {
+    &PARSER_ANY_MODIFIER_KEYS
+}
+
 /// **界面层直达键**的一行：解析表放行、`ui/app.slint` 的 `key-pressed` 分支执行。
 pub struct UiShortcutRow {
     /// 与 [`ShortcutRow::label`] 同款的规范写法：`键 → 效果（上下文）`。
@@ -4607,39 +4653,48 @@ pub struct UiShortcutRow {
     pub text: &'static str,
     /// 修饰位：`app.slint` 的每一条界面层臂都先排除 Ctrl / Alt / Cmd ⇒ 一律裸键。
     pub modifiers: Modifiers,
+    /// Shift 同按是否仍触发（T-FIX-2019226，审计 044 N4）：界面层臂不排除
+    /// shift，且大写 text 被显式匹配 ⇒ Shift+I/H/Q/T/D（及 Shift+F4）同样触发。
+    pub shift_also_fires: bool,
 }
 
 /// [`UiShortcutRow`] 清单：解析表**看不见**、但用户按键真的有反应的键。
 const UI_SHORTCUTS: [UiShortcutRow; 6] = [
     UiShortcutRow {
-        label: "I → 显隐左侧通道检查器（界面层直达）",
+        label: "I → 显隐左侧通道检查器（界面层直达，Shift+I 同样触发）",
         text: "i",
         modifiers: Modifiers::none(),
+        shift_also_fires: true,
     },
     UiShortcutRow {
-        label: "H → 显隐架构热区透视；钢琴卷帘页签内打开人性化（界面层直达）",
+        label: "H → 显隐架构热区透视；钢琴卷帘页签内打开人性化（界面层直达，Shift+H 同样触发）",
         text: "h",
         modifiers: Modifiers::none(),
+        shift_also_fires: true,
     },
     UiShortcutRow {
-        label: "Q → 钢琴卷帘页签内打开量化（仅钢琴卷帘页签）",
+        label: "Q → 钢琴卷帘页签内打开量化（仅钢琴卷帘页签，Shift+Q 同样触发）",
         text: "q",
         modifiers: Modifiers::none(),
+        shift_also_fires: true,
     },
     UiShortcutRow {
-        label: "T → 显隐悬浮功能提示（界面层直达）",
+        label: "T → 显隐悬浮功能提示（界面层直达，Shift+T 同样触发）",
         text: "t",
         modifiers: Modifiers::none(),
+        shift_also_fires: true,
     },
     UiShortcutRow {
-        label: "D → 打开底部「设备机架」页签（界面层直达）",
+        label: "D → 打开底部「设备机架」页签（界面层直达，Shift+D 同样触发）",
         text: "d",
         modifiers: Modifiers::none(),
+        shift_also_fires: true,
     },
     UiShortcutRow {
-        label: "F4 → 显隐监听控制室与响度计（界面层直达）",
+        label: "F4 → 显隐监听控制室与响度计（界面层直达，Shift+F4 同样触发）",
         text: "\u{f707}",
         modifiers: Modifiers::none(),
+        shift_also_fires: true,
     },
 ];
 
@@ -4793,6 +4848,13 @@ pub fn shortcut_lines() -> Vec<String> {
                 "#   {} 今天也会解析成 {:?}",
                 chord_label(leak.key, leak.modifiers),
                 Resolution::Action(leak.action),
+            ));
+        }
+        for any in &PARSER_ANY_MODIFIER_KEYS {
+            lines.push(format!(
+                "#   {:?} 带任意修饰组合（Cmd/Alt/Shift 任一组合）今天也会解析成 {:?}",
+                any.key,
+                Resolution::Action(any.action),
             ));
         }
     }
@@ -6609,5 +6671,88 @@ mod t2016584_tests {
         assert!(text.contains("--export-musicxml"), "{text}");
         assert!(text.contains("--export-midi"), "{text}");
         assert!(text.contains("覆盖"), "{text}");
+    }
+}
+
+#[cfg(test)]
+mod t2019226_tests {
+    use super::*;
+    use crate::input::{Focus, LogicalKey};
+
+    /// 审计 044 N1：F5/F6 任意修饰组合都切视图（登记口径，非收窄）。
+    #[test]
+    fn f5_f6_resolve_under_every_modifier_combination() {
+        let canvas = InputContext::new();
+        for any in parser_any_modifier_keys() {
+            for bits in 0..16u8 {
+                let modifiers = Modifiers {
+                    ctrl: bits & 1 != 0,
+                    shift: bits & 2 != 0,
+                    alt: bits & 4 != 0,
+                    meta: bits & 8 != 0,
+                };
+                assert_eq!(
+                    canvas.resolve(any.key, modifiers),
+                    Resolution::Action(any.action),
+                    "{:?} bits={bits:04b}",
+                    any.key
+                );
+            }
+        }
+        // 文本焦点：裸 F5 透传给文本控件，Cmd+F5 穿过文本门仍切视图。
+        let mut text = InputContext::new();
+        text.set_focus(Focus::TextInput);
+        assert_eq!(
+            text.resolve(PhysicalKey::F5, Modifiers::none()),
+            Resolution::PassThrough
+        );
+        assert_eq!(
+            text.resolve(PhysicalKey::F5, Modifiers::meta()),
+            Resolution::Action(Action::ShowView(View::Session))
+        );
+    }
+
+    /// 审计 044 N2：裸 `+` 与 Cmd/Ctrl++ 同样放大，且别名登记齐全。
+    #[test]
+    fn plus_spellings_zoom_in_and_are_registered() {
+        let canvas = InputContext::new();
+        assert_eq!(
+            canvas.resolve_logical(LogicalKey::Character('+'), Modifiers::shift()),
+            Resolution::Action(Action::ZoomIn)
+        );
+        assert_eq!(
+            canvas.resolve_logical(LogicalKey::Character('+'), Modifiers::meta_shift()),
+            Resolution::Action(Action::ZoomIn)
+        );
+        let spellings: Vec<&str> = shortcut_aliases().iter().map(|a| a.spelling).collect();
+        assert!(spellings.contains(&"+"), "{spellings:?}");
+        assert!(spellings.contains(&"Cmd/Ctrl++"), "{spellings:?}");
+        for alias in shortcut_aliases() {
+            assert!(
+                alias.covered_by.contains(alias.spelling),
+                "别名 {} 须写在覆盖行标签里：{}",
+                alias.spelling,
+                alias.covered_by
+            );
+        }
+    }
+
+    /// 审计 044 N4/N7：直达键 Shift 同按登记、浏览器标签无「预设」。
+    #[test]
+    fn ui_direct_shift_and_browser_label_registered() {
+        for row in ui_shortcut_rows() {
+            assert!(row.shift_also_fires, "{}", row.label);
+            assert!(row.label.contains("Shift+"), "{}", row.label);
+        }
+        let browser = shortcut_rows()
+            .iter()
+            .find(|row| row.action == Action::ToggleBrowser)
+            .expect("ToggleBrowser 行");
+        assert!(!browser.label.contains("预设"), "{}", browser.label);
+        assert!(
+            browser.label.contains("全部/音色/效果/采样"),
+            "{}",
+            browser.label
+        );
     }
 }

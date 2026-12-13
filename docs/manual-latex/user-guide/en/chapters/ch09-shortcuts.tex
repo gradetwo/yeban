@@ -72,11 +72,8 @@ The keys below come from the policy table SHORTCUTS and the UI-layer direct keys
   \item[Cmd/Ctrl+Alt+D] Cycle the count-in through 0/1/2 bars.
   \item[Cmd/Ctrl+M] Mute the selected clip.
 
-  \item[Cmd/Ctrl+T] Split selected clip at the playhead\index{playhead}.
 
   \item[Cmd/Ctrl+C / V / X] Copy / paste / cut notes, clips, or automation. The clipboard has three mutually exclusive single slots, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP}: copying one clears the other two; the Edit menu Paste title is rewritten by content to Paste Notes / Paste Automation / Paste Clips, and is disabled when all three are empty. Automation-lane copy/paste rules are in Chapter~\ref{ch:automation-modulation}.
-  \item[Cmd/Ctrl+A] Select all notes in the current piano-roll scope.
-  \item[Cmd/Ctrl+M] Mute the selected clip.
   \item[Cmd/Ctrl+Alt+Right] Selected track pan right 0.1 (0.1 = 10 percentage points in the PAN readout).
   \item[Cmd/Ctrl+Alt+Left] Selected track pan left 0.1 (0.1 = 10 percentage points in the PAN readout).
   \item[M] Mute the selected track.
@@ -86,8 +83,6 @@ The keys below come from the policy table SHORTCUTS and the UI-layer direct keys
   \item[1--5] Piano roll tools: 1 Select, 2 Pencil, 3 Knife, 4 Velocity, 5 Eraser.
   \item[Cmd/Ctrl+Alt+↑/↓] Selected track volume +1.0 dB / \texttt{-}1.0 dB.
   \item[Cmd/Ctrl+Alt+→/←] Selected track pan right / left 0.1 (0.1 = 10 percentage points in the PAN readout).
-  \item[M] Mute the selected track.
-  \item[S] Solo the selected track.
 
   \item[Cmd/Ctrl+Alt+Up/Down] Selected track volume +1.0 dB / \texttt{-}1.0 dB.
   \item[Q / H] Only when the bottom console is open on the Piano Roll tab: Q opens Quantize, H opens Humanize; outside the Piano Roll, H toggles the hotspot overlay.
@@ -102,6 +97,8 @@ Following mode has no shortcut: Classic Catch is the default, and the switch liv
   \item[P / F7] Piano roll (P toggles the editor: with the piano roll showing it collapses the lower console, otherwise it opens the console on the piano-roll tab; F7 opens the console and switches to the piano roll); X / F8 mixer console (X toggles the mixer: with the mixer showing it collapses the lower console, otherwise it opens the console on the mixer tab; F8 opens the console and switches to the mixer tab); D / F9 Device Rack (both open the console and switch to the Device Rack); F3 opens the console on the device-stack tab.
   \item[Alt+S / Shift+Tab] Alt+S device stack (same as F3); Shift+Tab Device Rack (same as F9); Shift+Tab does not traverse focus backwards.
 
+  \item[Alt+S / Shift+Tab] Alt+S device stack (same as F3); Shift+Tab device rack (same as F9); Shift+Tab does not traverse focus backwards.
+
   \item[P / F7] Lower-console editor (toggle) (P toggles it: with the piano-roll tab showing it collapses the lower console, otherwise it opens the console on the piano-roll tab, the editor's default landing tab; F7 opens the console and switches to the piano roll); X / F8 mixer console (X toggles the mixer: with the mixer showing it collapses the lower console, otherwise it opens the console on the mixer tab; F8 opens the console and switches to the mixer tab); D / F9 Device Rack (both open the console and switch to the Device Rack); F3 opens the console on the device-stack tab.
 
   \item[X] Toggle the mixer console (collapses the lower console while the mixer is showing, otherwise opens the console on the mixer tab).
@@ -111,12 +108,8 @@ Following mode has no shortcut: Classic Catch is the default, and the switch liv
   \item[I] Toggle the left inspector.
   \item[Cmd/Ctrl+F] Focus the left inspector search field.
 
-  \item[Cmd/Ctrl+F] Focus the search field of the left inspector.
   \item[Cmd/Ctrl+Shift+A] Show automation lanes.
-  \item[Cmd/Ctrl+Shift+B] Open the unified browser (all/instruments/effects/samples).
-  \item[P / E] Lower-console editor (toggle) (P and E perform the same action).
 
-  \item[Cmd/Ctrl+Shift+B] Open the unified browser (all/instruments/effects/samples). (four tabs, two search semantics and the empty states are in the unified-browser subsection of chapter 1)
 
   \item[Cmd/Ctrl+Shift+B] Open the unified browser (category chips: All/Sounds/Effects/Samples).
 
@@ -137,8 +130,6 @@ The unified browser's categories are in fact just four chips: All, Sounds, Effec
   \item[\texttt{[}] Blind-audition the main line.
   \item[\texttt{]}] Blind-audition the AI proposal branch.
 
-  \item[\texttt{[}] Blind-audition the main line
-  \item[\texttt{]}] Blind-audition the AI proposal branch
 \end{description}
 
 The timecode is displayed in bar.beat.tick format (e.g. 003.02.001) and can be clicked to type a position (see below); during the record count-in the visible timecode shows 'Preparing' instead of bar.beat.tick numbers, and a separate count-in status label shows the remaining seconds with one decimal place (e.g. 2.0); once the count-in ends it returns to bar.beat.tick. External timecode sync (MTC/SMPTE) is not supported; Ableton Link is not supported; MIDI Clock supports host output, and as a slave it only updates the BPM shown in the interface without changing the project tempo (conditions and limits: see ``Hardware MIDI output and clock host'' in Chapter 5). Incoming MIDI Clock only detects BPM and updates the BPM readout; Start/Stop do not drive transport or lock phase.
@@ -363,6 +354,8 @@ There is no runtime shortcut-conflict detection or prompt today: no binding row 
 
 Same-cell ambiguity and UI-direct keys: there are 3 aliases --- bare \texttt{=}, \texttt{-} and \texttt{Backspace} are covered by merged rows (\texttt{= / Cmd/Ctrl+=} zooms in, \texttt{- / Cmd/Ctrl+-} zooms out, \texttt{Delete/Backspace} deletes), not missing rows; and 5 modifier leaks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} and \texttt{Alt+Shift+Right} also resolve to the \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} and \texttt{Alt+Right} actions, so the extra Shift does not invalidate the chord. Both kinds are currently disclosed only in the comment lines of \texttt{--print-shortcuts}. There are also 6 UI-direct keys (bare \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} and \texttt{F4}): the parser table lets them through and the UI layer's \texttt{key-pressed} branch executes them, and they do not fire with Ctrl/Alt/Cmd held; \texttt{H} is context-dependent (toggles the architecture hotspot overlay generally, opens Humanize inside the piano-roll tab) and \texttt{Q} opens Quantize only inside the piano-roll tab. Priority: the parser table runs first, and UI-direct keys execute only as a fallback when the parser did not handle the key.
 
+Same-cell ambiguity and UI-direct keys: there are 5 aliases --- bare \texttt{=}, \texttt{-} and \texttt{Backspace} are covered by merged rows (\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} zooms in, \texttt{- / Cmd/Ctrl+-} zooms out, \texttt{Delete/Backspace} deletes), not missing rows; and 5 modifier leaks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} and \texttt{Alt+Shift+Right} also resolve to the \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} and \texttt{Alt+Right} actions, so the extra Shift does not invalidate the chord. Both kinds are currently disclosed only in the comment lines of \texttt{--print-shortcuts}. There are also 6 UI-direct keys (bare \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} and \texttt{F4}): the parser table lets them through and the UI layer's \texttt{key-pressed} branch executes them, and they do not fire with Ctrl/Alt/Cmd held; \texttt{H} is context-dependent (toggles the architecture hotspot overlay generally, opens Humanize inside the piano-roll tab) and \texttt{Q} opens Quantize only inside the piano-roll tab. Priority: the parser table runs first, and UI-direct keys execute only as a fallback when the parser did not handle the key. Two further parser behaviours are registered here: F5 and F6 switch views under every modifier combination (Cmd/Alt/Shift in any mix; in text focus a Cmd/Alt chord still passes the text gate and switches, while bare F5/F6 go to the text box), and bare \texttt{+} and \texttt{Cmd/Ctrl++} also zoom in. The UI-direct keys also fire with Shift held (Shift+I/H/Q/T/D, and Shift+F4). Finally, every \texttt{Cmd/Ctrl+} binding accepts both Ctrl and Cmd/Super on every platform --- Ctrl+S on macOS and Super+S on Windows/Linux trigger the same binding; platform folding changes only the displayed form.
+
 Restoring defaults: there is no restore-defaults or reset-keybindings option. Keybindings are not stored in or loaded from \texttt{settings.json}; deleting the settings file does not affect keybindings and does not reset them to another set --- they are always the compile-time policy table. At scheme level there is likewise no entry point: there is no import or export of keybinding schemes, no preset-scheme switching, and no restore-default-scheme option. \texttt{--print-shortcuts} only prints the policy table as text to standard output; it is one-way output, the printout cannot be imported back, and the app has no import path that reads it.
 
 Keyboard-layout rules: resolution has two entry points, physical keys (\texttt{PhysicalKey} scan codes) and logical characters, and the GUI uses logical keys (\texttt{resolve\_logical}). On non-QWERTY layouts letter keys therefore match by character (the letter printed on the keycap is the letter that fires), while symbol keys (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) differ in position and character across layouts, so their matching varies by layout; if a symbol key stops working after a layout change, check by character position first.
@@ -406,7 +399,7 @@ a parameter macro, not a key binding and not macro command recording.
 Hint surfaces, registered: the status bar carries a fixed shortcut hint
 string (accessibility id \texttt{status-bar-shortcut-tip}) listing, in order,
 Space play/pause, Tab move focus (Arrangement view), F5/F6 switch view, 1--5
-tools, [ ] A/B blind audition, zoom \texttt{= / Cmd/Ctrl+=} and
+tools, [ ] A/B blind audition, zoom \texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} and
 \texttt{- / Cmd/Ctrl+-}, and Shift+Z fit arrangement; the zoom item keeps the
 canonical \texttt{Cmd/Ctrl+} form and is not platform-folded. After saving a
 project, that spot temporarily shows the save result instead and the hint
