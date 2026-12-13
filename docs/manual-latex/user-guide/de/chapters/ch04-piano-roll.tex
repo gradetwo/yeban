@@ -50,7 +50,7 @@ vertikal und \texttt{Shift+Alt+Rad} zoomt horizontal.
 horizontal verkleinern und vergrößern, vertikal verkleinern und vergrößern sowie ein
 \texttt{1:1}-Zurücksetzen. Das vertikale Zoomen ändert hier die Zeilenhöhe der Tonhöhenspuren
 (\texttt{1,0} bis \texttt{2,0}, Schritte von \texttt{0,25}); die Spurenhöhe im Arrangement bleibt
-unberührt. Zurücksetzen stellt beide Achsen auf die Standardansicht (nur die Zoomstufen, nicht die Scrollposition oder die Referenztonhöhe) und hat, anders als die übrigen Schaltflächen, kein Tastaturkürzel. Die Rolle zeigt ein sechzehn Halbtöne breites Fenster ab C4 bis Eb5;
+unberührt. Der horizontale Zoom wird in Ticks pro logischem Pixel gemessen: Vorgabe \texttt{30}, zulässig \texttt{1}--\texttt{960}; eine Stufe multipliziert ihn zum Hineinzoomen mit \texttt{3/4} und zum Herauszoomen mit \texttt{4/3}, gerundet und in den Bereich zurückgeklemmt, und am Herauszoom-Ende stoppt er zusätzlich beim Wert für „an den Song anpassen“ und meldet darüber hinaus nur einen Hinweis (\texttt{crates/yeban-app/src/bridge.rs:115}). Zurücksetzen stellt beide Achsen auf die Standardansicht (nur die Zoomstufen, nicht die Scrollposition oder die Referenztonhöhe) und hat, anders als die übrigen Schaltflächen, kein Tastaturkürzel. Die Rolle zeigt ein sechzehn Halbtöne breites Fenster ab C4 bis Eb5;
 das Fenster wandert durch den gesamten MIDI-Bereich, und die Zahl der sichtbaren Zeilen richtet sich
 nach der Panelhöhe --- sechzehn Zeilen sind keine feste Grenze. Sichtbare Scrollbalken gibt es in der
 Rolle nicht: \texttt{Shift+Rad} oder eine horizontale Trackpad-Geste scrollt die Zeit, das einfache Rad

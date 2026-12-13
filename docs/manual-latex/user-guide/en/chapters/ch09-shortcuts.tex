@@ -218,12 +218,12 @@ Key & Action \\
 \bottomrule
 \end{longtable}
 
-\subsection{The 13 command-palette commands}
+\subsection{The 47 command-palette commands}
 
-The command palette (opened with Cmd/Ctrl+K) has 13 built-in commands; the table lists each id, name, category, and in-palette shortcut (--- where there is none).
+The command palette (opened with Cmd/Ctrl+K) has 47 built-in fixed commands (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4; hardcoded in \texttt{modals.slint}); the table lists 12 of them (new-item, workspace-switching, tab, and toggle commands) with id, name, category, and in-palette shortcut (--- where there is none), and the remaining 35 are common file, edit, transport, track, view, and help commands searchable by name inside the palette.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{The 13 command-palette commands}\label{tab:ch09-palette}\\
+\caption{12 of the 47 command-palette commands (new-item/workspace/tab/toggle)}\label{tab:ch09-palette}\\
 \toprule
 Command id & Name & Category & Shortcut \\
 \midrule
@@ -234,7 +234,6 @@ Command id & Name & Category & Shortcut \\
 \endhead
 \texttt{file-new} & New blank project & File & Cmd/Ctrl+N \\
 \texttt{track-add-midi} & New MIDI track & Track & Cmd/Ctrl+Shift+N \\
-\texttt{action-add-track} & Add track (Add Audio/MIDI Track) & Track & --- \\
 \texttt{persona-default} & Switch to: Yeban panorama workspace (default Production) & Layout & --- \\
 \texttt{persona-ableton} & Switch to: live performance workspace (Clip matrix Performance) & Layout & --- \\
 \texttt{persona-logic} & Switch to: linear arrangement workspace (timeline Arrange) & Layout & --- \\
@@ -248,9 +247,9 @@ Command id & Name & Category & Shortcut \\
 \bottomrule
 \end{longtable}
 
-\texttt{transport-jump-to-loop-start} (jump to loop start) is a transport menu item and is not among the 13 palette commands; it has no default shortcut and is invoked from the menu.
+\texttt{transport-jump-to-loop-start} (jump to loop start) is a transport menu item and is not among the 47 palette commands; it has no default shortcut and is invoked from the menu. Division of labour with the Edit menu: the palette contains 7 Edit-category commands (copy, cut, paste, undo, redo, quantize, humanize), and all 7 also appear in the Edit menu, so the intersection of the two sets is those 7 commands, not empty; the Edit menu additionally holds 7 items not in the palette (undo tree, merge clips, roll snap, drum generation, drum step pattern, pitch correction, and the AI arrangement-proposal drawer).
 
-Capability boundaries: keys are not customizable --- the policy table is a compile-time constant with no rebinding entry point; there is no macro command recording (macros are device/track parameter macros, see Chapter~\ref{ch:automation-modulation}); and there is no script engine (batch execution via \texttt{--apply-ops} / \texttt{--dry-run}, see Chapter~\ref{ch:entry-points}). The command palette's command set is a fixed set (currently 46 commands, hardcoded in \texttt{modals.slint}) that cannot be added to or removed from; there are no user macro commands or command sequences, and a ``macro'' is a parameter knob that arrives with a preset (see Chapter~\ref{ch:automation-modulation}).
+Capability boundaries: keys are not customizable --- the policy table is a compile-time constant with no rebinding entry point; there is no macro command recording (macros are device/track parameter macros, see Chapter~\ref{ch:automation-modulation}); and there is no script engine (batch execution via \texttt{--apply-ops} / \texttt{--dry-run}, see Chapter~\ref{ch:entry-points}). The command palette's command set is a fixed set (currently 47 commands, hardcoded in \texttt{modals.slint}) that cannot be added to or removed from; there are no user macro commands or command sequences, and a ``macro'' is a parameter knob that arrives with a preset (see Chapter~\ref{ch:automation-modulation}).
 
 Same-cell ambiguity and UI-direct keys: there are 3 aliases --- bare \texttt{=}, \texttt{-} and \texttt{Backspace} are covered by merged rows (\texttt{= / Cmd/Ctrl+=} zooms in, \texttt{- / Cmd/Ctrl+-} zooms out, \texttt{Delete/Backspace} deletes), not missing rows; and 5 modifier leaks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} and \texttt{Alt+Shift+Right} also resolve to the \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} and \texttt{Alt+Right} actions, so the extra Shift does not invalidate the chord. Both kinds are currently disclosed only in the comment lines of \texttt{--print-shortcuts}. There are also 6 UI-direct keys (bare \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} and \texttt{F4}): the parser table lets them through and the UI layer's \texttt{key-pressed} branch executes them, and they do not fire with Ctrl/Alt/Cmd held; \texttt{H} is context-dependent (toggles the architecture hotspot overlay generally, opens Humanize inside the piano-roll tab) and \texttt{Q} opens Quantize only inside the piano-roll tab. Priority: the parser table runs first, and UI-direct keys execute only as a fallback when the parser did not handle the key.
 

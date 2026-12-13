@@ -212,12 +212,12 @@ Touche & Action \\
 \bottomrule
 \end{longtable}
 
-\subsection{Les 13 commandes de la palette de commandes}
+\subsection{Les 47 commandes de la palette de commandes}
 
-La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 13 commandes intégrées ; le tableau énumère l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas).
+La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 47 commandes fixes intégrées (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4 ; codées en dur dans \texttt{modals.slint}) ; le tableau en énumère 12 (commandes de nouvel élément, de changement d'espace de travail, d'onglets et d'interrupteurs) avec l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas), et les 35 restantes sont des commandes courantes de fichier, d'édition, de transport, de piste, d'affichage et d'aide, recherchables par nom dans la palette.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{Les 13 commandes de la palette de commandes}\label{tab:ch09-palette}\\
+\caption{12 des 47 commandes de la palette (nouveau/espace de travail/onglets/interrupteurs)}\label{tab:ch09-palette}\\
 \toprule
 Id de commande & Nom & Catégorie & Raccourci \\
 \midrule
@@ -228,7 +228,6 @@ Id de commande & Nom & Catégorie & Raccourci \\
 \endhead
 \texttt{file-new} & Nouveau projet vide & File & Cmd/Ctrl+N \\
 \texttt{track-add-midi} & Nouvelle piste MIDI & Track & Cmd/Ctrl+Shift+N \\
-\texttt{action-add-track} & Ajouter une piste (Add Audio/MIDI Track) & Track & --- \\
 \texttt{persona-default} & Basculer vers : espace panoramique Yeban (Production par défaut) & Layout & --- \\
 \texttt{persona-ableton} & Basculer vers : espace de performance live (matrice de clips Performance) & Layout & --- \\
 \texttt{persona-logic} & Basculer vers : espace d'arrangement linéaire (timeline Arrange) & Layout & --- \\
@@ -242,9 +241,9 @@ Id de commande & Nom & Catégorie & Raccourci \\
 \bottomrule
 \end{longtable}
 
-\texttt{transport-jump-to-loop-start} (aller au début de la boucle) est un élément du menu transport et ne fait pas partie des 13 commandes de la palette ; sans raccourci par défaut, il s'appelle depuis le menu.
+\texttt{transport-jump-to-loop-start} (aller au début de la boucle) est un élément du menu transport et ne fait pas partie des 47 commandes de la palette ; sans raccourci par défaut, il s'appelle depuis le menu. Répartition avec le menu Édition : la palette contient 7 commandes de la catégorie Edit (copier, couper, coller, annuler, rétablir, quantifier, humaniser), et ces 7 figurent aussi dans le menu Édition ; l'intersection des deux ensembles est donc ces 7 commandes, et non l'ensemble vide. Le menu Édition contient en outre 7 éléments absents de la palette (arbre d'annulation, fusion de clips, magnétisme du rouleau, génération de batterie, motif pas à pas de batterie, correction de hauteur et tiroir de propositions d'arrangement par IA).
 
-Limites de capacité : les touches ne sont pas personnalisables --- le tableau des stratégies est une constante de compilation, sans point d'entrée pour réassigner ; il n'y a pas d'enregistrement de commandes macro (les macros sont des macros de paramètres d'appareil/piste, voir chapitre~\ref{ch:automation-modulation}) ; et il n'y a pas de moteur de script (exécution par lots via \texttt{--apply-ops} / \texttt{--dry-run}, voir chapitre~\ref{ch:entry-points}). L'ensemble des commandes de la palette est fixe (actuellement 46 commandes, codées en dur dans \texttt{modals.slint}) et ne peut être ni étendu ni réduit ; il n'y a ni commandes macro utilisateur ni séquences de commandes, et une « macro » est un bouton de paramètre qui arrive avec une préconfiguration (voir chapitre~\ref{ch:automation-modulation}).
+Limites de capacité : les touches ne sont pas personnalisables --- le tableau des stratégies est une constante de compilation, sans point d'entrée pour réassigner ; il n'y a pas d'enregistrement de commandes macro (les macros sont des macros de paramètres d'appareil/piste, voir chapitre~\ref{ch:automation-modulation}) ; et il n'y a pas de moteur de script (exécution par lots via \texttt{--apply-ops} / \texttt{--dry-run}, voir chapitre~\ref{ch:entry-points}). L'ensemble des commandes de la palette est fixe (actuellement 47 commandes, codées en dur dans \texttt{modals.slint}) et ne peut être ni étendu ni réduit ; il n'y a ni commandes macro utilisateur ni séquences de commandes, et une « macro » est un bouton de paramètre qui arrive avec une préconfiguration (voir chapitre~\ref{ch:automation-modulation}).
 
 Ambiguïté dans la même case et touches directes de l'interface : il y a 3 alias --- \texttt{=}, \texttt{-} et \texttt{Backspace} nus sont couverts par des lignes fusionnées (\texttt{= / Cmd/Ctrl+=} zoome en avant, \texttt{- / Cmd/Ctrl+-} zoome en arrière, \texttt{Delete/Backspace} supprime), ce ne sont pas des lignes manquantes ; et 5 fuites de modificateur --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} et \texttt{Alt+Shift+Right} déclenchent aussi les actions de \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} et \texttt{Alt+Right}, le Shift supplémentaire n'invalide donc pas l'accord. Les deux sortes ne sont divulguées que dans les lignes de commentaire de \texttt{--print-shortcuts}. Il y a aussi 6 touches directes de l'interface (\texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} et \texttt{F4} nus) : le tableau d'analyse les laisse passer et la branche \texttt{key-pressed} de la couche interface les exécute, sans déclenchement avec Ctrl/Alt/Cmd ; \texttt{H} dépend du contexte (affiche/masque l'aperçu des zones d'architecture en général, ouvre Humanize dans l'onglet piano-roll) et \texttt{Q} n'ouvre Quantize que dans l'onglet piano-roll. Priorité : le tableau d'analyse passe d'abord, les touches directes ne s'exécutent qu'en repli si l'analyseur n'a pas traité la touche.
 

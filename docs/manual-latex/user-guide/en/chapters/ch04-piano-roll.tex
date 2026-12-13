@@ -50,7 +50,7 @@ scroll bar: horizontal at the bottom, vertical on the right. A plain wheel scrol
 \paragraph{In the piano roll} The right end of the roll ruler has five buttons: horizontal zoom out
 and in, vertical zoom out and in, and a \texttt{1:1} reset. Vertical zoom here changes the row height
 of the pitch lanes (\texttt{1.0} to \texttt{2.0}, steps of \texttt{0.25}); it does not change the
-height of arrangement tracks. Reset restores the zoom levels only (back to 1:1) and, unlike the other
+height of arrangement tracks. Horizontal zoom is measured in ticks per logical pixel: default \texttt{30}, allowed \texttt{1}--\texttt{960}; one step multiplies it by \texttt{3/4} to zoom in and by \texttt{4/3} to zoom out, rounded and clamped back into range, and the zoom-out end also stops at the fit-to-song value, beyond which it only reports a notice (\texttt{crates/yeban-app/src/bridge.rs:115}). Reset restores the zoom levels only (back to 1:1) and, unlike the other
 buttons, has no keyboard shortcut; it does not reset the scroll position or the reference pitch. The roll shows a sixteen-semitone window anchored at C4 and
 reaching Eb5; the window moves through the MIDI range and the number of visible rows follows the
 panel height, so it is not fixed at sixteen rows. The roll has no visible scroll bars:

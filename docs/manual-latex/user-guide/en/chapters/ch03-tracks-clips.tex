@@ -75,7 +75,7 @@ Track height is session state: it lives only in the current process. After resta
 
 Code-name cross-reference: field \texttt{TrackV3.color}, model operation \texttt{SetTrackColor}, MCP tool \texttt{setTrackColor}. A track color is a swatch saved in the project to tell tracks apart at a glance. It appears in two places: the vertical strip on the left of the track header in the arrangement view (slightly wider for the selected track), and the small swatch on each channel strip in the mixer console. Clip body colors are derived from the track color, not set separately.
 
-The color comes from the project's optional track color field. Valid syntax is an optional \texttt{\#} followed by 3 or 6 hexadecimal digits (case-insensitive); 3 digits expand CSS-style. The UI normalizes it to \texttt{\#RRGGBB}. If the field is missing, empty, or invalid (whitespace, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} and the like), the UI falls back to the neutral slate \texttt{\#2C3A63} rather than guessing a close color.
+The color comes from the project's optional track color field. Valid syntax is an optional \texttt{\#} followed by 3 or 6 hexadecimal digits (case-insensitive); 3 digits expand CSS-style. The UI normalizes it to \texttt{\#RRGGBB}. If the field is missing, empty, or invalid (whitespace, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} and the like), the UI falls back to \texttt{\#2C3A63} rather than guessing a close color.
 
 Track color is currently a read-only projection: the swatch is display-only, with no color picker or edit entry in the UI, so clicking it does not change the color.
 
@@ -89,7 +89,7 @@ Recolouring goes through MCP only: the colour is written by the form in \texttt{
 
 There is no preset palette either: a new track's color field is empty (\texttt{None}) and falls back to \texttt{\#2C3A63} until set; the only writable values are the free-form hex strings above. There is likewise no track icon option: tracks have no icon field and no icon picker, so a track's identity is its name and color only.
 
-The track header shows no type colour strip and no \texttt{MIDI} / \texttt{AUD} / \texttt{AUX} badge: track type is told apart by the track's content and by the new-track menu entry. There is no separate icon glyph either.
+The strip on the left edge of a track header is the track's identity colour, not a type colour; type information comes from a text badge: it shows the first insert slot's instrument or effect name (\texttt{insert1}) when set, otherwise the track kind text (\texttt{midi} / \texttt{audio} / \texttt{aux-return}), followed by ``[v]'', and clicking the badge opens the instrument/effect chooser (\texttt{crates/yeban-app/ui/arrangement.slint:1832}). There is no separate icon glyph either.
 
 The section swatch sits on the section bar in the arrangement view (\texttt{section-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/arrangement.slint:812}). Scene and master swatches share the same rule (display only, same colour-string syntax): the scene swatch sits on the scene row in the Session view (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), and the master swatch on the mixer master strip (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Writing them, too, is MCP-only (\texttt{color} field of the \texttt{setSection} / \texttt{setScene} payloads, \texttt{notes.rs}); the interface cannot change them.
 
@@ -306,11 +306,13 @@ At the right end of the timeline clip block (to the right of the title) the gain
 
 Clip gain only means something for audio clips: MIDI clips have no such parameter, and a
 gain request aimed at a MIDI clip is rejected outright rather than silently treated as
-0 dB. There are two write entries, both ultimately through \texttt{Op::SetClipGain}: the GUI's
+0 dB. There are two entries for changing an existing clip's gain, both ultimately through \texttt{Op::SetClipGain}: the GUI's
 clip context menu item ``Clip gain (dB)'' (the audio-only entry described above), and the MCP
 tool \texttt{yeban\_edit\_notes}. With MCP, put one op of the form
 \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} into the proposal's
 \texttt{ops}; that value only reaches the project when the proposal is merged.
+
+Gain can also be written when the clip is created: the MCP tool \texttt{yeban\_import\_audio} accepts an optional \texttt{gainDb} (default 0.0; it must be a finite number, with no dB floor or ceiling) and writes it straight into the new clip's \texttt{gain\_db}, whether or not the clip is placed on a track; when \texttt{clipId} is omitted it also feeds the deterministic derivation of the clip's identity, so changing the gain yields a different clip. \texttt{svs\_job} likewise accepts an optional \texttt{gainDb} (default 0.0), but only together with a \texttt{trackId} placement---giving \texttt{gainDb} without \texttt{trackId} is refused loudly---and forwards it to the same import path when placing. The GUI ``Clip gain (dB)'' field, by contrast, does not project the current value: it starts out as \texttt{0.0}, opening the menu does not fill in the clip's real gain, and afterwards it keeps whatever text was last typed; read the real gain from the timeline label, because applying without editing writes back whatever number the field shows.
 
 The value is in dB and only has to be finite: there is no dB floor or ceiling (no ±12 dB
 clamping). Playback adds clip gain and track volume in dB and then converts to linear

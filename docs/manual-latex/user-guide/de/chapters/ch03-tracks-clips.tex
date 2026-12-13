@@ -74,7 +74,7 @@ Die Spurhöhe ist Sitzungszustand: Sie existiert nur im aktuellen Prozess. Nach 
 
 Namen im Code: Feld \texttt{TrackV3.color}, Modelloperation \texttt{SetTrackColor}, MCP-Werkzeug \texttt{setTrackColor}. Die Spurfarbe ist ein im Projekt gespeicherter Farbmarkierer, um Spuren schnell zu unterscheiden. Sie erscheint an zwei Stellen: als senkrechter Farbstreifen links im Spur-Header der Arrangement-Ansicht (bei ausgewählter Spur etwas breiter) und als kleines Farbfeld auf jedem Kanalzug im Mischpult. Die Clip-Farbe wird aus der Spurfarbe abgeleitet und ist keine eigene Einstellung.
 
-Die Farbe stammt aus dem optionalen Spurfarbenfeld des Projekts. Zulässig ist ein optionales \texttt{\#} gefolgt von 3 oder 6 Hexadezimalziffern (Groß-/Kleinschreibung egal); 3 Ziffern werden nach CSS-Regeln erweitert. Die Oberfläche normalisiert die Anzeige auf \texttt{\#RRGGBB}. Fehlt das Feld, ist es leer oder ungültig (Leerzeichen, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} usw.), wird auf das neutrale Schieferblau \texttt{\#2C3A63} zurückgefallen; es wird keine ähnliche Farbe geraten.
+Die Farbe stammt aus dem optionalen Spurfarbenfeld des Projekts. Zulässig ist ein optionales \texttt{\#} gefolgt von 3 oder 6 Hexadezimalziffern (Groß-/Kleinschreibung egal); 3 Ziffern werden nach CSS-Regeln erweitert. Die Oberfläche normalisiert die Anzeige auf \texttt{\#RRGGBB}. Fehlt das Feld, ist es leer oder ungültig (Leerzeichen, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} usw.), wird auf \texttt{\#2C3A63} zurückgefallen; es wird keine ähnliche Farbe geraten.
 
 Spurfarben sind derzeit eine reine Lese-Projektion: das Farbfeld dient nur der Anzeige, es gibt keinen Farbwähler und keinen Bearbeitungseintrag in der Oberfläche; ein Klick ändert die Farbe nicht.
 
@@ -88,7 +88,7 @@ Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form in \texttt
 
 Es gibt auch keine vorgegebene Farbpalette: Das Farbfeld einer neuen Spur ist leer (\texttt{None}) und fällt bis zum Setzen auf \texttt{\#2C3A63} zurück; schreibbar sind nur die freien Hex-Schreibweisen oben. Eine Spur-Icon-Option gibt es ebenfalls nicht: Spuren haben kein Icon-Feld und keinen Icon-Wähler, die Identität einer Spur sind nur Name und Farbe.
 
-Der Spurkopf zeigt keinen Typ-Farbstreifen und kein \texttt{MIDI}- / \texttt{AUD}- / \texttt{AUX}-Badge: Der Spurtyp wird am Inhalt der Spur und am Eintrag des Menüs für neue Spuren unterschieden. Ein eigenes Icon-Glyph gibt es nicht.
+Der Streifen am linken Rand des Spurkopfs ist die Identitätsfarbe der Spur, keine Typfarbe; die Typinformation steht in einem Text-Badge: Ist der erste Insert-Slot belegt, zeigt es dessen Instrument- oder Effektnamen (\texttt{insert1}), sonst den Typtext der Spur (\texttt{midi} / \texttt{audio} / \texttt{aux-return}), gefolgt von „[v]“; ein Klick auf das Badge öffnet die Instrument-/Effektauswahl (\texttt{crates/yeban-app/ui/arrangement.slint:1832}). Ein eigenes Icon-Glyph gibt es nicht.
 
 Abschnitts-, Szenen- und Master-Felder folgen derselben Regel (nur Anzeige, gleiche Farbsyntax): Das Abschnittsfeld sitzt auf dem Abschnittsbalken der Arrangement-Ansicht (\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), das Szenenfeld auf der Szenenzeile der Session-Ansicht (\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), das Master-Feld am Master-Streifen des Mixers (\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:843}). Auch sie werden nur über MCP geschrieben (\texttt{color}-Feld der \texttt{setSection}- / \texttt{setScene}-Ladung, \texttt{notes.rs}); die Oberfläche kann sie nicht ändern.
 
@@ -305,25 +305,27 @@ Wiederholungen in Wiedergabe und Export werden aus demselben Loop-Expansionsplan
 
 Die Übung am Ende dieses Kapitels nutzt »Erste Hälfte« bereits: Sie setzt den Loop eines viertaktigen Clips auf 0--7680 Ticks.
 
-\subsection{Peak-Normalisierung und Gain-Label des Clips}
+\subsection{Peak-Normalisierung und Verstärkungs-Label des Clips}
 
 Das Kontextmenü eines Clips bietet „Peak normalisieren (-1 dB)“ und „Clip-Verstärkung (dB)“, beides nur für Audioclips. Die Peak-Normalisierung berechnet aus dem gemessenen Peak des Clips (dieselbe Datenquelle wie die gezeichnete Wellenform) eine neue Clip-Verstärkung, sodass der Peak bei -1,0 dBFS landet: Der neue Wert ist die alte Verstärkung plus die dB-Differenz zwischen -1,0 dB und dem Peak (\texttt{new = old + (-1.0 - 20*log10(peak))}). Sie ändert nur die Clip-Verstärkung (der einzige Schreibweg \texttt{Op::SetClipGain}) und berührt die Audiodaten nicht; bei Erfolg meldet der Hinweis Peak und Verstärkungsänderung, zum Beispiel Peak 0,5000, Verstärkung +0,00 → +5,02 dB. Der benachbarte Eintrag „Clip-Verstärkung (dB)“ setzt die Verstärkung direkt aus dem eingegebenen Wert, der endlich sein muss und ein \texttt{dB}-Suffix sowie umgebende Leerzeichen tragen darf.
 
 Die Einträge verweigern laut (der Hinweis nennt den Grund) statt still zu überspringen, wenn: kein Projekt geöffnet ist; der gewählte Clip ein MIDI-Clip ist; der Clip-Inhalt nicht mehr im Inhaltspool ist; die Wellenform noch nicht analysiert wurde (leerer Peak-Zwischenspeicher: fehlendes oder nicht analysiertes Asset); der Peak 0 ist (stumme Quelle) oder keine endliche positive Zahl; der eingegebene Verstärkungswert sich nicht parsen lässt; oder das Undo-Commit fehlschlägt.
 
-Am rechten Ende des Clip-Blocks in der Arrangieransicht (rechts neben dem Titel) zeigt das Gain-Label die echte Verstärkung des Clips, \texttt{ClipContent::Audio.gain\_db}, formatiert wie \texttt{-1.5dB} oder \texttt{0dB}; ein stummgeschalteter Clip zeigt \texttt{Muted}, ein MIDI-Clip keinen dB-Wert. Ist der Block schmaler als 110 px, blendet sich das Label automatisch aus, damit der Titel vollständig sichtbar bleibt.
+Am rechten Ende des Clip-Blocks in der Arrangieransicht (rechts neben dem Titel) zeigt das Verstärkungs-Label die echte Verstärkung des Clips, \texttt{ClipContent::Audio.gain\_db}, formatiert wie \texttt{-1.5dB} oder \texttt{0dB}; ein stummgeschalteter Clip zeigt \texttt{Muted}, ein MIDI-Clip keinen dB-Wert. Ist der Block schmaler als 110 px, blendet sich das Label automatisch aus, damit der Titel vollständig sichtbar bleibt.
 
-\subsection{Clip-Gain}
+\subsection{Clip-Verstärkung}
 
-Clip-Gain gilt nur für Audioclips: MIDI-Clips kennen diesen Parameter nicht, und eine
-Gain-Anforderung an einen MIDI-Clip wird ausdrücklich abgelehnt, nicht stillschweigend
-als 0 dB behandelt. Es gibt zwei Schreibwege, beide letztlich über \texttt{Op::SetClipGain}: den Menüeintrag „Clip-Gain (dB)" im Clip-Kontextmenü der GUI (der oben beschriebene Nur-Audio-Eintrag) und das MCP-Werkzeug \texttt{yeban\_edit\_notes}: eine
+Die Clip-Verstärkung gilt nur für Audioclips: MIDI-Clips kennen diesen Parameter nicht, und eine
+Verstärkungs-Anforderung an einen MIDI-Clip wird ausdrücklich abgelehnt, nicht stillschweigend
+als 0 dB behandelt. Es gibt zwei Wege, die Verstärkung eines vorhandenen Clips zu ändern, beide letztlich über \texttt{Op::SetClipGain}: den Menüeintrag „Clip-Verstärkung (dB)“ im Clip-Kontextmenü der GUI (der oben beschriebene Nur-Audio-Eintrag) und das MCP-Werkzeug \texttt{yeban\_edit\_notes}: eine
 Operation \texttt{\{"kind": "setClipGain", "clipId": ..., "gainDb": ...\}} in die
 \texttt{ops} des Vorschlags legen; der Wert erreicht das Projekt erst mit dem Merge.
 
+Die Verstärkung kann auch schon bei der Erstellung des Clips geschrieben werden: Das MCP-Werkzeug \texttt{yeban\_import\_audio} nimmt ein optionales \texttt{gainDb} entgegen (Standard 0.0; es muss eine endliche Zahl sein, ohne dB-Unter- oder Obergrenze) und schreibt es direkt in das \texttt{gain\_db} des neuen Clips, unabhängig davon, ob der Clip auf einer Spur platziert wird; wird \texttt{clipId} weggelassen, fließt es außerdem in die deterministische Ableitung der Clip-Identität ein, sodass eine andere Verstärkung einen anderen Clip ergibt. \texttt{svs\_job} nimmt ebenfalls ein optionales \texttt{gainDb} entgegen (Standard 0.0), aber nur zusammen mit einer Platzierung per \texttt{trackId} --- \texttt{gainDb} ohne \texttt{trackId} wird laut abgelehnt --- und reicht es beim Platzieren an denselben Importweg weiter. Das GUI-Feld „Clip-Verstärkung (dB)“ projiziert den aktuellen Wert dagegen nicht: Es startet mit \texttt{0.0}, das Öffnen des Menüs füllt die echte Verstärkung des Clips nicht ein, und danach behält es den zuletzt eingegebenen Text; die echte Verstärkung steht auf dem Timeline-Label, denn Anwenden ohne Änderung schreibt die im Feld gezeigte Zahl zurück.
+
 Der Wert ist in dB und muss nur endlich sein: es gibt keine dB-Unter- oder Obergrenze
-(kein Begrenzen auf ±12 dB). Die Wiedergabe addiert Clip-Gain und Spurlautstärke in dB
-und rechnet dann in linearen Gain um. Das Timeline-Label zeigt den echten Gain (etwa
+(kein Begrenzen auf ±12 dB). Die Wiedergabe addiert Clip-Verstärkung und Spurlautstärke in dB
+und rechnet dann in lineare Verstärkung um. Das Timeline-Label zeigt die echte Verstärkung (etwa
 \texttt{-1.5dB}); ein stummgeschalteter Clip zeigt Muted, ein MIDI-Clip gar keinen dB-Wert.
 
 \section{Elastische Dehnung: Stretch und Pitch}
