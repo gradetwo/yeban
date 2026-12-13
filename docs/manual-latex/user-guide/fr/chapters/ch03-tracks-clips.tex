@@ -761,8 +761,8 @@ SFZ compte quatre constantes de CC étendus nommées ; toutes dépassent 127, do
 
 Un clip audio porte ses propres paramètres de transformation en plus de sa position. Quand un clip audio est
 sélectionné, la carte « Élasticité · étirement 5\,\% / hauteur 10 cents » de l'inspecteur propose deux lignes à
-pas : la ligne du haut est le taux d'étirement \texttt{stretch\_ratio} (vitesse de lecture seule, 1,00$\times$ =
-vitesse d'origine, affiché avec deux décimales), celle du bas la transposition \texttt{pitch\_shift\_cents}
+pas : la ligne du haut est le taux d'étirement \texttt{stretch\_ratio} (rapport de durée seul, durée de sortie $\div$ durée d'entrée, 1,00$\times$ =
+longueur d'origine, affiché avec deux décimales), celle du bas la transposition \texttt{pitch\_shift\_cents}
 (en cents, signés). Les deux sont indépendantes : étirer ne change que la durée, transposer ne change que la
 hauteur. La carte n'apparaît que pour les clips audio et s'affiche comme indisponible pour un clip MIDI ou
 lorsque les valeurs ne peuvent pas être projetées.
@@ -897,6 +897,8 @@ SFZ et gestion de la bibliothèque d'échantillons & \texttt{sfz-sample-library}
 \begin{exercise}
 Créez une piste synthé MIDI et une piste audio ; créez un clip MIDI de quatre mesures, copiez-le avec Cmd/Ctrl+D, ouvrez « Région » dans l’inspecteur de gauche et cliquez sur « Première moitié » dans la carte « Zone de boucle » (0–7680 ticks) ; la boucle est active et la plage est affichée ; coupez-le à la tête de lecture avec Cmd/Ctrl+T ; appuyez sur Tab pour passer en vue Session et déclenchez une cellule ; enfin, appuyez sur F6 pour revenir en vue Arrangement et vérifiez que les clips sont toujours là.
 \end{exercise}
+
+La carte élastique n'existe que pour un seul clip audio sélectionné : avec un clip MIDI, une sélection multiple ou des paramètres illisibles, la carte entière est absente au lieu d'être grisée comme indisponible. Le pan du clip \texttt{pan} est une valeur continue de $-1.0$ à $1.0$ ($0$ au centre), pas des paliers fixes. Les pas d'étirement sont des points de pourcentage du rapport : 5 points par appui (soit 0.05), pas une variation relative de 5\%.
 
 \section*{Lectures complémentaires}
 \begin{itemize}

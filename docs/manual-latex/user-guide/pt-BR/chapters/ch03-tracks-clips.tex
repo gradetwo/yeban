@@ -770,8 +770,7 @@ O SFZ tem quatro constantes nomeadas de CC estendidos; todas passam de 127, port
 
 Um clipe de áudio carrega seus próprios parâmetros de transformação além da posição na linha do tempo. Com um
 clipe de áudio selecionado, o cartão «Elasticidade · alongamento 5\,\% / altura 10 cents» do inspetor oferece
-duas linhas de passo: a de cima é a razão de alongamento \texttt{stretch\_ratio} (apenas velocidade de
-reprodução, 1,00$\times$ = velocidade original, com duas casas decimais), a de baixo a transposição
+duas linhas de passo: a de cima é a razão de alongamento \texttt{stretch\_ratio} (apenas razão de duração, duração de saída $\div$ duração de entrada, 1,00$\times$ = comprimento original, com duas casas decimais), a de baixo a transposição
 \texttt{pitch\_shift\_cents} (cents, com sinal). As duas são independentes: alongar muda só a duração,
 transpor muda só a altura. O cartão só aparece em clipes de áudio e fica indisponível em clipes MIDI ou quando
 os valores não podem ser projetados.
@@ -905,6 +904,8 @@ SFZ e biblioteca de samples & \texttt{sfz-sample-library} \\
 \paragraph{O que você será capaz de fazer} Criar os três tipos de faixa, dispor e cortar clips, disparar clips a partir da Matriz de Disparo e saber como funciona o arraste entre faixas.
 
 \paragraph{Exercício prático} Crie uma faixa de sintetizador MIDI e uma faixa de áudio; crie um clip MIDI de quatro compassos, copie-o com Cmd/Ctrl+D, abra «Região» no inspetor esquerdo e clique em «Primeira metade» no cartão «Região de loop» (0–7680 ticks); o loop fica ativo e a região é exibida; divida-o no playhead com Cmd/Ctrl+T; pressione Tab para a visualização de Sessão e dispare uma célula; pressione F6 para voltar ao Arranjo e verifique se os clips ainda estão lá.
+
+O cartão elástico só existe com um único clipe de áudio selecionado: com um clipe MIDI, seleção múltipla ou parâmetros ilegíveis o cartão inteiro não aparece, em vez de ficar cinza como indisponível. O pan do clipe \texttt{pan} é um valor contínuo de $-1.0$ a $1.0$ ($0$ centralizado), não degraus fixos. Os passos de estiramento são pontos percentuais da razão: 5 pontos por toque (ou seja, 0.05), não uma variação relativa de 5\%.
 
 \section*{Leitura adicional}
 \begin{itemize}

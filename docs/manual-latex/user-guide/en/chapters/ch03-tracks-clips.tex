@@ -779,7 +779,7 @@ SFZ has four named extended CC constants; all of them are greater than 127, whic
 
 An audio clip carries its own transform parameters besides its position on the timeline. With an audio clip
 selected, the inspector card "Elasticity · stretch 5% / pitch 10 cents" offers two steppers: the upper row is
-the stretch ratio \texttt{stretch\_ratio} (playback rate only, 1.00$\times$ = original speed, printed with two
+the stretch ratio \texttt{stretch\_ratio} (duration ratio only, output duration $\div$ input duration, 1.00$\times$ = original length, printed with two
 decimals), the lower row is the transposition \texttt{pitch\_shift\_cents} (cents, signed). The two are
 independent: stretching changes duration only, transposing changes pitch only. The card only appears for audio
 clips and reads as unavailable for MIDI clips or when the values cannot be projected.
@@ -911,6 +911,8 @@ SFZ and sample-library management & \texttt{sfz-sample-library} \\
 \begin{exercise}
 Create a MIDI synth track and an audio track. In 4/4, double-click an empty area on the MIDI track, then drag the clip's right edge until it spans four bars. Select the clip, press Cmd/Ctrl+D to duplicate it, and select the copy. Open Region in the left inspector, then click First half in the Loop Region card. Check that looping is on and the range is 0--7680 ticks (\texttt{:clipedit loop 0 7680} is TUI-only; the desktop GUI has no such command). Click the ruler inside the copy's second bar to move the playhead into the copy, then press Cmd/Ctrl+T to split. Open Session with F5, or press Tab while the canvas has focus. Fire an occupied cell. If the grid is empty, use a demo project with an occupied cell for this step. Press F6 to return to Arrangement. If you used a separate demo for Session, switch back to the practice project before checking the split.
 \end{exercise}
+
+The elastic card exists only while exactly one audio clip is selected: with a MIDI clip selected, a multi-selection, or unreadable parameters the whole card is absent rather than greyed out as unavailable. Clip pan \texttt{pan} is a continuous value from $-1.0$ to $1.0$ ($0$ centred), not a set of fixed steps. Stretch steps are ratio percentage points: 5 points per press (that is 0.05), not a 5\% relative change.
 
 \section*{Further Reading}
 \begin{itemize}

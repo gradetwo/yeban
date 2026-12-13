@@ -796,8 +796,8 @@ SFZ tiene cuatro constantes de CC extendidos con nombre; las cuatro superan 127,
 
 Un clip de audio lleva sus propios parámetros de transformación además de su posición. Con un clip de audio
 seleccionado, la tarjeta «Elasticidad · estiramiento 5\,\% / tono 10 cents» del inspector ofrece dos filas de
-paso: la superior es la relación de estiramiento \texttt{stretch\_ratio} (solo velocidad de reproducción,
-1,00$\times$ = velocidad original, con dos decimales), la inferior la transposición
+paso: la superior es la relación de estiramiento \texttt{stretch\_ratio} (solo relación de duración, duración de salida $\div$ duración de entrada,
+1,00$\times$ = longitud original, con dos decimales), la inferior la transposición
 \texttt{pitch\_shift\_cents} (cents, con signo). Ambas son independientes: estirar solo cambia la duración,
 transponer solo cambia el tono. La tarjeta solo aparece en clips de audio y se muestra como no disponible en
 clips MIDI o cuando los valores no se pueden proyectar.
@@ -934,6 +934,8 @@ SFZ y biblioteca de samples & \texttt{sfz-sample-library} \\
 \paragraph{Qué sabrás hacer} Crear los tres tipos de pista, disponer y cortar clips, disparar clips desde la matriz de lanzamiento y saber cómo funciona el arrastre entre pistas.
 
 \paragraph{Ejercicio práctico} Crea una pista de sintetizador MIDI y una pista de audio; crea un clip MIDI de cuatro compases, cópialo con Cmd/Ctrl+D, abre «Región» en el inspector izquierdo y pulsa «Primera mitad» en la tarjeta «Región de bucle» (0–7680 ticks); el bucle queda activo y se muestra el rango; divídelo en el cabezal de reproducción con Cmd/Ctrl+T; pulsa Tab para alternar a la vista de sesión y dispara una celda; pulsa F6 para volver al arreglo y comprueba que los clips siguen ahí.
+
+La tarjeta elástica solo existe con un único clip de audio seleccionado: con un clip MIDI, una selección múltiple o parámetros ilegibles la tarjeta entera no aparece, en lugar de mostrarse en gris como no disponible. El pan del clip \texttt{pan} es un valor continuo de $-1.0$ a $1.0$ ($0$ centrado), no unos pasos fijos. Los pasos de estiramiento son puntos porcentuales de la relación: 5 puntos por pulsación (es decir, 0.05), no un cambio relativo del 5\%.
 
 \section*{Lecturas adicionales}
 \begin{itemize}

@@ -937,6 +937,8 @@ SFZ und Sample-Bibliothek & \texttt{sfz-sample-library} \\
 
 \paragraph{Praktische Übung} Erstellen Sie eine MIDI-Synth-Spur und eine Audiospur; erstellen Sie einen viertaktigen MIDI-Clip, kopieren Sie ihn mit Cmd/Ctrl+D, öffnen Sie „Bereich" im linken Inspektor und klicken Sie in der Karte „Loop-Bereich" auf „Erste Hälfte" (0–7680 Ticks); der Loop ist aktiv und der Bereich wird angezeigt; teilen Sie ihn an der Abspielposition mit Cmd/Ctrl+T; öffnen Sie die Session-Ansicht mit F5 (oder drücken Sie Tab, während der Canvas den Fokus hat) und starten Sie eine Zelle; drücken Sie F6, um zur Arrangieransicht zurückzukehren, und prüfen Sie, ob die Clips noch vorhanden sind.
 
+Die Elastik-Karte existiert nur bei genau einem ausgewählten Audioclip: bei einem MIDI-Clip, einer Mehrfachauswahl oder unlesbaren Parametern fehlt die ganze Karte, statt als nicht verfügbar ausgegraut zu werden. Clip-Pan \texttt{pan} ist ein stetiger Wert von $-1.0$ bis $1.0$ ($0$ mittig), keine festen Stufen. Die Dehnungsschritte sind Verhältnis-Prozentpunkte: 5 Punkte pro Schritt (also 0.05), keine relative Änderung um 5\%.
+
 \section*{Weiterführende Literatur}
 \begin{itemize}
   \item \url{https://sfzformat.com/opcodes/}——SFZ-Opcode-Referenz: Hier schlagen Sie die Bedeutung von Region-, Loop- und Filterparametern nach, wenn Sie ein eigenes Sample-Instrument schreiben.
