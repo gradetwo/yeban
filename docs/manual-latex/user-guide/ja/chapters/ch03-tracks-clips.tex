@@ -61,11 +61,9 @@
 
 \subsection{トラックカラー}
 
-コード名の対応：フィールド \texttt{TrackV3.color}、モデル操作 \texttt{SetTrackColor}、MCP ツール \texttt{setTrackColor}。トラックカラーは、トラックを見分けやすくするためにプロジェクトに保存される色標です。表示される場所は二か所です。編曲ビューのトラックヘッダー左側の縦の色帯（選択中のトラックでは少し太くなります）と、ミキサーコンソールの各チャンネルストリップの小さな色標です。クリップの本体色はトラックカラーから派生しており、別の設定ではありません。
+コード名の対応：フィールド \texttt{TrackV3.color}、モデル操作 \texttt{SetTrackColor}、MCP の書き込み形態 \texttt{yeban\_edit\_notes} の \texttt{ops[]} にある \texttt{kind} = \texttt{setTrackColor}。トラックカラーは、トラックを見分けやすくするためにプロジェクトに保存される色標です。表示される場所は二か所です。編曲ビューのトラックヘッダー左側の縦の色帯（選択中のトラックでは少し太くなります）と、ミキサーコンソールの各チャンネルストリップの小さな色標です。クリップの本体色はトラックカラーから派生しており、別の設定ではありません。
 
-色はプロジェクトのトラックカラー欄（省略可能）から取得します。有効な表記は、省略可能な \texttt{\#} に続く 3 桁または 6 桁の十六進数（大文字小文字は問いません）で、3 桁は CSS の規則に従って展開されます。表示時は \texttt{\#RRGGBB} に正規化されます。欄が未設定、空、または不正（空白を含む、\texttt{\#RRGGBBAA}、\texttt{rgb(...)} など）の場合は、近い色を推測せず、\texttt{\#2C3A63} にフォールバックします。
-
-色の面を補記します。Session のクリップセルはトラック色をマーカー色と混ぜ、フェード領域は \texttt{clip\_fade\_color} を 50\% の重みで派生させます。新規トラックは \texttt{color=None} で、パレットの自動ローテーションはなく、中立色で描画されます。MCP \texttt{setTrackColor} は 16 進を検証せず、任意の文字列を保存し、表示時にだけフォールバックします。マスターの色も \texttt{setTrackColor} 経由です。選択トラックの色は左パネルと下部コンソールの両方に出ます。色名が空のとき、色チップのアクセシビリティラベルはトラック名にフォールバックします。
+色の面を補記します。Session のクリップセルはトラック色をマーカー色と混ぜ、フェード領域は \texttt{clip\_fade\_color} を 50\% の重みで派生させます。新規トラックは \texttt{color=None} で、パレットの自動ローテーションはなく、中立色で描画されます。MCP の書き込み（\texttt{setTrackColor}、および \texttt{setSection} / \texttt{setScene} の \texttt{color}）は、不正な色を \texttt{read\_hex\_color} で明確に拒否します（\texttt{invalid\_param}、1 件も書き込みません）。保存してから表示時にフォールバックするのではありません。マスターの色も \texttt{setTrackColor} 経由です。選択トラックの色は左パネルと下部コンソールの両方に出ます。色名が空のとき、色チップのアクセシビリティラベルはトラック名にフォールバックします。
 
 色はプロジェクトのトラックカラー欄（省略可能）から取得します。有効な表記は、省略可能な \texttt{\#} に続く 3 桁または 6 桁の十六進数（大文字小文字は問いません）で、3 桁は CSS の規則に従って展開されます。表示時は \texttt{\#RRGGBB} に正規化されます。欄が未設定、空、または不正（空白を含む、\texttt{\#RRGGBBAA}、\texttt{rgb(...)} など）の場合は、近い色を推測せず、中立のスレート色 \texttt{\#2C3A63} にフォールバックします。
 
@@ -78,19 +76,15 @@
 色を変えるには MCP の \texttt{setTrackColor}（\texttt{null} でクリアし、\texttt{\#2C3A63} に戻る）を使うか、\texttt{project.json} の該当トラックの \texttt{TrackV3.color} を直接編集します。 なお \texttt{.yeban} は ZIP コンテナで、\texttt{project.json} はその中にあります。直接編集する場合は、まず展開し、編集後に再びパッケージ化してください。
 
 色の変更は MCP 経由のみです。色は \texttt{yeban\_edit\_notes} の \texttt{ops[]} にある \texttt{kind} が \texttt{setTrackColor} の形態で書き込みます（\texttt{crates/yeban-mcp/src/domain/notes.rs}）。\texttt{color} は必須で、\texttt{null} はクリアして固定の \texttt{\#2C3A63} に戻します（フィールド欠落・不正時と同じフォールバック）。画面にはカラーピッカーも「色を変更」ボタンもありません。
-書き込み時には色文字列を検証しません。 表示時だけ \texttt{\#2C3A63} にフォールバックします。
-
 プリセットのパレットもありません。新規トラックのカラーフィールドは空（\texttt{None}）で、設定するまで \texttt{\#2C3A63} にフォールバックします。書き込めるのは上記の自由な16進表記だけです。トラックアイコンのオプションもありません。トラックにはアイコンフィールドもアイコン選択もなく、識別は名前と色だけです。
 
 トラックヘッダー左端の帯はトラックの識別色で、タイプ別の色ではありません。タイプ情報はテキストバッジが担います。最初のインサートスロットに音色またはエフェクト名があればそれを（\texttt{insert1}）、空ならトラック種別のテキスト（\texttt{midi} / \texttt{audio} / \texttt{aux-return}）を表示し、末尾に「[v]」が付きます。バッジをクリックすると音色／エフェクト選択メニューが開きます（\texttt{crates/yeban-app/ui/arrangement.slint:1832}）。独立したアイコンの字形はありません。
 
 子トラックがあるフォルダー親トラックを削除すると、子トラックは削除された親トラック自身の親（祖父母トラック）に付け替わります。親トラック自体がルートだった場合、子トラックはルートトラックになります。ぶら下がりの親は残らず、削除を取り消すと親トラックと子トラックの元の親が同じステップで復元されます。
 
-セクション・シーン・マスターの色標は同じ規律です（表示専用、同じ色文字列の書き方）。セクション色標はアレンジのセクションバー上（\texttt{section-\{i\}-color-swatch}、\texttt{arrangement.slint:812}）、シーン色標は Session ビューのシーン行（\texttt{scene-\{i\}-color-swatch}、\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}）、マスター色標はミキサーのマスター帯（\texttt{mixer-master-color-swatch}、\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）に表示されます。書き込みも MCP のみです（\texttt{setSection} / \texttt{setScene} の \texttt{color} フィールド、\texttt{notes.rs}）。画面からは変更できません。
+セクション・シーン・マスターの色標は同じ規律です（表示専用、同じ色文字列の書き方）。セクション色標はアレンジのセクションバー上（\texttt{section-\{i\}-color-swatch}、\texttt{arrangement.slint:812}）、シーン色標は Session ビューのシーン行（\texttt{scene-\{i\}-color-swatch}、\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}）、マスター色標はミキサーのマスター帯（\texttt{mixer-master-color-swatch}、\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）に表示されます。書き込みも MCP のみです。セクションとシーンは \texttt{setSection} / \texttt{setScene} の \texttt{color} フィールド（\texttt{notes.rs}）、マスター色標はマスタートラックの \texttt{TrackV3.color} で、\texttt{setTrackColor}（\texttt{yeban\_edit\_notes} の \texttt{ops[]} にある \texttt{kind} = \texttt{setTrackColor} の形態）で変えます。画面からは変更できません。
 
 MCP でセクション色を書くとき（\texttt{setSection} の \texttt{color} フィールド）、合法な形式は任意の \texttt{\#} に 16 進数 3 桁または 6 桁です。空文字列や不正な形式は大きく拒否され何も書かれません。黙って保存されて表示時に \texttt{\#2C3A63} へフォールバックすることはありません。色を消すには \texttt{null} を渡します。
-
-\subsection{トラックのグループ化と折りたたみ}
 
 \section{フォルダートラックと折りたたみ}
 

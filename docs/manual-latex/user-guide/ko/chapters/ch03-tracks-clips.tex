@@ -69,11 +69,9 @@
 
 \subsection{트랙 색상}
 
-코드 이름 대응: 필드 \texttt{TrackV3.color}, 모델 연산 \texttt{SetTrackColor}, MCP 도구 \texttt{setTrackColor}.트랙 색상은 트랙을 한눈에 구분할 수 있도록 프로젝트에 저장된 색 표식입니다. 표시 위치는 두 곳입니다. 편곡 화면의 트랙 헤더 왼쪽 세로 색 띠(선택된 트랙에서는 조금 더 넓어짐)와 믹싱 콘솔의 각 채널 스트립에 있는 작은 색 표식입니다. 클립 본문 색은 트랙 색상에서 파생되며 별도의 설정이 아닙니다.
+코드 이름 대응: 필드 \texttt{TrackV3.color}, 모델 연산 \texttt{SetTrackColor}, MCP 쓰기 형태 \texttt{yeban\_edit\_notes}의 \texttt{ops[]}에 있는 \texttt{kind} = \texttt{setTrackColor}.트랙 색상은 트랙을 한눈에 구분할 수 있도록 프로젝트에 저장된 색 표식입니다. 표시 위치는 두 곳입니다. 편곡 화면의 트랙 헤더 왼쪽 세로 색 띠(선택된 트랙에서는 조금 더 넓어짐)와 믹싱 콘솔의 각 채널 스트립에 있는 작은 색 표식입니다. 클립 본문 색은 트랙 색상에서 파생되며 별도의 설정이 아닙니다.
 
-색은 프로젝트의 선택적 트랙 색상 필드에서 가져옵니다. 올바른 형식은 선택적 \texttt{\#} 뒤에 3자리 또는 6자리 16진수(대소문자 구분 없음)이며, 3자리는 CSS 규칙에 따라 확장됩니다. 화면에는 \texttt{\#RRGGBB}로 정규화되어 표시됩니다. 필드가 없거나 비어 있거나 잘못된 형식(공백 포함, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} 등)이면 비슷한 색을 추측하지 않고 \texttt{\#2C3A63}으로 대체합니다.
-
-색상 면 보충: Session 클립 셀은 트랙 색을 마커 색과 혼합하고, 페이드 영역은 \texttt{clip\_fade\_color}를 50\% 가중치로 파생합니다. 새 트랙은 \texttt{color=None}이며 팔레트 자동 순환 없이 중립색으로 그려집니다. MCP \texttt{setTrackColor}는 16진수를 검증하지 않고 임의 문자열을 저장하며 표시할 때만 대체합니다. 마스터 색도 \texttt{setTrackColor}를 거칩니다. 선택 트랙 색은 왼쪽 패널과 하단 콘솔 양쪽에 나타납니다. 색 이름이 비면 색 칩의 접근성 라벨이 트랙 이름으로 대체됩니다.
+색상 면 보충: Session 클립 셀은 트랙 색을 마커 색과 혼합하고, 페이드 영역은 \texttt{clip\_fade\_color}를 50\% 가중치로 파생합니다. 새 트랙은 \texttt{color=None}이며 팔레트 자동 순환 없이 중립색으로 그려집니다. MCP 쓰기(\texttt{setTrackColor}, 그리고 \texttt{setSection} / \texttt{setScene}의 \texttt{color})는 잘못된 색을 \texttt{read\_hex\_color}로 분명히 거부합니다(\texttt{invalid\_param}, 아무것도 기록하지 않음). 저장한 뒤 표시할 때 대체하지 않습니다. 마스터 색도 \texttt{setTrackColor}를 거칩니다. 선택 트랙 색은 왼쪽 패널과 하단 콘솔 양쪽에 나타납니다. 색 이름이 비면 색 칩의 접근성 라벨이 트랙 이름으로 대체됩니다.
 
 색은 프로젝트의 선택적 트랙 색상 필드에서 가져옵니다. 올바른 형식은 선택적 \texttt{\#} 뒤에 3자리 또는 6자리 16진수(대소문자 구분 없음)이며, 3자리는 CSS 규칙에 따라 확장됩니다. 화면에는 \texttt{\#RRGGBB}로 정규화되어 표시됩니다. 필드가 없거나 비어 있거나 잘못된 형식(공백 포함, \texttt{\#RRGGBBAA}, \texttt{rgb(...)} 등)이면 비슷한 색을 추측하지 않고 중립 슬레이트색 \texttt{\#2C3A63}으로 대체합니다.
 
@@ -91,12 +89,8 @@
 
 미리 정해진 색상 팔레트도 없습니다. 새 트랙의 색상 필드는 비어 있고(\texttt{None}) 설정 전까지 \texttt{\#2C3A63}으로 대체됩니다. 쓸 수 있는 값은 위의 자유로운 16진수 표기뿐입니다. 트랙 아이콘 옵션도 없습니다. 트랙에는 아이콘 필드도 아이콘 선택기도 없어 이름과 색상으로만 구분합니다.
 
-섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), 씬 색은 Session 보기의 씬 행에(\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), 마스터 색은 믹서 마스터 스트립에(\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}) 표시됩니다. 기록도 MCP로만 합니다(\texttt{setSection} / \texttt{setScene} 페이로드의 \texttt{color} 필드, \texttt{notes.rs}). 화면에서는 바꿀 수 없습니다.
-기록할 때는 색 문자열을 검증하지 않습니다. MCP의 \texttt{setTrackColor}는 어떤 색 문자열도 받으며, 잘못된 값도 기록해 저장할 수 있고 거부되지 않습니다. 표시할 때만 \texttt{\#2C3A63}으로 대체합니다.
-
+섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), 씬 색은 Session 보기의 씬 행에(\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), 마스터 색은 믹서 마스터 스트립에(\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}) 표시됩니다. 기록도 MCP로만 합니다. 섹션과 씬은 \texttt{setSection} / \texttt{setScene} 페이로드의 \texttt{color} 필드(\texttt{notes.rs}), 마스터 색 표식은 마스터 트랙의 \texttt{TrackV3.color}이며 \texttt{setTrackColor}(\texttt{yeban\_edit\_notes}의 \texttt{ops[]}에 있는 \texttt{kind} = \texttt{setTrackColor} 형태)로 바꿉니다. 화면에서는 바꿀 수 없습니다.
 MCP로 섹션 색상을 쓸 때(\texttt{setSection}의 \texttt{color} 필드) 합법적인 형식은 선택적인 \texttt{\#} 뒤에 16진수 3자리 또는 6자리입니다. 빈 문자열이나 잘못된 형식은 크게 거부되고 아무것도 쓰이지 않으며, 조용히 저장됐다가 표시할 때 \texttt{\#2C3A63}으로 폴백하지 않습니다. 색상을 지우려면 \texttt{null}을 전달하세요.
-
-\subsection{트랙 묶음과 접기}
 
 \section{폴더 트랙과 접기}
 
