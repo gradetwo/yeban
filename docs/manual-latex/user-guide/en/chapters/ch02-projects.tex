@@ -156,6 +156,8 @@ Besides the general categories above, Save As also rejects the following Windows
 \item \textbf{PathTooLong}: the whole save path reaches 260 UTF-16 units. Shorten the folder or file name; an extended-length path with the \texttt{\textbackslash\textbackslash?\textbackslash} prefix is exempt.
 \end{itemize}
 
+Save-side filter scope (Windows): the save dialog is the app's own Win32 common dialog; its filter lists every requested extension side by side (for example *.wav;*.flac), and the default extension is the first entry of the list. With no extensions requested the filter falls back to all files. The open side uses another implementation and likewise lists every requested extension in one filter.
+
 Two more accept rules apply: one layer of surrounding quotes is stripped first, so a path pasted from the Explorer \emph{Copy as path} command works as is (only one layer; extra quotes still take part in validation); drive letters may be typed in either case and keep the case you typed (\texttt{\detokenize{c:\...}} is not rewritten to \texttt{\detokenize{C:\...}}). A drive-relative \texttt{\detokenize{C:foo}} and a drive-less root \texttt{\detokenize{\foo}} are refused --- see DriveRelative and RootedWithoutDrive above.
 
 Parsing accepts mixed \texttt{/} and \texttt{\textbackslash} and collapses repeated separators to one (keeping the two leading backslashes of a UNC path); a UNC path needs at least \texttt{server/share/file}. Length is counted in UTF-16 units, not characters: a non-BMP character takes two units. Archive entries accept only ASCII relative paths with \texttt{/}, and reject backslashes, colons, absolute paths, and \texttt{..}.

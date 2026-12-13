@@ -150,6 +150,8 @@
 \item \textbf{PathTooLong}：保存パス全体が 260 UTF-16 単位に達する。フォルダー名またはファイル名を短くします。\texttt{\textbackslash\textbackslash?\textbackslash} 接頭辞の拡張長パスは対象外です。
 \end{itemize}
 
+保存側のフィルタの範囲（Windows）：保存ダイアログは独自の Win32 共通ダイアログで、フィルタには要求された拡張子がすべて並び（*.wav;*.flac の形）、既定の拡張子はリストの先頭項目です。拡張子の指定がない場合はフィルタがすべてのファイルに戻ります。開く側は別実装ですが、こちらも要求された拡張子をすべて 1 つのフィルタに並べます。
+
 受け入れ規則があと二つあります。全体を囲む引用符は 1 層だけ先に外れるため、エクスプローラーの「パスのコピー」で貼ったパスはそのまま使えます（外れるのは 1 層だけで、余分な引用符は検証に残ります）。ドライブ文字は大文字・小文字どちらも受け入れ、入力どおりに保持します（\texttt{\detokenize{c:\...}} が \texttt{\detokenize{C:\...}} に書き換わることはありません）。\texttt{\detokenize{C:foo}} のようなドライブ相対と \texttt{\detokenize{\foo}} のようなドライブなしルートは拒否されます——上記の DriveRelative と RootedWithoutDrive を参照してください。
 
 解析は \texttt{/} と \texttt{\textbackslash} の混在を受け入れ、連続する区切りを 1 つにまとめます（UNC 先頭の 2 つのバックスラッシュは保持）。UNC は少なくとも \texttt{server/share/file} の 3 段が必要です。長さは文字数ではなく UTF-16 単位で数え、非 BMP 文字は 2 単位です。アーカイブ項目は \texttt{/} を使う ASCII 相対パスのみを受け入れ、バックスラッシュ、コロン、絶対パス、\texttt{..} を拒否します。

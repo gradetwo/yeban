@@ -270,7 +270,7 @@ Les fils parallèles défilent sur six réglages : Automatique, 0, 1, 2, 4, 8. A
 
 La lecture xrun mentionnée ci-dessus est le segment DFD de la ligne d'état : « DFD emplacements/frames/underruns », c'est-à-dire les emplacements actifs de lecture disque, les frames lus jusqu'ici et le nombre d'underruns. Il n'apparaît que pendant que la lecture disque est active (emplacements, frames ou underruns non nuls) ; avec 0 underrun, la partie « /underruns » est omise et seul « DFD emplacements/frames » s'écrit.
 
-La surcharge de fréquence d'échantillonnage n'accepte que cinq valeurs : 44.1/48/88.2/96/192 kHz. Toute autre valeur dans le fichier de réglages est rejetée entière et retombe sur « non défini », jamais arrondie à la valeur la plus proche.
+La surcharge de fréquence d'échantillonnage n'accepte que cinq valeurs : 44.1/48/88.2/96/192 kHz. Toute autre valeur dans le fichier de réglages est rejetée avec un avertissement bien visible et retombe sur « non défini », jamais arrondie à la valeur la plus proche. Portée Windows : le mode partagé WASAPI traite le format de mixage courant comme toute la plage négociable du périphérique, l'intersection avec les cinq fréquences du projet ne laisse donc au plus qu'une entrée ; sous Windows, un périphérique qui ne permet pas de changer la fréquence d'échantillonnage est donc la norme, et ni le changement depuis le panneau ni les quatre messages ne sont atteignables --- la fréquence demandée ne se change qu'à la main via cette entrée du fichier de réglages, effective à la prochaine ouverture du périphérique.
 
 \subsection{Valeurs sûres par défaut}
 

@@ -263,7 +263,7 @@ Parallele Worker durchlaufen sechs Einstellungen: Automatisch, 0, 1, 2, 4, 8. Au
 
 Die oben genannte Xrun-Ablesung ist das DFD-Segment der Statuszeile: „DFD Slots/Frames/Underruns“, also aktive Disk-Streaming-Slots, bisher gestreamte Frames und die Underrun-Zahl. Es erscheint nur, solange Disk-Streaming aktiv ist (Slots, Frames oder Underruns ungleich null); bei 0 Underruns entfällt der Teil „/Underruns“ und es steht nur „DFD Slots/Frames“.
 
-Die Abtastraten-Überschreibung akzeptiert nur fünf Werte: 44.1/48/88.2/96/192 kHz. Jeder andere Wert in der Einstellungsdatei wird ganz verworfen und fällt auf „nicht gesetzt“ zurück, nie auf den nächsten Wert gerundet.
+Die Abtastraten-Überschreibung akzeptiert nur fünf Werte: 44.1/48/88.2/96/192 kHz. Jeder andere Wert in der Einstellungsdatei wird mit deutlicher Warnung ganz verworfen und fällt auf „nicht gesetzt“ zurück, nie auf den nächsten Wert gerundet. Windows-Besonderheit: Der WASAPI-Shared-Modus behandelt das aktuelle Mischformat als den gesamten verhandelbaren Bereich des Geräts, der Schnitt mit den fünf Projektraten lässt also höchstens einen Eintrag übrig; unter Windows ist ein Gerät ohne Umschaltmöglichkeit der Samplerate deshalb der Normalfall, und weder das Umschalten im Fenster noch die vier Umschaltmeldungen sind erreichbar --- die angeforderte Gerätrate ändert man nur von Hand über diesen Eintrag in der Einstellungsdatei, wirksam beim nächsten Öffnen des Geräts.
 
 \subsection{Sichere Standardwerte}
 

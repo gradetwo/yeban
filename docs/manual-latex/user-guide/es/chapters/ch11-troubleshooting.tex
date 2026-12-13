@@ -264,7 +264,7 @@ Los hilos paralelos recorren seis ajustes: Automático, 0, 1, 2, 4, 8. Automáti
 
 La lectura xrun mencionada arriba es el segmento DFD de la línea de estado: «DFD ranuras/frames/underruns», es decir, ranuras activas de lectura de disco, frames leídos hasta ahora y número de underruns. Solo aparece mientras la lectura de disco está activa (ranuras, frames o underruns distintos de cero); con 0 underruns se omite la parte «/underruns» y solo se escribe «DFD ranuras/frames».
 
-La anulación de frecuencia de muestreo solo acepta cinco valores: 44.1/48/88.2/96/192 kHz. Cualquier otro valor en el archivo de ajustes se descarta entero y vuelve a «sin fijar», nunca se redondea al valor más cercano.
+La anulación de frecuencia de muestreo solo acepta cinco valores: 44.1/48/88.2/96/192 kHz. Cualquier otro valor en el archivo de ajustes se descarta con un aviso destacado y vuelve a «sin fijar», nunca se redondea al valor más cercano. Alcance en Windows: el modo compartido de WASAPI trata el formato de mezcla actual como todo el rango negociable del dispositivo, así que la intersección con las cinco frecuencias del proyecto deja como mucho una entrada; en Windows que el dispositivo no admita cambiar la frecuencia de muestreo es por tanto lo normal, y ni el cambio desde el panel ni los cuatro mensajes son alcanzables: la frecuencia solicitada solo se cambia a mano en esta entrada del archivo de ajustes y surte efecto al abrir el dispositivo la próxima vez.
 
 \subsection{Valores seguros por defecto}
 

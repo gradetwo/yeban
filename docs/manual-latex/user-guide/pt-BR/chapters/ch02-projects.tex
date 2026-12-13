@@ -165,6 +165,8 @@ Além das categorias gerais acima, «Salvar como» rejeita os seguintes casos do
 \item \textbf{PathTooLong}: o caminho completo atinge 260 unidades UTF-16. Encurte a pasta ou o nome; um caminho estendido com o prefixo \texttt{\textbackslash\textbackslash?\textbackslash} é isento.
 \end{itemize}
 
+Escopo do filtro no lado de salvamento (Windows): a caixa de salvamento é uma caixa comum Win32 própria; seu filtro lista todas as extensões pedidas lado a lado (por exemplo *.wav;*.flac), e a extensão padrão é o primeiro item da lista. Sem extensões pedidas, o filtro volta para todos os arquivos. O lado de abertura usa outra implementação e também lista todas as extensões pedidas em um único filtro.
+
 Valem mais duas regras de aceitação: uma camada de aspas envolventes é removida primeiro, então um caminho colado com \emph{Copiar como caminho} do Explorador funciona como está (só uma camada; aspas extras continuam valendo na validação); a letra da unidade é aceita em qualquer caixa e mantém a que você digitar (\texttt{\detokenize{c:\...}} não é reescrito para \texttt{\detokenize{C:\...}}). O caminho relativo à unidade \texttt{\detokenize{C:foo}} e a raiz sem unidade \texttt{\detokenize{\foo}} são recusados --- veja DriveRelative e RootedWithoutDrive acima.
 
 A análise aceita \texttt{/} e \texttt{\textbackslash} misturados e reduz separadores repetidos a um (preservando as duas barras iniciais de um caminho UNC); um caminho UNC exige pelo menos \texttt{server/share/file}. O comprimento é contado em unidades UTF-16, não em caracteres: um caractere fora do BMP ocupa duas unidades. Entradas de arquivo aceitam apenas caminhos relativos ASCII com \texttt{/} e rejeitam barras invertidas, dois-pontos, caminhos absolutos e \texttt{..}.

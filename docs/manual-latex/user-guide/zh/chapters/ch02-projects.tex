@@ -139,6 +139,8 @@
 \item \textbf{PathTooLong}：整个保存路径达到 260 个 UTF-16 单元。处置：缩短目录或文件名；带 \texttt{\textbackslash\textbackslash?\textbackslash} 前缀的扩展长度路径不受此限。
 \end{itemize}
 
+保存侧过滤器口径（Windows）：保存对话框是自研的 Win32 公共对话框，过滤器把请求的全部扩展名并列（形如 *.wav;*.flac），默认扩展名取列表第一项；请求没有扩展名时过滤器回落「所有文件 (*.*)」。打开侧走另一条实现，同样把请求的全部扩展名并列在同一个过滤器里。
+
 两条同样生效的接受规则：整串首尾的一层引号会先被剥掉，从资源管理器「复制为路径」粘来的 \texttt{\detokenize{"C:\x\a.yeban"}} 可直接用（只剥一层，多写的引号照旧参与校验）；盘符大小写都接受且按键入原样保留，\texttt{\detokenize{c:\...}} 不会被改写成 \texttt{\detokenize{C:\...}}。\texttt{\detokenize{C:foo}} 这类盘符相对与 \texttt{\detokenize{\foo}} 这类无盘符根被拒，见上一小节的 DriveRelative 与 RootedWithoutDrive。
 
 路径解析接受混用 \texttt{/} 与 \texttt{\textbackslash}，并把连续分隔符压成一个（保留 UNC 开头的两个反斜杠）；UNC 至少要有 \texttt{server/share/file} 三段。长度按 UTF-16 单元计，不是字符数：非 BMP 字符占 2 个单元。容器条目只接受 ASCII 相对路径，分隔符用 \texttt{/}，拒绝反斜杠、冒号、绝对路径和 \texttt{..}。

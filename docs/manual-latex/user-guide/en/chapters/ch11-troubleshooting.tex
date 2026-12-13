@@ -261,7 +261,7 @@ Parallel workers cycle through six settings: Auto, 0, 1, 2, 4, 8. Auto (unset) l
 
 The xrun reading mentioned above is the DFD segment of the status line: ``DFD slots/frames/underruns'', that is, active disk-streaming slots, frames streamed in so far, and the underrun count. It appears only while disk streaming is active (slots, frames or underruns non-zero); when underruns are 0 the ``/underruns'' part is omitted and only ``DFD slots/frames'' is written.
 
-The sample-rate override accepts only five values: 44.1/48/88.2/96/192 kHz. Any other value in the settings file is discarded whole and falls back to unset, never rounded to the nearest value.
+The sample-rate override accepts only five values: 44.1/48/88.2/96/192 kHz. Any other value in the settings file is discarded with a loud warning and falls back to unset, never rounded to the nearest value. Windows scope: WASAPI shared mode treats the current mix format as the device's entire negotiable range, so intersecting it with the project's five rates leaves at most one entry; on Windows a device that does not support switching the sample rate is therefore the normal state, and neither in-panel switching nor the four switching prompts is reachable --- changing the requested device rate means editing this entry in the settings file by hand, effective the next time the device is opened.
 
 \subsection{Safe defaults}
 

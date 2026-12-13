@@ -153,6 +153,8 @@ Yeban은 잠금을 우회해 남의 프로젝트를 덮어쓰지 않습니다. �
 \item \textbf{PathTooLong}: 전체 저장 경로가 260 UTF-16 단위에 도달. 폴더나 파일 이름을 줄입니다. \texttt{\textbackslash\textbackslash?\textbackslash} 접두사의 확장 길이 경로는 예외입니다.
 \end{itemize}
 
+저장 측 필터 범위(Windows): 저장 대화상자는 자체 Win32 공용 대화상자이며, 필터에는 요청된 확장자가 모두 나열되고(*.wav;*.flac 형태), 기본 확장자는 목록의 첫 항목입니다. 확장자를 지정하지 않으면 필터가 모든 파일로 돌아갑니다. 열기 측은 다른 구현이지만 역시 요청된 확장자를 모두 하나의 필터에 나열합니다.
+
 허용 규칙이 두 가지 더 있습니다. 전체를 감싼 따옴표는 한 겹만 먼저 벗겨지므로 탐색기의 '경로 복사'로 붙여넣은 경로를 그대로 쓸 수 있습니다(한 겹만 벗겨지고, 남은 따옴표는 검증에 그대로 참여합니다). 드라이브 문자는 대소문자 모두 허용하며 입력한 그대로 보존합니다(\texttt{\detokenize{c:\...}}가 \texttt{\detokenize{C:\...}}로 바뀌지 않습니다). \texttt{\detokenize{C:foo}} 같은 드라이브 상대 경로와 \texttt{\detokenize{\foo}} 같은 드라이브 없는 루트는 거부됩니다——위의 DriveRelative와 RootedWithoutDrive를 보십시오.
 
 구문 분석은 \texttt{/}와 \texttt{\textbackslash} 혼용을 허용하고 연속 구분자를 하나로 합칩니다(UNC 앞의 백슬래시 두 개는 유지). UNC는 최소 \texttt{server/share/file} 세 단계가 필요합니다. 길이는 문자 수가 아니라 UTF-16 단위로 세며, 비 BMP 문자는 2단위입니다. 아카이브 항목은 \texttt{/}를 쓰는 ASCII 상대 경로만 허용하고 백슬래시, 콜론, 절대 경로, \texttt{..}를 거부합니다.
