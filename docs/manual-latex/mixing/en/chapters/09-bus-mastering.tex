@@ -251,7 +251,7 @@ Control & Default & Behaviour \\
 \hline
 Output path & none & browse or type; a path alone does not export \\
 Sample rate & \texttt{auto} & follows the project; the project's current rate is not shown, so do not read \texttt{auto} as a fixed 48 kHz \\
-Bit depth & \texttt{24} & integer 16/24 go through TPDF dither; 32f float passes through undithered; FLAC rounds deterministically without dither, 32f with FLAC is refused loudly \\
+Bit depth & \texttt{24} & integer 16/24 in WAV/BW64 go through TPDF dither; 32f float passes through undithered; FLAC rounds deterministically without dither, 32f with FLAC is refused loudly \\
 Channels & \texttt{2} & mono 1 / stereo 2, stereo by default \\
 Container & \texttt{WAV} & WAV or BW64 \\
 ADM data directory & empty & empty means no ADM; filling it exports BW64 \\
