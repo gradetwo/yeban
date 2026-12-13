@@ -36,7 +36,9 @@
 
 \screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息、原生预设库九项}
 
-文件关联与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%F}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。Windows MSI 没有 ProgId／扩展名关联，双击不会用夜半打开：请从应用内打开，或在系统里手动关联后以裸路径启动（\texttt{yeban-app <路径>.yeban}）。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。
+文件关联与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%F}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。Windows MSI 没有 ProgId／扩展名关联，双击不会用夜半打开：请从应用内打开，或在系统里手动关联后以裸路径启动（\texttt{"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe" <路径>.yeban}；MSI 没有把安装目录写进 PATH，默认 shell 里直接敲 \texttt{yeban-app} 解析不到，所以要么写完整路径，要么先 \texttt{cd} 进安装目录再执行）。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。
+
+拖放打开：macOS 的窗口接了原生拖放桥，把 \texttt{.yeban} 拖进窗口就直接打开工程，拖入音频走后台导入，拖入 MIDI 走空态导入，其它后缀会响亮拒绝并列出可接受的扩展名；工程与音频、MIDI 是三条互不替代的路由。Windows 与 Linux 目前只有编曲区空态那一个落点（\texttt{arrangement-empty-drop-zone}），它只收音频与 MIDI，拖入 \texttt{.yeban} 会被拒绝并提示「只接受这些扩展名（音频 + MIDI）」；工程里已有轨道时连这个落点也没有，拖工程文件不会有任何反应。
 
 \screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息、原生预设库九项}
 
