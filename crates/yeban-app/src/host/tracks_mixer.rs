@@ -373,6 +373,15 @@ pub(super) fn playhead_tick(ui: &MainWindow) -> u64 {
     u64::try_from(ui.get_playhead_ticks()).unwrap_or(0)
 }
 
+/// 「移出当前文件夹」要撤的父文件夹：**根轨（`folder_id == None`）与「工程里没有这条轨」**
+/// 都返回 `None`，调用方据此走同一条可见拒绝出口，⛔ 不得静默无操作（裁决 4839 残留）。
+#[must_use]
+pub(super) fn folder_move_out_parent(
+    track_folder: Option<Option<Option<EntityId>>>,
+) -> Option<EntityId> {
+    track_folder.flatten().flatten()
+}
+
 /// ⭐ 任务单 `#192`：窗口上的**选中轨原文**（编辑器视图态）—— 唯一的读点。
 #[must_use]
 pub(super) fn selected_track_id(ui: &MainWindow) -> Option<String> {
@@ -1457,14 +1466,15 @@ pub fn wire_track_folders(ui: &MainWindow, port: &Rc<UndoPort>) {
                 }
                 return;
             };
-            let track_folder = some_or_return!(port.with_project(|project| {
-                project.tracks.get(&track_id).map(|track| track.folder_id)
-            }));
-            let Some(old_parent) = track_folder else {
+            let track_folder = port
+                .with_project(|project| project.tracks.get(&track_id).map(|track| track.folder_id));
+            // 裁决 4839 残留：根轨（本来就不在任何文件夹里）点「移出当前文件夹」原先
+            // 静默 return，界面上没有任何反馈；这里与「工程里没有这条轨」走同一个
+            // 可见拒绝出口，保证每次手势都有回执。
+            let Some(old_parent) = folder_move_out_parent(track_folder) else {
                 report_rejected(&ui, "移出文件夹");
                 return;
             };
-            let old_parent = some_or_return!(old_parent);
             let op = yeban_model::ops::Op::SetTrackFolder {
                 track_id,
                 old_folder: Some(old_parent),
@@ -7530,4 +7540,36 @@ pub fn apply_pending_instrument_probe(
         }
     }
     true
+}
+
+#[cfg(test)]
+mod folder_move_out_tests {
+    use super::folder_move_out_parent;
+
+    /// 有父文件夹：返回该父轨道，允许提交 `SetTrackFolder`。
+    #[test]
+    fn child_track_returns_parent_folder() {
+        let parent = yeban_model::EntityId::new();
+        assert_eq!(
+            folder_move_out_parent(Some(Some(Some(parent)))),
+            Some(parent),
+            "子轨移出应拿到父文件夹身份"
+        );
+    }
+
+    /// 根轨（`folder_id == None`）：`None` ⇒ 调用方必须**可见拒绝**，⛔ 不许静默 return。
+    #[test]
+    fn root_track_yields_none_for_loud_refusal() {
+        assert_eq!(
+            folder_move_out_parent(Some(Some(None))),
+            None,
+            "根轨没有父文件夹，必须走可见拒绝"
+        );
+    }
+
+    /// 工程里没有这条轨：同样 `None`，与根轨共用一条拒绝出口。
+    #[test]
+    fn missing_track_yields_none() {
+        assert_eq!(folder_move_out_parent(None), None);
+    }
 }
