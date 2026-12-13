@@ -118,6 +118,11 @@ export component MixerConsole inherits Rectangle {
                            Tokens.space-4 + 104px * root.track-names.length
                                + (root.narrow ? 216px : 438px));
         content-height: self.height;
+        // T-FIX-2016765：声像/推子拖拽超过 Flickable 的 8px 阈值时，Flickable
+        // 会截走指针并取消通道条 TouchArea 的手势，表现为「拖到一半就不动」。
+        // 混音台改用滚轮滚动，禁用拖拽平移；内容不溢出时也不参与命中测试。
+        mouse-drag-pan-enabled: false;
+        interactive: self.content-width > self.width;
 
         Rectangle {
             x: Tokens.space-4 + 104px * root.track-names.length;
