@@ -6589,7 +6589,46 @@ pub fn clip_trim_ops_for(
     ops
 }
 
-/// 裁剪手势的像素位移 ⇒ `(裁掉的 tick, 新时长 tick)`（纯函数）。
+/// 裁剪手势的像素位移 ⇒ `(裁掉的 tick, 新时长 tick)`（纯函数，显式网格版）。
+///
+/// 生产裁边路径传 `arr_snap_ticks_from_ui`（编排吸附控件唯一读点，关吸附 ⇒
+/// `0` 自由落点），与剪辑拖动统一（T-FIX-2018003，审计 573 B1）。
+#[must_use]
+pub fn clip_trim_target_duration_with_grid(
+    start_tick: u64,
+    old_duration_ticks: u64,
+    edge: ClipTrimEdge,
+    delta_px: f32,
+    ticks_per_pixel: u64,
+    grid_ticks: u64,
+) -> (u64, u64) {
+    if old_duration_ticks <= 1 {
+        return (0, old_duration_ticks);
+    }
+    match edge {
+        ClipTrimEdge::Start => {
+            let target =
+                clip_drag_target_tick_with_grid(start_tick, delta_px, ticks_per_pixel, grid_ticks)
+                    .clamp(
+                        start_tick,
+                        start_tick.saturating_add(old_duration_ticks - 1),
+                    );
+            let trimmed = target - start_tick;
+            (trimmed, old_duration_ticks - trimmed)
+        }
+        ClipTrimEdge::End => {
+            let old_end = start_tick.saturating_add(old_duration_ticks);
+            let target_end =
+                clip_drag_target_tick_with_grid(old_end, delta_px, ticks_per_pixel, grid_ticks)
+                    .clamp(start_tick.saturating_add(1), old_end);
+            let new_duration = target_end - start_tick;
+            (old_duration_ticks - new_duration, new_duration)
+        }
+    }
+}
+
+/// 旧入口（固定 1/16 网格）保留给既有判据 / 非 UI 调用方；生产裁边改走
+/// [`clip_trim_target_duration_with_grid`] + `arr_snap_ticks_from_ui`。
 #[must_use]
 pub fn clip_trim_target_duration(
     start_tick: u64,
@@ -6598,26 +6637,14 @@ pub fn clip_trim_target_duration(
     delta_px: f32,
     ticks_per_pixel: u64,
 ) -> (u64, u64) {
-    if old_duration_ticks <= 1 {
-        return (0, old_duration_ticks);
-    }
-    match edge {
-        ClipTrimEdge::Start => {
-            let target = clip_drag_target_tick(start_tick, delta_px, ticks_per_pixel).clamp(
-                start_tick,
-                start_tick.saturating_add(old_duration_ticks - 1),
-            );
-            let trimmed = target - start_tick;
-            (trimmed, old_duration_ticks - trimmed)
-        }
-        ClipTrimEdge::End => {
-            let old_end = start_tick.saturating_add(old_duration_ticks);
-            let target_end = clip_drag_target_tick(old_end, delta_px, ticks_per_pixel)
-                .clamp(start_tick.saturating_add(1), old_end);
-            let new_duration = target_end - start_tick;
-            (old_duration_ticks - new_duration, new_duration)
-        }
-    }
+    clip_trim_target_duration_with_grid(
+        start_tick,
+        old_duration_ticks,
+        edge,
+        delta_px,
+        ticks_per_pixel,
+        ROLL_SNAP_GRID_TICKS,
+    )
 }
 
 /// `Cmd/Ctrl+Shift+←/→`（±1 ms）/ `Cmd/Ctrl+Shift+Alt+←/→`（±0.1 ms）：把\"选中音频
@@ -7651,12 +7678,13 @@ pub(super) fn preview_clip_trim(
         return;
     };
     let ticks_per_pixel = roll_ticks_per_pixel(ui);
-    let (trimmed, _) = clip_trim_target_duration(
+    let (trimmed, _) = clip_trim_target_duration_with_grid(
         start_tick,
         duration_ticks,
         edge,
         x - ui.get_clip_trim_origin_x(),
         ticks_per_pixel,
+        arr_snap_ticks_from_ui(ui),
     );
     ui.set_clip_trim_preview_px(clip_drag_preview_dx_px(0, trimmed, ticks_per_pixel));
 }
@@ -7679,14 +7707,16 @@ pub(super) fn commit_clip_trim(
     clear_clip_trim(ui);
     let port = some_or_return!(port);
     let ticks_per_pixel = roll_ticks_per_pixel(ui);
+    let arr_snap = arr_snap_ticks_from_ui(ui);
     let Some(Some(ops)) = port.with_project(|project| {
         let (_, _, placement) = clip_placement_for(project, clip_ulid)?;
-        let (trimmed, _) = clip_trim_target_duration(
+        let (trimmed, _) = clip_trim_target_duration_with_grid(
             placement.start_tick,
             placement.duration_ticks,
             edge,
             x - origin,
             ticks_per_pixel,
+            arr_snap,
         );
         Some(clip_trim_ops_for(project, clip_ulid, edge, trimmed))
     }) else {

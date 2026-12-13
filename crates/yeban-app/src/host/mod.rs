@@ -2511,6 +2511,7 @@ pub use roll_editing::clip_split_ops_for;
 pub use roll_editing::clip_split_ops_for_many;
 pub use roll_editing::clip_trim_ops_for;
 pub use roll_editing::clip_trim_target_duration;
+pub use roll_editing::clip_trim_target_duration_with_grid;
 pub use roll_editing::clip_trim_to_playhead_ops_for;
 pub use roll_editing::clipboard_copy_automation;
 pub use roll_editing::clipboard_copy_from_context;
