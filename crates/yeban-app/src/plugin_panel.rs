@@ -75,38 +75,39 @@ fn plugin_registration_only_note_in(lang: Language) -> &'static str {
     }
 }
 
-/// 插件崩溃与原生代码执行风险声明（T-FIX-339 / 审计 E6 修订）：用户可见提示的**唯一**文本来源。
-pub const PLUGIN_CRASH_RISK_NOTE: &str = "扫描/验证已在独立进程隔离；加载第三方原生插件等同于以当前用户权限运行任意本地代码，渲染期插件仍进程内执行，未验证的第三方插件可能导致应用崩溃或安全风险。";
+/// 插件崩溃与原生代码执行风险声明（T-FIX-339 / 审计 E6 修订；T-FIX-2017503 按审计 535 Q-2
+/// 改为子进程隔离口径）：用户可见提示的**唯一**文本来源。
+pub const PLUGIN_CRASH_RISK_NOTE: &str = "VST3 的扫描与离线渲染都在隔离子进程里跑：崩溃或超时只终止子进程，渲染响亮失败、不回退进程内。实时侧只有 VST3 效果器走独立子进程（崩溃或超时旁通该轨并提示），VST3 乐器与 CLAP 效果器在进程内执行，CLAP 的扫描同样在进程内加载模块。加载第三方原生插件等同于以当前用户权限运行任意本地代码，未验证的插件仍有崩溃与安全风险。";
 
-/// 在 `lang` 下的插件崩溃与代码执行风险说明。中文态与旧常量逐字相同；其余八语不得残留中文。
+/// 在 `lang` 下的插件崩溃与代码执行风险说明。中文态直接返回常量；其余八语不得残留中文。
 #[must_use]
 pub fn plugin_crash_risk_note_in(lang: Language) -> &'static str {
     use Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     match lang {
         ZhCn => PLUGIN_CRASH_RISK_NOTE,
         EnUs => {
-            "Scanning/validation is isolated in a separate process; loading a third-party native plugin executes arbitrary native code with your user privileges, and during rendering it still runs in-process, so an unverified plugin may crash the application or pose security risks."
+            "VST3 scanning and offline rendering run in an isolated subprocess: a crash or timeout only terminates the subprocess, the render fails loudly and never falls back in-process. On the live side only VST3 effects get a separate subprocess (crash or timeout bypasses that track with a notice); VST3 instruments and CLAP effects run in-process, and CLAP scanning loads the module in-process too. Loading a third-party native plugin is equivalent to running arbitrary native code with your user privileges, and an unverified plugin still carries crash and security risks."
         }
         FrFr => {
-            "L'analyse et la validation sont isolées dans un processus séparé ; charger un plugin natif tiers exécute du code natif arbitraire avec vos privilèges utilisateur et s'exécute toujours dans le processus pendant le rendu, ce qui peut faire planter l'application ou présenter des risques de sécurité."
+            "L'analyse et le rendu hors ligne des VST3 s'exécutent dans un sous-processus isolé : un plantage ou un dépassement ne termine que ce sous-processus, le rendu échoue bruyamment et ne retombe jamais dans le processus principal. Côté direct, seuls les effets VST3 ont un sous-processus dédié (un plantage ou un dépassement contourne cette piste avec un avertissement) ; les instruments VST3 et les effets CLAP s'exécutent dans le processus principal, et l'analyse CLAP charge aussi le module dans le processus principal. Charger un plugin natif tiers revient à exécuter du code natif arbitraire avec vos privilèges utilisateur, et un plugin non vérifié présente toujours des risques de plantage et de sécurité."
         }
         EsEs => {
-            "El escaneo y la validación están aislados en un proceso aparte; cargar un plugin nativo de terceros ejecuta código nativo arbitrario con tus privilegios de usuario y sigue ejecutándose dentro del proceso al renderizar, por lo que un plugin no verificado puede bloquear la aplicación o implicar riesgos de seguridad."
+            "El escaneo y el render sin conexión de VST3 corren en un subproceso aislado: un fallo o un tiempo de espera agotado solo termina ese subproceso, el render falla de forma ruidosa y nunca vuelve al proceso principal. En directo solo los efectos VST3 tienen subproceso propio (un fallo o un tiempo agotado puentea esa pista con aviso); los instrumentos VST3 y los efectos CLAP se ejecutan en el proceso principal, y el escaneo de CLAP también carga el módulo en el proceso principal. Cargar un plugin nativo de terceros equivale a ejecutar código nativo arbitrario con tus privilegios de usuario, y un plugin no verificado sigue implicando riesgos de bloqueo y de seguridad."
         }
         PtBr => {
-            "A verificação e a validação são isoladas em um processo separado; carregar um plugin nativo de terceiros executa código nativo arbitrário com seus privilégios de usuário e continua rodando no processo durante a renderização, podendo travar o aplicativo ou trazer riscos de segurança."
+            "A verificação e o render offline de VST3 rodam num subprocesso isolado: uma queda ou estouro de tempo só encerra esse subprocesso, o render falha de forma ruidosa e nunca volta ao processo principal. No lado ao vivo, só os efeitos VST3 têm subprocesso próprio (queda ou estouro contorna essa faixa com aviso); instrumentos VST3 e efeitos CLAP rodam no processo principal, e a verificação de CLAP também carrega o módulo no processo principal. Carregar um plugin nativo de terceiros equivale a executar código nativo arbitrário com seus privilégios de usuário, e um plugin não verificado ainda traz riscos de travamento e de segurança."
         }
         JaJp => {
-            "スキャンと検証は別プロセスで隔離されていますが、サードパーティ製ネイティブプラグインの読み込みは現在のユーザー権限で任意のネイティブコードを実行することと同等であり、レンダリング時もプロセス内で動作するため、未検証のプラグインはクラッシュやセキュリティリスクを引き起こす可能性があります。"
+            "VST3 のスキャンとオフライン書き出しは隔離サブプロセスで動きます。クラッシュやタイムアウトで終わるのはそのサブプロセスだけで、書き出しは明確に失敗し、プロセス内へは戻りません。リアルタイム側で専用サブプロセスを使うのは VST3 エフェクトだけで（クラッシュやタイムアウトはそのトラックをバイパスして通知）、VST3 楽器と CLAP エフェクトはプロセス内で実行され、CLAP のスキャンもプロセス内でモジュールを読み込みます。サードパーティ製ネイティブプラグインの読み込みは、現在のユーザー権限で任意のネイティブコードを実行することと同等であり、未検証のプラグインには依然としてクラッシュとセキュリティのリスクがあります。"
         }
         KoKr => {
-            "스캔과 검증은 별도 프로세스에서 격리되지만, 타사 네이티브 플러그인을 로드하면 현재 사용자 권한으로 임의의 네이티브 코드가 실행되며 렌더링 중에도 프로세스 내에서 동작하므로 검증되지 않은 플러그인은 앱 충돌이나 보안 위험을 초래할 수 있습니다."
+            "VST3의 스캔과 오프라인 렌더는 격리된 서브프로세스에서 돌아갑니다. 크래시나 시간 초과는 그 서브프로세스만 종료하고, 렌더는 분명하게 실패하며 프로세스 안으로 되돌아가지 않습니다. 실시간 쪽에서 전용 서브프로세스를 쓰는 것은 VST3 이펙트뿐이며(크래시나 시간 초과는 그 트랙을 바이패스하고 알림), VST3 악기와 CLAP 이펙트는 프로세스 안에서 실행되고 CLAP 스캔도 프로세스 안에서 모듈을 읽어 들입니다. 타사 네이티브 플러그인을 로드하는 것은 현재 사용자 권한으로 임의의 네이티브 코드를 실행하는 것과 같으며, 검증되지 않은 플러그인은 여전히 충돌과 보안 위험을 안고 있습니다."
         }
         RuRu => {
-            "Сканирование и проверка изолированы в отдельном процессе; загрузка стороннего нативного плагина равносильна выполнению произвольного нативного кода с правами текущего пользователя, а при рендеринге он по-прежнему работает внутри процесса, поэтому непроверенный плагин может вызвать сбой приложения или создать угрозу безопасности."
+            "Сканирование и офлайн-рендер VST3 идут в изолированном подпроцессе: сбой или таймаут завершает только этот подпроцесс, рендер громко падает и никогда не возвращается в основной процесс. В реальном времени отдельный подпроцесс есть только у эффектов VST3 (сбой или таймаут обходит эту дорожку с уведомлением); инструменты VST3 и эффекты CLAP исполняются в основном процессе, и сканирование CLAP тоже загружает модуль в основном процессе. Загрузка стороннего нативного плагина равносильна выполнению произвольного нативного кода с правами текущего пользователя, и непроверенный плагин по-прежнему несёт риск сбоя и угрозу безопасности."
         }
         DeDe => {
-            "Scannen und Prüfen sind in einem separaten Prozess isoliert; das Laden eines nativen Drittanbieter-Plugins führt beliebigen nativen Code mit Ihren Benutzerrechten aus und läuft beim Rendern weiterhin im Prozess, sodass ein ungeprüftes Plugin Abstürze oder Sicherheitsrisiken verursachen kann."
+            "Scannen und Offline-Rendern von VST3 laufen in einem isolierten Unterprozess: Ein Absturz oder Timeout beendet nur diesen Unterprozess, das Rendern schlägt deutlich fehl und fällt nie in den Hauptprozess zurück. Live bekommen nur VST3-Effekte einen eigenen Unterprozess (Absturz oder Timeout umgeht diese Spur mit Hinweis); VST3-Instrumente und CLAP-Effekte laufen im Hauptprozess, und auch das CLAP-Scannen lädt das Modul im Hauptprozess. Das Laden eines nativen Drittanbieter-Plug-ins ist gleichbedeutend mit dem Ausführen beliebigen nativen Codes mit Ihren Benutzerrechten; ein ungeprüftes Plug-in birgt weiterhin Absturz- und Sicherheitsrisiken."
         }
     }
 }
@@ -1527,7 +1528,7 @@ mod tests {
             } else {
                 assert_ne!(crash, PLUGIN_CRASH_RISK_NOTE, "{lang:?}");
                 assert!(
-                    !notice.contains("扫描/验证已在独立进程隔离"),
+                    !notice.contains("独立工作进程"),
                     "{lang:?} panel notice must not retain the Chinese crash note"
                 );
             }
