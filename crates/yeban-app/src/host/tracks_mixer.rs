@@ -1182,6 +1182,51 @@ pub fn wire_arrangement_wheel(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
 }
 
+/// 纵向滚动重发布接线（T-FIX-2017683）：片段窗口纵向裁剪后，新露出的
+/// 行靠这里补块。位移小于视口高 1/4 时已发布窗口的上下余量（各 1/2
+/// 视口高）仍覆盖可见区，跳过；否则 16ms 合并后按当前横向偏移重发布。
+pub fn wire_arrangement_scroll_y(ui: &MainWindow, port: &Rc<UndoPort>) {
+    thread_local! {
+        static LAST_COMMITTED_Y: Cell<Option<f32>> = const { Cell::new(None) };
+        static SCROLL_Y_TIMER: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
+        static SCROLL_Y_PENDING: Cell<bool> = const { Cell::new(false) };
+    }
+    let weak = ui.as_weak();
+    let port = Rc::clone(port);
+    ui.on_arrangement_scroll_y_changed(move |scroll_y| {
+        let ui = upgrade_ui!(weak);
+        if !port.has_project() {
+            return;
+        }
+        let viewport_height = ui.get_arrangement_lanes_viewport_height();
+        let covered = LAST_COMMITTED_Y.with(Cell::get).is_some_and(|last| {
+            viewport_height.is_finite()
+                && viewport_height > 0.0
+                && (scroll_y - last).abs() < viewport_height * 0.25
+        });
+        if covered || SCROLL_Y_PENDING.with(Cell::get) {
+            return;
+        }
+        SCROLL_Y_PENDING.with(|pending| pending.set(true));
+        let timer = slint::Timer::default();
+        let weak = ui.as_weak();
+        let port = Rc::clone(&port);
+        timer.start(
+            slint::TimerMode::SingleShot,
+            std::time::Duration::from_millis(16),
+            move || {
+                SCROLL_Y_PENDING.with(|pending| pending.set(false));
+                SCROLL_Y_TIMER.with(|slot| *slot.borrow_mut() = None);
+                if let Some(ui) = weak.upgrade() {
+                    LAST_COMMITTED_Y.with(|last| last.set(Some(ui.get_arrangement_scroll_y())));
+                    commit_arrangement_scroll(&ui, &port, ui.get_roll_scroll_x());
+                }
+            },
+        );
+        SCROLL_Y_TIMER.with(|slot| *slot.borrow_mut() = Some(timer));
+    });
+}
+
 /// 把编曲视图底部的横向滚动条接到宿主（2026-11-07 ③：按钮路）。
 pub fn wire_arrangement_hscroll(ui: &MainWindow, port: &Rc<UndoPort>) {
     let weak = ui.as_weak();

@@ -262,8 +262,11 @@ export component ArrangementViewport inherits Rectangle {
     callback zoom-v-slider(float);
     callback arrangement-scroll-to(length);
 
+    // T-FIX-2017683：纵向滚动通知宿主重发布片段窗口（纵向裁剪后新露出的行需要补块）。
+    callback scroll-y-changed(length);
     changed scroll-y => {
         arr_tracks_flickable.content-y = -root.scroll-y;
+        root.scroll-y-changed(root.scroll-y);
     }
 
     function handle-arr-scroll(
