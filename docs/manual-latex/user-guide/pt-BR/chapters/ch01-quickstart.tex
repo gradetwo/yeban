@@ -114,7 +114,7 @@ A moldura do tour (``Tour $\cdot$ passo x/y'' e os botões ``Voltar / Pular tour
 \subsection{Barra de menus e barra de transporte}
 
 A barra de menus tem nove grupos: Arquivo, Editar, Faixa, Transporte, Mixagem, Exibir,
-Diagnóstico, Configurações e Ajuda. A barra de transporte no topo tem reproduzir/pausar (Espaço), parar,
+Diagnóstico, Configurações e Ajuda. A barra de menus vem do \texttt{MenuBar} do Slint: no macOS ela entra na barra de menus do sistema e não ocupa espaço dentro da janela; no Windows e no Linux é uma faixa de menu dentro da janela, ocupando a primeira linha. A barra de transporte no topo tem reproduzir/pausar (Espaço), parar,
 voltar para \texttt{001.01.000} (o próprio botão Stop para e volta a 0, enquanto \texttt{Space} mantém a posição), alternância de loop (C) e metrônomo\index{metrônomo},
 O código de tempo do LCD é BBB.BB.TTT: compasso (3 dígitos), batida (2 dígitos) e tick dentro da batida (3 dígitos), cada um preenchido com zeros; compasso e batida começam em 1, o tick em 0.
 Quando o projeto tem mapas de andamento ou fórmula de compasso, o timecode do transporte é gerado pelo formatador de grade do projeto (\texttt{grid.timecode\_at}), não pela fórmula fixa acima; a fórmula fixa vale apenas sem grade.

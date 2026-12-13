@@ -116,7 +116,7 @@ El marco del tour (``Tour $\cdot$ paso x/y'' y los botones ``Atrás / Omitir tou
 \subsection{Barra de menús y barra de transporte}
 
 La barra de menús tiene nueve grupos: Archivo, Editar, Pista, Transporte, Mezcla,
-Vista, Diagnóstico, Ajustes y Ayuda. La barra de transporte, en la parte superior, tiene
+Vista, Diagnóstico, Ajustes y Ayuda. La barra de menús viene del \texttt{MenuBar} de Slint: en macOS se integra en la barra de menús del sistema y no ocupa espacio en la ventana; en Windows y Linux es una franja de menú dentro de la ventana, que ocupa su primera línea. La barra de transporte, en la parte superior, tiene
 reproducir/pausa (Space), detener, volver a \texttt{001.01.000}, conmutador de
 ciclo (C) y metrónomo\index{metrónomo (metronome)}, además de la pantalla de tempo (BPM). La pantalla de BPM se puede editar con un clic; la entrada por pulsación (tap) está solo en el selector de inicio. La cuenta previa no tiene botón en la propia barra de transporte: se ciclan 0/1/2 compases desde la fila de cuenta previa de la capa de desbordamiento «\ldots» o desde el menú «Transporte» (Cmd/Ctrl+Alt+D); el botón del metrónomo y su volumen solo aparecen en la barra cuando esta mide al menos 2200px de ancho, y pasan a la capa de desbordamiento si es más estrecha; al grabar, aquí solo se muestra el
 tiempo restante. Junto al interruptor del metrónomo está el volumen del metrónomo (botón $-$, lectura en porcentaje, botón $+$, paso 5, rango 0--100, valor por defecto 100); con la barra estrecha pasa al menú emergente de desbordamiento «\ldots», que también expone las acciones de exportación de audio y de stems. A su derecha está el selector de espacio de trabajo:

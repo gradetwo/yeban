@@ -114,8 +114,7 @@ The overlay chrome (``Tour \textperiodcentered{} step x/y'' and the buttons ``Ba
 \subsection{Menu bar and transport bar}
 
 The menu bar has nine groups: File, Edit, Track, Transport, Mix, View, Diagnostics,
-Settings and Help. The transport bar sits at the top of the window content (on macOS and
-Windows the menu bar lives in the system menu bar and takes no space inside the window) and
+Settings and Help. The transport bar sits at the top of the window content (the menu bar comes from Slint's \texttt{MenuBar}: on macOS it joins the system menu bar and takes no space inside the window; on Windows and Linux it is an in-window menu strip that occupies the top row of the window) and
 has play/pause (Space), stop, return to
 \texttt{001.01.000} (the explicit Stop button itself also stops and returns to 0, while \texttt{Space} keeps the position), cycle toggle (C) and metronome\index{metronome}, plus the tempo (BPM) display with
 click-to-edit (click the readout, type a value, press Enter to commit). The LCD timecode

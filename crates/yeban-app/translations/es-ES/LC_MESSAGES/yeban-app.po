@@ -1446,15 +1446,6 @@ msgstr "Por qué falló la humanización o la cuantización"
 
 # --- dialogs/export_wav_dialog.slint ---
 
-msgid "Ajustes de exportación de audio"
-msgstr "Ajustes de exportación de audio"
-
-msgid "Panel de ajustes de exportación de audio"
-msgstr "Panel de ajustes de exportación de audio"
-
-msgid "Exportar audio · Opciones"
-msgstr "Exportar audio · Opciones"
-
 msgid "关闭导出设置"
 msgstr "Cerrar ajustes de exportación"
 

@@ -1446,15 +1446,6 @@ msgstr "Why Humanize or Quantize Failed"
 
 # --- dialogs/export_wav_dialog.slint ---
 
-msgid "Audio Export Settings"
-msgstr "Audio Export Settings"
-
-msgid "Audio Export Settings Panel"
-msgstr "Audio Export Settings Panel"
-
-msgid "Export Audio · Options"
-msgstr "Export Audio · Options"
-
 msgid "关闭导出设置"
 msgstr "Close Export Settings"
 
