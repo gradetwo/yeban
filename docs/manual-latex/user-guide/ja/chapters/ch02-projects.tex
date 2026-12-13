@@ -436,7 +436,7 @@ MCP の \texttt{setTimeSignaturePoint} は GUI の配置規則に縛られませ
 
 \section{スクリーンリーダーとキーボードアクセシビリティ}
 
-インターフェースは Slint のアクセシビリティ対応を通じて OS のアクセシビリティツリー（AccessKit）に参加するため、スクリーンリーダーはピクセルではなくコントロールのロール、ラベル、デフォルトアクションを読み取ります。注釈の約束は次のとおりです。操作可能なコントロールには \texttt{accessible-role}（button、slider、switch、tab など）、\texttt{accessible-label}（スクリーンリーダーが読み上げるラベル。「Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)」のようなショートカットのヒントを含む）、安定した \texttt{accessible-id} が付きます。主要なコントロールにはさらに \texttt{accessible-action-default} が付き、スクリーンリーダーから実行することはクリックと同じです。現在のソースで実測すると、インターフェースファイルには \texttt{accessible-label} が 804 か所、\texttt{accessible-role} が 815 か所、\texttt{accessible-action-default} が 420 か所あります。 アクセシビリティは各コントロール自身の \texttt{accessible-label}/\texttt{accessible-role} 注釈によるもので、グローバルなアクセシビリティのスイッチはありません。設定にはモーション低減（reduce-motion）、ハイコントラスト（high-contrast）、スクリーンリーダー（screen-reader）の項目もありません。
+インターフェースは Slint のアクセシビリティ対応を通じて OS のアクセシビリティツリー（AccessKit）に参加するため、スクリーンリーダーはピクセルではなくコントロールのロール、ラベル、デフォルトアクションを読み取ります。注釈の約束は次のとおりです。操作可能なコントロールには \texttt{accessible-role}（button、slider、switch、tab など）、\texttt{accessible-label}（スクリーンリーダーが読み上げるラベル。「Redo (Cmd/Ctrl+Shift+Z / Ctrl+Y)」のようなショートカットのヒントを含む）、安定した \texttt{accessible-id} が付きます。主要なコントロールにはさらに \texttt{accessible-action-default} が付き、スクリーンリーダーから実行することはクリックと同じです。現在のソースで実測すると、インターフェースファイルには \texttt{accessible-label} が 811 か所、\texttt{accessible-role} が 822 か所、\texttt{accessible-action-default} が 426 か所あります。 アクセシビリティは各コントロール自身の \texttt{accessible-label}/\texttt{accessible-role} 注釈によるもので、グローバルなアクセシビリティのスイッチはありません。設定にはモーション低減（reduce-motion）、ハイコントラスト（high-contrast）、スクリーンリーダー（screen-reader）の項目もありません。
 
 状態の変化はバナーで通知されます。操作レシートのバナーとエンジンエラーのバナーはどちらも banner ロール（\texttt{toast-banner} / \texttt{engine-error-banner}）を持ち、スクリーンリーダーは新しいバナーをステータス通知として読み上げます。ステータスバーを探す必要はありません。
 
@@ -449,6 +449,19 @@ MCP の \texttt{setTimeSignaturePoint} は GUI の配置規則に縛られませ
 入口があと三つあります。起動引数 \texttt{--print-theme} は、要求されたテーマ、有効なパレットの出所、このバイナリに実際にコンパイルされた Slint スタイルをそのまま表示し、実行時パレットと \texttt{SLINT\_STYLE} のビルド時スタイルを区別する唯一の検証入口です。インターフェースの拡大率はシステムの \texttt{scale_factor}（つまり OS の表示スケーリング）に従い、不正な値は 1.0 に戻ります。文字が小さい場合はシステムの表示スケーリングを上げてください。インターフェース全体が比例して大きくなります。独自の拡大率・文字サイズ設定はありません。CLI に \texttt{--font} / \texttt{--scale} スイッチはなく、設定項目も環境変数もなく、MCP に対応ツールはなく、TUI の文字サイズはターミナル側の管轄です。\textbf{設定 $\to$ 言語}サブメニューには九項目（中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch）が並び、現在の言語にチェックが付き、選ぶと即座に切り替わり \texttt{settings.language} に保存されて次回起動でも使われます。
 
 ウィンドウ位置とマルチディスプレイ：ジオメトリは設定 \texttt{WindowLayout.window} に物理ピクセルで保存され、\texttt{x} は負の値もあり得ます（メイン画面の左に置いたサブ画面では負の座標になります）。終了時に書き戻し、次回起動時にそのジオメトリで復元します。現在の実装が知っているのはメイン画面の作業領域だけです。最大化していない復元では保存した矩形をその作業領域に収め（収まらない分は切り詰められるため、サブ画面の負の位置はメイン画面へ引き戻されます）、収め直しが起きた時点で補正後のジオメトリを設定へ即書き戻します。最大化している場合は保存したサイズと位置のまま復元し、収め直しは行いません。DPI やシステムの拡大率が変わると物理ピクセルのまま復元するため、ウィンドウは大きくも小さくも見えます——保存しているのはピクセルで、論理サイズではありません。Windows の拡大率はシステム DPI/96 です。再起動でサブ画面の位置が失われるのは現状の制限で、修正は別のコードチケットで行います。本版はサブ画面の記憶を約束しません。
+
+\subsection{配色アクセシビリティの現状（登録事項）}
+
+本節は現在の配色と色覚アクセシビリティの実態を登録するだけで、日程は約束しません。
+
+\begin{itemize}
+  \item \textbf{色覚補助 / ハイコントラストモード}: ありません。設計文書の 7.4 節（UI-A11Y-004）は赤緑の色相だけに頼ることを禁じ、テクスチャと形状による多次元の冗長符号化を求めています。同節はハイコントラストモードと AAA コントラスト水準を「未実装（設計目標、現状は使用不可）」と明記しています。設定に該当する切り替えは無く、テーマを変えてもパレットが入れ替わるだけで色覚特性の模擬は行いません。
+  \item \textbf{差分ビュー}（Musical PR ドロワー）: 追加 / 削除 / 変更の 3 種は色とテクスチャの両方で符号化します。追加は \texttt{\#22c55e} に斜線、削除は \texttt{\#ef4444} に破線、変更は \texttt{\#f59e0b} に枠線。色だけが手がかりではありませんが、テクスチャは各 5 区切りで粗く、色覚特性のある利用者に対する判別は保証しません。
+  \item \textbf{状態色トークンはテーマ非依存で固定}: \texttt{skin-arm}（レベル赤 \texttt{\#b0655f} / \texttt{\#bd6a63}）、\texttt{skin-mute}（琥珀 \texttt{\#b08a45} / \texttt{\#b3903f}）、\texttt{skin-solo}（青緑 \texttt{\#4d8f92} / \texttt{\#5389a4}）、\texttt{skin-meter-low}（緑 \texttt{\#55997f} / \texttt{\#5aa184}）と差分の 3 色は 8 つのテーマでは変わらず、フラット / 実体のテクスチャでのみ値が変わります。意味色のうちテーマに追従するのは \texttt{record-red} のみで、\texttt{warn-amber} はテクスチャでのみ値が変わります。
+  \item \textbf{トラックヘッダのレベルしきい値}: 0.8 超は \texttt{skin-arm}（赤）、0.6 超は \texttt{skin-mute}（琥珀）、それ以外は \texttt{skin-meter-low}（緑）。グレースケールでは 3 段は主に明るさの差で見分けます。LED 表示は別に 0.65 / 0.85 のしきい値を持ち、トラックヘッダとは別系統なので混同しないでください。
+  \item \textbf{Solo と Mute は同色}: どちらもオン状態で \texttt{skin-mute} を使い、S / M の文字と左右の位置だけで区別します。2 色方案ではありません。\texttt{solo-safe} は青緑の \texttt{skin-solo} です。
+  \item \textbf{副次テキストのコントラスト}: \texttt{ink-2} は Brand / Inkmoor / Plume の各テーマでパネル背景に対し約 2.2:1 から 3.6:1 で、設計文書が求める WCAG AA の 4.5:1 を下回ります。コード側には \texttt{contrast\_ratio} の式（\texttt{bridge.rs}）はありますが、\texttt{ink-2} を対象にしたコントラスト判定はありません。ここでは現状をそのまま開示するだけで、配色はコードと設計側の課題であり今回の変更では触れません。
+\end{itemize}
 
 \section{取り消し＝バージョン管理：タイムマシン}
 

@@ -410,7 +410,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 \section{读屏与键盘可达性}
 
-界面经 Slint 的无障碍支持（accessibility）接入操作系统的无障碍树（AccessKit），读屏软件读到的是控件的角色、标签与默认动作，而不是像素。标注口径是：可交互控件带 \texttt{accessible-role}（button、slider、switch、tab 等）、\texttt{accessible-label}（读屏朗读的标签，含快捷键提示，如「重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)」）与稳定的 \texttt{accessible-id}；主要控件另带 \texttt{accessible-action-default}，读屏触发它等同于点击。按当前源码实测，界面文件里 \texttt{accessible-label} 有 804 处、\texttt{accessible-role} 有 815 处、\texttt{accessible-action-default} 有 420 处。 无障碍由控件自身的 \texttt{accessible-label}/\texttt{accessible-role} 属性提供，没有全局无障碍开关：设置里没有减少动态效果（reduce-motion）、高对比（high-contrast）或屏幕阅读器（screen-reader）设置项。
+界面经 Slint 的无障碍支持（accessibility）接入操作系统的无障碍树（AccessKit），读屏软件读到的是控件的角色、标签与默认动作，而不是像素。标注口径是：可交互控件带 \texttt{accessible-role}（button、slider、switch、tab 等）、\texttt{accessible-label}（读屏朗读的标签，含快捷键提示，如「重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)」）与稳定的 \texttt{accessible-id}；主要控件另带 \texttt{accessible-action-default}，读屏触发它等同于点击。按当前源码实测，界面文件里 \texttt{accessible-label} 有 811 处、\texttt{accessible-role} 有 822 处、\texttt{accessible-action-default} 有 426 处。 无障碍由控件自身的 \texttt{accessible-label}/\texttt{accessible-role} 属性提供，没有全局无障碍开关：设置里没有减少动态效果（reduce-motion）、高对比（high-contrast）或屏幕阅读器（screen-reader）设置项。
 
 状态变化经横幅播报：操作回执横幅与引擎错误横幅都带 banner 角色（\texttt{toast-banner} / \texttt{engine-error-banner}），读屏会把新横幅当作状态通知读出，不必去状态栏里找。
 
@@ -423,6 +423,19 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 另有三个入口面登记在此：\texttt{--print-theme} 启动参数把请求的主题、生效的调色板来源与本二进制实际编译进来的 Slint 风格如实打印出来，是区分运行期调色板与 \texttt{SLINT\_STYLE} 编译期风格的唯一验证入口；界面缩放跟随系统 \texttt{scale_factor}（即操作系统的显示缩放），非法值回退 1.0；字太小就调大系统显示缩放，界面随之等比放大。不提供单独的缩放 / 字号设置：CLI 没有 \texttt{--font} / \texttt{--scale} 开关，也没有设置项或环境变量，MCP 没有对应工具，TUI 的字号归终端管；\textbf{设置 $\to$ 语言}子菜单列九项（中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch），当前语言带勾，点选即刻切换并写入 \texttt{settings.language} 持久化，下次启动沿用。
 
 窗口位置与多显示器：窗口几何存在设置的 \texttt{WindowLayout.window} 里，单位是物理像素，\texttt{x} 可以为负（副屏在主屏左侧时就是负坐标）；退出时写回，下次启动按存的几何恢复。当前实现只认主屏工作区：非最大化恢复时把存下的矩形收进主屏可用区（放不下就按工作区裁剪，副屏负坐标因此会被夹回主屏），夹动过就立刻把夹过的几何写回设置；最大化时按存下的尺寸与位置原样恢复，不再夹。DPI 或系统缩放变化时按物理像素原样恢复，所以窗口可能显得变大或变小——存的是像素，不是逻辑尺寸；Windows 的缩放取系统 DPI/96。重启后副屏位置丢失是当前限制，修复另有代码单，本版不承诺副屏记忆。
+
+\subsection{配色可达性现状（登记项）}
+
+本节只登记当前配色与色觉可达性的真实状态，不承诺排期。
+
+\begin{itemize}
+  \item \textbf{色盲 / 高对比模式}：没有。设计文档第 7.4 节的 UI-A11Y-004 要求差异不得只靠红绿色相，须用纹理与几何形态做多维冗余编码；同一节明示高对比度模式与 AAA 对比级别「未实现（当前不可用，为设计目标）」。设置里没有对应开关，切主题只换调色板，不做色觉缺陷模拟。
+  \item \textbf{差异视图}（音乐 PR 抽屉）：新增 / 删除 / 改写三类变更同时用颜色与纹理编码——新增 \texttt{\#22c55e} 加斜纹，删除 \texttt{\#ef4444} 加虚线，改写 \texttt{\#f59e0b} 加边框；颜色不是唯一线索，但纹理条各 5 段，粒度较粗，对色觉缺陷用户不保证可分辨。
+  \item \textbf{状态色令牌跨主题固定}：\texttt{skin-arm}（电平红 \texttt{\#b0655f} / \texttt{\#bd6a63}）、\texttt{skin-mute}（琥珀 \texttt{\#b08a45} / \texttt{\#b3903f}）、\texttt{skin-solo}（青 \texttt{\#4d8f92} / \texttt{\#5389a4}）、\texttt{skin-meter-low}（绿 \texttt{\#55997f} / \texttt{\#5aa184}）与差异三色都不随八支主题变化，只随扁平 / 实体质感换值；语义色中仅 \texttt{record-red} 跟随主题，\texttt{warn-amber} 只随质感换值。
+  \item \textbf{轨道头电平阈值}：大于 0.8 走 \texttt{skin-arm}（红），大于 0.6 走 \texttt{skin-mute}（琥珀），其余走 \texttt{skin-meter-low}（绿）；三档在灰度下主要靠亮度差区分。LED 指示灯另有 0.65 / 0.85 两档阈值，与轨道头不是一套，不要混读。
+  \item \textbf{Solo 与 Mute 同色}：两键开启态都用 \texttt{skin-mute}，只靠字母 S / M 与左右位置区分，不是双色方案；\texttt{solo-safe} 用青色 \texttt{skin-solo}。
+  \item \textbf{次级文字对比度}：\texttt{ink-2} 在品牌、墨泊、孤烟三支主题下对面板底色约 2.2:1 至 3.6:1，低于设计文档要求的 WCAG AA 4.5:1；工程侧有 \texttt{contrast\_ratio} 公式（\texttt{bridge.rs}），但没有覆盖 \texttt{ink-2} 的对比度门禁。此处只如实披露现状，配色属代码与设计面，本次不改。
+\end{itemize}
 
 \section{撤销即版本：时光机}
 
