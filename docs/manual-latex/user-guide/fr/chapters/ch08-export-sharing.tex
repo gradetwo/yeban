@@ -42,6 +42,8 @@ L'extension du fichier choisit également la compression sans perte et les codec
 
 La profondeur de bits et le dithering s'appliquent au BW64 comme au WAV ; FLAC ne connaît que 16/24 bits, et \texttt{32f} avec FLAC est refusé franchement, sans écrire de fichier.
 
+Trois points, verrouillés : le chemin \texttt{normalize} plafonne le true peak à $0.0$ dBTP et garde $0.01$ dB de marge sur le trim pour absorber l’arrondi flottant ; seuls \texttt{targetLufs} ou \texttt{masteringClipper} fixent $-1.0$ dBTP, ne confondez pas les deux chemins. Le suffixe \texttt{.bw64} équivaut au bouton BW64 et écrit le conteneur BS.2088 ; \texttt{.rf64} reste refusé à voix haute, cette build n’a pas d’écrivain RF64. Le refus de fréquence avec perte a lieu à deux endroits : MCP refuse avant le rendu, l’interface au moment de l’encodage, les deux nommant la fréquence. Le champ de profondeur du reçu est la précision réellement écrite (en perte, seulement celle de l’encodeur) ; la profondeur de l’interface est une liste fermée, la comparaison littérale ne lie que CLI et MCP.
+
 Les deux paramètres avec perte sont fixes : débit MP3 192 kbps et qualité OGG 4.0 sont les valeurs par défaut du produit ; ni l'interface, ni la CLI, ni MCP n'offrent de commutateur.
 
 Le mastering dispose aussi d'une entrée asynchrone équivalente : \texttt{yeban\_render\_master\_start} soumet le rendu en arrière-plan et renvoie un \texttt{renderId}, et \texttt{yeban\_render\_master\_status} interroge l'avancement et le résultat par \texttt{renderId} ; le comportement exact est décrit dans \path{docs/mcp/tools/yeban_render_master_start.md} et \path{docs/mcp/tools/yeban_render_master_status.md}.

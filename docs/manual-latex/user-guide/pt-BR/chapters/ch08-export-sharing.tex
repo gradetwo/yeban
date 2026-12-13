@@ -43,6 +43,8 @@ A extensão do arquivo de saída também seleciona compressão sem perda e codec
 
 A profundidade de bits e o dithering aplicam-se ao BW64 como ao WAV; FLAC só admite 16/24 bits, e \texttt{32f} com FLAC é recusado em voz alta, sem gravar arquivo.
 
+Três pontos, fixados: o caminho \texttt{normalize} limita o pico real a $0.0$ dBTP e mantém $0.01$ dB de margem no trim para absorver arredondamento de ponto flutuante; só \texttt{targetLufs} ou \texttt{masteringClipper} fixam $-1.0$ dBTP, não leia os dois caminhos como um. O sufixo \texttt{.bw64} equivale ao botão BW64 e grava o contêiner BS.2088; \texttt{.rf64} continua recusado em voz alta, esta build não tem escritor RF64. A recusa de taxa com perda ocorre em dois lugares: o MCP recusa antes de renderizar e a interface ao codificar, ambos nomeando a taxa. O campo de profundidade no recibo é a precisão realmente gravada (com perda, só a do codificador); a profundidade na interface é lista fechada, a comparação literal só vale para CLI e MCP.
+
 Os dois parâmetros com perda são fixos: taxa MP3 de 192 kbps e qualidade OGG 4.0 são os padrões do produto; nem a GUI, nem a CLI, nem o MCP oferecem um interruptor para eles.
 
 A masterização também tem uma entrada assíncrona equivalente: \texttt{yeban\_render\_master\_start} envia a renderização em segundo plano e devolve um \texttt{renderId}, e \texttt{yeban\_render\_master\_status} consulta o progresso e o resultado pelo \texttt{renderId}; o comportamento exato está em \path{docs/mcp/tools/yeban_render_master_start.md} e \path{docs/mcp/tools/yeban_render_master_status.md}.
