@@ -353,8 +353,9 @@ pub fn usage_text() -> String {
                            (**方波 + 首尾包络**) 仅作回退/判据对照, 不是默认音源;
                            与 --export-midi 同族: 不给 --open 时导出演示工程;
                            位深 / 采样率 / 时长 / 帧数由下面四条选
-  --wav-bit-depth <d>      --export-wav 的 WAV/FLAC 位深：16 | 24 | 32f (默认 24)；32f 对 FLAC 降为 16 位
-                           (16/24 走 TPDF 抖动; 32f 是浮点**透传**, 不抖动;
+  --wav-bit-depth <d>      --export-wav 的 WAV/FLAC 位深：16 | 24 | 32f (默认 24)；32f 配 FLAC 响亮拒绝
+                           (不写文件、不降位深; WAV/BW64 的 16/24 走 TPDF 抖动,
+                            FLAC 16/24 确定性舍入不抖动; 32f 是浮点**透传**, 不抖动;
                             ⛔ 写 `32` 是用法错误 —— 本仓 32 位只有浮点一种容器)
   --wav-sample-rate <hz>   --export-wav 的输出采样率, 只接受工程采样率, 其余值会被拒收 (MP3 只接受九种 MPEG 采样率):
                            (工程率须是规范枚举之一: 44100 | 48000 | 88200 | 96000 | 192000;
@@ -6526,6 +6527,23 @@ mod t2016584_tests {
         assert!(
             !usage.contains("速度/拍号随文件落进工程"),
             "旧的一揽子口径会误导非空工程的拍号行为"
+        );
+    }
+
+    /// T-FIX-2018305（裁决 4776）：`--wav-bit-depth` 帮助串须与实现同口径 ——
+    /// 32f 配 FLAC 响亮拒绝（不降位深），TPDF 只在 WAV/BW64，FLAC 确定性舍入。
+    #[test]
+    fn wav_bit_depth_help_states_flac_rejection_and_tpdf_scope() {
+        let usage = usage_text();
+        assert!(
+            usage.contains("32f 配 FLAC 响亮拒绝")
+                && usage.contains("WAV/BW64 的 16/24 走 TPDF 抖动")
+                && usage.contains("FLAC 16/24 确定性舍入不抖动"),
+            "帮助串须写清 32f/FLAC 拒绝与 TPDF 适用范围"
+        );
+        assert!(
+            !usage.contains("32f 对 FLAC 降为 16 位") && !usage.contains("(16/24 走 TPDF 抖动"),
+            "旧的降位深/全容器 TPDF 口径不得残留"
         );
     }
 

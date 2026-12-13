@@ -43,7 +43,7 @@ pub enum ExportContainer {
     Mp3,
     /// Ogg Vorbis（quality 4.0）。
     Ogg,
-    /// 无损 FLAC（16/24-bit PCM，RFC 9639；32f 按 16-bit 写出）。
+    /// 无损 FLAC（16/24-bit PCM，RFC 9639；32f 响亮拒绝，确定性舍入不抖动）。
     Flac,
 }
 
@@ -190,7 +190,8 @@ pub struct WavExportOptions {
     pub seed: u64,
     /// `true`（默认）= 用**引擎乐器**（`SynthEngine::arm_from_snapshot`）；
     pub use_engine_source: bool,
-    /// 导出的位深（`16` / `24` 整数走 TPDF 抖动，`32f` 浮点透传）。
+    /// 导出的位深（WAV/BW64 的 `16` / `24` 整数走 TPDF 抖动，FLAC 确定性
+    /// 舍入不抖动，`32f` 浮点透传且配 FLAC 响亮拒绝）。
     pub bit_depth: BitDepth,
     /// ⭐ **母线限制器**（任务单 `#302`；默认 `false` = 关）。
     pub limiter: bool,
