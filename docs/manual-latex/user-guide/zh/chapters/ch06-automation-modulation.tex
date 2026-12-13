@@ -130,14 +130,14 @@ CC 10（声相） & 0--127 & 声相泳道（\texttt{AutomationTarget::TrackPan}�
 \end{tabular}
 \end{table}
 
-导入 MIDI 时 CC 7 与 CC 10 被吃掉，直接进音量、声相泳道，不再生成 \texttt{MidiCc} 泳道；导出时也不双写——这两个号只活在音量、声相泳道里。
+导入 MIDI 时 CC 7 与 CC 10 被吃掉，直接进音量、声相泳道，不再生成 \texttt{MidiCc} 泳道；导出时音量、声相泳道各写 CC7/CC10；但 \texttt{MidiCc} 目标的 \texttt{controller} 允许 7 与 10，两条泳道并存时各写一遍、不去重（同 tick 只按协议序排序）。
 
 RPN 弯音灵敏度也按标准四条 CC 走：CC 101 与 CC 100 选 RPN 号，CC 6 与 CC 38 写数据。只有选中 RPN 0（\texttt{(0, 0)}）时，CC 6 写半音部分、CC 38 写音分部分，弯音范围 $=$ 半音 $\times 100 +$ 音分（单位音分），默认 2 半音 0 音分；写 CC 99 或 CC 98（NRPN）会取消 RPN 选择。导出时弯音设定展开成 \texttt{(101,0)(100,0)(6,半音)(38,0)} 四条；同一 tick 同一通道的 CC 按协议序排序——101、100、99、98、6、38 排在其余控制器之前，其余按控制器号升序。
 
 
 \subsection{CC 64 延音踏板}
 
-CC 64 即延音踏板（Damper Pedal / Sustain）。0--63 判为抬起，64--127 判为踩下；半踏板按 $v/64$ 缩放保持区间。踏板驱动 release：踩下期间松键的音符继续发声，抬起时才释放，发声终点按 \texttt{pedal\_hold\_end\_tick} 延后。实时走带与离线导出同源。
+CC 64 即延音踏板（Damper Pedal / Sustain）。0--63 判为抬起，64--127 判为踩下；没有半踏板深度缩放：0--63 与 64--127 两档判定，中间值同样按 64 折档，CC64 泳道与实时输入同一条。踏板驱动 release：踩下期间松键的音符继续发声，抬起时才释放，发声终点按 \texttt{pedal\_hold\_end\_tick} 延后。实时走带与离线导出同源。
 
 \subsection{CC 74 与 MPE 滑音轴}
 

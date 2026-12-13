@@ -137,14 +137,14 @@ Outros CC & 0--127 & A própria lane \texttt{MidiCc} (uma por número de control
 \end{tabular}
 \end{table}
 
-Na importação de MIDI, CC 7 e CC 10 são absorvidos nas lanes de volume e panorama e nenhuma lane \texttt{MidiCc} é criada; a exportação nunca os escreve duas vezes — esses dois números vivem só nas lanes de volume e panorama.
+Na importação de MIDI, CC 7 e CC 10 são absorvidos nas lanes de volume e panorama e nenhuma lane \texttt{MidiCc} é criada; na exportação as lanes de volume e panorama escrevem CC7/CC10; mas alvos \texttt{MidiCc} aceitam o controlador 7 ou 10, e quando as duas lanes existem cada uma é escrita sem deduplicação (o mesmo tick só é ordenado por ordem de protocolo).
 
 A sensibilidade de bend por RPN também usa os quatro CC padrão: CC 101 e CC 100 escolhem o número de RPN, CC 6 e CC 38 escrevem os dados. Só com RPN 0 (\texttt{(0, 0)}) selecionado, CC 6 escreve a parte de semitons e CC 38 a de cents; a faixa de bend é $=$ semitons $\times 100 +$ cents (em cents), por padrão 2 semitons e 0 cent; escrever CC 99 ou CC 98 (NRPN) cancela a seleção de RPN. Na exportação o ajuste de bend é expandido em \texttt{(101,0)(100,0)(6,semitons)(38,0)}; os CC do mesmo tick e canal são ordenados pelo protocolo: 101, 100, 99, 98, 6 e 38 antes dos demais controladores, que ficam em ordem crescente de número.
 
 
 \subsection{Pedal de sustain CC 64}
 
-CC 64 é o pedal de abafador (Damper Pedal / Sustain). 0--63 conta como solto, 64--127 como pressionado; o meio pedal escala o intervalo de retenção por $v/64$. O pedal comanda o release: notas soltas com o pedal pressionado continuam soando e só são liberadas ao soltar, com o fim do som adiado por \texttt{pedal\_hold\_end\_tick}. Reprodução em tempo real e exportação offline compartilham a mesma fonte.
+CC 64 é o pedal de abafador (Damper Pedal / Sustain). 0--63 conta como solto, 64--127 como pressionado; não há escala de profundidade de meio pedal: é um teste de dois estados (0--63 e 64--127) e um valor intermediário é dobrado em 64 da mesma forma, venha de uma lane CC64 ou da entrada ao vivo. O pedal comanda o release: notas soltas com o pedal pressionado continuam soando e só são liberadas ao soltar, com o fim do som adiado por \texttt{pedal\_hold\_end\_tick}. Reprodução em tempo real e exportação offline compartilham a mesma fonte.
 
 \subsection{CC 74 e o eixo de deslize MPE}
 

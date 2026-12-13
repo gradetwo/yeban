@@ -135,14 +135,14 @@ CC 10 (Panorama) & 0--127 & Panoramaspur (\texttt{AutomationTarget::TrackPan}) &
 \end{tabular}
 \end{table}
 
-Beim MIDI-Import werden CC 7 und CC 10 abgefangen und direkt in die Lautstärke- bzw. Panorama-Lane geschrieben; es entsteht keine \texttt{MidiCc}-Lane. Der Export schreibt sie nie doppelt — diese beiden Nummern leben nur in der Lautstärke- und der Panoramaspur.
+Beim MIDI-Import werden CC 7 und CC 10 abgefangen und direkt in die Lautstärke- bzw. Panorama-Lane geschrieben; es entsteht keine \texttt{MidiCc}-Lane. Beim Export schreiben die Lautstärke- und die Panoramaspur jeweils CC7/CC10; \texttt{MidiCc}-Ziele dürfen aber Controller 7 oder 10 verwenden, und wenn beide Spuren existieren, wird jede geschrieben und nichts dedupliziert (gleiche Ticks werden nur nach Protokollreihenfolge sortiert).
 
 Die RPN-Bend-Empfindlichkeit läuft ebenfalls über die vier Standard-CCs: CC 101 und CC 100 wählen die RPN-Nummer, CC 6 und CC 38 schreiben die Daten. Nur bei gewähltem RPN 0 (\texttt{(0, 0)}) schreibt CC 6 den Halbtonanteil und CC 38 den Centanteil; der Bend-Bereich ist $=$ Halbtöne $\times 100 +$ Cents (in Cents), Standard 2 Halbtöne und 0 Cents. CC 99 oder CC 98 (NRPN) hebt die RPN-Auswahl auf. Beim Export wird die Bend-Einstellung zu \texttt{(101,0)(100,0)(6,Halbtöne)(38,0)} expandiert; CCs am selben Tick und Kanal werden in Protokollreihenfolge sortiert — 101, 100, 99, 98, 6 und 38 vor den übrigen Controllern, diese aufsteigend nach Nummer.
 
 
 \subsection{CC 64 Haltepedal}
 
-CC 64 ist das Dämpferpedal (Sustain). 0--63 gilt als losgelassen, 64--127 als getreten; Halbpedal skaliert das Halteintervall mit $v/64$. Das Pedal steuert das Release: Noten, die bei getretenem Pedal losgelassen werden, klingen weiter und werden erst beim Lösen freigegeben; das Klangende wird um \texttt{pedal\_hold\_end\_tick} nach hinten geschoben. Echtzeit-Wiedergabe und Offline-Export nutzen dieselbe Quelle.
+CC 64 ist das Dämpferpedal (Sustain). 0--63 gilt als losgelassen, 64--127 als getreten; eine Halbpedal-Tiefenskalierung gibt es nicht: Es gilt eine Zwei-Zustands-Prüfung (0--63 und 64--127), und ein Zwischenwert wird ebenso bei 64 gefaltet, egal ob er aus einer CC64-Spur oder aus der Live-Eingabe kommt. Das Pedal steuert das Release: Noten, die bei getretenem Pedal losgelassen werden, klingen weiter und werden erst beim Lösen freigegeben; das Klangende wird um \texttt{pedal\_hold\_end\_tick} nach hinten geschoben. Echtzeit-Wiedergabe und Offline-Export nutzen dieselbe Quelle.
 
 \subsection{CC 74 und die MPE-Gleitachse}
 

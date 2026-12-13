@@ -131,10 +131,10 @@ Any other CC & 0--127 & Its own \texttt{MidiCc} lane (one per controller number)
 \end{tabular}
 \end{table}
 
-On MIDI import, CC 7 and CC 10 are swallowed into the volume and pan lanes and no \texttt{MidiCc} lane is created; export never writes them twice — those two numbers only live in the volume and pan lanes.
+On MIDI import, CC 7 and CC 10 are swallowed into the volume and pan lanes and no \texttt{MidiCc} lane is created; on export the volume and pan lanes write CC7/CC10; but \texttt{MidiCc} targets may use controller 7 or 10, and when both lanes exist each is written and nothing is deduplicated (same tick is only sorted by protocol order).
 RPN bend sensitivity also uses the four standard CCs: CC 101 and CC 100 select the RPN number, CC 6 and CC 38 write the data. Only when RPN 0 (\texttt{(0, 0)}) is selected do CC 6 write the semitone part and CC 38 the cents part, with the bend range $=$ semitones $\times 100 +$ cents (in cents), defaulting to 2 semitones and 0 cents; writing CC 99 or CC 98 (NRPN) deselects the RPN. On export the bend setting is expanded into \texttt{(101,0)(100,0)(6,semitones)(38,0)}; CCs on the same tick and channel are ordered by protocol — 101, 100, 99, 98, 6 and 38 come before the other controllers, which stay in ascending controller order.
 \subsection{CC 64 Sustain Pedal}
-CC 64 is the damper pedal (sustain). 0--63 counts as up, 64--127 as down; half pedalling scales the hold interval by $v/64$. The pedal drives release: notes released while the pedal is down keep sounding and are only released when it lifts, with the sounding end pushed back by \texttt{pedal\_hold\_end\_tick}. Realtime playback and offline export share the same source.
+CC 64 is the damper pedal (sustain). 0--63 counts as up, 64--127 as down; there is no half-pedal depth scaling: it is a two-state test (0--63 and 64--127) and a middle value folds at 64 the same way, whether it comes from a CC64 lane or from live input. The pedal drives release: notes released while the pedal is down keep sounding and are only released when it lifts, with the sounding end pushed back by \texttt{pedal\_hold\_end\_tick}. Realtime playback and offline export share the same source.
 \subsection{CC 74 and the MPE Slide Axis}
 MPE gives every channel three axes: pitch bend, pressure and slide; the slide axis is CC 74. Member channels 1--15 default to a $\pm 48$ semitone bend range, the master channel 0 to $\pm 2$ semitones.
 

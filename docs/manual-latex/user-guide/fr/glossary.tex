@@ -20,6 +20,8 @@
   \item[région comp (CompRegion)] Un intervalle de ticks dans une pose qui joue une autre prise candidate (\texttt{comp\_regions}) ; le modèle et le rendu existent, mais GUI/MCP/CLI/TUI n'offrent aucune entrée d'édition et le dépôt d'enregistrement ne fait que les conserver telles quelles. 录制片段。
   \item[rouleau de piano] Un éditeur de notes MIDI avec le temps en abscisse et la hauteur en ordonnée. 钢琴卷帘。
   \item[MIDI] L'interface numérique pour instruments de musique : le format des données de notes, de vélocité et de contrôleurs ; les notes d'un clip sont des événements MIDI. MIDI。
+  \item[CC (controller change)] Message MIDI de changement de contrôle (octet d'état \texttt{0xB0}) portant un numéro de contrôleur 0--127 et une valeur 7 bits ; les couloirs CC, le \texttt{on\_cc} SFZ et MIDI Learn adressent le contrôleur par son numéro.
+  \item[MIDI Learn] Lier un CC entrant au volume ou au panoramique de la piste sélectionnée ; la liaison agit via la banque globale de CC de la session, n'est pas fixée à une piste, vit dans le \texttt{settings.json} local et se limite à 64 entrées.
   \item[note] Un événement MIDI dans le rouleau, avec hauteur, vélocité et temps de début et de fin. 音符。
   \item[vélocité] La valeur d'intensité d'une note. 力度。
   \item[grille] Les divisions temporelles régulières de la timeline (de 1/1 à 1/64, sept crans, défaut 1/16) ; la quantification et l'accrochage s'alignent sur la grille.

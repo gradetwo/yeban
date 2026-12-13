@@ -17,6 +17,8 @@
   \item[piano roll] Um editor de notas MIDI com tempo no eixo horizontal e altura no eixo vertical. 钢琴卷帘.
   \item[nota] Um evento MIDI com altura, velocidade e tempo de início/fim. 音符.
   \item[MIDI] O padrão para representar e trocar eventos de notas e controladores entre instrumentos e software. MIDI.
+  \item[CC (controller change)] Mensagem MIDI de mudança de controle (byte de status \texttt{0xB0}) com número de controlador 0--127 e valor de 7 bits; as lanes CC, o \texttt{on\_cc} do SFZ e o MIDI Learn endereçam o controlador pelo número.
+  \item[MIDI Learn] Vincular um CC recebido ao volume ou ao panorama da faixa selecionada; a vinculação age pelo banco global de CC da sessão, não fica presa a uma faixa, vive no \texttt{settings.json} local e tem limite de 64 entradas.
   \item[velocidade] O valor de intensidade de uma nota. 力度.
   \item[quantização] Ajustar o tempo das notas à grade. 量化.
   \item[swing] Duas escalas diferentes: swing de quantização 0--100\%, 0\% reto, 100\% meia célula atrasado; swing da caixa de ritmos 500--1000‰, 500‰ reto (máximo de interface 700‰). Sem modelos de groove. 摇摆。

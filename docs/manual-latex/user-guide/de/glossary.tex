@@ -58,6 +58,8 @@
   \item[Preset] Eine speicherbare und ladbare Kombination von Geräteparametern. 预设。
   \item[SFZ] Ein Beschreibungsformat für Sample-Instrumente; Yeban kann SFZ-Dateien laden. SFZ。
   \item[MIDI] Das Protokoll für Noten- und Steuerdaten; Clips und Spuren tragen MIDI-Noten. MIDI。
+  \item[CC (Controller Change)] MIDI-Control-Change-Nachricht (Statusbyte \texttt{0xB0}) mit Controllernummer 0--127 und 7-Bit-Wert; CC-Spuren, SFZ-\texttt{on\_cc} und MIDI Learn adressieren Controller über ihre Nummer.
+  \item[MIDI Learn] Ein eingehendes CC auf Lautstärke oder Panorama der ausgewählten Spur legen; die Bindung wirkt über die sitzungsweite globale CC-Bank, ist nicht an eine Spur gebunden, liegt in der lokalen \texttt{settings.json} und ist auf 64 Einträge begrenzt.
   \item[Plugin] Ein externes Instrumenten- oder Effektmodul. 插件。
   \item[ARA] Eine Plugin-Schnittstelle, über die ein Plugin auf Audiodaten und deren Analyse zugreift; VST3 und ARA werden im Plugin-Dialog verwaltet. ARA。
   \item[Mischpult] Ein unterer Tab mit einem Kanalzug pro Spur; geöffnet mit X / F8. 混音控制台。

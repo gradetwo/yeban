@@ -133,14 +133,14 @@ Autres CC & 0--127 & Leur propre voie \texttt{MidiCc} (une par numéro de contr�
 \end{tabular}
 \end{table}
 
-À l'import MIDI, CC 7 et CC 10 sont absorbés dans les voies de volume et de panoramique et aucune voie \texttt{MidiCc} n'est créée ; à l'export ils ne sont jamais écrits deux fois — ces deux numéros ne vivent que dans les pistes de volume et de panoramique.
+À l'import MIDI, CC 7 et CC 10 sont absorbés dans les voies de volume et de panoramique et aucune voie \texttt{MidiCc} n'est créée ; à l'export, les couloirs de volume et de panoramique écrivent CC7/CC10 ; mais les cibles \texttt{MidiCc} acceptent le contrôleur 7 ou 10, et quand les deux couloirs existent chacun est écrit sans déduplication (un même tick n'est que trié par ordre de protocole).
 
 La sensibilité de bend par RPN passe elle aussi par les quatre CC standard : CC 101 et CC 100 choisissent le numéro de RPN, CC 6 et CC 38 écrivent les données. Seul le RPN 0 (\texttt{(0, 0)}) sélectionné fait écrire par CC 6 la part en demi-tons et par CC 38 la part en cents ; la plage de bend vaut $=$ demi-tons $\times 100 +$ cents (en cents), par défaut 2 demi-tons et 0 cent ; écrire CC 99 ou CC 98 (NRPN) annule la sélection de RPN. À l'export, le réglage de bend est déplié en \texttt{(101,0)(100,0)(6,demi-tons)(38,0)} ; les CC d'un même tick et d'un même canal sont triés selon le protocole : 101, 100, 99, 98, 6 et 38 avant les autres contrôleurs, eux-mêmes par numéro croissant.
 
 
 \subsection{Pédale de sustain CC 64}
 
-CC 64 est la pédale de sustain (Damper Pedal / Sustain). 0--63 vaut relevé, 64--127 vaut enfoncé ; la demi-pédale met à l'échelle l'intervalle de maintien par $v/64$. La pédale pilote le release : les notes relâchées pédale enfoncée continuent de sonner et ne sont libérées qu'au relâchement, la fin de son étant repoussée par \texttt{pedal\_hold\_end\_tick}. Lecture temps réel et export hors ligne partagent la même source.
+CC 64 est la pédale de sustain (Damper Pedal / Sustain). 0--63 vaut relevé, 64--127 vaut enfoncé ; il n'y a pas de mise à l'échelle de profondeur de demi-pédale : c'est un test à deux états (0--63 et 64--127) et une valeur intermédiaire est repliée à 64 de la même façon, qu'elle vienne d'un couloir CC64 ou de l'entrée temps réel. La pédale pilote le release : les notes relâchées pédale enfoncée continuent de sonner et ne sont libérées qu'au relâchement, la fin de son étant repoussée par \texttt{pedal\_hold\_end\_tick}. Lecture temps réel et export hors ligne partagent la même source.
 
 \subsection{CC 74 et l'axe de glissement MPE}
 

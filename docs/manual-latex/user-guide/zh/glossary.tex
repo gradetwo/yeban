@@ -19,6 +19,8 @@
   \item[comp 激活区间（CompRegion）] 摆放内一段改播另一条候选 take 的 tick 区间（\texttt{comp\_regions}）；模型与渲染存在，但 GUI/MCP/CLI/TUI 均无编辑入口，录音落地只原样保留。comp 激活区间 CompRegion。
   \item[钢琴卷帘（piano roll）] 以时间为横轴、音高为纵轴的 MIDI 音符编辑器。
   \item[MIDI] 一种数字乐器接口标准，传输音符、力度与控制器数据；片段里的音符就是 MIDI 事件。
+  \item[CC（controller change）] MIDI 控制变化消息（状态字节 \texttt{0xB0}），带控制器号 0--127 与 7 位值；本产品的 CC 泳道、SFZ 的 \texttt{on\_cc} 与 MIDI 学习都按控制器号寻址。
+  \item[MIDI 学习（MIDI Learn）] 把收到的 CC 绑到选中轨音量或声相的功能；绑定按会话级全局 CC bank 生效，不锁定轨道，存本机 \texttt{settings.json}，上限 64 条。
   \item[音符（note）] 卷帘里的一条 MIDI 事件，含音高、力度、起止时间。
   \item[力度（velocity）] 音符的强弱值。
   \item[网格（grid）] 时间轴上的等距刻度线（1/1 至 1/64 七档，缺省 1/16）；量化与吸附都以网格为基准。
