@@ -2705,6 +2705,26 @@ impl NewTrackKind {
             Self::Folder => "Folder",
         }
     }
+
+    /// 这条现有轨是否计入该种新轨默认名的序号（[`new_track_name`] 的唯一计数口径）。
+    fn counts_toward_name(self, track: &TrackV3) -> bool {
+        match self {
+            // 文件夹轨没有独立模型种类（`kind` 同为 `TrackKind::Midi`），
+            // 空文件夹也无人以 `folder_id` 指向它，只能按默认名识别已有
+            // 文件夹轨独立计数；否则普通 MIDI 轨数会把首个 Folder 编号
+            // 顶跳号（审计 T-AUDIT-20261212-596 B1）。
+            Self::Folder => track.kind == TrackKind::Midi && is_default_folder_name(&track.name),
+            _ => track.kind == self.track_kind(),
+        }
+    }
+}
+
+/// 默认文件夹名：`Folder` 或 `Folder <数字>`（[`NewTrackKind::Folder`] 的计数识别）。
+fn is_default_folder_name(name: &str) -> bool {
+    name == "Folder"
+        || name.strip_prefix("Folder ").is_some_and(|suffix| {
+            !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit())
+        })
 }
 
 /// 界面建轨失败时逐字写出的原因：工程里**没有主总线**。
@@ -2772,12 +2792,14 @@ pub const TRACK_DELETE_NO_TRACK_REASON: &str = "工程里没有可显示的音�
 pub const TRACK_DELETE_MASTER_REASON: &str = "主总线（Master）不可删除";
 
 /// 新轨的显示名：`"{前缀} {同类现有轨数 + 1}"`（如 `"MIDI 5"` / `"Aux 1"`）。
+/// Folder 的「同类」只数已有文件夹轨（见 [`NewTrackKind::counts_toward_name`]），
+/// 不被普通 MIDI 轨数顶跳号。
 #[must_use]
 pub fn new_track_name(project: &YebanProjectV1, kind: NewTrackKind) -> String {
     let existing = project
         .tracks
         .values()
-        .filter(|track| track.kind == kind.track_kind())
+        .filter(|track| kind.counts_toward_name(track))
         .count();
     format!("{} {}", kind.name_prefix(), existing + 1)
 }

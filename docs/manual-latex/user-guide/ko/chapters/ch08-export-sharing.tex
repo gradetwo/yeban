@@ -528,7 +528,7 @@ ALS로 내보낼 때 섹션은 이름과 시간만 담은 Locator가 됩니다. 
 \end{itemize}
 일상적인 교환에는 MIDI와 \texttt{.yeban}을 우선 사용하고, 실험적 내보내기를 안정적인 포맷으로 취급하지 마십시오.
 
-가져오기와 내보내기의 비대칭에 주의하세요. ALS는 내보내기만 되고 가져오기가 없어 .als를 다시 들일 수 없습니다. Logic 가져오기는 실험적 CLI \texttt{--import-logic}뿐이라 GUI 메뉴도 MCP 도구도 없어 화면에서는 찾을 수 없습니다. 스위치가 둘 더 있습니다. \texttt{--inspect-logic <dir>}는 Logic 번들의 읽기 전용 프로브로 가져오지 않고 수치만 보고합니다. \texttt{--migrate-groove <old.groove>}는 옛 Groove Web의 .groove JSON 패키지를 .yeban으로 옮기며 \texttt{--save-as}와 함께 써야 합니다. 교환 형식은 MIDI, MusicXML, Logic, ALS 네 계열뿐이라 DAWproject, AAF, OMF, .rpp, .flp 등은 지원하지 않습니다. 드래그 앤 드롭도 좁아서 지원 오디오(.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc)와 .mid/.midi만 받고, .yeban을 놓으면 프로젝트가 열립니다. MusicXML, .logicx, .als 드롭은 분명히 거부되니 각자의 가져오기/열기 진입점을 쓰세요.
+가져오기와 내보내기의 비대칭에 주의하세요. ALS는 내보내기만 되고 가져오기가 없어 .als를 다시 들일 수 없습니다. Logic 가져오기는 실험적 CLI \texttt{--import-logic}뿐이라 GUI 메뉴도 MCP 도구도 없어 화면에서는 찾을 수 없습니다. 스위치가 둘 더 있습니다. \texttt{--inspect-logic <dir>}는 Logic 번들의 읽기 전용 프로브로 가져오지 않고 수치만 보고합니다. \texttt{--migrate-groove <old.groove>}는 옛 Groove Web의 .groove JSON 패키지를 .yeban으로 옮기며 \texttt{--save-as}와 함께 써야 합니다. 교환 형식은 MIDI, MusicXML, Logic, ALS 네 계열뿐이라 DAWproject, AAF, OMF, .rpp, .flp 등은 지원하지 않습니다. 드래그 앤 드롭도 좁아서 지원 오디오(.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc)와 .mid/.midi만 받고, .yeban을 놓으면 프로젝트가 열립니다. MusicXML, .logicx, .als 드롭은 분명히 거부되니 각자의 가져오기/열기 진입점을 쓰세요.가져오기 옵션과 상한: \texttt{AuRg} 오디오 영역은 끌 수 있고(기본 켜짐), \texttt{GenM}은 MIDI 기준을 따릅니다. 오디오 자산은 개당 64 MiB까지이며, 파일이 없거나 상한을 넘은 take는 손실표에 하나씩 기록한 뒤 건너뛰고 프로세스는 성공 종료합니다. 가져오지 않고 점검하려면 \texttt{--inspect-logic}을 씁니다.
 
 \subsection{Lyrics timeline(가사 타임라인)과 LRC 내보내기}
 

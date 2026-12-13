@@ -483,6 +483,8 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 走提案路径的 AI/MCP 编辑，在合并之前不会落到主线上。审查这一步的 MCP 表面是三个工具：\texttt{yeban\_list\_proposals}（只读，列出尚未合并的提案，可用 \texttt{kind} 过滤）、\texttt{yeban\_merge\_proposal}（必须给 \texttt{proposalId}，\texttt{commitMessage} 可选；合并只改活跃工程的内存状态，要看回执的 \texttt{persisted}，为 false 时还要保存工程）、\texttt{yeban\_reject\_proposal}（必须给 \texttt{proposalId} 和非空的 \texttt{reason}；提案被拒绝并归档）。接受 \texttt{autoMerge} 的建提案工具默认取 false，即只建提案、工程保持不变、等待合并；\texttt{autoMerge} 取 true 时在同一次调用里直接合并，不再等单独的合并步骤。
 
+三条否定与重导入规则：导入不会新增轨道；没有「合并两个工程」的入口；打开 \texttt{.yeban} 是替换当前会话，不是合并。重导入音频按内容哈希幂等复用同一资产，重导入 MIDI/MusicXML 则每次新建片段或轨道（MusicXML 并入目标 MIDI 片段），不做去重。
+
 协作到此为止：Yeban 没有工程内的评论串，没有钉在时间线或轨道上的批注，也没有多用户同时编辑。不要在提案或版本节点上找回复框——审查提案就是合并或拒绝它，不是在工程里开串讨论。
 
 \screenshot{ch02-undo-tree}{编曲版本时光机图谱，选中某个历史节点并高亮}

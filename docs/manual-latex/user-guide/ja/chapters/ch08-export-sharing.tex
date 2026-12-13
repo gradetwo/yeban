@@ -459,7 +459,7 @@ SMF のチャンネルは 16 個しかありません。channel 未指定のノ�
 
 読み込み時、次の 13 種類のイベントは明確に破棄され、プロジェクトには入りません：ProgramChange (C0), PolyAftertouch (A0), ChannelAftertouch (D0), SysEx (F0), Escape (F7), TrackNumber (FF 00), CuePoint (FF 07), DeviceName (FF 09), MidiChannelPrefix (FF 20), MidiPort (FF 21), SmpteOffset (FF 54), SequencerSpecific (FF 7F), UnknownMeta（poly/channel aftertouch を含む）。Text (FF 01) は内容と件数が読み出されますが落とし先がなく、やはりプロジェクトには入りません。破棄の理由は読み込みレポートに種類ごとに英語の理由文字列で示され、界面の損失要約に何件破棄されたかが表示されます。
 
-\subsection{MIDI の読み込み}
+\paragraph{MIDI の読み込み}
 
 「ファイル $\to$ MIDIファイルを読み込み...」は SMF ファイルを読み込みます。GUI では先にネイティブのファイルを開くダイアログ（\texttt{.mid}/\texttt{.midi}）が表示され、キャンセルするとプロジェクトを変更せずに終了します。ダイアログを持たない組み立て（\texttt{NoPicker}、ヘッドレス）だけがモジュールパス規約（既定は \texttt{ui-import.mid}、\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} で上書き可能）にフォールバックします。読み込み先は、選択中の MIDI クリップ、なければ最初の非マスタートラックの最初の MIDI 配置です（オーディオ配置はスキップされます）。対象トラックに配置がまったくない場合は、まず取り込み内容の長さに合わせた空の MIDI クリップと配置を作ります。非マスタートラックがまったくないプロジェクト（真に空のプロジェクト）だけが、新しい MIDI トラック、クリップ、接続を作ります。非マスタートラックすべてに配置があるのに MIDI 配置が一つもない場合、インポートは大きな警告とともに拒否され、こっそりトラックを作ることはありません。分割は入力ファイルの形で決まります。\textbf{単一の MTrk が複数チャンネルを持つ}場合は例外としてチャンネルごとに分割します。最初のチャンネルは対象トラックに残り（トラック名に「Channel 1」の接尾辞が付きます）、それ以降の各チャンネルはチャンネル番号付きの新しいトラックになります（「Channel 2」以降）。\textbf{複数の MTrk を持つ}ファイルはチャンネルでは分割せず、各 MTrk が 1 トラックになり、各音符はチャンネル値を保持します。GUI とコマンドラインはこの既定値を使い、解除するスイッチはありません。MCP の \texttt{yeban\_import\_midi} だけが \texttt{splitTracks=false} を指定してすべての音符を読み込み先にまとめられます。テンポ情報があるファイルを読み込むと、空でないプロジェクトでも BPM と \texttt{tempo\_map} が採用され、古いテンポ点は削除されます。拍子はセクション・音符・オーディオ・オートメーションポイントのないプロジェクトでのみ採用されます。値域外の拍子（分子 $>32$、または分母が 1/2/4/8/16/32 のいずれでもないもの）はそのようなプロジェクトでも採用されず、理由を残してすべて破棄されます。読み込みは取り消し可能で、損失の要約が表示されます。読み込み元のファイルを直接指定するには \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban} を使います。
 
@@ -539,7 +539,7 @@ ALS 書き出しではセクションは名前と時間だけを持つ Locator �
 \end{itemize}
 日常の交換には MIDI と \texttt{.yeban} を優先し、実験的な書き出しを安定フォーマットとして扱わないでください。
 
-読み込みと書き出しの非対称に注意：ALS は書き出しのみで読み込みはなく、.als を戻すことはできない。Logic 読み込みは実験的 CLI \texttt{--import-logic} のみで、GUI メニューも MCP ツールもなく、画面では見つからない。ほかに二つのスイッチがある：\texttt{--inspect-logic <dir>} は Logic bundle の読み取り専用プローブで、読み込まずに数値だけを報告する。\texttt{--migrate-groove <old.groove>} は旧 Groove Web の .groove JSON パッケージを .yeban へ移行し、\texttt{--save-as} と対で使う。交換形式は MIDI、MusicXML、Logic、ALS の四系統のみで、DAWproject、AAF、OMF、.rpp、.flp などは未対応。ドラッグ＆ドロップも狭く、対応オーディオ（.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc）と .mid/.midi のみ受け付け、.yeban を落とすとプロジェクトが開く。MusicXML、.logicx、.als のドロップははっきり拒否されるので、それぞれの読み込み/開く入口を使うこと。
+読み込みと書き出しの非対称に注意：ALS は書き出しのみで読み込みはなく、.als を戻すことはできない。Logic 読み込みは実験的 CLI \texttt{--import-logic} のみで、GUI メニューも MCP ツールもなく、画面では見つからない。ほかに二つのスイッチがある：\texttt{--inspect-logic <dir>} は Logic bundle の読み取り専用プローブで、読み込まずに数値だけを報告する。\texttt{--migrate-groove <old.groove>} は旧 Groove Web の .groove JSON パッケージを .yeban へ移行し、\texttt{--save-as} と対で使う。交換形式は MIDI、MusicXML、Logic、ALS の四系統のみで、DAWproject、AAF、OMF、.rpp、.flp などは未対応。ドラッグ＆ドロップも狭く、対応オーディオ（.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc）と .mid/.midi のみ受け付け、.yeban を落とすとプロジェクトが開く。MusicXML、.logicx、.als のドロップははっきり拒否されるので、それぞれの読み込み/開く入口を使うこと。読み込みオプションと上限：\texttt{AuRg} オーディオ領域は無効化でき（既定は有効）、\texttt{GenM} は MIDI の口径のままです。オーディオアセットは 1 件 64 MiB までで、ファイル欠落や上限超過の take は損失表に 1 件ずつ記録してからスキップし、プロセスは成功終了します。読み込まずに調べるには \texttt{--inspect-logic} を使います。
 
 \subsection{Lyrics timeline（歌詞タイムライン）と LRC 書き出し}
 

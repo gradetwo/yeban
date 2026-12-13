@@ -518,6 +518,8 @@ Yeban에는 별도의 “버전 기록” 기능이 없습니다. 모든 편집�
 
 제안 경로를 거치는 AI/MCP 편집은 병합되기 전까지 본선에 들어가지 않습니다. 그 검토를 위한 MCP 표면은 세 가지 도구입니다. \texttt{yeban\_list\_proposals}(읽기 전용, 병합되지 않은 제안을 나열하며 \texttt{kind}로 거를 수 있음), \texttt{yeban\_merge\_proposal}(\texttt{proposalId} 필수, \texttt{commitMessage}는 선택 사항. 병합은 활성 프로젝트의 메모리 상태만 바꾸므로 영수증의 \texttt{persisted}를 확인하고 false이면 프로젝트를 저장해야 합니다), \texttt{yeban\_reject\_proposal}(\texttt{proposalId}와 비어 있지 않은 \texttt{reason} 필수. 제안은 거부되어 보관됩니다). \texttt{autoMerge}를 받는 제안 생성 도구는 기본값이 false라 제안만 만들고 프로젝트는 병합 대기 상태로 변하지 않습니다. \texttt{autoMerge}를 true로 하면 별도의 병합 단계를 기다리지 않고 같은 호출 안에서 병합합니다.
 
+세 가지 부정과 재가져오기 규칙: 가져오기는 트랙을 추가하지 않습니다. 「두 프로젝트 병합」 입구는 없습니다. \texttt{.yeban}을 여는 것은 현재 세션을 교체하는 것이지 병합이 아닙니다. 오디오 재가져오기는 내용 해시로 멱등하게 같은 자산을 재사용하고, MIDI/MusicXML 재가져오기는 매번 새 클립이나 트랙을 만듭니다(MusicXML은 대상 MIDI 클립에 병합). 중복 제거는 하지 않습니다.
+
 협업은 거기서 멈춥니다. Yeban에는 프로젝트 내 댓글 스레드도, 타임라인이나 트랙에 고정하는 주석도, 여러 사용자의 동시 편집도 없습니다. 제안이나 버전 노드에서 답글 상자를 찾지 마세요. 제안 검토란 병합하거나 거부하는 것이지, 프로젝트 안의 스레드에서 논의하는 것이 아닙니다.
 
 \screenshot{ch02-undo-tree}{과거 노드를 선택해 강조한 Undo Tree 그래프}
