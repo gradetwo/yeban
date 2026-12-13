@@ -46,6 +46,8 @@ pub enum ExportContainer {
     /// 无损 FLAC（16/24-bit PCM，RFC 9639；32f 响亮拒绝，确定性舍入不抖动）。
 
     /// 无损 FLAC（仅 16/24-bit PCM，RFC 9639；32f 在入口响亮拒绝，绝不降位深）。
+
+    /// 无损 FLAC（16/24-bit PCM，RFC 9639；32f 组合被响亮拒绝，见 [`ensure_bit_depth_supported`]）。
     Flac,
 }
 
@@ -96,6 +98,10 @@ impl ExportContainer {
 /// 这里补齐映射；`.rf64` / `.wav` / `.wave` 仍返回 `None` ——
 /// `.wav` / `.wave` 由调用方给的缺省容器承载；`.rf64` 本构建没有 RF64
 /// 写入器，由 [`planned_export_container`] 在渲染前响亮拒绝，绝不落回 `Wav`。
+
+/// `.wav` / `.wave` 由 `Wav` 容器承载（普通 RIFF 头，超过 4 GiB 不自动升级；
+/// 自动升级只发生在 MCP 的 `ContainerPlan` 路径），`.rf64` 没有对应容器，
+/// 落回 `Wav` 后由 [`planned_export_container`] 响亮拒绝。
 #[must_use]
 pub fn container_for_export_path(path: &std::path::Path) -> Option<ExportContainer> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
@@ -108,9 +114,22 @@ pub fn container_for_export_path(path: &std::path::Path) -> Option<ExportContain
     }
 }
 
+/// CLI 容器预设：CLI 没有容器选择参数，容器由输出后缀预设（与 `--help`
+/// 「输出后缀决定容器」的承诺一致，T-FIX-2019224 / 审计 046 N1）。
+///
+/// `.flac` / `.mp3` / `.ogg` / `.bw64` 预设对应容器；`.wav` / `.wave` /
+/// 无后缀预设 `Wav`；`.rf64` 与未知后缀也落回 `Wav`，随后由
+/// [`planned_export_container`] / [`ensure_export_suffix_supported`]
+/// 响亮拒绝（不静默改名、不写错名文件）。GUI 不走此预设：对话框有显式
+/// 格式按钮，选与后缀不一致时必须拒绝（T-FIX-2016691）。
+#[must_use]
+pub fn container_preset_for_export_path(path: &std::path::Path) -> ExportContainer {
+    container_for_export_path(path).unwrap_or_default()
+}
+
 /// 后缀 ⇒ 该后缀**唯一**允许写出的容器（大小写不敏感）。
 ///
-/// `None` = 本构建没有任何容器会写该后缀：`.rf64`（没有 RF64 写入器）与未知后缀。
+/// `None` = GUI/CLI 没有容器会写该后缀：`.rf64`（RF64 只经 MCP 格式写出）与未知后缀。
 #[must_use]
 pub fn container_for_export_suffix(extension: &str) -> Option<ExportContainer> {
     match extension.to_ascii_lowercase().as_str() {
@@ -2391,8 +2410,54 @@ mod t2016544_tests {
             Some(ExportContainer::Flac)
         );
         // .rf64 无容器可写（planned_export_container 渲染前拒绝）；.wav 走缺省容器。
+
+        // .wav 由 Wav 容器承载（普通 RIFF，不自动升级）；.rf64 无对应容器。
         assert_eq!(container_for_export_path(Path::new("/tmp/out.rf64")), None);
         assert_eq!(container_for_export_path(Path::new("/tmp/out.wav")), None);
+    }
+
+    #[test]
+    fn cli_container_preset_follows_suffix() {
+        use std::path::Path;
+        // T-FIX-2019224（审计 046 N1）：CLI 无容器参数，四后缀必须预设到
+        // 对应容器且通过 planned 门；旧行为恒 Wav，四后缀全被拒绝。
+        for (name, expected) in [
+            ("out.flac", ExportContainer::Flac),
+            ("out.mp3", ExportContainer::Mp3),
+            ("out.ogg", ExportContainer::Ogg),
+            ("out.bw64", ExportContainer::Bw64),
+            ("out.wav", ExportContainer::Wav),
+            ("out.wave", ExportContainer::Wav),
+            ("out", ExportContainer::Wav),
+        ] {
+            let path = Path::new(name);
+            assert_eq!(container_preset_for_export_path(path), expected, "{name}");
+            assert_eq!(
+                planned_export_container(path, container_preset_for_export_path(path))
+                    .expect("预设容器必须通过后缀门"),
+                expected,
+                "{name}"
+            );
+            if expected != ExportContainer::Wav {
+                assert!(
+                    planned_export_container(path, ExportContainer::Wav).is_err(),
+                    "红对照：旧恒 Wav 必须拒绝 {name}"
+                );
+            }
+        }
+        // .rf64 / 未知后缀预设 Wav 后仍被响亮拒绝，不静默写 RIFF。
+        for name in ["out.rf64", "out.aiff"] {
+            let path = Path::new(name);
+            assert_eq!(
+                container_preset_for_export_path(path),
+                ExportContainer::Wav,
+                "{name}"
+            );
+            assert!(
+                planned_export_container(path, container_preset_for_export_path(path)).is_err(),
+                "{name} 必须拒绝"
+            );
+        }
     }
 }
 

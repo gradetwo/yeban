@@ -23,7 +23,8 @@ use crate::export_midi::{
     export_project_to_file_with_policy,
 };
 use crate::export_wav::{
-    SUPPORTED_EXPORT_SUFFIXES, WAV_BIT_DEPTH_CHOICES, parse_wav_bit_depth_token,
+    SUPPORTED_EXPORT_SUFFIXES, WAV_BIT_DEPTH_CHOICES, container_preset_for_export_path,
+    parse_wav_bit_depth_token,
 };
 use crate::import_audio::SUPPORTED_AUDIO_IMPORT_EXTENSIONS;
 use crate::input::{
@@ -361,6 +362,9 @@ pub fn usage_text() -> String {
                            在入口响亮拒绝 (不写文件、不降位深; FLAC 仅 16/24)
                            (TPDF 抖动只用于 WAV/BW64 的 16/24; FLAC 是确定性舍入, 无抖动;
                             32f 是浮点**透传**, 不抖动;
+
+  --wav-bit-depth <d>      --export-wav 的 WAV/FLAC 位深：16 | 24 | 32f (默认 24)；32f 配 FLAC 响亮拒绝、不写文件
+                           (16/24 走 TPDF 抖动; 32f 是浮点**透传**, 不抖动;
                             ⛔ 写 `32` 是用法错误 —— 本仓 32 位只有浮点一种容器)
   --wav-sample-rate <hz>   --export-wav 的输出采样率, 只接受工程采样率, 其余值会被拒收 (MP3 只接受九种 MPEG 采样率):
                            (工程率须是规范枚举之一: 44100 | 48000 | 88200 | 96000 | 192000;
@@ -5890,6 +5894,9 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             wav_seconds,
             wav_frames,
         );
+        // CLI 没有容器选择参数：容器由输出后缀预设（T-FIX-2019224），
+        // 否则恒 Wav 会把 .flac/.mp3/.ogg/.bw64 全在后缀门拒绝。
+        wav_options.container = container_preset_for_export_path(path);
         wav_options.limiter = options.wav_limiter;
         wav_options.threads = options.wav_threads;
         wav_options.loudness = match (options.loudness_target, options.true_peak_ceiling) {
