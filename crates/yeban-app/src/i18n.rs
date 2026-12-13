@@ -300,4 +300,35 @@ mod arrangement_folder_lane_catalog_tests {
             }
         }
     }
+
+    /// T-FIX-2017731：侧链键源行四条 msgid 必须在 8 份词表各恰好 1 条 ——
+    /// 重复条目时 `parse_po` 后写覆盖先写，译文取哪条全靠顺序，且 msgid
+    /// 与运行时产出（全角冒号）逐字一致才查得中，重复/漂移都会静默回落中文。
+    #[test]
+    fn sidechain_key_terms_exist_once_in_each_catalog() {
+        const LANGS: [&str; 8] = [
+            "de-DE", "en-US", "es-ES", "fr-FR", "ja-JP", "ko-KR", "pt-BR", "ru-RU",
+        ];
+        const MSGIDS: [&str; 4] = [
+            "侧链键源： 无 (点击切换)",
+            "侧链键源： 无可显示的音轨",
+            "侧链键源： 主总线不可侧链",
+            "侧链键源： 轨 {} (点击切换)",
+        ];
+        for lang in LANGS {
+            let path = format!(
+                "{}/translations/{lang}/LC_MESSAGES/yeban-app.po",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let catalog = std::fs::read_to_string(&path).expect("read catalog");
+            for msgid in MSGIDS {
+                let needle = format!("msgid \"{msgid}\"");
+                assert_eq!(
+                    catalog.matches(&needle).count(),
+                    1,
+                    "{lang} 的 {msgid} 必须恰好 1 条"
+                );
+            }
+        }
+    }
 }
