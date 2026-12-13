@@ -822,7 +822,10 @@ pub fn run_vocal_polish_mono(
 
 #[cfg(test)]
 mod timeline_window_tests {
-    use super::{TimelineBlockData, clip_in_horizontal_window, timeline_blocks_by_track};
+    use super::{
+        TimelineBlockData, clip_in_horizontal_window, timeline_blocks_by_track,
+        timeline_blocks_by_track_window,
+    };
     use slint::{Color, ModelRc, VecModel};
 
     fn block(index: i32, track_id: i32) -> TimelineBlockData {
@@ -855,6 +858,74 @@ mod timeline_window_tests {
         assert!(clip_in_horizontal_window(0.0, 20.0, 0.0, 800.0));
         assert!(clip_in_horizontal_window(790.0, 20.0, 0.0, 800.0));
         assert!(!clip_in_horizontal_window(810.0, 20.0, 0.0, 800.0));
+    }
+
+    /// T-FIX-2017683 同构工程：48 轨 × 100 片段（每片段 1 小节 = 128px @30tpp）。
+    fn synthetic_48x100_view() -> crate::bridge::ViewState {
+        let mut view =
+            crate::bridge::ViewState::from_project(&crate::bridge::demo_project()).unwrap();
+        let track_template = view.tracks[0].clone();
+        let clip_template = view.clips[0].clone();
+        view.tracks = (0..48)
+            .map(|i| {
+                let mut track = track_template.clone();
+                track.index = i;
+                track.id = format!("track-{i:02}");
+                track.y = i as f32 * 64.0;
+                track.height = 64.0;
+                track
+            })
+            .collect();
+        view.clips = (0..48)
+            .flat_map(|track| {
+                let template = clip_template.clone();
+                (0..100).map(move |j| {
+                    let mut clip = template.clone();
+                    clip.index = track * 100 + j;
+                    clip.track_index = track;
+                    clip.placement_id = format!("clip-{track:02}-{j:03}");
+                    clip.label = format!("片段 {j}");
+                    clip.x = j as f32 * 128.0;
+                    clip.width = 128.0;
+                    clip
+                })
+            })
+            .collect();
+        view
+    }
+
+    #[test]
+    fn follow_window_block_count_48x100_is_bounded() {
+        let view = synthetic_48x100_view();
+        // 跟随播放一跳：视口 1400px、纵向可见约 512px（8 行），scroll 居中推进。
+        let started = std::time::Instant::now();
+        let mut total_blocks = 0usize;
+        for tick in 0..60 {
+            let scroll_x = 3200.0 + tick as f32 * 8.0;
+            let rows = timeline_blocks_by_track_window(&view, 1400.0, scroll_x, 0.0, 512.0);
+            total_blocks = rows.iter().map(Vec::len).sum();
+        }
+        let per_tick_us = started.elapsed().as_micros() / 60;
+        eprintln!("[t2017683] window blocks={total_blocks} build_per_tick_us={per_tick_us}");
+        // 可见块约 11/轨 × 8 轨 ≈ 88；含余量发布不得超过可见的约 4 倍。
+        assert!(
+            total_blocks <= 400,
+            "published window blocks {total_blocks} must stay bounded near visible ~88"
+        );
+        // 兜底：视口高未知或纵向偏移陈旧（与任何行不相交）时不裁剪，
+        // 48 行都应有块，避免整表空白。
+        for (scroll_y, viewport_height) in [(0.0, 0.0), (1.0e6, 512.0)] {
+            let rows =
+                timeline_blocks_by_track_window(&view, 1400.0, 3200.0, scroll_y, viewport_height);
+            assert!(
+                rows.iter().all(|row| !row.is_empty()),
+                "fallback must publish every row (scroll_y={scroll_y}, vh={viewport_height})"
+            );
+        }
+        // 纵向滚动到底部行时，底部行有块、顶部行被裁剪。
+        let rows = timeline_blocks_by_track_window(&view, 1400.0, 3200.0, 47.0 * 64.0, 512.0);
+        assert!(!rows[47].is_empty(), "bottom row must publish after scroll");
+        assert!(rows[0].is_empty(), "top row must be culled after scroll");
     }
 
     #[test]

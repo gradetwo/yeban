@@ -2140,6 +2140,7 @@ pub use tracks_mixer::track_height_layout;
 pub use tracks_mixer::trim_db_from_text;
 pub use tracks_mixer::wait_for_pending_instrument_probe;
 pub use tracks_mixer::wire_arrangement_hscroll;
+pub use tracks_mixer::wire_arrangement_scroll_y;
 pub use tracks_mixer::wire_arrangement_wheel;
 pub use tracks_mixer::wire_audio_settings;
 pub use tracks_mixer::wire_automation_lane_add_point;

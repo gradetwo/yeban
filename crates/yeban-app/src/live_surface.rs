@@ -1606,6 +1606,7 @@ pub fn build_live_ui_with(
         host::wire_zoom_controls(&window, undo);
         host::wire_track_reorder(&window, undo);
         host::wire_arrangement_wheel(&window, undo);
+        host::wire_arrangement_scroll_y(&window, undo);
         host::wire_arrangement_hscroll(&window, undo);
         host::wire_track_height_drag(&window, undo);
         host::wire_undo(&window, undo);

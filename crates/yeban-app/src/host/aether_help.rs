@@ -2262,6 +2262,7 @@ pub fn wire_edit_surfaces(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_zoom_controls(ui, port);
     wire_track_reorder(ui, port);
     wire_arrangement_wheel(ui, port);
+    wire_arrangement_scroll_y(ui, port);
     wire_vst3_catalog(ui);
     wire_arrangement_hscroll(ui, port);
     wire_track_rename(ui, port);
@@ -4962,18 +4963,49 @@ pub(super) fn timeline_blocks_by_track(
     rows
 }
 
-/// 直接按轨道分桶构造横向视口（含两侧余量）内的片段块，省去扁平中间数组与逐块克隆。
-fn timeline_blocks_by_track_window(
+/// 直接按轨道分桶构造视口（含余量）内的片段块，省去扁平中间数组与逐块克隆。
+///
+/// T-FIX-2017683：余量收紧 + 纵向裁剪。旧口径横向余量 = 整幅视口宽
+/// （发布 3 幅宽的块）、纵向不裁剪（全部轨道行都发布）：48 轨 × 100
+/// 片段工程跟随播放每跳发布约 1584 个块，Slint 为每个块实例化元素树
+/// 并在 `scroll-x` 变化时逐个重估绑定，真机帧间隔 p95 达 1.4s 量级。
+/// 新口径：横向余量为视口宽的 1/4（96–320px 夹紧，覆盖 16ms 延迟
+/// 提交与跟随推进）；纵向只发布与 `[scroll_y − vh/2, scroll_y + 3vh/2]`
+/// 相交的行（纵向滚动经 `arrangement-scroll-y-changed` 重发布补行）。
+/// 视口高未知（≤0/非有限）或纵向窗口与任何行都不相交（陈旧偏移）时
+/// 不裁剪，避免整表空白。
+pub(super) fn timeline_blocks_by_track_window(
     view: &ViewState,
     viewport_width: f32,
     scroll_x: f32,
+    scroll_y: f32,
+    viewport_height: f32,
 ) -> Vec<Vec<TimelineBlockData>> {
-    let overscan = viewport_width.max(320.0);
+    let overscan = (viewport_width.max(0.0) * 0.25).clamp(96.0, 320.0);
     let left = scroll_x.max(0.0) - overscan;
     let right = scroll_x.max(0.0) + viewport_width.max(0.0) + overscan;
     let track_count = view.tracks.len();
+    let row_visible: Vec<bool> = if viewport_height.is_finite() && viewport_height > 0.0 {
+        let top = scroll_y.max(0.0) - viewport_height * 0.5;
+        let bottom = scroll_y.max(0.0) + viewport_height * 1.5;
+        let visible: Vec<bool> = view
+            .tracks
+            .iter()
+            .map(|track| track.y + track.height >= top && track.y <= bottom)
+            .collect();
+        if visible.iter().any(|&v| v) {
+            visible
+        } else {
+            vec![true; track_count]
+        }
+    } else {
+        vec![true; track_count]
+    };
     let mut rows: Vec<Vec<TimelineBlockData>> = (0..track_count).map(|_| Vec::new()).collect();
     for (index, clip) in view.clips.iter().enumerate() {
+        if !row_visible.get(clip.track_index).copied().unwrap_or(false) {
+            continue;
+        }
         if !clip_in_horizontal_window(clip.x, clip.width, left, right) {
             continue;
         }
@@ -5004,7 +5036,13 @@ pub(super) fn publish_timeline_blocks_window(
     scroll_x: f32,
 ) {
     use slint::Model as _;
-    let by_track = timeline_blocks_by_track_window(view, viewport_width, scroll_x);
+    let by_track = timeline_blocks_by_track_window(
+        view,
+        viewport_width,
+        scroll_x,
+        ui.get_arrangement_scroll_y(),
+        ui.get_arrangement_lanes_viewport_height(),
+    );
     let current = ui.get_timeline_blocks_by_track();
     if let Some(outer) =
         slint::Model::as_any(&current).downcast_ref::<VecModel<ModelRc<TimelineBlockData>>>()
