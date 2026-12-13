@@ -44,6 +44,8 @@ pub enum ExportContainer {
     /// Ogg Vorbis（quality 4.0）。
     Ogg,
     /// 无损 FLAC（16/24-bit PCM，RFC 9639；32f 响亮拒绝，确定性舍入不抖动）。
+
+    /// 无损 FLAC（仅 16/24-bit PCM，RFC 9639；32f 在入口响亮拒绝，绝不降位深）。
     Flac,
 }
 
@@ -66,6 +68,14 @@ impl ExportContainer {
         matches!(self, Self::Mp3 | Self::Ogg)
     }
 
+    /// 该容器是否接受该位深（位深 × 容器组合的**唯一**事实源：
+    /// 写入门、对话框选项与工程位深种子共用）。FLAC 仅 16 / 24，
+    /// 32f 响亮拒绝、绝不静默降位深；有损容器无位深语义，全接受。
+    #[must_use]
+    pub const fn supports_bit_depth(self, bit_depth: BitDepth) -> bool {
+        !matches!(self, Self::Flac) || !matches!(bit_depth, BitDepth::Float32)
+    }
+
     /// 该容器写出的文件后缀（不带点）。
     #[must_use]
     pub const fn canonical_suffix(self) -> &'static str {
@@ -84,8 +94,8 @@ impl ExportContainer {
 /// `T-FIX-2016544`（裁决 3621 O-02）：`.bw64` 曾被漏掉 ⇒ 落回调用方给的缺省容器
 /// （通常是 `Wav`），`--export-wav out.bw64` 会写出一个**普通的 RIFF/WAVE**。
 /// 这里补齐映射；`.rf64` / `.wav` / `.wave` 仍返回 `None` ——
-/// `Wav` 容器在超过 4 GiB 时由 [`yeban_render::rf64`] 自动升级成 RF64，
-/// 所以 `.rf64` 落回 `Wav` 是正确语义，不是降级。
+/// `.wav` / `.wave` 由调用方给的缺省容器承载；`.rf64` 本构建没有 RF64
+/// 写入器，由 [`planned_export_container`] 在渲染前响亮拒绝，绝不落回 `Wav`。
 #[must_use]
 pub fn container_for_export_path(path: &std::path::Path) -> Option<ExportContainer> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
@@ -2066,7 +2076,7 @@ pub fn ensure_bit_depth_supported(
     container: ExportContainer,
     bit_depth: BitDepth,
 ) -> Result<(), WavExportError> {
-    if container == ExportContainer::Flac && bit_depth == BitDepth::Float32 {
+    if !container.supports_bit_depth(bit_depth) {
         return Err(WavExportError::BitDepthNotSupported {
             container,
             bit_depth,
@@ -2347,6 +2357,28 @@ mod t2016544_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// T-FIX-2018406（裁决 4706）：位深 × 容器矩阵单一事实源——
+    /// 只有 FLAC × 32f 不支持，其余全支持；写入门与矩阵逐格一致。
+    #[test]
+    fn supports_bit_depth_matrix_is_the_single_source() {
+        for container in [
+            ExportContainer::Wav,
+            ExportContainer::Bw64,
+            ExportContainer::Mp3,
+            ExportContainer::Ogg,
+            ExportContainer::Flac,
+        ] {
+            for depth in [BitDepth::Int16, BitDepth::Int24, BitDepth::Float32] {
+                let expected = !(container == ExportContainer::Flac && depth == BitDepth::Float32);
+                assert_eq!(container.supports_bit_depth(depth), expected);
+                assert_eq!(
+                    ensure_bit_depth_supported(container, depth).is_ok(),
+                    expected
+                );
+            }
+        }
+    }
+
     #[test]
     fn bw64_suffix_maps_to_bw64_container() {
         use std::path::Path;
@@ -2358,7 +2390,7 @@ mod t2016544_tests {
             container_for_export_path(Path::new("/tmp/out.flac")),
             Some(ExportContainer::Flac)
         );
-        // .rf64 / .wav 由 Wav 容器承载（>4 GiB 时自动升级 RF64）。
+        // .rf64 无容器可写（planned_export_container 渲染前拒绝）；.wav 走缺省容器。
         assert_eq!(container_for_export_path(Path::new("/tmp/out.rf64")), None);
         assert_eq!(container_for_export_path(Path::new("/tmp/out.wav")), None);
     }

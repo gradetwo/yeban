@@ -6176,7 +6176,20 @@ pub fn wire_module_actions_with_shared(
             if ui.get_export_wav_bit_depth_auto()
                 && let Some((_, bit_depth)) = project_meta
             {
-                ui.set_export_wav_bit_depth(wav_bit_depth_token(bit_depth).into());
+                // FLAC 仅 16/24（supports_bit_depth 单一事实源）：工程 32f
+                // 种子在 FLAC 格式下切 24，与对话框切格式行为一致，不静默降位深。
+                let token = wav_bit_depth_token(bit_depth);
+                let token = if token == "32f"
+                    && ui
+                        .get_export_wav_format()
+                        .trim()
+                        .eq_ignore_ascii_case("flac")
+                {
+                    "24"
+                } else {
+                    token
+                };
+                ui.set_export_wav_bit_depth(token.into());
             }
             let current = ui.get_export_wav_seconds().to_string();
             let untouched = ui.get_export_wav_seconds_auto() || current.trim().is_empty();

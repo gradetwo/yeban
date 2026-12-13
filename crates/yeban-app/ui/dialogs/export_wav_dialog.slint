@@ -17,7 +17,9 @@ export component ExportWavDialog inherits Rectangle {
     property <bool> close-prompt: false;
     property <int> selector-expanded: 0;
     out property <[string]> sample-rate-options: ["auto", "44100", "48000", "88200", "96000", "192000"];
-    out property <[string]> bit-depth-options: ["16", "24", "32f"];
+    // FLAC 仅 16/24（与 Rust ExportContainer::supports_bit_depth 同口径）：
+    // 切 FLAC 时不提供 32f，已选 32f 自动切回 24（可见切换，不静默降位深）。
+    out property <[string]> bit-depth-options: root.format == "flac" ? ["16", "24"] : ["16", "24", "32f"];
     in-out property <bool> overwrite-prompt: false;
     in-out property <string> overwrite-target: "";
 
@@ -319,7 +321,7 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-label: "FLAC";
                 accessible-checkable: true;
                 accessible-checked: root.format == "flac";
-                accessible-action-default => { root.format = "flac"; }
+                accessible-action-default => { root.format = "flac"; if (root.bit-depth == "32f") { root.bit-depth = "24"; } }
                 UiText {
                     x: 0; y: 0; width: parent.width; height: parent.height;
                     text: "FLAC";
@@ -329,7 +331,7 @@ export component ExportWavDialog inherits Rectangle {
                 }
                 TouchArea {
                     width: parent.width; height: parent.height;
-                    clicked => { root.format = "flac"; }
+                    clicked => { root.format = "flac"; if (root.bit-depth == "32f") { root.bit-depth = "24"; } }
                 }
             }
             Rectangle {
