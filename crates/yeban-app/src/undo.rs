@@ -356,17 +356,20 @@ impl UndoPort {
     /// 未引用资产清单（2016847；判定单一定义在 `yeban_model::asset_audit`）。
     #[must_use]
     pub fn unreferenced_assets(&self) -> Vec<yeban_model::asset_audit::UnreferencedAsset> {
-        let Some(project) = self.try_project() else {
-            return Vec::new();
-        };
-        let graph = self.graph();
         let pool = self.assets.borrow();
-        yeban_model::asset_audit::unreferenced_assets(
-            &project,
-            Some(&graph),
-            pool.iter()
-                .map(|(hash, bytes)| (hash, u64::try_from(bytes.len()).unwrap_or(u64::MAX))),
-        )
+        if pool.is_empty() {
+            return Vec::new();
+        }
+        let graph = self.graph_arc();
+        self.with_project(|project| {
+            yeban_model::asset_audit::unreferenced_assets(
+                project,
+                Some(&graph),
+                pool.iter()
+                    .map(|(hash, bytes)| (hash, u64::try_from(bytes.len()).unwrap_or(u64::MAX))),
+            )
+        })
+        .unwrap_or_default()
     }
 
     /// 清理未引用资产（2016847）：提交 `RemoveAsset`（一步撤销）并把池字节
@@ -379,20 +382,23 @@ impl UndoPort {
         if items.is_empty() {
             return Ok(items);
         }
-        let project = self.project();
-        let ops: Vec<Op> = items
-            .iter()
-            .filter(|item| item.indexed)
-            .filter_map(|item| {
-                project
-                    .assets
-                    .get(&item.hash)
-                    .map(|previous| Op::RemoveAsset {
-                        asset_hash: item.hash.clone(),
-                        previous_asset: previous.clone(),
+        let ops: Vec<Op> = self
+            .with_project(|project| {
+                items
+                    .iter()
+                    .filter(|item| item.indexed)
+                    .filter_map(|item| {
+                        project
+                            .assets
+                            .get(&item.hash)
+                            .map(|previous| Op::RemoveAsset {
+                                asset_hash: item.hash.clone(),
+                                previous_asset: previous.clone(),
+                            })
                     })
+                    .collect()
             })
-            .collect();
+            .expect("撤销端口必须有一份工程（权威会话此刻没有活跃工程）");
         if !ops.is_empty() {
             self.commit_ops(now_ms, "cleanup_unused_assets", ops)?;
         }
@@ -410,35 +416,37 @@ impl UndoPort {
 
     /// 对账 retired 暂存：索引恢复 ⇒ 字节回池；池已有 ⇒ 丢弃暂存副本。
     fn reconcile_retired_assets(&self) {
-        let Some(project) = self.try_project() else {
+        if self.retired_assets.borrow().is_empty() && self.retired_hashes.borrow().is_empty() {
             return;
-        };
-        let mut pool = self.assets.borrow_mut();
-        let mut retired = self.retired_assets.borrow_mut();
-        retired.retain(|(hash, _)| !pool.iter().any(|(pool_hash, _)| pool_hash == hash));
-        let mut index = 0;
-        while index < retired.len() {
-            if project.assets.contains_key(&retired[index].0) {
-                let entry = retired.remove(index);
-                pool.push(entry);
-            } else {
-                index += 1;
-            }
         }
-        // 重做清理：索引再次消失且哈希曾被清理 ⇒ 字节再次移出池。
-        let retired_hashes = self.retired_hashes.borrow();
-        let mut index = 0;
-        while index < pool.len() {
-            if retired_hashes.contains(&pool[index].0)
-                && !project.assets.contains_key(&pool[index].0)
-            {
-                let entry = pool.remove(index);
-                retired.push(entry);
-            } else {
-                index += 1;
+        let _ = self.with_project(|project| {
+            let mut pool = self.assets.borrow_mut();
+            let mut retired = self.retired_assets.borrow_mut();
+            retired.retain(|(hash, _)| !pool.iter().any(|(pool_hash, _)| pool_hash == hash));
+            let mut index = 0;
+            while index < retired.len() {
+                if project.assets.contains_key(&retired[index].0) {
+                    let entry = retired.remove(index);
+                    pool.push(entry);
+                } else {
+                    index += 1;
+                }
             }
-        }
-        pool.sort_by(|left, right| left.0.cmp(&right.0));
+            // 重做清理：索引再次消失且哈希曾被清理 ⇒ 字节再次移出池。
+            let retired_hashes = self.retired_hashes.borrow();
+            let mut index = 0;
+            while index < pool.len() {
+                if retired_hashes.contains(&pool[index].0)
+                    && !project.assets.contains_key(&pool[index].0)
+                {
+                    let entry = pool.remove(index);
+                    retired.push(entry);
+                } else {
+                    index += 1;
+                }
+            }
+            pool.sort_by(|left, right| left.0.cmp(&right.0));
+        });
     }
 
     /// 内容寻址登记一份资产字节：同哈希已在池里 ⇒ ⛔ 不重复登记，返回 `false`。

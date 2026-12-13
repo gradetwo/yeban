@@ -566,18 +566,22 @@ pub fn render_continuous_timemap_with_seed(
     let mut report = RenderReport::default();
     let mut in_pos = map.map(0.0);
     let mut out_cursor = 0usize;
+    let mut input: Vec<f32> = Vec::with_capacity(OUT_CHUNK * MAX_STEP_MULTIPLIER);
+    let mut output = vec![0.0_f32; OUT_CHUNK];
+    let src_len = source.len() as i64;
     while out_cursor < total {
         let chunk = OUT_CHUNK.min(total - out_cursor);
         let out_end_s = (out_cursor + chunk) as f64 / sample_rate as f64;
         let in_next = map.map(out_end_s);
         let raw_step = ((in_next - in_pos) * sample_rate as f64).round() as i64;
         let mut step = raw_step;
-        let input = if raw_step <= 0 {
+        if raw_step <= 0 {
             if report.step_clamp_details.len() < 32 {
                 report.step_clamp_details.push((out_cursor, 0, MIN_STEP));
             }
             report.step_clamps += 1;
-            vec![0.0_f32; MIN_STEP]
+            input.clear();
+            input.resize(MIN_STEP, 0.0);
         } else {
             if step < MIN_STEP as i64 {
                 if report.step_clamp_details.len() < 32 {
@@ -600,25 +604,35 @@ pub fn render_continuous_timemap_with_seed(
             }
             let step = step as usize;
             let in_start = (in_pos * sample_rate as f64).round() as i64;
-            let mut input = vec![0.0_f32; step];
-            for (k, slot) in input.iter_mut().enumerate() {
-                let idx = in_start + k as i64;
-                if idx >= 0 && (idx as usize) < source.len() {
-                    *slot = source[idx as usize];
-                }
+            input.clear();
+            input.resize(step, 0.0);
+            let in_end = in_start + step as i64;
+            if in_start < src_len && in_end > 0 {
+                let copy_src_start = in_start.max(0) as usize;
+                let copy_src_end = in_end.min(src_len) as usize;
+                let copy_dst_start = (copy_src_start as i64 - in_start) as usize;
+                let copy_len = copy_src_end - copy_src_start;
+                input[copy_dst_start..copy_dst_start + copy_len]
+                    .copy_from_slice(&source[copy_src_start..copy_src_end]);
             }
-            input
-        };
-        let mut output = vec![0.0_f32; chunk];
-        stretch.process(&input, &mut output);
-        out_all.extend_from_slice(&output);
+        }
+        let out_slice = &mut output[..chunk];
+        out_slice.fill(0.0);
+        stretch.process(&input, &mut *out_slice);
+        out_all.extend_from_slice(out_slice);
         in_pos = in_next;
         out_cursor += chunk;
     }
-    let start = drop.min(out_all.len());
-    let end = (drop + target_len).min(out_all.len());
-    let mut rendered = out_all[start..end].to_vec();
-    rendered.resize(target_len, 0.0);
+    let rendered = if drop == 0 {
+        out_all.resize(target_len, 0.0);
+        out_all
+    } else {
+        let start = drop.min(out_all.len());
+        let end = (drop + target_len).min(out_all.len());
+        let mut rendered = out_all[start..end].to_vec();
+        rendered.resize(target_len, 0.0);
+        rendered
+    };
     report.out_len = rendered.len();
     (rendered, report)
 }

@@ -1331,8 +1331,9 @@ fn commit_overview_seek(ui: &MainWindow, engine: &Rc<RefCell<EngineHost>>, tick:
 /// 视口缩放的重投影（与 `host::wire_zoom_controls` 的滑块臂同一条路）。
 fn reproject_after_zoom(ui: &MainWindow, port: &Option<Rc<UndoPort>>) {
     let port = some_or_return!(port.as_ref());
-    let project = some_or_return!(port.try_project());
-    let view = ok_or_return!(project_with_view_state(&project, ui));
+    let view = ok_or_return!(some_or_return!(
+        port.with_project(|project| project_with_view_state(project, ui))
+    ));
     let width = slint::ComponentHandle::window(ui).size().width as f32;
     apply_view(ui, &view, width, ui.get_roll_scroll_x());
 }

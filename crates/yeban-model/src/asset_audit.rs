@@ -65,11 +65,10 @@ pub fn referenced_asset_hashes(
     if let Some(graph) = history {
         for (commit_id, commit) in &graph.commits {
             for (index, stamped) in commit.ops.iter().enumerate() {
-                let label = format!("history:{commit_id}/op{index}");
                 match &stamped.op {
                     Op::AddClip { clip } => {
                         if let ClipContent::Audio { asset, .. } = &clip.content {
-                            add(asset, format!("{label}/AddClip"));
+                            add(asset, format!("history:{commit_id}/op{index}/AddClip"));
                         }
                     }
                     Op::SetClipAsset {
@@ -77,11 +76,64 @@ pub fn referenced_asset_hashes(
                         new_asset,
                         ..
                     } => {
-                        add(old_asset, format!("{label}/SetClipAsset.old"));
-                        add(new_asset, format!("{label}/SetClipAsset.new"));
+                        add(
+                            old_asset,
+                            format!("history:{commit_id}/op{index}/SetClipAsset.old"),
+                        );
+                        add(
+                            new_asset,
+                            format!("history:{commit_id}/op{index}/SetClipAsset.new"),
+                        );
                     }
                     Op::SetAsset { asset_hash, .. } => {
-                        add(asset_hash, format!("{label}/SetAsset"));
+                        add(
+                            asset_hash,
+                            format!("history:{commit_id}/op{index}/SetAsset"),
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    refs
+}
+
+/// 仅收集工程与历史引用的哈希集合（不构造诊断标签字符串，供未引用判定复用）。
+fn referenced_asset_hash_set(
+    project: &YebanProjectV1,
+    history: Option<&CommitGraph>,
+) -> BTreeSet<AssetHash> {
+    let mut refs = BTreeSet::new();
+    for clip in project.clip_pool.values() {
+        if let ClipContent::Audio { asset, .. } = &clip.content {
+            refs.insert(asset.clone());
+        }
+    }
+    for hash in project.embedded_samples.values() {
+        if let Ok(hash) = AssetHash::parse(hash.clone()) {
+            refs.insert(hash);
+        }
+    }
+    if let Some(graph) = history {
+        for commit in graph.commits.values() {
+            for stamped in &commit.ops {
+                match &stamped.op {
+                    Op::AddClip { clip } => {
+                        if let ClipContent::Audio { asset, .. } = &clip.content {
+                            refs.insert(asset.clone());
+                        }
+                    }
+                    Op::SetClipAsset {
+                        old_asset,
+                        new_asset,
+                        ..
+                    } => {
+                        refs.insert(old_asset.clone());
+                        refs.insert(new_asset.clone());
+                    }
+                    Op::SetAsset { asset_hash, .. } => {
+                        refs.insert(asset_hash.clone());
                     }
                     _ => {}
                 }
@@ -98,10 +150,14 @@ pub fn unreferenced_assets<'a>(
     history: Option<&CommitGraph>,
     pool: impl IntoIterator<Item = (&'a AssetHash, u64)>,
 ) -> Vec<UnreferencedAsset> {
-    let refs = referenced_asset_hashes(project, history);
+    let pool: Vec<(&'a AssetHash, u64)> = pool.into_iter().collect();
+    if pool.is_empty() {
+        return Vec::new();
+    }
+    let refs = referenced_asset_hash_set(project, history);
     let mut out: Vec<UnreferencedAsset> = pool
         .into_iter()
-        .filter(|(hash, _)| !refs.contains_key(*hash))
+        .filter(|(hash, _)| !refs.contains(*hash))
         .map(|(hash, bytes)| {
             let meta = project.assets.get(hash);
             UnreferencedAsset {

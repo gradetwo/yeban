@@ -571,10 +571,10 @@ impl LiveAdminSurface {
             return Ok(());
         }
         let from_port = self.undo.as_ref().and_then(|port| port.try_project());
-        let (mut save_source, written_from_undo_port) = match &from_port {
+        let (mut save_source, written_from_undo_port) = match from_port {
             Some(project) => {
-                self.apply_project(project).map_err(wiring_rejected)?;
-                (project.clone(), true)
+                self.apply_project(&project).map_err(wiring_rejected)?;
+                (project, true)
             }
             None => (self.project.clone(), false),
         };
