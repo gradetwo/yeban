@@ -8689,6 +8689,23 @@ pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayo
                 "[yeban-app] no work area found around the saved window rect (x={} y={} {}x{}); \
                  keeping the saved position as-is",
                 window.x, window.y, window.width, window.height
+
+        let mut corrected = window;
+        let mut clamped = false;
+        let (size, position) = if window.maximized {
+            ((window.width, window.height), (window.x, window.y))
+        } else {
+            let area = crate::work_area::client_area_physical(ui.window().scale_factor())
+                .unwrap_or(crate::work_area::PhysicalArea {
+                    x: 0,
+                    y: 0,
+                    width: 0,
+                    height: 0,
+                });
+            let ((width, height), (x, y)) = crate::work_area::fit_physical_rect(
+                (window.width, window.height),
+                (window.x, window.y),
+                area,
             );
         }
         let saved_scale = window
@@ -8748,6 +8765,25 @@ pub fn snapshot_window_layout(ui: &MainWindow) -> crate::settings::WindowLayout 
         // 否则在副屏上退出时就已经把位置改写回主屏了（T-FIX-2019200）。
         scale_milli: Some(window_scale_milli(handle.scale_factor().into())),
     };
+
+    if !maximized && let Some(area) = crate::work_area::client_area_physical(handle.scale_factor())
+    {
+        let ((width, height), (x, y)) = crate::work_area::fit_physical_rect(
+            (geometry.width, geometry.height),
+            (geometry.x, geometry.y),
+            area,
+        );
+        let fitted = crate::settings::WindowGeometry {
+            x,
+            y,
+            width,
+            height,
+            ..geometry
+        };
+        if fitted != geometry {
+            geometry = fitted;
+        }
+    }
     crate::settings::WindowLayout {
         window: Some(geometry),
         left_panel_width: ui.get_left_panel_width(),

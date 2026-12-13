@@ -62,7 +62,7 @@ pub struct PhysicalArea {
 /// 读主屏**可用内容区**（逻辑像素，已扣非客户区）。
 #[must_use]
 pub fn primary_logical(ui_scale: f32) -> Option<Area> {
-    let physical = client_area_physical()?;
+    let physical = client_area_physical(ui_scale)?;
     let scale = effective_scale(ui_scale);
     if !(scale.is_finite() && scale > 0.05) {
         return None;
@@ -104,10 +104,14 @@ pub fn logical_size_at_scale(size: (u32, u32), scale: f64) -> (f64, f64) {
 }
 
 /// 主屏**可用内容区**的物理像素形态 = 工作区 − 非客户区（边框 + 标题栏）。
+///
+/// `ui_scale` 是窗口当前缩放比（Slint `window.scale_factor()`）：非客户区
+/// 按**窗口所在显示器**的 DPI 量，混合 DPI 下不会拿系统 DPI 去量别的屏
+/// （T-FIX-2019215 F-02）。
 #[must_use]
-pub fn client_area_physical() -> Option<PhysicalArea> {
+pub fn client_area_physical(ui_scale: f32) -> Option<PhysicalArea> {
     let work = primary_work_area_physical()?;
-    let (frame_w, frame_h) = frame_physical();
+    let (frame_w, frame_h) = frame_physical_for(ui_scale);
     let width = work.width.saturating_sub(frame_w);
     let height = work.height.saturating_sub(frame_h);
     if width == 0 || height == 0 {
@@ -416,6 +420,26 @@ fn effective_scale(ui_scale: f32) -> f64 {
     }
     let dpi = system_dpi();
     if dpi == 0 { 1.0 } else { f64::from(dpi) / 96.0 }
+
+    scale_from_window_or_system(ui_scale, system_dpi())
+}
+
+/// 缩放比来源：**窗口当前缩放比优先**，只有它无效时才退回系统 DPI / 96。
+///
+/// `ui_scale` 是 Slint 的 `window.scale_factor()`，它跟着窗口所在显示器走；
+/// `system_dpi` 是进程级 `GetDpiForSystem()`，在多显示器混合 DPI 下只代表
+/// 主屏（T-FIX-2019215 F-02）。纯函数，便于跨平台回归。
+#[must_use]
+pub fn scale_from_window_or_system(ui_scale: f32, system_dpi: u32) -> f64 {
+    let window = f64::from(ui_scale);
+    if window.is_finite() && window > 0.05 {
+        return window;
+    }
+    if system_dpi == 0 {
+        1.0
+    } else {
+        f64::from(system_dpi) / 96.0
+    }
 }
 
 #[cfg(windows)]
@@ -433,6 +457,12 @@ fn frame_physical_for(ui_scale: f32) -> (u32, u32) {
     {
         let scale = effective_scale(ui_scale);
         let dpi = (scale * 96.0).round();
+
+/// 按**窗口**缩放比取非客户区。
+fn frame_physical_for(ui_scale: f32) -> (u32, u32) {
+    #[cfg(windows)]
+    {
+        let dpi = (effective_scale(ui_scale) * 96.0).round();
         let dpi = if dpi.is_finite() && dpi >= 48.0 {
             dpi.min(f64::from(u32::MAX)) as u32
         } else {
@@ -454,6 +484,8 @@ fn frame_physical() -> (u32, u32) {
 }
 
 /// Windows：按**给定 DPI** 算非客户区（窗口所在显示器口径，T-FIX-2019200）。
+
+/// Windows：按**给定 DPI** 量非客户区（窗口所在显示器口径）。
 #[cfg(windows)]
 fn frame_physical_at_dpi(dpi: u32) -> (u32, u32) {
     use windows_sys::Win32::Foundation::RECT;
@@ -745,5 +777,23 @@ mod tests {
         assert!(intersects(LEFT_SCREEN, (-1900, 40), (1600, 900)));
         assert!(!intersects(LEFT_SCREEN, (0, 0), (1600, 900)));
         assert!(!intersects(LEFT_SCREEN, (-1920, 0), (0, 900)));
+
+    /// T-FIX-2019215 F-02：窗口所在显示器的缩放比必须赢过系统 DPI。
+    #[test]
+    fn window_scale_beats_system_dpi() {
+        // 主屏 96 DPI，窗口在 150% 的副屏上 ⇒ 1.5，不是 1.0。
+        assert_eq!(scale_from_window_or_system(1.5, 96), 1.5);
+        // 主屏 144 DPI，窗口在 100% 的屏上 ⇒ 1.0，不是 1.5。
+        assert_eq!(scale_from_window_or_system(1.0, 144), 1.0);
+        assert_eq!(scale_from_window_or_system(1.75, 96), 1.75);
+    }
+
+    /// 窗口缩放比不可用时才退回系统 DPI（32 位无效值 / NaN / 0 都算不可用）。
+    #[test]
+    fn system_dpi_is_only_a_fallback() {
+        assert_eq!(scale_from_window_or_system(f32::NAN, 144), 1.5);
+        assert_eq!(scale_from_window_or_system(0.0, 120), 1.25);
+        assert_eq!(scale_from_window_or_system(-1.0, 192), 2.0);
+        assert_eq!(scale_from_window_or_system(f32::NAN, 0), 1.0);
     }
 }
