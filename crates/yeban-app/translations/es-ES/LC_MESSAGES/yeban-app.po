@@ -5715,6 +5715,13 @@ msgstr "Selecciona primero una nota y luego cambia su canal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "El canal ha llegado al límite 0..=15 (o la nota ya no existe)"
 
+# --- T-FIX-2018608: note channel status line (audit 652 D1) ---
+msgid "先选中音符，再改通道"
+msgstr "Seleccione primero una nota y luego cambie su canal"
+
+msgid "通道已到 0..=15 边界（或音符已不存在）"
+msgstr "El canal ya está en el límite 0..=15 (o la nota ya no existe)"
+
 msgid "通道 {}（右键可改）"
 msgstr "Canal {} (clic derecho para cambiar)"
 
@@ -5835,3 +5842,6 @@ msgstr "Movimiento del fragmento rechazado: condiciones previas caducadas o el f
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Recorte del fragmento rechazado: condiciones previas caducadas o el fragmento ya no existe (estado original restaurado)"
+
+msgstr "El canal sigue a la pista (clic derecho para cambiar)"
+

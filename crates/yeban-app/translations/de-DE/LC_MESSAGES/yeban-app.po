@@ -5714,6 +5714,13 @@ msgstr "Wähle zuerst eine Note aus und ändere dann ihren Kanal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "Der Kanal hat die Grenze 0..=15 erreicht (oder die Note existiert nicht mehr)"
 
+# --- T-FIX-2018608: note channel status line (audit 652 D1) ---
+msgid "先选中音符，再改通道"
+msgstr "Wählen Sie zuerst eine Note aus, dann ändern Sie den Kanal"
+
+msgid "通道已到 0..=15 边界（或音符已不存在）"
+msgstr "Der Kanal ist bereits an der Grenze 0..=15 (oder die Note existiert nicht mehr)"
+
 msgid "通道 {}（右键可改）"
 msgstr "Kanal {} (Rechtsklick zum Ändern)"
 
@@ -5834,3 +5841,6 @@ msgstr "Clip-Verschieben abgelehnt: Voraussetzungen abgelaufen oder Clip existie
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Clip-Kürzen abgelehnt: Voraussetzungen abgelaufen oder Clip existiert nicht mehr (ursprünglicher Zustand wiederhergestellt)"
+
+msgstr "Kanal folgt der Spur (Rechtsklick zum Ändern)"
+

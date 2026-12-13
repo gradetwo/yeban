@@ -5715,6 +5715,13 @@ msgstr "Selecione primeiro uma nota e depois mude o canal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "O canal chegou ao limite 0..=15 (ou a nota não existe mais)"
 
+# --- T-FIX-2018608: note channel status line (audit 652 D1) ---
+msgid "先选中音符，再改通道"
+msgstr "Selecione uma nota primeiro e depois altere seu canal"
+
+msgid "通道已到 0..=15 边界（或音符已不存在）"
+msgstr "O canal já está no limite 0..=15 (ou a nota não existe mais)"
+
 msgid "通道 {}（右键可改）"
 msgstr "Canal {} (clique com o botão direito para alterar)"
 
@@ -5835,3 +5842,6 @@ msgstr "Movimento do clipe recusado: pré-condições expiradas ou o clipe não 
 
 msgid "片段裁剪被拒：前置条件已过期或片段已不存在（已恢复原状）"
 msgstr "Aparo do clipe recusado: pré-condições expiradas ou o clipe não existe mais (estado original restaurado)"
+
+msgstr "O canal segue a faixa (clique com o botão direito para alterar)"
+
