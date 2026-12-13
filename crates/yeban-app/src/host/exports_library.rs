@@ -94,9 +94,11 @@ pub(super) static STEMS_EXPORT_IN_FLIGHT: std::sync::atomic::AtomicBool =
 /// T-FIX-2016184：最近一次分轨进度快照（done/total/当前轨名），由导出 worker
 /// 的进度回调写；取消受理时状态行据此保留“n/m · 当前轨”而不是回落到 0/0。
 /// 只在离线导出 worker 线程写、UI 事件循环读，⛔ 不在实时音频回调里用。
-pub(super) static LAST_STEMS_PROGRESS: std::sync::Mutex<
-    Option<(usize, usize, Option<String>, i32)>,
-> = std::sync::Mutex::new(None);
+/// 最近一次分轨进度快照：`(已完成数, 总数, 当前轨名, 轨内百分比)`。
+pub(super) type StemsProgressSnapshot = (usize, usize, Option<String>, i32);
+
+pub(super) static LAST_STEMS_PROGRESS: std::sync::Mutex<Option<StemsProgressSnapshot>> =
+    std::sync::Mutex::new(None);
 
 /// ⭐ T-FIX-2003176：在途分轨导出的取消令牌。与在途标志分开：
 pub(super) static STEMS_EXPORT_CANCEL: std::sync::Mutex<
@@ -222,7 +224,7 @@ pub(super) fn set_export_stems_cancelling(ui: &MainWindow, cancelling: bool) {
 }
 
 /// T-FIX-2016184：读最近一次分轨进度快照（无快照时 0/0/无当前轨）。
-pub(super) fn last_stems_progress() -> (usize, usize, Option<String>, i32) {
+pub(super) fn last_stems_progress() -> StemsProgressSnapshot {
     LAST_STEMS_PROGRESS
         .lock()
         .ok()
