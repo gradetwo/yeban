@@ -206,6 +206,13 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
 \caption{コマンドパレット47件中の12件（新規/ワークスペース/タブ/トグル系）}\label{tab:ch09-palette}\\
+
+コマンドパレット（Cmd/Ctrl+K で開く）には 47 件の組み込みコマンドがあります。下表に id、名前、カテゴリ、パレット内ショートカット（ないものは ---）を列挙します。
+
+境界の登録：パネル上部の案内文は静的テキストにすぎず、入力欄も検索フィルタもキーボードナビゲーションもありません。コマンドはマウスで行をクリックして実行するのみです（Esc で閉じます）。Cmd/Ctrl+K のほか、トランスポートバーのオーバーフロー層にも「コマンドパレット」入口（\texttt{transport-overflow-command-palette-row}）があり、同じパネルを開きます。各行右側のカテゴリバッジ（File/View/Edit/Transport/Track/Layout/Help）は英語のままで、インターフェース言語に合わせてローカライズされません。
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{コマンドパレットの47コマンド}\label{tab:ch09-palette}\\
 \toprule
 コマンド id & 名前 & カテゴリ & ショートカット \\
 \midrule
@@ -230,6 +237,58 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 \end{longtable}
 
 \texttt{transport-jump-to-loop-start}（ループ開始位置へ移動）はトランスポートメニューの項目で、パレットの 47 件には含まれません。既定のショートカットはなく、メニューから呼び出します。 「編集」メニューとの分工：パレットには Edit カテゴリのコマンドが 7 件（コピー、カット、ペースト、取り消し、やり直し、クオンタイズ、ヒューマナイズ）あり、この 7 件はすべて「編集」メニューにもあります。つまり両集合の交わりはこの 7 件で、空ではありません。「編集」メニューにはさらに、パレットにない 7 項目（取り消しツリー、クリップ結合、ロールスナップ、ドラム生成、ドラムステップパターン、ピッチ補正、AI 編曲提案ドロワー）があります。
+
+\texttt{file-new} & 新規空白プロジェクト & File & Cmd/Ctrl+N \\
+\texttt{track-add-midi} & 新規MIDIトラック & Track & Cmd/Ctrl+Shift+N \\
+\texttt{persona-default} & 切替：夜半パノラマワークスペース（デフォルト Production） & Layout & --- \\
+\texttt{persona-ableton} & 切替：ライブローンチワークスペース（クリップマトリクス Performance） & Layout & --- \\
+\texttt{persona-logic} & 切替：リニアアレンジワークスペース（タイムラインアレンジ Arrange） & Layout & --- \\
+\texttt{persona-cubase} & 切替：ミキサーワークスペース（マスターモニタリング Mix \& Master） & Layout & --- \\
+\texttt{toggle-hotspots} & イノベーションワークフローとアーキテクチャ透視 (Insights) の表示切替 & Help & H \\
+\texttt{toggle-tooltips} & ホバーツールチップ表示切替 & View & T \\
+\texttt{tab-stacked} & 下部ドック切替：デバイススタック (Stacked) & View & F3 \\
+\texttt{tab-devices} & 下部ドック切替：デバイスラック (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & 下部ドック切替：ミキサーコンソール (Mixer) & View & X \\
+\texttt{tab-pianoroll} & 下部ドック切替：ピアノロール (Piano Roll) & View & P \\
+\texttt{file-open} & プロジェクトを開く／復元… & File & Cmd/Ctrl+O \\
+\texttt{file-save} & プロジェクトを保存 (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
+\texttt{file-save-as} & 別名で保存 (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
+\texttt{file-new-from-template} & テンプレートから新規作成... & File & --- \\
+\texttt{open-export-wav} & オーディオを書き出し (WAV)… & File & --- \\
+\texttt{export-stems} & ステムを書き出し… & File & --- \\
+\texttt{export-midi} & MIDIファイルを書き出し… & File & --- \\
+\texttt{import-audio} & オーディオファイルを読み込み… & File & --- \\
+\texttt{import-midi} & MIDIファイルを読み込み… & File & --- \\
+\texttt{edit-copy} & クリップをコピー (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
+\texttt{edit-cut} & クリップをカット (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
+\texttt{edit-paste} & クリップをペースト (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
+\texttt{undo-step} & 取り消し (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
+\texttt{redo-step} & やり直し (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
+\texttt{open-quantize} & ノートをクオンタイズ (Quantize)… & Edit & --- \\
+\texttt{open-humanize} & ノートをヒューマナイズ… & Edit & --- \\
+\texttt{transport-play} & 再生／一時停止 (Space) & Transport & Space \\
+\texttt{transport-stop} & 停止 & Transport & --- \\
+\texttt{transport-loop} & ループ再生切替 (C) & Transport & C \\
+\texttt{transport-metronome} & メトロノームのオン/オフ (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
+\texttt{transport-rewind} & 001.01.000へ戻る (Enter) & Transport & Enter \\
+\texttt{transport-count-in} & カウントイン切替 (Cmd/Ctrl+Alt+D) & Transport & Cmd/Ctrl+Alt+D \\
+\texttt{toggle-scroll-in-play} & 追従モード切替（Scroll in Play / クラシック Catch） & Transport & --- \\
+\texttt{track-add-audio} & + 新規オーディオトラック & Track & --- \\
+\texttt{track-add-aux} & + 新規AUXバストラック & Track & --- \\
+\texttt{track-delete} & 選択中のトラックを削除 & Track & --- \\
+\texttt{toggle-inspector} & 左チャンネルインスペクター表示切替 (I) & View & I \\
+\texttt{toggle-browser} & ブラウザを開く · サウンド/サンプル/プリセット/エフェクト (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-automation} & オートメーションレーン表示／非表示 (Cmd+Shift+A) & View & Cmd/Ctrl+Shift+A \\
+\texttt{toggle-clip-matrix} & クリップ・ローンチ・マトリクス表示切替 & View & --- \\
+\texttt{toggle-control-room} & コントロールルーム表示切替 & View & --- \\
+\texttt{zoom-to-fit} & 全体表示 Fit Arrangement (Shift+Z) & View & Shift+Z \\
+\texttt{help-manual} & ユーザーマニュアル & Help & --- \\
+\texttt{help-shortcuts} & ショートカット一覧 & Help & --- \\
+\texttt{open-sound-library} & サウンドライブラリ管理... & Help & --- \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start}（ループ開始位置へ移動）はトランスポートメニューの項目で、パレットの 47 件には含まれません。既定のショートカットはなく、メニューから呼び出します。
 
 能力の境界：キーはカスタマイズできません——ポリシー表はコンパイル時定数で、再割り当ての入口がありません。マクロコマンドの記録もありません（マクロはデバイス／トラックのパラメータマクロです。第~\ref{ch:automation-modulation}~章参照）。スクリプトエンジンもありません（\texttt{--apply-ops} / \texttt{--dry-run} によるバッチ実行は第~\ref{ch:entry-points}~章参照）。 コマンドパレットのコマンド集合は固定集合（現在 47 件、\texttt{modals.slint} にハードコード）で、追加も削除もできません。ユーザーのマクロコマンドやコマンド列はなく、「マクロ」はプリセットに付いてくるパラメータのノブです（第~\ref{ch:automation-modulation}~章参照）。
 

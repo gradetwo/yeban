@@ -203,6 +203,13 @@ A paleta de comandos (aberta com Cmd/Ctrl+K) tem 47 comandos fixos integrados (F
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
 \caption{12 dos 47 comandos da paleta (novo/espaço de trabalho/abas/interruptores)}\label{tab:ch09-palette}\\
+
+A paleta de comandos (aberta com Cmd/Ctrl+K) tem 47 comandos integrados; a tabela enumera o id, o nome, a categoria e o atalho na paleta (--- quando não há).
+
+Limites: o texto de dica no topo da paleta é apenas texto estático --- não há campo de entrada, nem filtro de busca, nem navegação por teclado; os comandos só executam clicando numa linha com o mouse (Esc fecha). Além de Cmd/Ctrl+K, a camada de transbordo da barra de transporte também tem uma entrada ``Painel de comandos`` (\texttt{transport-overflow-command-palette-row}) que abre a mesma paleta. O selo de categoria à direita de cada linha (File/View/Edit/Transport/Track/Layout/Help) permanece em inglês e não é localizado com o idioma da interface.
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{Os 47 comandos da paleta de comandos}\label{tab:ch09-palette}\\
 \toprule
 Id do comando & Nome & Categoria & Atalho \\
 \midrule
@@ -227,6 +234,56 @@ Id do comando & Nome & Categoria & Atalho \\
 \end{longtable}
 
 \texttt{transport-jump-to-loop-start} (ir para o início do loop) é um item do menu de transporte e não está entre os 47 comandos da paleta; não tem atalho padrão e é invocado pelo menu. Divisão com o menu Editar: a paleta contém 7 comandos da categoria Edit (copiar, recortar, colar, desfazer, refazer, quantizar, humanizar), e todos os 7 também aparecem no menu Editar; a interseção dos dois conjuntos são esses 7 comandos, não o conjunto vazio. O menu Editar contém ainda 7 itens que não estão na paleta (árvore de desfazer, mesclar clipes, encaixe do rolo, geração de bateria, padrão de passos de bateria, correção de altura e a gaveta de propostas de arranjo com IA).
+
+\texttt{persona-default} & Mudar para: workspace Panorama do Yeban (padrão Production) & Layout & --- \\
+\texttt{persona-ableton} & Mudar para: workspace de Performance ao vivo (matriz de Clips Performance) & Layout & --- \\
+\texttt{persona-logic} & Mudar para: workspace de Arranjo linear (arranjo na linha do tempo) & Layout & --- \\
+\texttt{persona-cubase} & Mudar para: workspace do Mixer (monitoramento de masterização, Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Ativar/desativar fluxo de trabalho inovador e visão da arquitetura (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Alternar dicas flutuantes (Toggle Hover Tooltips) & View & T \\
+\texttt{tab-stacked} & Alternar dock inferior: pilha de dispositivos (Stacked) & View & F3 \\
+\texttt{tab-devices} & Alternar dock inferior: rack de dispositivos (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Alternar dock inferior: mixer (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Alternar dock inferior: Piano Roll & View & P \\
+\texttt{file-open} & Abrir / restaurar projeto... & File & Cmd/Ctrl+O \\
+\texttt{file-save} & Salvar projeto (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
+\texttt{file-save-as} & Salvar como (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
+\texttt{file-new-from-template} & Novo a partir de modelo... & File & --- \\
+\texttt{open-export-wav} & Exportar áudio (WAV)... & File & --- \\
+\texttt{export-stems} & Exportar stems... & File & --- \\
+\texttt{export-midi} & Exportar arquivo MIDI... & File & --- \\
+\texttt{import-audio} & Importar arquivo de áudio... & File & --- \\
+\texttt{import-midi} & Importar arquivo MIDI... & File & --- \\
+\texttt{edit-copy} & Copiar clip (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
+\texttt{edit-cut} & Recortar clip (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
+\texttt{edit-paste} & Colar clip (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
+\texttt{undo-step} & Desfazer (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
+\texttt{redo-step} & Refazer (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
+\texttt{open-quantize} & Quantizar notas (Quantize)... & Edit & --- \\
+\texttt{open-humanize} & Humanizar notas... & Edit & --- \\
+\texttt{transport-play} & Reproduzir / Pausar (Space) & Transport & Space \\
+\texttt{transport-stop} & Parar & Transport & --- \\
+\texttt{transport-loop} & Ativar/desativar loop (C) & Transport & C \\
+\texttt{transport-metronome} & Ativar/desativar metrônomo (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
+\texttt{transport-rewind} & Voltar a 001.01.000 (Enter) & Transport & Enter \\
+\texttt{transport-count-in} & Alternar contagem de entrada (Cmd/Ctrl+Alt+D) & Transport & Cmd/Ctrl+Alt+D \\
+\texttt{toggle-scroll-in-play} & Alternar modo de acompanhamento (Scroll in Play / Catch clássico) & Transport & --- \\
+\texttt{track-add-audio} & + Nova faixa de áudio & Track & --- \\
+\texttt{track-add-aux} & + Nova faixa de bus auxiliar & Track & --- \\
+\texttt{track-delete} & Excluir a faixa selecionada & Track & --- \\
+\texttt{toggle-inspector} & Mostrar/ocultar o inspetor de canal esquerdo (I) & View & I \\
+\texttt{toggle-browser} & Abrir o navegador · Sons/Samples/Presets/Efeitos (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-automation} & Mostrar / ocultar as lanes de automação (Cmd+Shift+A) & View & Cmd/Ctrl+Shift+A \\
+\texttt{toggle-clip-matrix} & Mostrar/ocultar a matriz de disparo de Clips & View & --- \\
+\texttt{toggle-control-room} & Mostrar/ocultar a sala de controle (Control Room) & View & --- \\
+\texttt{zoom-to-fit} & Visão geral Fit Arrangement (Shift+Z) & View & Shift+Z \\
+\texttt{help-manual} & Manual do usuário & Help & --- \\
+\texttt{help-shortcuts} & Atalhos de teclado & Help & --- \\
+\texttt{open-sound-library} & Gerenciador da Biblioteca de Sons... & Help & --- \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start} (ir para o início do loop) é um item do menu de transporte e não está entre os 47 comandos da paleta; não tem atalho padrão e é invocado pelo menu.
 
 Limites de capacidade: as teclas não são personalizáveis --- a tabela de política é uma constante em tempo de compilação, sem ponto de entrada para reatribuir; não há gravação de comandos macro (macros são macros de parâmetros de dispositivo/faixa, veja o capítulo~\ref{ch:automation-modulation}); e não há motor de scripts (execução em lote com \texttt{--apply-ops} / \texttt{--dry-run}, veja o capítulo~\ref{ch:entry-points}). O conjunto de comandos da paleta é fixo (atualmente 47 comandos, codificados em \texttt{modals.slint}) e não pode ser ampliado nem reduzido; não há comandos macro do usuário nem sequências de comandos, e uma «macro» é um botão de parâmetro que chega com uma predefinição (veja o capítulo~\ref{ch:automation-modulation}).
 

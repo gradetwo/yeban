@@ -207,6 +207,13 @@
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
 \caption{12 из 47 команд палитры (создание/рабочее пространство/вкладки/переключатели)}\label{tab:ch09-palette}\\
+
+В палитре команд (открывается Cmd/Ctrl+K) 47 встроенных команд; таблица перечисляет id, название, категорию и сочетание в палитре (---, если его нет).
+
+Границы: подсказка вверху палитры --- лишь статичный текст: нет поля ввода, нет фильтра по поиску и нет навигации с клавиатуры; команды выполняются только щелчком мыши по строке (Esc закрывает). Кроме Cmd/Ctrl+K, в слое переполнения панели транспорта также есть пункт ``Панель быстрых команд`` (\texttt{transport-overflow-command-palette-row}), открывающий ту же палитру. Значок категории справа в каждой строке (File/View/Edit/Transport/Track/Layout/Help) остаётся на английском и не локализуется вместе с языком интерфейса.
+
+\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
+\caption{47 команд палитры команд}\label{tab:ch09-palette}\\
 \toprule
 Id команды & Название & Категория & Сочетание \\
 \midrule
@@ -231,6 +238,56 @@ Id команды & Название & Категория & Сочетание \
 \end{longtable}
 
 \texttt{transport-jump-to-loop-start} (перейти к началу цикла) — пункт меню транспорта и не входит в 47 команд палитры; сочетания по умолчанию нет, вызывается из меню. Разделение с меню «Правка»: в палитре 7 команд категории Edit (копирование, вырезание, вставка, отмена, повтор, квантование, гуманизация), и все 7 также есть в меню «Правка»; пересечение двух множеств — эти 7 команд, а не пустое множество. В меню «Правка» есть ещё 7 пунктов, которых нет в палитре (дерево отмены, объединение клипов, привязка ролла, генерация барабанов, пошаговый паттерн барабанов, коррекция высоты и ящик ИИ-предложений аранжировки).
+
+\texttt{persona-default} & Переключиться на: панорамную рабочую область Yeban (Production по умолчанию) & Layout & --- \\
+\texttt{persona-ableton} & Переключиться на: рабочую область живого запуска (матрица клипов, Performance) & Layout & --- \\
+\texttt{persona-logic} & Переключиться на: рабочую область линейной аранжировки (таймлайн, Arrange) & Layout & --- \\
+\texttt{persona-cubase} & Переключиться на: рабочую область микшера (мастер-контроль, Mix \& Master) & Layout & --- \\
+\texttt{toggle-hotspots} & Включить/выключить инновационный рабочий процесс и архитектуру (Insights) & Help & H \\
+\texttt{toggle-tooltips} & Переключить всплывающие подсказки (Toggle Hover Tooltips) & View & T \\
+\texttt{tab-stacked} & Переключить нижнюю панель: стек устройств (Stacked) & View & F3 \\
+\texttt{tab-devices} & Переключить нижнюю панель: рэк устройств (Devices) & View & Shift+Tab \\
+\texttt{tab-mixer} & Переключить нижнюю панель: микшер (Mixer) & View & X \\
+\texttt{tab-pianoroll} & Переключить нижнюю панель: пиано-ролл (Piano Roll) & View & P \\
+\texttt{file-open} & Открыть / Восстановить проект... & File & Cmd/Ctrl+O \\
+\texttt{file-save} & Сохранить проект (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
+\texttt{file-save-as} & Сохранить как (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
+\texttt{file-new-from-template} & Создать из шаблона... & File & --- \\
+\texttt{open-export-wav} & Экспорт аудио (WAV)... & File & --- \\
+\texttt{export-stems} & Экспорт стемов (Stems)... & File & --- \\
+\texttt{export-midi} & Экспорт MIDI-файла... & File & --- \\
+\texttt{import-audio} & Импорт аудиофайла... & File & --- \\
+\texttt{import-midi} & Импорт MIDI-файла... & File & --- \\
+\texttt{edit-copy} & Копировать клип (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
+\texttt{edit-cut} & Вырезать клип (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
+\texttt{edit-paste} & Вставить клип (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
+\texttt{undo-step} & Отменить (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
+\texttt{redo-step} & Вернуть (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
+\texttt{open-quantize} & Квантование нот (Quantize)... & Edit & --- \\
+\texttt{open-humanize} & Хуманизация нот... & Edit & --- \\
+\texttt{transport-play} & Воспроизведение / Пауза (Space) & Transport & Space \\
+\texttt{transport-stop} & Стоп & Transport & --- \\
+\texttt{transport-loop} & Повтор воспроизведения (C) & Transport & C \\
+\texttt{transport-metronome} & Включить/выключить метроном (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
+\texttt{transport-rewind} & Вернуться к 001.01.000 (Enter) & Transport & Enter \\
+\texttt{transport-count-in} & Переключить отсчёт (Cmd/Ctrl+Alt+D) & Transport & Cmd/Ctrl+Alt+D \\
+\texttt{toggle-scroll-in-play} & Переключить режим слежения (Scroll in Play / классический Catch) & Transport & --- \\
+\texttt{track-add-audio} & + Новая аудиодорожка & Track & --- \\
+\texttt{track-add-aux} & + Новая вспомогательная шина & Track & --- \\
+\texttt{track-delete} & Удалить выбранную дорожку & Track & --- \\
+\texttt{toggle-inspector} & Показать/скрыть левый инспектор канала (I) & View & I \\
+\texttt{toggle-browser} & Открыть браузер · Звуки/Сэмплы/Пресеты/Эффекты (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-automation} & Показать / скрыть дорожки автоматизации (Cmd+Shift+A) & View & Cmd/Ctrl+Shift+A \\
+\texttt{toggle-clip-matrix} & Показать/скрыть матрицу запуска клипов & View & --- \\
+\texttt{toggle-control-room} & Показать/скрыть контрольную комнату (Control Room) & View & --- \\
+\texttt{zoom-to-fit} & Общий вид Fit Arrangement (Shift+Z) & View & Shift+Z \\
+\texttt{help-manual} & Руководство пользователя & Help & --- \\
+\texttt{help-shortcuts} & Горячие клавиши & Help & --- \\
+\texttt{open-sound-library} & Управление библиотекой звуков... & Help & --- \\
+\bottomrule
+\end{longtable}
+
+\texttt{transport-jump-to-loop-start} (перейти к началу цикла) — пункт меню транспорта и не входит в 47 команд палитры; сочетания по умолчанию нет, вызывается из меню.
 
 Границы возможностей: клавиши нельзя переназначить --- таблица политики является константой времени компиляции, точки входа для переназначения нет; записи макрокоманд нет (макросы — это макросы параметров устройств/треков, см. главу~\ref{ch:automation-modulation}); скриптового движка нет (пакетное выполнение через \texttt{--apply-ops} / \texttt{--dry-run}, см. главу~\ref{ch:entry-points}). Набор команд палитры фиксирован (сейчас 47 команд, жёстко заданы в \texttt{modals.slint}) и не может быть расширен или сокращён; пользовательских макрокоманд и последовательностей команд нет, а «макрос» — это ручка параметра, приходящая с пресетом (см. главу~\ref{ch:automation-modulation}).
 
