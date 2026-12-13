@@ -29,7 +29,8 @@ const PATH_LIST_SEP: char = ';';
 #[cfg(not(windows))]
 const PATH_LIST_SEP: char = ':';
 
-/// 扫描递归的深度上限（只用于防病态目录树／符号链接环；标准
+/// 扫描递归的深度上限（只用于防病态目录树／符号链接环；标准根与额外目录下的
+/// 厂商子目录照常递归，`MAX_SCAN_DEPTH` 只封顶病态深度，`.vst3` 包内部不进入）。
 const MAX_SCAN_DEPTH: usize = 16;
 
 /// 一次扫描的**覆盖范围**（T-FIX-817）：与 [`Host::scan`] 的插件行分开返回，
@@ -255,12 +256,19 @@ impl Host {
 
     /// 全部扫描根（环境变量在前，平台标准路径在后；调用方可再追加 `paths`）。
     #[must_use]
-    pub fn all_search_paths(extra: &[PathBuf]) -> Vec<PathBuf> {
+    pub fn vst3_search_paths(extra: &[PathBuf]) -> Vec<PathBuf> {
         let mut out = Self::env_search_paths();
-        out.extend(Self::env_clap_search_paths());
         out.extend(Self::default_search_paths());
-        out.extend(Self::default_clap_search_paths());
         out.extend(extra.iter().cloned());
+        out
+    }
+
+    /// 全部插件根：VST3 根＋CLAP 根（ARA 会话与扫描目录校验用）。
+    #[must_use]
+    pub fn all_search_paths(extra: &[PathBuf]) -> Vec<PathBuf> {
+        let mut out = Self::vst3_search_paths(extra);
+        out.extend(Self::env_clap_search_paths());
+        out.extend(Self::default_clap_search_paths());
         out
     }
 
@@ -269,7 +277,9 @@ impl Host {
         if path.starts_with(STUB_PREFIX) {
             return Ok(PathBuf::from(path));
         }
-        Self::validate_plugin_path_in_roots(path, &Self::all_search_paths(&[]))
+        // `.vst3` 的准入范围是平台默认根＋`YEBAN_VST3_PATHS`；`YEBAN_CLAP_PATHS` 与
+        // CLAP 标准目录只是扫描根，不能顺带把 VST3 包放行。`.clap` 在本函数里不查根。
+        Self::validate_plugin_path_in_roots(path, &Self::vst3_search_paths(&[]))
     }
 
     /// 规范根内包含判定（[`Self::validate_plugin_path`] 与
