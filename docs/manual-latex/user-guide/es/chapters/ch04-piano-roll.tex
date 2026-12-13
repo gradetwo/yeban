@@ -48,7 +48,7 @@ desplaza en vertical, \texttt{Shift+rueda} desplaza la línea de tiempo en horiz
 \paragraph{En el piano roll} El extremo derecho de la regla del roll tiene cinco botones: alejar y
 acercar en horizontal, alejar y acercar en vertical, y un reinicio \texttt{1:1}. Aquí el zoom vertical
 cambia la altura de fila de los carriles de altura tonal (\texttt{1,0} a \texttt{2,0}, pasos de
-\texttt{0,25}); no cambia la altura de las pistas del arreglo. El reinicio devuelve ambos ejes a la vista predeterminada (solo los niveles de zoom, no la posición de desplazamiento ni el tono de referencia) y, a diferencia de los demás botones, no tiene atajo. El roll muestra una ventana
+\texttt{0,25}); no cambia la altura de las pistas del arreglo. El zoom horizontal se mide en ticks por píxel lógico: valor por defecto \texttt{30}, permitido \texttt{1}--\texttt{960}; cada paso lo multiplica por \texttt{3/4} para acercar y por \texttt{4/3} para alejar, redondeado y devuelto al rango, y el extremo de alejamiento se detiene además en el valor de «ajustar a la canción», más allá solo avisa (\texttt{crates/yeban-app/src/bridge.rs:115}). El reinicio devuelve ambos ejes a la vista predeterminada (solo los niveles de zoom, no la posición de desplazamiento ni el tono de referencia) y, a diferencia de los demás botones, no tiene atajo. El roll muestra una ventana
 de dieciséis semitonos anclada en C4 y que llega a Eb5; la ventana recorre todo el ámbito MIDI y el
 número de filas visibles depende de la altura del panel, así que no está fijado en dieciséis filas. El
 roll no tiene barras de desplazamiento visibles: \texttt{Shift+rueda} o el gesto horizontal del trackpad

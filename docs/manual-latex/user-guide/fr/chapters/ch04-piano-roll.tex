@@ -42,7 +42,7 @@ verticalement, \texttt{Shift+molette} fait défiler la ligne de temps latéralem
 \paragraph{Dans le piano roll} L'extrémité droite de la règle du roll porte cinq boutons : dézoomer et
 zoomer horizontalement, dézoomer et zoomer verticalement, et une remise à \texttt{1:1}. Ici le zoom
 vertical change la hauteur de ligne des couloirs de hauteur (\texttt{1,0} à \texttt{2,0}, pas de
-\texttt{0,25}) ; il ne touche pas à la hauteur des pistes de l'arrangement. La remise à zéro ramène les deux axes à la vue par défaut (seulement les niveaux de zoom, pas la position de défilement ni la hauteur de référence) et, contrairement aux autres boutons, n'a pas de raccourci. Le roll
+\texttt{0,25}) ; il ne touche pas à la hauteur des pistes de l'arrangement. Le zoom horizontal se mesure en ticks par pixel logique : valeur par défaut \texttt{30}, plage \texttt{1}--\texttt{960} ; chaque cran le multiplie par \texttt{3/4} pour zoomer et par \texttt{4/3} pour dézoomer, arrondi puis ramené dans la plage, et l'extrémité de dézoom s'arrête en plus à la valeur « ajuster au morceau », au-delà elle se contente d'un avis (\texttt{crates/yeban-app/src/bridge.rs:115}). La remise à zéro ramène les deux axes à la vue par défaut (seulement les niveaux de zoom, pas la position de défilement ni la hauteur de référence) et, contrairement aux autres boutons, n'a pas de raccourci. Le roll
 affiche une fenêtre de seize demi-tons ancrée sur C4 et allant jusqu'à Eb5 ; la fenêtre parcourt tout
 l'ambitus MIDI et le nombre de lignes visibles suit la hauteur du panneau : seize lignes ne sont donc
 pas une limite fixe. Le roll n'a pas de barres de défilement visibles : \texttt{Shift+molette} ou le

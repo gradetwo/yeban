@@ -48,7 +48,7 @@ e \texttt{Shift+Alt+roda} faz zoom horizontal.
 \paragraph{No piano roll} A extremidade direita da régua do roll também tem cinco botões: diminuir e
 aumentar na horizontal, diminuir e aumentar na vertical e um reinício \texttt{1:1}. Aqui o zoom
 vertical muda a altura das linhas das raias de altura (\texttt{1,0} a \texttt{2,0}, passos de
-\texttt{0,25}) e não altera a altura das faixas do arranjo. O reinício devolve os dois eixos à visão padrão (apenas os níveis de zoom, não a posição de rolagem nem a altura de referência) e, ao contrário dos outros botões, não tem atalho. O roll mostra uma janela de dezesseis
+\texttt{0,25}) e não altera a altura das faixas do arranjo. O zoom horizontal é medido em ticks por pixel lógico: padrão \texttt{30}, permitido \texttt{1}--\texttt{960}; cada passo multiplica o valor por \texttt{3/4} para aproximar e por \texttt{4/3} para afastar, arredondado e recolocado na faixa, e a ponta de afastamento também para no valor de «ajustar à música», avisando apenas além disso (\texttt{crates/yeban-app/src/bridge.rs:115}). O reinício devolve os dois eixos à visão padrão (apenas os níveis de zoom, não a posição de rolagem nem a altura de referência) e, ao contrário dos outros botões, não tem atalho. O roll mostra uma janela de dezesseis
 semitons ancorada em C4 e que chega a Eb5; a janela percorre toda a faixa MIDI e o número de linhas
 visíveis acompanha a altura do painel, então não é fixo em dezesseis linhas. O roll não tem barras de
 rolagem visíveis: \texttt{Shift+roda} ou o gesto horizontal do trackpad rolam o tempo, a roda simples
