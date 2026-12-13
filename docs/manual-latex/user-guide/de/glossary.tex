@@ -29,18 +29,15 @@
   \item[Metronom / Count-in] Das Metronom ist ein durchgehender Schlag während der Wiedergabe (Cmd/Ctrl+Alt+N zum Ein- und Ausschalten); der Count-in ist ein Zählen vor der Aufnahme, kein Schalter, sondern ein Zyklus von 0/1/2 Takten (Cmd/Ctrl+Alt+D; der Aktionsname bleibt \texttt{ToggleCountIn}, das Verhalten ist aber ein Zyklus, kein Schalter). Beide werden getrennt gesteuert.
   \item[Punch-in / Punch-out] Der Punch-Bereich in der Transportleiste: Die Aufnahme beginnt am Punch-in-Punkt und endet am Punch-out-Punkt; \texttt{punch-in-ticks} = -1 bedeutet kein Punch. 打点入 / 打点出。
   \item[Tempo] Die Abspielgeschwindigkeit in BPM. 速度。
-  \item[Tempo-map] Eine Tabelle der Tempowechsel pro Tick: Tick 0 nutzt das Basis-BPM des Projekts, ein Punkt bei Tick $>0$ schaltet ab diesem Tick auf sein BPM. 速度图。
+  \item[Tempo-map] Eine Tabelle der Tempowechsel pro Tick: Tick 0 nutzt das Basis-BPM des Projekts, ein Punkt bei Tick $>0$ schaltet ab diesem Tick auf sein BPM (\texttt{tempo\_map}). 速度图。
   \item[elastische Dehnung] Eine audioclipbezogene Transformation, die Abspieldauer und Fadelänge ändert, ohne Tonhöhe oder Audiodaten zu verändern; das Verhältnis steht in \texttt{stretch\_ratio} und folgt nicht der Tempo-map. 弹性拉伸。
   \item[Sample-Rate] Die Abtastrate des Audiosignals in Hertz; sie gehört zu den Projekteinstellungen. 采样率。
   \item[Bittiefe] Die drei Exportstufen \texttt{16} / \texttt{24} / \texttt{32f}, wörtlich verglichen; jede andere Schreibweise (etwa bloßes \texttt{32} oder \texttt{32F}) wird abgelehnt. FLAC akzeptiert nur \texttt{16} / \texttt{24}. 位深。
   \item[Dithering / TPDF] 16/24-Bit-Integer-PCM in WAV/BW64 erhält automatisch TPDF-Dither, ohne Ausschalter; FLAC quantisiert ohne Dither; \texttt{32f} wird unverändert durchgereicht, ohne Dither. 抖动。
   \item[Taktart] Die Anzahl der Schläge pro Takt und der Schlagwert. 拍号。
-  \item[Tempo-map] Tempowechsel bei Ticks größer als 0 (\texttt{tempo\_map}); Tick 0 nutzt den Basis-BPM. 速度图。
   \item[Taktartkarte] Taktartwechsel bei Ticks größer als 0 (\texttt{time\_signature\_map}); Tick 0 nutzt die oberste Taktart. 拍号映射。
   \item[Takt] Eine Zeiteinheit, die durch die Taktart definiert ist. 小节。
   \item[Schlag] Die Grundeinheit des Takts; der Timecode hat das Format Takt.Schlag.Tick. 拍。
-  \item[Tick] Die kleinste Zeiteinheit des Timecodes (Takt.Schlag.Tick), PPQ 960. tick。
-
   \item[Tick] Die kleinste Zeiteinheit des Timecodes; der Timecode liest sich BBB.BB.TTT, die letzte Gruppe sind Ticks, bei PPQ 960. tick。
   \item[Timecode] Die Positionsanzeige im Format Takt.Schlag.Tick (z.\,B. 003.02.001). 时间码。
   \item[Arrangierbereich] Der zentrale Arbeitsbereich mit Spuren als Zeilen und Zeit als Spalten. 编曲区。
@@ -48,6 +45,7 @@
   \item[Inspektor] Der obere linke Bereich, der den Kanalzug und die Geräteparameter der gewählten Spur zeigt; I schaltet ihn um. 检查器。
   \item[Klangbibliothek] Der untere linke Bereich zum Durchsuchen von Presets und SFZ-Bibliotheken. 音色库。
   \item[Gerätekette] Die Folge von Instrumenten und Effekten auf einer Spur; im Geräterack (F9) einsehbar und änderbar. 设备链。
+  \item[Audio-Engine] Die in reinem Rust geschriebene Echtzeit-Engine mit niedriger Latenz, die Spuren und Geräteketten auf den Audioausgang rendert; GUI und MCP-Werkzeugfläche sitzen darauf. 音频引擎。
   \item[Instrument] Ein Gerät, das Klang erzeugt, etwa ein Synthesizer, ein Sample-Instrument oder ein Plugin-Instrument. 乐器。
   \item[Effekt] Ein Gerät, das vorhandenen Klang verändert, etwa Filter, Hall oder Kompressor. 效果器。
   \item[Synthesizer] Eine Klangerzeugungs-Engine aus Oszillatoren, Filtern, Hüllkurven, LFOs und ähnlichen Modulen. 合成器。
@@ -65,15 +63,14 @@
   \item[Mischpult] Ein unterer Tab mit einem Kanalzug pro Spur; geöffnet mit X / F8. 混音控制台。
   \item[Kanalzug] Die Lautstärke-, Panorama-, Insert- und Send-Steuerung für einen Weg im Mischpult. 通道条。
   \item[Insert-Kette] Effekte, die in Reihe auf dem Signalweg eines Kanals liegen. 插入链。
-  \item[Sidechain] Ein Schlüsseleingang, der vom Signal einer anderen Spur gespeist wird und den Detektor des Kompressors oder des Noise-Gates der Zielspur steuert; das Schlüsselsignal selbst gelangt nie in den Mix der Zielspur. 侧链。
+  \item[Sidechain] Ein Schlüsseleingang, der vom Signal einer anderen Spur gespeist wird und den Detektor des Kompressors oder des Noise-Gates der Zielspur steuert; das Schlüsselsignal selbst gelangt nie in den Mix der Zielspur; der Schlüssel wird hinter der Insert-Kette der Quellspur und vor dem Panorama abgegriffen. 侧链。
   \item[Ducking (Ducker)] Ein Modus des Noise-Gates (mode 2): Bei lautem Schlüsselsignal wird die Zielspur um einen Bereichswert abgesenkt; siehe auch Sidechain. 闪避。
   \item[Send] Eine Kopie des Signals eines Wegs, die an einen Bus geroutet wird. 发送。
-  \item[Sidechain] Die Verwendung des Signals einer Spur als Schlüssel (Key), der den Kompressor (oder einen anderen Prozessor) einer anderen Spur steuert; der Schlüssel wird hinter der Insert-Kette der Quellspur und vor dem Panorama abgegriffen. 侧链。
   \item[Bus] Ein Weg, der mehrere Sends empfängt und summiert. 总线。
   \item[Aux-Return-Spur] Eine Spur, die Sends empfängt und summiert (Modellart AuxReturn); der Menütext zum Anlegen lautet „+ Neue Aux-Bus-Spur“. Pro Projekt unbegrenzt viele; beim Stem-Export standardmäßig übersprungen und nur mit explizit gesetztem includeBuses: true exportiert. 辅助返回轨。
   \item[Kontrollraum] Ein rechtes Panel mit Master-Monitoring und Lautheitsanzeige; F4 schaltet ihn um. 监听控制室。
   \item[Eingangsmitschnitt (Input Monitoring)] Schalter für das Echtzeit-Mithören des Aufnahmeeingangs; er gibt den gewählten Eingangsport wieder. 输入监听。
-  \item[Lautheit / LUFS / dBTP] Die wahrgenommene Lautstärke eines Signals in LUFS und der wahre Spitzenwert in dBTP; der Kontrollraum zeigt beide an, und beim Export wird gegen Ziel-Lautheit und Spitzenobergrenze geprüft. 响度。
+  \item[Lautheit / LUFS / dBTP] Die wahrgenommene Lautstärke eines Signals in LUFS und der wahre Spitzenwert in dBTP; der Kontrollraum zeigt beide an, und beim Export wird gegen Ziel-Lautheit und Spitzenobergrenze geprüft; normalisiert wird nur, wenn CLI oder MCP ausdrücklich ein Ziel angeben, sonst nicht. 响度。
   \item[Latenzkompensation (PDC)] Gleicht die von Plugins und Gerätekette eingeführte Latenz aus, damit alle Signalwege zeitlich ausgerichtet sind. 延迟补偿。
   \item[Stumm / Solo] Die zwei Schalter im Spur-Header: Stumm schaltet die Spur stumm; Solo: Sobald eine Spur auf Solo steht, werden alle Spuren stumm, die weder Solo noch solo-safe sind; mehrere Spuren können gleichzeitig Solo sein, solo-safe Spuren klingen weiter, und Stumm geht vor Solo. 静音 / 独奏。
   \item[Automation] Eine aufgezeichnete und wiedergegebene Parameterkurve über die Zeit; Cmd/Ctrl+Shift+A zeigt ihre Spur. 自动化。
@@ -90,7 +87,6 @@
   \item[Überblendung (Crossfade)] Ein Gain-Übergang über die Überlappung zweier benachbarter Clips. 交叉淡化。
   \item[Stems] Audiodateien, eine pro Spur exportiert. 分轨。
   \item[WAV-Export] Das Exportieren des Gesamtmixes eines Projekts als WAV-Datei. WAV 导出。
-  \item[Loudness / LUFS / dBTP] Loudness in LUFS und True Peak in dBTP; normalisiert wird nur, wenn CLI oder MCP ausdrücklich ein Ziel angeben, sonst nicht. 响度。
   \item[Import] Das Einlesen von MIDI- oder Audiodateien in ein Projekt; das Gegenstück zum Export. 导入。
   \item[Projektverpackung] Das Verpacken eines Projekts mit den Materialien, die es braucht. 工程打包。
   \item[Vorlage] Ein wiederverwendbares Projektskelett für „Neu aus Vorlage“ oder „Als Vorlage speichern“. 模板。
@@ -110,6 +106,7 @@
   \item[MCP] Der Einstiegspunkt des Model-Context-Protokolls, der Yebans \texttt{yeban\_*}-Toolset bereitstellt. MCP。
   \item[ULID] Eine sortierbare Eindeutigkeitsdarstellung, die für Entitäten verwendet wird. ULID。
   \item[Hilfethema] Ein Hilfethemen-Anker, benannt in englischen Kleinbuchstaben mit Bindestrichen; die meisten Themen sind derzeit nur außerhalb der App verfügbar. 帮助主题。
+  \item[Geführte Tour] Die eingebaute Tour durch die Oberfläche in sieben Schritten --- Willkommensseite, Transportleiste, Arrangierbereich, Piano-Rolle, Mischpult, dann Inspektor und Klangbibliothek; von Hand über Hilfe $\to$ Geführte Tour zu öffnen, sie erscheint nicht automatisch, solange der Startdialog offen ist. 新手引导。
 \item[MIDI Clock] Schlagpuls-Synchronisation mit 24 PPQN: Als Host sendet die Wiedergabe Start (0xFA), Timing Clock (0xF8) und Stop (0xFC); als Slave wird nur das BPM gefolgt, nicht Transport-Start/Stopp.
 
   \item[Screenreader] Hilfstechnik, die Oberflächenelemente und Zustände vorliest; Yeban legt Rollen, Beschriftungen und Standardaktionen der Elemente über den Accessibility-Baum von Slint (AccessKit) offen, und Zustandsbanner werden mit der Rolle banner angesagt.

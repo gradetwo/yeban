@@ -33,11 +33,10 @@
   \item[打点入 / 打点出（punch-in / punch-out）] 走带栏的打点区间：到 punch-in 点开始录音，到 punch-out 点停止；punch-in-ticks 为 -1 表示未设打点。
   \item[节拍器与预备拍（metronome / count-in）] 节拍器是播放中持续的节拍（Cmd/Ctrl+Alt+N 开关），预备拍是录音前的计数，不是开关，而是 0/1/2 小节三档循环（Cmd/Ctrl+Alt+D；动作名沿用 \texttt{ToggleCountIn}，实际行为是循环而非开关）；两者分开控制。
   \item[速度（tempo）] 以 BPM 表示的播放速度。
-  \item[速度图（tempo map）] 按 tick 记录速度切换的表：tick 0 用工程基准 BPM，tick $>0$ 的切换点从该 tick 起换速度。速度图 Tempo map。
+  \item[速度图（tempo map）] 按 tick 记录速度切换的表：tick 0 用工程基准 BPM，tick $>0$ 的切换点从该 tick 起换速度（\texttt{tempo\_map}）。速度图 Tempo map。
   \item[弹性拉伸（elastic stretch）] 音频片段级的时长变换：只改播放时长与淡化长度，不改音高与音频本体；比值存在 \texttt{stretch\_ratio}，不随速度图变化。弹性拉伸 Elastic stretch。
   \item[拍（beat）] 音乐的基本时间单位；拍号规定每小节有几拍、每拍多长。
   \item[拍号（time signature）] 每小节拍数与拍值。
-  \item[速度图（tempo map）] 工程内 tick 大于 0 的变速点集合 \texttt{tempo\_map}；tick 0 用基准 BPM。
   \item[拍号映射（time signature map）] 工程内 tick 大于 0 的变拍点集合 \texttt{time\_signature\_map}；tick 0 用顶层拍号。
   \item[小节（bar / measure）] 按拍号划分的时间单位。
   \item[tick] 时间码里的最小单位；时间码形如 BBB.BB.TTT，末段即 tick，PPQ 为 960。
@@ -47,6 +46,7 @@
   \item[检查器（inspector）] 左栏上半，显示选中轨的通道条与设备参数；I 显隐。
   \item[音色库（sound library）] 左栏下半，浏览预设音色与 SFZ 音色库。
   \item[设备链（device chain）] 一条轨上的乐器与效果器序列；在设备机架（F9）中查看与增删。
+  \item[音频引擎（audio engine）] 纯 Rust 的低延迟实时引擎，负责把轨道与设备链渲染到音频输出；图形界面与 MCP 工具面都建在其上。
   \item[乐器（instrument）] 产生声音的设备，如合成器、采样乐器、插件乐器。
   \item[效果器（effect）] 改变已有声音的设备，如滤波、混响、压缩。
   \item[合成器（synthesizer）] 由振荡器、滤波器、包络、LFO 等构成的发声引擎。
@@ -63,10 +63,9 @@
   \item[混音控制台（mixer console）] 底部页签，每轨一条通道条；X / F8 打开。
   \item[通道条（channel strip）] 混音台里一路的音量、声像、插入与发送控制。
   \item[插入链（insert chain）] 串接在通道信号路径上的效果器。
-  \item[侧链（sidechain）] 以另一条轨的信号作为键输入，驱动目的轨压缩器或噪声门的检波器；键信号本身不进入目的轨的混音。
+  \item[侧链（sidechain）] 以另一条轨的信号作为键输入，驱动目的轨压缩器或噪声门的检波器；键信号本身不进入目的轨的混音。键取自键源轨插入链之后、声相之前。
   \item[闪避（ducking）] 噪声门的一种模式（Ducker，mode=2）：键信号大时把目的轨压低一个范围值；另见侧链。
   \item[发送（send）] 把一路信号的一份副本送往总线。
-  \item[侧链（sidechain）] 用一轨信号作为键，去驱动另一轨压缩器（或其他处理器）；键取自键源轨插入链之后、声相之前。
   \item[总线（bus）] 接收多路发送并汇总的路径。
   \item[辅助返回轨（aux return track）] 接收发送并汇总的轨（模型种类 AuxReturn）；新建轨菜单字面为「+ 新建辅助总线轨」。工程内数量不限；分轨导出时缺省跳过，显式传 includeBuses: true 才导出。
   \item[监听控制室（control room）] 右侧面板，主控监听与响度读数；F4 显隐。
@@ -107,6 +106,7 @@
   \item[MCP] 模型上下文协议入口，夜半对外提供 \texttt{yeban_*} 工具集。
   \item[ULID] 实体的可排序唯一身份表示。
   \item[帮助主题（help topic）] 帮助主题锚点，用英文小写连字符命名；多数主题目前仅在应用外提供，应用内暂未提供。
+  \item[新手引导（guided tour）] 应用内 7 步界面导览，依次认欢迎页、走带栏、轨道区、钢琴卷帘、混音控制台、检查器与音色库；从「帮助 $\to$ 新手引导」手动打开，启动选择器开着时不会自动弹出。
 \item[MIDI Clock（MIDI 时钟）] 24 PPQN 节拍脉冲同步：主机播放时发 Start（0xFA）、Timing Clock（0xF8）与 Stop（0xFC）；从机只跟随 BPM，不跟走带启停。
 
   \item[读屏（screen reader）] 把界面元素与状态朗读出来的辅助技术；夜半经 Slint 无障碍树（AccessKit）暴露元素角色、标签与默认动作，状态横幅以 banner 角色播报。

@@ -8,7 +8,7 @@
   \item[proyecto] El archivo de trabajo del usuario, extensión \texttt{.yeban}; un contenedor que agrupa pistas, clips, notas, cadenas de dispositivos y recursos usados. 工程。
   \item[banco de recursos] La colección de muestras y materiales integrada en el proyecto, direccionada por hash de contenido; acompaña al proyecto al guardar y al exportar.
   \item[hash de contenido] La identidad SHA-256 de un asset en el banco. 资产哈希。
-  \item[pista] Una fila / un camino en el área de arreglo, que lleva clips y una cadena de dispositivos. 轨道。
+  \item[pista] Una fila / un camino en la vista de arreglo, que lleva clips y una cadena de dispositivos. 轨道。
   \item[congelar] Renderizar una pista fuera de línea en una señal de audio preparada (bake) y reproducir desde ese bake; mientras está congelada, los cambios de contenido quedan bloqueados, pero el volumen, el panorama, la ganancia de envío, el mute y el solo siguen siendo ajustables. 冻结。
   \item[bounce] Colocar clips de audio ya renderizados en una pista de audio de destino, silenciando automáticamente la pista de origen dentro de la misma operación reversible. 原地并轨。
   \item[bus maestro] La pista especial a la que se suman todas las pistas; no produce ningún archivo en la exportación por stems, pero se nombra en la lista de elementos omitidos. 主总线。
@@ -30,25 +30,23 @@
   \item[metrónomo / cuenta previa] El metrónomo es un pulso continuo durante la reproducción (Cmd/Ctrl+Alt+N para encenderlo y apagarlo); la cuenta previa es el conteo que precede a la grabación, no un interruptor, sino un ciclo de 0/1/2 compases (Cmd/Ctrl+Alt+D; el nombre de la acción sigue siendo \texttt{ToggleCountIn}, aunque el comportamiento es un ciclo, no un interruptor). Ambos se controlan por separado.
   \item[punch-in / punch-out] El tramo de punch de la barra de transporte: la grabación empieza en el punto de punch-in y termina en el de punch-out; \texttt{punch-in-ticks} = -1 indica que no hay punch. 打点入 / 打点出。
   \item[tempo] La velocidad de reproducción expresada en BPM. 速度。
-  \item[mapa de tempo] Una tabla de cambios de tempo por tick: el tick 0 usa el BPM base del proyecto y un punto en tick $>0$ cambia a su BPM desde ese tick. 速度图。
+  \item[mapa de tempo] Una tabla de cambios de tempo por tick: el tick 0 usa el BPM base del proyecto y un punto en tick $>0$ cambia a su BPM desde ese tick (\texttt{tempo\_map}). 速度图。
   \item[estiramiento elástico] Una transformación de audio por clip que cambia la duración de reproducción y la longitud de los fundidos sin cambiar el tono ni los datos de audio; la relación vive en \texttt{stretch\_ratio} y no sigue el mapa de tempo. 弹性拉伸。
   \item[frecuencia de muestreo] La frecuencia de muestreo de la señal de audio, en hercios; forma parte de los ajustes del proyecto. 采样率。
   \item[profundidad de bits] Los tres ajustes de exportación \texttt{16} / \texttt{24} / \texttt{32f}, comparados literalmente; cualquier otra escritura (como \texttt{32} a secas o \texttt{32F}) se rechaza. FLAC solo acepta \texttt{16} / \texttt{24}. 位深。
   \item[dithering / TPDF] El PCM entero de 16/24 bits en WAV/BW64 recibe automáticamente dither TPDF, sin interruptor de apagado; FLAC cuantifica sin dither; \texttt{32f} pasa tal cual, sin dither. 抖动。
   \item[indicación de compás] El número de pulsos por compás y el valor del pulso. 拍号。
-  \item[mapa de tempo] Cambios de tempo en ticks mayores que 0 (\texttt{tempo\_map}); el tick 0 usa el BPM base. 速度图。
   \item[mapa de compás] Cambios de compás en ticks mayores que 0 (\texttt{time\_signature\_map}); el tick 0 usa la indicación superior. 拍号映射。
   \item[compás] Una unidad de tiempo definida por la indicación de compás. 小节。
   \item[pulso] La unidad básica del compás; el código de tiempo tiene el formato compás.pulso.tick. 拍。
-  \item[tick] La unidad de tiempo más pequeña del código de tiempo (compás.pulso.tick), PPQ 960. tick。
-
   \item[tick] La unidad de tiempo más pequeña del código de tiempo; se lee BBB.BB.TTT y el último grupo son ticks, con PPQ 960. tick。
   \item[código de tiempo] La indicación de posición en formato compás.pulso.tick (p.\,ej. 003.02.001). 时间码。
-  \item[área de arreglo] La zona de trabajo central, con las pistas como filas y el tiempo como columnas. 编曲区。
+  \item[vista de arreglo] La zona de trabajo central, con las pistas como filas y el tiempo como columnas. 编曲区。
   \item[espacio de trabajo] Una de las cuatro disposiciones — Vista general, Lanzamiento en directo, Arreglo lineal y Consola del mezclador — conmutables desde la paleta de comandos; sin atajo numérico; las teclas 1--5 solas cambian de herramienta en el piano roll. 工作区。
   \item[inspector] El panel superior izquierdo, que muestra la tira de canal y los parámetros de dispositivos de la pista seleccionada; I lo muestra o lo oculta. 检查器。
   \item[biblioteca de sonidos] El panel inferior izquierdo, para explorar presets y bibliotecas SFZ. 音色库。
   \item[cadena de dispositivos] La secuencia de instrumentos y efectos en una pista; se consulta y se modifica en el rack de dispositivos (F9). 设备链。
+  \item[motor de audio] El motor en tiempo real de baja latencia, escrito en Rust puro, que renderiza las pistas y las cadenas de dispositivos hacia la salida de audio; la interfaz gráfica y la superficie de herramientas MCP se apoyan en él. 音频引擎。
   \item[instrumento] Un dispositivo que produce sonido, como un sintetizador, un instrumento muestreado o un instrumento en plugin. 乐器。
   \item[efecto] Un dispositivo que transforma un sonido existente, como un filtro, una reverberación o un compresor. 效果器。
   \item[sintetizador] Un motor sonoro construido a partir de osciladores, filtros, envolventes, LFO y módulos similares. 合成器。
@@ -66,14 +64,13 @@
   \item[consola del mezclador] Una pestaña inferior con una tira de canal por pista; se abre con X / F8. 混音控制台。
   \item[tira de canal] Los controles de volumen, panorama, inserciones y envíos de un camino en el mezclador. 通道条。
   \item[cadena de inserción] Efectos colocados en serie en la ruta de señal de un canal. 插入链。
-  \item[sidechain] Una entrada de clave alimentada por la señal de otra pista, que acciona el detector del compresor o de la puerta de ruido de la pista de destino; la señal de clave en sí nunca entra en la mezcla de la pista de destino. 侧链。
+  \item[sidechain] Una entrada de clave alimentada por la señal de otra pista, que acciona el detector del compresor o de la puerta de ruido de la pista de destino; la señal de clave en sí nunca entra en la mezcla de la pista de destino; la llave se toma después de la cadena de inserción de la pista fuente, antes del panorama. 侧链。
   \item[ducking (Ducker)] Un modo de la puerta de ruido (mode 2): cuando la señal de clave es fuerte, la pista de destino se atenúa en un valor de rango; véase también sidechain. 闪避。
   \item[envío] Una copia de la señal de un camino enrutada hacia un bus. 发送。
-  \item[sidechain] Usar la señal de una pista como llave que controla el compresor (u otro procesador) de otra pista; la llave se toma después de la cadena de inserción de la pista fuente, antes del panorama. 侧链。
   \item[bus] Un camino que recibe y suma varios envíos. 总线。
   \item[sala de control] Un panel a la derecha con la escucha principal y las lecturas de sonoridad; F4 lo muestra o lo oculta. 监听控制室。
   \item[monitorización de entrada] Interruptor de escucha en tiempo real de la entrada de grabación; reproduce el puerto de entrada seleccionado. 输入监听。
-  \item[sonoridad / LUFS / dBTP] La intensidad percibida de una señal en LUFS y el pico real en dBTP; la sala de control muestra ambas y al exportar se comprueban contra el objetivo de sonoridad y el techo de pico. 响度。
+  \item[sonoridad / LUFS / dBTP] La intensidad percibida de una señal en LUFS y el pico real en dBTP; la sala de control muestra ambas y al exportar se comprueban contra el objetivo de sonoridad y el techo de pico; solo se normaliza cuando la CLI o el MCP dan un objetivo explícito, sin objetivo no hay normalización. 响度。
   \item[compensación de latencia (PDC)] Compensa la latencia que introducen los plugins y la cadena de dispositivos para alinear en el tiempo todas las señales. 延迟补偿。
   \item[silencio / solo] Los dos interruptores de la cabecera de pista: el silencio silencia la pista; solo: en cuanto una pista está en solo, se silencian todas las que no están en solo ni son solo-safe; varias pistas pueden estar en solo a la vez, las solo-safe siguen sonando y el silencio gana al solo. 静音 / 独奏。
   \item[automatización] Una curva de parámetro grabada y reproducida en el tiempo; Cmd/Ctrl+Shift+A muestra su carril. 自动化。
@@ -90,7 +87,6 @@
   \item[fundido cruzado] Una transición de ganancia sobre el solapamiento de dos clips adyacentes. 交叉淡化。
   \item[stems] Archivos de audio exportados, uno por pista. 分轨。
   \item[exportación WAV] La exportación de la mezcla completa del proyecto como un archivo WAV. WAV 导出。
-  \item[sonoridad / LUFS / dBTP] La sonoridad en LUFS con el pico verdadero en dBTP; solo se normaliza cuando la CLI o el MCP dan un objetivo explícito, sin objetivo no hay normalización. 响度。
   \item[import] La incorporación de archivos MIDI o de audio a un proyecto; la contrapartida de la exportación. 导入。
   \item[archivo de proyecto] El empaquetado de un proyecto con los materiales que necesita. 工程打包。
   \item[plantilla] Un esqueleto de proyecto reutilizable, para crear un proyecto desde una plantilla o guardar un proyecto como plantilla. 模板。
@@ -110,6 +106,7 @@
   \item[MCP] El punto de entrada del protocolo de contexto de modelo, que expone el conjunto de herramientas \texttt{yeban\_*} de Yeban. MCP。
   \item[ULID] Una representación de identificador único ordenable, usada para las entidades. ULID。
   \item[tema de ayuda] Un ancla de tema de ayuda nombrada en inglés en minúsculas con guiones; la mayoría de los temas solo están disponibles actualmente fuera de la aplicación. 帮助主题。
+  \item[visita guiada] El recorrido integrado de la interfaz en siete pasos --- página de bienvenida, barra de transporte, vista de arreglo, piano roll, consola del mezclador y, por último, inspector y biblioteca de sonidos; se abre a mano desde Ayuda $\to$ Visita guiada y no aparece automáticamente mientras el selector de arranque está abierto. 新手引导。
 \item[MIDI Clock] Sincronización por pulsos de pulso a 24 PPQN: como host, la reproducción envía Start (0xFA), Timing Clock (0xF8) y Stop (0xFC); como esclavo solo se sigue el BPM, no el inicio/parada del transporte.
 
   \item[lector de pantalla (screen reader)] Tecnología de asistencia que pronuncia en voz alta los elementos y el estado de la interfaz; Yeban expone roles, etiquetas y acciones predeterminadas de los elementos mediante el árbol de accesibilidad de Slint (AccessKit), y las pancartas de estado se anuncian con el rol banner.
