@@ -4492,13 +4492,13 @@ pub(super) type PendingLanding = (
 /// ⭐ T-FIX-348：**结束一条 take 的唯一入口**。
 pub fn input_monitor_status_text(
     status: yeban_engine::input_monitor::InputMonitorStatus,
-) -> &'static str {
+) -> String {
     use yeban_engine::input_monitor::InputMonitorStatus;
     match status {
-        InputMonitorStatus::Disabled => "未开启",
-        InputMonitorStatus::Idle => "待武装",
-        InputMonitorStatus::Active => "监听中",
-        InputMonitorStatus::DeviceLost => "设备丢失",
+        InputMonitorStatus::Disabled => crate::tr!("监听关"),
+        InputMonitorStatus::Idle => crate::tr!("监听开 · 等待音频轨 Arm"),
+        InputMonitorStatus::Active => crate::tr!("监听开 · 引擎总线已接"),
+        InputMonitorStatus::DeviceLost => crate::tr!("输入设备丢失"),
     }
 }
 

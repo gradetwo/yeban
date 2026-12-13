@@ -4078,7 +4078,7 @@ msgid "主时间码： 点击编辑输入 (小节:拍 或 时:分:秒)"
 msgstr "Timecode principal: clique para editar (compasso:batida ou h:m:s)"
 
 msgid "关闭输入监听"
-msgstr "Desativar o monitoramento de entrada"
+msgstr "Desativar o monitoração de entrada"
 
 msgid "删除标记"
 msgstr "Excluir marcador"
@@ -4117,7 +4117,7 @@ msgid "总输出独奏： 只换灯，不参与 any_solo，不静音轨道"
 msgstr "Solo da saída principal: apenas o indicador, não faz parte de any_solo, não silencia faixas"
 
 msgid "打开输入监听"
-msgstr "Ativar o monitoramento de entrada"
+msgstr "Ativar o monitoração de entrada"
 
 msgid "添加标记"
 msgstr "Adicionar marcador"
@@ -4135,7 +4135,7 @@ msgid "立体声"
 msgstr "Estéreo"
 
 msgid "输入监听开关"
-msgstr "Interruptor de monitoramento de entrada"
+msgstr "Interruptor de monitoração de entrada"
 
 msgid "输入监听开关：关"
 msgstr "Monitoramento de entrada: desligado"
@@ -4144,10 +4144,10 @@ msgid "输入监听开关：开"
 msgstr "Monitoramento de entrada: ligado"
 
 msgid "输入监听状态"
-msgstr "Estado do monitoramento de entrada"
+msgstr "Estado do monitoração de entrada"
 
 msgid "输入监听电平"
-msgstr "Nível de monitoramento de entrada"
+msgstr "Nível de monitoração de entrada"
 
 msgid "采样率选择"
 msgstr "Seleção da taxa de amostragem"
@@ -4860,6 +4860,15 @@ msgstr "Monitoração de entrada desativada"
 
 msgid "输入监听未接通：{}"
 msgstr "Monitoração de entrada não conectada: {}"
+
+msgid "输入监听是关的；先打开监听再重试输入设备"
+msgstr "A monitoração de entrada está desligada; ligue-a antes de tentar novamente o dispositivo de entrada"
+
+msgid "输入监听已重新探测到输入设备"
+msgstr "Monitoração de entrada: dispositivo de entrada detectado novamente"
+
+msgid "输入监听仍未接通：{}"
+msgstr "A monitoração de entrada continua sem conexão: {}"
 
 msgid "启动量化档位无效（{}）"
 msgstr "Quantização de lançamento inválida ({})"

@@ -4861,6 +4861,15 @@ msgstr "Input monitoring off"
 msgid "输入监听未接通：{}"
 msgstr "Input monitoring not connected: {}"
 
+msgid "输入监听是关的；先打开监听再重试输入设备"
+msgstr "Input monitoring is off; turn it on before retrying the input device"
+
+msgid "输入监听已重新探测到输入设备"
+msgstr "Input monitoring: input device detected again"
+
+msgid "输入监听仍未接通：{}"
+msgstr "Input monitoring still not connected: {}"
+
 msgid "启动量化档位无效（{}）"
 msgstr "Invalid launch quantization setting ({})"
 

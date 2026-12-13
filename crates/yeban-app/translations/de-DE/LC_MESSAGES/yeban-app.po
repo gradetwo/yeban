@@ -4861,6 +4861,15 @@ msgstr "Eingangsmonitoring aus"
 msgid "输入监听未接通：{}"
 msgstr "Eingangsmonitoring nicht verbunden: {}"
 
+msgid "输入监听是关的；先打开监听再重试输入设备"
+msgstr "Eingangsmonitoring ist aus; schalten Sie es ein, bevor Sie das Eingabegerät erneut prüfen"
+
+msgid "输入监听已重新探测到输入设备"
+msgstr "Eingangsmonitoring: Eingabegerät wieder erkannt"
+
+msgid "输入监听仍未接通：{}"
+msgstr "Eingangsmonitoring weiterhin nicht verbunden: {}"
+
 msgid "启动量化档位无效（{}）"
 msgstr "Ungültige Launch-Quantisierung ({})"
 

@@ -4861,6 +4861,15 @@ msgstr "Écoute d’entrée désactivée"
 msgid "输入监听未接通：{}"
 msgstr "Écoute d’entrée non connectée : {}"
 
+msgid "输入监听是关的；先打开监听再重试输入设备"
+msgstr "L'écoute d'entrée est désactivée ; activez-la avant de réessayer le périphérique d'entrée"
+
+msgid "输入监听已重新探测到输入设备"
+msgstr "Écoute d'entrée : périphérique d'entrée détecté à nouveau"
+
+msgid "输入监听仍未接通：{}"
+msgstr "Écoute d'entrée toujours non connectée : {}"
+
 msgid "启动量化档位无效（{}）"
 msgstr "Quantification de lancement invalide ({})"
 

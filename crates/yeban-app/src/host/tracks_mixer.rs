@@ -5971,9 +5971,13 @@ pub fn wire_input_monitor(
         ui.on_input_monitor_toggle(move || {
             let ui = try_upgrade_ui!(weak);
             match toggle_input_monitor(&ui, engine_for_toggle.as_ref()) {
-                Ok(true) => report_notice(&ui, "输入监听：已开启（电平表常驻）", false),
-                Ok(false) => report_notice(&ui, "输入监听：已关闭", false),
-                Err(error) => report_notice(&ui, &format!("输入监听未接通：{error}"), true),
+                Ok(true) => report_notice(
+                    &ui,
+                    &crate::tr!("输入监听已开启：武装一条音频轨后即可听到输入（监听中）"),
+                    false,
+                ),
+                Ok(false) => report_notice(&ui, &crate::tr!("输入监听已关闭"), false),
+                Err(error) => report_notice(&ui, &crate::trf!("输入监听未接通：{}", error), true),
             }
         });
     }
@@ -5985,7 +5989,11 @@ pub fn wire_input_monitor(
             let ui = try_upgrade_ui!(weak);
             let enabled = runtime.borrow().enabled;
             if !enabled {
-                report_notice(&ui, "输入监听是关的；先打开监听再重试输入设备", true);
+                report_notice(
+                    &ui,
+                    &crate::tr!("输入监听是关的；先打开监听再重试输入设备"),
+                    true,
+                );
                 return;
             }
             if let Some(engine) = engine.as_ref() {
@@ -5996,13 +6004,13 @@ pub fn wire_input_monitor(
                     let mut state = runtime.borrow_mut();
                     state.probe = Some(source);
                     state.probe_error = None;
-                    report_notice(&ui, "输入监听：已重新探测到输入设备", false);
+                    report_notice(&ui, &crate::tr!("输入监听已重新探测到输入设备"), false);
                 }
                 Err(error) => {
                     let mut state = runtime.borrow_mut();
                     state.probe = None;
                     state.probe_error = Some(error.clone());
-                    report_notice(&ui, &format!("输入监听仍未接通：{error}"), true);
+                    report_notice(&ui, &crate::trf!("输入监听仍未接通：{}", error), true);
                 }
             }
             refresh_input_monitor_view(&ui, engine.as_ref());
