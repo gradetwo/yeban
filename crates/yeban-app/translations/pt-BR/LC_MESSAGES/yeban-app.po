@@ -5606,10 +5606,6 @@ msgstr "Altere o sufixo do nome do arquivo para coincidir com o formato escolhid
 msgid "清理未引用资产（先列清单，再确认删除）"
 msgstr "Limpar recursos sem referência (primeiro a lista, depois confirmar a exclusão)"
 
-
-msgid "清理未引用资产（先列清单，再确认删除）"
-msgstr "Limpar os recursos não referenciados (primeiro a lista, depois confirme a exclusão)"
-
 msgid "清理未用"
 msgstr "Limpar não usados"
 
@@ -5719,11 +5715,6 @@ msgstr "Selecione primeiro uma nota e depois mude o canal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "O canal chegou ao limite 0..=15 (ou a nota não existe mais)"
 
-msgstr "Selecione uma nota primeiro e depois mude o canal"
-
-msgid "通道已到 0..=15 边界（或音符已不存在）"
-msgstr "O canal já está no limite 0..=15 (ou a nota não existe mais)"
-
 msgid "通道 {}（右键可改）"
 msgstr "Canal {} (clique com o botão direito para alterar)"
 
@@ -5814,8 +5805,6 @@ msgstr "O id de preset do usuário `{}` não pode ser mapeado para um nome de en
 
 msgid "模板落盘失败: {}"
 msgstr "Falha ao gravar o modelo em disco: {}"
-
-msgstr "Canal: seguir a trilha (clique com o botão direito para alterar)"
 
 msgid "该位置已有音符，铅笔不重复创建（单击与选择工具一样只改选区）"
 msgstr "Já existe uma nota nesta posição; o lápis não cria duplicata (um clique só muda a seleção, como a ferramenta de seleção)"

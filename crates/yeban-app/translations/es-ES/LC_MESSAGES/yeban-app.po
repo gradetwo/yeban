@@ -5609,13 +5609,6 @@ msgstr "Limpiar recursos sin referencia (primero la lista, luego confirmar el bo
 msgid "清理未用"
 msgstr "Limpiar sin uso"
 
-
-msgid "清理未引用资产（先列清单，再确认删除）"
-msgstr "Limpiar los recursos no referenciados (primero la lista, luego confirma el borrado)"
-
-msgid "清理未用"
-msgstr "Limpiar no usados"
-
 msgid "确认清理"
 msgstr "Confirmar limpieza"
 
@@ -5721,8 +5714,6 @@ msgstr "Selecciona primero una nota y luego cambia su canal"
 
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "El canal ha llegado al límite 0..=15 (o la nota ya no existe)"
-
-msgstr "El canal ya está en el límite 0..=15 (o la nota ya no existe)"
 
 msgid "通道 {}（右键可改）"
 msgstr "Canal {} (clic derecho para cambiar)"

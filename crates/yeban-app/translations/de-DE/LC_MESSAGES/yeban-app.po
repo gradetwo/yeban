@@ -5608,13 +5608,6 @@ msgstr "Nicht referenzierte Assets aufräumen (erst auflisten, dann Löschen bes
 msgid "清理未用"
 msgstr "Unbenutzte aufräumen"
 
-
-msgid "清理未引用资产（先列清单，再确认删除）"
-msgstr "Nicht referenzierte Assets aufräumen (zuerst Liste, dann Löschen bestätigen)"
-
-msgid "清理未用"
-msgstr "Ungenutztes aufräumen"
-
 msgid "确认清理"
 msgstr "Aufräumen bestätigen"
 
@@ -5721,11 +5714,6 @@ msgstr "Wähle zuerst eine Note aus und ändere dann ihren Kanal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "Der Kanal hat die Grenze 0..=15 erreicht (oder die Note existiert nicht mehr)"
 
-msgstr "Zuerst eine Note auswählen, dann den Kanal ändern"
-
-msgid "通道已到 0..=15 边界（或音符已不存在）"
-msgstr "Kanal ist bereits an der Grenze 0..=15 (oder die Note existiert nicht mehr)"
-
 msgid "通道 {}（右键可改）"
 msgstr "Kanal {} (Rechtsklick zum Ändern)"
 
@@ -5816,8 +5804,6 @@ msgstr "Benutzer-Preset-ID `{}` kann keinem Paketeintragsnamen zugeordnet werden
 
 msgid "模板落盘失败: {}"
 msgstr "Vorlage konnte nicht auf Datenträger geschrieben werden: {}"
-
-msgstr "Kanal: Spur folgen (Rechtsklick zum Ändern)"
 
 msgid "该位置已有音符，铅笔不重复创建（单击与选择工具一样只改选区）"
 msgstr "An dieser Stelle liegt bereits eine Note; der Stift legt keine zweite an (ein Klick ändert nur die Auswahl, wie beim Auswahlwerkzeug)"

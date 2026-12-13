@@ -5603,15 +5603,6 @@ msgstr "Track is already frozen: no repeat bake, and the project is unchanged"
 msgid "冻结烘焙跳过：轨道「{}」未烘焙，已回退实时声源；原因：{}"
 msgstr "Freeze bake skipped: track \"{}\" was not baked and falls back to the live source; reason: {}"
 
-msgid "向右滚动设备链"
-msgstr "Scroll device chain right"
-
-msgid "向左滚动设备链"
-msgstr "Scroll device chain left"
-
-msgid "把文件名后缀改成与所选格式一致（wav / bw64 / flac / mp3 / ogg），或在对话框把格式改成与后缀一致，然后重试。"
-msgstr "Change the file name suffix to match the selected format (wav / bw64 / flac / mp3 / ogg), or change the format in the dialog to match the suffix, then retry."
-
 msgid "清理未引用资产（先列清单，再确认删除）"
 msgstr "Clean up unreferenced assets (list first, then confirm deletion)"
 
@@ -5724,8 +5715,6 @@ msgstr "Select a note first, then change its channel"
 
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "The channel has reached the 0..=15 limit (or the note no longer exists)"
-
-msgstr "Channel is already at the 0..=15 boundary (or the note no longer exists)"
 
 msgid "通道 {}（右键可改）"
 msgstr "Channel {} (right-click to change)"

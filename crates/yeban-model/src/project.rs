@@ -2569,16 +2569,6 @@ impl YebanProjectV1 {
                         placement: placement.id,
                     });
                 }
-                if placement.loop_repeat().is_some()
-                    && entry
-                        .content
-                        .audio_transform()
-                        .is_some_and(|transform| !transform.is_identity())
-                {
-                    return Err(ModelError::AudioClipTransformOnLoopingPlacement {
-                        placement: placement.id,
-                    });
-
                 if let Some(placement) = self.audio_transform_loop_conflict(placement) {
                     return Err(ModelError::AudioClipTransformOnLoopingPlacement { placement });
                 }

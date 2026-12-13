@@ -5717,8 +5717,6 @@ msgstr "Sélectionnez d'abord une note, puis changez son canal"
 msgid "通道已到 0..=15 边界（或音符已不存在）"
 msgstr "Le canal a atteint la limite 0..=15 (ou la note n'existe plus)"
 
-msgstr "Le canal est déjà à la limite 0..=15 (ou la note n'existe plus)"
-
 msgid "通道 {}（右键可改）"
 msgstr "Canal {} (clic droit pour modifier)"
 

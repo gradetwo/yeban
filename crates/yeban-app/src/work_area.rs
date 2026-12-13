@@ -415,12 +415,6 @@ fn primary_work_area_physical() -> Option<PhysicalArea> {
 /// 显示器时，按系统 DPI 算非客户区会让夹取范围与实际窗口差一圈）。
 #[cfg(windows)]
 fn effective_scale(ui_scale: f32) -> f64 {
-    if ui_scale.is_finite() && ui_scale > 0.05 {
-        return f64::from(ui_scale);
-    }
-    let dpi = system_dpi();
-    if dpi == 0 { 1.0 } else { f64::from(dpi) / 96.0 }
-
     scale_from_window_or_system(ui_scale, system_dpi())
 }
 
@@ -450,14 +444,6 @@ fn system_dpi() -> u32 {
     unsafe { GetDpiForSystem() }
 }
 
-/// 按**窗口**缩放比取非客户区（T-FIX-2019200）：Windows 用窗口所在显示器的
-/// DPI 换算；macOS 与 X11 的非客户区按 0 处理。
-fn frame_physical_for(ui_scale: f32) -> (u32, u32) {
-    #[cfg(windows)]
-    {
-        let scale = effective_scale(ui_scale);
-        let dpi = (scale * 96.0).round();
-
 /// 按**窗口**缩放比取非客户区。
 fn frame_physical_for(ui_scale: f32) -> (u32, u32) {
     #[cfg(windows)]
@@ -482,8 +468,6 @@ fn frame_physical_for(ui_scale: f32) -> (u32, u32) {
 fn frame_physical() -> (u32, u32) {
     frame_physical_at_dpi(system_dpi())
 }
-
-/// Windows：按**给定 DPI** 算非客户区（窗口所在显示器口径，T-FIX-2019200）。
 
 /// Windows：按**给定 DPI** 量非客户区（窗口所在显示器口径）。
 #[cfg(windows)]
@@ -777,6 +761,7 @@ mod tests {
         assert!(intersects(LEFT_SCREEN, (-1900, 40), (1600, 900)));
         assert!(!intersects(LEFT_SCREEN, (0, 0), (1600, 900)));
         assert!(!intersects(LEFT_SCREEN, (-1920, 0), (0, 900)));
+    }
 
     /// T-FIX-2019215 F-02：窗口所在显示器的缩放比必须赢过系统 DPI。
     #[test]
