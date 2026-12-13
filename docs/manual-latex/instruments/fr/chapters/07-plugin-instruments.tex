@@ -38,13 +38,13 @@ Il y a deux entrées : le bouton « 插件 » dans la barre d'outils/onglets du 
 \hline
 Contrôle & Rôle & Valeur & Note \\
 \hline
-Répertoires de scan supplémentaires & Ajoutés aux chemins de recherche par défaut & Plusieurs, séparés par \texttt{;} & N'affecte que le scan ; le chargement passe toujours la porte de chemin \\
-Scan & Lit les greffons VST3/CLAP locaux, une ligne par classe & — & Les greffons défectueux restent en lignes d'échec rouges ; le panneau n'est pas interrompu \\
+Répertoires d'analyse supplémentaires & Ajoutés aux chemins de recherche par défaut & Plusieurs, séparés par \texttt{;} & N'affecte que l'analyse ; le chargement passe toujours la porte de chemin \\
+Analyse & Lit les greffons VST3/CLAP locaux, une ligne par classe & — & Les greffons défectueux restent en lignes d'échec rouges ; le panneau n'est pas interrompu \\
 Ligne & Une classe par ligne & Classe/\allowbreak fournisseur/\allowbreak instrument ou effet/\allowbreak ARA/\allowbreak utilisable & Un échec au niveau module a un nom de classe vide \\
 Charger sur la piste actuelle & Valide le chargement et écrit une définition d'appareil & Lignes utilisables seulement & Le texte d'échec va sur la ligne de résultat ; aucun repli par défaut \\
 \hline
 \end{tabular}
-\caption{Contrôles de scan et de chargement du panneau de greffons}
+\caption{Contrôles d'analyse et de chargement du panneau de greffons}
 \label{tab:plugin-panel-controls}
 \end{table}
 
@@ -53,7 +53,7 @@ Les chemins de recherche VST3 par défaut sont spécifiques à la plate-forme : 
 Une fois le scan terminé, la ligne d'état du panneau résume le nombre de classes utilisables, en échec, ignorées et désactivées ; si un répertoire supplémentaire n'existe pas, il est également signalé explicitement.
 
 \begin{tipbox}
-\textbf{Référence d'ingénierie (formule de comptage du scan et règles de la porte de chemin)} : Après un scan, la ligne d'état du panneau affiche les comptes dans la langue actuelle : « N classes scannées : X utilisables, Y en échec, Z ignorées, W désactivées ». Les utilisables excluent les lignes désactivées ; les échecs ne comptent que les processeurs vraiment impossibles à instancier, soit le total moins utilisables, ignorées et désactivées ; les classes contrôleur/compatibilité sont comptées à part comme ignorées, pas comme des échecs ; les lignes désactivées ne sont pas non plus des échecs. Sans rien à ignorer ni à désactiver, la ligne se réduit à « N classes scannées : X utilisables, Y en échec ». Un chemin inexistant parmi les répertoires de scan supplémentaires n'est jamais avalé silencieusement : la ligne d'état nomme chacun après les comptes --- « M répertoires de scan supplémentaires n'existent pas, ignorés : <chemins> » ; seuls les répertoires supplémentaires sont nommés, pas les chemins de recherche par défaut vides. De plus, un répertoire de numérisation n'est pas automatiquement un répertoire chargeable : la porte VST3 reconnaît les racines de la variable d'environnement \texttt{YEBAN\_VST3\_PATHS} plus les valeurs par défaut de la plate-forme ; les répertoires supplémentaires saisis dans le panneau ne participent qu'à la numérisation et ne font pas partie de ce jeu de racines. Pour charger un VST3 trouvé dans un répertoire supplémentaire, ajoutez ce chemin à \texttt{YEBAN\_VST3\_PATHS} et redémarrez ; sinon vous obtiendrez « scanné mais charge rejetée ». CLAP n'a pas de contrôle de racine VST3 : un fichier \texttt{.clap} sélectionné doit seulement exister comme fichier régulier, être canonisé et finir par \texttt{.clap}.
+\textbf{Référence d'ingénierie (formule de comptage du scan et règles de la porte de chemin)} : Après un scan, la ligne d'état du panneau affiche les comptes dans la langue actuelle : « N classes scannées : X utilisables, Y en échec, Z ignorées, W désactivées ». Les utilisables excluent les lignes désactivées ; les échecs ne comptent que les processeurs vraiment impossibles à instancier, soit le total moins utilisables, ignorées et désactivées ; les classes contrôleur/compatibilité sont comptées à part comme ignorées, pas comme des échecs ; les lignes désactivées ne sont pas non plus des échecs. Sans rien à ignorer ni à désactiver, la ligne se réduit à « N classes scannées : X utilisables, Y en échec ». Un chemin inexistant parmi les répertoires d'analyse supplémentaires n'est jamais avalé silencieusement : la ligne d'état nomme chacun après les comptes --- « M répertoires de scan supplémentaires n'existent pas, ignorés : <chemins> » ; seuls les répertoires supplémentaires sont nommés, pas les chemins de recherche par défaut vides. De plus, un répertoire de numérisation n'est pas automatiquement un répertoire chargeable : la porte VST3 reconnaît les racines des variables d'environnement \texttt{YEBAN\_VST3\_PATHS} et \texttt{YEBAN\_CLAP\_PATHS} plus les valeurs par défaut de la plate-forme pour VST3 et CLAP ; les répertoires supplémentaires saisis dans le panneau ne participent qu'à la numérisation et ne font pas partie de ce jeu de racines. Pour charger un VST3 trouvé dans un répertoire supplémentaire, ajoutez ce chemin à \texttt{YEBAN\_VST3\_PATHS} et redémarrez ; sinon vous obtiendrez « scanné mais charge rejetée ». CLAP n'a pas de contrôle de racine VST3 : un fichier \texttt{.clap} sélectionné doit seulement exister comme fichier régulier, être canonisé et finir par \texttt{.clap}.
 \end{tipbox}
 
 \section{Contrat de chargement}
@@ -63,7 +63,7 @@ Le chargement VST3 n'est pas "mettre un chemin de fichier dans le projet" ; il p
 \begin{enumerate}
 \item \textbf{Shape} : seulement un paquet \texttt{.vst3} ou une extension de bibliothèque dynamique de la plate-forme.
 \item \textbf{Canonicalization} : le chemin doit exister ; les liens symboliques sont vérifiés sous forme canonique et ne peuvent s'échapper.
-\item \textbf{Origin} : le chemin canonique doit tomber sous une racine de plugin (\texttt{YEBAN\_VST3\_PATHS} plus les par défaut de plate-forme).
+\item \textbf{Origin} : le chemin canonique doit tomber sous une racine de plugin (\texttt{YEBAN\_VST3\_PATHS}, \texttt{YEBAN\_CLAP\_PATHS} plus les valeurs par défaut de la plate-forme pour VST3 et CLAP).
 \end{enumerate}
 
 Seulement alors, le chargement de validation s'exécute : l'hôte ouvre le module, active la classe (ou la première classe d'instrument quand aucune classe n'est nommée) et renvoie l'erreur originale en cas d'échec — ne jamais revenir à un plugin par défaut. CLAP a une porte séparée : le fichier doit finir par \texttt{.clap}, exister comme fichier régulier et être canonisé ; il n'est pas vérifié contre les racines VST3. Le projet obtient un appareil \texttt{ExternalInstrument} avec succès :
@@ -180,7 +180,7 @@ Chaque analyse met à jour le registre d'échecs \texttt{plugin-failures.json} (
 \item \textbf{AU non fourni.} Le panneau couvre VST3 et CLAP ; AU n'a aucune entrée. La note CLAP de l'architecture est l'exception de licence GPLv3 §7, pas une affirmation de support de format.
 \item \textbf{« 商业插件宿主 [v2.0.0 · 未实现] » dans le rack est un ancien placeholder.} Il désigne un futur hôte commercial isolé, pas le panneau actuel d'enregistrement des plugins ; les vraies entrées sont le bouton « 插件 » du dock inférieur et « + 插件与 ARA… » de la chaîne vide.
 \item \textbf{A deuxième instrument externe ne remplace pas le premier.} Le premier lié non-passé gagne; le reste va dans le reçu, jamais un échange de source silencieux.
-\item \textbf{Les dirs de scan supplémentaires ne sont pas des racines de chargement VST3.} Les racines chargeables de VST3 sont les racines par défaut de la plate-forme plus celles de la variable d'environnement \texttt{YEBAN\_VST3\_PATHS}, toutes deux chargeables ; « Répertoires d'analyse supplémentaires » du panneau n'influe que sur l'analyse, pas sur le chargement. CLAP ne consulte pas les racines VST3 et utilise la porte de fichier décrite ci-dessus.
+\item \textbf{Les répertoires d'analyse supplémentaires ne sont pas des racines de chargement VST3.} Les racines chargeables de VST3 sont les racines par défaut de la plate-forme pour VST3 et CLAP plus celles des variables d'environnement \texttt{YEBAN\_VST3\_PATHS} et \texttt{YEBAN\_CLAP\_PATHS}, toutes chargeables ; « Répertoires d'analyse supplémentaires » du panneau n'influe que sur l'analyse, pas sur le chargement. CLAP ne consulte pas les racines VST3 et utilise la porte de fichier décrite ci-dessus.
 \end{itemize}
 
 \section{Panneau de presets, presets embarqués et ligne d'état du scan}

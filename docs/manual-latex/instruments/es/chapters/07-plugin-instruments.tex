@@ -54,7 +54,7 @@ mismo panel de plugins (etiqueta de accesibilidad ``打开插件与 ARA 面板''
 \hline
 Control & Propósito & Valor & Nota \\
 \hline
-Directorios extra de escaneo & Se añaden a las rutas de búsqueda predeterminadas & Varios, separados por \texttt{;} & Solo afecta al escaneo; la carga sigue pasando el control de ruta\index{control de ruta de plugins (plugin path gate)} \\
+Directorios de escaneo adicionales & Se añaden a las rutas de búsqueda predeterminadas & Varios, separados por \texttt{;} & Solo afecta al escaneo; la carga sigue pasando el control de ruta\index{control de ruta de plugins (plugin path gate)} \\
 Escaneo & Lee los VST3/CLAP locales, una fila por clase & — & Los plugins defectuosos quedan como filas de error en rojo; el panel no se aborta \\
 Fila & Una clase por fila & Clase/\allowbreak fabricante/\allowbreak instrumento o efecto/\allowbreak ARA/\allowbreak utilizable & Un fallo a nivel de módulo tiene el nombre de clase vacío \\
 Cargar en la pista actual & Carga de validación y escritura de una definición de dispositivo & Solo filas utilizables & El texto de fallo va a la línea de resultado; sin respaldo predeterminado \\
@@ -79,7 +79,7 @@ los proporciona el operador; los directorios inexistentes no se omiten en silenc
 Tras un escaneo, la línea de estado del panel resume cuántas clases son utilizables, fallidas, omitidas o desactivadas, y señala expresamente cualquier directorio extra inexistente.
 
 \begin{tipbox}
-\textbf{Referencia de ingeniería (fórmula de recuento de escaneo y control de ruta)}: la línea de estado del panel informa los recuentos en el idioma actual: «N clases escaneadas: X utilizables, Y fallidas, Z omitidas, W desactivadas». Utilizable excluye las filas desactivadas; fallido solo cuenta los procesadores que realmente no se pueden instanciar, es decir, el total menos utilizables, omitidas y desactivadas; las clases controlador/compatibilidad se cuentan aparte como omitidas, no como fallos; las filas desactivadas tampoco son fallos. Sin nada que omitir ni desactivar, la línea se acorta a «N clases escaneadas: X utilizables, Y fallidas». Una ruta inexistente en los directorios extra de escaneo nunca se traga en silencio: la línea de estado nombra cada una tras los recuentos --- «M directorios extra de escaneo no existen, omitidos: <rutas>»; solo se nombran los directorios extra, no las rutas de búsqueda predeterminadas vacías. Además, un directorio de escaneo no es automáticamente un directorio cargable: el control de ruta VST3 reconoce las raíces de la variable de entorno \texttt{YEBAN\_VST3\_PATHS} más los valores predeterminados de la plataforma; los directorios extra escritos en el panel solo participan en el escaneo y no están en ese conjunto de raíces. Para cargar un VST3 encontrado en un directorio extra, pon el directorio en \texttt{YEBAN\_VST3\_PATHS} y reinicia; de lo contrario verás ``escaneado pero carga rechazada''. CLAP no tiene comprobación de raíz VST3: un \texttt{.clap} seleccionado solo necesita existir como archivo regular, canonizarse y terminar en \texttt{.clap}.
+\textbf{Referencia de ingeniería (fórmula de recuento de escaneo y control de ruta)}: la línea de estado del panel informa los recuentos en el idioma actual: «N clases escaneadas: X utilizables, Y fallidas, Z omitidas, W desactivadas». Utilizable excluye las filas desactivadas; fallido solo cuenta los procesadores que realmente no se pueden instanciar, es decir, el total menos utilizables, omitidas y desactivadas; las clases controlador/compatibilidad se cuentan aparte como omitidas, no como fallos; las filas desactivadas tampoco son fallos. Sin nada que omitir ni desactivar, la línea se acorta a «N clases escaneadas: X utilizables, Y fallidas». Una ruta inexistente en los directorios de escaneo adicionales nunca se traga en silencio: la línea de estado nombra cada una tras los recuentos --- «M directorios extra de escaneo no existen, omitidos: <rutas>»; solo se nombran los directorios de escaneo adicionales, no las rutas de búsqueda predeterminadas vacías. Además, un directorio de escaneo no es automáticamente un directorio cargable: el control de ruta VST3 reconoce las raíces de las variables de entorno \texttt{YEBAN\_VST3\_PATHS} y \texttt{YEBAN\_CLAP\_PATHS} más los valores predeterminados de la plataforma para VST3 y CLAP; los directorios de escaneo adicionales escritos en el panel solo participan en el escaneo y no están en ese conjunto de raíces. Para cargar un VST3 encontrado en un directorio de escaneo adicional, pon el directorio en \texttt{YEBAN\_VST3\_PATHS} y reinicia; de lo contrario verás ``escaneado pero carga rechazada''. CLAP no tiene comprobación de raíz VST3: un \texttt{.clap} seleccionado solo necesita existir como archivo regular, canonizarse y terminar en \texttt{.clap}.
 \end{tipbox}
 
 \section{Contrato de carga}
@@ -92,7 +92,7 @@ La carga VST3 no es ``poner una ruta de archivo en el proyecto''; pasa por tres 
   \item \textbf{Canonización}: la ruta debe existir; los enlaces simbólicos se
         comprueban en forma canónica y no pueden escapar.
   \item \textbf{Origen}: la ruta canónica debe estar bajo una raíz de plugins
-        (\texttt{YEBAN\_VST3\_PATHS} más los valores predeterminados de la plataforma).
+        (\texttt{YEBAN\_VST3\_PATHS}, \texttt{YEBAN\_CLAP\_PATHS} más los valores predeterminados de la plataforma para VST3 y CLAP).
 \end{enumerate}
 
 Solo entonces se ejecuta la carga de validación: el host abre el módulo, activa la
@@ -216,7 +216,7 @@ Congelar una pista no descarga los plugins: los plugins de pistas congeladas y l
 
 \section{Reglas de escaneo, registro de fallos y tabla de desactivación}
 
-Los directorios extra de escaneo no se persisten: los escritos en el panel viven solo esta sesión y se borran al reiniciar la app o reabrir el panel. Son distintos de las variables de entorno. \texttt{YEBAN\_VST3\_PATHS} y \texttt{YEBAN\_CLAP\_PATHS} no entran en las raíces de escaneo de la GUI; solo entran en el conjunto de raíces de la puerta de ruta de carga. Las raíces de escaneo de la GUI son los valores de la plataforma más los directorios extra de esta sesión. Las dos variables usan separador según plataforma: \texttt{:} en Unix, \texttt{;} en Windows; los directorios extra del panel usan siempre \texttt{;} en toda plataforma. No los confunda.
+Los directorios de escaneo adicionales no se persisten: los escritos en el panel viven solo esta sesión y se borran al reiniciar la app o reabrir el panel. Son distintos de las variables de entorno. \texttt{YEBAN\_VST3\_PATHS} y \texttt{YEBAN\_CLAP\_PATHS} no entran en las raíces de escaneo de la GUI; solo entran en el conjunto de raíces de la puerta de ruta de carga. Las raíces de escaneo de la GUI son los valores de la plataforma más los directorios extra de esta sesión. Las dos variables usan separador según plataforma: \texttt{:} en Unix, \texttt{;} en Windows; los directorios de escaneo adicionales del panel usan siempre \texttt{;} en toda plataforma. No los confunda.
 
 El escaneo recorre subdirectorios hasta una profundidad de 16, con protección contra ciclos (no se reentra en directorios visitados); un paquete \texttt{.vst3} se analiza, no se entra en él; las filas duplicadas con el mismo \texttt{class\_id} se colapsan en una. Aislamiento del escaneo: si el binario sonda \texttt{yeban-plugin-probe} está presente, cada candidato se sondea en su propio subproceso (tiempo límite por defecto 3 segundos, ajustable con \texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS}), un plugin que falla o se cuelga solo pierde ese candidato; solo sin el binario sonda el escaneo vuelve a cargar en proceso, donde un plugin malo aún puede afectar al proceso de la app. La herramienta MCP \texttt{yeban\_scan\_plugins} está desactivada de forma dura y siempre devuelve \texttt{vst3GuiOnly} sin escanear ni cargar; el panel GUI es la única entrada de escaneo.
 
@@ -268,9 +268,9 @@ Cada escaneo actualiza el registro de fallos \texttt{plugin-failures.json} (junt
   \item \textbf{Un segundo instrumento externo no sustituye al primero.} Gana el primer
         instrumento vinculado y no omitido; los demás van al recibo, nunca hay un
         cambio silencioso de fuente.
-  \item \textbf{Los directorios extra de escaneo no son raíces de carga VST3.} Las raíces
-        cargables de VST3 son las raíces predeterminadas de la plataforma más las de la
-        variable de entorno \texttt{YEBAN\_VST3\_PATHS}, y ambas se pueden cargar;
+  \item \textbf{Los directorios de escaneo adicionales no son raíces de carga VST3.} Las raíces
+        cargables de VST3 son las raíces predeterminadas de la plataforma para VST3 y CLAP más las de las
+        variables de entorno \texttt{YEBAN\_VST3\_PATHS} y \texttt{YEBAN\_CLAP\_PATHS}, y todas se pueden cargar;
         «Directorios de escaneo adicionales» del panel solo afecta al escaneo, no a la
         carga. CLAP no consulta las raíces VST3 y usa el control de archivo descrito arriba.
 \end{itemize}
