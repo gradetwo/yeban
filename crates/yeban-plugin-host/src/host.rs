@@ -888,10 +888,11 @@ mod tests {
 
     #[test]
     fn path_list_preserves_internal_spaces() {
-        let raw = format!(" C:\\Program Files\\VST3 {PATH_LIST_SEP} ");
-        assert_eq!(
-            parse_path_list(&raw),
-            vec![PathBuf::from("C:\\Program Files\\VST3")]
-        );
+        #[cfg(windows)]
+        let sample = r"C:\Program Files\VST3";
+        #[cfg(not(windows))]
+        let sample = "/Library/Audio/Plug-Ins/VST3/My Plugins";
+        let raw = format!(" {sample} {PATH_LIST_SEP} ");
+        assert_eq!(parse_path_list(&raw), vec![PathBuf::from(sample)]);
     }
 }
