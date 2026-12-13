@@ -745,59 +745,25 @@ GUI 没有倒放与片段送量控件，声相也不在检查器里：这三项�
 \subsection{播放标记（playback marker）}
 播放标记是打在时间轴上的定位点，和段落标记（划分歌曲结构）、punch 打点（划定录音进出区间）是三回事：播放标记只管跳转定位，不划分结构、也不触发录音。 入口在走带栏右侧的 \texttt{+} / \texttt{<} / \texttt{>} / \texttt{-} /「改名」/「标记列表」；走带栏太窄时这些入口收进 \ldots{} 溢出菜单。 点 \texttt{+} 在当前播放头处添加标记，默认标签是英文 \texttt{Marker N}（代码未本地化）；标记随工程保存。 \texttt{>} 跳到严格大于当前 tick 的下一个标记、\texttt{<} 跳到严格小于当前 tick 的上一个标记，两端都不环绕。 \texttt{-} 只删除与播放头精确相等的标记；「改名」改的是播放头处或之前最近的一个标记。 「标记列表」按 tick 升序排列，点一行即跳到该标记。 播放标记没有菜单项，也没有默认快捷键。
 \section{轨道冻结：哪些编辑被锁住，哪些仍然可用}
+轨道的 \texttt{frozen} 字段是\textbf{两态}：\texttt{true} 表示已冻结，缺键与显式 \texttt{false} 都读作未冻结（\texttt{TrackV3::is\_frozen()} 把 \texttt{None} 与 \texttt{Some(false)} 都当未冻结，\texttt{crates/yeban-model/src/project.rs}）。字段是可选布尔且未冻结时不写盘（\texttt{skip\_serializing\_if = "Option::is\_none"}），所以工程里只会有 \texttt{true} 或没有这个键，\texttt{false} 不是第三种状态。旧工程没有这个键时，载入后按\emph{未冻结}读取。
 
-轨道的 \texttt{frozen} 字段是\textbf{三值}：缺键与显式 \texttt{false} 都读作未冻结，只有 \texttt{true} 表示已冻结（三种写法、两种读数，不是两态字段）。旧工程没有这个键时，载入后按\emph{未冻结}读取（\texttt{TrackV3::is\_frozen()}，project.rs）。
+冻结会让 Yeban 把轨道离线渲染成一份烘焙音频（bake），播放随后读这份烘焙：轨道仍然发声，内容按已冻结处理。
 
-轨道的 \texttt{frozen} 字段是\textbf{三态}：缺键表示未冻结；\texttt{true} 表示已冻结；显式 \texttt{false} 与缺键同义，同样按未冻结读取（缺键与显式 \texttt{false} 都读作未冻结，只有 \texttt{true} 是已冻结）。旧工程没有这个键时，载入后按\emph{未冻结}读取（\texttt{TrackV3::is\_frozen()}，project.rs）。
+\textbf{锁住什么：}冻结期间模型拒绝\textbf{内容改动}——音符的增删、移动、力度、时值、表情、音高形状与弯音点；片段的新建、移动、裁切、分割、合并、删除、时长、静音位、偏移、循环、淡变与换 take；删除轨道本身；跨轨移动片段时两端都查，任一端冻结即整次拒绝。\textbf{放行什么：}混音台的静音与独奏、音量/声像/发送增益这三类参数目标、轨道改名与颜色、文件夹父级、arm 状态，以及冻结与解冻本身（守卫在 \texttt{crates/yeban-model/src/ops.rs} 的 \texttt{check\_frozen\_target}）。模型层错误会点名锁定原因并提示先解冻，但界面有些入口只显示通用拒绝文案，不带具体原因。
 
-冻结会让 Yeban 把轨道离线渲染成一份烘焙音频（bake）。之后播放读取这份烘焙：
-轨道仍然发声，但内容按已冻结处理。
+\textbf{设备结构编辑锁：}设备侧的插入、删除、移动、旁通、改名、换插件绑定、换 IR、换采样器、换 lane 链、换预制与调音同样被拒，对应操作名是 \texttt{InsertDevice}、\texttt{RemoveDevice}、\texttt{MoveDevice}、\texttt{SetDeviceBypassed}、\texttt{SetDeviceName}、\texttt{SetPluginBinding}、\texttt{SetDeviceIrAsset}、\texttt{SetTrackSampler}、\texttt{SetTrackLaneChains}、\texttt{SetTrackPreset} 与 \texttt{SetTrackTune}；宏与宏映射（\texttt{SetMacro}、\texttt{SetMacroMappings}）也在拒绝之列。lane 链内设备的旁通位没有逐台切换面：\texttt{SetDeviceBypassed} 只寻址轨道设备链，lane 链设备只能随整条链替换（\texttt{SetTrackLaneChains}）改写。解冻只清掉冻结标记与烘焙缓存，设备链、插入链、lane 链、采样器绑定与预制原样保留，不需要重建。
 
-发送边不进入冻结烘焙：烘焙克隆里会删掉冻结轨及其下游的发送边，活工程保留这些发送，播放与导出时实时重算发送。
+\textbf{片段池与路由：}只要有摆放落在冻结轨上，共享片段池条目的删除、改名、改增益与换资产就全部被拒，连带影响未冻结轨上的摆放。路由边任一端点冻结时，连接、断开、改边增益、添加与删除路由节点都被拒；\texttt{MoveClipPlacementToTrack} 跨轨移动两端都查。发送边增益有两条路径：经 \texttt{SetParam} 的 \texttt{SendGain} 目标改放行，经 \texttt{SetRoutingGain} 改边增益则拒绝；发送边增益的\emph{自动化}可以改（那是控制量），直接改那条边的增益不行（那是结构改动）。
 
-轨道处于冻结状态时，模型会拒绝\textbf{内容改动}：增删、移动音符或改力度；
-新建、移动、裁切、分割、合并或删除片段；触及该轨的路由边；以及删除轨道本身。
-混音台的\textbf{静音与独奏}仍然放行，冻结/解冻操作本身也放行。反向看更清楚：冻结锁的是内容改动与设备参数、宏、MIDI CC 这三类参数目标，而轨道的音量、声像、发送增益、静音与独奏都不在锁定范围内（\texttt{crates/yeban-model/src/ops.rs}）——冻结轨在混音台里的推子不灰，就是这个原因。模型层错误会点名锁定原因并提示先解冻，但界面有些入口只显示通用拒绝文案，不带具体原因。
+\textbf{烘焙范围：}发送、母带与下游器件、本轨推子、声像、相位与延时，以及音量与声像自动化泳道，都不进烘焙，播放时实时叠加——冻结印死的只是该轨自身内容。烘焙克隆里，冻结轨与其下游的发送边被删除，指向这些边的 \texttt{SendGain} 自动化泳道一并清掉；同一批节点的直达路由边（非发送、非侧链）在克隆里把增益清空（\texttt{gain\_db = None}，\texttt{normalize\_outgoing\_edges}），所以烘焙按零增益的直达路径渲染，边增益留到播放时实时施加。产物是 Float32 立体声 WAV、按工程采样率、\texttt{normalize=false}，落在系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}，不进工程容器，不能当工程素材备份或迁移。烘焙在「全部可闻」状态下渲染：当前静音、独奏与独奏安全不影响烘焙内容，母带链上的插入也不参与烘焙；总线轨的烘焙含喂入它的祖先内容直至该总线。
 
-清单还不止这些。落在冻结轨上的共享 clip 池条目（删除 clip、改名、改增益、换音频）同样被拒；设备侧的插入、删除、移动、改名、旁通、换插件绑定、换 IR、换采样器、换通道链、换预制、调音，以及宏与宏映射，也都在拒绝之列；路由上除触及该轨的连接／断开边之外，改发送边增益、增删路由节点同样被拒；\texttt{MoveClipPlacementToTrack} 跨轨移动片段时两端都查，任一端冻结即整次拒绝。有一个容易写反的地方：冻结轨的发送边增益\emph{自动化}可以改（那是控制量），但直接改那条边的增益会被拒（那是结构改动）。
+\textbf{烘焙失败：}离线烘焙产不出来时不会注入任何烘焙，轨道回退到实时声源，而不是变成哑音。失败原因共八类（\texttt{FreezeBakeError}）：\texttt{TrackNotFound}、\texttt{TrackNotFrozen}、\texttt{MasterBus}、\texttt{NoAudibleContent}、\texttt{RenderFailed}（附逐字原因）、\texttt{UnexpectedChannels}、\texttt{DigestMismatch} 与 \texttt{BakeWriteFailed}。可见性分两档：从界面或 aether 动作发起冻结时，烘焙被跳过会弹提示点名该轨与原因；重开工程或状态变化触发的重烘失败只记入内部报告与标准错误输出，界面不另行提示。\textbf{失败记忆分两条路径：}异步烘焙（arm worker）把失败按缓存键记进失败表，键不变就不再重试；默认的同步烘焙路径\emph{不写}失败表，每次引擎快照都会重新尝试，同一条坏轨因此可能被反复烘焙。二者都不静默：失败每次都进烘焙报告。
 
-\textbf{设备插槽结构操作与解冻保留：}上文设备侧清单对应的操作名是 \texttt{InsertDevice}、\texttt{RemoveDevice}、\texttt{MoveDevice}、\texttt{SetDeviceBypassed}、\texttt{SetDeviceName}、\texttt{SetPluginBinding}、\texttt{SetDeviceIrAsset}、\texttt{SetTrackSampler}、\texttt{SetTrackLaneChains}、\texttt{SetTrackPreset} 与 \texttt{SetTrackTune}，冻结期间全部被守卫拒绝。解冻只清掉冻结标记与烘焙缓存：设备链、插入链、逐件链、采样器绑定与预制都原样保留，不需要重建；解冻后即可继续编辑这些结构。
+\textbf{烘焙缓存何时失效：}烘焙 PCM 缓存在内存里，每次烘焙同时把临时 WAV 写到系统临时目录；解冻只清内存缓存，不删临时文件，重开工程须重新烘焙。每条冻结轨的缓存键是以下状态的哈希：本轨本身（含器件链、自动化与片段摆放）、本轨引用的片段池条目、基准 \texttt{bpm}、\texttt{tempo\_map}、拍号与 \texttt{audio\_config}（\texttt{bake\_cache\_key\_for\_track}，\texttt{crates/yeban-app/src/freeze\_bake.rs}）。键不变就复用烘焙，键一变，下一次引擎快照就重新烘焙：改本轨音量、声像、改名或改色虽不被冻结锁定，仍会触发重烘；改共享片段池条目、速度图、拍号或音频配置同样触发；改其它无关轨道则不会。例外：本轨有入边路由时，缓存键退化为整个工程的哈希，工程的任何改动都会让它重烘。逐轨缓存键不含出边 \texttt{gain\_db}：普通源轨改发送增益不触发重烘。
 
-GUI 已有冻结/解冻入口：「文件」菜单「冻结/解冻当前轨」与走带条 FRZ 按钮
-（\texttt{workspace-freeze-track-button}），两者都对当前选中轨切换冻结状态。
-含 \texttt{frozen:true} 的工程可以正常打开，也可从界面解冻。MCP 工具
-\texttt{yeban\_unfreeze\_track} 与 \texttt{yeban\_freeze\_track} 同样可用；
-两者都会自行读取旧状态，调用不匹配时给出明确提示并拒绝。
+\textbf{入口面：}GUI 有两个冻结入口——「文件」菜单的「冻结/解冻当前轨」与走带条 FRZ 按钮（\texttt{workspace-freeze-track-button}），两者都对当前选中轨切换状态；含 \texttt{frozen:true} 的工程可正常打开，也可从界面解冻。MCP 工具 \texttt{yeban\_freeze\_track} 与 \texttt{yeban\_unfreeze\_track} 缺省只建提案，带 \texttt{autoMerge:true} 才落入工程；可选参数 \texttt{includeOps}（布尔，缺省 \texttt{false}，为真时回传完整 op 载荷）与 \texttt{mergeCommitMessage}（字符串，最多 2000 字符，仅随 \texttt{autoMerge:true} 生效）；重复冻结已冻结轨报 \texttt{alreadyFrozen} 冲突，对未冻结轨解冻报 \texttt{notFrozen} 冲突。Aether 动作 \texttt{track:freeze-bounce} 只冻结、不解冻，名字里的 bounce 不表示原地并轨。CLI 参数面（\texttt{crates/yeban-app/src/cli.rs}）没有 \texttt{--freeze}、\texttt{--unfreeze} 或 bounce 开关，也没有冻结快捷键。
 
-\textbf{烘焙失败：}离线烘焙产不出来时，不会注入任何烘焙，轨道回退到实时声源，而不是变成哑音。从界面或 aether 动作发起冻结时，烘焙被跳过会弹出提示，点名该轨与原因；但重开工程或状态变化触发的重烘失败只记入内部报告与标准错误输出，界面不另行提示，不能指望每次失败都可见。失败原因共八类（\texttt{FreezeBakeError}）：\texttt{TrackNotFound}（工程里没有这条轨）、\texttt{TrackNotFrozen}（目标轨未冻结）、\texttt{MasterBus}（主总线不可冻结）、\texttt{NoAudibleContent}（无可闻内容）、\texttt{RenderFailed}（离线渲染被拒绝，附逐字原因）、\texttt{UnexpectedChannels}（产物不是立体声）、\texttt{DigestMismatch}（产物自检摘要不一致）、\texttt{BakeWriteFailed}（临时 WAV 落盘失败）。
-
-MCP 的冻结/解冻只产出提案：工具返回的是一份待合并草稿，必须在 GUI 里合并后才生效，不会直接改工程；重复冻结或对未冻结轨解冻按冲突拒绝并给提示。本地化边界：这些冻结/解冻提示（未选中、已冻结、冻结成功、冻结失败、烘焙跳过）目前是中文硬编码、无翻译条目，非中文界面同样显示中文。
-
-\textbf{烘焙失败：}离线烘焙产不出来时，不会注入任何烘焙。轨道会回退到实时
-声源，而不是变成哑音；报告会点名该轨和确切原因。因此缺少烘焙是一个可见状态，
-不是静默的数据丢失。
-
-\textbf{全部可闻渲染：}烘焙在「全部可闻」状态下渲染：当前静音、独奏与独奏安全不影响烘焙内容，母带链上的插入也不参与烘焙。
-
-\textbf{没有反弹（bounce-in-place）：}Yeban 没有「反弹到新轨／原地并轨」入口；动作 \texttt{track:freeze-bounce} 名字里带 bounce，实际只做冻结、不做反弹。\textbf{烘焙范围：}发送、母带与下游器件、推子、声相、延时与相位都不进烘焙，播放时实时叠加——冻结印死的只是该轨自身内容。烘焙产物是 Float32 立体声 WAV，落在系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}，不随工程走，不能当工程素材备份或迁移。\textbf{两条边界：}空轨可以冻结，但烘焙会报 \texttt{NoAudibleContent} 并回退实时声源；主总线不可冻结（它是输出，不是可冻结的声源），选中主总线点 FRZ 会被拒绝。\textbf{发送增益分两条路径：}经 \texttt{SetParam} 的 \texttt{SendGain} 目标改发送增益放行；经 \texttt{SetRoutingGain} 改发送边增益时，只要边触及冻结轨就被拒绝——上文「发送增益不在锁定范围」只对前一条路径成立。
-
-\textbf{烘焙缓存何时失效：}烘焙 PCM 缓存在内存里，每次烘焙同时把临时 WAV 写到系统临时目录 \texttt{yeban-frozen-bake-<track>.wav}；解冻只清内存缓存，不删临时文件，重开工程须重新烘焙。每条冻结轨的缓存键是以下状态的哈希：本轨本身（含器件链、自动化与片段摆放）、本轨引用的片段池条目、基准 \texttt{bpm}、\texttt{tempo\_map}、拍号与 \texttt{audio\_config}（\texttt{crates/yeban-app/src/freeze\_bake.rs} 的 \texttt{bake\_cache\_key\_for\_track}）。键不变就复用烘焙，键一变，下一次引擎快照就重新烘焙。因此改本轨音量、声像、改名或改色虽不被冻结锁定，仍会触发重烘；改共享片段池条目、速度图、拍号或音频配置同样触发；改其它无关轨道则不会。例外：本轨有入边路由时，缓存键退化为整个工程的哈希，工程的任何改动都会让它重烘。烘焙失败也按同一缓存键记住：键不变时不重试，改到键变化后才再试。 逐轨缓存键不含出边 \texttt{gain\_db}：普通源轨改发送增益不触发重烘；只有本轨有入边、键退化为整工程摘要时，改发送增益才随整工程变化触发重烘。
-
-\textbf{命令行没有冻结开关：}CLI 参数面（\texttt{crates/yeban-app/src/cli.rs}）没有 \texttt{--freeze}、\texttt{--unfreeze} 或反弹（bounce）开关；冻结与解冻只能用上文的 GUI 菜单、FRZ 按钮、MCP 工具，或 Aether 动作 \texttt{track:freeze-bounce}（只冻结、不解冻）。脚本里不要臆造这类参数，未知参数会被响亮拒绝。
-
-\textbf{导出与播放的区别：}整轨与分轨的离线导出都不读冻结烘焙，而是按实时源重新渲染；烘焙只注入实时播放。因此冻结省下的 CPU 只适用于播放，不适用于导出。 总线轨的烘焙含喂入它的祖先内容直至该总线；含随机或自由运行效果时，冻结播放与导出结果可能不一致。
-
-\textbf{烘焙配方对照：}本轨的推子、声像、相位与延时，以及音量与声像自动化泳道，都不进烘焙，播放时实时施加，所以冻结后推子仍然有效。发送边在烘焙克隆里删除，发送在播放时实时现算；母带器件（包括限幅器）不进烘焙，下游节点的器件在克隆里清空。试听的静音与独奏在烘焙时复位为可闻。渲染参数为 \texttt{normalize=false}、Float32 立体声、工程采样率。
-
-\textbf{可冻结边界：}主总线不可冻结；在界面选中主总线点 FRZ，只会提示冻结失败。空轨或无可闻内容的轨可以提交冻结，但烘焙会报 \texttt{NoAudibleContent} 并回退实时声源。总线轨只有在有音频入边、通往主总线、且祖先中有内容时才能烘焙。
-
-\textbf{锁定细节：}共享片段池条目只要有摆放落在冻结轨上，它的改名、改增益、换资产与删除就全部被拒绝，连带影响未冻结轨上的摆放。路由边的任一端点冻结时，连接、断开与改边增益全部被拒绝。轨道改名、颜色、文件夹父级与 arm 状态不在守卫内，仍可修改。
-
-\textbf{入口面：}CLI 没有 freeze 命令，也没有键盘快捷键。aether 动作只冻结、不解冻，并且明确没有原地并轨（bounce-in-place）入口。MCP 两个工具缺省只建提案，带 \texttt{autoMerge} 才落入工程；重复冻结已冻结轨报 \texttt{alreadyFrozen} 冲突，对未冻结轨解冻报 \texttt{notFrozen} 冲突。 两个工具另有可选参数 \texttt{includeOps}（布尔，缺省 \texttt{false}，为真时回传完整 op 载荷供审查）与 \texttt{mergeCommitMessage}（字符串，最多 2000 字符，仅随 \texttt{autoMerge:true} 生效，作为合并提交信息）。
-
-\textbf{烘焙文件与实时引擎：}烘焙 WAV 落在系统临时目录，不进工程容器，所以重开工程须重新烘焙。实时引擎对冻结轨跳过并行作业与总线插入，其入边路由也跳过，因此冻结总线上游的实时改动不会进入播放。
-
-\textbf{冻结与插件旁通的关系：}冻结没有 retain（保留插件）选项：冻结轨与被旁通的插件仍会被装载并激活，冻结烘焙包含插件处理，播放时读烘焙、不再跑设备链；插件装载失败仍可阻断工程 reload，不会因为冻结或旁通而跳过。冻结轨上切换设备旁通（\texttt{SetDeviceBypassed}）在锁定之列，须先解冻。逐件（lane）链内设备的旁通位没有逐台切换面：\texttt{SetDeviceBypassed} 只寻址轨道设备链，lane 链设备只能随整组链替换（\texttt{SetTrackLaneChains}）改写。插件侧口径见乐器册第 7 章，旁通操作见第 7 章。
+\textbf{边界：}主总线不可冻结（它是输出，不是可冻结的声源），选中主总线点 FRZ 只会提示冻结失败。空轨或无可闻内容的轨可以提交冻结，但烘焙会报 \texttt{NoAudibleContent} 并回退实时声源；总线轨只有在有音频入边、通往主总线、且祖先中有内容时才能烘焙。整轨与分轨的离线导出都不读冻结烘焙，而是按实时源重新渲染，所以冻结省下的 CPU 只适用于播放。实时引擎对冻结轨跳过并行作业与总线插入，其入边路由也跳过。冻结没有 retain（保留插件）选项：冻结轨上的插件与被旁通的插件仍会装载并激活，烘焙包含插件处理，播放读烘焙、不再跑设备链；插件装载失败仍可阻断工程 reload。这些冻结提示（未选中、已冻结、冻结成功、冻结失败、烘焙跳过）目前是中文硬编码、无翻译条目，非中文界面同样显示中文。
 
 \section{帮助主题映射}
 
