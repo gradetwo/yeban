@@ -2384,13 +2384,41 @@ mod tests {
         assert_eq!(parsed.first().map(String::as_str), Some(r"C:\p3.yeban"));
     }
 
+    /// 仅取走属于指定 `target` 路径的待发警告，避免并行单元测试共用进程全局
+    /// `PENDING_WARNINGS` 时互相清空或混入其他测试的告警。
+    fn take_pending_warnings_for(target: &std::path::Path) -> Vec<SettingsWarning> {
+        let mut pending = PENDING_WARNINGS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut matched = Vec::new();
+        pending.retain(|warning| {
+            let belongs = match warning {
+                SettingsWarning::UnreadableFile { path, .. }
+                | SettingsWarning::CorruptFile { path, .. }
+                | SettingsWarning::LockFailure { path, .. }
+                | SettingsWarning::UnsupportedAudioSampleRate { path, .. }
+                | SettingsWarning::DroppedMidiLearnBindings { path, .. } => {
+                    path.as_path() == target
+                }
+                SettingsWarning::SaveFailure { .. } => false,
+            };
+            if belongs {
+                matched.push(warning.clone());
+                false
+            } else {
+                true
+            }
+        });
+        matched
+    }
+
     /// T-FIX-2017677 判据：持久化的非五档 `audio_sample_rate` 必须响亮
     /// 告警（进待发警告台账）且回落 `None`；五档值、缺失、`null` 不告警。
     /// 同一坏值重复解析只记一条，不刷屏。
     #[test]
     fn unsupported_persisted_audio_sample_rate_warns_loudly() {
         let path = temp_settings_path("unsupported-sample-rate");
-        let _ = take_pending_warnings();
+        let _ = take_pending_warnings_for(&path);
 
         for tier in yeban_model::SampleRate::ALL {
             let root = serde_json::json!({ "audio_sample_rate": tier.hz() });
@@ -2402,7 +2430,7 @@ mod tests {
             None
         );
         assert!(
-            take_pending_warnings().is_empty(),
+            take_pending_warnings_for(&path).is_empty(),
             "五档值/缺失/null 不得告警"
         );
 
@@ -2425,7 +2453,7 @@ mod tests {
             None
         );
 
-        let warnings = take_pending_warnings();
+        let warnings = take_pending_warnings_for(&path);
         assert_eq!(warnings.len(), 5, "五种坏值各一条且不重复：{warnings:?}");
         assert!(
             warnings.iter().all(|warning| matches!(
@@ -2452,7 +2480,7 @@ mod tests {
     #[test]
     fn dropped_midi_learn_bindings_warn_loudly() {
         let path = temp_settings_path("dropped-midi-learn-bindings");
-        let _ = take_pending_warnings();
+        let _ = take_pending_warnings_for(&path);
 
         let clean = serde_json::json!({
             "midi_learn_bindings": [
@@ -2466,7 +2494,7 @@ mod tests {
                 .is_empty()
         );
         assert!(
-            take_pending_warnings().is_empty(),
+            take_pending_warnings_for(&path).is_empty(),
             "全合法/缺键/null 不得告警"
         );
 
@@ -2486,7 +2514,7 @@ mod tests {
         // 同一坏文件再解析一次：去重，不新增。
         assert_eq!(parse_midi_learn_bindings(&dirty, &path).len(), 1);
 
-        let warnings = take_pending_warnings();
+        let warnings = take_pending_warnings_for(&path);
         assert_eq!(warnings.len(), 1, "同一坏文件只记一条：{warnings:?}");
         assert!(matches!(
             warnings[0],
