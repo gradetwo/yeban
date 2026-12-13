@@ -300,20 +300,31 @@ impl TrackGainAutomation {
     /// 构造一条轨的音量自动化求值器。
     #[must_use]
     pub fn new(project: &YebanProjectV1, track_id: EntityId, sample_rate: u32) -> Self {
-        Self::with_target(
-            project,
-            AutomationTarget::TrackVolume { track_id },
-            track_id,
-            sample_rate,
-        )
+        let target = AutomationTarget::TrackVolume { track_id };
+        let macro_cascade = MacroCascade::for_target(project, &target);
+        Self::with_target_and_macro(project, target, track_id, sample_rate, macro_cascade)
+    }
+
+    /// 复用已建好的全工程宏级联索引构造音量自动化求值器（多轨批量装配避免 O(T^2) 重扫）。
+    #[must_use]
+    pub fn new_with_macro_index(
+        project: &YebanProjectV1,
+        track_id: EntityId,
+        sample_rate: u32,
+        macro_index: &BTreeMap<AutomationTarget, MacroCascade>,
+    ) -> Self {
+        let target = AutomationTarget::TrackVolume { track_id };
+        let macro_cascade = macro_index.get(&target).cloned().unwrap_or_default();
+        Self::with_target_and_macro(project, target, track_id, sample_rate, macro_cascade)
     }
 
     /// 两个目标（`TrackVolume` / `SendGain`）**共用**的构造器。
-    fn with_target(
+    fn with_target_and_macro(
         project: &YebanProjectV1,
         target: AutomationTarget,
         track_id: EntityId,
         sample_rate: u32,
+        macro_cascade: MacroCascade,
     ) -> Self {
         let static_db = match target {
             AutomationTarget::TrackVolume { .. } => project
@@ -338,7 +349,6 @@ impl TrackGainAutomation {
             _ => true,
         };
         let lane = project.automation_lane(&target);
-        let macro_cascade = MacroCascade::for_target(project, &target);
         let (evaluable, points, lane_identity) = match lane {
             None => (false, 0, true),
             Some(lane) if !lane.read_enabled => (false, lane.points.len(), true),
@@ -482,6 +492,14 @@ impl TrackGainAutomation {
                         *sample *= gain;
                     }
                 }
+            } else if channels == 2 {
+                for pair in block.as_chunks_mut::<2>().0 {
+                    let gain = self.smoother.process();
+                    if gain != 1.0 {
+                        pair[0] *= gain;
+                        pair[1] *= gain;
+                    }
+                }
             } else {
                 for frame in 0..chunk {
                     let gain = self.smoother.process();
@@ -531,6 +549,14 @@ impl TrackGainAutomation {
                 if gain != 1.0 {
                     for sample in block.iter_mut() {
                         *sample *= gain;
+                    }
+                }
+            } else if channels == 2 {
+                for pair in block.as_chunks_mut::<2>().0 {
+                    let gain = base_gain * self.smoother.process();
+                    if gain != 1.0 {
+                        pair[0] *= gain;
+                        pair[1] *= gain;
                     }
                 }
             } else {
@@ -584,12 +610,38 @@ impl SendGainAutomation {
         edge_id: EntityId,
         sample_rate: u32,
     ) -> Self {
+        let target = AutomationTarget::SendGain { track_id, edge_id };
+        let macro_cascade = MacroCascade::for_target(project, &target);
         Self {
-            inner: TrackGainAutomation::with_target(
+            inner: TrackGainAutomation::with_target_and_macro(
                 project,
-                AutomationTarget::SendGain { track_id, edge_id },
+                target,
                 track_id,
                 sample_rate,
+                macro_cascade,
+            ),
+            edge_id,
+        }
+    }
+
+    /// 复用已建好的全工程宏级联索引构造发送增益自动化求值器。
+    #[must_use]
+    pub fn new_with_macro_index(
+        project: &YebanProjectV1,
+        track_id: EntityId,
+        edge_id: EntityId,
+        sample_rate: u32,
+        macro_index: &BTreeMap<AutomationTarget, MacroCascade>,
+    ) -> Self {
+        let target = AutomationTarget::SendGain { track_id, edge_id };
+        let macro_cascade = macro_index.get(&target).cloned().unwrap_or_default();
+        Self {
+            inner: TrackGainAutomation::with_target_and_macro(
+                project,
+                target,
+                track_id,
+                sample_rate,
+                macro_cascade,
             ),
             edge_id,
         }
@@ -742,9 +794,32 @@ impl TrackPanAutomation {
     #[must_use]
     pub fn new(project: &YebanProjectV1, track_id: EntityId, sample_rate: u32) -> Self {
         let target = AutomationTarget::TrackPan { track_id };
+        let macro_cascade = MacroCascade::for_target(project, &target);
+        Self::with_macro_cascade(project, track_id, sample_rate, macro_cascade)
+    }
+
+    /// 复用已建好的全工程宏级联索引构造声相自动化求值器。
+    #[must_use]
+    pub fn new_with_macro_index(
+        project: &YebanProjectV1,
+        track_id: EntityId,
+        sample_rate: u32,
+        macro_index: &BTreeMap<AutomationTarget, MacroCascade>,
+    ) -> Self {
+        let target = AutomationTarget::TrackPan { track_id };
+        let macro_cascade = macro_index.get(&target).cloned().unwrap_or_default();
+        Self::with_macro_cascade(project, track_id, sample_rate, macro_cascade)
+    }
+
+    fn with_macro_cascade(
+        project: &YebanProjectV1,
+        track_id: EntityId,
+        sample_rate: u32,
+        macro_cascade: MacroCascade,
+    ) -> Self {
+        let target = AutomationTarget::TrackPan { track_id };
         let static_pan = project.tracks.get(&track_id).map_or(0.0, |track| track.pan);
         let lane = project.automation_lane(&target);
-        let macro_cascade = MacroCascade::for_target(project, &target);
         let (evaluable, points, lane_identity) = match lane {
             None => (false, 0, true),
             Some(lane) if !lane.read_enabled => (false, lane.points.len(), true),
@@ -1457,6 +1532,56 @@ impl DeviceParamAutomation {
             slot_index,
             param_index,
         };
+        let macro_cascade = MacroCascade::for_target(project, &target);
+        Self::with_macro_cascade(
+            project,
+            track_id,
+            slot_index,
+            param_index,
+            sample_rate,
+            macro_cascade,
+        )
+    }
+
+    /// 复用已建好的全工程宏级联索引构造设备参数自动化求值器。
+    #[must_use]
+    pub fn new_with_macro_index(
+        project: &YebanProjectV1,
+        track_id: EntityId,
+        slot_index: usize,
+        param_index: usize,
+        sample_rate: u32,
+        macro_index: &BTreeMap<AutomationTarget, MacroCascade>,
+    ) -> Self {
+        let target = AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            param_index,
+        };
+        let macro_cascade = macro_index.get(&target).cloned().unwrap_or_default();
+        Self::with_macro_cascade(
+            project,
+            track_id,
+            slot_index,
+            param_index,
+            sample_rate,
+            macro_cascade,
+        )
+    }
+
+    fn with_macro_cascade(
+        project: &YebanProjectV1,
+        track_id: EntityId,
+        slot_index: usize,
+        param_index: usize,
+        sample_rate: u32,
+        macro_cascade: MacroCascade,
+    ) -> Self {
+        let target = AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            param_index,
+        };
         let resolved = applicable_device_param(project, track_id, slot_index, param_index);
         let applicable = resolved.is_some();
         let (param_name, field, static_value) = resolved.map_or_else(
@@ -1464,7 +1589,6 @@ impl DeviceParamAutomation {
             |(name, _device_id, field, static_value)| (name, Some(field), static_value),
         );
         let lane = project.automation_lane(&target);
-        let macro_cascade = MacroCascade::for_target(project, &target);
         let (evaluable, points, curve_identity) = match lane {
             None => (false, 0, true),
             Some(lane) if !lane.read_enabled => (false, lane.points.len(), true),
@@ -1697,16 +1821,22 @@ pub fn device_param_automations(
             wanted.insert((track_id, slot_index, param_index));
         }
     }
+    let macro_index = if wanted.is_empty() {
+        BTreeMap::new()
+    } else {
+        MacroCascade::index_for_project(project)
+    };
     let mut out: BTreeMap<EntityId, Vec<DeviceParamAutomation>> = BTreeMap::new();
     for (track_id, slot_index, param_index) in wanted {
         out.entry(track_id)
             .or_default()
-            .push(DeviceParamAutomation::new(
+            .push(DeviceParamAutomation::new_with_macro_index(
                 project,
                 track_id,
                 slot_index,
                 param_index,
                 sample_rate,
+                &macro_index,
             ));
     }
     out
@@ -1856,11 +1986,22 @@ pub fn send_gain_automations(
             wanted.insert((track_id, edge_id));
         }
     }
+    let macro_index = if wanted.is_empty() {
+        BTreeMap::new()
+    } else {
+        MacroCascade::index_for_project(project)
+    };
     let mut out = BTreeMap::new();
     for (track_id, edge_id) in wanted {
         out.insert(
             edge_id,
-            SendGainAutomation::new(project, track_id, edge_id, sample_rate),
+            SendGainAutomation::new_with_macro_index(
+                project,
+                track_id,
+                edge_id,
+                sample_rate,
+                &macro_index,
+            ),
         );
     }
     out
@@ -1887,11 +2028,16 @@ pub fn pan_automations(
             wanted.insert(track_id);
         }
     }
+    let macro_index = if wanted.is_empty() {
+        BTreeMap::new()
+    } else {
+        MacroCascade::index_for_project(project)
+    };
     let mut out = BTreeMap::new();
     for track_id in wanted {
         out.insert(
             track_id,
-            TrackPanAutomation::new(project, track_id, sample_rate),
+            TrackPanAutomation::new_with_macro_index(project, track_id, sample_rate, &macro_index),
         );
     }
     out
@@ -1938,6 +2084,7 @@ impl CcProbe {
     #[must_use]
     pub fn new(project: &YebanProjectV1, track_id: EntityId, sample_rate: u32) -> Self {
         let mut lanes = Vec::new();
+        let mut macro_index: Option<BTreeMap<AutomationTarget, MacroCascade>> = None;
         if let Some(track) = project.tracks.get(&track_id) {
             for (target, lane) in &track.automation_lanes {
                 let AutomationTarget::MidiCc { controller, .. } = target else {
@@ -1946,7 +2093,11 @@ impl CcProbe {
                 if *controller > 127 {
                     continue;
                 }
-                let cascade = MacroCascade::for_target(project, target);
+                let cascade = macro_index
+                    .get_or_insert_with(|| MacroCascade::index_for_project(project))
+                    .get(target)
+                    .cloned()
+                    .unwrap_or_default();
                 let lane = if lane.read_enabled && !lane.points.is_empty() {
                     Some(CompiledAutomationLane::from_lane(lane))
                 } else {

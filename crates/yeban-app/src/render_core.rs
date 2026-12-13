@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use yeban_model::{AssetHash, EntityId, RoutingKind, YebanProjectV1};
 use yeban_render::automation::{
     TrackGainAutomation, TrackPanAutomation, compressing_nodes_with_lanes,
-    device_param_automations, forced_insert_instances, lane_key_layouts, macro_cascade_reaches,
-    pan_automations, send_gain_automations,
+    device_param_automations, forced_insert_instances, lane_key_layouts, pan_automations,
+    send_gain_automations,
 };
 use yeban_render::inserts::project_inserts_with_forced_instances;
 use yeban_render::render::{
@@ -569,23 +569,23 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
 
     let any_solo = project.any_solo_excluding_master();
     let pan_law = PanLaw::from_model(project.audio_config.pan_law);
+    let macro_index = yeban_render::automation::MacroCascade::index_for_project(project);
     let all_pan_automations = pan_automations(project, options.sample_rate);
     for &node in &bus_nodes {
         let track = some_or_continue!(project.tracks.get(&node));
         let mut stage = OutputStage::new().with_gain(track_gain_of(project, node, any_solo));
+        let vol_target = yeban_model::AutomationTarget::TrackVolume { track_id: node };
         if track
             .automation_lanes
             .keys()
             .any(|target| matches!(target, yeban_model::AutomationTarget::TrackVolume { .. }))
-            || macro_cascade_reaches(
-                project,
-                &yeban_model::AutomationTarget::TrackVolume { track_id: node },
-            )
+            || macro_index.contains_key(&vol_target)
         {
-            stage = stage.with_gain_automation(TrackGainAutomation::new(
+            stage = stage.with_gain_automation(TrackGainAutomation::new_with_macro_index(
                 project,
                 node,
                 options.sample_rate,
+                &macro_index,
             ));
         }
         let bus_pan = all_pan_automations.get(&node).filter(|a| !a.is_identity());
@@ -598,7 +598,12 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
     }
     let mut master_pan_automation: Option<TrackPanAutomation> = None;
     if let Some(master) = project.tracks.get(&project.master_bus_track_id) {
-        let automation = TrackPanAutomation::new(project, master.id, options.sample_rate);
+        let automation = TrackPanAutomation::new_with_macro_index(
+            project,
+            master.id,
+            options.sample_rate,
+            &macro_index,
+        );
         let static_pan = if automation.is_identity() {
             master.pan
         } else {
@@ -620,10 +625,11 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
             master.id,
             InputStage::new()
                 .with_gain(master_gain)
-                .with_gain_automation(TrackGainAutomation::new(
+                .with_gain_automation(TrackGainAutomation::new_with_macro_index(
                     project,
                     master.id,
                     options.sample_rate,
+                    &macro_index,
                 )),
         );
     }
@@ -983,7 +989,12 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
         } else {
             source
         };
-        let automation = TrackGainAutomation::new(project, track_id, options.sample_rate);
+        let automation = TrackGainAutomation::new_with_macro_index(
+            project,
+            track_id,
+            options.sample_rate,
+            &macro_index,
+        );
         if automation.is_identity() || bus_nodes.contains(&track_id) {
             automated.insert(track_id, source);
         } else {
