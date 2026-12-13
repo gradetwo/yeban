@@ -239,7 +239,7 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 
 \subsection{批量导出：一次调用跑完多个输出}
 
-批处理路径一次调用可以给多个动作开关（例如 \texttt{--export-wav} 与 \texttt{--export-midi} 同时给）：进程按顺序执行全部请求，每个输出打印自己的报告行，跑完就退出，不起界面。以下同路径配对在参数校验阶段就被拒绝，均按用法错误拒绝：\texttt{--export-wav} 与任一输出同落点、\texttt{--export-midi} 与 \texttt{--save-as} 同路径、\texttt{--export-musicxml} 与 \texttt{--save-as} 同路径。批处理里「先 MIDI、后保存工程」的顺序是固定的，所以这两者绝不能指向同一路径。
+批处理路径一次调用可以给多个动作开关（例如 \texttt{--export-wav} 与 \texttt{--export-midi} 同时给）：进程按顺序执行全部请求，每个输出打印自己的报告行，跑完就退出，不起界面。以下同路径配对在参数校验阶段就被拒绝，均按用法错误拒绝：\texttt{--export-wav} 与任一输出同落点、\texttt{--export-midi} 与 \texttt{--save-as} 同路径、\texttt{--export-musicxml} 与 \texttt{--save-as} 同路径、\texttt{--export-musicxml} 与 \texttt{--export-midi} 同路径。批处理里 MIDI 总是先写，所以 \texttt{--export-midi} 绝不能与 \texttt{--save-as} 或 \texttt{--export-musicxml} 指向同一路径。
 
 批量导出的落点各自独立：每份输出写到自己的路径，没有任何一份是「顺带」写出的；报告行逐份列出实际写了什么，没写的一律显式报错，不静默跳过。
 

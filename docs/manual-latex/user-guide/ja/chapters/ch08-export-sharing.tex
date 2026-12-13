@@ -248,7 +248,7 @@ MIDI 推奨名（MIDI 小節参照） & \texttt{.mid} \\
 
 \subsection{バッチ書き出し：一度の呼び出しで複数の出力}
 
-バッチ経路は一度の呼び出しで複数のアクションスイッチを受けます（たとえば \texttt{--export-wav} と \texttt{--export-midi} を同時に）。プロセスは要求を順にすべて実行し、出力ごとにレポート行を出してから終了し、界面は起動しません。次の同一パス対は引数検査の段階で拒否され、いずれも用法エラーです。\texttt{--export-wav} が別の出力と同じ出力先を指す場合、\texttt{--export-midi} が \texttt{--save-as} と同じパスを指す場合、\texttt{--export-musicxml} が \texttt{--save-as} と同じパスを指す場合です。バッチでは「先に MIDI、その後にプロジェクト保存」の順序が固定なので、この二つは決して同じパスを指してはいけません。
+バッチ経路は一度の呼び出しで複数のアクションスイッチを受けます（たとえば \texttt{--export-wav} と \texttt{--export-midi} を同時に）。プロセスは要求を順にすべて実行し、出力ごとにレポート行を出してから終了し、界面は起動しません。次の同一パス対は引数検査の段階で拒否され、いずれも用法エラーです。\texttt{--export-wav} が別の出力と同じ出力先を指す場合、\texttt{--export-midi} が \texttt{--save-as} と同じパスを指す場合、\texttt{--export-musicxml} が \texttt{--save-as} と同じパスを指す場合、\texttt{--export-musicxml} が \texttt{--export-midi} と同じパスを指す場合です。バッチでは MIDI を必ず先に書くので、\texttt{--export-midi} は \texttt{--save-as} や \texttt{--export-musicxml} と同じパスを指してはいけません。
 
 バッチの各出力はそれぞれ自分の出力先に書き、どれも「ついで」に書かれるものではありません。レポート行は実際に書いたものを出力ごとに示し、書かなかったものは明示的に報告され、黙って飛ばされることはありません。
 
