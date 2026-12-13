@@ -107,7 +107,7 @@
   \item[ULID] 实体的可排序唯一身份表示。
   \item[帮助主题（help topic）] 帮助主题锚点，用英文小写连字符命名；多数主题目前仅在应用外提供，应用内暂未提供。
   \item[新手引导（guided tour）] 应用内 7 步界面导览，依次认欢迎页、走带栏、轨道区、钢琴卷帘、混音控制台、检查器与音色库；从「帮助 $\to$ 新手引导」手动打开，启动选择器开着时不会自动弹出。
-\item[MIDI Clock（MIDI 时钟）] 24 PPQN 节拍脉冲同步：主机播放时发 Start（0xFA）、Timing Clock（0xF8）与 Stop（0xFC）；从机只跟随 BPM，不跟走带启停。
+\item[MIDI Clock（MIDI 时钟）] 24 PPQN 节拍脉冲同步：主机播放时发 Start（0xFA）、Timing Clock（0xF8）与 Stop（0xFC）；从机只改写界面 BPM 显示，不改 tempo map、播放速度不跟随，也不跟走带启停。
 
   \item[读屏（screen reader）] 把界面元素与状态朗读出来的辅助技术；夜半经 Slint 无障碍树（AccessKit）暴露元素角色、标签与默认动作，状态横幅以 banner 角色播报。
 

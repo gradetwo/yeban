@@ -511,12 +511,15 @@ def check_user_guide_help_map_crossrefs(root: Path) -> list[str]:
 #: subsection omission in ch06, which the table-vs-table check cannot see)
 #: still turns the gate red. Adding or removing a help topic must update the
 #: pin in the same change, after reviewing the chapter's subsections.
+#: ch05 8->7 in T-FIX-2018400: midi-clock-host had no code help anchor
+#: (manual.rs registry and elements.rs carry no such topic), row deleted
+#: from every chapter table and HELP-MAP in the same change.
 EXPECTED_HELP_TOPICS = {
     "01": 9,
     "02": 10,
     "03": 9,
     "04": 9,
-    "05": 8,
+    "05": 7,
     "06": 6,
     "07": 5,
     "08": 9,

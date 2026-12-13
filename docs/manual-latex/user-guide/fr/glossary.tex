@@ -108,7 +108,7 @@
   \item[ULID] Une représentation d'identifiant unique triable, utilisée pour les entités. ULID。
   \item[sujet d'aide] Une ancre de sujet d'aide nommée en anglais minuscule avec des traits d'union ; la plupart des sujets ne sont actuellement disponibles qu'en dehors de l'application. 帮助主题。
   \item[visite guidée] La visite intégrée de l'interface en sept étapes --- page d'accueil, barre de transport, zone d'arrangement, rouleau de piano, console de mixage, puis inspecteur et bibliothèque de sons ; elle s'ouvre à la main via Aide $\to$ Visite guidée et ne surgit pas automatiquement tant que le sélecteur de démarrage est ouvert. 新手引导。
-\item[MIDI Clock] Synchronisation par impulsions de temps à 24 PPQN : en hôte, la lecture envoie Start (0xFA), Timing Clock (0xF8) et Stop (0xFC) ; en esclave, seul le BPM est suivi, pas le démarrage/arrêt du transport.
+\item[MIDI Clock] Synchronisation par impulsions de temps à 24 PPQN : en hôte, la lecture envoie Start (0xFA), Timing Clock (0xF8) et Stop (0xFC) ; en esclave, elle ne réécrit que l'affichage du BPM à l'écran : elle ne change pas la carte de tempo, la vitesse de lecture ne suit pas, et le démarrage/arrêt du transport n'est pas suivi.
 
   \item[lecteur d'écran (screen reader)] Technologie d'assistance qui prononce à voix haute les éléments et l'état de l'interface ; Yeban expose les rôles, étiquettes et actions par défaut des éléments via l'arbre d'accessibilité de Slint (AccessKit), et les bannières d'état sont annoncées avec le rôle banner.
 
