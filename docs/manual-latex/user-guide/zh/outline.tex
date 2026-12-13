@@ -48,6 +48,7 @@
 
 \chapter{轨道与片段}
 \section{轨道类型与轨道头}
+\section{轨道文件夹与折叠}
 \section{片段的创建、移动、复制与分割}
 \section{裁边、合并与多选编辑}
 \section{片段参数与 Clip 激发矩阵}
@@ -59,7 +60,6 @@
 \section{音频片段的弹性、反转、声像与送量}
 \section{播放头与视图跟随}
 \section{轨道冻结：哪些编辑被锁住，哪些仍然可用}
-\section{轨道文件夹与折叠}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 在编曲区完成常规剪辑编排操作。
 \begin{exercise}
@@ -91,7 +91,7 @@
 \chapter{录音与音频编辑}
 \section{录音流程与输入电平确认}
 \section{音频片段的裁剪、淡入淡出与交叉淡化}
-\section{人声润色（噪声门/气口/逐音符 EQ）}
+\section{人声去噪（噪声门）}
 \section{素材池与音频资产管理}
 \section{帮助主题映射}
 \paragraph{本章学完能做什么} 录一段音频并修整首尾、放进素材池复用。
@@ -122,8 +122,10 @@
 \section{一个实用的混音顺序}
 \section{设备参数汇总表}
 \section{原生预设库}
+\section{原生预制库}
 \section{与混音手册的分工}
 \section{帮助主题映射}
+\section{冻结轨在混音里的边界}
 \paragraph{本章学完能做什么} 看清一路信号的走向并做基础平衡。
 \begin{exercise}
 按 X 打开混音控制台，给一条轨插入参量均衡 EQ 并在设备机架里旁通/恢复一次；新建一条辅助总线轨，从原轨创建一个发送并调低增益；按 F4 打开监听控制室看主总线读数；最后把主控推子一键归 0 dB，确认各轨推子没被改动。
@@ -134,10 +136,7 @@
 \end{itemize}
 
 \chapter{导出与分享}
-\section{音频导出（WAV / BW64 / FLAC / MP3 / OGG）}
-\section{导出预设与批量导出}
-
-\section{音频导出（WAV / MP3 / OGG）}
+\section{音频导出（WAV / .wave / .rf64 / BW64 / FLAC / MP3 / OGG）}
 \section{导出开关与批量导出}
 \section{分轨导出（Stems）}
 \section{MIDI、Logic 与 ALS：与别的 DAW 交换}
@@ -145,7 +144,9 @@
 \section{决策对比：整轨 WAV、Stems 与工程归档}
 \section{决策对比：只交音频、工程加音频、再加 manifest}
 \section{决策对比：MIDI、Logic 与 ALS}
+\section{歌词时间轴与播放标记}
 \section{帮助主题映射}
+\section{ADM、ALS 与 Logic 的元数据面}
 \paragraph{本章学完能做什么} 按用途选择导出方式并核对产物。
 \begin{exercise}
 先导出整轨 WAV，打开限制器，读回执里的帧数与真峰值；再导出分轨，对照 \texttt{stems-manifest.json} 核对文件名与字节数，并从回执里找出音频片段的渲染/跳过计数；最后用命令行对同一工程导出一次分轨，比较两路音频样本是否一致。
@@ -184,6 +185,7 @@
 
 \chapter{故障排查}
 \section{无声}
+\section{素材收集：智能下载与缺音源救援}
 \section{设备与驱动}
 \section{工程打不开}
 \section{缺音源救援面板}

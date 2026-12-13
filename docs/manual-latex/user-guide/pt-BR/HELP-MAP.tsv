@@ -8,7 +8,6 @@ chapter	section	anchor
 01	Novo projeto / projeto de demonstração	project-new-demo
 01	Faixa, clip e reprodução	project-first-arrange
 01	Salvar e exportar	project-save-export
-02	Oito entradas no menu Arquivo	project-file-menu
 
 02	Sete entradas no menu Arquivo	project-file-menu
 02	Associação de arquivos e abertura com clique duplo	file-association
@@ -23,7 +22,6 @@ chapter	section	anchor
 03	Tipos de faixa / cabeçalho da faixa	tracks-types-header
 03	Criar clips	clips-create
 03	Mover, redimensionar, recortar/copiar/colar	clips-move-resize
-03	Ajustar a extensão do clipe, mesclar e edição com multisseleção	clips-merge-multiselect
 
 03	Área de transferência (três tipos no processo)	clipboard-in-process
 03	Mesclar e edição com multisseleção	clips-merge-multiselect
@@ -48,9 +46,9 @@ chapter	section	anchor
 05	Não se deixe enganar por ``complete''	audio-receipt-honesty
 05	Saída MIDI por hardware e host de relógio	midi-clock-host
 05	Pool de assets e assets de áudio	audio-asset-pool
-06	Mostrar as pistas	automation-show-lanes
+06	Mostrar as lanes	automation-show-lanes
 06	Desenhar e editar a curva	automation-edit-curve
-06	Modos de escrita	automation-write-modes
+06	Modos de gravação	automation-write-modes
 06	Vincular um parâmetro	automation-target-binding
 06	O painel de macros e as cascatas de mapeamento	automation-macro-cascade
 06	Limite do LFO	modulation-lfo-boundary
@@ -62,7 +60,7 @@ chapter	section	anchor
 08	Mixagem completa / opções da caixa de diálogo	export-wav-dialog
 08	Ler o recibo WAV	export-wav-receipt
 08	Quando usar stems	export-stems-purpose
-08	Confira o recibo, não apenas ``complete''	export-stems-receipt
+08	Confira o recibo, não apenas ``concluído''	export-stems-receipt
 08	Empacotamento e arquivamento de projetos	export-project-archive
 08	Importação e exportação MIDI (SMF)	export-midi-import
 08	Exportação experimental de Logic e ALS	export-logic-als

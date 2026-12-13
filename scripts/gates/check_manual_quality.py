@@ -513,11 +513,11 @@ def check_user_guide_help_map_crossrefs(root: Path) -> list[str]:
 #: pin in the same change, after reviewing the chapter's subsections.
 EXPECTED_HELP_TOPICS = {
     "01": 9,
-    "02": 9,
-    "03": 8,
-    "04": 8,
-    "05": 6,
-    "06": 5,
+    "02": 10,
+    "03": 9,
+    "04": 9,
+    "05": 8,
+    "06": 6,
     "07": 5,
     "08": 9,
     "09": 6,

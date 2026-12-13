@@ -8,7 +8,6 @@ chapter	section	anchor
 01	新建，或先用演示工程	project-new-demo
 01	建轨、放片段、播放	project-first-arrange
 01	保存与导出	project-save-export
-02	文件菜单里的八个入口	project-file-menu
 
 02	文件菜单里的七个入口	project-file-menu
 02	文件关联与双击打开	file-association
@@ -17,13 +16,12 @@ chapter	section	anchor
 02	工程文件与资产池	project-container-assets
 02	从模板新建	project-template-new
 02	另存为模板	project-template-save
-02	最近工程与恢复	project-recent-recovery
+02	「最近打开」与恢复	project-recent-recovery
 02	工程设置	project-settings
 02	撤销即版本：时光机	project-undo-tree
 03	三种轨道 / 轨道头	tracks-types-header
 03	创建片段	clips-create
 03	移动、拉伸与剪贴	clips-move-resize
-03	裁边、合并与多选编辑	clips-merge-multiselect
 
 03	剪贴板（进程内三类）	clipboard-in-process
 03	拉伸、合并与多选编辑	clips-merge-multiselect
@@ -47,7 +45,7 @@ chapter	section	anchor
 05	裁剪与淡化	audio-trim-fade
 05	不要被「完成」提示误导	audio-receipt-honesty
 05	硬件 MIDI 输出与时钟主机	midi-clock-host
-05	素材池与音频资产管理	audio-asset-pool
+05	素材池\index{素材池 (media pool)}与音频资产管理	audio-asset-pool
 06	显示泳道	automation-show-lanes
 06	画曲线与改顶点	automation-edit-curve
 06	四种写入模式	automation-write-modes

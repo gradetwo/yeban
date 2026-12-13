@@ -8,7 +8,6 @@ chapter	section	anchor
 01	Nouveau projet vide, ou visite de la démo d'abord	project-new-demo
 01	Créer une piste, placer un clip, jouer	project-first-arrange
 01	Enregistrer et exporter	project-save-export
-02	Huit entrées dans le menu Fichier	project-file-menu
 
 02	Sept entrées dans le menu Fichier	project-file-menu
 02	Association de fichiers et ouverture par double-clic	file-association
@@ -23,7 +22,6 @@ chapter	section	anchor
 03	Trois types de pistes / en-tête de piste	tracks-types-header
 03	Créer des clips	clips-create
 03	Déplacer, étirer et couper/copier/coller	clips-move-resize
-03	Ajuster l'extension du clip, fusion et multi-sélection	clips-merge-multiselect
 
 03	Presse-papiers (trois types internes au processus)	clipboard-in-process
 03	Étirement, fusion et multi-sélection	clips-merge-multiselect
@@ -38,7 +36,7 @@ chapter	section	anchor
 04	Piste de vélocité	roll-velocity-lane
 04	Quantification et humanisation	roll-quantize-humanize
 04	Outils de gamme / édition par pas	roll-scale-step
-04	Boîte à rythmes : prise en main rapide et dépannage	drum-generation
+04	Boîte à rythmes : prise en main et dépannage	drum-generation
 04	Correction de hauteur (OTCP)	roll-pitch-correction
 05	Commencer l'enregistrement / Monitoring d'entrée	record-panel-input
 05	Où vont les enregistrements	record-landing

@@ -8,7 +8,6 @@ chapter	section	anchor
 01	New project / demo project	project-new-demo
 01	Track, clip and playback	project-first-arrange
 01	Save and export	project-save-export
-02	Eight entries in the File menu	project-file-menu
 
 02	Seven entries in the File menu	project-file-menu
 02	File association and double-click open	file-association
@@ -16,14 +15,13 @@ chapter	section	anchor
 02	Saving is atomic	project-atomic-save
 02	Project files and asset pool	project-container-assets
 02	New from template	project-template-new
-02	Save as template	project-template-save
+02	Save As Template	project-template-save
 02	``Recent'' and Recovery	project-recent-recovery
 02	Project settings	project-settings
 02	Undo is versioning: Time Machine	project-undo-tree
 03	Track types / track header	tracks-types-header
 03	Create clips	clips-create
 03	Move, resize, cut/copy/paste	clips-move-resize
-03	Trim, Merge and Multi-select Editing	clips-merge-multiselect
 
 03	Clipboard (three in-process kinds)	clipboard-in-process
 03	Merge and multi-select editing	clips-merge-multiselect

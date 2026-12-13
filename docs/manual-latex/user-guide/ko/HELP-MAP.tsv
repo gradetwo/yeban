@@ -8,7 +8,6 @@ chapter	section	anchor
 01	새 프로젝트 / 데모 프로젝트	project-new-demo
 01	트랙, 클립과 재생	project-first-arrange
 01	저장과 내보내기	project-save-export
-02	File 메뉴의 여덟 항목	project-file-menu
 
 02	File 메뉴의 일곱 항목	project-file-menu
 02	파일 연결과 두 번 클릭으로 열기	file-association
@@ -23,7 +22,6 @@ chapter	section	anchor
 03	트랙 유형 / 트랙 헤더	tracks-types-header
 03	클립 만들기	clips-create
 03	이동, 크기 조절, 잘라내기/복사/붙여넣기	clips-move-resize
-03	클립 가장자리 조정, 병합, 다중 선택 편집	clips-merge-multiselect
 
 03	클립보드(프로세스 내 세 종류)	clipboard-in-process
 03	병합 및 다중 선택 편집	clips-merge-multiselect
@@ -64,7 +62,7 @@ chapter	section	anchor
 08	스템을 사용하는 경우	export-stems-purpose
 08	단순한 ``완료''가 아니라 영수증 확인하기	export-stems-receipt
 08	프로젝트 패키징과 아카이빙	export-project-archive
-08	MIDI 가져오기 및 내보내기(표준 SMF)	export-midi-import
+08	MIDI 가져오기·내보내기(표준 SMF)	export-midi-import
 08	실험적인 Logic / ALS 내보내기	export-logic-als
 08	가사 타임라인과 재생 마커	export-lyrics-markers
 08	ADM·ALS·Logic의 메타데이터 면	export-adm-metadata
