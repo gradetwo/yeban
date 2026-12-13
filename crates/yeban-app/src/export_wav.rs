@@ -603,13 +603,15 @@ impl WavExportReport {
 }
 
 /// 对已渲染的交错母带施加响度归一化预设，并重算位级摘要。
+type MasterMetricsTuple = (Option<f32>, Option<f32>, Option<f32>);
+
 fn apply_loudness_preset(
     samples: &mut [f32],
     digest: &mut String,
     channels: usize,
     sample_rate: u32,
     preset: &ExportPreset,
-) -> Result<WavLoudnessReport, WavExportError> {
+) -> Result<(WavLoudnessReport, MasterMetricsTuple), WavExportError> {
     if channels != 2 {
         return Err(WavExportError::Loudness(format!(
             "响度归一化只支持立体声母带，本次导出是 {channels} 声道"
@@ -657,15 +659,36 @@ fn apply_loudness_preset(
             }
         }
     }
-    for (index, sample) in samples.iter_mut().enumerate() {
-        *sample = if index % 2 == 0 {
-            left[index / 2]
-        } else {
-            right[index / 2]
-        };
+    for (pair, (&l, &r)) in samples
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(left.iter().zip(right.iter()))
+    {
+        pair[0] = l;
+        pair[1] = r;
     }
     *digest = hex_digest(&RenderOutput::digest_of(samples));
-    Ok(WavLoudnessReport::from_preset_and_outcome(preset, &outcome))
+    let after_metrics = (
+        outcome
+            .after
+            .true_peak_dbtp
+            .is_finite()
+            .then_some(outcome.after.true_peak_dbtp),
+        outcome
+            .after
+            .integrated_lufs
+            .is_finite()
+            .then_some(outcome.after.integrated_lufs),
+        outcome
+            .after
+            .loudness_range_lu
+            .filter(|value| value.is_finite()),
+    );
+    Ok((
+        WavLoudnessReport::from_preset_and_outcome(preset, &outcome),
+        after_metrics,
+    ))
 }
 
 /// 导出文件**字节**的 SHA256（小写十六进制）。读不到文件 ⇒ `None`（⛔ 不编摘要）。
@@ -1421,22 +1444,25 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
         rendered.source_label,
         rendered.digest,
     );
-    let loudness_report = match options.loudness {
-        None => None,
-        Some(preset) => Some(apply_loudness_preset(
-            &mut samples,
-            &mut digest,
-            options.channels,
-            options.sample_rate,
-            &preset,
-        )?),
+    let (loudness_report, precomputed_metrics) = match options.loudness {
+        None => (None, None),
+        Some(preset) => {
+            let (report, metrics) = apply_loudness_preset(
+                &mut samples,
+                &mut digest,
+                options.channels,
+                options.sample_rate,
+                &preset,
+            )?;
+            (Some(report), Some(metrics))
+        }
     };
     if wav_export_cancelled(cancel.as_ref()) {
         return Err(WavExportError::Cancelled);
     }
     let clipped_samples = clipped_sample_count(&samples);
-    let (true_peak_dbtp, integrated_lufs, loudness_range_lu) =
-        measure_master_metrics(&samples, options.channels, options.sample_rate);
+    let (true_peak_dbtp, integrated_lufs, loudness_range_lu) = precomputed_metrics
+        .unwrap_or_else(|| measure_master_metrics(&samples, options.channels, options.sample_rate));
     let headroom_db = true_peak_dbtp.map(|peak| -peak);
     let trim_basis = if true_peak_dbtp.is_some() {
         "truePeakDbtp"
@@ -1598,22 +1624,27 @@ fn render_wav_attempt<B: AsRef<[u8]>>(
     if wav_export_cancelled(cancel.as_ref()) {
         return Err(WavExportError::Cancelled);
     }
-    let loudness_report = match options.loudness {
-        None => None,
-        Some(preset) => Some(apply_loudness_preset(
-            &mut rendered.samples,
-            &mut rendered.digest,
-            options.channels,
-            options.sample_rate,
-            &preset,
-        )?),
+    let (loudness_report, precomputed_metrics) = match options.loudness {
+        None => (None, None),
+        Some(preset) => {
+            let (report, metrics) = apply_loudness_preset(
+                &mut rendered.samples,
+                &mut rendered.digest,
+                options.channels,
+                options.sample_rate,
+                &preset,
+            )?;
+            (Some(report), Some(metrics))
+        }
     };
     if wav_export_cancelled(cancel.as_ref()) {
         return Err(WavExportError::Cancelled);
     }
     let clipped_samples = clipped_sample_count(&rendered.samples);
     let (true_peak_dbfs, integrated_lufs, loudness_range_lu) =
-        measure_master_metrics(&rendered.samples, options.channels, options.sample_rate);
+        precomputed_metrics.unwrap_or_else(|| {
+            measure_master_metrics(&rendered.samples, options.channels, options.sample_rate)
+        });
     if wav_export_cancelled(cancel.as_ref()) {
         return Err(WavExportError::Cancelled);
     }
@@ -2082,35 +2113,44 @@ fn write_interleaved_wav_to_target_with_adm(
             .len();
         return Ok((bytes, 32, durability.warning().map(str::to_owned)));
     }
-    let mut rng =
-        DeterministicDitherRng::new(u32::try_from(seed & u64::from(u32::MAX)).unwrap_or(1));
-    let buffer = quantize(samples, bit_depth, &mut rng);
-    let format = format_of(&buffer, channels.max(1), sample_rate);
     if adm.is_some() && container != ExportContainer::Bw64 {
         return Err(WavExportError::Write(
             "ADM 元数据只允许写进 BW64 容器；当前容器是 WAV，拒绝在任何字节落地前执行".to_owned(),
         ));
     }
-    let durability = match container {
-        ExportContainer::Wav => {
-            write_plain_wav_to_target(target, &format, &buffer).map_err(map_wav_publish_error)?
-        }
-        ExportContainer::Bw64 => {
-            write_bw64_to_target(target, &format, &buffer, samples.len(), channels, adm)?
-        }
+    // T-FIX-2016544（裁决 3621 F-03）：回执位深必须是**实际写出**的位深，
+    // FLAC 走自己的量化器，同时跳过无用的整曲 `quantize()` PCM 缓冲分配。
+    let (written_bits, durability) = match container {
         ExportContainer::Flac => {
-            // 32f 已在入口被拒（见上）；这里只剩 16 / 24 位两条真实编码路径。
-            let flac_bytes = match bit_depth {
-                BitDepth::Int24 => {
-                    yeban_render::flac::encode_flac_pcm24(samples, sample_rate, channels)
-                }
-                BitDepth::Int16 => {
-                    yeban_render::flac::encode_flac_pcm16(samples, sample_rate, channels)
-                }
+            let (flac_bytes, bits) = match bit_depth {
+                BitDepth::Int24 => (
+                    yeban_render::flac::encode_flac_pcm24(samples, sample_rate, channels),
+                    24u16,
+                ),
+                BitDepth::Int16 => (
+                    yeban_render::flac::encode_flac_pcm16(samples, sample_rate, channels),
+                    16u16,
+                ),
                 BitDepth::Float32 => unreachable!("32f + FLAC 已在入口被响亮拒绝"),
-            }
-            .map_err(|error| WavExportError::Write(error.to_string()))?;
-            write_lossy_to_target(target, &flac_bytes)?
+            };
+            let flac_bytes =
+                flac_bytes.map_err(|error| WavExportError::Write(error.to_string()))?;
+            (bits, write_lossy_to_target(target, &flac_bytes)?)
+        }
+        ExportContainer::Wav | ExportContainer::Bw64 => {
+            let mut rng =
+                DeterministicDitherRng::new(u32::try_from(seed & u64::from(u32::MAX)).unwrap_or(1));
+            let buffer = quantize(samples, bit_depth, &mut rng);
+            let format = format_of(&buffer, channels.max(1), sample_rate);
+            let durability = match container {
+                ExportContainer::Wav => write_plain_wav_to_target(target, &format, &buffer)
+                    .map_err(map_wav_publish_error)?,
+                ExportContainer::Bw64 => {
+                    write_bw64_to_target(target, &format, &buffer, samples.len(), channels, adm)?
+                }
+                _ => unreachable!(),
+            };
+            (format.bits_per_sample, durability)
         }
         ExportContainer::Mp3 | ExportContainer::Ogg => {
             unreachable!("有损编码分支已在量化之前返回")
@@ -2119,18 +2159,6 @@ fn write_interleaved_wav_to_target_with_adm(
     let bytes = std::fs::metadata(target.path())
         .map_err(|error| WavExportError::Io(error.to_string()))?
         .len();
-    // T-FIX-2016544（裁决 3621 F-03）：回执位深必须是**实际写出**的位深，
-    // 不能拿 `format_of(&buffer)` 的请求值充数（FLAC 走自己的量化器）。
-    let written_bits = match container {
-        ExportContainer::Flac => match bit_depth {
-            BitDepth::Int24 => 24,
-            BitDepth::Int16 | BitDepth::Float32 => 16,
-        },
-        ExportContainer::Wav | ExportContainer::Bw64 => format.bits_per_sample,
-        ExportContainer::Mp3 | ExportContainer::Ogg => {
-            unreachable!("有损编码分支已在量化之前返回")
-        }
-    };
     Ok((bytes, written_bits, durability.warning().map(str::to_owned)))
 }
 

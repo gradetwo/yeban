@@ -1,13 +1,12 @@
 //! 保存一个 `.yeban` 工程 —— **原子落盘**（`[ARCH-SEC-004]`）的最小实现。
 
-use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use yeban_model::container::{ContainerError, ProjectArchive, write_project_container};
+use yeban_model::container::{ContainerError, ProjectArchive};
 use yeban_model::ids::{AssetHash, EntityId};
 use yeban_model::project::{ClipContent, DEFAULT_WRITER_VERSION, YebanProjectV1};
 
@@ -50,16 +49,6 @@ fn sweep_stale_temp_files(target: &Path) -> usize {
         }
     }
     removed
-}
-
-/// 写出前把工程的 `writer_version` 更新为**本次构建**的标识。
-fn stamped_for_write(project: &YebanProjectV1) -> Cow<'_, YebanProjectV1> {
-    if project.writer_version == DEFAULT_WRITER_VERSION {
-        return Cow::Borrowed(project);
-    }
-    let mut stamped = project.clone();
-    stamped.writer_version = DEFAULT_WRITER_VERSION.to_owned();
-    Cow::Owned(stamped)
 }
 
 /// 一次成功保存的读数（`ui/force_save` 的结构化回执就用它）。
@@ -317,8 +306,19 @@ pub fn save_project_file(
     if audio_clips > 0 {
         return Err(SaveError::RequiresArchive { audio_clips });
     }
-    let stamped = stamped_for_write(project);
-    let bytes = write_project_container(stamped.as_ref(), &[], &BTreeMap::new())?;
+    let project_json = yeban_model::container::serialize_project_with_writer_version(
+        project,
+        DEFAULT_WRITER_VERSION,
+    )?;
+    let empty_verified = BTreeSet::new();
+    let bytes = yeban_model::container::write_project_container_preencoded_verified(
+        &project_json,
+        &[],
+        &[],
+        &[],
+        None,
+        &empty_verified,
+    )?;
     let _lock = acquire_write_lock(path)?;
     write_file_atomically(&bytes, path)
 }
@@ -512,12 +512,18 @@ fn save_archive_parts_file_with<B: AssetBytes>(
         .map(|(name, data)| (name.as_str(), data.as_slice()))
         .collect();
     report_save_progress(progress, SAVE_PACK_START_PERCENT);
-    let bytes = yeban_model::container::write_project_container_with_proposals_borrowed(
-        stamped_for_write(project).as_ref(),
+    let project_json = yeban_model::container::serialize_project_with_writer_version(
+        project,
+        DEFAULT_WRITER_VERSION,
+    )?;
+    let empty_verified = BTreeSet::new();
+    let bytes = yeban_model::container::write_project_container_preencoded_verified(
+        &project_json,
         history_dag,
         &borrowed_assets,
         &borrowed_presets,
         proposals,
+        &empty_verified,
     )?;
     report_save_progress(progress, SAVE_PACK_DONE_PERCENT);
     let _lock = if held_lock.is_some() {

@@ -475,7 +475,7 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
             .collect();
         ui.set_note_velocities(lengths(&vals));
     }
-    let text = selected_velocity_number_text(view, single_selected_ulid.as_deref());
+    let text = selected_velocity_number_text(view, &indices, single_selected_ulid.as_deref());
     if ui.get_velocity_number_text().as_str() != text {
         ui.set_velocity_number_text(text.into());
     }
@@ -549,10 +549,21 @@ pub fn apply_scroll_view(ui: &MainWindow, view: &ViewState, viewport_width: f32,
 }
 
 /// 力度数值框应显示的文本：唯一选中音符的**权威**力度（0–127）。
-fn selected_velocity_number_text(view: &ViewState, single_selected: Option<&str>) -> String {
+/// 优先在当前可见索引 `visible_indices` 中 O(visible) 命中，再回退全表扫描。
+fn selected_velocity_number_text(
+    view: &ViewState,
+    visible_indices: &[usize],
+    single_selected: Option<&str>,
+) -> String {
     let Some(selected) = single_selected else {
         return String::new();
     };
+    if let Some(&idx) = visible_indices
+        .iter()
+        .find(|&&idx| view.notes[idx].id == selected)
+    {
+        return view.notes[idx].velocity.to_string();
+    }
     view.notes
         .iter()
         .find(|note| note.id == selected)

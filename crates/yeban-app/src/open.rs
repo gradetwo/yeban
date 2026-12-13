@@ -199,6 +199,15 @@ pub fn open_project_archive(
     bytes: &[u8],
     limits: &ContainerLimits,
 ) -> Result<ProjectArchive, OpenError> {
+    let (archive, _) = open_project_archive_with_audit(bytes, limits)?;
+    Ok(archive)
+}
+
+/// 内部入口：只做一次 `audit_project_assets`，避免 stepwise 打开链路重复解析 `history.dag` 三次。
+fn open_project_archive_with_audit(
+    bytes: &[u8],
+    limits: &ContainerLimits,
+) -> Result<(ProjectArchive, AssetAudit), OpenError> {
     let mut archive = read_project_container(bytes, limits)?;
     let backfilled = backfill_audio_index_from_pool(&mut archive);
     if backfilled > 0 {
@@ -219,7 +228,7 @@ pub fn open_project_archive(
             first.referenced_by.join(", ")
         ));
     }
-    Ok(archive)
+    Ok((archive, audit))
 }
 
 /// 按资产池字节补登 `project.assets` 缺失的索引项，返回补登条数。
@@ -279,14 +288,18 @@ pub fn open_project_archive_file(
 ) -> Result<ProjectArchive, OpenError> {
     let path = path.as_ref();
     let bytes = read_capped(path, options.max_file_bytes)?;
-    let archive = open_project_archive(&bytes, &options.limits)?;
+    let (archive, audit) = open_project_archive_with_audit(&bytes, &options.limits)?;
     if options.strict_preset_references {
         validate_preset_references(&archive)?;
     }
     if options.strict_missing_assets
-        && let Some(error) = strict_missing_asset_error(&archive)
+        && let Some(first) = audit.missing.first()
     {
-        return Err(error);
+        return Err(OpenError::MissingAsset {
+            hash: first.hash.clone(),
+            referenced_by: first.referenced_by.clone(),
+            missing_count: audit.missing.len(),
+        });
     }
     Ok(archive)
 }
@@ -403,8 +416,8 @@ pub(crate) fn open_project_document_file_stepwise(
         return Ok(None);
     }
     on_phase(OpenLoadPhase::Decoding, 0.55, Some(file_bytes));
-    let archive = match open_project_archive(&bytes, &options.limits) {
-        Ok(archive) => archive,
+    let (archive, asset_audit) = match open_project_archive_with_audit(&bytes, &options.limits) {
+        Ok(pair) => pair,
         Err(OpenError::Container(container)) if !has_zip_signature(&bytes) => {
             return Err(OpenError::NotAYebanContainer {
                 path: path.to_path_buf(),
@@ -421,11 +434,14 @@ pub(crate) fn open_project_document_file_stepwise(
         validate_preset_references(&archive)?;
     }
     if options.strict_missing_assets
-        && let Some(error) = strict_missing_asset_error(&archive)
+        && let Some(first) = asset_audit.missing.first()
     {
-        return Err(error);
+        return Err(OpenError::MissingAsset {
+            hash: first.hash.clone(),
+            referenced_by: first.referenced_by.clone(),
+            missing_count: asset_audit.missing.len(),
+        });
     }
-    let asset_audit = audit_project_assets(&archive);
     Ok(Some(OpenedProject {
         archive,
         file_bytes,
@@ -548,16 +564,6 @@ fn collect_asset_references(
 }
 
 /// 把审计出的缺口升级成**打开失败**；`None` 表示没有缺口。
-fn strict_missing_asset_error(archive: &ProjectArchive) -> Option<OpenError> {
-    let audit = audit_project_assets(archive);
-    let first = audit.missing.first()?;
-    Some(OpenError::MissingAsset {
-        hash: first.hash.clone(),
-        referenced_by: first.referenced_by.clone(),
-        missing_count: audit.missing.len(),
-    })
-}
-
 /// **跨层资产核对**：枚举工程 / 历史里的可解析引用，与容器资产池做双向差集。
 #[must_use]
 pub fn audit_project_assets(archive: &ProjectArchive) -> AssetAudit {

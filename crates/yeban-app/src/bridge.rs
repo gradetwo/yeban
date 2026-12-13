@@ -1523,14 +1523,14 @@ impl PartialEq<InlineUlid> for &str {
 }
 
 /// 视图里的一个 MIDI 音符（卷帘与力度泳道共享同一份投影）。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NoteView {
     /// 视图内序号（片段池键序 → 音符键序，去重保序）。
     pub index: usize,
     /// `MidiNote::id` 的 26 字符规范文本 —— `note-{ulid}-rect` 的 `{ulid}` 段（栈内联零堆分配）。
     pub id: InlineUlid,
-    /// 来自哪个片段池条目（`ClipPoolEntry::id`），让音符身份可回溯（按片段共享，避免十万音符逐条堆分配）。
-    pub clip_id: std::sync::Arc<str>,
+    /// 来自哪个片段池条目（`ClipPoolEntry::id`），栈内联 `Copy` 消除十万音符逐条 `Arc` 原子增减与逐项 Drop。
+    pub clip_id: InlineUlid,
     /// 起始 tick（`MidiNote::start_tick`）。
     pub start_tick: u64,
     /// 结束 tick（`start_tick + duration_ticks`，`checked_add`）。
@@ -6756,27 +6756,41 @@ impl ViewState {
             }
         }
         let mut notes: Vec<NoteView> = Vec::with_capacity(total_notes);
-        let mut seen: HashSet<EntityId> = if midi_clip_count > 1 {
-            HashSet::with_capacity(total_notes)
-        } else {
-            HashSet::new()
-        };
+        let mut right_edges: Vec<f32> = Vec::with_capacity(total_notes);
+        let mut x_keys: Vec<(u32, u32)> = Vec::with_capacity(total_notes);
+        let mut seen: HashSet<EntityId, std::hash::BuildHasherDefault<FastEntityHasher>> =
+            if midi_clip_count > 1 {
+                HashSet::with_capacity_and_hasher(
+                    total_notes,
+                    std::hash::BuildHasherDefault::default(),
+                )
+            } else {
+                HashSet::default()
+            };
+        let mut notes_already_sorted = true;
+        let mut all_x_nonneg_finite = true;
+        let mut prev_x_bits = 0u32;
         for entry in project.clip_pool.values() {
             let entry_notes = some_or_continue!(entry.content.notes());
             let placement_start_tick = clip_start_ticks.get(&entry.id).copied().unwrap_or(0);
-            let clip_id: std::sync::Arc<str> = std::sync::Arc::from(entry.id.to_canonical_string());
+            let clip_id = InlineUlid::from_entity_id(entry.id);
             for note in entry_notes.values() {
                 if midi_clip_count > 1 && !seen.insert(note.id) {
                     continue;
                 }
                 let index = notes.len();
-                notes.push(note_view(
-                    &clip_id,
-                    note,
-                    placement_start_tick,
-                    index,
-                    ticks_per_pixel,
-                )?);
+                let nv = note_view(clip_id, note, placement_start_tick, index, ticks_per_pixel)?;
+                let x = nv.x;
+                let x_bits = x.to_bits();
+                if !(x.is_finite() && x.is_sign_positive()) {
+                    all_x_nonneg_finite = false;
+                } else if index > 0 && x_bits < prev_x_bits {
+                    notes_already_sorted = false;
+                }
+                prev_x_bits = x_bits;
+                x_keys.push((x_bits, index as u32));
+                right_edges.push(x + nv.width);
+                notes.push(nv);
             }
         }
 
@@ -6803,21 +6817,12 @@ impl ViewState {
             bar_positions.push(as_px(tick_to_px(tick, ticks_per_pixel)?));
         }
 
-        let note_x_order: Vec<u32> = if notes.len() <= 1
-            || notes
-                .windows(2)
-                .all(|w| w[0].x.total_cmp(&w[1].x) != std::cmp::Ordering::Greater)
-        {
-            (0..notes.len() as u32).collect()
-        } else {
-            let mut keyed: Vec<(f32, u32)> = notes
-                .iter()
-                .enumerate()
-                .map(|(i, n)| (n.x, i as u32))
-                .collect();
-            keyed.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-            keyed.into_iter().map(|(_, idx)| idx).collect()
-        };
+        let note_x_order: Vec<u32> =
+            if notes.len() <= 1 || (all_x_nonneg_finite && notes_already_sorted) {
+                (0..notes.len() as u32).collect()
+            } else {
+                radix_sort_note_x_order(&notes, x_keys, all_x_nonneg_finite)
+            };
         let block_count = note_x_order.len().div_ceil(NOTE_BLOCK_SIZE);
         let mut note_block_max_right = Vec::with_capacity(block_count);
         let mut note_block_prefix_max = Vec::with_capacity(block_count);
@@ -6825,8 +6830,7 @@ impl ViewState {
         for chunk in note_x_order.chunks(NOTE_BLOCK_SIZE) {
             let mut block_max = f32::NEG_INFINITY;
             for &idx in chunk {
-                let n = &notes[idx as usize];
-                let r = n.x + n.width;
+                let r = right_edges[idx as usize];
                 if r > block_max {
                     block_max = r;
                 }
@@ -8647,9 +8651,96 @@ pub fn pan_display(pan_millis: i32) -> String {
     format!("{side}{percent}")
 }
 
+/// 仅用于临时 `EntityId` 去重集合的轻量确定性哈希（避免 SipHash 在 10 万音符投影上占 2–3ms）。
+#[derive(Default)]
+struct FastEntityHasher(u64);
+
+impl std::hash::Hasher for FastEntityHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut h = self.0;
+        let (chunks, remainder) = bytes.as_chunks::<8>();
+        for &chunk in chunks {
+            let w = u64::from_le_bytes(chunk);
+            h = (h.rotate_left(5) ^ w).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+        for &b in remainder {
+            h = (h.rotate_left(5) ^ u64::from(b)).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+        self.0 = h;
+    }
+
+    #[inline]
+    fn write_u128(&mut self, i: u128) {
+        let lo = i as u64;
+        let hi = (i >> 64) as u64;
+        self.0 = ((self.0 ^ lo).wrapping_mul(0x517c_c1b7_2722_0a95) ^ hi)
+            .wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    #[inline]
+    fn write_u64(&mut self, i: u64) {
+        self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
 /// 投影一个 MIDI 音符：身份 / 力度来自模型，**位置**由 tick / 音高整数派生。
+/// 对非负有限 `NoteView::x` 按 `(x, index)` 做 O(N) 稳定 8-bit LSD 基数排序。
+/// 非负 IEEE-754 `f32` 的 `to_bits()` 与 `f32::total_cmp` 严格保序，稳定基数排序天然保持
+/// 相等 `x` 的 `index` 升序；对小数组或异常浮点退回 `sort_unstable_by`。
+fn radix_sort_note_x_order(
+    notes: &[NoteView],
+    mut src: Vec<(u32, u32)>,
+    all_nonneg_finite: bool,
+) -> Vec<u32> {
+    let n = notes.len();
+    if n < 256 || !all_nonneg_finite {
+        let mut keyed: Vec<(f32, u32)> = notes
+            .iter()
+            .enumerate()
+            .map(|(i, note)| (note.x, i as u32))
+            .collect();
+        keyed.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        return keyed.into_iter().map(|(_, idx)| idx).collect();
+    }
+    let mut counts = [[0u32; 256]; 4];
+    for &(bits, _) in &src {
+        counts[0][(bits & 0xFF) as usize] += 1;
+        counts[1][((bits >> 8) & 0xFF) as usize] += 1;
+        counts[2][((bits >> 16) & 0xFF) as usize] += 1;
+        counts[3][((bits >> 24) & 0xFF) as usize] += 1;
+    }
+    let mut dst: Vec<(u32, u32)> = vec![(0, 0); n];
+    let n_u32 = n as u32;
+    for (pass, hist) in counts.iter().enumerate() {
+        let shift = pass * 8;
+        if hist.contains(&n_u32) {
+            continue;
+        }
+        let mut offsets = [0usize; 256];
+        let mut sum = 0usize;
+        for b in 0..256 {
+            offsets[b] = sum;
+            sum += hist[b] as usize;
+        }
+        for &item in &src {
+            let bucket = ((item.0 >> shift) & 0xFF) as usize;
+            let pos = offsets[bucket];
+            dst[pos] = item;
+            offsets[bucket] = pos + 1;
+        }
+        std::mem::swap(&mut src, &mut dst);
+    }
+    src.into_iter().map(|(_, idx)| idx).collect()
+}
+
 fn note_view(
-    clip_id: &std::sync::Arc<str>,
+    clip_id: InlineUlid,
     note: &MidiNote,
     placement_start_tick: u64,
     index: usize,
@@ -8669,7 +8760,7 @@ fn note_view(
     Ok(NoteView {
         index,
         id: InlineUlid::from_entity_id(note.id),
-        clip_id: std::sync::Arc::clone(clip_id),
+        clip_id,
         start_tick,
         end_tick,
         duration_ticks: note.duration_ticks,

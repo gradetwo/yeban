@@ -1013,8 +1013,8 @@ fn decode_with_yeban_decode(
             if channels > 2 {
                 return Err(unsupported_channel_count(path, channels));
             }
-            let pcm: Vec<f32> = asset.samples().to_vec();
             let sample_rate = asset.sample_rate();
+            let pcm: Vec<f32> = asset.into_samples();
             let frame_count = pcm.len() / usize::from(channels.max(1));
             let describe = format!(
                 "file({} frames={} channels={} rate={})",
@@ -1322,6 +1322,7 @@ pub fn sample_file_inventory(sfz_path: &Path) -> Result<SampleFileInventory, Str
     }) else {
         return Err(format!("SFZ 区域读取失败：{}", sfz_path.display()));
     };
+    let resolver = SamplePathResolver::new(sfz_path);
     for (raw, silence, waveform) in items {
         if silence || waveform {
             continue;
@@ -1330,7 +1331,8 @@ pub fn sample_file_inventory(sfz_path: &Path) -> Result<SampleFileInventory, Str
             continue;
         }
         inventory.referenced += 1;
-        let present = resolve_sample_path(sfz_path, Path::new(&raw))
+        let present = resolver
+            .resolve(Path::new(&raw))
             .map(|resolved| resolved.is_file())
             .unwrap_or(false);
         if !present {
@@ -1379,6 +1381,20 @@ pub fn build_region_samples(
     build_region_samples_cancellable(instrument, sfz_path, &generation, &|_| {})
 }
 
+/// 缓存 48 kHz 440 Hz 回退正弦（共享 `Arc<Vec<f32>>`，避免每轨重复合成 48k 次 `sin()`）。
+fn cached_fallback_sine(engine_hz: f32) -> InMemorySample {
+    if engine_hz.to_bits() == 48_000.0_f32.to_bits() {
+        static SINE_48K: std::sync::OnceLock<InMemorySample> = std::sync::OnceLock::new();
+        return SINE_48K
+            .get_or_init(|| InMemorySample::sine(440.0, 48_000.0, 48_000))
+            .clone();
+    }
+    let sample_frames = usize::try_from(engine_hz.max(1.0) as u64)
+        .unwrap_or(48_000)
+        .max(1);
+    InMemorySample::sine(440.0, engine_hz, sample_frames)
+}
+
 /// 与 [`build_region_samples`] 相同，但**可取消、可报进度**（T-FIX-2016177，
 /// GUI `load-sfz` 用）：每解码一份文件样本前检查 `cancel`，被取消即
 /// `Err(Cancelled)`（已解码的表直接丢弃，调用方不得半用）；每解码完一份
@@ -1424,7 +1440,165 @@ pub fn build_region_samples_cancellable(
         })
         .count();
     let mut decoded: usize = 0;
-    for (raw, silence, waveform, keycenter) in items {
+    // 去重文件样本列表（按首次出现保序），样本数 >= 4 时在最多 8 条 scoped worker 线程上并行解码，
+    // 仍严格按确定性原序汇总 `table` / `describe` / `missing` / `missing_reasons` 并实时检查取消标志。
+    let mut unique_items: Vec<(
+        String,
+        bool,
+        Option<yeban_sfz::instrument::BuiltinWaveform>,
+        i32,
+    )> = Vec::new();
+    let mut seen_keys: BTreeSet<String> = BTreeSet::new();
+    for item in items {
+        if seen_keys.insert(item.0.clone()) {
+            unique_items.push(item);
+        }
+    }
+    let file_indices: Vec<usize> = unique_items
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, (_, silence, waveform, _))| {
+            (!*silence && waveform.is_none()).then_some(idx)
+        })
+        .collect();
+    let resolver = SamplePathResolver::new(sfz_path);
+    if file_indices.len() >= 4 {
+        type MissingSampleEntry = ((String, String), MissingSample);
+        type DecodedSampleOutcome = (InMemorySample, String, Option<MissingSampleEntry>);
+        let worker_count = std::thread::available_parallelism()
+            .map(std::num::NonZeroUsize::get)
+            .unwrap_or(4)
+            .clamp(2, 8)
+            .min(file_indices.len());
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let aborted = std::sync::atomic::AtomicBool::new(false);
+        let (tx, rx) = std::sync::mpsc::channel::<(usize, String, DecodedSampleOutcome)>();
+        let mut results: Vec<Option<DecodedSampleOutcome>> =
+            (0..file_indices.len()).map(|_| None).collect();
+        std::thread::scope(|scope| {
+            for _ in 0..worker_count {
+                let tx = tx.clone();
+                let next_ref = &next;
+                let aborted_ref = &aborted;
+                let unique_ref = &unique_items;
+                let file_indices_ref = &file_indices;
+                let resolver_ref = &resolver;
+                scope.spawn(move || {
+                    loop {
+                        if aborted_ref.load(std::sync::atomic::Ordering::Relaxed)
+                            || cancel.is_cancelled()
+                        {
+                            aborted_ref.store(true, std::sync::atomic::Ordering::Relaxed);
+                            break;
+                        }
+                        let slot = next_ref.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if slot >= file_indices_ref.len() {
+                            break;
+                        }
+                        let raw = &unique_ref[file_indices_ref[slot]].0;
+                        let outcome = match resolver_ref.resolve(Path::new(raw)) {
+                            Ok(resolved) => match decode_sample_classified(&resolved) {
+                                Ok((in_memory, _, det)) => (in_memory, det, None),
+                                Err(failure) => {
+                                    let detail = failure.message();
+                                    let line = format!("in-memory-sine(440Hz, 回退: {detail})");
+                                    let miss = (
+                                        (raw.clone(), detail),
+                                        MissingSample {
+                                            sample: raw.clone(),
+                                            path: failure.path,
+                                            reason: failure.reason,
+                                            detail: failure.detail,
+                                        },
+                                    );
+                                    (cached_fallback_sine(48_000.0), line, Some(miss))
+                                }
+                            },
+                            Err(error) => {
+                                let detail = error.to_string();
+                                let reason = classify_resolve_error(sfz_path, raw, &error);
+                                let line = format!("in-memory-sine(440Hz, 回退: {detail})");
+                                let miss = (
+                                    (raw.clone(), detail.clone()),
+                                    MissingSample {
+                                        sample: raw.clone(),
+                                        path: raw.clone(),
+                                        reason,
+                                        detail,
+                                    },
+                                );
+                                (cached_fallback_sine(48_000.0), line, Some(miss))
+                            }
+                        };
+                        let current_file = Path::new(raw)
+                            .file_name()
+                            .map(|name| name.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| raw.clone());
+                        if tx.send((slot, current_file, outcome)).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+            drop(tx);
+            for (idx, (slot, current_file, outcome)) in rx.into_iter().enumerate() {
+                results[slot] = Some(outcome);
+                on_progress(SfzLoadProgress {
+                    decoded: idx + 1,
+                    total,
+                    current_file,
+                });
+            }
+        });
+        if aborted.load(std::sync::atomic::Ordering::Relaxed) || cancel.is_cancelled() {
+            return Err(SfzLoadError::Cancelled("用户取消了 SFZ 装载".to_owned()));
+        }
+        let mut file_cursor = 0usize;
+        for (idx, (raw, silence, waveform, keycenter)) in unique_items.into_iter().enumerate() {
+            let (in_memory, line) = if let Some(waveform) = waveform {
+                (
+                    builtin_waveform_sample_data(waveform, keycenter),
+                    format!(
+                        "{BUILTIN_WAVEFORM_SOURCE_PREFIX}({})",
+                        waveform.sample_name()
+                    ),
+                )
+            } else if silence {
+                (
+                    InMemorySample {
+                        pcm: Arc::new(Vec::new()),
+                        channels: 1,
+                        sample_hz: 48_000.0,
+                        loop_points: None,
+                        dfd: None,
+                    },
+                    BUILTIN_SILENCE_SOURCE.to_owned(),
+                )
+            } else {
+                debug_assert_eq!(file_indices[file_cursor], idx);
+                let (in_memory, line, miss) = results[file_cursor]
+                    .take()
+                    .ok_or_else(|| SfzLoadError::Cancelled("用户取消了 SFZ 装载".to_owned()))?;
+                file_cursor += 1;
+                if let Some((m_pair, m_reason)) = miss {
+                    missing.push(m_pair);
+                    missing_reasons.push(m_reason);
+                }
+                (in_memory, line)
+            };
+            if describe.is_empty() {
+                describe = line;
+            }
+            table.insert(raw, in_memory);
+        }
+        return Ok(RegionSampleTable {
+            samples: Arc::new(table),
+            describe,
+            missing,
+            missing_reasons,
+        });
+    }
+    for (raw, silence, waveform, keycenter) in unique_items {
         if table.contains_key(&raw) {
             continue;
         }
@@ -1450,7 +1624,7 @@ pub fn build_region_samples_cancellable(
             if cancel.is_cancelled() {
                 return Err(SfzLoadError::Cancelled("用户取消了 SFZ 装载".to_owned()));
             }
-            match resolve_sample_path(sfz_path, Path::new(&raw)) {
+            match resolver.resolve(Path::new(&raw)) {
                 Ok(resolved) => match decode_sample_classified(&resolved) {
                     Ok((in_memory, _, det)) => {
                         line = det;
@@ -1575,19 +1749,27 @@ pub fn region_sample_for(
 ) -> Result<Option<(InMemorySample, String)>, String> {
     let maybe_sample = instrument
         .with_instrument(|parsed| {
-            parsed
-                .regions()
-                .iter()
-                .find(|region| region.matches_key(note) && region.matches_velocity(velocity))
-                .map(|region| {
-                    if region.is_builtin_silence() {
-                        (None, None)
-                    } else if let Some(waveform) = region.builtin_waveform() {
-                        (None, Some((waveform, region.pitch_keycenter)))
-                    } else {
-                        (Some(region.sample_path().into_owned()), None)
-                    }
-                })
+            let regions = parsed.regions();
+            let hit = if note < 128 {
+                parsed
+                    .key_bucket_indices(note)
+                    .iter()
+                    .map(|&idx| &regions[idx as usize])
+                    .find(|region| region.matches_key(note) && region.matches_velocity(velocity))
+            } else {
+                regions
+                    .iter()
+                    .find(|region| region.matches_key(note) && region.matches_velocity(velocity))
+            };
+            hit.map(|region| {
+                if region.is_builtin_silence() {
+                    (None, None)
+                } else if let Some(waveform) = region.builtin_waveform() {
+                    (None, Some((waveform, region.pitch_keycenter)))
+                } else {
+                    (Some(region.sample_path().into_owned()), None)
+                }
+            })
         })
         .map_err(|error| format!("SFZ 乐器文本解析失败: {error}"))?;
     let Some((sample_opt, waveform_opt)) = maybe_sample else {
@@ -2594,6 +2776,8 @@ pub struct SfzTrackSource {
     pan: (f32, f32),
     /// 每个音符的渲染状态。
     notes: Vec<SfzNoteState>,
+    /// 单调推进的首个可能仍活跃的音符下标（`notes` 按 `start_frame` 升序，跳过已播完音符）。
+    first_active_note: usize,
 }
 
 /// 一个音符的离线渲染状态。
@@ -2623,13 +2807,10 @@ impl SfzTrackSource {
         engine_hz: f32,
         channels: usize,
     ) -> Self {
-        let sample_frames = usize::try_from(engine_hz.max(1.0) as u64)
-            .unwrap_or(48_000)
-            .max(1);
         Self {
             cc_seeds: cc_seeds_of(&instrument),
             instrument,
-            sample: InMemorySample::sine(440.0, engine_hz, sample_frames),
+            sample: cached_fallback_sine(engine_hz),
             engine_hz,
             channels: channels.max(1),
             track_gain: 1.0,
@@ -2646,6 +2827,7 @@ impl SfzTrackSource {
                     rendered: 0,
                 })
                 .collect(),
+            first_active_note: 0,
             per_note: Vec::new(),
             samples: None,
             describe: String::new(),
@@ -2900,25 +3082,40 @@ impl SfzTrackSource {
 impl yeban_render::render::AudioSource for SfzTrackSource {
     /// ⭐ 定位语义（第五份报告 B-1 的冷启动定位 + 跨起点追补，与引擎源同口径）。
     fn seek_to(&mut self, frame: u64) -> Result<(), String> {
-        for index in (0..self.notes.len()).rev() {
-            let note = &self.notes[index];
+        let mut keep = Vec::with_capacity(self.notes.len());
+        for note in &self.notes {
             let ended = note.start_frame < frame
                 && note.start_frame.saturating_add(note.target_frames) <= frame;
-            if ended {
-                self.notes.remove(index);
-                if index < self.per_note.len() {
-                    self.per_note.remove(index);
-                }
-                if index < self.occurrences.len() {
-                    self.occurrences.remove(index);
-                }
-            }
+            keep.push(!ended);
+        }
+        let mut i = 0usize;
+        self.notes.retain(|_| {
+            let k = keep[i];
+            i += 1;
+            k
+        });
+        if !self.per_note.is_empty() {
+            let mut j = 0usize;
+            self.per_note.retain(|_| {
+                let k = keep.get(j).copied().unwrap_or(true);
+                j += 1;
+                k
+            });
+        }
+        if !self.occurrences.is_empty() {
+            let mut j = 0usize;
+            self.occurrences.retain(|_| {
+                let k = keep.get(j).copied().unwrap_or(true);
+                j += 1;
+                k
+            });
         }
         for note in &mut self.notes {
             note.scratch_l = Vec::new();
             note.scratch_r = Vec::new();
             note.rendered = 0;
         }
+        self.first_active_note = 0;
         Ok(())
     }
 
@@ -2933,10 +3130,28 @@ impl yeban_render::render::AudioSource for SfzTrackSource {
         let block_start = context.first_frame;
         let block_end = block_start + frames as u64;
         let (gain_l, gain_r) = self.pan;
-        for index in 0..self.notes.len() {
+        // 推进单调活跃游标：已完全播完的音符立即释放其 scratch 缓冲并跳过。
+        while self.first_active_note < self.notes.len() {
+            let note = &self.notes[self.first_active_note];
+            if note.rendered > 0 {
+                let limit = note
+                    .rendered
+                    .min(note.scratch_l.len())
+                    .min(note.scratch_r.len()) as u64;
+                if block_start >= note.start_frame.saturating_add(limit) {
+                    let done = &mut self.notes[self.first_active_note];
+                    done.scratch_l = Vec::new();
+                    done.scratch_r = Vec::new();
+                    self.first_active_note += 1;
+                    continue;
+                }
+            }
+            break;
+        }
+        for index in self.first_active_note..self.notes.len() {
             let note_start = self.notes[index].start_frame;
             if block_end <= note_start {
-                continue;
+                break;
             }
             let window_start = block_start.saturating_sub(note_start);
             let window_end = (block_end - note_start).min(u64::from(u32::MAX));
@@ -2951,6 +3166,17 @@ impl yeban_render::render::AudioSource for SfzTrackSource {
                 .min(state.scratch_r.len());
             let lo = usize::try_from(window_start).unwrap_or(usize::MAX);
             let hi = usize::try_from(window_end).unwrap_or(usize::MAX).min(limit);
+            if lo >= hi {
+                if block_start >= note_start.saturating_add(limit as u64)
+                    && (!self.notes[index].scratch_l.is_empty()
+                        || !self.notes[index].scratch_r.is_empty())
+                {
+                    self.notes[index].scratch_l = Vec::new();
+                    self.notes[index].scratch_r = Vec::new();
+                }
+                continue;
+            }
+            let state = &self.notes[index];
             for offset in lo..hi {
                 let frame_in_block = if note_start >= block_start {
                     usize::try_from(note_start - block_start).unwrap_or(usize::MAX) + offset

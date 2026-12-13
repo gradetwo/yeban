@@ -440,10 +440,8 @@ pub fn dragged_track_base_px(start_px: u32, delta_px: f32, percent: u32) -> u32 
 /// 第 `index` 条轨道的**身份**（[`crate::bridge::TrackView::id`]，26 字符 `EntityId` 文本）。
 pub(super) fn track_id_at(ui: &MainWindow, index: i32) -> Option<String> {
     let index = usize::try_from(index).ok()?;
-    read_strings(&ui.get_track_ids())
-        .into_iter()
-        .nth(index)
-        .filter(|id| !id.is_empty())
+    let id = ui.get_track_ids().row_data(index)?;
+    (!id.is_empty()).then(|| id.to_string())
 }
 
 /// 行高视图态变了之后的**轻量几何重投影**（跳过音符/片段/设备/SVG/文件系统，120Hz 拖拽与纵向缩放零卡顿）。

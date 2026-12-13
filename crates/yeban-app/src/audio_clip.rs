@@ -859,8 +859,136 @@ fn read_extended_80(bytes: &[u8]) -> Result<u32, String> {
     Ok(value.round() as u32)
 }
 
-/// WAV 解码：与 MCP 渲染腿共用 `yeban_decode::decode_bytes`（symphonia）这**同一个入口**。
+/// 标准未压缩 RIFF/WAVE（16/24-bit PCM 或 32-bit IEEE 浮点，1–2 声道）零 Symphonia 快路径，
+/// 与 `yeban_decode::decode_bytes` 逐样本完全一致；遇非标准/损坏/扩展格式无缝回退到 `yeban_decode`。
+fn try_decode_plain_wav_fast(bytes: &[u8]) -> Option<DecodedAsset> {
+    if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return None;
+    }
+    let mut offset = 12usize;
+    let mut audio_format: Option<u16> = None;
+    let mut channels: Option<u16> = None;
+    let mut sample_rate: Option<u32> = None;
+    let mut bits_per_sample: Option<u16> = None;
+    let mut data_slice: Option<&[u8]> = None;
+
+    while offset + 8 <= bytes.len() {
+        let id = &bytes[offset..offset + 4];
+        let size = u32::from_le_bytes([
+            bytes[offset + 4],
+            bytes[offset + 5],
+            bytes[offset + 6],
+            bytes[offset + 7],
+        ]) as usize;
+        let payload_start = offset + 8;
+        let payload_end = payload_start.checked_add(size)?;
+        if payload_end > bytes.len() {
+            return None;
+        }
+        let payload = &bytes[payload_start..payload_end];
+        if id == b"fmt " {
+            if payload.len() < 16 {
+                return None;
+            }
+            audio_format = Some(u16::from_le_bytes([payload[0], payload[1]]));
+            channels = Some(u16::from_le_bytes([payload[2], payload[3]]));
+            sample_rate = Some(u32::from_le_bytes([
+                payload[4], payload[5], payload[6], payload[7],
+            ]));
+            bits_per_sample = Some(u16::from_le_bytes([payload[14], payload[15]]));
+        } else if id == b"data" {
+            data_slice = Some(payload);
+            if audio_format.is_some() {
+                break;
+            }
+        }
+        offset = payload_end.checked_add(size & 1)?;
+    }
+
+    let fmt = audio_format?;
+    let ch = channels?;
+    let sr = sample_rate?;
+    let bits = bits_per_sample?;
+    let data = data_slice?;
+    if sr == 0 || ch == 0 || ch > 2 {
+        return None;
+    }
+    let ch_usize = usize::from(ch);
+    match (fmt, bits) {
+        (1, 16) => {
+            let bytes_per_frame = ch_usize * 2;
+            let frames = data.len() / bytes_per_frame;
+            if frames == 0 || data.len() != frames * bytes_per_frame {
+                return None;
+            }
+            const INV_32768: f32 = 1.0 / 32_768.0;
+            let total_samples = frames * ch_usize;
+            let mut samples = Vec::with_capacity(total_samples);
+            let (chunks, _) = data.as_chunks::<2>();
+            for &raw in chunks {
+                samples.push(f32::from(i16::from_le_bytes(raw)) * INV_32768);
+            }
+            Some(DecodedAsset {
+                samples,
+                source_channels: ch,
+                sample_rate: sr,
+                frames: frames as u64,
+            })
+        }
+        (1, 24) => {
+            let bytes_per_frame = ch_usize * 3;
+            let frames = data.len() / bytes_per_frame;
+            if frames == 0 || data.len() != frames * bytes_per_frame {
+                return None;
+            }
+            const INV_8388608: f32 = 1.0 / 8_388_608.0;
+            let total_samples = frames * ch_usize;
+            let mut samples = Vec::with_capacity(total_samples);
+            let (chunks, _) = data.as_chunks::<3>();
+            for &[b0, b1, b2] in chunks {
+                let sign = if b2 & 0x80 != 0 { 0xFF } else { 0x00 };
+                let value = i32::from_le_bytes([b0, b1, b2, sign]);
+                samples.push((value as f32) * INV_8388608);
+            }
+            Some(DecodedAsset {
+                samples,
+                source_channels: ch,
+                sample_rate: sr,
+                frames: frames as u64,
+            })
+        }
+        (3, 32) => {
+            let bytes_per_frame = ch_usize * 4;
+            let frames = data.len() / bytes_per_frame;
+            if frames == 0 || data.len() != frames * bytes_per_frame {
+                return None;
+            }
+            let total_samples = frames * ch_usize;
+            let mut samples = Vec::with_capacity(total_samples);
+            let (chunks, _) = data.as_chunks::<4>();
+            for &raw in chunks {
+                let v = f32::from_le_bytes(raw);
+                if !v.is_finite() {
+                    return None;
+                }
+                samples.push(v);
+            }
+            Some(DecodedAsset {
+                samples,
+                source_channels: ch,
+                sample_rate: sr,
+                frames: frames as u64,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// WAV 解码：标准未压缩 PCM/Float WAV 走零开销快路径，其余格式回退到 `yeban_decode::decode_bytes`（symphonia）。
 fn decode_wav_bytes(bytes: &[u8]) -> Result<DecodedAsset, String> {
+    if let Some(decoded) = try_decode_plain_wav_fast(bytes) {
+        return Ok(decoded);
+    }
     let decoded = match yeban_decode::decode_bytes(bytes, &yeban_decode::DecodeOptions::default()) {
         Ok(decoded) => decoded,
         Err(yeban_decode::DecodeError::EmptyStream)
@@ -870,11 +998,14 @@ fn decode_wav_bytes(bytes: &[u8]) -> Result<DecodedAsset, String> {
         }
         Err(error) => return Err(format!("WAV 解码失败: {error}")),
     };
+    let source_channels = decoded.channels().max(1);
+    let sample_rate = decoded.sample_rate();
+    let frames = decoded.frame_count();
     Ok(DecodedAsset {
-        samples: decoded.samples().to_vec(),
-        source_channels: decoded.channels().max(1),
-        sample_rate: decoded.sample_rate(),
-        frames: decoded.frame_count(),
+        samples: decoded.into_samples(),
+        source_channels,
+        sample_rate,
+        frames,
     })
 }
 

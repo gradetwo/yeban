@@ -474,24 +474,30 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
     let bus_nodes = audio_bus_nodes(project);
     let mut sfz_decoded: Vec<(EntityId, crate::sfz_load::SfzDecodeReport)> = Vec::new();
     let snapshot = if options.use_engine_source && sfz.is_none() {
-        let bus_snapshot_project;
-        let snapshot_source = if bus_nodes.is_empty() {
-            project
-        } else {
-            bus_snapshot_project = {
-                let mut copy = project.clone();
-                for node in &bus_nodes {
-                    if let Some(track) = copy.tracks.get_mut(node) {
-                        track.volume_db = 0.0;
-                    }
+        let bus_needs_clone = bus_nodes.iter().any(|node| {
+            project.tracks.get(node).is_some_and(|track| {
+                track.volume_db != 0.0 && (!track.clips.is_empty() || !track.macros.is_empty())
+            })
+        });
+        let snapshot = if bus_needs_clone {
+            let mut copy = project.clone();
+            for node in &bus_nodes {
+                if let Some(track) = copy.tracks.get_mut(node) {
+                    track.volume_db = 0.0;
                 }
-                copy
-            };
-            &bus_snapshot_project
-        };
-        let snapshot =
-            EngineSnapshot::from_project_with_tempo(snapshot_source, 1, &snapshot_source.tempo())
-                .map_err(|error| WavExportError::Engine(error.to_string()))?;
+            }
+            EngineSnapshot::from_project_with_tempo(&copy, 1, &copy.tempo())
+        } else if bus_nodes.is_empty() {
+            EngineSnapshot::from_project_with_tempo(project, 1, &project.tempo())
+        } else {
+            EngineSnapshot::from_project_with_tempo_and_unity_tracks(
+                project,
+                1,
+                &project.tempo(),
+                &bus_nodes,
+            )
+        }
+        .map_err(|error| WavExportError::Engine(error.to_string()))?;
         let (snapshot, decoded) = crate::sfz_load::arm_pending_sfz(
             snapshot,
             options.sample_rate as f32,
@@ -1073,34 +1079,37 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
             )));
         }
         let mut limiter = BusLimiter::new();
-        let limited = if channels == 1 {
+        if channels == 1 {
             limiter.process_mono(&mut output.samples);
-            output.samples[extra..extra + requested].to_vec()
+            output.samples.copy_within(extra..extra + requested, 0);
+            output.samples.truncate(requested);
         } else {
-            let mut left = Vec::with_capacity(total);
-            let mut right = Vec::with_capacity(total);
-            for pair in output.samples.as_chunks::<2>().0 {
-                left.push(pair[0]);
-                right.push(pair[1]);
-            }
+            // 原位 128 帧栈缓冲分块限幅，省去 3 份整曲 `Vec<f32>` 分配与拷贝（逐位等价）。
+            let mut left_chunk = [0.0f32; 128];
+            let mut right_chunk = [0.0f32; 128];
+            let (pairs, _) = output.samples.as_chunks_mut::<2>();
             let mut offset = 0usize;
             while offset < total {
                 let frames = (total - offset).min(128);
-                limiter.process_stereo(
-                    &mut left[offset..offset + frames],
-                    &mut right[offset..offset + frames],
-                );
+                for (i, pair) in pairs[offset..offset + frames].iter().enumerate() {
+                    left_chunk[i] = pair[0];
+                    right_chunk[i] = pair[1];
+                }
+                limiter.process_stereo(&mut left_chunk[..frames], &mut right_chunk[..frames]);
+                for (i, pair) in pairs[offset..offset + frames].iter_mut().enumerate() {
+                    pair[0] = left_chunk[i];
+                    pair[1] = right_chunk[i];
+                }
                 offset += frames;
             }
-            let mut limited = Vec::with_capacity(requested * 2);
-            for frame in 0..requested {
-                limited.push(left[extra + frame]);
-                limited.push(right[extra + frame]);
-            }
-            limited
-        };
+            let start_sample = extra * 2;
+            let keep_samples = requested * 2;
+            output
+                .samples
+                .copy_within(start_sample..start_sample + keep_samples, 0);
+            output.samples.truncate(keep_samples);
+        }
         limiter_reductions = limiter.reduction_count();
-        output.samples = limited;
         output.frames = options.frames;
     }
 
@@ -1162,6 +1171,14 @@ fn render_project_f32_with_plans_under_impl<B: AsRef<[u8]>>(
     })
 }
 
+#[inline]
+fn sfz_bitset_accepts(cov: &[u128; 128], pitch: u8, velocity: u8) -> bool {
+    if pitch > 127 || velocity > 127 {
+        return false;
+    }
+    (cov[usize::from(pitch)] & (1u128 << velocity)) != 0
+}
+
 /// ⭐ **未命中音符统计**：一条 sampler 轨的工程音符里，打不中任何 region
 fn count_unmatched_notes(
     project: &YebanProjectV1,
@@ -1172,9 +1189,9 @@ fn count_unmatched_notes(
     if track.mute {
         return (0, Vec::new());
     }
-    let regions = prepared.regions();
+    let cov = prepared.key_velocity_coverage();
     let mut count = 0usize;
-    let mut pitches: Vec<u8> = Vec::new();
+    let mut pitch_mask = 0u128;
     for placement in track.clips.values() {
         if placement.muted {
             continue;
@@ -1182,18 +1199,21 @@ fn count_unmatched_notes(
         let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
         let notes = some_or_continue!(entry.content.notes());
         for note in notes.values() {
-            if !regions
-                .iter()
-                .any(|region| region.accepts(note.pitch, note.velocity))
-            {
+            if !sfz_bitset_accepts(&cov, note.pitch, note.velocity) {
                 count += 1;
-                if !pitches.contains(&note.pitch) {
-                    pitches.push(note.pitch);
+                if note.pitch <= 127 {
+                    pitch_mask |= 1u128 << note.pitch;
                 }
             }
         }
     }
-    pitches.sort_unstable();
+    let mut pitches = Vec::new();
+    let mut m = pitch_mask;
+    while m != 0 {
+        let p = m.trailing_zeros() as u8;
+        pitches.push(p);
+        m &= m - 1;
+    }
     (count, pitches)
 }
 
@@ -1207,7 +1227,7 @@ fn count_matched_notes(
     if track.mute {
         return 0;
     }
-    let regions = prepared.regions();
+    let cov = prepared.key_velocity_coverage();
     let mut count = 0usize;
     for placement in track.clips.values() {
         if placement.muted {
@@ -1216,10 +1236,7 @@ fn count_matched_notes(
         let entry = some_or_continue!(project.clip_pool.get(&placement.clip_id));
         let notes = some_or_continue!(entry.content.notes());
         for note in notes.values() {
-            if regions
-                .iter()
-                .any(|region| region.accepts(note.pitch, note.velocity))
-            {
+            if sfz_bitset_accepts(&cov, note.pitch, note.velocity) {
                 count += 1;
             }
         }

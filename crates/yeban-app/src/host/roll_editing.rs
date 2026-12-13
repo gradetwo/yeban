@@ -2299,19 +2299,40 @@ pub fn clip_extension_ops_for_notes(
         BTreeMap::new();
     for (clip_id, entry) in &project.clip_pool {
         let notes = some_or_continue!(entry.content.notes());
-        for (note_id, note) in notes {
-            if !targets.contains(note_id) {
-                continue;
+        if targets.len() * 8 < notes.len() {
+            // 选区远小于剪辑音符数（如十万音符里移 1 颗）：直接按 BTreeMap 键 O(K log N) 查找，
+            // 避免线性扫描整张十万音符表。
+            for note_id in &targets {
+                let Some(note) = notes.get(note_id) else {
+                    continue;
+                };
+                let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
+                let start = (i128::from(note.start_tick) + i128::from(delta_tick)).max(0);
+                let duration =
+                    (i128::from(note.duration_ticks) + i128::from(delta_duration)).max(0);
+                let end = u64::try_from(start.saturating_add(duration)).unwrap_or(u64::MAX);
+                let key = (track_id, *clip_id);
+                max_end
+                    .entry(key)
+                    .and_modify(|v| *v = (*v).max(end))
+                    .or_insert(end);
             }
-            let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
-            let start = (i128::from(note.start_tick) + i128::from(delta_tick)).max(0);
-            let duration = (i128::from(note.duration_ticks) + i128::from(delta_duration)).max(0);
-            let end = u64::try_from(start.saturating_add(duration)).unwrap_or(u64::MAX);
-            let key = (track_id, *clip_id);
-            max_end
-                .entry(key)
-                .and_modify(|v| *v = (*v).max(end))
-                .or_insert(end);
+        } else {
+            for (note_id, note) in notes {
+                if !targets.contains(note_id) {
+                    continue;
+                }
+                let track_id = some_or_continue!(owner.get(clip_id).copied().or(fallback_track));
+                let start = (i128::from(note.start_tick) + i128::from(delta_tick)).max(0);
+                let duration =
+                    (i128::from(note.duration_ticks) + i128::from(delta_duration)).max(0);
+                let end = u64::try_from(start.saturating_add(duration)).unwrap_or(u64::MAX);
+                let key = (track_id, *clip_id);
+                max_end
+                    .entry(key)
+                    .and_modify(|v| *v = (*v).max(end))
+                    .or_insert(end);
+            }
         }
     }
     let mut ops = Vec::new();
@@ -2367,17 +2388,26 @@ pub fn note_drag_resize_ops_for(
     if delta_tick == 0 {
         return Vec::new();
     }
+    let mut owner: std::collections::BTreeMap<yeban_model::EntityId, yeban_model::EntityId> =
+        std::collections::BTreeMap::new();
+    for (track_id, track) in &project.tracks {
+        for placement in track.clips.values() {
+            owner.entry(placement.clip_id).or_insert(*track_id);
+        }
+    }
+    let fallback_track = project.tracks.keys().next().copied();
     let mut ops = Vec::new();
     for note_id in targets {
-        let Some((clip_id, track_id, _velocity)) = note_identity_for(project, note_id) else {
+        let Some((clip_id, existing)) = project.clip_pool.iter().find_map(|(cid, entry)| {
+            entry
+                .content
+                .notes()
+                .and_then(|notes| notes.get(&note_id))
+                .map(|note| (*cid, note))
+        }) else {
             continue;
         };
-        let Some(existing) = project
-            .clip_pool
-            .get(&clip_id)
-            .and_then(|entry| entry.content.notes())
-            .and_then(|notes| notes.get(&note_id))
-        else {
+        let Some(track_id) = owner.get(&clip_id).copied().or(fallback_track) else {
             continue;
         };
         let minimum = i64::try_from(min_duration_ticks.max(1)).unwrap_or(i64::MAX);

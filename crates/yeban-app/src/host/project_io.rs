@@ -6938,14 +6938,37 @@ pub(super) fn cycle_tick_span(ui: &MainWindow) -> Option<(u64, u64)> {
     (end > start).then_some((start, end))
 }
 
-/// 当前选中片段的 tick 并集；复用 `ViewState::clip_selection_tick_span`，
+/// 当前选中片段的 tick 并集：直接从 `project.tracks` 的摆放表 O(tracks + clips) 求并集，
+/// 避免为了算几个选中剪辑的起止 tick 而全量构造 `ViewState::from_project`（含十万音符投影）。
 pub(super) fn selection_tick_span(ui: &MainWindow, project: &YebanProjectV1) -> Option<(u64, u64)> {
     let ids = selected_clip_ulids_or_primary(ui);
     if ids.is_empty() {
         return None;
     }
-    let view = ViewState::from_project(project).ok()?;
-    view.clip_selection_tick_span(&ids)
+    let wanted: std::collections::BTreeSet<yeban_model::EntityId> = ids
+        .iter()
+        .filter_map(|raw| raw.parse::<yeban_model::EntityId>().ok())
+        .collect();
+    if wanted.is_empty() {
+        return None;
+    }
+    let mut span: Option<(u64, u64)> = None;
+    for id in project.display_track_ids() {
+        let Some(track) = project.tracks.get(&id) else {
+            continue;
+        };
+        for placement in track.clips.values() {
+            if !wanted.contains(&placement.id) {
+                continue;
+            }
+            let end_tick = placement.start_tick.checked_add(placement.duration_ticks)?;
+            span = Some(match span {
+                None => (placement.start_tick, end_tick),
+                Some((start, end)) => (start.min(placement.start_tick), end.max(end_tick)),
+            });
+        }
+    }
+    span
 }
 
 pub(super) fn range_label(

@@ -629,11 +629,236 @@ pub fn clear() {
 }
 
 /// 资产字节 ⇒ 多分辨率 min/max 金字塔（解码失败 / 空素材 ⇒ None）。
+/// 对标准未压缩 RIFF/WAVE 16-bit PCM 与 32-bit IEEE 浮点走流式直归约快路径，
+/// 省去整段 `Vec<f32>` 中间缓冲分配与写后再读，与 `decode_bytes` + `build_envelope_from_interleaved` 逐位一致。
 fn decode_envelope(bytes: &[u8]) -> Option<Envelope> {
+    if let Some(envelope) = try_decode_wav_envelope_streaming(bytes) {
+        return Some(envelope);
+    }
     let decoded =
         yeban_decode::decode_bytes(bytes, &yeban_decode::DecodeOptions::default()).ok()?;
     let channels = usize::from(decoded.channels()).max(1);
     build_envelope_from_interleaved(decoded.samples(), channels)
+}
+
+#[inline]
+fn base_bucket_for_frames(frames: usize) -> usize {
+    if frames <= BASE_BUCKET_FRAMES.saturating_mul(MAX_PEAK_NODES) {
+        frames
+            .div_ceil(MAX_PEAK_NODES)
+            .clamp(MIN_BASE_BUCKET_FRAMES, BASE_BUCKET_FRAMES)
+    } else {
+        frames.div_ceil(MAX_BASE_BINS).max(BASE_BUCKET_FRAMES)
+    }
+}
+
+/// 解析标准 RIFF/WAVE 头并直接流式归约成 min/max 底层桶（零中间 `Vec<f32>` 分配）。
+fn try_decode_wav_envelope_streaming(bytes: &[u8]) -> Option<Envelope> {
+    if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return None;
+    }
+    let mut offset = 12usize;
+    let mut audio_format: Option<u16> = None;
+    let mut channels: Option<u16> = None;
+    let mut sample_rate: Option<u32> = None;
+    let mut bits_per_sample: Option<u16> = None;
+    let mut data_slice: Option<&[u8]> = None;
+
+    while offset + 8 <= bytes.len() {
+        let id = &bytes[offset..offset + 4];
+        let size = u32::from_le_bytes([
+            bytes[offset + 4],
+            bytes[offset + 5],
+            bytes[offset + 6],
+            bytes[offset + 7],
+        ]) as usize;
+        let payload_start = offset + 8;
+        let payload_end = payload_start.checked_add(size)?;
+        if payload_end > bytes.len() {
+            return None;
+        }
+        let payload = &bytes[payload_start..payload_end];
+        if id == b"fmt " {
+            if payload.len() < 16 {
+                return None;
+            }
+            audio_format = Some(u16::from_le_bytes([payload[0], payload[1]]));
+            channels = Some(u16::from_le_bytes([payload[2], payload[3]]));
+            sample_rate = Some(u32::from_le_bytes([
+                payload[4], payload[5], payload[6], payload[7],
+            ]));
+            bits_per_sample = Some(u16::from_le_bytes([payload[14], payload[15]]));
+        } else if id == b"data" {
+            data_slice = Some(payload);
+            if audio_format.is_some() {
+                break;
+            }
+        }
+        offset = payload_end.checked_add(size & 1)?;
+    }
+
+    let fmt = audio_format?;
+    let ch = usize::from(channels?);
+    let sr = sample_rate?;
+    let bits = bits_per_sample?;
+    let data = data_slice?;
+    if sr == 0 || !(ch == 1 || ch == 2) {
+        return None;
+    }
+    match (fmt, bits) {
+        (1, 16) => {
+            let bytes_per_frame = ch * 2;
+            let frames = data.len() / bytes_per_frame;
+            if frames == 0 {
+                return None;
+            }
+            let bucket = base_bucket_for_frames(frames);
+            let bins = frames.div_ceil(bucket);
+            let mut mins = Vec::with_capacity(bins);
+            let mut maxs = Vec::with_capacity(bins);
+            const INV_32768: f32 = 1.0 / 32_768.0;
+            let used = &data[..frames * bytes_per_frame];
+            if ch == 1 {
+                let (pairs, _) = used.as_chunks::<2>();
+                for slice in pairs.chunks(bucket) {
+                    let first = i16::from_le_bytes(slice[0]);
+                    let mut min = first;
+                    let mut max = first;
+                    for &raw in &slice[1..] {
+                        let s = i16::from_le_bytes(raw);
+                        if s < min {
+                            min = s;
+                        }
+                        if s > max {
+                            max = s;
+                        }
+                    }
+                    mins.push(f32::from(min) * INV_32768);
+                    maxs.push(f32::from(max) * INV_32768);
+                }
+            } else {
+                let (quads, _) = used.as_chunks::<4>();
+                for slice in quads.chunks(bucket) {
+                    let abs_pair = |raw: [u8; 4]| -> u16 {
+                        let l =
+                            i32::from(i16::from_le_bytes([raw[0], raw[1]])).unsigned_abs() as u16;
+                        let r =
+                            i32::from(i16::from_le_bytes([raw[2], raw[3]])).unsigned_abs() as u16;
+                        l.max(r)
+                    };
+                    let first = abs_pair(slice[0]);
+                    let mut min = first;
+                    let mut max = first;
+                    for &raw in &slice[1..] {
+                        let peak = abs_pair(raw);
+                        if peak < min {
+                            min = peak;
+                        }
+                        if peak > max {
+                            max = peak;
+                        }
+                    }
+                    mins.push(f32::from(min) * INV_32768);
+                    maxs.push(f32::from(max) * INV_32768);
+                }
+            }
+            Some(finish_envelope_pyramid(frames, bucket, mins, maxs))
+        }
+        (3, 32) => {
+            let bytes_per_frame = ch * 4;
+            let frames = data.len() / bytes_per_frame;
+            if frames == 0 {
+                return None;
+            }
+            let bucket = base_bucket_for_frames(frames);
+            let bins = frames.div_ceil(bucket);
+            let mut mins = Vec::with_capacity(bins);
+            let mut maxs = Vec::with_capacity(bins);
+            let used = &data[..frames * bytes_per_frame];
+            if ch == 1 {
+                let (quads, _) = used.as_chunks::<4>();
+                for slice in quads.chunks(bucket) {
+                    let first_raw = f32::from_le_bytes(slice[0]);
+                    if !first_raw.is_finite() {
+                        return None;
+                    }
+                    let first = first_raw.clamp(-1.0, 1.0);
+                    let mut min = first;
+                    let mut max = first;
+                    for &raw in &slice[1..] {
+                        let v = f32::from_le_bytes(raw);
+                        if !v.is_finite() {
+                            return None;
+                        }
+                        let s = v.clamp(-1.0, 1.0);
+                        min = min.min(s);
+                        max = max.max(s);
+                    }
+                    mins.push(min);
+                    maxs.push(max);
+                }
+            } else {
+                let (octs, _) = used.as_chunks::<8>();
+                for slice in octs.chunks(bucket) {
+                    let mut first_opt: Option<f32> = None;
+                    let mut min = 0.0_f32;
+                    let mut max = 0.0_f32;
+                    for &raw in slice {
+                        let l = f32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]);
+                        let r = f32::from_le_bytes([raw[4], raw[5], raw[6], raw[7]]);
+                        if !l.is_finite() || !r.is_finite() {
+                            return None;
+                        }
+                        let s = 0.0_f32
+                            .max(l.clamp(-1.0, 1.0).abs())
+                            .max(r.clamp(-1.0, 1.0).abs());
+                        if first_opt.is_none() {
+                            first_opt = Some(s);
+                            min = s;
+                            max = s;
+                        } else {
+                            min = min.min(s);
+                            max = max.max(s);
+                        }
+                    }
+                    mins.push(min);
+                    maxs.push(max);
+                }
+            }
+            Some(finish_envelope_pyramid(frames, bucket, mins, maxs))
+        }
+        _ => None,
+    }
+}
+
+fn finish_envelope_pyramid(
+    frames: usize,
+    bucket: usize,
+    mins: Vec<f32>,
+    maxs: Vec<f32>,
+) -> Envelope {
+    let mut levels = vec![Level { bucket, mins, maxs }];
+    while levels.last().is_some_and(|level| level.mins.len() > 1) {
+        let previous = levels.last().expect("刚判过非空");
+        let pairs = previous.mins.len().div_ceil(2);
+        let mut mins = Vec::with_capacity(pairs);
+        let mut maxs = Vec::with_capacity(pairs);
+        for index in 0..pairs {
+            let left = index * 2;
+            let right = (left + 1).min(previous.mins.len() - 1);
+            mins.push(previous.mins[left].min(previous.mins[right]));
+            maxs.push(previous.maxs[left].max(previous.maxs[right]));
+        }
+        levels.push(Level {
+            bucket: previous.bucket.saturating_mul(2),
+            mins,
+            maxs,
+        });
+    }
+    Envelope {
+        levels,
+        frames: u64::try_from(frames).unwrap_or(u64::MAX),
+    }
 }
 
 /// 交错 PCM 直接单遍归约成 min/max 金字塔底层（零中间 `mono` 缓冲区分配，结果与先折叠再建塔逐位一致）。
@@ -646,9 +871,7 @@ fn build_envelope_from_interleaved(samples: &[f32], channels: usize) -> Option<E
     if frames == 0 {
         return None;
     }
-    let bucket = frames
-        .div_ceil(MAX_BASE_BINS)
-        .clamp(MIN_BASE_BUCKET_FRAMES, BASE_BUCKET_FRAMES);
+    let bucket = base_bucket_for_frames(frames);
     let bins = frames.div_ceil(bucket);
     let mut mins = Vec::with_capacity(bins);
     let mut maxs = Vec::with_capacity(bins);
@@ -699,26 +922,5 @@ fn build_envelope_from_interleaved(samples: &[f32], channels: usize) -> Option<E
             }
         }
     }
-    let mut levels = vec![Level { bucket, mins, maxs }];
-    while levels.last().is_some_and(|level| level.mins.len() > 1) {
-        let previous = levels.last().expect("刚判过非空");
-        let pairs = previous.mins.len().div_ceil(2);
-        let mut mins = Vec::with_capacity(pairs);
-        let mut maxs = Vec::with_capacity(pairs);
-        for index in 0..pairs {
-            let left = index * 2;
-            let right = (left + 1).min(previous.mins.len() - 1);
-            mins.push(previous.mins[left].min(previous.mins[right]));
-            maxs.push(previous.maxs[left].max(previous.maxs[right]));
-        }
-        levels.push(Level {
-            bucket: previous.bucket.saturating_mul(2),
-            mins,
-            maxs,
-        });
-    }
-    Some(Envelope {
-        levels,
-        frames: u64::try_from(frames).unwrap_or(u64::MAX),
-    })
+    Some(finish_envelope_pyramid(frames, bucket, mins, maxs))
 }
