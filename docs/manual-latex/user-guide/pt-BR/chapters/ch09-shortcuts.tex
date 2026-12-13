@@ -52,7 +52,7 @@ As teclas abaixo vêm da tabela de política SHORTCUTS e das teclas diretas da c
   \item[Cmd/Ctrl+O] Abrir projeto.
   \item[Cmd/Ctrl+S] Salvar projeto; Cmd/Ctrl+Shift+S salvar como.
 
-  \item[Cmd/Ctrl+Z] Desfazer; Cmd/Ctrl+Shift+Z refazer; Cmd+Y e Ctrl+Y também refazem em todas as plataformas, incluindo macOS.
+  \item[Cmd/Ctrl+Z] Desfazer; Cmd/Ctrl+Shift+Z e Cmd/Ctrl+Y refazer.
 
   \item[Tab] Troca de visualização (somente com foco no canvas); F5 visualização de Sessão, F6 visualização de Arranjo. A consequência deste modelo de navegação, dita explicitamente: os controles da janela principal não podem ser percorridos um a um com Tab --- com o canvas focado, Tab troca de visualização e Shift+Tab abre o rack de dispositivos (a mesma ação que F9, não um percurso inverso de foco); somente durante a entrada de texto fora da composição IME, Tab e Shift+Tab movem o foco entre campos (veja ``A exceção do IME'' abaixo; para o percurso com Tab dentro de diálogos, veja ``Percurso de foco dentro de diálogos''). Quem usa o teclado opera a interface pelos atalhos deste capítulo e pelas ações de acessibilidade do leitor de tela, não por uma ordem de Tab.
   \item[Cmd/Ctrl+K] Abrir a paleta de comandos\index{paleta de comandos}.
@@ -133,8 +133,6 @@ O timecode é exibido no formato compasso.pulso.tick (por exemplo, 003.02.001) e
 
 Clique no timecode para digitar uma posição: número do compasso, compasso:pulso, compasso:pulso:tick e h:m:s; h:m:s converte a taxa constante do BPM atual, e um terceiro segmento de 60 ou mais é reinterpretado como compasso:pulso:tick. Sem opção de taxa de quadros, drop-frame ou deslocamento inicial de timecode, e sem faixa de vídeo; importação MIDI com divisão SMPTE é rejeitada e deslocamentos FF 54 só são contados como descartados. Ao digitar, Esc descarta o rascunho e volta à leitura autorizada sem mover o transporte; uma entrada inválida também não move o transporte e mostra o aviso ``时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）''; um número de compasso sozinho também é sintaxe válida, embora o aviso não o mencione.
 
-O timecode usa o formato compasso.pulso.tick (por exemplo, 003.02.001); durante a contagem regressiva de gravação, 'Preparação' é exibida no lugar do timecode; os segundos restantes, com uma casa decimal (por exemplo, 2.0), aparecem em uma linha de status separada da contagem regressiva na barra de transporte; quando a contagem termina, a exibição de compasso.pulso.tick é retomada; esta versão não tem sincronização externa de timecode (MTC/SMPTE/Ableton Link). O MIDI Clock de entrada apenas detecta os BPM e atualiza a leitura de BPM; Start/Stop não acionam o transporte nem travam a fase.
-
 \clearpage
 \subsection{Teclas comuns (44)}
 
@@ -189,7 +187,7 @@ Tecla & Ação \\
 \texttt{Alt+1} & Mudar para a vista Session \\
 \texttt{Alt+2} & Mudar para a vista de arranjo \\
 \texttt{Cmd/Ctrl+Alt+D} & Alternar a contagem de entrada (0/1/2 compassos) \\
-\texttt{Cmd/Ctrl+D} & Duplicar notas/clip (o clip cai no fim do original) \\
+\texttt{Cmd/Ctrl+D} & Duplicar notas/clip (as cópias de notas avançam um passo de grade; a cópia do clip cai no fim do original) \\
 \texttt{Cmd/Ctrl+M} & Silenciar o clipe selecionado \\
 \texttt{M} & Silenciar a faixa selecionada \\
 \texttt{S} & Colocar a faixa selecionada em solo \\
@@ -219,7 +217,7 @@ Id do comando & Nome & Categoria & Atalho \\
 \midrule
 \endhead
 \texttt{file-new} & Novo projeto em branco & File & Cmd/Ctrl+N \\
-\texttt{track-add-midi} & Nova faixa MIDI & Track & Cmd/Ctrl+Shift+N \\
+\texttt{track-add-midi} & Nova faixa de sintetizador MIDI (título na paleta: «Nova faixa MIDI») & Track & Cmd/Ctrl+Shift+N \\
 \texttt{persona-default} & Alternar para: espaço panorâmico Yeban (Production padrão) & Layout & --- \\
 \texttt{persona-ableton} & Alternar para: espaço de performance ao vivo (matriz de clipes Performance) & Layout & --- \\
 \texttt{persona-logic} & Alternar para: espaço de arranjo linear (linha do tempo Arrange) & Layout & --- \\
@@ -293,6 +291,14 @@ Restaurar padrões: não há opção para restaurar padrões nem redefinir as te
 
 Regras de layout do teclado: a resolução tem duas entradas, teclas físicas (códigos físicos \texttt{PhysicalKey}) e caracteres lógicos, e a interface gráfica usa teclas lógicas (\texttt{resolve\_logical}). Em layouts não-QWERTY as letras correspondem por caractere (dispara a letra impressa na tecla), enquanto os símbolos (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) diferem em posição e caractere entre layouts, então a correspondência varia; se um símbolo parar de funcionar após trocar o layout, verifique primeiro pela posição do caractere.
 
+\subsection{Comandos de macro e \texttt{yeban\_set\_macro}}
+
+Uma macro não é gravação de comandos macro (veja os limites de capacidade acima), mas um botão de parâmetro ligado a uma faixa; o painel de macros e os mapeamentos em cascata estão no capítulo~\ref{ch:automation-modulation}. A ferramenta MCP \texttt{yeban\_set\_macro} controla uma única macro e tem 11 parâmetros: o trio de endereçamento \texttt{trackId}, \texttt{trackName}, \texttt{trackIndex} (escolha um), os obrigatórios \texttt{macroIndex} e \texttt{value}, mais \texttt{mappings}, \texttt{includeOps}, \texttt{autoMerge}, \texttt{mergeCommitMessage} e os comuns \texttt{dryRun} e \texttt{idempotencyKey}. \texttt{value} é a posição da macro, no intervalo $0$..$1$; valores fora do intervalo são rejeitados pela camada de modelo. \texttt{mappings} substitui a lista inteira de mapeamentos; cada entrada traz um \texttt{target} e um \texttt{depth}, onde \texttt{depth} é medido na unidade própria do destino e deve ser finito.
+
+\subsection{Interface de terminal (TUI)}
+
+A referência deste capítulo descreve a GUI de desktop; a interface de terminal tem seus três modos estilo Vi (Normal, Insert, Command). No modo Normal, as teclas de navegação são \texttt{h}/\texttt{l} (cursor de compasso para esquerda/direita), \texttt{j}/\texttt{k} (selecionar faixa seguinte/anterior) e \texttt{gg}/\texttt{G} (saltar para o início/fim), e Tab percorre o foco pelos três painéis: lista de faixas, grade de clipes e inspetor.
+
 \subsection{Alcance da dobra, MIDI learn e superfícies de dica}
 
 Alcance da dobra por plataforma: a forma canônica \texttt{Cmd/Ctrl+} é mantida
@@ -346,19 +352,19 @@ projeto) ao lado do chip dobrado; isso não significa uma tecla diferente.
 
 \subsection{A exceção do IME}
 
-Na entrada de texto e no modo de composição do IME, todas as teclas, incluindo F5/F6, são absorvidas (\texttt{ConsumedByIme}) pelo método de entrada e não disparam as ações acima — deliberadamente, para que
-digitar não dispare atalhos. A tabela de política tem colunas separadas explicando ``foco
-no canvas'' versus ``entrada de texto + composição do IME''.
+Valem duas regras, conforme um IME esteja ou não compondo texto (\texttt{resolve\_logical} em \texttt{input.rs}).
 
-Em entrada de texto sem composição IME (\texttt{PassThrough}), vale a regra de passagem registrada no código-fonte (\texttt{text\_input\_global\_shortcut} em \texttt{input.rs}): Esc passa; as setas não passam; Cmd/Ctrl+C/V/X/A/Z/Y não passam (ficam com a caixa de texto para copiar, colar, recortar, selecionar tudo, desfazer e refazer); todas as outras combinações Cmd/Ctrl e Alt passam, incluindo Ctrl+S (salvar) e Cmd/Ctrl+Shift+S ("Salvar como").
-Em entrada de texto sem composição IME (\texttt{PassThrough}), as teclas pertencem à caixa de texto: Tab move o foco entre os campos, como em um formulário normal, e não aciona as ações acima. No entanto, Escape e as combinações Cmd/Ctrl e Alt continuam indo para o hospedeiro e acionam ações (exceto as seis combinações de edição de texto Cmd/Ctrl+C/V/X/A/Z/Y e as setas); por exemplo, Cmd/Ctrl+Shift+S ainda aciona "Salvar como".
+Durante a composição do IME, todas as teclas são interceptadas em bloco (\texttt{ConsumedByIme}) --- nem «Salvar como» passa; pressione a tecla de novo depois de confirmar a composição. F5/F6 não são exceção: também são absorvidas pelo IME e não trocam de vista durante a composição.
+
+Em entrada de texto sem composição IME, as teclas pertencem à caixa de texto (\texttt{PassThrough}): Tab move o foco entre os campos, como em um formulário normal, e não aciona as ações acima. A regra de passagem registrada no código-fonte (\texttt{text\_input\_global\_shortcut} em \texttt{input.rs}): Esc passa; as setas não passam; Cmd/Ctrl+C/V/X/A/Z/Y não passam (ficam com a caixa de texto para copiar, colar, recortar, selecionar tudo, desfazer e refazer); todas as outras combinações Cmd/Ctrl e Alt passam, incluindo Ctrl+S (salvar) e Cmd/Ctrl+Shift+S («Salvar como»). As duas colunas não devem ser confundidas: a saída de \texttt{--print-shortcuts} tem de fato as colunas «foco no canvas» e «entrada de texto + composição do IME»; o painel de referência no aplicativo, por sua vez, tem três colunas --- tecla, ação e status de implementação. Uma ShortcutRow em si carrega apenas rótulo, ação, tecla, modificadores e status de implementação; se o foco está no canvas ou na entrada de texto, e se há composição IME ativa, quem decide é o resolvedor de entrada a partir do foco e do estado de composição (input.rs).
+
+Sobre a terceira coluna da saída («entrada de texto + composição IME»): é uma simulação que sobrepõe o foco TextInput a um estado de composição IME forçado, de modo que cada linha da tabela de política mostra ali \texttt{ConsumedByIme} por construção. Não é uma medição do foco de texto simples sem composição; para esse caso vale a lista branca do parágrafo acima.
+
 \subsection{Percurso do foco dentro dos diálogos}
 Com um diálogo aberto, Tab move o foco entre seus controles, Shift+Tab move em
 sentido inverso e Esc fecha o diálogo sem salvar. No diálogo Humanize, Tab é
 interceptado pelo seu FocusScope e Shift+Tab percorre os controles em ordem
-inversa.O cabeçalho de faixa é o único controle alcançável com Tab: Tab não leva o foco a nenhum outro controle, só o cabeçalho de faixa está na cadeia de foco.
-
-Sobre a terceira coluna da saída («entrada de texto + composição IME»): é uma simulação que sobrepõe o foco TextInput a um estado de composição IME forçado, de modo que cada linha da tabela de política mostra ali \texttt{ConsumedByIme} por construção. Não é uma medição do foco de texto simples sem composição; para esse caso vale a lista branca do parágrafo acima.
+inversa. O cabeçalho de faixa é o único controle alcançável com Tab: Tab não leva o foco a nenhum outro controle, só o cabeçalho de faixa está na cadeia de foco.
 
 \screenshot{ch09-shortcuts-panel}{O painel Ajuda $\to$ Atalhos de teclado exibindo três colunas: teclas (com forma canônica), ações e status de implementação (vazia nesta versão)}
 

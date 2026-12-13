@@ -1324,7 +1324,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "value",
                 "number",
                 true,
-                "目标宏值 (按所挂乐器宏的值域解释; 越界由模型层拒绝)",
+                "目标宏值 (宏位置, 值域 0..=1; 越界由模型层拒绝)",
             ),
             param(
                 "mappings",

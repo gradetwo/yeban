@@ -50,7 +50,7 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
   \item[Cmd/Ctrl+Shift+N] Neue MIDI-Synth-Spur.
   \item[Cmd/Ctrl+O] Projekt öffnen.
   \item[Cmd/Ctrl+S] Projekt speichern; Cmd/Ctrl+Shift+S speichern unter.
-  \item[Cmd/Ctrl+Z] Rückgängig; Cmd/Ctrl+Shift+Z wiederholen; Cmd+Y und Ctrl+Y wiederholen auf jeder Plattform, auch unter macOS.
+  \item[Cmd/Ctrl+Z] Rückgängig; Cmd/Ctrl+Shift+Z und Cmd/Ctrl+Y wiederholen.
 
   \item[Tab] Ansichtswechsel (nur Canvas-Fokus); F5 Session-Ansicht, F6 Arrangement-Ansicht. Die Konsequenz dieses Navigationsmodells, ausdrücklich: Die Steuerelemente des Hauptfensters lassen sich nicht einzeln mit Tab durchlaufen --- bei fokussiertem Canvas wechselt Tab die Ansicht und Shift+Tab öffnet das Geräte-Rack (dieselbe Aktion wie F9, kein umgekehrter Fokusdurchlauf); nur bei Texteingabe außerhalb einer IME-Komposition bewegen Tab und Shift+Tab den Fokus zwischen Feldern (siehe unten ``Die IME-Ausnahme''; zum Tab-Durchlauf in Dialogen siehe ``Fokusdurchlauf in Dialogen''). Tastaturnutzer bedienen die Oberfläche über die Tastenkürzel dieses Kapitels und die Barrierefreiheitsaktionen des Screenreaders, nicht über eine Tab-Reihenfolge.
   \item[Cmd/Ctrl+K] Befehlspalette öffnen.
@@ -134,8 +134,6 @@ Der Timecode wird im Format Takt.Schlag.Tick angezeigt (z. B. 003.02.001) und l�
 
 Timecode anklicken, um eine Position einzugeben: Taktnummer, Takt:Schlag, Takt:Schlag:Tick und h:m:s; h:m:s rechnet mit konstanter Rate aus dem aktuellen BPM, ein drittes Segment ab 60 wird als Takt:Schlag:Tick umgedeutet. Keine Bildraten-Option, kein Drop-Frame, kein Start-Timecode-Offset und keine Videospur; MIDI-Import mit SMPTE-Teilung wird abgelehnt, FF 54-Offsets werden nur als verworfen gezählt. Esc verwirft beim Eingeben den Entwurf und kehrt zur maßgeblichen Anzeige zurück, ohne den Transport zu bewegen; eine ungültige Eingabe bewegt den Transport ebenfalls nicht und zeigt den Hinweis „时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）“; eine reine Taktnummer ist ebenfalls gültig, auch wenn der Hinweis sie nicht nennt.
 
-Der Timecode hat das Format Takt.Schlag.Tick (z. B. 003.02.001); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; diese Version hat keine externe Timecode-Synchronisation (MTC/SMPTE/Ableton Link). Eingehende MIDI Clock erkennt nur die BPM und aktualisiert die BPM-Anzeige; Start/Stop steuern den Transport nicht und verriegeln keine Phase.
-
 \clearpage
 \subsection{Häufige Tasten (44)}
 
@@ -190,7 +188,7 @@ Taste & Aktion \\
 \texttt{Alt+1} & Zur Session-Ansicht wechseln \\
 \texttt{Alt+2} & Zur Arrangement-Ansicht wechseln \\
 \texttt{Cmd/Ctrl+Alt+D} & Count-in umschalten (0/1/2 Takte) \\
-\texttt{Cmd/Ctrl+D} & Noten/Clip duplizieren (Clip landet am Ende des Originals) \\
+\texttt{Cmd/Ctrl+D} & Noten/Clip duplizieren (Notenkopien um einen Rasterschritt nach rechts; Clip-Kopie am Ende des Originals) \\
 \texttt{Cmd/Ctrl+M} & Ausgewählten Clip stumm schalten \\
 \texttt{M} & Ausgewählte Spur stummschalten \\
 \texttt{S} & Ausgewählte Spur solo schalten \\
@@ -220,7 +218,7 @@ Befehls-ID & Name & Kategorie & Kurzbefehl \\
 \midrule
 \endhead
 \texttt{file-new} & Neues leeres Projekt & File & Cmd/Ctrl+N \\
-\texttt{track-add-midi} & Neue MIDI-Spur & Track & Cmd/Ctrl+Shift+N \\
+\texttt{track-add-midi} & Neue MIDI-Synth-Spur (Palettentitel: „Neue MIDI-Spur“) & Track & Cmd/Ctrl+Shift+N \\
 \texttt{persona-default} & Wechseln zu: Yeban-Panorama-Arbeitsbereich (Standard Production) & Layout & --- \\
 \texttt{persona-ableton} & Wechseln zu: Live-Performance-Arbeitsbereich (Clip-Matrix Performance) & Layout & --- \\
 \texttt{persona-logic} & Wechseln zu: linearer Arrange-Arbeitsbereich (Zeitachse Arrange) & Layout & --- \\
@@ -294,6 +292,14 @@ Standard wiederherstellen: Es gibt keine Option zum Wiederherstellen der Standar
 
 Tastaturlayout-Regeln: Die Auflösung hat zwei Eingänge, physische Tasten (\texttt{PhysicalKey}-Scancodes) und logische Zeichen, und die GUI nutzt logische Tasten (\texttt{resolve\_logical}). Bei Nicht-QWERTY-Layouts treffen Buchstabentasten daher nach Zeichen (der auf der Kappe gedruckte Buchstabe löst aus), während Symboltasten (\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]}) sich je Layout in Position und Zeichen unterscheiden und daher layoutabhängig treffen; fällt eine Symboltaste nach Layoutwechsel aus, zuerst nach Zeichenposition prüfen.
 
+\subsection{Makrobefehle und \texttt{yeban\_set\_macro}}
+
+Ein Makro ist keine Makrobefehl-Aufzeichnung (siehe die Fähigkeitsgrenzen oben), sondern ein an eine Spur gebundener Parameterknopf; Makro-Panel und Kaskaden-Zuordnungen stehen in Kapitel~\ref{ch:automation-modulation}. Das MCP-Werkzeug \texttt{yeban\_set\_macro} steuert ein einzelnes Makro und hat 11 Parameter: das Adressierungs-Trio \texttt{trackId}, \texttt{trackName}, \texttt{trackIndex} (eines wählen), die Pflichtparameter \texttt{macroIndex} und \texttt{value} sowie \texttt{mappings}, \texttt{includeOps}, \texttt{autoMerge}, \texttt{mergeCommitMessage} und die allgemeinen Parameter \texttt{dryRun} und \texttt{idempotencyKey}. \texttt{value} ist die Makroposition im Bereich $0$..$1$; Werte außerhalb lehnt die Modellebene ab. \texttt{mappings} ersetzt die gesamte Zuordnungsliste; jeder Eintrag trägt ein \texttt{target} und eine \texttt{depth}, wobei \texttt{depth} in der eigenen Einheit des Ziels zählt und endlich sein muss.
+
+\subsection{Terminaloberfläche (TUI)}
+
+Die Übersicht dieses Kapitels beschreibt die Desktop-GUI; die Terminaloberfläche hat eigene drei Vi-Modi (Normal, Insert, Command). Im Normalmodus sind die Navigationstasten \texttt{h}/\texttt{l} (Taktcursor links/rechts), \texttt{j}/\texttt{k} (nächste/vorherige Spur wählen) und \texttt{gg}/\texttt{G} (zum Anfang/Ende springen), und Tab wechselt den Fokus zyklisch durch die drei Bereiche Spurliste, Clip-Raster und Inspektor.
+
 \subsection{Faltungsbereich, MIDI Learn und Hinweisfelder}
 
 Bereich der Plattform-Faltung: Die kanonische Form \texttt{Cmd/Ctrl+} bleibt in
@@ -349,19 +355,19 @@ Taste.
 
 \subsection{Die IME-Ausnahme}
 
-Im Texteingabe- und IME-Kompositionsmodus wird jede Taste einschließlich F5/F6 von der Eingabemethode verschluckt (\texttt{ConsumedByIme}) und löst die obigen Aktionen nicht aus — absichtlich, damit Tippen keine
-Tastaturkürzel auslöst. Die Richtlinientabelle hat getrennte Spalten, die „Canvas-Fokus“
-gegen „Texteingabe + IME-Komposition“ erklären.
+Zwei Regeln gelten, je nachdem, ob eine Eingabemethode gerade Text komponiert (\texttt{resolve\_logical} in \texttt{input.rs}).
 
-Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) gilt die im Quelltext registrierte Durchlassregel (\texttt{text\_input\_global\_shortcut} in \texttt{input.rs}): Esc wird durchgelassen; Pfeiltasten werden nicht durchgelassen; Cmd/Ctrl+C/V/X/A/Z/Y werden nicht durchgelassen (sie bleiben dem Textfeld für Kopieren, Einfügen, Ausschneiden, Alles auswählen, Rückgängig und Wiederholen); alle übrigen Cmd/Ctrl- und Alt-Kombinationen werden durchgelassen, einschließlich Ctrl+S (Speichern) und Cmd/Ctrl+Shift+S (Speichern unter).
-Bei Texteingabe ohne IME-Komposition (\texttt{PassThrough}) gehören die Tasten dem Textfeld: Tab wechselt den Fokus zwischen den Feldern, wie in einem normalen Formular, und löst die obigen Aktionen nicht aus. Escape sowie Cmd/Ctrl- und Alt-Kombinationen gehen jedoch weiterhin an den Host und lösen Aktionen aus (außer den sechs Textbearbeitungs-Kombinationen Cmd/Ctrl+C/V/X/A/Z/Y und den Pfeiltasten) — zum Beispiel löst Cmd/Ctrl+Shift+S weiterhin „Speichern unter“ aus.
+Während einer IME-Komposition wird jede Taste als Ganzes abgefangen (\texttt{ConsumedByIme}) --- nicht einmal „Speichern unter“ kommt durch; die Taste nach dem Bestätigen der Komposition erneut drücken. F5/F6 sind keine Ausnahme: Sie werden von der IME ebenfalls verschluckt und wechseln während der Komposition keine Ansicht.
+
+Bei reiner Texteingabe ohne IME-Komposition gehören die Tasten dem Textfeld (\texttt{PassThrough}): Tab wechselt den Fokus zwischen den Feldern, wie in einem normalen Formular, und löst die obigen Aktionen nicht aus. Die im Quelltext registrierte Durchlassregel (\texttt{text\_input\_global\_shortcut} in \texttt{input.rs}): Esc wird durchgelassen; Pfeiltasten werden nicht durchgelassen; Cmd/Ctrl+C/V/X/A/Z/Y werden nicht durchgelassen (sie bleiben dem Textfeld für Kopieren, Einfügen, Ausschneiden, Alles auswählen, Rückgängig und Wiederholen); alle übrigen Cmd/Ctrl- und Alt-Kombinationen werden durchgelassen, einschließlich Ctrl+S (Speichern) und Cmd/Ctrl+Shift+S (Speichern unter). Die zwei Spalten sind zu unterscheiden: Die Druckausgabe von \texttt{--print-shortcuts} hat tatsächlich die Spalten „Canvas-Fokus“ und „Texteingabe + IME-Komposition“; das Referenzpanel in der App hat dagegen drei Spalten --- Taste, Aktion und Implementierungsstatus. Eine ShortcutRow selbst trägt nur Beschriftung, Aktion, Taste, Modifikatoren und Implementierungsstatus; ob der Fokus auf dem Canvas oder in einer Texteingabe liegt und ob eine IME-Komposition läuft, entscheidet der Eingabe-Resolver aus Fokus und Kompositionszustand (input.rs).
+
 Zur dritten Spalte der Druckausgabe („Texteingabe + IME-Komposition“): Sie ist eine Simulation, die den TextInput-Fokus mit einem erzwungenen IME-Kompositionszustand überlagert, sodass jede Zeile der Richtlinientabelle dort konstruktionsbedingt \texttt{ConsumedByIme} lautet. Sie ist keine Messung des reinen Textfokus ohne Komposition; für diesen Fall gilt die Whitelist im Absatz oben.
 
 \subsection{Fokuswechsel in Dialogen}
 Bei geöffnetem Dialog wechselt Tab den Fokus zwischen seinen Steuerelementen,
 Shift+Tab wechselt rückwärts und Esc schließt den Dialog ohne zu speichern.
 Humanize-Dialog wird Tab von dessen FocusScope abgefangen, und Shift+Tab
-durchläuft die Steuerelemente in umgekehrter Reihenfolge.Der Spurkopf ist das einzige per Tab erreichbare Bedienelement: Tab bewegt den Fokus in kein anderes Element, nur der Spurkopf liegt in der Fokus-Kette.
+durchläuft die Steuerelemente in umgekehrter Reihenfolge. Der Spurkopf ist das einzige per Tab erreichbare Bedienelement: Tab bewegt den Fokus in kein anderes Element, nur der Spurkopf liegt in der Fokus-Kette.
 
 \screenshot{ch09-shortcuts-panel}{Das Panel Hilfe $\to$ Tastaturkürzel mit drei Spalten: Tasten (einschließlich kanonischer Form), Aktionen und Implementierungsstatus (in dieser Version leer)}
 

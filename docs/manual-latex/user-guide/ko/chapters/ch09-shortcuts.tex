@@ -35,7 +35,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
   \item[Cmd/Ctrl+Shift+N] 새 MIDI 신스 트랙을 만든다.
   \item[Cmd/Ctrl+O] 프로젝트를 연다.
   \item[Cmd/Ctrl+S] 프로젝트를 저장한다. Cmd/Ctrl+Shift+S는 다른 이름으로 저장이다.
-  \item[Cmd/Ctrl+Z] 실행 취소(Undo). Cmd/Ctrl+Shift+Z는 다시 실행(Redo)이다. Cmd+Y와 Ctrl+Y는 macOS를 포함한 모든 플랫폼에서 다시 실행이다.
+  \item[Cmd/Ctrl+Z] 실행 취소(Undo). Cmd/Ctrl+Shift+Z와 Cmd/Ctrl+Y는 다시 실행(Redo)이다.
 
   \item[Tab] 뷰를 전환한다(캔버스 포커스일 때만). F5는 세션 뷰, F6은 편곡 뷰다. 이 탐색 모델의 결과를 명시합니다. 메인 창의 인터페이스 컨트롤은 Tab으로 하나씩 이동할 수 없습니다. 캔버스에 포커스가 있을 때 Tab은 뷰를 전환하고 Shift+Tab은 디바이스 랙을 엽니다(F9와 같은 동작이며 역방향 포커스 이동이 아닙니다). Tab과 Shift+Tab이 필드 사이에서 포커스를 이동하는 것은 IME 조합 중이 아닌 텍스트 입력일 때뿐입니다(아래 「IME 예외」 참조. 대화상자 안의 Tab 이동은 「대화상자 안의 포커스 이동」 참조). 키보드 사용자는 Tab 순서가 아니라 이 장의 단축키와 화면 낭독기의 접근성 동작으로 인터페이스를 조작합니다.
   \item[Cmd/Ctrl+K] 명령 팔레트를 연다.
@@ -116,15 +116,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
 타임코드는 마디.박자.틱 형식(예: 003.02.001)으로 표시되며, 클릭해 위치를 입력할 수 있습니다(아래 참조). 녹음 카운트다운 중에는 타임코드 자리에 «준비»(예비)가 표시되고 남은 초수는 소수점 한 자리(예: 2.0)로 트랜스포트 바의 카운트다운 상태 라벨에 별도로 표시되며, 카운트다운이 끝나면 마디.박자.틱 표시로 돌아갑니다. 외부 타임코드 동기화(MTC/SMPTE)는 지원되지 않습니다. Ableton Link도 지원되지 않습니다. MIDI Clock은 호스트 출력을 지원하고, 슬레이브로는 인터페이스의 BPM 표시만 갱신하며 프로젝트 템포는 바꾸지 않습니다(적용 조건과 경계는 5장 「하드웨어 MIDI 출력과 클록 호스트」 참조). 들어오는 MIDI Clock은 BPM을 감지해 BPM 표시만 갱신하며, Start/Stop은 트랜스포트를 구동하지도 위상을 고정하지도 않는다.
 
-타임코드를 클릭해 위치 입력: 마디 번호, 마디:박, 마디:박:tick, h:m:s 네 구문. h:m:s는 현재 BPM 등속 환산이며 셋째 구간이 60 이상이면 마디:박:tick으로 다시 판정됩니다. 프레임레이트 옵션, drop-frame, 프로젝트 시작 타임코드 오프셋, 영상 트랙이 없습니다. SMPTE 분도 MIDI 가져오기는 거부되고 FF 54 오프셋은 버려진 것으로만 세어집니다.
-
 타임코드를 클릭해 위치 입력: 마디 번호, 마디:박, 마디:박:tick, h:m:s 네 구문. h:m:s는 현재 BPM 등속 환산이며 셋째 구간이 60 이상이면 마디:박:tick으로 다시 판정됩니다. 프레임레이트 옵션, drop-frame, 프로젝트 시작 타임코드 오프셋, 영상 트랙이 없습니다. SMPTE 분도 MIDI 가져오기는 거부되고 FF 54 오프셋은 버려진 것으로만 세어집니다. 입력 중 Esc를 누르면 초안이 폐기되고 트랜스포트를 움직이지 않은 채 권위 있는 표시로 돌아갑니다. 잘못된 입력도 트랜스포트를 움직이지 않으며 「时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）」 알림을 표시합니다. 알림에 언급되지 않았지만 마디 번호만 입력하는 것도 유효한 구문입니다.
-이 버전은 MTC/SMPTE/Ableton Link 동기화를 제공하지 않습니다.
-
-타임코드는 마디.박자.틱 형식(예: 003.02.001)입니다. 녹음 카운트다운 중에는 타임코드 자리에 «预备»(예비)가 표시되고 남은 초수는 소수점 한 자리(예: 2.0)로 트랜스포트 바의 카운트다운 상태 라벨에 별도로 표시되며, 카운트다운이 끝나면 마디.박자.틱 표시로 돌아갑니다. 이 버전에는 외부 타임코드 동기화(MTC/SMPTE/Ableton Link)가 없습니다. 들어오는 MIDI Clock은 BPM을 감지해 BPM 표시만 갱신하며, Start/Stop은 트랜스포트를 구동하지도 위상을 고정하지도 않는다.
-
-타임코드는 읽기 전용 표시로, 마디.박자.틱 형식(예: 003.02.001)입니다. 녹음 카운트다운 중에는 타임코드 자리에 «준비»(예비)가 표시되고 남은 초수는 소수점 한 자리(예: 2.0)로 트랜스포트 바의 카운트다운 상태 라벨에 별도로 표시되며, 카운트다운이 끝나면 마디.박자.틱 표시로 돌아갑니다. 이 버전에는 외부 타임코드 동기화(MTC/SMPTE/Ableton Link)가 없습니다. 들어오는 MIDI Clock은 BPM을 감지해 BPM 표시만 갱신하며, Start/Stop은 트랜스포트를 구동하지도 위상을 고정하지도 않는다.
-
 \clearpage
 \subsection{상용 키(44)}
 
@@ -179,7 +171,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \texttt{Alt+1} & 세션 보기로 전환 \\
 \texttt{Alt+2} & 어레인지 보기로 전환 \\
 \texttt{Cmd/Ctrl+Alt+D} & 카운트인 전환 (0/1/2 마디) \\
-\texttt{Cmd/Ctrl+D} & 노트/클립 복제(클립은 원본 끝 위치) \\
+\texttt{Cmd/Ctrl+D} & 노트/클립 복제(노트 복제본은 그리드 한 칸 오른쪽으로; 클립 복제본은 원본 끝 위치) \\
 \texttt{Cmd/Ctrl+M} & 선택한 클립을 음소거한다 \\
 \texttt{M} & 선택한 트랙을 음소거한다 \\
 \texttt{S} & 선택한 트랙을 솔로로 만든다 \\
@@ -209,7 +201,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \midrule
 \endhead
 \texttt{file-new} & 새 빈 프로젝트 & File & Cmd/Ctrl+N \\
-\texttt{track-add-midi} & 새 MIDI 트랙 & Track & Cmd/Ctrl+Shift+N \\
+\texttt{track-add-midi} & 새 MIDI 신스 트랙(팔레트 표기는 «새 MIDI 트랙») & Track & Cmd/Ctrl+Shift+N \\
 \texttt{persona-default} & 전환: 예반 파노라마 작업 공간 (기본 Production) & Layout & --- \\
 \texttt{persona-ableton} & 전환: 라이브 퍼포먼스 작업 공간 (클립 매트릭스 Performance) & Layout & --- \\
 \texttt{persona-logic} & 전환: 선형 편곡 작업 공간 (타임라인 Arrange) & Layout & --- \\
@@ -283,6 +275,14 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
 키보드 레이아웃 규칙: 해결에는 물리 키(\texttt{PhysicalKey} 스캔 코드)와 논리 문자 두 입구가 있으며, GUI는 논리 키(\texttt{resolve\_logical})를 사용합니다. 따라서 비-QWERTY 레이아웃에서는 문자 키가 문자로 일치하고(키캡에 인쇄된 문자가 발화), 기호 키(\texttt{=}, \texttt{-}, \texttt{[}, \texttt{]})는 레이아웃마다 위치와 문자가 달라 일치 결과가 달라집니다. 레이아웃 변경 후 기호 키가 동작하지 않으면 먼저 문자 위치로 확인하십시오.
 
+\subsection{매크로 명령과 \texttt{yeban\_set\_macro}}
+
+매크로는 매크로 명령 녹화(위 기능 경계 참조)가 아니라 트랙에 붙은 파라미터 노브입니다. 매크로 패널과 캐스케이드 매핑은 \ref{ch:automation-modulation}장을 참조하세요. MCP 도구 \texttt{yeban\_set\_macro}는 매크로 하나를 구동하며 파라미터는 11개입니다: 주소 지정 삼택 \texttt{trackId}, \texttt{trackName}, \texttt{trackIndex}, 필수인 \texttt{macroIndex}와 \texttt{value}, 그리고 \texttt{mappings}, \texttt{includeOps}, \texttt{autoMerge}, \texttt{mergeCommitMessage}와 공통 파라미터 \texttt{dryRun}, \texttt{idempotencyKey}입니다. \texttt{value}는 매크로 위치로 값 범위는 $0$..$1$이며 범위를 벗어나면 모델 층이 거부합니다. \texttt{mappings}는 매핑 표 전체를 교체하고 각 항목은 \texttt{target}과 \texttt{depth}를 가지며, \texttt{depth}는 대상 자체의 단위로 유한해야 합니다.
+
+\subsection{터미널 인터페이스(TUI)}
+
+이 장의 안내는 데스크톱 GUI 기준입니다. 터미널 인터페이스에는 Vi식 삼태(Normal, Insert, Command)가 있고, Normal 태의 탐색 키는 \texttt{h}/\texttt{l}(마디 커서 좌우), \texttt{j}/\texttt{k}(다음/이전 트랙 선택), \texttt{gg}/\texttt{G}(처음/끝으로 점프)이며, Tab은 트랙 목록, 클립 그리드, 인스펙터 세 창 사이에서 포커스를 순환합니다.
+
 \subsection{접기 범위, MIDI learn, 힌트 화면}
 
 플랫폼 접기의 범위: 표준 표기 \texttt{Cmd/Ctrl+}는 정책 표 자체와 이 장에
@@ -327,18 +327,19 @@ CC가 캡처되어 그 대상에 바인딩되고, 이후 그 컨트롤러를 돌
 
 \subsection{IME 입력 예외}
 
-텍스트 입력 및 IME 조합 모드에서는 F5/F6을 포함한 모든 키가 입력기에 의해 소비되며(\texttt{ConsumedByIme}) 위의 동작을 실행하지 않는다. 이는 글자를 입력할 때 단축키가 오작동하지 않도록 의도된 설계다. 정책 표에는 ``캔버스 포커스''와 ``텍스트 입력 + IME 조합''을 구분해 설명하는 별도 열이 있다.
+IME가 텍스트를 조합 중인지에 따라 규칙이 둘로 나뉩니다(\texttt{input.rs}의 \texttt{resolve\_logical}).
 
-텍스트 입력 중이지만 IME 조합 상태가 아니면 (\texttt{PassThrough}) 소스에 등록된 통과 규칙(\texttt{input.rs}의 \texttt{text\_input\_global\_shortcut})이 적용됩니다. Esc는 통과합니다. 방향키는 통과하지 않습니다. Cmd/Ctrl+C/V/X/A/Z/Y는 통과하지 않습니다(복사, 붙여넣기, 잘라내기, 모두 선택, 실행 취소, 다시 실행을 위해 텍스트 상자에 남습니다). 그 밖의 모든 Cmd/Ctrl 및 Alt 조합은 통과하며, Ctrl+S(저장)와 Cmd/Ctrl+Shift+S("다른 이름으로 저장")도 포함됩니다.
-통과하는 것은 Esc와 텍스트 편집에 쓰이지 않는 모든 조합 키(C/V/X/A/Z/Y와 방향키 제외)이다.
-Tab은 일반 양식처럼 필드 사이에서 포커스를 이동하며 위 동작을 실행하지 않습니다.
+IME 조합 중에는 모든 키가 통째로 차단됩니다(\texttt{ConsumedByIme}). «다른 이름으로 저장»도 통과하지 못하니 조합을 확정한 뒤 다시 누르세요. F5/F6도 예외가 아니어서 조합 중에는 입력기에 흡수되어 뷰가 바뀌지 않습니다.
+
+IME 조합 상태가 아닌 일반 텍스트 입력에서는 키가 텍스트 상자의 것입니다(\texttt{PassThrough}). Tab은 일반 양식처럼 필드 사이에서 포커스를 이동하며 위 동작을 실행하지 않습니다. 통과 규칙은 소스에 등록된 대로입니다(\texttt{input.rs}의 \texttt{text\_input\_global\_shortcut}). Esc는 통과합니다. 방향키는 통과하지 않습니다. Cmd/Ctrl+C/V/X/A/Z/Y는 통과하지 않습니다(복사, 붙여넣기, 잘라내기, 모두 선택, 실행 취소, 다시 실행을 위해 텍스트 상자에 남습니다). 그 밖의 모든 Cmd/Ctrl 및 Alt 조합은 통과하며, Ctrl+S(저장)와 Cmd/Ctrl+Shift+S(«다른 이름으로 저장»)도 포함됩니다. 두 열을 혼동하지 마세요. \texttt{--print-shortcuts} 인쇄표에는 «캔버스 포커스»와 «텍스트 입력 + IME 조합» 열이 있지만, 앱 내 안내 패널은 키, 동작, 구현 상태의 세 열입니다. ShortcutRow 자체는 라벨, 동작, 키, 수정 키, 구현 상태 다섯 가지만 가지며, 캔버스 포커스인지 텍스트 입력인지, IME 조합 상태인지는 입력 해석기가 포커스와 조합 상태로 판정합니다(input.rs).
+
+출력의 세 번째 열(«텍스트 입력 + IME 조합»)에 대해: 이는 TextInput 포커스에 강제된 IME 조합 상태를 겹친 시뮬레이션으로, 정책 표의 모든 행이 그 열에서는 구성상 항상 \texttt{ConsumedByIme}로 나타난다. 조합이 없는 일반 텍스트 포커스의 실측이 아니며, 그 경우에는 위 단락의 화이트리스트가 적용된다.
+
 \subsection{대화 상자 안의 포커스 이동}
 대화 상자가 열려 있는 동안 Tab은 컨트롤 사이에서 포커스를 이동하고, Shift+Tab은
 반대로 이동하며, Esc는 저장하지 않고 대화 상자를 닫습니다. Humanize 대화
 상자에서는 Tab이 그 FocusScope에 가로채이고, Shift+Tab은 컨트롤을 역순으로
-이동합니다.트랙 헤더는 Tab으로 도달할 수 있는 유일한 컨트롤입니다. Tab은 다른 컨트롤로 포커스를 옮기지 않고 포커스 체인에는 트랙 헤더만 있습니다.
-
-출력의 세 번째 열(``텍스트 입력 + IME 조합'')에 대해: 이는 TextInput 포커스에 강제된 IME 조합 상태를 겹친 시뮬레이션으로, 정책 표의 모든 행이 그 열에서는 구성상 항상 \texttt{ConsumedByIme}로 나타난다. 조합이 없는 일반 텍스트 포커스의 실측이 아니며, 그 경우에는 위 단락의 화이트리스트가 적용된다.
+이동합니다. 트랙 헤더는 Tab으로 도달할 수 있는 유일한 컨트롤입니다. Tab은 다른 컨트롤로 포커스를 옮기지 않고 포커스 체인에는 트랙 헤더만 있습니다.
 
 \screenshot{ch09-shortcuts-panel}{키(표준 표기 포함), 동작, 구현 상태의 세 열을 보여 주는 도움말 $\to$ 단축키 안내 패널(이 버전에서는 상태 열이 비어 있음)}
 

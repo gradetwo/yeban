@@ -49,7 +49,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
   \item[Cmd/Ctrl+O] 打开工程。
   \item[Cmd/Ctrl+S] 保存工程；Cmd/Ctrl+Shift+S 另存为。
 
-  \item[Cmd/Ctrl+Z] 撤销；Cmd/Ctrl+Shift+Z 重做；Cmd+Y 与 Ctrl+Y 在所有平台亦为重做（macOS 亦然）。
+  \item[Cmd/Ctrl+Z] 撤销；Cmd/Ctrl+Shift+Z 与 Cmd/Ctrl+Y 重做。
 
   \item[Tab] 视图切换（仅画布聚焦）；F5 Session 视图，F6 Arrangement 视图。 导航模型的后果明示如下：主窗口的界面控件不能用 Tab 逐个走——画布聚焦时 Tab 切视图、Shift+Tab 开设备机架（与 F9 同动作，不作反向焦点遍历）；只有文本输入且未进入 IME 合成态时，Tab 与 Shift+Tab 才做焦点轮转（见下文「输入法的例外」；对话框内的 Tab 遍历见「对话框内的焦点遍历」）。键盘用户操作界面靠本章快捷键与读屏的无障碍动作，不靠 Tab 顺序。
   \item[Cmd/Ctrl+K] 打开命令面板。
@@ -132,8 +132,6 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 点击时间码可输入定位：小节号、小节:拍、小节:拍:tick、时:分:秒四种语法；时:分:秒按当前 BPM 恒速换算，第三段大于或等于 60 时改判为小节:拍:tick。没有帧率选项、drop-frame 或工程起始时间码偏移，也没有视频轨；SMPTE 分度 MIDI 导入被拒绝，FF 54 偏移只计数丢弃。敲入编辑时按 Esc 作废草稿、回退到权威读数，不移动走带；非法输入同样不移动走带，并弹出提示「时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）」；提示文案未提的纯小节号也是合法语法。
 
-时间码格式为小节.拍.分拍（如 003.02.001）；录音倒计时期间，时间码位置显示「预备」，剩余秒数（一位小数，如 2.0）显示在走带栏倒计时专用的另一状态行；倒计时结束才恢复小节.拍.分拍显示；本版本没有外部时间码同步（MTC/SMPTE/Ableton Link）。 入站 MIDI Clock 只检测 BPM 并更新界面 BPM 读数；Start/Stop 不驱动走带，也不锁相位。
-
   \item[Cmd/Ctrl+Shift+H] 时光机。
   \item[Esc] 关闭命令面板 / 热区透视。
   \item[F1/Ctrl+Q] 无绑定：不打开帮助，也不退出程序。
@@ -197,7 +195,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \texttt{Alt+1} & 切换到 Session 视图 \\
 \texttt{Alt+2} & 切换到 Arrangement 视图 \\
 \texttt{Cmd/Ctrl+Alt+D} & 预备拍档位 0/1/2 小节（循环） \\
-\texttt{Cmd/Ctrl+D} & 复制音符/片段（片段落在原片段结束处） \\
+\texttt{Cmd/Ctrl+D} & 复制音符/片段（音符副本右移一个网格步长；片段副本落在原片段结束处） \\
 \texttt{Cmd/Ctrl+M} & 选中剪辑静音 \\
 \texttt{M} & 选中轨静音 \\
 \texttt{S} & 选中轨独奏 \\
@@ -227,7 +225,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 \midrule
 \endhead
 \texttt{file-new} & 新建空白工程 & File & Cmd/Ctrl+N \\
-\texttt{track-add-midi} & 新建 MIDI 轨 & Track & Cmd/Ctrl+Shift+N \\
+\texttt{track-add-midi} & 新建 MIDI 合成器轨（面板标题作「新建 MIDI 轨」） & Track & Cmd/Ctrl+Shift+N \\
 \texttt{persona-default} & 切换至：夜半全景工作区（默认 Production） & Layout & --- \\
 \texttt{persona-ableton} & 切换至：现场激发工作区（Clip 矩阵 Performance） & Layout & --- \\
 \texttt{persona-logic} & 切换至：线性编曲工作区（时间轴编曲 Arrange） & Layout & --- \\
@@ -295,6 +293,14 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 键盘布局口径：解析分物理键（\texttt{PhysicalKey} 扫描码）与逻辑字符两入口，GUI 走逻辑键（\texttt{resolve\_logical}）。因此非 QWERTY 布局下字母键按字符命中（键帽印什么字母就触发什么字母），而符号键（\texttt{=}、\texttt{-}、\texttt{[}、\texttt{]}）在各布局下位置与字符差异较大，命中结果随布局而异；换布局后符号键失效时先按字符位置核对。
 
+\subsection{宏命令与 \texttt{yeban\_set\_macro}}
+
+宏不是宏命令录制（见上文能力边界），而是挂在轨上的参数旋钮；宏面板与级联映射见第~\ref{ch:automation-modulation}~章。MCP 工具 \texttt{yeban\_set\_macro} 驱动单个宏，参数共 11 个：寻址三选一的 \texttt{trackId}、\texttt{trackName}、\texttt{trackIndex}，必填的 \texttt{macroIndex} 与 \texttt{value}，以及 \texttt{mappings}、\texttt{includeOps}、\texttt{autoMerge}、\texttt{mergeCommitMessage} 与通用参数 \texttt{dryRun}、\texttt{idempotencyKey}。\texttt{value} 是宏位置，值域 $0$..$1$，越界由模型层拒绝；\texttt{mappings} 整体替换映射表，每项含 \texttt{target} 与 \texttt{depth}，\texttt{depth} 以目标自身单位计、须为有限数。
+
+\subsection{终端界面（TUI）}
+
+本章速查以桌面 GUI 为准；终端界面另有 Vi 式三态（Normal、Insert、Command），Normal 态的导航键为 \texttt{h}/\texttt{l}（小节光标左右）、\texttt{j}/\texttt{k}（选下一轨/上一轨）、\texttt{gg}/\texttt{G}（跳到首/尾），Tab 在轨道列表、片段网格、检查器三窗格间循环焦点。
+
 \subsection{折叠范围、MIDI learn 与提示面}
 
 平台折叠的范围：规范写法 \texttt{Cmd/Ctrl+} 保留在策略表本身与本章里；两个
@@ -330,15 +336,12 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。若将来有键带「�
 
 \subsection{输入法的例外}
 
-分两种情形，规则不同（\texttt{input.rs} 的 \texttt{resolve\_logical}）：
+分两种情形，规则不同（\texttt{input.rs} 的 \texttt{resolve\_logical}）。
 
-IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为也不放行，组字
-提交后再按即可。F5/F6 也不例外：组字中同样被输入法吞掉，不切换视图。
+IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为也不放行，组字提交后再按即可。F5/F6 也不例外：组字中同样被输入法吞掉，不切换视图。
 
-普通文本输入（未进入 IME 合成态）时，键归文本框（\texttt{PassThrough}），Tab
-做焦点轮转，与普通表单一致，不会触发上面的动作。放行规则按源码登记（\texttt{input.rs} 的 \texttt{text\_input\_global\_shortcut}）：Esc 放行；方向键不放行；Cmd/Ctrl+C/V/X/A/Z/Y 不放行（留给文本框的复制、粘贴、剪切、全选、撤销、重做）；其余 Cmd/Ctrl 与 Alt 组合全部放行，包括 Ctrl+S 保存与 Cmd/Ctrl+Shift+S 另存为。两列的说法要分清：\texttt{--print-shortcuts} 打印表确有「画布聚焦」与「文本输入 + IME 合成态」两列；应用内速查面板则是键位、动作、落地状态三列。ShortcutRow 本身只有标签、动作、键位、修饰键与落地状态五个字段，画布聚焦还是文本输入、是否处于 IME 合成态，由输入解析器按焦点与合成态判定（input.rs）。
-放行的是 Esc 与所有未用于文本编辑的组合键（C/V/X/A/Z/Y 与方向键除外）：例如 Cmd/Ctrl+S 保存、Cmd/Ctrl+Shift+S 另存为、Alt 组合等仍会触发动作。
-但 Escape 与 Cmd/Ctrl、Alt
+普通文本输入（未进入 IME 合成态）时，键归文本框（\texttt{PassThrough}），Tab 做焦点轮转，与普通表单一致，不会触发上面的动作。放行规则按源码登记（\texttt{input.rs} 的 \texttt{text\_input\_global\_shortcut}）：Esc 放行；方向键不放行；Cmd/Ctrl+C/V/X/A/Z/Y 不放行（留给文本框的复制、粘贴、剪切、全选、撤销、重做）；其余 Cmd/Ctrl 与 Alt 组合全部放行，包括 Ctrl+S 保存与 Cmd/Ctrl+Shift+S 另存为。两列的说法要分清：\texttt{--print-shortcuts} 打印表确有「画布聚焦」与「文本输入 + IME 合成态」两列；应用内速查面板则是键位、动作、落地状态三列。ShortcutRow 本身只有标签、动作、键位、修饰键与落地状态五个字段，画布聚焦还是文本输入、是否处于 IME 合成态，由输入解析器按焦点与合成态判定（input.rs）。
+
 关于打印稿的第三列（「文本输入 + IME 合成态」）：那是把 TextInput 焦点与强制 IME 合成态叠加的模拟，策略表每行在该列恒为 \texttt{ConsumedByIme}，不是普通文本焦点（未进入合成态）的实测；普通文本焦点的放行规则见上文白名单段。
 
 \subsection{对话框内的焦点遍历}
