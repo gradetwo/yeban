@@ -433,7 +433,7 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 失败只记入台账，不会自动禁用或拉黑插件——禁用只能手工操作。
 
 禁用分两级（类级／模块级），上限 512 条，禁用与启用两侧都会重扫；
-扫描失败的插件以红色「失败」行置顶。两级禁用、512 上限与失败台账（\texttt{plugin-failures.json}）
+扫描失败的插件不会因为台账而置顶：失败只写入台账，界面不按台账重排列。两级禁用、512 上限与失败台账（\texttt{plugin-failures.json}）；台账只写不读——扫描不读它，失败行也不会因此置顶。
 的权威口径见 instruments 手册 ch07，此处不重复。
 
 \textbf{可装载根}：VST3 的可装载范围是平台默认根加 \texttt{YEBAN\_VST3\_PATHS} 环境变量里的根；

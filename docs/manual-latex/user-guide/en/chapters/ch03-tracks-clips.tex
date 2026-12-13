@@ -496,7 +496,7 @@ is neither queued nor silently dropped.
 \textbf{What an unusable plugin looks like}: loading a ``failed'' or ``disabled''
 row is refused; the red row reads ``Plugin unavailable, load refused: …'' and no
 other plugin is substituted. Opening a project gives no missing-plugin notice —
-you only find out when you actually load on that track. Failures are recorded in the plugin failure ledger (\texttt{plugin-failures.json}, in the same directory as \texttt{settings.json}), and failed rows are shown first on the next scan.
+you only find out when you actually load on that track. Failures are recorded in the plugin failure ledger (\texttt{plugin-failures.json}, in the same directory as \texttt{settings.json}); the ledger is write-only --- scans never read it, so failed rows are not pushed to the top.
 
 Three more rules govern plugin hosting in offline renders. Effects are not
 "first only": every non-bypassed external effect with a plugin binding on a track runs in

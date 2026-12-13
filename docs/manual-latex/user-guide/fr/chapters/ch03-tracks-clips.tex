@@ -445,7 +445,7 @@ Les échecs sont seulement consignés dans le registre ; ils ne désactivent ni 
 
 La désactivation a deux niveaux (classe et module), avec un maximum de 512 entrées ;
 un nouveau scan est lancé tant à la désactivation qu'à la réactivation, et les
-lignes en échec de scan sont placées en tête de liste en rouge « Échec ». Le
+lignes en échec de scan ne sont pas remontées en tête de liste, même en rouge « Échec ». Le
 critère de référence des deux niveaux, de la limite de 512 et du registre des
 échecs (\texttt{plugin-failures.json}) figure au chapitre ch07 du manuel des
 instruments ; il n'est pas répété ici.
@@ -467,7 +467,7 @@ silencieusement.
 ou « désactivée » est refusé ; la ligne rouge affiche
 « Plug-in indisponible, chargement refusé : … » et aucun autre plugin ne prend sa place. À l'ouverture
 d'un projet, aucun avis de plugin manquant : on ne le découvre qu'en chargeant
-réellement sur cette piste. Les échecs sont consignés dans le registre des échecs de plugins (\texttt{plugin-failures.json}, dans le même répertoire que \texttt{settings.json}), et lors de la prochaine analyse les lignes en échec sont affichées en premier.
+réellement sur cette piste. Les échecs sont consignés dans le registre des échecs de plugins (\texttt{plugin-failures.json}, dans le même répertoire que \texttt{settings.json}) ; le registre est en écriture seule --- les analyses ne le lisent pas, donc les lignes en échec ne sont pas remontées.
 
 Trois autres règles régissent l'hébergement des plugins dans les rendus hors ligne. Les
 effets ne sont pas «~seulement le premier~» : tous les effets externes non contournés et
