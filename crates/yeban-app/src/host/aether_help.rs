@@ -1220,7 +1220,7 @@ fn report_freeze_bake_skip(
     port: &UndoPort,
     engine: &Rc<RefCell<EngineHost>>,
     track_id: EntityId,
-) {
+) -> bool {
     publish_project_for_audition(port, engine);
     let reason = {
         let host = engine.borrow();
@@ -1231,7 +1231,7 @@ fn report_freeze_bake_skip(
             .map(|skip| skip.reason.clone())
     };
     let Some(reason) = reason else {
-        return;
+        return false;
     };
     let label = port
         .with_project(|project| freeze_track_label(project, track_id))
@@ -1245,6 +1245,7 @@ fn report_freeze_bake_skip(
         ),
         reason,
     );
+    true
 }
 
 /// 报错时点名轨道用的标签：轨名优先，空名回退工程内 ULID。
@@ -2648,12 +2649,13 @@ pub fn wire_aether_actions(
                             match port.commit_ops(now_ms(), "冻结轨道（烘焙 WAV）", ops) {
                                 Ok(_) => {
                                     refresh_undo_window(&ui, &port, true);
-                                    report_notice(
-                                        &ui,
-                                        &crate::tr!("已冻结当前轨（触发烘焙 WAV）"),
-                                        false,
-                                    );
-                                    report_freeze_bake_skip(&ui, &port, &engine, tid);
+                                    if !report_freeze_bake_skip(&ui, &port, &engine, tid) {
+                                        report_notice(
+                                            &ui,
+                                            &crate::tr!("已冻结当前轨（烘焙完成）"),
+                                            false,
+                                        );
+                                    }
                                 }
                                 Err(err) => {
                                     // 主总线等拒绝不得静默：与 GUI 冻结切换同口径，
@@ -3420,16 +3422,12 @@ pub fn wire_aether_actions(
                             return;
                         }
                         refresh_undo_window(&ui, &port, true);
-                        update_toast(
-                            &ui,
-                            if new_frozen {
-                                crate::tr!("已冻结当前轨（烘焙写出 WAV）")
-                            } else {
-                                crate::tr!("已解冻当前轨（恢复实时渲染）")
-                            },
-                        );
                         if new_frozen {
-                            report_freeze_bake_skip(&ui, &port, &engine, track_id);
+                            if !report_freeze_bake_skip(&ui, &port, &engine, track_id) {
+                                update_toast(&ui, crate::tr!("已冻结当前轨（烘焙完成）"));
+                            }
+                        } else {
+                            update_toast(&ui, crate::tr!("已解冻当前轨（恢复实时渲染）"));
                         }
                     }
                     #[cfg(feature = "in-process-mcp")]
@@ -7461,7 +7459,7 @@ mod freeze_feedback_tests {
     /// 冻结/解冻反馈的全部 msgid（与接线处一一对应）。
     const MSGIDS: [&str; 10] = [
         "已冻结当前轨（触发烘焙 WAV）",
-        "已冻结当前轨（烘焙写出 WAV）",
+        "已冻结当前轨（烘焙完成）",
         "已解冻当前轨（恢复实时渲染）",
         "请先选中一条要冻结/解冻的音轨",
         "没有可切换冻结状态的工程",
@@ -7481,6 +7479,20 @@ mod freeze_feedback_tests {
                 assert_ne!(text, msgid, "{lang:?} 缺译：{msgid}");
                 assert!(!text.trim().is_empty(), "{lang:?} 空译：{msgid}");
             }
+        }
+    }
+
+    /// 成功提示只在烘焙完成后发出，措辞不得提前声称 WAV 已写出。
+    #[test]
+    fn freeze_success_text_reflects_completed_bake() {
+        for lang in LANGS {
+            let text = crate::i18n::tr_in(lang, "已冻结当前轨（烘焙完成）");
+            assert!(
+                !text.contains("写出")
+                    && !text.contains("written")
+                    && !text.contains("geschrieben"),
+                "{lang:?} 成功提示仍声称 WAV 已写出：{text}"
+            );
         }
     }
 

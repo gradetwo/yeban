@@ -5575,8 +5575,8 @@ msgstr "A entrada MIDI está desativada; falha ao salvar a escolha do dispositiv
 msgid "已冻结当前轨（触发烘焙 WAV）"
 msgstr "Faixa atual congelada (renderização WAV disparada)"
 
-msgid "已冻结当前轨（烘焙写出 WAV）"
-msgstr "Faixa atual congelada (renderização WAV gravada)"
+msgid "已冻结当前轨（烘焙完成）"
+msgstr "Faixa atual congelada (bake concluído)"
 
 msgid "已解冻当前轨（恢复实时渲染）"
 msgstr "Faixa atual descongelada (renderização em tempo real restaurada)"

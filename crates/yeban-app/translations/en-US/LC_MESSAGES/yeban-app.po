@@ -5578,8 +5578,8 @@ msgstr "Change the file name suffix to match the chosen format (wav / bw64 / fla
 msgid "已冻结当前轨（触发烘焙 WAV）"
 msgstr "Freeze applied to current track (WAV bake triggered)"
 
-msgid "已冻结当前轨（烘焙写出 WAV）"
-msgstr "Freeze applied to current track (WAV bake written)"
+msgid "已冻结当前轨（烘焙完成）"
+msgstr "Current track frozen (bake complete)"
 
 msgid "已解冻当前轨（恢复实时渲染）"
 msgstr "Unfroze current track (live rendering restored)"

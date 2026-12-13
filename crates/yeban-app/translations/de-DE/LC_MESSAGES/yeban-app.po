@@ -5572,8 +5572,8 @@ msgstr "MIDI-Eingang ist deaktiviert, Geräteauswahl konnte nicht gespeichert we
 msgid "已冻结当前轨（触发烘焙 WAV）"
 msgstr "Aktueller Track eingefroren (WAV-Bake ausgelöst)"
 
-msgid "已冻结当前轨（烘焙写出 WAV）"
-msgstr "Aktueller Track eingefroren (WAV-Bake geschrieben)"
+msgid "已冻结当前轨（烘焙完成）"
+msgstr "Aktueller Track eingefroren (Bake abgeschlossen)"
 
 msgid "已解冻当前轨（恢复实时渲染）"
 msgstr "Aktueller Track aufgetaut (Echtzeit-Wiedergabe wiederhergestellt)"
