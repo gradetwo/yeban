@@ -1673,7 +1673,7 @@ pub fn roll_marquee_hits(
             crate::bridge::pitch_lane_y_with_base(note.pitch, base_pitch)
         };
         if right >= min_x && left <= max_x && note_y + note_height >= min_y && note_y <= max_y {
-            hits.push(note.id.clone());
+            hits.push(note.id.as_str().to_owned());
         }
     }
     hits
@@ -1840,7 +1840,7 @@ pub(super) fn install_roll_click(
             }
             let drawn = drawn_note_ulids(&ui);
             if let Some(index) = hit {
-                let hit_id = view.notes[index].id.clone();
+                let hit_id = view.notes[index].id;
                 let visible_hit = drawn.iter().any(|id| id == &hit_id);
                 if !visible_hit {
                     hit = None;
@@ -1933,7 +1933,7 @@ pub(super) fn install_roll_click(
                     let (Some(port), Some(index)) = (port.as_ref(), hit) else {
                         return;
                     };
-                    let note_id = view.notes[index].id.clone();
+                    let note_id = view.notes[index].id.as_str().to_owned();
                     let Some(ops) =
                         port.with_project(|project| delete_ops_for(project, &[note_id]))
                     else {
@@ -2957,7 +2957,7 @@ pub(super) fn roll_sweep_hits(
         };
         let end_tick = some_or_continue!(note.start_tick.checked_add(note.duration_ticks));
         hits.push(RollSweepHit {
-            ulid: note.id.clone(),
+            ulid: note.id.as_str().to_owned(),
             left,
             right,
             start_tick: note.start_tick,

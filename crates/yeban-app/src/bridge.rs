@@ -1442,12 +1442,93 @@ pub struct SelectionSummary {
 }
 
 /// 视图里的一个 MIDI 音符（`MidiNote` + 它落在哪个片段池条目上 + 投影算出的位置）。
+/// 26 字节栈内联 ULID 规范文本（零堆分配、可 `Copy`、`Deref<Target = str>`）。
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct InlineUlid([u8; 26]);
+
+impl InlineUlid {
+    /// 从 [`EntityId`] 零分配编码 26 字节规范 ULID 文本。
+    #[must_use]
+    pub fn from_entity_id(id: EntityId) -> Self {
+        Self(id.to_canonical_bytes())
+    }
+
+    /// 借用 26 字符规范文本切片。
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.0).unwrap_or("")
+    }
+}
+
+impl std::ops::Deref for InlineUlid {
+    type Target = str;
+
+    fn deref(&self) -> &Self::Target {
+        self.as_str()
+    }
+}
+
+impl AsRef<str> for InlineUlid {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl std::borrow::Borrow<str> for InlineUlid {
+    fn borrow(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl std::fmt::Display for InlineUlid {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl std::fmt::Debug for InlineUlid {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(self.as_str(), f)
+    }
+}
+
+impl PartialEq<str> for InlineUlid {
+    fn eq(&self, other: &str) -> bool {
+        self.as_str() == other
+    }
+}
+
+impl PartialEq<&str> for InlineUlid {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+impl PartialEq<String> for InlineUlid {
+    fn eq(&self, other: &String) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl PartialEq<InlineUlid> for String {
+    fn eq(&self, other: &InlineUlid) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl PartialEq<InlineUlid> for &str {
+    fn eq(&self, other: &InlineUlid) -> bool {
+        *self == other.as_str()
+    }
+}
+
+/// 视图里的一个 MIDI 音符（卷帘与力度泳道共享同一份投影）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteView {
     /// 视图内序号（片段池键序 → 音符键序，去重保序）。
     pub index: usize,
-    /// `MidiNote::id` 的 26 字符规范文本 —— `note-{ulid}-rect` 的 `{ulid}` 段。
-    pub id: String,
+    /// `MidiNote::id` 的 26 字符规范文本 —— `note-{ulid}-rect` 的 `{ulid}` 段（栈内联零堆分配）。
+    pub id: InlineUlid,
     /// 来自哪个片段池条目（`ClipPoolEntry::id`），让音符身份可回溯（按片段共享，避免十万音符逐条堆分配）。
     pub clip_id: std::sync::Arc<str>,
     /// 起始 tick（`MidiNote::start_tick`）。
@@ -7847,7 +7928,7 @@ impl ViewState {
             });
             out.rows.push(note.row);
             out.clip_ids.push(note.clip_id.to_string());
-            out.ulids.push(note.id.clone());
+            out.ulids.push(note.id.as_str().to_owned());
             out.velocities.push(note.velocity_normalized);
             out.has_micro_timing.push(note.has_micro_timing);
             out.labels.push(note_accessible_label(
@@ -8587,7 +8668,7 @@ fn note_view(
     let x_end = as_px(tick_to_px(end_tick, ticks_per_pixel)?);
     Ok(NoteView {
         index,
-        id: note.id.to_canonical_string(),
+        id: InlineUlid::from_entity_id(note.id),
         clip_id: std::sync::Arc::clone(clip_id),
         start_tick,
         end_tick,

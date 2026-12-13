@@ -40,6 +40,14 @@ impl EntityId {
         self.0
     }
 
+    /// 规范文本字节（26 字节 ASCII、大写 Crockford Base32，零堆分配）。
+    #[must_use]
+    pub fn to_canonical_bytes(&self) -> [u8; ulid::ULID_LEN] {
+        let mut buf = [0u8; ulid::ULID_LEN];
+        let _ = self.0.array_to_str(&mut buf);
+        buf
+    }
+
     /// 规范文本形式（26 字符、大写 Crockford Base32）。
     #[must_use]
     pub fn to_canonical_string(&self) -> String {
@@ -82,14 +90,28 @@ impl FromStr for EntityId {
 
 impl Serialize for EntityId {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_canonical_string())
+        let mut buf = [0u8; ulid::ULID_LEN];
+        serializer.serialize_str(self.0.array_to_str(&mut buf))
     }
 }
 
 impl<'de> Deserialize<'de> for EntityId {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let raw = String::deserialize(deserializer)?;
-        Self::from_str(&raw).map_err(serde::de::Error::custom)
+        struct EntityIdVisitor;
+
+        impl serde::de::Visitor<'_> for EntityIdVisitor {
+            type Value = EntityId;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a 26-character canonical ULID string")
+            }
+
+            fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<Self::Value, E> {
+                EntityId::from_str(value).map_err(E::custom)
+            }
+        }
+
+        deserializer.deserialize_str(EntityIdVisitor)
     }
 }
 
@@ -213,7 +235,7 @@ pub fn to_ulid_text(value: u128) -> String {
 /// 由标签派生一个确定性 [`EntityId`]。
 #[must_use]
 pub fn deterministic_id(label: &str) -> EntityId {
-    EntityId::from_str(&to_ulid_text(digest128(label))).expect("编码器产出合法 ULID")
+    EntityId::from_ulid(ulid::Ulid::from(digest128(label)))
 }
 
 /// `yeban_set_macro` 物化级联点的**单一身份公式**。
