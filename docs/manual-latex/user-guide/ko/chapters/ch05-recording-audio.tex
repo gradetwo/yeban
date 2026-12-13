@@ -178,7 +178,7 @@ MCP 쪽은 이제 화면과 같은 영역을 씁니다. \texttt{setTransportConf
 
 메트로놈 스위치는 「트랜스포트 정지 → 새 스위치 값으로 프로젝트 다시 읽기 → 트랜스포트를 원래 위치로 되돌리기」 세 단계입니다. 재생 중이었다면 같은 위치에서 계속 재생하고, 멈춰 있었다면 멈춘 채로 둡니다. 녹음 중에 전환하면 먼저 멈추고 녹음을 자동으로 이어 가지 않습니다. 되돌린 위치에는 최대 16 tick의 유계 드리프트가 허용됩니다(\texttt{MAX\_RESTORE\_DRIFT\_TICKS}). 본 버전은 이 읽기값을 표시하지 않으며 스위치는 성공 여부만 반영합니다. 드리프트 양은 화면에서 보이지 않습니다.
 
-MCP \texttt{setTransportConfig}는 네 키(\texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars}, \texttt{launchQuantization})만 받고 볼륨 필드가 없습니다. 볼륨은 GUI-only이며, 볼륨 키를 넣으면 요청 전체가 거부되고(\texttt{unknownTransportConfigField}, 허용 집합을 함께 반환) 프로젝트의 현재 볼륨은 유지되어 100으로 되돌아가지 않습니다. \texttt{countInBars}는 정수 0--2만 받으며, 범위를 벗어나면 크게 거부되고 클램프도 저장도 되지 않습니다. 화면의 0 → 1 → 2 → 0과 같은 영역입니다.적용할 때는 볼륨 외에도 punch 구간, cycle 구간, 저장된 플레이헤드가 모두 프로젝트 현재값을 상속하며, 이 세 필드를 바꿨다고 지워지지 않습니다.
+MCP \texttt{setTransportConfig}는 네 키(\texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars}, \texttt{launchQuantization})만 받고 볼륨 필드가 없습니다. 볼륨은 GUI-only이며, 볼륨 키를 넣으면 요청 전체가 거부되고(\texttt{unknownTransportConfigField}, 허용 집합을 함께 반환) 프로젝트의 현재 볼륨은 유지되어 100으로 되돌아가지 않습니다. \texttt{countInBars}는 정수 0--2만 받으며, 범위를 벗어나면 크게 거부되고 클램프도 저장도 되지 않습니다. 화면의 0 → 1 → 2 → 0과 같은 영역입니다. 적용할 때는 볼륨 외에도 punch 구간, cycle 구간, 저장된 플레이헤드가 모두 프로젝트 현재값을 상속하며, 이 세 필드를 바꿨다고 지워지지 않습니다.
 
 \subsection{섹션 밴드 읽기}
 
