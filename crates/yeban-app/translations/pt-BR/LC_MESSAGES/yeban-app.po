@@ -5712,3 +5712,33 @@ msgstr "O nome de arquivo `{}` é longo demais ({} unidades UTF-16; limite 255).
 
 msgid "保存路径总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
 msgstr "O caminho de salvamento total tem {} unidades UTF-16 e atinge o limite clássico do Windows de 260. A caixa de diálogo pode ter truncado o nome; nada foi gravado. Encurte a pasta ou o nome e tente novamente."
+
+msgid "先选中音符，再改通道"
+msgstr "Selecione primeiro uma nota e depois mude o canal"
+
+msgid "通道已到 0..=15 边界（或音符已不存在）"
+msgstr "O canal chegou ao limite 0..=15 (ou a nota não existe mais)"
+
+msgid "通道 {}（右键可改）"
+msgstr "Canal {} (clique com o botão direito para alterar)"
+
+msgid "通道 跟随轨道（右键可改）"
+msgstr "Canal: seguir a pista (clique com o botão direito para alterar)"
+
+msgid "MIDI 时钟发送失败（累计 {} 次）：{}；输出口按不在场处理"
+msgstr "Falha ao enviar o relógio MIDI ({} vezes até agora): {}; a porta de saída é tratada como ausente"
+
+msgid "无法确认 MIDI 输出设备「{}」：{}"
+msgstr "Não foi possível confirmar o dispositivo de saída MIDI “{}”: {}"
+
+msgid "MIDI 输出设备「{}」已不在场，MIDI 时钟停止发送；重新接入后会自动重连"
+msgstr "O dispositivo de saída MIDI “{}” não está mais presente, então o envio do relógio MIDI parou; ele se reconecta automaticamente ao ser plugado de novo"
+
+msgid "启动时钟"
+msgstr "Iniciar relógio"
+
+msgid "发送时钟脉冲"
+msgstr "Enviar pulso de relógio"
+
+msgid "停止时钟"
+msgstr "Parar relógio"

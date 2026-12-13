@@ -292,3 +292,49 @@ fn read_literal_handles_crlf_line_continuations() {
         Some("hello world")
     );
 }
+
+/// 裁决 4918（D1/D2）：MIDI 通道/设备状态行十条 msgid 在八语里都必须
+/// **真的译出来**（非空、不等于源串），带占位的两条还要按参数渲染出值。
+/// 只查「词表里有没有这条」是门禁，查「查表结果是不是译文」才是这条判据。
+#[test]
+fn midi_channel_and_device_status_terms_render_translated() {
+    use yeban_app::cli::Language;
+    use yeban_app::i18n::{tr_in, trf_in};
+
+    const TERMS: [&str; 10] = [
+        "先选中音符，再改通道",
+        "通道已到 0..=15 边界（或音符已不存在）",
+        "通道 {}（右键可改）",
+        "通道 跟随轨道（右键可改）",
+        "启动时钟",
+        "发送时钟脉冲",
+        "停止时钟",
+        "MIDI 时钟发送失败（累计 {} 次）：{}；输出口按不在场处理",
+        "无法确认 MIDI 输出设备「{}」：{}",
+        "MIDI 输出设备「{}」已不在场，MIDI 时钟停止发送；重新接入后会自动重连",
+    ];
+    for lang in Language::ALL {
+        if lang == Language::ZhCn {
+            for term in TERMS {
+                assert_eq!(tr_in(lang, term), term, "中文源串必须原样");
+            }
+            continue;
+        }
+        for term in TERMS {
+            let text = tr_in(lang, term);
+            assert!(!text.is_empty(), "{lang:?} 的「{term}」译文为空");
+            assert_ne!(text, term, "{lang:?} 的「{term}」没有译文（回退成了源串）");
+        }
+        let channel = trf_in(Language::EnUs, "通道 {}（右键可改）", &["7".into()]);
+        assert!(channel.contains('7'), "占位必须被替换：{channel}");
+        let clock = trf_in(
+            Language::EnUs,
+            "MIDI 时钟发送失败（累计 {} 次）：{}；输出口按不在场处理",
+            &["3".into(), "port lost".into()],
+        );
+        assert!(
+            clock.contains('3') && clock.contains("port lost"),
+            "两个占位都必须被替换：{clock}"
+        );
+    }
+}

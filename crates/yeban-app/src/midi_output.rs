@@ -165,20 +165,24 @@ pub mod enabled {
                         let bpm = f64::from_bits(b_bg.load(std::sync::atomic::Ordering::Relaxed));
                         if is_playing {
                             if !master.is_running() {
-                                send(&sink_bg, "启动时钟", master.start(&mut session));
+                                send(
+                                    &sink_bg,
+                                    &crate::tr!("启动时钟"),
+                                    master.start(&mut session),
+                                );
                             }
                             send(
                                 &sink_bg,
-                                "发送时钟脉冲",
+                                &crate::tr!("发送时钟脉冲"),
                                 master.advance_us(elapsed_us, bpm, &mut session),
                             );
                         } else if master.is_running() {
-                            send(&sink_bg, "停止时钟", master.stop(&mut session));
+                            send(&sink_bg, &crate::tr!("停止时钟"), master.stop(&mut session));
                         }
                         std::thread::sleep(std::time::Duration::from_millis(1));
                     }
                     if master.is_running() {
-                        send(&sink_bg, "停止时钟", master.stop(&mut session));
+                        send(&sink_bg, &crate::tr!("停止时钟"), master.stop(&mut session));
                     }
                     drop(session);
                 });
@@ -196,9 +200,10 @@ pub mod enabled {
             let Some(detail) = self.sink.take_message() else {
                 return;
             };
-            let text = format!(
-                "MIDI 时钟发送失败（累计 {} 次）：{detail}；输出口按不在场处理",
-                self.sink.failure_count()
+            let text = crate::trf!(
+                "MIDI 时钟发送失败（累计 {} 次）：{}；输出口按不在场处理",
+                self.sink.failure_count(),
+                detail
             );
             ui.set_midi_output_settings_status(text.as_str().into());
             if !self.sink.is_alive() {
@@ -293,7 +298,7 @@ pub mod enabled {
                 match rx.try_recv() {
                     Ok(Ok(ports)) => self.apply_presence(ui, &name, &ports),
                     Ok(Err(error)) => ui.set_midi_output_settings_status(
-                        format!("无法确认 MIDI 输出设备「{name}」：{error}").into(),
+                        crate::trf!("无法确认 MIDI 输出设备「{}」：{}", name, error).into(),
                     ),
                     Err(std::sync::mpsc::TryRecvError::Empty) => {
                         self.pending_presence = Some((name, rx));
@@ -329,7 +334,7 @@ pub mod enabled {
             match result {
                 Ok(ports) => self.apply_presence(ui, &name, &ports),
                 Err(error) => ui.set_midi_output_settings_status(
-                    format!("无法确认 MIDI 输出设备「{name}」：{error}").into(),
+                    crate::trf!("无法确认 MIDI 输出设备「{}」：{}", name, error).into(),
                 ),
             }
         }
@@ -349,8 +354,9 @@ pub mod enabled {
                 self.reconnect_to = Some(name.to_owned());
                 Self::fail(
                     ui,
-                    &format!(
-                        "MIDI 输出设备「{name}」已不在场，MIDI 时钟停止发送；重新接入后会自动重连"
+                    &crate::trf!(
+                        "MIDI 输出设备「{}」已不在场，MIDI 时钟停止发送；重新接入后会自动重连",
+                        name
                     ),
                 );
                 return;

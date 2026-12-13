@@ -1582,7 +1582,7 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
                 .collect()
         };
         if selected.is_empty() {
-            ui.set_roll_edit_status("先选中音符，再改通道".into());
+            ui.set_roll_edit_status(crate::tr!("先选中音符，再改通道").into());
             return;
         }
         let Some(ops) = port.with_project(|project| {
@@ -1625,7 +1625,7 @@ pub fn wire_roll_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
             return;
         };
         if ops.is_empty() {
-            ui.set_roll_edit_status("通道已到 0..=15 边界（或音符已不存在）".into());
+            ui.set_roll_edit_status(crate::tr!("通道已到 0..=15 边界（或音符已不存在）").into());
             return;
         }
         if port.commit_ops(now_ms(), "set note channel", ops).is_err() {
@@ -1886,8 +1886,8 @@ pub(super) fn install_roll_click(
                         })
                     })
                     .map_or_else(String::new, |channel| match channel {
-                        Some(channel) => format!("通道 {channel}（右键可改）"),
-                        None => "通道 跟随轨道（右键可改）".to_owned(),
+                        Some(channel) => crate::trf!("通道 {}（右键可改）", channel),
+                        None => crate::tr!("通道 跟随轨道（右键可改）"),
                     })
             } else {
                 String::new()
