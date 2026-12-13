@@ -142,11 +142,20 @@ impl ConvolutionReverb {
         self.kernels.set_mono_impulse_response(&ir[..frames])
     }
 
-    /// 设定参数（**零分配**，可以逐块调用）。
+    /// 设定参数（**零分配**，未变化时直接返回，仅重算受影响字段）。
     pub fn set_params(&mut self, params: ConvolutionReverbParams) {
-        self.params = sanitise(params);
-        self.ir_gain = db_to_gain(self.params.ir_gain_db);
-        self.retune_pre_delay();
+        let next = sanitise(params);
+        if next == self.params {
+            return;
+        }
+        let prev = self.params;
+        self.params = next;
+        if next.ir_gain_db != prev.ir_gain_db {
+            self.ir_gain = db_to_gain(next.ir_gain_db);
+        }
+        if next.pre_delay_s != prev.pre_delay_s {
+            self.retune_pre_delay();
+        }
     }
 
     /// 当前参数（已净化）。

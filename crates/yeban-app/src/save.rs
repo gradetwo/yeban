@@ -311,7 +311,7 @@ pub fn save_project_file(
         DEFAULT_WRITER_VERSION,
     )?;
     let empty_verified = BTreeSet::new();
-    let bytes = yeban_model::container::write_project_container_preencoded_verified(
+    let prepared = yeban_model::container::PreparedContainer::prepare_preencoded_verified(
         &project_json,
         &[],
         &[],
@@ -320,7 +320,7 @@ pub fn save_project_file(
         &empty_verified,
     )?;
     let _lock = acquire_write_lock(path)?;
-    write_file_atomically(&bytes, path)
+    write_file_atomically_with(path, |writer| prepared.write_to(writer))
 }
 
 /// 把一个**全保真归档**（工程 + `history.dag` + 资产池）写成一个 `.yeban` 容器并
@@ -517,7 +517,7 @@ fn save_archive_parts_file_with<B: AssetBytes>(
         DEFAULT_WRITER_VERSION,
     )?;
     let empty_verified = BTreeSet::new();
-    let bytes = yeban_model::container::write_project_container_preencoded_verified(
+    let prepared = yeban_model::container::PreparedContainer::prepare_preencoded_verified(
         &project_json,
         history_dag,
         &borrowed_assets,
@@ -536,7 +536,7 @@ fn save_archive_parts_file_with<B: AssetBytes>(
             path: path.to_path_buf(),
         });
     }
-    let report = write_file_atomically(&bytes, path)?;
+    let report = write_file_atomically_with(path, |writer| prepared.write_to(writer))?;
     report_save_progress(progress, SAVE_DONE_PERCENT);
     Ok(report)
 }
@@ -581,7 +581,18 @@ pub fn write_file_atomically(
     bytes: &[u8],
     path: impl AsRef<Path>,
 ) -> Result<SaveReport, SaveError> {
-    let raw_path = path.as_ref().to_path_buf();
+    write_file_atomically_with(path.as_ref(), |writer| {
+        writer.write_all(bytes)?;
+        Ok(bytes.len())
+    })
+}
+
+/// 零整包内存复制的流式原子写盘（`[ARCH-SEC-004]` 同口径：临时文件 + `sync_all` + 原子重命名 + 刷目录）。
+fn write_file_atomically_with<F>(path: &Path, write_fn: F) -> Result<SaveReport, SaveError>
+where
+    F: FnOnce(&mut std::io::BufWriter<File>) -> std::io::Result<usize>,
+{
+    let raw_path = path.to_path_buf();
     let path = crate::path_normalize::normalize_save_target(&raw_path).map_err(|source| {
         SaveError::Path {
             path: raw_path.clone(),
@@ -596,11 +607,13 @@ pub fn write_file_atomically(
     );
     let temp_path = path.with_file_name(&temp_name);
 
-    let write_result = write_temp(&temp_path, bytes);
-    if let Err(error) = write_result {
-        let _ = std::fs::remove_file(&temp_path);
-        return Err(error);
-    }
+    let bytes_written = match write_temp_with(&temp_path, write_fn) {
+        Ok(written) => written,
+        Err(error) => {
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(error);
+        }
+    };
 
     if let Err(source) = std::fs::rename(&temp_path, &path) {
         let _ = std::fs::remove_file(&temp_path);
@@ -634,7 +647,7 @@ pub fn write_file_atomically(
 
     Ok(SaveReport {
         path,
-        bytes: bytes.len(),
+        bytes: bytes_written,
         temp_name,
         #[cfg(unix)]
         durability,
@@ -661,9 +674,12 @@ thread_local! {
         const { std::cell::Cell::new(false) };
 }
 
-/// 写临时文件 + `sync_all`（`[ARCH-SEC-004]` 的第 1、2 步）。
-fn write_temp(temp_path: &Path, bytes: &[u8]) -> Result<(), SaveError> {
-    let mut handle = File::options()
+/// 写临时文件 + `sync_all`（`[ARCH-SEC-004]` 的第 1、2 步，256 KiB 缓冲流式写出）。
+fn write_temp_with<F>(temp_path: &Path, write_fn: F) -> Result<usize, SaveError>
+where
+    F: FnOnce(&mut std::io::BufWriter<File>) -> std::io::Result<usize>,
+{
+    let handle = File::options()
         .write(true)
         .create_new(true)
         .open(temp_path)
@@ -672,14 +688,26 @@ fn write_temp(temp_path: &Path, bytes: &[u8]) -> Result<(), SaveError> {
             action: "写临时文件",
             source,
         })?;
-    handle.write_all(bytes).map_err(|source| SaveError::Io {
+    let mut writer = std::io::BufWriter::with_capacity(256 * 1024, handle);
+    let written = write_fn(&mut writer).map_err(|source| SaveError::Io {
         path: temp_path.to_path_buf(),
         action: "写临时文件",
         source,
+    })?;
+    writer.flush().map_err(|source| SaveError::Io {
+        path: temp_path.to_path_buf(),
+        action: "写临时文件",
+        source,
+    })?;
+    let handle = writer.into_inner().map_err(|error| SaveError::Io {
+        path: temp_path.to_path_buf(),
+        action: "写临时文件",
+        source: error.into_error(),
     })?;
     handle.sync_all().map_err(|source| SaveError::Io {
         path: temp_path.to_path_buf(),
         action: "刷盘",
         source,
-    })
+    })?;
+    Ok(written)
 }

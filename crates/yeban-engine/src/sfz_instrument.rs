@@ -2088,24 +2088,27 @@ impl LfoSpan<'_> {
 /// ⭐ **一条解析区域的 LFO 定义归约**（离线/摊平两条路共用；SFZ LFO 片）。
 fn region_lfo_defs(region: &Region<'_>) -> Vec<LfoDef> {
     let mut defs = Vec::new();
+    let _ = push_region_lfo_defs(region, &mut defs);
+    defs
+}
+
+fn push_region_lfo_defs(region: &Region<'_>, out: &mut Vec<LfoDef>) -> usize {
+    let start = out.len();
     if !region.amplfo.is_transparent() {
-        defs.push(LfoDef::V1Amp(region.amplfo.clone()));
+        out.push(LfoDef::V1Amp(region.amplfo.clone()));
     }
     if region.cutoff.is_some() && !region.fillfo.is_transparent() {
-        defs.push(LfoDef::V1Fil(region.fillfo.clone()));
+        out.push(LfoDef::V1Fil(region.fillfo.clone()));
     }
     if !region.pitchlfo.is_transparent() {
-        defs.push(LfoDef::V1Pitch(region.pitchlfo.clone()));
+        out.push(LfoDef::V1Pitch(region.pitchlfo.clone()));
     }
-    defs.extend(
-        region
-            .lfos
-            .iter()
-            .filter(|lfo| !lfo.is_transparent())
-            .cloned()
-            .map(LfoDef::Generic),
-    );
-    defs
+    for lfo in &region.lfos {
+        if !lfo.is_transparent() {
+            out.push(LfoDef::Generic(lfo.clone()));
+        }
+    }
+    out.len() - start
 }
 
 /// ⭐ 由定义段组装一段渲染的 LFO 运行束（SFZ LFO 片）：超过
@@ -4833,11 +4836,13 @@ fn flatten_regions(
                     u16::MAX
                 };
             let (lfo_first, lfo_count) = if lfo_defs.len() < usize::from(u16::MAX) {
-                let defs = region_lfo_defs(region);
                 let first = u16::try_from(lfo_defs.len()).unwrap_or(u16::MAX);
-                let count = u16::try_from(defs.len()).unwrap_or(u16::MAX);
-                lfo_defs.extend(defs);
-                (first, count)
+                let added = push_region_lfo_defs(region, &mut lfo_defs);
+                if added == 0 {
+                    (u16::MAX, 0)
+                } else {
+                    (first, u16::try_from(added).unwrap_or(u16::MAX))
+                }
             } else {
                 (u16::MAX, 0)
             };
@@ -4863,29 +4868,38 @@ fn flatten_regions(
                 table
             };
 
-            let baked = bake_cc_mods(region.cc_modulations(), |index| {
-                parsed.modulation_curve(index)
-            });
-            debug_assert!(
-                baked.len() <= AMPEG_MOD_CAP,
-                "yeban-sfz caps at AMPEG_MOD_CAP"
-            );
-            let cc_mod_count = baked.len() as u8;
-            let mut cc_mods = [BakedCcMod::EMPTY; AMPEG_MOD_CAP];
-            for (slot, item) in cc_mods.iter_mut().zip(baked) {
-                *slot = item;
-            }
-            let baked_vars =
-                bake_variable_mods(&region.var_mods, |index| parsed.modulation_curve(index));
-            let (var_first, var_count) = if baked_vars.is_empty() {
-                (u16::MAX, 0)
-            } else if var_defs.len().saturating_add(baked_vars.len()) <= usize::from(u16::MAX) {
-                let first = u16::try_from(var_defs.len()).unwrap_or(u16::MAX);
-                let count = u16::try_from(baked_vars.len()).unwrap_or(0);
-                var_defs.extend(baked_vars);
-                (first, count)
+            let (cc_mods, cc_mod_count) = if region.cc_modulations().is_empty() {
+                ([BakedCcMod::EMPTY; AMPEG_MOD_CAP], 0u8)
             } else {
+                let baked = bake_cc_mods(region.cc_modulations(), |index| {
+                    parsed.modulation_curve(index)
+                });
+                debug_assert!(
+                    baked.len() <= AMPEG_MOD_CAP,
+                    "yeban-sfz caps at AMPEG_MOD_CAP"
+                );
+                let count = baked.len() as u8;
+                let mut arr = [BakedCcMod::EMPTY; AMPEG_MOD_CAP];
+                for (slot, item) in arr.iter_mut().zip(baked) {
+                    *slot = item;
+                }
+                (arr, count)
+            };
+            let (var_first, var_count) = if region.var_mods.is_empty() {
                 (u16::MAX, 0)
+            } else {
+                let baked_vars =
+                    bake_variable_mods(&region.var_mods, |index| parsed.modulation_curve(index));
+                if baked_vars.is_empty() {
+                    (u16::MAX, 0)
+                } else if var_defs.len().saturating_add(baked_vars.len()) <= usize::from(u16::MAX) {
+                    let first = u16::try_from(var_defs.len()).unwrap_or(u16::MAX);
+                    let count = u16::try_from(baked_vars.len()).unwrap_or(0);
+                    var_defs.extend(baked_vars);
+                    (first, count)
+                } else {
+                    (u16::MAX, 0)
+                }
             };
 
             regions.push(PreparedRegion {

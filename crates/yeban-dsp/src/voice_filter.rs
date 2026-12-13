@@ -384,6 +384,8 @@ pub struct VoiceFilter {
     active: u8,
     /// ⭐ 配置类型码（[`VoiceFilterKind::code`]；`0` ＝ 直通）。
     kind_code: u8,
+    /// ⭐ 配置时的截止频率（Hz，已钳进合法域；`retune` 命中同值时跳过重算）。
+    cutoff_hz: f32,
     /// ⭐ 配置时的谐振（dB，已钳进规范域；retune 时原样复用）。
     resonance_db: f32,
     /// ⭐ 配置时的 `fil_gain`（dB，已钳进防御域；retune 时原样复用）。
@@ -398,6 +400,7 @@ impl VoiceFilter {
         sections: [Section::IDENTITY; 3],
         active: 0,
         kind_code: 0,
+        cutoff_hz: 0.0,
         resonance_db: 0.0,
         gain_db: 0.0,
         sample_rate: 0.0,
@@ -428,46 +431,57 @@ impl VoiceFilter {
             0.0
         };
         let sections = kind.sections();
-        let q = libm::powf(10.0, db / f32::from(sections as u8) / 20.0);
+        let q = if db == 0.0 {
+            1.0
+        } else {
+            libm::powf(10.0, db / f32::from(sections as u8) / 20.0)
+        };
         let mut filter = VoiceFilter::BYPASSED;
         filter.active = sections as u8;
         filter.kind_code = kind.code();
+        filter.cutoff_hz = freq;
         filter.resonance_db = db;
         filter.gain_db = gain;
         filter.sample_rate = sample_rate;
-        for (section_index, section) in filter.sections.iter_mut().take(sections).enumerate() {
+        if matches!(kind, VoiceFilterKind::Pink) {
+            let poles = [
+                (0.997_65_f32, 0.099_046_f32),
+                (0.963, 0.296_516),
+                (0.57, 1.052_691),
+            ];
+            for (section, &(pa, pb)) in filter.sections.iter_mut().zip(&poles) {
+                section.pink_pole(pa, pb);
+            }
+        } else if sections > 0 {
+            let first = &mut filter.sections[0];
             match kind {
-                VoiceFilterKind::Lowpass1p => section.lowpass_1p(sample_rate, freq),
-                VoiceFilterKind::Highpass1p => section.highpass_1p(sample_rate, freq),
+                VoiceFilterKind::Lowpass1p => first.lowpass_1p(sample_rate, freq),
+                VoiceFilterKind::Highpass1p => first.highpass_1p(sample_rate, freq),
                 VoiceFilterKind::Lowpass2p
                 | VoiceFilterKind::Lowpass4p
-                | VoiceFilterKind::Lowpass6p => section.lowpass(sample_rate, freq, q),
+                | VoiceFilterKind::Lowpass6p => first.lowpass(sample_rate, freq, q),
                 VoiceFilterKind::Highpass2p
                 | VoiceFilterKind::Highpass4p
-                | VoiceFilterKind::Highpass6p => section.highpass(sample_rate, freq, q),
-                VoiceFilterKind::Bandpass2p => section.bandpass(sample_rate, freq, q),
-                VoiceFilterKind::Bandreject2p => section.bandreject(sample_rate, freq, q),
-                VoiceFilterKind::Allpass1p => section.allpass_1p(sample_rate, freq),
-                VoiceFilterKind::Peak2p => section.peaking(sample_rate, freq, PKF_Q, db),
-                VoiceFilterKind::LowShelf => section.low_shelf(sample_rate, freq, gain),
-                VoiceFilterKind::HighShelf => section.high_shelf(sample_rate, freq, gain),
-                VoiceFilterKind::Peaking => section.peaking(sample_rate, freq, q, gain),
-                VoiceFilterKind::Bandpass1p => section.bandpass_1p(sample_rate, freq),
-                VoiceFilterKind::Bandreject1p => section.bandreject_1p(sample_rate, freq),
-                VoiceFilterKind::Lowpass2pSv => section.sv_coeffs(sample_rate, freq, q, 0),
-                VoiceFilterKind::Highpass2pSv => section.sv_coeffs(sample_rate, freq, q, 1),
-                VoiceFilterKind::Bandpass2pSv => section.sv_coeffs(sample_rate, freq, q, 2),
-                VoiceFilterKind::Bandreject2pSv => section.sv_coeffs(sample_rate, freq, q, 3),
-                VoiceFilterKind::Comb => section.comb_resonator(sample_rate, freq, q * 4.0),
-                VoiceFilterKind::Pink => {
-                    let poles = [
-                        (0.997_65_f32, 0.099_046_f32),
-                        (0.963, 0.296_516),
-                        (0.57, 1.052_691),
-                    ];
-                    let (pa, pb) = poles[section_index.min(2)];
-                    section.pink_pole(pa, pb);
-                }
+                | VoiceFilterKind::Highpass6p => first.highpass(sample_rate, freq, q),
+                VoiceFilterKind::Bandpass2p => first.bandpass(sample_rate, freq, q),
+                VoiceFilterKind::Bandreject2p => first.bandreject(sample_rate, freq, q),
+                VoiceFilterKind::Allpass1p => first.allpass_1p(sample_rate, freq),
+                VoiceFilterKind::Peak2p => first.peaking(sample_rate, freq, PKF_Q, db),
+                VoiceFilterKind::LowShelf => first.low_shelf(sample_rate, freq, gain),
+                VoiceFilterKind::HighShelf => first.high_shelf(sample_rate, freq, gain),
+                VoiceFilterKind::Peaking => first.peaking(sample_rate, freq, q, gain),
+                VoiceFilterKind::Bandpass1p => first.bandpass_1p(sample_rate, freq),
+                VoiceFilterKind::Bandreject1p => first.bandreject_1p(sample_rate, freq),
+                VoiceFilterKind::Lowpass2pSv => first.sv_coeffs(sample_rate, freq, q, 0),
+                VoiceFilterKind::Highpass2pSv => first.sv_coeffs(sample_rate, freq, q, 1),
+                VoiceFilterKind::Bandpass2pSv => first.sv_coeffs(sample_rate, freq, q, 2),
+                VoiceFilterKind::Bandreject2pSv => first.sv_coeffs(sample_rate, freq, q, 3),
+                VoiceFilterKind::Comb => first.comb_resonator(sample_rate, freq, q * 4.0),
+                VoiceFilterKind::Pink => unreachable!(),
+            }
+            let template = filter.sections[0];
+            for section in filter.sections.iter_mut().take(sections).skip(1) {
+                *section = template;
             }
         }
         filter
@@ -493,6 +507,15 @@ impl VoiceFilter {
     /// ⭐ **调制入口（截止＋谐振版）**（SFZ LFO 片，`lfoN_resonance` 的落点）：
     pub fn retune(&mut self, cutoff_hz: f32, resonance_db: f32) {
         if self.active == 0 || !cutoff_hz.is_finite() {
+            return;
+        }
+        let freq = cutoff_hz.clamp(MIN_CUTOFF_HZ, self.sample_rate * MAX_CUTOFF_FRACTION);
+        let db = if resonance_db.is_finite() {
+            resonance_db.clamp(RESONANCE_DB_RANGE.0, RESONANCE_DB_RANGE.1)
+        } else {
+            0.0
+        };
+        if freq == self.cutoff_hz && db == self.resonance_db {
             return;
         }
         let Some(kind) = VoiceFilterKind::from_code(self.kind_code) else {

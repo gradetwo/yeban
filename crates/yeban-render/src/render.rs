@@ -727,53 +727,50 @@ pub struct RenderOutput {
 }
 
 impl RenderOutput {
-    /// 逐位哈希: 对每个 `f32` 取 IEEE-754 位型的小端字节流做 SHA-256（每 1024 样本批量喂入，与逐样本逐位一致）。
+    /// 逐位哈希: 对每个 `f32` 取 IEEE-754 位型的小端字节流做 SHA-256（每 4096 样本批量喂入，与逐样本逐位一致）。
     #[must_use]
     pub fn digest_of(samples: &[f32]) -> [u8; 32] {
-        const CHUNK_SAMPLES: usize = 1024;
+        const CHUNK_SAMPLES: usize = 4096;
         let mut hasher = Sha256::new();
         let mut buf = [0u8; CHUNK_SAMPLES * 4];
         for chunk in samples.chunks(CHUNK_SAMPLES) {
-            let mut offset = 0usize;
-            for &sample in chunk {
-                let bytes = sample.to_bits().to_le_bytes();
-                buf[offset..offset + 4].copy_from_slice(&bytes);
-                offset += 4;
+            let (slots, _) = buf.as_chunks_mut::<4>();
+            for (slot, &sample) in slots.iter_mut().zip(chunk) {
+                *slot = sample.to_bits().to_le_bytes();
             }
-            hasher.update(&buf[..offset]);
+            hasher.update(&buf[..chunk.len() * 4]);
         }
         let output = hasher.finalize();
         let mut digest = [0u8; 32];
-        for (slot, byte) in digest.iter_mut().zip(output.iter()) {
-            *slot = *byte;
-        }
+        digest.copy_from_slice(&output);
         digest
     }
 
     /// 零堆分配流式计算双声道交错 PCM 的 SHA-256 摘要（与先交错再 [`Self::digest_of`] 逐位一致）。
     #[must_use]
     pub fn digest_of_stereo(left: &[f32], right: &[f32]) -> [u8; 32] {
-        const CHUNK_FRAMES: usize = 512;
+        const CHUNK_FRAMES: usize = 2048;
         let frames = left.len().min(right.len());
         let mut hasher = Sha256::new();
         let mut buf = [0u8; CHUNK_FRAMES * 8];
         let mut start = 0usize;
         while start < frames {
             let end = (start + CHUNK_FRAMES).min(frames);
-            let mut offset = 0usize;
-            for (&l, &r) in left[start..end].iter().zip(&right[start..end]) {
-                buf[offset..offset + 4].copy_from_slice(&l.to_bits().to_le_bytes());
-                buf[offset + 4..offset + 8].copy_from_slice(&r.to_bits().to_le_bytes());
-                offset += 8;
+            let (slots, _) = buf.as_chunks_mut::<8>();
+            for (slot, (&l, &r)) in slots
+                .iter_mut()
+                .zip(left[start..end].iter().zip(&right[start..end]))
+            {
+                let lb = l.to_bits().to_le_bytes();
+                let rb = r.to_bits().to_le_bytes();
+                *slot = [lb[0], lb[1], lb[2], lb[3], rb[0], rb[1], rb[2], rb[3]];
             }
-            hasher.update(&buf[..offset]);
+            hasher.update(&buf[..(end - start) * 8]);
             start = end;
         }
         let output = hasher.finalize();
         let mut digest = [0u8; 32];
-        for (slot, byte) in digest.iter_mut().zip(output.iter()) {
-            *slot = *byte;
-        }
+        digest.copy_from_slice(&output);
         digest
     }
 }
@@ -1658,7 +1655,7 @@ impl RenderPlan {
             .unwrap_or(1);
         let thread_count = match self.options.threads {
             None | Some(0) => default_thread_count()
-                .min(16)
+                .min(32)
                 .min(max_parallel_layer_width)
                 .max(1),
             Some(n) => n.min(max_parallel_layer_width).max(1),
@@ -1734,8 +1731,24 @@ impl RenderPlan {
                 .clamp(1, 256)
                 .min(usize::try_from(blocks).unwrap_or(usize::MAX))
                 .max(1);
-            let mut chunk_buffers: Vec<Vec<f32>> =
-                vec![vec![0.0; chunk_blocks * block_width]; self.states.len()];
+            let master_direct_stateless = self.layers.iter().enumerate().any(|(layer, &(s, e))| {
+                e - s == 1
+                    && s == self.master_slot
+                    && !self.layer_key_orders.contains_key(&layer)
+                    && is_stateless_block_mixer(&self.states[self.master_slot])
+            });
+            let mut chunk_buffers: Vec<Vec<f32>> = self
+                .states
+                .iter()
+                .enumerate()
+                .map(|(slot, _)| {
+                    if master_direct_stateless && slot == self.master_slot {
+                        Vec::new()
+                    } else {
+                        vec![0.0; chunk_blocks * block_width]
+                    }
+                })
+                .collect();
             let mut chunk_key_buffers: Vec<Vec<f32>> = self
                 .states
                 .iter()
@@ -1852,28 +1865,61 @@ impl RenderPlan {
                         let current_bufs = &mut rest_bufs[..end - start];
                         let current_keys = &mut rest_keys[..end - start];
                         if end - start <= 1 {
-                            for ((state, my_buf), my_key) in current_states
-                                .iter_mut()
-                                .zip(current_bufs.iter_mut())
-                                .zip(current_keys.iter_mut())
-                            {
-                                render_node_chunk(
-                                    state,
-                                    my_buf,
-                                    my_key,
-                                    done_bufs,
-                                    done_keys,
-                                    chunk_start,
-                                    chunk_len,
-                                    total_frames,
-                                    start_frame,
-                                    block_size,
-                                    channels,
-                                    block_width,
-                                    sample_rate,
-                                    seed,
-                                    cancel,
-                                )?;
+                            if end - start == 1 && is_stateless_block_mixer(&current_states[0]) {
+                                let state = &current_states[0];
+                                if master_direct_stateless && start == master_slot {
+                                    let dst_start = (chunk_start as usize) * block_width;
+                                    let dst_end =
+                                        (dst_start + chunk_len * block_width).min(samples.len());
+                                    render_stateless_mixer_chunk_par(
+                                        state,
+                                        &mut samples[dst_start..dst_end],
+                                        done_bufs,
+                                        chunk_start,
+                                        total_frames,
+                                        block_size,
+                                        channels,
+                                        block_width,
+                                        cancel,
+                                    )?;
+                                } else {
+                                    let dst_end = chunk_len * block_width;
+                                    render_stateless_mixer_chunk_par(
+                                        state,
+                                        &mut current_bufs[0][..dst_end],
+                                        done_bufs,
+                                        chunk_start,
+                                        total_frames,
+                                        block_size,
+                                        channels,
+                                        block_width,
+                                        cancel,
+                                    )?;
+                                }
+                            } else {
+                                for ((state, my_buf), my_key) in current_states
+                                    .iter_mut()
+                                    .zip(current_bufs.iter_mut())
+                                    .zip(current_keys.iter_mut())
+                                {
+                                    render_node_chunk(
+                                        state,
+                                        my_buf,
+                                        my_key,
+                                        done_bufs,
+                                        done_keys,
+                                        chunk_start,
+                                        chunk_len,
+                                        total_frames,
+                                        start_frame,
+                                        block_size,
+                                        channels,
+                                        block_width,
+                                        sample_rate,
+                                        seed,
+                                        cancel,
+                                    )?;
+                                }
                             }
                         } else {
                             current_states
@@ -1902,16 +1948,19 @@ impl RenderPlan {
                         }
                     }
 
-                    let master_buf = &chunk_buffers[master_slot];
-                    for local_b in 0..chunk_len {
-                        let block_index = chunk_start + local_b as u64;
-                        let frames = ((total_frames - block_index * block_size as u64) as usize)
-                            .min(block_size);
-                        let width = frames * channels;
-                        let src_offset = local_b * block_width;
-                        let dst_offset = (block_index as usize) * block_width;
-                        samples[dst_offset..dst_offset + width]
-                            .copy_from_slice(&master_buf[src_offset..src_offset + width]);
+                    if !master_direct_stateless {
+                        let master_buf = &chunk_buffers[master_slot];
+                        for local_b in 0..chunk_len {
+                            let block_index = chunk_start + local_b as u64;
+                            let frames = ((total_frames - block_index * block_size as u64)
+                                as usize)
+                                .min(block_size);
+                            let width = frames * channels;
+                            let src_offset = local_b * block_width;
+                            let dst_offset = (block_index as usize) * block_width;
+                            samples[dst_offset..dst_offset + width]
+                                .copy_from_slice(&master_buf[src_offset..src_offset + width]);
+                        }
                     }
                     chunk_start += chunk_len as u64;
                     if let Some(progress) = progress {
@@ -2036,6 +2085,111 @@ impl<'a> UpstreamView<'a> {
             } => &key_buffers[slot][*offset + start..*offset + end],
         }
     }
+}
+
+/// 无跨块状态的纯求和总线/母线判定：允许同块批内各块按严格上游顺序并行求和，
+/// 每样本浮点加法序与 `render_node_with_upstream` 逐位一致 [ARCH-DET-001]。
+fn is_stateless_block_mixer(state: &NodeState) -> bool {
+    state.source.is_none()
+        && !state.incoming.is_empty()
+        && state.inserts.is_none()
+        && state.phase_delay.is_none()
+        && !state.key_tap
+        && state.delay_lines.iter().all(DelayLine::is_bypass)
+        && state
+            .send_automations
+            .iter()
+            .all(|a| a.as_ref().is_none_or(SendGainAutomation::is_identity))
+        && state
+            .input
+            .gain_automation
+            .as_ref()
+            .is_none_or(TrackGainAutomation::is_identity)
+        && state
+            .output
+            .gain_automation
+            .as_ref()
+            .is_none_or(TrackGainAutomation::is_identity)
+        && state
+            .output
+            .pan_automation
+            .as_ref()
+            .is_none_or(TrackPanAutomation::is_identity)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_stateless_mixer_chunk_par(
+    state: &NodeState,
+    dst: &mut [f32],
+    done_bufs: &[Vec<f32>],
+    chunk_start: u64,
+    total_frames: u64,
+    block_size: usize,
+    channels: usize,
+    block_width: usize,
+    cancel: Option<&AtomicBool>,
+) -> Result<(), RenderError> {
+    let incoming = &state.incoming;
+    let in_gain = state.input.gain;
+    let out_gain = state.output.gain;
+    let pan_l = state.output.pan_left;
+    let pan_r = state.output.pan_right;
+    let phase_invert = state.phase_invert;
+    dst.par_chunks_mut(block_width)
+        .enumerate()
+        .try_for_each(|(local_b, out_block)| {
+            if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+                return Err(RenderError::Cancelled);
+            }
+            let block_index = chunk_start + local_b as u64;
+            let frames =
+                ((total_frames - block_index * block_size as u64) as usize).min(block_size);
+            let width = frames * channels;
+            let buf = &mut out_block[..width];
+            buf.fill(0.0);
+            let src_offset = local_b * block_width;
+            for contribution in incoming {
+                let upstream = &done_bufs[contribution.source_slot][src_offset..src_offset + width];
+                sum::accumulate_into(upstream, buf, contribution.gain);
+            }
+            if in_gain != 1.0
+                && !(in_gain.is_finite() && in_gain >= 0.0 && buf.iter().all(|&s| s.to_bits() == 0))
+            {
+                for s in buf.iter_mut() {
+                    *s *= in_gain;
+                }
+            }
+            if out_gain != 1.0 {
+                for s in buf.iter_mut() {
+                    *s *= out_gain;
+                }
+            }
+            if pan_l != 1.0 || pan_r != 1.0 {
+                if channels == 2 {
+                    for [l, r] in buf.as_chunks_mut::<2>().0 {
+                        *l *= pan_l;
+                        *r *= pan_r;
+                    }
+                } else {
+                    for frame in 0..frames {
+                        let base = frame * channels;
+                        buf[base] *= pan_l;
+                        if channels > 1 {
+                            buf[base + 1] *= pan_r;
+                        }
+                        for channel in 2..channels {
+                            buf[base + channel] = 0.0;
+                        }
+                    }
+                }
+            }
+            if phase_invert {
+                for s in buf.iter_mut() {
+                    *s = -*s;
+                }
+            }
+            Ok(())
+        })
 }
 
 #[allow(clippy::too_many_arguments)]

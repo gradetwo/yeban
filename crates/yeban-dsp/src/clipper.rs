@@ -176,9 +176,12 @@ impl Clipper {
         self.ready
     }
 
-    /// 写参数（`sanitised()` 后存入；不清时间状态，与 `TapeSaturation::set_params` 同纪律）。
+    /// 写参数（`sanitised()` 后存入；未变化时直接返回）。
     pub fn set_params(&mut self, params: ClipperParams) {
         let sanitised = params.sanitised();
+        if sanitised == self.params {
+            return;
+        }
         self.params = sanitised;
         self.curve = ClipperCurve::from_sanitised(sanitised);
         self.stage_count = sanitised.oversample_stages();

@@ -8,8 +8,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use yeban_model::{
-    AssetHash, CommitDraft, CommitGraph, EntityId, HistoryStats, Op, OpOrigin, StampedOp,
-    UndoCursor, YebanProjectV1, container,
+    CommitDraft, CommitGraph, EntityId, HistoryStats, Op, OpOrigin, StampedOp, UndoCursor,
+    YebanProjectV1, container,
 };
 
 /// 主分支名（与 `yeban-model` / `domain::MAIN_BRANCH` 同一个字面量，只此一处）。
@@ -980,7 +980,7 @@ impl UndoSession {
 
     /// 工程内容的 SHA-256（十六进制小写）——比整段字节更好放进日志与断言。
     pub fn fingerprint(&self) -> Result<String, UndoRefusal> {
-        Ok(AssetHash::of_bytes(&self.project_bytes()?).to_string())
+        project_fingerprint(&self.project.borrow())
     }
 
     /// **判据专用**的可变工程入口：模拟"有人绕开 Ops Log 直接改了工程"，
@@ -999,9 +999,13 @@ pub fn canonical_project_bytes(project: &YebanProjectV1) -> Result<Vec<u8>, Undo
     )
 }
 
-/// 工程内容的 SHA-256（十六进制小写）。
+/// 工程内容的 SHA-256（十六进制小写，流式计算免分配整包 ZIP）。
 pub fn project_fingerprint(project: &YebanProjectV1) -> Result<String, UndoRefusal> {
-    Ok(AssetHash::of_bytes(&canonical_project_bytes(project)?).to_string())
+    container::project_container_sha256(project)
+        .map(|hash| hash.to_string())
+        .map_err(|error| UndoRefusal::Serialization {
+            detail: error.to_string(),
+        })
 }
 
 /// 一次"改一个音符力度"的确定性编辑脚本（两侧接线判据共用）。

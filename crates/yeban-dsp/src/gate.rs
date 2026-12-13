@@ -291,15 +291,55 @@ impl NoiseGate {
         self.linear_gain = db_to_gain(self.current_gain_db);
     }
 
-    /// 更新参数。
+    /// 更新参数（未变化时直接返回；只重算受影响字段，免掉每次 `set_params` 的 4× `expf` + 4× `powf`）。
     pub fn set_params(&mut self, params: NoiseGateParams) {
-        let prev_hpf = self.params.hpf_hz;
-        let prev_lpf = self.params.lpf_hz;
-        self.params = params.sanitised();
-        if self.params.hpf_hz != prev_hpf || self.params.lpf_hz != prev_lpf {
+        let next = params.sanitised();
+        if next == self.params {
+            return;
+        }
+        let prev = self.params;
+        self.params = next;
+        if next.hpf_hz != prev.hpf_hz || next.lpf_hz != prev.lpf_hz {
             self.update_filter_coefficients();
         }
-        self.update_ballistics_coefficients();
+        let sr = self.sample_rate;
+        let dt = 1.0 / sr;
+        if next.attack_s != prev.attack_s {
+            self.alpha_attack =
+                (1.0 - libm::expf(-dt / next.attack_s.max(0.00005))).clamp(0.0001, 1.0);
+        }
+        if next.release_s != prev.release_s {
+            self.alpha_release =
+                (1.0 - libm::expf(-dt / next.release_s.max(0.0005))).clamp(0.00001, 1.0);
+        }
+        if next.threshold_db != prev.threshold_db {
+            self.open_thresh_lin = db_to_gain(next.threshold_db);
+            self.open_thresh_pow = self.open_thresh_lin * self.open_thresh_lin;
+        }
+        if next.threshold_db != prev.threshold_db || next.hysteresis_db != prev.hysteresis_db {
+            self.close_thresh_lin = db_to_gain(next.threshold_db - next.hysteresis_db);
+            self.close_thresh_pow = self.close_thresh_lin * self.close_thresh_lin;
+        }
+        if next.range_db != prev.range_db {
+            self.range_gain_lin = db_to_gain(next.range_db);
+        }
+        if next.threshold_db != prev.threshold_db
+            || next.range_db != prev.range_db
+            || next.ratio != prev.ratio
+        {
+            if next.ratio > 1.0 {
+                let floor_db = next.threshold_db + next.range_db / (next.ratio - 1.0);
+                let floor_lin = db_to_gain(floor_db) * 0.999;
+                self.range_floor_lin = floor_lin;
+                self.range_floor_pow = floor_lin * floor_lin;
+            } else {
+                self.range_floor_lin = 0.0;
+                self.range_floor_pow = 0.0;
+            }
+        }
+        if next.hold_s != prev.hold_s {
+            self.hold_samples = libm::roundf(next.hold_s * sr).max(0.0) as u32;
+        }
     }
 
     /// 更新采样率。

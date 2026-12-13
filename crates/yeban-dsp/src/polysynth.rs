@@ -1477,6 +1477,7 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                     }
                     continue;
                 }
+                let mut last_filter_env_bits = u32::MAX;
                 for (offset, output) in out[first_frame..].iter_mut().enumerate() {
                     let now = position.saturating_add((first_frame + offset) as u64);
                     if now < voice.start_sample {
@@ -1526,11 +1527,18 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                     if filter_env_active {
                         let filter_env_value = voice.filter_env.process(gate);
                         if now.is_multiple_of(LFO_UPDATE_SAMPLES) {
-                            let cutoff =
-                                lfo_cutoff_base * exp2(filter_env_depth * filter_env_value);
-                            voice
-                                .filter
-                                .configure(sample_rate, cutoff, lfo_resonance, lfo_drive);
+                            let fe_bits = filter_env_value.to_bits();
+                            if fe_bits != last_filter_env_bits {
+                                last_filter_env_bits = fe_bits;
+                                let cutoff =
+                                    lfo_cutoff_base * exp2(filter_env_depth * filter_env_value);
+                                voice.filter.configure(
+                                    sample_rate,
+                                    cutoff,
+                                    lfo_resonance,
+                                    lfo_drive,
+                                );
+                            }
                         }
                     }
                     if let Some(probe) = pitch
@@ -1576,6 +1584,21 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                     }
                 }
             }
+            let lfo_update_tick = now.is_multiple_of(LFO_UPDATE_SAMPLES);
+            // 当仅 LFO 调制截止频率且未启用滤波器包络时，本帧全部声部共享同一截止频率：
+            // 仅算一次 `exp2` + `tanf`，各声部 `copy_coeffs_from` 零开销复用（逐位一致）。
+            let shared_lfo_filter = if lfo_update_tick
+                && lfo_active
+                && lfo_target == LfoTarget::Cutoff
+                && !filter_env_active
+            {
+                let cutoff = lfo_cutoff_base * exp2(lfo_depth.min(4.0) * lfo_value);
+                let mut template = self.filter_template;
+                template.configure(sample_rate, cutoff, lfo_resonance, lfo_drive);
+                Some(template)
+            } else {
+                None
+            };
             for &slot in &active_slots[..active_count] {
                 let voice = &mut self.voices[slot];
                 if !voice.active || now < voice.start_sample {
@@ -1629,22 +1652,26 @@ impl<const VOICES: usize> PolySynth<VOICES> {
                 } else {
                     0.0
                 };
-                if (lfo_active || filter_env_active) && now.is_multiple_of(LFO_UPDATE_SAMPLES) {
-                    let mut cutoff_octaves = 0.0f32;
-                    let mut cutoff_touched = false;
-                    if lfo_active && lfo_target == LfoTarget::Cutoff {
-                        cutoff_octaves += lfo_depth.min(4.0) * lfo_value;
-                        cutoff_touched = true;
-                    }
-                    if filter_env_active {
-                        cutoff_octaves += filter_env_depth * filter_env_value;
-                        cutoff_touched = true;
-                    }
-                    if cutoff_touched {
-                        let cutoff = lfo_cutoff_base * exp2(cutoff_octaves);
-                        voice
-                            .filter
-                            .configure(sample_rate, cutoff, lfo_resonance, lfo_drive);
+                if (lfo_active || filter_env_active) && lfo_update_tick {
+                    if let Some(ref shared) = shared_lfo_filter {
+                        voice.filter.copy_coeffs_from(shared);
+                    } else {
+                        let mut cutoff_octaves = 0.0f32;
+                        let mut cutoff_touched = false;
+                        if lfo_active && lfo_target == LfoTarget::Cutoff {
+                            cutoff_octaves += lfo_depth.min(4.0) * lfo_value;
+                            cutoff_touched = true;
+                        }
+                        if filter_env_active {
+                            cutoff_octaves += filter_env_depth * filter_env_value;
+                            cutoff_touched = true;
+                        }
+                        if cutoff_touched {
+                            let cutoff = lfo_cutoff_base * exp2(cutoff_octaves);
+                            voice
+                                .filter
+                                .configure(sample_rate, cutoff, lfo_resonance, lfo_drive);
+                        }
                     }
                     if lfo_active {
                         match lfo_target {

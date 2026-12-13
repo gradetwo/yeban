@@ -243,22 +243,39 @@ impl Compressor {
         }
     }
 
-    /// 换参数。参数经 [`CompressorParams::sanitised`] 钳制；`α` 在这里重算（`exp` **不在**逐样本路径上）。
+    /// 换参数。参数经 [`CompressorParams::sanitised`] 钳制；仅在对应字段变化时重算 `α`/`powf`。
     pub fn set_params(&mut self, params: CompressorParams) {
-        self.params = params.sanitised();
-        self.alpha_detector = one_pole_alpha(self.params.detector_s, self.sample_rate);
-        self.alpha_attack = one_pole_alpha(self.params.attack_s, self.sample_rate);
-        self.alpha_release = one_pole_alpha(self.params.release_s, self.sample_rate);
-        self.half_knee = self.params.knee_db * 0.5;
-        self.slope = 1.0 / self.params.ratio - 1.0;
-        self.knee_quad_coeff = if self.params.knee_db > 0.0 {
-            self.slope / (2.0 * self.params.knee_db)
-        } else {
-            0.0
-        };
-        let knee_low_db = self.params.threshold_db - self.half_knee;
-        self.knee_low_power = libm::powf(10.0, knee_low_db / 10.0) * 0.999;
-        self.makeup_gain = db_to_gain(self.params.makeup_db);
+        let next = params.sanitised();
+        if next == self.params {
+            return;
+        }
+        let prev = self.params;
+        self.params = next;
+        if next.detector_s != prev.detector_s {
+            self.alpha_detector = one_pole_alpha(next.detector_s, self.sample_rate);
+        }
+        if next.attack_s != prev.attack_s {
+            self.alpha_attack = one_pole_alpha(next.attack_s, self.sample_rate);
+        }
+        if next.release_s != prev.release_s {
+            self.alpha_release = one_pole_alpha(next.release_s, self.sample_rate);
+        }
+        if next.knee_db != prev.knee_db || next.ratio != prev.ratio {
+            self.half_knee = next.knee_db * 0.5;
+            self.slope = 1.0 / next.ratio - 1.0;
+            self.knee_quad_coeff = if next.knee_db > 0.0 {
+                self.slope / (2.0 * next.knee_db)
+            } else {
+                0.0
+            };
+        }
+        if next.threshold_db != prev.threshold_db || next.knee_db != prev.knee_db {
+            let knee_low_db = next.threshold_db - self.half_knee;
+            self.knee_low_power = libm::powf(10.0, knee_low_db / 10.0) * 0.999;
+        }
+        if next.makeup_db != prev.makeup_db {
+            self.makeup_gain = db_to_gain(next.makeup_db);
+        }
     }
 
     /// 换采样率并重算 `α`。**实时路径**上允许调用（无分配、无 `exp` 之外的调用）。

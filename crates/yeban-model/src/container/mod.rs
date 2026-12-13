@@ -770,6 +770,88 @@ pub fn write_project_container_with_proposals_borrowed(
     )
 }
 
+/// 已完成资产哈希核验、路径规范化与全条目 CRC-32 预计算的零拷贝容器写计划。
+///
+/// 相比 [`write_project_container_preencoded_verified`]，调用方可直接 [`Self::write_to`]
+/// 流式落盘或流式送入哈希器，消除整份归档（数十 MB）的中间内存分配与复制，且与
+/// [`Self::to_vec`] 逐字节一致。
+pub struct PreparedContainer<'a> {
+    zip: zip::PreparedZip<'a>,
+}
+
+impl<'a> PreparedContainer<'a> {
+    /// 单遍融合并发计算全部条目 CRC-32 与未校验资产的 SHA-256，核验无误后返回写计划。
+    pub fn prepare_preencoded_verified(
+        project_json: &'a [u8],
+        history_dag: &'a [u8],
+        assets: &[(&AssetHash, &'a [u8])],
+        presets: &[(&str, &'a [u8])],
+        proposals: Option<&'a [u8]>,
+        verified_asset_hashes: &std::collections::BTreeSet<AssetHash>,
+    ) -> Result<Self, ContainerError> {
+        let mut ordered: Vec<(&AssetHash, &'a [u8])> = assets.to_vec();
+        ordered.sort_by(|left, right| left.0.cmp(right.0));
+
+        let mut names: Vec<String> = Vec::with_capacity(ordered.len());
+        for &(hash, _) in &ordered {
+            names.push(asset_entry_name(hash));
+        }
+
+        let mut ordered_presets: Vec<(&str, &'a [u8])> = presets.to_vec();
+        ordered_presets.sort_by(|left, right| left.0.cmp(right.0));
+        for &(name, data) in &ordered_presets {
+            validate_embedded_preset_entry(name, data)?;
+        }
+
+        let mut entries: Vec<(&str, &'a [u8], bool)> = Vec::with_capacity(
+            2 + ordered.len() + ordered_presets.len() + usize::from(proposals.is_some()),
+        );
+        entries.push((PROJECT_JSON_NAME, project_json, false));
+        entries.push((HISTORY_DAG_NAME, history_dag, false));
+        if let Some(proposals) = proposals {
+            entries.push((PROPOSALS_JSON_NAME, proposals, false));
+        }
+        let asset_offset = entries.len();
+        for (index, &(hash, data)) in ordered.iter().enumerate() {
+            let need_verify = !verified_asset_hashes.contains(hash);
+            entries.push((names[index].as_str(), data, need_verify));
+        }
+        for &(name, data) in &ordered_presets {
+            entries.push((name, data, false));
+        }
+
+        let (zip, shas) = zip::PreparedZip::prepare_with_sha256(&entries)?;
+        for (index, &(hash, _)) in ordered.iter().enumerate() {
+            if let Some(actual) = &shas[asset_offset + index]
+                && actual != hash
+            {
+                return Err(ContainerError::AssetHashMismatch {
+                    declared: hash.to_string(),
+                    actual: actual.to_string(),
+                });
+            }
+        }
+        Ok(Self { zip })
+    }
+
+    /// 精确写出字节数。
+    #[must_use]
+    pub const fn total_len(&self) -> usize {
+        self.zip.total_len()
+    }
+
+    /// 零整包内存拷贝流式写入任意 [`std::io::Write`]。
+    pub fn write_to<W: std::io::Write>(&self, writer: &mut W) -> std::io::Result<usize> {
+        self.zip.write_to(writer)
+    }
+
+    /// 物化为内存字节流。
+    #[must_use]
+    pub fn to_vec(&self) -> Vec<u8> {
+        self.zip.to_vec()
+    }
+}
+
 /// 增量持久化快路径：调用方已序列化 `project_json` 与 `history_dag`，并提供本会话已通过
 /// SHA-256 校验的不可变资产哈希集合 `verified_asset_hashes`；命中集合的资产免重复哈希，
 /// 未命中或新增资产仍严格全量校验，写出字节与 [`write_project_container_with_proposals_borrowed`] 逐位一致。
@@ -781,112 +863,57 @@ pub fn write_project_container_preencoded_verified(
     proposals: Option<&[u8]>,
     verified_asset_hashes: &std::collections::BTreeSet<AssetHash>,
 ) -> Result<Vec<u8>, ContainerError> {
-    let mut ordered: Vec<(&AssetHash, &[u8])> = assets.to_vec();
-    ordered.sort_by(|left, right| left.0.cmp(right.0));
-
-    let mut unverified: Vec<(usize, &AssetHash, &[u8])> = Vec::new();
-    let mut unverified_bytes: u64 = 0;
-    let mut names: Vec<String> = Vec::with_capacity(ordered.len());
-    for (idx, &(hash, data)) in ordered.iter().enumerate() {
-        if !verified_asset_hashes.contains(hash) {
-            unverified.push((idx, hash, data));
-            unverified_bytes = unverified_bytes.saturating_add(data.len() as u64);
-        }
-        names.push(asset_entry_name(hash));
-    }
-    if !unverified.is_empty() {
-        let actual_hashes = compute_asset_hashes_batch(&unverified, unverified_bytes);
-        for ((_, hash, _), actual) in unverified.into_iter().zip(actual_hashes) {
-            if &actual != hash {
-                return Err(ContainerError::AssetHashMismatch {
-                    declared: hash.to_string(),
-                    actual: actual.to_string(),
-                });
-            }
-        }
-    }
-
-    let mut entries: Vec<(&str, &[u8])> =
-        Vec::with_capacity(2 + ordered.len() + presets.len() + usize::from(proposals.is_some()));
-    entries.push((PROJECT_JSON_NAME, project_json));
-    entries.push((HISTORY_DAG_NAME, history_dag));
-    if let Some(proposals) = proposals {
-        entries.push((PROPOSALS_JSON_NAME, proposals));
-    }
-    for (index, &(_, data)) in ordered.iter().enumerate() {
-        entries.push((names[index].as_str(), data));
-    }
-    let mut ordered_presets: Vec<(&str, &[u8])> = presets.to_vec();
-    ordered_presets.sort_by(|left, right| left.0.cmp(right.0));
-    for (name, data) in ordered_presets {
-        validate_embedded_preset_entry(name, data)?;
-        entries.push((name, data));
-    }
-    zip::write_zip_borrowed(&entries)
+    let prepared = PreparedContainer::prepare_preencoded_verified(
+        project_json,
+        history_dag,
+        assets,
+        presets,
+        proposals,
+        verified_asset_hashes,
+    )?;
+    Ok(prepared.to_vec())
 }
 
-/// 启用并发 SHA-256 资产校验的最小总字节数（1 MiB）。
-const PARALLEL_HASH_MIN_BYTES: u64 = 1_048_576;
-/// 资产哈希校验并发线程上限。
-const MAX_HASH_WORKERS: usize = 4;
+/// 流式计算工程确定性容器（空 `history.dag` + 空资产池）的 SHA-256，免分配整份 ZIP 字节流。
+pub fn project_container_sha256(project: &YebanProjectV1) -> Result<AssetHash, ContainerError> {
+    use sha2::{Digest as _, Sha256};
 
-fn compute_asset_hashes_batch(
-    items: &[(usize, &AssetHash, &[u8])],
-    total_bytes: u64,
-) -> Vec<AssetHash> {
-    if items.len() <= 1 || total_bytes < PARALLEL_HASH_MIN_BYTES {
-        return items
-            .iter()
-            .map(|(_, _, data)| AssetHash::of_bytes(data))
-            .collect();
+    struct Sha256Writer(Sha256);
+    impl std::io::Write for Sha256Writer {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.update(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
-    let workers = std::thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(1)
-        .min(MAX_HASH_WORKERS)
-        .min(items.len());
-    if workers <= 1 {
-        return items
-            .iter()
-            .map(|(_, _, data)| AssetHash::of_bytes(data))
-            .collect();
+
+    let mut json = Vec::with_capacity(estimated_project_json_bytes(project));
+    serde_json::to_writer(&mut json, project).map_err(|error| {
+        ContainerError::ContainerSerialization {
+            detail: error.to_string(),
+        }
+    })?;
+    let empty_verified = std::collections::BTreeSet::new();
+    let prepared = PreparedContainer::prepare_preencoded_verified(
+        &json,
+        &[],
+        &[],
+        &[],
+        None,
+        &empty_verified,
+    )?;
+    let mut writer = Sha256Writer(Sha256::new());
+    let _ = prepared.write_to(&mut writer);
+    let digest = writer.0.finalize();
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut hex = String::with_capacity(64);
+    for &byte in &digest {
+        hex.push(HEX[(byte >> 4) as usize] as char);
+        hex.push(HEX[(byte & 0x0F) as usize] as char);
     }
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let mut out: Vec<Option<AssetHash>> = vec![None; items.len()];
-    std::thread::scope(|scope| {
-        let mut handles = Vec::with_capacity(workers - 1);
-        for _ in 1..workers {
-            handles.push(scope.spawn(|| {
-                let mut local = Vec::new();
-                loop {
-                    let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    if idx >= items.len() {
-                        break;
-                    }
-                    local.push((idx, AssetHash::of_bytes(items[idx].2)));
-                }
-                local
-            }));
-        }
-        loop {
-            let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if idx >= items.len() {
-                break;
-            }
-            out[idx] = Some(AssetHash::of_bytes(items[idx].2));
-        }
-        for handle in handles {
-            if let Ok(local) = handle.join() {
-                for (idx, hash) in local {
-                    out[idx] = Some(hash);
-                }
-            }
-        }
-    });
-    out.into_iter()
-        .enumerate()
-        .map(|(idx, hash)| hash.unwrap_or_else(|| AssetHash::of_bytes(items[idx].2)))
-        .collect()
+    Ok(AssetHash(hex))
 }
 
 /// 校验一条内嵌预制条目（名形 + 64 KiB 上限）。

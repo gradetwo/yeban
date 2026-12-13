@@ -10,52 +10,6 @@ const PARALLEL_CRC_MIN_BYTES: u64 = 1_048_576;
 /// 容器校验并发线程上限（避免小容器或大核数机器过度建线程）。
 const MAX_CONTAINER_WORKERS: usize = 4;
 
-fn compute_crc32_batch(slices: &[&[u8]], total_bytes: u64) -> Vec<u32> {
-    if slices.len() <= 1 || total_bytes < PARALLEL_CRC_MIN_BYTES {
-        return slices.iter().map(|data| crc32(data)).collect();
-    }
-    let workers = std::thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(1)
-        .min(MAX_CONTAINER_WORKERS)
-        .min(slices.len());
-    if workers <= 1 {
-        return slices.iter().map(|data| crc32(data)).collect();
-    }
-    let next = AtomicUsize::new(0);
-    let mut out = vec![0u32; slices.len()];
-    std::thread::scope(|scope| {
-        let mut handles = Vec::with_capacity(workers - 1);
-        for _ in 1..workers {
-            handles.push(scope.spawn(|| {
-                let mut local = Vec::new();
-                loop {
-                    let index = next.fetch_add(1, Ordering::Relaxed);
-                    if index >= slices.len() {
-                        break;
-                    }
-                    local.push((index, crc32(slices[index])));
-                }
-                local
-            }));
-        }
-        loop {
-            let index = next.fetch_add(1, Ordering::Relaxed);
-            if index >= slices.len() {
-                break;
-            }
-            out[index] = crc32(slices[index]);
-        }
-        for handle in handles {
-            if let Ok(local) = handle.join() {
-                for (index, value) in local {
-                    out[index] = value;
-                }
-            }
-        }
-    });
-    out
-}
 fn compute_crc32_and_sha256_batch(
     items: &[(&[u8], bool)],
     total_bytes: u64,
@@ -254,132 +208,194 @@ struct LocatedData<'a> {
     end: usize,
 }
 
+/// 已校验且算好全部条目 CRC-32 的零拷贝 ZIP 计划：可直接流式写盘或物化为 `Vec<u8>`。
+pub(crate) struct PreparedZip<'a> {
+    entries: Vec<(String, &'a [u8], u32, u32, u32)>,
+    central_offset: u32,
+    central_size: u32,
+    total_len: usize,
+}
+
+impl<'a> PreparedZip<'a> {
+    /// 校验条目名/上限并单遍并发计算 CRC-32（与可选 SHA-256），不分配整份归档缓冲。
+    pub(crate) fn prepare_with_sha256(
+        entries: &[(&str, &'a [u8], bool)],
+    ) -> Result<(Self, Vec<Option<crate::ids::AssetHash>>), ContainerError> {
+        super::check_container_limits(
+            entries.len(),
+            entries.iter().map(|(_, data, _)| data.len() as u64),
+            &super::ContainerLimits::default(),
+        )?;
+        let max_zip32_entries = usize::from(ZIP64_SENTINEL_U16) - 1;
+        if entries.len() > max_zip32_entries {
+            return Err(ContainerError::TooManyEntries {
+                found: entries.len(),
+                max: max_zip32_entries,
+            });
+        }
+
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut total: u64 = 0;
+        let mut local_cursor: u64 = 0;
+        let mut central_cap: u64 = 0;
+        let mut prepared: Vec<(String, &'a [u8], u32, u32)> = Vec::with_capacity(entries.len());
+        let mut hash_items: Vec<(&[u8], bool)> = Vec::with_capacity(entries.len());
+
+        for &(raw_name, data, want_sha) in entries {
+            let name = super::normalize_entry_name(raw_name)?;
+            if !seen.insert(name.to_ascii_lowercase()) {
+                return Err(ContainerError::DuplicateEntryName { name });
+            }
+            if name.len() > usize::from(u16::MAX) {
+                return Err(ContainerError::EntryNameTooLong {
+                    len: name.len(),
+                    max: usize::from(u16::MAX),
+                });
+            }
+            let size = u32::try_from(data.len()).map_err(|_| ContainerError::EntryTooLarge {
+                declared: data.len() as u64,
+                max: u64::from(ZIP64_SENTINEL_U32),
+            })?;
+            total += u64::from(size);
+            if total > u64::from(ZIP64_SENTINEL_U32) {
+                return Err(ContainerError::ArchiveTooLarge {
+                    actual: total,
+                    max: u64::from(ZIP64_SENTINEL_U32),
+                });
+            }
+            let offset =
+                u32::try_from(local_cursor).map_err(|_| ContainerError::ArchiveTooLarge {
+                    actual: local_cursor,
+                    max: u64::from(ZIP64_SENTINEL_U32),
+                })?;
+            local_cursor = local_cursor
+                .saturating_add(LOCAL_HEADER_LEN as u64)
+                .saturating_add(name.len() as u64)
+                .saturating_add(u64::from(size));
+            central_cap = central_cap
+                .saturating_add(CENTRAL_HEADER_LEN as u64)
+                .saturating_add(name.len() as u64);
+            hash_items.push((data, want_sha));
+            prepared.push((name, data, size, offset));
+        }
+
+        let central_offset =
+            u32::try_from(local_cursor).map_err(|_| ContainerError::ArchiveTooLarge {
+                actual: local_cursor,
+                max: u64::from(ZIP64_SENTINEL_U32),
+            })?;
+        let central_size =
+            u32::try_from(central_cap).map_err(|_| ContainerError::ArchiveTooLarge {
+                actual: central_cap,
+                max: u64::from(ZIP64_SENTINEL_U32),
+            })?;
+        let total_len = usize::try_from(
+            local_cursor
+                .saturating_add(central_cap)
+                .saturating_add(EOCD_LEN as u64),
+        )
+        .map_err(|_| ContainerError::ArchiveTooLarge {
+            actual: local_cursor.saturating_add(central_cap),
+            max: u64::from(ZIP64_SENTINEL_U32),
+        })?;
+
+        let batch = compute_crc32_and_sha256_batch(&hash_items, total);
+        let mut shas = Vec::with_capacity(batch.len());
+        let mut final_entries = Vec::with_capacity(prepared.len());
+        for ((name, data, size, offset), (crc, sha)) in prepared.into_iter().zip(batch) {
+            shas.push(sha);
+            final_entries.push((name, data, size, offset, crc));
+        }
+
+        Ok((
+            Self {
+                entries: final_entries,
+                central_offset,
+                central_size,
+                total_len,
+            },
+            shas,
+        ))
+    }
+
+    /// 精确输出字节数。
+    #[must_use]
+    pub(crate) const fn total_len(&self) -> usize {
+        self.total_len
+    }
+
+    /// 零中间整包拷贝流式写入任意 [`std::io::Write`]（与 [`Self::to_vec`] 逐字节一致）。
+    pub(crate) fn write_to<W: std::io::Write>(&self, writer: &mut W) -> std::io::Result<usize> {
+        let mut central: Vec<u8> = Vec::with_capacity(self.central_size as usize);
+        for (name, data, size, offset, signature) in &self.entries {
+            let name_len = name.len() as u16;
+            let mut local_hdr = [0u8; LOCAL_HEADER_LEN];
+            local_hdr[0..4].copy_from_slice(&LOCAL_FILE_HEADER_SIGNATURE.to_le_bytes());
+            local_hdr[4..6].copy_from_slice(&VERSION_NEEDED.to_le_bytes());
+            local_hdr[6..8].copy_from_slice(&FLAG_UTF8.to_le_bytes());
+            local_hdr[8..10].copy_from_slice(&METHOD_STORED.to_le_bytes());
+            local_hdr[10..12].copy_from_slice(&DOS_TIME.to_le_bytes());
+            local_hdr[12..14].copy_from_slice(&DOS_DATE.to_le_bytes());
+            local_hdr[14..18].copy_from_slice(&signature.to_le_bytes());
+            local_hdr[18..22].copy_from_slice(&size.to_le_bytes());
+            local_hdr[22..26].copy_from_slice(&size.to_le_bytes());
+            local_hdr[26..28].copy_from_slice(&name_len.to_le_bytes());
+            // local_hdr[28..30] = extra_len = 0
+            writer.write_all(&local_hdr)?;
+            writer.write_all(name.as_bytes())?;
+            writer.write_all(data)?;
+
+            central.extend_from_slice(&CENTRAL_DIRECTORY_SIGNATURE.to_le_bytes());
+            central.extend_from_slice(&VERSION_MADE_BY_UNIX.to_le_bytes());
+            central.extend_from_slice(&VERSION_NEEDED.to_le_bytes());
+            central.extend_from_slice(&FLAG_UTF8.to_le_bytes());
+            central.extend_from_slice(&METHOD_STORED.to_le_bytes());
+            central.extend_from_slice(&DOS_TIME.to_le_bytes());
+            central.extend_from_slice(&DOS_DATE.to_le_bytes());
+            central.extend_from_slice(&signature.to_le_bytes());
+            central.extend_from_slice(&size.to_le_bytes());
+            central.extend_from_slice(&size.to_le_bytes());
+            central.extend_from_slice(&name_len.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&UNIX_MODE_REGULAR_FILE.to_le_bytes());
+            central.extend_from_slice(&offset.to_le_bytes());
+            central.extend_from_slice(name.as_bytes());
+        }
+        writer.write_all(&central)?;
+
+        let count = self.entries.len() as u16;
+        let mut eocd = [0u8; EOCD_LEN];
+        eocd[0..4].copy_from_slice(&EOCD_SIGNATURE.to_le_bytes());
+        // [4..8] disk numbers = 0
+        eocd[8..10].copy_from_slice(&count.to_le_bytes());
+        eocd[10..12].copy_from_slice(&count.to_le_bytes());
+        eocd[12..16].copy_from_slice(&self.central_size.to_le_bytes());
+        eocd[16..20].copy_from_slice(&self.central_offset.to_le_bytes());
+        // [20..22] comment_len = 0
+        writer.write_all(&eocd)?;
+        Ok(self.total_len)
+    }
+
+    /// 物化为内存字节流（与 [`Self::write_to`] 逐字节一致）。
+    #[must_use]
+    pub(crate) fn to_vec(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.total_len);
+        let _ = self.write_to(&mut out);
+        out
+    }
+}
+
 /// 把**借用**形态的条目序列 `(名字, 字节)` 写成标准 ZIP 字节流。
 pub(crate) fn write_zip_borrowed(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, ContainerError> {
-    super::check_container_limits(
-        entries.len(),
-        entries.iter().map(|(_, data)| data.len() as u64),
-        &super::ContainerLimits::default(),
-    )?;
-    let max_zip32_entries = usize::from(ZIP64_SENTINEL_U16) - 1;
-    if entries.len() > max_zip32_entries {
-        return Err(ContainerError::TooManyEntries {
-            found: entries.len(),
-            max: max_zip32_entries,
-        });
-    }
-
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut total: u64 = 0;
-    let mut local_cap: usize = 0;
-    let mut central_cap: usize = 0;
-    let mut prepared: Vec<(String, &[u8], u32)> = Vec::with_capacity(entries.len());
-    let mut slices: Vec<&[u8]> = Vec::with_capacity(entries.len());
-
-    for (raw_name, data) in entries {
-        let name = super::normalize_entry_name(raw_name)?;
-        if !seen.insert(name.to_ascii_lowercase()) {
-            return Err(ContainerError::DuplicateEntryName { name });
-        }
-        if name.len() > usize::from(u16::MAX) {
-            return Err(ContainerError::EntryNameTooLong {
-                len: name.len(),
-                max: usize::from(u16::MAX),
-            });
-        }
-        let size = u32::try_from(data.len()).map_err(|_| ContainerError::EntryTooLarge {
-            declared: data.len() as u64,
-            max: u64::from(ZIP64_SENTINEL_U32),
-        })?;
-        total += u64::from(size);
-        if total > u64::from(ZIP64_SENTINEL_U32) {
-            return Err(ContainerError::ArchiveTooLarge {
-                actual: total,
-                max: u64::from(ZIP64_SENTINEL_U32),
-            });
-        }
-        local_cap = local_cap
-            .saturating_add(LOCAL_HEADER_LEN)
-            .saturating_add(name.len())
-            .saturating_add(data.len());
-        central_cap = central_cap
-            .saturating_add(CENTRAL_HEADER_LEN)
-            .saturating_add(name.len());
-        slices.push(*data);
-        prepared.push((name, *data, size));
-    }
-
-    let crcs = compute_crc32_batch(&slices, total);
-    let mut out: Vec<u8> = Vec::with_capacity(
-        local_cap
-            .saturating_add(central_cap)
-            .saturating_add(EOCD_LEN),
-    );
-    let mut central: Vec<u8> = Vec::with_capacity(central_cap);
-
-    for ((name, data, size), signature) in prepared.into_iter().zip(crcs) {
-        let offset = u32::try_from(out.len()).map_err(|_| ContainerError::ArchiveTooLarge {
-            actual: out.len() as u64,
-            max: u64::from(ZIP64_SENTINEL_U32),
-        })?;
-        let name_len = name.len() as u16;
-
-        out.extend_from_slice(&LOCAL_FILE_HEADER_SIGNATURE.to_le_bytes());
-        out.extend_from_slice(&VERSION_NEEDED.to_le_bytes());
-        out.extend_from_slice(&FLAG_UTF8.to_le_bytes());
-        out.extend_from_slice(&METHOD_STORED.to_le_bytes());
-        out.extend_from_slice(&DOS_TIME.to_le_bytes());
-        out.extend_from_slice(&DOS_DATE.to_le_bytes());
-        out.extend_from_slice(&signature.to_le_bytes());
-        out.extend_from_slice(&size.to_le_bytes());
-        out.extend_from_slice(&size.to_le_bytes());
-        out.extend_from_slice(&name_len.to_le_bytes());
-        out.extend_from_slice(&0u16.to_le_bytes());
-        out.extend_from_slice(name.as_bytes());
-        out.extend_from_slice(data);
-
-        central.extend_from_slice(&CENTRAL_DIRECTORY_SIGNATURE.to_le_bytes());
-        central.extend_from_slice(&VERSION_MADE_BY_UNIX.to_le_bytes());
-        central.extend_from_slice(&VERSION_NEEDED.to_le_bytes());
-        central.extend_from_slice(&FLAG_UTF8.to_le_bytes());
-        central.extend_from_slice(&METHOD_STORED.to_le_bytes());
-        central.extend_from_slice(&DOS_TIME.to_le_bytes());
-        central.extend_from_slice(&DOS_DATE.to_le_bytes());
-        central.extend_from_slice(&signature.to_le_bytes());
-        central.extend_from_slice(&size.to_le_bytes());
-        central.extend_from_slice(&size.to_le_bytes());
-        central.extend_from_slice(&name_len.to_le_bytes());
-        central.extend_from_slice(&0u16.to_le_bytes());
-        central.extend_from_slice(&0u16.to_le_bytes());
-        central.extend_from_slice(&0u16.to_le_bytes());
-        central.extend_from_slice(&0u16.to_le_bytes());
-        central.extend_from_slice(&UNIX_MODE_REGULAR_FILE.to_le_bytes());
-        central.extend_from_slice(&offset.to_le_bytes());
-        central.extend_from_slice(name.as_bytes());
-    }
-
-    let central_offset = u32::try_from(out.len()).map_err(|_| ContainerError::ArchiveTooLarge {
-        actual: out.len() as u64,
-        max: u64::from(ZIP64_SENTINEL_U32),
-    })?;
-    let central_size =
-        u32::try_from(central.len()).map_err(|_| ContainerError::ArchiveTooLarge {
-            actual: central.len() as u64,
-            max: u64::from(ZIP64_SENTINEL_U32),
-        })?;
-    out.extend_from_slice(&central);
-
-    let count = entries.len() as u16;
-    out.extend_from_slice(&EOCD_SIGNATURE.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(&count.to_le_bytes());
-    out.extend_from_slice(&count.to_le_bytes());
-    out.extend_from_slice(&central_size.to_le_bytes());
-    out.extend_from_slice(&central_offset.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-
-    Ok(out)
+    let items: Vec<(&str, &[u8], bool)> = entries
+        .iter()
+        .map(|&(name, data)| (name, data, false))
+        .collect();
+    let (prepared, _) = PreparedZip::prepare_with_sha256(&items)?;
+    Ok(prepared.to_vec())
 }
 
 /// 把拥有所有权的 [`ContainerEntry`] 序列写成标准 ZIP 字节流。

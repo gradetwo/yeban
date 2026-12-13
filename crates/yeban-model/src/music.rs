@@ -127,7 +127,7 @@ impl Default for SlideConfig {
 }
 
 /// 表现力 MIDI 音符 [MODEL-AST-005]。
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MidiNote {
     /// 音符身份 [MODEL-AST-001]。
     pub id: EntityId,
@@ -140,29 +140,319 @@ pub struct MidiNote {
     /// 力度 0..=127。
     pub velocity: u8,
     /// MIDI 通道 0..=15；`None` 表示遵循所属轨道默认通道。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<u8>,
     /// 触发概率：`None` = 必然触发；`Some(0.0)` = 永不触发；必须在 0.0..=1.0 且有限。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probability: Option<f32>,
     /// 连击次数 1..=16；`None` 等价于 1。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ratchet: Option<u8>,
     /// 微时值偏移 -240..=240 tick；`None` 等价于 0。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub micro_timing_ticks: Option<i16>,
     /// 滑音配置。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slide: Option<SlideConfig>,
     /// 弯音曲线 `(tick, cents)` 序列，按 tick 升序；空表示无弯音。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pitch_bend_curve: Vec<(u64, i16)>,
     /// 歌词音节。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub syllable: Option<String>,
     /// 音素序列（歌声合成的对齐输入）。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub phonemes: Vec<String>,
+}
+
+impl Serialize for MidiNote {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct as _;
+
+        let has_opt = self.channel.is_some()
+            || self.probability.is_some()
+            || self.ratchet.is_some()
+            || self.micro_timing_ticks.is_some()
+            || self.slide.is_some()
+            || !self.pitch_bend_curve.is_empty()
+            || self.syllable.is_some()
+            || !self.phonemes.is_empty();
+        if !has_opt {
+            let mut state = serializer.serialize_struct("MidiNote", 5)?;
+            state.serialize_field("id", &self.id)?;
+            state.serialize_field("start_tick", &self.start_tick)?;
+            state.serialize_field("duration_ticks", &self.duration_ticks)?;
+            state.serialize_field("pitch", &self.pitch)?;
+            state.serialize_field("velocity", &self.velocity)?;
+            return state.end();
+        }
+        let len = 5
+            + usize::from(self.channel.is_some())
+            + usize::from(self.probability.is_some())
+            + usize::from(self.ratchet.is_some())
+            + usize::from(self.micro_timing_ticks.is_some())
+            + usize::from(self.slide.is_some())
+            + usize::from(!self.pitch_bend_curve.is_empty())
+            + usize::from(self.syllable.is_some())
+            + usize::from(!self.phonemes.is_empty());
+        let mut state = serializer.serialize_struct("MidiNote", len)?;
+        state.serialize_field("id", &self.id)?;
+        state.serialize_field("start_tick", &self.start_tick)?;
+        state.serialize_field("duration_ticks", &self.duration_ticks)?;
+        state.serialize_field("pitch", &self.pitch)?;
+        state.serialize_field("velocity", &self.velocity)?;
+        if let Some(ref v) = self.channel {
+            state.serialize_field("channel", v)?;
+        }
+        if let Some(ref v) = self.probability {
+            state.serialize_field("probability", v)?;
+        }
+        if let Some(ref v) = self.ratchet {
+            state.serialize_field("ratchet", v)?;
+        }
+        if let Some(ref v) = self.micro_timing_ticks {
+            state.serialize_field("micro_timing_ticks", v)?;
+        }
+        if let Some(ref v) = self.slide {
+            state.serialize_field("slide", v)?;
+        }
+        if !self.pitch_bend_curve.is_empty() {
+            state.serialize_field("pitch_bend_curve", &self.pitch_bend_curve)?;
+        }
+        if let Some(ref v) = self.syllable {
+            state.serialize_field("syllable", v)?;
+        }
+        if !self.phonemes.is_empty() {
+            state.serialize_field("phonemes", &self.phonemes)?;
+        }
+        state.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for MidiNote {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::{self, MapAccess, Visitor};
+
+        enum Field {
+            Id,
+            StartTick,
+            DurationTicks,
+            Pitch,
+            Velocity,
+            Channel,
+            Probability,
+            Ratchet,
+            MicroTimingTicks,
+            Slide,
+            PitchBendCurve,
+            Syllable,
+            Phonemes,
+            Ignore,
+        }
+
+        struct FieldVisitor;
+
+        impl Visitor<'_> for FieldVisitor {
+            type Value = Field;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("field identifier")
+            }
+
+            #[inline]
+            fn visit_str<E: de::Error>(self, value: &str) -> Result<Field, E> {
+                Ok(match value {
+                    "id" => Field::Id,
+                    "start_tick" => Field::StartTick,
+                    "duration_ticks" => Field::DurationTicks,
+                    "pitch" => Field::Pitch,
+                    "velocity" => Field::Velocity,
+                    "channel" => Field::Channel,
+                    "probability" => Field::Probability,
+                    "ratchet" => Field::Ratchet,
+                    "micro_timing_ticks" => Field::MicroTimingTicks,
+                    "slide" => Field::Slide,
+                    "pitch_bend_curve" => Field::PitchBendCurve,
+                    "syllable" => Field::Syllable,
+                    "phonemes" => Field::Phonemes,
+                    _ => Field::Ignore,
+                })
+            }
+        }
+
+        impl<'de> Deserialize<'de> for Field {
+            #[inline]
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                deserializer.deserialize_identifier(FieldVisitor)
+            }
+        }
+
+        struct MidiNoteVisitor;
+
+        impl<'de> Visitor<'de> for MidiNoteVisitor {
+            type Value = MidiNote;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("struct MidiNote")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<MidiNote, A::Error> {
+                let mut seen = 0u16;
+                let mut id = EntityId::default();
+                let mut start_tick = 0u64;
+                let mut duration_ticks = 0u64;
+                let mut pitch = 0u8;
+                let mut velocity = 0u8;
+                let mut channel = None;
+                let mut probability = None;
+                let mut ratchet = None;
+                let mut micro_timing_ticks = None;
+                let mut slide = None;
+                let mut pitch_bend_curve = Vec::new();
+                let mut syllable = None;
+                let mut phonemes = Vec::new();
+
+                while let Some(key) = map.next_key::<Field>()? {
+                    match key {
+                        Field::Id => {
+                            if seen & (1 << 0) != 0 {
+                                return Err(de::Error::duplicate_field("id"));
+                            }
+                            seen |= 1 << 0;
+                            id = map.next_value()?;
+                        }
+                        Field::StartTick => {
+                            if seen & (1 << 1) != 0 {
+                                return Err(de::Error::duplicate_field("start_tick"));
+                            }
+                            seen |= 1 << 1;
+                            start_tick = map.next_value()?;
+                        }
+                        Field::DurationTicks => {
+                            if seen & (1 << 2) != 0 {
+                                return Err(de::Error::duplicate_field("duration_ticks"));
+                            }
+                            seen |= 1 << 2;
+                            duration_ticks = map.next_value()?;
+                        }
+                        Field::Pitch => {
+                            if seen & (1 << 3) != 0 {
+                                return Err(de::Error::duplicate_field("pitch"));
+                            }
+                            seen |= 1 << 3;
+                            pitch = map.next_value()?;
+                        }
+                        Field::Velocity => {
+                            if seen & (1 << 4) != 0 {
+                                return Err(de::Error::duplicate_field("velocity"));
+                            }
+                            seen |= 1 << 4;
+                            velocity = map.next_value()?;
+                        }
+                        Field::Channel => {
+                            if seen & (1 << 5) != 0 {
+                                return Err(de::Error::duplicate_field("channel"));
+                            }
+                            seen |= 1 << 5;
+                            channel = map.next_value()?;
+                        }
+                        Field::Probability => {
+                            if seen & (1 << 6) != 0 {
+                                return Err(de::Error::duplicate_field("probability"));
+                            }
+                            seen |= 1 << 6;
+                            probability = map.next_value()?;
+                        }
+                        Field::Ratchet => {
+                            if seen & (1 << 7) != 0 {
+                                return Err(de::Error::duplicate_field("ratchet"));
+                            }
+                            seen |= 1 << 7;
+                            ratchet = map.next_value()?;
+                        }
+                        Field::MicroTimingTicks => {
+                            if seen & (1 << 8) != 0 {
+                                return Err(de::Error::duplicate_field("micro_timing_ticks"));
+                            }
+                            seen |= 1 << 8;
+                            micro_timing_ticks = map.next_value()?;
+                        }
+                        Field::Slide => {
+                            if seen & (1 << 9) != 0 {
+                                return Err(de::Error::duplicate_field("slide"));
+                            }
+                            seen |= 1 << 9;
+                            slide = map.next_value()?;
+                        }
+                        Field::PitchBendCurve => {
+                            if seen & (1 << 10) != 0 {
+                                return Err(de::Error::duplicate_field("pitch_bend_curve"));
+                            }
+                            seen |= 1 << 10;
+                            pitch_bend_curve = map.next_value()?;
+                        }
+                        Field::Syllable => {
+                            if seen & (1 << 11) != 0 {
+                                return Err(de::Error::duplicate_field("syllable"));
+                            }
+                            seen |= 1 << 11;
+                            syllable = map.next_value()?;
+                        }
+                        Field::Phonemes => {
+                            if seen & (1 << 12) != 0 {
+                                return Err(de::Error::duplicate_field("phonemes"));
+                            }
+                            seen |= 1 << 12;
+                            phonemes = map.next_value()?;
+                        }
+                        Field::Ignore => {
+                            let _ = map.next_value::<de::IgnoredAny>()?;
+                        }
+                    }
+                }
+                const REQUIRED: u16 = 0b1_1111;
+                if seen & REQUIRED != REQUIRED {
+                    if seen & (1 << 0) == 0 {
+                        return Err(de::Error::missing_field("id"));
+                    }
+                    if seen & (1 << 1) == 0 {
+                        return Err(de::Error::missing_field("start_tick"));
+                    }
+                    if seen & (1 << 2) == 0 {
+                        return Err(de::Error::missing_field("duration_ticks"));
+                    }
+                    if seen & (1 << 3) == 0 {
+                        return Err(de::Error::missing_field("pitch"));
+                    }
+                    return Err(de::Error::missing_field("velocity"));
+                }
+                Ok(MidiNote {
+                    id,
+                    start_tick,
+                    duration_ticks,
+                    pitch,
+                    velocity,
+                    channel,
+                    probability,
+                    ratchet,
+                    micro_timing_ticks,
+                    slide,
+                    pitch_bend_curve,
+                    syllable,
+                    phonemes,
+                })
+            }
+        }
+
+        const FIELDS: &[&str] = &[
+            "id",
+            "start_tick",
+            "duration_ticks",
+            "pitch",
+            "velocity",
+            "channel",
+            "probability",
+            "ratchet",
+            "micro_timing_ticks",
+            "slide",
+            "pitch_bend_curve",
+            "syllable",
+            "phonemes",
+        ];
+        deserializer.deserialize_struct("MidiNote", FIELDS, MidiNoteVisitor)
+    }
 }
 
 impl MidiNote {

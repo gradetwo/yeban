@@ -151,6 +151,8 @@ pub struct TapeSaturation {
     lp_coeff: f32,
     /// 湿路低通是否旁通（`hf_hz ≥ 20000`）。
     wet_bypass: bool,
+    /// 预计算的线性输出微调增益（免每块双声道各跑一次 `db_to_gain` / `powf`）。
+    trim_gain: f32,
     sample_rate: f32,
     ready: bool,
     /// 过采样与低通历史全零且尚未收到非零音频：无调制时全零块可跳过 2× 过采样与饱和。
@@ -174,6 +176,7 @@ impl TapeSaturation {
             lp_state: [0.0; 2],
             lp_coeff: 0.0,
             wet_bypass: true,
+            trim_gain: 1.0,
             sample_rate: 0.0,
             ready: false,
             idle_silent: true,
@@ -198,10 +201,21 @@ impl TapeSaturation {
         self.ready
     }
 
-    /// 写参数（`sanitised()` 后存入，并重算湿路低通系数；**不清时间状态**，
+    /// 写参数（`sanitised()` 后存入，仅在对应字段变化时重算滤波系数与 trim 增益）。
     pub fn set_params(&mut self, params: TapeParams) {
-        self.params = params.sanitised();
-        self.refresh_filter();
+        let next = params.sanitised();
+        if next == self.params {
+            return;
+        }
+        let prev_hf = self.params.hf_hz;
+        let prev_trim = self.params.trim_db;
+        self.params = next;
+        if next.hf_hz != prev_hf {
+            self.refresh_filter();
+        }
+        if next.trim_db != prev_trim {
+            self.trim_gain = db_to_gain(next.trim_db);
+        }
     }
 
     /// 当前参数（已 `sanitised`）。
@@ -375,7 +389,7 @@ impl TapeSaturation {
         let bias = pade_tanh(g * asym) / g;
         let slope = pade_tanh_slope(g * asym).clamp(MIN_ASYMMETRY_SLOPE, 1.0);
         let normalise = 1.0 / slope;
-        let trim = db_to_gain(self.params.trim_db);
+        let trim = self.trim_gain;
         let mix = self.params.mix;
         let coeff = self.lp_coeff;
         let bypass = self.wet_bypass;

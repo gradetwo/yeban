@@ -168,6 +168,12 @@ pub struct BitCrusher {
     post: [[f32; 2]; 2],
     /// 当前保持样本内的位置，单位是输入样本。
     phase: f32,
+    /// 缓存 `(bits, down, sr)` 对应的量化步长与抗混叠系数（免每块跑 3 次 `exp2`/`expf`）。
+    cached_key: (u32, u32, u32),
+    cached_step: f32,
+    cached_limit: f32,
+    cached_pre_coeff: f32,
+    cached_post_coeff: f32,
 }
 
 impl BitCrusher {
@@ -179,6 +185,11 @@ impl BitCrusher {
             hold: [0.0; 2],
             post: [[0.0; 2]; 2],
             phase: MAX_DIVISOR,
+            cached_key: (0, 0, 0),
+            cached_step: 0.0,
+            cached_limit: 0.0,
+            cached_pre_coeff: 0.0,
+            cached_post_coeff: 0.0,
         }
     }
 
@@ -236,12 +247,26 @@ impl BitCrusher {
             return;
         }
         let sample_rate = sanitise_sample_rate(sample_rate);
-        let levels = exp2(params.bits);
-        let step = 2.0 / levels;
-        let limit = levels * 0.5;
-        let decimated = sample_rate / params.down;
-        let pre_coeff = (1.0 - libm::expf(-TAU * 0.45 * decimated / sample_rate)).clamp(0.0, 1.0);
-        let post_coeff = (1.0 - libm::expf(-TAU * 0.30 * decimated / sample_rate)).clamp(0.0, 1.0);
+        let key = (
+            params.bits.to_bits(),
+            params.down.to_bits(),
+            sample_rate.to_bits(),
+        );
+        if self.cached_key != key {
+            let levels = exp2(params.bits);
+            self.cached_step = 2.0 / levels;
+            self.cached_limit = levels * 0.5;
+            let decimated = sample_rate / params.down;
+            self.cached_pre_coeff =
+                (1.0 - libm::expf(-TAU * 0.45 * decimated / sample_rate)).clamp(0.0, 1.0);
+            self.cached_post_coeff =
+                (1.0 - libm::expf(-TAU * 0.30 * decimated / sample_rate)).clamp(0.0, 1.0);
+            self.cached_key = key;
+        }
+        let step = self.cached_step;
+        let limit = self.cached_limit;
+        let pre_coeff = self.cached_pre_coeff;
+        let post_coeff = self.cached_post_coeff;
         for i in 0..frames {
             let raw = [finite_or_zero(left[i]), finite_or_zero(right[i])];
             self.phase += 1.0;
