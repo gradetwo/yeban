@@ -308,7 +308,7 @@ F6 回到 Arrangement（线性编曲）视图。
 
 这组参数只作用于音频片段：选中 MIDI 片段时整张卡不出现；绕过界面直接设置会被拒绝，提示说明弹性参数只作用于音频片段（当前是 MIDI），不会静默忽略。
 
-拉伸与音高是两个独立字段（\texttt{stretch\_ratio}、\texttt{pitch\_shift\_cents}），不是从速度图推导出来的：改工程速度或加场景速度覆盖只改时间轴换算与播放速度，不会自动拉伸音频片段；要让音频变慢或变快，只能在这里显式给比值。拉伸只改播放时长与淡入淡出长度，音频本体不动。 CLI 切片变形 \texttt{--slice-transform} 有四种模式：\texttt{none}（缺省，不变形）、\texttt{tape:<比值>}（变速变调）、\texttt{shift:<音分>}（移调、时长不变）、\texttt{stretch:<比值>}（拉伸、音高不变）；比值域 0.25--4，音分域 $\pm$1200。 注意 \texttt{--slice-transform} 是 \texttt{--slice-audio} 切片批处理出口的变形开关，产物是切片文件，不设置工程里片段的 \texttt{stretch\_ratio}。
+拉伸与音高是两个独立字段（\texttt{stretch\_ratio}、\texttt{pitch\_shift\_cents}），不是从速度图推导出来的：改工程速度或加场景速度覆盖只改时间轴换算与播放速度，不会自动拉伸音频片段；要让音频变慢或变快，只能在这里显式给比值。拉伸只改播放时长与淡入淡出长度，音频本体不动。 CLI 切片变形 \texttt{--slice-transform} 有四种模式：\texttt{none}（缺省，不变形）、\texttt{tape:<比值>}（变速变调）、\texttt{shift:<音分>}（移调、时长不变）、\texttt{stretch:<比值>}（拉伸、音高不变）；比值域 0.25--4，音分域 $\pm$1200。 注意 \texttt{--slice-transform} 是 \texttt{--slice-audio} 切片批处理出口的变形开关，产物是切片文件，不设置工程里片段的 \texttt{stretch\_ratio}。 工程片段的拉伸与音高只在检查器的弹性卡里设置，CLI 没有工程片段级开关。
 
 \subsection{音频片段变调}
 
