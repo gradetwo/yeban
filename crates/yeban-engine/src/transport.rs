@@ -19,7 +19,10 @@ pub enum TransportState {
     Stopped,
     /// 播放中：每量子按转换公式推进 tick。
     Playing,
-    /// 录音中（**预留**；本切片没有任何入口能到达这一档）。
+    /// 录音中（**显示态，只有 TUI 录制视图会置**：`yeban-tui` 在 `record.is_some()`
+    /// 时把它写进自己的读数，用来点亮 ●/「录音中」。实时走带状态机（[`TransportCommand`]
+    /// 与原子镜面 [`Self::code`]）没有任何转换进入这一档，GUI 的录音/预备拍由上层读数决定；
+    /// 登记见 `docs/transport-state.md`，判据见 `tests/transport_recording_is_display_only.rs`）。
     Recording,
 }
 

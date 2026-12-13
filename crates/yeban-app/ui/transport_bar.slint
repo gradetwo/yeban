@@ -652,6 +652,10 @@ export component TransportHeaderBar inherits Rectangle {
         root.launch-quantization >= 0 && root.launch-quantization < root.quantization-options.length
         ? root.quantization-options[root.launch-quantization].label : @tr("未知量化档位");
     in-out property <string> timecode-text: "003.02.001";
+    // 时间码的**唯一**显示文本：预备拍期间是「预备」，其余时间是时间码。
+    // 可视文本与 a11y（label/value）共用这一个属性，两边不会再分叉。
+    private property <string> timecode-display-text:
+        root.record-count-in-visible ? @tr("预备") : root.timecode-text;
     in-out property <bool> timecode-editing: false;
     property <string> timecode-draft: "001.01.000";
     in-out property <string> branch-name: @tr("无分支");
@@ -1424,7 +1428,7 @@ export component TransportHeaderBar inherits Rectangle {
                                 accessible-role: button;
                                 accessible-id: "transport-timecode";
                                 accessible-label: @tr("主时间码： 点击编辑输入 (小节:拍 或 时:分:秒)");
-                                accessible-value: root.timecode-text;
+                                accessible-value: root.timecode-display-text;
                                 accessible-action-default => { root.enter-timecode-edit(); }
                                 width: 96px;
                                 height: 20px;
@@ -1432,11 +1436,11 @@ export component TransportHeaderBar inherits Rectangle {
                                     alignment: center;
                                     Text {
                                         visible: !root.timecode-editing;
-                                        text: root.record-count-in-visible ? @tr("预备") : root.timecode-text;
+                                        text: root.timecode-display-text;
                                         accessible-role: text;
                                         accessible-id: "transport-timecode-readout";
-                                        accessible-label: root.timecode-text;
-                                        accessible-value: root.timecode-text;
+                                        accessible-label: root.timecode-display-text;
+                                        accessible-value: root.timecode-display-text;
                                         horizontal-alignment: left;
                                         font-family: Tokens.font-mono;
                                         font-size: 12px;
