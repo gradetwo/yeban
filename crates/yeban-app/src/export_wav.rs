@@ -1124,41 +1124,49 @@ pub(crate) fn track_notes_in_frames_checked(
                 let remaining = yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES
                     .saturating_sub(notes.len())
                     / usize::try_from(ratchet).unwrap_or(1);
-                let batch =
-                    placement.note_copies_limited(note.start_tick, note.duration_ticks, remaining);
-                if batch.omitted > 0 {
+                let offset_samples = placement.offset_samples.unwrap_or(0);
+                let (emitted, omitted) = placement.for_each_note_copy_limited(
+                    note.start_tick,
+                    note.duration_ticks,
+                    remaining,
+                    |copy_start, copy_duration| {
+                        let step = (copy_duration / ratchet).max(1);
+                        let base_tick = placement.start_tick.saturating_add(copy_start);
+                        for pulse in 0..ratchet {
+                            let start_tick = base_tick.saturating_add(pulse.saturating_mul(step));
+                            let shifted = i128::from(start_tick) + i128::from(micro);
+                            let clamped = if shifted <= 0 {
+                                0
+                            } else {
+                                u64::try_from(shifted).unwrap_or(u64::MAX)
+                            };
+                            let start = tempo
+                                .frames_at_tick(clamped, yeban_model::PPQ, sample_rate)
+                                .unwrap_or(0);
+                            let end = tempo
+                                .frames_at_tick(
+                                    clamped.saturating_add(step),
+                                    yeban_model::PPQ,
+                                    sample_rate,
+                                )
+                                .unwrap_or(0)
+                                .max(start.saturating_add(1));
+                            let (start, end) = shift_note_span(start, end, offset_samples);
+                            notes.push((
+                                start,
+                                end.saturating_sub(start),
+                                note.pitch,
+                                note.velocity,
+                            ));
+                        }
+                    },
+                );
+                if omitted > 0 {
                     return Err(WavExportError::Render(format!(
                         "loop expansion materializes {} note copies, above the {}-copy limit",
-                        batch.copies.len() as u64 + batch.omitted,
+                        emitted + omitted,
                         yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
                     )));
-                }
-                for (copy_start, copy_duration) in batch.copies {
-                    let step = (copy_duration / ratchet).max(1);
-                    let base_tick = placement.start_tick.saturating_add(copy_start);
-                    for pulse in 0..ratchet {
-                        let start_tick = base_tick.saturating_add(pulse.saturating_mul(step));
-                        let shifted = i128::from(start_tick) + i128::from(micro);
-                        let clamped = if shifted <= 0 {
-                            0
-                        } else {
-                            u64::try_from(shifted).unwrap_or(u64::MAX)
-                        };
-                        let start = tempo
-                            .frames_at_tick(clamped, yeban_model::PPQ, sample_rate)
-                            .unwrap_or(0);
-                        let end = tempo
-                            .frames_at_tick(
-                                clamped.saturating_add(step),
-                                yeban_model::PPQ,
-                                sample_rate,
-                            )
-                            .unwrap_or(0)
-                            .max(start.saturating_add(1));
-                        let (start, end) =
-                            shift_note_span(start, end, placement.offset_samples.unwrap_or(0));
-                        notes.push((start, end.saturating_sub(start), note.pitch, note.velocity));
-                    }
                 }
             }
         }

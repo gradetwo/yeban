@@ -100,6 +100,53 @@ impl ClipPlacement {
         }
         NoteCopyBatch { copies, omitted }
     }
+
+    /// 与 [`Self::note_copies_limited`] 逐位同语义，但零堆分配回调每一份 `(起点 tick, 时值 tick)`，
+    /// 返回 `(已回调有效副本数, 被省略的有效副本数)`。
+    pub fn for_each_note_copy_limited(
+        &self,
+        note_start: u64,
+        note_duration: u64,
+        max_copies: usize,
+        mut visit: impl FnMut(u64, u64),
+    ) -> (u64, u64) {
+        let Some(repeat) = self.loop_repeat() else {
+            if max_copies == 0 {
+                return (0, 1);
+            }
+            visit(note_start, note_duration);
+            return (1, 0);
+        };
+        if note_start < repeat.start_tick {
+            if max_copies == 0 {
+                return (0, 1);
+            }
+            visit(note_start, note_duration);
+            return (1, 0);
+        }
+        if note_start >= repeat.end_tick {
+            return (0, 0);
+        }
+        let clipped = note_duration.min(repeat.end_tick - note_start);
+        if clipped == 0 || note_start >= self.duration_ticks {
+            return (0, 0);
+        }
+        let total = (self.duration_ticks - note_start).div_ceil(repeat.period_ticks);
+        let materialized = usize::try_from(total).unwrap_or(usize::MAX).min(max_copies);
+        let omitted = total.saturating_sub(u64::try_from(materialized).unwrap_or(u64::MAX));
+        let mut emitted = 0u64;
+        for iteration in 0..materialized {
+            #[allow(clippy::cast_possible_truncation)]
+            let iteration = iteration as u64;
+            let start = note_start.saturating_add(iteration.saturating_mul(repeat.period_ticks));
+            let duration = clipped.min(self.duration_ticks - start);
+            if duration > 0 {
+                visit(start, duration);
+                emitted += 1;
+            }
+        }
+        (emitted, omitted)
+    }
 }
 
 /// [`ClipPlacement::note_copies_limited`] 的返回值。

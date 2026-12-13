@@ -1651,17 +1651,29 @@ impl InsertRuntime {
             tape_scratch,
             ..
         } = self;
+        let (buf_pairs, _) = buffer[..frames * 2].as_chunks::<2>();
         if let Some((key_buf, key_gain)) = key {
-            for frame in 0..frames {
-                left[frame] = buffer[2 * frame];
-                right[frame] = buffer[2 * frame + 1];
-                key_left[frame] = key_buf[2 * frame] * key_gain;
-                key_right[frame] = key_buf[2 * frame + 1] * key_gain;
+            let (key_pairs, _) = key_buf[..frames * 2].as_chunks::<2>();
+            for ((((l, r), kl), kr), (&[bl, br], &[kbl, kbr])) in left[..frames]
+                .iter_mut()
+                .zip(right[..frames].iter_mut())
+                .zip(key_left[..frames].iter_mut())
+                .zip(key_right[..frames].iter_mut())
+                .zip(buf_pairs.iter().zip(key_pairs.iter()))
+            {
+                *l = bl;
+                *r = br;
+                *kl = kbl * key_gain;
+                *kr = kbr * key_gain;
             }
         } else {
-            for frame in 0..frames {
-                left[frame] = buffer[2 * frame];
-                right[frame] = buffer[2 * frame + 1];
+            for ((l, r), &[bl, br]) in left[..frames]
+                .iter_mut()
+                .zip(right[..frames].iter_mut())
+                .zip(buf_pairs.iter())
+            {
+                *l = bl;
+                *r = br;
             }
         }
         for (sample_delay, params) in sample_delay.iter_mut().zip(sample_delay_params.iter()) {
@@ -1756,9 +1768,13 @@ impl InsertRuntime {
         for limiter in limiter {
             limiter.process_stereo(&mut left[..frames], &mut right[..frames]);
         }
-        for frame in 0..frames {
-            buffer[2 * frame] = left[frame];
-            buffer[2 * frame + 1] = right[frame];
+        let (out_pairs, _) = buffer[..frames * 2].as_chunks_mut::<2>();
+        for (pair, (&l, &r)) in out_pairs
+            .iter_mut()
+            .zip(left[..frames].iter().zip(right[..frames].iter()))
+        {
+            pair[0] = l;
+            pair[1] = r;
         }
     }
 }

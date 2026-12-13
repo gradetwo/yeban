@@ -163,36 +163,40 @@ fn push_note_copies(
     let ratchet = u64::from(note.ratchet.unwrap_or(1).clamp(1, 16));
     let micro = i128::from(note.micro_timing_ticks.unwrap_or(0));
     let remaining = crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES.saturating_sub(out.len());
-    let batch = placement.note_copies_limited(note.start_tick, note.duration_ticks, remaining);
-    if batch.omitted > 0 {
+    let (emitted, omitted) = placement.for_each_note_copy_limited(
+        note.start_tick,
+        note.duration_ticks,
+        remaining,
+        |copy_start, copy_duration| {
+            let step = (copy_duration / ratchet).max(1);
+            let offset = i128::from(copy_start) + micro;
+            for pulse in 0..ratchet {
+                let raw_start = placement_start + offset + (pulse * step) as i128;
+                let start_tick = raw_start.clamp(0, placement_end).min(i128::from(u64::MAX));
+                let end_tick = (start_tick + i128::from(step))
+                    .min(placement_end)
+                    .min(i128::from(u64::MAX));
+                if end_tick <= start_tick {
+                    continue;
+                }
+                let start_tick = start_tick as u64;
+                let end_tick = end_tick as u64;
+                out.push(NoteEvent {
+                    start_beat: ticks_to_beats(start_tick),
+                    duration_beats: ticks_to_beats(end_tick - start_tick),
+                    midi: note.pitch,
+                    velocity: note.velocity,
+                    track,
+                    is_percussion,
+                });
+            }
+        },
+    );
+    if omitted > 0 {
         return Err(crate::error::ModelError::LoopExpansionTooLarge {
-            copies: batch.copies.len() as u64 + batch.omitted,
+            copies: emitted + omitted,
             limit: crate::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
         });
-    }
-    for (copy_start, copy_duration) in batch.copies {
-        let step = (copy_duration / ratchet).max(1);
-        let offset = i128::from(copy_start) + micro;
-        for pulse in 0..ratchet {
-            let raw_start = placement_start + offset + (pulse * step) as i128;
-            let start_tick = raw_start.clamp(0, placement_end).min(i128::from(u64::MAX));
-            let end_tick = (start_tick + i128::from(step))
-                .min(placement_end)
-                .min(i128::from(u64::MAX));
-            if end_tick <= start_tick {
-                continue;
-            }
-            let start_tick = start_tick as u64;
-            let end_tick = end_tick as u64;
-            out.push(NoteEvent {
-                start_beat: ticks_to_beats(start_tick),
-                duration_beats: ticks_to_beats(end_tick - start_tick),
-                midi: note.pitch,
-                velocity: note.velocity,
-                track,
-                is_percussion,
-            });
-        }
     }
     Ok(())
 }

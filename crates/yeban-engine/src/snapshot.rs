@@ -1982,33 +1982,52 @@ fn project_single_track_schedule(
         any_solo,
         track.volume_db,
     );
+    static BASE_NOTE_HZ: std::sync::OnceLock<[f32; 128]> = std::sync::OnceLock::new();
+    static BASE_VEL_GAIN: std::sync::OnceLock<[f32; 128]> = std::sync::OnceLock::new();
+    let base_hz = BASE_NOTE_HZ.get_or_init(|| std::array::from_fn(|p| note_to_hz(p as f32)));
+    let base_vel = BASE_VEL_GAIN
+        .get_or_init(|| std::array::from_fn(|v| velocity_gain(u8::try_from(v).unwrap_or(127))));
+
     let tune_cents = track.tune_offset_cents.unwrap_or(0.0) as f32;
     let tune_ratio = tune_ratio_from_cents(tune_cents);
-    let mut notes: Vec<ScheduledNote> = Vec::new();
-    let mut pitch_shapes: Vec<PitchShape> = Vec::new();
-    let pedal_lane = sustain_pedal_lane(track).map(|lane| CompiledSustainPedal::from_lane(&lane));
-    let track_end_tick = track
+    let estimated_notes: usize = track
         .clips
         .values()
         .filter(|placement| !placement.muted)
-        .filter_map(|placement| {
-            let entry = project.clip_pool.get(&placement.clip_id)?;
-            let ClipContent::Midi { notes: pool } = &entry.content else {
-                return None;
-            };
-            let placement_start = placement.start_tick;
-            let placement_end = placement_start.saturating_add(placement.duration_ticks);
-            pool.values()
-                .map(|note| {
-                    placement_start
-                        .saturating_add(note.start_tick)
-                        .saturating_add(note.duration_ticks)
-                        .min(placement_end)
-                })
-                .max()
-        })
-        .max()
-        .unwrap_or(0);
+        .filter_map(|placement| project.clip_pool.get(&placement.clip_id))
+        .filter_map(|entry| entry.content.notes())
+        .map(BTreeMap::len)
+        .sum();
+    let mut notes: Vec<ScheduledNote> =
+        Vec::with_capacity(estimated_notes.min(MAX_NOTES_PER_TRACK));
+    let mut pitch_shapes: Vec<PitchShape> = Vec::new();
+    let pedal_lane = sustain_pedal_lane(track).map(|lane| CompiledSustainPedal::from_lane(&lane));
+    let track_end_tick = if pedal_lane.is_some() {
+        track
+            .clips
+            .values()
+            .filter(|placement| !placement.muted)
+            .filter_map(|placement| {
+                let entry = project.clip_pool.get(&placement.clip_id)?;
+                let ClipContent::Midi { notes: pool } = &entry.content else {
+                    return None;
+                };
+                let placement_start = placement.start_tick;
+                let placement_end = placement_start.saturating_add(placement.duration_ticks);
+                pool.values()
+                    .map(|note| {
+                        placement_start
+                            .saturating_add(note.start_tick)
+                            .saturating_add(note.duration_ticks)
+                            .min(placement_end)
+                    })
+                    .max()
+            })
+            .max()
+            .unwrap_or(0)
+    } else {
+        0
+    };
 
     for placement in track.clips.values() {
         if placement.muted {
@@ -2041,68 +2060,91 @@ fn project_single_track_schedule(
             };
 
             let remaining = MAX_NOTES_PER_TRACK.saturating_sub(notes.len());
-            let batch =
-                placement.note_copies_limited(note.start_tick, note.duration_ticks, remaining);
-            dropped = dropped.saturating_add(batch.omitted.saturating_mul(ratchet));
-            for (copy_start, copy_duration) in batch.copies {
-                let step = (copy_duration / ratchet).max(1);
-                let offset = i128::from(copy_start) + micro;
+            let note_hz = if note.pitch < 128 {
+                base_hz[usize::from(note.pitch)] * tune_ratio
+            } else {
+                note_to_hz(f32::from(note.pitch)) * tune_ratio
+            };
+            let note_gain = if note.velocity < 128 {
+                base_vel[usize::from(note.velocity)] * gain
+            } else {
+                velocity_gain(note.velocity) * gain
+            };
+            let placement_offset_samples = i64::from(placement.offset_samples.unwrap_or(0));
+            let (_, omitted) = placement.for_each_note_copy_limited(
+                note.start_tick,
+                note.duration_ticks,
+                remaining,
+                |copy_start, copy_duration| {
+                    let step = (copy_duration / ratchet).max(1);
+                    let offset = i128::from(copy_start) + micro;
 
-                for pulse in 0..ratchet {
-                    #[allow(clippy::cast_possible_wrap)]
-                    let raw_start = placement_start + offset + (pulse * step) as i128;
-                    let start_tick = raw_start.clamp(0, placement_end).min(i128::from(u64::MAX));
-                    let end_tick = (start_tick + i128::from(step))
-                        .min(placement_end)
-                        .min(i128::from(u64::MAX));
-                    if end_tick <= start_tick {
-                        continue;
-                    }
-                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                    let (start_tick, end_tick) = (start_tick as u64, end_tick as u64);
-                    let end_tick = if pulse + 1 == ratchet {
-                        pedal_lane.as_ref().map_or(end_tick, |lane| {
-                            lane.hold_end_tick(end_tick, track_end_tick)
-                        })
-                    } else {
-                        end_tick
-                    };
-                    let (Some(start_sample), Some(end_sample)) =
-                        (timebase.sample_at(start_tick), timebase.sample_at(end_tick))
-                    else {
-                        continue;
-                    };
-                    if end_sample <= start_sample {
-                        continue;
-                    }
-                    let offset = i64::from(placement.offset_samples.unwrap_or(0));
-                    let duration = end_sample.saturating_sub(start_sample);
-                    let start_sample =
-                        u64::try_from((i128::from(start_sample) + i128::from(offset)).max(0))
-                            .unwrap_or(u64::MAX);
-                    let end_sample = start_sample.saturating_add(duration);
-                    if notes.len() >= MAX_NOTES_PER_TRACK {
-                        dropped = dropped.saturating_add(1);
-                        continue;
-                    }
-                    notes.push(
-                        ScheduledNote::new(
-                            start_sample,
-                            end_sample,
-                            note.pitch,
-                            note.velocity,
-                            note_to_hz(f32::from(note.pitch)) * tune_ratio,
-                            velocity_gain(note.velocity) * gain,
-                            sample_rate_f32,
+                    for pulse in 0..ratchet {
+                        #[allow(clippy::cast_possible_wrap)]
+                        let raw_start = placement_start + offset + (pulse * step) as i128;
+                        let start_tick =
+                            raw_start.clamp(0, placement_end).min(i128::from(u64::MAX));
+                        let end_tick = (start_tick + i128::from(step))
+                            .min(placement_end)
+                            .min(i128::from(u64::MAX));
+                        if end_tick <= start_tick {
+                            continue;
+                        }
+                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                        let (start_tick, end_tick) = (start_tick as u64, end_tick as u64);
+                        let end_tick = if pulse + 1 == ratchet {
+                            pedal_lane.as_ref().map_or(end_tick, |lane| {
+                                lane.hold_end_tick(end_tick, track_end_tick)
+                            })
+                        } else {
+                            end_tick
+                        };
+                        let (Some(start_sample), Some(end_sample)) =
+                            (timebase.sample_at(start_tick), timebase.sample_at(end_tick))
+                        else {
+                            continue;
+                        };
+                        if end_sample <= start_sample {
+                            continue;
+                        }
+                        let duration = end_sample.saturating_sub(start_sample);
+                        let start_sample = u64::try_from(
+                            (i128::from(start_sample) + i128::from(placement_offset_samples))
+                                .max(0),
                         )
-                        .with_pitch_shape(pitch_shape),
-                    );
-                }
-            }
+                        .unwrap_or(u64::MAX);
+                        let end_sample = start_sample.saturating_add(duration);
+                        if notes.len() >= MAX_NOTES_PER_TRACK {
+                            dropped = dropped.saturating_add(1);
+                            continue;
+                        }
+                        notes.push(
+                            ScheduledNote::new(
+                                start_sample,
+                                end_sample,
+                                note.pitch,
+                                note.velocity,
+                                note_hz,
+                                note_gain,
+                                sample_rate_f32,
+                            )
+                            .with_pitch_shape(pitch_shape),
+                        );
+                    }
+                },
+            );
+            dropped = dropped.saturating_add(omitted.saturating_mul(ratchet));
         }
     }
 
-    notes.sort_by_key(|note| (note.start_sample(), note.pitch(), note.end_sample()));
+    if notes.len() > 1
+        && !notes.windows(2).all(|w| {
+            (w[0].start_sample(), w[0].pitch(), w[0].end_sample())
+                <= (w[1].start_sample(), w[1].pitch(), w[1].end_sample())
+        })
+    {
+        notes.sort_by_key(|note| (note.start_sample(), note.pitch(), note.end_sample()));
+    }
     let schedule = NoteSchedule::from_sorted(notes)
         .with_track_gain(gain)
         .with_tune_cents(tune_cents)
