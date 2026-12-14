@@ -6416,3 +6416,6 @@ msgstr "Ignorieren"
 
 msgid "忽略录音风险提示（本会话）"
 msgstr "Aufnahmerisiko-Warnung ignorieren (diese Sitzung)"
+
+msgid "[yeban-app] 可用音源包后台扫描线程启动失败：{}"
+msgstr "[yeban-app] Hintergrund-Scan-Thread für verfügbare Soundpakete konnte nicht gestartet werden: {}"

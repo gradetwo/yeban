@@ -529,7 +529,7 @@ fn spawn_usable_packs_refresh(library_root: std::path::PathBuf) {
         });
     if let Err(error) = spawned {
         USABLE_PACKS_REFRESH_IN_FLIGHT.store(false, std::sync::atomic::Ordering::Release);
-        eprintln!("[yeban-app] 可用音源包后台扫描线程启动失败：{error}");
+        crate::etr!("[yeban-app] 可用音源包后台扫描线程启动失败：{}", error);
     }
 }
 
