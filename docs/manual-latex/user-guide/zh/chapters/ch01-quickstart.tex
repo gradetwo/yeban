@@ -93,7 +93,7 @@ macOS 上先运行 \texttt{xcode-select --install}，再用 \texttt{git clone ht
 
 Windows MSI 的安装范围是\textbf{所有用户}（\texttt{perMachine}，装进 \texttt{Program Files\textbackslash Yeban}，需要管理员提权），装一次全机可用；但设置\index{设置 (settings)}按 Windows 登录账户各存一份（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}），语言、主题、音频与 MIDI 设备、MIDI 学习绑定和窗口布局都跟着账户走——同一台机器换一个 Windows 账户登录，要各自配置一遍。macOS 与 Linux 的设置同样按账户存在 \texttt{\$HOME} 下，不随安装包分发。 安装目录对普通用户只读，不要往里面写文件（工程、导出与预设等都不放那里）；用户数据写在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} 下。
 
-Windows 上首次启动从开始菜单进入：MSI 在开始菜单的 Yeban 文件夹下创建名为 Yeban 的快捷方式（开始菜单 $\to$ Yeban（夜半）），指向安装目录里的 \texttt{yeban-app.exe}，卸载时一并删除。安装器不创建桌面快捷方式；本版本不提供开机自启，也不会写入启动项。
+Windows 上首次启动从开始菜单进入：MSI 在开始菜单的 Yeban 文件夹下创建名为 Yeban 的快捷方式（开始菜单 $\to$ Yeban（夜半）），指向安装目录里的 \texttt{yeban-app.exe}，卸载时一并删除。安装器不创建桌面快捷方式，但同一 MSI 会注册 ProgId \texttt{Yeban.Project} 与 \texttt{.yeban} 扩展名关联（双击口径见上文）；本版本不提供开机自启，也不会写入启动项。
 
 未签名的 MSI 在 Windows 上双击会先遇到 SmartScreen 的「已保护你的电脑」：点「更多信息」$\to$「仍要运行」才会继续；随后 \texttt{perMachine} 安装会弹 UAC 要求管理员权限，标准账户需要输入管理员密码。这两个提示来自签名状态与安装范围，不是安装包损坏。 Defender 或其他防病毒软件也可能把未签名安装包当作未知发布者或误报拦截：先用发布页的 \texttt{SHA256SUMS} 核对下载文件的哈希，核对一致后再按系统提示放行；不要把关闭防病毒软件当作常规步骤，哈希不一致时不要放行，重新下载。
 
