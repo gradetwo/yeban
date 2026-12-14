@@ -1315,15 +1315,15 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
             let Some(edge_res) = port.with_project(|project| {
                 let track = some_or_return!(
                     display_track(&ui, project),
-                    Err(("没有可显示的音轨", false))
+                    Err((crate::tr!("没有可显示的音轨"), false))
                 );
                 let edge = some_or_return!(
                     project.routing_graph.edges.get(&edge_id).copied(),
-                    Err(("那条路由边已经不存在", true))
+                    Err((crate::tr!("那条路由边已经不存在"), true))
                 );
                 if edge.kind != yeban_model::RoutingKind::SendToAux || edge.source_node != track.id
                 {
-                    return Err(("不是展示轨的发送边", true));
+                    return Err((crate::tr!("不是展示轨的发送边"), true));
                 }
                 Ok(edge)
             }) else {
@@ -1333,7 +1333,7 @@ pub fn wire_send_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
             let edge = match edge_res {
                 Ok(edge) => edge,
                 Err((reason, should_refresh)) => {
-                    report_rejected_with_reason(&ui, "删除发送", reason);
+                    report_rejected_with_reason(&ui, "删除发送", &reason);
                     if should_refresh {
                         refresh_undo_window(&ui, &port, true);
                     }
@@ -1620,14 +1620,16 @@ pub fn wire_macro_panel(ui: &MainWindow, port: &Rc<UndoPort>) {
             let Some(checked) = port.with_project(|project| {
                 let track = some_or_return!(
                     display_track(&ui, project),
-                    Err("[yeban-app] 宏位置提交被放弃：没有可显示的音轨")
+                    Err(crate::tr!("[yeban-app] 宏位置提交被放弃：没有可显示的音轨"))
                 );
                 if track.id != track_id {
-                    return Err("[yeban-app] 宏位置提交被放弃：拖动期间展示轨已变");
+                    return Err(crate::tr!(
+                        "[yeban-app] 宏位置提交被放弃：拖动期间展示轨已变"
+                    ));
                 }
                 let current = some_or_return!(
                     track.macros.get(macro_index),
-                    Err("[yeban-app] 宏位置提交被放弃：宏已不存在")
+                    Err(crate::tr!("[yeban-app] 宏位置提交被放弃：宏已不存在"))
                 );
                 Ok(current.value)
             }) else {
@@ -3142,7 +3144,8 @@ impl ProductionLoop {
                 let _ = tx.send(task.execute());
             })
         {
-            let err = EngineHostError::ExternalPlugin(format!("无法启动音频重连线程：{error}"));
+            let err =
+                EngineHostError::ExternalPlugin(crate::trf!("无法启动音频重连线程：{}", error));
             self.record_reopen_failure(ui, &err, now);
             return;
         }
@@ -4427,10 +4430,10 @@ impl CountInEnginePort for EngineCountInPort {
         let mut engine = self
             .engine
             .try_borrow_mut()
-            .map_err(|_| "引擎正被同一线程借用，起录读不到走带状态".to_owned())?;
+            .map_err(|_| crate::tr!("引擎正被同一线程借用，起录读不到走带状态"))?;
         let was_playing = engine.transport().state.is_running();
         if !metronome_already_on && let Err(err) = engine.publish_metronome_override(Some(plan)) {
-            return Err(format!("预备拍强制节拍器计划失败：{err}"));
+            return Err(crate::trf!("预备拍强制节拍器计划失败：{}", err));
         }
         if !was_playing {
             let _ = engine.play_nonblocking();
@@ -4482,7 +4485,7 @@ impl CountInEnginePort for EngineCountInPort {
         let mut engine = self
             .engine
             .try_borrow_mut()
-            .map_err(|_| "引擎正被同一线程借用，起录读不到走带状态".to_owned())?;
+            .map_err(|_| crate::tr!("引擎正被同一线程借用，起录读不到走带状态"))?;
         if engine.transport().state.is_running() {
             return Ok(false);
         }

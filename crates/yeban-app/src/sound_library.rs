@@ -503,24 +503,24 @@ pub fn scan_installed_cancellable(
 /// 解析目录 JSON（判据与生产共用同一条路径）。
 pub fn parse_catalog(text: &str) -> Result<Catalog, CatalogError> {
     let value: serde_json::Value = serde_json::from_str(text)
-        .map_err(|err| CatalogError::Malformed(format!("JSON 无法解析（{err}）")))?;
+        .map_err(|err| CatalogError::Malformed(crate::trf!("JSON 无法解析（{}）", err)))?;
     let root = value
         .as_object()
-        .ok_or_else(|| CatalogError::Malformed("根不是 JSON 对象".to_owned()))?;
+        .ok_or_else(|| CatalogError::Malformed(crate::tr!("根不是 JSON 对象")))?;
     let version = match root.get("version") {
-        None => return Err(CatalogError::Malformed("缺少字段 version".to_owned())),
+        None => return Err(CatalogError::Malformed(crate::tr!("缺少字段 version"))),
         Some(v) => v
             .as_u64()
-            .ok_or_else(|| CatalogError::Malformed("字段 version 不是整数".to_owned()))?,
+            .ok_or_else(|| CatalogError::Malformed(crate::tr!("字段 version 不是整数")))?,
     };
     if version != CATALOG_FORMAT_VERSION {
         return Err(CatalogError::UnsupportedVersion(version));
     }
     let packs_value = match root.get("packs") {
-        None => return Err(CatalogError::Malformed("缺少字段 packs".to_owned())),
+        None => return Err(CatalogError::Malformed(crate::tr!("缺少字段 packs"))),
         Some(v) => v
             .as_array()
-            .ok_or_else(|| CatalogError::Malformed("字段 packs 不是数组".to_owned()))?,
+            .ok_or_else(|| CatalogError::Malformed(crate::tr!("字段 packs 不是数组")))?,
     };
     let mut packs = Vec::with_capacity(packs_value.len());
     for (index, item) in packs_value.iter().enumerate() {
@@ -533,14 +533,14 @@ pub fn parse_catalog(text: &str) -> Result<Catalog, CatalogError> {
 fn parse_pack(index: usize, item: &serde_json::Value) -> Result<CatalogPack, CatalogError> {
     let obj = item
         .as_object()
-        .ok_or_else(|| CatalogError::Malformed(format!("packs[{index}] 不是 JSON 对象")))?;
+        .ok_or_else(|| CatalogError::Malformed(crate::trf!("packs[{}] 不是 JSON 对象", index)))?;
     let string_field = |field: &str| -> Result<String, CatalogError> {
         match obj.get(field) {
             None => Err(CatalogError::Malformed(format!(
                 "packs[{index}] 缺少字段 {field}"
             ))),
             Some(v) => v.as_str().map(str::to_owned).ok_or_else(|| {
-                CatalogError::Malformed(format!("packs[{index}] 的字段 {field} 不是字符串"))
+                CatalogError::Malformed(crate::trf!("packs[{}] 的字段 {} 不是字符串", index, field))
             }),
         }
     };
@@ -563,7 +563,10 @@ fn parse_pack(index: usize, item: &serde_json::Value) -> Result<CatalogPack, Cat
             )));
         }
         Some(v) => v.as_u64().ok_or_else(|| {
-            CatalogError::Malformed(format!("packs[{index}] 的字段 sizeBytes 不是非负整数"))
+            CatalogError::Malformed(crate::trf!(
+                "packs[{}] 的字段 sizeBytes 不是非负整数",
+                index
+            ))
         })?,
     };
     Ok(CatalogPack {
@@ -630,9 +633,9 @@ pub fn fetch_catalog() -> Result<Catalog, CatalogError> {
         .as_reader()
         .take(MAX_CATALOG_BYTES + 1)
         .read_to_string(&mut text)
-        .map_err(|err| CatalogError::Unavailable(format!("读目录响应失败：{err}")))?;
+        .map_err(|err| CatalogError::Unavailable(crate::trf!("读目录响应失败：{}", err)))?;
     if (text.len() as u64) > MAX_CATALOG_BYTES {
-        return Err(CatalogError::Malformed("目录文件过大".to_owned()));
+        return Err(CatalogError::Malformed(crate::tr!("目录文件过大")));
     }
     verify_catalog_sha256_from_env(&text)?;
     parse_catalog(&text)
@@ -672,11 +675,11 @@ fn sha256_file_with(
     path: &Path,
     on_progress: &mut dyn FnMut(InstallProgress),
 ) -> Result<String, SoundError> {
-    let mut file = fs::File::open(path)
-        .map_err(|err| SoundError::Io(format!("打开 {} 失败：{err}", path.display())))?;
+    let mut file =
+        fs::File::open(path).map_err(|err| SoundError::Io(crate::trf!("打开 {} 失败：{}", err)))?;
     let total = file
         .metadata()
-        .map_err(|err| SoundError::Io(format!("读 {} 大小失败：{err}", path.display())))?
+        .map_err(|err| SoundError::Io(crate::trf!("读 {} 大小失败：{}", err)))?
         .len();
     on_progress(InstallProgress::Hashing { done: 0, total });
     let mut hasher = sha2::Sha256::new();
@@ -686,7 +689,7 @@ fn sha256_file_with(
     loop {
         let read = file
             .read(&mut buffer)
-            .map_err(|err| SoundError::Io(format!("读 {} 失败：{err}", path.display())))?;
+            .map_err(|err| SoundError::Io(crate::trf!("读 {} 失败：{}", err)))?;
         if read == 0 {
             break;
         }
@@ -732,7 +735,7 @@ pub fn install_pack_archive_with(
         )));
     }
     let actual_size = fs::metadata(archive_path)
-        .map_err(|err| SoundError::Io(format!("读归档 {} 失败：{err}", archive_path.display())))?
+        .map_err(|err| SoundError::Io(crate::trf!("读归档 {} 失败：{}", err)))?
         .len();
     if pack.size_bytes > 0 && actual_size != pack.size_bytes {
         return Err(SoundError::SizeMismatch {
@@ -766,7 +769,7 @@ pub fn install_pack_archive_with(
         let _ = fs::remove_dir_all(&staging);
     }
     fs::create_dir_all(&staging)
-        .map_err(|err| SoundError::Io(format!("建临时区 {} 失败：{err}", staging.display())))?;
+        .map_err(|err| SoundError::Io(crate::trf!("建临时区 {} 失败：{}", err)))?;
     let outcome = extract_and_place(pack, archive_path, &staging, roots, &mut *on_progress);
     if outcome.is_err() {
         let _ = fs::remove_dir_all(&staging);
@@ -783,9 +786,9 @@ fn extract_and_place(
     on_progress: &mut dyn FnMut(InstallProgress),
 ) -> Result<InstalledLibrary, SoundError> {
     let file = fs::File::open(archive_path)
-        .map_err(|err| SoundError::Io(format!("打开归档失败：{err}")))?;
+        .map_err(|err| SoundError::Io(crate::trf!("打开归档失败：{}", err)))?;
     let mut archive = zip::ZipArchive::new(file)
-        .map_err(|err| SoundError::BadArchive(format!("打不开 zip 归档：{err}")))?;
+        .map_err(|err| SoundError::BadArchive(crate::trf!("打不开 zip 归档：{}", err)))?;
     let entries_total = archive.len();
     let mut unpacked: u64 = 0;
     on_progress(InstallProgress::Extracting {
@@ -793,9 +796,9 @@ fn extract_and_place(
         entries_total,
     });
     for index in 0..entries_total {
-        let mut entry = archive
-            .by_index(index)
-            .map_err(|err| SoundError::BadArchive(format!("读归档条目 {index} 失败：{err}")))?;
+        let mut entry = archive.by_index(index).map_err(|err| {
+            SoundError::BadArchive(crate::trf!("读归档条目 {} 失败：{}", index, err))
+        })?;
         let relative = some_or_return!(
             entry.enclosed_name(),
             Err(SoundError::BadArchive(format!(
@@ -815,7 +818,7 @@ fn extract_and_place(
         let dest = staging.join(&relative);
         if entry.is_dir() {
             fs::create_dir_all(&dest)
-                .map_err(|err| SoundError::Io(format!("建目录 {} 失败：{err}", dest.display())))?;
+                .map_err(|err| SoundError::Io(crate::trf!("建目录 {} 失败：{}", err)))?;
             on_progress(InstallProgress::Extracting {
                 entries_done: index + 1,
                 entries_total,
@@ -823,17 +826,16 @@ fn extract_and_place(
             continue;
         }
         if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent).map_err(|err| {
-                SoundError::Io(format!("建目录 {} 失败：{err}", parent.display()))
-            })?;
+            fs::create_dir_all(parent)
+                .map_err(|err| SoundError::Io(crate::trf!("建目录 {} 失败：{}", err)))?;
         }
         let mut out = fs::File::create(&dest)
-            .map_err(|err| SoundError::Io(format!("写 {} 失败：{err}", dest.display())))?;
+            .map_err(|err| SoundError::Io(crate::trf!("写 {} 失败：{}", err)))?;
         let mut chunk = [0u8; 64 * 1024];
         loop {
             let read = entry
                 .read(&mut chunk)
-                .map_err(|err| SoundError::Io(format!("解包 {} 失败：{err}", dest.display())))?;
+                .map_err(|err| SoundError::Io(crate::trf!("解包 {} 失败：{}", err)))?;
             if read == 0 {
                 break;
             }
@@ -846,7 +848,7 @@ fn extract_and_place(
             );
             unpacked = next;
             out.write_all(&chunk[..read])
-                .map_err(|err| SoundError::Io(format!("写 {} 失败：{err}", dest.display())))?;
+                .map_err(|err| SoundError::Io(crate::trf!("写 {} 失败：{}", err)))?;
         }
         on_progress(InstallProgress::Extracting {
             entries_done: index + 1,
@@ -860,19 +862,18 @@ fn extract_and_place(
         "sha256": pack.sha256,
     });
     fs::write(staging.join(PACK_MARKER_FILE), marker.to_string())
-        .map_err(|err| SoundError::Io(format!("写包标记失败：{err}")))?;
+        .map_err(|err| SoundError::Io(crate::trf!("写包标记失败：{}", err)))?;
     let dest = roots.library_root.join(&pack.id);
     let staging_root = staging.parent().unwrap_or(&roots.library_root);
     let backup = staging_root.join(format!("{}.backup-{}", pack.id, STAGING_DIR_NAME));
     if backup.exists() {
-        fs::remove_dir_all(&backup).map_err(|err| {
-            SoundError::Io(format!("清理旧备份 {} 失败：{err}", backup.display()))
-        })?;
+        fs::remove_dir_all(&backup)
+            .map_err(|err| SoundError::Io(crate::trf!("清理旧备份 {} 失败：{}", err)))?;
     }
     let had_old = dest.exists();
     if had_old {
         fs::rename(&dest, &backup)
-            .map_err(|err| SoundError::Io(format!("备份旧目录 {} 失败：{err}", dest.display())))?;
+            .map_err(|err| SoundError::Io(crate::trf!("备份旧目录 {} 失败：{}", err)))?;
     }
     if let Err(err) = fs::rename(staging, &dest) {
         if had_old {
@@ -1493,7 +1494,8 @@ fn download_pack_impl(
     install_progress: &mut dyn FnMut(InstallProgress),
 ) -> Result<InstalledLibrary, SoundError> {
     let staging = staging_root(roots);
-    fs::create_dir_all(&staging).map_err(|err| SoundError::Io(format!("建临时区失败：{err}")))?;
+    fs::create_dir_all(&staging)
+        .map_err(|err| SoundError::Io(crate::trf!("建临时区失败：{}", err)))?;
     let part_path = staging.join(format!("{}.zip.part", pack.id));
     let zip_path = staging.join(format!("{}.zip", pack.id));
     let cancelled = || control.is_cancelled() || cancel.is_some_and(|flag| flag.is_cancelled());
@@ -1506,7 +1508,7 @@ fn download_pack_impl(
                     return Err(SoundError::Cancelled);
                 }
                 fs::rename(&part_path, &zip_path)
-                    .map_err(|err| SoundError::Io(format!("下载落盘改名失败：{err}")))
+                    .map_err(|err| SoundError::Io(crate::trf!("下载落盘改名失败：{}", err)))
             })
             .and_then(|()| install_pack_archive_with(pack, &zip_path, roots, install_progress))
     };
@@ -1640,27 +1642,27 @@ fn download_to_file(
         fs::OpenOptions::new()
             .append(true)
             .open(part_path)
-            .map_err(|err| SoundError::Io(format!("打开断点文件失败：{err}")))?
+            .map_err(|err| SoundError::Io(crate::trf!("打开断点文件失败：{}", err)))?
     } else {
         fs::File::create(part_path)
-            .map_err(|err| SoundError::Io(format!("建临时文件失败：{err}")))?
+            .map_err(|err| SoundError::Io(crate::trf!("建临时文件失败：{}", err)))?
     };
     let mut downloaded: u64 = plan.start_at;
     let mut buffer = [0u8; 64 * 1024];
     loop {
         if is_cancelled() {
             out.flush()
-                .map_err(|err| SoundError::Io(format!("写临时文件失败：{err}")))?;
+                .map_err(|err| SoundError::Io(crate::trf!("写临时文件失败：{}", err)))?;
             return Err(SoundError::Cancelled);
         }
         if control.is_paused() {
             out.flush()
-                .map_err(|err| SoundError::Io(format!("写临时文件失败：{err}")))?;
+                .map_err(|err| SoundError::Io(crate::trf!("写临时文件失败：{}", err)))?;
             return Err(SoundError::Paused { downloaded });
         }
         let read = reader
             .read(&mut buffer)
-            .map_err(|err| SoundError::Download(format!("读下载流失败：{err}")))?;
+            .map_err(|err| SoundError::Download(crate::trf!("读下载流失败：{}", err)))?;
         if read == 0 {
             break;
         }
@@ -1672,11 +1674,11 @@ fn download_to_file(
         );
         downloaded = next;
         out.write_all(&buffer[..read])
-            .map_err(|err| SoundError::Io(format!("写临时文件失败：{err}")))?;
+            .map_err(|err| SoundError::Io(crate::trf!("写临时文件失败：{}", err)))?;
         progress(downloaded, total);
     }
     out.flush()
-        .map_err(|err| SoundError::Io(format!("写临时文件失败：{err}")))?;
+        .map_err(|err| SoundError::Io(crate::trf!("写临时文件失败：{}", err)))?;
     if let Some(declared) = response_total
         && declared > 0
         && downloaded != declared
@@ -1704,8 +1706,7 @@ pub fn delete_library(roots: &SoundRoots, id: &str) -> Result<(), SoundError> {
     if !path.is_dir() {
         return Err(SoundError::NotFound(id.to_owned()));
     }
-    fs::remove_dir_all(&path)
-        .map_err(|err| SoundError::Io(format!("删除 {} 失败：{err}", path.display())))
+    fs::remove_dir_all(&path).map_err(|err| SoundError::Io(crate::trf!("删除 {} 失败：{}", err)))
 }
 
 /// 一条轨的采样器路径是不是落在这件用户库的目录里。

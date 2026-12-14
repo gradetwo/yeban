@@ -2507,7 +2507,7 @@ fn route_edge_by_id<'a>(
         .routing_graph
         .edges
         .get(&id)
-        .ok_or_else(|| "路由边不存在（可能已被删除）".to_owned())
+        .ok_or_else(|| crate::tr!("路由边不存在（可能已被删除）"))
 }
 
 /// 在图谱的克隆上预演一次\"断开旧边 + 接入新边\"：模型层 [`RoutingGraph::validate`]
@@ -2661,7 +2661,7 @@ pub fn route_connect_ops(
             return Err(SEND_CREATE_SOURCE_KIND_REASON.to_owned());
         }
         ("send", _, _) => return Err(ROUTE_SEND_DEST_REASON.to_owned()),
-        _ => return Err("未知的连接类型".to_owned()),
+        _ => return Err(crate::tr!("未知的连接类型")),
     };
     if project.routing_graph.edges.values().any(|other| {
         other.source_node == source && other.destination_node == dest && other.kind == edge_kind
@@ -2995,9 +2995,9 @@ pub fn instrument_preset_ops(
     let track = project
         .tracks
         .get(&track_id)
-        .ok_or_else(|| format!("轨道 {} 不存在", track_id.to_canonical_string()))?;
+        .ok_or_else(|| crate::trf!("轨道 {} 不存在", track_id.to_canonical_string()))?;
     let Some((name, param_specs)) = synth_preset_definition(preset_key) else {
-        return Err(format!("未识别的预设: {preset_key}"));
+        return Err(crate::trf!("未识别的预设: {}", preset_key));
     };
     let mut ops = Vec::new();
     for (slot_index, dev) in track.devices.iter().enumerate().rev() {
@@ -4186,10 +4186,10 @@ pub fn drum_gen_ops_for_role(
     let (track_id, has_instrument) = match target {
         Some(track) => {
             if track.id == project.master_bus_track_id {
-                return Err("不能往主总线轨上生成鼓型片段".to_owned());
+                return Err(crate::tr!("不能往主总线轨上生成鼓型片段"));
             }
             if track.kind != TrackKind::Midi {
-                return Err("目标轨不是 MIDI 轨，不能放鼓型片段".to_owned());
+                return Err(crate::tr!("目标轨不是 MIDI 轨，不能放鼓型片段"));
             }
             (
                 track.id,
@@ -4626,7 +4626,7 @@ pub fn drum_gen_ops_for_role(
     }
 
     let generated = yeban_theory::generate_drum_pattern_for_role(preset, params, role)
-        .map_err(|error| format!("鼓型生成失败: {error}"))?;
+        .map_err(|error| crate::trf!("鼓型生成失败: {}", error))?;
     if generated.is_empty() {
         return Err(format!(
             "风格 `{}` 的 {} 在当前参数下生成不出任何鼓点",
@@ -5232,13 +5232,13 @@ pub fn acoustic_kit_sample_inventory(
 ) -> Result<crate::sfz_load::SampleFileInventory, String> {
     let yeban_theory::DrumKitSetup::AcousticSfz { sfz_path } = yeban_theory::kit_setup(preset)
     else {
-        return Err("电子合成鼓组不依赖 SFZ 采样".to_owned());
+        return Err(crate::tr!("电子合成鼓组不依赖 SFZ 采样"));
     };
     let resolved =
         crate::sfz_load::resolve_sampler_path(&sfz_path, crate::sfz_load::SfzRoots::none())
-            .map_err(|error| format!("采样库 SFZ 路径解析失败（{sfz_path}）：{error}"))?;
+            .map_err(|error| crate::trf!("采样库 SFZ 路径解析失败（{}）：{}", sfz_path, error))?;
     crate::sfz_load::sample_file_inventory(&resolved)
-        .map_err(|error| format!("鼓组 SFZ 读不出来（{}）：{error}", resolved.display()))
+        .map_err(|error| crate::trf!("鼓组 SFZ 读不出来（{}）：{}", error))
 }
 
 /// 把 [`acoustic_kit_sample_inventory`] 折成界面/回执用的三档状态。
@@ -9671,26 +9671,26 @@ pub fn channel_eq_band_ops(
     q: Option<f32>,
 ) -> Result<Vec<Op>, String> {
     let Some((gain_name, freq_name, q_name)) = CHANNEL_EQ_BAND_PARAMS.get(band).copied() else {
-        return Err(format!("通道 EQ 段下标 {} 越界（只有 4 段）", band));
+        return Err(crate::trf!("通道 EQ 段下标 {} 越界（只有 4 段）", band));
     };
     let track = project
         .tracks
         .get(&track_id)
-        .ok_or_else(|| format!("通道 EQ 写入找不到轨道 {track_id}"))?;
+        .ok_or_else(|| crate::trf!("通道 EQ 写入找不到轨道 {}", track_id))?;
     let device = channel_eq_device(track)
-        .ok_or_else(|| "这条轨没有通道 EQ 设备（DSP 不会处理）".to_owned())?;
+        .ok_or_else(|| crate::tr!("这条轨没有通道 EQ 设备（DSP 不会处理）"))?;
     let slot_index = track
         .devices
         .iter()
         .position(|candidate| candidate.id == device.id)
-        .ok_or_else(|| "通道 EQ 设备在权威链里重解析失败".to_owned())?;
+        .ok_or_else(|| crate::tr!("通道 EQ 设备在权威链里重解析失败"))?;
     let mut ops = Vec::new();
     let mut push = |canonical: &str, value: f32| -> Result<(), String> {
         if !value.is_finite() {
-            return Err(format!("通道 EQ 参数 {canonical} 不是有限数"));
+            return Err(crate::trf!("通道 EQ 参数 {} 不是有限数", canonical));
         }
         let Some((_, spec)) = crate::effect_params::recognise(canonical) else {
-            return Err(format!("通道 EQ 参数 {canonical} 不在效果器契约里"));
+            return Err(crate::trf!("通道 EQ 参数 {} 不在效果器契约里", canonical));
         };
         #[allow(clippy::cast_possible_truncation)]
         let (min, max) = (spec.min as f32, spec.max as f32);
@@ -9706,7 +9706,7 @@ pub fn channel_eq_band_ops(
                 crate::effect_params::recognise(&param.name)
                     .is_some_and(|(_, spec)| spec.name == canonical)
             })
-            .ok_or_else(|| format!("通道 EQ 参数 {canonical} 不在设备参数表里（未接入）"))?;
+            .ok_or_else(|| crate::trf!("通道 EQ 参数 {} 不在设备参数表里（未接入）", canonical))?;
         let old_val = device.params[param_index].value;
         if old_val.to_bits() != value.to_bits() {
             ops.push(Op::SetParam {
@@ -9724,7 +9724,7 @@ pub fn channel_eq_band_ops(
     push(gain_name, gain)?;
     push(freq_name, freq)?;
     if let Some(name) = q_name {
-        let q = q.ok_or_else(|| format!("通道 EQ 参数 {name} 缺失"))?;
+        let q = q.ok_or_else(|| crate::trf!("通道 EQ 参数 {} 缺失", name))?;
         push(name, q)?;
     }
     Ok(ops)

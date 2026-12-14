@@ -5991,3 +5991,357 @@ msgstr "Horizontaler Bildlaufbalken der Arrangement-Ansicht"
 
 msgid "检查器滚动条"
 msgstr "Bildlaufbalken des Inspektors"
+
+msgid "音频文件 `{}` 读不了: {}"
+msgstr "音频文件 `{}` 读不了: {}"
+
+msgid "{}（同一 bundle 外层条目累计 {} 条）"
+msgstr "{}（同一 bundle 外层条目累计 {} 条）"
+
+msgid "{}（同类失败累计 {} 次）"
+msgstr "{}（同类失败累计 {} 次）"
+
+msgid "插件路径校验失败，拒绝加载: {}"
+msgstr "插件路径校验失败，拒绝加载: {}"
+
+msgid "CLAP 插件路径为空：请选择一个 .clap 文件"
+msgstr "CLAP 插件路径为空：请选择一个 .clap 文件"
+
+msgid "不是 .clap 文件: {}"
+msgstr "不是 .clap 文件: {}"
+
+msgid "CLAP 插件路径不存在或不是文件: {}"
+msgstr "CLAP 插件路径不存在或不是文件: {}"
+
+msgid "CLAP 插件路径规范化失败（{}）: {}"
+msgstr "CLAP 插件路径规范化失败（{}）: {}"
+
+msgid "JSFX 路径为空：请选择一个 .jsfx 文件"
+msgstr "JSFX 路径为空：请选择一个 .jsfx 文件"
+
+msgid "JSFX 文件不存在: {}"
+msgstr "JSFX 文件不存在: {}"
+
+msgid "JSFX 路径不是文件: {}"
+msgstr "JSFX 路径不是文件: {}"
+
+msgid "不是 .jsfx 文件: {}"
+msgstr "不是 .jsfx 文件: {}"
+
+msgid "JSFX 路径规范化失败: {}"
+msgstr "JSFX 路径规范化失败: {}"
+
+msgid "插件装载失败（进程外隔离，未回退进程内）: {}"
+msgstr "插件装载失败（进程外隔离，未回退进程内）: {}"
+
+msgid "插件验证加载失败: {}"
+msgstr "插件验证加载失败: {}"
+
+msgid "ysfx 注入 JSFX 失败（{}）: {}"
+msgstr "ysfx 注入 JSFX 失败（{}）: {}"
+
+msgid "ysfx 状态回读失败（注入未落盘）: {}"
+msgstr "ysfx 状态回读失败（注入未落盘）: {}"
+
+msgid "`tempoBpm` 须为有限正数"
+msgstr "`tempoBpm` 须为有限正数"
+
+msgid "`loopIterations` 须 ≥ 1"
+msgstr "`loopIterations` 须 ≥ 1"
+
+msgid "ARA 操作失败: {}"
+msgstr "ARA 操作失败: {}"
+
+msgid "`blockFrames` 必须是非负整数, 实际收到 {text:?}"
+msgstr "`blockFrames` 必须是非负整数, 实际收到 {text:?}"
+
+msgid "`blockFrames` 须在 1..=4096 内"
+msgstr "`blockFrames` 须在 1..=4096 内"
+
+msgid "`blockFrames` 超出范围"
+msgstr "`blockFrames` 超出范围"
+
+msgid "`tempoBpm` 须为数字"
+msgstr "`tempoBpm` 须为数字"
+
+msgid "`loopIterations` 必须是非负整数, 实际收到 {text:?}"
+msgstr "`loopIterations` 必须是非负整数, 实际收到 {text:?}"
+
+msgid "`loopIterations` 超出范围"
+msgstr "`loopIterations` 超出范围"
+
+msgid "ARA 渲染编码失败: {}"
+msgstr "ARA 渲染编码失败: {}"
+
+msgid "ARA 渲染临时文件读取失败: {}"
+msgstr "ARA 渲染临时文件读取失败: {}"
+
+msgid "ARA 渲染结果落盘失败: {}"
+msgstr "ARA 渲染结果落盘失败: {}"
+
+msgid "音频解码失败 {}: {}"
+msgstr "音频解码失败 {}: {}"
+
+msgid "JSON 无法解析（{}）"
+msgstr "JSON 无法解析（{}）"
+
+msgid "根不是 JSON 对象"
+msgstr "根不是 JSON 对象"
+
+msgid "缺少字段 version"
+msgstr "缺少字段 version"
+
+msgid "字段 version 不是整数"
+msgstr "字段 version 不是整数"
+
+msgid "缺少字段 packs"
+msgstr "缺少字段 packs"
+
+msgid "字段 packs 不是数组"
+msgstr "字段 packs 不是数组"
+
+msgid "packs[{}] 不是 JSON 对象"
+msgstr "packs[{}] 不是 JSON 对象"
+
+msgid "packs[{}] 的字段 {} 不是字符串"
+msgstr "packs[{}] 的字段 {} 不是字符串"
+
+msgid "packs[{}] 的字段 sizeBytes 不是非负整数"
+msgstr "packs[{}] 的字段 sizeBytes 不是非负整数"
+
+msgid "读目录响应失败：{}"
+msgstr "读目录响应失败：{}"
+
+msgid "目录文件过大"
+msgstr "目录文件过大"
+
+msgid "打开 {} 失败：{}"
+msgstr "打开 {} 失败：{}"
+
+msgid "读 {} 大小失败：{}"
+msgstr "读 {} 大小失败：{}"
+
+msgid "读 {} 失败：{}"
+msgstr "读 {} 失败：{}"
+
+msgid "读归档 {} 失败：{}"
+msgstr "读归档 {} 失败：{}"
+
+msgid "建临时区 {} 失败：{}"
+msgstr "建临时区 {} 失败：{}"
+
+msgid "打开归档失败：{}"
+msgstr "打开归档失败：{}"
+
+msgid "打不开 zip 归档：{}"
+msgstr "打不开 zip 归档：{}"
+
+msgid "读归档条目 {} 失败：{}"
+msgstr "读归档条目 {} 失败：{}"
+
+msgid "建目录 {} 失败：{}"
+msgstr "建目录 {} 失败：{}"
+
+msgid "写 {} 失败：{}"
+msgstr "写 {} 失败：{}"
+
+msgid "解包 {} 失败：{}"
+msgstr "解包 {} 失败：{}"
+
+msgid "写包标记失败：{}"
+msgstr "写包标记失败：{}"
+
+msgid "清理旧备份 {} 失败：{}"
+msgstr "清理旧备份 {} 失败：{}"
+
+msgid "备份旧目录 {} 失败：{}"
+msgstr "备份旧目录 {} 失败：{}"
+
+msgid "建临时区失败：{}"
+msgstr "建临时区失败：{}"
+
+msgid "下载落盘改名失败：{}"
+msgstr "下载落盘改名失败：{}"
+
+msgid "打开断点文件失败：{}"
+msgstr "打开断点文件失败：{}"
+
+msgid "建临时文件失败：{}"
+msgstr "建临时文件失败：{}"
+
+msgid "写临时文件失败：{}"
+msgstr "写临时文件失败：{}"
+
+msgid "读下载流失败：{}"
+msgstr "读下载流失败：{}"
+
+msgid "删除 {} 失败：{}"
+msgstr "删除 {} 失败：{}"
+
+msgid "路由边不存在（可能已被删除）"
+msgstr "路由边不存在（可能已被删除）"
+
+msgid "未知的连接类型"
+msgstr "未知的连接类型"
+
+msgid "轨道 {} 不存在"
+msgstr "轨道 {} 不存在"
+
+msgid "未识别的预设: {}"
+msgstr "未识别的预设: {}"
+
+msgid "力度泳道请使用音符力度编辑操作"
+msgstr "力度泳道请使用音符力度编辑操作"
+
+msgid "目标音轨不在当前工程里"
+msgstr "目标音轨不在当前工程里"
+
+msgid "源音轨不在当前工程里"
+msgstr "源音轨不在当前工程里"
+
+msgid "目标并轨音频轨不在当前工程里"
+msgstr "目标并轨音频轨不在当前工程里"
+
+msgid "设备移动方向只能是 -1 或 +1"
+msgstr "设备移动方向只能是 -1 或 +1"
+
+msgid "不能往主总线轨上生成鼓型片段"
+msgstr "不能往主总线轨上生成鼓型片段"
+
+msgid "目标轨不是 MIDI 轨，不能放鼓型片段"
+msgstr "目标轨不是 MIDI 轨，不能放鼓型片段"
+
+msgid "鼓型生成失败: {}"
+msgstr "鼓型生成失败: {}"
+
+msgid "素材池中尚无音频片段，请先导入音频文件"
+msgstr "素材池中尚无音频片段，请先导入音频文件"
+
+msgid "素材池条目身份无效，请重新打开素材池"
+msgstr "素材池条目身份无效，请重新打开素材池"
+
+msgid "素材池里没有这条片段，请刷新后重试"
+msgstr "素材池里没有这条片段，请刷新后重试"
+
+msgid "仅音频片段可以摆放到音频轨"
+msgstr "仅音频片段可以摆放到音频轨"
+
+msgid "没有可用的目标音轨"
+msgstr "没有可用的目标音轨"
+
+msgid "仅 Audio 轨可摆放音频片段，请先选中一条音频轨"
+msgstr "仅 Audio 轨可摆放音频片段，请先选中一条音频轨"
+
+msgid "新建音频轨失败：建轨批次里没有音频轨"
+msgstr "新建音频轨失败：建轨批次里没有音频轨"
+
+msgid "电子合成鼓组不依赖 SFZ 采样"
+msgstr "电子合成鼓组不依赖 SFZ 采样"
+
+msgid "采样库 SFZ 路径解析失败（{}）：{}"
+msgstr "采样库 SFZ 路径解析失败（{}）：{}"
+
+msgid "鼓组 SFZ 读不出来（{}）：{}"
+msgstr "鼓组 SFZ 读不出来（{}）：{}"
+
+msgid "通道 EQ 段下标 {} 越界（只有 4 段）"
+msgstr "通道 EQ 段下标 {} 越界（只有 4 段）"
+
+msgid "通道 EQ 写入找不到轨道 {}"
+msgstr "通道 EQ 写入找不到轨道 {}"
+
+msgid "这条轨没有通道 EQ 设备（DSP 不会处理）"
+msgstr "这条轨没有通道 EQ 设备（DSP 不会处理）"
+
+msgid "通道 EQ 设备在权威链里重解析失败"
+msgstr "通道 EQ 设备在权威链里重解析失败"
+
+msgid "通道 EQ 参数 {} 不是有限数"
+msgstr "通道 EQ 参数 {} 不是有限数"
+
+msgid "通道 EQ 参数 {} 不在效果器契约里"
+msgstr "通道 EQ 参数 {} 不在效果器契约里"
+
+msgid "通道 EQ 参数 {} 不在设备参数表里（未接入）"
+msgstr "通道 EQ 参数 {} 不在设备参数表里（未接入）"
+
+msgid "通道 EQ 参数 {} 缺失"
+msgstr "通道 EQ 参数 {} 缺失"
+
+msgid "自动化曲线切换：点击不在泳道带内"
+msgstr "自动化曲线切换：点击不在泳道带内"
+
+msgid "自动化写入模式：工程投影失败"
+msgstr "自动化写入模式：工程投影失败"
+
+msgid "自动化写入模式：泳道不在当前投影里"
+msgstr "自动化写入模式：泳道不在当前投影里"
+
+msgid "自动化写入模式：目标轨不在工程里"
+msgstr "自动化写入模式：目标轨不在工程里"
+
+msgid "自动化读开关：工程投影失败"
+msgstr "自动化读开关：工程投影失败"
+
+msgid "自动化读开关：泳道不在当前投影里"
+msgstr "自动化读开关：泳道不在当前投影里"
+
+msgid "自动化读开关：目标轨不在工程里"
+msgstr "自动化读开关：目标轨不在工程里"
+
+msgid "点击不在泳道带内"
+msgstr "点击不在泳道带内"
+
+msgid "轨道在权威工程里不存在"
+msgstr "轨道在权威工程里不存在"
+
+msgid "这条轨已经有通道 EQ 设备（未重复装入）"
+msgstr "这条轨已经有通道 EQ 设备（未重复装入）"
+
+msgid "通道 EQ {} 是空的"
+msgstr "通道 EQ {} 是空的"
+
+msgid "通道 EQ {} `{}` 不是数字"
+msgstr "通道 EQ {} `{}` 不是数字"
+
+msgid "通道 EQ {} 不是有限数"
+msgstr "通道 EQ {} 不是有限数"
+
+msgid "输出设备枚举失败：{}"
+msgstr "输出设备枚举失败：{}"
+
+msgid "输入设备打不开：{}"
+msgstr "输入设备打不开：{}"
+
+msgid "输入监听运行态未接线"
+msgstr "输入监听运行态未接线"
+
+msgid "无法启动音频切换线程：{}"
+msgstr "无法启动音频切换线程：{}"
+
+msgid "没有可显示的音轨"
+msgstr "没有可显示的音轨"
+
+msgid "那条路由边已经不存在"
+msgstr "那条路由边已经不存在"
+
+msgid "不是展示轨的发送边"
+msgstr "不是展示轨的发送边"
+
+msgid "[yeban-app] 宏位置提交被放弃：没有可显示的音轨"
+msgstr "[yeban-app] 宏位置提交被放弃：没有可显示的音轨"
+
+msgid "[yeban-app] 宏位置提交被放弃：拖动期间展示轨已变"
+msgstr "[yeban-app] 宏位置提交被放弃：拖动期间展示轨已变"
+
+msgid "[yeban-app] 宏位置提交被放弃：宏已不存在"
+msgstr "[yeban-app] 宏位置提交被放弃：宏已不存在"
+
+msgid "无法启动音频重连线程：{}"
+msgstr "无法启动音频重连线程：{}"
+
+msgid "引擎正被同一线程借用，起录读不到走带状态"
+msgstr "引擎正被同一线程借用，起录读不到走带状态"
+
+msgid "预备拍强制节拍器计划失败：{}"
+msgstr "预备拍强制节拍器计划失败：{}"

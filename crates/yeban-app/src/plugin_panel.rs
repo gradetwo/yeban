@@ -22,7 +22,7 @@ pub const ARA_ASYNC_MIN_FILE_BYTES: u64 = 16 * 1024 * 1024;
 /// UI 线程侧的预算先行检查（与工作线程内 `decode_wav_to_pcm` 同一函数）。
 pub fn ara_bind_preflight(path: &Path, active_bytes: u64) -> Result<u64, String> {
     let len = std::fs::metadata(path)
-        .map_err(|error| format!("音频文件 `{}` 读不了: {error}", path.display()))?
+        .map_err(|error| crate::trf!("音频文件 `{}` 读不了: {}", error))?
         .len();
     ara_preflight(len, active_bytes).map_err(|error| format!("{error}: {}", path.display()))
 }
@@ -486,7 +486,11 @@ pub fn dedup_rows_by_class_id(rows: Vec<PluginRow>) -> Vec<PluginRow> {
                     .error
                     .clone()
                     .unwrap_or_else(|| "未知失败".to_owned());
-                out[index].error = Some(format!("{base}（同一 bundle 外层条目累计 {next} 条）"));
+                out[index].error = Some(crate::trf!(
+                    "{}（同一 bundle 外层条目累计 {} 条）",
+                    base,
+                    next
+                ));
             } else {
                 bundle_failures.insert(key, (out.len(), 1));
                 out.push(row);
@@ -509,7 +513,7 @@ pub fn dedup_rows_by_class_id(rows: Vec<PluginRow>) -> Vec<PluginRow> {
                     .error
                     .clone()
                     .unwrap_or_else(|| "未知失败".to_owned());
-                out[index].error = Some(format!("{base}（同类失败累计 {next} 次）"));
+                out[index].error = Some(crate::trf!("{}（同类失败累计 {} 次）", base, next));
             }
             continue;
         }
@@ -791,52 +795,52 @@ fn scan_paths_with_blacklist(
 pub fn guard_plugin_path(path: &str) -> Result<(), String> {
     Host::validate_plugin_path(path)
         .map(|_| ())
-        .map_err(|error| format!("插件路径校验失败，拒绝加载: {error}"))
+        .map_err(|error| crate::trf!("插件路径校验失败，拒绝加载: {}", error))
 }
 
 /// CLAP 选择入口的路径门：保留扩展名、存在性、文件类型与规范化检查，
 fn guard_clap_path(path: &str) -> Result<(), String> {
     if path.trim().is_empty() {
-        return Err("CLAP 插件路径为空：请选择一个 .clap 文件".to_owned());
+        return Err(crate::tr!("CLAP 插件路径为空：请选择一个 .clap 文件"));
     }
     let candidate = Path::new(path);
     let is_clap = candidate
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("clap"));
     if !is_clap {
-        return Err(format!("不是 .clap 文件: {path}"));
+        return Err(crate::trf!("不是 .clap 文件: {}", path));
     }
     if !candidate.is_file() {
-        return Err(format!("CLAP 插件路径不存在或不是文件: {path}"));
+        return Err(crate::trf!("CLAP 插件路径不存在或不是文件: {}", path));
     }
     candidate
         .canonicalize()
         .map(|_| ())
-        .map_err(|error| format!("CLAP 插件路径规范化失败（{path}）: {error}"))
+        .map_err(|error| crate::trf!("CLAP 插件路径规范化失败（{}）: {}", path, error))
 }
 
 /// JSFX 选择入口的路径门（GUI 专用；MCP 不接 VST3，见 T-FIX-362 的关单裁决）。
 pub fn guard_jsfx_path(path: &str) -> Result<String, String> {
     if path.trim().is_empty() {
-        return Err("JSFX 路径为空：请选择一个 .jsfx 文件".to_owned());
+        return Err(crate::tr!("JSFX 路径为空：请选择一个 .jsfx 文件"));
     }
     let candidate = Path::new(path);
     if !candidate.exists() {
-        return Err(format!("JSFX 文件不存在: {path}"));
+        return Err(crate::trf!("JSFX 文件不存在: {}", path));
     }
     if !candidate.is_file() {
-        return Err(format!("JSFX 路径不是文件: {path}"));
+        return Err(crate::trf!("JSFX 路径不是文件: {}", path));
     }
     let is_jsfx = candidate
         .extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| extension.eq_ignore_ascii_case("jsfx"));
     if !is_jsfx {
-        return Err(format!("不是 .jsfx 文件: {path}"));
+        return Err(crate::trf!("不是 .jsfx 文件: {}", path));
     }
     std::fs::canonicalize(candidate)
         .map(|absolute| absolute.to_string_lossy().into_owned())
-        .map_err(|error| format!("JSFX 路径规范化失败: {error}"))
+        .map_err(|error| crate::trf!("JSFX 路径规范化失败: {}", error))
 }
 
 /// 写一个 JUCE `ValueTree` 字符串：UTF-8 后跟 NUL（无长度前缀）。
@@ -909,7 +913,7 @@ pub fn load_device_with_jsfx(
     }
     if !is_clap {
         yeban_plugin_host::isolated::isolation_preflight()
-            .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
+            .map_err(|error| crate::trf!("插件装载失败（进程外隔离，未回退进程内）: {}", error))?;
     }
     let absolute_jsfx = guard_jsfx_path(jsfx_path)?;
     let class_name = class.unwrap_or_default();
@@ -920,11 +924,12 @@ pub fn load_device_with_jsfx(
     }
     let (mut instance, device_kind): (Box<dyn PluginInstance>, DeviceKind) = match kind {
         "instrument" => (
-            Host::load(path, class).map_err(|error| format!("插件验证加载失败: {error}"))?,
+            Host::load(path, class).map_err(|error| crate::trf!("插件验证加载失败: {}", error))?,
             DeviceKind::ExternalInstrument,
         ),
         "effect" => (
-            Host::load_effect(path, class).map_err(|error| format!("插件验证加载失败: {error}"))?,
+            Host::load_effect(path, class)
+                .map_err(|error| crate::trf!("插件验证加载失败: {}", error))?,
             DeviceKind::ExternalEffect,
         ),
         other => {
@@ -939,10 +944,10 @@ pub fn load_device_with_jsfx(
             processor: blob,
             controller: Vec::new(),
         })
-        .map_err(|error| format!("ysfx 注入 JSFX 失败（{absolute_jsfx}）: {error}"))?;
+        .map_err(|error| crate::trf!("ysfx 注入 JSFX 失败（{}）: {}", absolute_jsfx, error))?;
     let state = instance
         .save_state()
-        .map_err(|error| format!("ysfx 状态回读失败（注入未落盘）: {error}"))?
+        .map_err(|error| crate::trf!("ysfx 状态回读失败（注入未落盘）: {}", error))?
         .encode();
     let instance_name = instance.name().to_owned();
     Ok(DeviceDefinition {
@@ -977,15 +982,16 @@ pub fn load_device(
     }
     if !is_clap {
         yeban_plugin_host::isolated::isolation_preflight()
-            .map_err(|error| format!("插件装载失败（进程外隔离，未回退进程内）: {error}"))?;
+            .map_err(|error| crate::trf!("插件装载失败（进程外隔离，未回退进程内）: {}", error))?;
     }
     let (mut instance, device_kind): (Box<dyn PluginInstance>, DeviceKind) = match kind {
         "instrument" => (
-            Host::load(path, class).map_err(|error| format!("插件验证加载失败: {error}"))?,
+            Host::load(path, class).map_err(|error| crate::trf!("插件验证加载失败: {}", error))?,
             DeviceKind::ExternalInstrument,
         ),
         "effect" => (
-            Host::load_effect(path, class).map_err(|error| format!("插件验证加载失败: {error}"))?,
+            Host::load_effect(path, class)
+                .map_err(|error| crate::trf!("插件验证加载失败: {}", error))?,
             DeviceKind::ExternalEffect,
         ),
         other => {
@@ -1121,10 +1127,10 @@ impl AraRegistry {
         }
         guard_plugin_path(plugin_path)?;
         if !tempo_bpm.is_finite() || tempo_bpm <= 0.0 {
-            return Err("`tempoBpm` 须为有限正数".to_owned());
+            return Err(crate::tr!("`tempoBpm` 须为有限正数"));
         }
         if loop_iterations == 0 {
-            return Err("`loopIterations` 须 ≥ 1".to_owned());
+            return Err(crate::tr!("`loopIterations` 须 ≥ 1"));
         }
         let wav = PathBuf::from(wav_path);
         let reserved = decode_wav_to_pcm(&wav, self.active_bytes())?;
@@ -1152,7 +1158,7 @@ impl AraRegistry {
                 muted,
             },
         )
-        .map_err(|error| format!("ARA 操作失败: {error}"))?;
+        .map_err(|error| crate::trf!("ARA 操作失败: {}", error))?;
         let factory = session.factory_info().clone();
         self.next_id = self.next_id.saturating_add(1);
         self.sessions.insert(id.clone(), session);
@@ -1173,14 +1179,14 @@ impl AraRegistry {
         let session = self.sessions.get(id).ok_or_else(|| self.not_found(id))?;
         let available = session
             .analysis_available()
-            .map_err(|error| format!("ARA 操作失败: {error}"))?;
+            .map_err(|error| crate::trf!("ARA 操作失败: {}", error))?;
         let (notes, notes_error) = match session.notes() {
             Ok(notes) => (Some(notes.len()), None),
             Err(error) => (None, Some(error.to_string())),
         };
         let (head_seconds, tail_seconds) = session
             .head_tail()
-            .map_err(|error| format!("ARA 操作失败: {error}"))?;
+            .map_err(|error| crate::trf!("ARA 操作失败: {}", error))?;
         let notes_label = match notes {
             Some(count) => format!("{count} 个音符"),
             None => format!(
@@ -1260,11 +1266,11 @@ pub fn parse_block_frames(text: &str) -> Result<usize, String> {
     }
     let value: u64 = text
         .parse()
-        .map_err(|_| format!("`blockFrames` 必须是非负整数, 实际收到 {text:?}"))?;
+        .map_err(|_| crate::tr!("`blockFrames` 必须是非负整数, 实际收到 {text:?}"))?;
     if !(1..=4096).contains(&value) {
-        return Err("`blockFrames` 须在 1..=4096 内".to_owned());
+        return Err(crate::tr!("`blockFrames` 须在 1..=4096 内"));
     }
-    usize::try_from(value).map_err(|_| "`blockFrames` 超出范围".to_owned())
+    usize::try_from(value).map_err(|_| crate::tr!("`blockFrames` 超出范围"))
 }
 
 /// 解析 ARA 速度文本：缺省 120，须为有限正数；错误原文与 MCP 一致。
@@ -1273,9 +1279,11 @@ pub fn parse_tempo(text: &str) -> Result<f64, String> {
     if text.is_empty() {
         return Ok(120.0);
     }
-    let value: f64 = text.parse().map_err(|_| "`tempoBpm` 须为数字".to_owned())?;
+    let value: f64 = text
+        .parse()
+        .map_err(|_| crate::tr!("`tempoBpm` 须为数字"))?;
     if !value.is_finite() || value <= 0.0 {
-        return Err("`tempoBpm` 须为有限正数".to_owned());
+        return Err(crate::tr!("`tempoBpm` 须为有限正数"));
     }
     Ok(value)
 }
@@ -1288,11 +1296,11 @@ pub fn parse_loop_iterations(text: &str) -> Result<usize, String> {
     }
     let value: u64 = text
         .parse()
-        .map_err(|_| format!("`loopIterations` 必须是非负整数, 实际收到 {text:?}"))?;
+        .map_err(|_| crate::tr!("`loopIterations` 必须是非负整数, 实际收到 {text:?}"))?;
     if value == 0 {
-        return Err("`loopIterations` 须 ≥ 1".to_owned());
+        return Err(crate::tr!("`loopIterations` 须 ≥ 1"));
     }
-    let value = usize::try_from(value).map_err(|_| "`loopIterations` 超出范围".to_owned())?;
+    let value = usize::try_from(value).map_err(|_| crate::tr!("`loopIterations` 超出范围"))?;
     if value > yeban_plugin_host::ara::MAX_LOOP_ITERATIONS {
         return Err(format!(
             "`loopIterations` 须 ≤ {}（收到 {value}）",
@@ -1336,7 +1344,7 @@ fn render_session(
     block_frames: usize,
 ) -> Result<AraRenderSummary, String> {
     if !(1..=4096).contains(&block_frames) {
-        return Err("`blockFrames` 须在 1..=4096 内".to_owned());
+        return Err(crate::tr!("`blockFrames` 须在 1..=4096 内"));
     }
     let out = PathBuf::from(out_path);
     if !out.parent().is_some_and(Path::is_dir) {
@@ -1348,7 +1356,7 @@ fn render_session(
     let total_frames = session.clip_frames();
     let rendered = session
         .render(total_frames, block_frames)
-        .map_err(|error| format!("ARA 操作失败: {error}"))?;
+        .map_err(|error| crate::trf!("ARA 操作失败: {}", error))?;
     let sample_rate = session.clip_sample_rate() as u32;
     let format = yeban_render::rf64::PcmFormat::float(2, sample_rate, 32);
     if rendered.left.len() != rendered.right.len() {
@@ -1377,23 +1385,23 @@ fn render_session(
         &yeban_render::dither::PcmBuffer::Float32(interleaved),
     ) {
         let _ = std::fs::remove_file(&temp);
-        return Err(format!("ARA 渲染编码失败: {error}"));
+        return Err(crate::trf!("ARA 渲染编码失败: {}", error));
     }
     let bytes = match std::fs::read(&temp) {
         Ok(bytes) => bytes,
         Err(error) => {
             let _ = std::fs::remove_file(&temp);
-            return Err(format!("ARA 渲染临时文件读取失败: {error}"));
+            return Err(crate::trf!("ARA 渲染临时文件读取失败: {}", error));
         }
     };
     if let Err(error) = std::fs::remove_file(&temp) {
         eprintln!("[yeban-app] ARA 渲染临时文件清理失败: {error}");
     }
     write_file_atomically(&bytes, &out)
-        .map_err(|error| format!("ARA 渲染结果落盘失败: {error}"))?;
+        .map_err(|error| crate::trf!("ARA 渲染结果落盘失败: {}", error))?;
     let blob = session
         .store_blob()
-        .map_err(|error| format!("ARA 操作失败: {error}"))?;
+        .map_err(|error| crate::trf!("ARA 操作失败: {}", error))?;
     Ok(AraRenderSummary {
         session_id: id.to_owned(),
         out_path: out.display().to_string(),
@@ -1416,7 +1424,7 @@ pub struct AraDecoded {
 
 fn decode_wav_to_pcm(path: &Path, active_bytes: u64) -> Result<AraDecoded, String> {
     let file_bytes = std::fs::metadata(path)
-        .map_err(|error| format!("音频文件 `{}` 读不了: {error}", path.display()))?
+        .map_err(|error| crate::trf!("音频文件 `{}` 读不了: {}", error))?
         .len();
     let estimated_bytes = ara_preflight(file_bytes, active_bytes)
         .map_err(|error| format!("{error}: {}", path.display()))?;
@@ -1424,8 +1432,8 @@ fn decode_wav_to_pcm(path: &Path, active_bytes: u64) -> Result<AraDecoded, Strin
         budget: ara_decode_budget(),
         ..DecodeOptions::default()
     };
-    let asset = decode_path(path, &options)
-        .map_err(|error| format!("音频解码失败 {}: {error}", path.display()))?;
+    let asset =
+        decode_path(path, &options).map_err(|error| crate::trf!("音频解码失败 {}: {}", error))?;
     let channels = asset.channels() as usize;
     let frames = asset.frame_count() as usize;
     let samples = asset.samples();
