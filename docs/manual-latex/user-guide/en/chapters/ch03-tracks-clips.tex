@@ -482,7 +482,7 @@ Failures are only recorded in the ledger; they do not automatically disable or b
 
 Disabling has two levels (class-level / module-level), with a
 cap of 512 entries; both disabling and enabling trigger a rescan, and plugins that
-fail to scan are pinned to the top as red ``Failed'' rows. The exact decision order and the fields of the failure ledger (\texttt{plugin-failures.json}) are described in the instruments manual ch07.
+fail to scan are shown as red ``Failed'' rows and are not pinned to the top because of the ledger. The exact decision order and the fields of the failure ledger (\texttt{plugin-failures.json}) are described in the instruments manual ch07.
 
 \textbf{Loadable roots}: the loadable scope for VST3 is the platform default roots plus the roots in
 the \texttt{YEBAN\_VST3\_PATHS} environment variable; the panel's ``Extra scan directories'' affect scanning only, not loading ---
@@ -497,7 +497,7 @@ is neither queued nor silently dropped.
 \textbf{What an unusable plugin looks like}: loading a ``failed'' or ``disabled''
 row is refused; the red row reads ``Plugin unavailable, load refused: …'' and no
 other plugin is substituted. Opening a project gives no missing-plugin notice —
-you only find out when you actually load on that track. Failures are recorded in the plugin failure ledger (\texttt{plugin-failures.json}, in the same directory as \texttt{settings.json}); the ledger is write-only --- scans never read it, so failed rows are not pushed to the top.
+you only find out when you actually load on that track. Failures are recorded in the plugin failure ledger (\texttt{plugin-failures.json}, in the same directory as \texttt{settings.json}); a scan reads the ledger only to update the failure count and last result; the ledger does not order the list, so failed rows are not pinned because of it.
 
 Three more rules govern plugin hosting in offline renders. Effects are not
 "first only": every non-bypassed external effect with a plugin binding on a track runs in

@@ -450,7 +450,7 @@ critère de référence des deux niveaux, de la limite de 512 et du registre des
 échecs (\texttt{plugin-failures.json}) figure au chapitre ch07 du manuel des
 instruments ; il n'est pas répété ici.
 
-lignes en échec de scan sont placées en tête de liste en rouge « Échec ». L'ordre exact des contrôles et les champs du registre des échecs (\texttt{plugin-failures.json}) sont décrits au chapitre ch07 du manuel des instruments.
+lignes en échec de scan sont affichées en rouge « Échec », sans être placées en tête de liste à cause du registre. L'ordre exact des contrôles et les champs du registre des échecs (\texttt{plugin-failures.json}) sont décrits au chapitre ch07 du manuel des instruments.
 
 \textbf{Racines chargeables} : la portée de chargement VST3 correspond aux
 racines par défaut de la plate-forme plus celles de la variable d'environnement
@@ -469,7 +469,7 @@ silencieusement.
 ou « désactivée » est refusé ; la ligne rouge affiche
 « Plug-in indisponible, chargement refusé : … » et aucun autre plugin ne prend sa place. À l'ouverture
 d'un projet, aucun avis de plugin manquant : on ne le découvre qu'en chargeant
-réellement sur cette piste. Les échecs sont consignés dans le registre des échecs de plugins (\texttt{plugin-failures.json}, dans le même répertoire que \texttt{settings.json}) ; le registre est en écriture seule --- les analyses ne le lisent pas, donc les lignes en échec ne sont pas remontées.
+réellement sur cette piste. Les échecs sont consignés dans le registre des échecs de plugins (\texttt{plugin-failures.json}, dans le même répertoire que \texttt{settings.json}) ; une analyse lit le registre uniquement pour mettre à jour le nombre d'échecs et le dernier résultat ; le registre n'ordonne pas la liste, donc les lignes en échec ne sont pas remontées à cause de lui.
 
 Trois autres règles régissent l'hébergement des plugins dans les rendus hors ligne. Les
 effets ne sont pas «~seulement le premier~» : tous les effets externes non contournés et
