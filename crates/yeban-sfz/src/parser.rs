@@ -2681,6 +2681,9 @@ const INCLUDE_DIRECTIVE: &str = "#include";
 /// 在**已去注释**的一行里找下一个 `#include`（大小写不敏感，跳过双引号内的文本）。
 fn find_include_directive(line: &str, from: usize) -> Option<usize> {
     let bytes = line.as_bytes();
+    if from >= bytes.len() || !bytes[from..].contains(&b'#') {
+        return None;
+    }
     let mut i = from;
     let mut in_quotes = false;
     while i < bytes.len() {

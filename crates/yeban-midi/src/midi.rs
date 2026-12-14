@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
-use midly::{Format, MetaMessage, MidiMessage, Smf, Timing, TrackEventKind};
+use midly::{Format, MetaMessage, MidiMessage, Timing, TrackEventKind};
 use yeban_model::{EntityId, MidiNote};
 
 /// 默认 PPQ（夜半的整数时钟基准 [MODEL-AST-001]）。
@@ -1555,25 +1555,42 @@ pub fn track_chunks(bytes: &[u8]) -> Result<Vec<TrackChunk>, MidiError> {
     Ok(out)
 }
 
-/// 解析 SMF 字节。
+/// 解析 SMF 字节（流式 `midly::parse`，免去全文件 `Vec<TrackEvent>` 中间物化，保持完全一致的错误优先级）。
 pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
-    let smf = Smf::parse(bytes).map_err(|error| MidiError::Decode(error.to_string()))?;
-    let format = match smf.header.format {
-        Format::SingleTrack => MidiFormat::SingleTrack,
-        Format::Parallel => MidiFormat::Parallel,
-        Format::Sequential => {
-            return Err(MidiError::UnsupportedFormat(2));
+    let (header, track_iter) =
+        midly::parse(bytes).map_err(|error| MidiError::Decode(error.to_string()))?;
+
+    let mut track_count = 0usize;
+    let header_err = match header.format {
+        Format::SingleTrack | Format::Parallel => match header.timing {
+            Timing::Metrical(division) if division.as_int() == 0 => Some(MidiError::InvalidPpq(0)),
+            Timing::Metrical(_) => None,
+            Timing::Timecode(..) => Some(MidiError::UnsupportedTimecode),
+        },
+        Format::Sequential => Some(MidiError::UnsupportedFormat(2)),
+    };
+    if let Some(err) = header_err {
+        // 与旧 `Smf::parse` 一致：解码错误优先于头语义错误。
+        for track_res in track_iter {
+            let events = track_res.map_err(|error| MidiError::Decode(error.to_string()))?;
+            for event_res in events {
+                let _ = event_res.map_err(|error| MidiError::Decode(error.to_string()))?;
+            }
         }
-    };
-    let ppq = match smf.header.timing {
-        Timing::Metrical(division) => division.as_int(),
-        Timing::Timecode(..) => return Err(MidiError::UnsupportedTimecode),
-    };
-    if ppq == 0 {
-        return Err(MidiError::InvalidPpq(ppq));
+        return Err(err);
     }
 
-    let estimated_notes: usize = smf.tracks.iter().map(Vec::len).sum::<usize>() / 2;
+    let format = match header.format {
+        Format::SingleTrack => MidiFormat::SingleTrack,
+        Format::Parallel => MidiFormat::Parallel,
+        Format::Sequential => unreachable!(),
+    };
+    let ppq = match header.timing {
+        Timing::Metrical(division) => division.as_int(),
+        Timing::Timecode(..) => unreachable!(),
+    };
+
+    let estimated_notes = (bytes.len() / 8).min(1 << 20);
     let mut notes = Vec::with_capacity(estimated_notes);
     let mut tempos = Vec::new();
     let mut aux_events = MidiAuxEventCounts::default();
@@ -1591,10 +1608,25 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
     let mut control_changes = Vec::new();
     let mut end_tick = 0u64;
     let mut open = OpenNoteTable::new();
-    for (track_index, track) in smf.tracks.iter().enumerate() {
+    let mut first_semantic_err: Option<MidiError> = None;
+
+    for track_res in track_iter {
+        let events = track_res.map_err(|error| MidiError::Decode(error.to_string()))?;
+        let track_index = track_count;
+        track_count += 1;
+        if first_semantic_err.is_some() {
+            for event_res in events {
+                let _ = event_res.map_err(|error| MidiError::Decode(error.to_string()))?;
+            }
+            continue;
+        }
         let mut tick = 0u64;
         let mut bend_ranges = [BendRangeState::default(); 16];
-        for event in track {
+        for event_res in events {
+            let event = event_res.map_err(|error| MidiError::Decode(error.to_string()))?;
+            if first_semantic_err.is_some() {
+                continue;
+            }
             tick += u64::from(event.delta.as_int());
             match event.kind {
                 TrackEventKind::Midi { channel, message } => {
@@ -1604,20 +1636,31 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
                             let key = key.as_int();
                             let vel = vel.as_int();
                             if vel == 0 {
-                                close_note(&mut open, &mut notes, track_index, channel, key, tick)?;
+                                if let Err(err) = close_note(
+                                    &mut open,
+                                    &mut notes,
+                                    track_index,
+                                    channel,
+                                    key,
+                                    tick,
+                                ) {
+                                    first_semantic_err = Some(err);
+                                }
                             } else {
                                 open.push(channel, key, tick, vel);
                             }
                         }
                         MidiMessage::NoteOff { key, .. } => {
-                            close_note(
+                            if let Err(err) = close_note(
                                 &mut open,
                                 &mut notes,
                                 track_index,
                                 channel,
                                 key.as_int(),
                                 tick,
-                            )?;
+                            ) {
+                                first_semantic_err = Some(err);
+                            }
                         }
                         MidiMessage::Aftertouch { .. } => {
                             aux_events.record(MidiAuxEventKind::PolyAftertouch);
@@ -1783,10 +1826,16 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
                 },
             }
         }
-        if let Some((start_tick, key)) = open.first_unclosed() {
-            return Err(MidiError::UnclosedNote { start_tick, key });
+        if first_semantic_err.is_none()
+            && let Some((start_tick, key)) = open.first_unclosed()
+        {
+            first_semantic_err = Some(MidiError::UnclosedNote { start_tick, key });
         }
         end_tick = end_tick.max(tick);
+    }
+
+    if let Some(err) = first_semantic_err {
+        return Err(err);
     }
 
     notes.sort_unstable_by_key(|note| note.key());
@@ -1798,7 +1847,7 @@ pub fn parse_smf(bytes: &[u8]) -> Result<ParsedMidi, MidiError> {
     Ok(ParsedMidi {
         format,
         ppq,
-        tracks: smf.tracks.len(),
+        tracks: track_count,
         aux_events,
         tempos,
         track_names,

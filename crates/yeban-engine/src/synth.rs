@@ -1083,26 +1083,26 @@ impl PitchShape {
     }
 }
 
-/// 单轨的音符调度表（按 `start_sample` 升序，构造期分配、实时侧只读）。
+/// 单轨的音符调度表（按 `start_sample` 升序，构造期分配、实时侧只读；`Arc` 共享使 `Clone` O(1)）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct NoteSchedule {
-    notes: Vec<ScheduledNote>,
+    notes: Option<std::sync::Arc<[ScheduledNote]>>,
     /// ⭐ 本轨的**轨增益门**（可闻门 ＝ 静音/独奏 × 推子；⛔ 与力度无关）。
     track_gain: f32,
     /// ⭐ B8 轨级调律偏移（音分；缺省 `0.0` ⇒ 乘子恰 `1.0`）。
     tune_cents: f32,
     /// ⭐ **音高形状旁表**（`#311b`）：`ScheduledNote::pitch_shape` 是它的下标。
-    pitch_shapes: Vec<PitchShape>,
+    pitch_shapes: Option<std::sync::Arc<[PitchShape]>>,
 }
 
 impl Default for NoteSchedule {
     /// 空表 ＋ **单位轨增益**（`1.0`，⛔ 不是 `0.0`：默认不是静音）＋ **零调律偏移**。
     fn default() -> Self {
         Self {
-            notes: Vec::new(),
+            notes: None,
             track_gain: 1.0,
             tune_cents: 0.0,
-            pitch_shapes: Vec::new(),
+            pitch_shapes: None,
         }
     }
 }
@@ -1138,36 +1138,36 @@ impl NoteSchedule {
             }
         }
         Self {
-            notes,
+            notes: (!notes.is_empty()).then(|| notes.into()),
             track_gain: 1.0,
             tune_cents: 0.0,
-            pitch_shapes: Vec::new(),
+            pitch_shapes: None,
         }
     }
 
     /// ⭐ 写入本轨的音高形状旁表（构造期；见 [`Self::pitch_shapes`]）。
     #[must_use]
     pub fn with_pitch_shapes(mut self, pitch_shapes: Vec<PitchShape>) -> Self {
-        self.pitch_shapes = pitch_shapes;
+        self.pitch_shapes = (!pitch_shapes.is_empty()).then(|| pitch_shapes.into());
         self
     }
 
     /// ⭐ 本轨的音高形状旁表（只读）。
     #[must_use]
     pub fn pitch_shapes(&self) -> &[PitchShape] {
-        &self.pitch_shapes
+        self.pitch_shapes.as_deref().unwrap_or(&[])
     }
 
     /// ⭐ 本轨是否有**任何**音高形状（判断"要不要传探针"的唯一入口）。
     #[must_use]
     pub fn has_pitch_shapes(&self) -> bool {
-        !self.pitch_shapes.is_empty()
+        self.pitch_shapes.is_some()
     }
 
     /// ⭐ 形状 `shape` 在音符局部 `local` 处的总音分（弯音 ＋ 滑音）。
     #[must_use]
     pub fn cents_at(&self, shape: u16, local: u64) -> f32 {
-        self.pitch_shapes
+        self.pitch_shapes()
             .get(usize::from(shape))
             .map_or(0.0, |pitch_shape| pitch_shape.cents_at(local))
     }
@@ -1207,25 +1207,25 @@ impl NoteSchedule {
     /// 音符条数。
     #[must_use]
     pub fn len(&self) -> usize {
-        self.notes.len()
+        self.notes().len()
     }
 
     /// 是否没有音符。
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.notes.is_empty()
+        self.notes.is_none()
     }
 
     /// 只读音符切片。
     #[must_use]
     pub fn notes(&self) -> &[ScheduledNote] {
-        &self.notes
+        self.notes.as_deref().unwrap_or(&[])
     }
 
     /// 第一个"可能仍在发声"的音符下标：`end_sample > position` 的下界。
     #[must_use]
     pub fn first_sounding_index(&self, position: u64) -> usize {
-        self.notes
+        self.notes()
             .partition_point(|note| note.end_sample <= position)
     }
 }
@@ -1551,7 +1551,9 @@ pub struct SynthEngine {
     assigned_len: usize,
     /// 与 `slots` 平行、紧凑存放的轨身份表（每项 16 字节，查槽不跨 20KB `TrackSlot` 步幅）。
     slot_ids: Box<[EntityId]>,
-    /// 逐轨顺序渲染时的 O(1) 槽位游标提示（命中率接近 100%，未命中回退紧凑线性扫）。
+    /// 预分配开放寻址索引表（`u16::MAX` = 空槽，长度 2^k ≥ 2×capacity；RT 零分配 O(1) 查槽）。
+    slot_index_table: Box<[u16]>,
+    /// 逐轨顺序渲染时的 O(1) 槽位游标提示（命中率接近 100%，未命中回退 O(1) 哈希索引）。
     last_slot_hint: usize,
     /// 是否曾经武装或触发过任意鼓机槽（`false` 时 5 项鼓机统计恒为 0，零缓存行触碰）。
     has_ever_armed_drum: bool,
@@ -1612,6 +1614,7 @@ impl SynthEngine {
         let sample_rate_f32 = sanitise_sample_rate(sample_rate);
         let capacity = track_slots.clamp(MIN_TRACK_SLOTS, MAX_TRACK_SLOTS);
         let group_capacity = group_slots.min(MAX_LANE_GROUP_SLOTS);
+        let index_table_len = (capacity.saturating_mul(2)).next_power_of_two().max(16);
         Self {
             tables: shared_engine_wave_tables(),
             sample_rate: sample_rate_f32,
@@ -1622,6 +1625,7 @@ impl SynthEngine {
                 .collect(),
             assigned_len: 0,
             slot_ids: vec![EntityId::default(); capacity].into_boxed_slice(),
+            slot_index_table: vec![u16::MAX; index_table_len].into_boxed_slice(),
             last_slot_hint: 0,
             has_ever_armed_drum: false,
             track_drops: 0,
@@ -1755,6 +1759,7 @@ impl SynthEngine {
             self.slots[index].id = track;
             self.slots[index].live_position = self.position;
             self.slot_ids[index] = track;
+            self.insert_slot_index(track, index);
             self.assigned_len += 1;
         }
     }
@@ -1766,11 +1771,46 @@ impl SynthEngine {
             .map(|index| self.slots[index].sfz.bus_builds())
     }
 
-    /// 按"已分配 ＋ 轨号"找槽（**不看 `present`**）：预占/预热用。
+    #[inline]
+    fn slot_hash_bucket(track: EntityId, mask: usize) -> usize {
+        let raw = track.0.0;
+        let mixed = (raw as u64) ^ ((raw >> 64) as u64);
+        ((mixed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 48) as usize) & mask
+    }
+
+    #[inline]
+    fn insert_slot_index(&mut self, track: EntityId, index: usize) {
+        let mask = self.slot_index_table.len() - 1;
+        let mut bucket = Self::slot_hash_bucket(track, mask);
+        loop {
+            let entry = self.slot_index_table[bucket];
+            if entry == u16::MAX {
+                self.slot_index_table[bucket] = index as u16;
+                return;
+            }
+            bucket = (bucket + 1) & mask;
+        }
+    }
+
+    /// O(1) 开放寻址查槽（不看 `present`，零堆分配）。
+    #[inline]
     fn reserved_slot_index(&self, track: EntityId) -> Option<usize> {
-        self.slot_ids[..self.assigned_len]
-            .iter()
-            .position(|&id| id == track)
+        if self.assigned_len == 0 {
+            return None;
+        }
+        let mask = self.slot_index_table.len() - 1;
+        let mut bucket = Self::slot_hash_bucket(track, mask);
+        loop {
+            let entry = self.slot_index_table[bucket];
+            if entry == u16::MAX {
+                return None;
+            }
+            let idx = usize::from(entry);
+            if self.slot_ids[idx] == track {
+                return Some(idx);
+            }
+            bucket = (bucket + 1) & mask;
+        }
     }
 
     /// ⭐ 控制线程预热某轨的 SFZ 效果总线（`ADR-0077` D5/D8）。
@@ -2405,11 +2445,10 @@ impl SynthEngine {
     }
 
     /// 轨道身份 → 槽位下标（`None` = 该轨没有占槽或不在本快照里）。
+    #[inline]
     #[must_use]
     fn slot_index(&self, track: EntityId) -> Option<usize> {
-        self.slot_ids[..self.assigned_len]
-            .iter()
-            .position(|&id| id == track)
+        self.reserved_slot_index(track)
             .filter(|&index| self.slots[index].present)
     }
 
@@ -2640,10 +2679,7 @@ impl SynthEngine {
             slot.present = false;
         }
         for track in tracks {
-            if let Some(index) = self.slot_ids[..self.assigned_len]
-                .iter()
-                .position(|&id| id == *track)
-            {
+            if let Some(index) = self.reserved_slot_index(*track) {
                 self.slots[index].present = true;
                 continue;
             }
@@ -2661,6 +2697,7 @@ impl SynthEngine {
                 self.slots[index].id = *track;
                 self.slots[index].live_position = self.position;
                 self.slot_ids[index] = *track;
+                self.insert_slot_index(*track, index);
                 self.assigned_len += 1;
             } else {
                 self.track_drops = self.track_drops.saturating_add(1);
@@ -3142,7 +3179,7 @@ impl SynthEngine {
                 } else if self.last_slot_hint < len && self.slot_ids[self.last_slot_hint] == track {
                     Some(self.last_slot_hint)
                 } else {
-                    let found = self.slot_ids[..len].iter().position(|&id| id == track);
+                    let found = self.reserved_slot_index(track);
                     if let Some(i) = found {
                         self.last_slot_hint = i;
                     }
@@ -3219,17 +3256,19 @@ impl SynthEngine {
         }
         let frames = frames.min(crate::block::DEFAULT_BLOCK_FRAMES);
 
-        // 1. 栈上解析每条任务的槽位下标并校验两两互斥（零堆分配）。
+        // 1. 栈上解析每条任务的槽位下标并校验两两互斥（零堆分配，O(count)）。
         let mut slot_indices = [usize::MAX; MAX_PARALLEL_TRACK_JOBS];
-        let assigned_len = self.assigned_len;
+        let mut seen_slots = [0u64; MAX_TRACK_SLOTS / 64];
         for (job_idx, job) in jobs[..count].iter().enumerate() {
-            if let Some(idx) = self.slot_ids[..assigned_len]
-                .iter()
-                .position(|&id| id == job.track)
+            if let Some(idx) = self.reserved_slot_index(job.track)
                 && self.slots[idx].present
-                && !slot_indices[..job_idx].contains(&idx)
             {
-                slot_indices[job_idx] = idx;
+                let word = idx >> 6;
+                let bit = 1u64 << (idx & 63);
+                if (seen_slots[word] & bit) == 0 {
+                    seen_slots[word] |= bit;
+                    slot_indices[job_idx] = idx;
+                }
             }
         }
 

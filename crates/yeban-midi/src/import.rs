@@ -625,10 +625,35 @@ const fn channel_is_stored_on_note() -> bool {
     true
 }
 
-/// 派生新实体 ID。
-#[inline]
-fn derive_note_id() -> EntityId {
-    EntityId::new()
+/// 批量派生唯一单调递增的实体 ID（单次 `EntityId::new()` 播种后 O(1) 递增，溢出回退重新播种）。
+struct BatchIdGen {
+    current: EntityId,
+    seeded: bool,
+}
+
+impl BatchIdGen {
+    #[inline]
+    fn new() -> Self {
+        Self {
+            current: EntityId::default(),
+            seeded: false,
+        }
+    }
+
+    #[inline]
+    fn next_id(&mut self) -> EntityId {
+        if !self.seeded {
+            self.current = EntityId::new();
+            self.seeded = true;
+            return self.current;
+        }
+        if let Ok(next) = self.current.0.increment() {
+            self.current = EntityId(next);
+        } else {
+            self.current = EntityId::new();
+        }
+        self.current
+    }
 }
 
 /// `FF 51` tempo 采纳计算（同 [`adopt_tempo`]）。
@@ -671,17 +696,6 @@ pub fn adopt_tempo(
             let tick = scale_ticks(record.tick, parsed.ppq);
             effective.insert(tick, microseconds_per_quarter);
         }
-    }
-
-    let mut values = Vec::new();
-    if effective.keys().next().is_some_and(|tick| *tick > 0) {
-        values.push("120.00 BPM @0 (SMF default: no tempo event)".to_owned());
-    }
-    for (tick, microseconds_per_quarter) in &effective {
-        values.push(match bpm_from_microseconds(*microseconds_per_quarter) {
-            Some(bpm) => format!("{bpm:.2} BPM @{tick}"),
-            None => format!("undefined (mpqn=0) @{tick}"),
-        });
     }
 
     for (tick, mpqn) in &effective {
@@ -828,17 +842,6 @@ pub fn adopt_time_signature(
         }
     }
 
-    let mut values = Vec::new();
-    if effective.keys().next().is_some_and(|tick| *tick > 0) {
-        values.push("4/4 @0 (SMF default: no time-signature event)".to_owned());
-    }
-    for (tick, &(numerator, denominator_pow2)) in &effective {
-        values.push(format!(
-            "{} @{tick}",
-            meter_label(numerator, denominator_pow2)
-        ));
-    }
-
     for (tick, &(numerator, denominator_pow2)) in &effective {
         let denominator = if denominator_pow2 <= 5 {
             1u8 << denominator_pow2
@@ -885,6 +888,16 @@ pub fn adopt_time_signature(
                 meter_label(numerator, denominator_pow2)
             )
         } else {
+            let mut values = Vec::with_capacity(effective.len() + 1);
+            if effective.keys().next().is_some_and(|tick| *tick > 0) {
+                values.push("4/4 @0 (SMF default: no time-signature event)".to_owned());
+            }
+            for (tick, &(numerator, denominator_pow2)) in &effective {
+                values.push(format!(
+                    "{} @{tick}",
+                    meter_label(numerator, denominator_pow2)
+                ));
+            }
             format!(
                 "time-signature-not-adopted-non-empty-project: the file's meter map \
                  ({}) was NOT written to project — the project already has \
@@ -1409,6 +1422,7 @@ fn plan_cc_lanes(
     track_destinations: &BTreeMap<ImportPartition, (EntityId, EntityId)>,
     dest_track_id: EntityId,
     split_by_channel: bool,
+    id_gen: &mut BatchIdGen,
 ) -> (Vec<Op>, usize) {
     if parsed.control_changes.is_empty() {
         return (Vec::new(), 0);
@@ -1536,7 +1550,7 @@ fn plan_cc_lanes(
             });
         }
         for (tick, value) in points {
-            let id = derive_note_id();
+            let id = id_gen.next_id();
             lane.points.insert(
                 id,
                 AutomationPoint {
@@ -1659,12 +1673,31 @@ fn attach_lyrics(parsed: &ParsedMidi) -> (BTreeMap<u64, &str>, MidiLyricCounts) 
 }
 
 /// ⭐ ADR-0014 D2：弯音归属计算 —— 与歌词（`#317`）同一条**唯一才归属**原则。
-fn attach_pitch_bends(parsed: &ParsedMidi) -> (Vec<Vec<(u64, i16)>>, usize) {
+/// 仅对实际存在弯音的 `(track, channel)` 收集并排序音符，结果稀疏存储于 `BTreeMap`。
+fn attach_pitch_bends(parsed: &ParsedMidi) -> (BTreeMap<usize, Vec<(u64, i16)>>, usize) {
     if parsed.pitch_bends.is_empty() || parsed.notes.is_empty() {
-        return (Vec::new(), 0);
+        return (BTreeMap::new(), 0);
     }
-    let mut curves: Vec<Vec<(u64, i16)>> = vec![Vec::new(); parsed.notes.len()];
-    let mut note_order: Vec<usize> = (0..parsed.notes.len()).collect();
+    let mut bend_ch_mask = 0u16;
+    let mut bend_keys: BTreeSet<(usize, u8)> = BTreeSet::new();
+    for bend in &parsed.pitch_bends {
+        if bend.channel < 16 {
+            bend_ch_mask |= 1u16 << bend.channel;
+        }
+        bend_keys.insert((bend.track, bend.channel));
+    }
+    let mut note_order: Vec<usize> = Vec::new();
+    for (idx, note) in parsed.notes.iter().enumerate() {
+        if note.channel < 16 && (bend_ch_mask & (1u16 << note.channel)) == 0 {
+            continue;
+        }
+        if bend_keys.contains(&(note.track, note.channel)) {
+            note_order.push(idx);
+        }
+    }
+    if note_order.is_empty() {
+        return (BTreeMap::new(), 0);
+    }
     note_order.sort_unstable_by_key(|&idx| {
         let note = &parsed.notes[idx];
         (note.track, note.channel, note.start_tick)
@@ -1676,9 +1709,11 @@ fn attach_pitch_bends(parsed: &ParsedMidi) -> (Vec<Vec<(u64, i16)>>, usize) {
         (bend.track, bend.channel, bend.tick)
     });
 
+    let mut curves: BTreeMap<usize, Vec<(u64, i16)>> = BTreeMap::new();
     let mut attached = 0usize;
     let mut note_cursor = 0usize;
     let mut active: Vec<usize> = Vec::new();
+    let mut min_end_tick = u64::MAX;
     let mut current_key: Option<(usize, u8)> = None;
 
     for bend_idx in bend_order {
@@ -1686,6 +1721,7 @@ fn attach_pitch_bends(parsed: &ParsedMidi) -> (Vec<Vec<(u64, i16)>>, usize) {
         let key = (bend.track, bend.channel);
         if current_key != Some(key) {
             active.clear();
+            min_end_tick = u64::MAX;
             while note_cursor < note_order.len() {
                 let n = &parsed.notes[note_order[note_cursor]];
                 if (n.track, n.channel) < key {
@@ -1704,17 +1740,25 @@ fn attach_pitch_bends(parsed: &ParsedMidi) -> (Vec<Vec<(u64, i16)>>, usize) {
             }
             if n.end_tick > bend.tick {
                 active.push(ni);
+                min_end_tick = min_end_tick.min(n.end_tick);
             }
             note_cursor += 1;
         }
-        active.retain(|&ni| parsed.notes[ni].end_tick > bend.tick);
+        if bend.tick >= min_end_tick {
+            active.retain(|&ni| parsed.notes[ni].end_tick > bend.tick);
+            min_end_tick = active
+                .iter()
+                .map(|&ni| parsed.notes[ni].end_tick)
+                .min()
+                .unwrap_or(u64::MAX);
+        }
         if active.len() != 1 {
             continue;
         }
         let index = active[0];
         let rel_tick = scale_ticks(bend.tick, parsed.ppq)
             .saturating_sub(scale_ticks(parsed.notes[index].start_tick, parsed.ppq));
-        let curve = &mut curves[index];
+        let curve = curves.entry(index).or_default();
         if let Some(last) = curve.last_mut()
             && last.0 == rel_tick
         {
@@ -1868,39 +1912,104 @@ pub fn plan_midi_import(
     let (dest_track_id, dest_clip_id) = destination(project, options)?;
 
     let (attachable, lyrics) = attach_lyrics(parsed);
-    let (mut bend_curves, bends_attached) = attach_pitch_bends(parsed);
+    let (bend_curves, bends_attached) = attach_pitch_bends(parsed);
 
     let mut seen_channels = [false; 256];
     let mut distinct_channels = 0usize;
+    let mut max_note_track = 0usize;
     for note in &parsed.notes {
         let slot = &mut seen_channels[usize::from(note.channel)];
         if !*slot {
             *slot = true;
             distinct_channels += 1;
         }
+        max_note_track = max_note_track.max(note.track);
     }
     let split_by_channel = options.split_tracks && parsed.tracks == 1 && distinct_channels > 1;
     let partition_of = |note: &ParsedNote| ImportPartition {
         track: note.track,
         channel: split_by_channel.then_some(note.channel),
     };
-    // 单遍统计每个分区的 `(max_model_end, max_raw_scaled_end)`，消除 O(P*N) 分轨重扫。
+    // 单遍统计每个分区的 `(max_model_end, max_raw_scaled_end)`：常见路径用扁平数组 O(1) 索引。
     let mut partition_ends: BTreeMap<ImportPartition, (u64, u64)> = BTreeMap::new();
     let mut all_max_model_end = 0u64;
-    for note in &parsed.notes {
-        let part = partition_of(note);
-        let raw_end = scale_ticks(
-            note.end_tick.max(note.start_tick.saturating_add(1)),
-            parsed.ppq,
-        );
-        let start = scale_ticks(note.start_tick, parsed.ppq);
-        let model_end = start.saturating_add(raw_end.saturating_sub(start).max(1));
-        all_max_model_end = all_max_model_end.max(model_end);
-        let entry = partition_ends.entry(part).or_insert((0, 0));
-        entry.0 = entry.0.max(model_end);
-        entry.1 = entry.1.max(raw_end);
+    if !split_by_channel && max_note_track < 4096 {
+        let mut flat: Vec<Option<(u64, u64)>> = vec![None; max_note_track + 1];
+        for note in &parsed.notes {
+            let raw_end = scale_ticks(
+                note.end_tick.max(note.start_tick.saturating_add(1)),
+                parsed.ppq,
+            );
+            let start = scale_ticks(note.start_tick, parsed.ppq);
+            let model_end = start.saturating_add(raw_end.saturating_sub(start).max(1));
+            all_max_model_end = all_max_model_end.max(model_end);
+            let slot = &mut flat[note.track];
+            match slot {
+                Some((m, r)) => {
+                    *m = (*m).max(model_end);
+                    *r = (*r).max(raw_end);
+                }
+                None => *slot = Some((model_end, raw_end)),
+            }
+        }
+        for (track, ends) in flat.into_iter().enumerate() {
+            if let Some(ends) = ends {
+                partition_ends.insert(
+                    ImportPartition {
+                        track,
+                        channel: None,
+                    },
+                    ends,
+                );
+            }
+        }
+    } else if split_by_channel && max_note_track == 0 {
+        let mut flat: [Option<(u64, u64)>; 256] = [None; 256];
+        for note in &parsed.notes {
+            let raw_end = scale_ticks(
+                note.end_tick.max(note.start_tick.saturating_add(1)),
+                parsed.ppq,
+            );
+            let start = scale_ticks(note.start_tick, parsed.ppq);
+            let model_end = start.saturating_add(raw_end.saturating_sub(start).max(1));
+            all_max_model_end = all_max_model_end.max(model_end);
+            let slot = &mut flat[usize::from(note.channel)];
+            match slot {
+                Some((m, r)) => {
+                    *m = (*m).max(model_end);
+                    *r = (*r).max(raw_end);
+                }
+                None => *slot = Some((model_end, raw_end)),
+            }
+        }
+        for (channel, ends) in flat.into_iter().enumerate() {
+            if let Some(ends) = ends {
+                partition_ends.insert(
+                    ImportPartition {
+                        track: 0,
+                        channel: Some(channel as u8),
+                    },
+                    ends,
+                );
+            }
+        }
+    } else {
+        for note in &parsed.notes {
+            let part = partition_of(note);
+            let raw_end = scale_ticks(
+                note.end_tick.max(note.start_tick.saturating_add(1)),
+                parsed.ppq,
+            );
+            let start = scale_ticks(note.start_tick, parsed.ppq);
+            let model_end = start.saturating_add(raw_end.saturating_sub(start).max(1));
+            all_max_model_end = all_max_model_end.max(model_end);
+            let entry = partition_ends.entry(part).or_insert((0, 0));
+            entry.0 = entry.0.max(model_end);
+            entry.1 = entry.1.max(raw_end);
+        }
     }
     let note_partitions: Vec<ImportPartition> = partition_ends.keys().copied().collect();
+    let mut id_gen = BatchIdGen::new();
 
     let mut ops: Vec<Op> = Vec::with_capacity(parsed.notes.len() + note_partitions.len() * 5);
 
@@ -1959,10 +2068,10 @@ pub fn plan_midi_import(
         }
         for &partition in note_partitions.iter().skip(1) {
             let track_index = partition.track;
-            let new_track_id = derive_note_id();
-            let new_clip_id = derive_note_id();
-            let placement_id = derive_note_id();
-            let edge_id = derive_note_id();
+            let new_track_id = id_gen.next_id();
+            let new_clip_id = id_gen.next_id();
+            let placement_id = id_gen.next_id();
+            let edge_id = id_gen.next_id();
 
             let (base_name, adopted_kind) = split_track_name(parsed, track_index);
             let track_name = partition.channel.map_or_else(
@@ -2052,26 +2161,69 @@ pub fn plan_midi_import(
     let has_lyrics = !attachable.is_empty();
     let store_channel = channel_is_stored_on_note();
     let mut audible_notes = 0usize;
+    let flat_track_dest: Option<Vec<(EntityId, EntityId, Option<u64>)>> =
+        if !split_by_channel && max_note_track < 4096 {
+            let mut table = vec![(dest_track_id, dest_clip_id, None); max_note_track + 1];
+            for (&part, &(trk, clp)) in &track_destinations {
+                if part.channel.is_none() && part.track < table.len() {
+                    let dur = if clp == dest_clip_id {
+                        None
+                    } else {
+                        split_placement_durations.get(&clp).copied()
+                    };
+                    table[part.track] = (trk, clp, dur);
+                }
+            }
+            Some(table)
+        } else {
+            None
+        };
+    let flat_channel_dest: Option<[(EntityId, EntityId, Option<u64>); 256]> =
+        if split_by_channel && max_note_track == 0 {
+            let mut table = [(dest_track_id, dest_clip_id, None); 256];
+            for (&part, &(trk, clp)) in &track_destinations {
+                if part.track == 0
+                    && let Some(ch) = part.channel
+                {
+                    let dur = if clp == dest_clip_id {
+                        None
+                    } else {
+                        split_placement_durations.get(&clp).copied()
+                    };
+                    table[usize::from(ch)] = (trk, clp, dur);
+                }
+            }
+            Some(table)
+        } else {
+            None
+        };
     let mut cached_dest: Option<(ImportPartition, EntityId, EntityId, Option<u64>)> = None;
+    let mut bend_iter = bend_curves.into_iter().peekable();
     for (note_index, note) in parsed.notes.iter().enumerate() {
-        let part = partition_of(note);
         let (target_track_id, target_clip_id, split_duration) =
-            if let Some((prev_part, trk, clp, dur)) = cached_dest
-                && prev_part == part
-            {
-                (trk, clp, dur)
+            if let Some(table) = flat_track_dest.as_deref() {
+                table[note.track]
+            } else if let Some(table) = flat_channel_dest.as_ref() {
+                table[usize::from(note.channel)]
             } else {
-                let (trk, clp) = track_destinations
-                    .get(&part)
-                    .copied()
-                    .unwrap_or((dest_track_id, dest_clip_id));
-                let dur = if clp == dest_clip_id {
-                    None
+                let part = partition_of(note);
+                if let Some((prev_part, trk, clp, dur)) = cached_dest
+                    && prev_part == part
+                {
+                    (trk, clp, dur)
                 } else {
-                    split_placement_durations.get(&clp).copied()
-                };
-                cached_dest = Some((part, trk, clp, dur));
-                (trk, clp, dur)
+                    let (trk, clp) = track_destinations
+                        .get(&part)
+                        .copied()
+                        .unwrap_or((dest_track_id, dest_clip_id));
+                    let dur = if clp == dest_clip_id {
+                        None
+                    } else {
+                        split_placement_durations.get(&clp).copied()
+                    };
+                    cached_dest = Some((part, trk, clp, dur));
+                    (trk, clp, dur)
+                }
             };
 
         let (start, end) = model_note_span(note, parsed.ppq);
@@ -2091,7 +2243,7 @@ pub fn plan_midi_import(
         };
         audible_notes += usize::from(audible);
 
-        let mut model_note = MidiNote::new(derive_note_id(), start, note.key, duration);
+        let mut model_note = MidiNote::new(id_gen.next_id(), start, note.key, duration);
         model_note.velocity = note.velocity;
         if store_channel {
             model_note.channel = Some(note.channel);
@@ -2099,8 +2251,10 @@ pub fn plan_midi_import(
         if has_lyrics && let Some(text) = attachable.get(&note.start_tick) {
             model_note.syllable = Some((*text).to_owned());
         }
-        if let Some(curve) = bend_curves.get_mut(note_index) {
-            model_note.pitch_bend_curve = core::mem::take(curve);
+        if let Some(&(idx, _)) = bend_iter.peek()
+            && idx == note_index
+        {
+            model_note.pitch_bend_curve = bend_iter.next().unwrap().1;
         }
         ops.push(Op::AddNote {
             track_id: target_track_id,
@@ -2116,6 +2270,7 @@ pub fn plan_midi_import(
         &track_destinations,
         dest_track_id,
         split_by_channel,
+        &mut id_gen,
     );
     ops.extend(lane_ops);
 
@@ -2164,7 +2319,7 @@ pub fn plan_midi_import(
         ops.extend(adoption.all_ops());
     }
     for section in &sections {
-        let section_id = derive_note_id();
+        let section_id = id_gen.next_id();
         ops.push(Op::SetSection {
             section_id,
             old_section: None,

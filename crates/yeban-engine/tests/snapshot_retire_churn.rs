@@ -932,10 +932,15 @@ fn run_round(spec: &RoundSpec, project: &YebanProjectV1, main_thread: ThreadId) 
     report
 }
 
-/// 在**显式 8 MiB 栈**的线程里跑 `main` 主体，并把它的 [`ExitCode`] 原样传出去。
+/// 在**显式 ≥16 MiB 栈**的线程里跑 `main` 主体（尊重 `RUST_MIN_STACK` 放大，避免 macOS debug 栈溢出），并把它的 [`ExitCode`] 原样传出去。
 fn run_main_with_rt_stack(body: impl FnOnce() -> ExitCode + Send + 'static) -> ExitCode {
+    const MIN_RT_TEST_STACK: usize = 16 * 1024 * 1024;
+    let stack_size = std::env::var("RUST_MIN_STACK")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .map_or(MIN_RT_TEST_STACK, |v| v.max(MIN_RT_TEST_STACK));
     std::thread::Builder::new()
-        .stack_size(8 * 1024 * 1024)
+        .stack_size(stack_size)
         .spawn(body)
         .expect("起判据线程")
         .join()

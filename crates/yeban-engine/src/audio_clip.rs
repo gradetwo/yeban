@@ -484,20 +484,25 @@ pub fn project_audio_clips_with_tempo(
                 },
             ));
         }
-        fade_entries.sort_by_key(|(_, interval)| interval.start);
-        let fade_plan = plan_fade_windows(
-            &fade_entries
+        let fade_by_placement: BTreeMap<EntityId, Arc<ClipFadeWindow>> = if fade_entries.is_empty()
+        {
+            BTreeMap::new()
+        } else {
+            fade_entries.sort_by_key(|(_, interval)| interval.start);
+            let fade_plan = plan_fade_windows(
+                &fade_entries
+                    .iter()
+                    .map(|(_, interval)| *interval)
+                    .collect::<Vec<_>>(),
+            );
+            let fade_windows = fade_plan.windows();
+            fade_entries
                 .iter()
-                .map(|(_, interval)| *interval)
-                .collect::<Vec<_>>(),
-        );
-        let fade_windows = fade_plan.windows();
-        let fade_by_placement: BTreeMap<EntityId, Arc<ClipFadeWindow>> = fade_entries
-            .iter()
-            .zip(fade_windows.iter())
-            .filter(|(_, window)| !window.is_empty())
-            .map(|((id, _), window)| (*id, Arc::new(window.clone())))
-            .collect();
+                .zip(fade_windows.iter())
+                .filter(|(_, window)| !window.is_empty())
+                .map(|((id, _), window)| (*id, Arc::new(window.clone())))
+                .collect()
+        };
         let mut spans: Vec<AudioClipSpan> = Vec::new();
         let mut placements = 0usize;
         let mut dropped_spans = 0usize;

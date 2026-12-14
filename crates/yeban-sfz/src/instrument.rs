@@ -49,7 +49,7 @@ use crate::lfo::{GenericLfo, LfoCcMod, LfoWave, V1Lfo};
 use crate::midi::MidiSection;
 use crate::modulation::{
     AMPEG_MOD_CAP, AmpegParam, CcMod, MAX_MODULATION_CC, MAX_MODULATION_CURVE_INDEX, ModTarget,
-    ModUnit, ModulationForm, VarMode, VarTarget, VariableMod, VariableSource, bake_cc_mods,
+    ModUnit, ModulationForm, VarMode, VarTarget, VariableMod, VariableSource,
     parse_modulation_name,
 };
 use crate::parser::Warning;
@@ -2056,6 +2056,24 @@ impl<'a> Instrument<'a> {
         Curve::built_in(index).or_else(|| self.curve(index).cloned())
     }
 
+    /// 零分配计算一条已烘焙语义的调制曲线（与 `modulation_curve` + `BakedCurve::bake` 同序同限）。
+    #[inline]
+    fn eval_baked_modulation_curve(&self, index: u8, x: f32) -> Option<f32> {
+        if let Some(curve) = Curve::built_in(index) {
+            let points = curve.points();
+            if points.is_empty() || points.len() > crate::modulation::MAX_BAKED_CURVE_POINTS {
+                return None;
+            }
+            return Some(crate::curve::curve_value_at(points, x));
+        }
+        let curve = self.curve(index)?;
+        let points = curve.points();
+        if points.is_empty() || points.len() > crate::modulation::MAX_BAKED_CURVE_POINTS {
+            return None;
+        }
+        Some(crate::curve::curve_value_at(points, x))
+    }
+
     /// ⭐ **求某区域某 `ampeg_*` 参数在给定 CC 探针下的取值**：`base + Σ delta ×
     #[must_use]
     pub fn ampeg_value_with_cc(
@@ -2066,10 +2084,20 @@ impl<'a> Instrument<'a> {
     ) -> (f32, usize) {
         let base = region.ampeg_base(param);
         let probe = some_or_return!(probe, (base, 0));
-        let baked = bake_cc_mods(region.cc_modulations(), |index| {
-            self.modulation_curve(index)
-        });
-        crate::modulation::ampeg_value_with_baked(base, param, &baked, probe)
+        let target = ModTarget::Ampeg(param);
+        let mut value = base;
+        let mut unresolved = 0usize;
+        for item in region.cc_modulations() {
+            if item.target != target {
+                continue;
+            }
+            let x = crate::modulation::extended_cc_value(item.cc, probe(item.cc));
+            match self.eval_baked_modulation_curve(item.curve, x) {
+                Some(curve_value) => value += item.delta * curve_value,
+                None => unresolved += 1,
+            }
+        }
+        (value, unresolved)
     }
 
     /// ⭐ **求某区域某 `ampeg_*` 参数在给定 CC 探针 ＋ 音符力度下的取值**（任务单 `#106`）：
@@ -2081,29 +2109,25 @@ impl<'a> Instrument<'a> {
         velocity: u8,
         probe: Option<&dyn Fn(u8) -> u8>,
     ) -> (f32, usize) {
-        let base = region.ampeg_base(param);
-        let vel2 = region.ampeg_vel2(param);
-        let Some(probe) = probe else {
-            return crate::modulation::ampeg_value_with_baked_and_vel2(
-                base,
-                param,
-                &[],
-                vel2,
-                velocity,
-                None,
-            );
-        };
-        let baked = bake_cc_mods(region.cc_modulations(), |index| {
-            self.modulation_curve(index)
-        });
-        crate::modulation::ampeg_value_with_baked_and_vel2(
-            base,
-            param,
-            &baked,
-            vel2,
-            velocity,
-            Some(probe),
-        )
+        let mut value = region.ampeg_base(param);
+        let mut unresolved = 0usize;
+        if let Some(probe) = probe {
+            let target = ModTarget::Ampeg(param);
+            for item in region.cc_modulations() {
+                if item.target != target {
+                    continue;
+                }
+                let x = crate::modulation::extended_cc_value(item.cc, probe(item.cc));
+                match self.eval_baked_modulation_curve(item.curve, x) {
+                    Some(curve_value) => value += item.delta * curve_value,
+                    None => unresolved += 1,
+                }
+            }
+        }
+        if let Some(delta) = region.ampeg_vel2(param) {
+            value += delta * crate::modulation::velocity_scale(velocity);
+        }
+        (value, unresolved)
     }
 
     /// ⭐ **求某区域 `amplitude` 在给定 CC 探针下的有效值**（单位 %）：
@@ -2176,21 +2200,21 @@ impl<'a> Instrument<'a> {
 
         let rand = trigger_rand(query.occurrence, query.note, query.channel);
 
-        let mut first_match: Option<&Region<'a>> = None;
-        for &index in bucket {
+        let mut first_match: Option<(usize, &Region<'a>)> = None;
+        for (pos, &index) in bucket.iter().enumerate() {
             let region = &self.regions[index as usize];
             if region_matches(region, query) && region.accepts_rand(rand) {
-                first_match = Some(region);
+                first_match = Some((pos, region));
                 break;
             }
         }
-        let first = first_match?;
+        let (first_pos, first) = first_match?;
         let seq_length = first.seq_length.max(1);
         let target = (query.occurrence % u64::from(seq_length)) as u32 + 1;
         if seq_length == 1 || first.seq_position == target {
             return Some(first);
         }
-        for &index in bucket {
+        for &index in &bucket[first_pos + 1..] {
             let region = &self.regions[index as usize];
             if region.seq_position == target
                 && region_matches(region, query)
@@ -2381,7 +2405,6 @@ impl ScopeMask {
         let (wp, mp) = Self::prefix2_bit(name);
         self.prefix2[wp] |= mp;
         if name.contains("cc") {
-            self.flags |= Self::FLAG_HAS_CC;
             if name.starts_with("locc") || name.starts_with("hicc") {
                 self.flags |= Self::FLAG_HAS_CC_GATE;
             } else if name.starts_with("on_locc")
@@ -2392,6 +2415,16 @@ impl ScopeMask {
                 self.flags |= Self::FLAG_HAS_CC_TRIGGER;
             } else if name.starts_with("delay_cc") || name.starts_with("delay_oncc") {
                 self.flags |= Self::FLAG_HAS_DELAY_CC;
+            } else if !name.starts_with("xfin_")
+                && !name.starts_with("xfout_")
+                && !name.starts_with("label_cc")
+                && !name.starts_with("set_cc")
+                && !name.starts_with("var")
+                && !name.starts_with("lfo")
+                && !name.starts_with("eg")
+                && !name.starts_with("eq")
+            {
+                self.flags |= Self::FLAG_HAS_CC;
             }
         }
         match name.as_bytes().first().copied().unwrap_or(0) {
@@ -2458,9 +2491,14 @@ impl ScopeMask {
     }
 
     #[inline]
-    pub(crate) const fn may_contain_exact(&self, name: &str) -> bool {
-        let (w1, m1, w2, m2) = Self::exact_bits(name);
+    pub(crate) const fn may_contain_exact_bits(&self, bits: (usize, u64, usize, u64)) -> bool {
+        let (w1, m1, w2, m2) = bits;
         (self.exact[w1] & m1) != 0 && (self.exact[w2] & m2) != 0
+    }
+
+    #[inline]
+    pub(crate) const fn may_contain_exact(&self, name: &str) -> bool {
+        self.may_contain_exact_bits(Self::exact_bits(name))
     }
 
     #[inline]
@@ -2638,7 +2676,8 @@ impl<'a> Scopes<'_, 'a> {
 
     #[inline]
     fn get(&self, name: &'static str) -> Option<OpcodeValue<'a>> {
-        if !self.combined_mask.may_contain_exact(name) {
+        let bits = ScopeMask::exact_bits(name);
+        if !self.combined_mask.may_contain_exact_bits(bits) {
             return None;
         }
         for (map, mask) in [
@@ -2647,7 +2686,7 @@ impl<'a> Scopes<'_, 'a> {
             (self.master, &self.master_mask),
             (self.global, &self.global_mask),
         ] {
-            if mask.may_contain_exact(name)
+            if mask.may_contain_exact_bits(bits)
                 && !map.is_empty()
                 && let Some(value) = map.get(name)
             {
@@ -4430,7 +4469,6 @@ fn read_variable_mods(
                 continue;
             };
             let typed = OpcodeValue::new(name, value.clone(), line);
-            let suffix = suffix.as_str();
             if suffix == "mod" {
                 let mode =
                     VarMode::parse(typed.as_str()).ok_or_else(|| SfzError::InvalidOption {
@@ -4534,8 +4572,8 @@ fn read_variable_mods(
     Ok(mods)
 }
 
-/// 拆 `varNN_<suffix>`：`NN` 必须是两位 ASCII 数字，`suffix` 非空。
-fn split_var_opcode(name: &str) -> Option<(u8, String)> {
+/// 拆 `varNN_<suffix>`：`NN` 必须是两位 ASCII 数字，`suffix` 非空（零堆分配）。
+fn split_var_opcode(name: &str) -> Option<(u8, &str)> {
     let rest = name.strip_prefix("var")?;
     let bytes = rest.as_bytes();
     if bytes.len() < 4
@@ -4550,7 +4588,7 @@ fn split_var_opcode(name: &str) -> Option<(u8, String)> {
     if suffix.is_empty() {
         return None;
     }
-    Some((number, suffix.to_string()))
+    Some((number, suffix))
 }
 
 /// 变量来源的 CC 号：规范扩展 CC 允许 `0..=255`（与既有调制 CC 同域）。
@@ -4591,7 +4629,7 @@ fn read_ampeg_vel2_mods(
         if !mask.has_ampeg_vel2() {
             continue;
         }
-        for (name, value) in map.iter() {
+        for (name, value) in prefix_range(map, "ampeg_vel2") {
             let name = name.as_ref();
             let Some((target, form, _digits)) = parse_modulation_name(name) else {
                 continue;
