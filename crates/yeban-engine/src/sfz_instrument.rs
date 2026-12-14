@@ -6181,6 +6181,7 @@ impl EqBank {
 pub struct SfzVoicePool {
     /// ⭐ **实时弯音轮值**（7 位，`None` ＝ 一条 `0xE0` 都没收到过；本单新增）。
     pitch_wheel: Option<u8>,
+    prev_pitch_wheel: Option<u8>,
     /// ⭐ **`ampeg_dynamic=0` 的段级包络形状缓存**（T-FIX-2012515；每槽 28 B
     ampeg_shapes: [AmpegShape; SFZ_VOICES_PER_TRACK],
     /// 定长声部表（下标稳定 ⇒ 触发分配是确定性的：取最低空闲槽 [ARCH-DET-001]）。
@@ -6560,6 +6561,7 @@ impl SfzVoicePool {
     pub fn new(sample_rate: f32) -> Self {
         Self {
             pitch_wheel: None,
+            prev_pitch_wheel: None,
             ampeg_shapes: [AmpegShape::EMPTY; SFZ_VOICES_PER_TRACK],
             voices: [SfzVoice::EMPTY; SFZ_VOICES_PER_TRACK],
             pending: [SfzVoice::EMPTY; SFZ_VOICES_PER_TRACK],
@@ -7315,6 +7317,7 @@ impl SfzVoicePool {
             bank.apply(out);
             self.buses = Some(bank);
         }
+        self.prev_pitch_wheel = self.pitch_wheel;
     }
 
     /// ⭐ **分声道渲染**（区域 `pan` 的落点）。
@@ -7430,6 +7433,7 @@ impl SfzVoicePool {
             bank.apply_stereo(&mut left[..frames], &mut right[..frames]);
         }
         self.buses = bank;
+        self.prev_pitch_wheel = self.pitch_wheel;
     }
 
     /// 渲染**一个槽**（`render_into` 的逐槽体；拆出来是为了借用清晰）。
@@ -7756,13 +7760,19 @@ impl SfzVoicePool {
             }
             _ => (rate, rate_end),
         };
-        let (rate, rate_end) = match self.pitch_wheel {
-            Some(wheel) => {
+        let (rate, rate_end) = match (self.prev_pitch_wheel, self.pitch_wheel) {
+            (prev, Some(wheel)) => {
                 let region = &plan.regions()[usize::from(self.voices[index].region_index)];
-                let multiplier = bend_ratio(region.bend_cents(wheel));
-                (rate * multiplier, rate_end * multiplier)
+                let end_mult = bend_ratio(region.bend_cents(wheel));
+                let start_mult = prev.map_or(end_mult, |pw| bend_ratio(region.bend_cents(pw)));
+                (rate * start_mult, rate_end * end_mult)
             }
-            None => (rate, rate_end),
+            (Some(pw), None) => {
+                let region = &plan.regions()[usize::from(self.voices[index].region_index)];
+                let start_mult = bend_ratio(region.bend_cents(pw));
+                (rate * start_mult, rate_end)
+            }
+            (None, None) => (rate, rate_end),
         };
         if !rate_is_usable(rate) || !rate_is_usable(rate_end) {
             self.silence_slot(index);

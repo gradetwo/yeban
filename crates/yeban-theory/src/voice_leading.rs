@@ -326,7 +326,31 @@ pub fn realize(
                 if !ok {
                     continue;
                 }
-                let new_cost = cost + delta + i64::from(cand[voice_count - 1] - cand[0]);
+                // 传统对位法软惩罚：同向平行五度/八度 (+6) 与跨和弦声部交错 (+4)，
+                // 在存在反向/斜向替代声位时优先规避，绝不触发 NoFeasibleVoicing。
+                let mut counterpoint_penalty = 0i64;
+                for i in 0..voice_count {
+                    if i + 1 < voice_count && (cand[i] > prev[i + 1] || cand[i + 1] < prev[i]) {
+                        counterpoint_penalty += 4;
+                    }
+                    let dir_i = cand[i].cmp(&prev[i]);
+                    if dir_i == std::cmp::Ordering::Equal {
+                        continue;
+                    }
+                    for j in (i + 1)..voice_count {
+                        if cand[j].cmp(&prev[j]) == dir_i {
+                            let prev_iv = (prev[j] - prev[i]) % 12;
+                            let cand_iv = (cand[j] - cand[i]) % 12;
+                            if (prev_iv == 0 && cand_iv == 0) || (prev_iv == 7 && cand_iv == 7) {
+                                counterpoint_penalty += 6;
+                            }
+                        }
+                    }
+                }
+                let new_cost = cost
+                    + delta
+                    + counterpoint_penalty
+                    + i64::from(cand[voice_count - 1] - cand[0]);
                 if top_len == SEARCH_BEAM
                     && (new_cost > worst_cost || (new_cost == worst_cost && cand_idx >= worst_cand))
                 {

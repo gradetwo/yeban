@@ -457,6 +457,38 @@ pub fn drain_input_monitor(
     }
 }
 
+/// 与 [`drain_input_monitor`] 相同，但按逐样本平滑增益混入（避免调节输入监听音量时产生拉链声）。
+#[must_use]
+pub fn drain_input_monitor_smoothed(
+    receiver: &mut RecordReceiver,
+    left: &mut [f32],
+    right: &mut [f32],
+    frames: usize,
+    smoother: &mut yeban_dsp::smoothing::ParamSmoother,
+) -> InputMonitorDrain {
+    let frames = frames.min(left.len()).min(right.len());
+    let channels = receiver.channels();
+    let mut index = 0usize;
+    let mixed = receiver.drain_frames(frames, |frame| {
+        let gain = smoother.process();
+        if channels <= 1 {
+            let sample = frame.first().copied().unwrap_or(0.0) * gain;
+            left[index] += sample;
+            right[index] += sample;
+        } else {
+            left[index] += frame[0] * gain;
+            right[index] += frame[1] * gain;
+        }
+        index += 1;
+    });
+    let dropped = receiver.drain_frames(usize::MAX, |_| {});
+    debug_assert_eq!(mixed, index);
+    InputMonitorDrain {
+        mixed_frames: mixed,
+        dropped_frames: dropped,
+    }
+}
+
 /// 丢掉监听抽头里全部待处理帧（开关关／未武装／丢设备／离线渲染时调）。
 #[must_use]
 pub fn discard_input_monitor(receiver: &mut RecordReceiver) -> usize {

@@ -16,7 +16,7 @@ use crate::graph::{CompensationBank, EdgeBank, PhaseBank};
 use crate::input_monitor::{
     InputMonitorControls, InputMonitorHandoverCarry, InputMonitorHandoverConsumer,
     InputMonitorHandoverStats, InputMonitorRetireProducer, InputMonitorStatus,
-    discard_input_monitor, drain_input_monitor,
+    discard_input_monitor, drain_input_monitor_smoothed,
 };
 use crate::insert::{
     BitCrusher, CANONICAL_INSERT_STAGES, ChannelStrip, ChannelStripParams, Clipper, CombFilter,
@@ -28,7 +28,7 @@ use crate::insert::{
 use crate::level::MAX_LINEAR_MAGNITUDE;
 use crate::meter::{MeterBank, MeterFrame, MeterPublisher, SCRATCH_METERS};
 use crate::metronome::{MetronomeVoice, render_quantum as render_metronome_quantum};
-use crate::mixer::{BusLimiter, MonitorControls, PanLaw, apply_monitor, apply_monitor_bus};
+use crate::mixer::{BusLimiter, MonitorControls, MonitorSmoothers, PanLaw};
 use crate::param::{
     MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, ParamTable, SEND_GAIN_SLOT, SEND_SLOTS,
     STRIP_OUTPUT_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT, decode_clipper_field,
@@ -3449,6 +3449,7 @@ pub struct EngineRuntime {
     monitor: Arc<MonitorControls>,
     /// ⭐ **监听旁通（T-FIX-190）**：离线渲染（`EngineHost::render_into`）在自己的
     monitor_bypass: bool,
+    monitor_smoothers: MonitorSmoothers,
     /// ⭐ **输入监听开关（T-FIX-2005372）**：开／武装／增益／设备丢失的跨线程共享态
     input_monitor: Arc<InputMonitorControls>,
     /// ⭐ **输入监听抽头的接收端（T-FIX-2005372）**：[`yeban_record::RecordReceiver`]，
@@ -4215,6 +4216,7 @@ impl EngineRuntime {
             );
             put!(monitor, Arc::new(MonitorControls::new()));
             put!(monitor_bypass, false);
+            put!(monitor_smoothers, MonitorSmoothers::new(48_000.0));
             put!(input_monitor, Arc::new(InputMonitorControls::new()));
             put!(input_monitor_receiver, None);
             put!(input_monitor_handover, None);
@@ -5116,21 +5118,30 @@ impl EngineRuntime {
                 let (mon_enabled, mon_armed, mon_gain, mon_lost) = self.input_monitor.snapshot();
                 if let Some(receiver) = self.input_monitor_receiver.as_mut() {
                     if mon_enabled && mon_armed && !mon_lost {
-                        let _ = drain_input_monitor(
+                        let smoother = self.monitor_smoothers.input_gain_smoother(mon_gain);
+                        let _ = drain_input_monitor_smoothed(
                             receiver,
                             &mut left[..n],
                             &mut right[..n],
                             n,
-                            mon_gain,
+                            smoother,
                         );
                     } else {
                         let _ = discard_input_monitor(receiver);
                     }
                 }
                 let (bus, bus_gain, bus_mute) = self.monitor.snapshot_bus();
-                apply_monitor_bus(&mut left[..n], &mut right[..n], bus, bus_gain, bus_mute);
                 let (dim, mono, side) = self.monitor.snapshot();
-                apply_monitor(&mut left[..n], &mut right[..n], dim, mono, side);
+                self.monitor_smoothers.apply(
+                    &mut left[..n],
+                    &mut right[..n],
+                    bus,
+                    bus_gain,
+                    bus_mute,
+                    dim,
+                    mono,
+                    side,
+                );
             }
             if channels == 2 {
                 for (frame, pair) in output[offset * 2..(offset + n) * 2]

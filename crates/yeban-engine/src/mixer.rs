@@ -478,3 +478,138 @@ pub fn crossfade_gains(t: f32) -> (f32, f32) {
     let angle = clamped * core::f32::consts::FRAC_PI_2;
     (libm::cosf(angle), libm::sinf(angle))
 }
+
+/// 控制室监听与输入监听的零分配逐样本平滑器组：
+/// 消除实时切换 DIM / MONO / SIDE / MUTE / A-B 监听总线或拖动监听音量时的爆音。
+#[derive(Clone, Debug)]
+pub struct MonitorSmoothers {
+    initialized: bool,
+    input_gain: yeban_dsp::smoothing::ParamSmoother,
+    bus_gain: yeban_dsp::smoothing::ParamSmoother,
+    bus_b_mix: yeban_dsp::smoothing::ParamSmoother,
+    dim_gain: yeban_dsp::smoothing::ParamSmoother,
+    mono_mix: yeban_dsp::smoothing::ParamSmoother,
+    side_mix: yeban_dsp::smoothing::ParamSmoother,
+}
+
+impl MonitorSmoothers {
+    /// 按给定采样率构造控制室平滑器（5 ms 默认时间常数，纯标量零堆分配）。
+    #[must_use]
+    pub fn new(sample_rate: f32) -> Self {
+        use yeban_dsp::smoothing::ParamSmoother;
+        let mut bus_gain = ParamSmoother::with_default_time(sample_rate);
+        bus_gain.snap_to(1.0);
+        let mut dim_gain = ParamSmoother::with_default_time(sample_rate);
+        dim_gain.snap_to(1.0);
+        Self {
+            initialized: false,
+            input_gain: ParamSmoother::with_default_time(sample_rate),
+            bus_gain,
+            bus_b_mix: ParamSmoother::with_default_time(sample_rate),
+            dim_gain,
+            mono_mix: ParamSmoother::with_default_time(sample_rate),
+            side_mix: ParamSmoother::with_default_time(sample_rate),
+        }
+    }
+
+    /// 准备输入监听平滑器（首块直接对齐目标，后续实时跳变 5 ms 平滑）。
+    pub fn input_gain_smoother(&mut self, target: f32) -> &mut yeban_dsp::smoothing::ParamSmoother {
+        if !self.initialized {
+            self.input_gain.snap_to(target);
+        } else {
+            self.input_gain.set_target(target);
+        }
+        &mut self.input_gain
+    }
+
+    /// 逐样本平滑施加监听总线（A/B + gain + mute）与 DIM / MONO / SIDE 开关。
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        bus: MonitorBus,
+        bus_gain: f32,
+        bus_mute: bool,
+        dim: bool,
+        mono: bool,
+        side: bool,
+    ) {
+        let target_bus_gain = if bus_mute { 0.0 } else { bus_gain };
+        let target_bus_b = if matches!(bus, MonitorBus::B) {
+            1.0
+        } else {
+            0.0
+        };
+        let target_dim = if dim { MONITOR_DIM_GAIN } else { 1.0 };
+        let target_mono = if mono { 1.0 } else { 0.0 };
+        let target_side = if side { 1.0 } else { 0.0 };
+
+        if !self.initialized {
+            self.bus_gain.snap_to(target_bus_gain);
+            self.bus_b_mix.snap_to(target_bus_b);
+            self.dim_gain.snap_to(target_dim);
+            self.mono_mix.snap_to(target_mono);
+            self.side_mix.snap_to(target_side);
+            self.initialized = true;
+        } else {
+            self.bus_gain.set_target(target_bus_gain);
+            self.bus_b_mix.set_target(target_bus_b);
+            self.dim_gain.set_target(target_dim);
+            self.mono_mix.set_target(target_mono);
+            self.side_mix.set_target(target_side);
+        }
+
+        // 全部平滑器均已收敛且处于透明直通态时直接跳过循环
+        let fast_bypass = self.bus_gain.is_settled()
+            && self.bus_b_mix.is_settled()
+            && self.dim_gain.is_settled()
+            && self.mono_mix.is_settled()
+            && self.side_mix.is_settled()
+            && self.bus_gain.value() == 1.0
+            && self.bus_b_mix.value() == 0.0
+            && self.dim_gain.value() == 1.0
+            && self.mono_mix.value() == 0.0
+            && self.side_mix.value() == 0.0;
+        if fast_bypass {
+            return;
+        }
+
+        let n = left.len().min(right.len());
+        for i in 0..n {
+            let bg = self.bus_gain.process();
+            let bb = self.bus_b_mix.process();
+            let dg = self.dim_gain.process();
+            let mm = self.mono_mix.process();
+            let sm = self.side_mix.process();
+
+            let mut l = left[i];
+            let mut r = right[i];
+
+            // 1. MonitorBus A/B (B = mono fold-down) + bus gain / mute
+            if bb != 0.0 {
+                let m = (l + r) * 0.5;
+                l += (m - l) * bb;
+                r += (m - r) * bb;
+            }
+            l *= bg;
+            r *= bg;
+
+            // 2. SIDE (L - R)
+            if sm != 0.0 {
+                let s = l - r;
+                l += (s - l) * sm;
+                r += (s - r) * sm;
+            }
+            // 3. MONO ((L + R) * 0.5)
+            if mm != 0.0 {
+                let m = (l + r) * 0.5;
+                l += (m - l) * mm;
+                r += (m - r) * mm;
+            }
+            // 4. DIM
+            left[i] = l * dg;
+            right[i] = r * dg;
+        }
+    }
+}
