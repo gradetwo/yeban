@@ -129,26 +129,48 @@ pub struct PresetReverb {
     pub reverb_wet: f32,
     /// 预延迟（秒）。
     pub reverb_predelay_s: f32,
+    /// 空间类型（0=Room / 1=Plate / 2=Hall / 3=Spring）；缺省不写 = Room。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverb_kind: Option<f32>,
+    /// 混响时间 T60（秒）；缺省不写 = 由 reverb_size 决定。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverb_decay_s: Option<f32>,
+    /// 瞬态自闪避量（0..1）；缺省不写 = 0。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverb_duck: Option<f32>,
 }
 
 impl PresetReverb {
     /// 本段的参数名全集（与 JSON 键、引擎参数名同一组字符串）。
-    pub const ENGINE_PARAMS: [&'static str; 4] = [
+    pub const ENGINE_PARAMS: [&'static str; 7] = [
         "reverb_size",
         "reverb_damp",
         "reverb_wet",
         "reverb_predelay_s",
+        "reverb_kind",
+        "reverb_decay_s",
+        "reverb_duck",
     ];
 
     /// 投影成引擎参数对（键名原样，不再加前缀）。
     #[must_use]
     pub fn param_pairs(&self) -> Vec<(String, f32)> {
-        vec![
+        let mut pairs = vec![
             ("reverb_size".to_owned(), self.reverb_size),
             ("reverb_damp".to_owned(), self.reverb_damp),
             ("reverb_wet".to_owned(), self.reverb_wet),
             ("reverb_predelay_s".to_owned(), self.reverb_predelay_s),
-        ]
+        ];
+        if let Some(kind) = self.reverb_kind {
+            pairs.push(("reverb_kind".to_owned(), kind));
+        }
+        if let Some(decay_s) = self.reverb_decay_s {
+            pairs.push(("reverb_decay_s".to_owned(), decay_s));
+        }
+        if let Some(duck) = self.reverb_duck {
+            pairs.push(("reverb_duck".to_owned(), duck));
+        }
+        pairs
     }
 
     /// 从轨上 `Preset: Reverb` 设备的引擎参数名反向收段（另存预制的路径）。
@@ -157,12 +179,18 @@ impl PresetReverb {
         let mut reverb_damp: Option<f32> = None;
         let mut reverb_wet: Option<f32> = None;
         let mut reverb_predelay_s: Option<f32> = None;
+        let mut reverb_kind: Option<f32> = None;
+        let mut reverb_decay_s: Option<f32> = None;
+        let mut reverb_duck: Option<f32> = None;
         for (name, value) in params {
             let slot = match name.as_str() {
                 "reverb_size" => &mut reverb_size,
                 "reverb_damp" => &mut reverb_damp,
                 "reverb_wet" | "reverb_wet_mix" => &mut reverb_wet,
                 "reverb_predelay_s" | "reverb_predelay" => &mut reverb_predelay_s,
+                "reverb_kind" => &mut reverb_kind,
+                "reverb_decay_s" | "reverb_decay" => &mut reverb_decay_s,
+                "reverb_duck" => &mut reverb_duck,
                 other => {
                     return Err(format!(
                         "混响段含引擎不认的键 `{other}`（只认 {}）",
@@ -185,6 +213,9 @@ impl PresetReverb {
             reverb_wet: reverb_wet.ok_or_else(|| "混响段缺 `reverb_wet`".to_owned())?,
             reverb_predelay_s: reverb_predelay_s
                 .ok_or_else(|| "混响段缺 `reverb_predelay_s`".to_owned())?,
+            reverb_kind,
+            reverb_decay_s,
+            reverb_duck,
         })
     }
 }
@@ -412,9 +443,8 @@ impl Preset {
                 detail: "适用乐器不得为空".to_owned(),
             });
         }
-        if self.instrument_sfz.trim().is_empty()
-            && !(self.scope == PresetScope::Track && self.instrument == "internal")
-        {
+        if self.instrument_sfz.trim().is_empty() && !is_internal_instrument_slug(&self.instrument) {
+
             return Err(PresetError::InvalidField {
                 field: "instrument_sfz",
                 detail: "乐器 SFZ 路径不得为空".to_owned(),
@@ -513,17 +543,60 @@ pub fn validate_preset_id(id: &str) -> Result<(), PresetError> {
     }
 }
 
-/// 首批 6 件工厂预制的标识（设计稿 §3，全部是单乐器 SFZ，数值草案待耳验）。
-pub const FACTORY_PRESET_IDS: [&str; 6] = [
+/// 判断乐器 slug 是否为内置非采样器音源（无外部 SFZ 依赖，开箱即用）。
+#[must_use]
+pub fn is_internal_instrument_slug(slug: &str) -> bool {
+    matches!(slug, "internal" | "yeban-synth" | "yeban-modal")
+}
+
+/// 全量 40 件工厂预制的标识（10 件内置零下载音源 + 30 件已登记 SFZ 乐器）。
+pub const FACTORY_PRESET_IDS: [&str; 40] = [
+    // 内置合成器（yeban-synth，6 件，零下载开箱即用）
+    "sys:yeban-synth:warm-analog-pad",
+    "sys:yeban-synth:hollow-lead",
+    "sys:yeban-synth:warm-organ",
+    "sys:yeban-synth:fm-bell",
+    "sys:yeban-synth:glass-pluck",
+    "sys:yeban-synth:sub-bass",
+    // 内置模态共振器（yeban-modal，4 件，覆盖 弦/梁/膜/板 四种物理模型）
+    "sys:yeban-modal:plucked-string",
+    "sys:yeban-modal:marimba-bar",
+    "sys:yeban-modal:concert-timpani",
+    "sys:yeban-modal:glass-plate",
+    // 30 件已登记 SFZ 采样乐器（每乐器 1 件默认耳验预制）
     "sys:salamander-grand:piano-warm-room",
     "sys:karoryfer-bigcat-cello:cello-warm-hall",
     "sys:freepats-spanish-classical-guitar:guitar-warm-room",
     "sys:ixox-flute:flute-airy-hall",
     "sys:karoryfer-bear-sax:sax-warm-room",
     "sys:karoryfer-big-rusty-drums:drums-punchy-room",
+    "sys:aliexpress-erhu:erhu-silk-hall",
+    "sys:body-percussion:body-perc-tight-room",
+    "sys:cithara-barbarica:cithara-ancient-hall",
+    "sys:discord-gm-sitar:sitar-shimmer-hall",
+    "sys:dsmolken-double-bass:double-bass-warm-hall",
+    "sys:freepats-button-accordion-hn:accordion-warm-room",
+    "sys:freepats-drawbar-organ:drawbar-organ-rotary-room",
+    "sys:freepats-electric-bass-yr:electric-bass-punchy",
+    "sys:freepats-fsbs-dist2:dist-guitar-crunch-room",
+    "sys:freepats-percussive-organ:percussive-organ-warm-room",
+    "sys:ganjo:ganjo-bright-room",
+    "sys:hungarian-zither:zither-airy-hall",
+    "sys:karoryfer-272-merry-orks:merry-orks-epic-hall",
+    "sys:karoryfer-black-and-blue-basses:black-blue-bass-deep",
+    "sys:karoryfer-cowsynth:cowsynth-retro-room",
+    "sys:karoryfer-emilyguitar:emily-guitar-clean-room",
+    "sys:karoryfer-meatbass:meatbass-arco-hall",
+    "sys:karoryfer-pastabass:pastabass-tight-groove",
+    "sys:karoryfer-squidpipes:squidpipes-highland-hall",
+    "sys:karoryfer-string-cyborgs:string-cyborgs-cinematic-hall",
+    "sys:mtg-solo-sax:soprano-sax-silky-room",
+    "sys:vcsl:vcsl-orchestral-hall",
+    "sys:virtuosity-drums-basic:virtuosity-drums-studio",
+    "sys:vsco2ce:vsco2ce-orchestral-hall",
 ];
 
-/// 某标识是不是首批工厂预制之一。
+/// 某标识是不是工厂预制之一。
 #[must_use]
 pub fn is_factory_preset(id: &str) -> bool {
     FACTORY_PRESET_IDS.contains(&id)
@@ -533,6 +606,8 @@ pub fn is_factory_preset(id: &str) -> bool {
 #[must_use]
 pub fn default_preset_id_for_instrument(slug: &str) -> Option<&'static str> {
     match slug {
+        "yeban-synth" => Some("sys:yeban-synth:warm-analog-pad"),
+        "yeban-modal" => Some("sys:yeban-modal:plucked-string"),
         "salamander-grand" => Some("sys:salamander-grand:piano-warm-room"),
         "karoryfer-bigcat-cello" => Some("sys:karoryfer-bigcat-cello:cello-warm-hall"),
         "freepats-spanish-classical-guitar" => {
@@ -541,44 +616,214 @@ pub fn default_preset_id_for_instrument(slug: &str) -> Option<&'static str> {
         "ixox-flute" => Some("sys:ixox-flute:flute-airy-hall"),
         "karoryfer-bear-sax" => Some("sys:karoryfer-bear-sax:sax-warm-room"),
         "karoryfer-big-rusty-drums" => Some("sys:karoryfer-big-rusty-drums:drums-punchy-room"),
+        "aliexpress-erhu" => Some("sys:aliexpress-erhu:erhu-silk-hall"),
+        "body-percussion" => Some("sys:body-percussion:body-perc-tight-room"),
+        "cithara-barbarica" => Some("sys:cithara-barbarica:cithara-ancient-hall"),
+        "discord-gm-sitar" => Some("sys:discord-gm-sitar:sitar-shimmer-hall"),
+        "dsmolken-double-bass" => Some("sys:dsmolken-double-bass:double-bass-warm-hall"),
+        "freepats-button-accordion-hn" => {
+            Some("sys:freepats-button-accordion-hn:accordion-warm-room")
+        }
+        "freepats-drawbar-organ" => Some("sys:freepats-drawbar-organ:drawbar-organ-rotary-room"),
+        "freepats-electric-bass-yr" => Some("sys:freepats-electric-bass-yr:electric-bass-punchy"),
+        "freepats-fsbs-dist2" => Some("sys:freepats-fsbs-dist2:dist-guitar-crunch-room"),
+        "freepats-percussive-organ" => {
+            Some("sys:freepats-percussive-organ:percussive-organ-warm-room")
+        }
+        "ganjo" => Some("sys:ganjo:ganjo-bright-room"),
+        "hungarian-zither" => Some("sys:hungarian-zither:zither-airy-hall"),
+        "karoryfer-272-merry-orks" => Some("sys:karoryfer-272-merry-orks:merry-orks-epic-hall"),
+        "karoryfer-black-and-blue-basses" => {
+            Some("sys:karoryfer-black-and-blue-basses:black-blue-bass-deep")
+        }
+        "karoryfer-cowsynth" => Some("sys:karoryfer-cowsynth:cowsynth-retro-room"),
+        "karoryfer-emilyguitar" => Some("sys:karoryfer-emilyguitar:emily-guitar-clean-room"),
+        "karoryfer-meatbass" => Some("sys:karoryfer-meatbass:meatbass-arco-hall"),
+        "karoryfer-pastabass" => Some("sys:karoryfer-pastabass:pastabass-tight-groove"),
+        "karoryfer-squidpipes" => Some("sys:karoryfer-squidpipes:squidpipes-highland-hall"),
+        "karoryfer-string-cyborgs" => {
+            Some("sys:karoryfer-string-cyborgs:string-cyborgs-cinematic-hall")
+        }
+        "mtg-solo-sax" => Some("sys:mtg-solo-sax:soprano-sax-silky-room"),
+        "vcsl" => Some("sys:vcsl:vcsl-orchestral-hall"),
+        "virtuosity-drums-basic" => Some("sys:virtuosity-drums-basic:virtuosity-drums-studio"),
+        "vsco2ce" => Some("sys:vsco2ce:vsco2ce-orchestral-hall"),
         _ => None,
     }
 }
 
-/// 乐器 slug → 该乐器的 SFZ 路径（库根相对形式，按
+/// 所有已登记 SFZ 乐器的 `(slug, 主 SFZ 路径, 目录名)`。
+const SFZ_INSTRUMENT_TABLE: [(&str, &str, &str); 30] = [
+    (
+        "salamander-grand",
+        "assets/samples/salamander-grand/Salamander Grand Piano V3.sfz",
+        "salamander-grand",
+    ),
+    (
+        "karoryfer-bigcat-cello",
+        "assets/samples/karoryfer-bigcat-cello/Programs/01- Bowed (velocity layer).sfz",
+        "karoryfer-bigcat-cello",
+    ),
+    (
+        "freepats-spanish-classical-guitar",
+        "assets/samples/freepats-spanish-classical-guitar/SpanishClassicalGuitar-20190618.sfz",
+        "freepats-spanish-classical-guitar",
+    ),
+    (
+        "ixox-flute",
+        "assets/samples/ixox-flute/Ixox Flute.sfz",
+        "ixox-flute",
+    ),
+    (
+        "karoryfer-bear-sax",
+        "assets/samples/karoryfer-bear-sax/Programs/1-solo-mono.sfz",
+        "karoryfer-bear-sax",
+    ),
+    (
+        "karoryfer-big-rusty-drums",
+        "assets/samples/karoryfer-big-rusty-drums/Programs/01-full.sfz",
+        "karoryfer-big-rusty-drums",
+    ),
+    (
+        "aliexpress-erhu",
+        "assets/samples/aliexpress-erhu/Programs/02-erhu_long.sfz",
+        "aliexpress-erhu",
+    ),
+    (
+        "body-percussion",
+        "assets/samples/body-percussion/Programs/body.sfz",
+        "body-percussion",
+    ),
+    (
+        "cithara-barbarica",
+        "assets/samples/cithara-barbarica/Programs/02-cithara_barbarica_finger.sfz",
+        "cithara-barbarica",
+    ),
+    (
+        "discord-gm-sitar",
+        "assets/samples/discord-gm-sitar/Discord GM/Melodic/105-Sitar.sfz",
+        "discord-gm-sitar",
+    ),
+    (
+        "dsmolken-double-bass",
+        "assets/samples/dsmolken-double-bass/d_smolken_rubner_bass_arco.sfz",
+        "dsmolken-double-bass",
+    ),
+    (
+        "freepats-button-accordion-hn",
+        "assets/samples/freepats-button-accordion-hn/PRESET Button Accordion HN tuned.sfz",
+        "freepats-button-accordion-hn",
+    ),
+    (
+        "freepats-drawbar-organ",
+        "assets/samples/freepats-drawbar-organ/DrawbarOrganEmulation-SFZ-20190712/DrawbarOrganEmulation-20190712.sfz",
+        "freepats-drawbar-organ",
+    ),
+    (
+        "freepats-electric-bass-yr",
+        "assets/samples/freepats-electric-bass-yr/FingerBassYR 20190930.sfz",
+        "freepats-electric-bass-yr",
+    ),
+    (
+        "freepats-fsbs-dist2",
+        "assets/samples/freepats-fsbs-dist2/EGuitarFSBS-dist2 bridge 20220911.sfz",
+        "freepats-fsbs-dist2",
+    ),
+    (
+        "freepats-percussive-organ",
+        "assets/samples/freepats-percussive-organ/PercussiveOrganEmulation-SFZ-20190715/PercussiveOrganEmulation-20190715.sfz",
+        "freepats-percussive-organ",
+    ),
+    ("ganjo", "assets/samples/ganjo/ganjo.sfz", "ganjo"),
+    (
+        "hungarian-zither",
+        "assets/samples/hungarian-zither/Programs/hungarian_zither.sfz",
+        "hungarian-zither",
+    ),
+    (
+        "karoryfer-272-merry-orks",
+        "assets/samples/karoryfer-272-merry-orks/ork_vocals.sfz",
+        "karoryfer-272-merry-orks",
+    ),
+    (
+        "karoryfer-black-and-blue-basses",
+        "assets/samples/karoryfer-black-and-blue-basses/Programs/01-darkblack_keysw.sfz",
+        "karoryfer-black-and-blue-basses",
+    ),
+    (
+        "karoryfer-cowsynth",
+        "assets/samples/karoryfer-cowsynth/cowsynth_baggy.sfz",
+        "karoryfer-cowsynth",
+    ),
+    (
+        "karoryfer-emilyguitar",
+        "assets/samples/karoryfer-emilyguitar/Emilyguitar/emily_basic.sfz",
+        "karoryfer-emilyguitar",
+    ),
+    (
+        "karoryfer-meatbass",
+        "assets/samples/karoryfer-meatbass/Meatbass/Programs/01_arco_modwheel.sfz",
+        "karoryfer-meatbass",
+    ),
+    (
+        "karoryfer-pastabass",
+        "assets/samples/karoryfer-pastabass/linguine.sfz",
+        "karoryfer-pastabass",
+    ),
+    (
+        "karoryfer-squidpipes",
+        "assets/samples/karoryfer-squidpipes/Programs/01-squidpipes.sfz",
+        "karoryfer-squidpipes",
+    ),
+    (
+        "karoryfer-string-cyborgs",
+        "assets/samples/karoryfer-string-cyborgs/Programs/Blackheart.sfz",
+        "karoryfer-string-cyborgs",
+    ),
+    (
+        "mtg-solo-sax",
+        "assets/samples/mtg-solo-sax/MTG Solo Saxophones/MTG Soprano Sax.sfz",
+        "mtg-solo-sax",
+    ),
+    (
+        "vcsl",
+        "assets/samples/vcsl/Idiophones/Struck Idiophones/Marimba.sfz",
+        "vcsl",
+    ),
+    (
+        "virtuosity-drums-basic",
+        "assets/samples/virtuosity-drums/Programs/01-basic-kit.sfz",
+        "virtuosity-drums",
+    ),
+    (
+        "vsco2ce",
+        "assets/samples/vsco2ce/ViolinEnsSusVib.sfz",
+        "vsco2ce",
+    ),
+];
+
+/// 乐器 slug → 该乐器的主 SFZ 路径（库根相对形式）。
 #[must_use]
 pub fn instrument_sfz_path(slug: &str) -> Option<&'static str> {
-    match slug {
-        "salamander-grand" => Some("assets/samples/salamander-grand/Salamander Grand Piano V3.sfz"),
-        "karoryfer-bigcat-cello" => {
-            Some("assets/samples/karoryfer-bigcat-cello/Programs/01- Bowed (velocity layer).sfz")
-        }
-        "freepats-spanish-classical-guitar" => Some(
-            "assets/samples/freepats-spanish-classical-guitar/SpanishClassicalGuitar-20190618.sfz",
-        ),
-        "ixox-flute" => Some("assets/samples/ixox-flute/Ixox Flute.sfz"),
-        "karoryfer-bear-sax" => Some("assets/samples/karoryfer-bear-sax/Programs/1-solo-mono.sfz"),
-        "karoryfer-big-rusty-drums" => {
-            Some("assets/samples/karoryfer-big-rusty-drums/Programs/01-full.sfz")
-        }
-        _ => None,
-    }
+    SFZ_INSTRUMENT_TABLE
+        .iter()
+        .find(|(known, _, _)| *known == slug)
+        .map(|(_, sfz, _)| *sfz)
 }
 
-/// SFZ 路径（库根相对或绝对均可，按后缀匹配）→ 乐器 slug。
+/// SFZ 路径（库根相对或绝对均可，先按主 SFZ 后缀匹配，再按目录前缀回退）→ 乐器 slug。
 #[must_use]
 pub fn slug_for_sfz_path(path: &str) -> Option<&'static str> {
-    for slug in [
-        "salamander-grand",
-        "karoryfer-bigcat-cello",
-        "freepats-spanish-classical-guitar",
-        "ixox-flute",
-        "karoryfer-bear-sax",
-        "karoryfer-big-rusty-drums",
-    ] {
-        if let Some(sfz) = instrument_sfz_path(slug)
-            && path.ends_with(sfz)
-        {
+    let normalized = path.replace('\\', "/");
+    for (slug, sfz, _) in SFZ_INSTRUMENT_TABLE {
+        if normalized.ends_with(sfz) {
+            return Some(slug);
+        }
+    }
+    for (slug, _, dir) in SFZ_INSTRUMENT_TABLE {
+        let marker = format!("/{dir}/");
+        let rel_prefix = format!("{dir}/");
+        if normalized.contains(&marker) || normalized.starts_with(&rel_prefix) {
             return Some(slug);
         }
     }
@@ -961,7 +1206,7 @@ pub fn effect_param_pairs(kind: &str, params: &Value) -> Vec<(String, f32)> {
         "reverb" => "reverb",
         "convolution" => "conv",
         "delay" => "delay",
-        "saturation" => "sat",
+        "saturation" => "saturation",
         _ => return pairs,
     };
     for (field, value) in object {

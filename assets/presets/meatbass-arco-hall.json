@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "id": "sys:karoryfer-meatbass:meatbass-arco-hall",
+  "name": "Meatbass Arco Hall",
+  "instrument": "karoryfer-meatbass",
+  "instrument_sfz": "assets/samples/karoryfer-meatbass/Meatbass/Programs/01_arco_modwheel.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 36.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.4,
+      "low_freq": 105.0,
+      "mid_gain": -1.0,
+      "mid_freq": 280.0,
+      "mid_q": 1.1,
+      "high_gain": 1.0,
+      "high_freq": 4000.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -17.0,
+      "ratio": 2.8,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.02,
+      "release_s": 0.18,
+      "makeup_db": 1.0
+    },
+    "dyn_eq": {
+      "freq_hz": 230.0,
+      "threshold_db": -20.0,
+      "max_cut_db": 2.5,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 0.95,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 115.0,
+    "output_gain_db": 6.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.14
+  },
+  "sends": [
+    {
+      "aux": "Hall",
+      "gain_db": -14.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "低频厚度",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "厅堂感",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "reverb": {
+    "reverb_size": 0.62,
+    "reverb_damp": 0.48,
+    "reverb_wet": 0.22,
+    "reverb_predelay_s": 0.02,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 1.8,
+    "reverb_duck": 0.15
+  },
+  "draft": false
+}

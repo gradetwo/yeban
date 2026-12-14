@@ -1,0 +1,193 @@
+{
+  "format": 1,
+  "id": "sys:yeban-synth:warm-analog-pad",
+  "name": "Warm Analog Pad",
+  "instrument": "yeban-synth",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 110.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": -1.0,
+      "low_freq": 180.0,
+      "mid_gain": -1.2,
+      "mid_freq": 420.0,
+      "mid_q": 1.1,
+      "high_gain": 2.0,
+      "high_freq": 6500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -20.0,
+      "ratio": 2.0,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.03,
+      "release_s": 0.25,
+      "makeup_db": 0.0
+    },
+    "dyn_eq": {
+      "freq_hz": 300.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.42,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 140.0,
+    "output_gain_db": 1.8
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [
+    {
+      "aux": "Hall",
+      "gain_db": -12.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "空间感",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "明亮度",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.14,
+    "mix": 0.35,
+    "trim_db": 0.0,
+    "hf_hz": 11000.0,
+    "asym": 0.06
+  },
+  "reverb": {
+    "reverb_size": 0.78,
+    "reverb_damp": 0.42,
+    "reverb_wet": 0.34,
+    "reverb_predelay_s": 0.028,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 2.8,
+    "reverb_duck": 0.15
+  },
+  "devices": [
+    {
+      "id": "0VK2FS4DJVG2MYA12SPDZZS9QK",
+      "name": "Warm Analog Pad",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "cutoff_hz",
+          "value": 1650.0
+        },
+        {
+          "name": "resonance",
+          "value": 0.16
+        },
+        {
+          "name": "drive",
+          "value": 0.08
+        },
+        {
+          "name": "osc1_wave",
+          "value": 2.0
+        },
+        {
+          "name": "osc2_wave",
+          "value": 1.0
+        },
+        {
+          "name": "osc1_level",
+          "value": 0.72
+        },
+        {
+          "name": "osc1_detune_cents",
+          "value": -9.0
+        },
+        {
+          "name": "osc2_level",
+          "value": 0.58
+        },
+        {
+          "name": "osc2_detune_cents",
+          "value": 9.0
+        },
+        {
+          "name": "attack_s",
+          "value": 0.32
+        },
+        {
+          "name": "decay_s",
+          "value": 0.55
+        },
+        {
+          "name": "sustain",
+          "value": 0.78
+        },
+        {
+          "name": "release_s",
+          "value": 0.85
+        },
+        {
+          "name": "lfo_wave",
+          "value": 0.0
+        },
+        {
+          "name": "lfo_rate_hz",
+          "value": 0.35
+        },
+        {
+          "name": "lfo_depth",
+          "value": 0.14
+        },
+        {
+          "name": "lfo_target",
+          "value": 1.0
+        },
+        {
+          "name": "filter_env_attack_s",
+          "value": 0.45
+        },
+        {
+          "name": "filter_env_decay_s",
+          "value": 1.2
+        },
+        {
+          "name": "filter_env_sustain",
+          "value": 0.45
+        },
+        {
+          "name": "filter_env_release_s",
+          "value": 0.9
+        },
+        {
+          "name": "filter_env_depth",
+          "value": 0.32
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

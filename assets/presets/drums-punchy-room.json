@@ -6,25 +6,23 @@
   "instrument_sfz": "assets/samples/karoryfer-big-rusty-drums/Programs/01-full.sfz",
   "scope": "instrument",
   "author": "Yeban factory",
-  "version": "1.0.0",
-  "draft": true,
-  "draftNote": "设计稿 §3 散文草案：通道条压缩较重，磁带饱和轻量；发送到 Room Aux（-20 dB）。数值全是草案，待耳验。",
+  "version": "1.1.0",
   "strip": {
     "input_gain_db": 0.0,
     "hpf": {
-      "freq_hz": 0.0
+      "freq_hz": 32.0
     },
     "eq_enabled": true,
     "eq": {
-      "low_gain": 0.0,
-      "low_freq": 200.0,
-      "mid_gain": 0.0,
-      "mid_freq": 1000.0,
-      "mid_q": 0.9,
-      "high_gain": 0.0,
-      "high_freq": 4000.0
+      "low_gain": 1.5,
+      "low_freq": 95.0,
+      "mid_gain": -1.5,
+      "mid_freq": 420.0,
+      "mid_q": 1.1,
+      "high_gain": 1.8,
+      "high_freq": 6500.0
     },
-    "filter_enabled": true,
+    "filter_enabled": false,
     "filter": {
       "cutoff_hz": 20000.0,
       "resonance": 0.0,
@@ -32,31 +30,35 @@
     },
     "compressor_enabled": true,
     "compressor": {
-      "threshold_db": -12.0,
-      "ratio": 4.0,
+      "threshold_db": -14.0,
+      "ratio": 3.5,
       "knee_db": 6.0,
       "detector_s": 0.005,
-      "attack_s": 0.005,
-      "release_s": 0.1,
-      "makeup_db": 2.0
+      "attack_s": 0.014,
+      "release_s": 0.09,
+      "makeup_db": 1.5
     },
     "dyn_eq": {
-      "freq_hz": 300.0,
-      "threshold_db": -24.0,
-      "max_cut_db": 0.0,
-      "q": 0.9,
-      "ratio": 4.0
+      "freq_hz": 380.0,
+      "threshold_db": -20.0,
+      "max_cut_db": 2.0,
+      "q": 1.2,
+      "ratio": 3.0
     },
-    "width": 1.0,
+    "width": 1.06,
     "ms_mid_gain_db": 0.0,
     "ms_mid_freq_hz": 2000.0,
-    "mono_below_hz": 0.0,
-    "output_gain_db": 0.0
+    "mono_below_hz": 110.0,
+    "output_gain_db": -2.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
   },
   "sends": [
     {
       "aux": "Room",
-      "gain_db": -20.0,
+      "gain_db": -18.0,
       "effect": "freeverb"
     }
   ],
@@ -73,16 +75,20 @@
     }
   ],
   "saturation": {
-    "drive": 0.15,
-    "mix": 0.5,
+    "drive": 0.2,
+    "mix": 0.4,
     "trim_db": 0.0,
-    "hf_hz": 20000.0,
-    "asym": 0.0
+    "hf_hz": 14000.0,
+    "asym": 0.08
   },
   "reverb": {
-    "reverb_size": 0.45,
-    "reverb_damp": 0.35,
-    "reverb_wet": 0.25,
-    "reverb_predelay_s": 0.012
-  }
+    "reverb_size": 0.42,
+    "reverb_damp": 0.44,
+    "reverb_wet": 0.14,
+    "reverb_predelay_s": 0.01,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 0.95,
+    "reverb_duck": 0.25
+  },
+  "draft": false
 }

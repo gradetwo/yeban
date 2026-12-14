@@ -6,57 +6,59 @@
   "instrument_sfz": "assets/samples/freepats-spanish-classical-guitar/SpanishClassicalGuitar-20190618.sfz",
   "scope": "instrument",
   "author": "Yeban factory",
-  "version": "1.0.0",
-  "draft": true,
-  "draftNote": "设计稿 §3 散文草案：通道条高通，中频微调；磁带饱和轻量；发送到 Room Aux（-18 dB）。散文未给高通频率与中频量，暂取 80 Hz 与 +1 dB，待耳验定。数值全是草案，待耳验。",
+  "version": "1.1.0",
   "strip": {
     "input_gain_db": 0.0,
     "hpf": {
-      "freq_hz": 80.0
+      "freq_hz": 85.0
     },
     "eq_enabled": true,
     "eq": {
-      "low_gain": 0.0,
-      "low_freq": 200.0,
+      "low_gain": -0.8,
+      "low_freq": 190.0,
       "mid_gain": 1.0,
-      "mid_freq": 1000.0,
-      "mid_q": 0.9,
-      "high_gain": 0.0,
-      "high_freq": 4000.0
+      "mid_freq": 1400.0,
+      "mid_q": 0.95,
+      "high_gain": 1.8,
+      "high_freq": 6000.0
     },
-    "filter_enabled": true,
+    "filter_enabled": false,
     "filter": {
       "cutoff_hz": 20000.0,
       "resonance": 0.0,
       "drive": 0.0
     },
-    "compressor_enabled": false,
+    "compressor_enabled": true,
     "compressor": {
-      "threshold_db": -12.0,
-      "ratio": 4.0,
+      "threshold_db": -18.0,
+      "ratio": 2.2,
       "knee_db": 6.0,
       "detector_s": 0.005,
-      "attack_s": 0.01,
-      "release_s": 0.1,
+      "attack_s": 0.015,
+      "release_s": 0.14,
       "makeup_db": 0.0
     },
     "dyn_eq": {
-      "freq_hz": 300.0,
-      "threshold_db": -24.0,
-      "max_cut_db": 0.0,
-      "q": 0.9,
-      "ratio": 4.0
+      "freq_hz": 240.0,
+      "threshold_db": -22.0,
+      "max_cut_db": 2.5,
+      "q": 1.2,
+      "ratio": 3.0
     },
-    "width": 1.0,
+    "width": 1.12,
     "ms_mid_gain_db": 0.0,
     "ms_mid_freq_hz": 2000.0,
-    "mono_below_hz": 0.0,
-    "output_gain_db": 0.0
+    "mono_below_hz": 110.0,
+    "output_gain_db": 3.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.18
   },
   "sends": [
     {
       "aux": "Room",
-      "gain_db": -18.0,
+      "gain_db": -16.0,
       "effect": "freeverb"
     }
   ],
@@ -73,16 +75,20 @@
     }
   ],
   "saturation": {
-    "drive": 0.15,
-    "mix": 0.5,
+    "drive": 0.12,
+    "mix": 0.35,
     "trim_db": 0.0,
-    "hf_hz": 20000.0,
-    "asym": 0.0
+    "hf_hz": 14000.0,
+    "asym": 0.05
   },
   "reverb": {
-    "reverb_size": 0.45,
-    "reverb_damp": 0.35,
-    "reverb_wet": 0.25,
-    "reverb_predelay_s": 0.012
-  }
+    "reverb_size": 0.48,
+    "reverb_damp": 0.36,
+    "reverb_wet": 0.22,
+    "reverb_predelay_s": 0.016,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 1.3,
+    "reverb_duck": 0.15
+  },
+  "draft": false
 }

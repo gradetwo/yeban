@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "id": "sys:vsco2ce:vsco2ce-orchestral-hall",
+  "name": "VSCO2 Violin Ensemble Hall",
+  "instrument": "vsco2ce",
+  "instrument_sfz": "assets/samples/vsco2ce/ViolinEnsSusVib.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 140.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": -0.6,
+      "low_freq": 240.0,
+      "mid_gain": 0.6,
+      "mid_freq": 1400.0,
+      "mid_q": 0.95,
+      "high_gain": 1.8,
+      "high_freq": 6500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -20.0,
+      "ratio": 2.0,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.028,
+      "release_s": 0.22,
+      "makeup_db": 0.0
+    },
+    "dyn_eq": {
+      "freq_hz": 2800.0,
+      "threshold_db": -20.0,
+      "max_cut_db": 2.2,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.22,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 150.0,
+    "output_gain_db": 6.5,
+    "stereo": {
+      "width": 0.78
+    }
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [
+    {
+      "aux": "Hall",
+      "gain_db": -11.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "厅堂感",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "光泽度",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "reverb": {
+    "reverb_size": 0.76,
+    "reverb_damp": 0.36,
+    "reverb_wet": 0.3,
+    "reverb_predelay_s": 0.026,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 2.4,
+    "reverb_duck": 0.12
+  },
+  "draft": false
+}

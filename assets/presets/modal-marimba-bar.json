@@ -1,0 +1,150 @@
+{
+  "format": 1,
+  "id": "sys:yeban-modal:marimba-bar",
+  "name": "Modal Marimba Bar",
+  "instrument": "yeban-modal",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 90.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.8,
+      "low_freq": 220.0,
+      "mid_gain": 1.0,
+      "mid_freq": 850.0,
+      "mid_q": 1.0,
+      "high_gain": 0.8,
+      "high_freq": 5500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -18.0,
+      "ratio": 2.8,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.004,
+      "release_s": 0.12,
+      "makeup_db": 1.0
+    },
+    "dyn_eq": {
+      "freq_hz": 300.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.18,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 130.0,
+    "output_gain_db": -3.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": -0.14
+  },
+  "sends": [
+    {
+      "aux": "Room",
+      "gain_db": -15.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "木质感",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "混响量",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "reverb": {
+    "reverb_size": 0.48,
+    "reverb_damp": 0.42,
+    "reverb_wet": 0.22,
+    "reverb_predelay_s": 0.014,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 1.2,
+    "reverb_duck": 0.15
+  },
+  "devices": [
+    {
+      "id": "1NVPHXA94YY312M9RZPNTZ777V",
+      "name": "Modal Marimba Bar",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "modal_model",
+          "value": 1.0
+        },
+        {
+          "name": "modal_excitation",
+          "value": 0.0
+        },
+        {
+          "name": "modal_damping",
+          "value": 0.002
+        },
+        {
+          "name": "modal_damping_slope",
+          "value": 0.012
+        },
+        {
+          "name": "modal_stiffness",
+          "value": 0.0008
+        },
+        {
+          "name": "modal_mix",
+          "value": 0.12
+        },
+        {
+          "name": "modal_aspect",
+          "value": 1.0
+        },
+        {
+          "name": "modal_excitation_x",
+          "value": 0.42
+        },
+        {
+          "name": "modal_excitation_y",
+          "value": 0.5
+        },
+        {
+          "name": "modal_pickup_x",
+          "value": 0.55
+        },
+        {
+          "name": "modal_pickup_y",
+          "value": 0.5
+        },
+        {
+          "name": "modal_coupling",
+          "value": 0.05
+        },
+        {
+          "name": "modal_coupling_ratio",
+          "value": 1.0
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

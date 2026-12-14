@@ -1,0 +1,94 @@
+{
+  "format": 1,
+  "id": "sys:discord-gm-sitar:sitar-shimmer-hall",
+  "name": "Sitar Shimmer Hall",
+  "instrument": "discord-gm-sitar",
+  "instrument_sfz": "assets/samples/discord-gm-sitar/Discord GM/Melodic/105-Sitar.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 120.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": -0.5,
+      "low_freq": 220.0,
+      "mid_gain": -0.8,
+      "mid_freq": 2600.0,
+      "mid_q": 1.3,
+      "high_gain": 1.8,
+      "high_freq": 7500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -18.0,
+      "ratio": 2.2,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.014,
+      "release_s": 0.14,
+      "makeup_db": 0.0
+    },
+    "dyn_eq": {
+      "freq_hz": 3000.0,
+      "threshold_db": -20.0,
+      "max_cut_db": 2.5,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.2,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 140.0,
+    "output_gain_db": 1.5
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.18
+  },
+  "sends": [
+    {
+      "aux": "Hall",
+      "gain_db": -12.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "空间感",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "共鸣度",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "reverb": {
+    "reverb_size": 0.68,
+    "reverb_damp": 0.35,
+    "reverb_wet": 0.28,
+    "reverb_predelay_s": 0.022,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 2.2,
+    "reverb_duck": 0.15
+  },
+  "delay": {
+    "time_s": 0.375,
+    "feedback": 0.24,
+    "mix": 0.14,
+    "damp": 0.45,
+    "ping_pong": 1.0
+  },
+  "draft": false
+}

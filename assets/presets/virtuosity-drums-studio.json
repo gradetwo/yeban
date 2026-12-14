@@ -1,0 +1,94 @@
+{
+  "format": 1,
+  "id": "sys:virtuosity-drums-basic:virtuosity-drums-studio",
+  "name": "Virtuosity Drums Studio",
+  "instrument": "virtuosity-drums-basic",
+  "instrument_sfz": "assets/samples/virtuosity-drums/Programs/01-basic-kit.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 30.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.6,
+      "low_freq": 90.0,
+      "mid_gain": -1.4,
+      "mid_freq": 400.0,
+      "mid_q": 1.1,
+      "high_gain": 2.0,
+      "high_freq": 7000.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -14.0,
+      "ratio": 3.5,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.015,
+      "release_s": 0.09,
+      "makeup_db": 1.5
+    },
+    "dyn_eq": {
+      "freq_hz": 360.0,
+      "threshold_db": -20.0,
+      "max_cut_db": 2.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.08,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 110.0,
+    "output_gain_db": -2.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [
+    {
+      "aux": "Room",
+      "gain_db": -18.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "打击感",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "房间量",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.18,
+    "mix": 0.38,
+    "trim_db": 0.0,
+    "hf_hz": 15000.0,
+    "asym": 0.08
+  },
+  "reverb": {
+    "reverb_size": 0.42,
+    "reverb_damp": 0.42,
+    "reverb_wet": 0.14,
+    "reverb_predelay_s": 0.01,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 0.95,
+    "reverb_duck": 0.25
+  },
+  "draft": false
+}

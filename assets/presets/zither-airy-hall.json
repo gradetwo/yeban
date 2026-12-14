@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "id": "sys:hungarian-zither:zither-airy-hall",
+  "name": "Zither Airy Hall",
+  "instrument": "hungarian-zither",
+  "instrument_sfz": "assets/samples/hungarian-zither/Programs/hungarian_zither.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 100.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": -0.6,
+      "low_freq": 210.0,
+      "mid_gain": 0.6,
+      "mid_freq": 1500.0,
+      "mid_q": 1.0,
+      "high_gain": 2.0,
+      "high_freq": 6500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -18.0,
+      "ratio": 2.1,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.016,
+      "release_s": 0.14,
+      "makeup_db": 0.0
+    },
+    "dyn_eq": {
+      "freq_hz": 2600.0,
+      "threshold_db": -21.0,
+      "max_cut_db": 2.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.18,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 130.0,
+    "output_gain_db": 5.5
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.18
+  },
+  "sends": [
+    {
+      "aux": "Hall",
+      "gain_db": -13.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "混响量",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "空气感",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "reverb": {
+    "reverb_size": 0.64,
+    "reverb_damp": 0.34,
+    "reverb_wet": 0.26,
+    "reverb_predelay_s": 0.02,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 1.9,
+    "reverb_duck": 0.15
+  },
+  "draft": false
+}

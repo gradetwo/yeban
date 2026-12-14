@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "id": "sys:aliexpress-erhu:erhu-silk-hall",
+  "name": "Erhu Silk Hall",
+  "instrument": "aliexpress-erhu",
+  "instrument_sfz": "assets/samples/aliexpress-erhu/Programs/02-erhu_long.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 180.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 0.5,
+      "low_freq": 280.0,
+      "mid_gain": -0.8,
+      "mid_freq": 2400.0,
+      "mid_q": 1.4,
+      "high_gain": 1.5,
+      "high_freq": 7000.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -18.0,
+      "ratio": 2.4,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.018,
+      "release_s": 0.16,
+      "makeup_db": 0.0
+    },
+    "dyn_eq": {
+      "freq_hz": 2600.0,
+      "threshold_db": -19.0,
+      "max_cut_db": 3.0,
+      "q": 1.6,
+      "ratio": 3.0
+    },
+    "width": 1.1,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 160.0,
+    "output_gain_db": 3.5,
+    "stereo": {
+      "width": 1.0
+    }
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": -0.1
+  },
+  "sends": [
+    {
+      "aux": "Hall",
+      "gain_db": -12.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "混响量",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "柔顺度",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "reverb": {
+    "reverb_size": 0.68,
+    "reverb_damp": 0.38,
+    "reverb_wet": 0.28,
+    "reverb_predelay_s": 0.022,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 2.1,
+    "reverb_duck": 0.18
+  },
+  "draft": false
+}

@@ -6,58 +6,60 @@
   "instrument_sfz": "assets/samples/karoryfer-bigcat-cello/Programs/01- Bowed (velocity layer).sfz",
   "scope": "instrument",
   "author": "Yeban factory",
-  "version": "1.0.0",
-  "draft": true,
-  "draftNote": "设计稿 §3 散文草案：通道条低切 80 Hz，中频加 2 dB；发送到 Hall Aux（卷积，-12 dB）。卷积对象取缺省值，未在散文里给值。数值全是草案，待耳验。",
+  "version": "1.1.0",
   "strip": {
     "input_gain_db": 0.0,
     "hpf": {
-      "freq_hz": 80.0
+      "freq_hz": 65.0
     },
     "eq_enabled": true,
     "eq": {
-      "low_gain": 0.0,
-      "low_freq": 200.0,
-      "mid_gain": 2.0,
-      "mid_freq": 1000.0,
+      "low_gain": 0.8,
+      "low_freq": 170.0,
+      "mid_gain": 1.2,
+      "mid_freq": 1100.0,
       "mid_q": 0.9,
-      "high_gain": 0.0,
-      "high_freq": 4000.0
+      "high_gain": 1.4,
+      "high_freq": 5500.0
     },
-    "filter_enabled": true,
+    "filter_enabled": false,
     "filter": {
       "cutoff_hz": 20000.0,
       "resonance": 0.0,
       "drive": 0.0
     },
-    "compressor_enabled": false,
+    "compressor_enabled": true,
     "compressor": {
-      "threshold_db": -12.0,
-      "ratio": 4.0,
+      "threshold_db": -20.0,
+      "ratio": 2.0,
       "knee_db": 6.0,
       "detector_s": 0.005,
-      "attack_s": 0.01,
-      "release_s": 0.1,
+      "attack_s": 0.025,
+      "release_s": 0.2,
       "makeup_db": 0.0
     },
     "dyn_eq": {
-      "freq_hz": 300.0,
-      "threshold_db": -24.0,
-      "max_cut_db": 0.0,
-      "q": 0.9,
-      "ratio": 4.0
+      "freq_hz": 260.0,
+      "threshold_db": -22.0,
+      "max_cut_db": 2.5,
+      "q": 1.2,
+      "ratio": 3.0
     },
-    "width": 1.0,
+    "width": 1.1,
     "ms_mid_gain_db": 0.0,
     "ms_mid_freq_hz": 2000.0,
-    "mono_below_hz": 0.0,
-    "output_gain_db": 0.0
+    "mono_below_hz": 110.0,
+    "output_gain_db": 8.5
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": -0.04
   },
   "sends": [
     {
       "aux": "Hall",
       "gain_db": -12.0,
-      "effect": "convolution"
+      "effect": "freeverb"
     }
   ],
   "macros": [
@@ -72,10 +74,14 @@
       "mappings": []
     }
   ],
-  "convolution": {
-    "conv_predelay_s": 0.0,
-    "conv_dry": 1.0,
-    "conv_wet": 0.25,
-    "conv_ir_gain_db": 0.0
-  }
+  "reverb": {
+    "reverb_size": 0.72,
+    "reverb_damp": 0.42,
+    "reverb_wet": 0.28,
+    "reverb_predelay_s": 0.024,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 2.2,
+    "reverb_duck": 0.12
+  },
+  "draft": false
 }

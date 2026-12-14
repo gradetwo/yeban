@@ -6,25 +6,23 @@
   "instrument_sfz": "assets/samples/karoryfer-bear-sax/Programs/1-solo-mono.sfz",
   "scope": "instrument",
   "author": "Yeban factory",
-  "version": "1.0.0",
-  "draft": true,
-  "draftNote": "设计稿 §3 散文草案：通道条中频微调，压缩中等；发送到 Room Aux（-16 dB）。中频量散文未给，暂取 +1 dB，待耳验定。数值全是草案，待耳验。",
+  "version": "1.1.0",
   "strip": {
     "input_gain_db": 0.0,
     "hpf": {
-      "freq_hz": 0.0
+      "freq_hz": 110.0
     },
     "eq_enabled": true,
     "eq": {
-      "low_gain": 0.0,
-      "low_freq": 200.0,
-      "mid_gain": 1.0,
-      "mid_freq": 1000.0,
-      "mid_q": 0.9,
-      "high_gain": 0.0,
-      "high_freq": 4000.0
+      "low_gain": 0.6,
+      "low_freq": 220.0,
+      "mid_gain": 1.2,
+      "mid_freq": 1250.0,
+      "mid_q": 0.95,
+      "high_gain": 1.4,
+      "high_freq": 6000.0
     },
-    "filter_enabled": true,
+    "filter_enabled": false,
     "filter": {
       "cutoff_hz": 20000.0,
       "resonance": 0.0,
@@ -32,31 +30,35 @@
     },
     "compressor_enabled": true,
     "compressor": {
-      "threshold_db": -14.0,
-      "ratio": 3.0,
+      "threshold_db": -16.0,
+      "ratio": 2.8,
       "knee_db": 6.0,
       "detector_s": 0.005,
-      "attack_s": 0.008,
-      "release_s": 0.12,
-      "makeup_db": 0.0
+      "attack_s": 0.012,
+      "release_s": 0.13,
+      "makeup_db": 1.0
     },
     "dyn_eq": {
-      "freq_hz": 300.0,
-      "threshold_db": -24.0,
-      "max_cut_db": 0.0,
-      "q": 0.9,
-      "ratio": 4.0
+      "freq_hz": 2600.0,
+      "threshold_db": -20.0,
+      "max_cut_db": 2.5,
+      "q": 1.2,
+      "ratio": 3.0
     },
-    "width": 1.0,
+    "width": 1.08,
     "ms_mid_gain_db": 0.0,
     "ms_mid_freq_hz": 2000.0,
-    "mono_below_hz": 0.0,
-    "output_gain_db": 0.0
+    "mono_below_hz": 130.0,
+    "output_gain_db": 2.5
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.04
   },
   "sends": [
     {
       "aux": "Room",
-      "gain_db": -16.0,
+      "gain_db": -15.0,
       "effect": "freeverb"
     }
   ],
@@ -72,10 +74,21 @@
       "mappings": []
     }
   ],
+  "saturation": {
+    "drive": 0.14,
+    "mix": 0.35,
+    "trim_db": 0.0,
+    "hf_hz": 12000.0,
+    "asym": 0.06
+  },
   "reverb": {
-    "reverb_size": 0.45,
-    "reverb_damp": 0.35,
-    "reverb_wet": 0.25,
-    "reverb_predelay_s": 0.012
-  }
+    "reverb_size": 0.54,
+    "reverb_damp": 0.4,
+    "reverb_wet": 0.22,
+    "reverb_predelay_s": 0.018,
+    "reverb_kind": 1.0,
+    "reverb_decay_s": 1.5,
+    "reverb_duck": 0.2
+  },
+  "draft": false
 }

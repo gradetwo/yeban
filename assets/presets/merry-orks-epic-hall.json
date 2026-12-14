@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "id": "sys:karoryfer-272-merry-orks:merry-orks-epic-hall",
+  "name": "Merry Orks Epic Hall",
+  "instrument": "karoryfer-272-merry-orks",
+  "instrument_sfz": "assets/samples/karoryfer-272-merry-orks/ork_vocals.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 85.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.2,
+      "low_freq": 180.0,
+      "mid_gain": 1.2,
+      "mid_freq": 1400.0,
+      "mid_q": 0.95,
+      "high_gain": 1.8,
+      "high_freq": 5500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -17.0,
+      "ratio": 2.6,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.018,
+      "release_s": 0.18,
+      "makeup_db": 0.0
+    },
+    "dyn_eq": {
+      "freq_hz": 320.0,
+      "threshold_db": -20.0,
+      "max_cut_db": 2.5,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.25,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 130.0,
+    "output_gain_db": 1.5
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [
+    {
+      "aux": "Hall",
+      "gain_db": -11.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "史诗厅堂",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "明亮度",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "reverb": {
+    "reverb_size": 0.76,
+    "reverb_damp": 0.38,
+    "reverb_wet": 0.3,
+    "reverb_predelay_s": 0.026,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 2.5,
+    "reverb_duck": 0.15
+  },
+  "draft": false
+}

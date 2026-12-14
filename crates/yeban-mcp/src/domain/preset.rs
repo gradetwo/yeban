@@ -41,8 +41,50 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
         .map(|samples| samples.as_slice())
 }
 
-/// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌）。
-const FACTORY_PRESETS: [(&str, &str); 6] = [
+/// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌，全量 40 件）。
+const FACTORY_PRESETS: [(&str, &str); 40] = [
+    // 10 件内置零下载音源（PolySynth x6 + Modal x4）
+    (
+        "sys:yeban-synth:warm-analog-pad",
+        include_str!("../../../../assets/presets/synth-warm-analog-pad.json"),
+    ),
+    (
+        "sys:yeban-synth:hollow-lead",
+        include_str!("../../../../assets/presets/synth-hollow-lead.json"),
+    ),
+    (
+        "sys:yeban-synth:warm-organ",
+        include_str!("../../../../assets/presets/synth-warm-organ.json"),
+    ),
+    (
+        "sys:yeban-synth:fm-bell",
+        include_str!("../../../../assets/presets/synth-fm-bell.json"),
+    ),
+    (
+        "sys:yeban-synth:glass-pluck",
+        include_str!("../../../../assets/presets/synth-glass-pluck.json"),
+    ),
+    (
+        "sys:yeban-synth:sub-bass",
+        include_str!("../../../../assets/presets/synth-sub-bass.json"),
+    ),
+    (
+        "sys:yeban-modal:plucked-string",
+        include_str!("../../../../assets/presets/modal-plucked-string.json"),
+    ),
+    (
+        "sys:yeban-modal:marimba-bar",
+        include_str!("../../../../assets/presets/modal-marimba-bar.json"),
+    ),
+    (
+        "sys:yeban-modal:concert-timpani",
+        include_str!("../../../../assets/presets/modal-concert-timpani.json"),
+    ),
+    (
+        "sys:yeban-modal:glass-plate",
+        include_str!("../../../../assets/presets/modal-glass-plate.json"),
+    ),
+    // 30 件已登记 SFZ 乐器
     (
         "sys:salamander-grand:piano-warm-room",
         include_str!("../../../../assets/presets/piano-warm-room.json"),
@@ -66,6 +108,102 @@ const FACTORY_PRESETS: [(&str, &str); 6] = [
     (
         "sys:karoryfer-big-rusty-drums:drums-punchy-room",
         include_str!("../../../../assets/presets/drums-punchy-room.json"),
+    ),
+    (
+        "sys:aliexpress-erhu:erhu-silk-hall",
+        include_str!("../../../../assets/presets/erhu-silk-hall.json"),
+    ),
+    (
+        "sys:body-percussion:body-perc-tight-room",
+        include_str!("../../../../assets/presets/body-perc-tight-room.json"),
+    ),
+    (
+        "sys:cithara-barbarica:cithara-ancient-hall",
+        include_str!("../../../../assets/presets/cithara-ancient-hall.json"),
+    ),
+    (
+        "sys:discord-gm-sitar:sitar-shimmer-hall",
+        include_str!("../../../../assets/presets/sitar-shimmer-hall.json"),
+    ),
+    (
+        "sys:dsmolken-double-bass:double-bass-warm-hall",
+        include_str!("../../../../assets/presets/double-bass-warm-hall.json"),
+    ),
+    (
+        "sys:freepats-button-accordion-hn:accordion-warm-room",
+        include_str!("../../../../assets/presets/accordion-warm-room.json"),
+    ),
+    (
+        "sys:freepats-drawbar-organ:drawbar-organ-rotary-room",
+        include_str!("../../../../assets/presets/drawbar-organ-rotary-room.json"),
+    ),
+    (
+        "sys:freepats-electric-bass-yr:electric-bass-punchy",
+        include_str!("../../../../assets/presets/electric-bass-punchy.json"),
+    ),
+    (
+        "sys:freepats-fsbs-dist2:dist-guitar-crunch-room",
+        include_str!("../../../../assets/presets/dist-guitar-crunch-room.json"),
+    ),
+    (
+        "sys:freepats-percussive-organ:percussive-organ-warm-room",
+        include_str!("../../../../assets/presets/percussive-organ-warm-room.json"),
+    ),
+    (
+        "sys:ganjo:ganjo-bright-room",
+        include_str!("../../../../assets/presets/ganjo-bright-room.json"),
+    ),
+    (
+        "sys:hungarian-zither:zither-airy-hall",
+        include_str!("../../../../assets/presets/zither-airy-hall.json"),
+    ),
+    (
+        "sys:karoryfer-272-merry-orks:merry-orks-epic-hall",
+        include_str!("../../../../assets/presets/merry-orks-epic-hall.json"),
+    ),
+    (
+        "sys:karoryfer-black-and-blue-basses:black-blue-bass-deep",
+        include_str!("../../../../assets/presets/black-blue-bass-deep.json"),
+    ),
+    (
+        "sys:karoryfer-cowsynth:cowsynth-retro-room",
+        include_str!("../../../../assets/presets/cowsynth-retro-room.json"),
+    ),
+    (
+        "sys:karoryfer-emilyguitar:emily-guitar-clean-room",
+        include_str!("../../../../assets/presets/emily-guitar-clean-room.json"),
+    ),
+    (
+        "sys:karoryfer-meatbass:meatbass-arco-hall",
+        include_str!("../../../../assets/presets/meatbass-arco-hall.json"),
+    ),
+    (
+        "sys:karoryfer-pastabass:pastabass-tight-groove",
+        include_str!("../../../../assets/presets/pastabass-tight-groove.json"),
+    ),
+    (
+        "sys:karoryfer-squidpipes:squidpipes-highland-hall",
+        include_str!("../../../../assets/presets/squidpipes-highland-hall.json"),
+    ),
+    (
+        "sys:karoryfer-string-cyborgs:string-cyborgs-cinematic-hall",
+        include_str!("../../../../assets/presets/string-cyborgs-cinematic-hall.json"),
+    ),
+    (
+        "sys:mtg-solo-sax:soprano-sax-silky-room",
+        include_str!("../../../../assets/presets/soprano-sax-silky-room.json"),
+    ),
+    (
+        "sys:vcsl:vcsl-orchestral-hall",
+        include_str!("../../../../assets/presets/vcsl-orchestral-hall.json"),
+    ),
+    (
+        "sys:virtuosity-drums-basic:virtuosity-drums-studio",
+        include_str!("../../../../assets/presets/virtuosity-drums-studio.json"),
+    ),
+    (
+        "sys:vsco2ce:vsco2ce-orchestral-hall",
+        include_str!("../../../../assets/presets/vsco2ce-orchestral-hall.json"),
     ),
 ];
 
@@ -155,7 +293,7 @@ pub fn auto_load_default_presets(
             project,
             &target,
             &preset,
-            &["strip", "effects", "sends", "macros"],
+            &["strip", "effects", "sends", "macros", "mix"],
         ));
         compiled.extend(plan.ops);
         auto_loaded.push((target, default_id.to_owned()));
@@ -609,16 +747,24 @@ pub(super) fn requires_sample_pack(status: &Value) -> bool {
     status["missingSampleCount"].as_u64().is_some_and(|n| n > 0) || !status["parseError"].is_null()
 }
 
-/// 六个工厂预制**全部连 SFZ 都找不到**时，汇总成一个结构化缺失状态。
+/// SFZ 工厂预制**全部连 SFZ 都找不到**时，汇总成一个结构化缺失状态（内置零下载预制始终可用）。
 fn sample_library_missing_state(factory_rows: &[Value]) -> Option<Value> {
-    if factory_rows.is_empty()
-        || !factory_rows
+    let sfz_rows: Vec<&Value> = factory_rows
+        .iter()
+        .filter(|row| {
+            row["instrumentSfz"]
+                .as_str()
+                .is_some_and(|sfz| !sfz.trim().is_empty())
+        })
+        .collect();
+    if sfz_rows.is_empty()
+        || !sfz_rows
             .iter()
             .all(|row| row["sampleStatus"]["sfzPresent"].as_bool() == Some(false))
     {
         return None;
     }
-    let affected_preset_ids: Vec<&str> = factory_rows
+    let affected_preset_ids: Vec<&str> = sfz_rows
         .iter()
         .filter_map(|row| row["id"].as_str())
         .collect();
@@ -676,7 +822,12 @@ pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
     }
     let sample_library_missing = sample_library_missing_state(&factory_rows);
     if sample_library_missing.is_some() {
-        rows.retain(|row| row["kind"].as_str() != Some("system"));
+        rows.retain(|row| {
+            row["kind"].as_str() != Some("system")
+                || row["instrumentSfz"]
+                    .as_str()
+                    .is_none_or(|sfz| sfz.trim().is_empty())
+        });
     }
     let mut skipped: Vec<String> = Vec::new();
     if kind == "user" || kind == "all" {
@@ -956,8 +1107,16 @@ pub fn build_apply_ops(
             preset.devices.iter().map(|device| device.id).collect();
         let mut captured: BTreeSet<usize> =
             captured_chain_slots(track, track_id).into_iter().collect();
+        let replaces_internal_instrument = categories.contains(&"instrument")
+            && preset.instrument_sfz.is_empty()
+            && preset
+                .devices
+                .iter()
+                .any(|device| device.kind == DeviceKind::InternalInstrument);
         for (index, device) in track.devices.iter().enumerate() {
-            if snapshot_ids.contains(&device.id) {
+            if snapshot_ids.contains(&device.id)
+                || (replaces_internal_instrument && device.kind == DeviceKind::InternalInstrument)
+            {
                 captured.insert(index);
             }
         }
@@ -1110,6 +1269,10 @@ pub fn build_apply_ops(
         }
         applied.push("mix".to_owned());
     }
+    let preset_internal_inst = preset
+        .devices
+        .iter()
+        .find(|device| device.kind == DeviceKind::InternalInstrument);
     if categories.contains(&"instrument") && !preset.instrument_sfz.is_empty() {
         let new_sampler = Some(yeban_model::SamplerBinding {
             note_octave_override: None,
@@ -1120,6 +1283,18 @@ pub fn build_apply_ops(
                 track_id: *track_id,
                 old_sampler: track.sampler.clone(),
                 new_sampler,
+            });
+        }
+        applied.push("instrument".to_owned());
+    } else if categories.contains(&"instrument")
+        && preset.instrument_sfz.is_empty()
+        && preset_internal_inst.is_some()
+    {
+        if track.sampler.is_some() {
+            ops.push(Op::SetTrackSampler {
+                track_id: *track_id,
+                old_sampler: track.sampler.clone(),
+                new_sampler: None,
             });
         }
         applied.push("instrument".to_owned());
@@ -2103,5 +2278,39 @@ mod tests {
         assert_eq!(track.pan, 0.5, "声像必须恢复");
         assert!(track.mute, "静音必须恢复");
         assert!(track.solo, "独奏必须恢复");
+    }
+
+    #[test]
+    fn all_40_factory_presets_parse_and_match_registry() {
+        use std::collections::BTreeSet;
+        assert_eq!(FACTORY_PRESETS.len(), 40, "expected 40 factory presets");
+        let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS.iter().copied().collect();
+        let mut seen = BTreeSet::new();
+        let mut internal_count = 0usize;
+        let mut sfz_count = 0usize;
+        for (idx, (fname, raw)) in FACTORY_PRESETS.iter().enumerate() {
+            let parsed = Preset::parse(raw.as_bytes())
+                .unwrap_or_else(|e| panic!("factory preset #{idx} ({fname}) failed to parse: {e}"));
+            assert!(!parsed.draft, "factory preset {} must be ear-verified (draft=false)", parsed.id);
+            assert!(parsed.strip.is_object(), "factory preset {} must include strip", parsed.id);
+            assert!(parsed.mix.is_some(), "factory preset {} must include mix (pan)", parsed.id);
+            assert!(seen.insert(parsed.id.clone()), "duplicate factory preset id: {}", parsed.id);
+            if parsed.instrument == "yeban-synth" || parsed.instrument == "yeban-modal" {
+                internal_count += 1;
+                assert!(parsed.instrument_sfz.is_empty(), "internal preset {} must not require SFZ", parsed.id);
+                let track_id = EntityId::new();
+                let project = project_with(track_id, Vec::new());
+                let plan = build_apply_ops(&project, &track_id, &parsed, &PRESET_CATEGORIES)
+                    .unwrap_or_else(|e| panic!("apply failed for {}: {e:?}", parsed.id));
+                assert!(!plan.ops.is_empty(), "apply plan for {} should not be empty", parsed.id);
+            } else {
+                sfz_count += 1;
+                assert!(!parsed.instrument_sfz.is_empty(), "SFZ preset {} must declare instrument_sfz", parsed.id);
+            }
+        }
+        assert_eq!(internal_count, 10, "expected 10 zero-download internal presets");
+        assert_eq!(sfz_count, 30, "expected 30 SFZ presets");
+        let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
+        assert_eq!(actual, expected, "FACTORY_PRESETS must match FACTORY_PRESET_IDS 1-to-1");
     }
 }
