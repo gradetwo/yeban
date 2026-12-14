@@ -62,6 +62,13 @@ jobs:
           python3 scripts/gates/check_manual_quality.py \
             ${{ (github.event_name != 'workflow_dispatch' || inputs.check_links) && '--check-links' || '' }}
 
+      - name: Cross-volume chapter promises in the reading map
+        # The chapter-1 reading map cites chapters of the other four volumes as
+        # literal prose (they live in other documents, so \ref cannot reach
+        # them). This gate fails loudly when a volume loses a chapter the map
+        # still promises.
+        run: python3 docs/manual-latex/common/check_cross_volume_chapters.py
+
       - name: Upload 40 built PDFs
         uses: actions/upload-artifact@v4
         with:

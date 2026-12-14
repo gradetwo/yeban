@@ -48,7 +48,7 @@ MCP & AI エージェントによるツール呼び出しを介した編集と�
 \end{tabular}
 \end{table}
 
-MIDI 学習の入口はデスクトップ GUI の 1 か所だけです。「設定 $\to$ MIDI 入力...」ダイアログの音量学習/パン学習ボタンで、TUI、CLI、MCP、キーボードショートカットには学習やバインド管理の入口がありません。バインドはローカル \texttt{settings.json} の \texttt{midi\_learn\_bindings} キーに保存され、意味論は第 11 章にあります。
+MIDI 学習の入口はデスクトップ GUI の 1 か所だけです。「設定 $\to$ MIDI 入力...」ダイアログの音量学習/パン学習ボタンで、TUI、CLI、MCP、キーボードショートカットには学習やバインド管理の入口がありません。バインドはローカル \texttt{settings.json} の \texttt{midi\_learn\_bindings} キーに保存され、意味論は第~\ref{ch:troubleshooting}~章にあります。
 
 数値の表記は画面言語に従わない：小数点は常にピリオド、数字は ASCII の 0--9 で、画面言語や OS の地域設定によってカンマなどの区切りに置き換わることはない。画面・ステータス行・通知・書き出し値はすべてこの規則に従う。
 
@@ -64,7 +64,7 @@ MIDI 学習の入口はデスクトップ GUI の 1 か所だけです。「設�
   \item[\texttt{<パス>.yeban}] 裸のパスは \texttt{--open} と等価です。存在するファイルを指す必要があり、\texttt{--open} と両方を与えると拒否されます。
   \item[\texttt{--export-wav}] フルミックスを書き出す（拡張子により WAV / FLAC / MP3 / OGG / BW64 を選択）。フレーム単位の書き出し長を指定する \texttt{--wav-frames}、並列オフラインレンダリングの同時実行数を制御する \texttt{--render-threads}、およびマスタリング用の \texttt{--loudness-target}、\texttt{--true-peak-ceiling}、\texttt{--mastering-clipper} と組み合わせて使用できる。0.5 LU を超えて外れたターゲットは明示的に失敗しファイルを書かない。ただし True Peak 上限がゲインを制限する場合、ターゲットに達しないのは想定内で、\texttt{bound=TruePeakCeiling} を報告する回執付きで書き出しは成功する。黙って劣化させることはない。
   \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを並列に書き出す。\texttt{--stems-track-ids}（ULID のリスト）で列挙したトラックだけに絞り、\texttt{--render-threads} で並列数を制御できる。
-  \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline を LRC として書き出す（第8章参照）。レシートは \texttt{exported-lyrics:} の1行。
+  \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline を LRC として書き出す（第~\ref{ch:export-sharing}~章参照）。レシートは \texttt{exported-lyrics:} の1行。
   \item[\texttt{--apply-ops}] 編集操作ファイルを1つのバッチとしてコミットする。
   \item[\texttt{--import-musicxml <ファイル>}] MusicXML または \texttt{.mxl} 譜面の音符をプロジェクトに読み込みます（落点の規則は書き出し章の「MusicXML 読み込み」を参照）。\texttt{--import-midi} と同様にウィンドウなし経路でのみ受け付けます（ウィンドウ経路でこのスイッチを与えると用法エラーになります）。読み込み自体は実行され \texttt{imported-musicxml:} 回執を出しますが、結果が書き出されるのは \texttt{--save-as} か \texttt{--export-*} と組み合わせたときだけで、そうでなければプロセス終了とともに破棄されます。
   \item[\texttt{--export-musicxml <ファイル>}] 現在のプロジェクトを MusicXML テキストとして書き出す（書き出し章の「MusicXML 書き出し」を参照）。音符のある MIDI トラックごとに1パート、ループは1回目だけ、出力先が既にあれば1バイトも書かずに拒否する。
@@ -162,9 +162,9 @@ MCP には2つの形態があり、単一の \texttt{TOOLS} レジストリと�
 
 \subsection{手書き転記されたツール数を信用しない}
 
-現行ビルドでは \textbf{56} 個のドメイン MCP ツール（ドキュメント化されたコアツール 10 個＋拡張ツール 46 個）が登録されている。正確なライブ一覧および今後の追加分については、常に \texttt{crates/yeban-mcp/src/tools.rs} の定数と \texttt{schemas/mcp-tools.schema.json} の enum を参照すること。 MCP ツールの \texttt{yeban\_scan\_plugins} と \texttt{yeban\_load\_plugin} はハード無効化されており、固定エラーコード \texttt{vst3GuiOnly} を即座に返します（第 3 章のプラグイン節参照）。
+現行ビルドでは \textbf{56} 個のドメイン MCP ツール（ドキュメント化されたコアツール 10 個＋拡張ツール 46 個）が登録されている。正確なライブ一覧および今後の追加分については、常に \texttt{crates/yeban-mcp/src/tools.rs} の定数と \texttt{schemas/mcp-tools.schema.json} の enum を参照すること。 MCP ツールの \texttt{yeban\_scan\_plugins} と \texttt{yeban\_load\_plugin} はハード無効化されており、固定エラーコード \texttt{vst3GuiOnly} を即座に返します（第~\ref{ch:tracks-clips}~章のプラグイン節参照）。
 
-MCP マスターレンダリングのラウドネス面は第 8 章に登録されています。\texttt{normalize} ピークノーマライズ（フルスケール、トゥルーピーク上限 $0.0$ dBTP、\texttt{targetLufs} と併用可能で先に適用）、\texttt{suggestedTrimDb} のクリッピング助言、LRA（\texttt{loudnessRangeLu}）、判定語彙 \texttt{loudness.verdict}（\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}）と \texttt{loudness.gainBound}（\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}）です。
+MCP マスターレンダリングのラウドネス面は第~\ref{ch:export-sharing}~章に登録されています。\texttt{normalize} ピークノーマライズ（フルスケール、トゥルーピーク上限 $0.0$ dBTP、\texttt{targetLufs} と併用可能で先に適用）、\texttt{suggestedTrimDb} のクリッピング助言、LRA（\texttt{loudnessRangeLu}）、判定語彙 \texttt{loudness.verdict}（\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}）と \texttt{loudness.gainBound}（\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}）です。
 
 SVS 歌声ツール（\texttt{synthesize\_singing} / \texttt{svs\_job}）は外部の Lingren SVS サービスに対する
 MCP クライアントであり、ホストが注入するプロバイダーではない。MCP サーバーが楽譜を

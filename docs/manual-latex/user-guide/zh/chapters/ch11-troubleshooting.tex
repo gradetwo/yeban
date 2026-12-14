@@ -30,7 +30,7 @@
   \item \textbf{监听控制室}：主控监听的读数有没有电平？有电平但耳朵没听到，问题在输出设备；没电平，问题在工程侧。
 \end{enumerate}
 
-补三条与容器/保存有关的失败：其一，打开报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge} 时，先对照第 2 章的读写限额（写侧 65534 条目/单条约 4 GiB，读侧 4096 条目/单条 2 GB/总解压 8 GB）——多半是保存时落入不对称区间，须在能打开的副本上削减条目或素材后另存。其二，「不支持的压缩法」多半是工程被外部 zip/7-Zip 以 deflate 重打包过：\texttt{.yeban} 只接受 stored（方法 0），找回原始文件，不要再重打包。其三，保存报 \texttt{SaveError::Locked} 是排他写建议锁（\texttt{.yeban.lock}）被另一会话占用：等对方退出再存，不要删锁文件绕过。
+补三条与容器/保存有关的失败：其一，打开报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge} 时，先对照第~\ref{ch:projects}~章的读写限额（写侧 65534 条目/单条约 4 GiB，读侧 4096 条目/单条 2 GB/总解压 8 GB）——多半是保存时落入不对称区间，须在能打开的副本上削减条目或素材后另存。其二，「不支持的压缩法」多半是工程被外部 zip/7-Zip 以 deflate 重打包过：\texttt{.yeban} 只接受 stored（方法 0），找回原始文件，不要再重打包。其三，保存报 \texttt{SaveError::Locked} 是排他写建议锁（\texttt{.yeban.lock}）被另一会话占用：等对方退出再存，不要删锁文件绕过。
 
 
 \textbf{导出无声 / 导出失败}： 播放有声但导出的文件无声或导出失败时，按顺序查：轨级静音/独奏确实影响混音导出，但主总线静音导出时被旁通、主总线独奏从不参与门控，不要把主总线当排查对象；分轨导出会清掉全部轨的静音/独奏/solo_safe，试听态根本不影响分轨导出，不要查它；输出路径是否存在、格式是否选对。不要与导出诊断包混淆：诊断包是排障\index{故障排查 (troubleshooting)}用的诊断文件（见「工程打不开」一节），这里说的是导出的作品音频本身。
@@ -73,7 +73,7 @@
 
 绑定细节：绑定随当前选中轨走，换轨即换驱动对象；没有选中轨时只告警一次。绑定不分 MIDI 通道，任何通道的同一 CC 号都命中同一绑定；一个 CC 只绑一个目标，改绑算冲突，会提示并保持武装、等待转另一个控制器。绑定上限 64 条，满时须先删一条；对话框列表可逐条删除。未绑定 CC 每会话只提示一次。绑定存本机 \texttt{settings.json} 的 \texttt{midi\_learn\_bindings} 键，随本机当前 Windows 账户的设置走、不随工程；换登录账户或清设置即丢失，同一台机器换账户也要各自重绑；空表不写该键。值映射：音量按对数曲线，CC 值 0 对应 $-60$ dB、127 对应 $0$ dB（公式结果夹在名义增益域 $-60$ 至 $+12$ dB，下界钳位对小值生效；但 CC 最大 127 只到 $0$ dB，$+12$ dB 上界够不到）；声相以 64 为中心，0 对应 $-1$、127 对应 $+1$。映射是绝对值、无 pickup，推子位置与参数不一致时会跳变；驱动提交按控制器以 100~ms 节流、尾值补发，且可撤销。只有 CC（\texttt{0xB0}）可绑，音符、弯音与通道压力不可绑；MCP 与 CLI 没有 learn 入口。没有控制器反馈：无 LED 环、马达推子或参数回传；MIDI 输出只发时钟（\texttt{0xFA}/\texttt{0xF8}/\texttt{0xFC}），不发 CC、不回读参数。SFZ 的 \texttt{set\_ccN} 初始值随预制捕获（\texttt{preset.cc}，回执 \texttt{initialCc}），应用时作初始 CC 播种；这与学习绑定是两条独立通道，前者随预制、后者随设置。MCP 工具 \texttt{yeban\_midi\_input\_probe} 是只读探测：打开物理 MIDI 输入端口收一段事件窗口，\texttt{port} 可按下标或名称、\texttt{seconds} 有上限；它与文件转换工具 \texttt{yeban\_import\_midi} / \texttt{yeban\_export\_midi} 不是一回事。
 
-通道口径：输入没有通道过滤、Omni 开关或通道重映射，实时演奏等效 Omni；批量采集落盘丢弃通道、音符写成 \texttt{None}，与 SMF 导入保留通道不一致（见第 5 章）。轨道没有通道字段，\texttt{None} 的三处解析口径见第 4 章。
+通道口径：输入没有通道过滤、Omni 开关或通道重映射，实时演奏等效 Omni；批量采集落盘丢弃通道、音符写成 \texttt{None}，与 SMF 导入保留通道不一致（见第~\ref{ch:recording-audio}~章）。轨道没有通道字段，\texttt{None} 的三处解析口径见第~\ref{ch:piano-roll}~章。
 
 映射与驱动口径：音量是绝对值映射，CC 0 对应 $-60$ dB，1--127 按 $40\cdot\log_{10}(v/127)$ 换算，上限只有 0 dB，够不到轨道推子的 $+12$ dB 段；声相为分段线性，0 对应 $-1$、64 对应 0、127 对应 $+1$。映射是绝对值、无 pickup，推子位置与参数不一致时会跳变；驱动提交按控制器以 100~ms 节流、尾值在 tick 末补发，每次提交是一条 SetParam 操作（origin 为 MidiInput），可撤销；换算值与上次提交值或参数现值相同时直接跳过，不提交、也不进撤销历史。
 
@@ -81,7 +81,7 @@
 
 手改 \texttt{settings.json}：\texttt{midi\_learn\_bindings} 的元素形如 \texttt{\{"controller": 0--127, "target": "selected-track-volume"|"selected-track-pan"\}}；同一 CC 只留第一条、超过 64 条截断；无法装载的条目（控制器号越界、目标名不认识、重复、超上限）逐条具名告警到 stderr 与警告台账，合法条目照常装载，不静默丢弃。
 
-通道与 MPE 的口径见第 5 章「通道与 MPE」：没有通道过滤或掩码，任何通道都进选中轨；弯音范围主通道 $\pm 2$、成员通道 $\pm 48$ 半音，通道压力即 MPE 力度轴。
+通道与 MPE 的口径见第~\ref{ch:recording-audio}~章「通道与 MPE」：没有通道过滤或掩码，任何通道都进选中轨；弯音范围主通道 $\pm 2$、成员通道 $\pm 48$ 半音，通道压力即 MPE 力度轴。
 
 \subsection{MIDI 无信号}
 
@@ -290,7 +290,7 @@ Windows 上若错误文本里带可识别的 HRESULT，原因会细到下面七�
 
 \subsection{Windows 防火墙与杀毒软件}
 
-夜半会自己发起出站 HTTPS 连接：智能下载遇到 GitHub 托管地址时走 GitHub 代理（\texttt{gh-proxy.org} 优先、\texttt{gh-proxy.com} 兜底）。安装包（MSI）不写任何防火墙规则，也不向 Windows Defender 或第三方杀毒申请排除项——是否放行、是否加白名单由你决定。只有下载或代理类功能失败、其余功能正常时，先在防火墙里允许夜半程序出站 HTTPS，再重试。插件 DLL 被杀毒隔离或删除时，在杀毒软件里恢复该文件、把插件目录加入排除，然后回插件面板重新扫描（扫描规则见第 3 章）。
+夜半会自己发起出站 HTTPS 连接：智能下载遇到 GitHub 托管地址时走 GitHub 代理（\texttt{gh-proxy.org} 优先、\texttt{gh-proxy.com} 兜底）。安装包（MSI）不写任何防火墙规则，也不向 Windows Defender 或第三方杀毒申请排除项——是否放行、是否加白名单由你决定。只有下载或代理类功能失败、其余功能正常时，先在防火墙里允许夜半程序出站 HTTPS，再重试。插件 DLL 被杀毒隔离或删除时，在杀毒软件里恢复该文件、把插件目录加入排除，然后回插件面板重新扫描（扫描规则见第~\ref{ch:tracks-clips}~章）。
 
 \section{工程打不开}
 
@@ -306,7 +306,7 @@ Windows 上若错误文本里带可识别的 HRESULT，原因会细到下面七�
   \item \textbf{如实记录错误}：如果应用给出错误码或缺失清单，把原文记下来；不要用「看起来像上次那个问题」替代实测读数。 错误码按「码 → 含义 / 触发条件 / 处理建议」查表，见架构文档第 7.2.1 节的逐码含义表（\texttt{YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md}，以 \texttt{ErrorCode::ALL} 为准）。
   \item \textbf{提示「被别处锁住 / 被占用」}：说明另一个会话正开着这份工程。出路只有两条——等它退出，或从那个会话里保存；没有强制破锁入口，删掉 \texttt{.yeban.lock} 也解不了锁（占用由操作系统建议锁仲裁，与文件在不在无关）。口径见第~\ref{ch:projects}~章。
 
-  \item \textbf{缺音源救援面板与系统剪贴板}：打开工程发现缺失音源时，救援面板逐条列出缺失原因，其复制原因按钮把轨道、音源路径与每条缺样本的路径和理由写入系统剪贴板，可粘贴到别处求助；应用写系统剪贴板有两处入口：这里的「复制原因」，以及右上角提示横幅的「复制详情」；片段/音符/自动化剪贴板都在进程内（见第 3 章）。复制失败会显示平台错误原文，可重试。 Windows 上这两处写入都置位了剪贴板排除：写出的文本不会进入 Win+V 的剪贴板历史、不上传云剪贴板，也不被剪贴板监控处理（审计 181 D1）；其它平台没有这三类机制，行为与既有实现一致。
+  \item \textbf{缺音源救援面板与系统剪贴板}：打开工程发现缺失音源时，救援面板逐条列出缺失原因，其复制原因按钮把轨道、音源路径与每条缺样本的路径和理由写入系统剪贴板，可粘贴到别处求助；应用写系统剪贴板有两处入口：这里的「复制原因」，以及右上角提示横幅的「复制详情」；片段/音符/自动化剪贴板都在进程内（见第~\ref{ch:tracks-clips}~章）。复制失败会显示平台错误原文，可重试。 Windows 上这两处写入都置位了剪贴板排除：写出的文本不会进入 Win+V 的剪贴板历史、不上传云剪贴板，也不被剪贴板监控处理（审计 181 D1）；其它平台没有这三类机制，行为与既有实现一致。
 \end{enumerate} 关闭窗口、新建或打开另一个工程前若有未保存改动，会先出现「有未保存的改动」确认层（见第~\ref{ch:projects}~章「保存是原子的」）；选放弃项即丢弃这次改动，恢复面板不只处理崩溃与断电留下的草稿：工程重定向后、以及自动保存草稿损坏或过期需要处理时，也会打开；它也不是只在启动时扫描。面板标题是“Unsaved autosave draft detected”（检测到未保存的自动保存草稿），不是关闭/新建/打开拦截所用的“有未保存的改动”。
 
 \textbf{警告码（WarningCode）}：警告不是失败，不阻断导出或渲染；它只提示结果可能不如预期，请按码名核对后决定是否调整。18 个警告码为：\texttt{containmentOverlapNoCrossfade}, \texttt{deviceOnSilentTrack}, \texttt{exportClipping}, \texttt{exportTruePeak}, \texttt{incompleteDrumNoteMap}, \texttt{masterFaderAboveUnity}, \texttt{missingAudioAssets}, \texttt{normalizeTruePeakUnverified}, \texttt{peakAboveFullScale}, \texttt{sameNameClipExists}, \texttt{sfzCcGatedSilence}, \texttt{sfzParserWarning}, \texttt{sfzSampleBudgetTruncated}, \texttt{sfzSamplesUnreadable}, \texttt{silentSources}, \texttt{unrecognisedEffectParam}, \texttt{unroutedTracks}, \texttt{unrecognisedInstrumentParam}。权威来源是 \texttt{schemas/mcp-tools.schema.json} 的 \texttt{definitions.WarningCode}。

@@ -48,7 +48,7 @@ Windows 上文件对话框的起始目录：打开工程与新建空白工程的
 
 \subsection{工程信息}
 
-「文件」菜单的「工程信息...」打开工程信息对话框，可编辑作者、工程描述与标签；标签每行一个，空行忽略。许可证与署名（attribution）仍没有图形界面的编辑入口。标题在「重命名工程...」里改。这些字段导出到哪里，见第 8 章的元数据表。
+「文件」菜单的「工程信息...」打开工程信息对话框，可编辑作者、工程描述与标签；标签每行一个，空行忽略。许可证与署名（attribution）仍没有图形界面的编辑入口。标题在「重命名工程...」里改。这些字段导出到哪里，见第~\ref{ch:export-sharing}~章的元数据表。
 作者、工程描述与标签可在「文件 $\to$ 工程信息...」中编辑（可撤销，随下一次保存写入）；许可证目前没有图形界面入口。
 
 \subsection{启动工程选择器}
@@ -251,7 +251,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 本版本\textbf{没有工程注释（comment）字段}。要留笔记，二选一：成段的说明写 \texttt{description}，短标签、可检索的分类写 \texttt{tags}；两者都是自由文本，不参与音频渲染，也不改变工程的声学结果。
 
-歌词既不在元数据里，也不在轨道上：歌词是\textbf{顶层时间轴} \texttt{lyrics}（一组带 tick 的 \texttt{LyricLine}），不是 \texttt{TrackKind} 的一种——轨道只有 MIDI、音频、辅助返回、主总线四类，所以界面里既没有「歌词轨」，也没有歌词编辑面。写歌词分两层：顶层时间轴由 MCP \texttt{setLyrics} 整体替换（\texttt{lines} 与 \texttt{lrcText} 恰好二选一，不是增量追加）；音符级音节经 MCP 加音符时给 \texttt{note.syllable} 写入，导入 MIDI 时 \texttt{FF 05} 歌词也会贴回音符 \texttt{syllable}（不进顶层时间轴）。命令行 \texttt{--export-lyrics <path.lrc>} 把时间轴与音节汇聚导成 LRC；没有 GUI 编辑器。细节见第 8 章「歌词时间轴与 LRC 导出」，本节不重复展开。
+歌词既不在元数据里，也不在轨道上：歌词是\textbf{顶层时间轴} \texttt{lyrics}（一组带 tick 的 \texttt{LyricLine}），不是 \texttt{TrackKind} 的一种——轨道只有 MIDI、音频、辅助返回、主总线四类，所以界面里既没有「歌词轨」，也没有歌词编辑面。写歌词分两层：顶层时间轴由 MCP \texttt{setLyrics} 整体替换（\texttt{lines} 与 \texttt{lrcText} 恰好二选一，不是增量追加）；音符级音节经 MCP 加音符时给 \texttt{note.syllable} 写入，导入 MIDI 时 \texttt{FF 05} 歌词也会贴回音符 \texttt{syllable}（不进顶层时间轴）。命令行 \texttt{--export-lyrics <path.lrc>} 把时间轴与音节汇聚导成 LRC；没有 GUI 编辑器。细节见第~\ref{ch:export-sharing}~章「歌词时间轴与 LRC 导出」，本节不重复展开。
 
 严格打开与保存回执，另须知道五点。其一，打开是严格的：素材缺失或预制引用缺失即拒绝打开工程——库缺省 \texttt{strict\_missing\_assets} 与 \texttt{strict\_preset\_references} 为 false，但 GUI 与 CLI 打开入口都置 true，报错 \texttt{MissingAsset} 或 \texttt{PresetReference}；这是设计，不是文件损坏。其二，素材按内容去重：同一内容只存一份，条目名为 \texttt{assets/\{sha256\}}。其三，保存回执 \texttt{SaveReport} 含四字段 \texttt{path}、\texttt{bytes}、\texttt{temp\_name}、\texttt{durability}；\texttt{durability} 分 \texttt{Durable} 与 \texttt{Warning\{message\}}，\texttt{Warning} 表示文件已替换、目录项持久化未确认（Windows 分支不刷目录），看到 \texttt{Warning} 不必重存。其四，读侧工程文件本身上限 \texttt{MAX\_PROJECT\_FILE\_BYTES}=4 GiB，与解压后上限分层，不得与写侧 ZIP32 天花板混淆。其五，保存成功后临时文件不应残留，\texttt{temp\_name} 即判据所查之名。
 
@@ -323,7 +323,7 @@ TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|stat
   \item \textbf{速度（BPM）}：可填范围内为 20--999；越界或非法输入会被响亮拒绝（新工程不创建，错误写进回执），不会静默收回到合法域。
   \item \textbf{调号}：可以不设（规范空工程的出厂态就是无调号），也可选升降号范围 $-7$ 到 $+7$。打开工程后改调号走走带栏的「调性 / 音阶」按钮：每点一次按 31 格表前进一步——无调号、大调 15 格（升降号 $-7$ 到 $+7$）、小调 15 格，走完回绕到无调号；这是打开工程后改调号的唯一图形界面入口。
   \item \textbf{拍号}：分子 1--32；分母只接受 1、2、4、8、16、32。
-  \item \textbf{采样率}：工程的音频采样率；只有五个固定档位：44.1 / 48 / 88.2 / 96 / 192 kHz，不接受任意 Hz。这五档在「详情」里并排成五枚按钮（不是下拉），缺省选中 48 kHz，点哪枚就选哪档；采样率只能在新建时选定，已有工程没有切换入口。设备侧还有一层采样率覆盖（只改设备请求率、不改工程率），见第 11 章「输出与延迟」。
+  \item \textbf{采样率}：工程的音频采样率；只有五个固定档位：44.1 / 48 / 88.2 / 96 / 192 kHz，不接受任意 Hz。这五档在「详情」里并排成五枚按钮（不是下拉），缺省选中 48 kHz，点哪枚就选哪档；采样率只能在新建时选定，已有工程没有切换入口。设备侧还有一层采样率覆盖（只改设备请求率、不改工程率），见第~\ref{ch:troubleshooting}~章「输出与延迟」。
 \end{itemize}
 
 这几项给 tick 0 定基准：小节长度与时间码按拍号算；工程发生变拍后，由
@@ -356,13 +356,13 @@ MCP 的 \texttt{setTimeSignaturePoint} 可以落在任意 tick $\ge$ 1：变化�
 
 MCP 的 \texttt{setTimeSignaturePoint} 不受 GUI 落点约束：拍号点可落在任意 tick $\ge 1$，包括非小节线起点；这种变化点会截短前一小节（下一小节号按向上取整进位）。截短小节内的时间码只读到实际存在的拍：反推不存在的拍、或截短部分之外的读数，会被拒绝，不会编造读数。手改工程文件同样可以产生这种截短小节。
 
-时间码显示格式为小节.拍.分拍（如 003.02.001），且可点击输入定位（见下）；录音倒计时期间时间码显示「预备」，剩余秒数由走带栏的状态标签显示；外部时间码同步（MTC/SMPTE）不支持；Ableton Link 不支持；MIDI Clock 支持主机输出，从机仅更新界面 BPM 显示、不改工程速度（生效条件与边界见第 5 章「硬件 MIDI 输出与时钟主机」）。 时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。 入站 MIDI Clock 只检测 BPM 并更新界面 BPM 读数；Start/Stop 不驱动走带，也不锁相位。
+时间码显示格式为小节.拍.分拍（如 003.02.001），且可点击输入定位（见下）；录音倒计时期间时间码显示「预备」，剩余秒数由走带栏的状态标签显示；外部时间码同步（MTC/SMPTE）不支持；Ableton Link 不支持；MIDI Clock 支持主机输出，从机仅更新界面 BPM 显示、不改工程速度（生效条件与边界见第~\ref{ch:recording-audio}~章「硬件 MIDI 输出与时钟主机」）。 时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。 入站 MIDI Clock 只检测 BPM 并更新界面 BPM 读数；Start/Stop 不驱动走带，也不锁相位。
 
 点击走带时间码可输入定位，四种语法：小节号（如 \texttt{12}）、小节:拍（如 \texttt{12:3}）、小节:拍:tick（如 \texttt{12:3:240}）、时:分:秒（如 \texttt{0:01:30}）；确认后播放头跳到该位置。时:分:秒按当前 BPM 恒速换算：工程含速度映射时，它与真实墙钟时刻可以不一致；第三段大于或等于 60（或写满三位）时自动改判为小节:拍:tick。本版本没有帧率选项、没有 drop-frame、也没有工程起始时间码偏移；没有视频轨，不能导入视频或预览画面，配乐同步靠外部播放器记下的时:分:秒加 marker。MIDI 导入时，SMPTE 分度的文件会被响亮拒绝；FF 54 SMPTE 偏移不保留，只进丢弃计数——从影视工程导出的 MIDI 带的偏移导入后会静默丢失，仅计数提示，须自行核对。敲入编辑时按 Esc 作废草稿、回退到权威读数，不移动走带；非法输入同样不移动走带，并弹出提示「时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）」；提示文案未提的纯小节号也是合法语法。
 
 影视时间码缺席明示：没有 HH:MM:SS:FF 格式、没有帧率档位、没有 drop-frame、没有起始偏移，时间码只有小节.拍.分拍一种口径。SMPTE 邻接面排查：MIDI 文件若用 SMPTE 时间分度，导入在解析层响亮拒绝（报错「不支持 SMPTE 时间码分度」）；文件内的 SMPTE 偏移元事件（FF 54）模型无对应字段，导入时丢弃并计数，排查时看导入报告的丢弃计数；给 ARA/VST3 宿主上报的 frame\_rate 恒为 0，插件侧拿不到帧率属预期。 Song Position Pointer（SPP，0xF2）不发送也不处理，MTC quarter-frame（0xF1）不识别：入站时钟只认 0xF8/0xFA/0xFB/0xFC。
 
-时间码读数是只读显示：位置只能在顶部时间码点击敲入、不能拖动改值，格式为小节.拍.分拍（如 003.02.001）；敲入语法见本节后段（纯小节号、小节:拍、小节:拍:tick、时:分:秒）。录音倒计时期间时间码显示「预备」，剩余秒数由走带栏的状态标签显示。本版本没有外部时间码同步：MTC、SMPTE 与 Ableton Link 的走带同步均不支持；MIDI Clock 不在此列——它支持主机输出，入站只检测 BPM 并更新界面读数，Start/Stop 不驱动走带、也不锁相位（条件与边界见第 5 章「硬件 MIDI 输出与时钟主机」）。时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。
+时间码读数是只读显示：位置只能在顶部时间码点击敲入、不能拖动改值，格式为小节.拍.分拍（如 003.02.001）；敲入语法见本节后段（纯小节号、小节:拍、小节:拍:tick、时:分:秒）。录音倒计时期间时间码显示「预备」，剩余秒数由走带栏的状态标签显示。本版本没有外部时间码同步：MTC、SMPTE 与 Ableton Link 的走带同步均不支持；MIDI Clock 不在此列——它支持主机输出，入站只检测 BPM 并更新界面读数，Start/Stop 不驱动走带、也不锁相位（条件与边界见第~\ref{ch:recording-audio}~章「硬件 MIDI 输出与时钟主机」）。时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。
 
 打开工程后改拍号有两条路径：走带栏的拍号读数（点击可编辑，输入分子/分母，如 3/4；改后小节线按新拍号重排，已有片段的 tick 不变）与 MCP 的 \texttt{setTimeSignature}（改顶层拍号）与 \texttt{setTimeSignaturePoint}（改拍号映射点）。
 
@@ -384,26 +384,26 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 点按测速（tap tempo）只在启动选择器里回填新建工程的速度，不改既有工程：相邻两次点按间隔超过 2 秒即重置、旧样本作废；结果按本轮首末点按之间的平均间隔换算，并钳位在 20--999 BPM。\texttt{setTempoPoint} 的写入语义是：\texttt{tick} 必须 $\ge 1$，tick 0 报错、须用 \texttt{setTempo} 写基准速度；\texttt{bpm} 为 \texttt{null} 删除该 tick 的速度点，删除不存在的点报错；数字 \texttt{bpm} 的值域为 20--999。
 
-工程采样率不等于导出采样率，也没有「导出时换率」这条路径。GUI 的 WAV 导出框里「采样率 Hz」一格留空或填 \texttt{auto} 时跟随工程（\texttt{project.sample\_rate()}）；填了具体 Hz 且与工程率不同时，导出以 \texttt{SampleRateMismatch} 响亮拒绝、一个字节都不写——绝不静默重采样，与第 8 章「导出音频」同一条规矩。这个字段只用来复述工程率，不写回工程，也不改变工程的采样率。MCP 的 \texttt{yeban\_render\_master} 的 \texttt{sampleRate} 缺省即工程率（原样透传、不重采样）；显式给不同值时引擎以该率直接渲染，素材在解码时按目标率重采样（属导入档），不是对已渲染结果再重采样，非法值仍拒绝。
+工程采样率不等于导出采样率，也没有「导出时换率」这条路径。GUI 的 WAV 导出框里「采样率 Hz」一格留空或填 \texttt{auto} 时跟随工程（\texttt{project.sample\_rate()}）；填了具体 Hz 且与工程率不同时，导出以 \texttt{SampleRateMismatch} 响亮拒绝、一个字节都不写——绝不静默重采样，与第~\ref{ch:export-sharing}~章「导出音频」同一条规矩。这个字段只用来复述工程率，不写回工程，也不改变工程的采样率。MCP 的 \texttt{yeban\_render\_master} 的 \texttt{sampleRate} 缺省即工程率（原样透传、不重采样）；显式给不同值时引擎以该率直接渲染，素材在解码时按目标率重采样（属导入档），不是对已渲染结果再重采样，非法值仍拒绝。
 
 采样率转换真正发生的只有两条路径，档位不同，别把一档的数字套到另一档：
 
 \begin{itemize}
   \item \textbf{导入 / 离线}（素材率 $\to$ 工程率）：rubato 多相 sinc，\textbf{256 抽头}、BlackmanHarris2 窗、1024 帧一块；源率与目标率上限 768 kHz，升采样比例不超过 $1000\times$；输出长度以「源帧 $\times$ 目标率 $\div$ 源率」为靶：向下取整与向上取整各占一端，允许区间从「向下取整减容差」到「向上取整加容差」（容差取千分之一与 8 帧中的大者，短于 4096 帧的片段再放宽 256 帧）；实测长度出界即长度契约违约、响亮报错，不静默截断，也不静默补零。
-  \item \textbf{实时通路}（设备率 $\neq$ 工程率）：自研流式窗化 sinc，\textbf{32 抽头}、256 相位、恒定延迟 \textbf{16 输入帧}；精度低于导入档，延迟固定、不随率变化。面板上的「正在实时转换」与设备率回落见第 11 章。
+  \item \textbf{实时通路}（设备率 $\neq$ 工程率）：自研流式窗化 sinc，\textbf{32 抽头}、256 相位、恒定延迟 \textbf{16 输入帧}；精度低于导入档，延迟固定、不随率变化。面板上的「正在实时转换」与设备率回落见第~\ref{ch:troubleshooting}~章。
 \end{itemize}
 
 速度与时间码口径：走带时间码可点击敲入定位，四种语法为纯小节号、小节:拍、三段冒号与 BBB.BB.TTT；三段冒号末段 $\geq$60 或写满 3 位时按小节:拍:tick 解，否则按时:分:秒解。无效输入响亮提示且不跳转。时:分:秒按基准 BPM 换算，不按速度图积分，这是例外。点按测速只在启动选择器填新建工程速度：至少点 2 次，间隔 $>$2000 ms 重开一轮，按总跨度均值算，结果钳到 20--999；这与走带 BPM 编辑越界响亮拒绝不同。缺省 BPM 为 120，走带读数两位小数、可入小数；读数只是基准 \texttt{project.bpm}，有速度图时不随播放头变速。MCP \texttt{setTempo} 写基准速度，\texttt{setTempoPoint} 写映射点：\texttt{bpm} 为 \texttt{null} 删点、缺键不是删除、tick $\geq$1、删不存在的点报错。速度图分段常速、阶跃切换，无渐变。
 
 两图共同规则：\texttt{tempo\_map} 与 \texttt{time\_signature\_map} 都禁止写 tick 0（拒写；tick 0 分别用基准 BPM 与顶层拍号），同 tick 再写是覆盖旧点、不是追加第二个点；\texttt{tempo\_map} 的 BPM 与基准 BPM 同域，都是 f64 小数、20.0--999.0。拍号输入分两处：新建页用步进器（分子 1..=32 夹紧、分母在 1/2/4/8/16/32 六档间步进），走带栏则点击读数后以文本输入分子/分母（如 3/4）。
 
-调号的程序面与步进方向：除图形界面外，MCP 编辑音符操作 \texttt{setKeySignature} 也能写工程调号——\texttt{keySignature} 给对象 \texttt{\{sharpsFlats, isMinor\}}（\texttt{sharpsFlats} 为 $-7$ 到 $+7$ 的整数、\texttt{isMinor} 为布尔值），给 \texttt{null} 则清空调号；命令行 \texttt{--apply-ops} 用同一 \texttt{kind}（与 MCP 共用同一解析器）。越界值与未知键都会被响亮拒绝，不静默修正。工程调号是单个标量，没有调号图：与速度图、拍号图不对称，中途转调无法记录（导入侧的整类丢弃规则见第 8 章）。步进方向两处不同：启动选择器新建工程的调号有上一格/下一格双向步进；走带栏调号读数点击只向前进一格，想退一格须连点 30 次绕回。31 格逐格根音名按格序为：无调号；大调 C$\flat$ G$\flat$ D$\flat$ A$\flat$ E$\flat$ B$\flat$ F C G D A E B F$\sharp$ C$\sharp$；小调 A$\flat$ E$\flat$ B$\flat$ F C G D A E B F$\sharp$ C$\sharp$ G$\sharp$ D$\sharp$ A$\sharp$（大、小调各按升降号 $-7$ 到 $+7$ 排列）。
+调号的程序面与步进方向：除图形界面外，MCP 编辑音符操作 \texttt{setKeySignature} 也能写工程调号——\texttt{keySignature} 给对象 \texttt{\{sharpsFlats, isMinor\}}（\texttt{sharpsFlats} 为 $-7$ 到 $+7$ 的整数、\texttt{isMinor} 为布尔值），给 \texttt{null} 则清空调号；命令行 \texttt{--apply-ops} 用同一 \texttt{kind}（与 MCP 共用同一解析器）。越界值与未知键都会被响亮拒绝，不静默修正。工程调号是单个标量，没有调号图：与速度图、拍号图不对称，中途转调无法记录（导入侧的整类丢弃规则见第~\ref{ch:export-sharing}~章）。步进方向两处不同：启动选择器新建工程的调号有上一格/下一格双向步进；走带栏调号读数点击只向前进一格，想退一格须连点 30 次绕回。31 格逐格根音名按格序为：无调号；大调 C$\flat$ G$\flat$ D$\flat$ A$\flat$ E$\flat$ B$\flat$ F C G D A E B F$\sharp$ C$\sharp$；小调 A$\flat$ E$\flat$ B$\flat$ F C G D A E B F$\sharp$ C$\sharp$ G$\sharp$ D$\sharp$ A$\sharp$（大、小调各按升降号 $-7$ 到 $+7$ 排列）。
 
 \screenshot{ch02-new-project-details}{新建工程一栏，显示速度、调号、拍号、采样率四个输入}
 
-工程侧 \texttt{audio\_config.block\_size} 有五档（64/128/256/512/1024 帧）；设备缓冲覆盖另有六档（至 2048 帧），见第 11 章。
+工程侧 \texttt{audio\_config.block\_size} 有五档（64/128/256/512/1024 帧）；设备缓冲覆盖另有六档（至 2048 帧），见第~\ref{ch:troubleshooting}~章。
 
-界面上的缓冲标签以 \texttt{smp} 为单位（如 \texttt{512 smp}）：\texttt{smp} 是采样帧的缩写，数值与本节的「帧」是同一个数（512 smp = 512 帧），不是毫秒；换算毫秒须用帧数除以采样率（如 48 kHz 下 512 帧约 10.7 ms），六档标签与毫秒对照见第 11 章。
+界面上的缓冲标签以 \texttt{smp} 为单位（如 \texttt{512 smp}）：\texttt{smp} 是采样帧的缩写，数值与本节的「帧」是同一个数（512 smp = 512 帧），不是毫秒；换算毫秒须用帧数除以采样率（如 48 kHz 下 512 帧约 10.7 ms），六档标签与毫秒对照见第~\ref{ch:troubleshooting}~章。
 
 \section{主题与外观}
 
@@ -420,7 +420,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 没有的东西，不要找：没有应用内深色 / 浅色一键切换——\texttt{light-bg-*} 一组浅色令牌只登记在册、运行时切不过去，它与 \texttt{Palette} 四支随系统深浅变化是两回事；也没有字号 / 字体大小设置。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT\_STYLE} 定）是两层东西，互不代替。同样没有高对比模式，没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。字体族也按操作系统写死，没有字体选择：界面字体在 macOS 为 PingFang SC、Linux 为 Noto Sans CJK SC、Windows 为 Microsoft YaHei UI，等宽字体固定为 JetBrains Mono（随仓库分发）。在 \texttt{settings.json} 里手写 \texttt{font\_size}、\texttt{ui\_scale} 之类的键会被具名告警并忽略，下次保存设置时还会被删除，不要靠手改设置文件调字号或缩放。上面这三个族是请求族，不是保证：系统缺该族时由 Slint 与操作系统回退到某个可用的族，可能缺字或字形不同；应用不提供字体选择，也没有换字体或加回退族的入口。
 
-设置菜单完整清单共十项：语言（子菜单）、质感（子菜单）、主题（子菜单）、调试输出、GitHub 代理加速、恢复默认布局、音频...、MIDI 输入...、MIDI 输出...、音源管理...；「恢复默认布局」把窗口布局清回默认并清除已保存的布局。设置里没有快捷键项，键位不可自定义（见第 9 章）。
+设置菜单完整清单共十项：语言（子菜单）、质感（子菜单）、主题（子菜单）、调试输出、GitHub 代理加速、恢复默认布局、音频...、MIDI 输入...、MIDI 输出...、音源管理...；「恢复默认布局」把窗口布局清回默认并清除已保存的布局。设置里没有快捷键项，键位不可自定义（见第~\ref{ch:shortcuts}~章）。
 
 \section{读屏与键盘可达性}
 
@@ -430,7 +430,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 Windows 讲述人（Narrator）与放大镜（Magnifier）的边界单独登记：讲述人经 Slint/AccessKit 暴露的 UIA 无障碍树读取控件的角色、标签、值与默认动作，操作回执与引擎错误横幅按 banner 播报。限制与通用读屏相同：没有逐控件长描述，主窗口也没有可逐个走完所有控件的 Tab 顺序。本版未做讲述人实机逐项验证，上述口径按 UIA 树推断。Windows 放大镜是系统级像素放大，不改变应用的 \texttt{scale\_factor}，界面不随放大镜重排；需要更大的界面请调系统显示缩放。
 
-键盘方面，焦点域（FocusScope）划分各面板的键盘归属，全局快捷键与文本输入焦点的放行规则见第 9 章；能用鼠标点的走带与编辑动作，绝大多数都有对应快捷键或命令面板条目。
+键盘方面，焦点域（FocusScope）划分各面板的键盘归属，全局快捷键与文本输入焦点的放行规则见第~\ref{ch:shortcuts}~章；能用鼠标点的走带与编辑动作，绝大多数都有对应快捷键或命令面板条目。
 
 想核对元素清单时，启动参数 \texttt{--dump-elements} 把语义元素注册表打印到标准输出，每行一个元素、顺序稳定，可与读屏看到的元素逐项对照。
 
