@@ -21,12 +21,45 @@ if [ ! -f "$DIR/main.tex" ]; then
   exit 2
 fi
 
+# 版本锚点（T-FIX-2019472）：MANUAL_VERSION 由调用方给（CI 传 workspace 版本 + 短 sha），
+# 缺省时本地算同样的串——唯一事实源仍是根 Cargo.toml 的 [workspace.package] version，
+# 短 sha 取 git HEAD 前 7 位；不在任何 main.tex 里写死版本号。
+REPO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
+if [ -z "${MANUAL_VERSION:-}" ]; then
+  WS_VERSION="$(python3 - "$REPO_ROOT/Cargo.toml" <<'PY_MANUAL_VERSION'
+import pathlib, re, sys
+text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+try:
+    import tomllib
+    print(tomllib.loads(text)["workspace"]["package"]["version"])
+except ModuleNotFoundError:
+    inside = False
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("["):
+            inside = (s == "[workspace.package]")
+        elif inside:
+            m = re.match(r'^version\s*=\s*"([^"]+)"', s)
+            if m:
+                print(m.group(1))
+                break
+PY_MANUAL_VERSION
+  )"
+  SHORT_SHA=$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)
+  [ -n "$SHORT_SHA" ] || SHORT_SHA=$(printf '%s' "${GITHUB_SHA:-nogit}" | cut -c1-7)
+  MANUAL_VERSION="${WS_VERSION}+${SHORT_SHA}"
+fi
+export MANUAL_VERSION
+echo "Manual version anchor: $MANUAL_VERSION"
+
 cd "$DIR"
 export TEXINPUTS="../../common:${TEXINPUTS:-}"
-xelatex -interaction=nonstopmode -halt-on-error main.tex
+# -jobname main 保持 main.pdf/main.log/main.aux 的既有文件名；\ManualVersion 由此注入，
+# 封面只在拿到它时印锚点（见 common/yeban-manual.sty 的 maketitle）。
+xelatex -interaction=nonstopmode -halt-on-error -jobname main "\def\ManualVersion{${MANUAL_VERSION}}\input{main.tex}"
 if [ -f main.idx ]; then makeindex main.idx || true; fi
-xelatex -interaction=nonstopmode -halt-on-error main.tex
-xelatex -interaction=nonstopmode -halt-on-error main.tex
+xelatex -interaction=nonstopmode -halt-on-error -jobname main "\def\ManualVersion{${MANUAL_VERSION}}\input{main.tex}"
+xelatex -interaction=nonstopmode -halt-on-error -jobname main "\def\ManualVersion{${MANUAL_VERSION}}\input{main.tex}"
 
 MISSING=$(grep -c "Missing character" main.log || true)
 if [ "$MISSING" -gt 0 ]; then

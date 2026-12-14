@@ -217,6 +217,9 @@ jobs:
           # 三方对齐矩阵: schemas 的每个 yeban_* 工具与 methods.rs 的每条 ui/* 方法都必须被点名;
           # 表里不许出现 crates/ 里 grep 不到的名字; 汇总计数必须与逐行统计相等。
           python3 scripts/gates/check_feature_alignment.py
+          # 构建标识（T-FIX-2019472）：nightly 注入 <版本>+<短 sha>、正式版保持纯版本号、
+          # 手册版本锚点由 MANUAL_VERSION 注入、九语 ch10 已登记两形。
+          python3 scripts/gates/check_build_version_identity.py
 
       - name: light 档九条门禁与 CI 覆盖元判据
         run: |

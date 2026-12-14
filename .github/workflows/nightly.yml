@@ -229,6 +229,47 @@ jobs:
             echo "python3 已存在，不垫"
           fi
 
+      - name: 构建标识（nightly 版本串 = workspace 版本 + 短 sha，注入二进制）
+        id: build-version
+        shell: bash
+        run: |
+          set -euo pipefail
+          # T-FIX-2019472：nightly 的二进制必须有构建身份，否则用户报障时
+          # `yeban-app --version` 与正式版同为 0.0.1，无法定位到具体构建。
+          # 版本唯一事实源仍是根 Cargo.toml 的 [workspace.package] version；
+          # 后缀是 +<7 位短 sha>（与 BUILD-INFO.txt 的 source commit 同源）。
+          # 写进 $GITHUB_ENV ⇒ 后续所有腿（Linux/macOS/Windows）与安装包脚本
+          # 构建出的二进制都带同一串；release.yml 明确不设这个变量，
+          # 正式版保持纯 vX.Y.Z（标签=清单=二进制 的硬门不受影响）。
+          WS_VERSION="$(python3 - <<'PY'
+          import pathlib, re
+          text = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
+          try:
+              import tomllib
+              print(tomllib.loads(text)["workspace"]["package"]["version"])
+          except ModuleNotFoundError:
+              inside = False
+              for line in text.splitlines():
+                  s = line.strip()
+                  if s.startswith("["):
+                      inside = (s == "[workspace.package]")
+                  elif inside:
+                      m = re.match(r'^version\s*=\s*"([^"]+)"', s)
+                      if m:
+                          print(m.group(1))
+                          break
+          PY
+          )"
+          SHORT_SHA="$(printf '%s' "$GITHUB_SHA" | cut -c1-7)"
+          case "$SHORT_SHA" in
+            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+            *) echo "::error::短 sha '$SHORT_SHA' 不是 7 位十六进制 ⇒ 构建标识不可用"; exit 1 ;;
+          esac
+          BUILD_VERSION="${WS_VERSION}+${SHORT_SHA}"
+          echo "YEBAN_BUILD_VERSION=$BUILD_VERSION" >> "$GITHUB_ENV"
+          echo "build_version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+          echo "nightly 构建标识: $BUILD_VERSION"
+
       - name: 发行构建（默认 feature 专用：绝不加 --all-features / 绝不加任何 --features）
         shell: bash
         run: |
@@ -328,7 +369,8 @@ jobs:
           # ⚠ nightly 不是 release：这里不写 MUST-GATE-009 的证明（那是 release.yml 的职责），
           #   只写"默认档构建"这一事实 + 四个二进制的哈希；要 009 证明就去看对应版本的 release。
           {
-            printf '夜半 (Yeban) nightly %s\n' "$VERSION"
+            printf '夜半 (Yeban) nightly %s\n' "${YEBAN_BUILD_VERSION:-$VERSION}"
+            printf 'binary version (yeban-app --version): %s\n' "${YEBAN_BUILD_VERSION:-$VERSION}"
             printf 'target: %s\n' "$TARGET"
             if [ -n "$MIN_GLIBC_LINE" ]; then
               printf '%s\n' "$MIN_GLIBC_LINE"
@@ -469,14 +511,24 @@ jobs:
           BIN_LINE="$(python3 -c "import subprocess, sys; print(subprocess.run(sys.argv[1:], capture_output=True, text=True, timeout=30).stdout.strip())" "$root/yeban-app${{ matrix.exe }}" --version)"
           echo "--- 包内 yeban-app --version ---"
           echo "$BIN_LINE"
-          case "$BIN_LINE" in
-            "yeban-app $VERSION"|"yeban-app $VERSION+"*) ;;
+          # T-FIX-2019472：nightly 的二进制必须自报「workspace 版本 + 短 sha」这一个串，
+          # 不能让后缀丢了（丢了就又回到"与正式版无法区分"的原问题）。
+          : "${YEBAN_BUILD_VERSION:?构建标识步骤没有导出 YEBAN_BUILD_VERSION}"
+          case "$YEBAN_BUILD_VERSION" in
+            *+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
             *)
-              echo "::error::包内二进制的自报版本 '$BIN_LINE' 与清单版本 'yeban-app $VERSION' 不一致 ⇒ 拒绝发布"
+              echo "::error::YEBAN_BUILD_VERSION '$YEBAN_BUILD_VERSION' 不是 <版本>+<7 位短 sha> 形式"
               exit 1
               ;;
           esac
-          echo "✓ 冒烟通过：包能解、yeban-app --version 与清单版本一致 ✓"
+          case "$BIN_LINE" in
+            "yeban-app $YEBAN_BUILD_VERSION") ;;
+            *)
+              echo "::error::包内二进制的自报版本 '$BIN_LINE' 与构建标识 'yeban-app $YEBAN_BUILD_VERSION' 不一致 ⇒ 拒绝发布"
+              exit 1
+              ;;
+          esac
+          echo "✓ 冒烟通过：包能解、yeban-app --version == $YEBAN_BUILD_VERSION ✓"
 
       - name: 低 glibc (Ubuntu 22.04 / glibc 2.35) 容器冒烟判据（T-FIX-1874）
         if: runner.os == 'Linux'

@@ -11,6 +11,9 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MANUAL_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 cd "$MANUAL_ROOT"
 
+# T-FIX-2019472：版本锚点沿用调用方给的 MANUAL_VERSION（缺省时 build.sh 自己算
+# workspace 版本 + 短 sha），这里只负责透传给每个卷的构建。
+export MANUAL_VERSION="${MANUAL_VERSION:-}"
 VOLUMES="user-guide instruments music-theory arrangement mixing"
 LANGS="${YEBAN_MANUAL_LANGS:-zh en fr de es pt-BR ja ko ru}"
 
