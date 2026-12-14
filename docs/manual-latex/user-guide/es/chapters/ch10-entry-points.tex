@@ -53,6 +53,8 @@ MCP & Agentes de IA que editan y consultan mediante llamadas a herramientas \\
 
 El aprendizaje MIDI tiene un único punto de entrada, la GUI de escritorio: los botones de aprender volumen/panorama en el diálogo «Ajustes $\to$ Entrada MIDI...»; la TUI, la CLI, MCP y los atajos de teclado no ofrecen entrada de aprendizaje ni de gestión de asignaciones. Las asignaciones viven en la clave \texttt{midi\_learn\_bindings} del \texttt{settings.json} local; la semántica está en el capítulo 11.
 
+Los números no siguen el idioma de la interfaz: el separador decimal es siempre el punto y los dígitos son ASCII 0--9, sin convertirse nunca en coma u otro separador por el idioma ni por la configuración regional del sistema; la interfaz, la barra de estado, los avisos y las lecturas de exportación comparten esta regla.
+
 \section{CLI}
 
 \subsection{Lee primero la ayuda}

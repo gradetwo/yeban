@@ -51,6 +51,8 @@ MCP & KI-Agenten, die über Werkzeugaufrufe bearbeiten und abfragen \\
 
 Der einzige Zugang zum MIDI-Lernen ist die Desktop-GUI: die Schaltflächen zum Lernen von Lautstärke/Panorama im Dialog „Einstellungen $\to$ MIDI-Eingang...“; TUI, CLI, MCP und Tastaturkürzel haben keinen Lern- oder Bindungszugang. Die Bindungen stehen im Schlüssel \texttt{midi\_learn\_bindings} der lokalen \texttt{settings.json}; die Semantik steht in Kapitel 11.
 
+Zahlen richten sich nicht nach der Oberflächensprache: Das Dezimaltrennzeichen ist immer der Punkt, die Ziffern sind ASCII 0--9 und werden durch Oberflächensprache oder Systemgebietsschema nie zu Komma oder einem anderen Trennzeichen umgeschrieben; Oberfläche, Statuszeile, Hinweise und Exportwerte folgen dieser Regel.
+
 \section{CLI}
 
 \subsection{Zuerst die Hilfe lesen}

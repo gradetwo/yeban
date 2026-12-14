@@ -16,7 +16,7 @@ chapter	section	anchor
 02	Le choix du projet de démarrage	project-startup-chooser
 02	Sauver est atomique	project-atomic-save
 02	Le dossier d’installation en lecture seule et les chemins d’enregistrement en ligne de commande sous Windows	project-windows-readonly-install
-02	Fichiers de projet et le groupe d'actifs	project-container-assets
+02	Fichiers de projet et le pool d'actifs	project-container-assets
 02	Nouveau à partir d'un modèle	project-template-new
 02	Enregistrer comme modèle	project-template-save
 02	Projets récents et récupération	project-recent-recovery

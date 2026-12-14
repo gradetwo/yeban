@@ -51,6 +51,8 @@ MCP & Agents IA éditant et interrogeant par appels d'outils \\
 
 L'apprentissage MIDI n'a qu'un seul point d'entrée, l'interface graphique de bureau : les boutons d'apprentissage du volume/panoramique dans la boîte « Réglages $\to$ Entrée MIDI... » ; la TUI, la CLI, MCP et les raccourcis clavier n'offrent aucune entrée d'apprentissage ni de gestion des affectations. Les affectations vivent dans la clé \texttt{midi\_learn\_bindings} du \texttt{settings.json} local ; la sémantique est au chapitre 11.
 
+Les nombres ne suivent pas la langue de l'interface : le séparateur décimal est toujours le point et les chiffres sont en ASCII 0--9, jamais remplacés par une virgule ou un autre séparateur selon la langue ou les paramètres régionaux du système ; l'interface, la barre d'état, les messages et les valeurs d'exportation partagent cette règle.
+
 \section{CLI}
 
 \subsection{Lisez l'aide d'abord}

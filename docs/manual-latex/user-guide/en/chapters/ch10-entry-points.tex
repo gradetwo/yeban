@@ -51,6 +51,8 @@ MCP & AI agents editing and querying through tool calls \\
 
 MIDI learn has exactly one entry point, the desktop GUI: the learn-volume / learn-pan buttons in the Settings $\to$ MIDI Input... dialog; the TUI, CLI, MCP and keyboard shortcuts offer no learn or binding-management entry. Bindings live in the \texttt{midi\_learn\_bindings} key of the local \texttt{settings.json}; see Chapter 11 for the semantics.
 
+Numbers do not follow the interface language: the decimal point is always a period and digits are ASCII 0--9, never rewritten to a comma or another separator by the UI language or the system locale; the UI, status line, notices and export readings all share this rule.
+
 \section{CLI}
 
 \subsection{Read the help first}

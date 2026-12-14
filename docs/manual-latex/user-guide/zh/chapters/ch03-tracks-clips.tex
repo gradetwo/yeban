@@ -45,7 +45,7 @@
 
 录音准备（Arm）只对音频轨有效：轨道头里，静音/独奏右侧、音量读数左侧是一小块 Arm 按钮，按钮上恒有 \texttt{R}，武装态以红色背景表示，表示这条音频轨会接收录音；再点一下取消。一次点按是一条可撤销的编辑，随工程落盘；MIDI 轨与辅助轨的同一位置不改变任何状态。Arm 没有自己的快捷键：单独按 \texttt{R} 是走带栏的录音键（起录/停录），不是这个按钮。
 
-声像\index{声像 (pan)}在编曲轨道头里：轨道头「P」加声像读数，左右拖拽调节，双击归中（arrangement.slint:2025-2068）。读数是 \texttt{PAN C}、\texttt{PAN L50}、\texttt{PAN R50} 一类，\texttt{C} 是居中，\texttt{L}/\texttt{R} 是左/右，数字是偏离中心的百分比（0--100，由工程的千分位声像值换算，pan_display bridge.rs）。约 36 像素走完整量程，到端点会夹住（MIXER_PAN_TRAVEL_PX=36.0 host/tracks_mixer.rs）；松手才作为一次可撤销的编辑提交。混音台通道条（第 7 章）同样显示 PAN 读数（mixer_console.slint:357），读数同时是无障碍滑块，可直接设 -100 到 100；通道条声像区的可点击/拖动区域（hit area）按下会选中该轨，也可左右拖动声像、双击归中（mixer_console.slint:773-792）。
+声像\index{声像 (pan)}在编曲轨道头里：轨道头「P」加声像读数，左右拖拽调节，双击归中（arrangement.slint:2025-2068）。读数是 \texttt{PAN C}、\texttt{PAN L50}、\texttt{PAN R50} 一类，\texttt{C} 是居中，\texttt{L}/\texttt{R} 是左/右，数字是偏离中心的百分比（0--100，由工程的千分位声像值换算，pan_display bridge.rs）。约 36 像素走完整量程，到端点会夹住（MIXER_PAN_TRAVEL_PX=36.0 host/tracks_mixer.rs）；松手才作为一次可撤销的编辑提交。混音台通道条（第~\ref{ch:mixer-overview}~章）同样显示 PAN 读数（mixer_console.slint:357），读数同时是无障碍滑块，可直接设 -100 到 100；通道条声像区的可点击/拖动区域（hit area）按下会选中该轨，也可左右拖动声像、双击归中（mixer_console.slint:773-792）。
 
 轨道头的最左缘还有一条 3.5px 宽的色条（选中时 5px），用这条轨道的工程色；它就是下面要讲的「轨道色标」。
 
@@ -66,7 +66,7 @@
 
 \subsection{轨道颜色}
 
-代码名对照：字段 \texttt{TrackV3.color}、模型操作 \texttt{SetTrackColor}、MCP 写入形态 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 中 \texttt{kind} 为 \texttt{setTrackColor}。轨道颜色是工程里保存的色标，用来快速区分轨道。它出现在两处：编曲视图轨道头左侧的竖向色条（选中该轨时稍宽），以及混音控制台通道条上的小色块；片段底色由轨道色派生，不是另一项独立设置。
+代码名对照：字段 \texttt{TrackV3.color}、模型操作 \texttt{SetTrackColor}、MCP 写入形态 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 中 \texttt{kind} 为 \texttt{setTrackColor}。轨道颜色是工程里保存的色标，用来快速区分轨道。它出现在两处：编曲区轨道头左侧的竖向色条（选中该轨时稍宽），以及混音控制台通道条上的小色块；片段底色由轨道色派生，不是另一项独立设置。
 
 颜色面补登记：Session 片段格底色按轨色与标记色混色，淡入/淡出区再由 \texttt{clip\_fade\_color} 以 50\% 权重派生；新建轨 \texttt{color=None}，不自动轮换调色板，界面显示中性色；MCP 写入（\texttt{setTrackColor}，以及 \texttt{setSection} / \texttt{setScene} 的 \texttt{color}）的非法色标由 \texttt{read\_hex\_color} 响亮拒绝（\texttt{invalid\_param}，整笔不写入），不再存下后由显示侧静默回退；主控改色同样走 \texttt{setTrackColor}；选中轨色同时出现在左侧面板与底部控制台；色块的无障碍标签在颜色名为空时回退为轨道名。
 
@@ -86,7 +86,7 @@
 
 轨道头左缘的竖条是轨道身份色、不按类型着色；类型信息来自一颗文本徽标：有第一插入槽时显示其音色或效果名（\texttt{insert1}），该槽为空时显示轨道类型文本（\texttt{midi} / \texttt{audio} / \texttt{aux-return}），末尾带「[v]」，点击徽标打开音色/效果选择菜单（\texttt{crates/yeban-app/ui/arrangement.slint:1832}）。没有另配图标字形。
 
-场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:817}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
+场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲区的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:817}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
 
 经 MCP 写段落色（\texttt{setSection} 的 \texttt{color}）时，合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字；空串与非法写法会被响亮拒绝、整笔不写入，不会静默存下再在显示时回退 \texttt{\#2C3A63}。清除颜色传 \texttt{null}。
 
@@ -103,7 +103,7 @@
 
 文件夹轨本身是一条 MIDI 轨，不是纯容器：新建文件夹轨的轨道类型是 \texttt{TrackKind::Midi}、路由是 \texttt{TrackToBus}、默认名 \texttt{Folder N}（\texttt{crates/yeban-app/src/bridge.rs}），与普通 MIDI 轨一样能装片段与设备、能发声；删掉它删掉的是一条真实轨道，不只是解除分组。三个菜单项的实际口径是：\texttt{folder-move-in} 只把选中轨挂到它上方最近一条\emph{已有子轨}的轨道之下，空文件夹轨不是目标，上方找不到这样的轨道时响亮拒绝、不做任何改动；新父级若处于折叠态会自动展开。\texttt{folder-move-out} 直接把父级清为空、回到根轨，不回退到祖父级。\texttt{folder-create} 在选中轨位置新建文件夹轨，新文件夹继承选中轨原来的父级，选中轨变为它的子轨；原父级若折叠会自动展开（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}）。
 
-分组与折叠没有 MCP 写面：MCP 侧没有任何设置父级或折叠状态的操作（颜色可经 \texttt{setTrackColor} 写、\texttt{null} 清除，见轨道颜色小节），分组只能在界面里做。折叠的隐藏范围只作用于编曲视图：任一祖先折叠会隐藏其全部后代轨的行（\texttt{crates/yeban-app/src/bridge.rs} 的 \texttt{track\_hidden\_by\_folder}），但混音台与会话（Session）视图不同步隐藏，被隐藏的轨在那里照常列出。隐藏只是编曲视图不画该行，片段、自动化与发声都不受影响，经混音台、会话视图或其它入口仍可编辑。
+分组与折叠没有 MCP 写面：MCP 侧没有任何设置父级或折叠状态的操作（颜色可经 \texttt{setTrackColor} 写、\texttt{null} 清除，见轨道颜色小节），分组只能在界面里做。折叠的隐藏范围只作用于编曲区：任一祖先折叠会隐藏其全部后代轨的行（\texttt{crates/yeban-app/src/bridge.rs} 的 \texttt{track\_hidden\_by\_folder}），但混音台与会话（Session）视图不同步隐藏，被隐藏的轨在那里照常列出。隐藏只是编曲区不画该行，片段、自动化与发声都不受影响，经混音台、会话视图或其它入口仍可编辑。
 
 默认名 \texttt{Folder N} 中的 N 是现有 MIDI 轨数加一（\texttt{new\_track\_name}），不是固定名 \texttt{Folder}。新建文件夹轨默认没有乐器（普通新建 MIDI 轨才自动插入内置乐器），需手动插入乐器后才能发声；它仍可装片段与设备。拒绝态：没有选中轨时点新建文件夹轨会被响亮拒绝、什么都不建；根轨点移出当前文件夹则静默无操作（父级本就是根，什么都不变，也不报错）。
 
@@ -805,7 +805,7 @@ GUI 没有倒放与片段送量控件，声相也不在检查器里：这三项�
 
 \textbf{烘焙缓存何时失效：}烘焙 PCM 缓存在内存里，每次烘焙同时把临时 WAV 写到系统临时目录；解冻只清内存缓存，不删临时文件，重开工程须重新烘焙。每条冻结轨的缓存键是以下状态的哈希：本轨本身（含器件链、自动化与片段摆放）、本轨引用的片段池条目、基准 \texttt{bpm}、\texttt{tempo\_map}、拍号与 \texttt{audio\_config}（\texttt{bake\_cache\_key\_for\_track}，\texttt{crates/yeban-app/src/freeze\_bake.rs}）。键不变就复用烘焙，键一变，下一次引擎快照就重新烘焙：改本轨音量、声像、改名或改色虽不被冻结锁定，仍会触发重烘；改共享片段池条目、速度图、拍号或音频配置同样触发；改其它无关轨道则不会。例外：本轨有入边路由时，缓存键退化为整个工程的哈希，工程的任何改动都会让它重烘。逐轨缓存键不含出边 \texttt{gain\_db}：普通源轨改发送增益不触发重烘。静音、独奏与独奏安全（\texttt{mute}、\texttt{solo}、\texttt{solo\_safe}）不被冻结锁定，冻结轨上也能切换，但这三位属于本轨结构、被算进缓存键：切换它们会让键变化并在下一次引擎快照时重烘；烘焙前这三者一律复位为可闻，所以烘焙内容不变，只是白跑一次烘焙。
 
-\textbf{入口面：}GUI 有两个冻结入口——「文件」菜单的「冻结/解冻当前轨」与走带条 FRZ 按钮（\texttt{workspace-freeze-track-button}），两者都对当前选中轨切换状态；含 \texttt{frozen:true} 的工程可正常打开，也可从界面解冻。MCP 工具 \texttt{yeban\_freeze\_track} 与 \texttt{yeban\_unfreeze\_track} 缺省只建提案，带 \texttt{autoMerge:true} 才落入工程；可选参数 \texttt{includeOps}（布尔，缺省 \texttt{false}，为真时回传完整 op 载荷）与 \texttt{mergeCommitMessage}（字符串，最多 2000 字符，仅随 \texttt{autoMerge:true} 生效）；重复冻结已冻结轨报 \texttt{alreadyFrozen} 冲突，对未冻结轨解冻报 \texttt{notFrozen} 冲突。Aether 动作 \texttt{track:freeze-bounce} 只冻结、不解冻，名字里的 bounce 不表示原地并轨。CLI 参数面（\texttt{crates/yeban-app/src/cli.rs}）没有 \texttt{--freeze}、\texttt{--unfreeze} 或 bounce 开关，也没有冻结快捷键。
+\textbf{入口面：}GUI 有两个冻结入口——「文件」菜单的「冻结/解冻当前轨」与走带栏 FRZ 按钮（\texttt{workspace-freeze-track-button}），两者都对当前选中轨切换状态；含 \texttt{frozen:true} 的工程可正常打开，也可从界面解冻。MCP 工具 \texttt{yeban\_freeze\_track} 与 \texttt{yeban\_unfreeze\_track} 缺省只建提案，带 \texttt{autoMerge:true} 才落入工程；可选参数 \texttt{includeOps}（布尔，缺省 \texttt{false}，为真时回传完整 op 载荷）与 \texttt{mergeCommitMessage}（字符串，最多 2000 字符，仅随 \texttt{autoMerge:true} 生效）；重复冻结已冻结轨报 \texttt{alreadyFrozen} 冲突，对未冻结轨解冻报 \texttt{notFrozen} 冲突。Aether 动作 \texttt{track:freeze-bounce} 只冻结、不解冻，名字里的 bounce 不表示原地并轨。CLI 参数面（\texttt{crates/yeban-app/src/cli.rs}）没有 \texttt{--freeze}、\texttt{--unfreeze} 或 bounce 开关，也没有冻结快捷键。
 
 \textbf{边界：}主总线不可冻结（它是输出，不是可冻结的声源），选中主总线点 FRZ 只会提示冻结失败。空轨或无可闻内容的轨可以提交冻结，但烘焙会报 \texttt{NoAudibleContent} 并回退实时声源；总线轨只有在有音频入边、通往主总线、且祖先中有内容时才能烘焙。整轨与分轨的离线导出都不读冻结烘焙，而是按实时源重新渲染，所以冻结省下的 CPU 只适用于播放。实时引擎对冻结轨跳过并行作业与总线插入，其入边路由也跳过。冻结没有 retain（保留插件）选项：冻结轨上的插件与被旁通的插件仍会装载并激活，烘焙包含插件处理，播放读烘焙、不再跑设备链；插件装载失败仍可阻断工程 reload。这些冻结提示（未选中、已冻结、冻结成功、冻结失败、烘焙跳过）目前是中文硬编码、无翻译条目，非中文界面同样显示中文。
 
@@ -836,7 +836,7 @@ SFZ 与采样库管理 & \texttt{sfz-sample-library} \\
 \paragraph{本章学完能做什么} 建出三类轨道，摆好并剪出想要的片段结构，用 Clip 激发矩阵触发片段，并会用跨轨拖动换轨（含多选整组换轨与越界回退）。
 
 \begin{exercise}
-新建一条 MIDI 合成器轨和一条音频轨。用 4/4 拍，在 MIDI 轨的空白处双击建片段，把右边缘拖到片段长 4 小节。选中片段，按 Cmd/Ctrl+D 复制到后方，再点选副本。在左侧检查器展开「区域」，在「循环区间」卡点「前一半」，状态应显示循环已开启且区间为 0--7680 tick（\texttt{:clipedit loop 0 7680} 仅 TUI 可用，桌面 GUI 无此命令）。在时间尺点副本第二小节内部，把播放头移到副本内，再按 Cmd/Ctrl+T 切分。按 F5 打开 Session 视图，也可在画布聚焦时按 Tab。点已有片段的格子触发；若矩阵为空，则在已有片段槽的演示工程中做这一步。最后按 F6 回到编曲视图。如果 Session 步骤用了另一个演示工程，先切回练习工程，再核对切分结果。
+新建一条 MIDI 合成器轨和一条音频轨。用 4/4 拍，在 MIDI 轨的空白处双击建片段，把右边缘拖到片段长 4 小节。选中片段，按 Cmd/Ctrl+D 复制到后方，再点选副本。在左侧检查器展开「区域」，在「循环区间」卡点「前一半」，状态应显示循环已开启且区间为 0--7680 tick（\texttt{:clipedit loop 0 7680} 仅 TUI 可用，桌面 GUI 无此命令）。在时间尺点副本第二小节内部，把播放头移到副本内，再按 Cmd/Ctrl+T 切分。按 F5 打开 Session 视图，也可在画布聚焦时按 Tab。点已有片段的格子触发；若矩阵为空，则在已有片段槽的演示工程中做这一步。最后按 F6 回到编曲区。如果 Session 步骤用了另一个演示工程，先切回练习工程，再核对切分结果。
 \end{exercise}
 
 \section*{延伸阅读}

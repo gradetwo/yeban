@@ -21,12 +21,12 @@ primeira exportação, usando apenas recursos que realmente existem.
 \section{Mapa de leitura dos cinco volumes e consulta rápida}
 \label{sec:five-volume-roadmap}
 
-A documentação do Yeban é organizada em cinco volumes, que não precisam ser lidos de capa a capa. Escolha a trilha mais adequada ao seu momento atual:
+A documentação do Yeban é organizada em cinco volumes, que não precisam ser lidos de capa a capa. Escolha a faixa mais adequada ao seu momento atual:
 
 \begin{itemize}
-  \item \textbf{Trilha para iniciantes}: comece pelos Capítulos~\ref{ch:quickstart}--\ref{ch:piano-roll} deste volume para dominar instalação, faixas, edição e exportação; sempre que surgir dúvida de melodia ou acordes, consulte o capítulo correspondente do \emph{Manual de Teoria Musical}.
-  \item \textbf{Trilha de arranjo e produção}: depois de dominar o básico da interface, use os cartões de função, o fluxo em três passagens e as curvas de energia do \emph{Manual de Arranjo e Orquestração} para estruturar a música, recorrendo ao \emph{Manual de Instrumentos e Sintetizadores} para escolher ou criar timbres.
-  \item \textbf{Trilha avançada de mixagem e timbres}: com o esqueleto da música pronto, avance para o \emph{Manual de Mixagem} para ajustar estrutura de ganho, EQ, dinâmica, espaço e buses, e retorne ao Capítulo~\ref{ch:export-sharing} deste volume para a entrega final em mixagem completa ou stems.
+  \item \textbf{Faixa para iniciantes}: comece pelos Capítulos~\ref{ch:quickstart}--\ref{ch:piano-roll} deste volume para dominar instalação, faixas, edição e exportação; sempre que surgir dúvida de melodia ou acordes, consulte o capítulo correspondente do \emph{Manual de Teoria Musical}.
+  \item \textbf{Faixa de arranjo e produção}: depois de dominar o básico da interface, use os cartões de função, o fluxo em três passagens e as curvas de energia do \emph{Manual de Arranjo e Orquestração} para estruturar a música, recorrendo ao \emph{Manual de Instrumentos e Sintetizadores} para escolher ou criar timbres.
+  \item \textbf{Faixa avançada de mixagem e timbres}: com o esqueleto da música pronto, avance para o \emph{Manual de Mixagem} para ajustar estrutura de ganho, EQ, dinâmica, espaço e buses, e retorne ao Capítulo~\ref{ch:export-sharing} deste volume para a entrega final em mixagem completa ou stems.
 \end{itemize}
 
 \begin{table}[htbp]
@@ -141,7 +141,7 @@ Durante a contagem regressiva de gravação, a posição do timecode mostra o r�
 espaço de trabalho: Workspace padrão, Lançamento ao vivo, Arranjo linear e Mixer Console.
 O seletor de áreas de trabalho não tem atalho numérico; as teclas 1--5 trocam as ferramentas do piano roll (1 Seleção, 2 Lápis, 3 Tesoura, 4 Velocidade, 5 Borracha).
 
-Imediatamente à direita do andamento fica a leitura de \textbf{fórmula de compasso} (padrão do projeto: \texttt{4/4}): clique na leitura para editar, digite ``numerador/denominador'' (por exemplo \texttt{3/4}) e confirme com Enter, ou cancele com Esc; o numerador vai de 1 a 32 e o denominador aceita apenas 1, 2, 4, 8, 16 ou 32. Ao confirmar, muda-se a fórmula de compasso de nível superior e insere-se um ponto de mudança de mesmo valor na próxima linha de compasso após o cabeçote, mantendo o mapa existente; os ticks absolutos dos clipes existentes não mudam nem são movidos; entradas fora desses limites não são confirmadas.
+Imediatamente à direita do andamento fica a leitura de \textbf{fórmula de compasso} (padrão do projeto: \texttt{4/4}): clique na leitura para editar, digite ``numerador/denominador'' (por exemplo \texttt{3/4}) e confirme com Enter, ou cancele com Esc; o numerador vai de 1 a 32 e o denominador aceita apenas 1, 2, 4, 8, 16 ou 32. Ao confirmar, muda-se a fórmula de compasso de nível superior e insere-se um ponto de mudança de mesmo valor na próxima linha de compasso após o cabeçote, mantendo o mapa existente; os ticks absolutos dos clips existentes não mudam nem são movidos; entradas fora desses limites não são confirmadas.
 
 \screenshot{ch01-main-window}{A janela principal com um projeto de demonstração aberto, rotulando a barra de menus, a barra de transporte, a área de arranjo, o inspetor e o console inferior (a amostra integrada, não uma das demos oficiais para download)}
 
@@ -192,15 +192,15 @@ inferior mostra informações da seleção, a célula de acordes (sem leitura no
 atalhos e a configuração de áudio do projeto (taxa de amostragem / profundidade de bits)
 --- o que o projeto pede, não o que o dispositivo negociou; o nome real do dispositivo e o
 resultado negociado ficam em Configurações, página Áudio; abaixo dela fica o painel de visão geral da
-música. Passar o cursor sobre um controle mostra uma dica de ferramenta; T as alterna. Com notas selecionadas, a célula de seleção se lê “Seleção {quantidade}·{altura}[–{altura}]·{trilha} {início} – {fim}”; por exemplo, “Seleção 3·60–67·Piano 001.01.000 – 002.01.000” significa 3 notas selecionadas, alturas MIDI de 60 a 67, na trilha Piano, do timecode 001.01.000 ao 002.01.000; um nome de trilha com mais de 16 caracteres é truncado com reticências. Se o projeto tiver um \texttt{time\_signature\_map} não vazio, a visão geral mostra um aviso de lacuna de compasso: o eixo de pulsos das notas continua usando a fórmula superior e a pertença aos compassos após uma mudança não é recalculada com a nova fórmula; é uma limitação registrada, não uma falha.
+música. Passar o cursor sobre um controle mostra uma dica de ferramenta; T as alterna. Com notas selecionadas, a célula de seleção se lê “Seleção {quantidade}·{altura}[–{altura}]·{faixa} {início} – {fim}”; por exemplo, “Seleção 3·60–67·Piano 001.01.000 – 002.01.000” significa 3 notas selecionadas, alturas MIDI de 60 a 67, na faixa Piano, do timecode 001.01.000 ao 002.01.000; um nome de faixa com mais de 16 caracteres é truncado com reticências. Se o projeto tiver um \texttt{time\_signature\_map} não vazio, a visão geral mostra um aviso de lacuna de compasso: o eixo de pulsos das notas continua usando a fórmula superior e a pertença aos compassos após uma mudança não é recalculada com a nova fórmula; é uma limitação registrada, não uma falha.
 
 O ponto de entrada da geração de harmonia não está na interface: progressões por gênero são geradas via MCP \texttt{yeban\_propose\_section} (veja Teoria Musical capítulo 6 para os 182 gêneros de \texttt{stylePreset}, \texttt{materialSource:"theory"} e os demais parâmetros). O Yeban não tem detecção de tonalidade (a armadura é escolhida à mão entre 31 células; o \texttt{key\_signature} da visão geral só reflete a armadura do projeto, e o padrão \texttt{C major} não é resultado de detecção) nem recomendação do próximo acorde; a célula de acordes da barra de status nunca tem leitura.
 
-resultado negociado ficam em Configurações, página Áudio; abaixo dela fica o painel de visão geral da música (\texttt{song-overview}). Passar o cursor sobre um controle mostra uma dica de ferramenta; T as alterna. Com notas selecionadas, a célula de seleção se lê “Seleção {quantidade}·{altura}[–{altura}]·{trilha} {início} – {fim}”; por exemplo, “Seleção 3·60–67·Piano 001.01.000 – 002.01.000” significa 3 notas selecionadas, alturas MIDI de 60 a 67, na trilha Piano, do timecode 001.01.000 ao 002.01.000; um nome de trilha com mais de 16 caracteres é truncado com reticências.
+resultado negociado ficam em Configurações, página Áudio; abaixo dela fica o painel de visão geral da música (\texttt{song-overview}). Passar o cursor sobre um controle mostra uma dica de ferramenta; T as alterna. Com notas selecionadas, a célula de seleção se lê “Seleção {quantidade}·{altura}[–{altura}]·{faixa} {início} – {fim}”; por exemplo, “Seleção 3·60–67·Piano 001.01.000 – 002.01.000” significa 3 notas selecionadas, alturas MIDI de 60 a 67, na faixa Piano, do timecode 001.01.000 ao 002.01.000; um nome de faixa com mais de 16 caracteres é truncado com reticências.
 
 O mapa de calor de bandas da visão geral usa 8 bandas (Hz): 20--90, 90--250, 250--500, 500--1000, 1000--2000, 2000--5000, 5000--10000, 10000--20000. A análise usa janela STFT de 4096 pontos, salto 2048, janela Hann, compensação de inclinação rosa de 4.5 dB/oct, piso de banda de $-120$ dB, agregado por batida/por compasso. As quatro camadas do painel ligam e desligam separadamente: \texttt{tension}/\texttt{energy}/\texttt{bands}/\texttt{density}; Alt+clique coloca uma banda em solo; o perfil de estilo alterna entre \texttt{default}/\texttt{orchestral}/\texttt{electronic}; capturas A/B podem ser comparadas, e o painel pode recolher, ir para tela cheia e atualizar.
 
-Limiares de diagnóstico da visão geral: colisões de frequência por trilha são classificadas por sobreposição, grave $\geq 0.5$, moderada 0.25--0.5, com limiar de audibilidade de $-60$ dBFS; uma banda de trilha só conta dentro de 20 dB da banda mais alta dessa trilha, e no máximo 20 entradas são relatadas por música. Acúmulo nos médio-graves significa que a Banda 3 supera a média das outras bandas em 4 dB por $\geq 4$ compassos consecutivos; repetição de seção é julgada por similaridade de cosseno $\geq 0.95$.
+Limiares de diagnóstico da visão geral: colisões de frequência por faixa são classificadas por sobreposição, grave $\geq 0.5$, moderada 0.25--0.5, com limiar de audibilidade de $-60$ dBFS; uma banda de faixa só conta dentro de 20 dB da banda mais alta dessa faixa, e no máximo 20 entradas são relatadas por música. Acúmulo nos médio-graves significa que a Banda 3 supera a média das outras bandas em 4 dB por $\geq 4$ compassos consecutivos; repetição de seção é julgada por similaridade de cosseno $\geq 0.95$.
 
 Opções da ferramenta MCP \texttt{get\_song\_overview}: \texttt{resolution} é \texttt{bar} (padrão) ou \texttt{beat}; \texttt{profile} assume os três valores acima; \texttt{expected\_levels} mapeia nomes de seção para níveis de tensão esperados 1--5; \texttt{format} é \texttt{json} (padrão) ou \texttt{html}; \texttt{scoreOnly} analisa só a partitura e omite campos de áudio como \texttt{bands\_tilted\_db}; \texttt{include\_png\_path} é aceito mas não produz PNG, retornando \texttt{pngPath: null}.
 
@@ -267,7 +267,7 @@ um índice \texttt{stems-manifest.json} mais um recibo de exportação de uma li
 
 \screenshot{ch01-export-dialog}{A caixa de diálogo de exportação e o recibo/mensagem resultante}
 
-Um clipe também pode ser \textbf{silenciado sozinho}: selecione-o e pressione \texttt{Cmd/Ctrl+M} para silenciar apenas esse clipe sem afetar a pista. Veja \emph{Mudo do clipe} no Capítulo~\ref{ch:tracks-clips}.
+Um clip também pode ser \textbf{silenciado sozinho}: selecione-o e pressione \texttt{Cmd/Ctrl+M} para silenciar apenas esse clip sem afetar a pista. Veja \emph{Mudo do clip} no Capítulo~\ref{ch:tracks-clips}.
 
 \section{Mapeamento de tópicos de ajuda}
 

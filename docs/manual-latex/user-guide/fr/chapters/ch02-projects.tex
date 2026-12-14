@@ -253,7 +253,7 @@ chapitre~\ref{ch:quickstart} et au chapitre~\ref{ch:shortcuts}.
 
 D'où viennent les trois numéros de version et où se situe le seuil : \texttt{writer\_version} est estampillé à chaque enregistrement avec l'identité de cette compilation — le \texttt{YEBAN\_BUILD\_VERSION} injecté à la compilation (version du paquet plus métadonnées de compilation), ou à défaut la version du paquet \texttt{CARGO\_PKG\_VERSION} si rien n'a été injecté —, ce qui permet de savoir quelle compilation a écrit un fichier. La porte de lecture est fixée par deux constantes, \texttt{READER\_SCHEMA\_VERSION} et \texttt{MIN\_SCHEMA\_VERSION}, toutes deux actuellement à 1 : un \texttt{schema\_version} supérieur à la première ou inférieur à la seconde, ou un \texttt{min\_reader\_version} supérieur à la première, est refusé avec une invite de mise à niveau. Les trois refus portent chacun un nom d'erreur explicite : un \texttt{schema\_version} sous le plancher est \texttt{SchemaVersionTooOld}, au-dessus du plafond \texttt{SchemaVersionTooNew}, et un \texttt{min\_reader\_version} au-dessus de ce lecteur \texttt{ReaderTooOld} ; aucun des trois ne devine ni ne retombe sur une lecture dégradée.
 
-\section{Fichiers de projet et le groupe d'actifs}
+\section{Fichiers de projet et le pool d'actifs}
 
 Un projet utilise \texttt{.yeban} extension et est le seul format de projet natif/par défaut. Une
 conteneur contient des pistes, des clips, des notes, des chaînes d'appareils et les matériaux du projet
@@ -388,10 +388,6 @@ projet vide; ils sont inscrits dans le nouveau projet:
   \item \textbf{Armature (tonalité)}: elle peut être désactivée (l'état d'usine d'un projet canonique vide), ou utilisée avec des dièses/bémols de $-7$ à $+7$. Une fois le projet ouvert, l'armature se change avec le bouton tonalité/gamme de la barre de transport : chaque clic avance d'une case dans une table de 31 cases --- aucune armature, 15 cases majeures (dièses/bémols de $-7$ à $+7$), 15 cases mineures, puis retour à aucune armature ; c'est la seule entrée graphique pour changer l'armature d'un projet ouvert.
   \item \textbf{Chiffrage de mesure} : numérateur 1--32; dénominateur seulement 1, 2, 4, 8, 16 ou 32.
   \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire.Ces cinq valeurs forment cinq boutons côte à côte dans ``Détails`` (pas une liste déroulante), 48 kHz présélectionné. Il existe aussi un remplacement du taux d'échantillonnage côté périphérique (il ne change que le taux demandé au périphérique, jamais celui du projet) ; voir « Sortie et latence » au chapitre 11.
-
-  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. Le volet « Nouveau projet » présente ces cinq paliers comme cinq boutons côte à côte (pas une liste déroulante) : celui qu'on clique est retenu, et 48 kHz est allumé par défaut. Le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
-
-  \item \textbf{Taux d'échantillonnage} : le taux d'échantillonnage audio du projet\index{taux d'échantillonnage (sample rate)} ; seulement cinq paliers fixes : 44.1 / 48 / 88.2 / 96 / 192 kHz, jamais une valeur Hz arbitraire. La liste du formulaire « Nouveau projet » propose exactement ces cinq valeurs et démarre sur 48 kHz sélectionné ; le taux ne se choisit qu'à la création d'un projet, un projet existant n'a pas d'entrée pour le changer.
 \end{itemize}
 
 Ces conversions plus tard: la longueur de la barre vient du chiffrage de mesure (\texttt{BarGrid}), et la
@@ -638,7 +634,7 @@ Association de fichiers et ouverture par double-clic & \texttt{file-association}
 Le choix du projet de démarrage & \texttt{project-startup-chooser} \\
 Sauver est atomique & \texttt{project-atomic-save} \\
 Le dossier d’installation en lecture seule et les chemins d’enregistrement en ligne de commande sous Windows & \texttt{project-windows-readonly-install} \\
-Fichiers de projet et le groupe d'actifs & \texttt{project-container-assets} \\
+Fichiers de projet et le pool d'actifs & \texttt{project-container-assets} \\
 Nouveau à partir d'un modèle & \texttt{project-template-new} \\
 Enregistrer comme modèle & \texttt{project-template-save} \\
 Projets récents et récupération & \texttt{project-recent-recovery} \\
