@@ -277,15 +277,24 @@ impl BitCrusher {
             let mut wet = [0.0f32; 2];
             for (channel, slot) in wet.iter_mut().enumerate() {
                 let x = raw[channel];
-                self.pre[channel][0] += pre_coeff * (x - self.pre[channel][0]);
-                self.pre[channel][1] += pre_coeff * (self.pre[channel][0] - self.pre[channel][1]);
+                self.pre[channel][0] =
+                    flush_denorm(self.pre[channel][0] + pre_coeff * (x - self.pre[channel][0]));
+                self.pre[channel][1] = flush_denorm(
+                    self.pre[channel][1]
+                        + pre_coeff * (self.pre[channel][0] - self.pre[channel][1]),
+                );
                 let source = x + params.aa * (self.pre[channel][1] - x);
                 if capture {
                     self.hold[channel] = quantise(source, step, limit);
                 }
-                self.post[channel][0] += post_coeff * (self.hold[channel] - self.post[channel][0]);
-                self.post[channel][1] +=
-                    post_coeff * (self.post[channel][0] - self.post[channel][1]);
+                self.post[channel][0] = flush_denorm(
+                    self.post[channel][0]
+                        + post_coeff * (self.hold[channel] - self.post[channel][0]),
+                );
+                self.post[channel][1] = flush_denorm(
+                    self.post[channel][1]
+                        + post_coeff * (self.post[channel][0] - self.post[channel][1]),
+                );
                 *slot =
                     self.hold[channel] + params.aa * (self.post[channel][1] - self.hold[channel]);
             }
@@ -758,12 +767,12 @@ const DB_TO_LOG2: f32 = 0.166_096_2;
 /// transient shaper 状态，每个效果节点一份。
 #[derive(Clone, Copy, Debug)]
 pub struct TransientShaper {
-    /// 两级整流平滑，每声道一组。
-    rect: [[f32; 2]; 2],
-    /// 快包络跟随器，每声道一个。
-    fast: [f32; 2],
-    /// 慢包络跟随器，每声道一个。
-    slow: [f32; 2],
+    /// 两级整流平滑（立体声联动峰值检波，避免声像偏移）。
+    rect: [f32; 2],
+    /// 快包络跟随器（立体声联动）。
+    fast: f32,
+    /// 慢包络跟随器（立体声联动）。
+    slow: f32,
     /// 缓存采样率对应的三个常数一阶平滑系数（免每块跑 3 次 `libm::expf`）。
     cached_sr_bits: u32,
     rect_coeff: f32,
@@ -776,9 +785,9 @@ impl TransientShaper {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            rect: [[0.0; 2]; 2],
-            fast: [0.0; 2],
-            slow: [0.0; 2],
+            rect: [0.0; 2],
+            fast: 0.0,
+            slow: 0.0,
             cached_sr_bits: 0,
             rect_coeff: 0.0,
             fast_coeff: 0.0,
@@ -794,14 +803,7 @@ impl TransientShaper {
     /// 全部内部状态是否为零（零字节静音快速路径条件）。
     #[inline]
     pub(crate) fn is_state_zero(&self) -> bool {
-        self.rect[0][0] == 0.0
-            && self.rect[0][1] == 0.0
-            && self.rect[1][0] == 0.0
-            && self.rect[1][1] == 0.0
-            && self.fast[0] == 0.0
-            && self.fast[1] == 0.0
-            && self.slow[0] == 0.0
-            && self.slow[1] == 0.0
+        self.rect[0] == 0.0 && self.rect[1] == 0.0 && self.fast == 0.0 && self.slow == 0.0
     }
 
     /// 渲染湿（被塑形）信号到 `out_*`；干/湿交叉淡化是调用方的事。
@@ -865,29 +867,19 @@ impl TransientShaper {
         let neutral = attack == 0.0 && sustain == 0.0;
         let attack_log2 = attack * ATTACK_DB * DB_TO_LOG2;
         let sustain_log2 = sustain * SUSTAIN_DB * DB_TO_LOG2;
-        let (mut l_r0, mut l_r1) = (self.rect[0][0], self.rect[0][1]);
-        let (mut r_r0, mut r_r1) = (self.rect[1][0], self.rect[1][1]);
-        let (mut l_fast, mut r_fast) = (self.fast[0], self.fast[1]);
-        let (mut l_slow, mut r_slow) = (self.slow[0], self.slow[1]);
-
-        #[inline(always)]
-        fn flush_denorm(x: f32) -> f32 {
-            if x.abs() < f32::MIN_POSITIVE { 0.0 } else { x }
-        }
+        let (mut r0, mut r1) = (self.rect[0], self.rect[1]);
+        let mut fast = self.fast;
+        let mut slow = self.slow;
 
         if neutral {
             for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
                 let lx = finite_or_zero(*l_slot);
                 let rx = finite_or_zero(*r_slot);
-                l_r0 = flush_denorm(l_r0 + rect_coeff * (lx.abs() - l_r0));
-                l_r1 = flush_denorm(l_r1 + rect_coeff * (l_r0 - l_r1));
-                l_fast = flush_denorm(l_fast + fast_coeff * (l_r1 - l_fast));
-                l_slow = flush_denorm(l_slow + slow_coeff * (l_fast - l_slow));
-
-                r_r0 = flush_denorm(r_r0 + rect_coeff * (rx.abs() - r_r0));
-                r_r1 = flush_denorm(r_r1 + rect_coeff * (r_r0 - r_r1));
-                r_fast = flush_denorm(r_fast + fast_coeff * (r_r1 - r_fast));
-                r_slow = flush_denorm(r_slow + slow_coeff * (r_fast - r_slow));
+                let peak = lx.abs().max(rx.abs());
+                r0 = flush_denorm(r0 + rect_coeff * (peak - r0));
+                r1 = flush_denorm(r1 + rect_coeff * (r0 - r1));
+                fast = flush_denorm(fast + fast_coeff * (r1 - fast));
+                slow = flush_denorm(slow + slow_coeff * (fast - slow));
 
                 *l_slot = lx;
                 *r_slot = rx;
@@ -896,51 +888,33 @@ impl TransientShaper {
             for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
                 let lx = finite_or_zero(*l_slot);
                 let rx = finite_or_zero(*r_slot);
-                l_r0 = flush_denorm(l_r0 + rect_coeff * (lx.abs() - l_r0));
-                l_r1 = flush_denorm(l_r1 + rect_coeff * (l_r0 - l_r1));
-                l_fast = flush_denorm(l_fast + fast_coeff * (l_r1 - l_fast));
-                l_slow = flush_denorm(l_slow + slow_coeff * (l_fast - l_slow));
+                let peak = lx.abs().max(rx.abs());
+                r0 = flush_denorm(r0 + rect_coeff * (peak - r0));
+                r1 = flush_denorm(r1 + rect_coeff * (r0 - r1));
+                fast = flush_denorm(fast + fast_coeff * (r1 - fast));
+                slow = flush_denorm(slow + slow_coeff * (fast - slow));
 
-                r_r0 = flush_denorm(r_r0 + rect_coeff * (rx.abs() - r_r0));
-                r_r1 = flush_denorm(r_r1 + rect_coeff * (r_r0 - r_r1));
-                r_fast = flush_denorm(r_fast + fast_coeff * (r_r1 - r_fast));
-                r_slow = flush_denorm(r_slow + slow_coeff * (r_fast - r_slow));
-
-                let l_diff = l_fast - l_slow;
-                let l_exp = if l_diff > 0.0 {
-                    attack_log2 * l_diff / l_fast.max(1e-6)
-                } else if l_diff < 0.0 {
-                    sustain_log2 * l_diff / l_slow.max(1e-6)
+                let diff = fast - slow;
+                let exp = if diff > 0.0 {
+                    attack_log2 * diff / fast.max(1e-6)
+                } else if diff < 0.0 {
+                    sustain_log2 * diff / slow.max(1e-6)
                 } else {
                     0.0
                 };
-                let l_gain = if l_exp == 0.0 {
+                let gain = if exp == 0.0 {
                     1.0
                 } else {
-                    exp2(l_exp).clamp(0.0, MAX_TRANSIENT_GAIN)
+                    exp2(exp).clamp(0.0, MAX_TRANSIENT_GAIN)
                 };
 
-                let r_diff = r_fast - r_slow;
-                let r_exp = if r_diff > 0.0 {
-                    attack_log2 * r_diff / r_fast.max(1e-6)
-                } else if r_diff < 0.0 {
-                    sustain_log2 * r_diff / r_slow.max(1e-6)
-                } else {
-                    0.0
-                };
-                let r_gain = if r_exp == 0.0 {
-                    1.0
-                } else {
-                    exp2(r_exp).clamp(0.0, MAX_TRANSIENT_GAIN)
-                };
-
-                *l_slot = lx * l_gain;
-                *r_slot = rx * r_gain;
+                *l_slot = lx * gain;
+                *r_slot = rx * gain;
             }
         }
-        self.rect = [[l_r0, l_r1], [r_r0, r_r1]];
-        self.fast = [l_fast, r_fast];
-        self.slow = [l_slow, r_slow];
+        self.rect = [r0, r1];
+        self.fast = fast;
+        self.slow = slow;
     }
 }
 
@@ -948,6 +922,12 @@ impl Default for TransientShaper {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// 抑制次正规数停滞（x86 CPU 峰值与静音快速路径无法重新触发）。
+#[inline(always)]
+fn flush_denorm(x: f32) -> f32 {
+    if x.abs() < f32::MIN_POSITIVE { 0.0 } else { x }
 }
 
 /// 转折频率 `hz` 处的单极点系数。
@@ -1036,5 +1016,58 @@ mod transient_shaper_tests {
         // After the crossing the tail is cut: ~0.0515 at sample 2200.
         assert_close(left[2200], 0.0515, 0.005);
         assert!(left[2200] > 0.0);
+    }
+
+    #[test]
+    fn stereo_linked_detector_preserves_pan_balance_on_panned_transient() {
+        let mut shaper = TransientShaper::new();
+        let params = TransientParams {
+            attack_amt: 1.0,
+            sustain_amt: -0.6,
+        };
+        let mut left = vec![0.0f32; 4000];
+        let mut right = vec![0.0f32; 4000];
+        for i in 0..2000 {
+            let s = (i as f32 * 0.05).sin();
+            left[i] = s * 1.0;
+            right[i] = s * 0.25;
+        }
+        for i in 2000..4000 {
+            let s = (i as f32 * 0.05).sin();
+            left[i] = s * 0.12;
+            right[i] = s * 0.03;
+        }
+        shaper.process_in_place(&mut left, &mut right, params, 48_000.0);
+        for i in 0..4000 {
+            if right[i].abs() > 1e-5 {
+                let ratio = left[i] / right[i];
+                assert!(
+                    (ratio - 4.0).abs() < 1e-4,
+                    "sample {i}: stereo pan ratio drifted to {ratio} (L={}, R={})",
+                    left[i],
+                    right[i]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bitcrusher_flushes_denormals_to_exact_zero_after_silence() {
+        let mut crusher = BitCrusher::new();
+        let params = CrushParams {
+            bits: 8.0,
+            down: 4.0,
+            aa: 1.0,
+        };
+        let mut l = vec![0.5f32; 64];
+        let mut r = vec![-0.5f32; 64];
+        crusher.process_in_place(&mut l, &mut r, params, 48_000.0);
+        // Feed silence long enough for 1-pole pre/post filters to decay into subnormal zone.
+        let mut sil_l = vec![0.0f32; 4096];
+        let mut sil_r = vec![0.0f32; 4096];
+        crusher.process_in_place(&mut sil_l, &mut sil_r, params, 48_000.0);
+        assert_eq!(crusher.pre, [[0.0; 2]; 2]);
+        assert_eq!(crusher.post, [[0.0; 2]; 2]);
+        assert_eq!(crusher.hold, [0.0; 2]);
     }
 }

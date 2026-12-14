@@ -264,14 +264,21 @@ impl ModalResonator {
             let ratio = modal_ratio(i, model, params);
             let freq = f0_hz.max(1.0) * ratio;
             if freq >= sr * 0.495 {
-                break; // 频率律单调递增到 Nyquist 之外 ⇒ 后面都无效
+                // 一维模型（String / Beam）频率比严格单调递增，越界后无须继续；
+                // 二维模型（Membrane / Plate）按 (m, n) 行枚举，频率并非单调递增
+                // （尤其当 aspect != 1 时），必须跳过超 Nyquist 模态而非提前截断。
+                if matches!(model, ModalModel::String | ModalModel::Beam) {
+                    break;
+                }
+                continue;
             }
+            let slot = me.active;
             let zeta = modal_damping(ratio, params.damping, params.damping_slope);
             let f = ModalBiquad::bandpass(sr, freq, zeta);
-            me.b0[i] = f.b0;
-            me.b2[i] = f.b2;
-            me.a1[i] = f.a1;
-            me.a2[i] = f.a2;
+            me.b0[slot] = f.b0;
+            me.b2[slot] = f.b2;
+            me.a1[slot] = f.a1;
+            me.a2[slot] = f.a2;
             let (g_in, g_out) = match model {
                 ModalModel::String | ModalModel::Beam => (
                     mode_shape_1d((i + 1) as u32, params.excitation_x),
@@ -286,10 +293,10 @@ impl ModalResonator {
                 }
             };
             let g_comp = gain_compensation(zeta, reference, ceiling);
-            me.in_coupling[i] = g_in;
-            me.out_coupling[i] = g_out;
-            me.gains[i] = g_comp;
-            me.out_gain[i] = g_out * g_comp;
+            me.in_coupling[slot] = g_in;
+            me.out_coupling[slot] = g_out;
+            me.gains[slot] = g_comp;
+            me.out_gain[slot] = g_out * g_comp;
             me.active += 1;
         }
         me
@@ -1029,5 +1036,30 @@ mod tests {
                 .count();
             assert!(differing > 0, "{model:?} 耦合必须真的改变输出");
         }
+    }
+
+    #[test]
+    fn plate_non_unit_aspect_does_not_truncate_lower_modes_after_nyquist_hit() {
+        // aspect = 0.25, f0 = 1000 Hz at 48 kHz:
+        // (5, 5) hits ratio 25.0 (25 kHz >= 23.76 kHz) at index 14,
+        // while subsequent (6, 1) = 3.06 kHz, (7, 1) = 3.82 kHz, etc. are well below Nyquist.
+        let params = ModalParams {
+            aspect: 0.25,
+            ..ModalParams::default()
+        };
+        let r = ModalResonator::configure(SR, 1000.0, ModalModel::Plate, &params);
+        let expected_valid = (0..MAX_MODES)
+            .filter(|&i| 1000.0 * modal_ratio(i, ModalModel::Plate, &params) < SR * 0.495)
+            .count();
+        assert_eq!(
+            r.active_modes(),
+            expected_valid,
+            "2D Plate 遇到单个超 Nyquist 模态后不得截断后续低频有效模态"
+        );
+        assert!(
+            r.active_modes() > 14,
+            "应保留 (5,5) 之后的低频有效模态，实际仅 {}",
+            r.active_modes()
+        );
     }
 }
