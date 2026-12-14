@@ -412,7 +412,7 @@ receipt path applies. The criterion is that the row indices of the member tracks
 
 The plug-in entry lives in the mixer's device rack: the ``Plug-in'' button on the local
 action row, or ``+ Plugin \& ARA…'' on an empty device chain. The ``Plug-in \& ARA''
-panel puts the plug-ins (VST3 and CLAP) on the left and ARA on the right:
+panel puts the plug-ins (VST3 and CLAP, plus an optional ysfx/JSFX injection slot) on the left and ARA on the right:
 
 \begin{enumerate}
   \item \textbf{Scan}: enter one or more directories in Extra scan directories
@@ -421,13 +421,13 @@ panel puts the plug-ins (VST3 and CLAP) on the left and ARA on the right:
         panel); the scan count adds both kinds together. A broken module does not
         abort the whole scan but
         stays in the list as a red Failed row with its reason.
-        CLAP effects are listed in the same table from that same scan pass over the same directories.
+        CLAP instruments and effects are listed in the same table from that same scan pass over the same directories.
   \item \textbf{Load}: select a Usable row and click Load to current track. Loading
         performs a validation load; the original error appears in the red error row
-        and no other default plugin is substituted.
-  \item \textbf{Real-time playback}: the panel states that ``VST3 instruments/effects and CLAP effects (first per track) all execute during live playback; offline export and full-song preview run the loaded plugin chain in order (first instrument + all effects per track)'' (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). The crash surface splits by kind: \textbf{VST3 effects} run live in a dedicated realtime-host subprocess (\texttt{RealtimeHost}), and if one crashes, times out, or hits a protocol error, that track is bypassed and the panel reports the error, with no silent substitution of another sound; \textbf{VST3 instruments} and CLAP effects are loaded and activated inside the app process, with no subprocess isolation, so a crash there takes the app down and the panel makes no bypass promise. Offline export and full-song preview likewise use out-of-process isolation. The full rules on scanning, isolation, the failure ledger, and loadable roots are in the instruments manual ch07.
+        and no other default plugin is substituted. You can also enter a \texttt{.jsfx} path to inject it into ysfx (optional, GUI only); see ch07 of the instruments manual for details.
+  \item \textbf{Real-time playback}: the panel states that ``All loaded VST3 and CLAP instruments/effects execute during live playback (every bound device on each track); offline export and full-song preview run the loaded plugin chain in order (first instrument + all non-bypassed effects per track)'' (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). The crash surface splits by kind: \textbf{VST3 effects} run live in a dedicated realtime-host subprocess (\texttt{RealtimeHost}), and if one crashes, times out, or hits a protocol error, that track is bypassed and the panel reports the error, with no silent substitution of another sound; \textbf{VST3 instruments} and CLAP instruments/effects are loaded and activated inside the app process, with no subprocess isolation, so a crash there takes the app down and the panel makes no bypass promise. Offline export and full-song preview likewise use out-of-process isolation. The full rules on scanning, isolation, the failure ledger, and loadable roots are in the instruments manual ch07.
 
-  \item \textbf{Real-time playback}: the panel states that ``VST3 instruments/effects and CLAP effects (first per track) all execute during live playback; offline export and full-song preview run the loaded plugin chain in order (first instrument + all effects per track)'' (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). Only VST3 effects run live in a separate child process: if one crashes, times out, or hits a protocol error, that track is bypassed and the panel reports the error, with no silent substitution of another sound; VST3 instruments and CLAP effects run inside the app process. Windows builds have no realtime isolation subprocess, so loading a realtime VST3 effect fails loudly instead of falling back in-process. VST3 rendering for offline export and full-song preview runs isolated. Offline export and full-song preview likewise use out-of-process isolation. A successful load now enters the real-time chain, instead of the old ``registration only, no execution'' behaviour. The full rules on scanning, isolation, the failure ledger, and loadable roots are in the instruments manual ch07.
+  \item \textbf{Real-time playback}: the panel states that ``All loaded VST3 and CLAP instruments/effects execute during live playback (every bound device on each track); offline export and full-song preview run the loaded plugin chain in order (first instrument + all non-bypassed effects per track)'' (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). Only VST3 effects run live in a separate child process: if one crashes, times out, or hits a protocol error, that track is bypassed and the panel reports the error, with no silent substitution of another sound; VST3 instruments and CLAP instruments/effects run inside the app process. Windows builds have no realtime isolation subprocess, so loading a realtime VST3 effect fails loudly instead of falling back in-process. VST3 rendering for offline export and full-song preview runs isolated. Offline export and full-song preview likewise use out-of-process isolation. A successful load now enters the real-time chain, instead of the old ``registration only, no execution'' behaviour. The full rules on scanning, isolation, the failure ledger, and loadable roots are in the instruments manual ch07.
 
   \item \textbf{ARA}: on the right, fill the plugin path, input WAV path, tempo
         (BPM), loop count and optional mute, then click Bind. Select a session and
@@ -436,7 +436,7 @@ panel puts the plug-ins (VST3 and CLAP) on the left and ARA on the right:
         in the panel.
 \end{enumerate}
 
-In this version the VST3 scan and load entry exists only in the GUI ``Plug-in \& ARA''
+In this version the plug-in (VST3, CLAP and JSFX) scan and load entry exists only in the GUI ``Plug-in \& ARA''
 panel; the CLI offers no scan or load switch. The plug-in editor entry, by contrast,
 is the command line \texttt{--open-plugin-editor <plugin path>} (opens a VST3 plug-in's
 native editor window, macOS phase 1; other platforms fail loudly). At most 64 ARA

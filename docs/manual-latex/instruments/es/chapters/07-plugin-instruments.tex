@@ -25,7 +25,7 @@ Formato & Escaneo & Carga & Ejecución \\
 \hline
 Instrumento VST3 & Sí & Sí, como \texttt{ExternalInstrument} & Ejecución en tiempo real en directo con enrutamiento MIDI CC; la exportación sin conexión/vista previa ejecuta el primer instrumento vinculado con aislamiento fuera de proceso \\
 Efecto VST3 & Sí & Sí, como \texttt{ExternalEffect} & Ejecución en tiempo real en directo; la GUI sin conexión encadena todos los efectos vinculados no omitidos en orden de dispositivo \\
-CLAP & Sí & Sí, como \texttt{ExternalInstrument}/\texttt{ExternalEffect} & Segundo formato de la GUI; un efecto CLAP en directo se ejecuta como primero por pista \\
+CLAP & Sí & Sí, como \texttt{ExternalInstrument}/\texttt{ExternalEffect} & Segundo formato de la GUI; los instrumentos y efectos CLAP se ejecutan en directo (cada dispositivo vinculado) \\
 AU / Audio Unit & No disponible & No disponible & El panel enumera VST3 + CLAP; AU no está disponible \\
 LV2 & No disponible & No disponible & El panel enumera VST3 + CLAP; LV2 no está disponible \\
 \hline
@@ -118,7 +118,7 @@ explícita en lugar de renderizar en silencio los valores predeterminados.
 \section{Ejecución: reproducción en tiempo real y exportación sin conexión aislada}
 
 La compilación actual admite \textbf{ejecución en tiempo real para instrumentos VST3,
-efectos VST3 y efectos CLAP}: tras la carga, el hilo de control arma y activa la ranura
+efectos VST3 e instrumentos/efectos CLAP}: tras la carga, el hilo de control arma y activa la ranura
 en directo para que las notas y la automatización de MIDI CC (enrutadas mediante
 \texttt{IMidiMapping} e \texttt{IParameterChanges} de VST3) controlen el plugin
 directamente. Si un plugin externo falla al cargar o está puenteado, la ruta en tiempo
@@ -227,7 +227,7 @@ Cada escaneo actualiza el registro de fallos \texttt{plugin-failures.json} (junt
 \section{Límites y riesgos}
 
 \begin{itemize}
-  \item \textbf{Diferencia de aislamiento entre directo y sin conexión.} En directo solo los efectos VST3 van en un proceso hijo aparte (\texttt{RealtimeHost}, con enrutado de CC MIDI): una caída, un tiempo agotado o un error de protocolo puentea esa pista y avisa en el panel, sin sustitución silenciosa. Los instrumentos VST3 y los efectos CLAP se ejecutan dentro del proceso de la aplicación. Las compilaciones de Windows no tienen subproceso de aislamiento en tiempo real: cargar un efecto VST3 en directo falla ruidosamente en vez de volver al proceso. El render VST3 para exportación sin conexión y vista previa también corre aislado en su propio proceso hijo.
+  \item \textbf{Diferencia de aislamiento entre directo y sin conexión.} En directo solo los efectos VST3 van en un proceso hijo aparte (\texttt{RealtimeHost}, con enrutado de CC MIDI): una caída, un tiempo agotado o un error de protocolo puentea esa pista y avisa en el panel, sin sustitución silenciosa. Los instrumentos VST3 y los instrumentos/efectos CLAP se ejecutan dentro del proceso de la aplicación. Las compilaciones de Windows no tienen subproceso de aislamiento en tiempo real: cargar un efecto VST3 en directo falla ruidosamente en vez de volver al proceso. El render VST3 para exportación sin conexión y vista previa también corre aislado en su propio proceso hijo.
   \item \textbf{Sin editor de plugin residente (dentro de la GUI).} El panel solo escanea, carga y toma
         instantáneas de estado; la propia GUI del plugin no aparece, y Yeban no tiene
         asignación de parámetros. No puedes ``abrir el plugin y ajustarlo'' después de
