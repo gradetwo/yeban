@@ -1657,7 +1657,7 @@ pub fn build_region_samples_cancellable(
                                     (raw.clone(), detail.clone()),
                                     MissingSample {
                                         sample: raw.clone(),
-                                        path: missing_sample_expected_path(sfz_path, &raw),
+                                        path: missing_sample_expected_path(sfz_path, raw),
                                         reason,
                                         detail,
                                     },
@@ -1788,7 +1788,7 @@ pub fn build_region_samples_cancellable(
                         missing.push((raw.clone(), detail.clone()));
                         missing_reasons.push(MissingSample {
                             sample: raw.clone(),
-                            path: missing_sample_expected_path(sfz_path, &raw),
+                            path: missing_sample_expected_path(sfz_path, raw),
                             reason,
                             detail,
                         });
@@ -1843,7 +1843,7 @@ pub fn bypass_decode_report(
         .missing
         .iter()
         .map(|(raw, why)| UnreadableSample {
-            path: missing_sample_expected_path(sfz_path, &raw),
+            path: missing_sample_expected_path(sfz_path, raw),
             reason: SampleReadFailure::NotFound,
             detail: why.clone(),
         })
@@ -2710,7 +2710,7 @@ fn decode_sfz_plan_core(
             }
             Err(error) => {
                 let failure = UnreadableSample {
-                    path: missing_sample_expected_path(sfz_path, &raw),
+                    path: missing_sample_expected_path(sfz_path, raw),
                     reason: classify_resolve_error(sfz_path, raw, &error),
                     detail: error.to_string(),
                 };
