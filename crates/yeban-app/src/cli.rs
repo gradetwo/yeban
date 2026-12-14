@@ -6856,7 +6856,9 @@ mod t2019358_tests {
         }
     }
 
-    #[cfg(unix)]
+    // macOS 文件系统拒绝非法 UTF-8 文件名（Illegal byte sequence），
+    // 该 fixture 只能在其它 Unix 上建；解析逻辑本身与平台无关。
+    #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn non_unicode_project_path_is_kept_byte_exact() {
         use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};

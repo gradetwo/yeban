@@ -99,7 +99,13 @@ fn click(port: &LivePort<MainWindow>, x: f32, y: f32) {
 fn ctrl_z(ui: &MainWindow) -> bool {
     ui.invoke_focus_shortcut_layer();
     ui.invoke_focus_shortcut_layer();
-    ui.invoke_key_action("\u{1a}".into(), false, true, false, false)
+    ui.invoke_key_action(
+        "\u{1a}".into(),
+        false,
+        !cfg!(target_os = "macos"),
+        false,
+        cfg!(target_os = "macos"),
+    )
 }
 
 #[test]
@@ -236,7 +242,13 @@ fn drag_move_then_ctrl_z_returns_note() {
         "Ctrl+Z 后音符应回到移动前位置：{:?} vs {:?}",
         after_undo, before
     );
-    let handled_redo = ui.invoke_key_action("\u{1a}".into(), true, true, false, false);
+    let handled_redo = ui.invoke_key_action(
+        "\u{1a}".into(),
+        true,
+        !cfg!(target_os = "macos"),
+        false,
+        cfg!(target_os = "macos"),
+    );
     port.window().request_redraw();
     let after_redo = note_state(&undo.project(), note_id).expect("重做后音符仍在工程中");
     println!(

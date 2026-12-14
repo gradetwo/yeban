@@ -68,7 +68,13 @@ fn select_all_delete_undo_refreshes_status_bar() {
 
     // 第 1 步：Ctrl+A 全选当前卷帘作用域里的音符。
     assert!(
-        ui.invoke_key_action("a".into(), false, true, false, false),
+        ui.invoke_key_action(
+            "a".into(),
+            false,
+            !cfg!(target_os = "macos"),
+            false,
+            cfg!(target_os = "macos")
+        ),
         "Ctrl+A 应被快捷键派发接受"
     );
     port.window().request_redraw();
@@ -106,7 +112,13 @@ fn select_all_delete_undo_refreshes_status_bar() {
 
     // 第 3 步：Ctrl+Z 恢复音符；选区仍为空，状态栏与真实状态一致。
     assert!(
-        ui.invoke_key_action("z".into(), false, true, false, false),
+        ui.invoke_key_action(
+            "z".into(),
+            false,
+            !cfg!(target_os = "macos"),
+            false,
+            cfg!(target_os = "macos")
+        ),
         "Ctrl+Z 应被快捷键派发接受"
     );
     port.window().request_redraw();

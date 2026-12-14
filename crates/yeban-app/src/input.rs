@@ -1336,7 +1336,7 @@ mod ctrl_s_resolution_tests {
         let ctx = InputContext::new();
         let key = LogicalKey::from_text("s").expect("s 必须是可打印字符");
         assert_eq!(
-            ctx.resolve_logical(key, Modifiers::ctrl()),
+            ctx.resolve_logical(key, Modifiers::command_key()),
             Resolution::Action(Action::SaveProject)
         );
     }
@@ -1349,7 +1349,7 @@ mod ctrl_s_resolution_tests {
             LogicalKey::from_ctrl_letter_text("\u{13}").expect("\\u{13} 必须是 Ctrl+S 的字母形态");
         let ctx = InputContext::new();
         assert_eq!(
-            ctx.resolve_logical(key, Modifiers::ctrl()),
+            ctx.resolve_logical(key, Modifiers::command_key()),
             Resolution::Action(Action::SaveProject)
         );
     }
@@ -1380,12 +1380,7 @@ mod ctrl_s_resolution_tests {
     fn ctrl_shift_s_resolves_to_save_project_as() {
         let ctx = InputContext::new();
         let key = LogicalKey::from_text("s").expect("s 必须是可打印字符");
-        let mods = Modifiers {
-            ctrl: true,
-            shift: true,
-            alt: false,
-            meta: false,
-        };
+        let mods = Modifiers::command_shift();
         assert_eq!(
             ctx.resolve_logical(key, mods),
             Resolution::Action(Action::SaveProjectAs)
@@ -1400,15 +1395,10 @@ mod ctrl_s_resolution_tests {
         ctx.set_focus(Focus::TextInput);
         let key = LogicalKey::from_text("s").expect("s 必须是可打印字符");
         assert_eq!(
-            ctx.resolve_logical(key, Modifiers::ctrl()),
+            ctx.resolve_logical(key, Modifiers::command_key()),
             Resolution::Action(Action::SaveProject)
         );
-        let mods = Modifiers {
-            ctrl: true,
-            shift: true,
-            alt: false,
-            meta: false,
-        };
+        let mods = Modifiers::command_shift();
         assert_eq!(
             ctx.resolve_logical(key, mods),
             Resolution::Action(Action::SaveProjectAs)
@@ -1525,8 +1515,7 @@ mod text_focus_shortcut_tests {
     #[test]
     fn browser_toggle_survives_search_focus() {
         assert_eq!(
-            text_focus()
-                .resolve_logical(LogicalKey::Character('b'), mods(true, true, false, false)),
+            text_focus().resolve_logical(LogicalKey::Character('b'), Modifiers::command_shift()),
             Resolution::Action(Action::ToggleBrowser)
         );
     }
@@ -1596,7 +1585,7 @@ mod ctrl_y_control_char_and_ime_tests {
     fn ctrl_y_control_char_text_redoes() {
         let ctx = InputContext::new();
         assert_eq!(
-            ctx.resolve_event_text("\u{19}", Modifiers::ctrl()),
+            ctx.resolve_event_text("\u{19}", Modifiers::command_key()),
             Some(Resolution::Action(Action::Redo))
         );
     }

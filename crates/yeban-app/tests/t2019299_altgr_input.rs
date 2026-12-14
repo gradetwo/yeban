@@ -12,11 +12,8 @@
 use yeban_app::input::{Action, Focus, InputContext, LogicalKey, Modifiers, Resolution, View};
 
 fn altgr() -> Modifiers {
-    Modifiers {
-        ctrl: true,
-        alt: true,
-        ..Modifiers::none()
-    }
+    // AltGr 合成为命令键+Alt（非 macOS 为 Ctrl+Alt，macOS 为 Cmd+Alt）。
+    Modifiers::command_alt()
 }
 
 fn alt() -> Modifiers {

@@ -149,7 +149,13 @@ fn setup(write_mode: AutomationWriteMode) -> Harness {
 
 fn ctrl_z(ui: &MainWindow) -> bool {
     ui.invoke_focus_shortcut_layer();
-    ui.invoke_key_action("\u{1a}".into(), false, true, false, false)
+    ui.invoke_key_action(
+        "\u{1a}".into(),
+        false,
+        !cfg!(target_os = "macos"),
+        false,
+        cfg!(target_os = "macos"),
+    )
 }
 
 /// 混音台里贝斯轨的序号（演示工程轨序：鼓、贝斯、铺底、主音、弦乐、打击）。

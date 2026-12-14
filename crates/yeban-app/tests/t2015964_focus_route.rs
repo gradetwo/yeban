@@ -15,11 +15,17 @@ use yeban_ui_test_port::render::LivePort;
 use yeban_ui_test_port::{Permission, Size, UiTestPort};
 
 fn chord(port: &LivePort<yeban_app::ui::MainWindow>, ch: char) {
-    port.window().key_press(Key::Control);
+    // 命令键平台二选一：macOS 为 Cmd，其余为 Ctrl。
+    let command = if cfg!(target_os = "macos") {
+        Key::Meta
+    } else {
+        Key::Control
+    };
+    port.window().key_press(command);
     port.window().key_press(Key::Shift);
     port.window().type_char(ch);
     port.window().key_release(Key::Shift);
-    port.window().key_release(Key::Control);
+    port.window().key_release(command);
     port.window().request_redraw();
 }
 
