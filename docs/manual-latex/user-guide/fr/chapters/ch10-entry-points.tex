@@ -106,7 +106,12 @@ chapitre~\ref{ch:troubleshooting}. La compensation de latence des greffons expos
 La ligne de commande est le seul endroit où lire la version :
 \texttt{yeban-app --version} (ou \texttt{-V}) affiche une ligne avec \texttt{yeban-app}
 et la chaîne de version. C'est une commande de court-circuit : elle affiche puis quitte
-aussitôt, sans la ligne de handshake. L'interface \textbf{n'a pas} de boîte « À propos »
+aussitôt, sans la ligne de handshake. La chaîne a deux formes, et le signe plus n'est pas une
+coquille : une compilation nightly affiche \texttt{yeban-app 0.0.1+7c3a9f1} --- la
+version suivie du hash court de sept caractères hexadécimaux du commit, que
+\texttt{BUILD-INFO.txt} dans le paquet enregistre aussi ---, alors qu'une version
+publiée affiche le \texttt{yeban-app 0.0.1} nu, identique à l'étiquette de
+publication. En cas de rapport de bug, collez la chaîne entière. L'interface \textbf{n'a pas} de boîte « À propos »
 ni d'entrée de menu pour cela --- consultez la version en ligne de commande.
 
 La licence et l'attribution tiennent en trois fichiers à la racine du dépôt, et tous trois

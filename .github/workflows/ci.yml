@@ -217,6 +217,15 @@ jobs:
           # 三方对齐矩阵: schemas 的每个 yeban_* 工具与 methods.rs 的每条 ui/* 方法都必须被点名;
           # 表里不许出现 crates/ 里 grep 不到的名字; 汇总计数必须与逐行统计相等。
           python3 scripts/gates/check_feature_alignment.py
+          # 构建标识（T-FIX-2019472）：nightly 注入 <版本>+<短 sha>、正式版保持纯版本号、
+          # 手册版本锚点由 MANUAL_VERSION 注入、九语 ch10 已登记两形。
+          python3 scripts/gates/check_build_version_identity.py
+          # 字体字重（T-FIX-2019480）：等宽文本只许请求已打包的字面（400/700），
+          # manifest 的字节/sha256/import 三面对账；请求未打包字重即红。
+          python3 scripts/gates/check_font_weights.py
+          # 导入拒绝文案（T-FIX-2019487）：可导入格式只由 SUPPORTED_AUDIO_IMPORT_EXTENSIONS
+          # 派生，文案不得手抄清单；漏 AIFF 或手抄回潮即红。
+          python3 scripts/gates/check_import_format_copy.py
 
       - name: light 档九条门禁与 CI 覆盖元判据
         run: |

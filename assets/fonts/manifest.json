@@ -7,7 +7,7 @@
     "OFL-1.1"
   ],
   "bundled": true,
-  "note": "随仓库分发的界面字体 (与 assets/samples 的登记式相反: 这些字节**在**树里, 因此每条都必须逐字节对账)。现在只登记 1 支: 等宽族 JetBrains Mono, 只带 1 个真字面 (Regular), 因为 .slint 侧用到它的两处 (UiMonoText 与 transport.slint / transport_bar.slint 的 BPM TextInput) **都不写 font-weight** (请求的恒为 400; 见 crates/yeban-app/ui/tokens.slint)。文件远低于 G06 的单文件 10 MiB 上限 (scripts/guards/policy_check.py 的 MAX_FILE_BYTES), 因此**不**需要动 LARGE_FILE_ALLOWLIST。衬线族 (Noto Serif SC 子集 OTF) 已于 2026-12-14 整族删除 (T-FIX-2019373 F2): 其唯一消费者 UiSerifText 零实例化、唯一历史使用点是死文件 arrangement_view.slint, 连同 tokens.slint 的 font-serif token 与 OTF import 一并移除, 理由与复现口径留档在 assets/fonts/LICENSES.md §3; 字节本身仍在树里 (bundled=false, 无活消费者), 因为 2026-12-14 这一级只交付 text-only 补丁, 二进制删除被交付闸门以 patch_too_large 拒绝, 删除留给下一个能提交二进制的补丁。OFL-1.1 是 copyleft-**弱**的字体专用许可: 允许打包、修改与商用, 义务是随附版权声明与许可文本 (assets/fonts/OFL-1.1.md)。",
+  "note": "随仓库分发的界面字体 (与 assets/samples 的登记式相反: 这些字节**在**树里, 因此每条都必须逐字节对账)。现在登记 2 支: 等宽族 JetBrains Mono 的 Regular (400) 与 Bold (700)。UI 侧对等宽族的请求按机器读数为: `font-family: Tokens.font-mono` 共 **186** 处, `UiMonoText` 实例 **79** 个, 走带条 BPM 输入框 (transport_bar.slint:1540, `bpm-input := ImeAwareTextInput`) 一处; `crates/yeban-app/ui/**` 里数值字面 `font-weight` 共 **197** 处 (400×88 / 500×1 / 600×49 / 700×53 / 800×6), 其中等宽文本块的 600 与 800 已在 2026-12-14 收敛到 700 (10 处, 见 LICENSES.md §2), 因此等宽族实际只被请求 400 与 700 两档。Slint 按字体自身的 OS/2 字重挑字面, 700 的请求命中的是真 Bold, 不再是合成加粗或系统兜底族。两支都远低于 G06 的单文件 10 MiB 上限 (scripts/guards/policy_check.py 的 MAX_FILE_BYTES), 因此**不**需要动 LARGE_FILE_ALLOWLIST。衬线族 (Noto Serif SC 子集 OTF) 已于 2026-12-14 整族删除 (T-FIX-2019373 F2): 其唯一消费者 UiSerifText 零实例化、唯一历史使用点是死文件 arrangement_view.slint, 连同 tokens.slint 的 font-serif token 与 OTF import 一并移除, 理由与复现口径留档在 assets/fonts/LICENSES.md §3; 字节本身已不在树里。OFL-1.1 是 copyleft-**弱**的字体专用许可: 允许打包、修改与商用, 义务是随附版权声明与许可文本 (assets/fonts/OFL-1.1.md)。",
   "items": [
     {
       "id": "font-jetbrains-mono-regular",
@@ -24,7 +24,24 @@
       "family": "JetBrains Mono",
       "weight": 400,
       "unmodified": true,
-      "note": "上游 ZIP (sha256 6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf) 里的 fonts/ttf/JetBrainsMono-Regular.ttf, **一个字节未改**。族内名 (name ID 1/2) = `JetBrains Mono` / `Regular`。用途: crates/yeban-app/ui/tokens.slint 的 `font-mono` —— 时间码 / BPM / dB / 序号等数值读数 (UiMonoText 共 36 处) 与走带条 BPM 输入框 (transport_bar.slint:2174)。真等宽是这些数字列能对齐的**唯一**机制 (Slint 1.18.1 没有 font-variant-numeric / font-feature-settings)。"
+      "note": "上游 ZIP (sha256 6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf) 里的 fonts/ttf/JetBrainsMono-Regular.ttf, **一个字节未改**。族内名 (name ID 1/2) = `JetBrains Mono` / `Regular`。用途: crates/yeban-app/ui/tokens.slint 的 `font-mono` —— 时间码 / BPM / dB / 序号等数值读数 (UiMonoText 共 79 处) 与走带条 BPM 输入框 (transport_bar.slint:1540)。真等宽是这些数字列能对齐的**唯一**机制 (Slint 1.18.1 没有 font-variant-numeric / font-feature-settings)。"
+    },
+    {
+      "id": "font-jetbrains-mono-bold",
+      "name": "JetBrains Mono Bold",
+      "relative_path": "assets/fonts/JetBrainsMono-Bold.ttf",
+      "sha256": "5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb",
+      "size_bytes": 277828,
+      "license": "OFL-1.1",
+      "author": "The JetBrains Mono Project Authors",
+      "source_url": "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip",
+      "commercial_usable": true,
+      "attribution_required": true,
+      "bundled": true,
+      "family": "JetBrains Mono",
+      "weight": 700,
+      "unmodified": true,
+      "note": "同一上游 ZIP 里的 fonts/ttf/JetBrainsMono-Bold.ttf, **一个字节未改**。族内名 (name ID 1/2) = `JetBrains Mono` / `Bold`。用途: 等宽读数里需要强调的那一档 —— 选中片段矩阵的已填格 (clip_matrix.slint 四处 700:400)、和弦/调号读数 (arrangement.slint)、走带条 BPM 与拍号、左侧面板与下方面板的选中行。2026-12-14 之前这些位置请求的是 600/800, 而仓里只打包了 400, Slint 只能合成加粗; 现在统一收敛到真 700, 由 scripts/gates/check_font_weights.py 钉死。"
     }
   ]
 }

@@ -27,12 +27,14 @@ ch02 的衬线句就都成了「随二进制分发但永远渲染不出一像素
 | # | 族内名 (name ID 1) | 字重 | 文件 | 字节 | sha256 |
 | -: | :--- | ---: | :--- | ---: | :--- |
 | 1 | `JetBrains Mono` | Regular / 400 | [`JetBrainsMono-Regular.ttf`](JetBrainsMono-Regular.ttf) | 273900 | `a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f` |
+| 2 | `JetBrains Mono` | Bold / 700 | [`JetBrainsMono-Bold.ttf`](JetBrainsMono-Bold.ttf) | 277828 | `5590990c82e097397517f275f430af4546e1c45cff408bde4255dad142479dcb` |
 
 上游来源 (可复算):
 
 | # | 上游 URL | 上游 sha256 | 上游字节 | 本仓文件的变换 |
 | -: | :--- | :--- | ---: | :--- |
 | 1 | `https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip` (内含 `fonts/ttf/JetBrainsMono-Regular.ttf`) | zip: `6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf` | zip: 5622857 | **无**: 解出来的那个 `.ttf` 一位未改 |
+| 2 | 同上 ZIP (内含 `fonts/ttf/JetBrainsMono-Bold.ttf`) | 同上: `6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf` | zip: 5622857 | **无**: 同一次解包，本仓 `JetBrainsMono-Regular.ttf` 的 sha256 与该 ZIP 同名文件逐位相等，Bold 出自同一份字节 |
 
 该族是 **OFL-1.1**, 因此 `commercial_usable: true`。OFL-1.1 允许打包、嵌入、修改与
 **商用再分发**; 唯一的实质义务是**随附版权声明与许可文本** —— 那段文字在
@@ -41,20 +43,39 @@ ch02 的衬线句就都成了「随二进制分发但永远渲染不出一像素
 
 `JetBrains Mono` 的版本 = **2.304** (上游 ZIP 的 tag 即 `v2.304`)。
 
-## 2. 为什么只带一个真字面 (Regular / 400)
+## 2. 打包哪几档字重 (Regular 400 + Bold 700)
 
-机械读数 (对 `crates/yeban-app/ui/**` 搜 `font-weight`): 全仓只有 **5** 处写 `font-weight`,
-全部在 `tokens.slint` 里 —— `UiText` 400 / `UiMediumText` 500 / `UiTitleText` 600,
-而这三支的 `font-family` 是 **`Tokens.font-ui` (系统族, 见 §6)**; 用到打包族的两个位置
-**一处都没有**写 `font-weight`:
+机器读数 (对 `crates/yeban-app/ui/**` 搜, 2026-12-14 复核):
 
-- `UiMonoText` (`tokens.slint`, 全界面 36 处使用) —— `font-family: Tokens.font-mono`, 无 `font-weight`;
-- `transport_bar.slint` 的 BPM 输入框（`bpm-input := ImeAwareTextInput`）—— `font-family: Tokens.font-mono`, 无 `font-weight`。
+- 数值字面 `font-weight` 共 **197** 处: `400`×88 / `500`×1 / `600`×49 / `700`×53 / `800`×6;
+  另有 5 处走 token (`Tokens.font-weight-regular` / `-medium` / `-semibold`) 与 1 处
+  `line.level` 三元表达式 —— 这些都在 `font-ui` 支上, 与打包族无关。
+- `font-family: Tokens.font-mono` 共 **186** 处; `UiMonoText` 实例 **79** 个;
+  走带条 BPM 输入框一处 (`transport_bar.slint:1540`, `bpm-input := ImeAwareTextInput`)。
 
-⇒ 这一族在本 UI 上**只被请求 400**。带 `Bold` / `Medium` 的字面是**没有使用点**的字节
-(每字面约 274 KB), 因此只带 Regular, 并把这件事登记在 `manifest.json` 的 `note` 里。
-若日后 `UiMonoText` 要加 `font-weight`, **必须同时**补打包对应字面, 否则 Slint 会退回
-合成加粗 (模糊) 或落到系统兜底族。Italic / 变量轴同理, 一并省略。
+也就是说: 旧文写的「全仓只有 5 处 `font-weight`、`UiMonoText` 36 处、打包族只被请求 400」
+是三处**假读数** —— 5 处只是 `tokens.slint` 里那几条定义, 36 是更早的实例数,
+「只请求 400」在等宽文本块上根本不成立: 选中片段矩阵的已填格、和弦/调号读数、
+BPM 与拍号、左侧面板与下方面板的选中行, 一共 **10 处**显式请求 600 或 800。
+
+当前口径 (2026-12-14, T-FIX-2019480):
+
+1. **打包 Regular 400 与 Bold 700 两支真字面。** Slint 按字体自身 OS/2 表里的字重挑字面,
+   700 的请求命中的是真 Bold —— 不是合成加粗 (笔画会糊), 也不会掉到系统兜底族 (advance width
+   变了, 数值列立刻对不齐)。
+2. **把等宽文本上的 600 / 800 收敛到 700。** 10 处 (clip_matrix 4 处 600:400 三元、
+   left_panel 2、lower_dock 2、transport_bar 1、modals 1) 改成 700:
+   600 (semibold) 与 800 (extrabold) 在 9–13 px 的等宽读数上与 700 的观感差别不足一档,
+   而多打包一支字面要多 270 KB 且没有任何使用点。**不**把强调收敛到 400 ——
+   那才是真会降低可读性的做法 (选中格与未选中格只剩颜色差, 数值列的高亮消失)。
+3. **钉死**: `scripts/gates/check_font_weights.py` 解析每个文本元素最终落在哪个族
+   (含组件继承: `UiMonoText` 的实例继承 mono 族), 收集它请求的字重 (三元两支都算,
+   token 解析成整数), 只允许 manifest 里该族已打包的字重; 同时核 manifest 的
+   字节大小、sha256 与 `tokens.slint` 的 import 三面对账。临时把某处改成 900 即红,
+   还原即绿。该脚本已接入 `ci.yml` 与 `scripts/gates/run-gates.sh light`。
+
+若日后 `UiMonoText` 要加 `font-weight-regular` 之外的档位 (比如 500 Medium), **必须同时**
+补打包对应字面并在此登记, 否则守卫直接红。Italic / 变量轴同理, 一并省略 (无使用点)。
 
 ## 3. `Noto Serif SC` 为什么从界面移除 (族移除记录, 字节已删)
 

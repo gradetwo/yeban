@@ -72,11 +72,10 @@ Las teclas siguientes proceden de la tabla de política SHORTCUTS y de las tecla
 
   \item[Cmd/Ctrl+C / V / X] Copiar / pegar / cortar notas, clips o automatización. El portapapeles tiene tres ranuras únicas excluyentes, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP}: copiar una vacía las otras dos; el título Pegar del menú Editar se reescribe según el contenido como Pegar notas / Pegar automatización / Pegar clips, y se desactiva cuando las tres están vacías. Las reglas de copiar/pegar carriles de automatización están en el capítulo~\ref{ch:automation-modulation}.
   \item[Cmd/Ctrl+A] Seleccionar todas las notas del ámbito actual del piano roll.
-  \item[Cmd/Ctrl+Alt+D] Recorrer el compás de entrada en niveles 0/1/2 compases.
+  \item[Cmd/Ctrl+Alt+D] Cuenta previa: apagada / 1 compás / 2 compases (clic para recorrer).
   \item[Cmd/Ctrl+M] Silenciar el clip seleccionado.
 \item[Cmd/Ctrl+Alt+↑/↓] Volumen de la pista seleccionada +1,0 dB / -1,0 dB.
-  \item[Cmd/Ctrl+Alt+→] Panorama de la pista seleccionada a la derecha 0.1 (0.1 = 10 puntos porcentuales en la rejilla PAN).
-  \item[Cmd/Ctrl+Alt+←] Panorama de la pista seleccionada a la izquierda 0.1 (0.1 = 10 puntos porcentuales en la rejilla PAN).
+  \item[Cmd/Ctrl+Alt+→/←] Panorama de la pista seleccionada a la derecha / a la izquierda 0.1 (0.1 = 10 puntos porcentuales en la rejilla PAN).
   \item[M] Silenciar la pista seleccionada.
   \item[S] Poner en solo la pista seleccionada.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Acercar/alejar la línea de tiempo en horizontal.
@@ -94,14 +93,12 @@ El modo de seguimiento no tiene atajo: el Catch clásico es el valor por defecto
   \item[P / F7] Piano Roll (P es un conmutador: si la consola muestra el Piano Roll lo pliega, si no abre la consola en la pestaña del Piano Roll; F7 abre la consola y cambia al Piano Roll); X / F8 consola del mezclador (X es un conmutador: si la consola muestra el mezclador lo pliega, si no abre la consola en la pestaña del mezclador; F8 abre la consola y cambia a la pestaña del mezclador); D / F9 Rack de dispositivos (ambas abren la consola y cambian al rack); F3 abre la consola en la pestaña de la pila de dispositivos.
   \item[Alt+S / Shift+Tab] Alt+S pila de dispositivos (igual que F3); Shift+Tab Rack de dispositivos (igual que F9); Shift+Tab no recorre el foco hacia atrás.
 
-  \item[P / F7] Editor de la consola inferior (conmutador) (P es un conmutador: si la consola muestra la pestaña del Piano Roll la pliega, si no abre la consola en la pestaña del Piano Roll, pestaña de destino predeterminada de este editor; F7 abre la consola y cambia al Piano Roll); X / F8 consola del mezclador (X es un conmutador: si la consola muestra el mezclador lo pliega, si no abre la consola en la pestaña del mezclador; F8 abre la consola y cambia a la pestaña del mezclador); D / F9 Rack de dispositivos (ambas abren la consola y cambian al rack); F3 abre la consola en la pestaña de la pila de dispositivos.
-
   \item[X] Conmutador de la consola del mezclador (pliega la consola mientras muestra el mezclador; si no, la abre en la pestaña del mezclador).
   \item[D] Abre la consola en la pestaña del Rack de dispositivos.
   \item[F4] Mostrar/ocultar la consola de monitorización derecha (Control Room) y el medidor de sonoridad (tecla directa de la capa de interfaz, no es una entrada de la tabla de política).
   \item[T] Alternar los consejos flotantes (tecla directa de la capa de interfaz, no es una entrada de la tabla de política).
   \item[I] Conmutar el inspector izquierdo.
-  \item[Cmd/Ctrl+F] Enfocar el campo de búsqueda del inspector izquierdo.
+  \item[Cmd/Ctrl+F] Enfocar el campo de búsqueda de la barra lateral izquierda.
   \item[Cmd/Ctrl+Shift+A] Mostrar carriles de automatización.
   \item[P / E] Editor de la consola inferior (conmutador) (P y E realizan la misma acción).
 
@@ -120,8 +117,8 @@ Las categorías del navegador unificado son en realidad solo cuatro chips: Todo,
   \item[Cmd/Ctrl+Shift+H] Máquina del tiempo de versiones.
   \item[Esc] Cerrar la paleta de comandos / superposición de zonas activas.
   \item[F1/Ctrl+Q] Sin enlace: no abre la Ayuda ni cierra la aplicación.
-  \item[\texttt{[}] Audición de la línea principal
-  \item[\texttt{]}] Audición de la rama de propuesta de IA
+  \item[\texttt{[}] Audición y fijación de la línea principal (pulsar de nuevo no cambia nada)
+  \item[\texttt{]}] Audición y fijación de la rama de propuesta de IA (pulsar de nuevo no cambia nada)
 \end{description}
 
 El código de tiempo se muestra en formato compás.pulso.tick (p. ej. 003.02.001) y se puede hacer clic para escribir una posición (véase abajo); durante la cuenta previa de grabación, «Preparación» se muestra en lugar del código de tiempo, y los segundos restantes, con un decimal (p. ej. 2.0), aparecen en una línea de estado separada de la cuenta previa en la barra de transporte; cuando termina la cuenta previa, se reanuda la visualización de compás.pulso.tick; la sincronización externa de código de tiempo (MTC/SMPTE) no está soportada; Ableton Link no está soportado; MIDI Clock admite salida como host, y como esclavo Yeban solo actualiza el BPM mostrado en la interfaz, sin cambiar el tempo del proyecto (condiciones y límites: véase «Salida MIDI por hardware y host de reloj» en el capítulo~\ref{ch:recording-audio}). El MIDI Clock entrante solo detecta los BPM y actualiza la lectura de BPM; Start/Stop no impulsan el transporte ni bloquean la fase.
@@ -177,12 +174,12 @@ Tecla & Acción \\
 \texttt{Cmd/Ctrl+Shift+Alt+←} & Mover el clip de audio seleccionado 0,1 ms a la izquierda \\
 \texttt{Cmd/Ctrl+Shift+Alt+→} & Mover el clip de audio seleccionado 0,1 ms a la derecha \\
 \texttt{Shift+Enter} & Aceptar la sugerencia de IA \\
-\texttt{[} & Fijar la versión principal \\
-\texttt{]} & Fijar la rama de propuesta de IA \\
+\texttt{[} & Audición y fijación de la versión principal (pulsar de nuevo no cambia nada) \\
+\texttt{]} & Audición y fijación de la rama de propuesta de IA (pulsar de nuevo no cambia nada) \\
 \texttt{Cmd/Ctrl+K} & Abrir la paleta de comandos \\
 \texttt{Alt+1} & Cambiar a la vista Session \\
 \texttt{Alt+2} & Cambiar a la vista de arreglo \\
-\texttt{Cmd/Ctrl+Alt+D} & Alternar la cuenta previa (0/1/2 compases) \\
+\texttt{Cmd/Ctrl+Alt+D} & Cuenta previa: apagada / 1 compás / 2 compases (clic para recorrer) \\
 \texttt{Cmd/Ctrl+D} & Duplicar notas/clip (las copias de notas se desplazan un paso de rejilla a la derecha; la copia del clip cae al final del original) \\
 \texttt{Cmd/Ctrl+M} & Silenciar el clip seleccionado \\
 \texttt{M} & Silenciar la pista seleccionada \\
@@ -324,7 +321,7 @@ Superficies de ayuda, registradas: la barra de estado lleva una cadena fija de
 ayuda de atajos (id de accesibilidad \texttt{status-bar-shortcut-tip}) que
 enumera, en orden, Space reproducir/pausar, Tab mover el foco (vista de
 arreglo), F5/F6 cambiar de vista, 1--5 herramientas, [ ] escucha ciega A/B,
-zoom \texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} y \texttt{- / Cmd/Ctrl+-}, y Shift+Z ajustar el
+zoom \texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} y \texttt{- / Cmd/Ctrl+-}, y Shift+Z, cuyo literal de interfaz permanece en inglés: 	extit{Fit Arrangement (Shift+Z)}
 arreglo; el elemento de zoom conserva la forma canónica \texttt{Cmd/Ctrl+} y
 no se pliega por plataforma. Tras guardar un proyecto, ese lugar muestra
 temporalmente el resultado del guardado y la cadena de ayuda queda oculta. En
@@ -382,7 +379,7 @@ El comportamiento de teclado de los diálogos no es uniforme; no suponga que tod
 
 Ausencias, dichas explícitamente: esta versión no tiene tema de alto contraste, ni interruptor de movimiento reducido (reduced motion), ni modo para daltonismo, ni soporte de pantalla táctil o lápiz, ni entrada para personalizar o reasignar atajos: las asignaciones de teclado son constantes de compilación (algo distinto del MIDI learn y la reasignación de macros, véase arriba), y los gestos de ratón también son fijos.
 
-\subsection{Volumen del metrónomo y niveles del compás de entrada}
+\subsection{Volumen del metrónomo y los tres estados de la cuenta previa}
 
 Junto al botón del metrónomo en la barra de transporte hay un control escalonado de tres partes: \texttt{$-$} a la izquierda, la lectura en el centro, \texttt{$+$} a la derecha (ids de accesibilidad \texttt{transport-metronome-volume} con \texttt{-down} / \texttt{-readout} / \texttt{-up}). La lectura va de \textbf{0--100} (por ciento) con valor por defecto \textbf{100}; cada pulsación avanza $\pm$5 y el host vuelve a acotar los valores fuera de rango. El volumen es solo un campo del proyecto (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}); los cambios pasan por el mismo punto de construcción \texttt{Op::SetTransportConfig}, así que son \textbf{deshacibles y se guardan con el proyecto}. No cambia de motor ni detiene el transporte: la instantánea del motor multiplica el porcentaje en el plan del metrónomo. Este control solo está en la barra de transporte cuando la barra de transporte mide al menos 2200px de ancho; en ventanas más estrechas pasa al panel de desbordamiento y su id gana el sufijo \texttt{-overflow} (\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}).
 

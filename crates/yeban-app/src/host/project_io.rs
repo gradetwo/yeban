@@ -6366,6 +6366,38 @@ mod drop_import_kind_tests {
         }
     }
 
+    /// 裁决 5072 / 审计 215 A1：空拖入提示九语齐全，非中文分支不含中文提示串，
+    /// 且九语都保留音频 / MIDI / `.yeban` 工程口径（与 T-FIX-2019100 合入后文案一致）。
+    #[test]
+    fn empty_drop_notice_is_localized_in_every_language() {
+        use super::drop_empty_paths_notice;
+        use crate::cli::Language;
+        assert_eq!(
+            drop_empty_paths_notice(Language::ZhCn),
+            "拖入内容里没有可处理的文件路径（音频 / MIDI / .yeban 工程）"
+        );
+        for lang in Language::ALL {
+            let message = drop_empty_paths_notice(lang);
+            assert!(
+                message.contains(".yeban"),
+                "缺少工程口径（{lang:?}）: {message}"
+            );
+            assert!(
+                message.contains("MIDI"),
+                "缺少 MIDI 口径（{lang:?}）: {message}"
+            );
+            // 日/韩分支含汉字/汉字词属正常书写，只对无汉字书写系统的分支断言无中文串。
+            if !matches!(lang, Language::ZhCn | Language::JaJp | Language::KoKr) {
+                assert!(
+                    !message
+                        .chars()
+                        .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                    "非中文分支不得含中文提示串（{lang:?}）: {message}"
+                );
+            }
+        }
+    }
+
     /// T-FIX-2019100：拖入工程但没装打开运行时时必须响亮点名（不当作导入、不静默丢弃）。
     #[test]
     fn project_drop_without_runtime_is_loud_in_every_language() {
@@ -6469,8 +6501,22 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
     }
 }
 
-/// 拖入内容解析不出路径时的回执：口径与接受面一致（音频 / MIDI / `.yeban` 工程）。
-const DROP_EMPTY_PATHS_NOTICE: &str = "拖入内容里没有可处理的文件路径（音频 / MIDI / .yeban 工程）";
+/// 拖入内容解析不出路径时的回执：口径与接受面一致（音频 / MIDI / `.yeban` 工程），
+/// 九语同步（裁决 5072 / 审计 215 A1）；两处调用共用这一份定义。
+#[must_use]
+pub fn drop_empty_paths_notice(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang;
+        "拖入内容里没有可处理的文件路径（音频 / MIDI / .yeban 工程）";
+        "No processable file path in the dropped content (audio / MIDI / .yeban project)";
+        "Aucun chemin de fichier traitable dans le contenu déposé (audio / MIDI / projet .yeban)";
+        "No hay ninguna ruta de archivo procesable en el contenido soltado (audio / MIDI / proyecto .yeban)";
+        "Nenhum caminho de arquivo processável no conteúdo solto (áudio / MIDI / projeto .yeban)";
+        "ドロップした内容に処理できるファイルパスがありません（オーディオ / MIDI / .yeban プロジェクト）";
+        "끌어다 놓은 내용에 처리할 수 있는 파일 경로가 없습니다(오디오 / MIDI / .yeban 프로젝트)";
+        "В перетащенном содержимом нет обрабатываемого пути к файлу (аудио / MIDI / проект .yeban)";
+        "Kein verarbeitbarer Dateipfad im abgelegten Inhalt (Audio / MIDI / .yeban-Projekt)"
+    )
+}
 
 /// T-FIX-2005342 / T-FIX-2019100：`DropArea::dropped` 的宿主落点。Slint 的 `data-transfer`
 pub fn wire_drop_import(ui: &MainWindow, port: &Rc<UndoPort>) {
@@ -6482,12 +6528,12 @@ pub fn wire_drop_import(ui: &MainWindow, port: &Rc<UndoPort>) {
             let paths: Vec<_> = match data.file_paths() {
                 Ok(iter) => iter.collect(),
                 Err(_) => {
-                    report_notice(&ui, DROP_EMPTY_PATHS_NOTICE, true);
+                    report_notice(&ui, drop_empty_paths_notice(current_language()), true);
                     return;
                 }
             };
             if paths.is_empty() {
-                report_notice(&ui, DROP_EMPTY_PATHS_NOTICE, true);
+                report_notice(&ui, drop_empty_paths_notice(current_language()), true);
                 return;
             }
             for path in paths {
@@ -7106,7 +7152,13 @@ pub fn default_export_wav_file_name(title: &str) -> String {
     if stem.is_empty() {
         return "ui-export.wav".to_owned();
     }
+    // T-FIX-2019491（审计 246 D3）：截断后再剥一次尾部 `.`/空格——
+    // 第 100 个字符恰为空格/点时，文件名不得以空格/点结尾。
     let stem: String = stem.chars().take(100).collect();
+    let stem = stem.trim_end_matches(['.', ' ']);
+    if stem.is_empty() {
+        return "ui-export.wav".to_owned();
+    }
     format!("{stem}.wav")
 }
 
@@ -9629,5 +9681,31 @@ mod export_range_label_i18n_tests {
             ExportRangeMode::Selection.label_in(Language::EnUs),
             "Selected clip"
         );
+    }
+
+    /// T-FIX-2019491（审计 246 D3）：超长标题第 100 个字符为空格/点时，
+    /// 截断后须再剥尾，默认名不得以空格/点结尾（旧实现会留下）。
+    #[test]
+    fn default_export_name_strips_trailing_after_truncation() {
+        use super::default_export_wav_file_name;
+        for filler in [' ', '.'] {
+            let title = format!("{}{}tail", "a".repeat(99), filler);
+            assert_eq!(
+                default_export_wav_file_name(&title),
+                format!("{}.wav", "a".repeat(99)),
+                "char 100 = {filler:?}"
+            );
+        }
+        // 截断点后全是空格/点：剥到非空为止；正常超长名仍截 100。
+        let title = format!("{} . . more", "b".repeat(98));
+        assert_eq!(
+            default_export_wav_file_name(&title),
+            format!("{}.wav", "b".repeat(98))
+        );
+        assert_eq!(
+            default_export_wav_file_name(&"c".repeat(150)),
+            format!("{}.wav", "c".repeat(100))
+        );
+        assert_eq!(default_export_wav_file_name("  . . "), "ui-export.wav");
     }
 }

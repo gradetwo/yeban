@@ -72,6 +72,17 @@
     {\Huge\bfseries\color{yebanblue}\@title\par}
     \vspace{0.9cm}
     {\large \@author\par}
+    % 版本锚点（T-FIX-2019472）：只有当构建入口注入了 \ManualVersion 才印；
+    % 值来自 build.sh 的 MANUAL_VERSION（缺省 = workspace 版本 + 7 位短 sha），
+    % 不在任何 main.tex 里硬编码。走 build.sh/build-all.sh 的整卷集共用同一串
+    % —— 一次构建一个身份，卷与卷之间不会出现版本漂移；直接跑 xelatex 的
+    % 手工构建没有这个变量，封面就不印这一行。
+    \ifdefined\ManualVersion
+      \ifx\ManualVersion\empty\else
+        \vspace{0.35cm}
+        {\small\color{yebangrey}\@date\ \textperiodcentered\ \texttt{\ManualVersion}\par}
+      \fi
+    \fi
     \vfill
     \includegraphics[width=2.1cm]{yeban-seal-boxed-light.pdf}\par
     \vspace{1.2cm}

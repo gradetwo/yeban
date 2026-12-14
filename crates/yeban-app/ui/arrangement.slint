@@ -3715,15 +3715,6 @@ export component ArrangementViewport inherits Rectangle {
                                 vertical-alignment: center;
                                 wrap: word-wrap;
                             }
-                            DropArea {
-                                can-drop(event) => { event.proposed-action }
-                                dropped(event) => { root.drop-files(event.data); event.proposed-action }
-                                Rectangle {
-                                    background: parent.has-drag ? Tokens.accent.with-alpha(0.18) : transparent;
-                                    border-width: parent.has-drag ? 1px : 0px;
-                                    border-color: Tokens.accent;
-                                }
-                            }
                             drop_zone_touch := TouchArea {
                                 mouse-cursor: MouseCursor.pointer;
                                 accessible-role: button;
@@ -3951,6 +3942,26 @@ export component ArrangementViewport inherits Rectangle {
                     }
                 }
             }
+        }
+    }
+
+    // T-FIX-2019420 B2：拖放落点覆盖整个编排区（此前只有底栏 38px 一条，
+    // 与手册 ch05「拖入编排区或窗口」不符）。DropArea 对非拖放鼠标事件一律
+    // EventIgnored（Slint 1.18 items/drag_n_drop.rs），故全覆盖不吞点击/拖拽
+    // 编辑；菜单与弹层声明在本元素之后，仍在其上层。macOS 原生桥在
+    // AppKit 层接管整窗拖放，本落点与既有底栏落点同为 Slint 路径，不新增
+    // 双重处理面。底栏只保留提示文案与双击新增轨道。
+    DropArea {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        can-drop(event) => { event.proposed-action }
+        dropped(event) => { root.drop-files(event.data); event.proposed-action }
+        Rectangle {
+            background: parent.has-drag ? Tokens.accent.with-alpha(0.18) : transparent;
+            border-width: parent.has-drag ? 1px : 0px;
+            border-color: Tokens.accent;
         }
     }
 

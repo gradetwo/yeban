@@ -106,7 +106,12 @@ Kapitel~\ref{ch:troubleshooting}. Die Plugin-Latenzkompensation liefert drei cam
 Die Kommandozeile ist der einzige Ort, an dem die Version ablesbar ist:
 \texttt{yeban-app --version} (oder \texttt{-V}) gibt eine Zeile mit \texttt{yeban-app}
 und der Versionszeichenkette aus. Das ist ein Kurzschlussbefehl: er gibt aus und beendet
-sich sofort, ohne die Handshake-Zeile. Die Oberfläche hat \textbf{keinen}
+sich sofort, ohne die Handshake-Zeile. Die Zeichenkette hat zwei Formen, und das
+Pluszeichen ist kein Tippfehler: ein nightly-Build gibt
+\texttt{yeban-app 0.0.1+7c3a9f1} aus --- Version plus siebenstelligem
+Commit-Kurzhash, den auch \texttt{BUILD-INFO.txt} im Paket nennt ---, ein Release
+dagegen das reine \texttt{yeban-app 0.0.1}, das exakt dem Release-Tag entspricht.
+Bei Fehlermeldungen bitte die ganze Zeichenkette mitschicken. Die Oberfläche hat \textbf{keinen}
 ``Über''-Dialog und keinen Menüeintrag dafür --- die Version liest man auf der
 Kommandozeile.
 

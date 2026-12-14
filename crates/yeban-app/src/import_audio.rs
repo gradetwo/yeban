@@ -185,6 +185,34 @@ pub enum AudioImportError {
     Refused(String),
 }
 
+/// 可导入格式的人读清单，**由 [`SUPPORTED_AUDIO_IMPORT_EXTENSIONS`] 派生**，不另抄一份。
+///
+/// 扩展名到容器名只在这里映射一遍：`wav`/`wave` 同一个容器，`aif`/`aiff`/`aifc` 也是同一个，
+/// 其余一一对应；未知扩展名原样保留，于是清单增删不会让文案与判定分叉。
+fn supported_import_formats() -> &'static str {
+    use std::sync::OnceLock;
+    static LABEL: OnceLock<String> = OnceLock::new();
+    LABEL.get_or_init(|| {
+        let mut containers: Vec<&str> = Vec::new();
+        for extension in SUPPORTED_AUDIO_IMPORT_EXTENSIONS {
+            let container = match *extension {
+                "wav" | "wave" => "WAV",
+                "aif" | "aiff" | "aifc" => "AIFF",
+                "flac" => "FLAC",
+                "ogg" => "OGG",
+                other => other,
+            };
+            if !containers
+                .iter()
+                .any(|seen| seen.eq_ignore_ascii_case(container))
+            {
+                containers.push(container);
+            }
+        }
+        containers.join(" / ")
+    })
+}
+
 impl core::fmt::Display for AudioImportError {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -204,13 +232,15 @@ impl core::fmt::Display for AudioImportError {
             ),
             Self::Decode { path, reason } => write!(
                 formatter,
-                "解码 `{}` 失败（支持 WAV / FLAC / OGG 音频格式）: {reason}",
-                path.display()
+                "解码 `{}` 失败（支持 {} 音频格式）: {reason}",
+                path.display(),
+                supported_import_formats(),
             ),
             Self::UnsupportedExtension { path, extension } => write!(
                 formatter,
-                "导入 `{}` 失败：`.{extension}` 不是可导入的音频格式；当前支持 WAV / FLAC / OGG，请先转换为 WAV（推荐 48 kHz/24-bit）",
-                path.display()
+                "导入 `{}` 失败：`.{extension}` 不是可导入的音频格式；当前支持 {}，请先转换为 WAV（推荐 48 kHz/24-bit）",
+                path.display(),
+                supported_import_formats(),
             ),
             Self::Refused(reason) => write!(formatter, "工程拒绝了这次导入: {reason}"),
         }
@@ -238,13 +268,13 @@ impl AudioImportError {
         match self {
             Self::Read { .. } => "检查文件路径是否正确、文件是否存在以及是否有读取权限，然后重试",
             Self::NotAFile { .. } => {
-                "请选择一个音频文件（WAV / FLAC / OGG），而不是文件夹或其他类型"
+                "请选择一个音频文件（WAV / AIFF / FLAC / OGG），而不是文件夹或其他类型"
             }
             Self::TooLarge { .. } => "换一个更小的音频文件，或先在音频软件里裁剪、压缩后再导入",
             Self::NoFileName { .. } => "把文件改成带有效文件名（如 .wav / .flac / .ogg）后重试",
             Self::Decode { .. } => "确认文件未损坏，或转换为 PCM 或 float 格式的 WAV 后再导入",
             Self::UnsupportedExtension { .. } => {
-                "把音频转换为 WAV / FLAC / OGG 后再导入（推荐 48 kHz/24-bit WAV）"
+                "把音频转换为 WAV / AIFF / FLAC / OGG 后再导入（推荐 48 kHz/24-bit WAV）"
             }
             Self::Refused(_) => "先处理工程状态冲突（例如完成未结束的编辑），再重试导入",
         }
@@ -257,8 +287,9 @@ impl AudioImportError {
     pub fn user_message(&self) -> String {
         match self {
             Self::Decode { path, .. } => format!(
-                "解码 `{}` 失败：当前支持 WAV / FLAC / OGG，请确认文件完整或先转换为 WAV（推荐 48 kHz/24-bit）",
-                path.display()
+                "解码 `{}` 失败：当前支持 {}，请确认文件完整或先转换为 WAV（推荐 48 kHz/24-bit）",
+                path.display(),
+                supported_import_formats(),
             ),
             other => other.to_string(),
         }
@@ -875,5 +906,43 @@ mod tests {
         );
         // 诊断原文仍保留在 Display 里，供 CLI 与日志使用。
         assert!(error.to_string().contains("no RIFF tag found"));
+    }
+
+    /// T-FIX-2019487：拒绝文案必须点名全部可导入容器（含 AIFF/AIFC），且清单来自
+    /// `SUPPORTED_AUDIO_IMPORT_EXTENSIONS`，不是手抄——否则 AIFF 支持落地后文案会再掉队。
+    #[test]
+    fn import_refusal_copy_names_every_supported_container() {
+        let formats = supported_import_formats();
+        for container in ["WAV", "AIFF", "FLAC", "OGG"] {
+            assert!(
+                formats.contains(container),
+                "派生清单漏了 {container}：{formats}"
+            );
+        }
+        let refused = AudioImportError::UnsupportedExtension {
+            path: PathBuf::from("C:/fixtures/take.aiff"),
+            extension: "aiff".to_owned(),
+        };
+        for shown in [
+            refused.to_string(),
+            refused.user_message(),
+            refused.next_action().to_owned(),
+        ] {
+            assert!(shown.contains("AIFF"), "拒绝文案须写明 AIFF：{shown}");
+        }
+        // 判定与文案同源：常量里有的扩展名，文案里就得有对应容器名。
+        for extension in SUPPORTED_AUDIO_IMPORT_EXTENSIONS {
+            let container = match *extension {
+                "wav" | "wave" => "WAV",
+                "aif" | "aiff" | "aifc" => "AIFF",
+                "flac" => "FLAC",
+                "ogg" => "OGG",
+                other => other,
+            };
+            assert!(
+                formats.contains(container),
+                "常量里的 {extension} 没有进文案清单：{formats}"
+            );
+        }
     }
 }

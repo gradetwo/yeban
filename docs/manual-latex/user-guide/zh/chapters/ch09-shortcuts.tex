@@ -68,13 +68,12 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。Windows 上 \texttt{Win
 
   \item[Cmd/Ctrl+C / V / X] 复制 / 粘贴 / 剪切音符、片段或自动化。剪贴板是 \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP} 三个互斥单槽：复制其一清空另外两个；编辑菜单「粘贴」标题随内容改写为粘贴音符 / 粘贴自动化 / 粘贴片段，三者皆空时禁用。自动化泳道的复制粘贴规则见第~\ref{ch:automation-modulation}~章。
   \item[Cmd/Ctrl+A] 全选当前卷帘作用域里的音符。
-  \item[Cmd/Ctrl+Alt+D] 预备拍档位 0/1/2 小节（循环）。
+  \item[Cmd/Ctrl+Alt+D] 预备拍：关 / 1 小节 / 2 小节（点击循环）。
   \item[= / Cmd/Ctrl+=、- / Cmd/Ctrl+-] 时间轴水平放大 / 缩小。
   \item[Cmd/Ctrl+↑/↓] 音轨垂直缩小 / 放大。
 
   \item[Cmd/Ctrl+M] 选中片段静音。
-  \item[Cmd/Ctrl+Alt+→] 选中轨声相右移 0.1（0.1 = 10 个百分点显示格）。
-  \item[Cmd/Ctrl+Alt+←] 选中轨声相左移 0.1（0.1 = 10 个百分点显示格）。
+  \item[Cmd/Ctrl+Alt+→/←] 选中轨声像右移 / 左移 0.1（0.1 = 10 个百分点显示格）。
   \item[M] 选中轨静音。
   \item[S] 选中轨独奏。
   \item[1--5] 钢琴卷帘工具切换：1 选择、2 铅笔、3 剪刀、4 力度、5 橡皮擦。
@@ -97,8 +96,6 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。Windows 上 \texttt{Win
   \item[T] 悬停提示开关（界面层直达键，不在策略表内）。
   \item[I] 显隐左侧检查器。
   \item[Cmd/Ctrl+F] 聚焦左栏搜索框。
-
-  \item[Cmd/Ctrl+F] 聚焦左侧检查器搜索框。
   \item[Cmd/Ctrl+Shift+A] 自动化泳道显示。
   \item[P / E] 下琴台编辑器（开关）（P 与 E 同动作）。
 
@@ -121,8 +118,8 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。Windows 上 \texttt{Win
   \item[Cmd/Ctrl+Shift+H] 时光机。
   \item[Esc] 关闭命令面板 / 热区透视。
   \item[F1/Ctrl+Q] 无绑定：不打开帮助，也不退出程序。
-  \item[\texttt{[}] 试听主线。
-  \item[\texttt{]}] 试听 AI 提案分支。
+  \item[\texttt{[}] 试听并定死主线（重复按不变）。
+  \item[\texttt{]}] 试听并定死 AI 提案分支（重复按不变）。
 
 \end{description}
 
@@ -156,8 +153,8 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。Windows 上 \texttt{Win
 \texttt{↓} & 选区下移半音 \\
 \texttt{Shift+↑} & 选区上移八度 \\
 \texttt{Shift+↓} & 选区下移八度 \\
-\texttt{Shift+←} & 时值缩短一个网格（选区音符，选区空则选中剪辑） \\
-\texttt{Shift+→} & 时值延长一个网格（选区音符，选区空则选中剪辑） \\
+\texttt{Shift+←} & 时值缩短一个网格（选区音符，选区空则选中片段） \\
+\texttt{Shift+→} & 时值延长一个网格（选区音符，选区空则选中片段） \\
 \texttt{Cmd/Ctrl+Alt+↑} & 选中轨音量 +1.0 dB \\
 \texttt{Cmd/Ctrl+Alt+↓} & 选中轨音量 -1.0 dB \\
 \texttt{Cmd/Ctrl+Alt+→} & 选中轨声像右移 0.1（0.1 = 10 个百分点显示格） \\
@@ -173,12 +170,12 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。Windows 上 \texttt{Win
 \texttt{Cmd/Ctrl+Shift+Alt+←} & 选中音频片段左移 0.1 ms \\
 \texttt{Cmd/Ctrl+Shift+Alt+→} & 选中音频片段右移 0.1 ms \\
 \texttt{Shift+Enter} & 采纳 AI 建议 \\
-\texttt{[} & 定死主线（重复按不变） \\
-\texttt{]} & 定死 AI 提案分支（重复按不变） \\
+\texttt{[} & 试听并定死主线（重复按不变） \\
+\texttt{]} & 试听并定死 AI 提案分支（重复按不变） \\
 \texttt{Cmd/Ctrl+K} & 打开命令面板 \\
 \texttt{Alt+1} & 切换到 Session 视图 \\
 \texttt{Alt+2} & 切换到 Arrangement 视图 \\
-\texttt{Cmd/Ctrl+Alt+D} & 预备拍档位 0/1/2 小节（循环） \\
+\texttt{Cmd/Ctrl+Alt+D} & 预备拍：关 / 1 小节 / 2 小节（点击循环） \\
 \texttt{Cmd/Ctrl+D} & 复制音符/片段（音符副本右移一个网格步长；片段副本落在原片段结束处） \\
 \texttt{Cmd/Ctrl+M} & 选中片段静音 \\
 \texttt{M} & 选中轨静音 \\
@@ -303,7 +300,7 @@ macOS 上显示 \texttt{Cmd+}、其余平台显示 \texttt{Ctrl+}，三面同源
 提示面登记：状态栏有一条固定的快捷键提示串（无障碍 id
 \texttt{status-bar-shortcut-tip}），内容依次为 Space 播放/暂停、Tab 移焦点
 （编曲视图）、F5/F6 切视图、1--5 工具、[ ] A/B 盲听、缩放
-\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 与 \texttt{- / Cmd/Ctrl+-}、Shift+Z 全曲总览；
+\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 与 \texttt{- / Cmd/Ctrl+-}、Shift+Z 对应界面原文 	extit{Fit Arrangement (Shift+Z)}（该项保留英文，不译）；
 其中缩放一项保留规范写法 \texttt{Cmd/Ctrl+}，不做平台折叠。保存工程后，
 该位置暂时改显保存结果，提示串随之隐藏。编曲视图下状态栏还会多一条框选
 提示（\texttt{status-bar-marquee-hint}）：Shift 加选、Cmd/Ctrl 减选。命令面板每一行右侧有类别芯片；
@@ -355,7 +352,7 @@ Tab 的三态模型明示如下（焦点分类见 \texttt{input.rs} 的 \texttt{
 
 缺席明示：当前版本没有高对比主题、没有减动效（reduced motion）开关、没有色盲模式、没有触摸屏/触控笔专用支持，也没有快捷键自定义/重绑定入口——键盘绑定是编译期常量（与 MIDI learn、宏重绑定是三回事，见上文），鼠标手势同样固定不可改。
 
-\subsection{节拍器音量与预备拍档位}
+\subsection{节拍器音量与预备拍三态}
 
 走带栏的节拍器键旁有一个三段步进控件：左端 \texttt{$-$}、中间读数、右端 \texttt{$+$}（无障碍 id 段 \texttt{transport-metronome-volume}，含 \texttt{-down} / \texttt{-readout} / \texttt{-up}）。读数范围 \textbf{0--100}（百分比），缺省 \textbf{100}；每次点按步进 $\pm$5，宿主对越界值再夹紧一次。音量只是工程字段（\texttt{TransportConfig.metronome\_volume}，\texttt{project.rs}），改动走 \texttt{Op::SetTransportConfig} 同一构造点，因此\textbf{可撤销、随工程保存}；它不换引擎、不停走带，发声侧由引擎快照把百分比乘进节拍器计划。 该步进控件只在走带栏宽度 $\geq$2200px 时出现在走带栏；更窄时它移入溢出面板，id 后缀改为 \texttt{-overflow}（\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}）。
 
@@ -391,7 +388,7 @@ Tab 的三态模型明示如下（焦点分类见 \texttt{input.rs} 的 \texttt{
 
 \section{帮助主题映射}
 
-\paragraph{A/B 盲听} A/B 盲听：[ 与 ] 是方向性按键，不是同一个开关翻转——[ 定死主线，] 定死 AI 提案分支。默认提案为上次保存的状态。提示原文（Toast 逐字）：「暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听」「与上次保存无差异，没有可试听的内容」「还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比」。
+\paragraph{A/B 盲听} A/B 盲听：[ 与 ] 是方向性按键，不是同一个开关翻转——[ 试听并定死主线，] 试听并定死 AI 提案分支（重复按不变）。默认提案为上次保存的状态。提示原文（Toast 逐字）：「暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听」「与上次保存无差异，没有可试听的内容」「还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比」。
 
 \begin{table}[htbp]
 \centering

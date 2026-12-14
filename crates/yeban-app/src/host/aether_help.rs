@@ -3441,10 +3441,29 @@ pub fn wire_aether_actions(
                         let out_dir = if let Some(dir) = authorized_dir {
                             dir
                         } else if picker.can_prompt() {
+                            // 起点目录必须先存在: rfd 解析不了不存在的路径时就跳过
+                            // `SetFolder`, 选择器会落到系统默认位置, 与手册「在固定默认目录
+                            // 打开」相反。建不出来就响亮失败, 不静默降级。
+                            let default_dir = match ensure_stems_output_dir() {
+                                Ok(dir) => dir,
+                                Err(err) => {
+                                    if let Ok(mut gate) = STEMS_OVERWRITE_GATE.lock() {
+                                        gate.cancel();
+                                    }
+                                    report_module_failure(
+                                        &ui,
+                                        "export-stems",
+                                        "stems-create-default-dir-failed",
+                                        stems_mkdir_failure_message(lang),
+                                        Some(&err.to_string()),
+                                    );
+                                    return;
+                                }
+                            };
                             let request = crate::file_picker::PickerRequest::folder(
                                 crate::file_picker::PickerTitle::StemsFolder.text(),
                             )
-                            .in_directory(stems_output_dir());
+                            .in_directory(default_dir);
                             match picker.choose_folder(&request) {
                                 Some(dir) => dir,
                                 None => {

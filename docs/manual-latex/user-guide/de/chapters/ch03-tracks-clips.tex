@@ -423,7 +423,7 @@ erscheint. Das Kriterium dafür ist, dass sich die Zeilenindizes der Mitgliedssp
 
 Der Plugin-Eingang ist das Geräterack im Mixer: die Schaltfläche „Plug-in“ in der
 lokalen Aktionszeile oder „+ Plug-in \& ARA…“ an einer leeren Gerätekette. Der
-Dialog „Plug-in \& ARA“ zeigt links die Plug-ins (VST3 und CLAP) und rechts ARA.
+Dialog „Plug-in \& ARA“ zeigt links die Plug-ins (VST3 und CLAP, dazu ein optionaler ysfx/JSFX-Injektionsplatz) und rechts ARA.
 
 \begin{enumerate}
   \item \textbf{Scannen}: in „Zusätzliche Scan-Verzeichnisse“ ein oder mehrere
@@ -433,14 +433,14 @@ Dialog „Plug-in \& ARA“ zeigt links die Plug-ins (VST3 und CLAP) und rechts 
         defektes Modul bricht den ganzen Scan nicht ab, sondern bleibt als rote
         Zeile „Fehlgeschlagen“ mit
         Grund in der Liste.
-        CLAP-Effekte erscheinen in derselben Liste, ermittelt im selben Scan-Durchlauf über dieselben Verzeichnisse.
+        CLAP-Instrumente und -Effekte erscheinen in derselben Liste, ermittelt im selben Scan-Durchlauf über dieselben Verzeichnisse.
   \item \textbf{Laden}: eine Zeile „Verfügbar“ auswählen und „Auf aktuelle Spur
         laden“ drücken. Das Laden macht ein Validierungsladen; der Originalfehler
         erscheint in der roten Fehlerzeile, und kein anderes Standard-Plugin wird
-        ersetzt.
-  \item \textbf{Echtzeit-Wiedergabe}: das Panel sagt „VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden alle während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau des ganzen Songs führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur)“ (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). Die Absturzfläche hängt von der Art ab: \textbf{VST3-Effekte} laufen live in einem eigenen Echtzeit-Host-Kindprozess (\texttt{RealtimeHost}); stürzt einer ab, überschreitet er die Zeit oder meldet er einen Protokollfehler, wird die Spur umgangen (Bypass) und das Panel meldet den Fehler --- still durch einen anderen Klang ersetzt wird nichts. \textbf{VST3-Instrumente} und CLAP-Effekte werden dagegen im App-Prozess geladen und aktiviert, ohne Subprozess-Isolation; stürzen sie ab, reißt das die Anwendung mit, und das Panel gibt keine Bypass-Zusage. Offline-Export und Gesamtvorschau laufen ebenfalls in Out-of-Process-Isolation. Die vollständigen Regeln zu Scannen, Isolation, Fehlerprotokoll und ladbaren Wurzeln finden Sie im Instrumente-Handbuch, Kapitel~7.
+        ersetzt. Alternativ einen \texttt{.jsfx}-Pfad eintragen und in ysfx injizieren (optional, nur GUI); Details im Instrumente-Handbuch, Kapitel~7.
+  \item \textbf{Echtzeit-Wiedergabe}: das Panel sagt „Alle geladenen VST3- und CLAP-Instrumente/-Effekte werden während der Live-Wiedergabe ausgeführt (jedes gebundene Gerät jeder Spur); Offline-Export und Vorschau führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle nicht umgangenen Effekte pro Spur)“ (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). Die Absturzfläche hängt von der Art ab: \textbf{VST3-Effekte} laufen live in einem eigenen Echtzeit-Host-Kindprozess (\texttt{RealtimeHost}); stürzt einer ab, überschreitet er die Zeit oder meldet er einen Protokollfehler, wird die Spur umgangen (Bypass) und das Panel meldet den Fehler --- still durch einen anderen Klang ersetzt wird nichts. \textbf{VST3-Instrumente} und CLAP-Instrumente/-Effekte werden dagegen im App-Prozess geladen und aktiviert, ohne Subprozess-Isolation; stürzen sie ab, reißt das die Anwendung mit, und das Panel gibt keine Bypass-Zusage. Offline-Export und Gesamtvorschau laufen ebenfalls in Out-of-Process-Isolation. Die vollständigen Regeln zu Scannen, Isolation, Fehlerprotokoll und ladbaren Wurzeln finden Sie im Instrumente-Handbuch, Kapitel~7.
 
-  \item \textbf{Echtzeit-Wiedergabe}: das Panel sagt „VST3-Instrumente/-Effekte und CLAP-Effekte (der erste pro Spur) werden alle während der Live-Wiedergabe ausgeführt; Offline-Export und Vorschau des ganzen Songs führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle Effekte pro Spur)“ (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). Live läuft nur ein VST3-Effekt in einem eigenen Kindprozess: Stürzt er ab, überschreitet er die Zeit oder meldet er einen Protokollfehler, wird die Spur umgangen (Bypass) und das Panel meldet den Fehler — still durch einen anderen Klang ersetzt wird nichts; VST3-Instrumente und CLAP-Effekte laufen im Prozess der Anwendung. Windows-Builds haben keinen Echtzeit-Isolationsunterprozess, das Laden eines Live-VST3-Effekts schlägt dort deutlich fehl statt in den Prozess zurückzufallen. Das VST3-Rendern für Offline-Export und Vorschau des ganzen Songs läuft isoliert. Offline-Export und Gesamtvorschau laufen ebenfalls in Out-of-Process-Isolation. Ein erfolgreiches Laden bedeutet jetzt den Eintritt in die Echtzeitkette, statt wie früher „nur registriert, nicht ausgeführt“. Die vollständigen Regeln zu Scannen, Isolation, Fehlerprotokoll und ladbaren Wurzeln finden Sie im Instrumente-Handbuch, Kapitel~7.
+  \item \textbf{Echtzeit-Wiedergabe}: das Panel sagt „Alle geladenen VST3- und CLAP-Instrumente/-Effekte werden während der Live-Wiedergabe ausgeführt (jedes gebundene Gerät jeder Spur); Offline-Export und Vorschau führen die geladene Plug-in-Kette der Reihe nach aus (erstes Instrument + alle nicht umgangenen Effekte pro Spur)“ (\texttt{PLUGIN\_REGISTRATION\_NOTE} in \texttt{plugin\_panel.rs}). Live läuft nur ein VST3-Effekt in einem eigenen Kindprozess: Stürzt er ab, überschreitet er die Zeit oder meldet er einen Protokollfehler, wird die Spur umgangen (Bypass) und das Panel meldet den Fehler — still durch einen anderen Klang ersetzt wird nichts; VST3-Instrumente und CLAP-Instrumente/-Effekte laufen im Prozess der Anwendung. Windows-Builds haben keinen Echtzeit-Isolationsunterprozess, das Laden eines Live-VST3-Effekts schlägt dort deutlich fehl statt in den Prozess zurückzufallen. Das VST3-Rendern für Offline-Export und Vorschau des ganzen Songs läuft isoliert. Offline-Export und Gesamtvorschau laufen ebenfalls in Out-of-Process-Isolation. Ein erfolgreiches Laden bedeutet jetzt den Eintritt in die Echtzeitkette, statt wie früher „nur registriert, nicht ausgeführt“. Die vollständigen Regeln zu Scannen, Isolation, Fehlerprotokoll und ladbaren Wurzeln finden Sie im Instrumente-Handbuch, Kapitel~7.
 
   \item \textbf{ARA}: rechts Plugin-Pfad, Eingabe-WAV, Tempo (BPM), Schleifen und
         optional Stumm einfüllen, dann „Binden“; eine Sitzung auswählen und
@@ -449,7 +449,7 @@ Dialog „Plug-in \& ARA“ zeigt links die Plug-ins (VST3 und CLAP) und rechts 
         bleiben im Panel.
 \end{enumerate}
 
-In dieser Version gibt es den VST3-Scan- und Ladeeingang nur im GUI-Panel „Plug-in \& ARA“;
+In dieser Version gibt es den Scan- und Ladeeingang für Plug-ins (VST3, CLAP und JSFX) nur im GUI-Panel „Plug-in \& ARA“;
 die CLI bietet keinen Scan- oder Ladeschalter. Der Einstieg in den Plug-in-Editor ist
 dagegen die Befehlszeile \texttt{--open-plugin-editor <Plug-in-Pfad>} (öffnet das native
 Editorfenster eines VST3-Plug-ins, macOS Phase 1; andere Plattformen scheitern laut).

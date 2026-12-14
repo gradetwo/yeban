@@ -135,10 +135,58 @@ impl Modifiers {
         }
     }
 
+    /// 当前平台命令键的规范构造 —— macOS 为 `Cmd`，其余平台为 `Ctrl`
+    /// （T-FIX-2019468）。策略表/普查的 `Cmd/Ctrl` 格一律用它表示，
+    /// 不得再以 `meta` 位冒充跨平台命令键。
+    #[must_use]
+    pub const fn command_key() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::meta()
+        } else {
+            Self::ctrl()
+        }
+    }
+
+    /// 当前平台命令键 + `Shift` 的规范构造（同 [`Self::command_key`] 口径）。
+    #[must_use]
+    pub const fn command_shift() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::meta_shift()
+        } else {
+            Self::ctrl_shift()
+        }
+    }
+
+    /// 当前平台命令键 + `Alt` 的规范构造（同 [`Self::command_key`] 口径）。
+    #[must_use]
+    pub const fn command_alt() -> Self {
+        let mut modifiers = Self::command_key();
+        modifiers.alt = true;
+        modifiers
+    }
+
+    /// 当前平台命令键 + `Shift` + `Alt` 的规范构造（同上口径）。
+    #[must_use]
+    pub const fn command_shift_alt() -> Self {
+        let mut modifiers = Self::command_shift();
+        modifiers.alt = true;
+        modifiers
+    }
+
+    /// 规范表格里的 `Cmd / Ctrl` 的纯判定（T-FIX-2019468）：平台二选一 ——
+    /// macOS 只认 `meta`（`Cmd`），其余平台只认 `ctrl`。此前
+    /// `ctrl || meta` 双认，Windows 上 `Win+S/Z/V/A/N` 与 macOS 上
+    /// `Ctrl+字母` 都误命中命令分支。拆成带平台参数的纯函数，使两侧
+    /// 口径在本机都可测；平台选择只在 [`Self::command`] 一处。
+    #[must_use]
+    pub const fn command_for(self, macos: bool) -> bool {
+        if macos { self.meta } else { self.ctrl }
+    }
+
     /// 规范表格里的 `Cmd / Ctrl` —— macOS 用 `Cmd`, 其余平台用 `Ctrl`。
     #[must_use]
     pub const fn command(self) -> bool {
-        self.ctrl || self.meta
+        self.command_for(cfg!(target_os = "macos"))
     }
 
     /// 一个修饰键都没按。
@@ -1308,10 +1356,22 @@ mod ctrl_s_resolution_tests {
 
     #[test]
     fn cmd_s_meta_resolves_to_save_project() {
+        // T-FIX-2019468 平台二选一：规范命令键（macOS Cmd / 其余 Ctrl）
+        // 命中保存；非本平台的另一键单独按下不命中（Windows Win+S、
+        // macOS Ctrl+S 都不再误触发）。
         let ctx = InputContext::new();
         let key = LogicalKey::from_text("s").expect("s 必须是可打印字符");
         assert_eq!(
-            ctx.resolve_logical(key, Modifiers::meta()),
+            ctx.resolve_logical(key, Modifiers::command_key()),
+            Resolution::Action(Action::SaveProject)
+        );
+        let other = if cfg!(target_os = "macos") {
+            Modifiers::ctrl()
+        } else {
+            Modifiers::meta()
+        };
+        assert_ne!(
+            ctx.resolve_logical(key, other),
             Resolution::Action(Action::SaveProject)
         );
     }
@@ -1543,9 +1603,20 @@ mod ctrl_y_control_char_and_ime_tests {
 
     #[test]
     fn cmd_y_control_char_text_redoes() {
+        // T-FIX-2019468：控制字符形态同样走平台命令键（macOS Cmd+Y /
+        // 其余 Ctrl+Y）；非本平台的另一键不按字母 y 解、不重做。
         let ctx = InputContext::new();
         assert_eq!(
-            ctx.resolve_event_text("\u{19}", Modifiers::meta()),
+            ctx.resolve_event_text("\u{19}", Modifiers::command_key()),
+            Some(Resolution::Action(Action::Redo))
+        );
+        let other = if cfg!(target_os = "macos") {
+            Modifiers::ctrl()
+        } else {
+            Modifiers::meta()
+        };
+        assert_ne!(
+            ctx.resolve_event_text("\u{19}", other),
             Some(Resolution::Action(Action::Redo))
         );
     }
@@ -1554,11 +1625,16 @@ mod ctrl_y_control_char_and_ime_tests {
     fn ctrl_y_letter_text_still_redoes() {
         let ctx = InputContext::new();
         assert_eq!(
-            ctx.resolve_event_text("y", Modifiers::ctrl()),
+            ctx.resolve_event_text("y", Modifiers::command_key()),
             Some(Resolution::Action(Action::Redo))
         );
-        assert_eq!(
-            ctx.resolve_event_text("y", Modifiers::meta()),
+        let other = if cfg!(target_os = "macos") {
+            Modifiers::ctrl()
+        } else {
+            Modifiers::meta()
+        };
+        assert_ne!(
+            ctx.resolve_event_text("y", other),
             Some(Resolution::Action(Action::Redo))
         );
     }
@@ -1620,5 +1696,113 @@ mod ctrl_y_control_char_and_ime_tests {
         assert_eq!(ctx.resolve_event_text("你", Modifiers::none()), None);
         let canvas = InputContext::new();
         assert_eq!(canvas.resolve_event_text("你", Modifiers::none()), None);
+    }
+}
+
+#[cfg(test)]
+mod command_platform_exclusive_tests {
+    //! T-FIX-2019468（审计 T-AUDIT-20261213-213 F1+F3）：`command()`
+    //! 平台二选一 —— macOS 只认 `Cmd`(meta)，其余平台只认 `Ctrl`。
+    //! 此前 `ctrl || meta` 双认：Windows `Win+S/Z/V/A/N`、macOS
+    //! `Ctrl+字母` 都误命中命令分支。两侧口径经纯函数 `command_for`
+    //! 在本机都可测，不只测本机一侧。
+
+    use super::{Action, Focus, InputContext, LogicalKey, Modifiers, Resolution};
+
+    fn mods(ctrl: bool, shift: bool, alt: bool, meta: bool) -> Modifiers {
+        Modifiers {
+            ctrl,
+            shift,
+            alt,
+            meta,
+        }
+    }
+
+    #[test]
+    fn command_for_is_platform_exclusive_on_both_sides() {
+        // 非 macOS：ctrl 命中、meta(Win/Super) 单独不命中。
+        assert!(Modifiers::ctrl().command_for(false));
+        assert!(!Modifiers::meta().command_for(false));
+        assert!(mods(true, true, false, true).command_for(false));
+        assert!(!mods(false, true, true, true).command_for(false));
+        // macOS：meta(Cmd) 命中、ctrl 单独不命中。
+        assert!(Modifiers::meta().command_for(true));
+        assert!(!Modifiers::ctrl().command_for(true));
+        assert!(mods(true, true, false, true).command_for(true));
+        assert!(!mods(true, true, true, false).command_for(true));
+        // 两侧共同：无修饰不命中。
+        assert!(!Modifiers::none().command_for(false));
+        assert!(!Modifiers::none().command_for(true));
+        // command() 薄封装与本机平台一致。
+        assert_eq!(
+            Modifiers::ctrl().command(),
+            Modifiers::ctrl().command_for(cfg!(target_os = "macos"))
+        );
+        assert_eq!(
+            Modifiers::meta().command(),
+            Modifiers::meta().command_for(cfg!(target_os = "macos"))
+        );
+        assert!(Modifiers::command_key().command());
+        assert!(Modifiers::command_shift().command());
+    }
+
+    #[test]
+    fn other_platform_key_alone_never_resolves_command_actions() {
+        // 解析层：非本平台的另一键 + 命令字母不得命中任何命令动作
+        // （Windows Win+S/Z/V/A/N、macOS Ctrl+S/Z/V/A/N）。
+        let ctx = InputContext::new();
+        let other = if cfg!(target_os = "macos") {
+            Modifiers::ctrl()
+        } else {
+            Modifiers::meta()
+        };
+        for (ch, action) in [
+            ('s', Action::SaveProject),
+            ('z', Action::Undo),
+            ('v', Action::PasteClipboard),
+            ('a', Action::SelectAllNotes),
+            ('n', Action::NewProject),
+        ] {
+            assert_ne!(
+                ctx.resolve_logical(LogicalKey::Character(ch), other),
+                Resolution::Action(action),
+                "other-platform key + {ch} 不得命中 {action:?}"
+            );
+            assert_eq!(
+                ctx.resolve_logical(LogicalKey::Character(ch), Modifiers::command_key()),
+                Resolution::Action(action),
+                "command key + {ch} 必须命中 {action:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn text_focus_other_platform_key_is_not_a_global_shortcut() {
+        // OBS-2：文本焦点下非本平台的另一键组合不被当全局命令
+        // （Windows 文本框里 Win+C/V/X/A/Z/Y/S 透传给文本控件/系统，
+        // 不抢保存/撤销/粘贴）；本平台命令键的编辑类组合仍归文本框，
+        // 非编辑类（如保存）仍交宿主。
+        let mut ctx = InputContext::new();
+        ctx.set_focus(Focus::TextInput);
+        let other = if cfg!(target_os = "macos") {
+            Modifiers::ctrl()
+        } else {
+            Modifiers::meta()
+        };
+        for ch in ['c', 'v', 'x', 'a', 'z', 'y', 's'] {
+            assert_eq!(
+                ctx.resolve_logical(LogicalKey::Character(ch), other),
+                Resolution::PassThrough,
+                "text focus other-platform key + {ch} 必须透传"
+            );
+        }
+        assert_eq!(
+            ctx.resolve_logical(LogicalKey::Character('s'), Modifiers::command_key()),
+            Resolution::Action(Action::SaveProject)
+        );
+        assert_eq!(
+            ctx.resolve_logical(LogicalKey::Character('v'), Modifiers::command_key()),
+            Resolution::PassThrough
+        );
     }
 }

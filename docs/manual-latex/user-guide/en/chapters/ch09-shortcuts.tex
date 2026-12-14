@@ -70,13 +70,12 @@ The main-window Tab chain contains only track heads and text boxes: the track he
   \item[Cmd/Ctrl+Alt+N] Metronome on/off.
   \item[Cmd/Ctrl+T] Split selected clip at the playhead\index{playhead}.
   \item[Cmd/Ctrl+A] Select all notes in the current piano-roll scope.
-  \item[Cmd/Ctrl+Alt+D] Cycle the count-in through 0/1/2 bars.
+  \item[Cmd/Ctrl+Alt+D] Count-in: off / 1 bar / 2 bars (click to cycle).
   \item[Cmd/Ctrl+M] Mute the selected clip.
 
 
   \item[Cmd/Ctrl+C / V / X] Copy / paste / cut notes, clips, or automation. The clipboard has three mutually exclusive single slots, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP}: copying one clears the other two; the Edit menu Paste title is rewritten by content to Paste Notes / Paste Automation / Paste Clips, and is disabled when all three are empty. Automation-lane copy/paste rules are in Chapter~\ref{ch:automation-modulation}.
-  \item[Cmd/Ctrl+Alt+→] Selected track pan right 0.1 (0.1 = 10 percentage points in the PAN readout).
-  \item[Cmd/Ctrl+Alt+←] Selected track pan left 0.1 (0.1 = 10 percentage points in the PAN readout).
+  \item[Cmd/Ctrl+Alt+→/←] Selected track pan right / left 0.1 (0.1 = 10 percentage points in the PAN readout).
   \item[M] Mute the selected track.
   \item[S] Solo the selected track.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Zoom the timeline horizontally in/out.
@@ -96,14 +95,12 @@ Following mode has no shortcut: Classic Catch is the default, and the switch liv
   \item[P / F7] Piano roll (P toggles the editor: with the piano roll showing it collapses the lower console, otherwise it opens the console on the piano-roll tab; F7 opens the console and switches to the piano roll); X / F8 mixer console (X toggles the mixer: with the mixer showing it collapses the lower console, otherwise it opens the console on the mixer tab; F8 opens the console and switches to the mixer tab); D / F9 Device Rack (both open the console and switch to the Device Rack); F3 opens the console on the device-stack tab.
   \item[Alt+S / Shift+Tab] Alt+S device stack (same as F3); Shift+Tab Device Rack (same as F9); Shift+Tab does not traverse focus backwards.
 
-  \item[P / F7] Lower-console editor (toggle) (P toggles it: with the piano-roll tab showing it collapses the lower console, otherwise it opens the console on the piano-roll tab, the editor's default landing tab; F7 opens the console and switches to the piano roll); X / F8 mixer console (X toggles the mixer: with the mixer showing it collapses the lower console, otherwise it opens the console on the mixer tab; F8 opens the console and switches to the mixer tab); D / F9 Device Rack (both open the console and switch to the Device Rack); F3 opens the console on the device-stack tab.
-
   \item[X] Toggle the mixer console (collapses the lower console while the mixer is showing, otherwise opens the console on the mixer tab).
   \item[D] Open the console on the device-rack tab.
   \item[F4] Toggle the right-hand Control Room and loudness meter panel (UI-layer direct key, not a policy-table entry).
   \item[T] Toggle hover hints (UI-layer direct key, not a policy-table entry).
   \item[I] Toggle the left inspector.
-  \item[Cmd/Ctrl+F] Focus the left inspector search field.
+  \item[Cmd/Ctrl+F] Focus the left sidebar search field.
   \item[P / E] Lower-console editor (toggle) (P and E do the same action: with the piano-roll tab showing it collapses the lower console, otherwise it opens the console on the piano-roll tab).
 
   \item[Cmd/Ctrl+Shift+A] Show automation lanes.
@@ -123,8 +120,8 @@ The unified browser's categories are in fact just four chips: All, Sounds, Effec
   \item[Cmd/Ctrl+Shift+H] Time Machine.
   \item[Esc] Close the command palette / hotspot overlay.
   \item[F1/Ctrl+Q] Unbound: does not open Help and does not quit the application.
-  \item[\texttt{[}] Blind-audition the main line.
-  \item[\texttt{]}] Blind-audition the AI proposal branch.
+  \item[\texttt{[}] Blind-audition and hold on the main line (pressing again changes nothing).
+  \item[\texttt{]}] Blind-audition and hold on the AI proposal branch (pressing again changes nothing).
 
 \end{description}
 
@@ -190,12 +187,12 @@ Key & Action \\
 \texttt{Cmd/Ctrl+Shift+Alt+←} & Nudge selected audio clip left 0.1 ms \\
 \texttt{Cmd/Ctrl+Shift+Alt+→} & Nudge selected audio clip right 0.1 ms \\
 \texttt{Shift+Enter} & Accept AI suggestion \\
-\texttt{[} & Hold on the main line \\
-\texttt{]} & Hold on the AI proposal branch \\
+\texttt{[} & Blind-audition and hold on the main line (pressing again changes nothing) \\
+\texttt{]} & Blind-audition and hold on the AI proposal branch (pressing again changes nothing) \\
 \texttt{Cmd/Ctrl+K} & Open the command palette \\
 \texttt{Alt+1} & Switch to the Session view \\
 \texttt{Alt+2} & Switch to the Arrangement view \\
-\texttt{Cmd/Ctrl+Alt+D} & Cycle count-in bars 0/1/2 \\
+\texttt{Cmd/Ctrl+Alt+D} & Count-in: off / 1 bar / 2 bars (click to cycle) \\
 \texttt{Cmd/Ctrl+D} & Duplicate notes/clip (note copies shift one grid step right; the clip copy lands at the end of the original) \\
 \texttt{Cmd/Ctrl+M} & Mute the selected clip \\
 \texttt{M} & Mute the selected track \\
@@ -333,7 +330,7 @@ Hint surfaces, registered: the status bar carries a fixed shortcut hint
 string (accessibility id \texttt{status-bar-shortcut-tip}) listing, in order,
 Space play/pause, Tab move focus (Arrangement view), F5/F6 switch view, 1--5
 tools, [ ] A/B blind audition, zoom \texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} and
-\texttt{- / Cmd/Ctrl+-}, and Shift+Z fit arrangement; the zoom item keeps the
+\texttt{- / Cmd/Ctrl+-}, and Shift+Z, whose UI literal stays English: 	extit{Fit Arrangement (Shift+Z)}; the zoom item keeps the
 canonical \texttt{Cmd/Ctrl+} form and is not platform-folded. After saving a
 project, that spot temporarily shows the save result instead and the hint
 string is hidden. In the Arrangement view the status bar adds a marquee hint
@@ -389,7 +386,7 @@ Dialog keyboard behaviour is not uniform; do not assume every dialog behaves ali
 
 Absences, stated plainly: this version has no high-contrast theme, no reduced-motion switch, no colour-blind mode, no touchscreen or stylus support, and no shortcut customisation or rebinding entry point --- keyboard bindings are compile-time constants (a different thing from MIDI learn and macro rebinding, see above), and mouse gestures are likewise fixed.
 
-\subsection{Metronome Volume and Count-In Positions}
+\subsection{Metronome Volume and the Three Count-In States}
 
 Next to the metronome button in the transport bar sits a three-part stepper: \texttt{$-$} on the left, a readout in the middle, \texttt{$+$} on the right (accessibility id \texttt{transport-metronome-volume} plus \texttt{-down} / \texttt{-readout} / \texttt{-up}). The readout spans \textbf{0--100} (percent) with a default of \textbf{100}; each press moves by $\pm$5 and the host clamps out-of-range values once more. The volume is only a project field (\texttt{TransportConfig.metronome\_volume} in \texttt{crates/yeban-model/src/project.rs}); the default of 100 comes from the separate constant \texttt{METRONOME_VOLUME_DEFAULT} in the same file; changes go through the same \texttt{Op::SetTransportConfig} construction point, so they are \textbf{undoable and saved with the project}. It does not swap engines or stop the transport — the engine snapshot multiplies the percentage into the metronome plan. This stepper sits in the transport bar only when the transport bar is at least 2200px wide; in narrower windows it moves into the overflow panel and its id gains the \texttt{-overflow} suffix (\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}).
 

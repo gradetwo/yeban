@@ -557,13 +557,18 @@ jobs:
           [ "$META_VERSIONS" = "$(printf 'yeban-app %s\nyeban-mcp %s' "$VERSION" "$VERSION")" ] \
             || { echo "::error::清单版本与标签 '$VERSION' 不一致 (见上面两行)"; exit 1; }
 
+          # T-FIX-2019472：正式版必须是**纯** vX.Y.Z —— nightly 会注入
+          # YEBAN_BUILD_VERSION=<版本>+<短 sha>，这里既不许继承那个变量，也不许
+          # 让带加号后缀的自报版本蒙混过关（旧写法 "yeban-app $VERSION+"* 允许后缀）。
+          [ -z "${YEBAN_BUILD_VERSION:-}" ] \
+            || { echo "::error::release.yml 不得继承 YEBAN_BUILD_VERSION（'$YEBAN_BUILD_VERSION'）：正式版必须自报纯版本号"; exit 1; }
           BIN_LINE="$(timeout 30 target/release/yeban-app --version)"
           echo "--- target/release/yeban-app --version ---"
           echo "$BIN_LINE"
           case "$BIN_LINE" in
-            "yeban-app $VERSION"|"yeban-app $VERSION+"*) ;;
+            "yeban-app $VERSION") ;;
             *)
-              echo "::error::二进制的自报版本 '$BIN_LINE' 与标签版本 'yeban-app $VERSION' 不一致 ⇒ 拒绝发布"
+              echo "::error::二进制的自报版本 '$BIN_LINE' 必须是纯 'yeban-app $VERSION'（正式版不得带 +<短 sha> 后缀）⇒ 拒绝发布"
               exit 1
               ;;
           esac

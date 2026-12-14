@@ -16,7 +16,7 @@
 \hline
 VST3 乐器 & 支持 & 支持，落到 \texttt{ExternalInstrument} & 支持实时执行与 MIDI CC 路由；离线导出/整曲预览走进程外隔离执行首台 \\
 VST3 效果器 & 支持 & 支持，落到 \texttt{ExternalEffect} & 支持实时执行；离线 GUI 按设备顺序串联执行全部非旁通带绑定效果器 \\
-CLAP & 支持 & 支持，落到 \texttt{ExternalInstrument}/\texttt{ExternalEffect} & GUI 第二格式；CLAP 效果器每轨首台实时执行 \\
+CLAP & 支持 & 支持，落到 \texttt{ExternalInstrument}/\texttt{ExternalEffect} & GUI 第二格式；CLAP 乐器与效果器实时执行（全部已绑定设备） \\
 AU / Audio Unit & 未提供 & 未提供 & 面板列 VST3＋CLAP；AU 未提供 \\
 LV2 & 未提供 & 未提供 & 面板列 VST3＋CLAP；LV2 未提供 \\
 \hline
@@ -79,7 +79,7 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 
 \section{执行：实时演奏与离线隔离导出}
 
-当前版本支持 \textbf{VST3 乐器、VST3 效果器与 CLAP 效果器的实时执行}：装载后控制线程会武装并激活对应实时槽位，音符与 MIDI CC 自动化（通过 VST3 \texttt{IMidiMapping} 与 \texttt{IParameterChanges}）均可直接驱动插件发声。若某条轨的外部插件加载失败或处于旁通状态，实时路径不会静默冒充插件音色，而是按设备状态如实报错或回落到轨上剩余可用音源。
+当前版本支持 \textbf{VST3 乐器、VST3 效果器与 CLAP 乐器/效果器的实时执行}：装载后控制线程会武装并激活对应实时槽位，音符与 MIDI CC 自动化（通过 VST3 \texttt{IMidiMapping} 与 \texttt{IParameterChanges}）均可直接驱动插件发声。若某条轨的外部插件加载失败或处于旁通状态，实时路径不会静默冒充插件音色，而是按设备状态如实报错或回落到轨上剩余可用音源。
 
 离线导出与整曲预览会执行插件链：同轨首台非旁通、带绑定的外部乐器胜出，胜过引擎合成器与采样器绑定；随后全部非旁通、带绑定的外部效果器按设备顺序串联执行。第二台绑定乐器与未绑定设备不会偷偷顶上，而是进渲染收据，标明“第二台绑定设备，首台胜出”或“未绑定插件”。带绑定但加载失败时，渲染响亮失败，不回退内置音源。
 
@@ -171,7 +171,7 @@ VST3 装载不是“把文件路径塞进工程”这么简单，它过三层门
 \section{边界与风险}
 
 \begin{itemize}
-  \item \textbf{实时与离线的隔离差异。} 实时只有 VST3 效果器走独立子进程（\texttt{RealtimeHost}，支持 MIDI CC 路由）：插件崩溃、处理超时或协议出错时旁通该轨并在面板报错，不会静默顶替音色。VST3 乐器与 CLAP 效果器都在应用进程内武装执行。Windows 构建没有实时隔离子进程，实时 VST3 效果器装载会响亮报错、不回退进程内。离线导出与整曲预览的 VST3 同样在独立子进程里隔离执行。
+  \item \textbf{实时与离线的隔离差异。} 实时只有 VST3 效果器走独立子进程（\texttt{RealtimeHost}，支持 MIDI CC 路由）：插件崩溃、处理超时或协议出错时旁通该轨并在面板报错，不会静默顶替音色。VST3 乐器与 CLAP 乐器/效果器都在应用进程内武装执行。Windows 构建没有实时隔离子进程，实时 VST3 效果器装载会响亮报错、不回退进程内。离线导出与整曲预览的 VST3 同样在独立子进程里隔离执行。
   \item \textbf{没有常驻插件编辑器（图形界面内）。} 面板只做扫描、装载、状态快照；插件自己的 GUI 不出现，夜半也没有参数映射。装载后不能“打开插件调参数”。macOS 命令行可用 \texttt{--open-plugin-editor <插件路径>} 打开模态编辑器（插件真实的 VST3 GUI，一期仅 macOS）；其它平台给该开关会响亮报错。插件窗口大小只由插件请求、宿主接受，用户无法手工缩放。
   \item \textbf{状态只在装载时抓一次。} 装载后插件内部状态变化不会自动回写；要更新状态，重新装载或等后续编辑器接线。
   \item \textbf{进程外隔离的实际覆盖面。} 只有三处真正走进程外：离线 VST3 渲染（导出与整曲预览）、Unix 构建上的实时 VST3 效果器、以及 VST3 扫描探针（探针二进制在场时）。GUI 面板的装载验证本身在应用进程内加载模块：VST3 装载前只做 \texttt{isolation\_preflight} 预检（要求探针二进制在场），CLAP 装载走 \texttt{guard\_clap\_path} 路径门、不做该预检。CLAP 的扫描与实时实例都在进程内，探针不服务 CLAP。

@@ -5404,7 +5404,13 @@ pub fn device_watch_user_notice(machine_line: &str) -> Option<(String, bool)> {
     if machine_line.contains("state=default-changed") {
         return Some((crate::tr!("系统默认音频设备已变化，正在切换输出…"), false));
     }
-    if machine_line.contains("state=invalidated") || machine_line.contains("state=stalled") {
+    // T-FIX-2019479 D2：`state=unknown` 经 3 拍确认、重建判定成立后与
+    // invalidated/stalled 同句提示（调用方负责确认拍门控，见
+    // `device_watch_notice_due`）；此前 Unknown 重建无声进行，与手册承诺不符。
+    if machine_line.contains("state=invalidated")
+        || machine_line.contains("state=stalled")
+        || machine_line.contains("state=unknown")
+    {
         return Some((crate::tr!("音频输出连接失效，正在自动恢复…"), false));
     }
     None
