@@ -420,6 +420,69 @@ MCP エラーコードには 3 層の口径があり、混読しないでくだ�
 
 \paragraph{設定ファイルを手で編集する：未知のキーは名前を挙げて警告され削除されます} 設定ファイルは JSON で、実装済みのキーだけを読みます。手で追加した未知のキー（例えば \texttt{autosave\_interval}）は効かず、名前を挙げて警告され、次回の設定書き込みで丸ごと削除されます。自動保存間隔を変えるには環境変数 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}（別名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL}）を設定して再起動してください。設定ファイル自体が壊れている場合、元ファイルはまず同ディレクトリに \texttt{settings.json.corrupt-<ミリ秒>} としてバックアップされてから再構築されます。これらのバックアップは増える一方なので、必要に応じて自分で消してください。
 
+\section{環境変数索引}
+
+下表はユーザー／運用面の \texttt{YEBAN\_*} 変数 46 件を 1 行 1 件で並べます。変数名、一行の用途、登録章です。内部／テスト／ビルド面の 18 件（ビルド識別子、テスト注入スイッチ、計測と証跡のフックなど）は表に入れず、開発用のつまみをユーザー設定と取り違えないようにします。そのうち \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} は \texttt{--ui-test-mode} の第二の錠で（無ければテストモードはエラーで終了し \texttt{ui/dispatch\_*} 族を開きません）、\texttt{YEBAN\_DEBUG\_TOOLS} は \texttt{1} または \texttt{true} のときだけデバッグツールを表示します。どちらもテスト／デバッグ面として登録し、通常のユーザー設定を装いません。表は本文との同源をスクリプトで照合します。章から \texttt{YEBAN\_*} 名を抽出して本表と 1 行ずつ突き合わせ、欠けても余っても失敗するため、二つの一覧を手で維持しません。
+
+\begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
+\caption{ユーザー／運用面の環境変数索引（46 件）}\label{tab:ch11-env-index}\\
+\toprule
+変数 & 一行の用途 & 登録章 \\
+\midrule
+\endfirsthead
+\toprule
+変数 & 一行の用途 & 登録章 \\
+\midrule
+\endhead
+\texttt{YEBAN\_ASSETS\_ROOT} & 実行時アセットの根 & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL} & 自動保存間隔の別名 & \ref{ch:projects} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} & 自動保存間隔（秒） & \ref{ch:projects} \\
+\texttt{YEBAN\_CLAP\_PATHS} & CLAP プラグイン検索パス & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_CRASH\_DIR} & クラッシュログのディレクトリ & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEMOS\_CACHE} & デモプロジェクトのキャッシュ & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_DIR} & デモプロジェクトのディレクトリ & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_REMOTE\_BASE} & デモのダウンロード基底 & \ref{ch:projects} \\
+\texttt{YEBAN\_LOG\_DIR} & ログディレクトリ & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_MCP\_HTTP} & MCP HTTP 転送を有効化 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_OPENTUNE\_BIN} & OpenTune の実行ファイル & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} & プラグイン分離タイムアウト（ミリ秒） & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_BIN} & プラグイン探索プログラム & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS} & プラグイン探索タイムアウト（ミリ秒） & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_RECORD\_SOURCE} & 録音ソース（silence=無音） & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_RT\_PLUGIN\_TIMEOUT\_MS} & リアルタイムプラグインのタイムアウト（ミリ秒） & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SAMPLE\_LIBRARY} & サンプルライブラリの根 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SETTINGS\_PATH} & 設定ファイルのパス & \ref{ch:projects} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_FILE} & 音源カタログのファイル & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_SHA256} & 音源カタログの指紋 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_URL} & 音源カタログの取得先 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} & 画面の ALS 書き出しパス & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} & 画面の Logic 書き出しディレクトリ & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} & 画面の MIDI 書き出しパス & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} & 画面の MIDI 取り込みパス & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH} & 画面の SFZ 読み込みパス & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_PORT} & MIDI 入力ポート名 & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} & MIDI 取り込みの長さ（秒） & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_VST3\_PATHS} & VST3 プラグイン検索パス & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ONBOARDING\_FILE} & 旧オンボーディングファイルのパス & \ref{ch:projects} \\
+\texttt{YEBAN\_SVS\_URL} & SVS サービスアドレス & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_API\_KEY} & SVS API キー（唯一の出所） & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} & 非ループバックの平文 http を許可 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_ROTATE\_TOKEN} & MCP トークンの強制ローテーション & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} & MCP トークン再利用の上限（秒） & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_EXPORT\_ROOT} & MCP 書き出しサンドボックスの根 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & 画面の WAV 書き出しパス & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & 画面の MusicXML 取り込みパス & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & 画面の録音 WAV パス & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_RECORD\_SECONDS} & 録音の長さ（秒、既定 8） & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & OpenTune バイナリの指紋 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_TRACK\_SLOTS} & 声部スロット数（既定 1024） & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & 波形キャッシュのディレクトリ & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PYTHON} & Python インタプリタの上書き & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ALLOW\_UI\_INJECT} & UI 注入を解錠（テスト面） & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEBUG\_TOOLS} & デバッグツールを表示（デバッグ面） & \ref{ch:troubleshooting} \\
+\bottomrule
+\end{longtable}
+
 \section*{参考資料}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/man/faq.html}——Audacity FAQ：無音・デバイス・フォーマットに関するトラブルシューティングの Q\&A で、オーディオ障害の一般的なチェック順序を補う。

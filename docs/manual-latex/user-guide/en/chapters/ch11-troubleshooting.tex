@@ -461,6 +461,69 @@ Reproduce "no sound": mute a track then unmute it, bypass then restore an effect
 
 \paragraph{Hand-editing the settings file: unknown keys are named in a warning and deleted} The settings file is JSON and only implemented keys are read: an unknown key you add (for example \texttt{autosave\_interval}) has no effect, is named in a warning, and is removed entirely by the next settings write. To change the auto-save interval set \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) and restart. If the settings file itself is damaged, the original is first backed up beside it as \texttt{settings.json.corrupt-<millis>} and then rebuilt; those backups only accumulate, so delete them yourself when needed.
 
+\section{Environment variable index}
+
+The table lists the 46 user and operations \texttt{YEBAN\_*} variables, one per row: name, one-line purpose and the chapter where it is registered. The 18 internal/test/build variables (build identity, test injection switches, timing and evidence hooks) stay out, so development knobs are not mistaken for user settings; among them \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} is the second lock of \texttt{--ui-test-mode} (without it test mode exits with an error and never opens the \texttt{ui/dispatch\_*} family), and \texttt{YEBAN\_DEBUG\_TOOLS} must be \texttt{1} or \texttt{true} to show the debug tools --- both are registered as test/debug face, not as ordinary user settings. The table is checked against the body by a script that extracts every \texttt{YEBAN\_*} name from the chapters and compares it row by row, failing on any missing or extra entry, so the two lists are never maintained by hand.
+
+\begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
+\caption{User and operations environment variables (46)}\label{tab:ch11-env-index}\\
+\toprule
+Variable & One-line purpose & Registered in \\
+\midrule
+\endfirsthead
+\toprule
+Variable & One-line purpose & Registered in \\
+\midrule
+\endhead
+\texttt{YEBAN\_ASSETS\_ROOT} & runtime asset root & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL} & autosave interval alias & \ref{ch:projects} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} & autosave interval (seconds) & \ref{ch:projects} \\
+\texttt{YEBAN\_CLAP\_PATHS} & CLAP plug-in search path & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_CRASH\_DIR} & crash log directory & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEMOS\_CACHE} & demo project cache & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_DIR} & demo project directory & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_REMOTE\_BASE} & demo project download base & \ref{ch:projects} \\
+\texttt{YEBAN\_LOG\_DIR} & log directory & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_MCP\_HTTP} & enable MCP HTTP transport & \ref{ch:entry-points} \\
+\texttt{YEBAN\_OPENTUNE\_BIN} & OpenTune executable & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} & plug-in isolation timeout (ms) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_BIN} & plug-in probe binary & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS} & plug-in probe timeout (ms) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_RECORD\_SOURCE} & recording source (silence = silent source) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_RT\_PLUGIN\_TIMEOUT\_MS} & realtime plug-in timeout (ms) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SAMPLE\_LIBRARY} & sample library root & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SETTINGS\_PATH} & settings file path & \ref{ch:projects} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_FILE} & sound catalog file & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_SHA256} & sound catalog fingerprint & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_URL} & sound catalog download URL & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} & interface ALS export path & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} & interface Logic export directory & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} & interface MIDI export path & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} & interface MIDI import path & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH} & interface SFZ load path & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_PORT} & MIDI input port name & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} & MIDI capture duration (seconds) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_VST3\_PATHS} & VST3 plug-in search path & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ONBOARDING\_FILE} & legacy onboarding file path & \ref{ch:projects} \\
+\texttt{YEBAN\_SVS\_URL} & SVS service address & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_API\_KEY} & SVS API key (only source) & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} & allow non-loopback plain http & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_ROTATE\_TOKEN} & force MCP token rotation & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} & MCP token reuse limit (seconds) & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_EXPORT\_ROOT} & MCP export sandbox root & \ref{ch:entry-points} \\
+\texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & interface WAV export path & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & interface MusicXML import path & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & interface record WAV path & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_RECORD\_SECONDS} & record duration (seconds, default 8) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & OpenTune binary fingerprint & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_TRACK\_SLOTS} & voice slots (default 1024) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & waveform cache directory & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PYTHON} & Python interpreter override & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ALLOW\_UI\_INJECT} & unlock UI injection (test face) & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEBUG\_TOOLS} & show debug tools (debug face) & \ref{ch:troubleshooting} \\
+\bottomrule
+\end{longtable}
+
 \section*{Further Reading}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/man/faq.html}——Audacity FAQ: troubleshooting Q\&A for silence, devices and formats that adds a general audio-fault check order.

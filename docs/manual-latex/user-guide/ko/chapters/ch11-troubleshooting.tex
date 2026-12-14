@@ -419,6 +419,69 @@ MCP 오류 코드에는 세 층의 기준이 있으니 섞어 읽지 마십시�
 
 \paragraph{설정 파일 직접 편집: 알 수 없는 키는 이름을 들어 경고하고 삭제합니다} 설정 파일은 JSON이며 구현된 키만 읽습니다. 직접 추가한 알 수 없는 키(예: \texttt{autosave\_interval})는 효과가 없고, 이름을 들어 경고하며, 다음 설정 쓰기 때 통째로 삭제됩니다. 자동 저장 간격을 바꾸려면 환경 변수 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}(별칭 \texttt{YEBAN\_AUTOSAVE\_INTERVAL})를 설정하고 다시 시작하십시오. 설정 파일 자체가 손상되면 원본을 먼저 같은 디렉터리에 \texttt{settings.json.corrupt-<밀리초>}로 백업한 뒤 다시 만듭니다. 이 백업은 쌓이기만 하므로 필요할 때 직접 지우십시오.
 
+\section{환경 변수 색인}
+
+아래 표는 사용자·운영 환경 변수 \texttt{YEBAN\_*} 46개를 한 줄에 하나씩 나열합니다. 변수 이름, 한 줄 용도, 등록 장입니다. 내부·테스트·빌드 환경 변수 18개(빌드 식별자, 테스트 주입 스위치, 계측과 증거 훅 등)는 표에 넣지 않아 개발용 손잡이를 사용자 설정으로 오해하지 않게 합니다. 그중 \texttt{YEBAN\_ALLOW\_UI\_INJECT=1}은 \texttt{--ui-test-mode}의 두 번째 자물쇠이며(없으면 테스트 모드는 오류로 종료하고 \texttt{ui/dispatch\_*} 계열을 열지 않습니다), \texttt{YEBAN\_DEBUG\_TOOLS}는 \texttt{1} 또는 \texttt{true}일 때만 디버그 도구를 표시합니다. 둘 다 테스트·디버그 면으로 등록하며 일반 사용자 설정으로 가장하지 않습니다. 표는 본문과 같은 출처인지 스크립트로 대조합니다. 장에서 \texttt{YEBAN\_*} 이름을 추출해 표와 한 줄씩 맞추고, 빠지거나 남으면 실패하므로 두 목록을 손으로 유지하지 않습니다.
+
+\begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
+\caption{사용자·운영 환경 변수 색인(46개)}\label{tab:ch11-env-index}\\
+\toprule
+변수 & 한 줄 용도 & 등록 장 \\
+\midrule
+\endfirsthead
+\toprule
+변수 & 한 줄 용도 & 등록 장 \\
+\midrule
+\endhead
+\texttt{YEBAN\_ASSETS\_ROOT} & 런타임 자산 루트 & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL} & 자동 저장 간격 별칭 & \ref{ch:projects} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} & 자동 저장 간격(초) & \ref{ch:projects} \\
+\texttt{YEBAN\_CLAP\_PATHS} & CLAP 플러그인 검색 경로 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_CRASH\_DIR} & 충돌 로그 디렉터리 & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEMOS\_CACHE} & 데모 프로젝트 캐시 & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_DIR} & 데모 프로젝트 디렉터리 & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_REMOTE\_BASE} & 데모 내려받기 기반 주소 & \ref{ch:projects} \\
+\texttt{YEBAN\_LOG\_DIR} & 로그 디렉터리 & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_MCP\_HTTP} & MCP HTTP 전송 켜기 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_OPENTUNE\_BIN} & OpenTune 실행 파일 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} & 플러그인 격리 제한 시간(밀리초) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_BIN} & 플러그인 탐색 프로그램 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS} & 플러그인 탐색 제한 시간(밀리초) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_RECORD\_SOURCE} & 녹음 소스(silence=무음) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_RT\_PLUGIN\_TIMEOUT\_MS} & 실시간 플러그인 제한 시간(밀리초) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SAMPLE\_LIBRARY} & 샘플 라이브러리 루트 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SETTINGS\_PATH} & 설정 파일 경로 & \ref{ch:projects} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_FILE} & 음원 카탈로그 파일 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_SHA256} & 음원 카탈로그 지문 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_URL} & 음원 카탈로그 내려받기 주소 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} & 화면 ALS 내보내기 경로 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} & 화면 Logic 내보내기 디렉터리 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} & 화면 MIDI 내보내기 경로 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} & 화면 MIDI 가져오기 경로 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH} & 화면 SFZ 불러오기 경로 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_PORT} & MIDI 입력 포트 이름 & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} & MIDI 캡처 길이(초) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_VST3\_PATHS} & VST3 플러그인 검색 경로 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ONBOARDING\_FILE} & 옛 온보딩 파일 경로 & \ref{ch:projects} \\
+\texttt{YEBAN\_SVS\_URL} & SVS 서비스 주소 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_API\_KEY} & SVS API 키(유일한 출처) & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} & 비루프백 평문 http 허용 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_ROTATE\_TOKEN} & MCP 토큰 강제 교체 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} & MCP 토큰 재사용 상한(초) & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_EXPORT\_ROOT} & MCP 내보내기 샌드박스 루트 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & 화면 WAV 내보내기 경로 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & 화면 MusicXML 가져오기 경로 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & 화면 녹음 WAV 경로 & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_RECORD\_SECONDS} & 녹음 길이(초, 기본 8) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & OpenTune 바이너리 지문 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_TRACK\_SLOTS} & 보이스 슬롯 수(기본 1024) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & 파형 캐시 디렉터리 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PYTHON} & Python 인터프리터 덮어쓰기 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ALLOW\_UI\_INJECT} & UI 주입 해제(테스트) & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEBUG\_TOOLS} & 디버그 도구 표시(디버그) & \ref{ch:troubleshooting} \\
+\bottomrule
+\end{longtable}
+
 \section*{참고 자료}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/man/faq.html}: Audacity FAQ: 무음, 디바이스, 형식에 대한 문제 해결 Q\&A: 오디오 장애의 일반적인 확인 순서를 보완한다.

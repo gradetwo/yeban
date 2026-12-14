@@ -485,6 +485,8 @@ c'est le projet de démonstration qui est exporté. L'extension du chemin CLI do
 Côté import, « Fichier $\to$ Importer un fichier MIDI… » ouvre d’abord un sélecteur de fichier natif
 (\texttt{.mid}/\texttt{.midi}) ; une annulation laisse le projet inchangé. Le chemin de module (par défaut
 \texttt{ui-import.mid}, remplaçable par \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}) ne sert que de repli
+
+L'export WAV et l'import MusicXML depuis l'interface suivent les mêmes règles de chemin de module : \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} remplace le chemin WAV de l'export depuis l'interface (par défaut \texttt{ui-export.wav}) et \texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} le chemin de repli de l'import MusicXML (par défaut \texttt{ui-import.musicxml}) ; la priorité est celle des chemins MIDI ci-dessus --- variable d'environnement d'abord, puis le répertoire du projet, un projet neuf non enregistré allant dans \texttt{Yeban/} sous le répertoire des documents.
 sans interface / de test (NoPicker). Le clip cible est d’abord le clip MIDI sélectionné, sinon le premier
 placement \textbf{MIDI} de la première piste non principale qui en possède un (les placements audio sont
 ignorés). Une piste cible sans aucun placement reçoit d’abord un clip MIDI vide et un placement à la

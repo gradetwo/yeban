@@ -231,6 +231,8 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제~\ref{ch:piano-roll}~장
 
 탄성 스트레치/피치 시프트는 인스펙터 「탄성 · 스트레치 5\% / 피치 10 센트」 카드에 있다: stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200, 5\%/10센트 단계와 GUI 단계 양자화 반올림; 풀 항목 단위 공유로 같은 클립의 모든 배치가 함께 바뀌며, 배치 길이만 바꾸는 가장자리 드래그와 다르다; 항등값은 저장되지 않고 reverse와 고정 순서로 겹친다. OTCP 매개변수와 제약: keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune), 모노 전용, OpenTune 미설정 시 오류, 이중 보정 거부, 동시성 상한 4, 비동기 폴링 제안 전달, 실패는 저장되지 않음(입구와 스냅 규칙은 제~\ref{ch:piano-roll}~장). MCP에는 setClipAudioTransform 쓰기 면이 없고 영수증 읽기만 가능, GUI는 쓰기 가능; MIDI transposeClip은 반음, 오디오 피치는 센트. 샘플 일괄 --edit-samples와 수정 스위치는 기본주파수 50--1000 Hz, $\pm$0.5센트 데드존, $\pm$1200 상한, 길이 불변, 보고/건너뜀. signalsmith 프리셋은 고정 시드, 포먼트 보존 없음, formant\_factor는 1.0만 허용. 실시간 Auto-Tune과 음표 드래그 튜닝은 없으며(noteOps는 MCP 통과만), 보정은 오프라인 비동기 전체 클립 snap이다.
 
+샘플과 플러그인의 환경 변수 추가 등록: \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256}은 \texttt{YEBAN\_OPENTUNE\_BIN}과 나란히 OpenTune 바이너리를 64자리 16진 SHA-256 지문에 고정하며, 일치하지 않으면 실행을 거부합니다. \texttt{YEBAN\_TRACK\_SLOTS}는 보이스 풀의 트랙 슬롯 수(기본 1024)를 덮어쓰고, 잘못된 값은 크게 경고한 뒤 기본값으로 되돌리며 조용히 0이 되지 않습니다. \texttt{YEBAN\_WAVEFORM\_CACHE\_DIR}이 비어 있지 않으면 파형 캐시를 그 디렉터리로 옮기고, 비어 있으면 플랫폼 캐시 디렉터리를 그대로 씁니다. \texttt{YEBAN\_PYTHON}이 비어 있지 않으면 유일한 Python 인터프리터가 되며 대체나 탐색은 없습니다. 실제로 Python 3가 실행되는 것을 지정하세요.
+
 \subsection{엘라스틱 오디오와 피치 시프트: 세 가지 거부}
 
 \begin{itemize}

@@ -227,6 +227,8 @@ device must be visible to the operating system before it can appear in the port 
 
 Two environment variables override both: \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} overrides the port name, and \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} the capture duration, which only has to be a finite value greater than 0 --- the GUI path imposes no upper bound.
 
+Recording path and duration have their own environment variables: \texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} overrides the WAV path written by interface recording (default \texttt{ui-record.wav}, using the same module-path rules as export next to the project directory), and \texttt{YEBAN\_UI\_RECORD\_SECONDS} overrides the recording duration (default 8.0 seconds, only finite values greater than 0 accepted --- it is a separate setting from the MIDI capture duration above).
+
 The CLI \texttt{--midi-in} path is a fixed-window batch capture, not transport-synchronised
 recording: capture starts and stops with the switch, it does not read the transport
 position, does not use the count-in and produces no audio clip; events are buffered and

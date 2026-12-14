@@ -465,6 +465,69 @@ Minimale Verifikation und CI-Urteil & \texttt{troubleshoot-verification} \\
 
 \paragraph{Einstellungsdatei von Hand ändern: unbekannte Schlüssel werden namentlich gewarnt und gelöscht} Die Einstellungsdatei ist JSON und nur implementierte Schlüssel werden gelesen: Ein von Hand hinzugefügter unbekannter Schlüssel (zum Beispiel \texttt{autosave\_interval}) wirkt nicht, wird namentlich gewarnt und beim nächsten Schreiben der Einstellungen ganz entfernt. Zum Ändern des Autospeicher-Intervalls setzen Sie \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (Alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) und starten neu. Ist die Einstellungsdatei selbst beschädigt, wird das Original zuerst daneben als \texttt{settings.json.corrupt-<Millisekunden>} gesichert und dann neu aufgebaut; diese Sicherungen wachsen nur, löschen Sie sie bei Bedarf selbst.
 
+\section{Index der Umgebungsvariablen}
+
+Die Tabelle listet die 46 \texttt{YEBAN\_*}-Variablen für Nutzer und Betrieb, eine pro Zeile: Name, Kurzzweck und das Kapitel der Registrierung. Die 18 internen Test- und Build-Variablen (Build-Kennung, Test-Injektionsschalter, Mess- und Nachweis-Hooks) bleiben draußen, damit Entwicklungsregler nicht für Nutzereinstellungen gehalten werden; darunter ist \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} das zweite Schloss von \texttt{--ui-test-mode} (ohne es bricht der Testmodus mit Fehler ab und öffnet die \texttt{ui/dispatch\_*}-Familie nie), und \texttt{YEBAN\_DEBUG\_TOOLS} muss \texttt{1} oder \texttt{true} sein, damit die Debug-Werkzeuge erscheinen --- beide sind als Test-/Debug-Fläche registriert, nicht als gewöhnliche Nutzereinstellung. Die Tabelle wird per Skript gegen den Fließtext geprüft: Es extrahiert jeden \texttt{YEBAN\_*}-Namen aus den Kapiteln und vergleicht Zeile für Zeile; jede fehlende oder überzählige Zeile lässt es scheitern, damit nie zwei Listen von Hand gepflegt werden.
+
+\begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
+\caption{Umgebungsvariablen für Nutzer und Betrieb (46)}\label{tab:ch11-env-index}\\
+\toprule
+Variable & Kurzzweck & Registriert in \\
+\midrule
+\endfirsthead
+\toprule
+Variable & Kurzzweck & Registriert in \\
+\midrule
+\endhead
+\texttt{YEBAN\_ASSETS\_ROOT} & Wurzel der Laufzeit-Assets & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL} & Alias für das Autosave-Intervall & \ref{ch:projects} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} & Autosave-Intervall (Sekunden) & \ref{ch:projects} \\
+\texttt{YEBAN\_CLAP\_PATHS} & CLAP-Plugin-Suchpfad & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_CRASH\_DIR} & Absturzlog-Verzeichnis & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEMOS\_CACHE} & Cache der Demo-Projekte & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_DIR} & Demo-Projektverzeichnis & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_REMOTE\_BASE} & Download-Basis der Demos & \ref{ch:projects} \\
+\texttt{YEBAN\_LOG\_DIR} & Log-Verzeichnis & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_MCP\_HTTP} & MCP-HTTP-Transport aktivieren & \ref{ch:entry-points} \\
+\texttt{YEBAN\_OPENTUNE\_BIN} & OpenTune-Binary & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} & Plugin-Isolations-Timeout (ms) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_BIN} & Plugin-Probe-Binary & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS} & Plugin-Probe-Timeout (ms) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_RECORD\_SOURCE} & Aufnahmequelle (silence = stille Quelle) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_RT\_PLUGIN\_TIMEOUT\_MS} & Echtzeit-Plugin-Timeout (ms) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SAMPLE\_LIBRARY} & Sample-Bibliothekswurzel & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SETTINGS\_PATH} & Pfad der Einstellungsdatei & \ref{ch:projects} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_FILE} & Soundkatalog-Datei & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_SHA256} & Soundkatalog-Fingerabdruck & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_URL} & Download-URL des Soundkatalogs & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} & ALS-Exportpfad der Oberfläche & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} & Logic-Exportverzeichnis der Oberfläche & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} & MIDI-Exportpfad der Oberfläche & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} & MIDI-Importpfad der Oberfläche & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH} & SFZ-Ladepfad der Oberfläche & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_PORT} & MIDI-Eingangsportname & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} & MIDI-Aufnahmedauer (Sekunden) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_VST3\_PATHS} & VST3-Plugin-Suchpfad & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ONBOARDING\_FILE} & Pfad der alten Onboarding-Datei & \ref{ch:projects} \\
+\texttt{YEBAN\_SVS\_URL} & SVS-Dienstadresse & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_API\_KEY} & SVS-API-Schlüssel (einzige Quelle) & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} & Klartext-http außerhalb der Loopback erlauben & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_ROTATE\_TOKEN} & MCP-Token-Rotation erzwingen & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} & MCP-Token-Wiederverwendung (Sekunden) & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_EXPORT\_ROOT} & MCP-Export-Sandbox-Wurzel & \ref{ch:entry-points} \\
+\texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & WAV-Exportpfad der Oberfläche & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & MusicXML-Importpfad der Oberfläche & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & WAV-Aufnahmepfad der Oberfläche & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_RECORD\_SECONDS} & Aufnahmedauer (Sekunden, Standard 8) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & OpenTune-Binary-Fingerabdruck & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_TRACK\_SLOTS} & Stimmen-Slots (Standard 1024) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & Waveform-Cache-Verzeichnis & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PYTHON} & Python-Interpreter-Ersatz & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ALLOW\_UI\_INJECT} & UI-Injektion freischalten (Test) & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEBUG\_TOOLS} & Debug-Werkzeuge anzeigen (Debug) & \ref{ch:troubleshooting} \\
+\bottomrule
+\end{longtable}
+
 \section*{Weiterführende Literatur}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/man/faq.html}: Audacity-FAQ: Fragen und Antworten zur Fehlerbehebung bei Stille, Geräten und Formaten, die eine allgemeine Prüfreihenfolge für Audiofehler ergänzen.

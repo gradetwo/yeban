@@ -220,6 +220,8 @@ d’exploitation avant de pouvoir apparaître dans la liste des ports. Le backen
 
 Deux variables d’environnement les remplacent : \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} remplace le nom du port, \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} la durée de capture, qui doit seulement être une valeur finie supérieure à 0 --- la voie graphique n’impose aucun plafond.
 
+Le chemin et la durée d'enregistrement ont aussi leurs variables : \texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} remplace le chemin WAV écrit par l'enregistrement depuis l'interface (par défaut \texttt{ui-record.wav}, selon les mêmes règles de chemin de module que l'export, à côté du répertoire du projet) et \texttt{YEBAN\_UI\_RECORD\_SECONDS} remplace la durée d'enregistrement (8,0 secondes par défaut, seules les valeurs finies supérieures à 0 étant acceptées --- c'est un réglage distinct de la durée de capture MIDI ci-dessus).
+
 La commande \texttt{--midi-in} est une capture par lots à fenêtre fixe, pas un
 enregistrement synchronisé sur le transport : la capture démarre et s’arrête avec l’option,
 ne lit pas la position du transport, n’utilise pas de décompte et ne produit pas de

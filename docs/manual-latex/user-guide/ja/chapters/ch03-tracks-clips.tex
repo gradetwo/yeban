@@ -218,6 +218,8 @@ MCP でセクション色を書くとき（\texttt{setSection} の \texttt{color
 
 弾性ストレッチ/ピッチシフトはインスペクタの「弾性・ストレッチ 5\% / ピッチ 10 セント」カード：stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200、5\%/10 セント刻みで GUI ステップ量子化により丸め；プール項目単位で共有され同一クリップの全配置が共に変わり、配置長だけを変える端ドラッグとは異なる；恒等値は保存されず、reverse とは固定順で重なる。OTCP パラメータと制約：keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune)、モノラルのみ、OpenTune 未設定はエラー、二重補正は拒否、並行上限 4、非同期ポーリング提案交付、失敗は保存されない（入口とスナップ規則は第~\ref{ch:piano-roll}~章）。MCP に setClipAudioTransform 書込み面はなくレシート読取りのみ、GUI は書込み可；MIDI transposeClip は半音、オーディオ変調はセント。サンプル一括 --edit-samples と修飾スイッチは基音 50--1000 Hz、$\pm$0.5 セント不感帯、$\pm$1200 上限、長さ不変、報告/スキップ。signalsmith プリセットは固定シード、フォルマント保持なし、formant\_factor は 1.0 のみ。リアルタイム Auto-Tune や音符ドラッグ修音はなく（noteOps は MCP 透過のみ）、補正はオフライン非同期のクリップ全体 snap。
 
+サンプルとプラグインの環境変数の追加登録：\texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} は \texttt{YEBAN\_OPENTUNE\_BIN} と並び、OpenTune のバイナリを 64 桁の十六進 SHA-256 指紋に固定し、一致しなければ実行を拒否します。\texttt{YEBAN\_TRACK\_SLOTS} は声部プールのトラックスロット数（既定 1024）を上書きし、不正な値は大きく警告して既定値に戻し、黙って 0 にはしません。\texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} が空でなければ波形キャッシュをそのディレクトリへ移し、空ならプラットフォームのキャッシュディレクトリのままです。\texttt{YEBAN\_PYTHON} が空でなければ唯一の Python インタプリタとなり、フォールバックも探索もありません。実際に Python 3 が動くものを指定してください。
+
 \subsection{エラスティック処理とピッチシフト：三つの拒否}
 
 \begin{itemize}

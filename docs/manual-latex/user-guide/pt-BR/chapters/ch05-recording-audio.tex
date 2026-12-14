@@ -250,6 +250,8 @@ A entrada por linha de comando consiste em cinco interruptores; os valores padr�
 
 Duas variáveis de ambiente os substituem: \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} substitui o nome da porta e \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} a duração da captura, que só precisa ser um valor finito maior que 0 --- o caminho gráfico não impõe teto.
 
+O caminho e a duração da gravação têm variáveis próprias: \texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} substitui o caminho WAV gravado pela interface (padrão \texttt{ui-record.wav}, com as mesmas regras de caminho de módulo da exportação, ao lado do diretório do projeto) e \texttt{YEBAN\_UI\_RECORD\_SECONDS} substitui a duração (8,0 segundos por padrão, aceitando apenas valores finitos maiores que 0; é um ajuste separado da duração de captura MIDI acima).
+
 O caminho \texttt{--midi-in} da linha de comando é uma captura em lote de janela fixa, não uma gravação sincronizada com o transporte: a captura começa e termina com a opção, não lê a posição do transporte, não usa contagem de entrada e não produz nenhum clip de áudio; os eventos ficam primeiro no buffer e só são processados ao final da captura («capturar um trecho, processar uma vez»). É uma entrada distinta da conexão ao vivo da interface descrita acima.
 
 \subsection{Sincronização de clock MIDI: limites atuais}

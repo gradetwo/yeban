@@ -495,6 +495,8 @@ On import, File $\to$ Import MIDI File... first opens a native file picker
 (\texttt{.mid}/\texttt{.midi}); cancelling leaves the project unchanged. The module path
 (default \texttt{ui-import.mid}, overridable with
 \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH}) is only the headless/test (NoPicker)
+
+Interface WAV export and MusicXML import follow the same module-path rules: \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} overrides the WAV path used by interface export (default \texttt{ui-export.wav}), and \texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} overrides the fallback path for MusicXML import (default \texttt{ui-import.musicxml}); precedence matches the MIDI paths above --- environment variable first, then the project directory, with a new unsaved project landing in \texttt{Yeban/} under the documents directory.
 fallback. The target clip is the selected MIDI clip first, otherwise the first
 \textbf{MIDI placement} of the first non-master track that has one (audio
 placements are skipped). A target track with no placement at all first gets an

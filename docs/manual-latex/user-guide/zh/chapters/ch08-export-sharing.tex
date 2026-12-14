@@ -458,6 +458,8 @@ SMF 通道只有 16 个。未指定 channel 的音符按轨槽位回退，槽位
 导入侧，「文件 $\to$ 导入 MIDI 文件...」先弹原生文件选择框（\texttt{.mid}/
 \texttt{.midi}），取消则不写工程；无头/测试（NoPicker）才回落到模块路径（默认
 \texttt{ui-import.mid}，可用 \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} 覆盖）。
+
+界面导出的 WAV 与 MusicXML 导入也走同一套模块路径规则：\texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} 覆盖界面导出的 WAV 路径（缺省 \texttt{ui-export.wav}），\texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} 覆盖 MusicXML 导入的回落路径（缺省 \texttt{ui-import.musicxml}）；优先级与上面的 MIDI 路径相同——环境变量最高，其次工程目录，新建未保存工程落文档目录下的 \texttt{Yeban/}。
 目标片段优先当前选中的 MIDI 片段，否则取第一条\textbf{带 MIDI 摆放}的非主轨及其
 第一个 MIDI 摆放（音频摆放跳过）；目标轨一条摆放都没有时，按整段内容先自建空
 MIDI 片段与摆放；只有工程里根本没有非主轨（真正的空工程）才自建 MIDI 轨、片段

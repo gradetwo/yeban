@@ -249,6 +249,8 @@ Der CLI-Einstieg besteht aus fünf Schaltern; Standardwerte und Ablehnungsregeln
 
 Zwei Umgebungsvariablen überschreiben beides: \texttt{YEBAN\_UI\_MIDI\_IN\_PORT} überschreibt den Portnamen, \texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} die Aufnahmedauer, die nur ein endlicher Wert grösser als 0 sein muss --- im GUI-Pfad gibt es keine Obergrenze.
 
+Aufnahmepfad und -dauer haben eigene Umgebungsvariablen: \texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} überschreibt den von der Oberfläche geschriebenen WAV-Pfad (Standard \texttt{ui-record.wav}, nach denselben Modulpfad-Regeln wie der Export neben dem Projektverzeichnis), und \texttt{YEBAN\_UI\_RECORD\_SECONDS} überschreibt die Aufnahmedauer (Standard 8,0 Sekunden, nur endliche Werte größer 0 werden angenommen --- eine eigene Einstellung, nicht die MIDI-Aufnahmedauer oben).
+
 Der CLI-Pfad \texttt{--midi-in} ist eine Stapelaufnahme mit festem Fenster, keine transport-synchronisierte Aufnahme: Die Aufnahme startet und stoppt mit dem Schalter, liest die Transportposition nicht, nutzt keinen Count-in und erzeugt keinen Audioclip; Ereignisse werden gepuffert und erst am Ende der Aufnahme verarbeitet („einmal aufnehmen, einmal verarbeiten“). Er ist ein eigener Einstieg, getrennt von der Live-Verbindung der GUI oben.
 
 \subsection{MIDI-Clock-Synchronisation: aktuelle Grenzen}

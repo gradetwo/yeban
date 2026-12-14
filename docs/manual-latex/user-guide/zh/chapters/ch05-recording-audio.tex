@@ -201,6 +201,8 @@ MCP 的 \texttt{setTransportConfig} 只认四个键（\texttt{kind}、\texttt{me
 
 端口名与采集时长各可被环境变量覆盖：\texttt{YEBAN\_UI\_MIDI\_IN\_PORT} 覆盖端口名，\texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} 覆盖采集时长，且只要求大于 0 的有限值——界面路径对时长不设上限。
 
+录音路径与时长也各有环境变量：\texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} 覆盖界面录音写出的 WAV 路径（缺省 \texttt{ui-record.wav}，模块路径规则同导出，落在工程目录一侧），\texttt{YEBAN\_UI\_RECORD\_SECONDS} 覆盖录音时长（缺省 8.0 秒，只接受大于 0 的有限值——它与上面的 MIDI 采集时长是两条独立设置）。
+
 命令行的 \texttt{--midi-in} 是固定窗口批采，不是走带同步录制：采集由开关起停，不读
 走带位置、不走预备拍，也不产生音频片段；事件先缓存、到采集结束才处理（「采一段、
 处理一次」）。它与上方的界面实时连接是两条入口。

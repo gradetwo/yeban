@@ -436,6 +436,69 @@ MCP 错误码有三层口径，不要混读：代码 \texttt{ErrorCode} 的 \tex
 
 \paragraph{手改设置文件：未知键会被具名告警并删除} 设置文件是 JSON，应用只读已实现的键：手加的未知键（例如 \texttt{autosave\_interval}）不会生效，会被具名告警并在下一次保存设置时整条删除。要改自动保存间隔请设环境变量 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}（别名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL}），改后重启生效。设置文件本身损坏时，原文件先备份成同目录的 \texttt{settings.json.corrupt-<毫秒>} 再重建；这些备份只增不减，需要时自己清理。
 
+\section{环境变量索引}
+
+下表列出用户与运维面共 46 个 \texttt{YEBAN\_*} 变量，一行一条：变量名、一句话用途、登记章。内部/测试/构建面的 18 个变量（构建标识、测试注入开关、计时与证据钩子等）不进表，避免把开发期旋钮当用户设置；其中 \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} 是 \texttt{--ui-test-mode} 的第二把锁（缺它测试模式直接报错退出，不会打开 \texttt{ui/dispatch\_*} 族），\texttt{YEBAN\_DEBUG\_TOOLS} 设为 \texttt{1} 或 \texttt{true} 才显示调试工具，两者都按测试/调试面登记，不冒充普通用户设置。表与正文同源核对：生成脚本从正文抽取 \texttt{YEBAN\_*} 名与本表逐条比对，缺一或多一即失败，不手工维护两份清单。
+
+\begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
+\caption{用户与运维面环境变量索引（46 条）}\label{tab:ch11-env-index}\\
+\toprule
+变量 & 一句话用途 & 登记章 \\
+\midrule
+\endfirsthead
+\toprule
+变量 & 一句话用途 & 登记章 \\
+\midrule
+\endhead
+\texttt{YEBAN\_ASSETS\_ROOT} & 运行时资产根 & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL} & 自动保存间隔别名 & \ref{ch:projects} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} & 自动保存间隔（秒） & \ref{ch:projects} \\
+\texttt{YEBAN\_CLAP\_PATHS} & CLAP 插件搜索路径 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_CRASH\_DIR} & 崩溃日志目录 & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEMOS\_CACHE} & 演示工程缓存 & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_DIR} & 演示工程目录 & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_REMOTE\_BASE} & 演示工程下载基址 & \ref{ch:projects} \\
+\texttt{YEBAN\_LOG\_DIR} & 日志目录 & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_MCP\_HTTP} & 开启 MCP HTTP 传输 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_OPENTUNE\_BIN} & OpenTune 可执行文件 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} & 插件隔离超时（毫秒） & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_BIN} & 插件探测程序 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS} & 插件探测超时（毫秒） & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_RECORD\_SOURCE} & 录音源（silence=静音） & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_RT\_PLUGIN\_TIMEOUT\_MS} & 实时插件超时（毫秒） & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SAMPLE\_LIBRARY} & 采样库根目录 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SETTINGS\_PATH} & 设置文件路径 & \ref{ch:projects} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_FILE} & 音源目录文件 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_SHA256} & 音源目录指纹 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_URL} & 音源目录下载地址 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} & 界面导出 ALS 路径 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} & 界面导出 Logic 目录 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} & 界面导出 MIDI 路径 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} & 界面导入 MIDI 路径 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH} & 界面载入 SFZ 路径 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_PORT} & MIDI 输入端口名 & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} & MIDI 采集时长（秒） & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_VST3\_PATHS} & VST3 插件搜索路径 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ONBOARDING\_FILE} & 旧新手引导文件路径 & \ref{ch:projects} \\
+\texttt{YEBAN\_SVS\_URL} & SVS 服务地址 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_API\_KEY} & SVS API key（唯一来源） & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} & 放行非环回明文 http & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_ROTATE\_TOKEN} & 强制轮换 MCP 令牌 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} & MCP 令牌复用上限（秒） & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_EXPORT\_ROOT} & MCP 导出沙箱根 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & 界面导出 WAV 路径 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & 界面导入 MusicXML 路径 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & 界面录音 WAV 路径 & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_RECORD\_SECONDS} & 录音时长（秒，缺省 8） & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & OpenTune 二进制指纹 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_TRACK\_SLOTS} & 声部槽数（缺省 1024） & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & 波形缓存目录 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PYTHON} & Python 解释器覆盖 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ALLOW\_UI\_INJECT} & 解锁 UI 注入（测试面） & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEBUG\_TOOLS} & 显示调试工具（调试面） & \ref{ch:troubleshooting} \\
+\bottomrule
+\end{longtable}
+
 \section*{延伸阅读}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/man/faq.html}——Audacity 常见问题：无声、设备与格式问题的排查问答，补足音频故障的通用检查顺序。

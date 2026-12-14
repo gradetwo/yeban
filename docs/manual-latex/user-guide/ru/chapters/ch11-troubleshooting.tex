@@ -463,6 +463,69 @@ Toast-баннер в правом верхнем углу (54px от верхн
 
 \paragraph{Ручная правка файла настроек: неизвестные ключи называются в предупреждении и удаляются} Файл настроек --- JSON, и читаются только реализованные ключи: добавленный вручную неизвестный ключ (например \texttt{autosave\_interval}) не действует, называется в предупреждении и целиком удаляется при следующей записи настроек. Чтобы изменить интервал автосохранения, задайте \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (псевдоним \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) и перезапустите. Если сам файл настроек повреждён, оригинал сначала сохраняется рядом как \texttt{settings.json.corrupt-<миллисекунды>}, а затем пересобирается; эти копии только накапливаются, удаляйте их сами при необходимости.
 
+\section{Указатель переменных окружения}
+
+Таблица перечисляет 46 переменных \texttt{YEBAN\_*} пользовательского и эксплуатационного уровня, по одной в строке: имя, назначение в одну строку и глава регистрации. Внутренние/тестовые/сборочные 18 переменных (идентификатор сборки, переключатели тестовой инъекции, хуки замера и доказательств) в таблицу не входят, чтобы ручки разработки не принимали за пользовательские настройки; среди них \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} — второй замок \texttt{--ui-test-mode} (без него тестовый режим завершается ошибкой и никогда не открывает семейство \texttt{ui/dispatch\_*}), а \texttt{YEBAN\_DEBUG\_TOOLS} должен быть \texttt{1} или \texttt{true}, чтобы показать средства отладки — обе зарегистрированы как тестовая/отладочная сторона, а не как обычные настройки. Таблица сверяется с текстом скриптом: он извлекает каждое имя \texttt{YEBAN\_*} из глав и сравнивает построчно, падая при любой недостающей или лишней строке, поэтому два списка никогда не ведутся вручную.
+
+\begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
+\caption{Переменные окружения для пользователя и эксплуатации (46)}\label{tab:ch11-env-index}\\
+\toprule
+Переменная & Назначение в одну строку & Глава \\
+\midrule
+\endfirsthead
+\toprule
+Переменная & Назначение в одну строку & Глава \\
+\midrule
+\endhead
+\texttt{YEBAN\_ASSETS\_ROOT} & корень ресурсов & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL} & псевдоним интервала автосохранения & \ref{ch:projects} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} & интервал автосохранения (секунды) & \ref{ch:projects} \\
+\texttt{YEBAN\_CLAP\_PATHS} & путь поиска плагинов CLAP & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_CRASH\_DIR} & каталог журналов сбоев & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEMOS\_CACHE} & кэш демо-проектов & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_DIR} & каталог демо-проектов & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_REMOTE\_BASE} & база скачивания демо & \ref{ch:projects} \\
+\texttt{YEBAN\_LOG\_DIR} & каталог журналов & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_MCP\_HTTP} & включить транспорт MCP HTTP & \ref{ch:entry-points} \\
+\texttt{YEBAN\_OPENTUNE\_BIN} & исполняемый файл OpenTune & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} & таймаут изоляции плагинов (мс) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_BIN} & программа зондирования плагинов & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS} & таймаут зондирования плагинов (мс) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_RECORD\_SOURCE} & источник записи (silence = тихий источник) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_RT\_PLUGIN\_TIMEOUT\_MS} & таймаут плагинов реального времени (мс) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SAMPLE\_LIBRARY} & корень библиотеки сэмплов & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SETTINGS\_PATH} & путь файла настроек & \ref{ch:projects} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_FILE} & файл каталога звуков & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_SHA256} & отпечаток каталога звуков & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_URL} & адрес скачивания каталога & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} & путь экспорта ALS интерфейса & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} & каталог экспорта Logic интерфейса & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} & путь экспорта MIDI интерфейса & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} & путь импорта MIDI интерфейса & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH} & путь загрузки SFZ интерфейса & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_PORT} & имя входного MIDI-порта & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} & длительность захвата MIDI (секунды) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_VST3\_PATHS} & путь поиска плагинов VST3 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ONBOARDING\_FILE} & путь старого файла онбординга & \ref{ch:projects} \\
+\texttt{YEBAN\_SVS\_URL} & адрес сервиса SVS & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_API\_KEY} & ключ API SVS (единственный источник) & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} & разрешить открытый http вне петли & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_ROTATE\_TOKEN} & принудительная смена токена MCP & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} & предел повторного использования токена MCP (секунды) & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_EXPORT\_ROOT} & корень песочницы экспорта MCP & \ref{ch:entry-points} \\
+\texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & путь экспорта WAV интерфейса & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & путь импорта MusicXML интерфейса & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & путь WAV записи интерфейса & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_RECORD\_SECONDS} & длительность записи (секунды, по умолчанию 8) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & отпечаток бинарника OpenTune & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_TRACK\_SLOTS} & число голосовых слотов (по умолчанию 1024) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & каталог кэша волновых форм & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PYTHON} & замена интерпретатора Python & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ALLOW\_UI\_INJECT} & разблокировать инъекцию UI (тест) & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEBUG\_TOOLS} & показывать средства отладки (отладка) & \ref{ch:troubleshooting} \\
+\bottomrule
+\end{longtable}
+
 \section*{Дополнительная литература}
 \begin{itemize}
   \item \url{https://manual.audacityteam.org/man/faq.html}: FAQ Audacity: вопросы и ответы по устранению неполадок со звуком, устройствами и форматами, дополняющие общий порядок проверки звуковых сбоев.
