@@ -218,7 +218,7 @@ DAC/ADC のアナログ段は\textbf{含まない}）。仮想ループバック
   \item \texttt{UnsupportedConfig}：要求されたチャンネル数／サンプルレートがデバイスの対応範囲外です。
   \item \texttt{UnsupportedSampleFormat}：デバイスが \texttt{f32} サンプルフォーマットに対応していません。
   \item \texttt{SampleRateMismatch}：デバイスが要求されたサンプルレートに対応していません（インターフェイスに残されています。リアルタイム経路ではすでにサンプルレート変換が行われており、交渉はデバイスのレートを受け入れて変換します。無音でも音程違いでもありません）。
-  \item \texttt{ExclusiveModeUnsupported}：排他モードが要求されましたが、バックエンドが対応していません。本バージョンでは決して発生しません。アプリは \texttt{RequireExclusive} を要求せず、交渉は常に共有で、パネルに排他スイッチもありません。十二ケースの数をそろえるためだけに一覧に残しています。
+  \item \texttt{ExclusiveModeUnsupported}：排他モードが要求されましたが、バックエンドが対応していません。本バージョンでは決して発生しません。アプリは \texttt{RequireExclusive} を要求せず、交渉は常に共有で、パネルに排他スイッチもありません。十二ケースの数をそろえるためだけに一覧に残しています。 エンジン設定の \texttt{share\_mode} の既定値は \texttt{Shared} です。アプリはいかなる形の排他アクセスも要求せず、ベストエフォートの \texttt{PreferExclusive} すら要求しません。
   \item \texttt{Backend}：バックエンドが返したエラーです（デバイスが使用中、権限不足、設定が無効、など）。
   \item \texttt{OwnerThread}：ストリーム所有スレッドに問題が発生しました（スレッドの作成失敗、スレッドが測定値を報告する前に panic した、スレッドが終了して制御コマンドが届かなくなった）。バックエンドのエラーとは別です。バックエンドのエラーは「デバイス側が拒否した」、こちらは「自分たちのホストスレッドがなくなった」という意味です。
 \end{itemize}

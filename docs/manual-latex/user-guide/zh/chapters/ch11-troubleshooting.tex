@@ -219,7 +219,7 @@ $2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回�
   \item \texttt{UnsupportedConfig}：请求的声道数/采样率超出设备能力范围。
   \item \texttt{UnsupportedSampleFormat}：设备不支持 \texttt{f32} 采样格式。
   \item \texttt{SampleRateMismatch}：设备不支持请求的采样率（保留在接口里；实时通路已有采样率转换，协商改为接受设备率并实时转换，不是静音也不是错音高）。
-  \item \texttt{ExclusiveModeUnsupported}：请求了独占模式，但后端不支持。本版本不会触发这一条：应用从不请求 \texttt{RequireExclusive}，协商恒为共享，面板也无独占开关；保留在清单中只是为了十二种情形条数完整。
+  \item \texttt{ExclusiveModeUnsupported}：请求了独占模式，但后端不支持。本版本不会触发这一条：应用从不请求 \texttt{RequireExclusive}，协商恒为共享，面板也无独占开关；保留在清单中只是为了十二种情形条数完整。引擎配置的默认 \texttt{share\_mode} 就是 \texttt{Shared}：应用不争取任何形式的独占（连尽力而为的 \texttt{PreferExclusive} 也不请求）。
   \item \texttt{Backend}：后端返回的错误（设备忙、权限不足、配置失效……）。
   \item \texttt{OwnerThread}：建流宿主线程出了问题（线程创建失败、线程在报告读数前 panic、线程已退出导致控制命令发不出去）；与后端错误分开——后端错误是「设备那边拒绝了」，这一条是「我们自己的宿主线程没了」。
 \end{itemize}

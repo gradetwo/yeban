@@ -213,7 +213,7 @@ $5$ 쓸 만한 판독을 얻지 못함. 판정은 네 가지: \texttt{within-tar
   \item \texttt{UnsupportedConfig}: 요청한 채널 수/샘플 레이트가 장치의 지원 범위를 벗어났습니다.
   \item \texttt{UnsupportedSampleFormat}: 장치가 \texttt{f32} 샘플 형식을 지원하지 않습니다.
   \item \texttt{SampleRateMismatch}: 장치가 요청한 샘플 레이트를 지원하지 않습니다(인터페이스에 남아 있습니다. 실시간 경로는 이미 샘플 레이트 변환을 수행하므로 협상은 장치 레이트를 받아들여 변환합니다. 무음도, 잘못된 음높이도 아닙니다).
-  \item \texttt{ExclusiveModeUnsupported}: 독점 모드를 요청했지만 백엔드가 지원하지 않습니다. 이 버전에서는 절대 발생하지 않습니다. 앱은 \texttt{RequireExclusive}를 요청하지 않고 협상은 항상 공유이며 패널에 독점 스위치도 없습니다. 열두 가지 경우의 개수를 맞추기 위해서만 목록에 남겨 둡니다.
+  \item \texttt{ExclusiveModeUnsupported}: 독점 모드를 요청했지만 백엔드가 지원하지 않습니다. 이 버전에서는 절대 발생하지 않습니다. 앱은 \texttt{RequireExclusive}를 요청하지 않고 협상은 항상 공유이며 패널에 독점 스위치도 없습니다. 열두 가지 경우의 개수를 맞추기 위해서만 목록에 남겨 둡니다. 엔진 설정의 \texttt{share\_mode} 기본값은 \texttt{Shared}입니다. 앱은 어떤 형태의 독점 접근도 요청하지 않으며, 최선 노력 \texttt{PreferExclusive}조차 요청하지 않습니다.
   \item \texttt{Backend}: 백엔드가 반환한 오류입니다(장치 사용 중, 권한 부족, 구성 무효, 등).
   \item \texttt{OwnerThread}: 스트림 소유 스레드에 문제가 생겼습니다(스레드 생성 실패, 스레드가 측정값을 보고하기 전에 panic, 스레드가 종료되어 제어 명령을 전달할 수 없음). 백엔드 오류와는 별개입니다. 백엔드 오류는 「장치 쪽이 거부했다」는 뜻이고, 이 경우는 「우리 자신의 호스트 스레드가 사라졌다」는 뜻입니다.
 \end{itemize}

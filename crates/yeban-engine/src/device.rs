@@ -509,12 +509,17 @@ impl BackendErrorLog {
 }
 
 /// 共享/独占模式偏好。
+///
+/// 默认值是 [`ShareMode::Shared`]（审计 081 F2）：当前后端没有独占 API，
+/// `PreferExclusive` 与 `Shared` 的协商结果一模一样，默认写成「争取独占」只会
+/// 让人以为应用在抢独占总线。要独占的调用方必须显式点名，且必然拿到
+/// [`DeviceError::ExclusiveModeUnsupported`]。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ShareMode {
-    /// 共享模式（OS 混音器参与）。所有平台都支持。
-    Shared,
-    /// **尽力而为**地争取独占模式；不支持时静默降级为共享。
+    /// 共享模式（OS 混音器参与）。所有平台都支持；引擎配置的默认值。
     #[default]
+    Shared,
+    /// **尽力而为**地争取独占模式；不支持时静默降级为共享。当前后端无独占 API，等价于共享。
     PreferExclusive,
     /// **要求**独占模式；不支持时返回 [`DeviceError::ExclusiveModeUnsupported`]。
     RequireExclusive,
@@ -2970,5 +2975,24 @@ mod callback_gap_tests {
             callback_gap_frames_for(Some(Duration::from_secs(1)), 480, 0),
             0
         );
+    }
+}
+
+#[cfg(test)]
+mod share_mode_default_tests {
+    use super::*;
+
+    /// 审计 081 F2：默认必须是共享模式。后端没有独占 API，默认写成
+    /// `PreferExclusive` 时应用会在协商里「争取独占」却永远拿不到，手册里的
+    /// 「协商恒为共享」也就成了对不上代码的说法。
+    #[test]
+    fn share_mode_defaults_to_shared() {
+        assert_eq!(ShareMode::default(), ShareMode::Shared);
+    }
+
+    /// 两条引擎配置构造路径都吃默认值，所以默认值就是应用的实际请求。
+    #[test]
+    fn engine_config_defaults_are_shared() {
+        assert_eq!(EngineConfig::default().share_mode, ShareMode::Shared);
     }
 }
