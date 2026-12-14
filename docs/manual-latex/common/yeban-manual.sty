@@ -61,6 +61,30 @@
 \definecolor{yebanboxbg}{RGB}{240,245,250}
 \definecolor{yebanwarnbg}{RGB}{252,243,230}
 
+% 标题日期（T-FIX-2019649）：构建年月由 common/build.sh 同路注入
+% \ManualBuildYear/\ManualBuildMonth（缺省取构建当日，可用同名环境变量钉住）；
+% 未经 build.sh 的手工构建回退 TeX 的 \year/\month 原语，同样是构建当日。
+% 月份名映射只在此定义一次，45 个 main.tex 只写 \date{\ManualBuildDate{<lang>}}，
+% 不再硬编码年月（硬编码会在次月重编时印出过期日期）。
+\newcommand{\yeban@buildyear}{\ifdefined\ManualBuildYear\ManualBuildYear\else\the\year\fi}
+\newcommand{\yeban@buildmonth}{\ifdefined\ManualBuildMonth\ManualBuildMonth\else\the\month\fi}
+\newcommand{\yeban@monthname}[1]{%
+  \ifstrequal{#1}{en}{\ifcase\yeban@buildmonth\or January\or February\or March\or April\or May\or June\or July\or August\or September\or October\or November\or December\fi}{%
+  \ifstrequal{#1}{de}{\ifcase\yeban@buildmonth\or Januar\or Februar\or M\"arz\or April\or Mai\or Juni\or Juli\or August\or September\or Oktober\or November\or Dezember\fi}{%
+  \ifstrequal{#1}{es}{\ifcase\yeban@buildmonth\or enero\or febrero\or marzo\or abril\or mayo\or junio\or julio\or agosto\or septiembre\or octubre\or noviembre\or diciembre\fi}{%
+  \ifstrequal{#1}{fr}{\ifcase\yeban@buildmonth\or janvier\or f\'evrier\or mars\or avril\or mai\or juin\or juillet\or ao\^ut\or septembre\or octobre\or novembre\or d\'ecembre\fi}{%
+  \ifstrequal{#1}{pt-BR}{\ifcase\yeban@buildmonth\or janeiro\or fevereiro\or mar\c{c}o\or abril\or maio\or junho\or julho\or agosto\or setembro\or outubro\or novembro\or dezembro\fi}{%
+  \ifstrequal{#1}{ru}{\ifcase\yeban@buildmonth\or январь\or февраль\or март\or апрель\or май\or июнь\or июль\or август\or сентябрь\or октябрь\or ноябрь\or декабрь\fi}{%
+  \PackageError{yeban-manual}{Unknown ManualBuildDate language '#1'}{Use one of zh, en, de, es, fr, ja, ko, pt-BR, ru.}%
+  }}}}}}}
+\newcommand{\ManualBuildDate}[1]{%
+  \ifstrequal{#1}{zh}{\yeban@buildyear{} 年 \yeban@buildmonth{} 月}{%
+  \ifstrequal{#1}{ja}{\yeban@buildyear{} 年 \yeban@buildmonth{} 月}{%
+  \ifstrequal{#1}{ko}{\yeban@buildyear{}년 \yeban@buildmonth{}월}{%
+  \ifstrequal{#1}{es}{\yeban@monthname{#1} de \yeban@buildyear}{%
+  \ifstrequal{#1}{pt-BR}{\yeban@monthname{#1} de \yeban@buildyear}{%
+  \yeban@monthname{#1} \yeban@buildyear}}}}}}
+
 % Title page carries the calligraphy lockup (assets in common/, on
 % TEXINPUTS via build.sh); the boxed seal closes the page.
 \renewcommand{\maketitle}{%
