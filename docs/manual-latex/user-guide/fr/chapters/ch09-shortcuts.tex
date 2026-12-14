@@ -365,9 +365,7 @@ En saisie de texte ordinaire (sans composition IME), les touches reviennent à l
 Quand une boîte de dialogue est ouverte, Tab déplace le focus entre ses
 contrôles, Shift+Tab le déplace en sens inverse et Échap ferme la boîte sans
 enregistrer. Dans la boîte Humanize, Tab est intercepté par son FocusScope et
-Maj+Tab parcourt les contrôles en ordre inverse. L’en-tête de piste est le seul contrôle atteignable au Tab : Tab n’amène le focus dans aucun autre contrôle, seul l’en-tête de piste figure dans la chaîne de focus.
-
-Shift+Tab parcourt les contrôles en ordre inverse.L’en-tête de piste est le seul contrôle atteignable au Tab : Tab n’amène le focus dans aucun autre contrôle, seul l’en-tête de piste figure dans la chaîne de focus.
+Maj+Tab parcourt les contrôles en ordre inverse. La chaîne Tab de la fenêtre principale ne contient que les en-têtes de piste et les champs de texte : l’en-tête de piste est le seul contrôle non textuel atteignable au Tab, aucun autre contrôle n’est atteignable au Tab.
 
 \screenshot{ch09-shortcuts-panel}{Panneau « Aide $\to$ Raccourcis clavier » affichant trois colonnes : touches (avec notation canonique), actions et état de mise en œuvre (vide dans cette version)}
 
@@ -392,7 +390,7 @@ Le modèle Tab à trois états, dit explicitement (classes de focus dans \texttt
 
 Pas au clavier pour boutons rotatifs et faders (cliquer d'abord le contrôle pour le focaliser) : un pas de bouton rotatif vaut 1\% de sa plage (plage/100) ; Haut/Droite ajoute un pas, Bas/Gauche en retire un, PageUp/PageDown ajoutent ou retirent dix pas (10\% de la plage), Home va au minimum, End au maximum, et Enter ou Space valide la valeur actuelle. Un fader n'accepte que Haut/Bas (0.1 dB par pas) et PageUp/PageDown (1.0 dB par pas) ; il n'a ni pas Gauche/Droite ni saut Home/End aux extrémités. Les conditions de pas et de limitation du fader sont au chapitre 7.
 
-Le comportement clavier des dialogues n'est pas uniforme ; ne supposez pas que tous se comportent de même. Certains dialogues modaux portent leur propre piège de focus Tab (Tab/Shift+Tab tournent dans le dialogue) et se ferment par Esc, comme Humanize, les réglages audio, l'export et la bibliothèque de sons ; d'autres se ferment seulement par Esc sans piège Tab, comme l'alignement de phase, OTCP et le dialogue de motif de batterie ; l'aide, la bibliothèque de presets et le panneau de plugins n'ont ni piège Tab ni gestion Esc propres, leur fermeture au clavier est donc celle qu'offrent leurs boutons et les raccourcis globaux.
+Le comportement clavier des dialogues n'est pas uniforme ; ne supposez pas que tous se comportent de même. Certains dialogues modaux portent leur propre piège de focus Tab (Tab/Shift+Tab tournent dans le dialogue) et se ferment par Esc, comme Humanize, les réglages audio, l'export et la bibliothèque de sons ; d'autres se ferment seulement par Esc sans piège Tab, comme l'alignement de phase, OTCP et le dialogue drum-pattern (motif de batterie) ; l'aide, la bibliothèque de presets et le panneau de plugins n'ont ni piège Tab ni gestion Esc propres, leur fermeture au clavier est donc celle qu'offrent leurs boutons et les raccourcis globaux.
 
 Absences, dites explicitement : cette version n'a ni thème à contraste élevé, ni interrupteur de mouvement réduit (reduced motion), ni mode daltonien, ni support d'écran tactile ou de stylet, ni point d'entrée pour personnaliser ou réassigner les raccourcis --- les liaisons clavier sont des constantes de compilation (autre chose que le MIDI learn et la réassignation de macros, voir ci-dessus), et les gestes de souris sont également fixes.
 

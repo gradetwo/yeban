@@ -5984,3 +5984,11 @@ msgstr "{} already exists. Replace it with a new blank project?"
 
 msgid "{} 已存在。要覆盖这个 MIDI 文件吗？"
 msgstr "{} already exists. Overwrite this MIDI file?"
+msgid "编曲区纵向滚动条"
+msgstr "Arrangement vertical scrollbar"
+
+msgid "编曲区横向滚动条"
+msgstr "Arrangement horizontal scrollbar"
+
+msgid "检查器滚动条"
+msgstr "Inspector scrollbar"

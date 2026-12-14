@@ -1,5 +1,5 @@
 % Yeban-Benutzerhandbuch — Glossar (Deutsch)
-% T-DOC-001. Neue Begriffe bitte in zh/en/fr/glossary.tex spiegeln.
+% T-DOC-001. Neue oder geänderte Begriffe müssen in allen neun Glossaren des Benutzerhandbuchs gespiegelt werden (zh/en/fr/de/es/ja/ko/pt-BR/ru).
 % Glossar-Reihenfolge: Einträge lokal deutsch sortiert; die neun Glossare führen dieselbe Begriffsmenge, die Zeilenfolge muss nicht übereinstimmen.
 
 \section*{Glossar}
@@ -8,7 +8,7 @@
 \begin{description}
   \item[Projekt] Die Arbeitsdatei, Erweiterung \texttt{.yeban}; ein Container mit Spuren, Clips, Noten, Gerätekette und verwendeten Assets. 工程。
   \item[Asset-Pool] Die im Projekt eingebettete Sammlung von Samples und Materialien, per Inhalts-Hash adressiert; beim Speichern und Exportieren begleitet sie das Projekt.
-  \item[Inhalts-Hash] Die SHA-256-Identität eines Assets im Pool. 资产哈希。
+  \item[Inhalts-Hash] Die SHA-256-Identität eines Assets im Pool. 内容哈希。
   \item[Spur] Eine Zeile / ein Weg im Arrangement, die Clips und eine Gerätekette trägt. 轨道。
   \item[Einfrieren] Eine Spur offline in ein gebackenes Audiosignal (Bake) rendern und den Bake wiedergeben; im eingefrorenen Zustand sind Inhaltsänderungen gesperrt, während Lautstärke, Panorama, Send-Gain, Mute und Solo einstellbar bleiben. 冻结。
   \item[Bounce] Bereits gerenderte Audioclips auf eine Ziel-Audiospur legen und dabei die Quellspur im selben rückgängig machbaren Schritt stummschalten. 原地并轨。
@@ -77,7 +77,7 @@
   \item[Latenzkompensation (PDC)] Gleicht die von Plugins und Gerätekette eingeführte Latenz aus, damit alle Signalwege zeitlich ausgerichtet sind. 延迟补偿。
   \item[Stumm / Solo] Die zwei Schalter im Spur-Header: Stumm schaltet die Spur stumm; Solo: Sobald eine Spur auf Solo steht, werden alle Spuren stumm, die weder Solo noch solo-safe sind; mehrere Spuren können gleichzeitig Solo sein, solo-safe Spuren klingen weiter, und Stumm geht vor Solo. 静音 / 独奏。
   \item[Automation] Eine aufgezeichnete und wiedergegebene Parameterkurve über die Zeit; Cmd/Ctrl+Shift+A zeigt ihre Spur. 自动化。
-  \item[Lane] Eine Zeile für Automationskurven oder Tonhöhen im Editor; eine Spur hat eine Lautstärke- oder Panorama-Lane. 车道。
+  \item[Lane] Eine Zeile für Automationskurven oder Tonhöhen im Editor; eine Spur hat eine Lautstärke- oder Panorama-Lane. 泳道。
   \item[Szene] Eine Zeile in der Session-Ansicht, die mehrere Clips gemeinsam startet. 场景。
   \item[Take] Eine Clip-Version aus einem Aufnahmedurchlauf; das Modell ist \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
   \item[Comp-Bereich (CompRegion)] Ein Tick-Intervall innerhalb einer Platzierung, das einen anderen Kandidaten-Take spielt (\texttt{comp\_regions}); Modell und Rendering existieren, aber GUI/MCP/CLI/TUI bieten keinen Editier-Einstieg, die Aufnahme-Landung übernimmt sie nur unverändert. 录制片段。

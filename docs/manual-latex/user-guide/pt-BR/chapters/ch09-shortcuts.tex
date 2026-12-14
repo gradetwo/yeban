@@ -346,7 +346,7 @@ Sobre a terceira coluna da saída («entrada de texto + composição IME»): é 
 Com um diálogo aberto, Tab move o foco entre seus controles, Shift+Tab move em
 sentido inverso e Esc fecha o diálogo sem salvar. No diálogo Humanize, Tab é
 interceptado pelo seu FocusScope e Shift+Tab percorre os controles em ordem
-inversa. O cabeçalho de faixa é o único controle alcançável com Tab: Tab não leva o foco a nenhum outro controle, só o cabeçalho de faixa está na cadeia de foco.
+inversa. A cadeia Tab da janela principal contém apenas cabeçalhos de faixa e caixas de texto: o cabeçalho de faixa é o único controle não textual alcançável com Tab, nenhum outro controle é alcançável com Tab.
 
 \screenshot{ch09-shortcuts-panel}{O painel Ajuda $\to$ Atalhos de teclado exibindo três colunas: teclas (com forma canônica), ações e status de implementação (vazia nesta versão)}
 
@@ -371,7 +371,7 @@ O modelo Tab de três estados, dito explicitamente (classes de foco em \texttt{F
 
 Passos de teclado para botões giratórios e faders (clique primeiro no controle para focá-lo): um passo do botão giratório é 1\% da sua faixa (faixa/100); Cima/Direita soma um passo, Baixo/Esquerda subtrai um, PageUp/PageDown somam ou subtraem dez passos (10\% da faixa), Home vai ao mínimo, End ao máximo, e Enter ou Space confirma o valor atual. Um fader aceita apenas Cima/Baixo (0.1 dB por passo) e PageUp/PageDown (1.0 dB por passo); não tem passos Esquerda/Direita nem salto Home/End às extremidades. Os termos de passo e limite do fader estão no capítulo 7.
 
-O comportamento de teclado dos diálogos não é uniforme; não suponha que todos se comportem igual. Alguns diálogos modais têm sua própria armadilha de foco Tab (Tab/Shift+Tab circulam dentro do diálogo) e fecham com Esc, como Humanize, ajustes de áudio, exportação e a biblioteca de sons; outros apenas fecham com Esc e não têm armadilha Tab, como alinhamento de fase, OTCP e o diálogo de padrão de bateria; ajuda, biblioteca de presets e painel de plugins não têm armadilha Tab nem tratamento de Esc próprios, de modo que o fechamento por teclado é o que seus botões e os atalhos globais oferecem.
+O comportamento de teclado dos diálogos não é uniforme; não suponha que todos se comportem igual. Alguns diálogos modais têm sua própria armadilha de foco Tab (Tab/Shift+Tab circulam dentro do diálogo) e fecham com Esc, como Humanize, ajustes de áudio, exportação e a biblioteca de sons; outros apenas fecham com Esc e não têm armadilha Tab, como alinhamento de fase, OTCP e o diálogo drum-pattern (padrão de bateria); ajuda, biblioteca de presets e painel de plugins não têm armadilha Tab nem tratamento de Esc próprios, de modo que o fechamento por teclado é o que seus botões e os atalhos globais oferecem.
 
 Ausências, ditas explicitamente: esta versão não tem tema de alto contraste, nem interruptor de movimento reduzido (reduced motion), nem modo para daltonismo, nem suporte a tela sensível ao toque ou caneta, nem entrada para personalizar ou reatribuir atalhos --- as atribuições de teclado são constantes de compilação (outra coisa que MIDI learn e reatribuição de macros, veja acima), e os gestos de mouse também são fixos.
 

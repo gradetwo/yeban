@@ -166,6 +166,7 @@ export component SmartDownloadDialog inherits Rectangle {
             accessible-role: switch;
             accessible-id: "smart-download-enable";
             accessible-label: @tr("启用智能下载");
+            accessible-checkable: true;
             accessible-checked: root.enabled-checked;
             accessible-action-default => {
                 root.enabled-checked = !root.enabled-checked;

@@ -3825,6 +3825,7 @@ export component ArrangementViewport inherits Rectangle {
             arr_scroll_bar := Rectangle {
                 accessible-role: slider;
                 accessible-id: "arr-vscroll-bar";
+                accessible-label: @tr("编曲区纵向滚动条");
                 accessible-value-minimum: 0;
                 accessible-value-maximum: 100;
                 accessible-value-step: 1;
@@ -3856,12 +3857,8 @@ export component ArrangementViewport inherits Rectangle {
                 property <length> drag-y: 0px;
 
                 Rectangle {
-                    accessible-role: slider;
+                    accessible-role: region;
                     accessible-id: "arr-scroll-thumb";
-                    accessible-value-minimum: 0;
-                    accessible-value-maximum: 100;
-                    accessible-value-step: 1;
-                    accessible-value: "" + Math.round(Math.min(1.0, Math.max(0.0, (-arr_tracks_flickable.content-y) / Math.max(1px, arr_tracks_flickable.content-height - arr_tracks_flickable.height))) * 100) + "%";
                     x: 6px;
                     width: 6px;
                     height: arr_scroll_bar.thumb-h;
@@ -3874,12 +3871,8 @@ export component ArrangementViewport inherits Rectangle {
                 }
 
                 TouchArea {
-                    accessible-role: slider;
+                    accessible-role: region;
                     accessible-id: "arr-scroll-groove";
-                    accessible-value-minimum: 0;
-                    accessible-value-maximum: 100;
-                    accessible-value-step: 1;
-                    accessible-value: "" + Math.round(Math.min(1.0, Math.max(0.0, (-arr_tracks_flickable.content-y) / Math.max(1px, arr_tracks_flickable.content-height - arr_tracks_flickable.height))) * 100) + "%";
                     width: 100%;
                     height: 100%;
                     mouse-cursor: MouseCursor.pointer;
@@ -3904,6 +3897,7 @@ export component ArrangementViewport inherits Rectangle {
             arr_hscroll_bar := Rectangle {
                 accessible-role: slider;
                 accessible-id: "arr-hscroll-bar";
+                accessible-label: @tr("编曲区横向滚动条");
                 accessible-value-minimum: 0;
                 accessible-value-maximum: 100;
                 accessible-value-step: 1;
@@ -3925,12 +3919,8 @@ export component ArrangementViewport inherits Rectangle {
                 property <length> drag-x: 0px;
 
                 Rectangle {
-                    accessible-role: slider;
+                    accessible-role: region;
                     accessible-id: "arr-hscroll-thumb";
-                    accessible-value-minimum: 0;
-                    accessible-value-maximum: 100;
-                    accessible-value-step: 1;
-                    accessible-value: "" + Math.round(Math.min(1.0, Math.max(0.0, root.scroll-x / max(1px, arr_hscroll_bar.span))) * 100) + "%";
                     width: arr_hscroll_bar.thumb-w;
                     height: 6px;
                     y: 1px;
@@ -3940,12 +3930,8 @@ export component ArrangementViewport inherits Rectangle {
                 }
 
                 TouchArea {
-                    accessible-role: slider;
+                    accessible-role: region;
                     accessible-id: "arr-hscroll-groove";
-                    accessible-value-minimum: 0;
-                    accessible-value-maximum: 100;
-                    accessible-value-step: 1;
-                    accessible-value: "" + Math.round(Math.min(1.0, Math.max(0.0, root.scroll-x / max(1px, arr_hscroll_bar.span))) * 100) + "%";
                     width: 100%;
                     height: 100%;
                     mouse-cursor: MouseCursor.pointer;
@@ -3983,6 +3969,7 @@ export component ArrangementViewport inherits Rectangle {
             background: Tokens.skin-text-strong;
             accessible-role: slider;
             accessible-id: "arrangement-playhead";
+            accessible-label: @tr("走带光标");
             accessible-value-minimum: 1;
             accessible-value-maximum: max(1, root.bar-start-index + root.bar-count);
             accessible-value-step: 1;

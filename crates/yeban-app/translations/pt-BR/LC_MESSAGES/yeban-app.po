@@ -5983,3 +5983,11 @@ msgstr "{} já existe. Substituir por um novo projeto vazio?"
 
 msgid "{} 已存在。要覆盖这个 MIDI 文件吗？"
 msgstr "{} já existe. Sobrescrever este arquivo MIDI?"
+msgid "编曲区纵向滚动条"
+msgstr "Barra de rolagem vertical do arranjo"
+
+msgid "编曲区横向滚动条"
+msgstr "Barra de rolagem horizontal do arranjo"
+
+msgid "检查器滚动条"
+msgstr "Barra de rolagem do inspetor"

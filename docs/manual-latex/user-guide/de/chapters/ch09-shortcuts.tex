@@ -348,7 +348,7 @@ Zur dritten Spalte der Druckausgabe („Texteingabe + IME-Komposition“): Sie i
 Bei geöffnetem Dialog wechselt Tab den Fokus zwischen seinen Steuerelementen,
 Shift+Tab wechselt rückwärts und Esc schließt den Dialog ohne zu speichern.
 Humanize-Dialog wird Tab von dessen FocusScope abgefangen, und Shift+Tab
-durchläuft die Steuerelemente in umgekehrter Reihenfolge. Der Spurkopf ist das einzige per Tab erreichbare Bedienelement: Tab bewegt den Fokus in kein anderes Element, nur der Spurkopf liegt in der Fokus-Kette.
+durchläuft die Steuerelemente in umgekehrter Reihenfolge. Die Tab-Kette des Hauptfensters enthält nur Spurköpfe und Textfelder: Der Spurkopf ist das einzige per Tab erreichbare Nicht-Text-Bedienelement, kein anderes Element ist per Tab erreichbar.
 
 \screenshot{ch09-shortcuts-panel}{Das Panel Hilfe $\to$ Tastaturkürzel mit drei Spalten: Tasten (einschließlich kanonischer Form), Aktionen und Implementierungsstatus (in dieser Version leer)}
 
@@ -373,7 +373,7 @@ Das Drei-Zustände-Modell von Tab, ausdrücklich (Fokusklassen in \texttt{Focus}
 
 Tastaturschritte für Drehknöpfe und Fader (Element zuerst anklicken, um es zu fokussieren): Ein Drehknopf-Schritt ist 1\% seines Bereichs (Bereich/100); Auf/Rechts addiert einen Schritt, Ab/Links zieht einen ab, PageUp/PageDown addieren oder subtrahieren zehn Schritte (10\% des Bereichs), Home geht zum Minimum, End zum Maximum, Enter oder Space übernimmt den aktuellen Wert. Ein Fader nimmt nur Auf/Ab (0.1 dB je Schritt) und PageUp/PageDown (1.0 dB je Schritt); er hat keine Links/Rechts-Schritte und keinen Home/End-Sprung an die Enden. Schritt- und Begrenzungsregeln des Faders stehen in Kapitel 7.
 
-Das Tastaturverhalten von Dialogen ist nicht einheitlich; nehmen Sie nicht an, jeder Dialog verhalte sich gleich. Manche modalen Dialoge haben eine eigene Tab-Fokusfalle (Tab/Shift+Tab kreisen im Dialog) und schließen mit Esc, etwa Humanize, Audioeinstellungen, Export und Soundbibliothek; andere schließen nur mit Esc und haben keine Tab-Falle, etwa Phasenabgleich, OTCP und der Drum-Pattern-Dialog; Hilfe, Preset-Bibliothek und Plugin-Panel haben keine eigene Tab-Falle und keine eigene Esc-Behandlung, ihr Tastatur-Schließweg ist das, was ihre Schaltflächen und die globalen Kürzel bieten.
+Das Tastaturverhalten von Dialogen ist nicht einheitlich; nehmen Sie nicht an, jeder Dialog verhalte sich gleich. Manche modalen Dialoge haben eine eigene Tab-Fokusfalle (Tab/Shift+Tab kreisen im Dialog) und schließen mit Esc, etwa Humanize, Audioeinstellungen, Export und Soundbibliothek; andere schließen nur mit Esc und haben keine Tab-Falle, etwa Phasenabgleich, OTCP und der drum-pattern-Dialog (Drum-Pattern); Hilfe, Preset-Bibliothek und Plugin-Panel haben keine eigene Tab-Falle und keine eigene Esc-Behandlung, ihr Tastatur-Schließweg ist das, was ihre Schaltflächen und die globalen Kürzel bieten.
 
 Fehlendes, ausdrücklich: Diese Version hat kein Hochkontrast-Thema, keinen Schalter für reduzierte Bewegung (reduced motion), keinen Farbblind-Modus, keine Touchscreen- oder Stift-Unterstützung und keinen Einstieg zum Anpassen oder Neubelegen von Tastenkürzeln --- Tastaturbelegungen sind Konstanten zur Übersetzungszeit (etwas anderes als MIDI Learn und Makro-Neubelegung, siehe oben), und Mausgesten sind ebenso fest.
 
