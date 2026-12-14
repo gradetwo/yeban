@@ -29,4 +29,43 @@
   \item[Disparo (trigger)] Un evento que inicia la reproducción de una muestra o nota; para SFZ: \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} o \texttt{legato}.
   \item[Choke] Detener una muestra que suena cuando se dispara otra (por ejemplo, un charles cerrado).
   \item[One-shot] Una muestra que se reproduce una vez completa con cada disparo, en lugar de repetirse en bucle; corresponde a \texttt{loop\_mode=one\_shot}.
+  \item[extensión de audio ARA] Extensión que permite al host y a los plugins de análisis/afinación acceder a toda la onda al azar; Yeban la muestra como sesión ARA en el panel de plugins (cap. 7).
+  \item[plugin CLAP] Estándar abierto de plugins; en Yeban CLAP es solo para efectos, con escaneo e instancias en proceso (cap. 7).
+  \item[plugin VST3] Estándar de plugins de terceros; Yeban ejecuta instrumentos y efectos VST3 y aísla fuera de proceso el render offline y los efectos en vivo en Unix (cap. 7).
+  \item[catálogo VST3 seleccionado] Instantánea incluida en el panel: solo plugins gratuitos/open source, en diez categorías, legible sin conexión, con enlaces a descargas oficiales sin verificar el paquete (cap. 7).
+  \item[control de ruta de plugins (plugin path gate)] Comprobación previa a la carga: las raíces de escaneo deciden qué se ve y el control de ruta qué se puede cargar; son dos límites distintos (cap. 7).
+  \item[formato SFZ] Formato de texto abierto para instrumentos muestreados; cada región declara rango de teclas, capa de velocidad, nota raíz y muestras (cap. 4).
+  \item[muestreador SFZ (SFZ sampler)] Motor de muestreo integrado que interpreta archivos SFZ y dispara muestras por región, con streaming directo desde disco (cap. 4).
+  \item[sintetizador integrado (built-in synth)] Voces de síntesis y muestreo que Yeban trae y que no necesitan plugins de terceros; vienen con presets de fábrica (cap. 2, 3).
+  \item[síntesis FM (FM synthesis)] Síntesis en la que un oscilador modulador varía la frecuencia de la portadora y las bandas laterales crean los armónicos; teoría en el cap. 2 y el caso DX7 en el cap. 9.
+  \item[síntesis por tabla de ondas (wavetable)] Síntesis que interpola y recorre tablas de ondas indexadas por posición para construir el timbre (cap. 2).
+  \item[modelado físico (physical modeling)] Síntesis que modela matemáticamente la excitación y el cuerpo vibrante de un instrumento real en vez de reproducir muestras (cap. 5).
+  \item[excitación (exciter)] El extremo que aporta energía en un modelo físico —pulsación, golpe o columna de aire— y que excita el resonador (cap. 5).
+  \item[resonador (resonator)] La parte de un modelo físico que responde a la excitación con sus propios modos y amortiguamiento (cap. 5).
+  \item[desafinación (detune)] Desplazar un oscilador o una muestra unos cents respecto a su altura nominal, para anchura, batido y deriva (cap. 2).
+  \item[tecla raíz (root key)] La tecla MIDI en la que está la altura original de una muestra; las demás se transponen desde ella (cap. 4).
+  \item[capa de velocidad (velocity layer)] Capa de mapeo que cambia de muestra según el rango de velocidad MIDI; junto con el rango de teclas elige la región (cap. 4).
+  \item[rango de teclas (keyzone)] Regla que decide qué región suena para un rango de altura MIDI (cap. 4).
+  \item[presets de fábrica (factory presets)] Presets incluidos con el instalador; el cap. 3 da la función y los parámetros clave de cada uno.
+  \item[filtro paso bajo (low-pass filter)] Filtro que deja pasar por debajo de la frecuencia de corte y atenúa por encima; la herramienta principal de la síntesis sustractiva (cap. 2).
+  \item[resonancia (resonance)] Cuánto realza el filtro cerca de la frecuencia de corte; en exceso autooscila (cap. 2).
+  \item[caja de ritmos (drum machine)] Dispositivo integrado que programa ritmos en una rejilla de pasos, con canales, swing y PDC por carril (cap. 6).
+  \item[bombo (kick)] El bombo grave de una batería; el cap. 6 lista sus parámetros, colocación y afinación.
+  \item[caja (snare)] La caja media de una batería, construida con un componente de ruido (cap. 6).
+  \item[hi-hat] La voz metálica aguda de una batería; el charles cerrado puede cortar el abierto (cap. 6).
+  \item[timbre bass] Rol tímbrico que sostiene los graves; el cap. 8 tiene el ejercicio correspondiente.
+  \item[timbre lead] Rol tímbrico que lleva la melodía; el cap. 8 tiene el ejercicio correspondiente.
+  \item[timbre pad] Rol tímbrico largo, ancho y lento que llena el espacio; el cap. 8 tiene el ejercicio correspondiente.
+  \item[preset Choir Pad] Preset de fábrica: pad con carácter de coro (cap. 3).
+  \item[preset Warm Organ] Preset de fábrica: timbre de órgano cálido (cap. 3).
+  \item[preset FM Bell] Preset de fábrica: timbre de campana FM (cap. 3).
+  \item[preset Glass Pluck] Preset de fábrica: timbre pulsado vidrioso (cap. 3).
+  \item[preset Hollow Lead] Preset de fábrica: lead hueco de medios (cap. 3).
+  \item[preset Sub Bass] Preset de fábrica: bajo puro de frecuencias graves (cap. 3).
+  \item[Minimoog] Sintetizador sustractivo monofónico clásico descrito en el cap. 9; referencia de la cadena oscilador--filtro--envolvente.
+  \item[Roland TB-303] Sintetizador de bajos clásico del cap. 9; su glide y su resonancia son la referencia del bajo ácido.
+  \item[Roland TR-808] Caja de ritmos clásica del cap. 9, conocida por su bombo grave y su caja de larga caída.
+  \item[Roland TR-909] Caja de ritmos clásica del cap. 9, conocida por sus hi-hats muestreados y un bombo más duro.
+  \item[Yamaha DX7] Sintetizador FM clásico del cap. 9; referencia de los timbres FM (un preset de fábrica lo imita).
+  \item[Fender Rhodes] Piano eléctrico clásico del cap. 9: lengüetas golpeadas con pastillas; un preset de fábrica lo imita.
 \end{description}

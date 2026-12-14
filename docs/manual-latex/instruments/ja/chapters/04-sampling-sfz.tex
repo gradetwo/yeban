@@ -74,7 +74,7 @@ UI 上には「SFZ」や「サンプルライブラリ」と書かれた箇所�
 \begin{itemize}
   \item \textbf{既定値と \texttt{key=} の略記}：\texttt{lokey}/\texttt{hikey} の既定値は 0/127、\texttt{lovel}/\texttt{hivel} は 0/127、\texttt{pitch\_keycenter} は 60、\texttt{lochan}/\texttt{hichan} は 1/16。\texttt{sample} だけを書いたリージョンは全鍵・全ベロシティで発音する。\texttt{key=} は一度に三つを派生させる：\texttt{lokey}、\texttt{hikey}、\texttt{pitch\_keycenter} がすべてその値になる（明示的に書いたオペコードが優先）。\texttt{key=-1} のリージョンはノートでは発音しない。
   \item \textbf{ピッチ追従}：\texttt{pitch\_keytrack} の既定値は 1 鍵あたり 100 セント（ルートから 1 鍵ごとに半音）。0 にすると全鍵が同じ音高になる。\texttt{transpose} は $-127$--$127$ 半音、\texttt{tune} は $-100$--$100$ セント。\texttt{amp\_keytrack} は \texttt{amp\_keycenter}（既定値 60）を錨として鍵盤位置で音量を増減させる。
-  \item \textbf{ラウンドロビンとランダムゲート}：\texttt{seq\_position}/\texttt{seq\_length} の既定値はどちらも 1 で、\texttt{seq\_length=1} はラウンドロビンに参加しない。音高ごとに独立したカウンタ（occurrence）があり、現在の位置はカウンタを \texttt{seq\_length} で割った余りに 1 を足したもの。\texttt{seq\_position} がその位置に等しいリージョンだけが鳴る。どのリージョンも位置に合わなければ、無音ではなく最初のラウンドロビン・リージョンが代替として鳴る。\texttt{lorand}/\texttt{hirand} はランダムゲートで、\texttt{rand} が $[\texttt{lorand},\texttt{hirand})$ に入ったときだけ鳴る。その \texttt{rand} は occurrence・ノート・チャンネルの決定的ハッシュであり真の乱数ではないため、オフラインレンダリングは再現可能。\texttt{amp\_random} と \texttt{offset\_random} は同じ発音で同じ \texttt{rand} を共有する。
+  \item \textbf{ラウンドロビンとランダムゲート}：\texttt{seq\_position}/\texttt{seq\_length} の既定値はどちらも 1 で、\texttt{seq\_length=1} はラウンドロビン\index{ラウンドロビン (Round-robin)}に参加しない。音高ごとに独立したカウンタ（occurrence）があり、現在の位置はカウンタを \texttt{seq\_length} で割った余りに 1 を足したもの。\texttt{seq\_position} がその位置に等しいリージョンだけが鳴る。どのリージョンも位置に合わなければ、無音ではなく最初のラウンドロビン・リージョンが代替として鳴る。\texttt{lorand}/\texttt{hirand} はランダムゲートで、\texttt{rand} が $[\texttt{lorand},\texttt{hirand})$ に入ったときだけ鳴る。その \texttt{rand} は occurrence・ノート・チャンネルの決定的ハッシュであり真の乱数ではないため、オフラインレンダリングは再現可能。\texttt{amp\_random} と \texttt{offset\_random} は同じ発音で同じ \texttt{rand} を共有する。
   \item \textbf{クロスフェード}：\texttt{xfin\_*}/\texttt{xfout\_*} は鍵盤位置・ベロシティ・CC の三軸・両方向でリージョンの音量をスケールする（\texttt{xfin\_lokey}/\texttt{xfin\_hikey}、\texttt{xfin\_lovel}/\texttt{xfin\_hivel}、\texttt{xfin\_loccN}/\texttt{xfin\_hiccN} と対応する \texttt{xfout\_} 形式）。カーブ \texttt{xf\_keycurve}/\texttt{xf\_velcurve}/\texttt{xf\_cccurve} は \texttt{gain} か \texttt{power} を取り、既定値は \texttt{power}。端点の既定値はフェードイン 0/0、フェードアウト 127/127 で、範囲を広げなければ何も起きない。クロスフェードはレイヤーを滑らかに混ぜる。\texttt{lovel}/\texttt{hivel} の硬い境界とは対照的で、硬い境界の外ではリージョンは決して発音せず、クロスフェード区間では両レイヤーが比例して鳴る。
   \item \textbf{トリガーモードとキースイッチ}：\texttt{trigger} は五値——\texttt{attack}（既定値、押鍵時）、\texttt{release}（離鍵時、サステインペダル中はペダルを離すまで遅延）、\texttt{release\_key}（離鍵時、ペダル無視）、\texttt{first}（他の音を押さえていない押鍵時）、\texttt{legato}（他の音を押さえている押鍵時）。キースイッチの \texttt{sw\_last}/\texttt{sw\_default}/\texttt{sw\_lokey}（既定値 0）/\texttt{sw\_hikey}（既定値 127）/\texttt{sw\_down}/\texttt{sw\_up} は解析されるが、実行時の切替はまだ配線されていない：切替キーを押しても奏法は変わらない。\texttt{sw\_down} を書いたリージョン、あるいは \texttt{sw\_last} が \texttt{sw\_default} と異なる（\texttt{sw\_default} 未記載を含む）リージョンは決して鳴らず、\texttt{sw\_last} が \texttt{sw\_default} に等しい既定の奏法（または \texttt{sw\_up} のみ）だけが聞こえる。したがって Yeban ではキースイッチ付きライブラリは既定の奏法しか再生しない——操作ミスではない。
   \item \textbf{排他グループとポリフォニー上限}：\texttt{group} はリージョンをグループに割り当て、\texttt{off\_by} はこのリージョンが発音時に止めるグループを名指しする（\texttt{off\_by=0} は何も止めない）。開閉ハイハットの定番ペアである。\texttt{note\_polyphony} はグループ内の同一音高の同時発音数を、\texttt{polyphony} はグループ全体を制限し、どちらも 0 または未記載で無制限。これはリージョンレベルの制限であり、満杯時に古いボイスを奪うトラックあたり 16 ボイスのプールとは別物である。
@@ -89,7 +89,7 @@ UI 上には「SFZ」や「サンプルライブラリ」と書かれた箇所�
 
 Akai と Roger Linn は 1988 年に MPC60 を世に出した。12 ビットサンプリング、16 個のベロシティ対応パッド、内蔵シーケンサーとスイングを備えていた。DJ Premier、Pete Rock、J Dilla はいずれも長年にわたり MPC シリーズを愛用した。音楽を変えたのは「サンプリングできること」そのものではなく、サンプリング・演奏・シーケンスが 1 台の楽器になった点にある。
 
-SFZ への教訓は明快である。リージョンは「1 個の音声ファイル」ではなく「1 つのトリガー」だ。サンプルにどのルートとベロシティレイヤーを割り当てるかでパッドを叩いたときの響きが決まり、パッドのノリはファイル形式ではなく演奏とタイミングから生まれる。Yeban の SFZ が担うのは鍵盤範囲・ルート・ベロシティ・サンプルのマッピングだけであり、MPC スイングは担わない。MPC 風のタメを作りたい場合は MIDI／ドラムマシンのタイミング側で解決する（第~\ref{chap:iconic-instruments}~章で \texttt{micro\_timing\_ticks} を扱う）。SFZ リージョンを書き換えてそれを実現しようとしてはならない。
+SFZ への教訓は明快である。リージョンは「1 個の音声ファイル」ではなく「1 つのトリガー\index{トリガー (trigger)}」だ。サンプルにどのルートとベロシティレイヤーを割り当てるかでパッドを叩いたときの響きが決まり、パッドのノリはファイル形式ではなく演奏とタイミングから生まれる。Yeban の SFZ が担うのは鍵盤範囲・ルート・ベロシティ・サンプルのマッピングだけであり、MPC スイングは担わない。MPC 風のタメを作りたい場合は MIDI／ドラムマシンのタイミング側で解決する（第~\ref{chap:iconic-instruments}~章で \texttt{micro\_timing\_ticks} を扱う）。SFZ リージョンを書き換えてそれを実現しようとしてはならない。
 
 したがってサンプラー楽器を組むときは、まず 2 つのことを行う。第 1 に、各パッドを叩いたとき「その楽器らしく感じられる」正しいルートとベロシティレイヤーを選ぶこと。第 2 に、演奏（ベロシティ、タイミング、反復）を編曲の一部として扱うこと。「MPC 感」とはサンプルパックのことではなく、サンプル選定＋パッド演奏＋タイミングの総体である。
 
@@ -120,13 +120,13 @@ Yeban は拡張子でサンプルを振り分ける。\texttt{.wav}/\texttt{.wav
 
 2 つのフォールバックを 1 文にまとめない。エンジンとロード経路はサイン波で代替しない：サンプルの無い領域を領域ごとに無音化して \texttt{silentRegionCount} に数え、他の領域はそのまま鳴る。オフラインレンダーと \texttt{--sfz} バイパスだけが 440 Hz サイン波へフォールバックし、回執に \texttt{fallback=sine(missing=N)} を記す。440 Hz のメモリ内サイン波は読み込み前の探測試音にも使われ、「この音が出るか」だけを答え、実際の音色は示さない。
 
-各トラックの SFZ ボイスプールは 16 ボイスを保持する。それを超えると既存のスティール方針が古いボイスを置き換え、スティール回数を累積する。通常の編曲には十分な上限だが、大編成や長いリリースの重なりでは無限ポリフォニーではなくボイススティールが起こり得ることを前提にしておくこと。
+各トラックの SFZ ボイスプールは 16 ボイスを保持する。それを超えると既存のスティール方針が古いボイスを置き換え、スティール回数を累積する。通常の編曲には十分な上限だが、大編成や長いリリースの重なりでは無限ポリフォニー\index{ポリフォニー (Polyphony)}ではなくボイススティールが起こり得ることを前提にしておくこと。
 
 \screenshot{sample-library-picker}{インストゥルメントマネージャーが開かれ、インストール済み楽器が一覧表示され、項目には現在のトラックへ読み込む操作があり、現在のトラックは MIDI である。}
 
 \section{意思決定の比較：ワンショット、ループマルチサンプル、マルチマイク}
 
-サンプリングは「大きければ本物らしい」わけではない。ワンショットが買うのは衝撃、ループサンプルが買うのは持続、マルチマイクが買うのは空間の選択肢である。まず、この音にどれだけの長さが必要か、奏法を変える必要があるか、ミックスで部屋を選ぶ必要があるかを問う。
+サンプリングは「大きければ本物らしい」わけではない。ワンショット\index{ワンショット (one-shot)}が買うのは衝撃、ループサンプルが買うのは持続、マルチマイクが買うのは空間の選択肢である。まず、この音にどれだけの長さが必要か、奏法を変える必要があるか、ミックスで部屋を選ぶ必要があるかを問う。
 
 \begin{table}[htbp]
 \centering
@@ -136,7 +136,7 @@ Yeban は拡張子でサンプルを振り分ける。\texttt{.wav}/\texttt{.wav
 \toprule
 \textbf{手法} & \textbf{利点} & \textbf{代償／制約} & \textbf{業界の嗜好と根拠} & \textbf{Yeban での入口} \\
 \midrule
-ワンショット one-shot\index{ワンショット・サンプル (one-shot)} & 短く、直接的で、衝撃的。ドラムヒット、効果音、短いフレーズが最も原音を保ちやすい。 & 持続させることはできない。音高とベロシティの変化は限られ、繰り返し使うと同一の断片だと聴き取れる。 & ドラム、パーカッション、効果音で一般的。根拠は、リズム制作におけるワンショットの基礎的な地位。 & オーディオクリップまたは単一ゾーンの SFZ。ルートキーとベロシティで再生する。 \\
+ワンショット one-shot\index{ワンショット（one-shot）} & 短く、直接的で、衝撃的。ドラムヒット、効果音、短いフレーズが最も原音を保ちやすい。 & 持続させることはできない。音高とベロシティの変化は限られ、繰り返し使うと同一の断片だと聴き取れる。 & ドラム、パーカッション、効果音で一般的。根拠は、リズム制作におけるワンショットの基礎的な地位。 & オーディオクリップまたは単一ゾーンの SFZ。ルートキーとベロシティで再生する。 \\
 ループマルチサンプル & 持続でき、音域とベロシティでレイヤー分けできる。ピアノや弦楽器など持続する楽器に適している。 & ファイルが多く、マッピングは複雑。ループポイントや音域の境界を誤ると音が割れる。 & サンプリング楽器や音源ライブラリで一般的。根拠は、マルチサンプルマッピングの通行のやり方。 & SFZ の音域／ルートキー／ベロシティレイヤー。まずループと境界を確認すること。 \\
 マルチマイクサンプリング & ミックスで部屋の響きと奥行きを選べる。映画やオーケストラでよく使われる。 & 容量は最大で、読み込みも最も重い。位相とマイクバランスに別途の判断が要る。 & オーケストラや高級音源ライブラリで一般的。根拠は、マルチマイクサンプリングの制作実践。 & 使えるかどうかはライブラリと SFZ マッピング次第。マッピングがなければ、マイクを切り替えられると装ってはならない。 \\
 \bottomrule
@@ -169,7 +169,7 @@ Yeban はプロジェクトディレクトリの外側に単一のサンプル�
 
 オーディオをサンプラーのリージョンに切るのはバッチ出口
 \texttt{--slice-audio <input.wav>} を通る。出力ディレクトリ
-\texttt{--slice-out <dir>} は必須（親ディレクトリ含め作成される）。スライスの
+\texttt{--slice-out <dir>} は必須（親ディレクトリ含め作成される）。スライス\index{スライス (slice)}の
 入口はこの CLI だけである。GUI にスライス画面はなく、MCP にもスライス
 ツールはない。以下の5つの修飾スイッチを単独で（\texttt{--slice-audio} なしで）
 与えるのは用法エラーである。
@@ -184,7 +184,7 @@ Yeban はプロジェクトディレクトリの外側に単一のサンプル�
 デフォルト 60 = C4）。スライス i のルートキーは base + i。127 を超えると
 ジョブ全体が失敗し、何も書かれない。
 \item \texttt{--slice-cuts <csv>}：明示的な切点（秒、カンマ区切り。例
-0.25,0.5）。与えるとオンセット検出を上書きし、第0フレームから切って何も
+0.25,0.5）。与えるとオンセット\index{オンセット (onset)}検出を上書きし、第0フレームから切って何も
 捨てない。切点0はファイル先頭であり、最初の境界と重複排除されるため空の
 スライスは生じない。
 \item \texttt{--slice-min-gap-ms <ms>}：検出されたオンセット切点の最小間隔。
@@ -215,7 +215,7 @@ baseKey=... droppedLeadingFrames=...}。
 \subsection{サンプルのバッチ編集（CLI）}
 \label{sec:sfz-batch-sample-edit}
 
-サンプリングには、ウィンドウを開かないバッチ出口もある。\texttt{yeban-app --edit-samples <input>} と \texttt{--sample-edit-out <dir>} の組み合わせである。入力はサンプルディレクトリ（\texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg} を再帰的に取得）か、\texttt{.sfz} ファイル1つ（目標音高は各 region の \texttt{sample} と \texttt{pitch\_keycenter} から決まる）。各サンプルは基本周波数を測って $\pm 0.5$ セントに補正し、$2.2$ kHz より上の成分から mf と f の偽ベロシティ層を合成し、最後に目標 RMS へ正規化する。既定は $-18$ dBFS で、\texttt{--sample-edit-rms}（範囲 $-60$〜$0$）で変更する。層の選択は \texttt{--sample-edit-layers}（\texttt{none}／\texttt{mf}／\texttt{f}／\texttt{mf,f}、既定 \texttt{mf,f}）。出力は \texttt{--sample-edit-out} のディレクトリに \texttt{<stem>\_tuned.wav}、\texttt{<stem>\_mf.wav}、\texttt{<stem>\_f.wav}、入力が \texttt{.sfz} なら \texttt{<stem>\_edited.sfz} も置かれる。\texttt{--sample-edit-out} は必須で、省略すると使い方のエラーになる。測定だけして音声を書かないときは \texttt{--sample-edit-report-only}、音高補正を飛ばすときは \texttt{--sample-edit-no-tune} を付ける。基本周波数が取れない、または1オクターブを超えて外れたサンプルは、バッチを止めずにスキップして報告へ記録する。 なお、書き直された \texttt{<stem>\_edited.sfz} はループするリージョンの \texttt{loop\_mode}／\texttt{loop\_start}／\texttt{loop\_end} を残すが、\texttt{loop\_count} と \texttt{loop\_crossfade} は捨てる。元のファイルがこの2つに依存していたら手で書き戻すこと。
+サンプリングには、ウィンドウを開かないバッチ出口もある。\texttt{yeban-app --edit-samples <input>} と \texttt{--sample-edit-out <dir>} の組み合わせである。入力はサンプルディレクトリ（\texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg}、\texttt{.aif}、\texttt{.aiff}、\texttt{.aifc} を再帰的に取得）か、\texttt{.sfz} ファイル1つ（目標音高は各 region の \texttt{sample} と \texttt{pitch\_keycenter} から決まる）。各サンプルは基本周波数を測って $\pm 0.5$ セントに補正し、$2.2$ kHz より上の成分から mf と f の偽ベロシティ層を合成し、最後に目標 RMS へ正規化する。既定は $-18$ dBFS で、\texttt{--sample-edit-rms}（範囲 $-60$〜$0$）で変更する。層の選択は \texttt{--sample-edit-layers}（\texttt{none}／\texttt{mf}／\texttt{f}／\texttt{mf,f}、既定 \texttt{mf,f}）。出力は \texttt{--sample-edit-out} のディレクトリに \texttt{<stem>\_tuned.wav}、\texttt{<stem>\_mf.wav}、\texttt{<stem>\_f.wav}、入力が \texttt{.sfz} なら \texttt{<stem>\_edited.sfz} も置かれる。\texttt{--sample-edit-out} は必須で、省略すると使い方のエラーになる。測定だけして音声を書かないときは \texttt{--sample-edit-report-only}、音高補正を飛ばすときは \texttt{--sample-edit-no-tune} を付ける。基本周波数が取れない、または1オクターブを超えて外れたサンプルは、バッチを止めずにスキップして報告へ記録する。 なお、書き直された \texttt{<stem>\_edited.sfz} はループするリージョンの \texttt{loop\_mode}／\texttt{loop\_start}／\texttt{loop\_end} を残すが、\texttt{loop\_count} と \texttt{loop\_crossfade} は捨てる。元のファイルがこの2つに依存していたら手で書き戻すこと。
 
 \section{トラブルシューティング}
 

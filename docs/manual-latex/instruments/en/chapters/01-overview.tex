@@ -40,7 +40,7 @@ passes its insert effects, fader, and pan before it reaches a bus.
 \end{center}
 
 A track has at most one sound source. If a track somehow contains drum machine,
-SFZ, and poly-synth configuration at the same time, the engine dispatches in the
+SFZ\index{SFZ}, and poly-synth configuration at the same time, the engine dispatches in the
 order ``drums first, then SFZ, then poly synth''; the suppressed sources do not
 sound together. This is an engine verdict, not a switch in the interface.
 
@@ -134,7 +134,7 @@ left library and the rack, are built-in synthesizer timbres (\texttt{synth:}
 prefix) and do not depend on the sample library. The panel header has a
 ``Bypass current track preset'' button, which becomes ``Bypassed --- click to
 restore'' while bypassed; applying a preset first snapshots the current track,
-and the apply itself is undoable. The panel has no search, category filter,
+and the apply itself is undoable. The panel has no search, category filter\index{Filter},
 sorting, or favorites; the list is shown in a fixed order.
 
 On the MCP side there are four preset tools: \texttt{yeban\_list\_presets} lists presets (\texttt{kind} is \texttt{system}/\texttt{user}/\texttt{all}, default \texttt{all}; \texttt{instrument} filters by instrument slug); \texttt{yeban\_apply\_preset} applies a preset to a track (addressed by \texttt{trackId}/\texttt{trackName}/\texttt{trackIndex}, with \texttt{presetId} naming the preset; \texttt{categories} defaults to all six classes \texttt{instrument}/\texttt{strip}/\texttt{effects}/\texttt{sends}/\texttt{macros}/\texttt{mix}, and unknown class names are rejected loudly); \texttt{yeban\_save\_preset} saves the current track as a user preset (\texttt{scope} defaults to \texttt{instrument}, or \texttt{track}; \texttt{overwrite} defaults to false, so a duplicate name is rejected loudly); \texttt{yeban\_preset\_bypass} toggles bypass. Apply and bypass only create a proposal by default; \texttt{autoMerge} true lands it on main at once.
@@ -169,7 +169,7 @@ Physical modelling & Pitch, articulation and resonance can vary continuously; ex
 \begin{exercise}
 \begin{enumerate}
   \item Create a new empty project and add three MIDI tracks. Assign three different factory synthesizer presets (for example, Hollow Lead, Sub Bass, and Choir Pad), play the same four-bar C-major chord progression while soloing each track in turn, and note how they differ in high-frequency brightness, attack speed, and low-end weight.
-  \item Using the three signal paths from this chapter (built-in synthesizer, SFZ sampler\index{SFZ sampler}, and external VST3/CLAP plugins), write down which sound-source route you would choose for drums, bass, harmonic pad, and lead in a short song you want to produce, along with one reason for each choice.
+  \item Using the three signal paths from this chapter (built-in synthesizer, SFZ sampler\index{SFZ sampler}, and external VST3\index{VST3 / CLAP}/CLAP plugins), write down which sound-source route you would choose for drums, bass, harmonic pad, and lead in a short song you want to produce, along with one reason for each choice.
 \end{enumerate}
 \end{exercise}
 

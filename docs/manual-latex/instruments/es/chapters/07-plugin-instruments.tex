@@ -44,7 +44,7 @@ de formato.
 \section{Entrada y escaneo}
 
 Hay dos entradas: el botón ``插件'' en la barra de herramientas/pestañas del dock
-inferior, y ``+ 插件与 ARA…'' en una cadena de dispositivos vacía. Ambas abren el
+inferior, y ``+ 插件与 ARA\index{ARA (Audio Random Access)}…'' en una cadena de dispositivos vacía. Ambas abren el
 mismo panel de plugins (etiqueta de accesibilidad ``打开插件与 ARA 面板'').
 
 \begin{table}[htbp]
@@ -104,7 +104,7 @@ proyecto recibe un dispositivo \texttt{ExternalInstrument}:
 
 \begin{itemize}
   \item nombre del dispositivo = nombre de la instancia del plugin;
-  \item \texttt{latency\_samples} = latencia informada por el plugin, incluida en el PDC\index{compensación de latencia de plugins (PDC)} de la pista;
+  \item \texttt{latency\_samples} = latencia informada por el plugin, incluida en el PDC\index{PDC (compensación de retardo de plugins)} de la pista;
   \item vinculación \texttt{plugin} = ruta, nombre de clase y una instantánea de estado tomada en el momento de la carga;
   \item \texttt{params} vacío — Yeban no asigna los parámetros del plugin a sus propios DeviceParams.
 \end{itemize}

@@ -35,7 +35,7 @@ SFZ 是一个文本定义文件。它不内含 PCM，也不把整份音库塞进
 
 \section{音区、根音与力度层}
 
-SFZ 的每个区域至少回答四件事：覆盖哪些键（\texttt{lokey}/\texttt{hikey}）、覆盖哪些力度（\texttt{lovel}/\allowbreak\texttt{hivel}）、根音\index{根音 (root key)}在哪（\texttt{pitch_keycenter}，默认 60）、播哪个文件（\texttt{sample}）。音符落在区域内才触发；多个区域同时覆盖同一个键与力度时会叠加，这就是分层采样。
+SFZ 的每个区域至少回答四件事：覆盖哪些键（\texttt{lokey}/\texttt{hikey}）、覆盖哪些力度（\texttt{lovel}/\allowbreak\texttt{hivel}）、根音\index{根音 (root key)}在哪（\texttt{pitch_keycenter}，默认 60）、播哪个文件（\texttt{sample}）。音符落在区域内才触发\index{触发（trigger）}；多个区域同时覆盖同一个键与力度时会叠加，这就是分层采样。
 
 \begin{center}
 \begin{tikzpicture}[font=\scriptsize, x=13mm, y=7mm]
@@ -137,7 +137,7 @@ Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度�
 \toprule
 \textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
 \midrule
-单次采样 one-shot\index{单次触发采样 (one-shot)} & 短、直接、冲；鼓击、音效与短句最容易保持原貌。 & 不能持续延长；音高与力度变化有限，重复使用会听出同一段。 & 常见于鼓组、打击与效果音；依据是 one-shot 在节奏制作中的基础地位。 & 音频片段或单区 SFZ；按根音与力度播放。 \\
+单次采样 one-shot\index{一次性采样（one-shot）} & 短、直接、冲；鼓击、音效与短句最容易保持原貌。 & 不能持续延长；音高与力度变化有限，重复使用会听出同一段。 & 常见于鼓组、打击与效果音；依据是 one-shot 在节奏制作中的基础地位。 & 音频片段或单区 SFZ；按根音与力度播放。 \\
 循环多采样 & 可延续、可按音区与力度分层；适合钢琴、弦乐等持续乐器。 & 文件多、映射复杂；循环点与音区边界出错会破音。 & 常见于采样乐器与音源库；依据是多采样映射的通行做法。 & SFZ 音区/根音/力度层；先核对循环与边界。 \\
 多麦克风采样 & 可在混音里选房间感与深度；影视与管弦乐常用。 & 体积最大、装载最重；相位与麦克风平衡需要额外判断。 & 常见于管弦乐与高端音源库；依据是多麦克风采样的制作实践。 & 是否可用取决于库与 SFZ 映射；没有映射就不要假装能切麦克风。 \\
 \bottomrule
@@ -169,7 +169,7 @@ Akai 与 Roger Linn 在 1988 年推出 MPC60：12 bit 采样、十六个力度�
 \section{音频切片：批处理出口与五修饰开关}
 
 把一段音频切成采样器 region 走批处理出口 \texttt{--slice-audio <input.wav>}，
-输出目录 \texttt{--slice-out <dir>} 必填（会创建，含父目录）。切片只有这一个
+输出目录 \texttt{--slice-out <dir>} 必填（会创建，含父目录）。切片\index{切片（slice）}只有这一个
 CLI 入口：GUI 没有切片界面，MCP 也没有切片工具；下面五个修饰开关单独给出
 （没有 \texttt{--slice-audio}）都是用法错误。
 
@@ -200,13 +200,13 @@ onset 检测模式下，首个 onset 之前的音频被丢弃，丢弃帧数记�
 \texttt{sliced-audio: input=... out=... sfz=... slices=N transform=...
 baseKey=... droppedLeadingFrames=...}。
 
-输入门：只接受 WAV；超过 256 MiB 直接拒绝、不截断；任何一步失败都不留部分
+输入门：只接受 WAV；超过 256 MiB 直接拒绝、不截断\index{截断（choke）}；任何一步失败都不留部分
 产物，已写出的切片会被删除。
 
 \subsection{批量采样编辑（CLI）}
 \label{sec:sfz-batch-sample-edit}
 
-采样还有一条不打开窗口的批处理出口：\texttt{yeban-app --edit-samples <input>} 配 \texttt{--sample-edit-out <dir>}。输入给一个采样目录（递归取 \texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg}），或给一份 \texttt{.sfz}（按 region 的 \texttt{sample} 与 \texttt{pitch\_keycenter} 定目标音高）。每件采样先测基频并校正到 $\pm 0.5$ cent，再用 $>2.2$ kHz 的分量合成 mf／f 两个伪造力度层，最后统一归一到目标 RMS：缺省 $-18$ dBFS，用 \texttt{--sample-edit-rms} 改（域 $-60$…$0$）；层选择用 \texttt{--sample-edit-layers}（\texttt{none}／\texttt{mf}／\texttt{f}／\texttt{mf,f}，缺省 \texttt{mf,f}）。产物都落在 \texttt{--sample-edit-out} 目录：\texttt{<stem>\_tuned.wav}、\texttt{<stem>\_mf.wav}、\texttt{<stem>\_f.wav}；输入是 \texttt{.sfz} 时另出 \texttt{<stem>\_edited.sfz}。\texttt{--sample-edit-out} 必填，不给就是用法错误。只想看测算结果加 \texttt{--sample-edit-report-only}（只写报告、不写音频），跳过音准校正加 \texttt{--sample-edit-no-tune}。测不到基频、或偏离超过一个八度的采样会跳过并记进报告，不会中止整批。注意重写出的 \texttt{<stem>\_edited.sfz} 会保留循环区域的 \texttt{loop\_mode}／\texttt{loop\_start}／\texttt{loop\_end}，但丢弃 \texttt{loop\_count} 与 \texttt{loop\_crossfade}；原文件依赖这两项时需手工补回。
+采样还有一条不打开窗口的批处理出口：\texttt{yeban-app --edit-samples <input>} 配 \texttt{--sample-edit-out <dir>}。输入给一个采样目录（递归取 \texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg}、\texttt{.aif}、\texttt{.aiff}、\texttt{.aifc}），或给一份 \texttt{.sfz}（按 region 的 \texttt{sample} 与 \texttt{pitch\_keycenter} 定目标音高）。每件采样先测基频并校正到 $\pm 0.5$ cent，再用 $>2.2$ kHz 的分量合成 mf／f 两个伪造力度层，最后统一归一到目标 RMS：缺省 $-18$ dBFS，用 \texttt{--sample-edit-rms} 改（域 $-60$…$0$）；层选择用 \texttt{--sample-edit-layers}（\texttt{none}／\texttt{mf}／\texttt{f}／\texttt{mf,f}，缺省 \texttt{mf,f}）。产物都落在 \texttt{--sample-edit-out} 目录：\texttt{<stem>\_tuned.wav}、\texttt{<stem>\_mf.wav}、\texttt{<stem>\_f.wav}；输入是 \texttt{.sfz} 时另出 \texttt{<stem>\_edited.sfz}。\texttt{--sample-edit-out} 必填，不给就是用法错误。只想看测算结果加 \texttt{--sample-edit-report-only}（只写报告、不写音频），跳过音准校正加 \texttt{--sample-edit-no-tune}。测不到基频、或偏离超过一个八度的采样会跳过并记进报告，不会中止整批。注意重写出的 \texttt{<stem>\_edited.sfz} 会保留循环区域的 \texttt{loop\_mode}／\texttt{loop\_start}／\texttt{loop\_end}，但丢弃 \texttt{loop\_count} 与 \texttt{loop\_crossfade}；原文件依赖这两项时需手工补回。
 
 \section{常见问题排查}
 

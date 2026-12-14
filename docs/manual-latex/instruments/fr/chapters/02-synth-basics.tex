@@ -3,7 +3,7 @@
 
 \classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{Traduction: Ni trop rapide ni trop lent — la main la trouve et l'esprit suit. Note : les paramètres synthés n'ont pas de valeur correcte unique ; équilibrez ce que vous entendez avec ce que vous ressentez.}
 
-Ce chapitre explique la chaîne de signal du polysynthétiseur intégré, les neuf paramètres de filtre et d'oscillateur qui façonnent l'instrument par défaut, et les valeurs exactes des six préréglages d'usine. Le moteur consomme désormais 24 noms de paramètres au total : les neuf ci-dessous plus quatre clés d'enveloppe d'amplitude, quatre clés globales de LFO, cinq clés d'enveloppe de filtre et les alias \texttt{cutoff} / \texttt{res}. Les noms de paramètres, les plages et les valeurs par défaut proviennent du code de projection d'appareil du moteur ; les valeurs sont reproduites sans aucun traitement au-delà de l'arrondi.
+Ce chapitre explique la chaîne de signal du polysynthétiseur intégré, les neuf paramètres de filtre et d'oscillateur\index{Oscillateur} qui façonnent l'instrument par défaut, et les valeurs exactes des six préréglages d'usine. Le moteur consomme désormais 24 noms de paramètres au total : les neuf ci-dessous plus quatre clés d'enveloppe\index{Enveloppe (ADSR)} d'amplitude, quatre clés globales de LFO\index{LFO (oscillateur basse fréquence)}, cinq clés d'enveloppe de filtre et les alias \texttt{cutoff} / \texttt{res}. Les noms de paramètres, les plages et les valeurs par défaut proviennent du code de projection d'appareil du moteur ; les valeurs sont reproduites sans aucun traitement au-delà de l'arrondi.
 
 Ce chapitre explique la chaîne de signal du polysynthétiseur intégré, les neuf
 paramètres de filtre et d'oscillateur qui forment l'instrument par défaut et
@@ -19,7 +19,7 @@ traitement au-delà de l'arrondi.
 
 Le synthé intégré utilise une réserve de voix de taille fixe par piste, tenant au plus 16
 Des voix qui sonnent. Chaque voix a deux branches oscillatrices, une échelle à quatre pôles
-filtre passe-bas\index{filtre passe-bas}, et enveloppe\index{enveloppe ADSR} d'amplitude. Les deux branches tirent de la même cinq
+filtre passe-bas\index{filtre passe-bas}, et enveloppe\index{Enveloppe (ADSR)} d'amplitude. Les deux branches tirent de la même cinq
 Tables d'ondes\index{synthèse par table d'ondes}: \texttt{hollow}, \texttt{organ}, \texttt{vocal},
 \texttt{metallic} et \texttt{glass}. Chaque branche a son propre niveau et sa propre détune;
 les branches sont mélangées avant le passe-bas et l'enveloppe.

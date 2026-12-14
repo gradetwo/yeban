@@ -156,7 +156,7 @@ MCP 마스터 렌더링의 라우드니스 면은 제~\ref{ch:export-sharing}~�
 
 SVS 보컬 합성 도구(\texttt{synthesize\_singing} / \texttt{svs\_job})는 호스트가 주입하는 프로바이더가 아니라 외부 Lingren(伶人) SVS 서비스에 대한 MCP 클라이언트다. MCP 서버가 악보를 제출하고 HTTP로 작업을 조회한다. 제출 실패는 \texttt{providerUnavailable}이 아니라 \texttt{IO\_ERROR}를 보고하며, 성공한 척하지 않는다.
 
-\paragraph{SVS 클라이언트의 환경 변수 세 개} \texttt{YEBAN\_SVS\_URL}은 서비스 주소(기본 \texttt{http://127.0.0.1:8000}, 끝의 슬래시는 제거)입니다. \texttt{YEBAN\_SVS\_API\_KEY}는 API 키의 유일한 출처이며 도구 인자가 아니므로 \texttt{svs\_job} 인자에 넣지 마세요. 빈 문자열은 미지정으로 처리합니다. \texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP}는 \texttt{1} 또는 \texttt{true}일 때만 비루프백 평문 \texttt{http://}를 허용하고 기본은 거부이며, 허용 시 응답에 구성 수준 경고가 붙고 호출자는 이를 그대로 보고해야 합니다.
+\paragraph{SVS 클라이언트의 환경 변수 세 개} \texttt{YEBAN\_SVS\_URL}은 서비스 주소(기본 \url{http://127.0.0.1:8000}, 끝의 슬래시는 제거)입니다. \texttt{YEBAN\_SVS\_API\_KEY}는 API 키의 유일한 출처이며 도구 인자가 아니므로 \texttt{svs\_job} 인자에 넣지 마세요. 빈 문자열은 미지정으로 처리합니다. \texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP}는 \texttt{1} 또는 \texttt{true}일 때만 비루프백 평문 \texttt{http://}를 허용하고 기본은 거부이며, 허용 시 응답에 구성 수준 경고가 붙고 호출자는 이를 그대로 보고해야 합니다.
 
 \paragraph{MCP 서버의 운영 변수 세 개} \texttt{YEBAN\_MCP\_ROTATE\_TOKEN}이 \texttt{1}, \texttt{true}, \texttt{yes}이면 시작이나 토큰 출력 전에 강제로 교체합니다(\texttt{--rotate-token}과 같은 효과). \texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS}는 토큰의 최대 재사용 초 수이며, 넘으면 자동으로 교체합니다(명령줄 \texttt{--token-ttl-secs}가 우선). \texttt{YEBAN\_MCP\_EXPORT\_ROOT}가 비어 있지 않으면 내보내기 샌드박스 루트가 되며, 내보내는 모든 파일과 디렉터리가 그 안에 있어야 하고 벗어나면 조용히 다른 곳에 쓰지 않고 거부합니다.
 

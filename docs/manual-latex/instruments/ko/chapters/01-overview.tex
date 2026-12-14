@@ -32,7 +32,7 @@ Yeban의 트랙은 음원 기준으로 세 그룹으로 나뉩니다. MIDI 신�
 \end{tikzpicture}}
 \end{center}
 
-트랙은 최대 하나의 음원만 가집니다. 어떤 트랙이 드럼 머신, SFZ, 폴리 신스 구성을 동시에 담고 있다면 엔진은 ``드럼 먼저, 그다음 SFZ, 그다음 폴리 신스'' 순서로 처리하며, 억눌린 음원들은 함께 울리지 않습니다. 이는 엔진의 판정이며 인터페이스의 스위치가 아닙니다.
+트랙은 최대 하나의 음원만 가집니다. 어떤 트랙이 드럼 머신, SFZ\index{SFZ}, 폴리 신스 구성을 동시에 담고 있다면 엔진은 ``드럼 먼저, 그다음 SFZ, 그다음 폴리 신스'' 순서로 처리하며, 억눌린 음원들은 함께 울리지 않습니다. 이는 엔진의 판정이며 인터페이스의 스위치가 아닙니다.
 
 \section{트랙과 악기}
 
@@ -96,7 +96,7 @@ MIDI 신스 트랙을 만들면 애플리케이션은 기본 \term{Yeban PolySyn
 접두사)으로 샘플 라이브러리에 의존하지 않습니다. 패널 머리글에는 현재
 트랙 프리셋을 바이패스하는 버튼이 있고, 바이패스 중에는 클릭해 복원하는
 표시로 바뀝니다. 프리셋을 적용하기 전에는 현재 트랙의 스냅샷을 찍으며,
-적용 자체도 실행 취소할 수 있습니다. 패널에는 검색, 카테고리 필터, 정렬,
+적용 자체도 실행 취소할 수 있습니다. 패널에는 검색, 카테고리 필터\index{필터 (Filter)}, 정렬,
 즐겨찾기가 없고 목록은 고정된 순서로 표시됩니다.
 
 MCP 쪽에는 프리셋 도구가 네 개 있습니다. \texttt{yeban\_list\_presets}는 프리셋을 나열하고(\texttt{kind}는 \texttt{system}/\texttt{user}/\texttt{all}, 기본값 \texttt{all}. \texttt{instrument}는 악기 slug로 거릅니다), \texttt{yeban\_apply\_preset}은 프리셋을 트랙에 적용합니다(트랙은 \texttt{trackId}/\texttt{trackName}/\texttt{trackIndex}로 지정하고 \texttt{presetId}가 프리셋을 가리킵니다. \texttt{categories}는 기본값이 여섯 분류 \texttt{instrument}/\texttt{strip}/\texttt{effects}/\texttt{sends}/\texttt{macros}/\texttt{mix} 전부이며, 모르는 분류 이름은 크게 거부됩니다). \texttt{yeban\_save\_preset}은 현재 트랙을 사용자 프리셋으로 저장하고(\texttt{scope} 기본값은 \texttt{instrument} 또는 \texttt{track}. \texttt{overwrite} 기본값은 거짓이라 같은 이름은 크게 거부됩니다), \texttt{yeban\_preset\_bypass}는 바이패스를 켜고 끕니다. 적용과 바이패스는 기본적으로 제안만 만들며, \texttt{autoMerge}가 참일 때 그 자리에서 main에 들어갑니다.
@@ -131,7 +131,7 @@ MCP 쪽에는 프리셋 도구가 네 개 있습니다. \texttt{yeban\_list\_pre
 \begin{exercise}
 \begin{enumerate}
   \item 빈 프로젝트를 새로 만들고 MIDI 트랙을 세 개 연속 생성한 뒤, 각각 공장 신스 프리셋(예: Hollow Lead, Sub Bass, Choir Pad)을 지정하십시오. 동일한 4마디 C 장조 코드 진행 위에서 번갈아 솔로로 들어 보며 고역 밝기, 어택 속도, 저역 두께의 차이를 기록하십시오.
-  \item 이 장의 세 가지 신호 경로(내장 신시사이저, SFZ 샘플러\index{SFZ 샘플러 (sampler)}, 외부 VST3/CLAP 플러그인)를 대조하면서, 구상 중인 짧은 곡의 “드럼, 베이스, 화성 패드, 리드” 네 파트에 어떤 음원 경로를 배정할지와 그 이유를 적어 보십시오.
+  \item 이 장의 세 가지 신호 경로(내장 신시사이저, SFZ 샘플러\index{SFZ 샘플러 (sampler)}, 외부 VST3\index{VST3 / CLAP}/CLAP 플러그인)를 대조하면서, 구상 중인 짧은 곡의 “드럼, 베이스, 화성 패드, 리드” 네 파트에 어떤 음원 경로를 배정할지와 그 이유를 적어 보십시오.
 \end{enumerate}
 \end{exercise}
 

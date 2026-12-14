@@ -29,4 +29,42 @@
   \item[Déclenchement (trigger)] Un événement qui lance la lecture d'un échantillon ou d'une note ; pour SFZ : \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} ou \texttt{legato}.
   \item[Choke] L'arrêt d'un échantillon en cours lorsqu'un autre est déclenché (par exemple un charleston fermé).
   \item[One-shot] Un échantillon joué une fois en entier à chaque déclenchement, au lieu de boucler ; correspond à \texttt{loop\_mode=one\_shot}.
+  \item[extension audio ARA] Extension qui laisse l'hôte et les plugins d'analyse/accord accéder librement à toute la forme d'onde ; Yeban l'affiche comme session ARA dans le panneau des plugins (ch. 7).
+  \item[plugin CLAP] Standard de plugin ouvert ; dans Yeban, CLAP ne concerne que les effets, avec scan et instances dans le processus (ch. 7).
+  \item[plugin VST3] Standard de plugin tiers ; Yeban exécute instruments et effets VST3 et isole hors processus le rendu hors ligne et les effets temps réel sous Unix (ch. 7).
+  \item[catalogue VST3 sélectionné] Instantané livré dans le panneau : plugins libres/open source uniquement, dix catégories, lisible hors ligne, renvoyant aux pages officielles sans vérifier l'archive (ch. 7).
+  \item[porte de chemin de plugin] Contrôle avant chargement : les racines de scan décident de la visibilité, la porte de chemin du chargement ; deux limites distinctes (ch. 7).
+  \item[format SFZ] Format texte ouvert pour instruments échantillonnés ; les régions déclarent plage de touches, couche de vélocité, note racine et échantillons (ch. 4).
+  \item[échantillonneur SFZ] Moteur d'échantillonnage intégré qui lit les fichiers SFZ et déclenche les échantillons par région, avec streaming direct depuis le disque (ch. 4).
+  \item[synthétiseur intégré] Voix de synthèse et d'échantillonnage fournies avec Yeban, sans plugin tiers ; livrées avec des préréglages d'usine (ch. 2, 3).
+  \item[synthèse FM] Synthèse où un oscillateur modulateur fait varier la fréquence de la porteuse et où les bandes latérales créent les harmoniques ; théorie ch. 2, cas DX7 ch. 9.
+  \item[synthèse par table d'ondes] Synthèse qui interpole et balaie des tables d'ondes indexées par position pour construire le timbre (ch. 2).
+  \item[modélisation physique] Synthèse qui modélise mathématiquement l'excitateur et le corps vibrant d'un instrument réel au lieu de lire des échantillons (ch. 5).
+  \item[excitateur (modélisation physique)] L'extrémité qui apporte l'énergie dans un modèle physique — pincement, frappe ou colonne d'air — et excite le résonateur (ch. 5).
+  \item[résonateur modal] La partie d'un modèle physique qui répond à l'excitation avec ses propres modes et son amortissement (ch. 5).
+  \item[désaccordage (detune)] Décaler un oscillateur ou un échantillon de quelques cents par rapport à sa hauteur nominale, pour la largeur, le battement et la dérive (ch. 2).
+  \item[note racine (root key)] La touche MIDI où se trouve la hauteur d'origine d'un échantillon ; les autres sont transposées à partir d'elle (ch. 4).
+  \item[couche de vélocité] Couche de mappage qui change d'échantillon selon la plage de vélocité MIDI ; avec la plage de touches, elle choisit la région (ch. 4).
+  \item[préréglages d'usine] Préréglages livrés avec l'installeur ; le ch. 3 donne le rôle et les paramètres clés de chacun.
+  \item[filtre passe-bas] Filtre qui laisse passer sous la fréquence de coupure et atténue au-dessus ; l'outil de modelage principal de la synthèse soustractive (ch. 2).
+  \item[résonance du filtre] L'ampleur du pic du filtre autour de la coupure ; trop forte, elle auto-oscille (ch. 2).
+  \item[boîte à rythmes] Appareil intégré qui programme les parties de batterie sur une grille de pas, avec voies, swing et PDC par voie (ch. 6).
+  \item[grosse caisse (kick)] Le fût grave d'une batterie ; le ch. 6 liste ses paramètres, son placement et son accord.
+  \item[caisse claire (snare)] Le fût médian d'une batterie, construit avec une composante de bruit (ch. 6).
+  \item[charleston (hi-hat)] La voix métallique aiguë d'une batterie ; le charleston fermé peut couper l'ouvert (ch. 6).
+  \item[conception sonore (sound design)] Le travail de choix et de réglage des timbres ; le ch. 8 en propose les exercices.
+  \item[amortissement (damping)] La vitesse à laquelle un résonateur perd son énergie ; règle la longueur de queue d'un modèle modal (ch. 5).
+  \item[transitoire d'attaque] L'attaque brève et énergique au début d'un son, distincte de l'onset détecté (ch. 1, 4).
+  \item[échantillonnage en boucle] Échantillonnage d'une portion puis lecture en boucle pour tenir une note longue (ch. 4).
+  \item[préréglage Choir Pad] Préréglage d'usine : nappe à caractère de chœur (ch. 3).
+  \item[préréglage Warm Organ] Préréglage d'usine : timbre d'orgue chaleureux (ch. 3).
+  \item[préréglage FM Bell] Préréglage d'usine : timbre de cloche FM (ch. 3).
+  \item[préréglage Glass Pluck] Préréglage d'usine : timbre pincé vitreux (ch. 3).
+  \item[préréglage Hollow Lead] Préréglage d'usine : lead creux dans les médiums (ch. 3).
+  \item[préréglage Sub Bass] Préréglage d'usine : basse pure dans le grave (ch. 3).
+  \item[Akai MPC] Groovebox d'échantillonnage citée au ch. 9, référence du sampling par pads et de la programmation pas à pas.
+  \item[Minimoog] Synthétiseur soustractif monophonique classique du ch. 9 ; référence de la chaîne oscillateur--filtre--enveloppe.
+  \item[Roland TR-808] Boîte à rythmes classique du ch. 9, connue pour sa grosse caisse grave et sa caisse claire à longue décroissance.
+  \item[Yamaha DX7] Synthétiseur FM classique du ch. 9 ; référence des timbres FM (un préréglage d'usine l'imite).
+  \item[échantillon one-shot] Échantillon court qui joue jusqu'au bout et ignore le note-off ; il porte l'impact plutôt que la tenue (ch. 4).
 \end{description}

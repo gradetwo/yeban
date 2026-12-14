@@ -153,7 +153,7 @@ por omisión, no un paso fijo.
 La rejilla parte de 3840 ticks fijos, divididos por la mitad en cada paso e independientes del compás: los siete valores regulares son 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) y 60 (1/64) ticks; con puntillo se multiplica por 3/2 y en tresillo por 2/3.
 
 Con el ajuste encendido, el punto donde cae el lápiz, el arrastre y el cambio de
-duración de las notas, el punto de corte de las tijeras y el
+duración de las notas, el punto de corte\index{punto de corte (slice point)} de las tijeras y el
 desplazamiento por rejilla con las flechas se redondean a la línea de rejilla más
 cercana; duplicar no redondea: desplaza una rejilla entera (inicio más una rejilla), y con el ajuste apagado el paso de rejilla es 0, así que la copia cae en el mismo tick que el original y se solapa con él; justo entre dos líneas gana la más tardía. Durante el arrastre la nota
 salta de línea en línea como vista previa y solo se confirma al soltar, en una sola
@@ -194,7 +194,7 @@ Debe registrarse la asignación de consumo MPE: el bend aplica sus cents directa
 
 \subsection{Cuantizar y humanizar}
 
-Editar $\to$ Cuantizar notas (Quantize)... abre el diálogo de cuantización. En la sección «Cuantizar», elige un «Valor de rejilla» de 1/1 a 1/64, cambia el «Carácter de rejilla» entre «Regular / Con puntillo / Tresillo» y ajusta «Swing (0--100 \%)» e «Intensidad (0--100\%)». Los valores predeterminados son 1/16, Regular, Swing 0 e Intensidad 100; después de eso, el Valor de rejilla sigue la rejilla actual del rollo (el valor de rejilla del diálogo está vinculado de forma bidireccional a la rejilla del rollo), así que el diálogo se abre con la rejilla que el rollo esté usando. la intensidad 100 ajusta del todo a la rejilla y 0 deja la posición intacta. Cuantizar afecta solo a la selección actual; sin notas seleccionadas afecta a todo el clip, y el diálogo lo indica antes de aplicar («Se aplica a todo el clip»). Sin un clip seleccionado, cuantizar y humanizar se rechazan y el diálogo indica «Sin clip seleccionado: selecciona primero un clip»; nunca se aplican a todo el proyecto.
+Editar $\to$ Cuantizar notas (Quantize)... abre el diálogo de cuantización. En la sección «Cuantizar», elige un «Valor de rejilla» de 1/1 a 1/64, cambia el «Carácter de rejilla» entre «Regular / Con puntillo / Tresillo» y ajusta «Swing\index{swing} (0--100 \%)» e «Intensidad (0--100\%)». Los valores predeterminados son 1/16, Regular, Swing 0 e Intensidad 100; después de eso, el Valor de rejilla sigue la rejilla actual del rollo (el valor de rejilla del diálogo está vinculado de forma bidireccional a la rejilla del rollo), así que el diálogo se abre con la rejilla que el rollo esté usando. la intensidad 100 ajusta del todo a la rejilla y 0 deja la posición intacta. Cuantizar afecta solo a la selección actual; sin notas seleccionadas afecta a todo el clip, y el diálogo lo indica antes de aplicar («Se aplica a todo el clip»). Sin un clip seleccionado, cuantizar y humanizar se rechazan y el diálogo indica «Sin clip seleccionado: selecciona primero un clip»; nunca se aplican a todo el proyecto.
 
 Editar $\to$ Humanizar notas... abre el diálogo de humanización con variación de tiempo, variación de velocidad y semilla base para que el resultado mecánico suene más natural. La intensidad pertenece solo a la sección de cuantización, no a los parámetros de humanización. Ambas operaciones afectan solo a la selección actual, o a todo el clip si no hay notas seleccionadas. La variación de tiempo es un desplazamiento de microtiempo dentro de ±240 micro ticks; un valor mayor que 240 se satura en silencio a ±240, y la variación de velocidad está limitada a 0--127.
 
@@ -292,7 +292,7 @@ detalles quedan en las secciones indicadas.
 
 \section{Edición por pasos y ayuda con acordes}
 
-«Edición por pasos» significa aquí escribir notas un paso fijo cada vez: coloca una
+«Edición por pasos\index{edición por pasos (step editing)}» significa aquí escribir notas un paso fijo cada vez: coloca una
 nota en cada celda objetivo con la herramienta de dibujo y luego usa la cuantización
 para ordenar el tiempo. No es un generador de melodías de un clic.
 

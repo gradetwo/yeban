@@ -29,7 +29,7 @@ LV2 & 미제공 & 미제공 & 패널은 VST3 + CLAP을 나열; AU는 미제공 \
 
 \section{진입점과 스캔}
 
-진입점은 두 가지다: 하단 독의 도구/탭 바에 있는 ``插件'' 버튼과, 빈 디바이스 체인의 ``+ 插件与 ARA\index{ARA 오디오 확장}…''. 둘 다 같은 플러그인 패널을 연다(접근성 라벨 ``打开插件与 ARA 面板'').
+진입점은 두 가지다: 하단 독의 도구/탭 바에 있는 ``插件'' 버튼과, 빈 디바이스 체인의 ``+ 插件与 ARA\index{ARA (Audio Random Access)}\index{ARA 오디오 확장}…''. 둘 다 같은 플러그인 패널을 연다(접근성 라벨 ``打开插件与 ARA 面板'').
 
 \begin{table}[htbp]
 \centering
@@ -70,7 +70,7 @@ VST3 로드는 ``파일 경로를 프로젝트에 넣는 것''이 아니다. 세
 
 \begin{itemize}
   \item 디바이스 이름 = 플러그인 인스턴스 이름;
-  \item \texttt{latency\_samples} = 플러그인이 보고한 지연으로, 트랙 PDC\index{플러그인 지연 보상 (PDC)}에 포함된다;
+  \item \texttt{latency\_samples} = 플러그인이 보고한 지연으로, 트랙 PDC\index{PDC (플러그인 지연 보상)}에 포함된다;
   \item \texttt{plugin} 바인딩 = 경로, 클래스 이름, 로드 시점에 찍은 상태 스냅샷;
   \item \texttt{params}는 비어 있음 — Yeban은 플러그인 파라미터를 자기 DeviceParams로 매핑하지 않는다.
 \end{itemize}

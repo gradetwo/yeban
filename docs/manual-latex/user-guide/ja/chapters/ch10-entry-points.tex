@@ -223,7 +223,7 @@ MCP 呼び出しが失敗すると、\texttt{result.error.code} は下表 21 コ
 \subsection{56 ツール名インデックス}
 $^\dagger$ の付いた 4 ツールには \texttt{yeban\_} 接頭辞がなく（\texttt{compare\_song\_snapshots}、\texttt{get\_song\_overview}、\texttt{svs\_job}、\texttt{synthesize\_singing}）、呼び出し時に接頭辞を付けてはならない。 生成コマンドは表の上のソースコメントにあり、正確な一覧と今後の追加については前小節の委任文が引き続き基準である。
 
-\paragraph{SVS クライアントの 3 つの環境変数} \texttt{YEBAN\_SVS\_URL} はサービスアドレス（既定 \texttt{http://127.0.0.1:8000}、末尾のスラッシュは除去）です。\texttt{YEBAN\_SVS\_API\_KEY} は API キーの唯一の出所で、ツール引数ではないため \texttt{svs\_job} の引数に入れないでください。空文字は未指定として扱います。\texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} は \texttt{1} または \texttt{true} のときだけ非ループバックの平文 \texttt{http://} を許可し、既定では拒否します。許可時の応答には構成レベルの警告が付き、呼び出し側はそのまま報告する必要があります。
+\paragraph{SVS クライアントの 3 つの環境変数} \texttt{YEBAN\_SVS\_URL} はサービスアドレス（既定 \url{http://127.0.0.1:8000}、末尾のスラッシュは除去）です。\texttt{YEBAN\_SVS\_API\_KEY} は API キーの唯一の出所で、ツール引数ではないため \texttt{svs\_job} の引数に入れないでください。空文字は未指定として扱います。\texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} は \texttt{1} または \texttt{true} のときだけ非ループバックの平文 \texttt{http://} を許可し、既定では拒否します。許可時の応答には構成レベルの警告が付き、呼び出し側はそのまま報告する必要があります。
 
 \paragraph{MCP サーバーの運用変数 3 つ} \texttt{YEBAN\_MCP\_ROTATE\_TOKEN} は \texttt{1}、\texttt{true}、\texttt{yes} のとき、起動またはトークン表示の前に強制ローテーションします（\texttt{--rotate-token} と同じ効果）。\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} はトークンの最大再利用秒数で、超えると自動でローテーションします（コマンドラインの \texttt{--token-ttl-secs} が優先）。\texttt{YEBAN\_MCP\_EXPORT\_ROOT} が空でなければ書き出しのサンドボックス根となり、書き出すファイルとディレクトリはすべてその内側でなければならず、外れるものは黙って書き換えず拒否します。
 % Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.

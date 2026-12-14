@@ -155,7 +155,7 @@ vorgegebenen 1/16-Stufe, keine feste Stufe.
 Das Raster beruht auf festen 3840 Ticks, die je Stufe halbiert werden, unabhängig von der Taktart: Die sieben gleichmäßigen Werte sind 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) und 60 (1/64) Ticks; punktiert mal 3/2, triolisch mal 2/3.
 
 Mit eingeschaltetem Einrasten runden der Ablagepunkt des Stifts, das Ziehen und
-Ändern der Notenlänge, der Schnittpunkt der Schere und das
+Ändern der Notenlänge, der Schnittpunkt\index{Schnittpunkt (slice point)} der Schere und das
 Raster-Weiterschieben per Pfeiltasten auf die nächste Rasterlinie; Duplizieren rundet nicht, sondern verschiebt um ein ganzes Raster (Start plus ein Raster), und bei ausgeschaltetem Einrasten ist die Rasterstufe 0, sodass die Kopie auf demselben Tick wie das Original landet und es überlappt; genau zwischen
 zwei Linien gewinnt die spätere. Während des Ziehens springt die Note als Vorschau
 von Rasterlinie zu Rasterlinie und wird erst beim Loslassen in einem Schritt
@@ -195,7 +195,7 @@ Die Verbrauchsabbildung der MPE-Achsen ist zu registrieren: Bend wirkt mit seine
 
 \subsection{Quantisieren und Humanisieren}
 
-Bearbeiten $\to$ Noten quantisieren (Quantize)... öffnet den Quantisieren-Dialog. Im Abschnitt „Quantisieren“ wählen Sie unter „Raster-Notenwert“ 1/1 bis 1/64, schalten „Raster-Modifikator“ zwischen „Gleichmäßig / Punktiert / Triolisch“ um und stellen „Swing (0--100 \%)“ sowie „Stärke (0--100 \%)“ ein. Voreinstellung: 1/16, Gleichmäßig, Swing 0, Stärke 100; danach folgt der Raster-Notenwert dem aktuellen Raster der Rolle (der Raster-Notenwert des Dialogs ist bidirektional an das Raster der Rolle gebunden), sodass sich der Dialog mit dem Raster öffnet, das die Rolle gerade verwendet. Stärke 100 rastet vollständig ein, 0 lässt die Position unverändert. Quantisieren wirkt nur auf die aktuelle Auswahl; ohne ausgewählte Noten auf den ganzen Clip, und der Dialog zeigt vor dem Anwenden „Betrifft den ganzen Clip“ an. Ist kein Clip ausgewählt, werden Quantisieren und Humanisieren abgelehnt und der Dialog zeigt „Kein Clip ausgewählt: Bitte zuerst einen Clip auswählen“ an; sie wirken nie auf das ganze Projekt.
+Bearbeiten $\to$ Noten quantisieren (Quantize)... öffnet den Quantisieren-Dialog. Im Abschnitt „Quantisieren“ wählen Sie unter „Raster-Notenwert“ 1/1 bis 1/64, schalten „Raster-Modifikator“ zwischen „Gleichmäßig / Punktiert / Triolisch“ um und stellen „Swing\index{Swing} (0--100 \%)“ sowie „Stärke (0--100 \%)“ ein. Voreinstellung: 1/16, Gleichmäßig, Swing 0, Stärke 100; danach folgt der Raster-Notenwert dem aktuellen Raster der Rolle (der Raster-Notenwert des Dialogs ist bidirektional an das Raster der Rolle gebunden), sodass sich der Dialog mit dem Raster öffnet, das die Rolle gerade verwendet. Stärke 100 rastet vollständig ein, 0 lässt die Position unverändert. Quantisieren wirkt nur auf die aktuelle Auswahl; ohne ausgewählte Noten auf den ganzen Clip, und der Dialog zeigt vor dem Anwenden „Betrifft den ganzen Clip“ an. Ist kein Clip ausgewählt, werden Quantisieren und Humanisieren abgelehnt und der Dialog zeigt „Kein Clip ausgewählt: Bitte zuerst einen Clip auswählen“ an; sie wirken nie auf das ganze Projekt.
 
 Bearbeiten $\to$ Noten humanisieren... öffnet den Humanisieren-Dialog mit „Timing-Jitter (Ticks)“, „Anschlagstärke-Jitter (±n)“ und „Basis-Seed (Standard: Projekt-Seed)“, damit mechanische Ergebnisse natürlicher klingen. Die Stärke gehört nur zum Quantisieren, nicht zu den Humanisieren-Parametern. Beide wirken nur auf die aktuelle Auswahl, ohne ausgewählte Noten auf den ganzen Clip. Der Timing-Jitter ist ein Mikro-Timing-Versatz innerhalb von ±240 Micro-Ticks; Eingaben über 240 sättigen still auf ±240, und der Anschlagstärke-Jitter ist auf 0--127 begrenzt.
 
@@ -300,7 +300,7 @@ hier gesammelt; die Details stehen in den genannten Abschnitten.
 
 \section{Schritt-Editing und Akkordhilfe}
 
-„Schritt-Editing“ bedeutet hier, Noten einen festen Schritt nach dem anderen zu
+„Schritt-Editing\index{Schritt-Editing (step editing)}“ bedeutet hier, Noten einen festen Schritt nach dem anderen zu
 schreiben: Setzen Sie mit dem Zeichenwerkzeug eine Note in jede Zielzelle und räumen Sie
 das Timing anschließend mit Quantisieren auf. Es ist kein Ein-Klick-Melodiegenerator.
 
