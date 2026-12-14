@@ -2479,7 +2479,9 @@ impl ElementRegistry {
             "toggle-scroll-in-play",
             "track-add-audio",
             "track-add-aux",
+            "track-duplicate",
             "track-delete",
+            "transport-locate",
             "toggle-inspector",
             "toggle-browser",
             "toggle-automation",
@@ -2603,6 +2605,10 @@ impl ElementRegistry {
             (
                 "arrangement-track-context-folder-move-out",
                 "编曲轨道头右键菜单：移出当前文件夹",
+            ),
+            (
+                "arrangement-track-context-duplicate",
+                "编曲轨道头右键菜单：复制当前选中轨道",
             ),
             (
                 "arrangement-track-context-delete",

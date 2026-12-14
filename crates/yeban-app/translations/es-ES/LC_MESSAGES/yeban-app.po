@@ -6419,3 +6419,31 @@ msgstr "Ignorar el aviso de riesgo de grabación (esta sesión)"
 
 msgid "[yeban-app] 可用音源包后台扫描线程启动失败：{}"
 msgstr "[yeban-app] no se pudo iniciar el hilo de escaneo en segundo plano de paquetes de sonidos disponibles: {}"
+
+# --- track duplicate / transport locate (T-FIX-2019626) ---
+msgid "复制当前选中轨道"
+msgstr "Duplicar pista seleccionada"
+
+msgid "定位到小节…（输入时间码）"
+msgstr "Ir al compás… (introducir código de tiempo)"
+
+msgid "{} 副本"
+msgstr "{} copia"
+
+msgid "复制轨道被拒绝：源轨道不在当前工程里"
+msgstr "Duplicación rechazada: la pista de origen no está en el proyecto actual"
+
+msgid "复制轨道被拒绝：主总线不可复制"
+msgstr "Duplicación rechazada: el bus maestro no se puede duplicar"
+
+msgid "复制轨道被拒绝：源轨片段内容不在片段池里"
+msgstr "Duplicación rechazada: un clip de la pista de origen no está en el pool de clips"
+
+msgid "复制轨道被拒绝：没有可复制的展示轨（主总线不可复制）。"
+msgstr "Duplicación rechazada: no hay pista visible para duplicar (el bus maestro no se puede duplicar)."
+
+msgid "复制轨道没有生效：当前没有打开工程。"
+msgstr "La duplicación no tuvo efecto: no hay ningún proyecto abierto."
+
+msgid "已复制轨道「{}」为「{}」（Ctrl+Z 可撤销）"
+msgstr "Pista «{}» duplicada como «{}» (Ctrl+Z para deshacer)"

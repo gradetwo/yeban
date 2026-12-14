@@ -3225,6 +3225,237 @@ pub fn track_delete_ops_on(
     }])
 }
 
+/// 复制轨道的**完整** `Op` 批次（T-FIX-2019626 F1）：新轨插在源轨正下方，
+/// 片段（含 take 组）深拷贝为独立片段池条目，设备/逐件链换新身份，自动化与
+/// 宏映射的目标重映射到新轨（发送增益泳道随复制的出边一起重映射），源轨的
+/// 全部出边（到总线/发送/侧链键）复制一份。录音准备与冻结不随复制（副本
+/// 不应与源轨同时待录，冻结渲染也不属于副本）；文件夹子轨、场景插槽与指向
+/// 源轨的入边不复制。返回（新轨身份，新轨名，ops）；拒绝理由响亮返回，
+/// ⛔ 不产出半成品批次。
+pub fn track_duplicate_ops(
+    project: &YebanProjectV1,
+    source_id: EntityId,
+) -> Result<(EntityId, String, Vec<Op>), String> {
+    let source = project
+        .tracks
+        .get(&source_id)
+        .ok_or_else(|| crate::tr!("复制轨道被拒绝：源轨道不在当前工程里"))?;
+    if source_id == project.master_bus_track_id || source.kind == TrackKind::Master {
+        return Err(crate::tr!("复制轨道被拒绝：主总线不可复制"));
+    }
+    let new_track_id = EntityId::new();
+    let base_name = crate::trf!("{} 副本", source.name);
+    let mut new_name = base_name.clone();
+    let mut suffix = 2_u32;
+    while project.tracks.values().any(|track| track.name == new_name) {
+        new_name = format!("{base_name} {suffix}");
+        suffix += 1;
+    }
+
+    // 出边先行：自动化/宏映射的 SendGain 目标要靠这张旧边→新边表重映射。
+    let mut edge_map: BTreeMap<EntityId, EntityId> = BTreeMap::new();
+    let mut new_edges: Vec<RoutingEdge> = Vec::new();
+    for edge in project.routing_graph.edges.values() {
+        if edge.source_node == source_id && edge.destination_node != source_id {
+            let mut copy = *edge;
+            copy.id = EntityId::new();
+            copy.source_node = new_track_id;
+            edge_map.insert(edge.id, copy.id);
+            new_edges.push(copy);
+        }
+    }
+    let remap_target = |target: AutomationTarget| -> Option<AutomationTarget> {
+        Some(match target {
+            AutomationTarget::TrackVolume { .. } => AutomationTarget::TrackVolume {
+                track_id: new_track_id,
+            },
+            AutomationTarget::TrackPan { .. } => AutomationTarget::TrackPan {
+                track_id: new_track_id,
+            },
+            AutomationTarget::SendGain { edge_id, .. } => AutomationTarget::SendGain {
+                track_id: new_track_id,
+                edge_id: *edge_map.get(&edge_id)?,
+            },
+            AutomationTarget::DeviceParam {
+                slot_index,
+                param_index,
+                ..
+            } => AutomationTarget::DeviceParam {
+                track_id: new_track_id,
+                slot_index,
+                param_index,
+            },
+            AutomationTarget::Macro { macro_index, .. } => AutomationTarget::Macro {
+                track_id: new_track_id,
+                macro_index,
+            },
+            AutomationTarget::MidiCc {
+                controller,
+                channel,
+                ..
+            } => AutomationTarget::MidiCc {
+                track_id: new_track_id,
+                controller,
+                channel,
+            },
+        })
+    };
+    let remap_macros = |macros: &[yeban_model::project::MacroParameter]| {
+        macros
+            .iter()
+            .map(|macro_parameter| {
+                let mut copy = macro_parameter.clone();
+                copy.mappings = macro_parameter
+                    .mappings
+                    .iter()
+                    .filter_map(|mapping| {
+                        remap_target(mapping.target).map(|target| {
+                            yeban_model::project::MacroMapping {
+                                target,
+                                depth: mapping.depth,
+                            }
+                        })
+                    })
+                    .collect();
+                copy
+            })
+            .collect::<Vec<_>>()
+    };
+
+    // 片段池条目深拷贝（同一旧条目被多条摆放/take 引用时只拷一份，
+    // 保留源轨内部的链接结构；与源轨不再共享，改副本不回写源轨）。
+    let mut clip_map: BTreeMap<EntityId, EntityId> = BTreeMap::new();
+    let mut add_clip_ops: Vec<Op> = Vec::new();
+    let mut duplicate_entry = |old_id: EntityId,
+                               clip_map: &mut BTreeMap<EntityId, EntityId>,
+                               add_clip_ops: &mut Vec<Op>|
+     -> Result<EntityId, String> {
+        if let Some(new_id) = clip_map.get(&old_id) {
+            return Ok(*new_id);
+        }
+        let entry = project
+            .clip_pool
+            .get(&old_id)
+            .ok_or_else(|| crate::tr!("复制轨道被拒绝：源轨片段内容不在片段池里"))?;
+        let mut copy = entry.clone();
+        copy.id = EntityId::new();
+        if let ClipContent::Midi { notes } = &mut copy.content {
+            let old_notes: Vec<_> = notes.values().cloned().collect();
+            notes.clear();
+            for mut note in old_notes {
+                note.id = EntityId::new();
+                notes.insert(note.id, note);
+            }
+        }
+        let new_id = copy.id;
+        clip_map.insert(old_id, new_id);
+        add_clip_ops.push(Op::AddClip { clip: copy });
+        Ok(new_id)
+    };
+
+    let mut new_track = source.clone();
+    new_track.id = new_track_id;
+    new_track.name = new_name.clone();
+    new_track.armed = None;
+    new_track.frozen = None;
+    for device in &mut new_track.devices {
+        device.id = EntityId::new();
+    }
+    for chain in &mut new_track.lane_chains {
+        for device in &mut chain.devices {
+            device.id = EntityId::new();
+        }
+    }
+    new_track.macros = remap_macros(&source.macros);
+    if let Some(preset) = &mut new_track.preset
+        && let Some(previous) = &mut preset.previous
+    {
+        previous.macros = remap_macros(&previous.macros);
+        for device in &mut previous.devices {
+            device.id = EntityId::new();
+        }
+    }
+    new_track.automation_lanes = source
+        .automation_lanes
+        .values()
+        .filter_map(|lane| {
+            let target = remap_target(lane.target)?;
+            let mut copy = lane.clone();
+            copy.target = target;
+            copy.points = lane
+                .points
+                .values()
+                .map(|point| {
+                    let mut point = *point;
+                    point.id = EntityId::new();
+                    (point.id, point)
+                })
+                .collect();
+            Some((target, copy))
+        })
+        .collect();
+
+    let mut new_clips: BTreeMap<EntityId, ClipPlacement> = BTreeMap::new();
+    let mut take_ops: Vec<Op> = Vec::new();
+    for placement in source.clips.values() {
+        let mut copy = *placement;
+        copy.id = EntityId::new();
+        copy.clip_id = duplicate_entry(placement.clip_id, &mut clip_map, &mut add_clip_ops)?;
+        if let Some(group) = project.take_groups.get(&placement.id) {
+            let mut takes = Vec::with_capacity(group.takes.len());
+            for take in &group.takes {
+                takes.push(duplicate_entry(*take, &mut clip_map, &mut add_clip_ops)?);
+            }
+            let new_group = yeban_model::project::TakeGroup {
+                id: copy.id,
+                takes,
+                active_take: group.active_take,
+                comp_regions: group.comp_regions.clone(),
+            };
+            take_ops.push(Op::SetClipTakes {
+                track_id: new_track_id,
+                placement_id: copy.id,
+                old_clip_id: copy.clip_id,
+                new_clip_id: copy.clip_id,
+                old_group: None,
+                new_group: Some(new_group),
+            });
+        }
+        new_clips.insert(copy.id, copy);
+    }
+    new_track.clips = new_clips;
+
+    let index = project
+        .display_track_ids()
+        .iter()
+        .position(|id| *id == source_id)
+        .map(|position| position + 1);
+    let mut ops = add_clip_ops;
+    ops.push(Op::AddTrack {
+        track: new_track,
+        index,
+    });
+    ops.push(Op::AddRoutingNode { node: new_track_id });
+    let mut extra_nodes: Vec<EntityId> = Vec::new();
+    for edge in &new_edges {
+        if !project.routing_graph.nodes.contains(&edge.destination_node)
+            && !extra_nodes.contains(&edge.destination_node)
+        {
+            extra_nodes.push(edge.destination_node);
+            ops.push(Op::AddRoutingNode {
+                node: edge.destination_node,
+            });
+        }
+    }
+    ops.extend(
+        new_edges
+            .into_iter()
+            .map(|edge| Op::ConnectRouting { edge }),
+    );
+    ops.extend(take_ops);
+    Ok((new_track_id, new_name, ops))
+}
+
 /// 界面能**一键装上**的内置效果器（`DeviceKind::InternalEffect`）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuiltinEffect {

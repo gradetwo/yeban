@@ -1624,6 +1624,8 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
         "track-add-audio" => ui.invoke_track_create_audio(),
         "track-add-aux" | "track-add-bus" => ui.invoke_track_create_aux(),
         "track-delete" => ui.invoke_track_delete(),
+        "track-duplicate" => ui.invoke_track_duplicate(),
+        "transport-locate" => ui.invoke_enter_transport_locate(),
         "new-midi-clip" => ui.invoke_clip_create(),
         "insert-eq" => ui.invoke_device_insert_eq(),
         "mixer-pan-center" => {

@@ -6419,3 +6419,31 @@ msgstr "Ignorar o aviso de risco de gravação (esta sessão)"
 
 msgid "[yeban-app] 可用音源包后台扫描线程启动失败：{}"
 msgstr "[yeban-app] falha ao iniciar a thread de varredura em segundo plano dos pacotes de sons disponíveis: {}"
+
+# --- track duplicate / transport locate (T-FIX-2019626) ---
+msgid "复制当前选中轨道"
+msgstr "Duplicar faixa selecionada"
+
+msgid "定位到小节…（输入时间码）"
+msgstr "Ir para o compasso… (inserir timecode)"
+
+msgid "{} 副本"
+msgstr "{} cópia"
+
+msgid "复制轨道被拒绝：源轨道不在当前工程里"
+msgstr "Duplicação rejeitada: a faixa de origem não está no projeto atual"
+
+msgid "复制轨道被拒绝：主总线不可复制"
+msgstr "Duplicação rejeitada: o barramento mestre não pode ser duplicado"
+
+msgid "复制轨道被拒绝：源轨片段内容不在片段池里"
+msgstr "Duplicação rejeitada: um clipe da faixa de origem não está no pool de clipes"
+
+msgid "复制轨道被拒绝：没有可复制的展示轨（主总线不可复制）。"
+msgstr "Duplicação rejeitada: nenhuma faixa visível para duplicar (o barramento mestre não pode ser duplicado)."
+
+msgid "复制轨道没有生效：当前没有打开工程。"
+msgstr "A duplicação não teve efeito: nenhum projeto está aberto."
+
+msgid "已复制轨道「{}」为「{}」（Ctrl+Z 可撤销）"
+msgstr "Faixa “{}” duplicada como “{}” (Ctrl+Z para desfazer)"

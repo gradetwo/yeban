@@ -7026,7 +7026,7 @@ pub enum ClipFadeMenu {
 }
 
 /// 淡值档位 ⇒（淡入， 淡出）目标值；`Clear` 归 `(None, None)`。
-pub(super) fn clip_fade_menu_targets(
+pub fn clip_fade_menu_targets(
     project: &yeban_model::YebanProjectV1,
     menu: ClipFadeMenu,
     placement_start_tick: u64,

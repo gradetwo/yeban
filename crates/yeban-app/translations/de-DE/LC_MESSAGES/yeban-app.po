@@ -6419,3 +6419,31 @@ msgstr "Aufnahmerisiko-Warnung ignorieren (diese Sitzung)"
 
 msgid "[yeban-app] 可用音源包后台扫描线程启动失败：{}"
 msgstr "[yeban-app] Hintergrund-Scan-Thread für verfügbare Soundpakete konnte nicht gestartet werden: {}"
+
+# --- track duplicate / transport locate (T-FIX-2019626) ---
+msgid "复制当前选中轨道"
+msgstr "Ausgewählte Spur duplizieren"
+
+msgid "定位到小节…（输入时间码）"
+msgstr "Zu Takt springen… (Timecode eingeben)"
+
+msgid "{} 副本"
+msgstr "{} Kopie"
+
+msgid "复制轨道被拒绝：源轨道不在当前工程里"
+msgstr "Spur duplizieren abgelehnt: die Quellspur ist nicht im aktuellen Projekt"
+
+msgid "复制轨道被拒绝：主总线不可复制"
+msgstr "Spur duplizieren abgelehnt: der Master-Bus kann nicht dupliziert werden"
+
+msgid "复制轨道被拒绝：源轨片段内容不在片段池里"
+msgstr "Spur duplizieren abgelehnt: ein Clip der Quellspur fehlt im Clip-Pool"
+
+msgid "复制轨道被拒绝：没有可复制的展示轨（主总线不可复制）。"
+msgstr "Spur duplizieren abgelehnt: keine Anzeigespur zum Duplizieren (der Master-Bus kann nicht dupliziert werden)."
+
+msgid "复制轨道没有生效：当前没有打开工程。"
+msgstr "Spur duplizieren ohne Wirkung: kein Projekt geöffnet."
+
+msgid "已复制轨道「{}」为「{}」（Ctrl+Z 可撤销）"
+msgstr "Spur „{}“ als „{}“ dupliziert (Strg+Z zum Rückgängigmachen)"

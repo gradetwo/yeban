@@ -6420,3 +6420,31 @@ msgstr "Ignore the recording-risk warning (this session)"
 
 msgid "[yeban-app] 可用音源包后台扫描线程启动失败：{}"
 msgstr "[yeban-app] failed to start background scan thread for available sound packs: {}"
+
+# --- track duplicate / transport locate (T-FIX-2019626) ---
+msgid "复制当前选中轨道"
+msgstr "Duplicate Selected Track"
+
+msgid "定位到小节…（输入时间码）"
+msgstr "Locate to Bar… (Enter Timecode)"
+
+msgid "{} 副本"
+msgstr "{} Copy"
+
+msgid "复制轨道被拒绝：源轨道不在当前工程里"
+msgstr "Track duplication rejected: the source track is not in the current project"
+
+msgid "复制轨道被拒绝：主总线不可复制"
+msgstr "Track duplication rejected: the master bus cannot be duplicated"
+
+msgid "复制轨道被拒绝：源轨片段内容不在片段池里"
+msgstr "Track duplication rejected: a source clip is missing from the clip pool"
+
+msgid "复制轨道被拒绝：没有可复制的展示轨（主总线不可复制）。"
+msgstr "Track duplication rejected: no display track to duplicate (the master bus cannot be duplicated)."
+
+msgid "复制轨道没有生效：当前没有打开工程。"
+msgstr "Track duplication did not take effect: no project is open."
+
+msgid "已复制轨道「{}」为「{}」（Ctrl+Z 可撤销）"
+msgstr "Duplicated track “{}” as “{}” (Ctrl+Z to undo)"

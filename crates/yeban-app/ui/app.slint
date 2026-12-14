@@ -545,6 +545,7 @@ export component MainWindow inherits Window {
     in-out property <string> musical-pr-resolve-reason: "";
 
     public function focus-sidebar-search() { left-panel.focus-search(); }
+    public function enter-transport-locate() { transport-bar.enter-timecode-edit(); }
     public function focus-undo-tree-trap() { undo-tree-dialog.focus-trap(); }
     public function focus-shortcut-layer() { key-handler.focus(); }
     public function focus-humanize-dialog() { humanize-dialog.focus-first-field(); }
@@ -1636,6 +1637,7 @@ export component MainWindow inherits Window {
     callback track-create-aux();
     callback track-create-midi();
     callback track-delete();
+    callback track-duplicate();
     callback track-height-drag(int, length);
     callback track-height-grab(int, length);
     callback track-height-release(int);
@@ -1757,6 +1759,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("将最新导入音频摆放到当前音频轨"); activated => { root.command-execute("place-audio-clip"); } }
             MenuItem { title: @tr("将最新导入音频摆放到新音频轨（播放头）"); activated => { root.command-execute("place-audio-clip-new-track"); } }
             MenuItem { title: @tr("+ 新建辅助总线轨"); activated => { root.command-execute("track-add-aux"); } }
+            MenuItem { title: @tr("复制当前选中轨道"); activated => { root.command-execute("track-duplicate"); } }
             MenuItem { title: @tr("删除当前选中轨道"); activated => { root.command-execute("track-delete"); } }
             MenuSeparator {}
             MenuItem { title: @tr("给当前轨插入 参量均衡 EQ"); activated => { root.command-execute("insert-eq"); } }
@@ -1773,6 +1776,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("播放 / 暂停 (Space)"); activated => { root.command-execute("transport-play"); } }
             MenuItem { title: @tr("停止播放"); activated => { root.command-execute("transport-stop"); } }
             MenuItem { title: @tr("归零至 001.01.000 (Enter)"); activated => { root.command-execute("transport-rewind"); } }
+            MenuItem { title: @tr("定位到小节…（输入时间码）"); activated => { root.command-execute("transport-locate"); } }
             MenuSeparator {}
             MenuItem { title: @tr("循环播放开关 (C)"); activated => { root.command-execute("transport-loop"); } }
             MenuItem { title: @tr("跳转到循环起点"); activated => { root.command-execute("transport-jump-to-loop-start"); } }
@@ -2135,7 +2139,7 @@ export component MainWindow inherits Window {
             padding: 0px;
             spacing: 0px;
 
-            TransportHeaderBar {
+            transport-bar := TransportHeaderBar {
                 show-browser: root.show-left-inspector;
                 show-clipmatrix: root.show-clip-matrix;
                 show-lower-dock: root.show-lower-dock;

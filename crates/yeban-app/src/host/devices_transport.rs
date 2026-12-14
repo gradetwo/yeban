@@ -1925,6 +1925,20 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         }
         delete_current_track(&ui, &port);
     });
+
+    on_ui!(ui, on_track_duplicate, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        if !port.has_project() {
+            eprintln!("[yeban-app] 复制轨：权威会话此刻没有活跃工程");
+            report_notice(
+                &ui,
+                &crate::tr!("复制轨道没有生效：当前没有打开工程。"),
+                true,
+            );
+            return;
+        }
+        duplicate_current_track(&ui, &port);
+    });
 }
 
 /// 删除**当前展示轨**的唯一实现体（按钮 `track-delete` 与 `Del` 键共用）。
@@ -1961,6 +1975,56 @@ pub(super) fn delete_current_track(ui: &MainWindow, port: &Rc<UndoPort>) -> bool
     report_notice(
         ui,
         &crate::trf!("已删除轨道「{}」（Ctrl+Z 可撤销）", deleted),
+        false,
+    );
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 复制**当前展示轨**的唯一实现体（右键菜单 / 轨道菜单 / 命令面板共用，
+/// T-FIX-2019626 F1）：ops 构造在 `bridge::track_duplicate_ops`，成功与
+/// 拒绝都响亮 toast，提交走 `commit_ops` 入撤销栈。
+pub(super) fn duplicate_current_track(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    let planned = port.with_project(|project| {
+        let target = display_track(ui, project);
+        let Some(target) = target else {
+            return Err(crate::tr!(
+                "复制轨道被拒绝：没有可复制的展示轨（主总线不可复制）。"
+            ));
+        };
+        let source_name = target.name.clone();
+        crate::bridge::track_duplicate_ops(project, target.id)
+            .map(|(new_id, new_name, ops)| (source_name, new_id, new_name, ops))
+    });
+    let (source_name, new_id, new_name, ops) = match planned {
+        Some(Ok(planned)) => planned,
+        Some(Err(reason)) => {
+            report_notice(ui, &reason, true);
+            refresh_undo_window(ui, port, true);
+            return false;
+        }
+        None => {
+            report_notice(
+                ui,
+                &crate::tr!("复制轨道没有生效：当前没有打开工程。"),
+                true,
+            );
+            return false;
+        }
+    };
+    if port.commit_ops(now_ms(), "duplicate track", ops).is_err() {
+        report_rejected(ui, "复制轨道");
+        return false;
+    }
+    ui.set_selected_track_id(new_id.to_string().into());
+    ui.set_pending_reveal_track_id(new_id.to_string().into());
+    report_notice(
+        ui,
+        &crate::trf!(
+            "已复制轨道「{}」为「{}」（Ctrl+Z 可撤销）",
+            source_name,
+            new_name
+        ),
         false,
     );
     refresh_undo_window(ui, port, true);

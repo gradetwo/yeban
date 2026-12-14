@@ -6419,3 +6419,31 @@ msgstr "Ignorer l'avertissement de risque d'enregistrement (cette session)"
 
 msgid "[yeban-app] 可用音源包后台扫描线程启动失败：{}"
 msgstr "[yeban-app] échec du démarrage du fil d'analyse en arrière-plan des packs de sons disponibles : {}"
+
+# --- track duplicate / transport locate (T-FIX-2019626) ---
+msgid "复制当前选中轨道"
+msgstr "Dupliquer la piste sélectionnée"
+
+msgid "定位到小节…（输入时间码）"
+msgstr "Aller à la mesure… (saisir le timecode)"
+
+msgid "{} 副本"
+msgstr "{} copie"
+
+msgid "复制轨道被拒绝：源轨道不在当前工程里"
+msgstr "Duplication refusée : la piste source n'est pas dans le projet actuel"
+
+msgid "复制轨道被拒绝：主总线不可复制"
+msgstr "Duplication refusée : le bus master ne peut pas être dupliqué"
+
+msgid "复制轨道被拒绝：源轨片段内容不在片段池里"
+msgstr "Duplication refusée : un clip de la piste source est absent du pool de clips"
+
+msgid "复制轨道被拒绝：没有可复制的展示轨（主总线不可复制）。"
+msgstr "Duplication refusée : aucune piste affichée à dupliquer (le bus master ne peut pas être dupliqué)."
+
+msgid "复制轨道没有生效：当前没有打开工程。"
+msgstr "La duplication n'a pas eu d'effet : aucun projet n'est ouvert."
+
+msgid "已复制轨道「{}」为「{}」（Ctrl+Z 可撤销）"
+msgstr "Piste « {} » dupliquée en « {} » (Ctrl+Z pour annuler)"
