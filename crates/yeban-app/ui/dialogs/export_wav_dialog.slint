@@ -1,5 +1,5 @@
 
-import { Tokens, UiText, UiTitleText, ImeAwareTextInput } from "../tokens.slint";
+import { Tokens, UiText, UiTitleText, ImeAwareTextInput, FocusRing } from "../tokens.slint";
 
 export component ExportWavDialog inherits Rectangle {
     in-out property <string> path: "";
@@ -153,6 +153,8 @@ export component ExportWavDialog inherits Rectangle {
                     }
                 }
 
+                FocusRing { active: export-wav-close-focus.has-focus; }
+
                 TouchArea {
                     mouse-cursor: MouseCursor.pointer;
                     width: parent.width;
@@ -190,6 +192,14 @@ export component ExportWavDialog inherits Rectangle {
                 accepted => { root.run(); }
             }
 
+            FocusRing {
+                x: Tokens.space-6;
+                y: 72px;
+                width: parent.width - 48px - 84px;
+                height: 24px;
+                active: export-wav-path-input.has-focus;
+            }
+
             Rectangle {
                 x: parent.width - Tokens.space-6 - 76px;
                 y: 72px;
@@ -219,6 +229,8 @@ export component ExportWavDialog inherits Rectangle {
                         }
                     }
                 }
+
+                FocusRing { active: export-wav-browse-focus.has-focus; }
 
                 UiText {
                     x: 0;
@@ -391,6 +403,35 @@ export component ExportWavDialog inherits Rectangle {
                 }
             }
 
+            // T-FIX-2019624 F4：分段组单一 Tab 站，左右方向键切换选项。
+            Rectangle {
+                x: parent.width - 24px - 256px;
+                y: 100px;
+                width: 256px;
+                height: 16px;
+                background: transparent;
+                export-wav-format-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.LeftArrow) {
+                            root.cycle-format(-1);
+                            accept
+                        } else if (event.text == Key.RightArrow
+                            || event.text == Key.Return || event.text == Key.Space) {
+                            root.cycle-format(1);
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+                FocusRing { active: export-wav-format-focus.has-focus; }
+            }
+
             export-wav-adm-dir-input := ImeAwareTextInput {
                 x: Tokens.space-6;
                 y: 120px;
@@ -408,6 +449,14 @@ export component ExportWavDialog inherits Rectangle {
                 accessible-value: root.adm-dir;
                 accessible-read-only: false;
                 accepted => { root.run(); }
+            }
+
+            FocusRing {
+                x: Tokens.space-6;
+                y: 120px;
+                width: parent.width - 48px;
+                height: 24px;
+                active: export-wav-adm-dir-input.has-focus;
             }
 
             UiText {
@@ -450,6 +499,8 @@ export component ExportWavDialog inherits Rectangle {
                         }
                     }
                 }
+
+                FocusRing { active: export-wav-sample-rate-focus.has-focus; }
 
                 UiText {
                     x: Tokens.space-4;
@@ -522,6 +573,8 @@ export component ExportWavDialog inherits Rectangle {
                         }
                     }
                 }
+
+                FocusRing { active: export-wav-bit-depth-focus.has-focus; }
 
                 UiText {
                     x: Tokens.space-4;
@@ -640,6 +693,36 @@ export component ExportWavDialog inherits Rectangle {
                         root.select-channels("2");
                     }
                 }
+            }
+
+
+            // T-FIX-2019624 F4：分段组单一 Tab 站，左右方向键切换选项。
+            Rectangle {
+                x: Tokens.space-6;
+                y: 212px;
+                width: 224px;
+                height: 24px;
+                background: transparent;
+                export-wav-channels-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.LeftArrow) {
+                            root.cycle-channels(-1);
+                            accept
+                        } else if (event.text == Key.RightArrow
+                            || event.text == Key.Return || event.text == Key.Space) {
+                            root.cycle-channels(1);
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+                FocusRing { active: export-wav-channels-focus.has-focus; }
             }
 
             UiText {
@@ -779,6 +862,36 @@ export component ExportWavDialog inherits Rectangle {
                 }
             }
 
+
+            // T-FIX-2019624 F4：分段组单一 Tab 站，左右方向键切换选项。
+            Rectangle {
+                x: Tokens.space-6;
+                y: 268px;
+                width: 372px;
+                height: 24px;
+                background: transparent;
+                export-wav-range-focus := FocusScope {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if (event.text == Key.LeftArrow) {
+                            root.cycle-range(-1);
+                            accept
+                        } else if (event.text == Key.RightArrow
+                            || event.text == Key.Return || event.text == Key.Space) {
+                            root.cycle-range(1);
+                            accept
+                        } else {
+                            reject
+                        }
+                    }
+                }
+                FocusRing { active: export-wav-range-focus.has-focus; }
+            }
+
             Rectangle {
                 x: Tokens.space-6;
                 y: 298px;
@@ -838,6 +951,14 @@ export component ExportWavDialog inherits Rectangle {
                 accepted => { root.run(); } // 同「导出」钮
             }
 
+            FocusRing {
+                x: Tokens.space-6;
+                y: 352px;
+                width: 200px;
+                height: 24px;
+                active: export-wav-seconds-input.has-focus;
+            }
+
             UiText {
                 x: Tokens.space-6 + 216px;
                 y: 320px;
@@ -883,6 +1004,8 @@ export component ExportWavDialog inherits Rectangle {
                         }
                     }
                 }
+
+                FocusRing { active: export-wav-limiter-focus.has-focus; }
 
                 UiText {
                     x: 0;
@@ -1094,6 +1217,8 @@ export component ExportWavDialog inherits Rectangle {
                         }
                     }
                 }
+
+                FocusRing { active: export-wav-run-focus.has-focus; }
 
                 UiText {
                     x: 0;
@@ -1604,13 +1729,57 @@ export component ExportWavDialog inherits Rectangle {
     out property <int> focused-control:
         export-wav-path-input.has-focus ? 0
         : export-wav-browse-focus.has-focus ? 1
-        : export-wav-sample-rate-focus.has-focus ? 2
-        : export-wav-bit-depth-focus.has-focus ? 3
-        : export-wav-seconds-input.has-focus ? 4
-        : export-wav-limiter-focus.has-focus ? 5
-        : export-wav-run-focus.has-focus ? 6
-        : export-wav-close-focus.has-focus ? 7
+        : export-wav-format-focus.has-focus ? 2
+        : export-wav-adm-dir-input.has-focus ? 3
+        : export-wav-sample-rate-focus.has-focus ? 4
+        : export-wav-bit-depth-focus.has-focus ? 5
+        : export-wav-channels-focus.has-focus ? 6
+        : export-wav-range-focus.has-focus ? 7
+        : export-wav-seconds-input.has-focus ? 8
+        : export-wav-limiter-focus.has-focus ? 9
+        : export-wav-run-focus.has-focus ? 10
+        : export-wav-close-focus.has-focus ? 11
         : -1;
+
+    // T-FIX-2019624 F4：分段组方向键切换（单一定义，鼠标路径不变）。
+    public function cycle-format(step: int) {
+        if (step > 0) {
+            root.format = root.format == "wav" ? "bw64"
+                : root.format == "bw64" ? "flac"
+                : root.format == "flac" ? "mp3"
+                : root.format == "mp3" ? "ogg" : "wav";
+        } else {
+            root.format = root.format == "wav" ? "ogg"
+                : root.format == "ogg" ? "mp3"
+                : root.format == "mp3" ? "flac"
+                : root.format == "flac" ? "bw64" : "wav";
+        }
+        if (root.format == "flac" && root.bit-depth == "32f") {
+            root.bit-depth = "24";
+        }
+    }
+
+    public function cycle-channels(_step: int) {
+        root.select-channels(root.channels == "1" ? "2" : "1");
+    }
+
+    public function cycle-range(step: int) {
+        if (step > 0) {
+            if (root.range-mode == "full" && root.cycle-range-available) {
+                root.select-range("cycle");
+            } else if (root.range-mode != "selection" && root.selection-range-available) {
+                root.select-range("selection");
+            } else {
+                root.select-range("full");
+            }
+        } else if (root.range-mode == "selection" && root.cycle-range-available) {
+            root.select-range("cycle");
+        } else if (root.range-mode == "full" && root.selection-range-available) {
+            root.select-range("selection");
+        } else {
+            root.select-range("full");
+        }
+    }
 
     public function request-close() {
         if (root.overwrite-prompt) {
@@ -1637,58 +1806,35 @@ export component ExportWavDialog inherits Rectangle {
         } else if (index == 1) {
             export-wav-browse-focus.focus();
         } else if (index == 2) {
-            export-wav-sample-rate-focus.focus();
+            export-wav-format-focus.focus();
         } else if (index == 3) {
-            export-wav-bit-depth-focus.focus();
+            export-wav-adm-dir-input.focus();
         } else if (index == 4) {
-            export-wav-seconds-input.focus();
+            export-wav-sample-rate-focus.focus();
         } else if (index == 5) {
-            export-wav-limiter-focus.focus();
+            export-wav-bit-depth-focus.focus();
         } else if (index == 6) {
-            export-wav-run-focus.focus();
+            export-wav-channels-focus.focus();
         } else if (index == 7) {
+            export-wav-range-focus.focus();
+        } else if (index == 8) {
+            export-wav-seconds-input.focus();
+        } else if (index == 9) {
+            export-wav-limiter-focus.focus();
+        } else if (index == 10) {
+            export-wav-run-focus.focus();
+        } else if (index == 11) {
             export-wav-close-focus.focus();
         }
     }
 
     public function focus-next-control() {
-        if (root.focused-control == 0) {
-            root.focus-control(1);
-        } else if (root.focused-control == 1) {
-            root.focus-control(2);
-        } else if (root.focused-control == 2) {
-            root.focus-control(3);
-        } else if (root.focused-control == 3) {
-            root.focus-control(4);
-        } else if (root.focused-control == 4) {
-            root.focus-control(5);
-        } else if (root.focused-control == 5) {
-            root.focus-control(6);
-        } else if (root.focused-control == 6) {
-            root.focus-control(7);
-        } else {
-            root.focus-control(0);
-        }
+        root.focus-control(root.focused-control >= 11 || root.focused-control < 0
+            ? 0 : root.focused-control + 1);
     }
 
     public function focus-previous-control() {
-        if (root.focused-control == 1) {
-            root.focus-control(0);
-        } else if (root.focused-control == 2) {
-            root.focus-control(1);
-        } else if (root.focused-control == 3) {
-            root.focus-control(2);
-        } else if (root.focused-control == 4) {
-            root.focus-control(3);
-        } else if (root.focused-control == 5) {
-            root.focus-control(4);
-        } else if (root.focused-control == 6) {
-            root.focus-control(5);
-        } else if (root.focused-control == 7) {
-            root.focus-control(6);
-        } else {
-            root.focus-control(7);
-        }
+        root.focus-control(root.focused-control <= 0 ? 11 : root.focused-control - 1);
     }
 
 }

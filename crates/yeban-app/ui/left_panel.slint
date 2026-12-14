@@ -355,6 +355,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
     callback mixer-master-pan-release();
     callback mixer-master-pan-reset();
     callback search-changed(string);
+    callback exit-search-focus();
     callback execute-action(string);
 
     in-out property <length> panel-width: 256px;
@@ -2108,6 +2109,17 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             // 只有宿主认领的“非文本编辑”键才 accept，其余 reject 后
                             // 仍由 TextInput 正常插入/删除/移动光标。
                             key-pressed(event) => {
+                                // T-FIX-2019624 F2：Tab/Shift+Tab 退出搜索到
+                                // 快捷键层（可预测出口，不再陷阱）。文本焦点下
+                                // 宿主不认领 Shift+Tab（PassThrough），故局部
+                                // 导航不抢画布的 SelectConsoleTab(2)。
+                                if ((event.text == "\u{9}" || event.text == "\u{19}")
+                                    && !event.modifiers.control
+                                    && !event.modifiers.alt
+                                    && !event.modifiers.meta) {
+                                    root.exit-search-focus();
+                                    return accept;
+                                }
                                 let shortcut-like = event.modifiers.control
                                     || event.modifiers.meta
                                     || event.modifiers.alt

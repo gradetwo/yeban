@@ -93,6 +93,11 @@ export global Tokens {
     out property <color> bg-control: ThemeState.theme == YebanTheme.brand ? #1b2447 : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #27292c : #373c44) : (ThemeState.theme == YebanTheme.inkmoor ? #1d232d : (ThemeState.theme == YebanTheme.plume ? #271f19 : Palette.control-background)));
     out property <color> accent: ThemeState.theme == YebanTheme.brand ? #d94a4a : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #6fb8a4 : #6d94c4) : (ThemeState.theme == YebanTheme.inkmoor ? #c9a26b : (ThemeState.theme == YebanTheme.plume ? #c68252 : Palette.accent-background)));
 
+    // 统一焦点环（T-FIX-2019624 F5 / WCAG 2.4.7）：取 gold-bright，
+    // 对各自定义主题 bg-panel 对比度 10.5-14.6:1（>= 4.5:1）。
+    out property <color> focus-ring: gold-bright;
+    out property <length> focus-ring-width: 2px;
+
     out property <color> ink-0: ThemeState.theme == YebanTheme.brand ? #f0ebe3 : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #e3e6ea : #f1f4f8) : (ThemeState.theme == YebanTheme.inkmoor ? #e9e7e2 : (ThemeState.theme == YebanTheme.plume ? #efe7d9 : Palette.foreground)));
     out property <color> ink-1: ThemeState.theme == YebanTheme.brand ? #c8c2b8 : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #a8b0b9 : #bdc6d0) : (ThemeState.theme == YebanTheme.inkmoor ? #a3a7ae : (ThemeState.theme == YebanTheme.plume ? #aba091 : Palette.alternate-foreground)));
     out property <color> ink-2: ThemeState.theme == YebanTheme.brand ? #5a6b8a : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #828b95 : #99a2ad) : (ThemeState.theme == YebanTheme.inkmoor ? #6a6f78 : (ThemeState.theme == YebanTheme.plume ? #6f665a : Palette.control-foreground)));
@@ -243,6 +248,21 @@ out property <brush> roll-key-cap-brush: texture-physical
 out property <color> roll-key-split: texture-physical ? #a3a9ae : #c9cfd9;
 out property <color> roll-key-edge: texture-physical ? #06090b : #0d1118;
 out property <color> roll-key-ink: texture-physical ? #39404a : #5b646f;
+}
+
+// 统一焦点环组件：填满父控件，active 时画 2px focus-ring 边框。
+// 对话框焦点站统一挂载（单一定义，勿各对话框复制）。
+export component FocusRing inherits Rectangle {
+    in property <bool> active: false;
+    visible: active;
+    x: 0;
+    y: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    border-radius: Tokens.radius-md;
+    border-width: Tokens.focus-ring-width;
+    border-color: Tokens.focus-ring;
 }
 
 export component UiText inherits Text {

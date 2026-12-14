@@ -2367,6 +2367,7 @@ export component MainWindow inherits Window {
                     load-item(name) => { root.browser-item-load(name); }
                     search-query <=> root.sidebar-search;
                     search-changed(q) => { root.sidebar-search-changed(q); }
+                    exit-search-focus() => { root.focus-shortcut-layer(); }
                     track-pan-change(t-id, p) => { root.track-pan-changed(t-id, p); }
                     track-instrument-change(t-id, inst) => { root.track-instrument-change(t-id, inst); }
                     track-instrument-preview(t-id, inst) => { root.track-instrument-preview(t-id, inst); }
