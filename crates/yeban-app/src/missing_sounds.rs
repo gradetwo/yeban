@@ -782,3 +782,82 @@ fn squashed(value: &str) -> String {
         .flat_map(char::to_lowercase)
         .collect()
 }
+
+/// 缺失集合指纹（T-FIX-2019555）：用户点「先不管」后，同一工程只有缺失
+/// 集合变化才再弹面板。指纹只由缺失事实决定——每条音源路径与其缺失样本
+/// 的期望路径——与轨序、轨名、建议无关；排序后 FNV-1a，跨版本稳定
+/// （不用 `DefaultHasher`，其算法不保证跨 Rust 版本不变）。
+#[must_use]
+pub fn missing_set_fingerprint(items: &[MissingSound]) -> String {
+    let mut facts: Vec<String> = Vec::new();
+    for item in items {
+        facts.push(item.path.clone());
+        for sample in &item.missing_samples {
+            facts.push(sample.path.clone());
+        }
+    }
+    facts.sort();
+    facts.dedup();
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for fact in &facts {
+        for byte in fact.bytes().chain(std::iter::once(0xff)) {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    format!("{hash:016x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(path: &str, samples: &[&str]) -> MissingSound {
+        MissingSound {
+            track_index: 0,
+            track_name: "轨".to_owned(),
+            path: path.to_owned(),
+            missing_samples: samples
+                .iter()
+                .map(|sample| MissingSample {
+                    sample: (*sample).to_owned(),
+                    path: (*sample).to_owned(),
+                    reason: SampleReadFailure::NotFound,
+                    detail: String::new(),
+                })
+                .collect(),
+            pack_id: None,
+            pack_name: None,
+            pack_total_bytes: None,
+            kind: Kind::Keys,
+            suggestions: Vec::new(),
+        }
+    }
+
+    /// T-FIX-2019555：指纹顺序无关，集合变化（增/减/换样本）指纹必变。
+    #[test]
+    fn missing_set_fingerprint_is_order_free_and_set_sensitive() {
+        let a = item("/sounds/a.sfz", &["/sounds/a1.wav"]);
+        let b = item("/sounds/b.sfz", &[]);
+        assert_eq!(
+            missing_set_fingerprint(&[a.clone(), b.clone()]),
+            missing_set_fingerprint(&[b.clone(), a.clone()]),
+            "轨序不改变缺失集合，指纹必须相同"
+        );
+        assert_ne!(
+            missing_set_fingerprint(&[a.clone()]),
+            missing_set_fingerprint(&[a.clone(), b]),
+            "多缺一件音源，集合变化，指纹必须变"
+        );
+        assert_ne!(
+            missing_set_fingerprint(&[a]),
+            missing_set_fingerprint(&[item("/sounds/a.sfz", &["/sounds/a2.wav"])]),
+            "缺失样本变化，集合变化，指纹必须变"
+        );
+        assert_eq!(
+            missing_set_fingerprint(&[]),
+            missing_set_fingerprint(&[]),
+            "空集指纹稳定"
+        );
+    }
+}

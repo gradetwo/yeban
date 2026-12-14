@@ -528,19 +528,56 @@ fn missing_sounds_project_identity(path: &std::path::Path) -> String {
     recent_project_key(path)
 }
 
-/// 这个工程的缺音源救援面板是否已被用户「不再提醒」（T-FIX-2015929）。
-#[must_use]
-pub fn is_missing_sounds_ignored(path: &std::path::Path) -> bool {
-    let identity = missing_sounds_project_identity(path);
-    load()
-        .ignored_missing_sounds_projects
-        .iter()
-        .any(|ignored| ignored == &identity)
+/// 忽略清单条目里工程身份与缺失集合指纹的分隔符（T-FIX-2019555）。
+/// 裸身份条目 = 「忽略，不再提醒」的无条件抑制（旧数据同义）；
+/// `身份 + 分隔符 + 指纹` = 「先不管」只对该缺失集合抑制，集合变化再弹。
+const MISSING_SOUNDS_FINGERPRINT_SEP: char = '\u{1f}';
+
+fn missing_sounds_entry_identity(entry: &str) -> &str {
+    entry
+        .split_once(MISSING_SOUNDS_FINGERPRINT_SEP)
+        .map_or(entry, |(identity, _)| identity)
 }
 
-fn apply_ignore_missing_sounds(list: &mut Vec<String>, identity: &str) {
-    list.retain(|ignored| ignored != identity);
-    list.push(identity.to_owned());
+/// 清单是否抑制这个工程当前缺失集合的自动弹窗（纯函数，T-FIX-2019555）。
+fn missing_sounds_suppressed(list: &[String], identity: &str, fingerprint: &str) -> bool {
+    list.iter().any(
+        |entry| match entry.split_once(MISSING_SOUNDS_FINGERPRINT_SEP) {
+            Some((entry_identity, entry_fingerprint)) => {
+                entry_identity == identity && entry_fingerprint == fingerprint
+            }
+            None => entry == identity,
+        },
+    )
+}
+
+/// 这个工程当前缺失集合的救援面板是否已被用户抑制（T-FIX-2015929/2019555）：
+/// 「忽略，不再提醒」无条件抑制；「先不管」仅当缺失集合未变时抑制。
+#[must_use]
+pub fn is_missing_sounds_ignored_for(path: &std::path::Path, fingerprint: &str) -> bool {
+    let identity = missing_sounds_project_identity(path);
+    missing_sounds_suppressed(
+        &load().ignored_missing_sounds_projects,
+        &identity,
+        fingerprint,
+    )
+}
+
+/// 写入一条抑制记录（纯函数）。`fingerprint = None` 是无条件忽略，
+/// 覆盖同工程的指纹条目；指纹条目不降级已有的无条件忽略。
+fn apply_ignore_missing_sounds(list: &mut Vec<String>, identity: &str, fingerprint: Option<&str>) {
+    if fingerprint.is_some() && list.iter().any(|entry| entry == identity) {
+        return;
+    }
+    list.retain(|entry| missing_sounds_entry_identity(entry) != identity);
+    match fingerprint {
+        Some(fingerprint) => {
+            list.push(format!(
+                "{identity}{MISSING_SOUNDS_FINGERPRINT_SEP}{fingerprint}"
+            ));
+        }
+        None => list.push(identity.to_owned()),
+    }
     let excess = list.len().saturating_sub(IGNORED_MISSING_SOUNDS_MAX);
     list.drain(0..excess);
 }
@@ -551,7 +588,11 @@ fn apply_ignore_missing_sounds(list: &mut Vec<String>, identity: &str) {
 pub fn ignore_missing_sounds_for_project(path: &std::path::Path) -> bool {
     let identity = missing_sounds_project_identity(path);
     match update(|settings| {
-        apply_ignore_missing_sounds(&mut settings.ignored_missing_sounds_projects, &identity);
+        apply_ignore_missing_sounds(
+            &mut settings.ignored_missing_sounds_projects,
+            &identity,
+            None,
+        );
     }) {
         Ok(_) => true,
         Err(error) => {
@@ -563,6 +604,16 @@ pub fn ignore_missing_sounds_for_project(path: &std::path::Path) -> bool {
 
 /// 异步记住「这个工程不再自动弹缺音源面板」：立即更新内存缓存并后台串行落盘，不阻塞 UI 线程。
 pub fn ignore_missing_sounds_for_project_async(path: &std::path::Path) {
+    suppress_missing_sounds_async(path, None);
+}
+
+/// 异步记住「先不管」：只抑制当前缺失集合（指纹），集合变化后可再弹
+/// （T-FIX-2019555）。同会话与重开工程都不再为同一集合弹窗。
+pub fn defer_missing_sounds_for_project_async(path: &std::path::Path, fingerprint: &str) {
+    suppress_missing_sounds_async(path, Some(fingerprint.to_owned()));
+}
+
+fn suppress_missing_sounds_async(path: &std::path::Path, fingerprint: Option<String>) {
     let raw_path = path.to_path_buf();
     let settings_file = settings_path();
     let quick_identity = recent_project_key(&raw_path);
@@ -573,12 +624,17 @@ pub fn ignore_missing_sounds_for_project_async(path: &std::path::Path) {
         apply_ignore_missing_sounds(
             &mut cached.settings.ignored_missing_sounds_projects,
             &quick_identity,
+            fingerprint.as_deref(),
         );
     }
     let job: SettingsSaveJob = Box::new(move || {
         let identity = missing_sounds_project_identity(&raw_path);
         if let Err(error) = update_at_inner(&settings_file, false, |settings| {
-            apply_ignore_missing_sounds(&mut settings.ignored_missing_sounds_projects, &identity);
+            apply_ignore_missing_sounds(
+                &mut settings.ignored_missing_sounds_projects,
+                &identity,
+                fingerprint.as_deref(),
+            );
         }) {
             record_save_failure(SaveFailureSubject::MissingSoundsDismissal, &error);
         }
@@ -2562,6 +2618,42 @@ mod tests {
         let parsed = parse_ignored_missing_sounds_projects(&root);
         assert_eq!(parsed.len(), IGNORED_MISSING_SOUNDS_MAX);
         assert_eq!(parsed.first().map(String::as_str), Some(r"C:\p3.yeban"));
+    }
+
+    /// T-FIX-2019555：「先不管」只抑制同一缺失集合，集合变化必须再弹；
+    /// 「忽略，不再提醒」无条件抑制且不被「先不管」降级。
+    #[test]
+    fn deferred_missing_sounds_suppress_only_the_same_set() {
+        let mut list: Vec<String> = Vec::new();
+        apply_ignore_missing_sounds(&mut list, r"C:\a.yeban", Some("fp1"));
+        assert!(
+            missing_sounds_suppressed(&list, r"C:\a.yeban", "fp1"),
+            "同会话/重开工程同一缺失集合不得再弹"
+        );
+        assert!(
+            !missing_sounds_suppressed(&list, r"C:\a.yeban", "fp2"),
+            "缺失集合变化后必须再弹，真缺失不静默吞"
+        );
+        assert!(
+            !missing_sounds_suppressed(&list, r"C:\b.yeban", "fp1"),
+            "别的工程不受影响"
+        );
+
+        // 新集合再点「先不管」更新指纹，旧指纹不再抑制。
+        apply_ignore_missing_sounds(&mut list, r"C:\a.yeban", Some("fp2"));
+        assert!(missing_sounds_suppressed(&list, r"C:\a.yeban", "fp2"));
+        assert!(!missing_sounds_suppressed(&list, r"C:\a.yeban", "fp1"));
+        assert_eq!(list.len(), 1, "同工程只留一条记录");
+
+        // 「忽略，不再提醒」升级为无条件；之后「先不管」不降级。
+        apply_ignore_missing_sounds(&mut list, r"C:\a.yeban", None);
+        assert!(missing_sounds_suppressed(&list, r"C:\a.yeban", "anything"));
+        apply_ignore_missing_sounds(&mut list, r"C:\a.yeban", Some("fp3"));
+        assert!(
+            missing_sounds_suppressed(&list, r"C:\a.yeban", "anything"),
+            "无条件忽略不得被指纹条目降级"
+        );
+        assert_eq!(list, vec![r"C:\a.yeban".to_owned()]);
     }
 
     /// 仅取走属于指定 `target` 路径的待发警告，避免并行单元测试共用进程全局

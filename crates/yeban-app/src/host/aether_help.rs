@@ -5822,6 +5822,11 @@ pub(super) struct RescueSink {
 
 thread_local! {
     pub(super) static RESCUE_SINK: RefCell<Option<RescueSink>> = const { RefCell::new(None) };
+    /// T-FIX-2019555：本会话已「先不管」/「忽略」的（工程路径， 缺失集合指纹）。
+    /// 无工程路径时持久化无从落盘，会话内抑制是唯一防线；有路径时与
+    /// 设置清单双保险（异步落盘完成前同会话重开也不再弹）。
+    static MISSING_SOUNDS_SESSION_SUPPRESSED: RefCell<Vec<(String, String)>> =
+        const { RefCell::new(Vec::new()) };
     /// T-FIX-2005008：最近一次「智能下载」计划（宿主算好、对话框点「确定」时取走）。
     pub(super) static SMART_PLAN: RefCell<Vec<crate::sound_library::CatalogPack>> =
         const { RefCell::new(Vec::new()) };
@@ -6009,6 +6014,63 @@ pub fn should_auto_open_missing_sounds(has_gaps: bool, ignored: bool) -> bool {
     has_gaps && !ignored
 }
 
+/// 当前缺失集合是否已被抑制自动弹窗（T-FIX-2019555 唯一判定）：
+/// 持久化清单（「忽略」无条件 /「先不管」同集合）或本会话抑制任一命中。
+fn missing_sounds_suppressed(
+    project_path: Option<&std::path::Path>,
+    items: &[crate::missing_sounds::MissingSound],
+) -> bool {
+    let fingerprint = crate::missing_sounds::missing_set_fingerprint(items);
+    if project_path
+        .is_some_and(|path| crate::settings::is_missing_sounds_ignored_for(path, &fingerprint))
+    {
+        return true;
+    }
+    let key = (
+        project_path
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        fingerprint,
+    );
+    MISSING_SOUNDS_SESSION_SUPPRESSED.with(|slot| slot.borrow().contains(&key))
+}
+
+/// 当前救援面板的工程路径与缺失行快照（关闭/忽略处理共用）。
+fn rescue_sink_snapshot() -> (
+    Option<std::path::PathBuf>,
+    Vec<crate::missing_sounds::MissingSound>,
+) {
+    RESCUE_SINK.with(|slot| {
+        slot.try_borrow()
+            .ok()
+            .and_then(|guard| {
+                guard
+                    .as_ref()
+                    .map(|sink| (sink.project_path.clone(), sink.rows.borrow().clone()))
+            })
+            .unwrap_or_default()
+    })
+}
+
+/// 记一次会话内抑制（「先不管」/「忽略」共用，T-FIX-2019555）。
+fn suppress_missing_sounds_for_session(
+    project_path: Option<&std::path::Path>,
+    items: &[crate::missing_sounds::MissingSound],
+) {
+    let key = (
+        project_path
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        crate::missing_sounds::missing_set_fingerprint(items),
+    );
+    MISSING_SOUNDS_SESSION_SUPPRESSED.with(|slot| {
+        let mut suppressed = slot.borrow_mut();
+        if !suppressed.contains(&key) {
+            suppressed.push(key);
+        }
+    });
+}
+
 /// ⭐ **运行期换工程后重播缺失音源面板**（ISS-MWY4XSFK-71563F）。
 pub(super) fn apply_missing_sounds_items(
     ui: &MainWindow,
@@ -6026,7 +6088,7 @@ pub(super) fn apply_missing_sounds_items(
     let rows = some_or_return!(rows, false);
     publish_missing_rows(ui, &rows);
     let has_gaps = !rows.borrow().is_empty();
-    let ignored = project_path.is_some_and(crate::settings::is_missing_sounds_ignored);
+    let ignored = missing_sounds_suppressed(project_path, &rows.borrow());
     let smart_open = should_auto_open_missing_sounds(has_gaps, ignored)
         && open_smart_download_if_possible(ui, &rows.borrow());
     if ignored {
@@ -6134,7 +6196,7 @@ pub fn wire_missing_sounds_dialog(
 ) {
     let rows: MissingRows = Rc::new(RefCell::new(items));
     publish_missing_rows(ui, &rows);
-    let ignored = project_path.is_some_and(crate::settings::is_missing_sounds_ignored);
+    let ignored = missing_sounds_suppressed(project_path, &rows.borrow());
     let should_open = should_auto_open_missing_sounds(!rows.borrow().is_empty(), ignored);
     ui.set_missing_sounds_open(should_open);
     if should_open {
@@ -6469,11 +6531,8 @@ pub fn wire_missing_sounds_dialog(
         let weak = ui.as_weak();
         move || {
             let ui = try_upgrade_ui!(weak);
-            let project_path = RESCUE_SINK.with(|slot| {
-                slot.try_borrow()
-                    .ok()
-                    .and_then(|guard| guard.as_ref().and_then(|sink| sink.project_path.clone()))
-            });
+            let (project_path, items) = rescue_sink_snapshot();
+            suppress_missing_sounds_for_session(project_path.as_deref(), &items);
             if let Some(path) = project_path.as_deref() {
                 crate::settings::ignore_missing_sounds_for_project_async(path);
                 report_notice(
@@ -6496,10 +6555,18 @@ pub fn wire_missing_sounds_dialog(
         }
     });
 
+    // 「先不管」/右上 X（T-FIX-2019555）：只关窗不够——同会话重开工程
+    // 会重扫再弹。记会话抑制并按缺失集合指纹持久化，集合变化才再弹。
     ui.on_missing_close({
         let weak = ui.as_weak();
         move || {
             let ui = try_upgrade_ui!(weak);
+            let (project_path, items) = rescue_sink_snapshot();
+            suppress_missing_sounds_for_session(project_path.as_deref(), &items);
+            if let Some(path) = project_path.as_deref() {
+                let fingerprint = crate::missing_sounds::missing_set_fingerprint(&items);
+                crate::settings::defer_missing_sounds_for_project_async(path, &fingerprint);
+            }
             let was_open = ui.get_missing_sounds_open();
             ui.set_missing_sounds_open(false);
             if was_open {
