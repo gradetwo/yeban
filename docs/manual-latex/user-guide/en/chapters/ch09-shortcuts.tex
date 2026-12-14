@@ -300,12 +300,17 @@ This chapter's reference describes the desktop GUI; the terminal interface has i
 \subsection{Folding Scope, MIDI Learn, and Hint Surfaces}
 
 Scope of platform folding: the canonical form \texttt{Cmd/Ctrl+} is kept in
-the policy table itself and in this chapter; both display surfaces fold it to
-the single-platform form --- the in-app Help $\to$ Keyboard Shortcuts panel
-and the \texttt{--print-shortcuts} printout alike show \texttt{Cmd+} on macOS
-and \texttt{Ctrl+} elsewhere. Folding is therefore not limited to the print
-path, and the panel does not retain the canonical form either; to check the
-canonical spelling, use this chapter or the policy table source. The hint
+the policy table itself and in this chapter; three display surfaces fold it to
+the single-platform form --- the in-app Help $\to$ Keyboard Shortcuts panel,
+the \texttt{--print-shortcuts} printout, and the shortcut hints in the menu-bar
+titles all show \texttt{Cmd+} on macOS and \texttt{Ctrl+} elsewhere, all fed
+from one place (\texttt{ShortcutText.modifier}). Folding is therefore not
+limited to the print path, and neither the panel nor the menus retain the
+canonical form; to check the canonical spelling, use this chapter or the policy
+table source. Menu items display the key hint only and register no accelerator:
+\texttt{MenuItem} carries no \texttt{shortcut:}, so every key runs through the
+one global handler and a binding never fires twice, once from the menu and once
+from the window. The hint
 surfaces below are the exceptions: the status-bar hint string keeps the
 canonical form, while command-palette shortcut chips are already folded.
 
@@ -395,7 +400,7 @@ Count-in is not a switch but a \textbf{0 → 1 → 2 → 0} three-position cycle
 
 Defaults: the metronome starts off and count-in at 0 bars (the demo project presets 2 bars).
 When the bar is narrower than 2200 px, the stepper and the metronome button move into the ``\ldots'' overflow popup. The click is 1 kHz and 4 ms long, with a strong-beat gain of 0.5 and a weak-beat gain of 0.25 (about 6 dB apart), peak-normalised and truncated at 1024 frames. The metronome switch is off by default (\texttt{metronome\_enabled=false}) and is saved with the project.
-The accented beat cannot be switched off or changed: the first beat of a bar is always the strong beat and every other beat is weak. There is no switch in the interface, no field over MCP and no option at all that turns it off or alters the strong/weak relation.
+The accented beat cannot be switched off or changed: the first beat of a bar is always the strong beat and every other beat is weak. There is no switch in the interface, no field over MCP and no option at all that turns it off or alters the strong/weak relation. The layout breakpoints in this manual (1440 / 1880 / 2200 and the like) are all logical px; physical width = logical width $\times$ system scale factor, so at 150\% scaling a 1920-wide physical screen is only 1280 logical px wide, and breakpoints are judged on the logical width.
 
 \subsection{Mouse Modifier Summary}
 

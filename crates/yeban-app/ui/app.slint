@@ -1626,6 +1626,14 @@ export component MainWindow inherits Window {
     callback zoom-v-slider(float);
     callback zoom-v-step(bool);
 
+    // 菜单栏是第三个「折叠展示面」，也是唯一的**只提示**面：标题里的
+    // 「({0}+N)」由 ShortcutText.modifier 按平台折叠（与速查面板、--print-shortcuts
+    // 同源），但 MenuItem **故意不写 shortcut:**（T-FIX-2019465 口径 B）。
+    // 原因：Slint 1.18 的 MenuBar 会把每个 shortcut 降成窗口级 KeyBinding
+    // （widgets/common/menus.slint: `for entry: KeyBinding { keys: entry.shortcut }`），
+    // 而本应用的键位已在全局处理器里执行同一命令；两处都注册就会让同一条绑定
+    // 各执行一次（粘贴两次、开关两次）。所以键一律走全局处理器，菜单只显示提示。
+    // 判据：tests/t2019465_menu_hint_only.rs 钉死此处不得出现 shortcut:。
     MenuBar {
         Menu {
             title: @tr("文件");

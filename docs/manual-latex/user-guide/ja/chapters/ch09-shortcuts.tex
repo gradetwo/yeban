@@ -291,11 +291,16 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 \subsection{折りたたみの範囲、MIDI learn、ヒント面}
 
 プラットフォーム折りたたみの範囲：正規表記 \texttt{Cmd/Ctrl+} はポリシー表
-そのものと本章に保持されます。表示面はどちらも単一プラットフォーム表記へ
-折りたたみます——アプリ内の「ヘルプ $\to$ キーボードショートカット」パネルも
-\texttt{--print-shortcuts} の印刷出力も、macOS では \texttt{Cmd+}、それ以外
-では \texttt{Ctrl+} と表示します。つまり折りたたみは印刷経路だけに限られず、
-パネルにも正規表記は残りません。正規表記を確認するには本章かポリシー表の
+そのものと本章に保持されます。表示面は三つとも単一プラットフォーム表記へ
+折りたたみます——アプリ内の「ヘルプ $\to$ キーボードショートカット」パネル、
+\texttt{--print-shortcuts} の印刷出力、そしてメニューバーの各タイトルに付く
+キー表示は、macOS では \texttt{Cmd+}、それ以外
+では \texttt{Ctrl+} と表示し、いずれも同じ一箇所（\texttt{ShortcutText.modifier}）
+から供給されます。つまり折りたたみは印刷経路だけに限られず、
+パネルにも正規表記は残りません。メニュー項目はキー表示だけを示し、
+アクセラレータは登録しません：\texttt{MenuItem} に \texttt{shortcut:} はなく、
+キーはすべて単一のグローバルハンドラが処理するため、同じバインドが
+メニュー層とウィンドウ層で二度実行されることはありません。正規表記を確認するには本章かポリシー表の
 ソースを見てください。以下のヒント面は例外です：ステータスバーのヒント文字列は
 正規表記を保持し、コマンドパレットのショートカットチップは折りたたみ済みです。
 
@@ -378,7 +383,7 @@ Tab の三態モデルを明示します（フォーカス分類は \texttt{inpu
 
 \subsection{メトロノーム音量とカウントインの段階}
 
-トランスポートバーのメトロノームボタンの隣に三段のステッパーがあります。左が \texttt{$-$}、中央が読み値、右が \texttt{$+$} です（アクセシビリティ id は \texttt{transport-metronome-volume} と \texttt{-down} / \texttt{-readout} / \texttt{-up}）。読み値は \textbf{0--100}（パーセント）で既定は \textbf{100}、1 回の押下で $\pm$5 動き、範囲外はホスト側でもう一度クランプされます。音量はあくまでプロジェクトのフィールド（\texttt{TransportConfig.metronome\_volume}、\texttt{crates/yeban-model/src/project.rs}）で、変更は同じ \texttt{Op::SetTransportConfig} の構築点を通るため\textbf{取り消し可能でプロジェクトと一緒に保存}されます。エンジンを差し替えず、走帯も止めません。発音側はエンジンスナップショットがパーセントをメトロノーム計画に掛けます。 このステッパーがトランスポートバーにあるのはトランスポートバーの幅が 2200px 以上のときだけです。より狭い場合はオーバーフローパネルに移り、id に \texttt{-overflow} 接尾辞が付きます（\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}）。
+トランスポートバーのメトロノームボタンの隣に三段のステッパーがあります。左が \texttt{$-$}、中央が読み値、右が \texttt{$+$} です（アクセシビリティ id は \texttt{transport-metronome-volume} と \texttt{-down} / \texttt{-readout} / \texttt{-up}）。読み値は \textbf{0--100}（パーセント）で既定は \textbf{100}、1 回の押下で $\pm$5 動き、範囲外はホスト側でもう一度クランプされます。音量はあくまでプロジェクトのフィールド（\texttt{TransportConfig.metronome\_volume}、\texttt{crates/yeban-model/src/project.rs}）で、変更は同じ \texttt{Op::SetTransportConfig} の構築点を通るため\textbf{取り消し可能でプロジェクトと一緒に保存}されます。エンジンを差し替えず、走帯も止めません。発音側はエンジンスナップショットがパーセントをメトロノーム計画に掛けます。 このステッパーがトランスポートバーにあるのはトランスポートバーの幅が 2200px 以上のときだけです。より狭い場合はオーバーフローパネルに移り、id に \texttt{-overflow} 接尾辞が付きます（\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}）。 本マニュアルのレイアウト・ブレークポイント（1440 / 1880 / 2200 など）はすべて論理 px です。物理幅 = 論理幅 $\times$ システムの拡大率であり、150\% 拡大では物理幅 1920 は論理幅 1280 にしかならず、ブレークポイントは論理幅で判定されます。
 
 この段落が説明しているのは画面とモデル層で、MCP の経路では音量を変えられません。MCP の \texttt{setTransportConfig} のペイロードに \texttt{metronomeVolume} フィールドはありません。スキーマが宣言するのは \texttt{kind}、\texttt{metronomeEnabled}、\texttt{countInBars}、\texttt{launchQuantization} だけで、後ろの 3 つはすべて必須です。余分なキーがあるとペイロード全体が拒否され、\texttt{unknownTransportConfigField} が返ります。ペイロードの解析時に音量は既定 100 で仮に埋められるだけで、プロジェクトへ適用するときはプロジェクトの現在値が保たれます。つまり MCP は音量を設定できず、100 に戻すこともありません。前の段落の \texttt{Op::SetTransportConfig} はモデル層の取り消し単位であり、同名の MCP 操作ではありません。両者を混同しないでください。値は線形のパーセントで、dB スケールではありません。0 は無音ですが、メトロノームのスイッチ状態はそのままです。既定 100 のときプロジェクトファイルは \texttt{metronome\_volume} キーを省略し、そのキーのない旧プロジェクトは 100 として読みます。満音量での強拍のピークは 0.5 です。
 

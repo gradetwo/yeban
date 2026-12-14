@@ -298,12 +298,17 @@ La référence de ce chapitre décrit l'interface graphique de bureau ; l'interf
 \subsection{Portée du pliage, MIDI learn et surfaces d'aide}
 
 Portée du pliage par plateforme : la notation canonique \texttt{Cmd/Ctrl+} est
-conservée dans le tableau des stratégies lui-même et dans ce chapitre ; les
-deux surfaces d'affichage la plient vers la forme mono-plateforme --- le
-panneau intégré Aide $\to$ Raccourcis clavier comme la sortie de
-\texttt{--print-shortcuts} affichent \texttt{Cmd+} sur macOS et
-\texttt{Ctrl+} ailleurs. Le pliage ne se limite donc pas au chemin
-d'impression, et le panneau ne conserve pas non plus la forme canonique ; pour
+la table de stratégies elle-même et dans ce chapitre ; trois surfaces
+d'affichage la plient en forme mono-plateforme --- le panneau in-app
+Aide $\to$ Raccourcis clavier, la sortie de \texttt{--print-shortcuts} et les
+indications de raccourci dans les titres de la barre de menus
+affichent \texttt{Cmd+} sur macOS et \texttt{Ctrl+} ailleurs, toutes issues
+d'une seule source (\texttt{ShortcutText.modifier}). Le pliage ne se
+limite donc pas au chemin d'impression, et ni le panneau ni les menus ne
+conservent la forme canonique ; les éléments de menu affichent seulement
+l'indication de touche et n'enregistrent aucun accélérateur : \texttt{MenuItem}
+ne porte pas de \texttt{shortcut:}, chaque touche passe par l'unique
+gestionnaire global et une liaison ne se déclenche jamais deux fois ; pour
 vérifier l'écriture canonique, utilisez ce chapitre ou le code source du
 tableau des stratégies. Les surfaces d'aide ci-dessous sont les exceptions :
 la chaîne d'aide de la barre d'état conserve la forme canonique, tandis que
@@ -401,7 +406,7 @@ Absences, dites explicitement : cette version n'a ni thème à contraste élevé
 Ce paragraphe décrit l'interface et la couche modèle ; la voie MCP ne peut pas changer le volume. La charge utile MCP de \texttt{setTransportConfig} n'a pas de champ \texttt{metronomeVolume} : le schéma ne déclare que \texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars} et \texttt{launchQuantization}, les trois derniers étant tous obligatoires, et toute clé supplémentaire rejette l'ensemble avec \texttt{unknownTransportConfigField}. Au décodage, le volume n'est rempli qu'avec le défaut 100 à titre provisoire ; à l'application au projet, la valeur courante du projet est conservée --- le MCP ne peut donc ni régler le volume ni le remettre à 100. Le \texttt{Op::SetTransportConfig} cité au paragraphe précédent est l'unité d'annulation de la couche modèle, pas l'opération MCP du même nom ; ne confondez pas les deux. La valeur est un pourcentage linéaire, pas une échelle en dB ; 0 vaut silence tandis que l'interrupteur du métronome garde son état ; au défaut 100 le fichier du projet omet la clé \texttt{metronome\_volume}, et un ancien projet sans cette clé lit 100. À plein volume, la crête du temps fort vaut 0.5.
 
 Le compte à rebours n'est pas un interrupteur mais un cycle à trois positions \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host/exports\_library.rs} : après 2 il revient à 0, pas à 1). Il n'agit \textbf{qu'au départ d'un enregistrement} : la touche d'enregistrement lit \texttt{transport.count\_in\_bars} pour dimensionner le décompte, tandis que la lecture normale ne lit jamais ce champ et n'attend ni ne décale son départ à cause de lui. Dans la palette de commandes, cette entrée s'intitule « Basculer le décompte (Cmd/Ctrl+Alt+D) » ; malgré le mot « basculer/interrupteur » du titre, l'action est le cycle à trois paliers ci-dessus, pas un interrupteur à deux états.
-Quand la barre fait moins de 2200 px de large, le sélecteur et le bouton de métronome passent dans le menu « \ldots ». Le clic fait 1 kHz et 4 ms, avec un gain de 0.5 sur le temps fort et de 0.25 sur le temps faible (environ 6 dB d'écart), normalisé en crête et tronqué à 1024 échantillons. L'interrupteur du métronome est coupé par défaut (\texttt{metronome\_enabled=false}) et enregistré avec le projet.
+Quand la barre fait moins de 2200 px de large, le sélecteur et le bouton de métronome passent dans le menu « \ldots ». Le clic fait 1 kHz et 4 ms, avec un gain de 0.5 sur le temps fort et de 0.25 sur le temps faible (environ 6 dB d'écart), normalisé en crête et tronqué à 1024 échantillons. L'interrupteur du métronome est coupé par défaut (\texttt{metronome\_enabled=false}) et enregistré avec le projet. Les points de rupture de mise en page de ce manuel (1440 / 1880 / 2200, entre autres) sont tous en px logiques ; largeur physique = largeur logique $\times$ facteur d'échelle du système, donc à 150\,\% d'échelle un écran de 1920 px physiques ne fait que 1280 px logiques de large, et les points de rupture se jugent sur la largeur logique.
 
 Valeurs par défaut : le métronome démarre coupé et le décompte à 0 mesure (le projet de démonstration prérègle 2 mesures).
 

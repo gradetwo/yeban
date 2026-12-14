@@ -23,8 +23,9 @@ pub use mask::{apply_masks, equal_after_masking, mask_is_effective, mask_rects_f
 pub use png::{PngError, REPO_MAX_FILE_BYTES, encode_rgb8, encode_rgb8_limited, encoded_len};
 pub use port::{KeyCode, Operation, Permission, PointerButton, PortError, UiTestPort, authorize};
 pub use render::{
-    GoldenEvidence, LivePort, RenderError, Tier1Window, artifact_dir, compare_with_dynamic_masking,
-    golden_evidence, report_capability, report_evidence, report_line, write_artifact,
+    DEFAULT_SCALE_FACTOR, GoldenEvidence, LivePort, RenderError, Tier1Window, artifact_dir,
+    compare_with_dynamic_masking, golden_evidence, logical_size_for, report_capability,
+    report_evidence, report_line, write_artifact,
 };
 pub use ssim::{SSIM_THRESHOLD, SsimError, Verdict, compare};
 pub use tree::{

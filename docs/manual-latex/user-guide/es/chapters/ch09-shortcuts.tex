@@ -287,12 +287,16 @@ La referencia de este capítulo describe la GUI de escritorio; la interfaz de te
 \subsection{Alcance del plegado, MIDI learn y superficies de ayuda}
 
 Alcance del plegado por plataforma: la forma canónica \texttt{Cmd/Ctrl+} se
-conserva en la propia tabla de política y en este capítulo; ambas superficies
-de visualización la pliegan a la forma de una sola plataforma --- tanto el
-panel in-app Ayuda $\to$ Atajos de teclado como la salida de
-\texttt{--print-shortcuts} muestran \texttt{Cmd+} en macOS y \texttt{Ctrl+}
-en el resto. El plegado, por tanto, no se limita a la ruta de impresión, y el
-panel tampoco conserva la forma canónica; para comprobar la escritura
+conserva en la propia tabla de política y en este capítulo; tres superficies
+de visualización la pliegan a la forma de una sola plataforma --- el
+panel in-app Ayuda $\to$ Atajos de teclado, la salida de
+\texttt{--print-shortcuts} y las pistas de atajo de los títulos de la barra de
+menús muestran \texttt{Cmd+} en macOS y \texttt{Ctrl+} en el resto, todas de
+una sola fuente (\texttt{ShortcutText.modifier}). El plegado, por tanto, no se
+limita a la ruta de impresión, y ni el panel ni los menús conservan la forma
+canónica; los elementos de menú solo muestran la pista de tecla y no registran
+acelerador: \texttt{MenuItem} no lleva \texttt{shortcut:}, cada tecla pasa por
+el único manejador global y una vinculación nunca se ejecuta dos veces; para comprobar la escritura
 canónica, use este capítulo o el código fuente de la tabla de política. Las
 superficies de ayuda siguientes son las excepciones: la cadena de ayuda de la
 barra de estado conserva la forma canónica, mientras que los chips de atajo de
@@ -386,7 +390,7 @@ Junto al botón del metrónomo en la barra de transporte hay un control escalona
 Este párrafo describe la interfaz y la capa de modelo; la vía MCP no puede cambiar el volumen. La carga útil MCP de \texttt{setTransportConfig} no tiene campo \texttt{metronomeVolume}: el esquema solo declara \texttt{kind}, \texttt{metronomeEnabled}, \texttt{countInBars} y \texttt{launchQuantization}, los tres últimos son obligatorios, y cualquier clave extra rechaza la carga completa con \texttt{unknownTransportConfigField}. Al decodificar, el volumen solo se rellena con el valor por defecto 100 de forma provisional; al aplicarlo al proyecto se conserva el valor actual del proyecto --- así que MCP no puede fijar el volumen ni restablecerlo a 100. El \texttt{Op::SetTransportConfig} citado en el párrafo anterior es la unidad de deshacer de la capa de modelo, no la operación MCP del mismo nombre; no las confunda. El valor es un porcentaje lineal, no una escala en dB; 0 significa silencio mientras el interruptor del metrónomo conserva su estado; con el valor por defecto 100 el archivo del proyecto omite la clave \texttt{metronome\_volume}, y un proyecto antiguo sin esa clave lee 100. A volumen pleno el pico del tiempo fuerte es 0.5.
 
 La cuenta previa no es un interruptor sino un ciclo de tres posiciones \textbf{0 → 1 → 2 → 0} (\texttt{next\_count\_in\_bars}, \texttt{host/exports\_library.rs}: tras 2 vuelve a 0, no a 1). Solo actúa \textbf{al iniciar una grabación}: la tecla de grabación lee \texttt{transport.count\_in\_bars} para dimensionar la cuenta previa, mientras que la reproducción normal nunca lee ese campo ni espera ni desplaza su inicio por él. En la paleta de comandos esta entrada se titula «Alternar cuenta de entrada (Cmd/Ctrl+Alt+D)»; pese a la palabra «alternar/interruptor» del título, la acción es el ciclo de tres pasos anterior, no un interruptor de dos estados.
-Cuando la barra es más estrecha que 2200 px, el control escalonado y el botón del metrónomo pasan al menú emergente «\ldots». El clic es de 1 kHz y 4 ms, con ganancia 0.5 en el pulso fuerte y 0.25 en el débil (unos 6 dB de diferencia), normalizado en pico y truncado a 1024 fotogramas. El interruptor del metrónomo está apagado por defecto (\texttt{metronome\_enabled=false}) y se guarda con el proyecto.
+Cuando la barra es más estrecha que 2200 px, el control escalonado y el botón del metrónomo pasan al menú emergente «\ldots». El clic es de 1 kHz y 4 ms, con ganancia 0.5 en el pulso fuerte y 0.25 en el débil (unos 6 dB de diferencia), normalizado en pico y truncado a 1024 fotogramas. El interruptor del metrónomo está apagado por defecto (\texttt{metronome\_enabled=false}) y se guarda con el proyecto. Los puntos de ruptura de diseño de este manual (1440 / 1880 / 2200, entre otros) son todos px lógicos; el ancho físico = ancho lógico $\times$ factor de escala del sistema, así que con una escala del 150\,\% una pantalla de 1920 px físicos solo tiene 1280 px lógicos de ancho, y los puntos de ruptura se juzgan por el ancho lógico.
 
 Valores por defecto: el metrónomo empieza apagado y la cuenta previa en 0 compases (el proyecto de demostración preajusta 2 compases).
 
