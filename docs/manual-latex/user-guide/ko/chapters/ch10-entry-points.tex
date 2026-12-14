@@ -51,7 +51,7 @@ MIDI 학습의 입구는 데스크톱 GUI 한 곳뿐입니다. 「설정 $\to$ M
 \begin{description}
   \item[\texttt{--open <path>}] 지정한 프로젝트를 직접 연다(GUI 또는 배치). 공백이 있는 경로는 셸 따옴표로 감싸세요(상대 경로는 현재 디렉터리 기준으로 해석되며 합법적인 Unicode 경로가 지원됩니다).
   \item[\texttt{<경로>.yeban}] 옵션 없는 경로는 \texttt{--open}과 같습니다. 존재하는 파일을 가리켜야 하며, \texttt{--open}과 함께 주면 거부됩니다.
-  \item[\texttt{--export-wav}] 전체 믹스를 내보낸다(확장자에 따라 WAV/FLAC/MP3/OGG 지원). \texttt{--wav-frames}로 프레임 단위 렌더 길이를 지정하고, \texttt{--render-threads}로 오프라인 병렬 렌더 동시성을 제어하며, 마스터링을 위해 \texttt{--loudness-target}, \texttt{--true-peak-ceiling}, \texttt{--mastering-clipper}와 함께 사용한다. 목표에서 0.5 LU를 넘게 벗어나면 명시적으로 실패하고 파일을 쓰지 않는다. 반면 True Peak 상한이 게인을 제한하면 목표 미달은 예상된 결과이며, \texttt{bound=TruePeakCeiling}을 보고하는 영수증과 함께 내보내기는 성공한다. 조용히 품질을 낮추지는 않는다.
+  \item[\texttt{--export-wav}] 전체 믹스를 내보낸다(확장자에 따라 WAV/FLAC/MP3/OGG/BW64 지원). \texttt{--wav-frames}로 프레임 단위 렌더 길이를 지정하고, \texttt{--render-threads}로 오프라인 병렬 렌더 동시성을 제어하며, 마스터링을 위해 \texttt{--loudness-target}, \texttt{--true-peak-ceiling}, \texttt{--mastering-clipper}와 함께 사용한다. 목표에서 0.5 LU를 넘게 벗어나면 명시적으로 실패하고 파일을 쓰지 않는다. 반면 True Peak 상한이 게인을 제한하면 목표 미달은 예상된 결과이며, \texttt{bound=TruePeakCeiling}을 보고하는 영수증과 함께 내보내기는 성공한다. 조용히 품질을 낮추지는 않는다.
   \item[\texttt{--export-stems <dir>}] MCP 도구와 동일한 백엔드로 스템을 병렬로 내보낸다. 트랙 선택 스위치(\texttt{--stems-track-ids}, ULID 목록)로 나열한 트랙만 내보낼 수 있으며, \texttt{--render-threads}로 동시성을 제어한다.
   \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline을 LRC로 내보내기(8장 참조). 영수증은 \texttt{exported-lyrics:} 한 줄.
   \item[\texttt{--apply-ops}] 편집 작업 파일을 하나의 배치로 커밋한다.
@@ -59,6 +59,7 @@ MIDI 학습의 입구는 데스크톱 GUI 한 곳뿐입니다. 「설정 $\to$ M
   \item[\texttt{--export-musicxml <파일>}] 현재 프로젝트를 MusicXML 텍스트로 내보낸다(내보내기 장의 「MusicXML 내보내기」 참고). 음표가 있는 MIDI 트랙마다 파트 하나, 루프는 첫 패스만, 대상이 이미 있으면 한 바이트도 쓰지 않고 거부한다.
   \item[\texttt{--export-song-overview}] 곡 전체 개요(구현의 열 순서: 긴장감, 음의 소밀, 주파수 대역 및 이상 징후 요약)를 내보낸다. \texttt{--export-song-overview-html}은 시각적 HTML 보고서를 내보낸다. \texttt{--overview-score-only}는 이 둘의 기준 수식어로, 전체 렌더링을 건너뛰고 악보만 분석한다.
   \item[\texttt{--print-shortcuts}] 단축키 정책 표를 출력한다(GUI의 도움말 $\to$ 단축키와 동일한 단축키 정책 표의 판정 결과).
+  \item[\texttt{--track-sampler}] SFZ 악기를 트랙에 장착한다(\texttt{--sampler-track}으로 대상 트랙 지정). 전체 등록은 저장소의 \texttt{docs/cli-reference.md} §7 참조. \texttt{--export-elements <경로>}는 의미 요소 레지스트리를 파일에 원자적으로 쓰며, \texttt{--dump-elements}와 함께 주면 출력과 저장을 모두 한다.
   \item[\texttt{--headless}] 디스플레이가 없는 머신에서 실행한다.
 \end{description}
 

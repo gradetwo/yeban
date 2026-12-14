@@ -5702,8 +5702,8 @@ msgstr "`{}` est un nom de périphérique Windows réservé et ne peut pas servi
 msgid "文件名 `{}` 过长（{} 个 UTF-16 单元，上限 255）。请缩短文件名后再试。"
 msgstr "Le nom de fichier `{}` est trop long ({} unités UTF-16 ; limite 255). Raccourcissez le nom et réessayez."
 
-msgid "保存路径总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
-msgstr "Le chemin d'enregistrement total fait {} unités UTF-16 et atteint la limite Windows classique de 260. La boîte de dialogue a peut-être tronqué le nom ; rien n'a été écrit. Raccourcissez le dossier ou le nom et réessayez."
+msgid "保存路径 `{}` 总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
+msgstr "Le chemin d'enregistrement total `{}` fait {} unités UTF-16 et atteint la limite Windows classique de 260. La boîte de dialogue a peut-être tronqué le nom ; rien n'a été écrit. Raccourcissez le dossier ou le nom et réessayez."
 
 msgid "先选中音符，再改通道"
 msgstr "Sélectionnez d'abord une note, puis changez son canal"

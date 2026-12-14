@@ -51,7 +51,20 @@ fn overlong_save_as_is_refused_not_silently_shortened() {
     let target = path_with_total_chars(264, " 导出.yeban");
     let parsed = parse_save_path(&target);
     match parsed {
-        Err(SavePathError::PathTooLong { units }) => assert_eq!(units, 264),
+        Err(err @ SavePathError::PathTooLong { units, .. }) => {
+            assert_eq!(units, 264);
+            // T-FIX-2019413: the prompt must carry the concrete path, as the
+            // nine-language manual ch02 overview promises.
+            let shown = err.to_string();
+            assert!(
+                shown.contains(&target),
+                "PathTooLong display must contain the full path, got {shown}"
+            );
+            assert!(
+                shown.contains("264"),
+                "PathTooLong display must contain the unit count, got {shown}"
+            );
+        }
         other => panic!("264-char save target must be refused before any write, got {other:?}"),
     }
     assert!(
@@ -76,7 +89,18 @@ fn non_bmp_path_at_260_utf16_units_is_refused() {
         "the old char count must be under 260"
     );
     match parse_save_path(&target) {
-        Err(SavePathError::PathTooLong { units }) => assert_eq!(units, 260),
+        Err(err @ SavePathError::PathTooLong { units, .. }) => {
+            assert_eq!(units, 260);
+            let shown = err.to_string();
+            assert!(
+                shown.contains(&target),
+                "PathTooLong display must contain the full path, got {shown}"
+            );
+            assert!(
+                shown.contains("260"),
+                "PathTooLong display must contain the unit count, got {shown}"
+            );
+        }
         other => panic!("260-UTF-16-unit path must be refused, got {other:?}"),
     }
 }

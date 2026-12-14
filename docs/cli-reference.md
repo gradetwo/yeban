@@ -207,7 +207,41 @@ yeban-app --sampler-track <idA> --track-sampler a.sfz \
   `--headless` 一个 Slint 对象都不构造 ⇒ 接受本开关但**不生效**（与 `--theme` 同款，不静默报成功）。
 - `--open-plugin-editor` 走的是 GUI 路径，**不**打印无窗口握手行；重复给 ⇒ 用法错误（退出码 **2**）。
 
-## 10. 组合规则速查
+## 10. 乐器库探针与离线录音（`--probe-instruments` / `--record-wav` 族）
+
+### `--probe-instruments`
+
+**只读**诊断读数：把乐器库内 `manifest.json × 库根` 的每一条 SFZ 逐条跑**字节探针**
+（与点击装乐器**同一条**判据，⛔ 不是内存正弦探测），逐条打印可装 / 缺样本（逐字原因）/
+SFZ 读不出来，最后一行给 `total=… installable=… missing=…` 汇总。**不写**库根与工程，
+不开窗口。⚠ 慢：真库全量一次约 10 分钟。
+
+- **组合禁令**：不与别的参数组合——多给任何参数（或写成 `--probe-instruments=<值>`）
+  都是用法错误，退出码 **2**。`--help` / `--version` 在场时按帮助 / 版本处理，不跑探针。
+
+### `--record-wav <path>` / `--record-seconds <n>` / `--record-source <s>`
+
+把一段声音录成 24-bit WAV 落到 `<path>`（⛔ 不是声卡采集；音源是工程离线渲染或内存
+正弦）。报告行：`recorded-wav: path=… frames=… dropped=… bytes=… source=…`，另带
+`secondsSource=… projectEndSeconds=…` 说明时长口径。录音失败（落盘等）退出码 **5**。
+
+| 开关 | 作用 | 缺省 / 域 |
+| :--- | :--- | :--- |
+| `--record-wav <path>` | 录音落点；重复给 ⇒ 用法错误（退出码 **2**） | 必给（本族主开关） |
+| `--record-seconds <n>` | 录制秒数 | 不给时取工程可闻末端；空工程（无可闻末端）取 **2.0** 秒；非数字 ⇒ 用法错误（退出码 **2**）；单独给（不带 `--record-wav`）⇒ 用法错误（退出码 **2**） |
+| `--record-source <s>` | 音源 | `project`（**默认**）= 工程离线渲染的声音（与 `--export-wav` 同一条核心与同一种子，逐位一致）；`tone` = 内存正弦 440 Hz 测试音；其余值 ⇒ 用法错误（退出码 **2**） |
+
+组合语义：
+
+- 与 `--sfz <path>` 同给（`project` 音源）⇒ 录的就是**该 SFZ 音色**的声音；
+  `tone` 音源则录内存正弦，不受 `--sfz` 影响。
+- 与 `--track-sampler` 同给（`project` 音源、未给 `--sfz`）⇒ 录音在**副本**上先跑一次
+  采样器绑定再录，录到的是绑定后的音色（见 §7）。
+- `--record-source` / `--record-seconds` 重复给以**最后一个**为准（与 `--record-wav`
+  的重复即用法错误不同）。
+
+## 11. 组合规则速查
+
 
 单独给即用法错误的修饰（`--help` 末段逐条列出）：`--slice-out` / `--slice-transform` /
 `--slice-base-key` / `--slice-cuts` / `--slice-min-gap-ms` / `--slice-threshold-db`（都要跟 `--slice-audio`）、
@@ -215,6 +249,8 @@ yeban-app --sampler-track <idA> --track-sampler a.sfz \
 `--stems-track-ids`（要跟 `--export-stems`）、`--render-threads`（要跟 `--export-wav`）、
 `--sampler-track`（要跟 `--track-sampler`；两个开关的条数对不上 / 同一个目标轨指定两次
 = 用法错误，退出码 **2**）。
+`--record-seconds`（要跟 `--record-wav`，单独给 = 用法错误，退出码 **2**）。
+`--probe-instruments` 不与任何别的参数组合（组合 = 用法错误，退出码 **2**，见 §10）。
 `--midi-in-seconds` / `--midi-in-write-notes` / `--midi-in-render` / `--midi-in-track`
 （都要跟 `--midi-in`；逐字文案 ``必须与 `--midi-in` 一起给（⛔ 单独给会被静默忽略）``，
 退出码 **2**）。
