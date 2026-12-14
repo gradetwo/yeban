@@ -11,7 +11,7 @@ use hound::{SampleFormat, WavReader, WavSpec, WavWriter};
 use yeban_model::path_limits::windows_path_limit_violation;
 
 use crate::dither::{BitDepth, PcmBuffer};
-use crate::rf64::PcmFormat;
+use crate::rf64::{ContainerKind, ContainerPlan, PcmFormat, requires_rf64};
 
 /// `hound` 桥接错误。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -314,7 +314,27 @@ pub fn preflight_wav_target(target: WavWriteTarget<'_>) -> Result<(), WavPublish
     check_wav_target_path(target.path(), &temp_path)
 }
 
+/// 普通 WAV 的容器计划：预估文件大小超过 RIFF 上限时自动升级 RF64
+/// （`ContainerPlan` 单一定义头部/`ds64` 逻辑，T-FIX-2019512）。
+fn plain_wav_container_plan(
+    format: &PcmFormat,
+    payload_len: u64,
+    frame_count: u64,
+) -> ContainerPlan {
+    ContainerPlan::for_payload(ContainerKind::Riff, *format, payload_len, frame_count, None)
+}
+
+/// 该计划是否已越过 RIFF 上限、必须写 RF64 头。判据与
+/// `ContainerPlan::for_payload` 的升级条件等价：未升级时
+/// `riff_size + 8` 就是预估文件大小，升级后还多出 `ds64` 头。
+fn plan_upgrades_to_rf64(plan: &ContainerPlan) -> bool {
+    requires_rf64(plan.sizes.riff_size.saturating_add(8))
+}
+
 /// Stage and sync a WAV before publishing it with the requested target policy.
+///
+/// 预估超过 4 GiB 时自动写 RF64/`ds64` 头（与 MCP 同一升级口径），
+/// 不再静默写出长度字段溢出的普通 RIFF；未超限时输出与现状逐字节一致。
 pub fn write_plain_wav_to_target(
     target: WavWriteTarget<'_>,
     format: &PcmFormat,
@@ -324,6 +344,14 @@ pub fn write_plain_wav_to_target(
     check_wav_target_path(target.path(), &temp_path)?;
     check_match(format, buffer)?;
     let spec = hound_spec(format)?;
+    let frame_count =
+        u64::try_from(buffer.len() / usize::from(format.channels.max(1))).unwrap_or(u64::MAX);
+    let plan = plain_wav_container_plan(
+        format,
+        u64::try_from(buffer.byte_len()).unwrap_or(u64::MAX),
+        frame_count,
+    );
+    let rf64_plan = plan_upgrades_to_rf64(&plan).then_some(plan);
     let file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -333,7 +361,7 @@ pub fn write_plain_wav_to_target(
             action: "创建临时 WAV",
             detail: source.to_string(),
         })?;
-    let outcome = write_temporary_then_commit(&temp_path, target, spec, buffer, file);
+    let outcome = write_temporary_then_commit(&temp_path, target, spec, buffer, file, rf64_plan);
     if outcome.is_err() {
         let _ = fs::remove_file(&temp_path);
     }
@@ -391,6 +419,7 @@ fn write_temporary_then_commit(
     spec: hound::WavSpec,
     buffer: &PcmBuffer,
     file: File,
+    rf64_plan: Option<ContainerPlan>,
 ) -> Result<WavDurability, WavPublishError> {
     let target = destination.path();
     #[cfg(test)]
@@ -398,7 +427,9 @@ fn write_temporary_then_commit(
     #[cfg(not(test))]
     let has_injected_fault = false;
 
-    if !has_injected_fault
+    if !has_injected_fault && let Some(plan) = &rf64_plan {
+        write_rf64_temporary(file, target, temp_path, plan, buffer)?;
+    } else if !has_injected_fault
         && let Some(result) =
             try_write_wav_fast(file.try_clone().ok(), target, temp_path, spec, buffer)
     {
@@ -558,39 +589,8 @@ fn try_write_wav_fast(
         }));
     }
 
-    const CHUNK_BYTES: usize = 65_536;
-    let mut scratch = [0u8; CHUNK_BYTES];
     let write_res: std::io::Result<()> = (|| {
-        match buffer {
-            PcmBuffer::Int16(samples) => {
-                for chunk in samples.chunks(CHUNK_BYTES / 2) {
-                    let bytes = &mut scratch[..chunk.len() * 2];
-                    for (dst, &s) in bytes.as_chunks_mut::<2>().0.iter_mut().zip(chunk) {
-                        *dst = s.to_le_bytes();
-                    }
-                    out.write_all(bytes)?;
-                }
-            }
-            PcmBuffer::Int24(samples) => {
-                for chunk in samples.chunks(CHUNK_BYTES / 3) {
-                    let bytes = &mut scratch[..chunk.len() * 3];
-                    for (dst, &s) in bytes.as_chunks_mut::<3>().0.iter_mut().zip(chunk) {
-                        let b = s.to_le_bytes();
-                        *dst = [b[0], b[1], b[2]];
-                    }
-                    out.write_all(bytes)?;
-                }
-            }
-            PcmBuffer::Float32(samples) => {
-                for chunk in samples.chunks(CHUNK_BYTES / 4) {
-                    let bytes = &mut scratch[..chunk.len() * 4];
-                    for (dst, &s) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(chunk) {
-                        *dst = s.to_le_bytes();
-                    }
-                    out.write_all(bytes)?;
-                }
-            }
-        }
+        write_pcm_payload(&mut out, buffer)?;
         if pad == 1 {
             out.write_all(&[0u8])?;
         }
@@ -621,6 +621,86 @@ fn try_write_wav_fast(
         }));
     }
     Some(Ok(()))
+}
+
+/// 把 PCM 缓冲按小端交织字节流分块写出（`data` chunk 负载本体，
+/// 与 [`PcmBuffer::to_le_bytes`] 逐字节一致，不整份物化负载）。
+fn write_pcm_payload(out: &mut impl std::io::Write, buffer: &PcmBuffer) -> std::io::Result<()> {
+    const CHUNK_BYTES: usize = 65_536;
+    let mut scratch = [0u8; CHUNK_BYTES];
+    match buffer {
+        PcmBuffer::Int16(samples) => {
+            for chunk in samples.chunks(CHUNK_BYTES / 2) {
+                let bytes = &mut scratch[..chunk.len() * 2];
+                for (dst, &sample) in bytes.as_chunks_mut::<2>().0.iter_mut().zip(chunk) {
+                    *dst = sample.to_le_bytes();
+                }
+                out.write_all(bytes)?;
+            }
+        }
+        PcmBuffer::Int24(samples) => {
+            for chunk in samples.chunks(CHUNK_BYTES / 3) {
+                let bytes = &mut scratch[..chunk.len() * 3];
+                for (dst, &sample) in bytes.as_chunks_mut::<3>().0.iter_mut().zip(chunk) {
+                    let raw = sample.to_le_bytes();
+                    *dst = [raw[0], raw[1], raw[2]];
+                }
+                out.write_all(bytes)?;
+            }
+        }
+        PcmBuffer::Float32(samples) => {
+            for chunk in samples.chunks(CHUNK_BYTES / 4) {
+                let bytes = &mut scratch[..chunk.len() * 4];
+                for (dst, &sample) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(chunk) {
+                    *dst = sample.to_le_bytes();
+                }
+                out.write_all(bytes)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// 超过 RIFF 上限的普通 WAV：写 `ContainerPlan` 的 RF64/`ds64` 头，
+/// 负载分块流式写出（不整份物化），刷盘后由外层原子发布。
+fn write_rf64_temporary(
+    file: File,
+    target: &Path,
+    temp_path: &Path,
+    plan: &ContainerPlan,
+    buffer: &PcmBuffer,
+) -> Result<(), WavPublishError> {
+    use std::io::Write as _;
+    let mut out = BufWriter::with_capacity(256 * 1024, file);
+    out.write_all(&plan.header_bytes())
+        .map_err(|source| WavError::Io {
+            path: target.to_path_buf(),
+            action: "写 RF64 头",
+            detail: source.to_string(),
+        })?;
+    write_pcm_payload(&mut out, buffer).map_err(|source| WavError::Io {
+        path: target.to_path_buf(),
+        action: "写 WAV 样本",
+        detail: source.to_string(),
+    })?;
+    if buffer.byte_len() % 2 == 1 {
+        out.write_all(&[0u8]).map_err(|source| WavError::Io {
+            path: target.to_path_buf(),
+            action: "写 WAV 样本",
+            detail: source.to_string(),
+        })?;
+    }
+    let file = out.into_inner().map_err(|source| WavError::Io {
+        path: target.to_path_buf(),
+        action: "写完 RF64 头",
+        detail: source.into_error().to_string(),
+    })?;
+    file.sync_all().map_err(|source| WavError::Io {
+        path: temp_path.to_path_buf(),
+        action: "刷盘临时 WAV",
+        detail: source.to_string(),
+    })?;
+    Ok(())
 }
 
 /// 逐样本写入；任一样本失败都由外层删除临时文件，目标仍是旧内容。
@@ -1773,5 +1853,85 @@ impl ChunkLayout {
                 .map(|chunk| (chunk.fourcc, chunk.payload_len))
                 .collect(),
         })
+    }
+}
+
+#[cfg(test)]
+mod rf64_upgrade_tests {
+    use super::*;
+    use crate::rf64::{SENTINEL_U32, parse_container};
+
+    /// 边界判据（T-FIX-2019512）：预估恰在阈值下走 RIFF，超阈值升级
+    /// RF64 且 `ds64` 长度三元组正确；不真写 4 GiB，只测计划层。
+    #[test]
+    fn plain_wav_plan_upgrades_to_rf64_past_riff_limit() {
+        // 立体声 24-bit 整数：fmt chunk 24 字节，无 fact，头共 44 字节。
+        let format = PcmFormat::integer(2, 48_000, 24);
+        let under_payload = u64::from(SENTINEL_U32) - 45;
+        let under = plain_wav_container_plan(&format, under_payload, under_payload / 6);
+        assert_eq!(under.kind, ContainerKind::Riff);
+        assert!(!plan_upgrades_to_rf64(&under));
+
+        let over_payload = u64::from(SENTINEL_U32) - 43;
+        let over = plain_wav_container_plan(&format, over_payload, over_payload / 6);
+        assert_eq!(over.kind, ContainerKind::Rf64);
+        assert!(plan_upgrades_to_rf64(&over));
+        assert_eq!(over.sizes.data_size, over_payload);
+        assert_eq!(over.sizes.sample_count, over_payload / 6);
+        assert_eq!(over.sizes.riff_size, 44 + 36 + over_payload - 8);
+        let header = over.header_bytes();
+        assert_eq!(header.len(), 80);
+        assert_eq!(&header[0..4], b"RF64");
+        assert_eq!(&header[4..8], &SENTINEL_U32.to_le_bytes());
+        assert_eq!(&header[12..16], b"ds64");
+        assert_eq!(&header[72..76], b"data");
+        assert_eq!(&header[76..80], &SENTINEL_U32.to_le_bytes());
+    }
+
+    /// RF64 流式写出（奇数负载带补位）能被本 crate 读取器解析回来。
+    #[test]
+    fn rf64_streamed_write_round_trips_through_parser() {
+        let dir = std::env::temp_dir().join(format!("yeban-rf64-upgrade-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let temp = dir.join("streamed.wav.tmp");
+        let target = dir.join("streamed.wav");
+        let format = PcmFormat::integer(1, 48_000, 24);
+        let buffer = PcmBuffer::Int24(vec![0x010203, -0x040506, 7]);
+        let plan = ContainerPlan::for_payload(
+            ContainerKind::Rf64,
+            format,
+            buffer.byte_len() as u64,
+            3,
+            None,
+        );
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+            .unwrap();
+        write_rf64_temporary(file, &target, &temp, &plan, &buffer).unwrap();
+        let bytes = std::fs::read(&temp).unwrap();
+        assert_eq!(bytes.len(), 80 + 9 + 1);
+        let parsed = parse_container(&bytes).unwrap();
+        assert_eq!(parsed.kind, ContainerKind::Rf64);
+        assert_eq!(parsed.sizes.data_size, 9);
+        assert_eq!(parsed.sizes.sample_count, 3);
+        assert_eq!(&bytes[parsed.data.clone()], &buffer.to_le_bytes()[..]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 未超限仍写普通 RIFF，文件长度与现状一致。
+    #[test]
+    fn small_plain_wav_still_writes_riff() {
+        let dir = std::env::temp_dir().join(format!("yeban-riff-small-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("small.wav");
+        let format = PcmFormat::integer(2, 48_000, 16);
+        let buffer = PcmBuffer::Int16(vec![1, -2, 3, -4]);
+        write_plain_wav_to_target(WavWriteTarget::Replace(&target), &format, &buffer).unwrap();
+        let bytes = std::fs::read(&target).unwrap();
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(bytes.len(), 44 + 8);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

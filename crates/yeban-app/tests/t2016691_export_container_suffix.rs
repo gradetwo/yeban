@@ -4,7 +4,7 @@
 //! 三例后果逐例覆盖：
 //! (a) 对话框选 MP3/FLAC/OGG 而路径仍是默认 `.wav` ⇒ 拒绝，且不落字节；
 //! (b) 选 WAV 而路径是 `.mp3`/`.flac`/`.ogg` ⇒ 拒绝（旧行为被后缀静默覆盖）；
-//! (c) 选 WAV 而路径是 `.bw64`/`.rf64` ⇒ 拒绝（`.rf64` 另给「本构建没有 RF64 写入器」的专文）。
+//! (c) 选 WAV 而路径是 `.bw64`/`.rf64` ⇒ 拒绝（`.rf64` 另给「界面与 CLI 没有可选的 RF64 容器」的专文）。
 //!
 //! 红对照：`legacy_planned_container` 逐字复刻基线 `2895d5873` 的
 //! `lossy_container_for_path(path).unwrap_or(options.container)`，证明同输入下旧规则产出的容器
@@ -238,7 +238,7 @@ fn case_b_wav_selection_on_lossy_suffixes_is_refused() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// (c) 选 WAV 而路径为 `.bw64` / `.rf64`（后者是本构建没有写入器的后缀）。
+/// (c) 选 WAV 而路径为 `.bw64` / `.rf64`（后者是界面与 CLI 没有可选容器的后缀）。
 #[test]
 fn case_c_wav_selection_on_bw64_and_rf64_is_refused() {
     let dir = scratch("case-c");
@@ -254,7 +254,7 @@ fn case_c_wav_selection_on_bw64_and_rf64_is_refused() {
     let rf64_reason = refusal(export_adm(&rf64, ExportContainer::Wav));
     assert!(
         rf64_reason.contains(".rf64") && rf64_reason.contains("RF64"),
-        "`.rf64` 的拒绝必须点明本构建没有 RF64 写入器: {rf64_reason}"
+        "`.rf64` 的拒绝必须点明界面与 CLI 没有可选的 RF64 容器: {rf64_reason}"
     );
     assert_no_bytes(&rf64);
 

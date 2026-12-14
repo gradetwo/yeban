@@ -34,7 +34,7 @@ pub(crate) fn parse_wav_bit_depth_token(input: &str) -> Option<BitDepth> {
 /// 导出容器。`Wav` 是缺省（与改动前逐字节相同）；`Bw64` 才允许 ADM；
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ExportContainer {
-    /// 普通 RIFF/RF64 WAV（缺省）。
+    /// 普通 WAV（缺省；未超限 RIFF 头，超 4 GiB 自动升级 RF64 头）。
     #[default]
     Wav,
     /// BW64（ETSI BS.2088），可携带 ADM 四个 XML/binary 块。
@@ -96,12 +96,9 @@ impl ExportContainer {
 /// `T-FIX-2016544`（裁决 3621 O-02）：`.bw64` 曾被漏掉 ⇒ 落回调用方给的缺省容器
 /// （通常是 `Wav`），`--export-wav out.bw64` 会写出一个**普通的 RIFF/WAVE**。
 /// 这里补齐映射；`.rf64` / `.wav` / `.wave` 仍返回 `None` ——
-/// `.wav` / `.wave` 由调用方给的缺省容器承载；`.rf64` 本构建没有 RF64
-/// 写入器，由 [`planned_export_container`] 在渲染前响亮拒绝，绝不落回 `Wav`。
-///
-/// `.wav` / `.wave` 由 `Wav` 容器承载（普通 RIFF 头，超过 4 GiB 不自动升级；
-/// 自动升级只发生在 MCP 的 `ContainerPlan` 路径），`.rf64` 没有对应容器，
-/// 落回 `Wav` 后由 [`planned_export_container`] 响亮拒绝。
+/// `.wav` / `.wave` 由 `Wav` 容器承载（未超限普通 RIFF 头，超过 4 GiB
+/// 自动升级 RF64 头，与 MCP 同一口径）；`.rf64` 界面与 CLI 没有可选的
+/// RF64 容器，由 [`planned_export_container`] 在渲染前响亮拒绝，绝不落回 `Wav`。
 #[must_use]
 pub fn container_for_export_path(path: &std::path::Path) -> Option<ExportContainer> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
@@ -129,7 +126,7 @@ pub fn container_preset_for_export_path(path: &std::path::Path) -> ExportContain
 
 /// 后缀 ⇒ 该后缀**唯一**允许写出的容器（大小写不敏感）。
 ///
-/// `None` = GUI/CLI 没有容器会写该后缀：`.rf64`（RF64 只经 MCP 格式写出）与未知后缀。
+/// `None` = GUI/CLI 没有容器会写该后缀：`.rf64`（无可选 RF64 容器；强制 RF64 只经 MCP 格式，普通 WAV 超限自动升级）与未知后缀。
 #[must_use]
 pub fn container_for_export_suffix(extension: &str) -> Option<ExportContainer> {
     match extension.to_ascii_lowercase().as_str() {
@@ -160,7 +157,7 @@ pub fn planned_export_container(
         Some(from_suffix) => from_suffix,
         None if lowered == "rf64" => {
             return Err(WavExportError::Write(format!(
-                "导出被拒绝：所选容器 {selected} 与输出文件后缀 `.{extension}` 不一致 —— 本构建没有任何容器会写 RF64 块（`Wav` 只写 RIFF 头、`Bw64` 写 BS.2088），`.rf64` 必然名实不符。要写 {selected}，请把后缀改成 `.{canonical}`；要保住 `.{extension}`，本程序没有对应容器可写，请改用 `.wav`（RIFF）或 `.bw64`。",
+                "导出被拒绝：所选容器 {selected} 与输出文件后缀 `.{extension}` 不一致 —— 界面与 CLI 没有可选的 RF64 容器（`Wav` 未超限写 RIFF 头、超 4 GiB 自动升级 RF64 头，`Bw64` 写 BS.2088），`.rf64` 必然名实不符。要写 {selected}，请把后缀改成 `.{canonical}`；要保住 `.{extension}`，本程序没有对应容器可写，请改用 `.wav` 或 `.bw64`。",
                 selected = selected.name(),
                 canonical = selected.canonical_suffix(),
             )));
@@ -2407,7 +2404,7 @@ mod t2016544_tests {
         );
         // .rf64 无容器可写（planned_export_container 渲染前拒绝）；.wav 走缺省容器。
 
-        // .wav 由 Wav 容器承载（普通 RIFF，不自动升级）；.rf64 无对应容器。
+        // .wav 由 Wav 容器承载（未超限 RIFF，超 4 GiB 自动升级 RF64）；.rf64 无可选容器。
         assert_eq!(container_for_export_path(Path::new("/tmp/out.rf64")), None);
         assert_eq!(container_for_export_path(Path::new("/tmp/out.wav")), None);
     }

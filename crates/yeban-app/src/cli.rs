@@ -350,7 +350,7 @@ pub fn usage_text() -> String {
   --export-wav <path>      把当前工程**离线渲染**成音频 (默认 24-bit 立体声 WAV, 时长取工程可闻末端):
                            输出后缀决定容器: {export_suffixes} (.mp3 CBR 192 kbps /
                            .ogg Vorbis q4.0 / .flac 无损 / .bw64 BS.2088; .rf64 过后缀门
-                           但本构建无 RF64 写入器, 落盘前响亮拒绝); 音源默认
+                           但 GUI/CLI 无可选 RF64 容器, 落盘前响亮拒绝); 音源默认
                            是**引擎音源** (与实时同一条装配; 给 `--sfz` 时改用该 SFZ); 最小音源
                            (**方波 + 首尾包络**) 仅作回退/判据对照, 不是默认音源;
                            与 --export-midi 同族: 不给 --open 时导出演示工程;

@@ -40,11 +40,11 @@
 这两个有损参数固定不可调：MP3 码率 192 kbps 与 OGG quality 4.0 是产品缺省，GUI、CLI 与 MCP 都没有对应开关。
 
 母带渲染另有异步对偶入口：\texttt{yeban\_render\_master\_start} 提交后台渲染并返回 \texttt{renderId}，\texttt{yeban\_render\_master\_status} 按 \texttt{renderId} 轮询进度与结果；行为细节以 \path{docs/mcp/tools/yeban_render_master_start.md} 与 \path{docs/mcp/tools/yeban_render_master_status.md} 为准。
-经 MCP 导出时，文件超过 4 GiB 会自动切换为 RF64 头（RIFF 上限为 4 GiB $-$ 1）；界面与 CLI 的普通 WAV 不做此升级，文件名写 \texttt{.rf64} 后缀会被响亮拒绝——界面与 CLI 没有 RF64 容器可选，RF64 头只由 MCP 超限自动升级或 MCP 的 \texttt{rf64} 格式强制产生。界面没有 RF64 按钮：MCP 的该切换是自动行为，不可选也不可关。
+普通 WAV（界面、CLI 与 MCP）文件超过 4 GiB 会自动切换为 RF64 头（RIFF 上限为 4 GiB $-$ 1），文件名写 \texttt{.rf64} 后缀会被响亮拒绝——界面与 CLI 没有 RF64 容器可选，RF64 头只由超限自动升级或 MCP 的 \texttt{rf64} 格式强制产生。界面没有 RF64 按钮：该切换是自动行为，不可选也不可关。
 
 另有三处口径只在某一侧成立，容易混用：\textbf{采样率}——界面与命令行要求导出采样率等于工程采样率，不一致以 \texttt{SampleRateMismatch} 拒绝且不写文件；MCP 的 \texttt{yeban\_render\_master} 的 \texttt{sampleRate} 缺省即工程率（原样透传、不重采样）；显式给不同值时引擎以该率直接渲染，素材在解码时按目标率重采样（属导入档），不是对已渲染结果再重采样，非法值仍拒绝。\textbf{位深缺省}四处不同：界面跟随工程（模型缺省 \texttt{32f}），命令行缺省 \texttt{24}，MCP 恒 \texttt{24} 且无位深参数，分轨恒 \texttt{32f}；可写值只有 \texttt{16}/\texttt{24}/\texttt{32f} 三种，裸 \texttt{32} 被拒。\textbf{声道}——母线限制器支持单声道与立体声，单声道导出（包括预检自动打开限制器）同样做峰值限制；单声道素材按单声道落盘，不做上混。
 
-命令行与 MCP 的位深/声道面再明示四条：CLI 用 \texttt{--wav-bit-depth}（\texttt{16}/\texttt{24}/\texttt{32f}，缺省 \texttt{24}、不跟随工程位深）与 \texttt{--wav-sample-rate}（只接受工程采样率）选位深与采样率，\texttt{.flac} 与 \texttt{.bw64} 后缀在 CLI 同样可用，\texttt{32f} 配 FLAC 在 CLI 与界面一样响亮拒绝、不写文件。MCP 的母带与分轨没有 \texttt{bitDepth} 参数、也没有声道参数：母带恒 24 位立体声，分轨恒 \texttt{32f}，无位深/声道可选；录音工具 \texttt{yeban\_record\_wav} 另有 \texttt{channels}（只接受 \texttt{1}/\texttt{2}，缺省 \texttt{2}）。RF64 只经 MCP 的 \texttt{rf64} 格式名强制写出（任意大小都写 RF64 头）；界面与 CLI 给文件名写 \texttt{.rf64} 后缀会被响亮拒绝（界面与 CLI 没有 RF64 容器），只有 MCP 的 \texttt{wav} 负载超过 4 GiB 时才自动升级为 RF64 头。MP3/OGG 是有损编码、没有位深语义：显式选 \texttt{16} 位（或任何位深）会被静默忽略、不拒绝，与 FLAC 配 \texttt{32f} 的响亮拒绝不对称，交付时不要把所选位深当作有损文件的属性。
+命令行与 MCP 的位深/声道面再明示四条：CLI 用 \texttt{--wav-bit-depth}（\texttt{16}/\texttt{24}/\texttt{32f}，缺省 \texttt{24}、不跟随工程位深）与 \texttt{--wav-sample-rate}（只接受工程采样率）选位深与采样率，\texttt{.flac} 与 \texttt{.bw64} 后缀在 CLI 同样可用，\texttt{32f} 配 FLAC 在 CLI 与界面一样响亮拒绝、不写文件。MCP 的母带与分轨没有 \texttt{bitDepth} 参数、也没有声道参数：母带恒 24 位立体声，分轨恒 \texttt{32f}，无位深/声道可选；录音工具 \texttt{yeban\_record\_wav} 另有 \texttt{channels}（只接受 \texttt{1}/\texttt{2}，缺省 \texttt{2}）。RF64 头的强制写出只经 MCP 的 \texttt{rf64} 格式名（任意大小都写 RF64 头）；界面与 CLI 给文件名写 \texttt{.rf64} 后缀会被响亮拒绝（界面与 CLI 没有 RF64 容器），\texttt{wav} 负载（界面、CLI 与 MCP）超过 4 GiB 时自动升级为 RF64 头。MP3/OGG 是有损编码、没有位深语义：显式选 \texttt{16} 位（或任何位深）会被静默忽略、不拒绝，与 FLAC 配 \texttt{32f} 的响亮拒绝不对称，交付时不要把所选位深当作有损文件的属性。
 
 \screenshot{ch08-export-wav-dialog}{导出音频 (WAV) 对话框，标出路径、采样率、位深、时长与限制器开关}
 
@@ -74,9 +74,9 @@
 
 位深按原文逐字比较，所以 \texttt{32F} 或 \texttt{f32} 同样被拒，命令行与界面同一个错法得到同一个拒绝。采样率、位深或时长不可用时，导出会带错误信息失败且\textbf{不写文件}——不会留下半截文件，也不会静默换一个位深。
 
-三处口径再钉死：\texttt{normalize} 路径的真峰值天花板是 $0.0$ dBTP，追加 trim 时多留 $0.01$ dB 余量吸收浮点舍入；只有给 \texttt{targetLufs} 或 \texttt{masteringClipper} 时才固定 $-1.0$ dBTP，两条路径不要混读。\texttt{.bw64} 后缀与 BW64 按钮等价，都写 BS.2088 容器；\texttt{.rf64} 后缀仍被响亮拒绝——界面与 CLI 没有 RF64 容器，RF64 只经 MCP 的 \texttt{rf64} 格式写出。有损采样的拒绝分两处：MCP 在渲染前就拒，界面在编码时才拒，报错都指名采样率。回执里的位深字段是实际写出的精度（有损时只是编码器输入精度）；界面位深是闭合下拉，逐字比较只约束命令行与 MCP 的字面值，用户填不出被拒的值。
+三处口径再钉死：\texttt{normalize} 路径的真峰值天花板是 $0.0$ dBTP，追加 trim 时多留 $0.01$ dB 余量吸收浮点舍入；只有给 \texttt{targetLufs} 或 \texttt{masteringClipper} 时才固定 $-1.0$ dBTP，两条路径不要混读。\texttt{.bw64} 后缀与 BW64 按钮等价，都写 BS.2088 容器；\texttt{.rf64} 后缀仍被响亮拒绝——界面与 CLI 没有 RF64 容器，强制 RF64 只经 MCP 的 \texttt{rf64} 格式写出，普通 WAV 超限自动升级。有损采样的拒绝分两处：MCP 在渲染前就拒，界面在编码时才拒，报错都指名采样率。回执里的位深字段是实际写出的精度（有损时只是编码器输入精度）；界面位深是闭合下拉，逐字比较只约束命令行与 MCP 的字面值，用户填不出被拒的值。
 
-格式边界汇总（以实际落盘为准）：\texttt{.wave} 后缀同样受支持，\texttt{.rf64} 后缀则被响亮拒绝；MCP 的 WAV 负载超过 4 GiB 时自动切 RF64 容器，界面与 CLI 的普通 WAV 不升级。选 \texttt{32f} 且后缀为 \texttt{.flac} 时导出被响亮拒绝、不写文件（FLAC 只写 16/24 位），不会静默降为 16 位。导出采样率只能等于工程采样率，要换导出采样率只能先改工程采样率；工程采样率只有 44100/48000/88200/96000/192000 Hz 五档，没有 176.4 kHz 与 384 kHz。MP3 固定 CBR 192 kbps、OGG 固定 quality 4.0，均不可调，也没有 VBR 选项。streaming $-14$ LUFS 与 EBU R128 $-23$ LUFS 这类命名预设没有 GUI/CLI/MCP 入口，需要时自己填 \texttt{--loudness-target} 数值。导出声道只有单声道与立体声，没有 5.1 多声道导出，BW64/ADM 也不改变这一点。
+格式边界汇总（以实际落盘为准）：\texttt{.wave} 后缀同样受支持，\texttt{.rf64} 后缀则被响亮拒绝；普通 WAV 负载（界面、CLI 与 MCP）超过 4 GiB 时自动切 RF64 容器。选 \texttt{32f} 且后缀为 \texttt{.flac} 时导出被响亮拒绝、不写文件（FLAC 只写 16/24 位），不会静默降为 16 位。导出采样率只能等于工程采样率，要换导出采样率只能先改工程采样率；工程采样率只有 44100/48000/88200/96000/192000 Hz 五档，没有 176.4 kHz 与 384 kHz。MP3 固定 CBR 192 kbps、OGG 固定 quality 4.0，均不可调，也没有 VBR 选项。streaming $-14$ LUFS 与 EBU R128 $-23$ LUFS 这类命名预设没有 GUI/CLI/MCP 入口，需要时自己填 \texttt{--loudness-target} 数值。导出声道只有单声道与立体声，没有 5.1 多声道导出，BW64/ADM 也不改变这一点。
 
 抖动是确定性的，种子按入口分三档：GUI 与 CLI 导出的种子缺省恒为 \textbf{1}，所以同一工程重复导出逐字节相同；MCP 的 \texttt{yeban\_render\_master} 由「工程的 \texttt{rng\_seed} + 母线节点」派生种子，因此同一工程用 GUI 与用 MCP 导出的抖动序列不同（音频内容一致，只有抖动底不同）；录音恒用种子 1。另有三条不属于「导出抖动」的路径：录音恒写 24 位整数并加 TPDF；样本编辑写回按原文件位深四舍五入，\textbf{不加}抖动；分轨导出恒 32-bit Float，不加抖动。
 
@@ -99,7 +99,7 @@ GUI 与命令行导出不写元数据标签，也不嵌入封面图（MCP Pcm24 
   \item \textbf{MCP 母带默认名}：\texttt{yeban\_render\_master} 省略输出路径时用 \texttt{<工程文件 stem>.master.<format>}，落在工程文件同目录。
   \item \textbf{完整后缀集}：可写后缀为六种 \texttt{wav}、\texttt{wave}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg}（大小写不敏感）；\texttt{rf64} 不在可写之列——界面与命令行没有 RF64 容器可写（RF64 头只由超 4 GiB 自动升级或 MCP 的 \texttt{rf64} 格式产生），写 \texttt{.rf64} 会在渲染前被响亮拒绝，一个字节都不落；其余后缀同样在渲染前拒绝。手动导出路径没写扩展名时补 \texttt{.wav}。
 
-  \item \textbf{完整后缀集}：文件名后缀门放行 \texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} 七个（大小写不敏感），其余后缀在渲染前响亮拒绝、一个字节都不落；但 \texttt{rf64} 只过这道门——本构建没有 RF64 写入器，容器一致性检查必拒，所以真正可写的是 \texttt{wav} / \texttt{wave} / \texttt{bw64} / \texttt{flac} / \texttt{mp3} / \texttt{ogg} 六个。手动导出路径没写扩展名时补 \texttt{.wav}。
+  \item \textbf{完整后缀集}：文件名后缀门放行 \texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} 七个（大小写不敏感），其余后缀在渲染前响亮拒绝、一个字节都不落；但 \texttt{rf64} 只过这道门——界面与 CLI 没有可选的 RF64 容器，容器一致性检查必拒，所以真正可写的是 \texttt{wav} / \texttt{wave} / \texttt{bw64} / \texttt{flac} / \texttt{mp3} / \texttt{ogg} 六个。手动导出路径没写扩展名时补 \texttt{.wav}。
   \item \textbf{MIDI 元数据}：版权元事件写工程作者（空的就不写），段落 marker 按位置写入（文本空的跳过），每轨带轨名；并行格式下指挥轨名用工程标题，标题为空时写 \texttt{Yeban Conductor}。
   \item \textbf{MusicXML 元数据}：乐谱标题写 \texttt{work-title}（空的就不写），作曲者写 \texttt{creator type="composer"}（取工程作者，空的就不写）。
   \item \textbf{ADM 在各入口的差别}：图形界面强制配对——选 WAV 时 ADM 数据目录必须留空，选 BW64 时必须填写。命令行没有格式开关、也没有 ADM 目录参数（ADM 只能经图形界面或 MCP 写入）；容器由 \texttt{--export-wav} 的输出后缀决定：\texttt{.wav} / \texttt{.wave} 为 WAV，\texttt{.bw64} 为 BW64（不带 ADM 块），\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 各为对应容器，无后缀为 WAV；\texttt{.rf64} 与未知后缀在渲染前响亮拒绝、一个字节都不落。MCP 的 \texttt{adm} 参数可省略，\texttt{bw64} 不带 ADM 也能写，此时回执的 \texttt{admNote} 明说没有写入 ADM 块。
@@ -148,7 +148,7 @@ FLAC 导出的采样率上限为 655350 Hz（合法范围 1--655350 Hz）；高�
 
 图形界面导出对话框的格式只有五种（WAV、BW64、FLAC、MP3、OGG），文件名后缀另可用 \texttt{.wave} 作 WAV 的别名；\texttt{.rf64} 不在其中、不是可选容器，写该后缀会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}，母带样本格式固定为 Pcm24（\texttt{flac} 即 24 位无损）。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
 
-图形界面可写的输出后缀是六种：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}，且必须与格式按钮一致；\texttt{.wave} 是 WAV 的别名，\texttt{.rf64} 会被响亮拒绝（本构建没有 RF64 写入器），只有 \texttt{.wav} 负载超过 4 GiB 时才自动写成 RF64 头。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
+图形界面可写的输出后缀是六种：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}，且必须与格式按钮一致；\texttt{.wave} 是 WAV 的别名，\texttt{.rf64} 会被响亮拒绝（界面与 CLI 没有可选的 RF64 容器），只有 \texttt{.wav} 负载超过 4 GiB 时才自动写成 RF64 头。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
 
 图形界面接受六种可写的输出后缀：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}；其中 \texttt{.wave} 是 WAV 的别名。\texttt{.rf64} 在文件名后缀门内，但没有对应容器、写了会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}；MCP 的 \texttt{rf64} 是另一入口，不受图形界面后缀约束。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
 
