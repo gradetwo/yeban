@@ -254,3 +254,21 @@ SFZ 读不出来，最后一行给 `total=… installable=… missing=…` 汇�
 `--midi-in-seconds` / `--midi-in-write-notes` / `--midi-in-render` / `--midi-in-track`
 （都要跟 `--midi-in`；逐字文案 ``必须与 `--midi-in` 一起给（⛔ 单独给会被静默忽略）``，
 退出码 **2**）。
+
+## 12. 无窗口与自动化开关（`--headless-idle` / `--idle-seconds` / `--ui-test-mode` / `--export-elements`）
+
+这一族只服务诊断与本机自动化验收。九语用户手册**有意不逐条展开**，只在 ch10「内部与自动化开关
+的登记取舍」一段里点名并指到本节——登记面就是这里，口径以 `yeban-app --help` 现读为准。
+
+| 开关 | 作用 | 约束 |
+| --- | --- | --- |
+| `--headless-idle` | 无窗口模式下**真的**构造 Slint 控件树（`MinimalSoftwareWindow` + `SoftwareRenderer`，不需要显示器），逐行光栅化一帧当见证，空闲 N 秒后退出 | 与 `--headless` 同给 ⇒ 只走本形态（它更强），握手行换成 idle 形态 |
+| `--idle-seconds <N>` | 空闲秒数 / UI 控制面的服务秒数（整数 `1..=N_max`） | 只对 `--headless-idle` 或 `--enable-ui-mcp-http` 有意义；单独给 = 用法错误（退出码 **2**）；重复给以**最后一个**为准 |
+| `--ui-test-mode` | 把 UI 控制面从**生产模式**切成**测试模式**，从而开放 `ui:inject` 族（指针 / 键盘注入） | **必须**与 `--enable-ui-mcp-http` 同给，且**必须**置 `YEBAN_ALLOW_UI_INJECT=1`；两把锁少一把 = 用法错误（退出码 **2**），不静默降级 |
+| `--export-elements <path>` | 把 UI 语义元素注册表**原子**写到文件（与 `--dump-elements` 同给 = 既打印又落盘） | 无组合限制；文件写入走同目录临时文件 → rename |
+
+`--probe-instruments`（只读字节探针）与 `--record-wav` / `--record-seconds` / `--record-source`
+（离线录音族）在 §10，不在此重复；两个族同属「有文档面、但没有 GUI 入口」的开关。
+
+登记约定：**本文件是内部与自动化开关的唯一权威面**（不逐语复制进九语手册），
+九语手册只保留上面那句取舍与指路，避免同一份口径维护十遍。

@@ -153,36 +153,44 @@ pub fn confirm_replacing(
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NativeFilePicker;
 
+/// T-FIX-2019602：原生对话框里等用户操作的墙钟不是主线程阻塞，统一经
+/// [`crate::ui_timing::exclude_user_wait`] 从活跃计时 scope 里扣除，
+/// 免得「新建工程」在系统另存对话框停数分钟被记成长任务 defect。
+/// 这是唯一包裹点：四个原生入口都走它，调用点不得再各扣一份。
 impl FilePicker for NativeFilePicker {
     fn choose_open(&self, request: &PickerRequest) -> Option<PathBuf> {
-        build(request).pick_file()
+        crate::ui_timing::exclude_user_wait(|| build(request).pick_file())
     }
 
     /// ⭐ T-FIX-2005214：原生文件夹选择器（`rfd::FileDialog::pick_folder()`）。
     fn choose_folder(&self, request: &PickerRequest) -> Option<PathBuf> {
-        build(request).pick_folder()
+        crate::ui_timing::exclude_user_wait(|| build(request).pick_folder())
     }
 
     /// ⭐ 原生覆盖确认（T-FIX-308）：`Ok` 才允许覆盖；`Cancel` / 关窗都是"不覆盖"。
     fn confirm_overwrite(&self, target: OverwriteTarget, path: &Path) -> bool {
-        rfd::MessageDialog::new()
-            .set_title(target.title())
-            .set_description(target.body(path))
-            .set_buttons(rfd::MessageButtons::OkCancel)
-            .set_level(rfd::MessageLevel::Warning)
-            .show()
-            == rfd::MessageDialogResult::Ok
+        crate::ui_timing::exclude_user_wait(|| {
+            rfd::MessageDialog::new()
+                .set_title(target.title())
+                .set_description(target.body(path))
+                .set_buttons(rfd::MessageButtons::OkCancel)
+                .set_level(rfd::MessageLevel::Warning)
+                .show()
+                == rfd::MessageDialogResult::Ok
+        })
     }
 
     fn choose_save(&self, request: &PickerRequest) -> Option<PathBuf> {
-        #[cfg(windows)]
-        {
-            crate::win_save_dialog::choose_save(request)
-        }
-        #[cfg(not(windows))]
-        {
-            build(request).save_file()
-        }
+        crate::ui_timing::exclude_user_wait(|| {
+            #[cfg(windows)]
+            {
+                crate::win_save_dialog::choose_save(request)
+            }
+            #[cfg(not(windows))]
+            {
+                build(request).save_file()
+            }
+        })
     }
 }
 

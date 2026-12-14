@@ -20,7 +20,10 @@ fn manifest() -> PathBuf {
 }
 
 fn read(rel: &str) -> String {
-    fs::read_to_string(manifest().join(rel)).unwrap_or_else(|e| panic!("{rel} 必须可读: {e}"))
+    // Windows 检出为 CRLF；源码守卫按 LF 比对，先归一化行尾。
+    fs::read_to_string(manifest().join(rel))
+        .unwrap_or_else(|e| panic!("{rel} 必须可读: {e}"))
+        .replace("\r\n", "\n")
 }
 
 #[test]

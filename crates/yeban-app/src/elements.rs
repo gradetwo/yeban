@@ -119,6 +119,11 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("transport-record-fixed-start-warning", Text, "走带停止 · 录音落点固定"),
                 ("transport-record-gap-warning", Text, "录音缺口警告"),
                 ("transport-record-risk-warning", Text, "录音风险警告"),
+                (
+                    "transport-record-risk-warning-dismiss",
+                    Button,
+                    "忽略录音风险提示（本会话）",
+                ),
                 ("transport-overflow-persona-default-row", Button, "默认工作区"),
                 ("transport-overflow-persona-live-row", Button, "现场演出模式 (Clip 流)"),
                 ("transport-overflow-persona-arrange-row", Button, "线性编曲模式 (时间轴流)"),
@@ -163,6 +168,8 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("transport-overflow-export-wav-row", Button, "溢出层导出 WAV 行"),
                 ("transport-overflow-export-midi-row", Button, "溢出层导出 MIDI 行"),
                 ("transport-overflow-export-stems-row", Button, "溢出层导出分轨行"),
+                ("transport-overflow-freeze-row", Button, "溢出层冻结/解冻当前轨行"),
+                ("transport-overflow-quantization-row", Button, "溢出层启动量化循环行"),
                 ("transport-overflow-count-in-row", Button, "溢出层预备拍行"),
                 ("transport-overflow-input-monitor-row", Button, "溢出层输入监听行"),
                 ("transport-overflow-punch-in-row", Button, "溢出层 Punch-in 行"),
@@ -214,6 +221,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("module-receipt-place-new-track", Button, "新建音频轨并放到播放头"),
                 ("module-receipt-open-folder", Button, "打开最近一次分轨导出的输出目录"),
                 ("module-stems-cancel", Button, "取消分轨导出"),
+                ("module-save-cancel", Button, "取消保存工程（不写盘，改动仍未保存）"),
                 ("engine-error-open-sound-library", Button, "去音源管理"),
                 ("module-sfz-details-toggle", Button, "SFZ 装载详情展开开关"),
                 ("module-sfz-details-close", Button, "SFZ 装载详情关闭按钮"),
@@ -2472,7 +2480,9 @@ impl ElementRegistry {
             "toggle-scroll-in-play",
             "track-add-audio",
             "track-add-aux",
+            "track-duplicate",
             "track-delete",
+            "transport-locate",
             "toggle-inspector",
             "toggle-browser",
             "toggle-automation",
@@ -2596,6 +2606,10 @@ impl ElementRegistry {
             (
                 "arrangement-track-context-folder-move-out",
                 "编曲轨道头右键菜单：移出当前文件夹",
+            ),
+            (
+                "arrangement-track-context-duplicate",
+                "编曲轨道头右键菜单：复制当前选中轨道",
             ),
             (
                 "arrangement-track-context-delete",
@@ -2969,7 +2983,10 @@ mod tests {
                 .get(id)
                 .unwrap_or_else(|| panic!("registry missing {id}"))
                 .label;
-            let needle = format!("accessible-label: @tr(\"{label}\")");
+            // UI 侧修饰键走 ShortcutText.modifier 参数化 ({0})，注册表
+            // 标签写展开形 Cmd/Ctrl；比对前把展开形折回占位符。
+            let templated = label.replace("Cmd/Ctrl", "{0}");
+            let needle = format!("accessible-label: @tr(\"{templated}\",");
             assert!(
                 transport_bar.contains(&needle),
                 "{id} registry label {label:?} has no verbatim \

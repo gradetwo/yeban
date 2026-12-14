@@ -39,7 +39,7 @@ chapter	section	anchor
 07	지원 범위	plugin-formats
 07	진입점과 스캔	plugin-scan
 07	로드 계약	plugin-load-contract
-07	실행: VST3는 실시간이 아니라 익스포트만	plugin-execution
+07	실행: 실시간 재생과 격리된 오프라인 익스포트	plugin-execution
 07	패널 사용	plugin-workflow
 07	ARA는 플러그인 악기가 아니다	plugin-ara-boundary
 07	경계와 위험	plugin-limits

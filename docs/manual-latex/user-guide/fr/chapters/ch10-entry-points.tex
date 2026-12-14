@@ -107,7 +107,7 @@ La ligne de commande est le seul endroit où lire la version :
 \texttt{yeban-app --version} (ou \texttt{-V}) affiche une ligne avec \texttt{yeban-app}
 et la chaîne de version. C'est une commande de court-circuit : elle affiche puis quitte
 aussitôt, sans la ligne de handshake. La chaîne a deux formes, et le signe plus n'est pas une
-coquille : une compilation nightly affiche \texttt{yeban-app 0.0.1+7c3a9f1} --- la
+coquille : une compilation nightly affiche \texttt{yeban-app 0.0.1+7c3a9f1} (exemple) --- la
 version suivie du hash court de sept caractères hexadécimaux du commit, que
 \texttt{BUILD-INFO.txt} dans le paquet enregistre aussi ---, alors qu'une version
 publiée affiche le \texttt{yeban-app 0.0.1} nu, identique à l'étiquette de
@@ -150,6 +150,11 @@ mise en œuvre:
 
 L'écoute réseau ne relie que l'adresse loopback, jamais \texttt{0.0.0.0} — une sécurité
 ligne rouge. Le \texttt{mcp-http} propre de \texttt{yeban-mcp} n'est jamais dans ses fonctionnalités par défaut : pour l'ouvrir, il faut le compiler explicitement avec \texttt{--features mcp-http} puis passer \texttt{--enable-mcp-http} au lancement — le binaire possède son propre commutateur ; la forme A est également contrôlée par le commutateur de l'hôte quand elle est montée par \texttt{yeban-app}.
+
+% cli-switch registry: R1558-1
+\textbf{Les sept interrupteurs de ligne de commande du binaire \texttt{yeban-mcp}.} \texttt{--stdio} exécute du JSON-RPC ligne par ligne (la forme par défaut ; sortie à EOF), \texttt{--print-token} ne fait que créer ou lire le jeton et l'afficher (aucun service n'est lancé), \texttt{--token-file <PATH>} remplace le chemin du jeton (par défaut \path{~/.yeban/session.token}), \texttt{--rotate-token} force une rotation avant de démarrer ou d'afficher (équivaut à \texttt{YEBAN\_MCP\_ROTATE\_TOKEN=1}), \texttt{--token-ttl-secs <N>} borne la durée de réutilisation d'un jeton avant rotation (équivaut à \texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS}), \texttt{--scopes <LIST>} accorde une liste de portées séparées par des virgules (par défaut \texttt{app:admin}) et \texttt{--test-mode} ouvre le seul mode autorisant \texttt{ui:inject}. Le fichier de jeton impose le mode 0600, le transport HTTP est désactivé par défaut et n'écoute que \texttt{127.0.0.1}, et le mode production interdit fermement \texttt{ui:inject} : pour resserrer les droits, on liste avec \texttt{--scopes} exactement les portées nécessaires ; pour changer de jeton, on utilise \texttt{--rotate-token} ou on fixe un TTL qui le renouvelle seul. Ni l'un ni l'autre ne modifie une valeur par défaut.
+
+\textbf{Comment sont enregistrés les interrupteurs internes et d'automatisation.} Cinq autres interrupteurs ne servent qu'au diagnostic et à l'acceptation automatisée locale. Les neuf guides de langue ne les détaillent volontairement pas un par un ; ce paragraphe les nomme et laisse les règles de référence dans \texttt{docs/cli-reference.md} (sections 10 et 12) : \texttt{--probe-instruments} parcourt la bibliothèque d'instruments par une sonde d'octets en lecture seule, \texttt{--export-elements} écrit le registre des éléments d'interface dans un fichier, \texttt{--headless-idle} construit réellement l'arbre de widgets sans fenêtre et quitte après N secondes d'inactivité, \texttt{--idle-seconds <N>} fournit ces secondes d'inactivité ou de service (uniquement avec \texttt{--headless-idle} ou le plan de contrôle d'interface) et \texttt{--ui-test-mode} bascule ce plan de contrôle en mode test (uniquement avec \texttt{--enable-ui-mcp-http} et \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} ; s'il manque un verrou, c'est une erreur d'usage).
 
 \screenshot{ch10-mcp-modes}{Panneau d'état MCP : connexion, mode, écoute et requêtes en cours ; ici pour le montage HTTP interne en lecture seule de la forme A}
 
@@ -221,6 +226,10 @@ Code & Signification et conduite à tenir \\
 \end{longtable}
 \subsection{Index des 56 noms d'outils}
 Le tableau ci-dessous est généré par script depuis le registre \texttt{TOOLS} de \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}), dans l'ordre du registre, noms reproduits tels quels ; les quatre outils marqués $^\dagger$ n'ont pas de préfixe \texttt{yeban\_} (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) et doivent être appelés sans en ajouter. La commande de génération figure dans le commentaire source au-dessus du tableau ; pour la liste exacte et les ajouts futurs, la phrase de délégation de la sous-section précédente fait toujours foi.
+
+\paragraph{Les trois variables d'environnement du client SVS} \texttt{YEBAN\_SVS\_URL} est l'adresse du service (par défaut \url{http://127.0.0.1:8000}, barre oblique finale retirée) ; \texttt{YEBAN\_SVS\_API\_KEY} est la seule source de la clé d'API --- ce n'est pas un paramètre d'outil, ne la mettez pas dans les arguments de \texttt{svs\_job}, une chaîne vide comptant comme absente ; \texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} n'admet un \texttt{http://} en clair non local que s'il vaut \texttt{1} ou \texttt{true}, refuse par défaut, et en cas d'autorisation la réponse porte un avertissement de configuration que l'appelant doit remonter tel quel.
+
+\paragraph{Les trois variables d'exploitation du serveur MCP} \texttt{YEBAN\_MCP\_ROTATE\_TOKEN}, réglé sur \texttt{1}, \texttt{true} ou \texttt{yes}, force une rotation du jeton avant le démarrage ou l'affichage (même effet que \texttt{--rotate-token}) ; \texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} est la durée maximale de réutilisation du jeton en secondes, la rotation devenant automatique au-delà (l'option \texttt{--token-ttl-secs} l'emporte) ; \texttt{YEBAN\_MCP\_EXPORT\_ROOT}, s'il est non vide, sert de racine de bac à sable pour l'export --- tout fichier et répertoire exporté doit y rester, et un dépassement est refusé plutôt que réécrit ailleurs en silence.
 % Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
 % Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
 % (56 names, registry order; first 10 core, remaining 46 extension.)

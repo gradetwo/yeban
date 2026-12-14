@@ -317,7 +317,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     spacing: 4px;
 
                     Rectangle {
-                        background: root.active-tab == "stacked" ? Tokens.accent : transparent;
+                        background: root.active-tab == "stacked" ? Tokens.accent : (tab_stk_touch.has-hover ? Tokens.bg-raised : transparent);
                         border-radius: Theme.radius;
                         accessible-role: tab;
                         accessible-id: "dock-tab-stacked";
@@ -347,7 +347,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
 
                     Rectangle {
-                        background: root.active-tab == "devices" ? Tokens.accent : transparent;
+                        background: root.active-tab == "devices" ? Tokens.accent : (tab_dev_touch.has-hover ? Tokens.bg-raised : transparent);
                         border-radius: Theme.radius;
                         accessible-role: tab;
                         accessible-id: "dock-tab-devices";
@@ -377,7 +377,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
 
                     Rectangle {
-                        background: root.active-tab == "mixer" ? Tokens.accent : transparent;
+                        background: root.active-tab == "mixer" ? Tokens.accent : (tab_mix_touch.has-hover ? Tokens.bg-raised : transparent);
                         border-radius: Theme.radius;
                         accessible-role: tab;
                         accessible-id: "dock-tab-mixer";
@@ -407,7 +407,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
 
                     Rectangle {
-                        background: root.active-tab == "pianoroll" ? Tokens.accent : transparent;
+                        background: root.active-tab == "pianoroll" ? Tokens.accent : (tab_pr_touch.has-hover ? Tokens.bg-raised : transparent);
                         border-radius: Theme.radius;
                         accessible-role: tab;
                         accessible-id: "dock-tab-pianoroll";
@@ -437,7 +437,7 @@ export component UnifiedLowerDock inherits Rectangle {
                     }
 
                     Rectangle {
-                        background: root.active-tab == "routing" ? Tokens.accent : transparent;
+                        background: root.active-tab == "routing" ? Tokens.accent : (tab_rt_touch.has-hover ? Tokens.bg-raised : transparent);
                         border-radius: Theme.radius;
                         accessible-role: tab;
                         accessible-id: "dock-tab-routing";

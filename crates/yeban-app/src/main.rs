@@ -384,6 +384,9 @@ fn run_gui(
     };
 
     let _timing_guard = yeban_app::ui_timing::install_global();
+    // T-FIX-2019560：降级帧间隔采样器守卫，探针装不上时才启动，
+    // 持有到事件循环结束（drop 即停表）。
+    let mut _frame_interval_fallback = None;
     let timing_for_frame = Rc::clone(&timing);
     if let Err(error) = yeban_app::ui_timing::install_frame_probe(
         slint::ComponentHandle::window(&ui),
@@ -398,6 +401,10 @@ fn run_gui(
         // T-FIX-2015988：探针装不上也记进 `ui-latency.log`。软件渲染器不支持通知器，
         // 此前失败只往 stderr 打印一行，日志里永远等不到 `frame` 样本却无从查证。
         yeban_app::ui_timing::global().record_frame_probe_unavailable();
+        // T-FIX-2019560：marker 之外再启降级 tick 间隔采样，软件渲染/Xvfb
+        // 会话从此有帧节奏样本（kind=frame_interval_fallback），掉帧可测。
+        _frame_interval_fallback = Some(yeban_app::ui_timing::install_frame_interval_fallback());
+        eprintln!("[ui-timing] degraded frame interval fallback sampling started");
     }
 
     let stored_theme = stored_settings.theme;
@@ -574,9 +581,12 @@ fn run_gui(
                     };
                     yeban_app::host::startup_device_open_failure_text(device_error, &available)
                 }
-                _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响".to_owned(),
+                // T-FIX-2019638：兜底与 Missing 分支/徽标共用同一完整文案 msgid（含行动指引）。
+                _ => yeban_app::tr!(
+                    "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响"
+                ),
             };
-            ui.set_toast_message(text.into());
+            yeban_app::toast::notify(ui, text, false);
             if let Some(missing_name) = deferred_named_unavailable {
                 let weak_ui = slint::ComponentHandle::as_weak(ui);
                 let _ = std::thread::Builder::new()
@@ -604,12 +614,11 @@ fn run_gui(
                         );
                         let _ = weak_ui.upgrade_in_event_loop(move |ui| {
                             if ui.get_show_floating_toast() {
-                                ui.set_toast_message(enriched.into());
+                                yeban_app::toast::notify(&ui, enriched, false);
                             }
                         });
                     });
             }
-            ui.set_toast_is_error(false);
             ui.set_show_floating_toast(true);
             if yeban_app::debug_out::enabled() {
                 let cfg_copy = *config;
@@ -727,6 +736,11 @@ fn run_gui(
                 if let Some((cfg, pending, rx)) = pending_startup_audio.take() {
                     match rx.try_recv() {
                         Ok(Ok(handle)) => {
+                            // T-FIX-2019560：音频设备提交腿命名，启动期
+                            // heartbeat 长阻塞能归因到设备协商提交。
+                            let _audio_commit_scope = yeban_app::ui_timing::TimingScope::new(
+                                "heartbeat-audio-device-commit",
+                            );
                             let opening = production_tick
                                 .borrow_mut()
                                 .commit_opened_device(pending, handle);
@@ -1371,6 +1385,9 @@ fn run_gui(
     match slint::ComponentHandle::run(&ui) {
         Ok(()) => {
             let _ = host::finish_recording_before_exit(&ui);
+            // T-FIX-2019600：先排空异步设置落盘（最近工程记录等），再同步写布局；
+            // 否则进程退出会杀掉落盘线程，排队中的记录静默丢失。
+            yeban_app::settings::flush_settings_saves();
             host::save_window_layout(&ui);
             // T-FIX-2017405: 等在途写完成后再清理，失败合并为单条词表消息。
             if let Some(path) = yeban_app::autosave::current_target() {

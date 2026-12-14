@@ -272,7 +272,10 @@ impl Drop for RtSubgraphPool {
             thread_handle.unpark();
         }
         for handle in self.workers.drain(..) {
-            let _ = handle.join();
+            // 不 join：池可能由任意 thread_local（录音/输入监听槽）在进程退出时
+            // 间接 drop，此处 join 会触发 std 的 "threads should not terminate
+            // unexpectedly"。shutdown/unpark 已发出，worker 会自行退出；丢弃句柄即 detach。
+            drop(handle);
         }
     }
 }

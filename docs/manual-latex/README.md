@@ -25,6 +25,8 @@ Volumes: `user-guide`, `instruments`, `music-theory`, `arrangement`,
 - Every chapter ends with a help-topic mapping table (section → help
   anchor, lowercase hyphenated English) for embedding into the in-app
   help system.
+- The eight arrangement style chapters are numbered 12–19, but all eight
+  files share the `ch12-*` prefix: the file name is not the chapter number.
 - Product claims must match the live tip. Unimplemented features are
   omitted or marked as not yet available.
 - Index: the tree already carries `\index{}` marks (1,648 lines in `.tex`

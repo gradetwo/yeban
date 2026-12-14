@@ -1,14 +1,16 @@
 chapter	section	anchor
 01	Instalación y primer arranque	getting-started-install
+01	Elegir un método de instalación	getting-started-install-methods
 01	Desinstalar y limpiar	getting-started-uninstall
 01	Actualizar la instalación	getting-started-upgrade
-01	Visita guiada	getting-started-onboarding
+01	Primer arranque y la visita guiada	getting-started-onboarding
 01	Barra de menús y barra de transporte	interface-transport
-01	Área de arreglo	interface-arrangement
-01	Inspector y biblioteca de sonidos	interface-inspector-library
+01	Centro: la vista de arreglo	interface-arrangement
+01	Izquierda: inspector y biblioteca de sonidos	interface-inspector-library
+01	Navegador unificado: cuatro pestañas, dos criterios de búsqueda	interface-unified-browser
 01	Consola inferior y bordes	interface-console
-01	Proyecto nuevo / proyecto de demostración	project-new-demo
-01	Pista, clip y reproducción	project-first-arrange
+01	Empezar vacío, o recorrer primero la demostración	project-new-demo
+01	Crear una pista, colocar un clip, reproducir	project-first-arrange
 01	Guardar y exportar	project-save-export
 
 02	Siete entradas en el menú Archivo	project-file-menu

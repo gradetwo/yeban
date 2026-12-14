@@ -86,7 +86,7 @@
 | **Slint 上游 MCP / 测试能力** | 假定 `slint/mcp` 与 `SLINT_MCP_PORT` 已稳定可用 | 官方 Testing 后端与自定义 Platform 稳定；官方内嵌 MCP 尚处实验性，未作为正式语义发布 | ⚠️ 部分核实 (已兜底) | 架构解除对其强依赖，采用自研 `yeban-ui-test-port` 适配层与 Tier 1 软件光栅化兜底 |
 | **Slint Testing Backend 行为** | 假定 `i-slint-backend-testing` 可用于视觉截图 | **⚠️ 关键修正**：该 crate 为 Slint 内部 crate，不遵循 semver；Testing Backend **默认不渲染像素**，文本以固定字号测量，仅适用于属性断言与逻辑测试，**不可用于视觉回归截图** | ⚠️ 已修正 | 视觉回归 Golden 图必须由 Tier 1 软件光栅化（`SoftwareRenderer` + Framebuffer 捕获）产出；Testing Backend 仅用于属性断言 |
 | **VST3 SDK 开源许可** | 历史表述双许可存在 GPL 传染风险 | Steinberg 于 2025 年 10 月 20 日正式将 VST3 SDK 3.8.0 切换为 MIT 许可；GPLv3 与专有双许可已终止 | ✅ 已核实 | 锁定依赖版本 ≥ 3.8.0，优先走 MIT 路径彻底消除上游传染风险 |
-| **ASIO SDK 开源状态** | 假定可直接随源码分发 | Steinberg 于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。GPLv3 版本对闭源分发不适用，但夜半以 GPLv3 发布可合规使用。**仍严禁将 ASIO SDK 头文件与源码打包入仓库** | ✅ 已核实 (策略修订) | 夜半以 GPLv3 发布可合规使用 ASIO GPLv3 版本，但为降低 Windows 用户构建门槛，官方默认仍首选 WASAPI 独占模式；ASIO 支持作为可选特性，须法务确认 |
+| **ASIO SDK 开源状态** | 假定可直接随源码分发 | Steinberg 于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。GPLv3 版本对闭源分发不适用，但夜半以 GPLv3 发布可合规使用。**仍严禁将 ASIO SDK 头文件与源码打包入仓库** | ✅ 已核实 (策略修订) | 夜半以 GPLv3 发布可合规使用 ASIO GPLv3 版本，但为降低 Windows 用户构建门槛，官方默认使用 WASAPI 共享模式（自研输出腿），独占当前不受支持（见 `LEGAL.md:63`）；ASIO 支持作为可选特性，须法务确认 |
 | **nih-plug 维护状态** | 假定可直接作为长期稳定的插件框架 | **⚠️ 关键发现**：`nih-plug` 处于 **maintenance mode**（维护模式），核心开发者已转向其他项目。社区 fork（如 `glittercowboy/nih-plug`）仍在活跃维护 | ⚠️ 需关注 | `yeban-vst` 模块须评估社区 fork 或自研最小 VST3/CLAP 包装层；锁定当前稳定版本并监控上游活跃度 (RSK-35) |
 | **Spotify Basic Pitch** | 假定可直接在轻量环境下高精度转录 | 模型 230444 字节（ONNX 格式），基于轻量 CNN 架构，**Apache-2.0 协议**，支持 ONNX 跨平台推理，商业使用 OK | ✅ 已核实 | 计划集成于 `yeban-services` 作为本地扒带工具（**规划；yeban-services 已有 286 行文件热重载提示，但 AI 分轨/降噪未集成**），模型权重独立分发 |
 | **DeepFilterNet** | 假定可用于通用母带降噪 | 主要面向全频带语音增强（Speech Enhancement），非乐器母带降噪。**许可为 MIT/Apache-2.0 双许可** | ✅ 已核实 | 精准定位于人声音轨近线修复与播客语音处理，非全曲母带工具 |
@@ -237,7 +237,7 @@ Web 音乐创作先驱（如 BandLab [1]、Soundtrap [2]）虽然实现了浏览
 ### 4.1 插件格式与宿主桥接: CLAP/VST3 手写 ABI 与 ASIO 隔离
 1. **CLAP 宿主实现（手写 ABI，未集成 `clack`）** ：`crates/yeban-plugin-host` 的 CLAP ABI 为零新增依赖的手写实现（`src/clap.rs:3-6`）；`Cargo.toml`/`Cargo.lock` 无 `clack`，`clack` 仅作为后续选型建议。针对宿主加载专有 CLAP 插件的法律边界，夜半项目在根目录 `LICENSE` 中显式附加了 GPLv3 第 7 条允许的附加许可（CLAP 例外条款），允许宿主动态加载商业独立模块而无需迫使该插件受 GPLv3 约束；
 2. **VST3 宿主绑定（手写 COM ABI，未集成 `vst3-sys`）与 SDK 3.8.0+ 版本锁定**：Steinberg 已于 **2025 年 10 月 20 日**将 VST3 SDK 从 GPLv3/专有双许可正式切换为 **MIT 许可证**（版本 3.8.0）。GPLv3 与专有双许可已终止。夜半项目锁定最低依赖版本为 VST3 SDK 3.8.0+，优先选择 MIT 路径彻底消除上游许可证传染风险。`crates/yeban-plugin-host/src/vst3.rs` 按 Steinberg 头文件手写 COM 虚表（`vst3-sys` 未引入）；跨进程沙盒加载 VST3 商业大件仍在 v2.0.0 目标内完善。
-3. **Steinberg ASIO SDK 开源状态与隔离策略（修订）** ：Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。夜半项目以 GPLv3 发布，在法务确认后可合规使用 ASIO GPLv3 版本。但为降低 Windows 用户的构建门槛与二进制分发复杂度，**官方默认构建仍首选免驱动低延迟 WASAPI 独占模式**；ASIO 支持作为独立可选动态加载扩展，须在法务确认 GPLv3 条款兼容性后按需配置编译。**仍严禁将 ASIO SDK 头文件与源码打包入仓库**；
+3. **Steinberg ASIO SDK 开源状态与隔离策略（修订）** ：Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。夜半项目以 GPLv3 发布，在法务确认后可合规使用 ASIO GPLv3 版本。但为降低 Windows 用户的构建门槛与二进制分发复杂度，**官方默认构建使用免驱动 WASAPI 共享模式（自研输出腿），独占当前不受支持（见 `LEGAL.md:63`）**；ASIO 支持作为独立可选动态加载扩展，须在法务确认 GPLv3 条款兼容性后按需配置编译。**仍严禁将 ASIO SDK 头文件与源码打包入仓库**；
 4. **插件反向导出与依赖隔离（`nih-plug` 未集成）** ：`nih-plug` 采用 GPL-3.0 / MPL-2.0 双许可；当前 `Cargo.toml`/`Cargo.lock` 无该依赖，`crates/yeban-vst` 的 `[dependencies]` 为空、`src/lib.rs:9` 明写 11 行 scaffold，尚无 `vst3`/`clap` features。`nih-plug` 仍是 v2.0.0 前的选型建议。
    - **⚠️ 维护状态风险**：`nih-plug` 当前处于 **maintenance mode**，核心开发者已转向其他项目。社区 fork（如 `glittercowboy/nih-plug`）仍在活跃维护。夜半须在 v2.0.0 前评估社区 fork 的维护状态，或自研最小 VST3/CLAP 包装层，或锁定当前稳定版本并仅在必要时打补丁（RSK-35）。
 
@@ -298,7 +298,7 @@ Web 音乐创作先驱（如 BandLab [1]、Soundtrap [2]）虽然实现了浏览
 | **`Slint`** | GPLv3 / 商业双轨 | `yeban-app` 桌面 UI 宿主 | **夜半自身完全合规**：夜半项目整体以 GPLv3 发布，完全符合 Slint GPLv3 授权条款。**第三方 Fork 合规限制**：任何基于夜半代码 fork 并希望以闭源或非 GPLv3 兼容协议分发的第三方，无法继续使用 GPLv3 模式下的 Slint，须自行向 SixtyFPS GmbH 获取商业许可，并须取得夜半代码著作权人的单独商业闭源许可（LEGAL.md:29-30；夜半当前不提供该许可）。 |
 | **`Skia` / `FemtoVG`** | BSD-3-Clause / Apache-2.0 | Slint 硬件加速与离屏渲染后端 | 零风险，宽松开源协议，完全允许商业与开源集成，无传染性。 |
 | **`VST3 SDK`** | MIT (自 3.8.0 起) | `yeban-plugin-host` 插件桥接 | Steinberg 已于 2025 年 10 月 20 日将 VST3 SDK 切换为 MIT 许可证。GPLv3 与专有双许可已终止。夜半锁定依赖版本为 VST3 SDK 3.8.0+，消除上游 GPL 传染风险；`vst3-sys` 未集成；当前 VST3 绑定为 `crates/yeban-plugin-host/src/vst3.rs` 的手写 COM ABI。 |
-| **`Steinberg ASIO SDK`** | GPLv3 / 专有双许可 | 仅 Windows 可选扩展 | Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 GPLv3 开源许可。夜半以 GPLv3 发布，在法务确认后可合规使用。**仍严禁将 ASIO SDK 头文件与源码打包入仓库**；Windows 默认首选开源友好 WASAPI 独占驱动；ASIO 支持作为独立动态加载模块，须法务确认后启用。 |
+| **`Steinberg ASIO SDK`** | GPLv3 / 专有双许可 | 仅 Windows 可选扩展 | Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 GPLv3 开源许可。夜半以 GPLv3 发布，在法务确认后可合规使用。**仍严禁将 ASIO SDK 头文件与源码打包入仓库**；Windows 默认使用开源友好的自研 WASAPI 共享输出腿，独占当前不受支持（见 `LEGAL.md:63`）；ASIO 支持作为独立动态加载模块，须法务确认后启用。 |
 | **`clack` (CLAP，未集成)** | MIT / Apache-2.0 | `yeban-plugin-host` 手写 CLAP ABI；`clack` 仅选型建议 | 极低（现代开放友好许可）。当前无 `clack` 依赖；宿主加载专有 CLAP 插件的例外条款仍在 `LICENSE` 中。 |
 | **`nih-plug`（未集成）** | GPL-3.0 / MPL-2.0 | `yeban-vst` 为 11 行 scaffold；无 `vst3`/`clap` features | 当前无依赖；`nih-plug` 处于 maintenance mode，仍按 RSK-35 评估社区 fork 或自研最小包装层。 |
 | **`symphonia`** | MPL-2.0 | `yeban-decode` 全局解码 | 低，作为独立 crate 引用，不修改其内部源码，符合 MPL-2.0 隔离要求。 |

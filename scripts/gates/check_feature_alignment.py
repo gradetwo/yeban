@@ -154,6 +154,15 @@
    精确计数会造出新的假话。第 324 条的原形就是这一族 —— "有依赖写成没依赖"会让人重写一个
    已经存在的东西。
 
+9. **README 与九语 ch10 的工具数 / 索引集合须等于注册表**（T-FIX-2019466，审计 218 r2）：
+   `README.md` / `README.zh-CN.md` 声明的 MCP 工具数、九语
+   `ch10-entry-points.tex` 索引区声明数（小节标题 / 生成注释 / caption / 表头 /
+   正文 `\\textbf{N}`）与索引表工具名集合（LaTeX `\\_` 转义形态），必须等于
+   `tools.rs` 注册表（`TOOL_COUNT` 与 `spec_id`/`name` 名字集）。此前三处同错
+   （README 与 ch10 停在 55、索引缺 `yeban_cleanup_unused_assets`）而守卫全绿，
+   是因为判据 5 的射程只有活表、判据 8 只对注册表与 schema。解析不到声明数 /
+   索引行一律响亮报红，不跳过。
+
 ## 为什么"分类"是机器算的而不是人填的
 
 分类由 `classify()` 从四侧标记**唯一确定**，不写在表里（表列固定为六列）。
@@ -261,6 +270,24 @@ DECLARED_UNCHECKED_RE = re.compile(r"本表有\s*(\d+)\s*行是")
 #: 但它们是同一台机器算出来的同一族数字 —— 一旦有人手抄，就必须对得上。
 DECLARED_TOOLS_RE = re.compile(r"(\d+)\s*个 MCP 工具")
 DECLARED_METHODS_RE = re.compile(r"(\d+)\s*条 ui 方法")
+
+#: 判据 9（T-FIX-2019466）：README 双语与九语 ch10 的工具数 / 索引集合对账。
+#: README 只认**粗体总数声明**形态（`**55 MCP tools**` / `**55 个 MCP 工具**`）——
+#: 正文里的子集计数（`4 个 MCP 工具（yeban_list_presets…）`）不是总数声明，
+#: 朴素形态会把它误判成总数（实测假红）。
+README_TOOLS_RE = re.compile(r"\*\*(\d+)\s+MCP tools\*\*")
+README_ZH_TOOLS_RE = re.compile(r"\*\*(\d+)\s*个 MCP 工具\*\*")
+README_FILES = (REPO / "README.md", REPO / "README.zh-CN.md")
+MANUAL_LANGS = ("zh", "en", "de", "es", "fr", "ja", "ko", "pt-BR", "ru")
+CH10_FILES = tuple(
+    REPO / f"docs/manual-latex/user-guide/{lang}/chapters/ch10-entry-points.tex"
+    for lang in MANUAL_LANGS
+)
+#: ch10 正文声明数形态：`\textbf{56}` / `\textbf{56 个}`（表头同形态一并命中）。
+CH10_TEXTBF_COUNT_RE = re.compile(r"\\textbf\{(\d+)")
+#: ch10 索引表行：`\texttt{yeban\_open\_project}`（下划线 LaTeX 转义）。
+CH10_INDEX_NAME_RE = re.compile(r"\\texttt\{([a-z]+(?:\\_[a-z]+)+)\}")
+CH10_INDEX_LABEL = "tab:ch10-tool-index"
 
 #: 判据 5（2026-10-22 扩展）：本表数据行里的三类手抄读数。
 #: ⚠ 只认这三种**带单位**的形态；`命中 N` / `N 处` / `N 行` 单位混杂（行 / 文件 / 出现次数），
@@ -531,6 +558,190 @@ def tool_count_problems(schema_count: int) -> tuple[list[str], tuple[int, int, i
             "注册表与契约不同步（涨工具数时必须同时改 schema，否则本守卫变红）"
         )
     return problems, counts
+
+
+def registry_tool_names() -> list[str]:
+    """`tools.rs` 注册表名字集：`TOOLS` 里每条 `spec_id: "…", name: "…"` 的 name。
+
+    与 ch10 索引表上方源码注释里登记的生成命令同一提取口径。抽不到就返回空表，
+    由调用方响亮报红（解析口径过期），不在这里跳过。
+    """
+    text = TOOLS_RS.read_text(encoding="utf-8")
+    return re.findall(r'spec_id:\s*"[^"]+",\s*\n\s*name:\s*"([^"]+)"', text)
+
+
+def declared_tool_surface_problems(
+    counts: tuple[int, int, int] | None,
+) -> tuple[list[str], int]:
+    """判据 9（T-FIX-2019466）：README 与九语 ch10 声明须等于注册表。
+
+    返回 (problems, 已核对声明处数)。`counts` 为 None 时判据 8 已报红，这里不重复。
+    解析不到声明数 / 索引行一律报红 —— 静默跳过正是本条要堵的盲区。
+    """
+    problems: list[str] = []
+    checked = 0
+    if counts is None:
+        return problems, checked
+    total, documented, extension = counts
+    allowed = {total, documented, extension}
+
+    registry_names = registry_tool_names()
+    if len(registry_names) != total or len(set(registry_names)) != total:
+        problems.append(
+            f"`tools.rs` 注册表名字集抽到 {len(registry_names)} 条"
+            f"（去重 {len(set(registry_names))}），与 `TOOL_COUNT`({total}) 不等 —— "
+            "注册表解析口径已过期"
+        )
+        return problems, checked
+    registry_set = set(registry_names)
+
+    # ---- README 双语声明数 -------------------------------------------------
+    for path, pattern in (
+        (README_FILES[0], README_TOOLS_RE),
+        (README_FILES[1], README_ZH_TOOLS_RE),
+    ):
+        rel = path.relative_to(REPO)
+        if not path.exists():
+            problems.append(f"`{rel}` 不存在 —— README 工具数无从对账")
+            continue
+        found = 0
+        for line_no, line in enumerate(
+            path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            for matched in pattern.finditer(line):
+                found += 1
+                checked += 1
+                declared = int(matched.group(1))
+                if declared != total:
+                    problems.append(
+                        f"`{rel}:{line_no}` 声明 MCP 工具数 {declared}，"
+                        f"与注册表 `TOOL_COUNT` 期望 {total} 不等"
+                    )
+        if found == 0:
+            problems.append(
+                f"`{rel}` 里抽不到 MCP 工具数声明（形态 `{pattern.pattern}`）—— "
+                "解析口径已过期，不得跳过"
+            )
+
+    # ---- 九语 ch10 声明数 + 索引集合 ---------------------------------------
+    for path in CH10_FILES:
+        rel = path.relative_to(REPO)
+        if not path.exists():
+            problems.append(f"`{rel}` 不存在 —— ch10 工具索引无从对账")
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+
+        # 正文 / 表头 `\textbf{N}` 声明数：实测九语均为总数形态。
+        textbf_found = 0
+        for line_no, line in enumerate(lines, start=1):
+            for matched in CH10_TEXTBF_COUNT_RE.finditer(line):
+                textbf_found += 1
+                checked += 1
+                declared = int(matched.group(1))
+                if declared != total:
+                    problems.append(
+                        f"`{rel}:{line_no}` 声明 MCP 工具数 {declared}，"
+                        f"与注册表 `TOOL_COUNT` 期望 {total} 不等"
+                    )
+        if textbf_found == 0:
+            problems.append(
+                f"`{rel}` 里抽不到 `\\textbf{{N}}` 工具数声明 —— 解析口径已过期"
+            )
+
+        # 索引区：label 所在 caption 行、其前最近的 subsection、其后 longtable 结束。
+        label_at = next(
+            (i for i, line in enumerate(lines) if CH10_INDEX_LABEL in line), None
+        )
+        if label_at is None:
+            problems.append(
+                f"`{rel}` 里找不到索引表 label `{CH10_INDEX_LABEL}` —— 索引区无从对账"
+            )
+            continue
+        subsection_at = next(
+            (
+                i
+                for i in range(label_at, -1, -1)
+                if lines[i].lstrip().startswith("\\subsection{")
+            ),
+            None,
+        )
+        end_at = next(
+            (
+                i
+                for i in range(label_at, len(lines))
+                if "\\end{longtable}" in lines[i]
+            ),
+            None,
+        )
+        if subsection_at is None or end_at is None:
+            problems.append(
+                f"`{rel}` 索引区结构不完整（subsection={subsection_at}，"
+                f"end{{longtable}}={end_at}）—— 解析口径已过期"
+            )
+            continue
+
+        # 声明数行：小节标题 / 生成注释 / caption / 表头 multicolumn。
+        # 其中的每个整数只能是总数 / 核心数 / 扩展数，且总数至少出现四处
+        # （标题、注释、caption、表头各一）—— 少于四处说明某一处声明被删或改形。
+        total_mentions = 0
+        for i in range(subsection_at, end_at):
+            line = lines[i]
+            if not (
+                i == subsection_at
+                or line.lstrip().startswith("% (")
+                or "\\caption{" in line
+                or "\\multicolumn" in line
+            ):
+                continue
+            # 剥离结构数字：`\multicolumn{2}` 的列数、`\label{tab:ch10-…}` 的章号
+            # 不是声明数（朴素全行取数实测九语各 3 处假红）。
+            scrubbed = re.sub(r"\\multicolumn\{\d+\}|\\label\{[^}]*\}", "", line)
+            numbers = [int(n) for n in re.findall(r"\d+", scrubbed)]
+            if not numbers:
+                problems.append(
+                    f"`{rel}:{i + 1}` 索引声明行抽不到数字：{line.strip()[:60]}"
+                )
+                continue
+            checked += 1
+            total_mentions += numbers.count(total)
+            for declared in numbers:
+                if declared not in allowed:
+                    problems.append(
+                        f"`{rel}:{i + 1}` 索引区声明数 {declared}，不在注册表"
+                        f"总数/核心/扩展 {sorted(allowed)} 之内（期望总数 {total}）"
+                    )
+        if total_mentions < 4:
+            problems.append(
+                f"`{rel}` 索引区总数 {total} 只出现 {total_mentions} 处"
+                "（标题/注释/caption/表头应各一处）—— 声明缺失或改形"
+            )
+
+        # 索引表工具名集合（`\texttt{yeban\_…}` 还原下划线后与注册表比对）。
+        index_names: list[str] = []
+        for i in range(label_at, end_at):
+            for matched in CH10_INDEX_NAME_RE.finditer(lines[i]):
+                index_names.append(matched.group(1).replace("\\_", "_"))
+        checked += 1
+        if not index_names:
+            problems.append(f"`{rel}` 索引表里抽不到工具名行 —— 解析口径已过期")
+            continue
+        if len(index_names) != len(set(index_names)):
+            problems.append(
+                f"`{rel}` 索引表有重复工具名"
+                f"（{len(index_names)} 行、去重 {len(set(index_names))}）"
+            )
+        for name in sorted(registry_set - set(index_names)):
+            problems.append(
+                f"`{rel}` 索引表缺注册表工具 `{name}`"
+                f"（期望 {total} 个、实际 {len(set(index_names))} 个）"
+            )
+        for name in sorted(set(index_names) - registry_set):
+            problems.append(
+                f"`{rel}` 索引表有注册表外工具名 `{name}`"
+                f"（期望 {total} 个、实际 {len(set(index_names))} 个）"
+            )
+
+    return problems, checked
 
 
 def method_names() -> list[str]:
@@ -1028,6 +1239,9 @@ def main() -> int:
     # ---- 判据 8：工具数三方读数（T-FIX-2083）----------------------------------
     tool_problems, registry_counts = tool_count_problems(len(expected_tools))
     problems.extend(tool_problems)
+    # ---- 判据 9：README 与九语 ch10 工具数 / 索引集合（T-FIX-2019466）-------
+    surface_problems, surface_checked = declared_tool_surface_problems(registry_counts)
+    problems.extend(surface_problems)
     for name in sorted(expected_tools):
         if name not in table_tools:
             problems.append(
@@ -1182,6 +1396,7 @@ def main() -> int:
             else f"；tool_count 三方对上（tools.rs {registry_counts[0]} = "
             f"{registry_counts[1]}+{registry_counts[2]} = schema {len(expected_tools)}）"
         )
+        + f"；README 与九语 ch10 工具数/索引集合 {surface_checked} 处对上注册表"
         + f"；负存在断言命中 {negative_checked + negative_historical} 处"
         + f"（{negative_checked} 处现算，{negative_historical} 处历史/已更正不判）"
     )

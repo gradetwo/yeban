@@ -120,8 +120,35 @@
 
   \item[剪贴板（进程内三类）] 片段、音符、自动化三类互斥的进程内剪贴板；不与系统剪贴板互通，退出应用即失。
   \item[拖拽导入] 把音频或 MIDI 文件拖入窗口逐个导入；不支持的类型被明确拒绝。
-  \item[文件关联] 操作系统把 \texttt{.yeban} 扩展名绑定到夜半的注册；Linux 与 macOS 已注册，Windows MSI 未注册。
+  \item[文件关联] 操作系统把 \texttt{.yeban} 扩展名绑定到夜半的注册；Linux、macOS 与 Windows MSI 已注册（Windows 为 per-machine，随卸载清理）；便携版不注册。
   \item[歌词时间轴（lyrics timeline）] 工程顶层的行级歌词表 \texttt{project.lyrics}，每行起始 tick 加文本；不是轨道，写入走 MCP \texttt{setLyrics} 整表替换。
   \item[LRC] 带 \texttt{[mm:ss.cc]} 时间戳的歌词文本格式；夜半经 \texttt{--export-lyrics} 导出、经 MCP \texttt{lrcText} 解析写入，不产出 \texttt{[length:]} 头标签。
   \item[音节（syllable）] 挂在单个音符上的歌词音节 \texttt{note.syllable}；非空时 MIDI 导出写 \texttt{FF 05}、导入贴回，LRC 导出时汇聚成行。
+  \item[设置（settings）] 应用级偏好面板（如「设置 $\to$ 音频」），保存输入设备、输入电平等机器本地配置，不随工程走。
+  \item[原子保存（atomic save）] 保存先写临时文件再整体替换，中途失败不会留下写了一半的工程文件。
+  \item[工程模板（project template）] 新建工程时可套用的一套预置轨道与设备；从模板新建不会改动模板本身。
+  \item[轨道头（track header）] 每条轨左侧（可整体切到右侧）的控制区，右键菜单里有重命名、删除、录音准备与插入效果。
+  \item[独奏安全（solo safe）] 给某轨的豁免：只要有别的轨独奏，未独奏且未开独奏安全的轨一律静音，开了的仍出声。
+  \item[声像（pan）] 单声道信号在左右声道间的分配，在编曲轨上调整。
+  \item[片段循环（clip loop）] 把片段内容在片段长度内重复播放；与走带栏的循环区间是两件事。
+  \item[SFZ 采样器] 按 SFZ 描述文件加载采样库的乐器；用户音源包 id 带 \texttt{user:} 前缀，内置包不可删。
+  \item[鼓机生成（drum generator）] 把选中的音符按鼓机模式重排的编辑命令（「编辑 $\to$ 鼓机」）；本版不提供音阶/和弦批量生成。
+  \item[录音准备（record arm）] 轨道头上带 R 的武装按钮，红色表示该音频轨会接收录音；一次点按是一条可撤销编辑。
+  \item[打点录音（punch in/out）] 只录打点区间的录音：到 punch-in 起录、到 punch-out 停录；punch-in-ticks 为 -1 表示未设打点。
+  \item[调制（modulation）] 合成器的全局 LFO 调制（\texttt{lfo\_wave} / \texttt{lfo\_rate\_hz} / \texttt{lfo\_depth} / \texttt{lfo\_target}，目标 Pitch、Amplitude、Cutoff）；界面上没有专门旋钮，只能经工程 JSON 或预设设置。
+  \item[辅助发送（aux send）] 通道条上把信号按增益送到辅助/返回总线的发送量，常用于共享混响等效果。
+  \item[响度表（LUFS loudness meter）] 主控区按 LUFS 显示整体响度的表；导出回执里的响度读数与之同量纲。
+  \item[原生预设库（native preset library）] 「文件 $\to$ 原生预设库」保存与调用的设备预置集合；自动化与 MCP 里要用规范参数名。
+  \item[分轨导出（stems export）] 每条轨各导一个文件（主总线不出文件，只在跳过清单里点名）；导出会清掉静音/独奏并跳过主总线设备。
+  \item[TPDF 抖动（dithering）] 导出降位深时加入的 TPDF 三角分布抖动，避免量化失真。
+  \item[真峰值上限（true peak ceiling）] 导出参数 \texttt{--true-peak-ceiling}，单位 dBTP 且须 $\le 0$；上限生效时减增益，只给上限不抬响度。
+  \item[响度归一化（loudness normalization）] 导出参数 \texttt{--loudness-target}，按目标 LUFS 归一化响度。
+  \item[母带削波（mastering clipper）] 导出参数 \texttt{--mastering-clipper}，在导出链末端按规格压峰。
+  \item[标准 MIDI 文件（SMF）] 通用 MIDI 交换格式；「文件 $\to$ 导出 MIDI 文件」把当前工程写成 SMF。
+  \item[MusicXML 导入] 从 MusicXML 谱面把音符读进工程的导入路径（「文件 $\to$ 导入 MusicXML」）。
+  \item[快捷键（keyboard shortcuts）] 第 9 章的键位表；macOS 上 F1--F10 默认是系统功能键，要加 Fn 才触发本章的绑定。
+  \item[播放头跟随（playhead follow）] 在播放头处切分选中片段的命令，快捷键 Cmd/Ctrl+T。
+  \item[MCP 工具面] 给 AI agent 用的 MCP 入口，与桌面 GUI、终端 TUI、命令行 CLI 操作同一份工程。
+  \item[故障排查（troubleshooting）] 按信号链、日志与回执定位问题的排查章。
+  \item[诊断包（diagnostic bundle）] 把日志与配置打包导出的排障材料；不要与「导出诊断包」混淆。
 \end{description}

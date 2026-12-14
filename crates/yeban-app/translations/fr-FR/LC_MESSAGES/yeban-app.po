@@ -1919,6 +1919,9 @@ msgstr "Il n'y a encore aucun modèle. Enregistrez d'abord le projet actuel comm
 msgid "提示：{}"
 msgstr "Avis : {}"
 
+msgid "错误：{}"
+msgstr "Erreur : {}"
+
 msgid "关闭提示"
 msgstr "Fermer l'avis"
 # --- sound_library_dialog.slint / app.slint (line/sound-library-manager) ---
@@ -4430,8 +4433,6 @@ msgstr "Fréquence d’échantillonnage changée en {} (appliquée et enregistr�
 msgid "采样率已保存为 {}（下次打开工程时生效）。"
 msgstr "Fréquence d’échantillonnage enregistrée comme {} (prend effet à la prochaine ouverture du projet)."
 
-msgid "切换采样率失败：{}；已回退到原采样率"
-msgstr "Échec du changement de fréquence d’échantillonnage : {} ; retour au taux d’origine"
 
 msgid "跟随工程"
 msgstr "Suivre le projet"
@@ -5439,8 +5440,6 @@ msgstr "Taille de tampon passée à {} images (appliquée et enregistrée)."
 msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
 msgstr "L'appareil n'a pas accepté le tampon fixe de {} images ; ouvert avec la valeur par défaut du backend (palier enregistré, tampon réel dans la ligne d'état)."
 
-msgid "切换缓冲大小失败：{}；已回退到原档位"
-msgstr "Échec du changement de taille de tampon : {} ; retour à la taille de tampon précédente"
 
 msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
 msgstr "Taille de tampon enregistrée à {} images (effective à la prochaine ouverture d'un projet)."
@@ -5896,8 +5895,8 @@ msgstr "Octets superflus après la charge utile"
 msgid "最粗层必须只有 1 个桶"
 msgstr "Le niveau le plus grossier doit contenir exactement 1 seau"
 
-msgid "获取排他写建议锁"
-msgstr "l’acquisition du verrou consultatif d’écriture exclusive"
+msgid "确认工程文件没有被其他程序占用"
+msgstr "vérifier si un autre programme utilise le fichier de projet"
 
 msgid "原子重命名"
 msgstr "le renommage atomique"
@@ -6369,3 +6368,132 @@ msgstr "(aucun périphérique de sortie pour l'instant)"
 
 msgid "（枚举失败，状态未知）"
 msgstr "(énumération échouée, état inconnu)"
+
+msgid "用户模板 `{}` 不可访问：不存在"
+msgstr "Le modèle utilisateur `{}` n'est pas accessible : il n'existe pas"
+
+msgid "用户模板根 `{}` 不可访问：不存在"
+msgstr "La racine des modèles utilisateur `{}` n'est pas accessible : elle n'existe pas"
+msgid "播放静音 · 无可用音频输出设备"
+msgstr "Muet · aucun périphérique de sortie audio"
+
+msgid "选择工具：单击选中音符，双击空白落音"
+msgstr "Outil de sélection : cliquez pour sélectionner, double-cliquez dans le vide pour placer une note"
+
+msgid "铅笔工具：单击网格落音"
+msgstr "Outil crayon : cliquez dans la grille pour placer une note"
+
+msgid "剪刀工具：单击音符切分"
+msgstr "Outil ciseaux : cliquez sur une note pour la couper"
+
+msgid "力度工具：拖动力度柱调整力度"
+msgstr "Outil vélocité : faites glisser une barre pour l'ajuster"
+
+msgid "橡皮工具：单击音符删除"
+msgstr "Outil gomme : cliquez sur une note pour la supprimer"
+
+# --- demo_download.rs (T-FIX-2019565) ---
+msgid "请求失败：TLS 证书校验未通过，已下载 {} 字节{}；若在企业代理或自定义 CA 环境，请先确认代理设置无误、且自定义 CA 已加入系统信任，再重试，或取消下载稍后再试。"
+msgstr "Échec du téléchargement : la vérification du certificat TLS a échoué après {} octets{}. Si vous êtes derrière un proxy d'entreprise ou utilisez une autorité de certification personnalisée, vérifiez les paramètres du proxy et assurez-vous que l'autorité est approuvée par le système, puis réessayez, ou annulez et réessayez plus tard."
+
+msgid "（断点已保留，重试将续传）"
+msgstr " (téléchargement partiel conservé ; la reprise continuera)"
+
+# --- status_bar.slint (T-FIX-2019584) ---
+msgid "空格 播放/暂停 · 1–5 工具 · 快捷键速查见帮助菜单"
+msgstr "Espace lecture/pause · outils 1–5 · raccourcis dans le menu Aide"
+
+# --- transport_bar.slint (T-FIX-2019611) ---
+msgid "忽略"
+msgstr "Ignorer"
+
+msgid "忽略录音风险提示（本会话）"
+msgstr "Ignorer l'avertissement de risque d'enregistrement (cette session)"
+
+msgid "[yeban-app] 可用音源包后台扫描线程启动失败：{}"
+msgstr "[yeban-app] échec du démarrage du fil d'analyse en arrière-plan des packs de sons disponibles : {}"
+
+# --- track duplicate / transport locate (T-FIX-2019626) ---
+msgid "复制当前选中轨道"
+msgstr "Dupliquer la piste sélectionnée"
+
+msgid "定位到小节…（输入时间码）"
+msgstr "Aller à la mesure… (saisir le timecode)"
+
+msgid "{} 副本"
+msgstr "{} copie"
+
+msgid "复制轨道被拒绝：源轨道不在当前工程里"
+msgstr "Duplication refusée : la piste source n'est pas dans le projet actuel"
+
+msgid "复制轨道被拒绝：主总线不可复制"
+msgstr "Duplication refusée : le bus master ne peut pas être dupliqué"
+
+msgid "复制轨道被拒绝：源轨片段内容不在片段池里"
+msgstr "Duplication refusée : un clip de la piste source est absent du pool de clips"
+
+msgid "复制轨道被拒绝：没有可复制的展示轨（主总线不可复制）。"
+msgstr "Duplication refusée : aucune piste affichée à dupliquer (le bus master ne peut pas être dupliqué)."
+
+msgid "复制轨道没有生效：当前没有打开工程。"
+msgstr "La duplication n'a pas eu d'effet : aucun projet n'est ouvert."
+
+msgid "已复制轨道「{}」为「{}」（Ctrl+Z 可撤销）"
+msgstr "Piste « {} » dupliquée en « {} » (Ctrl+Z pour annuler)"
+
+msgid "[yeban-app] 复制轨：权威会话此刻没有活跃工程"
+msgstr "[yeban-app] dupliquer la piste : la session faisant autorité n'a aucun projet actif pour le moment"
+# --- error copy humanization (T-FIX-2019583) ---
+msgid "模板扫描完成：{} 条，{} 处警告（原因见「工程模板 / 我的模板」列表上方）"
+msgstr "Analyse des modèles terminée : {} entrées, {} avertissements (raisons en haut de la liste Modèles de projet / Mes modèles)"
+
+msgid "模板扫描完成：{} 条"
+msgstr "Analyse des modèles terminée : {} entrées"
+
+msgid "自动保存已暂停："
+msgstr "Enregistrement automatique en pause : "
+
+msgid "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+msgstr "cette session a été restaurée depuis un brouillon et n’a pas encore de fichier sur le disque. Veuillez d’abord Enregistrer ou Enregistrer sous."
+
+msgid "当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+msgstr "cette session n’a pas encore de fichier sur le disque ; l’enregistrement automatique commencera après Enregistrer ou Enregistrer sous."
+
+msgid "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留"
+msgstr "Brouillon de récupération trouvé {} : aucun brouillon ne sera écrit avant restauration ou abandon ; le candidat est conservé tel quel."
+
+msgid "自动保存草稿失败: {}"
+msgstr "Échec du brouillon d’enregistrement automatique : {}"
+
+msgid "播放测试音失败：打不开当前输出设备。请检查设备连接，或在音频设置里换一台输出设备后重试；详细原因已写入日志。"
+msgstr "Impossible de jouer le son de test : le périphérique de sortie actuel ne peut pas être ouvert. Vérifiez la connexion du périphérique ou choisissez un autre périphérique de sortie dans les réglages audio, puis réessayez ; les détails ont été écrits dans le journal."
+
+msgid "切换采样率失败：当前设备不支持这个采样率，已回退到原采样率。详细原因已写入日志。"
+msgstr "Impossible de changer la fréquence d’échantillonnage : le périphérique actuel ne la prend pas en charge, la fréquence précédente a été restaurée. Les détails ont été écrits dans le journal."
+
+msgid "测试音播放中 · {} · 1 kHz / −12 dBFS / 约 1 秒"
+msgstr "Lecture du son de test · {} · 1 kHz / −12 dBFS / environ 1 s"
+
+msgid "正在启动测试音…"
+msgstr "Démarrage du son de test…"
+
+msgid "切换缓冲大小失败：当前设备不支持这个档位，已回退到原档位。详细原因已写入日志。"
+msgstr "Impossible de changer la taille de tampon : le périphérique actuel ne prend pas en charge ce réglage, le réglage précédent a été restauré. Les détails ont été écrits dans le journal."
+
+msgid "定位到片段起点"
+msgstr "Aller au début du clip"
+
+msgid "取消保存工程"
+msgstr "Annuler l’enregistrement du projet"
+
+msgid "保存已取消：没有写盘，工程改动仍未保存"
+msgstr "Enregistrement annulé : rien n’a été écrit ; les modifications du projet ne sont toujours pas enregistrées"
+
+msgid "保存工程 已取消：没有写盘，改动仍未保存"
+msgstr "Enregistrement du projet annulé : rien d’écrit, modifications toujours non enregistrées"
+
+msgid "无音频输出设备 · 播放静音"
+msgstr "Pas de sortie audio · Lecture muette"
+
+msgid "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响"
+msgstr "Aucun périphérique de sortie audio utilisable · La lecture sera muette ; branchez un périphérique audio ou vérifiez le périphérique de sortie dans Réglages → Audio ; l'édition, le rendu et l'export ne sont pas affectés"

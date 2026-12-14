@@ -35,6 +35,7 @@ fn dispatch_save_reports_staged_progress() {
             );
         }
         SaveOutcome::Failed { message, .. } => panic!("保存失败: {message}"),
+        SaveOutcome::Cancelled { .. } => panic!("未置取消标志不得取消"),
     }
     let seen = seen.lock().unwrap().clone();
     eprintln!("T-FIX-2015927 progress: seen={seen:?}");

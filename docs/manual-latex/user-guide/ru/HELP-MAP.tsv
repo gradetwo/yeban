@@ -1,14 +1,16 @@
 chapter	section	anchor
 01	Установка и первый запуск	getting-started-install
+01	Выбор способа установки	getting-started-install-methods
 01	Удаление и очистка	getting-started-uninstall
 01	Обновление установки	getting-started-upgrade
-01	Обучающий тур	getting-started-onboarding
+01	Первый запуск и вводный тур	getting-started-onboarding
 01	Меню и транспорт	interface-transport
-01	Область аранжировки	interface-arrangement
-01	Инспектор и библиотека звуков	interface-inspector-library
+01	Центр: область аранжировки	interface-arrangement
+01	Слева: инспектор и библиотека звуков	interface-inspector-library
+01	Единый браузер: четыре вкладки, два правила поиска	interface-unified-browser
 01	Нижняя консоль и края	interface-console
-01	Новый проект / демо-проект	project-new-demo
-01	Дорожка, клип и воспроизведение	project-first-arrange
+01	Начать пустым или сначала осмотреть демо	project-new-demo
+01	Создать дорожку, разместить клип, воспроизвести	project-first-arrange
 01	Сохранение и экспорт	project-save-export
 
 02	Семь пунктов меню «Файл»	project-file-menu

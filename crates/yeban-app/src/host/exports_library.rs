@@ -1282,6 +1282,8 @@ pub(super) struct SoundLibraryAsyncSlot {
     pub(super) installed_progress: Option<crate::sound_library::InstalledScanProgressOwned>,
     /// 最近一次**当前代号**的扫描结局（δ 结果），由 UI 线程排空；
     pub(super) installed_outcome: Option<(u64, Result<Option<SoundInstalledSnapshot>, String>)>,
+    /// ⭐ `T-FIX-2019609`：后台「可用内置包」算完，排空时重播目录标记。
+    pub(super) usable_packs_dirty: bool,
 }
 
 /// 一次 SFZ Doctor 体检进度采样（T-FIX-628：跨线程槽里的体检进度载体 ——
@@ -2780,8 +2782,7 @@ pub(super) fn publish_sound_catalog(
         .iter()
         .filter_map(|id| id.strip_prefix("user:"))
         .collect();
-    let usable_builtin =
-        crate::missing_sounds::usable_builtin_pack_ids_shared(crate::sfz_load::SfzRoots::none());
+    let usable_builtin = crate::missing_sounds::usable_builtin_pack_ids_nonblocking();
     let mut display: Vec<(&crate::sound_library::CatalogPack, bool)> =
         Vec::with_capacity(catalog.packs.len());
     for pack in &catalog.packs {
@@ -2852,7 +2853,9 @@ pub(super) fn builtin_catalog()
 
 /// 只重算可下载列表的「已安装」标记（安装 / 删除后调用；目录本身
 pub(super) fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
-    crate::missing_sounds::invalidate_usable_pack_cache();
+    // T-FIX-2019609：不在这里失效缓存——失效后同步重算正是打开冻结的来源。
+    // 改盘的下载结局 / 删除完成显式失效；这里只做非阻塞读数，冷读数
+    // 后台算完经唤醒重播。
     let ids: Vec<String> = ui
         .get_sound_pack_ids()
         .iter()
@@ -2866,8 +2869,7 @@ pub(super) fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
         .iter()
         .filter_map(|id| id.strip_prefix("user:"))
         .collect();
-    let usable_builtin =
-        crate::missing_sounds::usable_builtin_pack_ids_shared(crate::sfz_load::SfzRoots::none());
+    let usable_builtin = crate::missing_sounds::usable_builtin_pack_ids_nonblocking();
     let flags: Vec<bool> = ids
         .iter()
         .map(|id| usable_builtin.contains(id.as_str()) || installed_user_ids.contains(id.as_str()))
@@ -2919,7 +2921,7 @@ pub(super) fn preset_list_hook() -> Option<PresetListHook> {
     PRESET_LIST_HOOK.lock().expect("预制清单接缝锁").clone()
 }
 
-/// **原生预制库的 GUI 接线（T-FIX-77）**。
+/// **原生预设库的 GUI 接线（T-FIX-77）**。
 #[cfg(feature = "in-process-mcp")]
 pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     use std::collections::BTreeMap;
@@ -3134,7 +3136,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         Ok((rows, skipped, missing, message)) => {
                             if let Some(message) = skipped {
                                 ui.set_preset_error(message.clone().into());
-                                ui.set_toast_message(format!("[预设] {message}").into());
+                                crate::toast::notify(&ui, format!("[预设] {message}"), false);
                             }
                             ui.set_preset_sample_library_missing(missing);
                             ui.set_preset_sample_library_message(message.into());
@@ -3149,7 +3151,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         }
                         Err(message) => {
                             ui.set_preset_error(message.clone().into());
-                            ui.set_toast_message(format!("[预设] {message}").into());
+                            crate::toast::notify(&ui, format!("[预设] {message}"), false);
                             ui.set_preset_rows(ModelRc::new(VecModel::from(Vec::new())));
                         }
                     }
@@ -3171,12 +3173,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
 
     fn fail(ui: &MainWindow, message: String) {
         ui.set_preset_error(message.clone().into());
-        ui.set_toast_message(format!("[预设] {message}").into());
+        crate::toast::notify(ui, format!("[预设] {message}"), false);
     }
 
     fn succeed(ui: &MainWindow, message: &str) {
         ui.set_preset_error("".into());
-        ui.set_toast_message(format!("[预设] {message}").into());
+        crate::toast::notify(ui, format!("[预设] {message}"), false);
     }
 
     let generation = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -3318,7 +3320,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         if let Some(Ok((rows, skipped, missing, message))) = rows_res {
                             if let Some(message) = skipped {
                                 ui.set_preset_error(message.clone().into());
-                                ui.set_toast_message(format!("[预设] {message}").into());
+                                crate::toast::notify(&ui, format!("[预设] {message}"), false);
                             }
                             ui.set_preset_sample_library_missing(missing);
                             ui.set_preset_sample_library_message(message.into());
@@ -4757,6 +4759,17 @@ pub(super) fn wire_sound_library_dialog_inner(
     catalog_source: SoundCatalogHook,
 ) {
     let state = SoundLibraryAsyncState::default();
+    {
+        // T-FIX-2019609：冷缓存标记先以空集播出，后台算完唤醒排空重播。
+        let weak = ui.as_weak();
+        let state = state.clone();
+        crate::missing_sounds::set_usable_packs_wake_hook(std::sync::Arc::new(move || {
+            state.lock().usable_packs_dirty = true;
+            let _ = weak.upgrade_in_event_loop(|ui| {
+                ui.invoke_sound_library_drain_requested();
+            });
+        }));
+    }
     let last_catalog: std::rc::Rc<std::cell::RefCell<Option<crate::sound_library::Catalog>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let last_installed: std::rc::Rc<std::cell::RefCell<Option<SoundInstalledSnapshot>>> =
@@ -5350,6 +5363,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                         if let Some(snapshot) = removed {
                             publish_sound_installed_snapshot(&ui, &snapshot);
                         }
+                        crate::missing_sounds::invalidate_usable_pack_cache();
                         request_installed_refresh(&ui, &state_done, &installed_scan_done);
                         refresh_sound_pack_installed_flags(&ui);
                     },
@@ -5545,6 +5559,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                 doctor_progress,
                 installed_progress,
                 installed_outcome,
+                usable_packs_dirty,
                 paused,
             ) = {
                 let mut slot = state.lock();
@@ -5556,6 +5571,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                     slot.doctor_progress.take(),
                     slot.installed_progress.take(),
                     slot.installed_outcome.take(),
+                    std::mem::take(&mut slot.usable_packs_dirty),
                     slot.paused,
                 )
             };
@@ -5633,6 +5649,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                 ui.set_smart_download_outcome(ui.get_sound_library_status());
                 ui.set_smart_download_outcome_is_error(ui.get_sound_library_status_is_error());
                 crate::sound_library::invalidate_staged_part_lens_cache();
+                crate::missing_sounds::invalidate_usable_pack_cache();
                 request_installed_refresh(&ui, &state, &installed_scan);
                 refresh_sound_pack_installed_flags(&ui);
                 if installed_ok {
@@ -5718,6 +5735,11 @@ pub(super) fn wire_sound_library_dialog_inner(
                         ui.set_sound_library_status_is_error(true);
                     }
                 }
+            }
+            if usable_packs_dirty && let Some(catalog) = last_catalog.borrow().clone() {
+                // T-FIX-2019609：后台可用包集合算完，标记增量填充。
+                let filter = ui.get_sound_library_search().to_string();
+                publish_sound_catalog(&ui, &catalog, &filter);
             }
         });
     }
@@ -6253,8 +6275,7 @@ pub fn wire_module_actions_with_shared(
         } else {
             ui.set_export_wav_exporting(false);
             ui.set_export_wav_progress(-1);
-            ui.set_toast_message(wav_cancel_finished_text(current_language()).into());
-            ui.set_toast_is_error(false);
+            crate::toast::notify(&ui, wav_cancel_finished_text(current_language()), false);
             ui.set_show_floating_toast(true);
         }
     });
@@ -8978,8 +8999,7 @@ pub(super) const OUT_BEFORE_IN_IN: [&str; 9] = [
 pub(super) fn report_punch_rejection(ui: &MainWindow, rejection: PunchRejection) {
     let message = rejection.text_in(current_language());
     ui.set_status_selection(message.into());
-    ui.set_toast_message(message.into());
-    ui.set_toast_is_error(true);
+    crate::toast::notify(ui, message, true);
     ui.set_show_floating_toast(true);
 }
 
@@ -8998,6 +9018,21 @@ pub(super) fn toggle_browser(ui: &MainWindow) -> bool {
     ui.invoke_zone_toggle("inspector".into());
     ui.invoke_focus_shortcut_layer();
     true
+}
+
+/// T-FIX-2019564 P6：卷帘工具激活的**唯一**落点——数字键、铅笔按钮与
+/// B 切换共用：高亮状态与文字回执同拍更新，激活不再无声无息。
+pub(super) fn activate_roll_tool(ui: &MainWindow, digit: u8) {
+    ui.set_active_tool(i32::from(digit));
+    ui.set_active_tool_name(tool_name_for_digit(digit).into());
+    let hint = match digit {
+        2 => crate::tr!("铅笔工具：单击网格落音"),
+        3 => crate::tr!("剪刀工具：单击音符切分"),
+        4 => crate::tr!("力度工具：拖动力度柱调整力度"),
+        5 => crate::tr!("橡皮工具：单击音符删除"),
+        _ => crate::tr!("选择工具：单击选中音符，双击空白落音"),
+    };
+    ui.set_roll_edit_status(hint.into());
 }
 
 pub(super) fn apply_action(
@@ -9056,9 +9091,7 @@ pub(super) fn apply_action(
             if let Some(port) = undo {
                 port.perform(UiAction::SelectTool(tool));
             }
-            let digit = tool.digit();
-            ui.set_active_tool(i32::from(digit));
-            ui.set_active_tool_name(tool_name_for_digit(digit).into());
+            activate_roll_tool(ui, tool.digit());
             true
         }
         Action::TogglePencilTool => {
@@ -9068,8 +9101,7 @@ pub(super) fn apply_action(
             } else {
                 pencil
             };
-            ui.set_active_tool(next);
-            ui.set_active_tool_name(tool_name_for_digit(next as u8).into());
+            activate_roll_tool(ui, next as u8);
             true
         }
         Action::Cancel => {
@@ -9094,6 +9126,12 @@ pub(super) fn apply_action(
             }
             if ui.get_macro_panel_open() {
                 ui.set_macro_panel_open(false);
+                return true;
+            }
+            if ui.get_dock_instrument_menu_open() {
+                // 轻量弹出菜单优先于浏览器面板收起（T-FIX-2016187）：
+                // 否则 Esc 被浏览器出口吞掉，菜单关不掉。
+                ui.set_dock_instrument_menu_open(false);
                 return true;
             }
             if ui.get_show_left_inspector() && ui.get_left_panel_tab() == "browser" {

@@ -93,7 +93,7 @@
 
 \section{夜半现状：模态共振器已接线}
 
-当前版本的 \texttt{yeban-dsp} 已实现 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}、\texttt{ModalParams}、\texttt{ModalVoice}、双共振器耦合与每只共振器 64 分音上限；但该模态合成\index{模态合成 (modal synthesis)}器尚未接入引擎轨道乐器槽位与 GUI/MCP 控制面（与之相关的梳状滤波器 \texttt{CombFilter} 已接入实时与离线效果插入链，可通过设备参数 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} 做共振塑形）。也就是说，就模态乐器本身而言：
+当前版本的 \texttt{yeban-dsp} 已实现 \texttt{ModalModel::String/\allowbreak Beam/\allowbreak Membrane/\allowbreak Plate}、\texttt{ModalParams}、\texttt{ModalVoice}、双共振器耦合与每只共振器 64 分音上限；但该模态合成\index{模态合成 (modal synthesis)}器尚未接入引擎轨道乐器槽位与 GUI/MCP 控制面（与之相关的梳状滤波器\index{梳状滤波器（comb filter）} \texttt{CombFilter} 已接入实时与离线效果插入链，可通过设备参数 \texttt{comb\_freq\_hz} / \texttt{comb\_feedback} / \texttt{comb\_mix} 做共振塑形）。也就是说，就模态乐器本身而言：
 
 \begin{itemize}
   \item 没有可挂到轨道上的“物理建模乐器”设备或音源类型；

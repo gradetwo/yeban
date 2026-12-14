@@ -631,6 +631,8 @@ export component TransportHeaderBar inherits Rectangle {
     // ⭐ T-FIX-2015994：录音前风险提示（由 MainWindow 传入）。
     in property <bool> record-risk-warning-visible: false;
     in property <string> record-risk-warning-text: "";
+    in property <bool> record-risk-warning-dismissible: false;
+    callback dismiss-record-risk-warning();
     in-out property <int> count-in-bars: 0;
     callback cycle-count-in();
     in-out property <bool> input-monitor-enabled: false;
@@ -711,6 +713,12 @@ export component TransportHeaderBar inherits Rectangle {
     in-out property <int> buffer-samples: 128;
 
     in property <bool> overflow: false;
+    // T-FIX-2019623 F1: below 1600px the three absolutely positioned
+    // clusters intersect (measured at the 1200px minimum window), so the
+    // balance spacer, the export/freeze buttons and launch quantization
+    // fold into the overflow menu and warning labels are capped+elided.
+    private property <bool> compact: root.width < 1600px;
+    private property <length> warning-label-cap: root.compact ? 120px : 160px;
     in property <bool> hide-brand: false;
     in property <int> punch-in-ticks: -1;
     in property <int> punch-out-ticks: -1;
@@ -1154,6 +1162,8 @@ export component TransportHeaderBar inherits Rectangle {
                             y: 0;
                             height: parent.height;
                             vertical-alignment: center;
+                            width: Math.min(self.preferred-width, root.warning-label-cap);
+                            overflow: elide;
                             text: @tr("预备拍剩余 {} 秒", root.record-count-in-seconds);
                             color: Tokens.accent;
                             font-size: 11px;
@@ -1175,6 +1185,8 @@ export component TransportHeaderBar inherits Rectangle {
                             y: 0;
                             height: parent.height;
                             vertical-alignment: center;
+                            width: Math.min(self.preferred-width, root.warning-label-cap);
+                            overflow: elide;
                             text: @tr("走带停止 · 录音落点固定");
                             color: Tokens.skin-text-strong;
                             font-size: 11px;
@@ -1196,6 +1208,8 @@ export component TransportHeaderBar inherits Rectangle {
                             y: 0;
                             height: parent.height;
                             vertical-alignment: center;
+                            width: Math.min(self.preferred-width, root.warning-label-cap);
+                            overflow: elide;
                             text: @tr("录音缺口：{} 段，共 {} ms（最大 {} ms，占 {}%）", root.record-gap-count, root.record-gap-total-ms, root.record-gap-max-ms, root.record-gap-ratio);
                             color: Tokens.skin-text-strong;
                             font-size: 11px;
@@ -1203,9 +1217,13 @@ export component TransportHeaderBar inherits Rectangle {
                     }
 
                     // ⭐ T-FIX-2015994：录音前风险提示（文本已由 host.rs 用 trf! 译好）。
+                    // ⭐ T-FIX-2019611：xrun 横幅带「忽略」出口（本会话静音，计数
+                    // 照常累计、状态行照常可查）；其余风险不挂忽略。
                     if root.record-risk-warning-visible : Rectangle {
                         height: 24px;
-                        width: risk_warning_label.width + 16px;
+                        width: risk_warning_label.width
+                            + (root.record-risk-warning-dismissible
+                                ? risk_warning_dismiss_label.width + 30px : 16px);
                         border-radius: 3px;
                         background: Tokens.record-red.with-alpha(0.18);
                         border-width: 1px;
@@ -1218,7 +1236,43 @@ export component TransportHeaderBar inherits Rectangle {
                             y: 0;
                             height: parent.height;
                             vertical-alignment: center;
+                            width: Math.min(self.preferred-width, root.warning-label-cap);
+                            overflow: elide;
                             text: root.record-risk-warning-text;
+                            color: Tokens.skin-text-strong;
+                            font-size: 11px;
+                        }
+                        if root.record-risk-warning-dismissible : Rectangle {
+                            x: risk_warning_label.width + 14px;
+                            y: 3px;
+                            width: risk_warning_dismiss_label.width + 12px;
+                            height: 18px;
+                            border-radius: 3px;
+                            background: risk_warning_dismiss_touch.has-hover
+                                ? Tokens.record-red.with-alpha(0.35) : transparent;
+                            border-width: 1px;
+                            border-color: Tokens.record-red;
+                            accessible-role: button;
+                            accessible-id: "transport-record-risk-warning-dismiss";
+                            accessible-label: @tr("忽略录音风险提示（本会话）");
+                            accessible-action-default => { root.dismiss-record-risk-warning(); }
+                            risk_warning_dismiss_touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.dismiss-record-risk-warning(); }
+                            }
+                            TooltipBubble {
+                                text: @tr("忽略录音风险提示（本会话）");
+                                is-visible: risk_warning_dismiss_touch.has-hover;
+                            }
+                        }
+                        // 标签常驻只为量宽（父宽表达式引用）；不可忽略时不显示。
+                        risk_warning_dismiss_label := Text {
+                            visible: root.record-risk-warning-dismissible;
+                            x: risk_warning_label.width + 20px;
+                            y: 3px;
+                            height: 18px;
+                            vertical-alignment: center;
+                            text: @tr("忽略");
                             color: Tokens.skin-text-strong;
                             font-size: 11px;
                         }
@@ -1637,9 +1691,12 @@ export component TransportHeaderBar inherits Rectangle {
                         TooltipBubble { text: @tr("工程拍号： 点击编辑 (分子/分母)；改后小节线按新拍号重排，已有片段 tick 不变"); is-visible: time-signature-touch.has-hover; }
                     }
 
-                    Rectangle {
+                    if !root.compact : Rectangle {
                         height: 24px;
-                        width: 74px;
+                        // T-FIX-2019583：标签按译文 preferred-width 加宽
+                        // （英文 "Launch quantization" 在固定 74px 下截断），
+                        // 与打开/保存按钮同口径；compact 层仍折入溢出菜单。
+                        width: Math.max(74px, quantization_label.preferred-width + 12px);
                         accessible-role: button;
                         accessible-id: "transport-launch-quantization-button";
                         accessible-label: @tr("启动量化");
@@ -1650,7 +1707,7 @@ export component TransportHeaderBar inherits Rectangle {
 
                         VerticalLayout {
                             alignment: center;
-                            Text {
+                            quantization_label := Text {
                                 text: @tr("启动量化");
                                 font-family: Tokens.font-mono;
                                 font-size: 8.5px;
@@ -1769,7 +1826,7 @@ export component TransportHeaderBar inherits Rectangle {
 
             // Balance spacer: mirrors transport cluster + spacing so the
             // LCD centre lands on the window centre.
-            Rectangle { width: root.width >= 2200px ? 492px : 188px; height: 28px; }
+            Rectangle { width: root.compact || root.record-risk-warning-visible ? 0px : (root.width >= 2200px ? 492px : 188px); height: 28px; }
         }
 
         HorizontalLayout {
@@ -1778,7 +1835,7 @@ export component TransportHeaderBar inherits Rectangle {
             spacing: 12px;
             alignment: end;
 
-            Rectangle {
+            if !root.compact : Rectangle {
                 width: 32px;
                 height: 28px;
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
@@ -1793,7 +1850,7 @@ export component TransportHeaderBar inherits Rectangle {
                 export_wav_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.open-export-wav(); } }
                 TooltipBubble { text: @tr("导出音频 (WAV)..."); is-visible: export_wav_touch.has-hover; }
             }
-            Rectangle {
+            if !root.compact : Rectangle {
                 width: 32px;
                 height: 28px;
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
@@ -1808,7 +1865,7 @@ export component TransportHeaderBar inherits Rectangle {
                 export_midi_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.export-midi(); } }
                 TooltipBubble { text: @tr("导出 MIDI 文件..."); is-visible: export_midi_touch.has-hover; }
             }
-            Rectangle {
+            if !root.compact : Rectangle {
                 width: 32px;
                 height: 28px;
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
@@ -1826,7 +1883,7 @@ export component TransportHeaderBar inherits Rectangle {
                 export_stems_touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { if (root.export-stems-exporting) { if (!root.export-stems-cancelling) { root.cancel-stems-export(); } } else { root.export-stems(); } } }
                 TooltipBubble { text: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); is-visible: export_stems_touch.has-hover; }
             }
-            Rectangle {
+            if !root.compact : Rectangle {
                 width: 36px;
                 height: 28px;
                 background: Tokens.texture-physical ? Tokens.shell-brush : Tokens.bg-lane2;
@@ -2021,6 +2078,8 @@ export component TransportHeaderBar inherits Rectangle {
                             OverflowActionRow { row-id: "transport-overflow-export-wav-row"; label: @tr("导出音频 (WAV)..."); activated => { overflow-popup.close(); root.open-export-wav(); } }
                             OverflowActionRow { row-id: "transport-overflow-export-midi-row"; label: @tr("导出 MIDI 文件..."); activated => { overflow-popup.close(); root.export-midi(); } }
                             OverflowActionRow { row-id: "transport-overflow-export-stems-row"; label: root.export-stems-exporting ? @tr("取消分轨导出") : @tr("导出分轨 (Stems)..."); activated => { overflow-popup.close(); if (root.export-stems-exporting) { if (!root.export-stems-cancelling) { root.cancel-stems-export(); } } else { root.export-stems(); } } }
+                            OverflowActionRow { row-id: "transport-overflow-freeze-row"; label: @tr("冻结/解冻当前轨"); activated => { overflow-popup.close(); root.freeze-track(); } }
+                            OverflowActionRow { row-id: "transport-overflow-quantization-row"; label: @tr("启动量化") + "：" + root.launch-quantization-label; activated => { root.set-launch-quantization(root.launch-quantization + 1 >= root.quantization-options.length ? 0 : root.launch-quantization + 1); } }
                             OverflowActionRow { row-id: "transport-overflow-count-in-row"; label: root.count-in-bars == 0 ? @tr("预备 关") : @tr("预备 {} 小节", root.count-in-bars); activated => { root.cycle-count-in(); } }
                             OverflowActionRow { row-id: "transport-overflow-input-monitor-row"; label: @tr("监听"); activated => { root.toggle-input-monitor(); } }
                             OverflowActionRow { row-id: "transport-overflow-punch-in-row"; label: "IN"; activated => { root.set-punch-in(); } }

@@ -51,9 +51,10 @@
   跳过范围（主总线、空轨、非源节点）见下一条的回执口径。
 - 产物是 32-bit Float、工程采样率的 WAV；文件名 `{4 位序号}.{清洗后的轨名}.wav`，
   汉字保留，路径分隔符等非法字符换成 `_`。
-- GUI 默认落点由 `USERPROFILE` 环境变量决定：已设置时落在
-  `%USERPROFILE%\Documents\Yeban\stems`（Windows 上通常如此）；未设置时落在
-  `TEMP/yeban-stems`；目录不存在会创建。
+- GUI 默认落点按平台决定：Windows 上落在
+  `%USERPROFILE%\Documents\Yeban\stems`（取不到 `USERPROFILE` 时退回临时目录）；
+  macOS / Linux 一律落在系统临时目录的 `yeban-stems`（与是否设置
+  `USERPROFILE` 无关）；目录不存在会创建。
 - 主总线、空轨和无通路轨不出分轨文件。GUI 的结构化回执只报计数（`skipped=N`，有主总线
   跳过时再带 `skipped_master=N`），**不逐轨点名**；逐轨点名只在 CLI 回执（每条跳过轨
   一行 `stem-skipped:`）与 MCP 响应（`skippedTracks`：`masterBusTrack` / `emptyTrack` /

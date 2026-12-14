@@ -182,7 +182,7 @@ MPE 区是固定区：主通道 0、成员通道 1--15 写死，没有区配置�
 
 \subsection{LFO 的真实边界}
 
-夜半的 DSP 核心里确实实现了一个\textbf{全局 LFO}（低频振荡器）：所有声部共用一份，波形有正弦、三角、方波、锯齿四种；其相位按发声帧推进，Pitch 与 Cutoff 在 64 采样网格应用，Amplitude 按采样应用；它\textbf{已经接进合成器的调制入口}，通过四个设备参数控制：\texttt{lfo\_wave}（波形）、\texttt{lfo\_rate\_hz}（速率，默认 5.0\,Hz）、\texttt{lfo\_depth}（深度，默认 0.0，即关闭）、\texttt{lfo\_target}（目标）。目标有三种：\texttt{Pitch}（颤音，深度单位为音分，0--1200）、\texttt{Amplitude}（震音，深度为线性增益分数，通常 0--1）、\texttt{Cutoff}（滤波摆动，深度单位为八度，通常 0--4）；深度大于 0 时 LFO\index{低频振荡器 (LFO)} 生效。界面上没有专门的 LFO 旋钮，设备面板也够不着 \texttt{lfo_*} 键；只能经工程 JSON 的设备音色键或携带这些键的预置设定（\texttt{crates/yeban-engine/src/synth.rs}）。
+夜半的 DSP 核心里确实实现了一个\textbf{全局 LFO}（低频振荡器\index{振荡器（oscillator）}）：所有声部共用一份，波形有正弦、三角、方波、锯齿四种；其相位按发声帧推进，Pitch 与 Cutoff 在 64 采样网格应用，Amplitude 按采样应用；它\textbf{已经接进合成器的调制入口}，通过四个设备参数控制：\texttt{lfo\_wave}（波形）、\texttt{lfo\_rate\_hz}（速率，默认 5.0\,Hz）、\texttt{lfo\_depth}（深度，默认 0.0，即关闭）、\texttt{lfo\_target}（目标）。目标有三种：\texttt{Pitch}（颤音，深度单位为音分，0--1200）、\texttt{Amplitude}（震音，深度为线性增益分数，通常 0--1）、\texttt{Cutoff}（滤波摆动，深度单位为八度，通常 0--4）；深度大于 0 时 LFO\index{低频振荡器 (LFO)} 生效。界面上没有专门的 LFO 旋钮，设备面板也够不着 \texttt{lfo_*} 键；只能经工程 JSON 的设备音色键或携带这些键的预置设定（\texttt{crates/yeban-engine/src/synth.rs}）。
 
 四个键都按设备参数下标取值：\texttt{lfo\_wave} 的 0、1、2 依次为正弦、三角、方波，其余值为锯齿；\texttt{lfo\_target} 的 0、1 依次为 Pitch、Amplitude，其余值为 Cutoff。速率钳在 0--100\,Hz，非有限或负值回落到 5.0；深度钳在 0--1200，非有限或负值回落到 0.0（即关闭）；钳后深度大于 0 才生效。
 

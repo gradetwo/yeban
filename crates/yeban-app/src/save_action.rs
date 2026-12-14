@@ -8,8 +8,10 @@ use yeban_model::ids::AssetHash;
 use yeban_model::project::YebanProjectV1;
 
 #[cfg(feature = "in-process-mcp")]
+use crate::save::save_cancelled;
+use crate::save::{SAVE_CANCELLED_ACTION, SaveError, save_archive_parts_file_cancellable};
+#[cfg(feature = "in-process-mcp")]
 use crate::save::{SAVE_DONE_PERCENT, SAVE_PACK_START_PERCENT, report_save_progress};
-use crate::save::{SaveError, save_archive_parts_file};
 
 #[cfg(feature = "in-process-mcp")]
 use crate::mcp_mount::ProjectAuthorityHandle;
@@ -194,6 +196,14 @@ pub enum SaveOutcome {
         /// T-FIX-324：持久化警告（"已提交但目录项未确认持久化"）；完全落盘时为 [`Option::None`]。
         warning: Option<String>,
     },
+    /// T-FIX-2019631：用户在保存 worker 期间点了取消，安全点停下，
+    /// **什么都没写**（临时文件已删、目标一位不动）。不是失败：界面
+    /// 响亮显示已取消，脏标记不得清。越过原子重命名提交点后取消
+    /// 不再生效，结局如实是 [`SaveOutcome::Saved`]。
+    Cancelled {
+        /// 本来要写的目标（回执点名用）。
+        path: PathBuf,
+    },
     /// 拒绝了 / 失败了，且**什么都没写**。`stage` 是本模块自己的分类（判据与界面都读它）。
     Failed {
         /// 失败发生在哪一步（本地写 / 权威会话 / 没有目标）。
@@ -242,11 +252,34 @@ pub enum SaveFailureKind {
 /// （0..=100，单调不降）；本地路径报打包/写盘阶段，权威会话路径至少报起止。
 /// 钩子在保存 worker 线程上触发，须自行把 UI 更新发回 UI 线程。
 #[must_use]
-#[cfg_attr(not(feature = "in-process-mcp"), allow(unused_variables))]
 pub fn dispatch_save(
     request: &SaveRequest,
     authority: AuthorityParam<'_>,
     progress: Option<&(dyn Fn(u8) + Send)>,
+) -> SaveOutcome {
+    dispatch_save_impl(request, authority, progress, None)
+}
+
+/// T-FIX-2019631：带取消标志的保存下发（保存 worker 用）。本地路径
+/// 取消在打包/写盘/重命名前的安全点生效；权威会话路径是单次同步
+/// 调用，只能在开始前取消——开始后点了取消，保存照常完成并如实报
+/// [`SaveOutcome::Saved`]，绝不冒充已取消。
+#[must_use]
+pub fn dispatch_save_cancellable(
+    request: &SaveRequest,
+    authority: AuthorityParam<'_>,
+    progress: Option<&(dyn Fn(u8) + Send)>,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> SaveOutcome {
+    dispatch_save_impl(request, authority, progress, Some(cancel))
+}
+
+#[cfg_attr(not(feature = "in-process-mcp"), allow(unused_variables))]
+fn dispatch_save_impl(
+    request: &SaveRequest,
+    authority: AuthorityParam<'_>,
+    progress: Option<&(dyn Fn(u8) + Send)>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> SaveOutcome {
     let Some(target) = request.target.as_deref() else {
         return SaveOutcome::Failed {
@@ -269,6 +302,11 @@ pub fn dispatch_save(
                      一个字节都没写；不会回退到本地路径（那会造出第二个写者）。目标 {}",
                     target.display()
                 ),
+            };
+        }
+        if save_cancelled(cancel) {
+            return SaveOutcome::Cancelled {
+                path: target.to_owned(),
             };
         }
         report_save_progress(progress, SAVE_PACK_START_PERCENT);
@@ -299,7 +337,7 @@ pub fn dispatch_save(
         };
     }
     let outcome = request.with_project_borrowed(|project| {
-        save_archive_parts_file(
+        save_archive_parts_file_cancellable(
             project,
             &request.history_dag,
             &request.assets,
@@ -307,6 +345,7 @@ pub fn dispatch_save(
             &request.embedded_presets,
             target,
             progress,
+            cancel,
         )
     });
     match outcome {
@@ -317,6 +356,16 @@ pub fn dispatch_save(
             by_authority: false,
             warning: report.durability.warning().map(str::to_owned),
         },
+        Err(error)
+            if matches!(
+                &error,
+                SaveError::Io { action, .. } if action.as_ref() == SAVE_CANCELLED_ACTION
+            ) =>
+        {
+            SaveOutcome::Cancelled {
+                path: target.to_owned(),
+            }
+        }
         Err(error) => SaveOutcome::Failed {
             stage: SaveStage::Local,
             kind: if matches!(error, SaveError::PermissionDenied { .. }) {

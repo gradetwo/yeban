@@ -20,4 +20,4 @@
 内置的 18 套 `yeban-synth` / `yeban-modal` / `yeban-drums` 预制不依赖外部采样库，始终可用；其余 30 套 SFZ 预制的 `instrument_sfz` 指向 `assets/samples/…`（约 9.4 GiB，不随安装包分发）。采样库缺失时：
 
 - `yeban_list_presets` 仍正常返回全部 18 套内置预制，并在顶层返回 `sampleLibraryMissing` 提示与下载动作；
-- 桌面 App 的「文件 → 原生预制库...」面板支持一键下载采样库，下载完成后就地刷新出全部 48 套预制。
+- 桌面 App 的「文件 → 原生预设库...」面板支持一键下载采样库，下载完成后就地刷新出全部 48 套预制。

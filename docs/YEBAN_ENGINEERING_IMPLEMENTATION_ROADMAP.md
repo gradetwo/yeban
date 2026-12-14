@@ -127,7 +127,7 @@ AI Agent 全自主驱动工程重构全周期 (Pure Rust Cargo Workspace, v0.0.1
 2. **[ROAD-M-1-002] 依赖库协议审计与精细化白名单 (`deny.toml`)** ：
    - 配置 `cargo-deny`，明确锁定许可范围（与 `deny.toml` `[licenses] allow` 全量一致，共 17 项）：MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, GPL-3.0, GPL-3.0-only, GPL-3.0-or-later, MPL-2.0, CC0-1.0, CC-BY-4.0, OFL-1.1, BSL-1.0, Unlicense, CDLA-Permissive-2.0；
    - **[ROAD-M-1-003]** 明确锁定 VST3 依赖版本为 3.8.0+。**Steinberg 已于 2025 年 10 月 20 日将 VST3 SDK 从 GPLv3/专有双许可正式切换为 MIT 许可**，GPLv3 与专有双许可已终止。夜半项目优先走 MIT 路径彻底消除上游许可证传染风险；
-   - **[ROAD-M-1-004] ASIO SDK 合规策略（修订）** ：Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。夜半项目以 GPLv3 发布，在法务确认后可合规使用 ASIO GPLv3 版本。但为降低 Windows 用户的构建门槛，**官方默认构建仍首选 WASAPI 独占模式**；ASIO 支持作为可选特性，须在法务确认 GPLv3 条款兼容性后方可启用。**严禁将 ASIO SDK 头文件与源码打包入仓库**；
+   - **[ROAD-M-1-004] ASIO SDK 合规策略（修订）** ：Steinberg 已于 2025 年 10 月将 ASIO SDK 扩展为 **GPLv3 开源许可**（与原有专有许可并存）。夜半项目以 GPLv3 发布，在法务确认后可合规使用 ASIO GPLv3 版本。但为降低 Windows 用户的构建门槛，**官方默认构建使用 WASAPI 共享模式（自研输出腿），独占当前不受支持（`RequireExclusive` 返回 `ExclusiveModeUnsupported`，见 `LEGAL.md:63`）**；ASIO 支持作为可选特性，须在法务确认 GPLv3 条款兼容性后方可启用。**严禁将 ASIO SDK 头文件与源码打包入仓库**；
    - 移除所有未授权专有格式解析代码（NKI, EXS24, RVC 等私有模型），仅保留开放的 SFZ v2 与标准 PCM WAV/FLAC。
 3. **[ROAD-M-1-005] 样本资产指纹核验与 Git 仓库大扫除**：
    - 编制 `assets/samples/ATTRIBUTION.md`，核验原声乐器音色素材（CC0 / CC-BY / MIT）的来源与署名；规范目标 323 款，现已登记 30 款（27 CC0 + 3 CC-BY），差 293 款；
@@ -305,7 +305,7 @@ flowchart TD
 | **RSK-05** | 开源依赖许可证合规风险 (如 VST3 / GPL 历史包袱与插件加载争议) | 低 | 高 | VST3 SDK 3.8.0+ 已切换为 MIT 许可，彻底消除 GPL 传染风险；`deny.toml` 精细化常态化 CI 拦截 | 引入受限协议依赖或 `cargo-deny` 报警 |
 | **RSK-06** | 双 MCP 拓扑下独立进程与 GUI 活会话状态脱节或并发读写破坏工程 | 高 | 高 | 确立双形态：桌面内嵌 HTTP 挂载服务（带随机 Token 鉴权），独立 CLI 独占工程；强制 `.yeban.lock` 排他文件锁机制 | 出现双写冲突或状态未同步 |
 | **RSK-07** | Slint 上游无头/内省 API 变更破坏自动化 CI/CD 管线 | 中 | 中 | 确立三层工程兜底：自研 `yeban-ui-test-port` 抽象，次级采用 `i-slint-backend-testing`（精确版本匹配），底层自研 Platform 软件光栅化输出 | 无头测试构建报错或截图失败 |
-| **RSK-08** | ASIO 专有 SDK 源码污染开源仓库 | 低 | 高 | ASIO SDK 已提供 GPLv3 选项但**仍严禁将 ASIO SDK 头文件与源码打包入仓库**；Windows 默认首选低时延 WASAPI 独占模式；ASIO 支持作为可选动态加载模块，须法务确认 | 仓库检测到 Steinberg 专有头文件 |
+| **RSK-08** | ASIO 专有 SDK 源码污染开源仓库 | 低 | 高 | ASIO SDK 已提供 GPLv3 选项但**仍严禁将 ASIO SDK 头文件与源码打包入仓库**；Windows 默认用 WASAPI 共享模式（自研输出腿），独占当前不受支持（见 `LEGAL.md:63`）；ASIO 支持作为可选动态加载模块，须法务确认 | 仓库检测到 Steinberg 专有头文件 |
 | **RSK-09** | 音频线程因旧快照 Drop 触发隐式内存释放导致实时爆音 | 高 | 高 | 引入 `rtrb` 退役回收队列，音频线程将旧快照推回主线程释放，音频线程绝对零 dealloc | 实时音频线程检测到内存释放操作 |
 | **RSK-10** | `.yeban` ZIP 归档导入遭受 Zip-Slip 路径穿越或解压炸弹攻击 | 中 | 高 | 解包时用纯函数 `normalize_entry_name` 做词法规范化、拒绝危险条目（⛔ 容器层不调用 `fs::canonicalize`，解包前目标文件尚不存在）；设定单文件 2GB 上限与 100:1 膨胀比率上限 | 探测到包含 `..` 相对路径或解包超限 |
 | **RSK-11** | Linux Wayland 环境下弹窗和菜单无法设置绝对屏幕坐标 | 高 | 中 | （⛔ 未实现：全仓无 `xdg-positioner` 代码）规划基于 `xdg-positioner` 与 Slint/winit subsurface 机制相对父窗口定位，不支持时降级为内部平铺悬浮窗 | Wayland 弹窗定位发生协议错误 |

@@ -1507,6 +1507,17 @@ mod tests {
             std::env::temp_dir().join(format!("yeban-tpl-outside-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&outside);
         std::fs::create_dir_all(&outside).expect("mkdir outside");
+        // 前提核查：目标必须真在家外。Windows 的 temp_dir 在主目录内
+        // (AppData\Local\Temp)，链接指向它仍在家边界内、合法放行，
+        // 该平台改由 style-link 用例覆盖根外拒绝。
+        let home = yeban_model::preset::user_home_dir().expect("home");
+        let outside_physical = std::fs::canonicalize(&outside).expect("canonical outside");
+        let home_physical = std::fs::canonicalize(&home).expect("canonical home");
+        if outside_physical.starts_with(&home_physical) {
+            let _ = std::fs::remove_dir_all(&fixture);
+            let _ = std::fs::remove_dir_all(&outside);
+            return;
+        }
         let root = fixture.join("templates");
         if link_dir(&outside, &root) {
             let result =

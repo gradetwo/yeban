@@ -13,9 +13,9 @@
 
 
 Yeban est une station de travail audio numérique open source : au-dessus d'un moteur
-audio temps réel en Rust pur, une interface graphique native Slint et une surface
-d'outils MCP complète. Un humain et une IA peuvent travailler côte à côte sur le
-même projet. Ce chapitre vous emmène de l'installation à votre première exportation,
+audio temps\index{temps (beat)} réel en Rust pur, une interface graphique native Slint et une surface
+d'outils MCP\index{MCP} complète. Un humain et une IA peuvent travailler côte à côte sur le
+même projet\index{projet (project)}. Ce chapitre vous emmène de l'installation à votre première exportation,
 en n'utilisant que des fonctionnalités qui existent réellement.
 
 \section{Guide de lecture des cinq volumes et repère rapide}
@@ -26,7 +26,7 @@ La documentation de Yeban se compose de cinq volumes qu'il n'est pas nécessaire
 \begin{itemize}
   \item \textbf{Parcours débutant} : lisez d'abord les chapitres~\ref{ch:quickstart}--\ref{ch:piano-roll} de ce volume pour maîtriser l'installation, les pistes, l'arrangement et l'exportation ; dès qu'une notion de mélodie ou d'accord vous bloque, ouvrez le chapitre correspondant du \emph{Manuel de théorie musicale Yeban}.
   \item \textbf{Parcours arrangement et production} : une fois les gestes de base acquis, appuyez-vous sur les cartes de rôle, la méthode en trois passes et la courbe d'énergie du \emph{Manuel d'arrangement} pour bâtir une structure complète, puis consultez le \emph{Manuel des instruments et synthétiseurs} pour choisir ou façonner vos timbres.
-  \item \textbf{Parcours mixage et perfectionnement sonore} : lorsque l'ossature du projet est en place, passez au \emph{Manuel de mixage} pour établir la structure de gain, l'égalisation, la dynamique, l'espace et la chaîne de bus, puis revenez au chapitre~\ref{ch:export-sharing} de ce volume pour livrer le master ou les stems.
+  \item \textbf{Parcours mixage et perfectionnement sonore} : lorsque l'ossature du projet est en place, passez au \emph{Manuel de mixage} pour établir la structure de gain, l'égalisation, la dynamique, l'espace et la chaîne de bus\index{bus}, puis revenez au chapitre~\ref{ch:export-sharing} de ce volume pour livrer le master ou les stems\index{stems}.
 \end{itemize}
 
 \begin{table}[htbp]
@@ -94,11 +94,11 @@ construisez avec \texttt{cargo build --profile release-small -p yeban-app}.
 \label{fig:ch01-flow}
 \end{figure}
 
-Ouverture par double-clic selon la plateforme : sous Linux (DEB) et macOS, double-cliquer un fichier \texttt{.yeban} l'ouvre dans Yeban (voir l'association de fichiers au chapitre~\ref{ch:projects}) ; le MSI Windows enregistre le ProgId \texttt{Yeban.Project} et l'association de l'extension \texttt{.yeban}, le double-clic fait donc passer le chemin du projet à Yeban comme argument de chemin nu, sans ligne de commande ; avec la version portable ou une association endommagée, cliquez avec le bouton droit sur un fichier \texttt{.yeban}, choisissez \emph{Ouvrir avec} $\to$ \emph{Choisir une autre application} et parcourez jusqu'à \texttt{\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe} pour associer manuellement, après quoi le double-clic fonctionne de la même façon (détails de réparation au chapitre~\ref{ch:projects}). L'ouverture en ligne de commande est une voie distincte et exige le chemin complet ou l'ajout préalable du dossier d'installation au PATH (voir ci-dessous). Le glisser-déposer suit la même répartition : sous macOS, un fichier \texttt{.yeban} peut être déposé directement dans la fenêtre ; sous Windows et Linux il n'y a aujourd'hui aucune cible pour les projets, un projet déposé est donc refusé ou simplement ignoré (seul l'arrangement vide accepte l'audio et le MIDI).
+Ouverture par double-clic selon la plateforme : sous Linux (DEB) et macOS, double-cliquer un fichier \texttt{.yeban} l'ouvre dans Yeban (voir l'association de fichiers\index{association de fichiers} au chapitre~\ref{ch:projects}) ; le MSI Windows enregistre le ProgId \texttt{Yeban.Project} et l'association de l'extension \texttt{.yeban}, le double-clic fait donc passer le chemin du projet à Yeban comme argument de chemin nu, sans ligne de commande ; avec la version portable ou une association endommagée, cliquez avec le bouton droit sur un fichier \texttt{.yeban}, choisissez \emph{Ouvrir avec} $\to$ \emph{Choisir une autre application} et parcourez jusqu'à \texttt{\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe} pour associer manuellement, après quoi le double-clic fonctionne de la même façon (détails de réparation au chapitre~\ref{ch:projects}). L'ouverture en ligne de commande est une voie\index{voie (lane)} distincte et exige le chemin complet ou l'ajout préalable du dossier d'installation au PATH (voir ci-dessous). Le glisser-déposer diffère aussi selon la plateforme : sous Windows et Linux, tout l'arrangement est une cible de dépôt (qu'il y ait des pistes ou non) et s'éclaire pendant le survol, les menus et fenêtres restant au-dessus ; déposer un fichier \texttt{.yeban} ouvre le projet (les modifications non enregistrées passent d'abord par la confirmation d'ouverture), l'audio (\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff}, \texttt{.aifc}), et le MIDI\index{MIDI} (\texttt{.mid}, \texttt{.midi}) s'importent comme avant, et les autres types (y compris les chemins sans extension) sont refusés avec un message et la liste des extensions acceptées (la liste contient \texttt{.yeban}); sous macOS, un pont natif prend en charge toute la fenêtre, déposer dans la fenêtre ouvre donc le projet. Remarque : les anciens et nouveaux installeurs partagent la version 0.0.1 ; le numéro de version ne permet donc pas de les distinguer. L'enregistrement de l'association \texttt{.yeban} a atterri le 14 décembre 2026 ; les builds MSI à partir du 15 décembre 2026 enregistrent l'association, les builds antérieurs non, et avec eux le double-clic n'ouvre pas de projet. Jugez votre paquet à sa date de téléchargement/build, ou au \texttt{source commit} du \texttt{BUILD-INFO.txt} fourni (son \texttt{built at} est une époque fixe de build reproductible, pas la date réelle de build) ; avec un ancien paquet, passez à un MSI construit le 15 décembre 2026 ou après, ou associez manuellement comme indiqué au paragraphe de réparation ci-dessus.
 
 Le MSI Windows installe pour \textbf{tous les utilisateurs} (\texttt{perMachine}, dans \texttt{Program Files\textbackslash Yeban}, ce qui exige les droits d’administrateur) : une seule installation sert toute la machine ; les réglages\index{réglages} sont en revanche stockés une fois par compte Windows (\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}) — langue, thème, périphériques audio et MIDI, affectations MIDI learn et disposition des fenêtres suivent le compte, donc un autre compte Windows sur la même machine doit tout reconfigurer. Sous macOS et Linux, les réglages sont eux aussi rangés par compte dans \texttt{\$HOME} ; ils ne sont pas livrés avec l’installeur. Le dossier d’installation est en lecture seule pour les utilisateurs standard : n’y écrivez pas de fichiers (projets, exports et préréglages n’y ont pas leur place) ; les données utilisateur vont sous \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}.
 
-Sous Windows, le premier lancement passe par le menu Démarrer : le MSI crée un raccourci nommé Yeban dans le dossier Yeban du menu Démarrer (menu Démarrer $\to$ Yeban), pointant vers \texttt{yeban-app.exe} dans le dossier d'installation ; la désinstallation le supprime. L'installeur ne crée aucun raccourci sur le bureau, et cette version ne propose aucun démarrage automatique et n'écrit aucune entrée de démarrage.
+Sous Windows, le premier lancement passe par le menu Démarrer : le MSI crée un raccourci nommé Yeban dans le dossier Yeban du menu Démarrer (menu Démarrer $\to$ Yeban), pointant vers \texttt{yeban-app.exe} dans le dossier d'installation ; la désinstallation le supprime. L'installeur ne crée aucun raccourci sur le bureau, mais le même MSI enregistre le ProgId \texttt{Yeban.Project} et l'association de l'extension \texttt{.yeban} (voir la formulation du double-clic ci-dessus), et cette version ne propose aucun démarrage automatique et n'écrit aucune entrée de démarrage.
 
 Un MSI non signé déclenche d’abord SmartScreen sous Windows : la boîte \emph{Windows a protégé votre ordinateur} apparaît, et il faut choisir \emph{Informations complémentaires} $\to$ \emph{Exécuter quand même} pour continuer. L’installation \texttt{perMachine} demande ensuite une élévation UAC ; un compte standard doit saisir un mot de passe administrateur. Ces deux avertissements viennent de l’absence de signature et de la portée de l’installation, pas d’un paquet abîmé. Microsoft Defender ou un autre antivirus peut également bloquer le paquet non signé comme éditeur inconnu ou faux positif : vérifiez d’abord l’empreinte du fichier téléchargé avec \texttt{SHA256SUMS} sur la page de la version, et n’autorisez son exécution dans l’invite du système qu’une fois l’empreinte conforme ; ne désactivez pas l’antivirus comme étape de routine, et si l’empreinte ne correspond pas, ne l’autorisez pas et téléchargez-le à nouveau.
 
@@ -111,7 +111,7 @@ Sous Windows, ouvrez \emph{Paramètres} $\to$ \emph{Applications} $\to$ \emph{Ap
 
 \subsection{Mettre à jour l'installation}
 
-Installer un MSI plus récent par-dessus l’ancien ne remplace que \texttt{Program Files\textbackslash Yeban} et le raccourci du menu Démarrer ; les réglages, la bibliothèque d’échantillons, les presets, les modèles, le cache de démos et vos projets restent (voir la liste de la sous-section précédente), et il est recommandé de sauvegarder \texttt{settings.json} et \texttt{templates} avant la mise à jour. Il s’agit de la mise à jour de l’application elle-même, autre chose que la mise à jour du format de fichier de projet du chapitre~\ref{ch:projects} (\texttt{schema\_version} / \texttt{min\_reader\_version}). Une nightly de même version peut aussi s'installer directement par-dessus l'ancienne : l'installateur autorise les mises à niveau de même version, il n'est donc pas nécessaire de désinstaller avant d'installer une nightly plus récente portant la même version (à lire avec \texttt{yeban-app --version}).
+Installer un MSI plus récent par-dessus l’ancien ne remplace que \texttt{Program Files\textbackslash Yeban} et le raccourci du menu Démarrer ; les réglages, la bibliothèque d’échantillons, les presets, les modèles, le cache de démos et vos projets restent (voir la liste de la sous-section\index{section} précédente), et il est recommandé de sauvegarder \texttt{settings.json} et \texttt{templates} avant la mise à jour. Il s’agit de la mise à jour de l’application elle-même, autre chose que la mise à jour du format de fichier de projet du chapitre~\ref{ch:projects} (\texttt{schema\_version} / \texttt{min\_reader\_version}). Une nightly de même version peut aussi s'installer directement par-dessus l'ancienne : l'installateur autorise les mises à niveau de même version, il n'est donc pas nécessaire de désinstaller avant d'installer une nightly plus récente portant la même version (à lire avec \texttt{yeban-app --version}).
 
 
 \subsection{Premier lancement et visite guidée}
@@ -121,7 +121,7 @@ si le sélecteur de démarrage est ouvert, la visite est supprimée, et le refer
 pas revenir ; avec \texttt{--open}, elle est ignorée par conception. Pour la voir, ouvrez-la
 manuellement via Aide $\to$ Visite guidée. La visite présente la page d'accueil, la barre de
 transport, la zone d'arrangement\index{zone d'arrangement}, le rouleau de piano et la console de mixage, pour finir par
-l'inspecteur\index{inspecteur} et la bibliothèque de sons. Sur les sept étapes, seules celles du rouleau de
+l'inspecteur\index{inspecteur} et la bibliothèque de sons\index{bibliothèque de sons (sound library)}. Sur les sept étapes, seules celles du rouleau de
 piano et du mixage changent l'onglet de la console inférieure ; l'étape de l'inspecteur ne
 l'ouvre que s'il n'est pas déjà visible ; les autres déplacent seulement la carte.
 
@@ -133,23 +133,23 @@ L'habillage du tour (``Visite $\cdot$ étape x/y'' et les boutons ``Précédent 
 
 \subsection{Barre de menus et barre de transport}
 
-La barre de menus comprend neuf groupes : Fichier, Édition, Piste, Transport,
+La barre de menus comprend neuf groupes : Fichier, Édition, Piste\index{piste (track)}, Transport,
 Mixage, Affichage, Diagnostic, Paramètres, Aide. La barre de transport\index{barre de transport} se trouve
 tout en haut du contenu de la fenêtre (la barre de menus vient du \texttt{MenuBar} de Slint : sous macOS, elle rejoint la barre de menus système et n'occupe aucune place dans la fenêtre ; sous Windows et Linux, c'est une bande de menu dans la fenêtre, qui occupe la première ligne) :
 lecture / pause (Space), arrêt, retour à \texttt{001.01.000} (le bouton Stop explicite arrête lui-même et revient à 0, tandis que \texttt{Space} garde la position), bascule de la
-Le code temporel de l'afficheur est BBB.BB.TTT : mesure (3 chiffres), temps (2 chiffres) et fraction de temps (3 chiffres), chacun complété par des zéros ; la mesure et le temps commencent à 1, la fraction à 0.
-Lorsque le projet comporte des cartes de tempo ou de chiffrage de mesure, le timecode du transport est produit par le formateur de grille du projet (\texttt{grid.timecode\_at}) et non par la formule fixe ci-dessus ; celle-ci ne s’applique que sans grille.
-lecture en boucle (C), métronome\index{métronome} et compte à rebours, ainsi que l'affichage du tempo (BPM),
+Le code temporel\index{code temporel (timecode)} de l'afficheur est BBB.BB.TTT : mesure\index{mesure (bar / measure)} (3 chiffres), temps (2 chiffres) et fraction de temps (3 chiffres), chacun complété par des zéros ; la mesure et le temps commencent à 1, la fraction à 0.
+Lorsque le projet comporte des cartes de tempo\index{tempo} ou de chiffrage de mesure\index{chiffrage de mesure (time signature)}, le timecode du transport est produit par le formateur de grille\index{grille} du projet (\texttt{grid.timecode\_at}) et non par la formule fixe ci-dessus ; celle-ci ne s’applique que sans grille.
+lecture en boucle\index{boucle (cycle / loop)} (C), métronome\index{métronome et décompte} et compte à rebours, ainsi que l'affichage du tempo (BPM),
 modifiable par clic (cliquer sur l'affichage, saisir une valeur, valider avec
 Entrée). Le tap tempo n'est pas dans la barre de transport : il se trouve dans
 le sélecteur de démarrage. Le décompte n'a pas de bouton sur la barre de transport elle-même : on cycle 0/1/2 mesures depuis la ligne de décompte de la couche de débordement « \ldots » ou depuis le menu Transport (Cmd/Ctrl+Alt+D) ; le bouton du métronome et son volume n'apparaissent sur la barre que si elle mesure au moins 2200px de large, et passent dans la couche de débordement si elle est plus étroite ; pendant l'enregistrement, seul le nombre de secondes restantes est affiché.
 À côté de l'interrupteur du métronome se trouve le réglage de son volume (bouton $-$ , lecture en pourcentage, bouton $+$ , pas de 5, plage 0--100, valeur par défaut 100) ; quand la barre de transport est étroite, il passe dans le menu « \ldots », qui expose également les actions d'exportation audio et de stems.
 Pendant le compte à rebours d'enregistrement, la position du timecode affiche l'étiquette « Préparation », et les secondes restantes (une décimale) s'affichent dans l'étiquette d'état séparée du compte à rebours de la barre de transport.
-À sa droite se trouve le sélecteur d'espace de travail :
-espace de travail par défaut, mode Live (flux Clip), mode Arrangement linéaire
-(flux chronologique), mode Mixage et mastering (flux de console). Le sélecteur d’espaces de travail n’a aucune liaison numérique ; les touches 1--5 seules changent d’outil de piano roll (1 Sélection, 2 Crayon, 3 Ciseaux, 4 Vélocité, 5 Gomme).
+À sa droite se trouve le sélecteur d'espace de travail\index{espace de travail (workspace)} :
+espace de travail par défaut, mode Live (flux Clip\index{clip}), mode Arrangement linéaire
+(flux chronologique), mode Mixage et mastering (flux de console). Le sélecteur d’espaces de travail n’a aucune liaison numérique ; les touches 1--5 seules changent d’outil de piano roll (1 Sélection, 2 Crayon, 3 Ciseaux, 4 Vélocité\index{vélocité (velocity)}, 5 Gomme).
 
-Immédiatement à droite du tempo se trouve la lecture de \textbf{Chiffrage de mesure} (valeur par défaut du projet : \texttt{4/4}) : cliquez dessus pour éditer, saisissez « numérateur/dénominateur » (par exemple \texttt{3/4}) puis validez par Entrée, ou annulez par Échap ; le numérateur va de 1 à 32 et le dénominateur n'accepte que 1, 2, 4, 8, 16 ou 32. La validation change le Chiffrage de mesure de niveau supérieur et insère un point de changement de même valeur à la prochaine barre de mesure après la tête de lecture, en conservant la carte existante ; les ticks absolus des clips existants ne bougent pas et aucun clip n'est déplacé ; une saisie hors de ces bornes n'est pas validée.
+Immédiatement à droite du tempo se trouve la lecture de \textbf{Chiffrage de mesure} (valeur par défaut du projet : \texttt{4/4}) : cliquez dessus pour éditer, saisissez « numérateur/dénominateur » (par exemple \texttt{3/4}) puis validez par Entrée, ou annulez par Échap ; le numérateur va de 1 à 32 et le dénominateur n'accepte que 1, 2, 4, 8, 16 ou 32. La validation change le Chiffrage de mesure de niveau supérieur et insère un point de changement de même valeur à la prochaine barre de mesure après la tête de lecture\index{tête de lecture (playhead)}, en conservant la carte existante ; les ticks absolus des clips existants ne bougent pas et aucun clip n'est déplacé ; une saisie hors de ces bornes n'est pas validée.
 
 \screenshot{ch01-main-window}{La fenêtre principale avec un projet de démonstration ouvert ; la barre de menus, la barre de transport, la zone d'arrangement, l'inspecteur et la console inférieure sont étiquetés (l'échantillon intégré, pas l'une des démos officielles téléchargeables)}
 
@@ -166,20 +166,20 @@ Cliquer sur une pastille d'accord l'écoute, sur la première piste du projet do
 d'accords (actuellement une bande de démonstration fixe de cinq accords qui ne suit pas l'harmonie du projet en direct ; cliquez sur l'un des cinq accords pour l'écouter) et les voies d'automatisation. Appuyez sur Tab pour ouvrir la matrice de
 lancement de clips (vue Session) et déclencher les clips depuis sa grille.
 
-Les sections sont créées, renommées et supprimées via les propositions MCP (yeban\_propose\_section / yeban\_edit\_notes) ; en outre, l'import MIDI transforme directement les marqueurs FF06 en sections, et la ligne de commande peut aussi écrire \texttt{setSection} / \texttt{removeSection} avec \texttt{--apply-ops}. L'interface n'offre aucune entrée directe et ne peut que fusionner une proposition depuis le tiroir des propositions. Cliquer sur une carte de section saute au début de cette section ; utilisez la règle des mesures (cliquez ou glissez), qui s'aligne sur les barres de mesure. L'entrée Aller au début de la boucle du menu Transport place la tête de lecture au début de la plage de boucle. Éteindre la boucle ne fait que basculer l'état activé ; la plage de boucle déjà définie reste dans le projet, et l'interface n'offre aucune entrée pour l'effacer. Les marqueurs de lecture et les sections sont deux choses distinctes : un marqueur de lecture est un point de repère au niveau du projet (nom facultatif, aucun champ de couleur ou de type, enregistré avec le projet), tandis qu'une section est une carte de forme avec une étendue. Depuis la barre de transport (ou le menu de débordement si elle est étroite), vous pouvez ajouter un marqueur (à la tête de lecture, nom par défaut \texttt{Marker N}, N étant le nombre actuel de marqueurs plus un, unicité non garantie), sauter au marqueur précédent/suivant (strictement avant/après la tête de lecture ; un marqueur exactement sous la tête est sauté par les deux), ouvrir la liste des marqueurs et cliquer pour sauter, renommer (le marqueur exactement à la tête de lecture, sinon le plus proche avant ; les noms vides ou inchangés ne sont pas validés) et supprimer (uniquement le marqueur au tick exact de la tête de lecture, sinon un avertissement explicite) ; ajouter/renommer/supprimer sont annulables. Les marqueurs de lecture n'ont ni raccourci par défaut ni surface MCP : interface uniquement. Il n'existe pas de type repère/cue séparé ; le repérage repose sur les marqueurs de lecture, les cartes de section et la règle des mesures. Les marqueurs peuvent seulement être ajoutés, supprimés et renommés, pas déplacés. Cette version n'a pas de type de repère de répétition : ni numérotation automatique en lettres, ni saut ou boucle de répétition ; pour les repères de répétition, renommez à la main un marqueur de lecture général ou utilisez une carte de section.
+Les sections sont créées, renommées et supprimées via les propositions MCP (yeban\_propose\_section / yeban\_edit\_notes) ; en outre, l'import MIDI transforme directement les marqueurs FF06 en sections, et la ligne de commande peut aussi écrire \texttt{setSection} / \texttt{removeSection} avec \texttt{--apply-ops}. L'interface n'offre aucune entrée directe et ne peut que fusionner une proposition depuis le tiroir des propositions. Cliquer sur une carte de section saute au début de cette section ; utilisez la règle des mesures (cliquez ou glissez), qui s'aligne sur les barres de mesure. L'entrée Aller au début de la boucle du menu Transport place la tête de lecture au début de la plage de boucle. Éteindre la boucle ne fait que basculer l'état activé ; la plage de boucle déjà définie reste dans le projet, et l'interface n'offre aucune entrée pour l'effacer. Les marqueurs de lecture et les sections sont deux choses distinctes : un marqueur de lecture\index{marqueur de lecture (playback marker)} est un point de repère au niveau du projet (nom facultatif, aucun champ de couleur ou de type, enregistré avec le projet), tandis qu'une section est une carte de forme avec une étendue. Depuis la barre de transport (ou le menu de débordement si elle est étroite), vous pouvez ajouter un marqueur (à la tête de lecture, nom par défaut \texttt{Marker N}, N étant le nombre actuel de marqueurs plus un, unicité non garantie), sauter au marqueur précédent/suivant (strictement avant/après la tête de lecture ; un marqueur exactement sous la tête est sauté par les deux), ouvrir la liste des marqueurs et cliquer pour sauter, renommer (le marqueur exactement à la tête de lecture, sinon le plus proche avant ; les noms vides ou inchangés ne sont pas validés) et supprimer (uniquement le marqueur au tick\index{tick} exact de la tête de lecture, sinon un avertissement explicite) ; ajouter/renommer/supprimer sont annulables. Les marqueurs de lecture n'ont ni raccourci par défaut ni surface MCP : interface uniquement. Il n'existe pas de type repère/cue séparé ; le repérage repose sur les marqueurs de lecture, les cartes de section et la règle des mesures. Les marqueurs peuvent seulement être ajoutés, supprimés et renommés, pas déplacés. Cette version n'a pas de type de repère de répétition : ni numérotation automatique en lettres, ni saut ou boucle de répétition ; pour les repères de répétition, renommez à la main un marqueur de lecture général ou utilisez une carte de section.
 
 Une plage de boucle ne se crée que d'une façon : sélectionnez un clip et utilisez « Définir la boucle depuis la sélection » dans la barre de transport selon son étendue ; on ne peut pas tracer une nouvelle plage sur la règle. Une fois active, glissez l'une des deux extrémités de la bande de boucle pour l'ajuster (largeur minimale 1 tick, bord droit au plus jusqu'à l'étendue de la règle). La boucle ne s'enroule que si deux commutateurs sont actifs en même temps : la touche C bascule \texttt{cycle\_enabled} (désactivé par défaut) et le transport garde son propre état \texttt{is\_looping} (activé par défaut) ; si l'un des deux est coupé, la tête de lecture dépasse la fin de la boucle au lieu de s'enrouler. La plage doit en outre être strictement positive : avec la plage par défaut 0..0, ou toute plage dont la fin n'est pas supérieure au début, la lecture continue sans s'enrouler --- et ce cas est \textbf{muet} : aucun message ni diagnostic n'apparaît, une boucle inactive ressemble donc exactement à une boucle qui ne se déclenche jamais. Réglez d'abord une plage valide, puis activez la boucle. La boucle propre d'un clip est une autre surface : réglée via MCP \texttt{setClipPlacementLoop}, avec \texttt{loopEnabled} à false par défaut, \texttt{loopStartTick} à 0 et \texttt{loopEndTick} à la longueur du contenu. Les marqueurs MIDI (FF06) s'importent en sections (même tick : le dernier gagne ; longueur nulle ou non UTF-8 rejetés avec motif) et les débuts de section s'exportent en FF06 (dédupliqués par tick) ; les marqueurs de lecture ne sont pas écrits dans l'export MIDI. Il n'existe pas de commande de lecture de la sélection : définir la boucle depuis la sélection ne lance pas la lecture et ne déplace pas la tête de lecture, et la barre d'espace joue depuis la position actuelle ; les règles de retour figurent dans la section boucle du chapitre~\ref{ch:tracks-clips}.
 
 Le saut au marqueur de lecture précédent/suivant prend le premier résultat dans l'ordre de stockage des marqueurs du projet, ordre entretenu uniquement à l'ajout d'un marqueur ; si une édition manuelle ou une écriture externe laisse cet ordre mélangé, un saut peut passer un marqueur plus proche sans aucune erreur de validation. Chaque ligne de la liste des marqueurs affiche étiquette · N tick, le tick brut et non mesure:temps ; une étiquette vide s'affiche comme marqueur sans nom ; la fenêtre de liste montre au plus 8 lignes et défile au-delà.
 
-Un clip sélectionné se met en sourdine avec \texttt{Cmd/Ctrl+M} (la vue Arrangement le marque « (muet) ») ; c'est indépendant du mute/solo de piste.
+Un clip sélectionné se met en sourdine avec \texttt{Cmd/Ctrl+M} (la vue Arrangement le marque « (muet\index{muet / solo (mute / solo)}) ») ; c'est indépendant du mute/solo de piste.
 
 \subsection{Gauche : inspecteur et bibliothèque de sons}
 
 La moitié supérieure de la colonne de gauche est l'inspecteur de canal, qui
 affiche la tranche de console et les paramètres des appareils de la piste
 sélectionnée ; on l'affiche ou on le masque avec I. La moitié inférieure est la
-bibliothèque de sons, où l'on parcourt les préréglages et les bibliothèques SFZ.
+bibliothèque de sons, où l'on parcourt les préréglages et les bibliothèques SFZ\index{SFZ}.
 Le premier bouton de la rangée d'outils de l'en-tête de piste est le bouton
 « Menu de piste », qui sert à créer des pistes et à commander la zone d'arrangement ; les
 opérations propres à cette piste (renommer, supprimer, armer l'enregistrement, insérer des
@@ -187,7 +187,7 @@ effets) sont dans le menu contextuel de l'en-tête.
 
 \subsection{Navigateur unifié : quatre onglets, deux critères de recherche}
 
-Le navigateur unifié du panneau gauche (Cmd/Ctrl+Shift+B) compte quatre onglets visibles : Tout, Instruments, Effets, Échantillons. Les onglets ne testent que le vide et n'affichent jamais de nombre : un onglet vide remplace la liste par une phrase de justification au lieu de « 0 élément ». Seuls deux onglets ont de vraies entrées aujourd'hui — Instruments est la liste SFZ de la bibliothèque, Échantillons la projection du pool de ressources du projet —, tandis qu'Effets est toujours vide, avec le libellé de l'interface « pas encore de projection par analyse des bibliothèques d'effets externes ; le panneau gauche ne dessine pas d'effets de démonstration : les entrées apparaîtront dès qu'une analyse réelle sera branchée ». Cette phrase décrit l'implémentation, pas une promesse produit. Une catégorie de préréglages n'existe que dans l'implémentation (la couche modèle n'a pas encore de support de préréglage, ni entité preset ni variante d'Op correspondante, et son compteur est toujours à zéro) ; il n'y a ni chip Préréglages ni point d'entrée pour elle dans l'interface, elle ne peut donc pas être ouverte. L'entrée propre de la bibliothèque de préréglages est Fichier $\to$ Bibliothèque de préréglages native..., décrite dans la section correspondante du chapitre de mixage. Le navigateur n'a pas non plus de favoris, d'étoiles ni d'épinglage.
+Le navigateur unifié du panneau gauche (Cmd/Ctrl+Shift+B) compte quatre onglets visibles : Tout, Instruments, Effets, Échantillons. Les onglets ne testent que le vide et n'affichent jamais de nombre : un onglet vide remplace la liste par une phrase de justification au lieu de « 0 élément ». Seuls deux onglets ont de vraies entrées aujourd'hui — Instruments est la liste SFZ de la bibliothèque, Échantillons la projection du pool de ressources du projet —, tandis qu'Effets est toujours vide, avec le libellé de l'interface « pas encore de projection par analyse des bibliothèques d'effets externes ; le panneau gauche ne dessine pas d'effets de démonstration : les entrées apparaîtront dès qu'une analyse réelle sera branchée ». Cette phrase décrit l'implémentation, pas une promesse produit. Une catégorie de préréglages n'existe que dans l'implémentation (la couche modèle\index{modèle (template)} n'a pas encore de support de préréglage, ni entité preset\index{preset} ni variante d'Op correspondante, et son compteur est toujours à zéro) ; il n'y a ni chip Préréglages ni point d'entrée\index{point d'entrée / point de sortie (punch-in / punch-out)} pour elle dans l'interface, elle ne peut donc pas être ouverte. L'entrée propre de la bibliothèque de préréglages est Fichier $\to$ Préréglages natifs..., décrite dans la section correspondante du chapitre de mixage. Le navigateur n'a pas non plus de favoris, d'étoiles ni d'épinglage.
 
 Trois ordres sont fixes : l'onglet Tout affiche toujours les instruments puis les échantillons, chaque source poursuivant son propre ordre sans mélange. Dans le panneau des greffons, seules les lignes en échec sont épinglées en haut (pour que la ligne d'échec d'un greffon défectueux soit visible dès le premier écran) ; les lignes ignorées et désactivées ne sont pas épinglées et se trient avec les lignes utilisables. La bibliothèque de sons fait l'inverse : les paquets non installés passent devant, les installés descendent en bas.
 
@@ -202,10 +202,10 @@ console de mixage (X / F8), rack d'appareils (D / F9), pile d'appareils (F3) et
 graphe de routage (sans raccourci dédié ; menu « Affichage $\to$ Graphe de
 routage ») ;
 Cmd/Ctrl+Alt+M maximise / restaure la console. À droite, vous pouvez ouvrir la
-régie d'écoute (F4 pour l'afficher / la masquer), qui affiche l'écoute principale
-et les mesures de sonie. La barre d'état tout en bas indique les informations de
+régie d'écoute\index{régie d'écoute (control room)} (F4 pour l'afficher / la masquer), qui affiche l'écoute principale
+et les mesures de sonie\index{sonie / LUFS / dBTP (loudness / LUFS / dBTP)}. La barre d'état tout en bas indique les informations de
 sélection, la case d'accords (sans lecture pour l'instant : elle affiche (none)), des conseils de raccourcis
-et la configuration audio du projet (fréquence d'échantillonnage / profondeur de
+et la configuration audio du projet (fréquence d'échantillonnage\index{fréquence d'échantillonnage (sample rate)} / profondeur de
 bits) — il s'agit des réglages du projet, et non des valeurs négociées avec la
 carte son ; le nom réel de l'appareil et le résultat de la négociation se
 consultent dans l'onglet audio du panneau des paramètres. Au-dessus de la barre d'état se trouve le
@@ -268,7 +268,7 @@ librement sans rien perdre.
 \subsection{Créer une piste, placer un clip, jouer}
 
 Dans un projet vide, créez une piste audio depuis le menu de piste ; choisissez
-un préréglage ou un instrument SFZ dans la bibliothèque de sons, puis placez un
+un préréglage ou un instrument\index{instrument} SFZ dans la bibliothèque de sons, puis placez un
 clip audio sur la chronologie. Appuyez sur Space pour lancer la lecture — la
 barre de transport affiche la position et le tempo. Pour écouter un passage en
 boucle, sélectionnez un clip, fixez la plage selon son étendue avec « Définir la boucle depuis la sélection » dans la barre de transport, puis appuyez sur C (on ne peut pas tracer une nouvelle plage sur la règle). Si un clip est mal placé,
@@ -281,13 +281,13 @@ tête de lecture, sélectionnez-le puis appuyez sur Cmd/Ctrl+T.
 
 « Fichier $\to$ Enregistrer le projet (Cmd/Ctrl+S) » réécrit le projet dans son
 fichier d'origine ; « Fichier $\to$ Enregistrer sous (Cmd/Ctrl+Shift+S) » change
-son nom ou son emplacement. L'enregistrement est atomique : une coupure de courant
+son nom ou son emplacement\index{emplacement (slot)}. L'enregistrement est atomique : une coupure de courant
 en cours d'écriture ne peut pas laisser un fichier à moitié écrit.
 
 L'exportation du mix complet en WAV se fait depuis l'entrée d'exportation du menu
 Fichier. L'exportation par stems restitue chaque piste capable de produire un signal (pistes de nœud source, plus pistes de retour auxiliaire de contenu atteignant le bus principal, uniquement lorsque includeBuses: true est passé explicitement (les pistes AuxReturn sont exclues par défaut et n’apparaissent que dans la liste des ignorés)) dans un WAV
 32 bits flottant (l'interface graphique ouvre d'abord un sélecteur de dossier ; le répertoire de sortie fixe ne sert que d'emplacement initial du sélecteur et de repli en mode sans tête), et produit un index
-\texttt{stems-manifest.json} ainsi qu'un reçu d'exportation. Le bus principal, les pistes vides et les pistes sans chemin ne produisent aucun fichier, mais sont nommés dans la liste des éléments ignorés (\texttt{skippedTracks}) — ce n'est pas une piste perdue.
+\texttt{stems-manifest.json} ainsi qu'un reçu\index{reçu (receipt)} d'exportation. Le bus principal, les pistes vides et les pistes sans chemin ne produisent aucun fichier, mais sont nommés dans la liste des éléments ignorés (\texttt{skippedTracks}) — ce n'est pas une piste perdue.
 
 \screenshot{ch01-export-dialog}{La boîte de dialogue d'exportation et le reçu / la notification toast qui suit l'exportation}
 
@@ -300,17 +300,19 @@ Un clip peut aussi être \textbf{rendu muet seul} : sélectionnez-le et appuyez 
 \centering
 \caption{Sections de ce chapitre $\to$ sujets d'aide (la plupart hors de l'application)}
 \label{tab:ch01-help}
-\begin{tabular}{ll}
+\begin{tabular}{p{0.40\textwidth}p{0.52\textwidth}}
 \hline
 Section & Rubrique d'aide \\
 \hline
 Installation et premier lancement & \texttt{getting-started-install} \\
+Choisissez une méthode d'installation & \texttt{getting-started-install-methods} \\
 Désinstaller et nettoyer & \texttt{getting-started-uninstall} \\
 Mettre à jour l'installation & \texttt{getting-started-upgrade} \\
 Premier lancement et visite guidée & \texttt{getting-started-onboarding} \\
 Barre de menus et barre de transport & \texttt{interface-transport} \\
-Zone d'arrangement & \texttt{interface-arrangement} \\
-Inspecteur et bibliothèque de sons & \texttt{interface-inspector-library} \\
+Centre : la zone d'arrangement & \texttt{interface-arrangement} \\
+Gauche : inspecteur et bibliothèque de sons & \texttt{interface-inspector-library} \\
+Navigateur unifié : quatre onglets, deux critères de recherche & \texttt{interface-unified-browser} \\
 Console inférieure et bords & \texttt{interface-console} \\
 Nouveau projet vide, ou visite de la démo d'abord & \texttt{project-new-demo} \\
 Créer une piste, placer un clip, jouer & \texttt{project-first-arrange} \\
@@ -320,7 +322,7 @@ Enregistrer et exporter & \texttt{project-save-export} \\
 \end{table}
 
 \paragraph{L'accrochage en bref}
-L'arrangement et le rouleau de piano ont chacun un interrupteur d'accrochage et une précision de grille : accrochage actif, un déplacement s'arrondit à la grille choisie (1/1 à 1/64, sept crans, défaut 1/16) ; coupé, le déplacement est libre et sans arrondi ; l'accrochage coupé désactive aussi le déplacement « une grille » au clavier. Cet état de grille et d'accrochage n'est que de l'état de vue, non enregistré avec le projet ni les réglages ; un redémarrage revient au 1/16 droit avec accrochage actif.
+L'arrangement et le rouleau de piano ont chacun un interrupteur d'accrochage\index{accrochage (snap)} et une précision de grille : accrochage actif, un déplacement s'arrondit à la grille choisie (1/1 à 1/64, sept crans, défaut 1/16) ; coupé, le déplacement est libre et sans arrondi ; l'accrochage coupé désactive aussi le déplacement « une grille » au clavier. Cet état de grille et d'accrochage n'est que de l'état de vue, non enregistré avec le projet ni les réglages ; un redémarrage revient au 1/16 droit avec accrochage actif.
 
 \paragraph{Ce que vous pourrez faire} Parcourir l'ensemble du flux de manière
 autonome — installer, lancer, créer une piste, placer un clip, lire et exporter —

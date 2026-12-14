@@ -3,7 +3,7 @@
 
 \classquote{不徐不疾，得之于手而应于心。}{《庄子·天道》 / Zhuangzi, "The Way of Heaven" (Tian Dao)}{Traducción: Ni demasiado rápido ni demasiado lento — la mano lo encuentra y la mente lo sigue. Nota: los parámetros de un sinte no tienen un único valor correcto; equilibra lo que oyes con lo que sientes.}
 
-Este capítulo explica la cadena de señal del polisintetizador integrado, los nueve parámetros de filtro y oscilador que dan forma al instrumento predeterminado y los valores exactos de los seis presets de fábrica. El motor consume ahora 24 nombres de parámetros en total: los nueve siguientes más cuatro claves de envolvente de amplitud, cuatro claves globales de LFO, cinco claves de envolvente de filtro y los alias \texttt{cutoff} / \texttt{res}. Los nombres, rangos y valores predeterminados proceden del código de proyección de dispositivos del motor; los valores se reproducen sin ninguna elaboración más allá del redondeo.
+Este capítulo explica la cadena de señal del polisintetizador integrado, los nueve parámetros de filtro y oscilador\index{Oscilador} que dan forma al instrumento predeterminado y los valores exactos de los seis presets de fábrica. El motor consume ahora 24 nombres de parámetros en total: los nueve siguientes más cuatro claves de envolvente de amplitud, cuatro claves globales de LFO\index{LFO (oscilador de baja frecuencia)}, cinco claves de envolvente de filtro y los alias \texttt{cutoff} / \texttt{res}. Los nombres, rangos y valores predeterminados proceden del código de proyección de dispositivos del motor; los valores se reproducen sin ninguna elaboración más allá del redondeo.
 
 Este capítulo explica la cadena de señal del polisintetizador integrado, los
 nueve parámetros de filtro y oscilador que forman el instrumento predeterminado
@@ -47,7 +47,7 @@ las ramas se mezclan antes del paso bajo y la envolvente.
 \end{center}
 
 El filtro es un paso bajo en escalera de cuatro polos. El dispositivo limita la
-frecuencia de corte entre 20 Hz y 0,45 veces la frecuencia de muestreo; la resonancia\index{resonancia (resonance)}
+frecuencia de corte\index{Corte (slice)} entre 20 Hz y 0,45 veces la frecuencia de muestreo; la resonancia\index{resonancia (resonance)}
 y el drive son valores de mando de 0 a 1. Con drive 0, la etapa de distorsión se
 omite con exactitud bit a bit; con 1 es +36 dB de preganancia, repartida de forma
 uniforme en dB en los valores intermedios. La salida está autocompensada, así que

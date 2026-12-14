@@ -1202,8 +1202,7 @@ fn report_freeze_failure(ui: &MainWindow, message: String, detail: String) {
     ui.set_module_status(message.clone().into());
     ui.set_module_status_text(message.clone().into());
     ui.set_module_status_succeeded(false);
-    ui.set_toast_is_error(true);
-    ui.set_toast_message(message.into());
+    crate::toast::notify(ui, message, true);
     ui.set_toast_detail_text(detail.into());
     ui.set_toast_action_label(crate::tr!("复制详情").into());
     ui.set_toast_action_visible(true);
@@ -1625,6 +1624,8 @@ pub(super) fn dispatch_aether_command(ui: &MainWindow, cmd: &str, port: Option<&
         "track-add-audio" => ui.invoke_track_create_audio(),
         "track-add-aux" | "track-add-bus" => ui.invoke_track_create_aux(),
         "track-delete" => ui.invoke_track_delete(),
+        "track-duplicate" => ui.invoke_track_duplicate(),
+        "transport-locate" => ui.invoke_enter_transport_locate(),
         "new-midi-clip" => ui.invoke_clip_create(),
         "insert-eq" => ui.invoke_device_insert_eq(),
         "mixer-pan-center" => {
@@ -2424,20 +2425,19 @@ pub fn wire_aether_actions(
         move || {
             let ui = try_upgrade_ui!(weak);
             let Some(dir) = last.borrow().clone() else {
-                ui.set_toast_message("尚无分轨导出结果；先完成一次导出再打开目录".into());
-                ui.set_toast_is_error(false);
+                crate::toast::notify(&ui, "尚无分轨导出结果；先完成一次导出再打开目录", false);
                 ui.set_show_floating_toast(true);
                 return;
             };
             if let Err(error) = open_output_directory(&dir) {
-                ui.set_toast_message(
+                crate::toast::notify(
+                    &ui,
                     format!(
                         "打开输出目录失败：{error}；请在文件管理器手动打开 {}",
                         dir.display()
-                    )
-                    .into(),
+                    ),
+                    true,
                 );
-                ui.set_toast_is_error(true);
                 ui.set_show_floating_toast(true);
             }
         }
@@ -3692,7 +3692,7 @@ pub fn wire_aether_actions(
                                                     "{cancelled_line} · 尚未开始渲染，未生成文件"
                                                 )
                                             };
-                                            ui.set_toast_message(cancelled_line.clone().into());
+                                            crate::toast::notify(&ui, cancelled_line.clone(), false);
                                             // T-FIX-2015912：取消后常驻状态行也要明写“已取消”，
                                             // 否则仍保留最后一条“Exporting stems n/m”进度文本。
                                             ui.set_module_status_text(cancelled_line.into());
@@ -3736,8 +3736,7 @@ pub fn wire_aether_actions(
                                             let receipt = module_receipt("export-stems", &fields);
                                             apply_module_receipt(&ui, &receipt, false);
                                             ui.set_module_status_text(human_with_paths.into());
-                                            ui.set_toast_message(human.clone().into());
-                                            ui.set_toast_is_error(true);
+                                            crate::toast::notify(&ui, human.clone(), true);
                                             ui.set_show_floating_toast(true);
                                             ui.set_toast_action_visible(true);
                                             ui.set_toast_action_label(
@@ -3833,9 +3832,7 @@ pub fn wire_aether_actions(
                             set_export_stems_cancelling(&ui, false);
                             let _ = ui.window().hide();
                             if let Err(err) = slint::quit_event_loop() {
-                                ui.set_toast_message(
-                                    format!("[退出] 事件循环未退出：{err}").into(),
-                                );
+                                crate::toast::notify(&ui, format!("[退出] 事件循环未退出：{err}"), false);
                             }
                         }
                     }
@@ -4544,8 +4541,7 @@ pub fn wire_aether_actions(
                         "未知监听名 `{mon}`，未切换（当前仍是 {current}；可用 main / alt）"
                     );
                     ui.set_status_selection(text.clone().into());
-                    ui.set_toast_message(text.into());
-                    ui.set_toast_is_error(true);
+                    crate::toast::notify(&ui, text, true);
                     ui.set_show_floating_toast(true);
                     return;
                 };
@@ -5822,9 +5818,25 @@ pub(super) struct RescueSink {
 
 thread_local! {
     pub(super) static RESCUE_SINK: RefCell<Option<RescueSink>> = const { RefCell::new(None) };
+    /// T-FIX-2019555：本会话已「先不管」/「忽略」的（工程路径， 缺失集合指纹）。
+    /// 无工程路径时持久化无从落盘，会话内抑制是唯一防线；有路径时与
+    /// 设置清单双保险（异步落盘完成前同会话重开也不再弹）。
+    static MISSING_SOUNDS_SESSION_SUPPRESSED: RefCell<Vec<(String, String)>> =
+        const { RefCell::new(Vec::new()) };
     /// T-FIX-2005008：最近一次「智能下载」计划（宿主算好、对话框点「确定」时取走）。
     pub(super) static SMART_PLAN: RefCell<Vec<crate::sound_library::CatalogPack>> =
         const { RefCell::new(Vec::new()) };
+    /// T-FIX-2019563：下一次缺音源扫描结果来自 demo 音源引导打开
+    /// （补装面板已引导过用户）——一次性标记，`apply_missing_sounds_items`
+    /// 消费后按 `missing_modal_plan` 只留横幅、不连弹模态。
+    static MISSING_MODAL_DEMO_GUIDED_NEXT: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
+/// T-FIX-2019563：demo 打开工程前置位（打开失败且画面未换时由调用方清掉，
+/// 免得误抑制下一次普通打开的缺音源弹窗）。
+pub(super) fn mark_demo_guided_missing_open(demo_guided: bool) {
+    MISSING_MODAL_DEMO_GUIDED_NEXT.with(|slot| slot.set(demo_guided));
 }
 
 /// T-FIX-2005008：取出并清空上一次的智能下载计划（点「确定」时调用）。
@@ -6009,6 +6021,63 @@ pub fn should_auto_open_missing_sounds(has_gaps: bool, ignored: bool) -> bool {
     has_gaps && !ignored
 }
 
+/// 当前缺失集合是否已被抑制自动弹窗（T-FIX-2019555 唯一判定）：
+/// 持久化清单（「忽略」无条件 /「先不管」同集合）或本会话抑制任一命中。
+fn missing_sounds_suppressed(
+    project_path: Option<&std::path::Path>,
+    items: &[crate::missing_sounds::MissingSound],
+) -> bool {
+    let fingerprint = crate::missing_sounds::missing_set_fingerprint(items);
+    if project_path
+        .is_some_and(|path| crate::settings::is_missing_sounds_ignored_for(path, &fingerprint))
+    {
+        return true;
+    }
+    let key = (
+        project_path
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        fingerprint,
+    );
+    MISSING_SOUNDS_SESSION_SUPPRESSED.with(|slot| slot.borrow().contains(&key))
+}
+
+/// 当前救援面板的工程路径与缺失行快照（关闭/忽略处理共用）。
+fn rescue_sink_snapshot() -> (
+    Option<std::path::PathBuf>,
+    Vec<crate::missing_sounds::MissingSound>,
+) {
+    RESCUE_SINK.with(|slot| {
+        slot.try_borrow()
+            .ok()
+            .and_then(|guard| {
+                guard
+                    .as_ref()
+                    .map(|sink| (sink.project_path.clone(), sink.rows.borrow().clone()))
+            })
+            .unwrap_or_default()
+    })
+}
+
+/// 记一次会话内抑制（「先不管」/「忽略」共用，T-FIX-2019555）。
+fn suppress_missing_sounds_for_session(
+    project_path: Option<&std::path::Path>,
+    items: &[crate::missing_sounds::MissingSound],
+) {
+    let key = (
+        project_path
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        crate::missing_sounds::missing_set_fingerprint(items),
+    );
+    MISSING_SOUNDS_SESSION_SUPPRESSED.with(|slot| {
+        let mut suppressed = slot.borrow_mut();
+        if !suppressed.contains(&key) {
+            suppressed.push(key);
+        }
+    });
+}
+
 /// ⭐ **运行期换工程后重播缺失音源面板**（ISS-MWY4XSFK-71563F）。
 pub(super) fn apply_missing_sounds_items(
     ui: &MainWindow,
@@ -6026,13 +6095,25 @@ pub(super) fn apply_missing_sounds_items(
     let rows = some_or_return!(rows, false);
     publish_missing_rows(ui, &rows);
     let has_gaps = !rows.borrow().is_empty();
-    let ignored = project_path.is_some_and(crate::settings::is_missing_sounds_ignored);
-    let smart_open = should_auto_open_missing_sounds(has_gaps, ignored)
-        && open_smart_download_if_possible(ui, &rows.borrow());
-    if ignored {
+    let ignored = missing_sounds_suppressed(project_path, &rows.borrow());
+    // T-FIX-2019563：demo 已走过音源补装面板引导时，打开后不再连弹
+    // 智能下载+救援两层模态；缺失行照常发布、横幅照常亮，恢复路径
+    // （横幅「去音源管理」）保留。同时记会话抑制，同一缺失集合的
+    // 后续重扫也不再弹窗（与「先不管」同口径）。
+    let demo_guided = MISSING_MODAL_DEMO_GUIDED_NEXT.with(|slot| slot.replace(false));
+    if demo_guided && has_gaps {
+        suppress_missing_sounds_for_session(project_path, &rows.borrow());
+    }
+    let plan = crate::demo_sounds::missing_modal_plan(
+        has_gaps,
+        should_auto_open_missing_sounds(has_gaps, ignored),
+        demo_guided,
+    );
+    let smart_open = plan.smart_download && open_smart_download_if_possible(ui, &rows.borrow());
+    if !plan.smart_download {
         ui.set_smart_download_open(false);
     }
-    let open = should_auto_open_missing_sounds(has_gaps, ignored) && !smart_open;
+    let open = plan.rescue_dialog && !smart_open;
     let was_open = ui.get_missing_sounds_open();
     ui.set_missing_sounds_open(open);
     if smart_open {
@@ -6134,7 +6215,7 @@ pub fn wire_missing_sounds_dialog(
 ) {
     let rows: MissingRows = Rc::new(RefCell::new(items));
     publish_missing_rows(ui, &rows);
-    let ignored = project_path.is_some_and(crate::settings::is_missing_sounds_ignored);
+    let ignored = missing_sounds_suppressed(project_path, &rows.borrow());
     let should_open = should_auto_open_missing_sounds(!rows.borrow().is_empty(), ignored);
     ui.set_missing_sounds_open(should_open);
     if should_open {
@@ -6469,11 +6550,8 @@ pub fn wire_missing_sounds_dialog(
         let weak = ui.as_weak();
         move || {
             let ui = try_upgrade_ui!(weak);
-            let project_path = RESCUE_SINK.with(|slot| {
-                slot.try_borrow()
-                    .ok()
-                    .and_then(|guard| guard.as_ref().and_then(|sink| sink.project_path.clone()))
-            });
+            let (project_path, items) = rescue_sink_snapshot();
+            suppress_missing_sounds_for_session(project_path.as_deref(), &items);
             if let Some(path) = project_path.as_deref() {
                 crate::settings::ignore_missing_sounds_for_project_async(path);
                 report_notice(
@@ -6496,10 +6574,18 @@ pub fn wire_missing_sounds_dialog(
         }
     });
 
+    // 「先不管」/右上 X（T-FIX-2019555）：只关窗不够——同会话重开工程
+    // 会重扫再弹。记会话抑制并按缺失集合指纹持久化，集合变化才再弹。
     ui.on_missing_close({
         let weak = ui.as_weak();
         move || {
             let ui = try_upgrade_ui!(weak);
+            let (project_path, items) = rescue_sink_snapshot();
+            suppress_missing_sounds_for_session(project_path.as_deref(), &items);
+            if let Some(path) = project_path.as_deref() {
+                let fingerprint = crate::missing_sounds::missing_set_fingerprint(&items);
+                crate::settings::defer_missing_sounds_for_project_async(path, &fingerprint);
+            }
             let was_open = ui.get_missing_sounds_open();
             ui.set_missing_sounds_open(false);
             if was_open {

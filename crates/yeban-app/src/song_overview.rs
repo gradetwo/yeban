@@ -1229,8 +1229,7 @@ pub fn apply_refresh_report(ui: &MainWindow, report: &RefreshReport) {
     ui.set_song_overview_analysis_status(analysis_status_text(report).into());
     ui.set_song_overview_meter_gap_kind(meter_gap_code(report.meter_gap));
     if let Some(error) = report.error.as_deref() {
-        ui.set_toast_message(error.to_owned().into());
-        ui.set_toast_is_error(true);
+        crate::toast::notify(ui, error.to_owned(), true);
         ui.set_show_floating_toast(true);
     }
 }

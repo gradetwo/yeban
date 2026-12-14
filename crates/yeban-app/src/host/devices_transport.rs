@@ -1925,6 +1925,20 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
         }
         delete_current_track(&ui, &port);
     });
+
+    on_ui!(ui, on_track_duplicate, weak, port, move || {
+        let ui = upgrade_ui!(weak);
+        if !port.has_project() {
+            crate::etr!("[yeban-app] 复制轨：权威会话此刻没有活跃工程");
+            report_notice(
+                &ui,
+                &crate::tr!("复制轨道没有生效：当前没有打开工程。"),
+                true,
+            );
+            return;
+        }
+        duplicate_current_track(&ui, &port);
+    });
 }
 
 /// 删除**当前展示轨**的唯一实现体（按钮 `track-delete` 与 `Del` 键共用）。
@@ -1961,6 +1975,56 @@ pub(super) fn delete_current_track(ui: &MainWindow, port: &Rc<UndoPort>) -> bool
     report_notice(
         ui,
         &crate::trf!("已删除轨道「{}」（Ctrl+Z 可撤销）", deleted),
+        false,
+    );
+    refresh_undo_window(ui, port, true);
+    true
+}
+
+/// 复制**当前展示轨**的唯一实现体（右键菜单 / 轨道菜单 / 命令面板共用，
+/// T-FIX-2019626 F1）：ops 构造在 `bridge::track_duplicate_ops`，成功与
+/// 拒绝都响亮 toast，提交走 `commit_ops` 入撤销栈。
+pub(super) fn duplicate_current_track(ui: &MainWindow, port: &Rc<UndoPort>) -> bool {
+    let planned = port.with_project(|project| {
+        let target = display_track(ui, project);
+        let Some(target) = target else {
+            return Err(crate::tr!(
+                "复制轨道被拒绝：没有可复制的展示轨（主总线不可复制）。"
+            ));
+        };
+        let source_name = target.name.clone();
+        crate::bridge::track_duplicate_ops(project, target.id)
+            .map(|(new_id, new_name, ops)| (source_name, new_id, new_name, ops))
+    });
+    let (source_name, new_id, new_name, ops) = match planned {
+        Some(Ok(planned)) => planned,
+        Some(Err(reason)) => {
+            report_notice(ui, &reason, true);
+            refresh_undo_window(ui, port, true);
+            return false;
+        }
+        None => {
+            report_notice(
+                ui,
+                &crate::tr!("复制轨道没有生效：当前没有打开工程。"),
+                true,
+            );
+            return false;
+        }
+    };
+    if port.commit_ops(now_ms(), "duplicate track", ops).is_err() {
+        report_rejected(ui, "复制轨道");
+        return false;
+    }
+    ui.set_selected_track_id(new_id.to_string().into());
+    ui.set_pending_reveal_track_id(new_id.to_string().into());
+    report_notice(
+        ui,
+        &crate::trf!(
+            "已复制轨道「{}」为「{}」（Ctrl+Z 可撤销）",
+            source_name,
+            new_name
+        ),
         false,
     );
     refresh_undo_window(ui, port, true);
@@ -2066,8 +2130,7 @@ pub(super) fn create_track(ui: &MainWindow, port: &UndoPort, kind: crate::bridge
 
 /// 建轨的**回执**（唯一文案出口：成功与拒绝都经由这里，⛔ 不各写一份前缀）。
 pub(super) fn toast_track(ui: &MainWindow, text: &str) {
-    ui.set_toast_message(format!("{} {text}", crate::tr!("[轨道]")).into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, format!("{} {text}", crate::tr!("[轨道]")), false);
     ui.set_show_floating_toast(true);
 }
 
@@ -2466,26 +2529,24 @@ pub fn startup_device_open_failure_text(
                  请到「设置 → 音频」改选；编辑、渲染与导出不受影响"
             )
         }
-        _ => startup_device_open_kind_text(error.open_failure_kind()).to_owned(),
+        _ => startup_device_open_kind_text(error.open_failure_kind()),
     }
 }
 
 /// "忙 / 缺"二分的文案（[`yeban_engine::device::DeviceOpenFailureKind`] → 提示）。
 #[must_use]
-pub fn startup_device_open_kind_text(
-    kind: yeban_engine::device::DeviceOpenFailureKind,
-) -> &'static str {
+pub fn startup_device_open_kind_text(kind: yeban_engine::device::DeviceOpenFailureKind) -> String {
     use yeban_engine::device::DeviceOpenFailureKind::{Busy, Missing};
     match kind {
-        Busy => {
-            "音频输出设备可能正被其它程序占用 · 播放将静音；请关闭占用该设备的程序，\
+        Busy => "音频输出设备可能正被其它程序占用 · 播放将静音；请关闭占用该设备的程序，\
                  或到「设置 → 音频」改选其它设备；编辑、渲染与导出不受影响"
-        }
-        Missing => {
-            "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」\
-                    检查输出设备；编辑、渲染与导出不受影响"
-        }
-        _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响",
+            .to_owned(),
+        // T-FIX-2019638：完整文案（含行动指引）是单一 msgid，徽标无障碍标签
+        // 与 main.rs 兜底共用同一条，不再各写一份。
+        Missing => crate::tr!(
+            "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响"
+        ),
+        _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响".to_owned(),
     }
 }
 
@@ -3497,8 +3558,7 @@ pub(super) fn clear_meter_pause_notice(ui: &MainWindow) {
         ui.set_module_status_succeeded(false);
     }
     if is_meter_notice(&ui.get_toast_message()) {
-        ui.set_toast_message("".into());
-        ui.set_toast_is_error(false);
+        crate::toast::dismiss(ui);
         ui.set_show_floating_toast(false);
     }
 }
@@ -4323,13 +4383,14 @@ pub fn finish_recording_before_exit(ui: &MainWindow) -> bool {
                 report.bytes
             );
             ui.set_is_recording(false);
-            ui.set_toast_message(
+            crate::toast::notify(
+                ui,
                 crate::trf!(
                     "[退出] 录音已保存：{}（{} 帧）",
                     report.path.display(),
                     report.frames
-                )
-                .into(),
+                ),
+                false,
             );
             true
         }
@@ -4337,7 +4398,11 @@ pub fn finish_recording_before_exit(ui: &MainWindow) -> bool {
         Err(error) => {
             eprintln!("[yeban-app] 退出前录音未能落盘：{error} ⇒ 已取消退出");
             ui.set_is_recording(false);
-            ui.set_toast_message(crate::trf!("[退出] 录音未能落盘：{} · 已取消退出", error).into());
+            crate::toast::notify(
+                ui,
+                crate::trf!("[退出] 录音未能落盘：{} · 已取消退出", error),
+                false,
+            );
             false
         }
     }
@@ -4629,12 +4694,20 @@ pub(super) struct RecordControl {
     pub(super) record_starting: std::cell::Cell<bool>,
     /// ⭐ T-FIX-2016001：延一帧真正起录，让“正在启动录音…”先画出来。
     pub(super) record_start_timer: crate::ui_scheduler::UiTimer,
+    /// ⭐ T-FIX-2019611：最近一次空闲 tick 读到的累计 xrun（点「忽略」时作静音锚点）。
+    pub(super) record_risk_last_xrun: std::cell::Cell<u64>,
+    /// ⭐ T-FIX-2019611：xrun 横幅本会话静音锚点（忽略时的累计读数；`None` 未忽略）。
+    pub(super) record_risk_xrun_muted_at: std::cell::Cell<Option<u64>>,
 }
 
 /// 录音风险提示**只在内容真的变了**才写两个 Slint 属性。
 /// 100 ms 的 `live_timer` 空闲时每拍都会重估风险，原来无条件写（`visible=false` + 空文本）
 /// 会白白让整窗失效一次 ⇒ 约 10 Hz 的空闲自主重绘（`ISS-MXG2BLUQ-41D9CB`）。
-pub(super) fn publish_record_risk_warning(ui: &MainWindow, warning: Option<slint::SharedString>) {
+pub(super) fn publish_record_risk_warning(
+    ui: &MainWindow,
+    warning: Option<slint::SharedString>,
+    dismissible: bool,
+) {
     let visible = warning.is_some();
     if ui.get_record_risk_warning_visible() != visible {
         ui.set_record_risk_warning_visible(visible);
@@ -4642,6 +4715,11 @@ pub(super) fn publish_record_risk_warning(ui: &MainWindow, warning: Option<slint
     let text = warning.unwrap_or_default();
     if ui.get_record_risk_warning_text() != text {
         ui.set_record_risk_warning_text(text);
+    }
+    // ⭐ T-FIX-2019611：「忽略」出口只挂 xrun 横幅（其余风险无静音语义）。
+    let dismissible = visible && dismissible;
+    if ui.get_record_risk_warning_dismissible() != dismissible {
+        ui.set_record_risk_warning_dismissible(dismissible);
     }
 }
 
@@ -4699,6 +4777,7 @@ impl RecordControl {
         // ⭐ T-FIX-2015994：录音中不显示录音前风险提示（起录即视为已接受当前风险）。
         ui.set_record_risk_warning_visible(false);
         ui.set_record_risk_warning_text("".into());
+        ui.set_record_risk_warning_dismissible(false);
         let count_in_visible = live.count_in_visible();
         ui.set_record_count_in_visible(count_in_visible);
         let recording_visible = !count_in_visible && live.capture_open;
@@ -4730,19 +4809,26 @@ impl RecordControl {
     /// 引擎正忙时跳过本 tick（下 tick 再估），⛔ 不阻塞、不 panic。
     pub(super) fn refresh_record_risk_warning(&self, ui: &MainWindow) {
         let Some(engine) = &self.engine else {
-            publish_record_risk_warning(ui, None);
+            publish_record_risk_warning(ui, None, false);
             return;
         };
         let Ok(engine) = engine.try_borrow() else {
             return;
         };
         let cumulative_xrun = engine.engine_stats().map_or(0, |stats| stats.xrun_count);
+        self.record_risk_last_xrun.set(cumulative_xrun);
         let rt_probe_failed = matches!(
             engine.device_rt_priority().map(|report| report.outcome),
             Some(yeban_engine::rt_priority::RtPriorityOutcome::Failed)
         );
-        let risk = crate::record_quality::record_risk(crate::record_quality::RecordRiskSignals {
+        // ⭐ T-FIX-2019611：xrun 横幅被本会话忽略且未显著增长时，只压这一条；
+        // 计数照常累计、状态行照常可查，其余风险照常按优先级露出。
+        let xrun_muted = crate::record_quality::xrun_banner_muted(
+            self.record_risk_xrun_muted_at.get(),
             cumulative_xrun,
+        );
+        let risk = crate::record_quality::record_risk(crate::record_quality::RecordRiskSignals {
+            cumulative_xrun: if xrun_muted { 0 } else { cumulative_xrun },
             cpal_realtime_enabled: yeban_engine::rt_priority::CPAL_REALTIME_ENABLED,
             rt_probe_failed,
         });
@@ -4757,22 +4843,36 @@ impl RecordControl {
                         )
                         .into(),
                     ),
+                    true,
                 );
             }
             Some(crate::record_quality::RecordRisk::RealtimeDisabled) => {
                 publish_record_risk_warning(
                     ui,
                     Some(crate::tr!("录音风险：实时优先级未开启，录音可能出现缺口").into()),
+                    false,
                 );
             }
             Some(crate::record_quality::RecordRisk::RtProbeFailed) => {
                 publish_record_risk_warning(
                     ui,
                     Some(crate::tr!("录音风险：实时优先级设置失败，录音可能出现缺口").into()),
+                    false,
                 );
             }
-            None => publish_record_risk_warning(ui, None),
+            None => publish_record_risk_warning(ui, None, false),
         }
+    }
+
+    /// ⭐ **T-FIX-2019611**：忽略 xrun 横幅（本会话静音）。锚点取最近一拍的
+    /// 累计读数；显著增长后再提醒的口径见 `record_quality::xrun_banner_muted`。
+    pub(super) fn dismiss_record_risk_warning(&self) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        self.record_risk_xrun_muted_at
+            .set(Some(self.record_risk_last_xrun.get()));
+        self.refresh_record_risk_warning(&ui);
     }
 
     /// ⭐ **T-FIX-1909**：停录/起录失败时清掉 live 状态，⛔ 不让上一段的读数留在屏幕上。
@@ -4788,6 +4888,7 @@ impl RecordControl {
         // ⭐ T-FIX-2015994：风险提示也是 live 状态，随停录清掉（下一空闲 tick 重估）。
         ui.set_record_risk_warning_visible(false);
         ui.set_record_risk_warning_text("".into());
+        ui.set_record_risk_warning_dismissible(false);
     }
 
     /// 录音中 ⇒ 停录并**启动后台落盘**；没在录 ⇒ 什么都不做。返回是否真的结束了一条 take。
@@ -6010,6 +6111,8 @@ pub(super) fn install_record_control(
         live_ui_active: std::cell::Cell::new(false),
         record_starting: std::cell::Cell::new(false),
         record_start_timer: crate::ui_scheduler::UiTimer::default(),
+        record_risk_last_xrun: std::cell::Cell::new(0),
+        record_risk_xrun_muted_at: std::cell::Cell::new(None),
     });
     *control.self_weak.borrow_mut() = Rc::downgrade(&control);
     RECORD_CONTROL_FOR_ARM.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&control)));
@@ -6038,6 +6141,8 @@ pub(super) fn install_record_control(
     );
     let toggle = Rc::clone(&control);
     ui.on_toggle_record(move || toggle.toggle());
+    let dismiss = Rc::clone(&control);
+    ui.on_dismiss_record_risk_warning(move || dismiss.dismiss_record_risk_warning());
     TRANSPORT_RECORD_CONTROL.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&control)));
     (recorder, control)
 }
@@ -6426,8 +6531,7 @@ pub(super) fn apply_audition_toast(ui: &MainWindow, message: &str, reason: Optio
         Some(reason) => format!("{message}：{reason}"),
         None => message.to_owned(),
     };
-    ui.set_toast_message(message.into());
-    ui.set_toast_is_error(reason.is_some());
+    crate::toast::notify(ui, message, reason.is_some());
     ui.set_show_floating_toast(true);
 }
 

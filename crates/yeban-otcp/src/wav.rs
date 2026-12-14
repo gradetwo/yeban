@@ -80,7 +80,11 @@ pub fn parse_wav(bytes: &[u8], path: &Path) -> Result<WavData, OtcpError> {
                 }
                 let audio_format = u16::from_le_bytes([bytes[body], bytes[body + 1]]);
                 let channels = u16::from_le_bytes([bytes[body + 2], bytes[body + 3]]);
-                let sample_rate = u32::from_le_bytes(bytes[body + 4..body + 8].try_into().unwrap());
+                let sample_rate = u32::from_le_bytes(
+                    bytes[body + 4..body + 8]
+                        .try_into()
+                        .expect("4-byte slice converts to [u8; 4]"),
+                );
                 format = Some((audio_format, channels, sample_rate));
             }
             b"data" => {

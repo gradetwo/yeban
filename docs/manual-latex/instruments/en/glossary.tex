@@ -29,4 +29,50 @@
   \item[Trigger] The MIDI event that starts an SFZ region: \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} or \texttt{legato}.
   \item[Choke] A rule where one drum voice silences another, such as closed hi-hat choking open hi-hats.
   \item[One-shot] A sample that plays to the end and ignores note-off; \texttt{loop\_mode=one\_shot}.
+  \item[ARA audio extension] Extension that lets the host and analysis/pitch plug-ins access the whole waveform at random; Yeban shows it as an ARA session in the plug-in panel (ch. 7).
+  \item[CLAP plugin] Open plug-in standard; in Yeban CLAP is effect-only, with scanning and live instances in-process (ch. 7).
+  \item[VST3 plugin] Third-party plug-in standard; Yeban runs VST3 instruments and effects, isolating offline rendering and Unix live effects out of process (ch. 7).
+  \item[VST3 curated catalog] In-panel snapshot shipped with the repo: free/open-source plug-ins only, split into ten categories, readable offline, linking official download pages without verifying packages (ch. 7).
+  \item[plugin path gate] Pre-load path check: scan roots decide what is visible, the path gate decides what may load --- two different boundaries (ch. 7).
+  \item[SFZ format] Open text format for sampled instruments; regions declare key range, velocity layer, root key and sample mapping (ch. 4).
+  \item[SFZ sampler] Built-in sampling engine that interprets SFZ files and triggers samples per region, including direct-from-disk streaming (ch. 4).
+  \item[built-in synthesizer] Synthesis and sampling voices that ship with Yeban and need no third-party plug-in; a set of factory presets comes with them (ch. 2, 3).
+  \item[FM synthesis] Synthesis where a modulator oscillator varies the carrier frequency and sidebands create the harmonics; theory in ch. 2, the DX7 case in ch. 9.
+  \item[wavetable synthesis] Synthesis that interpolates and scans through position-indexed wavetables to build a timbre (ch. 2).
+  \item[physical modeling] Synthesis that models a real instrument's exciter and vibrating body mathematically instead of playing recorded samples (ch. 5).
+  \item[exciter] The energy-input end of a physical model --- pluck, strike or air column --- that drives the resonator (ch. 5).
+  \item[resonator] The part of a physical model that responds to excitation with its own modes and damping (ch. 5).
+  \item[detune] Shifting an oscillator or sample by cents against its nominal pitch, used for width, beating and drift (ch. 2).
+  \item[root key] The MIDI key at which a sample's original pitch sits; other keys are transposed from it (ch. 4).
+  \item[velocity layer] A mapping layer that swaps samples by MIDI velocity range; together with the keyzone it selects the region (ch. 4).
+  \item[keyzone mapping] Rule that decides which region sounds for a given MIDI pitch range (ch. 4).
+  \item[factory presets] Presets shipped with the installer; ch. 3 gives each one's role and key parameters.
+  \item[low-pass filter] Filter that passes below the cutoff and attenuates above it; the main shaping tool of subtractive synthesis (ch. 2).
+  \item[resonance] How much the filter peaks near the cutoff; too much self-oscillates into a howl (ch. 2).
+  \item[drum machine] Built-in device that programs drum parts on a step grid, with per-lane routing, swing and lane PDC (ch. 6).
+  \item[kick drum] The low drum of a kit; ch. 6 lists its parameters, placement and pitch setting.
+  \item[snare drum] The mid drum of a kit, built from a noise component (ch. 6).
+  \item[hi-hat] The high metallic voice of a kit; a closed hat can choke an open one (ch. 6).
+  \item[bass sound design] The timbre role that anchors the low end; ch. 8 has the matching exercise.
+  \item[lead sound design] The timbre role that carries the melody; ch. 8 has the matching exercise.
+  \item[pad sound design] The long, wide, slow timbre role that fills space; ch. 8 has the matching exercise.
+  \item[Choir Pad preset] Factory preset: a choir-like pad (ch. 3).
+  \item[Warm Organ preset] Factory preset: a warm organ timbre (ch. 3).
+  \item[FM Bell preset] Factory preset: an FM bell timbre (ch. 3).
+  \item[Glass Pluck preset] Factory preset: a glassy plucked timbre (ch. 3).
+  \item[Hollow Lead preset] Factory preset: a hollow mid-range lead (ch. 3).
+  \item[Sub Bass preset] Factory preset: a pure low-frequency bass (ch. 3).
+  \item[filter drive] Drive stage placed before the channel strip's filter; it colours every track, sampler tracks included (ch. 2).
+  \item[multisampling] Mapping several recorded samples across keys and velocities instead of one stretched sample (ch. 4).
+  \item[one-shot sample] Sample that plays to its end and ignores note-off (ch. 4).
+  \item[Minimoog] Classic monophonic subtractive synth discussed in ch. 9; the reference for the oscillator--filter--envelope chain.
+  \item[Roland TB-303] Classic bass synth discussed in ch. 9; its glide and resonance are the acid-bass reference.
+  \item[Roland TR-808] Classic drum machine discussed in ch. 9, known for its low kick and long-decay snare.
+  \item[Roland TR-909] Classic drum machine discussed in ch. 9, known for sampled hats and a harder kick.
+  \item[Yamaha DX7] Classic FM synth discussed in ch. 9; the reference for FM timbres (a factory preset mirrors it).
+  \item[Fender Rhodes] Classic electric piano discussed in ch. 9: struck tines with pickups; a factory preset mirrors it.
+  \item[Hammond organ] Tonewheel organ discussed in ch. 9 as a drawbar-based reference timbre.
+  \item[Mellotron] Tape-replay keyboard discussed in ch. 9: each key starts a prerecorded tape.
+  \item[Roland Juno-60 / Juno-106] Analogue polysynths discussed in ch. 9, references for chorus-widened pads.
+  \item[Sequential Circuits Prophet-5] Analogue polysynth discussed in ch. 9, a reference for two-oscillator subtractive pads and leads.
 \end{description}

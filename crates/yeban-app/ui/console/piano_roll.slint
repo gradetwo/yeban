@@ -127,9 +127,9 @@ export component PianoRoll inherits Rectangle {
         y: Tokens.space-2;
         width: 48px;
         height: 20px;
-        background: root.active-tool-index == tool_index ? (Tokens.texture-physical ? Tokens.raised-brush : Tokens.selection.mix(Tokens.bg-shell, 0.16)) : (Tokens.texture-physical ? Tokens.panel-alt-brush : transparent);
+        background: root.active-tool-index == tool_index ? Tokens.selection.mix(Tokens.bg-shell, 0.34) : (Tokens.texture-physical ? Tokens.panel-alt-brush : transparent);
         border-radius: Tokens.radius-sm;
-        border-width: (root.active-tool-index == tool_index && !Tokens.texture-physical) ? 1px : 0px;
+        border-width: root.active-tool-index == tool_index ? 1px : 0px;
         border-color: Tokens.selection.with-alpha(0.85);
         z: 1;
         accessible-role: button;

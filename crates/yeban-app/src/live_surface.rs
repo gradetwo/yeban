@@ -426,8 +426,7 @@ impl LiveAdminSurface {
                         &self.window,
                         host::EnginePublishOutcome::Failed(&text),
                     );
-                    self.window.set_toast_message(text.into());
-                    self.window.set_toast_is_error(true);
+                    crate::toast::notify(&self.window, text, true);
                     self.window.set_show_floating_toast(true);
                     return Err(error);
                 }

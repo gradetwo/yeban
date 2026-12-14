@@ -82,7 +82,7 @@
 \label{tab:walk-controls}
 \end{table}
 
-게인 스테이징은 ``모든 트랙을 똑같이 크게 만드는 것''이 아니다. 채널 스트립에는 입력 게인과 출력 게인이 따로 있으며 둘 다 $-60$~$+24$ dB이다. 두 값 모두 현재 GUI 슬라이더가 없어 MCP나 프로젝트 JSON으로 기록한다. 보이는 페이더는 또 다른 레벨 조절값이다. 페이더를 내려도 원본의 클리핑은 고쳐지지 않고, 올린다고 디바이스 체인의 헤드룸이 늘어나지도 않는다. 먼저 트랙 피크 미터를 보고 원본을 교체할지, 채널 스트립 게인을 바꿀지, 페이더를 움직일지 결정한다.
+게인 스테이징\index{게인 스테이징 (Gain staging)}은 ``모든 트랙을 똑같이 크게 만드는 것''이 아니다. 채널 스트립에는 입력 게인과 출력 게인이 따로 있으며 둘 다 $-60$~$+24$ dB이다. 두 값 모두 현재 GUI 슬라이더가 없어 MCP나 프로젝트 JSON으로 기록한다. 보이는 페이더는 또 다른 레벨 조절값이다. 페이더를 내려도 원본의 클리핑은 고쳐지지 않고, 올린다고 디바이스 체인의 헤드룸이 늘어나지도 않는다. 먼저 트랙 피크 미터를 보고 원본을 교체할지, 채널 스트립 게인을 바꿀지, 페이더를 움직일지 결정한다.
 
 24비트 프로젝트에서는 모든 트랙을 $0$ dBFS로 밀어 올릴 필요가 없다. 킥, 베이스, 리드 보컬의 피크를 대략 $-9$~$-3$ dBFS 영역에 두고, 버스 처리 전 마스터에 약 $-6$ dB를 남긴다. 그러면 EQ 부스트, 컴프레서 메이크업, 리버브 wet 레벨이 바로 천장을 때릴 가능성이 줄어든다. 이것은 자동 정규화가 아니라 출발점이다. Yeban이 ``충분히 크다''를 대신 결정해 주지 않는다.
 
@@ -307,8 +307,8 @@ ADM 데이터 디렉터리 & 비움 = ADM 없음, 일반 WAV & 채우면 BW64로
 \hline
 \texttt{walkthrough-console} & 최소 6개 트랙이 있는 믹서 콘솔; 페이더, 팬, 트랙 미터와 마스터 미터가 한 화면에 & X 또는 F8을 누르고 1절을 재생해 캡처 \\
 \texttt{walkthrough-eq-low} & 로우 셸프 게인 슬라이더만 보이는 디바이스 랙 EQ 패널 & 리드 보컬 선택, EQ 삽입, 로우 셸프 게인 드래그 후 캡처 \\
-\texttt{walkthrough-\allowbreak compressor} & 스레시홀드, 레이시오, GR 문자열이 보이는 컴프레서 행 & 트랙 메뉴에서 컴프레서 삽입, 행을 눌러 레이시오 순환 후 캡처 \\
-\texttt{walkthrough-\allowbreak automation} & 섹션 점이 있는 편곡 볼륨 레인; 리드 보컬과 코러스 경계가 보임 & Cmd/Ctrl+Shift+A를 누르고 레인을 눌러 점 추가/편집 후 캡처 \\
+\texttt{walkthrough-compressor} & 스레시홀드, 레이시오, GR 문자열이 보이는 컴프레서 행 & 트랙 메뉴에서 컴프레서 삽입, 행을 눌러 레이시오 순환 후 캡처 \\
+\texttt{walkthrough-automation} & 섹션 점이 있는 편곡 볼륨 레인; 리드 보컬과 코러스 경계가 보임 & Cmd/Ctrl+Shift+A를 누르고 레인을 눌러 점 추가/편집 후 캡처 \\
 \texttt{walkthrough-export} & 다섯 조절값과 내보내기 후 측정 줄이 있는 WAV 내보내기 대화상자 & 파일 메뉴, WAV 내보내기, 한 번 내보낸 뒤 캡처 \\
 \hline
 \end{tabular}
@@ -326,7 +326,7 @@ ADM 데이터 디렉터리 & 비움 = ADM 없음, 일반 WAV & 채우면 BW64로
 준비와 레퍼런스 & \texttt{walkthrough-prep} \\
 러프 발란스와 게인 스테이징 & \texttt{walkthrough-balance-gain} \\
 EQ, 다이내믹스와 공간 & \texttt{walkthrough-processing} \\
-오토메이션 & \texttt{walkthrough-\allowbreak automation} \\
+오토메이션 & \texttt{walkthrough-automation} \\
 버스와 내보내기 & \texttt{walkthrough-bus-export} \\
 내보내기 전 점검 & \texttt{walkthrough-export-check} \\
 흔한 오해와 경계 & \texttt{walkthrough-boundaries} \\

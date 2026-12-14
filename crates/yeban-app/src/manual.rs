@@ -177,6 +177,7 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("arrangement-melody-mistakes"),
     HelpAnchor::external("arrangement-melody-rhythm"),
     HelpAnchor::external("arrangement-melody-yeban"),
+    HelpAnchor::external("arrangement-meter-map"),
     HelpAnchor::external("arrangement-motif"),
     HelpAnchor::external("arrangement-overview-exercise"),
     HelpAnchor::external("arrangement-pad"),
@@ -206,6 +207,8 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("arrangement-structure-mistakes"),
     HelpAnchor::external("arrangement-structure-yeban"),
     HelpAnchor::external("arrangement-synth-params"),
+    HelpAnchor::external("arrangement-tempo-map"),
+    HelpAnchor::external("arrangement-tempo-meter"),
     HelpAnchor::external("arrangement-textures"),
     HelpAnchor::external("arrangement-three-pass"),
     HelpAnchor::external("arrangement-timbre-layering"),
@@ -233,7 +236,6 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("arrangement-winds-yeban"),
     HelpAnchor::external("arrangement-woodwinds"),
     HelpAnchor::external("arrangement-yeban-demo"),
-    HelpAnchor::external("sample-terms"),
     HelpAnchor::external("drum-current-limits"),
     HelpAnchor::external("drum-dialog"),
     HelpAnchor::external("drum-families"),
@@ -349,6 +351,8 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("walkthrough-balance-gain"),
     HelpAnchor::external("walkthrough-boundaries"),
     HelpAnchor::external("walkthrough-bus-export"),
+    // 以下四个是 mixing 第 10 章截图名（\screenshot{...}，见表 tab:walk-screens），
+    // 只在帮助面板里作图片查找用；HELP-MAP 登记的是帮助主题，故不收录截图名。
     HelpAnchor::external("walkthrough-compressor"),
     HelpAnchor::external("walkthrough-console"),
     HelpAnchor::external("walkthrough-eq-low"),
@@ -450,10 +454,12 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("export-wav-dialog"),
     HelpAnchor::external("export-wav-receipt"),
     HelpAnchor::external("getting-started-install"),
+    HelpAnchor::external("getting-started-install-methods"),
     HelpAnchor::external("interface-arrangement"),
     HelpAnchor::external("interface-console"),
     HelpAnchor::external("interface-inspector-library"),
     HelpAnchor::external("interface-transport"),
+    HelpAnchor::external("interface-unified-browser"),
     HelpAnchor::external("getting-started-uninstall"),
     HelpAnchor::external("mixer-channel-strip"),
     HelpAnchor::external("mixer-control-room"),
@@ -598,20 +604,31 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("music-theory-12-bar-blues"),
     HelpAnchor::external("music-theory-blues-riff"),
     HelpAnchor::external("music-theory-blues-scale"),
+    HelpAnchor::external("music-theory-capstone-analyze"),
+    HelpAnchor::external("music-theory-capstone-compose"),
+    HelpAnchor::external("music-theory-capstone-transcribe"),
     HelpAnchor::external("music-theory-ch10-practice"),
     HelpAnchor::external("music-theory-ch11-practice"),
     HelpAnchor::external("music-theory-ch12-practice"),
     HelpAnchor::external("music-theory-compound-meter"),
+    HelpAnchor::external("music-theory-drum-kit-roles"),
+    HelpAnchor::external("music-theory-drum-patterns"),
+    HelpAnchor::external("music-theory-drum-styles"),
     HelpAnchor::external("music-theory-groove-hemiola"),
     HelpAnchor::external("music-theory-inversions-bass"),
     HelpAnchor::external("music-theory-modal-character"),
     HelpAnchor::external("music-theory-modal-vamp"),
     HelpAnchor::external("music-theory-motif-variations"),
+    HelpAnchor::external("music-theory-next-steps"),
     HelpAnchor::external("music-theory-phrase-motif"),
     HelpAnchor::external("music-theory-reharmonisation"),
     HelpAnchor::external("music-theory-reharmonise-eight-bars"),
     HelpAnchor::external("music-theory-section-function"),
+    HelpAnchor::external("music-theory-self-check"),
     HelpAnchor::external("music-theory-seventh-chords"),
+    HelpAnchor::external("music-theory-swing-ratio"),
+    HelpAnchor::external("music-theory-texture-density"),
+    HelpAnchor::external("music-theory-texture-types"),
     HelpAnchor::external("music-theory-voice-leading-chords"),
     HelpAnchor::external("plugins-ara-panel"),
     HelpAnchor::external("roll-pitch-correction"),
@@ -735,6 +752,35 @@ mod tests {
                 .filter(|row| row.anchor == anchor)
                 .count();
             assert_eq!(hits, 1, "锚点 {anchor} 在 HELP_ANCHORS 里出现 {hits} 次");
+        }
+    }
+
+    /// 外部主题锚点快照必须与注册表逐条、逐序一致。
+    ///
+    /// 快照是外部工具读注册表的唯一入口：少一行意味着注册表新加的锚点没人认领，
+    /// 多一行意味着注册表删掉了手册仍在链接的主题。两者都要响亮失败。
+    #[test]
+    fn anchor_fixture_tracks_registry() {
+        const FIXTURE: &str = include_str!("../tests/fixtures/manual_anchors.txt");
+        let listed: Vec<&str> = FIXTURE
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect();
+        let registered: Vec<&str> = HELP_ANCHORS
+            .iter()
+            .filter(|row| row.status == HelpTopicStatus::External)
+            .map(|row| row.anchor)
+            .collect();
+        assert_eq!(
+            listed.len(),
+            registered.len(),
+            "快照 {} 行，注册表外部主题 {} 条",
+            listed.len(),
+            registered.len()
+        );
+        for (index, (got, want)) in listed.iter().zip(&registered).enumerate() {
+            assert_eq!(got, want, "快照第 {} 行与注册表不一致", index + 1);
         }
     }
 }

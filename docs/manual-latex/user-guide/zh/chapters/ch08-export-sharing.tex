@@ -218,7 +218,7 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 
 \section{导出开关与批量导出}
 
-这里没有命名导出预设：命令行与 MCP 只有一组导出开关（不是命名预设），图形界面也没有导出预设管理器或保存一套「响度 + 母带」参数复用的地方；界面里的「文件 $\to$ 原生预制库...」管的是音色与效果预制，不是导出。
+这里没有命名导出预设：命令行与 MCP 只有一组导出开关（不是命名预设），图形界面也没有导出预设管理器或保存一套「响度 + 母带」参数复用的地方；界面里的「文件 $\to$ 原生预设库...」管的是音色与效果预制，不是导出。
 
 \subsection{响度目标、真峰值上限与母带削波段}
 
@@ -458,6 +458,8 @@ SMF 通道只有 16 个。未指定 channel 的音符按轨槽位回退，槽位
 导入侧，「文件 $\to$ 导入 MIDI 文件...」先弹原生文件选择框（\texttt{.mid}/
 \texttt{.midi}），取消则不写工程；无头/测试（NoPicker）才回落到模块路径（默认
 \texttt{ui-import.mid}，可用 \texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} 覆盖）。
+
+界面导出的 WAV 与 MusicXML 导入也走同一套模块路径规则：\texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} 覆盖界面导出的 WAV 路径（缺省 \texttt{ui-export.wav}），\texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} 覆盖 MusicXML 导入的回落路径（缺省 \texttt{ui-import.musicxml}）；优先级与上面的 MIDI 路径相同——环境变量最高，其次工程目录，新建未保存工程落文档目录下的 \texttt{Yeban/}。
 目标片段优先当前选中的 MIDI 片段，否则取第一条\textbf{带 MIDI 摆放}的非主轨及其
 第一个 MIDI 摆放（音频摆放跳过）；目标轨一条摆放都没有时，按整段内容先自建空
 MIDI 片段与摆放；只有工程里根本没有非主轨（真正的空工程）才自建 MIDI 轨、片段
@@ -494,7 +496,7 @@ MusicXML 导出没有界面入口：命令行用 \texttt{--export-musicxml <path
 
 导出局限须先知道：\texttt{attributes} 只有 \texttt{divisions} 与 \texttt{time}，不写谱号（clef）与调号（key）；\texttt{voice} 与 \texttt{staff} 恒为 1，没有大谱表双谱表拆分；slide、pitch-bend 与歌词不导出并计数。用外部软件打开时谱号由其默认决定，低音区音符会挤在高音谱表加线。
 
-导出侧还有三条边界。其一，\texttt{.mxl} 只有导入通道：导出恒写纯 XML 文本，不校验扩展名，把目标命名成 \texttt{.mxl} 只会得到伪装成压缩容器的纯文本，改后缀也不会生成 zip。其二，跳过与降级逐类计数，reason 共 22 种：\texttt{note-slide/pitch-bend/lyrics/probability/ratchet/micro-timing-not-exported}、\texttt{overlapping-note}、\texttt{zero-duration-note}、\texttt{pitch-out-of-range}、\texttt{audio-clip/master-track-clips/loop-not-unrolled}、\texttt{audio-track-not-exported}、\texttt{track-missing}、\texttt{muted-placement-skipped}、\texttt{missing-clip-pool-entry}、\texttt{duplicate-part-id}、\texttt{voice-or-staff-normalized}、\texttt{tempo-map/time-signature-map/time-signature-at-zero-ignored}、\texttt{time-signature-record-invalid}，回执按 reason 汇总。其三，空导出不是空文件：没有可导出音符时仍写一个空 part \texttt{P1}，part 名缺失时回退成 \texttt{Music}（第一条）或 \texttt{Part N}，根元素固定 \texttt{score-partwise} version 4.0，小节按顺序编号；导出没有选轨、时间范围或移调选项。
+导出侧还有三条边界。其一，\texttt{.mxl} 只有导入通道：导出恒写纯 XML 文本，只接受 \texttt{.musicxml} 后缀（不区分大小写），其余后缀（包括 \texttt{.mxl}）在写盘前响亮拒绝并点名实际后缀，不会生成 zip 压缩容器。其二，跳过与降级逐类计数，reason 共 22 种：\texttt{note-slide/pitch-bend/lyrics/probability/ratchet/micro-timing-not-exported}、\texttt{overlapping-note}、\texttt{zero-duration-note}、\texttt{pitch-out-of-range}、\texttt{audio-clip/master-track-clips/loop-not-unrolled}、\texttt{audio-track-not-exported}、\texttt{track-missing}、\texttt{muted-placement-skipped}、\texttt{missing-clip-pool-entry}、\texttt{duplicate-part-id}、\texttt{voice-or-staff-normalized}、\texttt{tempo-map/time-signature-map/time-signature-at-zero-ignored}、\texttt{time-signature-record-invalid}，回执按 reason 汇总。其三，空导出不是空文件：没有可导出音符时仍写一个空 part \texttt{P1}，part 名缺失时回退成 \texttt{Music}（第一条）或 \texttt{Part N}，根元素固定 \texttt{score-partwise} version 4.0，小节按顺序编号；导出没有选轨、时间范围或移调选项。
 
 夜半没有内建五线谱视图。导入有文件菜单入口，导出没有界面入口（只有 CLI 与 MCP 两面），文件菜单里找不到导出 MusicXML 属正常。
 命令行导入只在无窗口路径上执行：窗口路径给出 \texttt{--import-musicxml} 会按用法错误拒绝；导入本身照常执行并打印 \texttt{imported-musicxml:} 回执，但结果只有与 \texttt{--save-as} 或某个 \texttt{--export-*} 同用时才写出——否则进程结束，改动只留在内存里、不会落盘。界面导入请走「文件」菜单，不依赖该开关。
@@ -583,7 +585,7 @@ ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，�
 
 同一个作品有三种出口：一份能听的、一组能改的、一个能回到现场的。先问对方下一步要做什么，再选出口。
 
-归档体积须按不压缩估算：\texttt{.yeban} 条目恒为 stored，体积接近素材原大小；且保存成功不代表本机可再打开——容器写侧上限（65534 条目、单条约 4 GiB）宽于读侧（4096 条目、单条 2 GB），落入区间的文件本机重开会报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge}（见第~\ref{ch:projects}~章容器限额）。
+归档体积须按不压缩估算：\texttt{.yeban} 条目恒为 stored，体积接近素材原大小。容器限额读写同源：写侧落盘前按读侧同一组限额预检（4096 条目、单条 2 GB、总解压 8 GB），超限当场拒绝保存并报 \texttt{TooManyEntries}、\texttt{EntryTooLarge} 或 \texttt{ArchiveTooLarge}；唯一仍不对称的是文件总字节——打开侧另有 4 GiB 上限，总解压体积在 4 GiB 到 8 GB 之间的归档能保存成功、重开报 \texttt{FileTooLarge}（见第~\ref{ch:projects}~章容器限额）。
 
 \begin{table}[htbp]
 \centering

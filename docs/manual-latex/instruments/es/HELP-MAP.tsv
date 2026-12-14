@@ -39,7 +39,7 @@ chapter	section	anchor
 07	Alcance admitido	plugin-formats
 07	Entrada y escaneo	plugin-scan
 07	Contrato de carga	plugin-load-contract
-07	Ejecución: VST3 no en directo, solo exportación	plugin-execution
+07	Ejecución: reproducción en tiempo real y exportación sin conexión aislada	plugin-execution
 07	Uso del panel	plugin-workflow
 07	ARA no es un instrumento plugin	plugin-ara-boundary
 07	Límites y riesgos	plugin-limits

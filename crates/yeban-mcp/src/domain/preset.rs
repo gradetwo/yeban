@@ -466,14 +466,14 @@ pub const SAMPLE_LIBRARY_DOWNLOAD_ENTRY: &str = "sound-library";
 pub fn sample_library_download_info() -> Value {
     serde_json::json!({
         "entry": SAMPLE_LIBRARY_DOWNLOAD_ENTRY,
-        "uiEntry": "文件 → 原生预制库... → 下载采样库",
+        "uiEntry": "文件 → 原生预设库... → 下载采样库",
         "label": "下载采样库",
         "command": "open-sound-library",
         "action": "sample-library-download",
         "size": SAMPLE_LIBRARY_DOWNLOAD_SIZE,
         "sizeBytes": SAMPLE_LIBRARY_DOWNLOAD_SIZE_BYTES,
         "script": "scripts/dev/fetch-samples.py --all --dest <libraryRoot>",
-        "hint": "在桌面 App 的原生预制库入口点「下载采样库」，或运行上面的脚本；MCP 客户端无法替用户下载 9.4 GiB 样本。",
+        "hint": "在桌面 App 的原生预设库入口点「下载采样库」，或运行上面的脚本；MCP 客户端无法替用户下载 9.4 GiB 样本。",
     })
 }
 

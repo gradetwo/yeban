@@ -138,7 +138,7 @@ Les vocals sont audio, pas MIDI; leur arrangement en Yeban diffère des instrume
 \item \textbf{Stems d'exportation}: utiliser Fichier $\rightarrow$ Stems d'exportation... pour exporter chaque couche vocale séparément pour le mélange/maîtrise; le reçu indique combien de pistes ont été exportées et déclassées.
 \end{enumerate}
 
-\screenshot{arrangement-vocal-stack}{Quatre pistes audio pour le plomb, le double, l'harmonie et la pile sur un écran, avec entrées de clip et positions de panoramique visibles}
+\screenshot{arrangement-vocal-stack}{Quatre pistes audio pour le plomb, le double, l'harmonie et la pile sur un écran, avec entrées de clip\index{clip (clip)} et positions de panoramique visibles}
 
 \paragraph{Limite de la synthèse de voix chantée (SVS)}
 La version actuelle prend en charge la génération de stems vocaux secs via le service externe Lingren SVS par MCP (\texttt{synthesize\_singing} / \texttt{svs\_job}) et les points d'entrée CLI, tandis qu'aucun panneau SVS dédié n'est encore exposé dans l'interface graphique de bureau ; dans l'interface graphique, l'arrangement vocal repose toujours sur l'enregistrement ou l'importation de pistes audio WAV/FLAC.
@@ -206,16 +206,16 @@ Enfin solo, le premier mot est-il clair ? Si l'élimination de l'harmonie/la sta
 \begin{helpmapping}
 \begin{longtable}{p{0.45\textwidth}p{0.45\textwidth}}
 \toprule
-Section & Help anchor \\
+Section & Ancrage d'aide \\
 \midrule
-Vocals are a cast & \texttt{arrangement-vocal-roles} \\
-Lead vocal: make the lyric clear & \texttt{arrangement-lead-vocal} \\
-Double & \texttt{arrangement-vocal-double} \\
-Harmony & \texttt{arrangement-vocal-harmony} \\
-Stack and ad-lib & \texttt{arrangement-vocal-stack} \\
-Realising it in Yeban & \texttt{arrangement-vocal-yeban} \\
-Common mistakes and fixes & \texttt{arrangement-vocal-mistakes} \\
-Exercise & \texttt{arrangement-vocal-exercise} \\
+Les voix forment une distribution, pas une piste & \texttt{arrangement-vocal-roles} \\
+Voix principale : rendre le texte clair d'abord & \texttt{arrangement-lead-vocal} \\
+Doublage : la même mélodie chantée deux fois & \texttt{arrangement-vocal-double} \\
+Harmonie : une deuxième ligne sous la voix principale & \texttt{arrangement-vocal-harmony} \\
+Empilement et ad-libs : épaisseur et couleur & \texttt{arrangement-vocal-stack} \\
+Réaliser dans Yeban : pistes audio, clips et stems & \texttt{arrangement-vocal-yeban} \\
+Erreurs courantes et corrections & \texttt{arrangement-vocal-mistakes} \\
+Exercice & \texttt{arrangement-vocal-exercise} \\
 \bottomrule
 \end{longtable}
 \end{helpmapping}

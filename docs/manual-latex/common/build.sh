@@ -52,14 +52,22 @@ fi
 export MANUAL_VERSION
 echo "Manual version anchor: $MANUAL_VERSION"
 
+# 标题日期（T-FIX-2019649）：与版本锚点同路注入构建年月，月份名本地化在
+# yeban-manual.sty 的 \ManualBuildDate 单一定义；缺省取构建当日，
+# MANUAL_BUILD_YEAR/MANUAL_BUILD_MONTH 可由调用方钉住（复现构建）。
+MANUAL_BUILD_YEAR="${MANUAL_BUILD_YEAR:-$(date +%Y)}"
+MANUAL_BUILD_MONTH="${MANUAL_BUILD_MONTH:-$(date +%m | sed 's/^0//')}"
+export MANUAL_BUILD_YEAR MANUAL_BUILD_MONTH
+echo "Manual build date: $MANUAL_BUILD_YEAR-$MANUAL_BUILD_MONTH"
+
 cd "$DIR"
 export TEXINPUTS="../../common:${TEXINPUTS:-}"
 # -jobname main 保持 main.pdf/main.log/main.aux 的既有文件名；\ManualVersion 由此注入，
 # 封面只在拿到它时印锚点（见 common/yeban-manual.sty 的 maketitle）。
-xelatex -interaction=nonstopmode -halt-on-error -jobname main "\def\ManualVersion{${MANUAL_VERSION}}\input{main.tex}"
+xelatex -interaction=nonstopmode -halt-on-error -jobname main "\def\ManualVersion{${MANUAL_VERSION}}\def\ManualBuildYear{${MANUAL_BUILD_YEAR}}\def\ManualBuildMonth{${MANUAL_BUILD_MONTH}}\input{main.tex}"
 if [ -f main.idx ]; then makeindex main.idx || true; fi
-xelatex -interaction=nonstopmode -halt-on-error -jobname main "\def\ManualVersion{${MANUAL_VERSION}}\input{main.tex}"
-xelatex -interaction=nonstopmode -halt-on-error -jobname main "\def\ManualVersion{${MANUAL_VERSION}}\input{main.tex}"
+xelatex -interaction=nonstopmode -halt-on-error -jobname main "\def\ManualVersion{${MANUAL_VERSION}}\def\ManualBuildYear{${MANUAL_BUILD_YEAR}}\def\ManualBuildMonth{${MANUAL_BUILD_MONTH}}\input{main.tex}"
+xelatex -interaction=nonstopmode -halt-on-error -jobname main "\def\ManualVersion{${MANUAL_VERSION}}\def\ManualBuildYear{${MANUAL_BUILD_YEAR}}\def\ManualBuildMonth{${MANUAL_BUILD_MONTH}}\input{main.tex}"
 
 MISSING=$(grep -c "Missing character" main.log || true)
 if [ "$MISSING" -gt 0 ]; then

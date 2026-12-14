@@ -45,6 +45,21 @@ pub fn wire_save_with_engine(
     let chosen_save_as = std::rc::Rc::clone(&chosen);
     let title_project_save_as = std::rc::Rc::clone(&port.project);
     let title_live_save_as = live_port.clone();
+    // T-FIX-2019631：保存取消入口——只置标志，worker 在安全点停下后
+    // 经完成闭包响亮报已取消；没有在飞保存时点击无事发生（按钮本就隐藏）。
+    let cancel_weak = ui.as_weak();
+    ui.on_cancel_save_project(move || {
+        let flagged = SAVE_CANCEL_SLOT.with(|slot| {
+            slot.borrow().as_ref().is_some_and(|flag| {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                true
+            })
+        });
+        if flagged && let Some(ui) = cancel_weak.upgrade() {
+            ui.set_save_cancelling(true);
+            ui.set_save_status(crate::tr!("正在取消…").into());
+        }
+    });
     let weak = ui.as_weak();
     ui.on_save_project(move || {
         let ui = upgrade_ui!(weak);
@@ -157,14 +172,28 @@ pub fn wire_save_with_engine(
         // 由 apply_save_outcome 切回“已保存 …”/“保存失败 …”并清进度条。
         ui.set_save_status(crate::tr!("保存中…").into());
         ui.set_module_status_progress(0);
-        let fallback_project = port.project.borrow().clone();
+        // T-FIX-2019631：登记本次保存的取消标志并亮出回执行取消入口。
+        let save_cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        SAVE_CANCEL_SLOT.with(|slot| *slot.borrow_mut() = Some(std::sync::Arc::clone(&save_cancel)));
+        ui.set_save_cancelling(false);
+        ui.set_save_in_flight(true);
+        // T-FIX-2019608：权威会话在 worker 里供工程时，UI 线程不再整份克隆
+        // fallback 工程（大工程波形峰值等都在这份克隆里）；只有本地路径才
+        // 需要这份快照隔离。
+        #[cfg(feature = "in-process-mcp")]
+        let fallback_project = authority
+            .is_none()
+            .then(|| port.project.borrow().clone());
+        #[cfg(not(feature = "in-process-mcp"))]
+        let fallback_project = Some(port.project.borrow().clone());
         let worker_graph = live_port.as_ref().map(|live| live.graph_arc());
         let worker_assets = live_port
             .as_ref()
             .map_or_else(Vec::new, |live| live.assets_for_save_shared());
         let proposals = live_port.as_ref().and_then(|live| live.proposals());
         let head = live_port.as_ref().and_then(|live| live.display().head);
-        let fingerprint = live_port.as_ref().and_then(|live| live.fingerprint());
+        // T-FIX-2019608：指纹（序列化 + SHA-256）改到 worker 里对保存快照
+        // 计算，UI 线程点击后只做廉价搬运，忙碌提示能先画出来。
         let rename_title = (was_unnamed || target_changed) && !ui.get_project_title_explicit();
         let saved_at = yeban_model::project::now_unix_ms();
         let worker_authority = authority.clone();
@@ -203,6 +232,7 @@ pub fn wire_save_with_engine(
             }
         };
         let prev_save_worker = take_previous_save_worker();
+        let worker_cancel = std::sync::Arc::clone(&save_cancel);
         let save_handle = std::thread::spawn(move || {
             if let Some(prev) = prev_save_worker {
                 let _ = prev.join();
@@ -211,12 +241,38 @@ pub fn wire_save_with_engine(
             let (mut worker_project, worker_graph) = match authority_for_worker.as_ref() {
                 Some(authority) => match authority.project() {
                     Some(project) => (project, Some(authority.graph_arc())),
-                    None => (fallback_project, None),
+                    // 权威会话此刻无活跃工程：没有可保存的快照，如实失败，
+                    // 不拿 UI 线程的旧克隆冒充（T-FIX-2019608 起不再预克隆）。
+                    None => {
+                        SAVE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                        let outcome = crate::save_action::SaveOutcome::Failed {
+                            stage: crate::save_action::SaveStage::Authority,
+                            kind: crate::save_action::SaveFailureKind::Other,
+                            message: "保存被拒：控制面会话此刻没有活跃工程，一个字节都没写"
+                                .to_owned(),
+                        };
+                        let early_cancel = std::sync::Arc::clone(&worker_cancel);
+                        let _ = save_weak.upgrade_in_event_loop(move |ui| {
+                            clear_save_cancel_slot(&early_cancel);
+                            apply_save_outcome(&ui, &outcome, rename_title);
+                            finish_save_entry(&ui, SaveEntrySignal::Failed);
+                        });
+                        return;
+                    }
                 },
-                None => (fallback_project, worker_graph),
+                None => (
+                    fallback_project.expect("本地保存路径必有 fallback 快照"),
+                    worker_graph,
+                ),
             };
             #[cfg(not(feature = "in-process-mcp"))]
-            let (mut worker_project, worker_graph) = (fallback_project, worker_graph);
+            let (mut worker_project, worker_graph) = (
+                fallback_project.expect("本地保存路径必有 fallback 快照"),
+                worker_graph,
+            );
+            // T-FIX-2019608：保存点指纹在 worker 里算（改 playhead 之前，
+            // 与旧 UI 线程口径同值），完成回执在 UI 线程登记。
+            let fingerprint = crate::undo::project_fingerprint(&worker_project).ok();
             worker_project.transport.playhead_ticks = Some(playhead_ticks);
             // 插件活实例登记表是 UI 线程 thread-local；当前产品里恒空，
             // 这里保留保存前重抓的调用点，等编辑器真正登记活实例后再改
@@ -293,16 +349,18 @@ pub fn wire_save_with_engine(
                         )
                     .with_proposals(proposals)
                     .with_embedded_presets(embedded_presets);
-                    let outcome = crate::save_action::dispatch_save(
+                    let outcome = crate::save_action::dispatch_save_cancellable(
                         &request,
                         worker_authority.as_ref(),
                         Some(&save_progress_hook),
+                        &worker_cancel,
                     );
                     let saved_snapshot = match &outcome {
                         crate::save_action::SaveOutcome::Saved { .. } => {
                             Some(request.project_snapshot())
                         }
-                        crate::save_action::SaveOutcome::Failed { .. } => None,
+                        crate::save_action::SaveOutcome::Cancelled { .. }
+                        | crate::save_action::SaveOutcome::Failed { .. } => None,
                     };
                     (outcome, saved_snapshot)
                 }
@@ -328,10 +386,15 @@ pub fn wire_save_with_engine(
                 crate::settings::record_recent_project(path, saved_at);
             }
             SAVE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+            let completion_cancel = std::sync::Arc::clone(&worker_cancel);
             let _ = save_weak.upgrade_in_event_loop(move |ui| {
+                clear_save_cancel_slot(&completion_cancel);
                 apply_save_outcome(&ui, &outcome, rename_title);
                 let signal = match &outcome {
                     crate::save_action::SaveOutcome::Saved { .. } => SaveEntrySignal::Saved,
+                    crate::save_action::SaveOutcome::Cancelled { .. } => {
+                        SaveEntrySignal::Cancelled
+                    }
                     crate::save_action::SaveOutcome::Failed { .. } => SaveEntrySignal::Failed,
                 };
                 if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
@@ -439,11 +502,27 @@ pub(super) fn save_as_picker_request(
     request
 }
 
+/// T-FIX-2019564 P8：构造「新建工程」保存对话框请求（纯函数，单测与生产共用）。
+/// 起始目录与预填名与另存为同口径：文档目录（`Yeban` 子目录优先）+
+/// 未命名工程名；旧接线无目录、硬编码 `project.yeban`，对话框默认落到
+/// 程序包目录。
+pub(super) fn new_project_picker_request() -> crate::file_picker::PickerRequest {
+    let mut request = crate::file_picker::PickerRequest::save(
+        crate::file_picker::PickerTitle::NewProject.text(),
+        default_project_file_name("Untitled"),
+    )
+    .with_extensions(["yeban"]);
+    if let Some(dir) = project_save_start_dir(None, document_dir()) {
+        request = request.in_directory(dir);
+    }
+    request
+}
+
 #[cfg(test)]
 mod save_picker_tests {
     use super::{
-        default_project_file_name, default_project_save_dir_from, project_save_start_dir,
-        save_as_picker_request,
+        default_project_file_name, default_project_save_dir_from, new_project_picker_request,
+        project_save_start_dir, save_as_picker_request,
     };
     use std::path::{Path, PathBuf};
 
@@ -473,6 +552,25 @@ mod save_picker_tests {
                 .to_ascii_lowercase()
                 .contains("fixtures"),
             "保存起始目录不得落到导入 fixtures：{}",
+            directory.display()
+        );
+    }
+
+    #[test]
+    fn new_project_dialog_starts_in_documents_with_untitled_name() {
+        let request = new_project_picker_request();
+        assert_eq!(
+            request.file_name.as_deref(),
+            Some("未命名工程.yeban"),
+            "新建工程必须预填未命名工程名，不得硬编码 project.yeban"
+        );
+        let directory = request
+            .directory
+            .expect("新建工程保存必须显式给起始目录，不能落到程序包目录");
+        let shown = directory.to_string_lossy().to_ascii_lowercase();
+        assert!(
+            !shown.contains("assets") && !shown.contains("fixtures"),
+            "新建工程起始目录不得落到程序包 assets：{}",
             directory.display()
         );
     }
@@ -564,6 +662,28 @@ pub(super) fn saved_status_text(
 }
 
 thread_local! {
+    /// T-FIX-2019631：在飞保存的取消标志（UI 线程登记、worker 读）。
+    /// 重接线（换工程）不换槽，取消回调永远指向当前那次保存。
+    pub(super) static SAVE_CANCEL_SLOT: std::cell::RefCell<
+        Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    > = const { std::cell::RefCell::new(None) };
+}
+
+/// T-FIX-2019631：保存收尾时清取消槽——只清自己那面旗（`Arc::ptr_eq`），
+/// 免得旧保存的收尾误清新保存刚登记的标志。
+pub(super) fn clear_save_cancel_slot(flag: &std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    SAVE_CANCEL_SLOT.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot
+            .as_ref()
+            .is_some_and(|current| std::sync::Arc::ptr_eq(current, flag))
+        {
+            *slot = None;
+        }
+    });
+}
+
+thread_local! {
     /// T-FIX-2016207：本次保存**自己**写进模块回执行的那条「正在后台保存…」原文。
     /// 收尾时只换逐字相同的那条，保存期间由别的流程写的新回执一律不动。
     pub(super) static SAVE_IN_PROGRESS_RECEIPT: std::cell::RefCell<Option<slint::SharedString>> =
@@ -583,6 +703,9 @@ pub(super) fn save_receipt_result_line(outcome: &crate::save_action::SaveOutcome
     match outcome {
         crate::save_action::SaveOutcome::Saved { path, bytes, .. } => {
             crate::trf!("保存工程 完成：已写出 {} 字节 → {}", bytes, path.display())
+        }
+        crate::save_action::SaveOutcome::Cancelled { .. } => {
+            crate::tr!("保存工程 已取消：没有写盘，改动仍未保存")
         }
         crate::save_action::SaveOutcome::Failed { message, .. } => {
             crate::trf!("保存工程 失败：{} · 工程仍在内存中，未写盘", message)
@@ -742,11 +865,17 @@ pub fn apply_save_outcome(
             saved_status_text(path, *bytes, *by_authority, missing, warning.as_deref()),
             true,
         ),
+        crate::save_action::SaveOutcome::Cancelled { .. } => {
+            (crate::tr!("保存已取消：没有写盘，工程改动仍未保存"), false)
+        }
         crate::save_action::SaveOutcome::Failed { kind, message, .. } => (
             save_failure_status_text(message, *kind, current_language()),
             false,
         ),
     };
+    // T-FIX-2019631：保存收尾一律收起取消入口（成功/取消/失败同口径）。
+    ui.set_save_in_flight(false);
+    ui.set_save_cancelling(false);
     ui.set_save_status(status.into());
     // T-FIX-2015927：保存结束，清掉保存进行期间的进度条（-1 = 隐藏）。
     ui.set_module_status_progress(-1);
@@ -901,6 +1030,8 @@ pub trait OpenProjectRuntime {
     }
 
     /// 把一份**已经在手里的归档**换进界面（T-FIX-428：后台加载的排空腿）。
+    /// 默认实现把三步同步连跑（既有同步调用方行为不变）；分段驱动方
+    /// （`stage_open_switch`）逐步调用下面三步、步间画进度与复查取消。
     fn open_archive(
         &self,
         ui: &MainWindow,
@@ -908,7 +1039,43 @@ pub trait OpenProjectRuntime {
         archive: yeban_model::container::ProjectArchive,
         project_dir: Option<&std::path::Path>,
         source_path: Option<&std::path::Path>,
+    ) -> Result<(), String> {
+        let prepared = self.prepare_archive_switch(ui, label, archive, project_dir, source_path)?;
+        let committed = self.commit_archive_switch(ui, prepared)?;
+        self.finish_archive_switch(ui, committed)
+    }
+
+    /// T-FIX-2019646 步骤一：守卫 + 视图投影。**不换会话**；失败或随后
+    /// 取消（经 [`Self::abort_archive_switch`]）时当前工程一位不动。
+    fn prepare_archive_switch(
+        &self,
+        ui: &MainWindow,
+        label: &str,
+        archive: yeban_model::container::ProjectArchive,
+        project_dir: Option<&std::path::Path>,
+        source_path: Option<&std::path::Path>,
+    ) -> Result<PreparedArchiveSwitch, String>;
+
+    /// T-FIX-2019646 步骤二：会话切换 + 界面投影落点。**提交点**——
+    /// 取消只在此步之前算数（与保存重命名提交点同口径，T-FIX-2019631）。
+    fn commit_archive_switch(
+        &self,
+        ui: &MainWindow,
+        prepared: PreparedArchiveSwitch,
+    ) -> Result<CommittedArchiveSwitch, String>;
+
+    /// T-FIX-2019646 步骤三：引擎 reload + 装配收尾。失败响亮回执，
+    /// 界面已换语义（`OPEN_PROJECT_UI_SWAPPED_PREFIX`）不变。
+    fn finish_archive_switch(
+        &self,
+        ui: &MainWindow,
+        committed: CommittedArchiveSwitch,
     ) -> Result<(), String>;
+
+    /// 准备后、提交前取消：把准备步写过的选中轨恢复原值，当前工程不动。
+    fn abort_archive_switch(&self, ui: &MainWindow, prepared: PreparedArchiveSwitch) {
+        ui.set_selected_track_id(prepared.previous_selected_track_id.into());
+    }
 
     /// 在 `open_archive` 之前灌入后台线程预解码好的 SFZ / 音频素材，避免 UI 线程阻塞。
     fn install_prewarmed_assets(&self, _prewarmed: crate::engine_host::PrewarmedProjectAssets) {}
@@ -967,6 +1134,30 @@ pub fn recovery_history_status(archive: &yeban_model::container::ProjectArchive)
     }
 }
 
+/// T-FIX-2019646：打开最终切换步骤一的产物（投影已备、会话未换）。
+pub struct PreparedArchiveSwitch {
+    label: String,
+    project: yeban_model::YebanProjectV1,
+    assets: Vec<(yeban_model::AssetHash, Vec<u8>)>,
+    history_dag: Vec<u8>,
+    embedded_presets: Vec<(String, Vec<u8>)>,
+    proposals: Option<Vec<u8>>,
+    view: ViewState,
+    scroll_x: f32,
+    facts: OpenArchiveFacts,
+    project_dir: Option<std::path::PathBuf>,
+    source_path: Option<std::path::PathBuf>,
+    previous_selected_track_id: String,
+}
+
+/// T-FIX-2019646：打开最终切换步骤二的产物（会话已换、引擎未 reload）。
+pub struct CommittedArchiveSwitch {
+    label: String,
+    view: ViewState,
+    project_dir: Option<std::path::PathBuf>,
+    source_path: Option<std::path::PathBuf>,
+}
+
 /// **产品形态**的「打开工程」：工程的权威是那个 [`UndoPort`]（打开 = 换掉它里面的会话）。
 pub struct PortOpenProject {
     /// 工程的**唯一可变权威**（`run_gui` 那个 `Rc<UndoPort>` 的**同一份**，不是克隆出来的第二份）。
@@ -1002,16 +1193,31 @@ impl OpenProjectRuntime for PortOpenProject {
         self.open_archive_runtime(ui, &label, document.archive, path.parent(), Some(path))
     }
 
-    fn open_archive(
+    fn prepare_archive_switch(
         &self,
         ui: &MainWindow,
         label: &str,
         archive: yeban_model::container::ProjectArchive,
         project_dir: Option<&std::path::Path>,
         source_path: Option<&std::path::Path>,
+    ) -> Result<PreparedArchiveSwitch, String> {
+        self.prepare_switch(ui, label, archive, project_dir, source_path)
+    }
+
+    fn commit_archive_switch(
+        &self,
+        ui: &MainWindow,
+        prepared: PreparedArchiveSwitch,
+    ) -> Result<CommittedArchiveSwitch, String> {
+        self.commit_switch(ui, prepared)
+    }
+
+    fn finish_archive_switch(
+        &self,
+        ui: &MainWindow,
+        committed: CommittedArchiveSwitch,
     ) -> Result<(), String> {
-        self.open_archive_runtime(ui, label, archive, project_dir, source_path)
-            .map(|_| ())
+        self.finish_switch(ui, committed)
     }
 
     fn install_prewarmed_assets(&self, prewarmed: crate::engine_host::PrewarmedProjectAssets) {
@@ -1040,13 +1246,30 @@ impl PortOpenProject {
         project_dir: Option<&std::path::Path>,
         source_path: Option<&std::path::Path>,
     ) -> Result<OpenArchiveFacts, String> {
+        let prepared = self.prepare_switch(ui, label, archive, project_dir, source_path)?;
+        let facts = prepared.facts;
+        let committed = self.commit_switch(ui, prepared)?;
+        self.finish_switch(ui, committed)?;
+        Ok(facts)
+    }
+
+    /// T-FIX-2019646 步骤一：录音守卫 + 视图投影，不换会话。投影需要
+    /// 新工程默认选中轨先写进界面（与拆分前同序）；原选中轨留档，
+    /// 投影失败就地恢复、提交前取消经 `abort_archive_switch` 恢复。
+    pub fn prepare_switch(
+        &self,
+        ui: &MainWindow,
+        label: &str,
+        archive: yeban_model::container::ProjectArchive,
+        project_dir: Option<&std::path::Path>,
+        source_path: Option<&std::path::Path>,
+    ) -> Result<PreparedArchiveSwitch, String> {
         if crate::host::recording_in_progress() {
             let message = "录音进行中，已拒绝切换工程（当前工程与录音都未动）。请先按录音键停录，让这条 take 落到当前工程后再打开/新建工程。";
             ui.set_module_status(message.into());
             ui.set_module_status_text(message.into());
             ui.set_module_status_succeeded(false);
-            ui.set_toast_message(message.into());
-            ui.set_toast_is_error(true);
+            crate::toast::notify(ui, message, true);
             ui.set_show_floating_toast(true);
             return Err(message.to_owned());
         }
@@ -1066,13 +1289,57 @@ impl PortOpenProject {
         let scroll_x = selected_track
             .and_then(|track_id| first_note_tick_on_track(&project, track_id))
             .map_or(0.0, |tick| roll_scroll_for_tick(ui, tick));
+        let previous_selected_track_id = ui.get_selected_track_id().to_string();
         ui.set_selected_track_id(
             selected_track
                 .map_or_else(String::new, |id| id.to_canonical_string())
                 .into(),
         );
-        let view = project_with_view_state(&project, ui)
-            .map_err(|error| format!("`{label}` 投影失败（当前工程一位没动）: {error}"))?;
+        let view = match project_with_view_state(&project, ui) {
+            Ok(view) => view,
+            Err(error) => {
+                ui.set_selected_track_id(previous_selected_track_id.into());
+                return Err(format!("`{label}` 投影失败（当前工程一位没动）: {error}"));
+            }
+        };
+        Ok(PreparedArchiveSwitch {
+            label: label.to_owned(),
+            project,
+            assets,
+            history_dag,
+            embedded_presets,
+            proposals,
+            view,
+            scroll_x,
+            facts,
+            project_dir: project_dir.map(std::path::Path::to_path_buf),
+            source_path: source_path.map(std::path::Path::to_path_buf),
+            previous_selected_track_id,
+        })
+    }
+
+    /// T-FIX-2019646 步骤二（提交点）：会话切换 + 投影落点 + 缺失音源
+    /// 派发。此步开始后取消不再算数——工程已经换了，如实走完收尾。
+    pub fn commit_switch(
+        &self,
+        ui: &MainWindow,
+        prepared: PreparedArchiveSwitch,
+    ) -> Result<CommittedArchiveSwitch, String> {
+        let PreparedArchiveSwitch {
+            label,
+            project,
+            assets,
+            history_dag,
+            embedded_presets,
+            proposals,
+            view,
+            scroll_x,
+            facts: _,
+            project_dir,
+            source_path,
+            previous_selected_track_id: _,
+        } = prepared;
+        let label = label.as_str();
         // label 是裸来源（路径），动词 `open` 由 genesis 唯一添加一次
         // （T-FIX-2016755：这里再加一次会得到 `open open <路径>`）。
         self.port
@@ -1082,7 +1349,7 @@ impl PortOpenProject {
         crate::dirty_guard::mark_saved(self.port.display().head);
         self.port.with_project(remember_saved_project);
         crate::dirty_guard::mark_saved_fingerprint(self.port.fingerprint());
-        apply_opened_project_save_status(ui, source_path);
+        apply_opened_project_save_status(ui, source_path.as_deref());
         reset_plugin_panel_for_project_switch(ui);
         reset_session_view_state_for_project_switch(ui);
         // 换工程时把**保存的** punch 打点与循环区间一起投影回界面：区间可见、
@@ -1105,10 +1372,32 @@ impl PortOpenProject {
             spawn_missing_sounds_for_specs(
                 ui,
                 missing_specs,
-                project_dir.map(std::path::Path::to_path_buf),
-                source_path.map(std::path::Path::to_path_buf),
+                project_dir.clone(),
+                source_path.clone(),
             );
         }
+        Ok(CommittedArchiveSwitch {
+            label: label.to_owned(),
+            view,
+            project_dir,
+            source_path,
+        })
+    }
+
+    /// T-FIX-2019646 步骤三：引擎 reload（`Rc<RefCell>` UI 线程所有，
+    /// 设备打开本就异步）+ 装配收尾。失败走既有响亮回执口径。
+    pub fn finish_switch(
+        &self,
+        ui: &MainWindow,
+        committed: CommittedArchiveSwitch,
+    ) -> Result<(), String> {
+        let CommittedArchiveSwitch {
+            label,
+            view,
+            project_dir,
+            source_path,
+        } = committed;
+        let label = label.as_str();
         // T-FIX-2016038：换工程是否刷新了引擎状态（reload 成功，或无主总线
         // 时重置了引擎）。只在这两种情形下清上一工程的引擎错误横幅——
         // 引擎缺席未动时（如启动即无引擎），旧横幅仍指向真实故障，不得清。
@@ -1119,10 +1408,10 @@ impl PortOpenProject {
                 let engine = production.borrow().engine_handle();
                 engine
                     .borrow_mut()
-                    .set_project_path(source_path.map(std::path::Path::to_path_buf));
+                    .set_project_path(source_path.clone());
                 engine
                     .borrow_mut()
-                    .set_project_dir(project_dir.map(std::path::Path::to_path_buf));
+                    .set_project_dir(project_dir.clone());
                 let has_engine = engine.borrow().has_engine();
                 if view.master.is_none() {
                     if has_engine {
@@ -1188,8 +1477,7 @@ impl PortOpenProject {
                                                 "已打开 `{label}`，但无法启动音频设备线程（{error}）：                                                 播放将无声；编辑与导出不受影响"
                                             );
                                             eprintln!("[yeban-app] {text}");
-                                            ui.set_toast_message(text.into());
-                                            ui.set_toast_is_error(false);
+                                            crate::toast::notify(ui, text, false);
                                             ui.set_show_floating_toast(true);
                                         } else {
                                             let commit_slot = Rc::new(RefCell::new(Some(commit)));
@@ -1251,8 +1539,7 @@ impl PortOpenProject {
                                                                     "已打开 `{label_owned}`，但音频设备未接线（{error}）：                                                                     播放将无声；编辑与导出不受影响"
                                                                 );
                                                                 eprintln!("[yeban-app] {text}");
-                                                                ui.set_toast_message(text.into());
-                                                                ui.set_toast_is_error(false);
+                                                                crate::toast::notify(&ui, text, false);
                                                                 ui.set_show_floating_toast(true);
                                                             }
                                                         }
@@ -1286,8 +1573,7 @@ impl PortOpenProject {
                                             "已打开 `{label}`，但音频设备未接线（{error}）：                                             播放将无声；编辑与导出不受影响"
                                         );
                                         eprintln!("[yeban-app] {text}");
-                                        ui.set_toast_message(text.into());
-                                        ui.set_toast_is_error(false);
+                                        crate::toast::notify(ui, text, false);
                                         ui.set_show_floating_toast(true);
                                     }
                                 }
@@ -1316,14 +1602,15 @@ impl PortOpenProject {
         };
         if let Err(error) = (self.after)(
             ui,
-            source_path.unwrap_or_else(|| std::path::Path::new(label)),
+            source_path
+                .as_deref()
+                .unwrap_or_else(|| std::path::Path::new(label)),
             &view,
         ) {
             let message = format!(
                 "{OPEN_PROJECT_UI_SWAPPED_PREFIX}{label}`，但装配收尾失败（界面已是新工程，保存落点 / 走带 / 按键快照可能仍是上一版）：{error}。请重新打开这个工程；若仍失败，请打开「诊断」查看详情。"
             );
-            ui.set_toast_message(message.clone().into());
-            ui.set_toast_is_error(true);
+            crate::toast::notify(ui, message.clone(), true);
             ui.set_show_floating_toast(true);
             return Err(message);
         }
@@ -1337,8 +1624,7 @@ impl PortOpenProject {
                 "{OPEN_PROJECT_UI_SWAPPED_PREFIX}{label}`，但引擎换代失败（播放侧仍是上一版）。{recovery}错误：{error}"
             );
             apply_engine_error(ui, EnginePublishOutcome::Failed(&error));
-            ui.set_toast_message(message.clone().into());
-            ui.set_toast_is_error(true);
+            crate::toast::notify(ui, message.clone(), true);
             ui.set_show_floating_toast(true);
             return Err(message);
         }
@@ -1349,10 +1635,10 @@ impl PortOpenProject {
             // 永远残留；新工程若真有问题，后续发布失败会重新置横幅。
             apply_engine_error(ui, EnginePublishOutcome::Published);
         }
-        if let Some(path) = source_path {
+        if let Some(path) = source_path.as_deref() {
             retarget_autosave_target(ui, path);
         }
-        Ok(facts)
+        Ok(())
     }
 }
 
@@ -1364,7 +1650,9 @@ pub(super) fn open_project_error_left_ui_swapped(message: &str) -> bool {
     message.starts_with(OPEN_PROJECT_UI_SWAPPED_PREFIX) && message.contains("但引擎换代失败")
 }
 
-/// 关掉「启动工程选择器」（幂等）。
+/// 关掉「启动工程选择器」（幂等）。**唯一**关闭路径：直写
+/// `set_startup_chooser_open(false)` 会把键盘焦点留在已隐藏的选择器控件上，
+/// 新建工程后按 2 / Ctrl+S 无人接收（T-FIX-2019564 P6/P7）。
 pub fn close_startup_chooser(ui: &MainWindow) {
     ui.set_startup_chooser_open(false);
     ui.invoke_focus_shortcut_layer();
@@ -1934,54 +2222,31 @@ pub fn apply_pending_open_project(
         state.slot.lock().ok().and_then(|mut slot| slot.take()),
         false
     );
-    let mut ui_swapped = false;
-    let mut compatibility_notice: Option<String> = None;
-    let (receipt, ok) = match outcome {
-        OpenProjectLoadOutcome::Loaded(document) => {
-            if let Some(prewarmed) = state.take_prewarmed() {
-                runtime.install_prewarmed_assets(prewarmed);
-            }
-            let label = path.display().to_string();
-            compatibility_notice = crate::open::open_compatibility_notice(
-                &document.archive.project,
-                &document.archive.load_notes,
-                current_language(),
-            );
-            match runtime.open_archive(ui, &label, document.archive, path.parent(), Some(&path)) {
-                Ok(()) => {
-                    ui_swapped = true;
-                    crate::settings::record_recent_project_async(
-                        &path,
-                        yeban_model::project::now_unix_ms(),
-                    );
-                    (
-                        module_receipt(
-                            "open-project",
-                            &[
-                                "outcome=ok".to_owned(),
-                                format!("path={}", path.display()),
-                                format!(
-                                    "tracks={}",
-                                    slint::Model::row_count(&ui.get_track_names())
-                                ),
-                                format!("savedFirst={}", context.save_first),
-                            ],
-                        ),
-                        true,
-                    )
-                }
-                Err(message) => {
-                    ui_swapped = open_project_error_left_ui_swapped(&message);
-                    (
-                        module_receipt(
-                            "open-project",
-                            &module_error_fields("open-project", &message),
-                        ),
-                        false,
-                    )
-                }
-            }
+    // T-FIX-2019608：取消在排空前一刻也要算数——加载/预热期间点了取消，
+    // 即使结果已交回也不换工程，当前工程一位不动。
+    let outcome = match outcome {
+        OpenProjectLoadOutcome::Loaded(_) if state.cancel_requested() => {
+            let _ = state.take_prewarmed();
+            OpenProjectLoadOutcome::Cancelled
         }
+        other => other,
+    };
+    // T-FIX-2019631：最终切换分段——Loaded 不再在排空这一拍同步换入，
+    // 经 stage_open_switch 的定时器阶段推进（进度先画、阶段间复查取消）。
+    if let OpenProjectLoadOutcome::Loaded(document) = outcome {
+        stage_open_switch(
+            ui,
+            state,
+            runtime,
+            path,
+            started,
+            context.save_first,
+            document,
+        );
+        return true;
+    }
+    let (receipt, ok) = match outcome {
+        OpenProjectLoadOutcome::Loaded(_) => unreachable!("Loaded 已走分段切换"),
         OpenProjectLoadOutcome::Failed(message) => (
             module_receipt(
                 "open-project",
@@ -1989,34 +2254,243 @@ pub fn apply_pending_open_project(
             ),
             false,
         ),
-        OpenProjectLoadOutcome::Cancelled => (
-            module_receipt(
-                "open-project",
-                &[
-                    "outcome=cancelled".to_owned(),
-                    format!("path={}", path.display()),
-                    "error=cancelled".to_owned(),
-                    "message=\"用户取消了打开（当前工程一位没动）\"".to_owned(),
-                ],
-            ),
-            false,
-        ),
+        OpenProjectLoadOutcome::Cancelled => (cancelled_open_receipt(&path), false),
     };
+    finish_open_switch(ui, started, &receipt, ok, false, None);
+    true
+}
+
+/// T-FIX-2019631：取消打开的回执（排空取消与分段间取消共用一份口径）。
+pub(super) fn cancelled_open_receipt(path: &std::path::Path) -> String {
+    module_receipt(
+        "open-project",
+        &[
+            "outcome=cancelled".to_owned(),
+            format!("path={}", path.display()),
+            "error=cancelled".to_owned(),
+            "message=\"用户取消了打开（当前工程一位没动）\"".to_owned(),
+        ],
+    )
+}
+
+/// T-FIX-2019631：打开收尾的唯一出口（清遮罩、回执、兼容提示、设置警告）。
+pub(super) fn finish_open_switch(
+    ui: &MainWindow,
+    started: std::time::Instant,
+    receipt: &str,
+    ok: bool,
+    ui_swapped: bool,
+    compatibility_notice: Option<String>,
+) {
     ui.set_open_project_loading(false);
     ui.set_open_project_progress(if ok { 1.0 } else { 0.0 });
     ui.set_open_project_status(String::new().into());
     if ok || ui_swapped {
         close_startup_chooser(ui);
     }
-    apply_module_receipt(ui, &receipt, ok);
-    module_trace("open-project", started, &receipt);
+    apply_module_receipt(ui, receipt, ok);
+    module_trace("open-project", started, receipt);
     if ok && let Some(text) = compatibility_notice {
-        ui.set_toast_message(text.into());
-        ui.set_toast_is_error(false);
+        crate::toast::notify(ui, text, false);
         ui.set_show_floating_toast(true);
     }
     report_pending_settings_warnings(ui);
-    true
+}
+
+/// T-FIX-2019646：切换结果 → 回执三元组（成功记最近工程；失败走既有
+/// `module_error_fields` 响亮回执，界面已换语义不变）。
+pub(super) fn open_switch_receipt(
+    ui: &MainWindow,
+    path: &std::path::Path,
+    save_first: bool,
+    result: Result<(), String>,
+) -> (String, bool, bool) {
+    match result {
+        Ok(()) => {
+            crate::settings::record_recent_project_async(path, yeban_model::project::now_unix_ms());
+            (
+                module_receipt(
+                    "open-project",
+                    &[
+                        "outcome=ok".to_owned(),
+                        format!("path={}", path.display()),
+                        format!("tracks={}", slint::Model::row_count(&ui.get_track_names())),
+                        format!("savedFirst={save_first}"),
+                    ],
+                ),
+                true,
+                true,
+            )
+        }
+        Err(message) => {
+            let swapped = open_project_error_left_ui_swapped(&message);
+            (
+                module_receipt(
+                    "open-project",
+                    &module_error_fields("open-project", &message),
+                ),
+                false,
+                swapped,
+            )
+        }
+    }
+}
+
+/// T-FIX-2019631 + T-FIX-2019646：最终切换分段。0.90 画 BuildingView；
+/// 拍间复查取消、灌预热资产、画 0.95；再分三拍——prepare（投影，
+/// 画 0.97）→ 复查取消（最后可取消点，取消经 abort 恢复选中轨、
+/// 当前工程一位不动）→ commit（会话切换+投影落点，提交点，画
+/// 0.99）→ finish（引擎 reload+收尾）。引擎仍是 UI 线程
+/// `Rc<RefCell>`，移出需所有权重构；分段后每拍只剩单步耗时，
+/// 三步毫秒数落日志供大工程实机测量。失败走既有响亮回执。
+pub(super) fn stage_open_switch(
+    ui: &MainWindow,
+    state: &OpenProjectLoadState,
+    runtime: &std::rc::Rc<dyn OpenProjectRuntime>,
+    path: std::path::PathBuf,
+    started: std::time::Instant,
+    save_first: bool,
+    document: Box<crate::open::OpenedProject>,
+) {
+    state.set_progress(
+        crate::open::OpenLoadPhase::BuildingView,
+        0.90,
+        state.progress().file_bytes,
+    );
+    apply_open_project_progress(ui, state);
+    let weak = ui.as_weak();
+    let stage_state = state.clone();
+    let stage_runtime = std::rc::Rc::clone(runtime);
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        if stage_state.cancel_requested() {
+            let _ = stage_state.take_prewarmed();
+            let receipt = cancelled_open_receipt(&path);
+            finish_open_switch(&ui, started, &receipt, false, false, None);
+            return;
+        }
+        if let Some(prewarmed) = stage_state.take_prewarmed() {
+            stage_runtime.install_prewarmed_assets(prewarmed);
+        }
+        stage_state.set_progress(
+            crate::open::OpenLoadPhase::BuildingView,
+            0.95,
+            stage_state.progress().file_bytes,
+        );
+        apply_open_project_progress(&ui, &stage_state);
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if stage_state.cancel_requested() {
+                let receipt = cancelled_open_receipt(&path);
+                finish_open_switch(&ui, started, &receipt, false, false, None);
+                return;
+            }
+            let label = path.display().to_string();
+            let compatibility_notice = crate::open::open_compatibility_notice(
+                &document.archive.project,
+                &document.archive.load_notes,
+                current_language(),
+            );
+            // T-FIX-2019646 拍一：prepare（投影）。失败 = 当前工程不动。
+            let prepare_started = std::time::Instant::now();
+            let prepared = match stage_runtime.prepare_archive_switch(
+                &ui,
+                &label,
+                document.archive,
+                path.parent(),
+                Some(&path),
+            ) {
+                Ok(prepared) => prepared,
+                Err(message) => {
+                    let (receipt, ok, ui_swapped) =
+                        open_switch_receipt(&ui, &path, save_first, Err(message));
+                    finish_open_switch(
+                        &ui,
+                        started,
+                        &receipt,
+                        ok,
+                        ui_swapped,
+                        compatibility_notice,
+                    );
+                    return;
+                }
+            };
+            let prepare_ms = prepare_started.elapsed().as_millis();
+            stage_state.set_progress(
+                crate::open::OpenLoadPhase::BuildingView,
+                0.97,
+                stage_state.progress().file_bytes,
+            );
+            apply_open_project_progress(&ui, &stage_state);
+            let weak = ui.as_weak();
+            slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                let Some(ui) = weak.upgrade() else {
+                    return;
+                };
+                // 最后可取消点：commit 之前取消，恢复选中轨、工程不动。
+                if stage_state.cancel_requested() {
+                    stage_runtime.abort_archive_switch(&ui, prepared);
+                    let receipt = cancelled_open_receipt(&path);
+                    finish_open_switch(&ui, started, &receipt, false, false, None);
+                    return;
+                }
+                // T-FIX-2019646 拍二：commit（提交点，会话已换）。
+                let commit_started = std::time::Instant::now();
+                let committed = match stage_runtime.commit_archive_switch(&ui, prepared) {
+                    Ok(committed) => committed,
+                    Err(message) => {
+                        let (receipt, ok, ui_swapped) =
+                            open_switch_receipt(&ui, &path, save_first, Err(message));
+                        finish_open_switch(
+                            &ui,
+                            started,
+                            &receipt,
+                            ok,
+                            ui_swapped,
+                            compatibility_notice,
+                        );
+                        return;
+                    }
+                };
+                let commit_ms = commit_started.elapsed().as_millis();
+                stage_state.set_progress(
+                    crate::open::OpenLoadPhase::BuildingView,
+                    0.99,
+                    stage_state.progress().file_bytes,
+                );
+                apply_open_project_progress(&ui, &stage_state);
+                let weak = ui.as_weak();
+                slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+                    let Some(ui) = weak.upgrade() else {
+                        return;
+                    };
+                    // T-FIX-2019646 拍三：finish（引擎 reload + 收尾）。
+                    let finish_started = std::time::Instant::now();
+                    let result = stage_runtime.finish_archive_switch(&ui, committed);
+                    eprintln!(
+                        "[yeban-app] open switch stages prepare_ms={prepare_ms} \
+                         commit_ms={commit_ms} finish_ms={}",
+                        finish_started.elapsed().as_millis()
+                    );
+                    let (receipt, ok, ui_swapped) =
+                        open_switch_receipt(&ui, &path, save_first, result);
+                    finish_open_switch(
+                        &ui,
+                        started,
+                        &receipt,
+                        ok,
+                        ui_swapped,
+                        compatibility_notice,
+                    );
+                });
+            });
+        });
+    });
 }
 
 /// 启动选择器三条打开路径的**去向**：决定成功后用哪个换入入口、写哪条回执。
@@ -2275,13 +2749,13 @@ pub(super) fn apply_startup_open_result(
             // 失败不写「最近」：这条路径虽然已经把画面换成了新工程，但引擎没换成新工程，
             // 用户看到的是失败提示；把失败工程写进最近会让下次启动再次踩同一个坑。
             apply_engine_error(ui, EnginePublishOutcome::Failed(message));
-            ui.set_toast_message(
+            crate::toast::notify(
+                ui,
                 format!(
                     "工程已打开，但播放引擎没换成新工程：{message}；编辑与导出不受影响。请在「音源管理」或「诊断」里修复后重新打开。"
-                )
-                .into(),
+                ),
+                true,
             );
-            ui.set_toast_is_error(true);
             ui.set_show_floating_toast(true);
         }
         // T-FIX-2015991：失败遗留缺音源弹窗——记下“未打开”，取消时凭此回选择器。
@@ -2645,31 +3119,57 @@ pub(super) fn begin_open_project(
             worker_state.cancel_flag(),
             &mut on_phase,
         );
-        let outcome =
-            if worker_state.cancel_requested() {
-                OpenProjectLoadOutcome::Cancelled
-            } else {
-                match loaded {
-                    Ok(Some(document)) => {
-                        let prewarmed = crate::engine_host::EngineHost::prewarm_project_assets(
-                            &document.archive.project,
-                            &document.archive.assets,
-                            path.parent(),
-                            &|| worker_state.cancel_requested(),
-                        );
-                        if worker_state.cancel_requested() {
-                            OpenProjectLoadOutcome::Cancelled
-                        } else {
-                            worker_state.set_prewarmed(prewarmed);
-                            OpenProjectLoadOutcome::Loaded(Box::new(document))
-                        }
+        let outcome = if worker_state.cancel_requested() {
+            OpenProjectLoadOutcome::Cancelled
+        } else {
+            match loaded {
+                Ok(Some(document)) => {
+                    // T-FIX-2019608：预热（解码/烘焙/插件装载）是打开的
+                    // 长尾，旧代码整段无进度上报，进度行一停就是十几秒。
+                    // 先切到「准备界面」阶段，再起 100ms 心跳重发进度
+                    // 请求，进度行按长操作标准持续刷新；取消仍由预热
+                    // 内部的 is_cancelled 检查与排空守卫共同生效。
+                    worker_state.set_progress(crate::open::OpenLoadPhase::BuildingView, 0.9, None);
+                    let heartbeat_done =
+                        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    let heartbeat = {
+                        let done = std::sync::Arc::clone(&heartbeat_done);
+                        let weak = worker_weak.clone();
+                        std::thread::spawn(move || {
+                            while !done.load(std::sync::atomic::Ordering::SeqCst) {
+                                std::thread::sleep(std::time::Duration::from_millis(100));
+                                if done.load(std::sync::atomic::Ordering::SeqCst) {
+                                    break;
+                                }
+                                let _ = weak.upgrade_in_event_loop(|ui| {
+                                    ui.invoke_open_project_progress_requested();
+                                });
+                            }
+                        })
+                    };
+                    let prewarmed = crate::engine_host::EngineHost::prewarm_project_assets(
+                        &document.archive.project,
+                        &document.archive.assets,
+                        path.parent(),
+                        &|| worker_state.cancel_requested(),
+                    );
+                    heartbeat_done.store(true, std::sync::atomic::Ordering::SeqCst);
+                    let _ = heartbeat.join();
+                    if worker_state.cancel_requested() {
+                        OpenProjectLoadOutcome::Cancelled
+                    } else {
+                        worker_state.set_prewarmed(prewarmed);
+                        OpenProjectLoadOutcome::Loaded(Box::new(document))
                     }
-                    Ok(None) => OpenProjectLoadOutcome::Cancelled,
-                    Err(error) => OpenProjectLoadOutcome::Failed(
-                        crate::open::open_failure_message_in(&path, &error, current_language()),
-                    ),
                 }
-            };
+                Ok(None) => OpenProjectLoadOutcome::Cancelled,
+                Err(error) => OpenProjectLoadOutcome::Failed(crate::open::open_failure_message_in(
+                    &path,
+                    &error,
+                    current_language(),
+                )),
+            }
+        };
         worker_state.finish(outcome);
         let _ = worker_weak.upgrade_in_event_loop(|ui| {
             ui.invoke_open_project_drain_requested();
@@ -2810,13 +3310,7 @@ pub fn wire_new_project(
                 module_trace("new-project", started, &receipt);
                 return;
             }
-            let picked = picker.choose_save(
-                &crate::file_picker::PickerRequest::save(
-                    crate::file_picker::PickerTitle::NewProject.text(),
-                    "project.yeban",
-                )
-                .with_extensions(["yeban"]),
-            );
+            let picked = picker.choose_save(&new_project_picker_request());
             let Some(path) = picked else {
                 return;
             };
@@ -3030,8 +3524,7 @@ pub fn wire_new_project(
 
 /// 新建失败的浮动 toast（T-FIX-927：失败也要被看见）。
 pub(super) fn raise_new_project_error_toast(ui: &MainWindow, text: &str) {
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(true);
+    crate::toast::notify(ui, text, true);
     ui.set_show_floating_toast(true);
 }
 
@@ -3123,13 +3616,14 @@ pub fn wire_project_templates(
                         return;
                     }
                     if !listing.diagnostics.is_empty() {
-                        ui.set_toast_message(
+                        crate::toast::notify(
+                            &ui,
                             format!(
                                 "[模板] 扫描诊断 {} 条：{}",
                                 listing.diagnostics.len(),
                                 listing.diagnostics.join("；")
-                            )
-                            .into(),
+                            ),
+                            false,
                         );
                     }
                     let query = search_bg.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -3404,8 +3898,10 @@ pub fn wire_project_templates(
                             apply_template_chooser_rows(&ui, &listing, &query);
                             *entries_bg.lock().unwrap_or_else(|e| e.into_inner()) = listing;
                         }
-                        ui.set_toast_message(
-                            format!("[模板] 已删除用户模板 `{}`", entry.name).into(),
+                        crate::toast::notify(
+                            &ui,
+                            format!("[模板] 已删除用户模板 `{}`", entry.name),
+                            false,
                         );
                     }
                     Err(message) => {
@@ -3463,7 +3959,8 @@ pub fn wire_project_templates(
                             apply_template_chooser_rows(&ui, &listing, &query);
                             *entries_bg.lock().unwrap_or_else(|e| e.into_inner()) = listing;
                         }
-                        ui.set_toast_message(
+                        crate::toast::notify(
+                            &ui,
                             format!(
                                 "[模板] 已把用户模板 `{}` 改名为 `{}`（{}）",
                                 entry.name,
@@ -3471,8 +3968,8 @@ pub fn wire_project_templates(
                                     .and_then(std::ffi::OsStr::to_str)
                                     .unwrap_or("?"),
                                 path.display()
-                            )
-                            .into(),
+                            ),
+                            false,
                         );
                     }
                     Err(message) => {
@@ -3715,8 +4212,10 @@ pub(super) fn apply_pending_template_scan(ui: &MainWindow) -> bool {
     }
     ui.set_startup_scan_in_flight(false);
     if let Some(first) = first_warning {
-        let message = format!(
-            "模板扫描完成：{entries} 条，{warnings} 处警告（原因见「工程模板 / 我的模板」列表上方）"
+        let message = crate::trf!(
+            "模板扫描完成：{} 条，{} 处警告（原因见「工程模板 / 我的模板」列表上方）",
+            entries,
+            warnings
         );
         let receipt = module_receipt(
             "startup-chooser",
@@ -3726,7 +4225,7 @@ pub(super) fn apply_pending_template_scan(ui: &MainWindow) -> bool {
         ui.set_startup_scan_status(message.into());
         ui.set_startup_scan_warning(true);
     } else {
-        let message = format!("模板扫描完成：{entries} 条");
+        let message = crate::trf!("模板扫描完成：{} 条", entries);
         let receipt = module_receipt(
             "startup-chooser",
             &["outcome=ok".to_owned(), format!("templates={entries}")],
@@ -4397,13 +4896,21 @@ pub(super) fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
         return;
     }
     let Some(sound) = wire.catalog.iter().find(|s| s.id == pack.id).cloned() else {
-        wire.events
-            .lock()
-            .expect("demo sound queue poisoned")
-            .push_back(DemoSoundEvent::Failed(format!(
-                "内置音源清单里找不到「{}」（{}），无法继续自动下载",
-                pack.name, pack.id
-            )));
+        // 事件队列锁毒化后恢复守卫继续推送：队列状态至多丢/重一条事件，
+        // 在此 panic 反而会把 demo 音源启动流程整个打断；恢复须响亮。
+        let mut events = match wire.events.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => {
+                eprintln!(
+                    "[yeban-app] demo sound 事件队列锁已被毒化（持锁线程 panic 过）—— 已恢复守卫继续推送失败事件"
+                );
+                poisoned.into_inner()
+            }
+        };
+        events.push_back(DemoSoundEvent::Failed(format!(
+            "内置音源清单里找不到「{}」（{}），无法继续自动下载",
+            pack.name, pack.id
+        )));
         ui.invoke_startup_demo_sound_drain_requested();
         return;
     };
@@ -4511,6 +5018,29 @@ pub(super) fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
     });
 }
 
+/// demo 工程打开的唯一入口（T-FIX-2019563）：打开前置「已走过音源
+/// 引导」标记，打开后的缺音源扫描只留横幅、不连弹智能下载+救援模态；
+/// 打开失败且画面未换成新工程时清标记，不误抑制下一次普通打开。
+pub(super) fn open_demo_archive(
+    ui: &MainWindow,
+    untitled: &Rc<PortOpenProject>,
+    label: &str,
+    archive: yeban_model::container::ProjectArchive,
+    project_dir: Option<&std::path::Path>,
+    source_path: Option<&std::path::Path>,
+) -> Result<(), String> {
+    mark_demo_guided_missing_open(true);
+    let result = untitled
+        .open_archive_runtime(ui, label, archive, project_dir, source_path)
+        .map(|_| ());
+    if let Err(message) = &result
+        && !open_project_error_left_ui_swapped(message)
+    {
+        mark_demo_guided_missing_open(false);
+    }
+    result
+}
+
 /// 打开一份挂起的 demo 归档（成功 / 手动两条腿共用）。
 pub(super) fn demo_sound_open_pending(
     ui: &MainWindow,
@@ -4521,15 +5051,34 @@ pub(super) fn demo_sound_open_pending(
         pending.archive,
         Err("这次打开的归档已经被取走，无法再次打开".to_owned())
     );
-    untitled
-        .open_archive_runtime(
+    open_demo_archive(
+        ui,
+        untitled,
+        &pending.label,
+        archive,
+        pending.project_dir.as_deref(),
+        pending.source_path.as_deref(),
+    )
+}
+
+/// demo 打开报错的统一收尾（T-FIX-2019563）：画面已换成新工程时关
+/// 选择器（不得盖在工程上等用户再点取消）并响亮提示引擎未换代；
+/// 画面没换时留选择器重试，同样响亮提示。两条腿都不静默。
+pub(super) fn report_demo_open_error(ui: &MainWindow, message: &str) {
+    let ui_swapped = open_project_error_left_ui_swapped(message);
+    if crate::demo_sounds::chooser_closes_after_demo_open(false, ui_swapped) {
+        close_startup_chooser(ui);
+        crate::toast::notify(
             ui,
-            &pending.label,
-            archive,
-            pending.project_dir.as_deref(),
-            pending.source_path.as_deref(),
-        )
-        .map(|_| ())
+            format!(
+                "工程已打开，但播放引擎没换成新工程：{message}；编辑与导出不受影响。请在「音源管理」或「诊断」里修复后重新打开。"
+            ),
+            true,
+        );
+    } else {
+        crate::toast::notify(ui, format!("演示工程仍未打开：{message}"), true);
+    }
+    ui.set_show_floating_toast(true);
 }
 
 /// 写一条 `startup-chooser` 回执（成功 / 失败都走同一个通道）。
@@ -4563,8 +5112,9 @@ pub(super) fn open_demo_with_sound_precheck(
             if let Some(prewarmed) = prewarmed {
                 untitled.install_prewarmed_assets(prewarmed);
             }
-            untitled.open_archive_runtime(
+            open_demo_archive(
                 ui,
+                untitled,
                 &label,
                 archive,
                 project_dir.as_deref(),
@@ -4596,8 +5146,9 @@ pub(super) fn open_demo_with_sound_precheck(
         if let Some(prewarmed) = prewarmed {
             untitled.install_prewarmed_assets(prewarmed);
         }
-        untitled.open_archive_runtime(
+        open_demo_archive(
             ui,
+            untitled,
             &label,
             archive,
             project_dir.as_deref(),
@@ -4715,6 +5266,8 @@ pub(super) fn apply_demo_sound_event(
                     demo_sound_receipt(ui, started, &fields, true);
                 }
                 Err(message) => {
+                    // T-FIX-2019563：画面已换成新工程时关选择器，不盖工程。
+                    report_demo_open_error(ui, &message);
                     let fields = module_error_fields("open-demo", &message);
                     demo_sound_receipt(ui, started, &fields, false);
                 }
@@ -4775,9 +5328,8 @@ pub(super) fn apply_demo_sound_event(
             );
             match demo_sound_open_pending(ui, untitled, pending) {
                 Ok(()) => {
-                    ui.set_startup_chooser_open(false);
-                    ui.set_toast_message(warning.into());
-                    ui.set_toast_is_error(true);
+                    close_startup_chooser(ui);
+                    crate::toast::notify(ui, warning, true);
                     ui.set_show_floating_toast(true);
                     let mut fields = vec![
                         "outcome=degraded".to_owned(),
@@ -4797,13 +5349,18 @@ pub(super) fn apply_demo_sound_event(
                     let swapped = open_project_error_left_ui_swapped(&open_error);
                     if swapped {
                         close_startup_chooser(ui);
-                        ui.set_toast_message(
-                            format!("音源下载失败；工程已打开，但播放引擎没换成新工程：{open_error}；编辑与导出不受影响。")
-                                .into(),
+                        crate::toast::notify(
+                            ui,
+                            format!(
+                                "音源下载失败；工程已打开，但播放引擎没换成新工程：{open_error}；编辑与导出不受影响。"
+                            ),
+                            true,
                         );
                     } else {
-                        ui.set_toast_message(
-                            format!("音源下载失败，且工程仍未打开：{message}；{open_error}").into(),
+                        crate::toast::notify(
+                            ui,
+                            format!("音源下载失败，且工程仍未打开：{message}；{open_error}"),
+                            true,
                         );
                     }
                     // T-FIX-2015991：失败遗留缺音源弹窗——记下“未打开”，取消时凭此回选择器。
@@ -4812,7 +5369,6 @@ pub(super) fn apply_demo_sound_event(
                             crate::tr!("未打开：本次打开失败（缺失音源下载已取消）").into(),
                         );
                     }
-                    ui.set_toast_is_error(true);
                     ui.set_show_floating_toast(true);
                     let fields = module_error_fields("open-demo", &open_error);
                     demo_sound_receipt(ui, started, &fields, false);
@@ -4904,7 +5460,7 @@ pub(super) fn open_new_startup_project(
                     Ok(_) => {
                         ui.set_startup_creating(false);
                         ui.set_startup_empty_selected(false);
-                        ui.set_startup_chooser_open(false);
+                        close_startup_chooser(&ui);
                         let receipt = module_receipt(
                             "startup-chooser",
                             &[
@@ -5174,6 +5730,9 @@ pub(super) fn wire_startup_chooser_with_scan(
                     demo_sound_receipt(&ui, std::time::Instant::now(), &fields, true);
                 }
                 Err(message) => {
+                    // T-FIX-2019563：手动打开报错但画面已换成新工程时，
+                    // 选择器自动关闭（此前只写回执、选择器盖在工程上）。
+                    report_demo_open_error(&ui, &message);
                     let fields = module_error_fields("open-demo", &message);
                     demo_sound_receipt(&ui, std::time::Instant::now(), &fields, false);
                 }
@@ -5428,7 +5987,7 @@ pub(super) fn wire_startup_chooser_with_scan(
             let category = ui.get_startup_category();
             let fail = |ui: &MainWindow, code: &str, message: &str| {
                 if open_project_error_left_ui_swapped(message) {
-                    ui.set_startup_chooser_open(false);
+                    close_startup_chooser(ui);
                 }
                 let receipt =
                     module_receipt("startup-chooser", &module_error_fields(code, message));
@@ -7456,10 +8015,7 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
             "Диапазон экспорта сохраняет ваш выбор, но сейчас недоступен: задайте цикл заново в панели транспорта; экспорт будет отклонён, а не тихо переключён на весь трек.".to_string();
             "Der Exportbereich behält Ihre Auswahl, ist aber derzeit nicht verfügbar: Stellen Sie den Loop-Bereich in der Transportleiste neu ein; der Export wird abgelehnt statt still auf den ganzen Song umzuschalten.".to_string());
         ui.set_show_floating_toast(true);
-        ui.set_toast_is_error(true);
-        ui.set_toast_action_visible(false);
-        ui.set_toast_action_label("".into());
-        ui.set_toast_message(msg.into());
+        crate::toast::notify(ui, msg, true);
     }
 }
 
@@ -8014,14 +8570,9 @@ pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
     ui.set_module_status_succeeded(!error);
     ui.set_module_audio_placement_available(false);
     ui.set_module_audio_placement_clip("".into());
-    ui.set_toast_action_visible(false);
-    ui.set_toast_action_label("".into());
-    ui.set_toast_action_opens_stems_dir(false);
-    ui.set_toast_action_opens_midi_settings(false);
-    ui.set_toast_action_copies_details(false);
-    ui.set_toast_detail_text("".into());
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(error);
+    // 动作/详情重置在 toast::notify 的 Show 分支单点做（T-FIX-2019629）：
+    // info 被未关闭错误挡下时不得误清可见错误 toast 的动作与详情。
+    crate::toast::notify(ui, text, error);
     ui.set_show_floating_toast(true);
 }
 
@@ -8047,8 +8598,7 @@ pub fn announce_offline_only_plugins(
         return;
     }
     let note = crate::plugin_panel::plugin_registration_note_in(current_language());
-    ui.set_toast_message(format!("播放提示：{note}").into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, format!("播放提示：{note}"), false);
     ui.set_show_floating_toast(true);
 }
 
@@ -8683,8 +9233,7 @@ pub fn report_module_failure(
     let receipt = module_receipt(action, &fields);
     apply_module_receipt(ui, &receipt, false);
     ui.set_module_status_text(human.into());
-    ui.set_toast_message(human.into());
-    ui.set_toast_is_error(true);
+    crate::toast::notify(ui, human, true);
     ui.set_show_floating_toast(true);
     if let Some(detail) = detail {
         eprintln!("[yeban-app] {receipt}\n  detail: {detail}");
@@ -8705,8 +9254,7 @@ pub fn report_pending_settings_warnings(ui: &MainWindow) -> usize {
 
 /// 导出成功的**可见**回执（`T-FIX-57`）：在 `apply_module_receipt*` 写完状态栏
 pub fn report_export_success(ui: &MainWindow, text: &str) {
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text, false);
     ui.set_show_floating_toast(true);
 }
 

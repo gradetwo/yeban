@@ -1925,6 +1925,9 @@ msgstr "There are no templates yet. Save the current project as a template first
 msgid "提示：{}"
 msgstr "Notice: {}"
 
+msgid "错误：{}"
+msgstr "Error: {}"
+
 msgid "关闭提示"
 msgstr "Close Notice"
 # --- sound_library_dialog.slint / app.slint (line/sound-library-manager) ---
@@ -4430,8 +4433,6 @@ msgstr "Sample rate switched to {} (applied and saved)."
 msgid "采样率已保存为 {}（下次打开工程时生效）。"
 msgstr "Sample rate saved as {} (takes effect next time the project opens)."
 
-msgid "切换采样率失败：{}；已回退到原采样率"
-msgstr "Failed to switch sample rate: {}; reverted to the original rate"
 
 msgid "跟随工程"
 msgstr "Follow project"
@@ -5439,8 +5440,6 @@ msgstr "Buffer size switched to {} frames (in effect and saved)."
 msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
 msgstr "The device did not accept the {}-frame fixed buffer; opened with the backend default (slot saved, see the status line for the actual buffer)."
 
-msgid "切换缓冲大小失败：{}；已回退到原档位"
-msgstr "Switching buffer size failed: {}; reverted to the previous buffer size"
 
 msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
 msgstr "Buffer size saved as {} frames (takes effect when a project is next opened)."
@@ -5897,8 +5896,8 @@ msgstr "Trailing bytes after the payload"
 msgid "最粗层必须只有 1 个桶"
 msgstr "The coarsest level must contain exactly 1 bucket"
 
-msgid "获取排他写建议锁"
-msgstr "acquiring the exclusive write advisory lock"
+msgid "确认工程文件没有被其他程序占用"
+msgstr "checking whether another program is using the project file"
 
 msgid "原子重命名"
 msgstr "atomic rename"
@@ -6370,3 +6369,132 @@ msgstr "(no output device right now)"
 
 msgid "（枚举失败，状态未知）"
 msgstr "(enumeration failed, state unknown)"
+
+msgid "用户模板 `{}` 不可访问：不存在"
+msgstr "User template `{}` is not accessible: does not exist"
+
+msgid "用户模板根 `{}` 不可访问：不存在"
+msgstr "User template root `{}` is not accessible: does not exist"
+msgid "播放静音 · 无可用音频输出设备"
+msgstr "Silent · no usable audio output device"
+
+msgid "选择工具：单击选中音符，双击空白落音"
+msgstr "Select tool: click to select a note, double-click empty space to place one"
+
+msgid "铅笔工具：单击网格落音"
+msgstr "Pencil tool: click the grid to place a note"
+
+msgid "剪刀工具：单击音符切分"
+msgstr "Scissors tool: click a note to split it"
+
+msgid "力度工具：拖动力度柱调整力度"
+msgstr "Velocity tool: drag a velocity bar to adjust it"
+
+msgid "橡皮工具：单击音符删除"
+msgstr "Eraser tool: click a note to delete it"
+
+# --- demo_download.rs (T-FIX-2019565) ---
+msgid "请求失败：TLS 证书校验未通过，已下载 {} 字节{}；若在企业代理或自定义 CA 环境，请先确认代理设置无误、且自定义 CA 已加入系统信任，再重试，或取消下载稍后再试。"
+msgstr "Download failed: TLS certificate verification failed after {} bytes{}. If you are behind a corporate proxy or use a custom CA, check the proxy settings and make sure the custom CA is trusted by the system, then retry, or cancel and try again later."
+
+msgid "（断点已保留，重试将续传）"
+msgstr " (partial download kept; retry will resume)"
+
+# --- status_bar.slint (T-FIX-2019584) ---
+msgid "空格 播放/暂停 · 1–5 工具 · 快捷键速查见帮助菜单"
+msgstr "Space play/pause · 1–5 tools · shortcuts in the Help menu"
+
+# --- transport_bar.slint (T-FIX-2019611) ---
+msgid "忽略"
+msgstr "Ignore"
+
+msgid "忽略录音风险提示（本会话）"
+msgstr "Ignore the recording-risk warning (this session)"
+
+msgid "[yeban-app] 可用音源包后台扫描线程启动失败：{}"
+msgstr "[yeban-app] failed to start background scan thread for available sound packs: {}"
+
+# --- track duplicate / transport locate (T-FIX-2019626) ---
+msgid "复制当前选中轨道"
+msgstr "Duplicate Selected Track"
+
+msgid "定位到小节…（输入时间码）"
+msgstr "Locate to Bar… (Enter Timecode)"
+
+msgid "{} 副本"
+msgstr "{} Copy"
+
+msgid "复制轨道被拒绝：源轨道不在当前工程里"
+msgstr "Track duplication rejected: the source track is not in the current project"
+
+msgid "复制轨道被拒绝：主总线不可复制"
+msgstr "Track duplication rejected: the master bus cannot be duplicated"
+
+msgid "复制轨道被拒绝：源轨片段内容不在片段池里"
+msgstr "Track duplication rejected: a source clip is missing from the clip pool"
+
+msgid "复制轨道被拒绝：没有可复制的展示轨（主总线不可复制）。"
+msgstr "Track duplication rejected: no display track to duplicate (the master bus cannot be duplicated)."
+
+msgid "复制轨道没有生效：当前没有打开工程。"
+msgstr "Track duplication did not take effect: no project is open."
+
+msgid "已复制轨道「{}」为「{}」（Ctrl+Z 可撤销）"
+msgstr "Duplicated track “{}” as “{}” (Ctrl+Z to undo)"
+
+msgid "[yeban-app] 复制轨：权威会话此刻没有活跃工程"
+msgstr "[yeban-app] duplicate track: the authoritative session has no active project right now"
+# --- error copy humanization (T-FIX-2019583) ---
+msgid "模板扫描完成：{} 条，{} 处警告（原因见「工程模板 / 我的模板」列表上方）"
+msgstr "Template scan complete: {} entries, {} warnings (see the top of the Project Templates / My Templates list for reasons)"
+
+msgid "模板扫描完成：{} 条"
+msgstr "Template scan complete: {} entries"
+
+msgid "自动保存已暂停："
+msgstr "Autosave paused: "
+
+msgid "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+msgstr "this session was restored from a draft and has no file on disk yet. Please Save or Save As first."
+
+msgid "当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+msgstr "this session has no file on disk yet; autosave starts after you Save or Save As."
+
+msgid "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留"
+msgstr "Recovery draft found {}: no draft will be written until you restore or discard it; the candidate is kept as is."
+
+msgid "自动保存草稿失败: {}"
+msgstr "Autosave draft failed: {}"
+
+msgid "播放测试音失败：打不开当前输出设备。请检查设备连接，或在音频设置里换一台输出设备后重试；详细原因已写入日志。"
+msgstr "Could not play the test tone: the current output device cannot be opened. Check the device connection, or pick another output device in Audio Settings and try again; details were written to the log."
+
+msgid "切换采样率失败：当前设备不支持这个采样率，已回退到原采样率。详细原因已写入日志。"
+msgstr "Could not switch the sample rate: the current device does not support this sample rate, so the previous sample rate was restored. Details were written to the log."
+
+msgid "测试音播放中 · {} · 1 kHz / −12 dBFS / 约 1 秒"
+msgstr "Playing test tone · {} · 1 kHz / −12 dBFS / about 1 s"
+
+msgid "正在启动测试音…"
+msgstr "Starting test tone…"
+
+msgid "切换缓冲大小失败：当前设备不支持这个档位，已回退到原档位。详细原因已写入日志。"
+msgstr "Could not switch the buffer size: the current device does not support this setting, so the previous setting was restored. Details were written to the log."
+
+msgid "定位到片段起点"
+msgstr "Go to clip start"
+
+msgid "取消保存工程"
+msgstr "Cancel saving project"
+
+msgid "保存已取消：没有写盘，工程改动仍未保存"
+msgstr "Save cancelled: nothing was written; project changes are still unsaved"
+
+msgid "保存工程 已取消：没有写盘，改动仍未保存"
+msgstr "Save project cancelled: nothing written, changes still unsaved"
+
+msgid "无音频输出设备 · 播放静音"
+msgstr "No audio output · Playback silent"
+
+msgid "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响"
+msgstr "No usable audio output device · Playback will be silent; plug in an audio device or check the output device in Settings → Audio; editing, rendering and export are unaffected"

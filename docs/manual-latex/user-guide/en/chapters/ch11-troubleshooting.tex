@@ -25,11 +25,11 @@ Work through these in order, changing only one thing per step and listening afte
   \item \textbf{Fader and pan}: is the track fader or master fader all the way down? Mix $\to$ Reset Master Fader to 0 dB restores the master in one step.
   \item \textbf{Device chain}: did the instrument load? Is an effect bypassed? Bypassed devices are not the same as deleted ones.
   \item \textbf{Clip and fades}: is there actually a clip under the playhead? Was it trimmed down to silence, or are its fade-in/fade-out swallowing the whole thing?
-  \item \textbf{Materials present?}: a missing sample means two different things: a missing SFZ external sample is recorded as a MissingSample diagnostic, the affected region stays silent and is counted while the rest still sounds, and saving is unaffected; a missing embedded audio asset makes saving fail loudly with SaveError::MissingAsset, not a single byte written. Check the asset pool for the audio it uses; relative SFZ paths depend on the project directory — a project opened from file uses the real directory, while an unsaved new project has no project directory at all, so relative SFZ paths resolve against the SFZ file's directory inside a single sandbox root, and anything outside that root is rejected as SampleEscape — there is no repository-root or working-directory fallback, and samples kept only next to the project file are found only after the project is saved.
+  \item \textbf{Materials present?}: a missing sample means two different things: a missing SFZ external sample is recorded as a MissingSample\index{MissingSample (缺失样本)} diagnostic, the affected region stays silent and is counted while the rest still sounds, and saving is unaffected; a missing embedded audio asset makes saving fail loudly with SaveError::MissingAsset, not a single byte written. Check the asset pool for the audio it uses; relative SFZ paths depend on the project directory — a project opened from file uses the real directory, while an unsaved new project has no project directory at all, so relative SFZ paths resolve against the SFZ file's directory inside a single sandbox root, and anything outside that root is rejected as SampleEscape — there is no repository-root or working-directory fallback, and samples kept only next to the project file are found only after the project is saved.
   \item \textbf{Control Room}: does the master-bus meter show a level? Level present but nothing heard points to the output device; no level points to the project side.
 \end{enumerate}
 
-Three more container/save failures: first, \texttt{TooManyEntries} or \texttt{EntryTooLarge} on open usually means the file was saved into the asymmetric gap (write side 65534 entries/about 4 GiB per entry, read side 4096 entries/2 GB per entry/8 GB total; see Chapter~\ref{ch:projects})---trim entries or material in a copy that still opens and save again. Second, ``unsupported compression method'' usually means the project was repacked by an external zip/7-Zip with deflate: \texttt{.yeban} accepts only stored (method 0), so recover the original file and do not repack it. Third, \texttt{SaveError::Locked} on save means the exclusive-write advisory lock (\texttt{.yeban.lock}) is held by another session: wait for it to exit; do not delete the lock file to bypass it.
+Three more container/save failures: first, \texttt{TooManyEntries}, \texttt{EntryTooLarge} or \texttt{ArchiveTooLarge} at save time means the write side pre-checked the same limits the read side uses (4096 entries/2 GB per entry/8 GB total) and refused to write, so trim entries or material and save again; the first two when opening an older file mean it was saved by an older build past the read limits, and trimming in a copy that still opens is the only way out; \texttt{FileTooLarge} on reopen is the one remaining asymmetry, the file's total bytes exceeding the open side's 4 GiB cap (see the container limits in Chapter~\ref{ch:projects}). Second, ``unsupported compression method'' usually means the project was repacked by an external zip/7-Zip with deflate: \texttt{.yeban} accepts only stored (method 0), so recover the original file and do not repack it. Third, \texttt{SaveError::Locked} on save means the exclusive-write advisory lock (\texttt{.yeban.lock}) is held by another write in progress at that instant (the lock is held only for the duration of one write): retry shortly; do not delete the lock file to bypass it. Note it does not block sequential saves: when two running instances save the same project one after another, the later save overwrites the earlier one with no conflict prompt.
 
 \textbf{Export silent / export failed}: if playback sounds fine but the exported file is silent or the export fails, check in order: track-level mute/solo do affect a mix export, but a muted master bus is bypassed only on the desktop GUI/CLI export path (the MCP \texttt{render} does not take that bypass) and a soloed master bus never gates anything, so do not troubleshoot the master bus; a stem export clears mute/solo/solo_safe on every track and empties the master bus devices (the mastering chain), so stems carry no mastering, and ignores the audition state entirely, so there is no audition state to check; whether the output path exists and the format is right. Do not confuse this with the diagnostic bundle: the bundle is a diagnostic\index{troubleshooting} file for asking for help (see the ``A Project Will Not Open'' section); this is about the exported artwork audio itself.
 
@@ -180,6 +180,7 @@ status line has device, rate and channels but no buffer milliseconds. Buffer siz
 six steps: 64, 128, 256, 512, 1024, 2048 frames.
 
 Plugin delay compensation exposes three camelCase readings through MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, plus a source marker \texttt{pdcSource}; the engine-internal alignment count \texttt{pdc\_alignment\_frames} does not enter the MCP JSON.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -214,6 +215,8 @@ Unit registration: in the \texttt{N smp} labels (64/128/256/512/1024/2048 smp) s
 \subsection{No output device available}
 
 When the app cannot find a usable audio output device (for example it is occupied by another program, unplugged, or its driver is not ready), playback goes silent and the app reports ``No audio output device available (possibly occupied by another program) --- playback will be silent; editing, rendering and export are unaffected''. The startup prompt is shorter and splits by \texttt{DeviceOpenFailureKind} (see the device-open-failure paragraph later in this chapter), so the runtime message above is not the generic wording; the “possibly occupied by another program” clause is not a fixed part of every no-device prompt, and an absent named device has its own message. This is an environment downgrade, not a broken project: editing, rendering and export keep working. First check that the device is connected and that no other program is occupying it, then pick another device under Settings $\to$ Audio, or use “Refresh devices” to re-enumerate. Note: the messages quoted in this subsection are currently shown in Chinese regardless of the UI language; the English here translates what they say.
+
+When startup cannot open an output device the prompt splits into three cases, and all three are \textbf{non-error} toasts: an occupied device says ``The audio output device may be in use by another program --- playback will be silent; close that program, or pick another device under Settings $\to$ Audio; editing, rendering and export are unaffected''; finding no device at all says ``No usable audio output device --- playback will be silent; plug in an audio device or check the output device under Settings $\to$ Audio; editing, rendering and export are unaffected''; a device named in settings that is absent is reported by name together with the devices available at that moment (see the paragraph above). None of these block work, and the box clears itself in the top-right corner after 4 seconds. The prompt going away is not the problem going away: while output is still silent the main window keeps a persistent small badge in the top-right corner reading ``播放静音 · 无可用音频输出设备'' (screen readers read ``没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 $\to$ 音频」检查输出设备；编辑、渲染与导出不受影响''), and it disappears only when a device comes back --- so do not treat the missing toast as recovery. If the background re-enumeration behind that named-device prompt itself fails, the available-devices slot reads ``（枚举失败，状态未知）''; only a successful enumeration with no devices reads ``（当前没有输出设备）''.
 
 If you named a specific output device in settings and it is currently absent, the app never silently falls back to the default device; instead it names the device: ``Named output device ``name'' is not present --- playback will be silent; available output devices: ...; please pick another device under Settings $\to$ Audio; editing, rendering and export are unaffected''. When you see this message, pick a device that is present.
 
@@ -250,17 +253,32 @@ Read whichever case you see and follow it: a named device that is absent means p
 
 When a device will not open, the message also names a stable reason class besides the twelve cases, one of Device is in use by another program, Device unavailable or Audio backend returned an error; when switching the output device fails, the toast and its details name that class and append the raw hexadecimal error code.
 
-On Windows, if the error text contains a recognisable HRESULT, the reason narrows to these seven labels, each with its own remedy:
+On Windows, when the error text carries a recognizable HRESULT, the reason is refined to the seven rows below; unknown codes and the no-code cases are covered too, each with its own action:
 
-\begin{itemize}
-  \item \textbf{Unsupported format}: switch devices or change the system mix format.
-  \item \textbf{Device is no longer valid}: replug or reselect the device.
-  \item \textbf{Audio service is not running}: start the Windows Audio service.
-  \item \textbf{Device not initialized}: reopen the device or restart the app.
-  \item \textbf{Failed to create the endpoint}: replug the device or restart the audio service.
-  \item \textbf{Device not found}: refresh the device list and reselect.
-  \item \textbf{COM threading-mode conflict}: restart the app.
-\end{itemize}
+\begin{table}[htbp]
+\centering
+\small
+\caption{Output-device switch failure: HRESULT-to-reason table (Windows)}
+\label{tab:ch11-hresult}
+\begin{tabular}{@{}lp{0.30\linewidth}p{0.42\linewidth}@{}}
+\toprule
+Code & Reason (toast text) & What to do \\
+\midrule
+\texttt{0x88890008} & Unsupported format & switch devices or change the system mix format \\
+\texttt{0x88890004} & Device is no longer valid & replug or reselect the device \\
+\texttt{0x8889000A} & Audio service is not running & start the Windows Audio service \\
+\texttt{0x88890001} & Device not initialized & reopen the device or restart the app \\
+\texttt{0x8889000B} & Failed to create the endpoint & replug the device or restart the audio service \\
+\texttt{0x80070490} & Device not found & refresh the device list and reselect \\
+\texttt{0x80010106} & COM threading-mode conflict & restart the app \\
+\texttt{Other HRESULT} & Audio backend returned an error & check the backend and device state against the error chain in the details \\
+\texttt{No HRESULT} & Device is in use by another program & close the program holding the device \\
+\texttt{No HRESULT} & Device unavailable & reconnect it and refresh the device list \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In the toast the code follows the reason as “, 0x…”; when the toast runs long the code is dropped first, while “Copy details” and the log always keep the full error chain. A permission denial carries no code and shows “The system denied device access”.
 
 \subsection{Backend error count}
 
@@ -324,7 +342,7 @@ Yeban makes outbound HTTPS connections of its own accord: smart download routes 
   \item \textbf{Relocating the sample library and the four-level path search}: moving a whole library needs no project edit — set the environment variable \texttt{YEBAN\_SAMPLE\_LIBRARY} to the installed library root before launching (non-empty means it wins, re-read on every call); unset, the root is derived by platform convention (Application Support on macOS, the XDG data directory on Linux, APPDATA on Windows, each under yeban/samples). \texttt{YEBAN\_ASSETS\_ROOT} overrides the runtime asset root and is tried before the candidates beside the executable (a candidate counts only if it contains \texttt{assets/samples/manifest.json}). Relative sampler paths are tried in four levels: the project directory, the library root (with any \texttt{assets/samples} prefix stripped first), the repository/asset root, and the current working directory; absolute paths are used as-is. Known historical paths are first mapped exactly to their current path by \texttt{legacy\_sfz\_redirect}. If every level misses, the error receipt carries a \texttt{tried} list of every candidate attempted; placing the file at any one level is enough. How missing samples are shown: the panel line reports the total first and lists only the first 5 (name and per-item reason); beyond 5 it states the total and that only the first 5 are shown; the full list is in the rescue panel's copied reasons.
   \item \textbf{Export a diagnostic bundle}: Diagnostics $\to$ Export Project Diagnostics Bundle (without project, default) produces a troubleshooting bundle\index{diagnostic bundle} (not artwork audio). Attaching it is far more useful than a vague description when asking for help; see "What the diagnostic bundle contains" below for the file list and the placeholder markers. To hand over the project document too, use the second entry of the same menu, (Export Project Diagnostics Bundle with project document JSON).
   \item \textbf{Record errors verbatim}: if the app reports an error code or a missing list, note the original text; do not substitute "it looks like the same problem as last time" for a measurement. Read an error code against the per-code table in section 7.2.1 of the architecture document (\texttt{YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md}), which lists each code's meaning, trigger, and suggested handling (authoritative list: \texttt{ErrorCode::ALL}).
-  \item \textbf{It says the project is locked / in use}: another session currently has this project open. There are only two ways out --- wait for it to exit, or save from that session; there is no force-unlock entry point, and deleting \texttt{.yeban.lock} does not unlock it either (occupancy is arbitrated by the OS advisory lock, not by whether the file exists). See Chapter~\ref{ch:projects}.
+  \item \textbf{It says the project is locked / in use}: another write is in progress at that instant (the lock is held only for the duration of one write; it does not mean another session has this project open). Retry shortly, or Save As a separate copy; there is no force-unlock entry point, and deleting \texttt{.yeban.lock} does not unlock it either (occupancy is arbitrated by the OS advisory lock, not by whether the file exists). Note two running instances can save the same project one after another, the later save overwriting the earlier one with no conflict prompt, so do not edit the same project in two windows. See Chapter~\ref{ch:projects}.
 
   \item \textbf{Missing-sound rescue panel and the system clipboard}: when opening a project finds missing sounds, the rescue panel lists each missing reason, and its copy-reasons button writes the track, the sound path and every missing sample's path and reason to the system clipboard, ready to paste elsewhere for help; the app writes to the system clipboard from two places: this Copy Reasons button and the copy-details button of the top-right toast banner; the clip/note/automation clipboards stay inside the process (see Chapter~\ref{ch:tracks-clips}). A failed copy shows the platform error verbatim and can be retried. On Windows both writes set the clipboard exclusions, so the text never enters clipboard history (Win+V), is not uploaded to the cloud clipboard and is not processed by clipboard monitoring (audit 181 D1); other platforms have no such mechanisms and behave as before.
 \end{enumerate} Quitting, creating or opening another project while changes are unsaved first raises the ``You have unsaved changes'' layer (see the atomic-save part of Chapter~\ref{ch:projects}); a discard choice throws the changes away, and the recovery prompt is not limited to crash or power-loss drafts: retargeting the project, or a corrupt or stale autosave candidate that needs attention, can also open it; it is not startup-only. Its title is ``Unsaved autosave draft detected, not the ``You have unsaved changes title used by the close/create/open guards.
@@ -397,15 +415,21 @@ Endpoint watchdog polls at 1 Hz: when the system default output changes, a devic
 
 The status line carries exactly five device notices, matching \texttt{device\_watch\_user\_notice}: device gone --- ``audio device disconnected, reconnecting automatically''; default device changed --- ``the system default audio device changed, switching output''; stream invalidated or stalled --- ``the audio output connection became invalid, recovering automatically''; reopen succeeded --- ``the audio device reconnected; whether sound returns depends on the endpoint state (editing and export are unaffected)''; reopen failed --- ``reconnecting the audio device failed and is being retried with backoff (editing and export are unaffected)''. The first three are in progress, the last two are outcomes, and both outcomes stress that editing and export are unaffected.
 
-Recovery actually runs on two distinct paths; do not conflate them. The first is the endpoint-watch path: after the beat confirmations above for default change, device gone, unknown or stall, the app layer reopens the output, and failures retry with 1 → 2 → 4 … 30 s backoff. The second is the WASAPI stream-invalidation path: when the system invalidates the stream (\texttt{AUDCLNT\_E\_DEVICE\_INVALIDATED}), the app-layer watch does not reopen it; instead the stream thread retries opening from 120 ms, doubling up to 1 s, and the status line shows "Audio output connection lost, recovering automatically...". After waking from Windows sleep or Modern Standby, sound is not guaranteed to return immediately: the app does not listen for power events, and post-wake recovery is the same passive process --- the 1 Hz endpoint watch plus WASAPI invalidation rebuild; if recovery fails, editing, rendering and export are unaffected, and you can refresh devices manually or reopen the audio settings. Yeban neither reads nor modifies the Windows power plan and never forces a high-performance plan; a power-saving mode may increase scheduling jitter, so mind your power settings for low-latency recording. Yeban also does not prevent Windows system sleep or screen-off; if the system sleeps during a long export, render or recording, the work is interrupted or paused. Before a long task, set your power plan to never sleep or high performance yourself; Yeban will not change it for you.
+Recovery actually runs on two distinct paths; do not conflate them. The first is the endpoint-watch path: after the beat confirmations above for default change, device gone, unknown or stall, the app layer reopens the output, and failures retry with 1 → 2 → 4 … 30 s backoff. The second is the WASAPI stream-invalidation path: when the system invalidates the stream (\texttt{AUDCLNT\_E\_DEVICE\_INVALIDATED}), the stream thread first rebuilds in place, starting at 120 ms and doubling up to 1 s; the app layer stays out of the way during that window so it does not fight the stream thread over the same device. If the stream is still invalidated for 3 consecutive beats (1 Hz, about 3 s --- exactly the self-heal window plus one beat of margin), the app layer takes over and reopens the whole stream through the same path as the endpoint watch, with the same 1 → 2 → 4 … 30 s backoff, and that beat logs an \texttt{action=take-over ticks=3} line as usual; the status line throughout shows "Audio output connection lost, recovering automatically...". After waking from Windows sleep or Modern Standby, sound is not guaranteed to return immediately: the app does not listen for power events, and post-wake recovery is the same passive process --- the 1 Hz endpoint watch plus WASAPI invalidation rebuild; if recovery fails, editing, rendering and export are unaffected, and you can refresh devices manually or reopen the audio settings. Yeban neither reads nor modifies the Windows power plan and never forces a high-performance plan; a power-saving mode may increase scheduling jitter, so mind your power settings for low-latency recording. Yeban also does not prevent Windows system sleep or screen-off; if the system sleeps during a long export, render or recording, the work is interrupted or paused. Before a long task, set your power plan to never sleep or high performance yourself; Yeban will not change it for you.
 
 Bluetooth headphones and headphone plug/unplug go through the same endpoint watch; there is no dedicated branch. With ``system default'' selected, output follows Windows default-output changes: after plugging in headphones, connecting Bluetooth headphones or anything else that changes the system default, the endpoint watch polls at 1 Hz and confirms over 2 consecutive beats, usually switching to the new default output within 1--2 s. With a named device selected, output stays locked to that device: a system-default change (for example plugging in headphones or connecting Bluetooth headphones) does not switch over automatically, and only the named device itself being absent raises the named error (see above). The app has no Bluetooth-profile-specific management: when Bluetooth headphones switch between A2DP $\to$ HFP, the endpoint, sample rate or microphone may change with it, all handled as ordinary endpoint changes, with no profile-level behavior promised; if reconnecting fails, editing and export are unaffected.
 
 The MIDI output port has its own presence watch on the same principle: The port is checked for presence every 3 seconds: when it disappears the app disconnects it and stops the clock, and when the device returns it reconnects automatically. If the device is absent at startup, the error is reported once and not retried, so refresh and reselect manually once the device appears.
 
+\section{Sleep, lock screen and system sessions}
+
+No forced save before sleep: the app subscribes to no power event --- the code handles neither \texttt{WM\_POWERBROADCAST} nor \texttt{PBT\_APM*}, there is no logind \texttt{PrepareForSleep} on Linux and no \texttt{NSWorkspace} sleep notification on macOS. System sleep or hibernation therefore triggers no save and does not safeguard your unsaved changes; to be safe, save before you leave (Cmd/Ctrl+S). The autosave interval and its seven skip gates are described in chapter~\ref{ch:projects}: nothing is written or paused especially for sleep, and after waking the same interval and gates apply, so a nap never adds an extra draft.
+
+Locking and unlocking trigger nothing either: the code handles neither Windows \texttt{WTS\_SESSION\_LOCK} nor macOS session-switch notifications, so locking never pauses playback or stops a recording, and unlocking never reopens the audio device, revalidates the project or writes a draft. Whether sound keeps playing while locked is up to the system still delivering audio; a device that really fails still goes through the endpoint watch and WASAPI reopen paths of the previous section.
+
 \section{Error prompts, toast banners and warning receipts}
 
-The toast banner at the upper right (54px from the top of the window) is the single carrier for errors and notices. Error-level banners stay until you close them manually with $\times$; non-error notices disappear automatically after 4 seconds. There is no separate warning level: a warning either looks like information (gone after 4 seconds) or is raised to a persistent error banner. The banner is 310px wide, 480px when it carries an action button, and longer text is truncated; the full text is in the copy-details button and stderr; it is written to the system clipboard only after you click copy details. The four action buttons are copy details, open MIDI settings, locate playhead and open stems folder, each shown only in its own situation.
+The toast banner at the upper right (54px from the top of the window) carries operation notices and errors; engine publishing errors go to the separate engine-error banner at the top of the window (see the two-banner note in the projects chapter), not through the toast. Error-level banners stay until you close them manually with $\times$; non-error notices disappear automatically after 4 seconds. Error banners are sticky: while an error is open, a new non-error notice neither replaces it nor gets lost — the latest such notice is replayed once the error is closed; a new error may replace an older one. There is no separate warning level: a warning either looks like information (gone after 4 seconds) or is raised to a persistent error banner. The banner is 310px wide, 480px when it carries an action button, and longer text is truncated; the full text is in the copy-details button and stderr; it is written to the system clipboard only after you click copy details. The four action buttons are copy details, choose MIDI input, the Chinese-labelled 「定位到片段起点」 button (it moves the playhead to the start of the selected clip and retries the clipboard note paste once) and open stems folder, each shown only in its own situation.
 
 There are three open-folder entries: open output folder on the export receipt, open stems folder as a toast action, and open containing folder in the missing-sample report (anchored at the SFZ file's own directory, locating the parent of the sample's expected path). All three share one opener: on Windows it invokes \texttt{explorer.exe} (\texttt{open} on macOS, \texttt{xdg-open} on Linux) and hands the folder to the system file manager. Know the boundary: the app only confirms the opener process started successfully; it does not verify the folder window actually opened --- the opened-in-the-system-file-manager success notice rests on that successful start. If starting fails, the error is reported loudly with the folder path for manual opening; if it starts but no window appears, open that path manually in File Explorer.
 
@@ -444,6 +468,69 @@ Reproduce "no sound": mute a track then unmute it, bypass then restore an effect
 \end{exercise}
 
 \paragraph{Hand-editing the settings file: unknown keys are named in a warning and deleted} The settings file is JSON and only implemented keys are read: an unknown key you add (for example \texttt{autosave\_interval}) has no effect, is named in a warning, and is removed entirely by the next settings write. To change the auto-save interval set \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) and restart. If the settings file itself is damaged, the original is first backed up beside it as \texttt{settings.json.corrupt-<millis>} and then rebuilt; those backups only accumulate, so delete them yourself when needed.
+
+\section{Environment variable index}
+
+The table lists the 46 user and operations \texttt{YEBAN\_*} variables, one per row: name, one-line purpose and the chapter where it is registered. The 18 internal/test/build variables (build identity, test injection switches, timing and evidence hooks) stay out, so development knobs are not mistaken for user settings; among them \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} is the second lock of \texttt{--ui-test-mode} (without it test mode exits with an error and never opens the \texttt{ui/dispatch\_*} family), and \texttt{YEBAN\_DEBUG\_TOOLS} must be \texttt{1} or \texttt{true} to show the debug tools --- both are registered as test/debug face, not as ordinary user settings. The table is checked against the body by a script that extracts every \texttt{YEBAN\_*} name from the chapters and compares it row by row, failing on any missing or extra entry, so the two lists are never maintained by hand.
+
+\begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
+\caption{User and operations environment variables (46)}\label{tab:ch11-env-index}\\
+\toprule
+Variable & One-line purpose & Registered in \\
+\midrule
+\endfirsthead
+\toprule
+Variable & One-line purpose & Registered in \\
+\midrule
+\endhead
+\texttt{YEBAN\_ASSETS\_ROOT} & runtime asset root & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL} & autosave interval alias & \ref{ch:projects} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} & autosave interval (seconds) & \ref{ch:projects} \\
+\texttt{YEBAN\_CLAP\_PATHS} & CLAP plug-in search path & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_CRASH\_DIR} & crash log directory & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEMOS\_CACHE} & demo project cache & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_DIR} & demo project directory & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_REMOTE\_BASE} & demo project download base & \ref{ch:projects} \\
+\texttt{YEBAN\_LOG\_DIR} & log directory & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_MCP\_HTTP} & enable MCP HTTP transport & \ref{ch:entry-points} \\
+\texttt{YEBAN\_OPENTUNE\_BIN} & OpenTune executable & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} & plug-in isolation timeout (ms) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_BIN} & plug-in probe binary & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS} & plug-in probe timeout (ms) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_RECORD\_SOURCE} & recording source (silence = silent source) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_RT\_PLUGIN\_TIMEOUT\_MS} & realtime plug-in timeout (ms) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SAMPLE\_LIBRARY} & sample library root & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SETTINGS\_PATH} & settings file path & \ref{ch:projects} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_FILE} & sound catalog file & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_SHA256} & sound catalog fingerprint & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_URL} & sound catalog download URL & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} & interface ALS export path & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} & interface Logic export directory & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} & interface MIDI export path & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} & interface MIDI import path & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH} & interface SFZ load path & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_PORT} & MIDI input port name & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} & MIDI capture duration (seconds) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_VST3\_PATHS} & VST3 plug-in search path & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ONBOARDING\_FILE} & legacy onboarding file path & \ref{ch:projects} \\
+\texttt{YEBAN\_SVS\_URL} & SVS service address & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_API\_KEY} & SVS API key (only source) & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} & allow non-loopback plain http & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_ROTATE\_TOKEN} & force MCP token rotation & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} & MCP token reuse limit (seconds) & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_EXPORT\_ROOT} & MCP export sandbox root & \ref{ch:entry-points} \\
+\texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & interface WAV export path & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & interface MusicXML import path & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & interface record WAV path & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_RECORD\_SECONDS} & record duration (seconds, default 8) & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & OpenTune binary fingerprint & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_TRACK\_SLOTS} & voice slots (default 1024) & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & waveform cache directory & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PYTHON} & Python interpreter override & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ALLOW\_UI\_INJECT} & unlock UI injection (test face) & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEBUG\_TOOLS} & show debug tools (debug face) & \ref{ch:troubleshooting} \\
+\bottomrule
+\end{longtable}
 
 \section*{Further Reading}
 \begin{itemize}

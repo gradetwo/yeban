@@ -149,7 +149,7 @@ um passo fixo.
 A grade parte de 3840 ticks fixos, divididos pela metade a cada passo e independentes do compasso: os sete valores regulares são 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) e 60 (1/64) ticks; pontuada multiplica por 3/2 e quiáltera por 2/3.
 
 Com o snap ligado, o ponto de queda do lápis, o arraste e a mudança de duração das
-notas, o ponto de corte da tesoura e o deslocamento por grade com as
+notas, o ponto de corte\index{ponto de corte (slice point)} da tesoura e o deslocamento por grade com as
 setas são arredondados para a linha de grade mais próxima; duplicar não arredonda: desloca uma grade inteira (início mais uma grade), e com o snap desligado o passo da grade é 0, então a cópia cai no mesmo tick do original e se sobrepõe a ele; exatamente entre duas
 linhas vence a mais tardia. Durante o arraste a nota pula de linha em linha como
 prévia e só é confirmada ao soltar, em uma única operação; se o deslocamento não
@@ -189,7 +189,7 @@ O mapeamento de consumo MPE deve ser registrado: o bend aplica seus cents direta
 
 \subsection{Quantizar e humanizar}
 
-Editar $\to$ Quantizar notas (Quantize)... abre a caixa de diálogo de quantização. Na seção de quantização, escolha um «Valor da grade» de 1/1 a 1/64, alterne o «Caráter da grade» entre «Regular / Pontuada / Quiáltera» e ajuste «Swing (0--100\%)» e «Intensidade (0--100\%)». Os padrões são 1/16, Regular, Swing 0 e Intensidade 100; depois disso, o Valor da grade acompanha a grade atual do Piano Roll (o valor da grade do diálogo está vinculado de forma bidirecional à grade do Piano Roll), de modo que o diálogo abre com a grade que o Piano Roll estiver usando. a intensidade 100 alinha totalmente à grade e 0 mantém a posição. A quantização afeta apenas a seleção atual; sem notas selecionadas, afeta o clip inteiro, e a caixa de diálogo informa «Aplica-se ao clip inteiro» antes de aplicar. Sem um clip selecionado, quantizar e humanizar são rejeitados e a caixa de diálogo informa «Nenhum clip selecionado: selecione um clip primeiro»; eles nunca se aplicam ao projeto inteiro.
+Editar $\to$ Quantizar notas (Quantize)... abre a caixa de diálogo de quantização. Na seção de quantização, escolha um «Valor da grade» de 1/1 a 1/64, alterne o «Caráter da grade» entre «Regular / Pontuada / Quiáltera» e ajuste «Swing\index{swing} (0--100\%)» e «Intensidade (0--100\%)». Os padrões são 1/16, Regular, Swing 0 e Intensidade 100; depois disso, o Valor da grade acompanha a grade atual do Piano Roll (o valor da grade do diálogo está vinculado de forma bidirecional à grade do Piano Roll), de modo que o diálogo abre com a grade que o Piano Roll estiver usando. a intensidade 100 alinha totalmente à grade e 0 mantém a posição. A quantização afeta apenas a seleção atual; sem notas selecionadas, afeta o clip inteiro, e a caixa de diálogo informa «Aplica-se ao clip inteiro» antes de aplicar. Sem um clip selecionado, quantizar e humanizar são rejeitados e a caixa de diálogo informa «Nenhum clip selecionado: selecione um clip primeiro»; eles nunca se aplicam ao projeto inteiro.
 
 Editar $\to$ Humanizar notas... abre a caixa de diálogo de humanização com quantidade de jitter de timing (ticks), quantidade de jitter de velocidade (±n) e semente base, para tornar o resultado mecânico mais natural. A intensidade pertence apenas à seção de quantização, não aos parâmetros de humanização. Ambas as operações afetam apenas a seleção atual, ou o clip inteiro quando não há notas selecionadas. O jitter de timing é um deslocamento de microtiming dentro de ±240 micro ticks; valores acima de 240 saturam silenciosamente em ±240, e o jitter de velocidade é limitado a 0--127.
 
@@ -276,7 +276,7 @@ Esta seção reúne quatro operações do dia a dia descritas em detalhe nas sub
 
 \section{Edição por passos e auxílio de acordes}
 
-``Edição por passos'' aqui significa escrever notas um passo fixo de cada vez: coloque uma
+``Edição por passos\index{edição por passos (step editing)}'' aqui significa escrever notas um passo fixo de cada vez: coloque uma
 nota em cada célula-alvo com a ferramenta de desenho e depois use a quantização para arrumar
 o tempo. Não é um gerador de melodia de um clique.
 

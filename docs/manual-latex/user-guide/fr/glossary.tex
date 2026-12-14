@@ -120,8 +120,42 @@
 
   \item[presse-papiers (trois types internes au processus)] Les presse-papiers de clips, notes et automation, mutuellement exclusifs et internes au processus ; aucun échange avec le presse-papiers système, perdus à la fermeture.
   \item[import par glisser-déposer] Glisser des fichiers audio ou MIDI dans la fenêtre pour les importer un par un ; les types non pris en charge sont explicitement refusés.
-  \item[association de fichiers] L'enregistrement du système liant l'extension \texttt{.yeban} à Yeban ; enregistré sous Linux et macOS, pas par le MSI Windows.
+  \item[association de fichiers] L'enregistrement du système liant l'extension \texttt{.yeban} à Yeban ; enregistré sous Linux, macOS et par le MSI Windows (per-machine sous Windows, retiré à la désinstallation) ; la version portable ne l'enregistre pas.
   \item[chronologie des paroles (lyrics timeline)] Table de paroles par lignes au niveau du projet, \texttt{project.lyrics}, chaque ligne un tick de début plus du texte ; ce n'est pas une piste, l'écriture passe par le remplacement complet MCP \texttt{setLyrics}.
   \item[LRC] Format de texte de paroles à horodatages \texttt{[mm:ss.cc]} ; Yeban l'exporte via \texttt{--export-lyrics}, l'analyse en entrée via MCP \texttt{lrcText}, et ne produit jamais de balise d'en-tête \texttt{[length:]}.
   \item[syllabe (syllable)] Syllabe de paroles attachée à une seule note, \texttt{note.syllable} ; non vide, l'export MIDI l'écrit en \texttt{FF 05}, l'import la rattache, et l'export LRC fusionne les syllabes en lignes.
+  \item[réglages] Panneau de préférences de l'application (par ex. réglages $\to$ audio) qui garde les choix propres à la machine, comme le périphérique d'entrée et le niveau d'entrée ; il ne suit pas le projet. 设置.
+  \item[modèle de projet (template)] Jeu de pistes et de dispositifs préétabli appliqué à la création d'un projet ; créer depuis un modèle ne le modifie pas. 工程模板.
+  \item[enregistrement atomique] L'enregistrement écrit un fichier temporaire puis le substitue d'un bloc : un échec en cours d'écriture ne laisse jamais un demi-projet. 原子保存.
+  \item[récupération de projet] Reprise d'un projet depuis un brouillon ou une sauvegarde après arrêt brutal ; le contenu restauré prend la tête courante comme point de sauvegarde. 工程恢复.
+  \item[historique d'annulation (undo/redo)] Pile des modifications du projet, parcourue par annuler et rétablir ; revenir au point de sauvegarde réaffiche « enregistré ». 撤销历史.
+  \item[piste audio] Piste qui lit des clips audio et reçoit l'enregistrement lorsqu'elle est armée. 音频轨.
+  \item[solo-safe] Exemption d'une piste : quand une autre piste est en solo, les pistes ni en solo ni solo-safe se taisent, les pistes solo-safe continuent de sonner. 独奏安全.
+  \item[piste MIDI] Piste dont les clips portent des notes MIDI ; elle ne reçoit pas l'enregistrement audio. MIDI 轨.
+  \item[panoramique (pan)] Répartition d'un signal mono entre les canaux gauche et droit, réglée sur chaque piste d'arrangement. 声像.
+  \item[fondu (fade)] Montée ou descente progressive du niveau au début ou à la fin d'un clip audio. 淡入淡出.
+  \item[boucle de clip] Répétition du contenu d'un clip sur la longueur du clip ; à ne pas confondre avec la boucle de la barre de transport. 片段循环.
+  \item[vélocité MIDI] Valeur de force d'une note, de 1 à 127 ; la randomisation reste dans cette plage. 力度.
+  \item[grille rythmique] Graduations équidistantes de la timeline (1/1 à 1/64, 1/16 par défaut) servant de base à la quantification et à l'aimantation. 网格.
+  \item[enregistrement audio] Capture du signal d'entrée dans un clip audio sur la piste armée ; les fichiers produits rejoignent le pool du projet. 音频录音.
+  \item[armement de piste] Le bouton R de l'en-tête de piste ; en rouge, la piste audio reçoit l'enregistrement, et chaque clic est une modification annulable. 录音准备.
+  \item[entrée audio] Périphérique et niveau d'entrée choisis dans les réglages audio ; le niveau est affiché en direct pendant que le panneau est ouvert. 音频输入.
+  \item[enregistrement punch-in/punch-out] Enregistrement limité à la plage de punch : la capture commence au punch-in et s'arrête au punch-out ; punch-in-ticks à -1 signifie aucun punch. 打点录音.
+  \item[décompte (count-in)] Mesures comptées avant le départ de l'enregistrement ; commandé séparément du métronome, raccourci Cmd/Ctrl+Alt+D. 预备拍.
+  \item[courbe d'automatisation] Suite de sommets reliant un paramètre au temps dans une voie d'automatisation ; elle se dessine ou s'écrit pendant la lecture. 自动化曲线.
+  \item[modulation de paramètre] Modulation LFO globale du synthétiseur (\texttt{lfo\_wave} / \texttt{lfo\_rate\_hz} / \texttt{lfo\_depth} / \texttt{lfo\_target}, ciblant Pitch, Amplitude ou Cutoff) ; aucun bouton dédié, elle se règle par le JSON du projet ou un préréglage. 调制.
+  \item[envois et retours (sends/returns)] Envois qui alimentent un bus auxiliaire depuis un canal, et bus de retour qui renvoie le traitement vers le mixage ; typiquement pour partager une réverbération. 发送与返回.
+  \item[égaliseur paramétrique (EQ)] Égaliseur dont chaque bande règle fréquence, gain et largeur. 参数均衡.
+  \item[compresseur] Dispositif qui réduit la dynamique au-delà d'un seuil selon un ratio, avec attaque et relâchement. 压缩器.
+  \item[plafond de crête vraie (true peak)] Option d'export \texttt{--true-peak-ceiling} en dBTP, qui doit être $\le 0$ ; quand elle gagne, elle baisse le gain et ne relève jamais la sonie. 真峰值上限.
+  \item[export de stems] Export d'un fichier par piste (le bus master n'en produit pas et n'est cité que dans la liste ignorée) ; il efface mute/solo et saute les dispositifs du bus master. 分轨导出.
+  \item[dithering TPDF] Dither à distribution triangulaire ajouté lors d'un export vers une profondeur réduite, pour éviter la distorsion de quantification. TPDF 抖动.
+  \item[normalisation de sonie (LUFS)] Option d'export \texttt{--loudness-target} qui ramène la sonie au LUFS cible. 响度归一化.
+  \item[fichier MIDI standard (SMF)] Format d'échange MIDI courant ; « fichier $\to$ exporter un fichier MIDI » écrit le projet courant en SMF. 标准 MIDI 文件.
+  \item[import MusicXML] Chemin d'import qui lit les notes d'une partition MusicXML dans le projet (« fichier $\to$ importer MusicXML »). MusicXML 导入.
+  \item[raccourcis clavier] Table des touches du chapitre 9 ; sous macOS, F1--F10 sont des touches système par défaut et demandent Fn pour déclencher les liaisons listées. 快捷键.
+  \item[zoom de la timeline] Changement d'échelle horizontale de la timeline ; Z ajuste la sélection à la fenêtre et Shift+Z montre la chanson entière. 时间轴缩放.
+  \item[serveur MCP] Point d'entrée MCP destiné aux agents IA ; il pilote le même projet que l'interface graphique, le TUI et la CLI. MCP 服务.
+  \item[rapport de diagnostic] Relevé produit par un export ou une commande : nombres de trames, crête vraie, sonie mesurée et chemins écrits. 诊断报告.
+  \item[dépannage audio] Chapitre qui localise les problèmes par la chaîne de signal, les journaux et les reçus d'export. 音频排障.
 \end{description}

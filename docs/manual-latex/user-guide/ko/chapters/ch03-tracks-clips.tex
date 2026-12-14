@@ -24,7 +24,7 @@
 \begin{itemize}
   \item \textbf{새 MIDI 신스 트랙 (Cmd/Ctrl+Shift+N)}: 내장 신스 또는 플러그인 악기로 소리를 내며 MIDI 클립을 담는다.
   \item \textbf{새 오디오 트랙}: 녹음하거나 가져온 오디오 클립을 담는다.
-  \item \textbf{새 AUX 버스 트랙}: 다른 트랙의 센드를 받아 합산 및 그룹 처리에 사용한다.
+  \item \textbf{새 AUX 버스 트랙}: 다른 트랙의 센드\index{센드 (send)}를 받아 합산 및 그룹 처리에 사용한다.
 \end{itemize}
 
 생성 진입점 두 곳의 문구가 다릅니다. 트랙 메뉴는 ``+ 새 AUX 센드 트랙'', 상단 메뉴는 ``+ 새 AUX 버스 트랙''이며 둘 다 같은 \texttt{AuxReturn} 트랙을 만듭니다. 믹싱 권에서는 AUX 버스 트랙, 이 장에서는 AUX 리턴이라 부릅니다.
@@ -33,11 +33,11 @@
 생성 항목으로 제공되지 않고 메뉴에도 그 항목이 없습니다. MCP \texttt{yeban\_edit\_notes}의 \texttt{ops[]}에 있는 \texttt{kind} = \texttt{addTrack} 형태에 \texttt{Master}를 넘기면
 기존 마스터 버스 트랙을 지목해 분명히 거부하며, 두 번째 트랙을 조용히 만들지 않습니다.
 
-새 트랙의 기본 이름은 「종류 접두사 + 같은 종류의 기존 트랙 수 + 1」입니다. MIDI 트랙은 \texttt{MIDI 1}, \texttt{MIDI 2}, \ldots{}, 오디오 트랙은 \texttt{Audio 1}, \ldots{}, Aux 버스 트랙은 \texttt{Aux 1}, \ldots{} 입니다. 같은 종류의 트랙만 세므로, 삭제한 뒤 새로 만들면 기존 트랙과 같은 이름이 될 수 있습니다. 이름의 유일성은 보장되지 않습니다. MIDI 트랙을 만들면 첫 번째 슬롯(slot 0)에 내장 신시사이저가 자동으로 삽입되어 새 트랙에서 바로 소리가 납니다. 오디오 트랙과 Aux 버스 트랙에는 악기가 자동으로 삽입되지 않습니다.
+새 트랙의 기본 이름은 「종류 접두사 + 같은 종류의 기존 트랙 수 + 1」입니다. MIDI 트랙은 \texttt{MIDI 1}, \texttt{MIDI 2}, \ldots{}, 오디오 트랙은 \texttt{Audio 1}, \ldots{}, Aux 버스 트랙은 \texttt{Aux 1}, \ldots{} 입니다. 같은 종류의 트랙만 세므로, 삭제한 뒤 새로 만들면 기존 트랙과 같은 이름이 될 수 있습니다. 이름의 유일성은 보장되지 않습니다. MIDI 트랙을 만들면 첫 번째 슬롯\index{슬롯 (slot)}(slot 0)에 내장 신시사이저가 자동으로 삽입되어 새 트랙에서 바로 소리가 납니다. 오디오 트랙과 Aux 버스 트랙에는 악기가 자동으로 삽입되지 않습니다.
 
 「선택한 트랙 삭제」는 선택한 트랙을 제거한다.
 
-가사는 네 번째 트랙 유형이 아닙니다. 프로젝트 수준의 ``Lyrics timeline''(가사 타임라인)은 제~\ref{ch:export-sharing}~장의 같은 이름 절을 보십시오. 믹싱이나 라우팅에는 참여하지 않습니다.
+가사는 네 번째 트랙 유형이 아닙니다. 프로젝트 수준의 ``Lyrics timeline''(가사 타임라인\index{가사 타임라인 (lyrics timeline)})은 제~\ref{ch:export-sharing}~장의 같은 이름 절을 보십시오. 믹싱이나 라우팅에는 참여하지 않습니다.
 
 \subsection{트랙 헤더}
 
@@ -129,7 +129,7 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제~\ref{ch:piano-roll}~장
 
 \begin{itemize}
   \item \textbf{이동}: 드래그하여 위치를 바꾸고, 양쪽 가장자리를 드래그하여 크기를 조절한다.
-  \item \textbf{복사 / 붙여넣기 / 잘라내기}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X로, 편집 메뉴 그룹과 일치한다. 붙여넣기는 현재 선택된 트랙의 재생 헤드 위치에 떨어집니다. 첫 번째 복사본이 재생 헤드에 닿고, 나머지는 원래 시작점의 차이대로 이어지며 상대 오프셋이 그대로 유지됩니다. 붙여넣기 전에 대상 트랙을 선택하고 재생 헤드를 떨어질 위치로 옮기세요. 마스터 버스는 붙여넣기를 받지 않습니다. 클립보드는 애플리케이션 프로세스에 속하며 프로젝트를 전환해도 비워지지 않습니다. 오디오 클립을 다른 프로젝트에 붙여넣기 전에 같은 오디오 자산을 해당 프로젝트에 먼저 가져오세요. 붙여넣기마다 대상 프로젝트의 자산 풀을 미리 대조하며, 자산이 없으면 그 묶음 전체를 즉시 거부하고 먼저 가져오라고 안내합니다. 클립은 만들어지지 않고 dangling 참조도 남지 않습니다(저장 시 MissingAsset 거부는 마지막 방어선일 뿐입니다). MIDI 클립은 자산 이전이 필요하지 않습니다.
+  \item \textbf{복사 / 붙여넣기 / 잘라내기}: Cmd/Ctrl+C, Cmd/Ctrl+V, Cmd/Ctrl+X로, 편집 메뉴 그룹과 일치한다. 붙여넣기는 현재 선택된 트랙의 재생 헤드 위치에 떨어집니다. 첫 번째 복사본이 재생 헤드에 닿고, 나머지는 원래 시작점의 차이대로 이어지며 상대 오프셋이 그대로 유지됩니다. 붙여넣기 전에 대상 트랙을 선택하고 재생 헤드를 떨어질 위치로 옮기세요. 마스터 버스는 붙여넣기를 받지 않습니다. 클립보드\index{클립보드}는 애플리케이션 프로세스에 속하며 프로젝트를 전환해도 비워지지 않습니다. 오디오 클립을 다른 프로젝트에 붙여넣기 전에 같은 오디오 자산을 해당 프로젝트에 먼저 가져오세요. 붙여넣기마다 대상 프로젝트의 자산 풀을 미리 대조하며, 자산이 없으면 그 묶음 전체를 즉시 거부하고 먼저 가져오라고 안내합니다. 클립은 만들어지지 않고 dangling 참조도 남지 않습니다(저장 시 MissingAsset 거부는 마지막 방어선일 뿐입니다). MIDI 클립은 자산 이전이 필요하지 않습니다.
   \item \textbf{클립보드 모델}: 애플리케이션에는 서로 배타적인 세 개의 클립보드(클립, 노트, 오토메이션)가 있으며, 어느 하나를 복사/잘라내면 나머지 둘이 비워집니다. 붙여넣기는 노트 $>$ 오토메이션 $>$ 클립 우선순위로 선택됩니다. 노트 선택도 클립 선택도 없으면 Cmd/Ctrl+C는 현재 선택된 트랙의 모든 오토메이션 포인트를 복사합니다.
   \item \textbf{분할}: 클립을 선택하고 Cmd/Ctrl+T를 눌러 재생 헤드에서 자른다.
 \end{itemize}
@@ -156,6 +156,9 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제~\ref{ch:piano-roll}~장
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+% cli-switch registry: R1558-1
+\textbf{명령줄 샘플러, 샘플 편집, 슬라이스 스위치.} 악기를 올리고 샘플을 자르는 데는 스위치가 아홉 개 있습니다. \texttt{--track-sampler <path>} 는 SFZ 하나를 트랙에 올리고(반복 가능하며 묶음 전체가 한 번의 확정이라 되돌리기 한 번에 모두 취소됩니다), \texttt{--sampler-track <trackId>} 는 대상 트랙을 지정하며(생략하면 식별자 순서의 첫 비마스터 트랙, 마스터 버스는 사용 가능한 식별자를 나열하며 단호히 거부합니다), \texttt{--sample-edit-layers <list>} 는 \texttt{--edit-samples} 가 합성할 인공 벨로시티 레이어를 고르고(기본 \texttt{mf,f}), \texttt{--sample-edit-no-tune} 은 음정 보정을 건너뛰며, \texttt{--sample-edit-report-only} 는 오디오를 쓰지 않고 측정과 보고만 하고, \texttt{--slice-base-key <0..127>} 는 \texttt{--slice-audio} 의 0번 슬라이스 근음을 정하며(기본 60 = C4, 슬라이스마다 증가), \texttt{--slice-cuts <초 csv>} 는 온셋\index{온셋 (onset)} 검출을 명시적 절단점으로 대체하고, \texttt{--slice-min-gap-ms <ms>} 는 절단점 최소 간격(기본 80), \texttt{--slice-threshold-db <db>} 는 검출 절대 하한(기본 $-50$ dBFS)을 정합니다. 아홉 중 여덟은 \texttt{--sample-edit-layers} 처럼 수식 스위치이며 단독으로 주면 사용법 오류(종료 코드 2)입니다. 자세한 규칙은 \texttt{docs/cli-reference.md} 제1·2·7절에 있습니다.
+
 \subsection{클립 이름 바꾸기}
 
 어레인지먼트에서 클립을 오른쪽 클릭하고 「클립 이름 바꾸기」를 선택하면 클립 위에 인라인 입력란이 나타난다(이전 이름이 전체 선택되어 있어 입력하면 바로 바뀐다). Enter를 눌러 확정하면 이름 변경이 \texttt{Op::SetClipName} 한 건으로 제출되므로 실행 취소 한 번으로 되돌릴 수 있다. Esc를 누르거나 다른 곳을 클릭하면 변경 없이 취소된다. 빈 이름은 현재 모델 상태에서 허용된다. 모델이 빈 이름을 검사하지 않으므로 여기서 비어 있지 않아야 한다는 제약을 새로 만들지 않는다. 이름이 바뀌지 않으면 아무것도 제출되지 않는다. (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}, \texttt{crates/yeban-app/src/elements.rs})
@@ -172,7 +175,7 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제~\ref{ch:piano-roll}~장
   \item \textbf{인접 클립 병합}：이 클립을 인접 클립과 하나로 병합한다.
   \item \textbf{시작점을 재생 헤드까지 자르기}：클립 시작점을 재생 헤드 위치로 옮깁니다.
   \item \textbf{끝점을 재생 헤드까지 자르기}：클립 끝점을 재생 헤드 위치로 옮깁니다.
-  \item \textbf{1박 페이드 인}：페이드 인을 1박(960 tick)으로 설정하고, 페이드 아웃은 그대로 둡니다.
+  \item \textbf{1박 페이드 인}：페이드 인\index{페이드 인 / 페이드 아웃 (fade-in / fade-out)}을 1박(960 tick)으로 설정하고, 페이드 아웃은 그대로 둡니다.
   \item \textbf{1박 페이드 아웃}：페이드 아웃을 1박(960 tick)으로 설정하고, 페이드 인은 그대로 둡니다. 짧은 클립에서 1박 또는 1마디 목표(다른 쪽 현재값과 합쳐)가 클립 길이를 넘으면 전체 동작이 거부되며, 클램프도 부분 적용도 되지 않습니다.
   \item \textbf{1마디 페이드 인}：페이드 인을 1마디로 설정합니다. 현재 박자표에 따라 환산하며, 박자 그리드를 쓸 수 없으면 이유를 알려주며 거부합니다.
   \item \textbf{1마디 페이드 아웃}：페이드 아웃을 1마디로 설정합니다. 현재 박자표에 따라 환산하며, 박자 그리드를 쓸 수 없으면 이유를 알려주며 거부합니다.
@@ -231,6 +234,8 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제~\ref{ch:piano-roll}~장
 
 탄성 스트레치/피치 시프트는 인스펙터 「탄성 · 스트레치 5\% / 피치 10 센트」 카드에 있다: stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200, 5\%/10센트 단계와 GUI 단계 양자화 반올림; 풀 항목 단위 공유로 같은 클립의 모든 배치가 함께 바뀌며, 배치 길이만 바꾸는 가장자리 드래그와 다르다; 항등값은 저장되지 않고 reverse와 고정 순서로 겹친다. OTCP 매개변수와 제약: keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune), 모노 전용, OpenTune 미설정 시 오류, 이중 보정 거부, 동시성 상한 4, 비동기 폴링 제안 전달, 실패는 저장되지 않음(입구와 스냅 규칙은 제~\ref{ch:piano-roll}~장). MCP에는 setClipAudioTransform 쓰기 면이 없고 영수증 읽기만 가능, GUI는 쓰기 가능; MIDI transposeClip은 반음, 오디오 피치는 센트. 샘플 일괄 --edit-samples와 수정 스위치는 기본주파수 50--1000 Hz, $\pm$0.5센트 데드존, $\pm$1200 상한, 길이 불변, 보고/건너뜀. signalsmith 프리셋은 고정 시드, 포먼트 보존 없음, formant\_factor는 1.0만 허용. 실시간 Auto-Tune과 음표 드래그 튜닝은 없으며(noteOps는 MCP 통과만), 보정은 오프라인 비동기 전체 클립 snap이다.
 
+샘플과 플러그인의 환경 변수 추가 등록: \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256}은 \texttt{YEBAN\_OPENTUNE\_BIN}과 나란히 OpenTune 바이너리를 64자리 16진 SHA-256 지문에 고정하며, 일치하지 않으면 실행을 거부합니다. \texttt{YEBAN\_TRACK\_SLOTS}는 보이스 풀의 트랙 슬롯 수(기본 1024)를 덮어쓰고, 잘못된 값은 크게 경고한 뒤 기본값으로 되돌리며 조용히 0이 되지 않습니다. \texttt{YEBAN\_WAVEFORM\_CACHE\_DIR}이 비어 있지 않으면 파형 캐시를 그 디렉터리로 옮기고, 비어 있으면 플랫폼 캐시 디렉터리를 그대로 씁니다. \texttt{YEBAN\_PYTHON}이 비어 있지 않으면 유일한 Python 인터프리터가 되며 대체나 탐색은 없습니다. 실제로 Python 3가 실행되는 것을 지정하세요.
+
 \subsection{엘라스틱 오디오와 피치 시프트: 세 가지 거부}
 
 \begin{itemize}
@@ -240,7 +245,7 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제~\ref{ch:piano-roll}~장
 \end{itemize}
 
 늘이기에는 지점별 마커(warp markers, 워프 마커)가 없다. 오디오 클립은 클립 전체에 단일
-비율로 늘어나며, 워프 마커도 드래그로 맞추는 편집면도 없다. 특정 과도를
+비율로 늘어나며, 워프 마커도 드래그로 맞추는 편집면도 없다. 특정 과도\index{과도 (transient)}를
 그리드에 맞추려면 클립을 나눠 조각을 옮기거나, 슬라이싱 출구로 다시 자른다
 (악기편 4장 참조).
 
@@ -355,12 +360,12 @@ Session 매트릭스는 트랙을 열, 장면을 행으로 배치합니다. 오�
 각 셀은 (장면, 트랙) 슬롯입니다. 슬롯의 점유 여부는 프로젝트의 \texttt{SceneV3}
 \texttt{slots} 참조만으로 결정됩니다. 키는 트랙 ID, 값은 그 트랙에 이미 있는
 배치입니다. 셀에는 배치가 가리키는 클립 이름이 표시되고, 참조가 없으면 «빈 슬롯»으로
-표시됩니다. 슬롯은 참조를 저장할 뿐 복사하지 않습니다. 위치, 길이, 음소거, 테이크
+표시됩니다. 슬롯은 참조를 저장할 뿐 복사하지 않습니다. 위치, 길이, 음소거, 테이크\index{테이크 (take)}
 그룹의 유일한 사실 원천은 여전히 배치입니다. 루프 녹음의 여러 바퀴 테이크는 첫 바퀴의 같은 클립에 테이크 그룹으로 걸립니다(제~\ref{ch:recording-audio}~장 참조). 화면에서는 아직 테이크를 바꿀 수 없습니다. 프로젝트 검증은 트랙 존재, 배치가 해당
 트랙 소속일 것, 클립 풀 항목 존재를 요구합니다. 현재 화면에는 슬롯을 드래그해 넣는
 진입점이 없습니다.
 
-테이크 그룹과 comp 활성 구간의 현재 상태를 명시합니다. 모델에서 각 배치에는 최대 하나의 \texttt{TakeGroup}이 붙습니다. 후보 테이크 목록, 활성 인덱스 \texttt{active\_take}, 그리고 comp 활성 구간 \texttt{comp\_regions}입니다(각 \texttt{CompRegion}은 배치 시작을 기준으로 한 tick 구간으로 \texttt{start\_tick}을 포함하고 \texttt{end\_tick}을 포함하지 않으며, 그 구간에서 대신 재생할 후보 테이크를 지정합니다. 구간이 비어 있으면 배치 전체가 활성 테이크를 재생하고, 렌더링은 구간 경계에서 세그먼트를 자릅니다). 그러나 comp 구간에는 편집 진입점이 없습니다. GUI, MCP, CLI, TUI 어디에도 \texttt{comp\_regions} 쓰기 면이 없고, 유일한 생산자는 녹음 착지로 옛 그룹의 \texttt{comp\_regions}를 그대로 보존합니다. 프로젝트 파일에 이미 comp 구간이 있으면 재생과 검증은 이를 인정하지만 앱 안에서는 바꿀 수 없습니다. 삭제는 테이크 그룹에 막힙니다. 테이크 그룹을 가진 배치는 삭제할 수 없고, 그런 배치를 담은 트랙도 삭제할 수 없습니다(\texttt{TakeGroupBlocksRemoval}). 그룹 해제 진입점도 없어서 한 번 그룹화되면 그 배치와 트랙은 앱 안에서 지울 수 없습니다. 새로 녹음한 바퀴는 자동으로 활성화되지 않습니다. 착지는 항상 \texttt{active\_take}를 0(첫 바퀴)으로 쓰고 새 바퀴는 후보로 추가만 됩니다. 파일의 \texttt{active\_take}가 0이 아니면 다음 착지는 활성 테이크와 배치 클립이 일치하지 않아 검증에서 거부됩니다(\texttt{TakeGroupActiveMismatch}). 배치 복제는 테이크 그룹을 가져가지 않습니다. 복사본은 새 클립과 새 배치이며 현재 클립만 재생합니다. 장면 셀 실행도 테이크 그룹을 가져가지 않습니다. 실행 투영은 테이크 그룹을 비우고 배치 클립 자체만 재생하며 comp 구간은 재생하지 않습니다. 검증 규칙: 후보는 비어 있지 않고 중복이 없으며 오디오 클립만 허용됩니다. \texttt{active\_take}는 범위 안이어야 합니다. 루프 배치에는 테이크 그룹을 붙일 수 없습니다. comp 구간은 시작이 끝보다 앞이고, 끝이 배치 길이를 넘지 않으며, 순서가 바르고 겹치지 않고, 지정 테이크가 범위 안이어야 합니다. 동명이의에 주의하십시오. 편곡권의 comping은 반주 짜임(화음 받침)을 뜻하며, 여기서 말하는 테이크 comp(여러 바퀴 중 골라 붙이기)와는 다릅니다.
+테이크 그룹과 comp 활성 구간\index{comp 활성 구간 (CompRegion)}의 현재 상태를 명시합니다. 모델에서 각 배치에는 최대 하나의 \texttt{TakeGroup}이 붙습니다. 후보 테이크 목록, 활성 인덱스 \texttt{active\_take}, 그리고 comp 활성 구간 \texttt{comp\_regions}입니다(각 \texttt{CompRegion}은 배치 시작을 기준으로 한 tick 구간으로 \texttt{start\_tick}을 포함하고 \texttt{end\_tick}을 포함하지 않으며, 그 구간에서 대신 재생할 후보 테이크를 지정합니다. 구간이 비어 있으면 배치 전체가 활성 테이크를 재생하고, 렌더링은 구간 경계에서 세그먼트를 자릅니다). 그러나 comp 구간에는 편집 진입점이 없습니다. GUI, MCP, CLI, TUI 어디에도 \texttt{comp\_regions} 쓰기 면이 없고, 유일한 생산자는 녹음 착지로 옛 그룹의 \texttt{comp\_regions}를 그대로 보존합니다. 프로젝트 파일에 이미 comp 구간이 있으면 재생과 검증은 이를 인정하지만 앱 안에서는 바꿀 수 없습니다. 삭제는 테이크 그룹에 막힙니다. 테이크 그룹을 가진 배치는 삭제할 수 없고, 그런 배치를 담은 트랙도 삭제할 수 없습니다(\texttt{TakeGroupBlocksRemoval}). 그룹 해제 진입점도 없어서 한 번 그룹화되면 그 배치와 트랙은 앱 안에서 지울 수 없습니다. 새로 녹음한 바퀴는 자동으로 활성화되지 않습니다. 착지는 항상 \texttt{active\_take}를 0(첫 바퀴)으로 쓰고 새 바퀴는 후보로 추가만 됩니다. 파일의 \texttt{active\_take}가 0이 아니면 다음 착지는 활성 테이크와 배치 클립이 일치하지 않아 검증에서 거부됩니다(\texttt{TakeGroupActiveMismatch}). 배치 복제는 테이크 그룹을 가져가지 않습니다. 복사본은 새 클립과 새 배치이며 현재 클립만 재생합니다. 장면 셀 실행도 테이크 그룹을 가져가지 않습니다. 실행 투영은 테이크 그룹을 비우고 배치 클립 자체만 재생하며 comp 구간은 재생하지 않습니다. 검증 규칙: 후보는 비어 있지 않고 중복이 없으며 오디오 클립만 허용됩니다. \texttt{active\_take}는 범위 안이어야 합니다. 루프 배치에는 테이크 그룹을 붙일 수 없습니다. comp 구간은 시작이 끝보다 앞이고, 끝이 배치 길이를 넘지 않으며, 순서가 바르고 겹치지 않고, 지정 테이크가 범위 안이어야 합니다. 동명이의에 주의하십시오. 편곡권의 comping은 반주 짜임(화음 받침)을 뜻하며, 여기서 말하는 테이크 comp(여러 바퀴 중 골라 붙이기)와는 다릅니다.
 
 점유된 셀을 누르면 그 셀만의 클립 실행 요청을 보냅니다. 빈 셀은 매트릭스 아래 상태
 줄에 이유만 쓰고 엔진에는 아무것도 보내지 않습니다. 요청이 실제로 엔진에 도달하려면
@@ -374,7 +379,7 @@ Session은 믹서 스냅샷을 저장하거나 불러오지 않습니다. 프로
 
 실행 퀀타이즈는 아홉 단계입니다(\texttt{LaunchQuantization}): \texttt{Off}(퀀타이즈 없음, 즉시), \texttt{Bar}(1마디, 기본값), \texttt{TwoBars}(2마디), \texttt{FourBars}(4마디), \texttt{EightBars}(8마디), \texttt{HalfBeat}(1/2박), \texttt{QuarterBeat}(1/4박), \texttt{EighthBeat}(1/8박), \texttt{SixteenthBeat}(1/16박). 상단 바 실행 퀀타이즈 메뉴의 아홉 행과 1대1로 대응하며, 프로젝트 기본값은 \texttt{Bar}입니다.
 
-MCP 도구 \texttt{yeban\_launch\_scene}은 필수 \texttt{sceneId}(현재 프로젝트 안 장면의 ULID이며, 프로젝트 밖 장면은 첫 장면으로 대체하지 않고 명시적으로 거부됩니다)만 받아 행 실행을 호스트에 비동기로 넘깁니다. 성공 응답은 넘겼다는 뜻일 뿐(\texttt{queued}) 이미 적용됐다는 뜻이 아니며(\texttt{applied}는 항상 false), 적용 시점은 프로젝트의 실행 퀀타이즈 설정을 따르고, 요청은 장면 식별자, 템포 오버라이드, 퀀타이즈 설정, 박자표만 담아 슬롯 클립을 실행하지 않습니다. 화면에서는 장면을 실행만 할 수 있습니다. 새로 만들기, 이름 바꾸기, 템포나 색 바꾸기 입구가 없으며, 장면 쓰기는 MCP 연산 \texttt{setScene}을 거칩니다(\texttt{create}가 새로 만들기와 갱신을 구분하고, 필드는 \texttt{name}/\texttt{tempo}/\texttt{color}이며, null은 템포 오버라이드나 색을 지웁니다). 믹서 스냅샷과 장면별 믹서 파라미터 불러오기는 아예 존재하지 않습니다: \texttt{SceneV3}에는 id, name, tempo, color, slots만 있고 믹서 파라미터가 없습니다. 별도로 MCP 도구 \texttt{yeban\_preset\_bypass}는 한 트랙의 프리셋 바이패스를 전환하며(\texttt{trackId}와 \texttt{bypassed}, 제안 경로), 장면과는 무관합니다.
+MCP 도구 \texttt{yeban\_launch\_scene}은 필수 \texttt{sceneId}(현재 프로젝트 안 장면의 ULID\index{ULID}이며, 프로젝트 밖 장면은 첫 장면으로 대체하지 않고 명시적으로 거부됩니다)만 받아 행 실행을 호스트에 비동기로 넘깁니다. 성공 응답은 넘겼다는 뜻일 뿐(\texttt{queued}) 이미 적용됐다는 뜻이 아니며(\texttt{applied}는 항상 false), 적용 시점은 프로젝트의 실행 퀀타이즈 설정을 따르고, 요청은 장면 식별자, 템포 오버라이드, 퀀타이즈 설정, 박자표만 담아 슬롯 클립을 실행하지 않습니다. 화면에서는 장면을 실행만 할 수 있습니다. 새로 만들기, 이름 바꾸기, 템포나 색 바꾸기 입구가 없으며, 장면 쓰기는 MCP 연산 \texttt{setScene}을 거칩니다(\texttt{create}가 새로 만들기와 갱신을 구분하고, 필드는 \texttt{name}/\texttt{tempo}/\texttt{color}이며, null은 템포 오버라이드나 색을 지웁니다). 믹서 스냅샷과 장면별 믹서 파라미터 불러오기는 아예 존재하지 않습니다: \texttt{SceneV3}에는 id, name, tempo, color, slots만 있고 믹서 파라미터가 없습니다. 별도로 MCP 도구 \texttt{yeban\_preset\_bypass}는 한 트랙의 프리셋 바이패스를 전환하며(\texttt{trackId}와 \texttt{bypassed}, 제안 경로), 장면과는 무관합니다.
 
 \section{트랙 간 드래그와 트랙 변경}
 
@@ -384,7 +389,7 @@ MCP 도구 \texttt{yeban\_launch\_scene}은 필수 \texttt{sceneId}(현재 프�
 "整组拖动被拒：有成员会越出轨道范围（已保持原轨原位）"(멤버가 트랙 범위를 벗어납니다. 모두 원래 위치 유지), 타임라인
 시작점을 넘으면 "整组拖动被拒：有成员会越过时间轴起点（已保持组内间距）"(멤버가 타임라인 시작점을 넘습니다. 그룹 내 간격 유지)로 표시하고, 상태 텍스트는 실패 색으로 "整组未移动"(그룹이 이동하지 않음)을 씁니다(무반응이
 아닙니다). 트랙 행 기하를 읽을 수 없으면 행 변위를 0으로 고정하고(가로 클램프만 적용)
-같은 영수증을 표시합니다.판정 기준은 멤버 트랙의 행 인덱스를 모두 읽을 수 있어야 한다는 것입니다. 행 인덱스 하나라도 읽을 수 없으면 세로 변위가 0이 됩니다.
+같은 영수증을 표시합니다.판정 기준\index{판정 기준 (test criterion)}은 멤버 트랙의 행 인덱스를 모두 읽을 수 있어야 한다는 것입니다. 행 인덱스 하나라도 읽을 수 없으면 세로 변위가 0이 됩니다.
 
 
 \section{플러그인, SFZ 및 샘플 라이브러리}
@@ -402,7 +407,7 @@ MCP 도구 \texttt{yeban\_launch\_scene}은 필수 \texttt{sceneId}(현재 프�
         합쳐 셉니다.
         망가진 모듈은 전체 스캔을 중단하지 않고 이유가 붙은 빨간 "실패" 줄로
         목록에 남습니다.
-        CLAP 악기와 이펙트도 같은 스캔에서 같은 디렉터리를 훑어 같은 목록에 나옵니다.
+        CLAP 악기와 이펙트도 같은 스캔에서 같은 디렉터리를 훑어 같은 목록에 나옵니다.이 입력란은 세션 상태입니다. 패널을 닫았다 다시 열어도 입력한 디렉터리가 그대로 남고, 비워지는 것은 앱 재시작 시점뿐입니다---\texttt{settings.json}에도 프로젝트 파일에도 쓰지 않습니다.
   \item \textbf{불러오기}: "사용 가능" 줄을 고르고 "현재 트랙에 불러오기"를
         누릅니다. 불러오기는 검증 불러오기를 하며, 원래 오류는 빨간 오류 줄에
         나옵니다. 다른 기본 플러그인으로 대신하지 않습니다. \texttt{.jsfx} 경로를 넣어 ysfx에 주입할 수도 있습니다(선택 사항, GUI 전용). 자세한 내용은 instruments 안내서 ch07을 참조하십시오.
@@ -721,7 +726,7 @@ $2.0$ s 상한에 잘립니다. 핑퐁은 교차 피드백으로 반복마다 �
 
 \subsection{더커(Ducker): \texttt{gate\_mode} $=2$}
 
-위 표의 마지막 그룹이 노이즈 게이트 그룹(gate)이다. \texttt{gate\_mode}는 $0$이 게이트, $1$이 익스팬더, $2$가 더커이며 기본값은 $0$이다. 더커 모드에서 검파기는 사이드체인 키 신호를 본다(키 소스 연결은 제~\ref{ch:mixer-overview}~장의 사이드체인 키 소스 절 참조). 키 신호가 \texttt{gate\_threshold\_db}를 넘으면 이 트랙의 프로그램 신호가 낮아지고, 키 신호 자체는 믹스에 들어가지 않는다. \texttt{gate\_range\_db}가 더킹 깊이의 상한이다---프로그램을 어디까지 깊이 누르는지(음수 값. $0$은 더킹 없음, $-12$는 최대 $12$ dB 낮춤). \texttt{gate\_ratio}는 감쇠 기울기, \texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s}는 눌림·유지·복귀 시간, \texttt{gate\_hysteresis\_db}는 스레시홀드 근처 떨림 방지, \texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz}는 검파 신호만 필터링한다(기본값 $0$/$20000$은 바이패스). \texttt{gate\_mode}만 바꿔서는 프리셋이 적용되지 않는다. 권장 더커 시작값은 하나씩 써야 한다: threshold $-24$ dB, range $-12$ dB, ratio $10$, attack $0.005$ s, hold $0.05$ s, release $0.2$ s, hysteresis $2$ dB, hpf $80$ Hz. \texttt{NoiseGate}를 한 번에 삽입하면 삽입 시드(range $-60$ dB, ratio $10$, attack $0.002$ s, hold $0.05$ s, release $0.12$ s)로 노브가 놓인다. 이는 초기 노브 위치이며 위 표의 계약 기본값이 아니다.
+위 표의 마지막 그룹이 노이즈 게이트 그룹(gate)이다. \texttt{gate\_mode}는 $0$이 게이트, $1$이 익스팬더, $2$가 더커이며 기본값은 $0$이다. 더커 모드에서 검파기는 사이드체인\index{사이드체인 (sidechain)} 키 신호를 본다(키 소스 연결은 제~\ref{ch:mixer-overview}~장의 사이드체인 키 소스 절 참조). 키 신호가 \texttt{gate\_threshold\_db}를 넘으면 이 트랙의 프로그램 신호가 낮아지고, 키 신호 자체는 믹스에 들어가지 않는다. \texttt{gate\_range\_db}가 더킹 깊이의 상한이다---프로그램을 어디까지 깊이 누르는지(음수 값. $0$은 더킹 없음, $-12$는 최대 $12$ dB 낮춤). \texttt{gate\_ratio}는 감쇠 기울기, \texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s}는 눌림·유지·복귀 시간, \texttt{gate\_hysteresis\_db}는 스레시홀드 근처 떨림 방지, \texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz}는 검파 신호만 필터링한다(기본값 $0$/$20000$은 바이패스). \texttt{gate\_mode}만 바꿔서는 프리셋이 적용되지 않는다. 권장 더커 시작값은 하나씩 써야 한다: threshold $-24$ dB, range $-12$ dB, ratio $10$, attack $0.005$ s, hold $0.05$ s, release $0.2$ s, hysteresis $2$ dB, hpf $80$ Hz. \texttt{NoiseGate}를 한 번에 삽입하면 삽입 시드(range $-60$ dB, ratio $10$, attack $0.002$ s, hold $0.05$ s, release $0.12$ s)로 노브가 놓인다. 이는 초기 노브 위치이며 위 표의 계약 기본값이 아니다.
 
 GUI에는 더커(노이즈 게이트도) 편집기가 없다. 랙 버튼도 파라미터 패널도 없으므로 화면에서 노브를 찾지 말 것. 장착은 \texttt{fx:gate} 명령이나 MCP의 \texttt{insertDevice}(기기 \texttt{NoiseGate})로 하고, 파라미터는 프로젝트 데이터, MCP 또는 오토메이션 레인으로 쓴다---열 개 파라미터 모두 자동화할 수 있고, 점 별칭 \texttt{gate.*}는 밑줄 이름과 동등하다. 검파 타입은 파라미터 계약에 없으며 항상 피크 검파이다.
 
@@ -763,7 +768,7 @@ GUI에는 더커(노이즈 게이트도) 편집기가 없다. 랙 버튼도 파�
         다시 묻지 않습니다. 점검 기록 \texttt{.sfz-doctor.json}이 손상되면 \texttt{.sfz-doctor.json.corrupt-<나노초>}로 이름을 바꿔 격리합니다(이름이 겹치면 \texttt{-1}부터 \texttt{-99}까지 접미사를 붙입니다). 격리에 실패하면 해당 라이브러리의 기록을 신뢰할 수 없다고 화면이 크게 경고합니다.
 \end{itemize}
 
-\textbf{수치 경계}: 팩 하나의 다운로드 바이트와 압축 해제 총량은 각각 20 GiB가 상한이며 넘으면 중단합니다. 다운로드 읽기 시간 초과(읽기 사이 최대 무응답)는 45 s, 연결 시간 초과는 30 s이며 다운로드 전체의 벽시계 상한은 없습니다. 카탈로그 가져오기는 연결·전체 각각 30 s, 카탈로그 크기 상한 4 MiB, 형식은 버전 1만 받습니다. 다운로드 진행 갱신은 퍼센트 변화 시 또는 최소 200 ms 간격으로 제한됩니다. 원격 카탈로그 기본 주소는 \texttt{https://raw.githubusercontent.com/gradetwo/\allowbreak yeban-extras/main/sounds/catalog.json}입니다. \texttt{YEBAN\_SOUND\_CATALOG\_URL}로 주소를 덮어쓸 수 있고, \texttt{YEBAN\_SOUND\_CATALOG\_FILE}은 로컬 카탈로그 파일 읽기로 바꿉니다(파일이 주소보다 우선). \texttt{YEBAN\_SOUND\_CATALOG\_SHA256}이 비어 있지 않으면 분석 전에 카탈로그 본문의 SHA-256 대조를 강제합니다. 한편 GUI 다운로드 영역의 실제 데이터 원본은 내장 매니페스트이며, 위 원격 카탈로그 가져오기는 터미널 음원 패널용입니다. 다운로드 임시 영역은 라이브러리 루트 아래 \texttt{.incoming}(스캔에서 건너뜀, 화면에 보이지 않음)이고, 설치된 팩 디렉터리에는 마커 파일 \texttt{.yeban-pack.json}(id/name/version/sha256)이 있습니다. 설치된 항목 id에는 접두사가 붙어 내장은 \texttt{builtin:<디렉터리명>}(삭제 불가), 사용자 라이브러리는 \texttt{user:<디렉터리명>}입니다.
+\textbf{수치 경계}: 팩 하나의 다운로드 바이트와 압축 해제 총량은 각각 20 GiB가 상한이며 넘으면 중단합니다. 다운로드 읽기 시간 초과(읽기 사이 최대 무응답)는 45 s, 연결 시간 초과는 30 s이며 다운로드 전체의 벽시계 상한은 없습니다. 카탈로그 가져오기는 연결·전체 각각 30 s, 카탈로그 크기 상한 4 MiB, 형식은 버전 1만 받습니다. 다운로드 진행 갱신은 퍼센트 변화 시 또는 최소 200 ms 간격으로 제한됩니다. 원격 카탈로그 기본 주소는 \url{https://raw.githubusercontent.com/gradetwo/yeban-extras/main/sounds/catalog.json}입니다. \texttt{YEBAN\_SOUND\_CATALOG\_URL}로 주소를 덮어쓸 수 있고, \texttt{YEBAN\_SOUND\_CATALOG\_FILE}은 로컬 카탈로그 파일 읽기로 바꿉니다(파일이 주소보다 우선). \texttt{YEBAN\_SOUND\_CATALOG\_SHA256}이 비어 있지 않으면 분석 전에 카탈로그 본문의 SHA-256 대조를 강제합니다. 한편 GUI 다운로드 영역의 실제 데이터 원본은 내장 매니페스트이며, 위 원격 카탈로그 가져오기는 터미널 음원 패널용입니다. 다운로드 임시 영역은 라이브러리 루트 아래 \texttt{.incoming}(스캔에서 건너뜀, 화면에 보이지 않음)이고, 설치된 팩 디렉터리에는 마커 파일 \texttt{.yeban-pack.json}(id/name/version/sha256)이 있습니다. 설치된 항목 id에는 접두사가 붙어 내장은 \texttt{builtin:<디렉터리명>}(삭제 불가), 사용자 라이브러리는 \texttt{user:<디렉터리명>}입니다.
 
 단일 SFZ에는 두 가지 입구가 더 있습니다. "파일 $\to$ SFZ 악기 라이브러리 불러오기..."
 는 SFZ 하나를 불러오고 리전 수와 한 음의 시험을 보고합니다. 믹서 채널 스트립의
@@ -779,7 +784,7 @@ SFZ가 참조하는 샘플이 빠져 있으면 불러오기 입구는 \textbf{�
 
 라이브러리 루트는 \texttt{YEBAN\_SAMPLE\_LIBRARY}로 정해집니다(비어 있지 않으면 그대로, 호출마다 재읽기). 비어 있으면 플랫폼 기본값: macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}, Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples}(기본 \texttt{\textasciitilde/.local/share/yeban/samples}), Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}. 목록은 \texttt{assets/samples/manifest.json} 필터 결과이며 디렉터리 스캔이 아니므로 직접 넣은 SFZ는 나오지 않고, 해석 불가한 매니페스트는 조용히 빈 목록이 되며, 결과는 2초 캐시 후 백그라운드 갱신, 실행 중 교체는 재시작 필요. 상대 SFZ 경로는 프로젝트 디렉터리 → 라이브러리 루트(\texttt{assets/samples} 접두사 제거) → 에셋/저장소 루트 → 작업 디렉터리 순으로 찾고 절대 경로는 그대로이며, 전부 실패하면 후보를 나열하고 과거 경로는 정밀 리디렉션되며 프로젝트 옆 동명 SFZ가 라이브러리 판을 가립니다(이 순서는 \texttt{sample=}에 적용되지 않음). 결손 시 구난 패널이 자동으로 열리고 “무시하고 다시 알리지 않음”은 프로젝트 단위이며 여섯 입구는 원음원 / 같은 종류 후보 / 로컬 SFZ / 스캔 재시도 / 사유 복사 / 음원 관리이고 Kind 추측은 틀릴 수 있습니다. 미설치 안내는 «采样库未安装，点此下载（9.4 GiB）»이고, 설치됨은 도장 \texttt{.yeban-samples-installed.json} 또는 비어 있지 않은 목록이며 디바이스 랙의 샘플 라이브러리 버튼은 설치 가능한 악기 목록이 비어 있는 동안에만 나타납니다. 미설치일 때는 “샘플 라이브러리 다운로드”, 설치 도장은 있으나 목록이 아직 비어 있으면 “샘플 라이브러리 검증”으로 표시되며(클릭하면 다운로드와 바이트 단위 검증을 다시 실행), 목록이 비어 있지 않은 정상 설치 상태에서는 버튼 자체가 숨겨지고 팩 단위 검증과 재설치는 음원 관리에서 합니다. 디바이스 스택 페이지의 같은 이름 버튼에는 이 표시 조건이 없어 상시 표시되며, 라벨은 역시 설치 상태에 따라 바뀝니다.
 
-\textbf{보이스 풀, 폴리포니, 피치 벤드와 포르타멘토}: 각 트랙의 SFZ 보이스 풀은 16 슬롯으로 고정됩니다(\texttt{SFZ\_VOICES\_PER\_TRACK}, 설정 불가). 풀이 가득 차면 희생자는 ``페이드아웃 중이 아님 $\to$ 트리거 순서가 가장 오래됨 $\to$ 인덱스 최소''로 선택되어 3 ms 지수 페이드 후 교체됩니다. 훔칠 보이스가 없으면 새 노트는 버려져 \texttt{dropped}에 세어지며 소리 나지 않습니다. 폴리포니 opcode는 16 슬롯에 겹쳐 트리거 시 먼저 적용됩니다: \texttt{note\_polyphony}는 같은 키 $\times$ 그룹의 동시 발음 수를 제한합니다(0 = 무제한). \texttt{note\_selfmask}가 on(기본)이면 새 노트보다 크지 않은 옛 보이스만 물러나고, off이면 같은 키 전부가 물러납니다. \texttt{polyphony}(별칭 \texttt{polyphony\_group})는 같은 그룹 내 음높이를 가로지른 총수를 제한합니다(0 = 무제한). 순서는 먼저 \texttt{note\_polyphony}, 다음 \texttt{polyphony}, 그다음 빈 슬롯이나 도둑질입니다. 피치 벤드 범위는 SFZ 파일에서 리전별로 선언합니다: \texttt{bend\_up} 기본 +200 센트, \texttt{bend\_down} $-200$ 센트, 끝점 $\pm9600$ 센트. 같은 트랙의 리전마다 다를 수 있습니다. 7비트 휠 중심은 64, 위는 \texttt{up $\times$ (wheel$-$64) / 63}, 아래는 \texttt{down $\times$ (64$-$wheel) / 64}입니다. 인터페이스에는 벤드 범위 컨트롤이 없습니다. 포르타멘토는 독립 opcode가 아니라 SFZ v2 pitch flex envelope(\texttt{egN\_*} 부분집합)로 구동됩니다: 기준은 이전에 트리거된 노트, 첫 노트는 미끄러지지 않으며 레가토와 비레가토 모두 미끄러집니다. 입력은 \texttt{egN\_pitch\_oncc140}(부호 있는 반음 차이) 또는 \texttt{egN\_pitch\_oncc141}(절댓값), \texttt{depth}는 반음당 센트, \texttt{time1}은 초(0 = 즉시, \texttt{egN\_time1\_onccY}로 변조 가능)입니다. 전역 스위치는 없으므로 멈추려면 \texttt{egN\_pitch\_oncc14x}를 삭제합니다. 동시에 미끄러지는 보이스는 하나뿐입니다(단일 \texttt{porta\_slot}). 새 노트가 이어받고 미끄러지던 보이스는 다음 프레임에 원래 음높이로 돌아갑니다. 여기서 포르타멘토는 샘플러 활음이며, 제~\ref{ch:export-sharing}~장의 MIDI 내보내기에서 자동화 활음을 피치 벤드 곡선으로 접는 것과 다릅니다. 같은 트랙에 여러 음원이 있으면 엔진 판정은 드럼 머신 $>$ SFZ $>$ 폴리포닉 악기입니다. 무시된 쪽을 들으려면 다른 쪽을 바이패스합니다.
+\textbf{보이스 풀, 폴리포니, 피치 벤드와 포르타멘토}: 각 트랙의 SFZ 보이스 풀은 16 슬롯으로 고정됩니다(\texttt{SFZ\_VOICES\_PER\_TRACK}, 설정 불가). 풀이 가득 차면 희생자는 ``페이드아웃 중이 아님 $\to$ 트리거\index{트리거 (trigger)} 순서가 가장 오래됨 $\to$ 인덱스 최소''로 선택되어 3 ms 지수 페이드 후 교체됩니다. 훔칠 보이스가 없으면 새 노트는 버려져 \texttt{dropped}에 세어지며 소리 나지 않습니다. 폴리포니 opcode는 16 슬롯에 겹쳐 트리거 시 먼저 적용됩니다: \texttt{note\_polyphony}는 같은 키 $\times$ 그룹의 동시 발음 수를 제한합니다(0 = 무제한). \texttt{note\_selfmask}가 on(기본)이면 새 노트보다 크지 않은 옛 보이스만 물러나고, off이면 같은 키 전부가 물러납니다. \texttt{polyphony}(별칭 \texttt{polyphony\_group})는 같은 그룹 내 음높이를 가로지른 총수를 제한합니다(0 = 무제한). 순서는 먼저 \texttt{note\_polyphony}, 다음 \texttt{polyphony}, 그다음 빈 슬롯이나 도둑질입니다. 피치 벤드 범위는 SFZ 파일에서 리전별로 선언합니다: \texttt{bend\_up} 기본 +200 센트, \texttt{bend\_down} $-200$ 센트, 끝점 $\pm9600$ 센트. 같은 트랙의 리전마다 다를 수 있습니다. 7비트 휠 중심은 64, 위는 \texttt{up $\times$ (wheel$-$64) / 63}, 아래는 \texttt{down $\times$ (64$-$wheel) / 64}입니다. 인터페이스에는 벤드 범위 컨트롤이 없습니다. 포르타멘토는 독립 opcode가 아니라 SFZ v2 pitch flex envelope(\texttt{egN\_*} 부분집합)로 구동됩니다: 기준은 이전에 트리거된 노트, 첫 노트는 미끄러지지 않으며 레가토와 비레가토 모두 미끄러집니다. 입력은 \texttt{egN\_pitch\_oncc140}(부호 있는 반음 차이) 또는 \texttt{egN\_pitch\_oncc141}(절댓값), \texttt{depth}는 반음당 센트, \texttt{time1}은 초(0 = 즉시, \texttt{egN\_time1\_onccY}로 변조 가능)입니다. 전역 스위치는 없으므로 멈추려면 \texttt{egN\_pitch\_oncc14x}를 삭제합니다. 동시에 미끄러지는 보이스는 하나뿐입니다(단일 \texttt{porta\_slot}). 새 노트가 이어받고 미끄러지던 보이스는 다음 프레임에 원래 음높이로 돌아갑니다. 여기서 포르타멘토는 샘플러 활음이며, 제~\ref{ch:export-sharing}~장의 MIDI 내보내기에서 자동화 활음을 피치 벤드 곡선으로 접는 것과 다릅니다. 같은 트랙에 여러 음원이 있으면 엔진 판정은 드럼 머신 $>$ SFZ $>$ 폴리포닉 악기입니다. 무시된 쪽을 들으려면 다른 쪽을 바이패스합니다.
 
 같은 피치 벤드에는 라이브 입력에서 두 갈래 경로가 있으니 하나로 보지 마십시오. 벤드 이벤트마다 7비트 \texttt{PitchBend}(\texttt{value14 >> 7}, 중심 64)와 14비트 정규화 \texttt{MpeExpression}(\texttt{midi\_live.rs})이 함께 발행됩니다. 7비트 쪽은 샘플러에만 닿아 리전의 \texttt{bend\_up} / \texttt{bend\_down}(기본 $\pm200$ 센트)으로 SFZ 보이스 재생 속도를 바꿉니다. 14비트 쪽은 내부 폴리 신시에만 MIDI 채널 단위로 닿습니다(마스터 채널 0은 $\pm2$ 반음, 멤버 채널 1--15는 $\pm48$ 반음, 제~\ref{ch:automation-modulation}~장 참조). 작용면이 달라 더해지지 않습니다. 7비트 쪽이 내부 신시에 쓰는 라이브 센트 오프셋(\texttt{set\_live\_bend\_cents})을 현재 렌더 경로가 읽지 않으므로 거기서 두 번 더해지지 않습니다. 해상도도 다릅니다. 7비트 쪽은 14비트 값의 하위 7비트(LSB)를 버리고, MPE 쪽은 \texttt{(value14 \& 0x3FFF)}로 14비트를 모두 보존한 뒤 정규화합니다.
 SFZ에는 이름이 붙은 확장 CC 상수가 네 개 있고 모두 127을 넘으므로 SFZ/ARIA 확장 계층에 속하며 표준 MIDI 0--127 컨트롤러가 아닙니다. 그래서 오토메이션 장의 CC 매핑 표에는 들어가지 않습니다. \texttt{*\_ccN} 같은 모듈레이션 대상으로 쓸 때는 다음과 같이 해석합니다.
@@ -838,7 +843,7 @@ GUI에는 반전과 클립 센드 조작자가 없고 패너도 인스펙터에 
 
 \textbf{무엇이 잠기는가:} 고정된 동안 모델은 \textbf{내용 변경}을 거부합니다 --- 노트 추가·삭제·이동, 벨로시티, 타이밍, 익스프레션, 피치 모양과 벤드 포인트; 클립 생성·이동·트림·분할·병합·삭제와 길이, 음소거 플래그, 오프셋, 루프, 페이드, 테이크; 트랙 자체 삭제; 트랙 간 클립 이동은 양 끝을 검사해 한쪽이라도 고정이면 전체를 거부합니다. \textbf{통과하는 것:} 음소거와 솔로, 볼륨·팬·센드 게인 세 가지 파라미터 대상, 트랙 이름과 색, 폴더 부모, arm 상태, 그리고 고정과 해제 자체(가드는 \texttt{crates/yeban-model/src/ops.rs}의 \texttt{check\_frozen\_target}). 모델 오류는 잠금 사유를 알리고 먼저 해제하라고 하지만, 일부 UI 진입점은 구체적 사유 없이 일반 거부 문구만 보여 줍니다.
 
-\textbf{장치 구조 편집 잠금:} 장치 삽입·삭제·이동, 바이패스, 이름 변경, 플러그인 바인딩·IR·샘플러·lane 체인·프리셋 교체, 튜닝도 거부됩니다. 해당 연산 이름은 \texttt{InsertDevice}, \texttt{RemoveDevice}, \texttt{MoveDevice}, \texttt{SetDeviceBypassed}, \texttt{SetDeviceName}, \texttt{SetPluginBinding}, \texttt{SetDeviceIrAsset}, \texttt{SetTrackSampler}, \texttt{SetTrackLaneChains}, \texttt{SetTrackPreset}, \texttt{SetTrackTune}이며, 매크로와 매크로 매핑(\texttt{SetMacro}, \texttt{SetMacroMappings})도 마찬가지입니다. lane 체인 내부 장치에는 개별 바이패스 면이 없습니다: \texttt{SetDeviceBypassed}는 트랙 장치 체인만 대상으로 하고, lane 체인 장치는 체인 전체 교체(\texttt{SetTrackLaneChains})로만 바뀝니다. 해제는 고정 플래그와 베이크 캐시만 지우고 장치 체인, 인서트 체인, lane 체인, 샘플러 바인딩, 프리셋은 그대로 남아 다시 만들 필요가 없습니다.
+\textbf{장치 구조 편집 잠금:} 장치 삽입·삭제·이동, 바이패스, 이름 변경, 플러그인 바인딩·IR·샘플러·lane 체인·프리셋 교체, 튜닝도 거부됩니다. 해당 연산 이름은 \texttt{InsertDevice}, \texttt{RemoveDevice}, \texttt{MoveDevice}, \texttt{SetDeviceBypassed}, \texttt{SetDeviceName}, \texttt{SetPluginBinding}, \texttt{SetDeviceIrAsset}, \texttt{SetTrackSampler}, \texttt{SetTrackLaneChains}, \texttt{SetTrackPreset}, \texttt{SetTrackTune}이며, 매크로\index{매크로 (macro)}와 매크로 매핑(\texttt{SetMacro}, \texttt{SetMacroMappings})도 마찬가지입니다. lane 체인 내부 장치에는 개별 바이패스 면이 없습니다: \texttt{SetDeviceBypassed}는 트랙 장치 체인만 대상으로 하고, lane 체인 장치는 체인 전체 교체(\texttt{SetTrackLaneChains})로만 바뀝니다. 해제는 고정 플래그와 베이크 캐시만 지우고 장치 체인, 인서트 체인\index{인서트 체인 (insert chain)}, lane 체인, 샘플러 바인딩, 프리셋은 그대로 남아 다시 만들 필요가 없습니다.
 
 \textbf{클립 풀과 라우팅:} 공유 클립 풀 항목의 배치가 고정 트랙에 있으면 그 삭제·이름 변경·게인 변경·에셋 교체가 모두 거부되며, 고정되지 않은 트랙의 배치에도 영향을 줍니다. 라우팅 에지의 한쪽 끝이 고정이면 연결·해제·에지 게인 변경·라우팅 노드 추가와 삭제가 거부됩니다. \texttt{MoveClipPlacementToTrack}은 양 끝을 검사합니다. 센드 게인에는 두 경로가 있습니다: \texttt{SetParam}의 \texttt{SendGain} 대상 경유는 허용, \texttt{SetRoutingGain}으로 에지 게인을 바꾸는 것은 거부. 센드 에지 게인의 \emph{오토메이션}은 바꿀 수 있지만(제어값이므로) 그 에지의 게인을 직접 바꾸는 것은 안 됩니다(구조 변경이므로).
 
@@ -848,7 +853,7 @@ GUI에는 반전과 클립 센드 조작자가 없고 패너도 인스펙터에 
 
 \textbf{베이크 캐시가 무효가 되는 때:} 베이크된 PCM은 메모리에 캐시되고, 베이크할 때마다 임시 WAV도 시스템 임시 디렉터리에 기록됩니다. 해제는 메모리 캐시만 지우고 임시 파일은 지우지 않으며, 프로젝트를 다시 열면 다시 베이크합니다. 고정 트랙별 캐시 키는 트랙 자체(장치 체인, 오토메이션, 클립 배치), 참조하는 클립 풀 항목, 기준 \texttt{bpm}, \texttt{tempo\_map}, 박자, \texttt{audio\_config}의 해시입니다(\texttt{bake\_cache\_key\_for\_track}, \texttt{crates/yeban-app/src/freeze\_bake.rs}). 키가 그대로면 베이크를 재사용하고, 키가 바뀌면 다음 엔진 스냅샷에서 다시 베이크합니다: 이 트랙의 볼륨·팬·이름·색 변경은 고정으로 잠기지 않지만 재베이크를 일으키고, 공유 클립 풀 항목, 템포 맵, 박자, 오디오 설정 변경도 마찬가지이며, 무관한 다른 트랙 변경은 일으키지 않습니다. 예외: 이 트랙에 입력 라우팅 에지가 있으면 키가 프로젝트 전체 해시로 퇴화해 어떤 변경이든 재베이크가 됩니다. 트랙별 키에는 출력 에지의 \texttt{gain\_db}가 포함되지 않아, 일반 소스 트랙의 센드 게인 변경은 재베이크를 일으키지 않습니다.음소거·솔로·솔로 세이프(\texttt{mute}, \texttt{solo}, \texttt{solo\_safe})는 고정으로 잠기지 않아 고정된 트랙에서도 전환할 수 있지만, 이 셋은 트랙 구조의 일부로 캐시 키에 들어갑니다. 전환하면 키가 바뀌어 다음 엔진 스냅숏에서 다시 베이크합니다. 베이크는 먼저 셋을 모두 들리도록 되돌리므로 베이크 내용은 그대로이고 베이크만 한 번 헛되이 돕니다.
 
-\textbf{진입점:} UI에는 두 곳이 있습니다 --- 파일 메뉴의 "현재 트랙 고정/해제"와 전송 바의 FRZ 버튼(\texttt{workspace-freeze-track-button})이며, 둘 다 선택된 트랙을 전환합니다. \texttt{frozen:true}가 있는 프로젝트는 정상적으로 열리고 UI에서 해제할 수 있습니다. MCP 도구 \texttt{yeban\_freeze\_track}과 \texttt{yeban\_unfreeze\_track}은 기본적으로 제안만 만들고 \texttt{autoMerge:true}일 때만 프로젝트에 기록합니다. 선택 파라미터는 \texttt{includeOps}(불리언, 기본 \texttt{false}, 참이면 전체 op 페이로드 반환)와 \texttt{mergeCommitMessage}(문자열, 최대 2000자, \texttt{autoMerge:true}일 때만 유효)입니다. 이미 고정된 트랙의 재고정은 \texttt{alreadyFrozen} 충돌, 고정되지 않은 트랙의 해제는 \texttt{notFrozen} 충돌입니다. Aether 액션 \texttt{track:freeze-bounce}는 고정만 하고 해제하지 않으며, 이름의 bounce는 제자리 바운스를 뜻하지 않습니다. CLI 인자면(\texttt{crates/yeban-app/src/cli.rs})에는 \texttt{--freeze}, \texttt{--unfreeze}, bounce 스위치도, 고정 단축키도 없습니다.
+\textbf{진입점:} UI에는 두 곳이 있습니다 --- 파일 메뉴의 "현재 트랙 고정/해제"와 전송 바의 FRZ 버튼(\texttt{workspace-freeze-track-button})이며, 둘 다 선택된 트랙을 전환합니다. \texttt{frozen:true}가 있는 프로젝트는 정상적으로 열리고 UI에서 해제할 수 있습니다. MCP 도구 \texttt{yeban\_freeze\_track}과 \texttt{yeban\_unfreeze\_track}은 기본적으로 제안만 만들고 \texttt{autoMerge:true}일 때만 프로젝트에 기록합니다. 선택 파라미터는 \texttt{includeOps}(불리언, 기본 \texttt{false}, 참이면 전체 op 페이로드 반환)와 \texttt{mergeCommitMessage}(문자열, 최대 2000자, \texttt{autoMerge:true}일 때만 유효)입니다. 이미 고정된 트랙의 재고정은 \texttt{alreadyFrozen} 충돌, 고정되지 않은 트랙의 해제는 \texttt{notFrozen} 충돌입니다. Aether 액션 \texttt{track:freeze-bounce}는 고정만 하고 해제하지 않으며, 이름의 bounce는 제자리 바운스\index{바운스 (bounce)}를 뜻하지 않습니다. CLI 인자면(\texttt{crates/yeban-app/src/cli.rs})에는 \texttt{--freeze}, \texttt{--unfreeze}, bounce 스위치도, 고정 단축키도 없습니다.
 
 \textbf{경계:} 마스터 버스는 고정할 수 없습니다(출력이지 고정 가능한 소스가 아님). 마스터를 선택하고 FRZ를 누르면 고정 실패 알림만 뜹니다. 빈 트랙이나 들리는 내용이 없는 트랙은 고정을 요청할 수 있지만 베이크가 \texttt{NoAudibleContent}를 보고하고 라이브 소스로 되돌아갑니다. 버스 트랙은 오디오 입력 에지가 있고 마스터 버스로 가는 경로가 있으며 조상에 내용이 있을 때만 베이크할 수 있습니다. 오프라인 풀 믹스와 스템 내보내기는 고정 베이크를 읽지 않고 라이브 소스에서 다시 렌더링하므로, 고정으로 아끼는 CPU는 재생에만 해당합니다. 실시간 엔진은 고정 트랙에서 병렬 작업과 버스 인서트를 건너뛰고 입력 라우팅도 건너뜁니다. 고정에는 retain 옵션이 없습니다: 고정 트랙의 플러그인과 바이패스된 플러그인도 계속 로드되고 활성화되며, 베이크에 플러그인 처리가 포함되고, 재생은 베이크를 읽어 장치 체인을 돌리지 않습니다. 플러그인 로드 실패는 여전히 프로젝트 재로드를 막을 수 있습니다. 이 고정 알림(미선택, 이미 고정됨, 고정됨, 고정 실패, 베이크 건너뜀)은 중국어 하드코딩으로 번역 항목이 없어 중국어가 아닌 UI에서도 중국어로 표시됩니다.
 
@@ -888,6 +893,6 @@ SFZ 및 샘플 라이브러리 관리 & \texttt{sfz-sample-library} \\
 \end{itemize}
 
 \subsection{겹침, 클립 게인, 페이드의 나머지 규칙}
-포함 겹침(안쪽 배치가 바깥쪽 안에 완전히 들어가고 먼저 끝남)은 자동 크로스페이드를 만들지 않습니다. 안쪽은 하드 컷으로 끝나고 MCP 영수증은 \texttt{containmentOverlapNoCrossfade}를 기록하며 GUI는 하드 컷 알림을 표시하고 duck을 권합니다. 클립 게인 \texttt{gain\_db}는 클립 풀 항목에 있어 같은 내용의 모든 배치가 함께 바뀝니다. 페이드는 배치별이며 클립별 게인 엔벨로프는 없습니다. 시간에 따라 변하는 게인은 트랙 볼륨 자동화를 쓰십시오. 분할과 트림에서 왼쪽 컷은 페이드인을 유지하고 페이드아웃을 지우며, 오른쪽 컷은 페이드아웃을 유지하고 페이드인이 없습니다. 페이드 길이는 잘라낸 만큼 줄고 새 길이를 넘으면 그 길이로 클램프됩니다. 셋 이상이 동시에 겹치면 $1/\sqrt{\sum g^2}$ 정규화를 공유합니다. 음소거 배치는 페이드 계획에서 빠지며, 유일한 명시 페이드가 음소거 배치에 있으면 나머지는 하드 합산입니다. 페이드 창은 배치의 절대 프레임을 덮어 루프가 회차마다 다시 페이드하지 않으며, 탄성 스트레치에서는 페이드 길이가 스트레치 비율로 조정됩니다.
+포함 겹침(안쪽 배치가 바깥쪽 안에 완전히 들어가고 먼저 끝남)은 자동 크로스페이드를 만들지 않습니다. 안쪽은 하드 컷으로 끝나고 MCP 영수증은 \texttt{containmentOverlapNoCrossfade}를 기록하며 GUI는 하드 컷 알림을 표시하고 duck을 권합니다. 클립 게인 \texttt{gain\_db}는 클립 풀 항목에 있어 같은 내용의 모든 배치가 함께 바뀝니다. 페이드는 배치별이며 클립별 게인 엔벨로프\index{엔벨로프 (envelope)}는 없습니다. 시간에 따라 변하는 게인은 트랙 볼륨 자동화를 쓰십시오. 분할과 트림에서 왼쪽 컷은 페이드인을 유지하고 페이드아웃을 지우며, 오른쪽 컷은 페이드아웃을 유지하고 페이드인이 없습니다. 페이드 길이는 잘라낸 만큼 줄고 새 길이를 넘으면 그 길이로 클램프됩니다. 셋 이상이 동시에 겹치면 $1/\sqrt{\sum g^2}$ 정규화를 공유합니다. 음소거 배치는 페이드 계획에서 빠지며, 유일한 명시 페이드가 음소거 배치에 있으면 나머지는 하드 합산입니다. 페이드 창은 배치의 절대 프레임을 덮어 루프가 회차마다 다시 페이드하지 않으며, 탄성 스트레치에서는 페이드 길이가 스트레치 비율로 조정됩니다.
 
 자동 크로스페이드에는 명시 게이트가 있습니다. 겹치는 오디오 배치 중 적어도 한쪽에 명시적인 페이드인/페이드아웃이 있어야 하며, 둘 다 없으면 하드 합산이고 크로스페이드는 계획되지 않습니다. 곡선은 고정 등전력(인 $\sqrt{t}$, 아웃 $\sqrt{1-t}$)이며, 선형·로그·S 곡선 선택지는 없습니다. 인스펙터 페이드 스텝은 $\pm120$ tick(960 PPQ에서 1/8박)이고, 0으로 가면 그쪽만 지우고 반대쪽은 유지합니다.

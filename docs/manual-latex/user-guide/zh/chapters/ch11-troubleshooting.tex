@@ -30,7 +30,7 @@
   \item \textbf{监听控制室}：主控监听的读数有没有电平？有电平但耳朵没听到，问题在输出设备；没电平，问题在工程侧。
 \end{enumerate}
 
-补三条与容器/保存有关的失败：其一，打开报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge} 时，先对照第~\ref{ch:projects}~章的读写限额（写侧 65534 条目/单条约 4 GiB，读侧 4096 条目/单条 2 GB/总解压 8 GB）——多半是保存时落入不对称区间，须在能打开的副本上削减条目或素材后另存。其二，「不支持的压缩法」多半是工程被外部 zip/7-Zip 以 deflate 重打包过：\texttt{.yeban} 只接受 stored（方法 0），找回原始文件，不要再重打包。其三，保存报 \texttt{SaveError::Locked} 是排他写建议锁（\texttt{.yeban.lock}）被另一会话占用：等对方退出再存，不要删锁文件绕过。
+补三条与容器/保存有关的失败：其一，保存当场报 \texttt{TooManyEntries}、\texttt{EntryTooLarge} 或 \texttt{ArchiveTooLarge}，是写侧按读侧同款限额（4096 条目/单条 2 GB/总解压 8 GB）预检拒绝，须削减条目或素材后另存；打开旧文件报前两者，说明它在旧版本下已越过读侧限额，同样只能在能打开的副本上削减后另存；重开报 \texttt{FileTooLarge} 则是文件总字节越过打开侧 4 GiB 上限这个唯一仍不对称的一项（见第~\ref{ch:projects}~章容器限额）。其二，「不支持的压缩法」多半是工程被外部 zip/7-Zip 以 deflate 重打包过：\texttt{.yeban} 只接受 stored（方法 0），找回原始文件，不要再重打包。其三，保存报 \texttt{SaveError::Locked} 是排他写建议锁（\texttt{.yeban.lock}）恰被另一次正在进行的写入占用（锁只在单次写入期间持有）：稍候重试，不要删锁文件绕过。注意它不挡先后保存，两个运行实例先后保存同一工程时后者覆盖前者且无冲突提示。
 
 
 \textbf{导出无声 / 导出失败}： 播放有声但导出的文件无声或导出失败时，按顺序查：轨级静音/独奏确实影响混音导出，但主总线静音只在桌面 GUI/CLI 的导出路径里被旁通（MCP 的 \texttt{render} 不经过这条旁通）、主总线独奏从不参与门控，不要把主总线当排查对象；分轨导出会清掉全部轨的静音/独奏/solo_safe，并清空主总线上的设备（母带链），产物不含母带处理，试听态根本不影响分轨导出，不要查它；输出路径是否存在、格式是否选对。不要与导出诊断包混淆：诊断包是排障\index{故障排查 (troubleshooting)}用的诊断文件（见「工程打不开」一节），这里说的是导出的作品音频本身。
@@ -163,6 +163,7 @@ $2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回�
 否则状态行只有设备/采样率/声道，没有缓冲毫秒。缓冲档位恰好六档：64、128、256、512、1024、2048 帧。
 
 内部延迟补偿经 MCP stage 29 暴露三个 camelCase 读数：\texttt{pdcChainCompensationMax}（下游求和式补偿的最大值）、\texttt{pdcCompensatedNodes}（补偿量大于 0 的节点数）、\texttt{pdcEdgeCompensationMax}（单边补偿的最大值），另有来源标记 \texttt{pdcSource}；引擎内部的对齐帧数 \texttt{pdc\_alignment\_frames} 不进 MCP JSON。
+
 \begin{table}[htbp]
 \centering
 \small
@@ -196,6 +197,8 @@ $2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回�
 \subsection{没有可用的输出设备}
 
 找不到可用的音频输出设备时（例如被其它程序占用、设备被拔掉、驱动未就绪），播放会静音，应用会提示「没有可用的音频输出设备（可能被其它程序占用）· 播放将静音；编辑、渲染与导出不受影响」。启动时打不开设备的提示更短，按 \texttt{DeviceOpenFailureKind} 四分（见本章后面设备打开失败的说明），不套用上面这句运行时提示；「（可能被其它程序占用）」不是所有无设备提示的固定成分，点名设备不在场另有专用提示。这不是工程损坏，而是环境降级：编辑、渲染与导出照常可用。先确认设备是否连接、有没有其它程序占用了它，再到「设置 $\to$ 音频...」改选其它设备，或用刷新重新枚举。
+
+启动阶段打不开输出设备时，提示按三档分开写，且三档都走\textbf{非错误} toast：设备被占用的写「音频输出设备可能正被其它程序占用 · 播放将静音；请关闭占用该设备的程序，或到「设置 $\to$ 音频」改选其它设备；编辑、渲染与导出不受影响」；一台设备都枚举不到的写「没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 $\to$ 音频」检查输出设备；编辑、渲染与导出不受影响」；按名指定的设备不在场时点名报错并列出当时可用的设备（见上一段）。这类提示不拦操作，画面右上角 4 秒后自动消失。提示消失不等于问题消失：只要输出仍静音，主窗右上角会\textbf{常驻}一条「播放静音 · 无可用音频输出设备」小标识（屏幕阅读器读作「没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 $\to$ 音频」检查输出设备；编辑、渲染与导出不受影响」），设备恢复后才消失——所以不要用「提示没了」当作已经恢复。如果点名设备的那次后台重枚举本身失败，提示里可用设备一栏写「（枚举失败，状态未知）」；枚举成功而确实没有设备才写「（当前没有输出设备）」。
 
 如果你在设置里按名指定了某台输出设备、而它当前不在场，应用绝不会静默回落到默认设备，而是点名报错：「点名输出设备（设备名）不在场 · 播放将静音；可用输出设备：……；请到「设置 $\to$ 音频...」改选；编辑、渲染与导出不受影响」。看到这条提示时，按提示改选一台在场的设备即可。
 
@@ -232,17 +235,32 @@ Windows 麦克风隐私开关关闭时，录音输入可能打不开，输入枚
 
 设备打不开时，提示里除了十二种情形，还给一条稳定分类原因，取值是「设备正被其他程序占用」「设备不可用」「系统拒绝了设备访问」「后端返回错误」四者之一；切换输出设备失败时，toast 与详情按这条分类写下原因，并附原始十六进制错误码。
 
-Windows 上若错误文本里带可识别的 HRESULT，原因会细到下面七条文案，逐条对应处置：
+Windows 上若错误文本里带可识别的 HRESULT，原因按下表细化到七条；未列出的码与拿不到码的两类也一并给出，逐条对应处置：
 
-\begin{itemize}
-  \item \textbf{格式不受支持}：换设备或改系统混音格式。
-  \item \textbf{设备已失效}：重新插拔或改选设备。
-  \item \textbf{音频服务未运行}：启动 Windows Audio 服务。
-  \item \textbf{设备未初始化}：重开设备或重启应用。
-  \item \textbf{端点创建失败}：重新插拔设备或重启音频服务。
-  \item \textbf{找不到该设备}：刷新设备列表并改选。
-  \item \textbf{COM 模式冲突}：重启应用。
-\end{itemize}
+\begin{table}[htbp]
+\centering
+\small
+\caption{切换输出设备失败：HRESULT 与原因对照（Windows）}
+\label{tab:ch11-hresult}
+\begin{tabular}{@{}lp{0.30\linewidth}p{0.42\linewidth}@{}}
+\toprule
+错误码 & 原因（toast 文案） & 处置 \\
+\midrule
+\texttt{0x88890008} & 格式不受支持 & 换设备或改系统混音格式 \\
+\texttt{0x88890004} & 设备已失效 & 重新插拔或改选设备 \\
+\texttt{0x8889000A} & 音频服务未运行 & 启动 Windows Audio 服务 \\
+\texttt{0x88890001} & 设备未初始化 & 重开设备或重启应用 \\
+\texttt{0x8889000B} & 端点创建失败 & 重新插拔设备或重启音频服务 \\
+\texttt{0x80070490} & 找不到该设备 & 刷新设备列表并改选 \\
+\texttt{0x80010106} & COM 模式冲突 & 重启应用 \\
+\texttt{其他 HRESULT} & 后端返回错误 & 按详情里的错误链核对后端与设备状态 \\
+\texttt{无 HRESULT} & 设备正被其他程序占用 & 关闭占用该设备的程序 \\
+\texttt{无 HRESULT} & 设备不可用 & 接好设备后刷新设备列表 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+错误码在 toast 里跟在原因后面，写作「，0x…」；提示超长时会先省略错误码，「复制详情」与日志始终保留完整错误链。权限被系统拒绝时不附错误码，原因显示「系统拒绝了设备访问」。
 
 \subsection{后端口错误计数}
 
@@ -304,7 +322,7 @@ Windows 上若错误文本里带可识别的 HRESULT，原因会细到下面七�
   \item \textbf{采样库重定位与路径四级试}：整库搬家不用改工程——启动前设环境变量 \texttt{YEBAN\_SAMPLE\_LIBRARY} 指向已安装的采样库根（非空即以它为准，每次调用重读），未设时按平台惯例推导（macOS 的 Application Support、Linux 的 XDG 数据目录、Windows 的 APPDATA 下的 yeban/samples）；\texttt{YEBAN\_ASSETS\_ROOT} 则覆盖运行时资产根，在可执行文件旁的候选目录之前先试（候选须含 \texttt{assets/samples/manifest.json} 才算数）。相对采样器路径按四级顺序试：工程目录、采样库根（先剥掉 \texttt{assets/samples} 前缀）、仓库/资产根、当前工作目录，绝对路径直接用；已知历史路径先经 \texttt{legacy\_sfz\_redirect} 精确映射到现行路径再试。全部落空时错误回执带 \texttt{tried} 列表，逐条列出试过的候选，照着它把文件放到任一级即可。缺样本的呈现规则：面板行先报总数、只列前 5 条（样本名与逐条原因），多于 5 条注明共多少件、仅列前 5 个；完整清单在救援面板的复制原因里。
   \item \textbf{导出诊断包}：「诊断 $\to$ 导出工程诊断报告包（不含工程，默认）」产出的是排障用的诊断包（不是作品音频）。找人帮忙时附上它，比只描述现象有用得多；包内清单与占位标记见下文「诊断包内容」小节。 需要连工程文档一起交时，用同菜单第二项「导出工程诊断报告包（含工程文档 JSON）」。
   \item \textbf{如实记录错误}：如果应用给出错误码或缺失清单，把原文记下来；不要用「看起来像上次那个问题」替代实测读数。 错误码按「码 → 含义 / 触发条件 / 处理建议」查表，见架构文档第 7.2.1 节的逐码含义表（\texttt{YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md}，以 \texttt{ErrorCode::ALL} 为准）。
-  \item \textbf{提示「被别处锁住 / 被占用」}：说明另一个会话正开着这份工程。出路只有两条——等它退出，或从那个会话里保存；没有强制破锁入口，删掉 \texttt{.yeban.lock} 也解不了锁（占用由操作系统建议锁仲裁，与文件在不在无关）。口径见第~\ref{ch:projects}~章。
+  \item \textbf{提示「被别处锁住 / 被占用」}：说明恰有另一次写入正在进行（锁只在单次写入期间持有，不代表另一个会话正开着这份工程）。稍候重试即可，或先另存为一份；没有强制破锁入口，删掉 \texttt{.yeban.lock} 也解不了锁（占用由操作系统建议锁仲裁，与文件在不在无关）。注意两个运行实例可先后保存同一工程，后保存者覆盖先保存者且无冲突提示，不要在两个窗口同时编辑同一工程。口径见第~\ref{ch:projects}~章。
 
   \item \textbf{缺音源救援面板与系统剪贴板}：打开工程发现缺失音源时，救援面板逐条列出缺失原因，其复制原因按钮把轨道、音源路径与每条缺样本的路径和理由写入系统剪贴板，可粘贴到别处求助；应用写系统剪贴板有两处入口：这里的「复制原因」，以及右上角提示横幅的「复制详情」；片段/音符/自动化剪贴板都在进程内（见第~\ref{ch:tracks-clips}~章）。复制失败会显示平台错误原文，可重试。 Windows 上这两处写入都置位了剪贴板排除：写出的文本不会进入 Win+V 的剪贴板历史、不上传云剪贴板，也不被剪贴板监控处理（审计 181 D1）；其它平台没有这三类机制，行为与既有实现一致。
 \end{enumerate} 关闭窗口、新建或打开另一个工程前若有未保存改动，会先出现「有未保存的改动」确认层（见第~\ref{ch:projects}~章「保存是原子的」）；选放弃项即丢弃这次改动，恢复面板不只处理崩溃与断电留下的草稿：工程重定向后、以及自动保存草稿损坏或过期需要处理时，也会打开；它也不是只在启动时扫描。面板标题是“Unsaved autosave draft detected”（检测到未保存的自动保存草稿），不是关闭/新建/打开拦截所用的“有未保存的改动”。
@@ -370,17 +388,23 @@ Windows 上若错误文本里带可识别的 HRESULT，原因会细到下面七�
 
 端点看护以 1 Hz 轮询：系统默认输出变化、设备被拔出或流停滞时会先连续确认（默认变化/设备消失 2 拍、未知 3 拍、停滞 2 拍），再在状态行给出「音频设备已断开，正在自动重连…」或「系统默认音频设备已变化，正在切换输出…」「音频输出连接失效，正在自动恢复…」。重连失败会按 1 → 2 → 4 … 秒退避，封顶 30 秒，并提示「编辑与导出不受影响」。恢复出声取决于端点本身：在 Windows 上，若原端点被 COM 调用阻塞，界面可能一直重连失败——这不是工程损坏，编辑、渲染与导出照常可用。换设备后下一次录音即按新输入生效。重连成功时状态行提示「音频设备已重新连接；是否恢复出声取决于端点状态（编辑与导出不受影响）」；重连失败时提示「音频设备重连失败，已按退避重试（编辑与导出不受影响）」。未知状态连续 3 拍确认后同样给出「音频输出连接失效，正在自动恢复…」。录制进行中输入零帧累计 800 ms 会自动重建输入流：端点每 250 ms 轮询一次，重建失败退避 1 s → 30 s（逐次翻倍、封顶 30 s）；这与输入监听的「重试」按钮、换设备后下一次录音用新输入是三条不同路径。
 
-状态行共五条设备提示，逐条对应代码的 	exttt{device\_watch\_user\_notice}：设备消失为「音频设备已断开，正在自动重连…」；默认设备变化为「系统默认音频设备已变化，正在切换输出…」；流被判定失效或停滞为「音频输出连接失效，正在自动恢复…」；重开成功为「音频设备已重新连接；是否恢复出声取决于端点状态（编辑与导出不受影响）」；重开失败为「音频设备重连失败，已按退避重试（编辑与导出不受影响）」。前三条是进行中，后两条是结果；结果两条都强调编辑与导出不受影响。
+状态行共五条设备提示，逐条对应代码的 \texttt{device\_watch\_user\_notice}：设备消失为「音频设备已断开，正在自动重连…」；默认设备变化为「系统默认音频设备已变化，正在切换输出…」；流被判定失效或停滞为「音频输出连接失效，正在自动恢复…」；重开成功为「音频设备已重新连接；是否恢复出声取决于端点状态（编辑与导出不受影响）」；重开失败为「音频设备重连失败，已按退避重试（编辑与导出不受影响）」。前三条是进行中，后两条是结果；结果两条都强调编辑与导出不受影响。
 
-恢复实际分两条路径，不要混读。其一是端点看护路径：默认变化、设备消失、未知或停滞经上述拍数确认后由应用层重开输出，失败按 1 → 2 → 4 … 30 秒退避重试。其二是 WASAPI 流失效路径：流被系统判定失效（\texttt{AUDCLNT\_E\_DEVICE\_INVALIDATED}）时应用层看护不重开，改由流线程以 120 ms 起、逐次翻倍至 1 s 的间隔重试打开，状态行提示「音频输出连接失效，正在自动恢复…」。Windows 睡眠或 Modern Standby 唤醒后不保证立即有声：应用不监听电源事件，唤醒后的恢复同样靠上述 1 Hz 端点看护与 WASAPI 流失效重建被动完成；恢复失败时编辑、渲染与导出不受影响，必要时手动刷新设备或重开音频设置。夜半不读取、也不修改 Windows 电源计划，更不会强制高性能计划；系统节能模式可能增加调度抖动，低延迟录音时请自行留意电源设置。夜半也不会阻止 Windows 系统睡眠或熄屏；长时间导出、渲染或录音期间系统一旦睡眠，工作会被中断或暂停。长任务开始前，请自行把电源计划设为不睡眠或高性能，夜半不会代为设置。
+恢复实际分两条路径，不要混读。其一是端点看护路径：默认变化、设备消失、未知或停滞经上述拍数确认后由应用层重开输出，失败按 1 → 2 → 4 … 30 秒退避重试。其二是 WASAPI 流失效路径：流被系统判定失效（\texttt{AUDCLNT\_E\_DEVICE\_INVALIDATED}）时先由流线程在原地重建，间隔从 120 ms 起、逐次翻倍至 1 s；这段时间应用层不插手，免得和流线程抢同一台设备。连续 3 拍（1 Hz，约 3 s，恰好覆盖整个自愈窗口并留一拍余量）仍是失效，应用层就接管整条流重开，走与端点看护相同的 1 → 2 → 4 … 30 秒退避，该拍照常留一行 \texttt{action=take-over ticks=3} 的日志。整条路径的状态行提示都是「音频输出连接失效，正在自动恢复…」。Windows 睡眠或 Modern Standby 唤醒后不保证立即有声：应用不监听电源事件，唤醒后的恢复同样靠上述 1 Hz 端点看护与 WASAPI 流失效重建被动完成；恢复失败时编辑、渲染与导出不受影响，必要时手动刷新设备或重开音频设置。夜半不读取、也不修改 Windows 电源计划，更不会强制高性能计划；系统节能模式可能增加调度抖动，低延迟录音时请自行留意电源设置。夜半也不会阻止 Windows 系统睡眠或熄屏；长时间导出、渲染或录音期间系统一旦睡眠，工作会被中断或暂停。长任务开始前，请自行把电源计划设为不睡眠或高性能，夜半不会代为设置。
 
 蓝牙耳机与耳机插拔按同一套端点看护处理，没有专用分支。选择「系统默认」时跟随 Windows 默认输出变化：插入耳机、连接蓝牙耳机等使系统默认变化后，端点看护以 1 Hz 轮询、连续 2 拍确认，通常在 1--2 秒内切换到新的默认输出。选择具名设备时则锁定该设备：系统默认变化（例如插入耳机或连上蓝牙耳机）不会自动切换过去，只有具名设备本身不在场时才点名报错（见上文）。应用不做蓝牙 profile 专用管理，蓝牙耳机在 A2DP $\to$ HFP 之间切换时端点、采样率或麦克风可能随之变化，一律按普通端点变化处理，不承诺 profile 级行为；重连失败时编辑与导出不受影响。
 
 MIDI 输出口另有一套同样口径的在场看护：输出口每 3 秒做一次在场检测：不在场就断开并停止时钟，设备回来后自动重连，不必手动重选。启动时该设备缺席只报告一次错误且不重试，设备出现后须手动刷新并重新选择。
 
+\section{睡眠、锁屏与系统会话}
+
+睡前不强制保存：应用不监听电源事件——代码里没有 \texttt{WM\_POWERBROADCAST} / \texttt{PBT\_APM*} 的处理，Linux 上也没有 logind 的 \texttt{PrepareForSleep}，macOS 上也没有 \texttt{NSWorkspace} 的睡眠通知。所以系统睡眠或休眠不会触发保存，也不会替你保稳未保存的改动；要保稳请在睡前自己保存（Cmd/Ctrl+S）。自动保存的间隔与七道跳过门见第~\ref{ch:projects}~章：睡眠期间没有专门的补写或暂停逻辑，醒来后仍按同一套周期与跳过门工作，不会因为睡了一觉就多写一份草稿。
+
+锁屏与解锁同样不触发任何处理：代码里没有 Windows 的 \texttt{WTS\_SESSION\_LOCK}，也没有 macOS 的会话切换通知，因此锁屏不会自动暂停播放或停止录音，解锁也不会重开音频设备、重新校验工程或补写草稿。锁屏期间声音是否继续，取决于系统是否继续投递音频；设备真要坏了，仍走上一节的端点看护与 WASAPI 重开两条路径。
+
 \section{错误提示、Toast 与警告回执}
 
-界面右上角的 toast 横幅（距窗口顶部 54px）是错误与提示的统一载体。错误级横幅常驻不消失，必须手动点 $\times$ 关闭；非错误级提示 4 秒后自动消失。没有独立的警告级：警告要么与信息同形（4 秒自动消失），要么被抬成错误级常驻。横幅宽 310px，带动作按钮时 480px，超出部分截断显示；全文在「复制详情」按钮与 stderr 中；点「复制详情」后才写入系统剪贴板。四种动作按钮分别是复制详情、打开 MIDI 设置、定位播放头、打开分轨目录，只在对应场景出现。
+界面右上角的 toast 横幅（距窗口顶部 54px）是操作提示与错误提示的载体；引擎发布错误另走窗口顶部的 engine-error 横幅（双横幅登记见「工程」一章），不经 toast。错误级横幅常驻不消失，必须手动点 $\times$ 关闭；非错误级提示 4 秒后自动消失。错误级横幅粘着：错误未关闭时，新的普通提示既不覆盖它、也不被丢弃——错误关闭后补显期间最新的一条提示；新的错误可以直接替换旧的错误。没有独立的警告级：警告要么与信息同形（4 秒自动消失），要么被抬成错误级常驻。横幅宽 310px，带动作按钮时 480px，超出部分截断显示；全文在「复制详情」按钮与 stderr 中；点「复制详情」后才写入系统剪贴板。四种动作按钮分别是复制详情、「选择 MIDI 输入」、「定位到片段起点」（点它把播放头移到选中片段的起点，并顺带重试一次剪贴板音符粘贴）、打开分轨目录，只在对应场景出现。
 
 「打开目录」类入口有三处：导出回执的打开输出目录、toast 动作的打开分轨目录、缺样本报告的打开所在目录（以 SFZ 文件所在目录为基准，定位样本期望路径的父目录）。三处共用同一打开器：Windows 调用 \texttt{explorer.exe}（macOS 用 \texttt{open}、Linux 用 \texttt{xdg-open}），把目录交给系统文件管理器。边界须知：应用只确认打开器进程成功启动，不验证目录窗口是否真的打开——成功提示「已在系统文件管理器打开」以启动成功为准；启动失败会响亮报错并给出目录路径供手动打开，启动成功但窗口未出现时也请按该路径在文件资源管理器中手动打开。
 
@@ -419,6 +443,69 @@ MCP 错误码有三层口径，不要混读：代码 \texttt{ErrorCode} 的 \tex
 \end{exercise}
 
 \paragraph{手改设置文件：未知键会被具名告警并删除} 设置文件是 JSON，应用只读已实现的键：手加的未知键（例如 \texttt{autosave\_interval}）不会生效，会被具名告警并在下一次保存设置时整条删除。要改自动保存间隔请设环境变量 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}（别名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL}），改后重启生效。设置文件本身损坏时，原文件先备份成同目录的 \texttt{settings.json.corrupt-<毫秒>} 再重建；这些备份只增不减，需要时自己清理。
+
+\section{环境变量索引}
+
+下表列出用户与运维面共 46 个 \texttt{YEBAN\_*} 变量，一行一条：变量名、一句话用途、登记章。内部/测试/构建面的 18 个变量（构建标识、测试注入开关、计时与证据钩子等）不进表，避免把开发期旋钮当用户设置；其中 \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} 是 \texttt{--ui-test-mode} 的第二把锁（缺它测试模式直接报错退出，不会打开 \texttt{ui/dispatch\_*} 族），\texttt{YEBAN\_DEBUG\_TOOLS} 设为 \texttt{1} 或 \texttt{true} 才显示调试工具，两者都按测试/调试面登记，不冒充普通用户设置。表与正文同源核对：生成脚本从正文抽取 \texttt{YEBAN\_*} 名与本表逐条比对，缺一或多一即失败，不手工维护两份清单。
+
+\begin{longtable}{@{}p{6.6cm}p{6.0cm}p{2.2cm}@{}}
+\caption{用户与运维面环境变量索引（46 条）}\label{tab:ch11-env-index}\\
+\toprule
+变量 & 一句话用途 & 登记章 \\
+\midrule
+\endfirsthead
+\toprule
+变量 & 一句话用途 & 登记章 \\
+\midrule
+\endhead
+\texttt{YEBAN\_ASSETS\_ROOT} & 运行时资产根 & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL} & 自动保存间隔别名 & \ref{ch:projects} \\
+\texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} & 自动保存间隔（秒） & \ref{ch:projects} \\
+\texttt{YEBAN\_CLAP\_PATHS} & CLAP 插件搜索路径 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_CRASH\_DIR} & 崩溃日志目录 & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEMOS\_CACHE} & 演示工程缓存 & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_DIR} & 演示工程目录 & \ref{ch:projects} \\
+\texttt{YEBAN\_DEMOS\_REMOTE\_BASE} & 演示工程下载基址 & \ref{ch:projects} \\
+\texttt{YEBAN\_LOG\_DIR} & 日志目录 & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_MCP\_HTTP} & 开启 MCP HTTP 传输 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_OPENTUNE\_BIN} & OpenTune 可执行文件 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_ISOLATION\_TIMEOUT\_MS} & 插件隔离超时（毫秒） & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_BIN} & 插件探测程序 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PLUGIN\_PROBE\_TIMEOUT\_MS} & 插件探测超时（毫秒） & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_RECORD\_SOURCE} & 录音源（silence=静音） & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_RT\_PLUGIN\_TIMEOUT\_MS} & 实时插件超时（毫秒） & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SAMPLE\_LIBRARY} & 采样库根目录 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SETTINGS\_PATH} & 设置文件路径 & \ref{ch:projects} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_FILE} & 音源目录文件 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_SHA256} & 音源目录指纹 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_SOUND\_CATALOG\_URL} & 音源目录下载地址 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_EXPORT\_ALS\_PATH} & 界面导出 ALS 路径 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_LOGIC\_DIR} & 界面导出 Logic 目录 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_EXPORT\_MIDI\_PATH} & 界面导出 MIDI 路径 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MIDI\_PATH} & 界面导入 MIDI 路径 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_LOAD\_SFZ\_PATH} & 界面载入 SFZ 路径 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_PORT} & MIDI 输入端口名 & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_MIDI\_IN\_SECONDS} & MIDI 采集时长（秒） & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_VST3\_PATHS} & VST3 插件搜索路径 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ONBOARDING\_FILE} & 旧新手引导文件路径 & \ref{ch:projects} \\
+\texttt{YEBAN\_SVS\_URL} & SVS 服务地址 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_API\_KEY} & SVS API key（唯一来源） & \ref{ch:entry-points} \\
+\texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} & 放行非环回明文 http & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_ROTATE\_TOKEN} & 强制轮换 MCP 令牌 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} & MCP 令牌复用上限（秒） & \ref{ch:entry-points} \\
+\texttt{YEBAN\_MCP\_EXPORT\_ROOT} & MCP 导出沙箱根 & \ref{ch:entry-points} \\
+\texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} & 界面导出 WAV 路径 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_IMPORT\_MUSICXML\_PATH} & 界面导入 MusicXML 路径 & \ref{ch:export-sharing} \\
+\texttt{YEBAN\_UI\_RECORD\_WAV\_PATH} & 界面录音 WAV 路径 & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_UI\_RECORD\_SECONDS} & 录音时长（秒，缺省 8） & \ref{ch:recording-audio} \\
+\texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} & OpenTune 二进制指纹 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_TRACK\_SLOTS} & 声部槽数（缺省 1024） & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} & 波形缓存目录 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_PYTHON} & Python 解释器覆盖 & \ref{ch:tracks-clips} \\
+\texttt{YEBAN\_ALLOW\_UI\_INJECT} & 解锁 UI 注入（测试面） & \ref{ch:troubleshooting} \\
+\texttt{YEBAN\_DEBUG\_TOOLS} & 显示调试工具（调试面） & \ref{ch:troubleshooting} \\
+\bottomrule
+\end{longtable}
 
 \section*{延伸阅读}
 \begin{itemize}

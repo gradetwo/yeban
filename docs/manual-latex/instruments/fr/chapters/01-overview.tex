@@ -40,7 +40,7 @@ passe ses effets d'insertion, de fader et de poêle avant qu'il n'atteigne un bu
 \end{center}
 
 Une piste a au plus une source de son. Si une piste contient une boîte à rythmes,
-SFZ, et configuration en polysynth en même temps, les expéditions du moteur dans le
+SFZ\index{SFZ}, et configuration en polysynth en même temps, les expéditions du moteur dans le
 ordre « drums d'abord, puis SFZ, puis poly synth » ; les sources supprimées ne
 Sonne ensemble. C'est un verdict moteur, pas un interrupteur dans l'interface.
 
@@ -144,7 +144,7 @@ L'en-tête du panneau comporte un bouton pour contourner (bypass) le
 préréglage de la piste actuelle, qui invite à le restaurer pendant le
 contournement ; avant d'appliquer un préréglage, un instantané de la piste
 actuelle est pris, et l'application elle-même est annulable. Le panneau n'a ni
-recherche, ni filtre par catégorie, ni tri, ni favoris ; la liste s'affiche
+recherche, ni filtre\index{Filtre} par catégorie, ni tri, ni favoris ; la liste s'affiche
 dans un ordre fixe.
 
 Côté MCP, il y a quatre outils de préréglages : \texttt{yeban\_list\_presets} énumère les préréglages (\texttt{kind} vaut \texttt{system}/\texttt{user}/\texttt{all}, par défaut \texttt{all} ; \texttt{instrument} filtre par slug d'instrument) ; \texttt{yeban\_apply\_preset} applique un préréglage à une piste (adressée par \texttt{trackId}/\texttt{trackName}/\texttt{trackIndex}, \texttt{presetId} nommant le préréglage ; \texttt{categories} comprend par défaut les six classes \texttt{instrument}/\texttt{strip}/\texttt{effects}/\texttt{sends}/\texttt{macros}/\texttt{mix}, et les noms de classe inconnus sont rejetés bruyamment) ; \texttt{yeban\_save\_preset} enregistre la piste actuelle comme préréglage utilisateur (\texttt{scope} par défaut \texttt{instrument}, ou \texttt{track} ; \texttt{overwrite} par défaut faux, un nom en double est rejeté bruyamment) ; \texttt{yeban\_preset\_bypass} bascule le bypass. Appliquer et bypass ne créent par défaut qu'une proposition ; \texttt{autoMerge} vrai l'intègre aussitôt à main.
@@ -185,7 +185,7 @@ mélangent au lieu de demander à une seule voie de tout faire.
 \begin{exercise}
 \begin{enumerate}
   \item Créez un nouveau projet vide et ajoutez trois pistes MIDI équipées de préréglages de synthétiseur d'usine différents (par exemple Hollow Lead, Sub Bass et Choir Pad). Faites-les jouer tour à tour en solo sur la même boucle d'accords de quatre mesures en do majeur, puis notez leurs différences en brillance d'aigus, vitesse d'attaque et densité de graves.
-  \item À partir des trois chemins de signal de ce chapitre (synthétiseur intégré\index{synthétiseur intégré}, échantillonneur SFZ\index{échantillonneur SFZ}, plugin externe VST3/CLAP), dressez pour une ébauche de morceau la liste de la voie sonore choisie pour quatre rôles --- batterie, basse, nappe harmonique et mélodie principale --- en justifiant chaque choix.
+  \item À partir des trois chemins de signal de ce chapitre (synthétiseur intégré\index{synthétiseur intégré}, échantillonneur SFZ\index{SFZ}, plugin externe VST3\index{VST3 / CLAP}/CLAP), dressez pour une ébauche de morceau la liste de la voie sonore choisie pour quatre rôles --- batterie, basse, nappe harmonique et mélodie principale --- en justifiant chaque choix.
 \end{enumerate}
 \end{exercise}
 
@@ -198,10 +198,10 @@ mélangent au lieu de demander à une seule voie de tout faire.
 \hline
 Section & In-app help anchor \\
 \hline
-Three signal paths & \texttt{instrument-signal-flow} \\
-Tracks and instruments & \texttt{track-instrument-routing} \\
-Six factory synthesizer presets & \texttt{factory-synth-presets} \\
-Saving and loading presets & \texttt{preset-save-load} \\
+Trois chemins de signal & \texttt{instrument-signal-flow} \\
+Pistes et instruments & \texttt{track-instrument-routing} \\
+Six préréglages de synthétiseur d'usine & \texttt{factory-synth-presets} \\
+Enregistrer et charger les préréglages & \texttt{preset-save-load} \\
 Comparaison décisionnelle : échantillonnage, synthèse et modélisation physique & \texttt{instrument-path-comparison} \\
 \hline
 \end{tabular}

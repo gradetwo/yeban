@@ -23,7 +23,7 @@
 | **`slint`** | `1.18.1` | `GPL-3.0-only` / `LicenseRef-Slint-Royalty-free-2.0` / `LicenseRef-Slint-Software-3.0` | `yeban-app` GUI 界面宿主 | 已登记 | 中 | 夜半自身以 GPLv3 开源发布，符合 Slint GPLv3 授权条款；另有两档商业向许可（Royalty-free 2.0 / Software 3.0），第三方闭源 fork 须自行选择并遵守对应档位（见 `LEGAL.md`）。 |
 | **`slint-build`** | `1.18.1` | `GPL-3.0-only` / `LicenseRef-Slint-Royalty-free-2.0` / `LicenseRef-Slint-Software-3.0` | 编译期 `.slint` DSL 转译 | 已登记 | 极低 | 仅 build-dependency，不进入运行时分发物。 |
 | **`i-slint-backend-testing`** | `=1.18.1`（精确） | `GPL-3.0-only` / `LicenseRef-Slint-Royalty-free-2.0` / `LicenseRef-Slint-Software-3.0` | 仅属性断言（**不渲染像素**） | 已登记 | 中 | 内部 crate 不遵循 semver，必须与 `slint` **精确同版本**；`MUST-GATE-015` 禁止用它产出 Golden 图。 |
-| **`cpal`** | `0.18.2` | `Apache-2.0` | `yeban-engine` 跨平台声卡直驱 | 已登记 | 极低 | 关闭默认的专有 ASIO 编译特性，Windows 默认 WASAPI 独占。 |
+| **`cpal`** | `0.18.2` | `Apache-2.0` | `yeban-engine` 跨平台声卡直驱 | 已登记 | 极低 | 关闭默认的专有 ASIO 编译特性，Windows 默认走 WASAPI 共享模式（自研输出腿）；独占当前不受支持（`RequireExclusive` 返回 `ExclusiveModeUnsupported`，见 `LEGAL.md:63`）。 |
 | **`rtrb`** | `0.4.0` | `MIT` OR `Apache-2.0` | UI 与实时音频线程无锁 SPSC 通信 | 已登记 | 极低 | 作者 Stjepan Glavina / Matthias Geier；宽松双协议，保留版权与许可文本。 |
 | **`symphonia`** | `0.6.1` | `MPL-2.0` | `yeban-decode` 全格式解封装/解码 | 已登记 | 低 | 以独立 crate 引用、不修改内部源码，满足 MPL-2.0 的文件级隔离与源码声明要求。 |
 | **`rubato`** | `5.0.1` | `MIT` OR `Apache-2.0` | 高精度多相采样率重采样 | 已登记 | 极低 | 宽松双协议（MIT / Apache-2.0），保留声明。 |
@@ -63,7 +63,7 @@
 | **AI 模型权重 (DeepFilterNet)** | 外置 Sidecar 路径 | `MIT` / `Apache-2.0` | 否（外置） | 外置 sidecar：主仓库不随附大体积权重，由用户本地按需下载与运行。 |
 | **历史项目采样清单** | `groove/public/samples/manifest.json`（**未采用**） | 含 `CC-BY-NC-SA` | **严禁** | 该清单主动接受非商业限制许可，**与 GPLv3 不兼容**，不得移植；夜半只允许 CC0/CC-BY/CC-BY-SA/公有领域/OFL。见 `docs/ledger/legacy-reuse-audit.md` §5。 |
 | **专有格式 (NKI / EXS24 / RVC)** | 无 | **N/A** | **严禁** | 从主线仓库彻底剔除，不收录、不分发任何相关解析器或模型。 |
-| **Steinberg ASIO SDK** | 无 | `Steinberg Proprietary` | **严禁** | 严禁包含专有头文件（`MUST-GATE-013` 机械扫描）；Windows 默认 WASAPI 独占。 |
+| **Steinberg ASIO SDK** | 无 | `Steinberg Proprietary` | **严禁** | 严禁包含专有头文件（`MUST-GATE-013` 机械扫描）；Windows 默认走 WASAPI 共享模式（自研输出腿），独占当前不受支持（见 `LEGAL.md:63`）。 |
 
 ---
 

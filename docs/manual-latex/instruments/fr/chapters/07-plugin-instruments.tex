@@ -29,7 +29,7 @@ Le titre visible du panneau est « VST3 插件 » ; le bouton de scan porte « �
 
 \section{Entrée et analyse}
 
-Il y a deux entrées : le bouton « 插件 » dans la barre d'outils/onglets du dock inférieur, et « + 插件与 ARA… » dans une chaîne de périphériques vide. Les deux ouvrent le même panneau de plugins (libellé d'accessibilité « 打开插件与 ARA 面板 »).
+Il y a deux entrées : le bouton « 插件 » dans la barre d'outils/onglets du dock inférieur, et « + 插件与 ARA\index{ARA (Audio Random Access)}… » dans une chaîne de périphériques vide. Les deux ouvrent le même panneau de plugins (libellé d'accessibilité « 打开插件与 ARA 面板 »).
 
 \begin{table}[htbp]
 \centering
@@ -70,7 +70,7 @@ Seulement alors, le chargement de validation s'exécute : l'hôte ouvre le modul
 
 \begin{itemize}
   \item nom de l'appareil = nom de l'instance du plugin ;
-  \item \texttt{latency\_samples} = latence signalée par le plugin, incluse dans le PDC\index{compensation de latence (PDC)} de la piste ;
+  \item \texttt{latency\_samples} = latence signalée par le plugin, incluse dans le PDC\index{PDC (compensation de délai de plugin)}\index{PDC (compensation de délai de plugin)} de la piste ;
   \item liaison \texttt{plugin} = chemin, nom de classe et instantané d'état pris au moment du chargement ;
   \item \texttt{params} vide — Yeban ne mappe pas les paramètres du plugin dans ses propres DeviceParams.
 \end{itemize}
@@ -215,11 +215,11 @@ Le panneau de presets offre six actions : lister, appliquer, enregistrer sous (a
 Section & Ancre d'aide intégrée \\
 \hline
 Périmètre pris en charge & \texttt{plugin-formats} \\
-Entrée et scan & \texttt{plugin-scan} \\
+Entrée et analyse & \texttt{plugin-scan} \\
 Contrat de chargement & \texttt{plugin-load-contract} \\
-Exécution : lecture temps réel et export hors ligne isolé & \texttt{plugin-execution} \\
-Utiliser le panneau & \texttt{plugin-workflow} \\
-ARA n'est pas un instrument greffon & \texttt{plugin-ara-boundary} \\
+Exécution : lecture en temps réel et export hors ligne isolé & \texttt{plugin-execution} \\
+Utiliser l'interface & \texttt{plugin-workflow} \\
+ARA n'est pas un instrument plugin & \texttt{plugin-ara-boundary} \\
 Limites et risques & \texttt{plugin-limits} \\
 \hline
 \end{tabular}

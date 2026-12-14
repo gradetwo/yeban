@@ -222,7 +222,8 @@ pub fn usage_text() -> String {
   --open <path>            打开一个 `.yeban` 工程容器并把它作为**当前工程**驱动界面。
                            `.yeban` 容器是**唯一**工程格式 (ADR-0001 D43):
                            非容器文件 (例如散落的 project.json / 随机字节 / 空文件)
-                           被**明确拒绝**, 打不开就报错退出, 绝不退化成空工程。
+                           被**明确拒绝**: 界面照常打开并以红色横幅说明原因与
+                           下一步, 当前工程一位不动, 绝不退化成空工程。
   <path>.yeban             裸路径等价 --open: 须指向已存在文件, 与 --open 同给会被拒绝。
   --save-as <path>         把当前工程**原子**落盘成 `.yeban` 容器 ([ARCH-SEC-004]:
                            同目录临时文件 → fsync → rename → 刷目录)。
@@ -311,7 +312,7 @@ pub fn usage_text() -> String {
                            `process_quantum` 渲染 ⇒ 产物是「事件真的作用到合成器」的声音;
                            报告行 `poly-notes-triggered=` 是「事件到了器件」的见证;
                            **不需要**先写工程 (谱面与声音是两件事, 见下);
-                           帧数/采样率/声道/种子取 --export-wav 的默认 (8 秒 48 kHz 立体声);
+                           帧数/采样率/声道/种子取内置 WAV 导出默认 (8 秒 48 kHz 立体声);
                            与 --export-wav 共用同一个量化实现 ⇒ 产物可比
   --midi-in-track <序号|名字子串>
                            音符写进哪条 / 事件发往哪条音轨; 规则与 --midi-in 的**端口**选择
@@ -2231,7 +2232,8 @@ fn looks_like_project_path_os(path: &Path) -> bool {
 
 /// 文件关联/裸路径入口：argv 里直接给 `.yeban` 工程路径（**平台无关**）。
 ///
-/// macOS 由 LaunchServices 传入，Windows 由用户手动关联 `.yeban` 后双击传入，
+/// macOS 由 LaunchServices 传入，Windows 由 MSI 注册的 `.yeban` 关联双击传入
+/// （便携版不注册，手动关联后双击同样走这里），
 /// Linux 由桌面文件关联传入；三条路都走这里，别按平台删退路（T-FIX-2019287 F3）。
 fn is_launchable_project_path(raw: &str) -> bool {
     // 非 Unicode 工程路径此时是 [`normalize_os_args`] 放的占位符，磁盘上没有这个文件；

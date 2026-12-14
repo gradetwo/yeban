@@ -41,7 +41,7 @@ sus efectos de inserción, el fader y el panorama antes de llegar a un bus.
 \end{center}
 
 Una pista tiene como máximo una fuente de sonido. Si una pista contiene de algún
-modo a la vez configuración de caja de ritmos, SFZ y polisintetizador, el motor
+modo a la vez configuración de caja de ritmos, SFZ\index{SFZ} y polisintetizador, el motor
 decide en el orden ``primero la batería, luego SFZ, luego el polisintetizador'';
 las fuentes suprimidas no suenan juntas. Esto es un veredicto del motor, no un
 interruptor de la interfaz.
@@ -143,7 +143,7 @@ integrados (prefijo \texttt{synth:}) y no dependen de la biblioteca de
 muestras. La cabecera del panel tiene un botón para omitir (bypass) el preset
 de la pista actual, que pasa a invitar a restaurarlo mientras está omitido;
 antes de aplicar un preset se toma una instantánea de la pista actual, y la
-aplicación misma se puede deshacer. El panel no tiene búsqueda, filtro por
+aplicación misma se puede deshacer. El panel no tiene búsqueda, filtro\index{Filtro} por
 categoría, ordenación ni favoritos; la lista se muestra en un orden fijo.
 
 En el lado MCP hay cuatro herramientas de preajustes: \texttt{yeban\_list\_presets} enumera preajustes (\texttt{kind} es \texttt{system}/\texttt{user}/\texttt{all}, por defecto \texttt{all}; \texttt{instrument} filtra por slug de instrumento); \texttt{yeban\_apply\_preset} aplica un preajuste a una pista (direccionada con \texttt{trackId}/\texttt{trackName}/\texttt{trackIndex}, con \texttt{presetId} nombrando el preajuste; \texttt{categories} incluye por defecto las seis clases \texttt{instrument}/\texttt{strip}/\texttt{effects}/\texttt{sends}/\texttt{macros}/\texttt{mix}, y los nombres de clase desconocidos se rechazan en voz alta); \texttt{yeban\_save\_preset} guarda la pista actual como preajuste de usuario (\texttt{scope} por defecto \texttt{instrument}, o \texttt{track}; \texttt{overwrite} por defecto falso, un nombre duplicado se rechaza en voz alta); \texttt{yeban\_preset\_bypass} conmuta la derivación. Aplicar y derivar solo crean una propuesta por defecto; \texttt{autoMerge} verdadero lo lleva a main al instante.
@@ -178,7 +178,7 @@ Modelado físico & La altura, la articulación y la resonancia pueden variar de 
 \begin{exercise}
 \begin{enumerate}
   \item Crea un proyecto vacío y añade tres pistas MIDI consecutivas con distintos presets de sintetizador de fábrica (por ejemplo, Hollow Lead, Sub Bass y Choir Pad); escribe cuatro compases de acordes en do mayor, escucha cada pista en solo y anota las diferencias en brillo agudo, velocidad de ataque y cuerpo grave.
-  \item A partir de las tres rutas de señal de este capítulo (sintetizador integrado, muestreador SFZ\index{muestreador SFZ (SFZ sampler)} y plugins externos VST3/CLAP), prepara una tabla rápida para un tema corto indicando qué ruta elegirías para batería, bajo, colchón armónico y melodía principal, y por qué.
+  \item A partir de las tres rutas de señal de este capítulo (sintetizador integrado, muestreador SFZ\index{muestreador SFZ (SFZ sampler)} y plugins externos VST3\index{VST3 / CLAP}/CLAP), prepara una tabla rápida para un tema corto indicando qué ruta elegirías para batería, bajo, colchón armónico y melodía principal, y por qué.
 \end{enumerate}
 \end{exercise}
 

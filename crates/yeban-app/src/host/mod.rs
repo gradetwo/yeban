@@ -2502,6 +2502,7 @@ pub use roll_editing::clip_duration_ops_for;
 pub use roll_editing::clip_duration_ops_for_many;
 pub use roll_editing::clip_extension_ops_for_notes;
 pub use roll_editing::clip_fade_containment_notices;
+pub use roll_editing::clip_fade_menu_targets;
 pub use roll_editing::clip_fade_ops_for;
 pub use roll_editing::clip_fade_ops_for_many;
 pub use roll_editing::clip_fade_ticks_for_drag;

@@ -12,8 +12,8 @@
 
 
 
-夜半（Yeban）是一款开源数字音频工作站：纯 Rust 实时音频引擎之上是一套 Slint
-原生图形界面，并对外提供完整的 MCP 工具面。人和 AI 可以在同一个工程里并肩工作。
+夜半（Yeban）是一款开源数字音频工作站：纯 Rust 实时音频引擎\index{音频引擎（audio engine）}之上是一套 Slint
+原生图形界面，并对外提供完整的 MCP 工具面。人和 AI 可以在同一个工程\index{工程（project）}里并肩工作。
 本章带你从安装走到第一次导出，全程只用它真实存在的功能。
 
 \section{五册导读与跨册速查}
@@ -22,9 +22,9 @@
 夜半文档共分五册，不必从头到尾一口气读完。你可以按当前阶段挑选最顺手的阅读路线：
 
 \begin{itemize}
-  \item \textbf{零基础入门路线}：先读本册第~\ref{ch:quickstart}--\ref{ch:piano-roll}~章跑通安装、建轨、编排与导出；写旋律或配和弦遇到概念卡壳时，随手翻《夜半乐理手册》对应章节。
-  \item \textbf{编曲与制作路线}：熟悉基本操作后，按《编曲手册》的角色卡、三遍工作法与段落能量曲线搭起完整曲式，再查《乐器与合成器手册》挑选或设计合适音色。
-  \item \textbf{混音与音色进阶路线}：工程骨架成型后，直接进入《混音手册》建立增益结构、EQ、动态、空间与总线链路，并回到本册第~\ref{ch:export-sharing}~章完成整轨或分轨交付。
+  \item \textbf{零基础入门路线}：先读本册第~\ref{ch:quickstart}--\ref{ch:piano-roll}~章跑通安装、建轨、编排与导出；写旋律或配和弦遇到概念卡壳时，随手翻《夜半乐理手册》对应章节\index{节（section）}。
+  \item \textbf{编曲与制作路线}：熟悉基本操作后，按《编曲手册》的角色卡、三遍工作法与段落能量曲线搭起完整曲式，再查《乐器\index{乐器（instrument）}与合成器\index{合成器（synthesizer）}手册》挑选或设计合适音色。
+  \item \textbf{混音与音色进阶路线}：工程骨架成型后，直接进入《混音手册》建立增益结构、EQ、动态、空间与总线链路，并回到本册第~\ref{ch:export-sharing}~章完成整轨或分轨\index{分轨（stems）}交付。
 \end{itemize}
 
 \begin{table}[htbp]
@@ -89,11 +89,11 @@ macOS 上先运行 \texttt{xcode-select --install}，再用 \texttt{git clone ht
 \label{fig:ch01-flow}
 \end{figure}
 
-双击打开的平台口径：Linux（DEB）与 macOS 上双击 \texttt{.yeban} 文件会用夜半打开（文件关联见第~\ref{ch:projects}~章）；Windows MSI 已注册 \texttt{Yeban.Project} ProgId 与 \texttt{.yeban} 扩展名关联，双击即由系统把工程路径作为裸路径参数传给夜半打开，不需要敲命令行；便携版或关联损坏时，右键 \texttt{.yeban} 文件选「打开方式」$\to$「选择其他应用」$\to$ 浏览到 \texttt{\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe} 手动关联后双击同样可用（修复细节见第~\ref{ch:projects}~章）。命令行打开是另一条路径，须用完整路径或先把安装目录加入 PATH（见下文）。 拖放打开同样分平台：macOS 可以把 	exttt{.yeban} 直接拖进窗口打开；Windows 与 Linux 当前没有工程落点，拖入工程会被拒绝或毫无反应（只有编曲区空态收音频与 MIDI）。
+双击打开的平台口径：Linux（DEB）与 macOS 上双击 \texttt{.yeban} 文件会用夜半打开（文件关联见第~\ref{ch:projects}~章）；Windows MSI 已注册 \texttt{Yeban.Project} ProgId 与 \texttt{.yeban} 扩展名关联，双击即由系统把工程路径作为裸路径参数传给夜半打开，不需要敲命令行；便携版或关联损坏时，右键 \texttt{.yeban} 文件选「打开方式」$\to$「选择其他应用」$\to$ 浏览到 \texttt{\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe} 手动关联后双击同样可用（修复细节见第~\ref{ch:projects}~章）。命令行打开是另一条路径，须用完整路径或先把安装目录加入 PATH（见下文）。 拖放打开同样分平台：Windows 与 Linux 整块编排区都是拖放落点（与有无轨道无关），拖入时整片高亮，菜单与弹层仍在其上层；拖入 \texttt{.yeban} 打开工程（有未保存改动先过打开工程确认层），音频（\texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg}、\texttt{.aif}、\texttt{.aiff}、\texttt{.aifc}）与 MIDI（\texttt{.mid}、\texttt{.midi}）照旧导入，其余类型（含无扩展名的路径）响亮拒绝并列出可接受的扩展名（清单含 \texttt{.yeban}）；macOS 则由整窗原生桥接管，拖进窗口即打开。 注意：新旧安装包版本号同为 0.0.1，不能凭版本号区分；\texttt{.yeban} 关联注册于 2026 年 12 月 14 日落地，2026 年 12 月 15 日起构建的 MSI 含关联注册，此前构建的旧包没有 \texttt{.yeban} 关联、双击不能打开工程。判断自己这包新旧看下载/构建日期，或包内 \texttt{BUILD-INFO.txt} 的 \texttt{source commit}（其 \texttt{built at} 是可复现构建的固定纪元，不是实际构建日期）；旧包请升级到 2026 年 12 月 15 日起构建的 MSI，或按上面的修复段手动关联。
 
-Windows MSI 的安装范围是\textbf{所有用户}（\texttt{perMachine}，装进 \texttt{Program Files\textbackslash Yeban}，需要管理员提权），装一次全机可用；但设置\index{设置 (settings)}按 Windows 登录账户各存一份（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}），语言、主题、音频与 MIDI 设备、MIDI 学习绑定和窗口布局都跟着账户走——同一台机器换一个 Windows 账户登录，要各自配置一遍。macOS 与 Linux 的设置同样按账户存在 \texttt{\$HOME} 下，不随安装包分发。 安装目录对普通用户只读，不要往里面写文件（工程、导出与预设等都不放那里）；用户数据写在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} 下。
+Windows MSI 的安装范围是\textbf{所有用户}（\texttt{perMachine}，装进 \texttt{Program Files\textbackslash Yeban}，需要管理员提权），装一次全机可用；但设置\index{设置 (settings)}按 Windows 登录账户各存一份（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}），语言、主题、音频与 MIDI 设备、MIDI 学习绑定和窗口布局都跟着账户走——同一台机器换一个 Windows 账户登录，要各自配置一遍。macOS 与 Linux 的设置同样按账户存在 \texttt{\$HOME} 下，不随安装包分发。 安装目录对普通用户只读，不要往里面写文件（工程、导出与预设\index{预设（preset）}等都不放那里）；用户数据写在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} 下。
 
-Windows 上首次启动从开始菜单进入：MSI 在开始菜单的 Yeban 文件夹下创建名为 Yeban 的快捷方式（开始菜单 $\to$ Yeban（夜半）），指向安装目录里的 \texttt{yeban-app.exe}，卸载时一并删除。安装器不创建桌面快捷方式；本版本不提供开机自启，也不会写入启动项。
+Windows 上首次启动从开始菜单进入：MSI 在开始菜单的 Yeban 文件夹下创建名为 Yeban 的快捷方式（开始菜单 $\to$ Yeban（夜半）），指向安装目录里的 \texttt{yeban-app.exe}，卸载时一并删除。安装器不创建桌面快捷方式，但同一 MSI 会注册 ProgId \texttt{Yeban.Project} 与 \texttt{.yeban} 扩展名关联（双击口径见上文）；本版本不提供开机自启，也不会写入启动项。
 
 未签名的 MSI 在 Windows 上双击会先遇到 SmartScreen 的「已保护你的电脑」：点「更多信息」$\to$「仍要运行」才会继续；随后 \texttt{perMachine} 安装会弹 UAC 要求管理员权限，标准账户需要输入管理员密码。这两个提示来自签名状态与安装范围，不是安装包损坏。 Defender 或其他防病毒软件也可能把未签名安装包当作未知发布者或误报拦截：先用发布页的 \texttt{SHA256SUMS} 核对下载文件的哈希，核对一致后再按系统提示放行；不要把关闭防病毒软件当作常规步骤，哈希不一致时不要放行，重新下载。
 
@@ -101,17 +101,17 @@ Windows 上首次启动从开始菜单进入：MSI 在开始菜单的 Yeban 文�
 
 \subsection{卸载与清理}
 
-Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸载（\texttt{perMachine} 安装需要管理员提权）。卸载只删 \texttt{Program Files\textbackslash Yeban} 与开始菜单快捷方式，以下都会保留，重装后旧设置原样恢复：\texttt{\%APPDATA\%\textbackslash yeban} 下的 \texttt{settings.json}（含 \texttt{settings.json.lock} 与 \texttt{settings.json.corrupt-*} 备份）、\texttt{samples}（约 9.4 GiB 采样库）、\texttt{presets}（用户预制）、\texttt{templates}（工程模板）、\texttt{demos}（演示缓存，含 \texttt{vst3-installers}）与 \texttt{plugin-failures.json}，以及 \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} 波形缓存。工程与 \texttt{.yeban.autosave} 在你自选的目录里，MSI 不会碰它们。要彻底清理就手动删 \texttt{\%APPDATA\%\textbackslash yeban} 与 \texttt{\%LOCALAPPDATA\%\textbackslash yeban} 两个目录（删前先备份 \texttt{settings.json} 与 \texttt{templates}）。
+Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸载（\texttt{perMachine} 安装需要管理员提权）。卸载只删 \texttt{Program Files\textbackslash Yeban} 与开始菜单快捷方式，以下都会保留，重装后旧设置原样恢复：\texttt{\%APPDATA\%\textbackslash yeban} 下的 \texttt{settings.json}（含 \texttt{settings.json.lock} 与 \texttt{settings.json.corrupt-*} 备份）、\texttt{samples}（约 9.4 GiB 采样库）、\texttt{presets}（用户预制）、\texttt{templates}（工程模板\index{模板（template）}）、\texttt{demos}（演示缓存，含 \texttt{vst3-installers}）与 \texttt{plugin-failures.json}，以及 \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} 波形缓存。工程与 \texttt{.yeban.autosave} 在你自选的目录里，MSI 不会碰它们。要彻底清理就手动删 \texttt{\%APPDATA\%\textbackslash yeban} 与 \texttt{\%LOCALAPPDATA\%\textbackslash yeban} 两个目录（删前先备份 \texttt{settings.json} 与 \texttt{templates}）。
 
 
 \subsection{升级安装}
 
-把新版 MSI 覆盖安装只替换 \texttt{Program Files\textbackslash Yeban} 与开始菜单快捷方式；设置、采样库、预制、模板、演示缓存与工程都保留（保留清单见上一小节），升级前建议先备份 \texttt{settings.json} 与 \texttt{templates}。这说的是应用本身的升级，与第~\ref{ch:projects}~章的工程文件格式升级（\texttt{schema\_version} / \texttt{min\_reader\_version}）是两回事。 同版本 nightly 也可以直接覆盖安装：安装包已开启同版本覆盖升级，装与当前版本号相同（以 \texttt{yeban-app --version} 为准）的新 nightly 无须先卸载旧版。
+把新版 MSI 覆盖安装只替换 \texttt{Program Files\textbackslash Yeban} 与开始菜单快捷方式；设置、采样库、预制、模板、演示缓存与工程都保留（保留清单见上一小节\index{小节（bar / measure）}），升级前建议先备份 \texttt{settings.json} 与 \texttt{templates}。这说的是应用本身的升级，与第~\ref{ch:projects}~章的工程文件格式升级（\texttt{schema\_version} / \texttt{min\_reader\_version}）是两回事。 同版本 nightly 也可以直接覆盖安装：安装包已开启同版本覆盖升级，装与当前版本号相同（以 \texttt{yeban-app --version} 为准）的新 nightly 无须先卸载旧版。
 
 
 \subsection{首次启动与新手引导}
 
-第一次启动时，应用\emph{不会}自动打开新手引导\index{新手引导 (onboarding tour)}：启动选择器开着时会抑制它，关闭后也不会补弹；用 \texttt{--open} 启动时按设计跳过。想看引导请从「帮助 $\to$ 新手引导」手动打开。引导带你认界面：欢迎页、走带栏\index{走带栏 (transport bar)}、轨道区、钢琴卷帘、混音控制台，最后是检查器\index{检查器 (inspector)}与音色库\index{音色库 (sound library)}。共 7 步，只有钢琴卷帘与混音控制台两步会真的切换下琴台页签；检查器步只在左侧检查器未显示时才打开它；其余步骤只移动导览卡片，不切换界面。
+第一次启动时，应用\emph{不会}自动打开新手引导\index{新手引导 (onboarding tour)}：启动选择器开着时会抑制它，关闭后也不会补弹；用 \texttt{--open} 启动时按设计跳过。想看引导请从「帮助 $\to$ 新手引导」手动打开。引导带你认界面：欢迎页、走带栏\index{走带栏 (transport bar)}、轨道\index{轨道（track）}区、钢琴卷帘、混音控制台，最后是检查器\index{检查器 (inspector)}与音色库\index{音色库 (sound library)}。共 7 步，只有钢琴卷帘与混音控制台两步会真的切换下琴台页签；检查器步只在左侧检查器未显示时才打开它；其余步骤只移动导览卡片，不切换界面。
 
 \screenshot{ch01-onboarding-tour}{从「帮助 $\to$ 新手引导」手动打开的新手引导卡片，停留在「走带栏」一步}
 
@@ -122,29 +122,29 @@ Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸
 \subsection{菜单栏与走带栏}
 
 顶部菜单栏共九组：文件、编辑、轨道、走带、混音、视图、诊断、设置、帮助。走带栏在
-窗口内容的最上方（菜单栏来自 Slint 的 \texttt{MenuBar}：macOS 上并入系统菜单栏、不占窗内位置；Windows 与 Linux 上是窗内菜单条，占窗口顶部一行）：播放 / 暂停（空格）、停止、归零到 \texttt{001.01.000}、循环开关（C）、节拍器\index{节拍器 (metronome)}，以及速度（BPM）显示与点击编辑（点读数输入数值、回车提交）。点按测速（tap tempo）在启动选择器，不在走带栏。
-预备拍在走带栏本体上没有按钮：从「\ldots」溢出层的预备拍行或「走带」菜单（Cmd/Ctrl+Alt+D）循环 0/1/2 小节；节拍器按钮与音量控件只在走带栏宽度达到 2200px 时出现在栏本体上，更窄时收进溢出层；录音时此处回显剩余秒数。 节拍器开关旁有节拍器音量控件（− 按钮、百分比读数、+ 按钮，步长 5，范围 0--100，缺省 100）；走带栏变窄时它收进「\ldots」弹层。走带栏右侧是工作区切换：
+窗口内容的最上方（菜单栏来自 Slint 的 \texttt{MenuBar}：macOS 上并入系统菜单栏、不占窗内位置；Windows 与 Linux 上是窗内菜单条，占窗口顶部一行）：播放 / 暂停（空格）、停止、归零到 \texttt{001.01.000}、循环\index{循环（cycle / loop）}开关（C）、节拍\index{拍（beat）}器\index{节拍器 (metronome)}，以及速度\index{速度（tempo）}（BPM）显示与点击编辑（点读数输入数值、回车提交）。点按测速（tap tempo）在启动选择器，不在走带栏。
+预备拍在走带栏本体上没有按钮：从「\ldots」溢出层的预备拍行或「走带」菜单（Cmd/Ctrl+Alt+D）循环 0/1/2 小节；节拍器按钮与音量控件只在走带栏宽度达到 2200px 时出现在栏本体上，更窄时收进溢出层；录音时此处回显剩余秒数。 节拍器开关旁有节拍器音量控件（− 按钮、百分比读数、+ 按钮，步长 5，范围 0--100，缺省 100）；走带栏变窄时它收进「\ldots」弹层。走带栏右侧是工作区\index{工作区（workspace）}切换：
 默认工作区、现场演出模式 (Clip 流)、线性编曲模式 (时间轴流)、混音母带模式 (混音控制台流)；这些工作区没有数字键绑定，裸数字键 1--5 是钢琴卷帘工具切换（1 选择、2 铅笔、3 剪刀、4 力度、5 橡皮擦）。
 
-走带 LCD 的时间码为 BBB.BB.TTT：小节 3 位、拍 2 位、拍内 tick 3 位，各位补零；小节与拍从 1 起，tick 从 0 起。工程带有速度／拍号映射时，走带时间码按工程网格的格式化器（\texttt{grid.timecode\_at}）生成，而不是按上面这套固定公式；只有没有网格时才用固定公式。
+走带 LCD 的时间码\index{时间码（timecode）}为 BBB.BB.TTT：小节 3 位、拍 2 位、拍内 tick 3 位，各位补零；小节与拍从 1 起，tick 从 0 起。工程带有速度／拍号\index{拍号（time signature）}映射时，走带时间码按工程网格\index{网格（grid）}的格式化器（\texttt{grid.timecode\_at}）生成，而不是按上面这套固定公式；只有没有网格时才用固定公式。
 
 窄窗口下走带栏会自动收进溢出菜单，同样提供导出音频与导出分轨入口。
 
-紧挨速度右侧是\textbf{拍号}读数（工程缺省 \texttt{4/4}）：点读数即进入编辑，输入「分子/分母」（如 \texttt{3/4}）回车提交、Esc 取消；分子 1--32，分母只接受 1、2、4、8、16、32。提交后改的是顶层拍号，并在播放头下一条小节线处插入同值变拍点，既有拍号映射保留；已有片段的绝对 tick 不变、不会自动搬移；超出上述范围的输入不提交。
+紧挨速度右侧是\textbf{拍号}读数（工程缺省 \texttt{4/4}）：点读数即进入编辑，输入「分子/分母」（如 \texttt{3/4}）回车提交、Esc 取消；分子 1--32，分母只接受 1、2、4、8、16、32。提交后改的是顶层拍号，并在播放头\index{播放头（playhead）}下一条小节线处插入同值变拍点，既有拍号映射\index{拍号映射（time signature map）}保留；已有片段\index{片段（clip）}的绝对 tick 不变、不会自动搬移；超出上述范围的输入不提交。
 
 \screenshot{ch01-main-window}{内置演示工程打开后的主窗口，标出菜单栏、走带栏、编曲区、检查器、底部控制台（此为内置样本，非可下载的官方 demo）}
 
 \subsection{中部：编曲区}
 
-一条轨道一行：左边是轨道头（名称、静音 / 独奏、音量），右边时间轴上摆着片段。
+一条轨道一行：左边是轨道头（名称、静音 / 独奏\index{静音 / 独奏（mute / solo）}、音量），右边时间轴上摆着片段。
 片段可以拖动、拉边缘改长度、复制（Cmd/Ctrl+C / Cmd/Ctrl+V）、剪切
-（Cmd/Ctrl+X）与删除。上方是小节标尺与段落标记；下方可展开和弦轨（当前为固定的五和弦演示条，不随工程实时识别变化）与自动化泳道。用「视图 $\to$ 显示 / 隐藏和弦轨」开关和弦轨，用「和弦展开 / 和弦收起」按钮展开或收起它；轨上是固定的五和弦演示块（Cm9、AbMaj7、Fm11、G7\#9、Cm11），不是工程和弦，单击任一演示块即可试听。
+（Cmd/Ctrl+X）与删除。上方是小节标尺与段落标记；下方可展开和弦轨（当前为固定的五和弦演示条，不随工程实时识别变化）与自动化泳道\index{泳道（lane）}。用「视图 $\to$ 显示 / 隐藏和弦轨」开关和弦轨，用「和弦展开 / 和弦收起」按钮展开或收起它；轨上是固定的五和弦演示块（Cm9、AbMaj7、Fm11、G7\#9、Cm11），不是工程和弦，单击任一演示块即可试听。
 点一下和弦片会试听，试听落到工程里第一条有音源的轨。
 
 （Cmd/Ctrl+X）与删除。上方是小节标尺与段落标记；下方可展开和弦轨（当前为固定的五和弦演示条，不随工程实时识别变化；点其中任一和弦即可试听）与自动化泳道。
-按 Tab 打开 Clip 激发矩阵（Session 视图），按格子触发片段。
+按 Tab 打开 Clip 激发矩阵\index{Clip 激发矩阵（Clip Launch Matrix）}（Session 视图），按格子触发\index{触发（trigger）}片段。
 
-段落经 MCP 提案创建、改名与删除（\texttt{yeban\_propose\_section} / \texttt{yeban\_edit\_notes}）；此外，MIDI 导入会把 FF06 marker 直接建成段落，命令行 \texttt{--apply-ops} 也能写 \texttt{setSection} / \texttt{removeSection}。图形界面没有直接入口，只能在提案抽屉里合并已生成的提案。点段落卡片即跳转到该段起点；定位请用小节标尺点击或拖动（吸附到小节线）。「走带」菜单的「跳转到循环起点」可把播放头移到循环区间起点。关闭循环开关只翻转启用状态，已设定的循环区间仍保留在工程里；界面没有清空循环区间的入口。 播放标记与段落是两套东西：播放标记是工程顶层的定位点（名称可空、无颜色/类型字段，随工程保存），段落是带跨度的曲式卡。走带栏（窄屏时在溢出菜单）可添加标记（落在播放头、默认名 \texttt{Marker N}，N 为现有标记数加一、不保证唯一）、跳到上一个/下一个标记（严格小于/大于播放头，播放头正压标记时两者都跳过它）、打开标记列表点选跳转、重命名（作用于播放头精确标记，否则其前最近一个；空名或同名不提交）、删除（只删播放头精确 tick 的标记，否则响亮提示）；添加/改名/删除均可撤销。播放标记无默认快捷键、无 MCP 面，只能在图形界面操作。没有独立的定位点/cue 类型，定位面就是播放标记、段落卡与小节标尺。 标记只能添加、删除、重命名，不能移动。本版本没有排练标记类型：无字母编号自动生成、无排练跳段或循环排练模式；排练定位请用通用播放标记手工改名，或用段落卡代替。
+段落经 MCP 提案创建、改名与删除（\texttt{yeban\_propose\_section} / \texttt{yeban\_edit\_notes}）；此外，MIDI 导入\index{导入（import）}会把 FF06 marker 直接建成段落，命令行 \texttt{--apply-ops} 也能写 \texttt{setSection} / \texttt{removeSection}。图形界面没有直接入口，只能在提案抽屉里合并已生成的提案。点段落卡片即跳转到该段起点；定位请用小节标尺点击或拖动（吸附\index{吸附（snap）}到小节线）。「走带」菜单的「跳转到循环起点」可把播放头移到循环区间起点。关闭循环开关只翻转启用状态，已设定的循环区间仍保留在工程里；界面没有清空循环区间的入口。 播放标记\index{播放标记（playback marker）}与段落是两套东西：播放标记是工程顶层的定位点（名称可空、无颜色/类型字段，随工程保存），段落是带跨度的曲式卡。走带栏（窄屏时在溢出菜单）可添加标记（落在播放头、默认名 \texttt{Marker N}，N 为现有标记数加一、不保证唯一）、跳到上一个/下一个标记（严格小于/大于播放头，播放头正压标记时两者都跳过它）、打开标记列表点选跳转、重命名（作用于播放头精确标记，否则其前最近一个；空名或同名不提交）、删除（只删播放头精确 tick 的标记，否则响亮提示）；添加/改名/删除均可撤销。播放标记无默认快捷键、无 MCP 面，只能在图形界面操作。没有独立的定位点/cue 类型，定位面就是播放标记、段落卡与小节标尺。 标记只能添加、删除、重命名，不能移动。本版本没有排练标记类型：无字母编号自动生成、无排练跳段或循环排练模式；排练定位请用通用播放标记手工改名，或用段落卡代替。
 
 循环区间新建只有一条路：选中片段后用走带栏「按选区设循环」按其跨度设定，标尺上不能框选新建；区间已启用时可拖循环带两端微调（最小宽 1 tick，右界不超过标尺跨度）。 循环真正回卷要两个开关同时为真：C 键翻 \texttt{cycle\_enabled}（缺省关），走带侧另有自己的 \texttt{is\_looping}（缺省开）；两者任一关着，播放头就一路越过循环终点而不回卷。区间还必须是严格正的：缺省区间 0..0，或任何终点不大于起点的区间，播放都只是继续往前走而不回卷——而且这种情形是\textbf{静默}的：既没有提示，也没有诊断，所以一个未生效的循环看起来和一个永远不触发的循环一模一样。先设好合法区间，再打开循环。片段自身的循环是另一面：经 MCP \texttt{setClipPlacementLoop} 设置，placement 的 \texttt{loopEnabled} 缺省 false、\texttt{loopStartTick} 缺省 0、\texttt{loopEndTick} 缺省为内容长。MIDI 标记（FF06）导入时转成段落（同 tick 后者胜，零长或非 UTF-8 的丢弃并留原因），导出时段落起点写成 FF06（同 tick 去重）；播放标记不进 MIDI 导出。 没有「播放选区」命令：按选区设循环不起播、不移播放头，Space 从当前播放头播；回卷细节见第~\ref{ch:tracks-clips}~章循环节。
 
@@ -152,16 +152,16 @@ Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸
 
 \subsection{左侧：检查器与音色库}
 
-左栏上半是通道检查器，显示当前选中轨的通道条与设备参数，按 I 显隐；下半是
+左栏上半是通道检查器，显示当前选中轨的通道条\index{通道条（channel strip）}与设备参数，按 I 显隐；下半是
 音色库，浏览预设音色与 SFZ 音色库。轨道头工具行最前面是「轨道菜单」按钮，
 负责新建轨道与编曲区\index{编曲区 (arrangement view)}视图操作；本轨操作在轨道头右键菜单里（重命名、删除、
 录音臂、插入效果）。
 
 \subsection{统一浏览器：四个标签、两种搜索口径}
 
-左栏的统一浏览器（Cmd/Ctrl+Shift+B）有四个可见标签：全部、音色、效果、采样。标签只判空、不显示条目数字：某个标签为空时，列表区换成一句话理由，而不是写「0 条」。现在真正有条目的只有两个——音色是库内 SFZ 清单，采样是工程素材池的投影；效果恒为 0 条，理由按界面原文是「尚无外部效果库的扫描投影；左栏不画演示效果器，接入真实扫描后再列条目」。这句是源码侧的实现说明，不是对产品能力的承诺。预设分类只存在于实现层（模型层尚无预置载体、无 preset 实体与对应 Op 变体，计数恒为 0），界面上没有预设芯片、也没有入口，点不开；预设库本身的入口是「文件 $\to$ 原生预制库...」，见混音一章的「原生预制库」一节。浏览器层面也没有收藏、星标或置顶入口。
+左栏的统一浏览器（Cmd/Ctrl+Shift+B）有四个可见标签：全部、音色、效果、采样。标签只判空、不显示条目数字：某个标签为空时，列表区换成一句话理由，而不是写「0 条」。现在真正有条目的只有两个——音色是库内 SFZ 清单，采样是工程素材池的投影；效果恒为 0 条，理由按界面原文是「尚无外部效果库的扫描投影；左栏不画演示效果器\index{效果器（effect）}，接入真实扫描后再列条目」。这句是源码侧的实现说明，不是对产品能力的承诺。预设分类只存在于实现层（模型层尚无预置载体、无 preset 实体与对应 Op 变体，计数恒为 0），界面上没有预设芯片、也没有入口，点不开；预设库本身的入口是「文件 $\to$ 原生预设库...」，见混音一章的「原生预设库」一节。浏览器层面也没有收藏、星标或置顶入口。
 
-顺序是三处固定，不是随机：「全部」标签恒为「先音色、后采样」，两个来源各按自己的顺序接下去，不再混排。插件面板里只有失败行稳定置顶（保证损坏插件的失败行在第一屏可见），跳过行与禁用行不置顶，和可用行排在一起。音频库反过来：未安装的包在前，已安装的沉底。
+顺序是三处固定，不是随机：「全部」标签恒为「先音色、后采样」，两个来源各按自己的顺序接下去，不再混排。插件\index{插件（plugin）}面板里只有失败行稳定置顶（保证损坏插件的失败行在第一屏可见），跳过行与禁用行不置顶，和可用行排在一起。音频库反过来：未安装的包在前，已安装的沉底。
 
 搜索有两套口径，别混用。左栏搜索框：去掉首尾空白后按空白分词，逐词 AND，且只匹配条目的显示名（音色库名、素材池行名），不看说明文字；占位符「搜索音色、插件、采样包...」写得比真实来源宽，它并不搜插件，也不搜采样包内部。另外四个搜面——启动工程选择器、模板选择器、音频库面板、VST3 精选——是整串当 needle、任一字段命中即算命中；查询含空格而单字段不中时，再退一步把字段拼起来整体匹配。
 
@@ -172,10 +172,10 @@ Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸
 底部控制台有五个页签：钢琴卷帘（P / F7）、混音控制台（X / F8）、设备机架
 （D / F9）、设备堆叠（F3）、路由图（无专用快捷键；菜单「视图 $\to$ 路由图」）；Cmd/Ctrl+Alt+M 把控制台最大化 / 还原。右侧可打开监听
 控制室（F4 显隐），显示主控监听与
-响度读数。最下方状态栏给出选区信息、和弦识别（当前版本无读数）、快捷键提示与工程音频配置
-（采样率 / 位深）——这里显示的是工程设定，不是声卡协商回来的读数；输出设备的真实名称与协商结果在设置面板的音频页查看；输入侧只有设备名与实时电平，没有协商结果读数；
+响度\index{响度（loudness / LUFS / dBTP）}读数。最下方状态栏给出选区信息、和弦识别（当前版本无读数）、快捷键提示与工程音频配置
+（采样率 / 位深\index{位深（bit depth）}）——这里显示的是工程设定，不是声卡协商回来的读数；输出设备的真实名称与协商结果在设置面板的音频页查看；输入侧只有设备名与实时电平，没有协商结果读数；
 状态栏上方是全曲总览面板，用一张图看全曲能量与结构。把鼠标停在控件上会出现悬浮
-提示，按 T 整体开关。 选中音符时，选区格读作「选区 颗数·MIDI 音高编号[–MIDI 音高编号]·轨名 起点 – 终点」，例如「选区 3·60–67·钢琴 001.01.000 – 002.01.000」表示选中 3 颗音符、MIDI 音高编号从 60 到 67（数字口径，不是音名）、所在轨为钢琴、起止时间码为 001.01.000 到 002.01.000；轨名超过 16 字时截断并加省略号。 工程含非空 \texttt{time\_signature\_map} 时，总览会带
+提示，按 T 整体开关。 选中音符\index{音符（note）}时，选区格读作「选区 颗数·MIDI 音高编号[–MIDI 音高编号]·轨名 起点 – 终点」，例如「选区 3·60–67·钢琴 001.01.000 – 002.01.000」表示选中 3 颗音符、MIDI 音高编号从 60 到 67（数字口径，不是音名）、所在轨为钢琴、起止时间码为 001.01.000 到 002.01.000；轨名超过 16 字时截断\index{截断（choke）}并加省略号。 工程含非空 \texttt{time\_signature\_map} 时，总览会带
 
 和声生成入口不在界面里：流派和声进行经 MCP \texttt{yeban\_propose\_section} 生成（\texttt{stylePreset} 182 流派、\texttt{materialSource:"theory"} 等参数口径见乐理卷第 6 章）。夜半没有调性检测（调号只能手选 31 格，总览 \texttt{key\_signature} 只是工程调号回显、无调号缺省 \texttt{C major} 不是检测结果），也没有下一和弦推荐；状态栏和弦格恒为无读数。
 
@@ -223,9 +223,9 @@ Cmd/Ctrl+T & 在播放头处切分选中的剪辑 \\
 \subsection{新建，或先用演示工程逛一圈}
 
 工程文件的扩展名是 \texttt{.yeban}，它是唯一的工程格式：一个容器里装着轨道、
-片段、音符、设备链与所用素材。
+片段、音符、设备链\index{设备链（device chain）}与所用素材。
 
-「文件 $\to$ 新建空白工程」得到一个只有主总线的空工程。如果启动时不指定工程，会先出现启动工程选择器；
+「文件 $\to$ 新建空白工程」得到一个只有主总线\index{主总线（master bus）}的空工程。如果启动时不指定工程，会先出现启动工程选择器；
 演示工程是其中的一个分类，提供 8 首可下载的官方文件型 demo（《雨声太吵》《潮》《失重》《失语》《呢喃》《下一个路口》《回头路》《那个午后》）；选中后下载并打开为未命名副本，方便先逛界面；
 它不是你的作品文件，随便改不会弄丢任何东西，也不会回写源 demo 或记入最近清单。
 
@@ -244,9 +244,9 @@ Cmd/Ctrl+T & 在播放头处切分选中的剪辑 \\
 「文件 $\to$ 另存为（Cmd/Ctrl+Shift+S）」换名字或位置。保存是原子写入，
 写一半断电也不会留下半个文件。
 
-导出整轨 WAV 用「文件」菜单里的导出入口；分轨导出（Stems）会把每条能出信号的轨（源节点轨，以及有内容、能到达主总线且显式传 includeBuses: true 的辅助返回轨（AuxReturn 缺省不导、只进跳过清单））
+导出整轨 WAV 用「文件」菜单里的导出入口；分轨导出（Stems）会把每条能出信号的轨（源节点轨，以及有内容、能到达主总线且显式传 includeBuses: true 的辅助返回轨\index{辅助返回轨（aux return track）}（AuxReturn 缺省不导、只进跳过清单））
 弹成一个 32-bit Float WAV：图形界面下会先弹出文件夹选择器让你指定目标目录（固定输出目录只作选择器的默认初始位置，以及无头/命令行未指定目录时的回退路径），并给出一份 \texttt{stems-manifest.json}
-索引与一行导出回执。主总线、空轨和无通路轨不出文件，但都会在跳过清单（\texttt{skippedTracks}）里点名——这不是丢轨。
+索引与一行导出回执\index{回执（receipt）}。主总线、空轨和无通路轨不出文件，但都会在跳过清单（\texttt{skippedTracks}）里点名——这不是丢轨。
 
 \screenshot{ch01-export-dialog}{导出对话框与导出后的回执/toast 提示}
 
@@ -259,19 +259,21 @@ Cmd/Ctrl+T & 在播放头处切分选中的剪辑 \\
 \centering
 \caption{本章小节 $\to$ 帮助主题（多数在应用外）}
 \label{tab:ch01-help}
-\begin{tabular}{ll}
+\begin{tabular}{p{0.40\textwidth}p{0.52\textwidth}}
 \hline
 本章小节 & 帮助主题 \\
 \hline
 安装与首次启动 & \texttt{getting-started-install} \\
+选择安装方式 & \texttt{getting-started-install-methods} \\
 卸载与清理 & \texttt{getting-started-uninstall} \\
 升级安装 & \texttt{getting-started-upgrade} \\
 首次启动与新手引导 & \texttt{getting-started-onboarding} \\
 菜单栏与走带栏 & \texttt{interface-transport} \\
 中部：编曲区 & \texttt{interface-arrangement} \\
 左侧：检查器与音色库 & \texttt{interface-inspector-library} \\
+统一浏览器：四个标签、两种搜索口径 & \texttt{interface-unified-browser} \\
 底部控制台与边缘 & \texttt{interface-console} \\
-新建，或先用演示工程 & \texttt{project-new-demo} \\
+新建，或先用演示工程逛一圈 & \texttt{project-new-demo} \\
 建轨、放片段、播放 & \texttt{project-first-arrange} \\
 保存与导出 & \texttt{project-save-export} \\
 \hline

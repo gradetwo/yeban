@@ -252,6 +252,58 @@ pub fn eta_clock(seconds: u64) -> String {
     }
 }
 
+/// 工程打开后缺音源提示的编排判决（T-FIX-2019563，2019541 P5）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MissingModalPlan {
+    /// 是否自动弹「智能下载缺失音源」对话框。
+    pub smart_download: bool,
+    /// 智能下载没弹时，是否自动弹缺音源救援（换音色）对话框。
+    pub rescue_dialog: bool,
+    /// 不弹模态时是否只留横幅 + 音源管理入口（缺失不静默吞掉）。
+    pub banner_only: bool,
+}
+
+/// 缺音源提示编排的唯一判决：demo 已经走过音源补装面板引导
+/// （自动下载 / 失败重试 / 手动打开三条腿都算，`demo_guided`）时，
+/// 打开后**不再**连弹智能下载与救援两层模态——缺失只留横幅与
+/// 音源管理入口，下载完成到可播放不再叠加额外点击。非 demo 打开
+/// 维持原编排：允许自动弹时先智能下载、否则救援对话框。
+#[must_use]
+pub fn missing_modal_plan(
+    has_gaps: bool,
+    auto_open_allowed: bool,
+    demo_guided: bool,
+) -> MissingModalPlan {
+    if !has_gaps {
+        return MissingModalPlan {
+            smart_download: false,
+            rescue_dialog: false,
+            banner_only: false,
+        };
+    }
+    if demo_guided || !auto_open_allowed {
+        return MissingModalPlan {
+            smart_download: false,
+            rescue_dialog: false,
+            banner_only: true,
+        };
+    }
+    MissingModalPlan {
+        smart_download: true,
+        rescue_dialog: true,
+        banner_only: false,
+    }
+}
+
+/// demo 打开后启动选择器是否应自动关闭（T-FIX-2019563）：打开成功
+/// 固然关；打开报错但画面已换成新工程（`ui_swapped`，引擎换代失败）
+/// 时也必须关——否则选择器盖在已打开的工程上，用户还得再点取消。
+/// 画面没换（工程确实没打开）才留选择器让用户重试。
+#[must_use]
+pub fn chooser_closes_after_demo_open(open_ok: bool, ui_swapped: bool) -> bool {
+    open_ok || ui_swapped
+}
+
 /// 按下取消后的即时状态行（真正的终态由下载腿的 `Cancelled` 事件落定）。
 #[must_use]
 pub fn cancelling_text(lang: Language) -> &'static str {
@@ -362,6 +414,54 @@ mod tests {
                 "包名应保留在末尾：{text}"
             );
         }
+    }
+
+    #[test]
+    fn demo_guided_open_suppresses_missing_modals_but_keeps_banner() {
+        // P5：demo 已走过音源补装面板，打开后不得再连弹智能下载+救援。
+        let plan = missing_modal_plan(true, true, true);
+        assert!(
+            !plan.smart_download,
+            "demo 引导后不得再弹智能下载：{plan:?}"
+        );
+        assert!(
+            !plan.rescue_dialog,
+            "demo 引导后不得再弹救援对话框：{plan:?}"
+        );
+        assert!(
+            plan.banner_only,
+            "缺失必须留横幅+音源管理入口，不静默：{plan:?}"
+        );
+    }
+
+    #[test]
+    fn non_demo_open_keeps_smart_then_rescue_chain() {
+        let plan = missing_modal_plan(true, true, false);
+        assert!(
+            plan.smart_download && plan.rescue_dialog && !plan.banner_only,
+            "{plan:?}"
+        );
+        // 用户已忽略/先不管（auto_open_allowed=false）时同样只留横幅。
+        let plan = missing_modal_plan(true, false, false);
+        assert!(
+            !plan.smart_download && !plan.rescue_dialog && plan.banner_only,
+            "{plan:?}"
+        );
+        // 无缺口什么都不弹、也不留横幅。
+        let plan = missing_modal_plan(false, true, true);
+        assert!(
+            !plan.smart_download && !plan.rescue_dialog && !plan.banner_only,
+            "{plan:?}"
+        );
+    }
+
+    #[test]
+    fn chooser_closes_when_open_ok_or_ui_swapped() {
+        assert!(chooser_closes_after_demo_open(true, false));
+        // P5 实测腿：打开报错但画面已换成新工程，选择器不得盖在工程上。
+        assert!(chooser_closes_after_demo_open(false, true));
+        // 工程确实没打开：留选择器重试。
+        assert!(!chooser_closes_after_demo_open(false, false));
     }
 
     #[test]

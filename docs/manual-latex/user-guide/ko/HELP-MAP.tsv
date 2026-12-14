@@ -1,14 +1,16 @@
 chapter	section	anchor
 01	설치와 첫 실행	getting-started-install
+01	설치 방법 선택	getting-started-install-methods
 01	제거와 정리	getting-started-uninstall
 01	설치 업그레이드	getting-started-upgrade
-01	가이드 투어	getting-started-onboarding
+01	첫 실행과 가이드 투어	getting-started-onboarding
 01	메뉴 바와 전송 바	interface-transport
-01	어레인지먼트	interface-arrangement
-01	인스펙터와 사운드 라이브러리	interface-inspector-library
+01	가운데: 어레인지먼트	interface-arrangement
+01	왼쪽: 인스펙터와 사운드 라이브러리	interface-inspector-library
+01	통합 브라우저: 네 탭과 두 가지 검색 기준	interface-unified-browser
 01	하단 콘솔과 가장자리	interface-console
-01	새 프로젝트 / 데모 프로젝트	project-new-demo
-01	트랙, 클립과 재생	project-first-arrange
+01	빈 프로젝트로 시작하거나 데모를 먼저 둘러보기	project-new-demo
+01	트랙 만들기, 클립 놓기, 재생하기	project-first-arrange
 01	저장과 내보내기	project-save-export
 
 02	File 메뉴의 일곱 항목	project-file-menu

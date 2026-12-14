@@ -1919,6 +1919,9 @@ msgstr "Aún no hay plantillas. Guarda primero el proyecto actual como plantilla
 msgid "提示：{}"
 msgstr "Aviso: {}"
 
+msgid "错误：{}"
+msgstr "Error: {}"
+
 msgid "关闭提示"
 msgstr "Cerrar aviso"
 # --- sound_library_dialog.slint / app.slint (line/sound-library-manager) ---
@@ -4430,8 +4433,6 @@ msgstr "Frecuencia de muestreo cambiada a {} (aplicada y guardada)."
 msgid "采样率已保存为 {}（下次打开工程时生效）。"
 msgstr "Frecuencia de muestreo guardada como {} (se aplicará la próxima vez que se abra el proyecto)."
 
-msgid "切换采样率失败：{}；已回退到原采样率"
-msgstr "No se pudo cambiar la frecuencia de muestreo: {}; se revirtió a la original"
 
 msgid "跟随工程"
 msgstr "Seguir el proyecto"
@@ -5439,8 +5440,6 @@ msgstr "Tamaño de búfer cambiado a {} fotogramas (aplicado y guardado)."
 msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
 msgstr "El dispositivo no aceptó el búfer fijo de {} fotogramas; se abrió con el predeterminado del backend (nivel guardado, búfer real en la línea de estado)."
 
-msgid "切换缓冲大小失败：{}；已回退到原档位"
-msgstr "Error al cambiar el tamaño del búfer: {}; se volvió al tamaño de búfer anterior"
 
 msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
 msgstr "Tamaño de búfer guardado como {} fotogramas (se aplica al abrir un proyecto la próxima vez)."
@@ -5896,8 +5895,8 @@ msgstr "Bytes sobrantes tras la carga útil"
 msgid "最粗层必须只有 1 个桶"
 msgstr "El nivel más grueso debe contener exactamente 1 cubo"
 
-msgid "获取排他写建议锁"
-msgstr "adquirir el bloqueo consultivo de escritura exclusiva"
+msgid "确认工程文件没有被其他程序占用"
+msgstr "comprobar si otro programa está usando el archivo de proyecto"
 
 msgid "原子重命名"
 msgstr "renombrado atómico"
@@ -6369,3 +6368,132 @@ msgstr "(ahora no hay dispositivo de salida)"
 
 msgid "（枚举失败，状态未知）"
 msgstr "(enumeración fallida, estado desconocido)"
+
+msgid "用户模板 `{}` 不可访问：不存在"
+msgstr "La plantilla de usuario `{}` no es accesible: no existe"
+
+msgid "用户模板根 `{}` 不可访问：不存在"
+msgstr "La raíz de plantillas de usuario `{}` no es accesible: no existe"
+msgid "播放静音 · 无可用音频输出设备"
+msgstr "Silencio · sin dispositivo de salida de audio"
+
+msgid "选择工具：单击选中音符，双击空白落音"
+msgstr "Herramienta de selección: clic para seleccionar, doble clic en vacío para colocar una nota"
+
+msgid "铅笔工具：单击网格落音"
+msgstr "Herramienta lápiz: haz clic en la cuadrícula para colocar una nota"
+
+msgid "剪刀工具：单击音符切分"
+msgstr "Herramienta tijera: haz clic en una nota para dividirla"
+
+msgid "力度工具：拖动力度柱调整力度"
+msgstr "Herramienta de velocidad: arrastra una barra para ajustarla"
+
+msgid "橡皮工具：单击音符删除"
+msgstr "Herramienta borrador: haz clic en una nota para eliminarla"
+
+# --- demo_download.rs (T-FIX-2019565) ---
+msgid "请求失败：TLS 证书校验未通过，已下载 {} 字节{}；若在企业代理或自定义 CA 环境，请先确认代理设置无误、且自定义 CA 已加入系统信任，再重试，或取消下载稍后再试。"
+msgstr "Error de descarga: la verificación del certificado TLS falló tras {} bytes{}. Si estás tras un proxy corporativo o usas una CA personalizada, comprueba la configuración del proxy y asegúrate de que la CA sea de confianza para el sistema; luego reinténtalo o cancela y prueba más tarde."
+
+msgid "（断点已保留，重试将续传）"
+msgstr " (descarga parcial conservada; al reintentar se reanudará)"
+
+# --- status_bar.slint (T-FIX-2019584) ---
+msgid "空格 播放/暂停 · 1–5 工具 · 快捷键速查见帮助菜单"
+msgstr "Espacio reproducir/pausar · herramientas 1–5 · atajos en el menú Ayuda"
+
+# --- transport_bar.slint (T-FIX-2019611) ---
+msgid "忽略"
+msgstr "Ignorar"
+
+msgid "忽略录音风险提示（本会话）"
+msgstr "Ignorar el aviso de riesgo de grabación (esta sesión)"
+
+msgid "[yeban-app] 可用音源包后台扫描线程启动失败：{}"
+msgstr "[yeban-app] no se pudo iniciar el hilo de escaneo en segundo plano de paquetes de sonidos disponibles: {}"
+
+# --- track duplicate / transport locate (T-FIX-2019626) ---
+msgid "复制当前选中轨道"
+msgstr "Duplicar pista seleccionada"
+
+msgid "定位到小节…（输入时间码）"
+msgstr "Ir al compás… (introducir código de tiempo)"
+
+msgid "{} 副本"
+msgstr "{} copia"
+
+msgid "复制轨道被拒绝：源轨道不在当前工程里"
+msgstr "Duplicación rechazada: la pista de origen no está en el proyecto actual"
+
+msgid "复制轨道被拒绝：主总线不可复制"
+msgstr "Duplicación rechazada: el bus maestro no se puede duplicar"
+
+msgid "复制轨道被拒绝：源轨片段内容不在片段池里"
+msgstr "Duplicación rechazada: un clip de la pista de origen no está en el pool de clips"
+
+msgid "复制轨道被拒绝：没有可复制的展示轨（主总线不可复制）。"
+msgstr "Duplicación rechazada: no hay pista visible para duplicar (el bus maestro no se puede duplicar)."
+
+msgid "复制轨道没有生效：当前没有打开工程。"
+msgstr "La duplicación no tuvo efecto: no hay ningún proyecto abierto."
+
+msgid "已复制轨道「{}」为「{}」（Ctrl+Z 可撤销）"
+msgstr "Pista «{}» duplicada como «{}» (Ctrl+Z para deshacer)"
+
+msgid "[yeban-app] 复制轨：权威会话此刻没有活跃工程"
+msgstr "[yeban-app] duplicar pista: la sesión autoritativa no tiene ningún proyecto activo ahora"
+# --- error copy humanization (T-FIX-2019583) ---
+msgid "模板扫描完成：{} 条，{} 处警告（原因见「工程模板 / 我的模板」列表上方）"
+msgstr "Escaneo de plantillas completo: {} entradas, {} avisos (vea los motivos en la parte superior de la lista Plantillas de proyecto / Mis plantillas)"
+
+msgid "模板扫描完成：{} 条"
+msgstr "Escaneo de plantillas completo: {} entradas"
+
+msgid "自动保存已暂停："
+msgstr "Guardado automático en pausa: "
+
+msgid "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+msgstr "esta sesión se restauró desde un borrador y aún no tiene archivo en disco. Guarde o use Guardar como primero."
+
+msgid "当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+msgstr "esta sesión aún no tiene archivo en disco; el guardado automático empezará tras Guardar o Guardar como."
+
+msgid "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留"
+msgstr "Borrador de recuperación encontrado {}: no se escribirá ningún borrador hasta restaurarlo o descartarlo; el candidato se conserva tal cual."
+
+msgid "自动保存草稿失败: {}"
+msgstr "Error en el borrador de guardado automático: {}"
+
+msgid "播放测试音失败：打不开当前输出设备。请检查设备连接，或在音频设置里换一台输出设备后重试；详细原因已写入日志。"
+msgstr "No se pudo reproducir el tono de prueba: no se puede abrir el dispositivo de salida actual. Compruebe la conexión del dispositivo o elija otro dispositivo de salida en Ajustes de audio e inténtelo de nuevo; los detalles se escribieron en el registro."
+
+msgid "切换采样率失败：当前设备不支持这个采样率，已回退到原采样率。详细原因已写入日志。"
+msgstr "No se pudo cambiar la frecuencia de muestreo: el dispositivo actual no admite esta frecuencia, así que se restauró la anterior. Los detalles se escribieron en el registro."
+
+msgid "测试音播放中 · {} · 1 kHz / −12 dBFS / 约 1 秒"
+msgstr "Reproduciendo tono de prueba · {} · 1 kHz / −12 dBFS / aprox. 1 s"
+
+msgid "正在启动测试音…"
+msgstr "Iniciando tono de prueba…"
+
+msgid "切换缓冲大小失败：当前设备不支持这个档位，已回退到原档位。详细原因已写入日志。"
+msgstr "No se pudo cambiar el tamaño de búfer: el dispositivo actual no admite este ajuste, así que se restauró el anterior. Los detalles se escribieron en el registro."
+
+msgid "定位到片段起点"
+msgstr "Ir al inicio del clip"
+
+msgid "取消保存工程"
+msgstr "Cancelar el guardado del proyecto"
+
+msgid "保存已取消：没有写盘，工程改动仍未保存"
+msgstr "Guardado cancelado: no se escribió nada; los cambios del proyecto siguen sin guardarse"
+
+msgid "保存工程 已取消：没有写盘，改动仍未保存"
+msgstr "Guardar proyecto cancelado: nada escrito, cambios aún sin guardar"
+
+msgid "无音频输出设备 · 播放静音"
+msgstr "Sin salida de audio · Sin sonido"
+
+msgid "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响"
+msgstr "Sin dispositivo de salida de audio utilizable · La reproducción será silenciosa; conecte un dispositivo de audio o compruebe el dispositivo de salida en Ajustes → Audio; la edición, la renderización y la exportación no se ven afectadas"

@@ -343,7 +343,7 @@ export component ArrangementViewport inherits Rectangle {
         root.track-context-track-index = track-index;
         root.track-context-armed = armed;
         root.track-context-menu-x = Math.min(root.width - 250px, Math.max(0px, local-x));
-        root.track-context-menu-y = Math.min(root.height - 368px, Math.max(0px, local-y));
+        root.track-context-menu-y = Math.min(root.height - 398px, Math.max(0px, local-y));
         track-context-popup.show();
     }
 
@@ -4282,7 +4282,7 @@ export component ArrangementViewport inherits Rectangle {
         x: root.track-context-menu-x;
         y: root.track-context-menu-y;
         width: Math.max(250px, popup_menu_col.preferred-width + 12px);
-        height: 368px;
+        height: 398px;
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -4320,6 +4320,11 @@ export component ArrangementViewport inherits Rectangle {
                     a11y-id: "arrangement-track-context-folder-move-out";
                     label: @tr("移出当前文件夹");
                     activate => { root.activate-track-context-item("folder-move-out", ""); }
+                }
+                TrackContextMenuItem {
+                    a11y-id: "arrangement-track-context-duplicate";
+                    label: @tr("复制当前选中轨道");
+                    activate => { root.activate-track-context-item("action", "track-duplicate"); }
                 }
                 TrackContextMenuItem {
                     a11y-id: "arrangement-track-context-delete";

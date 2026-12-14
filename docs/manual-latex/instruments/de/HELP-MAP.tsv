@@ -39,7 +39,7 @@ chapter	section	anchor
 07	Unterstützter Umfang	plugin-formats
 07	Einstieg und Scannen	plugin-scan
 07	Ladevertrag	plugin-load-contract
-07	Ausführung: VST3 nicht live, nur Export	plugin-execution
+07	Ausführung: Echtzeit-Wiedergabe und isolierter Offline-Export	plugin-execution
 07	Verwendung des Panels	plugin-workflow
 07	ARA ist kein Plugin-Instrument	plugin-ara-boundary
 07	Grenzen und Risiken	plugin-limits

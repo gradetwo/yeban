@@ -240,6 +240,9 @@ Die drei Teile ausrichten & \texttt{arrangement-rhythm-align} \\
 Die Umsetzung in Yeban & \texttt{arrangement-rhythm-yeban} \\
 Häufige Fehler und Korrekturen & \texttt{arrangement-rhythm-mistakes} \\
 Übung & \texttt{arrangement-rhythm-exercise} \\
+Tempo- und Taktwechsel mitten im Stück & \texttt{arrangement-tempo-meter} \\
+Tempo-map & \texttt{arrangement-tempo-map} \\
+Taktartkarte & \texttt{arrangement-meter-map} \\
 \bottomrule
 \end{longtable}
 \end{helpmapping}
@@ -247,12 +250,12 @@ Häufige Fehler und Korrekturen & \texttt{arrangement-rhythm-mistakes} \\
 \section{Tempo- und Taktwechsel mitten im Stück}
 \label{sec:arrangement-tempo-meter}
 
-Tempo oder Taktart mitten in einem fertigen Stück zu wechseln, beginnt als Datenlage in Yeban, nicht als Spielentscheidung: falsche Daten machen jede Einspielung falsch.
+Tempo oder Taktart\index{Taktart (time signature)} mitten in einem fertigen Stück zu wechseln, beginnt als Datenlage in Yeban, nicht als Spielentscheidung: falsche Daten machen jede Einspielung falsch.
 
 \subsection{Tempo-map: Wechsel bei Ticks größer als 0}
 \label{sec:arrangement-tempo-map}
 
-Tick 0 ist der oberste Wert: Das Feld Tempo im Formular Neues Projekt ist der Basis-BPM. Das Projekt speichert zusätzlich eine Tempo-map (\texttt{tempo\_map}); ein Punkt bei einem Tick größer als 0 schaltet ab diesem Tick auf seinen BPM-Wert, und Transport, Offline-Export und Master-Rendering rechnen Frames über diese Map um, sodass gehörte Zeit und Transportanzeige übereinstimmen. BPM akzeptiert 20--999 und weist Werte außerhalb des Bereichs zurück, statt sie still zu begrenzen. Es gibt drei Schreibwege: den MCP-Aufruf \texttt{setTempoPoint}, einen MIDI-Import und einen Logic-Import; die Oberfläche hat keinen Tempo-map-Editor. Eine MIDI-Tempoübernahme hat keine Leerprojekt-Schwelle, auch in ein nicht leeres Projekt gelesene Tempo-Punkte landen in der Map.
+Tick 0 ist der oberste Wert: Das Feld Tempo im Formular Neues Projekt ist der Basis-BPM. Das Projekt speichert zusätzlich eine Tempo-map\index{Tempo-Map (tempo map)} (\texttt{tempo\_map}); ein Punkt bei einem Tick größer als 0 schaltet ab diesem Tick auf seinen BPM-Wert, und Transport, Offline-Export und Master-Rendering rechnen Frames über diese Map um, sodass gehörte Zeit und Transportanzeige übereinstimmen. BPM akzeptiert 20--999 und weist Werte außerhalb des Bereichs zurück, statt sie still zu begrenzen. Es gibt drei Schreibwege: den MCP-Aufruf \texttt{setTempoPoint}, einen MIDI-Import und einen Logic-Import; die Oberfläche hat keinen Tempo-map-Editor. Eine MIDI-Tempoübernahme hat keine Leerprojekt-Schwelle, auch in ein nicht leeres Projekt gelesene Tempo-Punkte landen in der Map.
 
 \subsection{Taktartkarte: Wechsel bei Ticks größer als 0}
 \label{sec:arrangement-meter-map}

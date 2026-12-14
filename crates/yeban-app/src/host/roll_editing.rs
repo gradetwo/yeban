@@ -4601,8 +4601,7 @@ pub fn report_clipboard(ui: &MainWindow, verb: ClipboardVerb, ok: bool) {
         format!("[剪贴板] {verb_word}未生效：{hint}")
     };
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.clone().into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text.clone(), false);
     ui.set_show_floating_toast(true);
     let applied = ui.get_toast_message();
     if applied.as_str() == text {
@@ -5221,8 +5220,6 @@ pub enum NoteClipboardVerb {
 
 /// 写一条**音符**剪贴板回执：成功带数量，失败给可执行的下一步。
 pub fn report_note_clipboard(ui: &MainWindow, verb: NoteClipboardVerb, count: usize) {
-    ui.set_toast_action_visible(false);
-    ui.set_toast_action_label("".into());
     let (verb_word, hint) = match verb {
         NoteClipboardVerb::Copy => ("复制", "先在卷帘里选中音符再按 Ctrl+C"),
         NoteClipboardVerb::Paste => (
@@ -5237,8 +5234,7 @@ pub fn report_note_clipboard(ui: &MainWindow, verb: NoteClipboardVerb, count: us
         format!("[剪贴板] 已{verb_word} {count} 个音符")
     };
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text, false);
     ui.set_show_floating_toast(true);
 }
 
@@ -5298,13 +5294,12 @@ pub fn note_paste_failure_reason(
 pub fn report_note_paste_failure(ui: &MainWindow, reason: NotePasteFailure) {
     let text = format!("[剪贴板] 粘贴未生效：{}", note_paste_failure_text(reason));
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(true);
+    crate::toast::notify(ui, text, true);
     ui.set_show_floating_toast(true);
     let locate = reason == NotePasteFailure::PlayheadOutsideClip;
     ui.set_toast_action_visible(locate);
     ui.set_toast_action_label(if locate {
-        "定位到片段起点".into()
+        crate::tr!("定位到片段起点").into()
     } else {
         "".into()
     });
@@ -5479,8 +5474,7 @@ pub(super) fn report_automation_clipboard(ui: &MainWindow, lanes: usize, points:
         format!("[Буфер обмена] Скопированы кривые автоматизации: {points} точек на {lanes} дорожках");
         format!("[Zwischenablage] Automationskurven kopiert: {points} Punkte auf {lanes} Spuren"));
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text, false);
     ui.set_show_floating_toast(true);
 }
 
@@ -5498,8 +5492,7 @@ pub(super) fn report_automation_cut(ui: &MainWindow, lanes: usize, points: usize
         format!("[Буфер обмена] Вырезаны кривые автоматизации: {points} точек на {lanes} дорожках");
         format!("[Zwischenablage] Automationskurven ausgeschnitten: {points} Punkte auf {lanes} Spuren"));
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text, false);
     ui.set_show_floating_toast(true);
 }
 
@@ -5593,8 +5586,7 @@ pub(super) fn report_automation_paste(
         text.push_str(&note);
     }
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text, false);
     ui.set_show_floating_toast(true);
 }
 
@@ -5618,8 +5610,7 @@ pub(super) fn report_automation_paste_refused(
         format!("[Буфер обмена] Автоматизация не вставлена: {detail}");
         format!("[Zwischenablage] Automation nicht eingefügt: {detail}"));
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text, false);
     ui.set_show_floating_toast(true);
 }
 
@@ -7033,7 +7024,7 @@ pub enum ClipFadeMenu {
 }
 
 /// 淡值档位 ⇒（淡入， 淡出）目标值；`Clear` 归 `(None, None)`。
-pub(super) fn clip_fade_menu_targets(
+pub fn clip_fade_menu_targets(
     project: &yeban_model::YebanProjectV1,
     menu: ClipFadeMenu,
     placement_start_tick: u64,
@@ -8253,27 +8244,10 @@ pub(super) fn status_selection_empty_for(lang: crate::cli::Language) -> &'static
 }
 
 /// 状态栏「音频配置」格在**没有输出设备**时的文本（T-FIX-2014002，审计 476 F1）。
+/// T-FIX-2019638 起格文本由 `status-device` 的 Slint 绑定按
+/// `audio-output-silent` 派生，本常量是该 @tr 的 zh msgid 出处与判据参照；
+/// 八语译文在 translations/*/LC_MESSAGES/yeban-app.po（原 l9 闭集迁入）。
 pub const STATUS_DEVICE_SILENT: &str = "无音频输出设备 · 播放静音";
-
-/// 无声时「音频配置」格在 `lang` 下的文本（闭集：九个字面量）。
-pub(super) fn status_device_silent_for(lang: crate::cli::Language) -> &'static str {
-    crate::l9!(lang; STATUS_DEVICE_SILENT; "No audio output · Playback silent"; "Pas de sortie audio · Lecture muette"; "Sin salida de audio · Sin sonido"; "Sem saída de áudio · Sem som"; "音声出力デバイスなし · 再生は無音"; "오디오 출력 장치 없음 · 재생 무음"; "Нет вывода звука · Без звука"; "Kein Ausgabegerät · Wiedergabe stumm")
-}
-
-/// 状态栏 device 格的文本（纯函数）：无声 ⇒ 九语无声文本；有设备 ⇒ 工程配置重标。
-#[must_use]
-pub(super) fn status_device_cell_text(
-    audio_config_display: &str,
-    lang: crate::cli::Language,
-    silent: bool,
-) -> String {
-    if silent {
-        status_device_silent_for(lang).to_owned()
-    } else {
-        relabel_status_device(audio_config_display, lang)
-            .unwrap_or_else(|| audio_config_display.to_owned())
-    }
-}
 
 /// 「选区信息」格的前缀（九语）：有选区时整串是 `{前缀} {起点} – {终点}`，
 pub(super) fn status_selection_prefix_for(lang: crate::cli::Language) -> &'static str {
@@ -8417,13 +8391,12 @@ pub(super) fn publish_status_bar(ui: &MainWindow, view: &ViewState) {
             ui.set_status_selection(v)
         });
     }
-    let device_text = status_device_cell_text(
-        &view.audio_config_display,
-        lang,
-        ui.get_audio_output_silent(),
-    );
-    set_str_if_changed(ui.get_status_device(), &device_text, |v| {
-        ui.set_status_device(v)
+    // T-FIX-2019638：只写工程配置文本；无声文本由 status-device 的 Slint
+    // 绑定按 audio-output-silent 派生，设备恢复/丢失即时跟随。
+    let device_text = relabel_status_device(&view.audio_config_display, lang)
+        .unwrap_or_else(|| view.audio_config_display.clone());
+    set_str_if_changed(ui.get_status_device_config(), &device_text, |v| {
+        ui.set_status_device_config(v)
     });
 }
 
@@ -8713,10 +8686,9 @@ pub fn apply_language(ui: &MainWindow, lang: crate::cli::Language) -> bool {
         if let Some(text) = relabel_status_selection(ui.get_status_selection().as_str(), lang) {
             ui.set_status_selection(text.into());
         }
-        if ui.get_audio_output_silent() {
-            ui.set_status_device(status_device_silent_for(lang).into());
-        } else if let Some(text) = relabel_status_device(ui.get_status_device().as_str(), lang) {
-            ui.set_status_device(text.into());
+        // T-FIX-2019638：无声文本随 @tr 绑定自动换语；配置文本只需重标目标后缀。
+        if let Some(text) = relabel_status_device(ui.get_status_device_config().as_str(), lang) {
+            ui.set_status_device_config(text.into());
         }
         crate::song_overview::relabel_song_overview_meter_gap_status(ui, previous, lang);
         if let Some(key) = parse_scale_key_token(ui.get_scale_key_token().as_str()) {
@@ -9180,10 +9152,7 @@ pub(super) fn update_toast(ui: &MainWindow, msg: impl Into<SharedString>) {
         return;
     }
     ui.set_show_floating_toast(true);
-    ui.set_toast_is_error(false);
-    ui.set_toast_action_visible(false);
-    ui.set_toast_action_label("".into());
-    ui.set_toast_message(s);
+    crate::toast::notify(ui, s, false);
 }
 
 /// T-FIX-918：MIDI 录入入口的**可见提示**（宿主写入的瞬时 toast）。

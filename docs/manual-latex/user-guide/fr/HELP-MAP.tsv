@@ -1,11 +1,13 @@
 chapter	section	anchor
 01	Installation et premier lancement	getting-started-install
+01	Choisissez une méthode d'installation	getting-started-install-methods
 01	Désinstaller et nettoyer	getting-started-uninstall
 01	Mettre à jour l'installation	getting-started-upgrade
 01	Premier lancement et visite guidée	getting-started-onboarding
 01	Barre de menus et barre de transport	interface-transport
-01	Zone d'arrangement	interface-arrangement
-01	Inspecteur et bibliothèque de sons	interface-inspector-library
+01	Centre : la zone d'arrangement	interface-arrangement
+01	Gauche : inspecteur et bibliothèque de sons	interface-inspector-library
+01	Navigateur unifié : quatre onglets, deux critères de recherche	interface-unified-browser
 01	Console inférieure et bords	interface-console
 01	Nouveau projet vide, ou visite de la démo d'abord	project-new-demo
 01	Créer une piste, placer un clip, jouer	project-first-arrange

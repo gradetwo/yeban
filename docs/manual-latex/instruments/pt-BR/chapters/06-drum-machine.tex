@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Tradução: O tambor não tem lugar entre os cinco tons, mas sem ele os cinco tons não podem estar em harmonia. Nota: uma drum machine não carrega melodia, mas decide se o groove se sustenta.}
 
-A "drum machine" do Yeban é um caminho de geração, mas também oferece um editor de grade de 16 passos para o pattern gerado (\texttt{Editar $\to$ Grade de bateria (Pattern)...}): você escolhe um estilo, define complexidade/intensidade/swing\index{swing na bateria}/compassos/semente, e ela gera um padrão\index{padrão de bateria} de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.
+A "drum machine" do Yeban é um caminho de geração, mas também oferece um editor de grade de 16 passos para o pattern gerado (\texttt{Editar $\to$ Grade de bateria (Pattern)...}): você escolhe um estilo, define complexidade/intensidade/swing\index{Swing}/compassos/semente, e ela gera um padrão\index{padrão de bateria} de bateria MIDI editável, instalando o kit e a cadeia de efeitos no caminho. Há duas rotas de timbre: a família acústica vincula um kit amostrado SFZ, e a família eletrônica instala uma drum machine de sintetizador embutida. Este capítulo primeiro explica o timbre de bateria e o sequenciamento por passos, depois o que o Yeban realmente pode fazer e o que não pode.
 
 \begin{itemize}
   \item \textbf{Estilos de fábrica}: o Yeban inclui \textbf{26} estilos de fábrica (7 acústicos + 19 eletrônicos), listados na íntegra na Tabela~\ref{tab:drum-families}.
@@ -101,7 +101,7 @@ O "passa-banda" aqui é uma aproximação construída a partir de estágios pass
 
 As outras nove vozes são três toms (grave/médio/agudo, compartilhando um conjunto de parâmetros de tom), aro, shaker, cowbell, crash, ride e baixo 808 independente. Cada tom tem a sua própria frequência; os três toms partilham um conjunto de decaimento/nível/pan, enquanto aro, shaker, cowbell, crash, ride e 808 têm decaimento, nível e pan independentes, mas a estrutura continua sendo "forma de onda/ruído + envelope + filtro", uma receita e não um modelo de circuito. Bumbo, caixa e 808 são estritamente centralizados em todos os estilos de fábrica; o pan das outras vozes é específico do estilo, não global.
 
-A drum machine tem 16 slots. Um 17º disparo simultâneo rouba um slot que está soando; um disparo de hi-hat fechado desvanece todos os hi-hats abertos que estão soando (o inverso não é verdade: o hi-hat aberto não dá choke no hi-hat fechado). Não há outros grupos de choke, nem saídas independentes por voz, nem sends por voz.
+A drum machine tem 16 slots. Um 17º disparo simultâneo rouba um slot que está soando; um disparo de hi-hat fechado desvanece todos os hi-hats abertos que estão soando (o inverso não é verdade: o hi-hat aberto não dá choke\index{Choke} no hi-hat fechado). Não há outros grupos de choke, nem saídas independentes por voz, nem sends por voz.
 
 \section{Sequenciamento por passos}
 

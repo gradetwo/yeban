@@ -29,7 +29,7 @@ LV2 & 未提供 & 未提供 & パネルは VST3＋CLAP を表示。LV2 は未提
 
 \section{入口とスキャン}
 
-入口は2つある。下部ドックのツール／タブバーにある「插件」ボタンと、空のデバイスチェーンにある「+ 插件与 ARA…」\index{ARA オーディオ拡張}である。どちらも同じプラグインパネルを開く（アクセシビリティラベル「打开插件与 ARA 面板」）。
+入口は2つある。下部ドックのツール／タブバーにある「插件」ボタンと、空のデバイスチェーンにある「+ 插件与 ARA\index{ARA (Audio Random Access)}…」\index{ARA オーディオ拡張}である。どちらも同じプラグインパネルを開く（アクセシビリティラベル「打开插件与 ARA 面板」）。
 
 \begin{table}[htbp]
 \centering
@@ -70,7 +70,7 @@ VST3 のロードとは単に「ファイルパスをプロジェクトに書き
 
 \begin{itemize}
   \item デバイス名 ＝ プラグインのインスタンス名；
-  \item \texttt{latency\_samples} ＝ プラグインが報告したレイテンシー（トラックの PDC\index{プラグイン遅延補償 (PDC)} に算入）；
+  \item \texttt{latency\_samples} ＝ プラグインが報告したレイテンシー（トラックの PDC\index{PDC}\index{PDC（プラグイン遅延補正）} に算入）；
   \item \texttt{plugin} バインディング ＝ パス、クラス名、およびロード時に取得された状態スナップショット；
   \item \texttt{params} は空 —— Yeban はプラグインパラメータを独自の DeviceParams にマッピングしない。
 \end{itemize}

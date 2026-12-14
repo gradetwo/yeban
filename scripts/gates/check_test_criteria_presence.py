@@ -186,7 +186,9 @@ DOMAIN_CALL_RE = re.compile(
     # 设置持久化/语言检测 API（T-FIX-2006063）：settings.rs 三条 roundtrip 测试
     # 调这些 API 并 assert_eq 真实返回值，却因不在领域调用表里被名实哨兵误判为空心。
     r"detect_system_language_from|resolve_startup_language|"
-    r"persist_autodetected_language_at|parse_plugin_status|Settings::)"
+    r"persist_autodetected_language_at|parse_plugin_status|Settings::|"
+    # 最近工程异步记录 + 退出 flush（T-FIX-2019600）：真实落盘/读回行为判据。
+    r"record_recent_project_async_at|flush_settings_saves)"
 )
 
 

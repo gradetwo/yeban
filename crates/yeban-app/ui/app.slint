@@ -191,7 +191,7 @@ export component MainWindow inherits Window {
 
     in-out property <int> selected-track-index: 3;
     property <int> safe-selected-idx: root.tracks.length > 0 ? Math.max(0, Math.min(root.tracks.length - 1, root.selected-track-index - 1)) : 0;
-    in-out property <string> left-panel-tab: "inspector";
+    in-out property <string> left-panel-tab: "browser";
 
     in-out property <bool> has-region: false;
     in-out property <string> region-title: "";
@@ -215,6 +215,10 @@ export component MainWindow inherits Window {
     in-out property <length> clip-matrix-width: 240px;  // [min: 180px, max: 360px]
     in-out property <length> control-room-width: 200px; // [min: 160px, max: 300px]
     in-out property <length> lower-dock-height: 320px;  // [min: 200px, max: 480px]
+    private property <length> left-panel-start-width: 256px;
+    private property <length> clip-matrix-start-width: 240px;
+    private property <length> control-room-start-width: 200px;
+    private property <length> dock-split-start-height: 320px;
     in-out property <length> track-headers-width: 240px;// [min: 180px, max: 320px]
     in-out property <length> window-h: 700px;
     // T-FIX-2016187: 音色/插入弹出菜单的打开态上移到根，供 Esc 处理器与宿主
@@ -260,6 +264,9 @@ export component MainWindow inherits Window {
     // ⭐ T-FIX-2015994：录音前风险提示（空闲时由 host.rs 评估，录音中隐藏）。
     in-out property <bool> record-risk-warning-visible: false;
     in-out property <string> record-risk-warning-text: "";
+    // T-FIX-2019611：xrun 横幅可忽略（本会话静音）；其余风险不挂忽略出口。
+    in-out property <bool> record-risk-warning-dismissible: false;
+    callback dismiss-record-risk-warning();
     in-out property <int> count-in-bars: 0;
     in-out property <int> launch-quantization: 1;
     in-out property <bool> is-looping: false;
@@ -282,6 +289,8 @@ export component MainWindow inherits Window {
     in-out property <bool> show-hotspots: false;
     in-out property <bool> debug-tools-visible: false;
     in-out property <string> toast-message: "";
+    /// T-FIX-2019495：错误 toast 未关闭时被挡下的最新一条 info，`dismiss-toast` 回灌补显。
+    in-out property <string> toast-pending-info: "";
     in-out property <bool> console-maximized: false;
     in-out property <string> language-code: "zh-CN";
     in-out property <string> language-name: "中文";
@@ -306,6 +315,27 @@ export component MainWindow inherits Window {
             root.open-midi-input-settings();
         } else {
             root.toast-locate-playhead();
+        }
+    }
+
+    /// T-FIX-2019495：toast 的唯一关闭点（定时器、× 按钮、键盘路径共用）。
+    /// 清空当前槽后，把错误态期间被挡下的最新一条 info 补显出来——不静默丢弃。
+    public function dismiss-toast() {
+        root.toast-message = "";
+        // T-FIX-2019629：无待补显时也重置错误态，不留空消息+错误态残留
+        // （有待补显回灌 info 时下方本就置 false）。
+        root.toast-is-error = false;
+        root.show-floating-toast = false;
+        root.toast-action-visible = false;
+        root.toast-action-label = "";
+        root.toast-action-opens-stems-dir = false;
+        root.toast-action-opens-midi-settings = false;
+        root.toast-action-copies-details = false;
+        root.toast-detail-text = "";
+        if (root.toast-pending-info != "") {
+            root.toast-message = root.toast-pending-info;
+            root.toast-is-error = false;
+            root.toast-pending-info = "";
         }
     }
 
@@ -518,6 +548,7 @@ export component MainWindow inherits Window {
     in-out property <string> musical-pr-resolve-reason: "";
 
     public function focus-sidebar-search() { left-panel.focus-search(); }
+    public function enter-transport-locate() { transport-bar.enter-timecode-edit(); }
     public function focus-undo-tree-trap() { undo-tree-dialog.focus-trap(); }
     public function focus-shortcut-layer() { key-handler.focus(); }
     public function focus-humanize-dialog() { humanize-dialog.focus-first-field(); }
@@ -963,6 +994,9 @@ export component MainWindow inherits Window {
     in-out property <bool> sample-library-downloading: false;
     in-out property <string> save-status: "";
     in-out property <bool> save-succeeded: false;
+    // T-FIX-2019631：保存 worker 在飞时回执行亮取消入口；取消受理后置灰。
+    in-out property <bool> save-in-flight: false;
+    in-out property <bool> save-cancelling: false;
     in-out property <bool> quit-confirm-open: false;
     in-out property <bool> new-project-confirm-open: false;
     in-out property <bool> open-project-confirm-open: false;
@@ -1109,7 +1143,11 @@ export component MainWindow inherits Window {
     in-out property <bool> startup-scan-warning: false;
     in-out property <string> startup-scan-status: "";
     in-out property <int> startup-time-num: 4;
-    in-out property <string> status-device: "—";
+    // 状态栏设备格的工程配置文本（采样率/位深/目标帧率），由 publish_status_bar 写。
+    in-out property <string> status-device-config: "—";
+    // 设备格是 audio-output-silent 的派生绑定（T-FIX-2019638）：设备恢复/丢失
+    // 只翻 audio-output-silent 一处，格文本即时跟随，不再等下一次 publish。
+    in property <string> status-device: root.audio-output-silent ? @tr("无音频输出设备 · 播放静音") : root.status-device-config;
     in-out property <string> status-selection: @tr("选区 无");
     in-out property <bool> mcp-connected: false;
     in-out property <bool> mcp-writable: false;
@@ -1457,6 +1495,7 @@ export component MainWindow inherits Window {
     callback note-channel-step(int);
     callback open-project();
     callback cancel-open-project();
+    callback cancel-save-project();
     callback open-project-drain-requested();
     callback open-project-progress-requested();
     callback startup-open-progress-requested();
@@ -1609,6 +1648,7 @@ export component MainWindow inherits Window {
     callback track-create-aux();
     callback track-create-midi();
     callback track-delete();
+    callback track-duplicate();
     callback track-height-drag(int, length);
     callback track-height-grab(int, length);
     callback track-height-release(int);
@@ -1730,6 +1770,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("将最新导入音频摆放到当前音频轨"); activated => { root.command-execute("place-audio-clip"); } }
             MenuItem { title: @tr("将最新导入音频摆放到新音频轨（播放头）"); activated => { root.command-execute("place-audio-clip-new-track"); } }
             MenuItem { title: @tr("+ 新建辅助总线轨"); activated => { root.command-execute("track-add-aux"); } }
+            MenuItem { title: @tr("复制当前选中轨道"); activated => { root.command-execute("track-duplicate"); } }
             MenuItem { title: @tr("删除当前选中轨道"); activated => { root.command-execute("track-delete"); } }
             MenuSeparator {}
             MenuItem { title: @tr("给当前轨插入 参量均衡 EQ"); activated => { root.command-execute("insert-eq"); } }
@@ -1746,6 +1787,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("播放 / 暂停 (Space)"); activated => { root.command-execute("transport-play"); } }
             MenuItem { title: @tr("停止播放"); activated => { root.command-execute("transport-stop"); } }
             MenuItem { title: @tr("归零至 001.01.000 (Enter)"); activated => { root.command-execute("transport-rewind"); } }
+            MenuItem { title: @tr("定位到小节…（输入时间码）"); activated => { root.command-execute("transport-locate"); } }
             MenuSeparator {}
             MenuItem { title: @tr("循环播放开关 (C)"); activated => { root.command-execute("transport-loop"); } }
             MenuItem { title: @tr("跳转到循环起点"); activated => { root.command-execute("transport-jump-to-loop-start"); } }
@@ -1796,6 +1838,8 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("导出工程诊断报告包（不含工程，默认）"); activated => { root.command-execute("export-diagnostics"); } }
             MenuItem { title: @tr("导出工程诊断报告包（含工程文档 JSON）"); activated => { root.export-diagnostics-include-project(); } }
             MenuSeparator {}
+            MenuItem { title: (root.debug-output ? "✓ " : "") + @tr("调试输出"); activated => { root.toggle-debug-output(); } }
+            MenuItem { title: (root.github-proxy-enabled ? "✓ " : "") + @tr("GitHub 代理加速"); activated => { root.toggle-github-proxy(); } }
             MenuItem { title: @tr("MCP 状态面板..."); activated => { root.mcp-panel-open = true; } }
             if root.debug-tools-visible : MenuSeparator {}
             if root.debug-tools-visible : MenuItem { title: @tr("显隐 架构热区透视 (H)"); activated => { root.command-execute("toggle-hotspots"); } }
@@ -1830,8 +1874,6 @@ export component MainWindow inherits Window {
                 MenuItem { title: (ThemeState.theme == YebanTheme.cupertino ? "✓ " : "") + "Cupertino"; activated => { root.select-theme("cupertino"); } }
                 MenuItem { title: (ThemeState.theme == YebanTheme.native ? "✓ " : "") + @tr("原生"); activated => { root.select-theme("native"); } }
             }
-            MenuItem { title: (root.debug-output ? "✓ " : "") + @tr("调试输出"); activated => { root.toggle-debug-output(); } }
-            MenuItem { title: (root.github-proxy-enabled ? "✓ " : "") + @tr("GitHub 代理加速"); activated => { root.toggle-github-proxy(); } }
             MenuItem { title: @tr("恢复默认布局"); activated => { root.reset-window-layout(); } }
             MenuSeparator {}
             MenuItem { title: @tr("音频..."); activated => { root.command-execute("open-audio-settings"); } }
@@ -2100,14 +2142,7 @@ export component MainWindow inherits Window {
             interval: 4s;
             running: root.toast-message != "" && !root.toast-is-error;
             triggered => {
-                root.toast-message = "";
-                root.show-floating-toast = false;
-                root.toast-action-visible = false;
-                root.toast-action-label = "";
-                root.toast-action-opens-stems-dir = false;
-                root.toast-action-opens-midi-settings = false;
-                root.toast-action-copies-details = false;
-                root.toast-detail-text = "";
+                root.dismiss-toast();
             }
         }
 
@@ -2115,7 +2150,7 @@ export component MainWindow inherits Window {
             padding: 0px;
             spacing: 0px;
 
-            TransportHeaderBar {
+            transport-bar := TransportHeaderBar {
                 show-browser: root.show-left-inspector;
                 show-clipmatrix: root.show-clip-matrix;
                 show-lower-dock: root.show-lower-dock;
@@ -2137,6 +2172,8 @@ export component MainWindow inherits Window {
                 record-gap-ratio: root.record-gap-ratio;
                 record-risk-warning-visible: root.record-risk-warning-visible;
                 record-risk-warning-text: root.record-risk-warning-text;
+                record-risk-warning-dismissible: root.record-risk-warning-dismissible;
+                dismiss-record-risk-warning => { root.dismiss-record-risk-warning(); }
                 is-looping: root.is-looping;
                 cycle-range-readout: root.cycle-range-readout;
                 cycle-range-readout-width: root.cycle-range-readout-width;
@@ -2345,6 +2382,7 @@ export component MainWindow inherits Window {
                     load-item(name) => { root.browser-item-load(name); }
                     search-query <=> root.sidebar-search;
                     search-changed(q) => { root.sidebar-search-changed(q); }
+                    exit-search-focus() => { root.focus-shortcut-layer(); }
                     track-pan-change(t-id, p) => { root.track-pan-changed(t-id, p); }
                     track-instrument-change(t-id, inst) => { root.track-instrument-change(t-id, inst); }
                     track-instrument-preview(t-id, inst) => { root.track-instrument-preview(t-id, inst); }
@@ -2387,9 +2425,14 @@ export component MainWindow inherits Window {
                     }
                     split-a-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.down {
+                                root.left-panel-start-width = root.left-panel-width;
+                            }
+                        }
                         moved => {
                             let delta = self.mouse-x - self.pressed-x;
-                            root.left-panel-width = Math.min(380px, Math.max(200px, root.left-panel-width + delta));
+                            root.left-panel-width = Math.min(380px, Math.max(200px, root.left-panel-start-width + delta));
                         }
                         double-clicked => {
                             root.left-panel-width = 256px;
@@ -2425,9 +2468,14 @@ export component MainWindow inherits Window {
                     }
                     split-b-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.down {
+                                root.clip-matrix-start-width = root.clip-matrix-width;
+                            }
+                        }
                         moved => {
                             let delta = self.mouse-x - self.pressed-x;
-                            root.clip-matrix-width = Math.min(360px, Math.max(180px, root.clip-matrix-width + delta));
+                            root.clip-matrix-width = Math.min(360px, Math.max(180px, root.clip-matrix-start-width + delta));
                         }
                         double-clicked => {
                             root.clip-matrix-width = 240px;
@@ -2645,9 +2693,14 @@ export component MainWindow inherits Window {
                     }
                     split-d-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.down {
+                                root.control-room-start-width = root.control-room-width;
+                            }
+                        }
                         moved => {
                             let delta = self.mouse-x - self.pressed-x;
-                            root.control-room-width = Math.min(300px, Math.max(160px, root.control-room-width - delta));
+                            root.control-room-width = Math.min(300px, Math.max(160px, root.control-room-start-width - delta));
                         }
                         double-clicked => {
                             root.control-room-width = 200px;
@@ -2684,7 +2737,14 @@ export component MainWindow inherits Window {
                 accessible-orientation: horizontal;
                 accessible-value-minimum: 200;
                 accessible-value-maximum: 480;
-                accessible-value-step: 1;
+                accessible-value-step: 10;
+                accessible-value: "" + Math.round(root.lower-dock-height / 1px);
+                accessible-action-increment => {
+                    root.lower-dock-height = Math.min(480px, root.lower-dock-height + 10px);
+                }
+                accessible-action-decrement => {
+                    root.lower-dock-height = Math.max(200px, root.lower-dock-height - 10px);
+                }
                 Rectangle {
                     y: 2px;
                     width: parent.width;
@@ -2692,11 +2752,18 @@ export component MainWindow inherits Window {
                     background: dock-split-touch.has-hover ? Tokens.accent : Theme.border-subtle;
                 }
                 dock-split-touch := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
                     mouse-cursor: MouseCursor.row-resize;
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.down {
+                            root.dock-split-start-height = root.lower-dock-height;
+                        }
+                    }
                     moved => {
                         let delta = self.mouse-y - self.pressed-y;
                         let max-h = Math.max(200px, Math.min(480px, root.window-h - 420px));
-                        root.lower-dock-height = Math.min(max-h, Math.max(200px, root.lower-dock-height - delta));
+                        root.lower-dock-height = Math.min(max-h, Math.max(200px, root.dock-split-start-height - delta));
                     }
                     double-clicked => {
                         root.lower-dock-height = 320px;
@@ -2972,7 +3039,7 @@ export component MainWindow inherits Window {
                 Text {
                     x: 10px;
                     y: 0px;
-                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px) - (root.export-stems-exporting ? 68px : 0px) - (root.sfz-load-in-flight ? 68px : 0px);
+                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px) - (root.export-stems-exporting ? 68px : 0px) - (root.sfz-load-in-flight ? 68px : 0px) - (root.save-in-flight ? 68px : 0px);
                     height: parent.height;
                     text: root.receipt-line;
                     color: root.receipt-is-error ? Tokens.record-red : Tokens.ink-2;
@@ -3019,6 +3086,28 @@ export component MainWindow inherits Window {
                     accessible-action-default => { if (!root.export-stems-cancelling) { root.command-execute("cancel-stems-export"); } }
                     TouchArea {
                         clicked => { if (!root.export-stems-cancelling) { root.command-execute("cancel-stems-export"); } }
+                    }
+                }
+
+                if root.save-in-flight : Text {
+                    x: parent.width - 96px - (root.sfz-load-details-available ? 52px : 0px) - (root.export-stems-exporting ? 68px : 0px);
+                    y: 0px;
+                    width: 56px;
+                    height: parent.height;
+                    text: @tr("取消");
+                    color: Tokens.skin-text-strong;
+                    font-family: Tokens.font-ui;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                    vertical-alignment: TextVerticalAlignment.center;
+                    accessible-role: button;
+                    accessible-id: "module-save-cancel";
+                    accessible-label: @tr("取消保存工程");
+                    // T-FIX-2019631：取消受理后置灰——重复点击不再发取消指令。
+                    opacity: root.save-cancelling ? 0.45 : 1.0;
+                    accessible-action-default => { if (!root.save-cancelling) { root.cancel-save-project(); } }
+                    TouchArea {
+                        clicked => { if (!root.save-cancelling) { root.cancel-save-project(); } }
                     }
                 }
 
@@ -3434,7 +3523,7 @@ export component MainWindow inherits Window {
             border-color: (root.toast-is-error ? Tokens.record-red : Tokens.accent).with-alpha(0.6);
             accessible-role: banner;
             accessible-id: "toast-banner";
-            accessible-label: @tr("提示：{}", root.toast-message);
+            accessible-label: root.toast-is-error ? @tr("错误：{}", root.toast-message) : @tr("提示：{}", root.toast-message);
 
             HorizontalLayout {
                 padding-left: 12px;
@@ -3501,14 +3590,7 @@ export component MainWindow inherits Window {
                     accessible-id: "toast-dismiss-button";
                     accessible-label: @tr("关闭提示");
                     accessible-action-default => {
-                        root.toast-message = "";
-                        root.show-floating-toast = false;
-                        root.toast-action-visible = false;
-                        root.toast-action-label = "";
-                        root.toast-action-opens-stems-dir = false;
-                        root.toast-action-opens-midi-settings = false;
-                        root.toast-action-copies-details = false;
-                        root.toast-detail-text = "";
+                        root.dismiss-toast();
                     }
                     Text {
                         width: parent.width;
@@ -3522,17 +3604,39 @@ export component MainWindow inherits Window {
                     }
                     TouchArea {
                         clicked => {
-                            root.toast-message = "";
-                            root.show-floating-toast = false;
-                            root.toast-action-visible = false;
-                            root.toast-action-label = "";
-                            root.toast-action-opens-stems-dir = false;
-                            root.toast-action-opens-midi-settings = false;
-                            root.toast-action-copies-details = false;
-                            root.toast-detail-text = "";
+                            root.dismiss-toast();
                         }
                     }
                 }
+            }
+        }
+
+        // 播放静音的**常驻**标识（T-FIX-2019498 D-03）。启动提示是 4 秒自清的 toast，
+        // 撑不起「现在没有声音」这种需要一直看得见的状态；`audio-output-silent` 此前只被
+        // Rust 写、界面从不读，等于死属性。这里给它一个读点：不抢焦点、不拦操作。
+        if root.audio-output-silent : Rectangle {
+            z: 9390;
+            x: root.width - 268px;
+            y: 94px;
+            width: 254px;
+            height: 24px;
+            background: Tokens.bg-void.with-alpha(0.94);
+            border-radius: 5px;
+            border-width: 1px;
+            border-color: Tokens.record-red.with-alpha(0.55);
+            accessible-role: text;
+            accessible-id: "audio-output-silent-badge";
+            accessible-label: @tr("没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响");
+            Text {
+                x: 8px;
+                width: parent.width - 16px;
+                height: parent.height;
+                text: @tr("播放静音 · 无可用音频输出设备");
+                font-family: Tokens.font-ui;
+                font-size: 10px;
+                color: Tokens.skin-text-body;
+                vertical-alignment: TextVerticalAlignment.center;
+                overflow: TextOverflow.elide;
             }
         }
 

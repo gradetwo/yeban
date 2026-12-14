@@ -40,7 +40,7 @@ passa por seus efeitos de insert, fader e pan antes de chegar a um bus.
 \end{center}
 
 Uma faixa tem no máximo uma fonte sonora. Se uma faixa contiver, de alguma forma, drum machine,
-SFZ e configuração de polysynth ao mesmo tempo, o mecanismo despacha na ordem
+SFZ\index{SFZ} e configuração de polysynth ao mesmo tempo, o mecanismo despacha na ordem
 ``drums first, then SFZ, then poly synth''; as fontes suprimidas não
 soam juntas. Isso é um veredicto do mecanismo, não uma chave na interface.
 
@@ -136,7 +136,7 @@ não dependem da biblioteca de amostras. O cabeçalho do painel tem um botão
 para desviar (bypass) o preset da faixa atual, que passa a convidar a
 restaurá-lo enquanto desviado; antes de aplicar um preset, um instantâneo da
 faixa atual é tirado, e a aplicação em si pode ser desfeita. O painel não tem
-busca, filtro por categoria, ordenação nem favoritos; a lista é exibida em
+busca, filtro\index{Filtro} por categoria, ordenação nem favoritos; a lista é exibida em
 ordem fixa.
 
 No lado MCP há quatro ferramentas de presets: \texttt{yeban\_list\_presets} lista presets (\texttt{kind} é \texttt{system}/\texttt{user}/\texttt{all}, padrão \texttt{all}; \texttt{instrument} filtra por slug do instrumento); \texttt{yeban\_apply\_preset} aplica um preset a uma faixa (endereçada por \texttt{trackId}/\texttt{trackName}/\texttt{trackIndex}, com \texttt{presetId} nomeando o preset; \texttt{categories} inclui por padrão as seis classes \texttt{instrument}/\texttt{strip}/\texttt{effects}/\texttt{sends}/\texttt{macros}/\texttt{mix}, e nomes de classe desconhecidos são rejeitados em voz alta); \texttt{yeban\_save\_preset} salva a faixa atual como preset de usuário (\texttt{scope} padrão \texttt{instrument}, ou \texttt{track}; \texttt{overwrite} padrão falso, nome duplicado é rejeitado em voz alta); \texttt{yeban\_preset\_bypass} alterna o bypass. Aplicar e bypass só criam uma proposta por padrão; \texttt{autoMerge} verdadeiro leva a main na hora.
@@ -171,7 +171,7 @@ Modelagem física & Altura, articulação e relações de ressonância podem var
 \begin{exercise}
 \begin{enumerate}
   \item Crie um projeto vazio com três faixas MIDI e atribua a cada uma um preset de fábrica do sintetizador integrado (por exemplo, Hollow Lead, Sub Bass e Choir Pad). Faça solo em cada faixa sobre a mesma progressão de quatro compassos em Dó maior e anote as diferenças de brilho nos agudos, velocidade de ataque e peso nos graves.
-  \item Usando as três rotas de sinal deste capítulo (sintetizador integrado, sampler SFZ\index{sampler SFZ} e plug-ins externos VST3/CLAP), monte um plano curto para uma música de quatro partes (bateria, baixo, pad harmônico e melodia principal), indicando qual rota escolheria para cada papel e por quê.
+  \item Usando as três rotas de sinal deste capítulo (sintetizador integrado, sampler SFZ\index{sampler SFZ} e plug-ins externos VST3\index{VST3 / CLAP}/CLAP), monte um plano curto para uma música de quatro partes (bateria, baixo, pad harmônico e melodia principal), indicando qual rota escolheria para cada papel e por quê.
 \end{enumerate}
 \end{exercise}
 

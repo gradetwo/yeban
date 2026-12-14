@@ -202,6 +202,7 @@ pub mod apply_ops;
 #[cfg(feature = "in-process-mcp")]
 pub mod export_stems;
 
+pub mod toast;
 pub mod ui_latency;
 pub mod ui_scheduler;
 pub mod ui_timing;

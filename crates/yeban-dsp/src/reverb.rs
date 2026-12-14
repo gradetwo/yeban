@@ -938,13 +938,37 @@ impl Reverb {
             wet_r[..n].fill(0.0);
             {
                 let (first, second) = self.combs[0].split_at_mut(4);
-                Comb::process_quad_add(first.try_into().unwrap(), &mono_in[..n], &mut wet_l[..n]);
-                Comb::process_quad_add(second.try_into().unwrap(), &mono_in[..n], &mut wet_l[..n]);
+                Comb::process_quad_add(
+                    first
+                        .try_into()
+                        .expect("combs 每声道 8 个，split_at_mut(4) 前半恒为 4 个"),
+                    &mono_in[..n],
+                    &mut wet_l[..n],
+                );
+                Comb::process_quad_add(
+                    second
+                        .try_into()
+                        .expect("combs 每声道 8 个，split_at_mut(4) 后半恒为 4 个"),
+                    &mono_in[..n],
+                    &mut wet_l[..n],
+                );
             }
             {
                 let (first, second) = self.combs[1].split_at_mut(4);
-                Comb::process_quad_add(first.try_into().unwrap(), &mono_in[..n], &mut wet_r[..n]);
-                Comb::process_quad_add(second.try_into().unwrap(), &mono_in[..n], &mut wet_r[..n]);
+                Comb::process_quad_add(
+                    first
+                        .try_into()
+                        .expect("combs 每声道 8 个，split_at_mut(4) 前半恒为 4 个"),
+                    &mono_in[..n],
+                    &mut wet_r[..n],
+                );
+                Comb::process_quad_add(
+                    second
+                        .try_into()
+                        .expect("combs 每声道 8 个，split_at_mut(4) 后半恒为 4 个"),
+                    &mono_in[..n],
+                    &mut wet_r[..n],
+                );
             }
             for allpass in &mut self.allpass[0] {
                 allpass.process_block(&mut wet_l[..n]);

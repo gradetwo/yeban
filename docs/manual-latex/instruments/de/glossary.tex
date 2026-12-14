@@ -29,4 +29,48 @@
   \item[Trigger] Ein Ereignis, das die Wiedergabe eines Samples oder einer Note auslöst; für SFZ: \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} oder \texttt{legato}.
   \item[Choke] Das Stoppen eines klingenden Samples, wenn ein anderes (etwa eine geschlossene Hi-Hat) ausgelöst wird.
   \item[One-Shot] Ein Sample, das bei jedem Trigger einmal vollständig abgespielt wird, statt zu loopen; entspricht \texttt{loop\_mode=one\_shot}.
+  \item[ARA-Audioerweiterung] Erweiterung, mit der Host und Analyse-/Stimm-Plug-ins auf die ganze Wellenform wahlfrei zugreifen; im Plug-in-Panel als ARA-Sitzung sichtbar (Kap. 7).
+  \item[CLAP-Plugin] Offener Plug-in-Standard; in Yeban nur für Effekte, Scannen und Instanzen laufen im Prozess (Kap. 7).
+  \item[VST3-Plugin] Plug-in-Standard von Drittanbietern; Yeban führt VST3-Instrumente und -Effekte aus, Offline-Rendering und Unix-Live-Effekte prozessgetrennt (Kap. 7).
+  \item[Kuratierter VST3-Katalog] Im Panel mitgelieferter Schnappschuss: nur freie/Open-Source-Plug-ins, zehn Kategorien, offline lesbar, verweist auf offizielle Downloadseiten ohne Prüfung (Kap. 7).
+  \item[Plugin-Pfadprüfung] Prüfung vor dem Laden: Scan-Wurzeln bestimmen die Sichtbarkeit, die Pfadprüfung das Laden --- zwei verschiedene Grenzen (Kap. 7).
+  \item[SFZ-Format] Offenes Textformat für Sampling-Instrumente; Regionen deklarieren Tastenbereich, Anschlagstärke-Ebene, Grundton und Sample-Zuordnung (Kap. 4).
+  \item[SFZ-Sampler] Eingebaute Sampling-Engine, die SFZ-Dateien liest und Samples je Region auslöst, inklusive DFD-Streaming (Kap. 4).
+  \item[Eingebauter Synthesizer] Klang- und Sampling-Erzeugung, die Yeban mitbringt und die keine Drittanbieter-Plug-ins braucht; mit Werks-Presets (Kap. 2, 3).
+  \item[FM-Synthese] Synthese, bei der ein Modulator die Trägerfrequenz verändert und Seitenbänder die Harmonischen bilden; Theorie Kap. 2, DX7-Fall Kap. 9.
+  \item[Wavetable-Synthese] Synthese, die zwischen positionsindizierten Wellenformen interpoliert und diese abtastet (Kap. 2).
+  \item[Physical Modeling] Synthese, die Anregung und schwingenden Körper eines echten Instruments mathematisch nachbildet statt Samples abzuspielen (Kap. 5).
+  \item[Anregung (Exciter)] Die Energiezufuhr eines physikalischen Modells --- Zupfen, Anschlag oder Luftsäule ---, die den Resonator treibt (Kap. 5).
+  \item[Resonator] Der Teil eines physikalischen Modells, der auf Anregung mit eigenen Moden und Dämpfung antwortet (Kap. 5).
+  \item[Verstimmung (Detune)] Verschieben von Oszillator oder Sample um Cents gegen die Solltonhöhe, für Breite, Schwebung und Drift (Kap. 2).
+  \item[Grundton (Root Key)] Die MIDI-Taste, auf der die Originaltonhöhe eines Samples liegt; andere Tasten werden von ihr aus transponiert (Kap. 4).
+  \item[Velocity-Schicht] Zuordnungsschicht, die Samples nach MIDI-Anschlagstärke tauscht; zusammen mit dem Tastenbereich wählt sie die Region (Kap. 4).
+  \item[Keyzone] Regel, die für einen MIDI-Tonhöhenbereich festlegt, welche Region klingt (Kap. 4).
+  \item[Werks-Presets] Mit dem Installer gelieferte Presets; Kap. 3 nennt zu jedem Rolle und Kernparameter.
+  \item[Tiefpassfilter] Filter, das unterhalb der Grenzfrequenz durchlässt und darüber absenkt; wichtigstes Formwerkzeug der subtraktiven Synthese (Kap. 2).
+  \item[Resonanz] Wie stark der Filter nahe der Grenzfrequenz überhöht; zu viel erzeugt Selbstoszillation (Kap. 2).
+  \item[Drum-Machine] Eingebautes Gerät, das Drum-Parts auf einem Schrittraster programmiert, mit Einzelkanälen, Swing und Lane-PDC (Kap. 6).
+  \item[Kick] Die tiefe Bassdrum eines Kits; Kap. 6 nennt Parameter, Platzierung und Stimmung.
+  \item[Snare] Die mittlere Snare eines Kits, aus einer Rauschkomponente gebaut (Kap. 6).
+  \item[Hi-Hat] Die hohe, metallische Stimme eines Kits; eine geschlossene Hi-Hat kann die offene abschneiden (Kap. 6).
+  \item[Bass-Klang] Klangrolle für das Fundament im Tieftonbereich; die passende Übung steht in Kap. 8.
+  \item[Lead-Klang] Klangrolle, die die Melodie trägt; die passende Übung steht in Kap. 8.
+  \item[Pad-Klang] Lange, breite, langsame Klangrolle zum Füllen des Raums; die passende Übung steht in Kap. 8.
+  \item[Choir Pad (Preset)] Werks-Preset: chorartiges Pad (Kap. 3).
+  \item[Warm Organ (Preset)] Werks-Preset: warmer Orgelklang (Kap. 3).
+  \item[FM Bell (Preset)] Werks-Preset: FM-Glockenklang (Kap. 3).
+  \item[Glass Pluck (Preset)] Werks-Preset: gläsern gezupfter Klang (Kap. 3).
+  \item[Hollow Lead (Preset)] Werks-Preset: hohler Lead im Mittenbereich (Kap. 3).
+  \item[Sub Bass (Preset)] Werks-Preset: reiner Tiefton-Bass (Kap. 3).
+  \item[Filter-Drive] Ansteuerung vor dem Filter des Kanalzugs; sie färbt jede Spur, auch Sampler-Spuren (Kap. 2).
+  \item[Multi-Sampling] Mehrere aufgenommene Samples über Tasten und Anschlagstärken verteilen statt eines gestreckten Samples (Kap. 4).
+  \item[Oktav-Override] Übersteuerung der Oktavlage einer Region bzw. eines Presets, damit ein Sample in einer anderen Lage spielt (Kap. 3, 4).
+  \item[Sampling] Aufnehmen und Zuschneiden von Audiomaterial als Grundlage eines Sampling-Instruments (Kap. 4).
+  \item[Minimoog] Klassischer monophoner Subtraktiv-Synthesizer aus Kap. 9; Referenz für die Kette Oszillator--Filter--Hüllkurve.
+  \item[Roland TB-303] Klassischer Bass-Synthesizer aus Kap. 9; Glide und Resonanz gelten als Acid-Bass-Referenz.
+  \item[Roland TR-808] Klassische Drum-Machine aus Kap. 9, bekannt für tiefe Kick und lang ausklingende Snare.
+  \item[Roland TR-909] Klassische Drum-Machine aus Kap. 9, bekannt für gesampelte Hi-Hats und härtere Kick.
+  \item[Yamaha DX7] Klassischer FM-Synthesizer aus Kap. 9; Referenz für FM-Klänge (ein Werks-Preset bildet ihn nach).
+  \item[Fender Rhodes] Klassisches E-Piano aus Kap. 9: angeschlagene Zungen mit Tonabnehmern; ein Werks-Preset bildet es nach.
+  \item[Akai MPC] Sampling-Groovebox aus Kap. 9, Referenz für Pad-basiertes Sampling und Step-Programmierung.
 \end{description}

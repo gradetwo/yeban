@@ -29,4 +29,39 @@
   \item[Disparo (trigger)] Um evento que inicia a reprodução de uma amostra ou nota; para SFZ: \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} ou \texttt{legato}.
   \item[Choke] Parar uma amostra que está soando quando outra é disparada (por exemplo, um chimbal fechado).
   \item[One-shot] Uma amostra reproduzida uma vez por completo a cada disparo, em vez de repetir em loop; corresponde a \texttt{loop\_mode=one\_shot}.
+  \item[Akai MPC] Groovebox de amostragem citada no cap. 9, referência para sampling por pads e programação em passos.
+  \item[Minimoog] Sintetizador subtrativo monofônico clássico do cap. 9; referência da cadeia oscilador--filtro--envelope.
+  \item[Roland TR-808] Bateria eletrônica clássica do cap. 9, conhecida pelo bumbo grave e pela caixa de longa cauda.
+  \item[Yamaha DX7] Sintetizador FM clássico do cap. 9; referência dos timbres FM (um preset de fábrica o imita).
+  \item[Fender Rhodes] Piano elétrico clássico do cap. 9: lâminas percutidas com captadores; um preset de fábrica o imita.
+  \item[Choir Pad] Preset de fábrica: pad com caráter de coral (cap. 3).
+  \item[Warm Organ] Preset de fábrica: timbre de órgão cálido (cap. 3).
+  \item[FM Bell] Preset de fábrica: timbre de sino FM (cap. 3).
+  \item[Glass Pluck] Preset de fábrica: timbre dedilhado vítreo (cap. 3).
+  \item[Hollow Lead] Preset de fábrica: lead oco nos médios (cap. 3).
+  \item[Sub Bass] Preset de fábrica: baixo puro nos graves (cap. 3).
+  \item[amostragem (sampling)] Gravar e recortar material de áudio como base de um instrumento amostrado (cap. 4).
+  \item[sampler SFZ] Motor de amostragem integrado que lê arquivos SFZ e dispara amostras por região, com streaming direto do disco (cap. 4).
+  \item[região SFZ] Bloco de um SFZ que declara faixa de teclas, camada de velocidade, nota raiz e arquivo de amostra (cap. 4).
+  \item[sintetizador integrado] Vozes de síntese e amostragem que o Yeban traz e que dispensam plug-ins de terceiros; vêm com presets de fábrica (cap. 2, 3).
+  \item[síntese wavetable] Síntese que interpola e percorre tabelas de ondas indexadas por posição para construir o timbre (cap. 2).
+  \item[modelagem física] Síntese que modela matematicamente a excitação e o corpo vibrante de um instrumento real em vez de reproduzir amostras (cap. 5).
+  \item[excitação (modelagem física)] A ponta que injeta energia no modelo físico --- pinçada, golpe ou coluna de ar --- e excita o ressonador (cap. 5).
+  \item[ressonador] A parte de um modelo físico que responde à excitação com seus próprios modos e amortecimento (cap. 5).
+  \item[filtro de sintetizador] O filtro do canal do sintetizador que molda o timbre; o passa-baixa é o caso principal da síntese subtrativa (cap. 2).
+  \item[ressonância do filtro] Quanto o filtro realça perto da frequência de corte; em excesso ele auto-oscila (cap. 2).
+  \item[nota raiz (pitch\_keycenter)] A tecla MIDI onde está a altura original de uma amostra; as demais são transpostas a partir dela (cap. 4).
+  \item[camadas de velocidade] Camadas de mapeamento que trocam a amostra conforme a faixa de velocidade MIDI (cap. 4).
+  \item[bumbo (kick)] O tambor grave de uma bateria; o cap. 6 lista seus parâmetros, posição e afinação.
+  \item[caixa (snare)] O tambor médio de uma bateria, construído com um componente de ruído (cap. 6).
+  \item[chimbal (hi-hat)] A voz metálica aguda de uma bateria; o chimbal fechado pode cortar o aberto (cap. 6).
+  \item[baixo sintetizado] O papel tímbrico que sustenta os graves; o cap. 8 traz o exercício correspondente.
+  \item[lead (desenho de som)] O papel tímbrico que conduz a melodia; o cap. 8 traz o exercício correspondente.
+  \item[pad (desenho de som)] O papel tímbrico longo, largo e lento que preenche o espaço; o cap. 8 traz o exercício correspondente.
+  \item[padrão de bateria] A sequência de golpes programada na grade de passos da bateria eletrônica (cap. 6).
+  \item[preset de instrumento] Conjunto nomeado de ajustes de um instrumento embutido; os de fábrica vêm com o instalador (cap. 3).
+  \item[plug-in CLAP] Padrão aberto de plug-in; no Yeban o CLAP é só de efeitos, com varredura e instâncias no processo (cap. 7).
+  \item[plug-in VST3] Padrão de plug-in de terceiros; o Yeban executa instrumentos e efeitos VST3 e isola fora do processo o render offline e os efeitos ao vivo no Unix (cap. 7).
+  \item[catálogo VST3 selecionado] Instantâneo incluído no painel: só plug-ins livres/open source, em dez categorias, legível offline, com links oficiais e sem verificar o pacote (cap. 7).
+  \item[controle de caminho de plug-ins] Checagem antes de carregar: as raízes de varredura decidem o que aparece, o controle de caminho decide o que pode carregar (cap. 7).
 \end{description}

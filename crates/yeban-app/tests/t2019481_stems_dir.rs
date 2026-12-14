@@ -82,7 +82,12 @@ fn stems_default_dir_is_created_before_use_and_is_platform_scoped() {
     // A path *under a regular file* cannot be created on any platform.
     let blocker = scratch.join("not-a-dir");
     std::fs::write(&blocker, b"x").expect("write blocker file");
-    set_env("TMPDIR", blocker.join("child"));
+    if cfg!(windows) {
+        // Windows 的固定文件夹跟 USERPROFILE 走，TMPDIR 拦不住它。
+        set_env("USERPROFILE", blocker.join("child"));
+    } else {
+        set_env("TMPDIR", blocker.join("child"));
+    }
     let failure = yeban_app::host::ensure_stems_output_dir();
     assert!(
         failure.is_err(),

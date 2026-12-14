@@ -120,8 +120,40 @@
 
   \item[portapapeles (tres tipos dentro del proceso)] Los portapapeles de clips, notas y automatización, mutuamente excluyentes y dentro del proceso; sin intercambio con el portapapeles del sistema, se pierden al salir.
   \item[importación arrastrando y soltando] Arrastrar archivos de audio o MIDI a la ventana para importarlos uno a uno; los tipos no admitidos se rechazan explícitamente.
-  \item[asociación de archivos] El registro del sistema que vincula la extensión \texttt{.yeban} a Yeban; registrado en Linux y macOS, no por el MSI de Windows.
+  \item[asociación de archivos] El registro del sistema que vincula la extensión \texttt{.yeban} a Yeban; registrado en Linux, macOS y por el MSI de Windows (per-machine en Windows, se retira al desinstalar); la versión portable no lo registra.
   \item[línea de tiempo de la letra (lyrics timeline)] La tabla de letra por versos a nivel de proyecto, \texttt{project.lyrics}, cada verso un tick inicial más texto; no es una pista, se escribe sustituyendo toda la tabla con MCP \texttt{setLyrics}.
   \item[LRC] Formato de texto de letra con marcas \texttt{[mm:ss.cc]}; Yeban lo exporta con \texttt{--export-lyrics}, lo analiza al entrar con MCP \texttt{lrcText} y nunca produce una etiqueta de cabecera \texttt{[length:]}.
   \item[sílaba (syllable)] Sílaba de letra adjunta a una sola nota, \texttt{note.syllable}; si no está vacía, la exportación MIDI la escribe como \texttt{FF 05}, la importación la vuelve a adjuntar y la exportación LRC fusiona las sílabas en versos.
+  \item[ajustes] Panel de preferencias de la aplicación (por ejemplo ajustes $\to$ audio) que guarda elecciones propias de la máquina, como el dispositivo y el nivel de entrada; no viaja con el proyecto. 设置.
+  \item[guardado atómico (atomic save)] Al guardar se escribe un archivo temporal y se sustituye entero, así que un fallo a mitad nunca deja medio proyecto. 原子保存.
+  \item[grupo de activos (asset pool)] Los samples incrustados en el proyecto, direccionados por hash de contenido y guardados junto con él. 资产池.
+  \item[plantilla de proyecto (project template)] Conjunto preestablecido de pistas y dispositivos que se aplica al crear un proyecto; crear desde una plantilla no la modifica. 工程模板.
+  \item[máquina del tiempo (undo history)] Pila de cambios del proyecto que recorren deshacer y rehacer; volver al punto de guardado muestra de nuevo «guardado». 撤销历史.
+  \item[cabecera de pista (track header)] Columna de control a la izquierda de cada pista (puede moverse a la derecha); su menú contextual trae renombrar, borrar, armado de grabación e insertar efecto. 轨道头.
+  \item[seguridad de solo (solo safe)] Excepción de una pista: cuando otra está en solo, las que no están en solo ni son solo-safe se silencian, y las solo-safe siguen sonando. 独奏安全.
+  \item[panorama (pan)] Reparto de una señal mono entre los canales izquierdo y derecho, ajustable en cada pista de arreglo. 声像.
+  \item[bucle de clip (clip loop)] Repetición del contenido de un clip dentro de su longitud; no es lo mismo que el bucle de la barra de transporte. 片段循环.
+  \item[muestreador SFZ (SFZ sampler)] Instrumento que carga bibliotecas de samples desde descripciones SFZ; los paquetes de usuario llevan el prefijo de id \texttt{user:} y los integrados no se pueden borrar. SFZ 采样器.
+  \item[Piano Roll] Editor de notas MIDI con el tiempo en el eje horizontal y la altura en el vertical. 钢琴卷帘.
+  \item[cuantización (quantize)] Ajuste de los tiempos de las notas a la rejilla. 量化.
+  \item[generador de batería (drum generator)] Comando de edición «editar $\to$ generador de batería» que reordena las notas seleccionadas según un patrón de batería; esta versión no genera escalas ni acordes en lote. 鼓机生成.
+  \item[armado de grabación (record arm)] El botón R de la cabecera de pista; en rojo, la pista de audio capturará grabación, y cada clic es un cambio deshacible. 录音准备.
+  \item[grabación punch (punch in/out)] Grabación limitada al tramo de punch: la captura empieza en punch-in y termina en punch-out; punch-in-ticks en -1 significa sin punch. 打点录音.
+  \item[cuenta previa (count-in)] Compases contados antes de que arranque la grabación; se conmuta aparte del metrónomo, atajo Cmd/Ctrl+Alt+D. 预备拍.
+  \item[modulación (modulation)] Modulación LFO global del sintetizador (\texttt{lfo\_wave} / \texttt{lfo\_rate\_hz} / \texttt{lfo\_depth} / \texttt{lfo\_target} sobre Pitch, Amplitude o Cutoff); no hay mando dedicado y se ajusta por el JSON del proyecto o un preajuste. 调制.
+  \item[envío auxiliar (aux send)] Cantidad de envío que lleva la señal de un canal a un bus auxiliar o de retorno, normalmente para compartir una reverberación. 辅助发送.
+  \item[medidor de sonoridad (LUFS)] Medidor del área de master que muestra la sonoridad global en LUFS; los recibos de exportación informan la misma magnitud. 响度表.
+  \item[preajustes nativos (native presets)] Conjunto de preajustes de dispositivo que se guarda y se llama desde archivo $\to$ biblioteca de preajustes nativos; la automatización y MCP usan los nombres canónicos de parámetro. 原生预设库.
+  \item[dither TPDF (dithering)] Dither de distribución triangular que se añade al exportar a menos profundidad de bits para evitar la distorsión de cuantización. TPDF 抖动.
+  \item[pico verdadero (true peak)] Opción de exportación \texttt{--true-peak-ceiling} en dBTP, que debe ser $\le 0$; cuando manda, baja la ganancia y un techo solo nunca sube la sonoridad. 真峰值上限.
+  \item[normalización de sonoridad (LUFS)] Opción de exportación \texttt{--loudness-target} que lleva la sonoridad al LUFS objetivo. 响度归一化.
+  \item[recortador de masterización (mastering clipper)] Opción de exportación \texttt{--mastering-clipper} que recorta los picos según la especificación al final de la cadena de exportación. 母带削波.
+  \item[exportación de stems (stems export)] Exportar un archivo por pista (el bus master no produce archivo y solo se nombra en la lista de omitidos); borra mute/solo y omite los dispositivos del bus master. 分轨导出.
+  \item[archivo MIDI estándar (SMF)] Formato común de intercambio MIDI; archivo $\to$ exportar archivo MIDI escribe el proyecto como SMF. 标准 MIDI 文件.
+  \item[importación MusicXML] Ruta de importación que lee notas de una partitura MusicXML al proyecto (archivo $\to$ importar MusicXML). MusicXML 导入.
+  \item[atajos de teclado (keyboard shortcuts)] Tabla de teclas del capítulo 9; en macOS F1--F10 son teclas de sistema por defecto y necesitan Fn para disparar los atajos listados. 快捷键.
+  \item[seguimiento del cabezal (playhead follow)] Orden que divide el clip seleccionado en el cabezal de reproducción, atajo Cmd/Ctrl+T. 播放头跟随.
+  \item[herramientas MCP] Punto de entrada MCP para agentes de IA; opera el mismo proyecto que la GUI, el TUI y la CLI. MCP 工具面.
+  \item[solución de problemas (troubleshooting)] Capítulo que localiza fallos por la cadena de señal, los registros y los recibos de exportación. 故障排查.
+  \item[paquete de diagnóstico (diagnostic bundle)] Conjunto empaquetado de registros y configuración para soporte; no es lo mismo que el diagnóstico de exportación. 诊断包.
 \end{description}

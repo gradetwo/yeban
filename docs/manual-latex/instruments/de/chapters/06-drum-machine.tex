@@ -3,7 +3,7 @@
 
 \classquote{鼓无当于五声，五声弗得不和。}{《礼记·学记》 / The Book of Rites, "Xue Ji" (On Learning)}{Übersetzung: Die Trommel hat keinen Platz unter den fünf Tönen, doch ohne sie können die fünf Töne nicht zusammenklingen. Anmerkung: Eine Drum Machine trägt keine Melodie, aber sie entscheidet, ob der Groove steht.}
 
-Yebans „Drum Machine“\index{Drum-Machine} ist ein \textbf{Generierungspfad}, bietet aber auch einen 16-Step-Rastereditor\index{Step-Sequencer} für das generierte Pattern (\texttt{Bearbeiten $\to$ Drum-Schritt-Raster (Pattern)...}): Du wählst einen Stil, stellst Komplexität/Intensität/Swing/Takte/Seed ein, und sie erzeugt ein editierbares MIDI-Schlagzeugmuster, wobei sie das Kit und die Effektkette gleich mitinstalliert. Es gibt zwei Klangwege: Die akustische Familie bindet ein SFZ-Sample-Kit ein, die elektronische Familie installiert eine integrierte Synth-Drum-Machine. Dieses Kapitel erklärt zuerst Klang und Step-Sequencing und dann, was Yeban tatsächlich kann und was nicht.
+Yebans „Drum Machine“\index{Drum-Machine} ist ein \textbf{Generierungspfad}, bietet aber auch einen 16-Step-Rastereditor\index{Step-Sequenzer} für das generierte Pattern (\texttt{Bearbeiten $\to$ Drum-Schritt-Raster (Pattern)...}): Du wählst einen Stil, stellst Komplexität/Intensität/Swing/Takte/Seed ein, und sie erzeugt ein editierbares MIDI-Schlagzeugmuster, wobei sie das Kit und die Effektkette gleich mitinstalliert. Es gibt zwei Klangwege: Die akustische Familie bindet ein SFZ-Sample-Kit ein, die elektronische Familie installiert eine integrierte Synth-Drum-Machine. Dieses Kapitel erklärt zuerst Klang und Step-Sequencing und dann, was Yeban tatsächlich kann und was nicht.
 
 \begin{itemize}
   \item \textbf{Factory-Stile}: Yeban wird mit \textbf{26} Factory-Stilen ausgeliefert (7 akustisch + 19 elektronisch), vollständig aufgeführt in Tabelle~\ref{tab:drum-families}.
@@ -101,7 +101,7 @@ Der „Bandpass“ ist hier eine Näherung aus Tiefpassstufen: \texttt{hihat\_hi
 
 Die übrigen neun Stimmen sind drei Toms (Low/Mid/High, mit einem gemeinsamen Tom-Parametersatz), Rim, Shaker, Cowbell, Crash, Ride und ein unabhängiger 808-Bass. Jedes Tom hat eine eigene Frequenz; die drei Toms teilen sich einen Decay-/Pegel-/Pan-Satz, während Rim, Shaker, Cowbell, Crash, Ride und 808 jeweils eigenes Decay, eigenen Pegel und eigenes Pan haben, aber die Struktur bleibt „Wellenform/Rauschen + Hüllkurve + Filter“, ein Rezept statt eines Schaltungsmodells. Kick, Snare und 808 sind in jedem Factory-Stil strikt mittig; das Panning der übrigen Stimmen ist stilabhängig, nicht global.
 
-Die Drum Machine hat 16 Slots. Ein 17. gleichzeitiger Trigger stiehlt einen klingenden Slot; ein Closed-Hat-Trigger blendet alle klingenden Open Hats aus (umgekehrt gilt das nicht: Open Hat erstickt kein Closed Hat). Es gibt keine weiteren Choke-Gruppen, keine unabhängigen Ausgänge pro Stimme und keine Sends pro Stimme.
+Die Drum Machine hat 16 Slots. Ein 17. gleichzeitiger Trigger stiehlt einen klingenden Slot; ein Closed-Hat-Trigger blendet alle klingenden Open Hats aus (umgekehrt gilt das nicht: Open Hat erstickt kein Closed Hat). Es gibt keine weiteren Choke\index{Choke}-Gruppen, keine unabhängigen Ausgänge pro Stimme und keine Sends pro Stimme.
 
 \section{Step-Sequencing}
 

@@ -1,16 +1,17 @@
 chapter	section	anchor
 01	安装与首次启动	getting-started-install
+01	选择安装方式	getting-started-install-methods
 01	卸载与清理	getting-started-uninstall
 01	升级安装	getting-started-upgrade
 01	首次启动与新手引导	getting-started-onboarding
 01	菜单栏与走带栏	interface-transport
 01	中部：编曲区	interface-arrangement
 01	左侧：检查器与音色库	interface-inspector-library
+01	统一浏览器：四个标签、两种搜索口径	interface-unified-browser
 01	底部控制台与边缘	interface-console
-01	新建，或先用演示工程	project-new-demo
+01	新建，或先用演示工程逛一圈	project-new-demo
 01	建轨、放片段、播放	project-first-arrange
 01	保存与导出	project-save-export
-
 02	文件菜单里的七个入口	project-file-menu
 02	文件关联与双击打开	file-association
 02	启动工程选择器	project-startup-chooser
@@ -25,7 +26,6 @@ chapter	section	anchor
 03	三种轨道 / 轨道头	tracks-types-header
 03	创建片段	clips-create
 03	移动、拉伸与剪贴	clips-move-resize
-
 03	剪贴板（进程内三类）	clipboard-in-process
 03	拉伸、合并与多选编辑	clips-merge-multiselect
 03	片段参数与 Clip 激发矩阵	clips-launch-matrix
@@ -41,7 +41,7 @@ chapter	section	anchor
 04	音阶与和弦工具 / 步进编辑	roll-scale-step
 04	鼓机快速上手与排障	drum-generation
 04	音高校正 (OTCP)	roll-pitch-correction
-05	开始录音 / 输入监测	record-panel-input
+05	开始录音 / 输入监听	record-panel-input
 05	录音落地	record-landing
 05	导入与摆放	audio-import-place
 05	拖拽导入	drag-import

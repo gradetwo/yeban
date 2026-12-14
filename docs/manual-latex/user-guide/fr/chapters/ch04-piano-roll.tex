@@ -82,21 +82,15 @@ La visite guidée le dit très directement : \textbf{la touche 2 est l'outil de 
 
 \paragraph{Cinq outils (touches numériques 1–5)} Le rouleau a cinq outils, commutés avec les touches numériques 1–5 : Il n'y a pas de sélecteur de préréglages de durée : une note nouvellement dessinée dure toujours 1 temps et ne suit ni la valeur de grille ni son modificateur (PPQ fixe à 960) ; pour la modifier, faites glisser son bord droit ou ajustez-la au clavier.
 \begin{itemize}
-  \item 1 Sélection : cliquer pour sélectionner une note, glisser pour la déplacer ; cliquer dans le vide pour effacer la sélection. Exception : à moins de 6 px du bord droit d'une note, le glisser change sa durée au lieu de la déplacer ; un double-clic dans le vide y dessine une note.
+  \item 1 Sélection : cliquer pour sélectionner une note, glisser pour la déplacer ; cliquer dans le vide pour effacer la sélection. Exception : à moins de 6 px du bord droit d'une note, le glisser change sa durée au lieu de la déplacer ; un double-clic dans le vide y dessine une note de 1 temps.
   \item 2 Crayon : cliquer pour écrire une note ; glisser une note existante pour changer sa durée. Une note nouvellement dessinée dure par défaut une noire (960 ticks), quelle que soit la grille courante ; seul son début est aimanté à la grille. S'il n'y a pas de piste MIDI ou aucun clip couvrant cette position, l'un est créé automatiquement (la ligne d'état l'indique) et la note y est écrite ; si une note existe déjà à la même hauteur et au même tick, la nouvelle est refusée.
-  \item 3 Ciseaux : cliquer pour couper une note en deux à cet endroit.
-\end{itemize}
-
-La visite guidée le dit très directement : \textbf{la touche 2 est l'outil de dessin} ; cliquez sur le rouleau et une note apparaît à cet endroit. Une note nouvellement dessinée dure 1 temps par défaut. La position dépend du clic : horizontalement le temps, verticalement la voie de hauteur correspondant à la coordonnée y. Une fois dessinée, faites glisser la note avec l'outil de sélection (1) pour changer son temps ou sa hauteur, ou avec l'outil crayon (2) pour changer sa durée. On peut aussi poser une note sans changer d'outil : un double-clic avec l'outil de sélection (1) sur un couloir vide y pose une note de la durée par défaut de 1 temps, son début arrondi à la grille actuelle, exactement comme un clic du crayon.
-
-\paragraph{Cinq outils (touches numériques 1–5)} Le rouleau a cinq outils, commutés avec les touches numériques 1–5 :
-\begin{itemize}
-  \item 1 Sélection : cliquer pour sélectionner une note, glisser pour la déplacer ; cliquer dans le vide pour effacer la sélection ; double-cliquer sur un couloir vide pose une note de 1 temps.
-  \item 2 Crayon : cliquer pour écrire une note ; glisser une note existante pour changer sa durée.
   \item 3 Ciseaux : cliquer pour couper une note en deux à cet endroit ; maintenir et balayer plusieurs notes coupe chaque note traversée, chaque coupe arrondie à la grille, en une seule validation au relâcher.
   \item 4 Vélocité : cliquer sur la barre de vélocité d'une note, puis glisser vers le haut ou le bas dans la piste de vélocité en dessous pour changer la vélocité.
   \item 5 Gomme : cliquer sur une note pour la supprimer ; balayer une série de notes pour les supprimer en une seule fois, en une seule validation.
 \end{itemize}
+
+La visite guidée le dit très directement : \textbf{la touche 2 est l'outil de dessin} ; cliquez sur le rouleau et une note apparaît à cet endroit. Une note nouvellement dessinée dure 1 temps par défaut. La position dépend du clic : horizontalement le temps, verticalement la voie de hauteur correspondant à la coordonnée y. Une fois dessinée, faites glisser la note avec l'outil de sélection (1) pour changer son temps ou sa hauteur, ou avec l'outil crayon (2) pour changer sa durée. On peut aussi poser une note sans changer d'outil : un double-clic avec l'outil de sélection (1) sur un couloir vide y pose une note de la durée par défaut de 1 temps, son début arrondi à la grille actuelle, exactement comme un clic du crayon.
+
 
 \subsection{Sélectionner et glisser}
 \label{sec:ch04-note-drag}
@@ -141,7 +135,7 @@ toujours la valeur de grille courante, et 240 ticks n'est que la valeur du pas
 La grille repose sur 3840 ticks fixes, divisés par deux à chaque pas et indépendants de la mesure : les sept valeurs uniformes sont 3840 (1/1), 1920 (1/2), 960 (1/4), 480 (1/8), 240 (1/16), 120 (1/32) et 60 (1/64) ticks ; pointée multiplie par 3/2 et triolet par 2/3.
 
 Quand l'aimantation est active, le point de chute du crayon, le glissement et le
-changement de durée des notes, le point de coupe des ciseaux et le
+changement de durée des notes, le point de coupe\index{point de coupe (slice point)} des ciseaux et le
 décalage à la grille par les flèches s'arrondissent tous à la ligne de grille la
 plus proche ; la duplication n'arrondit pas : elle décale d'une grille entière (début plus une grille), et aimantation coupée le pas de grille vaut 0, si bien que la copie tombe sur le même tick que l'original et le recouvre ; pile entre deux lignes, c'est la plus tardive qui gagne. Pendant le
 glissement, la note avance de ligne en ligne en aperçu et n'est validée qu'au
@@ -181,7 +175,7 @@ La correspondance de consommation MPE doit être enregistrée : le bend applique
 
 \subsection{Quantification et humanisation}
 
-« Édition $\to$ Quantifier les notes (Quantize)... » ouvre la boîte de dialogue de quantification. Dans la section « Quantification », choisissez une « Valeur de grille » de 1/1 à 1/64, faites passer le « Caractère de grille » entre « Uniforme / Pointé / Triolet » et réglez « Swing (0--100 \%) » et « Intensité (0--100 \%) ». Les valeurs par défaut sont 1/16, Uniforme, Swing 0 et Intensité 100 ; après cela, la Valeur de grille suit la grille courante du rouleau (la valeur de grille du dialogue est liée de façon bidirectionnelle à la grille du rouleau), si bien que le dialogue s'ouvre sur la grille qu'utilise le rouleau. l'intensité 100 aligne complètement sur la grille, 0 laisse la position intacte. La quantification ne s'applique qu'à la sélection actuelle ; sans note sélectionnée, elle s'applique au clip entier, et la boîte de dialogue l'indique avant d'appliquer (« S'applique au clip entier »). Sans clip sélectionné, la quantification et l'humanisation sont rejetées et la boîte de dialogue indique « Aucun clip sélectionné : sélectionnez d'abord un clip » ; elles ne s'appliquent jamais à tout le projet.
+« Édition $\to$ Quantifier les notes (Quantize)... » ouvre la boîte de dialogue de quantification. Dans la section « Quantification », choisissez une « Valeur de grille » de 1/1 à 1/64, faites passer le « Caractère de grille » entre « Uniforme / Pointé / Triolet » et réglez « Swing\index{swing} (0--100 \%) » et « Intensité (0--100 \%) ». Les valeurs par défaut sont 1/16, Uniforme, Swing 0 et Intensité 100 ; après cela, la Valeur de grille suit la grille courante du rouleau (la valeur de grille du dialogue est liée de façon bidirectionnelle à la grille du rouleau), si bien que le dialogue s'ouvre sur la grille qu'utilise le rouleau. l'intensité 100 aligne complètement sur la grille, 0 laisse la position intacte. La quantification ne s'applique qu'à la sélection actuelle ; sans note sélectionnée, elle s'applique au clip entier, et la boîte de dialogue l'indique avant d'appliquer (« S'applique au clip entier »). Sans clip sélectionné, la quantification et l'humanisation sont rejetées et la boîte de dialogue indique « Aucun clip sélectionné : sélectionnez d'abord un clip » ; elles ne s'appliquent jamais à tout le projet.
 
 « Édition $\to$ Humaniser les notes... » ouvre la boîte de dialogue d'humanisation avec la variation de timing, la variation de vélocité et la graine de base, pour rendre le résultat mécanique plus naturel. L'intensité n'appartient qu'à la section de quantification, pas aux paramètres d'humanisation. Les deux opérations ne s'appliquent qu'à la sélection actuelle, ou au clip entier sans note sélectionnée. La variation de timing est un décalage de micro-timing dans ±240 micro ticks ; une valeur supérieure à 240 sature silencieusement à ±240, et la variation de vélocité est limitée à 0--127.
 
@@ -270,7 +264,7 @@ sections indiquées ci-dessous.
 
 \section{Édition par pas et aide aux accords}
 
-L'« édition par pas » désigne ici l'écriture de notes pas à pas, à intervalle fixe : placez une note dans chaque cellule cible avec l'outil de dessin, puis utilisez la quantification pour aligner le timing. Ce n'est pas une fonction de génération de mélodie entière en un clic.
+L'« édition par pas\index{édition par pas (step editing)} » désigne ici l'écriture de notes pas à pas, à intervalle fixe : placez une note dans chaque cellule cible avec l'outil de dessin, puis utilisez la quantification pour aligner le timing. Ce n'est pas une fonction de génération de mélodie entière en un clic.
 
 Pour les accords, l'approche disponible consiste à dessiner plusieurs hauteurs empilées au même moment dans le rouleau, puis à vérifier à l'oreille ; la génération automatique de progressions d'accords est hors du champ de ce chapitre, et une capacité non fournie ne doit pas être présentée comme disponible. L'analyse harmonique est disponible via MCP : \texttt{yeban\_propose\_section} (avec \texttt{includeMelody}) génère une mélodie avec \texttt{melody\_over\_chords} sur le \texttt{ChordSpan} de la section en cours ; la GUI n'a pas d'entrée d'analyse harmonique.
 

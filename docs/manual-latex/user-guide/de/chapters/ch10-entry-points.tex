@@ -108,7 +108,7 @@ Die Kommandozeile ist der einzige Ort, an dem die Version ablesbar ist:
 und der Versionszeichenkette aus. Das ist ein Kurzschlussbefehl: er gibt aus und beendet
 sich sofort, ohne die Handshake-Zeile. Die Zeichenkette hat zwei Formen, und das
 Pluszeichen ist kein Tippfehler: ein nightly-Build gibt
-\texttt{yeban-app 0.0.1+7c3a9f1} aus --- Version plus siebenstelligem
+\texttt{yeban-app 0.0.1+7c3a9f1} (Beispiel) aus --- Version plus siebenstelligem
 Commit-Kurzhash, den auch \texttt{BUILD-INFO.txt} im Paket nennt ---, ein Release
 dagegen das reine \texttt{yeban-app 0.0.1}, das exakt dem Release-Tag entspricht.
 Bei Fehlermeldungen bitte die ganze Zeichenkette mitschicken. Die Oberfläche hat \textbf{keinen}
@@ -150,6 +150,11 @@ Implementierung teilen:
 
 Netzwerk-Lauschen bindet nur die Loopback-Adresse, niemals \texttt{0.0.0.0} — eine Sicherheits-
 rote Linie. Das eigene \texttt{mcp-http} von \texttt{yeban-mcp} ist nie in seinen Standard-Features: Um es zu öffnen, muss es explizit mit \texttt{--features mcp-http} gebaut und zur Laufzeit mit \texttt{--enable-mcp-http} eingeschaltet werden — das Binary bringt seinen eigenen Schalter mit; Form A wird beim Mounten durch \texttt{yeban-app} ebenso vom Host-Schalter gesteuert.
+
+% cli-switch registry: R1558-1
+\textbf{Die sieben Kommandozeilenschalter der Binärdatei \texttt{yeban-mcp}.} \texttt{--stdio} fährt zeilenweises JSON-RPC-Batching (die Standardform; Abbruch bei EOF), \texttt{--print-token} erzeugt oder liest das Token nur und druckt es (kein Dienst startet), \texttt{--token-file <PATH>} überschreibt den Tokenpfad (Vorgabe \path{~/.yeban/session.token}), \texttt{--rotate-token} erzwingt eine Rotation vor dem Starten oder Drucken (entspricht \texttt{YEBAN\_MCP\_ROTATE\_TOKEN=1}), \texttt{--token-ttl-secs <N>} begrenzt, wie lange ein Token wiederverwendet werden darf (entspricht \texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS}), \texttt{--scopes <LIST>} vergibt eine kommagetrennte Bereichsliste (Vorgabe \texttt{app:admin}) und \texttt{--test-mode} öffnet den einzigen Modus, der \texttt{ui:inject} erlaubt. Die Token-Datei hat zwingend Modus 0600, der HTTP-Transport ist standardmäßig aus und bindet nur \texttt{127.0.0.1}, und der Produktionsmodus verbietet \texttt{ui:inject} hart: Zum Verengen der Rechte listet man mit \texttt{--scopes} genau die benötigten Bereiche, zum Wechseln des Tokens nutzt man \texttt{--rotate-token} oder setzt eine TTL, damit es sich selbst rotiert. Beides ändert keine Vorgabe.
+
+\textbf{Wie interne und Automatisierungsschalter registriert werden.} Fünf weitere Schalter dienen nur der Diagnose und der lokalen automatisierten Abnahme. Die neun Sprachhandbücher führen sie bewusst nicht einzeln aus; dieser Absatz benennt sie und lässt die verbindlichen Regeln in \texttt{docs/cli-reference.md} (Abschnitt 10 und 12): \texttt{--probe-instruments} fährt einen lesenden Byte-Test über die Instrumentenbibliothek, \texttt{--export-elements} schreibt das UI-Elementregister in eine Datei, \texttt{--headless-idle} baut im fensterlosen Modus wirklich den Widgetbaum und beendet sich nach N Leerlaufsekunden, \texttt{--idle-seconds <N>} liefert diese Leerlauf- bzw. Dienstsekunden (nur zusammen mit \texttt{--headless-idle} oder der UI-Steuerfläche), und \texttt{--ui-test-mode} schaltet die UI-Steuerfläche in den Testmodus (nur zusammen mit \texttt{--enable-ui-mcp-http} und \texttt{YEBAN\_ALLOW\_UI\_INJECT=1}; fehlt ein Schloss, ist es ein Nutzungsfehler).
 
 \screenshot{ch10-mcp-modes}{MCP-Statuspanel: Verbindung, Modus, Listener und laufende Anfragen; hier für den prozessinternen Nur-Lese-HTTP-Mount von Form A}
 
@@ -221,6 +226,10 @@ Code & Bedeutung und Vorgehen \\
 \end{longtable}
 \subsection{Index der 56 Werkzeugnamen}
 Die folgende Tabelle wird per Skript aus der \texttt{TOOLS}-Registry in \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}) erzeugt, in Registry-Reihenfolge und mit den Namen im Originalwortlaut; die vier mit $^\dagger$ markierten Werkzeuge haben kein \texttt{yeban\_}-Präfix (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) und dürfen beim Aufruf kein Präfix erhalten. Der Erzeugungsbefehl steht im Quellkommentar über der Tabelle; für die exakte Liste und künftige Änderungen gilt weiterhin der Verweis im vorigen Abschnitt.
+
+\paragraph{Die drei Umgebungsvariablen des SVS-Clients} \texttt{YEBAN\_SVS\_URL} ist die Dienstadresse (Standard \url{http://127.0.0.1:8000}, abschließender Schrägstrich wird entfernt); \texttt{YEBAN\_SVS\_API\_KEY} ist die einzige Quelle des API-Schlüssels --- er ist kein Werkzeugparameter, gehört also nicht in die Argumente von \texttt{svs\_job}, und eine leere Zeichenkette gilt als nicht gesetzt; \texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} lässt nicht-lokales Klartext-\texttt{http://} nur zu, wenn es \texttt{1} oder \texttt{true} ist, verweigert sonst, und im Freigabefall trägt die Antwort eine Konfigurationswarnung, die Aufrufer unverändert weitergeben müssen.
+
+\paragraph{Die drei Betriebsvariablen des MCP-Servers} \texttt{YEBAN\_MCP\_ROTATE\_TOKEN} erzwingt bei \texttt{1}, \texttt{true} oder \texttt{yes} eine Token-Rotation vor dem Start oder der Ausgabe (gleiche Wirkung wie \texttt{--rotate-token}); \texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} ist die maximale Wiederverwendungsdauer des Tokens in Sekunden, danach wird automatisch rotiert (der Schalter \texttt{--token-ttl-secs} hat Vorrang); \texttt{YEBAN\_MCP\_EXPORT\_ROOT} dient, sofern nicht leer, als Sandbox-Wurzel für den Export --- jede exportierte Datei und jedes Verzeichnis muss darin liegen, ein Überschreiten wird abgelehnt statt still umgeschrieben.
 % Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
 % Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
 % (56 names, registry order; first 10 core, remaining 46 extension.)

@@ -240,6 +240,9 @@ Alinhando as três partes & \texttt{arrangement-rhythm-align} \\
 Realizando no Yeban & \texttt{arrangement-rhythm-yeban} \\
 Erros comuns e correções & \texttt{arrangement-rhythm-mistakes} \\
 Exercício & \texttt{arrangement-rhythm-exercise} \\
+Mudar andamento e compasso no meio da música & \texttt{arrangement-tempo-meter} \\
+Mapa de andamento & \texttt{arrangement-tempo-map} \\
+Mapa de compasso & \texttt{arrangement-meter-map} \\
 \bottomrule
 \end{longtable}
 \end{helpmapping}
@@ -252,7 +255,7 @@ Mudar o andamento ou o compasso no meio de uma música pronta começa como dado 
 \subsection{Mapa de andamento: pontos depois do tick 0}
 \label{sec:arrangement-tempo-map}
 
-O tick 0 é o valor superior: o campo Andamento do formulário Novo projeto é o BPM base. O projeto guarda também um mapa de andamento (\texttt{tempo\_map}); um ponto num tick maior que 0 passa a usar o BPM daquele ponto a partir desse tick, e transporte, exportação offline e renderização de master convertem quadros por esse mapa, de modo que o tempo ouvido coincide com a leitura do transporte. O BPM aceita 20--999 e rejeita valores fora da faixa em vez de recortá-los em silêncio. Há três vias de gravação: a chamada MCP \texttt{setTempoPoint}, uma importação MIDI e uma importação Logic; a interface não tem editor de mapa de andamento. A adoção MIDI de andamento não impõe limite de projeto vazio: pontos de andamento lidos em um projeto não vazio entram no mapa do mesmo jeito.
+O tick 0 é o valor superior: o campo Andamento do formulário Novo projeto é o BPM base. O projeto guarda também um mapa de andamento\index{mapa de andamento (tempo map)} (\texttt{tempo\_map}); um ponto num tick maior que 0 passa a usar o BPM daquele ponto a partir desse tick, e transporte, exportação offline e renderização de master convertem quadros por esse mapa, de modo que o tempo ouvido coincide com a leitura do transporte. O BPM aceita 20--999 e rejeita valores fora da faixa em vez de recortá-los em silêncio. Há três vias de gravação: a chamada MCP \texttt{setTempoPoint}, uma importação MIDI e uma importação Logic; a interface não tem editor de mapa de andamento. A adoção MIDI de andamento não impõe limite de projeto vazio: pontos de andamento lidos em um projeto não vazio entram no mapa do mesmo jeito.
 
 \subsection{Mapa de compasso: pontos depois do tick 0}
 \label{sec:arrangement-meter-map}

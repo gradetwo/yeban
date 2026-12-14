@@ -87,7 +87,7 @@ MIDI 학습의 입구는 데스크톱 GUI 한 곳뿐입니다. 「설정 $\to$ M
 버전을 읽는 곳은 명령줄뿐입니다. \texttt{yeban-app --version}(또는 \texttt{-V})은
 \texttt{yeban-app}과 버전 문자열을 한 줄로 출력합니다. 단락 명령이라 출력 후 곧바로
 끝나며 핸드셰이크 줄은 찍지 않습니다. 문자열은 두 가지 형태가 있고, 더하기 기호는
-오타가 아닙니다: nightly 빌드는 \texttt{yeban-app 0.0.1+7c3a9f1}처럼 「버전+7자리
+오타가 아닙니다: nightly 빌드는 \texttt{yeban-app 0.0.1+7c3a9f1}(예시)처럼 「버전+7자리
 커밋 짧은 해시」를 출력하며(패키지 안 \texttt{BUILD-INFO.txt}에도 같은 짧은 해시가
 기록됩니다), 정식 버전은 릴리스 태그와 글자 그대로 일치하는 순수한
 \texttt{yeban-app 0.0.1}을 출력합니다. 버그를 보고할 때는 문자열을 통째로 붙여
@@ -126,6 +126,11 @@ MCP는 단일 \texttt{TOOLS} 레지스트리와 동일한 도메인 구현을 �
 
 네트워크 수신 대기는 안전 마지노선으로서 오직 루프백 주소에만 바인딩하며, 절대 \texttt{0.0.0.0}에 바인딩하지 않는다. \texttt{yeban-mcp} 자체의 \texttt{mcp-http}는 기본 피처에 절대 포함되지 않는다. 열려면 \texttt{--features mcp-http}로 명시적으로 빌드한 뒤 실행 시 \texttt{--enable-mcp-http}을 지정해야 한다. 바이너리 자체가 이 스위치를 가지고 있으며, 형태 A도 \texttt{yeban-app}에 마운트될 때 마찬가지로 호스트 스위치로 제어된다.
 
+% cli-switch registry: R1558-1
+\textbf{\texttt{yeban-mcp} 바이너리의 일곱 가지 명령줄 스위치.} \texttt{--stdio} 는 줄 단위 JSON-RPC 를 수행하고(기본 형태이며 EOF 에서 종료), \texttt{--print-token} 은 토큰을 만들거나 읽어 출력만 하며(어떤 서비스도 시작하지 않음), \texttt{--token-file <PATH>} 는 토큰 경로를 덮어쓰고(기본 \path{~/.yeban/session.token}), \texttt{--rotate-token} 은 시작이나 출력 전에 강제로 교체하며(\texttt{YEBAN\_MCP\_ROTATE\_TOKEN=1} 과 동일), \texttt{--token-ttl-secs <N>} 는 토큰 최대 재사용 초수와 초과 시 자동 교체를(\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} 와 동일), \texttt{--scopes <LIST>} 는 쉼표로 구분한 부여 스코프(기본 \texttt{app:admin})를, \texttt{--test-mode} 는 \texttt{ui:inject} 를 허용하는 유일한 모드를 엽니다. 토큰 파일은 0600 을 강제하고, HTTP 전송은 기본으로 꺼져 있으며 \texttt{127.0.0.1} 에만 바인딩하고, 프로덕션 모드는 \texttt{ui:inject} 를 단호히 금지합니다. 권한을 좁히려면 \texttt{--scopes} 로 필요한 스코프만 나열하고, 토큰을 바꾸려면 \texttt{--rotate-token} 을 쓰거나 TTL 을 두어 자동 교체되게 합니다. 둘 다 기본값은 바꾸지 않습니다.
+
+\textbf{내부 및 자동화 스위치의 등록 방침.} 나머지 다섯 스위치는 진단과 로컬 자동 인수에만 쓰입니다. 아홉 언어 안내서는 이들을 일일이 풀지 않고 여기서 이름만 밝히며 권위 있는 규칙은 \texttt{docs/cli-reference.md}(제10·12절)에 둡니다. \texttt{--probe-instruments} 는 악기 라이브러리를 읽기 전용 바이트 탐침으로 훑고, \texttt{--export-elements} 는 UI 요소 레지스트리를 파일로 쓰며, \texttt{--headless-idle} 은 창 없이도 실제로 위젯 트리를 만들어 N 초 유휴 뒤 종료하고, \texttt{--idle-seconds <N>} 은 그 유휴·서비스 초수를 주며(\texttt{--headless-idle} 또는 UI 제어면과 함께일 때만), \texttt{--ui-test-mode} 는 UI 제어면을 테스트 모드로 바꿉니다(\texttt{--enable-ui-mcp-http} 와 함께, 그리고 \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} 이 필수. 둘 중 하나만 빠져도 사용법 오류).
+
 \screenshot{ch10-mcp-modes}{MCP 상태 패널: 연결, 모드, 수신 대기, 처리 중 요청의 네 항목. 여기에는 형태 A의 프로세스 내 읽기 전용 HTTP 마운트가 표시된다}
 
 \begin{figure}[htbp]
@@ -150,6 +155,10 @@ MCP는 단일 \texttt{TOOLS} 레지스트리와 동일한 도메인 구현을 �
 MCP 마스터 렌더링의 라우드니스 면은 제~\ref{ch:export-sharing}~장에 등록되어 있습니다. \texttt{normalize} 피크 노멀라이즈(풀 스케일, 트루 피크 상한 $0.0$ dBTP, \texttt{targetLufs}와 함께 쓸 수 있고 먼저 적용), \texttt{suggestedTrimDb} 클리핑 조언, LRA(\texttt{loudnessRangeLu}), 판정 어휘 \texttt{loudness.verdict}(\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget})와 \texttt{loudness.gainBound}(\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo})입니다.
 
 SVS 보컬 합성 도구(\texttt{synthesize\_singing} / \texttt{svs\_job})는 호스트가 주입하는 프로바이더가 아니라 외부 Lingren(伶人) SVS 서비스에 대한 MCP 클라이언트다. MCP 서버가 악보를 제출하고 HTTP로 작업을 조회한다. 제출 실패는 \texttt{providerUnavailable}이 아니라 \texttt{IO\_ERROR}를 보고하며, 성공한 척하지 않는다.
+
+\paragraph{SVS 클라이언트의 환경 변수 세 개} \texttt{YEBAN\_SVS\_URL}은 서비스 주소(기본 \url{http://127.0.0.1:8000}, 끝의 슬래시는 제거)입니다. \texttt{YEBAN\_SVS\_API\_KEY}는 API 키의 유일한 출처이며 도구 인자가 아니므로 \texttt{svs\_job} 인자에 넣지 마세요. 빈 문자열은 미지정으로 처리합니다. \texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP}는 \texttt{1} 또는 \texttt{true}일 때만 비루프백 평문 \texttt{http://}를 허용하고 기본은 거부이며, 허용 시 응답에 구성 수준 경고가 붙고 호출자는 이를 그대로 보고해야 합니다.
+
+\paragraph{MCP 서버의 운영 변수 세 개} \texttt{YEBAN\_MCP\_ROTATE\_TOKEN}이 \texttt{1}, \texttt{true}, \texttt{yes}이면 시작이나 토큰 출력 전에 강제로 교체합니다(\texttt{--rotate-token}과 같은 효과). \texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS}는 토큰의 최대 재사용 초 수이며, 넘으면 자동으로 교체합니다(명령줄 \texttt{--token-ttl-secs}가 우선). \texttt{YEBAN\_MCP\_EXPORT\_ROOT}가 비어 있지 않으면 내보내기 샌드박스 루트가 되며, 내보내는 모든 파일과 디렉터리가 그 안에 있어야 하고 벗어나면 조용히 다른 곳에 쓰지 않고 거부합니다.
 
 이 절은 도메인 MCP(\texttt{yeban-mcp})의 두 가지 형태만을 다룬다. UI 제어면(\texttt{yeban-ui-mcp})은 화면을 보고 테스트 모드에서만 화면을 조작하는 별도의 제어면으로, 이 절의 범위 밖이다.
 

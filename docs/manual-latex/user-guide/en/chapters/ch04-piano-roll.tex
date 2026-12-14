@@ -180,7 +180,7 @@ With several notes selected, drag one velocity bar to change all selected notes 
 Dragging one velocity bar of a multi-selection does not set the whole group to the pointer's absolute value: the group follows the dragged bar's delta, clamped per note to 0--127, so an uneven selection stays uneven and only flattens at the endpoints; dragging a single bar still sets the absolute value from the pointer position. A bar dragged to velocity 0 can no longer be hit or dragged back in the lane; recover it with the velocity number box, by double-clicking to restore the default 100, or with undo. Humanize velocity jitter is clamped to a floor of 1 and never jitters a note down to 0, unlike dragging, which can reach 0.
 \paragraph{MIDI channel}Right-click a selected note and choose Channel +1 / Channel -1 to step its MIDI channel by 1, within 0--15; at the boundary it stays put and a message says so. A note whose channel was never set has none and follows the track. The status line shows the current channel (or that it follows the track) and reminds you it can be changed by right-clicking.
 
-The track itself has no channel field, so ``follow the track has no track channel to follow: 	exttt{None} resolves differently in three places --- channel editing in the roll counts from channel 0, SMF export uses the track slot modulo 16, and exported CC follows the first note's channel. Notes created over MCP can set the channel explicitly with 	exttt{note.channel} (0--15); omitted means 	exttt{None}.
+The track itself has no channel field, so ``follow the track has no track channel to follow: \texttt{None} resolves differently in three places --- channel editing in the roll counts from channel 0, SMF export uses the track slot modulo 16, and exported CC follows the first note's channel. Notes created over MCP can set the channel explicitly with \texttt{note.channel} (0--15); omitted means \texttt{None}.
 
 \subsection{Expression lanes, pitch-bend curves and MPE}
 
@@ -200,7 +200,7 @@ Edit $\to$ Humanize Notes... opens the Humanize dialog with ``Timing Jitter (Tic
 
 Quantize and Humanize are the same dialog (``Humanize $\cdot$ Quantize''); the two menu entries differ only in which section receives focus on open --- Quantize focuses the Quantize section, Humanize the Humanize section.
 
-Quantize and Humanize share the Humanize $\cdot$ Quantize dialog: reopening it in the same session keeps the previous inputs (grid note value, modifier, swing, strength, jitter and seed) instead of resetting to factory defaults. The Clear Micro-Timing button exists only in that dialog; the toolbar and menus have no second entry.
+Quantize and Humanize share the Humanize $\cdot$ Quantize dialog: reopening it in the same session keeps the previous inputs (grid note value, modifier, swing\index{swing (摇摆)}, strength, jitter and seed) instead of resetting to factory defaults. The Clear Micro-Timing button exists only in that dialog; the toolbar and menus have no second entry.
 
 The grid-note value button at the top of the roll shows the current value; open its list to choose 1/1 to 1/64. Piano Roll Snap (ON / OFF) sits at the top of that list, and the adjacent Grid feel button cycles Straight / Dotted / Triplet. With snap off, drawing, dragging, splitting, copying and nudging no longer align to the grid; Quantize still uses the grid chosen in the Quantize dialog.
 
