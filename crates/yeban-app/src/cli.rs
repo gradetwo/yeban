@@ -7109,3 +7109,65 @@ mod t2019450_tests {
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }
+
+#[cfg(test)]
+mod t2019500_tests {
+    //! 审计 252 / 裁决 5078：策略表的**冲突判据**（此前 `shortcut_aliases()` 与
+    //! `canonical_modifiers()` 全仓零调用点，表改了无人发现）。
+    use super::*;
+    use crate::input::InputContext;
+
+    /// 已知同格的显式豁免：`(键, 归一修饰, 理由)`。⛔ 只放**已登记**的同格，
+    /// 新增一行必须写清为什么同格合法，不得静默放宽。
+    const KNOWN_SAME_CELL: &[(PhysicalKey, (bool, bool, bool), &str)] = &[];
+
+    #[test]
+    fn every_shortcut_cell_is_unique_under_canonical_modifiers() {
+        let mut seen: Vec<(PhysicalKey, (bool, bool, bool), &'static str)> = Vec::new();
+        for row in shortcut_rows() {
+            let cell = (row.key, canonical_modifiers(row.modifiers));
+            if let Some((_, _, other)) = seen
+                .iter()
+                .find(|(key, canon, _)| *key == cell.0 && *canon == cell.1)
+            {
+                let exempt = KNOWN_SAME_CELL
+                    .iter()
+                    .any(|(key, canon, _)| *key == cell.0 && *canon == cell.1);
+                assert!(
+                    exempt,
+                    "同一格两种动作未登记：{:?} {:?} → 「{}」与「{}」",
+                    row.key, row.modifiers, other, row.label
+                );
+            } else {
+                seen.push((cell.0, cell.1, row.label));
+            }
+        }
+    }
+
+    #[test]
+    fn every_registered_alias_resolves_to_its_own_action() {
+        let canvas = InputContext::new();
+        assert!(!shortcut_aliases().is_empty(), "别名清单不得为空");
+        for alias in shortcut_aliases() {
+            assert!(
+                !alias.spelling.trim().is_empty(),
+                "别名须写明键位拼法：{:?}",
+                alias.key
+            );
+            // 逻辑键入口：`+` / `Cmd/Ctrl++` 在物理键上仍是 Equal 格，靠字符区分。
+            let logical = if alias.spelling.ends_with('+') {
+                crate::input::LogicalKey::Character('+')
+            } else if alias.spelling.chars().count() == 1 {
+                crate::input::LogicalKey::Character(alias.spelling.chars().next().expect("单字符"))
+            } else {
+                alias.key.logical()
+            };
+            assert_eq!(
+                canvas.resolve_logical(logical, alias.modifiers),
+                crate::input::Resolution::Action(alias.action),
+                "别名 {} 必须真的被解析器命中",
+                alias.spelling
+            );
+        }
+    }
+}
