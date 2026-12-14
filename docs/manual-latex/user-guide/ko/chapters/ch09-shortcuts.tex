@@ -55,11 +55,10 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
   \item[Cmd/Ctrl+C / V / X] 노트, 클립 또는 오토메이션을 복사 / 붙여넣기 / 잘라내기 한다. 클립보드는 \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP} 세 개의 서로 배타적인 단일 슬롯으로, 하나를 복사하면 나머지 둘은 비워집니다. 편집 메뉴의 붙여넣기 제목은 내용에 따라 노트 붙여넣기 / 오토메이션 붙여넣기 / 클립 붙여넣기로 바뀌고, 셋 다 비어 있으면 비활성화됩니다. 오토메이션 레인 복사/붙여넣기 규칙은 \ref{ch:automation-modulation}장을 참조하세요.
   \item[Cmd/Ctrl+A] 현재 피아노 롤 범위의 노트를 모두 선택한다.
-  \item[Cmd/Ctrl+Alt+D] 카운트인을 0/1/2마디로 전환한다.
+  \item[Cmd/Ctrl+Alt+D] 카운트인: 끔 / 1마디 / 2마디(클릭으로 순환).
   \item[Cmd/Ctrl+M] 선택한 클립을 음소거한다.
 \item[Cmd/Ctrl+Alt+↑/↓] 선택 트랙 볼륨 +1.0 dB / -1.0 dB.
-  \item[Cmd/Ctrl+Alt+→] 선택한 트랙 팬을 오른쪽으로 0.1(0.1 = PAN 표시 그리드의 10퍼센트 포인트).
-  \item[Cmd/Ctrl+Alt+←] 선택한 트랙 팬을 왼쪽으로 0.1(0.1 = PAN 표시 그리드의 10퍼센트 포인트).
+  \item[Cmd/Ctrl+Alt+→/←] 선택한 트랙 팬을 오른쪽 / 왼쪽으로 0.1(0.1 = PAN 표시 그리드의 10퍼센트 포인트).
   \item[M] 선택한 트랙을 음소거한다.
   \item[S] 선택한 트랙을 솔로로 만든다.
   \item[= / Cmd/Ctrl+=、- / Cmd/Ctrl+-] 타임라인을 가로로 확대/축소한다.
@@ -82,7 +81,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
   \item[F4] 오른쪽 모니터링 콘솔(Control Room)과 라우드니스 미터를 표시/숨김(인터페이스 계층 직접 키, 정책 표 항목이 아님).
   \item[T] 호버 팁 켜기/끄기(인터페이스 계층 직접 키, 정책 표 항목이 아님).
   \item[I] 왼쪽 인스펙터를 표시하거나 숨긴다.
-  \item[Cmd/Ctrl+F] 왼쪽 인스펙터의 검색 필드에 포커스하기.
+  \item[Cmd/Ctrl+F] 왼쪽 사이드바 검색 필드에 포커스하기.
   \item[Cmd/Ctrl+Shift+A] 오토메이션 레인을 표시한다.
   \item[P / E] 하단 콘솔 에디터(토글)(P와 E는 같은 동작).
 
@@ -101,8 +100,8 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
   \item[Cmd/Ctrl+Shift+H] 편곡 버전 타임머신을 연다.
   \item[Esc] 명령 팔레트 / 핫스팟 오버레이를 닫는다.
   \item[F1/Ctrl+Q] 미바인딩: 도움말을 열지 않고 앱도 종료하지 않는다.
-  \item[\texttt{[}] 메인 라인 블라인드 청취
-  \item[\texttt{]}] AI 제안 브랜치 블라인드 청취
+  \item[\texttt{[}] 메인 라인 블라인드 청취 후 고정(다시 눌러도 변하지 않음)
+  \item[\texttt{]}] AI 제안 브랜치 블라인드 청취 후 고정(다시 눌러도 변하지 않음)
 \end{description}
 
 타임코드는 마디.박자.틱 형식(예: 003.02.001)으로 표시되며, 클릭해 위치를 입력할 수 있습니다(아래 참조). 녹음 카운트다운 중에는 타임코드 자리에 «준비»(예비)가 표시되고 남은 초수는 소수점 한 자리(예: 2.0)로 전송 바의 카운트다운 상태 라벨에 별도로 표시되며, 카운트다운이 끝나면 마디.박자.틱 표시로 돌아갑니다. 외부 타임코드 동기화(MTC/SMPTE)는 지원되지 않습니다. Ableton Link도 지원되지 않습니다. MIDI Clock은 호스트 출력을 지원하고, 슬레이브로는 인터페이스의 BPM 표시만 갱신하며 프로젝트 템포는 바꾸지 않습니다(적용 조건과 경계는 제~\ref{ch:recording-audio}~장 「하드웨어 MIDI 출력과 클록 호스트」 참조). 들어오는 MIDI Clock은 BPM을 감지해 BPM 표시만 갱신하며, Start/Stop은 트랜스포트를 구동하지도 위상을 고정하지도 않는다.
@@ -166,12 +165,12 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \texttt{Cmd/Ctrl+Shift+Alt+←} & 선택 오디오 클립을 0.1 ms 왼쪽으로 이동 \\
 \texttt{Cmd/Ctrl+Shift+Alt+→} & 선택 오디오 클립을 0.1 ms 오른쪽으로 이동 \\
 \texttt{Shift+Enter} & AI 제안 채택 \\
-\texttt{[} & 메인 고정 \\
-\texttt{]} & AI 제안 브랜치 고정 \\
+\texttt{[} & 메인 블라인드 청취 후 고정(다시 눌러도 변하지 않음) \\
+\texttt{]} & AI 제안 브랜치 블라인드 청취 후 고정(다시 눌러도 변하지 않음) \\
 \texttt{Cmd/Ctrl+K} & 명령 팔레트 열기 \\
 \texttt{Alt+1} & 세션 보기로 전환 \\
 \texttt{Alt+2} & 어레인지 보기로 전환 \\
-\texttt{Cmd/Ctrl+Alt+D} & 카운트인 전환 (0/1/2 마디) \\
+\texttt{Cmd/Ctrl+Alt+D} & 카운트인: 끔 / 1마디 / 2마디(클릭으로 순환) \\
 \texttt{Cmd/Ctrl+D} & 노트/클립 복제(노트 복제본은 그리드 한 칸 오른쪽으로; 클립 복제본은 원본 끝 위치) \\
 \texttt{Cmd/Ctrl+M} & 선택한 클립을 음소거한다 \\
 \texttt{M} & 선택한 트랙을 음소거한다 \\
@@ -361,7 +360,7 @@ Tab의 세 가지 상태 모델을 명시합니다(포커스 분류는 \texttt{i
 
 없음을 명시합니다. 이 버전에는 고대비 테마, 동작 줄이기(reduced motion) 스위치, 색각 모드, 터치스크린/스타일러스 전용 지원, 단축키 사용자 지정/재할당 입구가 없습니다. 키보드 할당은 컴파일 시점 상수이며(MIDI learn 및 매크로 재할당과는 다른 것. 위 참조) 마우스 제스처도 마찬가지로 고정되어 있습니다.
 
-\subsection{메트로놈 볼륨과 카운트인 단계}
+\subsection{메트로놈 볼륨과 카운트인 세 가지 상태}
 
 전송 바의 메트로놈 버튼 옆에 세 부분짜리 스테퍼가 있습니다. 왼쪽 \texttt{$-$}, 가운데 읽기값, 오른쪽 \texttt{$+$}(접근성 id \texttt{transport-metronome-volume} 와 \texttt{-down} / \texttt{-readout} / \texttt{-up}). 읽기값 범위는 \textbf{0--100}(퍼센트)이고 기본값은 \textbf{100}이며, 한 번 누를 때마다 $\pm$5 움직이고 호스트가 범위를 한 번 더 클램프합니다. 볼륨은 프로젝트 필드일 뿐이며(\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}), 변경은 같은 \texttt{Op::SetTransportConfig} 생성 지점을 지나므로 \textbf{되돌릴 수 있고 프로젝트와 함께 저장}됩니다. 엔진을 갈아 끼우지 않고 트랜스포트도 멈추지 않으며, 소리는 엔진 스냅샷이 퍼센트를 메트로놈 계획에 곱해 냅니다. 이 스테퍼는 전송 바 너비가 2200px 이상일 때만 전송 바에 있습니다. 더 좁으면 오버플로 패널로 이동하고 id에 \texttt{-overflow} 접미사가 붙습니다(\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}).
 

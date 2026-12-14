@@ -63,19 +63,18 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
 \subsection{Arrangieren und Clips bearbeiten}
 
 \begin{description}
-  \item[Leertaste] Wiedergabe/Pause; Shift+Leertaste wie Leertaste (Fortsetzen ab Cursor nicht separat implementiert).
-  \item[Eingabetaste] Zum Anfang zurückkehren; C Wechsel der Wiedergabeschleife.
+  \item[Space] Wiedergabe/Pause; Shift+Leertaste wie Leertaste (Fortsetzen ab Cursor nicht separat implementiert).
+  \item[Enter] Zum Anfang zurückkehren; C Wechsel der Wiedergabeschleife.
   \item[Cmd/Ctrl+Alt+N] Metronom ein-/ausschalten.
   \item[Cmd/Ctrl+T] Ausgewählten Clip am Playhead\index{Playhead} teilen.
 
   \item[Cmd/Ctrl+C / V / X] Noten, Clips oder Automation kopieren / einfügen / ausschneiden. Die Zwischenablage hat drei sich gegenseitig ausschließende Einzelfächer, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP}: Eines zu kopieren leert die beiden anderen; der Titel „Einfügen“ im Menü Bearbeiten wird je nach Inhalt zu Noten einfügen / Automation einfügen / Clips einfügen umgeschrieben und ist deaktiviert, wenn alle drei leer sind. Die Regeln zum Kopieren/Einfügen von Automations-Lanes stehen in Kapitel~\ref{ch:automation-modulation}.
   \item[Cmd/Ctrl+A] Alle Noten im aktuellen Piano-Roll-Bereich auswählen.
-  \item[Cmd/Ctrl+Alt+D] Count-in-Stufen 0/1/2 Takte durchschalten.
+  \item[Cmd/Ctrl+Alt+D] Count-in: aus / 1 Takt / 2 Takte (Klicken schaltet weiter).
   \item[Cmd/Ctrl+M] Ausgewählten Clip stummschalten.
 \item[Cmd/Ctrl+Alt+↑/↓] Lautstärke der ausgewählten Spur +1,0 dB / -1,0 dB.
 
-  \item[Cmd/Ctrl+Alt+→] Pan der ausgewählten Spur nach rechts 0.1 (0.1 = 10 Prozentpunkte in der PAN-Raster).
-  \item[Cmd/Ctrl+Alt+←] Pan der ausgewählten Spur nach links 0.1 (0.1 = 10 Prozentpunkte in der PAN-Raster).
+  \item[Cmd/Ctrl+Alt+→/←] Pan der ausgewählten Spur nach rechts / links 0.1 (0.1 = 10 Prozentpunkte im PAN-Raster).
   \item[M] Ausgewählte Spur stummschalten.
   \item[S] Ausgewählte Spur solo schalten.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Timeline horizontal hinein-/herauszoomen.
@@ -98,7 +97,7 @@ Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, der Scha
   \item[F4] Control Room und Lautheitsmesser ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
   \item[I] Linken Inspektor ein-/ausblenden.
   \item[T] Hover-Hinweise ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
-  \item[Cmd/Ctrl+F] Suchfeld des linken Inspektors fokussieren.
+  \item[Cmd/Ctrl+F] Suchfeld der linken Seitenleiste fokussieren.
   \item[Cmd/Ctrl+Shift+A] Automations-Lanes anzeigen.
   \item[P / E] Editor der unteren Konsole (Schalter) (P und E sind dieselbe Aktion).
 
@@ -117,8 +116,8 @@ Die Kategorien des einheitlichen Browsers sind tatsächlich nur vier Chips: Alle
   \item[Cmd/Ctrl+Shift+H] Zeitmaschine.
   \item[Esc] Befehlspalette / Hotspot-Overlay schließen.
   \item[F1/Ctrl+Q] Nicht belegt: öffnet keine Hilfe und beendet das Programm nicht.
-  \item[\texttt{[}] Blindabhörung der Hauptlinie
-  \item[\texttt{]}] Blindabhörung des KI-Vorschlagszweigs
+  \item[\texttt{[}] Blindabhörung der Hauptlinie und darauf halten (erneutes Drücken ändert nichts)
+  \item[\texttt{]}] Blindabhörung des KI-Vorschlagszweigs und darauf halten (erneutes Drücken ändert nichts)
 \end{description}
 
 Der Timecode wird im Format Takt.Schlag.Tick angezeigt (z. B. 003.02.001) und lässt sich anklicken, um eine Position einzugeben (siehe unten); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; externe Timecode-Synchronisation (MTC/SMPTE) wird nicht unterstützt; Ableton Link wird nicht unterstützt; MIDI Clock unterstützt Host-Ausgabe, und als Slave aktualisiert Yeban nur die BPM-Anzeige in der Oberfläche, ohne das Projekttempo zu ändern (Bedingungen und Grenzen: siehe „Hardware-MIDI-Ausgang und Clock-Host“ in Kapitel~\ref{ch:recording-audio}). Eingehende MIDI Clock erkennt nur die BPM und aktualisiert die BPM-Anzeige; Start/Stop steuern den Transport nicht und verriegeln keine Phase.
@@ -173,12 +172,12 @@ Taste & Aktion \\
 \texttt{Cmd/Ctrl+Shift+Alt+←} & Ausgewählten Audio-Clip um 0,1 ms nach links verschieben \\
 \texttt{Cmd/Ctrl+Shift+Alt+→} & Ausgewählten Audio-Clip um 0,1 ms nach rechts verschieben \\
 \texttt{Shift+Enter} & KI-Vorschlag übernehmen \\
-\texttt{[} & Auf der Hauptversion halten \\
-\texttt{]} & Auf dem KI-Vorschlagszweig halten \\
+\texttt{[} & Hauptversion blind abhören und darauf halten (erneutes Drücken ändert nichts) \\
+\texttt{]} & KI-Vorschlagszweig blind abhören und darauf halten (erneutes Drücken ändert nichts) \\
 \texttt{Cmd/Ctrl+K} & Befehlspalette öffnen \\
 \texttt{Alt+1} & Zur Session-Ansicht wechseln \\
 \texttt{Alt+2} & Zur Arrangement-Ansicht wechseln \\
-\texttt{Cmd/Ctrl+Alt+D} & Count-in umschalten (0/1/2 Takte) \\
+\texttt{Cmd/Ctrl+Alt+D} & Count-in: aus / 1 Takt / 2 Takte (Klicken schaltet weiter) \\
 \texttt{Cmd/Ctrl+D} & Noten/Clip duplizieren (Notenkopien um einen Rasterschritt nach rechts; Clip-Kopie am Ende des Originals) \\
 \texttt{Cmd/Ctrl+M} & Ausgewählten Clip stumm schalten \\
 \texttt{M} & Ausgewählte Spur stummschalten \\
@@ -379,7 +378,7 @@ Das Tastaturverhalten von Dialogen ist nicht einheitlich; nehmen Sie nicht an, j
 
 Fehlendes, ausdrücklich: Diese Version hat kein Hochkontrast-Thema, keinen Schalter für reduzierte Bewegung (reduced motion), keinen Farbblind-Modus, keine Touchscreen- oder Stift-Unterstützung und keinen Einstieg zum Anpassen oder Neubelegen von Tastenkürzeln --- Tastaturbelegungen sind Konstanten zur Übersetzungszeit (etwas anderes als MIDI Learn und Makro-Neubelegung, siehe oben), und Mausgesten sind ebenso fest.
 
-\subsection{Metronom-Lautstärke und Count-in-Stufen}
+\subsection{Metronom-Lautstärke und die drei Count-in-Zustände}
 
 Neben der Metronom-Taste in der Transportleiste sitzt ein dreiteiliger Stepper: \texttt{-} links, die Anzeige in der Mitte, \texttt{+} rechts (Barrierefreiheits-IDs \texttt{transport-metronome-volume} samt \texttt{-down} / \texttt{-readout} / \texttt{-up}). Die Anzeige reicht von \textbf{0--100} (Prozent), Standard \textbf{100}; jeder Druck verschiebt um $\pm$5, der Host klemmt Ausreißer noch einmal. Die Lautstärke ist nur ein Projektfeld (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}); Änderungen laufen über dieselbe \texttt{Op::SetTransportConfig}-Konstruktionsstelle und sind damit \textbf{rückgängig machbar und im Projekt gespeichert}. Sie tauscht keine Engine und stoppt den Transport nicht — der Engine-Snapshot multipliziert den Prozentwert in den Metronom-Plan. Dieser Stepper sitzt nur bei mindestens 2200px Breite der Transportleiste in der Transportleiste; in schmaleren Fenstern wandert er ins Überlauf-Panel und seine ID erhält das Suffix \texttt{-overflow} (\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}).
 

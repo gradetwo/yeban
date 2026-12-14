@@ -65,20 +65,19 @@ Les raccourcis ci-dessous proviennent du tableau des stratégies SHORTCUTS et de
 
 \begin{description}
   \item[Space] Lecture / pause ; Shift+Space agit comme Space (la reprise depuis le curseur n'est pas implémentée séparément).
-  \item[Entrée] Revenir au début ; C : activer/désactiver la lecture en boucle.
+  \item[Enter] Revenir au début ; C : activer/désactiver la lecture en boucle.
 
   \item[Cmd/Ctrl+Alt+N] Activer/désactiver le métronome.
   \item[Cmd/Ctrl+T] Découper le clip sélectionné à la tête de lecture.
 
   \item[Cmd/Ctrl+C / V / X] Copier / coller / couper des notes, des clips ou de l'automation. Le presse-papiers compte trois emplacements uniques mutuellement exclusifs, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP} : en copier un vide les deux autres ; le titre Coller du menu Édition est réécrit selon le contenu en Coller les notes / Coller l'automatisation / Coller les clips, et il est désactivé quand les trois sont vides. Les règles de copier/coller des voies d'automatisation sont au chapitre~\ref{ch:automation-modulation}.
   \item[Cmd/Ctrl+A] Tout sélectionner : les notes dans la portée du piano roll courant.
-  \item[Cmd/Ctrl+Alt+D] Faire défiler le décompte sur 0/1/2 mesures.
+  \item[Cmd/Ctrl+Alt+D] Décompte : désactivé / 1 mesure / 2 mesures (cliquer pour faire défiler).
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Zoom\index{zoom de la timeline} avant / arrière sur la ligne de temps (horizontalement).
   \item[Cmd/Ctrl+↑/↓] Zoom arrière / avant sur les pistes (verticalement).
 
   \item[Cmd/Ctrl+M] Couper le son du clip sélectionné.
-  \item[Cmd/Ctrl+Alt+→] Pan de la piste sélectionnée vers la droite 0.1 (0.1 = 10 points de pourcentage dans le relevé PAN).
-  \item[Cmd/Ctrl+Alt+←] Pan de la piste sélectionnée vers la gauche 0.1 (0.1 = 10 points de pourcentage dans le relevé PAN).
+  \item[Cmd/Ctrl+Alt+→/←] Panoramique de la piste sélectionnée vers la droite / la gauche 0.1 (0.1 = 10 points de pourcentage dans le relevé PAN).
   \item[M] Couper le son de la piste sélectionnée.
   \item[S] Mettre la piste sélectionnée en solo.
   \item[1--5] Basculer d'outil dans le piano roll : 1 sélection, 2 crayon, 3 ciseaux, 4 vélocité, 5 gomme.
@@ -100,9 +99,7 @@ Le mode de suivi n'a pas de raccourci : le Catch classique est par défaut, et l
   \item[F4] Afficher / masquer la salle de contrôle à droite (Control Room) et le sonomètre (touche directe de la couche interface, pas une entrée du tableau des stratégies).
   \item[T] Afficher / masquer les infobulles au survol (touche directe de la couche interface, pas une entrée du tableau des stratégies).
   \item[I] Afficher / masquer l'inspecteur de gauche.
-  \item[Cmd/Ctrl+F] Mettre le focus sur le champ de recherche de l'inspecteur de gauche.
-
-  \item[Cmd/Ctrl+F] Focaliser le champ de recherche de l'inspecteur de gauche.
+  \item[Cmd/Ctrl+F] Mettre le focus sur le champ de recherche de la barre latérale gauche.
   \item[Cmd/Ctrl+Shift+A] Afficher les voies d'automatisation.
   \item[P / E] Éditeur de la console inférieure (interrupteur) (P et E ont la même action).
 
@@ -127,10 +124,10 @@ Le timecode est au format mesure.temps.tick (par ex. 003.02.001) ; pendant le co
 Le timecode est un affichage en lecture seule, au format mesure.temps.tick (par ex. 003.02.001) ; pendant le compte à rebours d'enregistrement, il affiche « Préparation » (prêt) ; les secondes restantes, avec une décimale (par ex. 2.0), s'affichent dans l'étiquette d'état du compte à rebours de la barre de transport ; cette version n'a pas de synchronisation externe de timecode (MTC/SMPTE/Ableton Link). Le MIDI Clock entrant détecte seulement les BPM et met à jour l'affichage des BPM ; Start/Stop ne pilotent pas le transport et ne verrouillent pas la phase.
 
   \item[Cmd/Ctrl+Shift+H] Machine à remonter le temps.
-  \item[Échap] Fermer la palette de commandes / la vue des zones actives.
+  \item[Esc] Fermer la palette de commandes / la vue des zones actives.
   \item[F1/Ctrl+Q] Aucune liaison : n'ouvre pas l'aide et ne quitte pas le programme.
-  \item[\texttt{[}] Écoute aveugle de la ligne principale.
-  \item[\texttt{]}] Écoute aveugle de la branche de proposition IA.
+  \item[\texttt{[}] Écoute aveugle et maintien sur la ligne principale (appuyer à nouveau ne change rien).
+  \item[\texttt{]}] Écoute aveugle et maintien sur la branche de proposition IA (appuyer à nouveau ne change rien).
 
 \end{description}
 
@@ -182,12 +179,12 @@ Touche & Action \\
 \texttt{Cmd/Ctrl+Shift+Alt+←} & Déplacer le clip audio sélectionné de 0.1 ms vers la gauche \\
 \texttt{Cmd/Ctrl+Shift+Alt+→} & Déplacer le clip audio sélectionné de 0.1 ms vers la droite \\
 \texttt{Shift+Enter} & Accepter la suggestion de l'IA \\
-\texttt{[} & Rester sur la ligne principale \\
-\texttt{]} & Rester sur la branche proposée par l'IA \\
+\texttt{[} & Écoute aveugle et maintien sur la ligne principale (appuyer à nouveau ne change rien) \\
+\texttt{]} & Écoute aveugle et maintien sur la branche proposée par l'IA (appuyer à nouveau ne change rien) \\
 \texttt{Cmd/Ctrl+K} & Ouvrir la palette de commandes \\
 \texttt{Alt+1} & Basculer vers la vue Session \\
 \texttt{Alt+2} & Basculer vers la vue Arrangement \\
-\texttt{Cmd/Ctrl+Alt+D} & Faire défiler le compte à rebours par paliers 0/1/2 mesures \\
+\texttt{Cmd/Ctrl+Alt+D} & Décompte : désactivé / 1 mesure / 2 mesures (cliquer pour faire défiler) \\
 \texttt{Cmd/Ctrl+D} & Dupliquer notes/clip (les copies de notes avancent d'un pas de grille ; la copie du clip atterrit à la fin de l'original) \\
 \texttt{Cmd/Ctrl+M} & Couper le son du clip sélectionné \\
 \texttt{M} & Muet de la piste sélectionnée \\
@@ -392,7 +389,7 @@ Le comportement clavier des dialogues n'est pas uniforme ; ne supposez pas que t
 
 Absences, dites explicitement : cette version n'a ni thème à contraste élevé, ni interrupteur de mouvement réduit (reduced motion), ni mode daltonien, ni support d'écran tactile ou de stylet, ni point d'entrée pour personnaliser ou réassigner les raccourcis --- les liaisons clavier sont des constantes de compilation (autre chose que le MIDI learn et la réassignation de macros, voir ci-dessus), et les gestes de souris sont également fixes.
 
-\subsection{Volume du métronome et paliers du compte à rebours}
+\subsection{Volume du métronome et les trois états du décompte}
 
 À côté du bouton de métronome dans la barre de transport se trouve un sélecteur à trois parties : \texttt{$-$} à gauche, la valeur au centre, \texttt{$+$} à droite (identifiant d'accessibilité \texttt{transport-metronome-volume} avec \texttt{-down} / \texttt{-readout} / \texttt{-up}). La valeur va de \textbf{0--100} (pour cent) avec \textbf{100} par défaut ; chaque appui bouge de $\pm$5 et l'hôte borne à nouveau les valeurs hors plage. Le volume n'est qu'un champ du projet (\texttt{TransportConfig.metronome\_volume}, \texttt{project.rs}) ; les changements passent par le même point de construction \texttt{Op::SetTransportConfig}, donc ils sont \textbf{annulables et enregistrés avec le projet}. Il ne change pas de moteur et n'arrête pas le transport : l'instantané du moteur multiplie le pourcentage dans le plan du métronome. Ce sélecteur ne se trouve dans la barre de transport que si la barre de transport fait au moins 2200px de large ; plus étroite, il passe dans le panneau de débordement et son identifiant gagne le suffixe \texttt{-overflow} (\texttt{transport-metronome-volume-overflow-down} / \texttt{-readout} / \texttt{-up}).
 
