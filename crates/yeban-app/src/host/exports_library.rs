@@ -9128,6 +9128,12 @@ pub(super) fn apply_action(
                 ui.set_macro_panel_open(false);
                 return true;
             }
+            if ui.get_dock_instrument_menu_open() {
+                // 轻量弹出菜单优先于浏览器面板收起（T-FIX-2016187）：
+                // 否则 Esc 被浏览器出口吞掉，菜单关不掉。
+                ui.set_dock_instrument_menu_open(false);
+                return true;
+            }
             if ui.get_show_left_inspector() && ui.get_left_panel_tab() == "browser" {
                 // Esc 是浏览器唯一不依赖修饰键的出口：先收起面板、再把键盘交还画布。
                 toggle_browser(ui);
