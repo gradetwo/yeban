@@ -1778,7 +1778,7 @@ export component MainWindow inherits Window {
             MenuSeparator {}
             MenuItem { title: @tr("最大化/还原底部控制台 ({0}+Alt+M)", ShortcutText.modifier); activated => { root.command-execute("toggle-maximize-dock"); } }
             MenuItem { title: @tr("显隐左侧通道检查器 (I)"); activated => { root.command-execute("toggle-inspector"); } }
-            MenuItem { title: @tr("打开/关闭浏览器 · 音色/采样/效果 ({0}+Shift+B)", ShortcutText.modifier); activated => { root.command-execute("toggle-browser"); } }
+            MenuItem { title: @tr("打开/关闭浏览器 · 全部/音色/效果/采样 ({0}+Shift+B)", ShortcutText.modifier); activated => { root.command-execute("toggle-browser"); } }
             MenuItem { title: @tr("显隐 Clip 激发矩阵"); activated => { root.command-execute("toggle-clip-matrix"); } }
             MenuItem { title: @tr("显示 / 隐藏和弦轨"); activated => { root.command-execute("toggle-chord-lane"); } }
             MenuItem { title: @tr("显示 / 隐藏自动化泳道 ({0}+Shift+A)", ShortcutText.modifier); activated => { root.command-execute("toggle-automation"); } }

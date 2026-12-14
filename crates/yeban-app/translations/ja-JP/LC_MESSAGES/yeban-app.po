@@ -404,8 +404,8 @@ msgstr "音響診断"
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "音楽提案ドロワー (Musical PR)"
 
-msgid "打开浏览器 · 音色/采样/效果 ({0}+Shift+B)"
-msgstr "ブラウザを開く · サウンド/サンプル/エフェクト ({0}+Shift+B)"
+msgid "打开/关闭浏览器 · 全部/音色/效果/采样 ({0}+Shift+B)"
+msgstr "ブラウザを開く／閉じる · すべて/サウンド/エフェクト/サンプル ({0}+Shift+B)"
 
 msgid "效果"
 msgstr "エフェクト"
