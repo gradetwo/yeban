@@ -78,8 +78,10 @@ impl Band {
 
     /// 只换系数、**保留状态**（`set_params` 作用在在响的一击上时用）。
     pub(super) fn reconfigure(&mut self, sample_rate: f32, lo_hz: f32, hi_hz: f32) {
-        for filter in &mut self.low {
-            filter.configure(sample_rate, lo_hz, BANDPASS_RESONANCE, BANDPASS_DRIVE);
+        self.low[0].configure(sample_rate, lo_hz, BANDPASS_RESONANCE, BANDPASS_DRIVE);
+        let master = self.low[0];
+        for filter in &mut self.low[1..] {
+            filter.copy_coeffs_from(&master);
         }
         self.high
             .configure(sample_rate, hi_hz, BANDPASS_RESONANCE, BANDPASS_DRIVE);
@@ -90,9 +92,9 @@ impl Band {
     pub(super) fn process(&mut self, input: f32) -> f32 {
         let mut value = input;
         for filter in &mut self.low {
-            value -= filter.process(value);
+            value -= filter.process_zero_fb_unity_drive(value);
         }
-        self.high.process(value)
+        self.high.process_zero_fb_unity_drive(value)
     }
 }
 

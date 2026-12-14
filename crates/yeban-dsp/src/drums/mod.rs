@@ -1442,15 +1442,30 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
             }
             any_active = true;
             let first_frame = slot.start_sample.saturating_sub(position) as usize;
-            for (offset, output) in out[first_frame..].iter_mut().enumerate() {
-                let now = position.saturating_add((first_frame + offset) as u64);
-                if let Some(value) = slot_frame_value(slot, now) {
+            if slot.fade_remaining == 0 {
+                let gain = slot.gain;
+                for output in &mut out[first_frame..] {
+                    if slot.generator.is_finished() {
+                        *slot = Slot::IDLE;
+                        break;
+                    }
+                    let value = slot.generator.next();
                     if value != 0.0 {
                         sounding = sounding.saturating_add(1);
                     }
-                    *output += value * slot.gain;
-                } else if !slot.active {
-                    break;
+                    *output += value * gain;
+                }
+            } else {
+                for (offset, output) in out[first_frame..].iter_mut().enumerate() {
+                    let now = position.saturating_add((first_frame + offset) as u64);
+                    if let Some(value) = slot_frame_value(slot, now) {
+                        if value != 0.0 {
+                            sounding = sounding.saturating_add(1);
+                        }
+                        *output += value * slot.gain;
+                    } else if !slot.active {
+                        break;
+                    }
                 }
             }
         }
@@ -1481,22 +1496,43 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
             }
             any_active = true;
             let first_frame = slot.start_sample.saturating_sub(position) as usize;
-            for (offset, (l_slot, r_slot)) in left[first_frame..frames]
-                .iter_mut()
-                .zip(&mut right[first_frame..frames])
-                .enumerate()
-            {
-                let now = position.saturating_add((first_frame + offset) as u64);
-                let voice = usize::from(slot.generator.voice());
-                if let Some(value) = slot_frame_value(slot, now) {
+            if slot.fade_remaining == 0 {
+                let gain = slot.gain;
+                let (gain_left, gain_right) = pan_table[usize::from(slot.generator.voice())];
+                for (l_slot, r_slot) in left[first_frame..frames]
+                    .iter_mut()
+                    .zip(&mut right[first_frame..frames])
+                {
+                    if slot.generator.is_finished() {
+                        *slot = Slot::IDLE;
+                        break;
+                    }
+                    let value = slot.generator.next();
                     if value != 0.0 {
                         sounding = sounding.saturating_add(1);
                     }
-                    let (gain_left, gain_right) = pan_table[voice];
-                    *l_slot += value * slot.gain * gain_left;
-                    *r_slot += value * slot.gain * gain_right;
-                } else if !slot.active {
-                    break;
+                    let scaled = value * gain;
+                    *l_slot += scaled * gain_left;
+                    *r_slot += scaled * gain_right;
+                }
+            } else {
+                for (offset, (l_slot, r_slot)) in left[first_frame..frames]
+                    .iter_mut()
+                    .zip(&mut right[first_frame..frames])
+                    .enumerate()
+                {
+                    let now = position.saturating_add((first_frame + offset) as u64);
+                    let voice = usize::from(slot.generator.voice());
+                    if let Some(value) = slot_frame_value(slot, now) {
+                        if value != 0.0 {
+                            sounding = sounding.saturating_add(1);
+                        }
+                        let (gain_left, gain_right) = pan_table[voice];
+                        *l_slot += value * slot.gain * gain_left;
+                        *r_slot += value * slot.gain * gain_right;
+                    } else if !slot.active {
+                        break;
+                    }
                 }
             }
         }
