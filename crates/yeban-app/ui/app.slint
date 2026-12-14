@@ -215,6 +215,10 @@ export component MainWindow inherits Window {
     in-out property <length> clip-matrix-width: 240px;  // [min: 180px, max: 360px]
     in-out property <length> control-room-width: 200px; // [min: 160px, max: 300px]
     in-out property <length> lower-dock-height: 320px;  // [min: 200px, max: 480px]
+    private property <length> left-panel-start-width: 256px;
+    private property <length> clip-matrix-start-width: 240px;
+    private property <length> control-room-start-width: 200px;
+    private property <length> dock-split-start-height: 320px;
     in-out property <length> track-headers-width: 240px;// [min: 180px, max: 320px]
     in-out property <length> window-h: 700px;
     // T-FIX-2016187: 音色/插入弹出菜单的打开态上移到根，供 Esc 处理器与宿主
@@ -2405,9 +2409,14 @@ export component MainWindow inherits Window {
                     }
                     split-a-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.down {
+                                root.left-panel-start-width = root.left-panel-width;
+                            }
+                        }
                         moved => {
                             let delta = self.mouse-x - self.pressed-x;
-                            root.left-panel-width = Math.min(380px, Math.max(200px, root.left-panel-width + delta));
+                            root.left-panel-width = Math.min(380px, Math.max(200px, root.left-panel-start-width + delta));
                         }
                         double-clicked => {
                             root.left-panel-width = 256px;
@@ -2443,9 +2452,14 @@ export component MainWindow inherits Window {
                     }
                     split-b-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.down {
+                                root.clip-matrix-start-width = root.clip-matrix-width;
+                            }
+                        }
                         moved => {
                             let delta = self.mouse-x - self.pressed-x;
-                            root.clip-matrix-width = Math.min(360px, Math.max(180px, root.clip-matrix-width + delta));
+                            root.clip-matrix-width = Math.min(360px, Math.max(180px, root.clip-matrix-start-width + delta));
                         }
                         double-clicked => {
                             root.clip-matrix-width = 240px;
@@ -2663,9 +2677,14 @@ export component MainWindow inherits Window {
                     }
                     split-d-touch := TouchArea {
                         mouse-cursor: MouseCursor.col-resize;
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.down {
+                                root.control-room-start-width = root.control-room-width;
+                            }
+                        }
                         moved => {
                             let delta = self.mouse-x - self.pressed-x;
-                            root.control-room-width = Math.min(300px, Math.max(160px, root.control-room-width - delta));
+                            root.control-room-width = Math.min(300px, Math.max(160px, root.control-room-start-width - delta));
                         }
                         double-clicked => {
                             root.control-room-width = 200px;
@@ -2702,7 +2721,14 @@ export component MainWindow inherits Window {
                 accessible-orientation: horizontal;
                 accessible-value-minimum: 200;
                 accessible-value-maximum: 480;
-                accessible-value-step: 1;
+                accessible-value-step: 10;
+                accessible-value: "" + Math.round(root.lower-dock-height / 1px);
+                accessible-action-increment => {
+                    root.lower-dock-height = Math.min(480px, root.lower-dock-height + 10px);
+                }
+                accessible-action-decrement => {
+                    root.lower-dock-height = Math.max(200px, root.lower-dock-height - 10px);
+                }
                 Rectangle {
                     y: 2px;
                     width: parent.width;
@@ -2710,11 +2736,18 @@ export component MainWindow inherits Window {
                     background: dock-split-touch.has-hover ? Tokens.accent : Theme.border-subtle;
                 }
                 dock-split-touch := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
                     mouse-cursor: MouseCursor.row-resize;
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.down {
+                            root.dock-split-start-height = root.lower-dock-height;
+                        }
+                    }
                     moved => {
                         let delta = self.mouse-y - self.pressed-y;
                         let max-h = Math.max(200px, Math.min(480px, root.window-h - 420px));
-                        root.lower-dock-height = Math.min(max-h, Math.max(200px, root.lower-dock-height - delta));
+                        root.lower-dock-height = Math.min(max-h, Math.max(200px, root.dock-split-start-height - delta));
                     }
                     double-clicked => {
                         root.lower-dock-height = 320px;

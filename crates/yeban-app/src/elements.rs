@@ -168,6 +168,8 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("transport-overflow-export-wav-row", Button, "溢出层导出 WAV 行"),
                 ("transport-overflow-export-midi-row", Button, "溢出层导出 MIDI 行"),
                 ("transport-overflow-export-stems-row", Button, "溢出层导出分轨行"),
+                ("transport-overflow-freeze-row", Button, "溢出层冻结/解冻当前轨行"),
+                ("transport-overflow-quantization-row", Button, "溢出层启动量化循环行"),
                 ("transport-overflow-count-in-row", Button, "溢出层预备拍行"),
                 ("transport-overflow-input-monitor-row", Button, "溢出层输入监听行"),
                 ("transport-overflow-punch-in-row", Button, "溢出层 Punch-in 行"),
