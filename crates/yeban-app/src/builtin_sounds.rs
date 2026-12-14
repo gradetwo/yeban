@@ -46,6 +46,14 @@ pub struct BuiltinSound {
     pub release_bytes: u64,
 }
 
+/// Salamander Grand Piano V3 的上游主页（archive.org 条目页）。
+const SALAMANDER_SOURCE_URL: &str = "https://archive.org/details/SalamanderGrandPianoV3";
+
+/// Salamander Grand Piano 的 GitHub master 分支归档直链（无登记 pin，
+/// 走 `archive_override` 下载）。
+const SALAMANDER_ARCHIVE_URL: &str =
+    "https://github.com/sfzinstruments/SalamanderGrandPiano/archive/refs/heads/master.zip";
+
 /// ⭐ 几个**知名开源音源**（不在仓库登记表里，但用户会主动想要的那几件）。
 #[must_use]
 pub fn community_extras() -> Vec<BuiltinSound> {
@@ -57,14 +65,12 @@ pub fn community_extras() -> Vec<BuiltinSound> {
         author: "Alexander Holm".to_owned(),
         repo: "sfzinstruments/SalamanderGrandPiano".to_owned(),
         pin: String::new(),
-        source_url: "https://archive.org/details/SalamanderGrandPianoV3".to_owned(),
+        source_url: SALAMANDER_SOURCE_URL.to_owned(),
         total_bytes: 0,
         file_count: 0,
         bundled: false,
         sfz: String::new(),
-        archive_override:
-            "https://github.com/sfzinstruments/SalamanderGrandPiano/archive/refs/heads/master.zip"
-                .to_owned(),
+        archive_override: SALAMANDER_ARCHIVE_URL.to_owned(),
         release_zip: String::new(),
         release_sha256: String::new(),
         release_bytes: 0,

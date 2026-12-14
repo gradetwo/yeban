@@ -74,7 +74,7 @@ Parámetro (nombre completo con prefijo de familia) & Significado & Rango de lí
 \hline
 \end{tabular}
 \caption{Parámetros de la familia de modulación (Chorus/Flanger/Vibrato; sin Phaser)}
-\label{tab:modulation-params}
+\label{tab:modulation-params-2}
 \end{table}
 
 La familia de modulación tiene exactamente tres miembros — Chorus, Flanger, Vibrato — y ningún Phaser. Los nombres completos de parámetro llevan el prefijo de familia (p. ej. \texttt{chorus\_rate\_hz}, \texttt{flanger\_depth\_ms}, \texttt{vibrato\_mix}); los valores fuera de rango se limitan a los rangos anteriores. El contrato de efectos MCP no tiene grupo modulation; estos parámetros se escriben por parámetros de proyecto/dispositivo, no por la lista de grupos de efectos MCP.
@@ -281,7 +281,7 @@ Parámetro & Significado & Rango & Predeterminado \\
 \hline
 \end{tabular}
 \caption{Contrato de parámetros de la fuente de ruido (dispositivo aditivo sin conexión)}
-\label{tab:noise-params}
+\label{tab:noise-params-2}
 \end{table}
 
 La fuente de ruido está cableada tanto en la cadena de inserción en tiempo real como en la sin conexión en la versión actual, aunque todavía no hay un botón GUI dedicado de «instalar». Escribir solo \texttt{noise\_level} produce ruido rosa, porque \texttt{noise\_color} vale 1 por defecto. El crujido necesita que \texttt{noise\_crackle\_density} y \texttt{noise\_crackle\_level} sean ambos no nulos; si cualquiera de los dos es 0, se silencia. \texttt{noise\_seed} se redondea a un entero, y la misma semilla reproduce la misma secuencia.

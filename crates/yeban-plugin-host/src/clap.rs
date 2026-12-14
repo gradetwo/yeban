@@ -265,7 +265,7 @@ fn host() -> Host {
         host_data: ptr::null_mut(),
         name: c"Yeban".as_ptr(),
         vendor: c"Yeban contributors".as_ptr(),
-        url: c"https://yeban.org".as_ptr(),
+        url: c"https://github.com/gradetwo/yeban".as_ptr(),
         version_str: env!("CARGO_PKG_VERSION").as_ptr() as *const c_char,
         get_extension: Some(host_extension),
         request_restart: Some(host_noop),

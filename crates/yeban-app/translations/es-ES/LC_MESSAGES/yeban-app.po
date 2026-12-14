@@ -4190,8 +4190,8 @@ msgstr "La captura MIDI de hardware anterior aún no ha terminado — este clic 
 msgid "先打开或新建一个工程，再导出 MIDI。"
 msgstr "Abre o crea primero un proyecto y luego exporta el MIDI."
 
-msgid "先打开或新建一个工程，再导出 WAV。"
-msgstr "Abre o crea primero un proyecto y luego exporta el WAV."
+msgid "先打开或新建一个工程，再导出音频。"
+msgstr "Abre o crea primero un proyecto y luego exporta el audio."
 
 msgid "已写出 `{}`（{} 字节），但换成新工程失败: {}"
 msgstr "Se escribió `{}` ({} bytes), pero no se pudo cambiar al proyecto nuevo: {}"

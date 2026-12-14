@@ -471,7 +471,9 @@ Verificación mínima y veredicto de CI & \texttt{troubleshoot-verification} \\
 
 \paragraph{Qué sabrás hacer} Recorrer síntoma a síntoma los fallos de silencio, dispositivo y apertura de proyecto, conocer el umbral de 8 GB y el conjunto mínimo de verificación, y entender que el veredicto de CI es definitivo.
 
-\paragraph{Ejercicio práctico} Reproduce «sin sonido»: silencia una pista y luego quita el silencio, pon un efecto en bypass y luego restáuralo, escuchando después de cada paso y nombrando qué paso restauró el sonido; luego exporta un paquete de diagnóstico y confirma que es un archivo de diagnóstico, no la pieza; por último ejecuta el conjunto mínimo de verificación en un entorno de poca memoria y registra los elementos no ejecutables honestamente como \texttt{not\_run}.
+\begin{exercise}
+Reproduce «sin sonido»: silencia una pista y luego quita el silencio, pon un efecto en bypass y luego restáuralo, escuchando después de cada paso y nombrando qué paso restauró el sonido; luego exporta un paquete de diagnóstico y confirma que es un archivo de diagnóstico, no la pieza; por último ejecuta el conjunto mínimo de verificación en un entorno de poca memoria y registra los elementos no ejecutables honestamente como \texttt{not\_run}.
+\end{exercise}
 
 \paragraph{Editar el archivo de ajustes a mano: las claves desconocidas se nombran en un aviso y se borran} El archivo de ajustes es JSON y solo se leen las claves implementadas: una clave desconocida añadida a mano (por ejemplo \texttt{autosave\_interval}) no surte efecto, se nombra en un aviso y se elimina entera en la siguiente escritura de ajustes. Para cambiar el intervalo de autoguardado defina \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) y reinicie. Si el propio archivo de ajustes está dañado, el original se respalda primero junto a él como \texttt{settings.json.corrupt-<milisegundos>} y luego se reconstruye; esos respaldos solo se acumulan, bórrelos usted mismo cuando haga falta.
 

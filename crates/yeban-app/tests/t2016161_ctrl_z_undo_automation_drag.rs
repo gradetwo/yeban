@@ -69,7 +69,13 @@ fn point_value(project: &YebanProjectV1, lane_index: usize, point_index: usize) 
 fn ctrl_z(ui: &MainWindow) -> bool {
     ui.invoke_focus_shortcut_layer();
     ui.invoke_focus_shortcut_layer();
-    ui.invoke_key_action("\u{1a}".into(), false, true, false, false)
+    ui.invoke_key_action(
+        "\u{1a}".into(),
+        false,
+        !cfg!(target_os = "macos"),
+        false,
+        cfg!(target_os = "macos"),
+    )
 }
 
 /// 点的抓取坐标：slint 侧 `automation-lane-drag-hit(self.mouse-x, band_ys[i] - 42px + self.mouse-y)`。
@@ -137,11 +143,13 @@ fn drag_then_ctrl_z_restores_point() {
         "Ctrl+Z 必须回到拖前值 {before}，实际 {restored}"
     );
     // 重做必须把拖动结果再放回去（Ctrl+Shift+Z 与菜单同一条 Action::Redo）。
-    assert!(
-        h.port
-            .ui()
-            .invoke_key_action("\u{1a}".into(), true, true, false, false)
-    );
+    assert!(h.port.ui().invoke_key_action(
+        "\u{1a}".into(),
+        true,
+        !cfg!(target_os = "macos"),
+        false,
+        cfg!(target_os = "macos")
+    ));
     let redone = point_value(&h.undo.project(), 0, 0).expect("点还在");
     println!("ctrl-shift-z: value_after_redo={redone}");
     assert!(

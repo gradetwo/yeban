@@ -75,7 +75,7 @@ Rango y duración editada a mano: tras elegir ciclo o selección, el campo de du
         por defecto, la profundidad de bits del proyecto actual (24 cuando no hay ningún proyecto abierto). Un \texttt{32} solo se rechaza: 32 bits aquí solo
         tiene contenedor flotante, \texttt{32f} es la grafía inequívoca. FLAC solo acepta \texttt{16} / \texttt{24}; para \texttt{32f} elige WAV o BW64 y no combines \texttt{32f} con FLAC.
   \item \textbf{Dither}: la salida entera de 16/24 bits en WAV/BW64 siempre lleva
-        dither TPDF, sin interruptor; FLAC usa redondeo determinista sin TPDF;
+        dither TPDF\index{dithering / TPDF}, sin interruptor; FLAC usa redondeo determinista sin TPDF;
         \texttt{32f} pasa intacto en WAV/BW64.
   \item \textbf{ADM}: solo BW64; con sufijo destino \texttt{.flac} / \texttt{.mp3} /
         \texttt{.ogg} también se rechaza ruidosamente (ADM no vacío fuera de BW64),
@@ -267,11 +267,11 @@ Hay tres salidas de exportación más que no necesitan ventana ni sesión MCP: \
 
 \subsection{Durante la exportación: segundos transcurridos y cancelación}
 
-Al iniciar una exportación WAV aparece una línea: «Exportando WAV… · ruta de destino». Durante la renderización, un temporizador la actualiza cada 2 segundos a «Exportando WAV… (N s transcurridos) · ruta de destino», para que se vea que la exportación sigue avanzando. Nota: la exportación también muestra el progreso en porcentaje (fotogramas procesados ÷ fotogramas totales, 0–100 %, monótono no decreciente); cuando el total es desconocido, solo se muestran los segundos transcurridos, sin inventar ningún porcentaje.
+Al iniciar una exportación WAV aparece una línea: «Exportando audio… · ruta de destino». Durante la renderización, un temporizador la actualiza cada 2 segundos a «Exportando audio… (N s transcurridos) · ruta de destino», para que se vea que la exportación sigue avanzando. Nota: la exportación también muestra el progreso en porcentaje (fotogramas procesados ÷ fotogramas totales, 0–100 %, monótono no decreciente); cuando el total es desconocido, solo se muestran los segundos transcurridos, sin inventar ningún porcentaje.
 
-Mientras se ejecuta una exportación WAV, pulsar Esc o cerrar el diálogo no cierra la ventana directamente — primero aparece una capa de confirmación con dos opciones: «Cancelar exportación y cerrar» y «Continuar en segundo plano y cerrar Ajustes». «Cancelar exportación y cerrar» muestra «正在取消 WAV 导出…» («Cancelando la exportación WAV…»); cancelar solo activa una señal, el trabajador se detiene en el siguiente punto de control, el archivo temporal se elimina y no queda ningún WAV terminado. Si la exportación ya terminó, el mensaje es «WAV 导出已经结束，没有可取消的任务» («La exportación WAV ya ha terminado; no hay nada que cancelar»). Nota: estos dos mensajes de cancelación se muestran actualmente en chino, independientemente del idioma de la interfaz.
+Mientras se ejecuta una exportación WAV, pulsar Esc o cerrar el diálogo no cierra la ventana directamente — primero aparece una capa de confirmación con dos opciones: «Cancelar exportación y cerrar» y «Continuar en segundo plano y cerrar Ajustes». «Cancelar exportación y cerrar» muestra «正在取消导出…» («Cancelando la exportación…»); cancelar solo activa una señal, el trabajador se detiene en el siguiente punto de control, el archivo temporal se elimina y no queda ningún WAV terminado. Si la exportación ya terminó, el mensaje es «导出已经结束，没有可取消的任务» («La exportación ya ha terminado; no hay nada que cancelar»). Nota: estos dos mensajes de cancelación se muestran actualmente en chino, independientemente del idioma de la interfaz.
 
-Hacer clic de nuevo en exportar mientras una exportación WAV está en curso se rechaza en voz alta: «Ya hay una exportación WAV en curso. Espera a que termine antes de exportar de nuevo.» Espera a que termine esta primero.
+Hacer clic de nuevo en exportar mientras una exportación WAV está en curso se rechaza en voz alta: «Ya hay una exportación en curso. Espera a que termine antes de exportar de nuevo.» Espera a que termine esta primero.
 
 \section{Exportación de stems}
 
@@ -699,7 +699,9 @@ Las superficies de metadatos de ADM, ALS y Logic & \texttt{export-adm-metadata} 
 
 \paragraph{Qué sabrás hacer} Elegir la ruta de exportación adecuada, fijar las opciones del diálogo, verificar la salida con el recibo (incluidos los recuentos de clips) y saber que un paquete de diagnóstico no es la pieza.
 
-\paragraph{Ejercicio práctico} Exporta un WAV de la mezcla completa con el limitador activado y lee el recuento de tramas y el pico verdadero en el recibo; luego exporta stems, comprueba los nombres de archivo y los recuentos de bytes con \texttt{stems-manifest.json} y encuentra los recuentos de clips de audio renderizados/omitidos en el recibo; por último exporta stems del mismo proyecto desde la CLI y compara las muestras de audio de ambas rutas.
+\begin{exercise}
+Exporta un WAV de la mezcla completa con el limitador activado y lee el recuento de tramas y el pico verdadero en el recibo; luego exporta stems, comprueba los nombres de archivo y los recuentos de bytes con \texttt{stems-manifest.json} y encuentra los recuentos de clips de audio renderizados/omitidos en el recibo; por último exporta stems del mismo proyecto desde la CLI y compara las muestras de audio de ambas rutas.
+\end{exercise}
 
 \section{Las superficies de metadatos de ADM, ALS y Logic}
 

@@ -212,22 +212,42 @@ fn drag(port: &LivePort<MainWindow>, from: (f32, f32), to: (f32, f32)) {
 
 fn key(ui: &MainWindow, text: &str, shift: bool, ctrl: bool) -> bool {
     ui.invoke_focus_shortcut_layer();
-    ui.invoke_key_action(text.into(), shift, ctrl, false, false)
+    // ctrl 参数表示命令键：macOS 落 meta 位，其余落 ctrl 位。
+    let macos = cfg!(target_os = "macos");
+    ui.invoke_key_action(text.into(), shift, ctrl && !macos, false, ctrl && macos)
 }
 
 fn ctrl_z(ui: &MainWindow) -> bool {
     ui.invoke_focus_shortcut_layer();
-    ui.invoke_key_action("\u{1a}".into(), false, true, false, false)
+    ui.invoke_key_action(
+        "\u{1a}".into(),
+        false,
+        !cfg!(target_os = "macos"),
+        false,
+        cfg!(target_os = "macos"),
+    )
 }
 
 fn ctrl_shift_z(ui: &MainWindow) -> bool {
     ui.invoke_focus_shortcut_layer();
-    ui.invoke_key_action("\u{1a}".into(), true, true, false, false)
+    ui.invoke_key_action(
+        "\u{1a}".into(),
+        true,
+        !cfg!(target_os = "macos"),
+        false,
+        cfg!(target_os = "macos"),
+    )
 }
 
 fn ctrl_y(ui: &MainWindow) -> bool {
     ui.invoke_focus_shortcut_layer();
-    ui.invoke_key_action("y".into(), false, true, false, false)
+    ui.invoke_key_action(
+        "y".into(),
+        false,
+        !cfg!(target_os = "macos"),
+        false,
+        cfg!(target_os = "macos"),
+    )
 }
 
 fn click_track_header(port: &LivePort<MainWindow>, id: &str) {

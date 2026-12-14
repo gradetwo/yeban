@@ -74,7 +74,7 @@
 \hline
 \end{tabular}
 \caption{모듈레이션 족 파라미터(Chorus/Flanger/Vibrato; Phaser 없음)}
-\label{tab:modulation-params}
+\label{tab:modulation-params-2}
 \end{table}
 
 모듈레이션 족은 Chorus, Flanger, Vibrato 세 족뿐이며 Phaser는 없습니다. 파라미터 전체 이름에는 족 접두사가 붙습니다(예 \texttt{chorus\_rate\_hz}, \texttt{flanger\_depth\_ms}, \texttt{vibrato\_mix}). 범위를 벗어난 값은 위 범위로 클램프됩니다. MCP 이펙트 계약에는 modulation 그룹이 없어, 이 파라미터들은 프로젝트/디바이스 파라미터로 씁니다.
@@ -281,7 +281,7 @@
 \hline
 \end{tabular}
 \caption{노이즈 소스 파라미터 계약(가산형 오프라인 디바이스)}
-\label{tab:noise-params}
+\label{tab:noise-params-2}
 \end{table}
 
 현재 빌드에서 노이즈 소스는 실시간과 오프라인 인서트 체인 양쪽에 연결되어 있지만, 전용 GUI 설치 버튼은 아직 없다. \texttt{noise\_level}만 쓰면 핑크 히스가 나온다. \texttt{noise\_color} 기본값이 1이기 때문이다. 크래클은 \texttt{noise\_crackle\_density}와 \texttt{noise\_crackle\_level}이 모두 0이 아니어야 하며, 둘 중 하나라도 0이면 무음이 된다. \texttt{noise\_seed}는 정수로 반올림되며, 같은 시드는 같은 시퀀스를 재현한다.

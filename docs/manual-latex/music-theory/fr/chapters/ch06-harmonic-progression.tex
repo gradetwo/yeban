@@ -9,7 +9,7 @@
 \section*{Ce que vous saurez faire après ce chapitre}
 \begin{itemize}
   \item Classer les accords par fonction tonique\index{tonique (I)}, sous-dominante\index{dominante (V)} et dominante, et dire vers où un accord « veut » aller.
-  \item Reconnaître les cadence\index{cadence harmonique}s authentique, plagale, demi-cadence et trompeuse, et entendre si une phrase se termine vraiment.
+  \item Reconnaître les cadence\index{cadence}\index{cadence harmonique}s authentique, plagale, demi-cadence et trompeuse, et entendre si une phrase se termine vraiment.
   \item Ajouter de la couleur avec des accords empruntés et des dominantes secondaires, et comprendre pourquoi ils demandent une résolution.
   \item Moduler avec un accord pivot, puis disposer la progression dans Yeban et écouter sa basse et son chemin fonctionnel.
 \end{itemize}
@@ -88,7 +88,7 @@ Une cadence authentique est V--I : la dominante revient directement à la toniqu
 
 \section{Accords empruntés : de la couleur venue du mineur parallèle}
 
-Un accord emprunté vient du mode parallèle sur la même tonique. Do majeur peut emprunter à do mineur :
+Un accord emprunté\index{accord emprunté} vient du mode parallèle sur la même tonique. Do majeur peut emprunter à do mineur :
 
 \begin{itemize}
   \item \textbf{Fm (iv)} : abaissez la tierce de IV et obtenez une sous-dominante plus sombre ; C--Fm--C est plus lourd que C--F--C.
@@ -113,7 +113,7 @@ Les accords empruntés et les dominantes secondaires introduisent tous deux des 
 
 \section{Modulation : déplacer le centre}
 
-La modulation n'est pas un changement de couleur d'accord ; c'est un changement de la tonique entendue. Le chemin le plus simple est l'accord pivot : un accord qui existe dans les deux tonalités, d'abord entendu dans l'ancienne tonalité, puis poursuivi dans la nouvelle.
+La modulation\index{modulation} n'est pas un changement de couleur d'accord ; c'est un changement de la tonique entendue. Le chemin le plus simple est l'accord pivot : un accord qui existe dans les deux tonalités, d'abord entendu dans l'ancienne tonalité, puis poursuivi dans la nouvelle.
 
 De do majeur vers sol majeur :
 
@@ -177,7 +177,7 @@ Pour la conduite des voix, gardez les notes communes et déplacez les autres de 
 
 \section{Comparaison de décisions : progression fonctionnelle et boucle modale}
 
-L'harmonie fonctionnelle demande « où allons-nous » ; une boucle modale demande « où sommes-nous ». Une chanson peut pousser dans le couplet et se reposer dans le refrain ; rendez le changement audible plutôt que laissé au hasard.
+L'harmonie fonctionnelle demande « où allons-nous » ; une boucle modale demande « où sommes-nous ». Une chanson peut pousser dans le couplet\index{couplet} et se reposer dans le refrain ; rendez le changement audible plutôt que laissé au hasard.
 
 \begin{table}[htbp]
 \centering
@@ -225,7 +225,7 @@ La génération de progression d'accords n'a pas d'entrée dans l'interface grap
   \item Développement : l'analyse d'un texte de progression vaut par défaut 4/4 et 4 mesures (ancrage \texttt{crates/yeban-theory/src/progression.rs:348}) ; dans l'appel MCP, \texttt{bars} remplace le nombre de mesures et la métrique suit le projet. S'il y a au moins autant de mesures que d'accords, un accord remplit chaque mesure et la progression boucle ; avec moins de mesures, les accords se partagent également la durée totale. Une progression trop dense pour la grille de ticks est une erreur, jamais compressée en silence (ancrage \texttt{crates/yeban-theory/src/progression.rs:403}).
   \item Les accords empruntés n'ont ni interrupteur ni énumération dédiés : écrivez l'altération dans le texte du degré de \texttt{progression}, par exemple \texttt{bVII}, \texttt{iv} ou $\sharp$iv$^\circ$, et l'accord généré est l'accord emprunté (ancrage \texttt{crates/yeban-theory/src/progression.rs:150}). La casse remplace aussi la qualité : écrire \texttt{II} en majeur donne un accord parfait majeur, l'emprunt de type dominante secondaire (ancrage \texttt{crates/yeban-theory/src/progression.rs:264}) ; le chemin des symboles absolus (\texttt{Dm7-G7-Cmaj7}) est la troisième voie. Pour savoir quoi emprunter et comment revenir, voir la section sur les accords empruntés plus haut dans ce chapitre.
   \item Trouver les genres valides : les valeurs légales de \texttt{stylePreset} sont le tableau enum dans la description MCP de ce paramètre (source \texttt{GenreLibrary::ids()}, 182 entrées) ; un nom de genre erroné renvoie \texttt{availableStyles}/\texttt{availablePresets} avec la liste complète, inutile de la recopier.
-  \item Autres paramètres de génération (chacun consommé seulement sur le chemin \texttt{materialSource:"theory"} ou quand sa voix est présente ; donné hors contexte, il est rejeté bruyamment) : \texttt{voiceSubdivision} 1--16 (en combien de notes de même hauteur chaque span d'accord est découpé, défaut 1 ; surcharge par voix via l'objet \texttt{voiceSubdivisions}) ; \texttt{includeMelody} ajoute une piste mélodie, \texttt{melodyLower}/\texttt{melodyUpper} défaut 48--84, \texttt{melodyMaxLeap} plafonne les sauts adjacents à 12 demi-tons par défaut, \texttt{melodySeed} est la graine de choix des hauteurs ; \texttt{harmonyMaxVoiceJump} plafonne les sauts des voix d'harmonie à 12 demi-tons par défaut ; \texttt{velocityMin}/\texttt{velocityMax} sont les deux paliers de vélocité générée, défaut 96/112.
+  \item Autres paramètres de génération (chacun consommé seulement sur le chemin \texttt{materialSource:"theory"} ou quand sa voix est présente ; donné hors contexte, il est rejeté bruyamment) : \texttt{voiceSubdivision} 1--16 (en combien de notes de même hauteur chaque span d'accord est découpé, défaut 1 ; surcharge par voix via l'objet \texttt{voiceSubdivisions}) ; \texttt{includeMelody} ajoute une piste mélodie, \texttt{melodyLower}/\texttt{melodyUpper} défaut 48--84, \texttt{melodyMaxLeap} plafonne les sauts adjacents à 12 demi-tons par défaut, \texttt{melodySeed} est la graine de choix des hauteurs ; \texttt{harmonyMaxVoiceJump} plafonne les sauts des voix d'harmonie à 12 demi-tons par défaut ; \texttt{velocityMin}/\texttt{velocityMax} sont les deux paliers de vélocité\index{vélocité} générée, défaut 96/112.
   \item Sous-ensembles d'énumérations gamme/accord : la couche théorie compte 16 \texttt{ScaleKind} et 23 \texttt{ChordKind} ; le paramètre de génération \texttt{scale} n'accepte que 8 noms (\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}), les autres modes n'entrant qu'indirectement via les \texttt{typical\_scales} enregistrées d'un genre. Les suffixes de degré de \texttt{progression} sont analysés contre l'ensemble de suffixes \texttt{ChordKind} (p.\ ex.\ \texttt{m7b5}, \texttt{maj7}, \texttt{7\#9}) ; suffixe inconnu rejeté bruyamment.
   \item Ni détection de tonalité ni suggestion d'accord : l'implémentation n'estime jamais une tonalité depuis l'audio ou les notes ; l'armure se choisit uniquement à la main (altérations $-7$ à $+7$ fois majeur/mineur = 30 cases, plus aucune armure = 31). Le \texttt{key\_signature} de la vue d'ensemble ne fait que refléter l'armure du projet, et le défaut \texttt{C major} sans armure n'est pas un résultat de détection. Pas non plus de recommandation d'accord suivant ni d'édition en suivi de la piste d'accords ; les suggestions ne viennent qu'indirectement par la génération MCP par genre---sans \texttt{progression}, la progression préférée du genre s'applique, repli \texttt{I-V-vi-IV} seulement si aucune n'est enregistrée.
 \end{itemize}
@@ -236,7 +236,7 @@ Détails d'écoute de la piste d'accords : cliquer un bloc l'écoute à vélocit
 
 \begin{itemize}
   \item \textbf{Adele, « Someone Like You »} (la majeur) : le refrain enchaîne \textbf{I--V--vi--IV} (A--E--F$\sharp$m--D), équilibrant stabilité, élan, douleur et détente en quatre mesures.
-  \item \textbf{Bart Howard, « Fly Me to the Moon »} : enchaîne une séquence de quintes descendantes (\textbf{vi--ii--V--I}) pour que chaque accord tombe naturellement dans le suivant, comme par gravité.
+  \item \textbf{Bart Howard, « Fly Me to the Moon »} : enchaîne une séquence\index{séquence} de quintes descendantes (\textbf{vi--ii--V--I}) pour que chaque accord tombe naturellement dans le suivant, comme par gravité.
   \item \textbf{Jay Chou, « Common Jasmine Orange » (七里香)} : Utilise un mouvement principal \textbf{vi-IV-V-I} (Am--F--G--C en do majeur) qui porte le choeur Mandopop et le garde fluide.
 \end{itemize}
 

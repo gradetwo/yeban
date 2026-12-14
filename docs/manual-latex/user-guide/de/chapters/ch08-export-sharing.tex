@@ -75,7 +75,7 @@ Bereich und handgeänderte Dauer: Nach der Wahl von Loop oder Auswahl wird das D
         Float-Container, \texttt{32f} ist die eindeutige Schreibweise. FLAC akzeptiert nur \texttt{16} / \texttt{24}; für \texttt{32f} WAV oder BW64 wählen und \texttt{32f} nicht mit FLAC kombinieren.
   \item \textbf{Dither}: 16/24-Bit-Integer-Ausgabe in WAV/BW64 bekommt immer
         TPDF-Dither, ohne Ausschalter; FLAC nutzt deterministisches Runden ohne
-        TPDF; \texttt{32f} wird in WAV/BW64 unverändert durchgereicht.
+        TPDF\index{Dithering / TPDF}; \texttt{32f} wird in WAV/BW64 unverändert durchgereicht.
   \item \textbf{ADM}: nur BW64; bei Ziel-Endung \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg}
         wird der Export ebenso laut abgelehnt (nicht-leeres ADM außerhalb BW64),
         vor dem ersten Byte.
@@ -258,11 +258,11 @@ Eigene Ausgabewege ohne Oberfläche und ohne MCP-Sitzung: \texttt{--export-music
 
 \subsection{Während des Exports: Sekundenzähler und Abbrechen}
 
-Beim Start eines WAV-Exports erscheint eine Zeile: „WAV-Export läuft… · Zielpfad“. Während des Renderns aktualisiert ein Ticker sie alle 2 Sekunden zu „WAV-Export läuft… (N s vergangen) · Zielpfad“, damit zu sehen ist, dass der Export noch läuft. Hinweis: Während des Exports wird zusätzlich der Fortschritt in Prozent angezeigt (verarbeitete Frames ÷ Gesamtframes, 0–100 %, monoton steigend); ist die Gesamtzahl unbekannt, erscheint nur die verstrichene Zeit — es wird keine Prozentzahl erfunden.
+Beim Start eines WAV-Exports erscheint eine Zeile: „Audio-Export läuft… · Zielpfad“. Während des Renderns aktualisiert ein Ticker sie alle 2 Sekunden zu „Audio-Export läuft… (N s vergangen) · Zielpfad“, damit zu sehen ist, dass der Export noch läuft. Hinweis: Während des Exports wird zusätzlich der Fortschritt in Prozent angezeigt (verarbeitete Frames ÷ Gesamtframes, 0–100 %, monoton steigend); ist die Gesamtzahl unbekannt, erscheint nur die verstrichene Zeit — es wird keine Prozentzahl erfunden.
 
-Während ein WAV-Export läuft, schließen Esc oder das Schließen des Dialogs das Fenster nicht direkt — zuerst erscheint eine Bestätigungsebene mit zwei Möglichkeiten: „Export abbrechen und schließen“ und „Im Hintergrund fortfahren und Einstellungen schließen“. „Export abbrechen und schließen“ zeigt „正在取消 WAV 导出…“ („WAV-Export wird abgebrochen…“); das Abbrechen setzt nur ein Flag, der Worker stoppt am nächsten Prüfpunkt, die temporäre Datei wird gelöscht, und es bleibt keine fertige WAV-Datei zurück. Ist der Export bereits beendet, lautet die Meldung „WAV 导出已经结束，没有可取消的任务“ („Der WAV-Export ist bereits beendet; es gibt nichts abzubrechen“). Hinweis: Diese beiden Abbruchmeldungen werden derzeit unabhängig von der Oberflächensprache auf Chinesisch angezeigt.
+Während ein WAV-Export läuft, schließen Esc oder das Schließen des Dialogs das Fenster nicht direkt — zuerst erscheint eine Bestätigungsebene mit zwei Möglichkeiten: „Export abbrechen und schließen“ und „Im Hintergrund fortfahren und Einstellungen schließen“. „Export abbrechen und schließen“ zeigt „正在取消导出…“ („Export wird abgebrochen…“); das Abbrechen setzt nur ein Flag, der Worker stoppt am nächsten Prüfpunkt, die temporäre Datei wird gelöscht, und es bleibt keine fertige WAV-Datei zurück. Ist der Export bereits beendet, lautet die Meldung „导出已经结束，没有可取消的任务“ („Der Export ist bereits beendet; es gibt nichts abzubrechen“). Hinweis: Diese beiden Abbruchmeldungen werden derzeit unabhängig von der Oberflächensprache auf Chinesisch angezeigt.
 
-Ein erneuter Klick auf Exportieren während eines laufenden WAV-Exports wird laut abgelehnt: „Ein WAV-Export läuft bereits. Warte den Abschluss ab, bevor du erneut exportierst.“ Warte erst ab, bis dieser Export fertig ist.
+Ein erneuter Klick auf Exportieren während eines laufenden WAV-Exports wird laut abgelehnt: „Ein Export läuft bereits. Warte den Abschluss ab, bevor du erneut exportierst.“ Warte erst ab, bis dieser Export fertig ist.
 
 \section{Stem-Export}
 
@@ -685,7 +685,9 @@ Die Metadatenflächen von ADM, ALS und Logic & \texttt{export-adm-metadata} \\
 
 \paragraph{Was Sie danach können} Den richtigen Exportweg wählen, Dialogoptionen setzen, die Ausgabe mit der Quittung prüfen (einschließlich Clip-Anzahlen) und wissen, dass ein Diagnosepaket nicht das Werk ist.
 
-\paragraph{Übung} Exportieren Sie einen Gesamtmix als WAV mit aktiviertem Limiter und lesen Sie Frame-Anzahl und True Peak in der Quittung; exportieren Sie dann Stems, prüfen Sie Dateinamen und Byteanzahlen gegen \texttt{stems-manifest.json} und suchen Sie die gerenderten/übersprungenen Audio-Clip-Anzahlen in der Quittung; exportieren Sie schließlich dieselben Stems aus der CLI und vergleichen Sie die Audio-Samples beider Wege.
+\begin{exercise}
+Exportieren Sie einen Gesamtmix als WAV mit aktiviertem Limiter und lesen Sie Frame-Anzahl und True Peak in der Quittung; exportieren Sie dann Stems, prüfen Sie Dateinamen und Byteanzahlen gegen \texttt{stems-manifest.json} und suchen Sie die gerenderten/übersprungenen Audio-Clip-Anzahlen in der Quittung; exportieren Sie schließlich dieselben Stems aus der CLI und vergleichen Sie die Audio-Samples beider Wege.
+\end{exercise}
 
 \section{Die Metadatenflächen von ADM, ALS und Logic}
 

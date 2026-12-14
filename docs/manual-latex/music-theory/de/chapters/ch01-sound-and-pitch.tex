@@ -2,15 +2,15 @@
 \label{chap:sound-and-pitch}
 
 \classquote{凡音之起，由人心生也。人心之动，物使之然也。感于物而动，故形于声。\\
-All sound arises from the human heart. When the heart is moved, something outside has made it so. Stirred by things, it takes shape as sound.}{The Book of Rites · The Record of Music, “The Origin of Music”}{Klang wird nicht aus dem Nichts erfunden: Die Welt berührt das Herz, und das Herz antwortet. Die Tonhöhe ist nur die hörbarste Seite dieser Antwort; Frequenz, Dauer, Lautstärke und Timbre bilden zusammen die Note, die du hörst.}
+All sound arises from the human heart. When the heart is moved, something outside has made it so. Stirred by things, it takes shape as sound.}{The Book of Rites · The Record of Music, “The Origin of Music”}{Klang wird nicht aus dem Nichts erfunden: Die Welt berührt das Herz, und das Herz antwortet. Die Tonhöhe ist nur die hörbarste Seite dieser Antwort; Frequenz, Dauer, Lautstärke und Timbre\index{Timbre} bilden zusammen die Note, die du hörst.}
 
 \label{sec:sound-and-pitch}
 
 \section*{Was du nach diesem Kapitel kannst}
 \begin{itemize}
-  \item Einen Notennamen (C4, A4, F\sharpsym3) auf einer Klaviertastatur und in Yebans Tonhöhenzeilen der Piano-Rolle finden.
+  \item Einen Notennamen (C4, A4, F\sharpsym3) auf einer Klaviertastatur und in Yebans Tonhöhenzeilen der Piano-Rolle\index{Piano-Rolle} finden.
   \item Notennamen, Frequenzen\index{Frequenz (Hz)} und MIDI-Nummern\index{MIDI-Notennummer} mit der Frequenzformel umrechnen; die Bezugspunkte A4 = 440 Hz, mittleres C = C4 und MIDI 60 = C4 kennen.
-  \item Erklären, was eine Oktave\index{Oktave}, ein Halbton\index{Halbton} und die zwölfstufige gleichstufige Stimmung\index{Gleichstufige Stimmung} jeweils lösen, ohne Notennamen, Solfège und Ziffernnotation zu verwechseln.
+  \item Erklären, was eine Oktave\index{Oktave}, ein Halbton\index{Halbton} und die zwölfstufige gleichstufige Stimmung\index{Zwölfstufige gleichstufige Stimmung}\index{Gleichstufige Stimmung} jeweils lösen, ohne Notennamen, Solfège und Ziffernnotation zu verwechseln.
 \end{itemize}
 
 \section{Vier Dimensionen eines Klangs}
@@ -18,9 +18,9 @@ All sound arises from the human heart. When the heart is moved, something outsid
 Was wir als „eine Note“ hören, hat mindestens vier unabhängige Dimensionen. Die Theorie regiert vor allem die ersten beiden; Aufnahme und Mischung vor allem die letzten beiden.
 
 \begin{description}[leftmargin=2.2em,style=nextline]
-  \item[Tonhöhe] Wie hoch oder tief ein Klang erscheint; bestimmt durch seine Grundfrequenz\index{Tonhöhe (Pitch)}. Höhere Frequenz bedeutet höhere Tonhöhe. Die Einheit ist Hertz (Hz), Schwingungen pro Sekunde.
+  \item[Tonhöhe] Wie hoch oder tief ein Klang erscheint; bestimmt durch seine Grundfrequenz\index{Grundfrequenz}\index{Tonhöhe (Pitch)}. Höhere Frequenz bedeutet höhere Tonhöhe. Die Einheit ist Hertz (Hz), Schwingungen pro Sekunde.
   \item[Dauer] Wie lange eine Note dauert. Sie wird durch Anfang und Ende der Note bestimmt und ist der Rohstoff von Rhythmus und Metrum.
-  \item[Lautstärke] Wie laut ein Klang erscheint; hängt mit Amplitude, Spektralverteilung und Abhöre zusammen. In Yeban entspricht das Lautstärke, Velocity und Fadern.
+  \item[Lautstärke] Wie laut ein Klang erscheint; hängt mit Amplitude\index{Amplitude}, Spektralverteilung und Abhöre zusammen. In Yeban entspricht das Lautstärke, Velocity und Fadern.
   \item[Timbre] Warum ein Klavier und eine Violine bei gleicher Tonhöhe und Lautstärke unterschiedlich klingen: unterschiedliche Harmonischenverhältnisse und Hüllkurven.
 \end{description}
 
@@ -68,11 +68,11 @@ In der Yeban-Oberfläche gilt eine gemischte Schreibweise: C\sharpsym, E\flatsym
 \small Abbildung 1-2. Notennamen und MIDI-Nummern über eine Oktave. Yebans Piano-Rolle nutzt dieselbe Konvention C4 = 60 wie diese Tastatur.
 \end{center}
 
-Der Abstand zwischen zwei benachbarten Tasten, einschließlich der schwarzen, ist ein Halbton. Zwei Halbtöne ergeben einen Ganzton. Von C zum nächsten C gibt es acht weiße Tasten und zwölf Halbtöne: eine Oktave. Auf einem Klavier liegt zwischen E und F sowie zwischen B und C keine schwarze Taste, daher sind diese Paare bereits einen Halbton entfernt; die anderen benachbarten weißen Tasten liegen einen Ganzton auseinander.
+Der Abstand zwischen zwei benachbarten Tasten, einschließlich der schwarzen, ist ein Halbton. Zwei Halbtöne ergeben einen Ganzton\index{Ganzton}. Von C zum nächsten C gibt es acht weiße Tasten und zwölf Halbtöne: eine Oktave. Auf einem Klavier liegt zwischen E und F sowie zwischen B und C keine schwarze Taste, daher sind diese Paare bereits einen Halbton entfernt; die anderen benachbarten weißen Tasten liegen einen Ganzton auseinander.
 
 \section{Wissenschaftliche Tonhöhennotation und MIDI-Nummern}
 
-Derselbe Notenname kehrt in jeder Oktave wieder, daher braucht man eine Zahl zur Eindeutigkeit. Die wissenschaftliche Tonhöhennotation nennt das mittlere C C4, dann C5, C6 aufwärts und C3, C2 abwärts. Die Zahl folgt dem Buchstaben und ändert sich nicht mit Vorzeichen. Yeban und MIDI-Dateien nutzen beide C4 für das mittlere C; das entspricht den Tonhöhenbereichs-Labels im In-App-Handbuch.
+Derselbe Notenname\index{Notenname} kehrt in jeder Oktave wieder, daher braucht man eine Zahl zur Eindeutigkeit. Die wissenschaftliche Tonhöhennotation\index{Wissenschaftliche Tonhöhennotation} nennt das mittlere C C4, dann C5, C6 aufwärts und C3, C2 abwärts. Die Zahl folgt dem Buchstaben und ändert sich nicht mit Vorzeichen. Yeban und MIDI-Dateien nutzen beide C4 für das mittlere C; das entspricht den Tonhöhenbereichs-Labels im In-App-Handbuch.
 
 MIDI kodiert Tonhöhe als ganze Zahl von 0 bis 127, mit mittlerem C = 60 und A4 = 69. Die Umrechnung ist:
 
@@ -100,7 +100,7 @@ Ein Halbton über A4 = 440 Hz ist A\sharpsym4/B\flatsym4:
   440 \times 2^{1/12} \approx 466{,}16\ \text{Hz}.
 \]
 
-Dieses System ist die zwölfstufige gleichstufige Stimmung. Es erlaubt freies Transponieren in jeder Tonart bei gleichförmiger Tastaturform; der Preis ist, dass außer der Oktave die meisten Intervalle leicht von den einfachen ganzzahligen Verhältnissen der reinen Stimmung abweichen. Pop, Rock, Jazz und Yebans Standard-Tonhöhensystem setzen es voraus.
+Dieses System ist die zwölfstufige gleichstufige Stimmung. Es erlaubt freies Transponieren in jeder Tonart\index{Tonart} bei gleichförmiger Tastaturform; der Preis ist, dass außer der Oktave die meisten Intervalle leicht von den einfachen ganzzahligen Verhältnissen der reinen Stimmung abweichen. Pop, Rock, Jazz und Yebans Standard-Tonhöhensystem setzen es voraus.
 
 \begin{table}[htbp]
 \centering
@@ -124,7 +124,7 @@ Eine Tonhöhe kann mit vier gebräuchlichen Systemen benannt werden, jedes für 
   \item \textbf{Notennamen}: C, D, E und so weiter sind feste Namen und ändern sich nicht mit der Tonart. Yebans Rollen-Labels, MIDI-Dateien und Akkordsymbole nutzen sie.
   \item \textbf{Solfège}: do, re, mi, fa, sol, la, si. Bei festem do ist C immer do; bei variablem do ist die Tonika do, sodass sich die Tonhöhe hinter einer Silbe mit der Tonart ändert.
   \item \textbf{Ziffernnotation}: 1–7 bezeichnen Tonleiterstufen, mit 1 als Tonika. „1 = C“ heißt, C ist die Tonika. Sie eignet sich für schnelle melodische Kurzschrift, aber schlecht für exakte Akkordumkehrungen.
-  \item \textbf{Tonleiterstufen}: römische I, II, III oder arabische Zahlen bezeichnen die Position in einer Tonleiter; das ist die übliche Sprache der harmonischen Funktion.
+  \item \textbf{Tonleiterstufen}: römische I, II, III oder arabische Zahlen bezeichnen die Position in einer Tonleiter\index{Tonleiter}; das ist die übliche Sprache der harmonischen Funktion.
 \end{itemize}
 
 Anfänger verwechseln am häufigsten Notennamen mit Solfège: Notennamen sind absolut, Solfège ist relativ. C4 sollte zuerst „mittleres C, MIDI 60, 261,63 Hz“ hervorrufen, nicht automatisch „do“—bei festem do ist C in jeder Tonart do; nur bei variablem do ist C do, wenn C die Tonika ist.
@@ -168,7 +168,7 @@ Anfänger verwechseln am häufigsten Notennamen mit Solfège: Notennamen sind ab
 
 \begin{itemize}
   \item \textbf{Queen, „Bohemian Rhapsody“}: Die eröffnende Ballade liegt in einer warmen mittleren Registerzone aus Klavier und Gesang, bevor der Opernabschnitt in Falsett-Höhen und tiefe Chortiefen springt und allein über die Registerspanne theatralischen Kontrast erzeugt.
-  \item \textbf{Adele, „Someone Like You“} (A-Dur): Das Klavier-Arpeggio hält den tiefen-mittleren Boden, während der Gesang in der Strophe intim bleibt und im Refrain in den oberen Mittelbereich steigt und die Emotion rein über das Tonhöhenzentrum hebt.
+  \item \textbf{Adele, „Someone Like You“} (A-Dur): Das Klavier-Arpeggio hält den tiefen-mittleren Boden, während der Gesang in der Strophe\index{Strophe} intim bleibt und im Refrain\index{Refrain} in den oberen Mittelbereich steigt und die Emotion rein über das Tonhöhenzentrum hebt.
   \item \textbf{Jay Chou, „Sunny Day“ (晴天)} (G-Dur): Klare Obertöne der Akustikgitarre in den oberen Bünden setzen einen sofort hellen Hook, bevor der Gesang in einem nahen, gesprächsartigen mittleren Register einsetzt.
 \end{itemize}
 

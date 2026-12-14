@@ -74,7 +74,7 @@
 \hline
 \end{tabular}
 \caption{モジュレーション族パラメータ（Chorus/Flanger/Vibrato。Phaser はない）}
-\label{tab:modulation-params}
+\label{tab:modulation-params-2}
 \end{table}
 
 モジュレーション族は Chorus、Flanger、Vibrato の3族のみで、Phaser はない。パラメータ全名には族プレフィックスが付く（例 \texttt{chorus\_rate\_hz}、\texttt{flanger\_depth\_ms}、\texttt{vibrato\_mix}）。範囲外の値は上表の範囲にクランプされる。MCP エフェクト契約に modulation グループはなく、この組はプロジェクト／デバイスパラメータで書き込む。
@@ -281,7 +281,7 @@
 \hline
 \end{tabular}
 \caption{ノイズ源のパラメータ契約（加算型オフラインデバイス）}
-\label{tab:noise-params}
+\label{tab:noise-params-2}
 \end{table}
 
 現在のビルドではノイズ源はリアルタイムとオフラインの両インサートチェーンに配線されているが、専用の GUI「インストール」ボタンはまだない。\texttt{noise\_level} だけを書くとピンクヒスになる。\texttt{noise\_color} のデフォルトが 1 だからである。クラックルには \texttt{noise\_crackle\_density} と \texttt{noise\_crackle\_level} の両方が非ゼロである必要があり、どちらかが 0 なら無音になる。\texttt{noise\_seed} は整数に丸められ、同じシードは同じシーケンスを再現する。

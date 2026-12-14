@@ -49,10 +49,9 @@
 ### §2.3 三处权威入口
 
 1. **消费登记**（真相）：`parser.rs:1696` ＋ 各族的 `scopes.get(…)` 调用点（§3 的锚点）。
-2. **既有巡检判据** `S118`（`crates/yeban-engine/tests/sfz_instrument.rs:16398`）：
-   仓库已有一份「仍未做 / 另开单 / 不识别」的 25 条清单，`Recognized` / `NotRecognized` 两腿
-   都**真的调** `parse_modulation_name`，谁把某族落地却不改清单就红。本文与它**不重复**：
-   S118 管「文档/清单是否过期」，本文管「范围本身长什么样」。
+2. **既有巡检判据** `S118` 已随 2026-12-08 测试剪枝（`1453fc952`）删除：原「仍未做 / 另开单 /
+   不识别」25 条清单与 `Recognized` / `NotRecognized` 两腿现无对应判据，落地某族不再有机械
+   提醒改清单。本文族表是当前唯一登记，落地时须人工同步本文。
 3. **语料普查** `tools/sfz_support_census.py`（§5）：回答「哪一族在 1398 份真库里真被用到」。
 
 ## §3 族级矩阵（A / B / C 三档）
@@ -93,9 +92,9 @@
 ### §3.1 族名对照（普查脚本 ↔ 本文 §3）
 
 普查脚本 `tools/sfz_support_census.py` 的族名是**语法桶**（为计数服务），本文 §3 的行是
-**产品族**（为判定服务）；两套名字的对应关系固定如下，判据
-`crates/yeban-app/tests/sfz_support_matrix_doc.rs` 的 `the_matrix_covers_every_family_that_the_census_measures`
-要求两边一个不缺（谁加族不加行 ⇒ 红）。
+**产品族**（为判定服务）；两套名字的对应关系固定如下，原判据 `sfz_support_matrix_doc.rs` 的
+`the_matrix_covers_every_family_that_the_census_measures` 已随测试剪枝删除，两边对应现无机械
+守卫（谁加族不加行不再自动红，须人工核对）。
 
 | 脚本族名 | 对应本文 §3 的行 |
 | :--- | :--- |

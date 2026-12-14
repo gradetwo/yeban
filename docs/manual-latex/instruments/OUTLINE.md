@@ -35,7 +35,7 @@
 2. 四极梯形低通：截止有效域 20 Hz–0.45×采样率；共振、驱动均为 0–1；驱动 0 逐位旁通，1 为 +36 dB 预增益。
 3. 固定 ADSR：5 ms / 80 ms / 0.7 / 50 ms；当前无 ADSR 旋钮、无 LFO、无调制矩阵；不写假控件。
 4. 九个参数名、有效域、默认值完整表：`cutoff_hz`（别名 `cutoff`）、`resonance`（别名 `res`）、`drive`、`osc1_wave`、`osc2_wave`、`osc1_level`、`osc1_detune_cents`、`osc2_level`、`osc2_detune_cents`。
-5. 六个预设的九个参数逐项数值表，取自 `crates/yeban-app/src/host.rs` 的 `synth_preset_definition`。
+5. 六个预设的九个参数逐项数值表，取自 `crates/yeban-app/src/bridge.rs` 的 `synth_preset_definition`。
 
 ## 五、截图清单（本包只放占位，不拍界面）
 

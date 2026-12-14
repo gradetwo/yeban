@@ -65,7 +65,7 @@ Figura 6-1. O ciclo funcional. T estabelece o centro, S afasta e D puxa de volta
 
 \section{Cadências: pontuação no fim da frase}
 
-Uma cadência\index{cadência harmônica} é uma fórmula harmônica no fim de uma frase. Não é apenas ``quaisquer dois últimos acordes''; ela diz ao ouvido se a frase está terminada, inacabada ou deliberadamente deixada em aberto. Quatro cadências comuns:
+Uma cadência\index{cadência}\index{cadência harmônica} é uma fórmula harmônica no fim de uma frase. Não é apenas ``quaisquer dois últimos acordes''; ela diz ao ouvido se a frase está terminada, inacabada ou deliberadamente deixada em aberto. Quatro cadências comuns:
 
 \begin{center}
 \small
@@ -89,7 +89,7 @@ Ouça primeiro o baixo: V--I move G→C e é o retorno mais forte; IV--I move F�
 
 \section{Acordes emprestados: cor da menor paralela}
 
-Um acorde emprestado vem do modo paralelo sobre a mesma tônica. Dó maior pode tomar emprestado de dó menor:
+Um acorde emprestado\index{acorde emprestado} vem do modo paralelo sobre a mesma tônica. Dó maior pode tomar emprestado de dó menor:
 
 \begin{itemize}
   \item \textbf{Fm (iv)}: abaixe a terça de IV e obtenha uma subdominante mais escura; C--Fm--C é mais pesado que C--F--C.
@@ -98,7 +98,7 @@ Um acorde emprestado vem do modo paralelo sobre a mesma tônica. Dó maior pode 
   \item \textbf{Cm (i)}: torne brevemente a tônica menor, trocando a cor maior/menor sobre a mesma fundamental.
 \end{itemize}
 
-A chave é voltar. Fm ainda pertence à área subdominante; Ab e Bb geralmente funcionam como cor e transição. Não empilhe uma sequência de acordes emprestados sem resolução, ou a tonalidade vai desmoronar.
+A chave é voltar. Fm ainda pertence à área subdominante; Ab e Bb geralmente funcionam como cor e transição. Não empilhe uma sequência\index{sequência} de acordes emprestados sem resolução, ou a tonalidade vai desmoronar.
 
 \section{Dominantes secundárias: uma dominante temporária para um alvo}
 
@@ -114,7 +114,7 @@ Acordes emprestados e dominantes secundárias introduzem notas cromáticas, mas 
 
 \section{Modulação: mudando o centro}
 
-Modulação não é uma mudança de cor de acorde; é uma mudança da tônica ouvida. O caminho mais fácil é um acorde pivô: um acorde que existe nas duas tonalidades, ouvido primeiro na tonalidade antiga e depois continuado na nova.
+Modulação\index{modulação} não é uma mudança de cor de acorde; é uma mudança da tônica ouvida. O caminho mais fácil é um acorde pivô: um acorde que existe nas duas tonalidades, ouvido primeiro na tonalidade antiga e depois continuado na nova.
 
 De dó maior para sol maior:
 
@@ -224,7 +224,7 @@ A geração de progressões de acordes não tem entrada na GUI; existe apenas no
   \item \texttt{progression}: por padrão usa-se a primeira progressão típica registrada do gênero, com reserva \texttt{I-V-vi-IV} quando o gênero não registra nenhuma. Duas sintaxes de texto são aceitas: graus em algarismos romanos (expandidos na escala de destino) e símbolos de acorde absolutos como \texttt{Dm7-G7-Cmaj7} (fundamental e qualidade carregadas pelo próprio símbolo). A cadeia inteira é tentada primeiro como romana, depois como símbolos; uma cadeia mista como \texttt{I-Dm7} é rejeitada por ambas.
   \item \texttt{harmonySeed}: sem semente, a progressão é a primeira progressão típica do gênero e a escala é sua \texttt{primary\_scale}. Com uma semente, os espaços de progressão e escala não dados explicitamente são sorteados deterministicamente das listas registradas do gênero: a mesma semente com os mesmos demais parâmetros dá o mesmo resultado. Dar uma semente junto com uma \texttt{progression} explícita e uma \texttt{scale} explícita é rejeitado em voz alta, porque não resta espaço para a semente preencher.
   \item Expansão: analisar um texto de progressão vale por padrão 4/4 e 4 compassos (âncora \texttt{crates/yeban-theory/src/progression.rs:348}); na chamada MCP, \texttt{bars} substitui o número de compassos e o compasso segue o projeto. Se houver pelo menos tantos compassos quanto acordes, um acorde preenche cada compasso e a progressão se repete em ciclo; com menos compassos, os acordes dividem a duração total igualmente. Uma progressão densa demais para a grade de ticks é um erro, nunca comprimida em silêncio (âncora \texttt{crates/yeban-theory/src/progression.rs:403}).
-  \item Acordes emprestados não precisam de interruptor nem enumeração próprios: escreva a alteração no texto do grau de \texttt{progression}, por exemplo \texttt{bVII}, \texttt{iv} ou $\sharp$iv$^\circ$, e o acorde gerado é o emprestado (âncora \texttt{crates/yeban-theory/src/progression.rs:150}). A caixa também substitui a qualidade: escrever \texttt{II} em maior produz uma tríade maior, o empréstimo no estilo de dominante secundária (âncora \texttt{crates/yeban-theory/src/progression.rs:264}); o caminho dos símbolos absolutos (\texttt{Dm7-G7-Cmaj7}) é a terceira entrada. O que emprestar e como voltar está na seção de acordes emprestados anterior deste capítulo.
+  \item Acordes emprestados não precisam de interruptor nem enumeração próprios: escreva a alteração\index{alteração} no texto do grau de \texttt{progression}, por exemplo \texttt{bVII}, \texttt{iv} ou $\sharp$iv$^\circ$, e o acorde gerado é o emprestado (âncora \texttt{crates/yeban-theory/src/progression.rs:150}). A caixa também substitui a qualidade: escrever \texttt{II} em maior produz uma tríade maior, o empréstimo no estilo de dominante secundária (âncora \texttt{crates/yeban-theory/src/progression.rs:264}); o caminho dos símbolos absolutos (\texttt{Dm7-G7-Cmaj7}) é a terceira entrada. O que emprestar e como voltar está na seção de acordes emprestados anterior deste capítulo.
   \item Como consultar os gêneros válidos: os valores legais de \texttt{stylePreset} são o array enum na descrição MCP desse parâmetro (fonte \texttt{GenreLibrary::ids()}, 182 entradas); um nome de gênero errado devolve \texttt{availableStyles}/\texttt{availablePresets} com a lista completa, sem precisar copiá-la à mão.
   \item Outros parâmetros de geração (cada um consumido só no caminho \texttt{materialSource:"theory"} ou quando sua voz está presente; fora de lugar, é rejeitado ruidosamente): \texttt{voiceSubdivision} 1--16 (em quantas notas da mesma altura cada span de acorde é cortado, padrão 1; a sobrescrita por voz usa o objeto \texttt{voiceSubdivisions}); \texttt{includeMelody} adiciona uma faixa de melodia, \texttt{melodyLower}/\texttt{melodyUpper} padrão 48--84, \texttt{melodyMaxLeap} limita saltos adjacentes a 12 semitons por padrão, \texttt{melodySeed} é a semente de escolha de alturas; \texttt{harmonyMaxVoiceJump} limita os saltos das vozes de harmonia a 12 semitons por padrão; \texttt{velocityMin}/\texttt{velocityMax} são os dois níveis de velocity gerada, padrão 96/112.
   \item Subconjuntos das enumerações de escala/acorde: a camada de teoria tem 16 \texttt{ScaleKind} e 23 \texttt{ChordKind}; o parâmetro de geração \texttt{scale} aceita só 8 nomes (\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor}), e os demais modos só entram indiretamente pelas \texttt{typical\_scales} registradas de um gênero. Os sufixos de grau de \texttt{progression} são analisados contra o conjunto de sufixos \texttt{ChordKind} (p.\ ex.\ \texttt{m7b5}, \texttt{maj7}, \texttt{7\#9}); sufixo desconhecido é rejeitado ruidosamente.

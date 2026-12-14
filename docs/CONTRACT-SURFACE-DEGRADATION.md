@@ -11,7 +11,7 @@
 ## 口径
 
 - 「降级用例」= 函数体内带 `新 UI 重构…` 标记、且函数体是「读 `.slint`/`host.rs` 源码 + `contains` 断言」的 `#[test]`；
-  这类用例守的是「声明/接线仍在源码里」，不守行为。命名统一改为 `contract_surface_*`，由 `crates/yeban-model/tests/contract_surface_meta.rs` 强制。
+  这类用例守的是「声明/接线仍在源码里」，不守行为。命名统一改为 `contract_surface_*`（原元判据 `contract_surface_meta.rs` 已随 2026-12-08 测试剪枝 `1453fc952` 删除，命名约定现无机械强制；白名单 `crates/yeban-app/tests/contract_surface_whitelist.txt` 仍在）。
 - 「可恢复」= 已有真实界面构造路径（`build_live_ui_with` / `live::` / `ui.ui()`）的同一主题；恢复工作按票排期，不在 T-FIX-142 硬啃。
 
 ## 总量（本单范围：简报所列 12 文件）

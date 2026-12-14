@@ -468,7 +468,9 @@ Verificação mínima e veredito do CI & \texttt{troubleshoot-verification} \\
 
 \paragraph{O que você será capaz de fazer} Percorrer falhas de silêncio, dispositivo e abertura de projeto sintoma por sintoma, conhecer o limiar de 8 GB e o conjunto mínimo de verificação, e entender que o veredito do CI é final.
 
-\paragraph{Exercício prático} Reproduza o ``sem som'': silencie uma faixa e depois remova o mudo, alterne o bypass de um efeito e depois restaure-o, ouvindo após cada passo e nomeando qual passo restaurou o som; depois exporte um pacote de diagnóstico e confirme que é um arquivo de diagnóstico, não a obra; por fim, execute o conjunto mínimo de verificação em um ambiente de pouca memória e registre os itens não executáveis honestamente como \texttt{not\_run}.
+\begin{exercise}
+Reproduza o ``sem som'': silencie uma faixa e depois remova o mudo, alterne o bypass de um efeito e depois restaure-o, ouvindo após cada passo e nomeando qual passo restaurou o som; depois exporte um pacote de diagnóstico e confirme que é um arquivo de diagnóstico, não a obra; por fim, execute o conjunto mínimo de verificação em um ambiente de pouca memória e registre os itens não executáveis honestamente como \texttt{not\_run}.
+\end{exercise}
 
 \paragraph{Editar o arquivo de configurações à mão: chaves desconhecidas são nomeadas num aviso e apagadas} O arquivo de configurações é JSON e só as chaves implementadas são lidas: uma chave desconhecida adicionada à mão (por exemplo \texttt{autosave\_interval}) não surte efeito, é nomeada num aviso e some inteira na próxima gravação de ajustes. Para mudar o intervalo de salvamento automático defina \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (apelido \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) e reinicie. Se o próprio arquivo de configurações estiver danificado, o original é primeiro copiado ao lado como \texttt{settings.json.corrupt-<milissegundos>} e depois reconstruído; essas cópias só se acumulam, apague-as você mesmo quando preciso.
 

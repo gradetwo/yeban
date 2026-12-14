@@ -19,7 +19,7 @@
 | 时钟算法 | `crates/yeban-engine/src/transport.rs:259` | `next_launch_quantization_tick(tick, quantization, time_signature)` —— 下一条量化边界的**唯一整数算法** | 在（可复用） |
 | 引擎控制口 | `crates/yeban-engine/src/rt.rs:4965` | `EngineRuntime::queue_scene_launch(...)` —— 量化启动武装本体；`:1349` `scene_launch_switch_frame` 控制/事件共用一套"何时生效" | 在（可复用） |
 | GUI 自述 | `crates/yeban-app/ui/workspace/session_view.slint:11-12` | 头注逐字："仍未实现: `EngineSnapshot` 绑定、量化触发状态机、拖拽装载。触发/量化/Back-to-Arrangement 的引擎侧语义等 `yeban-engine` 落地" | 管理侧/上游均已登记未实现 |
-| GUI 回编曲 | `crates/yeban-app/src/host.rs:9805-9817` | `on_back_to_arrangement` **只写 `set_arrangement_view(true)`**，纯视图态；注释明说"播放权从场景回归时间轴的引擎侧语义不在本切片" | 假开关（只翻视图） |
+| GUI 回编曲 | `crates/yeban-app/src/host/tracks_mixer.rs` 的 `on_back_to_arrangement` 注册处（设计时 `host.rs:9805-9817`） | `on_back_to_arrangement` **只写 `set_arrangement_view(true)`**，纯视图态；注释明说"播放权从场景回归时间轴的引擎侧语义不在本切片" | 假开关（只翻视图） |
 | TUI 现状 | `crates/yeban-tui/src/app.rs:4184-4190` | `:view session\|arrangement` 与 F5/F6 同落点 `set_view`，**无量化触发、无回编曲** | 与本单问题一致 |
 | 台账 | `docs/ledger/feature-alignment.md:176` | "GUI 的 Session 有量化触发与 Back-to-Arrangement，TUI 只做视图与场景选择；计划：量化触发 / Back-to-Arrangement 仍未接，随引擎语义单开" | 任务依据成立 |
 
@@ -96,7 +96,7 @@
 - 判据：量化边界到点计数、回编曲前后 tick 连续、重复武装幂等、未播放立即回。
 
 ### 子单 B（宿主，依赖 A）：意图与投影
-- 落点：`crates/yeban-app/src/host.rs` 把 `yeban_launch_scene` 的 `queued:true` 回执
+- 落点：`crates/yeban-app/src/host/` 宿主模块（设计时 `host.rs`）把 `yeban_launch_scene` 的 `queued:true` 回执
   与 `scene_launch_count` 对齐；`back-to-arrangement` 从"只翻视图"升级为
   "发 `HandoffToTimeline` + 翻视图"，并保留 CLI/MCP 同源。
 - 量级：一个宿主接线切片；默认帧像素会变（需 golden 手动档重录）。
@@ -115,7 +115,7 @@
 
 ## 4. 静态守卫（防假开关回潮）
 
-`crates/yeban-tui/tests/session_semantics_gap.rs` 钉三件事：
+原静态守卫 `session_semantics_gap.rs`（已随测试剪枝删除，现无对应守卫）曾钉三件事：
 ① 引擎会话层仍缺语义（证据不漂移）；② TUI 无假开关；③ 本设计文档存在且含上述三节。
 若有人绕过子单 A/B 在 TUI 直接加 `:scene-launch` / `:back-to-arrangement` 的"实现"，守卫变红，
 迫使其先补引擎语义——这正是"默认不静默"的落点。

@@ -1,7 +1,7 @@
 \chapter{Vocal Arrangement: Keep the Lead in Front, Let the Backing Fill Behind}
 \label{ch:vocals}
 
-\classquote{诗者，志之所之也。在心为志，发言为诗。}{"Mao Commentary on the Book of Songs", preface}{Keep the lead vocal intelligible: every harmony part is a supporting actor. The first rule of vocal arrangement is not ``how many layers'' but ``can the lyric still be heard''. The lead is the protagonist; doubles, harmonies, stacks and ad-libs are supporting roles. If the support steals the scene, the whole section blurs.}[Poetry is where the intent goes: in the heart it is intent; spoken aloud, it becomes poetry.]
+\classquote{诗者，志之所之也。在心为志，发言为诗。}{"Mao Commentary on the Book of Songs", preface}{Keep the lead vocal intelligible: every harmony part is a supporting actor. The first rule of vocal arrangement\index{vocal arrangement} is not ``how many layers'' but ``can the lyric still be heard''. The lead is the protagonist; doubles, harmonies, stacks and ad-libs are supporting roles. If the support steals the scene, the whole section blurs.}[Poetry is where the intent goes: in the heart it is intent; spoken aloud, it becomes poetry.]
 
 \section{Vocals are a cast, not one track}
 \label{sec:vocal-roles}
@@ -40,7 +40,7 @@ Michel Chion, in \emph{Audio-Vision: Sound on Screen} (1994, foreword by Walter 
 Three rules follow:
 
 \begin{itemize}
-\item \textbf{Yield the band}: the energy that carries intelligibility---consonants and formants, not the fundamental, which usually sits below---lies between 200 Hz and 4 kHz, with intelligibility concentrated at 2--4 kHz. When the chorus brings instruments in, clear that region: move guitars to high-register chops, keep keys sparse and mid-high, thin the pad's midrange. It feels less full, and the words become instantly clear.
+\item \textbf{Yield the band}: the energy that carries intelligibility---consonants and formants, not the fundamental, which usually sits below---lies between 200 Hz and 4 kHz, with intelligibility concentrated at 2--4 kHz. When the chorus brings instruments in, clear that region\index{region}: move guitars to high-register chops, keep keys sparse and mid-high, thin the pad's midrange. It feels less full, and the words become instantly clear.
 \item \textbf{Yield the downbeat}: where the lead lands a stressed syllable, do not let kick and bass hit their strongest point at the same instant. Pull the kick half a beat early or leave that beat open and the syllable has somewhere to stand; put the snare right on the vocal accent and the word is swallowed.
 \item \textbf{Yield the layer}: during the bars the lead is actually singing, thin the melodic instruments or push them to long notes and arpeggios; open up melody and fills only in phrase gaps, interludes and the final line. Fills are allowed---they just have to pick places where the voice is not.
 \end{itemize}
@@ -102,7 +102,7 @@ If there is only one lead take, it is better to skip the double than to fake thi
 \item \textbf{Section}: use the stack only on the final chorus or outro; if it starts in the verse, the chorus has nothing ``more'' to offer.
 \end{itemize}
 
-An \term{ad-lib}{ad-lib} is a short response at the end of a lead phrase: an ``oh'', a sigh, a shout. It occupies half a beat to two beats in the lead's space; too many ad-libs become a second lead.
+An \term{ad-lib}{ad-lib\index{ad-lib}} is a short response at the end of a lead phrase: an ``oh'', a sigh, a shout. It occupies half a beat to two beats in the lead's space; too many ad-libs become a second lead.
 
 \begin{figure}[htbp]
   \centering
@@ -135,15 +135,15 @@ Vocals are audio, not MIDI; their arrangement in Yeban differs from instruments:
 \item \textbf{Copy and align}: if the double/harmony is another take, copy the clip and align it to the lead; do not pass off a copy of the lead as a double. Allow consonants to offset by a few milliseconds.
 \item \textbf{Use clip mute for arrangement}: mute unneeded layers with the clip mute switch rather than deleting them, so the final chorus stack can be opened quickly.
 \item \textbf{Place with faders and pan}: lead centred, double/harmony slightly left/right, stack spread wide; check layer by layer in the mixer (X / F8), not all at once.
-\item \textbf{Export stems}: use File $\rightarrow$ Export stems... to export each vocal layer separately for mixing/mastering; the receipt reports how many tracks were exported and skipped.
+\item \textbf{Export stems}: use File $\rightarrow$ Export stems\index{stems}... to export each vocal layer\index{vocal layer} separately for mixing/mastering; the receipt reports how many tracks were exported and skipped.
 \end{enumerate}
 
 \screenshot{arrangement-vocal-stack}{Four audio tracks for lead, double, harmony and stack on one screen, with clip\index{clip (clip)} entrances and pan positions visible}
 
 \paragraph{Singing voice synthesis (SVS) boundary}
-The current build supports generating dry vocal stems via the external Lingren SVS service through MCP (\texttt{synthesize\_singing} / \texttt{svs\_job}) and CLI entry points, while a dedicated desktop GUI SVS panel is not yet exposed; in the GUI, vocal arranging remains based on recording or importing WAV/FLAC audio tracks.
+The current build supports generating dry vocal stems via the external Lingren SVS service through MCP (\texttt{synthesize\_singing} / \texttt{svs\_job}) and CLI\index{CLI} entry points, while a dedicated desktop GUI SVS panel is not yet exposed; in the GUI, vocal arranging remains based on recording or importing WAV/FLAC audio tracks.
 \paragraph{OTCP pitch correction and harmony generation}
-A mono audio clip already placed on a track can be tuned offline: the GUI ``Pitch Correction (OTCP)...'' dialog has five plain text fields (job id, \texttt{keyRoot}, \texttt{scale}, \texttt{mode}, \texttt{tuningHz}; no drop-downs or sliders) and four buttons (submit, check status, read note table, take delivery); MCP mirrors this with \texttt{yeban\_correct\_pitch} (submit, returns a running job at once), \texttt{yeban\_correct\_pitch\_job} (poll by \texttt{job\_id}, still queryable after restart) and \texttt{yeban\_correct\_pitch\_notes} (read-only latest detected note table). \texttt{keyRoot} takes only the numbers 0--11 (C=0); \texttt{scale} takes eight values major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor; of the three \texttt{mode} values only snapNotes runs, regenerate/notesOnly are refused on sight; \texttt{tuningHz} defaults to 440 with an upper bound of 20000; there are also \texttt{autoMerge}, \texttt{predictOnly} (return predicted notes only, no delivery) and \texttt{noteOps} (note-edit ops passed through verbatim). GUI submission fixes \texttt{autoMerge} to true and has a separate take-delivery button (delivery marked \texttt{gui-direct}); MCP defaults to false and only produces a proposal that must be merged to land. Five refusal conditions: a stereo clip, a track already carrying an external OpenTune binding (double correction), a clip that is not audio or not placed on a track, source asset bytes absent from the session CAS pool, and reading the note table with no job (refused, never an empty table). \texttt{job\_id} accepts only \texttt{[A-Za-z0-9\_-]\{1,64\}}. The local pitch shifter is reachable: the inspector clip card's \texttt{pitch\_shift\_cents} stepper ($\pm$1200 cents) transposes the whole clip and is not OTCP's per-note snap.
+A mono\index{MONO} audio clip already placed on a track can be tuned offline: the GUI ``Pitch Correction (OTCP)...'' dialog has five plain text fields (job id, \texttt{keyRoot}, \texttt{scale}, \texttt{mode}, \texttt{tuningHz}; no drop-downs or sliders) and four buttons (submit, check status, read note table, take delivery); MCP mirrors this with \texttt{yeban\_correct\_pitch} (submit, returns a running job at once), \texttt{yeban\_correct\_pitch\_job} (poll by \texttt{job\_id}, still queryable after restart) and \texttt{yeban\_correct\_pitch\_notes} (read-only latest detected note table). \texttt{keyRoot} takes only the numbers 0--11 (C=0); \texttt{scale} takes eight values major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor; of the three \texttt{mode} values only snapNotes runs, regenerate/notesOnly are refused on sight; \texttt{tuningHz} defaults to 440 with an upper bound of 20000; there are also \texttt{autoMerge}, \texttt{predictOnly} (return predicted notes only, no delivery) and \texttt{noteOps} (note-edit ops passed through verbatim). GUI submission fixes \texttt{autoMerge} to true and has a separate take-delivery button (delivery marked \texttt{gui-direct}); MCP defaults to false and only produces a proposal that must be merged to land. Five refusal conditions: a stereo clip, a track already carrying an external OpenTune binding (double correction), a clip that is not audio or not placed on a track, source asset bytes absent from the session CAS pool, and reading the note table with no job (refused, never an empty table). \texttt{job\_id} accepts only \texttt{[A-Za-z0-9\_-]\{1,64\}}. The local pitch shifter is reachable: the inspector clip card's \texttt{pitch\_shift\_cents} stepper ($\pm$1200 cents) transposes the whole clip and is not OTCP's per-note snap.
 Harmony generation is a different domain: the section builder's \texttt{harmonySeed} (harmony arranging seed) and \texttt{harmonyMaxVoiceJump} (0--127, default 12, same for 3/4 voices) produce MIDI voices, a written harmony line; this chapter's ``record another line'' is a singer singing it again -- do not confuse the two. Beyond exported and skipped counts, the stems receipt also reports \texttt{partial} (whether the batch completed only in part), \texttt{stemIndexGaps} (index gaps) and \texttt{skippedTracks} (the per-track skip list).
 
 \section{Common mistakes and fixes}
@@ -191,7 +191,7 @@ Finally solo the lead: is every word clear? If removing the harmony/stack makes 
 \item A double is the same melody recorded twice; a copy is not a double.
 \item Harmony is a second melodic line, usually a third/sixth below the lead, moving smoothly.
 \item Stack three to five layers with divided roles; use it only in the final chorus/outro.
-\item In Yeban, use multiple audio tracks, clip mute, faders/pan and stem export.
+\item In Yeban, use multiple audio tracks, clip mute, faders/pan and stem export\index{stem export}.
 \end{itemize}
 
 \section{Further reading}

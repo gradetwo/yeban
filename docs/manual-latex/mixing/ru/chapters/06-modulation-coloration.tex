@@ -74,7 +74,7 @@ Chorus, flanger, vibrato и phaser принадлежат первому тип�
 \hline
 \end{tabular}
 \caption{Параметры семейства модуляции (Chorus/Flanger/Vibrato; Phaser нет)}
-\label{tab:modulation-params}
+\label{tab:modulation-params-2}
 \end{table}
 
 В семействе модуляции ровно три члена — Chorus, Flanger, Vibrato — и нет Phaser. Полные имена параметров несут префикс семейства (например \texttt{chorus\_rate\_hz}, \texttt{flanger\_depth\_ms}, \texttt{vibrato\_mix}); значения вне диапазона ограничиваются диапазонами выше. В контракте эффектов MCP нет группы modulation; эти параметры пишутся через параметры проекта/устройства, а не через список групп эффектов MCP.
@@ -281,7 +281,7 @@ Bit crushing — «квантуй, затем sample-and-hold downsampling»: \t
 \hline
 \end{tabular}
 \caption{Контракт параметров источника шума (аддитивное офлайн-устройство)}
-\label{tab:noise-params}
+\label{tab:noise-params-2}
 \end{table}
 
 В текущей сборке источник шума подключён и в цепочку вставок реального времени, и в офлайн-цепочку, хотя отдельной кнопки установки в GUI пока нет. Запись только \texttt{noise\_level} даёт розовое шипение, потому что \texttt{noise\_color} по умолчанию равен 1. Треску нужны одновременно ненулевые \texttt{noise\_crackle\_density} и \texttt{noise\_crackle\_level}; если любой из них равен 0, треск молчит. \texttt{noise\_seed} округляется до целого, и то же зерно воспроизводит ту же последовательность.

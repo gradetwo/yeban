@@ -1,7 +1,7 @@
 \chapter{人声编排：让主唱站在前面，让伴唱补在后面}
 \label{ch:vocals}
 
-\classquote{诗者，志之所之也。在心为志，发言为诗。}{《毛诗序》}{诗是心意所在：在心里叫志，说出来就成了诗。人声编曲的第一件事，是别让这句话被配角盖住。人声编曲的第一原则不是“加多少层”，而是“歌词还听不听得到”。主唱是主角，双唱、和声、叠唱、装饰句都是配角；配角抢戏，整段就会糊。}
+\classquote{诗者，志之所之也。在心为志，发言为诗。}{《毛诗序》}{诗是心意所在：在心里叫志，说出来就成了诗。人声编曲的第一件事，是别让这句话被配角盖住。人声编曲的第一原则不是“加多少层”，而是“歌词还听不听得到”。主唱是主角，双唱\index{双唱 (double)}、和声、叠唱\index{叠唱 (vocal stacking)}、装饰句\index{装饰句 (ad-lib)}都是配角；配角抢戏，整段就会糊。}
 
 \section{人声不是一条轨，是一组角色}
 \label{sec:vocal-roles}
@@ -30,7 +30,7 @@
 \item \textbf{空间}：主唱句尾留空，让和声/装饰句有地方进；主唱唱满，配角只能抢。
 \end{itemize}
 
-如果主唱轨已经唱得很满，正确的做法不是加压缩，而是删掉一些音符/让出句尾。人声编排首先是“让主唱能呼吸”。
+如果主唱轨已经唱得很满，正确的做法不是加压缩，而是删掉一些音符/让出句尾。人声编排\index{人声编排 (vocal arrangement)}首先是“让主唱能呼吸”。
 
 \subsection{人声在前：把听众的注意力当成编曲资源}
 \label{sec:lead-vocal-priority}
@@ -40,7 +40,7 @@
 由此有三条可执行规则：
 
 \begin{itemize}
-\item \textbf{让频段}：人声可懂度、辅音与共振峰的关键能量落在 200 Hz--4 kHz 一带（基频多不在此段；咬字清晰度关键在 2--4 kHz）。副歌进乐器时，把这个区间让出来：吉他扫弦改到高频切分、键盘改用中高频稀疏音型、Pad 减少中频堆叠。听起来“没那么满”，但词句立刻清楚了。
+\item \textbf{让频段}：人声可懂度、辅音与共振\index{共振 (resonance)}峰的关键能量落在 200 Hz--4 kHz 一带（基频\index{基频 (fundamental frequency)}多不在此段；咬字清晰度关键在 2--4 kHz）。副歌进乐器时，把这个区间让出来：吉他扫弦改到高频切分、键盘改用中高频稀疏音型、Pad 减少中频堆叠。听起来“没那么满”，但词句立刻清楚了。
 \item \textbf{让重拍}：主唱唱到咬字重拍时，底下的鼓与贝斯不要同时打最强点。把 Kick 提前半拍、或在这一拍留空，咬字就有立足点；反过来把军鼓压在人声重拍上，词会被吃掉。
 \item \textbf{让层次}：主唱正在唱的那几小节，旋律乐器减层或退到长音、琶音；等句尾空隙、间奏、尾句才放开旋律乐器与加花。加花不是不能有，是要挑人声不在的位置。
 \end{itemize}
@@ -135,7 +135,7 @@
 \item \textbf{复制与对齐}：双唱/和声如果是另一条录音，复制片段后对齐主唱；不要用同一条主唱复制来冒充双唱；对齐时允许辅音有几毫秒错开。
 \item \textbf{用片段静音做编排}：不需要的层用片段静音开关关掉，而不是删掉；这样副歌最后一遍可以快速打开叠唱。
 \item \textbf{用推子与声像摆位}：主唱居中，双唱/和声稍向左右，叠唱铺宽；混音台（X / F8）里逐层检查，不要一次全开。
-\item \textbf{导出分轨}：用「文件 → 导出分轨（Stems）...」把人声各层单独导出，交给混音/母带；导出回执会报条数与跳过条数。
+\item \textbf{导出分轨}：用「文件 → 导出分轨（Stems）...」把人声各层单独导出，交给混音/母带；导出回执\index{导出回执 (export receipt)}会报条数与跳过条数。
 \end{enumerate}
 
 \screenshot{arrangement-vocal-stack}{主唱、双唱、和声、叠唱四条音频轨同屏，片段进出与声像位置可见}
@@ -143,7 +143,7 @@
 \paragraph{关于歌声合成（SVS）的产品边界}
 当前版本支持通过 MCP 工具（\texttt{synthesize\_singing} / \texttt{svs\_job}）与 CLI 入口对接外部 Lingren SVS 服务生成人声干声并导入工程，但桌面 GUI 尚未开放独立的歌声合成面板；在图形界面里编排人声仍以录音或导入 WAV/FLAC 音频轨为主。
 \paragraph{OTCP 音高校正与和声生成}
-已上轨的单声道音频片段可离线修音：GUI「音高校正 (OTCP)...」对话框有 5 个纯文本字段（任务号、\texttt{keyRoot}、\texttt{scale}、\texttt{mode}、\texttt{tuningHz}，无下拉与滑块）与 4 个按钮（提交校正、查状态、读音符表、取交付）；MCP 对应 \texttt{yeban\_correct\_pitch}（提交，立即返回运行中任务）、\texttt{yeban\_correct\_pitch\_job}（按 \texttt{job\_id} 轮询，重启后仍可查）、\texttt{yeban\_correct\_pitch\_notes}（只读最近一次检测音符表）。\texttt{keyRoot} 只收数字 0--11（C=0）；\texttt{scale} 八值 major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor；\texttt{mode} 三值中仅 snapNotes 可执行，regenerate/notesOnly 给即拒绝；\texttt{tuningHz} 缺省 440、上界 20000；另有 \texttt{autoMerge}、\texttt{predictOnly}（只返预测音符不交付）与 \texttt{noteOps}（音符编辑 op 原样透传）。GUI 提交固定 \texttt{autoMerge} 为真并有独立取交付按钮（交付标 \texttt{gui-direct}）；MCP 缺省为假、只出提案，须合并才落工程。五条拒绝条件：立体声片段、轨道已挂外部 OpenTune 绑定（双重校正）、片段非音频或未上轨、源资产字节不在会话 CAS 池、无任务时读音符表（拒绝，不回空表）。\texttt{job\_id} 只收 \texttt{[A-Za-z0-9\_-]\{1,64\}}。本地变调器可触达：检查器片段卡的 \texttt{pitch\_shift\_cents} 步进器（$\pm$1200 音分）是整片段移调，与 OTCP 逐音符 snap 不是一回事。
+已上轨的单声道音频片段可离线修音：GUI「音高校正 (OTCP)...」对话框有 5 个纯文本字段（任务号、\texttt{keyRoot}、\texttt{scale}、\texttt{mode}、\texttt{tuningHz}，无下拉与滑块）与 4 个按钮（提交校正、查状态、读音符表、取交付）；MCP 对应 \texttt{yeban\_correct\_pitch}（提交，立即返回运行中任务）、\texttt{yeban\_correct\_pitch\_job}（按 \texttt{job\_id} 轮询，重启后仍可查）、\texttt{yeban\_correct\_pitch\_notes}（只读最近一次检测音符表）。\texttt{keyRoot} 只收数字 0--11（C=0）；\texttt{scale} 八值 major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor；\texttt{mode} 三值中仅 snapNotes 可执行，regenerate/notesOnly 给即拒绝；\texttt{tuningHz} 缺省 440、上界 20000；另有 \texttt{autoMerge}、\texttt{predictOnly}（只返预测音符不交付）与 \texttt{noteOps}（音符编辑 op 原样透传）。GUI 提交固定 \texttt{autoMerge} 为真并有独立取交付按钮（交付标 \texttt{gui-direct}）；MCP 缺省为假、只出提案，须合并才落工程。五条拒绝条件：立体声片段、轨道已挂外部 OpenTune 绑定（双重校正）、片段非音频或未上轨、源资产字节不在会话 CAS 池、无任务时读音符表（拒绝，不回空表）。\texttt{job\_id} 只收 \texttt{[A-Za-z0-9\_-]\{1,64\}}。本地变调器可触达：检查器片段卡的 \texttt{pitch\_shift\_cents} 步进器（$\pm$1200 音分\index{音分 (cent)}）是整片段移调，与 OTCP 逐音符 snap 不是一回事。
 和声生成是另一域：章节配器的 \texttt{harmonySeed}（和声编排种子）与 \texttt{harmonyMaxVoiceJump}（0--127，缺省 12，3/4 声部同值）产物为 MIDI 声部，是写出来的和声线；本章「另录一条线」是真人再唱一遍，两者不要混为一谈。分轨回执除条数与跳过条数外还报 \texttt{partial}（是否部分完成）、\texttt{stemIndexGaps}（序号缺口）与 \texttt{skippedTracks}（逐条跳过名单）。
 
 \section{常见错误与修正}
@@ -191,7 +191,7 @@
 \item 双唱是同旋律两次录音；复制同一条不是双唱。
 \item 和声是第二条旋律线，通常在主唱下方三度/六度，走向平滑。
 \item 叠唱三到五层，分工唱；只在最后副歌/尾奏出现。
-\item 夜半里用多条音频轨、片段静音、推子/声像与分轨导出落地。
+\item 夜半里用多条音频轨、片段静音、推子/声像与分轨导出\index{分轨导出 (stem export)}落地。
 \end{itemize}
 
 \section{扩展阅读}

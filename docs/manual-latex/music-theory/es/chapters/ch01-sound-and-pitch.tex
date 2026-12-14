@@ -2,15 +2,15 @@
 \label{chap:sound-and-pitch}
 
 \classquote{凡音之起，由人心生也。人心之动，物使之然也。感于物而动，故形于声。\\
-All sound arises from the human heart. When the heart is moved, something outside has made it so. Stirred by things, it takes shape as sound.}{The Book of Rites · The Record of Music, “The Origin of Music”}{«El sonido no se inventa de la nada: el mundo toca el corazón, y el corazón responde. La altura es solo la cara más audible de esa respuesta; la frecuencia, la duración, la sonoridad y el timbre juntos forman la nota que oyes.»}
+All sound arises from the human heart. When the heart is moved, something outside has made it so. Stirred by things, it takes shape as sound.}{The Book of Rites · The Record of Music, “The Origin of Music”}{«El sonido no se inventa de la nada: el mundo toca el corazón, y el corazón responde. La altura es solo la cara más audible de esa respuesta; la frecuencia, la duración, la sonoridad y el timbre\index{timbre} juntos forman la nota que oyes.»}
 
 \label{sec:sound-and-pitch}
 
 \section*{Qué podrás hacer después de este capítulo}
 \begin{itemize}
-  \item Dado un nombre de nota (C4, A4, F\sharpsym3), localizarlo en el teclado de un piano y en las filas de altura\index{altura (pitch)} del Piano Roll de Yeban.
+  \item Dado un nombre de nota\index{nombre de nota (note name)} (C4, A4, F\sharpsym3), localizarlo en el teclado de un piano y en las filas de altura\index{altura (pitch)} del Piano Roll\index{Piano Roll} de Yeban.
   \item Convertir entre nombres de nota, frecuencias y números MIDI con la fórmula de frecuencia\index{frecuencia (Hz)}; conocer los puntos de referencia A4 = 440 Hz, do central = C4 y MIDI 60 = C4.
-  \item Explicar qué resuelve cada uno de estos conceptos —octava\index{octava (octave)}, semitono\index{semitono (semitone)} y temperamento igual de 12 tonos— sin confundir nombres de nota, solfeo y notación numerada.
+  \item Explicar qué resuelve cada uno de estos conceptos —octava\index{octava (octave)}, semitono\index{semitono (semitone)} y temperamento igual de 12 tonos\index{temperamento igual de 12 tonos (12-tone equal temperament)}— sin confundir nombres de nota, solfeo y notación numerada.
 \end{itemize}
 
 \section{Cuatro dimensiones de un sonido}
@@ -18,9 +18,9 @@ All sound arises from the human heart. When the heart is moved, something outsid
 Lo que oímos como «una nota» tiene al menos cuatro dimensiones independientes. La teoría gobierna sobre todo las dos primeras; la grabación y la mezcla gobiernan sobre todo las dos últimas.
 
 \begin{description}[leftmargin=2.2em,style=nextline]
-  \item[Altura] Lo agudo o grave que parece un sonido; la determina su frecuencia fundamental. A mayor frecuencia, mayor altura. La unidad es el hercio (Hz), vibraciones por segundo.
+  \item[Altura] Lo agudo o grave que parece un sonido; la determina su frecuencia fundamental\index{frecuencia fundamental (fundamental frequency)}\index{fundamental (root)}. A mayor frecuencia, mayor altura. La unidad es el hercio (Hz), vibraciones por segundo.
   \item[Duración] Cuánto dura una nota. La fijan el inicio y el final de la nota, y es la materia prima del ritmo y el metro.
-  \item[Sonoridad] Lo fuerte que parece; está relacionada con la amplitud, la distribución espectral y la monitorización. En Yeban se traduce en volumen, velocidad y faders.
+  \item[Sonoridad] Lo fuerte que parece; está relacionada con la amplitud\index{amplitud (amplitude)}, la distribución espectral y la monitorización. En Yeban se traduce en volumen, velocidad\index{velocidad (velocity)} y faders.
   \item[Timbre] Por qué un piano y un violín a la misma altura y sonoridad suenan distinto: proporciones armónicas\index{serie armónica (overtone series)} y envolventes diferentes.
 \end{description}
 
@@ -68,11 +68,11 @@ En la interfaz de Yeban, los nombres de nota usan una ortografía mixta: C\sharp
 \small Figura 1-2. Nombres de nota y números MIDI a lo largo de una octava. El Piano Roll de Yeban usa la misma convención C4 = 60 que este teclado.
 \end{center}
 
-La distancia entre dos teclas adyacentes, incluidas las negras, es un semitono. Dos semitonos forman un tono entero. De do al siguiente do hay ocho teclas blancas y doce semitonos: una octava. En un piano no hay tecla negra entre mi y fa ni entre si y do, así que esos pares ya están a un semitono de distancia; los demás pares de teclas blancas adyacentes están a un tono entero.
+La distancia entre dos teclas adyacentes, incluidas las negras, es un semitono. Dos semitonos forman un tono entero\index{tono entero (whole tone)}. De do al siguiente do hay ocho teclas blancas y doce semitonos: una octava. En un piano no hay tecla negra entre mi y fa ni entre si y do, así que esos pares ya están a un semitono de distancia; los demás pares de teclas blancas adyacentes están a un tono entero.
 
 \section{Notación científica de alturas y números MIDI}
 
-El mismo nombre de nota se repite en cada octava, así que hace falta un número para hacerlo único. La notación científica de alturas llama do central a C4, y luego C5, C6 hacia arriba y C3, C2 hacia abajo. El número sigue a la letra y no cambia con las alteraciones. Yeban y los archivos MIDI usan C4 para el do central; esto coincide con las etiquetas de tesitura del manual de la app.
+El mismo nombre de nota se repite en cada octava, así que hace falta un número para hacerlo único. La notación científica de alturas\index{notación científica de alturas (scientific pitch notation)} llama do central a C4, y luego C5, C6 hacia arriba y C3, C2 hacia abajo. El número sigue a la letra y no cambia con las alteraciones. Yeban y los archivos MIDI usan C4 para el do central; esto coincide con las etiquetas de tesitura del manual de la app.
 
 MIDI codifica la altura como un entero de 0 a 127, con el do central = 60 y la4 = 69. La conversión es:
 
@@ -100,7 +100,7 @@ Un semitono por encima de A4 = 440 Hz es A\sharpsym4/B\flatsym4:
   440 \times 2^{1/12} \approx 466{,}16\ \text{Hz}.
 \]
 
-Este sistema es el temperamento igual de 12 tonos. Permite transportar libremente en cualquier tonalidad con una forma de teclado uniforme; el precio es que, salvo la octava, la mayoría de los intervalos se desvían ligeramente de las proporciones enteras simples de la afinación justa. El pop, el rock, el jazz y el sistema de alturas predeterminado de Yeban lo suponen.
+Este sistema es el temperamento igual de 12 tonos. Permite transportar libremente en cualquier tonalidad\index{tonalidad (key)} con una forma\index{forma (form)} de teclado uniforme; el precio es que, salvo la octava, la mayoría de los intervalos se desvían ligeramente de las proporciones enteras simples de la afinación justa\index{afinación justa (just intonation)}. El pop, el rock, el jazz y el sistema de alturas predeterminado de Yeban lo suponen.
 
 \begin{table}[htbp]
 \centering
@@ -121,9 +121,9 @@ Frecuencia/Hz & 261,63 & 293,66 & 329,63 & 349,23 & 392,00 & 440,00 & 493,88 \\
 Una altura puede nombrarse con cuatro sistemas comunes, cada uno para un trabajo distinto:
 
 \begin{itemize}
-  \item \textbf{Nombres de nota}: C, D, E, etc., son nombres fijos y no cambian con la tonalidad. Las etiquetas del Piano Roll de Yeban, los archivos MIDI y los símbolos de acorde los usan.
+  \item \textbf{Nombres de nota}: C, D, E, etc., son nombres fijos y no cambian con la tonalidad. Las etiquetas del Piano Roll de Yeban, los archivos MIDI y los símbolos de acorde\index{acorde (chord)} los usan.
   \item \textbf{Solfeo}: do, re, mi, fa, sol, la, si. En do fijo, C es siempre do; en do móvil, la tónica es do, así que la altura detrás de una sílaba cambia cuando cambia la tonalidad.
-  \item \textbf{Notación numerada}: 1–7 denotan los grados de la escala, con 1 como tónica. «1 = C» significa que C es la tónica. Sirve para la taquigrafía melódica rápida, pero es pobre para las inversiones exactas de acordes.
+  \item \textbf{Notación numerada}: 1–7 denotan los grados de la escala\index{escala (scale)}, con 1 como tónica. «1 = C» significa que C es la tónica. Sirve para la taquigrafía melódica rápida, pero es pobre para las inversiones exactas de acordes.
   \item \textbf{Grados de la escala}: los números romanos I, II, III o arábigos denotan la posición en una escala; es el lenguaje habitual de la función armónica.
 \end{itemize}
 
@@ -168,7 +168,7 @@ Quienes empiezan suelen confundir los nombres de nota con el solfeo: los nombres
 
 \begin{itemize}
   \item \textbf{Queen, «Bohemian Rhapsody»}: La balada inicial se asienta en una zona cálida de registro medio de piano y voz antes de que la sección operística salte a agudos de falsete y graves corales profundos, usando solo la amplitud de registro para crear contraste teatral.
-  \item \textbf{Adele, «Someone Like You»} (la mayor): El arpegio de piano sostiene el suelo grave-medio mientras la voz se mantiene íntima en la estrofa y sube al registro medio-agudo en el estribillo, elevando la emoción solo mediante el centro de altura.
+  \item \textbf{Adele, «Someone Like You»} (la mayor): El arpegio de piano sostiene el suelo grave-medio mientras la voz se mantiene íntima en la estrofa\index{estrofa (verse)} y sube al registro medio-agudo en el estribillo\index{estribillo (chorus)}, elevando la emoción solo mediante el centro de altura.
   \item \textbf{Jay Chou, «Sunny Day» (晴天)} (sol mayor): Los armónicos limpios de guitarra acústica en trastes altos establecen un gancho brillante inmediato antes de que la voz entre en un registro medio conversacional y cercano.
 \end{itemize}
 

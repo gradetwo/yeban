@@ -48,7 +48,13 @@ fn ctrl_s_on_untitled_project_with_no_dialog_reports_cancelled() {
         None,
     );
 
-    let handled = ui.invoke_key_action("s".into(), false, true, false, false);
+    let handled = ui.invoke_key_action(
+        "s".into(),
+        false,
+        !cfg!(target_os = "macos"),
+        false,
+        cfg!(target_os = "macos"),
+    );
     assert!(handled, "Ctrl+S 必须被快捷键层接住");
     assert!(
         ui.get_save_status().contains("保存已取消"),

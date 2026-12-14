@@ -10,16 +10,16 @@ Songwriters often ask ``how long should the verse be?'' or ``does the chorus hav
 
 \begin{enumerate}
 \item \textbf{Orientation}: which section is the listener in now? Melody, harmony and rhythm must give a consistent signal.
-\item \textbf{Expectation}: what does the listener expect before this section ends? The next section should deliver it, or deliberately delay it.
+\item \textbf{Expectation}: what does the listener expect before this section ends? The next section should deliver it, or deliberately delay\index{delay} it.
 \item \textbf{Energy}: is this section stronger or weaker than the last? By how much, and through what means?
 \end{enumerate}
 
-Draw these three things on a graph with bars on the horizontal axis and energy on the vertical axis, and you have an energy curve. The curve is not a picture for an audience; it is a construction drawing for arranging. It tells you which section\index{section (section)} needs more parts, which needs space, and which needs a change of texture.
+Draw these three things on a graph with bars on the horizontal axis and energy on the vertical axis, and you have an energy curve\index{energy curve}. The curve is not a picture for an audience; it is a construction drawing for arranging. It tells you which section\index{section (section)} needs more parts, which needs space, and which needs a change of texture\index{texture}.
 
 \section{The job of six sections}
 \label{sec:section-functions}
 
-The most common sections in popular song are intro, verse, \term{pre-chorus}{pre-chorus}, chorus, \term{bridge}{bridge} and \term{outro}{outro}. They do not all have to appear, but each has a clear job.
+The most common sections in popular song are intro, verse, \term{pre-chorus}{pre-chorus\index{pre-chorus}}, chorus, \term{bridge}{bridge\index{bridge}} and \term{outro}{outro\index{outro}}. They do not all have to appear, but each has a clear job.
 
 \begin{longtable}{p{0.15\textwidth}p{0.27\textwidth}p{0.20\textwidth}p{0.28\textwidth}}
 \toprule
@@ -39,7 +39,7 @@ Outro & Close or fade out; give the listener an ending signal & Medium to low & 
 \bottomrule
 \end{longtable}
 
-A short song can omit the pre-chorus or bridge; dance, folk and narrative songs also vary section lengths. Do not force a bridge in just to ``sound like a pop song''. A section exists because it has a job; if it has no job, do not add it.
+A short song\index{short song} can omit the pre-chorus or bridge; dance, folk and narrative songs also vary section lengths. Do not force a bridge in just to ``sound like a pop\index{pop} song''. A section exists because it has a job; if it has no job, do not add it.
 
 \section{Drawing energy as a curve}
 \label{sec:energy-curve}
@@ -64,9 +64,9 @@ Below is a common energy sketch for a pop song. The vertical axis is not absolut
   \label{fig:energy-curve}
 \end{figure}
 
-When drawing the curve, mark at least four values: how many tracks this section uses, the register of the lead, how dense the rhythm is, and how simple or complex the harmony is. Changing only one of the four usually does not move energy enough; changing all four at once is easy to lose control of. The instrumentation budget in the next section is how you decide ``how many of the four to move''.
+When drawing the curve, mark at least four values: how many tracks this section uses, the register of the lead, how dense the rhythm is, and how simple or complex the harmony is. Changing only one of the four usually does not move energy enough; changing all four at once is easy to lose control of. The instrumentation budget\index{instrumentation budget} in the next section is how you decide ``how many of the four to move''.
 
-A practical acceptance line: in common pop/rock writing, a chorus-to-verse RMS difference of about 1.5 dB or more is a rough self-check that the energy actually opens up. It is not a law for every genre; calibrate against reference records and listening. If the difference is too small, add parts or density first; do not just push the master fader.
+A practical acceptance line: in common pop/rock\index{rock} writing, a chorus-to-verse RMS difference of about 1.5 dB or more is a rough self-check that the energy actually opens up. It is not a law for every genre\index{genre}; calibrate against reference records and listening. If the difference is too small, add parts or density first; do not just push the master fader\index{fader}\index{master fader}.
 
 \section{The instrumentation budget: what to add or remove per section}
 \label{sec:instrumentation-budget}
@@ -105,7 +105,7 @@ The budget can live on paper. What matters is whether the Mute/Solo states in th
 \section{Four ways to join sections}
 \label{sec:transitions}
 
-Sections are not finished by simply cutting to the next one. A \term{transition}{transition} has four common devices, each with different conditions:
+Sections are not finished by simply cutting to the next one. A \term{transition}{transition\index{transition}} has four common devices, each with different conditions:
 
 \begin{longtable}{p{0.18\textwidth}p{0.34\textwidth}p{0.38\textwidth}}
 \toprule
@@ -147,7 +147,7 @@ Hybrid & Write one hook, then place it into a structure and revise; identity plu
 \label{tab:arr-loop-structure}
 \end{table}
 
-\noindent\textbf{Takeaway:} loop-first demands that you draw the section curve; structure-first demands an early real hook. Do not hide structural problems behind “fix it later”.
+\noindent\textbf{Takeaway:} loop-first demands that you draw the section curve; structure-first demands an early real hook\index{hook}. Do not hide structural problems behind “fix it later”.
 
 \section{Realising it in Yeban}
 \label{sec:structure-yeban}
@@ -159,7 +159,7 @@ To put structure into a Yeban project, work in this order:
 \item \textbf{Align clips in the arrangement area.} The bar ruler and \term{section markers}{section-marker} above the arrangement area show bar numbers; place the first clip of each section on the target bar so later copies do not drift.
 \item \textbf{Use Mute to subtract.} Place all layers according to the budget, then mute the layers that should not appear in each section and listen whether the whole really drops. Do not delete tracks outright; deletion makes A/B comparison hard.
 \item \textbf{Use Solo to check the protagonist.} In the chorus, listen especially to the lead and vocal. If the lead cannot stand on its own when soloed, fix the melody; do not cover it with strings.
-\item \textbf{Watch the overview panel.} Yeban's full-song overview panel shows section, tension, LUFS and density readings in one view; compare it with the paper curve. Wrong section length or density becomes obvious.
+\item \textbf{Watch the overview panel.} Yeban's full-song overview panel shows section, tension\index{tension}, LUFS and density readings in one view; compare it with the paper curve. Wrong section length or density becomes obvious.
 \item \textbf{Change the instrumentation after copying.} Copying a section (Cmd/Ctrl+C / Cmd/Ctrl+V) solves note placement, not ``should this section be identical''. After copying, change at least one thing: instrumentation, density or register.
 \end{enumerate}
 

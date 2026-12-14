@@ -172,7 +172,7 @@ I--vi--IV--V & C--Am--F--G & T--T--S--D & 1950년대 팝 \\
 표 6-3. 흔한 진행 네 가지. 기능 경로는 귀의 경향을 말하며, 글자 그대로 지켜야 하는 규칙이 아니다.
 \end{center}
 
-I--V--vi--IV 루프는 '주음, 지배, 주음 대체, 속음'에서 온다. vi가 I의 안정성을 부드럽게 하고, IV가 중심을 다시 들어 올리며, I로 돌아오는 것이 해결이면서 동시에 계속 감이다. ii--V--I은 재즈 종결로, ii는 속음, V는 지배, I은 주음이며, 3화음을 7화음으로 바꾸면(Dm7--G7--Cmaj7) 더 매끄러워진다. i--VI--iv--V는 단조 버전으로, VI과 iv 모두 속음 색채를 지니고 V는 화음 단조의 장3화음으로 도달음을 공급한다. I--vi--IV--V는 vi를 앞세워 더 이른 '거짓 종결'을 만든다.
+I--V--vi--IV 루프는 '주음, 지배, 주음 대체, 속음'에서 온다. vi가 I의 안정성을 부드럽게 하고, IV가 중심을 다시 들어 올리며, I로 돌아오는 것이 해결이면서 동시에 계속 감이다. ii--V--I은 재즈 종결로, ii는 속음, V는 지배, I은 주음이며, 3화음\index{3화음 (triad)}을 7화음으로 바꾸면(Dm7--G7--Cmaj7) 더 매끄러워진다. i--VI--iv--V는 단조 버전으로, VI과 iv 모두 속음 색채를 지니고 V는 화음 단조의 장3화음으로 도달음을 공급한다. I--vi--IV--V는 vi를 앞세워 더 이른 '거짓 종결'을 만든다.
 
 성부 진행\index{성부 진행 (voice leading)}에서는 공통음을 유지하고 나머지를 최소 거리로 움직여라. 저음은 단계적으로 움직이거나 4도·5도로 진행할 수 있다. '고급' 화음을 쫓아 모든 성부가 한꺼번에 도약하게 하지 마라. 기능 경로가 흐려진다.
 
@@ -227,7 +227,7 @@ I--V--vi--IV 루프는 '주음, 지배, 주음 대체, 속음'에서 온다. vi�
   \item 차용 화음에는 전용 스위치나 열거형이 없다. \texttt{bVII}, \texttt{iv}, $\sharp$iv$^\circ$처럼 변화 기호를 \texttt{progression}의 급수 텍스트 자체에 쓰면 생성되는 화음이 곧 차용 화음이다(앵커 \texttt{crates/yeban-theory/src/progression.rs:150}). 대소문자도 성질을 덮어쓴다. 장조에서 \texttt{II}라고 쓰면 장3화음이 되어 부속화음식 차용이 된다(앵커 \texttt{crates/yeban-theory/src/progression.rs:264}). 절대 기호 경로(\texttt{Dm7-G7-Cmaj7})가 세 번째 입구다. 무엇을 빌리고 어떻게 돌아오는지는 이 장 앞부분의 차용 화음 절을 보라.
   \item 합법 장르 조회법: \texttt{stylePreset}의 합법값은 해당 매개변수의 MCP 도구 설명에 있는 enum 배열(출처 \texttt{GenreLibrary::ids()}, 182개)입니다. 장르 이름을 틀리면 오류 응답에 \texttt{availableStyles}/\texttt{availablePresets}로 전체 표가 돌아오므로 손으로 옮겨 적을 필요가 없습니다.
   \item 그 밖의 생성 매개변수(모두 \texttt{materialSource:"theory"} 경로이거나 해당 성부가 있을 때만 소비되며, 엉뚱하게 주면 큰 오류로 거부됩니다): \texttt{voiceSubdivision} 1--16(각 코드 스팬을 같은 음높이 몇 개로 자르는지, 기본 1; 성부별 덮어쓰기는 객체 \texttt{voiceSubdivisions}); \texttt{includeMelody}는 멜로디 트랙을 추가하고 \texttt{melodyLower}/\texttt{melodyUpper} 기본 48--84, \texttt{melodyMaxLeap}은 인접 도약 상한 기본 12반음, \texttt{melodySeed}는 음높이 선택 시드입니다. \texttt{harmonyMaxVoiceJump}는 화성 성부 도약 상한 기본 12반음, \texttt{velocityMin}/\texttt{velocityMax}는 생성 벨로시티 두 단계로 기본 96/112입니다.
-  \item 음계/코드 열거 부분집합: 이론 층에는 \texttt{ScaleKind} 16종과 \texttt{ChordKind} 23종이 있으나, 생성면 \texttt{scale}은 8개 이름(\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor})만 받으며, 다른 선법은 장르에 등록된 \texttt{typical\_scales}를 통해 간접적으로만 들어옵니다. \texttt{progression}의 급수 접미사는 \texttt{ChordKind} 접미사 집합(예 \texttt{m7b5}, \texttt{maj7}, \texttt{7\#9})으로 해석되며, 모르는 접미사는 큰 오류로 거부됩니다.
+  \item 음계/코드 열거 부분집합: 이론 층에는 \texttt{ScaleKind} 16종과 \texttt{ChordKind} 23종이 있으나, 생성면 \texttt{scale}은 8개 이름(\texttt{major}/\texttt{minor}/\texttt{chromatic}/\texttt{harmonicMinor}/\texttt{dorian}/\texttt{mixolydian}/\texttt{pentatonicMajor}/\texttt{pentatonicMinor})만 받으며, 다른 선법\index{선법 (mode)}은 장르에 등록된 \texttt{typical\_scales}를 통해 간접적으로만 들어옵니다. \texttt{progression}의 급수 접미사는 \texttt{ChordKind} 접미사 집합(예 \texttt{m7b5}, \texttt{maj7}, \texttt{7\#9})으로 해석되며, 모르는 접미사는 큰 오류로 거부됩니다.
   \item 조성 검출도 코드 제안도 없습니다: 구현은 오디오나 음표에서 조성을 추정하지 않으며, 조표는 손으로만 고릅니다(변화표 $-7$부터 $+7$ × 장조/단조 30칸, 조표 없음까지 31칸). 전체 개요의 \texttt{key\_signature}는 프로젝트 조표의 반향일 뿐이며, 조표가 없을 때의 기본값 \texttt{C major}는 검출 결과가 아닙니다. 다음 코드 추천도 코드 트랙 추종 편집도 없으며, 제안은 MCP 장르 생성을 통해서만 간접적으로 얻습니다. \texttt{progression}을 주지 않으면 장르의 선호 진행을 쓰고, 등록이 없을 때만 \texttt{I-V-vi-IV}로 폴백합니다.
 \end{itemize}
 

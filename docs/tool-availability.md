@@ -151,8 +151,8 @@
 
 | 工具 | 依赖的 provider trait | 宿主实现（形态 A） | 注入点 |
 | :--- | :--- | :--- | :--- |
-| `get_song_overview` | `SongOverviewProvider` | `RealSongOverviewProvider`（`crates/yeban-app/src/song_overview_provider.rs`） | `Domain::set_song_overview_provider`，`mcp_mount.rs` 挂载时调用 |
-| `yeban_auto_align_tracks` | `PhaseAlignAutoProvider` | `RealPhaseAlignAutoProvider`（`crates/yeban-app/src/phase_align_auto_provider.rs`） | `Domain::set_phase_align_auto_provider`，同上 |
+| `get_song_overview` | `SongOverviewProvider` | `RealSongOverviewProvider`（`crates/yeban-mcp/src/song_overview_provider.rs`，宿主在 `mcp_mount.rs` 注入） | `Domain::set_song_overview_provider`，`mcp_mount.rs` 挂载时调用 |
+| `yeban_auto_align_tracks` | `PhaseAlignAutoProvider` | `RealPhaseAlignAutoProvider`（`crates/yeban-mcp/src/phase_align_auto_provider.rs`，宿主在 `mcp_mount.rs` 注入） | `Domain::set_phase_align_auto_provider`，同上 |
 
 **为什么是注入而不是直接实现**：`yeban-mcp` 是轻量 crate，依赖方向由
 `scripts/gates/check_mcp_dependency_direction.py` 机械守卫——它不得拖
