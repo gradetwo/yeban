@@ -86,7 +86,7 @@
 
 轨道头左缘的竖条是轨道身份色、不按类型着色；类型信息来自一颗文本徽标：有第一插入槽时显示其音色或效果名（\texttt{insert1}），该槽为空时显示轨道类型文本（\texttt{midi} / \texttt{audio} / \texttt{aux-return}），末尾带「[v]」，点击徽标打开音色/效果选择菜单（\texttt{crates/yeban-app/ui/arrangement.slint:1832}）。没有另配图标字形。
 
-场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:812}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
+场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:817}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
 
 经 MCP 写段落色（\texttt{setSection} 的 \texttt{color}）时，合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字；空串与非法写法会被响亮拒绝、整笔不写入，不会静默存下再在显示时回退 \texttt{\#2C3A63}。清除颜色传 \texttt{null}。
 
