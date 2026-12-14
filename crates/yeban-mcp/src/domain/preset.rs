@@ -1151,11 +1151,15 @@ pub fn build_apply_ops(
         let snapshot_ids: BTreeSet<EntityId> = preset
             .devices
             .iter()
-            .filter(|device| device.kind != DeviceKind::InternalInstrument || replaces_internal_instrument)
+            .filter(|device| {
+                device.kind != DeviceKind::InternalInstrument || replaces_internal_instrument
+            })
             .map(|device| device.id)
             .collect();
         for slot in captured_chain_slots(track, track_id) {
-            if track.devices[slot].kind != DeviceKind::InternalInstrument || replaces_internal_instrument {
+            if track.devices[slot].kind != DeviceKind::InternalInstrument
+                || replaces_internal_instrument
+            {
                 remove_slots.insert(slot);
             }
         }
@@ -1731,11 +1735,17 @@ pub fn build_save_preset(
                 .find(|d| d.kind == DeviceKind::InternalInstrument)
                 .and_then(|d| {
                     let lower = d.name.to_ascii_lowercase();
-                    if lower.contains("modal") || d.params.iter().any(|p| p.name.starts_with("modal_")) {
+                    if lower.contains("modal")
+                        || d.params.iter().any(|p| p.name.starts_with("modal_"))
+                    {
                         Some("yeban-modal")
-                    } else if lower.contains("drum") || d.params.iter().any(|p| p.name == "kick_note") {
+                    } else if lower.contains("drum")
+                        || d.params.iter().any(|p| p.name == "kick_note")
+                    {
                         Some("yeban-drums")
-                    } else if lower.contains("synth") || d.params.iter().any(|p| p.name.starts_with("synth_")) {
+                    } else if lower.contains("synth")
+                        || d.params.iter().any(|p| p.name.starts_with("synth_"))
+                    {
                         Some("yeban-synth")
                     } else {
                         None
@@ -2405,34 +2415,74 @@ mod tests {
     fn all_40_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
         assert_eq!(FACTORY_PRESETS.len(), 44, "expected 44 factory presets");
-        let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS.iter().copied().collect();
+        let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
+            .iter()
+            .copied()
+            .collect();
         let mut seen = BTreeSet::new();
         let mut internal_count = 0usize;
         let mut sfz_count = 0usize;
         for (idx, (fname, raw)) in FACTORY_PRESETS.iter().enumerate() {
             let parsed = Preset::parse(raw.as_bytes())
                 .unwrap_or_else(|e| panic!("factory preset #{idx} ({fname}) failed to parse: {e}"));
-            assert!(!parsed.draft, "factory preset {} must be ear-verified (draft=false)", parsed.id);
-            assert!(parsed.strip.is_object(), "factory preset {} must include strip", parsed.id);
-            assert!(parsed.mix.is_some(), "factory preset {} must include mix (pan)", parsed.id);
-            assert!(seen.insert(parsed.id.clone()), "duplicate factory preset id: {}", parsed.id);
-            if parsed.instrument == "yeban-synth" || parsed.instrument == "yeban-modal" || parsed.instrument == "yeban-drums" {
+            assert!(
+                !parsed.draft,
+                "factory preset {} must be ear-verified (draft=false)",
+                parsed.id
+            );
+            assert!(
+                parsed.strip.is_object(),
+                "factory preset {} must include strip",
+                parsed.id
+            );
+            assert!(
+                parsed.mix.is_some(),
+                "factory preset {} must include mix (pan)",
+                parsed.id
+            );
+            assert!(
+                seen.insert(parsed.id.clone()),
+                "duplicate factory preset id: {}",
+                parsed.id
+            );
+            if parsed.instrument == "yeban-synth"
+                || parsed.instrument == "yeban-modal"
+                || parsed.instrument == "yeban-drums"
+            {
                 internal_count += 1;
-                assert!(parsed.instrument_sfz.is_empty(), "internal preset {} must not require SFZ", parsed.id);
+                assert!(
+                    parsed.instrument_sfz.is_empty(),
+                    "internal preset {} must not require SFZ",
+                    parsed.id
+                );
                 let track_id = EntityId::new();
                 let project = project_with(track_id, Vec::new());
                 let plan = build_apply_ops(&project, &track_id, &parsed, &PRESET_CATEGORIES)
                     .unwrap_or_else(|e| panic!("apply failed for {}: {e:?}", parsed.id));
-                assert!(!plan.ops.is_empty(), "apply plan for {} should not be empty", parsed.id);
+                assert!(
+                    !plan.ops.is_empty(),
+                    "apply plan for {} should not be empty",
+                    parsed.id
+                );
             } else {
                 sfz_count += 1;
-                assert!(!parsed.instrument_sfz.is_empty(), "SFZ preset {} must declare instrument_sfz", parsed.id);
+                assert!(
+                    !parsed.instrument_sfz.is_empty(),
+                    "SFZ preset {} must declare instrument_sfz",
+                    parsed.id
+                );
             }
         }
-        assert_eq!(internal_count, 14, "expected 14 zero-download internal presets");
+        assert_eq!(
+            internal_count, 14,
+            "expected 14 zero-download internal presets"
+        );
         assert_eq!(sfz_count, 30, "expected 30 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
-        assert_eq!(actual, expected, "FACTORY_PRESETS must match FACTORY_PRESET_IDS 1-to-1");
+        assert_eq!(
+            actual, expected,
+            "FACTORY_PRESETS must match FACTORY_PRESET_IDS 1-to-1"
+        );
     }
 
     #[test]
@@ -2503,6 +2553,9 @@ mod tests {
         let mut aux_proj = project_with(track_id, Vec::new());
         aux_proj.track_mut(&track_id).unwrap().kind = yeban_model::TrackKind::AuxReturn;
         let err = build_apply_ops(&aux_proj, &track_id, &pad, &["instrument"]);
-        assert!(err.is_err(), "AuxReturn must reject internal instrument preset");
+        assert!(
+            err.is_err(),
+            "AuxReturn must reject internal instrument preset"
+        );
     }
 }

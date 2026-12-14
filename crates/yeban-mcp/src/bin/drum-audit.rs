@@ -27,8 +27,7 @@ struct CliArgs {
 }
 
 fn parse_args() -> Result<CliArgs, String> {
-    let default_jobs = std::thread::available_parallelism()
-        .map_or(2, |n| n.get().clamp(1, 4));
+    let default_jobs = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
     let mut args = CliArgs {
         styles: Vec::new(),
         all: false,

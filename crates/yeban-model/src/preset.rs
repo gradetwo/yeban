@@ -444,7 +444,6 @@ impl Preset {
             });
         }
         if self.instrument_sfz.trim().is_empty() && !is_internal_instrument_slug(&self.instrument) {
-
             return Err(PresetError::InvalidField {
                 field: "instrument_sfz",
                 detail: "乐器 SFZ 路径不得为空".to_owned(),
@@ -546,7 +545,10 @@ pub fn validate_preset_id(id: &str) -> Result<(), PresetError> {
 /// 判断乐器 slug 是否为内置非采样器音源（无外部 SFZ 依赖，开箱即用）。
 #[must_use]
 pub fn is_internal_instrument_slug(slug: &str) -> bool {
-    matches!(slug, "internal" | "yeban-synth" | "yeban-modal" | "yeban-drums")
+    matches!(
+        slug,
+        "internal" | "yeban-synth" | "yeban-modal" | "yeban-drums"
+    )
 }
 
 /// 全量 44 件工厂预制的标识（14 件内置零下载音源 + 30 件已登记 SFZ 乐器）。

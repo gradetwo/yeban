@@ -2150,7 +2150,7 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
                 let Some((lane_idx, _, _, _)) =
                     automation_lane_at_ui_or_project(&ui, project, click_y)
                 else {
-                    return Err(Some("自动化曲线切换：点击不在泳道带内"));
+                    return Err(Some(crate::tr!("自动化曲线切换：点击不在泳道带内")));
                 };
                 Ok(crate::bridge::cycle_automation_curve_ops(
                     project,
@@ -2165,7 +2165,7 @@ pub fn wire_automation_lane_cycle_curve(ui: &MainWindow, port: &Rc<UndoPort>) {
             let ops = match projected {
                 Ok(ops) => ops,
                 Err(Some(reason)) => {
-                    report_rejected(&ui, reason);
+                    report_rejected(&ui, &reason);
                     return;
                 }
                 Err(None) => return,
@@ -2215,15 +2215,15 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
                         project,
                         &automation_folded_element_ids(&ui),
                     ),
-                    Err("自动化写入模式：工程投影失败")
+                    Err(crate::tr!("自动化写入模式：工程投影失败"))
                 );
                 let lane = some_or_return!(
                     lanes.get(lane_index),
-                    Err("自动化写入模式：泳道不在当前投影里")
+                    Err(crate::tr!("自动化写入模式：泳道不在当前投影里"))
                 );
                 let ops = crate::bridge::cycle_automation_write_mode_ops(project, &lane.target);
                 if ops.is_empty() {
-                    return Err("自动化写入模式：目标轨不在工程里");
+                    return Err(crate::tr!("自动化写入模式：目标轨不在工程里"));
                 }
                 Ok((
                     ops,
@@ -2237,7 +2237,7 @@ pub fn wire_automation_lane_cycle_write_mode(ui: &MainWindow, port: &Rc<UndoPort
             let (ops, write_mode, track_name, target_label) = match planned {
                 Ok(v) => v,
                 Err(reason) => {
-                    report_rejected(&ui, reason);
+                    report_rejected(&ui, &reason);
                     return;
                 }
             };
@@ -2304,15 +2304,15 @@ pub fn wire_automation_lane_toggle_read(ui: &MainWindow, port: &Rc<UndoPort>) {
                         project,
                         &automation_folded_element_ids(&ui),
                     ),
-                    Err("自动化读开关：工程投影失败")
+                    Err(crate::tr!("自动化读开关：工程投影失败"))
                 );
                 let lane = some_or_return!(
                     lanes.get(lane_index),
-                    Err("自动化读开关：泳道不在当前投影里")
+                    Err(crate::tr!("自动化读开关：泳道不在当前投影里"))
                 );
                 let ops = crate::bridge::toggle_automation_read_ops(project, &lane.target);
                 if ops.is_empty() {
-                    return Err("自动化读开关：目标轨不在工程里");
+                    return Err(crate::tr!("自动化读开关：目标轨不在工程里"));
                 }
                 Ok((
                     ops,
@@ -2326,7 +2326,7 @@ pub fn wire_automation_lane_toggle_read(ui: &MainWindow, port: &Rc<UndoPort>) {
             let (ops, read_label, track_name, target_label) = match planned {
                 Ok(v) => v,
                 Err(reason) => {
-                    report_rejected(&ui, reason);
+                    report_rejected(&ui, &reason);
                     return;
                 }
             };
@@ -2390,7 +2390,7 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
                 let Some((lane_idx, _, _, _)) =
                     automation_lane_at_ui_or_project(&ui, project, click_y)
                 else {
-                    return Err(Some("点击不在泳道带内"));
+                    return Err(Some(crate::tr!("点击不在泳道带内")));
                 };
                 Ok(crate::bridge::delete_automation_point_ops(
                     project,
@@ -2405,7 +2405,7 @@ pub fn wire_automation_lane_delete(ui: &MainWindow, port: &Rc<UndoPort>) {
             let ops = match projected {
                 Ok(ops) => ops,
                 Err(Some(reason)) => {
-                    report_rejected_with_reason(&ui, "自动化点删除", reason);
+                    report_rejected_with_reason(&ui, "自动化点删除", &reason);
                     return;
                 }
                 Err(None) => return,
@@ -4629,10 +4629,10 @@ pub(super) fn wire_mixer_eq(ui: &MainWindow, port: &Rc<UndoPort>) {
         let ops = port.with_project(|project| {
             let track = some_or_return!(
                 project.tracks.get(&track_id),
-                Err("轨道在权威工程里不存在".to_owned())
+                Err(crate::tr!("轨道在权威工程里不存在"))
             );
             if crate::bridge::channel_eq_device(track).is_some() {
-                return Err("这条轨已经有通道 EQ 设备（未重复装入）".to_owned());
+                return Err(crate::tr!("这条轨已经有通道 EQ 设备（未重复装入）"));
             }
             crate::bridge::device_insert_ops_on(Some(track), crate::bridge::BuiltinEffect::Eq)
                 .map_err(ToOwned::to_owned)
@@ -4746,13 +4746,13 @@ pub(super) fn wire_mixer_eq(ui: &MainWindow, port: &Rc<UndoPort>) {
 pub(super) fn parse_eq_number(label: &str, text: &str) -> Result<f32, String> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
-        return Err(format!("通道 EQ {label} 是空的"));
+        return Err(crate::trf!("通道 EQ {} 是空的", label));
     }
     let value = trimmed
         .parse::<f32>()
-        .map_err(|_| format!("通道 EQ {label} `{trimmed}` 不是数字"))?;
+        .map_err(|_| crate::trf!("通道 EQ {} `{}` 不是数字", label, trimmed))?;
     if !value.is_finite() {
-        return Err(format!("通道 EQ {label} 不是有限数"));
+        return Err(crate::trf!("通道 EQ {} 不是有限数", label));
     }
     Ok(value)
 }
@@ -5073,7 +5073,7 @@ pub(super) fn audio_panel_enumeration_notice(
                 notes.push(degraded_device_notice("输出", &degraded));
             }
         }
-        Err(error) => notes.push(format!("输出设备枚举失败：{error}")),
+        Err(error) => notes.push(crate::trf!("输出设备枚举失败：{}", error)),
     }
     match input {
         Ok(devices) => {
@@ -5714,7 +5714,7 @@ pub(super) fn open_input_monitor_probe()
         &factory,
         &crate::record_wav::RecordOptions::default(),
     )
-    .map_err(|error| format!("输入设备打不开：{error}"))
+    .map_err(|error| crate::trf!("输入设备打不开：{}", error))
 }
 
 thread_local! {
@@ -5928,7 +5928,7 @@ pub fn toggle_input_monitor(
     engine: Option<&Rc<RefCell<EngineHost>>>,
 ) -> Result<bool, String> {
     let runtime = INPUT_MONITOR_RUNTIME.with(|slot| slot.borrow().as_ref().map(Rc::clone));
-    let runtime = some_or_return!(runtime, Err("输入监听运行态未接线".to_owned()));
+    let runtime = some_or_return!(runtime, Err(crate::tr!("输入监听运行态未接线")));
     let enabled = {
         let mut state = runtime.borrow_mut();
         state.enabled = !state.enabled;
@@ -6462,7 +6462,7 @@ pub fn wire_audio_settings(
         {
             on_err(
                 ui,
-                EngineHostError::ExternalPlugin(format!("无法启动音频切换线程：{error}")),
+                EngineHostError::ExternalPlugin(crate::trf!("无法启动音频切换线程：{}", error)),
             );
             return;
         }
