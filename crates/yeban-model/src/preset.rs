@@ -551,8 +551,8 @@ pub fn is_internal_instrument_slug(slug: &str) -> bool {
     )
 }
 
-/// 全量 44 件工厂预制的标识（14 件内置零下载音源 + 30 件已登记 SFZ 乐器）。
-pub const FACTORY_PRESET_IDS: [&str; 44] = [
+/// 全量 48 件工厂预制的标识（18 件内置零下载音源 + 30 件已登记 SFZ 乐器）。
+pub const FACTORY_PRESET_IDS: [&str; 48] = [
     // 内置合成器（yeban-synth，6 件，零下载开箱即用）
     "sys:yeban-synth:warm-analog-pad",
     "sys:yeban-synth:hollow-lead",
@@ -560,11 +560,15 @@ pub const FACTORY_PRESET_IDS: [&str; 44] = [
     "sys:yeban-synth:fm-bell",
     "sys:yeban-synth:glass-pluck",
     "sys:yeban-synth:sub-bass",
+    "sys:yeban-synth:supersaw-lead",
+    "sys:yeban-synth:acid-bass",
+    "sys:yeban-synth:warm-ep",
     // 内置模态共振器（yeban-modal，4 件，覆盖 弦/梁/膜/板 四种物理模型）
     "sys:yeban-modal:plucked-string",
     "sys:yeban-modal:marimba-bar",
     "sys:yeban-modal:concert-timpani",
     "sys:yeban-modal:glass-plate",
+    "sys:yeban-modal:pluck-harp",
     // 内置合成鼓机（yeban-drums，4 件，零下载开箱即用）
     "sys:yeban-drums:drums-808-trap",
     "sys:yeban-drums:drums-909-techno",

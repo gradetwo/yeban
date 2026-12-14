@@ -7,8 +7,8 @@
       "id": "preset-directory-readme",
       "name": "README.md",
       "relative_path": "assets/presets/README.md",
-      "sha256": "d047664c6111b56d953e7a1916569e109fed928780c4bdf793f70898d1737292",
-      "size_bytes": 2521,
+      "sha256": "2a6b9e48a075066c3cefe339edc37e1c764210aa50e85499a9fc6a7c376c559b",
+      "size_bytes": 2586,
       "license": "GPL-3.0-only",
       "author": "Yeban project contributors",
       "commercial_usable": true,
@@ -542,6 +542,54 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:yeban-synth:supersaw-lead",
+      "name": "Supersaw Lead",
+      "relative_path": "assets/presets/synth-supersaw-lead.json",
+      "sha256": "bc76083242b600080df959d92285c946c547542b40906a364d4cf8b463e52320",
+      "size_bytes": 3860,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "内置零下载合成器预制（PolySynth，只读）；宽立体声失谐主音，已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:yeban-synth:acid-bass",
+      "name": "Acid Bass",
+      "relative_path": "assets/presets/synth-acid-bass.json",
+      "sha256": "e9ecf43b2207f84abd1bcd792b9c754b75cbf3082b98c40e20c087d2909b5a2b",
+      "size_bytes": 3647,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "内置零下载合成器预制（PolySynth，只读）；303 风格高共振酸性贝斯，已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:yeban-synth:warm-ep",
+      "name": "Warm Electric Piano",
+      "relative_path": "assets/presets/synth-warm-ep.json",
+      "sha256": "e2f8055cfa15e6aafed2e8e3adc753acff34cd5e59be911c279503609f054647",
+      "size_bytes": 3754,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "内置零下载合成器预制（PolySynth，只读）；温暖电钢配金属泛音起音与立体声颤音，已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:yeban-modal:pluck-harp",
+      "name": "Concert Harp",
+      "relative_path": "assets/presets/modal-pluck-harp.json",
+      "sha256": "6a27a2d8d5bba4d7061a6d417948b765caa59b4b4cf5ecbac21c69bb6d150e53",
+      "size_bytes": 2971,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "内置零下载物理建模预制（Modal Synth，只读）；音乐会竖琴长余韵与大厅混响，已通过真实音频渲染与耳听调优。"
     }
   ]
 }

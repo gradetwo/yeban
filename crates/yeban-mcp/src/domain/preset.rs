@@ -42,8 +42,8 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌，全量 40 件）。
-const FACTORY_PRESETS: [(&str, &str); 44] = [
-    // 14 件内置零下载音源（PolySynth x6 + Modal x4 + DrumMachine x4）
+const FACTORY_PRESETS: [(&str, &str); 48] = [
+    // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
         include_str!("../../../../assets/presets/synth-warm-analog-pad.json"),
@@ -69,6 +69,18 @@ const FACTORY_PRESETS: [(&str, &str); 44] = [
         include_str!("../../../../assets/presets/synth-sub-bass.json"),
     ),
     (
+        "sys:yeban-synth:supersaw-lead",
+        include_str!("../../../../assets/presets/synth-supersaw-lead.json"),
+    ),
+    (
+        "sys:yeban-synth:acid-bass",
+        include_str!("../../../../assets/presets/synth-acid-bass.json"),
+    ),
+    (
+        "sys:yeban-synth:warm-ep",
+        include_str!("../../../../assets/presets/synth-warm-ep.json"),
+    ),
+    (
         "sys:yeban-modal:plucked-string",
         include_str!("../../../../assets/presets/modal-plucked-string.json"),
     ),
@@ -83,6 +95,10 @@ const FACTORY_PRESETS: [(&str, &str); 44] = [
     (
         "sys:yeban-modal:glass-plate",
         include_str!("../../../../assets/presets/modal-glass-plate.json"),
+    ),
+    (
+        "sys:yeban-modal:pluck-harp",
+        include_str!("../../../../assets/presets/modal-pluck-harp.json"),
     ),
     // 内置合成鼓机（yeban-drums，4 件，零下载开箱即用）
     (
@@ -2414,7 +2430,7 @@ mod tests {
     #[test]
     fn all_40_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 44, "expected 44 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 48, "expected 48 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -2474,8 +2490,8 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 14,
-            "expected 14 zero-download internal presets"
+            internal_count, 18,
+            "expected 18 zero-download internal presets"
         );
         assert_eq!(sfz_count, 30, "expected 30 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();

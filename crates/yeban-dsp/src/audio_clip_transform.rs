@@ -178,7 +178,65 @@ pub fn render_transformed_pcm_ex(
             .checked_mul(channel_count)
             .ok_or(AudioClipTransformError::OutputTooLong)?,
     );
+    limit_overshoot_interleaved(&mut output, channel_count, sample_rate);
     Ok(output)
+}
+
+/// 离线声道联动前瞻峰值安全上限（−0.1 dBFS）：仅在拉伸/变调引起峰值超限时平滑压限，
+/// 未超限时逐位直通，保持立体声像与瞬态清晰度。
+fn limit_overshoot_interleaved(samples: &mut [f32], channels: usize, sample_rate: u32) {
+    const CEILING: f32 = 0.988_553_1; // -0.1 dBFS
+    if samples.is_empty() || channels == 0 {
+        return;
+    }
+    let mut peak = 0.0_f32;
+    for &s in samples.iter() {
+        if s.is_finite() {
+            peak = peak.max(s.abs());
+        }
+    }
+    if peak <= CEILING {
+        return;
+    }
+    let sr = (sample_rate as f32).max(1.0);
+    let attack_frames = (0.0015 * sr).max(1.0);
+    let attack_step = 1.0 / attack_frames;
+    let release_coeff = 1.0 - libm::expf(-1.0 / (0.050 * sr).max(1.0));
+    let num_frames = samples.len() / channels;
+    let mut gain = vec![1.0_f32; num_frames];
+    for (f, g) in gain.iter_mut().enumerate() {
+        let base = f * channels;
+        let mut frame_peak = 0.0_f32;
+        for c in 0..channels {
+            let s = samples[base + c];
+            if s.is_finite() {
+                frame_peak = frame_peak.max(s.abs());
+            }
+        }
+        if frame_peak > CEILING {
+            *g = CEILING / frame_peak;
+        }
+    }
+    for i in (0..num_frames.saturating_sub(1)).rev() {
+        let ramped = (gain[i + 1] + attack_step).min(1.0);
+        if ramped < gain[i] {
+            gain[i] = ramped;
+        }
+    }
+    for i in 1..num_frames {
+        let released = gain[i - 1] + (1.0 - gain[i - 1]) * release_coeff;
+        if released < gain[i] {
+            gain[i] = released;
+        }
+    }
+    for (f, &g) in gain.iter().enumerate() {
+        let base = f * channels;
+        for c in 0..channels {
+            if samples[base + c].is_finite() {
+                samples[base + c] *= g;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -224,5 +282,28 @@ mod tests {
             .map(|(a, b)| (a - b) as f64 * (a - b) as f64)
             .sum();
         assert!(diff > 1e-3, "reverse+stretch should differ from stretch");
+    }
+
+    #[test]
+    fn stretched_hot_signal_is_peak_safe() {
+        // 接近满刻度（−0.2 dBFS）的复合谐波经弹性拉伸后相移色散易产生超 0 dBFS 峰值，
+        // 离线前瞻上限应将其平滑压至 −0.1 dBFS 以内。
+        let n = 48_000;
+        let mut input = Vec::with_capacity(n * 2);
+        for i in 0..n {
+            let t = i as f32 / 48_000.0;
+            let s = (0.55 * (std::f32::consts::TAU * 180.0 * t).sin()
+                + 0.35 * (std::f32::consts::TAU * 540.0 * t).sin()
+                + 0.25 * (std::f32::consts::TAU * 1260.0 * t).sin())
+            .clamp(-0.97, 0.97);
+            input.push(s);
+            input.push(s * 0.95);
+        }
+        let out = render_transformed_pcm(&input, 2, 48_000, 0.78, 0.0).unwrap();
+        let peak = out.iter().fold(0.0_f32, |m, &x| m.max(x.abs()));
+        assert!(
+            peak <= 0.99,
+            "stretched output must not exceed -0.1 dBFS, got {peak}"
+        );
     }
 }

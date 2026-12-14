@@ -677,8 +677,59 @@ pub fn render_continuous_timemap_with_seed(
         rendered.resize(target_len, 0.0);
         rendered
     };
+    let mut rendered = rendered;
+    limit_overshoot_mono(&mut rendered, sample_rate);
     report.out_len = rendered.len();
     (rendered, report)
+}
+
+/// 离线前瞻峰值安全上限（−0.1 dBFS）：仅当相移色散导致局部峰值超过上限时启动，
+/// 未超限时逐位直通；通过反向平滑起音（1.5 ms）+ 正向指数释放（50 ms）避免削波与咔哒。
+fn limit_overshoot_mono(samples: &mut [f32], sample_rate: u32) {
+    const CEILING: f32 = 0.988_553_1; // -0.1 dBFS
+    if samples.is_empty() {
+        return;
+    }
+    let mut peak = 0.0_f32;
+    for &s in samples.iter() {
+        if s.is_finite() {
+            peak = peak.max(s.abs());
+        }
+    }
+    if peak <= CEILING {
+        return;
+    }
+    let sr = f32::from(sample_rate.max(1) as u16)
+        .max(sample_rate as f32)
+        .max(1.0);
+    let attack_frames = (0.0015 * sr).max(1.0);
+    let attack_step = 1.0 / attack_frames;
+    let release_coeff = 1.0 - libm::expf(-1.0 / (0.050 * sr).max(1.0));
+    let n = samples.len();
+    let mut gain = vec![1.0_f32; n];
+    for (g, &s) in gain.iter_mut().zip(samples.iter()) {
+        let a = if s.is_finite() { s.abs() } else { 0.0 };
+        if a > CEILING {
+            *g = CEILING / a;
+        }
+    }
+    for i in (0..n.saturating_sub(1)).rev() {
+        let ramped = (gain[i + 1] + attack_step).min(1.0);
+        if ramped < gain[i] {
+            gain[i] = ramped;
+        }
+    }
+    for i in 1..n {
+        let released = gain[i - 1] + (1.0 - gain[i - 1]) * release_coeff;
+        if released < gain[i] {
+            gain[i] = released;
+        }
+    }
+    for (s, g) in samples.iter_mut().zip(gain.iter()) {
+        if s.is_finite() {
+            *s *= *g;
+        }
+    }
 }
 
 /// 门检 verdict（专家 Q11/Q15）。
@@ -729,5 +780,37 @@ pub fn gate_verdict(line_ratio: f64, core_rates: &[f64]) -> GateVerdict {
         in_range_fraction: fraction,
         out_of_hard_count: out_of_hard,
         failures,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn limit_overshoot_mono_passthrough_and_caps_peaks() {
+        let mut quiet = vec![0.25_f32, -0.5, 0.75, -0.9, 0.0];
+        let orig = quiet.clone();
+        limit_overshoot_mono(&mut quiet, 48_000);
+        assert_eq!(
+            quiet, orig,
+            "signals below ceiling must pass through bit-exact"
+        );
+
+        let mut hot = vec![0.0_f32; 4800];
+        for (i, s) in hot.iter_mut().enumerate() {
+            let phase = std::f32::consts::TAU * 220.0 * i as f32 / 48_000.0;
+            *s = 1.85 * phase.sin();
+        }
+        limit_overshoot_mono(&mut hot, 48_000);
+        let peak = hot.iter().fold(0.0_f32, |m, &x| m.max(x.abs()));
+        assert!(
+            peak <= 0.99,
+            "overshoot must be capped below -0.1 dBFS, got {peak}"
+        );
+        assert!(
+            peak > 0.85,
+            "limiting must preserve headroom without crushing level"
+        );
     }
 }
