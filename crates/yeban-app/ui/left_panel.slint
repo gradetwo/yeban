@@ -1,4 +1,4 @@
-import { Theme, BrowserItemData, Tokens, TooltipBubble, ImeAwareTextInput } from "tokens.slint";
+import { Theme, BrowserItemData, Tokens, TooltipBubble, ImeAwareTextInput, ShortcutText } from "tokens.slint";
 
 component SectionHeader inherits Rectangle {
     in property <string> title;
@@ -432,7 +432,7 @@ export component ZoneBrowserAndInspector inherits Rectangle {
                             root.switch-tab("browser");
                         }
                     }
-                    TooltipBubble { text: @tr("浏览器：音色 / 采样 / 效果链，一个入口（Cmd/Ctrl+Shift+B）"); is-visible: tab_brow_touch.has-hover; tip-offset-y: 30px; }
+                    TooltipBubble { text: @tr("浏览器：音色 / 采样 / 效果链，一个入口（{0}+Shift+B）", ShortcutText.modifier); is-visible: tab_brow_touch.has-hover; tip-offset-y: 30px; }
                 }
             }
         }

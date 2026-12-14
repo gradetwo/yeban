@@ -1,4 +1,4 @@
-import { Theme, PersonaMode, Tokens, TooltipBubble, ImeAwareTextInput } from "tokens.slint";
+import { Theme, PersonaMode, Tokens, TooltipBubble, ImeAwareTextInput, ShortcutText } from "tokens.slint";
 
 component MetronomeVolumeControl inherits Rectangle {
     in property <int> value: 100;
@@ -1251,8 +1251,8 @@ export component TransportHeaderBar inherits Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-metronome-button";
                         accessible-label: root.metronome-on
-                            ? @tr("节拍器开关：开 (Cmd/Ctrl+Alt+N)")
-                            : @tr("节拍器开关：关 (Cmd/Ctrl+Alt+N)");
+                            ? @tr("节拍器开关：开 ({0}+Alt+N)", ShortcutText.modifier)
+                            : @tr("节拍器开关：关 ({0}+Alt+N)", ShortcutText.modifier);
                         accessible-action-default => { root.toggle-metronome(); }
                         background: root.metronome-on
                             ? Tokens.accent.with-alpha(0.22)
@@ -1270,8 +1270,8 @@ export component TransportHeaderBar inherits Rectangle {
                         }
                         TooltipBubble {
                             text: root.metronome-on
-                                ? @tr("节拍器开关：开 (Cmd/Ctrl+Alt+N)")
-                                : @tr("节拍器开关：关 (Cmd/Ctrl+Alt+N)");
+                                ? @tr("节拍器开关：开 ({0}+Alt+N)", ShortcutText.modifier)
+                                : @tr("节拍器开关：关 ({0}+Alt+N)", ShortcutText.modifier);
                             is-visible: btn_metronome_touch.has-hover;
                         }
                     }
@@ -1874,7 +1874,7 @@ export component TransportHeaderBar inherits Rectangle {
                 border-color: Tokens.line;
                 accessible-role: button;
                 accessible-id: "transport-save-button";
-                accessible-label: @tr("保存工程 (Cmd/Ctrl+S)");
+                accessible-label: @tr("保存工程 ({0}+S)", ShortcutText.modifier);
                 accessible-action-default => { root.save-project(); }
 
                 save_label := Text {
@@ -1889,7 +1889,7 @@ export component TransportHeaderBar inherits Rectangle {
                     mouse-cursor: MouseCursor.pointer;
                     clicked => { root.save-project(); }
                 }
-                TooltipBubble { text: @tr("保存工程 (Cmd/Ctrl+S)"); is-visible: save_touch.has-hover; }
+                TooltipBubble { text: @tr("保存工程 ({0}+S)", ShortcutText.modifier); is-visible: save_touch.has-hover; }
             }
 
             Rectangle {
@@ -1901,7 +1901,7 @@ export component TransportHeaderBar inherits Rectangle {
                 border-color: Tokens.line;
                 accessible-role: button;
                 accessible-id: "transport-undo-button";
-                accessible-label: @tr("撤销上一步 (Cmd/Ctrl+Z)");
+                accessible-label: @tr("撤销上一步 ({0}+Z)", ShortcutText.modifier);
                 accessible-action-default => { root.undo-step(); }
                 Text {
                     text: "↶";
@@ -1916,7 +1916,7 @@ export component TransportHeaderBar inherits Rectangle {
                     mouse-cursor: MouseCursor.pointer;
                     clicked => { root.undo-step(); }
                 }
-                TooltipBubble { text: @tr("撤销上一步 (Cmd/Ctrl+Z)"); is-visible: undo_touch.has-hover; }
+                TooltipBubble { text: @tr("撤销上一步 ({0}+Z)", ShortcutText.modifier); is-visible: undo_touch.has-hover; }
             }
             Rectangle {
                 width: 30px;
@@ -1927,7 +1927,7 @@ export component TransportHeaderBar inherits Rectangle {
                 border-color: Tokens.line;
                 accessible-role: button;
                 accessible-id: "transport-redo-button";
-                accessible-label: @tr("重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)");
+                accessible-label: @tr("重做 ({0}+Shift+Z / Ctrl+Y)", ShortcutText.modifier);
                 accessible-action-default => { root.redo-step(); }
                 Text {
                     text: "↷";
@@ -1942,7 +1942,7 @@ export component TransportHeaderBar inherits Rectangle {
                     mouse-cursor: MouseCursor.pointer;
                     clicked => { root.redo-step(); }
                 }
-                TooltipBubble { text: @tr("重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)"); is-visible: redo_touch.has-hover; }
+                TooltipBubble { text: @tr("重做 ({0}+Shift+Z / Ctrl+Y)", ShortcutText.modifier); is-visible: redo_touch.has-hover; }
             }
 
             Rectangle {
@@ -2025,7 +2025,7 @@ export component TransportHeaderBar inherits Rectangle {
                             OverflowActionRow { row-id: "transport-overflow-punch-clear-row"; label: @tr("清除 Punch 打点"); activated => { root.clear-punch(); } }
                             OverflowActionRow { row-id: "transport-overflow-midi-entry-row"; label: "MIDI"; activated => { root.midi-entry(); overflow-popup.close(); } }
                             OverflowActionRow { row-id: "transport-overflow-set-loop-row"; label: @tr("按选区设循环"); activated => { root.set-loop-from-selection(); } }
-                            OverflowActionRow { row-id: "transport-overflow-metronome-row"; label: root.metronome-on ? @tr("节拍器开关：开 (Cmd/Ctrl+Alt+N)") : @tr("节拍器开关：关 (Cmd/Ctrl+Alt+N)"); activated => { root.toggle-metronome(); } }
+                            OverflowActionRow { row-id: "transport-overflow-metronome-row"; label: root.metronome-on ? @tr("节拍器开关：开 ({0}+Alt+N)", ShortcutText.modifier) : @tr("节拍器开关：关 ({0}+Alt+N)", ShortcutText.modifier); activated => { root.toggle-metronome(); } }
                             OverflowActionRow { row-id: "transport-overflow-marker-add-row"; label: @tr("添加标记"); activated => { root.marker-add(); } }
                             OverflowActionRow { row-id: "transport-overflow-marker-prev-row"; label: @tr("上一个标记"); activated => { root.marker-jump-prev(); } }
                             OverflowActionRow { row-id: "transport-overflow-marker-next-row"; label: @tr("下一个标记"); activated => { root.marker-jump-next(); } }

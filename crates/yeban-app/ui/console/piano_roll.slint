@@ -1,5 +1,5 @@
 
-import { Theme, Tokens, UiText, UiMonoText, ImeAwareTextInput } from "../tokens.slint";
+import { Theme, Tokens, UiText, UiMonoText, ImeAwareTextInput, ShortcutText } from "../tokens.slint";
 
 export component PianoRoll inherits Rectangle {
     in property <[string]> note-ulids: [];
@@ -516,7 +516,7 @@ export component PianoRoll inherits Rectangle {
                 background: vz-out.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
                 accessible-role: button;
                 accessible-id: "piano-roll-zoom-v-out";
-                accessible-label: @tr("卷帘纵向缩小音高车道（Cmd/Ctrl+↑）");
+                accessible-label: @tr("卷帘纵向缩小音高车道（{0}+↑）", ShortcutText.modifier);
                 accessible-action-default => { root.roll-zoom-step(1, false); }
                 UiText {
                     width: parent.width; height: parent.height; text: "V−";
@@ -534,7 +534,7 @@ export component PianoRoll inherits Rectangle {
                 background: vz-in.has-hover ? Tokens.bg-raised : Tokens.bg-panel-alt;
                 accessible-role: button;
                 accessible-id: "piano-roll-zoom-v-in";
-                accessible-label: @tr("卷帘纵向放大音高车道（Cmd/Ctrl+↓）");
+                accessible-label: @tr("卷帘纵向放大音高车道（{0}+↓）", ShortcutText.modifier);
                 accessible-action-default => { root.roll-zoom-step(1, true); }
                 UiText {
                     width: parent.width; height: parent.height; text: "V+";

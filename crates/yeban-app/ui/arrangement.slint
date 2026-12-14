@@ -1,4 +1,4 @@
-import { ImeAwareTextInput, Theme, TrackData, TimelineBlockData, RulerTick, Tokens, TooltipBubble, UiMonoText, UiText } from "tokens.slint";
+import { ImeAwareTextInput, Theme, TrackData, TimelineBlockData, RulerTick, Tokens, TooltipBubble, UiMonoText, UiText, ShortcutText } from "tokens.slint";
 
 component TrackContextMenuItem inherits Rectangle {
     in property <string> a11y-id;
@@ -1037,13 +1037,13 @@ export component ArrangementViewport inherits Rectangle {
                                         border-radius: 2px;
                                         accessible-role: button;
                                         accessible-id: "arrangement-zoom-h-out-button";
-                                        accessible-label: @tr("横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）");
+                                        accessible-label: @tr("横向缩小（- / {0}+- 或 Shift+Alt+滚轮）", ShortcutText.modifier);
                                         accessible-action-default => { root.zoom-h-step(false); }
                                         background: hz-out-touch.has-hover ? Tokens.skin-chip : transparent;
                                         Text { text: "↔−"; font-family: Tokens.font-ui; font-size: 12px; font-weight: 700; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
                                         hz-out-touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.zoom-h-step(false); } }
                                         TooltipBubble {
-                                            text: @tr("横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）");
+                                            text: @tr("横向缩小（- / {0}+- 或 Shift+Alt+滚轮）", ShortcutText.modifier);
                                             is-visible: hz-out-touch.has-hover;
                                             tip-offset-y: 22px;
                                         }
@@ -1054,13 +1054,13 @@ export component ArrangementViewport inherits Rectangle {
                                         border-radius: 2px;
                                         accessible-role: button;
                                         accessible-id: "arrangement-zoom-h-in-button";
-                                        accessible-label: @tr("横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）");
+                                        accessible-label: @tr("横向放大（= / {0}+= 或 Shift+Alt+滚轮）", ShortcutText.modifier);
                                         accessible-action-default => { root.zoom-h-step(true); }
                                         background: hz-in-touch.has-hover ? Tokens.skin-chip : transparent;
                                         Text { text: "↔+"; font-family: Tokens.font-ui; font-size: 12px; font-weight: 700; color: Tokens.skin-text-strong; horizontal-alignment: center; vertical-alignment: center; }
                                         hz-in-touch := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.zoom-h-step(true); } }
                                         TooltipBubble {
-                                            text: @tr("横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）");
+                                            text: @tr("横向放大（= / {0}+= 或 Shift+Alt+滚轮）", ShortcutText.modifier);
                                             is-visible: hz-in-touch.has-hover;
                                             tip-offset-y: 22px;
                                         }

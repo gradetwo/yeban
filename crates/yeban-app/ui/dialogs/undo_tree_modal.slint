@@ -1,5 +1,5 @@
 
-import { Tokens, UiText, UiMonoText, UiTitleText } from "../tokens.slint";
+import { Tokens, UiText, UiMonoText, UiTitleText, ShortcutText } from "../tokens.slint";
 
 export component UndoTreeModal inherits Rectangle {
     in property <int> node-count: 0;
@@ -252,7 +252,7 @@ export component UndoTreeModal inherits Rectangle {
                 border-color: root.can-undo ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "undo-tree-undo-button";
-                accessible-label: @tr("撤销一步 (Cmd/Ctrl+Z)");
+                accessible-label: @tr("撤销一步 ({0}+Z)", ShortcutText.modifier);
                 accessible-action-default => { root.undo-step(); }
 
                 UiText {
@@ -286,7 +286,7 @@ export component UndoTreeModal inherits Rectangle {
                 border-color: root.can-redo ? Tokens.gold : Tokens.line-strong;
                 accessible-role: button;
                 accessible-id: "undo-tree-redo-button";
-                accessible-label: @tr("重做一步 (Cmd/Ctrl+Shift+Z)");
+                accessible-label: @tr("重做一步 ({0}+Shift+Z)", ShortcutText.modifier);
                 accessible-action-default => { root.redo-step(); }
 
                 UiText {
@@ -314,7 +314,7 @@ export component UndoTreeModal inherits Rectangle {
                 y: parent.height - 32px;
                 width: parent.width - 32px;
                 height: 20px;
-                text: @tr("撤销一步与 Cmd+Z 同源 · 点击历史节点回退或前进 · Esc 关闭");
+                text: @tr("撤销一步与 {0}+Z 同源 · 点击历史节点回退或前进 · Esc 关闭", ShortcutText.modifier);
                 color: Tokens.ink-2;
                 font-size: Tokens.font-size-xs;
             }

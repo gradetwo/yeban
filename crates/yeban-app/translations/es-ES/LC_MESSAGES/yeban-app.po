@@ -148,14 +148,14 @@ msgstr "Archivo"
 msgid "打开 / 恢复工程..."
 msgstr "Abrir / restaurar proyecto..."
 
-msgid "打开 / 恢复工程... (Cmd/Ctrl+O)"
-msgstr "Abrir / restaurar proyecto... (Cmd/Ctrl+O)"
+msgid "打开 / 恢复工程... ({0}+O)"
+msgstr "Abrir / restaurar proyecto... ({0}+O)"
 
-msgid "保存工程 (Cmd/Ctrl+S)"
-msgstr "Guardar proyecto (Cmd/Ctrl+S)"
+msgid "保存工程 ({0}+S)"
+msgstr "Guardar proyecto ({0}+S)"
 
-msgid "另存为 (Cmd/Ctrl+Shift+S)"
-msgstr "Guardar como (Cmd/Ctrl+Shift+S)"
+msgid "另存为 ({0}+Shift+S)"
+msgstr "Guardar como ({0}+Shift+S)"
 
 msgid "导出音频 (WAV)..."
 msgstr "Exportar audio (WAV)..."
@@ -190,41 +190,41 @@ msgstr "Salir de Yeban"
 msgid "编辑"
 msgstr "Editar"
 
-msgid "撤销上一步 (Cmd/Ctrl+Z)"
-msgstr "Deshacer (Cmd/Ctrl+Z)"
+msgid "撤销上一步 ({0}+Z)"
+msgstr "Deshacer ({0}+Z)"
 
-msgid "重做 (Cmd/Ctrl+Shift+Z)"
-msgstr "Rehacer (Cmd/Ctrl+Shift+Z)"
+msgid "重做 ({0}+Shift+Z)"
+msgstr "Rehacer ({0}+Shift+Z)"
 
 msgid "编曲版本时光机 (Undo Tree)..."
 msgstr "Máquina del tiempo de versiones (árbol de deshacer)..."
 
-msgid "编曲版本时光机 (Undo Tree)... (Cmd/Ctrl+Shift+H)"
-msgstr "Máquina del tiempo de versiones (árbol de deshacer)... (Cmd/Ctrl+Shift+H)"
+msgid "编曲版本时光机 (Undo Tree)... ({0}+Shift+H)"
+msgstr "Máquina del tiempo de versiones (árbol de deshacer)... ({0}+Shift+H)"
 
-msgid "复制片段 (Cmd/Ctrl+C)"
-msgstr "Copiar clip (Cmd/Ctrl+C)"
+msgid "复制片段 ({0}+C)"
+msgstr "Copiar clip ({0}+C)"
 
 msgid "复制原因"
 msgstr "Copiar motivos"
 
-msgid "粘贴片段 (Cmd/Ctrl+V)"
-msgstr "Pegar clip (Cmd/Ctrl+V)"
+msgid "粘贴片段 ({0}+V)"
+msgstr "Pegar clip ({0}+V)"
 
-msgid "剪切片段 (Cmd/Ctrl+X)"
-msgstr "Cortar clip (Cmd/Ctrl+X)"
+msgid "剪切片段 ({0}+X)"
+msgstr "Cortar clip ({0}+X)"
 
-msgid "复制音符 (Cmd/Ctrl+C)"
-msgstr "Copiar notas (Cmd/Ctrl+C)"
+msgid "复制音符 ({0}+C)"
+msgstr "Copiar notas ({0}+C)"
 
-msgid "粘贴音符 (Cmd/Ctrl+V)"
-msgstr "Pegar notas (Cmd/Ctrl+V)"
+msgid "粘贴音符 ({0}+V)"
+msgstr "Pegar notas ({0}+V)"
 
-msgid "粘贴自动化 (Cmd/Ctrl+V)"
-msgstr "Pegar automatización (Cmd/Ctrl+V)"
+msgid "粘贴自动化 ({0}+V)"
+msgstr "Pegar automatización ({0}+V)"
 
-msgid "剪切音符 (Cmd/Ctrl+X)"
-msgstr "Cortar notas (Cmd/Ctrl+X)"
+msgid "剪切音符 ({0}+X)"
+msgstr "Cortar notas ({0}+X)"
 
 msgid "音符量化 (Quantize)..."
 msgstr "Cuantizar notas (Quantize)..."
@@ -235,8 +235,8 @@ msgstr "Humanizar notas..."
 msgid "AI 编曲提案抽屉 (Musical PR)..."
 msgstr "Propuestas de arreglo con IA (Musical PR)..."
 
-msgid "AI 编曲提案抽屉 (Musical PR)... (Cmd/Ctrl+Alt+A)"
-msgstr "Propuestas de arreglo con IA (Musical PR)... (Cmd/Ctrl+Alt+A)"
+msgid "AI 编曲提案抽屉 (Musical PR)... ({0}+Alt+A)"
+msgstr "Propuestas de arreglo con IA (Musical PR)... ({0}+Alt+A)"
 
 msgid "轨道"
 msgstr "Pista"
@@ -294,20 +294,20 @@ msgstr "Bucle: activado (C)"
 msgid "循环播放开关：关 (C)"
 msgstr "Bucle: desactivado (C)"
 
-msgid "节拍器开关：开 (Cmd/Ctrl+Alt+N)"
-msgstr "Interruptor del metrónomo: activado (Cmd/Ctrl+Alt+N)"
+msgid "节拍器开关：开 ({0}+Alt+N)"
+msgstr "Interruptor del metrónomo: activado ({0}+Alt+N)"
 
-msgid "节拍器开关：关 (Cmd/Ctrl+Alt+N)"
-msgstr "Interruptor del metrónomo: desactivado (Cmd/Ctrl+Alt+N)"
+msgid "节拍器开关：关 ({0}+Alt+N)"
+msgstr "Interruptor del metrónomo: desactivado ({0}+Alt+N)"
 
-msgid "预备拍：关 (Cmd/Ctrl+Alt+D)"
-msgstr "Compás de entrada: desactivado (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：关 ({0}+Alt+D)"
+msgstr "Compás de entrada: desactivado ({0}+Alt+D)"
 
-msgid "预备拍：1 小节 (Cmd/Ctrl+Alt+D)"
-msgstr "Compás de entrada: 1 compás (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：1 小节 ({0}+Alt+D)"
+msgstr "Compás de entrada: 1 compás ({0}+Alt+D)"
 
-msgid "预备拍：2 小节 (Cmd/Ctrl+Alt+D)"
-msgstr "Compás de entrada: 2 compases (Cmd/Ctrl+Alt+D)"
+msgid "预备拍：2 小节 ({0}+Alt+D)"
+msgstr "Compás de entrada: 2 compases ({0}+Alt+D)"
 
 msgid "混音"
 msgstr "Mezcla"
@@ -348,8 +348,8 @@ msgstr "Pila de dispositivos (F3 / Alt+S)"
 msgid "最大化/还原底部控制台"
 msgstr "Maximizar / restaurar la consola inferior"
 
-msgid "最大化/还原底部控制台 (Cmd/Ctrl+Alt+M)"
-msgstr "Maximizar / restaurar la consola inferior (Cmd/Ctrl+Alt+M)"
+msgid "最大化/还原底部控制台 ({0}+Alt+M)"
+msgstr "Maximizar / restaurar la consola inferior ({0}+Alt+M)"
 
 msgid "显隐左侧通道检查器 (I)"
 msgstr "Mostrar / ocultar el inspector de canal izquierdo (I)"
@@ -369,8 +369,8 @@ msgstr "Interruptor de lectura (clic para cambiar)"
 msgid "写入模式 {}"
 msgstr "Modo de escritura {}"
 
-msgid "显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"
-msgstr "Mostrar / ocultar los carriles de automatización (Cmd/Ctrl+Shift+A)"
+msgid "显示 / 隐藏自动化泳道 ({0}+Shift+A)"
+msgstr "Mostrar / ocultar los carriles de automatización ({0}+Shift+A)"
 
 msgid "诊断"
 msgstr "Diagnóstico"
@@ -404,8 +404,8 @@ msgstr "Diagnóstico acústico"
 msgid "音乐提案抽屉 (Musical PR Drawer)"
 msgstr "Cajón de propuestas musicales (Musical PR)"
 
-msgid "打开浏览器 · 音色/采样/效果 (Cmd/Ctrl+Shift+B)"
-msgstr "Abrir el explorador · Sonidos/Samples/Efectos (Cmd/Ctrl+Shift+B)"
+msgid "打开浏览器 · 音色/采样/效果 ({0}+Shift+B)"
+msgstr "Abrir el explorador · Sonidos/Samples/Efectos ({0}+Shift+B)"
 
 msgid "效果"
 msgstr "Efectos"
@@ -809,11 +809,11 @@ msgstr "Enfocado: {}"
 msgid "最大化 / 还原底部控制台"
 msgstr "Maximizar / restaurar la consola inferior"
 
-msgid "退出最大化 / 还原 [Cmd/Ctrl+Alt+M]"
-msgstr "Salir de maximizado / restaurar [Cmd/Ctrl+Alt+M]"
+msgid "退出最大化 / 还原 [{0}+Alt+M]"
+msgstr "Salir de maximizado / restaurar [{0}+Alt+M]"
 
-msgid "最大化全屏此视图 (钢琴卷帘/混音控制台) [Cmd/Ctrl+Alt+M]"
-msgstr "Maximizar esta vista a pantalla completa (Piano Roll / Mezclador) [Cmd/Ctrl+Alt+M]"
+msgid "最大化全屏此视图 (钢琴卷帘/混音控制台) [{0}+Alt+M]"
+msgstr "Maximizar esta vista a pantalla completa (Piano Roll / Mezclador) [{0}+Alt+M]"
 
 msgid "当前轨道无挂载设备"
 msgstr "La pista actual no tiene dispositivos"
@@ -1015,8 +1015,8 @@ msgstr "Nada seleccionado"
 msgid "未选中片段 · 在编曲区点一个片段"
 msgstr "Ningún clip seleccionado · Haz clic en un clip en el arreglo"
 
-msgid "浏览器：音色 / 采样 / 效果链，一个入口（Cmd/Ctrl+Shift+B）"
-msgstr "Explorador: sonidos / samples / cadenas de efectos, una sola entrada (Cmd/Ctrl+Shift+B)"
+msgid "浏览器：音色 / 采样 / 效果链，一个入口（{0}+Shift+B）"
+msgstr "Explorador: sonidos / samples / cadenas de efectos, una sola entrada ({0}+Shift+B)"
 
 msgid "片段级"
 msgstr "Nivel de clip"
@@ -1365,8 +1365,8 @@ msgstr "Abrir el cajón de revisión de propuestas de arreglo con IA"
 msgid "AI提案"
 msgstr "Propuestas de IA"
 
-msgid "节拍器 (Cmd/Ctrl + Alt + N)"
-msgstr "Metrónomo (Cmd/Ctrl + Alt + N)"
+msgid "节拍器 ({0} + Alt + N)"
+msgstr "Metrónomo ({0} + Alt + N)"
 
 msgid "Session 触发矩阵 (F5)"
 msgstr "Matriz de lanzamiento Session (F5)"
@@ -1377,8 +1377,8 @@ msgstr "Línea de tiempo de Arrangement (F6)"
 msgid "切换 Session / Arrangement (Tab, 仅画布聚焦时)"
 msgstr "Cambiar Session / Arrangement (Tab, solo con el lienzo enfocado)"
 
-msgid "AI 协作栏抽屉 (Cmd/Ctrl + Alt + A)"
-msgstr "Cajón de la barra de colaboración con IA (Cmd/Ctrl + Alt + A)"
+msgid "AI 协作栏抽屉 ({0} + Alt + A)"
+msgstr "Cajón de la barra de colaboración con IA ({0} + Alt + A)"
 
 # --- dialogs/humanize_dialog.slint ---
 
@@ -1558,8 +1558,8 @@ msgstr "Resumen de pérdidas de la última importación de archivo MIDI (clases 
 msgid "关闭时光机"
 msgstr "Cerrar la máquina del tiempo"
 
-msgid "撤销一步 (Cmd/Ctrl+Z)"
-msgstr "Deshacer un paso (Cmd/Ctrl+Z)"
+msgid "撤销一步 ({0}+Z)"
+msgstr "Deshacer un paso ({0}+Z)"
 
 msgid "撤销一步 ({} 步可撤)"
 msgstr "Deshacer un paso ({} deshacibles)"
@@ -1567,8 +1567,8 @@ msgstr "Deshacer un paso ({} deshacibles)"
 msgid "无历史可撤"
 msgstr "Nada que deshacer"
 
-msgid "重做一步 (Cmd/Ctrl+Shift+Z)"
-msgstr "Rehacer un paso (Cmd/Ctrl+Shift+Z)"
+msgid "重做一步 ({0}+Shift+Z)"
+msgstr "Rehacer un paso ({0}+Shift+Z)"
 
 msgid "重做一步 ({} 步可重做)"
 msgstr "Rehacer un paso ({} rehacibles)"
@@ -2791,14 +2791,14 @@ msgstr "Descartar y aislar el borrador"
 msgid "单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线 · Alt+单击：删除点"
 msgstr "Clic: editar/añadir punto de automatización · Mayús+clic: añadir punto · Ctrl+clic: cambiar curva · Alt+clic: eliminar punto"
 # T-FIX-983: zoom shortcut hints share one key spelling across Help/capsule/status bar.
-msgid "横向放大（= / Cmd/Ctrl+= 或 Shift+Alt+滚轮）"
-msgstr "Aumentar zoom horizontal (= o Shift+Alt+rueda) [= / Cmd/Ctrl+=]"
+msgid "横向放大（= / {0}+= 或 Shift+Alt+滚轮）"
+msgstr "Aumentar zoom horizontal (= o Shift+Alt+rueda) [= / {0}+=]"
 
-msgid "横向缩小（- / Cmd/Ctrl+- 或 Shift+Alt+滚轮）"
-msgstr "Reducir zoom horizontal (- o Shift+Alt+rueda) [= / Cmd/Ctrl+=]"
+msgid "横向缩小（- / {0}+- 或 Shift+Alt+滚轮）"
+msgstr "Reducir zoom horizontal (- o Shift+Alt+rueda) [= / {0}+=]"
 
-msgid "空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
-msgstr "Espacio reproducir/pausa · Tab mueve el foco (vista de arreglo) · F5/F6 cambia de vista · 1–5 herramientas · [ ] escucha ciega A/B · Zoom = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)"
+msgid "空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / {0}+= · - / {0}+- · Fit Arrangement (Shift+Z)"
+msgstr "Espacio reproducir/pausa · Tab mueve el foco (vista de arreglo) · F5/F6 cambia de vista · 1–5 herramientas · [ ] escucha ciega A/B · Zoom = / {0}+= · - / {0}+- · Fit Arrangement (Shift+Z)"
 
 # T-FIX-977: explicit View menu + arrangement capsule Fit entry.
 msgid "全曲总览 Fit Arrangement (Shift+Z)"
@@ -2915,8 +2915,8 @@ msgstr "Fundido de entrada a 24 ticks"
 msgid "淡出置为 24 tick"
 msgstr "Fundido de salida a 24 ticks"
 
-msgid "节拍器开关 (Cmd/Ctrl+Alt+N)"
-msgstr "Activar/desactivar metrónomo (Cmd/Ctrl+Alt+N)"
+msgid "节拍器开关 ({0}+Alt+N)"
+msgstr "Activar/desactivar metrónomo ({0}+Alt+N)"
 
 msgid "轨道 {} 推子数值（dB）"
 msgstr "Valor del fader de la pista {} (dB)"
@@ -3030,8 +3030,6 @@ msgstr "Borrar {}"
 msgid "{}（不可用：{}）"
 msgstr "{} (No disponible: {})"
 
-msgid "显示 / 隐藏自动化泳道 (Cmd+Shift+A)"
-msgstr "Mostrar / ocultar los carriles de automatización (Cmd+Shift+A)"
 
 msgid "当前工程 {} 个场景：S4 不可用"
 msgstr "El proyecto actual tiene {} escenas: S4 no disponible"
@@ -3160,8 +3158,8 @@ msgstr "{} registro(s) de deshacer anterior(es) no dibujado(s)"
 msgid "更早的 {} 个撤销记录未画出（画布只画得下最近 {} 个）"
 msgstr "{} registro(s) de deshacer anterior(es) no dibujado(s) (el lienzo solo admite los {} más recientes)"
 
-msgid "撤销一步与 Cmd+Z 同源 · 点击历史节点回退或前进 · Esc 关闭"
-msgstr "Un paso de deshacer comparte la fuente con Cmd+Z · Haz clic en un nodo del historial para retroceder o avanzar · Esc cierra"
+msgid "撤销一步与 {0}+Z 同源 · 点击历史节点回退或前进 · Esc 关闭"
+msgstr "Un paso de deshacer comparte la fuente con {0}+Z · Haz clic en un nodo del historial para retroceder o avanzar · Esc cierra"
 
 msgid "当前分支（只读；分支切换未接线）"
 msgstr "Rama actual (solo lectura; cambio de rama sin conectar)"
@@ -3187,11 +3185,11 @@ msgstr "Ampliar horizontal del piano roll (atajo + / Alt+rueda)"
 msgid "卷帘横向缩小（快捷键 - / Alt+滚轮）"
 msgstr "Reducir horizontal del piano roll (atajo - / Alt+rueda)"
 
-msgid "卷帘纵向放大音高车道（Cmd/Ctrl+↓）"
-msgstr "Ampliar vertical de los carriles de altura (Cmd/Ctrl+↓)"
+msgid "卷帘纵向放大音高车道（{0}+↓）"
+msgstr "Ampliar vertical de los carriles de altura ({0}+↓)"
 
-msgid "卷帘纵向缩小音高车道（Cmd/Ctrl+↑）"
-msgstr "Reducir vertical de los carriles de altura (Cmd/Ctrl+↑)"
+msgid "卷帘纵向缩小音高车道（{0}+↑）"
+msgstr "Reducir vertical de los carriles de altura ({0}+↑)"
 
 msgid "卷帘缩放复位 1:1"
 msgstr "Restablecer el zoom del piano roll a 1:1"
@@ -3851,8 +3849,8 @@ msgstr "EQ canal shelf agudo frecuencia (Hz)"
 msgid "通道 EQ：四段增益 / 频率 / Q"
 msgstr "EQ de canal: ganancia / frecuencia / Q 4 bandas"
 
-msgid "重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)"
-msgstr "Rehacer (Cmd/Ctrl+Shift+Z / Ctrl+Y)"
+msgid "重做 ({0}+Shift+Z / Ctrl+Y)"
+msgstr "Rehacer ({0}+Shift+Z / Ctrl+Y)"
 
 msgid "重新检测"
 msgstr "Reverificar"
@@ -4050,11 +4048,11 @@ msgid "删除映射"
 msgstr "Eliminar asignación"
 
 # --- pack67 integration additions ---
-msgid "新建空白工程 (Cmd/Ctrl+N)"
-msgstr "Nuevo proyecto en blanco (Cmd/Ctrl+N)"
+msgid "新建空白工程 ({0}+N)"
+msgstr "Nuevo proyecto en blanco ({0}+N)"
 
-msgid "+ 新建 MIDI 合成器轨 (Cmd/Ctrl+Shift+N)"
-msgstr "+ Nueva pista MIDI de sintetizador (Cmd/Ctrl+Shift+N)"
+msgid "+ 新建 MIDI 合成器轨 ({0}+Shift+N)"
+msgstr "+ Nueva pista MIDI de sintetizador ({0}+Shift+N)"
 
 msgid "上一个标记"
 msgstr "Marcador anterior"
@@ -5423,8 +5421,8 @@ msgstr "Aplicar preset «{}» a la pista {}"
 msgid "加载插件：{} → {}"
 msgstr "Cargar plugin: {} → {}"
 
-msgid "预备拍开关 (Cmd/Ctrl+Alt+D)"
-msgstr "Alternar cuenta de entrada (Cmd/Ctrl+Alt+D)"
+msgid "预备拍开关 ({0}+Alt+D)"
+msgstr "Alternar cuenta de entrada ({0}+Alt+D)"
 
 msgid "自动化写入模式：{} → {}（{} · {}）"
 msgstr "Modo de escritura de automatización: {} → {} ({} · {})"

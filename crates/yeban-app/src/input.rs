@@ -432,6 +432,23 @@ impl LogicalKey {
         }
         Some(Self::Character(char::from(b'a' + (code - 1) as u8)))
     }
+
+    /// GUI 事件文本的**唯一**解析点：带修饰键一起判（T-FIX-2019371）。
+    ///
+    /// `\u{19}` 同时是 Shift+Tab（backtab）与 Ctrl+Y 的控制字符形态：
+    /// `Ctrl`/`Cmd` 置位且非 `Alt` 时必须先按字母 `y` 解，否则
+    /// [`Self::from_text`] 把它固定解成 `Tab`，重做静默丢失；无
+    /// `Ctrl`/`Cmd`（含 Shift+Tab）时保持 `Tab` 既有行为。
+    #[must_use]
+    pub fn from_event_text(text: &str, modifiers: Modifiers) -> Option<Self> {
+        if modifiers.command()
+            && !modifiers.alt
+            && let Some(key) = Self::from_ctrl_letter_text(text)
+        {
+            return Some(key);
+        }
+        Self::from_text(text)
+    }
 }
 
 /// `[UI-NOTE-003]` 左键**拖拽**在该工具下的语义（规范矩阵的"左键拖拽"列）。
@@ -921,6 +938,15 @@ fn text_input_global_shortcut(key: LogicalKey, modifiers: Modifiers) -> bool {
     ) {
         return false;
     }
+    // AltGr 在 Windows 与多数欧洲布局上被合成为 `Ctrl+Alt`（T-FIX-2019299 F2）：
+    // 文本焦点下整组必须放行给文本输入。此前它先被本门放行、再落进全局键判定 ——
+    // `Ctrl+Alt+M/A/N/D` 命中 Ctrl 表里的 Alt 变体（控制台全屏 / AI 抽屉 / 节拍器 /
+    // 预备拍），要打的字符根本出不来。画布焦点没有文本输入，仍按全局键处理 ——
+    // 宿主侧无法把 AltGr 与本应用显式登记的 `Ctrl+Alt` 组合区分开，收紧只落在确实
+    // 会丢掉字符的文本焦点上。
+    if modifiers.ctrl && modifiers.alt {
+        return false;
+    }
     if modifiers.command()
         && !modifiers.alt
         && let Key::Character(ch) = key
@@ -975,6 +1001,22 @@ impl InputContext {
     #[must_use]
     pub fn resolve(&self, key: PhysicalKey, modifiers: Modifiers) -> Resolution {
         self.resolve_logical(key.logical(), modifiers)
+    }
+
+    /// 解析一次 GUI 按键事件（**事件文本入口** —— `key-action` 回调走这条）。
+    ///
+    /// 合成态判断必须站在文本解析**之前**（T-FIX-2019371）：非 ASCII
+    /// 合成键（如「你」）[`LogicalKey::from_text`] 解不出逻辑键，若先解析
+    /// 再判合成态，这类键永远进不了 `ConsumedByIme`，与手册「IME 组字中
+    /// 所有键整体拦截」口径不符。返回 `None` 表示文本解不出逻辑键且不在
+    /// 合成态，调用方不消费（`false`），事件继续交给文本控件。
+    #[must_use]
+    pub fn resolve_event_text(&self, text: &str, modifiers: Modifiers) -> Option<Resolution> {
+        if self.focus == Focus::TextInput && self.composing {
+            return Some(Resolution::ConsumedByIme);
+        }
+        let key = LogicalKey::from_event_text(text, modifiers)?;
+        Some(self.resolve_logical(key, modifiers))
     }
 
     /// 解析一次按键（**逻辑键入口** —— GUI 路径走这条，`N2` 裁决 (1)）。
@@ -1471,5 +1513,112 @@ mod text_focus_shortcut_tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod ctrl_y_control_char_and_ime_tests {
+    //! T-FIX-2019371（审计 T-AUDIT-20261213-091 F1/F2）：Ctrl+Y 控制字符
+    //! 形态不得解成 Tab 丢重做；IME 合成态非 ASCII 键必须被消费。
+
+    use super::{Action, Focus, InputContext, Modifiers, Resolution};
+
+    fn mods(ctrl: bool, shift: bool, alt: bool, meta: bool) -> Modifiers {
+        Modifiers {
+            ctrl,
+            shift,
+            alt,
+            meta,
+        }
+    }
+
+    #[test]
+    fn ctrl_y_control_char_text_redoes() {
+        let ctx = InputContext::new();
+        assert_eq!(
+            ctx.resolve_event_text("\u{19}", Modifiers::ctrl()),
+            Some(Resolution::Action(Action::Redo))
+        );
+    }
+
+    #[test]
+    fn cmd_y_control_char_text_redoes() {
+        let ctx = InputContext::new();
+        assert_eq!(
+            ctx.resolve_event_text("\u{19}", Modifiers::meta()),
+            Some(Resolution::Action(Action::Redo))
+        );
+    }
+
+    #[test]
+    fn ctrl_y_letter_text_still_redoes() {
+        let ctx = InputContext::new();
+        assert_eq!(
+            ctx.resolve_event_text("y", Modifiers::ctrl()),
+            Some(Resolution::Action(Action::Redo))
+        );
+        assert_eq!(
+            ctx.resolve_event_text("y", Modifiers::meta()),
+            Some(Resolution::Action(Action::Redo))
+        );
+    }
+
+    #[test]
+    fn shift_tab_control_char_keeps_existing_behavior() {
+        // \u{19} 无 Ctrl/Cmd 时是 backtab：Shift+Tab 开设备机架
+        // （SelectConsoleTab index 2），裸 \u{19} 按 Tab 三态切视图。
+        let ctx = InputContext::new();
+        assert_eq!(
+            ctx.resolve_event_text("\u{19}", mods(false, true, false, false)),
+            Some(Resolution::Action(Action::SelectConsoleTab { index: 2 }))
+        );
+        assert_eq!(
+            ctx.resolve_event_text("\u{19}", Modifiers::none()),
+            Some(Resolution::Action(Action::ToggleView))
+        );
+        assert_eq!(
+            ctx.resolve_event_text("\u{9}", mods(false, true, false, false)),
+            Some(Resolution::Action(Action::SelectConsoleTab { index: 2 }))
+        );
+    }
+
+    #[test]
+    fn alt_ctrl_y_is_not_redo() {
+        // OBS-2：Alt 不属于重做组合，Alt+Ctrl+Y 不重做（手册 ch09 已补
+        // Alt 例外一句）；控制字符形态同样不按字母 y 解。
+        let ctx = InputContext::new();
+        assert_eq!(
+            ctx.resolve_event_text("\u{19}", mods(true, false, true, false)),
+            Some(Resolution::PassThrough)
+        );
+        assert_eq!(
+            ctx.resolve_event_text("y", mods(true, false, true, false)),
+            Some(Resolution::PassThrough)
+        );
+    }
+
+    #[test]
+    fn composing_non_ascii_key_is_consumed_by_ime() {
+        let mut ctx = InputContext::new();
+        ctx.set_focus(Focus::TextInput);
+        ctx.begin_composition();
+        assert_eq!(
+            ctx.resolve_event_text("你", Modifiers::none()),
+            Some(Resolution::ConsumedByIme)
+        );
+        // 合成态所有键整体拦截：可解析的键也不例外。
+        assert_eq!(
+            ctx.resolve_event_text("y", Modifiers::ctrl()),
+            Some(Resolution::ConsumedByIme)
+        );
+    }
+
+    #[test]
+    fn non_composing_non_ascii_key_is_not_swallowed() {
+        let mut ctx = InputContext::new();
+        ctx.set_focus(Focus::TextInput);
+        assert_eq!(ctx.resolve_event_text("你", Modifiers::none()), None);
+        let canvas = InputContext::new();
+        assert_eq!(canvas.resolve_event_text("你", Modifiers::none()), None);
     }
 }

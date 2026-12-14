@@ -4895,14 +4895,22 @@ pub fn parser_census() -> Vec<(PhysicalKey, Modifiers, Resolution)> {
     out
 }
 
+/// 平台快捷键修饰键的**唯一**口径（T-FIX-2019299）：macOS 用 `Cmd`，其余平台
+/// 用 `Ctrl`。策略表/速查（[`shortcut_label_for_platform`]）与界面标签
+/// （`ShortcutText.modifier`，由 `host::apply_platform_labels` 注入）共用本函数，
+/// 所以「手册承诺 Windows 渲染 `Ctrl+`」与实际界面不会再各说各话。
+#[must_use]
+pub const fn shortcut_modifier() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Cmd"
+    } else {
+        "Ctrl"
+    }
+}
+
 /// 把规范写法里的 `Cmd/Ctrl+` 按**当前平台**折叠成单写（控件体检 §2.5 / §8 P1、
 fn shortcut_label_for_platform(label: &str) -> String {
-    let single = if cfg!(target_os = "macos") {
-        "Cmd+"
-    } else {
-        "Ctrl+"
-    };
-    label.replace("Cmd/Ctrl+", single)
+    label.replace("Cmd/Ctrl+", &format!("{}+", shortcut_modifier()))
 }
 
 /// 打印 `[UI-A11Y-001]` / `[UI-A11Y-002]` 策略表在本版本下的判定结果。

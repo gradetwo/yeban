@@ -8284,22 +8284,19 @@ pub fn wire_keys(
         // T-FIX-2015988：键盘输入派发入口的 RAII 计时。按键解析与动作执行都在主线程，
         // 长任务此前只以心跳样本出现、无法归属；此后整段派发留一条 `main_task` 样本。
         let _input_scope = crate::ui_timing::TimingScope::new("input.key_action");
-        let key = match LogicalKey::from_text(text.as_str()) {
-            Some(key) => key,
-            None => {
-                if !(ctrl || meta) || alt {
-                    return false;
-                }
-                some_or_return!(LogicalKey::from_ctrl_letter_text(text.as_str()), false)
-            }
-        };
         let modifiers = Modifiers {
             ctrl,
             shift,
             alt,
             meta,
         };
-        let resolution = context.borrow().resolve_logical(key, modifiers);
+        // T-FIX-2019371：合成态与 Ctrl 字母控制字符形态都在 input.rs 的
+        // 事件文本入口一次判清，这里不再先解析逻辑键（非 ASCII 合成键
+        // 解不出逻辑键，先解析会绕过 ConsumedByIme）。
+        let resolution = some_or_return!(
+            context.borrow().resolve_event_text(text.as_str(), modifiers),
+            false
+        );
         match resolution {
             Resolution::PassThrough => false,
             Resolution::ConsumedByIme => true,

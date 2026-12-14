@@ -1,5 +1,5 @@
-import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
-export { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
+import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData, ShortcutText } from "tokens.slint";
+export { ShortcutText, Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 
 import { TransportHeaderBar, MarkerListItem } from "transport_bar.slint";
 export { MarkerListItem } from "transport_bar.slint";
@@ -1629,11 +1629,11 @@ export component MainWindow inherits Window {
     MenuBar {
         Menu {
             title: @tr("文件");
-            MenuItem { title: @tr("新建空白工程 (Cmd/Ctrl+N)"); activated => { root.command-execute("file-new"); } }
+            MenuItem { title: @tr("新建空白工程 ({0}+N)", ShortcutText.modifier); activated => { root.command-execute("file-new"); } }
             MenuItem { title: @tr("从模板新建..."); activated => { root.command-execute("file-new-from-template"); } }
-            MenuItem { title: @tr("打开 / 恢复工程... (Cmd/Ctrl+O)"); activated => { root.command-execute("file-open"); } }
-            MenuItem { title: @tr("保存工程 (Cmd/Ctrl+S)"); activated => { root.command-execute("file-save"); } }
-            MenuItem { title: @tr("另存为 (Cmd/Ctrl+Shift+S)"); activated => { root.command-execute("file-save-as"); } }
+            MenuItem { title: @tr("打开 / 恢复工程... ({0}+O)", ShortcutText.modifier); activated => { root.command-execute("file-open"); } }
+            MenuItem { title: @tr("保存工程 ({0}+S)", ShortcutText.modifier); activated => { root.command-execute("file-save"); } }
+            MenuItem { title: @tr("另存为 ({0}+Shift+S)", ShortcutText.modifier); activated => { root.command-execute("file-save-as"); } }
             MenuItem { title: @tr("另存为模板..."); activated => { root.command-execute("file-save-as-template"); } }
             MenuItem { title: @tr("重命名工程..."); activated => { root.command-execute("file-rename-project"); } }
             MenuItem { title: @tr("工程信息..."); activated => { root.command-execute("file-project-info"); } }
@@ -1666,14 +1666,14 @@ export component MainWindow inherits Window {
         }
         Menu {
             title: @tr("编辑");
-            MenuItem { title: @tr("撤销上一步 (Cmd/Ctrl+Z)"); enabled: root.undo-can-undo; activated => { root.command-execute("undo-step"); } }
-            MenuItem { title: @tr("重做 (Cmd/Ctrl+Shift+Z)"); enabled: root.undo-can-redo; activated => { root.command-execute("redo-step"); } }
-            MenuItem { title: @tr("编曲版本时光机 (Undo Tree)... (Cmd/Ctrl+Shift+H)"); activated => { root.command-execute("toggle-undo-tree"); } }
+            MenuItem { title: @tr("撤销上一步 ({0}+Z)", ShortcutText.modifier); enabled: root.undo-can-undo; activated => { root.command-execute("undo-step"); } }
+            MenuItem { title: @tr("重做 ({0}+Shift+Z)", ShortcutText.modifier); enabled: root.undo-can-redo; activated => { root.command-execute("redo-step"); } }
+            MenuItem { title: @tr("编曲版本时光机 (Undo Tree)... ({0}+Shift+H)", ShortcutText.modifier); activated => { root.command-execute("toggle-undo-tree"); } }
             MenuSeparator {}
             MenuItem {
                 title: root.selected-note-count > 0
-                    ? @tr("复制音符 (Cmd/Ctrl+C)")
-                    : @tr("复制片段 (Cmd/Ctrl+C)");
+                    ? @tr("复制音符 ({0}+C)", ShortcutText.modifier)
+                    : @tr("复制片段 ({0}+C)", ShortcutText.modifier);
                 enabled: root.selected-note-count > 0
                     || root.selected-clip-ulid != ""
                     || root.selected-clip-ulids.length > 0;
@@ -1681,17 +1681,17 @@ export component MainWindow inherits Window {
             }
             MenuItem {
                 title: root.clipboard-has-notes
-                    ? @tr("粘贴音符 (Cmd/Ctrl+V)")
+                    ? @tr("粘贴音符 ({0}+V)", ShortcutText.modifier)
                     : root.clipboard-has-automation
-                        ? @tr("粘贴自动化 (Cmd/Ctrl+V)")
-                        : @tr("粘贴片段 (Cmd/Ctrl+V)");
+                        ? @tr("粘贴自动化 ({0}+V)", ShortcutText.modifier)
+                        : @tr("粘贴片段 ({0}+V)", ShortcutText.modifier);
                 enabled: root.clipboard-has-clip || root.clipboard-has-notes || root.clipboard-has-automation;
                 activated => { root.command-execute("edit-paste"); }
             }
             MenuItem {
                 title: root.selected-note-count > 0
-                    ? @tr("剪切音符 (Cmd/Ctrl+X)")
-                    : @tr("剪切片段 (Cmd/Ctrl+X)");
+                    ? @tr("剪切音符 ({0}+X)", ShortcutText.modifier)
+                    : @tr("剪切片段 ({0}+X)", ShortcutText.modifier);
                 enabled: root.selected-note-count > 0
                     || root.selected-clip-ulid != ""
                     || root.selected-clip-ulids.length > 0;
@@ -1713,11 +1713,11 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("鼓机步进网格 (Pattern)..."); activated => { root.command-execute("open-drum-pattern"); } }
             MenuItem { title: @tr("音高校正 (OTCP)..."); activated => { root.command-execute("open-otcp"); } }
             MenuSeparator {}
-            MenuItem { title: @tr("AI 编曲提案抽屉 (Musical PR)... (Cmd/Ctrl+Alt+A)"); activated => { root.command-execute("toggle-musical-pr"); } }
+            MenuItem { title: @tr("AI 编曲提案抽屉 (Musical PR)... ({0}+Alt+A)", ShortcutText.modifier); activated => { root.command-execute("toggle-musical-pr"); } }
         }
         Menu {
             title: @tr("轨道");
-            MenuItem { title: @tr("+ 新建 MIDI 合成器轨 (Cmd/Ctrl+Shift+N)"); activated => { root.command-execute("track-add-midi"); } }
+            MenuItem { title: @tr("+ 新建 MIDI 合成器轨 ({0}+Shift+N)", ShortcutText.modifier); activated => { root.command-execute("track-add-midi"); } }
             MenuItem { title: @tr("+ 新建音频轨"); activated => { root.command-execute("track-add-audio"); } }
             MenuItem { title: @tr("将最新导入音频摆放到当前音频轨"); activated => { root.command-execute("place-audio-clip"); } }
             MenuItem { title: @tr("将最新导入音频摆放到新音频轨（播放头）"); activated => { root.command-execute("place-audio-clip-new-track"); } }
@@ -1741,8 +1741,8 @@ export component MainWindow inherits Window {
             MenuSeparator {}
             MenuItem { title: @tr("循环播放开关 (C)"); activated => { root.command-execute("transport-loop"); } }
             MenuItem { title: @tr("跳转到循环起点"); activated => { root.command-execute("transport-jump-to-loop-start"); } }
-            MenuItem { title: @tr("节拍器开关 (Cmd/Ctrl+Alt+N)"); activated => { root.command-execute("transport-metronome"); } }
-            MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍：关 (Cmd/Ctrl+Alt+D)") : root.count-in-bars == 1 ? @tr("预备拍：1 小节 (Cmd/Ctrl+Alt+D)") : @tr("预备拍：2 小节 (Cmd/Ctrl+Alt+D)"); activated => { root.command-execute("transport-count-in"); } }
+            MenuItem { title: @tr("节拍器开关 ({0}+Alt+N)", ShortcutText.modifier); activated => { root.command-execute("transport-metronome"); } }
+            MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍：关 ({0}+Alt+D)", ShortcutText.modifier) : root.count-in-bars == 1 ? @tr("预备拍：1 小节 ({0}+Alt+D)", ShortcutText.modifier) : @tr("预备拍：2 小节 ({0}+Alt+D)", ShortcutText.modifier); activated => { root.command-execute("transport-count-in"); } }
             MenuItem { title: root.input-monitor-enabled ? @tr("输入监听开关：开") : @tr("输入监听开关：关"); activated => { root.command-execute("transport-input-monitor"); } }
             MenuItem { title: root.scroll-in-play ? @tr("滚动跟随：Scroll in Play（播放头居中）") : @tr("滚动跟随：经典 Catch（播放头贴左缘）"); activated => { root.command-execute("toggle-scroll-in-play"); } }
         }
@@ -1768,12 +1768,12 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("路由图"); activated => { root.command-execute("tab-routing"); } }
             MenuItem { title: @tr("全曲总览 Fit Arrangement (Shift+Z)"); activated => { root.command-execute("zoom-to-fit"); } }
             MenuSeparator {}
-            MenuItem { title: @tr("最大化/还原底部控制台 (Cmd/Ctrl+Alt+M)"); activated => { root.command-execute("toggle-maximize-dock"); } }
+            MenuItem { title: @tr("最大化/还原底部控制台 ({0}+Alt+M)", ShortcutText.modifier); activated => { root.command-execute("toggle-maximize-dock"); } }
             MenuItem { title: @tr("显隐左侧通道检查器 (I)"); activated => { root.command-execute("toggle-inspector"); } }
-            MenuItem { title: @tr("打开浏览器 · 音色/采样/效果 (Cmd/Ctrl+Shift+B)"); activated => { root.command-execute("toggle-browser"); } }
+            MenuItem { title: @tr("打开浏览器 · 音色/采样/效果 ({0}+Shift+B)", ShortcutText.modifier); activated => { root.command-execute("toggle-browser"); } }
             MenuItem { title: @tr("显隐 Clip 激发矩阵"); activated => { root.command-execute("toggle-clip-matrix"); } }
             MenuItem { title: @tr("显示 / 隐藏和弦轨"); activated => { root.command-execute("toggle-chord-lane"); } }
-            MenuItem { title: Tokens.is-macos ? @tr("显示 / 隐藏自动化泳道 (Cmd+Shift+A)") : @tr("显示 / 隐藏自动化泳道 (Ctrl+Shift+A)"); activated => { root.command-execute("toggle-automation"); } }
+            MenuItem { title: @tr("显示 / 隐藏自动化泳道 ({0}+Shift+A)", ShortcutText.modifier); activated => { root.command-execute("toggle-automation"); } }
             MenuItem { title: @tr("打开提案审核"); activated => { root.open-musical-pr(); } }
             MenuSeparator {}
             MenuItem { title: @tr("网格强度 · 轻（默认）"); activated => { root.command-execute("grid-strength-light"); } }

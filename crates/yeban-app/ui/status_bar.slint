@@ -1,11 +1,11 @@
 
 
-import { Tokens, UiText, UiMonoText } from "tokens.slint";
+import { Tokens, UiText, UiMonoText, ShortcutText } from "tokens.slint";
 
 export component StatusBar inherits Rectangle {
     in property <string> selection: @tr("选区 无");
     in property <string> chord: "(none)";
-    in property <string> tip: @tr("空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / Cmd/Ctrl+= · - / Cmd/Ctrl+- · Fit Arrangement (Shift+Z)");
+    in property <string> tip: @tr("空格 播放/暂停 · Tab 移焦点 (编曲视图) · F5/F6 切视图 · 1–5 工具 · [ ] A/B 盲听 · 缩放 = / {0}+= · - / {0}+- · Fit Arrangement (Shift+Z)", ShortcutText.modifier);
     in property <bool> marquee-hint-visible: false;
     in property <string> device: "—";
     in property <string> save-status: "";

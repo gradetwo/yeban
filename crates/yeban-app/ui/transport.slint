@@ -1,5 +1,5 @@
 
-import { Tokens, UiText, UiMonoText } from "tokens.slint";
+import { Tokens, UiText, UiMonoText, ShortcutText } from "tokens.slint";
 
 export component Transport inherits Rectangle {
     in property <bool> playing: false;
@@ -354,7 +354,7 @@ export component Transport inherits Rectangle {
         border-color: Tokens.playing;
         accessible-role: button;
         accessible-id: "transport-metronome-button";
-        accessible-label: @tr("节拍器 (Cmd/Ctrl + Alt + N)");
+        accessible-label: @tr("节拍器 ({0} + Alt + N)", ShortcutText.modifier);
         accessible-checkable: true;
         accessible-checked: root.metronome-on;
         accessible-action-default => { root.toggle-metronome(); }
@@ -399,7 +399,7 @@ export component Transport inherits Rectangle {
         border-color: Tokens.playing;
         accessible-role: button;
         accessible-id: "transport-metronome-narrow-button";
-        accessible-label: @tr("节拍器 (Cmd/Ctrl + Alt + N)");
+        accessible-label: @tr("节拍器 ({0} + Alt + N)", ShortcutText.modifier);
         accessible-checkable: true;
         accessible-checked: root.metronome-on;
         accessible-action-default => { root.toggle-metronome(); }
@@ -540,7 +540,7 @@ export component Transport inherits Rectangle {
         border-radius: Tokens.radius-md;
         accessible-role: button;
         accessible-id: "transport-ai-drawer-button";
-        accessible-label: @tr("AI 协作栏抽屉 (Cmd/Ctrl + Alt + A)");
+        accessible-label: @tr("AI 协作栏抽屉 ({0} + Alt + A)", ShortcutText.modifier);
         accessible-expandable: true;
         accessible-expanded: root.ai-drawer-open;
         accessible-action-default => { root.toggle-ai-drawer(); }

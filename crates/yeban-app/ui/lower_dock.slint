@@ -1,5 +1,5 @@
 import { SendDestinationPicker } from "console/send_destination_picker.slint";
-import { DeviceParamView, Theme, TrackData, EqTrackData, PianoStepRow, Tokens, TooltipBubble, UiText, UiMonoText, ImeAwareTextInput } from "tokens.slint";
+import { DeviceParamView, Theme, TrackData, EqTrackData, PianoStepRow, Tokens, TooltipBubble, UiText, UiMonoText, ImeAwareTextInput, ShortcutText } from "tokens.slint";
 import { PianoRoll } from "console/piano_roll.slint";
 import { RoutingGraphView } from "console/routing_graph.slint";
 import { AssetPoolPanel } from "console/asset_pool_panel.slint";
@@ -736,7 +736,7 @@ export component UnifiedLowerDock inherits Rectangle {
                             clicked => { root.console-maximize-toggle(); }
                         }
                         TooltipBubble {
-                            text: root.console-maximized ? @tr("退出最大化 / 还原 [Cmd/Ctrl+Alt+M]") : @tr("最大化全屏此视图 (钢琴卷帘/混音控制台) [Cmd/Ctrl+Alt+M]");
+                            text: root.console-maximized ? @tr("退出最大化 / 还原 [{0}+Alt+M]", ShortcutText.modifier) : @tr("最大化全屏此视图 (钢琴卷帘/混音控制台) [{0}+Alt+M]", ShortcutText.modifier);
                             is-visible: max_btn_touch.has-hover;
                             tip-offset-x: -80px;
                             tip-offset-y: 26px;

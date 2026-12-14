@@ -8909,8 +8909,11 @@ mod language_reproject_pending_tests {
 
 /// 把 CLI 的质感选择写进界面（`line/ui-skeuo-theme` 一期）：[`apply_theme`] 的
 pub fn apply_platform_labels(ui: &MainWindow) {
-    ui.global::<Tokens<'_>>()
-        .set_is_macos(cfg!(target_os = "macos"));
+    // 界面标签里的快捷键修饰键只在这一处注入（T-FIX-2019299）：Slint 侧
+    // 全部 `@tr("… ({0}+S)", ShortcutText.modifier)` 从这里取，
+    // 与 `cli::shortcut_modifier()` 同源，不逐处写平台判断。
+    ui.global::<crate::ui::ShortcutText<'_>>()
+        .set_modifier(crate::cli::shortcut_modifier().into());
 }
 
 /// 把 CLI 的 `--texture` 注入 `Tokens.texture`（默认 `Flat` 与 Slint 初值同值）。

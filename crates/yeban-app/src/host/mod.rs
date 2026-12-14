@@ -21,7 +21,7 @@ use crate::engine_host::{
     AuditionOutcome, DeviceOpening, EditMark, EngineHost, EngineHostError, HeartbeatReadings,
     PublishOutcome, SceneLaunchRequest, TransportDispatch,
 };
-use crate::input::{Action, Focus, InputContext, LogicalKey, Modifiers, Resolution, View};
+use crate::input::{Action, Focus, InputContext, Modifiers, Resolution, View};
 use crate::meters::{MeterRuntime, MeterSnapshot, silent_snapshot};
 use crate::scene::DemoScene;
 use crate::startup_chooser::key_signature_label;

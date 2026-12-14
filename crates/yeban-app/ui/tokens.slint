@@ -24,7 +24,6 @@ export enum TextureMode {
 export global Tokens {
     in-out property <TextureMode> texture: TextureMode.flat;
 
-    in-out property <bool> is-macos: false;
 
     out property <length> top-bar-height: 48px;
     out property <length> left-rail-width: 240px;
@@ -584,6 +583,14 @@ export struct PianoStepRow {
     step13: bool,
     step14: bool,
     step15: bool,
+}
+
+/// 平台快捷键修饰键的唯一来源（T-FIX-2019299）：macOS 显示 `Cmd`，其余平台
+/// 显示 `Ctrl`。界面里每处快捷键文案的修饰键都从这个全局取，Rust 侧
+/// `cli::shortcut_modifier()` 是同一个口径 —— 折叠逻辑只有这一处，
+/// 不在各个控件里逐处写平台判断。
+export global ShortcutText {
+    in-out property <string> modifier: "Ctrl";
 }
 
 export global Theme {
