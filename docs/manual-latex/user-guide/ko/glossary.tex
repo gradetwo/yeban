@@ -124,4 +124,32 @@
   \item[가사 타임라인(lyrics timeline)] 프로젝트 수준의 행 단위 가사 표 \texttt{project.lyrics}. 각 행은 시작 tick과 텍스트이며 트랙이 아니고, 쓰기는 MCP \texttt{setLyrics}의 전체 표 교체로 합니다.
   \item[LRC] \texttt{[mm:ss.cc]} 타임스탬프를 가진 가사 텍스트 형식. 야반은 \texttt{--export-lyrics}로 내보내고 MCP \texttt{lrcText}로 파싱해 들이며, \texttt{[length:]} 머리글 태그는 절대 만들지 않습니다.
   \item[음절(syllable)] 단일 음표에 붙은 가사 음절 \texttt{note.syllable}. 비어 있지 않으면 MIDI 내보내기에서 \texttt{FF 05}로 쓰이고 가져오기에서 다시 붙으며, LRC 내보내기에서는 행으로 합쳐집니다.
+  \item[설정] 앱 전체 환경 설정(예: 설정 $\to$ 오디오). 입력 장치와 입력 레벨처럼 이 컴퓨터에만 해당하는 선택을 보관하며 프로젝트를 따라가지 않습니다. 设置.
+  \item[원자적 저장 (atomic save)] 저장은 임시 파일에 쓴 뒤 통째로 교체하므로 도중에 실패해도 반쯤 쓰인 프로젝트가 남지 않습니다. 原子保存.
+  \item[프로젝트 템플릿 (project template)] 프로젝트를 만들 때 적용하는 기본 트랙과 장치의 묶음입니다. 템플릿으로 만들어도 템플릿 자체는 바뀌지 않습니다. 工程模板.
+  \item[트랙 헤더 (track header)] 각 트랙 왼쪽(전체를 오른쪽으로 옮길 수 있음)의 조작 열입니다. 오른쪽 클릭 메뉴에 이름 변경, 삭제, 녹음 준비, 이펙트 삽입이 있습니다. 轨道头.
+  \item[솔로 세이프 (solo safe)] 트랙 하나에 주는 예외입니다. 다른 트랙이 솔로이면 솔로도 솔로 세이프도 아닌 트랙은 무음이 되고, 솔로 세이프 트랙은 계속 소리가 납니다. 独奏安全.
+  \item[패닝 (pan)] 모노 신호를 좌우 채널로 나누는 양으로 편곡 트랙마다 조정합니다. 声像.
+  \item[클립 루프 (clip loop)] 클립 내용을 클립 길이 안에서 반복하는 것입니다. 트랜스포트의 루프 구간과는 다른 개념입니다. 片段循环.
+  \item[SFZ 샘플러 (SFZ sampler)] SFZ 설명으로 샘플 라이브러리를 읽는 악기입니다. 사용자 팩의 id에는 \texttt{user:} 접두사가 붙고 내장 팩은 삭제할 수 없습니다. SFZ 采样器.
+  \item[드럼 머신 생성 (drum generator)] 선택한 노트를 드럼 패턴으로 재배치하는 편집 명령(「편집 $\to$ 드럼 머신」)입니다. 이 버전은 음계·코드 일괄 생성을 제공하지 않습니다. 鼓机生成.
+  \item[녹음 준비 (record arm)] 트랙 헤더의 R 버튼입니다. 빨간색이면 그 오디오 트랙이 녹음을 받으며, 한 번 누르는 것이 실행 취소 가능한 편집 하나입니다. 录音准备.
+  \item[펀치 인/아웃 녹음 (punch in/out)] 펀치 구간만 녹음합니다. 펀치 인에서 시작해 펀치 아웃에서 멈추며, punch-in-ticks가 -1이면 펀치가 없는 상태입니다. 打点录音.
+  \item[에셋 풀 (media pool)] 프로젝트에 내장된 샘플 모음으로 내용 해시로 주소가 정해지고 프로젝트와 함께 저장됩니다. 资产池.
+  \item[모듈레이션 (modulation)] 신시사이저의 전역 LFO 모듈레이션(\texttt{lfo\_wave} / \texttt{lfo\_rate\_hz} / \texttt{lfo\_depth} / \texttt{lfo\_target}, 대상은 Pitch·Amplitude·Cutoff)입니다. 전용 노브는 없고 프로젝트 JSON이나 프리셋으로 설정합니다. 调制.
+  \item[보조 센드 (aux send)] 채널 신호를 보조/리턴 버스로 보내는 양으로 보통 리버브 하나를 함께 쓸 때 씁니다. 辅助发送.
+  \item[라우드니스 미터 (LUFS loudness meter)] 마스터 영역에서 전체 라우드니스를 LUFS로 보여 주는 미터입니다. 내보내기 영수증도 같은 값을 보고합니다. 响度表.
+  \item[네이티브 프리셋 (native presets)] 「파일 $\to$ 네이티브 프리셋 라이브러리」로 저장하고 불러오는 장치 프리셋 묶음입니다. 자동화와 MCP에서는 정규 파라미터 이름을 씁니다. 原生预设库.
+  \item[스템 내보내기 (stems export)] 트랙마다 파일 하나를 내보냅니다(마스터 버스는 파일을 만들지 않고 건너뛴 목록에만 이름이 오릅니다). 음소거·솔로를 지우고 마스터 버스 장치를 건너뜁니다. 分轨导出.
+  \item[TPDF 디더 (dithering)] 비트 깊이를 낮춰 내보낼 때 더하는 삼각 분포 디더로 양자화 왜곡을 피합니다. TPDF 抖动.
+  \item[트루 피크 상한 (true peak ceiling)] 내보내기 옵션 \texttt{--true-peak-ceiling}으로 단위는 dBTP이며 $\le 0$이어야 합니다. 상한이 우선하면 게인을 낮추고, 상한만으로는 라우드니스를 올리지 않습니다. 真峰值上限.
+  \item[라우드니스 정규화 (loudness normalization)] 내보내기 옵션 \texttt{--loudness-target}으로 라우드니스를 목표 LUFS에 맞춥니다. 响度归一化.
+  \item[마스터링 클리퍼 (mastering clipper)] 내보내기 옵션 \texttt{--mastering-clipper}로 내보내기 사슬 끝에서 지정대로 피크를 눌러 줍니다. 母带削波.
+  \item[표준 MIDI 파일 (SMF)] 널리 쓰이는 MIDI 교환 형식입니다. 「파일 $\to$ MIDI 파일 내보내기」가 현재 프로젝트를 SMF로 씁니다. 标准 MIDI 文件.
+  \item[MusicXML 가져오기] MusicXML 악보에서 노트를 프로젝트로 읽어 오는 경로입니다(「파일 $\to$ MusicXML 가져오기」). MusicXML 导入.
+  \item[단축키 (keyboard shortcuts)] 9장의 키 표입니다. macOS에서 F1--F10은 기본이 시스템 키라 여기 적힌 배정을 쓰려면 Fn을 함께 눌러야 합니다. 快捷键.
+  \item[재생 헤드 따라가기 (playhead follow)] 선택한 클립을 재생 헤드 위치에서 나누는 명령이며 단축키는 Cmd/Ctrl+T입니다. 播放头跟随.
+  \item[MCP 도구 표면] AI 에이전트용 MCP 진입점으로 GUI, TUI, CLI와 같은 프로젝트를 다룹니다. MCP 工具面.
+  \item[문제 해결 (troubleshooting)] 신호 경로, 로그, 내보내기 영수증으로 문제를 좁히는 장입니다. 故障排查.
+  \item[진단 패키지 (diagnostic bundle)] 지원용으로 로그와 설정을 묶어 내보낸 자료입니다. 내보내기 진단과는 다릅니다. 诊断包.
 \end{description}

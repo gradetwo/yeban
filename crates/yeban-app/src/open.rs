@@ -695,13 +695,85 @@ const OPEN_FAILED_WRAPPER_IN: [&str; 9] = [
     "`{1}` konnte nicht geöffnet werden (das aktuelle Projekt wurde überhaupt nicht verändert): {2}",
 ];
 
+/// 打开失败 · 文件不存在（T-FIX-2019583：直白说法 + 下一步）。
+const OPEN_NOT_FOUND_IN: [&str; 9] = [
+    "找不到这个文件，它可能已被移动或删除。请检查路径是否正确，或从「文件」菜单重新打开工程。",
+    "This file could not be found. It may have been moved or deleted. Check that the path is correct, or open a project from the File menu.",
+    "Ce fichier est introuvable. Il a peut-être été déplacé ou supprimé. Vérifiez le chemin, ou ouvrez un projet depuis le menu Fichier.",
+    "No se encontró este archivo. Puede que se haya movido o eliminado. Compruebe la ruta o abra un proyecto desde el menú Archivo.",
+    "Este arquivo não foi encontrado. Ele pode ter sido movido ou excluído. Verifique o caminho ou abra um projeto pelo menu Arquivo.",
+    "このファイルが見つかりません。移動または削除された可能性があります。パスを確認するか、「ファイル」メニューからプロジェクトを開いてください。",
+    "이 파일을 찾을 수 없습니다. 이동되었거나 삭제되었을 수 있습니다. 경로를 확인하거나 「파일」 메뉴에서 프로젝트를 열어 주세요.",
+    "Файл не найден. Возможно, он был перемещён или удалён. Проверьте путь или откройте проект через меню «Файл».",
+    "Diese Datei wurde nicht gefunden. Sie wurde möglicherweise verschoben oder gelöscht. Prüfen Sie den Pfad oder öffnen Sie ein Projekt über das Menü „Datei“.",
+];
+
+/// 打开失败 · 读文件失败（`{1}` = 系统给出的原因）。
+const OPEN_IO_FAILED_IN: [&str; 9] = [
+    "读不了这个文件（{1}）。请确认文件可读、磁盘可用后重试，或从「文件」菜单打开其他工程。",
+    "This file could not be read ({1}). Make sure the file is readable and the disk is available, then try again, or open another project from the File menu.",
+    "Ce fichier n’a pas pu être lu ({1}). Vérifiez que le fichier est lisible et le disque disponible, puis réessayez, ou ouvrez un autre projet depuis le menu Fichier.",
+    "No se pudo leer este archivo ({1}). Compruebe que el archivo se puede leer y el disco está disponible, inténtelo de nuevo o abra otro proyecto desde el menú Archivo.",
+    "Não foi possível ler este arquivo ({1}). Verifique se o arquivo pode ser lido e o disco está disponível, tente de novo ou abra outro projeto pelo menu Arquivo.",
+    "このファイルを読み取れませんでした（{1}）。ファイルが読み取り可能でディスクが利用できるか確認して再試行するか、「ファイル」メニューから別のプロジェクトを開いてください。",
+    "이 파일을 읽을 수 없습니다({1}). 파일을 읽을 수 있고 디스크를 사용할 수 있는지 확인한 뒤 다시 시도하거나, 「파일」 메뉴에서 다른 프로젝트를 열어 주세요.",
+    "Не удалось прочитать файл ({1}). Убедитесь, что файл доступен для чтения, а диск доступен, повторите попытку или откройте другой проект через меню «Файл».",
+    "Diese Datei konnte nicht gelesen werden ({1}). Stellen Sie sicher, dass die Datei lesbar und das Laufwerk verfügbar ist, versuchen Sie es erneut oder öffnen Sie ein anderes Projekt über das Menü „Datei“.",
+];
+
+/// 打开失败 · 不是 `.yeban` 工程文件（解析细节只进诊断日志，T-FIX-2019583）。
+const OPEN_NOT_CONTAINER_IN: [&str; 9] = [
+    "这不是 Yeban 工程文件（.yeban），无法打开。请确认选对了文件，或从「文件」菜单打开 .yeban 工程。详细原因已写入日志。",
+    "This is not a Yeban project file (.yeban), so it cannot be opened. Make sure you picked the right file, or open a .yeban project from the File menu. Details were written to the log.",
+    "Ce n’est pas un fichier de projet Yeban (.yeban), il ne peut donc pas être ouvert. Vérifiez que vous avez choisi le bon fichier, ou ouvrez un projet .yeban depuis le menu Fichier. Les détails ont été écrits dans le journal.",
+    "Este no es un archivo de proyecto de Yeban (.yeban), así que no se puede abrir. Compruebe que eligió el archivo correcto o abra un proyecto .yeban desde el menú Archivo. Los detalles se escribieron en el registro.",
+    "Este não é um arquivo de projeto do Yeban (.yeban), por isso não pode ser aberto. Verifique se escolheu o arquivo certo ou abra um projeto .yeban pelo menu Arquivo. Os detalhes foram gravados no registro.",
+    "これは Yeban プロジェクトファイル（.yeban）ではないため開けません。正しいファイルを選んだか確認するか、「ファイル」メニューから .yeban プロジェクトを開いてください。詳細はログに書き込まれました。",
+    "Yeban 프로젝트 파일(.yeban)이 아니어서 열 수 없습니다. 올바른 파일을 선택했는지 확인하거나 「파일」 메뉴에서 .yeban 프로젝트를 열어 주세요. 자세한 내용은 로그에 기록되었습니다.",
+    "Это не файл проекта Yeban (.yeban), поэтому его нельзя открыть. Убедитесь, что выбран правильный файл, или откройте проект .yeban через меню «Файл». Подробности записаны в журнал.",
+    "Dies ist keine Yeban-Projektdatei (.yeban) und kann daher nicht geöffnet werden. Stellen Sie sicher, dass Sie die richtige Datei gewählt haben, oder öffnen Sie ein .yeban-Projekt über das Menü „Datei“. Einzelheiten wurden ins Protokoll geschrieben.",
+];
+
+/// 打开失败 · 工程文件损坏/不完整（容器裁决细节只进诊断日志，T-FIX-2019583）。
+const OPEN_CONTAINER_REJECTED_IN: [&str; 9] = [
+    "这个工程文件损坏或不完整，无法打开。请换一份备份重试，或从「文件」菜单打开其他工程。详细原因已写入日志。",
+    "This project file is damaged or incomplete and cannot be opened. Try a backup copy, or open another project from the File menu. Details were written to the log.",
+    "Ce fichier de projet est endommagé ou incomplet et ne peut pas être ouvert. Essayez une copie de sauvegarde, ou ouvrez un autre projet depuis le menu Fichier. Les détails ont été écrits dans le journal.",
+    "Este archivo de proyecto está dañado o incompleto y no se puede abrir. Pruebe con una copia de seguridad o abra otro proyecto desde el menú Archivo. Los detalles se escribieron en el registro.",
+    "Este arquivo de projeto está danificado ou incompleto e não pode ser aberto. Tente uma cópia de segurança ou abra outro projeto pelo menu Arquivo. Os detalhes foram gravados no registro.",
+    "このプロジェクトファイルは破損しているか不完全なため開けません。バックアップを試すか、「ファイル」メニューから別のプロジェクトを開いてください。詳細はログに書き込まれました。",
+    "이 프로젝트 파일이 손상되었거나 불완전하여 열 수 없습니다. 백업본을 시도하거나 「파일」 메뉴에서 다른 프로젝트를 열어 주세요. 자세한 내용은 로그에 기록되었습니다.",
+    "Файл проекта повреждён или неполон, открыть его нельзя. Попробуйте резервную копию или откройте другой проект через меню «Файл». Подробности записаны в журнал.",
+    "Diese Projektdatei ist beschädigt oder unvollständig und kann nicht geöffnet werden. Versuchen Sie es mit einer Sicherungskopie oder öffnen Sie ein anderes Projekt über das Menü „Datei“. Einzelheiten wurden ins Protokoll geschrieben.",
+];
+
 /// 打开失败的错误按当前界面语言写给用户看（T-FIX-2006677）。
+/// 非版本类错误同样人话化（T-FIX-2019583）：不存在/非容器/损坏给下一步，
+/// 容器解析细节只进诊断日志，不拼进用户句。
 #[must_use]
 pub fn describe_open_error_in(error: &OpenError, lang: Language) -> String {
+    let index = language_index(lang);
+    match error {
+        OpenError::Io { source, .. } => {
+            return if source.kind() == std::io::ErrorKind::NotFound {
+                OPEN_NOT_FOUND_IN[index].to_owned()
+            } else {
+                fill(OPEN_IO_FAILED_IN[index], &[&source.to_string()])
+            };
+        }
+        OpenError::NotAYebanContainer { container, .. } => {
+            eprintln!("open rejected, not a .yeban container: {container}");
+            return OPEN_NOT_CONTAINER_IN[index].to_owned();
+        }
+        OpenError::Container(container) if error.version_too_new().is_none() => {
+            eprintln!("open rejected by container check: {container}");
+            return OPEN_CONTAINER_REJECTED_IN[index].to_owned();
+        }
+        _ => {}
+    }
     let Some((kind, required, supported)) = error.version_too_new() else {
         return error.to_string();
     };
-    let index = language_index(lang);
     let required = required.to_string();
     let supported = supported.to_string();
     match kind {

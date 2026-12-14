@@ -124,4 +124,35 @@
   \item[Text-Zeitachse (lyrics timeline)] Die zeilenbasierte Liedtext-Tabelle auf Projektebene, \texttt{project.lyrics}, jede Zeile ein Start-Tick plus Text; keine Spur, geschrieben durch das Ersetzen der ganzen Tabelle per MCP \texttt{setLyrics}.
   \item[LRC] Ein Liedtextformat mit \texttt{[mm:ss.cc]}-Zeitstempeln; Yeban exportiert es per \texttt{--export-lyrics}, parst es per MCP \texttt{lrcText} ein und erzeugt niemals ein Kopf-Tag \texttt{[length:]}.
   \item[Silbe (syllable)] Eine an eine einzelne Note gehängte Liedtext-Silbe, \texttt{note.syllable}; nicht-leer schreibt der MIDI-Export sie als \texttt{FF 05}, der Import hängt sie wieder an, und der LRC-Export führt Silben zu Zeilen zusammen.
+  \item[Einstellungen] Anwendungsweite Voreinstellungen (z. B. Einstellungen $\to$ Audio) mit gerätelokalen Angaben wie Eingabegerät und Eingangspegel; sie wandern nicht mit dem Projekt. 设置.
+  \item[Arrangierbereich] Die mittlere Arbeitsfläche, in der Spuren als Zeilen und die Zeit als Spalten liegen. 编曲区.
+  \item[Rückgängig / Zeitmaschine (time machine / undo history)] Stapel der Projektänderungen, den Rückgängig und Wiederholen ablaufen; am Speicherpunkt steht wieder „gespeichert“. 撤销历史.
+  \item[Projektvorlage] Vorgegebene Spur- und Gerätemenge, die beim Anlegen eines Projekts angewandt wird; Anlegen aus einer Vorlage ändert die Vorlage nicht. 工程模板.
+  \item[Atomares Speichern] Beim Speichern wird eine temporäre Datei geschrieben und als Ganzes ersetzt; ein Abbruch hinterlässt nie ein halbes Projekt. 原子保存.
+  \item[Abtastrate] Abtastungen pro Sekunde des Projekts (z. B. 44100 oder 48000 Hz); sie bestimmt die zeitliche Auflösung der Audiodaten. 采样率.
+  \item[Aux-Bus] Zusätzlicher Summenbus, in den Spuren über Sends einspeisen und dessen Bearbeitung zurück in die Summe läuft. 辅助总线.
+  \item[Panorama (Pan)] Verteilung eines Monosignals zwischen linkem und rechtem Kanal, je Arrangierspur einstellbar. 声像.
+  \item[Spur-Header] Steuerspalte links an jeder Spur (kann nach rechts wandern); ihr Kontextmenü enthält Umbenennen, Löschen, Aufnahmebereitschaft und Effekt einfügen. 轨道头.
+  \item[Clip-Loop] Wiederholung des Clipinhalts innerhalb der Cliplänge; nicht zu verwechseln mit dem Zyklusbereich der Transportleiste. 片段循环.
+  \item[SFZ-Sampler] Instrument, das Samplebibliotheken aus SFZ-Beschreibungen lädt; Anwenderpakete tragen die id \texttt{user:}, eingebaute Pakete sind nicht löschbar. SFZ 采样器.
+  \item[Quantisierung] Einrasten von Notenzeiten auf das Raster. 量化.
+  \item[Drum Machine] Bearbeitungsbefehl „Bearbeiten $\to$ Drum Machine“, der gewählte Noten nach einem Drum-Muster umsetzt; eine Stapelerzeugung von Skalen oder Akkorden gibt es in dieser Version nicht. 鼓机生成.
+  \item[Medienpool] Die im Projekt eingebetteten Samples, über den Inhaltshash adressiert und zusammen mit dem Projekt gespeichert. 资产池.
+  \item[Aufnahmebereitschaft (Arm)] Die R-Schaltfläche im Spur-Header; rot bedeutet, dass die Audiospur aufnimmt, und jeder Klick ist eine rückgängig machbare Änderung. 录音准备.
+  \item[Count-in (count-in)] Vorgezählte Takte vor dem Aufnahmestart; getrennt vom Metronom geschaltet, Tastenkürzel Cmd/Ctrl+Alt+D. 预备拍.
+  \item[Modulation] Globale LFO-Modulation des Synth (\texttt{lfo\_wave} / \texttt{lfo\_rate\_hz} / \texttt{lfo\_depth} / \texttt{lfo\_target} auf Pitch, Amplitude oder Cutoff); kein eigener Regler, einstellbar über Projekt-JSON oder eine Voreinstellung. 调制.
+  \item[Aux-Send] Sendemenge, mit der ein Kanal Signal in einen Aux-/Return-Bus einspeist, meist um eine Hallfahne zu teilen. 辅助发送.
+  \item[Lautheit (LUFS)] Anzeige im Masterbereich, die die Gesamtlautheit in LUFS zeigt; Exportbelege nennen dieselbe Größe. 响度表.
+  \item[Native Presets] Gerätevoreinstellungen, die über Datei $\to$ native Presetbibliothek gespeichert und geladen werden; Automatisierung und MCP nutzen die kanonischen Parameternamen. 原生预设库.
+  \item[TPDF-Dithering] Dither mit Dreiecksverteilung beim Export in geringere Bittiefe, um Quantisierungsverzerrung zu vermeiden. TPDF 抖动.
+  \item[True-Peak-Deckel] Exportoption \texttt{--true-peak-ceiling} in dBTP, muss $\le 0$ sein; greift sie, wird der Pegel gesenkt, und ein Deckel allein hebt die Lautheit nie an. 真峰值上限.
+  \item[Loudness-Normalisierung] Exportoption \texttt{--loudness-target}, die die Lautheit auf den Ziel-LUFS-Wert bringt. 响度归一化.
+  \item[Mastering-Clipper] Exportoption \texttt{--mastering-clipper}, die Spitzen am Ende der Exportkette nach Vorgabe begrenzt. 母带削波.
+  \item[Stem-Export] Export einer Datei je Spur (der Masterbus erzeugt keine Datei und wird nur in der Übersprungen-Liste genannt); er löscht Mute/Solo und überspringt Masterbus-Geräte. 分轨导出.
+  \item[Standard-MIDI-Datei (SMF)] Gängiges MIDI-Austauschformat; Datei $\to$ MIDI-Datei exportieren schreibt das Projekt als SMF. 标准 MIDI 文件.
+  \item[MusicXML-Import] Importweg, der Noten aus einer MusicXML-Partitur ins Projekt liest (Datei $\to$ MusicXML importieren). MusicXML 导入.
+  \item[Tastaturkürzel] Tastentabelle in Kapitel 9; unter macOS sind F1--F10 standardmäßig Systemtasten und brauchen Fn, um die dortigen Belegungen auszulösen. 快捷键.
+  \item[MCP-Werkzeugfläche] MCP-Zugang für KI-Agenten; er bedient dasselbe Projekt wie GUI, TUI und CLI. MCP 工具面.
+  \item[Diagnosepaket] Gepackte Sammlung von Protokollen und Konfiguration für den Support; nicht zu verwechseln mit der Exportdiagnose. 诊断包.
+  \item[Fehlerbehebung] Kapitel, das Probleme über Signalkette, Protokolle und Exportbelege eingrenzt. 故障排查.
 \end{description}

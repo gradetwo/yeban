@@ -267,9 +267,11 @@ pub fn buffer_switch_success_text(frames: u32, fixed_block_accepted: bool) -> St
 }
 
 /// 缓冲切换失败提示：已回退三处（设置/面板下标/走带栏读数）。
+/// backend error 原文只进诊断日志，用户句不混英文技术细节（T-FIX-2019583）。
 #[must_use]
 pub fn buffer_switch_failure_text(error: &str) -> String {
-    crate::trf!("切换缓冲大小失败：{}；已回退到原档位", error)
+    eprintln!("buffer size switch failed: {error}");
+    crate::tr!("切换缓冲大小失败：当前设备不支持这个档位，已回退到原档位。详细原因已写入日志。")
 }
 
 /// 无工程时只保存档位、下次打开工程生效的提示。
@@ -307,10 +309,9 @@ mod tests {
             buffer_switch_pending_text(256),
             "正在切换缓冲大小为 256 帧…"
         );
-        assert_eq!(
-            buffer_switch_failure_text("boom"),
-            "切换缓冲大小失败：boom；已回退到原档位"
-        );
+        let failure = buffer_switch_failure_text("audio backend error: boom");
+        assert!(failure.contains("已回退到原档位"), "{failure}");
+        assert!(!failure.contains("backend error"), "{failure}");
         assert_eq!(
             buffer_switch_saved_text(256),
             "缓冲大小已保存为 256 帧（下次打开工程时生效）。"

@@ -1693,7 +1693,10 @@ export component TransportHeaderBar inherits Rectangle {
 
                     if !root.compact : Rectangle {
                         height: 24px;
-                        width: 74px;
+                        // T-FIX-2019583：标签按译文 preferred-width 加宽
+                        // （英文 "Launch quantization" 在固定 74px 下截断），
+                        // 与打开/保存按钮同口径；compact 层仍折入溢出菜单。
+                        width: Math.max(74px, quantization_label.preferred-width + 12px);
                         accessible-role: button;
                         accessible-id: "transport-launch-quantization-button";
                         accessible-label: @tr("启动量化");
@@ -1704,7 +1707,7 @@ export component TransportHeaderBar inherits Rectangle {
 
                         VerticalLayout {
                             alignment: center;
-                            Text {
+                            quantization_label := Text {
                                 text: @tr("启动量化");
                                 font-family: Tokens.font-mono;
                                 font-size: 8.5px;

@@ -3810,8 +3810,10 @@ pub(super) fn apply_pending_template_scan(ui: &MainWindow) -> bool {
     }
     ui.set_startup_scan_in_flight(false);
     if let Some(first) = first_warning {
-        let message = format!(
-            "模板扫描完成：{entries} 条，{warnings} 处警告（原因见「工程模板 / 我的模板」列表上方）"
+        let message = crate::trf!(
+            "模板扫描完成：{} 条，{} 处警告（原因见「工程模板 / 我的模板」列表上方）",
+            entries,
+            warnings
         );
         let receipt = module_receipt(
             "startup-chooser",
@@ -3821,7 +3823,7 @@ pub(super) fn apply_pending_template_scan(ui: &MainWindow) -> bool {
         ui.set_startup_scan_status(message.into());
         ui.set_startup_scan_warning(true);
     } else {
-        let message = format!("模板扫描完成：{entries} 条");
+        let message = crate::trf!("模板扫描完成：{} 条", entries);
         let receipt = module_receipt(
             "startup-chooser",
             &["outcome=ok".to_owned(), format!("templates={entries}")],

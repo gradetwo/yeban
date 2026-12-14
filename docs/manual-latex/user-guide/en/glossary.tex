@@ -124,4 +124,31 @@
   \item[lyrics timeline] The project-level, line-based lyric table \texttt{project.lyrics}, each line a start tick plus text; not a track, written by MCP \texttt{setLyrics} whole-table replacement.
   \item[LRC] A lyric text format with \texttt{[mm:ss.cc]} timestamps; Yeban exports it via \texttt{--export-lyrics} and parses it in via MCP \texttt{lrcText}, and never produces a \texttt{[length:]} header tag.
   \item[syllable] A lyric syllable attached to a single note, \texttt{note.syllable}; when non-empty, MIDI export writes it as \texttt{FF 05}, import attaches it back, and LRC export converges syllables into lines.
+  \item[settings] App-wide preferences (e.g. settings $\to$ audio) holding machine-local choices such as the input device and input level; it does not travel with the project. 设置.
+  \item[atomic save] Saving writes a temporary file and swaps it in whole, so a failure mid-write never leaves half a project on disk. 原子保存.
+  \item[project template] A preset set of tracks and devices applied when creating a project; creating from a template leaves the template itself unchanged. 工程模板.
+  \item[track header] The per-track control column at the left (it can be moved to the right); its context menu carries rename, delete, record arm and insert effect. 轨道头.
+  \item[solo safe] An exemption on one track: while any other track is soloed, tracks that are neither soloed nor solo-safe stay silent, while solo-safe ones still sound. 独奏安全.
+  \item[pan] Distribution of a mono signal between the left and right channels, adjusted on each arrangement track. 声像.
+  \item[clip loop] Repeating a clip's content within the clip length; a different thing from the transport's cycle range. 片段循环.
+  \item[clip mute] Muting exactly one clip, unlike track mute, which silences the whole track. 片段静音.
+  \item[SFZ sampler] An instrument loading sample libraries from SFZ descriptions; user packs carry the \texttt{user:} id prefix and built-in packs cannot be deleted. SFZ 采样器.
+  \item[record arm] The R button on a track header; red means that audio track will capture recording, and each click is one undoable edit. 录音准备.
+  \item[punch-in / punch-out recording] Recording only inside the punch range: capture starts at punch-in and stops at punch-out; punch-in-ticks of -1 means no punch is set. 打点录音.
+  \item[media pool] The samples embedded in a project, addressed by content hash and stored together with the project. 资产池.
+  \item[modulation] The synth's global LFO modulation (\texttt{lfo\_wave} / \texttt{lfo\_rate\_hz} / \texttt{lfo\_depth} / \texttt{lfo\_target}, targeting Pitch, Amplitude or Cutoff); there is no dedicated knob, so it is set through project JSON or a preset. 调制.
+  \item[aux send] The send amount that feeds a channel's signal into an aux/return bus, typically to share one reverb. 辅助发送.
+  \item[loudness meter (LUFS)] The master-section meter reading overall loudness in LUFS; export receipts report the same quantity. 响度表.
+  \item[native presets] The set of device presets saved and recalled via file $\to$ native preset library; automation and MCP must use the canonical parameter names. 原生预设库.
+  \item[stem export] Exporting one file per track (the master bus produces no file and is only named in the skipped list); it clears mute/solo and skips master-bus devices. 分轨导出.
+  \item[TPDF dither] Triangular-PDF dither added when exporting to a lower bit depth, to avoid quantization distortion. TPDF 抖动.
+  \item[true peak ceiling] The export option \texttt{--true-peak-ceiling} in dBTP and must be $\le 0$; when it wins it lowers gain, and a ceiling alone never raises loudness. 真峰值上限.
+  \item[loudness normalization] The export option \texttt{--loudness-target}, normalising loudness to the target LUFS. 响度归一化.
+  \item[mastering clipper] The export option \texttt{--mastering-clipper}, clamping peaks to the given spec at the end of the export chain. 母带削波.
+  \item[Standard MIDI File (SMF)] The common MIDI interchange format; file $\to$ export MIDI file writes the current project as an SMF. 标准 MIDI 文件.
+  \item[MusicXML import] The import path that reads notes from a MusicXML score into the project (file $\to$ import MusicXML). MusicXML 导入.
+  \item[keyboard shortcuts] The key table in chapter 9; on macOS F1--F10 are system keys by default and need Fn to trigger the bindings listed here. 快捷键.
+  \item[MCP tool surface] The MCP entry point for AI agents; it operates the same project as the desktop GUI, the terminal TUI and the CLI. MCP 工具面.
+  \item[troubleshooting] The chapter that locates problems through the signal chain, the logs and the export receipts. 故障排查.
+  \item[diagnostic bundle] A packaged set of logs and configuration for support; not the same thing as export diagnostics. 诊断包.
 \end{description}

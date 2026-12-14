@@ -4433,8 +4433,6 @@ msgstr "Abtastrate auf {} geändert (angewendet und gespeichert)."
 msgid "采样率已保存为 {}（下次打开工程时生效）。"
 msgstr "Abtastrate als {} gespeichert (wirkt beim nächsten Öffnen des Projekts)."
 
-msgid "切换采样率失败：{}；已回退到原采样率"
-msgstr "Abtastrate konnte nicht geändert werden: {}; ursprüngliche Rate wiederhergestellt"
 
 msgid "跟随工程"
 msgstr "Projekt folgen"
@@ -5442,8 +5440,6 @@ msgstr "Puffergröße auf {} Frames gewechselt (wirksam und gespeichert)."
 msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
 msgstr "Das Gerät hat den festen {}-Frame-Puffer nicht akzeptiert; mit Backend-Standard geöffnet (Stufe gespeichert, tatsächlicher Puffer in der Statuszeile)."
 
-msgid "切换缓冲大小失败：{}；已回退到原档位"
-msgstr "Puffergröße wechseln fehlgeschlagen: {}; auf die vorherige Puffergröße zurückgefallen"
 
 msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
 msgstr "Puffergröße als {} Frames gespeichert (wirksam beim nächsten Öffnen eines Projekts)."
@@ -5899,8 +5895,8 @@ msgstr "Überzählige Bytes nach der Nutzlast"
 msgid "最粗层必须只有 1 个桶"
 msgstr "Die gröbste Ebene muss genau 1 Bucket enthalten"
 
-msgid "获取排他写建议锁"
-msgstr "Erwerb der exklusiven Schreib-Advisory-Sperre"
+msgid "确认工程文件没有被其他程序占用"
+msgstr "prüfen, ob die Projektdatei von einem anderen Programm verwendet wird"
 
 msgid "原子重命名"
 msgstr "atomares Umbenennen"
@@ -6450,6 +6446,42 @@ msgstr "Spur „{}“ als „{}“ dupliziert (Strg+Z zum Rückgängigmachen)"
 
 msgid "[yeban-app] 复制轨：权威会话此刻没有活跃工程"
 msgstr "[yeban-app] Spur duplizieren: Die maßgebliche Sitzung hat derzeit kein aktives Projekt"
+# --- error copy humanization (T-FIX-2019583) ---
+msgid "模板扫描完成：{} 条，{} 处警告（原因见「工程模板 / 我的模板」列表上方）"
+msgstr "Vorlagen-Scan abgeschlossen: {} Einträge, {} Warnungen (Gründe siehe oben in der Liste „Projektvorlagen / Meine Vorlagen“)"
+
+msgid "模板扫描完成：{} 条"
+msgstr "Vorlagen-Scan abgeschlossen: {} Einträge"
+
+msgid "自动保存已暂停："
+msgstr "Automatisch speichern pausiert: "
+
+msgid "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+msgstr "Diese Sitzung wurde aus einem Entwurf wiederhergestellt und hat noch keinen Speicherort. Bitte zuerst „Speichern“ oder „Speichern unter“."
+
+msgid "当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+msgstr "diese Sitzung hat noch keinen Speicherort; nach „Speichern“ oder „Speichern unter“ beginnt es automatisch."
+
+msgid "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留"
+msgstr "Wiederherstellungsentwurf gefunden {}: Bis zum Wiederherstellen oder Verwerfen wird kein Entwurf geschrieben; der Kandidat bleibt unverändert erhalten."
+
+msgid "自动保存草稿失败: {}"
+msgstr "Automatisch gespeicherter Entwurf fehlgeschlagen: {}"
+
+msgid "播放测试音失败：打不开当前输出设备。请检查设备连接，或在音频设置里换一台输出设备后重试；详细原因已写入日志。"
+msgstr "Testton konnte nicht abgespielt werden: Das aktuelle Ausgabegerät lässt sich nicht öffnen. Prüfen Sie die Geräteverbindung oder wählen Sie in den Audioeinstellungen ein anderes Ausgabegerät und versuchen Sie es erneut; Einzelheiten stehen im Protokoll."
+
+msgid "切换采样率失败：当前设备不支持这个采样率，已回退到原采样率。详细原因已写入日志。"
+msgstr "Abtastrate konnte nicht gewechselt werden: Das aktuelle Gerät unterstützt diese Abtastrate nicht; die vorherige Abtastrate wurde wiederhergestellt. Einzelheiten stehen im Protokoll."
+
+msgid "测试音播放中 · {} · 1 kHz / −12 dBFS / 约 1 秒"
+msgstr "Testton wird abgespielt · {} · 1 kHz / −12 dBFS / ca. 1 s"
+
+msgid "正在启动测试音…"
+msgstr "Testton wird gestartet…"
+
+msgid "切换缓冲大小失败：当前设备不支持这个档位，已回退到原档位。详细原因已写入日志。"
+msgstr "Puffergröße konnte nicht gewechselt werden: Das aktuelle Gerät unterstützt diese Stufe nicht; die vorherige Stufe wurde wiederhergestellt. Einzelheiten stehen im Protokoll."
 
 msgid "定位到片段起点"
 msgstr "Zum Clip-Anfang springen"

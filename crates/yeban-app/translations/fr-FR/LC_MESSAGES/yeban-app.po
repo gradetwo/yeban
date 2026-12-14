@@ -4433,8 +4433,6 @@ msgstr "Fréquence d’échantillonnage changée en {} (appliquée et enregistr�
 msgid "采样率已保存为 {}（下次打开工程时生效）。"
 msgstr "Fréquence d’échantillonnage enregistrée comme {} (prend effet à la prochaine ouverture du projet)."
 
-msgid "切换采样率失败：{}；已回退到原采样率"
-msgstr "Échec du changement de fréquence d’échantillonnage : {} ; retour au taux d’origine"
 
 msgid "跟随工程"
 msgstr "Suivre le projet"
@@ -5442,8 +5440,6 @@ msgstr "Taille de tampon passée à {} images (appliquée et enregistrée)."
 msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
 msgstr "L'appareil n'a pas accepté le tampon fixe de {} images ; ouvert avec la valeur par défaut du backend (palier enregistré, tampon réel dans la ligne d'état)."
 
-msgid "切换缓冲大小失败：{}；已回退到原档位"
-msgstr "Échec du changement de taille de tampon : {} ; retour à la taille de tampon précédente"
 
 msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
 msgstr "Taille de tampon enregistrée à {} images (effective à la prochaine ouverture d'un projet)."
@@ -5899,8 +5895,8 @@ msgstr "Octets superflus après la charge utile"
 msgid "最粗层必须只有 1 个桶"
 msgstr "Le niveau le plus grossier doit contenir exactement 1 seau"
 
-msgid "获取排他写建议锁"
-msgstr "l’acquisition du verrou consultatif d’écriture exclusive"
+msgid "确认工程文件没有被其他程序占用"
+msgstr "vérifier si un autre programme utilise le fichier de projet"
 
 msgid "原子重命名"
 msgstr "le renommage atomique"
@@ -6450,6 +6446,42 @@ msgstr "Piste « {} » dupliquée en « {} » (Ctrl+Z pour annuler)"
 
 msgid "[yeban-app] 复制轨：权威会话此刻没有活跃工程"
 msgstr "[yeban-app] dupliquer la piste : la session faisant autorité n'a aucun projet actif pour le moment"
+# --- error copy humanization (T-FIX-2019583) ---
+msgid "模板扫描完成：{} 条，{} 处警告（原因见「工程模板 / 我的模板」列表上方）"
+msgstr "Analyse des modèles terminée : {} entrées, {} avertissements (raisons en haut de la liste Modèles de projet / Mes modèles)"
+
+msgid "模板扫描完成：{} 条"
+msgstr "Analyse des modèles terminée : {} entrées"
+
+msgid "自动保存已暂停："
+msgstr "Enregistrement automatique en pause : "
+
+msgid "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+msgstr "cette session a été restaurée depuis un brouillon et n’a pas encore de fichier sur le disque. Veuillez d’abord Enregistrer ou Enregistrer sous."
+
+msgid "当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+msgstr "cette session n’a pas encore de fichier sur le disque ; l’enregistrement automatique commencera après Enregistrer ou Enregistrer sous."
+
+msgid "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留"
+msgstr "Brouillon de récupération trouvé {} : aucun brouillon ne sera écrit avant restauration ou abandon ; le candidat est conservé tel quel."
+
+msgid "自动保存草稿失败: {}"
+msgstr "Échec du brouillon d’enregistrement automatique : {}"
+
+msgid "播放测试音失败：打不开当前输出设备。请检查设备连接，或在音频设置里换一台输出设备后重试；详细原因已写入日志。"
+msgstr "Impossible de jouer le son de test : le périphérique de sortie actuel ne peut pas être ouvert. Vérifiez la connexion du périphérique ou choisissez un autre périphérique de sortie dans les réglages audio, puis réessayez ; les détails ont été écrits dans le journal."
+
+msgid "切换采样率失败：当前设备不支持这个采样率，已回退到原采样率。详细原因已写入日志。"
+msgstr "Impossible de changer la fréquence d’échantillonnage : le périphérique actuel ne la prend pas en charge, la fréquence précédente a été restaurée. Les détails ont été écrits dans le journal."
+
+msgid "测试音播放中 · {} · 1 kHz / −12 dBFS / 约 1 秒"
+msgstr "Lecture du son de test · {} · 1 kHz / −12 dBFS / environ 1 s"
+
+msgid "正在启动测试音…"
+msgstr "Démarrage du son de test…"
+
+msgid "切换缓冲大小失败：当前设备不支持这个档位，已回退到原档位。详细原因已写入日志。"
+msgstr "Impossible de changer la taille de tampon : le périphérique actuel ne prend pas en charge ce réglage, le réglage précédent a été restauré. Les détails ont été écrits dans le journal."
 
 msgid "定位到片段起点"
 msgstr "Aller au début du clip"

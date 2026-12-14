@@ -621,7 +621,17 @@ fn acquire_write_lock(path: &Path) -> Result<project_lock::lock::LockGuard, Save
             spec_id,
         },
         LockError::Io(source) => {
-            SaveError::io(lock_path(path), crate::tr!("获取排他写建议锁"), source)
+            // T-FIX-2019583：锁文件路径与底层错误只进诊断日志；用户句
+            // 说人话并指向工程文件本身，不出现「排他写建议锁」行话。
+            eprintln!(
+                "acquire exclusive write lock failed: lock_file={} error={source}",
+                lock_path(path).display()
+            );
+            SaveError::io(
+                path.to_path_buf(),
+                crate::tr!("确认工程文件没有被其他程序占用"),
+                source,
+            )
         }
     })
 }

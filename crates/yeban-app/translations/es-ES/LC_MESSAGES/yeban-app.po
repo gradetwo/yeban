@@ -4433,8 +4433,6 @@ msgstr "Frecuencia de muestreo cambiada a {} (aplicada y guardada)."
 msgid "采样率已保存为 {}（下次打开工程时生效）。"
 msgstr "Frecuencia de muestreo guardada como {} (se aplicará la próxima vez que se abra el proyecto)."
 
-msgid "切换采样率失败：{}；已回退到原采样率"
-msgstr "No se pudo cambiar la frecuencia de muestreo: {}; se revirtió a la original"
 
 msgid "跟随工程"
 msgstr "Seguir el proyecto"
@@ -5442,8 +5440,6 @@ msgstr "Tamaño de búfer cambiado a {} fotogramas (aplicado y guardado)."
 msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
 msgstr "El dispositivo no aceptó el búfer fijo de {} fotogramas; se abrió con el predeterminado del backend (nivel guardado, búfer real en la línea de estado)."
 
-msgid "切换缓冲大小失败：{}；已回退到原档位"
-msgstr "Error al cambiar el tamaño del búfer: {}; se volvió al tamaño de búfer anterior"
 
 msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
 msgstr "Tamaño de búfer guardado como {} fotogramas (se aplica al abrir un proyecto la próxima vez)."
@@ -5899,8 +5895,8 @@ msgstr "Bytes sobrantes tras la carga útil"
 msgid "最粗层必须只有 1 个桶"
 msgstr "El nivel más grueso debe contener exactamente 1 cubo"
 
-msgid "获取排他写建议锁"
-msgstr "adquirir el bloqueo consultivo de escritura exclusiva"
+msgid "确认工程文件没有被其他程序占用"
+msgstr "comprobar si otro programa está usando el archivo de proyecto"
 
 msgid "原子重命名"
 msgstr "renombrado atómico"
@@ -6450,6 +6446,42 @@ msgstr "Pista «{}» duplicada como «{}» (Ctrl+Z para deshacer)"
 
 msgid "[yeban-app] 复制轨：权威会话此刻没有活跃工程"
 msgstr "[yeban-app] duplicar pista: la sesión autoritativa no tiene ningún proyecto activo ahora"
+# --- error copy humanization (T-FIX-2019583) ---
+msgid "模板扫描完成：{} 条，{} 处警告（原因见「工程模板 / 我的模板」列表上方）"
+msgstr "Escaneo de plantillas completo: {} entradas, {} avisos (vea los motivos en la parte superior de la lista Plantillas de proyecto / Mis plantillas)"
+
+msgid "模板扫描完成：{} 条"
+msgstr "Escaneo de plantillas completo: {} entradas"
+
+msgid "自动保存已暂停："
+msgstr "Guardado automático en pausa: "
+
+msgid "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+msgstr "esta sesión se restauró desde un borrador y aún no tiene archivo en disco. Guarde o use Guardar como primero."
+
+msgid "当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+msgstr "esta sesión aún no tiene archivo en disco; el guardado automático empezará tras Guardar o Guardar como."
+
+msgid "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留"
+msgstr "Borrador de recuperación encontrado {}: no se escribirá ningún borrador hasta restaurarlo o descartarlo; el candidato se conserva tal cual."
+
+msgid "自动保存草稿失败: {}"
+msgstr "Error en el borrador de guardado automático: {}"
+
+msgid "播放测试音失败：打不开当前输出设备。请检查设备连接，或在音频设置里换一台输出设备后重试；详细原因已写入日志。"
+msgstr "No se pudo reproducir el tono de prueba: no se puede abrir el dispositivo de salida actual. Compruebe la conexión del dispositivo o elija otro dispositivo de salida en Ajustes de audio e inténtelo de nuevo; los detalles se escribieron en el registro."
+
+msgid "切换采样率失败：当前设备不支持这个采样率，已回退到原采样率。详细原因已写入日志。"
+msgstr "No se pudo cambiar la frecuencia de muestreo: el dispositivo actual no admite esta frecuencia, así que se restauró la anterior. Los detalles se escribieron en el registro."
+
+msgid "测试音播放中 · {} · 1 kHz / −12 dBFS / 约 1 秒"
+msgstr "Reproduciendo tono de prueba · {} · 1 kHz / −12 dBFS / aprox. 1 s"
+
+msgid "正在启动测试音…"
+msgstr "Iniciando tono de prueba…"
+
+msgid "切换缓冲大小失败：当前设备不支持这个档位，已回退到原档位。详细原因已写入日志。"
+msgstr "No se pudo cambiar el tamaño de búfer: el dispositivo actual no admite este ajuste, así que se restauró el anterior. Los detalles se escribieron en el registro."
 
 msgid "定位到片段起点"
 msgstr "Ir al inicio del clip"

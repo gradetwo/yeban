@@ -2673,7 +2673,9 @@ pub fn retarget_autosave_target(ui: &MainWindow, path: &std::path::Path) {
         announce_autosave_notice(
             ui,
             format!(
-                "{AUTOSAVE_PAUSED_STATUS_PREFIX}当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+                "{}{}",
+                autosave_paused_status_prefix(),
+                crate::tr!("当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」")
             ),
         );
         return;
@@ -2731,8 +2733,9 @@ pub fn poll_autosave_events(
                     &["outcome=error".to_owned(), format!("message={message}")],
                     false,
                 );
-                ui.set_module_status(slint::SharedString::from(format!(
-                    "自动保存草稿失败: {message}"
+                ui.set_module_status(slint::SharedString::from(crate::trf!(
+                    "自动保存草稿失败: {}",
+                    message
                 )));
                 ui.set_module_status_succeeded(false);
             }
@@ -2742,7 +2745,20 @@ pub fn poll_autosave_events(
 }
 
 /// 自动保存「已暂停」常驻提示的固定前缀（T-FIX-2005072，返工 T-FIX-2005336）。
+/// 这是词表源串；可见前缀走 [`autosave_paused_status_prefix`] 本地化，
+/// 清除哨兵同时认源串与当前语言前缀（切语言后旧提示仍清得掉）。
 pub(super) const AUTOSAVE_PAUSED_STATUS_PREFIX: &str = "自动保存已暂停：";
+
+/// 当前界面语言下的自动保存暂停前缀（T-FIX-2019583）。
+pub(super) fn autosave_paused_status_prefix() -> String {
+    crate::tr!("自动保存已暂停：")
+}
+
+/// 状态行文本是不是自动保存暂停提示（源串或当前语言前缀任一命中）。
+pub(super) fn is_autosave_paused_status(text: &str) -> bool {
+    text.starts_with(AUTOSAVE_PAUSED_STATUS_PREFIX)
+        || text.starts_with(&autosave_paused_status_prefix())
+}
 
 /// 自动保存常驻提示的唯一可见路由（pack256 核实）：`module-status` 原文在
 /// UI 上无显示面，可见行只读 `module-status-text`。提示写进原文留痕；回执
@@ -2760,7 +2776,7 @@ pub(super) fn announce_autosave_notice(ui: &MainWindow, text: String) {
 pub(super) fn announce_deferred_recovery(ui: &MainWindow, path: &std::path::Path) {
     announce_autosave_notice(
         ui,
-        format!(
+        crate::trf!(
             "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留",
             path.display()
         ),
@@ -2772,25 +2788,19 @@ pub(super) fn announce_autosave_paused(ui: &MainWindow) {
     announce_autosave_notice(
         ui,
         format!(
-            "{AUTOSAVE_PAUSED_STATUS_PREFIX}当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+            "{}{}",
+            autosave_paused_status_prefix(),
+            crate::tr!("当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始")
         ),
     );
 }
 
 /// 落点确立时清掉 [`announce_autosave_paused`] 写的那条提示（T-FIX-2005072，返工 T-FIX-2005336）。
 pub(super) fn clear_autosave_pause_status(ui: &MainWindow) {
-    if ui
-        .get_module_status()
-        .as_str()
-        .starts_with(AUTOSAVE_PAUSED_STATUS_PREFIX)
-    {
+    if is_autosave_paused_status(ui.get_module_status().as_str()) {
         ui.set_module_status(slint::SharedString::from(""));
         ui.set_module_status_succeeded(true);
-        if ui
-            .get_module_status_text()
-            .as_str()
-            .starts_with(AUTOSAVE_PAUSED_STATUS_PREFIX)
-        {
+        if is_autosave_paused_status(ui.get_module_status_text().as_str()) {
             ui.set_module_status_text(slint::SharedString::from(""));
         }
     }
@@ -3129,8 +3139,9 @@ pub fn wire_autosave_and_recovery(
             if let DraftTick::Failed(message) =
                 autosave_draft_tick(&ui, &port, &last_written, &last_generation)
             {
-                ui.set_module_status(slint::SharedString::from(format!(
-                    "自动保存草稿失败: {message}"
+                ui.set_module_status(slint::SharedString::from(crate::trf!(
+                    "自动保存草稿失败: {}",
+                    message
                 )));
                 ui.set_module_status_succeeded(false);
             }
@@ -6365,7 +6376,7 @@ pub fn wire_audio_settings(
                     if let Some(result) = test_tone_ready {
                         match result {
                             Ok(handle) => {
-                                let text = format!(
+                                let text = crate::trf!(
                                     "测试音播放中 · {} · 1 kHz / −12 dBFS / 约 1 秒",
                                     handle.device_name()
                                 );
@@ -6381,7 +6392,12 @@ pub fn wire_audio_settings(
                                 report_export_success(&ui, &text);
                             }
                             Err(error) => {
-                                let text = format!("播放测试音失败：{error}");
+                                // T-FIX-2019583：backend error 原文只进诊断日志，
+                                // 用户句给下一步，不混英文技术细节。
+                                eprintln!("test tone playback failed: {error}");
+                                let text = crate::tr!(
+                                    "播放测试音失败：打不开当前输出设备。请检查设备连接，或在音频设置里换一台输出设备后重试；详细原因已写入日志。"
+                                );
                                 crate::toast::notify(&ui, text, true);
                                 ui.set_show_floating_toast(true);
                             }
@@ -6893,7 +6909,10 @@ pub fn wire_audio_settings(
                                 previous,
                                 &state_err.borrow().sample_rates,
                             ) as i32);
-                            let text = crate::trf!("切换采样率失败：{}；已回退到原采样率", error);
+                            eprintln!("sample rate switch failed: {error}");
+                            let text = crate::tr!(
+                                "切换采样率失败：当前设备不支持这个采样率，已回退到原采样率。详细原因已写入日志。"
+                            );
                             ui.set_audio_device_status(text.clone().into());
                             crate::toast::notify(ui, text, true);
                             ui.set_show_floating_toast(true);
@@ -6936,7 +6955,7 @@ pub fn wire_audio_settings(
                 state_mut.test_tone_generation = state_mut.test_tone_generation.wrapping_add(1);
                 state_mut.test_tone_generation
             };
-            ui.set_audio_device_status("正在启动测试音…".into());
+            ui.set_audio_device_status(crate::tr!("正在启动测试音…").into());
             let (tx, rx) = std::sync::mpsc::channel();
             state.borrow_mut().pending_test_tone = Some((generation, rx));
             let _ = std::thread::Builder::new()

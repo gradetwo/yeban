@@ -4433,8 +4433,6 @@ msgstr "Taxa de amostragem alterada para {} (aplicada e salva)."
 msgid "采样率已保存为 {}（下次打开工程时生效）。"
 msgstr "Taxa de amostragem salva como {} (entra em vigor na próxima abertura do projeto)."
 
-msgid "切换采样率失败：{}；已回退到原采样率"
-msgstr "Falha ao alterar a taxa de amostragem: {}; revertida para a original"
 
 msgid "跟随工程"
 msgstr "Seguir o projeto"
@@ -5442,8 +5440,6 @@ msgstr "Tamanho do buffer alterado para {} quadros (aplicado e salvo)."
 msgid "设备未接受 {} 帧固定缓冲，已按后端默认打开（档位已保存，实际缓冲见状态行）。"
 msgstr "O dispositivo não aceitou o buffer fixo de {} quadros; aberto com o padrão do backend (nível salvo, buffer real na linha de status)."
 
-msgid "切换缓冲大小失败：{}；已回退到原档位"
-msgstr "Falha ao trocar o tamanho do buffer: {}; revertido para o tamanho de buffer anterior"
 
 msgid "缓冲大小已保存为 {} 帧（下次打开工程时生效）。"
 msgstr "Tamanho do buffer salvo como {} quadros (vale na próxima abertura de projeto)."
@@ -5899,8 +5895,8 @@ msgstr "Bytes excedentes após a carga útil"
 msgid "最粗层必须只有 1 个桶"
 msgstr "O nível mais grosseiro deve conter exatamente 1 balde"
 
-msgid "获取排他写建议锁"
-msgstr "adquirir o bloqueio consultivo de escrita exclusiva"
+msgid "确认工程文件没有被其他程序占用"
+msgstr "verificar se outro programa está usando o arquivo de projeto"
 
 msgid "原子重命名"
 msgstr "renomeação atômica"
@@ -6450,6 +6446,42 @@ msgstr "Faixa “{}” duplicada como “{}” (Ctrl+Z para desfazer)"
 
 msgid "[yeban-app] 复制轨：权威会话此刻没有活跃工程"
 msgstr "[yeban-app] duplicar faixa: a sessão autoritativa não tem nenhum projeto ativo agora"
+# --- error copy humanization (T-FIX-2019583) ---
+msgid "模板扫描完成：{} 条，{} 处警告（原因见「工程模板 / 我的模板」列表上方）"
+msgstr "Verificação de modelos concluída: {} itens, {} avisos (veja os motivos no topo da lista Modelos de projeto / Meus modelos)"
+
+msgid "模板扫描完成：{} 条"
+msgstr "Verificação de modelos concluída: {} itens"
+
+msgid "自动保存已暂停："
+msgstr "Salvamento automático pausado: "
+
+msgid "当前会话是从草稿恢复的，还没有磁盘落点，请先「保存」或「另存为」"
+msgstr "esta sessão foi restaurada de um rascunho e ainda não tem arquivo em disco. Salve ou use Salvar como primeiro."
+
+msgid "当前会话还没有磁盘落点，按「保存」或「另存为」后自动开始"
+msgstr "esta sessão ainda não tem arquivo em disco; o salvamento automático começa após Salvar ou Salvar como."
+
+msgid "检测到待恢复草稿 {}：恢复或丢弃之前本跳不写草稿，候选原样保留"
+msgstr "Rascunho de recuperação encontrado {}: nenhum rascunho será gravado até restaurar ou descartar; o candidato é mantido como está."
+
+msgid "自动保存草稿失败: {}"
+msgstr "Falha no rascunho de salvamento automático: {}"
+
+msgid "播放测试音失败：打不开当前输出设备。请检查设备连接，或在音频设置里换一台输出设备后重试；详细原因已写入日志。"
+msgstr "Não foi possível reproduzir o tom de teste: o dispositivo de saída atual não pode ser aberto. Verifique a conexão do dispositivo ou escolha outro dispositivo de saída nas Configurações de áudio e tente de novo; os detalhes foram gravados no registro."
+
+msgid "切换采样率失败：当前设备不支持这个采样率，已回退到原采样率。详细原因已写入日志。"
+msgstr "Não foi possível trocar a taxa de amostragem: o dispositivo atual não suporta esta taxa, então a taxa anterior foi restaurada. Os detalhes foram gravados no registro."
+
+msgid "测试音播放中 · {} · 1 kHz / −12 dBFS / 约 1 秒"
+msgstr "Reproduzindo tom de teste · {} · 1 kHz / −12 dBFS / cerca de 1 s"
+
+msgid "正在启动测试音…"
+msgstr "Iniciando tom de teste…"
+
+msgid "切换缓冲大小失败：当前设备不支持这个档位，已回退到原档位。详细原因已写入日志。"
+msgstr "Não foi possível trocar o tamanho do buffer: o dispositivo atual não suporta este ajuste, então o ajuste anterior foi restaurado. Os detalhes foram gravados no registro."
 
 msgid "定位到片段起点"
 msgstr "Ir para o início do clipe"
