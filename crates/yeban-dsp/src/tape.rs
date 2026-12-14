@@ -266,7 +266,7 @@ impl TapeSaturation {
         const MASK: usize = MOD_BUFFER_LEN - 1;
         let ms_to_samples = self.sample_rate / 1000.0;
         let center = self.modulation_center_ms() * ms_to_samples;
-        let max_delay = (MOD_BUFFER_LEN - 2) as f32;
+        let max_delay = (MOD_BUFFER_LEN - 3) as f32;
         let mut pos = self.delay_pos;
         let mut frame = self.frame;
 
@@ -344,17 +344,15 @@ impl TapeSaturation {
             };
 
             let offset = (wow + flutter) * ms_to_samples;
-            let delay = (center + offset).clamp(0.0, max_delay);
+            let delay = (center + offset).clamp(1.0, max_delay);
             let back = delay as usize;
             let frac = delay - back as f32;
-            let here = (pos + MOD_BUFFER_LEN - back) & MASK;
-            let older = (here + MASK) & MASK;
-            let a0 = line_l[here];
-            let b0 = line_l[older];
-            *l_slot = a0 + (b0 - a0) * frac;
-            let a1 = line_r[here];
-            let b1 = line_r[older];
-            *r_slot = a1 + (b1 - a1) * frac;
+            let i0 = (pos + MOD_BUFFER_LEN - back) & MASK;
+            let im1 = (i0 + 1) & MASK;
+            let i1 = (i0 + MASK) & MASK;
+            let i2 = (i1 + MASK) & MASK;
+            *l_slot = hermite4(line_l[im1], line_l[i0], line_l[i1], line_l[i2], frac);
+            *r_slot = hermite4(line_r[im1], line_r[i0], line_r[i1], line_r[i2], frac);
             pos = (pos + 1) & MASK;
             frame += 1;
         }
@@ -374,11 +372,14 @@ impl TapeSaturation {
     }
 
     /// 按当前参数重算湿路低通系数与旁通位（`configure` / `set_params` 共用）。
+    /// `saturate_channel` 运行在 2× 过采样域，故低通系数按 `2 * sample_rate` 计算，
+    /// 使 `hf_hz` 实际 −3 dB 转折频率与参数标称一致（避免偏高整整一个八度）。
     fn refresh_filter(&mut self) {
         self.wet_bypass = self.params.hf_hz >= TAPE_HF_MAX_HZ;
         if self.sample_rate > 0.0 {
-            self.lp_coeff = 1.0
-                - libm::expf(-2.0 * core::f32::consts::PI * self.params.hf_hz / self.sample_rate);
+            let os_sample_rate = 2.0 * self.sample_rate;
+            self.lp_coeff =
+                1.0 - libm::expf(-2.0 * core::f32::consts::PI * self.params.hf_hz / os_sample_rate);
         }
     }
 
@@ -479,5 +480,87 @@ impl TapeSaturation {
 impl Default for TapeSaturation {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// 4 点 Catmull-Rom / Hermite 三次插值（消除 wow/flutter 扫频时的周期性高频滚降）。
+#[inline(always)]
+fn hermite4(ym1: f32, y0: f32, y1: f32, y2: f32, t: f32) -> f32 {
+    let c0 = y0;
+    let c1 = 0.5 * (y1 - ym1);
+    let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
+    let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
+    ((c3 * t + c2) * t + c1) * t + c0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SR: f32 = 48_000.0;
+
+    fn rms(buf: &[f32]) -> f32 {
+        let sum: f32 = buf.iter().map(|&x| x * x).sum();
+        libm::sqrtf(sum / buf.len().max(1) as f32)
+    }
+
+    #[test]
+    fn hf_rolloff_cutoff_tracks_2x_oversampled_rate() {
+        let mut tape = TapeSaturation::new();
+        tape.configure(SR);
+        // Tiny drive so tanh is nearly linear; isolate the 1-pole HF rolloff at 4 kHz.
+        tape.set_params(TapeParams {
+            drive: 0.01,
+            mix: 1.0,
+            hf_hz: 4000.0,
+            ..TapeParams::DEFAULT
+        });
+        let n = 4096;
+        let mut left: Vec<f32> = (0..n)
+            .map(|i| 0.05 * libm::sinf(core::f32::consts::TAU * 4000.0 * i as f32 / SR))
+            .collect();
+        let mut right = left.clone();
+        let in_rms = rms(&left[1024..]);
+        let mut upsampled = vec![0.0f32; n * 2];
+        let mut scratch = vec![0.0f32; OS_TAPS - 1 + n * 2];
+        tape.process(&mut left, &mut right, &mut upsampled, &mut scratch);
+        let out_rms = rms(&left[1024..]);
+        let gain_db = 20.0 * libm::log10f(out_rms / in_rms);
+        // 1-pole LPF at its exact corner frequency is ~ -3.0 dB (bilinear/impulse-invariant ~ -2.8..-3.2 dB).
+        assert!(
+            (-3.8..=-2.2).contains(&gain_db),
+            "4 kHz 截止频率处的 4 kHz 正弦衰减应接近 -3 dB，实测 {gain_db:.2} dB"
+        );
+    }
+
+    #[test]
+    fn wow_modulation_hermite4_preserves_hf_energy() {
+        let mut tape = TapeSaturation::new();
+        tape.configure(SR);
+        tape.set_params(TapeParams {
+            drive: 0.01,
+            mix: 1.0,
+            hf_hz: TAPE_HF_MAX_HZ,
+            wow_rate_hz: 1.0,
+            wow_depth_ms: 0.5,
+            ..TapeParams::DEFAULT
+        });
+        let n = 8192;
+        let freq = 14_000.0f32;
+        let mut left: Vec<f32> = (0..n)
+            .map(|i| 0.05 * libm::sinf(core::f32::consts::TAU * freq * i as f32 / SR))
+            .collect();
+        let mut right = left.clone();
+        let in_rms = rms(&left[2048..]);
+        let mut upsampled = vec![0.0f32; n * 2];
+        let mut scratch = vec![0.0f32; OS_TAPS - 1 + n * 2];
+        tape.process(&mut left, &mut right, &mut upsampled, &mut scratch);
+        let out_rms = rms(&left[2048..]);
+        let gain_db = 20.0 * libm::log10f(out_rms / in_rms);
+        // 2-point linear interpolation loses ~2.5-3.9 dB at 14 kHz; Hermite4 stays within ~1.0 dB.
+        assert!(
+            gain_db > -1.2,
+            "Hermite4 调制下 14 kHz 高频能量应基本保真，实测 {gain_db:.2} dB"
+        );
     }
 }
