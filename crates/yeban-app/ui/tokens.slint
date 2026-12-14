@@ -99,14 +99,22 @@ export global Tokens {
 
     out property <color> line: ThemeState.theme == YebanTheme.brand ? #1e2745 : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #2d3033 : #414751) : (ThemeState.theme == YebanTheme.inkmoor ? #20242b : (ThemeState.theme == YebanTheme.plume ? #2a2520 : Palette.border)));
     out property <color> line-strong: ThemeState.theme == YebanTheme.brand ? #2c3a63 : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #3b3e42 : #525963) : (ThemeState.theme == YebanTheme.inkmoor ? #282d35 : (ThemeState.theme == YebanTheme.plume ? #332d26 : Palette.border)));
-    out property <color> skin-text-body: texture-physical ? #c9ced4 : #d5dbe3;
-    out property <color> skin-text-dim: texture-physical ? #a6adb4 : #b8c0ca;
-    out property <color> skin-text-strong: texture-physical ? #eef1f4 : #f4f7fa;
+    // Palette 四支（material/fluent/cupertino/native）的底色随系统深浅走
+    // Palette.background 等，文字必须同源取 ink-*（即 Palette 前景三档），
+    // 否则浅色系统下恒浅色文字落在近白底上近同色不可读（审计120 F1）。
+    // 自定义四支（brand/yeban/inkmoor/plume）保持原值。
+    private property <bool> palette-theme: !(ThemeState.theme == YebanTheme.brand
+        || ThemeState.theme == YebanTheme.yeban
+        || ThemeState.theme == YebanTheme.inkmoor
+        || ThemeState.theme == YebanTheme.plume);
+    out property <color> skin-text-body: palette-theme ? ink-1 : (texture-physical ? #c9ced4 : #d5dbe3);
+    out property <color> skin-text-dim: palette-theme ? ink-2 : (texture-physical ? #a6adb4 : #b8c0ca);
+    out property <color> skin-text-strong: palette-theme ? ink-0 : (texture-physical ? #eef1f4 : #f4f7fa);
     out property <color> playhead: ThemeState.theme == YebanTheme.brand ? (texture-physical ? #eef1f4 : #f4f7fa) : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #eef1f4 : #f4f7fa) : (ThemeState.theme == YebanTheme.inkmoor ? (texture-physical ? #eef1f4 : #f4f7fa) : (ThemeState.theme == YebanTheme.plume ? (texture-physical ? #eef1f4 : #f4f7fa) : Palette.foreground)));
 
-    out property <color> skin-hairline: #ffffff.with-alpha(0.07);
-    out property <color> skin-hover: #ffffff.with-alpha(0.05);
-    out property <color> skin-active: #ffffff.with-alpha(0.10);
+    out property <color> skin-hairline: palette-theme ? ink-0.with-alpha(0.07) : #ffffff.with-alpha(0.07);
+    out property <color> skin-hover: palette-theme ? ink-0.with-alpha(0.05) : #ffffff.with-alpha(0.05);
+    out property <color> skin-active: palette-theme ? ink-0.with-alpha(0.10) : #ffffff.with-alpha(0.10);
     out property <color> skin-scrim: #000000.with-alpha(0.35);
 
     // 滚动条（原 arrangement/left_panel 硬编码色值收编，值逐字不变）
@@ -115,9 +123,11 @@ export global Tokens {
     out property <color> scrollbar-groove-h: #1b2230;
     out property <color> scrollbar-thumb-h: #404c5f;
 
-    out property <color> skin-inset: texture-physical ? #0d0e10 : #1a1e22;
-    out property <color> skin-chip: texture-physical ? #23282e : #343a41;
-    out property <color> skin-chip-hover: texture-physical ? #2c3238 : #3e444b;
+    // 与 skin-text-* 配对的表面同理：Palette 四支取 Palette 底色档，
+    // 避免浅色下深色文字落在恒深 chip/inset 上（审计120 F1 使用点排查）。
+    out property <color> skin-inset: palette-theme ? bg-panel : (texture-physical ? #0d0e10 : #1a1e22);
+    out property <color> skin-chip: palette-theme ? bg-raised : (texture-physical ? #23282e : #343a41);
+    out property <color> skin-chip-hover: palette-theme ? bg-panel-alt : (texture-physical ? #2c3238 : #3e444b);
     out property <color> roll-lane-white: texture-physical ? #202427 : #2d3238;
     out property <color> roll-lane-black: texture-physical ? #181b1e : #272c31;
 
