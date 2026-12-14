@@ -5591,6 +5591,18 @@ fn plan_freeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     )
 }
 
+/// 「对未冻结的轨解冻」的冲突口径（T-FIX-2019554 F-07）。
+///
+/// `yeban_freeze_track` 只建提案：提案没合并，工程里的轨就仍未冻结。这里的提示必须点名
+/// 「先合并提案」，否则调用方照旧只会再调一次 freeze，拿回同一个冲突。
+fn unfreeze_not_frozen_fault(track_id: yeban_model::EntityId) -> Fault {
+    fault_json!(conflict, format!("音轨 {track_id} 未冻结，无需解冻"), "reason": "notFrozen",
+        "trackId": track_id.to_canonical_string(),
+        "hint": "冻结是提案式操作：先合并上一个 yeban_freeze_track 的提案\
+                 （或带 autoMerge:true 重发 freeze）把冻结落进工程，再调 yeban_unfreeze_track",
+        "nextTool": "yeban_merge_proposal",)
+}
+
 /// `yeban_unfreeze_track`（冻结 S4）：解冻恢复实时渲染，`frozen` 落盘归一回 `None`。
 fn plan_unfreeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     let project = require_active(domain)?;
@@ -5600,11 +5612,7 @@ fn plan_unfreeze_track(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
         .map_err(|error| error::from_model("音轨查找", &error))?;
     let old_frozen = track.is_frozen();
     if !old_frozen {
-        return Err(
-            fault_json!(conflict, format!("音轨 {track_id} 未冻结，无需解冻"), "reason": "notFrozen",
-                "trackId": track_id.to_canonical_string(),
-                "hint": "call yeban_freeze_track first",),
-        );
+        return Err(unfreeze_not_frozen_fault(track_id));
     }
     propose_draft(
         domain,
@@ -9603,6 +9611,30 @@ mod tests {
             data["unsupportedFileCount"].as_u64(),
             Some(if mp3_is_sample { 1 } else { 2 }),
             "unsupported 只剩 notes.txt（mp3 按导入常量口径）: {data}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod unfreeze_hint_tests {
+    use super::unfreeze_not_frozen_fault;
+
+    /// T-FIX-2019554 F-07：解冻未冻结的轨，冲突提示必须点名「先合并冻结提案」这个下一步。
+    #[test]
+    fn not_frozen_conflict_names_the_merge_step() {
+        let track_id = yeban_model::EntityId::new();
+        let rendered = format!("{:?}", unfreeze_not_frozen_fault(track_id));
+        assert!(
+            rendered.contains("yeban_merge_proposal"),
+            "提示必须点名下一步工具，实际: {rendered}"
+        );
+        assert!(
+            rendered.contains("autoMerge"),
+            "提示要给出免两步的替代（autoMerge 重发 freeze），实际: {rendered}"
+        );
+        assert!(
+            !rendered.contains("call yeban_freeze_track first"),
+            "旧提示只说再 freeze 一次，会把调用方送进同一个冲突: {rendered}"
         );
     }
 }

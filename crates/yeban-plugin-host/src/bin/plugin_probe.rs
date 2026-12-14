@@ -18,7 +18,10 @@ fn main() {
     match args.next().as_deref() {
         Some("scan") => {
             if let Some(path) = args.next() {
-                yeban_plugin_host::probe::run_probe_scan(&path);
+                if !yeban_plugin_host::probe::run_probe_scan(&path) {
+                    // 扫描失败必须给脚本一个非零退出码，否则 `E` 行形同静默。
+                    std::process::exit(1);
+                }
             } else {
                 eprintln!("usage: yeban-plugin-probe scan <path>");
                 std::process::exit(2);

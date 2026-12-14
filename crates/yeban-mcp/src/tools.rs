@@ -3152,7 +3152,7 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
         spec_id: "MCP-TOOL-EXT-UNFREEZE-TRACK",
         name: "yeban_unfreeze_track",
         category: ToolCategory::Edit,
-        summary: "解冻一条轨，恢复实时渲染（`Op::SetTrackFrozen` 的 MCP 出口；冻结 S4）。`oldFrozen` 由服务端从当前工程读，调用方不传；对未冻结的轨解冻 ⇒ `CONFLICT` + `reason:\"notFrozen\"` + `hint:\"call yeban_freeze_track first\"`。落盘归一为 `frozen: None`（未冻结），工程字节回到默认形状。缺省建提案，`autoMerge:true` 可同次合并落工程。",
+        summary: "解冻一条轨，恢复实时渲染（`Op::SetTrackFrozen` 的 MCP 出口；冻结 S4）。`oldFrozen` 由服务端从当前工程读，调用方不传；对未冻结的轨解冻 ⇒ `CONFLICT` + `reason:\"notFrozen\"` + `hint` 点名先合并冻结提案（`yeban_merge_proposal`，或 `autoMerge:true` 重发 freeze）。落盘归一为 `frozen: None`（未冻结），工程字节回到默认形状。缺省建提案，`autoMerge:true` 可同次合并落工程。",
         scope: Scope::AppAdmin,
         side_effect: SideEffect::ProjectState,
         params: &[

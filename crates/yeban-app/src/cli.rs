@@ -208,6 +208,49 @@ pub fn compiled_slint_style() -> &'static str {
     option_env!("YEBAN_SLINT_STYLE").unwrap_or("fluent")
 }
 
+/// 用法错误时的短提示（T-FIX-2019554 F-06）：只给相关段落 + `--help` 指路。
+///
+/// 以前用法错误会把整份用法（数百行）倾泻到 stderr，真正的错误被顶出屏幕；这里改成
+/// 「错误里点名的开关 → 它的那几行用法」，其余一律指向 `--help`。
+#[must_use]
+pub fn usage_hint(error: &impl std::fmt::Display) -> String {
+    const TAIL: &str = "用 `yeban-app --help` 查看全部开关。";
+    let text = error.to_string();
+    let flag = text
+        .split(|c: char| {
+            c.is_whitespace()
+                || matches!(
+                    c,
+                    '`' | '‘'
+                        | '’'
+                        | '“'
+                        | '”'
+                        | '「'
+                        | '」'
+                        | '，'
+                        | ','
+                        | '。'
+                        | ':'
+                        | '('
+                        | ')'
+                )
+        })
+        .find(|word| word.starts_with("--") && word.len() > 2);
+    let Some(flag) = flag else {
+        return TAIL.to_owned();
+    };
+    let usage = usage_text();
+    let lines: Vec<&str> = usage
+        .lines()
+        .filter(|line| line.contains(flag))
+        .take(6)
+        .collect();
+    if lines.is_empty() {
+        return TAIL.to_owned();
+    }
+    format!("相关开关：\n{}\n{TAIL}", lines.join("\n"))
+}
+
 /// 命令行用法（`--help` / `-h` 的原样输出；用法错误时也会把它打到 stderr）。
 #[must_use]
 pub fn usage_text() -> String {

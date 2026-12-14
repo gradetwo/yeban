@@ -4993,9 +4993,11 @@ fn build_source(
                     if batch.omitted > 0 {
                         return Err(render_failed(
                             format!(
-                                "loop expansion materializes {} note copies, above the {}-copy limit",
-                                batch.copies.len() as u64 + batch.omitted,
-                                yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+                                "{}",
+                                yeban_model::ModelError::LoopExpansionTooLarge {
+                                    copies: batch.copies.len() as u64 + batch.omitted,
+                                    limit: yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+                                },
                             ),
                             serde_json::json!({
                                 "reason": "loopExpansionTooLarge",

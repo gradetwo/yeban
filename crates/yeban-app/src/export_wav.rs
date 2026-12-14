@@ -1220,9 +1220,11 @@ pub(crate) fn track_notes_in_frames_checked(
                 );
                 if omitted > 0 {
                     return Err(WavExportError::Render(format!(
-                        "loop expansion materializes {} note copies, above the {}-copy limit",
-                        emitted + omitted,
-                        yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+                        "{}",
+                        yeban_model::ModelError::LoopExpansionTooLarge {
+                            copies: emitted + omitted,
+                            limit: yeban_model::loop_plan::MAX_MATERIALIZED_NOTE_COPIES,
+                        },
                     )));
                 }
             }

@@ -798,7 +798,10 @@ pub enum ModelError {
     },
 
     /// 循环展开在消费面请求物化的副本数超过安全上限。
-    #[error("loop expansion materializes {copies} note copies, above the {limit}-copy limit")]
+    #[error(
+        "循环展开要生成 {copies} 个音符副本，超过上限 {limit}：请缩短这条片段的循环长度、\
+         或先关掉部分循环再导出（工程本身没有被改动）"
+    )]
     LoopExpansionTooLarge {
         /// 本次消费面本应物化的有效副本数（含已物化与被省略部分）。
         copies: u64,
