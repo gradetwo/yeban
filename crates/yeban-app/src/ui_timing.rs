@@ -38,6 +38,8 @@ pub const LONG_TASK_EVENT_US: u64 = 8_000;
 pub const LONG_TASK_JANK_US: u64 = 50_000;
 /// 主线程「缺陷」阈值（微秒）：200 ms。
 pub const LONG_TASK_DEFECT_US: u64 = 200_000;
+/// 样本 detail 里「已扣除的用户等待段」的标记名（`T-FIX-2019602`）。
+const USER_WAIT_DETAIL: &str = "user_wait";
 
 const RING_CAPACITY: usize = 8_192;
 const MAX_OPERATIONS: usize = 64;
@@ -755,16 +757,19 @@ impl TimingCore {
 
     /// 心跳闭包的完整一跳（含早退路径，由 RAII 保证一定记录）。
     pub fn record_heartbeat(&self, duration_us: u64) {
-        self.record_heartbeat_attributed(duration_us, None);
+        self.record_heartbeat_attributed(duration_us, None, 0);
     }
 
     /// 带 operation 归因的心跳样本（`T-FIX-2019560`）：`longest` 是本跳内
     /// self-time 最长的子 operation 及其 self-time；>200 ms 时日志 detail
-    /// 与 stderr 都能直接定位同期长任务，不再只有总时长。
+    /// 与 stderr 都能直接定位同期长任务，不再只有总时长。`duration_us` 是
+    /// 已扣除用户等待段的有效耗时（`T-FIX-2019602`），`wait_us` 是被扣除
+    /// 的等待量，只进 detail 可见、不参与分级。
     pub fn record_heartbeat_attributed(
         &self,
         duration_us: u64,
         longest: Option<(&'static str, u64)>,
+        wait_us: u64,
     ) {
         if !self.enabled {
             return;
@@ -792,6 +797,7 @@ impl TimingCore {
         }
         let (detail_op, detail_us) = match longest {
             Some((operation, self_us)) => (intern_operation(operation), self_us),
+            None if wait_us > 0 => (intern_operation(USER_WAIT_DETAIL), wait_us),
             None => (0, 0),
         };
         self.push_sample_full(
@@ -808,7 +814,10 @@ impl TimingCore {
     }
 
     /// 主线程任务耗时；超过 8 / 50 / 200 ms 时按级别写缺陷并打印告警。
-    pub fn record_main_task(&self, operation: &'static str, duration_us: u64) {
+    /// `duration_us` 是已扣除用户等待段的有效耗时（`T-FIX-2019602`：
+    /// 原生对话框里等用户操作的墙钟不是主线程阻塞，不得记成长任务）；
+    /// `wait_us` 是被扣除的等待量，只进 detail 可见、不参与分级。
+    pub fn record_main_task(&self, operation: &'static str, duration_us: u64, wait_us: u64) {
         if !self.enabled {
             return;
         }
@@ -825,13 +834,21 @@ impl TimingCore {
                 level.as_str()
             );
         }
-        self.push_sample(
-            operation,
+        let (detail_op, detail_us) = if wait_us > 0 {
+            (intern_operation(USER_WAIT_DETAIL), wait_us)
+        } else {
+            (0, 0)
+        };
+        self.push_sample_full(
+            intern_operation(operation),
             SampleKind::MainTask,
             duration_us,
             monotonic_us(),
             Some(LONG_TASK_EVENT_US),
+            defect.is_some(),
             defect,
+            detail_op,
+            detail_us,
         );
     }
 
@@ -966,11 +983,15 @@ fn sample_detail(
 ) -> String {
     let mut detail = format!("kind={} frame_stride={frame_stride}", kind.as_str());
     if sample.detail_op != 0 {
-        detail.push_str(&format!(
-            " longest_op={} longest_op_self_us={}",
-            operation_name(sample.detail_op),
-            sample.detail_us
-        ));
+        let detail_op = operation_name(sample.detail_op);
+        if detail_op == USER_WAIT_DETAIL {
+            detail.push_str(&format!(" user_wait_us={}", sample.detail_us));
+        } else {
+            detail.push_str(&format!(
+                " longest_op={detail_op} longest_op_self_us={}",
+                sample.detail_us
+            ));
+        }
     }
     if let Some(suffix) = suffix {
         detail.push(' ');
@@ -1132,10 +1153,13 @@ impl DefectCode {
     }
 }
 
-/// scope 栈一帧（`T-FIX-2019560`）：子 scope 累计耗时用于算 self-time。
+/// scope 栈一帧（`T-FIX-2019560`）：子 scope 累计耗时用于算 self-time；
+/// `wait_us` 是本帧存续期间被 [`exclude_user_wait`] 扣除的用户等待段
+/// （`T-FIX-2019602`），结算时从墙钟里减掉再分级。
 struct ScopeFrame {
     operation: &'static str,
     child_us: u64,
+    wait_us: u64,
 }
 
 /// 线程本地 scope 栈与当前 heartbeat 的最长子 operation 归因。
@@ -1162,29 +1186,36 @@ fn scope_push(operation: &'static str) {
         stack.frames.push(ScopeFrame {
             operation,
             child_us: 0,
+            wait_us: 0,
         });
     });
 }
 
-/// scope 出栈并结算归因：self-time = 自身耗时 − 子 scope 耗时，父 scope
-/// 不掩盖叶子。heartbeat 出栈时返回本跳最长子 operation 及其 self-time。
-fn scope_pop(operation: &'static str, duration_us: u64) -> Option<(&'static str, u64)> {
+/// scope 出栈并结算归因：有效耗时 = 墙钟 − 用户等待段（`T-FIX-2019602`），
+/// self-time = 有效耗时 − 子 scope 有效耗时，父 scope 不掩盖叶子。
+/// 返回 `(有效耗时, 被扣除的等待量, heartbeat 最长子 operation 归因)`；
+/// 非 heartbeat 出栈时归因恒为 `None`。
+fn scope_pop(operation: &'static str, duration_us: u64) -> (u64, u64, Option<(&'static str, u64)>) {
     SCOPE_STACK.with(|stack| {
         let mut stack = stack.borrow_mut();
-        let position = stack
+        let Some(position) = stack
             .frames
             .iter()
-            .rposition(|frame| frame.operation == operation)?;
+            .rposition(|frame| frame.operation == operation)
+        else {
+            return (duration_us, 0, None);
+        };
         let frame = stack.frames.remove(position);
-        let self_us = duration_us.saturating_sub(frame.child_us);
+        let effective_us = duration_us.saturating_sub(frame.wait_us);
+        let self_us = effective_us.saturating_sub(frame.child_us);
         if let Some(parent) = stack.frames.last_mut() {
-            parent.child_us = parent.child_us.saturating_add(duration_us);
+            parent.child_us = parent.child_us.saturating_add(effective_us);
         }
         if operation == "heartbeat" {
             let longest = stack.longest_op.map(|op| (op, stack.longest_self_us));
             stack.longest_op = None;
             stack.longest_self_us = 0;
-            return longest;
+            return (effective_us, frame.wait_us, longest);
         }
         if stack
             .frames
@@ -1195,8 +1226,36 @@ fn scope_pop(operation: &'static str, duration_us: u64) -> Option<(&'static str,
             stack.longest_op = Some(operation);
             stack.longest_self_us = self_us;
         }
-        None
+        (effective_us, frame.wait_us, None)
     })
+}
+
+/// 在用户等待段内执行 `f`（`T-FIX-2019602`）：原生文件对话框 / 覆盖确认
+/// 这类**等用户操作**的墙钟不是主线程阻塞——此前「新建工程」在系统另存
+/// 对话框里停数分钟，整段被记成 `action.new_project` 长任务 defect，
+/// 污染卡顿统计。此处把这段从当前所有活跃 [`TimingScope`] 帧里扣除
+/// （嵌套的 `input.key_action` 与 `action.*` 各扣一份），结算时只按
+/// 有效耗时以 8/50/200 ms 分级；被扣除量仍进样本 detail 可见。
+/// 无活跃 scope 时只是直通执行。唯一定义：原生对话框边界
+/// （`file_picker::NativeFilePicker`）统一走这里，调用点不得各写一份。
+pub fn exclude_user_wait<T>(f: impl FnOnce() -> T) -> T {
+    let started = Instant::now();
+    let value = f();
+    note_user_wait(duration_us(started));
+    value
+}
+
+/// 把一段用户等待量记到当前所有活跃 scope 帧上（[`exclude_user_wait`]
+/// 的结算半边，单列出来供判据以确定量模拟分钟级等待，不真睡）。
+fn note_user_wait(wait_us: u64) {
+    if wait_us == 0 {
+        return;
+    }
+    SCOPE_STACK.with(|stack| {
+        for frame in &mut stack.borrow_mut().frames {
+            frame.wait_us = frame.wait_us.saturating_add(wait_us);
+        }
+    });
 }
 
 /// 主线程任务入口的 RAII 计时器。`Drop` 记录一次 [`TimingCore::record_main_task`]
@@ -1232,14 +1291,14 @@ impl TimingScope {
     }
 
     fn record(&self) -> u64 {
-        let duration_us = duration_us(self.started);
-        let longest = scope_pop(self.operation, duration_us);
+        let wall_us = duration_us(self.started);
+        let (effective_us, wait_us, longest) = scope_pop(self.operation, wall_us);
         if self.operation == "heartbeat" {
-            global().record_heartbeat_attributed(duration_us, longest);
+            global().record_heartbeat_attributed(effective_us, longest, wait_us);
         } else {
-            global().record_main_task(self.operation, duration_us);
+            global().record_main_task(self.operation, effective_us, wait_us);
         }
-        duration_us
+        effective_us
     }
 }
 
@@ -1574,12 +1633,73 @@ mod ui_timing_tests {
         scope_push("heartbeat");
         scope_push("heartbeat-production-tick");
         scope_push("heartbeat-view-refresh");
-        assert_eq!(scope_pop("heartbeat-view-refresh", 240_000), None);
-        assert_eq!(scope_pop("heartbeat-production-tick", 260_000), None);
+        assert_eq!(
+            scope_pop("heartbeat-view-refresh", 240_000),
+            (240_000, 0, None)
+        );
+        assert_eq!(
+            scope_pop("heartbeat-production-tick", 260_000),
+            (260_000, 0, None)
+        );
         assert_eq!(
             scope_pop("heartbeat", 270_000),
-            Some(("heartbeat-view-refresh", 240_000))
+            (270_000, 0, Some(("heartbeat-view-refresh", 240_000)))
         );
+    }
+
+    #[test]
+    fn user_wait_segment_is_not_a_long_task() {
+        // T-FIX-2019602：dou-win-133 实机日志——「新建工程」在系统另存
+        // 对话框等用户约 317 s，整段墙钟此前被记成 defect。模拟同一量级：
+        // 嵌套的 input/action 两帧各扣同一等待段，有效耗时回到事件线下。
+        scope_push("input.key_action");
+        scope_push("action.new_project");
+        note_user_wait(317_060_000);
+        let (action_us, action_wait, _) = scope_pop("action.new_project", 317_066_537);
+        assert_eq!(action_us, 6_537);
+        assert_eq!(action_wait, 317_060_000);
+        assert_eq!(classify_long_task(action_us), LongTaskLevel::None);
+        let (input_us, input_wait, _) = scope_pop("input.key_action", 317_066_792);
+        assert_eq!(input_us, 6_792);
+        assert_eq!(input_wait, 317_060_000);
+        assert_eq!(classify_long_task(input_us), LongTaskLevel::None);
+    }
+
+    #[test]
+    fn real_block_still_grades_after_wait_deduction() {
+        // T-FIX-2019602：扣等待不掩盖真实阻塞——等待段外仍有 250 ms
+        // 主线程活时照样 defect，60 ms 照样 jank，10 ms 照样 event。
+        for (block_us, level) in [
+            (10_000, LongTaskLevel::Event),
+            (60_000, LongTaskLevel::Jank),
+            (250_000, LongTaskLevel::Defect),
+        ] {
+            scope_push("action.save_project_as");
+            note_user_wait(5_000_000);
+            let (effective_us, wait_us, _) =
+                scope_pop("action.save_project_as", 5_000_000 + block_us);
+            assert_eq!(effective_us, block_us);
+            assert_eq!(wait_us, 5_000_000);
+            assert_eq!(classify_long_task(effective_us), level);
+        }
+    }
+
+    #[test]
+    fn main_task_sample_carries_user_wait_detail() {
+        // T-FIX-2019602：被扣除的等待量进样本 detail 可见，不是静默丢弃；
+        // 有效耗时 6.5 ms 不带缺陷码。
+        let core = TimingCore::new();
+        core.record_main_task("action.new_project", 6_537, 317_060_000);
+        let mut samples = Vec::new();
+        core.ring.drain_into(&mut samples);
+        assert_eq!(samples.len(), 1);
+        let sample = samples[0];
+        assert_eq!(sample.duration_us, 6_537);
+        assert_eq!(sample.defect, DefectCode::None as u8);
+        assert_eq!(operation_name(sample.detail_op), USER_WAIT_DETAIL);
+        assert_eq!(sample.detail_us, 317_060_000);
+        let detail = sample_detail(&sample, SampleKind::MainTask, 1, None);
+        assert!(detail.contains("user_wait_us=317060000"), "{detail}");
     }
 
     #[test]
@@ -1587,7 +1707,7 @@ mod ui_timing_tests {
         // T-FIX-2019560：>200 ms heartbeat 样本带 longest_op 归因进环，
         // 落盘 detail 能直接定位同期长任务。
         let core = TimingCore::new();
-        core.record_heartbeat_attributed(270_000, Some(("heartbeat-view-refresh", 240_000)));
+        core.record_heartbeat_attributed(270_000, Some(("heartbeat-view-refresh", 240_000)), 0);
         let mut samples = Vec::new();
         core.ring.drain_into(&mut samples);
         assert_eq!(samples.len(), 1);
