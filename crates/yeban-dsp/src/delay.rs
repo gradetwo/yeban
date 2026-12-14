@@ -135,20 +135,46 @@ impl Delay {
         self.lines[0].len().saturating_sub(2) as f32 / self.sample_rate
     }
 
-    /// 计算一次双声道共用的线性插值抽头位置与小数权（越界用回绕处理，绝不 panic）。
+    /// 计算一次双声道共用的四点 Catmull-Rom / Hermite 三次插值抽头位置与小数权（绝不 panic）。
     #[inline]
-    fn read_tap(len: usize, index: usize, delay: f32) -> (usize, usize, f32) {
+    fn read_tap_hermite4(
+        len: usize,
+        index: usize,
+        delay: f32,
+    ) -> (usize, usize, usize, usize, f32) {
         let mut position = index as f32 - delay;
         while position < 0.0 {
             position += len as f32;
         }
-        let mut first = position as usize;
-        if first >= len {
-            first %= len;
+        let mut idx0 = position as usize;
+        let fraction = position - idx0 as f32;
+        if idx0 >= len {
+            idx0 %= len;
         }
-        let second = if first + 1 == len { 0 } else { first + 1 };
-        let fraction = position - (position as usize) as f32;
-        (first, second, fraction)
+        let idx_m1 = if idx0 == 0 { len - 1 } else { idx0 - 1 };
+        let idx1 = if idx0 + 1 == len { 0 } else { idx0 + 1 };
+        let idx2 = if idx1 + 1 == len { 0 } else { idx1 + 1 };
+        (idx_m1, idx0, idx1, idx2, fraction)
+    }
+
+    #[inline]
+    fn hermite4(
+        line: &[f32],
+        idx_m1: usize,
+        idx0: usize,
+        idx1: usize,
+        idx2: usize,
+        frac: f32,
+    ) -> f32 {
+        let ym1 = line[idx_m1];
+        let y0 = line[idx0];
+        let y1 = line[idx1];
+        let y2 = line[idx2];
+        let c0 = y0;
+        let c1 = 0.5 * (y1 - ym1);
+        let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
+        let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
+        ((c3 * frac + c2) * frac + c1) * frac + c0
     }
 
     /// 原地处理一个块：湿信号以 `mix` **叠加**到干信号上。
@@ -157,7 +183,7 @@ impl Delay {
             return;
         }
         let len = self.lines[0].len();
-        let max = (len - 2) as f32;
+        let max = (len.saturating_sub(3)) as f32;
         let time = if params.time_s.is_finite() {
             params.time_s.clamp(0.001, self.max_seconds())
         } else {
@@ -300,10 +326,9 @@ impl Delay {
         for (dry_l, dry_r) in left.iter_mut().zip(right.iter_mut()) {
             let input_l = finite_or_zero(*dry_l);
             let input_r = finite_or_zero(*dry_r);
-            let (first, second, fraction) = Self::read_tap(len, index, samples);
-            let one_minus_frac = 1.0 - fraction;
-            let delayed_l = line_l[first] * one_minus_frac + line_l[second] * fraction;
-            let delayed_r = line_r[first] * one_minus_frac + line_r[second] * fraction;
+            let (idx_m1, idx0, idx1, idx2, fraction) = Self::read_tap_hermite4(len, index, samples);
+            let delayed_l = Self::hermite4(line_l, idx_m1, idx0, idx1, idx2, fraction);
+            let delayed_r = Self::hermite4(line_r, idx_m1, idx0, idx1, idx2, fraction);
 
             let dl = damp_l + (delayed_l - damp_l) * damp_coeff;
             let dr = damp_r + (delayed_r - damp_r) * damp_coeff;
@@ -469,6 +494,48 @@ mod tests {
         assert!(
             sub_rms < mid_rms * 0.35,
             "feedback HPF should attenuate 45 Hz sub buildup far more than 1 kHz: sub={sub_rms:.4} mid={mid_rms:.4}"
+        );
+    }
+
+    #[test]
+    fn fractional_delay_hermite4_preserves_hf_across_feedback_repeats() {
+        // 133 BPM 1/16 note @ 48 kHz ≈ 5413.53 样本（半样本偏移最恶劣情况）：
+        // 2 点线性插值在 10 kHz 下每轮衰减 ~2.4 dB，5 轮后损失 ~12 dB（幅度剩 ~0.25）；
+        // 4 点 Hermite 插值应保持极高高频保真度。
+        let sr = 48_000.0_f32;
+        let delay_samples = 5413.5_f32;
+        let time_s = delay_samples / sr;
+        let burst = 2_048;
+        let frames = (delay_samples * 5.0) as usize + burst;
+        let mut l = vec![0.0_f32; frames];
+        let mut r = vec![0.0_f32; frames];
+        for i in 0..burst {
+            let s = 0.5 * libm::sinf(core::f32::consts::TAU * 10_000.0 * i as f32 / sr);
+            l[i] = s;
+            r[i] = s;
+        }
+        let mut delay = Delay::new();
+        delay.configure(sr);
+        delay.process(
+            DelayParams {
+                time_s,
+                feedback: 0.90,
+                mix: 1.0,
+                damp: 0.0,
+                ping_pong: false,
+            },
+            &mut l,
+            &mut r,
+        );
+        // 第 4 次回声区间
+        let start = (delay_samples * 4.0) as usize + 256;
+        let end = start + 1024;
+        let rms4 =
+            (l[start..end].iter().map(|&x| x * x).sum::<f32>() / (end - start) as f32).sqrt();
+        // 理论无插值损耗幅度：0.5 / sqrt(2) * 0.9^4 ≈ 0.232
+        assert!(
+            rms4 > 0.19,
+            "10 kHz 经 4 次半样本分数延迟反馈后仍应保持高保真，实际 rms4={rms4:.4}"
         );
     }
 }

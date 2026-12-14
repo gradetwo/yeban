@@ -67,8 +67,10 @@ impl CombParams {
 pub struct CombFilter {
     /// 延迟线，长度 = 缓冲区**容量**（[`CombFilter::prepare`] 按采样率定，此后只增长）。
     buf: Vec<f32>,
-    /// 当前延迟长度（帧），由 [`CombFilter::tune`] 设定；读抽头就在写头**之前**这么多帧。
+    /// 当前整数延迟长度（帧），由 [`CombFilter::tune`] 设定。
     len: usize,
+    /// 精确分数延迟长度（帧），用于四点 Hermite 插值消除高频音高量化失准。
+    delay_exact: f32,
     /// 写头在 `buf` 里的位置。它按**缓冲容量**回绕（不是按 `len`）—— 见模块文档
     index: usize,
     /// 反馈路径里的一极点阻尼（防止高反馈时鸣响变成嗡嗡声）。
@@ -86,6 +88,7 @@ impl CombFilter {
         Self {
             buf: Vec::new(),
             len: 1,
+            delay_exact: 1.0,
             index: 0,
             damp_state: 0.0,
             damp: 0.3,
@@ -103,6 +106,7 @@ impl CombFilter {
             self.buf = vec![0.0; max];
         }
         self.len = 1;
+        self.delay_exact = 1.0;
         self.index = 0;
         self.buf.fill(0.0);
         self.damp_state = 0.0;
@@ -139,10 +143,20 @@ impl CombFilter {
         } else {
             0.0
         };
-        let len = (sample_rate / freq).round() as usize;
+        let damp = 0.15 + resonance * 0.5;
+        let omega = core::f32::consts::TAU * freq / sample_rate;
+        let damp_delay = if omega > 1.0e-5 {
+            libm::atan2f(damp * libm::sinf(omega), 1.0 - damp * libm::cosf(omega)) / omega
+        } else {
+            damp / (1.0 - damp)
+        };
+        let period = sample_rate / freq;
+        let len = period.round() as usize;
         self.len = len.clamp(2, self.buf.len().max(2));
+        let max_exact = (self.buf.len().saturating_sub(3)).max(2) as f32;
+        self.delay_exact = (period - damp_delay).clamp(2.0, max_exact);
         self.feedback = (resonance * 0.96).min(0.96);
-        self.damp = 0.15 + resonance * 0.5;
+        self.damp = damp;
     }
 
     /// 当前反馈量。
@@ -197,15 +211,26 @@ impl CombFilter {
         let mut damp_state = self.damp_state;
         let mut dc = self.dc;
         let mut index = self.index;
-        let mut read = if index >= len {
-            index - len
+        let exact = self
+            .delay_exact
+            .clamp(2.0, (capacity.saturating_sub(3)).max(2) as f32);
+        let base_len = exact as usize;
+        let frac = exact - base_len as f32;
+        let use_frac = frac > 1.0e-5 && capacity >= 6;
+        let tap_len = if use_frac { base_len } else { len };
+        let mut read = if index >= tap_len {
+            index - tap_len
         } else {
-            index + capacity - len
+            index + capacity - tap_len
         };
         let buf = self.buf.as_mut_slice();
         for (&raw, slot) in input[..n].iter().zip(&mut out[..n]) {
             let sample = finite_or_zero(raw);
-            let delayed = buf[read];
+            let delayed = if use_frac {
+                read_comb_hermite4(buf, capacity, read, frac)
+            } else {
+                buf[read]
+            };
             let ds = delayed * one_minus_damp + damp_state * damp;
             damp_state = if ds.abs() < f32::MIN_POSITIVE {
                 0.0
@@ -261,15 +286,26 @@ impl CombFilter {
         let mut damp_state = self.damp_state;
         let mut dc = self.dc;
         let mut index = self.index;
-        let mut read = if index >= len {
-            index - len
+        let exact = self
+            .delay_exact
+            .clamp(2.0, (capacity.saturating_sub(3)).max(2) as f32);
+        let base_len = exact as usize;
+        let frac = exact - base_len as f32;
+        let use_frac = frac > 1.0e-5 && capacity >= 6;
+        let tap_len = if use_frac { base_len } else { len };
+        let mut read = if index >= tap_len {
+            index - tap_len
         } else {
-            index + capacity - len
+            index + capacity - tap_len
         };
         let buf = self.buf.as_mut_slice();
         for slot in samples.iter_mut() {
             let sample = finite_or_zero(*slot);
-            let delayed = buf[read];
+            let delayed = if use_frac {
+                read_comb_hermite4(buf, capacity, read, frac)
+            } else {
+                buf[read]
+            };
             let ds = delayed * one_minus_damp + damp_state * damp;
             damp_state = if ds.abs() < f32::MIN_POSITIVE {
                 0.0
@@ -304,5 +340,77 @@ impl CombFilter {
 impl Default for CombFilter {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// 四点 Catmull-Rom / Hermite 插值读取梳状延迟线（`read` 为 `index - floor(delay_exact)`）。
+#[inline]
+fn read_comb_hermite4(buf: &[f32], capacity: usize, read: usize, frac: f32) -> f32 {
+    // 延迟向更旧样本偏移 frac：read 是 floor(delay)，read - 1 是 ceil(delay)
+    let idx_p1 = if read + 1 >= capacity { 0 } else { read + 1 };
+    let idx_m1 = if read == 0 { capacity - 1 } else { read - 1 };
+    let idx_m2 = if idx_m1 == 0 {
+        capacity - 1
+    } else {
+        idx_m1 - 1
+    };
+    let ym1 = buf[idx_p1];
+    let y0 = buf[read];
+    let y1 = buf[idx_m1];
+    let y2 = buf[idx_m2];
+    let c0 = y0;
+    let c1 = 0.5 * (y1 - ym1);
+    let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
+    let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
+    ((c3 * frac + c2) * frac + c1) * frac + c0
+}
+
+#[cfg(test)]
+mod fractional_tests {
+    use super::*;
+
+    #[test]
+    fn fractional_comb_tracks_high_pitch_accurately() {
+        // 1760 Hz @ 48 kHz = 27.2727 样本（若舍入到 27 样本则音高偏高 1777.8 Hz，+17.4 cents；
+        // 2093 Hz @ 48 kHz = 22.9336 样本，若遇 2042 Hz = 23.506 样本则会偏差半个音分歧 ~37 cents）。
+        let sr = 48_000.0_f32;
+        let target_hz = 2042.0_f32; // 48000 / 2042 = 23.50637 样本
+        let mut comb = CombFilter::new();
+        comb.prepare(sr);
+        comb.tune(sr, target_hz, 0.92);
+
+        let n = 8192;
+        let mut buf = vec![0.0_f32; n];
+        // 白噪声/脉冲激励
+        let mut rng: u32 = 0x9E37_79B9;
+        for s in &mut buf[..64] {
+            rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
+            *s = (rng >> 9) as f32 / (1u32 << 23) as f32 * 2.0 - 1.0;
+        }
+        comb.process_in_place_mix(&mut buf, 1.0);
+
+        // 找尾部基频共振峰值最强的频率（扫 1980..2110 Hz，步长 2 Hz）
+        let tail = &buf[96..600];
+        let mut best_hz = 0.0_f32;
+        let mut best_mag = -1.0_f32;
+        for f in (1980..=2110).step_by(2) {
+            let fh = f as f32;
+            let (mut re, mut im) = (0.0_f32, 0.0_f32);
+            for (i, &x) in tail.iter().enumerate() {
+                let ph = core::f32::consts::TAU * fh * i as f32 / sr;
+                re += x * ph.cos();
+                im += x * ph.sin();
+            }
+            let mag = re * re + im * im;
+            if mag > best_mag {
+                best_mag = mag;
+                best_hz = fh;
+            }
+        }
+        // 注意反馈阻尼会略微拉低共振频率几个 Hz，但应远比整数舍入(2000 Hz or 2087 Hz)更接近 2042 Hz
+        assert!(
+            (best_hz - target_hz).abs() < 15.0,
+            "分数延迟梳状滤波器音高应接近 {target_hz} Hz，实际峰值 {best_hz} Hz"
+        );
     }
 }
