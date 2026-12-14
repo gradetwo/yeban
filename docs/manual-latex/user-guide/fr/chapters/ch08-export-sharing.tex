@@ -430,6 +430,8 @@ L'annulation n'existe que dans l'interface ; la ligne de commande et MCP prennen
 
 \section{MIDI, Logic et ALS : échanger avec d'autres DAW}
 
+Dossier de départ des boîtes de dialogue Windows : pour Importer de l'audio, Importer du MIDI, Importer du MusicXML et Exporter du MIDI, l'application ne précise aucun dossier de départ ; la boîte de dialogue système Windows décide (elle peut s'ouvrir sur le dernier dossier visité ou un dossier système par défaut --- ce n'est pas une mémoire de chemin). La navigation d'export WAV diffère : lorsqu'une cible d'export actuelle existe, son dossier contenant est le dossier de départ. Le dossier par défaut fixe du sélecteur de dossier des stems est enregistré plus haut et n'est pas répété ici.
+
 \subsection{MIDI : entrées et sorties SMF standard}
 
 « Fichier $\to$ Exporter un fichier MIDI... » écrit le projet courant dans un fichier MIDI standard (SMF\index{fichier MIDI standard (SMF)} 1) :

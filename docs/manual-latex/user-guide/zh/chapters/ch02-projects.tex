@@ -30,6 +30,8 @@
   \item \textbf{原生预设库...}：打开原生预设库。
 \end{itemize}
 
+Windows 上文件对话框的起始目录：打开工程与新建空白工程的对话框应用不指定起始目录，由 Windows 系统对话框决定（可能停在上次访问的目录或系统默认目录，这不是工程路径记忆功能，应用也不保证固定落点）。另存为则指定起始目录：当前工程已有落点时为工程文件所在目录，未命名工程为 \texttt{Documents/Yeban}（该子目录存在时），否则为 \texttt{Documents}。
+
 拖放路由按扩展名判定（大小写不敏感，不按内容猜）：\texttt{.yeban} 是打开工程、不是导入；七种音频扩展 \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} 与 \texttt{.mid} / \texttt{.midi} 走导入；无扩展名及其它扩展（如 \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}）响亮拒绝并点名扩展。MCP 侧对应工具名与 \texttt{yeban\_import\_midi} 同列登记：\texttt{yeban\_import\_musicxml}、\texttt{yeban\_import\_audio}、\texttt{yeban\_export\_midi}。
 
 命令行也可以直接打开：\texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <路径>}（安装包版不写 PATH；先 cd 进安装目录或把该目录加入 PATH 后，才可用裸 \texttt{yeban-app}）。 工程路径含空格时须用 shell 引号包住整个路径再传给 \texttt{--open}（程序收到的是 shell 已分好的参数，不会替你剥引号）；相对路径按启动进程的当前目录解析；中文等合法 Unicode 路径受支持，可直接打开与保存。

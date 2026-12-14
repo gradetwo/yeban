@@ -31,6 +31,8 @@
   \item \textbf{Native presets...}: 네이티브 프리셋 라이브러리를 엽니다.
 \end{itemize}
 
+Windows 파일 대화상자의 시작 폴더: 프로젝트 열기와 새 빈 프로젝트에서는 앱이 시작 폴더를 지정하지 않으며 Windows 시스템 대화상자가 결정합니다(마지막으로 방문한 폴더나 시스템 기본값에서 열릴 수 있으나, 이는 프로젝트 경로 기억이 아니며 앱이 고정 위치를 보장하지도 않습니다). 다른 이름으로 저장은 지정합니다: 현재 프로젝트 파일이 있는 폴더, 제목 없는 프로젝트는 해당 하위 폴더가 있으면 \texttt{Documents/Yeban}, 없으면 \texttt{Documents}입니다.
+
 드래그 앤 드롭 라우팅은 확장자로判定합니다(대소문자 구분 없음, 내용으로 추측하지 않음): \texttt{.yeban}은 프로젝트를 여는 것이며 가져오기가 아닙니다. 일곱 가지 오디오 확장자 \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc}와 \texttt{.mid} / \texttt{.midi}는 가져옵니다. 확장자가 없거나 그 밖의 확장자(\texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3} 등)는 확장자를 지목하며 크게 거부됩니다. MCP 도구 이름은 \texttt{yeban\_import\_midi}와 나란히 적습니다: \texttt{yeban\_import\_musicxml}, \texttt{yeban\_import\_audio}, \texttt{yeban\_export\_midi}.
 
 명령줄에서 바로 열 수도 있습니다: \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <경로>} (설치본은 PATH를 쓰지 않습니다. \texttt{yeban-app}만 쓰려면 이 폴더를 PATH에 넣어야 합니다). 프로젝트 경로에 공백이 있으면 \texttt{--open}에 넘기기 전에 경로 전체를 셸 따옴표로 감싸세요(프로그램은 셸이 이미 나눈 인자를 받으며 따옴표를 대신 벗겨 주지 않습니다). 상대 경로는 실행 프로세스의 현재 디렉터리를 기준으로 해석됩니다. 중국어 같은 합법적인 Unicode 경로는 열기와 저장 모두 지원됩니다.

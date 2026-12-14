@@ -402,6 +402,8 @@ GUI 的目录选择与固定落点见上文「GUI 输出目录」一节。
 
 导入时以下 13 类事件明确丢弃、不进工程：ProgramChange (C0), PolyAftertouch (A0), ChannelAftertouch (D0), SysEx (F0), Escape (F7), TrackNumber (FF 00), CuePoint (FF 07), DeviceName (FF 09), MidiChannelPrefix (FF 20), MidiPort (FF 21), SmpteOffset (FF 54), SequencerSpecific (FF 7F), UnknownMeta。Text (FF 01) 只读出内容与计数、无落点，同样不进工程。丢弃原因见导入报告（每类一条英文原因串），界面丢失摘要显示丢了几条。
 
+Windows 上文件对话框的起始目录：导入音频、导入 MIDI、导入 MusicXML 与导出 MIDI 的对话框应用不指定起始目录，由 Windows 系统对话框决定（可能停在上次访问的目录或系统默认目录，不是路径记忆功能）。WAV 导出浏览则不同：已有当前导出目标时，以该目标所在目录为起始目录。分轨文件夹选择器的固定默认目录见上文登记，不在此重复。
+
 \subsection{MIDI：标准 SMF 的进出}
 
 「文件 $\to$ 导出 MIDI 文件...」把当前工程写成标准 MIDI 文件（SMF\index{标准 MIDI 文件 (SMF)} 1）：

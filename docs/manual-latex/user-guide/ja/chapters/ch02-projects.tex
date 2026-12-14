@@ -28,6 +28,8 @@
   \item \textbf{Native presets...}：ネイティブプリセットライブラリを開きます。
 \end{itemize}
 
+Windows ファイルダイアログの開始フォルダー：プロジェクトを開くと新規空プロジェクトでは、アプリは開始フォルダーを指定せず、Windows のシステムダイアログが決めます（前回訪れたフォルダーやシステム既定で開くことがありますが、これはプロジェクトパスの記憶ではなく、アプリが固定の場所を保証するものでもありません）。名前を付けて保存では指定します：現在のプロジェクトファイルのあるフォルダー、無題プロジェクトではそのサブフォルダーが存在すれば \texttt{Documents/Yeban}、なければ \texttt{Documents} です。
+
 ドラッグ＆ドロップのルーティングは拡張子で判定します（大文字小文字を区別せず、内容からは推測しません）：\texttt{.yeban} はプロジェクトを開くもので、インポートではありません。7種のオーディオ拡張子 \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} と \texttt{.mid} / \texttt{.midi} はインポートされます。拡張子なしとその他の拡張子（\texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3} など）は、拡張子を明示してはっきり拒否されます。MCP ツール名は \texttt{yeban\_import\_midi} と並べて記します：\texttt{yeban\_import\_musicxml}、\texttt{yeban\_import\_audio}、\texttt{yeban\_export\_midi}。
 
 コマンドラインから直接開くこともできます：\texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <パス>}（インストール版は PATH を書き換えません。裸の \texttt{yeban-app} は、このディレクトリを PATH に追加してから使えます）。 プロジェクトパスに空白が含まれる場合は、\texttt{--open} に渡す前にパス全体をシェルの引用符で囲んでください（プログラムはシェルが分割済みの引数を受け取り、引用符を代わりに剥がしません）。相対パスは起動プロセスのカレントディレクトリを基準に解決されます。中国語などの合法な Unicode パスは開く・保存の双方でサポートされます。

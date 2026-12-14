@@ -435,6 +435,8 @@ Cancelling is available only in the GUI; the command line and MCP take the no-ca
 
 On import, these 13 event kinds are dropped outright and never enter the project: ProgramChange (C0), PolyAftertouch (A0), ChannelAftertouch (D0), SysEx (F0), Escape (F7), TrackNumber (FF 00), CuePoint (FF 07), DeviceName (FF 09), MidiChannelPrefix (FF 20), MidiPort (FF 21), SmpteOffset (FF 54), SequencerSpecific (FF 7F), UnknownMeta (including poly/channel aftertouch). Text (FF 01) is read out with its content and count but has no home, so it does not enter the project either. The import report gives the reason for each kind (one English reason string per kind), and the UI loss summary shows how many were dropped.
 
+Starting folder of the Windows file dialogs: for Import Audio, Import MIDI, Import MusicXML and Export MIDI the app does not specify a starting folder; the Windows system dialog decides (it may open at the last visited folder or a system default --- this is not path memory). WAV export browsing differs: when a current export target exists, its containing folder is the starting folder. The stems folder picker's fixed default folder is registered above and is not repeated here.
+
 \subsection{MIDI: standard SMF in and out}
 
 File $\to$ Export MIDI File... writes the current project as a Standard MIDI File
