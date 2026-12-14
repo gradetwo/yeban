@@ -829,24 +829,20 @@ fn run_gui(
                     yeban_app::mcp_mount::publish_performance_ledger(handle, &engine.borrow());
                 }
                 if let Some(state) = midi_live.borrow().as_ref() {
-                    if state.note_lane_pending() > 0
-                        && let Some((track_id, clip_id)) = host::live_note_target_of(
-                            Some(port.as_ref()),
-                            host::selected_track_entity(&ui_tick),
-                        )
-                        .or_else(|| state.note_target())
-                    {
+                    if state.note_lane_pending() > 0 {
+                        // T-FIX-2019395：落点在提交内解析，选中空 MIDI 轨
+                        // 首音自动建片段并与音符同一次提交。
                         let target = host::LiveNoteCommit {
                             port: &port,
-                            track_id,
-                            clip_id,
+                            track_hint: host::selected_track_entity(&ui_tick),
+                            fallback: state.note_target(),
                             now_ms: host::now_ms,
                         };
                         let report = state.commit_live_notes(&target);
                         if let Some(status) = host::live_note_commit_status(&report) {
                             eprintln!("[yeban-app] {status}");
                             ui_tick.set_module_midi_in_status(status.into());
-                            ui_tick.set_module_midi_in_status_succeeded(false);
+                            ui_tick.set_module_midi_in_status_succeeded(report.refused == 0);
                         }
                     }
                     let engine = production.engine_handle();

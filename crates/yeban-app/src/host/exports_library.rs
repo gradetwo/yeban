@@ -8021,7 +8021,9 @@ pub fn wire_module_actions_with_shared(
             } else {
                 None
             };
-        let live_track = live_note_target.map(|(track, _clip)| track);
+        // T-FIX-2019395：选中空 MIDI 轨也要走实时腿（首音自动建片段），
+        // 不能因为尚无摆放就退回批量采集。
+        let live_track = live_track_of(port.as_deref(), selected_track_entity(ui));
         let live_tempo: Option<yeban_model::time_math::TempoMap> = if capture.is_none() {
             port.as_deref()
                 .and_then(|port| port.with_project(yeban_model::YebanProjectV1::tempo))
@@ -8159,10 +8161,10 @@ pub struct MidiInState {
 pub struct LiveNoteCommit<'a> {
     /// 唯一写者（⭐ 提交必须经撤销图 ⇒ 音符合法可撤销）。
     pub port: &'a crate::undo::UndoPort,
-    /// 目标音轨（⭐ 与配对时用的**同一对** id）。
-    pub track_id: yeban_model::EntityId,
-    /// 目标片段（⭐ 同上）。
-    pub clip_id: yeban_model::EntityId,
+    /// 当前选中轨（T-FIX-2019395：空 MIDI 轨首音自动建片段；master／音频轨不建）。
+    pub track_hint: Option<yeban_model::EntityId>,
+    /// 会话开始时解析的既有落点（选中轨无落点时的回退，维持旧口径）。
+    pub fallback: Option<(yeban_model::EntityId, yeban_model::EntityId)>,
     /// 提交时刻（⭐ 函数指针 ⇒ 判据可以喂一个**确定的**时钟）。
     pub now_ms: fn() -> u64,
 }
@@ -8180,13 +8182,18 @@ pub struct LiveNoteCommitReport {
     pub refused_cumulative: u64,
     /// 车道**收不下**的累计条数（⭐ 与提交拒绝分开记账）。
     pub lane_refused_cumulative: u64,
+    /// 本跳是否自动新建了片段（T-FIX-2019395，界面可见反馈）。
+    pub created_clip: bool,
 }
 
 /// ⭐ 提交拒绝的**界面可见**提示；本跳没有拒绝时返回 `None`。
 #[must_use]
 pub fn live_note_commit_status(report: &LiveNoteCommitReport) -> Option<String> {
     if report.refused == 0 {
-        return None;
+        // T-FIX-2019395：自动建片段不能静默，状态行明示。
+        return report
+            .created_clip
+            .then(|| crate::tr!("midi-in：已在选中 MIDI 轨自动新建片段，实时音符已落入新片段"));
     }
     Some(format!(
         "midi-in：实时音符提交被拒 {} 条（累计 {}；车道溢出 {}）",
@@ -8266,34 +8273,61 @@ impl MidiInState {
         self.note_target.lock().ok().and_then(|slot| *slot)
     }
 
-    /// ⭐ **发布实时车道** —— 实时腿在**产品路径上**的落点。
+    /// ⭐ **提交已配对的实时音符** —— 实时腿在**产品路径上**的落点。
+    /// T-FIX-2019395：选中空 MIDI 轨时，建片段与首个音符同一次提交
+    /// （一步撤销同时撤掉）；无落点（无选中／master／音频轨且无回退）时
+    /// 音符留在车道里不弹出，维持既有忽略口径。
     pub fn commit_live_notes(&self, target: &LiveNoteCommit<'_>) -> LiveNoteCommitReport {
         let mut report = LiveNoteCommitReport::default();
-        if let Some(note) = self.note_lane.pop() {
-            let mut model_note = yeban_model::MidiNote::new(
-                yeban_model::EntityId::new(),
-                note.start_tick,
-                note.pitch,
-                note.duration_ticks(),
-            );
-            model_note.velocity = note.velocity;
-            model_note.channel = Some(note.channel);
-            let op = yeban_model::Op::AddNote {
-                track_id: target.track_id,
-                clip_id: target.clip_id,
-                note: model_note,
-            };
-            match target.port.commit_ops_with_origin(
-                (target.now_ms)(),
-                yeban_model::OpOrigin::MidiInput,
-                "midi live note",
-                vec![op],
-            ) {
-                Ok(_) => report.committed = 1,
-                Err(_) => {
-                    report.refused = 1;
-                    self.note_commit_refused
-                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if self.note_lane.pending() > 0 {
+            let plan = target
+                .port
+                .with_project(|project| {
+                    crate::midi_notes::live_destination_plan(project, target.track_hint)
+                })
+                .and_then(Result::ok)
+                .or_else(|| {
+                    target.fallback.map(|(track_id, clip_id)| {
+                        crate::midi_notes::LiveDestinationPlan {
+                            track_id,
+                            clip_id,
+                            create_ops: Vec::new(),
+                        }
+                    })
+                });
+            if let Some(plan) = plan
+                && let Some(note) = self.note_lane.pop()
+            {
+                let mut model_note = yeban_model::MidiNote::new(
+                    yeban_model::EntityId::new(),
+                    note.start_tick,
+                    note.pitch,
+                    note.duration_ticks(),
+                );
+                model_note.velocity = note.velocity;
+                model_note.channel = Some(note.channel);
+                let created_clip = plan.creates_clip();
+                let mut ops = plan.create_ops;
+                ops.push(yeban_model::Op::AddNote {
+                    track_id: plan.track_id,
+                    clip_id: plan.clip_id,
+                    note: model_note,
+                });
+                match target.port.commit_ops_with_origin(
+                    (target.now_ms)(),
+                    yeban_model::OpOrigin::MidiInput,
+                    "midi live note",
+                    ops,
+                ) {
+                    Ok(_) => {
+                        report.committed = 1;
+                        report.created_clip = created_clip;
+                    }
+                    Err(_) => {
+                        report.refused = 1;
+                        self.note_commit_refused
+                            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
                 }
             }
         }

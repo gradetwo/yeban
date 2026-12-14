@@ -3543,11 +3543,13 @@ fn track_has_midi_clip_at_zero(project: &YebanProjectV1, track: &TrackV3) -> Opt
         .map(|placement| placement.id)
 }
 
-/// 在给定轨 tick 0 摆一条 4 小节空片段（两条 `Op`：AddClip + AddClipPlacement）。
-fn midi_entry_clip_ops(
+/// 在给定轨 tick 0 摆一条 4 小节空 MIDI 片段（两条 `Op`：AddClip + AddClipPlacement）。
+/// 返回 `(ops, clip_id, placement_id)`；建片段口径全仓只此一处（录入入口与实时
+/// MIDI 首音自动建片段共用，T-FIX-2019395）。
+pub fn empty_midi_clip_ops(
     project: &YebanProjectV1,
     track_id: EntityId,
-) -> Result<(Vec<Op>, EntityId), &'static str> {
+) -> Result<(Vec<Op>, EntityId, EntityId), &'static str> {
     let bar_ticks = bar_length_ticks(project.time_signature)
         .map_err(|_| CLIP_CREATE_BAD_TIME_SIGNATURE_REASON)?;
     let duration_ticks = bar_ticks
@@ -3582,6 +3584,7 @@ fn midi_entry_clip_ops(
                 placement,
             },
         ],
+        clip_id,
         placement_id,
     ))
 }
@@ -3601,7 +3604,7 @@ pub fn midi_entry_ops(
                 created_clip: false,
             });
         }
-        let (ops, placement_id) = midi_entry_clip_ops(project, track.id)?;
+        let (ops, _clip_id, placement_id) = empty_midi_clip_ops(project, track.id)?;
         return Ok(MidiEntryPlan {
             ops,
             track_id: track.id,
@@ -3612,7 +3615,7 @@ pub fn midi_entry_ops(
     }
 
     let (track_id, mut ops) = track_create_plan(project, NewTrackKind::Midi)?;
-    let (clip_ops, placement_id) = midi_entry_clip_ops(project, track_id)?;
+    let (clip_ops, _clip_id, placement_id) = empty_midi_clip_ops(project, track_id)?;
     ops.extend(clip_ops);
     Ok(MidiEntryPlan {
         ops,

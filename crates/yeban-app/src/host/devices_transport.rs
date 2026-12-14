@@ -2672,6 +2672,9 @@ pub(super) struct DeviceWatch {
     pub(super) unknown_streak: u32,
     /// **连续**读到"端点变了、但流还活着"的次数（`DefaultChanged` / `DeviceGone`）。
     pub(super) change_streak: u32,
+    /// **连续**读到 `Invalidated` 的次数（T-FIX-2019427）：后端流线程正在原地重建时
+    /// 不抢着重开整条流，宽限用尽仍失效才由应用层接管。
+    pub(super) invalidated_streak: u32,
     /// 上一次报给日志的状态行（只在**状态变化**时打，避免 1 Hz 刷屏）。
     pub(super) last_reported: Option<String>,
     /// 上一次读到的引擎量子累计数（活性判据的基准）。
@@ -2721,9 +2724,14 @@ pub(super) fn endpoint_watch_step(
     } else {
         0
     };
+    watch.invalidated_streak = if matches!(health, Invalidated { .. }) {
+        watch.invalidated_streak.saturating_add(1)
+    } else {
+        0
+    };
 
     let rebuild = match health {
-        Invalidated { .. } => false,
+        Invalidated { .. } => watch.invalidated_streak >= DEVICE_WATCH_INVALIDATED_GRACE,
         DefaultChanged { .. } | DeviceGone { .. } => {
             watch.change_streak >= DEVICE_WATCH_CHANGE_LIMIT
         }
@@ -2738,6 +2746,13 @@ pub(super) fn endpoint_watch_step(
 
     let line = if stalled && !health.needs_rebuild() {
         "DEVICE-ENDPOINT state=stalled reason=quanta-not-advancing".to_owned()
+    } else if rebuild && matches!(health, Invalidated { .. }) {
+        // 接管那一拍单独留痕：自愈宽限用尽、应用层开始重开整条流。
+        format!(
+            "{} action=take-over ticks={}",
+            health.machine_line(),
+            watch.invalidated_streak
+        )
     } else {
         health.machine_line()
     };
@@ -2778,6 +2793,14 @@ pub(super) const DEVICE_WATCH_PERIOD: std::time::Duration = std::time::Duration:
 pub(super) const DEVICE_WATCH_BACKOFF_MAX: std::time::Duration = std::time::Duration::from_secs(30);
 /// 连续多少次读到 `Unknown` 才当失效（1 Hz ⇒ 约 3 s）。
 pub(super) const DEVICE_WATCH_UNKNOWN_LIMIT: u32 = 3;
+/// 连续多少拍读到 `Invalidated` 才由应用层接管重建（T-FIX-2019427）。
+///
+/// WASAPI 的流线程收到 `AUDCLNT_E_DEVICE_INVALIDATED` 后先**原地**重建，重试间隔从
+/// 120 ms 起倍增到 1 s（`wasapi_output` 的 `RETRY_FIRST`/`RETRY_MAX`）；这段时间
+/// 应用层重开整条流只会和它抢同一台设备。3 拍 = 3 s，覆盖整个自愈窗口并留一拍余量；
+/// 流线程因格式变化放弃（`Retry::GiveUp`）或失效长期不消除时，第 3 拍照常接管，走
+/// 与 `DefaultChanged` 相同的 `reopen_device` 路径和 1→2→4…30 s 退避。
+pub(super) const DEVICE_WATCH_INVALIDATED_GRACE: u32 = 3;
 /// 连续多少次读到 `DefaultChanged`/`DeviceGone` 才真的重建（1 Hz ⇒ 约 2 s）。
 pub(super) const DEVICE_WATCH_CHANGE_LIMIT: u32 = 2;
 /// 连续多少次读到"量子数没变"就当流已死（1 Hz ⇒ 约 2 s）。
@@ -8447,4 +8470,98 @@ pub(super) fn report_save_not_saved(ui: &MainWindow, message: &str, log: &str) {
     ui.set_save_succeeded(false);
     report_notice(ui, message, false);
     eprintln!("[yeban-app] {log}");
+}
+
+/// 端点看护判决的判据（T-FIX-2019427）：`Invalidated` 必须先给后端流线程的原地
+/// 自愈留出宽限，宽限用尽才由应用层接管；其余判决口径一个不变。
+#[cfg(test)]
+mod endpoint_watch_tests {
+    use super::*;
+    use yeban_engine::device::EndpointHealth;
+
+    fn invalidated() -> EndpointHealth {
+        EndpointHealth::Invalidated {
+            kind: "device-invalidated",
+        }
+    }
+
+    #[test]
+    fn invalidated_waits_out_the_backend_self_heal_then_the_app_takes_over() {
+        let mut watch = DeviceWatch::default();
+        for tick in 1..DEVICE_WATCH_INVALIDATED_GRACE {
+            let (rebuild, line) = endpoint_watch_step(&mut watch, &invalidated(), None);
+            assert!(
+                !rebuild,
+                "tick {tick} must stay inside the grace window: {line}"
+            );
+            assert!(!line.contains("action=take-over"), "{line}");
+        }
+        let (rebuild, line) = endpoint_watch_step(&mut watch, &invalidated(), None);
+        assert!(rebuild, "the app must take over after the grace: {line}");
+        assert!(
+            line.contains("state=invalidated") && line.contains("action=take-over"),
+            "{line}"
+        );
+        assert!(
+            line.contains(&format!("ticks={DEVICE_WATCH_INVALIDATED_GRACE}")),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn a_recovered_endpoint_resets_the_invalidated_streak_and_backoff() {
+        let mut watch = DeviceWatch::default();
+        for _ in 0..DEVICE_WATCH_INVALIDATED_GRACE {
+            endpoint_watch_step(&mut watch, &invalidated(), None);
+        }
+        assert_eq!(watch.invalidated_streak, DEVICE_WATCH_INVALIDATED_GRACE);
+        watch.failures = 4;
+        watch.next_attempt = Some(std::time::Instant::now());
+        let (rebuild, _) = endpoint_watch_step(&mut watch, &EndpointHealth::Ok, None);
+        assert!(!rebuild);
+        assert_eq!(watch.invalidated_streak, 0);
+        assert_eq!(
+            watch.failures, 0,
+            "a healthy tick clears the backoff counter"
+        );
+        assert!(watch.next_attempt.is_none());
+
+        let (rebuild, _) = endpoint_watch_step(&mut watch, &invalidated(), None);
+        assert!(
+            !rebuild,
+            "a fresh invalidation must start a fresh grace, not rebuild at once"
+        );
+    }
+
+    #[test]
+    fn the_other_watch_limits_keep_their_ticks() {
+        let mut watch = DeviceWatch::default();
+        let changed = EndpointHealth::DefaultChanged {
+            from: "a".to_owned(),
+            to: "b".to_owned(),
+        };
+        assert!(!endpoint_watch_step(&mut watch, &changed, None).0);
+        assert!(endpoint_watch_step(&mut watch, &changed, None).0);
+
+        let mut watch = DeviceWatch::default();
+        for _ in 0..DEVICE_WATCH_UNKNOWN_LIMIT - 1 {
+            assert!(!endpoint_watch_step(&mut watch, &EndpointHealth::Unknown, None).0);
+        }
+        assert!(endpoint_watch_step(&mut watch, &EndpointHealth::Unknown, None).0);
+
+        let gone = EndpointHealth::DeviceGone {
+            id: "wasapi:x".to_owned(),
+        };
+        let mut watch = DeviceWatch::default();
+        assert!(!endpoint_watch_step(&mut watch, &gone, None).0);
+        assert!(endpoint_watch_step(&mut watch, &gone, None).0);
+    }
+
+    #[test]
+    fn the_backoff_still_grows_to_the_thirty_second_cap() {
+        let steps: Vec<u64> = (1..=7)
+            .map(|failures| device_watch_backoff(failures).as_secs())
+            .collect();
+        assert_eq!(steps, vec![1, 2, 4, 8, 16, 30, 30]);
+    }
 }
