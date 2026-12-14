@@ -1452,8 +1452,8 @@ msgstr "내보내기 설정 닫기"
 msgid "输出路径（空 = 宿主缺省）"
 msgstr "출력 경로 (비어 있음 = 호스트 기본값)"
 
-msgid "WAV 输出路径"
-msgstr "WAV 출력 경로"
+msgid "音频输出路径"
+msgstr "오디오 출력 경로"
 
 msgid "浏览…"
 msgstr "찾아보기…"
@@ -1488,8 +1488,8 @@ msgstr "리미터: 꺼짐"
 msgid "无效的采样率 / 位深 / 时长会让导出如实失败，不写半成品文件。"
 msgstr "잘못된 샘플 레이트, 비트 뎁스 또는 길이는 내보내기를 그대로 실패하게 하며, 미완성 파일은 작성되지 않습니다."
 
-msgid "按这些选项导出 WAV"
-msgstr "이 옵션으로 WAV 내보내기"
+msgid "按这些选项导出音频"
+msgstr "이 옵션으로 오디오 내보내기"
 
 msgid "导出"
 msgstr "내보내기"
@@ -2940,8 +2940,8 @@ msgstr "저장하지 않고 계속 (변경 사항 버리기)"
 msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
 msgstr "새 프로젝트를 만들기 전에 저장하시겠습니까? 지금 계속하면 저장되지 않은 변경 사항이 사라집니다."
 
-msgid "WAV 导出仍在后台进行"
-msgstr "WAV 내보내기가 백그라운드에서 계속 진행 중입니다"
+msgid "音频导出仍在后台进行"
+msgstr "오디오 내보내기가 백그라운드에서 계속 진행 중입니다"
 
 msgid "主题"
 msgstr "테마"
@@ -5913,3 +5913,57 @@ msgstr "입력 장치 열거에 실패했습니다: 시스템이 마이크 접�
 
 msgid "系统拒绝了设备访问"
 msgstr "시스템이 장치 접근을 거부했습니다"
+
+msgid "`{}` 读不了: {}"
+msgstr "`{}`을(를) 읽을 수 없습니다: {}"
+
+msgid "`{}` 读不了属性: {}"
+msgstr "`{}`의 속성을 읽을 수 없습니다: {}"
+
+msgid "`{}` 解析失败: {}"
+msgstr "`{}` 구문 분석에 실패했습니다: {}"
+
+msgid "`{}` 不是可读的工程容器: {}"
+msgstr "`{}`은(는) 읽을 수 있는 프로젝트 컨테이너가 아닙니다: {}"
+
+msgid "文件太小，不足 ZIP 结尾记录"
+msgstr "파일이 너무 작아 ZIP 끝 레코드를 담을 수 없습니다"
+
+msgid "找不到 ZIP 结尾记录（不是 ZIP 容器或结尾损坏）"
+msgstr "ZIP 끝 레코드를 찾을 수 없습니다(ZIP 컨테이너가 아니거나 끝부분이 손상됨)"
+
+msgid "ZIP 里没有任何条目"
+msgstr "ZIP에 항목이 없습니다"
+
+msgid "不支持多卷 / 跨盘 ZIP"
+msgstr "다중 볼륨/분할 ZIP은 지원하지 않습니다"
+
+msgid "不支持 ZIP64"
+msgstr "ZIP64는 지원하지 않습니다"
+
+msgid "central directory 范围溢出"
+msgstr "중앙 디렉터리 범위가 넘칩니다"
+
+msgid "central directory 条目损坏"
+msgstr "중앙 디렉터리 항목이 손상되었습니다"
+
+msgid "ZIP 里没有 `project.json` 条目"
+msgstr "ZIP에 `project.json` 항목이 없습니다"
+
+msgid "`project.json` 的本地文件头签名不对"
+msgstr "`project.json`의 로컬 파일 헤더 서명이 올바르지 않습니다"
+
+msgid "`project.json` 数据偏移溢出"
+msgstr "`project.json` 데이터 오프셋이 넘칩니다"
+
+msgid "`project.json` 数据范围溢出"
+msgstr "`project.json` 데이터 범위가 넘칩니다"
+
+msgid "`project.json` 解析失败: {}"
+msgstr "`project.json` 구문 분석에 실패했습니다: {}"
+
+msgid "工程版本被拒绝: {}"
+msgstr "프로젝트 버전이 거부되었습니다: {}"
+
+msgid "startup-chooser: 文件型 demo 未进清单: {}"
+msgstr "startup-chooser: 파일형 demo를 목록에 넣지 못했습니다: {}"

@@ -550,9 +550,9 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("export-wav-open-folder-button", Button, "打开最近一次成功导出的输出目录"),
                 ("export-wav-options-note", Text, "选项说明：留空或 auto 采用后端默认；非法值不落盘"),
                 ("export-wav-progress", Text, "WAV 导出百分比（导出中且总量已知时显示 N%，否则不创建该节点）"),
-                ("export-wav-run-button", Button, "按当前选项导出 WAV"),
+                ("export-wav-run-button", Button, "按当前选项导出音频"),
                 ("export-wav-cancel-button", Button, "取消导出"),
-                ("export-wav-close-prompt", Region, "WAV 导出仍在后台进行"),
+                ("export-wav-close-prompt", Region, "音频导出仍在后台进行"),
                 (
                     "export-wav-cancel-and-close-button",
                     Button,
