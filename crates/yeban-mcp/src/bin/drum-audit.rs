@@ -137,16 +137,15 @@ fn call_tool(
     {
         return Err(format!("{name} returned tool error: {result}"));
     }
-    if let Some(text) = result
+    if let Some(parsed) = result
         .get("content")
         .and_then(Value::as_array)
         .and_then(|arr| arr.first())
         .and_then(|c| c.get("text"))
         .and_then(Value::as_str)
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
     {
-        if let Ok(parsed) = serde_json::from_str::<Value>(text) {
-            return Ok(parsed);
-        }
+        return Ok(parsed);
     }
     if let Some(sc) = result.get("structuredContent") {
         return Ok(sc.clone());
@@ -192,7 +191,7 @@ fn measure_wav_pcm(path: &std::path::Path) -> Option<(f64, f64, u64)> {
     let mut count = 0u64;
     match (audio_fmt, bits_per_sample) {
         (1, 24) => {
-            for ch in data.chunks_exact(3) {
+            for ch in data.as_chunks::<3>().0 {
                 let raw = ((ch[2] as i8 as i32) << 16) | ((ch[1] as i32) << 8) | (ch[0] as i32);
                 let s = (raw as f64) / 8_388_608.0;
                 let a = s.abs();
@@ -207,7 +206,7 @@ fn measure_wav_pcm(path: &std::path::Path) -> Option<(f64, f64, u64)> {
             }
         }
         (1, 16) => {
-            for ch in data.chunks_exact(2) {
+            for ch in data.as_chunks::<2>().0 {
                 let raw = i16::from_le_bytes([ch[0], ch[1]]);
                 let s = (raw as f64) / 32_768.0;
                 let a = s.abs();
@@ -222,7 +221,7 @@ fn measure_wav_pcm(path: &std::path::Path) -> Option<(f64, f64, u64)> {
             }
         }
         (3, 32) => {
-            for ch in data.chunks_exact(4) {
+            for ch in data.as_chunks::<4>().0 {
                 let s = f32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]) as f64;
                 let a = s.abs();
                 if a > peak {
@@ -259,18 +258,23 @@ struct AuditRow {
     failed: bool,
 }
 
+struct GenParams {
+    bars: u64,
+    complexity: u64,
+    intensity: u64,
+}
+
 fn audit_one_style(
     dispatcher: &mut Dispatcher,
     auth: &str,
     req_id: &mut u64,
     work_dir: &std::path::Path,
     keep_wavs: bool,
-    bars: u64,
-    complexity: u64,
-    intensity: u64,
-    style: &str,
-    bpm: u16,
+    params: &GenParams,
+    style_bpm: &(String, u16),
 ) -> AuditRow {
+    let (bars, complexity, intensity) = (params.bars, params.complexity, params.intensity);
+    let (style, bpm) = (style_bpm.0.as_str(), style_bpm.1);
     let proj_path = work_dir.join(format!("{style}.yeban"));
     let wav_path = work_dir.join(format!("{style}.wav"));
     let _ = std::fs::remove_file(&proj_path);
@@ -484,18 +488,19 @@ fn main() -> ExitCode {
                     if idx >= target_styles.len() {
                         break;
                     }
-                    let (style, bpm) = &target_styles[idx];
+                    let params = GenParams {
+                        bars,
+                        complexity,
+                        intensity,
+                    };
                     let row = audit_one_style(
                         &mut dispatcher,
                         &auth,
                         &mut req_id,
                         work_dir,
                         keep_wavs,
-                        bars,
-                        complexity,
-                        intensity,
-                        style,
-                        *bpm,
+                        &params,
+                        &target_styles[idx],
                     );
                     if let Ok(mut guard) = results.lock() {
                         guard[idx] = Some(row);
