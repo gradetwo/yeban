@@ -1,3 +1,4 @@
+// declaration-guard: 静态源码钉——TransportState::Recording 仅 TUI 读数构造、引擎不得构造（T-FIX-2019257 登记）。
 //! T-FIX-2019257 B 部分判据：`TransportState::Recording` 是 **TUI 显示态**，
 //! 不是实时走带状态机的一档。处置结论与 grep 证据见 `docs/transport-state.md`。
 //!

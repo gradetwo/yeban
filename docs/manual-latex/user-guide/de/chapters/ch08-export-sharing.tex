@@ -87,16 +87,6 @@ Formatgrenzen an einer Stelle (maßgeblich ist, was tatsächlich auf der Platte 
 
 Dither ist deterministisch, und der Seed hängt vom Einstieg ab: GUI- und CLI-Export nutzen standardmäßig Seed \textbf{1}, deshalb liefert derselbe Projekt-Export zweimal byte-identische Dateien; MCP \texttt{yeban\_render\_master} leitet den Seed aus „\texttt{rng\_seed} des Projekts + Master-Bus-Knoten`` ab, weshalb GUI- und MCP-Export desselben Projekts unterschiedliche Dither-Folgen haben (gleicher Audioinhalt, nur der Dither-Boden unterscheidet sich); die Aufnahme nutzt immer Seed 1. Drei weitere Wege sind kein „Export-Dither``: die Aufnahme schreibt immer 24-Bit-Integer mit TPDF; der Sample-Editor schreibt mit der Bittiefe der Quelldatei und reiner Rundung zurück, \textbf{ohne} Dither; der Stem-Export ist immer 32-bit Float, ebenfalls ohne Dither.
 
-TPDF-Dither gilt nur für WAV/BW64; FLAC ist unditherte 16/24-Bit-Quantisierung.
-88.2/96/192 kHz gelten für WAV, FLAC und OGG. \texttt{.mp3} / \texttt{.ogg} sind verlustbehaftet: MP3 akzeptiert nur die neun MPEG-Raten
-TPDF-Dither gilt derzeit nur
-für WAV/BW64; FLAC nutzt deterministisches Runden.
-8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; ein MP3-Export mit
-88.2 / 96 / 192 kHz scheitert ohne stilles Resampling; OGG akzeptiert Raten bis
-192 kHz. Verlustbehaftete Ausgabe hat keine Bittiefen-, Dither-, BWF- oder
-ADM-Semantik; die Bittiefe im Receipt ist nur die Eingangspräzision des
-Encoders, kein Master.
-
 TPDF-Dither gilt nur für WAV/BW64; FLAC quantisiert deterministisch gerundet ohne Dither, und \texttt{32f} wird in WAV/BW64 unverändert durchgereicht.
 
 88.2/96/192 kHz gelten für WAV, FLAC und OGG, 44.1/48 kHz für alle Formate. \texttt{.mp3} / \texttt{.ogg} sind verlustbehaftet: MP3 akzeptiert nur die neun MPEG-Raten (8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz), ein MP3-Export mit 88.2 / 96 / 192 kHz scheitert ohne stilles Resampling; OGG akzeptiert Raten bis 192 kHz. Verlustbehaftete Ausgabe hat keine Bittiefen-, Dither-, BWF- oder ADM-Semantik; die Bittiefe im Receipt ist nur die Eingangspräzision des Encoders, kein Master.
@@ -113,8 +103,6 @@ Zwei Implementierungsdetails: Die Vendor-Zeichenkette im OGG-Comment-Header ist 
 \begin{itemize}
   \item \textbf{Standardname der Summe in der Oberfläche}: ohne eigenen Pfad kommt der Name aus dem Projekttitel --- \texttt{/}, \texttt{\textbackslash}, \texttt{:}, \texttt{*}, \texttt{?}, \texttt{"}, \texttt{<}, \texttt{>}, \texttt{|} und Steuerzeichen werden je zu \texttt{-}; führende und abschließende Leerzeichen sowie ein abschließender Punkt entfallen; ein leeres Ergebnis wird zu \texttt{ui-export.wav}, sonst bleiben die ersten 100 Zeichen und \texttt{.wav} wird angehängt.
   \item \textbf{Standardname des Masters in MCP}: \texttt{yeban\_render\_master} ohne Ausgabepfad nutzt \texttt{<Stamm der Projektdatei>.master.<format>} im Verzeichnis der Projektdatei.
-  \item \textbf{Vollständiger Suffixsatz}: sechs schreibbare Endungen --- \texttt{wav}, \texttt{wave}, \texttt{bw64}, \texttt{flac}, \texttt{mp3} und \texttt{ogg} (Groß- und Kleinschreibung egal); \texttt{rf64} ist nicht schreibbar --- GUI und CLI haben keinen RF64-Container zum Schreiben (ein RF64-Kopf entsteht nur durch die automatische Aufwertung über 4 GiB oder das MCP-Format \texttt{rf64}), ein Name mit \texttt{.rf64} wird deshalb vor dem Rendern deutlich abgelehnt, kein Byte wird geschrieben; jeder andere Suffix ebenso. Ein manueller Exportpfad ohne Endung bekommt \texttt{.wav}.
-
   \item \textbf{Vollständiger Suffixsatz}: Das Dateinamen-Gate lässt \texttt{wav}, \texttt{wave}, \texttt{rf64}, \texttt{bw64}, \texttt{flac}, \texttt{mp3} und \texttt{ogg} durch (Groß-/Kleinschreibung egal), jeder andere Suffix wird vor dem Rendern deutlich abgelehnt, kein Byte wird geschrieben; \texttt{rf64} kommt nur durch dieses Gate --- dieser Build hat keinen RF64-Writer, die Container-Prüfung lehnt es immer ab, wirklich schreibbar sind also \texttt{wav} / \texttt{wave} / \texttt{bw64} / \texttt{flac} / \texttt{mp3} / \texttt{ogg}. Ein manueller Exportpfad ohne Endung bekommt \texttt{.wav}.
   \item \textbf{MIDI-Metadaten}: das Copyright-Meta-Event trägt den Projekt-Autor (leer: nicht geschrieben), Marker werden an ihrer Position geschrieben (leerer Text übersprungen), jede Spur trägt ihren Namen; im parallelen Format heißt die Dirigentenspur wie der Projekttitel, bei leerem Titel \texttt{Yeban Conductor}.
   \item \textbf{MusicXML-Metadaten}: der Titel geht in \texttt{work-title} (leer: nicht geschrieben), der Komponist in \texttt{creator type="composer"} (aus dem Projekt-Autor, leer: nicht geschrieben).
@@ -238,9 +226,7 @@ Benannte Export-Voreinstellungen gibt es nicht: Kommandozeile und MCP bieten nur
 
 \subsection{Loudness-Ziel, True-Peak-Deckel und Mastering-Clipper}
 
-Diese drei Schalter an \texttt{--export-wav} sind eine Gruppe von Export-Schaltern (keine benannte Voreinstellung) (gleiche Definition wie \texttt{render\_master} im MCP):
-
-Diese drei Schalter an \texttt{--export-wav} sind die Export-Voreinstellung (gleiche Definition wie \texttt{yeban\_render\_master} im MCP):
+Diese drei Schalter an \texttt{--export-wav} sind eine Gruppe von Export-Schaltern ohne benannte Voreinstellung (gleiche Definition wie \texttt{yeban\_render\_master} im MCP):
 
 \begin{itemize}
   \item \texttt{--limiter}: nur mit \texttt{--export-wav}; Bus-Limiter nach dem Master-Fader (aus als Standard, 33 Frames kompensiert); Duplikate abgelehnt.

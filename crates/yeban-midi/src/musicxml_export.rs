@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::path::Path;
 
 use crate::midi::{DEFAULT_PPQ, MidiTempo};
 use crate::musicxml::{DEFAULT_VELOCITY, MusicXmlNote, MusicXmlPart};
@@ -10,6 +11,32 @@ use yeban_model::{ClipContent, TrackKind, YebanProjectV1};
 
 /// 默认 `divisions`：与内部时钟 [`DEFAULT_PPQ`](crate::midi::DEFAULT_PPQ) 相同，`<duration>` 与 tick 1:1。
 pub const DEFAULT_DIVISIONS: u32 = DEFAULT_PPQ as u32;
+
+/// MusicXML 导出唯一接受的扩展名（不含点）：导出恒写纯 XML 文本。
+pub const MUSICXML_EXPORT_EXTENSION: &str = "musicxml";
+
+/// T-FIX-2018801：导出落点后缀门禁（MCP 与 CLI 共用这一处定义）。
+///
+/// 只接受 `.musicxml`（大小写不敏感）；`.mxl` 是 ZIP 压缩容器（只进不出）、
+/// `.xml`/`.pdf`/无后缀等其余形状一律返回点名实际后缀的拒绝文案，
+/// 避免纯 XML 文本冒充容器或落进误导性后缀且无警告。
+#[must_use]
+pub fn musicxml_export_extension_rejection(path: &Path) -> Option<String> {
+    let extension = path.extension().map(|ext| ext.to_string_lossy());
+    if extension
+        .as_deref()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(MUSICXML_EXPORT_EXTENSION))
+    {
+        return None;
+    }
+    let received = extension
+        .map(|ext| format!(".{ext}"))
+        .unwrap_or_else(|| "无后缀".to_owned());
+    Some(format!(
+        "拒绝导出到 `{}`：MusicXML 导出为纯 XML 文本，只接受 .musicxml 后缀（实际 {received}）；.mxl 压缩容器只进不出",
+        path.display()
+    ))
+}
 
 /// 写出侧的初始拍号（`denominator` 是字面分母，不是 2 的幂）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -877,4 +904,35 @@ fn push_escaped(out: &mut String, text: &str) {
         last = i + 1;
     }
     out.push_str(&text[last..]);
+}
+
+#[cfg(test)]
+mod extension_gate_tests {
+    use super::*;
+
+    /// T-FIX-2018801 判据：只 `.musicxml`（大小写不敏感）放行；
+    /// 其余后缀/无后缀拒绝且点名实际后缀。
+    #[test]
+    fn only_musicxml_extension_is_accepted() {
+        for name in ["score.musicxml", "score.MUSICXML", "a.b.musicxml"] {
+            assert!(
+                musicxml_export_extension_rejection(Path::new(name)).is_none(),
+                "{name} 应放行"
+            );
+        }
+        for (name, named) in [
+            ("score.mxl", ".mxl"),
+            ("score.MXL", ".MXL"),
+            ("score.xml", ".xml"),
+            ("score.pdf", ".pdf"),
+            ("score", "无后缀"),
+        ] {
+            let rejection = musicxml_export_extension_rejection(Path::new(name))
+                .unwrap_or_else(|| panic!("{name} 应被拒"));
+            assert!(
+                rejection.contains(named) && rejection.contains(".musicxml"),
+                "{name} 拒绝须点名实际与期望后缀：{rejection}"
+            );
+        }
+    }
 }

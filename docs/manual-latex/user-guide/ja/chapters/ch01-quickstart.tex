@@ -78,6 +78,17 @@ macOS ではまず \texttt{xcode-select --install} を実行し、その後 \tex
 
 ダブルクリックで開く挙動はプラットフォームで異なります。Linux（DEB）と macOS では \texttt{.yeban} ファイルをダブルクリックすると夜半で開きます（ファイル関連付けは第2章）。Windows の MSI は拡張子の関連付けを登録しないため、ダブルクリックでは夜半で開きません。アプリ内から開くか、手動で関連付けて裸のパスで起動してください。 ドラッグ＆ドロップも同じ分かれ方です。macOS では \texttt{.yeban} をそのままウィンドウへ落として開けます。Windows と Linux には今のところプロジェクト用の落とし先がなく、落としたプロジェクトは拒否されるか何も起きません（空のアレンジ面だけがオーディオと MIDI を受け付けます）。
 
+Windows の MSI は\textbf{すべてのユーザー}向け（\texttt{perMachine}、\texttt{Program Files\textbackslash Yeban} へインストール、管理者権限が必要）で、1 回のインストールでマシン全体が使えます。一方、設定\index{設定}は Windows のユーザーアカウントごとに 1 つ（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}）で、言語・テーマ・オーディオと MIDI のデバイス・MIDI 学習の割り当て・ウィンドウ配置はいずれもアカウントに従います。同じマシンでも別の Windows アカウントでサインインしたら、それぞれ設定し直してください。macOS と Linux でも設定は \texttt{\$HOME} 配下にアカウントごとに保存され、インストーラーには含まれません。
+
+署名のない MSI は Windows でまず SmartScreen に止められます。「Windows によって PC が保護されました」が表示されたら、「詳細情報」$\to$「実行」を選んで続行します。続いて \texttt{perMachine} インストールが UAC で管理者権限を求め、標準アカウントでは管理者パスワードの入力が必要です。どちらも署名の有無とインストール範囲によるもので、パッケージの破損ではありません。
+
+インストール版はインストール先を PATH に\emph{追加しません}。コマンドラインでは完全なパスを使って \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <パス>} とするか、インストール先を PATH に追加してから \texttt{yeban-app} を実行してください。既定のシェルで \texttt{yeban-app} だけを打っても解決されません。
+
+\subsection{アンインストールと後片付け}
+
+Windows では「設定」$\to$「アプリ」$\to$「インストールされているアプリ」から Yeban をアンインストールします（\texttt{perMachine} インストールは管理者権限が必要です）。削除されるのは \texttt{Program Files\textbackslash Yeban} とスタートメニューのショートカットだけで、\texttt{\%APPDATA\%\textbackslash yeban}（\texttt{settings.json}、\texttt{plugin-failures.json}）、\texttt{\%LOCALAPPDATA\%\textbackslash yeban} のキャッシュ、プロジェクトファイルは残るため、再インストールすると以前の設定が戻ります。完全に消すにはこの 2 つのフォルダーを手動で削除してください（削除前に \texttt{settings.json} をバックアップ）。プロジェクトはご自身が選んだフォルダーにあり、アンインストールで触られることはありません。
+
+
 \subsection{初回起動とガイドツアー}
 
 初回起動時、アプリはガイドツアー\index{ガイドツアー (onboarding tour)}を\emph{自動では開きません}：起動セレクターが開いているとツアーは抑止され、セレクターを閉じても呼び戻されません。\texttt{--open} で起動した場合は設計どおりスキップします。見たいときは「ヘルプ $\to$ ガイドツアー」から手動で開きます。ツアーはウェルカムページ、トランスポートバー\index{トランスポートバー (transport bar)}、アレンジエリア\index{アレンジエリア (arrangement view)}、ピアノロール、ミキサーコンソールを巡り、最後にインスペクター\index{インスペクター (inspector)}とサウンドライブラリ\index{サウンドライブラリ (sound library)}で終わります。全 7 ステップのうち、下段コンソールのタブを実際に切り替えるのはピアノロールとミキサーの 2 ステップだけです。インスペクターのステップは左のインスペクターが非表示のときだけ開きます。残りのステップはカードを移動するだけで、画面は切り替わりません。
@@ -206,6 +217,7 @@ Cmd/Ctrl+T & 再生ヘッド位置で選択中のクリップを分割 \\
 節 & ヘルプトピック \\
 \hline
 インストールと初回起動 & \texttt{getting-started-install} \\
+アンインストールと後片付け & \texttt{getting-started-uninstall} \\
 ガイドツアー & \texttt{getting-started-onboarding} \\
 メニューバーとトランスポートバー & \texttt{interface-transport} \\
 アレンジエリア & \texttt{interface-arrangement} \\

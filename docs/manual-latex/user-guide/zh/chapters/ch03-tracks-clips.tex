@@ -66,11 +66,9 @@
 
 \subsection{轨道颜色}
 
-代码名对照：字段 \texttt{TrackV3.color}、模型操作 \texttt{SetTrackColor}、MCP 工具 \texttt{setTrackColor}。轨道颜色是工程里保存的色标，用来快速区分轨道。它出现在两处：编曲视图轨道头左侧的竖向色条（选中该轨时稍宽），以及混音控制台通道条上的小色块；片段底色由轨道色派生，不是另一项独立设置。
+代码名对照：字段 \texttt{TrackV3.color}、模型操作 \texttt{SetTrackColor}、MCP 写入形态 \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 中 \texttt{kind} 为 \texttt{setTrackColor}。轨道颜色是工程里保存的色标，用来快速区分轨道。它出现在两处：编曲视图轨道头左侧的竖向色条（选中该轨时稍宽），以及混音控制台通道条上的小色块；片段底色由轨道色派生，不是另一项独立设置。
 
-颜色取自工程的轨道色字段（可为空）。合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字，大小写不限，3 位按 CSS 规则展开成 6 位；界面显示时统一规范为 \texttt{\#RRGGBB}。字段缺失、留空或写法非法（含空白、\texttt{\#RRGGBBAA}、\texttt{rgb(...)} 等）时，回退到 \texttt{\#2C3A63}，不会猜测相近颜色。
-
-颜色面补登记：Session 片段格底色按轨色与标记色混色，淡入/淡出区再由 \texttt{clip\_fade\_color} 以 50\% 权重派生；新建轨 \texttt{color=None}，不自动轮换调色板，界面显示中性色；MCP \texttt{setTrackColor} 不校验十六进制，任意字符串都会写入、只在显示时回退；主控改色同样走 \texttt{setTrackColor}；选中轨色同时出现在左侧面板与底部控制台；色块的无障碍标签在颜色名为空时回退为轨道名。
+颜色面补登记：Session 片段格底色按轨色与标记色混色，淡入/淡出区再由 \texttt{clip\_fade\_color} 以 50\% 权重派生；新建轨 \texttt{color=None}，不自动轮换调色板，界面显示中性色；MCP 写入（\texttt{setTrackColor}，以及 \texttt{setSection} / \texttt{setScene} 的 \texttt{color}）的非法色标由 \texttt{read\_hex\_color} 响亮拒绝（\texttt{invalid\_param}，整笔不写入），不再存下后由显示侧静默回退；主控改色同样走 \texttt{setTrackColor}；选中轨色同时出现在左侧面板与底部控制台；色块的无障碍标签在颜色名为空时回退为轨道名。
 
 颜色取自工程的轨道色字段（可为空）。合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字，大小写不限，3 位按 CSS 规则展开成 6 位；界面显示时统一规范为 \texttt{\#RRGGBB}。字段缺失、留空或写法非法（含空白、\texttt{\#RRGGBBAA}、\texttt{rgb(...)} 等）时，回退到中性石板色 \texttt{\#2C3A63}，不会猜测相近颜色。
 
@@ -91,8 +89,6 @@
 场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:812}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
 
 经 MCP 写段落色（\texttt{setSection} 的 \texttt{color}）时，合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字；空串与非法写法会被响亮拒绝、整笔不写入，不会静默存下再在显示时回退 \texttt{\#2C3A63}。清除颜色传 \texttt{null}。
-
-\subsection{轨道分组与折叠}
 
 \section{轨道文件夹与折叠}
 

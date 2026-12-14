@@ -6554,21 +6554,19 @@ fn plan_export_musicxml(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     let path = match arg_str(call, "path") {
         Some(raw) if !raw.trim().is_empty() => {
             let path = PathBuf::from(raw);
-            // T-FIX-2017723：导出为纯 XML 文本，`.mxl` 压缩容器后缀响亮拒绝。
-            if path
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("mxl"))
+            // T-FIX-2018801：导出为纯 XML 文本，只接受 `.musicxml` 后缀
+            // （共享门禁点名实际后缀）；目标已存在拒绝覆盖（与 CLI 同口径）。
+            if let Some(rejection) =
+                yeban_midi::musicxml_export::musicxml_export_extension_rejection(&path)
             {
-                return Err(Fault::invalid_param_msg(format!(
-                    "拒绝导出到 `{}`：MusicXML 导出为纯 XML 文本，不是 .mxl 压缩容器；请改用 .musicxml 或 .xml 后缀",
-                    path.display()
-                )));
+                return Err(Fault::invalid_param_msg(rejection));
             }
-            store::guard_file_output_with_extensions(
+            store::guard_file_output(
                 &path,
                 Some(domain.active_path().expect("require_active 已保证")),
-                &store::MUSICXML_EXPORT_EXTENSIONS,
+                yeban_midi::musicxml_export::MUSICXML_EXPORT_EXTENSION,
             )?;
+            store::ensure_export_target_absent(&path)?;
             export.land_path = Some(path.clone());
             Some(path)
         }
@@ -7292,6 +7290,9 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         },
         Plan::ExportMusicxml { export, path } => match path {
             Some(path) => {
+                // T-FIX-2018801：落盘前复查目标仍不存在，堵 plan→apply 之间
+                // 目标被创建后被 rename 顶掉的窗口。
+                store::ensure_export_target_absent(&path)?;
                 let data = export.data();
                 apply_export_artifact(&path, export.xml.as_bytes(), data)
             }

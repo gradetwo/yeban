@@ -304,6 +304,7 @@ export-wav-dialog
 export-wav-receipt
 getting-started-install
 getting-started-onboarding
+getting-started-uninstall
 interface-arrangement
 interface-console
 interface-inspector-library
@@ -326,6 +327,7 @@ project-startup-chooser
 project-template-new
 project-template-save
 project-undo-tree
+project-windows-readonly-install
 record-landing
 record-panel-input
 roll-note-drag

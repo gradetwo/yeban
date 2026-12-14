@@ -91,6 +91,17 @@ macOS 上先运行 \texttt{xcode-select --install}，再用 \texttt{git clone ht
 
 双击打开的平台口径：Linux（DEB）与 macOS 上双击 \texttt{.yeban} 文件会用夜半打开（文件关联见第 2 章）；Windows MSI 没有注册扩展名关联，双击不会用夜半打开，请从应用内打开，或手动关联后以裸路径启动。 拖放打开同样分平台：macOS 可以把 	exttt{.yeban} 直接拖进窗口打开；Windows 与 Linux 当前没有工程落点，拖入工程会被拒绝或毫无反应（只有编曲区空态收音频与 MIDI）。
 
+Windows MSI 的安装范围是\textbf{所有用户}（\texttt{perMachine}，装进 \texttt{Program Files\textbackslash Yeban}，需要管理员提权），装一次全机可用；但设置\index{设置 (settings)}按 Windows 登录账户各存一份（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}），语言、主题、音频与 MIDI 设备、MIDI 学习绑定和窗口布局都跟着账户走——同一台机器换一个 Windows 账户登录，要各自配置一遍。macOS 与 Linux 的设置同样按账户存在 \texttt{\$HOME} 下，不随安装包分发。
+
+未签名的 MSI 在 Windows 上双击会先遇到 SmartScreen 的「已保护你的电脑」：点「更多信息」$\to$「仍要运行」才会继续；随后 \texttt{perMachine} 安装会弹 UAC 要求管理员权限，标准账户需要输入管理员密码。这两个提示来自签名状态与安装范围，不是安装包损坏。
+
+安装包安装的版本\emph{不会}把安装目录写进 PATH：命令行请用完整路径 \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <路径>}，或先把安装目录加入 PATH 再敲 \texttt{yeban-app}；在默认 shell 里直接敲 \texttt{yeban-app} 会解析不到。
+
+\subsection{卸载与清理}
+
+Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸载（\texttt{perMachine} 安装需要管理员提权）。卸载只删 \texttt{Program Files\textbackslash Yeban} 与开始菜单快捷方式：\texttt{\%APPDATA\%\textbackslash yeban}（\texttt{settings.json}、\texttt{plugin-failures.json}）、\texttt{\%LOCALAPPDATA\%\textbackslash yeban} 缓存与你的工程文件都会保留，重装后旧设置原样恢复。要清干净就手动删这两个目录（删前先备份 \texttt{settings.json}）；工程文件在你自选的目录里，卸载不会碰它们。
+
+
 \subsection{首次启动与新手引导}
 
 第一次启动时，应用\emph{不会}自动打开新手引导\index{新手引导 (onboarding tour)}：启动选择器开着时会抑制它，关闭后也不会补弹；用 \texttt{--open} 启动时按设计跳过。想看引导请从「帮助 $\to$ 新手引导」手动打开。引导带你认界面：欢迎页、走带栏\index{走带栏 (transport bar)}、轨道区、钢琴卷帘、混音控制台，最后是检查器\index{检查器 (inspector)}与音色库\index{音色库 (sound library)}。共 7 步，只有钢琴卷帘与混音控制台两步会真的切换下琴台页签；检查器步只在左侧检查器未显示时才打开它；其余步骤只移动导览卡片，不切换界面。
@@ -252,6 +263,7 @@ Cmd/Ctrl+T & 在播放头处切分选中的剪辑 \\
 本章小节 & 帮助主题 \\
 \hline
 安装与首次启动 & \texttt{getting-started-install} \\
+卸载与清理 & \texttt{getting-started-uninstall} \\
 首次启动与新手引导 & \texttt{getting-started-onboarding} \\
 菜单栏与走带栏 & \texttt{interface-transport} \\
 中部：编曲区 & \texttt{interface-arrangement} \\

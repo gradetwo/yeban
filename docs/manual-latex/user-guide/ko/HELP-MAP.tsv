@@ -1,6 +1,7 @@
 chapter	section	anchor
 01	설치와 첫 실행	getting-started-install
-01	온보딩 투어	getting-started-onboarding
+01	제거와 정리	getting-started-uninstall
+01	가이드 투어	getting-started-onboarding
 01	메뉴 바와 전송 바	interface-transport
 01	편곡 영역	interface-arrangement
 01	인스펙터와 사운드 라이브러리	interface-inspector-library
@@ -13,6 +14,7 @@ chapter	section	anchor
 02	파일 연결과 두 번 클릭으로 열기	file-association
 02	시작 프로젝트 선택기	project-startup-chooser
 02	저장은 원자적입니다	project-atomic-save
+02	Windows의 읽기 전용 설치 폴더와 명령줄 저장 경로	project-windows-readonly-install
 02	프로젝트 파일과 자산 풀	project-container-assets
 02	템플릿에서 새로 만들기	project-template-new
 02	템플릿으로 저장	project-template-save

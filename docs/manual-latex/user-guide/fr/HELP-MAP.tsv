@@ -1,5 +1,6 @@
 chapter	section	anchor
 01	Installation et premier lancement	getting-started-install
+01	Désinstaller et nettoyer	getting-started-uninstall
 01	Premier lancement et visite guidée	getting-started-onboarding
 01	Barre de menus et barre de transport	interface-transport
 01	Zone d'arrangement	interface-arrangement
@@ -13,6 +14,7 @@ chapter	section	anchor
 02	Association de fichiers et ouverture par double-clic	file-association
 02	Le choix du projet de démarrage	project-startup-chooser
 02	Sauver est atomique	project-atomic-save
+02	Le dossier d’installation en lecture seule et les chemins d’enregistrement en ligne de commande sous Windows	project-windows-readonly-install
 02	Fichiers de projet et le groupe d'actifs	project-container-assets
 02	Nouveau à partir d'un modèle	project-template-new
 02	Enregistrer comme modèle	project-template-save

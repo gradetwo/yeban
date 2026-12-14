@@ -479,8 +479,9 @@ fn frame_physical_at_dpi(dpi: u32) -> (u32, u32) {
         bottom: 0,
     };
     // SAFETY: `rect` 是本次调用独占的栈上 `RECT`，函数只往里写；样式与扩展样式
-    // 都是常量，不持有指针、不跨线程。
-    let ok = unsafe { AdjustWindowRectExForDpi(&mut rect, WS_OVERLAPPEDWINDOW, 1, 0, dpi) };
+    // 都是常量，不持有指针、不跨线程。菜单是窗内 Slint `MenuBar`，Windows
+    // 没有原生菜单条，`bMenu` 必须为 0，否则会多扣一条菜单高度（T-FIX-2019283 F1）。
+    let ok = unsafe { AdjustWindowRectExForDpi(&mut rect, WS_OVERLAPPEDWINDOW, 0, 0, dpi) };
     if ok == 0 {
         return (0, 0);
     }
@@ -776,5 +777,42 @@ mod tests {
         assert_eq!(scale_from_window_or_system(0.0, 120), 1.25);
         assert_eq!(scale_from_window_or_system(-1.0, 192), 2.0);
         assert_eq!(scale_from_window_or_system(f32::NAN, 0), 1.0);
+    }
+
+    /// T-FIX-2019283 F1：菜单是窗内 Slint `MenuBar`，Windows 没有原生菜单条，
+    /// `AdjustWindowRectExForDpi` 的 `bMenu` 必须是 0（与无菜单的实测值完全相等，
+    /// 且严格小于带原生菜单的预留值）。
+    #[cfg(windows)]
+    #[test]
+    fn window_frame_does_not_reserve_native_menu() {
+        use windows_sys::Win32::Foundation::RECT;
+        use windows_sys::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
+        use windows_sys::Win32::UI::WindowsAndMessaging::WS_OVERLAPPEDWINDOW;
+
+        fn frame_at(dpi: u32, menu: i32) -> (i32, i32) {
+            let mut rect = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            // SAFETY: 栈上独占 RECT，样式/DPI 是常量，不持有指针。
+            let ok =
+                unsafe { AdjustWindowRectExForDpi(&mut rect, WS_OVERLAPPEDWINDOW, menu, 0, dpi) };
+            assert_ne!(ok, 0, "AdjustWindowRectExForDpi failed at {dpi} DPI");
+            (rect.right - rect.left, rect.bottom - rect.top)
+        }
+
+        let without_menu = frame_at(96, 0);
+        let with_menu = frame_at(96, 1);
+        assert!(
+            with_menu.1 > without_menu.1,
+            "test premise failed: native menu did not grow frame height: {with_menu:?} vs {without_menu:?}"
+        );
+        assert_eq!(
+            frame_physical_at_dpi(96),
+            (without_menu.0 as u32, without_menu.1 as u32),
+            "window frame must use bMenu=0; got native-menu-sized frame"
+        );
     }
 }

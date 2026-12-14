@@ -95,6 +95,17 @@ Arbeitsspeicher mit \texttt{cargo build --profile release-small -p yeban-app}.
 
 Doppelklick-Verhalten je Plattform: Unter Linux (DEB) und macOS öffnet ein Doppelklick auf eine \texttt{.yeban}-Datei sie in Yeban (siehe Dateizuordnung in Kapitel 2); das Windows-MSI registriert keine Erweiterungszuordnung, ein Doppelklick öffnet Yeban also nicht --- öffnen Sie aus der App heraus oder ordnen Sie manuell zu und starten Sie mit einem bloßen Pfad. Drag-and-drop folgt derselben Aufteilung: Unter macOS lässt sich eine \texttt{.yeban}-Datei direkt ins Fenster ziehen; unter Windows und Linux gibt es heute keine Projekt-Ablagefläche, ein abgelegtes Projekt wird also abgelehnt oder einfach ignoriert (nur das leere Arrangement nimmt Audio und MIDI).
 
+Das Windows-MSI installiert für \textbf{alle Benutzer} (\texttt{perMachine}, nach \texttt{Program Files\textbackslash Yeban}, erfordert Administratorrechte), eine Installation genügt also für die ganze Maschine; die Einstellungen\index{Einstellungen} liegen dagegen einmal pro Windows-Konto (\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}) — Sprache, Thema, Audio- und MIDI-Geräte, MIDI-Learn-Bindungen und Fensterlayout folgen dem Konto. Ein anderes Windows-Konto auf derselben Maschine muss daher alles neu einstellen. Unter macOS und Linux liegen die Einstellungen ebenfalls pro Konto unter \texttt{\$HOME}; sie werden nicht mit dem Installer verteilt.
+
+Ein unsigniertes MSI löst unter Windows zuerst SmartScreen aus: Es erscheint \emph{Der Windows-SmartScreen hat den Start einer unbekannten App verhindert}, und erst \emph{Weitere Informationen} $\to$ \emph{Trotzdem ausführen} führt weiter. Danach fordert die \texttt{perMachine}-Installation per UAC Administratorrechte an; ein Standardkonto muss ein Administratorkennwort eingeben. Beide Hinweise kommen von der unsignierten Fassung und vom Installationsumfang, nicht von einem beschädigten Paket.
+
+Die installierte Fassung schreibt ihr Verzeichnis \emph{nicht} in PATH: Nutzen Sie auf der Kommandozeile den vollständigen Pfad, \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <Pfad>}, oder nehmen Sie das Installationsverzeichnis in PATH auf, bevor Sie \texttt{yeban-app} eingeben; ein bloßes \texttt{yeban-app} findet die Standard-Shell nicht.
+
+\subsection{Deinstallieren und aufräumen}
+
+Öffnen Sie unter Windows \emph{Einstellungen} $\to$ \emph{Apps} $\to$ \emph{Installierte Apps} und deinstallieren Sie Yeban (die \texttt{perMachine}-Installation verlangt Administratorrechte). Die Deinstallation entfernt nur \texttt{Program Files\textbackslash Yeban} und die Startmenü-Verknüpfung: \texttt{\%APPDATA\%\textbackslash yeban} (\texttt{settings.json}, \texttt{plugin-failures.json}), der Cache unter \texttt{\%LOCALAPPDATA\%\textbackslash yeban} und Ihre Projektdateien bleiben, eine Neuinstallation bringt die alten Einstellungen also zurück. Für einen sauberen Rest löschen Sie diese beiden Verzeichnisse von Hand (vorher \texttt{settings.json} sichern); Projektdateien liegen in Ihrem eigenen Ordner und werden nie angefasst.
+
+
 \subsection{Erster Start und die Geführte Tour}
 
 Beim ersten Start öffnet die Anwendung die Geführte Tour \emph{nicht} automatisch: Ist der
@@ -283,6 +294,7 @@ Ein Clip lässt sich auch \textbf{einzeln stummschalten}: auswählen und \texttt
 Abschnitt & Hilfethema \\
 \hline
 Installation und erster Start & \texttt{getting-started-install} \\
+Deinstallieren und aufräumen & \texttt{getting-started-uninstall} \\
 Geführte Tour & \texttt{getting-started-onboarding} \\
 Menüleiste und Transportleiste & \texttt{interface-transport} \\
 Arrangierbereich & \texttt{interface-arrangement} \\

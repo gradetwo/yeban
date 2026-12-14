@@ -1,5 +1,6 @@
 chapter	section	anchor
 01	Установка и первый запуск	getting-started-install
+01	Удаление и очистка	getting-started-uninstall
 01	Обучающий тур	getting-started-onboarding
 01	Меню и полоса транспорта	interface-transport
 01	Область аранжировки	interface-arrangement
@@ -13,6 +14,7 @@ chapter	section	anchor
 02	Ассоциация файлов и открытие двойным щелчком	file-association
 02	Начальный выбор проекта	project-startup-chooser
 02	Атомарность сохранения	project-atomic-save
+02	Каталог установки только для чтения и пути сохранения в командной строке в Windows	project-windows-readonly-install
 02	Файлы проекта и пул ассетов	project-container-assets
 02	Создать из шаблона	project-template-new
 02	Сохранение как шаблона	project-template-save

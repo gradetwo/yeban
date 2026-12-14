@@ -23,6 +23,7 @@ use yeban_app::undo::{ActionOutcome, UiAction, UndoPort};
 use yeban_engine::meter::{MeterCollector, MeterFrame};
 use yeban_engine::ring::TransportCommand;
 use yeban_engine::transport::{TransportReading, TransportState};
+use yeban_mcp::undo_session::MAX_STEPS;
 use yeban_model::AssetHash;
 use yeban_model::builtin_instrument::{
     BUILTIN_INSTRUMENT_NAME, BUILTIN_INSTRUMENT_PARAMS, builtin_instrument_device,
@@ -2876,7 +2877,8 @@ impl App {
         self.apply_history_outcome("重做", self.port.perform(action));
     }
 
-    /// 解析 `:undo [N]` / `:redo [N]` 的可选步数；省略为 1，0 或非整数响亮拒绝。
+    /// 解析 `:undo [N]` / `:redo [N]` 的可选步数；省略为 1，0、非整数或超过
+    /// [`MAX_STEPS`] 都响亮拒绝（不静默夹取，与 MCP 的 `steps` 上限同一口径）。
     fn parse_history_steps(&mut self, rest: &str, command: &str) -> Option<usize> {
         let rest = rest.trim();
         if rest.is_empty() {
@@ -2885,14 +2887,20 @@ impl App {
         match rest.parse::<usize>() {
             Ok(0) => {
                 self.log_line(format!(
-                    "用法：:{command} [N]（N 为正整数，省略为 1；收到 `0`）"
+                    "用法：:{command} [N]（N 为 1..={MAX_STEPS} 的整数，省略为 1；收到 `0`）"
+                ));
+                None
+            }
+            Ok(steps) if steps > MAX_STEPS => {
+                self.log_line(format!(
+                    "用法：:{command} [N]（N 为 1..={MAX_STEPS} 的整数，省略为 1；收到 `{steps}` 超出上限）"
                 ));
                 None
             }
             Ok(steps) => Some(steps),
             Err(_) => {
                 self.log_line(format!(
-                    "用法：:{command} [N]（N 为正整数，省略为 1；收到 `{rest}`）"
+                    "用法：:{command} [N]（N 为 1..={MAX_STEPS} 的整数，省略为 1；收到 `{rest}`）"
                 ));
                 None
             }

@@ -843,13 +843,6 @@ const PROJECT_EXTENSION: &str = "yeban";
 /// 工程锁文件名后缀。
 const PROJECT_LOCK_SUFFIX: &str = ".yeban.lock";
 
-/// `yeban_export_musicxml` 接受的产物扩展名（不含点）：`.musicxml` 与 `.xml`。
-///
-/// T-FIX-2017723：导出恒写纯 XML 文本，`.mxl` 是 ZIP 压缩容器后缀（导入侧按
-/// zip 腿解析）；此前 F-07a 把 `.mxl` 放行会落纯文本冒充容器、下游按 zip 解析
-/// 必失败且无警告（静默误导），故导出面响亮拒绝 `.mxl`。
-pub(crate) const MUSICXML_EXPORT_EXTENSIONS: [&str; 2] = ["musicxml", "xml"];
-
 /// 生成一个**文件**产物：校验扩展名、拒绝目录/受保护目标。
 pub(crate) fn guard_file_output(
     output: &Path,
@@ -866,6 +859,21 @@ pub(crate) fn guard_file_output_with_extensions(
     expected_extensions: &[&str],
 ) -> Result<(), Fault> {
     guard_file_output_inner(output, project_path, Some(expected_extensions))
+}
+
+/// T-FIX-2018801：导出目标已存在 ⇒ 响亮拒绝覆盖（与 CLI `TargetExists` 同口径）。
+///
+/// 用 `symlink_metadata` 判存在：悬空符号链接也算已存在，rename 不得顶掉它。
+pub(crate) fn ensure_export_target_absent(output: &Path) -> Result<(), Fault> {
+    if fs::symlink_metadata(output).is_ok() {
+        return Err(fault_json!(
+            conflict,
+            format!("目标已存在，拒绝覆盖：{}", output.display()),
+            "reason": "exportTargetExists",
+            "path": output.display().to_string(),
+        ));
+    }
+    Ok(())
 }
 
 /// 生成 bundle 内部文件：拒绝目录/受保护目标，但不按用户文件名校验扩展名。
@@ -1202,29 +1210,65 @@ mod export_sandbox_tests {
 mod musicxml_export_extensions_tests {
     use super::*;
 
-    /// T-FIX-2017723 判据：`.musicxml`/`.xml` 通过导出守卫，`.mxl`（含大写）被拒。
+    /// T-FIX-2018801 判据：导出只接受 `.musicxml`（大小写不敏感）；
+    /// `.mxl`/`.xml`/`.pdf`/无后缀一律响亮拒绝并点名实际后缀。
     #[test]
-    fn guard_rejects_mxl_and_accepts_plain_xml_extensions() {
+    fn guard_accepts_only_musicxml_extension() {
         let dir = std::env::temp_dir().join(format!(
             "yeban-mcp-musicxml-ext-test-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("mkdir");
-        for name in ["score.musicxml", "score.xml"] {
+        for name in ["score.musicxml", "score.MUSICXML"] {
             let path = dir.join(name);
-            guard_file_output_with_extensions(&path, None, &MUSICXML_EXPORT_EXTENSIONS)
-                .unwrap_or_else(|error| panic!("{name} 应通过：{error:?}"));
+            guard_file_output(
+                &path,
+                None,
+                yeban_midi::musicxml_export::MUSICXML_EXPORT_EXTENSION,
+            )
+            .unwrap_or_else(|error| panic!("{name} 应通过：{error:?}"));
         }
-        // 红对照：.mxl 压缩容器后缀（含大写）响亮拒绝。
-        for name in ["score.mxl", "score.MXL"] {
+        for name in ["score.mxl", "score.MXL", "score.xml", "score.pdf", "score"] {
             let rejected = dir.join(name);
+            let err = guard_file_output(
+                &rejected,
+                None,
+                yeban_midi::musicxml_export::MUSICXML_EXPORT_EXTENSION,
+            )
+            .expect_err(&format!("{name} 应被拒"));
             assert!(
-                guard_file_output_with_extensions(&rejected, None, &MUSICXML_EXPORT_EXTENSIONS)
-                    .is_err(),
-                "{name} 应被拒"
+                format!("{err:?}").contains(".musicxml"),
+                "{name} 拒绝须点名期望后缀：{err:?}"
             );
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// T-FIX-2018801 判据：导出目标已存在 ⇒ 拒绝覆盖且不改动原文件；
+    /// 目标不存在 ⇒ 放行。
+    #[test]
+    fn existing_export_target_is_rejected_without_touching_it() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-mcp-musicxml-exists-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("mkdir");
+        let absent = dir.join("new.musicxml");
+        ensure_export_target_absent(&absent).expect("不存在的目标应放行");
+        let existing = dir.join("old.musicxml");
+        fs::write(&existing, b"keep-me").expect("写既有目标");
+        let err = ensure_export_target_absent(&existing).expect_err("已存在目标应被拒");
+        assert!(
+            format!("{err:?}").contains("拒绝覆盖"),
+            "拒绝须点名覆盖：{err:?}"
+        );
+        assert_eq!(
+            fs::read(&existing).expect("读既有目标"),
+            b"keep-me",
+            "原文件不得被改动"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

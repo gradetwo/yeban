@@ -96,13 +96,24 @@ en una máquina sin pantalla. En una máquina con poca memoria, compila con
 
 Apertura con doble clic según la plataforma: en Linux (DEB) y macOS, hacer doble clic en un archivo \texttt{.yeban} lo abre en Yeban (véase la asociación de archivos en el capítulo 2); el MSI de Windows no registra asociación de extensión, así que el doble clic no abrirá Yeban: abre desde la aplicación, o asocia manualmente y arranca con una ruta sin opciones. Arrastrar y soltar sigue la misma división: en macOS un archivo \texttt{.yeban} se puede soltar directamente en la ventana; en Windows y Linux hoy no hay destino para proyectos, así que un proyecto soltado se rechaza o se ignora sin más (solo el arreglo vacío acepta audio y MIDI).
 
+El MSI de Windows instala para \textbf{todos los usuarios} (\texttt{perMachine}, en \texttt{Program Files\textbackslash Yeban}, requiere permisos de administrador), así que una instalación sirve para toda la máquina; los ajustes\index{ajustes} son otra cosa y existen una vez por cuenta de Windows (\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}): idioma, tema, dispositivos de audio y MIDI, asignaciones de MIDI learn y distribución de ventanas siguen a la cuenta, de modo que otra cuenta de Windows en la misma máquina debe configurarlo todo de nuevo. En macOS y Linux los ajustes también se guardan por cuenta bajo \texttt{\$HOME}; no viajan con el instalador.
+
+Un MSI sin firmar provoca primero SmartScreen en Windows: aparece \emph{Windows protegió tu PC} y hay que elegir \emph{Más información} $\to$ \emph{Ejecutar de todos modos} para continuar. Después, la instalación \texttt{perMachine} muestra un aviso de UAC para pedir permisos de administrador; una cuenta estándar debe escribir una contraseña de administrador. Ambos avisos vienen de que el paquete no está firmado y de su ámbito de instalación, no de un paquete dañado.
+
+La versión instalada \emph{no} añade su directorio al PATH: use la ruta completa en la línea de comandos, \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <ruta>}, o añada el directorio de instalación al PATH antes de escribir \texttt{yeban-app}; un \texttt{yeban-app} a secas no se encuentra en un shell predeterminado.
+
+\subsection{Desinstalar y limpiar}
+
+En Windows abra \emph{Configuración} $\to$ \emph{Aplicaciones} $\to$ \emph{Aplicaciones instaladas} y desinstale Yeban (la instalación \texttt{perMachine} requiere permisos de administrador). La desinstalación solo elimina \texttt{Program Files\textbackslash Yeban} y el acceso directo del menú Inicio: \texttt{\%APPDATA\%\textbackslash yeban} (\texttt{settings.json}, \texttt{plugin-failures.json}), la caché de \texttt{\%LOCALAPPDATA\%\textbackslash yeban} y sus proyectos se conservan, así que reinstalar recupera los ajustes anteriores. Para dejarlo limpio, borre esos dos directorios a mano (antes haga copia de \texttt{settings.json}); los proyectos están en la carpeta que usted eligió y la desinstalación nunca los toca.
+
+
 \subsection{Primer arranque y la visita guiada}
 
 En el primer arranque la aplicación \emph{no} abre automáticamente la visita guiada\index{visita guiada (onboarding tour)}: si el
 selector de arranque está abierto, la visita se suprime, y cerrarlo no la hace aparecer;
 con \texttt{--open} se omite por diseño. Para verla, ábrela manualmente con
 Ayuda $\to$ Visita guiada. La visita recorre la página de bienvenida, la barra de transporte\index{barra de transporte (transport bar)},
-el área de arreglo\index{vista de arreglo (arrangement view)}, el Piano Roll y la consola del mezclador, y termina con el inspector\index{inspector (inspector)} y la
+la vista de arreglo\index{vista de arreglo (arrangement view)}, el Piano Roll y la consola del mezclador, y termina con el inspector\index{inspector (inspector)} y la
 biblioteca de sonidos\index{biblioteca de sonidos (sound library)}. De los siete pasos, solo los de Piano Roll y mezclador cambian la
 pestaña de la consola inferior; el paso del inspector lo abre únicamente si aún no está
 visible; los demás solo mueven la tarjeta.
@@ -128,9 +139,9 @@ Cuando el proyecto lleva mapas de tempo o compás, el código de tiempo del tran
 
 Justo a la derecha del tempo está la lectura de \textbf{Compás} (valor por omisión del proyecto: \texttt{4/4}): haz clic para editar, escribe «numerador/denominador» (por ejemplo \texttt{3/4}) y confirma con Enter, o cancela con Esc; el numerador va de 1 a 32 y el denominador solo admite 1, 2, 4, 8, 16 o 32. Al confirmar se cambia el Compás de nivel superior y se inserta un punto de cambio del mismo valor en la siguiente línea de compás tras el cabezal, conservando el mapa de Compás existente; los ticks absolutos de los clips existentes no cambian ni se mueven; una entrada fuera de esos límites no se confirma.
 
-\screenshot{ch01-main-window}{La ventana principal con el proyecto de demostración integrado abierto, con la barra de menús, la barra de transporte, el área de arreglo, el inspector y la consola inferior etiquetados (la muestra integrada, no una de las demos oficiales descargables)}
+\screenshot{ch01-main-window}{La ventana principal con el proyecto de demostración integrado abierto, con la barra de menús, la barra de transporte, la vista de arreglo, el inspector y la consola inferior etiquetados (la muestra integrada, no una de las demos oficiales descargables)}
 
-\subsection{Centro: el área de arreglo}
+\subsection{Centro: la vista de arreglo}
 
 Cada pista es una fila: la parte izquierda es la cabecera de la pista (nombre,
 silencio/solo, volumen), y los clips se sitúan en la línea de tiempo a su derecha.
@@ -283,6 +294,7 @@ Un clip también se puede \textbf{silenciar por separado}: selecciónalo y pulsa
 Sección & Tema de ayuda \\
 \hline
 Instalación y primer arranque & \texttt{getting-started-install} \\
+Desinstalar y limpiar & \texttt{getting-started-uninstall} \\
 Visita guiada & \texttt{getting-started-onboarding} \\
 Barra de menús y barra de transporte & \texttt{interface-transport} \\
 Área de arreglo & \texttt{interface-arrangement} \\

@@ -1,5 +1,6 @@
 chapter	section	anchor
 01	インストールと初回起動	getting-started-install
+01	アンインストールと後片付け	getting-started-uninstall
 01	ガイドツアー	getting-started-onboarding
 01	メニューバーとトランスポートバー	interface-transport
 01	アレンジエリア	interface-arrangement
@@ -13,6 +14,7 @@ chapter	section	anchor
 02	ファイル関連付けとダブルクリックで開く	file-association
 02	起動時プロジェクト選択画面	project-startup-chooser
 02	保存はアトミック	project-atomic-save
+02	Windows の読み取り専用インストール先とコマンドラインの保存パス	project-windows-readonly-install
 02	プロジェクトファイルとアセットプール	project-container-assets
 02	テンプレートから新規作成	project-template-new
 02	テンプレートとして保存	project-template-save
