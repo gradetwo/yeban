@@ -551,7 +551,7 @@ Ligne de commande : \texttt{--export-musicxml <path>} ; MCP : \texttt{yeban\_exp
   \item \texttt{.mxl} (MusicXML compressé) n'a pas de voie d'export et ne s'importe que ; l'export est toujours du texte \texttt{.musicxml}.
 \end{itemize}
 
-L'export s'arrête ici : Yeban ne grave ni n'imprime pas ; pour du papier, confiez ce MusicXML à un logiciel de notation externe.
+L'export s'arrête ici : Yeban ne grave ni n'imprime ; pour du papier, confiez ce MusicXML à un logiciel de notation externe.
 
 \paragraph{Les paroles ne sont pas écrites dans MusicXML} Ni \texttt{syllable} ni \texttt{phonemes} n'atteignent le fichier : les éléments \texttt{<note>} exportés n'ont aucun enfant \texttt{<lyric>}, et chaque note portant des paroles ou des phonèmes compte un jeton de perte \texttt{note-lyrics-not-exported} (\texttt{crates/yeban-midi/src/musicxml\_export.rs:316}), totalisé dans le reçu. Le côté import est incomplet lui aussi : le lecteur MusicXML n'analyse aucun \texttt{<lyric>}, \texttt{plan.lyrics} reste à zéro et les notes ne reçoivent pas de \texttt{syllable} ; un aller-retour de partition perd donc les paroles en silence (l'import compte 0, sans signaler de rejet).
 
