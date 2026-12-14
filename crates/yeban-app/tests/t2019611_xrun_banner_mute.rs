@@ -14,7 +14,10 @@ fn manifest() -> PathBuf {
 }
 
 fn read(rel: &str) -> String {
-    fs::read_to_string(manifest().join(rel)).unwrap_or_else(|_| panic!("{rel} must be readable"))
+    // Windows checkouts may carry CRLF; normalise so multi-line anchors match.
+    fs::read_to_string(manifest().join(rel))
+        .unwrap_or_else(|_| panic!("{rel} must be readable"))
+        .replace("\r\n", "\n")
 }
 
 #[test]
