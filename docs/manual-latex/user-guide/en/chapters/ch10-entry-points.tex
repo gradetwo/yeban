@@ -93,7 +93,7 @@ still need \texttt{--enable-mcp-http} or the environment variable
 \texttt{YEBAN_MCP_HTTP=1}. With \texttt{--no-default-features}, calling a gated
 switch yields a usage error naming the feature (exit code 2), never a silent ignore.
 Experimental exports such as \texttt{--export-als} and \texttt{--export-logic} are off
-by default and only compile when requested. There is a separate third gate: the UI control plane uses \texttt{--enable-ui-mcp-http} (the \texttt{ui/*} namespace, \texttt{/ui-mcp} endpoint), a different switch from the domain MCP's \texttt{--enable-mcp-http} (\texttt{yeban_*}, \texttt{/mcp}).
+by default and only compile when requested. There is a separate third gate: the UI control plane uses \texttt{--enable-ui-mcp-http} (the \texttt{ui/*} namespace, \texttt{/ui-mcp} endpoint), a different switch from the domain MCP's \texttt{--enable-mcp-http} (\texttt{yeban_*}, \texttt{/mcp}). Like the domain MCP, the UI control plane binds only a dynamic port on \texttt{127.0.0.1} (\texttt{bind\_loopback}, which re-reads the bound address and asserts it is still loopback) and never binds \texttt{0.0.0.0}.
 
 \textbf{Developer measurement leg and PDC readings}: the roundtrip measurement leg is not part of
 the product UI; it exists only as an example binary —

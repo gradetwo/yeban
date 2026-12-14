@@ -89,7 +89,7 @@ MIDI 学习的入口只有桌面 GUI 一处：「设置 $\to$ MIDI 输入...」�
 或环境变量 \texttt{YEBAN\_MCP\_HTTP=1} 才会监听。用 \texttt{--no-default-features}
 构建时，调用被门控的开关会得到点名 feature 的用法错误（退出码 2），而不是静默
 忽略。实验性导出（如 \texttt{--export-als}、\texttt{--export-logic}）默认关闭，
-给了开关才编译。 另有一道独立的门：UI 控制面用 \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 命名空间、\texttt{/ui-mcp} 端点），与领域 MCP 的 \texttt{--enable-mcp-http}（\texttt{yeban\_*}、\texttt{/mcp}）是两条开关，不是同一条。
+给了开关才编译。 另有一道独立的门：UI 控制面用 \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 命名空间、\texttt{/ui-mcp} 端点），与领域 MCP 的 \texttt{--enable-mcp-http}（\texttt{yeban\_*}、\texttt{/mcp}）是两条开关，不是同一条。 UI 控制面与领域 MCP 一样只绑 \texttt{127.0.0.1} 的动态端口（\texttt{bind\_loopback}，绑定后回读断言仍是环回），不绑 \texttt{0.0.0.0}。
 
 \textbf{开发者测量腿与 PDC 读数}：往返延迟的测量腿不进产品界面，只以示例程序存在——
 \texttt{cargo run -p yeban-engine --example measure_latency -- --loopback}（七个开关、六种退出码、

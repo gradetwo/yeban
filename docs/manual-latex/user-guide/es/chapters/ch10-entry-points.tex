@@ -98,7 +98,7 @@ todavía necesitas \texttt{--enable-mcp-http} o la variable de entorno
 interruptor condicionado produce un error de uso que nombra la característica
 (código de salida 2), nunca una omisión silenciosa. Las exportaciones
 experimentales como \texttt{--export-als} y \texttt{--export-logic} están
-desactivadas por defecto y solo se compilan cuando se solicitan. Hay una tercera puerta independiente: el plano de control de la UI usa \texttt{--enable-ui-mcp-http} (espacio de nombres \texttt{ui/*}, punto de conexión \texttt{/ui-mcp}), un interruptor distinto del \texttt{--enable-mcp-http} del MCP de dominio (\texttt{yeban\_*}, \texttt{/mcp}).
+desactivadas por defecto y solo se compilan cuando se solicitan. Hay una tercera puerta independiente: el plano de control de la UI usa \texttt{--enable-ui-mcp-http} (espacio de nombres \texttt{ui/*}, punto de conexión \texttt{/ui-mcp}), un interruptor distinto del \texttt{--enable-mcp-http} del MCP de dominio (\texttt{yeban\_*}, \texttt{/mcp}). Igual que el MCP de dominio, el plano de control de la UI solo enlaza un puerto dinámico en \texttt{127.0.0.1} (\texttt{bind\_loopback}, que relee la dirección enlazada y comprueba que sigue siendo loopback) y nunca enlaza \texttt{0.0.0.0}.
 
 \textbf{Pata de medición para desarrolladores y lecturas PDC}: la pata de medición de ida y vuelta no
 forma parte de la interfaz del producto; solo existe como programa de ejemplo —

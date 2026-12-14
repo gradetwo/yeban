@@ -92,7 +92,7 @@ MIDI 学習の入口はデスクトップ GUI の 1 か所だけです。「設�
 \texttt{YEBAN\_MCP\_HTTP=1} が必要である。\texttt{--no-default-features} でビルドした場合、ゲートされた
 スイッチを呼び出すと黙って無視されるのではなく、該当 feature 名を挙げた使用法エラー（終了コード 2）が返る。
 \texttt{--export-als} や \texttt{--export-logic} などの実験的な書き出しはデフォルトで無効であり、
-明示的に指定したときのみコンパイルされる。 さらに独立した第 3 のゲートがある。UI 制御面は \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 名前空間、\texttt{/ui-mcp} エンドポイント）を使い、ドメイン MCP の \texttt{--enable-mcp-http}（\texttt{yeban\_*}、\texttt{/mcp}）とは別のスイッチである。
+明示的に指定したときのみコンパイルされる。 さらに独立した第 3 のゲートがある。UI 制御面は \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 名前空間、\texttt{/ui-mcp} エンドポイント）を使い、ドメイン MCP の \texttt{--enable-mcp-http}（\texttt{yeban\_*}、\texttt{/mcp}）とは別のスイッチである。 UI 制御面はドメイン MCP と同様、\texttt{127.0.0.1} の動的ポートにだけバインドし（\texttt{bind\_loopback}、バインド後にアドレスを読み直してループバックのままか確認します）、\texttt{0.0.0.0} には決してバインドしません。
 
 \textbf{開発者向け測定レッグと PDC の読み}：往復レイテンシーの測定レッグは製品 UI には入らず、
 サンプルプログラムとしてのみ存在します —

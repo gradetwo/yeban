@@ -93,7 +93,7 @@ weiterhin \texttt{--enable-mcp-http} oder die Umgebungsvariable
 \texttt{YEBAN\_MCP\_HTTP=1}. Mit \texttt{--no-default-features} liefert der Aufruf eines geschützten
 Schalters einen Nutzungsfehler, der das Feature nennt (Exit-Code 2), niemals ein stilles Ignorieren.
 Experimentelle Exporte wie \texttt{--export-als} und \texttt{--export-logic} sind standardmäßig aus
-und kompilieren nur auf Anfrage. Es gibt ein drittes, separates Tor: Die UI-Steuerungsebene nutzt \texttt{--enable-ui-mcp-http} (Namensraum \texttt{ui/*}, Endpunkt \texttt{/ui-mcp}) — ein anderer Schalter als das \texttt{--enable-mcp-http} des Domänen-MCP (\texttt{yeban\_*}, \texttt{/mcp}).
+und kompilieren nur auf Anfrage. Es gibt ein drittes, separates Tor: Die UI-Steuerungsebene nutzt \texttt{--enable-ui-mcp-http} (Namensraum \texttt{ui/*}, Endpunkt \texttt{/ui-mcp}) — ein anderer Schalter als das \texttt{--enable-mcp-http} des Domänen-MCP (\texttt{yeban\_*}, \texttt{/mcp}). Wie das Domänen-MCP bindet die UI-Steuerungsebene nur einen dynamischen Port auf \texttt{127.0.0.1} (\texttt{bind\_loopback}, das die gebundene Adresse zurückliest und auf Loopback prüft) und nie \texttt{0.0.0.0}.
 
 \textbf{Entwickler-Messstrecke und PDC-Werte}: Die Umlaufzeit-Messstrecke gehört nicht zur
 Produktoberfläche; sie existiert nur als Beispielprogramm —

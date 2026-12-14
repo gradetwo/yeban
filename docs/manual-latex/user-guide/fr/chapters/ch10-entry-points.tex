@@ -93,7 +93,7 @@ besoin \texttt{--enable-mcp-http} ou la variable environnementale
 \texttt{YEBAN\_MCP\_HTTP=1}. Avec \texttt{--no-default-features}, appeler une barrière
 switch produit une erreur d'utilisation nommant la fonction (code de sortie 2), jamais un silence ignorer.
 Exportations expérimentales telles que \texttt{--export-als} et \texttt{--export-logic} sont éteints
-par défaut et compiler uniquement sur demande. Il existe une troisième porte distincte : le plan de contrôle de l'interface utilise \texttt{--enable-ui-mcp-http} (espace de noms \texttt{ui/*}, point de terminaison \texttt{/ui-mcp}), un commutateur différent du \texttt{--enable-mcp-http} du MCP de domaine (\texttt{yeban\_*}, \texttt{/mcp}).
+par défaut et compiler uniquement sur demande. Il existe une troisième porte distincte : le plan de contrôle de l'interface utilise \texttt{--enable-ui-mcp-http} (espace de noms \texttt{ui/*}, point de terminaison \texttt{/ui-mcp}), un commutateur différent du \texttt{--enable-mcp-http} du MCP de domaine (\texttt{yeban\_*}, \texttt{/mcp}). Comme le MCP de domaine, le plan de contrôle de l'interface ne lie qu'un port dynamique sur \texttt{127.0.0.1} (\texttt{bind\_loopback}, qui relit l'adresse liée et vérifie qu'elle reste en boucle locale) et ne lie jamais \texttt{0.0.0.0}.
 
 \textbf{Jambe de mesure pour développeurs et lectures PDC} : la jambe de mesure aller-retour ne fait
 pas partie de l'interface du produit ; elle n'existe que comme programme d'exemple —
