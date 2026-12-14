@@ -394,7 +394,7 @@ pub struct MidiNote {
 
 - **[ARCH-SNAP-001] 落点即"最近倍数"，平局向更晚取整**：吸附的统一入口是 `bridge::snap_tick(tick, grid_ticks)`（`crates/yeban-app/src/bridge.rs:1073`）。判据写成 `remainder >= grid_ticks - remainder`（等价于 `2*rem >= grid`），所以正好落在两格中点时**取更晚的那一格**；`snap_tick(480, 960)` 得 960 而不是 0。用减法而非 `rem * 2` 是为了避免 `grid` 很大时的乘法溢出，奇数网格下 `rem == grid - rem` 不成立，"更近一侧"自动正确。
 - **[ARCH-SNAP-002] `grid_ticks == 0` 即不吸附**：`snap_tick` 在网格为 0 时原样返回 `tick`（`bridge.rs:1074-1076`）。所有界面路径都靠"把网格算成 0"来表达关闭吸附，而不是另立一条无吸附分支。
-- **[ARCH-SNAP-003] 编曲吸附跟 `arr-grid-note` 选择器，与卷帘共用同一张音符值表**：编曲层的网格由 `app.slint` 的 `arr-snap-enabled`（缺省 true）与 `arr-grid-note`（缺省 4 = 1/16，0..6 = 1/1..1/64）决定；`host::arr_snap_ticks_from_ui`（`crates/yeban-app/src/host.rs`）按 `arr_grid_note` 走与卷帘同一张表换算，⛔ 不自立精度表；拖动落点走 `host::clip_drag_target_tick_with_grid`（`host.rs`）→ `bridge::snap_tick`。
+- **[ARCH-SNAP-003] 编曲吸附跟 `arr-grid-note` 选择器，与卷帘共用同一张音符值表**：编曲层的网格由 `app.slint` 的 `arr-snap-enabled`（缺省 true）与 `arr-grid-note`（缺省 4 = 1/16，0..6 = 1/1..1/64）决定；`host::arr_snap_ticks_from_ui`（`crates/yeban-app/src/host/roll_editing.rs`）按 `arr_grid_note` 走与卷帘同一张表换算，⛔ 不自立精度表；拖动落点走 `host::clip_drag_target_tick_with_grid`（`host.rs`）→ `bridge::snap_tick`。
 - **[ARCH-SNAP-004] 固定 240 tick 的旧换算只留判据与非 UI 调用方**：`host::clip_drag_target_tick`（`host.rs`）保留 `ROLL_SNAP_GRID_TICKS`（240）只为判据与不走界面的调用方；界面拖动一律传 `arr_snap_ticks_from_ui`。因此"编曲永远按 1/16 吸附且无法关闭"已过期。
 
 ---
@@ -480,9 +480,9 @@ pub struct MidiNote {
 - **[ARCH-MASTER-CHAIN-001] 入口与投影**：设备机架（`crates/yeban-app/ui/console/device_rack.slint` 的「主总线设备链」属性段）第二段固定指向主总线，栏标题由投影给出（`crates/yeban-app/src/bridge.rs` 的 `master_device_track_label`：有主总线 ⇒ `主总线 {name} · 设备链`，无主总线 ⇒ 逐字原因）；插入/删除/旁通/移动/EQ 六条回调在 `crates/yeban-app/ui/console/device_rack.slint` 的 `master-device-*` 回调段，按钮文案 `装 EQ` 与 `装混响`（`device_rack.slint` 的 `master-device-insert-eq-button` / `master-device-insert-reverb-button`）。
 - **可装的面**：只有 `BuiltinEffect::Eq` 与 `BuiltinEffect::Reverb` 有主总线入口（`bridge.rs` 的 `BuiltinEffect` 枚举里 `Compressor` 暂无对应回调）；两条腿共用唯一 Op 构造点 `bridge.rs` 的 `insert_device_op_on`，`slot_index = devices.len()` ⇒ **一律追加到链尾**；主语固定 `master_bus_track_id`（`bridge.rs` 的 `master_device_insert_ops`），⛔ 不复用 `device_rack_track`（那条规则排除主总线）。
 - **不可用原因逐字**：无主总线 ⇒ `bridge.rs` 的 `MASTER_DEVICE_INSERT_NO_MASTER_REASON`（「工程没有主总线，无法给主总线装设备」），删除用另一串逐字原因 `MASTER_DEVICE_REMOVE_NO_MASTER_REASON`（「工程没有主总线，无法删除主总线上的设备」）；界面不出现"空栏 + 禁用按钮但不说为什么"。
-- **链内顺序与渲染**：主总线链在实时路径上固定 `EQ → 混响 → 卷积`（`crates/yeban-engine/src/rt.rs` 的模块文档：`render_branch` 3a 步骤，汇流之后跑 `process_insert_chain`）。stage 15 起链**直接跑在 `L`/`R` 两条缓冲上**（`rt.rs` 的 `render_branch` stage 15），不再先下混成单声道再复制回两路（判据 `crates/yeban-engine/tests/master_insert.rs` 的 M5）；与离线/导出对齐的是"有/没有插入"与**链内顺序**（`rt.rs` 的模块文档「与导出的关系」一节），不是逐位一致。
+- **链内顺序与渲染**：主总线链在实时路径上固定 `EQ → 混响 → 卷积`（`crates/yeban-engine/src/rt.rs` 的模块文档：`render_branch` 3a 步骤，汇流之后跑 `process_insert_chain`）。stage 15 起链**直接跑在 `L`/`R` 两条缓冲上**（`rt.rs` 的 `render_branch` stage 15），不再先下混成单声道再复制回两路（原判据 `master_insert.rs` M5 已随测试剪枝删除，现无对应判据，实现锚点为 `rt.rs` stage 15）；与离线/导出对齐的是"有/没有插入"与**链内顺序**（`rt.rs` 的模块文档「与导出的关系」一节），不是逐位一致。
 - **每量子恰好一次**：链只在主线那次 `render_branch`（`process_master_chain = true`）里跑；A/B 试听的第二分支传 `false`，否则混响尾巴会两倍速衰减（`rt.rs` 的模块文档「每量子恰好一次」一节）。
-- **不下混（2026-12-06 订正，替代旧「声学代价」条目）**：stage 15 起，主总线挂着已武装器件（哪怕 `reverb_wet: 0`）**不再**把母线压成单声道——四级插入器件在同一器件内部带立体声入口，链直接跑在两条缓冲上，硬声相 `L ≠ R` 全程保留；判据 `crates/yeban-engine/tests/master_insert.rs` 的 M5（`m5_an_armed_but_silent_master_device_keeps_the_stereo_bus`）断言 `!armed_lr_equal`，且湿声为 0 时输出与无设备**逐位相同**。旧口径（裁决 (甲) 的下混代价）已废除。
+- **不下混（2026-12-06 订正，替代旧「声学代价」条目）**：stage 15 起，主总线挂着已武装器件（哪怕 `reverb_wet: 0`）**不再**把母线压成单声道——四级插入器件在同一器件内部带立体声入口，链直接跑在两条缓冲上，硬声相 `L ≠ R` 全程保留；原判据 `master_insert.rs` M5（`m5_an_armed_but_silent_master_device_keeps_the_stereo_bus`，已随测试剪枝删除，现无对应判据）曾断言 `!armed_lr_equal`，且湿声为 0 时输出与无设备**逐位相同**。旧口径（裁决 (甲) 的下混代价）已废除。
 
 ---
 
@@ -491,7 +491,7 @@ pub struct MidiNote {
 - **[ARCH-RT-006] 控制室监听是导出旁路，不是导出处理**：监听链只在 `EngineRuntime::process_quantum` 的声卡写出前生效；离线/无头渲染置 `monitor_bypass`，监听总线选择、trim、静音与 DIM/MONO/SIDE 全部跳过，导出文件逐位不受影响。
 - **A/B 总线口径**：`MonitorBus::A`（main）是近场全频立体声，保持 T-FIX-191 的旧路径：静音写 0，trim `== 1.0` 一个样本都不碰，否则双声道各乘 trim；A 路不做任何下混。`MonitorBus::B`（alt）是“小振膜单声道参考”，每帧先写等幅下混 `m = (L + R) * 0.5`（不是等功率，不额外加 3 dB），再令 `L = R = m * gain`；B 路因此始终左右相等，静音仍全写 0。
 - **处理顺序**：总线选择与总线级 trim/mute 先跑，B 路下混也在这一级完成；随后才跑全局 SIDE、MONO、DIM。顺序是契约：SIDE 先做差分、MONO 再做下混、DIM 最后乘标量；B 路已在总线级变为单声道，所以 SIDE 之后只剩零差分，MONO 不再改变它。
-- **判据锚点**：`crates/yeban-engine/tests/monitor_bus.rs` 的 B1–B6 逐位钉住 A 路不变、B 路单声道、两路 gain 独立、B 静音/取消静音、绕过与默认 B 单声道；`crates/yeban-engine/src/mixer.rs` 的单元判据同时覆盖 A 路 unity 跳过与 B 路等幅下混。
+- **判据锚点**：原判据 `monitor_bus.rs` B1–B6（逐位钉住 A 路不变、B 路单声道、两路 gain 独立、B 静音/取消静音、绕过与默认 B 单声道）已随测试剪枝删除，现无对应判据；实现锚点为 `crates/yeban-engine/src/mixer.rs` 的 `apply_monitor_bus`。
 
 ## 4. 离线/无头渲染管线与声学自愈 (Rayon & De-clicking)
 
@@ -931,7 +931,7 @@ yeban/
 - **模块存在、默认全关**（`crates/yeban-engine/src/input_monitor.rs` 的 `InputMonitorControls`，参考读数 `:117-146`，历史读数 `75e9f025`）：`InputMonitorControls` 是跨线程共享的原子开关态（`enabled` / `armed` / `gain` / `device_lost`），与 `mixer::MonitorControls` 同一条镜面纪律——宿主在构造期克隆，控制线程写、实时线程读。`Default` 是**手写**实现（参考读数 `:134-146`，历史读数 `75e9f025`）：`enabled=false`、`armed=false`、`gain=1.0`（unity；以 `f32::to_bits` 存进 `AtomicU32`，零值 0.0 是静音，不能 derive）、`device_lost=false`；未开启时渲染路径与「没有这个模块」逐位相同。
 - **只在「开＋已武装＋未丢设备」时推帧**（参考读数 `:260-263`，历史读数 `75e9f025`）：`InputMonitorRuntime::push` 先 `snapshot()` 一次，`!enabled || !armed || lost` 任一成立即返回 0，一个样本都不推；三者齐备才把帧块无锁推进抽头（零分配、零锁、零日志，红线 7）。
 - **监听声不进导出**（参考读数 `:25-32`，历史读数 `75e9f025`）：抽头在 `process_quantum` 的 `!monitor_bypass` 块里、`band_solo` 之后、`apply_monitor_bus` / `apply_monitor` 之前混入，因此 DIM / MONO / SIDE 与总线 trim 同样作用于监听信号；离线渲染（`EngineHost::render_into`）置 `monitor_bypass`（参考读数 `crates/yeban-app/src/engine_host.rs:4520-4527`，历史读数 `75e9f025`）⇒ 整段被跳过 ⇒ 监听声**不进导出**。
-- **GUI 已有输入监听开关入口**（2026-12-07 复核 `f2171a0b`，按符号引用）：`crates/yeban-app/src/host.rs` 的 `wire_input_monitor` 注册 `ui.on_input_monitor_toggle`，后者翻转本地状态并在同一拍调用 `EngineHost::set_input_monitor_enabled`，不再只是孤立 API；宿主侧定义见 `crates/yeban-app/src/engine_host.rs` 的 `EngineHost::set_input_monitor_enabled`。`EngineHost::input_monitor_controls()` 与增益写入入口 `EngineHost::set_input_monitor_gain` 同属已接线的宿主侧 API；`crates/yeban-app/tests/input_monitor_entry.rs` 与 `input_monitor_ui_2005371.rs` 钉住该入口与翻转行为。
+- **GUI 已有输入监听开关入口**（2026-12-07 复核 `f2171a0b`，按符号引用）：`crates/yeban-app/src/host/tracks_mixer.rs` 的 `wire_input_monitor` 注册 `ui.on_input_monitor_toggle`，后者翻转本地状态并在同一拍调用 `EngineHost::set_input_monitor_enabled`，不再只是孤立 API；宿主侧定义见 `crates/yeban-app/src/engine_host.rs` 的 `EngineHost::set_input_monitor_enabled`。`EngineHost::input_monitor_controls()` 与增益写入入口 `EngineHost::set_input_monitor_gain` 同属已接线的宿主侧 API；原判据 `input_monitor_entry.rs` 与 `input_monitor_ui_2005371.rs` 已随测试剪枝删除，现无对应判据钉住该入口与翻转行为。
 - **与 §7.1 的「网络监听服务默认禁用」互不相干**：本文件 §7.1（节标题参考读数 `:691`，`(OFF by default)` 句参考读数 `:697`，历史读数 `75e9f025`）写的 **(OFF by default)** 指 `yeban-mcp` 的 **Streamable HTTP 网络监听**——不加 `--enable-mcp-http` 就不监听端口，属进程级网络安全基线；本节讲的是**轨道输入信号**混进主总线监听通路（monitor bus）。两者名字里都带「监听」，但对象、开关和默认值互不相关，⛔ 不得互相引用充当对方「已默认关闭」的证据。
 
 ### 10.2 采样率自适应重采样（自研多相 sinc）
@@ -978,7 +978,7 @@ yeban/
 
 电平表是**只读的观测面**：它不参与音频处理、不写回任何状态，只把引擎每量子产出的峰值读数映射成柱高与颜色。手册 ch07「电平表与削波指示」一节描述的用户可见行为（柱高比例、三档配色、过载锁存）全部由本节锚定到实现；手册九语电平节的 0.85/0.70 阈值即本节的主控（控制室）阈值。
 
-**数据来源**：实时线程每量子为每个计量节点产出一帧 `MeterFrame`（`crates/yeban-engine/src/meter.rs:110`：`peak` / `peak_l` / `peak_r` / `rms` / `rms_smoothed`，线性幅度，1.0 = 0 dBFS；主总线帧另有真峰值与 LUFS 字段），经 `MeterCollector::publish`（`meter.rs:282`）写入无锁 Meter SPSC 队列；应用侧 `MeterBoard::ingest` 收帧、`MeterRuntime::snapshot`（`crates/yeban-app/src/meters.rs`）按 60 Hz 心跳拼出 `MeterSnapshot`，宿主再把主总线读数镜像到界面属性（`crates/yeban-app/src/host.rs` 的 `master_level` / `master_level_l` / `master_level_r` / `master_over` → `master-meter-l` / `master-meter-r` / `master-meter-over`）。柱高是**每帧峰值折成 0–1 的比例**，过载也只会顶格到 1.0，不会撑破柱子。UI 侧 60 Hz 排空队列的节律见 [ARCH-UI-002]。
+**数据来源**：实时线程每量子为每个计量节点产出一帧 `MeterFrame`（`crates/yeban-engine/src/meter.rs:110`：`peak` / `peak_l` / `peak_r` / `rms` / `rms_smoothed`，线性幅度，1.0 = 0 dBFS；主总线帧另有真峰值与 LUFS 字段），经 `MeterCollector::publish`（`meter.rs:282`）写入无锁 Meter SPSC 队列；应用侧 `MeterBoard::ingest` 收帧、`MeterRuntime::snapshot`（`crates/yeban-app/src/meters.rs`）按 60 Hz 心跳拼出 `MeterSnapshot`，宿主再把主总线读数镜像到界面属性（`crates/yeban-app/src/host/devices_transport.rs` 的 `master_level` / `master_level_l` / `master_level_r` / `master_over` → `master-meter-l` / `master-meter-r` / `master-meter-over`）。柱高是**每帧峰值折成 0–1 的比例**，过载也只会顶格到 1.0，不会撑破柱子。UI 侧 60 Hz 排空队列的节律见 [ARCH-UI-002]。
 
 **阈值（有意的不对称）**：主控与通道条**不是同一套阈值**——
 

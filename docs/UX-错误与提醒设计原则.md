@@ -153,7 +153,7 @@
 | 横幅里中文提醒与英文按钮叠字 | 消息与按钮抢同一行的空间，谁也不让 | **③ 长的东西必须先缩自己**：消息进 `clip` + `overflow: elide` 的弹性块，动作按钮给固定宽度但内部同样 elide；两者之间留 10px，⛔ 不用 `space-between` 硬顶 |
 
 **"完整测过吗"的回答方式**：这三条不是"看起来好了"，而是有判据
-（`crates/yeban-app/tests/missing_sounds_rescue_flow.rs`）：
+（原判据 `missing_sounds_rescue_flow.rs` 已随测试剪枝删除，现无对应集成判据；行为锚点为 `crates/yeban-app/src/host/aether_help.rs` 的 `rescue_after_pack_installed`）：
 
 * 点一次「换成 X」⇒ 读**权威工程**那条轨的 `sampler` 逐字变；同一份工程在同一个渲染入口上
   从"渲染直接失败"变成 `nonzero>0 && peak>0.1` 的另一份输出 —— 证"真的发声"，不是界面说好了；

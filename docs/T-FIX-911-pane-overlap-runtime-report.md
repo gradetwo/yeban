@@ -3,7 +3,7 @@
 ## 1. 症状与根因
 
 迁移提交 `a8533bd0`（一次性把 361 条旧 UI 判据改写成"源码字符串核对"）把
-`crates/yeban-app/tests/pane_no_overlap.rs` 里 **20 条几何判据中的 17 条**改成：
+`pane_no_overlap.rs`（后已随测试剪枝删除）里 **20 条几何判据中的 17 条**改成：
 
 ```rust
 assert!(aether_app.contains("> playing:"));
@@ -77,4 +77,4 @@ assert!(aether_host.contains("apply_transport"));
 
 `cargo test -p yeban-app --test pane_no_overlap -- --test-threads=1`：
 **20 passed / 0 failed**。`cargo fmt -- --check`、`cargo clippy -p yeban-app --tests` 均 exit 0。
-只改 `crates/yeban-app/tests/pane_no_overlap.rs` ＋ 本报告；产品代码/slint 零改动。
+只改 `pane_no_overlap.rs`（后已随测试剪枝删除）＋ 本报告；产品代码/slint 零改动。

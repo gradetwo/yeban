@@ -9,7 +9,15 @@
 
 两种严重度（因为红线 1 的现实约束）：
 
-- **错误（让 CI 变红）**：相对路径链接指向不存在的文件；或**非**法务文件里出现 `file://` 绝对路径。
+- **错误（让 CI 变红）**：相对路径链接指向不存在的文件；**非**法务文件里出现 `file://`
+  绝对路径；或**活文档**正文内联的仓库全路径引用（`crates/`、`scripts/`、`docs/`、
+  `assets/`、`tools/`、`xtask/` 开头）指向不存在的路径（T-FIX-2019655，审计 R1685-4 残留：
+  此前只查 markdown 相对链接与 `file://`，正文里反引号写死的仓库路径腐烂无门禁拦截）。
+  活文档 = `docs/` 下 `.md`/`.tex`/`.tsv`，排除 historical 面（`docs/ledger/`、
+  `docs/adr/`、`docs/audits/`、`docs/audit-*/`、`docs/DEVELOPMENT_LEDGER.md` —— 台账/ADR/
+  审计快照里的旧路径是历史记录，⛔ 不追改）。占位符/示例/他分支路径走显式 allowlist
+  （`INLINE_PATH_ALLOWLIST` / `NON_PATH_TOKENS`，逐条写理由；allowlist 条目若在树里
+  已无对应引用同样报错，防止 allowlist 本身腐烂成静默豁免）。
 - **警告（只报告，不变红）**：`LICENSE` / `LEGAL.md` / `SECURITY.md` / `TRADEMARK.md` /
   `GOVERNANCE.md` / `NOTICE.md` 里的 `file://` 链接。AGENTS.md §2 红线 1 明令 Agent 不得修改这些文件，
   所以这里**不能**用一条永远红（或被迫关掉）的判据去逼 Agent 违规。它被报告出来，等人类负责人处理。
@@ -66,6 +74,66 @@ LINK_RE = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 # 行内代码段（CommonMark：N 个反引号开、同数量闭，⛔ 不跨行）。替换成等长空格，
 # 保留列位与行号，使 `body[: match.start()].count("\n") + 1` 的读数不受影响。
 INLINE_CODE_RE = re.compile(r"(`+)(?!\s)(.+?)(?<!\s)\1")
+
+# --- 活文档内联仓库全路径引用（T-FIX-2019655） -----------------------------------
+# 提取口径（与自扫脚本同一定义，⛔ 不另写第二份扫描器）：
+# - 前缀限定 crates/ scripts/ docs/ assets/ tools/ xtask/，且前一字符不是词字符/斜杠/
+#   点/连字符（URL 内部的 .../main/crates/... 不算内联引用）；
+# - LaTeX 转义 `\_` 先还原为 `_`（否则 host/tracks\_mixer.rs 被截断成假失效）；
+# - markdown 链接目标 `](...)` 不算内联引用（相对链接由 check_links 按相对路径查，
+#   例：docs/mcp/README.md 的 tools/yeban_*.md 相对 docs/mcp/ 存在）；
+# - 紧跟 `*`（glob，如 scripts/gates/check_manual_*.py）或 `<`（占位符，如
+#   assets/samples/<prefix>/...）的是模式不是路径，跳过并计数报告，不静默。
+INLINE_PATH_RE = re.compile(
+    r"(?<![\w/.-])((?:crates|scripts|docs|assets|tools|xtask)/[A-Za-z0-9_.\-/]+)"
+)
+LINK_TARGET_RE = re.compile(r"\]\([^)]*\)")
+LIVE_DOC_SUFFIXES = (".md", ".tex", ".tsv")
+# historical 豁免面（显式清单）：台账 / ADR / 审计快照里的旧路径是历史记录，不追改。
+HISTORICAL_DOC_DIRS = ("docs/ledger/", "docs/adr/", "docs/audits/")
+HISTORICAL_DOC_FILES = {"docs/DEVELOPMENT_LEDGER.md"}
+
+
+def _is_historical_doc(rel: str) -> bool:
+    if rel in HISTORICAL_DOC_FILES:
+        return True
+    if rel.startswith(HISTORICAL_DOC_DIRS):
+        return True
+    parts = rel.split("/")
+    return len(parts) > 1 and parts[1].startswith("audit-")
+
+
+# 不是路径的字面量（逐条写理由；出现即豁免，但条目无引用时报错防腐烂）
+NON_PATH_TOKENS = {
+    "tools/call": "MCP JSON-RPC 方法名，不是仓库路径",
+    "tools/list": "MCP JSON-RPC 方法名，不是仓库路径",
+}
+
+# 占位符/示例/他分支路径 allowlist：(活文档相对路径, 引用) -> 理由，逐条登记。
+# ⛔ 新增条目必须写清为什么这个不存在的路径在活文档里是合法的；能改指现存文件
+# 或删去失效断言的，一律不进 allowlist。
+INLINE_PATH_ALLOWLIST = {
+    ("docs/CI_CD.md", "scripts/check-site.mjs"):
+        "官网门禁脚本住在 website 分支（§3.1 标题已注明），main 树内不存在",
+    ("docs/CI_CD.md", "scripts/visual-check.mjs"):
+        "官网门禁脚本住在 website 分支（§3.1 标题已注明），main 树内不存在",
+    ("docs/manual-latex/common/WEBSITE-HELP-SYNC.md", "scripts/build-help-html.py"):
+        "站点侧脚本住在 website 分支，正文已注明",
+    ("docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md", "crates/yeban-model/src/migration/"):
+        "预留路径，正文明确写「不存在、仅预留、不建模块」（ROAD-M1-005 有意不做）",
+    ("docs/sfz-support-matrix.md", "crates/yeban-engine/tests/sfz_instrument.rs"):
+        "§6 复算命令钉在历史提交 f6cc5399 上，该路径在该提交存在；现行文件已移至 src/",
+    ("docs/manual-latex/user-guide/de/chapters/ch11-troubleshooting.tex", "docs/manual-Kapitel"):
+        "德语复合词（手册章节），不是仓库路径",
+    # 九语 instruments ch04：历史 demo 工程的旧 SFZ 路径是重定向表的源示例，
+    # 故意引用已不存在的旧路径，改指新路径会让重定向示例失去意义。
+    **{
+        (f"docs/manual-latex/instruments/{lang}/chapters/04-sampling-sfz.tex",
+         "assets/samples/_suite/emily_basic.sfz"):
+            "历史 demo 工程旧路径，作精确重定向表的源示例，故意引用已不存在的旧路径"
+        for lang in ("zh", "en", "de", "es", "fr", "ja", "ko", "pt-BR", "ru")
+    },
+}
 
 
 def nested_worktree_dirs() -> set[str]:
@@ -190,6 +258,80 @@ def check_links() -> tuple[list[str], list[str], int]:
     return errors, warnings, checked
 
 
+def live_doc_files() -> list[Path]:
+    """活文档扫描集：docs/ 下 .md/.tex/.tsv，排除 historical 豁免面。"""
+    docs = REPO / "docs"
+    out: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(docs):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for name in filenames:
+            if not name.endswith(LIVE_DOC_SUFFIXES):
+                continue
+            path = Path(dirpath) / name
+            rel = path.relative_to(REPO).as_posix()
+            if _is_historical_doc(rel):
+                continue
+            out.append(path)
+    return sorted(out)
+
+
+def check_inline_paths() -> tuple[list[str], int, int, int, list[Path]]:
+    """活文档正文内联仓库全路径引用必须指向存在的路径。
+
+    返回 (errors, checked, allowlisted, pattern_skipped, files)。
+    allowlist / 非路径 token 条目若在扫描集里已无对应引用，同样报错 ——
+    豁免清单不许腐烂成静默放行。
+    """
+    errors: list[str] = []
+    checked = 0
+    allowlisted = 0
+    pattern_skipped = 0
+    files = live_doc_files()
+    seen_allowlist: set[tuple[str, str]] = set()
+    seen_tokens: set[str] = set()
+
+    for path in files:
+        rel = path.relative_to(REPO).as_posix()
+        text = path.read_text(encoding="utf-8", errors="replace").replace("\\_", "_")
+        for line_no, line in enumerate(text.splitlines(), 1):
+            # markdown 链接目标由 check_links 按相对路径查，这里挖空避免重复误报
+            line = LINK_TARGET_RE.sub(lambda m: " " * len(m.group(0)), line)
+            for match in INLINE_PATH_RE.finditer(line):
+                ref = match.group(1).rstrip(".")
+                following = line[match.end():match.end() + 1]
+                if following in ("*", "<"):
+                    pattern_skipped += 1  # glob / 占位符模式，不是路径
+                    continue
+                if ref in NON_PATH_TOKENS:
+                    seen_tokens.add(ref)
+                    allowlisted += 1
+                    continue
+                checked += 1
+                if (REPO / ref.rstrip("/")).exists():
+                    continue
+                if (rel, ref) in INLINE_PATH_ALLOWLIST:
+                    seen_allowlist.add((rel, ref))
+                    allowlisted += 1
+                    continue
+                errors.append(
+                    f"{rel}:{line_no} 内联仓库路径引用指向不存在的路径: {ref}"
+                    "（改指现存文件、删去失效断言，或带理由登记 INLINE_PATH_ALLOWLIST）"
+                )
+
+    for key in sorted(INLINE_PATH_ALLOWLIST):
+        if key not in seen_allowlist:
+            errors.append(
+                f"INLINE_PATH_ALLOWLIST 条目已无对应引用（豁免腐烂）: {key[0]} -> {key[1]}"
+                "，请删除该条目"
+            )
+    for token in sorted(NON_PATH_TOKENS):
+        if token not in seen_tokens:
+            errors.append(
+                f"NON_PATH_TOKENS 条目已无对应引用（豁免腐烂）: {token}，请删除该条目"
+            )
+    return errors, checked, allowlisted, pattern_skipped, files
+
+
 def _readme_logo_exists(text: str, filename: str) -> bool:
     """README 里引用 `filename` 的 logo 路径是否真实存在（相对仓库根解析）。
 
@@ -260,6 +402,10 @@ def main() -> int:
     args = parser.parse_args()
 
     errors, warnings, checked = check_links()
+    inline_errors, inline_checked, inline_allowlisted, pattern_skipped, live_files = (
+        check_inline_paths()
+    )
+    errors.extend(inline_errors)
     errors.extend(check_readme_pair())
 
     files_list = markdown_files()
@@ -295,11 +441,35 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
+    # ⭐ 同款防空：活文档集为空 / 一条内联全路径引用都没抽到 ⇒ 提取口径过期，假绿。
+    if not live_files or inline_checked == 0:
+        print(
+            "抽取规则失效（⛔ 不是文档的问题）: 活文档集为空或一条内联仓库全路径"
+            "引用都没抽到 ⇒ `INLINE_PATH_RE` 或活文档口径已过期 ⇒ 本门会以空集通过。",
+            file=sys.stderr,
+        )
+        return 1
+    # ⭐ 正对照：已知活文档必须在扫描集里（docs/mcp/README.md 是 MCP 工具索引，
+    # 其 tools/*.md 相对链接正是提取口径要区分的形态）。
+    if not any(
+        path.relative_to(REPO).as_posix() == "docs/mcp/README.md" for path in live_files
+    ):
+        print(
+            "抽取器看不见已知样例 `docs/mcp/README.md` ⇒ 活文档扫描口径有盲区"
+            "（⛔ 不是文档的问题）。",
+            file=sys.stderr,
+        )
+        return 1
 
     if not args.quiet:
         for w in warnings:
             print(f"[warn] {w}")
         print(f"note: 扫描 {files} 个 markdown 文件，检查 {checked} 个相对链接")
+        print(
+            f"note: 活文档 {len(live_files)} 个，检查 {inline_checked} 处内联仓库全路径引用"
+            f"（allowlist/非路径 token 豁免 {inline_allowlisted} 处，"
+            f"glob/占位符模式跳过 {pattern_skipped} 处）"
+        )
 
     if errors:
         print(f"\n文档检查未通过 ({len(errors)} 项):", file=sys.stderr)

@@ -9,7 +9,7 @@
 
 代码证据（基线路径，逐跳可查）：
 
-1. `crates/yeban-app/src/host.rs::wire_startup_chooser` 的 `STARTUP_CATEGORY_DEMOS` 分支过完
+1. `crates/yeban-app/src/host/project_io.rs::wire_startup_chooser`（报告时为 `host.rs`，后拆分） 的 `STARTUP_CATEGORY_DEMOS` 分支过完
    `demo_open_gate` 后**直接**调 `untitled.open_archive_runtime(...)`；
 2. `open_archive_runtime`（基线锚点 host.rs:14483；组装尖端 `d8910f3de` 锚点 host.rs:20249）在换会话、注入界面之后、引擎换代之前调
    `publish_missing_sounds_for_project(ui, project, project_dir)`（基线锚点 host.rs:46110；组装尖端锚点 host.rs:62416，调用点 host.rs:20373）；
@@ -123,10 +123,10 @@ demo 清单只有文件型条目（`YEBAN_DEMOS_DIR` 扫描 + 官方 8 首的下
 | 文件 | 改动 |
 | --- | --- |
 | `crates/yeban-app/src/demo_sounds.rs` | 新增：计划层 + 进度/取消文案 + 8 条单元判据 |
-| `crates/yeban-app/src/host.rs` | 预检、挂起请求、事件回流、取消/重试/手动三条回调、demo 打开改走预检（唯一调用点；壁纸原 `done` 闭包被合并进预检回执） |
+| `crates/yeban-app/src/host/project_io.rs`（报告时 `host.rs`） | 预检、挂起请求、事件回流、取消/重试/手动三条回调、demo 打开改走预检（唯一调用点；壁纸原 `done` 闭包被合并进预检回执） |
 | `crates/yeban-app/src/lib.rs` | 登记 `pub mod demo_sounds` |
 | `crates/yeban-app/src/elements.rs` | 6 个语义 id 登记 |
 | `crates/yeban-app/ui/dialogs/startup_chooser.slint` | 面板 + 4 个回调 + 4 个属性 |
 | `crates/yeban-app/ui/app.slint` | 属性/回调转发 |
 | `crates/yeban-app/translations/*/LC_MESSAGES/yeban-app.po` | 2 条文案 × 8 语（面板新增 @tr；取消文案为 Rust `cancelling_text` 九语字符串，不进 PO 计数） |
-| `crates/yeban-app/tests/demo_sound_autodownload.rs` | 新增：6 条集成判据 + 1 条 `--ignored` 真清单判据 |
+| `demo_sound_autodownload.rs`（后已随测试剪枝删除） | 新增：6 条集成判据 + 1 条 `--ignored` 真清单判据 |

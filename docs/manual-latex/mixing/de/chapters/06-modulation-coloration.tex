@@ -75,7 +75,7 @@ Parameter (Vollname mit Familienpräfix) & Bedeutung & Klemmbereich & Chorus-Vor
 \hline
 \end{tabular}
 \caption{Parameter der Modulationsfamilie (Chorus/Flanger/Vibrato; kein Phaser)}
-\label{tab:modulation-params}
+\label{tab:modulation-params-2}
 \end{table}
 
 Die Modulationsfamilie hat genau drei Mitglieder — Chorus, Flanger, Vibrato — und keinen Phaser. Die Parametervollnamen tragen das Familienpräfix (z. B. \texttt{chorus\_rate\_hz}, \texttt{flanger\_depth\_ms}, \texttt{vibrato\_mix}); Werte außerhalb werden auf die obigen Bereiche geklemmt. Der MCP-Effektvertrag hat keine modulation-Gruppe; diese Parameter werden über Projekt-/Geräteparameter geschrieben, nicht über die MCP-Effektgruppenliste.
@@ -285,7 +285,7 @@ Parameter & Bedeutung & Bereich & Standard \\
 \hline
 \end{tabular}
 \caption{Parametervertrag der Rauschquelle (additives Offline-Gerät)}
-\label{tab:noise-params}
+\label{tab:noise-params-2}
 \end{table}
 
 Die Rauschquelle ist in der aktuellen Version sowohl in der Echtzeit- als auch in der Offline-Insertkette verdrahtet, auch wenn es noch keinen eigenen GUI-„Installieren“-Knopf gibt. Nur \texttt{noise\_level} zu schreiben ergibt rosa Rauschen, weil \texttt{noise\_color} standardmäßig 1 ist. Knacken braucht sowohl \texttt{noise\_crackle\_density} als auch \texttt{noise\_crackle\_level} ungleich null; ist eines von beiden 0, bleibt es stumm. \texttt{noise\_seed} wird auf eine Ganzzahl gerundet, und derselbe Seed reproduziert dieselbe Sequenz.
