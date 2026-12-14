@@ -46,6 +46,8 @@ pub struct CompressorParams {
     pub release_s: f32,
     /// makeup 补偿增益（dB），在压缩增益**之后**相乘（顺序见模块注释 §5 与 §1）。
     pub makeup_db: f32,
+    /// 并行压缩干湿混合比（`0..=1`，`1.0` = 全湿）。默认 `1.0`。
+    pub mix: f32,
 }
 
 impl CompressorParams {
@@ -58,6 +60,7 @@ impl CompressorParams {
         attack_s: 0.010,
         release_s: 0.100,
         makeup_db: 0.0,
+        mix: 1.0,
     };
 
     /// 返回把每个字段钳到合法域后的副本。**全定义**：任何输入（含 `NaN`/`∞`）都有返回值。
@@ -71,6 +74,11 @@ impl CompressorParams {
             attack_s: clamp_low(self.attack_s, MIN_TIME_S, MAX_TIME_S),
             release_s: clamp_low(self.release_s, MIN_TIME_S, MAX_TIME_S),
             makeup_db: clamp_low(self.makeup_db, -MAX_MAKEUP_DB, MAX_MAKEUP_DB),
+            mix: if self.mix.is_finite() {
+                self.mix.clamp(0.0, 1.0)
+            } else {
+                1.0
+            },
         }
     }
 }
@@ -490,6 +498,8 @@ impl Compressor {
         let alpha_release = self.alpha_release;
         let knee_low_power = self.knee_low_power;
         let makeup_gain = self.makeup_gain;
+        let mix = self.params.mix;
+        let _dry_mix = 1.0 - mix;
         let mut mean_square = self.mean_square;
         let mut gain_lin = self.gain_lin;
         let prev_min_gain_lin = self.min_gain_lin;
@@ -511,22 +521,23 @@ impl Compressor {
                 };
             }
             processed = processed.saturating_add(n as u64);
-            if makeup_gain != 1.0 {
+            if makeup_gain != 1.0 && mix > 0.0 {
+                let eff_gain = _dry_mix + mix * makeup_gain;
                 let (lc, lc_rem) = left[..n].as_chunks_mut::<4>();
                 let (rc, rc_rem) = right[..n].as_chunks_mut::<4>();
                 for (l4, r4) in lc.iter_mut().zip(rc.iter_mut()) {
-                    l4[0] *= makeup_gain;
-                    l4[1] *= makeup_gain;
-                    l4[2] *= makeup_gain;
-                    l4[3] *= makeup_gain;
-                    r4[0] *= makeup_gain;
-                    r4[1] *= makeup_gain;
-                    r4[2] *= makeup_gain;
-                    r4[3] *= makeup_gain;
+                    l4[0] *= eff_gain;
+                    l4[1] *= eff_gain;
+                    l4[2] *= eff_gain;
+                    l4[3] *= eff_gain;
+                    r4[0] *= eff_gain;
+                    r4[1] *= eff_gain;
+                    r4[2] *= eff_gain;
+                    r4[3] *= eff_gain;
                 }
                 for (l, r) in lc_rem.iter_mut().zip(rc_rem.iter_mut()) {
-                    *l *= makeup_gain;
-                    *r *= makeup_gain;
+                    *l *= eff_gain;
+                    *r *= eff_gain;
                 }
             }
         } else {
@@ -575,7 +586,7 @@ impl Compressor {
                     reductions = reductions.saturating_add(1);
                 }
                 processed = processed.saturating_add(1);
-                let gain = gain_lin * makeup_gain;
+                let gain = _dry_mix + mix * (gain_lin * makeup_gain);
                 *l_slot *= gain;
                 *r_slot *= gain;
             }
@@ -610,6 +621,8 @@ impl Compressor {
         let alpha_release = self.alpha_release;
         let knee_low_power = self.knee_low_power;
         let makeup_gain = self.makeup_gain;
+        let mix = self.params.mix;
+        let _dry_mix = 1.0 - mix;
         let mut mean_square = self.mean_square;
         let mut gain_lin = self.gain_lin;
         let prev_min_gain_lin = self.min_gain_lin;

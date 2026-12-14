@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 use yeban_dsp::song_overview::{
     AudioInput, StemInput, analyze_song_overview_with_stems,
@@ -730,13 +731,266 @@ fn render_stems_for_targets<F>(
 where
     F: FnMut(EntityId, &str) -> ArmedSfzInput,
 {
-    let sidechain_sources: std::collections::BTreeSet<EntityId> = project
+    if targets.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sidechain_sources: BTreeSet<EntityId> = project
         .routing_graph
         .edges
         .values()
         .filter(|edge| edge.kind == yeban_model::RoutingKind::Sidechain)
         .map(|edge| edge.source_node)
         .collect();
+
+    let sample_rate = project.audio_config.sample_rate.hz();
+    if settings.sample_rate_hz != sample_rate {
+        return Err(SongOverviewError::SampleRateMismatch {
+            expected_hz: sample_rate,
+            got_hz: settings.sample_rate_hz,
+        });
+    }
+    let probe_options = RenderOptions::l1(1, 2, sample_rate, settings.seed);
+    let probe = RenderPlan::compile(
+        &project.routing_graph,
+        project.master_bus_track_id,
+        probe_options,
+    )?;
+    let plan_nodes = probe.nodes();
+    let kept: BTreeSet<EntityId> = plan_nodes.iter().copied().collect();
+    let frames = frames_for_project(project, &kept, sample_rate);
+    if frames == 0 {
+        return Err(zero_frames_error(project, &kept));
+    }
+
+    let has_hosted_plugins = kept.iter().any(|node| {
+        project.tracks.get(node).is_some_and(|track| {
+            plugin_hosting::hosted_instrument_index(track).is_some()
+                || !plugin_hosting::hosted_effect_indices(track).is_empty()
+        })
+    });
+
+    // 无侧链与外部托管插件的常规工程：共享单次 EngineTimbre / 延迟 / 插入链投影，
+    // 非目标静音源轨直接喂 Silence，并用 Rayon 并行渲染各条目标分轨（结果逐位一致且保序）。
+    if sidechain_sources.is_empty() && !has_hosted_plugins {
+        let target_set: BTreeSet<EntityId> = targets.iter().copied().collect();
+        let source_set: BTreeSet<EntityId> = sources.iter().copied().collect();
+
+        let mut base_project = project.clone();
+        for track in base_project.tracks.values_mut() {
+            track.mute = false;
+            track.solo = false;
+            track.solo_safe = false;
+        }
+        if let Some(master) = base_project
+            .tracks
+            .get_mut(&base_project.master_bus_track_id)
+        {
+            master.devices.clear();
+        }
+        for &node in sources {
+            if !target_set.contains(&node)
+                && let Some(track) = base_project.tracks.get_mut(&node)
+            {
+                track.mute = true;
+                track.sampler = None;
+                track.devices.clear();
+                track.automation_lanes.clear();
+            }
+        }
+
+        let timbre =
+            EngineTimbre::from_project_armed(&base_project, sample_rate as f32, &mut sfz_provider)?;
+        let base_latencies = track_latencies(&base_project.tracks, sample_rate);
+        let muted_source_latencies: BTreeMap<EntityId, u32> = sources
+            .iter()
+            .map(|&node| {
+                let lat = base_project.tracks.get(&node).map_or(0, |track| {
+                    crate::inserts::lane_chains_max_latency_frames(track, sample_rate)
+                });
+                (node, lat)
+            })
+            .collect();
+        let base_inserts = project_inserts(&base_project.tracks, sample_rate, base_project.bpm);
+        let base_phase_align = project_phase_align(&base_project.tracks);
+
+        // 零延迟且出边仅指向主总线或无插入链汇流总线的静音非目标源轨，
+        // 从分轨子图剪除后与保留 Silence 节点 100% 逐位等价，避免 O(T^2) 缓冲分配与嵌套 Rayon 争用。
+        let prunable_muted_sources: BTreeSet<EntityId> = sources
+            .iter()
+            .copied()
+            .filter(|&node| {
+                muted_source_latencies.get(&node).copied().unwrap_or(0) == 0
+                    && base_project.routing_graph.edges.values().all(|edge| {
+                        edge.source_node != node
+                            || edge.destination_node == base_project.master_bus_track_id
+                            || !base_inserts.contains_key(&edge.destination_node)
+                    })
+            })
+            .collect();
+
+        let node_incoming: BTreeMap<EntityId, bool> = plan_nodes
+            .iter()
+            .map(|&node| (node, has_audio_incoming(&base_project, &kept, node)))
+            .collect();
+        let node_audio_clips: BTreeMap<EntityId, bool> = plan_nodes
+            .iter()
+            .map(|&node| {
+                let has = base_project
+                    .tracks
+                    .get(&node)
+                    .is_some_and(|track| track_has_audio_clips(&base_project, track));
+                (node, has)
+            })
+            .collect();
+        let node_is_plugin: BTreeMap<EntityId, bool> = plan_nodes
+            .iter()
+            .map(|&node| {
+                let flag = base_project.tracks.get(&node).is_some_and(is_plugin_track);
+                (node, flag)
+            })
+            .collect();
+        let node_has_unhosted_effect: BTreeMap<EntityId, bool> = plan_nodes
+            .iter()
+            .map(|&node| {
+                let flag = base_project.tracks.get(&node).is_some_and(|track| {
+                    plugin_hosting::unhosted_external_devices_for_chain(track)
+                        .iter()
+                        .any(|device| device.kind == DeviceKind::ExternalEffect)
+                });
+                (node, flag)
+            })
+            .collect();
+
+        return targets
+            .par_iter()
+            .map(|&target| -> Result<StemBuffer, SongOverviewError> {
+                let mut stem_latencies = base_latencies.clone();
+                for (&node, &muted_lat) in &muted_source_latencies {
+                    if node != target {
+                        stem_latencies.insert(node, muted_lat);
+                    }
+                }
+                let stem_inserts: BTreeMap<EntityId, crate::inserts::InsertChain> = base_inserts
+                    .iter()
+                    .filter(|(id, _)| **id == target || !source_set.contains(id))
+                    .map(|(&id, chain)| (id, chain.clone()))
+                    .collect();
+
+                let mut stem_graph = yeban_model::RoutingGraph {
+                    nodes: base_project
+                        .routing_graph
+                        .nodes
+                        .iter()
+                        .copied()
+                        .filter(|node| *node == target || !prunable_muted_sources.contains(node))
+                        .collect(),
+                    edges: base_project
+                        .routing_graph
+                        .edges
+                        .iter()
+                        .filter(|(_, edge)| {
+                            edge.source_node == target
+                                || !prunable_muted_sources.contains(&edge.source_node)
+                        })
+                        .map(|(&id, &edge)| (id, edge))
+                        .collect(),
+                };
+                stem_graph.sort_nodes();
+
+                let options = RenderOptions::l1(frames, 2, sample_rate, settings.seed);
+                let mut plan = RenderPlan::compile_with_latencies_and_inserts_and_phase(
+                    &stem_graph,
+                    base_project.master_bus_track_id,
+                    options,
+                    &stem_latencies,
+                    &stem_inserts,
+                    &base_phase_align,
+                )?;
+
+                let mut stem_sources: BTreeMap<EntityId, Box<dyn AudioSource>> = BTreeMap::new();
+                let mut skipped_tracks = Vec::new();
+                let active_nodes: BTreeSet<EntityId> = plan.nodes().into_iter().collect();
+                for &node in &plan_nodes {
+                    let track = some_or_continue!(base_project.tracks.get(&node));
+                    let in_stem_plan = active_nodes.contains(&node);
+                    let has_incoming = node_incoming.get(&node).copied().unwrap_or(false);
+                    let is_muted_other = node != target && source_set.contains(&node);
+                    let has_unhosted_effect = !is_muted_other
+                        && node_has_unhosted_effect
+                            .get(&node)
+                            .copied()
+                            .unwrap_or(false);
+                    let is_plugin =
+                        !is_muted_other && node_is_plugin.get(&node).copied().unwrap_or(false);
+                    let mut base: Option<Box<dyn AudioSource>> = None;
+                    let mut base_is_real = false;
+                    if is_plugin {
+                        skipped_tracks.push(SkippedTrack {
+                            track: node,
+                            reason: SkippedReason::PluginInstrument,
+                        });
+                    } else if !is_muted_other && timbre.scheduled_notes(node) > 0 {
+                        let pan = centered_pan_gains(track.pan, |pan| {
+                            pan_gains(pan, PanLaw::from_model(base_project.audio_config.pan_law))
+                        });
+                        base = Some(Box::new(
+                            timbre
+                                .track_source(node)?
+                                .with_pan(pan)
+                                .with_cc(&base_project),
+                        ));
+                        base_is_real = true;
+                    } else if is_muted_other {
+                        if timbre.scheduled_notes(node) == 0
+                            && node_audio_clips.get(&node).copied().unwrap_or(false)
+                        {
+                            skipped_tracks.push(SkippedTrack {
+                                track: node,
+                                reason: SkippedReason::AudioClipsOnly,
+                            });
+                        }
+                    } else if node_audio_clips.get(&node).copied().unwrap_or(false) {
+                        skipped_tracks.push(SkippedTrack {
+                            track: node,
+                            reason: SkippedReason::AudioClipsOnly,
+                        });
+                    }
+                    if in_stem_plan {
+                        if base.is_none() && !has_incoming {
+                            base = Some(Box::new(Silence));
+                        }
+                        if let Some(source) = base {
+                            stem_sources.insert(node, source);
+                        }
+                    }
+                    if !base_is_real && has_unhosted_effect {
+                        skipped_tracks.push(SkippedTrack {
+                            track: node,
+                            reason: SkippedReason::PluginEffect,
+                        });
+                    }
+                }
+
+                let output = plan.execute(stem_sources)?;
+                let name = project
+                    .tracks
+                    .get(&target)
+                    .map(|track| track.name.clone())
+                    .unwrap_or_default();
+                Ok(StemBuffer {
+                    track: target,
+                    name,
+                    audio: RenderedAudio {
+                        samples: output.samples,
+                        sample_rate,
+                        frames: output.frames,
+                        skipped_tracks,
+                    },
+                })
+            })
+            .collect();
+    }
+
     let mut stems = Vec::with_capacity(targets.len());
     for &target in targets {
         let mut clone = project.clone();

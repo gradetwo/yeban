@@ -4364,6 +4364,49 @@ pub fn drum_gen_ops_for_role(
                     device_param_names.push(kit_param_names);
                 }
             }
+            yeban_theory::DrumKitSetup::Hybrid {
+                sfz_path,
+                device_name,
+                params: device_params,
+            } => {
+                ops.push(Op::SetTrackSampler {
+                    track_id,
+                    old_sampler: None,
+                    new_sampler: Some(SamplerBinding {
+                        path: sfz_path.to_owned(),
+                        note_octave_override: None,
+                    }),
+                });
+                kit_added_device = true;
+                ops.push(Op::InsertDevice {
+                    track_id,
+                    slot_index: 0,
+                    device: DeviceDefinition {
+                        id: EntityId::new(),
+                        name: device_name.to_owned(),
+                        kind: DeviceKind::InternalInstrument,
+                        bypassed: false,
+                        params: device_params
+                            .iter()
+                            .map(|(name, value)| ParameterValue {
+                                name: name.clone(),
+                                value: *value,
+                                unit: None,
+                            })
+                            .collect(),
+                        latency_samples: 0,
+                        plugin: None,
+                        ir_asset: None,
+                    },
+                });
+                let kit_param_names: Vec<String> =
+                    device_params.iter().map(|(name, _)| name.clone()).collect();
+                if replacing_default_synth {
+                    device_param_names[0] = kit_param_names;
+                } else {
+                    device_param_names.push(kit_param_names);
+                }
+            }
         }
     }
 

@@ -275,13 +275,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     for style_id in ["trap", "house"] {
         let preset = yeban_theory::factory_drum_style(style_id)?.ok_or("style missing")?;
-        let yeban_theory::DrumKitSetup::SynthDevice {
-            device_name,
-            params,
-        } = yeban_theory::kit_setup(&preset)
-        else {
-            return Err("electronic style must produce a synth device".into());
+        let (device_name, params) = match yeban_theory::kit_setup(&preset) {
+            yeban_theory::DrumKitSetup::SynthDevice {
+                device_name,
+                params,
+            }
+            | yeban_theory::DrumKitSetup::Hybrid {
+                device_name,
+                params,
+                ..
+            } => (device_name, params),
+            yeban_theory::DrumKitSetup::AcousticSfz { .. } => {
+                return Err("electronic style must produce a synth device".into());
+            }
         };
+
         let kit = KitChoice::Synth {
             device_name,
             params,

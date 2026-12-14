@@ -3621,6 +3621,509 @@ pub(crate) fn build_region<'a>(
     ))
 }
 
+/// 单个 `<region>` 仅覆盖以下常见局部 opcode 时，可复用 `<group>/<master>/<global>` 预构建模板，
+/// 按 `region_map` 里的实际键做局部增量修补（其余复杂/未知 opcode 回退至完整 `build_region`）。
+#[inline]
+pub(crate) fn is_fast_patchable_region_opcode(name: &str) -> bool {
+    matches!(
+        name,
+        "sample"
+            | "key"
+            | "lokey"
+            | "hikey"
+            | "pitch_keycenter"
+            | "lovel"
+            | "hivel"
+            | "lochan"
+            | "hichan"
+            | "tune"
+            | "pitch"
+            | "transpose"
+            | "pitch_keytrack"
+            | "volume"
+            | "gain"
+            | "amplitude"
+            | "pan"
+            | "position"
+            | "width"
+            | "loop_start"
+            | "loopstart"
+            | "loop_end"
+            | "loopend"
+            | "loop_mode"
+            | "loopmode"
+            | "loop_count"
+            | "loopcount"
+            | "count"
+            | "loop_crossfade"
+            | "loopcrossfade"
+            | "offset"
+            | "offset_random"
+            | "end"
+            | "direction"
+            | "seq_position"
+            | "seq_length"
+            | "lorand"
+            | "hirand"
+            | "group"
+            | "polyphony_group"
+            | "off_by"
+            | "offby"
+            | "amp_veltrack"
+            | "amp_keytrack"
+            | "amp_keycenter"
+            | "rt_decay"
+            | "delay"
+            | "sw_last"
+            | "sw_default"
+            | "sw_lokey"
+            | "sw_hikey"
+            | "sw_down"
+            | "sw_up"
+            | "trigger"
+            | "off_mode"
+            | "off_time"
+            | "off_curve"
+            | "off_shape"
+    )
+}
+
+/// 为当前 `<group>/<master>/<global>` 继承链构建一次可复用的 [`Region`] 模板。
+/// 仅在继承链无错误且无告警时返回 `Some`；否则由调用方回退至完整 [`build_region`]。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_inherited_template<'a>(
+    group_map: &OpcodeMap<'a>,
+    master_map: &OpcodeMap<'a>,
+    global_map: &OpcodeMap<'a>,
+    group_mask: ScopeMask,
+    master_mask: ScopeMask,
+    global_mask: ScopeMask,
+    consumed: &RefCell<ConsumedSet>,
+    default_path: Option<Cow<'a, str>>,
+    shift: RegionShift,
+    line: usize,
+) -> Option<Box<Region<'a>>> {
+    let mut placeholder_region = OpcodeMap::new();
+    let _ = placeholder_region.insert_with_limit(
+        Cow::Borrowed("sample"),
+        Cow::Borrowed("__yeban_template_placeholder__"),
+        1,
+    );
+    let mut placeholder_mask = ScopeMask::EMPTY;
+    placeholder_mask.insert("sample");
+    match build_region(
+        &placeholder_region,
+        group_map,
+        master_map,
+        global_map,
+        placeholder_mask,
+        group_mask,
+        master_mask,
+        global_mask,
+        consumed,
+        default_path,
+        shift,
+        line,
+    ) {
+        Ok((Some(region), warnings)) if warnings.is_empty() => Some(Box::new(region)),
+        _ => None,
+    }
+}
+
+/// 基于已预解析的 `<group>/<master>/<global>` 模板，只对 `region_map` 中实际出现的局部 opcode
+/// 做增量修补。前置条件：`region_map` 的全部键均满足 [`is_fast_patchable_region_opcode`]。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn patch_region_from_template<'a>(
+    template: &Region<'a>,
+    region_map: &OpcodeMap<'a>,
+    group_map: &OpcodeMap<'a>,
+    master_map: &OpcodeMap<'a>,
+    global_map: &OpcodeMap<'a>,
+    region_mask: ScopeMask,
+    group_mask: ScopeMask,
+    master_mask: ScopeMask,
+    global_mask: ScopeMask,
+    consumed: &RefCell<ConsumedSet>,
+    shift: RegionShift,
+    line: usize,
+) -> Result<(Option<Region<'a>>, Vec<Warning>), SfzError> {
+    let note_shift = shift.applied;
+    let combined_mask = region_mask
+        .union(group_mask)
+        .union(master_mask)
+        .union(global_mask);
+    let scopes = Scopes {
+        region: region_map,
+        group: group_map,
+        master: master_map,
+        global: global_map,
+        region_mask,
+        group_mask,
+        master_mask,
+        global_mask,
+        combined_mask,
+        line,
+        consumed,
+    };
+    let mut warnings: Vec<Warning> = Vec::new();
+
+    let sample_value = some_or_return!(scopes.get("sample"), Ok((None, warnings)));
+    if sample_value.as_str().is_empty() {
+        return Ok((None, warnings));
+    }
+
+    let mut out = template.clone();
+    out.sample = sample_value.value;
+    out.line = line;
+    out.source_line = line;
+
+    let mut key_group_dirty = false;
+    let mut tune_dirty = false;
+    let mut volume_dirty = false;
+    let mut loop_start_dirty = false;
+    let mut loop_end_dirty = false;
+    let mut loop_mode_dirty = false;
+    let mut loop_count_dirty = false;
+    let mut loop_crossfade_dirty = false;
+    let mut group_dirty = false;
+    let mut off_by_dirty = false;
+
+    for (raw_name, _) in region_map.iter() {
+        match raw_name.as_ref() {
+            "sample" => {}
+            "key" | "lokey" | "hikey" | "pitch_keycenter" => key_group_dirty = true,
+            "tune" | "pitch" => tune_dirty = true,
+            "volume" | "gain" => volume_dirty = true,
+            "loop_start" | "loopstart" => loop_start_dirty = true,
+            "loop_end" | "loopend" => loop_end_dirty = true,
+            "loop_mode" | "loopmode" => loop_mode_dirty = true,
+            "loop_count" | "loopcount" => loop_count_dirty = true,
+            "loop_crossfade" | "loopcrossfade" => loop_crossfade_dirty = true,
+            "group" | "polyphony_group" => group_dirty = true,
+            "off_by" | "offby" => off_by_dirty = true,
+            "lovel" => out.lovel = read_u8(&scopes, "lovel", 0, 127, 0)?,
+            "hivel" => out.hivel = read_u8(&scopes, "hivel", 0, 127, 127)?,
+            "lochan" => out.lochan = read_u8(&scopes, "lochan", 1, 16, 1)?,
+            "hichan" => out.hichan = read_u8(&scopes, "hichan", 1, 16, 16)?,
+            "transpose" => out.transpose = read_i32(&scopes, "transpose", -127, 127, 0)?,
+            "pitch_keytrack" => {
+                out.pitch_keytrack = read_i32(
+                    &scopes,
+                    "pitch_keytrack",
+                    -1200,
+                    1200,
+                    PITCH_KEYTRACK_DEFAULT,
+                )?;
+            }
+            "amplitude" => {
+                out.amplitude = match scopes.get("amplitude") {
+                    Some(value) => clamp_static_amplitude(value.as_f32()?, line, &mut warnings),
+                    None => AMPLITUDE_DEFAULT_PERCENT,
+                };
+            }
+            "pan" => {
+                out.pan = match scopes.get("pan") {
+                    Some(value) => {
+                        clamp_static_pan_family("pan", value.as_f32()?, line, &mut warnings)
+                    }
+                    None => 0.0,
+                };
+            }
+            "position" => {
+                out.position = match scopes.get("position") {
+                    Some(value) => {
+                        clamp_static_pan_family("position", value.as_f32()?, line, &mut warnings)
+                    }
+                    None => 0.0,
+                };
+            }
+            "width" => {
+                out.width = match scopes.get("width") {
+                    Some(value) => {
+                        clamp_static_pan_family("width", value.as_f32()?, line, &mut warnings)
+                    }
+                    None => 100.0,
+                };
+            }
+            "count" => {
+                out.count = match scopes.get("count") {
+                    Some(value) => Some(value.as_int(0, i64::from(u32::MAX))? as u32),
+                    None => None,
+                };
+            }
+            "offset" => out.offset = read_u32(&scopes, "offset", None, 0)?,
+            "offset_random" => out.offset_random = read_u32(&scopes, "offset_random", None, 0)?,
+            "end" => {
+                out.end = match scopes.get("end") {
+                    Some(value) => match value.as_int(-1, i64::from(u32::MAX))? {
+                        -1 => SampleEnd::Silent,
+                        end => SampleEnd::Inclusive(end as u32),
+                    },
+                    None => SampleEnd::Unspecified,
+                };
+            }
+            "direction" => {
+                out.direction = match scopes.get("direction") {
+                    Some(value) => {
+                        value.as_option(PlayDirection::OPTIONS, PlayDirection::ALLOWED)?
+                    }
+                    None => PlayDirection::Forward,
+                };
+            }
+            "seq_position" => out.seq_position = read_u32(&scopes, "seq_position", None, 1)?,
+            "seq_length" => out.seq_length = read_u32(&scopes, "seq_length", None, 1)?,
+            "lorand" => out.lorand = read_rand_bound(&scopes, "lorand", LORAND_DEFAULT)?,
+            "hirand" => out.hirand = read_rand_bound(&scopes, "hirand", HIRAND_DEFAULT)?,
+            "amp_veltrack" => {
+                out.amp_veltrack = match scopes.get("amp_veltrack") {
+                    Some(value) => {
+                        let tracked = value.as_f32()?;
+                        if !(AMP_VELTRACK_MIN..=AMP_VELTRACK_MAX).contains(&tracked) {
+                            return Err(SfzError::FloatOutOfRange {
+                                line,
+                                opcode: "amp_veltrack".to_string(),
+                                value: tracked,
+                                min: AMP_VELTRACK_MIN,
+                                max: AMP_VELTRACK_MAX,
+                            });
+                        }
+                        tracked
+                    }
+                    None => AMP_VELTRACK_DEFAULT,
+                };
+            }
+            "amp_keytrack" => {
+                out.amp_keytrack = match scopes.get("amp_keytrack") {
+                    Some(value) => {
+                        let tracked = value.as_f32()?;
+                        if !(AMP_KEYTRACK_MIN..=AMP_KEYTRACK_MAX).contains(&tracked) {
+                            return Err(SfzError::FloatOutOfRange {
+                                line,
+                                opcode: "amp_keytrack".to_string(),
+                                value: tracked,
+                                min: AMP_KEYTRACK_MIN,
+                                max: AMP_KEYTRACK_MAX,
+                            });
+                        }
+                        tracked
+                    }
+                    None => AMP_KEYTRACK_DEFAULT,
+                };
+            }
+            "amp_keycenter" => {
+                out.amp_keycenter =
+                    read_i32(&scopes, "amp_keycenter", 0, 127, AMP_KEYCENTER_DEFAULT)?;
+            }
+            "rt_decay" => {
+                out.rt_decay = match scopes.get("rt_decay") {
+                    Some(value) => {
+                        let db = value.as_f32()?;
+                        if !(0.0..=RT_DECAY_MAX_DB).contains(&db) {
+                            return Err(SfzError::FloatOutOfRange {
+                                line,
+                                opcode: "rt_decay".to_string(),
+                                value: db,
+                                min: 0.0,
+                                max: RT_DECAY_MAX_DB,
+                            });
+                        }
+                        db
+                    }
+                    None => 0.0,
+                };
+            }
+            "delay" => {
+                out.delay = match scopes.get("delay") {
+                    Some(value) => {
+                        let seconds = value.as_f32()?;
+                        if !(0.0..=100.0).contains(&seconds) {
+                            return Err(SfzError::FloatOutOfRange {
+                                line,
+                                opcode: "delay".to_string(),
+                                value: seconds,
+                                min: 0.0,
+                                max: 100.0,
+                            });
+                        }
+                        seconds
+                    }
+                    None => 0.0,
+                };
+            }
+            "sw_last" => {
+                out.sw_last = match scopes.get("sw_last") {
+                    Some(value) => {
+                        Some(shifted_keyswitch(value.as_note(0, 127)? as u8, note_shift))
+                    }
+                    None => None,
+                };
+            }
+            "sw_default" => {
+                out.sw_default = match scopes.get("sw_default") {
+                    Some(value) => {
+                        Some(shifted_keyswitch(value.as_note(0, 127)? as u8, note_shift))
+                    }
+                    None => None,
+                };
+            }
+            "sw_lokey" => {
+                out.sw_lokey = match scopes.get("sw_lokey") {
+                    Some(value) => shifted_keyswitch(value.as_note(0, 127)? as u8, note_shift),
+                    None => 0,
+                };
+            }
+            "sw_hikey" => {
+                out.sw_hikey = match scopes.get("sw_hikey") {
+                    Some(value) => shifted_keyswitch(value.as_note(0, 127)? as u8, note_shift),
+                    None => 127,
+                };
+            }
+            "sw_down" => {
+                out.sw_down = match scopes.get("sw_down") {
+                    Some(value) => {
+                        Some(shifted_keyswitch(value.as_note(0, 127)? as u8, note_shift))
+                    }
+                    None => None,
+                };
+            }
+            "sw_up" => {
+                out.sw_up = match scopes.get("sw_up") {
+                    Some(value) => {
+                        Some(shifted_keyswitch(value.as_note(0, 127)? as u8, note_shift))
+                    }
+                    None => None,
+                };
+            }
+            "trigger" => {
+                out.trigger = match scopes.get("trigger") {
+                    Some(value) => value.as_option(Trigger::OPTIONS, Trigger::ALLOWED)?,
+                    None => Trigger::Attack,
+                };
+            }
+            "off_mode" => {
+                out.off_mode = match scopes.get("off_mode") {
+                    Some(value) => value.as_option(OffMode::OPTIONS, OffMode::ALLOWED)?,
+                    None => OffMode::Fast,
+                };
+            }
+            "off_time" => {
+                out.off_time = match scopes.get("off_time") {
+                    Some(value) => {
+                        let seconds = value.as_f32()?;
+                        if seconds < 0.0 {
+                            return Err(SfzError::InvalidDuration {
+                                line,
+                                opcode: "off_time".to_string(),
+                                value: seconds,
+                            });
+                        }
+                        Some(seconds)
+                    }
+                    None => None,
+                };
+            }
+            "off_curve" => {
+                out.off_curve = match scopes.get("off_curve") {
+                    Some(value) => {
+                        let curve = value.as_int(-2, 10)? as i32;
+                        if !matches!(curve, -2 | -1 | 0 | 1 | 2 | 10) {
+                            return Err(SfzError::InvalidOption {
+                                line,
+                                opcode: "off_curve".to_string(),
+                                value: value.as_str().to_string(),
+                                allowed: "-2,-1,0,1,2,10",
+                            });
+                        }
+                        Some(curve)
+                    }
+                    None => None,
+                };
+            }
+            "off_shape" => {
+                out.off_shape = match scopes.get("off_shape") {
+                    Some(value) => Some(value.as_f32()?),
+                    None => None,
+                };
+            }
+            _ => unreachable!(
+                "non-fast-patchable opcode should never reach patch_region_from_template"
+            ),
+        }
+    }
+
+    if key_group_dirty {
+        let key_value = scopes.get("key");
+        let key = match &key_value {
+            Some(value) => Some(value.as_note(-1, 127)?),
+            None => None,
+        };
+        out.trigger_by_note = key != Some(-1);
+        let derived = key
+            .filter(|value| *value >= 0)
+            .map(|value| shifted_key_value(value, note_shift));
+        out.lokey = match scopes.get("lokey") {
+            Some(value) => shifted_key_value(value.as_note(-1, 127)?, note_shift),
+            None => derived.unwrap_or(0),
+        };
+        out.hikey = match scopes.get("hikey") {
+            Some(value) => shifted_key_value(value.as_note(-1, 127)?, note_shift),
+            None => derived.unwrap_or(127),
+        };
+        let keycenter_value = scopes.get("pitch_keycenter");
+        out.pitch_keycenter = match &keycenter_value {
+            Some(value) => shifted_pitch_center(value.as_note(-127, 127)?, note_shift),
+            None => derived.unwrap_or(60),
+        };
+        out.pitch_keycenter_spelling = match (&keycenter_value, &key_value) {
+            (Some(value), _) => KeycenterSpelling::of(value),
+            (None, Some(value)) => KeycenterSpelling::of(value),
+            (None, None) => KeycenterSpelling::Default,
+        };
+    }
+    if tune_dirty {
+        out.tune = read_i32_alias(
+            &scopes,
+            "tune",
+            I32Range::new(-100, 100),
+            "pitch",
+            I32Range::new(-2400, 2400),
+            0,
+        )?;
+    }
+    if volume_dirty {
+        out.volume = match scopes.get("volume").or_else(|| scopes.get("gain")) {
+            Some(value) => value.as_f32()?,
+            None => 0.0,
+        };
+    }
+    if loop_start_dirty {
+        out.loop_start = read_u32(&scopes, "loop_start", Some("loopstart"), 0)?;
+    }
+    if loop_end_dirty {
+        out.loop_end = read_u32(&scopes, "loop_end", Some("loopend"), 0)?;
+    }
+    if loop_mode_dirty {
+        out.loop_mode = match scopes.get("loop_mode").or_else(|| scopes.get("loopmode")) {
+            Some(value) => value.as_option(LoopMode::OPTIONS, LoopMode::ALLOWED)?,
+            None => LoopMode::NoLoop,
+        };
+    }
+    if loop_count_dirty {
+        out.loop_count = read_u32(&scopes, "loop_count", Some("loopcount"), 0)?;
+    }
+    if loop_crossfade_dirty {
+        out.loop_crossfade = read_seconds(&scopes, "loop_crossfade", Some("loopcrossfade"), 0.0)?;
+    }
+    if group_dirty {
+        out.group = read_u32(&scopes, "group", Some("polyphony_group"), 0)?;
+    }
+    if off_by_dirty {
+        out.off_by = read_u32(&scopes, "off_by", Some("offby"), 0)?;
+    }
+
+    Ok((Some(out), warnings))
+}
+
 /// 识别 `loccN` / `hiccN`，返回 `(是否下界, CC 号)`。
 fn parse_cc_gate_name(name: &str) -> Option<(bool, u8)> {
     let (is_low, digits) = if let Some(rest) = name.strip_prefix("locc") {

@@ -185,11 +185,9 @@ fn missing_relative_sample_path_is_anchored_at_sfz_directory() {
     assert_eq!(report.missing_samples.len(), 1);
     let missing = &report.missing_samples[0];
     assert_eq!(missing.sample, "Samples/foo.wav", "原文照旧保留");
-    let expected = path
-        .parent()
-        .expect("sfz dir")
-        .join("Samples")
-        .join("foo.wav");
+    let sfz_dir = path.parent().expect("sfz dir");
+    let sfz_dir = std::fs::canonicalize(sfz_dir).unwrap_or_else(|_| sfz_dir.to_path_buf());
+    let expected = sfz_dir.join("Samples").join("foo.wav");
     assert_eq!(
         Path::new(&missing.path),
         expected.as_path(),

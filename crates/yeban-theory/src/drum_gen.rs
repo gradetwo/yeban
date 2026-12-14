@@ -152,6 +152,7 @@ pub fn generate_drum_pattern_for_role(
 
     let tier_cap = max_tier(params.complexity);
     let velocity_factor = 0.55 + 0.45 * (f64::from(params.intensity) / 100.0);
+    let ticks_per_ms = f64::from(preset.bpm_default.max(20)) * 960.0 / 60_000.0;
     let total_steps = params.bars as usize * STEPS_PER_BAR;
     let phrase = preset.drum_loop(role);
     let fill = preset.drum_loop(DrumLoopRole::FillPhrase);
@@ -215,11 +216,30 @@ pub fn generate_drum_pattern_for_role(
                 if step.tier > tier_cap {
                     continue;
                 }
+                let mut hit_tick = (base_tick + swing_delay) as i64;
+                let mut hit_vel = f64::from(step.velocity);
+                if lane.pocket_ms != 0.0 || lane.humanize_ms != 0.0 || lane.humanize_vel != 0 {
+                    let h = ghost_hash(params.seed ^ 0x5A5A_1234, lane.gm_key, global_step as u64);
+                    let pocket_ticks = (f64::from(lane.pocket_ms) * ticks_per_ms).round() as i64;
+                    let jitter_ticks = if lane.humanize_ms > 0.0 {
+                        let unit = ((h & 0xFFFF) as f64 / 32767.5) - 1.0;
+                        (unit * f64::from(lane.humanize_ms) * ticks_per_ms).round() as i64
+                    } else {
+                        0
+                    };
+                    hit_tick = (hit_tick + pocket_ticks + jitter_ticks).max(0);
+                    if lane.humanize_vel > 0 {
+                        let v_unit = (((h >> 16) & 0xFFFF) as f64 / 32767.5) - 1.0;
+                        hit_vel =
+                            (hit_vel + v_unit * f64::from(lane.humanize_vel)).clamp(1.0, 127.0);
+                    }
+                }
+                let final_tick = hit_tick as u64;
                 emit_step(
                     &mut notes,
-                    base_tick + swing_delay,
+                    final_tick,
                     lane.gm_key,
-                    f64::from(step.velocity),
+                    hit_vel,
                     step.ratchet,
                     velocity_factor,
                     step.pitch.unwrap_or(0),
@@ -229,9 +249,9 @@ pub fn generate_drum_pattern_for_role(
                     if layer.fires_on(step.velocity) {
                         emit_step(
                             &mut notes,
-                            base_tick + swing_delay,
+                            final_tick,
                             layer.gm_key,
-                            f64::from(step.velocity) * gain,
+                            hit_vel * gain,
                             step.ratchet,
                             velocity_factor,
                             0,

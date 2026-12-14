@@ -359,6 +359,8 @@ pub struct ReverbParams {
     pub kind: ReverbKind,
     /// 混响时间（秒，T60）：`0` = 未设（反馈由 [`Self::size`] 决定）；
     pub decay_s: f32,
+    /// 瞬态/底鼓自闪避量（0..=1，0 = 关闭）：主输入峰值越大湿声衰减越深。
+    pub duck: f32,
 }
 
 impl Default for ReverbParams {
@@ -371,6 +373,7 @@ impl Default for ReverbParams {
             predelay: 0.012,
             kind: ReverbKind::Room,
             decay_s: 0.0,
+            duck: 0.0,
         }
     }
 }
@@ -388,6 +391,9 @@ pub struct Reverb {
     /// 当前延迟线长度布局对应的类型。`params.kind` 与它不同 ⇒ 下一次
     layout_kind: ReverbKind,
     configured: bool,
+    duck_env: f32,
+    alpha_duck_att: f32,
+    alpha_duck_rel: f32,
     /// 全缓冲处于精确零态（尚未收到非零音频或刚 reset）：全零块可直接跳过 24 路滤波器。
     idle_silent: bool,
 }
@@ -446,9 +452,13 @@ impl Reverb {
                 predelay: 0.012,
                 kind: ReverbKind::Room,
                 decay_s: 0.0,
+                duck: 0.0,
             },
             layout_kind: ReverbKind::Room,
             configured: false,
+            duck_env: 0.0,
+            alpha_duck_att: 0.010362,
+            alpha_duck_rel: 0.0001302,
             idle_silent: true,
         }
     }
@@ -458,6 +468,8 @@ impl Reverb {
         let sample_rate = crate::math::sanitise_sample_rate(sample_rate);
         self.sample_rate = sample_rate;
         self.sr_scale = (sample_rate / 44_100.0).clamp(0.5, SR_SCALE_MAX);
+        self.alpha_duck_att = 1.0 - libm::expf(-1.0 / (0.002 * sample_rate));
+        self.alpha_duck_rel = 1.0 - libm::expf(-1.0 / (0.160 * sample_rate));
         let predelay_capacity = predelay_capacity_frames(sample_rate);
         self.pre_len =
             predelay_frames(self.params.predelay, sample_rate).clamp(1, predelay_capacity);
@@ -526,6 +538,7 @@ impl Reverb {
             predelay: 0.012,
             kind: ReverbKind::Room,
             decay_s: 0.0,
+            duck: 0.0,
         };
         let sanitise = |value: f32, fallback: f32| if value.is_finite() { value } else { fallback };
         let params = ReverbParams {
@@ -536,6 +549,7 @@ impl Reverb {
             predelay: sanitise(params.predelay, 0.0).clamp(0.0, REVERB_MAX_PREDELAY_S),
             kind: params.kind,
             decay_s: sanitise(params.decay_s, FALLBACK.decay_s).clamp(0.0, REVERB_MAX_DECAY_S),
+            duck: sanitise(params.duck, 0.0).clamp(0.0, 1.0),
         };
         let prev = self.params;
         if params == prev && self.configured {
@@ -648,6 +662,7 @@ impl Reverb {
             line.fill(0.0);
         }
         self.pre_index = 0;
+        self.duck_env = 0.0;
         self.idle_silent = true;
     }
 
@@ -685,14 +700,38 @@ impl Reverb {
         };
         const CHUNK: usize = 128;
         let total = left.len().min(right.len());
+        let duck = if self.params.duck.is_finite() {
+            self.params.duck.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let mut mono_in = [0.0f32; CHUNK];
         let mut wet_l = [0.0f32; CHUNK];
         let mut wet_r = [0.0f32; CHUNK];
+        let mut duck_gains = [1.0f32; CHUNK];
         let mut pos = 0;
         while pos < total {
             let n = (total - pos).min(CHUNK);
             let l_chunk = &mut left[pos..pos + n];
             let r_chunk = &mut right[pos..pos + n];
+            if duck > 0.0 {
+                let a_att = self.alpha_duck_att;
+                let a_rel = self.alpha_duck_rel;
+                let mut env = self.duck_env;
+                for i in 0..n {
+                    let peak = finite_or_zero(l_chunk[i])
+                        .abs()
+                        .max(finite_or_zero(r_chunk[i]).abs());
+                    let alpha = if peak > env { a_att } else { a_rel };
+                    env += alpha * (peak - env);
+                    if !env.is_finite() || env < f32::MIN_POSITIVE {
+                        env = 0.0;
+                    }
+                    let atten = (env * 2.8 * duck).min(0.88);
+                    duck_gains[i] = 1.0 - atten;
+                }
+                self.duck_env = env;
+            }
 
             let pre_len = self.pre_len;
             let mut pre_idx = self.pre_index;
@@ -743,35 +782,47 @@ impl Reverb {
                 allpass.process_block(&mut wet_r[..n]);
             }
 
-            let (l_c, l_rem) = l_chunk.as_chunks_mut::<4>();
-            let (r_c, r_rem) = r_chunk.as_chunks_mut::<4>();
-            let (wl_c, wl_rem) = wet_l[..n].as_chunks::<4>();
-            let (wr_c, wr_rem) = wet_r[..n].as_chunks::<4>();
-            for (((lc, rc), wlc), wrc) in l_c
-                .iter_mut()
-                .zip(r_c.iter_mut())
-                .zip(wl_c.iter())
-                .zip(wr_c.iter())
-            {
-                for k in 0..4 {
-                    let wl = wlc[k];
-                    let wr = wrc[k];
+            if duck > 0.0 {
+                for i in 0..n {
+                    let wl = wet_l[i];
+                    let wr = wet_r[i];
                     let mid = (wl + wr) * 0.5 * WET_GAIN;
                     let side = (wl - wr) * 0.5 * width * WET_GAIN;
-                    lc[k] = lc[k] * dry + (mid + side) * mix;
-                    rc[k] = rc[k] * dry + (mid - side) * mix;
+                    let w_mix = mix * duck_gains[i];
+                    l_chunk[i] = l_chunk[i] * dry + (mid + side) * w_mix;
+                    r_chunk[i] = r_chunk[i] * dry + (mid - side) * w_mix;
                 }
-            }
-            for (((l, r), &wl), &wr) in l_rem
-                .iter_mut()
-                .zip(r_rem.iter_mut())
-                .zip(wl_rem.iter())
-                .zip(wr_rem.iter())
-            {
-                let mid = (wl + wr) * 0.5 * WET_GAIN;
-                let side = (wl - wr) * 0.5 * width * WET_GAIN;
-                *l = *l * dry + (mid + side) * mix;
-                *r = *r * dry + (mid - side) * mix;
+            } else {
+                let (l_c, l_rem) = l_chunk.as_chunks_mut::<4>();
+                let (r_c, r_rem) = r_chunk.as_chunks_mut::<4>();
+                let (wl_c, wl_rem) = wet_l[..n].as_chunks::<4>();
+                let (wr_c, wr_rem) = wet_r[..n].as_chunks::<4>();
+                for (((lc, rc), wlc), wrc) in l_c
+                    .iter_mut()
+                    .zip(r_c.iter_mut())
+                    .zip(wl_c.iter())
+                    .zip(wr_c.iter())
+                {
+                    for k in 0..4 {
+                        let wl = wlc[k];
+                        let wr = wrc[k];
+                        let mid = (wl + wr) * 0.5 * WET_GAIN;
+                        let side = (wl - wr) * 0.5 * width * WET_GAIN;
+                        lc[k] = lc[k] * dry + (mid + side) * mix;
+                        rc[k] = rc[k] * dry + (mid - side) * mix;
+                    }
+                }
+                for (((l, r), &wl), &wr) in l_rem
+                    .iter_mut()
+                    .zip(r_rem.iter_mut())
+                    .zip(wl_rem.iter())
+                    .zip(wr_rem.iter())
+                {
+                    let mid = (wl + wr) * 0.5 * WET_GAIN;
+                    let side = (wl - wr) * 0.5 * width * WET_GAIN;
+                    *l = *l * dry + (mid + side) * mix;
+                    *r = *r * dry + (mid - side) * mix;
+                }
             }
             pos += n;
         }

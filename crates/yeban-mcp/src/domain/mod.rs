@@ -4833,6 +4833,58 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                     "装默认鼓组：合成鼓机（电子件）".to_owned()
                 };
             }
+            yeban_theory::DrumKitSetup::Hybrid {
+                sfz_path,
+                device_name,
+                params,
+            } => {
+                let sfz_ok =
+                    ensure_default_drum_kit_readable(project_path, style, &sfz_path).is_ok();
+                if sfz_ok {
+                    ops.push(Op::SetTrackSampler {
+                        track_id,
+                        old_sampler: None,
+                        new_sampler: Some(yeban_model::SamplerBinding {
+                            path: sfz_path.to_owned(),
+                            note_octave_override: None,
+                        }),
+                    });
+                }
+                kit_added_device = true;
+                ops.push(Op::InsertDevice {
+                    track_id,
+                    slot_index: 0,
+                    device: DeviceDefinition {
+                        id: ids::deterministic_id(&format!("drum-gen:device:{label}")),
+                        name: device_name.to_owned(),
+                        kind: DeviceKind::InternalInstrument,
+                        bypassed: false,
+                        params: params
+                            .iter()
+                            .map(|(name, value)| yeban_model::ParameterValue {
+                                name: name.clone(),
+                                value: *value,
+                                unit: None,
+                            })
+                            .collect(),
+                        latency_samples: 0,
+                        plugin: None,
+                        ir_asset: None,
+                    },
+                });
+                let kit_param_names: Vec<String> =
+                    params.iter().map(|(name, _)| name.clone()).collect();
+                if replacing_default_synth {
+                    device_param_names[0] = kit_param_names;
+                } else {
+                    device_param_names.push(kit_param_names);
+                }
+                kit_note = if sfz_ok {
+                    format!("装混合鼓组：合成鼓机 + SFZ 采样（{sfz_path}）")
+                } else {
+                    "装鼓组：合成鼓机（SFZ 采样未就绪，回落纯合成）".to_owned()
+                };
+            }
         }
     }
 

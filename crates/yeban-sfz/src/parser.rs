@@ -11,7 +11,9 @@ use crate::curve::{Curve, CurvePoint};
 use crate::effect::{Effect, EffectBuilder, EffectBus};
 use crate::error::SfzError;
 use crate::instrument::{
-    ConsumedSet, FnvBuildHasher, Instrument, Region, RegionShift, ScopeMask, build_region,
+    ConsumedSet, FnvBuildHasher, Instrument, Region, RegionShift, ScopeMask,
+    build_inherited_template, build_region, is_fast_patchable_region_opcode,
+    patch_region_from_template,
 };
 use crate::midi::{MidiOpcode, MidiSection};
 
@@ -1223,6 +1225,8 @@ struct Parser<'a> {
     consumed_opcodes: RefCell<ConsumedSet>,
     /// 已发过 [`Warning::UnknownOpcode`] / [`Warning::UnsupportedOpcode`] 的名字
     noted_unknown_opcodes: HashSet<String, FnvBuildHasher>,
+    /// 已发过钳位告警的去重键 `(变体判别, opcode, 原值, 钳位值)`，将 O(W²) 扫描降为 O(1)。
+    noted_clamp_warnings: HashSet<(u8, String, String, String), FnvBuildHasher>,
     warnings_truncated: bool,
     group_unknown_dirty: bool,
     master_unknown_dirty: bool,
@@ -1231,6 +1235,14 @@ struct Parser<'a> {
     master_mask: ScopeMask,
     group_mask: ScopeMask,
     region_mask: ScopeMask,
+    /// `<group>/<master>/<global>` 预构建模板缓存，供同组多个 `<region>` O(|region|) 增量复用。
+    inherited_template: InheritedTemplateState<'a>,
+}
+
+enum InheritedTemplateState<'a> {
+    Unbuilt,
+    Ready(Box<Region<'a>>),
+    Bypass,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1285,6 +1297,7 @@ impl<'a> Parser<'a> {
             warnings: Vec::new(),
             consumed_opcodes: RefCell::new(ConsumedSet::default()),
             noted_unknown_opcodes: HashSet::default(),
+            noted_clamp_warnings: HashSet::default(),
             warnings_truncated: false,
             group_unknown_dirty: false,
             master_unknown_dirty: false,
@@ -1293,6 +1306,7 @@ impl<'a> Parser<'a> {
             master_mask: ScopeMask::EMPTY,
             group_mask: ScopeMask::EMPTY,
             region_mask: ScopeMask::EMPTY,
+            inherited_template: InheritedTemplateState::Unbuilt,
         }
     }
 
@@ -1369,15 +1383,23 @@ impl<'a> Parser<'a> {
                     self.note_consumed_opcode("note_offset");
                     self.control_note_offset = OpcodeValue::new("note_offset", value.clone(), line)
                         .as_int(-127, 127)? as i32;
+                    self.inherited_template = InheritedTemplateState::Unbuilt;
                 }
                 "octave_offset" => {
                     self.note_consumed_opcode("octave_offset");
                     self.control_octave_offset =
                         OpcodeValue::new("octave_offset", value.clone(), line).as_int(-10, 10)?
                             as i32;
+                    self.inherited_template = InheritedTemplateState::Unbuilt;
+                }
+                "default_path" => {
+                    self.inherited_template = InheritedTemplateState::Unbuilt;
                 }
                 _ => {}
             }
+        }
+        if matches!(scope, Scope::Global | Scope::Master | Scope::Group) {
+            self.inherited_template = InheritedTemplateState::Unbuilt;
         }
         let (map, scope_name, mask, dirty_flag) = match scope {
             Scope::Control => (&mut self.control, "control", None, None),
@@ -1730,30 +1752,118 @@ impl<'a> Parser<'a> {
             self.note_consumed_opcode("default_path");
         }
         let declared_shift = self.control_note_offset + self.control_octave_offset * 12;
-        let (built, region_warnings) = build_region(
-            &self.region,
-            &self.group,
-            &self.master,
-            &self.global,
-            self.region_mask,
-            self.group_mask,
-            self.master_mask,
-            self.global_mask,
-            &self.consumed_opcodes,
-            default_path,
-            RegionShift {
-                applied: declared_shift + self.external_shift,
-                declared: declared_shift,
-            },
-            line,
-        )?;
+        let shift = RegionShift {
+            applied: declared_shift + self.external_shift,
+            declared: declared_shift,
+        };
+        let fast_region = self
+            .region
+            .keys()
+            .all(|k| is_fast_patchable_region_opcode(k.as_ref()));
+        let has_non_empty_sample = fast_region
+            && [
+                (&self.region, self.region_mask),
+                (&self.group, self.group_mask),
+                (&self.master, self.master_mask),
+                (&self.global, self.global_mask),
+            ]
+            .into_iter()
+            .find_map(|(map, mask)| {
+                (mask.may_contain_exact("sample") && !map.is_empty())
+                    .then(|| map.get("sample"))
+                    .flatten()
+            })
+            .is_some_and(|v| !v.is_empty());
+
+        let mut used_fast_path = false;
+        let (built, region_warnings) = if has_non_empty_sample {
+            if matches!(self.inherited_template, InheritedTemplateState::Unbuilt) {
+                self.inherited_template = match build_inherited_template(
+                    &self.group,
+                    &self.master,
+                    &self.global,
+                    self.group_mask,
+                    self.master_mask,
+                    self.global_mask,
+                    &self.consumed_opcodes,
+                    default_path.clone(),
+                    shift,
+                    line,
+                ) {
+                    Some(template) => InheritedTemplateState::Ready(template),
+                    None => InheritedTemplateState::Bypass,
+                };
+            }
+            if let InheritedTemplateState::Ready(ref template) = self.inherited_template {
+                match patch_region_from_template(
+                    template,
+                    &self.region,
+                    &self.group,
+                    &self.master,
+                    &self.global,
+                    self.region_mask,
+                    self.group_mask,
+                    self.master_mask,
+                    self.global_mask,
+                    &self.consumed_opcodes,
+                    shift,
+                    line,
+                ) {
+                    Ok(res) => {
+                        used_fast_path = true;
+                        res
+                    }
+                    Err(_) => build_region(
+                        &self.region,
+                        &self.group,
+                        &self.master,
+                        &self.global,
+                        self.region_mask,
+                        self.group_mask,
+                        self.master_mask,
+                        self.global_mask,
+                        &self.consumed_opcodes,
+                        default_path,
+                        shift,
+                        line,
+                    )?,
+                }
+            } else {
+                build_region(
+                    &self.region,
+                    &self.group,
+                    &self.master,
+                    &self.global,
+                    self.region_mask,
+                    self.group_mask,
+                    self.master_mask,
+                    self.global_mask,
+                    &self.consumed_opcodes,
+                    default_path,
+                    shift,
+                    line,
+                )?
+            }
+        } else {
+            build_region(
+                &self.region,
+                &self.group,
+                &self.master,
+                &self.global,
+                self.region_mask,
+                self.group_mask,
+                self.master_mask,
+                self.global_mask,
+                &self.consumed_opcodes,
+                default_path,
+                shift,
+                line,
+            )?
+        };
         for warning in region_warnings {
-            if let Some(key) = clamp_note_key(&warning) {
-                let already_noted = self
-                    .warnings
-                    .iter()
-                    .any(|existing| clamp_note_key(existing) == Some(key));
-                if already_noted {
+            if let Some((tag, op, val, clamped)) = clamp_note_key(&warning) {
+                let key = (tag, op.to_owned(), val.to_owned(), clamped.to_owned());
+                if !self.noted_clamp_warnings.insert(key) {
                     continue;
                 }
             }
@@ -1774,7 +1884,12 @@ impl<'a> Parser<'a> {
             }
             None => self.warn(Warning::RegionWithoutSample { line }),
         }
-        if built_region {
+        if built_region
+            && (!used_fast_path
+                || self.group_unknown_dirty
+                || self.master_unknown_dirty
+                || self.global_unknown_dirty)
+        {
             self.scan_unknown_opcodes(line, false);
         }
         self.region.clear();
@@ -1963,6 +2078,7 @@ impl<'a> Parser<'a> {
                 self.control.clear();
                 self.control_note_offset = 0;
                 self.control_octave_offset = 0;
+                self.inherited_template = InheritedTemplateState::Unbuilt;
                 self.scope = Scope::Control;
             }
             Some(Header::Global) => {
@@ -1972,6 +2088,7 @@ impl<'a> Parser<'a> {
                 self.global_mask = ScopeMask::EMPTY;
                 self.master_mask = ScopeMask::EMPTY;
                 self.group_mask = ScopeMask::EMPTY;
+                self.inherited_template = InheritedTemplateState::Unbuilt;
                 self.scope = Scope::Global;
             }
             Some(Header::Master) => {
@@ -1979,11 +2096,13 @@ impl<'a> Parser<'a> {
                 self.group.clear();
                 self.master_mask = ScopeMask::EMPTY;
                 self.group_mask = ScopeMask::EMPTY;
+                self.inherited_template = InheritedTemplateState::Unbuilt;
                 self.scope = Scope::Master;
             }
             Some(Header::Group) => {
                 self.group.clear();
                 self.group_mask = ScopeMask::EMPTY;
+                self.inherited_template = InheritedTemplateState::Unbuilt;
                 self.scope = Scope::Group;
             }
             Some(Header::Region) => {

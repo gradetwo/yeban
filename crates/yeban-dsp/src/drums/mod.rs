@@ -249,6 +249,8 @@ pub struct Bass808Params {
     pub drive: f32,
     /// 逐件声像（`−1..=1`，0 = 正中）。默认 `0.0`。
     pub pan: f32,
+    /// 木质打击感 FM 调制深度（`0..=1`，0 = 纯正弦 808，0.45..0.65 = Amapiano Log Drum）。默认 `0.0`。
+    pub fm: f32,
 }
 
 impl Bass808Params {
@@ -262,6 +264,7 @@ impl Bass808Params {
         level: 0.95,
         drive: 0.0,
         pan: 0.0,
+        fm: 0.0,
     };
 
     /// 把所有字段钳到合法域后的副本（合法域与 [`KickParams::sanitised`]
@@ -276,6 +279,7 @@ impl Bass808Params {
             level: clamp_gain(self.level),
             drive: clamp_gain(self.drive),
             pan: clamp_pan(self.pan),
+            fm: clamp_gain(self.fm),
         }
     }
 }
@@ -1358,14 +1362,36 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
         let seed = u32::from(voice_id)
             .wrapping_mul(0x9E37_79B9)
             .wrapping_add(self.trigger_seed);
+        let mut slide_from_inc: Option<f32> = None;
+        if voice == DrumVoice::Bass808 {
+            let fade_frames = self.steal_fade_frames;
+            for slot in &mut self.slots {
+                if slot.active
+                    && slot.generator.voice() == VOICE_BASS808
+                    && slot.fade_remaining == 0
+                {
+                    if slide_from_inc.is_none() && hit.start_sample() > slot.start_sample {
+                        slide_from_inc = Some(slot.generator.target_inc());
+                    }
+                    if fade_frames == 0 {
+                        *slot = Slot::IDLE;
+                    } else {
+                        slot.generator.begin_fade();
+                        slot.fade_remaining = fade_frames;
+                        slot.pending = None;
+                    }
+                }
+            }
+        }
         let pending = PendingHit {
-            generator: Generator::new(
+            generator: Generator::new_with_slide(
                 voice_id,
                 &self.params,
                 self.sample_rate,
                 seed,
                 hit.gain(),
                 hit.pitch_ratio(),
+                slide_from_inc,
             ),
             gain: hit.gain(),
             start_sample: hit.start_sample(),
@@ -1442,15 +1468,30 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
             }
             any_active = true;
             let first_frame = slot.start_sample.saturating_sub(position) as usize;
-            for (offset, output) in out[first_frame..].iter_mut().enumerate() {
-                let now = position.saturating_add((first_frame + offset) as u64);
-                if let Some(value) = slot_frame_value(slot, now) {
+            if slot.fade_remaining == 0 {
+                let gain = slot.gain;
+                for output in &mut out[first_frame..] {
+                    if slot.generator.is_finished() {
+                        *slot = Slot::IDLE;
+                        break;
+                    }
+                    let value = slot.generator.next();
                     if value != 0.0 {
                         sounding = sounding.saturating_add(1);
                     }
-                    *output += value * slot.gain;
-                } else if !slot.active {
-                    break;
+                    *output += value * gain;
+                }
+            } else {
+                for (offset, output) in out[first_frame..].iter_mut().enumerate() {
+                    let now = position.saturating_add((first_frame + offset) as u64);
+                    if let Some(value) = slot_frame_value(slot, now) {
+                        if value != 0.0 {
+                            sounding = sounding.saturating_add(1);
+                        }
+                        *output += value * slot.gain;
+                    } else if !slot.active {
+                        break;
+                    }
                 }
             }
         }
@@ -1481,22 +1522,43 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
             }
             any_active = true;
             let first_frame = slot.start_sample.saturating_sub(position) as usize;
-            for (offset, (l_slot, r_slot)) in left[first_frame..frames]
-                .iter_mut()
-                .zip(&mut right[first_frame..frames])
-                .enumerate()
-            {
-                let now = position.saturating_add((first_frame + offset) as u64);
-                let voice = usize::from(slot.generator.voice());
-                if let Some(value) = slot_frame_value(slot, now) {
+            if slot.fade_remaining == 0 {
+                let gain = slot.gain;
+                let (gain_left, gain_right) = pan_table[usize::from(slot.generator.voice())];
+                for (l_slot, r_slot) in left[first_frame..frames]
+                    .iter_mut()
+                    .zip(&mut right[first_frame..frames])
+                {
+                    if slot.generator.is_finished() {
+                        *slot = Slot::IDLE;
+                        break;
+                    }
+                    let value = slot.generator.next();
                     if value != 0.0 {
                         sounding = sounding.saturating_add(1);
                     }
-                    let (gain_left, gain_right) = pan_table[voice];
-                    *l_slot += value * slot.gain * gain_left;
-                    *r_slot += value * slot.gain * gain_right;
-                } else if !slot.active {
-                    break;
+                    let scaled = value * gain;
+                    *l_slot += scaled * gain_left;
+                    *r_slot += scaled * gain_right;
+                }
+            } else {
+                for (offset, (l_slot, r_slot)) in left[first_frame..frames]
+                    .iter_mut()
+                    .zip(&mut right[first_frame..frames])
+                    .enumerate()
+                {
+                    let now = position.saturating_add((first_frame + offset) as u64);
+                    let voice = usize::from(slot.generator.voice());
+                    if let Some(value) = slot_frame_value(slot, now) {
+                        if value != 0.0 {
+                            sounding = sounding.saturating_add(1);
+                        }
+                        let (gain_left, gain_right) = pan_table[voice];
+                        *l_slot += value * slot.gain * gain_left;
+                        *r_slot += value * slot.gain * gain_right;
+                    } else if !slot.active {
+                        break;
+                    }
                 }
             }
         }
@@ -1506,6 +1568,107 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
             }
             for sample in &mut right[..frames] {
                 *sample *= master;
+            }
+        }
+        self.sounding_slot_frames = self.sounding_slot_frames.saturating_add(sounding);
+    }
+
+    /// 叠加式单声道渲染（不清空 `out`，供 Hybrid SFZ + Synth 同轨混音用）。
+    pub fn render_additive(&mut self, position: u64, out: &mut [f32]) {
+        let frames = out.len();
+        if frames == 0 {
+            return;
+        }
+        let block_end = position.saturating_add(frames as u64);
+        let master = self.params.master_level;
+        let mut sounding: u64 = 0;
+        for slot in &mut self.slots {
+            if !slot.active || slot.start_sample >= block_end {
+                continue;
+            }
+            let first_frame = slot.start_sample.saturating_sub(position) as usize;
+            if slot.fade_remaining == 0 {
+                let gain = slot.gain * master;
+                for output in &mut out[first_frame..] {
+                    if slot.generator.is_finished() {
+                        *slot = Slot::IDLE;
+                        break;
+                    }
+                    let value = slot.generator.next();
+                    if value != 0.0 {
+                        sounding = sounding.saturating_add(1);
+                    }
+                    *output += value * gain;
+                }
+            } else {
+                for (offset, output) in out[first_frame..].iter_mut().enumerate() {
+                    let now = position.saturating_add((first_frame + offset) as u64);
+                    if let Some(value) = slot_frame_value(slot, now) {
+                        if value != 0.0 {
+                            sounding = sounding.saturating_add(1);
+                        }
+                        *output += value * slot.gain * master;
+                    } else if !slot.active {
+                        break;
+                    }
+                }
+            }
+        }
+        self.sounding_slot_frames = self.sounding_slot_frames.saturating_add(sounding);
+    }
+
+    /// 叠加式立体声渲染（不清空 `left`/`right`，供 Hybrid SFZ + Synth 同轨混音用）。
+    pub fn render_stereo_additive(&mut self, position: u64, left: &mut [f32], right: &mut [f32]) {
+        let frames = left.len().min(right.len());
+        if frames == 0 {
+            return;
+        }
+        let block_end = position.saturating_add(frames as u64);
+        let master = self.params.master_level;
+        let pan_table = self.pan_table;
+        let mut sounding: u64 = 0;
+        for slot in &mut self.slots {
+            if !slot.active || slot.start_sample >= block_end {
+                continue;
+            }
+            let first_frame = slot.start_sample.saturating_sub(position) as usize;
+            if slot.fade_remaining == 0 {
+                let gain = slot.gain * master;
+                let (gain_left, gain_right) = pan_table[usize::from(slot.generator.voice())];
+                let gain_l = gain * gain_left;
+                let gain_r = gain * gain_right;
+                for (out_l, out_r) in left[first_frame..frames]
+                    .iter_mut()
+                    .zip(right[first_frame..frames].iter_mut())
+                {
+                    if slot.generator.is_finished() {
+                        *slot = Slot::IDLE;
+                        break;
+                    }
+                    let value = slot.generator.next();
+                    if value != 0.0 {
+                        sounding = sounding.saturating_add(1);
+                    }
+                    *out_l += value * gain_l;
+                    *out_r += value * gain_r;
+                }
+            } else {
+                for offset in 0..(frames - first_frame) {
+                    let index = first_frame + offset;
+                    let now = position.saturating_add(index as u64);
+                    let voice_idx = usize::from(slot.generator.voice());
+                    if let Some(value) = slot_frame_value(slot, now) {
+                        if value != 0.0 {
+                            sounding = sounding.saturating_add(1);
+                        }
+                        let (gain_left, gain_right) = pan_table[voice_idx];
+                        let scaled = value * slot.gain * master;
+                        left[index] += scaled * gain_left;
+                        right[index] += scaled * gain_right;
+                    } else if !slot.active {
+                        break;
+                    }
+                }
             }
         }
         self.sounding_slot_frames = self.sounding_slot_frames.saturating_add(sounding);

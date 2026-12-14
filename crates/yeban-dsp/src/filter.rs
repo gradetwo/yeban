@@ -193,6 +193,30 @@ impl LadderFilter {
         bounded_saturate(v) * PASSBAND_TRIM
     }
 
+    /// 无谐振、单位驱动专用单样本快速路径（`feedback == 0.0 && drive <= 1.0001`，与 [`Self::process`] 逐位一致）。
+    #[inline(always)]
+    pub(crate) fn process_zero_fb_unity_drive(&mut self, input: f32) -> f32 {
+        let g = self.coeff;
+        let x = finite_or_zero(input);
+        let one_minus_g = 1.0 - g;
+        let mut st = self.state;
+        let b0 = one_minus_g * st[0];
+        let b1 = one_minus_g * st[1];
+        let b2 = one_minus_g * st[2];
+        let b3 = one_minus_g * st[3];
+        let y0 = g * x + b0;
+        st[0] = 2.0 * y0 - st[0];
+        let y1 = g * y0 + b1;
+        st[1] = 2.0 * y1 - st[1];
+        let y2 = g * y1 + b2;
+        st[2] = 2.0 * y2 - st[2];
+        let v = g * y2 + b3;
+        st[3] = 2.0 * v - st[3];
+        self.state = st;
+        self.flush_denormals();
+        bounded_saturate(v) * PASSBAND_TRIM
+    }
+
     /// 渲染一个块（引擎使用的块 ABI，原地）。
     pub fn process_block(&mut self, buffer: &mut [f32]) {
         if self.state == [0.0; 4] && buffer.iter().all(|&s| s.to_bits() == 0) {
