@@ -490,7 +490,7 @@ MusicXML\index{MusicXML 导入} 导入把谱面文件转成音符：命令行用
 
 MusicXML 导出没有界面入口：命令行用 \texttt{--export-musicxml <path>}，或 MCP 工具 \texttt{yeban\_export\_musicxml}，把当前工程写成 \texttt{.musicxml} 文本。每条实际有音符的 MIDI 轨成为一个 part；被静音的片段（placement muted）不写入，轨级 mute/solo 不影响导出；速度与拍号落在 tick 0，tempo map 与 time-signature map 逐 tick 输出。音频轨与 master 轨跳过并计数；循环摆放不展开，只导出第一遍。目标已存在时拒绝覆盖，落盘走原子实现。 MCP 工具不给 \texttt{path} 时内联回传 XML 文本，给了就原子落盘并在回执里报 \texttt{path}/\texttt{bytes}/\texttt{sha256}。
 
-本应用不打印乐谱、也不导出 PDF：需要纸面或 PDF 谱面时，用 MusicXML 导出到外部制谱软件排版打印。
+本应用不打印乐谱、也不导出 PDF：需要纸面或 PDF 谱面时，用 MusicXML 导出到外部制谱软件排版打印。本应用没有系统打印对话框，也不读取系统默认打印机与纸张设置。
 
 导出局限须先知道：\texttt{attributes} 只有 \texttt{divisions} 与 \texttt{time}，不写谱号（clef）与调号（key）；\texttt{voice} 与 \texttt{staff} 恒为 1，没有大谱表双谱表拆分；slide、pitch-bend 与歌词不导出并计数。用外部软件打开时谱号由其默认决定，低音区音符会挤在高音谱表加线。
 
