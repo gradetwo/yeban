@@ -10,6 +10,7 @@
 //! 运行（大内存节点；本机内存门禁下不编译 yeban-app 测试目标）：
 //! `cargo test -p yeban-app --features ui-test-port --test t2019624_focus_chain`
 
+use slint::ComponentHandle as _;
 use yeban_app::bridge::ViewState;
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
