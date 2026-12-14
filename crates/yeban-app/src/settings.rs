@@ -799,7 +799,7 @@ impl Default for WindowLayout {
             show_clip_matrix: false,
             show_lower_dock: true,
             show_control_room: false,
-            left_panel_tab: "inspector".to_owned(),
+            left_panel_tab: "browser".to_owned(),
             console_tab: 0,
             console_maximized: false,
         }

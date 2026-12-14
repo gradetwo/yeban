@@ -6402,3 +6402,7 @@ msgstr "Échec du téléchargement : la vérification du certificat TLS a échou
 
 msgid "（断点已保留，重试将续传）"
 msgstr " (téléchargement partiel conservé ; la reprise continuera)"
+
+# --- status_bar.slint (T-FIX-2019584) ---
+msgid "空格 播放/暂停 · 1–5 工具 · 快捷键速查见帮助菜单"
+msgstr "Espace lecture/pause · outils 1–5 · raccourcis dans le menu Aide"

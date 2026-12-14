@@ -191,7 +191,7 @@ export component MainWindow inherits Window {
 
     in-out property <int> selected-track-index: 3;
     property <int> safe-selected-idx: root.tracks.length > 0 ? Math.max(0, Math.min(root.tracks.length - 1, root.selected-track-index - 1)) : 0;
-    in-out property <string> left-panel-tab: "inspector";
+    in-out property <string> left-panel-tab: "browser";
 
     in-out property <bool> has-region: false;
     in-out property <string> region-title: "";
@@ -1796,6 +1796,8 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("导出工程诊断报告包（不含工程，默认）"); activated => { root.command-execute("export-diagnostics"); } }
             MenuItem { title: @tr("导出工程诊断报告包（含工程文档 JSON）"); activated => { root.export-diagnostics-include-project(); } }
             MenuSeparator {}
+            MenuItem { title: (root.debug-output ? "✓ " : "") + @tr("调试输出"); activated => { root.toggle-debug-output(); } }
+            MenuItem { title: (root.github-proxy-enabled ? "✓ " : "") + @tr("GitHub 代理加速"); activated => { root.toggle-github-proxy(); } }
             MenuItem { title: @tr("MCP 状态面板..."); activated => { root.mcp-panel-open = true; } }
             if root.debug-tools-visible : MenuSeparator {}
             if root.debug-tools-visible : MenuItem { title: @tr("显隐 架构热区透视 (H)"); activated => { root.command-execute("toggle-hotspots"); } }
@@ -1830,8 +1832,6 @@ export component MainWindow inherits Window {
                 MenuItem { title: (ThemeState.theme == YebanTheme.cupertino ? "✓ " : "") + "Cupertino"; activated => { root.select-theme("cupertino"); } }
                 MenuItem { title: (ThemeState.theme == YebanTheme.native ? "✓ " : "") + @tr("原生"); activated => { root.select-theme("native"); } }
             }
-            MenuItem { title: (root.debug-output ? "✓ " : "") + @tr("调试输出"); activated => { root.toggle-debug-output(); } }
-            MenuItem { title: (root.github-proxy-enabled ? "✓ " : "") + @tr("GitHub 代理加速"); activated => { root.toggle-github-proxy(); } }
             MenuItem { title: @tr("恢复默认布局"); activated => { root.reset-window-layout(); } }
             MenuSeparator {}
             MenuItem { title: @tr("音频..."); activated => { root.command-execute("open-audio-settings"); } }

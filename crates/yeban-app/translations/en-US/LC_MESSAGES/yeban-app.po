@@ -6403,3 +6403,7 @@ msgstr "Download failed: TLS certificate verification failed after {} bytes{}. I
 
 msgid "（断点已保留，重试将续传）"
 msgstr " (partial download kept; retry will resume)"
+
+# --- status_bar.slint (T-FIX-2019584) ---
+msgid "空格 播放/暂停 · 1–5 工具 · 快捷键速查见帮助菜单"
+msgstr "Space play/pause · 1–5 tools · shortcuts in the Help menu"
