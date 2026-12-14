@@ -1452,8 +1452,8 @@ msgstr "書き出し設定を閉じる"
 msgid "输出路径（空 = 宿主缺省）"
 msgstr "出力パス（空 = ホストのデフォルト）"
 
-msgid "WAV 输出路径"
-msgstr "WAV出力パス"
+msgid "音频输出路径"
+msgstr "オーディオ出力パス"
 
 msgid "浏览…"
 msgstr "参照…"
@@ -1488,8 +1488,8 @@ msgstr "リミッター：オフ"
 msgid "无效的采样率 / 位深 / 时长会让导出如实失败，不写半成品文件。"
 msgstr "無効なサンプルレート／ビット深度／長さでは書き出しは正しく失敗し、未完成ファイルは書き込まれません。"
 
-msgid "按这些选项导出 WAV"
-msgstr "これらのオプションでWAVを書き出し"
+msgid "按这些选项导出音频"
+msgstr "これらのオプションでオーディオを書き出し"
 
 msgid "导出"
 msgstr "書き出し"
@@ -2940,8 +2940,8 @@ msgstr "保存せずに続ける（変更を破棄）"
 msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
 msgstr "新規プロジェクト作成の前に保存しますか？このまま続けると、保存されていない変更は失われます。"
 
-msgid "WAV 导出仍在后台进行"
-msgstr "WAV エクスポートはバックグラウンドで実行中です"
+msgid "音频导出仍在后台进行"
+msgstr "オーディオ エクスポートはバックグラウンドで実行中です"
 
 msgid "主题"
 msgstr "テーマ"
@@ -5913,3 +5913,57 @@ msgstr "入力デバイスの列挙に失敗しました：システムがマイ
 
 msgid "系统拒绝了设备访问"
 msgstr "システムがデバイスへのアクセスを拒否しました"
+
+msgid "`{}` 读不了: {}"
+msgstr "`{}` を読み取れません: {}"
+
+msgid "`{}` 读不了属性: {}"
+msgstr "`{}` の属性を読み取れません: {}"
+
+msgid "`{}` 解析失败: {}"
+msgstr "`{}` の解析に失敗しました: {}"
+
+msgid "`{}` 不是可读的工程容器: {}"
+msgstr "`{}` は読み取り可能なプロジェクト コンテナーではありません: {}"
+
+msgid "文件太小，不足 ZIP 结尾记录"
+msgstr "ファイルが小さすぎて ZIP の終端レコードが入りません"
+
+msgid "找不到 ZIP 结尾记录（不是 ZIP 容器或结尾损坏）"
+msgstr "ZIP の終端レコードが見つかりません（ZIP コンテナーでないか、終端が壊れています）"
+
+msgid "ZIP 里没有任何条目"
+msgstr "ZIP にエントリーがありません"
+
+msgid "不支持多卷 / 跨盘 ZIP"
+msgstr "分割／スパン ZIP には対応していません"
+
+msgid "不支持 ZIP64"
+msgstr "ZIP64 には対応していません"
+
+msgid "central directory 范围溢出"
+msgstr "セントラル ディレクトリの範囲がオーバーフローしています"
+
+msgid "central directory 条目损坏"
+msgstr "セントラル ディレクトリのエントリーが壊れています"
+
+msgid "ZIP 里没有 `project.json` 条目"
+msgstr "ZIP に `project.json` のエントリーがありません"
+
+msgid "`project.json` 的本地文件头签名不对"
+msgstr "`project.json` のローカル ファイル ヘッダーの署名が正しくありません"
+
+msgid "`project.json` 数据偏移溢出"
+msgstr "`project.json` のデータ オフセットがオーバーフローしています"
+
+msgid "`project.json` 数据范围溢出"
+msgstr "`project.json` のデータ範囲がオーバーフローしています"
+
+msgid "`project.json` 解析失败: {}"
+msgstr "`project.json` の解析に失敗しました: {}"
+
+msgid "工程版本被拒绝: {}"
+msgstr "プロジェクトのバージョンが拒否されました: {}"
+
+msgid "startup-chooser: 文件型 demo 未进清单: {}"
+msgstr "startup-chooser: ファイル型 demo を一覧に入れられませんでした: {}"

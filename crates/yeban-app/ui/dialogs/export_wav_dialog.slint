@@ -184,7 +184,7 @@ export component ExportWavDialog inherits Rectangle {
                 vertical-alignment: center;
                 accessible-role: text-input;
                 accessible-id: "export-wav-path-input";
-                accessible-label: @tr("WAV 输出路径");
+                accessible-label: @tr("音频输出路径");
                 accessible-value: root.path;
                 accessible-read-only: false;
                 accepted => { root.run(); }
@@ -1076,7 +1076,7 @@ export component ExportWavDialog inherits Rectangle {
                 border-color: Tokens.gold;
                 accessible-role: button;
                 accessible-id: "export-wav-run-button";
-                accessible-label: @tr("按这些选项导出 WAV");
+                accessible-label: @tr("按这些选项导出音频");
                 accessible-action-default => { root.run(); }
 
                 export-wav-run-focus := FocusScope {
@@ -1288,7 +1288,7 @@ export component ExportWavDialog inherits Rectangle {
         border-color: Tokens.gold;
         accessible-role: region;
         accessible-id: "export-wav-close-prompt";
-        accessible-label: @tr("WAV 导出仍在后台进行");
+        accessible-label: @tr("音频导出仍在后台进行");
 
         UiTitleText {
             x: Tokens.space-6;

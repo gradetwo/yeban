@@ -1452,8 +1452,8 @@ msgstr "Close Export Settings"
 msgid "输出路径（空 = 宿主缺省）"
 msgstr "Output path (empty = host default)"
 
-msgid "WAV 输出路径"
-msgstr "WAV Output Path"
+msgid "音频输出路径"
+msgstr "Audio Output Path"
 
 msgid "浏览…"
 msgstr "Browse…"
@@ -1488,8 +1488,8 @@ msgstr "Limiter: Off"
 msgid "无效的采样率 / 位深 / 时长会让导出如实失败，不写半成品文件。"
 msgstr "An invalid sample rate, bit depth, or duration fails the export honestly — no partial file is written."
 
-msgid "按这些选项导出 WAV"
-msgstr "Export WAV with These Options"
+msgid "按这些选项导出音频"
+msgstr "Export Audio with These Options"
 
 msgid "导出"
 msgstr "Export"
@@ -2946,8 +2946,8 @@ msgstr "Continue Without Saving (Discard Changes)"
 msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
 msgstr "Save before creating a new project? Continuing now will discard your unsaved changes."
 
-msgid "WAV 导出仍在后台进行"
-msgstr "WAV export is still running in the background"
+msgid "音频导出仍在后台进行"
+msgstr "Audio export is still running in the background"
 
 msgid "主题"
 msgstr "Theme"
@@ -5914,3 +5914,57 @@ msgstr "Input device enumeration failed: the system denied microphone access. Op
 
 msgid "系统拒绝了设备访问"
 msgstr "The system denied device access"
+
+msgid "`{}` 读不了: {}"
+msgstr "Cannot read `{}`: {}"
+
+msgid "`{}` 读不了属性: {}"
+msgstr "Cannot read the attributes of `{}`: {}"
+
+msgid "`{}` 解析失败: {}"
+msgstr "Failed to parse `{}`: {}"
+
+msgid "`{}` 不是可读的工程容器: {}"
+msgstr "`{}` is not a readable project container: {}"
+
+msgid "文件太小，不足 ZIP 结尾记录"
+msgstr "The file is too small to hold a ZIP end-of-central-directory record"
+
+msgid "找不到 ZIP 结尾记录（不是 ZIP 容器或结尾损坏）"
+msgstr "No ZIP end-of-central-directory record found (not a ZIP container, or the ending is damaged)"
+
+msgid "ZIP 里没有任何条目"
+msgstr "The ZIP contains no entries"
+
+msgid "不支持多卷 / 跨盘 ZIP"
+msgstr "Multi-volume or spanned ZIPs are not supported"
+
+msgid "不支持 ZIP64"
+msgstr "ZIP64 is not supported"
+
+msgid "central directory 范围溢出"
+msgstr "The central directory range overflows"
+
+msgid "central directory 条目损坏"
+msgstr "The central directory entry is corrupt"
+
+msgid "ZIP 里没有 `project.json` 条目"
+msgstr "The ZIP has no `project.json` entry"
+
+msgid "`project.json` 的本地文件头签名不对"
+msgstr "`project.json` has a wrong local file header signature"
+
+msgid "`project.json` 数据偏移溢出"
+msgstr "The `project.json` data offset overflows"
+
+msgid "`project.json` 数据范围溢出"
+msgstr "The `project.json` data range overflows"
+
+msgid "`project.json` 解析失败: {}"
+msgstr "Failed to parse `project.json`: {}"
+
+msgid "工程版本被拒绝: {}"
+msgstr "Project version rejected: {}"
+
+msgid "startup-chooser: 文件型 demo 未进清单: {}"
+msgstr "startup-chooser: file-based demo left out of the list: {}"

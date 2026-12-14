@@ -1452,8 +1452,8 @@ msgstr "Fermer les réglages d'export"
 msgid "输出路径（空 = 宿主缺省）"
 msgstr "Chemin de sortie (vide = valeur par défaut de l'hôte)"
 
-msgid "WAV 输出路径"
-msgstr "Chemin de sortie WAV"
+msgid "音频输出路径"
+msgstr "Chemin de sortie audio"
 
 msgid "浏览…"
 msgstr "Parcourir…"
@@ -1488,8 +1488,8 @@ msgstr "Limiteur : désactivé"
 msgid "无效的采样率 / 位深 / 时长会让导出如实失败，不写半成品文件。"
 msgstr "Une fréquence d'échantillonnage, une profondeur de bits ou une durée invalide fait échouer l'export honnêtement — aucun fichier partiel n'est écrit."
 
-msgid "按这些选项导出 WAV"
-msgstr "Exporter WAV avec ces options"
+msgid "按这些选项导出音频"
+msgstr "Exporter l'audio avec ces options"
 
 msgid "导出"
 msgstr "Exporter"
@@ -2940,8 +2940,8 @@ msgstr "Continuer sans enregistrer (abandonner les modifications)"
 msgid "新建工程前要先保存吗？直接继续会丢掉这次未保存的改动。"
 msgstr "Enregistrer avant de créer un nouveau projet ? Continuer maintenant fera perdre vos modifications non enregistrées."
 
-msgid "WAV 导出仍在后台进行"
-msgstr "L'export WAV continue en arrière-plan"
+msgid "音频导出仍在后台进行"
+msgstr "L'export audio continue en arrière-plan"
 
 msgid "主题"
 msgstr "Thème"
@@ -5913,3 +5913,57 @@ msgstr "L’énumération des périphériques d’entrée a échoué : le systè
 
 msgid "系统拒绝了设备访问"
 msgstr "Le système a refusé l’accès au périphérique"
+
+msgid "`{}` 读不了: {}"
+msgstr "Impossible de lire `{}` : {}"
+
+msgid "`{}` 读不了属性: {}"
+msgstr "Impossible de lire les attributs de `{}` : {}"
+
+msgid "`{}` 解析失败: {}"
+msgstr "Échec de l'analyse de `{}` : {}"
+
+msgid "`{}` 不是可读的工程容器: {}"
+msgstr "`{}` n'est pas un conteneur de projet lisible : {}"
+
+msgid "文件太小，不足 ZIP 结尾记录"
+msgstr "Le fichier est trop petit pour contenir un enregistrement de fin de ZIP"
+
+msgid "找不到 ZIP 结尾记录（不是 ZIP 容器或结尾损坏）"
+msgstr "Aucun enregistrement de fin de ZIP trouvé (pas un conteneur ZIP ou fin endommagée)"
+
+msgid "ZIP 里没有任何条目"
+msgstr "Le ZIP ne contient aucune entrée"
+
+msgid "不支持多卷 / 跨盘 ZIP"
+msgstr "Les ZIP multi-volumes ou répartis ne sont pas pris en charge"
+
+msgid "不支持 ZIP64"
+msgstr "ZIP64 n'est pas pris en charge"
+
+msgid "central directory 范围溢出"
+msgstr "La plage du répertoire central déborde"
+
+msgid "central directory 条目损坏"
+msgstr "L'entrée du répertoire central est endommagée"
+
+msgid "ZIP 里没有 `project.json` 条目"
+msgstr "Le ZIP n'a pas d'entrée `project.json`"
+
+msgid "`project.json` 的本地文件头签名不对"
+msgstr "La signature de l'en-tête local de `project.json` est incorrecte"
+
+msgid "`project.json` 数据偏移溢出"
+msgstr "Le décalage des données de `project.json` déborde"
+
+msgid "`project.json` 数据范围溢出"
+msgstr "La plage de données de `project.json` déborde"
+
+msgid "`project.json` 解析失败: {}"
+msgstr "Échec de l'analyse de `project.json` : {}"
+
+msgid "工程版本被拒绝: {}"
+msgstr "Version du projet refusée : {}"
+
+msgid "startup-chooser: 文件型 demo 未进清单: {}"
+msgstr "startup-chooser: démo basée sur un fichier écartée de la liste : {}"

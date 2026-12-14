@@ -556,7 +556,7 @@ fn scan_file_demos(dir: &Path) -> DemoScan {
         match load_demo_entry(&path, &mut warnings) {
             Ok(entry) => entries.push(entry),
             Err(message) => {
-                eprintln!("startup-chooser: 文件型 demo 未进清单: {message}");
+                crate::etr!("startup-chooser: 文件型 demo 未进清单: {}", message);
                 blocked.push(BlockedDemo {
                     path: path.clone(),
                     label: path
@@ -579,7 +579,7 @@ fn scan_file_demos(dir: &Path) -> DemoScan {
 /// 从磁盘真实读取一条文件型 demo 的标题与轨道数（只流式读 `project.json`，
 fn load_demo_entry(path: &Path, warnings: &mut Vec<String>) -> Result<DemoEntry, String> {
     let len = std::fs::metadata(path)
-        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?
         .len();
     let project = read_demo_project(path)?;
     let cover = same_stem_cover(path);
@@ -624,40 +624,47 @@ fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
     use std::io::{Read, Seek, SeekFrom};
 
     let mut file = std::fs::File::open(path)
-        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?;
     let len = file
         .metadata()
-        .map_err(|error| format!("`{}` 读不了属性: {error}", path.display()))?
+        .map_err(|error| crate::trf!("`{}` 读不了属性: {}", path.display(), error))?
         .len();
     const EOCD_SEARCH_BYTES: u64 = 22 + 65_535;
     if len < 22 {
-        return Err(container_error(path, "文件太小，不足 ZIP 结尾记录"));
+        return Err(container_error(
+            path,
+            &crate::tr!("文件太小，不足 ZIP 结尾记录"),
+        ));
     }
     let tail_len = len.min(EOCD_SEARCH_BYTES);
     let tail_start = len - tail_len;
     file.seek(SeekFrom::Start(tail_start))
-        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?;
     let mut tail = vec![0u8; usize::try_from(tail_len).unwrap_or(usize::MAX)];
     file.read_exact(&mut tail)
-        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
-    let (tail_at, eocd) = find_eocd(&tail)
-        .ok_or_else(|| container_error(path, "找不到 ZIP 结尾记录（不是 ZIP 容器或结尾损坏）"))?;
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?;
+    let (tail_at, eocd) = find_eocd(&tail).ok_or_else(|| {
+        container_error(
+            path,
+            &crate::tr!("找不到 ZIP 结尾记录（不是 ZIP 容器或结尾损坏）"),
+        )
+    })?;
     let eocd_abs = tail_start + tail_at as u64;
     let total_entries = eocd.total_entries as usize;
     let central_size = u64::from(eocd.central_size);
     let central_offset = u64::from(eocd.central_offset);
     if total_entries == 0 {
-        return Err(container_error(path, "ZIP 里没有任何条目"));
+        return Err(container_error(path, &crate::tr!("ZIP 里没有任何条目")));
     }
     if eocd.disk_number != 0 || eocd.central_disk != 0 || eocd.entries_on_disk != eocd.total_entries
     {
-        return Err(container_error(path, "不支持多卷 / 跨盘 ZIP"));
+        return Err(container_error(path, &crate::tr!("不支持多卷 / 跨盘 ZIP")));
     }
     if total_entries == usize::from(u16::MAX)
         || central_size == u64::from(u32::MAX)
         || central_offset == u64::from(u32::MAX)
     {
-        return Err(container_error(path, "不支持 ZIP64"));
+        return Err(container_error(path, &crate::tr!("不支持 ZIP64")));
     }
     if central_size > DEMO_CENTRAL_DIRECTORY_MAX_BYTES {
         return Err(format!(
@@ -668,7 +675,7 @@ fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
     }
     let central_end = central_offset
         .checked_add(central_size)
-        .ok_or_else(|| container_error(path, "central directory 范围溢出"))?;
+        .ok_or_else(|| container_error(path, &crate::tr!("central directory 范围溢出")))?;
     if central_end > eocd_abs {
         return Err(container_error(
             path,
@@ -676,16 +683,16 @@ fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
         ));
     }
     file.seek(SeekFrom::Start(central_offset))
-        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?;
     let mut central = vec![0u8; usize::try_from(central_size).unwrap_or(usize::MAX)];
     file.read_exact(&mut central)
-        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?;
 
     let mut project_entry: Option<CentralEntry> = None;
     let mut at = 0usize;
     for _ in 0..total_entries {
         let entry = parse_central_entry(&central, at)
-            .ok_or_else(|| container_error(path, "central directory 条目损坏"))?;
+            .ok_or_else(|| container_error(path, &crate::tr!("central directory 条目损坏")))?;
         at = entry.next_at;
         if entry.name == yeban_model::container::PROJECT_JSON_NAME {
             if project_entry.is_some() {
@@ -697,8 +704,8 @@ fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
             project_entry = Some(entry);
         }
     }
-    let entry =
-        project_entry.ok_or_else(|| container_error(path, "ZIP 里没有 `project.json` 条目"))?;
+    let entry = project_entry
+        .ok_or_else(|| container_error(path, &crate::tr!("ZIP 里没有 `project.json` 条目")))?;
     if entry.method != 0 {
         return Err(container_error(
             path,
@@ -720,12 +727,15 @@ fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
         ));
     }
     file.seek(SeekFrom::Start(entry.local_offset))
-        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?;
     let mut local = [0u8; 30];
     file.read_exact(&mut local)
-        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?;
     if local[..4] != ZIP_LOCAL_SIGNATURE {
-        return Err(container_error(path, "`project.json` 的本地文件头签名不对"));
+        return Err(container_error(
+            path,
+            &crate::tr!("`project.json` 的本地文件头签名不对"),
+        ));
     }
     let local_method = u16::from_le_bytes([local[8], local[9]]);
     let local_compressed = u64::from(u32::from_le_bytes([
@@ -748,10 +758,10 @@ fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
     let data_start = entry
         .local_offset
         .checked_add(30 + local_name_len as u64 + local_extra_len as u64)
-        .ok_or_else(|| container_error(path, "`project.json` 数据偏移溢出"))?;
+        .ok_or_else(|| container_error(path, &crate::tr!("`project.json` 数据偏移溢出")))?;
     let data_end = data_start
         .checked_add(entry.compressed_size)
-        .ok_or_else(|| container_error(path, "`project.json` 数据范围溢出"))?;
+        .ok_or_else(|| container_error(path, &crate::tr!("`project.json` 数据范围溢出")))?;
     if data_end > central_offset {
         return Err(container_error(
             path,
@@ -759,10 +769,10 @@ fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
         ));
     }
     file.seek(SeekFrom::Start(entry.local_offset + 30))
-        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?;
     let mut name_at_local = vec![0u8; local_name_len];
     file.read_exact(&mut name_at_local)
-        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?;
     if name_at_local != entry.name.as_bytes() {
         return Err(container_error(
             path,
@@ -770,21 +780,22 @@ fn read_demo_project(path: &Path) -> Result<YebanProjectV1, String> {
         ));
     }
     file.seek(SeekFrom::Start(data_start))
-        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?;
     let mut bytes = vec![0u8; usize::try_from(entry.uncompressed_size).unwrap_or(usize::MAX)];
     file.read_exact(&mut bytes)
-        .map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
-    let project: YebanProjectV1 = serde_json::from_slice(&bytes)
-        .map_err(|error| container_error(path, &format!("`project.json` 解析失败: {error}")))?;
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?;
+    let project: YebanProjectV1 = serde_json::from_slice(&bytes).map_err(|error| {
+        container_error(path, &crate::trf!("`project.json` 解析失败: {}", error))
+    })?;
     project
         .check_readable()
-        .map_err(|error| container_error(path, &format!("工程版本被拒绝: {error}")))?;
+        .map_err(|error| container_error(path, &crate::trf!("工程版本被拒绝: {}", error)))?;
     Ok(project)
 }
 
 /// 拼一条与既有打开路径同款前缀的错误（`不是可读的工程容器`），
 fn container_error(path: &Path, detail: &str) -> String {
-    format!("`{}` 不是可读的工程容器: {detail}", path.display())
+    crate::trf!("`{}` 不是可读的工程容器: {}", path.display(), detail)
 }
 
 /// EOCD 的定长字段。
@@ -1058,7 +1069,7 @@ fn read_sidecar_meta(path: &Path, stem: &str) -> Result<DemoMeta, String> {
             return Ok(DemoMeta::default());
         }
         Err(error) => {
-            return Err(format!("`{}` 读不了: {error}", meta_path.display()));
+            return Err(crate::trf!("`{}` 读不了: {}", meta_path.display(), error));
         }
     };
     let field = |value: &serde_json::Value, key: &str| {
@@ -1108,7 +1119,7 @@ fn read_sidecar_meta(path: &Path, stem: &str) -> Result<DemoMeta, String> {
                 "startup-chooser: 旁挂 meta `{}` 解析失败: {error}",
                 meta_path.display()
             );
-            Err(format!("`{}` 解析失败: {error}", meta_path.display()))
+            Err(crate::trf!("`{}` 解析失败: {}", meta_path.display(), error))
         }
     }
 }
@@ -1117,10 +1128,10 @@ fn read_sidecar_meta(path: &Path, stem: &str) -> Result<DemoMeta, String> {
 pub fn load_file_demo_archive(
     path: &Path,
 ) -> Result<yeban_model::container::ProjectArchive, String> {
-    let bytes =
-        std::fs::read(path).map_err(|error| format!("`{}` 读不了: {error}", path.display()))?;
+    let bytes = std::fs::read(path)
+        .map_err(|error| crate::trf!("`{}` 读不了: {}", path.display(), error))?;
     read_project_container(&bytes, &ContainerLimits::default())
-        .map_err(|error| format!("`{}` 不是可读的工程容器: {error}", path.display()))
+        .map_err(|error| crate::trf!("`{}` 不是可读的工程容器: {}", path.display(), error))
 }
 
 /// 选择器内容区的一行种类。`code()` 是 .slint 侧的整数编码
