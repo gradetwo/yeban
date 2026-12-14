@@ -60,8 +60,9 @@ fn bare_folder_name_counts_and_other_kinds_unchanged() {
         "Folder 2",
         "无序号的默认名 Folder 同样计入"
     );
-    // 其它轨种口径不变：仍按同 kind 现有轨数 + 1。
-    assert_eq!(new_track_name(&project, NewTrackKind::Midi), "MIDI 3");
+    // 其它轨种口径：MIDI 序号不数文件夹轨（镜像面，2017773 残留），
+    // Audio/Aux 仍按同 kind 现有轨数 + 1。
+    assert_eq!(new_track_name(&project, NewTrackKind::Midi), "MIDI 2");
     assert_eq!(new_track_name(&project, NewTrackKind::Audio), "Audio 1");
     assert_eq!(new_track_name(&project, NewTrackKind::AuxReturn), "Aux 1");
 }

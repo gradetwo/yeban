@@ -5888,3 +5888,9 @@ msgstr "시스템 저장 대화 상자를 열지 못했습니다(오류 코드 0
 
 msgid "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
 msgstr "파일 이름을 받지 못했습니다. 다시 입력하거나 전체 경로를 붙여 넣으세요(예: `C:\\Users\\Administrator\\Work\\MyProject.yeban`)."
+
+msgid "payload 尾部有多余字节"
+msgstr "페이로드 뒤에 여분의 바이트가 있습니다"
+
+msgid "最粗层必须只有 1 个桶"
+msgstr "가장 거친 레벨에는 버킷이 정확히 1개 있어야 합니다"

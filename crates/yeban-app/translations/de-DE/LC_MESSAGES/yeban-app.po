@@ -5888,3 +5888,9 @@ msgstr "Das System-Speichern-Dialogfeld ließ sich nicht öffnen (Fehlercode 0x{
 
 msgid "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
 msgstr "Es wurde kein Dateiname übernommen. Geben Sie den Dateinamen erneut ein oder fügen Sie einen vollständigen Pfad ein (z. B. `C:\\Users\\Administrator\\Work\\MeinProjekt.yeban`)."
+
+msgid "payload 尾部有多余字节"
+msgstr "Überzählige Bytes nach der Nutzlast"
+
+msgid "最粗层必须只有 1 个桶"
+msgstr "Die gröbste Ebene muss genau 1 Bucket enthalten"

@@ -207,16 +207,10 @@ Touche & Action \\
 
 La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 47 commandes fixes intégrées (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4 ; codées en dur dans \texttt{modals.slint}) ; le tableau ci-dessous énumère les 47 avec l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas). L'ensemble est fixe : on ne peut ni ajouter ni retirer de commande.
 
-\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{12 des 47 commandes de la palette (nouveau/espace de travail/onglets/interrupteurs)}\label{tab:ch09-palette}\\
-
 La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 47 commandes intégrées ; le tableau énumère l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas).
-
 Limites : le texte d'aide en haut de la palette n'est qu'un texte statique --- il n'y a ni champ de saisie, ni filtrage par recherche, ni navigation au clavier ; les commandes ne s'exécutent qu'en cliquant une ligne à la souris (Échap ferme). Outre Cmd/Ctrl+K, la couche de débordement de la barre de transport comporte aussi une entrée ``Palette de commandes`` (\texttt{transport-overflow-command-palette-row}) ouvrant la même palette. Le badge de catégorie à droite de chaque ligne (File/View/Edit/Transport/Track/Layout/Help) reste en anglais et n'est pas localisé avec la langue de l'interface.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{Les 47 commandes de la palette de commandes}\label{tab:ch09-palette}\\
-
 \caption{Les 47 commandes de la palette}\label{tab:ch09-palette}\\
 \toprule
 Id de commande & Nom & Catégorie & Raccourci \\
@@ -238,18 +232,6 @@ Id de commande & Nom & Catégorie & Raccourci \\
 \texttt{tab-devices} & Barre inférieure : Rack d'appareils (Devices) & View & Shift+Tab \\
 \texttt{tab-mixer} & Barre inférieure : console de mixage (Mixer) & View & X \\
 \texttt{tab-pianoroll} & Barre inférieure : piano roll (Piano Roll) & View & P \\
-
-\texttt{track-add-midi} & Nouvelle piste MIDI & Track & Cmd/Ctrl+Shift+N \\
-\texttt{persona-default} & Basculer vers : espace de travail panoramique Yeban (Production par défaut) & Layout & --- \\
-\texttt{persona-ableton} & Basculer vers : espace de travail Live (matrice de clips Performance) & Layout & --- \\
-\texttt{persona-logic} & Basculer vers : espace de travail d'arrangement linéaire (Arrange) & Layout & --- \\
-\texttt{persona-cubase} & Basculer vers : espace de travail de console de mixage (écoute de mastering, Mix \& Master) & Layout & --- \\
-\texttt{toggle-hotspots} & Activer / désactiver le workflow d'innovation et l'aperçu de l'architecture (Insights) & Help & H \\
-\texttt{toggle-tooltips} & Basculer les info-bulles (Toggle Hover Tooltips) & View & T \\
-\texttt{tab-stacked} & Basculer la barre inférieure : pile d'appareils (Stacked) & View & F3 \\
-\texttt{tab-devices} & Basculer la barre inférieure : rack d'appareils (Devices) & View & Shift+Tab \\
-\texttt{tab-mixer} & Basculer la barre inférieure : console de mixage (Mixer) & View & X \\
-\texttt{tab-pianoroll} & Basculer la barre inférieure : Piano Roll & View & P \\
 \texttt{file-open} & Ouvrir / Restaurer un projet... & File & Cmd/Ctrl+O \\
 \texttt{file-save} & Enregistrer le projet (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
 \texttt{file-save-as} & Enregistrer sous (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
@@ -290,53 +272,6 @@ Id de commande & Nom & Catégorie & Raccourci \\
 
 \texttt{transport-jump-to-loop-start} (aller au début de la boucle) est un élément du menu transport et ne fait pas partie des 47 commandes de la palette ; sans raccourci par défaut, il s'appelle depuis le menu. Répartition avec le menu Édition : la palette contient 7 commandes de la catégorie Edit (copier, couper, coller, annuler, rétablir, quantifier, humaniser), et ces 7 figurent aussi dans le menu Édition ; l'intersection des deux ensembles est donc ces 7 commandes, et non l'ensemble vide. Le menu Édition contient en outre 7 éléments absents de la palette (arbre d'annulation, fusion de clips, magnétisme du rouleau, génération de batterie, motif pas à pas de batterie, correction de hauteur et tiroir de propositions d'arrangement par IA).
 
-\texttt{persona-default} & Basculer vers : espace de travail panoramique Yeban (Production par défaut) & Layout & --- \\
-\texttt{persona-ableton} & Basculer vers : espace de travail Live (matrice de clips Performance) & Layout & --- \\
-\texttt{persona-logic} & Basculer vers : espace de travail d'arrangement linéaire (Arrange) & Layout & --- \\
-\texttt{persona-cubase} & Basculer vers : espace de travail de console de mixage (écoute de mastering, Mix \& Master) & Layout & --- \\
-\texttt{toggle-hotspots} & Activer / désactiver le workflow d'innovation et l'aperçu de l'architecture (Insights) & Help & H \\
-\texttt{toggle-tooltips} & Basculer les info-bulles (Toggle Hover Tooltips) & View & T \\
-\texttt{tab-stacked} & Basculer la barre inférieure : pile d'appareils (Stacked) & View & F3 \\
-\texttt{tab-devices} & Basculer la barre inférieure : rack d'appareils (Devices) & View & Shift+Tab \\
-\texttt{tab-mixer} & Basculer la barre inférieure : console de mixage (Mixer) & View & X \\
-\texttt{tab-pianoroll} & Basculer la barre inférieure : Piano Roll & View & P \\
-\texttt{file-open} & Ouvrir / Restaurer un projet… & File & Cmd/Ctrl+O \\
-\texttt{file-save} & Enregistrer le projet (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
-\texttt{file-save-as} & Enregistrer sous (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
-\texttt{file-new-from-template} & Nouveau à partir d'un modèle... & File & --- \\
-\texttt{open-export-wav} & Exporter l'audio (WAV)… & File & --- \\
-\texttt{export-stems} & Exporter les stems… & File & --- \\
-\texttt{export-midi} & Exporter un fichier MIDI… & File & --- \\
-\texttt{import-audio} & Importer un fichier audio… & File & --- \\
-\texttt{import-midi} & Importer un fichier MIDI… & File & --- \\
-\texttt{edit-copy} & Copier le clip (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
-\texttt{edit-cut} & Couper le clip (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
-\texttt{edit-paste} & Coller le clip (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
-\texttt{undo-step} & Annuler (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
-\texttt{redo-step} & Rétablir (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
-\texttt{open-quantize} & Quantifier les notes (Quantize)… & Edit & --- \\
-\texttt{open-humanize} & Humaniser les notes… & Edit & --- \\
-\texttt{transport-play} & Lecture / Pause (Space) & Transport & Space \\
-\texttt{transport-stop} & Arrêter & Transport & --- \\
-\texttt{transport-loop} & Boucle (C) & Transport & C \\
-\texttt{transport-metronome} & Activer/désactiver le métronome (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
-\texttt{transport-rewind} & Retour à 001.01.000 (Entrée) & Transport & Enter \\
-\texttt{transport-count-in} & Basculer le décompte (Cmd/Ctrl+Alt+D) & Transport & Cmd/Ctrl+Alt+D \\
-\texttt{toggle-scroll-in-play} & Basculer le mode de suivi (Scroll in Play / Catch classique) & Transport & --- \\
-\texttt{track-add-audio} & + Nouvelle piste audio & Track & --- \\
-\texttt{track-add-aux} & + Nouvelle piste de bus auxiliaire & Track & --- \\
-\texttt{track-delete} & Supprimer la piste sélectionnée & Track & --- \\
-\texttt{toggle-inspector} & Afficher / masquer l'inspecteur de piste (I) & View & I \\
-\texttt{toggle-browser} & Ouvrir le navigateur · Sons/Échantillons/Effets (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
-\texttt{toggle-automation} & Afficher / masquer les pistes d'automation (Cmd+Shift+A) & View & Cmd/Ctrl+Shift+A \\
-\texttt{toggle-clip-matrix} & Afficher / masquer la matrice de lancement de clips & View & --- \\
-\texttt{toggle-control-room} & Afficher / masquer la régie d'écoute (Control Room) & View & --- \\
-\texttt{zoom-to-fit} & Vue d'ensemble Fit Arrangement (Shift+Z) & View & Shift+Z \\
-\texttt{help-manual} & Manuel d'utilisation & Help & --- \\
-\texttt{help-shortcuts} & Raccourcis clavier & Help & --- \\
-\texttt{open-sound-library} & Gestionnaire de la bibliothèque de sons... & Help & --- \\
-\bottomrule
-\end{longtable}
 
 \texttt{transport-jump-to-loop-start} (aller au début de la boucle) est un élément du menu transport et ne fait pas partie des 47 commandes de la palette ; sans raccourci par défaut, il s'appelle depuis le menu.
 

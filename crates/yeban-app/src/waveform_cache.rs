@@ -615,11 +615,11 @@ fn decode_disk_envelope(bytes: &[u8]) -> Result<Envelope, String> {
         prev_count = Some(count);
     }
     if offset != payload.len() {
-        return Err("payload 尾部有多余字节".to_owned());
+        return Err(crate::tr!("payload 尾部有多余字节"));
     }
     let last = levels.last().expect("层数已判非零");
     if last.mins.len() != 1 {
-        return Err("最粗层必须只有 1 个桶".to_owned());
+        return Err(crate::tr!("最粗层必须只有 1 个桶"));
     }
     Ok(Envelope { levels, frames })
 }

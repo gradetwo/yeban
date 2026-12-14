@@ -5889,3 +5889,9 @@ msgstr "The system save dialog could not open (error code 0x{}). Retry; if it st
 
 msgid "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
 msgstr "No file name was returned. Type the file name again, or paste a full path (for example `C:\\Users\\Administrator\\Work\\MyProject.yeban`)."
+
+msgid "payload 尾部有多余字节"
+msgstr "Trailing bytes after the payload"
+
+msgid "最粗层必须只有 1 个桶"
+msgstr "The coarsest level must contain exactly 1 bucket"

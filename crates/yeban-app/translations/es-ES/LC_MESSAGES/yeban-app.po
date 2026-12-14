@@ -5888,3 +5888,9 @@ msgstr "No se pudo abrir el diálogo de guardado del sistema (código de error 0
 
 msgid "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
 msgstr "No se recibió ningún nombre de archivo. Vuelve a escribirlo o pega una ruta completa (por ejemplo `C:\\Users\\Administrator\\Work\\MiProyecto.yeban`)."
+
+msgid "payload 尾部有多余字节"
+msgstr "Bytes sobrantes tras la carga útil"
+
+msgid "最粗层必须只有 1 个桶"
+msgstr "El nivel más grueso debe contener exactamente 1 cubo"

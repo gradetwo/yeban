@@ -5888,3 +5888,9 @@ msgstr "システムの保存ダイアログを開けませんでした（エラ
 
 msgid "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
 msgstr "ファイル名を取得できませんでした。もう一度入力するか、完全なパスを貼り付けてください（例：`C:\\Users\\Administrator\\Work\\MyProject.yeban`）。"
+
+msgid "payload 尾部有多余字节"
+msgstr "ペイロードの後に余分なバイトがあります"
+
+msgid "最粗层必须只有 1 个桶"
+msgstr "最も粗いレベルにはバケットがちょうど1つ必要です"

@@ -593,10 +593,17 @@ pub fn ignore_missing_sounds_for_project_async(path: &std::path::Path) {
 /// Windows 的 `canonicalize` 返回扩展长度路径，直接显示会给用户看一串 `\\?\`
 /// 前缀；UNC 形式还原成普通的 `\\server\share`（T-FIX-2019287 F1）。
 fn strip_verbatim_prefix(text: &str) -> String {
-    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
-        return format!(r"\\{rest}");
+    // 旧记录可能叠了两层前缀（canonicalize 结果再被拼一次），剥到没有为止。
+    let mut rest = text;
+    loop {
+        if let Some(unc) = rest.strip_prefix(r"\\?\UNC\") {
+            return format!(r"\\{unc}");
+        }
+        match rest.strip_prefix(r"\\?\") {
+            Some(stripped) => rest = stripped,
+            None => return rest.to_owned(),
+        }
     }
-    text.strip_prefix(r"\\?\").unwrap_or(text).to_owned()
 }
 
 /// 去重比较键：NTFS 大小写不敏感，Windows 上折小写，其它平台逐字比较。
