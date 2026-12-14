@@ -6374,9 +6374,6 @@ msgstr "La plantilla de usuario `{}` no es accesible: no existe"
 
 msgid "用户模板根 `{}` 不可访问：不存在"
 msgstr "La raíz de plantillas de usuario `{}` no es accesible: no existe"
-msgid "播放静音：没有可用的音频输出设备，编辑、渲染与导出不受影响"
-msgstr "Reproducción en silencio: no hay dispositivo de salida de audio disponible; edición, renderizado y exportación no se ven afectados"
-
 msgid "播放静音 · 无可用音频输出设备"
 msgstr "Silencio · sin dispositivo de salida de audio"
 
@@ -6494,3 +6491,9 @@ msgstr "Guardado cancelado: no se escribió nada; los cambios del proyecto sigue
 
 msgid "保存工程 已取消：没有写盘，改动仍未保存"
 msgstr "Guardar proyecto cancelado: nada escrito, cambios aún sin guardar"
+
+msgid "无音频输出设备 · 播放静音"
+msgstr "Sin salida de audio · Sin sonido"
+
+msgid "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响"
+msgstr "Sin dispositivo de salida de audio utilizable · La reproducción será silenciosa; conecte un dispositivo de audio o compruebe el dispositivo de salida en Ajustes → Audio; la edición, la renderización y la exportación no se ven afectadas"

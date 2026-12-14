@@ -849,20 +849,20 @@ yeban/
     ├── yeban-dsp/                  # [引擎核心] 纯数学 DSP 库 (真峰值限制器, SSL 压缩, 通道条, 808/909) (零 GUI 依赖)
     ├── yeban-engine/               # [引擎核心] cpal 声卡直驱、音频实时调度与 SPSC 环形队列 (零 GUI 依赖)
     ├── yeban-sfz/                  # [引擎核心] 零拷贝 SFZ v2 词法解析器与预分配语音池 (零 GUI 依赖)
-    ├── yeban-mix/                   # [引擎核心] 混音台通道条、电平表与控制室表口径
-    ├── yeban-record/                # [引擎核心] 录音会话、输入监控与磁带式 overdub
-    ├── yeban-midi/                  # [引擎核心] MIDI 消息编解码与端口枚举
+    ├── yeban-mix/                   # [引擎核心] 插入链投影唯一实现（model 级，engine 与 render 共用）
+    ├── yeban-record/                # [引擎核心] 录音侧无锁 PCM 环形缓冲与后台落盘（ARCH-REC-001 前两段）
+    ├── yeban-midi/                  # [引擎核心] SMF 标准 MIDI 文件编解码（midly 导出与回读）
     ├── yeban-midi-io/               # [引擎核心] MIDI 设备 I/O 与时钟同步
-    ├── yeban-diagnostics/           # [业务服务] 运行时诊断与健康报告
-    ├── yeban-tui/                   # [业务服务] 终端界面与无头操作入口
-    ├── yeban-otcp/                  # [业务服务] 开放时间码协议（OTCP）实现
+    ├── yeban-diagnostics/           # [业务服务] 按需诊断包采集与 zip 导出（ADR-0001 D56）
+    ├── yeban-tui/                   # [业务服务] ratatui+crossterm 终端界面（与 GUI 共用引擎宿主/工程读写/快捷键策略表）
+    ├── yeban-otcp/                  # [业务服务] OpenTune Standalone 子进程驱动，离线整 clip 音高校正（OTCP 协议）
     ├── yeban-ui-mcp/                # [业务服务] UI 侧 MCP 方法层（21 个 ui/* 方法）
     ├── yeban-ui-test-port/          # [业务服务] 无头 UI 测试适配层（进程内调用面，零网络；测试控制面绑 127.0.0.1:0，无固定端口）
     ├── yeban-decode/               # [引擎核心] 基于 symphonia 的全格式解码与 rubato 重采样 (零 GUI 依赖)
     ├── yeban-render/               # [引擎核心] Rayon 多核并行离线母带渲染器与 RF64/MIDI 导出 (零 GUI 依赖)
     ├── yeban-mcp/                  # [业务服务] 兼具库 (供 yeban-app 内嵌) 与独立二进制 (stdio 批处理) (零 GUI 依赖)
     ├── yeban-services/             # [v1.1.0 规划；FileWatcher / ReloadPrompt 已实现，未接线] 外部协同服务（热重载提示已实现；RX 联动/MLS 校准未实现）
-    ├── yeban-plugin-host/          # [v2.0.0 崩溃隔离宿主] 跨进程独立崩溃隔离商业插件宿主（手写 FFI，未用 clack）
+    ├── yeban-plugin-host/          # [业务服务] 进程内 VST3 乐器宿主一期（跨进程崩溃隔离为 phase 2 规划，见 §9.1；手写 FFI，未用 clack）
     │   ├── Cargo.toml
     │   └── src/
     │       ├── lib.rs               # 宿主入口与模块导出（VST3 进程内宿主一期＋效果器宿主）

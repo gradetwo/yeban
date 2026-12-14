@@ -45,8 +45,8 @@ fn the_badge_copy_is_registered_in_all_eight_catalogs() {
             "{lang} 缺常驻标识的短文案 msgid"
         );
         assert!(
-            po.contains("msgid \"播放静音：没有可用的音频输出设备，编辑、渲染与导出不受影响\""),
-            "{lang} 缺常驻标识的无障碍长文案 msgid"
+            po.contains("msgid \"没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响\""),
+            "{lang} 缺常驻标识的无障碍长文案 msgid（T-FIX-2019638 含行动指引）"
         );
     }
 }

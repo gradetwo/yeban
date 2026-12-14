@@ -581,7 +581,10 @@ fn run_gui(
                     };
                     yeban_app::host::startup_device_open_failure_text(device_error, &available)
                 }
-                _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响".to_owned(),
+                // T-FIX-2019638：兜底与 Missing 分支/徽标共用同一完整文案 msgid（含行动指引）。
+                _ => yeban_app::tr!(
+                    "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响"
+                ),
             };
             yeban_app::toast::notify(ui, text, false);
             if let Some(missing_name) = deferred_named_unavailable {

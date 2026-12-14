@@ -265,7 +265,7 @@ A ordem é \texttt{pan} → \texttt{width} → \texttt{position}.
 a voz de um sample mono não entra no caminho de canais divididos e os
 valores não são aplicados. A combinação padrão (\texttt{width=100},
 \texttt{position=0}) faz um curto-circuito bit a bit e não executa nenhum
-trabalho de ponto flutuante. Com \texttt{width=0}, o estágio de largura estéreo envia os dois canais para $(L+R)\cdot\sqrt2/2$: mono somado com compensação de soma de $+3$ dB embutida, ao contrário da largura $0$ do channel strip, que mantém apenas o mid $0,5(L+R)$. Os três são limitados a $-100$--$100$ no carregamento; valores fora da faixa levantam um aviso \texttt{ClampedStaticValue}. Samples estéreo mantêm seu número de canais e a renderização por canais separados aplica 	exttt{width}/	exttt{position}, de modo que uma região estéreo que declara 	exttt{width} é audível como acima; apenas samples mono ficam fora deste caminho.
+trabalho de ponto flutuante. Com \texttt{width=0}, o estágio de largura estéreo envia os dois canais para $(L+R)\cdot\sqrt2/2$: mono somado com compensação de soma de $+3$ dB embutida, ao contrário da largura $0$ do channel strip, que mantém apenas o mid $0,5(L+R)$. Os três são limitados a $-100$--$100$ no carregamento; valores fora da faixa levantam um aviso \texttt{ClampedStaticValue}. Samples estéreo mantêm seu número de canais e a renderização por canais separados aplica \texttt{width}/\texttt{position}, de modo que uma região estéreo que declara \texttt{width} é audível como acima; apenas samples mono ficam fora deste caminho.
 
 O Yeban consegue ler arquivos de sample mono e estéreo, mas a interface
 não tem editor de imagem de região SFZ; esses valores existem somente no

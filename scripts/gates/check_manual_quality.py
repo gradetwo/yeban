@@ -996,6 +996,18 @@ def check_zh_latex_hygiene(root: Path) -> list[str]:
                         f"{rel}:{idx}: nested \\index inside \\term "
                         "(use the two-argument form \\term{text}{index})"
                     )
+                # 反斜杠被吃掉：TAB + 宏名尾部（如 TAB+"exttt" 本应是 \\texttt）。
+                # 这类坏宏在 PDF 里只剩正文单词，静默丢样式；九语手册与 mixing 卷都出现过。
+                if re.search(r"\t(?:exttt|extbf|extit|extrm|extsf|extsc|extcolor|extwidth|extheight|xtt)\b", line):
+                    failures.append(
+                        f"{rel}:{idx}: lost backslash before a text macro "
+                        "(binding field holds a literal TAB + macro tail)"
+                    )
+                # 另一种吃字形态：反斜杠还在、宏名的 t 被吃掉（\exttt 本应是 \texttt）。
+                if re.search(r"\\(?:exttt|extit|extrm|extsf|extsc|extcolor|extwidth|extheight|xtt)\b", line):
+                    failures.append(
+                        f"{rel}:{idx}: lost 't' in a text macro (\\exttt instead of \\texttt)"
+                    )
                 if re.match(r"^\s*-\s+\S", line):
                     failures.append(f"{rel}:{idx}: Markdown bullet leak (- )")
                 cleaned = re.sub(r"\\verb\|[^|]*\|", "", line)

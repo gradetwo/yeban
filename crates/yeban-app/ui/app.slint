@@ -1143,7 +1143,11 @@ export component MainWindow inherits Window {
     in-out property <bool> startup-scan-warning: false;
     in-out property <string> startup-scan-status: "";
     in-out property <int> startup-time-num: 4;
-    in-out property <string> status-device: "—";
+    // 状态栏设备格的工程配置文本（采样率/位深/目标帧率），由 publish_status_bar 写。
+    in-out property <string> status-device-config: "—";
+    // 设备格是 audio-output-silent 的派生绑定（T-FIX-2019638）：设备恢复/丢失
+    // 只翻 audio-output-silent 一处，格文本即时跟随，不再等下一次 publish。
+    in property <string> status-device: root.audio-output-silent ? @tr("无音频输出设备 · 播放静音") : root.status-device-config;
     in-out property <string> status-selection: @tr("选区 无");
     in-out property <bool> mcp-connected: false;
     in-out property <bool> mcp-writable: false;
@@ -3622,7 +3626,7 @@ export component MainWindow inherits Window {
             border-color: Tokens.record-red.with-alpha(0.55);
             accessible-role: text;
             accessible-id: "audio-output-silent-badge";
-            accessible-label: @tr("播放静音：没有可用的音频输出设备，编辑、渲染与导出不受影响");
+            accessible-label: @tr("没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响");
             Text {
                 x: 8px;
                 width: parent.width - 16px;

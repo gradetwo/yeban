@@ -2529,26 +2529,24 @@ pub fn startup_device_open_failure_text(
                  请到「设置 → 音频」改选；编辑、渲染与导出不受影响"
             )
         }
-        _ => startup_device_open_kind_text(error.open_failure_kind()).to_owned(),
+        _ => startup_device_open_kind_text(error.open_failure_kind()),
     }
 }
 
 /// "忙 / 缺"二分的文案（[`yeban_engine::device::DeviceOpenFailureKind`] → 提示）。
 #[must_use]
-pub fn startup_device_open_kind_text(
-    kind: yeban_engine::device::DeviceOpenFailureKind,
-) -> &'static str {
+pub fn startup_device_open_kind_text(kind: yeban_engine::device::DeviceOpenFailureKind) -> String {
     use yeban_engine::device::DeviceOpenFailureKind::{Busy, Missing};
     match kind {
-        Busy => {
-            "音频输出设备可能正被其它程序占用 · 播放将静音；请关闭占用该设备的程序，\
+        Busy => "音频输出设备可能正被其它程序占用 · 播放将静音；请关闭占用该设备的程序，\
                  或到「设置 → 音频」改选其它设备；编辑、渲染与导出不受影响"
-        }
-        Missing => {
-            "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」\
-                    检查输出设备；编辑、渲染与导出不受影响"
-        }
-        _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响",
+            .to_owned(),
+        // T-FIX-2019638：完整文案（含行动指引）是单一 msgid，徽标无障碍标签
+        // 与 main.rs 兜底共用同一条，不再各写一份。
+        Missing => crate::tr!(
+            "没有可用的音频输出设备 · 播放将静音；请插上音频设备或到「设置 → 音频」检查输出设备；编辑、渲染与导出不受影响"
+        ),
+        _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响".to_owned(),
     }
 }
 

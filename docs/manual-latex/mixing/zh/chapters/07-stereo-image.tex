@@ -181,7 +181,7 @@ SFZ 参数 & 含义 & 范围 & 默认 \\
 \label{tab:sfz-pan-family}
 \end{table}
 
-顺序是 \texttt{pan} → \texttt{width} → \texttt{position}。\texttt{width} 与 \texttt{position} 只对立体声样本生效；单声道样本的声部不进这条分声道通路，写了也不施加。缺省组合（\texttt{width=100}、\texttt{position=0}）逐位短路，不产生浮点运算。三个值都在装载期钳到 $-100$–$100$，越界记 \texttt{ClampedStaticValue} 告警。当 \texttt{width=0} 时，分声道宽度级会把两个声道都送到 $(L+R)\cdot\sqrt2/2$，即带 $+3$ dB 求和补偿的合成单声道；这与通道条宽度 $0$ 只保留中侧 $0.5(L+R)$ 不同。立体声样本保留其声道数，分声道渲染会施加 	exttt{width}/	exttt{position}，写了 	exttt{width} 的立体声区域听得到上式；只有单声道样本不进这条通路。
+顺序是 \texttt{pan} → \texttt{width} → \texttt{position}。\texttt{width} 与 \texttt{position} 只对立体声样本生效；单声道样本的声部不进这条分声道通路，写了也不施加。缺省组合（\texttt{width=100}、\texttt{position=0}）逐位短路，不产生浮点运算。三个值都在装载期钳到 $-100$–$100$，越界记 \texttt{ClampedStaticValue} 告警。当 \texttt{width=0} 时，分声道宽度级会把两个声道都送到 $(L+R)\cdot\sqrt2/2$，即带 $+3$ dB 求和补偿的合成单声道；这与通道条宽度 $0$ 只保留中侧 $0.5(L+R)$ 不同。立体声样本保留其声道数，分声道渲染会施加 \texttt{width}/\texttt{position}，写了 \texttt{width} 的立体声区域听得到上式；只有单声道样本不进这条通路。
 
 夜半能读单声道与双声道样本文件，但界面没有 SFZ 区域声像编辑器；这些值只写在 SFZ 文件里。当前版本\textbf{尚未提供}图形化的区域 \texttt{pan}/\texttt{width}/\texttt{position} 编辑。
 

@@ -1,7 +1,7 @@
 # 夜半 (Yeban) — Cargo Workspace 统一清单
 #
 # 规范来源 (Normative):
-#   docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md §8 (683–724 行) — workspace 拓扑
+#   docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md §8 — workspace 拓扑
 #   docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md §3 Phase -1 / Phase 0
 #   docs/adr/ADR-0001-workspace-topology-and-version-pinning.md — 版本钉死与命名裁决
 #
