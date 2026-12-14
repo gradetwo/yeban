@@ -6395,3 +6395,10 @@ msgstr "Ferramenta de velocidade: arraste uma barra para ajustar"
 
 msgid "橡皮工具：单击音符删除"
 msgstr "Ferramenta borracha: clique em uma nota para excluí-la"
+
+# --- demo_download.rs (T-FIX-2019565) ---
+msgid "请求失败：TLS 证书校验未通过，已下载 {} 字节{}；若在企业代理或自定义 CA 环境，请先确认代理设置无误、且自定义 CA 已加入系统信任，再重试，或取消下载稍后再试。"
+msgstr "Falha no download: a verificação do certificado TLS falhou após {} bytes{}. Se você estiver atrás de um proxy corporativo ou usar uma CA personalizada, verifique as configurações do proxy e confirme que a CA é confiável para o sistema; depois tente novamente ou cancele e tente mais tarde."
+
+msgid "（断点已保留，重试将续传）"
+msgstr " (download parcial mantido; a nova tentativa continuará)"

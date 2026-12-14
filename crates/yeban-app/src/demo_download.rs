@@ -221,6 +221,9 @@ pub enum DownloadEvent {
 pub enum DownloadError {
     /// 网络/HTTP 失败。
     Network,
+    /// TLS 证书校验或代理类失败（企业代理拦截 / 自定义 CA 未受系统信任等）：
+    /// 与普通网络失败分开，文案单独提示检查代理与 CA（T-FIX-2019565）。
+    CertificateOrProxy,
     /// 落盘失败。
     Io,
     /// 校验失败（不是合法容器）。
@@ -241,6 +244,7 @@ impl DownloadError {
     pub fn reason(self) -> &'static str {
         match self {
             Self::Network => "network",
+            Self::CertificateOrProxy => "certificate-or-proxy",
             Self::Io => "io",
             Self::Corrupt => "corrupt",
             Self::InvalidIntegrity => "invalid-integrity",
@@ -528,34 +532,91 @@ fn log_raw_error(context: &str, error: &dyn std::fmt::Display) {
     eprintln!("demo-download: {context}（原始错误，仅日志）: {error}");
 }
 
+/// 请求/读取失败的分类（T-FIX-2019565）：分类只在这里定义一次，
+/// 请求路径与读取路径共用，文案按分类取，不在多处复制字符串匹配。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RequestFailureKind {
+    /// 超时。
+    Timeout,
+    /// 连不上服务器（拒绝/重置/不可达/DNS）。
+    Unreachable,
+    /// 服务器返回 HTTP 错误码。
+    HttpStatus(u16),
+    /// demo 地址本身无效。
+    BadUri,
+    /// TLS 证书校验或代理类失败：单独文案提示检查代理与 CA。
+    CertificateOrProxy,
+    /// 其余网络失败：保留通用重试文案。
+    Generic,
+}
+
+/// IO 错误的分类（请求与读取共用）。
+///
+/// 证书校验失败主要以这一形态冒泡：rustls 握手把 `rustls::Error`
+/// （如 UnknownIssuer）包成 `io::ErrorKind::InvalidData`，ureq 再转成
+/// `ureq::Error::Io`——不认这一形态，证书错误就只剩通用网络失败文案，
+/// 企业代理/自定义 CA 用户无从自救。本仓没有 rustls 直接依赖、ureq
+/// 也不再导出其错误类型，故按 IO 形态分类，不做错误文本字符串匹配。
+fn classify_io_error(error: &std::io::Error) -> RequestFailureKind {
+    match error.kind() {
+        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => {
+            RequestFailureKind::Timeout
+        }
+        std::io::ErrorKind::ConnectionRefused
+        | std::io::ErrorKind::ConnectionReset
+        | std::io::ErrorKind::ConnectionAborted
+        | std::io::ErrorKind::NotConnected
+        | std::io::ErrorKind::HostUnreachable
+        | std::io::ErrorKind::NetworkUnreachable => RequestFailureKind::Unreachable,
+        std::io::ErrorKind::InvalidData => RequestFailureKind::CertificateOrProxy,
+        _ => RequestFailureKind::Generic,
+    }
+}
+
+/// `ureq` 请求错误的分类：TLS/代理的具名变体与 IO 形态同归一类。
+fn classify_request_error(error: &ureq::Error) -> RequestFailureKind {
+    match error {
+        ureq::Error::Timeout(_) => RequestFailureKind::Timeout,
+        ureq::Error::Io(io) => classify_io_error(io),
+        ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => {
+            RequestFailureKind::Unreachable
+        }
+        ureq::Error::StatusCode(code) => RequestFailureKind::HttpStatus(*code),
+        ureq::Error::BadUri(_) => RequestFailureKind::BadUri,
+        ureq::Error::Rustls(_)
+        | ureq::Error::Tls(_)
+        | ureq::Error::Pem(_)
+        | ureq::Error::ConnectProxyFailed(_)
+        | ureq::Error::InvalidProxyUrl => RequestFailureKind::CertificateOrProxy,
+        _ => RequestFailureKind::Generic,
+    }
+}
+
+/// 证书/代理类失败的单独文案：点名证书校验、提示检查代理与系统 CA 信任。
+fn certificate_or_proxy_failure(received: u64) -> (DownloadError, String) {
+    let kept = if received > 0 {
+        crate::tr!("（断点已保留，重试将续传）")
+    } else {
+        String::new()
+    };
+    (
+        DownloadError::CertificateOrProxy,
+        crate::trf!(
+            "请求失败：TLS 证书校验未通过，已下载 {} 字节{}；若在企业代理或自定义 CA 环境，请先确认代理设置无误、且自定义 CA 已加入系统信任，再重试，或取消下载稍后再试。",
+            received,
+            kept
+        ),
+    )
+}
+
 /// 把 `ureq` 的请求错误翻成人话：只给用户“哪类网络问题 + 重试/取消”，
+/// 证书/代理类单独成文案（检查代理/CA），其余保留原重试文案。
 fn request_failure(error: ureq::Error, received: u64) -> (DownloadError, String) {
     log_raw_error("请求失败", &error);
-    let kind = match &error {
-        ureq::Error::Timeout(_) => "网络请求超时",
-        ureq::Error::Io(io)
-            if matches!(
-                io.kind(),
-                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
-            ) =>
-        {
-            "网络请求超时"
-        }
-        ureq::Error::Io(io)
-            if matches!(
-                io.kind(),
-                std::io::ErrorKind::ConnectionRefused
-                    | std::io::ErrorKind::ConnectionReset
-                    | std::io::ErrorKind::ConnectionAborted
-                    | std::io::ErrorKind::NotConnected
-                    | std::io::ErrorKind::HostUnreachable
-                    | std::io::ErrorKind::NetworkUnreachable
-            ) =>
-        {
-            "无法连接 demo 服务器"
-        }
-        ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => "无法连接 demo 服务器",
-        ureq::Error::StatusCode(code) => {
+    let kind = match classify_request_error(&error) {
+        RequestFailureKind::Timeout => "网络请求超时",
+        RequestFailureKind::Unreachable => "无法连接 demo 服务器",
+        RequestFailureKind::HttpStatus(code) => {
             return (
                 DownloadError::Network,
                 format!(
@@ -564,8 +625,11 @@ fn request_failure(error: ureq::Error, received: u64) -> (DownloadError, String)
                 ),
             );
         }
-        ureq::Error::BadUri(_) => "demo 地址无效",
-        _ => "网络请求失败",
+        RequestFailureKind::BadUri => "demo 地址无效",
+        RequestFailureKind::CertificateOrProxy => {
+            return certificate_or_proxy_failure(received);
+        }
+        RequestFailureKind::Generic => "网络请求失败",
     };
     network_failure_message("请求失败", kind, received)
 }
@@ -590,16 +654,15 @@ fn network_failure_message(prefix: &str, kind: &str, received: u64) -> (Download
     )
 }
 
-/// 读取响应体失败：区分超时与中途断流，同样不把底层 IO 串露给用户。
+/// 读取响应体失败：区分超时、证书/代理与中途断流，同样不把底层 IO 串露给用户。
 fn read_failure(error: std::io::Error, received: u64) -> (DownloadError, String) {
     log_raw_error("读取响应失败", &error);
-    let kind = if matches!(
-        error.kind(),
-        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
-    ) {
-        "网络读取超时"
-    } else {
-        "下载过程中网络连接中断"
+    let kind = match classify_io_error(&error) {
+        RequestFailureKind::Timeout => "网络读取超时",
+        RequestFailureKind::CertificateOrProxy => {
+            return certificate_or_proxy_failure(received);
+        }
+        _ => "下载过程中网络连接中断",
     };
     network_failure_message("读取失败", kind, received)
 }
@@ -1127,5 +1190,53 @@ mod tests {
         let mut hasher = sha2::Sha256::new();
         assert!(seed_hasher_from_part(&part, prefix.len() as u64 + 1, &mut hasher).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-FIX-2019565：证书/代理类错误单独分类与文案，其余网络错误保留重试文案。
+    #[test]
+    fn certificate_and_proxy_errors_get_their_own_copy() {
+        // rustls 握手证书失败的真实形态：InvalidData 的 IO 错误。
+        let (error, message) = request_failure(
+            ureq::Error::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "invalid peer certificate: UnknownIssuer",
+            )),
+            0,
+        );
+        assert_eq!(error, DownloadError::CertificateOrProxy);
+        assert_eq!(error.reason(), "certificate-or-proxy");
+        assert!(message.contains("TLS 证书校验未通过"), "{message}");
+        assert!(message.contains("代理"), "{message}");
+        assert!(message.contains("CA"), "{message}");
+
+        // 代理具名变体同归一类；有断点时保留续传提示。
+        for proxy_error in [
+            ureq::Error::ConnectProxyFailed("connect refused".to_owned()),
+            ureq::Error::InvalidProxyUrl,
+        ] {
+            let (error, message) = request_failure(proxy_error, 128);
+            assert_eq!(error, DownloadError::CertificateOrProxy);
+            assert!(message.contains("128"), "{message}");
+            assert!(message.contains("断点已保留"), "{message}");
+        }
+
+        // 读取路径的同形态错误走同一分类与文案。
+        let (error, message) = read_failure(
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "tls alert"),
+            0,
+        );
+        assert_eq!(error, DownloadError::CertificateOrProxy);
+        assert!(message.contains("CA"), "{message}");
+
+        // 普通网络错误保留原重试文案，不冒充证书问题。
+        let (error, message) = request_failure(ureq::Error::HostNotFound, 0);
+        assert_eq!(error, DownloadError::Network);
+        assert!(message.contains("无法连接 demo 服务器"), "{message}");
+        assert!(message.contains("请检查网络后重试"), "{message}");
+        assert!(!message.contains("证书"), "{message}");
+
+        let (error, message) = request_failure(ureq::Error::StatusCode(503), 0);
+        assert_eq!(error, DownloadError::Network);
+        assert!(message.contains("HTTP 503"), "{message}");
     }
 }

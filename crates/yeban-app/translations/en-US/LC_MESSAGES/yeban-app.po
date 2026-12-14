@@ -6396,3 +6396,10 @@ msgstr "Velocity tool: drag a velocity bar to adjust it"
 
 msgid "橡皮工具：单击音符删除"
 msgstr "Eraser tool: click a note to delete it"
+
+# --- demo_download.rs (T-FIX-2019565) ---
+msgid "请求失败：TLS 证书校验未通过，已下载 {} 字节{}；若在企业代理或自定义 CA 环境，请先确认代理设置无误、且自定义 CA 已加入系统信任，再重试，或取消下载稍后再试。"
+msgstr "Download failed: TLS certificate verification failed after {} bytes{}. If you are behind a corporate proxy or use a custom CA, check the proxy settings and make sure the custom CA is trusted by the system, then retry, or cancel and try again later."
+
+msgid "（断点已保留，重试将续传）"
+msgstr " (partial download kept; retry will resume)"

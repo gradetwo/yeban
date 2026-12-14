@@ -6395,3 +6395,10 @@ msgstr "Outil vélocité : faites glisser une barre pour l'ajuster"
 
 msgid "橡皮工具：单击音符删除"
 msgstr "Outil gomme : cliquez sur une note pour la supprimer"
+
+# --- demo_download.rs (T-FIX-2019565) ---
+msgid "请求失败：TLS 证书校验未通过，已下载 {} 字节{}；若在企业代理或自定义 CA 环境，请先确认代理设置无误、且自定义 CA 已加入系统信任，再重试，或取消下载稍后再试。"
+msgstr "Échec du téléchargement : la vérification du certificat TLS a échoué après {} octets{}. Si vous êtes derrière un proxy d'entreprise ou utilisez une autorité de certification personnalisée, vérifiez les paramètres du proxy et assurez-vous que l'autorité est approuvée par le système, puis réessayez, ou annulez et réessayez plus tard."
+
+msgid "（断点已保留，重试将续传）"
+msgstr " (téléchargement partiel conservé ; la reprise continuera)"

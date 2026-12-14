@@ -6395,3 +6395,10 @@ msgstr "Velocity-Werkzeug: Velocity-Balken ziehen zum Anpassen"
 
 msgid "橡皮工具：单击音符删除"
 msgstr "Radierwerkzeug: Klicken auf eine Note löscht sie"
+
+# --- demo_download.rs (T-FIX-2019565) ---
+msgid "请求失败：TLS 证书校验未通过，已下载 {} 字节{}；若在企业代理或自定义 CA 环境，请先确认代理设置无误、且自定义 CA 已加入系统信任，再重试，或取消下载稍后再试。"
+msgstr "Download fehlgeschlagen: Die TLS-Zertifikatsprüfung ist nach {} Bytes fehlgeschlagen{}. Wenn Sie hinter einem Firmen-Proxy sind oder eine eigene CA verwenden, prüfen Sie die Proxy-Einstellungen und stellen Sie sicher, dass die CA vom System als vertrauenswürdig eingestuft wird. Versuchen Sie es dann erneut oder brechen Sie ab und versuchen Sie es später noch einmal."
+
+msgid "（断点已保留，重试将续传）"
+msgstr " (Teildownload behalten; erneuter Versuch setzt fort)"
