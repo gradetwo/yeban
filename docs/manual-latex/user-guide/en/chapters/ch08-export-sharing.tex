@@ -269,11 +269,11 @@ The app does not print scores and does not export PDF: for paper or PDF scores, 
 
 \subsection{While exporting: elapsed seconds and cancel}
 
-When a WAV export starts, one line appears: ``Exporting WAV… · target path''. While rendering, a ticker refreshes it every 2 seconds to ``Exporting WAV… (N s elapsed) · target path'', so you can see the export is still moving. Note: the export also shows percentage progress (processed frames ÷ total frames, 0–100%, monotonically non-decreasing); when the total is unknown, only the elapsed seconds are shown — no percent is fabricated.
+When a WAV export starts, one line appears: ``Exporting audio… · target path''. While rendering, a ticker refreshes it every 2 seconds to ``Exporting audio… (N s elapsed) · target path'', so you can see the export is still moving. Note: the export also shows percentage progress (processed frames ÷ total frames, 0–100%, monotonically non-decreasing); when the total is unknown, only the elapsed seconds are shown — no percent is fabricated.
 
-While a WAV export is running, pressing Esc or closing the dialog does not close the window directly — a confirmation layer appears with two choices: ``Cancel Export and Close'' and ``Continue in Background and Close Settings''. Choosing ``Cancel Export and Close'' shows ``正在取消 WAV 导出…'' (``Cancelling the WAV export…''); cancelling only sets a flag, the worker stops at the next checkpoint, the temporary file is deleted, and no finished WAV is left behind. If the export has already finished, the message is ``WAV 导出已经结束，没有可取消的任务'' (``The WAV export has already ended; there is nothing to cancel''). Note: these two cancel prompts are currently shown in Chinese regardless of the interface language.
+While a WAV export is running, pressing Esc or closing the dialog does not close the window directly — a confirmation layer appears with two choices: ``Cancel Export and Close'' and ``Continue in Background and Close Settings''. Choosing ``Cancel Export and Close'' shows ``正在取消导出…'' (``Cancelling the export…''); cancelling only sets a flag, the worker stops at the next checkpoint, the temporary file is deleted, and no finished WAV is left behind. If the export has already finished, the message is ``导出已经结束，没有可取消的任务'' (``The export has already ended; there is nothing to cancel''). Note: these two cancel prompts are currently shown in Chinese regardless of the interface language.
 
-Clicking export again while a WAV export is in progress is loudly refused: ``A WAV export is already in progress. Wait for it to finish before exporting again.'' Wait for this one to finish first.
+Clicking export again while a WAV export is in progress is loudly refused: ``An export is already in progress. Wait for it to finish before exporting again.'' Wait for this one to finish first.
 
 \section{Stem Export}
 

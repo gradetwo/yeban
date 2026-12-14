@@ -495,9 +495,62 @@ mod t2016008_humanize_tests {
 
     #[test]
     fn known_action_success_still_renders() {
+        // action 键仍是 `export-wav`（命令 id 不动），但入口文案已中性化。
         assert_eq!(
             humanize_module_receipt("module:action=export-wav:outcome=ok"),
-            "导出 WAV 完成"
+            "导出音频 完成"
+        );
+    }
+
+    /// 成功首行必须按**实际写出的容器**命名：WAV 成功说 WAV，FLAC 成功说 FLAC。
+    ///
+    /// 红对照：改动前四处 `success_line` 都硬编码「导出 WAV 完成」，
+    /// FLAC/MP3/OGG/BW64 的成功回执也会说 WAV —— 下面的非 WAV 判据在改动前失败。
+    #[test]
+    fn export_success_line_names_the_written_container() {
+        use crate::host::project_io::{ExportRangeMode, ExportRangeSelection, export_success_line};
+
+        let full = ExportRangeSelection {
+            mode: ExportRangeMode::Full,
+            start_frame: 0,
+            frames: 480_000,
+            start_seconds: 0.0,
+            duration_seconds: 10.0,
+            label: "全曲".to_owned(),
+        };
+        let wav = export_success_line("WAV", &full, false, "", "audio.wav");
+        assert_eq!(wav, "导出 WAV 完成 · audio.wav", "actual: {wav}");
+
+        for container in ["FLAC", "MP3", "OGG", "BW64"] {
+            let line = export_success_line(container, &full, false, "", "audio.out");
+            assert!(
+                line.starts_with(&format!("导出 {container} 完成")),
+                "容器名必须来自报告: {container} -> {line}"
+            );
+            assert!(
+                !line.contains("WAV"),
+                "非 WAV 容器的成功回执不得出现 WAV: {line}"
+            );
+        }
+    }
+
+    /// 区间 + 全静音 + 持久化警告三个限定语拼在一起时顺序与括号不变。
+    #[test]
+    fn export_success_line_keeps_range_empty_and_durability_clauses() {
+        use crate::host::project_io::{ExportRangeMode, ExportRangeSelection, export_success_line};
+
+        let range = ExportRangeSelection {
+            mode: ExportRangeMode::Cycle,
+            start_frame: 0,
+            frames: 480_000,
+            start_seconds: 0.0,
+            duration_seconds: 10.0,
+            label: "循环 0.0–10.0 秒".to_owned(),
+        };
+        let line = export_success_line("FLAC", &range, true, "（持久化警告：慢盘）", "out.flac");
+        assert_eq!(
+            line, "导出 FLAC 完成（循环 0.0–10.0 秒，全静音）（持久化警告：慢盘） · out.flac",
+            "actual: {line}"
         );
     }
 }

@@ -6446,12 +6446,12 @@ pub fn wire_module_actions_with_shared(
                 apply_module_receipt(&ui, &receipt, false);
                 ui.set_export_wav_measurement(export_failure_measurement(
                     reason,
-                    "先打开或新建一个工程，再导出 WAV。",
+                    "先打开或新建一个工程，再导出音频。",
                 )
                 .into());
                 ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
                 ui.set_export_wav_result(
-                    format!("导出失败：{reason} · 下一步：先打开或新建一个工程，再导出 WAV。")
+                    format!("导出失败：{reason} · 下一步：先打开或新建一个工程，再导出音频。")
                         .into(),
                 );
                 ui.set_export_wav_has_output(false);
@@ -6465,18 +6465,18 @@ pub fn wire_module_actions_with_shared(
                     &module_error_fields_with_next(
                         NO_ACTIVE_PROJECT_CODE,
                         reason,
-                        &crate::tr!("先打开或新建一个工程，再导出 WAV。"),
+                        &crate::tr!("先打开或新建一个工程，再导出音频。"),
                     ),
                 );
                 apply_module_receipt(&ui, &receipt, false);
                 ui.set_export_wav_measurement(export_failure_measurement(
                     reason,
-                    "先打开或新建一个工程，再导出 WAV。",
+                    "先打开或新建一个工程，再导出音频。",
                 )
                 .into());
                 ui.set_export_wav_preflight(format!("预检未完成 · {reason}").into());
                 ui.set_export_wav_result(
-                    format!("导出失败：{reason} · 下一步：先打开或新建一个工程，再导出 WAV。")
+                    format!("导出失败：{reason} · 下一步：先打开或新建一个工程，再导出音频。")
                         .into(),
                 );
                 ui.set_export_wav_has_output(false);
@@ -6666,7 +6666,7 @@ pub fn wire_module_actions_with_shared(
                     &ui,
                     "export-wav",
                     "export-in-progress",
-                    wav_export_in_progress_message(current_language()),
+                    export_in_progress_message(current_language()),
                     None,
                 );
                 module_trace("export-wav", started, ui.get_module_status().as_str());
@@ -6916,23 +6916,13 @@ pub fn wire_module_actions_with_shared(
                                 String::new,
                                 |value| format!("（持久化警告：{value}）"),
                             );
-                            let success_line = if range_for_result.mode == ExportRangeMode::Full {
-                                if report.render_empty {
-                                    format!("导出 WAV 完成（全静音）{durability_clause} · {landed}")
-                                } else {
-                                    format!("导出 WAV 完成{durability_clause} · {landed}")
-                                }
-                            } else if report.render_empty {
-                                format!(
-                                    "导出 WAV 完成（{}，全静音）{durability_clause} · {landed}",
-                                    range_for_result.label
-                                )
-                            } else {
-                                format!(
-                                    "导出 WAV 完成（{}）{durability_clause} · {landed}",
-                                    range_for_result.label
-                                )
-                            };
+                            let success_line = export_success_line(
+                                report.container,
+                                &range_for_result,
+                                report.render_empty,
+                                &durability_clause,
+                                &landed,
+                            );
                             let measurement = export_measurement_line(
                                 report.true_peak_dbtp,
                                 report.integrated_lufs,
@@ -9985,22 +9975,24 @@ pub(super) fn undo_tree_projection(
     )
 }
 
-/// `T-FIX-2016583`（裁决 3688 F-04）：WAV 导出取消成功后的状态行，按界面语言本地化。
+/// `T-FIX-2016583`（裁决 3688 F-04）：导出取消成功后的状态行，按界面语言本地化。
+///
+/// 容器不点名（T-FIX-2019537）：同一取消路径服务 WAV/FLAC/MP3/OGG/BW64。
 ///
 /// 九语译文取自 user-guide ch08「取消提示」段落括号内的既有译文（zh 保持原文），
 /// 中文态与旧硬编码逐字相同。
 fn wav_cancel_status_text(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     match lang {
-        ZhCn => "正在取消 WAV 导出…",
-        EnUs => "Cancelling the WAV export…",
-        DeDe => "WAV-Export wird abgebrochen…",
-        EsEs => "Cancelando la exportación WAV…",
-        FrFr => "Annulation de l'export WAV…",
-        JaJp => "WAV 書き出しをキャンセル中…",
-        KoKr => "WAV 내보내기를 취소하는 중…",
-        PtBr => "Cancelando a exportação WAV…",
-        RuRu => "Отмена экспорта WAV…",
+        ZhCn => "正在取消导出…",
+        EnUs => "Cancelling the export…",
+        DeDe => "Export wird abgebrochen…",
+        EsEs => "Cancelando la exportación…",
+        FrFr => "Annulation de l'export…",
+        JaJp => "書き出しをキャンセル中…",
+        KoKr => "내보내기를 취소하는 중…",
+        PtBr => "Cancelando a exportação…",
+        RuRu => "Отмена экспорта…",
     }
 }
 
@@ -10008,15 +10000,15 @@ fn wav_cancel_status_text(lang: crate::cli::Language) -> &'static str {
 fn wav_cancel_finished_text(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     match lang {
-        ZhCn => "WAV 导出已经结束，没有可取消的任务",
-        EnUs => "The WAV export has already ended; there is nothing to cancel",
-        DeDe => "Der WAV-Export ist bereits beendet; es gibt nichts abzubrechen",
-        EsEs => "La exportación WAV ya ha terminado; no hay nada que cancelar",
-        FrFr => "L'export WAV est déjà terminé ; rien à annuler",
-        JaJp => "WAV 書き出しはすでに終了しています。キャンセルするものはありません",
-        KoKr => "WAV 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다",
-        PtBr => "A exportação WAV já terminou; não há nada para cancelar",
-        RuRu => "Экспорт WAV уже завершён; отменять нечего",
+        ZhCn => "导出已经结束，没有可取消的任务",
+        EnUs => "The export has already ended; there is nothing to cancel",
+        DeDe => "Der Export ist bereits beendet; es gibt nichts abzubrechen",
+        EsEs => "La exportación ya ha terminado; no hay nada que cancelar",
+        FrFr => "L'export est déjà terminé ; rien à annuler",
+        JaJp => "書き出しはすでに終了しています。キャンセルするものはありません",
+        KoKr => "내보내기가 이미 끝났습니다. 취소할 작업이 없습니다",
+        PtBr => "A exportação já terminou; não há nada para cancelar",
+        RuRu => "Экспорт уже завершён; отменять нечего",
     }
 }
 
@@ -10110,15 +10102,15 @@ mod t2016583_tests {
     #[test]
     fn cancel_status_is_localised_for_all_nine_languages() {
         let expected = [
-            "正在取消 WAV 导出…",
-            "Cancelling the WAV export…",
-            "WAV-Export wird abgebrochen…",
-            "Cancelando la exportación WAV…",
-            "Annulation de l'export WAV…",
-            "WAV 書き出しをキャンセル中…",
-            "WAV 내보내기를 취소하는 중…",
-            "Cancelando a exportação WAV…",
-            "Отмена экспорта WAV…",
+            "正在取消导出…",
+            "Cancelling the export…",
+            "Export wird abgebrochen…",
+            "Cancelando la exportación…",
+            "Annulation de l'export…",
+            "書き出しをキャンセル中…",
+            "내보내기를 취소하는 중…",
+            "Cancelando a exportação…",
+            "Отмена экспорта…",
         ];
         for (lang, want) in ALL.into_iter().zip(expected) {
             assert_eq!(wav_cancel_status_text(lang), want);
@@ -10128,15 +10120,15 @@ mod t2016583_tests {
     #[test]
     fn cancel_finished_is_localised_and_never_chinese_when_not_zh() {
         let expected = [
-            "WAV 导出已经结束，没有可取消的任务",
-            "The WAV export has already ended; there is nothing to cancel",
-            "Der WAV-Export ist bereits beendet; es gibt nichts abzubrechen",
-            "La exportación WAV ya ha terminado; no hay nada que cancelar",
-            "L'export WAV est déjà terminé ; rien à annuler",
-            "WAV 書き出しはすでに終了しています。キャンセルするものはありません",
-            "WAV 내보내기가 이미 끝났습니다. 취소할 작업이 없습니다",
-            "A exportação WAV já terminou; não há nada para cancelar",
-            "Экспорт WAV уже завершён; отменять нечего",
+            "导出已经结束，没有可取消的任务",
+            "The export has already ended; there is nothing to cancel",
+            "Der Export ist bereits beendet; es gibt nichts abzubrechen",
+            "La exportación ya ha terminado; no hay nada que cancelar",
+            "L'export est déjà terminé ; rien à annuler",
+            "書き出しはすでに終了しています。キャンセルするものはありません",
+            "내보내기가 이미 끝났습니다. 취소할 작업이 없습니다",
+            "A exportação já terminou; não há nada para cancelar",
+            "Экспорт уже завершён; отменять нечего",
         ];
         for (lang, want) in ALL.into_iter().zip(expected) {
             assert_eq!(wav_cancel_finished_text(lang), want);

@@ -8919,14 +8919,14 @@ pub fn stems_cancelled_message(
     }
 }
 
-/// WAV 导出在途的起始文案（九语闭集）。
-pub fn wav_progress_start_message(lang: crate::cli::Language) -> &'static str {
-    crate::l9!(lang => "正在导出 WAV…"; "Exporting WAV…"; "Export WAV en cours…"; "Exportando WAV…"; "Exportando WAV…"; "WAV を書き出し中…"; "WAV 내보내는 중…"; "Экспорт WAV…"; "WAV-Export läuft…")
+/// 导出在途的起始文案（九语闭集；容器由对话框选定，此处不点名容器）。
+pub fn export_progress_start_message(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "正在导出音频…"; "Exporting audio…"; "Export audio en cours…"; "Exportando audio…"; "Exportando áudio…"; "音声を書き出し中…"; "오디오 내보내는 중…"; "Экспорт аудио…"; "Audio-Export läuft…")
 }
 
-/// WAV 渲染进行中的"已耗时"人话文案（T-FIX-2004932 重做 T-FIX-2003132 的 WAV 一半，九语闭集）。
-pub fn wav_progress_elapsed_message(lang: crate::cli::Language) -> &'static str {
-    crate::l9!(lang => "正在导出 WAV…（已进行 {} 秒）"; "Exporting WAV… ({} s elapsed)"; "Export WAV en cours… ({} s écoulées)"; "Exportando WAV… ({} s transcurridos)"; "Exportando WAV… ({} s decorridos)"; "WAV を書き出し中…（経過 {} 秒）"; "WAV 내보내는 중… ({}초 경과)"; "Экспорт WAV… (прошло {} с)"; "WAV-Export läuft… ({} s vergangen)")
+/// 导出渲染进行中的"已耗时"人话文案（T-FIX-2004932 重做；容器不点名，九语闭集）。
+pub fn export_progress_elapsed_message(lang: crate::cli::Language) -> &'static str {
+    crate::l9!(lang => "正在导出音频…（已进行 {} 秒）"; "Exporting audio… ({} s elapsed)"; "Export audio en cours… ({} s écoulées)"; "Exportando audio… ({} s transcurridos)"; "Exportando áudio… ({} s decorridos)"; "音声を書き出し中…（経過 {} 秒）"; "오디오 내보내는 중… ({}초 경과)"; "Экспорт аудио… (прошло {} с)"; "Audio-Export läuft… ({} s vergangen)")
 }
 
 /// WAV 渲染期的省时进度 ticker（T-FIX-2004932 重做 T-FIX-2003132 的 WAV 一半）。
@@ -8966,7 +8966,7 @@ pub(super) fn spawn_wav_progress_ticker(
             let lang = current_language();
             let percent = progress.percent();
             let elapsed_line =
-                wav_progress_elapsed_message(lang).replace("{}", &elapsed.to_string());
+                export_progress_elapsed_message(lang).replace("{}", &elapsed.to_string());
             let line = match percent {
                 Some(percent) => format!("{elapsed_line} · {percent}% · {}", target.display()),
                 None => format!("{elapsed_line} · {}", target.display()),
@@ -9005,27 +9005,21 @@ impl ProgressStop {
     }
 }
 
-/// 导出 WAV 正在进行中时的重复点击文案（九语闭集）。
-pub fn wav_export_in_progress_message(lang: crate::cli::Language) -> &'static str {
+/// 导出正在进行中时的重复点击文案（九语闭集；容器不点名）。
+pub fn export_in_progress_message(lang: crate::cli::Language) -> &'static str {
     use crate::cli::Language::{DeDe, EnUs, EsEs, FrFr, JaJp, KoKr, PtBr, RuRu, ZhCn};
     match lang {
-        ZhCn => "导出 WAV 正在进行中，请等这次完成后再导出。",
-        EnUs => {
-            "A WAV export is already in progress. Wait for it to finish before exporting again."
-        }
-        FrFr => "Un export WAV est déjà en cours. Attendez sa fin avant d'en relancer un.",
-        EsEs => {
-            "Ya hay una exportación WAV en curso. Espera a que termine antes de exportar de nuevo."
-        }
+        ZhCn => "导出正在进行中，请等这次完成后再导出。",
+        EnUs => "An export is already in progress. Wait for it to finish before exporting again.",
+        FrFr => "Un export est déjà en cours. Attendez sa fin avant d'en relancer un.",
+        EsEs => "Ya hay una exportación en curso. Espera a que termine antes de exportar de nuevo.",
         PtBr => {
-            "Já há uma exportação WAV em andamento. Aguarde a conclusão antes de exportar novamente."
+            "Já há uma exportação em andamento. Aguarde a conclusão antes de exportar novamente."
         }
-        JaJp => "WAV の書き出しが進行中です。完了してからもう一度実行してください。",
-        KoKr => "WAV 내보내기가 진행 중입니다. 완료된 뒤 다시 내보내세요.",
-        RuRu => "Экспорт WAV уже выполняется. Дождитесь завершения и повторите.",
-        DeDe => {
-            "Ein WAV-Export läuft bereits. Warte den Abschluss ab, bevor du erneut exportierst."
-        }
+        JaJp => "書き出しが進行中です。完了してからもう一度実行してください。",
+        KoKr => "내보내기가 진행 중입니다. 완료된 뒤 다시 내보내세요.",
+        RuRu => "Экспорт уже выполняется. Дождитесь завершения и повторите.",
+        DeDe => "Ein Export läuft bereits. Warte den Abschluss ab, bevor du erneut exportierst.",
     }
 }
 
@@ -9050,7 +9044,7 @@ pub fn report_wav_progress(ui: &MainWindow, target: &std::path::Path) {
     ui.set_module_status_text(
         format!(
             "{} · {}",
-            wav_progress_start_message(current_language()),
+            export_progress_start_message(current_language()),
             target.display()
         )
         .into(),
@@ -9275,7 +9269,7 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
     };
     let action = field("action").unwrap_or_default();
     let action_zh = match action.as_str() {
-        "export-wav" => "导出 WAV",
+        "export-wav" => "导出音频",
         "export-midi" => "导出 MIDI",
         "export-stems" => "导出分轨",
         "export-als" => "导出 Ableton Live Set",
@@ -10150,6 +10144,24 @@ pub(super) fn export_failure_measurement(reason: &str, next: &str) -> String {
 }
 
 /// `T-FIX-1138`：完成结果区。路径 / 范围 / 真峰值 / LUFS/LRA 一次写全，
+/// 导出成功的首行：容器名取自报告（`ExportContainer::name()` 的唯一副本），
+/// 全量/区间 × 全静音只在括号里拼限定语，四处成功回执共用这一份。
+pub(super) fn export_success_line(
+    container: &str,
+    range: &ExportRangeSelection,
+    render_empty: bool,
+    durability_clause: &str,
+    landed: &str,
+) -> String {
+    let qualifier = match (range.mode == ExportRangeMode::Full, render_empty) {
+        (true, true) => "（全静音）".to_owned(),
+        (true, false) => String::new(),
+        (false, true) => format!("（{}，全静音）", range.label),
+        (false, false) => format!("（{}）", range.label),
+    };
+    format!("导出 {container} 完成{qualifier}{durability_clause} · {landed}")
+}
+
 pub(super) fn export_result_line(
     path: &std::path::Path,
     range: &ExportRangeSelection,

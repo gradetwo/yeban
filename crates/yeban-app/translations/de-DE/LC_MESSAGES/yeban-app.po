@@ -4190,8 +4190,8 @@ msgstr "Die vorherige Hardware-MIDI-Aufnahme ist noch nicht beendet — dieser K
 msgid "先打开或新建一个工程，再导出 MIDI。"
 msgstr "Öffne oder erstelle zuerst ein Projekt und exportiere dann MIDI."
 
-msgid "先打开或新建一个工程，再导出 WAV。"
-msgstr "Öffne oder erstelle zuerst ein Projekt und exportiere dann WAV."
+msgid "先打开或新建一个工程，再导出音频。"
+msgstr "Öffne oder erstelle zuerst ein Projekt und exportiere dann Audio."
 
 msgid "已写出 `{}`（{} 字节），但换成新工程失败: {}"
 msgstr "`{}` wurde geschrieben ({} Bytes), aber der Wechsel zum neuen Projekt ist fehlgeschlagen: {}"
