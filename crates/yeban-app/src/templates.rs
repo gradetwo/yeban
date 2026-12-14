@@ -83,7 +83,78 @@ pub fn user_template_root() -> Result<PathBuf, String> {
     yeban_model::preset::user_template_library_dir()
 }
 
-/// 用户模板根必须是绝对路径，且位于解析出的用户主目录下。
+/// 路径的物理落点：最近存在祖先 canonicalize（解 junction/符号链接）
+/// 再拼回剩余段（`.` 跳过、`..` 上溯），不存在的尾段不预创建。
+fn canonical_physical_path(path: &Path) -> Result<PathBuf, String> {
+    let mut ancestor = path;
+    let mut remainder: Vec<std::ffi::OsString> = Vec::new();
+    loop {
+        if ancestor.symlink_metadata().is_ok() {
+            break;
+        }
+        match (ancestor.parent(), ancestor.file_name()) {
+            (Some(parent), Some(name)) => {
+                remainder.push(name.to_owned());
+                ancestor = parent;
+            }
+            _ => {
+                return Err(format!(
+                    "路径 `{}` 没有可访问的已存在祖先目录，拒绝使用",
+                    path.display()
+                ));
+            }
+        }
+    }
+    let mut physical = std::fs::canonicalize(ancestor)
+        .map_err(|error| crate::trf!("路径 `{}` 不可访问：{}", ancestor.display(), error))?;
+    for segment in remainder.iter().rev() {
+        if segment == ".." {
+            physical.pop();
+        } else if segment != "." {
+            physical.push(segment);
+        }
+    }
+    Ok(physical)
+}
+
+/// canonical 边界（保存与删除/改名共用同一条）：`target` 的物理落点必须位于
+/// `boundary` 的物理落点之下；越界响亮拒绝并报实际物理目标，绝不尝试写入。
+fn ensure_within_canonical_boundary(
+    boundary: &Path,
+    target: &Path,
+    what: &str,
+) -> Result<PathBuf, String> {
+    let boundary_physical = canonical_physical_path(boundary)?;
+    let target_physical = canonical_physical_path(target)?;
+    if !target_physical.starts_with(&boundary_physical) {
+        return Err(format!(
+            "{what}的实际物理目标 `{}` 不在边界 `{}` 之下（路径中可能有 junction/符号链接指向根外），拒绝操作",
+            target_physical.display(),
+            boundary_physical.display()
+        ));
+    }
+    Ok(target_physical)
+}
+
+/// 物理落点不得落入只读工厂根（工厂根不存在时无从落入，放行）。
+fn ensure_outside_factory_root(target: &Path, what: &str) -> Result<(), String> {
+    let factory = factory_template_root();
+    if factory.symlink_metadata().is_err() {
+        return Ok(());
+    }
+    let factory_physical = canonical_physical_path(&factory)?;
+    let target_physical = canonical_physical_path(target)?;
+    if target_physical.starts_with(&factory_physical) {
+        return Err(format!(
+            "{what}的实际物理目标 `{}` 位于只读工厂模板根 `{}` 之内（路径中可能有 junction/符号链接），拒绝写入",
+            target_physical.display(),
+            factory_physical.display()
+        ));
+    }
+    Ok(())
+}
+
+/// 用户模板根必须是绝对路径，且词法与物理落点都位于用户主目录下。
 fn validate_user_template_root(root: &Path) -> Result<(), String> {
     if !root.is_absolute() {
         return Err(format!(
@@ -99,14 +170,16 @@ fn validate_user_template_root(root: &Path) -> Result<(), String> {
             root.display()
         ));
     }
-    Ok(())
+    ensure_within_canonical_boundary(&home, root, "用户模板根")?;
+    ensure_outside_factory_root(root, "用户模板根")
 }
 
 /// 确保用户模板根存在（不存在则连同父目录一并创建）。
 pub fn ensure_user_template_root(root: &Path) -> Result<(), String> {
     validate_user_template_root(root)?;
     std::fs::create_dir_all(root)
-        .map_err(|error| crate::trf!("创建用户模板目录 `{}` 失败: {}", root.display(), error))
+        .map_err(|error| crate::trf!("创建用户模板目录 `{}` 失败: {}", root.display(), error))?;
+    validate_user_template_root(root)
 }
 
 /// 模板来自哪个根目录。
@@ -741,17 +814,20 @@ fn resolve_user_template_path(user_root: &Path, entry: &TemplateEntry) -> Result
             entry.name
         ));
     }
-    let root = std::fs::canonicalize(user_root)
-        .map_err(|error| crate::trf!("用户模板根 `{}` 不可访问：{}", user_root.display(), error))?;
-    let path = std::fs::canonicalize(&entry.path)
-        .map_err(|error| crate::trf!("用户模板 `{}` 不可访问：{}", entry.path.display(), error))?;
-    if !path.starts_with(&root) {
-        return Err(format!(
-            "用户模板 `{}` 不在用户模板根 `{}` 之下，拒绝改动",
-            entry.path.display(),
-            root.display()
+    if user_root.symlink_metadata().is_err() {
+        return Err(crate::trf!(
+            "用户模板根 `{}` 不可访问：不存在",
+            user_root.display()
         ));
     }
+    if entry.path.symlink_metadata().is_err() {
+        return Err(crate::trf!(
+            "用户模板 `{}` 不可访问：不存在",
+            entry.path.display()
+        ));
+    }
+    let path = ensure_within_canonical_boundary(user_root, &entry.path, "用户模板")?;
+    ensure_outside_factory_root(&path, "用户模板")?;
     if path.extension().and_then(std::ffi::OsStr::to_str) != Some("yeban") {
         return Err(format!(
             "用户模板 `{}` 不是 `.yeban` 文件，拒绝改动",
@@ -827,6 +903,8 @@ pub fn validate_template_segment(field: &str, raw: &str) -> Result<String, Strin
     if trimmed.chars().any(char::is_control) {
         return Err(crate::trf!("{}不能包含控制字符", field));
     }
+    crate::save_path::validate_windows_reserved_and_trailing(trimmed)
+        .map_err(|error| format!("{field}不合法：{error}"))?;
     Ok(trimmed.to_owned())
 }
 
@@ -1058,15 +1136,15 @@ fn referenced_embedded_presets(
     Ok(out)
 }
 
-/// 把一份归档存成用户模板（三级路径自动建目录）。
-pub fn save_template_archive(
+/// 保存落点准备（归档/部件两条保存链共用）：校验根与三段、canonical 边界
+/// 判定（建目录前与建目录后各一次）、已存在判定、建分类目录。
+fn prepare_template_target(
     user_root: &Path,
     style: &str,
     substyle: &str,
     name: &str,
-    archive: &yeban_model::container::ProjectArchive,
     overwrite: bool,
-) -> Result<TemplateSaveReport, SaveTemplateError> {
+) -> Result<PathBuf, SaveTemplateError> {
     validate_user_template_root(user_root).map_err(SaveTemplateError::Invalid)?;
     let style = validate_template_segment(&crate::tr!("曲风"), style)
         .map_err(SaveTemplateError::Invalid)?;
@@ -1074,6 +1152,12 @@ pub fn save_template_archive(
         .map_err(SaveTemplateError::Invalid)?;
     let name = validate_template_name(name).map_err(SaveTemplateError::Invalid)?;
     let target = template_target_path(user_root, &style, &substyle, &name);
+    let check_boundary = |target: &Path| -> Result<(), SaveTemplateError> {
+        ensure_within_canonical_boundary(user_root, target, "模板保存目标")
+            .map_err(SaveTemplateError::Invalid)?;
+        ensure_outside_factory_root(target, "模板保存目标").map_err(SaveTemplateError::Invalid)
+    };
+    check_boundary(&target)?;
     if target.exists() && !overwrite {
         return Err(SaveTemplateError::Exists(target));
     }
@@ -1085,6 +1169,20 @@ pub fn save_template_archive(
             ))
         })?;
     }
+    check_boundary(&target)?;
+    Ok(target)
+}
+
+/// 把一份归档存成用户模板（三级路径自动建目录）。
+pub fn save_template_archive(
+    user_root: &Path,
+    style: &str,
+    substyle: &str,
+    name: &str,
+    archive: &yeban_model::container::ProjectArchive,
+    overwrite: bool,
+) -> Result<TemplateSaveReport, SaveTemplateError> {
+    let target = prepare_template_target(user_root, style, substyle, name, overwrite)?;
     let snapshot = template_snapshot(archive)?;
     let report = if overwrite {
         crate::save::save_archive_file(&snapshot, &target)
@@ -1118,24 +1216,7 @@ pub(crate) fn save_template_parts<B: crate::save::AssetBytes>(
     source_embedded_presets: &[(String, Vec<u8>)],
     overwrite: bool,
 ) -> Result<TemplateSaveReport, SaveTemplateError> {
-    validate_user_template_root(user_root).map_err(SaveTemplateError::Invalid)?;
-    let style = validate_template_segment(&crate::tr!("曲风"), style)
-        .map_err(SaveTemplateError::Invalid)?;
-    let substyle = validate_template_segment(&crate::tr!("子曲风"), substyle)
-        .map_err(SaveTemplateError::Invalid)?;
-    let name = validate_template_name(name).map_err(SaveTemplateError::Invalid)?;
-    let target = template_target_path(user_root, &style, &substyle, &name);
-    if target.exists() && !overwrite {
-        return Err(SaveTemplateError::Exists(target));
-    }
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| {
-            SaveTemplateError::Io(format!(
-                "创建模板分类目录 `{}` 失败: {error}",
-                parent.display()
-            ))
-        })?;
-    }
+    let target = prepare_template_target(user_root, style, substyle, name, overwrite)?;
     let mut referenced: BTreeSet<AssetHash> = BTreeSet::new();
     for clip in source_project.clip_pool.values() {
         if let ClipContent::Audio { asset, .. } = &clip.content {
@@ -1380,5 +1461,136 @@ mod tests {
             listing.diagnostics
         );
         let _ = std::fs::remove_dir_all(&factory);
+    }
+
+    fn empty_archive() -> yeban_model::container::ProjectArchive {
+        yeban_model::container::ProjectArchive {
+            project: yeban_model::samples::default_project(),
+            history_dag: Vec::new(),
+            proposals: None,
+            assets: Vec::new(),
+            embedded_presets: Vec::new(),
+            load_notes: Vec::new(),
+        }
+    }
+
+    /// 家目录内唯一夹具根（用户模板根校验要求位于主目录下）。
+    fn home_fixture(tag: &str) -> PathBuf {
+        let home = yeban_model::preset::user_home_dir().expect("home");
+        let root = home.join(format!(".yeban-tpl-boundary-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("mkdir fixture");
+        root
+    }
+
+    fn link_dir(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, link).is_ok()
+        }
+        #[cfg(windows)]
+        {
+            // 目录符号链接与 junction 同走 canonical 判定；无权限建链接时跳过。
+            std::os::windows::fs::symlink_dir(target, link).is_ok()
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = (target, link);
+            false
+        }
+    }
+
+    #[test]
+    fn save_rejects_user_root_link_pointing_outside_home() {
+        let fixture = home_fixture("root-link");
+        let outside =
+            std::env::temp_dir().join(format!("yeban-tpl-outside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&outside);
+        std::fs::create_dir_all(&outside).expect("mkdir outside");
+        let root = fixture.join("templates");
+        if link_dir(&outside, &root) {
+            let result =
+                save_template_archive(&root, "曲风甲", "子风甲", "模板甲", &empty_archive(), false);
+            assert!(result.is_err(), "根链接指向家外必须拒绝：{result:?}");
+            assert!(
+                std::fs::read_dir(&outside)
+                    .expect("read outside")
+                    .next()
+                    .is_none(),
+                "目标目录不得有新文件"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&fixture);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn save_rejects_style_link_pointing_outside_root_and_factory_link() {
+        let fixture = home_fixture("style-link");
+        let outside =
+            std::env::temp_dir().join(format!("yeban-tpl-outside-style-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&outside);
+        std::fs::create_dir_all(&outside).expect("mkdir outside");
+        let root = fixture.join("templates");
+        std::fs::create_dir_all(&root).expect("mkdir root");
+        if link_dir(&outside, &root.join("曲风乙")) {
+            let result =
+                save_template_archive(&root, "曲风乙", "子风乙", "模板乙", &empty_archive(), false);
+            assert!(result.is_err(), "子目录链接指向根外必须拒绝：{result:?}");
+            assert!(
+                std::fs::read_dir(&outside)
+                    .expect("read outside")
+                    .next()
+                    .is_none(),
+                "目标目录不得有新文件"
+            );
+        }
+        // 用户根链接直指只读工厂根：同样拒绝，工厂根不得出现新分类目录。
+        let factory = factory_template_root();
+        let factory_link = fixture.join("factory-link");
+        if factory.is_dir() && link_dir(&factory, &factory_link) {
+            let style = format!("边界探针{}", std::process::id());
+            let result = save_template_archive(
+                &factory_link,
+                &style,
+                "子风丙",
+                "模板丙",
+                &empty_archive(),
+                false,
+            );
+            assert!(result.is_err(), "根链接指向工厂根必须拒绝：{result:?}");
+            assert!(!factory.join(&style).exists(), "工厂根不得被写入");
+        }
+        let _ = std::fs::remove_dir_all(&fixture);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn save_normal_layout_still_succeeds() {
+        let fixture = home_fixture("normal");
+        let root = fixture.join("templates");
+        let report =
+            save_template_archive(&root, "曲风丁", "子风丁", "模板丁", &empty_archive(), false)
+                .expect("正常保存应成功");
+        assert!(report.path.is_file());
+        assert!(report.path.starts_with(&root));
+        let _ = std::fs::remove_dir_all(&fixture);
+    }
+
+    #[test]
+    fn template_segments_reject_reserved_names_and_trailing_dot() {
+        for raw in ["CON", "nul", "COM1", "lpt9.txt", "曲风.", "曲风. "] {
+            assert!(
+                validate_template_segment("曲风", raw).is_err(),
+                "段 `{raw}` 必须拒绝"
+            );
+        }
+        assert!(validate_template_name("CON").is_err());
+        assert!(validate_template_name("con.yeban").is_err());
+        assert!(validate_template_name("模板.").is_err());
+        assert_eq!(
+            validate_template_segment("曲风", "流行").expect("正常段"),
+            "流行"
+        );
     }
 }

@@ -379,18 +379,8 @@ fn collapse_separators(input: &str) -> String {
     out
 }
 
-fn validate_file_name(name: &str) -> Result<(), SavePathError> {
-    if name.is_empty() || name == "." || name == ".." {
-        return Err(SavePathError::MissingFileName(name.to_owned()));
-    }
-    for ch in name.chars() {
-        if ch < ' ' || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
-            return Err(SavePathError::InvalidFileNameChar {
-                name: name.to_owned(),
-                ch,
-            });
-        }
-    }
+/// Windows 保留设备名与尾随点/空格规则（保存文件名与模板三段共用同一份）。
+pub(crate) fn validate_windows_reserved_and_trailing(name: &str) -> Result<(), SavePathError> {
     if let Some(ch @ ('.' | ' ')) = name.chars().last() {
         return Err(SavePathError::TrailingChar {
             name: name.to_owned(),
@@ -427,6 +417,22 @@ fn validate_file_name(name: &str) -> Result<(), SavePathError> {
     if reserved {
         return Err(SavePathError::ReservedName(name.to_owned()));
     }
+    Ok(())
+}
+
+fn validate_file_name(name: &str) -> Result<(), SavePathError> {
+    if name.is_empty() || name == "." || name == ".." {
+        return Err(SavePathError::MissingFileName(name.to_owned()));
+    }
+    for ch in name.chars() {
+        if ch < ' ' || matches!(ch, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+            return Err(SavePathError::InvalidFileNameChar {
+                name: name.to_owned(),
+                ch,
+            });
+        }
+    }
+    validate_windows_reserved_and_trailing(name)?;
     let units = path_utf16_units(Path::new(name));
     if units > 255 {
         return Err(SavePathError::TooLong {
