@@ -29,6 +29,13 @@ bash scripts/brand/render-logo.sh      # 需要 rsvg-convert (brew install librs
 脚本把十个尺寸拆分件光栅化为 `png/` 下的同名 PNG。拆分件由 icon 变体改宽高生成，
 改图标时先改 `yeban-icon-{dark,light}.svg`，再同步拆分件并重跑脚本。
 
+## Windows 应用图标
+
+`resources/windows/yeban.ico` 由 `png/yeban-dark-512.png` 直接导出多尺寸帧
+（16/24/32/48/64/128/256），不含另行排版的文字；`crates/yeban-app/build.rs`
+在 Windows 目标用 `winres` 把它编进 `yeban-app.exe` 的资源节。改 Logo 后重跑
+`scripts/brand/render-logo.sh`，再用 Pillow 以同样尺寸集合重导 `.ico`。
+
 ## 品牌色
 
 标识本身为单色书法（墨 `#0a0a0a` / 纸 `#FBFBF9`）。界面与官网的品牌色板沿用既有定值：
