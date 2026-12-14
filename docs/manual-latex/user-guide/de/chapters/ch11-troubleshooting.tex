@@ -60,7 +60,7 @@ Die Geräte-Dropdowns listen nur Namen: Die erste Zeile ist der Systemstandard, 
 
 „Einstellungen $\to$ Audio..." enthält die Eingangsgerät-Auswahl und den Eingangspegel
 (wird angezeigt, solange das Panel geöffnet ist), sodass Sie bestätigen können, dass ein Signal
-ankommt, bevor Sie tatsächlich aufnehmen. Es gibt kein gesondertes Aufnahmefenster und keine gesonderte Eingangstest-Taste: Der Eingangstest läuft automatisch, sobald das Fenster Einstellungen $\to$ Audio... geöffnet wird; die einzige Testtaste betrifft den Ausgang (Testton: 1 kHz, etwa 1 Sekunde, auf dem gewählten Ausgabegerät). Der Aufnahmepfad verwendet die
+ankommt, bevor Sie tatsächlich aufnehmen. Es gibt keine eigenständige Eingangstest-Taste; die einzige Testtaste betrifft den Ausgang (Testton: 1 kHz, etwa 1 Sekunde, auf dem gewählten Ausgabegerät). Der Aufnahmepfad verwendet die
 Sample-Rate des Projekts (standardmäßig 48 kHz); nach einem Gerätewechsel nutzt die nächste
 Aufnahme das neue Gerät. Die Pufferzeit in der Statusleiste stammt aus \texttt{nominal\_latency\_ms}
 und ist ein Nennwert, keine gemessene Hin-und-zurück-Latenz. Das Eingangslatenz-Feld
@@ -290,7 +290,7 @@ die Bind-Adresse.
 
 Im Audiopanel unter Einstellungen $\to$ Audio\ldots\ gibt es eine zyklische Schaltfläche \textbf{Parallele Arbeits-Threads}: jeder Klick schaltet eine Stufe weiter — Automatisch (keine Überschreibung, die App entscheidet) $\to$ ein Thread (\texttt{0}) $\to$ 1 Kern $\to$ 2 Kerne $\to$ 4 Kerne $\to$ 8 Kerne — und der sechste Klick führt zurück auf Automatisch. Sie schreibt nur \texttt{audio\_parallel\_workers} in die lokale \texttt{settings.json} und berührt das Projekt nicht.
 
-Sechs Audio-Schlüssel stehen zur Verfügung, wenn Sie \texttt{settings.json} von Hand bearbeiten (ein ungültiger Wert wird beim Parsen ignoriert und fällt auf den Standard zurück: kein Fehler, nichts wird zurückgeschrieben):
+Sechs Audio-Schlüssel stehen zur Verfügung, wenn Sie \texttt{settings.json} von Hand bearbeiten (außer bei \texttt{audio\_sample\_rate} wird ein ungültiger Wert beim Parsen ignoriert und fällt auf den Standard zurück: kein Fehler, nichts wird zurückgeschrieben; ein ungültiger \texttt{audio\_sample\_rate}-Wert warnt dagegen laut und fällt dann auf „Projekt folgen“ zurück):
 
 \begin{itemize}
   \item \texttt{audio\_buffer\_size}: Puffergröße in Frames; akzeptiert nur 64 / 128 / 256 / 512 / 1024 / 2048. Beachten Sie: Die Blocklängen-Enumeration des Projekts hat fünf Stufen (64 / 128 / 256 / 512 / 1024, Standard 256); \texttt{2048} gibt es nur als lokale Überschreibung und es gelangt nie ins Projekt.

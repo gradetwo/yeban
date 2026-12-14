@@ -61,8 +61,7 @@ As listas suspensas de dispositivos mostram só nomes: a primeira linha é o pad
 
 «Configurações $\to$ Áudio...» tem a seleção de dispositivo de entrada e o nível de entrada
 (exibido em tempo real enquanto o painel está aberto), então é possível confirmar que um sinal
-chega antes de gravar de fato. Não há um painel de gravação separado nem um botão de teste de entrada separado: o teste de entrada é executado automaticamente ao abrir o painel Configurações $\to$ Áudio...; o
-único botão de teste é o tom de teste de saída (1 kHz, cerca de 1 segundo, no dispositivo de saída selecionado). O caminho de gravação usa a taxa de amostragem\index{taxa de amostragem}
+chega antes de gravar de fato. Não há um botão de teste de entrada independente; o único botão de teste é o tom de teste de saída (1 kHz, cerca de 1 segundo, no dispositivo de saída selecionado). O caminho de gravação usa a taxa de amostragem\index{taxa de amostragem}
 do projeto (48 kHz por padrão); após trocar de dispositivo, a próxima gravação usa o novo. Os
 milissegundos de buffer na barra de status vêm de \texttt{nominal\_latency\_ms} e são um valor
 nominal, não uma latência de ida e volta medida. O campo de latência de entrada
@@ -292,7 +291,7 @@ chave de tempo de execução — não mude o endereço de vinculação.
 
 O painel de áudio em «Ajustes $\to$ Áudio...» tem um botão cíclico de \textbf{threads de trabalho paralelas}: cada clique avança um passo — Automático (sem sobrescrita; o app decide) $\to$ thread única (\texttt{0}) $\to$ 1 núcleo $\to$ 2 núcleos $\to$ 4 núcleos $\to$ 8 núcleos — e o sexto clique volta a Automático. Ele grava apenas \texttt{audio\_parallel\_workers} no \texttt{settings.json} local e nunca toca no projeto.
 
-Seis chaves de áudio estão disponíveis se você editar \texttt{settings.json} à mão (um valor inválido é ignorado na análise e volta ao padrão: sem erro e sem regravação):
+Seis chaves de áudio estão disponíveis se você editar \texttt{settings.json} à mão (exceto \texttt{audio\_sample\_rate}, um valor inválido é ignorado na análise e volta ao padrão: sem erro e sem regravação; um valor inválido de \texttt{audio\_sample\_rate}, por sua vez, avisa em voz alta e depois volta a seguir o projeto):
 
 \begin{itemize}
   \item \texttt{audio\_buffer\_size}: tamanho do buffer em quadros; só 64 / 128 / 256 / 512 / 1024 / 2048 são aceitos. Atenção: a enumeração de tamanho de bloco do projeto tem cinco degraus (64 / 128 / 256 / 512 / 1024, padrão 256); \texttt{2048} existe apenas como sobrescrita local e nunca entra no projeto.
