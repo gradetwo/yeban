@@ -3327,8 +3327,8 @@ pub fn track_duplicate_ops(
     let mut clip_map: BTreeMap<EntityId, EntityId> = BTreeMap::new();
     let mut add_clip_ops: Vec<Op> = Vec::new();
     let duplicate_entry = |old_id: EntityId,
-                               clip_map: &mut BTreeMap<EntityId, EntityId>,
-                               add_clip_ops: &mut Vec<Op>|
+                           clip_map: &mut BTreeMap<EntityId, EntityId>,
+                           add_clip_ops: &mut Vec<Op>|
      -> Result<EntityId, String> {
         if let Some(new_id) = clip_map.get(&old_id) {
             return Ok(*new_id);
