@@ -439,6 +439,36 @@ fn diagnostics_low_mid_buildup() {
 }
 
 #[test]
+fn diagnostics_low_mid_buildup_ignores_missing_sub_and_air() {
+    // 平衡的中频原声混音（150/350/700/1400/3200 Hz 均衡，不含 Sub 20-90Hz 与 Air 10-20kHz）：
+    // 不应因缺少超低频/空气感频段被 -120 dB 本底拉低均值而误报 low_mid_buildup。
+    let mut samples = Vec::with_capacity(48_000 * 16 * 2);
+    for i in 0..48_000 * 16 {
+        let t = i as f64 / 48_000.0;
+        let s = (0.14 * (std::f64::consts::TAU * 150.0 * t).sin()
+            + 0.10 * (std::f64::consts::TAU * 350.0 * t).sin()
+            + 0.08 * (std::f64::consts::TAU * 700.0 * t).sin()
+            + 0.06 * (std::f64::consts::TAU * 1400.0 * t).sin()
+            + 0.045 * (std::f64::consts::TAU * 3200.0 * t).sin()) as f32;
+        samples.push(s);
+        samples.push(s);
+    }
+    let audio = AudioInput {
+        samples: &samples,
+        sample_rate: 48_000.0,
+    };
+    let overview = analyze_song_overview(&ScoreInput::default(), Some(&audio));
+    assert!(
+        overview
+            .diagnostics()
+            .iter()
+            .all(|a| a.anomaly_type != AnomalyType::LowMidBuildup),
+        "均衡的缺超低/缺空气感原声混音不应误报 low_mid_buildup: {:?}",
+        overview.diagnostics()
+    );
+}
+
+#[test]
 fn diagnostics_compression_squash() {
     let mut notes = Vec::new();
     for (bar, velocity) in [30u8, 43, 56, 69, 82, 95, 108, 120].iter().enumerate() {

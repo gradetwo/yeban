@@ -1,0 +1,200 @@
+{
+  "format": 1,
+  "id": "sys:yeban-synth:supersaw-lead",
+  "name": "Supersaw Lead",
+  "instrument": "yeban-synth",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 140.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": -1.2,
+      "low_freq": 280.0,
+      "mid_gain": 1.5,
+      "mid_freq": 2800.0,
+      "mid_q": 1.0,
+      "high_gain": 2.0,
+      "high_freq": 7500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -15.0,
+      "ratio": 3.0,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.008,
+      "release_s": 0.11,
+      "makeup_db": 0.0
+    },
+    "dyn_eq": {
+      "freq_hz": 300.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.28,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 160.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [
+    {
+      "aux": "Hall",
+      "gain_db": -13.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "亮度",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "空间感",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.24,
+    "mix": 0.45,
+    "trim_db": 0.0,
+    "hf_hz": 13000.0,
+    "asym": 0.08
+  },
+  "reverb": {
+    "reverb_size": 0.62,
+    "reverb_damp": 0.36,
+    "reverb_wet": 0.24,
+    "reverb_predelay_s": 0.02,
+    "reverb_kind": 1.0,
+    "reverb_decay_s": 2.0,
+    "reverb_duck": 0.3
+  },
+  "delay": {
+    "time_s": 0.375,
+    "feedback": 0.3,
+    "mix": 0.2,
+    "damp": 0.45,
+    "ping_pong": 1.0
+  },
+  "devices": [
+    {
+      "id": "01JFA9SS7EAD00000000000001",
+      "name": "Supersaw Lead",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "cutoff_hz",
+          "value": 3200.0
+        },
+        {
+          "name": "resonance",
+          "value": 0.25
+        },
+        {
+          "name": "drive",
+          "value": 0.28
+        },
+        {
+          "name": "osc1_wave",
+          "value": 0.0
+        },
+        {
+          "name": "osc2_wave",
+          "value": 2.0
+        },
+        {
+          "name": "osc1_level",
+          "value": 0.85
+        },
+        {
+          "name": "osc1_detune_cents",
+          "value": -14.0
+        },
+        {
+          "name": "osc2_level",
+          "value": 0.8
+        },
+        {
+          "name": "osc2_detune_cents",
+          "value": 14.0
+        },
+        {
+          "name": "attack_s",
+          "value": 0.006
+        },
+        {
+          "name": "decay_s",
+          "value": 0.18
+        },
+        {
+          "name": "sustain",
+          "value": 0.82
+        },
+        {
+          "name": "release_s",
+          "value": 0.26
+        },
+        {
+          "name": "lfo_wave",
+          "value": 0.0
+        },
+        {
+          "name": "lfo_rate_hz",
+          "value": 5.6
+        },
+        {
+          "name": "lfo_depth",
+          "value": 0.04
+        },
+        {
+          "name": "lfo_target",
+          "value": 0.0
+        },
+        {
+          "name": "filter_env_attack_s",
+          "value": 0.005
+        },
+        {
+          "name": "filter_env_decay_s",
+          "value": 0.22
+        },
+        {
+          "name": "filter_env_sustain",
+          "value": 0.55
+        },
+        {
+          "name": "filter_env_release_s",
+          "value": 0.22
+        },
+        {
+          "name": "filter_env_depth",
+          "value": 1.2
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

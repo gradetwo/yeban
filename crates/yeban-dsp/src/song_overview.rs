@@ -2642,13 +2642,30 @@ fn detect_low_mid_buildup(bands: &[[f32; 8]]) -> Vec<Anomaly> {
     let excess: Vec<f32> = bands
         .iter()
         .map(|bar| {
-            let others: f32 = bar
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| *i != 2)
-                .map(|(_, &v)| v)
-                .sum::<f32>()
-                / 7.0;
+            // 极低音量或静音小节不误报淤积。
+            if bar[2] <= CLASH_AUDIBILITY_FLOOR_DB {
+                return 0.0;
+            }
+            // 若存在至少 2 个可听的其余频段（真实宽带/原声混音），仅与可听频段均值比较，
+            // 避免因缺少 20–90 Hz 超低频或 10–20 kHz 空气感而被 -120 dB 本底拉低均值误报。
+            let mut audible_sum = 0.0_f32;
+            let mut audible_count = 0usize;
+            for (i, &v) in bar.iter().enumerate() {
+                if i != 2 && v > CLASH_AUDIBILITY_FLOOR_DB {
+                    audible_sum += v;
+                    audible_count += 1;
+                }
+            }
+            let others = if audible_count >= 2 {
+                audible_sum / audible_count as f32
+            } else {
+                bar.iter()
+                    .enumerate()
+                    .filter(|(i, _)| *i != 2)
+                    .map(|(_, &v)| v)
+                    .sum::<f32>()
+                    / 7.0
+            };
             bar[2] - others
         })
         .collect();
