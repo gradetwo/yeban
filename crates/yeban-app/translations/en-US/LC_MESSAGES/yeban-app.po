@@ -6370,3 +6370,9 @@ msgstr "(no output device right now)"
 
 msgid "（枚举失败，状态未知）"
 msgstr "(enumeration failed, state unknown)"
+
+msgid "用户模板 `{}` 不可访问：不存在"
+msgstr "User template `{}` is not accessible: does not exist"
+
+msgid "用户模板根 `{}` 不可访问：不存在"
+msgstr "User template root `{}` is not accessible: does not exist"

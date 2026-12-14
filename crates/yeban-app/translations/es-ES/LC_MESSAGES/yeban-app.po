@@ -6369,3 +6369,9 @@ msgstr "(ahora no hay dispositivo de salida)"
 
 msgid "（枚举失败，状态未知）"
 msgstr "(enumeración fallida, estado desconocido)"
+
+msgid "用户模板 `{}` 不可访问：不存在"
+msgstr "La plantilla de usuario `{}` no es accesible: no existe"
+
+msgid "用户模板根 `{}` 不可访问：不存在"
+msgstr "La raíz de plantillas de usuario `{}` no es accesible: no existe"

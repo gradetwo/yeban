@@ -6369,3 +6369,9 @@ msgstr "(nenhum dispositivo de saída no momento)"
 
 msgid "（枚举失败，状态未知）"
 msgstr "(enumeração falhou, estado desconhecido)"
+
+msgid "用户模板 `{}` 不可访问：不存在"
+msgstr "O modelo do usuário `{}` não está acessível: não existe"
+
+msgid "用户模板根 `{}` 不可访问：不存在"
+msgstr "A raiz de modelos do usuário `{}` não está acessível: não existe"

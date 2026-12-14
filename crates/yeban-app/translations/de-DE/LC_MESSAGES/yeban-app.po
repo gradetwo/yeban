@@ -6369,3 +6369,9 @@ msgstr "(derzeit kein Ausgabegerät)"
 
 msgid "（枚举失败，状态未知）"
 msgstr "(Aufzählung fehlgeschlagen, Status unbekannt)"
+
+msgid "用户模板 `{}` 不可访问：不存在"
+msgstr "Benutzervorlage `{}` ist nicht zugänglich: existiert nicht"
+
+msgid "用户模板根 `{}` 不可访问：不存在"
+msgstr "Benutzervorlagen-Wurzel `{}` ist nicht zugänglich: existiert nicht"
