@@ -46,11 +46,11 @@
 正确做法是先在本会话跑第 1 步（或整条流程照搬）。
 ```
 
-### 1.2 扩展工具清单（45 个）
+### 1.2 扩展工具清单（46 个）
 
-除 §7.2 规范表格的 10 个工具外，注册表另有 45 个扩展工具
+除 §7.2 规范表格的 10 个工具外，注册表另有 46 个扩展工具
 （规范 ID 前缀 `MCP-TOOL-EXT-*`）。唯一事实源是 `crates/yeban-mcp/src/tools.rs`
-的 `TOOLS`（`EXTENSION_TOOL_COUNT = 45`）；下表是该注册表的快照，只列名称，
+的 `TOOLS`（`EXTENSION_TOOL_COUNT = 46`）；下表是该注册表的快照，只列名称，
 各工具的参数与行为契约以 `tools.rs` 与 `schemas/mcp-tools.schema.json` 为准，
 与代码不一致时以代码为准。
 
