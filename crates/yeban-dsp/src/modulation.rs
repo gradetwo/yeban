@@ -217,7 +217,7 @@ impl Modulation {
         let dry = 1.0 - mix;
         let (mut sin_p, mut cos_p) = libm::sincos(f64::from(phase));
         let (sin_inc, cos_inc) = libm::sincos(f64::from(inc));
-        let max = (MAX_DELAY_SAMPLES - 2) as f32;
+        let max = (MAX_DELAY_SAMPLES - 3) as f32;
         let mut write = self.write;
         for sample in buffer.iter_mut() {
             let wet = read_with_sin(&self.left, write, sin_p as f32, delay, depth, max);
@@ -272,7 +272,7 @@ impl Modulation {
         let (mut sin_p, mut cos_p) = libm::sincos(f64::from(phase));
         let (sin_inc, cos_inc) = libm::sincos(f64::from(inc));
         let (sin_off, cos_off) = libm::sincos(f64::from(right_offset));
-        let max = (MAX_DELAY_SAMPLES - 2) as f32;
+        let max = (MAX_DELAY_SAMPLES - 3) as f32;
         let mut write = self.write;
         for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
             let sin_l = sin_p as f32;
@@ -319,6 +319,7 @@ impl Modulation {
     }
 }
 
+/// 四点 Catmull-Rom / Hermite 三次插值读取调制延迟线，消除线性插值在半样本处的高频滚降抖动。
 #[inline]
 fn read_with_sin(
     line: &[f32],
@@ -328,12 +329,23 @@ fn read_with_sin(
     depth: f32,
     max: f32,
 ) -> f32 {
-    let frames = (delay + depth * sin_val).clamp(1.0, max);
+    let frames = (delay + depth * sin_val).clamp(2.0, max);
     let i0 = frames as usize;
     let frac = frames - i0 as f32;
-    let idx0 = (write + MAX_DELAY_SAMPLES - i0) & (MAX_DELAY_SAMPLES - 1);
-    let idx1 = idx0.wrapping_sub(1) & (MAX_DELAY_SAMPLES - 1);
-    line[idx0] * (1.0 - frac) + line[idx1] * frac
+    let mask = MAX_DELAY_SAMPLES - 1;
+    let idx0 = (write + MAX_DELAY_SAMPLES - i0) & mask;
+    let idx_m1 = (idx0 + 1) & mask;
+    let idx1 = idx0.wrapping_sub(1) & mask;
+    let idx2 = idx0.wrapping_sub(2) & mask;
+    let ym1 = line[idx_m1];
+    let y0 = line[idx0];
+    let y1 = line[idx1];
+    let y2 = line[idx2];
+    let c0 = y0;
+    let c1 = 0.5 * (y1 - ym1);
+    let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
+    let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
+    ((c3 * frac + c2) * frac + c1) * frac + c0
 }
 
 fn advance(phase: f32, inc: f32) -> f32 {
@@ -344,5 +356,61 @@ fn advance(phase: f32, inc: f32) -> f32 {
         next + core::f32::consts::TAU
     } else {
         next
+    }
+}
+
+#[cfg(test)]
+mod hermite_tests {
+    use super::*;
+
+    #[test]
+    fn hermite4_preserves_high_frequency_energy_at_half_sample_delay() {
+        // 10 kHz 正弦通过静态 10.5 样本分数延迟：
+        // 2 点线性插值在 10 kHz @ 48 kHz 下衰减约 -2.4 dB（幅度 ~0.76），
+        // 4 点 Hermite 插值应保持高保真（幅度 > 0.94）。
+        let sr = 48_000.0_f32;
+        let mut m = Modulation::new(sr);
+        m.set_params(ModulationParams {
+            kind: ModulationKind::Vibrato,
+            rate_hz: 0.0,
+            depth_ms: 0.0,
+            delay_ms: 10.5 * 1000.0 / sr,
+            feedback: 0.0,
+            mix: 1.0,
+            stereo_phase: 0.0,
+        });
+        let n = 4096;
+        let mut buf: Vec<f32> = (0..n)
+            .map(|i| (core::f32::consts::TAU * 10_000.0 * i as f32 / sr).sin())
+            .collect();
+        m.process_mono(&mut buf);
+        let rms = (buf[512..].iter().map(|s| s * s).sum::<f32>() / (n - 512) as f32).sqrt();
+        let expected_sine_rms = core::f32::consts::FRAC_1_SQRT_2;
+        let gain_ratio = rms / expected_sine_rms;
+        assert!(
+            gain_ratio > 0.94,
+            "10 kHz 经 10.5 样本延迟的 Hermite4 幅度比应 > 0.94，实际 {gain_ratio:.4}"
+        );
+    }
+
+    #[test]
+    fn stereo_chorus_is_deterministic_across_reset() {
+        let sr = 48_000.0_f32;
+        let mut m = Modulation::new(sr);
+        m.set_params(ModulationParams::for_kind(ModulationKind::Chorus));
+        let orig_l: Vec<f32> = (0..2048)
+            .map(|i| 0.4 * (core::f32::consts::TAU * 440.0 * i as f32 / sr).sin())
+            .collect();
+        let orig_r = orig_l.clone();
+
+        let (mut l1, mut r1) = (orig_l.clone(), orig_r.clone());
+        m.process_stereo(&mut l1, &mut r1);
+
+        m.reset();
+        let (mut l2, mut r2) = (orig_l, orig_r);
+        m.process_stereo(&mut l2, &mut r2);
+
+        assert_eq!(l1, l2);
+        assert_eq!(r1, r2);
     }
 }

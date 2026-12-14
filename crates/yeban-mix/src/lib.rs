@@ -933,6 +933,10 @@ impl StripProjection {
                 self.params.compressor.mix = value;
                 self.compressor_seen = true;
             }
+            "sidechain_hpf_hz" | "comp_sc_hpf_hz" => {
+                self.params.compressor.sidechain_hpf_hz = value;
+                self.compressor_seen = true;
+            }
             "hpf_hz" | "high_pass_hz" => {
                 self.params.hpf.freq_hz = value;
                 self.hpf_seen = true;
@@ -1467,7 +1471,7 @@ mod tests {
     /// 对不在表里的名字，两者都须说不。
     #[test]
     fn strip_param_names_agrees_with_strip_of() {
-        assert_eq!(StripField::SPELLINGS.len(), 68, "通道条识别名表应为 68 项");
+        assert_eq!(StripField::SPELLINGS.len(), 70, "通道条识别名表应为 70 项");
         for (spelling, _) in StripField::SPELLINGS {
             let device = DeviceDefinition {
                 kind: DeviceKind::InternalEffect,

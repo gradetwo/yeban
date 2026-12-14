@@ -171,6 +171,8 @@ pub enum StripField {
     MakeupDb,
     /// 并行压缩干湿混合比（0..1）。`comp_mix`。
     CompMix,
+    /// 压缩器侧链高通截止频率（Hz，`0` 旁路，`20..=300`）。`sidechain_hpf_hz` / `comp_sc_hpf_hz`。
+    CompSidechainHpfHz,
     /// 低切转折频率（Hz，`<= 0` 旁通）。`hpf_hz` / `high_pass_hz`。
     HpfHz,
     /// 动态 EQ 的中心频率（Hz）。`deq_freq` / `dyn_eq_freq`。
@@ -222,6 +224,7 @@ impl StripField {
         Self::ReleaseS,
         Self::MakeupDb,
         Self::CompMix,
+        Self::CompSidechainHpfHz,
         Self::HpfHz,
         Self::DynEqFreq,
         Self::DynEqThresholdDb,
@@ -284,6 +287,8 @@ impl StripField {
         ("makeup_db", Self::MakeupDb),
         ("makeup", Self::MakeupDb),
         ("comp_mix", Self::CompMix),
+        ("sidechain_hpf_hz", Self::CompSidechainHpfHz),
+        ("comp_sc_hpf_hz", Self::CompSidechainHpfHz),
         ("hpf_hz", Self::HpfHz),
         ("high_pass_hz", Self::HpfHz),
         ("deq_freq", Self::DynEqFreq),
@@ -345,6 +350,7 @@ impl StripField {
             Self::ReleaseS => "release_s",
             Self::MakeupDb => "makeup_db",
             Self::CompMix => "comp_mix",
+            Self::CompSidechainHpfHz => "sidechain_hpf_hz",
             Self::HpfHz => "hpf_hz",
             Self::DynEqFreq => "deq_freq",
             Self::DynEqThresholdDb => "deq_threshold_db",
@@ -397,6 +403,7 @@ impl StripField {
             Self::ReleaseS => params.compressor.release_s,
             Self::MakeupDb => params.compressor.makeup_db,
             Self::CompMix => params.compressor.mix,
+            Self::CompSidechainHpfHz => params.compressor.sidechain_hpf_hz,
             Self::HpfHz => params.hpf.freq_hz,
             Self::DynEqFreq => params.dyn_eq.freq_hz,
             Self::DynEqThresholdDb => params.dyn_eq.threshold_db,
@@ -439,6 +446,7 @@ impl StripField {
             Self::ReleaseS => params.compressor.release_s = value,
             Self::MakeupDb => params.compressor.makeup_db = value,
             Self::CompMix => params.compressor.mix = value,
+            Self::CompSidechainHpfHz => params.compressor.sidechain_hpf_hz = value,
             Self::HpfHz => params.hpf.freq_hz = value,
             Self::DynEqFreq => params.dyn_eq.freq_hz = value,
             Self::DynEqThresholdDb => params.dyn_eq.threshold_db = value,
