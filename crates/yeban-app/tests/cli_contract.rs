@@ -1178,8 +1178,8 @@ fn open_rejects_a_bare_project_json_with_a_precise_reason() {
 
     let usage = yeban_app::cli::usage_text();
     assert!(
-        !usage.contains("裸") && !usage.contains("project-json"),
-        "用法不得再提裸 JSON 读法"
+        !usage.contains("裸 JSON") && !usage.contains("裸 project.json") && !usage.contains("project-json"),
+        "用法不得再提裸 JSON 读法（裸路径入口与此无关）"
     );
 
     let wrapped = dir.join("wrapped.yeban");
