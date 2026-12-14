@@ -7067,7 +7067,14 @@ pub fn wire_module_actions_with_shared(
                 default_target
             };
             ensure_default_parent_dir(&target);
-            let allow_overwrite = target.exists() && picker.confirm_overwrite(&target);
+            // T-FIX-2019461：MIDI 导出问的是"覆盖这个 MIDI 文件吗"，不是"空白工程"；
+            // 目标不存在或就是刚选回的落点时零确认，存在时恰一次。
+            let allow_overwrite = crate::file_picker::confirm_replacing(
+                picker.as_ref(),
+                crate::file_picker::OverwriteTarget::MidiFile,
+                None,
+                &target,
+            );
             if MIDI_EXPORT_IN_FLIGHT
                 .compare_exchange(
                     false,

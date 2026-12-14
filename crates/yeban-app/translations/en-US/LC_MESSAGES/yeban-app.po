@@ -5968,3 +5968,19 @@ msgstr "Project version rejected: {}"
 
 msgid "startup-chooser: 文件型 demo 未进清单: {}"
 msgstr "startup-chooser: file-based demo left out of the list: {}"
+
+# --- file_picker.rs: overwrite confirmation per object (T-FIX-2019461) ---
+msgid "工程已存在"
+msgstr "Project already exists"
+
+msgid "MIDI 文件已存在"
+msgstr "MIDI file already exists"
+
+msgid "{} 已存在。要覆盖它吗？"
+msgstr "{} already exists. Overwrite it?"
+
+msgid "{} 已存在。要用一份新的空白工程覆盖它吗？"
+msgstr "{} already exists. Replace it with a new blank project?"
+
+msgid "{} 已存在。要覆盖这个 MIDI 文件吗？"
+msgstr "{} already exists. Overwrite this MIDI file?"

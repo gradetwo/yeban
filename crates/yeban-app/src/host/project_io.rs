@@ -101,10 +101,12 @@ pub fn wire_save_with_engine(
                             finish_save_entry(&ui, SaveEntrySignal::Failed);
                             return;
                         };
-                        if port.target.as_deref() != Some(path.as_path())
-                            && path.exists()
-                            && !picker.confirm_overwrite(&path)
-                        {
+                        if !crate::file_picker::confirm_replacing(
+                            picker.as_ref(),
+                            crate::file_picker::OverwriteTarget::Project,
+                            port.target.as_deref(),
+                            &path,
+                        ) {
                             finish_save_entry(&ui, SaveEntrySignal::Cancelled);
                             return;
                         }
@@ -402,26 +404,17 @@ pub fn wire_save_with_engine(
         let Some(path) = normalize_save_target_with_notice(&ui, path) else {
             return;
         };
-        if save_as_needs_overwrite_confirmation(current_target.as_deref(), &path)
-            && !picker_save_as.confirm_overwrite(&path)
-        {
+        if !crate::file_picker::confirm_replacing(
+            picker_save_as.as_ref(),
+            crate::file_picker::OverwriteTarget::Project,
+            current_target.as_deref(),
+            &path,
+        ) {
             return;
         }
         *chosen_save_as.borrow_mut() = Some(path);
         ui.invoke_save_project();
     });
-}
-
-/// **T-FIX-2019354**：另存为只保留宿主层一次覆盖确认。
-///
-/// `win_save_dialog` 已去掉 `OFN_OVERWRITEPROMPT` 和自带的 rfd 询问；这里返回
-/// `true` 时宿主层问一次，返回 `false` 时不问：目标不存在，或用户选回了当前
-/// 工程落点（零确认）。取消确认后调用方直接返回，不进入 `save_project`。
-pub(super) fn save_as_needs_overwrite_confirmation(
-    current_target: Option<&std::path::Path>,
-    path: &std::path::Path,
-) -> bool {
-    current_target != Some(path) && path.exists()
 }
 
 /// ⭐ T-FIX-2006516：构造「另存为」保存对话框请求（纯函数，单测与生产共用）。
@@ -450,7 +443,7 @@ pub(super) fn save_as_picker_request(
 mod save_picker_tests {
     use super::{
         default_project_file_name, default_project_save_dir_from, project_save_start_dir,
-        save_as_needs_overwrite_confirmation, save_as_picker_request,
+        save_as_picker_request,
     };
     use std::path::{Path, PathBuf};
 
@@ -490,41 +483,6 @@ mod save_picker_tests {
         let request = save_as_picker_request(Some(&target), "Untitled");
         assert_eq!(request.file_name.as_deref(), Some("MyProject.yeban"));
         assert_eq!(request.directory.as_deref(), Some(Path::new("work")));
-    }
-
-    #[test]
-    fn save_as_only_confirms_for_existing_non_current_target() {
-        let root = std::env::temp_dir().join(format!(
-            "yeban-save-overwrite-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&root).unwrap();
-        let existing = root.join("existing.yeban");
-        let missing = root.join("missing.yeban");
-        std::fs::write(&existing, b"SENTINEL").unwrap();
-
-        assert!(
-            save_as_needs_overwrite_confirmation(None, &existing),
-            "目标已存在且不是当前落点：宿主层必须问一次"
-        );
-        assert!(
-            save_as_needs_overwrite_confirmation(Some(missing.as_path()), &existing),
-            "目标已存在且不是当前落点：即使当前落点不同也必须问一次"
-        );
-        assert!(
-            !save_as_needs_overwrite_confirmation(Some(existing.as_path()), &existing),
-            "选回当前落点：零确认"
-        );
-        assert!(
-            !save_as_needs_overwrite_confirmation(None, &missing),
-            "目标不存在：不问"
-        );
-
-        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -2862,7 +2820,14 @@ pub fn wire_new_project(
                 return;
             };
             let path = crate::file_picker::with_default_extension(path, "yeban");
-            let target_mode = new_project_target(&path, |target| picker.confirm_overwrite(target));
+            let target_mode = new_project_target(&path, |target| {
+                crate::file_picker::confirm_replacing(
+                    picker.as_ref(),
+                    crate::file_picker::OverwriteTarget::NewBlankProject,
+                    None,
+                    target,
+                )
+            });
             let overwritten = match target_mode {
                 NewProjectTarget::Cancelled => return,
                 NewProjectTarget::Create => false,
