@@ -55,12 +55,19 @@ pub fn drop_route(path: &Path) -> DropRoute {
     DropRoute::Unsupported
 }
 
-/// 拒绝文案用的扩展名标签：`mp3` / `<无扩展名>`（与该文件的实际后缀同形，便于用户核对）。
+/// 拒绝文案用的扩展名标签：`.mp3` / `<无扩展名>` / `<非 Unicode 扩展名>`
+/// （与该文件的实际后缀同形，便于用户核对）。有扩展名但非 UTF-8 时如实
+/// 标非 Unicode，不误报无扩展名（审计 238 O3）；原始扩展名不点名，
+/// 拒绝文案里的路径仍是 `path.display()` 的 lossy 呈现。
 #[must_use]
 pub fn drop_extension_label(path: &Path) -> String {
-    match path.extension().and_then(|extension| extension.to_str()) {
-        Some(extension) if !extension.is_empty() => format!(".{extension}"),
-        _ => "<无扩展名>".to_owned(),
+    match path.extension() {
+        None => "<无扩展名>".to_owned(),
+        Some(extension) => match extension.to_str() {
+            Some("") => "<无扩展名>".to_owned(),
+            Some(extension) => format!(".{extension}"),
+            None => "<非 Unicode 扩展名>".to_owned(),
+        },
     }
 }
 
@@ -147,6 +154,18 @@ mod tests {
         assert_eq!(drop_extension_label(Path::new("/tmp/take.mp3")), ".mp3");
         assert_eq!(drop_extension_label(Path::new("/tmp/take.MP3")), ".MP3");
         assert_eq!(drop_extension_label(Path::new("/tmp/take")), "<无扩展名>");
+    }
+
+    /// 审计 238 O3：有扩展名但非 UTF-8 时标 `<非 Unicode 扩展名>`，
+    /// 不误报 `<无扩展名>`（Windows 侧逻辑同形，此处以 Unix 构造验证）。
+    #[cfg(unix)]
+    #[test]
+    fn non_unicode_extension_is_not_reported_as_missing() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+        let path = Path::new(OsStr::from_bytes(b"/tmp/take.\xff\xfe"));
+        assert_eq!(drop_extension_label(path), "<非 Unicode 扩展名>");
+        assert_eq!(drop_route(path), DropRoute::Unsupported);
     }
 
     /// 判据 5：人读清单由常量生成，必须逐项点到全部接受面（漏项即红）。

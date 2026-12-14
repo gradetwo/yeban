@@ -44,7 +44,9 @@ allow = [
     "OFL-1.1",
     # BSL-1.0 (Boost Software License 1.0): OSI 认证 + FSF Free/Libre + 宽松 + GPLv3 兼容
     # (无任何额外限制)。它由 clipboard-win / error-code 引入, 来源链路是
-    # arboard(剪贴板) <- winit/slint, 且仅在 Windows 目标上参与编译。
+    # arboard(剪贴板) 的 Windows 后端; arboard 本身由 yeban-app 无条件声明
+    # (无 target 限定, 全平台参与编译), 只有 clipboard-win/error-code 这两个
+    # Windows 后端 crate 仅在 Windows 目标上参与编译。
     # 不属于 AGENTS.md §2 红线 2 禁止的"非商业限制/专有不可再分发/与 GPLv3 不兼容"任何一类。
     "BSL-1.0",
     # Unlicense: OSI 认证 + FSF Free/Libre + 公有领域等效奉献 + 与 GPLv3 兼容(无额外限制)。

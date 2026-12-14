@@ -49,7 +49,8 @@ sha2 = { version = "0.11.0" }
 # 出处：T-FIX-470 引入（锁文件用 `same_file::Handle` 比设备 + inode；T-ISS-MWX2YP1L）；
 # 1.0.6 早已在树里（walkdir 的传递依赖 + yeban-mcp 的直接依赖），登记到根表不新增包。
 same-file = "1.0"
-# 救援面板逐条原因要复制到系统剪贴板；`arboard` 已由 slint/winit 传递引入，
+# 救援面板逐条原因与 toast「复制详情」要复制到系统剪贴板（同一 helper）；
+# `arboard` 已由 slint/winit 传递引入，
 # 这里只补一条直接边（版本仍由本清单唯一持有）。
 arboard = { version = "3.6", default-features = false }
 # 注意: rand_xoshiro 目前**没有**任何成员引用 —— yeban-model 与 yeban-theory 都选择手写

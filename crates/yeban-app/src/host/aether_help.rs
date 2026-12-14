@@ -5315,6 +5315,14 @@ pub(super) fn missing_reasons_text(item: &crate::missing_sounds::MissingSound) -
 /// 本身即「历史与云端一并排除」的总开关，arboard 因此不建议再调另两项；这里仍按
 /// 审计 181 D1 三项齐置——多写的两个格式幂等、不改变结果，也免除对 umbrella 语义
 /// 变化的依赖。
+/// Windows 剪贴板文本的换行归一（审计 238 O2）：先把既有 CRLF 收回 LF，
+/// 再统一展开为 CRLF，避免双 CR；无换行文本原样。纯函数，判据在非
+/// Windows 上也跑（`cfg(test)`），生产路径只有 Windows 拷贝入口使用。
+#[cfg(any(windows, test))]
+fn clipboard_text_for_windows(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\n', "\r\n")
+}
+
 #[cfg(windows)]
 pub(super) fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
     use arboard::SetExtWindows;
@@ -5324,7 +5332,7 @@ pub(super) fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
         .exclude_from_history()
         .exclude_from_cloud()
         .exclude_from_monitoring()
-        .text(text.to_owned())
+        .text(clipboard_text_for_windows(text))
         .map_err(|error| error.to_string())
 }
 
@@ -5335,6 +5343,21 @@ pub(super) fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
     clipboard
         .set_text(text.to_owned())
         .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod clipboard_text_tests {
+    use super::clipboard_text_for_windows;
+
+    /// 审计 238 O2：LF 展开 CRLF、既有 CRLF 不双 CR、混合与无换行各归其位。
+    #[test]
+    fn windows_clipboard_text_normalizes_line_endings() {
+        assert_eq!(clipboard_text_for_windows("a\nb\n"), "a\r\nb\r\n");
+        assert_eq!(clipboard_text_for_windows("a\r\nb\r\n"), "a\r\nb\r\n");
+        assert_eq!(clipboard_text_for_windows("a\r\nb\nc"), "a\r\nb\r\nc");
+        assert_eq!(clipboard_text_for_windows("no newline"), "no newline");
+        assert_eq!(clipboard_text_for_windows(""), "");
+    }
 }
 
 /// 一行下面那句提示：说清"这条轨是哪种乐器、有几种走法"。
