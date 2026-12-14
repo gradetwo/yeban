@@ -4538,7 +4538,11 @@ thread_local! {
 
 /// 分轨导出目录：**用户可预期、且不会被系统清理**的固定位置。
 pub fn stems_output_dir() -> std::path::PathBuf {
-    if let Ok(profile) = std::env::var("USERPROFILE")
+    // Windows 才有 `Documents\Yeban\stems` 这个落点；macOS / Linux 一律走临时目录 ——
+    // 只按 `USERPROFILE` 是否存在分支会让在 Linux 上设了该变量的用户被带到一个手册
+    // 承诺「不会发生」的目录（九语 ch08 的固定目录段就是这么写的）。
+    if cfg!(windows)
+        && let Ok(profile) = std::env::var("USERPROFILE")
         && !profile.trim().is_empty()
     {
         return std::path::Path::new(&profile)
@@ -4547,6 +4551,19 @@ pub fn stems_output_dir() -> std::path::PathBuf {
             .join("stems");
     }
     std::env::temp_dir().join("yeban-stems")
+}
+
+/// 固定分轨目录，且**先建出来**再交给文件夹选择器。
+///
+/// rfd 在 Windows 上按 `SHCreateItemFromParsingName` 解析 `in_directory` 的路径，
+/// 目录不存在时它直接跳过 `SetFolder`，选择器于是打开在系统默认位置 —— 与九语 ch08
+/// 「在固定默认目录打开，你也可以另选文件夹」的承诺相反。macOS / Linux 的实现同样
+/// 只在目录存在时用得上这个起点。因此起点目录的创建是选择器调用前的**前置条件**，
+/// 失败必须由调用方响亮报告，不能静默地让选择器落到别处。
+pub fn ensure_stems_output_dir() -> std::io::Result<std::path::PathBuf> {
+    let dir = stems_output_dir();
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
 }
 
 /// 分轨导出要传给后端的 `project_path`（T-FIX-422，相对 SFZ 的解析根＋护栏基准）。

@@ -2536,6 +2536,7 @@ pub use roll_editing::debug_tools_flag;
 pub use roll_editing::delete_ops_for;
 pub use roll_editing::duplicate_clip_placement_ops_for;
 pub use roll_editing::duplicate_ops_for;
+pub use roll_editing::ensure_stems_output_dir;
 pub use roll_editing::fit_window_to_work_area;
 pub use roll_editing::humanize_clip_ops_for;
 pub use roll_editing::language_reselect_needed;
