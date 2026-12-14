@@ -192,7 +192,12 @@ try_lock()/try_lock_shared()  失败 -> 返回 Err, **不删锁文件**（失败
 | ⑭ | `the_only_contract_code_for_lock_contention_is_project_locked` | 只用 `PROJECT_LOCKED`；联集仍是 20 值 |
 | ⑮ | `an_unsupported_platform_is_refused_through_the_implementation_exit` | 平台不支持走 JSON-RPC `-32005`（**映射判据**；真机判据见 P3） |
 
-### 4.1 跨进程是怎么"真做"的（不是 `sleep` 猜时间）
+### 4.1 跨进程是怎么"真做"的（不是 `sleep` 猜时间）（⚠ 已失效，2026-12-15 订正）
+
+> **失效注记（T-FIX-2019648，活尖端 `c6caea84` 实测）**：本节所述
+> `tests/lock_advisory.rs` 与 `YEBAN_LOCK_TEST_CHILD` 握手机制**已不在树中**
+> （全仓无 `lock_advisory` 文件、该变量零读取处）。以下为当时的实现记录，
+> 保留作历史，勿按现行判据引用。
 
 `tests/lock_advisory.rs` 用 `std::process::Command` **重新执行本测试二进制**，
 子进程里跑的是**真实的 `Dispatcher` + `yeban_open_project`**（和 `yeban-mcp` 二进制同一条代码路径）：

@@ -168,7 +168,19 @@ C/C++ 混合。
 （2026-12-07 补注：本节所述缺口已不存在——活尖端 `op.oneOf` 82 支与枚举 82 变体集合相等，
 见 §3.1 D12 补注；本节是合并时的历史记录。）
 
-### M7 —— 属性测试的规模由环境变量与 CI 决定
+### M7 —— 属性测试的规模由环境变量与 CI 决定（⚠ 已失效，2026-12-15 订正）
+
+> **失效注记（T-FIX-2019648，活尖端 `c6caea84` 实测）**：本节所述机制
+> **已不存在**。`YEBAN_PROPTEST_CASES` 在 `crates/` 与 `scripts/` 零读取处；
+> `yeban-model` 内已无任何 `proptest!` 用法（仅 `Cargo.toml` 留 dev-dependency），
+> 10,000 步逆向守恒测试与 `sequence_steps()` / `CI_SEQUENCE_STEPS` 均不在树中，
+> CI 也不会自动放大到 10,000 步。现行全仓 proptest 只在
+> `yeban-decode/src/propcheck.rs`（`cases: 256` 硬编码）与
+> `yeban-theory/tests/properties.rs`（`with_cases(256/512/192/96)` 硬编码），
+> 无环境变量控制。`MUST-GATE-010` 的 10,000 步要求仍在规范中
+> （`docs/YEBAN_ENGINEERING_IMPLEMENTATION_ROADMAP.md`），但当前**无对应判据在跑**；
+> 恢复该判据需重新接线，不在本订正范围。以下为合并时（2026-10-05）的历史记录，
+> 勿按现行口径执行。
 
 - `YEBAN_PROPTEST_CASES=<n>` 显式指定操作序列长度；
 - 否则若存在 `CI` 环境变量 → `10_000` 步（满足 `MUST-GATE-010` 的"10,000 步"）；
@@ -285,11 +297,13 @@ export CARGO_HOME=/Users/crow/work/music/.cargo-home RUSTUP_TOOLCHAIN=stable
 bash scripts/dev/cargo-local.sh fmt --all                                  # exit 0
 # 2) clippy（零告警）
 bash scripts/dev/cargo-local.sh clippy -p yeban-model --all-targets -- -D warnings   # exit 0
-# 3) 测试（本机 128 步）
+# 3) 测试（⚠ 2026-12-15 订正：YEBAN_PROPTEST_CASES 已无读取处，见 M7 失效注记；
+#    下行变量不产生任何效果，保留仅为历史命令原样）
 YEBAN_PROPTEST_CASES=128 bash scripts/dev/cargo-local.sh test -p yeban-model
 #    -> 静态属性计数：763 个 #[test]（src 405 + tests 358）+ 0 个 #[tokio::test]
 #       （2026-12-07 活尖端实测；口径见 §1 测试映射。合并时为 86 个。）
-# 4) CI 档规模（10,000 步 × 32 cases）
+# 4) CI 档规模（⚠ 已失效：现行无 10,000 步判据，CI=true 不放大，见 M7 失效注记；
+#    下行仅为历史命令原样）
 CI=true bash scripts/dev/cargo-local.sh test -p yeban-model                 # 约 16s, 全绿
 # 5) 强制门禁（fmt + 20 条红线守卫 + clippy -D warnings + test）
 bash scripts/gates/run-gates.sh crate yeban-model                          # exit 0, "门禁通过"

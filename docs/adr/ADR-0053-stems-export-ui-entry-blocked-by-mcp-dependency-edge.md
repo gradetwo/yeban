@@ -62,7 +62,7 @@
    `stems-drain-requested` 回调回到 UI 线程落界面 —— 逐字复用 `src/host.rs:7384-7440` 与
    `:3011/:3066` 那两处已有的 `*-drain-requested` 跨线程形状。
 3. **落点**：`host::wire_stems_export` ⇒ `yeban_mcp::domain::stems::{validate, export, write}`，
-   目录由宿主给（`YEBAN_UI_EXPORT_STEMS_DIR`，缺省 `ui-stems`），回执字段与工具面对齐（`stems[]` / `skippedTracks[]` / `stemsBasis.renders`）。
+   目录由宿主给（`YEBAN_UI_EXPORT_STEMS_DIR`，缺省 `ui-stems`），回执字段与工具面对齐（`stems[]` / `skippedTracks[]` / `stemsBasis.renders`）。（⚠ 2026-12-15 订正 T-FIX-2019648：`YEBAN_UI_EXPORT_STEMS_DIR` 是本 ADR 的**规划名、未落地**，代码零读取处；现行分轨落点由 `stems_output_dir()` 决定——Windows 为 `%USERPROFILE%\Documents\Yeban\stems`，macOS/Linux 为系统临时目录下 `yeban-stems`，见 `crates/yeban-app/src/host/roll_editing.rs:4541-4553`，无环境变量覆盖。）
 4. **⛔ 不另写分轨渲染器**：这一条是本票的硬要求，也正是它把自己逼进了下面的死路。
 
 工作区里那份未提交的 `.slint` 改动（三文件 ＋88 行：`ui/app.slint` / `ui/console/console_tabs.slint` /

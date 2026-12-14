@@ -156,6 +156,11 @@
 - `[UI-TEST-003]`（UI/UX 规范 §12.1）
   `SLINT_BACKEND=headless YEBAN_UI_TEST_PORT=9315 ./target/debug/yeban-app --headless`
 
+> ⚠ 2026-12-15 订正（T-FIX-2019648）：上两条是规范原文引用，其中
+> `YEBAN_UI_TEST_PORT` **无实现对应、设了也不生效**——ARCH 现行口径为
+> 「UI 测试端口不设固定值：由系统动态分配（端口 0），绑定后回读实际端口」
+> （`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md:229`）。勿把该变量当可用开关。
+
 实测（第 2 节第 10 条）：`SLINT_BACKEND` 只认 `qt` / `winit` / `linuxkms`（+ 渲染器后缀）。
 **`headless` 不是 Slint 的后端名。** 规范自己也预见到了上游能力不足（§12.1 末段与 `ARCH-SLINT-001`
 都写了"若 Slint 内部 headless 变种存在环境局限，系统以自研 `yeban-ui-test-port` / `yeban-ui-mcp` 兜底"）。
