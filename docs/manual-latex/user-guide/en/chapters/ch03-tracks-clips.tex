@@ -423,7 +423,7 @@ panel puts the plug-ins (VST3 and CLAP, plus an optional ysfx/JSFX injection slo
         panel); the scan count adds both kinds together. A broken module does not
         abort the whole scan but
         stays in the list as a red Failed row with its reason.
-        CLAP instruments and effects are listed in the same table from that same scan pass over the same directories.
+        CLAP instruments and effects are listed in the same table from that same scan pass over the same directories. That field is session state: closing and reopening the panel keeps the directories as typed, and only restarting the app clears them --- they are written neither to \texttt{settings.json} nor to the project file.
   \item \textbf{Load}: select a Usable row and click Load to current track. Loading
         performs a validation load; the original error appears in the red error row
         and no other default plugin is substituted. You can also enter a \texttt{.jsfx} path to inject it into ysfx (optional, GUI only); see ch07 of the instruments manual for details.

@@ -420,7 +420,7 @@ vacía. El diálogo «Plug-in y ARA» muestra los plugins (VST3 y CLAP, además 
         escaneo adicionales» (separados por punto y coma) y pulse «Escanear». La
         app también lee las ubicaciones VST3 y CLAP estándar (el CLAP solo se
         carga desde este panel); el recuento abarca ambos tipos. Un módulo roto no
-        aborta todo el escaneo, sino que queda como fila roja «Error: <motivo>» con su motivo.
+        aborta todo el escaneo, sino que queda como fila roja «Error: <motivo>» con su motivo. Ese campo es estado de sesión: cerrar y reabrir el panel deja los directorios escritos tal cual, y solo se borran al reiniciar la app --- no se escriben en \texttt{settings.json} ni en el archivo de proyecto.
   \item \textbf{Cargar}: seleccione una fila «Disponible» y pulse «Cargar en la
         pista actual». La carga hace una carga de validación; el error original
         aparece en la fila roja y no se sustituye por otro plugin predeterminado. También puede escribir una ruta \texttt{.jsfx} para inyectarla en ysfx (opcional, solo GUI); véase el capítulo ch07 del manual de instrumentos.
