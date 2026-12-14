@@ -6447,3 +6447,6 @@ msgstr "La duplicación no tuvo efecto: no hay ningún proyecto abierto."
 
 msgid "已复制轨道「{}」为「{}」（Ctrl+Z 可撤销）"
 msgstr "Pista «{}» duplicada como «{}» (Ctrl+Z para deshacer)"
+
+msgid "[yeban-app] 复制轨：权威会话此刻没有活跃工程"
+msgstr "[yeban-app] duplicar pista: la sesión autoritativa no tiene ningún proyecto activo ahora"

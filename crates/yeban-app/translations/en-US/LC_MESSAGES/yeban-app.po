@@ -6448,3 +6448,6 @@ msgstr "Track duplication did not take effect: no project is open."
 
 msgid "已复制轨道「{}」为「{}」（Ctrl+Z 可撤销）"
 msgstr "Duplicated track “{}” as “{}” (Ctrl+Z to undo)"
+
+msgid "[yeban-app] 复制轨：权威会话此刻没有活跃工程"
+msgstr "[yeban-app] duplicate track: the authoritative session has no active project right now"

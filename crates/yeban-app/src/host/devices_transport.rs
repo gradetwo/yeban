@@ -1929,7 +1929,7 @@ pub fn wire_track_strip(ui: &MainWindow, port: &Rc<UndoPort>) {
     on_ui!(ui, on_track_duplicate, weak, port, move || {
         let ui = upgrade_ui!(weak);
         if !port.has_project() {
-            eprintln!("[yeban-app] 复制轨：权威会话此刻没有活跃工程");
+            crate::etr!("[yeban-app] 复制轨：权威会话此刻没有活跃工程");
             report_notice(
                 &ui,
                 &crate::tr!("复制轨道没有生效：当前没有打开工程。"),
