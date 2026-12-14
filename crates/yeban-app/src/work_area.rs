@@ -246,6 +246,10 @@ pub fn resolve_restore_area(
 ///   时副屏的负坐标因此能原样恢复）。
 /// - `area` 是保存位置所在显示器的可用内容区（物理）；给了才夹，且夹的
 ///   范围就是那块屏 ⇒ 副屏上的窗口不会被推回主屏。
+/// - 有工作区时恢复尺寸不低于 [`MIN`]：保存几何折出的逻辑尺寸更小（例如
+///   800×600 物理 @150% ⇒ 约 533×400 逻辑）就抬到 `MIN`；工作区本身装不下
+///   `MIN` 时下限以工作区逻辑尺寸为准，绝不超界（T-FIX-2019591）。无工作区
+///   时不抬、不夹，尺寸与位置原样保留。
 #[must_use]
 pub fn plan_restored_placement(
     saved_size: (u32, u32),
@@ -279,9 +283,12 @@ pub fn plan_restored_placement(
         height: f64::from(area.height) / current,
     };
     let before = (size, pos);
+    // 恢复尺寸下限：min(MIN, 工作区逻辑尺寸)——小尺寸抬到 MIN，工作区
+    // 装不下 MIN 时以工作区为准不超界（T-FIX-2019591）。
+    let floor = (MIN.0.min(logical.width), MIN.1.min(logical.height));
     size = (
-        size.0.min(logical.width).max(1.0),
-        size.1.min(logical.height).max(1.0),
+        size.0.min(logical.width).max(floor.0),
+        size.1.min(logical.height).max(floor.1),
     );
     pos = (
         pos.0.clamp(
@@ -356,7 +363,7 @@ pub fn client_area_for(pos: (i32, i32), size: (u32, u32), ui_scale: f32) -> Opti
 }
 
 /// 保存矩形与给定区域是否有交集（半开区间；零尺寸不算）。
-#[cfg(any(not(windows), test))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux", test))]
 fn intersects(area: PhysicalArea, pos: (i32, i32), size: (u32, u32)) -> bool {
     if size.0 == 0 || size.1 == 0 || area.width == 0 || area.height == 0 {
         return false;
@@ -476,12 +483,21 @@ fn work_area_around(pos: (i32, i32), size: (u32, u32)) -> Option<PhysicalArea> {
     if width <= 0 || height <= 0 {
         return None;
     }
-    Some(PhysicalArea {
+    let area = PhysicalArea {
         x: info.rcWork.left,
         y: info.rcWork.top,
         width: width as u32,
         height: height as u32,
-    })
+    };
+    if !intersects(area, pos, size) {
+        // 与 macOS 同口径：完全离屏退到最近屏夹取必须响亮，不能静默改落点
+        // （T-FIX-2019591）。
+        eprintln!(
+            "yeban: 保存的窗口矩形 pos={pos:?} size={size:?} 不在任何显示器可用区内，按最近的显示器夹取：{:?}",
+            area
+        );
+    }
+    Some(area)
 }
 
 #[cfg(target_os = "macos")]
@@ -881,12 +897,108 @@ mod tests {
 
     #[test]
     fn negative_position_on_left_screen_survives_restore() {
+        // 保存 1600×900 @150% ⇒ 逻辑约 1067×600，低于 MIN ⇒ 抬到 1200×700
+        // （T-FIX-2019591）；左屏逻辑区 1280×720 装得下，负 x 照旧保留，
+        // y 收进区内（720 − 700 = 20）。
         let placement =
             plan_restored_placement((1600, 900), (-1900, 40), Some(1.5), 1.5, Some(LEFT_SCREEN));
         assert!(placement.area_found);
-        assert!(!placement.clamped, "副屏上的窗口不该被改写");
-        assert_eq!(placement.pos, (-1900.0 / 1.5, 40.0 / 1.5));
-        assert_eq!(placement.size, (1600.0 / 1.5, 900.0 / 1.5));
+        assert!(placement.clamped, "尺寸抬到 MIN 必须标 clamped 供写回");
+        assert_eq!(placement.pos, (-1900.0 / 1.5, 20.0));
+        assert_eq!(placement.size, MIN);
+    }
+
+    /// T-FIX-2019591 审计原例：保存 800×600 物理 @150% ⇒ 逻辑约 533×400，
+    /// 有工作区时抬到 MIN，不再恢复出低于最小尺寸的窗口。
+    #[test]
+    fn restored_size_below_minimum_is_raised_to_min() {
+        let placement = plan_restored_placement(
+            (800, 600),
+            (0, 0),
+            Some(1.5),
+            1.5,
+            Some(PhysicalArea {
+                x: 0,
+                y: 0,
+                width: 1920,
+                height: 1080,
+            }),
+        );
+        assert!(placement.area_found);
+        assert!(placement.clamped);
+        assert_eq!(placement.size, MIN);
+        assert_eq!(placement.pos, (0.0, 0.0));
+    }
+
+    /// 工作区装不下 MIN：下限以工作区为准，尺寸抬满工作区但不超界，
+    /// 落点随之收进区内。
+    #[test]
+    fn small_work_area_caps_the_minimum_floor() {
+        let placement = plan_restored_placement(
+            (800, 600),
+            (10, 10),
+            Some(1.0),
+            1.0,
+            Some(PhysicalArea {
+                x: 0,
+                y: 0,
+                width: 1000,
+                height: 600,
+            }),
+        );
+        assert!(placement.clamped);
+        assert_eq!(placement.size, (1000.0, 600.0));
+        assert_eq!(placement.pos, (0.0, 0.0));
+    }
+
+    /// 正常尺寸（不低于 MIN、装得进工作区）原样恢复，clamped 为假。
+    #[test]
+    fn normal_restored_size_is_unchanged() {
+        let placement = plan_restored_placement(
+            (1600, 900),
+            (100, 50),
+            Some(1.0),
+            1.0,
+            Some(PhysicalArea {
+                x: 0,
+                y: 0,
+                width: 1920,
+                height: 1080,
+            }),
+        );
+        assert!(placement.area_found);
+        assert!(!placement.clamped);
+        assert_eq!(placement.size, (1600.0, 900.0));
+        assert_eq!(placement.pos, (100.0, 50.0));
+    }
+
+    /// 只有一维低于 MIN：只抬那一维，另一维不动。
+    #[test]
+    fn only_the_below_minimum_dimension_is_raised() {
+        let placement = plan_restored_placement(
+            (1600, 600),
+            (0, 0),
+            Some(1.0),
+            1.0,
+            Some(PhysicalArea {
+                x: 0,
+                y: 0,
+                width: 1920,
+                height: 1080,
+            }),
+        );
+        assert!(placement.clamped);
+        assert_eq!(placement.size, (1600.0, MIN.1));
+    }
+
+    /// 无工作区：不抬、不夹，小尺寸与负坐标原样保留（既定口径不变）。
+    #[test]
+    fn no_area_keeps_below_minimum_size_as_is() {
+        let placement = plan_restored_placement((800, 600), (-1900, 40), Some(1.0), 1.0, None);
+        assert!(!placement.area_found);
+        assert!(!placement.clamped);
+        assert_eq!(placement.size, (800.0, 600.0));
+        assert_eq!(placement.pos, (-1900.0, 40.0));
     }
 
     #[test]
@@ -915,6 +1027,9 @@ mod tests {
 
     #[test]
     fn missing_saved_scale_falls_back_to_current_scale() {
+        // 无保存缩放比 ⇒ 按当前 2.0 折：1600×900 ⇒ 逻辑 800×450；工作区逻辑
+        // 960×540 装不下 MIN，下限以工作区为准 ⇒ 抬满 960×540、落点收回原点
+        // （T-FIX-2019591）。
         let placement = plan_restored_placement(
             (1600, 900),
             (100, 100),
@@ -927,8 +1042,9 @@ mod tests {
                 height: 1080,
             }),
         );
-        assert_eq!(placement.size, (800.0, 450.0));
-        assert_eq!(placement.pos, (50.0, 50.0));
+        assert!(placement.clamped);
+        assert_eq!(placement.size, (960.0, 540.0));
+        assert_eq!(placement.pos, (0.0, 0.0));
     }
 
     #[test]
