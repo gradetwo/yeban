@@ -28,7 +28,7 @@ Le menu Track propose trois entrées de création :
 Les deux entrées de création ne sont pas libellées pareil : le menu de piste dit «+ Nouvelle piste d'envoi auxiliaire», le menu supérieur «+ Nouvelle piste de bus auxiliaire», et les deux créent la même piste \texttt{AuxReturn} ; le volume de mixage parle de piste de bus auxiliaire, ce chapitre de piste de retour auxiliaire.
 
 Le modèle possède aussi une piste de bus master intégrée (\texttt{TrackKind::Master}). Le système n'en compte
-qu'une : elle n'est pas proposée comme entrée de création, le menu n'a aucune entrée pour elle, et \texttt{addTrack}
+qu'une : elle n'est pas proposée comme entrée de création, le menu n'a aucune entrée pour elle, et la forme \texttt{kind} = \texttt{addTrack} dans \texttt{ops[]} de \texttt{yeban\_edit\_notes}
 côté MCP avec \texttt{Master} est refusé bruyamment, en nommant la piste de bus master existante, au lieu de créer
 silencieusement une seconde piste.
 
@@ -79,7 +79,7 @@ L'étiquette de couleur est la couleur d'identité de la piste, pas un état d'e
 
 Dans l'interface de bureau, une valeur illégale ou absente retombe toujours sur le bleu-gris profond de la branche de marque \texttt{\#2C3A63} (branche brand de \texttt{Tokens.line-strong}) ; le line-strong du thème yeban par défaut est \texttt{\#3B3E42}/\texttt{\#525963}, ce n'est pas la même couleur. Le TUI réutilise le même analyseur, mais une valeur absente ou illégale retombe sur sa palette à six emplacements, pas sur \texttt{\#2C3A63}. La couleur de repli tourne selon l'ordre des pistes en \texttt{slot\%6} ; les six couleurs sont fixes. Les sept couleurs de rôle \texttt{track-*} du thème ne servent qu'à la démonstration et à la décoration de l'interface ; le projet ne stocke que le repère de chaque piste, ce ne sont pas des préréglages utilisateur.
 
-Pour changer une couleur, utilisez \texttt{setTrackColor} via MCP (\texttt{null} efface, avec retour à \texttt{\#2C3A63}), ou modifiez \texttt{TrackV3.color} de la piste dans \texttt{project.json}. Notez que \texttt{.yeban} est un conteneur ZIP et que \texttt{project.json} se trouve à l'intérieur ; pour l'éditer directement, décompressez d'abord le conteneur, puis reconditionnez-le.
+Pour changer une couleur, utilisez la forme \texttt{kind} = \texttt{setTrackColor} dans \texttt{ops[]} de \texttt{yeban\_edit\_notes} via MCP (\texttt{null} efface, avec retour à \texttt{\#2C3A63}), ou modifiez \texttt{TrackV3.color} de la piste dans \texttt{project.json}. Notez que \texttt{.yeban} est un conteneur ZIP et que \texttt{project.json} se trouve à l'intérieur ; pour l'éditer directement, décompressez d'abord le conteneur, puis reconditionnez-le.
 
 Le changement de couleur passe uniquement par MCP : la couleur est écrite par la forme dans \texttt{ops[]} de \texttt{yeban\_edit\_notes} dont le \texttt{kind} est \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} est obligatoire, et \texttt{null} l'efface avec retour au \texttt{\#2C3A63} fixe (même chaîne de repli qu'un champ absent ou illégal). L'interface n'offre ni pipette ni bouton « changer la couleur ».
 Il n'y a pas non plus de palette prédéfinie : le champ couleur d'une nouvelle piste est vide (\texttt{None}) et retombe sur \texttt{\#2C3A63} tant qu'il n'est pas défini ; les seules valeurs inscriptibles sont les chaînes hexadécimales libres ci-dessus. Il n'existe pas non plus d'option d'icône de piste : les pistes n'ont ni champ d'icône ni sélecteur d'icônes, leur identité tient au nom et à la couleur seuls.

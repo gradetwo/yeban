@@ -31,7 +31,7 @@ Das Spurmenü bietet drei Erstellungseinträge:
 Die beiden Anlagewege sind unterschiedlich beschriftet: das Spurnmenü sagt „+ Neue Aux-Send-Spur“, das obere Menü „+ Neue Aux-Bus-Spur“, und beide legen dieselbe \texttt{AuxReturn}-Spur an; der Mixing-Band nennt sie Aux-Bus-Spur, dieses Kapitel Aux-Return-Spur.
 
 Das Modell hat außerdem eine eingebaute Master-Bus-Spur (\texttt{TrackKind::Master}). Es gibt genau einen
-Master-Bus: Er wird nicht als Erstellungseintrag angeboten, das Menü hat keinen Eintrag dafür, und \texttt{addTrack}
+Master-Bus: Er wird nicht als Erstellungseintrag angeboten, das Menü hat keinen Eintrag dafür, und die Form \texttt{kind} = \texttt{addTrack} in \texttt{ops[]} von \texttt{yeban\_edit\_notes}
 über MCP mit \texttt{Master} wird laut abgelehnt und nennt die vorhandene Master-Bus-Spur, statt still eine zweite
 anzulegen.
 
@@ -84,7 +84,7 @@ Die Spur-Farbmarke ist die Identitätsfarbe der Spur, kein Aufnahme- oder Wieder
 
 In der Desktop-Oberfläche fällt ein ungültiger oder fehlender Wert immer auf das tiefe Blaugrau des Markenzweigs \texttt{\#2C3A63} zurück (Brand-Zweig von \texttt{Tokens.line-strong}); das line-strong des Standard-Yeban-Themes ist \texttt{\#3B3E42}/\texttt{\#525963} und damit anders. Die TUI nutzt denselben Parser, fällt bei fehlenden oder ungültigen Werten aber auf ihre Sechs-Slot-Palette zurück, nicht auf \texttt{\#2C3A63}. Die Rückfallfarbe rotiert nach Spurreihenfolge als \texttt{slot\%6}; die sechs Farben sind fest. Die sieben \texttt{track-*}-Rollenfarben des Themes dienen nur der Demonstration und Oberflächendekoration; das Projekt speichert nur den Farbmarke je Spur, sie sind keine Benutzervorlagen.
 
-Zum Ändern nutzen Sie MCP \texttt{setTrackColor} (\texttt{null} löscht und fällt auf \texttt{\#2C3A63} zurück) oder bearbeiten \texttt{TrackV3.color} der Spur in \texttt{project.json}. Beachten Sie: \texttt{.yeban} ist ein ZIP-Container und \texttt{project.json} liegt darin; zum direkten Bearbeiten zuerst entpacken und danach wieder packen.
+Zum Ändern nutzen Sie die Form \texttt{kind} = \texttt{setTrackColor} in \texttt{ops[]} von MCP \texttt{yeban\_edit\_notes} (\texttt{null} löscht und fällt auf \texttt{\#2C3A63} zurück) oder bearbeiten \texttt{TrackV3.color} der Spur in \texttt{project.json}. Beachten Sie: \texttt{.yeban} ist ein ZIP-Container und \texttt{project.json} liegt darin; zum direkten Bearbeiten zuerst entpacken und danach wieder packen.
 
 Umfärben geht ausschließlich über MCP: Die Farbe schreibt die Form in \texttt{ops[]} von \texttt{yeban\_edit\_notes}, deren \texttt{kind} \texttt{setTrackColor} ist (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} ist Pflicht, \texttt{null} löscht sie und fällt auf das feste \texttt{\#2C3A63} zurück (dieselbe Rückfallkette wie bei fehlendem oder ungültigem Feld). Die Oberfläche hat weder Farbwähler noch eine Schaltfläche „Farbe ändern“.
 

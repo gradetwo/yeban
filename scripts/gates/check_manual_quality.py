@@ -537,6 +537,50 @@ EXPECTED_HELP_TOPICS = {
 SUBSECTION_RE = re.compile(r"(?<!\\)\\subsection\{")
 
 
+HELP_ANCHOR_CTOR_RE = re.compile(r'HelpAnchor::(?:chapter|entry|external|present|missing)\(\s*"([a-z0-9-]+)"(?:\s*,\s*"[^"]*")?\s*\)')
+# 显式豁免：登记在 HELP-MAP 但**不**在 manual.rs 注册的锚点，必须写明理由。
+HELP_ANCHOR_ALLOWLIST: dict[str, str] = {}
+
+
+def check_help_anchors_resolvable(root: Path) -> list[str]:
+    """Every help anchor printed in the tables must resolve in manual.rs (裁决 4951).
+
+    The table-vs-table checks only compare registries with each other, so a topic
+    registered everywhere but absent from `HELP_ANCHORS` passes them while the
+    reader gets an empty help panel (`resolve_help_anchor` returns `None`).
+    """
+    repo = root.parent.parent
+    manual = repo / "crates/yeban-app/src/manual.rs"
+    if not manual.is_file():
+        return [f"manual.rs not found at {manual}; cannot verify help anchors"]
+    known = set(HELP_ANCHOR_CTOR_RE.findall(manual.read_text(encoding="utf-8")))
+    failures: list[str] = []
+    guide = root / "user-guide"
+    tables = [guide / "HELP-MAP.tsv"]
+    tables += [guide / lang / "HELP-MAP.tsv" for lang in LANGUAGES]
+    for table in tables:
+        if not table.is_file():
+            continue
+        for _chapter, _label, anchor in _help_map_rows(table):
+            if anchor in known or anchor in HELP_ANCHOR_ALLOWLIST:
+                continue
+            failures.append(
+                f"{table.relative_to(root)}: anchor {anchor!r} has no HelpAnchor in manual.rs"
+            )
+    for lang in LANGUAGES:
+        chapter_dir = guide / lang / "chapters"
+        if not chapter_dir.is_dir():
+            continue
+        for chapter in sorted(chapter_dir.glob("ch*.tex")):
+            for _label, anchor in HELP_ROW_RE.findall(chapter.read_text(encoding="utf-8")):
+                if anchor in known or anchor in HELP_ANCHOR_ALLOWLIST:
+                    continue
+                failures.append(
+                    f"{lang}/{chapter.name}: anchor {anchor!r} has no HelpAnchor in manual.rs"
+                )
+    return failures
+
+
 def check_user_guide_help_topic_counts(root: Path) -> list[str]:
     """Chapter subsections, chapter-end table and HELP-MAP counts must agree.
 
@@ -901,6 +945,10 @@ def main() -> int:
     crossref_failures = check_user_guide_help_map_crossrefs(root)
     print(f"[help-map] cross-reference failures={len(crossref_failures)}")
     failures.extend(crossref_failures)
+
+    resolvable_failures = check_help_anchors_resolvable(root)
+    print(f"[help-map] manual.rs resolve failures={len(resolvable_failures)}")
+    failures.extend(resolvable_failures)
 
     count_failures = check_user_guide_help_topic_counts(root)
     print(f"[help-map] topic-count failures={len(count_failures)}")

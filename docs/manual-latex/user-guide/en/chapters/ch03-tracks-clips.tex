@@ -30,7 +30,7 @@ The Track menu offers three creation entries:
 The two creation entries are worded differently: the track menu says ``+ New Aux Send Track'', the top menu says ``+ New Aux Bus Track'', and both create the same \texttt{AuxReturn} track; the mixing volume calls it an aux bus track, this chapter calls it an aux return track.
 
 The model also has a built-in master bus track (\texttt{TrackKind::Master}). There is exactly one master bus in the
-system: it is not offered as a creation entry, the menu has no entry for it, and MCP \texttt{addTrack} with
+system: it is not offered as a creation entry, the menu has no entry for it, and the \texttt{kind} = \texttt{addTrack} form in \texttt{ops[]} of MCP \texttt{yeban\_edit\_notes} with
 \texttt{Master} is rejected loudly, naming the existing master bus track, instead of quietly creating a second one.
 
 A new track's default name is ``type prefix + existing tracks of the same kind + 1'': \texttt{MIDI 1}, \texttt{MIDI 2}, \ldots{} for MIDI tracks, \texttt{Audio 1}, \ldots{} for audio tracks and \texttt{Aux 1}, \ldots{} for aux bus tracks. Only tracks of the same kind are counted, so after a deletion a new track can end up with the same name as an existing one; names are not guaranteed unique. Creating a MIDI track also automatically inserts the built-in synthesizer in the first slot (slot 0), so the new track sounds right away; audio and aux bus tracks get no instrument inserted automatically.
@@ -85,7 +85,7 @@ The track color tag is the track's identity color, not a recording or playback s
 
 On the desktop interface an illegal or missing value always falls back to the brand-branch deep blue-grey \texttt{\#2C3A63} (the brand branch of \texttt{Tokens.line-strong}); the default yeban theme's line-strong is \texttt{\#3B3E42}/\texttt{\#525963}, which is different. The TUI reuses the same parser, but missing or illegal values fall back to its six-slot palette, not \texttt{\#2C3A63}. The fallback color rotates by track order as \texttt{slot\%6}; the six colors are fixed. The theme\'s seven \texttt{track-*} role colors serve only demonstration and interface decoration; the project stores only each track\'s swatch, and they are not user presets.
 
-To change a color, use MCP \texttt{setTrackColor} (\texttt{null} clears it, falling back to \texttt{\#2C3A63}), or edit the track's \texttt{TrackV3.color} in \texttt{project.json}. Note that \texttt{.yeban} is a ZIP container and \texttt{project.json} lives inside it; to edit it directly, unpack the container first and repack it afterwards.
+To change a color, use the \texttt{kind} = \texttt{setTrackColor} form in \texttt{ops[]} of MCP \texttt{yeban\_edit\_notes} (\texttt{null} clears it, falling back to \texttt{\#2C3A63}), or edit the track's \texttt{TrackV3.color} in \texttt{project.json}. Note that \texttt{.yeban} is a ZIP container and \texttt{project.json} lives inside it; to edit it directly, unpack the container first and repack it afterwards.
 
 Recoloring goes through MCP only: the color is written by the form in \texttt{ops[]} of \texttt{yeban\_edit\_notes} whose \texttt{kind} is \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} is required, and \texttt{null} clears it back to the fixed \texttt{\#2C3A63} (the same fallback chain as a missing or illegal field). The interface has no color picker and no "change color" button.
 

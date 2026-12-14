@@ -582,15 +582,20 @@ fn run_gui(
                 let _ = std::thread::Builder::new()
                     .name("yeban-startup-dev-enum".to_owned())
                     .spawn(move || {
-                        let available = yeban_engine::device::enumerate_output_devices()
-                            .map(|devices| {
-                                devices
-                                    .iter()
-                                    .map(|device| device.name.clone())
-                                    .collect::<Vec<_>>()
-                                    .join("、")
-                            })
-                            .unwrap_or_default();
+                        // T-FIX-2019498 D-04：`Err` 与「枚举成功但为空」不是一回事。折成
+                        // 空串后两者共用一句「枚举失败或当前无输出设备」，用户没法据此判断
+                        // 该查驱动还是该插设备，所以这里保留 `Result` 并分别落文案。
+                        let available = match yeban_engine::device::enumerate_output_devices() {
+                            Ok(devices) if devices.is_empty() => {
+                                yeban_app::tr!("（当前没有输出设备）").to_owned()
+                            }
+                            Ok(devices) => devices
+                                .iter()
+                                .map(|device| device.name.clone())
+                                .collect::<Vec<_>>()
+                                .join("、"),
+                            Err(_) => yeban_app::tr!("（枚举失败，状态未知）").to_owned(),
+                        };
                         let enriched = yeban_app::host::startup_device_open_failure_text(
                             &yeban_engine::device::DeviceError::NamedOutputDeviceUnavailable {
                                 name: missing_name,

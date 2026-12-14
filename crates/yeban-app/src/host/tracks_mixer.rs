@@ -4860,6 +4860,30 @@ pub fn wire_export_wav_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picker
     });
 }
 
+/// 一次设备枚举的结果状态（T-FIX-2019498，审计 214 D-01）。
+///
+/// 只关心一件事：清单是「枚举成功但为空」还是「枚举本身失败」。两者都得到空清单，
+/// 但后者不能说「设备不在场」——那是对硬件的错误断言，用户会照着去查一台好设备。
+/// 枚举状态是唯一事实源，选择器文案按它分叉，不再各自猜。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AudioEnumeration {
+    /// 枚举成功：清单里没有的设备，确实不在这台机器上。
+    Succeeded,
+    /// 枚举失败：清单为空只是因为没有结果，设备在不在未知。
+    Failed,
+}
+
+impl AudioEnumeration {
+    /// 由枚举结果得到状态；`Result` 是调用方手里唯一的真相。
+    #[must_use]
+    pub fn of<T>(result: &Result<T, yeban_engine::device::DeviceError>) -> Self {
+        match result {
+            Ok(_) => Self::Succeeded,
+            Err(_) => Self::Failed,
+        }
+    }
+}
+
 /// ⭐ **音频设置面板的选择器清单**（T-FIX-71）：标签与设备名两条平行数组
 pub struct AudioDeviceChoices {
     /// 给界面看的标签（第一项恒为「系统默认」）。
@@ -4872,7 +4896,11 @@ pub struct AudioDeviceChoices {
 
 /// ⭐ **纯函数**（T-FIX-71）：由枚举到的设备名与当前选择拼选择器清单。
 #[must_use]
-pub fn audio_device_choices(enumerated: &[String], selected: Option<&str>) -> AudioDeviceChoices {
+pub fn audio_device_choices(
+    enumerated: &[String],
+    selected: Option<&str>,
+    enumeration: AudioEnumeration,
+) -> AudioDeviceChoices {
     let mut labels = Vec::with_capacity(enumerated.len() + 2);
     let mut names: Vec<Option<String>> = Vec::with_capacity(enumerated.len() + 2);
     labels.push(crate::tr!("系统默认"));
@@ -4886,7 +4914,14 @@ pub fn audio_device_choices(enumerated: &[String], selected: Option<&str>) -> Au
         Some(want) => match names.iter().position(|name| name.as_deref() == Some(want)) {
             Some(index) => index,
             None => {
-                labels.push(crate::trf!("{}（未连接）", want));
+                // 枚举失败时不能断言「设备不在场」：那时清单本身是空的，
+                // 保存的设备可能只是没被列出来。两种状态两种口径，都走词表。
+                labels.push(match enumeration {
+                    AudioEnumeration::Failed => {
+                        crate::trf!("{}（枚举失败，状态未知）", want)
+                    }
+                    AudioEnumeration::Succeeded => crate::trf!("{}（未连接）", want),
+                });
                 names.push(Some(want.to_owned()));
                 names.len() - 1
             }
@@ -5041,8 +5076,28 @@ pub(super) fn degraded_device_pairs(
         .collect()
 }
 
+/// 设备方向：降级文案与枚举失败文案都要点明是输出还是输入（T-FIX-2019498 D-02）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DeviceDirection {
+    Output,
+    Input,
+}
+
+impl DeviceDirection {
+    /// 方向的九语标签；同一逻辑只此一处，文案不再各自手写「输出/输入」。
+    fn label(self) -> String {
+        match self {
+            Self::Output => crate::tr!("输出"),
+            Self::Input => crate::tr!("输入"),
+        }
+    }
+}
+
 /// 降级提示的唯一拼法：点名最多 3 台设备 + 首条原因；余下用数量概括。
-pub(super) fn degraded_device_notice(direction: &str, devices: &[(&str, &str)]) -> String {
+pub(super) fn degraded_device_notice(
+    direction: DeviceDirection,
+    devices: &[(&str, &str)],
+) -> String {
     let shown = devices
         .iter()
         .take(3)
@@ -5055,8 +5110,13 @@ pub(super) fn degraded_device_notice(direction: &str, devices: &[(&str, &str)]) 
         String::new()
     };
     let reason = devices.first().map(|(_, reason)| *reason).unwrap_or("");
-    format!(
-        "{direction}设备降级：{shown}{rest} 默认配置不可读（{reason}），已按支持范围/名称列出（详情见调试输出）"
+    // 走词表：降级原因来自驱动、设备名来自用户环境，只有这句外壳该被翻译。
+    crate::trf!(
+        "{}设备降级：{}{} 默认配置不可读（{}），已按支持范围/名称列出（详情见调试输出）",
+        direction.label(),
+        shown,
+        rest,
+        reason
     )
 }
 
@@ -5070,7 +5130,7 @@ pub(super) fn audio_panel_enumeration_notice(
         Ok(devices) => {
             let degraded = degraded_device_pairs(devices);
             if !degraded.is_empty() {
-                notes.push(degraded_device_notice("输出", &degraded));
+                notes.push(degraded_device_notice(DeviceDirection::Output, &degraded));
             }
         }
         Err(error) => notes.push(crate::trf!("输出设备枚举失败：{}", error)),
@@ -5079,7 +5139,7 @@ pub(super) fn audio_panel_enumeration_notice(
         Ok(devices) => {
             let degraded = degraded_device_pairs(devices);
             if !degraded.is_empty() {
-                notes.push(degraded_device_notice("输入", &degraded));
+                notes.push(degraded_device_notice(DeviceDirection::Input, &degraded));
             }
         }
         Err(error) => notes.push(if error.is_permission_denied() {
@@ -5304,8 +5364,16 @@ pub(super) fn apply_audio_panel_devices(
             state_ref.input_name.clone(),
         )
     };
-    let output_choices = audio_device_choices(&output_names, output_selected.as_deref());
-    let input_choices = audio_device_choices(&input_names, input_selected.as_deref());
+    let output_choices = audio_device_choices(
+        &output_names,
+        output_selected.as_deref(),
+        AudioEnumeration::of(&snapshot.output_result),
+    );
+    let input_choices = audio_device_choices(
+        &input_names,
+        input_selected.as_deref(),
+        AudioEnumeration::of(&snapshot.input_result),
+    );
     ui.set_audio_output_device_labels(strings(&output_choices.labels));
     ui.set_audio_output_device_index(output_choices.selected as i32);
     ui.set_audio_input_device_labels(strings(&input_choices.labels));

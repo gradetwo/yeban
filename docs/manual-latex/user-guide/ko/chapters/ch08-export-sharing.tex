@@ -542,14 +542,6 @@ ALS로 내보낼 때 섹션은 이름과 시간만 담은 Locator가 됩니다. 
 
 가져오기와 내보내기의 비대칭에 주의하세요. ALS는 내보내기만 되고 가져오기가 없어 .als를 다시 들일 수 없습니다. Logic 가져오기는 실험적 CLI \texttt{--import-logic}뿐이라 GUI 메뉴도 MCP 도구도 없어 화면에서는 찾을 수 없습니다. 스위치가 둘 더 있습니다. \texttt{--inspect-logic <dir>}는 Logic 번들의 읽기 전용 프로브로 가져오지 않고 수치만 보고합니다. \texttt{--migrate-groove <old.groove>}는 옛 Groove Web의 .groove JSON 패키지를 .yeban으로 옮기며 \texttt{--save-as}와 함께 써야 합니다. 교환 형식은 MIDI, MusicXML, Logic, ALS 네 계열뿐이라 DAWproject, AAF, OMF, .rpp, .flp 등은 지원하지 않습니다. 드래그 앤 드롭도 좁아서 지원 오디오(.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc)와 .mid/.midi만 받고, .yeban을 놓으면 프로젝트가 열립니다. MusicXML, .logicx, .als 드롭은 분명히 거부되니 각자의 가져오기/열기 진입점을 쓰세요.가져오기 옵션과 상한: \texttt{AuRg} 오디오 영역은 끌 수 있고(기본 켜짐), \texttt{GenM}은 MIDI 기준을 따릅니다. 오디오 자산은 개당 64 MiB까지이며, 파일이 없거나 상한을 넘은 take는 손실표에 하나씩 기록한 뒤 건너뛰고 프로세스는 성공 종료합니다. 가져오지 않고 점검하려면 \texttt{--inspect-logic}을 씁니다.
 
-\subsection{Lyrics timeline(가사 타임라인)과 LRC 내보내기}
-
-Lyrics timeline(가사 타임라인, README에서는 ``가사 트랙''이라고도 함)은 프로젝트 수준의 행 단위 타임라인 \texttt{project.lyrics}입니다. \texttt{TrackKind}의 네 번째 트랙 유형이 아니며 믹싱이나 라우팅에 참여하지 않습니다. 이 필드가 없는 이전 프로젝트는 빈 것으로 읽힙니다. 편집 입구는 MCP 도구 \texttt{yeban\_edit\_notes}의 \texttt{setLyrics} 연산입니다. \texttt{lines}와 \texttt{lrcText} 중 하나를 주고, 각 행에 \texttt{startTick}과 비어 있지 않은 \texttt{text}를 엄격한 오름차순으로 넣습니다. 빈 가사 행은 허용되지 않습니다. GUI에는 현재 전용 가사 편집기가 없으니 메뉴에서 찾지 마십시오.
-
-내보내기는 명령줄 \texttt{--export-lyrics <path.lrc>}로 합니다. 머리글 태그는 \texttt{[ti:제목]}, 작자가 비어 있지 않을 때의 \texttt{[ar:작자]}, \texttt{[by:Yeban]}, \texttt{[offset:0]}이며, 각 행은 \texttt{[mm:ss.cc]} 타임스탬프 뒤에 가사가 오고 100분의 1초는 반올림됩니다. 파일은 원자적으로 쓰이므로 실패해도 반쯤 쓰인 파일이 남지 않으며, 영수증은 한 줄 \texttt{exported-lyrics: path=… bytes=… lines=…}입니다. 가사가 없는 프로젝트는 머리글 태그만 내보냅니다.
-
-LRC는 \texttt{project.lyrics}만이 아닙니다. 명시적 가사 행은 음표 음절 \texttt{note.syllable}에서 모은 행과 합쳐지며, 같은 \texttt{start\_tick}에서는 명시적 행이 우선합니다.
-
 \section{프로젝트 패키징과 아카이빙}
 
 \texttt{.yeban} 파일 자체가 패키지이다. 트랙, 클립, 노트, 디바이스 체인과 사용된 소재가 모두 하나의 컨테이너에

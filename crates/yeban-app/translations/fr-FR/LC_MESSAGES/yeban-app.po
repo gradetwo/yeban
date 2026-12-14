@@ -6351,3 +6351,21 @@ msgstr "midi-in：已在选中 MIDI 轨自动新建片段，实时音符已落�
 
 msgid "路径 `{}` 不可访问：{}"
 msgstr "路径 `{}` 不可访问：{}"
+
+msgid "{}（枚举失败，状态未知）"
+msgstr "{} (énumération échouée, état inconnu)"
+
+msgid "输出"
+msgstr "Sortie"
+
+msgid "输入"
+msgstr "Entrée"
+
+msgid "{}设备降级：{}{} 默认配置不可读（{}），已按支持范围/名称列出（详情见调试输出）"
+msgstr "{} dégradée : {}{} sa configuration par défaut est illisible ({}) ; listée selon la plage/nom pris en charge (détails dans la sortie de débogage)"
+
+msgid "（当前没有输出设备）"
+msgstr "(aucun périphérique de sortie pour l'instant)"
+
+msgid "（枚举失败，状态未知）"
+msgstr "(énumération échouée, état inconnu)"

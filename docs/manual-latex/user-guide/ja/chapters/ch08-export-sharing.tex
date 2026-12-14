@@ -552,14 +552,6 @@ ALS 書き出しではセクションは名前と時間だけを持つ Locator �
 
 読み込みと書き出しの非対称に注意：ALS は書き出しのみで読み込みはなく、.als を戻すことはできない。Logic 読み込みは実験的 CLI \texttt{--import-logic} のみで、GUI メニューも MCP ツールもなく、画面では見つからない。ほかに二つのスイッチがある：\texttt{--inspect-logic <dir>} は Logic bundle の読み取り専用プローブで、読み込まずに数値だけを報告する。\texttt{--migrate-groove <old.groove>} は旧 Groove Web の .groove JSON パッケージを .yeban へ移行し、\texttt{--save-as} と対で使う。交換形式は MIDI、MusicXML、Logic、ALS の四系統のみで、DAWproject、AAF、OMF、.rpp、.flp などは未対応。ドラッグ＆ドロップも狭く、対応オーディオ（.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc）と .mid/.midi のみ受け付け、.yeban を落とすとプロジェクトが開く。MusicXML、.logicx、.als のドロップははっきり拒否されるので、それぞれの読み込み/開く入口を使うこと。読み込みオプションと上限：\texttt{AuRg} オーディオ領域は無効化でき（既定は有効）、\texttt{GenM} は MIDI の口径のままです。オーディオアセットは 1 件 64 MiB までで、ファイル欠落や上限超過の take は損失表に 1 件ずつ記録してからスキップし、プロセスは成功終了します。読み込まずに調べるには \texttt{--inspect-logic} を使います。
 
-\subsection{Lyrics timeline（歌詞タイムライン）と LRC 書き出し}
-
-Lyrics timeline（歌詞タイムライン、README では「歌詞トラック」とも）は、プロジェクトレベルの行単位タイムライン \texttt{project.lyrics} です。\texttt{TrackKind} の4つ目のトラック種別ではなく、ミックスやルーティングには関与しません。このフィールドのない旧プロジェクトは空として読み込まれます。編集入口は MCP ツール \texttt{yeban\_edit\_notes} の \texttt{setLyrics} 操作で、\texttt{lines} か \texttt{lrcText} のどちらか一方を与え、各行に \texttt{startTick} と空でない \texttt{text} を厳密な昇順で並べます。空の歌詞行は不正です。GUI には現在専用の歌詞エディタはないので、メニューを探さないでください。
-
-書き出しはコマンドラインの \texttt{--export-lyrics <path.lrc>} です。ヘッダータグは \texttt{[ti:タイトル]}、作者が空でない場合の \texttt{[ar:作者]}、\texttt{[by:Yeban]}、\texttt{[offset:0]} で、各行は \texttt{[mm:ss.cc]} のタイムスタンプに歌詞が続き、百分の一秒は四捨五入されます。書き込みはアトミックで、失敗しても中途半端なファイルは残りません。レシートは1行で \texttt{exported-lyrics: path=… bytes=… lines=…} です。歌詞のないプロジェクトはヘッダータグだけを書き出します。
-
-LRC は \texttt{project.lyrics} だけではありません。明示的な歌詞行は、音符の音節 \texttt{note.syllable} から集めた行と統合され、同じ \texttt{start\_tick} では明示的な行が優先されます。
-
 \section{プロジェクトのパッケージ化とアーカイブ}
 
 \texttt{.yeban} ファイル自体がパッケージ形式となっている。トラック、クリップ、ノート、デバイスチェーン、および

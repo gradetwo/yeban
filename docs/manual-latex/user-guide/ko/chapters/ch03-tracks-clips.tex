@@ -30,7 +30,7 @@
 생성 진입점 두 곳의 문구가 다릅니다. 트랙 메뉴는 ``+ 새 AUX 센드 트랙'', 상단 메뉴는 ``+ 새 AUX 버스 트랙''이며 둘 다 같은 \texttt{AuxReturn} 트랙을 만듭니다. 믹싱 권에서는 AUX 버스 트랙, 이 장에서는 AUX 리턴이라 부릅니다.
 
 모델에는 내장 마스터 버스 트랙(\texttt{TrackKind::Master})도 있습니다. 시스템 전체에 마스터 버스는 하나뿐이며,
-생성 항목으로 제공되지 않고 메뉴에도 그 항목이 없습니다. MCP \texttt{addTrack}에 \texttt{Master}를 넘기면
+생성 항목으로 제공되지 않고 메뉴에도 그 항목이 없습니다. MCP \texttt{yeban\_edit\_notes}의 \texttt{ops[]}에 있는 \texttt{kind} = \texttt{addTrack} 형태에 \texttt{Master}를 넘기면
 기존 마스터 버스 트랙을 지목해 분명히 거부하며, 두 번째 트랙을 조용히 만들지 않습니다.
 
 새 트랙의 기본 이름은 「종류 접두사 + 같은 종류의 기존 트랙 수 + 1」입니다. MIDI 트랙은 \texttt{MIDI 1}, \texttt{MIDI 2}, \ldots{}, 오디오 트랙은 \texttt{Audio 1}, \ldots{}, Aux 버스 트랙은 \texttt{Aux 1}, \ldots{} 입니다. 같은 종류의 트랙만 세므로, 삭제한 뒤 새로 만들면 기존 트랙과 같은 이름이 될 수 있습니다. 이름의 유일성은 보장되지 않습니다. MIDI 트랙을 만들면 첫 번째 슬롯(slot 0)에 내장 신시사이저가 자동으로 삽입되어 새 트랙에서 바로 소리가 납니다. 오디오 트랙과 Aux 버스 트랙에는 악기가 자동으로 삽입되지 않습니다.
@@ -81,7 +81,7 @@
 
 데스크톱 화면에서는 잘못되었거나 빠진 값이 항상 브랜드 분기의 짙은 청회색 \texttt{\#2C3A63}(\texttt{Tokens.line-strong}의 brand 분기)으로 떨어집니다. 기본 yeban 테마의 line-strong은 \texttt{\#3B3E42}/\texttt{\#525963}이며 이와 다릅니다. TUI는 같은 해석기를 쓰지만 값이 없거나 잘못되면 6색 슬롯 팔레트로 떨어지고 \texttt{\#2C3A63}으로 돌아가지 않습니다. 대체 색은 트랙 순서대로 \texttt{slot\%6}으로 돌며 6색은 고정입니다. 테마의 \texttt{track-*} 역할 색 7개는 데모와 화면 장식 전용이고, 프로젝트는 트랙별 색 표식만 저장하며 사용자 프리셋이 아닙니다.
 
-색을 바꾸려면 MCP의 \texttt{setTrackColor}를 쓰거나(\texttt{null}은 지우며 \texttt{\#2C3A63}으로 돌아감), \texttt{project.json}에서 해당 트랙의 \texttt{TrackV3.color}를 직접 고칩니다. 참고로 \texttt{.yeban}은 ZIP 컨테이너이며 \texttt{project.json}은 그 안에 있습니다. 직접 고치려면 먼저 압축을 풀고, 고친 뒤 다시 묶어야 합니다.
+색을 바꾸려면 MCP \texttt{yeban\_edit\_notes}의 \texttt{ops[]}에 있는 \texttt{kind} = \texttt{setTrackColor} 형태를 쓰거나(\texttt{null}은 지우며 \texttt{\#2C3A63}으로 돌아감), \texttt{project.json}에서 해당 트랙의 \texttt{TrackV3.color}를 직접 고칩니다. 참고로 \texttt{.yeban}은 ZIP 컨테이너이며 \texttt{project.json}은 그 안에 있습니다. 직접 고치려면 먼저 압축을 풀고, 고친 뒤 다시 묶어야 합니다.
 
 색 변경은 MCP로만 가능합니다. 색은 \texttt{yeban\_edit\_notes}의 \texttt{ops[]} 안에 있는 \texttt{kind}가 \texttt{setTrackColor}인 형태로 기록됩니다(\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color}는 필수이며 \texttt{null}은 지우고 고정 \texttt{\#2C3A63}으로 돌립니다(필드 누락·잘못된 값과 같은 대체 체인). 화면에는 색상 선택기나 '색 변경' 버튼이 없습니다.
 

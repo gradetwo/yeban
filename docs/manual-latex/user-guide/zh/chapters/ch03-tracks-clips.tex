@@ -29,7 +29,7 @@
 新建入口的两处写法不同：轨道菜单写「+ 新建辅助发送轨」，顶部菜单写「+ 新建辅助总线轨」，建出的都是同一种 \texttt{AuxReturn} 轨；混音卷把它称作「辅助总线轨」，本章称作「辅助返回轨」。
 
 模型里还有一条内置主总线轨（\texttt{TrackKind::Master}）。全系统只有这一条主总线：它不在新建入口之列，
-菜单里没有创建它的入口；MCP 的 \texttt{addTrack} 若传 \texttt{Master}，会被响亮拒绝并点名已存在的主总线轨，
+菜单里没有创建它的入口；MCP \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 中 \texttt{kind} = \texttt{addTrack} 的形态若传 \texttt{Master}，会被响亮拒绝并点名已存在的主总线轨，
 不会静默建出第二条。
 
 新轨的默认名是「类型前缀 + 同类现有轨数 + 1」：MIDI 轨为 \texttt{MIDI 1}、\texttt{MIDI 2}……，音频轨为 \texttt{Audio 1}……，辅助总线轨为 \texttt{Aux 1}……；计数只数同类轨，删轨后新建可能与已有轨同名，名字不保证唯一。新建 MIDI 轨时还会在第一个插槽（slot 0）自动插入内置合成器，新轨一建好就能发声；音频轨与辅助总线轨不自动插入乐器。
@@ -78,7 +78,7 @@
 
 桌面界面的非法或缺省值一律回退到品牌分支的深蓝灰 \texttt{\#2C3A63}（\texttt{Tokens.line-strong} 的 brand 分支）；默认 yeban 主题的 line-strong 是 \texttt{\#3B3E42}/\texttt{\#525963}，与此不同。TUI 复用同一解析器，但缺失或非法时按 6 色槽位调色板回退，不回落 \texttt{\#2C3A63}。回退色按轨序 \texttt{slot\%6} 轮转，6 色固定。主题的 7 个 \texttt{track-*} 角色色只用于演示与界面装饰；工程只存每轨色标，它们不是用户预设。
 
-改色用 MCP 的 \texttt{setTrackColor}（\texttt{null} 清除，清除后回退 \texttt{\#2C3A63}），或直接编辑 \texttt{project.json} 中对应轨道的 \texttt{TrackV3.color}。 注意 \texttt{.yeban} 是 ZIP 容器，\texttt{project.json} 在容器内；直接编辑须先解包，改后重新打包。
+改色用 MCP \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 中 \texttt{kind} = \texttt{setTrackColor} 的形态（\texttt{null} 清除，清除后回退 \texttt{\#2C3A63}），或直接编辑 \texttt{project.json} 中对应轨道的 \texttt{TrackV3.color}。 注意 \texttt{.yeban} 是 ZIP 容器，\texttt{project.json} 在容器内；直接编辑须先解包，改后重新打包。
 
 也没有预设色板：新建轨道的颜色字段为空（\texttt{None}），未设置前一律回退 \texttt{\#2C3A63}；能写入的只有上文的自由十六进制写法。轨道图标选项同样不存在：轨道没有图标字段，也没有图标选择器，轨道身份只靠名称与颜色区分。
 
