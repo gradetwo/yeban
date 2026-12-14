@@ -29,6 +29,9 @@ chapter	section	anchor
 03	예반에서 구현하기	arrangement-rhythm-yeban
 03	흔한 실수와 수정	arrangement-rhythm-mistakes
 03	연습	arrangement-rhythm-exercise
+03	곡 중간에 템포와 박자 바꾸기	arrangement-tempo-meter
+03	템포 맵	arrangement-tempo-map
+03	박자 맵	arrangement-meter-map
 04	화성 레이어가 하는 일	arrangement-harmony-job
 04	화성 리듬	arrangement-harmonic-rhythm
 04	보이싱: 밀집, 개방, 전위	arrangement-voicing
@@ -150,6 +153,3 @@ chapter	section	anchor
 19	여비안 스케치	arrangement-genre-guofeng-yeban
 19	연습	arrangement-genre-guofeng-practice
 19	더 읽을거리	arrangement-genre-guofeng-reading
-03	곡 중간에 템포와 박자 바꾸기	arrangement-tempo-meter
-03	템포 맵	arrangement-tempo-map
-03	박자 맵	arrangement-meter-map

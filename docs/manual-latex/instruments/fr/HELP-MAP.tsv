@@ -39,7 +39,7 @@ chapter	section	anchor
 07	Périmètre pris en charge	plugin-formats
 07	Entrée et analyse	plugin-scan
 07	Contrat de chargement	plugin-load-contract
-07	Exécution : pas en temps réel, seulement à l'export	plugin-execution
+07	Exécution : lecture en temps réel et export hors ligne isolé	plugin-execution
 07	Utiliser l'interface	plugin-workflow
 07	ARA n'est pas un instrument plugin	plugin-ara-boundary
 07	Limites et risques	plugin-limits

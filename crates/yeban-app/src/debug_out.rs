@@ -4,7 +4,8 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 /// 进程内保留的近期调试日志行上限（供诊断包采集 `logs/session-debug.log`）。
 const RECENT_LOG_RING_CAPACITY: usize = 500;
@@ -36,6 +37,25 @@ fn state() -> &'static Mutex<DebugState> {
     })
 }
 
+/// 毒化恢复告警只记一次（之后每次 emit 都喊会淹没日志）。
+static POISON_WARNED: AtomicBool = AtomicBool::new(false);
+
+/// 取汇点状态锁：持锁线程 panic 毒化后恢复守卫继续（`into_inner`），
+/// 不让日志汇点把一次故障放大成之后每次 emit 都 panic；恢复时响亮记一次告警。
+fn lock_state() -> MutexGuard<'static, DebugState> {
+    match state().lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => {
+            if !POISON_WARNED.swap(true, Ordering::Relaxed) {
+                eprintln!(
+                    "[yeban-app] 调试汇点状态锁已被毒化（持锁线程 panic 过）—— 已恢复守卫继续，调试输出不中断"
+                );
+            }
+            poisoned.into_inner()
+        }
+    }
+}
+
 fn push_recent(guard: &mut DebugState, lines: &[String]) {
     for line in lines {
         if guard.recent_lines.len() >= RECENT_LOG_RING_CAPACITY {
@@ -47,7 +67,7 @@ fn push_recent(guard: &mut DebugState, lines: &[String]) {
 
 /// 启动时定案（`main` 在参数解析后、路径分流前调用一次）：写入开关与
 pub fn init(enabled: bool, log_file: Option<&Path>) -> Result<(), String> {
-    let mut guard = state().lock().expect("调试汇点状态锁被毒化");
+    let mut guard = lock_state();
     if let Some(path) = log_file {
         let file = File::create(path).map_err(|error| {
             format!(
@@ -65,17 +85,17 @@ pub fn init(enabled: bool, log_file: Option<&Path>) -> Result<(), String> {
 /// 当前是否放行调试行。
 #[must_use]
 pub fn enabled() -> bool {
-    state().lock().expect("调试汇点状态锁被毒化").enabled
+    lock_state().enabled
 }
 
 /// 运行期翻转（主菜单「设置 → 调试输出」的落点）：即时对之后经 [`emit`]
 pub fn set_enabled(enabled: bool) {
-    state().lock().expect("调试汇点状态锁被毒化").enabled = enabled;
+    lock_state().enabled = enabled;
 }
 
 /// 放行一批调试行：开启时逐行 `println!`（与 [`crate::cli::emit`] 同形）
 pub fn emit(lines: &[String]) {
-    let mut guard = state().lock().expect("调试汇点状态锁被毒化");
+    let mut guard = lock_state();
     if !guard.enabled {
         return;
     }
@@ -88,7 +108,7 @@ pub fn emit(lines: &[String]) {
 
 /// 只把一批行追加进日志文件（⛔ 不打控制台）：给「行已经由调用方自己
 pub fn append_to_log(lines: &[String]) {
-    let mut guard = state().lock().expect("调试汇点状态锁被毒化");
+    let mut guard = lock_state();
     push_recent(&mut guard, lines);
     write_to_log(&mut guard, lines);
 }
@@ -97,7 +117,7 @@ pub fn append_to_log(lines: &[String]) {
 #[must_use]
 pub fn recent_log_entries() -> Vec<(String, Vec<u8>)> {
     let (ring_lines, log_file_path) = {
-        let guard = state().lock().expect("调试汇点状态锁被毒化");
+        let guard = lock_state();
         let lines: Vec<String> = guard.recent_lines.iter().cloned().collect();
         (lines, guard.log_file_path.clone())
     };
@@ -208,5 +228,21 @@ mod tests {
         let path = Path::new("/nonexistent-dir-yeban-test/debug.log");
         let error = init(false, Some(path)).expect_err("打不开的日志文件必须响亮失败");
         assert!(error.contains("debug.log"), "错误原文须点名路径: {error}");
+    }
+
+    #[test]
+    fn emit_survives_a_poisoned_state_lock() {
+        let poisoner = std::thread::spawn(|| {
+            let _guard = state().lock().expect("毒化前状态锁应可取");
+            panic!("故意毒化调试汇点状态锁");
+        });
+        assert!(poisoner.join().is_err(), "毒化线程须 panic");
+        assert!(state().is_poisoned(), "状态锁须已毒化");
+        // 毒化后汇点各入口不得再 panic（恢复守卫继续）。
+        emit(&["[debug] 毒化后仍可 emit".to_owned()]);
+        let _ = enabled();
+        set_enabled(false);
+        append_to_log(&["[debug] 毒化后仍可追加".to_owned()]);
+        let _ = recent_log_entries();
     }
 }

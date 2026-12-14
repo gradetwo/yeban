@@ -4896,13 +4896,21 @@ pub(super) fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
         return;
     }
     let Some(sound) = wire.catalog.iter().find(|s| s.id == pack.id).cloned() else {
-        wire.events
-            .lock()
-            .expect("demo sound queue poisoned")
-            .push_back(DemoSoundEvent::Failed(format!(
-                "内置音源清单里找不到「{}」（{}），无法继续自动下载",
-                pack.name, pack.id
-            )));
+        // 事件队列锁毒化后恢复守卫继续推送：队列状态至多丢/重一条事件，
+        // 在此 panic 反而会把 demo 音源启动流程整个打断；恢复须响亮。
+        let mut events = match wire.events.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => {
+                eprintln!(
+                    "[yeban-app] demo sound 事件队列锁已被毒化（持锁线程 panic 过）—— 已恢复守卫继续推送失败事件"
+                );
+                poisoned.into_inner()
+            }
+        };
+        events.push_back(DemoSoundEvent::Failed(format!(
+            "内置音源清单里找不到「{}」（{}），无法继续自动下载",
+            pack.name, pack.id
+        )));
         ui.invoke_startup_demo_sound_drain_requested();
         return;
     };

@@ -1236,7 +1236,11 @@ impl Vst3Module {
                 // SAFETY: `factory2` 是 `queryInterface` 成功返回的 `IPluginFactory2`；
                 // 虚表布局按 SDK（基接口 7 个槽 + getClassInfo2）。
                 let code = unsafe {
-                    (factory2_vtbl.get_class_info_2)(factory2.unwrap(), index, &mut detailed)
+                    (factory2_vtbl.get_class_info_2)(
+                        factory2.expect("factory2_vtbl is Some only when factory2 is Some"),
+                        index,
+                        &mut detailed,
+                    )
                 };
                 if code >= 0 {
                     out.push(RawClassInfo {

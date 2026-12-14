@@ -720,7 +720,8 @@ pub fn adopt_tempo(
     }
 
     for (tick, mpqn) in &effective {
-        let bpm = bpm_from_microseconds(*mpqn).unwrap();
+        let bpm = bpm_from_microseconds(*mpqn)
+            .expect("already validated: mpqn == 0 entries returned above");
         if !(MIN_BPM..=MAX_BPM).contains(&bpm) {
             let reason = if effective.len() == 1 && *tick == 0 {
                 format!(
@@ -879,7 +880,10 @@ pub fn adopt_time_signature(
 
     if !target_empty {
         let reason = if effective.len() == 1 && effective.keys().next() == Some(&0) {
-            let (numerator, denominator_pow2) = *effective.values().next().unwrap();
+            let (numerator, denominator_pow2) = *effective
+                .values()
+                .next()
+                .expect("effective.len() == 1 in this branch");
             format!(
                 "time-signature-not-adopted-non-empty-project: the file's single \
                  meter ({} @0) was NOT written to project.time_signature — the \
@@ -2254,7 +2258,10 @@ pub fn plan_midi_import(
         if let Some(&(idx, _)) = bend_iter.peek()
             && idx == note_index
         {
-            model_note.pitch_bend_curve = bend_iter.next().unwrap().1;
+            model_note.pitch_bend_curve = bend_iter
+                .next()
+                .expect("peek() just matched Some for this note")
+                .1;
         }
         ops.push(Op::AddNote {
             track_id: target_track_id,

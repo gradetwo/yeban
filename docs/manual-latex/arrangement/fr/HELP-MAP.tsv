@@ -29,6 +29,9 @@ chapter	section	anchor
 03	Réaliser dans Yeban	arrangement-rhythm-yeban
 03	Erreurs courantes et corrections	arrangement-rhythm-mistakes
 03	Exercice	arrangement-rhythm-exercise
+03	Changer de tempo et de mesure en cours de morceau	arrangement-tempo-meter
+03	Carte de tempo	arrangement-tempo-map
+03	Carte de mesure	arrangement-meter-map
 04	Ce que fait la couche harmonique	arrangement-harmony-job
 04	Rythme harmonique	arrangement-harmonic-rhythm
 04	Disposition : serrée, ouverte, renversée	arrangement-voicing
@@ -150,6 +153,3 @@ chapter	section	anchor
 19	Croquis Yeban : huit mesures de guofeng	arrangement-genre-guofeng-yeban
 19	Exercices : quatre chemins, des compromis différents	arrangement-genre-guofeng-practice
 19	Pour aller plus loin	arrangement-genre-guofeng-reading
-03	Changer de tempo et de mesure en cours de morceau	arrangement-tempo-meter
-03	Carte de tempo	arrangement-tempo-map
-03	Carte de mesure	arrangement-meter-map

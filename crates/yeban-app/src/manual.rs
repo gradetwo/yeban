@@ -236,7 +236,6 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("arrangement-winds-yeban"),
     HelpAnchor::external("arrangement-woodwinds"),
     HelpAnchor::external("arrangement-yeban-demo"),
-    HelpAnchor::external("sample-terms"),
     HelpAnchor::external("drum-current-limits"),
     HelpAnchor::external("drum-dialog"),
     HelpAnchor::external("drum-families"),
@@ -352,6 +351,8 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("walkthrough-balance-gain"),
     HelpAnchor::external("walkthrough-boundaries"),
     HelpAnchor::external("walkthrough-bus-export"),
+    // 以下四个是 mixing 第 10 章截图名（\screenshot{...}，见表 tab:walk-screens），
+    // 只在帮助面板里作图片查找用；HELP-MAP 登记的是帮助主题，故不收录截图名。
     HelpAnchor::external("walkthrough-compressor"),
     HelpAnchor::external("walkthrough-console"),
     HelpAnchor::external("walkthrough-eq-low"),
@@ -603,20 +604,31 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("music-theory-12-bar-blues"),
     HelpAnchor::external("music-theory-blues-riff"),
     HelpAnchor::external("music-theory-blues-scale"),
+    HelpAnchor::external("music-theory-capstone-analyze"),
+    HelpAnchor::external("music-theory-capstone-compose"),
+    HelpAnchor::external("music-theory-capstone-transcribe"),
     HelpAnchor::external("music-theory-ch10-practice"),
     HelpAnchor::external("music-theory-ch11-practice"),
     HelpAnchor::external("music-theory-ch12-practice"),
     HelpAnchor::external("music-theory-compound-meter"),
+    HelpAnchor::external("music-theory-drum-kit-roles"),
+    HelpAnchor::external("music-theory-drum-patterns"),
+    HelpAnchor::external("music-theory-drum-styles"),
     HelpAnchor::external("music-theory-groove-hemiola"),
     HelpAnchor::external("music-theory-inversions-bass"),
     HelpAnchor::external("music-theory-modal-character"),
     HelpAnchor::external("music-theory-modal-vamp"),
     HelpAnchor::external("music-theory-motif-variations"),
+    HelpAnchor::external("music-theory-next-steps"),
     HelpAnchor::external("music-theory-phrase-motif"),
     HelpAnchor::external("music-theory-reharmonisation"),
     HelpAnchor::external("music-theory-reharmonise-eight-bars"),
     HelpAnchor::external("music-theory-section-function"),
+    HelpAnchor::external("music-theory-self-check"),
     HelpAnchor::external("music-theory-seventh-chords"),
+    HelpAnchor::external("music-theory-swing-ratio"),
+    HelpAnchor::external("music-theory-texture-density"),
+    HelpAnchor::external("music-theory-texture-types"),
     HelpAnchor::external("music-theory-voice-leading-chords"),
     HelpAnchor::external("plugins-ara-panel"),
     HelpAnchor::external("roll-pitch-correction"),
@@ -749,7 +761,7 @@ mod tests {
     /// 多一行意味着注册表删掉了手册仍在链接的主题。两者都要响亮失败。
     #[test]
     fn anchor_fixture_tracks_registry() {
-        const FIXTURE: &str = include_str!("../tests/fixtures/manual_anchors_349.txt");
+        const FIXTURE: &str = include_str!("../tests/fixtures/manual_anchors.txt");
         let listed: Vec<&str> = FIXTURE
             .lines()
             .map(str::trim)

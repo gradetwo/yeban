@@ -12,7 +12,6 @@ chapter	section	anchor
 01	新建，或先用演示工程逛一圈	project-new-demo
 01	建轨、放片段、播放	project-first-arrange
 01	保存与导出	project-save-export
-
 02	文件菜单里的七个入口	project-file-menu
 02	文件关联与双击打开	file-association
 02	启动工程选择器	project-startup-chooser
@@ -27,7 +26,6 @@ chapter	section	anchor
 03	三种轨道 / 轨道头	tracks-types-header
 03	创建片段	clips-create
 03	移动、拉伸与剪贴	clips-move-resize
-
 03	剪贴板（进程内三类）	clipboard-in-process
 03	拉伸、合并与多选编辑	clips-merge-multiselect
 03	片段参数与 Clip 激发矩阵	clips-launch-matrix

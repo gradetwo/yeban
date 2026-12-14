@@ -542,7 +542,7 @@ pub struct ArmWorker {
     job_senders: Vec<Sender<ArmJob>>,
     /// 轮询派发游标（在多条独立 worker 通道间均衡派发）。
     next_worker: usize,
-    /// 常驻工作线程句柄，[`Drop`] 时先断开通道再安全 `join` 回收。
+    /// 常驻工作线程句柄，[`Drop`] 时断开通道后丢弃（detach），不阻塞进程退出。
     worker_handles: Vec<std::thread::JoinHandle<()>>,
     /// 结果通道接收端。
     outcome_receiver: Receiver<ArmOutcome>,
@@ -564,9 +564,10 @@ impl Drop for ArmWorker {
     fn drop(&mut self) {
         // 先清空全部发送端，使每条工作线程的 `recv()` 立即收到断开信号退出。
         self.job_senders.clear();
-        for handle in self.worker_handles.drain(..) {
-            let _ = handle.join();
-        }
+        // 不在这里 join：EngineHost 可能在 thread_local 析构（录音/输入监听槽）时
+        // 才 drop，此时 join 会触发 std 的 "threads should not terminate unexpectedly"。
+        // 丢弃 JoinHandle 即 detach；worker 已收到断开信号，会自行退出。
+        self.worker_handles.clear();
     }
 }
 

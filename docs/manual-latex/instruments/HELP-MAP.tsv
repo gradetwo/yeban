@@ -39,7 +39,7 @@ chapter	section	anchor
 07	支持范围	plugin-formats
 07	入口与扫描	plugin-scan
 07	装载契约	plugin-load-contract
-07	执行：实时不弹，导出才弹	plugin-execution
+07	执行：实时演奏与离线隔离导出	plugin-execution
 07	界面怎么用	plugin-workflow
 07	ARA 与插件乐器不是一回事	plugin-ara-boundary
 07	边界与风险	plugin-limits

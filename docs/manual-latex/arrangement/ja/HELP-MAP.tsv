@@ -29,6 +29,9 @@ chapter	section	anchor
 03	夜半で実現する	arrangement-rhythm-yeban
 03	よくある錯誤と修正	arrangement-rhythm-mistakes
 03	練習問題	arrangement-rhythm-exercise
+03	曲の途中でテンポと拍子を変える	arrangement-tempo-meter
+03	テンポマップ	arrangement-tempo-map
+03	拍子マップ	arrangement-meter-map
 04	ハーモニーレイヤーの仕事	arrangement-harmony-job
 04	ハーモニック・リズム	arrangement-harmonic-rhythm
 04	ボイシング：クローズド、オープン、転回	arrangement-voicing
@@ -150,6 +153,3 @@ chapter	section	anchor
 19	Yeban スケッチ	arrangement-genre-guofeng-yeban
 19	練習	arrangement-genre-guofeng-practice
 19	参考文献	arrangement-genre-guofeng-reading
-03	曲の途中でテンポと拍子を変える	arrangement-tempo-meter
-03	テンポマップ	arrangement-tempo-map
-03	拍子マップ	arrangement-meter-map

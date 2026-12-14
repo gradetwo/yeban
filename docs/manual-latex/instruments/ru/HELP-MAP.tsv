@@ -39,7 +39,7 @@ chapter	section	anchor
 07	Поддерживаемый объём	plugin-formats
 07	Вход и сканирование	plugin-scan
 07	Контракт загрузки	plugin-load-contract
-07	Исполнение: VST3 не вживую, только экспорт	plugin-execution
+07	Исполнение: воспроизведение в реальном времени и изолированный офлайн-экспорт	plugin-execution
 07	Работа с панелью	plugin-workflow
 07	ARA — не плагинный инструмент	plugin-ara-boundary
 07	Границы и риски	plugin-limits

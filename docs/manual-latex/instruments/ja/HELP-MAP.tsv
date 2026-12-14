@@ -39,7 +39,7 @@ chapter	section	anchor
 07	対応範囲	plugin-formats
 07	入口とスキャン	plugin-scan
 07	ロード契約	plugin-load-contract
-07	実行：VST3 はリアルタイムでは鳴らず、書き出し時に鳴る	plugin-execution
+07	実行：リアルタイム再生と別プロセス分離のオフライン書き出し	plugin-execution
 07	パネルの使い方	plugin-workflow
 07	ARA はプラグイン楽器ではない	plugin-ara-boundary
 07	境界とリスク	plugin-limits
