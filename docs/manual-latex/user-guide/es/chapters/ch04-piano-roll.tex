@@ -87,17 +87,17 @@ de dibujo}; haz clic en el rollo y una nota cae ahí. Una nota recién dibujada 
 una negra (960 ticks) por defecto. La posición de caída procede del clic: horizontal para el tiempo,
 vertical resuelta a partir de la coordenada y en un carril de altura. Una vez dibujada,
 arrastra la nota con la herramienta de selección (1) para cambiar el tiempo o la altura,
-o con la herramienta lápiz (2) para cambiar la duración. También puedes soltar una nota sin cambiar de herramienta: doble clic con la herramienta de selección (1) en un carril vacío deja ahí una nota de la duración predeterminada de 1 pulso, con el inicio ajustado a la cuadrícula actual, igual que con un clic del lápiz.
+o con la herramienta lápiz (2) para cambiar la duración. También puedes soltar una nota sin cambiar de herramienta: doble clic con la herramienta de selección (1) en un carril vacío deja ahí una nota de la duración predeterminada de 1 pulso, con el inicio ajustado a la rejilla actual, igual que con un clic del lápiz.
 
 \paragraph{Cinco herramientas (teclas numéricas 1–5)}El rollo tiene cinco herramientas, que se cambian con las teclas numéricas 1–5: No hay selector de presets de duración: una nota recién dibujada dura siempre 1 tiempo y no sigue el valor de rejilla ni su modificador (PPQ fijo en 960); para cambiarla, arrastre su borde derecho o ajústela con el teclado.
 \begin{itemize}
   \item 1 Selección: haz clic para seleccionar una nota, arrastra para moverla; haz clic en el vacío para limpiar la selección. Excepción: dentro de los 6 px del borde derecho de una nota, arrastrar cambia su duración en vez de moverla; hacer doble clic en el vacío dibuja una nota allí.
-  \item 2 Lápiz: haz clic para escribir una nota; arrastra una nota existente para cambiar su duración. Una nota recién dibujada dura por defecto una negra (960 ticks), sea cual sea la cuadrícula actual; solo su inicio se ajusta a la cuadrícula. Si no hay pista MIDI o ningún clip que cubra esa posición, se crea automáticamente (la línea de estado lo indica) y la nota se escribe en él; si ya existe una nota en la misma altura y tick, la nueva se rechaza.
+  \item 2 Lápiz: haz clic para escribir una nota; arrastra una nota existente para cambiar su duración. Una nota recién dibujada dura por defecto una negra (960 ticks), sea cual sea la rejilla actual; solo su inicio se ajusta a la rejilla. Si no hay pista MIDI o ningún clip que cubra esa posición, se crea automáticamente (la línea de estado lo indica) y la nota se escribe en él; si ya existe una nota en la misma altura y tick, la nueva se rechaza.
   \item 3 Tijeras: haz clic para cortar una nota en dos en ese punto.
 
   \item 1 Selección: haz clic para seleccionar una nota, arrastra para moverla; haz clic en el vacío para limpiar la selección; doble clic en un carril vacío deja una nota de 1 pulso.
   \item 2 Lápiz: haz clic para escribir una nota; arrastra una nota existente para cambiar su duración.
-  \item 3 Tijeras: haz clic para cortar una nota en dos en ese punto; mantén y barre varias notas para cortar cada nota que el barrido cruce, cada corte ajustado a la cuadrícula, en una sola confirmación al soltar.
+  \item 3 Tijeras: haz clic para cortar una nota en dos en ese punto; mantén y barre varias notas para cortar cada nota que el barrido cruce, cada corte ajustado a la rejilla, en una sola confirmación al soltar.
   \item 4 Velocidad: haz clic en la barra de velocidad de una nota y arrastra hacia arriba o hacia abajo en el carril de velocidad inferior para cambiar la velocidad.
   \item 5 Borrador: haz clic en una nota para borrarla; barre una serie de notas para borrarlas de una vez, en una sola confirmación.
 \end{itemize}
@@ -105,7 +105,7 @@ o con la herramienta lápiz (2) para cambiar la duración. También puedes solta
 \subsection{Seleccionar y arrastrar}
 \label{sec:ch04-note-drag}
 
-Hacer clic en una nota la selecciona. Arrastrar mueve todo el grupo seleccionado: si la nota arrastrada forma parte de una selección de varias notas, arrastrarla con la herramienta de selección (1) mueve todas juntas y con el lápiz (2) cambia la duración de todas; si no forma parte de una selección múltiple, solo se mueve esa nota (o solo cambia su duración con el lápiz). También se puede mover toda la selección con el teclado: \texttt{←}/\texttt{→} desplazan la selección una cuadrícula, \texttt{Alt+←}/\texttt{Alt+→} un tick, \texttt{↑}/\texttt{↓} un semitono y \texttt{Shift+↑}/\texttt{Shift+↓} una octava. La selección se mueve con un mismo desplazamiento común y, en los bordes, todo el grupo se recorta junto para conservar su forma relativa; \texttt{Shift+←}/\texttt{Shift+→} acortan o alargam cada nota seleccionada una cuadrícula, cada una limitada a su duración mínima. Una pulsación = una confirmación y un paso de deshacer. La duración mínima equivale al paso de ajuste actual; con el ajuste desactivado es 1 tick. Tenga en cuenta la excepción de la herramienta de selección: arrastrar dentro de los 6 px del borde derecho de una nota cambia su duración, mientras que arrastrar cualquier otra parte la mueve; con el lápiz, arrastrar una nota existente en cualquier parte cambia su duración.
+Hacer clic en una nota la selecciona. Arrastrar mueve todo el grupo seleccionado: si la nota arrastrada forma parte de una selección de varias notas, arrastrarla con la herramienta de selección (1) mueve todas juntas y con el lápiz (2) cambia la duración de todas; si no forma parte de una selección múltiple, solo se mueve esa nota (o solo cambia su duración con el lápiz). También se puede mover toda la selección con el teclado: \texttt{←}/\texttt{→} desplazan la selección una rejilla, \texttt{Alt+←}/\texttt{Alt+→} un tick, \texttt{↑}/\texttt{↓} un semitono y \texttt{Shift+↑}/\texttt{Shift+↓} una octava. La selección se mueve con un mismo desplazamiento común y, en los bordes, todo el grupo se recorta junto para conservar su forma relativa; \texttt{Shift+←}/\texttt{Shift+→} acortan o alargam cada nota seleccionada una rejilla, cada una limitada a su duración mínima. Una pulsación = una confirmación y un paso de deshacer. La duración mínima equivale al paso de ajuste actual; con el ajuste desactivado es 1 tick. Tenga en cuenta la excepción de la herramienta de selección: arrastrar dentro de los 6 px del borde derecho de una nota cambia su duración, mientras que arrastrar cualquier otra parte la mueve; con el lápiz, arrastrar una nota existente en cualquier parte cambia su duración.
 
 \paragraph{Recortado en la interfaz, rechazado por MCP/API} La misma transposición se comporta de forma distinta en las dos vías al llegar al límite de alturas (0--127); no las confundas. En la interfaz (desplazamientos con el teclado y arrastre de todo el grupo) el movimiento se recorta en grupo: el desplazamiento común se reduce primero a lo que toda la selección puede admitir --- la nota más baja no por debajo de 0, la más alta no por encima de 127 --- y luego el grupo se mueve junto conservando su forma; si el grupo ya toca el borde y el desplazamiento reducido es 0, nada se mueve. Por MCP/API no hay tal reducción: \texttt{move} y la transposición de clip entero \texttt{transposeClip} se expanden en operaciones \texttt{MoveNote} por nota, validadas una a una, y si una sola nota saliera de 0--127, toda la operación se rechaza (error fuera de rango): ninguna nota se mueve y no se sustituye por un desplazamiento menor. Así, con la selección contra el borde superior, \texttt{Shift+↑} en la interfaz levanta el grupo hasta donde cabe (o lo deja en su sitio), mientras que el mismo +12 con \texttt{transposeClip} falla por completo; antes de transponer por MCP, comprueba que la nota más alta (o la más baja) tiene margen, o usa un \texttt{deltaPitch} menor.
 
@@ -141,7 +141,7 @@ Una nota seleccionada se marca con un borde de 2px en el color de selección, qu
 Tres controles en la cabecera del rollo deciden dónde cae una edición: el botón de
 valor de rejilla (muestra el valor actual, por ejemplo \texttt{1/16}, y abre la
 lista de 1/1 a 1/64), el botón de modificador (Regular, Con puntillo, Tresillo) y
-el interruptor Snap del piano roll (activado/desactivado, activado por omisión). Todo se calcula a
+el interruptor de ajuste del piano roll (activado/desactivado, activado por omisión). Todo se calcula a
 960 PPQ: en 4/4 por omisión, una rejilla 1/16 regular vale 240 ticks, una con
 puntillo 1,5 veces más y una de tresillo 2/3. La línea de estado en la cabecera del rollo
 dice «Ajuste 1/16 $\cdot$ PPQ 960 $\cdot$ rango de alturas», y muestra \texttt{OFF}
@@ -203,7 +203,7 @@ Ambas entradas abren el mismo diálogo; solo cambia dónde cae el foco al abrirl
 
 Cuantizar y humanizar comparten el diálogo Humanizar $\cdot$ Cuantizar: al reabrirlo en la misma sesión se conservan las entradas anteriores (valor de rejilla, modificador, swing, intensidad, fluctuación y semilla) en vez de volver a los valores de fábrica. El botón Borrar microtiempo solo existe en ese diálogo; la barra de herramientas y los menús no tienen una segunda entrada.
 
-El botón «Valor de rejilla» de la cabecera del rollo muestra el valor actual; al abrir su lista se elige de 1/1 a 1/64. Arriba está el interruptor «Snap del piano roll» (Sí / No), y el botón contiguo «Cambiar el carácter de rejilla» alterna «Regular / Con puntillo / Tresillo». Con el snap desactivado, dibujar, arrastrar, dividir, copiar y mover con precisión ya no se alinean a la rejilla; Cuantizar sigue usando la rejilla elegida en el diálogo.
+El botón «Valor de rejilla» de la cabecera del rollo muestra el valor actual; al abrir su lista se elige de 1/1 a 1/64. Arriba está el interruptor «ajuste del piano roll» (Sí / No), y el botón contiguo «Cambiar el carácter de rejilla» alterna «Regular / Con puntillo / Tresillo». Con el snap desactivado, dibujar, arrastrar, dividir, copiar y mover con precisión ya no se alinean a la rejilla; Cuantizar sigue usando la rejilla elegida en el diálogo.
 
 \paragraph{Humanizar: valores por defecto y modelo estructurado} En la sección «Humanizar» de la GUI, el jitter de tiempo y el de velocidad valen 10 por defecto, y la semilla base es por defecto la semilla del proyecto; la semilla se deriva por pista, así que la misma semilla en la misma pista reproduce el mismo resultado. La GUI solo ofrece jitter uniforme, sin elección de modelo; MCP \texttt{humanizeClip} tiene además un modelo estructurado \texttt{model=structured} ($\sigma$ gaussiano por defecto un tercio de la amplitud del jitter, coeficiente autorregresivo $\alpha$ por defecto 800‰ y máximo 950‰). Es una asimetría GUI/MCP: el modelo estructurado solo se alcanza por MCP.
 
@@ -284,10 +284,6 @@ detalles quedan en las secciones indicadas.
   conjunto y conserva su forma relativa. Los detalles de selección y arrastre
   están en \ref{sec:ch04-note-drag}.
 
-  \item \textbf{Zoom y desplazamiento.} La rueda normal mueve la ventana de alturas, Shift+rueda desplaza el tiempo en horizontal y Alt+rueda (o Shift+Alt+rueda) hace zoom horizontal; los botones de zoom horizontal, Alt+rueda y los atajos Cmd/Ctrl+= / Cmd/Ctrl+- comparten la misma entrada de zoom; véase \ref{sec:ch04-zoom}.
-  \item \textbf{Transponer.} Selecciona las notas; Shift+Up/Down desplaza
-  la selección una octava. Los detalles de selección y arrastre están en
-  \ref{sec:ch04-note-drag}.
   \item \textbf{Cambiar la velocidad.} Arrastra la barra de una nota hacia arriba o
   hacia abajo en el carril de velocidad inferior; véase \ref{sec:ch04-velocity}.
   \item \textbf{Copiar un clip.} En la vista de arreglo, selecciona un clip MIDI ya escrito
@@ -295,10 +291,7 @@ detalles quedan en las secciones indicadas.
   lista de notas, así que editar una no cambia la otra. Con una selección de notas en el rollo, Cmd/Ctrl+D copia las notas seleccionadas una rejilla entera a la derecha (sin redondear a la línea más cercana); con el ajuste apagado el paso de rejilla es 0, así que la copia cae en el mismo tick que el original y se solapa con él. Para volver al rollo, véase
   \ref{sec:ch04-open}.
 
-  \item \textbf{Duplicar.} Con una selección de notas en el rollo, Cmd/Ctrl+D duplica las notas y la copia se desplaza una cuadrícula actual a la derecha; con el ajuste desactivado el paso de cuadrícula es 0, así que la copia cae en el mismo tick que el original; sin selección de notas duplica el clip seleccionado en el arreglo, la copia empieza al final del clip original y su nombre gana `` (Copy)''. La copia es un clip nuevo e independiente.
-  \item \textbf{Copiar un clip.} En la vista de arreglo, selecciona un clip MIDI ya escrito
-y pulsa Cmd/Ctrl+D; la copia se coloca justo después del original y tiene su propia
-lista de notas, así que editar una no cambia la otra. Para volver al rollo, véase
+  \item \textbf{Duplicar.} Con una selección de notas en el rollo, Cmd/Ctrl+D duplica las notas y la copia se desplaza una rejilla actual a la derecha; con el ajuste desactivado el paso de rejilla es 0, así que la copia cae en el mismo tick que el original; sin selección de notas duplica el clip seleccionado en el arreglo, la copia empieza al final del clip original y su nombre gana `` (Copy)''. La copia es un clip nuevo e independiente.
 \end{itemize}
 
 \section{Edición por pasos y ayuda con acordes}
@@ -417,7 +410,7 @@ Corrección de tono (OTCP) & \texttt{roll-pitch-correction} \\
 
 \paragraph{Qué sabrás hacer} Dibujar una melodía, editar la velocidad, cuantizar con la rejilla actual (1/16 por defecto) y explicar que arrastrar una nota seleccionada mueve todo el grupo (y el lápiz cambia sus duraciones en grupo), y que el teclado también mueve toda la selección en grupo; y usar el rectángulo de selección (con Shift para añadir) para seleccionar varias notas de una vez.
 
-\paragraph{Ejercicio práctico} Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un compás con la tecla numérica 2, haz más fuerte la primera nota en el carril de velocidad, abre Cuantizar notas, mantén la rejilla 1/16 predeterminada y aplica y luego pulsa Space para escuchar; por último arrastra una de las notas seleccionadas y confirma que las dos notas se mueven juntas y que un solo deshacer las restaura; pulsa luego ← para desplazar toda la selección una cuadrícula a la izquierda y confirma que las dos notas se mueven juntas y que un solo deshacer basta. Después arrastra un rectángulo de selección sobre un grupo de notas con la herramienta de selección (1) para seleccionarlas de una vez, y mantén Shift mientras arrastras un segundo rectángulo para añadir más notas a la misma selección.
+\paragraph{Ejercicio práctico} Abre el rollo en un clip de pista MIDI, dibuja una escala de do mayor de un compás con la tecla numérica 2, haz más fuerte la primera nota en el carril de velocidad, abre Cuantizar notas, mantén la rejilla 1/16 predeterminada y aplica y luego pulsa Space para escuchar; por último arrastra una de las notas seleccionadas y confirma que las dos notas se mueven juntas y que un solo deshacer las restaura; pulsa luego ← para desplazar toda la selección una rejilla a la izquierda y confirma que las dos notas se mueven juntas y que un solo deshacer basta. Después arrastra un rectángulo de selección sobre un grupo de notas con la herramienta de selección (1) para seleccionarlas de una vez, y mantén Shift mientras arrastras un segundo rectángulo para añadir más notas a la misma selección.
 
 \section*{Lecturas complementarias}
 \begin{itemize}

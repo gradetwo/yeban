@@ -1,5 +1,6 @@
 % Yeban-Benutzerhandbuch — Glossar (Deutsch)
 % T-DOC-001. Neue Begriffe bitte in zh/en/fr/glossary.tex spiegeln.
+% Glossar-Reihenfolge: Einträge lokal deutsch sortiert; die neun Glossare führen dieselbe Begriffsmenge, die Zeilenfolge muss nicht übereinstimmen.
 
 \section*{Glossar}
 \addcontentsline{toc}{section}{Glossar}
@@ -8,7 +9,7 @@
   \item[Projekt] Die Arbeitsdatei, Erweiterung \texttt{.yeban}; ein Container mit Spuren, Clips, Noten, Gerätekette und verwendeten Assets. 工程。
   \item[Asset-Pool] Die im Projekt eingebettete Sammlung von Samples und Materialien, per Inhalts-Hash adressiert; beim Speichern und Exportieren begleitet sie das Projekt.
   \item[Inhalts-Hash] Die SHA-256-Identität eines Assets im Pool. 资产哈希。
-  \item[Spur] Eine Zeile / ein Weg im Arrangierbereich, die Clips und eine Gerätekette trägt. 轨道。
+  \item[Spur] Eine Zeile / ein Weg im Arrangement, die Clips und eine Gerätekette trägt. 轨道。
   \item[Einfrieren] Eine Spur offline in ein gebackenes Audiosignal (Bake) rendern und den Bake wiedergeben; im eingefrorenen Zustand sind Inhaltsänderungen gesperrt, während Lautstärke, Panorama, Send-Gain, Mute und Solo einstellbar bleiben. 冻结。
   \item[Bounce] Bereits gerenderte Audioclips auf eine Ziel-Audiospur legen und dabei die Quellspur im selben rückgängig machbaren Schritt stummschalten. 原地并轨。
   \item[Master-Bus] Die besondere Spur, auf die alle Spuren summiert werden; beim Stem-Export entsteht keine Datei, sie wird aber in der Übersprungen-Liste genannt. 主总线。
@@ -20,9 +21,9 @@
   \item[Quantisieren] Das Einrasten der Notenzeit auf das Raster. 量化。
   \item[Swing] Zwei verschiedene Skalen: Quantisieren-Swing 0--100\%, 0\% gerade, 100\% eine halbe Zelle später; Drum-Machine-Swing 500--1000‰, 500‰ gerade (UI-Maximum 700‰). Keine Groove-Templates.
   \item[Raster] Das Zeitraster (von 1/1 bis 1/64, sieben Stufen, Standard 1/16), an dem Noten und Clips ausgerichtet werden; Quantisieren rastet auf das Raster ein.
-  \item[Snap] Das Einrasten von Noten und Clips auf das Raster beim Ziehen; der Snap-Schalter im Piano-Roll schaltet es ein und aus. 吸附。
+  \item[Einrasten] Das Einrasten von Noten und Clips auf das Raster beim Ziehen; der Einrastschalter im Piano-Roll schaltet es ein und aus. 吸附。
   \item[Schritt-Editing] Das Eingeben von Noten Schritt für Schritt in festen Schritten. 步进编辑。
-  \item[Abspielkopf] Der Zeitcursor, der die aktuelle Abspiel- oder Bearbeitungsposition markiert. 播放头。
+  \item[Playhead] Der Zeitcursor, der die aktuelle Abspiel- oder Bearbeitungsposition markiert. 播放头。
   \item[Wiedergabemarke] Ein Positionspunkt auf der Zeitleiste, rechts in der Transportleiste gesetzt, angesprungen, umbenannt und gelöscht und mit dem Projekt gespeichert; verschieden von Abschnittsmarken und Punch-Punkten. 播放标记。
   \item[Transportleiste] Die obere Leiste mit Abspielen/Pause, Stopp, Rückkehr zum Anfang, Loop, Metronom und Tempo-Steuerung. 走带栏。
   \item[Loop] Wiederholtes Abspielen eines gewählten Bereichs; Taste C. 循环。
@@ -40,7 +41,7 @@
   \item[Schlag] Die Grundeinheit des Takts; der Timecode hat das Format Takt.Schlag.Tick. 拍。
   \item[Tick] Die kleinste Zeiteinheit des Timecodes; der Timecode liest sich BBB.BB.TTT, die letzte Gruppe sind Ticks, bei PPQ 960. tick。
   \item[Timecode] Die Positionsanzeige im Format Takt.Schlag.Tick (z.\,B. 003.02.001). 时间码。
-  \item[Arrangierbereich] Der zentrale Arbeitsbereich mit Spuren als Zeilen und Zeit als Spalten. 编曲区。
+  \item[Arrangement] Der zentrale Arbeitsbereich mit Spuren als Zeilen und Zeit als Spalten. 编曲区。
   \item[Arbeitsbereich] Eines von vier Layouts — Übersicht, Live-Start, Lineares Arrangement und Mischpult — über die Befehlspalette umschaltbar; keine Zifferntasten-Bindung; nackte Zifferntasten 1--5 wechseln die Piano-Roll-Werkzeuge. 工作区。
   \item[Inspektor] Der obere linke Bereich, der den Kanalzug und die Geräteparameter der gewählten Spur zeigt; I schaltet ihn um. 检查器。
   \item[Klangbibliothek] Der untere linke Bereich zum Durchsuchen von Presets und SFZ-Bibliotheken. 音色库。
@@ -54,7 +55,7 @@
   \item[Hüllkurve] Eine Parameterkontur über die Zeit, z.\,B. eine Amplitudenhüllkurve. 包络。
   \item[LFO (Niederfrequenzoszillator)] Ein Niederfrequenzoszillator für Vibrato, Filter-Sweep und andere periodische Modulation. 低频振荡器。
   \item[Makro] Ein Drehregler an einer Spur, der über seine Zuordnungen mehrere Zielparameter gleichzeitig bewegt; Position 0 bis 1, kommt mit der Spurvoreinstellung. 宏.
-  \item[Drumcomputer] Schritt-Grid-Editor: Schlagzeugnoten werden Zelle für Zelle eingegeben; die Pattern-Länge bestimmt die Loop-Länge. 鼓机。
+  \item[Drumcomputer] Schritt-Raster-Editor: Schlagzeugnoten werden Zelle für Zelle eingegeben; die Pattern-Länge bestimmt die Loop-Länge. 鼓机。
   \item[Preset] Eine speicherbare und ladbare Kombination von Geräteparametern. 预设。
   \item[SFZ] Ein Beschreibungsformat für Sample-Instrumente; Yeban kann SFZ-Dateien laden. SFZ。
   \item[MIDI] Das Protokoll für Noten- und Steuerdaten; Clips und Spuren tragen MIDI-Noten. MIDI。
@@ -108,7 +109,7 @@
   \item[MCP] Der Einstiegspunkt des Model-Context-Protokolls, der Yebans \texttt{yeban\_*}-Toolset bereitstellt. MCP。
   \item[ULID] Eine sortierbare Eindeutigkeitsdarstellung, die für Entitäten verwendet wird. ULID。
   \item[Hilfethema] Ein Hilfethemen-Anker, benannt in englischen Kleinbuchstaben mit Bindestrichen; die meisten Themen sind derzeit nur außerhalb der App verfügbar. 帮助主题。
-  \item[Geführte Tour] Die eingebaute Tour durch die Oberfläche in sieben Schritten --- Willkommensseite, Transportleiste, Arrangierbereich, Piano-Rolle, Mischpult, dann Inspektor und Klangbibliothek; von Hand über Hilfe $\to$ Geführte Tour zu öffnen, sie erscheint nicht automatisch, solange der Startdialog offen ist. 新手引导。
+  \item[Geführte Tour] Die eingebaute Tour durch die Oberfläche in sieben Schritten --- Willkommensseite, Transportleiste, Arrangement, Piano-Rolle, Mischpult, dann Inspektor und Klangbibliothek; von Hand über Hilfe $\to$ Geführte Tour zu öffnen, sie erscheint nicht automatisch, solange der Startdialog offen ist. 新手引导。
 \item[MIDI Clock] Schlagpuls-Synchronisation mit 24 PPQN: Als Host sendet die Wiedergabe Start (0xFA), Timing Clock (0xF8) und Stop (0xFC); als Slave schreibt sie nur die BPM-Anzeige auf dem Bildschirm um --- sie ändert die Tempo-Map nicht, die Wiedergabegeschwindigkeit folgt nicht, und Transport-Start/Stopp wird nicht gefolgt.
 
   \item[Screenreader] Hilfstechnik, die Oberflächenelemente und Zustände vorliest; Yeban legt Rollen, Beschriftungen und Standardaktionen der Elemente über den Accessibility-Baum von Slint (AccessKit) offen, und Zustandsbanner werden mit der Rolle banner angesagt.

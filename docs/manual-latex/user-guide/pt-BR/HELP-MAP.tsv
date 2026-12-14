@@ -36,7 +36,7 @@ chapter	section	anchor
 04	Zoom e rolagem	roll-zoom-framing
 04	Desenhar notas e seleção	roll-note-entry
 04	Selecionar e arrastar (arrastar uma nota / grupo pelo teclado)	roll-note-drag
-04	Pista de velocidade	roll-velocity-lane
+04	Lane de velocidade	roll-velocity-lane
 04	Quantizar e humanizar	roll-quantize-humanize
 04	Ferramentas de escala / edição por passos	roll-scale-step
 04	Caixa de ritmos: início rápido e solução de problemas	drum-generation

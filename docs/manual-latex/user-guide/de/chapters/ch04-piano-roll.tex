@@ -1,4 +1,4 @@
-% Yeban User Guide — Chapter 4: The Piano Roll (German)
+% Yeban User Guide — Chapter 4: The Piano-Rolle (German)
 % Übersetzt aus en/chapters/ch04-piano-roll.tex (Stand: ef970a34a).
 % Quellen der englischen Fassung: app.slint roll properties and menus, help.rs tour,
 % bridge.rs pitch lanes, docs/manual/04-piano-roll.md, cli.rs SHORTCUTS.
@@ -46,7 +46,7 @@ Einpassen. Die aktuelle Oberfläche hat zwei ziehbare Zoom-Regler: der horizonta
 Das Rad scrollt vertikal, \texttt{Shift+Rad} scrollt die Zeitleiste seitwärts, \texttt{Alt+Rad} zoomt
 vertikal und \texttt{Shift+Alt+Rad} zoomt horizontal.
 
-\paragraph{Im Klavierrolleneditor} Am rechten Ende der Rollenlinealleiste liegen fünf Schaltflächen:
+\paragraph{Im Piano-Rollen-Editor} Am rechten Ende der Rollenlinealleiste liegen fünf Schaltflächen:
 horizontal verkleinern und vergrößern, vertikal verkleinern und vergrößern sowie ein
 \texttt{1:1}-Zurücksetzen. Das vertikale Zoomen ändert hier die Zeilenhöhe der Tonhöhenspuren
 (\texttt{1,0} bis \texttt{2,0}, Schritte von \texttt{0,25}); die Spurenhöhe im Arrangement bleibt
@@ -58,15 +58,15 @@ verschiebt das Tonhöhenfenster, \texttt{Alt+Rad} zoomt horizontal (anders als i
 
 verschiebt das Tonhöhenfenster, mit dem Auswahlwerkzeug (1) zieht man auf einer leeren Spur einen Auswahlrahmen, mit einem anderen Werkzeug scrollt man seitwärts, und die Oktavschaltflächen verschieben das Fenster um zwölf Halbtöne. Die beiden Oktavschaltflächen rechts in der Kopfzeile der Rolle sind mit „Okt-“ und „Okt+“ beschriftet: Die Beschriftung „Okt-“ wird gedimmt, wenn die Basistonhöhe des Fensters (seine unterste Zeile) bei 24 oder darunter liegt, und „Okt+“ ab 96; eine gedimmte Schaltfläche zu drücken bewirkt nichts --- die Oktavschaltflächen bewegen die Basistonhöhe nur zwischen 24 und 96. Das einfache Rad ist daran nicht gebunden: Es bewegt die Basistonhöhe Halbton für Halbton bis zu einer Obergrenze von 112 (und nach unten bis 0), sodass das Fenster höher liegen kann, als die Oktavschaltflächen allein es bringen.
 
-Grenzen von Mausrad und Trackpad: In der Pianorolle zoomt \texttt{Alt+Mausrad} allein horizontal, ganz ohne \texttt{Shift} (\texttt{Shift+Alt+Mausrad} wirkt gleich); dasselbe \texttt{Alt+Mausrad} zoomt im Arrangement vertikal, die beiden Flächen nutzen also entgegengesetzte Achsen. Es gibt keine Pinch-Zoom-Behandlung (pinch), und auch \texttt{Ctrl/Cmd+Mausrad} zoomt nicht: \texttt{Ctrl/Cmd} wird ignoriert und das Rad wirkt wie ein gewöhnliches Mausrad. Ein Pinch selbst zoomt nicht; bildet das System einen Pinch auf \texttt{Ctrl+Mausrad} ab, scrollt er wie ein gewöhnliches Mausrad (die Pianorolle verschiebt ihr Tonhöhenfenster, das Arrangement scrollt horizontal), nicht als Zoom. Rein vertikales Rad-Scrollen im Arrangement übernimmt das Slint-Flickable; es gibt keine native Windows-Gestenebene, und das horizontale Trackpad-Wischen sowie das Zwei-Finger-Verhalten hängen von der Normalisierung der Scroll-Ereignisse durch System und Slint ab, sind also keine unbedingte Zusage. Im Arrangement scrollt ein Trackpad-Wisch ohne Modifikator die Zeitleiste seitwärts; ein diagonaler Zwei-Finger-Wisch scrollt über den Spurzeilen in beiden Achsen, während über Lineal und Spurköpfen die vertikale Komponente verworfen wird und nur horizontales Scrollen bleibt. Es gibt keine Einstellungen für Radgeschwindigkeit, Richtungsumkehr, natürliches Scrollen oder den Zoom-Modifikator; nur die Systemeinstellungen können das ändern. Der Rad-Zoom geht pro Scroll-Ereignis eine Stufe und betrachtet nur das Vorzeichen des Deltas, nicht seine Größe; der vertikale Arrangement-Zoom geht in Schritten von $\pm$20 Prozentpunkten, begrenzt auf 40\%--300\%, sodass ein Strom kleiner Trackpad-Deltas mehrere Stufen hintereinander springt. „Trackpad“ meint in diesem Absatz ein Windows Precision Touchpad (und gleichwertige Radgeräte); ein Touchscreen (touchscreen) liegt außerhalb der Zusage dieses Absatzes, und das Zwei-Finger-Verhalten des Trackpads überträgt sich nicht auf Touchscreen-Verhalten.
+Grenzen von Mausrad und Trackpad: In der Piano-Rolle zoomt \texttt{Alt+Mausrad} allein horizontal, ganz ohne \texttt{Shift} (\texttt{Shift+Alt+Mausrad} wirkt gleich); dasselbe \texttt{Alt+Mausrad} zoomt im Arrangement vertikal, die beiden Flächen nutzen also entgegengesetzte Achsen. Es gibt keine Pinch-Zoom-Behandlung (pinch), und auch \texttt{Ctrl/Cmd+Mausrad} zoomt nicht: \texttt{Ctrl/Cmd} wird ignoriert und das Rad wirkt wie ein gewöhnliches Mausrad. Ein Pinch selbst zoomt nicht; bildet das System einen Pinch auf \texttt{Ctrl+Mausrad} ab, scrollt er wie ein gewöhnliches Mausrad (die Piano-Rolle verschiebt ihr Tonhöhenfenster, das Arrangement scrollt horizontal), nicht als Zoom. Rein vertikales Rad-Scrollen im Arrangement übernimmt das Slint-Flickable; es gibt keine native Windows-Gestenebene, und das horizontale Trackpad-Wischen sowie das Zwei-Finger-Verhalten hängen von der Normalisierung der Scroll-Ereignisse durch System und Slint ab, sind also keine unbedingte Zusage. Im Arrangement scrollt ein Trackpad-Wisch ohne Modifikator die Zeitleiste seitwärts; ein diagonaler Zwei-Finger-Wisch scrollt über den Spurzeilen in beiden Achsen, während über Lineal und Spurköpfen die vertikale Komponente verworfen wird und nur horizontales Scrollen bleibt. Es gibt keine Einstellungen für Radgeschwindigkeit, Richtungsumkehr, natürliches Scrollen oder den Zoom-Modifikator; nur die Systemeinstellungen können das ändern. Der Rad-Zoom geht pro Scroll-Ereignis eine Stufe und betrachtet nur das Vorzeichen des Deltas, nicht seine Größe; der vertikale Arrangement-Zoom geht in Schritten von $\pm$20 Prozentpunkten, begrenzt auf 40\%--300\%, sodass ein Strom kleiner Trackpad-Deltas mehrere Stufen hintereinander springt. „Trackpad“ meint in diesem Absatz ein Windows Precision Touchpad (und gleichwertige Radgeräte); ein Touchscreen (touchscreen) liegt außerhalb der Zusage dieses Absatzes, und das Zwei-Finger-Verhalten des Trackpads überträgt sich nicht auf Touchscreen-Verhalten.
 
 Fehlende Touchscreen- und Stift-Unterstützung: Diese Version hat keine spezielle Unterstützung für Touchscreen (touchscreen) oder Eingabestift (stylus); Ein-Finger-Berührung wirkt nicht garantiert wie eine Maus, es gibt keine Pinch- oder Drehgesten, Druck, Neigung, Radierer und Stifttaste werden ignoriert, und es gibt keine Handballen-Erkennung (palm rejection); wie Berührungsereignisse abgebildet werden, entscheiden System und Slint/winit.
 
 Das Piano-Roll-Lineal nummeriert jeden Takt ohne Nummerierungsschrittweite (bei Enge können Nummern abgeschnitten werden); am linken Ende des Lineals steht die Taktart-Anzeige (z.\,B. \texttt{4/4}, nur die oberste Taktart).
 
-\subsection{Der Abspielkopf folgt der Engine}
+\subsection{Der Playhead folgt der Engine}
 
-Der Abspielkopf ist die senkrechte Linie unter dem Zeitlineal der Rolle. Seine
+Der Playhead ist die senkrechte Linie unter dem Zeitlineal der Rolle. Seine
 Position ist keine von der Oberfläche berechnete Animation: der Host schreibt sie
 aus dem Messwert der Engine (Fenster-Eigenschaft \texttt{playhead-ticks}), und die
 Oberfläche teilt diesen Tick nur durch die Ticks pro Pixel und zieht den
@@ -76,7 +76,7 @@ driftet nie mit dem Zeiger. Um ihn zu versetzen, klicken Sie ins Lineal oder set
 einen Timecode (der Screenreader schreibt den Wert); beides geht als
 Positionierungsanfrage an die Engine, und die Anzeige zeigt weiterhin deren Antwort.
 Ein Klick ins Rollenlineal landet auf der nächsten Taktstrichlinie, berechnet aus
-der Taktkarte; das gilt auch nach Taktartwechseln. Noten und Abspielkopf teilen
+der Taktkarte; das gilt auch nach Taktartwechseln. Noten und Playhead teilen
 dieselbe Ganzzahldivision und denselben Scroll-Messwert, deshalb liegen sie
 aufeinander. Der vom Screenreader gelesene Timecode und die Position der Linie
 stammen aus demselben Engine-Messwert; Zahl und Linie widersprechen sich nie.
@@ -168,7 +168,7 @@ Das Quantisieren liest diesen Schalter nicht: „Noten quantisieren (Quantize)..
 derselbe Messwert wie das aktuelle Rollenraster; Noten werden auch bei
 ausgeschaltetem Einrasten darauf gezogen.
 
-Rasterstufe, Modifikator (gerade / punktiert / Triole) und Snap-Schalter sind reiner Ansichtsstand: Sie werden weder mit dem Projekt noch mit den Einstellungen gespeichert, und ein Neustart kehrt zu geradem 1/16-Raster mit aktivem Snapping zurück.
+Rasterstufe, Modifikator (gerade / punktiert / Triole) und Einrastschalter sind reiner Ansichtsstand: Sie werden weder mit dem Projekt noch mit den Einstellungen gespeichert, und ein Neustart kehrt zu geradem 1/16-Raster mit aktivem Einrasten zurück.
 
 \section{Velocity, Quantisieren und Tonleiter-Werkzeuge}
 
@@ -291,12 +291,6 @@ hier gesammelt; die Details stehen in den genannten Abschnitten.
   verschieben die ganze Auswahl um einen Halbton, \texttt{Shift+↑}/\texttt{Shift+↓}
   um eine Oktave. Am Rand des Tonhöhenbereichs wird die Gruppe gemeinsam begrenzt
   und behält ihre relative Form. Einzelheiten zum Auswählen und Ziehen
-
-  \item \textbf{Zoomen und Scrollen.} Das einfache Rad verschiebt das Tonhöhenfenster, Shift+Mausrad scrollt die Zeit seitwärts, Alt+Mausrad (oder Shift+Alt+Mausrad) zoomt horizontal; die horizontalen Zoom-Schaltflächen, Alt+Mausrad und Cmd/Ctrl+= / Cmd/Ctrl+- teilen sich einen Zoom-Einstieg; siehe \ref{sec:ch04-zoom}.
-  \item \textbf{Transponieren.} Wählen Sie die Noten aus; \texttt{↑}/\texttt{↓}
-  verschieben die ganze Auswahl um einen Halbton, \texttt{Shift+↑}/\texttt{Shift+↓}
-  um eine Oktave. Am Rand des Tonhöhenbereichs wird die Gruppe gemeinsam begrenzt
-  und behält ihre relative Form. Einzelheiten zum Auswählen und Ziehen
   stehen in \ref{sec:ch04-note-drag}.
   \item \textbf{Velocity ändern.} Ziehen Sie den Balken einer Note in der unteren
   Velocity-Bahn nach oben oder unten; siehe \ref{sec:ch04-velocity}.
@@ -305,11 +299,7 @@ hier gesammelt; die Details stehen in den genannten Abschnitten.
   hat eine eigene Notenliste, sodass Änderungen an einer Fassung die andere nicht
   verändern. Mit Notenauswahl in der Rolle kopiert Cmd/Ctrl+D die ausgewählten Noten um ein ganzes Raster nach rechts (kein Runden auf die nächste Rasterlinie); bei ausgeschaltetem Einrasten ist die Rasterstufe 0, sodass die Kopie auf demselben Tick wie das Original landet und es überlappt. Zurück in die Rolle führt \ref{sec:ch04-open}.
 
-  \item \textbf{Duplizieren.} Mit einer Notenauswahl in der Rolle dupliziert Cmd/Ctrl+D die Noten, die Kopie rückt ein aktuelles Raster nach rechts; bei ausgeschaltetem Snapping ist der Rasterschritt 0, die Kopie liegt auf demselben Tick wie das Original; ohne Notenauswahl dupliziert es den im Arrangement ausgewählten Clip, die Kopie beginnt am Ende des Originals und erhält den Zusatz `` (Copy)'' im Namen. Die Kopie ist ein unabhängiger neuer Clip.
-  \item \textbf{Clip kopieren.} Wählen Sie im Arrangement einen fertigen MIDI-Clip und
-drücken Sie Cmd/Ctrl+D; die Kopie wird unmittelbar hinter das Original gesetzt und
-hat eine eigene Notenliste, sodass Änderungen an einer Fassung die andere nicht
-verändern. Zurück in die Rolle führt \ref{sec:ch04-open}.
+  \item \textbf{Duplizieren.} Mit einer Notenauswahl in der Rolle dupliziert Cmd/Ctrl+D die Noten, die Kopie rückt ein aktuelles Raster nach rechts; bei ausgeschaltetem Einrasten ist der Rasterschritt 0, die Kopie liegt auf demselben Tick wie das Original; ohne Notenauswahl dupliziert es den im Arrangement ausgewählten Clip, die Kopie beginnt am Ende des Originals und erhält den Zusatz `` (Copy)'' im Namen. Die Kopie ist ein unabhängiger neuer Clip.
 \end{itemize}
 
 \section{Schritt-Editing und Akkordhilfe}
