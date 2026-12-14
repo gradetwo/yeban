@@ -2677,6 +2677,10 @@ pub(super) struct DeviceWatch {
     pub(super) invalidated_streak: u32,
     /// 上一次报给日志的状态行（只在**状态变化**时打，避免 1 Hz 刷屏）。
     pub(super) last_reported: Option<String>,
+    /// 上一次已经投到界面（状态行 + toast）的看护提示对应的机器行
+    /// （T-FIX-2019479）：确认拍门控后同一行会在确认拍才投递，靠它去重，
+    /// 避免退避期间每拍重弹同一条 toast；端点恢复 `state=ok` 时清掉。
+    pub(super) last_notice_line: Option<String>,
     /// 上一次读到的引擎量子累计数（活性判据的基准）。
     pub(super) last_quanta: Option<u64>,
     /// 上一次在看护心跳里看到的后端错误计数（T-FIX-2003133）。
@@ -2758,6 +2762,39 @@ pub(super) fn endpoint_watch_step(
     };
 
     (rebuild, line)
+}
+
+/// 本拍是否该把看护提示投到界面（T-FIX-2019479 B1/D2，纯判决）。
+///
+/// 手册口径是「先连续确认，再在状态行给出提示」：`default-changed` /
+/// `device-gone`（2 拍）与 `unknown`（3 拍）的提示必须等重建判定成立那一拍，
+/// 确认期只写机器行、不弹状态行/toast——此前首拍就提示、2 拍才重建，
+/// 时序与手册相反。`invalidated` 例外：宽限期内后端流线程已在原地自愈，
+/// 「正在自动恢复…」从首拍起为真，保持即时提示（两条恢复路径段同口径）。
+/// `stalled` 机器行只在停滞限额命中后才出现，天然已确认。
+/// 同一行只投一次（退避期间不重弹）；`state=ok` 清掉去重记录，
+/// 下一轮同类事件重新提示。
+pub(super) fn device_watch_notice_due(
+    watch: &mut DeviceWatch,
+    rebuild: bool,
+    line: &str,
+) -> Option<(String, bool)> {
+    if line.contains("state=ok") {
+        watch.last_notice_line = None;
+        return None;
+    }
+    let confirm_gated = line.contains("state=default-changed")
+        || line.contains("state=device-gone")
+        || line.contains("state=unknown");
+    if confirm_gated && !rebuild {
+        return None;
+    }
+    if watch.last_notice_line.as_deref() == Some(line) {
+        return None;
+    }
+    let notice = device_watch_user_notice(line)?;
+    watch.last_notice_line = Some(line.to_owned());
+    Some(notice)
 }
 
 /// 把一段文本压成**不含空白**的日志值（T-FIX-225）。
@@ -3015,9 +3052,12 @@ impl ProductionLoop {
 
         if self.device_watch.last_reported.as_deref() != Some(line.as_str()) {
             eprintln!("{line}");
-            let notice = device_watch_user_notice(&line);
-            apply_device_watch_notice(ui, &self.engine, notice.as_ref());
-            self.device_watch.last_reported = Some(line);
+            self.device_watch.last_reported = Some(line.clone());
+        }
+        // T-FIX-2019479：用户提示与机器行解耦——确认拍门控在
+        // `device_watch_notice_due` 一处，首拍只写机器行。
+        if let Some(notice) = device_watch_notice_due(&mut self.device_watch, rebuild, &line) {
+            apply_device_watch_notice(ui, &self.engine, Some(&notice));
         }
         if !rebuild {
             return;
@@ -3051,6 +3091,7 @@ impl ProductionLoop {
                 let notice = device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=1");
                 apply_device_watch_notice(ui, &self.engine, notice.as_ref());
                 self.device_watch.last_reported = None;
+                self.device_watch.last_notice_line = None;
             }
             Err(error) => self.record_reopen_failure(ui, &error, now),
         }
@@ -8562,6 +8603,73 @@ mod endpoint_watch_tests {
         let mut watch = DeviceWatch::default();
         assert!(!endpoint_watch_step(&mut watch, &gone, None).0);
         assert!(endpoint_watch_step(&mut watch, &gone, None).0);
+    }
+
+    /// T-FIX-2019479 B1/D2：default-changed / device-gone / unknown 的用户提示
+    /// 必须等确认拍（重建判定成立）才投，首拍只写机器行；同一行只投一次；
+    /// unknown 与 invalidated/stalled 同句；invalidated 自愈宽限内即时提示。
+    #[test]
+    fn confirm_gated_notices_wait_for_the_rebuild_tick() {
+        let changed = EndpointHealth::DefaultChanged {
+            from: "a".to_owned(),
+            to: "b".to_owned(),
+        };
+        let gone = EndpointHealth::DeviceGone {
+            id: "wasapi:x".to_owned(),
+        };
+        for health in [changed, gone] {
+            let mut watch = DeviceWatch::default();
+            let (rebuild, line) = endpoint_watch_step(&mut watch, &health, None);
+            assert!(!rebuild, "{line}");
+            assert!(
+                device_watch_notice_due(&mut watch, rebuild, &line).is_none(),
+                "first beat must not notify: {line}"
+            );
+            let (rebuild, line) = endpoint_watch_step(&mut watch, &health, None);
+            assert!(rebuild, "{line}");
+            assert!(
+                device_watch_notice_due(&mut watch, rebuild, &line).is_some(),
+                "confirm beat must notify: {line}"
+            );
+            assert!(
+                device_watch_notice_due(&mut watch, rebuild, &line).is_none(),
+                "same line must not re-notify during backoff: {line}"
+            );
+            // 恢复后清去重：下一轮同类事件重新提示。
+            let (rebuild, line) = endpoint_watch_step(&mut watch, &EndpointHealth::Ok, None);
+            assert!(device_watch_notice_due(&mut watch, rebuild, &line).is_none());
+            let (rebuild, line) = endpoint_watch_step(&mut watch, &health, None);
+            assert!(device_watch_notice_due(&mut watch, rebuild, &line).is_none());
+            let (rebuild, line) = endpoint_watch_step(&mut watch, &health, None);
+            assert!(device_watch_notice_due(&mut watch, rebuild, &line).is_some());
+        }
+
+        // Unknown：3 拍确认前无提示，确认拍给出与 invalidated 逐字同句。
+        let mut watch = DeviceWatch::default();
+        for _ in 0..DEVICE_WATCH_UNKNOWN_LIMIT - 1 {
+            let (rebuild, line) = endpoint_watch_step(&mut watch, &EndpointHealth::Unknown, None);
+            assert!(!rebuild, "{line}");
+            assert!(device_watch_notice_due(&mut watch, rebuild, &line).is_none());
+        }
+        let (rebuild, line) = endpoint_watch_step(&mut watch, &EndpointHealth::Unknown, None);
+        assert!(rebuild, "{line}");
+        let unknown_notice = device_watch_notice_due(&mut watch, rebuild, &line)
+            .expect("unknown confirm beat must notify");
+        let invalidated_notice = device_watch_user_notice("DEVICE-ENDPOINT state=invalidated")
+            .expect("invalidated notice exists");
+        let stalled_notice = device_watch_user_notice("DEVICE-ENDPOINT state=stalled")
+            .expect("stalled notice exists");
+        assert_eq!(unknown_notice, invalidated_notice);
+        assert_eq!(stalled_notice, invalidated_notice);
+
+        // Invalidated 宽限内即时提示（后端已在原地自愈），不被确认门控延迟。
+        let mut watch = DeviceWatch::default();
+        let (rebuild, line) = endpoint_watch_step(&mut watch, &invalidated(), None);
+        assert!(!rebuild, "{line}");
+        assert!(
+            device_watch_notice_due(&mut watch, rebuild, &line).is_some(),
+            "invalidated self-heal notice is immediate: {line}"
+        );
     }
 
     #[test]
