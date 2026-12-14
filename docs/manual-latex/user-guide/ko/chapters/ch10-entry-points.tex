@@ -38,7 +38,7 @@ MCP & 도구 호출을 통해 편집하고 조회하는 AI 에이전트 \\
 \end{tabular}
 \end{table}
 
-MIDI 학습의 입구는 데스크톱 GUI 한 곳뿐입니다. 「설정 $\to$ MIDI 입력...」 대화상자의 볼륨 학습/팬 학습 버튼이며, TUI, CLI, MCP, 키보드 단축키에는 학습이나 바인딩 관리 입구가 없습니다. 바인딩은 로컬 \texttt{settings.json}의 \texttt{midi\_learn\_bindings} 키에 저장되며, 의미는 11장에 있습니다.
+MIDI 학습의 입구는 데스크톱 GUI 한 곳뿐입니다. 「설정 $\to$ MIDI 입력...」 대화상자의 볼륨 학습/팬 학습 버튼이며, TUI, CLI, MCP, 키보드 단축키에는 학습이나 바인딩 관리 입구가 없습니다. 바인딩은 로컬 \texttt{settings.json}의 \texttt{midi\_learn\_bindings} 키에 저장되며, 의미는 제~\ref{ch:troubleshooting}~장에 있습니다.
 
 숫자 표기는 화면 언어를 따르지 않는다. 소수점은 항상 마침표이고 숫자는 ASCII 0--9이며, 화면 언어나 시스템 지역 설정 때문에 쉼표 등 다른 구분자로 바뀌지 않는다. 화면, 상태 줄, 알림, 내보내기 수치가 모두 이 규칙을 따른다.
 
@@ -53,7 +53,7 @@ MIDI 학습의 입구는 데스크톱 GUI 한 곳뿐입니다. 「설정 $\to$ M
   \item[\texttt{<경로>.yeban}] 옵션 없는 경로는 \texttt{--open}과 같습니다. 존재하는 파일을 가리켜야 하며, \texttt{--open}과 함께 주면 거부됩니다.
   \item[\texttt{--export-wav}] 전체 믹스를 내보낸다(확장자에 따라 WAV/FLAC/MP3/OGG/BW64 지원). \texttt{--wav-frames}로 프레임 단위 렌더 길이를 지정하고, \texttt{--render-threads}로 오프라인 병렬 렌더 동시성을 제어하며, 마스터링을 위해 \texttt{--loudness-target}, \texttt{--true-peak-ceiling}, \texttt{--mastering-clipper}와 함께 사용한다. 목표에서 0.5 LU를 넘게 벗어나면 명시적으로 실패하고 파일을 쓰지 않는다. 반면 True Peak 상한이 게인을 제한하면 목표 미달은 예상된 결과이며, \texttt{bound=TruePeakCeiling}을 보고하는 영수증과 함께 내보내기는 성공한다. 조용히 품질을 낮추지는 않는다.
   \item[\texttt{--export-stems <dir>}] MCP 도구와 동일한 백엔드로 스템을 병렬로 내보낸다. 트랙 선택 스위치(\texttt{--stems-track-ids}, ULID 목록)로 나열한 트랙만 내보낼 수 있으며, \texttt{--render-threads}로 동시성을 제어한다.
-  \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline을 LRC로 내보내기(8장 참조). 영수증은 \texttt{exported-lyrics:} 한 줄.
+  \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline을 LRC로 내보내기(제~\ref{ch:export-sharing}~장 참조). 영수증은 \texttt{exported-lyrics:} 한 줄.
   \item[\texttt{--apply-ops}] 편집 작업 파일을 하나의 배치로 커밋한다.
   \item[\texttt{--import-musicxml <파일>}] MusicXML 또는 \texttt{.mxl} 악보의 음표를 프로젝트로 가져온다(대상 규칙은 내보내기 장의 “MusicXML 가져오기” 참조). \texttt{--import-midi}와 마찬가지로 창 없는 경로에서만 받아들인다(창 경로에서 이 스위치를 주면 사용법 오류로 거부된다). 가져오기 자체는 실행되어 \texttt{imported-musicxml:} 회차 행을 출력하지만, 결과는 \texttt{--save-as} 또는 \texttt{--export-*}와 함께 쓸 때만 기록되고 그렇지 않으면 프로세스 종료와 함께 버려진다.
   \item[\texttt{--export-musicxml <파일>}] 현재 프로젝트를 MusicXML 텍스트로 내보낸다(내보내기 장의 「MusicXML 내보내기」 참고). 음표가 있는 MIDI 트랙마다 파트 하나, 루프는 첫 패스만, 대상이 이미 있으면 한 바이트도 쓰지 않고 거부한다.
@@ -140,9 +140,9 @@ MCP는 단일 \texttt{TOOLS} 레지스트리와 동일한 도메인 구현을 �
 
 \subsection{수기로 복사한 도구 개수를 믿지 말 것}
 
-현재 빌드에는 총 \textbf{56}개의 도메인 MCP 도구(문서화된 핵심 도구 10개 + 확장 도구 46개)가 등록되어 있다. 정확한 실시간 목록과 향후 추가 항목은 항상 \texttt{crates/yeban-mcp/src/tools.rs}의 상수와 \texttt{schemas/mcp-tools.schema.json}의 열거형을 기준으로 확인한다. MCP 도구 \texttt{yeban\_scan\_plugins}와 \texttt{yeban\_load\_plugin}은 하드 비활성화되어 고정 오류 코드 \texttt{vst3GuiOnly}를 즉시 반환합니다(제3장 플러그인 절 참조).
+현재 빌드에는 총 \textbf{56}개의 도메인 MCP 도구(문서화된 핵심 도구 10개 + 확장 도구 46개)가 등록되어 있다. 정확한 실시간 목록과 향후 추가 항목은 항상 \texttt{crates/yeban-mcp/src/tools.rs}의 상수와 \texttt{schemas/mcp-tools.schema.json}의 열거형을 기준으로 확인한다. MCP 도구 \texttt{yeban\_scan\_plugins}와 \texttt{yeban\_load\_plugin}은 하드 비활성화되어 고정 오류 코드 \texttt{vst3GuiOnly}를 즉시 반환합니다(제~\ref{ch:tracks-clips}~장 플러그인 절 참조).
 
-MCP 마스터 렌더링의 라우드니스 면은 8장에 등록되어 있습니다. \texttt{normalize} 피크 노멀라이즈(풀 스케일, 트루 피크 상한 $0.0$ dBTP, \texttt{targetLufs}와 함께 쓸 수 있고 먼저 적용), \texttt{suggestedTrimDb} 클리핑 조언, LRA(\texttt{loudnessRangeLu}), 판정 어휘 \texttt{loudness.verdict}(\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget})와 \texttt{loudness.gainBound}(\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo})입니다.
+MCP 마스터 렌더링의 라우드니스 면은 제~\ref{ch:export-sharing}~장에 등록되어 있습니다. \texttt{normalize} 피크 노멀라이즈(풀 스케일, 트루 피크 상한 $0.0$ dBTP, \texttt{targetLufs}와 함께 쓸 수 있고 먼저 적용), \texttt{suggestedTrimDb} 클리핑 조언, LRA(\texttt{loudnessRangeLu}), 판정 어휘 \texttt{loudness.verdict}(\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget})와 \texttt{loudness.gainBound}(\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo})입니다.
 
 SVS 보컬 합성 도구(\texttt{synthesize\_singing} / \texttt{svs\_job})는 호스트가 주입하는 프로바이더가 아니라 외부 Lingren(伶人) SVS 서비스에 대한 MCP 클라이언트다. MCP 서버가 악보를 제출하고 HTTP로 작업을 조회한다. 제출 실패는 \texttt{providerUnavailable}이 아니라 \texttt{IO\_ERROR}를 보고하며, 성공한 척하지 않는다.
 

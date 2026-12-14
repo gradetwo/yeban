@@ -84,6 +84,8 @@ pub struct ScriptedPicker {
     overwrite: Cell<bool>,
     /// `confirm_overwrite` 被问了几次（判据要断"目标已存在时真的问了"）。
     overwrite_calls: Cell<usize>,
+    /// 每次问的是**哪种对象**（T-FIX-2019461：工程 / 新建空白工程 / MIDI 文件）。
+    overwrite_targets: RefCell<Vec<yeban_app::file_picker::OverwriteTarget>>,
 }
 
 impl ScriptedPicker {
@@ -95,6 +97,7 @@ impl ScriptedPicker {
             folder: RefCell::new(None),
             overwrite: Cell::new(false),
             overwrite_calls: Cell::new(0),
+            overwrite_targets: RefCell::new(Vec::new()),
         })
     }
 
@@ -197,7 +200,12 @@ impl FilePicker for ScriptedPicker {
         self.folder.borrow().clone()
     }
 
-    fn confirm_overwrite(&self, _path: &Path) -> bool {
+    fn confirm_overwrite(
+        &self,
+        target: yeban_app::file_picker::OverwriteTarget,
+        _path: &Path,
+    ) -> bool {
+        self.overwrite_targets.borrow_mut().push(target);
         self.overwrite_calls.set(self.overwrite_calls.get() + 1);
         self.overwrite.get()
     }

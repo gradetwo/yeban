@@ -253,6 +253,19 @@ jobs:
           set -euo pipefail
           python3 scripts/guards/check_ui_shell_criteria.py
 
+      # T-FIX-2019449：滑块无障碍范围门禁 —— 每个 slider 暴露 minimum/maximum/step。
+      - name: 滑块无障碍范围门禁
+        run: |
+          set -euo pipefail
+          python3 scripts/gates/check_slider_accessible_range.py
+
+      # T-FIX-2019473（审计 219 OBS-1）：手册截图尺寸门禁 —— figures PNG 必须
+      # 560×315（16:9），错误尺寸响亮失败；pHYs 计数输出，无 pHYs 不默认 DPI。
+      - name: 手册截图尺寸门禁
+        run: |
+          set -euo pipefail
+          python3 scripts/gates/check_figures_png.py
+
       # §21: `verify/audio_pins.py` 此前只 print 三个摘要、**零断言**、且全库无执行者 ——
       # 于是「三个常量是独立推导出来的」只是文档里的一句话，没人能判它是真是假。
       # 本步把它变成**有退出码**的判据：三个摘要必须与 `tests/render_audio_clips.rs`

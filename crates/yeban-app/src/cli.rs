@@ -1718,6 +1718,9 @@ pub enum ParseError {
     UnexpectedValue(&'static str),
     /// 只能给一次的开关给了两次。
     DuplicateOption(&'static str),
+    /// T-FIX-2019450（审计 198 D4）：裸 `.yeban` 路径与 `--open` 同给 ——
+    /// 两者是同一个打开入口，互斥拒绝（旧文案「`--open` 不接受取值」不说明互斥）。
+    ConflictingOpen,
     /// T-FIX-2002193：`--export-midi` 与 `--save-as` 指向同一文件。
     MidiExportSavePathConflict(PathBuf),
     /// `--project-sample` 的取值不在允许集合里。
@@ -1869,6 +1872,10 @@ impl fmt::Display for ParseError {
             Self::DuplicateOption(option) => {
                 write!(formatter, "`{option}` 只能给一次 (给两次 = 目标不明确)")
             }
+            Self::ConflictingOpen => write!(
+                formatter,
+                "裸 .yeban 路径与 --open 不能同时使用 (两者是同一个打开入口, 只给一个)"
+            ),
             Self::InvalidSaveTarget {
                 option,
                 path,
@@ -2345,6 +2352,9 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
     }
 
     let mut options = Options::default();
+    // T-FIX-2019450 D4：记打开入口是不是裸路径给的，好让两序同给都报互斥
+    // （`--open` 给两次仍是 DuplicateOption，不冒充互斥）。
+    let mut bare_open_given = false;
     let mut cursor = 0;
     while cursor < args.len() {
         let raw = args[cursor].as_str();
@@ -2391,6 +2401,9 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             }
             "--open" => {
                 let value = take_value("--open", inline, args, &mut cursor)?;
+                if bare_open_given {
+                    return Err(ParseError::ConflictingOpen);
+                }
                 set_once(&mut options.open, "--open", PathBuf::from(value))?;
             }
             "--open-plugin-editor" => {
@@ -2920,9 +2933,10 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
             }
             other if is_launchable_project_path(other) => {
                 if options.open.is_some() {
-                    return Err(ParseError::UnexpectedValue("--open"));
+                    return Err(ParseError::ConflictingOpen);
                 }
                 options.open = Some(PathBuf::from(other));
+                bare_open_given = true;
                 cursor += 1;
             }
             other => return Err(ParseError::UnknownArgument(other.to_owned())),
@@ -7042,6 +7056,56 @@ mod t2019381_tests {
             error,
             ParseError::UnknownArgument("--no-such-flag".to_owned())
         );
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod t2019450_tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    fn project_file() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-cli-19450-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("song.yeban");
+        std::fs::write(&path, b"").unwrap();
+        path
+    }
+
+    /// T-FIX-2019450（审计 198 D4）：裸 `.yeban` 路径与 `--open` 同给（两序）
+    /// 须报专门的互斥错误，文案写明不能同时使用，不再是「`--open` 不接受取值」；
+    /// `--open` 给两次仍是 DuplicateOption，不冒充互斥。
+    #[test]
+    fn bare_path_and_open_conflict_names_the_conflict_in_both_orders() {
+        let path = project_file();
+        let bare = path.to_str().unwrap();
+        for list in [
+            args(&["--open", "other.yeban", bare]),
+            args(&[bare, "--open", "other.yeban"]),
+        ] {
+            let error = parse(&list).expect_err("两入口同给须响亮拒绝");
+            assert_eq!(error, ParseError::ConflictingOpen);
+            let text = error.to_string();
+            assert!(
+                text.contains("裸 .yeban 路径与 --open 不能同时使用"),
+                "文案须写明互斥: {text}"
+            );
+            assert!(!text.contains("不接受取值"), "旧文案不得残留: {text}");
+        }
+        let error = parse(&args(&["--open", "a.yeban", "--open", "b.yeban"]))
+            .expect_err("--open 给两次须响亮拒绝");
+        assert_eq!(error, ParseError::DuplicateOption("--open"));
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }

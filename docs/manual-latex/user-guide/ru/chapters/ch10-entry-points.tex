@@ -50,7 +50,7 @@ MCP & ИИ-агенты, редактирующие и запрашивающи�
 \end{tabular}
 \end{table}
 
-У MIDI-обучения ровно одна точка входа — настольный GUI: кнопки обучения громкости/панораме в диалоге «Настройки $\to$ Вход MIDI...»; у TUI, CLI, MCP и сочетаний клавиш входа обучения и управления привязками нет. Привязки хранятся в ключе \texttt{midi\_learn\_bindings} локального \texttt{settings.json}; семантика — в главе 11.
+У MIDI-обучения ровно одна точка входа — настольный GUI: кнопки обучения громкости/панораме в диалоге «Настройки $\to$ Вход MIDI...»; у TUI, CLI, MCP и сочетаний клавиш входа обучения и управления привязками нет. Привязки хранятся в ключе \texttt{midi\_learn\_bindings} локального \texttt{settings.json}; семантика — в главе~\ref{ch:troubleshooting}.
 
 Числа не зависят от языка интерфейса: разделитель дробной части всегда точка, цифры — ASCII 0--9, и они никогда не заменяются запятой или другим разделителем из-за языка интерфейса или региональных настроек системы; интерфейс, строка состояния, уведомления и значения экспорта подчиняются одному правилу.
 
@@ -66,7 +66,7 @@ MCP & ИИ-агенты, редактирующие и запрашивающи�
   \item[\texttt{<путь>.yeban}] Голый путь эквивалентен \texttt{--open}: он должен указывать на существующий файл, а оба вместе отклоняются.
   \item[\texttt{--export-wav}] Экспортировать полный микс (WAV/FLAC/MP3/OGG/BW64 по расширению файла); вместе с \texttt{--wav-frames} для задания длительности рендера в кадрах, \texttt{--render-threads} для управления параллельностью офлайн-рендера, а также \texttt{--loudness-target}, \texttt{--true-peak-ceiling} и \texttt{--mastering-clipper} для мастеринга. Цель, пропущенная более чем на 0,5 LU, приводит к явной ошибке, и файл не записывается; когда потолок истинного пика ограничивает усиление, недостижение цели ожидаемо и экспорт завершается успешно с отчётом \texttt{bound=TruePeakCeiling} — никогда не бывает молчаливого ухудшения.
   \item[\texttt{--export-stems <dir>}] Экспортировать стемы параллельно через ту же серверную часть, что и инструмент MCP; \texttt{--stems-track-ids} (список ULID) ограничивает экспорт перечисленными дорожками, а \texttt{--render-threads} управляет числом потоков.
-  \item[\texttt{--export-lyrics <path.lrc>}] Экспорт Lyrics timeline в LRC (см. главу 8); одна строка квитанции \texttt{exported-lyrics:}.
+  \item[\texttt{--export-lyrics <path.lrc>}] Экспорт Lyrics timeline в LRC (см. главу~\ref{ch:export-sharing}); одна строка квитанции \texttt{exported-lyrics:}.
   \item[\texttt{--apply-ops}] Применить файл операций редактирования одной партией.
   \item[\texttt{--import-musicxml <файл>}] Импортировать ноты партитуры MusicXML или \texttt{.mxl} в проект (правила выбора цели — в главе об экспорте, раздел «Импорт MusicXML»); как и \texttt{--import-midi}, принимается только на пути без окна (в оконном пути ключ отклоняется как ошибка использования); сам импорт выполняется и печатает квитанцию \texttt{imported-musicxml:}, но результат записывается только вместе с \texttt{--save-as} или одним из \texttt{--export-*}, иначе процесс завершается и изменения теряются.
   \item[\texttt{--export-musicxml <файл>}] Экспортировать текущий проект в текст MusicXML (см. «Экспорт MusicXML» в главе об экспорте); одна партия на MIDI-дорожку с нотами, зацикленные клипы — только первый проход, существующая цель отвергается без единого записанного байта.
@@ -167,9 +167,9 @@ MCP имеет две формы, разделяющие один реестр \
 
 \subsection{Не доверяйте переписанным вручную числам инструментов}
 
-Текущая сборка регистрирует \textbf{56} доменных инструментов MCP (10 документированных базовых инструментов + 46 инструментов расширения); для точного актуального списка и будущих добавлений всегда сверяйтесь с константами в \texttt{crates/yeban-mcp/src/tools.rs} и перечислением в \texttt{schemas/mcp-tools.schema.json}. Инструменты MCP \texttt{yeban\_scan\_plugins} и \texttt{yeban\_load\_plugin} жёстко отключены и немедленно возвращают фиксированный код ошибки \texttt{vst3GuiOnly} (см.\ раздел о плагинах в главе 3).
+Текущая сборка регистрирует \textbf{56} доменных инструментов MCP (10 документированных базовых инструментов + 46 инструментов расширения); для точного актуального списка и будущих добавлений всегда сверяйтесь с константами в \texttt{crates/yeban-mcp/src/tools.rs} и перечислением в \texttt{schemas/mcp-tools.schema.json}. Инструменты MCP \texttt{yeban\_scan\_plugins} и \texttt{yeban\_load\_plugin} жёстко отключены и немедленно возвращают фиксированный код ошибки \texttt{vst3GuiOnly} (см.\ раздел о плагинах в главе~\ref{ch:tracks-clips}).
 
-Поверхность громкости MCP-рендеринга мастера зарегистрирована в главе 8: пиковая нормализация \texttt{normalize} (полная шкала, потолок истинного пика $0{,}0$ дБTP, сочетается с \texttt{targetLufs} и применяется раньше), совет по клиппингу \texttt{suggestedTrimDb}, LRA (\texttt{loudnessRangeLu}) и словарь вердикта \texttt{loudness.verdict} (\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}) с \texttt{loudness.gainBound} (\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}).
+Поверхность громкости MCP-рендеринга мастера зарегистрирована в главе~\ref{ch:export-sharing}: пиковая нормализация \texttt{normalize} (полная шкала, потолок истинного пика $0{,}0$ дБTP, сочетается с \texttt{targetLufs} и применяется раньше), совет по клиппингу \texttt{suggestedTrimDb}, LRA (\texttt{loudnessRangeLu}) и словарь вердикта \texttt{loudness.verdict} (\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}) с \texttt{loudness.gainBound} (\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}).
 
 Инструменты пения SVS (\texttt{synthesize\_singing} / \texttt{svs\_job}) — это MCP-клиент внешней
 службы Lingren SVS, а не провайдер, внедряемый хостом: MCP-сервер отправляет

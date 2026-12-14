@@ -843,6 +843,9 @@ export component PianoRoll inherits Rectangle {
             accessible-role: slider;
             accessible-id: "piano-roll-playhead";
             accessible-label: @tr("卷帘走带光标");
+            accessible-value-minimum: 1;
+            accessible-value-maximum: max(1, root.bar-count);
+            accessible-value-step: 1;
             accessible-value: root.playhead-timecode;
 
             Rectangle {

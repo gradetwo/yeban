@@ -51,7 +51,7 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 
 在通道条声相读数上横向拖动可改声相：36 像素走完左满到右满，向右拖增、向左拖减，越界夹到两端。双击该读数区域把当前轨声相归中（\texttt{PAN C}）。主控声像读数不在下坞的主总线条上——那里没有 PAN 控件；它只在左侧检查器（I）的 master 行上，支持同样的左右拖动与双击归中。
 
-无障碍（读屏）口径：通道条推子是无障碍滑块，读屏步进每单位 0.1 dB（\texttt{FADER\_A11Y\_STEP\_DB}，\texttt{host/tracks\_mixer.rs}），步进结果钳在 $-60\ldots{}+6$ dB 并量化到 0.1 dB；读屏直接设值（set-value）同口径：先钳 $-60\ldots{}+6$ dB、再量化 0.1 dB，非有限值被拒绝。主控推子同口径。通道条声相读数同时是无障碍滑块，可直接设 $-100$ 到 $100$（百分比，负为左、正为右、0 居中；第 3 章已登记，此处补提）；与推子不同，声相设值越界（超出 $-100\ldots{}100$ 或非有限）不钳位，而是被拒绝且原值不变。
+无障碍（读屏）口径：通道条推子是无障碍滑块，读屏步进每单位 0.1 dB（\texttt{FADER\_A11Y\_STEP\_DB}，\texttt{host/tracks\_mixer.rs}），步进结果钳在 $-60\ldots{}+6$ dB 并量化到 0.1 dB；读屏直接设值（set-value）同口径：先钳 $-60\ldots{}+6$ dB、再量化 0.1 dB，非有限值被拒绝。主控推子同口径。通道条声相读数同时是无障碍滑块，可直接设 $-100$ 到 $100$（百分比，负为左、正为右、0 居中；第~\ref{ch:tracks-clips}~章已登记，此处补提）；与推子不同，声相设值越界（超出 $-100\ldots{}100$ 或非有限）不钳位，而是被拒绝且原值不变。
 
 键盘步进登记：点击推子取得焦点后，上下方向键每步 0.1 dB、PageUp/PageDown 每步 1.0 dB（十个读屏单位），钳位与量化同上；推子没有左右方向键步进，也没有 Home/End 到底/到顶。旋钮（设备机架等处）点击取得焦点后一步为量程的 1\%，上/右加一步、下/左减一步，PageUp/PageDown 加减十步（量程的 10\%），Home 到最小值、End 到最大值，Enter 或 Space 提交当前值。
 
@@ -172,7 +172,7 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 
 这行指的是母线常驻限器：它始终在母线输出上（实时播放与离线渲染各一份），不是装进设备链的器件，参数在源码里写死、构造时无参数入口：阈值 $0.9$（线性，约 $-0.92$ dBFS）、输出天花板 $0.95$、前瞻延迟 $16$ 帧、释放每样本至多回升 $5\times10^{-5}$。界面与 MCP 都没有它的可调项。
 
-不要与插入式限器混淆：第 3 章效果器参数表里的 \texttt{limiter\_threshold\_db} 等五项（阈值、天花板、释放、前瞻、真峰值）属于装进轨链或主总线链的插入器件，那台可调；母线常驻这台同名不同物，按第 3 章的表调不到它。需要可调的限幅时，往设备链里装一台插入式限器。
+不要与插入式限器混淆：第~\ref{ch:tracks-clips}~章效果器参数表里的 \texttt{limiter\_threshold\_db} 等五项（阈值、天花板、释放、前瞻、真峰值）属于装进轨链或主总线链的插入器件，那台可调；母线常驻这台同名不同物，按第~\ref{ch:tracks-clips}~章的表调不到它。需要可调的限幅时，往设备链里装一台插入式限器。
 
 \subsection{旁通与「全部旁通」}
 
@@ -192,7 +192,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 器件入口面汇总：效果器参数契约共 17 组，其中 10 种可在界面一键装上（\texttt{BuiltinEffect}：EQ、Reverb、Compressor、Delay、Convolution Reverb、Sample Delay、Clipper、Tape Saturation、Limiter、Noise Gate）；其余七组 \texttt{channelStrip}、\texttt{filter}、\texttt{comb}、\texttt{dynEq}、\texttt{transient}、\texttt{crusher}、\texttt{noise} 不在 \texttt{BuiltinEffect} 内，界面没有一键插入入口，只能经 \texttt{InternalEffect} 参数名、MCP \texttt{insertDevice} 或预制武装进入设备链。找不到这七组的插入按钮不是漏装，是入口面本就如此分工。
 
-冻结轨的设备旁通切换被锁定（\texttt{SetDeviceBypassed} 在冻结拒绝之列），须先解冻再改旁通；冻结与插件装载的关系见第 3 章冻结节。
+冻结轨的设备旁通切换被锁定（\texttt{SetDeviceBypassed} 在冻结拒绝之列），须先解冻再改旁通；冻结与插件装载的关系见第~\ref{ch:tracks-clips}~章冻结节。
 
 \subsection{延迟补偿（PDC）}
 
@@ -280,7 +280,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 真峰值口径分三档：实时电平表 $4\times$ 过采样插值，通用检测器缺省 $8\times$，导出/母带 $16\times$。口径不同，实时表与导出回执可能差零点几个 dB；交付以导出回执为准。
 
-主控响度语义补遗：积分响度按 $-70$ LUFS 门限丢弃更低的块，以 $1000$ 个 $0.1$ LU 宽的直方图累计并做 BS.1770 功率加权（含相对门限）；没有有效块时不显示数值（显示 \texttt{--}），不冒充下限。真峰值读数是保持值，只升不降，所以没在播时它仍挂着上次的最高值；它与过载锁存同一清零动作（点主控电平条或停止走带），清零同时重置积分。柱高刻度是 $-120$ 到 $0$ dBFS 线性映射到 $0$--$1$（$0$ dBFS $=1.0$），所以金线 $0.8$ 约落在 $-24$ dBFS、红线 $0.85$ 约落在 $-18$ dBFS，并不接近 $0$。过期判定为连续 $12$ 跳无新量子，$60$ Hz 下约 $0.2$ s，之后显示 \texttt{--}。导出侧的响度目标、真峰值上限与母带削波段见第 8 章「响度目标、真峰值上限与母带削波段」。
+主控响度语义补遗：积分响度按 $-70$ LUFS 门限丢弃更低的块，以 $1000$ 个 $0.1$ LU 宽的直方图累计并做 BS.1770 功率加权（含相对门限）；没有有效块时不显示数值（显示 \texttt{--}），不冒充下限。真峰值读数是保持值，只升不降，所以没在播时它仍挂着上次的最高值；它与过载锁存同一清零动作（点主控电平条或停止走带），清零同时重置积分。柱高刻度是 $-120$ 到 $0$ dBFS 线性映射到 $0$--$1$（$0$ dBFS $=1.0$），所以金线 $0.8$ 约落在 $-24$ dBFS、红线 $0.85$ 约落在 $-18$ dBFS，并不接近 $0$。过期判定为连续 $12$ 跳无新量子，$60$ Hz 下约 $0.2$ s，之后显示 \texttt{--}。导出侧的响度目标、真峰值上限与母带削波段见第~\ref{ch:export-sharing}~章「响度目标、真峰值上限与母带削波段」。
 面板上有监听总线 A/B 切换：A：近场主箱（main），B：单声道参考（alt）。 旁边有三个按钮：DIM 衰减监听电平（-20 dB），MONO 单声道求和检验相位互消，SIDE 仅监听立体声差信号（S = L $-$ R）。 这一链只作用于实时监听：渲染与导出走 \texttt{monitor\_bypass}，不受影响。
 
 面板里有监听总线 A/B 切换：A 是主近场立体声监听（main），B 是单声道参考（alt）。旁边有三个按钮：DIM 把监听声压低 20 dB，MONO 把信号叠成单声道以检查相位抵消，SIDE 只保留立体声差信号（S = L − R）。整个链路只作用于实时监听：渲染与导出走 \texttt{monitor\_bypass}，不受影响。
@@ -303,7 +303,7 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 \item 监听控制室主控柱：过载 $\to$ 告警红；否则柱高 $> 0.85$ $\to$ 告警红、$> 0.70$ $\to$ 警示金、其余 $\to$ 正常（\texttt{control\_room.slint} \texttt{master-meter-l} / \texttt{master-meter-r}）—— 主控比通道条更早变色，这是刻意的不对称。（架构锚点 ARCH-METER-001，见 \texttt{docs/YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md} 第 10.7 节。）
 \end{itemize}
 
-柱高把 $-120$ dBFS--$0$ dBFS 线性映射到 $0$--$1$（dB 域，不是幅度域）：通道条与混音主条柱高 $>0.8$ 相当于 $-24.0$ dBFS，监听控制室主控柱 $>0.85$ 相当于 $-18.0$ dBFS、$>0.70$ 相当于 $-36.0$ dBFS。这与第 5 章输入表不同：那里条形吃线性幅度，这里柱高是 dB 线性。引擎帧里虽有峰值保持（\texttt{peak\_hold}，$20$ dB/s 指数衰减，不是先保持 $N$ 秒再掉），但它不上屏：柱子上没有保持标记，柱高与数字读数都是每个量子的采样峰值（样本峰值，不是样本间真峰值；真峰值另有读数）；RMS 时间常数 $\tau=300$ ms；默认 $375$ 帧/s，“帧”即一个量子，按 \texttt{sample\_rate} / \texttt{block\_frames} 重设。过载时数字读数带 $+$ 前缀（如 $+3.0$）；$+\infty$ 的显示上限为 $+12.0$ dBFS；柱高顶格 $1.0$ 与读数上限 $+12$ 是两件事。
+柱高把 $-120$ dBFS--$0$ dBFS 线性映射到 $0$--$1$（dB 域，不是幅度域）：通道条与混音主条柱高 $>0.8$ 相当于 $-24.0$ dBFS，监听控制室主控柱 $>0.85$ 相当于 $-18.0$ dBFS、$>0.70$ 相当于 $-36.0$ dBFS。这与第~\ref{ch:recording-audio}~章输入表不同：那里条形吃线性幅度，这里柱高是 dB 线性。引擎帧里虽有峰值保持（\texttt{peak\_hold}，$20$ dB/s 指数衰减，不是先保持 $N$ 秒再掉），但它不上屏：柱子上没有保持标记，柱高与数字读数都是每个量子的采样峰值（样本峰值，不是样本间真峰值；真峰值另有读数）；RMS 时间常数 $\tau=300$ ms；默认 $375$ 帧/s，“帧”即一个量子，按 \texttt{sample\_rate} / \texttt{block\_frames} 重设。过载时数字读数带 $+$ 前缀（如 $+3.0$）；$+\infty$ 的显示上限为 $+12.0$ dBFS；柱高顶格 $1.0$ 与读数上限 $+12$ 是两件事。
 
 主控柱有两套阈值：下坞混音主条与通道条同用 $0.8$，监听控制室主控柱则更早变色（$0.85$ 告警红、$0.70$ 警示金），这是刻意的不对称。
 
@@ -384,7 +384,7 @@ EQ 是固定四段的塑形结构：低架、峰、峰、高架，段落类型�
 
 混响预延迟登记：早期反射没有独立控制，其形态随梳状/全通布局与 \texttt{reverb\_kind} 间接变化。改动 \texttt{reverb\_predelay} 并改变帧数时会清空预延迟线，湿路入口短暂中断，已在梳状线中的尾巴继续衰减。SFZ 总线混响的预延迟来自 \texttt{param4}（优先）或 \texttt{set\_cc} 的 offset+3，归一后乘 0.1 s，缺省 0.012 s。
 
-混响补充口径（类型 \texttt{reverb\_kind} 的 0 Room/1 Plate/2 Hall/3 Spring 映射见第 3 章注册表）：\texttt{reverb\_wet} 是线性干湿交叉淡化，干声增益为 $1-\texttt{wet}$，\texttt{wet} = 1 时干声完全消失，只剩湿声；它不是只往上叠湿声的电平。湿路立体声宽度固定为 0.8，\texttt{reverb\_width} 与 \texttt{reverb\_mix} 都不被引擎认，写了只会得到未知参数警告（进 \texttt{unrecognisedParams}），不会生效。\texttt{reverb\_decay\_s} 是实测标定的 T60（误差约 $\pm8\%$），上界 10 s；写 0 表示不设 T60，衰减改按 \texttt{reverb\_size} 映射梳状反馈 0.70--0.94。混响没有早期反射参数、没有 freeze/无限尾、也没有单独的尾音时长，空间差异只靠 \texttt{reverb\_kind}/\texttt{reverb\_size}/\texttt{reverb\_decay\_s} 三者。
+混响补充口径（类型 \texttt{reverb\_kind} 的 0 Room/1 Plate/2 Hall/3 Spring 映射见第~\ref{ch:tracks-clips}~章注册表）：\texttt{reverb\_wet} 是线性干湿交叉淡化，干声增益为 $1-\texttt{wet}$，\texttt{wet} = 1 时干声完全消失，只剩湿声；它不是只往上叠湿声的电平。湿路立体声宽度固定为 0.8，\texttt{reverb\_width} 与 \texttt{reverb\_mix} 都不被引擎认，写了只会得到未知参数警告（进 \texttt{unrecognisedParams}），不会生效。\texttt{reverb\_decay\_s} 是实测标定的 T60（误差约 $\pm8\%$），上界 10 s；写 0 表示不设 T60，衰减改按 \texttt{reverb\_size} 映射梳状反馈 0.70--0.94。混响没有早期反射参数、没有 freeze/无限尾、也没有单独的尾音时长，空间差异只靠 \texttt{reverb\_kind}/\texttt{reverb\_size}/\texttt{reverb\_decay\_s} 三者。
 
 
 EQ 的频率范围：低 20…1000 Hz（缺省 200）、中 200…8000 Hz（缺省 1000）、高 1000…16000 Hz（缺省 4000）；中频 Q 为 0.3…6.0（缺省 0.9）。混响湿声的规范名是 \texttt{reverb\_wet}，不是 \texttt{reverb\_mix}；压缩阈值的规范名是 \texttt{threshold\_db}，不是 \texttt{compressor\_threshold}。自动化或 MCP 里请用规范名。

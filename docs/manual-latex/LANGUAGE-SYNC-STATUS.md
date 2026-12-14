@@ -42,9 +42,9 @@
 
 ## 截图口径
 
-- `figures/` 实测 80 张 PNG，逐册计数：user-guide 23、instruments 14、music-theory 9、arrangement 11、mixing 23。
-- 网站九语五册章节页共引用 80 张图，与 `figures/` 文件逐册一致（`check-help` H4）；不可达项保留占位，不复制其他图充数。
-- `SCREENSHOT-STATUS.md` 登记为 77 张实图入库，与实测 80 张不一致，待对账。
+- `figures/` 实测 83 张 PNG（2026-12-14 活尖端 `d4b4f0eb` 重数，T-FIX-2019473），逐册计数：user-guide 25、instruments 15、music-theory 9、arrangement 11、mixing 23；83 张全部 560×315。
+- 网站九语五册章节页共引用 83 张图，与 `figures/` 文件逐册一致（`check-help` H4）；不可达项保留占位，不复制其他图充数。例外：`instruments/sfz-load-report` 只有 de/es/fr/ja/ko/pt-BR/ru/zh 八语 `04-sampling-sfz.tex` 引用，en 章已换成同义文字描述（2026-12-07 提交 `921212397`），英文章无该引用——是否恢复留管理侧裁定，登记见 `SCREENSHOT-STATUS.md` 不可达项注记。
+- `SCREENSHOT-STATUS.md` 登记为 83 张实图入库（84 个图名、1 项不可达），与实测一致；旧数 80 张 / 77 张为历史值，已订正，不得再按现状引用。
 
 ## 已知内容缺口：user-guide 插件与 ARA 小节（2026-12-05 登记）
 

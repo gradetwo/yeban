@@ -232,6 +232,8 @@ export component PhaseAlignDialog inherits Rectangle {
                             accessible-role: switch;
                             accessible-id: "phase-align-apply-checkbox";
                             accessible-label: @tr("apply");
+                            accessible-checkable: true;
+                            accessible-checked: root.apply;
                             accessible-action-default => { root.apply = !root.apply; }
                             clicked => { root.apply = !root.apply; }
                         }

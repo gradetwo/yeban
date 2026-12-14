@@ -19,7 +19,7 @@ Dieses Kapitel gruppiert häufige Tasten nach Arbeitsablauf als Gedächtnisstüt
 maßgebliche Tabelle — für die vollständige Liste und den Implementierungsstatus verwenden Sie die In-App-
 Referenz.
 
-Die Zeilenmengen unterscheiden sich: Das In-App-Panel zeigt 92 Zeilen, nämlich die 86 Bindungen der Richtlinientabelle plus 6 Direktzeilen der UI-Ebene (I, H, Q, T, D, F4); die Ausgabe von \texttt{--print-shortcuts} listet zuerst die 86 Richtlinienzeilen, dann Kommentarblöcke zu Schreibweisen derselben Zelle und zu den unten genannten Modifikator-Lecks und schließlich einen eigenen Abschnitt für die 6 Direkttasten. Der Kommentarblock der Druckausgabe registriert 5 Modifikator-Lecks, die das In-App-Panel nicht anzeigt: Ein zusätzliches Shift trifft weiterhin die Alt-Form — \texttt{Alt+Shift+S} (Registerkarte Gerätestapel, wie \texttt{Alt+S}), \texttt{Alt+Shift+1} (Session-Ansicht), \texttt{Alt+Shift+2} (Arrangement-Ansicht), \texttt{Alt+Shift+Left} (Auswahl 1 Tick nach links) und \texttt{Alt+Shift+Right} (Auswahl 1 Tick nach rechts). Das ist das bestehende Verhalten des Parsers, keine gesondert registrierten Bindungen.
+Die Zeilenmengen unterscheiden sich: Das In-App-Panel zeigt 92 Zeilen, nämlich die 86 Bindungen der Richtlinientabelle plus 6 Direktzeilen der UI-Ebene (I, H, Q, T, D, F4); die Ausgabe von \texttt{--print-shortcuts} listet zuerst die 86 Richtlinienzeilen, dann Kommentarblöcke zu Schreibweisen derselben Zelle und zu den unten genannten Modifikator-Lecks und schließlich einen eigenen Abschnitt für die 6 Direkttasten. Der Kommentarblock der Druckausgabe registriert 5 Modifikator-Lecks, die das In-App-Panel nicht anzeigt: Ein zusätzliches Shift trifft weiterhin die Alt-Form — \texttt{Alt+Shift+S} (Registerkarte Gerätestapel, wie \texttt{Alt+S}), \texttt{Alt+Shift+1} (Session-Ansicht), \texttt{Alt+Shift+2} (Arrangement-Ansicht), \texttt{Alt+Shift+←} (Auswahl 1 Tick nach links) und \texttt{Alt+Shift+→} (Auswahl 1 Tick nach rechts). Das ist das bestehende Verhalten des Parsers, keine gesondert registrierten Bindungen.
 
 \section{Die Richtlinientabelle, geteilt mit der In-App-Hilfe}
 
@@ -42,7 +42,7 @@ Unter macOS sind die Funktionstasten F1--F10 standardmäßig Systemtasten (Helli
 
 \section{Häufige Tasten nach Arbeitsablauf}
 
-Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-direkten Tasten UI_SHORTCUTS, gruppiert in der Reihenfolge, in der Sie üblicherweise arbeiten. UI-direkte Tasten gibt es insgesamt sechs: I, H, Q, T, D und F4; keine davon ist ein Eintrag der Richtlinientabelle.
+Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-direkten Tasten UI_SHORTCUTS, gruppiert in der Reihenfolge, in der Sie üblicherweise arbeiten. UI-direkte Tasten gibt es insgesamt sechs: I, H, Q, T, D und F4; keine davon ist ein Eintrag der Richtlinientabelle. Nicht aufgeführte Tasten stehen im In-App-Spickzettel (92 Zeilen).
 
 \subsection{Projekte und Bearbeiten}
 
@@ -73,10 +73,9 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
   \item[Cmd/Ctrl+Alt+D] Count-in-Stufen 0/1/2 Takte durchschalten.
   \item[Cmd/Ctrl+M] Ausgewählten Clip stummschalten.
 \item[Cmd/Ctrl+Alt+↑/↓] Lautstärke der ausgewählten Spur +1,0 dB / -1,0 dB.
-  \item[Cmd/Ctrl+Alt+Right/Left] Pan der ausgewählten Spur nach rechts / links 0.1 (0.1 = 10 Prozentpunkte im PAN-Raster).
 
-  \item[Cmd/Ctrl+Alt+Right] Pan der ausgewählten Spur nach rechts 0.1 (0.1 = 10 Prozentpunkte in der PAN-Raster).
-  \item[Cmd/Ctrl+Alt+Left] Pan der ausgewählten Spur nach links 0.1 (0.1 = 10 Prozentpunkte in der PAN-Raster).
+  \item[Cmd/Ctrl+Alt+→] Pan der ausgewählten Spur nach rechts 0.1 (0.1 = 10 Prozentpunkte in der PAN-Raster).
+  \item[Cmd/Ctrl+Alt+←] Pan der ausgewählten Spur nach links 0.1 (0.1 = 10 Prozentpunkte in der PAN-Raster).
   \item[M] Ausgewählte Spur stummschalten.
   \item[S] Ausgewählte Spur solo schalten.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Timeline horizontal hinein-/herauszoomen.
@@ -103,7 +102,7 @@ Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, der Scha
   \item[Cmd/Ctrl+Shift+A] Automations-Lanes anzeigen.
   \item[P / E] Editor der unteren Konsole (Schalter) (P und E sind dieselbe Aktion).
 
-  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Alle/Instrumente/Effekte/Samples). (vier Reiter, zwei Suchregeln und die Leerzustände stehen im Abschnitt zum einheitlichen Browser in Kapitel 1)
+  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Alle/Instrumente/Effekte/Samples). (vier Reiter, zwei Suchregeln und die Leerzustände stehen im Abschnitt zum einheitlichen Browser in Kapitel~\ref{ch:quickstart})
 
 \end{description}
 
@@ -118,13 +117,11 @@ Die Kategorien des einheitlichen Browsers sind tatsächlich nur vier Chips: Alle
   \item[Cmd/Ctrl+Shift+H] Zeitmaschine.
   \item[Esc] Befehlspalette / Hotspot-Overlay schließen.
   \item[F1/Ctrl+Q] Nicht belegt: öffnet keine Hilfe und beendet das Programm nicht.
-  \item \texttt{[} Auf der Hauptversion bleiben (erneutes Drücken ändert nichts)
-  \item \texttt{]} Auf dem KI-Vorschlagszweig bleiben (erneutes Drücken ändert nichts)
   \item[\texttt{[}] Blindabhörung der Hauptlinie
   \item[\texttt{]}] Blindabhörung des KI-Vorschlagszweigs
 \end{description}
 
-Der Timecode wird im Format Takt.Schlag.Tick angezeigt (z. B. 003.02.001) und lässt sich anklicken, um eine Position einzugeben (siehe unten); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; externe Timecode-Synchronisation (MTC/SMPTE) wird nicht unterstützt; Ableton Link wird nicht unterstützt; MIDI Clock unterstützt Host-Ausgabe, und als Slave aktualisiert Yeban nur die BPM-Anzeige in der Oberfläche, ohne das Projekttempo zu ändern (Bedingungen und Grenzen: siehe „Hardware-MIDI-Ausgang und Clock-Host“ in Kapitel 5). Eingehende MIDI Clock erkennt nur die BPM und aktualisiert die BPM-Anzeige; Start/Stop steuern den Transport nicht und verriegeln keine Phase.
+Der Timecode wird im Format Takt.Schlag.Tick angezeigt (z. B. 003.02.001) und lässt sich anklicken, um eine Position einzugeben (siehe unten); während des Aufnahme-Count-ins wird anstelle des Timecodes 'Vorbereitung' angezeigt, und die verbleibende Vorzählzeit erscheint separat in Sekunden mit einer Nachkommastelle (z. B. 2.0) in einer eigenen Count-in-Statuszeile auf der Transportleiste; nach dem Ende des Count-ins kehrt die Takt.Schlag.Tick-Anzeige zurück; externe Timecode-Synchronisation (MTC/SMPTE) wird nicht unterstützt; Ableton Link wird nicht unterstützt; MIDI Clock unterstützt Host-Ausgabe, und als Slave aktualisiert Yeban nur die BPM-Anzeige in der Oberfläche, ohne das Projekttempo zu ändern (Bedingungen und Grenzen: siehe „Hardware-MIDI-Ausgang und Clock-Host“ in Kapitel~\ref{ch:recording-audio}). Eingehende MIDI Clock erkennt nur die BPM und aktualisiert die BPM-Anzeige; Start/Stop steuern den Transport nicht und verriegeln keine Phase.
 
 Timecode anklicken, um eine Position einzugeben: Taktnummer, Takt:Schlag, Takt:Schlag:Tick und h:m:s; h:m:s rechnet mit konstanter Rate aus dem aktuellen BPM, ein drittes Segment ab 60 wird als Takt:Schlag:Tick umgedeutet. Keine Bildraten-Option, kein Drop-Frame, kein Start-Timecode-Offset und keine Videospur; MIDI-Import mit SMPTE-Teilung wird abgelehnt, FF 54-Offsets werden nur als verworfen gezählt. Esc verwirft beim Eingeben den Entwurf und kehrt zur maßgeblichen Anzeige zurück, ohne den Transport zu bewegen; eine ungültige Eingabe bewegt den Transport ebenfalls nicht und zeigt den Hinweis „Ungültiger Timecode: Bitte Takt:Schlag oder Std:Min:Sek (oder 001.01.000) verwenden“; eine reine Taktnummer ist ebenfalls gültig, auch wenn der Hinweis sie nicht nennt.
 
@@ -134,7 +131,7 @@ Timecode anklicken, um eine Position einzugeben: Taktnummer, Takt:Schlag, Takt:S
 Die Richtlinientabelle hat insgesamt 86 implementierte Bindungen; die Tabelle listet nach der Konvention der englischen Ausgabe 44 häufige Tasten auf: 43 davon sind eine Teilmenge der Richtlinientabelle, eine weitere, T, ist eine UI-direkte Taste (kein Eintrag der Richtlinientabelle; in der Tabelle vermerkt); die vollständige Liste steht in der In-App-Referenz. Die Tabelle ergänzt häufige Tasten, die der Fließtext nicht ausführt. Die Tastennamen behalten die kanonische Schreibweise der Richtlinientabelle; die Plattformfaltung gilt wie oben. Die vollständige Liste und der Implementierungsstatus bleiben in der In-App-Referenz maßgeblich.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{44 häufige Tasten in diesem Kapitel (43 Bindungen der Richtlinientabelle + 1 UI-direkte Taste T)}\label{tab:ch09-common}\\
+\caption{44 häufige Tasten in diesem Kapitel (43 der 86 Bindungen der Richtlinientabelle + 1 UI-direkte Taste T, insgesamt 44)}\label{tab:ch09-common}\\
 \toprule
 Taste & Aktion \\
 \midrule
@@ -266,9 +263,9 @@ Fähigkeitsgrenzen: Tasten sind nicht anpassbar --- die Richtlinientabelle ist e
 
 Eine Laufzeit-Erkennung für Tastenkürzel-Konflikte gibt es derzeit nicht: Keine Bindungszeile im In-App-Panel oder in \texttt{--print-shortcuts} trägt ein Konfliktfeld, und eine bereits belegte Kombination löst weder einen Hinweis aus noch bietet sie ein Umbelegen an; der obige Shift+Tab-Vermeidungshinweis ist statische Dokumentation, keine Laufzeitmeldung.
 
-Mehrdeutigkeit in derselben Zelle und UI-Direkttasten: Es gibt 3 Aliase --- bloßes \texttt{=}, \texttt{-} und \texttt{Backspace} werden von zusammengeführten Zeilen abgedeckt (\texttt{= / Cmd/Ctrl+=} vergrößert, \texttt{- / Cmd/Ctrl+-} verkleinert, \texttt{Delete/Backspace} löscht), es fehlen keine Zeilen; und 5 Modifikator-Lecks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} und \texttt{Alt+Shift+Right} lösen auch die Aktionen von \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} und \texttt{Alt+Right} aus, das zusätzliche Shift macht den Akkord also nicht ungültig. Beide Arten werden derzeit nur in den Kommentarzeilen von \texttt{--print-shortcuts} offengelegt. Dazu kommen 6 UI-Direkttasten (bloß \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} und \texttt{F4}): Die Parser-Tabelle lässt sie durch, der \texttt{key-pressed}-Zweig der UI-Schicht führt sie aus, und mit Ctrl/Alt/Cmd lösen sie nicht aus, mit Shift aber schon (die Schwelle in \texttt{app.slint} schließt nur Ctrl/Meta/Alt aus; Shift ist nicht ausgeschlossen, beide Schreibweisen sind gelistet); \texttt{H} ist kontextabhängig (allgemein Architektur-Hotspot-Overlay ein/aus, im Piano-Roll-Tab Humanize öffnen) und \texttt{Q} öffnet Quantize nur im Piano-Roll-Tab. Priorität: Die Parser-Tabelle läuft zuerst, UI-Direkttasten greifen nur als Rückfall, wenn der Parser die Taste nicht behandelt hat.
+Mehrdeutigkeit in derselben Zelle und UI-Direkttasten: Es gibt 3 Aliase --- bloßes \texttt{=}, \texttt{-} und \texttt{Backspace} werden von zusammengeführten Zeilen abgedeckt (\texttt{= / Cmd/Ctrl+=} vergrößert, \texttt{- / Cmd/Ctrl+-} verkleinert, \texttt{Delete/Backspace} löscht), es fehlen keine Zeilen; und 5 Modifikator-Lecks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+←} und \texttt{Alt+Shift+→} lösen auch die Aktionen von \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+←} und \texttt{Alt+→} aus, das zusätzliche Shift macht den Akkord also nicht ungültig. Beide Arten werden derzeit nur in den Kommentarzeilen von \texttt{--print-shortcuts} offengelegt. Dazu kommen 6 UI-Direkttasten (bloß \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} und \texttt{F4}): Die Parser-Tabelle lässt sie durch, der \texttt{key-pressed}-Zweig der UI-Schicht führt sie aus, und mit Ctrl/Alt/Cmd lösen sie nicht aus, mit Shift aber schon (die Schwelle in \texttt{app.slint} schließt nur Ctrl/Meta/Alt aus; Shift ist nicht ausgeschlossen, beide Schreibweisen sind gelistet); \texttt{H} ist kontextabhängig (allgemein Architektur-Hotspot-Overlay ein/aus, im Piano-Roll-Tab Humanize öffnen) und \texttt{Q} öffnet Quantize nur im Piano-Roll-Tab. Priorität: Die Parser-Tabelle läuft zuerst, UI-Direkttasten greifen nur als Rückfall, wenn der Parser die Taste nicht behandelt hat.
 
-Mehrdeutigkeit in derselben Zelle und UI-Direkttasten: Es gibt 5 Aliase --- bloßes \texttt{=}, \texttt{-} und \texttt{Backspace} werden von zusammengeführten Zeilen abgedeckt (\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} vergrößert, \texttt{- / Cmd/Ctrl+-} verkleinert, \texttt{Delete/Backspace} löscht), es fehlen keine Zeilen; und 5 Modifikator-Lecks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} und \texttt{Alt+Shift+Right} lösen auch die Aktionen von \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} und \texttt{Alt+Right} aus, das zusätzliche Shift macht den Akkord also nicht ungültig. Beide Arten werden derzeit nur in den Kommentarzeilen von \texttt{--print-shortcuts} offengelegt. Dazu kommen 6 UI-Direkttasten (bloß \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} und \texttt{F4}): Die Parser-Tabelle lässt sie durch, der \texttt{key-pressed}-Zweig der UI-Schicht führt sie aus, und mit Ctrl/Alt/Cmd lösen sie nicht aus, mit Shift aber schon (die Schwelle in \texttt{app.slint} schließt nur Ctrl/Meta/Alt aus; Shift ist nicht ausgeschlossen, beide Schreibweisen sind gelistet); \texttt{H} ist kontextabhängig (allgemein Architektur-Hotspot-Overlay ein/aus, im Piano-Roll-Tab Humanize öffnen) und \texttt{Q} öffnet Quantize nur im Piano-Roll-Tab. Priorität: Die Parser-Tabelle läuft zuerst, UI-Direkttasten greifen nur als Rückfall, wenn der Parser die Taste nicht behandelt hat. Zwei weitere Parser-Verhaltensweisen sind hier registriert: F5 und F6 wechseln die Ansicht unter jeder Modifikatorkombination (Cmd/Alt/Shift in beliebiger Mischung; bei Textfokus passiert ein Cmd/Alt-Akkord weiterhin das Texttor und wechselt, während bloßes F5/F6 an das Textfeld geht), und bloßes \texttt{+} sowie \texttt{Cmd/Ctrl++} zoomen ebenfalls hinein. Die UI-Direkttasten feuern auch mit gehaltener Shift-Taste (Shift+I/H/Q/T/D sowie Shift+F4). Schließlich akzeptiert jede \texttt{Cmd/Ctrl+}-Bindung auf jeder Plattform sowohl Ctrl als auch Cmd/Super --- Ctrl+S unter macOS und Super+S unter Windows/Linux lösen dieselbe Bindung aus; die Plattformfaltung ändert nur die Anzeigeform.
+Mehrdeutigkeit in derselben Zelle und UI-Direkttasten: Es gibt 5 Aliase --- bloßes \texttt{=}, \texttt{-} und \texttt{Backspace} werden von zusammengeführten Zeilen abgedeckt (\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} vergrößert, \texttt{- / Cmd/Ctrl+-} verkleinert, \texttt{Delete/Backspace} löscht), es fehlen keine Zeilen; und 5 Modifikator-Lecks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+←} und \texttt{Alt+Shift+→} lösen auch die Aktionen von \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+←} und \texttt{Alt+→} aus, das zusätzliche Shift macht den Akkord also nicht ungültig. Beide Arten werden derzeit nur in den Kommentarzeilen von \texttt{--print-shortcuts} offengelegt. Dazu kommen 6 UI-Direkttasten (bloß \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} und \texttt{F4}): Die Parser-Tabelle lässt sie durch, der \texttt{key-pressed}-Zweig der UI-Schicht führt sie aus, und mit Ctrl/Alt/Cmd lösen sie nicht aus, mit Shift aber schon (die Schwelle in \texttt{app.slint} schließt nur Ctrl/Meta/Alt aus; Shift ist nicht ausgeschlossen, beide Schreibweisen sind gelistet); \texttt{H} ist kontextabhängig (allgemein Architektur-Hotspot-Overlay ein/aus, im Piano-Roll-Tab Humanize öffnen) und \texttt{Q} öffnet Quantize nur im Piano-Roll-Tab. Priorität: Die Parser-Tabelle läuft zuerst, UI-Direkttasten greifen nur als Rückfall, wenn der Parser die Taste nicht behandelt hat. Zwei weitere Parser-Verhaltensweisen sind hier registriert: F5 und F6 wechseln die Ansicht unter jeder Modifikatorkombination (Cmd/Alt/Shift in beliebiger Mischung; bei Textfokus passiert ein Cmd/Alt-Akkord weiterhin das Texttor und wechselt, während bloßes F5/F6 an das Textfeld geht), und bloßes \texttt{+} sowie \texttt{Cmd/Ctrl++} zoomen ebenfalls hinein. Die UI-Direkttasten feuern auch mit gehaltener Shift-Taste (Shift+I/H/Q/T/D sowie Shift+F4). Schließlich akzeptiert jede \texttt{Cmd/Ctrl+}-Bindung auf jeder Plattform sowohl Ctrl als auch Cmd/Super --- Ctrl+S unter macOS und Super+S unter Windows/Linux lösen dieselbe Bindung aus; die Plattformfaltung ändert nur die Anzeigeform.
 
 Standard wiederherstellen: Es gibt keine Option zum Wiederherstellen der Standards oder Zurücksetzen der Tastenbelegung. Die Belegung wird nicht in \texttt{settings.json} gespeichert oder daraus geladen; das Löschen der Einstellungsdatei ändert die Belegung nicht und setzt sie auch nicht auf einen anderen Satz zurück --- es gilt immer die Richtlinientabelle zur Übersetzungszeit. Auch auf Schemaebene gibt es keinen Einstieg: Es gibt keinen Import oder Export von Tastenbelegungsschemata, kein Umschalten zwischen Voreinstellungsschemata und keine Option zum Wiederherstellen eines Standardschemas. \texttt{--print-shortcuts} gibt die Richtlinientabelle nur als Text auf die Standardausgabe aus; das ist eine Einwegausgabe, der Ausdruck kann nicht zurückimportiert werden, und die Anwendung hat keinen Importweg, der ihn liest.
 
@@ -285,12 +282,17 @@ Die Übersicht dieses Kapitels beschreibt die Desktop-GUI; die Terminaloberfläc
 \subsection{Faltungsbereich, MIDI Learn und Hinweisfelder}
 
 Bereich der Plattform-Faltung: Die kanonische Form \texttt{Cmd/Ctrl+} bleibt in
-der Richtlinientabelle selbst und in diesem Kapitel erhalten; beide
-Anzeigeflächen falten sie zur einplattformigen Form --- sowohl das In-App-Panel
-Hilfe $\to$ Tastaturkürzel als auch die Ausgabe von \texttt{--print-shortcuts}
-zeigen unter macOS \texttt{Cmd+} und sonst \texttt{Ctrl+}. Die Faltung ist
-also nicht auf den Druckpfad beschränkt, und auch das Panel behält die
-kanonische Form nicht; zum Prüfen der kanonischen Schreibweise dienen dieses
+der Richtlinientabelle selbst und in diesem Kapitel erhalten; drei
+Anzeigeflächen falten sie zur einplattformigen Form --- das In-App-Panel
+Hilfe $\to$ Tastaturkürzel, die Ausgabe von \texttt{--print-shortcuts} und die
+Kurzbefehl-Hinweise in den Titeln der Menüleiste zeigen unter macOS
+\texttt{Cmd+} und sonst \texttt{Ctrl+}, alle aus einer Quelle
+(\texttt{ShortcutText.modifier}). Die Faltung ist
+also nicht auf den Druckpfad beschränkt, und weder das Panel noch die Menüs
+behalten die kanonische Form; Menüeinträge zeigen den Kurzbefehl nur an und
+registrieren keinen Beschleuniger: \texttt{MenuItem} trägt kein
+\texttt{shortcut:}, jeder Tastendruck läuft über den einen globalen Handler,
+und eine Bindung feuert nie doppelt; zum Prüfen der kanonischen Schreibweise dienen dieses
 Kapitel oder die Richtlinientabelle im Quelltext. Die unten genannten
 Hinweisfelder sind die Ausnahmen: Die Hinweiszeile der Statusleiste behält die
 kanonische Form, während die Kurzbefehl-Chips der Befehlspalette bereits
@@ -348,7 +350,7 @@ Zur dritten Spalte der Druckausgabe („Texteingabe + IME-Komposition“): Sie i
 Bei geöffnetem Dialog wechselt Tab den Fokus zwischen seinen Steuerelementen,
 Shift+Tab wechselt rückwärts und Esc schließt den Dialog ohne zu speichern.
 Humanize-Dialog wird Tab von dessen FocusScope abgefangen, und Shift+Tab
-durchläuft die Steuerelemente in umgekehrter Reihenfolge. Der Spurkopf ist das einzige per Tab erreichbare Bedienelement: Tab bewegt den Fokus in kein anderes Element, nur der Spurkopf liegt in der Fokus-Kette.
+durchläuft die Steuerelemente in umgekehrter Reihenfolge. Die Tab-Kette des Hauptfensters enthält nur Spurköpfe und Textfelder: Der Spurkopf ist das einzige per Tab erreichbare Nicht-Text-Bedienelement, kein anderes Element ist per Tab erreichbar.
 
 \screenshot{ch09-shortcuts-panel}{Das Panel Hilfe $\to$ Tastaturkürzel mit drei Spalten: Tasten (einschließlich kanonischer Form), Aktionen und Implementierungsstatus (in dieser Version leer)}
 
@@ -371,9 +373,9 @@ Abdeckung für Screenreader, eingetragen: Die meisten interaktiven Steuerelement
 
 Das Drei-Zustände-Modell von Tab, ausdrücklich (Fokusklassen in \texttt{Focus} in \texttt{input.rs}): (1) Bei fokussiertem Haupt-Canvas wechselt Tab zwischen Session- und Arrangement-Ansicht, Shift+Tab öffnet das Geräte-Rack (wie F9); (2) bei fokussiertem Textfeld ohne laufende IME-Komposition bewegen Tab und Shift+Tab den Fokus vorwärts und rückwärts zwischen Feldern, während einer IME-Komposition wird die Taste ganz geschluckt (siehe ``Die IME-Ausnahme''); (3) bei jedem anderen fokussierten Element (Fader, Drehknopf, Beschriftung und dergleichen) geht ein bloßes Tab an das Fokussystem und wechselt keine Ansicht, Shift+Tab öffnet aber weiterhin das Geräte-Rack und ist kein Rückwärtsdurchlauf. Das Hauptfenster hat keine Tab-Reihenfolge, die jedes Element einzeln durchläuft.
 
-Tastaturschritte für Drehknöpfe und Fader (Element zuerst anklicken, um es zu fokussieren): Ein Drehknopf-Schritt ist 1\% seines Bereichs (Bereich/100); Auf/Rechts addiert einen Schritt, Ab/Links zieht einen ab, PageUp/PageDown addieren oder subtrahieren zehn Schritte (10\% des Bereichs), Home geht zum Minimum, End zum Maximum, Enter oder Space übernimmt den aktuellen Wert. Ein Fader nimmt nur Auf/Ab (0.1 dB je Schritt) und PageUp/PageDown (1.0 dB je Schritt); er hat keine Links/Rechts-Schritte und keinen Home/End-Sprung an die Enden. Schritt- und Begrenzungsregeln des Faders stehen in Kapitel 7.
+Tastaturschritte für Drehknöpfe und Fader (Element zuerst anklicken, um es zu fokussieren): Ein Drehknopf-Schritt ist 1\% seines Bereichs (Bereich/100); ↑/→ addiert einen Schritt, ↓/← zieht einen ab, PageUp/PageDown addieren oder subtrahieren zehn Schritte (10\% des Bereichs), Home geht zum Minimum, End zum Maximum, Enter oder Space übernimmt den aktuellen Wert. Ein Fader nimmt nur ↑/↓ (0.1 dB je Schritt) und PageUp/PageDown (1.0 dB je Schritt); er hat keine ←/→-Schritte und keinen Home/End-Sprung an die Enden. Schritt- und Begrenzungsregeln des Faders stehen in Kapitel~\ref{ch:mixer-overview}.
 
-Das Tastaturverhalten von Dialogen ist nicht einheitlich; nehmen Sie nicht an, jeder Dialog verhalte sich gleich. Manche modalen Dialoge haben eine eigene Tab-Fokusfalle (Tab/Shift+Tab kreisen im Dialog) und schließen mit Esc, etwa Humanize, Audioeinstellungen, Export und Soundbibliothek; andere schließen nur mit Esc und haben keine Tab-Falle, etwa Phasenabgleich, OTCP und der Drum-Pattern-Dialog; Hilfe, Preset-Bibliothek und Plugin-Panel haben keine eigene Tab-Falle und keine eigene Esc-Behandlung, ihr Tastatur-Schließweg ist das, was ihre Schaltflächen und die globalen Kürzel bieten.
+Das Tastaturverhalten von Dialogen ist nicht einheitlich; nehmen Sie nicht an, jeder Dialog verhalte sich gleich. Manche modalen Dialoge haben eine eigene Tab-Fokusfalle (Tab/Shift+Tab kreisen im Dialog) und schließen mit Esc, etwa Humanize, Audioeinstellungen, Export und Soundbibliothek; andere schließen nur mit Esc und haben keine Tab-Falle, etwa Phasenabgleich, OTCP und der drum-pattern-Dialog (Drum-Pattern); Hilfe, Preset-Bibliothek und Plugin-Panel haben keine eigene Tab-Falle und keine eigene Esc-Behandlung, ihr Tastatur-Schließweg ist das, was ihre Schaltflächen und die globalen Kürzel bieten.
 
 Fehlendes, ausdrücklich: Diese Version hat kein Hochkontrast-Thema, keinen Schalter für reduzierte Bewegung (reduced motion), keinen Farbblind-Modus, keine Touchscreen- oder Stift-Unterstützung und keinen Einstieg zum Anpassen oder Neubelegen von Tastenkürzeln --- Tastaturbelegungen sind Konstanten zur Übersetzungszeit (etwas anderes als MIDI Learn und Makro-Neubelegung, siehe oben), und Mausgesten sind ebenso fest.
 
@@ -387,7 +389,7 @@ Count-in ist kein Schalter, sondern ein \textbf{0 → 1 → 2 → 0}-Zyklus in d
 
 Vorgaben: Das Metronom startet ausgeschaltet, der Count-in bei 0 Takten (das Demo-Projekt stellt 2 Takte ein).
 Ist die Leiste schmaler als 2200 px, wandern Stepper und Metronom-Taste in das „\ldots“-Überlauf-Popup. Der Klick hat 1 kHz und 4 ms Dauer, mit Verstärkung 0.5 auf dem starken und 0.25 auf dem schwachen Schlag (etwa 6 dB Unterschied), spitzennormalisiert und bei 1024 Frames abgeschnitten. Der Metronom-Schalter ist standardmäßig aus (\texttt{metronome\_enabled=false}) und wird im Projekt gespeichert.
-Der betonte Schlag lässt sich weder abschalten noch ändern: Der erste Schlag eines Takts ist immer der starke Schlag, jeder andere Schlag ist schwach. Es gibt keinen Schalter in der Oberfläche, kein Feld über MCP und überhaupt keine Option, die ihn abschaltet oder das Verhältnis stark/schwach verändert.
+Der betonte Schlag lässt sich weder abschalten noch ändern: Der erste Schlag eines Takts ist immer der starke Schlag, jeder andere Schlag ist schwach. Es gibt keinen Schalter in der Oberfläche, kein Feld über MCP und überhaupt keine Option, die ihn abschaltet oder das Verhältnis stark/schwach verändert. Die Layout-Breakpoints in diesem Handbuch (1440 / 1880 / 2200 u.\,a.) sind alle logische px; physische Breite = logische Breite $\times$ Systemskalierung, bei 150\,\% Skalierung entsprechen 1920 physische px also nur 1280 logischen px, und die Breakpoints werden an der logischen Breite gemessen.
 
 \subsection{Maus-Modifikatortasten im Überblick}
 

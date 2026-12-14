@@ -18,7 +18,7 @@ This chapter groups common keys by workflow as a memory aid; it is not a second
 authoritative table — for the full list and implementation status, use the in-app
 reference.
 
-The two row sets differ. The in-app panel shows 92 rows: the 86 policy-table bindings plus 6 UI-layer direct rows (I, H, Q, T, D, F4). The \texttt{--print-shortcuts} printout lists the 86 policy rows first, then comment blocks for same-cell spellings and for the modifier leaks below, and finally a separate section for the 6 direct keys. Five modifier leaks are registered in the printout's comment block but do not appear in the in-app panel: holding an extra Shift still matches the Alt form --- \texttt{Alt+Shift+S} (device stack tab, as \texttt{Alt+S}), \texttt{Alt+Shift+1} (Session view), \texttt{Alt+Shift+2} (Arrangement view), \texttt{Alt+Shift+Left} (nudge the selection 1 tick left) and \texttt{Alt+Shift+Right} (nudge the selection 1 tick right). This is existing parser behaviour, not separately registered bindings.
+The two row sets differ. The in-app panel shows 92 rows: the 86 policy-table bindings plus 6 UI-layer direct rows (I, H, Q, T, D, F4). The \texttt{--print-shortcuts} printout lists the 86 policy rows first, then comment blocks for same-cell spellings and for the modifier leaks below, and finally a separate section for the 6 direct keys. Five modifier leaks are registered in the printout's comment block but do not appear in the in-app panel: holding an extra Shift still matches the Alt form --- \texttt{Alt+Shift+S} (device stack tab, as \texttt{Alt+S}), \texttt{Alt+Shift+1} (Session view), \texttt{Alt+Shift+2} (Arrangement view), \texttt{Alt+Shift+←} (nudge the selection 1 tick left) and \texttt{Alt+Shift+→} (nudge the selection 1 tick right). This is existing parser behaviour, not separately registered bindings.
 
 \section{The Policy Table Shared with In-app Help}
 
@@ -43,7 +43,7 @@ On macOS the function keys F1--F10 are system keys by default (brightness, volum
 
 \section{Common Keys by Workflow}
 
-The keys below come from the policy table SHORTCUTS and the UI-layer direct keys UI_SHORTCUTS, grouped in the order you tend to work. There are six UI-layer direct keys in all: I, H, Q, T, D, and F4; none of them is a policy-table entry.
+The keys below come from the policy table SHORTCUTS and the UI-layer direct keys UI_SHORTCUTS, grouped in the order you tend to work. There are six UI-layer direct keys in all: I, H, Q, T, D, and F4; none of them is a policy-table entry. Keys not listed here are covered by the in-app cheat sheet (92 rows).
 
 \subsection{Projects and editing}
 
@@ -59,7 +59,8 @@ The keys below come from the policy table SHORTCUTS and the UI-layer direct keys
   \item[Alt+1 / Alt+2] Switch to the Session / Arrangement view.
   \item[Z] Zoom the selection to fit the window.
   \item[Shift+Z] Overview of the whole song.
-\end{description}The track header is the only control reachable with Tab: Tab does not move focus into any other control, only the track header sits in the focus chain.
+\end{description}
+The main-window Tab chain contains only track heads and text boxes: the track head is the only non-text control reachable with Tab, and no other control is Tab-reachable.
 
 \subsection{Arranging and editing clips}
 
@@ -74,17 +75,15 @@ The keys below come from the policy table SHORTCUTS and the UI-layer direct keys
 
 
   \item[Cmd/Ctrl+C / V / X] Copy / paste / cut notes, clips, or automation. The clipboard has three mutually exclusive single slots, \texttt{AUTOMATION}/\texttt{NOTE}/\texttt{CLIP}: copying one clears the other two; the Edit menu Paste title is rewritten by content to Paste Notes / Paste Automation / Paste Clips, and is disabled when all three are empty. Automation-lane copy/paste rules are in Chapter~\ref{ch:automation-modulation}.
-  \item[Cmd/Ctrl+Alt+Right] Selected track pan right 0.1 (0.1 = 10 percentage points in the PAN readout).
-  \item[Cmd/Ctrl+Alt+Left] Selected track pan left 0.1 (0.1 = 10 percentage points in the PAN readout).
+  \item[Cmd/Ctrl+Alt+→] Selected track pan right 0.1 (0.1 = 10 percentage points in the PAN readout).
+  \item[Cmd/Ctrl+Alt+←] Selected track pan left 0.1 (0.1 = 10 percentage points in the PAN readout).
   \item[M] Mute the selected track.
   \item[S] Solo the selected track.
   \item[= / Cmd/Ctrl+=, - / Cmd/Ctrl+-] Zoom the timeline horizontally in/out.
   \item[Cmd/Ctrl+↑/↓] Zoom tracks vertically out/in.
   \item[1--5] Piano roll tools: 1 Select, 2 Pencil, 3 Knife, 4 Velocity, 5 Eraser.
   \item[Cmd/Ctrl+Alt+↑/↓] Selected track volume +1.0 dB / \texttt{-}1.0 dB.
-  \item[Cmd/Ctrl+Alt+→/←] Selected track pan right / left 0.1 (0.1 = 10 percentage points in the PAN readout).
 
-  \item[Cmd/Ctrl+Alt+Up/Down] Selected track volume +1.0 dB / \texttt{-}1.0 dB.
   \item[Q / H] Only when the bottom console is open on the Piano Roll tab: Q opens Quantize, H opens Humanize; outside the Piano Roll, H toggles the hotspot overlay.
   \item[\texttt{transport-jump-to-loop-start}] Jump to loop start: moves the playhead to the start of the loop range without changing playback state; if no loop range is set, it prompts you to set one first (with ``Set loop from selection''). No default shortcut; call it from ``Jump to Loop Start'' in the \texttt{Transport} menu, or run \texttt{transport-jump-to-loop-start} from the command entry.
 \end{description}
@@ -105,11 +104,12 @@ Following mode has no shortcut: Classic Catch is the default, and the switch liv
   \item[T] Toggle hover hints (UI-layer direct key, not a policy-table entry).
   \item[I] Toggle the left inspector.
   \item[Cmd/Ctrl+F] Focus the left inspector search field.
+  \item[P / E] Lower-console editor (toggle) (P and E do the same action: with the piano-roll tab showing it collapses the lower console, otherwise it opens the console on the piano-roll tab).
 
   \item[Cmd/Ctrl+Shift+A] Show automation lanes.
 
 
-  \item[Cmd/Ctrl+Shift+B] Open the unified browser (category chips: All/Sounds/Effects/Samples). (categories and empty states are in the unified-browser subsection of chapter 1)
+  \item[Cmd/Ctrl+Shift+B] Open the unified browser (category chips: All/Sounds/Effects/Samples). (categories and empty states are in the unified-browser subsection of Chapter~\ref{ch:quickstart})
 \end{description}
 
 The left sidebar search box only filters the display and does not write to the project: the search string, category and selection are view state only; they never enter an Op, the \texttt{.yeban} file or the undo stack.
@@ -128,7 +128,7 @@ The unified browser's categories are in fact just four chips: All, Sounds, Effec
 
 \end{description}
 
-The timecode is displayed in bar.beat.tick format (e.g. 003.02.001) and can be clicked to type a position (see below); during the record count-in the visible timecode shows 'Preparing' instead of bar.beat.tick numbers, and a separate count-in status label shows the remaining seconds with one decimal place (e.g. 2.0); once the count-in ends it returns to bar.beat.tick. External timecode sync (MTC/SMPTE) is not supported; Ableton Link is not supported; MIDI Clock supports host output, and as a slave it only updates the BPM shown in the interface without changing the project tempo (conditions and limits: see ``Hardware MIDI output and clock host'' in Chapter 5). Incoming MIDI Clock only detects BPM and updates the BPM readout; Start/Stop do not drive transport or lock phase.
+The timecode is displayed in bar.beat.tick format (e.g. 003.02.001) and can be clicked to type a position (see below); during the record count-in the visible timecode shows 'Preparing' instead of bar.beat.tick numbers, and a separate count-in status label shows the remaining seconds with one decimal place (e.g. 2.0); once the count-in ends it returns to bar.beat.tick. External timecode sync (MTC/SMPTE) is not supported; Ableton Link is not supported; MIDI Clock supports host output, and as a slave it only updates the BPM shown in the interface without changing the project tempo (conditions and limits: see ``Hardware MIDI output and clock host'' in Chapter~\ref{ch:recording-audio}). Incoming MIDI Clock only detects BPM and updates the BPM readout; Start/Stop do not drive transport or lock phase.
 
 Click the timecode to type a position: bar number, bar:beat, bar:beat:tick and h:m:s syntaxes; h:m:s converts at a constant rate from the current BPM, and a third segment of 60 or more is reinterpreted as bar:beat:tick. There is no frame-rate option, drop-frame or project start timecode offset, and no video track; SMPTE-division MIDI import is rejected and FF 54 offsets are only counted as dropped. While typing, Esc discards the draft and returns to the authoritative readout without moving the transport; invalid input likewise does not move the transport and shows the notice ``时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）''; a bare bar number is also valid syntax even though the notice does not mention it.
 
@@ -148,7 +148,7 @@ the same as above. The in-app reference remains authoritative for the full table
 and implementation status. The table additionally covers common keys that the body text does not expand on.
 
 \begin{longtable}{@{}p{4.8cm}p{9.9cm}@{}}
-\caption{Forty-four common keys added to this chapter (43 policy-table bindings + 1 UI-layer direct key T)}\label{tab:ch09-common}\\
+\caption{Forty-four common keys added to this chapter (43 of the 86 policy-table bindings + 1 UI-layer direct key T, 44 in total)}\label{tab:ch09-common}\\
 \toprule
 Key & Action \\
 \midrule
@@ -280,9 +280,9 @@ Capability boundaries: keys are not customizable --- the policy table is a compi
 
 There is no runtime shortcut-conflict detection or prompt today: no binding row in the in-app panel or in \texttt{--print-shortcuts} carries a conflict field, and pressing an already-taken combination neither pops a prompt nor offers to rebind; the Shift+Tab avoidance note above is static documentation, not a runtime warning.
 
-Same-cell ambiguity and UI-direct keys: there are 3 aliases --- bare \texttt{=}, \texttt{-} and \texttt{Backspace} are covered by merged rows (\texttt{= / Cmd/Ctrl+=} zooms in, \texttt{- / Cmd/Ctrl+-} zooms out, \texttt{Delete/Backspace} deletes), not missing rows; and 5 modifier leaks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} and \texttt{Alt+Shift+Right} also resolve to the \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} and \texttt{Alt+Right} actions, so the extra Shift does not invalidate the chord. Both kinds are currently disclosed only in the comment lines of \texttt{--print-shortcuts}. There are also 6 UI-direct keys (bare \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} and \texttt{F4}): the parser table lets them through and the UI layer's \texttt{key-pressed} branch executes them, and they do not fire with Ctrl/Alt/Cmd held, but they do fire with Shift held (the \texttt{app.slint} gate excludes only Ctrl/Meta/Alt; Shift is not excluded, and both letter cases are listed); \texttt{H} is context-dependent (toggles the architecture hotspot overlay generally, opens Humanize inside the piano-roll tab) and \texttt{Q} opens Quantize only inside the piano-roll tab. Priority: the parser table runs first, and UI-direct keys execute only as a fallback when the parser did not handle the key.
+Same-cell ambiguity and UI-direct keys: there are 3 aliases --- bare \texttt{=}, \texttt{-} and \texttt{Backspace} are covered by merged rows (\texttt{= / Cmd/Ctrl+=} zooms in, \texttt{- / Cmd/Ctrl+-} zooms out, \texttt{Delete/Backspace} deletes), not missing rows; and 5 modifier leaks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+←} and \texttt{Alt+Shift+→} also resolve to the \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+←} and \texttt{Alt+→} actions, so the extra Shift does not invalidate the chord. Both kinds are currently disclosed only in the comment lines of \texttt{--print-shortcuts}. There are also 6 UI-direct keys (bare \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} and \texttt{F4}): the parser table lets them through and the UI layer's \texttt{key-pressed} branch executes them, and they do not fire with Ctrl/Alt/Cmd held, but they do fire with Shift held (the \texttt{app.slint} gate excludes only Ctrl/Meta/Alt; Shift is not excluded, and both letter cases are listed); \texttt{H} is context-dependent (toggles the architecture hotspot overlay generally, opens Humanize inside the piano-roll tab) and \texttt{Q} opens Quantize only inside the piano-roll tab. Priority: the parser table runs first, and UI-direct keys execute only as a fallback when the parser did not handle the key.
 
-Same-cell ambiguity and UI-direct keys: there are 5 aliases --- bare \texttt{=}, \texttt{-} and \texttt{Backspace} are covered by merged rows (\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} zooms in, \texttt{- / Cmd/Ctrl+-} zooms out, \texttt{Delete/Backspace} deletes), not missing rows; and 5 modifier leaks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left} and \texttt{Alt+Shift+Right} also resolve to the \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left} and \texttt{Alt+Right} actions, so the extra Shift does not invalidate the chord. Both kinds are currently disclosed only in the comment lines of \texttt{--print-shortcuts}. There are also 6 UI-direct keys (bare \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} and \texttt{F4}): the parser table lets them through and the UI layer's \texttt{key-pressed} branch executes them, and they do not fire with Ctrl/Alt/Cmd held, but they do fire with Shift held (the \texttt{app.slint} gate excludes only Ctrl/Meta/Alt; Shift is not excluded, and both letter cases are listed); \texttt{H} is context-dependent (toggles the architecture hotspot overlay generally, opens Humanize inside the piano-roll tab) and \texttt{Q} opens Quantize only inside the piano-roll tab. Priority: the parser table runs first, and UI-direct keys execute only as a fallback when the parser did not handle the key. Two further parser behaviours are registered here: F5 and F6 switch views under every modifier combination (Cmd/Alt/Shift in any mix; in text focus a Cmd/Alt chord still passes the text gate and switches, while bare F5/F6 go to the text box), and bare \texttt{+} and \texttt{Cmd/Ctrl++} also zoom in. The UI-direct keys also fire with Shift held (Shift+I/H/Q/T/D, and Shift+F4). Finally, every \texttt{Cmd/Ctrl+} binding accepts both Ctrl and Cmd/Super on every platform --- Ctrl+S on macOS and Super+S on Windows/Linux trigger the same binding; platform folding changes only the displayed form.
+Same-cell ambiguity and UI-direct keys: there are 5 aliases --- bare \texttt{=}, \texttt{-} and \texttt{Backspace} are covered by merged rows (\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} zooms in, \texttt{- / Cmd/Ctrl+-} zooms out, \texttt{Delete/Backspace} deletes), not missing rows; and 5 modifier leaks --- \texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+←} and \texttt{Alt+Shift+→} also resolve to the \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+←} and \texttt{Alt+→} actions, so the extra Shift does not invalidate the chord. Both kinds are currently disclosed only in the comment lines of \texttt{--print-shortcuts}. There are also 6 UI-direct keys (bare \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D} and \texttt{F4}): the parser table lets them through and the UI layer's \texttt{key-pressed} branch executes them, and they do not fire with Ctrl/Alt/Cmd held, but they do fire with Shift held (the \texttt{app.slint} gate excludes only Ctrl/Meta/Alt; Shift is not excluded, and both letter cases are listed); \texttt{H} is context-dependent (toggles the architecture hotspot overlay generally, opens Humanize inside the piano-roll tab) and \texttt{Q} opens Quantize only inside the piano-roll tab. Priority: the parser table runs first, and UI-direct keys execute only as a fallback when the parser did not handle the key. Two further parser behaviours are registered here: F5 and F6 switch views under every modifier combination (Cmd/Alt/Shift in any mix; in text focus a Cmd/Alt chord still passes the text gate and switches, while bare F5/F6 go to the text box), and bare \texttt{+} and \texttt{Cmd/Ctrl++} also zoom in. The UI-direct keys also fire with Shift held (Shift+I/H/Q/T/D, and Shift+F4). Finally, every \texttt{Cmd/Ctrl+} binding accepts both Ctrl and Cmd/Super on every platform --- Ctrl+S on macOS and Super+S on Windows/Linux trigger the same binding; platform folding changes only the displayed form.
 
 Restoring defaults: there is no restore-defaults or reset-keybindings option. Keybindings are not stored in or loaded from \texttt{settings.json}; deleting the settings file does not affect keybindings and does not reset them to another set --- they are always the compile-time policy table. At scheme level there is likewise no entry point: there is no import or export of keybinding schemes, no preset-scheme switching, and no restore-default-scheme option. \texttt{--print-shortcuts} only prints the policy table as text to standard output; it is one-way output, the printout cannot be imported back, and the app has no import path that reads it.
 
@@ -299,12 +299,17 @@ This chapter's reference describes the desktop GUI; the terminal interface has i
 \subsection{Folding Scope, MIDI Learn, and Hint Surfaces}
 
 Scope of platform folding: the canonical form \texttt{Cmd/Ctrl+} is kept in
-the policy table itself and in this chapter; both display surfaces fold it to
-the single-platform form --- the in-app Help $\to$ Keyboard Shortcuts panel
-and the \texttt{--print-shortcuts} printout alike show \texttt{Cmd+} on macOS
-and \texttt{Ctrl+} elsewhere. Folding is therefore not limited to the print
-path, and the panel does not retain the canonical form either; to check the
-canonical spelling, use this chapter or the policy table source. The hint
+the policy table itself and in this chapter; three display surfaces fold it to
+the single-platform form --- the in-app Help $\to$ Keyboard Shortcuts panel,
+the \texttt{--print-shortcuts} printout, and the shortcut hints in the menu-bar
+titles all show \texttt{Cmd+} on macOS and \texttt{Ctrl+} elsewhere, all fed
+from one place (\texttt{ShortcutText.modifier}). Folding is therefore not
+limited to the print path, and neither the panel nor the menus retain the
+canonical form; to check the canonical spelling, use this chapter or the policy
+table source. Menu items display the key hint only and register no accelerator:
+\texttt{MenuItem} carries no \texttt{shortcut:}, so every key runs through the
+one global handler and a binding never fires twice, once from the menu and once
+from the window. The hint
 surfaces below are the exceptions: the status-bar hint string keeps the
 canonical form, while command-palette shortcut chips are already folded.
 
@@ -378,7 +383,7 @@ Screen-reader coverage, registered: most interactive controls carry an accessibi
 
 The three-state Tab model, stated plainly (focus classes in \texttt{Focus} in \texttt{input.rs}): (1) with the main canvas focused, Tab switches between the Session and Arrangement views and Shift+Tab opens the Device Rack (same as F9); (2) with a text input focused and no IME composition in progress, Tab and Shift+Tab move focus forward and backward between fields, while during IME composition the key is swallowed whole (see ``The IME exception''); (3) with any other control focused (fader, knob, label and the like), a bare Tab is handed to the focus system and does not switch view, but Shift+Tab still opens the Device Rack and is not reverse traversal. The main window has no Tab order that walks every control one by one.
 
-Keyboard stepping for knobs and faders (click the control first to focus it): one knob step is 1\% of its range (range/100); Up/Right adds a step, Down/Left subtracts one, PageUp/PageDown add or subtract ten steps (10\% of the range), Home goes to the minimum, End to the maximum, and Enter or Space commits the current value. A fader accepts only Up/Down (0.1 dB per step) and PageUp/PageDown (1.0 dB per step); it has no Left/Right stepping and no Home/End jump to the ends. Fader stepping and clamping terms are in Chapter 7.
+Keyboard stepping for knobs and faders (click the control first to focus it): one knob step is 1\% of its range (range/100); ↑/→ adds a step, ↓/← subtracts one, PageUp/PageDown add or subtract ten steps (10\% of the range), Home goes to the minimum, End to the maximum, and Enter or Space commits the current value. A fader accepts only ↑/↓ (0.1 dB per step) and PageUp/PageDown (1.0 dB per step); it has no ←/→ stepping and no Home/End jump to the ends. Fader stepping and clamping terms are in Chapter~\ref{ch:mixer-overview}.
 
 Dialog keyboard behaviour is not uniform; do not assume every dialog behaves alike. Some modal dialogs carry their own Tab focus trap (Tab/Shift+Tab cycle inside the dialog) and close with Esc, such as Humanize, audio settings, export and the sound library; others only close with Esc and have no Tab trap, such as phase alignment, OTCP and the drum-pattern dialog; help, the preset library and the plugin panel have no dialog-local Tab trap or Esc handling of their own, so their keyboard close path is whatever their buttons and the global shortcuts provide.
 
@@ -394,7 +399,7 @@ Count-in is not a switch but a \textbf{0 → 1 → 2 → 0} three-position cycle
 
 Defaults: the metronome starts off and count-in at 0 bars (the demo project presets 2 bars).
 When the bar is narrower than 2200 px, the stepper and the metronome button move into the ``\ldots'' overflow popup. The click is 1 kHz and 4 ms long, with a strong-beat gain of 0.5 and a weak-beat gain of 0.25 (about 6 dB apart), peak-normalised and truncated at 1024 frames. The metronome switch is off by default (\texttt{metronome\_enabled=false}) and is saved with the project.
-The accented beat cannot be switched off or changed: the first beat of a bar is always the strong beat and every other beat is weak. There is no switch in the interface, no field over MCP and no option at all that turns it off or alters the strong/weak relation.
+The accented beat cannot be switched off or changed: the first beat of a bar is always the strong beat and every other beat is weak. There is no switch in the interface, no field over MCP and no option at all that turns it off or alters the strong/weak relation. The layout breakpoints in this manual (1440 / 1880 / 2200 and the like) are all logical px; physical width = logical width $\times$ system scale factor, so at 150\% scaling a 1920-wide physical screen is only 1280 logical px wide, and breakpoints are judged on the logical width.
 
 \subsection{Mouse Modifier Summary}
 

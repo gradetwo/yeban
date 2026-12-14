@@ -21,6 +21,11 @@ pub enum RenderError {
         /// 出错的尺寸。
         size: Size,
     },
+    /// 缩放比不是有限正数（逻辑尺寸 = 物理尺寸 / 缩放比，无从定义）。
+    InvalidScaleFactor {
+        /// 出错的缩放比（`f32::to_bits`；本枚举派生 `Eq`，不能直接存 `f32`）。
+        scale_factor_bits: u32,
+    },
     /// `set_platform` 失败（当前线程已经装过后端）。
     PlatformUnavailable {
         /// 上游错误消息。
@@ -61,6 +66,13 @@ impl core::fmt::Display for RenderError {
             Self::EmptySurface { size } => {
                 write!(f, "表面尺寸不得为零: {}x{}", size.width, size.height)
             }
+            Self::InvalidScaleFactor { scale_factor_bits } => {
+                write!(
+                    f,
+                    "缩放比必须是有限正数: {}",
+                    f32::from_bits(*scale_factor_bits)
+                )
+            }
             Self::PlatformUnavailable { message } => {
                 write!(f, "无法安装 Tier-1 平台 (每个线程只能装一次): {message}")
             }
@@ -97,21 +109,66 @@ impl Platform for Tier1Platform {
     }
 }
 
+/// 缺省系统缩放比：100%（96 DPI），**显式标注**，不靠上游缺省值猜测。
+///
+/// 手册断点都是逻辑 px；缺省 1.0 时逻辑尺寸与物理尺寸重合，截图停在
+/// 100% 缩放的断点状态。高 DPI 口径须经
+/// [`Tier1Window::install_with_scale`] / [`LivePort::new_with_scale`]
+/// 显式传入缩放比（T-FIX-2019473）。
+pub const DEFAULT_SCALE_FACTOR: f32 = 1.0;
+
+/// 物理尺寸 → 逻辑尺寸的**唯一**换算：逻辑 = 物理 / 缩放比。
+///
+/// 1920 物理宽在 1.5 缩放下是 1280 逻辑宽，越过 1440 逻辑断点；
+/// 旧 1:1 路径（缩放恒按 1.0）永远停在 1920 逻辑宽的断点状态。
+#[must_use]
+pub fn logical_size_for(physical: Size, scale_factor: f32) -> (f32, f32) {
+    (
+        physical.width as f32 / scale_factor,
+        physical.height as f32 / scale_factor,
+    )
+}
+
+fn check_scale_factor(scale_factor: f32) -> Result<(), RenderError> {
+    if scale_factor.is_finite() && scale_factor > 0.0 {
+        Ok(())
+    } else {
+        Err(RenderError::InvalidScaleFactor {
+            scale_factor_bits: scale_factor.to_bits(),
+        })
+    }
+}
+
 /// 已经装好的 Tier-1 软件窗口。
 #[derive(Clone)]
 pub struct Tier1Window {
     window: Rc<MinimalSoftwareWindow>,
     /// 已经真的光栅化过的帧数（**探针**，不参与任何渲染决策）。
     renders: Rc<Cell<usize>>,
+    /// 系统缩放比（逻辑 px × 缩放比 = 物理像素）；缺省
+    /// [`DEFAULT_SCALE_FACTOR`]，安装时显式设定并送达 Slint 窗口。
+    scale_factor: Rc<Cell<f32>>,
 }
 
 impl Tier1Window {
-    /// 安装 Tier-1 平台并创建一个 `size` 大小的软件窗口。
+    /// 安装 Tier-1 平台并创建一个 `size` 大小的软件窗口（缩放比缺省
+    /// [`DEFAULT_SCALE_FACTOR`]，即 100%）。
     pub fn install(size: Size) -> Result<Self, RenderError> {
+        Self::install_with_scale(size, DEFAULT_SCALE_FACTOR)
+    }
+
+    /// 同 [`Tier1Window::install`]，但显式给出系统缩放比：`size` 是
+    /// **物理像素**帧，逻辑尺寸按 [`logical_size_for`] 换算
+    /// （逻辑 = 物理 / 缩放比），断点状态随之与真实高 DPI 屏幕一致。
+    pub fn install_with_scale(size: Size, scale_factor: f32) -> Result<Self, RenderError> {
         if size.is_empty() {
             return Err(RenderError::EmptySurface { size });
         }
+        check_scale_factor(scale_factor)?;
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        // 先送缩放、再设物理尺寸：适配器的 set_size 用当前缩放比把物理
+        // 尺寸换算成逻辑尺寸发 Resized，顺序反了逻辑尺寸会停在 1:1。
+        window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor });
         window.set_size(PhysicalSize::new(size.width, size.height));
         let platform = Tier1Platform {
             window: window.clone(),
@@ -124,6 +181,7 @@ impl Tier1Window {
         Ok(Self {
             window,
             renders: Rc::new(Cell::new(0)),
+            scale_factor: Rc::new(Cell::new(scale_factor)),
         })
     }
 
@@ -132,6 +190,32 @@ impl Tier1Window {
     pub fn size(&self) -> Size {
         let size = self.window.size();
         Size::new(size.width, size.height)
+    }
+
+    /// 当前系统缩放比（安装时设定；缺省 [`DEFAULT_SCALE_FACTOR`]）。
+    #[must_use]
+    pub fn scale_factor(&self) -> f32 {
+        self.scale_factor.get()
+    }
+
+    /// 当前窗口逻辑尺寸（逻辑 px，断点判定口径）。
+    #[must_use]
+    pub fn logical_size(&self) -> (f32, f32) {
+        logical_size_for(self.size(), self.scale_factor())
+    }
+
+    /// 更改系统缩放比（模拟窗口跨屏 / 系统缩放变化）：物理帧不变，
+    /// 逻辑尺寸按新缩放比重算并送达 Slint 窗口。
+    pub fn set_scale_factor(&self, scale_factor: f32) -> Result<(), RenderError> {
+        check_scale_factor(scale_factor)?;
+        let physical = self.size();
+        self.window
+            .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor });
+        self.scale_factor.set(scale_factor);
+        // 重发物理尺寸，让适配器按新缩放比换算逻辑尺寸发 Resized。
+        self.window
+            .set_size(PhysicalSize::new(physical.width, physical.height));
+        Ok(())
     }
 
     /// 调整窗口尺寸。组件创建之后再调一次可以确保根元素的布局拿到最终尺寸。
@@ -349,13 +433,26 @@ pub struct LivePort<T: ComponentHandle> {
 
 impl<T: ComponentHandle> LivePort<T> {
     /// 装平台 → 建组件 → `show()` → 按需注入静态注册表的动态标记 → 抓运行时控件树。
+    /// 缩放比缺省 [`DEFAULT_SCALE_FACTOR`]（100%）。
     pub fn new(
         size: Size,
         permission: Permission,
         registry: Option<&ControlTree>,
         build: impl FnOnce() -> Result<T, slint::PlatformError>,
     ) -> Result<Self, RenderError> {
-        let window = Tier1Window::install(size)?;
+        Self::new_with_scale(size, DEFAULT_SCALE_FACTOR, permission, registry, build)
+    }
+
+    /// 同 [`LivePort::new`]，但显式给出系统缩放比：`size` 是物理像素帧，
+    /// 逻辑尺寸 = 物理 / 缩放比（见 [`Tier1Window::install_with_scale`]）。
+    pub fn new_with_scale(
+        size: Size,
+        scale_factor: f32,
+        permission: Permission,
+        registry: Option<&ControlTree>,
+        build: impl FnOnce() -> Result<T, slint::PlatformError>,
+    ) -> Result<Self, RenderError> {
+        let window = Tier1Window::install_with_scale(size, scale_factor)?;
         let ui = build().map_err(|err| RenderError::Component {
             message: err.to_string(),
         })?;

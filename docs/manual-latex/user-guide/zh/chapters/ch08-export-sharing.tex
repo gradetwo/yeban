@@ -146,11 +146,11 @@ FLAC 导出的采样率上限为 655350 Hz（合法范围 1--655350 Hz）；高�
 
 \subsection{元数据、BEXT 与默认文件名}
 
-图形界面导出对话框的格式只有五种（WAV、BW64、FLAC、MP3、OGG），文件名后缀另可用 \texttt{.wave} 作 WAV 的别名；\texttt{.rf64} 不在其中、不是可选容器，写该后缀会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}，母带样本格式固定为 Pcm24（\texttt{flac} 即 24 位无损）。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
+图形界面导出对话框的格式只有五种（WAV、BW64、FLAC、MP3、OGG），文件名后缀另可用 \texttt{.wave} 作 WAV 的别名；\texttt{.rf64} 不在其中、不是可选容器，写该后缀会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}，母带样本格式固定为 Pcm24（\texttt{flac} 即 24 位无损）。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
 
-图形界面可写的输出后缀是六种：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}，且必须与格式按钮一致；\texttt{.wave} 是 WAV 的别名，\texttt{.rf64} 会被响亮拒绝（本构建没有 RF64 写入器），只有 \texttt{.wav} 负载超过 4 GiB 时才自动写成 RF64 头。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
+图形界面可写的输出后缀是六种：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}，且必须与格式按钮一致；\texttt{.wave} 是 WAV 的别名，\texttt{.rf64} 会被响亮拒绝（本构建没有 RF64 写入器），只有 \texttt{.wav} 负载超过 4 GiB 时才自动写成 RF64 头。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
 
-图形界面接受六种可写的输出后缀：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}；其中 \texttt{.wave} 是 WAV 的别名。\texttt{.rf64} 在文件名后缀门内，但没有对应容器、写了会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}；MCP 的 \texttt{rf64} 是另一入口，不受图形界面后缀约束。工程信息字段本身在第 2 章「工程信息」小节编辑；下表说明它们导出到哪里。
+图形界面接受六种可写的输出后缀：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}；其中 \texttt{.wave} 是 WAV 的别名。\texttt{.rf64} 在文件名后缀门内，但没有对应容器、写了会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}；MCP 的 \texttt{rf64} 是另一入口，不受图形界面后缀约束。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
 
 \textbf{工程元数据字段去向}
 
@@ -231,7 +231,7 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
   \item 校验与边界：响度开关无 \texttt{--export-wav} 为用法错误；\texttt{--true-peak-ceiling} 只有 $\le0$、无下界；MCP \texttt{masteringClipper} 单独给报 \texttt{INVALID\_PARAMETER\_RANGE}。分轨无响度目标/\texttt{normalize}。\texttt{reachableIntegratedLufs} 只在 MCP 响应，CLI 回执无此字段。测量为量化/编码前浮点样本，与解码后可能有差。
   \item \texttt{--loudness-target <lufs>}：响度归一化\index{响度归一化 (loudness normalization)}目标，取值 $-70$ 到 $0$；渲染后施加增益达到目标，只有增益由目标定下时才做 $0.5$ LU 容差检查，偏离超过容差才响亮失败且不写文件；真峰值上限赢时差多少都不判失败，回执如实报差距；不给就不归一化。
   \item \texttt{--true-peak-ceiling <dbtp>}：真峰值上限，必须 $\le 0$；上限赢时减小增益（目标没达到是预期，回执如实报告）。只给上限不给目标时只做上限，不抬响度。
-  \item \texttt{--mastering-clipper <spec>}：母带削波\index{母带削波 (mastering clipper)}段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，MCP \texttt{render\_master} 在 \texttt{data.loudness.reachableIntegratedLufs}（同处 \texttt{reachability} 说明原因与办法）给出当前参数的可达上限；命令行 WAV 回执没有这个字段。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。 这是导出前母带段，与第 3 章器件链里的 Soft clipper 同参不同处。这里的 \texttt{oversample} 子键是削波器内部过采样，不是 dBTP 真峰值测量口径（后者为 $16\times$）。
+  \item \texttt{--mastering-clipper <spec>}：母带削波\index{母带削波 (mastering clipper)}段，逗号分隔的 \texttt{driveDb}（0--24）、\texttt{ceilingDb}（$-6$--0）、\texttt{kneeDb}（0--6）、\texttt{mix}（0--1）、\texttt{oversample}（1/2/4/8）；缺省子键取默认值（drive 6、ceiling $-1$、knee 3、mix 1、x4）。\texttt{mix} 低于 1 时有一部分干声绕过削波器，响度目标可能物理上到不了，MCP \texttt{render\_master} 在 \texttt{data.loudness.reachableIntegratedLufs}（同处 \texttt{reachability} 说明原因与办法）给出当前参数的可达上限；命令行 WAV 回执没有这个字段。本开关必须与 \texttt{--loudness-target} 同给（削波段排在响度增益之前）。 这是导出前母带段，与第~\ref{ch:tracks-clips}~章器件链里的 Soft clipper 同参不同处。这里的 \texttt{oversample} 子键是削波器内部过采样，不是 dBTP 真峰值测量口径（后者为 $16\times$）。
 
 注意：没有响度预设选择入口，只能传数值目标。MCP \texttt{yeban\_render\_master} 另有峰值归一化选项 \texttt{normalize}（布尔，缺省 \texttt{false}）：\texttt{true} 时先按样本峰值缩放至满量程，再测真峰值，超过 $0.0$ dBTP 时追加 trim 压回该天花板（响应 \texttt{data.normalize} 报 \texttt{truePeakCeilingDbtp} 与 \texttt{truePeakTrimDb}）；全零信号不改动。与 \texttt{targetLufs} 同给时先归一化、后响度增益。真峰值上限分路径：\texttt{normalize} 路径为 $0.0$ dBTP，\texttt{targetLufs}/\texttt{masteringClipper} 路径固定 $-1.0$ dBTP 且 MCP 无单独上限参数；只有 CLI \texttt{--true-peak-ceiling} 可单独设上限。
 \end{itemize}
@@ -242,7 +242,7 @@ MIDI 建议名（见 MIDI 小节） & \texttt{.mid} \\
 
 真峰值测量口径：导出/母带 $16\times$ 过采样（通用检测器缺省 $8\times$，实时电平表 $4\times$），三者可能差零点几个 dB，交付以导出回执为准。母带归一化有硬拒绝条件，命中即报错且不写文件：声道数不是 2 时拒绝且不降混（单声道加响度目标会被硬拒）；采样率没有 K 计权系数时拒绝；母带静音（响度测不出）时拒绝；归一化后出现非有限样本时拒绝。
 
-实时主控读数（积分响度门限、真峰值保持、柱高刻度与过期判定）见第 7 章监听控制室与电平表段；本节只管导出侧的目标与上限。
+实时主控读数（积分响度门限、真峰值保持、柱高刻度与过期判定）见第~\ref{ch:mixer-overview}~章监听控制室与电平表段；本节只管导出侧的目标与上限。
 
 \subsection{批量导出：一次调用跑完多个输出}
 
@@ -579,7 +579,7 @@ LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \textt
 
 自包含只对归档入口成立：界面保存通常走保真归档入口（\texttt{save\_archive\_file}，写资产池与内嵌样本），换机器打开不会无声；无撤销端口时走裸工程入口（\texttt{save\_project\_file}，只写空资产池），含音频片段时直接拒绝保存、一个字节都不写，不会写出缺素材的坏文件。保存成功还有一档持久化警告（\texttt{Durability::Warning}）：文件内容已落盘并原子替换，但目录项持久化未能确认（Unix 刷目录失败），回执带警告文案，断电后目录项可能回退，应再保存一次或另存副本。缺资产拒绝文案目前以 Debug 形式列出缺失哈希集合（花括号内逐个哈希串），照抄整行即可定位。
 
-归档实际写入五类条目：\texttt{project.json}、\texttt{history.dag}（撤销链）、\texttt{proposals.json}（未合并提案）、\texttt{assets/} 资产池与 \texttt{presets/user/} 内嵌用户预制。归档保留资产池（含当前未引用的池内字节），未用资产清理走第 2 章素材池面板与 MCP 入口，另存为模板时另按引用剪枝。容器上限：单条目 2 GB、全归档 8 GB、膨胀比 100:1、条目数 4096，内嵌用户预制单件上限 64 KiB；超限时拒绝保存或装载。
+归档实际写入五类条目：\texttt{project.json}、\texttt{history.dag}（撤销链）、\texttt{proposals.json}（未合并提案）、\texttt{assets/} 资产池与 \texttt{presets/user/} 内嵌用户预制。归档保留资产池（含当前未引用的池内字节），未用资产清理走第~\ref{ch:projects}~章素材池面板与 MCP 入口，另存为模板时另按引用剪枝。容器上限：单条目 2 GB、全归档 8 GB、膨胀比 100:1、条目数 4096，内嵌用户预制单件上限 64 KiB；超限时拒绝保存或装载。
 
 「诊断 $\to$ 导出工程诊断报告包（不含工程，默认）」导出的是排障用的诊断包，不是作品音频；作品
 有问题要找人看时附上它。
@@ -591,7 +591,7 @@ LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \textt
 
 同一个作品有三种出口：一份能听的、一组能改的、一个能回到现场的。先问对方下一步要做什么，再选出口。
 
-归档体积须按不压缩估算：\texttt{.yeban} 条目恒为 stored，体积接近素材原大小；且保存成功不代表本机可再打开——容器写侧上限（65534 条目、单条约 4 GiB）宽于读侧（4096 条目、单条 2 GB），落入区间的文件本机重开会报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge}（见第 2 章容器限额）。
+归档体积须按不压缩估算：\texttt{.yeban} 条目恒为 stored，体积接近素材原大小；且保存成功不代表本机可再打开——容器写侧上限（65534 条目、单条约 4 GiB）宽于读侧（4096 条目、单条 2 GB），落入区间的文件本机重开会报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge}（见第~\ref{ch:projects}~章容器限额）。
 
 \begin{table}[htbp]
 \centering
@@ -649,7 +649,7 @@ LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \textt
 \toprule
 \textbf{做法} & \textbf{优势} & \textbf{代价 / 局限} & \textbf{业界偏好与依据} & \textbf{夜半入口} \\
 \midrule
-MIDI & 通用、可编辑音符与鼓点；几乎任何 DAW 都能收。 & 不携带音频、插件与设备状态；phonemes、probability / ratchet、loop_config 不导出。 probability、ratchet、phonemes 只能经 MCP 写入且不导出；micro\_timing\_ticks 由 GUI 人性化/量化/清除与 MCP 写入、同样不导出；pitch\_bend\_curve 与 slide 在 MIDI 导出时折进标准 E0 弯音事件（见第 4 章）。 & 常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。 & “文件 $\to$ 导出 MIDI”；核对轨道映射与鼓点。 \\
+MIDI & 通用、可编辑音符与鼓点；几乎任何 DAW 都能收。 & 不携带音频、插件与设备状态；phonemes、probability / ratchet、loop_config 不导出。 probability、ratchet、phonemes 只能经 MCP 写入且不导出；micro\_timing\_ticks 由 GUI 人性化/量化/清除与 MCP 写入、同样不导出；pitch\_bend\_curve 与 slide 在 MIDI 导出时折进标准 E0 弯音事件（见第~\ref{ch:piano-roll}~章）。 & 常见于跨 DAW 交换与编曲协作；依据是 MIDI 的通用交换地位。 & “文件 $\to$ 导出 MIDI”；核对轨道映射与鼓点。 \\
 Logic 工程 & 实验性写出 Logic 工程 bundle；音色来自供体通道条，用户 EQ/混响/采样器不进 bundle，不保留插件状态。 & 专有格式、实验特性；对方需要 Logic，版本差异要核。 & 常见于 Logic 用户之间的交接；依据是 DAW 原生工程的协作习惯。 & CLI 实验特性 --export-logic；GUI 入口以本版为准，未编译时响亮说明。 \\
 ALS & 实验性写出 Ableton 风格 LiveSet XML；不声称能被 Live 打开，不保留会话与设备状态。 & 专有格式、实验特性；版本与插件依赖强。 & 常见于 Ableton 用户之间的交接；依据是 Live 原生工程的协作习惯。 & CLI 实验特性 --export-als；GUI 入口以本版为准，未编译时响亮说明。 \\
 MusicXML & 谱面交换通用，记谱软件可读；音符与速度/拍号可编辑。 & 不携带音频、插件与排版；导出只有 CLI/MCP、无界面入口，.mxl 只进不出。 & 常见于与记谱软件交接；依据是 MusicXML 的谱面交换地位。 & CLI --export-musicxml 或 MCP yeban\_export\_musicxml；导入有文件菜单入口。 \\
@@ -677,7 +677,7 @@ LRC 不是只导出 \texttt{project.lyrics}：显式歌词行会与音符 \textt
 
 歌词还经三条通道出入：MIDI 导出把音符的音节写成 \texttt{FF 05} 歌词元事件；MusicXML 导入不读 \texttt{<lyric>}：解析时不建歌词表，\texttt{plan.lyrics} 恒为零、音符也拿不到 \texttt{syllable}；SVS 合成读 \texttt{score.notes[].lyric}，空串或 \texttt{'<SP>'} 表示休止。 标记方面，导出 SMF 的 \texttt{FF 06} marker 只来自段落（空名段落跳过、同 tick 只留首个），通用播放标记不进 SMF、导出即丢失；导入 \texttt{FF 06} 落成段落区间（同 tick 后者胜、非 UTF-8 或零长计入 dropped），不恢复播放标记；导入 MIDI 歌词（\texttt{FF 05}）贴回音符 \texttt{syllable}、不进顶层时间轴。
 
-播放标记（定位点，与段落标记、punch 打点是三回事）的定义与操作见第 3 章「播放标记（playback marker）」小节，本章不重复。
+播放标记（定位点，与段落标记、punch 打点是三回事）的定义与操作见第~\ref{ch:tracks-clips}~章「播放标记（playback marker）」小节，本章不重复。
 
 \section{帮助主题映射}
 

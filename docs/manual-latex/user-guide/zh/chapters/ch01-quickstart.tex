@@ -89,7 +89,7 @@ macOS 上先运行 \texttt{xcode-select --install}，再用 \texttt{git clone ht
 \label{fig:ch01-flow}
 \end{figure}
 
-双击打开的平台口径：Linux（DEB）与 macOS 上双击 \texttt{.yeban} 文件会用夜半打开（文件关联见第 2 章）；Windows MSI 已注册 \texttt{Yeban.Project} ProgId 与 \texttt{.yeban} 扩展名关联，双击即由系统把工程路径作为裸路径参数传给夜半打开，不需要敲命令行；便携版或关联损坏时，右键 \texttt{.yeban} 文件选「打开方式」$\to$「选择其他应用」$\to$ 浏览到 \texttt{\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe} 手动关联后双击同样可用（修复细节见第 2 章）。命令行打开是另一条路径，须用完整路径或先把安装目录加入 PATH（见下文）。 拖放打开同样分平台：macOS 可以把 	exttt{.yeban} 直接拖进窗口打开；Windows 与 Linux 当前没有工程落点，拖入工程会被拒绝或毫无反应（只有编曲区空态收音频与 MIDI）。
+双击打开的平台口径：Linux（DEB）与 macOS 上双击 \texttt{.yeban} 文件会用夜半打开（文件关联见第~\ref{ch:projects}~章）；Windows MSI 已注册 \texttt{Yeban.Project} ProgId 与 \texttt{.yeban} 扩展名关联，双击即由系统把工程路径作为裸路径参数传给夜半打开，不需要敲命令行；便携版或关联损坏时，右键 \texttt{.yeban} 文件选「打开方式」$\to$「选择其他应用」$\to$ 浏览到 \texttt{\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe} 手动关联后双击同样可用（修复细节见第~\ref{ch:projects}~章）。命令行打开是另一条路径，须用完整路径或先把安装目录加入 PATH（见下文）。 拖放打开同样分平台：macOS 可以把 	exttt{.yeban} 直接拖进窗口打开；Windows 与 Linux 当前没有工程落点，拖入工程会被拒绝或毫无反应（只有编曲区空态收音频与 MIDI）。
 
 Windows MSI 的安装范围是\textbf{所有用户}（\texttt{perMachine}，装进 \texttt{Program Files\textbackslash Yeban}，需要管理员提权），装一次全机可用；但设置\index{设置 (settings)}按 Windows 登录账户各存一份（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}），语言、主题、音频与 MIDI 设备、MIDI 学习绑定和窗口布局都跟着账户走——同一台机器换一个 Windows 账户登录，要各自配置一遍。macOS 与 Linux 的设置同样按账户存在 \texttt{\$HOME} 下，不随安装包分发。 安装目录对普通用户只读，不要往里面写文件（工程、导出与预设等都不放那里）；用户数据写在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} 下。
 
@@ -106,7 +106,7 @@ Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸
 
 \subsection{升级安装}
 
-把新版 MSI 覆盖安装只替换 \texttt{Program Files\textbackslash Yeban} 与开始菜单快捷方式；设置、采样库、预制、模板、演示缓存与工程都保留（保留清单见上一小节），升级前建议先备份 \texttt{settings.json} 与 \texttt{templates}。这说的是应用本身的升级，与第 2 章的工程文件格式升级（\texttt{schema\_version} / \texttt{min\_reader\_version}）是两回事。 同版本 nightly 也可以直接覆盖安装：当前版本号固定为 0.0.1，安装包已开启同版本覆盖升级，装同为 0.0.1 的新 nightly 无须先卸载旧版。
+把新版 MSI 覆盖安装只替换 \texttt{Program Files\textbackslash Yeban} 与开始菜单快捷方式；设置、采样库、预制、模板、演示缓存与工程都保留（保留清单见上一小节），升级前建议先备份 \texttt{settings.json} 与 \texttt{templates}。这说的是应用本身的升级，与第~\ref{ch:projects}~章的工程文件格式升级（\texttt{schema\_version} / \texttt{min\_reader\_version}）是两回事。 同版本 nightly 也可以直接覆盖安装：当前版本号固定为 0.0.1，安装包已开启同版本覆盖升级，装同为 0.0.1 的新 nightly 无须先卸载旧版。
 
 
 \subsection{首次启动与新手引导}
@@ -146,7 +146,7 @@ Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸
 
 段落经 MCP 提案创建、改名与删除（\texttt{yeban\_propose\_section} / \texttt{yeban\_edit\_notes}）；此外，MIDI 导入会把 FF06 marker 直接建成段落，命令行 \texttt{--apply-ops} 也能写 \texttt{setSection} / \texttt{removeSection}。图形界面没有直接入口，只能在提案抽屉里合并已生成的提案。点段落卡片即跳转到该段起点；定位请用小节标尺点击或拖动（吸附到小节线）。「走带」菜单的「跳转到循环起点」可把播放头移到循环区间起点。关闭循环开关只翻转启用状态，已设定的循环区间仍保留在工程里；界面没有清空循环区间的入口。 播放标记与段落是两套东西：播放标记是工程顶层的定位点（名称可空、无颜色/类型字段，随工程保存），段落是带跨度的曲式卡。走带栏（窄屏时在溢出菜单）可添加标记（落在播放头、默认名 \texttt{Marker N}，N 为现有标记数加一、不保证唯一）、跳到上一个/下一个标记（严格小于/大于播放头，播放头正压标记时两者都跳过它）、打开标记列表点选跳转、重命名（作用于播放头精确标记，否则其前最近一个；空名或同名不提交）、删除（只删播放头精确 tick 的标记，否则响亮提示）；添加/改名/删除均可撤销。播放标记无默认快捷键、无 MCP 面，只能在图形界面操作。没有独立的定位点/cue 类型，定位面就是播放标记、段落卡与小节标尺。 标记只能添加、删除、重命名，不能移动。本版本没有排练标记类型：无字母编号自动生成、无排练跳段或循环排练模式；排练定位请用通用播放标记手工改名，或用段落卡代替。
 
-循环区间新建只有一条路：选中片段后用走带栏「按选区设循环」按其跨度设定，标尺上不能框选新建；区间已启用时可拖循环带两端微调（最小宽 1 tick，右界不超过标尺跨度）。 循环真正回卷要两个开关同时为真：C 键翻 \texttt{cycle\_enabled}（缺省关），走带侧另有自己的 \texttt{is\_looping}（缺省开）；两者任一关着，播放头就一路越过循环终点而不回卷。区间还必须是严格正的：缺省区间 0..0，或任何终点不大于起点的区间，播放都只是继续往前走而不回卷——而且这种情形是\textbf{静默}的：既没有提示，也没有诊断，所以一个未生效的循环看起来和一个永远不触发的循环一模一样。先设好合法区间，再打开循环。片段自身的循环是另一面：经 MCP \texttt{setClipPlacementLoop} 设置，placement 的 \texttt{loopEnabled} 缺省 false、\texttt{loopStartTick} 缺省 0、\texttt{loopEndTick} 缺省为内容长。MIDI 标记（FF06）导入时转成段落（同 tick 后者胜，零长或非 UTF-8 的丢弃并留原因），导出时段落起点写成 FF06（同 tick 去重）；播放标记不进 MIDI 导出。 没有「播放选区」命令：按选区设循环不起播、不移播放头，Space 从当前播放头播；回卷细节见第 3 章循环节。
+循环区间新建只有一条路：选中片段后用走带栏「按选区设循环」按其跨度设定，标尺上不能框选新建；区间已启用时可拖循环带两端微调（最小宽 1 tick，右界不超过标尺跨度）。 循环真正回卷要两个开关同时为真：C 键翻 \texttt{cycle\_enabled}（缺省关），走带侧另有自己的 \texttt{is\_looping}（缺省开）；两者任一关着，播放头就一路越过循环终点而不回卷。区间还必须是严格正的：缺省区间 0..0，或任何终点不大于起点的区间，播放都只是继续往前走而不回卷——而且这种情形是\textbf{静默}的：既没有提示，也没有诊断，所以一个未生效的循环看起来和一个永远不触发的循环一模一样。先设好合法区间，再打开循环。片段自身的循环是另一面：经 MCP \texttt{setClipPlacementLoop} 设置，placement 的 \texttt{loopEnabled} 缺省 false、\texttt{loopStartTick} 缺省 0、\texttt{loopEndTick} 缺省为内容长。MIDI 标记（FF06）导入时转成段落（同 tick 后者胜，零长或非 UTF-8 的丢弃并留原因），导出时段落起点写成 FF06（同 tick 去重）；播放标记不进 MIDI 导出。 没有「播放选区」命令：按选区设循环不起播、不移播放头，Space 从当前播放头播；回卷细节见第~\ref{ch:tracks-clips}~章循环节。
 
 播放标记的上一个/下一个跳转按工程里标记的存储顺序取首个命中，排序只在添加标记时维护；手改或外部写入使存储乱序时，跳转可能跳过更近的标记，且不会报错校验。标记列表每行显示标签 · N tick，用的是原始 tick 而不是小节:拍；空标签显示未命名标记；列表弹窗至多显示 8 行，更多时滚动。
 
@@ -216,7 +216,7 @@ Cmd/Ctrl+T & 在播放头处切分选中的剪辑 \\
 \end{tabular}
 \end{table}
 
-上表 Tab 一行只在画布聚焦时成立：文本输入聚焦时 Tab/Shift+Tab 在字段间轮转，其余控件聚焦时裸 Tab 交给焦点系统、Shift+Tab 开设备机架；三态模型与无障碍键盘导航汇总见第 9 章。
+上表 Tab 一行只在画布聚焦时成立：文本输入聚焦时 Tab/Shift+Tab 在字段间轮转，其余控件聚焦时裸 Tab 交给焦点系统、Shift+Tab 开设备机架；三态模型与无障碍键盘导航汇总见第~\ref{ch:shortcuts}~章。
 
 \section{第一个工程}
 

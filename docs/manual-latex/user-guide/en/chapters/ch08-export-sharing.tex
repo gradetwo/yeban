@@ -159,11 +159,11 @@ Range receipt fields: for a cycle or selection range (anything but the full song
 
 \subsection{Metadata, BEXT and default file names}
 
-The export dialog offers five formats (WAV, BW64, FLAC, MP3, OGG), and a file name may also use \texttt{.wave} as an alias for WAV; \texttt{.rf64} is not among them and is not a selectable container --- writing that suffix is refused loudly. MCP \texttt{yeban\_render\_master} accepts six format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), with no \texttt{wave}. The master sample format is fixed at Pcm24 (\texttt{flac} is thus 24-bit lossless). The project-info fields themselves are edited in the Project Info subsection of Chapter 2; the tables below show where they are exported.
+The export dialog offers five formats (WAV, BW64, FLAC, MP3, OGG), and a file name may also use \texttt{.wave} as an alias for WAV; \texttt{.rf64} is not among them and is not a selectable container --- writing that suffix is refused loudly. MCP \texttt{yeban\_render\_master} accepts six format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), with no \texttt{wave}. The master sample format is fixed at Pcm24 (\texttt{flac} is thus 24-bit lossless). The project-info fields themselves are edited in the Project Info subsection of Chapter~\ref{ch:projects}; the tables below show where they are exported.
 
-The GUI can write six output suffixes: \texttt{.wav}, \texttt{.wave}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} and \texttt{.ogg}, and each must match the format button; \texttt{.wave} is an alias for WAV, while \texttt{.rf64} is refused loudly --- this build has no RF64 writer, and only a \texttt{.wav} payload over 4 GiB switches to an RF64 header. MCP \texttt{yeban\_render\_master} accepts six format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), with no \texttt{wave}. The project-info fields themselves are edited in the Project Info subsection of Chapter 2; the tables below show where they are exported.
+The GUI can write six output suffixes: \texttt{.wav}, \texttt{.wave}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} and \texttt{.ogg}, and each must match the format button; \texttt{.wave} is an alias for WAV, while \texttt{.rf64} is refused loudly --- this build has no RF64 writer, and only a \texttt{.wav} payload over 4 GiB switches to an RF64 header. MCP \texttt{yeban\_render\_master} accepts six format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), with no \texttt{wave}. The project-info fields themselves are edited in the Project Info subsection of Chapter~\ref{ch:projects}; the tables below show where they are exported.
 
-The GUI accepts six writable output suffixes: \texttt{.wav}, \texttt{.wave}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} and \texttt{.ogg}; \texttt{.wave} is an alias for WAV. \texttt{.rf64} passes the filename gate but has no container and is refused loudly. MCP \texttt{yeban\_render\_master} accepts six format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), with no \texttt{wave}; the MCP \texttt{rf64} is a separate entry point and is not bound by the GUI suffix rules. The project-info fields themselves are edited in the Project Info subsection of Chapter 2; the tables below show where they are exported.
+The GUI accepts six writable output suffixes: \texttt{.wav}, \texttt{.wave}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} and \texttt{.ogg}; \texttt{.wave} is an alias for WAV. \texttt{.rf64} passes the filename gate but has no container and is refused loudly. MCP \texttt{yeban\_render\_master} accepts six format names (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), with no \texttt{wave}; the MCP \texttt{rf64} is a separate entry point and is not bound by the GUI suffix rules. The project-info fields themselves are edited in the Project Info subsection of Chapter~\ref{ch:projects}; the tables below show where they are exported.
 
 \textbf{Where project metadata fields go}
 
@@ -244,7 +244,7 @@ Giving \texttt{--export-wav} these three switches is a set of export switches (n
 
 This preset supports stereo masters only; a mono export is refused with an explicit error.
   \item \texttt{--true-peak-ceiling <dbtp>}: true-peak ceiling, must be $\le 0$; when the ceiling wins, gain is reduced (missing the target is expected and reported honestly). With the ceiling alone, only the ceiling is enforced and loudness is never raised.
-  \item \texttt{--mastering-clipper <spec>}: mastering clipper\index{mastering clipper} stage, comma-separated \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); omitted keys take defaults (drive 6, ceiling $-1$, knee 3, mix 1, x4). Below \texttt{mix} 1 part of the dry signal bypasses the clipper, so the loudness target may be physically unreachable; MCP \texttt{render\_master} reports \texttt{data.loudness.reachableIntegratedLufs} (with \texttt{reachability} naming the cause and the remedy) for the current parameters; the CLI WAV receipt carries no such field. This switch must be given together with \texttt{--loudness-target} (the clipper stage sits before the loudness gain). This is the pre-export mastering stage, sharing parameters with the Soft clipper in the chapter 3 device chain but living in a different place. The \texttt{oversample} subkey here is the clipper internal oversampling, not the dBTP true-peak measurement basis (the latter is $16\times$).
+  \item \texttt{--mastering-clipper <spec>}: mastering clipper\index{mastering clipper} stage, comma-separated \texttt{driveDb} (0--24), \texttt{ceilingDb} ($-6$--0), \texttt{kneeDb} (0--6), \texttt{mix} (0--1), \texttt{oversample} (1/2/4/8); omitted keys take defaults (drive 6, ceiling $-1$, knee 3, mix 1, x4). Below \texttt{mix} 1 part of the dry signal bypasses the clipper, so the loudness target may be physically unreachable; MCP \texttt{render\_master} reports \texttt{data.loudness.reachableIntegratedLufs} (with \texttt{reachability} naming the cause and the remedy) for the current parameters; the CLI WAV receipt carries no such field. This switch must be given together with \texttt{--loudness-target} (the clipper stage sits before the loudness gain). This is the pre-export mastering stage, sharing parameters with the Soft clipper in the Chapter~\ref{ch:tracks-clips} device chain but living in a different place. The \texttt{oversample} subkey here is the clipper internal oversampling, not the dBTP true-peak measurement basis (the latter is $16\times$).
 
 Note: there is no loudness preset selector, only numeric targets. MCP \texttt{yeban\_render\_master} also has peak normalisation \texttt{normalize} (boolean, default \texttt{false}): when \texttt{true} the sample peak is first scaled to full scale, the true peak is then measured, and anything above $0.0$ dBTP is trimmed back to that ceiling (the \texttt{data.normalize} response reports \texttt{truePeakCeilingDbtp} and \texttt{truePeakTrimDb}); an all-zero signal is left unchanged. Given together with \texttt{targetLufs}, normalisation runs before the loudness gain. The true-peak ceiling depends on the path: $0.0$ dBTP for \texttt{normalize}, fixed $-1.0$ dBTP for \texttt{targetLufs}/\texttt{masteringClipper} with no separate MCP parameter; only CLI \texttt{--true-peak-ceiling} sets it separately.
 \end{itemize}
@@ -255,7 +255,7 @@ The LUFS curve in the song overview is the per-bar maximum momentary (400 ms) va
 
 True-peak measurement basis: export/mastering oversamples $16\times$ (the general detector defaults to $8\times$, the real-time meter $4\times$), so the three can differ by a few tenths of a dB; for delivery, the export report is authoritative. Mastering normalisation has hard rejection conditions, each an error with no file written: a channel count other than 2 is rejected with no downmix (mono plus a loudness target is hard-rejected); a sample rate with no K-weighting coefficients is rejected; a silent master (loudness unmeasurable) is rejected; non-finite samples after normalisation are rejected.
 
-For the real-time master readings (integrated-loudness gate, true-peak hold, bar scale and staleness), see the control-room and meter subsections of Chapter 7; this subsection covers only the export-side target and ceiling.
+For the real-time master readings (integrated-loudness gate, true-peak hold, bar scale and staleness), see the control-room and meter subsections of Chapter~\ref{ch:mixer-overview}; this subsection covers only the export-side target and ceiling.
 
 \subsection{Batch export: several outputs in one invocation}
 
@@ -622,7 +622,7 @@ So "sharing a project" means sending that single \texttt{.yeban} file: the mater
 
 Self-containment holds only for the archive entry point: saving from the interface normally takes the faithful archive path (\texttt{save\_archive\_file}, writing the asset pool and embedded samples), so opening on another machine does not go silent; without an undo port it takes the bare project path (\texttt{save\_project\_file}, writing only an empty asset pool), which refuses to save at all when audio clips are present and writes not a single byte, rather than producing a file with missing material. A successful save also has a durability warning tier (\texttt{Durability::Warning}): the file contents are on disk and atomically replaced, but persistence of the directory entry could not be confirmed (the Unix directory sync failed); the receipt carries the warning text, and after a power loss the directory entry may roll back, so save again or keep a copy. The missing-asset refusal currently lists the missing hashes in Debug form (hash strings inside braces); copying the whole line is enough to locate them.
 
-The archive actually writes five kinds of entries: \texttt{project.json}, \texttt{history.dag} (the undo chain), \texttt{proposals.json} (unmerged proposals), the \texttt{assets/} pool, and \texttt{presets/user/} embedded user presets. Archiving keeps the asset pool (including currently unreferenced pool bytes) unused-asset cleanup is the asset-pool panel and MCP entry in Chapter 2, while Save As Template separately prunes by reference. Container limits: 2 GB per entry, 8 GB for the whole archive, a 100:1 expansion ratio, 4096 entries, and 64 KiB per embedded user preset; exceeding them refuses the save or the load.
+The archive actually writes five kinds of entries: \texttt{project.json}, \texttt{history.dag} (the undo chain), \texttt{proposals.json} (unmerged proposals), the \texttt{assets/} pool, and \texttt{presets/user/} embedded user presets. Archiving keeps the asset pool (including currently unreferenced pool bytes) unused-asset cleanup is the asset-pool panel and MCP entry in Chapter~\ref{ch:projects}, while Save As Template separately prunes by reference. Container limits: 2 GB per entry, 8 GB for the whole archive, a 100:1 expansion ratio, 4096 entries, and 64 KiB per embedded user preset; exceeding them refuses the save or the load.
 
 Diagnostics $\to$ Export Project Diagnostics Bundle (without project, default) produces a troubleshooting bundle,
 not artwork audio; attach it when asking someone to look at a broken project.
@@ -634,7 +634,7 @@ To hand over the project document as well, use the second entry in the same menu
 
 One work has three exits: something to listen to, something to revise, and something that restores the session. Ask what the recipient will do next, then choose the exit.
 
-Estimate archive size as uncompressed: \texttt{.yeban} entries are always stored, so the file is close to the original size of its material; and a successful save does not guarantee this machine can reopen it---the write-side limits (65534 entries, about 4 GiB per entry) are wider than the read-side ones (4096 entries, 2 GB per entry), and a file in between fails to reopen here with \texttt{TooManyEntries} or \texttt{EntryTooLarge} (see the container limits in Chapter 2).
+Estimate archive size as uncompressed: \texttt{.yeban} entries are always stored, so the file is close to the original size of its material; and a successful save does not guarantee this machine can reopen it---the write-side limits (65534 entries, about 4 GiB per entry) are wider than the read-side ones (4096 entries, 2 GB per entry), and a file in between fails to reopen here with \texttt{TooManyEntries} or \texttt{EntryTooLarge} (see the container limits in Chapter~\ref{ch:projects}).
 
 \begin{table}[htbp]
 \centering
@@ -650,7 +650,7 @@ Project archive & Keeps the session, routing and device state; revisable and aud
 \bottomrule
 \end{tabular}
 \caption{Full mix, stems and project archive}
-\label{tab:ug-export-three-en}
+\label{tab:ug-export-three}
 \end{table}
 
 \noindent\textbf{Takeaway:} WAV for listening/release, stems for mixing/mastering, project archive for revision/archive; do not send one WAV and ask someone to “fix one track”.
@@ -674,7 +674,7 @@ Project plus audio plus manifest & Auditable and reproducible; suited to long-te
 \bottomrule
 \end{tabular}
 \caption{Audio only, project plus audio, with manifest}
-\label{tab:ug-delivery-depth-en}
+\label{tab:ug-delivery-depth}
 \end{table}
 
 \noindent\textbf{Takeaway:} audio only for client listening, project plus audio for production handoff, add a manifest and version note for long-term archive.
@@ -692,14 +692,14 @@ Cross-DAW delivery first decides whether to send notes or a session. MIDI is uni
 \toprule
 \textbf{Approach} & \textbf{Upside} & \textbf{Cost / limit} & \textbf{Industry preference and basis} & \textbf{Yeban entry} \\
 \midrule
-MIDI & Universal, editable notes and drums; almost any DAW accepts it. & Carries no audio, plug-ins or device state; phonemes, probability / ratchet and \texttt{loop\_config} are not exported. probability, ratchet and phonemes can only be written via MCP and are not exported; micro\_timing\_ticks is written by GUI humanize/quantize/clear and via MCP and is not exported either; pitch\_bend\_curve and slide fold into standard E0 bend events on MIDI export (see Chapter 4). & Common for cross-DAW exchange and arranging; basis is MIDI’s universal interchange role. & File $\to$ Export MIDI; verify track mapping and drum notes. \\
+MIDI & Universal, editable notes and drums; almost any DAW accepts it. & Carries no audio, plug-ins or device state; phonemes, probability / ratchet and \texttt{loop\_config} are not exported. probability, ratchet and phonemes can only be written via MCP and are not exported; micro\_timing\_ticks is written by GUI humanize/quantize/clear and via MCP and is not exported either; pitch\_bend\_curve and slide fold into standard E0 bend events on MIDI export (see Chapter~\ref{ch:piano-roll}). & Common for cross-DAW exchange and arranging; basis is MIDI’s universal interchange role. & File $\to$ Export MIDI; verify track mapping and drum notes. \\
 Logic project & Experimentally writes a Logic project bundle; timbre comes from donor channel strips, and your EQ/reverb/sampler do not enter the bundle -- plug-in state is not preserved. & Proprietary and experimental; the recipient needs Logic and version differences must be checked. & Common for handoff between Logic users; basis is native-project collaboration. & CLI experimental --export-logic; GUI entry depends on this build, and unavailable builds must say so loudly. \\
 ALS & Experimentally writes Ableton-style LiveSet XML; it does not claim Live can open it, and session/device state is not preserved. & Proprietary and experimental; strong version and plug-in dependencies. & Common for handoff between Ableton users; basis is native Live project collaboration. & CLI experimental --export-als; GUI entry depends on this build, and unavailable builds must say so loudly. \\
 MusicXML & The usual score exchange, readable by notation software; notes and tempo/time signature stay editable. & No audio, plug-ins or layout; export is CLI/MCP only with no GUI entry, and .mxl is import-only. & Common for handoff to notation software; basis is MusicXML's place in score exchange. & CLI --export-musicxml or MCP yeban\_export\_musicxml; import has a File-menu entry. \\
 \bottomrule
 \end{tabular}
 \caption{MIDI, Logic and ALS}
-\label{tab:ug-interchange-en}
+\label{tab:ug-interchange}
 \end{table}
 
 \noindent\textbf{Takeaway:} MIDI when only notes and drums matter, Logic/ALS when arranging and devices must survive. Both are experimental: confirm the recipient’s DAW and version first.
@@ -720,7 +720,7 @@ The LRC is not just \texttt{project.lyrics}: explicit lyric lines are merged wit
 
 Lyrics also travel through three carriers: MIDI export writes note syllables as \texttt{FF 05} lyric meta events; MusicXML import reads no \texttt{<lyric>} element: parsing builds no lyric table, so \texttt{plan.lyrics} stays at zero and notes get no \texttt{syllable}; SVS synthesis reads \texttt{score.notes[].lyric}, where an empty string or \texttt{'<SP>'} means a rest. For markers, exported SMF \texttt{FF 06} markers come only from sections (empty-named sections skipped, only the first kept per tick); general playback markers do not enter the SMF and are lost on export. Imported \texttt{FF 06} markers become section ranges (later one wins per tick; non-UTF-8 or zero-length counted as dropped) and do not restore playback markers; imported MIDI lyrics (\texttt{FF 05}) attach back to note \texttt{syllable} values and do not enter the top-level timeline.
 
-Playback markers (locator points, distinct from section markers and punch points) are defined and operated as described in the ``Playback markers'' subsection of Chapter 3; this chapter does not repeat that text.
+Playback markers (locator points, distinct from section markers and punch points) are defined and operated as described in the ``Playback markers'' subsection of Chapter~\ref{ch:tracks-clips}; this chapter does not repeat that text.
 
 \section{Help Topic Mapping}
 

@@ -5967,3 +5967,27 @@ msgstr "프로젝트 버전이 거부되었습니다: {}"
 
 msgid "startup-chooser: 文件型 demo 未进清单: {}"
 msgstr "startup-chooser: 파일형 demo를 목록에 넣지 못했습니다: {}"
+
+# --- file_picker.rs: overwrite confirmation per object (T-FIX-2019461) ---
+msgid "工程已存在"
+msgstr "프로젝트가 이미 있습니다"
+
+msgid "MIDI 文件已存在"
+msgstr "MIDI 파일이 이미 있습니다"
+
+msgid "{} 已存在。要覆盖它吗？"
+msgstr "{} 파일이 이미 있습니다. 덮어쓸까요?"
+
+msgid "{} 已存在。要用一份新的空白工程覆盖它吗？"
+msgstr "{} 파일이 이미 있습니다. 새 빈 프로젝트로 덮어쓸까요?"
+
+msgid "{} 已存在。要覆盖这个 MIDI 文件吗？"
+msgstr "{} 파일이 이미 있습니다. 이 MIDI 파일을 덮어쓸까요?"
+msgid "编曲区纵向滚动条"
+msgstr "편곡 세로 스크롤바"
+
+msgid "编曲区横向滚动条"
+msgstr "편곡 가로 스크롤바"
+
+msgid "检查器滚动条"
+msgstr "인스펙터 스크롤바"

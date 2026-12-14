@@ -87,11 +87,66 @@ pub trait FilePicker {
         true
     }
 
-    /// ⭐ **目标已存在时的显式覆盖确认**（T-FIX-308）。
-    fn confirm_overwrite(&self, path: &Path) -> bool {
-        let _ = path;
+    /// ⭐ **目标已存在时的显式覆盖确认**（T-FIX-308；T-FIX-2019461 起按对象类型问）。
+    fn confirm_overwrite(&self, target: OverwriteTarget, path: &Path) -> bool {
+        let _ = (target, path);
         false
     }
+}
+
+/// ⭐ **覆盖确认问的到底是哪种对象**（T-FIX-2019461）。
+///
+/// 以前四处调用点共用一句「要用一份新的空白工程覆盖它吗？」：另存为、MIDI
+/// 导出都变成"要清空工程"的误导文案，非中文界面还直接显示中文。对象类型在
+/// 这里定义一次，标题与正文各只有一处字面量。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverwriteTarget {
+    /// 工程落点（首次保存 / 另存为）。
+    Project,
+    /// 新建空白工程（此处"空白工程"才成立）。
+    NewBlankProject,
+    /// 导出的 MIDI 文件（不是工程）。
+    MidiFile,
+}
+
+impl OverwriteTarget {
+    /// 确认框标题（九语走词表）。
+    #[must_use]
+    pub fn title(self) -> String {
+        match self {
+            Self::Project | Self::NewBlankProject => crate::tr!("工程已存在"),
+            Self::MidiFile => crate::tr!("MIDI 文件已存在"),
+        }
+    }
+
+    /// 确认框正文：`path` 是即将被覆盖的那个落点。
+    #[must_use]
+    pub fn body(self, path: &Path) -> String {
+        match self {
+            Self::Project => crate::trf!("{} 已存在。要覆盖它吗？", path.display()),
+            Self::NewBlankProject => {
+                crate::trf!("{} 已存在。要用一份新的空白工程覆盖它吗？", path.display())
+            }
+            Self::MidiFile => crate::trf!("{} 已存在。要覆盖这个 MIDI 文件吗？", path.display()),
+        }
+    }
+}
+
+/// ⭐ **四条保存路径共用的覆盖确认策略**（T-FIX-2019461）。
+///
+/// 返回 `true` = 允许写。目标不存在、或用户选回的正是当前落点 ⇒ **零次**确认；
+/// 目标已存在且是别的文件 ⇒ **恰一次** `confirm_overwrite`。四处调用点都走这里，
+/// 所以"问几次"只有一处可改，也就没有第二层原生提示的余地。
+pub fn confirm_replacing(
+    picker: &dyn FilePicker,
+    target: OverwriteTarget,
+    current: Option<&Path>,
+    path: &Path,
+) -> bool {
+    if current == Some(path) || !path.exists() {
+        return true;
+    }
+    picker.confirm_overwrite(target, path)
 }
 
 /// **产品实现**：`rfd`（系统原生对话框）。
@@ -109,13 +164,10 @@ impl FilePicker for NativeFilePicker {
     }
 
     /// ⭐ 原生覆盖确认（T-FIX-308）：`Ok` 才允许覆盖；`Cancel` / 关窗都是"不覆盖"。
-    fn confirm_overwrite(&self, path: &Path) -> bool {
+    fn confirm_overwrite(&self, target: OverwriteTarget, path: &Path) -> bool {
         rfd::MessageDialog::new()
-            .set_title("工程已存在")
-            .set_description(format!(
-                "{} 已存在。要用一份新的空白工程覆盖它吗？",
-                path.display()
-            ))
+            .set_title(target.title())
+            .set_description(target.body(path))
             .set_buttons(rfd::MessageButtons::OkCancel)
             .set_level(rfd::MessageLevel::Warning)
             .show()
@@ -169,9 +221,13 @@ impl FilePicker for NoPicker {
 }
 
 /// 用户挑的路径**没有后缀**时补上 `extension`（带不带点都行）。
+///
+/// T-FIX-2019461：`foo.` 这种**尾点**在 Rust 里算"有空扩展名"，旧写法直接原样
+/// 返回，与手册「缺扩展名自动补」相悖（文件真名就叫 `foo.`）。空扩展名与没有
+/// 扩展名同等对待，一并补上默认后缀。
 #[must_use]
 pub fn with_default_extension(path: PathBuf, extension: &str) -> PathBuf {
-    if path.extension().is_some() {
+    if path.extension().is_some_and(|ext| !ext.is_empty()) {
         return path;
     }
     let extension = extension.trim_start_matches('.');
@@ -257,6 +313,191 @@ pub fn sfz_open_request() -> PickerRequest {
         request = request.in_directory(library);
     }
     request
+}
+
+#[cfg(test)]
+mod overwrite_policy_tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    /// 只数次数、记对象类型的假选择器（真选择器会弹系统对话框）。
+    struct CountingPicker {
+        yes: bool,
+        calls: Cell<usize>,
+        targets: RefCell<Vec<OverwriteTarget>>,
+    }
+
+    impl CountingPicker {
+        fn new(yes: bool) -> Self {
+            Self {
+                yes,
+                calls: Cell::new(0),
+                targets: RefCell::new(Vec::new()),
+            }
+        }
+    }
+
+    impl FilePicker for CountingPicker {
+        fn choose_open(&self, _request: &PickerRequest) -> Option<PathBuf> {
+            None
+        }
+
+        fn choose_save(&self, _request: &PickerRequest) -> Option<PathBuf> {
+            None
+        }
+
+        fn confirm_overwrite(&self, target: OverwriteTarget, _path: &Path) -> bool {
+            self.calls.set(self.calls.get() + 1);
+            self.targets.borrow_mut().push(target);
+            self.yes
+        }
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "yeban-overwrite-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    /// T-FIX-2019461 增量 2：四条保存路径（首次保存 / 另存为 / 新建空白工程 /
+    /// MIDI 导出）在目标已存在时**恰问一次**，选回当前落点或目标不存在时**零次**。
+    #[test]
+    fn four_save_paths_confirm_exactly_once() {
+        let root = temp_dir("once");
+        let existing = root.join("existing.yeban");
+        let missing = root.join("missing.yeban");
+        let midi = root.join("take.mid");
+        std::fs::write(&existing, b"SENTINEL").unwrap();
+        std::fs::write(&midi, b"MThd").unwrap();
+
+        // 首次保存：没有当前落点，目标已存在 ⇒ 一次 Project 确认。
+        let picker = CountingPicker::new(true);
+        assert!(confirm_replacing(
+            &picker,
+            OverwriteTarget::Project,
+            None,
+            &existing
+        ));
+        assert_eq!(picker.calls.get(), 1);
+        assert_eq!(
+            picker.targets.borrow().as_slice(),
+            [OverwriteTarget::Project]
+        );
+
+        // 另存为：目标就是当前落点 ⇒ 零确认。
+        let picker = CountingPicker::new(true);
+        assert!(confirm_replacing(
+            &picker,
+            OverwriteTarget::Project,
+            Some(&existing),
+            &existing
+        ));
+        assert_eq!(picker.calls.get(), 0, "选回当前落点不得再问");
+
+        // 另存为 / 首次保存：目标不存在 ⇒ 零确认。
+        let picker = CountingPicker::new(true);
+        assert!(confirm_replacing(
+            &picker,
+            OverwriteTarget::Project,
+            None,
+            &missing
+        ));
+        assert_eq!(picker.calls.get(), 0);
+
+        // 新建空白工程：目标已存在 ⇒ 一次 NewBlankProject 确认。
+        let picker = CountingPicker::new(true);
+        assert!(confirm_replacing(
+            &picker,
+            OverwriteTarget::NewBlankProject,
+            None,
+            &existing
+        ));
+        assert_eq!(picker.calls.get(), 1);
+        assert_eq!(
+            picker.targets.borrow().as_slice(),
+            [OverwriteTarget::NewBlankProject]
+        );
+
+        // MIDI 导出：目标已存在 ⇒ 一次 MidiFile 确认；取消则不允许写。
+        let picker = CountingPicker::new(true);
+        assert!(confirm_replacing(
+            &picker,
+            OverwriteTarget::MidiFile,
+            None,
+            &midi
+        ));
+        assert_eq!(picker.calls.get(), 1);
+        assert_eq!(
+            picker.targets.borrow().as_slice(),
+            [OverwriteTarget::MidiFile]
+        );
+        let picker = CountingPicker::new(false);
+        assert!(!confirm_replacing(
+            &picker,
+            OverwriteTarget::MidiFile,
+            None,
+            &midi
+        ));
+        assert_eq!(picker.calls.get(), 1, "取消后不得追问第二次");
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// T-FIX-2019461 增量 1：文案按对象类型分家，不再四处共用"空白工程"。
+    #[test]
+    fn overwrite_text_names_the_real_object() {
+        let path = Path::new("/tmp/take.mid");
+        let project = OverwriteTarget::Project;
+        let blank = OverwriteTarget::NewBlankProject;
+        let midi = OverwriteTarget::MidiFile;
+
+        assert!(project.body(path).contains("/tmp/take.mid"));
+        assert!(
+            !project.body(path).contains("空白工程"),
+            "另存为/首次保存不得问'要用一份新的空白工程覆盖它吗'：{}",
+            project.body(path)
+        );
+        assert!(!project.body(path).contains("MIDI"));
+        assert!(blank.body(path).contains("空白工程"));
+        assert!(
+            !midi.body(path).contains("工程"),
+            "MIDI 导出不是工程：{}",
+            midi.body(path)
+        );
+        assert!(midi.body(path).contains("MIDI"));
+        assert_ne!(project.title(), midi.title());
+        assert_eq!(project.title(), blank.title());
+    }
+
+    /// T-FIX-2019461 增量 3：尾点等于"缺扩展名"，补默认后缀。
+    #[test]
+    fn trailing_dot_gets_the_default_extension() {
+        assert_eq!(
+            with_default_extension(PathBuf::from("foo."), "yeban"),
+            PathBuf::from("foo.yeban")
+        );
+        assert_eq!(
+            with_default_extension(PathBuf::from("foo"), "yeban"),
+            PathBuf::from("foo.yeban")
+        );
+        assert_eq!(
+            with_default_extension(PathBuf::from("foo.yeban"), "yeban"),
+            PathBuf::from("foo.yeban"),
+            "已有后缀不得改"
+        );
+        assert_eq!(
+            with_default_extension(PathBuf::from("a.b."), ".mid"),
+            PathBuf::from("a.b.mid"),
+            "尾点前还有别的点也要补"
+        );
+    }
 }
 
 #[cfg(test)]
