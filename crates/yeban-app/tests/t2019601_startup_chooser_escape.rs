@@ -53,7 +53,7 @@ fn recent_row() -> StartupChooserRow {
 fn build_port(cancels: Rc<Cell<i32>>) -> LivePort<MainWindow> {
     let view = ViewState::demo();
     let scene = DemoScene::from_view(&view);
-    let mut port = LivePort::new(WINDOW, Permission::Interactive, None, || {
+    let port = LivePort::new(WINDOW, Permission::Interactive, None, || {
         host::build_main_window(&view, &scene)
     })
     .expect("Tier-1 平台 + 主窗口");
