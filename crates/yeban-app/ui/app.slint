@@ -3536,6 +3536,35 @@ export component MainWindow inherits Window {
             }
         }
 
+        // 播放静音的**常驻**标识（T-FIX-2019498 D-03）。启动提示是 4 秒自清的 toast，
+        // 撑不起「现在没有声音」这种需要一直看得见的状态；`audio-output-silent` 此前只被
+        // Rust 写、界面从不读，等于死属性。这里给它一个读点：不抢焦点、不拦操作。
+        if root.audio-output-silent : Rectangle {
+            z: 9390;
+            x: root.width - 268px;
+            y: 94px;
+            width: 254px;
+            height: 24px;
+            background: Tokens.bg-void.with-alpha(0.94);
+            border-radius: 5px;
+            border-width: 1px;
+            border-color: Tokens.record-red.with-alpha(0.55);
+            accessible-role: text;
+            accessible-id: "audio-output-silent-badge";
+            accessible-label: @tr("播放静音：没有可用的音频输出设备，编辑、渲染与导出不受影响");
+            Text {
+                x: 8px;
+                width: parent.width - 16px;
+                height: parent.height;
+                text: @tr("播放静音 · 无可用音频输出设备");
+                font-family: Tokens.font-ui;
+                font-size: 10px;
+                color: Tokens.skin-text-body;
+                vertical-alignment: TextVerticalAlignment.center;
+                overflow: TextOverflow.elide;
+            }
+        }
+
         if root.engine-error != "" : Rectangle {
             z: 9500;
             x: 16px;

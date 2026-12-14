@@ -6375,3 +6375,23 @@ msgstr "O modelo do usuário `{}` não está acessível: não existe"
 
 msgid "用户模板根 `{}` 不可访问：不存在"
 msgstr "A raiz de modelos do usuário `{}` não está acessível: não existe"
+msgid "播放静音：没有可用的音频输出设备，编辑、渲染与导出不受影响"
+msgstr "Reprodução em silêncio: nenhum dispositivo de saída de áudio utilizável; edição, renderização e exportação não são afetadas"
+
+msgid "播放静音 · 无可用音频输出设备"
+msgstr "Silêncio · sem dispositivo de saída de áudio"
+
+msgid "选择工具：单击选中音符，双击空白落音"
+msgstr "Ferramenta de seleção: clique para selecionar, clique duplo no vazio para colocar uma nota"
+
+msgid "铅笔工具：单击网格落音"
+msgstr "Ferramenta lápis: clique na grade para colocar uma nota"
+
+msgid "剪刀工具：单击音符切分"
+msgstr "Ferramenta tesoura: clique em uma nota para dividi-la"
+
+msgid "力度工具：拖动力度柱调整力度"
+msgstr "Ferramenta de velocidade: arraste uma barra para ajustar"
+
+msgid "橡皮工具：单击音符删除"
+msgstr "Ferramenta borracha: clique em uma nota para excluí-la"

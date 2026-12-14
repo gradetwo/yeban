@@ -439,11 +439,27 @@ pub(super) fn save_as_picker_request(
     request
 }
 
+/// T-FIX-2019564 P8：构造「新建工程」保存对话框请求（纯函数，单测与生产共用）。
+/// 起始目录与预填名与另存为同口径：文档目录（`Yeban` 子目录优先）+
+/// 未命名工程名；旧接线无目录、硬编码 `project.yeban`，对话框默认落到
+/// 程序包目录。
+pub(super) fn new_project_picker_request() -> crate::file_picker::PickerRequest {
+    let mut request = crate::file_picker::PickerRequest::save(
+        crate::file_picker::PickerTitle::NewProject.text(),
+        default_project_file_name("Untitled"),
+    )
+    .with_extensions(["yeban"]);
+    if let Some(dir) = project_save_start_dir(None, document_dir()) {
+        request = request.in_directory(dir);
+    }
+    request
+}
+
 #[cfg(test)]
 mod save_picker_tests {
     use super::{
-        default_project_file_name, default_project_save_dir_from, project_save_start_dir,
-        save_as_picker_request,
+        default_project_file_name, default_project_save_dir_from, new_project_picker_request,
+        project_save_start_dir, save_as_picker_request,
     };
     use std::path::{Path, PathBuf};
 
@@ -473,6 +489,25 @@ mod save_picker_tests {
                 .to_ascii_lowercase()
                 .contains("fixtures"),
             "保存起始目录不得落到导入 fixtures：{}",
+            directory.display()
+        );
+    }
+
+    #[test]
+    fn new_project_dialog_starts_in_documents_with_untitled_name() {
+        let request = new_project_picker_request();
+        assert_eq!(
+            request.file_name.as_deref(),
+            Some("未命名工程.yeban"),
+            "新建工程必须预填未命名工程名，不得硬编码 project.yeban"
+        );
+        let directory = request
+            .directory
+            .expect("新建工程保存必须显式给起始目录，不能落到程序包目录");
+        let shown = directory.to_string_lossy().to_ascii_lowercase();
+        assert!(
+            !shown.contains("assets") && !shown.contains("fixtures"),
+            "新建工程起始目录不得落到程序包 assets：{}",
             directory.display()
         );
     }
@@ -1364,7 +1399,9 @@ pub(super) fn open_project_error_left_ui_swapped(message: &str) -> bool {
     message.starts_with(OPEN_PROJECT_UI_SWAPPED_PREFIX) && message.contains("但引擎换代失败")
 }
 
-/// 关掉「启动工程选择器」（幂等）。
+/// 关掉「启动工程选择器」（幂等）。**唯一**关闭路径：直写
+/// `set_startup_chooser_open(false)` 会把键盘焦点留在已隐藏的选择器控件上，
+/// 新建工程后按 2 / Ctrl+S 无人接收（T-FIX-2019564 P6/P7）。
 pub fn close_startup_chooser(ui: &MainWindow) {
     ui.set_startup_chooser_open(false);
     ui.invoke_focus_shortcut_layer();
@@ -2810,13 +2847,7 @@ pub fn wire_new_project(
                 module_trace("new-project", started, &receipt);
                 return;
             }
-            let picked = picker.choose_save(
-                &crate::file_picker::PickerRequest::save(
-                    crate::file_picker::PickerTitle::NewProject.text(),
-                    "project.yeban",
-                )
-                .with_extensions(["yeban"]),
-            );
+            let picked = picker.choose_save(&new_project_picker_request());
             let Some(path) = picked else {
                 return;
             };
@@ -4775,7 +4806,7 @@ pub(super) fn apply_demo_sound_event(
             );
             match demo_sound_open_pending(ui, untitled, pending) {
                 Ok(()) => {
-                    ui.set_startup_chooser_open(false);
+                    close_startup_chooser(ui);
                     ui.set_toast_message(warning.into());
                     ui.set_toast_is_error(true);
                     ui.set_show_floating_toast(true);
@@ -4904,7 +4935,7 @@ pub(super) fn open_new_startup_project(
                     Ok(_) => {
                         ui.set_startup_creating(false);
                         ui.set_startup_empty_selected(false);
-                        ui.set_startup_chooser_open(false);
+                        close_startup_chooser(&ui);
                         let receipt = module_receipt(
                             "startup-chooser",
                             &[
@@ -5428,7 +5459,7 @@ pub(super) fn wire_startup_chooser_with_scan(
             let category = ui.get_startup_category();
             let fail = |ui: &MainWindow, code: &str, message: &str| {
                 if open_project_error_left_ui_swapped(message) {
-                    ui.set_startup_chooser_open(false);
+                    close_startup_chooser(ui);
                 }
                 let receipt =
                     module_receipt("startup-chooser", &module_error_fields(code, message));

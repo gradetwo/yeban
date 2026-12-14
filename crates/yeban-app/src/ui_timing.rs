@@ -169,6 +169,9 @@ enum SampleKind {
     CancelFourPoint = 9,
     /// 采集器的一条缺陷事件（`T-FIX-2015988` 接入）。
     Defect = 10,
+    /// 帧探针不可用时的降级 tick 间隔样本（`T-FIX-2019560`）：事件循环
+    /// 定时器相邻两拍的间隔，不是绘制耗时，绝不冒充 `frame.paint`。
+    FrameIntervalFallback = 11,
 }
 
 impl SampleKind {
@@ -184,6 +187,7 @@ impl SampleKind {
             Self::PhaseChange => "phase_change",
             Self::CancelFourPoint => "cancel_four_point",
             Self::Defect => "defect",
+            Self::FrameIntervalFallback => "frame_interval_fallback",
         }
     }
 
@@ -199,13 +203,16 @@ impl SampleKind {
             8 => Some(Self::PhaseChange),
             9 => Some(Self::CancelFourPoint),
             10 => Some(Self::Defect),
+            11 => Some(Self::FrameIntervalFallback),
             _ => None,
         }
     }
 
     const fn record_kind(self) -> LatencyRecordKind {
         match self {
-            Self::FramePaint | Self::FramePresent => LatencyRecordKind::Frame,
+            Self::FramePaint | Self::FramePresent | Self::FrameIntervalFallback => {
+                LatencyRecordKind::Frame
+            }
             Self::Heartbeat => LatencyRecordKind::Heartbeat,
             Self::MainTask => LatencyRecordKind::MainTask,
             Self::AudioBlock => LatencyRecordKind::AudioBlock,
@@ -313,6 +320,11 @@ struct Sample {
     budget_us: u64,
     over_budget: bool,
     defect: u8,
+    /// 归因 operation 编号（`T-FIX-2019560`：heartbeat 样本同期最长子
+    /// operation；0 表示无归因）。
+    detail_op: u8,
+    /// 归因 operation 的 self-time（微秒；无归因时 0）。
+    detail_us: u64,
 }
 
 struct Slot {
@@ -324,6 +336,8 @@ struct Slot {
     budget_us: AtomicU64,
     over_budget: AtomicBool,
     defect: AtomicU8,
+    detail_op: AtomicU8,
+    detail_us: AtomicU64,
 }
 
 impl Default for Slot {
@@ -337,6 +351,8 @@ impl Default for Slot {
             budget_us: AtomicU64::new(0),
             over_budget: AtomicBool::new(false),
             defect: AtomicU8::new(0),
+            detail_op: AtomicU8::new(0),
+            detail_us: AtomicU64::new(0),
         }
     }
 }
@@ -379,6 +395,8 @@ impl SampleRing {
         slot.over_budget
             .store(sample.over_budget, Ordering::Relaxed);
         slot.defect.store(sample.defect, Ordering::Relaxed);
+        slot.detail_op.store(sample.detail_op, Ordering::Relaxed);
+        slot.detail_us.store(sample.detail_us, Ordering::Relaxed);
         slot.sequence.store(tail.wrapping_add(1), Ordering::Release);
         self.tail.store(tail.wrapping_add(1), Ordering::Release);
     }
@@ -406,6 +424,8 @@ impl SampleRing {
                     budget_us: slot.budget_us.load(Ordering::Relaxed),
                     over_budget: slot.over_budget.load(Ordering::Relaxed),
                     defect: slot.defect.load(Ordering::Relaxed),
+                    detail_op: slot.detail_op.load(Ordering::Relaxed),
+                    detail_us: slot.detail_us.load(Ordering::Relaxed),
                 };
                 let after = slot.sequence.load(Ordering::Acquire);
                 if before == after && after == head.wrapping_add(1) {
@@ -513,6 +533,7 @@ impl TimingCore {
         for name in [
             "frame.paint",
             "frame.present",
+            "frame.interval_fallback",
             "heartbeat",
             "main_task",
             "audio.block",
@@ -586,6 +607,8 @@ impl TimingCore {
             budget_us,
             defect.is_some(),
             defect,
+            0,
+            0,
         );
     }
 
@@ -601,6 +624,8 @@ impl TimingCore {
         budget_us: Option<u64>,
         over_budget: bool,
         defect: Option<LatencyDefectKind>,
+        detail_op: u8,
+        detail_us: u64,
     ) {
         if !self.enabled {
             return;
@@ -613,6 +638,8 @@ impl TimingCore {
             budget_us: budget_us.unwrap_or(0),
             over_budget,
             defect: DefectCode::from_kind(defect) as u8,
+            detail_op,
+            detail_us,
         });
     }
 
@@ -630,6 +657,8 @@ impl TimingCore {
             record.budget_us,
             record.over_budget,
             record.defect,
+            0,
+            0,
         );
     }
 
@@ -690,6 +719,31 @@ impl TimingCore {
         );
     }
 
+    /// 降级帧间隔样本（`T-FIX-2019560`）：帧探针不可用时由事件循环
+    /// 定时器相邻两拍的间隔充当帧节奏证据。tick 周期等于帧预算，正常
+    /// 抖动必然略超 16 ms，故缺陷阈值取两帧（错过一整拍才算掉帧），
+    /// `budget_us` 如实写两帧；kind 与真探针可区分，不伪造 paint。
+    pub fn record_frame_interval_fallback(&self, interval_us: u64, timestamp_us: u64) {
+        if !self.enabled || !self.frame_selected() {
+            return;
+        }
+        let budget_us = FRAME_BUDGET_US * 2;
+        let defect = (interval_us > budget_us).then_some(LatencyDefectKind::FrameBudgetExceeded);
+        if defect.is_some() {
+            eprintln!(
+                "[ui-timing] frame interval fallback {interval_us}us > {budget_us}us (degraded probe)"
+            );
+        }
+        self.push_sample(
+            "frame.interval_fallback",
+            SampleKind::FrameIntervalFallback,
+            interval_us,
+            timestamp_us,
+            Some(budget_us),
+            defect,
+        );
+    }
+
     fn frame_selected(&self) -> bool {
         let stride = self.frame_stride.load(Ordering::Relaxed).max(1);
         if stride == 1 {
@@ -701,6 +755,17 @@ impl TimingCore {
 
     /// 心跳闭包的完整一跳（含早退路径，由 RAII 保证一定记录）。
     pub fn record_heartbeat(&self, duration_us: u64) {
+        self.record_heartbeat_attributed(duration_us, None);
+    }
+
+    /// 带 operation 归因的心跳样本（`T-FIX-2019560`）：`longest` 是本跳内
+    /// self-time 最长的子 operation 及其 self-time；>200 ms 时日志 detail
+    /// 与 stderr 都能直接定位同期长任务，不再只有总时长。
+    pub fn record_heartbeat_attributed(
+        &self,
+        duration_us: u64,
+        longest: Option<(&'static str, u64)>,
+    ) {
         if !self.enabled {
             return;
         }
@@ -715,15 +780,30 @@ impl TimingCore {
             LongTaskLevel::None => None,
         };
         if level != LongTaskLevel::None {
-            eprintln!("[ui-timing] heartbeat {duration_us}us ({})", level.as_str());
+            match longest {
+                Some((operation, self_us)) => eprintln!(
+                    "[ui-timing] heartbeat {duration_us}us ({}) longest_op={operation} longest_op_self_us={self_us}",
+                    level.as_str()
+                ),
+                None => {
+                    eprintln!("[ui-timing] heartbeat {duration_us}us ({})", level.as_str());
+                }
+            }
         }
-        self.push_sample(
-            "heartbeat",
+        let (detail_op, detail_us) = match longest {
+            Some((operation, self_us)) => (intern_operation(operation), self_us),
+            None => (0, 0),
+        };
+        self.push_sample_full(
+            intern_operation("heartbeat"),
             SampleKind::Heartbeat,
             duration_us,
             monotonic_us(),
             Some(HEARTBEAT_BUDGET_US),
+            defect.is_some(),
             defect,
+            detail_op,
+            detail_us,
         );
     }
 
@@ -875,6 +955,30 @@ impl TimingCoreSink for TimingCoreSinkAdapter {
     }
 }
 
+/// 落盘 detail 单源构造（`T-FIX-2019560`）：kind、帧步长，heartbeat
+/// 归因存在时追加 `longest_op`/`longest_op_self_us`；正常与 exit flush
+/// 共用，exit 路径不再丢 kind 与归因。
+fn sample_detail(
+    sample: &Sample,
+    kind: SampleKind,
+    frame_stride: u64,
+    suffix: Option<&str>,
+) -> String {
+    let mut detail = format!("kind={} frame_stride={frame_stride}", kind.as_str());
+    if sample.detail_op != 0 {
+        detail.push_str(&format!(
+            " longest_op={} longest_op_self_us={}",
+            operation_name(sample.detail_op),
+            sample.detail_us
+        ));
+    }
+    if let Some(suffix) = suffix {
+        detail.push(' ');
+        detail.push_str(suffix);
+    }
+    detail
+}
+
 fn flusher_loop(
     ring: &SampleRing,
     path: &std::path::Path,
@@ -912,11 +1016,7 @@ fn flusher_loop(
                 budget_us: (sample.budget_us != 0).then_some(sample.budget_us),
                 over_budget: sample.over_budget,
                 defect,
-                detail: format!(
-                    "kind={} frame_stride={}",
-                    kind.as_str(),
-                    global().frame_stride()
-                ),
+                detail: sample_detail(&sample, kind, global().frame_stride(), None),
             };
             if let Some(file) = file.as_mut() {
                 let _ = writeln!(file, "{}", record.to_jsonl());
@@ -950,7 +1050,12 @@ fn flusher_loop(
                     budget_us: (sample.budget_us != 0).then_some(sample.budget_us),
                     over_budget: sample.over_budget,
                     defect,
-                    detail: "flush_on_exit".to_owned(),
+                    detail: sample_detail(
+                        &sample,
+                        kind,
+                        global().frame_stride(),
+                        Some("flush_on_exit"),
+                    ),
                 };
                 if let Some(file) = file.as_mut() {
                     let _ = writeln!(file, "{}", record.to_jsonl());
@@ -1027,7 +1132,75 @@ impl DefectCode {
     }
 }
 
-/// 主线程任务入口的 RAII 计时器。`Drop` 记录一次 [`TimingCore::record_main_task`]。
+/// scope 栈一帧（`T-FIX-2019560`）：子 scope 累计耗时用于算 self-time。
+struct ScopeFrame {
+    operation: &'static str,
+    child_us: u64,
+}
+
+/// 线程本地 scope 栈与当前 heartbeat 的最长子 operation 归因。
+/// 只在主线程的 scope 入口/出口触碰，无锁、无跨线程共享。
+#[derive(Default)]
+struct ScopeStack {
+    frames: Vec<ScopeFrame>,
+    longest_op: Option<&'static str>,
+    longest_self_us: u64,
+}
+
+thread_local! {
+    static SCOPE_STACK: RefCell<ScopeStack> = RefCell::new(ScopeStack::default());
+}
+
+/// scope 入栈；heartbeat 入栈时清零上一跳的归因。
+fn scope_push(operation: &'static str) {
+    SCOPE_STACK.with(|stack| {
+        let mut stack = stack.borrow_mut();
+        if operation == "heartbeat" {
+            stack.longest_op = None;
+            stack.longest_self_us = 0;
+        }
+        stack.frames.push(ScopeFrame {
+            operation,
+            child_us: 0,
+        });
+    });
+}
+
+/// scope 出栈并结算归因：self-time = 自身耗时 − 子 scope 耗时，父 scope
+/// 不掩盖叶子。heartbeat 出栈时返回本跳最长子 operation 及其 self-time。
+fn scope_pop(operation: &'static str, duration_us: u64) -> Option<(&'static str, u64)> {
+    SCOPE_STACK.with(|stack| {
+        let mut stack = stack.borrow_mut();
+        let position = stack
+            .frames
+            .iter()
+            .rposition(|frame| frame.operation == operation)?;
+        let frame = stack.frames.remove(position);
+        let self_us = duration_us.saturating_sub(frame.child_us);
+        if let Some(parent) = stack.frames.last_mut() {
+            parent.child_us = parent.child_us.saturating_add(duration_us);
+        }
+        if operation == "heartbeat" {
+            let longest = stack.longest_op.map(|op| (op, stack.longest_self_us));
+            stack.longest_op = None;
+            stack.longest_self_us = 0;
+            return longest;
+        }
+        if stack
+            .frames
+            .iter()
+            .any(|frame| frame.operation == "heartbeat")
+            && self_us > stack.longest_self_us
+        {
+            stack.longest_op = Some(operation);
+            stack.longest_self_us = self_us;
+        }
+        None
+    })
+}
+
+/// 主线程任务入口的 RAII 计时器。`Drop` 记录一次 [`TimingCore::record_main_task`]
+/// （heartbeat scope 记录带归因的心跳样本）。
 pub struct TimingScope {
     operation: &'static str,
     started: Instant,
@@ -1038,6 +1211,7 @@ impl TimingScope {
     /// 对任意主线程 operation 开始计时。
     #[must_use]
     pub fn new(operation: &'static str) -> Self {
+        scope_push(operation);
         Self {
             operation,
             started: Instant::now(),
@@ -1053,9 +1227,18 @@ impl TimingScope {
 
     /// 结束计时并立即落一条样本；重复调用只记一次。
     pub fn finish(mut self) -> u64 {
-        let duration_us = duration_us(self.started);
         self.finished = true;
-        global().record_main_task(self.operation, duration_us);
+        self.record()
+    }
+
+    fn record(&self) -> u64 {
+        let duration_us = duration_us(self.started);
+        let longest = scope_pop(self.operation, duration_us);
+        if self.operation == "heartbeat" {
+            global().record_heartbeat_attributed(duration_us, longest);
+        } else {
+            global().record_main_task(self.operation, duration_us);
+        }
         duration_us
     }
 }
@@ -1065,12 +1248,7 @@ impl Drop for TimingScope {
         if self.finished {
             return;
         }
-        let duration_us = duration_us(self.started);
-        if self.operation == "heartbeat" {
-            global().record_heartbeat(duration_us);
-        } else {
-            global().record_main_task(self.operation, duration_us);
-        }
+        self.record();
     }
 }
 
@@ -1204,6 +1382,36 @@ pub fn install_frame_probe(
         .map_err(|error| error.to_string())
 }
 
+/// 降级帧间隔采样器守卫（`T-FIX-2019560`）：持有 Slint Timer，drop 即停。
+/// 调用方须在事件循环存活期间持有它（main.rs 在 run_gui 作用域持有）。
+pub struct FrameIntervalFallback {
+    _timer: slint::Timer,
+}
+
+/// 帧探针不可用（软件渲染/Xvfb）时的降级采样：16 ms 事件循环定时器
+/// 记录相邻两拍间隔进 `ui-latency.log`（kind=`frame_interval_fallback`）。
+/// 主线程被长任务堵住时 tick 间隔同步拉长，掉帧从此可测；首拍无间隔
+/// 不记样本。探针失败 marker 由调用方照旧记录，不得静默。
+#[must_use]
+pub fn install_frame_interval_fallback() -> FrameIntervalFallback {
+    let timer = slint::Timer::default();
+    let last_tick: Rc<RefCell<Option<Instant>>> = Rc::new(RefCell::new(None));
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_micros(FRAME_BUDGET_US),
+        move || {
+            let now = Instant::now();
+            let previous = last_tick.borrow_mut().replace(now);
+            if let Some(previous) = previous {
+                let interval_us =
+                    u64::try_from(now.duration_since(previous).as_micros()).unwrap_or(u64::MAX);
+                global().record_frame_interval_fallback(interval_us, mono_us());
+            }
+        },
+    );
+    FrameIntervalFallback { _timer: timer }
+}
+
 #[cfg(test)]
 mod ui_timing_tests {
     use super::*;
@@ -1231,6 +1439,8 @@ mod ui_timing_tests {
                 budget_us: HEARTBEAT_BUDGET_US,
                 over_budget: false,
                 defect: 0,
+                detail_op: 0,
+                detail_us: 0,
             });
         }
         let mut out = Vec::new();
@@ -1330,6 +1540,74 @@ mod ui_timing_tests {
             SampleKind::from_code(samples[0].kind),
             Some(SampleKind::MainTask)
         );
+    }
+
+    #[test]
+    fn frame_interval_fallback_sample_is_distinct_kind() {
+        // T-FIX-2019560：降级间隔样本 kind/operation 与真探针可区分；
+        // 两帧内不算缺陷，超过两帧才记 FrameBudgetExceeded。
+        let core = TimingCore::new();
+        core.record_frame_interval_fallback(20_000, 1_000_000);
+        core.record_frame_interval_fallback(40_000, 1_040_000);
+        let mut samples = Vec::new();
+        core.ring.drain_into(&mut samples);
+        assert_eq!(samples.len(), 2);
+        for sample in &samples {
+            assert_eq!(
+                SampleKind::from_code(sample.kind),
+                Some(SampleKind::FrameIntervalFallback)
+            );
+            assert_eq!(operation_name(sample.operation), "frame.interval_fallback");
+            assert_eq!(sample.budget_us, FRAME_BUDGET_US * 2);
+        }
+        assert_eq!(samples[0].defect, DefectCode::None as u8);
+        assert_eq!(
+            DefectCode::from_u8(samples[1].defect).and_then(DefectCode::to_kind),
+            Some(LatencyDefectKind::FrameBudgetExceeded)
+        );
+    }
+
+    #[test]
+    fn scope_stack_attributes_longest_child_self_time() {
+        // T-FIX-2019560：父 scope 总时长更长但 self-time 短，归因须落到
+        // 叶子（view-refresh 240 ms），不是父（production-tick self 20 ms）。
+        scope_push("heartbeat");
+        scope_push("heartbeat-production-tick");
+        scope_push("heartbeat-view-refresh");
+        assert_eq!(scope_pop("heartbeat-view-refresh", 240_000), None);
+        assert_eq!(scope_pop("heartbeat-production-tick", 260_000), None);
+        assert_eq!(
+            scope_pop("heartbeat", 270_000),
+            Some(("heartbeat-view-refresh", 240_000))
+        );
+    }
+
+    #[test]
+    fn heartbeat_sample_carries_longest_op_attribution() {
+        // T-FIX-2019560：>200 ms heartbeat 样本带 longest_op 归因进环，
+        // 落盘 detail 能直接定位同期长任务。
+        let core = TimingCore::new();
+        core.record_heartbeat_attributed(270_000, Some(("heartbeat-view-refresh", 240_000)));
+        let mut samples = Vec::new();
+        core.ring.drain_into(&mut samples);
+        assert_eq!(samples.len(), 1);
+        let sample = samples[0];
+        assert_eq!(
+            SampleKind::from_code(sample.kind),
+            Some(SampleKind::Heartbeat)
+        );
+        assert_eq!(operation_name(sample.detail_op), "heartbeat-view-refresh");
+        assert_eq!(sample.detail_us, 240_000);
+        assert_eq!(
+            DefectCode::from_u8(sample.defect).and_then(DefectCode::to_kind),
+            Some(LatencyDefectKind::LongTaskDefect)
+        );
+        let detail = sample_detail(&sample, SampleKind::Heartbeat, 1, None);
+        assert!(
+            detail.contains("longest_op=heartbeat-view-refresh"),
+            "{detail}"
+        );
+        assert!(detail.contains("longest_op_self_us=240000"), "{detail}");
     }
 
     #[test]

@@ -384,6 +384,9 @@ fn run_gui(
     };
 
     let _timing_guard = yeban_app::ui_timing::install_global();
+    // T-FIX-2019560：降级帧间隔采样器守卫，探针装不上时才启动，
+    // 持有到事件循环结束（drop 即停表）。
+    let mut _frame_interval_fallback = None;
     let timing_for_frame = Rc::clone(&timing);
     if let Err(error) = yeban_app::ui_timing::install_frame_probe(
         slint::ComponentHandle::window(&ui),
@@ -398,6 +401,10 @@ fn run_gui(
         // T-FIX-2015988：探针装不上也记进 `ui-latency.log`。软件渲染器不支持通知器，
         // 此前失败只往 stderr 打印一行，日志里永远等不到 `frame` 样本却无从查证。
         yeban_app::ui_timing::global().record_frame_probe_unavailable();
+        // T-FIX-2019560：marker 之外再启降级 tick 间隔采样，软件渲染/Xvfb
+        // 会话从此有帧节奏样本（kind=frame_interval_fallback），掉帧可测。
+        _frame_interval_fallback = Some(yeban_app::ui_timing::install_frame_interval_fallback());
+        eprintln!("[ui-timing] degraded frame interval fallback sampling started");
     }
 
     let stored_theme = stored_settings.theme;
@@ -727,6 +734,11 @@ fn run_gui(
                 if let Some((cfg, pending, rx)) = pending_startup_audio.take() {
                     match rx.try_recv() {
                         Ok(Ok(handle)) => {
+                            // T-FIX-2019560：音频设备提交腿命名，启动期
+                            // heartbeat 长阻塞能归因到设备协商提交。
+                            let _audio_commit_scope = yeban_app::ui_timing::TimingScope::new(
+                                "heartbeat-audio-device-commit",
+                            );
                             let opening = production_tick
                                 .borrow_mut()
                                 .commit_opened_device(pending, handle);

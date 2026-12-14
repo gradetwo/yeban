@@ -6375,3 +6375,23 @@ msgstr "La plantilla de usuario `{}` no es accesible: no existe"
 
 msgid "用户模板根 `{}` 不可访问：不存在"
 msgstr "La raíz de plantillas de usuario `{}` no es accesible: no existe"
+msgid "播放静音：没有可用的音频输出设备，编辑、渲染与导出不受影响"
+msgstr "Reproducción en silencio: no hay dispositivo de salida de audio disponible; edición, renderizado y exportación no se ven afectados"
+
+msgid "播放静音 · 无可用音频输出设备"
+msgstr "Silencio · sin dispositivo de salida de audio"
+
+msgid "选择工具：单击选中音符，双击空白落音"
+msgstr "Herramienta de selección: clic para seleccionar, doble clic en vacío para colocar una nota"
+
+msgid "铅笔工具：单击网格落音"
+msgstr "Herramienta lápiz: haz clic en la cuadrícula para colocar una nota"
+
+msgid "剪刀工具：单击音符切分"
+msgstr "Herramienta tijera: haz clic en una nota para dividirla"
+
+msgid "力度工具：拖动力度柱调整力度"
+msgstr "Herramienta de velocidad: arrastra una barra para ajustarla"
+
+msgid "橡皮工具：单击音符删除"
+msgstr "Herramienta borrador: haz clic en una nota para eliminarla"

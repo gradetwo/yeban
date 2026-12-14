@@ -9000,6 +9000,21 @@ pub(super) fn toggle_browser(ui: &MainWindow) -> bool {
     true
 }
 
+/// T-FIX-2019564 P6：卷帘工具激活的**唯一**落点——数字键、铅笔按钮与
+/// B 切换共用：高亮状态与文字回执同拍更新，激活不再无声无息。
+pub(super) fn activate_roll_tool(ui: &MainWindow, digit: u8) {
+    ui.set_active_tool(i32::from(digit));
+    ui.set_active_tool_name(tool_name_for_digit(digit).into());
+    let hint = match digit {
+        2 => crate::tr!("铅笔工具：单击网格落音"),
+        3 => crate::tr!("剪刀工具：单击音符切分"),
+        4 => crate::tr!("力度工具：拖动力度柱调整力度"),
+        5 => crate::tr!("橡皮工具：单击音符删除"),
+        _ => crate::tr!("选择工具：单击选中音符，双击空白落音"),
+    };
+    ui.set_roll_edit_status(hint.into());
+}
+
 pub(super) fn apply_action(
     ui: &MainWindow,
     undo: Option<&Rc<UndoPort>>,
@@ -9056,9 +9071,7 @@ pub(super) fn apply_action(
             if let Some(port) = undo {
                 port.perform(UiAction::SelectTool(tool));
             }
-            let digit = tool.digit();
-            ui.set_active_tool(i32::from(digit));
-            ui.set_active_tool_name(tool_name_for_digit(digit).into());
+            activate_roll_tool(ui, tool.digit());
             true
         }
         Action::TogglePencilTool => {
@@ -9068,8 +9081,7 @@ pub(super) fn apply_action(
             } else {
                 pencil
             };
-            ui.set_active_tool(next);
-            ui.set_active_tool_name(tool_name_for_digit(next as u8).into());
+            activate_roll_tool(ui, next as u8);
             true
         }
         Action::Cancel => {

@@ -6375,3 +6375,23 @@ msgstr "Benutzervorlage `{}` ist nicht zugänglich: existiert nicht"
 
 msgid "用户模板根 `{}` 不可访问：不存在"
 msgstr "Benutzervorlagen-Wurzel `{}` ist nicht zugänglich: existiert nicht"
+msgid "播放静音：没有可用的音频输出设备，编辑、渲染与导出不受影响"
+msgstr "Wiedergabe stumm: kein nutzbares Audio-Ausgabegerät; Bearbeiten, Rendern und Export sind nicht betroffen"
+
+msgid "播放静音 · 无可用音频输出设备"
+msgstr "Stumm · kein nutzbares Audio-Ausgabegerät"
+
+msgid "选择工具：单击选中音符，双击空白落音"
+msgstr "Auswahlwerkzeug: Klicken zum Auswählen, Doppelklick auf Leere setzt eine Note"
+
+msgid "铅笔工具：单击网格落音"
+msgstr "Stiftwerkzeug: Klicken im Raster setzt eine Note"
+
+msgid "剪刀工具：单击音符切分"
+msgstr "Scherenwerkzeug: Klicken auf eine Note teilt sie"
+
+msgid "力度工具：拖动力度柱调整力度"
+msgstr "Velocity-Werkzeug: Velocity-Balken ziehen zum Anpassen"
+
+msgid "橡皮工具：单击音符删除"
+msgstr "Radierwerkzeug: Klicken auf eine Note löscht sie"

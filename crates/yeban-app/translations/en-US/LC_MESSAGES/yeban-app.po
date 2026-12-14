@@ -6376,3 +6376,23 @@ msgstr "User template `{}` is not accessible: does not exist"
 
 msgid "用户模板根 `{}` 不可访问：不存在"
 msgstr "User template root `{}` is not accessible: does not exist"
+msgid "播放静音：没有可用的音频输出设备，编辑、渲染与导出不受影响"
+msgstr "Playback is silent: no usable audio output device; editing, rendering and export are unaffected"
+
+msgid "播放静音 · 无可用音频输出设备"
+msgstr "Silent · no usable audio output device"
+
+msgid "选择工具：单击选中音符，双击空白落音"
+msgstr "Select tool: click to select a note, double-click empty space to place one"
+
+msgid "铅笔工具：单击网格落音"
+msgstr "Pencil tool: click the grid to place a note"
+
+msgid "剪刀工具：单击音符切分"
+msgstr "Scissors tool: click a note to split it"
+
+msgid "力度工具：拖动力度柱调整力度"
+msgstr "Velocity tool: drag a velocity bar to adjust it"
+
+msgid "橡皮工具：单击音符删除"
+msgstr "Eraser tool: click a note to delete it"
