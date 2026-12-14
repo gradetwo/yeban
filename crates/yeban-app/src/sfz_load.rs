@@ -1788,7 +1788,7 @@ pub fn build_region_samples_cancellable(
                         missing.push((raw.clone(), detail.clone()));
                         missing_reasons.push(MissingSample {
                             sample: raw.clone(),
-                            path: missing_sample_expected_path(sfz_path, raw),
+                            path: missing_sample_expected_path(sfz_path, &raw),
                             reason,
                             detail,
                         });
