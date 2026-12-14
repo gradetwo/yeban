@@ -1,7 +1,7 @@
 % Yeban User Guide — Chapter 6: Automation and Modulation (English)
 % T-DOC-001 chapter-by-chapter delivery, written ahead of the CH06 task.
 % Sources: yeban-model/src/project.rs AutomationWriteMode, bridge.rs automation lanes,
-% cli.rs SHORTCUTS, yeban-dsp/src/oscillator.rs global LFO, docs/manual/05-mixer-effects.md.
+% cli.rs SHORTCUTS, yeban-dsp/src/oscillator\index{oscillator (振荡器)}.rs global LFO, docs/manual/05-mixer-effects.md.
 
 \chapter{Automation and Modulation}
 \label{ch:automation-modulation}
@@ -173,7 +173,7 @@ Yeban's DSP core does implement a \textbf{global LFO} (low-frequency oscillator)
 
 All four keys are read by device-parameter index: \texttt{lfo\_wave} 0, 1 and 2 are sine, triangle and square, and any other value is saw; \texttt{lfo\_target} 0 and 1 are Pitch and Amplitude, and any other value is Cutoff. The rate is clamped to 0--100\,Hz (a non-finite or negative value falls back to 5.0), the depth to 0--1200 (a non-finite or negative value falls back to 0.0, i.e.\ off), and the LFO acts only while the clamped depth is above 0.
 
-There is only one phase: the LFO state lives on the synth instance and every voice shares that single phase, not one per note. It advances only while some voice is sounding --- decided per frame: as long as one started voice sounds in that frame, the phase steps one sample; when all voices fall silent the phase freezes and resumes from the frozen point when sound returns, without going back to the start. The only reset points are transport seek and reset (\texttt{PolySynth::reset}), so playback after a seek starts the phase at 0. New notes never retrigger it: note-on initialises only that note's oscillators and envelopes and leaves the LFO phase alone. There is also no one-shot (stop after one cycle) or tempo-sync (rate in beats) entry: \texttt{lfo\_rate\_hz} is plain hertz, and the engine's \texttt{one\_shot} and \texttt{retrigger} are not wired up, so do not look for those switches in the GUI or in the project keys.
+There is only one phase: the LFO state lives on the synth instance and every voice shares that single phase, not one per note. It advances only while some voice is sounding --- decided per frame: as long as one started voice sounds in that frame, the phase steps one sample; when all voices fall silent the phase freezes and resumes from the frozen point when sound returns, without going back to the start. The only reset points are transport seek and reset (\texttt{PolySynth::reset}), so playback after a seek starts the phase at 0. New notes never retrigger it: note-on initialises only that note's oscillators and envelopes and leaves the LFO phase alone. There is also no one-shot\index{one-shot (一次性采样)} (stop after one cycle) or tempo-sync (rate in beats) entry: \texttt{lfo\_rate\_hz} is plain hertz, and the engine's \texttt{one\_shot} and \texttt{retrigger} are not wired up, so do not look for those switches in the GUI or in the project keys.
 
 The synthesizer's ADSR envelope is set through four instrument keys, \texttt{attack\_s}, \texttt{decay\_s}, \texttt{sustain} and \texttt{release\_s} (times in seconds, sustain as a level). Its shape is fixed and not selectable: a linear attack followed by one-pole exponential decay and release, settling in about six time constants (roughly 99.75\%); there is no choice of envelope shape.
 

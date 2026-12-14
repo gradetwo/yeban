@@ -76,7 +76,7 @@
 
 轨道色标是轨道的身份色，不是录音或播放状态。它决定编曲区轨道头左缘的竖条（3.5px，选中时 5px），并派生出其它显示色：时间线片段的底色、文字与标记由轨道色按对比度派生；段落卡的整张背景用段落自己的颜色；会话视图里每个场景显示 12$\times$12 的色块。选中轨道的颜色还会作为底部控制台的强调色。 派生阈值登记如下（\texttt{bridge.rs} 的 \texttt{clip\_base\_color} / \texttt{clip\_text\_color}）：片段底色若与白字的对比度不足 3.05，就逐步压暗（保持色相与饱和度、降低明度）直到与白字对比 $\geq$3.05 为止；片段文字色在近白（\texttt{\#F1F5F9}）、纯白、纯黑三者中按序取第一个与底色对比 $\geq$4.5 者，三者皆不足时回退纯黑。对比度按 WCAG 相对亮度公式计算。用户不能直接指定片段底色或文字色，改轨道色即按上述阈值重新派生。
 
-桌面界面的非法或缺省值一律回退到品牌分支的深蓝灰 \texttt{\#2C3A63}（\texttt{Tokens.line-strong} 的 brand 分支）；默认 yeban 主题的 line-strong 是 \texttt{\#3B3E42}/\texttt{\#525963}，与此不同。TUI 复用同一解析器，但缺失或非法时按 6 色槽位调色板回退，不回落 \texttt{\#2C3A63}。回退色按轨序 \texttt{slot\%6} 轮转，6 色固定。主题的 7 个 \texttt{track-*} 角色色只用于演示与界面装饰；工程只存每轨色标，它们不是用户预设。
+桌面界面的非法或缺省值一律回退到品牌分支的深蓝灰 \texttt{\#2C3A63}（\texttt{Tokens.line-strong} 的 brand 分支）；默认 yeban 主题的 line-strong 是 \texttt{\#3B3E42}/\texttt{\#525963}，与此不同。TUI 复用同一解析器，但缺失或非法时按 6 色槽位\index{槽位（slot）}调色板回退，不回落 \texttt{\#2C3A63}。回退色按轨序 \texttt{slot\%6} 轮转，6 色固定。主题的 7 个 \texttt{track-*} 角色色只用于演示与界面装饰；工程只存每轨色标，它们不是用户预设。
 
 改色用 MCP \texttt{yeban\_edit\_notes} 的 \texttt{ops[]} 中 \texttt{kind} = \texttt{setTrackColor} 的形态（\texttt{null} 清除，清除后回退 \texttt{\#2C3A63}），或直接编辑 \texttt{project.json} 中对应轨道的 \texttt{TrackV3.color}。 注意 \texttt{.yeban} 是 ZIP 容器，\texttt{project.json} 在容器内；直接编辑须先解包，改后重新打包。
 
@@ -125,7 +125,7 @@
 
 \begin{itemize}
   \item \textbf{移动}：拖动片段改位置；拖左右边缘改长度。
-  \item \textbf{复制 / 粘贴 / 剪切}：Cmd/Ctrl+C、Cmd/Ctrl+V、Cmd/Ctrl+X，与菜单「编辑」组一致。粘贴落到当前选中轨的播放头处：最早那份落在播放头上，其余按来源起点之差顺延、相对偏移原样保留；粘贴前先选中目标轨并把播放头挪到落点；主总线不接收粘贴。 剪贴板属于应用进程，不随工程切换清空；把音频片段粘贴到另一个工程前，先在该工程导入同一音频资产：每次粘贴前都会逐条核对目标工程的资产池，缺资产就整组立即拒绝并提示先导入，不建片段、也不留悬空引用（保存阶段的 MissingAsset 只是最后防线）；MIDI 片段不涉及资产迁移。
+  \item \textbf{复制 / 粘贴 / 剪切}：Cmd/Ctrl+C、Cmd/Ctrl+V、Cmd/Ctrl+X，与菜单「编辑」组一致。粘贴落到当前选中轨的播放头处：最早那份落在播放头上，其余按来源起点之差顺延、相对偏移原样保留；粘贴前先选中目标轨并把播放头挪到落点；主总线不接收粘贴。 剪贴板\index{剪贴板（进程内三类）}属于应用进程，不随工程切换清空；把音频片段粘贴到另一个工程前，先在该工程导入同一音频资产：每次粘贴前都会逐条核对目标工程的资产池，缺资产就整组立即拒绝并提示先导入，不建片段、也不留悬空引用（保存阶段的 MissingAsset 只是最后防线）；MIDI 片段不涉及资产迁移。
   \item \textbf{剪贴板模型}：应用有三个互斥剪贴板（片段、音符、自动化），复制/剪切任一类会清空另外两类；粘贴按「音符 $>$ 自动化 $>$ 片段」的优先级选择；没有音符选区和片段选区时，Cmd/Ctrl+C 复制当前选中轨的全部自动化点。
   \item \textbf{分割}：选中片段后按 Cmd/Ctrl+T，在播放头处切开。
 \end{itemize}
@@ -225,7 +225,7 @@
 多选时（按住选择多个片段），复制、剪切、删除等编辑作用于整组；如果一组片段
 只被部分选中，操作范围以选区为准，不会波及未选中的片段。
 
-弹性拉伸/变调在检查器「弹性 · 拉伸 5\% / 音高 10 音分」卡：stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200，步进 5\%/10 音分且 GUI 步进量化取整；池条目级共享，同片段多摆放同变，不同于边缘拖动只改摆放时值；恒等值不落盘，与 reverse 叠加按既定顺序。OTCP 音高校正参数与约束：keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune)、仅单声道、未配置 OpenTune 报错、双重校正拒绝、并发上限 4、异步轮询提案交付、失败不落盘（入口与吸附口径见第~\ref{ch:piano-roll}~章）。MCP 无 setClipAudioTransform 写面、只能读回执，GUI 可写；MIDI transposeClip 以半音、音频变调以音分。采样批处理 --edit-samples 及修饰开关测基频 50--1000 Hz、$\pm$0.5 音分死区、$\pm$1200 上限、时长不变并报告/跳过。signalsmith 预设固定种子、无共振峰保持选项、formant\_factor 只接受 1.0。无实时 Auto-Tune、无逐音符拖拽修音（noteOps 仅 MCP 透传），校正为离线异步整片段 snap。
+弹性拉伸\index{弹性拉伸（elastic stretch）}/变调在检查器「弹性 · 拉伸 5\% / 音高 10 音分」卡：stretch\_ratio 0.25--4.0, pitch\_shift\_cents $\pm$1200，步进 5\%/10 音分且 GUI 步进量化取整；池条目级共享，同片段多摆放同变，不同于边缘拖动只改摆放时值；恒等值不落盘，与 reverse 叠加按既定顺序。OTCP 音高校正参数与约束：keyRoot 0--11, scale major/minor/chromatic/harmonicMinor/dorian/mixolydian/pentatonicMajor/pentatonicMinor, mode snapNotes (regenerate/notesOnly), tuningHz 440 (0,20000], predictOnly/autoMerge, OpenTune (YEBAN\_OPENTUNE\_BIN, \textasciitilde{}/.local/bin/OpenTune)、仅单声道、未配置 OpenTune 报错、双重校正拒绝、并发上限 4、异步轮询提案交付、失败不落盘（入口与吸附口径见第~\ref{ch:piano-roll}~章）。MCP 无 setClipAudioTransform 写面、只能读回执，GUI 可写；MIDI transposeClip 以半音、音频变调以音分。采样批处理 --edit-samples 及修饰开关测基频 50--1000 Hz、$\pm$0.5 音分死区、$\pm$1200 上限、时长不变并报告/跳过。signalsmith 预设固定种子、无共振峰保持选项、formant\_factor 只接受 1.0。无实时 Auto-Tune、无逐音符拖拽修音（noteOps 仅 MCP 透传），校正为离线异步整片段 snap。
 
 采样与插件的环境变量补登：\texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} 与 \texttt{YEBAN\_OPENTUNE\_BIN} 并列，给 OpenTune 二进制钉 64 位十六进制 SHA-256 指纹，不匹配即拒绝运行；\texttt{YEBAN\_TRACK\_SLOTS} 覆盖声部池的轨道槽数（缺省 1024），非法值响亮告警并退回默认，不静默取 0；\texttt{YEBAN\_WAVEFORM\_CACHE\_DIR} 非空时把波形缓存改到该目录，空值仍用平台缓存目录；\texttt{YEBAN\_PYTHON} 非空时是唯一的 Python 解释器，不回退、不探测，请自己指向真能跑 Python 3 的那个。
 
@@ -238,7 +238,7 @@
 \end{itemize}
 
 拉伸没有逐点标记（warp markers）：音频片段的拉伸是整片段单一拉伸比，
-没有逐点标记、也没有拖拽对齐的编辑面；想让某个瞬态对齐到网格，只能切分
+没有逐点标记、也没有拖拽对齐的编辑面；想让某个瞬态\index{瞬态（transient）}对齐到网格，只能切分
 片段后分别移动，或用切片出口重切（见乐器卷第 4 章）。
 
 量化同样只作用于音符：MCP 的 \texttt{quantizeClip} 只量化 MIDI 音符
@@ -350,7 +350,7 @@ Session 视图的矩阵以轨道为列、场景为行；「场景」列在矩阵
 长度、静音与 take 组仍只有摆放这一份事实。循环录制多遍 take 挂在首遍同一片段成 take 组（见第~\ref{ch:recording-audio}~章），界面目前不能切 take。工程校验要求轨道存在、摆放属于该轨道、
 片段池条目存在。当前界面没有拖拽装载槽位的入口。
 
-take 组与 comp 激活区间的现状，明说如下。模型里每条摆放至多挂一个 \texttt{TakeGroup}：候选 take 列表、当前激活下标 \texttt{active\_take}，以及 comp 激活区间 \texttt{comp\_regions}（每条 \texttt{CompRegion} 是相对摆放起点的 tick 区间，\texttt{start\_tick} 含、\texttt{end\_tick} 不含，并指定该段改播哪一条候选 take；区间为空时整段播激活 take，渲染按区间切段）。但 comp 区间没有编辑入口：GUI、MCP、CLI、TUI 都没有写 \texttt{comp\_regions} 的面，唯一生产者是录音落地，它把旧组的 \texttt{comp\_regions} 原样保留；工程文件里若已有 comp 区间，播放与校验认它，应用内却改不了。删除被 take 组阻挡：挂了 take 组的摆放不能删、含这种摆放的轨道也不能删（\texttt{TakeGroupBlocksRemoval}），且没有拆组入口，所以一旦成组，该摆放与所在轨道在应用内就删不掉。新录一遍不自动激活：落地恒把 \texttt{active\_take} 写为 0（首遍），新遍只是追加候选；若文件里的 \texttt{active\_take} 非 0，下一次落地会因激活 take 与摆放片段不一致被校验拒绝（\texttt{TakeGroupActiveMismatch}）。复制摆放不带 take 组：副本是新片段加新摆放，只播当前片段；场景逐格激发也不带 take 组，激发投影会清空 take 组，只播摆放片段本身、不播 comp 区间。校验口径：候选非空、不重复、只收音频片段，\texttt{active\_take} 不越界，循环摆放不许挂 take 组，comp 区间须起点小于终点且终点不超摆放时长、按序不重叠、所指 take 不越界。注意同名异义：编曲卷的 comping 指伴奏织体（和弦陪衬），与这里的 take comp（多遍拼选）不是一回事。
+take 组与 comp 激活区间\index{comp 激活区间（CompRegion）}的现状，明说如下。模型里每条摆放至多挂一个 \texttt{TakeGroup}：候选 take 列表、当前激活下标 \texttt{active\_take}，以及 comp 激活区间 \texttt{comp\_regions}（每条 \texttt{CompRegion} 是相对摆放起点的 tick 区间，\texttt{start\_tick} 含、\texttt{end\_tick} 不含，并指定该段改播哪一条候选 take；区间为空时整段播激活 take，渲染按区间切段）。但 comp 区间没有编辑入口：GUI、MCP、CLI、TUI 都没有写 \texttt{comp\_regions} 的面，唯一生产者是录音落地，它把旧组的 \texttt{comp\_regions} 原样保留；工程文件里若已有 comp 区间，播放与校验认它，应用内却改不了。删除被 take 组阻挡：挂了 take 组的摆放不能删、含这种摆放的轨道也不能删（\texttt{TakeGroupBlocksRemoval}），且没有拆组入口，所以一旦成组，该摆放与所在轨道在应用内就删不掉。新录一遍不自动激活：落地恒把 \texttt{active\_take} 写为 0（首遍），新遍只是追加候选；若文件里的 \texttt{active\_take} 非 0，下一次落地会因激活 take 与摆放片段不一致被校验拒绝（\texttt{TakeGroupActiveMismatch}）。复制摆放不带 take 组：副本是新片段加新摆放，只播当前片段；场景逐格激发也不带 take 组，激发投影会清空 take 组，只播摆放片段本身、不播 comp 区间。校验口径：候选非空、不重复、只收音频片段，\texttt{active\_take} 不越界，循环摆放不许挂 take 组，comp 区间须起点小于终点且终点不超摆放时长、按序不重叠、所指 take 不越界。注意同名异义：编曲卷的 comping 指伴奏织体（和弦陪衬），与这里的 take comp（多遍拼选）不是一回事。
 
 点占用格会发出逐格片段激发请求；空格只把原因写进矩阵下方状态行，不送引擎。请求要
 真正送到引擎，还需要引擎已接上、第二分支已挂、当前没有盲听或另一格正在激发、片段
@@ -694,7 +694,7 @@ $0.001$，\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp}
 
 \subsection{闪避器（Ducker）：\texttt{gate\_mode} $=2$}
 
-上表最后一组是噪声门组（gate）：\texttt{gate\_mode} 取 $0$ 为噪声门、$1$ 为扩展器、$2$ 为闪避器（Ducker），缺省 $0$。闪避模式下检波器看的是侧链键信号（键源的接法见第~\ref{ch:mixer-overview}~章侧链键源一节）：键信号超过 \texttt{gate\_threshold\_db} 时，本轨节目信号被压低，键信号本身不进混音。\texttt{gate\_range\_db} 就是闪避深度上限——最深压到该值（负数，$0$ 表示不压，$-12$ 表示最多压 $12$ dB）；\texttt{gate\_ratio} 是压低的斜率，\texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s} 是压下、保持与恢复的时间，\texttt{gate\_hysteresis\_db} 防临界抖动，\texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz} 只滤检波信号（缺省 $0$/$20000$ 即旁通）。只改 \texttt{gate\_mode} 不会套用任何预设；推荐的闪避起点要逐项写：threshold $-24$ dB、range $-12$ dB、ratio $10$、attack $0.005$ s、hold $0.05$ s、release $0.2$ s、hysteresis $2$ dB、hpf $80$ Hz。 一键插入 \texttt{NoiseGate} 时按插入种子摆旋钮（range $-60$ dB、ratio $10$、attack $0.002$ s、hold $0.05$ s、release $0.12$ s），那是初始旋钮位置，不是上表的契约缺省。
+上表最后一组是噪声门组（gate）：\texttt{gate\_mode} 取 $0$ 为噪声门、$1$ 为扩展器、$2$ 为闪避\index{闪避（ducking）}器（Ducker），缺省 $0$。闪避模式下检波器看的是侧链\index{侧链（sidechain）}键信号（键源的接法见第~\ref{ch:mixer-overview}~章侧链键源一节）：键信号超过 \texttt{gate\_threshold\_db} 时，本轨节目信号被压低，键信号本身不进混音。\texttt{gate\_range\_db} 就是闪避深度上限——最深压到该值（负数，$0$ 表示不压，$-12$ 表示最多压 $12$ dB）；\texttt{gate\_ratio} 是压低的斜率，\texttt{gate\_attack\_s}/\texttt{gate\_hold\_s}/\texttt{gate\_release\_s} 是压下、保持与恢复的时间，\texttt{gate\_hysteresis\_db} 防临界抖动\index{抖动（dithering / TPDF）}，\texttt{gate\_hpf\_hz}/\texttt{gate\_lpf\_hz} 只滤检波信号（缺省 $0$/$20000$ 即旁通）。只改 \texttt{gate\_mode} 不会套用任何预设；推荐的闪避起点要逐项写：threshold $-24$ dB、range $-12$ dB、ratio $10$、attack $0.005$ s、hold $0.05$ s、release $0.2$ s、hysteresis $2$ dB、hpf $80$ Hz。 一键插入 \texttt{NoiseGate} 时按插入种子摆旋钮（range $-60$ dB、ratio $10$、attack $0.002$ s、hold $0.05$ s、release $0.12$ s），那是初始旋钮位置，不是上表的契约缺省。
 
 GUI 没有闪避器（也没有噪声门）编辑器：设备机架里没有它的按钮或参数面板，不要在界面里找旋钮。装载走 \texttt{fx:gate} 命令或 MCP 的 \texttt{insertDevice}（器件 \texttt{NoiseGate}），参数经工程数据、MCP 或自动化泳道写入——十个参数都可自动化，点号别名 \texttt{gate.*} 与下划线名等价。检波类型不在参数契约内，恒为峰值检波。
 
@@ -741,14 +741,14 @@ GUI 没有闪避器（也没有噪声门）编辑器：设备机架里没有它�
 
 SFZ 引用的样本缺失时，装载入口会\textbf{拒绝装载}：回执写“装不了：<名> 缺样本（N 个文件：<前 8 个文件名>……）—— 点右侧“下载采样库”补齐后重试”；只列前 8 个文件名，多于 8 个以“…… ”收尾。半残音色不会挂到轨上，也不会让整个工程打不开。装载前的探测试音用的是 440 Hz 内存正弦，只回答“这个音符会不会发声”，不代表真实音色。
 
-\textbf{已挂载音色的缺样本回退}：音色挂到轨上之后才发现缺样本时，不会再让整份工程打不开。引擎把缺样本的区域标成「无样本」哨兵：该区域\textbf{逐区域静音}并计入 \texttt{silentRegionCount}，其它区域照常发声（不拿别的样本顶替、不广播到第一个样本）。装载/绑定回执逐条列出缺失样本名与可判别理由，分四类：\texttt{not\_found}（文件不存在）、\texttt{unsupported}（格式不受支持——解码器认不出容器或本构建未启用该编解码器）、\texttt{escape}（路径逃逸出采样库沙箱，\texttt{sample=} 越过 instrument 根）、\texttt{other}（文件在但读取/解析失败：截断／字段非法／坏帧／I/O）。每条都带读取器原文，不退回成一句「读不到」。 两条路径要分清：引擎/装载路径就是上面这套——缺样本区域逐区域静音并计入 \texttt{silentRegionCount}；导出与 \texttt{--sfz} 旁路走另一条——缺样本区域\textbf{回退 440 Hz 正弦}，导出回执标 \texttt{fallback=sine(missing=N)}，不会静音。
+\textbf{已挂载音色的缺样本回退}：音色挂到轨上之后才发现缺样本时，不会再让整份工程打不开。引擎把缺样本的区域标成「无样本」哨兵：该区域\textbf{逐区域静音}并计入 \texttt{silentRegionCount}，其它区域照常发声（不拿别的样本顶替、不广播到第一个样本）。装载/绑定回执逐条列出缺失样本\index{缺失样本（MissingSample）}名与可判别理由，分四类：\texttt{not\_found}（文件不存在）、\texttt{unsupported}（格式不受支持——解码器认不出容器或本构建未启用该编解码器）、\texttt{escape}（路径逃逸出采样库沙箱，\texttt{sample=} 越过 instrument 根）、\texttt{other}（文件在但读取/解析失败：截断／字段非法／坏帧／I/O）。每条都带读取器原文，不退回成一句「读不到」。 两条路径要分清：引擎/装载路径就是上面这套——缺样本区域逐区域静音并计入 \texttt{silentRegionCount}；导出与 \texttt{--sfz} 旁路走另一条——缺样本区域\textbf{回退 440 Hz 正弦}，导出回执标 \texttt{fallback=sine(missing=N)}，不会静音。
 
 采样库根由 \texttt{YEBAN\_SAMPLE\_LIBRARY} 决定（非空即原样，每次调用重读）；否则按平台预设：macOS \texttt{\textasciitilde/Library/Application Support/dev.yeban.app/Samples}、Linux \texttt{\$XDG\_DATA\_HOME/yeban/samples}（缺省 \texttt{\textasciitilde/.local/share/yeban/samples}）、Windows \texttt{\%APPDATA\%\textbackslash yeban\textbackslash samples}。音源列表来自 \texttt{assets/samples/manifest.json} 的清单过滤，不是扫目录，自己放进去的 SFZ 不会出现；清单解析失败时列表静默为空，结果缓存 2 秒、过期后台刷新，运行中换清单须重启。相对 SFZ 路径按“工程目录 → 采样库根（剥 \texttt{assets/samples} 前缀）→ 资产/仓库根 → 进程工作目录”顺序找，绝对路径原样；全 miss 时错误逐个列出候选，历史路径有精确重定向，工程旁同名 SFZ 会遮蔽库内版本（此顺序不适用于 \texttt{sample=} 的沙箱解析）。缺音源时救援面板自动弹出，“忽略，不再提醒”按工程持久化，六个入口是下载原音源 / 换同类候选 / 选择本地 SFZ / 重试扫描 / 复制原因 / 去音源管理，同类候选按轨名与路径关键词猜 Kind，可能猜错。未安装提示写“采样库未安装，点此下载（9.4 GiB）”；已安装＝有安装戳 \texttt{.yeban-samples-installed.json} 或清单非空，设备机架的采样库按钮只在可装乐器列表为空时出现：未安装时标“下载采样库”；已有安装戳但列表仍空时标“校验采样库”（点击重跑下载与逐字节校验）；列表非空（正常已安装）时该按钮整体隐藏，包级校验与补装在音源管理里做。设备堆叠页的同名按钮不带这道可见门、常驻显示，标签同样按是否已安装切换。
 
 \textbf{声部池、复音、弯音与滑音}：每轨 SFZ 声部池固定 16 槽（\texttt{SFZ\_VOICES\_PER\_TRACK}，不可配置）。池满时按「非淡出中 $\to$ 触发顺序最老 $\to$ 下标最小」选受害者，套 3 ms 指数淡出后替换；无可窃取声部时新音直接丢弃并计入 \texttt{dropped}，即新音不发声。复音 opcode 与 16 槽叠加、触发时先生效：\texttt{note\_polyphony} 限同一键 $\times$ group 同时发声数（0 = 不限制），\texttt{note\_selfmask} 缺省 on 时只有力度不高于新音的旧声部让位、off 时同键一律让位；\texttt{polyphony}（别名 \texttt{polyphony\_group}）限同 group 跨音高总数（0 = 不限制）。顺序是先 \texttt{note\_polyphony}、再 \texttt{polyphony}，然后才找空槽或窃取。弯音范围由 SFZ 文件按区域声明：\texttt{bend\_up} 缺省 +200 音分、\texttt{bend\_down} 缺省 $-200$ 音分，端点 $\pm9600$ 音分；同轨不同区域可不同；7-bit 轮中位 64，向上按 \texttt{up $\times$ (wheel$-$64) / 63}、向下按 \texttt{down $\times$ (64$-$wheel) / 64}。界面没有弯音范围控件。滑音（portamento）不是独立 opcode，由 SFZ v2 pitch flex envelope（\texttt{egN\_*} 子集）驱动：基准是上一次触发的音，首个音不滑，连奏与非连奏都会滑；输入为 \texttt{egN\_pitch\_oncc140}（有符号半音差）或 \texttt{egN\_pitch\_oncc141}（绝对值），\texttt{depth} 为音分/半音，\texttt{time1} 为秒（0 = 立即到达，可由 \texttt{egN\_time1\_onccY} 调制）；无全局开关，停掉须删 \texttt{egN\_pitch\_oncc14x}。同一时刻只有一路声部在滑音（单 \texttt{porta\_slot}），新起音会接管，先前在滑的声部下一帧回原音高。此处滑音指采样器 portamento，与第~\ref{ch:export-sharing}~章 MIDI 导出把自动化滑音折进弯音曲线同名不同物。同轨多音源时引擎裁决顺序为鼓机 $>$ SFZ $>$ 复音，被忽略方旁路另一方才发声。
 
 同一条 pitch bend 在实时输入里有两条路径，别把它们当一条：每个弯音事件既发一条 7 位 \texttt{PitchBend}（\texttt{value14 >> 7}，中位 64），又发一条 14 位归一化的 \texttt{MpeExpression}（\texttt{midi\_live.rs}）。7 位这条只落到采样器：按区域的 \texttt{bend\_up} / \texttt{bend\_down}（缺省 $\pm200$ 音分）改 SFZ 声部速率；14 位这条只落到内部复音合成器的 MIDI 通道（主通道 0 $\pm2$ 半音、成员通道 1--15 $\pm48$ 半音，见第~\ref{ch:automation-modulation}~章）。两条作用面不同、不叠加：7 位轮写进内部合成器的那份实时音分偏移（\texttt{set\_live\_bend\_cents}）当前渲染路径并不读取，所以它不会在内部合成器上再叠一次。分辨率也不同：7 位这条丢掉 14 位的低 7 位（LSB），MPE 这条按 \texttt{(value14 \& 0x3FFF)} 保留全部 14 位再归一化。
-SFZ 扩展 CC 有四个具名常量，取值都大于 127，属 SFZ/ARIA 扩展层，不是标准 MIDI 0--127 控制器，因此不出现在自动化章的 CC 映射表里；写进 \texttt{*\_ccN} 这类调制目标时按下面解释：
+SFZ 扩展 CC\index{CC（Control Change）} 有四个具名常量，取值都大于 127，属 SFZ/ARIA 扩展层，不是标准 MIDI 0--127 控制器，因此不出现在自动化章的 CC 映射表里；写进 \texttt{*\_ccN} 这类调制目标时按下面解释：
 \begin{itemize}
   \item CC 135 unipolar random：$0..=1$，取 $\text{raw}/127$；
   \item CC 136 bipolar random：$-1..=1$，取 $\text{raw}\cdot 2/127-1$；
@@ -800,7 +800,7 @@ GUI 没有倒放与片段送量控件，声相也不在检查器里：这三项�
 
 \textbf{锁住什么：}冻结期间模型拒绝\textbf{内容改动}——音符的增删、移动、力度、时值、表情、音高形状与弯音点；片段的新建、移动、裁切、分割、合并、删除、时长、静音位、偏移、循环、淡变与换 take；删除轨道本身；跨轨移动片段时两端都查，任一端冻结即整次拒绝。\textbf{放行什么：}混音台的静音与独奏、音量/声像/发送增益这三类参数目标、轨道改名与颜色、文件夹父级、arm 状态，以及冻结与解冻本身（守卫在 \texttt{crates/yeban-model/src/ops.rs} 的 \texttt{check\_frozen\_target}）。模型层错误会点名锁定原因并提示先解冻，但界面有些入口只显示通用拒绝文案，不带具体原因。
 
-\textbf{设备结构编辑锁：}设备侧的插入、删除、移动、旁通、改名、换插件绑定、换 IR、换采样器、换 lane 链、换预制与调音同样被拒，对应操作名是 \texttt{InsertDevice}、\texttt{RemoveDevice}、\texttt{MoveDevice}、\texttt{SetDeviceBypassed}、\texttt{SetDeviceName}、\texttt{SetPluginBinding}、\texttt{SetDeviceIrAsset}、\texttt{SetTrackSampler}、\texttt{SetTrackLaneChains}、\texttt{SetTrackPreset} 与 \texttt{SetTrackTune}；宏与宏映射（\texttt{SetMacro}、\texttt{SetMacroMappings}）也在拒绝之列。lane 链内设备的旁通位没有逐台切换面：\texttt{SetDeviceBypassed} 只寻址轨道设备链，lane 链设备只能随整条链替换（\texttt{SetTrackLaneChains}）改写。解冻只清掉冻结标记与烘焙缓存，设备链、插入链、lane 链、采样器绑定与预制原样保留，不需要重建。
+\textbf{设备结构编辑锁：}设备侧的插入、删除、移动、旁通、改名、换插件绑定、换 IR、换采样器、换 lane 链、换预制与调音同样被拒，对应操作名是 \texttt{InsertDevice}、\texttt{RemoveDevice}、\texttt{MoveDevice}、\texttt{SetDeviceBypassed}、\texttt{SetDeviceName}、\texttt{SetPluginBinding}、\texttt{SetDeviceIrAsset}、\texttt{SetTrackSampler}、\texttt{SetTrackLaneChains}、\texttt{SetTrackPreset} 与 \texttt{SetTrackTune}；宏\index{宏（macro）}与宏映射（\texttt{SetMacro}、\texttt{SetMacroMappings}）也在拒绝之列。lane 链内设备的旁通位没有逐台切换面：\texttt{SetDeviceBypassed} 只寻址轨道设备链，lane 链设备只能随整条链替换（\texttt{SetTrackLaneChains}）改写。解冻只清掉冻结标记与烘焙缓存，设备链、插入链\index{插入链（insert chain）}、lane 链、采样器绑定与预制原样保留，不需要重建。
 
 \textbf{片段池与路由：}只要有摆放落在冻结轨上，共享片段池条目的删除、改名、改增益与换资产就全部被拒，连带影响未冻结轨上的摆放。路由边任一端点冻结时，连接、断开、改边增益、添加与删除路由节点都被拒；\texttt{MoveClipPlacementToTrack} 跨轨移动两端都查。发送边增益有两条路径：经 \texttt{SetParam} 的 \texttt{SendGain} 目标改放行，经 \texttt{SetRoutingGain} 改边增益则拒绝；发送边增益的\emph{自动化}可以改（那是控制量），直接改那条边的增益不行（那是结构改动）。
 
@@ -810,7 +810,7 @@ GUI 没有倒放与片段送量控件，声相也不在检查器里：这三项�
 
 \textbf{烘焙缓存何时失效：}烘焙 PCM 缓存在内存里，每次烘焙同时把临时 WAV 写到系统临时目录；解冻只清内存缓存，不删临时文件，重开工程须重新烘焙。每条冻结轨的缓存键是以下状态的哈希：本轨本身（含器件链、自动化与片段摆放）、本轨引用的片段池条目、基准 \texttt{bpm}、\texttt{tempo\_map}、拍号与 \texttt{audio\_config}（\texttt{bake\_cache\_key\_for\_track}，\texttt{crates/yeban-app/src/freeze\_bake.rs}）。键不变就复用烘焙，键一变，下一次引擎快照就重新烘焙：改本轨音量、声像、改名或改色虽不被冻结锁定，仍会触发重烘；改共享片段池条目、速度图、拍号或音频配置同样触发；改其它无关轨道则不会。例外：本轨有入边路由时，缓存键退化为整个工程的哈希，工程的任何改动都会让它重烘。逐轨缓存键不含出边 \texttt{gain\_db}：普通源轨改发送增益不触发重烘。静音、独奏与独奏安全（\texttt{mute}、\texttt{solo}、\texttt{solo\_safe}）不被冻结锁定，冻结轨上也能切换，但这三位属于本轨结构、被算进缓存键：切换它们会让键变化并在下一次引擎快照时重烘；烘焙前这三者一律复位为可闻，所以烘焙内容不变，只是白跑一次烘焙。
 
-\textbf{入口面：}GUI 有两个冻结入口——「文件」菜单的「冻结/解冻当前轨」与走带栏 FRZ 按钮（\texttt{workspace-freeze-track-button}），两者都对当前选中轨切换状态；含 \texttt{frozen:true} 的工程可正常打开，也可从界面解冻。MCP 工具 \texttt{yeban\_freeze\_track} 与 \texttt{yeban\_unfreeze\_track} 缺省只建提案，带 \texttt{autoMerge:true} 才落入工程；可选参数 \texttt{includeOps}（布尔，缺省 \texttt{false}，为真时回传完整 op 载荷）与 \texttt{mergeCommitMessage}（字符串，最多 2000 字符，仅随 \texttt{autoMerge:true} 生效）；重复冻结已冻结轨报 \texttt{alreadyFrozen} 冲突，对未冻结轨解冻报 \texttt{notFrozen} 冲突。Aether 动作 \texttt{track:freeze-bounce} 只冻结、不解冻，名字里的 bounce 不表示原地并轨。CLI 参数面（\texttt{crates/yeban-app/src/cli.rs}）没有 \texttt{--freeze}、\texttt{--unfreeze} 或 bounce 开关，也没有冻结快捷键。
+\textbf{入口面：}GUI 有两个冻结入口——「文件」菜单的「冻结/解冻当前轨」与走带栏 FRZ 按钮（\texttt{workspace-freeze-track-button}），两者都对当前选中轨切换状态；含 \texttt{frozen:true} 的工程可正常打开，也可从界面解冻。MCP 工具 \texttt{yeban\_freeze\_track} 与 \texttt{yeban\_unfreeze\_track} 缺省只建提案，带 \texttt{autoMerge:true} 才落入工程；可选参数 \texttt{includeOps}（布尔，缺省 \texttt{false}，为真时回传完整 op 载荷）与 \texttt{mergeCommitMessage}（字符串，最多 2000 字符，仅随 \texttt{autoMerge:true} 生效）；重复冻结已冻结轨报 \texttt{alreadyFrozen} 冲突，对未冻结轨解冻报 \texttt{notFrozen} 冲突。Aether 动作 \texttt{track:freeze-bounce} 只冻结、不解冻，名字里的 bounce 不表示原地并轨\index{原地并轨（bounce）}。CLI 参数面（\texttt{crates/yeban-app/src/cli.rs}）没有 \texttt{--freeze}、\texttt{--unfreeze} 或 bounce 开关，也没有冻结快捷键。
 
 \textbf{边界：}主总线不可冻结（它是输出，不是可冻结的声源），选中主总线点 FRZ 只会提示冻结失败。空轨或无可闻内容的轨可以提交冻结，但烘焙会报 \texttt{NoAudibleContent} 并回退实时声源；总线轨只有在有音频入边、通往主总线、且祖先中有内容时才能烘焙。整轨与分轨的离线导出都不读冻结烘焙，而是按实时源重新渲染，所以冻结省下的 CPU 只适用于播放。实时引擎对冻结轨跳过并行作业与总线插入，其入边路由也跳过。冻结没有 retain（保留插件）选项：冻结轨上的插件与被旁通的插件仍会装载并激活，烘焙包含插件处理，播放读烘焙、不再跑设备链；插件装载失败仍可阻断工程 reload。这些冻结提示（未选中、已冻结、冻结成功、冻结失败、烘焙跳过）目前是中文硬编码、无翻译条目，非中文界面同样显示中文。
 
@@ -850,6 +850,6 @@ SFZ 与采样库管理 & \texttt{sfz-sample-library} \\
 \end{itemize}
 
 \subsection{重叠、片段增益与淡值的其余口径}
-包含式重叠（内层整段落在外层内且先结束）不生成自动交叉淡化，内层结束时硬切；MCP 回执以 \texttt{containmentOverlapNoCrossfade} 记这条，GUI 会弹出「硬切」提示，指出轨/片段与硬切位置，并建议用 duck。片段增益 \texttt{gain\_db} 挂在片段池条目上，同一内容的所有摆放一起变；淡值逐摆放独立，没有逐片段增益包络点——时变增益请用轨道音量自动化。切分与修剪时，左切保留淡入、清掉淡出，右切保留淡出、无淡入；淡值按裁掉量缩短，超过新时长就钳到新时长。三重及以上同时重叠共享同一份 $1/\sqrt{\sum g^2}$ 归一化；静音摆放不进淡窗规划，若唯一显式淡值落在静音摆放上，其余重叠按硬叠加。淡窗覆盖摆放的绝对帧，循环不逐遍重淡；弹性拉伸时淡入/淡出时长随拉伸比缩放。
+包含式重叠（内层整段落在外层内且先结束）不生成自动交叉淡化，内层结束时硬切；MCP 回执以 \texttt{containmentOverlapNoCrossfade} 记这条，GUI 会弹出「硬切」提示，指出轨/片段与硬切位置，并建议用 duck。片段增益 \texttt{gain\_db} 挂在片段池条目上，同一内容的所有摆放一起变；淡值逐摆放独立，没有逐片段增益包络\index{包络（envelope）}点——时变增益请用轨道音量自动化。切分与修剪时，左切保留淡入、清掉淡出，右切保留淡出、无淡入；淡值按裁掉量缩短，超过新时长就钳到新时长。三重及以上同时重叠共享同一份 $1/\sqrt{\sum g^2}$ 归一化；静音摆放不进淡窗规划，若唯一显式淡值落在静音摆放上，其余重叠按硬叠加。淡窗覆盖摆放的绝对帧，循环不逐遍重淡；弹性拉伸时淡入/淡出时长随拉伸比缩放。
 
 自动交叉淡化有显式门控：参与重叠的音频摆放中至少要有一侧显式设置过淡入或淡出；都没有时按硬叠加，不规划交叉淡化。淡化曲线固定为等功率（淡入 $\sqrt{t}$、淡出 $\sqrt{1-t}$），界面没有线性、对数或 S 曲线选项。检查器的淡值步进为 $\pm120$ tick（960 PPQ 下 1/8 拍），步到 0 只清该侧、另一侧保留。
