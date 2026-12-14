@@ -2,9 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use yeban_model::{
-    ClipContent, ClipPlacement, EntityId, MidiNote, PPQ, TrackKind, TrackV3, YebanProjectV1,
-};
+use yeban_model::{ClipContent, ClipPlacement, EntityId, PPQ, TrackKind, TrackV3, YebanProjectV1};
 
 /// `.logicx` 根 chunk 的魔数（实测两例一致）。
 pub const LOGIC_ROOT_MAGIC: [u8; 4] = [0x23, 0x47, 0xC0, 0xAB];
@@ -525,10 +523,8 @@ pub struct LogicBundle {
     pub alternative: String,
 }
 
-/// 取出 `qSvE` 音符序列体（供调用方/判据复用，不重新发明事件行模型）。
-#[must_use]
-pub fn decode_note_lines(body: &[u8]) -> Vec<(u64, u64, u8, u8)> {
-    let mut notes = Vec::new();
+/// 流式遍历 `qSvE` 音符序列体中的全部音符，零堆分配回调 `(start, duration, pitch, velocity)`。
+pub(crate) fn for_each_note_line(body: &[u8], mut f: impl FnMut(u64, u64, u8, u8)) {
     let mut at = 0usize;
     while at + LOGIC_EVENT_LINE_SIZE <= body.len() {
         let line = &body[at..at + LOGIC_EVENT_LINE_SIZE];
@@ -555,10 +551,22 @@ pub fn decode_note_lines(body: &[u8]) -> Vec<(u64, u64, u8, u8)> {
             } else {
                 0
             };
-            notes.push((start, duration, line[0x0c], line[0x0b]));
+            f(start, duration, line[0x0c], line[0x0b]);
         }
         at = next;
     }
+}
+
+/// 取出 `qSvE` 音符序列体（供调用方/判据复用，不重新发明事件行模型）。
+#[must_use]
+pub fn decode_note_lines(body: &[u8]) -> Vec<(u64, u64, u8, u8)> {
+    let mut notes = Vec::new();
+    for_each_note_line(body, |start, duration, pitch, velocity| {
+        if notes.is_empty() {
+            notes.reserve(body.len() / (LOGIC_EVENT_LINE_SIZE * 2));
+        }
+        notes.push((start, duration, pitch, velocity));
+    });
     notes
 }
 
@@ -2140,14 +2148,12 @@ fn donor_splice_with(
                 .copy_from_slice(truncated);
         }
 
-        let note_payload = note_lines(lines);
-        let mut rebuilt = records[*note_index][..LOGIC_RECORD_HEADER].to_vec();
-        rebuilt.extend_from_slice(&note_payload);
-        put_u32_le(
-            &mut rebuilt,
-            LOGIC_RECORD_SIZE_OFFSET,
-            note_payload.len() as u32,
-        );
+        let payload_len = note_lines_len(lines.len());
+        let mut rebuilt = vec![0u8; LOGIC_RECORD_HEADER + payload_len];
+        rebuilt[..LOGIC_RECORD_HEADER]
+            .copy_from_slice(&records[*note_index][..LOGIC_RECORD_HEADER]);
+        put_u32_le(&mut rebuilt, LOGIC_RECORD_SIZE_OFFSET, payload_len as u32);
+        write_note_lines_into(lines, &mut rebuilt[LOGIC_RECORD_HEADER..]);
         records[*note_index] = rebuilt;
         mapped_notes += lines.len();
     }
@@ -2351,9 +2357,7 @@ fn extend_owner_donor_3t_slots(
     }
     new_events.extend_from_slice(&tail);
 
-    for (offset, row) in new_rows.into_iter().enumerate() {
-        records.insert(master_index + offset, row);
-    }
+    records.splice(master_index..master_index, new_rows);
     for (region_index, note_index, _, _, _) in slots.iter_mut() {
         if *region_index >= master_index {
             *region_index += extra;
@@ -3300,6 +3304,8 @@ impl LogicBuilder {
 
                 let mut lines: Vec<WrittenNote> = Vec::with_capacity(notes.len());
                 let mut clamped = false;
+                let mut attr_mask = 0u8;
+                let mut affected = 0usize;
                 for note in notes.values() {
                     let absolute = placement
                         .start_tick
@@ -3325,6 +3331,32 @@ impl LogicBuilder {
                         pitch: note.pitch,
                         velocity: note.velocity,
                     });
+                    let mut note_mask = 0u8;
+                    if note.micro_timing_ticks.is_some() {
+                        note_mask |= 1 << 0;
+                    }
+                    if !note.phonemes.is_empty() {
+                        note_mask |= 1 << 1;
+                    }
+                    if !note.pitch_bend_curve.is_empty() {
+                        note_mask |= 1 << 2;
+                    }
+                    if note.probability.is_some() {
+                        note_mask |= 1 << 3;
+                    }
+                    if note.ratchet.is_some() {
+                        note_mask |= 1 << 4;
+                    }
+                    if note.slide.is_some() {
+                        note_mask |= 1 << 5;
+                    }
+                    if note.syllable.is_some() {
+                        note_mask |= 1 << 6;
+                    }
+                    if note_mask != 0 {
+                        attr_mask |= note_mask;
+                        affected += 1;
+                    }
                 }
                 if clamped {
                     self.loss(
@@ -3337,22 +3369,26 @@ impl LogicBuilder {
                 }
 
                 self.records.push(region_record(cluster, &name));
-                self.records.push(record(
-                    LOGIC_SEQUENCE_TAG,
-                    LOGIC_SEQUENCE_KIND,
-                    0,
-                    cluster,
-                    &note_lines(&lines),
-                ));
+                self.records.push(note_sequence_record(cluster, &lines));
                 self.mapped_regions += 1;
                 self.mapped_notes += lines.len();
 
-                let attributes = unsupported_note_attributes(notes);
-                if !attributes.is_empty() {
-                    let affected = notes
-                        .values()
-                        .filter(|note| has_unsupported_attributes(note))
-                        .count();
+                if attr_mask != 0 {
+                    const ATTR_NAMES: [&str; 7] = [
+                        "micro_timing_ticks",
+                        "phonemes",
+                        "pitch_bend_curve",
+                        "probability",
+                        "ratchet",
+                        "slide",
+                        "syllable",
+                    ];
+                    let mut attributes = Vec::with_capacity(attr_mask.count_ones() as usize);
+                    for (bit, &attr_name) in ATTR_NAMES.iter().enumerate() {
+                        if (attr_mask & (1u8 << bit)) != 0 {
+                            attributes.push(attr_name);
+                        }
+                    }
                     self.loss(
                         clip_entity,
                         format!(
@@ -3388,46 +3424,6 @@ impl LogicBuilder {
             );
         }
     }
-}
-
-/// 音符表现属性里本子集无法表达的那些（按字母序、去重）。
-fn unsupported_note_attributes(notes: &BTreeMap<EntityId, MidiNote>) -> Vec<&'static str> {
-    let mut found = BTreeSet::new();
-    for note in notes.values() {
-        if note.probability.is_some() {
-            found.insert("probability");
-        }
-        if note.ratchet.is_some() {
-            found.insert("ratchet");
-        }
-        if note.micro_timing_ticks.is_some() {
-            found.insert("micro_timing_ticks");
-        }
-        if note.slide.is_some() {
-            found.insert("slide");
-        }
-        if !note.pitch_bend_curve.is_empty() {
-            found.insert("pitch_bend_curve");
-        }
-        if note.syllable.is_some() {
-            found.insert("syllable");
-        }
-        if !note.phonemes.is_empty() {
-            found.insert("phonemes");
-        }
-    }
-    found.into_iter().collect()
-}
-
-/// 一个音符是否携带任何本子集无法表达的属性。
-fn has_unsupported_attributes(note: &MidiNote) -> bool {
-    note.probability.is_some()
-        || note.ratchet.is_some()
-        || note.micro_timing_ticks.is_some()
-        || note.slide.is_some()
-        || !note.pitch_bend_curve.is_empty()
-        || note.syllable.is_some()
-        || !note.phonemes.is_empty()
 }
 
 /// 工程级实体的稳定寻址。
@@ -3541,14 +3537,9 @@ fn meter_record(project: &YebanProjectV1, header: Option<&[u8]>) -> Vec<u8> {
 
 /// 速度事件序列：**实测/参考实现**的 48 字节载荷 = 一条 32 字节事件 + 16 字节尾。
 fn tempo_record(project: &YebanProjectV1, header: Option<&[u8]>) -> Vec<u8> {
-    let points: Vec<(u64, f64)> = project
-        .tempo_map
-        .iter()
-        .map(|(&tick, &bpm)| (tick, bpm))
-        .collect();
     let mut body = Vec::with_capacity(
         LOGIC_TEMPO_EVENT_LEN
-            + points.len() * LOGIC_TEMPO_EVENT_LEN
+            + project.tempo_map.len() * LOGIC_TEMPO_EVENT_LEN
             + LOGIC_EVENT_SEQUENCE_TAIL.len(),
     );
     if let Some(bytes) = header.filter(|bytes| bytes.len() >= LOGIC_TEMPO_EVENT_LEN) {
@@ -3567,8 +3558,19 @@ fn tempo_record(project: &YebanProjectV1, header: Option<&[u8]>) -> Vec<u8> {
     );
     body[0x14..0x18].copy_from_slice(&LOGIC_TEMPO_EVENT_CONST_14);
     put_u32_le(&mut body, 0x18, LOGIC_TEMPO_ALT_POSITION_BASE);
+    let mut seconds = 0.0f64;
+    let mut cursor = 0u64;
+    let mut cur_bpm = project.bpm;
     for (&tick, &bpm) in &project.tempo_map {
-        let mut event = vec![0u8; LOGIC_TEMPO_EVENT_LEN];
+        seconds += (tick - cursor) as f64 * 60.0 / (cur_bpm * LOGIC_TICKS_PER_QUARTER as f64);
+        cursor = tick;
+        cur_bpm = bpm;
+        let units = (seconds * 2000.0).round();
+        let alt_position = u64::from(LOGIC_TEMPO_ALT_POSITION_BASE)
+            .checked_add(units as u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .unwrap_or(u32::MAX);
+        let mut event = [0u8; LOGIC_TEMPO_EVENT_LEN];
         put_u32_le(&mut event, 0, LOGIC_TEMPO_MARKER);
         let position =
             u32::try_from(LOGIC_TEMPO_POSITION_TICKS.saturating_add(tick)).unwrap_or(u32::MAX);
@@ -3577,7 +3579,7 @@ fn tempo_record(project: &YebanProjectV1, header: Option<&[u8]>) -> Vec<u8> {
         event[0x0f] = LOGIC_TEMPO_FLAG_CHANGE;
         put_u32_le(&mut event, LOGIC_TEMPO_VALUE_OFFSET, tempo_ticks(bpm));
         event[0x14..0x18].copy_from_slice(&LOGIC_TEMPO_EVENT_CONST_14);
-        put_u32_le(&mut event, 0x18, tempo_alt_position_at_tick(tick, project));
+        put_u32_le(&mut event, 0x18, alt_position);
         body.extend_from_slice(&event);
     }
     body.extend_from_slice(&LOGIC_EVENT_SEQUENCE_TAIL);
@@ -3588,27 +3590,6 @@ fn tempo_record(project: &YebanProjectV1, header: Option<&[u8]>) -> Vec<u8> {
         0,
         &body,
     )
-}
-
-/// 速度事件 `+0x18` 的绝对时间缓存：`7_200_000 + round(Σ(Δtick/960)·(60/bpm)·2000)`。
-fn tempo_alt_position_at_tick(tick: u64, project: &YebanProjectV1) -> u32 {
-    let mut seconds = 0.0f64;
-    let mut cursor = 0u64;
-    let mut bpm = project.bpm;
-    for (&point_tick, &point_bpm) in &project.tempo_map {
-        if point_tick >= tick {
-            break;
-        }
-        seconds += (point_tick - cursor) as f64 * 60.0 / (bpm * LOGIC_TICKS_PER_QUARTER as f64);
-        cursor = point_tick;
-        bpm = point_bpm;
-    }
-    seconds += (tick - cursor) as f64 * 60.0 / (bpm * LOGIC_TICKS_PER_QUARTER as f64);
-    let units = (seconds * 2000.0).round();
-    u64::from(LOGIC_TEMPO_ALT_POSITION_BASE)
-        .checked_add(units as u64)
-        .and_then(|value| u32::try_from(value).ok())
-        .unwrap_or(u32::MAX)
 }
 
 /// 速度的落盘整数形态：`u32` 小端 `round(bpm × 10000)`；写不下（非有限 / 越界）时写 0。
@@ -3652,15 +3633,20 @@ pub const LOGIC_NOTE_CONST_10: u8 = 0x40;
 /// 音符事件第二条 16 字节行的第 7 字节（事件内 `+0x17`）：实测 `0x89`。
 pub const LOGIC_NOTE_CONST_17: u8 = 0x89;
 
-/// 音符序列：每个音符一行头（16 字节）+ **恰好一行**续行（16 字节）。
-fn note_lines(notes: &[WrittenNote]) -> Vec<u8> {
-    let mut body = vec![0u8; notes.len() * LOGIC_EVENT_LINE_SIZE * 2];
+/// 音符序列载荷字节数：`32 * N + 16`。
+#[inline]
+const fn note_lines_len(note_count: usize) -> usize {
+    note_count * LOGIC_EVENT_LINE_SIZE * 2 + LOGIC_EVENT_SEQUENCE_TAIL.len()
+}
+
+/// 把音符序列直接写入已清零的目标载荷切片（长度须为 [`note_lines_len`]），避免二次分配与拷贝。
+fn write_note_lines_into(notes: &[WrittenNote], body: &mut [u8]) {
     let last = notes.len().saturating_sub(1);
     for (index, note) in notes.iter().enumerate() {
         let head = index * LOGIC_EVENT_LINE_SIZE * 2;
         let continuation = head + LOGIC_EVENT_LINE_SIZE;
         body[head] = LOGIC_NOTE_STATUS;
-        put_u32_le(&mut body, head + 4, note.start);
+        put_u32_le(body, head + 4, note.start);
         body[head + 0x0b] = note.velocity.clamp(1, 127);
         body[head + 0x0c] = note.pitch;
         body[head + 0x0f] = if index == last {
@@ -3670,10 +3656,27 @@ fn note_lines(notes: &[WrittenNote]) -> Vec<u8> {
         };
         body[head + 0x10] = LOGIC_NOTE_CONST_10;
         body[continuation + 7] = LOGIC_NOTE_CONST_17;
-        put_u32_le(&mut body, continuation + 0x0c, note.duration.max(1));
+        put_u32_le(body, continuation + 0x0c, note.duration.max(1));
     }
-    body.extend_from_slice(&LOGIC_EVENT_SEQUENCE_TAIL);
-    body
+    let tail_at = notes.len() * LOGIC_EVENT_LINE_SIZE * 2;
+    body[tail_at..tail_at + LOGIC_EVENT_SEQUENCE_TAIL.len()]
+        .copy_from_slice(&LOGIC_EVENT_SEQUENCE_TAIL);
+}
+
+/// 单次分配构造完整的 `qSvE` 音符序列记录（36 字节头 + `32 * N` 字节音符 + 16 字节尾）。
+fn note_sequence_record(cluster: u32, notes: &[WrittenNote]) -> Vec<u8> {
+    let body_len = note_lines_len(notes.len());
+    let mut out = vec![0u8; LOGIC_RECORD_HEADER + body_len];
+    out[..4].copy_from_slice(&LOGIC_SEQUENCE_TAG);
+    put_u16_le(&mut out, LOGIC_RECORD_KIND_OFFSET, LOGIC_SEQUENCE_KIND);
+    put_u16_le(&mut out, LOGIC_RECORD_SUBTYPE_OFFSET, 0);
+    put_u32_le(&mut out, LOGIC_RECORD_CLUSTER_OFFSET, cluster);
+    put_u16_le(&mut out, 0x16, LOGIC_RECORD_FIELD_16);
+    put_u16_le(&mut out, 0x18, LOGIC_RECORD_FIELD_18);
+    put_u16_le(&mut out, 0x1a, LOGIC_RECORD_FIELD_1A);
+    put_u32_le(&mut out, LOGIC_RECORD_SIZE_OFFSET, body_len as u32);
+    write_note_lines_into(notes, &mut out[LOGIC_RECORD_HEADER..]);
+    out
 }
 
 /// 36 字节记录头 + 载荷：名字在 +0，kind 在 +4，subtype 在 +6，cluster 在 +8，
@@ -3833,7 +3836,7 @@ fn encode_binary_plist(value: &PlistValue) -> Vec<u8> {
     out.extend_from_slice(b"bplist00");
     out.extend_from_slice(&body);
     for offset in &offsets {
-        out.extend_from_slice(&be_bytes(*offset, offset_int_size));
+        push_be_bytes(&mut out, *offset, offset_int_size);
     }
     let mut trailer = [0u8; 32];
     trailer[6] = offset_int_size as u8;
@@ -3859,16 +3862,16 @@ fn encode_node(node: &PlistNode, ref_size: usize, out: &mut Vec<u8>) {
         PlistNode::Array(refs) => {
             push_length(out, 0xA0, refs.len());
             for reference in refs {
-                out.extend_from_slice(&be_bytes(u64::from(*reference), ref_size));
+                push_be_bytes(out, u64::from(*reference), ref_size);
             }
         }
         PlistNode::Dict(pairs) => {
             push_length(out, 0xD0, pairs.len());
             for (key, _) in pairs {
-                out.extend_from_slice(&be_bytes(u64::from(*key), ref_size));
+                push_be_bytes(out, u64::from(*key), ref_size);
             }
             for (_, value) in pairs {
-                out.extend_from_slice(&be_bytes(u64::from(*value), ref_size));
+                push_be_bytes(out, u64::from(*value), ref_size);
             }
         }
     }
@@ -3898,7 +3901,7 @@ fn push_int(out: &mut Vec<u8>, value: i64) {
             (0x13, 8)
         };
         out.push(marker);
-        out.extend_from_slice(&be_bytes(raw, size));
+        push_be_bytes(out, raw, size);
     } else {
         out.push(0x13);
         out.extend_from_slice(&(value as u64).to_be_bytes());
@@ -3919,9 +3922,10 @@ fn push_string(out: &mut Vec<u8>, text: &str) {
     }
 }
 
-/// 大端定宽编码（`value` 的低 `size` 字节）。
-fn be_bytes(value: u64, size: usize) -> Vec<u8> {
-    value.to_be_bytes()[8 - size..].to_vec()
+/// 大端定宽编码（`value` 的低 `size` 字节），零堆分配直接写入目标缓冲。
+#[inline]
+fn push_be_bytes(out: &mut Vec<u8>, value: u64, size: usize) {
+    out.extend_from_slice(&value.to_be_bytes()[8 - size..]);
 }
 
 /// 表示 `value` 需要几个字节。
@@ -3953,6 +3957,7 @@ mod tests {
 
     use super::*;
     use std::str::FromStr as _;
+    use yeban_model::MidiNote;
 
     /// 稳定的夹具身份（与 `yeban_model::samples` 的 fixture 同款 ULID 前缀）。
     fn test_id(index: u128) -> EntityId {

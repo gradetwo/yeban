@@ -3427,19 +3427,31 @@ impl JsonParser<'_> {
 
     fn parse_number(&mut self) -> Result<Json, DrumPresetError> {
         let start = self.pos;
-        if self.peek() == Some(b'-') {
+        let neg = if self.peek() == Some(b'-') {
+            self.pos += 1;
+            true
+        } else {
+            false
+        };
+        let mut int_val: u64 = 0;
+        let mut digits: usize = 0;
+        while let Some(b @ b'0'..=b'9') = self.peek() {
+            if digits < 15 {
+                int_val = int_val * 10 + u64::from(b - b'0');
+            }
+            digits += 1;
             self.pos += 1;
         }
-        while matches!(self.peek(), Some(b'0'..=b'9')) {
-            self.pos += 1;
-        }
+        let mut has_frac_or_exp = false;
         if self.peek() == Some(b'.') {
+            has_frac_or_exp = true;
             self.pos += 1;
             while matches!(self.peek(), Some(b'0'..=b'9')) {
                 self.pos += 1;
             }
         }
         if matches!(self.peek(), Some(b'e' | b'E')) {
+            has_frac_or_exp = true;
             self.pos += 1;
             if matches!(self.peek(), Some(b'+' | b'-')) {
                 self.pos += 1;
@@ -3447,6 +3459,18 @@ impl JsonParser<'_> {
             while matches!(self.peek(), Some(b'0'..=b'9')) {
                 self.pos += 1;
             }
+        }
+        if !has_frac_or_exp && digits > 0 && digits <= 15 {
+            let value = if neg {
+                if int_val == 0 {
+                    -0.0
+                } else {
+                    -(int_val as f64)
+                }
+            } else {
+                int_val as f64
+            };
+            return Ok(Json::Num(value));
         }
         let text = std::str::from_utf8(&self.bytes[start..self.pos])
             .map_err(|_| self.err("invalid number"))?;

@@ -12,7 +12,7 @@ use crate::logic::{
     LOGIC_PLACEMENT_TRACK_OFFSET, LOGIC_RECORD_CLUSTER_OFFSET, LOGIC_RECORD_HEADER,
     LOGIC_RECORD_SIZE_OFFSET, LOGIC_REGION_LENGTH_FROM_REST, LOGIC_REGION_NAME_PAYLOAD_OFFSET,
     LOGIC_REGION_ORIGIN_TICKS, LOGIC_REGION_TAG, LOGIC_ROOT_HEADER, LOGIC_ROOT_MAGIC,
-    LOGIC_SEQUENCE_TAG, decode_note_lines, region_rest_start,
+    LOGIC_SEQUENCE_TAG, for_each_note_line, region_rest_start,
 };
 
 /// Apple 演示工程在 macOS 上的**只读**默认位置（`#139` 实测，8/8）。
@@ -455,13 +455,16 @@ pub fn inspect_bundle(bundle: &Path) -> Result<LogicInspection, String> {
                 note_span: 0,
             });
         } else if record.tag == LOGIC_SEQUENCE_TAG {
-            let decoded = decode_note_lines(record.payload);
-            notes += decoded.len();
+            let mut seq_notes = 0usize;
+            let mut seq_span = 0u64;
+            for_each_note_line(record.payload, |start, duration, _, _| {
+                seq_notes += 1;
+                seq_span = seq_span.max(start + duration);
+            });
+            notes += seq_notes;
             if let Some(region) = pending.as_mut() {
-                region.notes += decoded.len();
-                for (start, duration, _, _) in decoded {
-                    region.note_span = region.note_span.max(start + duration);
-                }
+                region.notes += seq_notes;
+                region.note_span = region.note_span.max(seq_span);
             }
         } else if record.tag == AUDIO_REGION_TAG {
             audio_regions += 1;
@@ -560,11 +563,10 @@ pub fn region_placements(bundle: &Path) -> Result<Vec<RegionPlacement>, String> 
         } else if record.tag == LOGIC_SEQUENCE_TAG
             && let Some(region) = current.as_mut()
         {
-            let decoded = decode_note_lines(record.payload);
-            region.notes += decoded.len();
-            for (start, duration, _, _) in decoded {
+            for_each_note_line(record.payload, |start, duration, _, _| {
+                region.notes += 1;
                 region.note_span = region.note_span.max(start + duration);
-            }
+            });
         }
     }
     if let Some(done) = current.take() {
@@ -595,6 +597,8 @@ fn le_u32(payload: &[u8], at: usize) -> u32 {
 }
 
 /// 从记录流里扫出**全部 MIDI 摆放事件**（`#151`）。
+/// 以 `at + 0x27 == 0x88`（来自 `PLACEMENT_EVENT_CONST_24_MIDI = 0x8800_0000`）作为稀有字节锚点，
+/// 跳过多兆音符序列体中 >99.9% 的无关字节，且对任意偏移与字节流严格等价。
 fn placement_events_in(records: &[RecordView<'_>]) -> Vec<PlacementEvent> {
     let origin = u32::try_from(LOGIC_REGION_ORIGIN_TICKS).unwrap_or(u32::MAX);
     let marker = LOGIC_ARRANGE_MIDI_MARKER.to_le_bytes();
@@ -604,17 +608,19 @@ fn placement_events_in(records: &[RecordView<'_>]) -> Vec<PlacementEvent> {
             continue;
         }
         let payload = record.payload;
-        let last = payload
-            .len()
-            .saturating_sub(LOGIC_PLACEMENT_REGION_OFFSET + 4);
-        for at in 0..=last {
-            if payload[at..at + 4] != marker {
-                continue;
-            }
-            if at + 0x28 > payload.len() {
+        if payload.len() < 0x28 {
+            continue;
+        }
+        let mut cursor = 0x27usize;
+        while cursor < payload.len() {
+            let Some(rel) = payload[cursor..].iter().position(|&b| b == 0x88) else {
                 break;
-            }
-            if payload[at + 0x17] != PLACEMENT_EVENT_CONST_17
+            };
+            let pos = cursor + rel;
+            cursor = pos + 1;
+            let at = pos - 0x27;
+            if payload[at..at + 4] != marker
+                || payload[at + 0x17] != PLACEMENT_EVENT_CONST_17
                 || le_u32(payload, at + 0x1c) != PLACEMENT_EVENT_CONST_1C
                 || le_u32(payload, at + 0x24) != PLACEMENT_EVENT_CONST_24_MIDI
             {
@@ -635,11 +641,81 @@ fn placement_events_in(records: &[RecordView<'_>]) -> Vec<PlacementEvent> {
     events
 }
 
+/// 单遍同步扫出全部 MIDI 与音频摆放事件：以 `at + 0x1e == 0xff`（来自 `PLACEMENT_EVENT_CONST_1C`）
+/// 为稀有字节锚点，避免对多兆音符序列做双遍逐字节扫描。
+fn scan_all_placement_events(
+    records: &[RecordView<'_>],
+) -> (Vec<PlacementEvent>, Vec<ImportAudioPlacement>) {
+    let origin = u32::try_from(LOGIC_REGION_ORIGIN_TICKS).unwrap_or(u32::MAX);
+    let midi_marker = LOGIC_ARRANGE_MIDI_MARKER.to_le_bytes();
+    let audio_marker = AUDIO_PLACEMENT_MARKER.to_le_bytes();
+    let mut midi_events = Vec::new();
+    let mut audio_events = Vec::new();
+    for record in records {
+        if record.tag != LOGIC_SEQUENCE_TAG {
+            continue;
+        }
+        let payload = record.payload;
+        if payload.len() < 0x28 {
+            continue;
+        }
+        // `at + 0x28 <= payload.len()` 等价于 `pos = at + 0x1e <= payload.len() - 0x0a`
+        let scan_end = payload.len() - 0x09;
+        let mut cursor = 0x1eusize;
+        while cursor < scan_end {
+            let Some(rel) = payload[cursor..scan_end].iter().position(|&b| b == 0xff) else {
+                break;
+            };
+            let pos = cursor + rel;
+            cursor = pos + 1;
+            let at = pos - 0x1e;
+            if payload[at + 0x17] != PLACEMENT_EVENT_CONST_17
+                || le_u32(payload, at + 0x1c) != PLACEMENT_EVENT_CONST_1C
+            {
+                continue;
+            }
+            match le_u32(payload, at + 0x24) {
+                PLACEMENT_EVENT_CONST_24_MIDI if payload[at..at + 4] == midi_marker => {
+                    let position_tick = le_u32(payload, at + LOGIC_PLACEMENT_POSITION_OFFSET);
+                    if position_tick < origin {
+                        continue;
+                    }
+                    midi_events.push(PlacementEvent {
+                        link_id: le_u32(payload, at + 0x10),
+                        track_1based: u32::from(payload[at + LOGIC_PLACEMENT_TRACK_OFFSET]),
+                        position_tick,
+                        region_slot: le_u32(payload, at + LOGIC_PLACEMENT_REGION_OFFSET),
+                    });
+                }
+                PLACEMENT_EVENT_CONST_24_AUDIO
+                    if at + AUDIO_PLACEMENT_LINK_OFFSET + 4 <= payload.len()
+                        && payload[at..at + 4] == audio_marker =>
+                {
+                    let position_tick = le_u32(payload, at + LOGIC_PLACEMENT_POSITION_OFFSET);
+                    if position_tick < origin {
+                        continue;
+                    }
+                    audio_events.push(ImportAudioPlacement {
+                        start_tick: position_tick - origin,
+                        track_1based: u32::from(payload[at + LOGIC_PLACEMENT_TRACK_OFFSET]),
+                        region_slot: le_u32(payload, at + AUDIO_PLACEMENT_LINK_OFFSET),
+                        link_id: le_u32(payload, at + LOGIC_PLACEMENT_LINK_ID_OFFSET),
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+    (midi_events, audio_events)
+}
+
 /// 槽位 → `(轨道号, 位置)` 的实测绑定表；同一槽位出现**互相矛盾**的读数 ⇒ 记进
-fn measured_bindings(records: &[RecordView<'_>]) -> (BTreeMap<u32, (u32, u32)>, BTreeSet<u32>) {
+fn measured_bindings_from_events(
+    events: &[PlacementEvent],
+) -> (BTreeMap<u32, (u32, u32)>, BTreeSet<u32>) {
     let mut by_slot: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
     let mut ambiguous: BTreeSet<u32> = BTreeSet::new();
-    for event in placement_events_in(records) {
+    for event in events {
         let value = (event.track_1based, event.position_tick);
         match by_slot.get(&event.region_slot) {
             Some(existing) if *existing != value => {
@@ -931,6 +1007,9 @@ fn decode_tempo_record(
         });
         return;
     }
+    let mut max_tick = 0u64;
+    let mut seen_ticks: Option<BTreeSet<u64>> =
+        (!out.is_empty()).then(|| out.iter().map(|point| point.tick).collect());
     for (index, chunk) in payload[..payload.len() - tail]
         .chunks_exact(event)
         .enumerate()
@@ -1004,7 +1083,18 @@ fn decode_tempo_record(
             }
             continue;
         }
-        if out.iter().any(|point| point.tick == tick) {
+        let is_dup = if let Some(seen) = seen_ticks.as_mut() {
+            !seen.insert(tick)
+        } else if tick > max_tick {
+            max_tick = tick;
+            false
+        } else {
+            let mut seen: BTreeSet<u64> = out.iter().map(|point| point.tick).collect();
+            let dup = !seen.insert(tick);
+            seen_ticks = Some(seen);
+            dup
+        };
+        if is_dup {
             unsupported.push(UnsupportedTempoMeter {
                 kind: "tempo".to_owned(),
                 tick: Some(tick),
@@ -1034,6 +1124,9 @@ fn decode_meter_record(
         });
         return;
     }
+    let mut max_tick = 0u64;
+    let mut seen_ticks: Option<BTreeSet<u64>> =
+        (!out.is_empty()).then(|| out.iter().map(|point| point.tick).collect());
     for (index, chunk) in payload[head..payload.len() - tail]
         .chunks_exact(change)
         .enumerate()
@@ -1087,7 +1180,18 @@ fn decode_meter_record(
         if tick == 0 {
             continue;
         }
-        if out.iter().any(|point| point.tick == tick) {
+        let is_dup = if let Some(seen) = seen_ticks.as_mut() {
+            !seen.insert(tick)
+        } else if tick > max_tick {
+            max_tick = tick;
+            false
+        } else {
+            let mut seen: BTreeSet<u64> = out.iter().map(|point| point.tick).collect();
+            let dup = !seen.insert(tick);
+            seen_ticks = Some(seen);
+            dup
+        };
+        if is_dup {
             unsupported.push(UnsupportedTempoMeter {
                 kind: "meter".to_owned(),
                 tick: Some(tick),
@@ -1119,7 +1223,8 @@ pub fn import_bundle(bundle: &Path) -> Result<LogicImport, String> {
     let records = walk_records(&bytes)
         .map_err(|error| format!("{} 的记录流不合法: {error}", project_data_path.display()))?;
 
-    let (placement_by_slot, ambiguous_slots) = measured_bindings(&records);
+    let (midi_placements, audio_placements) = scan_all_placement_events(&records);
+    let (placement_by_slot, ambiguous_slots) = measured_bindings_from_events(&midi_placements);
     let tracks = records
         .iter()
         .filter(|record| {
@@ -1173,17 +1278,28 @@ pub fn import_bundle(bundle: &Path) -> Result<LogicImport, String> {
                 track_1based,
             });
         } else if record.tag == LOGIC_SEQUENCE_TAG {
-            let decoded = decode_note_lines(record.payload);
-            notes += decoded.len();
             if let Some(region) = all_regions.last_mut() {
-                region.notes.extend(decoded.into_iter().map(
-                    |(start_tick, duration_ticks, pitch, velocity)| ImportNote {
-                        start_tick,
-                        duration_ticks,
-                        pitch,
-                        velocity,
+                let mut reserved = false;
+                for_each_note_line(
+                    record.payload,
+                    |start_tick, duration_ticks, pitch, velocity| {
+                        if !reserved {
+                            reserved = true;
+                            region.notes.reserve(record.payload.len() / 32);
+                        }
+                        notes += 1;
+                        region.notes.push(ImportNote {
+                            start_tick,
+                            duration_ticks,
+                            pitch,
+                            velocity,
+                        });
                     },
-                ));
+                );
+            } else {
+                for_each_note_line(record.payload, |_, _, _, _| {
+                    notes += 1;
+                });
             }
         } else if record.tag == AUDIO_REGION_TAG {
             audio_regions += 1;
@@ -1227,7 +1343,6 @@ pub fn import_bundle(bundle: &Path) -> Result<LogicImport, String> {
     }
 
     let unpaired_notes = notes.saturating_sub(paired_all);
-    let audio_placements = audio_placement_events_in(&records);
 
     Ok(LogicImport {
         bundle: bundle_name.to_owned(),
@@ -1335,47 +1450,6 @@ fn audio_file_record(record: &RecordView<'_>, path: &Path) -> Result<ImportAudio
         name,
         byte_size,
     })
-}
-
-/// 扫出全部**音频摆放事件**（`qSvE` 载荷里 `+0x00 == 0x24` 的 80 字节事件）。
-fn audio_placement_events_in(records: &[RecordView<'_>]) -> Vec<ImportAudioPlacement> {
-    let origin = u32::try_from(LOGIC_REGION_ORIGIN_TICKS).unwrap_or(u32::MAX);
-    let marker = AUDIO_PLACEMENT_MARKER.to_le_bytes();
-    let mut events = Vec::new();
-    for record in records {
-        if record.tag != LOGIC_SEQUENCE_TAG {
-            continue;
-        }
-        let payload = record.payload;
-        let last = payload
-            .len()
-            .saturating_sub(AUDIO_PLACEMENT_LINK_OFFSET + 4);
-        for at in 0..=last {
-            if payload[at..at + 4] != marker {
-                continue;
-            }
-            if at + 0x28 > payload.len() {
-                break;
-            }
-            if payload[at + 0x17] != PLACEMENT_EVENT_CONST_17
-                || le_u32(payload, at + 0x1c) != PLACEMENT_EVENT_CONST_1C
-                || le_u32(payload, at + 0x24) != PLACEMENT_EVENT_CONST_24_AUDIO
-            {
-                continue;
-            }
-            let position_tick = le_u32(payload, at + LOGIC_PLACEMENT_POSITION_OFFSET);
-            if position_tick < origin {
-                continue;
-            }
-            events.push(ImportAudioPlacement {
-                start_tick: position_tick - origin,
-                track_1based: u32::from(payload[at + LOGIC_PLACEMENT_TRACK_OFFSET]),
-                region_slot: le_u32(payload, at + AUDIO_PLACEMENT_LINK_OFFSET),
-                link_id: le_u32(payload, at + LOGIC_PLACEMENT_LINK_ID_OFFSET),
-            });
-        }
-    }
-    events
 }
 
 /// `karT` 记录里"编排轨对象"的对象号（记录头 +0x08 的 `u32` 小端）。

@@ -264,6 +264,99 @@ pub fn decode_aiff_bytes(bytes: &[u8], options: &DecodeOptions) -> DecodeResult<
     Ok(DecodedAsset::new(facts, samples))
 }
 
+/// 直接解码 AIFF / AIFC 字节中的声道 0，多声道文件免去其余声道的转换与缓冲分配。
+pub(crate) fn decode_aiff_mono_ch0(
+    bytes: &[u8],
+    options: &DecodeOptions,
+) -> DecodeResult<crate::decode::MonoSample> {
+    let (header, ssnd_slice) = parse_aiff(bytes, true)?;
+    let ch = header.channels;
+    let sr = header.sample_rate;
+    let bits = header.sample_bits;
+    let declared_frames = header.declared_frames;
+    let little_endian = header.little_endian;
+    let audio = ssnd_slice.ok_or(DecodeError::MissingCodecParameters)?;
+
+    let bytes_per_sample: usize = match bits {
+        8 => 1,
+        16 => 2,
+        24 => 3,
+        32 => 4,
+        _ => return Err(DecodeError::UnsupportedFormat),
+    };
+    let frame_bytes = bytes_per_sample
+        .checked_mul(usize::from(ch))
+        .ok_or(DecodeError::UnsupportedFormat)?;
+    if frame_bytes == 0 {
+        return Err(DecodeError::MissingCodecParameters);
+    }
+    let avail_frames = (audio.len() / frame_bytes) as u64;
+    let total_frames = if declared_frames == 0 {
+        avail_frames
+    } else {
+        declared_frames.min(avail_frames)
+    };
+    limits::check_layout(ch, sr, total_frames, &options.budget)?;
+    let total_frames_usize =
+        usize::try_from(total_frames).map_err(|_| DecodeError::UnsupportedFormat)?;
+    let byte_len = total_frames_usize
+        .checked_mul(frame_bytes)
+        .ok_or(DecodeError::UnsupportedFormat)?;
+    let pcm_bytes = &audio[..byte_len];
+    let mut pcm = Vec::with_capacity(total_frames_usize);
+    match (bytes_per_sample, little_endian) {
+        (1, _) => {
+            for frame in pcm_bytes.chunks_exact(frame_bytes) {
+                pcm.push(f32::from(frame[0] as i8) / 128.0);
+            }
+        }
+        (2, true) => {
+            for frame in pcm_bytes.chunks_exact(frame_bytes) {
+                pcm.push(f32::from(i16::from_le_bytes([frame[0], frame[1]])) / 32_768.0);
+            }
+        }
+        (2, false) => {
+            for frame in pcm_bytes.chunks_exact(frame_bytes) {
+                pcm.push(f32::from(i16::from_be_bytes([frame[0], frame[1]])) / 32_768.0);
+            }
+        }
+        (3, true) => {
+            for frame in pcm_bytes.chunks_exact(frame_bytes) {
+                let raw = i32::from(frame[0])
+                    | (i32::from(frame[1]) << 8)
+                    | (i32::from(frame[2] as i8) << 16);
+                pcm.push((raw as f32) / 8_388_608.0);
+            }
+        }
+        (3, false) => {
+            for frame in pcm_bytes.chunks_exact(frame_bytes) {
+                let raw = (i32::from(frame[0] as i8) << 16)
+                    | (i32::from(frame[1]) << 8)
+                    | i32::from(frame[2]);
+                pcm.push((raw as f32) / 8_388_608.0);
+            }
+        }
+        (4, true) => {
+            for frame in pcm_bytes.chunks_exact(frame_bytes) {
+                let raw = i32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]);
+                pcm.push((f64::from(raw) / 2_147_483_648.0) as f32);
+            }
+        }
+        (4, false) => {
+            for frame in pcm_bytes.chunks_exact(frame_bytes) {
+                let raw = i32::from_be_bytes([frame[0], frame[1], frame[2], frame[3]]);
+                pcm.push((f64::from(raw) / 2_147_483_648.0) as f32);
+            }
+        }
+        _ => unreachable!(),
+    }
+    Ok(crate::decode::MonoSample {
+        pcm,
+        sample_hz: sr,
+        channels: ch,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

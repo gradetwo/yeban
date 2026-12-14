@@ -212,28 +212,38 @@ pub fn decode_mono_channel0(path: &Path, options: &DecodeOptions) -> DecodeResul
     limits::check_input_len(len, &options.budget)?;
     if len <= FAST_WAV_MAX_FILE_BYTES
         && let Some(ext) = path.extension().and_then(|e| e.to_str())
-        && (ext.eq_ignore_ascii_case("wav") || ext.eq_ignore_ascii_case("wave"))
     {
-        let bytes = std::fs::read(path)?;
-        if let Some(mono) = try_decode_fast_wav_mono_ch0(&bytes, options)? {
-            return Ok(mono);
+        if ext.eq_ignore_ascii_case("wav") || ext.eq_ignore_ascii_case("wave") {
+            let bytes = std::fs::read(path)?;
+            if let Some(mono) = try_decode_fast_wav_mono_ch0(&bytes, options)? {
+                return Ok(mono);
+            }
+            let mut hint = Hint::new();
+            hint.with_extension(ext);
+            let asset = decode_source(Box::new(Cursor::new(bytes)), &hint, options)?;
+            let channels = asset.channels().max(1);
+            let sample_hz = asset.sample_rate();
+            let pcm = if channels == 1 {
+                asset.into_samples()
+            } else {
+                let stride = usize::from(channels);
+                asset.samples().iter().step_by(stride).copied().collect()
+            };
+            return Ok(MonoSample {
+                pcm,
+                sample_hz,
+                channels,
+            });
         }
-        let mut hint = Hint::new();
-        hint.with_extension(ext);
-        let asset = decode_source(Box::new(Cursor::new(bytes)), &hint, options)?;
-        let channels = asset.channels().max(1);
-        let sample_hz = asset.sample_rate();
-        let pcm = if channels == 1 {
-            asset.into_samples()
-        } else {
-            let stride = usize::from(channels);
-            asset.samples().iter().step_by(stride).copied().collect()
-        };
-        return Ok(MonoSample {
-            pcm,
-            sample_hz,
-            channels,
-        });
+        if ext.eq_ignore_ascii_case("aiff")
+            || ext.eq_ignore_ascii_case("aif")
+            || ext.eq_ignore_ascii_case("aifc")
+        {
+            let bytes = std::fs::read(path)?;
+            if crate::aiff::is_aiff_bytes(&bytes) {
+                return crate::aiff::decode_aiff_mono_ch0(&bytes, options);
+            }
+        }
     }
     let asset = decode_path(path, options)?;
     let channels = asset.channels().max(1);
@@ -739,6 +749,142 @@ impl<'s> StreamingDecoder<'s> {
             });
         }
     }
+
+    /// 直接把下一包交织解码写入调用方 `samples` 尾部，省去 `packet_buf` 中转拷贝。
+    fn decode_packet_into_vec(
+        &mut self,
+        samples: &mut Vec<f32>,
+        sample_budget: u64,
+        preallocated: &mut bool,
+    ) -> DecodeResult<PacketStep> {
+        loop {
+            let packet = match self.reader.next_packet() {
+                Ok(Some(packet)) => packet,
+                Ok(None) => return Ok(PacketStep::Eof),
+                Err(err) => return Err(DecodeError::from_symphonia(&err)),
+            };
+            if packet.track_id != self.track_id {
+                bump_idle(&mut self.idle_packets)?;
+                continue;
+            }
+            let buffer = match self.decoder.decode(&packet) {
+                Ok(buffer) => buffer,
+                Err(SymphoniaError::DecodeError(_)) => {
+                    bump_idle(&mut self.idle_packets)?;
+                    continue;
+                }
+                Err(err) => return Err(DecodeError::from_symphonia(&err)),
+            };
+            let frames_in_buffer = buffer.frames();
+            let planes = buffer.num_planes();
+            let total = buffer.samples_interleaved();
+            if frames_in_buffer == 0 || total == 0 {
+                bump_idle(&mut self.idle_packets)?;
+                continue;
+            }
+            if planes == 0 || frames_in_buffer.checked_mul(planes) != Some(total) {
+                return Err(DecodeError::InconsistentLayout {
+                    detail: format!(
+                        "buffer reports {total} interleaved samples but {frames_in_buffer} frames \
+                         x {planes} planes"
+                    ),
+                });
+            }
+            let projected_frames = self
+                .decoded_frames
+                .saturating_add(u64::try_from(frames_in_buffer).unwrap_or(u64::MAX));
+            if projected_frames > self.max_duration_frames {
+                return Err(DecodeError::Budget(LimitViolation::DurationTooLong {
+                    frames: projected_frames,
+                    sample_rate: self.sample_rate,
+                    seconds: projected_frames / u64::from(self.sample_rate),
+                    limit_secs: self.options.budget.max_duration_secs,
+                }));
+            }
+            let channels = u16::try_from(planes).map_err(|_| {
+                DecodeError::Budget(LimitViolation::TooManyChannels {
+                    channels: u16::MAX,
+                    limit: self.options.budget.max_channels,
+                })
+            })?;
+            let buffer_format = PcmFormat::from_buffer(&buffer);
+            match self.layout {
+                None => {
+                    limits::check_layout(channels, self.sample_rate, 0, &self.options.budget)?;
+                    self.layout = Some((channels, buffer_format));
+                }
+                Some((locked_channels, locked_format)) => {
+                    if locked_channels != channels {
+                        return Err(DecodeError::InconsistentLayout {
+                            detail: format!(
+                                "channel count changed mid-stream: {locked_channels} -> {channels}"
+                            ),
+                        });
+                    }
+                    if locked_format != buffer_format {
+                        return Err(DecodeError::InconsistentLayout {
+                            detail: format!(
+                                "sample format changed mid-stream: {locked_format:?} -> {buffer_format:?}"
+                            ),
+                        });
+                    }
+                }
+            }
+            if !*preallocated {
+                *preallocated = true;
+                if let Some(declared) = self.declared_frames {
+                    let est = declared
+                        .saturating_mul(u64::from(channels))
+                        .min(sample_budget);
+                    if let Ok(cap) = usize::try_from(est) {
+                        let _ = samples.try_reserve_exact(cap);
+                    }
+                }
+            }
+            let start = samples.len();
+            let projected = start
+                .checked_add(total)
+                .ok_or(DecodeError::InconsistentLayout {
+                    detail: "decoded sample count overflowed usize".to_owned(),
+                })?;
+            let projected_u64 = u64::try_from(projected).unwrap_or(u64::MAX);
+            if projected_u64 > sample_budget {
+                return Err(DecodeError::Budget(LimitViolation::PcmBudgetExceeded {
+                    frames: projected_u64 / u64::from(channels),
+                    channels,
+                    samples: projected_u64,
+                    limit_samples: sample_budget,
+                }));
+            }
+            samples.try_reserve(total).map_err(|_| {
+                DecodeError::Budget(LimitViolation::AllocationRefused {
+                    samples: u64::try_from(total).unwrap_or(u64::MAX),
+                })
+            })?;
+            samples.resize(projected, 0.0);
+            buffer.copy_to_slice_interleaved(&mut samples[start..projected]);
+            if buffer_format.is_float()
+                && let Some(position) = first_non_finite_f32(&samples[start..projected])
+            {
+                let base = self.decoded_frames.saturating_mul(u64::from(channels));
+                let offset = base.saturating_add(u64::try_from(position).unwrap_or(u64::MAX));
+                let per_frame = u64::from(channels).max(1);
+                return Err(DecodeError::Malformed {
+                    detail: format!(
+                        "decoded float sample {offset} is not finite (NaN or ±inf): frame {} \
+                         channel {}; a non-finite sample would poison every downstream stage",
+                        offset / per_frame,
+                        offset % per_frame
+                    ),
+                });
+            }
+            self.decoded_frames = projected_frames;
+            self.idle_packets.reset();
+            return Ok(PacketStep::Ready {
+                frames: frames_in_buffer,
+            });
+        }
+    }
 }
 
 /// 把一个已经擦除类型的媒体源解码为资产。
@@ -752,48 +898,13 @@ pub fn decode_source<'s>(
     let mut samples: Vec<f32> = Vec::new();
     let mut preallocated = false;
     while !decoder.finished {
-        let frames = match decoder.decode_packet_into_buf()? {
+        match decoder.decode_packet_into_vec(&mut samples, sample_budget, &mut preallocated)? {
             PacketStep::Eof => {
                 decoder.finished = true;
                 break;
             }
-            PacketStep::Ready { frames } => frames,
-        };
-        let channels = decoder.channels().ok_or(DecodeError::EmptyStream)?;
-        if !preallocated {
-            preallocated = true;
-            if let Some(declared) = decoder.declared_frames() {
-                let est = declared
-                    .saturating_mul(u64::from(channels))
-                    .min(sample_budget);
-                if let Ok(cap) = usize::try_from(est) {
-                    let _ = samples.try_reserve_exact(cap);
-                }
-            }
+            PacketStep::Ready { .. } => {}
         }
-        let total = frames * usize::from(channels);
-        let projected =
-            samples
-                .len()
-                .checked_add(total)
-                .ok_or(DecodeError::InconsistentLayout {
-                    detail: "decoded sample count overflowed usize".to_owned(),
-                })?;
-        let projected = u64::try_from(projected).unwrap_or(u64::MAX);
-        if projected > sample_budget {
-            return Err(DecodeError::Budget(LimitViolation::PcmBudgetExceeded {
-                frames: projected / u64::from(channels),
-                channels,
-                samples: projected,
-                limit_samples: sample_budget,
-            }));
-        }
-        samples.try_reserve(total).map_err(|_| {
-            DecodeError::Budget(LimitViolation::AllocationRefused {
-                samples: u64::try_from(total).unwrap_or(u64::MAX),
-            })
-        })?;
-        samples.extend_from_slice(&decoder.packet_buf[..total]);
     }
 
     let (channels, pcm_format) = decoder.layout.ok_or(DecodeError::EmptyStream)?;
