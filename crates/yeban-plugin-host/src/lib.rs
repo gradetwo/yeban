@@ -22,7 +22,8 @@ pub use ara::{
 #[cfg(target_os = "macos")]
 pub use editor::{PluginEditor, ViewRect, open_editor};
 pub use error::HostError;
-pub use host::{Host, ScanScope};
+pub use host::{Host, ReadErrorKind, ScanScope, UnreadableDir};
+pub use probe::{ProbeGap, probe_binary_lookup};
 pub use realtime::{
     DEFAULT_SLOTS, RT_TIMEOUT_ENV, RealtimeBlock, RealtimeCounters, RealtimeFault,
     RealtimeFaultReport, RealtimeHost, RealtimeLatency, SharedRealtime, run_realtime_worker,

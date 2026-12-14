@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::clap::ClapInstance;
 use crate::error::{ClassKindObservation, HostError, InstantiationFailure};
+use crate::probe::ProbeGap;
 use crate::stub::{StubEffect, StubInstrument, StubSlowInstrument};
 use crate::types::{PluginDescriptor, PluginInstance, PluginKind, tuid_hex};
 use crate::vst3::{Vst3Instance, Vst3Module, is_non_component_class};
@@ -50,6 +51,71 @@ pub struct ScanScope {
     pub depth_limit: usize,
     /// 是否有目录因深度上限被截断（`true` 时 0 结果提示会明说）。
     pub depth_limited: bool,
+    /// 读不进去的扫描根／子目录（按原因分类；不再静默 `return`／`continue`）。
+    pub unreadable_dirs: Vec<UnreadableDir>,
+    /// 逐项 `DirEntry` 读取失败次数（不再用 `flatten()` 静默丢弃）。
+    pub entry_errors: usize,
+    /// 探针不可用的原因（`None` 表示探针可用、扫描走隔离子进程）。
+    pub probe_gap: Option<ProbeGap>,
+}
+
+/// 一条读不进去的扫描目录（T-FIX-2019356 / 审计 098 F1）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadableDir {
+    /// 目录路径（调用方给的原样路径）。
+    pub path: PathBuf,
+    /// 读失败原因分类。
+    pub kind: ReadErrorKind,
+}
+
+/// 目录读失败原因（`NotFound` 与 `PermissionDenied` 必须分开说）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadErrorKind {
+    /// 目录不存在。
+    NotFound,
+    /// 目录存在但当前用户无权限读取。
+    PermissionDenied,
+    /// 其它 I/O 失败。
+    Other,
+}
+
+impl ReadErrorKind {
+    /// 从 `std::io::Error` 分类（不吞错：`Other` 保留原样）。
+    #[must_use]
+    pub fn of(error: &std::io::Error) -> Self {
+        match error.kind() {
+            std::io::ErrorKind::NotFound => Self::NotFound,
+            std::io::ErrorKind::PermissionDenied => Self::PermissionDenied,
+            _ => Self::Other,
+        }
+    }
+}
+
+impl ScanScope {
+    /// 记录一次目录读失败：stderr 响亮 + 入表（同一路径只记一次）。
+    fn record_unreadable(&mut self, path: &Path, error: &std::io::Error) {
+        let kind = ReadErrorKind::of(error);
+        eprintln!(
+            "PLUGIN-SCAN state=unreadable kind={} path={} error={error}",
+            match kind {
+                ReadErrorKind::NotFound => "not-found",
+                ReadErrorKind::PermissionDenied => "permission-denied",
+                ReadErrorKind::Other => "io-error",
+            },
+            path.display()
+        );
+        if self
+            .unreadable_dirs
+            .iter()
+            .any(|entry| entry.path == path && entry.kind == kind)
+        {
+            return;
+        }
+        self.unreadable_dirs.push(UnreadableDir {
+            path: path.to_path_buf(),
+            kind,
+        });
+    }
 }
 
 /// 把一次 `Vst3Instance::open` 失败折成结构化记录。
@@ -353,24 +419,26 @@ impl Host {
         let skip: HashSet<&str> = skip_paths.iter().map(String::as_str).collect();
         let mut candidates: Vec<PathBuf> = Vec::new();
         for dir in dirs {
-            if dir.is_dir() {
-                scope.existing_roots.push(dir.clone());
+            match std::fs::metadata(dir) {
+                Ok(meta) if meta.is_dir() => scope.existing_roots.push(dir.clone()),
+                Ok(_) => scope.record_unreadable(
+                    dir,
+                    &std::io::Error::from(std::io::ErrorKind::NotADirectory),
+                ),
+                Err(error) => scope.record_unreadable(dir, &error),
             }
             let mut seen = HashSet::new();
-            collect_scan_candidates(
-                dir,
-                0,
-                &mut seen,
-                &mut candidates,
-                &mut scope.visited_dirs,
-                &mut scope.unresolved_bundles,
-                &mut scope.depth_limited,
-            );
+            collect_scan_candidates(dir, 0, &mut seen, &mut candidates, &mut scope);
         }
         scope.candidates = candidates.len();
         candidates.sort();
         let mut out = Vec::new();
-        let isolated = crate::probe::probe_binary_path().is_some();
+        let probe = crate::probe::probe_binary_lookup();
+        if let Err(gap) = &probe {
+            eprintln!("{}", gap.log_line());
+        }
+        scope.probe_gap = probe.as_ref().err().cloned();
+        let isolated = probe.is_ok();
         for candidate in candidates {
             let path_string = candidate.to_string_lossy().into_owned();
             if skip.contains(path_string.as_str()) {
@@ -597,8 +665,13 @@ impl Host {
     pub fn scan_clap_skipping(dirs: &[PathBuf], skipped: &[String]) -> Vec<PluginDescriptor> {
         let mut candidates = Vec::new();
         let mut seen = HashSet::new();
+        let mut scope = ScanScope {
+            roots: dirs.to_vec(),
+            depth_limit: MAX_SCAN_DEPTH,
+            ..ScanScope::default()
+        };
         for dir in dirs {
-            collect_clap_candidates(dir, 0, &mut seen, &mut candidates);
+            collect_clap_candidates(dir, 0, &mut seen, &mut candidates, &mut scope);
         }
         candidates.sort();
         let mut out = Vec::new();
@@ -641,44 +714,54 @@ fn collect_scan_candidates(
     depth: usize,
     seen: &mut HashSet<PathBuf>,
     out: &mut Vec<PathBuf>,
-    visited_dirs: &mut usize,
-    unresolved_bundles: &mut usize,
-    depth_limited: &mut bool,
+    scope: &mut ScanScope,
 ) {
     if depth > MAX_SCAN_DEPTH {
-        *depth_limited = true;
+        scope.depth_limited = true;
         return;
     }
-    let Ok(canonical) = dir.canonicalize() else {
-        return;
+    let canonical = match dir.canonicalize() {
+        Ok(canonical) => canonical,
+        Err(error) => {
+            scope.record_unreadable(dir, &error);
+            return;
+        }
     };
     if !seen.insert(canonical) {
         return;
     }
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) => {
+            scope.record_unreadable(dir, &error);
+            return;
+        }
     };
-    *visited_dirs += 1;
-    for entry in entries.flatten() {
+    scope.visited_dirs += 1;
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                // 逐项错误：计数 + stderr 响亮，不再被 `flatten()` 静默丢弃。
+                scope.entry_errors += 1;
+                eprintln!(
+                    "PLUGIN-SCAN state=entry-error dir={} error={error}",
+                    dir.display()
+                );
+                continue;
+            }
+        };
         let path = entry.path();
         if let Some(candidate) = resolve_candidate(&path) {
             out.push(candidate);
             continue;
         }
         if has_vst3_extension(&path) {
-            *unresolved_bundles += 1;
+            scope.unresolved_bundles += 1;
             continue;
         }
         if path.is_dir() {
-            collect_scan_candidates(
-                &path,
-                depth + 1,
-                seen,
-                out,
-                visited_dirs,
-                unresolved_bundles,
-                depth_limited,
-            );
+            collect_scan_candidates(&path, depth + 1, seen, out, scope);
         }
     }
 }
@@ -719,27 +802,48 @@ fn collect_clap_candidates(
     depth: usize,
     seen: &mut HashSet<PathBuf>,
     out: &mut Vec<PathBuf>,
+    scope: &mut ScanScope,
 ) {
     if depth > MAX_SCAN_DEPTH {
+        scope.depth_limited = true;
         return;
     }
-    let Ok(canonical) = dir.canonicalize() else {
-        return;
+    let canonical = match dir.canonicalize() {
+        Ok(canonical) => canonical,
+        Err(error) => {
+            scope.record_unreadable(dir, &error);
+            return;
+        }
     };
     if !seen.insert(canonical) {
         return;
     }
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) => {
+            scope.record_unreadable(dir, &error);
+            return;
+        }
     };
-    for entry in entries.flatten() {
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                scope.entry_errors += 1;
+                eprintln!(
+                    "PLUGIN-SCAN state=entry-error dir={} error={error}",
+                    dir.display()
+                );
+                continue;
+            }
+        };
         let path = entry.path();
         if is_clap_path(&path) {
             out.push(path);
             continue;
         }
         if path.is_dir() {
-            collect_clap_candidates(&path, depth + 1, seen, out);
+            collect_clap_candidates(&path, depth + 1, seen, out, scope);
         }
     }
 }
@@ -800,8 +904,18 @@ fn resolve_bundle_binary_in(bundle: &Path, subdirs: &[&str]) -> Option<PathBuf> 
         return Some(canonical_bundle);
     }
     for subdir_rel in subdirs {
-        let Ok(entries) = std::fs::read_dir(bundle.join(subdir_rel)) else {
-            continue;
+        let entries = match std::fs::read_dir(bundle.join(subdir_rel)) {
+            Ok(entries) => entries,
+            // 该平台子目录不存在＝包是给别的平台打的，`unresolved_bundles` 会响亮计数；
+            // 存在但读不进去（权限/IO）不得静默，逐条打 stderr。
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                eprintln!(
+                    "PLUGIN-SCAN state=bundle-unreadable path={} error={error}",
+                    bundle.join(subdir_rel).display()
+                );
+                continue;
+            }
         };
         let mut files: Vec<PathBuf> = entries
             .flatten()
@@ -888,6 +1002,51 @@ mod tests {
             Host::validate_plugin_path_in_roots(&in_clap.to_string_lossy(), &roots).is_err(),
             "vst3 under CLAP-only root must be rejected"
         );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn read_error_kind_splits_not_found_and_permission_denied() {
+        let not_found = std::io::Error::from(std::io::ErrorKind::NotFound);
+        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let other = std::io::Error::from(std::io::ErrorKind::InvalidData);
+        assert_eq!(ReadErrorKind::of(&not_found), ReadErrorKind::NotFound);
+        assert_eq!(ReadErrorKind::of(&denied), ReadErrorKind::PermissionDenied);
+        assert_eq!(ReadErrorKind::of(&other), ReadErrorKind::Other);
+    }
+
+    #[test]
+    fn unreadable_scan_root_is_recorded_with_its_reason() {
+        let base = std::env::temp_dir().join(format!(
+            "yeban-19356-perm-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let denied = base.join("denied");
+        std::fs::create_dir_all(&denied).expect("fixture dir");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000))
+                .expect("chmod 000");
+            let (_rows, scope) = Host::scan_with_scope(std::slice::from_ref(&denied));
+            let entry = scope
+                .unreadable_dirs
+                .iter()
+                .find(|entry| entry.path == denied)
+                .expect("permission-denied root must be recorded, not dropped");
+            assert_eq!(entry.kind, ReadErrorKind::PermissionDenied);
+            std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o755))
+                .expect("restore mode");
+        }
+        let missing = base.join("missing");
+        let (_rows, scope) = Host::scan_with_scope(std::slice::from_ref(&missing));
+        let entry = scope
+            .unreadable_dirs
+            .iter()
+            .find(|entry| entry.path == missing)
+            .expect("missing root must be recorded");
+        assert_eq!(entry.kind, ReadErrorKind::NotFound);
         let _ = std::fs::remove_dir_all(&base);
     }
 
