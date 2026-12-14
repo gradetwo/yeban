@@ -6516,7 +6516,14 @@ pub fn compile_with_param_echoes(
     ops: &[NoteOp],
 ) -> Result<(Vec<Op>, Vec<ParamEcho>), Fault> {
     let mut echoes = Vec::new();
-    let compiled = compile_inner(project, track_id, clip_id, ops, Some(&mut echoes), None)?;
+    let (compiled, _) = compile_inner(
+        project,
+        track_id,
+        clip_id,
+        ops,
+        Some(&mut echoes),
+        |_, _| false,
+    )?;
     Ok((compiled, echoes))
 }
 
@@ -6528,16 +6535,35 @@ pub fn compile_with_param_echoes_and_deleted(
     ops: &[NoteOp],
     deleted_notes: &BTreeSet<(EntityId, EntityId)>,
 ) -> Result<(Vec<Op>, Vec<ParamEcho>), Fault> {
+    let (compiled, echoes, _) =
+        compile_with_param_echoes_and_sim(project, track_id, clip_id, ops, |clip, note| {
+            deleted_notes.contains(&(*clip, *note))
+        })?;
+    Ok((compiled, echoes))
+}
+
+/// 带参数回显与预模拟工程副本的编译结果（避免重复整库深拷贝与重放）。
+pub(crate) type CompiledWithSim = (Vec<Op>, Vec<ParamEcho>, Option<YebanProjectV1>);
+
+/// 编译 `NoteOp` 并同时返回中间模拟后的工程副本（供调用方复用以省去重复深拷贝与重放），
+/// 且仅在 `NoteNotFound` 错误分支按需查询活跃历史删除集。
+pub(crate) fn compile_with_param_echoes_and_sim(
+    project: &YebanProjectV1,
+    track_id: &EntityId,
+    clip_id: &EntityId,
+    ops: &[NoteOp],
+    is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
+) -> Result<CompiledWithSim, Fault> {
     let mut echoes = Vec::new();
-    let compiled = compile_inner(
+    let (compiled, simulated) = compile_inner(
         project,
         track_id,
         clip_id,
         ops,
         Some(&mut echoes),
-        Some(deleted_notes),
+        is_deleted_in_history,
     )?;
-    Ok((compiled, echoes))
+    Ok((compiled, echoes, simulated))
 }
 
 /// 把一批 [`NoteOp`] 编译成模型 `Op`（错误表见 [`compile_inner`]）。
@@ -6547,7 +6573,8 @@ pub fn compile(
     clip_id: &EntityId,
     ops: &[NoteOp],
 ) -> Result<Vec<Op>, Fault> {
-    compile_inner(project, track_id, clip_id, ops, None, None)
+    let (compiled, _) = compile_inner(project, track_id, clip_id, ops, None, |_, _| false)?;
+    Ok(compiled)
 }
 
 fn require_track<'a>(
@@ -6571,8 +6598,8 @@ fn compile_inner(
     clip_id: &EntityId,
     ops: &[NoteOp],
     mut param_echoes: Option<&mut Vec<ParamEcho>>,
-    deleted_notes: Option<&BTreeSet<(EntityId, EntityId)>>,
-) -> Result<Vec<Op>, Fault> {
+    mut is_deleted_in_history: impl FnMut(&EntityId, &EntityId) -> bool,
+) -> Result<(Vec<Op>, Option<YebanProjectV1>), Fault> {
     let self_addressed_only = NoteOp::all_ops_address_their_own_track(ops);
     let reads_clip = NoteOp::envelope_clip_required(ops);
     let pool_only_remove = matches!(ops, [NoteOp::RemoveClip]) && track_id == &EntityId::default();
@@ -6605,6 +6632,7 @@ fn compile_inner(
 
     let mut compiled = Vec::with_capacity(ops.len());
     let mut project = project.clone();
+    let mut sim_ok = true;
     let mut queue: Vec<NoteOp> = ops.to_vec();
     let mut batch_deleted: BTreeSet<(EntityId, EntityId)> = BTreeSet::new();
     let mut auto_wired_add_track_nodes: Vec<EntityId> = Vec::new();
@@ -6630,9 +6658,7 @@ fn compile_inner(
                     Ok(note) => note.clone(),
                     Err(yeban_model::ModelError::NoteNotFound { .. })
                         if batch_deleted.contains(&(target_clip, *note_id))
-                            || deleted_notes.is_some_and(|deleted| {
-                                deleted.contains(&(target_clip, *note_id))
-                            }) =>
+                            || is_deleted_in_history(&target_clip, note_id) =>
                     {
                         return Err(
                             fault_json!(conflict, format!("音符 {note_id} 已在当前活跃历史中被删除，不能重复删除"), "reason": "noteAlreadyDeleted",
@@ -8095,11 +8121,13 @@ fn compile_inner(
                 to_slot: *to_slot,
             },
         };
-        let _ = compiled_op.apply(&mut project);
+        if compiled_op.apply(&mut project).is_err() {
+            sim_ok = false;
+        }
         compiled.push(compiled_op);
         index += 1;
     }
-    Ok(compiled)
+    Ok((compiled, sim_ok.then_some(project)))
 }
 
 /// 文档里**恰好一个**落在 `tick` 上的点，返回它的身份（[`PointAddress::Tick`] 的解析）。
@@ -9048,17 +9076,11 @@ pub fn peak_polyphony(notes: impl IntoIterator<Item = (u64, u64)>) -> usize {
     usize::try_from(peak).unwrap_or(usize::MAX)
 }
 
-/// 检查某片段在施加 `ops` **之后**的发声数（在克隆体上模拟，不改原文档）。
-pub fn check_polyphony(
-    project: &YebanProjectV1,
+/// 检查已模拟完成的工程上某片段的发声数峰值（零深拷贝、零重复重放）。
+pub(crate) fn check_polyphony_on_project(
+    simulated: &YebanProjectV1,
     clip_id: &EntityId,
-    ops: &[Op],
 ) -> Result<usize, Fault> {
-    let mut simulated = project.clone();
-    for op in ops {
-        op.apply(&mut simulated)
-            .map_err(|error| from_model("音符操作模拟", &error))?;
-    }
     let notes = simulated
         .clip_pool
         .get(clip_id)
@@ -9077,6 +9099,20 @@ pub fn check_polyphony(
         );
     }
     Ok(peak)
+}
+
+/// 检查某片段在施加 `ops` **之后**的发声数（在克隆体上模拟，不改原文档）。
+pub fn check_polyphony(
+    project: &YebanProjectV1,
+    clip_id: &EntityId,
+    ops: &[Op],
+) -> Result<usize, Fault> {
+    let mut simulated = project.clone();
+    for op in ops {
+        op.apply(&mut simulated)
+            .map_err(|error| from_model("音符操作模拟", &error))?;
+    }
+    check_polyphony_on_project(&simulated, clip_id)
 }
 
 /// 缺字段的统一错误。

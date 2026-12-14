@@ -208,16 +208,16 @@ fn clip_pool_summary(project: &YebanProjectV1) -> Value {
 
 /// 返回 `data`：`{project, entities, page}`。
 pub fn data(project: &YebanProjectV1, query: &Query) -> Result<Value, Fault> {
-    let index = entity_index(project);
-    let total = index.len();
+    let total = project.tracks.len()
+        + project.sections.len()
+        + project.scenes.len()
+        + project.clip_pool.len();
     let limit = usize::try_from(query.limit).unwrap_or(usize::MAX);
     let start = usize::try_from(query.offset)
         .unwrap_or(usize::MAX)
         .min(total);
     let end = start.saturating_add(limit).min(total);
-    let page = index
-        .get(start..end)
-        .map_or_else(Vec::new, <[Value]>::to_vec);
+    let page = entity_index_page(project, start, end);
 
     let mut root = Map::new();
     root.insert("project".to_owned(), project_view(project, &query.fields)?);
@@ -281,8 +281,16 @@ struct ProjectViewShallow<'a> {
     unknown_fields: &'a std::collections::BTreeMap<String, Value>,
 }
 
-/// 稀疏视图：`fields` 为空时是工程的**稀疏顶层视图**（`clip_pool` 只给摘要）。
+fn serialize_view<T: serde::Serialize + ?Sized>(value: &T, label: &str) -> Result<Value, Fault> {
+    serde_json::to_value(value).map_err(|error| Fault::io_msg(format!("{label}: {error}")))
+}
+
+/// 稀疏视图：`fields` 为空时是工程的**稀疏顶层视图**（`clip_pool` 只给摘要）；
+/// `fields` 非空且全部属于白名单 [`SELECTORS`] 时，直接按需序列化被选字段，跳过无关大对象与全池音符扫描。
 pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value, Fault> {
+    if !fields.is_empty() && fields.iter().all(|s| SELECTORS.contains(&s.as_str())) {
+        return project_view_sparse_direct(project, fields);
+    }
     // 穷举解构 `YebanProjectV1`，确保未来新增字段时编译期强制同步 `ProjectViewShallow`。
     let YebanProjectV1 {
         schema_version,
@@ -347,9 +355,7 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
         lyrics,
         unknown_fields,
     };
-    let mut object = match serde_json::to_value(&shallow)
-        .map_err(|error| Fault::io_msg(format!("序列化工程视图失败: {error}")))?
-    {
+    let mut object = match serialize_view(&shallow, "序列化工程视图失败")? {
         Value::Object(map) => map,
         _ => Map::new(),
     };
@@ -379,8 +385,7 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
                 }
             }
             Some(("clip_pool", "full")) => {
-                let full_pool = serde_json::to_value(&project.clip_pool)
-                    .map_err(|error| Fault::io_msg(format!("序列化片段池视图失败: {error}")))?;
+                let full_pool = serialize_view(&project.clip_pool, "序列化片段池视图失败")?;
                 out.insert("clip_pool".to_owned(), full_pool);
             }
             Some(("sections", "timeline")) => {
@@ -390,9 +395,7 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
                 );
                 let mut timeline: Vec<Value> = Vec::with_capacity(project.sections.len());
                 for section in project.sections.values() {
-                    timeline.push(serde_json::to_value(section).map_err(|error| {
-                        Fault::io_msg(format!("序列化段落时间轴视图失败: {error}"))
-                    })?);
+                    timeline.push(serialize_view(section, "序列化段落时间轴视图失败")?);
                 }
                 timeline.sort_by(|left, right| {
                     let key = |entry: &Value| {
@@ -471,9 +474,249 @@ pub fn project_view(project: &YebanProjectV1, fields: &[String]) -> Result<Value
     Ok(Value::Object(out))
 }
 
+/// 白名单选择器的直接按需投影（零整树 `ProjectViewShallow` 序列化、零无关 `clip_pool_summary` 扫描）。
+fn project_view_sparse_direct(project: &YebanProjectV1, fields: &[String]) -> Result<Value, Fault> {
+    const ERR_VIEW: &str = "序列化工程视图失败";
+    const ERR_POOL: &str = "序列化片段池视图失败";
+    const ERR_TIMELINE: &str = "序列化段落时间轴视图失败";
+    fn to_val<T: serde::Serialize + ?Sized>(v: &T) -> Result<Value, Fault> {
+        serialize_view(v, ERR_VIEW)
+    }
+    let mut out = Map::with_capacity(fields.len());
+    for selector in fields {
+        match selector.as_str() {
+            "id" => {
+                out.insert(
+                    "id".to_owned(),
+                    Value::String(project.id.to_canonical_string()),
+                );
+            }
+            "title" => {
+                out.insert("title".to_owned(), Value::String(project.title.clone()));
+            }
+            "author" => {
+                out.insert("author".to_owned(), Value::String(project.author.clone()));
+            }
+            "bpm" => {
+                out.insert("bpm".to_owned(), to_val(&project.bpm)?);
+            }
+            "schema_version" => {
+                out.insert(
+                    "schema_version".to_owned(),
+                    Value::from(project.schema_version),
+                );
+            }
+            "min_reader_version" => {
+                out.insert(
+                    "min_reader_version".to_owned(),
+                    Value::from(project.min_reader_version),
+                );
+            }
+            "writer_version" => {
+                out.insert(
+                    "writer_version".to_owned(),
+                    Value::String(project.writer_version.clone()),
+                );
+            }
+            "rng_seed" => {
+                out.insert("rng_seed".to_owned(), Value::from(project.rng_seed));
+            }
+            "master_bus_track_id" => {
+                out.insert(
+                    "master_bus_track_id".to_owned(),
+                    Value::String(project.master_bus_track_id.to_canonical_string()),
+                );
+            }
+            "time_signature" => {
+                out.insert(
+                    "time_signature".to_owned(),
+                    to_val(&project.time_signature)?,
+                );
+            }
+            "tempo_map" => {
+                out.insert("tempo_map".to_owned(), to_val(&project.tempo_map)?);
+            }
+            "time_signature_map" => {
+                out.insert(
+                    "time_signature_map".to_owned(),
+                    to_val(&project.time_signature_map)?,
+                );
+            }
+            "key_signature" => {
+                out.insert("key_signature".to_owned(), to_val(&project.key_signature)?);
+            }
+            "audio_config" => {
+                out.insert("audio_config".to_owned(), to_val(&project.audio_config)?);
+            }
+            "transport" => {
+                out.insert("transport".to_owned(), to_val(&project.transport)?);
+            }
+            "metadata" => {
+                out.insert("metadata".to_owned(), to_val(&project.metadata)?);
+            }
+            "license" => {
+                out.insert("license".to_owned(), to_val(&project.license)?);
+            }
+            "attribution" => {
+                out.insert("attribution".to_owned(), to_val(&project.attribution)?);
+            }
+            "tracks" => {
+                let mut tracks_val = to_val(&project.tracks)?;
+                add_placement_id_aliases_on_tracks(&mut tracks_val);
+                out.insert("tracks".to_owned(), tracks_val);
+            }
+            "track_order" => {
+                let val = if project.track_order.is_empty() {
+                    Value::Null
+                } else {
+                    to_val(&project.track_order)?
+                };
+                out.insert("track_order".to_owned(), val);
+            }
+            "take_groups" => {
+                let val = if project.take_groups.is_empty() {
+                    Value::Null
+                } else {
+                    to_val(&project.take_groups)?
+                };
+                out.insert("take_groups".to_owned(), val);
+            }
+            "lyrics" => {
+                let val = if project.lyrics.is_empty() {
+                    Value::Null
+                } else {
+                    to_val(&project.lyrics)?
+                };
+                out.insert("lyrics".to_owned(), val);
+            }
+            "sections" => {
+                out.insert("sections".to_owned(), to_val(&project.sections)?);
+            }
+            "scenes" => {
+                out.insert("scenes".to_owned(), to_val(&project.scenes)?);
+            }
+            "clip_pool" => {
+                out.insert("clip_pool".to_owned(), clip_pool_summary(project));
+            }
+            "assets" => {
+                out.insert("assets".to_owned(), to_val(&project.assets)?);
+            }
+            "embedded_samples" => {
+                let val = if project.embedded_samples.is_empty() {
+                    Value::Null
+                } else {
+                    to_val(&project.embedded_samples)?
+                };
+                out.insert("embedded_samples".to_owned(), val);
+            }
+            "routing_graph" => {
+                out.insert("routing_graph".to_owned(), to_val(&project.routing_graph)?);
+            }
+            "clip_pool.full" => {
+                let full_pool = serialize_view(&project.clip_pool, ERR_POOL)?;
+                out.insert("clip_pool".to_owned(), full_pool);
+            }
+            "clip_pool.name" => {
+                let merged = ensure_object_slot(&mut out, "clip_pool");
+                for (id, entry) in &project.clip_pool {
+                    let record = ensure_object_slot(merged, &id.to_canonical_string());
+                    record.insert("name".to_owned(), Value::String(entry.name.clone()));
+                }
+            }
+            "sections.name" => {
+                let merged = ensure_object_slot(&mut out, "sections");
+                for (id, section) in &project.sections {
+                    let record = ensure_object_slot(merged, &id.to_canonical_string());
+                    record.insert("name".to_owned(), Value::String(section.name.clone()));
+                }
+            }
+            "sections.timeline" => {
+                out.insert("sections".to_owned(), to_val(&project.sections)?);
+                let mut ordered: Vec<_> = project.sections.values().collect();
+                ordered.sort_by(|left, right| {
+                    left.start_tick.cmp(&right.start_tick).then_with(|| {
+                        left.id
+                            .to_canonical_string()
+                            .cmp(&right.id.to_canonical_string())
+                    })
+                });
+                let mut timeline = Vec::with_capacity(ordered.len());
+                for section in ordered {
+                    timeline.push(serialize_view(section, ERR_TIMELINE)?);
+                }
+                out.insert("sectionsTimeline".to_owned(), Value::Array(timeline));
+            }
+            "tracks.id" => {
+                let merged = ensure_object_slot(&mut out, "tracks");
+                for (id, track) in &project.tracks {
+                    let key = id.to_canonical_string();
+                    let record = ensure_object_slot(merged, &key);
+                    record.insert(
+                        "id".to_owned(),
+                        Value::String(track.id.to_canonical_string()),
+                    );
+                }
+            }
+            "tracks.name" => {
+                let merged = ensure_object_slot(&mut out, "tracks");
+                for (id, track) in &project.tracks {
+                    let key = id.to_canonical_string();
+                    let record = ensure_object_slot(merged, &key);
+                    record.insert("name".to_owned(), Value::String(track.name.clone()));
+                }
+            }
+            "tracks.kind" => {
+                let merged = ensure_object_slot(&mut out, "tracks");
+                for (id, track) in &project.tracks {
+                    let key = id.to_canonical_string();
+                    let record = ensure_object_slot(merged, &key);
+                    record.insert("kind".to_owned(), to_val(&track.kind)?);
+                }
+            }
+            "tracks.devices" => {
+                let merged = ensure_object_slot(&mut out, "tracks");
+                for (id, track) in &project.tracks {
+                    let key = id.to_canonical_string();
+                    let record = ensure_object_slot(merged, &key);
+                    record.insert("devices".to_owned(), to_val(&track.devices)?);
+                }
+            }
+            "tracks.sampler" => {
+                let merged = ensure_object_slot(&mut out, "tracks");
+                for (id, track) in &project.tracks {
+                    let key = id.to_canonical_string();
+                    let record = ensure_object_slot(merged, &key);
+                    record.insert("sampler".to_owned(), to_val(&track.sampler)?);
+                }
+            }
+            _ => unreachable!("all selectors validated against SELECTORS whitelist"),
+        }
+    }
+    Ok(Value::Object(out))
+}
+
+#[inline]
+fn ensure_object_slot<'a>(
+    map: &'a mut Map<String, Value>,
+    key: &str,
+) -> &'a mut Map<String, Value> {
+    if !matches!(map.get(key), Some(Value::Object(_))) {
+        map.insert(key.to_owned(), Value::Object(Map::new()));
+    }
+    map.get_mut(key)
+        .and_then(Value::as_object_mut)
+        .expect("just ensured Value::Object")
+}
+
 /// 给查询视图里每条摆放对象补 `placement_id`（= `id` 的别名）。
 fn add_placement_id_aliases(object: &mut Map<String, Value>) {
-    let Some(Value::Object(tracks)) = object.get_mut("tracks") else {
+    if let Some(tracks_val) = object.get_mut("tracks") {
+        add_placement_id_aliases_on_tracks(tracks_val);
+    }
+}
+
+fn add_placement_id_aliases_on_tracks(tracks_val: &mut Value) {
+    let Some(Value::Object(tracks)) = Some(tracks_val) else {
         return;
     };
     for track in tracks.values_mut() {
@@ -491,41 +734,92 @@ fn add_placement_id_aliases(object: &mut Map<String, Value>) {
     }
 }
 
+fn build_entity_record(kind: &str, id: String, name: &str, extra: Option<(&str, Value)>) -> Value {
+    let mut record = Map::with_capacity(if extra.is_some() { 4 } else { 3 });
+    record.insert("kind".to_owned(), Value::from(kind));
+    record.insert("id".to_owned(), Value::from(id));
+    record.insert("name".to_owned(), Value::from(name));
+    if let Some((key, value)) = extra {
+        record.insert(key.to_owned(), value);
+    }
+    Value::Object(record)
+}
+
+/// 仅构造分页窗口 `start..end` 内的实体记录（与 [`entity_index`] 同序同形，避免全工程分配）。
+fn entity_index_page(project: &YebanProjectV1, start: usize, end: usize) -> Vec<Value> {
+    if start >= end {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(end - start);
+    let mut offset = 0usize;
+
+    let tracks_len = project.tracks.len();
+    if start < offset + tracks_len && end > offset {
+        let skip = start.saturating_sub(offset);
+        let take = end.min(offset + tracks_len) - (offset + skip);
+        for (id, track) in project.tracks.iter().skip(skip).take(take) {
+            out.push(build_entity_record(
+                "track",
+                id.to_canonical_string(),
+                &track.name,
+                Some(("trackKind", Value::from(format!("{:?}", track.kind)))),
+            ));
+        }
+    }
+    offset += tracks_len;
+
+    let sections_len = project.sections.len();
+    if start < offset + sections_len && end > offset {
+        let skip = start.saturating_sub(offset);
+        let take = end.min(offset + sections_len) - (offset + skip);
+        for (id, section) in project.sections.iter().skip(skip).take(take) {
+            out.push(build_entity_record(
+                "section",
+                id.to_canonical_string(),
+                &section.name,
+                None,
+            ));
+        }
+    }
+    offset += sections_len;
+
+    let scenes_len = project.scenes.len();
+    if start < offset + scenes_len && end > offset {
+        let skip = start.saturating_sub(offset);
+        let take = end.min(offset + scenes_len) - (offset + skip);
+        for (id, scene) in project.scenes.iter().skip(skip).take(take) {
+            out.push(build_entity_record(
+                "scene",
+                id.to_canonical_string(),
+                &scene.name,
+                None,
+            ));
+        }
+    }
+    offset += scenes_len;
+
+    let clips_len = project.clip_pool.len();
+    if start < offset + clips_len && end > offset {
+        let skip = start.saturating_sub(offset);
+        let take = end.min(offset + clips_len) - (offset + skip);
+        for (id, clip) in project.clip_pool.iter().skip(skip).take(take) {
+            out.push(build_entity_record(
+                "clip",
+                id.to_canonical_string(),
+                &clip.name,
+                None,
+            ));
+        }
+    }
+    out
+}
+
 /// 实体索引：确定性顺序（`tracks` → `sections` → `scenes` → `clip_pool`，组内按身份升序）。
 #[must_use]
 pub fn entity_index(project: &YebanProjectV1) -> Vec<Value> {
-    let mut index = Vec::with_capacity(
-        project.tracks.len()
-            + project.sections.len()
-            + project.scenes.len()
-            + project.clip_pool.len(),
-    );
-    let mut push = |kind: &str, id: String, name: &str, extra: Option<(&str, Value)>| {
-        let mut record = Map::new();
-        record.insert("kind".to_owned(), Value::from(kind));
-        record.insert("id".to_owned(), Value::from(id));
-        record.insert("name".to_owned(), Value::from(name));
-        if let Some((key, value)) = extra {
-            record.insert(key.to_owned(), value);
-        }
-        index.push(Value::Object(record));
-    };
-    for (id, track) in &project.tracks {
-        push(
-            "track",
-            id.to_canonical_string(),
-            &track.name,
-            Some(("trackKind", Value::from(format!("{:?}", track.kind)))),
-        );
-    }
-    for (id, section) in &project.sections {
-        push("section", id.to_canonical_string(), &section.name, None);
-    }
-    for (id, scene) in &project.scenes {
-        push("scene", id.to_canonical_string(), &scene.name, None);
-    }
-    for (id, clip) in &project.clip_pool {
-        push("clip", id.to_canonical_string(), &clip.name, None);
-    }
-    index
+    let total = project.tracks.len()
+        + project.sections.len()
+        + project.scenes.len()
+        + project.clip_pool.len();
+    entity_index_page(project, 0, total)
 }

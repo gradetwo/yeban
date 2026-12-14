@@ -55,10 +55,18 @@ pub struct RoutingPlan {
     slot_index: BTreeMap<EntityId, usize>,
     /// 与 `slots` 同长：该槽是否收到任意其它节点的音频出边（编译期预计算，避免每块 O(T² log T)）。
     has_incoming: Vec<bool>,
+    /// 与 `slots` 同长的扁平出边表（RT 按槽 O(1) 索引，零 `BTreeMap` 查找）。
+    routes_by_slot: Vec<Vec<RouteTarget>>,
     /// 每个节点的出边（含"没有出边 ⇒ 直连 master"的默认项）。
     routes: BTreeMap<EntityId, Vec<RouteTarget>>,
     /// 是否存在**非 master** 的目的地 ⇒ 实时侧是否需要总线暂存池。
     uses_buses: bool,
+    /// 与 `slots` 同长的侧链目的槽位表（RT 按槽 O(1) 索引）。
+    key_route_by_slot: Vec<Option<usize>>,
+    /// 与 `slots` 同长的侧链源抽头槽位表（RT 按槽 O(1) 索引）。
+    key_tap_by_slot: Vec<Option<usize>>,
+    /// master 总线的侧链源抽头槽位（RT O(1) 读取）。
+    master_key_route: Option<usize>,
     /// 侧链键路由（v1 单键）：目的节点 -> 源节点在抽头池里的槽位。
     key_routes: BTreeMap<EntityId, usize>,
     /// 键抽头源：源节点 -> 它在抽头池里的槽位（与 `key_routes` 的值同一把尺子）。
@@ -169,6 +177,7 @@ impl RoutingPlan {
         }
 
         let mut routes: BTreeMap<EntityId, Vec<RouteTarget>> = BTreeMap::new();
+        let mut routes_by_slot: Vec<Vec<RouteTarget>> = Vec::with_capacity(slots.len());
         let mut uses_buses = false;
         for node in &slots {
             let targets = outgoing.remove(node).unwrap_or_default();
@@ -184,6 +193,7 @@ impl RoutingPlan {
             if targets.iter().any(|target| target.destination != master) {
                 uses_buses = true;
             }
+            routes_by_slot.push(targets.clone());
             routes.insert(*node, targets);
         }
 
@@ -239,6 +249,14 @@ impl RoutingPlan {
             key_sources.insert(source, source_slot);
         }
 
+        let mut key_route_by_slot = vec![None; slots.len()];
+        let mut key_tap_by_slot = vec![None; slots.len()];
+        for (idx, node) in slots.iter().enumerate() {
+            key_route_by_slot[idx] = key_routes.get(node).copied();
+            key_tap_by_slot[idx] = key_sources.get(node).copied();
+        }
+        let master_key_route = key_routes.get(&master).copied();
+
         // 计算多核并行子图拓扑波次：同时满足音频总线边与侧链键依赖（DAG 分层，同层节点互不依赖）。
         let parallel_waves = compute_parallel_waves(&slots, &routes, &key_routes, &slot_index);
 
@@ -246,8 +264,12 @@ impl RoutingPlan {
             slots,
             slot_index,
             has_incoming,
+            routes_by_slot,
             routes,
             uses_buses,
+            key_route_by_slot,
+            key_tap_by_slot,
+            master_key_route,
             key_routes,
             key_sources,
             lane_key_routes: BTreeMap::new(),
@@ -337,6 +359,41 @@ impl RoutingPlan {
     #[must_use]
     pub fn routes(&self, node: &EntityId) -> &[RouteTarget] {
         self.routes.get(node).map_or(&[], Vec::as_slice)
+    }
+
+    /// 按槽位下标 O(1) 读取出边（实时热路径专用，零 `BTreeMap` 查找）。
+    #[inline]
+    #[must_use]
+    pub fn routes_at(&self, slot: usize) -> &[RouteTarget] {
+        self.routes_by_slot.get(slot).map_or(&[], Vec::as_slice)
+    }
+
+    /// 按槽位下标 O(1) 读取是否有入站音频（实时热路径专用）。
+    #[inline]
+    #[must_use]
+    pub fn has_incoming_at(&self, slot: usize) -> bool {
+        self.has_incoming.get(slot).copied().unwrap_or(false)
+    }
+
+    /// 按槽位下标 O(1) 读取目的节点侧链键槽位（实时热路径专用）。
+    #[inline]
+    #[must_use]
+    pub fn key_route_at(&self, slot: usize) -> Option<usize> {
+        self.key_route_by_slot.get(slot).copied().flatten()
+    }
+
+    /// 按槽位下标 O(1) 读取源节点侧链抽头槽位（实时热路径专用）。
+    #[inline]
+    #[must_use]
+    pub fn key_tap_at(&self, slot: usize) -> Option<usize> {
+        self.key_tap_by_slot.get(slot).copied().flatten()
+    }
+
+    /// O(1) 读取 master 总线侧链键槽位（实时热路径专用）。
+    #[inline]
+    #[must_use]
+    pub const fn master_key_route(&self) -> Option<usize> {
+        self.master_key_route
     }
 
     /// 目的地节点在总线暂存池里的下标（不在池里 ⇒ `None`）。
