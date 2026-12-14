@@ -613,3 +613,80 @@ impl MonitorSmoothers {
         }
     }
 }
+
+#[cfg(test)]
+mod pan_and_monitor_tests {
+    use super::*;
+
+    #[test]
+    fn centered_pan_gains_is_continuous_near_center_and_unity_at_zero() {
+        for law in [
+            PanLaw::ConstantPowerMinus3dB,
+            PanLaw::ConstantPowerMinus4_5dB,
+            PanLaw::ConstantPowerMinus6dB,
+            PanLaw::Linear,
+        ] {
+            assert_eq!(centered_pan_gains(0.0, law), (1.0, 1.0));
+            let (l_eps, r_eps) = centered_pan_gains(0.001, law);
+            assert!(
+                (l_eps - 1.0).abs() < 0.01 && (r_eps - 1.0).abs() < 1e-6,
+                "tiny right pan must stay continuous near unity for {law:?}: ({l_eps}, {r_eps})"
+            );
+            let (l_neg, r_neg) = centered_pan_gains(-0.001, law);
+            assert!(
+                (l_neg - 1.0).abs() < 1e-6 && (r_neg - 1.0).abs() < 0.01,
+                "tiny left pan must stay continuous near unity for {law:?}: ({l_neg}, {r_neg})"
+            );
+            let (l_hard_r, r_hard_r) = centered_pan_gains(1.0, law);
+            assert!(l_hard_r.abs() < 1e-6 && (r_hard_r - 1.0).abs() < 1e-6);
+            let (l_hard_l, r_hard_l) = centered_pan_gains(-1.0, law);
+            assert!((l_hard_l - 1.0).abs() < 1e-6 && r_hard_l.abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn monitor_smoothers_ramps_without_step_click() {
+        let mut sm = MonitorSmoothers::new(48_000.0);
+        let mut l = [1.0_f32; 64];
+        let mut r = [1.0_f32; 64];
+        // First block snaps to initial unity state
+        sm.apply(
+            &mut l,
+            &mut r,
+            MonitorBus::A,
+            1.0,
+            false,
+            false,
+            false,
+            false,
+        );
+        assert_eq!(l[0], 1.0);
+        // Toggle mute ON: next block must ramp smoothly rather than step to 0 on sample 0
+        let mut l2 = [1.0_f32; 64];
+        let mut r2 = [1.0_f32; 64];
+        sm.apply(
+            &mut l2,
+            &mut r2,
+            MonitorBus::A,
+            1.0,
+            true,
+            false,
+            false,
+            false,
+        );
+        assert!(
+            l2[0] > 0.95 && l2[63] < l2[0],
+            "mute must glide smoothly: first={}, last={}",
+            l2[0],
+            l2[63]
+        );
+        for pair in l2.windows(2) {
+            assert!(
+                (pair[1] - pair[0]).abs() < 0.05,
+                "adjacent sample step must be click-free: {} -> {}",
+                pair[0],
+                pair[1]
+            );
+        }
+    }
+}

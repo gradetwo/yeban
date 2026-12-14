@@ -68,3 +68,30 @@ impl PitchWheel {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pitch_wheel_14bit_resolution_preserves_sub_7bit_steps() {
+        let mut pw = PitchWheel::new();
+        pw.set_from_14bit(8192);
+        assert_eq!(pw.wheel(), Some(64));
+        assert_eq!(pw.synth_cents(), 0.0);
+
+        pw.set_from_14bit(8193);
+        let c1 = pw.synth_cents();
+        pw.set_from_14bit(8220);
+        let c2 = pw.synth_cents();
+        assert!(
+            c1 > 0.0 && c2 > c1,
+            "14-bit sub-steps must be distinct: c1={c1}, c2={c2}"
+        );
+
+        pw.set_from_14bit(16383);
+        assert!((pw.synth_cents() - 200.0).abs() < 1e-4);
+        pw.set_from_14bit(0);
+        assert!((pw.synth_cents() + 200.0).abs() < 1e-4);
+    }
+}

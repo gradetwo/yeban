@@ -1764,3 +1764,104 @@ fn stem_sample_fingerprint_tracks_content() {
         "改一个采样必须变键"
     );
 }
+
+#[test]
+fn stereo_stft_preserves_antiphase_energy() {
+    let sr = 48_000.0_f32;
+    let frames = 48_000 * 4;
+    let in_phase = sine_stereo(0.25, 1400.0, sr, frames);
+    let mut anti_phase = in_phase.clone();
+    for pair in anti_phase.chunks_exact_mut(2) {
+        pair[1] = -pair[1];
+    }
+    let score = score_with(vec![note(0.0, 8.0, 60, 80, 0, false)]);
+    let ov_in = analyze_song_overview(
+        &score,
+        Some(&AudioInput {
+            samples: &in_phase,
+            sample_rate: sr,
+        }),
+    );
+    let ov_anti = analyze_song_overview(
+        &score,
+        Some(&AudioInput {
+            samples: &anti_phase,
+            sample_rate: sr,
+        }),
+    );
+    let band_in = ov_in.bar_series.bands_tilted_db[0][4];
+    let band_anti = ov_anti.bar_series.bands_tilted_db[0][4];
+    assert!(
+        (band_in - band_anti).abs() < 0.5,
+        "anti-phase stereo energy should match in-phase energy within 0.5 dB: in={band_in}, anti={band_anti}"
+    );
+}
+
+#[test]
+fn diagnostics_phase_cancellation_and_dc_offset() {
+    let sr = 48_000.0_f32;
+    let bars = 6usize;
+    let frames = 48_000 * 2 * bars; // 120 BPM => 2 s per bar
+    let mut notes = Vec::new();
+    for bar in 0..bars {
+        notes.push(note(bar as f32 * 4.0, 4.0, 60, 80, 0, false));
+    }
+    let score = score_with(notes);
+
+    // 1. In-phase AC stereo: neither PhaseCancellation nor DcOffset
+    let clean = sine_stereo(0.25, 440.0, sr, frames);
+    let ov_clean = analyze_song_overview(
+        &score,
+        Some(&AudioInput {
+            samples: &clean,
+            sample_rate: sr,
+        }),
+    );
+    assert!(
+        ov_clean.diagnostics().iter().all(|a| {
+            a.anomaly_type != AnomalyType::PhaseCancellation
+                && a.anomaly_type != AnomalyType::DcOffset
+        }),
+        "clean in-phase AC audio must not trigger phase/DC anomalies: {:?}",
+        ov_clean.diagnostics()
+    );
+
+    // 2. Anti-phase stereo: triggers PhaseCancellation
+    let mut anti = clean.clone();
+    for pair in anti.chunks_exact_mut(2) {
+        pair[1] = -pair[1];
+    }
+    let ov_anti = analyze_song_overview(
+        &score,
+        Some(&AudioInput {
+            samples: &anti,
+            sample_rate: sr,
+        }),
+    );
+    assert!(
+        ov_anti
+            .diagnostics()
+            .iter()
+            .any(|a| a.anomaly_type == AnomalyType::PhaseCancellation),
+        "sustained anti-phase stereo must flag PhaseCancellation: {:?}",
+        ov_anti.diagnostics()
+    );
+
+    // 3. DC-biased stereo (+0.05): triggers DcOffset
+    let dc_biased: Vec<f32> = clean.iter().map(|&x| x + 0.05).collect();
+    let ov_dc = analyze_song_overview(
+        &score,
+        Some(&AudioInput {
+            samples: &dc_biased,
+            sample_rate: sr,
+        }),
+    );
+    assert!(
+        ov_dc
+            .diagnostics()
+            .iter()
+            .any(|a| a.anomaly_type == AnomalyType::DcOffset),
+        "sustained +0.05 DC bias must flag DcOffset: {:?}",
+        ov_dc.diagnostics()
+    );
+}

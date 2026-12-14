@@ -438,3 +438,51 @@ pub fn realize(
 pub fn realize_three_voices(spans: &[ChordSpan]) -> Result<VoiceLeadingResult, TheoryError> {
     realize(spans, &VoicingConstraints::THREE_VOICES)
 }
+
+#[cfg(test)]
+mod counterpoint_tests {
+    use super::*;
+    use crate::pitch::PitchClass;
+    use crate::progression::{Degree, Meter, Progression};
+    use crate::scale::{Scale, ScaleKind};
+
+    #[test]
+    fn realize_avoids_parallel_fifths_when_clean_voicing_exists() {
+        let key = Scale::new(PitchClass::C, ScaleKind::Major);
+        let prog = Progression::new(
+            ["I", "IV", "V", "I"]
+                .into_iter()
+                .map(|d| Degree::parse(d).expect("degree"))
+                .collect(),
+            Meter::COMMON,
+            4,
+        )
+        .expect("valid progression");
+        let spans = prog.expand(&key).expect("expand spans");
+        let res = realize_three_voices(&spans).expect("three-voice realization");
+        for pair in res.voicings.windows(2) {
+            let prev = &pair[0];
+            let curr = &pair[1];
+            for i in 0..prev.len() {
+                let dir_i = curr[i].value().cmp(&prev[i].value());
+                if dir_i == std::cmp::Ordering::Equal {
+                    continue;
+                }
+                for j in (i + 1)..prev.len() {
+                    if curr[j].value().cmp(&prev[j].value()) == dir_i {
+                        let prev_iv = (prev[j].value() - prev[i].value()) % 12;
+                        let curr_iv = (curr[j].value() - curr[i].value()) % 12;
+                        assert!(
+                            !(prev_iv == 7 && curr_iv == 7),
+                            "parallel 5th detected between voices {i} and {j}: {prev:?} -> {curr:?}"
+                        );
+                        assert!(
+                            !(prev_iv == 0 && curr_iv == 0),
+                            "parallel octave detected between voices {i} and {j}: {prev:?} -> {curr:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
