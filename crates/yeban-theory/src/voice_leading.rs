@@ -153,9 +153,16 @@ fn build_candidate_layer(
         return Err(TheoryError::TooManyVoices { count: voice_count });
     }
     let allowed = &tones[..tone_count];
-    let mut data: Vec<u8> = Vec::new();
-    let mut current = vec![0u8; voice_count];
-    recurse(0, 0, &mut current, allowed, ranges, &mut data);
+    let mut data: Vec<u8> = Vec::with_capacity(512 * voice_count);
+    let mut stack_buf = [0u8; 16];
+    let mut heap_buf: Vec<u8>;
+    let current: &mut [u8] = if voice_count <= stack_buf.len() {
+        &mut stack_buf[..voice_count]
+    } else {
+        heap_buf = vec![0u8; voice_count];
+        &mut heap_buf
+    };
+    recurse(0, 0, current, allowed, ranges, &mut data);
     if data.is_empty() {
         return Err(TheoryError::NoFeasibleVoicing);
     }
@@ -302,73 +309,156 @@ pub fn realize(
         let mut worst_cost = i64::MAX;
         let mut worst_cand = usize::MAX;
 
+        const MOD12: [u8; 128] = {
+            let mut lut = [0u8; 128];
+            let mut i = 0usize;
+            while i < 128 {
+                lut[i] = (i % 12) as u8;
+                i += 1;
+            }
+            lut
+        };
         for (parent_idx, &(cost, prev_cand_idx)) in beam.iter().enumerate() {
             if top_len == SEARCH_BEAM && cost > worst_cost {
                 break;
             }
             let prev = prev_layer.voicing(prev_cand_idx);
-            let lo_v0 = usize::from(prev[0].saturating_sub(jump_limit));
-            let hi_v0 = usize::from(prev[0].saturating_add(jump_limit).min(127));
-            let cand_start = curr_layer.v0_offsets[lo_v0];
-            let cand_end = curr_layer.v0_offsets[hi_v0 + 1];
-            for cand_idx in cand_start..cand_end {
-                let cand = curr_layer.voicing(cand_idx);
-                let mut delta = 0i64;
-                let mut ok = true;
-                for v in 0..voice_count {
-                    let dist = prev[v].abs_diff(cand[v]);
-                    if dist > jump_limit {
-                        ok = false;
-                        break;
-                    }
-                    delta += i64::from(dist);
-                }
-                if !ok {
+            let eff_jump = if top_len == SEARCH_BEAM {
+                let rem = (worst_cost - cost).max(0).min(i64::from(jump_limit)) as u8;
+                rem
+            } else {
+                jump_limit
+            };
+            let lo_v0 = usize::from(prev[0].saturating_sub(eff_jump));
+            let hi_v0 = usize::from(prev[0].saturating_add(eff_jump).min(127));
+            let last_v = voice_count - 1;
+            let prev_v0 = prev[0];
+            let prev_v1 = prev[1];
+            for v0 in lo_v0..=hi_v0 {
+                let bucket_start = curr_layer.v0_offsets[v0];
+                let bucket_end = curr_layer.v0_offsets[v0 + 1];
+                if bucket_start == bucket_end {
                     continue;
                 }
-                // 传统对位法软惩罚：同向平行五度/八度 (+6) 与跨和弦声部交错 (+4)，
-                // 在存在反向/斜向替代声位时优先规避，绝不触发 NoFeasibleVoicing。
-                let mut counterpoint_penalty = 0i64;
-                for i in 0..voice_count {
-                    if i + 1 < voice_count && (cand[i] > prev[i + 1] || cand[i + 1] < prev[i]) {
-                        counterpoint_penalty += 4;
-                    }
-                    let dir_i = cand[i].cmp(&prev[i]);
-                    if dir_i == std::cmp::Ordering::Equal {
+                let d0 = prev_v0.abs_diff(v0 as u8);
+                let v1_jump = if top_len == SEARCH_BEAM {
+                    let rem_after_v0 = worst_cost - cost - i64::from(d0);
+                    if rem_after_v0 < 0 {
                         continue;
                     }
-                    for j in (i + 1)..voice_count {
-                        if cand[j].cmp(&prev[j]) == dir_i {
-                            let prev_iv = (prev[j] - prev[i]) % 12;
-                            let cand_iv = (cand[j] - cand[i]) % 12;
-                            if (prev_iv == 0 && cand_iv == 0) || (prev_iv == 7 && cand_iv == 7) {
-                                counterpoint_penalty += 6;
-                            }
-                        }
+                    jump_limit.min(rem_after_v0.min(255) as u8)
+                } else {
+                    jump_limit
+                };
+                let lo_v1 = prev_v1.saturating_sub(v1_jump);
+                let hi_v1 = prev_v1.saturating_add(v1_jump).min(127);
+                // 同一 v0 桶内 cand[1] 严格非递减，用二分定位下界、超上界立即 break
+                let mut lo_idx = bucket_start;
+                let mut hi_idx = bucket_end;
+                while lo_idx < hi_idx {
+                    let mid = lo_idx + ((hi_idx - lo_idx) >> 1);
+                    if curr_layer.data[mid * voice_count + 1] < lo_v1 {
+                        lo_idx = mid + 1;
+                    } else {
+                        hi_idx = mid;
                     }
                 }
-                let new_cost = cost
-                    + delta
-                    + counterpoint_penalty
-                    + i64::from(cand[voice_count - 1] - cand[0]);
-                if top_len == SEARCH_BEAM
-                    && (new_cost > worst_cost || (new_cost == worst_cost && cand_idx >= worst_cand))
-                {
-                    continue;
-                }
-                let key = (new_cost, cand_idx);
-                let pos = top[..top_len].partition_point(|&(c, idx, _)| (c, idx) < key);
-                if pos < top_len && top[pos].0 == new_cost && top[pos].1 == cand_idx {
-                    continue;
-                }
-                let new_len = (top_len + 1).min(SEARCH_BEAM);
-                if pos < new_len {
-                    top.copy_within(pos..new_len - 1, pos + 1);
-                    top[pos] = (new_cost, cand_idx, parent_idx);
-                    top_len = new_len;
-                    if top_len == SEARCH_BEAM {
-                        worst_cost = top[SEARCH_BEAM - 1].0;
-                        worst_cand = top[SEARCH_BEAM - 1].1;
+                for cand_idx in lo_idx..bucket_end {
+                    let cand = curr_layer.voicing(cand_idx);
+                    if cand[1] > hi_v1 {
+                        break;
+                    }
+                    let spread = i64::from(cand[last_v] - cand[0]);
+                    let cost_plus_spread = cost + spread;
+                    if top_len == SEARCH_BEAM && cost_plus_spread > worst_cost {
+                        continue;
+                    }
+                    let max_delta = if top_len == SEARCH_BEAM {
+                        worst_cost - cost_plus_spread
+                    } else {
+                        i64::MAX
+                    };
+                    let mut delta = 0i64;
+                    let mut ok = true;
+                    for v in 0..voice_count {
+                        let dist = prev[v].abs_diff(cand[v]);
+                        if dist > jump_limit {
+                            ok = false;
+                            break;
+                        }
+                        delta += i64::from(dist);
+                        if delta > max_delta {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    if !ok {
+                        continue;
+                    }
+                    let base_cost = cost_plus_spread + delta;
+                    if top_len == SEARCH_BEAM
+                        && (base_cost > worst_cost
+                            || (base_cost == worst_cost && cand_idx >= worst_cand))
+                    {
+                        continue;
+                    }
+                    // 传统对位法软惩罚：同向平行五度/八度 (+6) 与跨和弦声部交错 (+4)，
+                    // 仅在下界剪枝通过后才评估，并在超出 worst_cost 时提前中止。
+                    let mut new_cost = base_cost;
+                    let mut pruned = false;
+                    for i in 0..voice_count {
+                        if i + 1 < voice_count && (cand[i] > prev[i + 1] || cand[i + 1] < prev[i]) {
+                            new_cost += 4;
+                            if top_len == SEARCH_BEAM && new_cost > worst_cost {
+                                pruned = true;
+                                break;
+                            }
+                        }
+                        let dir_i = cand[i].cmp(&prev[i]);
+                        if dir_i == std::cmp::Ordering::Equal {
+                            continue;
+                        }
+                        for j in (i + 1)..voice_count {
+                            if cand[j].cmp(&prev[j]) == dir_i {
+                                let prev_iv = MOD12[usize::from(prev[j] - prev[i])];
+                                let cand_iv = MOD12[usize::from(cand[j] - cand[i])];
+                                if (prev_iv == 0 && cand_iv == 0) || (prev_iv == 7 && cand_iv == 7)
+                                {
+                                    new_cost += 6;
+                                    if top_len == SEARCH_BEAM && new_cost > worst_cost {
+                                        pruned = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if pruned {
+                            break;
+                        }
+                    }
+                    if pruned {
+                        continue;
+                    }
+                    if top_len == SEARCH_BEAM
+                        && (new_cost > worst_cost
+                            || (new_cost == worst_cost && cand_idx >= worst_cand))
+                    {
+                        continue;
+                    }
+                    let key = (new_cost, cand_idx);
+                    let pos = top[..top_len].partition_point(|&(c, idx, _)| (c, idx) < key);
+                    if pos < top_len && top[pos].0 == new_cost && top[pos].1 == cand_idx {
+                        continue;
+                    }
+                    let new_len = (top_len + 1).min(SEARCH_BEAM);
+                    if pos < new_len {
+                        top.copy_within(pos..new_len - 1, pos + 1);
+                        top[pos] = (new_cost, cand_idx, parent_idx);
+                        top_len = new_len;
+                        if top_len == SEARCH_BEAM {
+                            worst_cost = top[SEARCH_BEAM - 1].0;
+                            worst_cand = top[SEARCH_BEAM - 1].1;
+                        }
                     }
                 }
             }

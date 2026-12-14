@@ -438,13 +438,49 @@ pub fn apply_fades(samples: &mut [f32], sample_rate: u32) {
     let fade_out = ((FADE_OUT_MS / 1000.0) * sample_rate as f32).round() as usize;
     let fade_in = fade_in.min(len / 2);
     let fade_out = fade_out.min(len - fade_in);
-    for (index, sample) in samples.iter_mut().enumerate().take(fade_in) {
-        let t = (index as f32) / (fade_in as f32);
-        *sample *= 0.5 * (1.0 - libm::cosf(core::f32::consts::PI * t));
+    // 4 路并行 Chebyshev 余弦递推：消除标量递推依赖链，允许 LLVM 自动 SIMD 向量化
+    #[inline]
+    fn apply_hann_chebyshev(slice: &mut [f32], step: f32, start_k: usize, sign: f32) {
+        let n = slice.len();
+        if n == 0 {
+            return;
+        }
+        let k4 = 2.0 * libm::cosf(4.0 * step);
+        let mut c_prev = [
+            libm::cosf((start_k as f32 - 4.0) * step),
+            libm::cosf((start_k as f32 - 3.0) * step),
+            libm::cosf((start_k as f32 - 2.0) * step),
+            libm::cosf((start_k as f32 - 1.0) * step),
+        ];
+        let mut c_curr = [
+            libm::cosf((start_k as f32) * step),
+            libm::cosf((start_k as f32 + 1.0) * step),
+            libm::cosf((start_k as f32 + 2.0) * step),
+            libm::cosf((start_k as f32 + 3.0) * step),
+        ];
+        let half_sign = 0.5 * sign;
+        let (chunks, rem) = slice.as_chunks_mut::<4>();
+        for chunk in chunks {
+            for lane in 0..4 {
+                chunk[lane] *= 0.5 + half_sign * c_curr[lane];
+                let c_next = k4 * c_curr[lane] - c_prev[lane];
+                c_prev[lane] = c_curr[lane];
+                c_curr[lane] = c_next;
+            }
+        }
+        for (lane, s) in rem.iter_mut().enumerate() {
+            *s *= 0.5 + half_sign * c_curr[lane];
+        }
     }
-    for index in 0..fade_out {
-        let at = len - fade_out + index;
-        let t = ((fade_out - 1 - index) as f32) / (fade_out as f32);
-        samples[at] *= 0.5 * (1.0 - libm::cosf(core::f32::consts::PI * t));
+    if fade_in > 0 {
+        let step = core::f32::consts::PI / (fade_in as f32);
+        samples[0] = 0.0;
+        apply_hann_chebyshev(&mut samples[1..fade_in], step, 1, -1.0);
+    }
+    if fade_out > 0 {
+        // t_i = (N - 1 - i) / N ⇒ cos(π·t_i) = -cos(π·(i + 1) / N)
+        // 故 0.5 * (1 - cos(π·t_i)) = 0.5 + 0.5 * cos(π·(i + 1) / N)
+        let step = core::f32::consts::PI / (fade_out as f32);
+        apply_hann_chebyshev(&mut samples[len - fade_out..len], step, 1, 1.0);
     }
 }

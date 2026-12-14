@@ -443,6 +443,27 @@ struct SpliceFade {
     step: f64,
     done: usize,
     total: usize,
+    /// 二阶切比雪夫余弦递推状态（每样本仅 1 次 FMA，替代 `libm::cosf`）。
+    c_prev: f32,
+    c_curr: f32,
+    two_cos: f32,
+}
+
+impl SpliceFade {
+    #[inline]
+    fn new(old_pos: f64, step: f64, total: usize) -> Self {
+        let theta = core::f32::consts::PI / (total + 1) as f32;
+        let cos_t = libm::cosf(theta);
+        Self {
+            old_pos,
+            step,
+            done: 0,
+            total,
+            c_prev: 1.0,
+            c_curr: cos_t,
+            two_cos: 2.0 * cos_t,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -852,8 +873,10 @@ impl PitchShifter {
         let new_sample = Self::read_at(input, self.in_pos - self.input_origin as f64);
         let out = if let Some(mut sf) = self.splice_fade.take() {
             let old_sample = Self::read_at(input, sf.old_pos - self.input_origin as f64);
-            let frac = (sf.done + 1) as f32 / (sf.total + 1) as f32;
-            let w = 0.5 * (1.0 - libm::cosf(core::f32::consts::PI * frac));
+            let w = 0.5 * (1.0 - sf.c_curr);
+            let next_c = sf.two_cos.mul_add(sf.c_curr, -sf.c_prev);
+            sf.c_prev = sf.c_curr;
+            sf.c_curr = next_c;
             sf.old_pos += sf.step;
             sf.done += 1;
             if sf.done < sf.total {
@@ -884,12 +907,7 @@ impl PitchShifter {
             self.in_pos -= f64::from(p);
             self.inserted_total += 1;
             let total = ((p * 0.25).round() as usize).clamp(8, 64);
-            self.splice_fade = Some(SpliceFade {
-                old_pos,
-                step: self.ratio,
-                done: 0,
-                total,
-            });
+            self.splice_fade = Some(SpliceFade::new(old_pos, self.ratio, total));
         }
     }
 
@@ -924,12 +942,7 @@ impl PitchShifter {
         let period = f64::from(p);
         if self.splice_fade.is_none() {
             let total = ((p * 0.25).round() as usize).clamp(8, 64);
-            self.splice_fade = Some(SpliceFade {
-                old_pos: self.in_pos,
-                step: self.ratio,
-                done: 0,
-                total,
-            });
+            self.splice_fade = Some(SpliceFade::new(self.in_pos, self.ratio, total));
         }
         self.in_pos += period;
         self.deleted_total += 1;

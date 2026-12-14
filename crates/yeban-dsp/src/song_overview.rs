@@ -1175,13 +1175,11 @@ fn compute_stft_rows(
                             "realfft 输入/输出/暂存长度由 plan 给出，process_with_scratch 不应失败",
                         );
                         for (band, &(lo, hi)) in bin_ranges.iter().enumerate() {
-                            let mut sum = 0.0f64;
+                            let mut sum = 0.0f32;
                             for bin in &spectrum[lo..hi] {
-                                let re = f64::from(bin.re);
-                                let im = f64::from(bin.im);
-                                sum += re * re + im * im;
+                                sum += bin.re * bin.re + bin.im * bin.im;
                             }
-                            frame_energy[band] = sum * scale;
+                            frame_energy[band] = f64::from(sum) * scale;
                         }
                         if !is_mono {
                             let (in_lo, in_hi) = input.split_at_mut(STFT_HOP);
@@ -1199,13 +1197,11 @@ fn compute_stft_rows(
                                 "realfft 输入/输出/暂存长度由 plan 给出，process_with_scratch 不应失败",
                             );
                             for (band, &(lo, hi)) in bin_ranges.iter().enumerate() {
-                                let mut sum = 0.0f64;
+                                let mut sum = 0.0f32;
                                 for bin in &spectrum[lo..hi] {
-                                    let re = f64::from(bin.re);
-                                    let im = f64::from(bin.im);
-                                    sum += re * re + im * im;
+                                    sum += bin.re * bin.re + bin.im * bin.im;
                                 }
-                                frame_energy[band] += sum * scale;
+                                frame_energy[band] += f64::from(sum) * scale;
                             }
                         }
                     }
@@ -2847,51 +2843,90 @@ fn detect_stereo_phase_and_dc(
     }
     let total_frames = audio.frames();
     let sr = f64::from(audio.sample_rate);
-    let mut neg_corr = vec![0.0_f32; total_bars];
-    let mut dc_mag = vec![0.0_f32; total_bars];
-
-    for bar in 0..total_bars {
-        let start_sec = f64::from(tempo.beat_to_sec(bar as f32 * bpb_f));
-        let end_sec = f64::from(tempo.beat_to_sec((bar + 1) as f32 * bpb_f));
-        let start_frame = ((start_sec * sr).round() as usize).min(total_frames);
-        let end_frame = ((end_sec * sr).round() as usize).min(total_frames);
-        if end_frame <= start_frame {
-            continue;
-        }
-        let count = (end_frame - start_frame) as f64;
-        let slice = &audio.samples[start_frame * 2..end_frame * 2];
-        let mut sum_l = 0.0_f64;
-        let mut sum_r = 0.0_f64;
-        let mut energy_l = 0.0_f64;
-        let mut energy_r = 0.0_f64;
-        let mut cross = 0.0_f64;
-        for pair in slice.as_chunks::<2>().0 {
-            let l = f64::from(pair[0]);
-            let r = f64::from(pair[1]);
-            sum_l += l;
-            sum_r += r;
-            energy_l += l * l;
-            energy_r += r * r;
-            cross += l * r;
-        }
-        let mean_l = sum_l / count;
-        let mean_r = sum_r / count;
-        let mean_energy = 0.5 * (energy_l + energy_r) / count;
-        if mean_energy < AUDIBLE_ENERGY_FLOOR {
-            continue;
-        }
-        dc_mag[bar] = mean_l.abs().max(mean_r.abs()) as f32;
-        // 去均值后算 L-R 互相关，避免 DC 偏置干扰相位相关性估计
-        let var_l = (energy_l - count * mean_l * mean_l).max(0.0);
-        let var_r = (energy_r - count * mean_r * mean_r).max(0.0);
-        let cov = cross - count * mean_l * mean_r;
-        let denom = (var_l * var_r).sqrt();
-        if denom > AUDIBLE_ENERGY_FLOOR * count {
-            let corr = (cov / denom).clamp(-1.0, 1.0) as f32;
-            if corr < 0.0 {
-                neg_corr[bar] = -corr;
+    let stats: Vec<(f32, f32)> = (0..total_bars)
+        .into_par_iter()
+        .map(|bar| {
+            let start_sec = f64::from(tempo.beat_to_sec(bar as f32 * bpb_f));
+            let end_sec = f64::from(tempo.beat_to_sec((bar + 1) as f32 * bpb_f));
+            let start_frame = ((start_sec * sr).round() as usize).min(total_frames);
+            let end_frame = ((end_sec * sr).round() as usize).min(total_frames);
+            if end_frame <= start_frame {
+                return (0.0_f32, 0.0_f32);
             }
-        }
+            let count = (end_frame - start_frame) as f64;
+            let slice = &audio.samples[start_frame * 2..end_frame * 2];
+            let mut sum_l = 0.0_f64;
+            let mut sum_r = 0.0_f64;
+            let mut energy_l = 0.0_f64;
+            let mut energy_r = 0.0_f64;
+            let mut cross = 0.0_f64;
+            // 每 256 立体声帧先在 f32 4 路展开累加（便于 AVX/SSE 自动向量化），再汇总到 f64 防精度漂移。
+            for blk in slice.chunks(512) {
+                let mut sl0 = 0.0_f32;
+                let mut sr0 = 0.0_f32;
+                let mut el0 = 0.0_f32;
+                let mut er0 = 0.0_f32;
+                let mut cr0 = 0.0_f32;
+                let mut sl1 = 0.0_f32;
+                let mut sr1 = 0.0_f32;
+                let mut el1 = 0.0_f32;
+                let mut er1 = 0.0_f32;
+                let mut cr1 = 0.0_f32;
+                let (quads, rem) = blk.as_chunks::<4>();
+                for q in quads {
+                    let (l0, r0, l1, r1) = (q[0], q[1], q[2], q[3]);
+                    sl0 += l0;
+                    sr0 += r0;
+                    el0 += l0 * l0;
+                    er0 += r0 * r0;
+                    cr0 += l0 * r0;
+                    sl1 += l1;
+                    sr1 += r1;
+                    el1 += l1 * l1;
+                    er1 += r1 * r1;
+                    cr1 += l1 * r1;
+                }
+                for pair in rem.as_chunks::<2>().0 {
+                    let (l, r) = (pair[0], pair[1]);
+                    sl0 += l;
+                    sr0 += r;
+                    el0 += l * l;
+                    er0 += r * r;
+                    cr0 += l * r;
+                }
+                sum_l += f64::from(sl0) + f64::from(sl1);
+                sum_r += f64::from(sr0) + f64::from(sr1);
+                energy_l += f64::from(el0) + f64::from(el1);
+                energy_r += f64::from(er0) + f64::from(er1);
+                cross += f64::from(cr0) + f64::from(cr1);
+            }
+            let mean_l = sum_l / count;
+            let mean_r = sum_r / count;
+            let mean_energy = 0.5 * (energy_l + energy_r) / count;
+            if mean_energy < AUDIBLE_ENERGY_FLOOR {
+                return (0.0_f32, 0.0_f32);
+            }
+            let dc = mean_l.abs().max(mean_r.abs()) as f32;
+            // 去均值后算 L-R 互相关，避免 DC 偏置干扰相位相关性估计
+            let var_l = (energy_l - count * mean_l * mean_l).max(0.0);
+            let var_r = (energy_r - count * mean_r * mean_r).max(0.0);
+            let cov = cross - count * mean_l * mean_r;
+            let denom = (var_l * var_r).sqrt();
+            let neg = if denom > AUDIBLE_ENERGY_FLOOR * count {
+                let corr = (cov / denom).clamp(-1.0, 1.0) as f32;
+                if corr < 0.0 { -corr } else { 0.0 }
+            } else {
+                0.0
+            };
+            (neg, dc)
+        })
+        .collect();
+
+    let mut neg_corr = Vec::with_capacity(total_bars);
+    let mut dc_mag = Vec::with_capacity(total_bars);
+    for (neg, dc) in stats {
+        neg_corr.push(neg);
+        dc_mag.push(dc);
     }
 
     let mut anomalies = runs_to_anomalies(

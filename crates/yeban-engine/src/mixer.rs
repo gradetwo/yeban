@@ -560,22 +560,82 @@ impl MonitorSmoothers {
             self.side_mix.set_target(target_side);
         }
 
-        // 全部平滑器均已收敛且处于透明直通态时直接跳过循环
-        let fast_bypass = self.bus_gain.is_settled()
+        let n = left.len().min(right.len());
+        // 全部平滑器已收敛（绝大多数稳态块）：跳过逐样本 5 路平滑器与分支，走纯向量化快速路径
+        let all_settled = self.bus_gain.is_settled()
             && self.bus_b_mix.is_settled()
             && self.dim_gain.is_settled()
             && self.mono_mix.is_settled()
-            && self.side_mix.is_settled()
-            && self.bus_gain.value() == 1.0
-            && self.bus_b_mix.value() == 0.0
-            && self.dim_gain.value() == 1.0
-            && self.mono_mix.value() == 0.0
-            && self.side_mix.value() == 0.0;
-        if fast_bypass {
+            && self.side_mix.is_settled();
+        if all_settled {
+            let bg = self.bus_gain.value();
+            let bb = self.bus_b_mix.value();
+            let dg = self.dim_gain.value();
+            let mm = self.mono_mix.value();
+            let sm = self.side_mix.value();
+            let total_gain = bg * dg;
+            if total_gain == 0.0 {
+                left[..n].fill(0.0);
+                right[..n].fill(0.0);
+                return;
+            }
+            if bb == 0.0 && mm == 0.0 && sm == 0.0 {
+                if total_gain != 1.0 {
+                    for s in &mut left[..n] {
+                        *s *= total_gain;
+                    }
+                    for s in &mut right[..n] {
+                        *s *= total_gain;
+                    }
+                }
+                return;
+            }
+            if (mm == 1.0 || bb == 1.0) && sm == 0.0 {
+                let half_gain = 0.5 * total_gain;
+                for (l, r) in left[..n].iter_mut().zip(&mut right[..n]) {
+                    let m = (*l + *r) * half_gain;
+                    *l = m;
+                    *r = m;
+                }
+                return;
+            }
+            if sm == 1.0 && mm == 0.0 && bb == 0.0 {
+                for (l, r) in left[..n].iter_mut().zip(&mut right[..n]) {
+                    let s = (*l - *r) * total_gain;
+                    *l = s;
+                    *r = s;
+                }
+                return;
+            }
+            // 任意稳态组合均可折叠为精确 2×2 常量矩阵 [[m_ll, m_lr], [m_rl, m_rr]]
+            let (mut m_ll, mut m_lr) = ((1.0 - 0.5 * bb) * bg, 0.5 * bb * bg);
+            let (mut m_rl, mut m_rr) = (0.5 * bb * bg, (1.0 - 0.5 * bb) * bg);
+            if sm != 0.0 {
+                let (s_l, s_r) = (m_ll - m_rl, m_lr - m_rr);
+                m_ll += (s_l - m_ll) * sm;
+                m_lr += (s_r - m_lr) * sm;
+                m_rl += (s_l - m_rl) * sm;
+                m_rr += (s_r - m_rr) * sm;
+            }
+            if mm != 0.0 {
+                let (a_l, a_r) = (0.5 * (m_ll + m_rl), 0.5 * (m_lr + m_rr));
+                m_ll += (a_l - m_ll) * mm;
+                m_lr += (a_r - m_lr) * mm;
+                m_rl += (a_l - m_rl) * mm;
+                m_rr += (a_r - m_rr) * mm;
+            }
+            m_ll *= dg;
+            m_lr *= dg;
+            m_rl *= dg;
+            m_rr *= dg;
+            for (l, r) in left[..n].iter_mut().zip(&mut right[..n]) {
+                let x = *l;
+                let y = *r;
+                *l = x * m_ll + y * m_lr;
+                *r = x * m_rl + y * m_rr;
+            }
             return;
         }
-
-        let n = left.len().min(right.len());
         for i in 0..n {
             let bg = self.bus_gain.process();
             let bb = self.bus_b_mix.process();

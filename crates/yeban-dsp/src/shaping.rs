@@ -497,6 +497,53 @@ impl Biquad {
         self.v[1] = [rv1, rv2];
     }
 
+    /// 将输入净化与两节立体声二阶滤波（四阶级联）融合为单趟寄存器常驻循环：
+    /// 消除独立净化趟、第二趟内存读写与逐样本非规格化分支，仅在块尾统一清非规格化状态。
+    pub(crate) fn process_cascade2_sanitized(
+        s0: &mut Self,
+        s1: &mut Self,
+        left: &mut [f32],
+        right: &mut [f32],
+        frames: usize,
+    ) {
+        let (a1_0, a2_0, b0_0, b1_0, b2_0) = (s0.a1, s0.a2, s0.b0, s0.b1, s0.b2);
+        let (a1_1, a2_1, b0_1, b1_1, b2_1) = (s1.a1, s1.a2, s1.b0, s1.b1, s1.b2);
+        let (mut lv1_0, mut lv2_0) = (s0.v[0][0], s0.v[0][1]);
+        let (mut rv1_0, mut rv2_0) = (s0.v[1][0], s0.v[1][1]);
+        let (mut lv1_1, mut lv2_1) = (s1.v[0][0], s1.v[0][1]);
+        let (mut rv1_1, mut rv2_1) = (s1.v[1][0], s1.v[1][1]);
+        for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
+            let xl = crate::meter::sanitize_sample(*l_slot);
+            let xr = crate::meter::sanitize_sample(*r_slot);
+
+            let lv0 = xl - a1_0 * lv1_0 - a2_0 * lv2_0;
+            let rv0 = xr - a1_0 * rv1_0 - a2_0 * rv2_0;
+            let yl0 = b0_0 * lv0 + b1_0 * lv1_0 + b2_0 * lv2_0;
+            let yr0 = b0_0 * rv0 + b1_0 * rv1_0 + b2_0 * rv2_0;
+            lv2_0 = lv1_0;
+            lv1_0 = lv0;
+            rv2_0 = rv1_0;
+            rv1_0 = rv0;
+
+            let lv1 = yl0 - a1_1 * lv1_1 - a2_1 * lv2_1;
+            let rv1 = yr0 - a1_1 * rv1_1 - a2_1 * rv2_1;
+            *l_slot = b0_1 * lv1 + b1_1 * lv1_1 + b2_1 * lv2_1;
+            *r_slot = b0_1 * rv1 + b1_1 * rv1_1 + b2_1 * rv2_1;
+            lv2_1 = lv1_1;
+            lv1_1 = lv1;
+            rv2_1 = rv1_1;
+            rv1_1 = rv1;
+        }
+        #[inline(always)]
+        fn flush(v: f32) -> f32 {
+            if v.abs() < f32::MIN_POSITIVE { 0.0 } else { v }
+        }
+        s0.v[0] = [flush(lv1_0), flush(lv2_0)];
+        s0.v[1] = [flush(rv1_0), flush(rv2_0)];
+        s1.v[0] = [flush(lv1_1), flush(lv2_1)];
+        s1.v[1] = [flush(rv1_1), flush(rv2_1)];
+    }
+
     /// 单声道就地处理（**只用声道 0 的状态**）。
     #[inline(never)]
     pub(crate) fn process_mono_in_place(&mut self, buf: &mut [f32], frames: usize) {

@@ -122,14 +122,8 @@ impl BandSoloFilter {
         {
             return;
         }
-        for sample in &mut left[..frames] {
-            *sample = crate::meter::sanitize_sample(*sample);
-        }
-        for sample in &mut right[..frames] {
-            *sample = crate::meter::sanitize_sample(*sample);
-        }
-        self.filters[0].process_in_place(left, right, frames);
-        self.filters[1].process_in_place(left, right, frames);
+        let [s0, s1] = &mut self.filters;
+        Biquad::process_cascade2_sanitized(s0, s1, left, right, frames);
     }
 
     /// 当前系数在 `freq_hz` 处的幅频响应（dB；未激活时为 0 dB）。
