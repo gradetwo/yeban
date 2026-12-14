@@ -5901,3 +5901,6 @@ msgstr "adquirir el bloqueo consultivo de escritura exclusiva"
 
 msgid "原子重命名"
 msgstr "renombrado atómico"
+
+msgid "若插件已被扫到、但装载时被拒（不在允许根内），再把其目录加入环境变量 YEBAN_VST3_PATHS 后重启应用。"
+msgstr "Si el plugin ya aparece en la lista pero la carga se rechaza (fuera de las raíces permitidas), añada su directorio a la variable de entorno YEBAN_VST3_PATHS y reinicie la aplicación."

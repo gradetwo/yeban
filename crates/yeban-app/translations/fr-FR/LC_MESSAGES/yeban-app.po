@@ -5901,3 +5901,6 @@ msgstr "l’acquisition du verrou consultatif d’écriture exclusive"
 
 msgid "原子重命名"
 msgstr "le renommage atomique"
+
+msgid "若插件已被扫到、但装载时被拒（不在允许根内），再把其目录加入环境变量 YEBAN_VST3_PATHS 后重启应用。"
+msgstr "Si le plug-in est déjà listé mais que le chargement est refusé (hors des racines autorisées), ajoutez son répertoire à la variable d’environnement YEBAN_VST3_PATHS puis redémarrez l’application."
