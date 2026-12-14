@@ -845,7 +845,7 @@ mod tests {
             "轨序不改变缺失集合，指纹必须相同"
         );
         assert_ne!(
-            missing_set_fingerprint(&[a.clone()]),
+            missing_set_fingerprint(std::slice::from_ref(&a)),
             missing_set_fingerprint(&[a.clone(), b]),
             "多缺一件音源，集合变化，指纹必须变"
         );

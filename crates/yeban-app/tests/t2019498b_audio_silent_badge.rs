@@ -1,3 +1,4 @@
+// @ui-declaration-guard: T-FIX-2019498 D-03 — 静音标识读点与文案的静态源码守卫。
 //! 守卫「播放静音」在主窗**看得见**（T-FIX-2019498 D-03）。
 //!
 //! `audio-output-silent` 是 Rust 侧一直在写的属性（`host/tracks_mixer.rs`、
