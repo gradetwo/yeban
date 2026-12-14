@@ -1202,8 +1202,7 @@ fn report_freeze_failure(ui: &MainWindow, message: String, detail: String) {
     ui.set_module_status(message.clone().into());
     ui.set_module_status_text(message.clone().into());
     ui.set_module_status_succeeded(false);
-    ui.set_toast_is_error(true);
-    ui.set_toast_message(message.into());
+    crate::toast::notify(ui, message, true);
     ui.set_toast_detail_text(detail.into());
     ui.set_toast_action_label(crate::tr!("复制详情").into());
     ui.set_toast_action_visible(true);
@@ -2424,20 +2423,19 @@ pub fn wire_aether_actions(
         move || {
             let ui = try_upgrade_ui!(weak);
             let Some(dir) = last.borrow().clone() else {
-                ui.set_toast_message("尚无分轨导出结果；先完成一次导出再打开目录".into());
-                ui.set_toast_is_error(false);
+                crate::toast::notify(&ui, "尚无分轨导出结果；先完成一次导出再打开目录", false);
                 ui.set_show_floating_toast(true);
                 return;
             };
             if let Err(error) = open_output_directory(&dir) {
-                ui.set_toast_message(
+                crate::toast::notify(
+                    &ui,
                     format!(
                         "打开输出目录失败：{error}；请在文件管理器手动打开 {}",
                         dir.display()
-                    )
-                    .into(),
+                    ),
+                    true,
                 );
-                ui.set_toast_is_error(true);
                 ui.set_show_floating_toast(true);
             }
         }
@@ -3692,7 +3690,7 @@ pub fn wire_aether_actions(
                                                     "{cancelled_line} · 尚未开始渲染，未生成文件"
                                                 )
                                             };
-                                            ui.set_toast_message(cancelled_line.clone().into());
+                                            crate::toast::notify(&ui, cancelled_line.clone(), false);
                                             // T-FIX-2015912：取消后常驻状态行也要明写“已取消”，
                                             // 否则仍保留最后一条“Exporting stems n/m”进度文本。
                                             ui.set_module_status_text(cancelled_line.into());
@@ -3736,8 +3734,7 @@ pub fn wire_aether_actions(
                                             let receipt = module_receipt("export-stems", &fields);
                                             apply_module_receipt(&ui, &receipt, false);
                                             ui.set_module_status_text(human_with_paths.into());
-                                            ui.set_toast_message(human.clone().into());
-                                            ui.set_toast_is_error(true);
+                                            crate::toast::notify(&ui, human.clone(), true);
                                             ui.set_show_floating_toast(true);
                                             ui.set_toast_action_visible(true);
                                             ui.set_toast_action_label(
@@ -3833,9 +3830,7 @@ pub fn wire_aether_actions(
                             set_export_stems_cancelling(&ui, false);
                             let _ = ui.window().hide();
                             if let Err(err) = slint::quit_event_loop() {
-                                ui.set_toast_message(
-                                    format!("[退出] 事件循环未退出：{err}").into(),
-                                );
+                                crate::toast::notify(&ui, format!("[退出] 事件循环未退出：{err}"), false);
                             }
                         }
                     }
@@ -4544,8 +4539,7 @@ pub fn wire_aether_actions(
                         "未知监听名 `{mon}`，未切换（当前仍是 {current}；可用 main / alt）"
                     );
                     ui.set_status_selection(text.clone().into());
-                    ui.set_toast_message(text.into());
-                    ui.set_toast_is_error(true);
+                    crate::toast::notify(&ui, text, true);
                     ui.set_show_floating_toast(true);
                     return;
                 };

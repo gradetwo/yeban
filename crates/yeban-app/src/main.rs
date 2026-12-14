@@ -583,7 +583,7 @@ fn run_gui(
                 }
                 _ => "没有可用的音频输出设备 · 播放将静音；编辑、渲染与导出不受影响".to_owned(),
             };
-            ui.set_toast_message(text.into());
+            yeban_app::toast::notify(ui, text, false);
             if let Some(missing_name) = deferred_named_unavailable {
                 let weak_ui = slint::ComponentHandle::as_weak(ui);
                 let _ = std::thread::Builder::new()
@@ -611,12 +611,11 @@ fn run_gui(
                         );
                         let _ = weak_ui.upgrade_in_event_loop(move |ui| {
                             if ui.get_show_floating_toast() {
-                                ui.set_toast_message(enriched.into());
+                                yeban_app::toast::notify(&ui, enriched, false);
                             }
                         });
                     });
             }
-            ui.set_toast_is_error(false);
             ui.set_show_floating_toast(true);
             if yeban_app::debug_out::enabled() {
                 let cfg_copy = *config;

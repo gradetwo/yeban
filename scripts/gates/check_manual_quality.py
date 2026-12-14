@@ -46,6 +46,12 @@ from pathlib import Path
 
 VOLUMES = ("user-guide", "instruments", "music-theory", "arrangement", "mixing")
 LANGUAGES = ("zh", "en", "fr", "de", "es", "ja", "ko", "pt-BR", "ru")
+
+#: 仓库根（本脚本住在 `scripts/gates/` 下），工具索引校验据此回到 `crates/` 读注册表。
+REPO = Path(__file__).resolve().parents[2]
+
+#: `crates/yeban-mcp/src/tools.rs` 的 `TOOLS` 数组里 `name: "yeban_*"` 的登记形态。
+TOOL_NAME_RE = re.compile(r'name: "([a-z0-9_]+)"')
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".svg", ".pdf"}
 CLASSQUOTE_RE = re.compile(r"\\classquote\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}(?:\[([^\]]*)\])?")
 SCREENSHOT_RE = re.compile(r"\\screenshot\{([^{}]+)\}")
@@ -697,6 +703,106 @@ def check_cross_language_parameter_sets(root: Path) -> list[str]:
     return failures
 
 
+def _registry_tool_names(repo: Path) -> list[str]:
+    """`crates/yeban-mcp/src/tools.rs` 里 `TOOLS` 数组的 `name` 字段，按注册表顺序。
+
+    只读 `pub const TOOLS: [ToolSpec; TOOL_COUNT] = [ ... ];` 这一段，
+    免得把测试里的同名串也当成注册项。抽不到就 `SystemExit`——解析口径过期是
+    门禁自身的问题，必须响亮失败，不能返回空表让后面的比对假绿。
+    """
+    tools_rs = repo / "crates/yeban-mcp/src/tools.rs"
+    text = tools_rs.read_text(encoding="utf-8")
+    head = "pub const TOOLS: [ToolSpec; TOOL_COUNT] = ["
+    start = text.find(head)
+    if start < 0:
+        raise SystemExit(
+            f"{tools_rs}: 找不到 `{head}` —— 工具索引校验的解析口径已过期"
+        )
+    end = text.find("\n];", start)
+    if end < 0:
+        raise SystemExit(f"{tools_rs}: `TOOLS` 数组没有闭合的 `];` —— 解析口径已过期")
+    names = TOOL_NAME_RE.findall(text[start:end])
+    if not names:
+        raise SystemExit(f"{tools_rs}: `TOOLS` 数组里一个 `name: \"...\"` 都没抽到")
+    return names
+
+
+def _tool_index_names(chapter: Path) -> list[str]:
+    """ch10 索引表里按行序排列的工具名（`\\texttt{yeban\\_x}` 折成 `yeban_x`）。
+
+    表体在 `\\label{tab:ch10-tool-index}` 之后、下一个 `\\end{longtable}` 之前；
+    表头用 `\\multicolumn`，不含 `\\texttt`，因此不会被当成工具名。
+    """
+    text = chapter.read_text(encoding="utf-8")
+    start = text.find("tab:ch10-tool-index")
+    if start < 0:
+        return []
+    end = text.find("\\end{longtable}", start)
+    if end < 0:
+        return []
+    return [name.replace("\\_", "_") for name in TEXTTT_RE.findall(text[start:end])]
+
+
+def check_user_guide_tool_index(root: Path, registry: list[str] | None = None) -> list[str]:
+    """九语 ch10 的工具索引表必须与 `tools.rs` 的注册表**集合与顺序双核**。
+
+    Audit T-AUDIT-20261213-271（裁决 5083）：表注声称由注册表生成，但实际停在
+    55 条，漏掉末项 `yeban_cleanup_unused_assets`，同章正文却写 56 —— 生成/校验
+    两条路径都没有集合与顺序断言，漏尾可以静默通过。这里把三条判据钉住：
+    行数 == `TOOL_COUNT`、集合相等（点名缺失/多余）、顺序相等（点出首个分叉位）。
+    变异（删一行、加一行、交换两行）都必须变红，见 `_self_test`。
+    """
+    failures: list[str] = []
+    expected = registry if registry is not None else _registry_tool_names(REPO)
+    expected_set = set(expected)
+    for lang in LANGUAGES:
+        chapter = root / "user-guide" / lang / "chapters/ch10-entry-points.tex"
+        if not chapter.is_file():
+            failures.append(f"user-guide/{lang}/chapters/ch10-entry-points.tex: chapter file missing")
+            continue
+        names = _tool_index_names(chapter)
+        if not names:
+            failures.append(
+                f"user-guide/{lang}/chapters/ch10-entry-points.tex: tab:ch10-tool-index "
+                "表体抽不到任何工具名（表结构或标签被破坏）"
+            )
+            continue
+        if len(names) != len(expected):
+            missing = [name for name in expected if name not in set(names)]
+            extra = [name for name in names if name not in expected_set]
+            detail = []
+            if missing:
+                detail.append(f"missing: {', '.join(missing)}")
+            if extra:
+                detail.append(f"extra: {', '.join(extra)}")
+            failures.append(
+                f"user-guide/{lang}/chapters/ch10-entry-points.tex: 索引表 {len(names)} 行，"
+                f"注册表 {len(expected)} 条" + (f"（{'; '.join(detail)}）" if detail else "")
+            )
+            continue
+        missing = [name for name in expected if name not in set(names)]
+        extra = [name for name in names if name not in expected_set]
+        if missing or extra:
+            detail = []
+            if missing:
+                detail.append(f"missing: {', '.join(missing)}")
+            if extra:
+                detail.append(f"extra: {', '.join(extra)}")
+            failures.append(
+                f"user-guide/{lang}/chapters/ch10-entry-points.tex: 索引表集合与注册表不符"
+                f"（{'; '.join(detail)}）"
+            )
+            continue
+        for index, (want, got) in enumerate(zip(expected, names)):
+            if want != got:
+                failures.append(
+                    f"user-guide/{lang}/chapters/ch10-entry-points.tex: 索引表顺序与注册表分叉，"
+                    f"第 {index + 1} 位应为 `{want}`，实际 `{got}`"
+                )
+                break
+    return failures
+
+
 def _self_test() -> int:
     """Fixture evidence for the parameter-set check: green, red, loud misses."""
     import tempfile
@@ -748,6 +854,38 @@ def _self_test() -> int:
             print(f"[self-test]   {failure}")
         failed += 0 if ok else 1
     print(f"[self-test] {len(cases) - failed}/{len(cases)} cases passed")
+
+    # 工具索引（T-FIX-2019509）：绿、删一行、加一行、交换两行，四例都必须判对。
+    registry = ["yeban_open_project", "yeban_save_project", "yeban_close_project"]
+    def _doc(names: list[str]) -> str:
+        body = "\\label{tab:ch10-tool-index}\n" + "\n".join(
+            "\\texttt{" + name.replace("_", "\\_") + "}" for name in names
+        ) + "\n\\end{longtable}\n"
+        return body
+
+    index_cases: list[tuple[str, list[str], bool]] = [
+        ("tool index matches registry", registry, True),
+        ("dropped tail row fails naming the tool", registry[:2], False),
+        ("extra row fails naming the tool", registry + ["yeban_bogus_tool"], False),
+        ("swapped rows fail naming the divergence", [registry[1], registry[0], registry[2]], False),
+    ]
+    index_failed = 0
+    for label, names, expect_pass in index_cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            chapter = root / "user-guide" / "zh" / "chapters/ch10-entry-points.tex"
+            chapter.parent.mkdir(parents=True, exist_ok=True)
+            chapter.write_text(_doc(names), encoding="utf-8")
+            failures = check_user_guide_tool_index(root, registry=registry)
+            # 只喂了 zh：其余八语缺文件也应报红，因此「变绿」只对单语夹具裁剪判定。
+        relevant = [f for f in failures if "/zh/" in f]
+        ok = (not relevant) == expect_pass
+        print(f"[self-test] {'PASS' if ok else 'FAIL'}: {label} (zh findings={len(relevant)})")
+        for failure in relevant:
+            print(f"[self-test]   {failure}")
+        index_failed += 0 if ok else 1
+    print(f"[self-test] {len(index_cases) - index_failed}/{len(index_cases)} tool-index cases passed")
+    failed += index_failed
     return 1 if failed else 0
 
 
@@ -964,6 +1102,11 @@ def main() -> int:
     export_failures = check_user_guide_export_formats(root)
     print(f"[export] format-coverage failures={len(export_failures)}")
     failures.extend(export_failures)
+
+    # 7c. 九语 ch10 工具索引表 == tools.rs 注册表（集合 + 顺序，T-FIX-2019509 / 审计 271）
+    tool_index_failures = check_user_guide_tool_index(root)
+    print(f"[tool-index] failures={len(tool_index_failures)}")
+    failures.extend(tool_index_failures)
 
     # 7b. Cross-language parameter-set consistency (T-FIX-2016927, audit 176 F-09)
     param_set_failures = check_cross_language_parameter_sets(root)

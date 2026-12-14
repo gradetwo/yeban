@@ -1919,6 +1919,9 @@ msgstr "Es sind noch keine Vorlagen vorhanden. Speichern Sie zuerst das aktuelle
 msgid "提示：{}"
 msgstr "Hinweis: {}"
 
+msgid "错误：{}"
+msgstr "Fehler: {}"
+
 msgid "关闭提示"
 msgstr "Hinweis schließen"
 # --- sound_library_dialog.slint / app.slint (line/sound-library-manager) ---

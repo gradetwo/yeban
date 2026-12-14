@@ -1080,8 +1080,7 @@ impl PortOpenProject {
             ui.set_module_status(message.into());
             ui.set_module_status_text(message.into());
             ui.set_module_status_succeeded(false);
-            ui.set_toast_message(message.into());
-            ui.set_toast_is_error(true);
+            crate::toast::notify(ui, message, true);
             ui.set_show_floating_toast(true);
             return Err(message.to_owned());
         }
@@ -1223,8 +1222,7 @@ impl PortOpenProject {
                                                 "已打开 `{label}`，但无法启动音频设备线程（{error}）：                                                 播放将无声；编辑与导出不受影响"
                                             );
                                             eprintln!("[yeban-app] {text}");
-                                            ui.set_toast_message(text.into());
-                                            ui.set_toast_is_error(false);
+                                            crate::toast::notify(ui, text, false);
                                             ui.set_show_floating_toast(true);
                                         } else {
                                             let commit_slot = Rc::new(RefCell::new(Some(commit)));
@@ -1286,8 +1284,7 @@ impl PortOpenProject {
                                                                     "已打开 `{label_owned}`，但音频设备未接线（{error}）：                                                                     播放将无声；编辑与导出不受影响"
                                                                 );
                                                                 eprintln!("[yeban-app] {text}");
-                                                                ui.set_toast_message(text.into());
-                                                                ui.set_toast_is_error(false);
+                                                                crate::toast::notify(&ui, text, false);
                                                                 ui.set_show_floating_toast(true);
                                                             }
                                                         }
@@ -1321,8 +1318,7 @@ impl PortOpenProject {
                                             "已打开 `{label}`，但音频设备未接线（{error}）：                                             播放将无声；编辑与导出不受影响"
                                         );
                                         eprintln!("[yeban-app] {text}");
-                                        ui.set_toast_message(text.into());
-                                        ui.set_toast_is_error(false);
+                                        crate::toast::notify(ui, text, false);
                                         ui.set_show_floating_toast(true);
                                     }
                                 }
@@ -1357,8 +1353,7 @@ impl PortOpenProject {
             let message = format!(
                 "{OPEN_PROJECT_UI_SWAPPED_PREFIX}{label}`，但装配收尾失败（界面已是新工程，保存落点 / 走带 / 按键快照可能仍是上一版）：{error}。请重新打开这个工程；若仍失败，请打开「诊断」查看详情。"
             );
-            ui.set_toast_message(message.clone().into());
-            ui.set_toast_is_error(true);
+            crate::toast::notify(ui, message.clone(), true);
             ui.set_show_floating_toast(true);
             return Err(message);
         }
@@ -1372,8 +1367,7 @@ impl PortOpenProject {
                 "{OPEN_PROJECT_UI_SWAPPED_PREFIX}{label}`，但引擎换代失败（播放侧仍是上一版）。{recovery}错误：{error}"
             );
             apply_engine_error(ui, EnginePublishOutcome::Failed(&error));
-            ui.set_toast_message(message.clone().into());
-            ui.set_toast_is_error(true);
+            crate::toast::notify(ui, message.clone(), true);
             ui.set_show_floating_toast(true);
             return Err(message);
         }
@@ -2048,8 +2042,7 @@ pub fn apply_pending_open_project(
     apply_module_receipt(ui, &receipt, ok);
     module_trace("open-project", started, &receipt);
     if ok && let Some(text) = compatibility_notice {
-        ui.set_toast_message(text.into());
-        ui.set_toast_is_error(false);
+        crate::toast::notify(ui, text, false);
         ui.set_show_floating_toast(true);
     }
     report_pending_settings_warnings(ui);
@@ -2312,13 +2305,13 @@ pub(super) fn apply_startup_open_result(
             // 失败不写「最近」：这条路径虽然已经把画面换成了新工程，但引擎没换成新工程，
             // 用户看到的是失败提示；把失败工程写进最近会让下次启动再次踩同一个坑。
             apply_engine_error(ui, EnginePublishOutcome::Failed(message));
-            ui.set_toast_message(
+            crate::toast::notify(
+                ui,
                 format!(
                     "工程已打开，但播放引擎没换成新工程：{message}；编辑与导出不受影响。请在「音源管理」或「诊断」里修复后重新打开。"
-                )
-                .into(),
+                ),
+                true,
             );
-            ui.set_toast_is_error(true);
             ui.set_show_floating_toast(true);
         }
         // T-FIX-2015991：失败遗留缺音源弹窗——记下“未打开”，取消时凭此回选择器。
@@ -3061,8 +3054,7 @@ pub fn wire_new_project(
 
 /// 新建失败的浮动 toast（T-FIX-927：失败也要被看见）。
 pub(super) fn raise_new_project_error_toast(ui: &MainWindow, text: &str) {
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(true);
+    crate::toast::notify(ui, text, true);
     ui.set_show_floating_toast(true);
 }
 
@@ -3154,13 +3146,14 @@ pub fn wire_project_templates(
                         return;
                     }
                     if !listing.diagnostics.is_empty() {
-                        ui.set_toast_message(
+                        crate::toast::notify(
+                            &ui,
                             format!(
                                 "[模板] 扫描诊断 {} 条：{}",
                                 listing.diagnostics.len(),
                                 listing.diagnostics.join("；")
-                            )
-                            .into(),
+                            ),
+                            false,
                         );
                     }
                     let query = search_bg.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -3435,8 +3428,10 @@ pub fn wire_project_templates(
                             apply_template_chooser_rows(&ui, &listing, &query);
                             *entries_bg.lock().unwrap_or_else(|e| e.into_inner()) = listing;
                         }
-                        ui.set_toast_message(
-                            format!("[模板] 已删除用户模板 `{}`", entry.name).into(),
+                        crate::toast::notify(
+                            &ui,
+                            format!("[模板] 已删除用户模板 `{}`", entry.name),
+                            false,
                         );
                     }
                     Err(message) => {
@@ -3494,7 +3489,8 @@ pub fn wire_project_templates(
                             apply_template_chooser_rows(&ui, &listing, &query);
                             *entries_bg.lock().unwrap_or_else(|e| e.into_inner()) = listing;
                         }
-                        ui.set_toast_message(
+                        crate::toast::notify(
+                            &ui,
                             format!(
                                 "[模板] 已把用户模板 `{}` 改名为 `{}`（{}）",
                                 entry.name,
@@ -3502,8 +3498,8 @@ pub fn wire_project_templates(
                                     .and_then(std::ffi::OsStr::to_str)
                                     .unwrap_or("?"),
                                 path.display()
-                            )
-                            .into(),
+                            ),
+                            false,
                         );
                     }
                     Err(message) => {
@@ -4807,8 +4803,7 @@ pub(super) fn apply_demo_sound_event(
             match demo_sound_open_pending(ui, untitled, pending) {
                 Ok(()) => {
                     close_startup_chooser(ui);
-                    ui.set_toast_message(warning.into());
-                    ui.set_toast_is_error(true);
+                    crate::toast::notify(ui, warning, true);
                     ui.set_show_floating_toast(true);
                     let mut fields = vec![
                         "outcome=degraded".to_owned(),
@@ -4828,13 +4823,18 @@ pub(super) fn apply_demo_sound_event(
                     let swapped = open_project_error_left_ui_swapped(&open_error);
                     if swapped {
                         close_startup_chooser(ui);
-                        ui.set_toast_message(
-                            format!("音源下载失败；工程已打开，但播放引擎没换成新工程：{open_error}；编辑与导出不受影响。")
-                                .into(),
+                        crate::toast::notify(
+                            ui,
+                            format!(
+                                "音源下载失败；工程已打开，但播放引擎没换成新工程：{open_error}；编辑与导出不受影响。"
+                            ),
+                            true,
                         );
                     } else {
-                        ui.set_toast_message(
-                            format!("音源下载失败，且工程仍未打开：{message}；{open_error}").into(),
+                        crate::toast::notify(
+                            ui,
+                            format!("音源下载失败，且工程仍未打开：{message}；{open_error}"),
+                            true,
                         );
                     }
                     // T-FIX-2015991：失败遗留缺音源弹窗——记下“未打开”，取消时凭此回选择器。
@@ -4843,7 +4843,6 @@ pub(super) fn apply_demo_sound_event(
                             crate::tr!("未打开：本次打开失败（缺失音源下载已取消）").into(),
                         );
                     }
-                    ui.set_toast_is_error(true);
                     ui.set_show_floating_toast(true);
                     let fields = module_error_fields("open-demo", &open_error);
                     demo_sound_receipt(ui, started, &fields, false);
@@ -7487,10 +7486,9 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
             "Диапазон экспорта сохраняет ваш выбор, но сейчас недоступен: задайте цикл заново в панели транспорта; экспорт будет отклонён, а не тихо переключён на весь трек.".to_string();
             "Der Exportbereich behält Ihre Auswahl, ist aber derzeit nicht verfügbar: Stellen Sie den Loop-Bereich in der Transportleiste neu ein; der Export wird abgelehnt statt still auf den ganzen Song umzuschalten.".to_string());
         ui.set_show_floating_toast(true);
-        ui.set_toast_is_error(true);
         ui.set_toast_action_visible(false);
         ui.set_toast_action_label("".into());
-        ui.set_toast_message(msg.into());
+        crate::toast::notify(ui, msg, true);
     }
 }
 
@@ -8051,8 +8049,7 @@ pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
     ui.set_toast_action_opens_midi_settings(false);
     ui.set_toast_action_copies_details(false);
     ui.set_toast_detail_text("".into());
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(error);
+    crate::toast::notify(ui, text, error);
     ui.set_show_floating_toast(true);
 }
 
@@ -8078,8 +8075,7 @@ pub fn announce_offline_only_plugins(
         return;
     }
     let note = crate::plugin_panel::plugin_registration_note_in(current_language());
-    ui.set_toast_message(format!("播放提示：{note}").into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, format!("播放提示：{note}"), false);
     ui.set_show_floating_toast(true);
 }
 
@@ -8714,8 +8710,7 @@ pub fn report_module_failure(
     let receipt = module_receipt(action, &fields);
     apply_module_receipt(ui, &receipt, false);
     ui.set_module_status_text(human.into());
-    ui.set_toast_message(human.into());
-    ui.set_toast_is_error(true);
+    crate::toast::notify(ui, human, true);
     ui.set_show_floating_toast(true);
     if let Some(detail) = detail {
         eprintln!("[yeban-app] {receipt}\n  detail: {detail}");
@@ -8736,8 +8731,7 @@ pub fn report_pending_settings_warnings(ui: &MainWindow) -> usize {
 
 /// 导出成功的**可见**回执（`T-FIX-57`）：在 `apply_module_receipt*` 写完状态栏
 pub fn report_export_success(ui: &MainWindow, text: &str) {
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text, false);
     ui.set_show_floating_toast(true);
 }
 

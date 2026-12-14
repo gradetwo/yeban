@@ -1925,6 +1925,9 @@ msgstr "There are no templates yet. Save the current project as a template first
 msgid "提示：{}"
 msgstr "Notice: {}"
 
+msgid "错误：{}"
+msgstr "Error: {}"
+
 msgid "关闭提示"
 msgstr "Close Notice"
 # --- sound_library_dialog.slint / app.slint (line/sound-library-manager) ---

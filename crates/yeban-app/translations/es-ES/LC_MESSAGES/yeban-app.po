@@ -1919,6 +1919,9 @@ msgstr "Aún no hay plantillas. Guarda primero el proyecto actual como plantilla
 msgid "提示：{}"
 msgstr "Aviso: {}"
 
+msgid "错误：{}"
+msgstr "Error: {}"
+
 msgid "关闭提示"
 msgstr "Cerrar aviso"
 # --- sound_library_dialog.slint / app.slint (line/sound-library-manager) ---

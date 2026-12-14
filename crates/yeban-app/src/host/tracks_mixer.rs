@@ -5605,8 +5605,7 @@ pub(super) fn apply_device_watch_notice(
     ui.set_audio_output_silent(silent);
     ui.set_audio_device_status(line.into());
     if let Some((text, is_error)) = notice {
-        ui.set_toast_message(text.as_str().into());
-        ui.set_toast_is_error(*is_error);
+        crate::toast::notify(ui, text.as_str(), *is_error);
         ui.set_show_floating_toast(true);
     }
 }
@@ -6383,8 +6382,7 @@ pub fn wire_audio_settings(
                             }
                             Err(error) => {
                                 let text = format!("播放测试音失败：{error}");
-                                ui.set_toast_message(text.into());
-                                ui.set_toast_is_error(true);
+                                crate::toast::notify(&ui, text, true);
                                 ui.set_show_floating_toast(true);
                             }
                         }
@@ -6670,8 +6668,7 @@ pub fn wire_audio_settings(
                             );
                             eprintln!("{detail}");
                             ui.set_audio_device_status(toast.clone().into());
-                            ui.set_toast_message(toast.into());
-                            ui.set_toast_is_error(true);
+                            crate::toast::notify(ui, toast, true);
                             ui.set_toast_action_label(crate::tr!("复制详情").into());
                             ui.set_toast_action_visible(true);
                             ui.set_toast_action_copies_details(true);
@@ -6793,8 +6790,7 @@ pub fn wire_audio_settings(
                                     &error.to_string(),
                                 );
                                 ui.set_audio_device_status(text.clone().into());
-                                ui.set_toast_message(text.into());
-                                ui.set_toast_is_error(true);
+                                crate::toast::notify(ui, text, true);
                                 ui.set_show_floating_toast(true);
                             },
                         );
@@ -6899,8 +6895,7 @@ pub fn wire_audio_settings(
                             ) as i32);
                             let text = crate::trf!("切换采样率失败：{}；已回退到原采样率", error);
                             ui.set_audio_device_status(text.clone().into());
-                            ui.set_toast_message(text.into());
-                            ui.set_toast_is_error(true);
+                            crate::toast::notify(ui, text, true);
                             ui.set_show_floating_toast(true);
                         },
                     );

@@ -2066,8 +2066,7 @@ pub(super) fn create_track(ui: &MainWindow, port: &UndoPort, kind: crate::bridge
 
 /// 建轨的**回执**（唯一文案出口：成功与拒绝都经由这里，⛔ 不各写一份前缀）。
 pub(super) fn toast_track(ui: &MainWindow, text: &str) {
-    ui.set_toast_message(format!("{} {text}", crate::tr!("[轨道]")).into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, format!("{} {text}", crate::tr!("[轨道]")), false);
     ui.set_show_floating_toast(true);
 }
 
@@ -3497,8 +3496,7 @@ pub(super) fn clear_meter_pause_notice(ui: &MainWindow) {
         ui.set_module_status_succeeded(false);
     }
     if is_meter_notice(&ui.get_toast_message()) {
-        ui.set_toast_message("".into());
-        ui.set_toast_is_error(false);
+        crate::toast::dismiss(ui);
         ui.set_show_floating_toast(false);
     }
 }
@@ -4323,13 +4321,14 @@ pub fn finish_recording_before_exit(ui: &MainWindow) -> bool {
                 report.bytes
             );
             ui.set_is_recording(false);
-            ui.set_toast_message(
+            crate::toast::notify(
+                ui,
                 crate::trf!(
                     "[退出] 录音已保存：{}（{} 帧）",
                     report.path.display(),
                     report.frames
-                )
-                .into(),
+                ),
+                false,
             );
             true
         }
@@ -4337,7 +4336,11 @@ pub fn finish_recording_before_exit(ui: &MainWindow) -> bool {
         Err(error) => {
             eprintln!("[yeban-app] 退出前录音未能落盘：{error} ⇒ 已取消退出");
             ui.set_is_recording(false);
-            ui.set_toast_message(crate::trf!("[退出] 录音未能落盘：{} · 已取消退出", error).into());
+            crate::toast::notify(
+                ui,
+                crate::trf!("[退出] 录音未能落盘：{} · 已取消退出", error),
+                false,
+            );
             false
         }
     }
@@ -6466,8 +6469,7 @@ pub(super) fn apply_audition_toast(ui: &MainWindow, message: &str, reason: Optio
         Some(reason) => format!("{message}：{reason}"),
         None => message.to_owned(),
     };
-    ui.set_toast_message(message.into());
-    ui.set_toast_is_error(reason.is_some());
+    crate::toast::notify(ui, message, reason.is_some());
     ui.set_show_floating_toast(true);
 }
 

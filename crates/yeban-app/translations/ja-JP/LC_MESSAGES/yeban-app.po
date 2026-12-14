@@ -1919,6 +1919,9 @@ msgstr "まだテンプレートがありません。まず現在のプロジェ
 msgid "提示：{}"
 msgstr "通知：{}"
 
+msgid "错误：{}"
+msgstr "エラー：{}"
+
 msgid "关闭提示"
 msgstr "通知を閉じる"
 # --- sound_library_dialog.slint / app.slint (line/sound-library-manager) ---

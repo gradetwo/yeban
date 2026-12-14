@@ -285,6 +285,8 @@ export component MainWindow inherits Window {
     in-out property <bool> show-hotspots: false;
     in-out property <bool> debug-tools-visible: false;
     in-out property <string> toast-message: "";
+    /// T-FIX-2019495：错误 toast 未关闭时被挡下的最新一条 info，`dismiss-toast` 回灌补显。
+    in-out property <string> toast-pending-info: "";
     in-out property <bool> console-maximized: false;
     in-out property <string> language-code: "zh-CN";
     in-out property <string> language-name: "中文";
@@ -309,6 +311,24 @@ export component MainWindow inherits Window {
             root.open-midi-input-settings();
         } else {
             root.toast-locate-playhead();
+        }
+    }
+
+    /// T-FIX-2019495：toast 的唯一关闭点（定时器、× 按钮、键盘路径共用）。
+    /// 清空当前槽后，把错误态期间被挡下的最新一条 info 补显出来——不静默丢弃。
+    public function dismiss-toast() {
+        root.toast-message = "";
+        root.show-floating-toast = false;
+        root.toast-action-visible = false;
+        root.toast-action-label = "";
+        root.toast-action-opens-stems-dir = false;
+        root.toast-action-opens-midi-settings = false;
+        root.toast-action-copies-details = false;
+        root.toast-detail-text = "";
+        if (root.toast-pending-info != "") {
+            root.toast-message = root.toast-pending-info;
+            root.toast-is-error = false;
+            root.toast-pending-info = "";
         }
     }
 
@@ -2103,14 +2123,7 @@ export component MainWindow inherits Window {
             interval: 4s;
             running: root.toast-message != "" && !root.toast-is-error;
             triggered => {
-                root.toast-message = "";
-                root.show-floating-toast = false;
-                root.toast-action-visible = false;
-                root.toast-action-label = "";
-                root.toast-action-opens-stems-dir = false;
-                root.toast-action-opens-midi-settings = false;
-                root.toast-action-copies-details = false;
-                root.toast-detail-text = "";
+                root.dismiss-toast();
             }
         }
 
@@ -3439,7 +3452,7 @@ export component MainWindow inherits Window {
             border-color: (root.toast-is-error ? Tokens.record-red : Tokens.accent).with-alpha(0.6);
             accessible-role: banner;
             accessible-id: "toast-banner";
-            accessible-label: @tr("提示：{}", root.toast-message);
+            accessible-label: root.toast-is-error ? @tr("错误：{}", root.toast-message) : @tr("提示：{}", root.toast-message);
 
             HorizontalLayout {
                 padding-left: 12px;
@@ -3506,14 +3519,7 @@ export component MainWindow inherits Window {
                     accessible-id: "toast-dismiss-button";
                     accessible-label: @tr("关闭提示");
                     accessible-action-default => {
-                        root.toast-message = "";
-                        root.show-floating-toast = false;
-                        root.toast-action-visible = false;
-                        root.toast-action-label = "";
-                        root.toast-action-opens-stems-dir = false;
-                        root.toast-action-opens-midi-settings = false;
-                        root.toast-action-copies-details = false;
-                        root.toast-detail-text = "";
+                        root.dismiss-toast();
                     }
                     Text {
                         width: parent.width;
@@ -3527,14 +3533,7 @@ export component MainWindow inherits Window {
                     }
                     TouchArea {
                         clicked => {
-                            root.toast-message = "";
-                            root.show-floating-toast = false;
-                            root.toast-action-visible = false;
-                            root.toast-action-label = "";
-                            root.toast-action-opens-stems-dir = false;
-                            root.toast-action-opens-midi-settings = false;
-                            root.toast-action-copies-details = false;
-                            root.toast-detail-text = "";
+                            root.dismiss-toast();
                         }
                     }
                 }

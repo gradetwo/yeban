@@ -1919,6 +1919,9 @@ msgstr "Шаблонов пока нет. Сначала сохраните те
 msgid "提示：{}"
 msgstr "Уведомление: {}"
 
+msgid "错误：{}"
+msgstr "Ошибка: {}"
+
 msgid "关闭提示"
 msgstr "Закрыть уведомление"
 # --- sound_library_dialog.slint / app.slint (line/sound-library-manager) ---

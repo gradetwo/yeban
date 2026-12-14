@@ -3136,7 +3136,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         Ok((rows, skipped, missing, message)) => {
                             if let Some(message) = skipped {
                                 ui.set_preset_error(message.clone().into());
-                                ui.set_toast_message(format!("[预设] {message}").into());
+                                crate::toast::notify(&ui, format!("[预设] {message}"), false);
                             }
                             ui.set_preset_sample_library_missing(missing);
                             ui.set_preset_sample_library_message(message.into());
@@ -3151,7 +3151,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         }
                         Err(message) => {
                             ui.set_preset_error(message.clone().into());
-                            ui.set_toast_message(format!("[预设] {message}").into());
+                            crate::toast::notify(&ui, format!("[预设] {message}"), false);
                             ui.set_preset_rows(ModelRc::new(VecModel::from(Vec::new())));
                         }
                     }
@@ -3173,12 +3173,12 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
 
     fn fail(ui: &MainWindow, message: String) {
         ui.set_preset_error(message.clone().into());
-        ui.set_toast_message(format!("[预设] {message}").into());
+        crate::toast::notify(ui, format!("[预设] {message}"), false);
     }
 
     fn succeed(ui: &MainWindow, message: &str) {
         ui.set_preset_error("".into());
-        ui.set_toast_message(format!("[预设] {message}").into());
+        crate::toast::notify(ui, format!("[预设] {message}"), false);
     }
 
     let generation = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -3320,7 +3320,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         if let Some(Ok((rows, skipped, missing, message))) = rows_res {
                             if let Some(message) = skipped {
                                 ui.set_preset_error(message.clone().into());
-                                ui.set_toast_message(format!("[预设] {message}").into());
+                                crate::toast::notify(&ui, format!("[预设] {message}"), false);
                             }
                             ui.set_preset_sample_library_missing(missing);
                             ui.set_preset_sample_library_message(message.into());
@@ -6275,8 +6275,7 @@ pub fn wire_module_actions_with_shared(
         } else {
             ui.set_export_wav_exporting(false);
             ui.set_export_wav_progress(-1);
-            ui.set_toast_message(wav_cancel_finished_text(current_language()).into());
-            ui.set_toast_is_error(false);
+            crate::toast::notify(&ui, wav_cancel_finished_text(current_language()), false);
             ui.set_show_floating_toast(true);
         }
     });
@@ -9000,8 +8999,7 @@ pub(super) const OUT_BEFORE_IN_IN: [&str; 9] = [
 pub(super) fn report_punch_rejection(ui: &MainWindow, rejection: PunchRejection) {
     let message = rejection.text_in(current_language());
     ui.set_status_selection(message.into());
-    ui.set_toast_message(message.into());
-    ui.set_toast_is_error(true);
+    crate::toast::notify(ui, message, true);
     ui.set_show_floating_toast(true);
 }
 

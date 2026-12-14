@@ -1919,6 +1919,9 @@ msgstr "Ainda não há modelos. Salve primeiro o projeto atual como modelo."
 msgid "提示：{}"
 msgstr "Aviso: {}"
 
+msgid "错误：{}"
+msgstr "Erro: {}"
+
 msgid "关闭提示"
 msgstr "Fechar aviso"
 # --- sound_library_dialog.slint / app.slint (line/sound-library-manager) ---

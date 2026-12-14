@@ -4601,8 +4601,7 @@ pub fn report_clipboard(ui: &MainWindow, verb: ClipboardVerb, ok: bool) {
         format!("[剪贴板] {verb_word}未生效：{hint}")
     };
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.clone().into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text.clone(), false);
     ui.set_show_floating_toast(true);
     let applied = ui.get_toast_message();
     if applied.as_str() == text {
@@ -5237,8 +5236,7 @@ pub fn report_note_clipboard(ui: &MainWindow, verb: NoteClipboardVerb, count: us
         format!("[剪贴板] 已{verb_word} {count} 个音符")
     };
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text, false);
     ui.set_show_floating_toast(true);
 }
 
@@ -5298,8 +5296,7 @@ pub fn note_paste_failure_reason(
 pub fn report_note_paste_failure(ui: &MainWindow, reason: NotePasteFailure) {
     let text = format!("[剪贴板] 粘贴未生效：{}", note_paste_failure_text(reason));
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(true);
+    crate::toast::notify(ui, text, true);
     ui.set_show_floating_toast(true);
     let locate = reason == NotePasteFailure::PlayheadOutsideClip;
     ui.set_toast_action_visible(locate);
@@ -5479,8 +5476,7 @@ pub(super) fn report_automation_clipboard(ui: &MainWindow, lanes: usize, points:
         format!("[Буфер обмена] Скопированы кривые автоматизации: {points} точек на {lanes} дорожках");
         format!("[Zwischenablage] Automationskurven kopiert: {points} Punkte auf {lanes} Spuren"));
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text, false);
     ui.set_show_floating_toast(true);
 }
 
@@ -5498,8 +5494,7 @@ pub(super) fn report_automation_cut(ui: &MainWindow, lanes: usize, points: usize
         format!("[Буфер обмена] Вырезаны кривые автоматизации: {points} точек на {lanes} дорожках");
         format!("[Zwischenablage] Automationskurven ausgeschnitten: {points} Punkte auf {lanes} Spuren"));
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text, false);
     ui.set_show_floating_toast(true);
 }
 
@@ -5593,8 +5588,7 @@ pub(super) fn report_automation_paste(
         text.push_str(&note);
     }
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text, false);
     ui.set_show_floating_toast(true);
 }
 
@@ -5618,8 +5612,7 @@ pub(super) fn report_automation_paste_refused(
         format!("[Буфер обмена] Автоматизация не вставлена: {detail}");
         format!("[Zwischenablage] Automation nicht eingefügt: {detail}"));
     eprintln!("[yeban-app] toast: {text}");
-    ui.set_toast_message(text.into());
-    ui.set_toast_is_error(false);
+    crate::toast::notify(ui, text, false);
     ui.set_show_floating_toast(true);
 }
 
@@ -9180,10 +9173,9 @@ pub(super) fn update_toast(ui: &MainWindow, msg: impl Into<SharedString>) {
         return;
     }
     ui.set_show_floating_toast(true);
-    ui.set_toast_is_error(false);
     ui.set_toast_action_visible(false);
     ui.set_toast_action_label("".into());
-    ui.set_toast_message(s);
+    crate::toast::notify(ui, s, false);
 }
 
 /// T-FIX-918：MIDI 录入入口的**可见提示**（宿主写入的瞬时 toast）。
