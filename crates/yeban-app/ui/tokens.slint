@@ -60,10 +60,17 @@ export global Tokens {
     out property <length> tracking-wide: 1px;
     out property <length> tracking-eyebrow: 2px;
 
-    // sha256 / 字节 / 许可 / 子集口径) 见 §5c 与 `assets/fonts/LICENSES.md`; `font-ui` 仍是
+    // `font-ui` 是**请求族**: 具体的可落族由系统字体匹配决定, 应用不提供字体选择
+    // (macOS PingFang SC 为默认; Linux / Windows 由 host/roll_editing.rs 的
+    //  set_font_ui 覆盖成 Noto Sans CJK SC / Microsoft YaHei UI; 系统缺该族时由
+    //  Slint 与操作系统回退, 见 docs/manual-latex/user-guide/*/chapters/ch02)。
+    // `font-mono` 是随仓库分发的 JetBrains Mono: sha256 / 字节 / 许可见
+    // `assets/fonts/LICENSES.md` 与 `assets/fonts/manifest.json`。
+    // 衬线族已从界面移除: 唯一使用点 UiSerifText 零实例化 (2026-12-12 元素 id 盘点),
+    // 故不再有 `font-serif` token 与 OTF import; 那份 8.9 MB 字节仍在树里待删
+    // (assets/fonts/manifest.json 记 bundled=false, 理由见 LICENSES.md §3)。
     in-out property <string> font-ui: "PingFang SC";
     out property <string> font-mono: "JetBrains Mono";
-    out property <string> font-serif: "Noto Serif SC";
 
     out property <color> bg-void: ThemeState.theme == YebanTheme.brand ? #060a14 : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #121314 : #22262a) : (ThemeState.theme == YebanTheme.inkmoor ? #0e1114 : (ThemeState.theme == YebanTheme.plume ? #14100d : Palette.background)));
     out property <color> bg-shell: ThemeState.theme == YebanTheme.brand ? #0d1326 : (ThemeState.theme == YebanTheme.yeban ? (texture-physical ? #171819 : #30343b) : (ThemeState.theme == YebanTheme.inkmoor ? #12161b : (ThemeState.theme == YebanTheme.plume ? #181310 : Palette.background)));
@@ -333,11 +340,11 @@ export component ImeAwareTextInput inherits TextInput {
     }
 }
 
-//   `assets/fonts/LICENSES.md` §3。
-// (见第 4 节)。逐条理由写在 `assets/fonts/LICENSES.md` §6。
+// 字体注册走 Slint 的编译期路径: 字体 import 让字节嵌进二进制 (embed_resources 默认
+// EmbedFiles ⇒ EmbedAllResources), 运行时不再依赖 assets/fonts/ 还在磁盘上。
+// 现在只嵌 `font-mono` 一支 —— 逐条理由与登记写在 `assets/fonts/LICENSES.md` §4/§5。
 
 import "../../../assets/fonts/JetBrainsMono-Regular.ttf";
-import "../../../assets/fonts/NotoSerifSC-Regular-subset.otf";
 
 export enum PersonaMode {
     YebanDefault,

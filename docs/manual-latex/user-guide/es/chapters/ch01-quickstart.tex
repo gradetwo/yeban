@@ -57,7 +57,7 @@ La ruta más fácil son los instaladores nocturnos de la tabla de descargas de
 \texttt{README.md} (siguen a \texttt{main} y no están firmados): un MSI para Windows
 x86\_64, imágenes DMG para macOS (Apple Silicon e Intel) y paquetes DEB para Linux
 (x86\_64 y arm64). Los archivos portables \texttt{.tar.gz} y \texttt{SHA256SUMS}
-están en la página de la versión nocturna.
+están en la página de la versión nocturna. Portable significa solo sin instalación; los datos no son autocontenidos: los ajustes, la biblioteca de muestras y la caché de demos siguen yendo a \texttt{\%APPDATA\%\textbackslash yeban}, y la caché de formas de onda a \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} (redirigible con \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} y variables similares). Borrar la carpeta extraída no elimina esos datos; la lista de limpieza está abajo, en «Desinstalar y limpiar».
 
 \paragraph{Compilar desde el código fuente} requiere Rust 1.100.1 (fijado por
 \texttt{rust-toolchain.toml}; \texttt{rustup} lo instala automáticamente), un
@@ -94,9 +94,11 @@ en una máquina sin pantalla. En una máquina con poca memoria, compila con
 \label{fig:ch01-flow}
 \end{figure}
 
-Apertura con doble clic según la plataforma: en Linux (DEB) y macOS, hacer doble clic en un archivo \texttt{.yeban} lo abre en Yeban (véase la asociación de archivos en el capítulo 2); el MSI de Windows no registra asociación de extensión, así que el doble clic no abrirá Yeban: abre desde la aplicación, o asocia manualmente y arranca con una ruta sin opciones. Arrastrar y soltar sigue la misma división: en macOS un archivo \texttt{.yeban} se puede soltar directamente en la ventana; en Windows y Linux hoy no hay destino para proyectos, así que un proyecto soltado se rechaza o se ignora sin más (solo el arreglo vacío acepta audio y MIDI).
+Apertura con doble clic según la plataforma: en Linux (DEB) y macOS, hacer doble clic en un archivo \texttt{.yeban} lo abre en Yeban (véase la asociación de archivos en el capítulo 2); el MSI de Windows no registra asociación de extensión, así que el doble clic no abrirá Yeban: arranca Yeban primero desde el menú Inicio y abre el proyecto desde la aplicación, o asocia manualmente y arranca con una ruta sin opciones. Arrastrar y soltar sigue la misma división: en macOS un archivo \texttt{.yeban} se puede soltar directamente en la ventana; en Windows y Linux hoy no hay destino para proyectos, así que un proyecto soltado se rechaza o se ignora sin más (solo el arreglo vacío acepta audio y MIDI).
 
-El MSI de Windows instala para \textbf{todos los usuarios} (\texttt{perMachine}, en \texttt{Program Files\textbackslash Yeban}, requiere permisos de administrador), así que una instalación sirve para toda la máquina; los ajustes\index{ajustes} son otra cosa y existen una vez por cuenta de Windows (\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}): idioma, tema, dispositivos de audio y MIDI, asignaciones de MIDI learn y distribución de ventanas siguen a la cuenta, de modo que otra cuenta de Windows en la misma máquina debe configurarlo todo de nuevo. En macOS y Linux los ajustes también se guardan por cuenta bajo \texttt{\$HOME}; no viajan con el instalador.
+El MSI de Windows instala para \textbf{todos los usuarios} (\texttt{perMachine}, en \texttt{Program Files\textbackslash Yeban}, requiere permisos de administrador), así que una instalación sirve para toda la máquina; los ajustes\index{ajustes} son otra cosa y existen una vez por cuenta de Windows (\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}): idioma, tema, dispositivos de audio y MIDI, asignaciones de MIDI learn y distribución de ventanas siguen a la cuenta, de modo que otra cuenta de Windows en la misma máquina debe configurarlo todo de nuevo. En macOS y Linux los ajustes también se guardan por cuenta bajo \texttt{\$HOME}; no viajan con el instalador. La carpeta de instalación es de solo lectura para usuarios estándar, así que no escribas archivos en ella (los proyectos, exportaciones y preajustes no van ahí); los datos de usuario van bajo \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}.
+
+En Windows, el primer arranque es desde el menú Inicio: el MSI crea un acceso directo llamado Yeban en la carpeta Yeban del menú Inicio (menú Inicio $\to$ Yeban), que apunta a \texttt{yeban-app.exe} en la carpeta de instalación; la desinstalación lo elimina. El instalador no crea acceso directo en el escritorio, y esta versión no ofrece arranque automático ni escribe ninguna entrada de inicio.
 
 Un MSI sin firmar provoca primero SmartScreen en Windows: aparece \emph{Windows protegió tu PC} y hay que elegir \emph{Más información} $\to$ \emph{Ejecutar de todos modos} para continuar. Después, la instalación \texttt{perMachine} muestra un aviso de UAC para pedir permisos de administrador; una cuenta estándar debe escribir una contraseña de administrador. Ambos avisos vienen de que el paquete no está firmado y de su ámbito de instalación, no de un paquete dañado.
 
@@ -104,7 +106,12 @@ La versión instalada \emph{no} añade su directorio al PATH: use la ruta comple
 
 \subsection{Desinstalar y limpiar}
 
-En Windows abra \emph{Configuración} $\to$ \emph{Aplicaciones} $\to$ \emph{Aplicaciones instaladas} y desinstale Yeban (la instalación \texttt{perMachine} requiere permisos de administrador). La desinstalación solo elimina \texttt{Program Files\textbackslash Yeban} y el acceso directo del menú Inicio: \texttt{\%APPDATA\%\textbackslash yeban} (\texttt{settings.json}, \texttt{plugin-failures.json}), la caché de \texttt{\%LOCALAPPDATA\%\textbackslash yeban} y sus proyectos se conservan, así que reinstalar recupera los ajustes anteriores. Para dejarlo limpio, borre esos dos directorios a mano (antes haga copia de \texttt{settings.json}); los proyectos están en la carpeta que usted eligió y la desinstalación nunca los toca.
+En Windows abra \emph{Configuración} $\to$ \emph{Aplicaciones} $\to$ \emph{Aplicaciones instaladas} y desinstale Yeban (la instalación \texttt{perMachine} requiere permisos de administrador). La desinstalación solo elimina \texttt{Program Files\textbackslash Yeban} y el acceso directo del menú Inicio. Todo lo siguiente se conserva, así que reinstalar recupera los ajustes anteriores: en \texttt{\%APPDATA\%\textbackslash yeban}, \texttt{settings.json} (incluidos \texttt{settings.json.lock} y las copias \texttt{settings.json.corrupt-*}), \texttt{samples} (la biblioteca de muestras de unos 9.4 GiB), \texttt{presets} (presets de usuario), \texttt{templates} (plantillas de proyecto), \texttt{demos} (caché de demos, incluido \texttt{vst3-installers}) y \texttt{plugin-failures.json}; además la caché de formas de onda en \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms}. Los proyectos y \texttt{.yeban.autosave} están en la carpeta que usted eligió y el MSI nunca los toca. Para dejarlo limpio, borre \texttt{\%APPDATA\%\textbackslash yeban} y \texttt{\%LOCALAPPDATA\%\textbackslash yeban} a mano (antes haga copia de \texttt{settings.json} y \texttt{templates}).
+
+
+\subsection{Actualizar la instalación}
+
+Instalar un MSI más nuevo sobre el anterior solo reemplaza \texttt{Program Files\textbackslash Yeban} y el acceso directo del menú Inicio; los ajustes, la biblioteca de muestras, los presets, las plantillas, la caché de demos y sus proyectos se conservan (véase la lista de la subsección anterior), y se recomienda hacer copia de \texttt{settings.json} y \texttt{templates} antes de actualizar. Esto es la actualización de la propia aplicación, algo distinto de la actualización del formato de archivo de proyecto del capítulo 2 (\texttt{schema\_version} / \texttt{min\_reader\_version}). Una nightly de la misma versión también puede instalarse directamente sobre la anterior: la versión está fijada actualmente en 0.0.1 y el instalador permite instalaciones de actualización de la misma versión, por lo que no hace falta desinstalar antes de instalar una nightly más nueva también 0.0.1.
 
 
 \subsection{Primer arranque y la visita guiada}
@@ -289,6 +296,7 @@ Sección & Tema de ayuda \\
 \hline
 Instalación y primer arranque & \texttt{getting-started-install} \\
 Desinstalar y limpiar & \texttt{getting-started-uninstall} \\
+Actualizar la instalación & \texttt{getting-started-upgrade} \\
 Visita guiada & \texttt{getting-started-onboarding} \\
 Barra de menús y barra de transporte & \texttt{interface-transport} \\
 Área de arreglo & \texttt{interface-arrangement} \\

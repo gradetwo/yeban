@@ -54,7 +54,7 @@ Export error, sample-rate mismatch, or missing stem numbers & \emph{Yeban User G
 The easiest route is the nightly installers in the Download table of \texttt{README.md}
 (they track \texttt{main} and are unsigned): an MSI for Windows x86\_64, DMG images for
 macOS (Apple Silicon and Intel), and DEB packages for Linux (x86\_64 and arm64).
-Portable \texttt{.tar.gz} archives and \texttt{SHA256SUMS} are on the nightly release page.
+Portable \texttt{.tar.gz} archives and \texttt{SHA256SUMS} are on the nightly release page. Portable means install-free only; the data is not self-contained: settings, the sample library and the demo cache still go to \texttt{\%APPDATA\%\textbackslash yeban}, and the waveform cache to \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} (redirectable via \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} and similar variables). Deleting the extracted folder does not clear that data; see the cleanup list under ``Uninstalling and cleaning up" below.
 
 \paragraph{Building from source} requires Rust 1.100.1 (pinned by
 \texttt{rust-toolchain.toml}; \texttt{rustup} installs it automatically), a C++
@@ -91,9 +91,11 @@ machine without a display. On a memory-tight machine, build with
 \label{fig:ch01-flow}
 \end{figure}
 
-Double-click behaviour by platform: on Linux (DEB) and macOS, double-clicking a \texttt{.yeban} file opens it in Yeban (see file association in Chapter 2); the Windows MSI registers no extension association, so double-clicking will not open Yeban --- open from inside the app, or associate manually and launch with a bare path. Drag-and-drop follows the same split: on macOS a \texttt{.yeban} file can be dropped straight into the window; on Windows and Linux there is no project drop target today, so a dropped project is refused or simply ignored (only the empty arrangement accepts audio and MIDI).
+Double-click behaviour by platform: on Linux (DEB) and macOS, double-clicking a \texttt{.yeban} file opens it in Yeban (see file association in Chapter 2); the Windows MSI registers no extension association, so double-clicking will not open Yeban --- launch Yeban from the Start menu first, then open the project from inside the app, or associate manually and launch with a bare path. Drag-and-drop follows the same split: on macOS a \texttt{.yeban} file can be dropped straight into the window; on Windows and Linux there is no project drop target today, so a dropped project is refused or simply ignored (only the empty arrangement accepts audio and MIDI).
 
-The Windows MSI installs for \textbf{all users} (\texttt{perMachine}, into \texttt{Program Files\textbackslash Yeban}, which needs administrator rights), so one install serves the whole machine; settings\index{settings} are a different story and exist once per Windows account (\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}) — language, theme, audio and MIDI devices, MIDI learn bindings and window layout all follow the account, so signing in with another Windows account on the same machine means configuring them again. macOS and Linux store settings per account under \texttt{\$HOME} as well; they are not shipped with the installer.
+The Windows MSI installs for \textbf{all users} (\texttt{perMachine}, into \texttt{Program Files\textbackslash Yeban}, which needs administrator rights), so one install serves the whole machine; settings\index{settings} are a different story and exist once per Windows account (\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}) — language, theme, audio and MIDI devices, MIDI learn bindings and window layout all follow the account, so signing in with another Windows account on the same machine means configuring them again. macOS and Linux store settings per account under \texttt{\$HOME} as well; they are not shipped with the installer. The install folder is read-only for standard users, so do not write files into it (projects, exports and presets do not belong there); user data goes under \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}.
+
+On Windows, first launch goes through the Start menu: the MSI creates a shortcut named Yeban in the Yeban folder of the Start menu (Start menu $\to$ Yeban), pointing at \texttt{yeban-app.exe} in the install directory; uninstall removes it. The installer creates no desktop shortcut, and this version offers no autostart and writes no startup entry.
 
 An unsigned MSI triggers SmartScreen on Windows: the \emph{Windows protected your PC} dialog appears first, and you have to choose \emph{More info} $\to$ \emph{Run anyway} to continue. The \texttt{perMachine} install then raises a UAC prompt for administrator rights; a standard account has to enter an administrator password. Both prompts come from the unsigned build and the install scope, not from a damaged package.
 
@@ -101,7 +103,12 @@ The installed build does \emph{not} add its directory to PATH: use the full path
 
 \subsection{Uninstalling and cleaning up}
 
-On Windows open \emph{Settings} $\to$ \emph{Apps} $\to$ \emph{Installed apps} and uninstall Yeban (the \texttt{perMachine} install needs administrator rights). Uninstall removes only \texttt{Program Files\textbackslash Yeban} and the Start-menu shortcut: \texttt{\%APPDATA\%\textbackslash yeban} (\texttt{settings.json}, \texttt{plugin-failures.json}), the \texttt{\%LOCALAPPDATA\%\textbackslash yeban} cache and your project files stay, so reinstalling brings the old settings back. To wipe everything, delete those two directories by hand (back up \texttt{settings.json} first); project files live where you saved them and are never touched by uninstall.
+On Windows open \emph{Settings} $\to$ \emph{Apps} $\to$ \emph{Installed apps} and uninstall Yeban (the \texttt{perMachine} install needs administrator rights). Uninstall removes only \texttt{Program Files\textbackslash Yeban} and the Start-menu shortcut. All of the following stay, so reinstalling brings the old settings back: under \texttt{\%APPDATA\%\textbackslash yeban}, \texttt{settings.json} (including \texttt{settings.json.lock} and \texttt{settings.json.corrupt-*} backups), \texttt{samples} (the roughly 9.4 GiB sample library), \texttt{presets} (user presets), \texttt{templates} (project templates), \texttt{demos} (demo cache, including \texttt{vst3-installers}) and \texttt{plugin-failures.json}; plus the waveform cache in \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms}. Projects and \texttt{.yeban.autosave} live where you saved them and the MSI never touches them. To wipe everything, delete \texttt{\%APPDATA\%\textbackslash yeban} and \texttt{\%LOCALAPPDATA\%\textbackslash yeban} by hand (back up \texttt{settings.json} and \texttt{templates} first).
+
+
+\subsection{Upgrading the installation}
+
+Installing a newer MSI over the old one replaces only \texttt{Program Files\textbackslash Yeban} and the Start-menu shortcut; settings, the sample library, presets, templates, the demo cache and your projects all stay (see the retained list in the previous subsection), and backing up \texttt{settings.json} and \texttt{templates} before upgrading is recommended. This is about upgrading the application itself, a different thing from the project file-format upgrade in chapter 2 (\texttt{schema\_version} / \texttt{min\_reader\_version}). A same-version nightly can also be installed directly over the old one: the version is currently fixed at 0.0.1 and the installer allows same-version upgrade installs, so there is no need to uninstall first before installing a newer nightly that is also 0.0.1.
 
 
 \subsection{First launch and the Guided Tour}
@@ -282,6 +289,7 @@ Section & Help topic \\
 \hline
 Installation and first launch & \texttt{getting-started-install} \\
 Uninstalling and cleaning up & \texttt{getting-started-uninstall} \\
+Upgrading the installation & \texttt{getting-started-upgrade} \\
 Guided Tour & \texttt{getting-started-onboarding} \\
 Menu bar and transport bar & \texttt{interface-transport} \\
 Arrangement area & \texttt{interface-arrangement} \\

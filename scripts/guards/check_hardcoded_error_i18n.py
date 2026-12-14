@@ -34,9 +34,9 @@ ERROR_TOKEN = re.compile(
 I18N_MACRO = re.compile(r"\b(?:tr|trf|etr)!")
 
 # 基线（T-FIX-2019225 第一批修复后读数）：只许降不许升。
-BASELINE_TOTAL = 1177  # lowered 1179->1177: count dropped 2 (yeban-app, mega130 localization), pin the gain so guard_teeth mutation trips again
+BASELINE_TOTAL = 1175  # lowered 1177->1175: count dropped 2 (yeban-app, mega142 save-error i18n), pin the gain so guard_teeth mutation trips again
 BASELINE_BY_CRATE = {
-    "yeban-app": 456,
+    "yeban-app": 454,
     "yeban-mcp": 323,
     "yeban-render": 113,
     "yeban-plugin-host": 91,

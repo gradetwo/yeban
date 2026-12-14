@@ -5894,3 +5894,9 @@ msgstr "Überzählige Bytes nach der Nutzlast"
 
 msgid "最粗层必须只有 1 个桶"
 msgstr "Die gröbste Ebene muss genau 1 Bucket enthalten"
+
+msgid "获取排他写建议锁"
+msgstr "Erwerb der exklusiven Schreib-Advisory-Sperre"
+
+msgid "原子重命名"
+msgstr "atomares Umbenennen"

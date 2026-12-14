@@ -1,5 +1,6 @@
 //! 保存一个 `.yeban` 工程 —— **原子落盘**（`[ARCH-SEC-004]`）的最小实现。
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::Write as _;
@@ -101,8 +102,9 @@ pub enum SaveError {
     Io {
         /// 出问题的路径。
         path: PathBuf,
-        /// 正在做什么（`"写临时文件"` / `"刷盘"` / `"原子重命名"` / `"刷盘目录"`）。
-        action: &'static str,
+        /// 正在做什么（`"写临时文件"` / `"刷盘"` / `"原子重命名"` / `"刷盘目录"`；
+        /// 已本地化的动作名以 owned 形态进来）。
+        action: Cow<'static, str>,
         /// 底层错误。
         source: std::io::Error,
     },
@@ -111,7 +113,7 @@ pub enum SaveError {
         /// 出问题的路径。
         path: PathBuf,
         /// 正在做什么。
-        action: &'static str,
+        action: Cow<'static, str>,
         /// 底层错误（保留 `ErrorKind::PermissionDenied` 供调用方判断）。
         source: std::io::Error,
     },
@@ -174,7 +176,12 @@ pub struct LockHold {
 impl SaveError {
     /// 保存链路的 I/O 错误入口：`PermissionDenied` 单独分类，其余保持 `Io`。
     #[must_use]
-    pub(crate) fn io(path: PathBuf, action: &'static str, source: std::io::Error) -> Self {
+    pub(crate) fn io(
+        path: PathBuf,
+        action: impl Into<Cow<'static, str>>,
+        source: std::io::Error,
+    ) -> Self {
+        let action = action.into();
         if source.kind() == std::io::ErrorKind::PermissionDenied {
             Self::PermissionDenied {
                 path,
@@ -613,7 +620,9 @@ fn acquire_write_lock(path: &Path) -> Result<project_lock::lock::LockGuard, Save
             os,
             spec_id,
         },
-        LockError::Io(source) => SaveError::io(lock_path(path), "获取排他写建议锁", source),
+        LockError::Io(source) => {
+            SaveError::io(lock_path(path), crate::tr!("获取排他写建议锁"), source)
+        }
     })
 }
 
@@ -667,7 +676,11 @@ where
 
     if let Err(source) = std::fs::rename(&temp_path, &path) {
         let _ = std::fs::remove_file(&temp_path);
-        return Err(SaveError::io(path.clone(), "原子重命名", source));
+        return Err(SaveError::io(
+            path.clone(),
+            crate::tr!("原子重命名"),
+            source,
+        ));
     }
 
     #[cfg(unix)]

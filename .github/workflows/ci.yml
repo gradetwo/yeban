@@ -893,7 +893,30 @@ jobs:
           bash scripts/dev/ci-resource-sampler.sh 20 120 &
           SAMPLER=$!
           trap 'kill "$SAMPLER" 2>/dev/null || true' EXIT
-          cargo test -p yeban-app --all-targets --locked --no-fail-fast \
+          # 2026-12-14 run 49206598417 实证：单次 --all-targets 把约 400 个
+          # 测试二进制并行链接，盘从 36G 涨满至 No space left（ld Bus error）。
+          # 与 test --workspace 步同款分批：lib/bins、集成目标每批 25 个、
+          # benches/examples，批间 trim-target 裁剪已链接二进制。
+          cargo test -p yeban-app --lib --bins --locked --no-fail-fast \
+            --features "$features" \
+            2>&1 | tee -a "$RUNNER_TEMP/gate.log"
+          bash scripts/dev/trim-target.sh \
+            || echo "::warning::trim-target 拒绝裁剪 ⇒ 本批未裁剪"
+          mapfile -t app_tests < <(cargo metadata --locked --no-deps --format-version 1 | jq -r --arg feats "$features" '.packages[] | select(.name=="yeban-app") | .targets[] | select(.kind[]=="test") | select(((."required-features" // []) - ($feats | split(","))) | length == 0) | .name' | sort)
+          echo "== 合并特性腿: 集成测试目标 ${#app_tests[@]} 个，每批 25 个 =="
+          for ((start = 0; start < ${#app_tests[@]}; start += 25)); do
+            batch=("${app_tests[@]:start:25}")
+            args=()
+            for t in "${batch[@]}"; do args+=(--test "$t"); done
+            echo "== 合并特性批 $((start / 25 + 1)): ${batch[*]} =="
+            cargo test -p yeban-app "${args[@]}" --locked --no-fail-fast \
+              --features "$features" \
+              2>&1 | tee -a "$RUNNER_TEMP/gate.log"
+            bash scripts/dev/trim-target.sh \
+              || echo "::warning::trim-target 拒绝裁剪 ⇒ 本批未裁剪"
+            df -h . || true
+          done
+          cargo test -p yeban-app --benches --examples --locked --no-fail-fast \
             --features "$features" \
             2>&1 | tee -a "$RUNNER_TEMP/gate.log"
 

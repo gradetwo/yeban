@@ -198,6 +198,8 @@ pub enum SaveOutcome {
     Failed {
         /// 失败发生在哪一步（本地写 / 权威会话 / 没有目标）。
         stage: SaveStage,
+        /// 失败种类（界面据此给专门的下一步指引，T-FIX-2019363）。
+        kind: SaveFailureKind,
         /// 给用户看的完整原因。
         message: String,
     },
@@ -224,6 +226,16 @@ pub enum SaveStage {
     EmbeddedPresets,
 }
 
+/// [`SaveOutcome::Failed`] 的种类：界面下一步指引的唯一分流口径（T-FIX-2019363）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveFailureKind {
+    /// 写盘被系统拒绝（`PermissionDenied`，目标目录只读/受保护）⇒
+    /// 下一步指引查目录可写、换用户可写目录，绝不误导成文件占用。
+    PermissionDenied,
+    /// 其余失败（锁占用 / 容器被拒 / 无目标 / 权威拒绝…）⇒ 通用下一步指引。
+    Other,
+}
+
 /// **用户按保存**的唯一下发点：按"谁是写者"把这次请求送到唯一正确的落点。
 ///
 /// `progress`（T-FIX-2015927）：可选的保存进度钩子，收到打包/写盘阶段百分比
@@ -239,6 +251,7 @@ pub fn dispatch_save(
     let Some(target) = request.target.as_deref() else {
         return SaveOutcome::Failed {
             stage: SaveStage::NoTarget,
+            kind: SaveFailureKind::Other,
             message: "未配置保存路径（这个会话没有磁盘对应物；`--save-as <path>` \
                       可以把当前工程另存为一个容器）"
                 .to_owned(),
@@ -249,6 +262,7 @@ pub fn dispatch_save(
         if !authority.is_writable() {
             return SaveOutcome::Failed {
                 stage: SaveStage::Authority,
+                kind: SaveFailureKind::Other,
                 message: format!(
                     "保存被拒：控制面会话以**只读**形态挂载（`SessionSource::File` / 内存样本），\
                      宿主保存动作与 `yeban_save_project` 走同一个 `read_only` 门 ⇒ \
@@ -275,6 +289,7 @@ pub fn dispatch_save(
             }
             Err(fault) => SaveOutcome::Failed {
                 stage: SaveStage::Authority,
+                kind: SaveFailureKind::Other,
                 message: format!(
                     "保存被权威会话拒绝（目标 {}）: {}",
                     target.display(),
@@ -304,6 +319,11 @@ pub fn dispatch_save(
         },
         Err(error) => SaveOutcome::Failed {
             stage: SaveStage::Local,
+            kind: if matches!(error, SaveError::PermissionDenied { .. }) {
+                SaveFailureKind::PermissionDenied
+            } else {
+                SaveFailureKind::Other
+            },
             message: format!(
                 "本地保存被拒（目标 {}）: {}",
                 target.display(),
@@ -313,7 +333,8 @@ pub fn dispatch_save(
     }
 }
 
-/// 把 `.yeban.lock` 的拒绝原因原样转成人话。
+/// 把 `.yeban.lock` 的拒绝原因原样转成人话；`PermissionDenied` 的九语
+/// 目录可写人话在 [`SaveError`] 的 `Display` 里，此处原样带出不复述。
 fn render_local_error(error: &SaveError) -> String {
     match error {
         SaveError::Locked(hold) => format!(

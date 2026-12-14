@@ -33,7 +33,10 @@ const HEARTBEAT_PERIOD_MS: u64 = 16;
 #[allow(clippy::result_large_err)]
 fn main() -> ExitCode {
     let process_started = std::time::Instant::now();
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // `args_os`：非 Unicode 参数（Windows 未配对代理项、Unix 非法字节）不得 panic；
+    // 路径参数按原字节保留，其余非 Unicode 交给解析器响亮报错（T-FIX-2019358 O3）。
+    let raw_args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let (args, raw_paths) = cli::normalize_os_args(&raw_args);
 
     if let Some(request) = cli::parse_inspect_logic(&args) {
         return match request {
@@ -135,6 +138,10 @@ fn main() -> ExitCode {
             return ExitCode::from(error.exit_code());
         }
     };
+    if let Some(open) = options.open.take() {
+        // 非 Unicode 路径的占位符换回原始 `OsString`（字节不损失）。
+        options.open = Some(cli::restore_raw_path(&open, &raw_paths));
+    }
 
     if matches!(std::env::var("SLINT_BACKEND").as_deref(), Ok("headless")) {
         options.headless = true;

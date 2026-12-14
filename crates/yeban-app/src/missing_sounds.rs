@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::builtin_sounds::{BuiltinSound, builtin_sounds_cached, load_builtin_sounds};
 use crate::cli::Language;
-use crate::sfz_load::{MissingSample, SampleReadFailure, SfzRoots};
+use crate::sfz_load::{MissingSample, SampleReadFailure, SfzRoots, missing_sample_expected_path};
 
 /// 一条轨缺的那件音源。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -620,7 +620,7 @@ fn missing_samples_in(sfz_path: &Path) -> Vec<MissingSample> {
     for (sample, reason) in table.missing {
         if !samples.iter().any(|detail| detail.sample == sample) {
             samples.push(MissingSample {
-                path: sample.clone(),
+                path: missing_sample_expected_path(sfz_path, &sample),
                 sample,
                 reason: SampleReadFailure::Unreadable,
                 detail: format!("未知原因（上游未提供）：{reason}"),

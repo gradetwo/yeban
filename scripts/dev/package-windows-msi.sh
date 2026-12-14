@@ -33,6 +33,8 @@
 # 版本: 根 Cargo.toml 的 [workspace.package] version; MSI 的 ProductVersion
 #   只接受数字形态 ⇒ 剥掉 `-预发布后缀` 再写进 .wxs (工作区现版本 0.0.1 无后缀;
 #   真出现后缀时, MSI 版本与清单版本在此分叉, 发布说明须注明)。
+#   两份 .wxs 的 MajorUpgrade 带 AllowSameVersionUpgrades="yes"
+#   (T-FIX-2019375): 版本固定 0.0.1 期间, 新 nightly MSI 可同版本覆盖升级。
 #
 # 自验 (脚本内, 失败即非零退出):
 #   msiexec /a 管理安装 (只解包不注册) 到临时目录 —— 经 PowerShell

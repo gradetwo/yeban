@@ -57,7 +57,7 @@ Download du \texttt{README.md} du dépôt (ils suivent la branche \texttt{main} 
 ne sont pas signés) : un MSI pour Windows x86\_64, des images DMG pour macOS (Apple
 Silicon et Intel) et des paquets DEB pour Linux (x86\_64 et arm64). Les archives
 \texttt{.tar.gz} portables et les \texttt{SHA256SUMS} se trouvent sur la page des
-versions nightly.
+versions nightly. Portable veut seulement dire sans installation ; les données ne sont pas autonomes : les réglages, la bibliothèque d’échantillons et le cache de démos vont toujours dans \texttt{\%APPDATA\%\textbackslash yeban}, et le cache de formes d’onde dans \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} (redirigeable via \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} et des variables similaires). Supprimer le dossier extrait n’efface pas ces données ; la liste de nettoyage se trouve plus bas, sous « Désinstaller et nettoyer ».
 
 \paragraph{Compiler à partir des sources} Il faut Rust 1.100.1 (fixé par
 \texttt{rust-toolchain.toml} ; \texttt{rustup} l'installe automatiquement), un
@@ -94,9 +94,11 @@ construisez avec \texttt{cargo build --profile release-small -p yeban-app}.
 \label{fig:ch01-flow}
 \end{figure}
 
-Ouverture par double-clic selon la plateforme : sous Linux (DEB) et macOS, double-cliquer un fichier \texttt{.yeban} l'ouvre dans Yeban (voir l'association de fichiers au chapitre 2) ; le MSI Windows n'enregistre aucune association d'extension, le double-clic n'ouvrira donc pas Yeban --- ouvrez depuis l'application, ou associez manuellement puis lancez avec un chemin nu. Le glisser-déposer suit la même répartition : sous macOS, un fichier \texttt{.yeban} peut être déposé directement dans la fenêtre ; sous Windows et Linux il n'y a aujourd'hui aucune cible pour les projets, un projet déposé est donc refusé ou simplement ignoré (seul l'arrangement vide accepte l'audio et le MIDI).
+Ouverture par double-clic selon la plateforme : sous Linux (DEB) et macOS, double-cliquer un fichier \texttt{.yeban} l'ouvre dans Yeban (voir l'association de fichiers au chapitre 2) ; le MSI Windows n'enregistre aucune association d'extension, le double-clic n'ouvrira donc pas Yeban --- lancez d'abord Yeban depuis le menu Démarrer, puis ouvrez le projet depuis l'application, ou associez manuellement puis lancez avec un chemin nu. Le glisser-déposer suit la même répartition : sous macOS, un fichier \texttt{.yeban} peut être déposé directement dans la fenêtre ; sous Windows et Linux il n'y a aujourd'hui aucune cible pour les projets, un projet déposé est donc refusé ou simplement ignoré (seul l'arrangement vide accepte l'audio et le MIDI).
 
-Le MSI Windows installe pour \textbf{tous les utilisateurs} (\texttt{perMachine}, dans \texttt{Program Files\textbackslash Yeban}, ce qui exige les droits d’administrateur) : une seule installation sert toute la machine ; les réglages\index{réglages} sont en revanche stockés une fois par compte Windows (\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}) — langue, thème, périphériques audio et MIDI, affectations MIDI learn et disposition des fenêtres suivent le compte, donc un autre compte Windows sur la même machine doit tout reconfigurer. Sous macOS et Linux, les réglages sont eux aussi rangés par compte dans \texttt{\$HOME} ; ils ne sont pas livrés avec l’installeur.
+Le MSI Windows installe pour \textbf{tous les utilisateurs} (\texttt{perMachine}, dans \texttt{Program Files\textbackslash Yeban}, ce qui exige les droits d’administrateur) : une seule installation sert toute la machine ; les réglages\index{réglages} sont en revanche stockés une fois par compte Windows (\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}) — langue, thème, périphériques audio et MIDI, affectations MIDI learn et disposition des fenêtres suivent le compte, donc un autre compte Windows sur la même machine doit tout reconfigurer. Sous macOS et Linux, les réglages sont eux aussi rangés par compte dans \texttt{\$HOME} ; ils ne sont pas livrés avec l’installeur. Le dossier d’installation est en lecture seule pour les utilisateurs standard : n’y écrivez pas de fichiers (projets, exports et préréglages n’y ont pas leur place) ; les données utilisateur vont sous \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}.
+
+Sous Windows, le premier lancement passe par le menu Démarrer : le MSI crée un raccourci nommé Yeban dans le dossier Yeban du menu Démarrer (menu Démarrer $\to$ Yeban), pointant vers \texttt{yeban-app.exe} dans le dossier d'installation ; la désinstallation le supprime. L'installeur ne crée aucun raccourci sur le bureau, et cette version ne propose aucun démarrage automatique et n'écrit aucune entrée de démarrage.
 
 Un MSI non signé déclenche d’abord SmartScreen sous Windows : la boîte \emph{Windows a protégé votre ordinateur} apparaît, et il faut choisir \emph{Informations complémentaires} $\to$ \emph{Exécuter quand même} pour continuer. L’installation \texttt{perMachine} demande ensuite une élévation UAC ; un compte standard doit saisir un mot de passe administrateur. Ces deux avertissements viennent de l’absence de signature et de la portée de l’installation, pas d’un paquet abîmé.
 
@@ -104,7 +106,12 @@ La version installée n’ajoute \emph{pas} son dossier au PATH : en ligne de co
 
 \subsection{Désinstaller et nettoyer}
 
-Sous Windows, ouvrez \emph{Paramètres} $\to$ \emph{Applications} $\to$ \emph{Applications installées} et désinstallez Yeban (l’installation \texttt{perMachine} exige les droits d’administrateur). La désinstallation ne supprime que \texttt{Program Files\textbackslash Yeban} et le raccourci du menu Démarrer : \texttt{\%APPDATA\%\textbackslash yeban} (\texttt{settings.json}, \texttt{plugin-failures.json}), le cache \texttt{\%LOCALAPPDATA\%\textbackslash yeban} et vos projets restent, donc une réinstallation retrouve les anciens réglages. Pour tout effacer, supprimez ces deux dossiers à la main (sauvegardez \texttt{settings.json} d’abord) ; vos projets sont dans le dossier que vous avez choisi et la désinstallation n’y touche jamais.
+Sous Windows, ouvrez \emph{Paramètres} $\to$ \emph{Applications} $\to$ \emph{Applications installées} et désinstallez Yeban (l’installation \texttt{perMachine} exige les droits d’administrateur). La désinstallation ne supprime que \texttt{Program Files\textbackslash Yeban} et le raccourci du menu Démarrer. Tout ce qui suit reste, donc une réinstallation retrouve les anciens réglages : dans \texttt{\%APPDATA\%\textbackslash yeban}, \texttt{settings.json} (y compris \texttt{settings.json.lock} et les sauvegardes \texttt{settings.json.corrupt-*}), \texttt{samples} (la bibliothèque d’échantillons d’environ 9.4 GiB), \texttt{presets} (presets utilisateur), \texttt{templates} (modèles de projet), \texttt{demos} (cache de démos, y compris \texttt{vst3-installers}) et \texttt{plugin-failures.json} ; plus le cache de formes d’onde dans \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms}. Vos projets et \texttt{.yeban.autosave} sont dans le dossier que vous avez choisi et le MSI n’y touche jamais. Pour tout effacer, supprimez \texttt{\%APPDATA\%\textbackslash yeban} et \texttt{\%LOCALAPPDATA\%\textbackslash yeban} à la main (sauvegardez d’abord \texttt{settings.json} et \texttt{templates}).
+
+
+\subsection{Mettre à jour l'installation}
+
+Installer un MSI plus récent par-dessus l’ancien ne remplace que \texttt{Program Files\textbackslash Yeban} et le raccourci du menu Démarrer ; les réglages, la bibliothèque d’échantillons, les presets, les modèles, le cache de démos et vos projets restent (voir la liste de la sous-section précédente), et il est recommandé de sauvegarder \texttt{settings.json} et \texttt{templates} avant la mise à jour. Il s’agit de la mise à jour de l’application elle-même, autre chose que la mise à jour du format de fichier de projet du chapitre 2 (\texttt{schema\_version} / \texttt{min\_reader\_version}). Une nightly de même version peut aussi s'installer directement par-dessus l'ancienne : la version est actuellement fixée à 0.0.1 et l'installateur autorise les mises à niveau de même version, il n'est donc pas nécessaire de désinstaller avant d'installer une nightly plus récente également en 0.0.1.
 
 
 \subsection{Premier lancement et visite guidée}
@@ -299,6 +306,7 @@ Section & Rubrique d'aide \\
 \hline
 Installation et premier lancement & \texttt{getting-started-install} \\
 Désinstaller et nettoyer & \texttt{getting-started-uninstall} \\
+Mettre à jour l'installation & \texttt{getting-started-upgrade} \\
 Premier lancement et visite guidée & \texttt{getting-started-onboarding} \\
 Barre de menus et barre de transport & \texttt{interface-transport} \\
 Zone d'arrangement & \texttt{interface-arrangement} \\

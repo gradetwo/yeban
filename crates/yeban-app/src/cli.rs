@@ -2166,14 +2166,79 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
+/// 非 Unicode 路径参数的进程内占位符前后缀（只在 `normalize_os_args` 与
+/// [`restore_raw_path`] 之间往返，绝不进用户可见文案）。
+const RAW_PATH_TAG: char = '\u{1}';
+
+/// 把 `std::env::args_os` 收来的原始参数折成可解析的文本参数（T-FIX-2019358 O3）。
+///
+/// `std::env::args()` 遇到非 Unicode 参数会 **panic**（Windows 上未配对的 UTF-16 代理项、
+/// Unix 上的非法字节都算），双击打开这类工程文件时进程会直接崩。这里分三路处置：
+/// 有效 UTF-8 原样保留；非 Unicode 且确实是磁盘上的 `.yeban` 工程（裸路径或 `--open` 的值）
+/// 换成占位符并由 [`restore_raw_path`] 换回原 `OsString`，路径字节不损失；其余非 Unicode
+/// 参数按 lossy 文本交给解析器，由既有「未知参数／取值非法」分支响亮报错。
+#[must_use]
+pub fn normalize_os_args(raw: &[std::ffi::OsString]) -> (Vec<String>, Vec<(String, PathBuf)>) {
+    let mut args = Vec::with_capacity(raw.len());
+    let mut raw_paths: Vec<(String, PathBuf)> = Vec::new();
+    for (index, arg) in raw.iter().enumerate() {
+        if let Some(text) = arg.to_str() {
+            args.push(text.to_owned());
+            continue;
+        }
+        let path = Path::new(arg);
+        if looks_like_project_path_os(path) {
+            let marker = format!("{RAW_PATH_TAG}{index}{RAW_PATH_TAG}.yeban");
+            args.push(marker.clone());
+            raw_paths.push((marker, path.to_path_buf()));
+        } else {
+            args.push(arg.to_string_lossy().into_owned());
+        }
+    }
+    (args, raw_paths)
+}
+
+/// 把 [`normalize_os_args`] 的占位符换回原路径；普通文本参数原样返回。
+#[must_use]
+pub fn restore_raw_path(path: &Path, raw_paths: &[(String, PathBuf)]) -> PathBuf {
+    match path.to_str() {
+        Some(text) => raw_paths
+            .iter()
+            .find(|(marker, _)| marker == text)
+            .map_or_else(|| path.to_path_buf(), |(_, raw)| raw.clone()),
+        None => path.to_path_buf(),
+    }
+}
+
+/// 非 Unicode 参数像不像工程路径：只看「不以 `-` 开头 + `.yeban` 后缀」，**不查磁盘**。
+///
+/// 故意不要求 `is_file`：路径读不到时交给工程装载器报「打开失败」，而不是被当成
+/// 未知参数——两者都响亮，后者会误导用户（T-FIX-2019358 O3）。
+fn looks_like_project_path_os(path: &Path) -> bool {
+    let name_starts_like_switch = path.to_string_lossy().starts_with('-');
+    !name_starts_like_switch
+        && path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("yeban"))
+}
+
 /// 文件关联/裸路径入口：argv 里直接给 `.yeban` 工程路径（**平台无关**）。
 ///
 /// macOS 由 LaunchServices 传入，Windows 由用户手动关联 `.yeban` 后双击传入，
 /// Linux 由桌面文件关联传入；三条路都走这里，别按平台删退路（T-FIX-2019287 F3）。
 fn is_launchable_project_path(raw: &str) -> bool {
+    // 非 Unicode 工程路径此时是 [`normalize_os_args`] 放的占位符，磁盘上没有这个文件；
+    // 它在 [`restore_raw_path`] 被换成原始 `OsString` 之前不会被打开（T-FIX-2019358 O3）。
+    if is_raw_path_marker(raw) {
+        return true;
+    }
     !raw.starts_with('-')
         && raw.to_ascii_lowercase().ends_with(".yeban")
         && Path::new(raw).is_file()
+}
+
+fn is_raw_path_marker(raw: &str) -> bool {
+    raw.starts_with(RAW_PATH_TAG) && raw.ends_with(".yeban")
 }
 
 /// 把路径变成绝对、消掉 `.` / `..` 的**词法**形式（不解析符号链接）。
@@ -2283,9 +2348,16 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
     let mut cursor = 0;
     while cursor < args.len() {
         let raw = args[cursor].as_str();
-        let (name, inline) = match raw.split_once('=') {
-            Some((name, value)) => (name, Some(value.to_owned())),
-            None => (raw, None),
+        // T-FIX-2019381：先认整串裸路径，再决定是否按 `=` 拆开关。裸路径本身可以含 `=`，
+        // 例如 `C:\A=B\song.yeban` 或 `song=live.yeban`；先拆只剩 `=` 左边，既不以
+        // `.yeban` 结尾也匹配不上任何开关，只能报 UnknownArgument。
+        let (name, inline) = if is_launchable_project_path(raw) {
+            (raw, None)
+        } else {
+            match raw.split_once('=') {
+                Some((name, value)) => (name, Some(value.to_owned())),
+                None => (raw, None),
+            }
         };
         match name {
             "--headless" => {
@@ -6735,6 +6807,103 @@ mod t2016584_tests {
 }
 
 #[cfg(test)]
+mod t2019358_tests {
+    //! T-FIX-2019358 O3：非 Unicode 参数不 panic；空格/中文路径照常打开。
+
+    use super::*;
+    use std::ffi::OsString;
+
+    fn temp_project(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("yeban-19358-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("fixture dir");
+        let path = dir.join(name);
+        std::fs::write(&path, b"fixture").expect("fixture file");
+        path
+    }
+
+    #[test]
+    fn space_and_cjk_bare_paths_open() {
+        for name in ["my project.yeban", "我的 工程.yeban"] {
+            let path = temp_project(name);
+            let raw: Vec<OsString> = vec![path.clone().into_os_string()];
+            let (args, raw_paths) = normalize_os_args(&raw);
+            let options = parse(&args).expect("bare project path must parse");
+            let open = restore_raw_path(&options.open.expect("open set"), &raw_paths);
+            assert_eq!(open, path);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn non_unicode_project_path_is_kept_byte_exact() {
+        use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
+        let dir = std::env::temp_dir().join(format!("yeban-19358-raw-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("fixture dir");
+        let mut name = b"bad-\xff-project-".to_vec();
+        name.extend_from_slice(format!("{}.yeban", std::process::id()).as_bytes());
+        let path = dir.join(std::ffi::OsStr::from_bytes(&name));
+        std::fs::write(&path, b"fixture").expect("fixture file");
+
+        let raw: Vec<OsString> = vec![path.clone().into_os_string()];
+        let (args, raw_paths) = normalize_os_args(&raw);
+        assert_eq!(args.len(), 1, "one argument in, one argument out");
+        let options = parse(&args).expect("non-unicode project path must parse, not panic");
+        let open = restore_raw_path(&options.open.expect("open set"), &raw_paths);
+        let restored: Vec<u8> = open.as_os_str().to_os_string().into_vec();
+        let expected: Vec<u8> = path.as_os_str().to_os_string().into_vec();
+        assert_eq!(restored, expected, "path bytes must survive unchanged");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn non_unicode_option_is_rejected_loudly() {
+        use std::os::unix::ffi::OsStringExt as _;
+        let raw: Vec<OsString> = vec![OsString::from_vec(b"--lang=\xff".to_vec())];
+        let (args, raw_paths) = normalize_os_args(&raw);
+        assert!(raw_paths.is_empty(), "an option is not a path");
+        let error = parse(&args).expect_err("non-unicode option must fail loudly");
+        assert!(
+            matches!(
+                error,
+                ParseError::UnknownArgument(_) | ParseError::UnknownLanguage(_)
+            ),
+            "unexpected error variant: {error:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn missing_non_unicode_project_path_reaches_the_loader() {
+        use std::os::unix::ffi::OsStringExt as _;
+        let raw: Vec<OsString> = vec![OsString::from_vec(
+            b"/tmp/does-not-exist-\xfe.yeban".to_vec(),
+        )];
+        let (args, raw_paths) = normalize_os_args(&raw);
+        let options = parse(&args).expect("a .yeban path must reach the loader, not the parser");
+        let open = restore_raw_path(&options.open.expect("open set"), &raw_paths);
+        assert!(
+            !open.to_string_lossy().contains(RAW_PATH_TAG),
+            "placeholder must be replaced by the original path"
+        );
+    }
+
+    #[test]
+    fn ascii_arguments_pass_through_untouched() {
+        let raw: Vec<OsString> = ["--headless", "--lang=en-US"]
+            .iter()
+            .map(OsString::from)
+            .collect();
+        let (args, raw_paths) = normalize_os_args(&raw);
+        assert_eq!(
+            args,
+            vec!["--headless".to_owned(), "--lang=en-US".to_owned()]
+        );
+        assert!(raw_paths.is_empty());
+        assert!(parse(&args).expect("plain args parse").headless);
+    }
+}
+
+#[cfg(test)]
 mod t2019226_tests {
     use super::*;
     use crate::input::{Focus, LogicalKey};
@@ -6814,5 +6983,57 @@ mod t2019226_tests {
             "{}",
             browser.label
         );
+    }
+}
+
+#[cfg(test)]
+mod t2019381_tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    /// T-FIX-2019381 O5：裸路径本身可以含 `=`，整串先按裸路径认，再谈拆开关。
+    fn equal_sign_project(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-cli-19381-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, b"").unwrap();
+        path
+    }
+
+    #[test]
+    fn bare_path_containing_equal_sign_opens_instead_of_unknown_argument() {
+        let path = equal_sign_project("song=live.yeban");
+        let parsed = parse(&args(&[path.to_str().unwrap()])).expect("裸路径含 = 须被接受");
+        assert_eq!(parsed.open.as_deref(), Some(path.as_path()));
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn flag_value_with_equal_sign_still_splits_and_unknown_flags_still_shout() {
+        let path = equal_sign_project("A=B.yeban");
+        let parsed = parse(&args(&[
+            "--open",
+            path.to_str().unwrap(),
+            "--log-file=/tmp/x.log",
+        ]))
+        .expect("--open 路径与 --flag=value 并存须解析");
+        assert_eq!(parsed.open.as_deref(), Some(path.as_path()));
+        assert_eq!(parsed.log_file.as_deref(), Some(Path::new("/tmp/x.log")));
+        let error = parse(&args(&["--no-such-flag=1"])).expect_err("未知开关须响亮报错");
+        assert_eq!(
+            error,
+            ParseError::UnknownArgument("--no-such-flag".to_owned())
+        );
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }

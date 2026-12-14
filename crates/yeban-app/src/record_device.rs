@@ -181,23 +181,61 @@ impl InputBackendHealthReader for () {
 const fn assert_send<T: Send>() {}
 const _: () = assert_send::<InputStreamHandle>();
 
+/// ⭐ **输入设备选择源**（T-FIX-2019364）：每次开流现读当前选择
+/// （`None` = 系统默认），⛔ 不在构造期捕获——启动时捕获具名设备会让
+/// 「设置 → 音频」改选后下一次录音仍打开旧设备。`Send + Sync` 是因为
+/// 面板测试流在后台线程开流。
+pub type InputDeviceSelection = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
 /// ⭐ **产品实现：真设备源**（选定的输入设备 ⇒ `f32` 输入流 ⇒ `play()`）。
-#[derive(Debug, Clone, Default)]
+#[derive(Clone)]
 pub struct DeviceInputFactory {
-    /// ⭐ 用户在「设置 → 音频」里选定的输入设备名（T-FIX-71）；
-    device_name: Option<String>,
+    /// ⭐ 当前输入设备选择源（T-FIX-71 / T-FIX-2019364）：开流那一刻现读。
+    selection: InputDeviceSelection,
     /// ⭐ 输入监听交接的抽头（T-FIX-2005449）：宿主在构造期建好、经
     monitor_tap: Option<Arc<InputMonitorTap>>,
 }
 
+impl std::fmt::Debug for DeviceInputFactory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeviceInputFactory")
+            .field("device_name", &self.device_name())
+            .field("monitor_tap", &self.monitor_tap)
+            .finish()
+    }
+}
+
+impl Default for DeviceInputFactory {
+    fn default() -> Self {
+        Self::with_device_name(None)
+    }
+}
+
 impl DeviceInputFactory {
-    /// 带设备选择的工厂（T-FIX-71）：`device_name` 来自设置里存过的
+    /// 带固定设备选择的工厂（T-FIX-71）：面板测试流 / 监听探针每次重开
+    /// 都按当刻选择新建，固定捕获即当刻事实。
     #[must_use]
     pub fn with_device_name(device_name: Option<String>) -> Self {
+        Self::with_selection(Arc::new(move || device_name.clone()))
+    }
+
+    /// 带可更新选择源的工厂（T-FIX-2019364）：判据注入共享格，改选后
+    /// 同一工厂的下一次开流即走新设备。
+    #[must_use]
+    pub fn with_selection(selection: InputDeviceSelection) -> Self {
         Self {
-            device_name,
+            selection,
             monitor_tap: None,
         }
+    }
+
+    /// ⭐ **生产录音工厂**（T-FIX-2019364）：选择源是设置里存过的
+    /// `audio_input_device`，每次开流现读——面板改选经
+    /// `save_audio_devices_async` 同步更新设置缓存，故下一次录音即按
+    /// 新输入生效（手册 ch11 口径），与面板测试流同一来源。
+    #[must_use]
+    pub fn following_stored_selection() -> Self {
+        Self::with_selection(Arc::new(|| crate::settings::load().audio_input_device))
     }
 
     /// 接上输入监听交接的抽头（T-FIX-2005449；宿主调，见
@@ -218,10 +256,10 @@ impl DeviceInputFactory {
         ))
     }
 
-    /// 本工厂打开输入流时要用的设备名（`None` = 系统默认）。
+    /// 本工厂**下一次开流**要用的设备名（现读选择源；`None` = 系统默认）。
     #[must_use]
-    pub fn device_name(&self) -> Option<&str> {
-        self.device_name.as_deref()
+    pub fn device_name(&self) -> Option<String> {
+        (self.selection)()
     }
     /// 报告行 / 判据用的如实文案。
     pub const LABEL: &'static str = "device-input-stream";
@@ -257,8 +295,20 @@ fn device_ring(options: &RecordOptions, channels: u16) -> (RecordSender, RecordR
     record_channel(options.capacity_frames.max(1), channels.max(1))
 }
 
+/// 开流失败文案里点名的目标设备（T-FIX-2019364：响亮报错须点名设备）。
+fn input_device_label(device_name: Option<&str>) -> String {
+    match device_name {
+        Some(name) => format!("具名输入设备「{name}」"),
+        None => "系统默认输入设备".to_owned(),
+    }
+}
+
 impl InputSourceFactory for DeviceInputFactory {
     fn open(&self, options: &RecordOptions) -> Result<Box<dyn InputSource + Send>, String> {
+        // T-FIX-2019364：起录这一刻现读选择，一条 take 内固定（重建也用它），
+        // 改选只影响下一次录音，⛔ 不中途换设备。
+        let device_name = self.device_name();
+        let device_label = input_device_label(device_name.as_deref());
         let requested = options.channels.max(1);
         let (sender, receiver) = device_ring(options, requested);
         let (monitor_producer, monitor_receiver) = match self.monitor_pair(requested) {
@@ -269,9 +319,9 @@ impl InputSourceFactory for DeviceInputFactory {
             &Self::engine_config_for(options, requested),
             sender,
             monitor_producer,
-            self.device_name.as_deref(),
+            device_name.as_deref(),
         )
-        .map_err(|error| format!("打开输入设备失败（{error}）"))?;
+        .map_err(|error| format!("打开{device_label}失败（{error}）"))?;
         let negotiated = *handle.negotiated();
         let (receiver, handle, negotiated, monitor_receiver) = if negotiated.channels.max(1)
             == requested
@@ -290,9 +340,9 @@ impl InputSourceFactory for DeviceInputFactory {
                 &Self::engine_config_for(options, channels),
                 sender,
                 monitor_producer,
-                self.device_name.as_deref(),
+                device_name.as_deref(),
             )
-            .map_err(|error| format!("按设备协商到的 {channels} 声道重开输入流失败（{error}）"))?;
+            .map_err(|error| format!("按{device_label}的 {channels} 声道重开失败（{error}）"))?;
             let again = *handle.negotiated();
             if again.channels.max(1) != channels
                 || again.sample_rate != negotiated.sample_rate
@@ -313,7 +363,7 @@ impl InputSourceFactory for DeviceInputFactory {
         };
         handle
             .play()
-            .map_err(|error| format!("启动输入流失败（{error}）"))?;
+            .map_err(|error| format!("启动{device_label}的输入流失败（{error}）"))?;
         if let (Some(tap), Some(receiver)) = (self.monitor_tap.as_ref(), monitor_receiver) {
             tap.offer(receiver);
         }
@@ -328,7 +378,8 @@ impl InputSourceFactory for DeviceInputFactory {
             negotiated.channels,
         ));
         let rebuild_options = *options;
-        let rebuild_device = self.device_name.clone();
+        let rebuild_device = device_name.clone();
+        let rebuild_label = device_label.clone();
         let expected = negotiated;
         let rebuild_tap = self.monitor_tap.clone();
         source.attach_supervisor(
@@ -354,7 +405,7 @@ impl InputSourceFactory for DeviceInputFactory {
                         monitor_producer,
                         rebuild_device.as_deref(),
                     )
-                    .map_err(|error| format!("重建输入流失败（{error}）"))?;
+                    .map_err(|error| format!("重建{rebuild_label}的输入流失败（{error}）"))?;
                     let again = *handle.negotiated();
                     if again.channels.max(1) != channels
                         || again.sample_rate != expected.sample_rate
@@ -371,9 +422,9 @@ impl InputSourceFactory for DeviceInputFactory {
                             expected.source_rate
                         ));
                     }
-                    handle
-                        .play()
-                        .map_err(|error| format!("重建后启动输入流失败（{error}）"))?;
+                    handle.play().map_err(|error| {
+                        format!("重建后启动{rebuild_label}的输入流失败（{error}）")
+                    })?;
                     if let (Some(tap), Some(receiver)) = (rebuild_tap.as_ref(), monitor_receiver) {
                         tap.offer(receiver);
                     }
@@ -734,17 +785,24 @@ pub fn input_factory_with_selection_and_tap(
 }
 
 /// ⭐ **产品默认的输入源工厂**：真设备源（`YEBAN_RECORD_SOURCE=silence` ⇒ 显式静音腿）。
+///
+/// T-FIX-2019364：⛔ 不在启动时捕获已存设备名——工厂跟随已存选择，
+/// 每次开流现读，改选具名输入后下一次录音即走新设备。
 #[must_use]
 pub fn default_input_factory() -> Rc<dyn InputSourceFactory> {
     let selector = std::env::var(RECORD_SOURCE_ENV).ok();
-    let stored = crate::settings::load();
-    input_factory_with_selection(selector.as_deref(), stored.audio_input_device)
+    match selector.as_deref().map(str::trim) {
+        Some("silence") => Rc::new(SilenceFactory),
+        _ => Rc::new(DeviceInputFactory::following_stored_selection()),
+    }
 }
 
 /// ⭐ 同 [`default_input_factory`]，外加**输入监听交接的抽头**
 #[must_use]
 pub fn default_input_factory_with_tap(tap: Arc<InputMonitorTap>) -> Rc<dyn InputSourceFactory> {
     let selector = std::env::var(RECORD_SOURCE_ENV).ok();
-    let stored = crate::settings::load();
-    input_factory_with_selection_and_tap(selector.as_deref(), stored.audio_input_device, tap)
+    match selector.as_deref().map(str::trim) {
+        Some("silence") => Rc::new(SilenceFactory),
+        _ => Rc::new(DeviceInputFactory::following_stored_selection().with_monitor_tap(tap)),
+    }
 }

@@ -20,7 +20,7 @@ use std::rc::Rc;
 
 use yeban_app::bridge::ViewState;
 use yeban_app::host::{self, ProductionLoop};
-use yeban_app::save_action::{SaveOutcome, SaveStage};
+use yeban_app::save_action::{SaveFailureKind, SaveOutcome, SaveStage};
 use yeban_app::scene::DemoScene;
 use yeban_app::ui::MainWindow;
 use yeban_ui_test_port::render::LivePort;
@@ -61,6 +61,7 @@ fn saved_outcome() -> SaveOutcome {
 fn failed_outcome() -> SaveOutcome {
     SaveOutcome::Failed {
         stage: SaveStage::Local,
+        kind: SaveFailureKind::Other,
         message: "磁盘只读（ro mount）".to_owned(),
     }
 }

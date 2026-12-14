@@ -1,6 +1,7 @@
 chapter	section	anchor
 01	Installation et premier lancement	getting-started-install
 01	Désinstaller et nettoyer	getting-started-uninstall
+01	Mettre à jour l'installation	getting-started-upgrade
 01	Premier lancement et visite guidée	getting-started-onboarding
 01	Barre de menus et barre de transport	interface-transport
 01	Zone d'arrangement	interface-arrangement

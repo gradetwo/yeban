@@ -32,11 +32,11 @@
 
 拖放路由按扩展名判定（大小写不敏感，不按内容猜）：\texttt{.yeban} 是打开工程、不是导入；七种音频扩展 \texttt{.wav} / \texttt{.wave} / \texttt{.flac} / \texttt{.ogg} / \texttt{.aif} / \texttt{.aiff} / \texttt{.aifc} 与 \texttt{.mid} / \texttt{.midi} 走导入；无扩展名及其它扩展（如 \texttt{.musicxml} / \texttt{.mxl} / \texttt{.sfz} / \texttt{.logicx} / \texttt{.als} / \texttt{.mp3}）响亮拒绝并点名扩展。MCP 侧对应工具名与 \texttt{yeban\_import\_midi} 同列登记：\texttt{yeban\_import\_musicxml}、\texttt{yeban\_import\_audio}、\texttt{yeban\_export\_midi}。
 
-命令行也可以直接打开：\texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <路径>}（安装包版不写 PATH；先 cd 进安装目录或把该目录加入 PATH 后，才可用裸 \texttt{yeban-app}）。
+命令行也可以直接打开：\texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <路径>}（安装包版不写 PATH；先 cd 进安装目录或把该目录加入 PATH 后，才可用裸 \texttt{yeban-app}）。 工程路径含空格时须用 shell 引号包住整个路径再传给 \texttt{--open}（程序收到的是 shell 已分好的参数，不会替你剥引号）；相对路径按启动进程的当前目录解析；中文等合法 Unicode 路径受支持，可直接打开与保存。
 
 \screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息、原生预设库九项}
 
-文件关联与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%F}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。Windows MSI 没有 ProgId／扩展名关联，双击不会用夜半打开：请从应用内打开，或在系统里手动关联后以裸路径启动（\texttt{"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe" <路径>.yeban}；MSI 没有把安装目录写进 PATH，默认 shell 里直接敲 \texttt{yeban-app} 解析不到，所以要么写完整路径，要么先 \texttt{cd} 进安装目录再执行）。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。手动关联步骤：打开「设置→应用→默认应用」，按文件类型把 \texttt{.yeban} 关联到 \texttt{yeban-app.exe}（填完整路径）；或用 \texttt{reg add} 写 ProgId：先 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash .yeban" /ve /d Yeban.Project /f}，再 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash Yeban.Project\textbackslash shell\textbackslash open\textbackslash command" /ve /d "\textbackslash"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textbackslash" \textbackslash"\%1\textbackslash"" /f}。安装路径含空格时引号不能省，\texttt{"\%1"} 必须带引号，双击路径带空格的工程才打得开。
+文件关联与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%f}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。便携版（\texttt{.tar.gz}）同样不注册 \texttt{.yeban} 关联，双击不会用夜半打开：解包后从应用内打开，或用裸路径启动。Windows MSI 已注册 ProgId \texttt{Yeban.Project} 与 \texttt{.yeban} 扩展名关联（per-machine，随卸载清理），双击 \texttt{.yeban} 用夜半打开。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。 便携版或关联损坏时的修复路径：打开「设置→应用→默认应用」，按文件类型把 \texttt{.yeban} 关联到 \texttt{yeban-app.exe}（填完整路径）；或用 \texttt{reg add} 写 ProgId：先 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash .yeban" /ve /d Yeban.Project /f}，再 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash Yeban.Project\textbackslash shell\textbackslash open\textbackslash command" /ve /d "\textbackslash"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textbackslash" \textbackslash"\%1\textbackslash"" /f}。安装路径含空格时引号不能省，\texttt{"\%1"} 必须带引号。
 
 拖放打开：macOS 的窗口接了原生拖放桥，把 \texttt{.yeban} 拖进窗口就直接打开工程，拖入音频走后台导入，拖入 MIDI 走空态导入，其它后缀会响亮拒绝并列出可接受的扩展名；工程与音频、MIDI 是三条互不替代的路由。Windows 与 Linux 目前只有编曲区空态那一个落点（\texttt{arrangement-empty-drop-zone}），它只收音频与 MIDI，拖入 \texttt{.yeban} 会被拒绝并提示「只接受这些扩展名（音频 + MIDI）」；工程里已有轨道时连这个落点也没有，拖工程文件不会有任何反应。
 
@@ -91,9 +91,9 @@
 
 保存选项三入口口径不同：MCP \texttt{yeban\_save\_project} 有 \texttt{force}（忽略无改动短路、强制写盘）、\texttt{path} 另存为（目标已存在报 \texttt{CONFLICT}、绝不覆盖）与 \texttt{includeUserPresets}（缺省 true，内嵌用户预制）；CLI 只有 \texttt{--save-as}，无 force、无预制开关；GUI 恒内嵌用户预制，另存为走文件对话框、覆盖须经确认。保存时还会取工程文件的排他写建议锁（\texttt{.yeban.lock}）：另一会话正开着同一工程时拒写并报 \texttt{SaveError::Locked}，点名锁文件、持有者与模式——这是正确行为，正解是等对方退出，不要删锁文件绕过。
 
-校验口径：界面保存走 \texttt{parse\_save\_path} 的全套解析（剥引号、归一分隔符、保留名/长度/非法字符校验）；CLI 的 \texttt{--save-as} 收参后直接交给归档写盘，不过这套解析——命令行给的名字能否被系统接受由写盘结果决定，失败时报路径与底层错误，不做别名改写。
+校验口径：界面保存走 \texttt{parse\_save\_path} 的全套解析（剥引号、归一分隔符、保留名/长度/非法字符校验）；CLI 的 \texttt{--save-as} 在 Windows 上收参时同样走这套解析校验（与界面同一规则），非 Windows 平台原样直通；MCP 保存不过这套解析，写盘时自动规范化长路径（见下）。校验或写盘失败时报路径与底层错误，不做别名改写。
 
-录音进行中，保存与另存为会被直接拒绝（\texttt{refuse\_save\_while\_recording}），不会排队等录音结束；先停录再保存。另存为的对话框默认文件名取当前落点文件名，没有落点时取工程标题（未命名工程预填本地化名）；所选名字缺扩展名时自动补 \texttt{.yeban}。覆盖确认按平台与入口分层：Windows 原生另存为对话框带 \texttt{OFN\_OVERWRITEPROMPT}，选到已存在的文件时系统先问一次；对话框返回后应用还会再弹一次「已存在。要覆盖它吗？」，宿主层确认文案统一写成「要用一份新的空白工程覆盖它吗？」——即便覆盖的是已有工程也这么写。因此 Windows 上可能连问两次，选回当前落点也不会跳过；文案与实际对象可能不一致，按「覆盖」理解即可。取消对话框或当前环境没有可用对话框时，界面都会给出可见反馈（「另存为已取消」或「另存为失败：没有可用的文件对话框」），工程仍未保存到磁盘，不会静默无事。本机设置本体是配置目录下的 \texttt{settings.json}：macOS 在 \texttt{\textasciitilde/Library/Application Support/yeban/}，Windows 在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}，Linux 在 \texttt{\$XDG\_CONFIG\_HOME}（未设时 \texttt{\textasciitilde/.config}）下的 \texttt{yeban/}；可用 \texttt{YEBAN\_SETTINGS\_PATH} 覆盖。写入经同目录跨进程锁 \texttt{settings.json.lock} 串行化，先写唯一临时名 \texttt{settings.json.tmp.<pid>.<毫秒>.<序号>} 再原子改名，残留的 \texttt{.tmp} 文件不是设置本体。 迁移本机设置（包括 MIDI learn 绑定等）到另一台机器，唯一通道是拷贝这份 \texttt{settings.json} 本体；诊断包里的 \texttt{config.json} 是写前脱敏的副本，不能回导入当设置用，快捷键也不在这个文件里。
+录音进行中，保存与另存为会被直接拒绝（\texttt{refuse\_save\_while\_recording}），不会排队等录音结束；先停录再保存。另存为的对话框默认文件名取当前落点文件名，没有落点时取工程标题（未命名工程预填本地化名）；所选名字缺扩展名时自动补 \texttt{.yeban}。覆盖确认只有一层：Windows 原生另存为对话框不带 \texttt{OFN\_OVERWRITEPROMPT}，系统不先问；对话框返回后，仅当所选目标已存在且不是当前工程落点时，应用才弹一次「工程已存在」确认（文案仍写作「要用一份新的空白工程覆盖它吗？」）。选回当前落点不确认。取消对话框或这次确认都不落盘，不会静默覆盖。取消对话框或当前环境没有可用对话框时，界面都会给出可见反馈（「另存为已取消」或「另存为失败：没有可用的文件对话框」），工程仍未保存到磁盘，不会静默无事。本机设置本体是配置目录下的 \texttt{settings.json}：macOS 在 \texttt{\textasciitilde/Library/Application Support/yeban/}，Windows 在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}，Linux 在 \texttt{\$XDG\_CONFIG\_HOME}（未设时 \texttt{\textasciitilde/.config}）下的 \texttt{yeban/}；可用 \texttt{YEBAN\_SETTINGS\_PATH} 覆盖。写入经同目录跨进程锁 \texttt{settings.json.lock} 串行化，先写唯一临时名 \texttt{settings.json.tmp.<pid>.<毫秒>.<序号>} 再原子改名，残留的 \texttt{.tmp} 文件不是设置本体。 迁移本机设置（包括 MIDI learn 绑定等）到另一台机器，唯一通道是拷贝这份 \texttt{settings.json} 本体；诊断包里的 \texttt{config.json} 是写前脱敏的副本，不能回导入当设置用，快捷键也不在这个文件里。
 
 \subsection{保存失败的错误面}
 
@@ -120,15 +120,15 @@
 \item \textbf{Container}：容器序列化被容器层拒绝（如压缩法、条目路径或校验
 不合规），原样上报容器裁决。处置：按提示修正工程内容后重试，仍失败请附
 提示全文报障。
-\item \textbf{Io}：写临时文件、刷盘、原子重命名或刷盘目录时 I/O 失败，提示
+\item \textbf{Io}：写临时文件、刷盘、原子重命名或刷盘目录（刷盘目录只在 Unix 上执行，Windows 没有这一步）时 I/O 失败，提示
 带路径、动作与底层错误。处置：检查磁盘空间、目录权限与介质状态后重试；
-原文件在重命名成功前保持上一版。
+原文件在重命名成功前保持上一版。 目标文件带操作系统只读属性时也能打开，但保存会在原子重命名处以 \texttt{Io} 失败：先清除该文件的只读属性，或另存为新文件。
 \item \textbf{Path}：目标路径无法规范化为 Windows 长名时拒绝写盘，避免把长
 文件名改成 8.3 短名。处置：换一个可规范化的路径或文件名后重试。
 \end{itemize}
 
 \subsection{Windows 保存路径的额外拒绝}
-除上面的通用类别外，另存为的文件名/路径解析还会按 Windows 规则拒绝以下情形；提示会带具体路径或文件名，处置均为换名或换路径后重试。
+除上面的通用类别外，文件名/路径解析还会按 Windows 规则拒绝以下情形；这些是源码 \texttt{SavePathError} 的变体，不是上面 \texttt{SaveError} 的变体，由界面另存为与 Windows 上 CLI 的 \texttt{--save-as} 在写盘前校验。提示会带具体路径或文件名，处置均为换名或换路径后重试。
 \begin{itemize}
 \item \textbf{DriveRelative}：只有盘符、后面没有反斜杠（如 \texttt{\detokenize{C:foo}}）。处置：改成绝对路径（\texttt{\detokenize{C:\...}}）或只写文件名。
 \item \textbf{RootedWithoutDrive}：以单个反斜杠开头、没有盘符（如 \texttt{\detokenize{\Users\...}}）。处置：补盘符（\texttt{\detokenize{C:\Users\...}}）或只写文件名。
@@ -136,7 +136,7 @@
 \item \textbf{TrailingChar}：文件名以点或空格结尾。处置：删掉末尾的点或空格。
 \item \textbf{ReservedName}：文件名是 \texttt{CON}、\texttt{NUL}、\texttt{COM1} 等保留设备名。处置：换一个名字。
 \item \textbf{TooLong}：文件名超过 255 个 UTF-16 单元。处置：缩短文件名。
-\item \textbf{PathTooLong}：整个保存路径达到 260 个 UTF-16 单元。处置：缩短目录或文件名；带 \texttt{\textbackslash\textbackslash?\textbackslash} 前缀的扩展长度路径不受此限。
+\item \textbf{PathTooLong}：整个保存路径达到 260 个 UTF-16 单元。此拒绝只发生在界面另存为与 Windows 上 CLI 的 \texttt{--save-as} 的写盘前校验；处置：缩短目录或文件名，带 \texttt{\textbackslash\textbackslash?\textbackslash} 前缀的扩展长度路径不受此限。MCP 保存不做此校验，260 单元以上的路径写盘时自动扩展为 \texttt{\textbackslash\textbackslash?\textbackslash} 前缀（UNC 路径为 \texttt{\textbackslash\textbackslash?\textbackslash UNC\textbackslash}），不受 260 限制。
 \end{itemize}
 
 保存侧过滤器口径（Windows）：保存对话框是自研的 Win32 公共对话框，过滤器把请求的全部扩展名并列（形如 *.wav;*.flac），默认扩展名取列表第一项；请求没有扩展名时过滤器回落「所有文件 (*.*)」。打开侧走另一条实现，同样把请求的全部扩展名并列在同一个过滤器里。
@@ -149,7 +149,7 @@
 
 \subsection{Windows 上的只读安装目录与命令行保存路径}
 
-Windows MSI 把程序装进 \texttt{Program Files\textbackslash Yeban}（\texttt{perMachine}），该目录对标准账户只读：把工程另存到安装目录下会以 \texttt{Io} 类别失败（权限不足），提示带路径与原样错误。处置：存到「文档」等工作区，或另建用户可写目录；不要为了让保存成功而用管理员身份运行夜半——那会把工程文件与 \texttt{\%APPDATA\%} 下的设置记在管理员账户名下，平时启动反而看不到。
+Windows MSI 把程序装进 \texttt{Program Files\textbackslash Yeban}（\texttt{perMachine}），该目录对标准账户只读：把工程另存到安装目录下会以 \texttt{Io} 类别失败（权限不足），提示带路径与原样错误。处置：存到「文档」等工作区，或另建用户可写目录；不要为了让保存成功而用管理员身份运行夜半——那会把工程文件与 \texttt{\%APPDATA\%} 下的设置记在管理员账户名下，平时启动反而看不到。系统目录（\texttt{Windows}、\texttt{System32} 等）同理不是用户可写位置。若提示 \texttt{Access is denied (os error 5)}，先查目标目录的 ACL 与只读属性，再换到用户可写目录；另存为对话框不预检目标目录是否可写，选到受保护目录时只在写入那一刻失败。
 
 命令行 \texttt{--save-as} 的相对路径按启动时的工作目录解析；界面另存为拿到的始终是绝对路径，所以两侧行为可能不同。Windows 上命令行同样先过上面那套保存路径规则（保留名、尾点尾空格、盘符相对、260 个 UTF-16 单元）：不合法时直接按用法错误退出（退出码 2），提示给出选项名、路径与类别，不会静默改名落盘；其它平台不做这层预检，交给文件系统报错。
 
@@ -303,7 +303,7 @@ GUI 自动保存的细节\index{自动保存 (autosave)}：草稿与正式工程
 
 自动保存没有开关、不能禁用：界面、设置键、命令行与 MCP 都没有关闭入口，环境变量设 \texttt{0} 也只钳到 5 秒。主名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} 与别名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL} 同时设置且不一致时，以主名为准并给出告警。草稿由单通道后台写盘线程写出：还没开工的旧快照会被更新的快照覆盖，上一份还在写时本跳直接跳过、不排队。草稿是完整归档，含 \texttt{history.dag}，恢复后撤销历史随之回来；恢复回执以 \texttt{history=restored} 或 \texttt{history=absent} 标明草稿带没带历史。在恢复面板按 Esc 只关面板：候选仍未处置；只有恰好是当前草稿路径的候选才使自动保存继续整跳让路，\texttt{.recover} 候选不挡，且没有文档化的重开入口——扫描只在启动或工程重定向时触发。恢复打开走严格校验（缺资产与预制引用都按严格口径），草稿引用的资产缺失时恢复会失败，先补回资产池再恢复。工程同目录还有锁文件 \texttt{<name>.yeban.lock}：保存取排他写建议锁，被另一个活着的持有者占用时拒绝保存；平台没有实现建议锁时显式拒绝，绝不静默放行并发写（规范的心跳 3 秒、陈旧 15 秒为常量口径，当前实现不发送心跳、也不以陈旧判据接管）。设置文件损坏时，原文件备份为同目录 \texttt{settings.json.corrupt-<毫秒>} 后再重建。 每一跳只以一个具名结果结束：快照交给后台写盘线程时为 \texttt{Queued}（写盘结果随后回报）；上一份草稿还在写时整跳跳过、不排队，为 \texttt{SkippedInFlight}；写盘失败时为 \texttt{Failed}，状态行会报告失败且基线不抬，后续跳可重试。残缺草稿隔离时先改名为 \texttt{<name>.yeban.autosave.corrupt}，该名已被占用时依次改名为 \texttt{<name>.yeban.autosave.corrupt.1}、\texttt{<name>.yeban.autosave.corrupt.2}。本工程残留临时文件按文件名形态 \texttt{<工程文件名>.tmp-<id>} 识别，其中 id 为 8--40 个 ASCII 字母、数字或连字符。 间隔在应用装配时读一次环境变量，运行中再改不生效，必须重启应用。保留份数没有上限，也不自动清理：残缺草稿隔离成 \texttt{.corrupt}、重名依次编号 \texttt{.corrupt.<n>}，设置文件损坏备份是同目录的 \texttt{settings.json.corrupt-<毫秒>}，两者只增不减。三类间隔告警——越界钳到端点、非法值回落 60 秒、两个变量同时设置且不一致——都是硬编码中文，换成其它界面语言照样显示中文；两个变量冲突时主名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} 胜出，并在告警里点名。
 
-最近清单最多保留 10 条（\texttt{RECENT\_PROJECTS\_MAX}），同路径去重并移到队首，超出时从尾部丢弃最旧的一条；后台清理还会把已不是文件的条目（被删除或移走）从清单里摘掉，所以条目会自己消失，不是故障。若点开一条文件已不存在的条目，应用会报错说明不能打开，并把该条目从清单移除，当前工程不受影响。没有单条移除入口，清空清单只有 aether 动作 \texttt{recent-clear}，图形界面无入口。边界：这份清单只在应用内（启动选择器）；Windows 任务栏右键的跳转列表与资源管理器的「最近使用的文件」都不会出现工程——安装包 \texttt{resources/windows/yeban.wxs} 只装开始菜单快捷方式，代码里没有 JumpList / \texttt{ICustomDestinationList} / AppUserModelID 调用。
+最近清单最多保留 10 条（\texttt{RECENT\_PROJECTS\_MAX}），同路径去重并移到队首，超出时从尾部丢弃最旧的一条；后台清理还会把已不是文件的条目（被删除或移走）从清单里摘掉，所以条目会自己消失，不是故障。若点开一条文件已不存在的条目，应用会报错说明不能打开，并把该条目从清单移除，当前工程不受影响。没有单条移除入口，清空清单只有 aether 动作 \texttt{recent-clear}，图形界面无入口。边界：这份清单只在应用内（启动选择器）；Windows 任务栏右键的跳转列表与资源管理器的「最近使用的文件」都不会出现工程——安装包 \texttt{resources/windows/yeban.wxs} 只装开始菜单快捷方式，代码里没有 JumpList / \texttt{ICustomDestinationList} / AppUserModelID 调用。 应用同样不显式设置任务栏图标：主窗口只声明标题与尺寸，任务栏上的图标由系统与打包资源决定，手册不承诺可自定义任务栏图标。
 
 TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|status|now]}，四档都要认全：\texttt{on} 开、\texttt{off} 关、\texttt{status}（或不带参数）看状态、\texttt{now} 立即落一份。它缺省关闭，开启后\textbf{每次编辑提交就写一次快照}，不是按 60 秒定时器触发。快照落在工程同目录的 \texttt{<stem>.autosave.yeban}；没有工程落点时落在系统临时目录的 \texttt{yeban-tui-<id>.autosave.yeban}。它和 GUI 草稿名不同，两者别混：TUI 是 \texttt{.autosave.yeban}，GUI 是 \texttt{.yeban.autosave}。快照不随保存或退出清理，开启后在工程目录里长期留着，要清得自己删。失败口径也分两种：\texttt{:autosave now} 失败会报一行，编辑触发的写盘失败只在 verbose 下记录、平时不报——这是当前实现，如实登记，不代表行为已改。
 
@@ -415,17 +415,17 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
   \item \textbf{设置 $\to$ 质感}：扁平 / 实体两档，改变材质、立体观感，并调整部分表面 / 强调色 / 文字色令牌；不切换所选主题。默认扁平；实体仅对 Brand / Default 生效，其余主题自动按扁平显示；本次会话内生效，不写设置文件。
 \end{itemize}
 
-八支主题（菜单名 → 启动参数取值）：默认（\texttt{default}）、品牌（\texttt{brand}）、墨泊（\texttt{inkmoor}）、孤烟（\texttt{plume}）、Material（\texttt{material}）、Fluent（\texttt{fluent}）、Cupertino（\texttt{cupertino}）、原生（\texttt{native}）。其中默认主题就是 \texttt{yeban} 那套配色，\texttt{--theme yeban} 是同一支主题的别名。 来源上分两类：\texttt{default}（即 \texttt{yeban}）、\texttt{brand}、\texttt{inkmoor}、\texttt{plume} 是写死在界面令牌里的色值；\texttt{material}、\texttt{fluent}、\texttt{cupertino}、\texttt{native} 取 Slint 内置 \texttt{Palette} 的颜色。\texttt{native} 实际取的也是 \texttt{Palette} 各色，并不跟随系统的高对比设置。
+八支主题（菜单名 → 启动参数取值）：默认（\texttt{default}）、品牌（\texttt{brand}）、墨泊（\texttt{inkmoor}）、孤烟（\texttt{plume}）、Material（\texttt{material}）、Fluent（\texttt{fluent}）、Cupertino（\texttt{cupertino}）、原生（\texttt{native}）。其中默认主题就是 \texttt{yeban} 那套配色，\texttt{--theme yeban} 是同一支主题的别名。 来源上分两类：\texttt{default}（即 \texttt{yeban}）、\texttt{brand}、\texttt{inkmoor}、\texttt{plume} 是写死在界面令牌里的色值；\texttt{material}、\texttt{fluent}、\texttt{cupertino}、\texttt{native} 取 Slint 内置 \texttt{Palette} 的颜色。\texttt{native} 实际取的也是 \texttt{Palette} 各色，并不跟随系统的高对比设置。应用不监听系统深色/浅色或高对比设置，切换系统外观不改变配色，需在「设置 $\to$ 主题」手动选择；\texttt{native} 只取编译进来的 Slint \texttt{Palette}，不是系统主题同步。
 
 启动时的主题按这个顺序决定：\texttt{--theme} 启动参数优先，其次是上次在菜单里选过的主题，最后是默认主题。注意 \texttt{--theme} 只做本次启动的临时覆盖，不写回设置；想让选择留下来，在菜单里点选。质感的初始值同样由启动参数 \texttt{--texture}（\texttt{flat} / \texttt{physical}）注入。
 
-没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT\_STYLE} 定）是两层东西，互不代替。 同样没有高对比模式，没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。 字体族也按操作系统写死，没有字体选择：界面字体在 macOS 为 PingFang SC、Linux 为 Noto Sans CJK SC、Windows 为 Microsoft YaHei UI，等宽字体固定为 JetBrains Mono、衬线字体固定为 Noto Serif SC。在 \texttt{settings.json} 里手写 \texttt{font\_size}、\texttt{ui\_scale} 之类的键会被静默忽略，下次保存设置时还会被抹除，不要靠手改设置文件调字号或缩放。 字体是单族、没有回退链：系统没装该族时由系统字体匹配兜底，可能缺字或字形不同；界面里没有换字体或加回退族的入口。
+没有的东西，不要找：没有深色 / 浅色一键切换——浅色配色只登记在册，运行时切不过去；也没有字号 / 字体大小设置。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT\_STYLE} 定）是两层东西，互不代替。 同样没有高对比模式，没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。 字体族也按操作系统写死，没有字体选择：界面字体在 macOS 为 PingFang SC、Linux 为 Noto Sans CJK SC、Windows 为 Microsoft YaHei UI，等宽字体固定为 JetBrains Mono（随仓库分发）。在 \texttt{settings.json} 里手写 \texttt{font\_size}、\texttt{ui\_scale} 之类的键会被静默忽略，下次保存设置时还会被抹除，不要靠手改设置文件调字号或缩放。 上面这三个族是请求族，不是保证：系统缺该族时由 Slint 与操作系统回退到某个可用的族，可能缺字或字形不同；应用不提供字体选择，也没有换字体或加回退族的入口。
 
 设置菜单完整清单共十项：语言（子菜单）、质感（子菜单）、主题（子菜单）、调试输出、GitHub 代理加速、恢复默认布局、音频...、MIDI 输入...、MIDI 输出...、音源管理...；「恢复默认布局」把窗口布局清回默认并清除已保存的布局。设置里没有快捷键项，键位不可自定义（见第 9 章）。
 
 \section{读屏与键盘可达性}
 
-界面经 Slint 的无障碍支持（accessibility）接入操作系统的无障碍树（AccessKit），读屏软件读到的是控件的角色、标签与默认动作，而不是像素。标注口径是：可交互控件带 \texttt{accessible-role}（button、slider、switch、tab 等）、\texttt{accessible-label}（读屏朗读的标签，含快捷键提示，如「重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)」）与稳定的 \texttt{accessible-id}；主要控件另带 \texttt{accessible-action-default}，读屏触发它等同于点击。按当前源码实测，界面文件里 \texttt{accessible-label} 有 811 处、\texttt{accessible-role} 有 822 处、\texttt{accessible-action-default} 有 426 处。 无障碍由控件自身的 \texttt{accessible-label}/\texttt{accessible-role} 属性提供，没有全局无障碍开关：设置里没有减少动态效果（reduce-motion）、高对比（high-contrast）或屏幕阅读器（screen-reader）设置项。
+界面经 Slint 的无障碍支持（accessibility）接入操作系统的无障碍树（AccessKit），读屏软件读到的是控件的角色、标签与默认动作，而不是像素。标注口径是：可交互控件带 \texttt{accessible-role}（button、slider、switch、tab 等）、\texttt{accessible-label}（读屏朗读的标签，含快捷键提示，如「重做 (Cmd/Ctrl+Shift+Z / Ctrl+Y)」）与稳定的 \texttt{accessible-id}；主要控件另带 \texttt{accessible-action-default}，读屏触发它等同于点击。具体标注数量随界面演进变化，手册不登记精确计数。 无障碍由控件自身的 \texttt{accessible-label}/\texttt{accessible-role} 属性提供，没有全局无障碍开关：设置里没有屏幕阅读器（screen-reader）设置项。
 
 状态变化经横幅播报：操作回执横幅与引擎错误横幅都带 banner 角色（\texttt{toast-banner} / \texttt{engine-error-banner}），读屏会把新横幅当作状态通知读出，不必去状态栏里找。 边界：这些提示只是应用窗口内的横幅，不是系统通知，也不进 Windows 通知中心；窗口不在前台或已切到别的应用时看不到，应用不会另发系统级提醒。
 
@@ -434,9 +434,9 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 想核对元素清单时，启动参数 \texttt{--dump-elements} 把语义元素注册表打印到标准输出，每行一个元素、顺序稳定，可与读屏看到的元素逐项对照。
 
 
-另有三个入口面登记在此：\texttt{--print-theme} 启动参数把请求的主题、生效的调色板来源与本二进制实际编译进来的 Slint 风格如实打印出来，是区分运行期调色板与 \texttt{SLINT\_STYLE} 编译期风格的唯一验证入口；界面缩放跟随系统 \texttt{scale_factor}（即操作系统的显示缩放），非法值回退 1.0；字太小就调大系统显示缩放，界面随之等比放大。不提供单独的缩放 / 字号设置：CLI 没有 \texttt{--font} / \texttt{--scale} 开关，也没有设置项或环境变量，MCP 没有对应工具，TUI 的字号归终端管；\textbf{设置 $\to$ 语言}子菜单列九项（中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch），当前语言带勾，点选即刻切换并写入 \texttt{settings.language} 持久化，下次启动沿用。
+另有三个入口面登记在此：\texttt{--print-theme} 启动参数把请求的主题、生效的调色板来源与本二进制实际编译进来的 Slint 风格如实打印出来，是区分运行期调色板与 \texttt{SLINT\_STYLE} 编译期风格的唯一验证入口；界面缩放由 Slint 与操作系统的显示 DPI 处理，应用不做全局缩放校验；应用自己的兜底只出现在窗口与工作区几何计算里：窗口高计算时 \texttt{scale>0.01} 否则按 1.0，工作区可用区的 \texttt{effective\_scale\_factor} 在非有限或 $\le 0.05$ 时取 1.0；字太小就调大系统显示缩放，界面随之等比放大。不提供单独的缩放 / 字号设置：CLI 没有 \texttt{--font} / \texttt{--scale} 开关，也没有设置项或环境变量，MCP 没有对应工具，TUI 的字号归终端管；\textbf{设置 $\to$ 语言}子菜单列九项（中文、English、Français、Español、Português、日本語、한국어、Russian、Deutsch），当前语言带勾，点选即刻切换并写入 \texttt{settings.language} 持久化，下次启动沿用。
 
-窗口位置与多显示器：窗口几何存在设置的 \texttt{WindowLayout.window} 里，单位是物理像素，\texttt{x} 可以为负（副屏在主屏左侧时就是负坐标），并与当时的面板尺寸、缩放比（\texttt{scale\_milli}，×1000）一起存；退出时写回，下次启动按存的几何恢复。恢复时先按保存的位置找它所在显示器的工作区：找得到就把矩形收进该显示器可用区，副屏上的负坐标照旧保留、不会被拉回主屏，收动过就立刻把修正后的几何写回设置；找不到该显示器的工作区时不做夹取、原坐标原样恢复，并在标准错误打一行日志。缩放比与当前不同时按保存值折算逻辑尺寸；旧设置文件没记 \texttt{scale\_milli} 时按当前缩放比恢复并记一行日志，下一次写回补上。最大化时最终尺寸与位置仍由窗口管理器定，但恢复路径跑的是同一份夹取逻辑：保存矩形落在某台显示器上，就按其工作区先夹落点再最大化，副屏上的最大化几何照旧留在那台屏、不会被拉回主屏；保存矩形不落在任何显示器工作区（例如副屏已拔除）时，回落到主屏可用区再最大化，并在标准错误打一行日志，绝不把最大化几何静默留在不存在的屏幕上。Windows 的缩放取系统 DPI/96。
+窗口位置与多显示器：窗口几何存在设置的 \texttt{WindowLayout.window} 里，单位是物理像素，\texttt{x} 可以为负（副屏在主屏左侧时就是负坐标），并与当时的面板尺寸、缩放比（\texttt{scale\_milli}，×1000）一起存；退出时写回，下次启动按存的几何恢复。恢复时先按保存的位置找它所在显示器的工作区：找得到就把矩形收进该显示器可用区，副屏上的负坐标照旧保留、不会被拉回主屏，收动过就立刻把修正后的几何写回设置；找不到该显示器的工作区时不做夹取、原坐标原样恢复，并在标准错误打一行日志。缩放比与当前不同时按保存值折算逻辑尺寸；旧设置文件没记 \texttt{scale\_milli} 时按当前缩放比恢复并记一行日志，下一次写回补上。最大化时最终尺寸与位置仍由窗口管理器定，但恢复路径跑的是同一份夹取逻辑：保存矩形落在某台显示器上，就按其工作区先夹落点再最大化，副屏上的最大化几何照旧留在那台屏、不会被拉回主屏；保存矩形不落在任何显示器工作区（例如副屏已拔除）时，回落到主屏可用区再最大化，并在标准错误打一行日志，绝不把最大化几何静默留在不存在的屏幕上。Windows 的缩放取系统 DPI/96。 保存的字段是 \texttt{x}、\texttt{y}、\texttt{width}、\texttt{height} 与 \texttt{maximized}；没有 \texttt{minimized} 字段，最小化状态不保存——最小化时退出，下次启动按保存的几何与最大化标记恢复，不会以最小化状态打开。保存的 \texttt{width} 小于 320 或 \texttt{height} 小于 240（或任一超过 16384）时，整条几何在解析时被丢弃，按没有已保存几何处理。没有已保存几何时窗口用默认尺寸 $1600\times920$（逻辑像素），装不进主屏工作区时收小；窗口最小尺寸 $1200\times700$。「恢复默认布局」把面板与几何清回默认：取消最大化，尺寸回到 $1600\times920$（装不下时按工作区收小），窗口居中到主屏工作区，并清除已保存的布局；读不到主屏工作区时面板与尺寸照样重置，但位置不移动并弹错误提示说明。
 
 \subsection{配色可达性现状（登记项）}
 

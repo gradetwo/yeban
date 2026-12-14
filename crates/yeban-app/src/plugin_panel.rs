@@ -572,7 +572,7 @@ impl PluginFailureLedger {
         let text =
             serde_json::to_string_pretty(self).map_err(|error| crate::save::SaveError::Io {
                 path: path.to_path_buf(),
-                action: "序列化插件失败台账",
+                action: "序列化插件失败台账".into(),
                 source: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
             })?;
         write_file_atomically(text.as_bytes(), path).map(|_| ())

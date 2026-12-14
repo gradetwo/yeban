@@ -11,6 +11,9 @@
     脚本会先剥掉 `-suffix` 再替换)。
   - UpgradeCode 与各组件 GUID 是**产品身份**, 一旦发布不许再改:
     改 UpgradeCode = 系统把新版当成另一个产品, 升级变并存安装。
+  - MajorUpgrade 带 AllowSameVersionUpgrades="yes" (T-FIX-2019375):
+    workspace version 固定 0.0.1, 每份 nightly 的 ProductVersion 相同;
+    不开此项时同版本 MSI 双击只走维护安装、不替换旧版。两份 wxs 同口径。
   - 源文件目录不写死: `$(var.SourceDir)` 由打包脚本用 `-d SourceDir=<stage 目录>`
     传入 (stage 目录与 tar.gz 用的是同一份: yeban-app.exe / yeban-mcp.exe /
     yeban-plugin-probe.exe / LICENSE / BUILD-INFO.txt)。
@@ -26,7 +29,8 @@
            Codepage="65001"
            UpgradeCode="{71181B90-2B67-4E6F-A03F-4D5F037B912B}"
            Scope="perMachine" Compressed="yes">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Yeban is already installed." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Yeban is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
@@ -35,6 +39,14 @@
           <File Id="fil.YebanApp" Source="$(var.SourceDir)\yeban-app.exe" KeyPath="yes" />
           <File Id="fil.YebanMcp" Source="$(var.SourceDir)\yeban-mcp.exe" />
           <File Id="fil.License" Source="$(var.SourceDir)\LICENSE" />
+          <!-- T-FIX-2019347：注册 .yeban 文件关联（双击用夜半打开）。全部用 WiX 原生
+               ProgId/Extension/Verb：卸载随组件清理，不手写散 registry 值；
+               DefaultIcon 直接引用已安装的 yeban-app.exe（File id）。 -->
+          <ProgId Id="Yeban.Project" Description="Yeban Project" Icon="fil.YebanApp" IconIndex="0">
+            <Extension Id="yeban" Advertise="no">
+              <Verb Id="open" TargetFile="fil.YebanApp" Argument="&quot;%1&quot;" />
+            </Extension>
+          </ProgId>
         </Component>
         <!-- 构建元数据独立成组件: 升级时新组件必定安装, 不会因旧组件已存在而
              漏掉 BUILD-INFO.txt。内容与 tar.gz 里的同一份 stage 文件逐字一致。 -->

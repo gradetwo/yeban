@@ -312,7 +312,7 @@ Web 音乐创作先驱（如 BandLab [1]、Soundtrap [2]）虽然实现了浏览
 | **`rtrb` 0.4.0** | MIT OR Apache-2.0 | SPSC 无锁环形队列 | 零风险，MIT/Apache-2.0 双许可，实时安全。 |
 | **`cpal`** | Apache-2.0 / MIT | 跨平台音频 I/O | 零风险，宽松双许可，RustAudio 组织维护。 |
 | **`midir`** | MIT | 物理 MIDI 输入 | 零风险，宽松 MIT 许可。 |
-| **`Noto Serif SC` / 开源字体** | SIL Open Font License 1.1 | 界面中英文字符渲染 | 零风险，符合开源字体分发要求；实际打包为 Noto Serif SC Regular 子集（`assets/fonts/manifest.json:31-41`）。 |
+| **`Noto Serif SC` / 开源字体** | SIL Open Font License 1.1 | 界面中英文字符渲染 | 零风险，符合开源字体分发要求；曾计划打包为 Noto Serif SC Regular 子集，2026-12-14 因该族零活实例（唯一消费者 UiSerifText 零实例化、唯一使用点是死文件）整族移除；现在 `assets/fonts/manifest.json` 只登记 JetBrains Mono 一支，取舍见 `assets/fonts/LICENSES.md` §3。 |
 | **`Lucide Icons`（计划未落地）** | ISC / MIT | 界面矢量控件图标 | 零风险，宽松协议；当前未内联嵌入（`THIRD_PARTY_LICENSES.md:60` 标为计划，`ui/icons/` 无资产）。 |
 | **AI 模型权重 (Basic Pitch)** | Apache-2.0 | `crates/yeban-services`（规划；AI 功能未集成，crate 有 286 行热重载提示） | 零风险，模型权重与推理代码均遵循 Apache-2.0，支持商业化，模型 230444 字节 (ONNX)，模型元数据记录于 `assets/models/MANIFEST.json`；**尚未集成**。 |
 | **AI 降噪模型 (DeepFilterNet)** | MIT / Apache-2.0 双许可 | `crates/yeban-services`（规划；AI 功能未集成，crate 有 286 行热重载提示） | 零风险，语音近线降噪模型采用宽松双许可，独立打包分发；**尚未集成**。 |

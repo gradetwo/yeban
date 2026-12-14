@@ -5894,3 +5894,9 @@ msgstr "Bytes excedentes após a carga útil"
 
 msgid "最粗层必须只有 1 个桶"
 msgstr "O nível mais grosseiro deve conter exatamente 1 balde"
+
+msgid "获取排他写建议锁"
+msgstr "adquirir o bloqueio consultivo de escrita exclusiva"
+
+msgid "原子重命名"
+msgstr "renomeação atômica"

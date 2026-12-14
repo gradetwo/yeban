@@ -518,8 +518,11 @@ def check_user_guide_help_map_crossrefs(root: Path) -> list[str]:
 #: added one genuine subsection plus help topic to each chapter
 #: (getting-started-uninstall, project-windows-readonly-install) in every
 #: chapter table and HELP-MAP, but left this pin stale.
+#: ch01 10->11 in T-FIX-2019374: upgrade-install subsection plus help
+#: topic (getting-started-upgrade) added to every chapter table and
+#: HELP-MAP in the same change.
 EXPECTED_HELP_TOPICS = {
-    "01": 10,
+    "01": 11,
     "02": 11,
     "03": 9,
     "04": 9,

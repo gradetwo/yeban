@@ -1311,7 +1311,10 @@ fn occurrences_of(notes: &[(u64, u64, u8, u8)]) -> Vec<u32> {
 pub struct MissingSample {
     /// SFZ 里写的 `sample=` 原文（用户照它补文件/搜文件）。
     pub sample: String,
-    /// 解析后的路径（逃逸/非法路径时保留原文；读取失败时是 [`UnreadableSample::path`]）。
+    /// 期望路径：以 SFZ 文件所在目录为基准拼接 `sample=` 原文（解析成功时是
+    /// 解析后路径；读取失败时是 [`UnreadableSample::path`]）。⛔ 永不保留
+    /// 相对原文——「打开所在目录」与重新指定样本的复制目标都以它为据，
+    /// 相对路径会落到进程工作目录（T-FIX-2019372）。
     pub path: String,
     /// 可判别理由；⛔ 不退回成一句"读不到"。
     pub reason: SampleReadFailure,
@@ -1654,7 +1657,7 @@ pub fn build_region_samples_cancellable(
                                     (raw.clone(), detail.clone()),
                                     MissingSample {
                                         sample: raw.clone(),
-                                        path: raw.clone(),
+                                        path: missing_sample_expected_path(sfz_path, raw),
                                         reason,
                                         detail,
                                     },
@@ -1785,7 +1788,7 @@ pub fn build_region_samples_cancellable(
                         missing.push((raw.clone(), detail.clone()));
                         missing_reasons.push(MissingSample {
                             sample: raw.clone(),
-                            path: raw.clone(),
+                            path: missing_sample_expected_path(sfz_path, &raw),
                             reason,
                             detail,
                         });
@@ -1840,7 +1843,7 @@ pub fn bypass_decode_report(
         .missing
         .iter()
         .map(|(raw, why)| UnreadableSample {
-            path: raw.clone(),
+            path: missing_sample_expected_path(sfz_path, raw),
             reason: SampleReadFailure::NotFound,
             detail: why.clone(),
         })
@@ -2136,7 +2139,7 @@ fn missing_samples_light_from_samples(
                 let reason = classify_resolve_error(sfz_path, sample, &error);
                 missing.push(MissingSample {
                     sample: sample.clone(),
-                    path: sample.clone(),
+                    path: missing_sample_expected_path(sfz_path, sample),
                     reason,
                     detail: error.to_string(),
                 });
@@ -2146,6 +2149,24 @@ fn missing_samples_light_from_samples(
     missing
 }
 
+/// ⭐ **T-FIX-2019372**：缺样本的期望路径——`sample=` 原文以 **SFZ 文件
+/// 所在目录**为基准拼接（与 [`classify_resolve_error`] 的词法落点同口径，
+/// 唯一实现）。解析失败时 [`MissingSample::path`] /
+/// [`UnreadableSample::path`] 用它，⛔ 不保留相对原文：相对路径会被
+/// 「打开所在目录」与重新指定样本的复制目标按进程工作目录误读。
+/// 原文为绝对路径时拼接自然退回原文。
+#[must_use]
+pub(crate) fn missing_sample_expected_path(sfz_path: &Path, raw: &str) -> String {
+    let normalized = normalize_sample_path(Path::new(raw));
+    sfz_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+        .join(normalized.as_ref())
+        .display()
+        .to_string()
+}
+
 /// 解析失败时的**可判别理由**（`#83` 口径；T-FIX-1137 起逃逸单独成档）：
 fn classify_resolve_error(sfz_path: &Path, raw: &str, error: &SfzError) -> SampleReadFailure {
     match error {
@@ -2153,13 +2174,7 @@ fn classify_resolve_error(sfz_path: &Path, raw: &str, error: &SfzError) -> Sampl
             SampleReadFailure::Escape
         }
         _ => {
-            let normalized = normalize_sample_path(Path::new(raw));
-            let lexical = sfz_path
-                .parent()
-                .filter(|parent| !parent.as_os_str().is_empty())
-                .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
-                .join(normalized.as_ref());
-            if lexical.is_file() {
+            if Path::new(&missing_sample_expected_path(sfz_path, raw)).is_file() {
                 SampleReadFailure::Unreadable
             } else {
                 SampleReadFailure::NotFound
@@ -2695,7 +2710,7 @@ fn decode_sfz_plan_core(
             }
             Err(error) => {
                 let failure = UnreadableSample {
-                    path: raw.clone(),
+                    path: missing_sample_expected_path(sfz_path, raw),
                     reason: classify_resolve_error(sfz_path, raw, &error),
                     detail: error.to_string(),
                 };
