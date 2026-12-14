@@ -120,7 +120,7 @@
 
   \item[剪贴板（进程内三类）] 片段、音符、自动化三类互斥的进程内剪贴板；不与系统剪贴板互通，退出应用即失。
   \item[拖拽导入] 把音频或 MIDI 文件拖入窗口逐个导入；不支持的类型被明确拒绝。
-  \item[文件关联] 操作系统把 \texttt{.yeban} 扩展名绑定到夜半的注册；Linux 与 macOS 已注册，Windows MSI 未注册。
+  \item[文件关联] 操作系统把 \texttt{.yeban} 扩展名绑定到夜半的注册；Linux、macOS 与 Windows MSI 已注册（Windows 为 per-machine，随卸载清理）；便携版不注册。
   \item[歌词时间轴（lyrics timeline）] 工程顶层的行级歌词表 \texttt{project.lyrics}，每行起始 tick 加文本；不是轨道，写入走 MCP \texttt{setLyrics} 整表替换。
   \item[LRC] 带 \texttt{[mm:ss.cc]} 时间戳的歌词文本格式；夜半经 \texttt{--export-lyrics} 导出、经 MCP \texttt{lrcText} 解析写入，不产出 \texttt{[length:]} 头标签。
   \item[音节（syllable）] 挂在单个音符上的歌词音节 \texttt{note.syllable}；非空时 MIDI 导出写 \texttt{FF 05}、导入贴回，LRC 导出时汇聚成行。

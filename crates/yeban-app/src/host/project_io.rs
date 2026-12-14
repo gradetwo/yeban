@@ -4608,6 +4608,29 @@ pub(super) fn demo_sound_start_next(ui: &MainWindow, wire: &Rc<DemoSoundWire>) {
     });
 }
 
+/// demo 工程打开的唯一入口（T-FIX-2019563）：打开前置「已走过音源
+/// 引导」标记，打开后的缺音源扫描只留横幅、不连弹智能下载+救援模态；
+/// 打开失败且画面未换成新工程时清标记，不误抑制下一次普通打开。
+pub(super) fn open_demo_archive(
+    ui: &MainWindow,
+    untitled: &Rc<PortOpenProject>,
+    label: &str,
+    archive: yeban_model::container::ProjectArchive,
+    project_dir: Option<&std::path::Path>,
+    source_path: Option<&std::path::Path>,
+) -> Result<(), String> {
+    mark_demo_guided_missing_open(true);
+    let result = untitled
+        .open_archive_runtime(ui, label, archive, project_dir, source_path)
+        .map(|_| ());
+    if let Err(message) = &result
+        && !open_project_error_left_ui_swapped(message)
+    {
+        mark_demo_guided_missing_open(false);
+    }
+    result
+}
+
 /// 打开一份挂起的 demo 归档（成功 / 手动两条腿共用）。
 pub(super) fn demo_sound_open_pending(
     ui: &MainWindow,
@@ -4618,15 +4641,34 @@ pub(super) fn demo_sound_open_pending(
         pending.archive,
         Err("这次打开的归档已经被取走，无法再次打开".to_owned())
     );
-    untitled
-        .open_archive_runtime(
+    open_demo_archive(
+        ui,
+        untitled,
+        &pending.label,
+        archive,
+        pending.project_dir.as_deref(),
+        pending.source_path.as_deref(),
+    )
+}
+
+/// demo 打开报错的统一收尾（T-FIX-2019563）：画面已换成新工程时关
+/// 选择器（不得盖在工程上等用户再点取消）并响亮提示引擎未换代；
+/// 画面没换时留选择器重试，同样响亮提示。两条腿都不静默。
+pub(super) fn report_demo_open_error(ui: &MainWindow, message: &str) {
+    let ui_swapped = open_project_error_left_ui_swapped(message);
+    if crate::demo_sounds::chooser_closes_after_demo_open(false, ui_swapped) {
+        close_startup_chooser(ui);
+        crate::toast::notify(
             ui,
-            &pending.label,
-            archive,
-            pending.project_dir.as_deref(),
-            pending.source_path.as_deref(),
-        )
-        .map(|_| ())
+            format!(
+                "工程已打开，但播放引擎没换成新工程：{message}；编辑与导出不受影响。请在「音源管理」或「诊断」里修复后重新打开。"
+            ),
+            true,
+        );
+    } else {
+        crate::toast::notify(ui, format!("演示工程仍未打开：{message}"), true);
+    }
+    ui.set_show_floating_toast(true);
 }
 
 /// 写一条 `startup-chooser` 回执（成功 / 失败都走同一个通道）。
@@ -4660,8 +4702,9 @@ pub(super) fn open_demo_with_sound_precheck(
             if let Some(prewarmed) = prewarmed {
                 untitled.install_prewarmed_assets(prewarmed);
             }
-            untitled.open_archive_runtime(
+            open_demo_archive(
                 ui,
+                untitled,
                 &label,
                 archive,
                 project_dir.as_deref(),
@@ -4693,8 +4736,9 @@ pub(super) fn open_demo_with_sound_precheck(
         if let Some(prewarmed) = prewarmed {
             untitled.install_prewarmed_assets(prewarmed);
         }
-        untitled.open_archive_runtime(
+        open_demo_archive(
             ui,
+            untitled,
             &label,
             archive,
             project_dir.as_deref(),
@@ -4812,6 +4856,8 @@ pub(super) fn apply_demo_sound_event(
                     demo_sound_receipt(ui, started, &fields, true);
                 }
                 Err(message) => {
+                    // T-FIX-2019563：画面已换成新工程时关选择器，不盖工程。
+                    report_demo_open_error(ui, &message);
                     let fields = module_error_fields("open-demo", &message);
                     demo_sound_receipt(ui, started, &fields, false);
                 }
@@ -5274,6 +5320,9 @@ pub(super) fn wire_startup_chooser_with_scan(
                     demo_sound_receipt(&ui, std::time::Instant::now(), &fields, true);
                 }
                 Err(message) => {
+                    // T-FIX-2019563：手动打开报错但画面已换成新工程时，
+                    // 选择器自动关闭（此前只写回执、选择器盖在工程上）。
+                    report_demo_open_error(&ui, &message);
                     let fields = module_error_fields("open-demo", &message);
                     demo_sound_receipt(&ui, std::time::Instant::now(), &fields, false);
                 }

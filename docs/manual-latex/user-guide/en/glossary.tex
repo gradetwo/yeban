@@ -120,7 +120,7 @@
 
   \item[clipboard (three in-process kinds)] The mutually exclusive in-process clip, note and automation clipboards; no interchange with the system clipboard, lost on quit.
   \item[drag-and-drop import] Dragging audio or MIDI files into the window to import them one by one; unsupported types are explicitly refused.
-  \item[file association] The operating-system registration binding the \texttt{.yeban} extension to Yeban; registered on Linux and macOS, not by the Windows MSI.
+  \item[file association] The operating-system registration binding the \texttt{.yeban} extension to Yeban; registered on Linux, macOS and by the Windows MSI (per-machine on Windows, removed on uninstall); the portable build does not register it.
   \item[lyrics timeline] The project-level, line-based lyric table \texttt{project.lyrics}, each line a start tick plus text; not a track, written by MCP \texttt{setLyrics} whole-table replacement.
   \item[LRC] A lyric text format with \texttt{[mm:ss.cc]} timestamps; Yeban exports it via \texttt{--export-lyrics} and parses it in via MCP \texttt{lrcText}, and never produces a \texttt{[length:]} header tag.
   \item[syllable] A lyric syllable attached to a single note, \texttt{note.syllable}; when non-empty, MIDI export writes it as \texttt{FF 05}, import attaches it back, and LRC export converges syllables into lines.

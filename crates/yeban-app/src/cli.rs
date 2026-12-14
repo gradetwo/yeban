@@ -2232,7 +2232,8 @@ fn looks_like_project_path_os(path: &Path) -> bool {
 
 /// 文件关联/裸路径入口：argv 里直接给 `.yeban` 工程路径（**平台无关**）。
 ///
-/// macOS 由 LaunchServices 传入，Windows 由用户手动关联 `.yeban` 后双击传入，
+/// macOS 由 LaunchServices 传入，Windows 由 MSI 注册的 `.yeban` 关联双击传入
+/// （便携版不注册，手动关联后双击同样走这里），
 /// Linux 由桌面文件关联传入；三条路都走这里，别按平台删退路（T-FIX-2019287 F3）。
 fn is_launchable_project_path(raw: &str) -> bool {
     // 非 Unicode 工程路径此时是 [`normalize_os_args`] 放的占位符，磁盘上没有这个文件；

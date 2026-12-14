@@ -120,7 +120,7 @@
 
   \item[클립보드(프로세스 내 세 종류)] 서로 배타적인 프로세스 내 클립, 음표, 자동화 클립보드. 시스템 클립보드와 주고받지 않으며 종료하면 사라집니다.
   \item[끌어다 놓아 가져오기] 오디오나 MIDI 파일을 창으로 끌어다 하나씩 가져오는 것. 지원하지 않는 형식은 명시적으로 거부됩니다.
-  \item[파일 연결] \texttt{.yeban} 확장자를 Yeban에 묶는 운영체제 등록. Linux와 macOS에는 등록되어 있고 Windows MSI에는 없습니다.
+  \item[파일 연결] \texttt{.yeban} 확장자를 Yeban에 묶는 운영체제 등록. Linux, macOS, Windows MSI에 등록되어 있습니다(Windows에서는 per-machine이며 제거 시 함께 삭제됩니다). 포터블 버전은 등록하지 않습니다.
   \item[가사 타임라인(lyrics timeline)] 프로젝트 수준의 행 단위 가사 표 \texttt{project.lyrics}. 각 행은 시작 tick과 텍스트이며 트랙이 아니고, 쓰기는 MCP \texttt{setLyrics}의 전체 표 교체로 합니다.
   \item[LRC] \texttt{[mm:ss.cc]} 타임스탬프를 가진 가사 텍스트 형식. 야반은 \texttt{--export-lyrics}로 내보내고 MCP \texttt{lrcText}로 파싱해 들이며, \texttt{[length:]} 머리글 태그는 절대 만들지 않습니다.
   \item[음절(syllable)] 단일 음표에 붙은 가사 음절 \texttt{note.syllable}. 비어 있지 않으면 MIDI 내보내기에서 \texttt{FF 05}로 쓰이고 가져오기에서 다시 붙으며, LRC 내보내기에서는 행으로 합쳐집니다.

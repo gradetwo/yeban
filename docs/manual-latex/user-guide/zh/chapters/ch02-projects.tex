@@ -69,7 +69,7 @@ Windows 上文件对话框的起始目录：打开工程与新建空白工程的
 保存采用原子写入\index{原子保存 (atomic save)}：先把内容写到临时位置，确认完整后再替换目标文件。写一半
 断电不会留下半个工程文件——要么是新版本，要么还是上一版。
 
-细节上，临时文件与目标同目录，名字形如 \texttt{<目标文件名>.tmp-<编号>}；内容写完并刷盘（fsync）后原子重命名替换，Unix 上再刷目录确认目录项落盘。Windows 不刷目录；刷目录失败时保存仍算完成，但会给出 durability 警告，目录项持久化未确认——断电后极端情况下可能回到旧名。保存成功后顺带清扫同目录里属于本工程、超过 3600 秒的陈旧临时残留。
+细节上，临时文件与目标同目录，名字形如 \texttt{<目标文件名>.tmp-<编号>}；内容写完并刷盘（fsync）后原子重命名替换，Unix 上再刷目录确认目录项落盘。Windows 不刷目录、不确认目录项持久化；只有 Unix 上刷目录失败时保存仍算完成、但会给出 durability 警告（\texttt{Warning}），目录项持久化未确认——断电后极端情况下可能回到旧名。Windows 的回执恒为 \texttt{Durable}。保存成功后顺带清扫同目录里属于本工程、超过 3600 秒的陈旧临时残留。
 
 \begin{figure}[htbp]
 \centering
@@ -91,7 +91,7 @@ Windows 上文件对话框的起始目录：打开工程与新建空白工程的
 
 关闭窗口、新建空白工程、打开另一个工程、从模板\index{工程模板 (project template)}新建这四类操作，在工程有未保存改动时都会先被拦一次：弹出标题为「有未保存的改动」的确认层。三个按钮随入口而变——退出是「保存并退出」「直接退出（放弃改动）」「取消」，新建空白工程是「保存并继续」「放弃并新建」「取消」，打开工程是「保存并打开」「放弃并打开」「取消」，从模板新建是「保存并继续」「直接继续（放弃改动）」「取消」。选「取消」什么都不发生；选保存型按钮会先走一次正常保存，存盘失败就停在这一步（状态栏会提示改用放弃型按钮）；选放弃型按钮即丢弃这次改动，且退出这一支会把本工程的自动保存草稿一并清掉，事后恢复面板里找不回来。想留后路就先保存，或先「另存为」落一份。 边界：应用没有系统托盘，也没有「最小化到后台」；关闭窗口就是退出（有未保存改动时先过上面的确认层），录音与导出不会在后台继续跑。
 
-保存选项三入口口径不同：MCP \texttt{yeban\_save\_project} 有 \texttt{force}（忽略无改动短路、强制写盘）、\texttt{path} 另存为（目标已存在报 \texttt{CONFLICT}、绝不覆盖）与 \texttt{includeUserPresets}（缺省 true，内嵌用户预制）；CLI 只有 \texttt{--save-as}，无 force、无预制开关；GUI 恒内嵌用户预制，另存为走文件对话框、覆盖须经确认。保存时还会取工程文件的排他写建议锁（\texttt{.yeban.lock}）：另一会话正开着同一工程时拒写并报 \texttt{SaveError::Locked}，点名锁文件、持有者与模式——这是正确行为，正解是等对方退出，不要删锁文件绕过。
+保存选项三入口口径不同：MCP \texttt{yeban\_save\_project} 有 \texttt{force}（忽略无改动短路、强制写盘）、\texttt{path} 另存为（目标已存在报 \texttt{CONFLICT}、绝不覆盖）与 \texttt{includeUserPresets}（缺省 true，内嵌用户预制）；CLI 只有 \texttt{--save-as}，无 force、无预制开关；GUI 恒内嵌用户预制，另存为走文件对话框、覆盖须经确认。保存时还会取工程文件的排他写建议锁（\texttt{.yeban.lock}）：锁只在单次写入期间持有、只挡同一瞬间的并发写入：恰在另一次写入进行时拒写并报 \texttt{SaveError::Locked}，点名锁文件、持有者与模式——稍候重试，不要删锁文件绕过。两个运行实例可先后保存同一工程，后保存者覆盖先保存者且无冲突提示，不要在两个窗口同时编辑同一工程。
 
 校验口径：界面保存走 \texttt{parse\_save\_path} 的全套解析（剥引号、归一分隔符、保留名/长度/非法字符校验）；CLI 的 \texttt{--save-as} 在 Windows 上收参时同样走这套解析校验（与界面同一规则），非 Windows 平台原样直通；MCP 保存不过这套解析，写盘时自动规范化长路径（见下）。校验或写盘失败时报路径与底层错误，不做别名改写。
 
@@ -105,9 +105,8 @@ Windows 上文件对话框的起始目录：打开工程与新建空白工程的
 （源码 \texttt{SaveError}），提示里会带类别与相关路径。常见处置对照如下：
 
 \begin{itemize}
-\item \textbf{Locked}：目标工程的 \texttt{.yeban.lock} 排他写锁被另一个仍在运行的
-实例占用，拒绝写入，绝不绕过锁覆盖别人的工程；提示带锁文件路径与持有者快照。
-处置：等对方关闭该工程，或先另存为另一份，不要手动删锁文件强行保存。
+\item \textbf{Locked}：目标工程的 \texttt{.yeban.lock} 排他写锁恰被另一次正在进行的写入占用（锁只在单次写入期间持有），拒绝写入，绝不绕过锁覆盖别人的工程；提示带锁文件路径与持有者快照。
+处置：稍候重试，或先另存为另一份，不要手动删锁文件强行保存。注意锁不挡先后保存：两个运行实例先后保存同一工程时后者覆盖前者且无冲突提示，不要在两个窗口同时编辑同一工程。
 \item \textbf{LockUnsupported}：当前平台没有可用的 OS 建议锁，显式拒绝写入，
 绝不静默放任并发写。处置：换到支持建议锁的平台保存，或先另存到本地受支持的
 文件系统再转移。
@@ -121,6 +120,7 @@ Windows 上文件对话框的起始目录：打开工程与新建空白工程的
 引用后再保存，不要指望保存时自动补齐。
 \item \textbf{NoFileName}：目标路径没有文件名（例如以目录分隔符结尾），无法
 构造同目录临时文件。处置：给出带文件名的完整路径。
+\item \textbf{InvalidProject}：写盘前先校验工程模型（\texttt{YebanProjectV1::validate()}），不通过即拒存，例如轨道的 \texttt{folder\_id} 指向不存在的文件夹轨道时会报 \texttt{TrackNotFound}；提示里带校验原文。处置：按提示修正工程模型（补齐或删除悬空引用）后重试。
 \item \textbf{Container}：容器序列化被容器层拒绝（如压缩法、条目路径或校验
 不合规），原样上报容器裁决。处置：按提示修正工程内容后重试，仍失败请附
 提示全文报障。
@@ -185,8 +185,6 @@ MCP 控制面，工程就以 \texttt{WritableFile} 打开——这就是「打�
 （save\_action.rs:249-260）。
 
 \textbf{别把这里的「只读」和另外三处混为一谈。}工厂模板只读、时间码读数只读但可点击敲入、轨道色标只读投影，
-
-\textbf{别把这里的「只读」和另外两处混为一谈。}工厂模板只读、轨道色标只读投影，
 说的都是界面呈现或数据来源；工程只读模式指的是上面那条挂载形态，两者不是一回事。
 
 \textbf{锁冲突只有两条路。}提示会报出持有者与模式，处置只有两种：等持有它的进程退出，或从持有它的
@@ -245,7 +243,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 归档保存保留整个资产池：当前未被引用的池内字节也会继续留在 \texttt{.yeban} 里；未用资产清理走上文素材池面板与 MCP 入口，另存为模板时另按引用剪枝（见下）。
 
-容器限额读写同源：写侧落盘前按读侧同一组限额预检（最多 4096 个条目、单条 2 GB、总解压 8 GB；膨胀比 100:1 只在读侧生效，写侧恒为 stored、比率恒为 1:1），超限当场拒绝保存并报 \texttt{TooManyEntries}、\texttt{EntryTooLarge} 或 \texttt{ArchiveTooLarge}，不会产出存得下、打不开的容器。唯一仍不对称的是文件总字节：打开侧另有 4 GiB 上限（\texttt{MAX\_PROJECT\_FILE\_BYTES}），总解压体积在 4 GiB 到 8 GB 之间的归档能保存成功、重开报 \texttt{FileTooLarge}，须削减素材后另存。 \texttt{.yeban} 只接受 stored（压缩法 0），写入恒为 stored、不压缩，体积接近素材原大小；用外部 zip/7-Zip 以默认 deflate 重打包会弄坏工程，打开时报不支持的压缩法。
+容器限额读写同源：写侧落盘前按读侧同一组限额预检（最多 4096 个条目、单条 2 GB、总解压 8 GB；膨胀比 100:1 只在读侧生效，写侧恒为 stored、比率恒为 1:1），超限当场拒绝保存并报 \texttt{TooManyEntries}、\texttt{EntryTooLarge} 或 \texttt{ArchiveTooLarge}，不会产出存得下、打不开的容器。另受 ZIP32 天花板兜底（65534 个条目、单条与整包各约 4 GiB）；超过任一道都在保存时即被拒，不存在保存成功却本机打不开的区间。 \texttt{.yeban} 只接受 stored（压缩法 0），写入恒为 stored、不压缩，体积接近素材原大小；用外部 zip/7-Zip 以默认 deflate 重打包会弄坏工程，打开时报不支持的压缩法。
 
 \subsection{工程元数据：description、tags 与两个时间戳}
 
@@ -255,7 +253,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 歌词既不在元数据里，也不在轨道上：歌词是\textbf{顶层时间轴} \texttt{lyrics}（一组带 tick 的 \texttt{LyricLine}），不是 \texttt{TrackKind} 的一种——轨道只有 MIDI、音频、辅助返回、主总线四类，所以界面里既没有「歌词轨」，也没有歌词编辑面。写歌词分两层：顶层时间轴由 MCP \texttt{setLyrics} 整体替换（\texttt{lines} 与 \texttt{lrcText} 恰好二选一，不是增量追加）；音符级音节经 MCP 加音符时给 \texttt{note.syllable} 写入，导入 MIDI 时 \texttt{FF 05} 歌词也会贴回音符 \texttt{syllable}（不进顶层时间轴）。命令行 \texttt{--export-lyrics <path.lrc>} 把时间轴与音节汇聚导成 LRC；没有 GUI 编辑器。细节见第~\ref{ch:export-sharing}~章「歌词时间轴与 LRC 导出」，本节不重复展开。
 
-严格打开与保存回执，另须知道五点。其一，打开是严格的：素材缺失或预制引用缺失即拒绝打开工程——库缺省 \texttt{strict\_missing\_assets} 与 \texttt{strict\_preset\_references} 为 false，但 GUI 与 CLI 打开入口都置 true，报错 \texttt{MissingAsset} 或 \texttt{PresetReference}；这是设计，不是文件损坏。其二，素材按内容去重：同一内容只存一份，条目名为 \texttt{assets/\{sha256\}}。其三，保存回执 \texttt{SaveReport} 含四字段 \texttt{path}、\texttt{bytes}、\texttt{temp\_name}、\texttt{durability}；\texttt{durability} 分 \texttt{Durable} 与 \texttt{Warning\{message\}}，\texttt{Warning} 表示文件已替换、目录项持久化未确认（Windows 分支不刷目录），看到 \texttt{Warning} 不必重存。其四，读侧工程文件本身上限 \texttt{MAX\_PROJECT\_FILE\_BYTES}=4 GiB，与解压后上限分层，不得与写侧 ZIP32 天花板混淆。其五，保存成功后临时文件不应残留，\texttt{temp\_name} 即判据所查之名。
+严格打开与保存回执，另须知道五点。其一，打开是严格的：素材缺失或预制引用缺失即拒绝打开工程——库缺省 \texttt{strict\_missing\_assets} 与 \texttt{strict\_preset\_references} 为 false，但 GUI 与 CLI 打开入口都置 true，报错 \texttt{MissingAsset} 或 \texttt{PresetReference}；这是设计，不是文件损坏。其二，素材按内容去重：同一内容只存一份，条目名为 \texttt{assets/\{sha256\}}。其三，保存回执 \texttt{SaveReport} 含四字段 \texttt{path}、\texttt{bytes}、\texttt{temp\_name}、\texttt{durability}；\texttt{durability} 分 \texttt{Durable} 与 \texttt{Warning\{message\}}，\texttt{Warning} 只在 Unix 上刷目录失败时出现，表示文件已替换、目录项持久化未确认；Windows 不刷目录、回执恒为 \texttt{Durable}、不确认目录项持久化，不会给 \texttt{Warning}。看到 \texttt{Warning} 不必重存。其四，读侧工程文件本身上限 \texttt{MAX\_PROJECT\_FILE\_BYTES}=4 GiB，与解压后上限分层，不得与写侧 ZIP32 天花板混淆。其五，保存成功后临时文件不应残留，\texttt{temp\_name} 即判据所查之名。
 
 \section{模板：新建、另存为与工厂目录}
 
@@ -319,7 +317,7 @@ TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|stat
 
 \paragraph{两套「最近」清单互不同步} 应用只维护自己这一份：\texttt{settings.json} 里的 \texttt{recent\_projects}（最多 10 条、同路径去重、后台摘掉已不存在的文件），它既不写也不清系统那份——Windows 资源管理器「最近使用的文件」由系统经「打开方式」等途径自行登记，不带应用自己的顺序与置灰状态；反过来清空系统的最近列表也不动应用这份。两边条数、顺序、置灰与否互不影响，不存在把它们同步的开关或命令。
 
-\paragraph{单实例语义：没有进程级互斥} 应用不设单实例锁（全仓没有命名互斥量，也没有 Windows 的 \texttt{Global\textbackslash} 类入口），再启动一次就是另起一个独立进程：各开自己的窗口、各自读同一份 \texttt{settings.json}，不会聚焦或唤醒已在运行的窗口，也没有「已在运行」的提示。互斥只发生在文件层：同一份工程靠 \texttt{.yeban.lock} 的排他写锁挡住并发保存（见第~\ref{ch:troubleshooting}~章），\texttt{settings.json} 的写回靠同目录的 \texttt{settings.json.lock} 串行化。所以同时开多个实例是允许的，代价是同一工程不能同时保存、设置以最后写入者为准。
+\paragraph{单实例语义：没有进程级互斥} 应用不设单实例锁（全仓没有命名互斥量，也没有 Windows 的 \texttt{Global\textbackslash} 类入口），再启动一次就是另起一个独立进程：各开自己的窗口、各自读同一份 \texttt{settings.json}，不会聚焦或唤醒已在运行的窗口，也没有「已在运行」的提示。互斥只发生在文件层且只在写入瞬间：同一份工程靠 \texttt{.yeban.lock} 的排他写锁挡住同一瞬间的并发保存（锁只在单次写入期间持有，见第~\ref{ch:troubleshooting}~章），\texttt{settings.json} 的写回靠同目录的 \texttt{settings.json.lock} 串行化。所以同时开多个实例是允许的，代价是两个实例可先后保存同一工程、后保存者覆盖先保存者且无冲突提示（单实例转发落地前不要在两个窗口同时编辑同一工程），设置以最后写入者为准。
 
 \section{工程设置：采样率、速度、拍号}
 
@@ -527,7 +525,7 @@ Windows 讲述人（Narrator）与放大镜（Magnifier）的边界单独登记�
 撤销/重做按钮 & 有读屏标签，见上段 \\
 \end{tabular}
 
-提案（Musical PR）有 open/merged/rejected 三种状态：拒绝记录保留、不删除；类别共九种（section、notes、macro、plugin、preset、move\_track、generate\_drum\_pattern、otcp-correct、freeze），每条提案在隔离分支 \texttt{ai/proposal-\{ulid\}} 上施工，提案抽屉只列未合并的提案。MCP 四个提案工具：\texttt{yeban\_list\_proposals} 只读、只列未合并、可按 kind 筛选，非法 kind 响亮拒绝；\texttt{yeban\_merge\_proposal} 与 \texttt{yeban\_reject\_proposal} 分别合并与拒绝；\texttt{yeban\_audition\_proposal} 做 dryRun 试听渲染，seconds 缺省 10、范围 (0,30]，不改图谱、不落盘。未合并提案随容器段 \texttt{proposals.json} 落盘，重开恢复且 id 不变；已合并/已拒绝的不落盘。合并时基线已移动仍尝试施加 ops，冲突响亮报 CONFLICT；重复合并幂等（alreadyMerged），已拒绝不可再合并、已合并不可再拒绝；GUI 采纳/放弃没有 commit message 或拒绝原因输入。夜半没有评论实体，也没有云同步、权限或多人实时在线编辑：分享就是发单个 \texttt{.yeban} 容器文件，对方改完发回。保存有独占写锁，冲突报 PROJECT\_LOCKED；两人同开共享盘上的工程时，第二人保存会被拒。
+提案（Musical PR）有 open/merged/rejected 三种状态：拒绝记录保留、不删除；类别共九种（section、notes、macro、plugin、preset、move\_track、generate\_drum\_pattern、otcp-correct、freeze），每条提案在隔离分支 \texttt{ai/proposal-\{ulid\}} 上施工，提案抽屉只列未合并的提案。MCP 四个提案工具：\texttt{yeban\_list\_proposals} 只读、只列未合并、可按 kind 筛选，非法 kind 响亮拒绝；\texttt{yeban\_merge\_proposal} 与 \texttt{yeban\_reject\_proposal} 分别合并与拒绝；\texttt{yeban\_audition\_proposal} 做 dryRun 试听渲染，seconds 缺省 10、范围 (0,30]，不改图谱、不落盘。未合并提案随容器段 \texttt{proposals.json} 落盘，重开恢复且 id 不变；已合并/已拒绝的不落盘。合并时基线已移动仍尝试施加 ops，冲突响亮报 CONFLICT；重复合并幂等（alreadyMerged），已拒绝不可再合并、已合并不可再拒绝；GUI 采纳/放弃没有 commit message 或拒绝原因输入。夜半没有评论实体，也没有云同步、权限或多人实时在线编辑：分享就是发单个 \texttt{.yeban} 容器文件，对方改完发回。保存有独占写锁，只挡同一瞬间的并发写入，冲突报 PROJECT\_LOCKED；两人同开共享盘上的工程时可先后保存，后保存者覆盖先保存者且无冲突提示，不要同时编辑同一工程。
 
 \section{帮助主题映射}
 

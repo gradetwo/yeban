@@ -71,7 +71,7 @@ Windows 파일 대화상자의 시작 폴더: 프로젝트 열기와 새 빈 프
 교체합니다. 쓰는 도중 전원이 끊겨도 반쯤 쓰인 프로젝트가 남지 않습니다. 새 버전을
 얻거나 이전 버전을 얻을 뿐입니다.
 
-자세히 말하면 임시 파일은 대상과 같은 디렉터리에 있으며 이름은 \texttt{<대상 파일 이름>.tmp-<ID>} 형태입니다. 내용을 쓰고 동기화(fsync)한 뒤 원자적 이름 바꾸기로 대상을 교체하고, Unix에서는 이어서 디렉터리를 동기화해 디렉터리 항목을 확인합니다. Windows는 디렉터리를 동기화하지 않습니다. 디렉터리 동기화가 실패해도 저장은 완료로 치지만 durability 경고가 나오고 디렉터리 항목의 영속성은 확인되지 않습니다. 정전 후 극단적인 경우 옛 이름으로 돌아갈 수 있습니다. 저장에 성공하면 같은 디렉터리에 있는 이 프로젝트의 3600초를 넘긴 오래된 임시 잔재도 함께 청소합니다.
+자세히 말하면 임시 파일은 대상과 같은 디렉터리에 있으며 이름은 \texttt{<대상 파일 이름>.tmp-<ID>} 형태입니다. 내용을 쓰고 동기화(fsync)한 뒤 원자적 이름 바꾸기로 대상을 교체하고, Unix에서는 이어서 디렉터리를 동기화해 디렉터리 항목을 확인합니다. Windows는 디렉터리를 동기화하지 않으며 디렉터리 항목의 영속성도 확인하지 않습니다. Unix에서 디렉터리 동기화가 실패했을 때만 저장은 완료로 치되 durability 경고(\texttt{Warning})가 나오고 디렉터리 항목의 영속성은 확인되지 않습니다. 정전 후 극단적인 경우 옛 이름으로 돌아갈 수 있습니다. Windows의 영수증은 항상 \texttt{Durable}입니다. 저장에 성공하면 같은 디렉터리에 있는 이 프로젝트의 3600초를 넘긴 오래된 임시 잔재도 함께 청소합니다.
 
 \begin{figure}[htbp]
 \centering
@@ -93,7 +93,7 @@ Windows 파일 대화상자의 시작 폴더: 프로젝트 열기와 새 빈 프
 
 창을 닫기, 새 빈 프로젝트 만들기, 다른 프로젝트 열기, 템플릿\index{프로젝트 템플릿 (project template)}에서 새로 만들기, 이 네 동작은 저장되지 않은 변경이 있으면 항상 한 번 막힙니다. 제목이 「저장되지 않은 변경 사항이 있습니다」인 확인 층이 열립니다. 버튼은 진입점마다 다릅니다. 종료는 「저장 후 종료」「저장하지 않고 종료(변경 사항 버리기)」「취소」, 새 빈 프로젝트는 「저장 후 계속」「버리고 새로 만들기」「취소」, 열기는 「저장하고 열기」「버리고 열기」「취소」, 템플릿에서 새로 만들기는 「저장 후 계속」「저장하지 않고 계속 (변경 사항 버리기)」「취소」입니다. 「취소」는 아무 일도 하지 않습니다. 저장형 버튼은 먼저 일반 저장을 한 번 수행하고, 쓰기에 실패하면 그 자리에서 멈춥니다(상태 표시줄이 버리기 버튼으로 바꾸라고 안내합니다). 버리기 버튼은 이번 변경을 버리며, 종료 경로에서는 이 프로젝트의 자동 저장 초안까지 함께 지우므로 나중에 복구 패널에서 되찾을 수 없습니다. 되돌릴 길을 남기려면 먼저 저장하거나 「다른 이름으로 저장」으로 사본을 만드세요. 경계: 이 앱에는 시스템 트레이도, 백그라운드로 최소화하는 기능도 없습니다. 창을 닫으면 종료되며(저장되지 않은 변경이 있으면 위의 확인을 먼저 거칩니다), 녹음이나 내보내기가 백그라운드에서 계속되지도 않습니다.
 
-저장 진입점은 세 가지이며 옵션이 다릅니다. MCP \texttt{yeban\_save\_project}에는 \texttt{force}(변경 없음 단축을 무시하고 강제로 쓰기), \texttt{path} 다른 이름으로 저장(기존 대상은 \texttt{CONFLICT}이며 절대 덮어쓰지 않음), \texttt{includeUserPresets}(기본값 true, 사용자 프리셋 내장)가 있습니다. CLI는 \texttt{--save-as}만 있고 force도 프리셋 스위치도 없습니다. GUI는 항상 사용자 프리셋을 내장하고, 다른 이름으로 저장은 파일 대화상자에서 덮어쓰기 확인을 거칩니다. 저장할 때는 프로젝트 파일의 배타 쓰기 권고 잠금(\texttt{.yeban.lock})도 획득합니다. 다른 세션이 같은 프로젝트를 열고 있으면 잠금 파일, 보유자, 모드를 명시하며 \texttt{SaveError::Locked}로 쓰기를 거부합니다. 이는 올바른 동작입니다. 잠금 파일을 삭제해 우회하지 말고 상대가 종료하기를 기다리세요.
+저장 진입점은 세 가지이며 옵션이 다릅니다. MCP \texttt{yeban\_save\_project}에는 \texttt{force}(변경 없음 단축을 무시하고 강제로 쓰기), \texttt{path} 다른 이름으로 저장(기존 대상은 \texttt{CONFLICT}이며 절대 덮어쓰지 않음), \texttt{includeUserPresets}(기본값 true, 사용자 프리셋 내장)가 있습니다. CLI는 \texttt{--save-as}만 있고 force도 프리셋 스위치도 없습니다. GUI는 항상 사용자 프리셋을 내장하고, 다른 이름으로 저장은 파일 대화상자에서 덮어쓰기 확인을 거칩니다. 저장할 때는 프로젝트 파일의 배타 쓰기 권고 잠금(\texttt{.yeban.lock})도 획득합니다. 잠금은 한 번의 쓰기 동안만 유지되며 같은 순간의 동시 쓰기만 막습니다. 다른 쓰기가 진행 중인 순간에 겹치면 잠금 파일, 보유자, 모드를 명시하며 \texttt{SaveError::Locked}로 쓰기를 거부합니다. 잠금 파일을 삭제해 우회하지 말고 잠시 후 다시 시도하세요. 실행 중인 두 인스턴스는 같은 프로젝트를 차례로 저장할 수 있고, 나중 저장이 충돌 경고 없이 이전 저장을 덮어쓰므로 같은 프로젝트를 두 창에서 편집하지 마세요.
 
 검증 기준: 화면에서 저장하면 \texttt{parse\_save\_path}의 전체 해석(따옴표 제거, 구분자 통합, 예약 이름·길이·금지 문자 검사)을 거칩니다. CLI의 \texttt{--save-as}는 Windows에서 같은 해석 검사를 거치고(화면과 같은 규칙), 다른 플랫폼에서는 인자를 그대로 넘깁니다. MCP 저장은 이 해석을 거치지 않으며 쓸 때 긴 경로를 자동으로 정규화합니다(아래 참조). 검사나 쓰기가 실패하면 경로와 근본 오류를 보고하며 다른 이름으로 바꾸지 않습니다.
 
@@ -109,11 +109,10 @@ Windows 파일 대화상자의 시작 폴더: 프로젝트 열기와 새 빈 프
 
 \begin{itemize}
 \item \textbf{Locked}: 대상 프로젝트의 배타적 쓰기 잠금
-\texttt{.yeban.lock}을 다른 실행 중 인스턴스가 잡고 있어 쓰기가 거부됩니다.
+\texttt{.yeban.lock}을 그 순간 진행 중인 다른 쓰기가 잡고 있어(잠금은 한 번의 쓰기 동안만 유지됩니다) 쓰기가 거부됩니다.
 Yeban은 잠금을 우회해 남의 프로젝트를 덮어쓰지 않습니다. 메시지에는 잠금
-파일 경로와 보유자 스냅샷이 표시됩니다. 대처: 상대가 프로젝트를 닫을 때까지
-기다리거나, 다른 이름으로 저장해 별도 사본을 만드세요. 저장을 강행하려고
-잠금 파일을 손으로 지우지 마세요.
+파일 경로와 보유자 스냅샷이 표시됩니다. 대처: 잠시 후 다시 시도하거나, 다른 이름으로 저장해 별도 사본을 만드세요. 저장을 강행하려고
+잠금 파일을 손으로 지우지 마세요. 잠금은 차례로 하는 저장을 막지 않습니다. 실행 중인 두 인스턴스가 같은 프로젝트를 차례로 저장하면 나중 저장이 충돌 경고 없이 이전 저장을 덮어쓰므로 같은 프로젝트를 두 창에서 편집하지 마세요.
 \item \textbf{LockUnsupported}: 현재 플랫폼에는 쓸 수 있는 OS 자문 잠금이
 없어, 동시 쓰기를 조용히 허용하는 대신 쓰기가 명시적으로 거부됩니다. 대처:
 자문 잠금이 있는 플랫폼에서 저장하거나, 지원되는 로컬 파일 시스템에 먼저
@@ -132,6 +131,7 @@ Yeban은 잠금을 우회해 남의 프로젝트를 덮어쓰지 않습니다. �
 \item \textbf{NoFileName}: 대상 경로에 파일 이름이 없어(예: 디렉터리 구분자로
 끝남) 같은 디렉터리의 임시 파일을 만들 수 없습니다. 대처: 파일 이름을 포함한
 전체 경로를 주세요.
+\item \textbf{InvalidProject}: 쓰기 전에 프로젝트 모델을 검증하며(\texttt{YebanProjectV1::validate()}), 통과하지 못하면 저장을 거부합니다---예를 들어 트랙의 \texttt{folder\_id}가 없는 폴더 트랙을 가리키면 \texttt{TrackNotFound}를 보고하고, 메시지에는 검증 원문이 붙습니다. 대처: 메시지대로 프로젝트 모델을 고친 뒤(떠 있는 참조를 채우거나 지움) 다시 시도하세요.
 \item \textbf{Container}: 컨테이너 직렬화가 컨테이너 층에서 거부되어(압축
 방식, 항목 경로, 체크섬 규칙 등) 컨테이너 판정이 그대로 보고됩니다. 대처:
 메시지대로 프로젝트 내용을 고쳐 다시 시도하세요. 계속되면 메시지 전문을 첨부해
@@ -268,7 +268,7 @@ Content & Location in the project \\
 
 아카이빙은 자산 풀 전체를 유지합니다. 현재 참조되지 않는 풀 바이트도 \texttt{.yeban} 파일에 남습니다. 미사용 자산 정리는 위 소재 풀 패널과 MCP 입구에서 하며, 참조 기준으로 가지치기하는 것은 템플릿으로 저장할 때뿐입니다(아래 참조).
 
-컨테이너 한도는 쓰기와 읽기가 같습니다. 쓰기 전에 읽기 쪽과 같은 한도(최대 4096개 항목, 항목당 2 GB, 압축 해제 총 8 GB. 팽창 비율 100:1은 읽기에만 적용되며 쓰기는 항상 stored라 비율이 1:1)로 미리 검사하고, 넘으면 그 자리에서 저장을 거부하며 \texttt{TooManyEntries}, \texttt{EntryTooLarge}, \texttt{ArchiveTooLarge} 중 하나를 보고합니다. 저장은 되었는데 열 수 없는 컨테이너는 만들어지지 않습니다. 남은 유일한 비대칭은 파일 전체 바이트 수입니다. 여는 쪽에는 4 GiB 상한(\texttt{MAX\_PROJECT\_FILE\_BYTES})이 따로 있어, 압축 해제 총량이 4 GiB에서 8 GB 사이인 아카이브는 저장은 되지만 다시 열면 \texttt{FileTooLarge}가 납니다. 소재를 줄여 다시 저장하세요. \texttt{.yeban}은 stored(압축 방식 0)만 받아들이고 쓰기는 항상 stored이며 압축하지 않으므로 파일은 소재 원본 크기에 가깝습니다. 외부 zip/7-Zip의 기본 deflate로 다시 포장하면 프로젝트가 깨지고 지원하지 않는 압축 방식으로 거부됩니다.
+컨테이너 한도는 쓰기와 읽기가 같습니다. 쓰기 전에 읽기 쪽과 같은 한도(최대 4096개 항목, 항목당 2 GB, 압축 해제 총 8 GB. 팽창 비율 100:1은 읽기에만 적용되며 쓰기는 항상 stored라 비율이 1:1)로 미리 검사하고, 넘으면 그 자리에서 저장을 거부하며 \texttt{TooManyEntries}, \texttt{EntryTooLarge}, \texttt{ArchiveTooLarge} 중 하나를 보고합니다. 저장은 되었는데 열 수 없는 컨테이너는 만들어지지 않습니다. 여기에 ZIP32 상한(65534개 항목, 항목당 및 아카이브 전체 각각 약 4 GiB)이 최후의 안전장치로 작용합니다. 둘 중 하나를 넘으면 저장 시 거부되므로, 저장은 되었는데 로컬에서 다시 열 수 없는 구간은 존재하지 않습니다. \texttt{.yeban}은 stored(압축 방식 0)만 받아들이고 쓰기는 항상 stored이며 압축하지 않으므로 파일은 소재 원본 크기에 가깝습니다. 외부 zip/7-Zip의 기본 deflate로 다시 포장하면 프로젝트가 깨지고 지원하지 않는 압축 방식으로 거부됩니다.
 
 \subsection{프로젝트 메타데이터: description, tags, 두 개의 타임스탬프}
 
@@ -278,7 +278,7 @@ Content & Location in the project \\
 
 가사는 메타데이터에도 트랙에도 없습니다. 가사는 \textbf{최상위 타임라인} \texttt{lyrics}(tick을 가진 \texttt{LyricLine}의 집합)이며 \texttt{TrackKind}의 한 종류가 아닙니다. 트랙은 MIDI, 오디오, 보조 리턴, 마스터 네 가지뿐이므로 ``가사 트랙''도 가사 편집면도 없습니다. 쓰기는 두 층입니다. 최상위 타임라인은 MCP \texttt{setLyrics}가 전체를 교체하고(\texttt{lines}와 \texttt{lrcText} 중 정확히 하나, 증분 추가가 아님), 음표 수준 음절은 MCP로 음표를 추가할 때 \texttt{note.syllable} 필드로 씁니다. 가져온 MIDI의 \texttt{FF 05} 가사도 음표 \texttt{syllable}에 다시 붙으며 최상위 타임라인에 들어가지 않습니다. 명령줄 \texttt{--export-lyrics <path.lrc>}는 음절과 합쳐진 타임라인을 LRC로 내보냅니다. GUI 편집기는 없습니다. 자세한 내용은 제~\ref{ch:export-sharing}~장을 참조하십시오.
 
-엄격한 열기와 저장 영수증에 대해 다섯 가지를 덧붙입니다. 첫째, 열기는 엄격합니다:소재가 없거나 프리셋 참조가 없으면 프로젝트 열기를 거부합니다---라이브러리 기본값은 \texttt{strict\_missing\_assets}와 \texttt{strict\_preset\_references}가 false이지만 GUI와 CLI 열기 진입점은 모두 true로 두며 \texttt{MissingAsset} 또는 \texttt{PresetReference}를 보고합니다; 이는 설계이며 파일 손상이 아닙니다. 둘째, 소재는 내용 기준으로 중복 제거됩니다: 동일한 내용은 한 번만, 항목 이름 \texttt{assets/\{sha256\}}로 저장됩니다. 셋째, 저장 영수증 \texttt{SaveReport}는 \texttt{path}, \texttt{bytes}, \texttt{temp\_name}, \texttt{durability} 네 필드를 가집니다; \texttt{durability}는 \texttt{Durable} 또는 \texttt{Warning\{message\}}이며, \texttt{Warning}은 파일은 교체됐으나 디렉터리 항목 영속화가 확인되지 않았음을 뜻하고(Windows 분기는 디렉터리를 비우지 않음), \texttt{Warning}을 봐도 다시 저장할 필요는 없습니다. 넷째, 프로젝트 파일 자체의 읽기 상한은 \texttt{MAX\_PROJECT\_FILE\_BYTES}=4 GiB로, 압축 해제 후 상한과는 별도 층이며 쓰기 쪽 ZIP32 천장과 혼동하면 안 됩니다. 다섯째, 저장 성공 후 임시 파일이 남아서는 안 됩니다; \texttt{temp\_name}이 판정에서 확인하는 이름입니다.
+엄격한 열기와 저장 영수증에 대해 다섯 가지를 덧붙입니다. 첫째, 열기는 엄격합니다:소재가 없거나 프리셋 참조가 없으면 프로젝트 열기를 거부합니다---라이브러리 기본값은 \texttt{strict\_missing\_assets}와 \texttt{strict\_preset\_references}가 false이지만 GUI와 CLI 열기 진입점은 모두 true로 두며 \texttt{MissingAsset} 또는 \texttt{PresetReference}를 보고합니다; 이는 설계이며 파일 손상이 아닙니다. 둘째, 소재는 내용 기준으로 중복 제거됩니다: 동일한 내용은 한 번만, 항목 이름 \texttt{assets/\{sha256\}}로 저장됩니다. 셋째, 저장 영수증 \texttt{SaveReport}는 \texttt{path}, \texttt{bytes}, \texttt{temp\_name}, \texttt{durability} 네 필드를 가집니다; \texttt{durability}는 \texttt{Durable} 또는 \texttt{Warning\{message\}}이며, \texttt{Warning}은 Unix에서 디렉터리 동기화가 실패했을 때만 나오고 파일은 교체됐으나 디렉터리 항목 영속화가 확인되지 않았음을 뜻합니다. Windows는 디렉터리를 동기화하지 않고 영수증이 항상 \texttt{Durable}이며 디렉터리 항목 영속화는 확인되지 않은 채이므로 \texttt{Warning}이 나오지 않습니다. \texttt{Warning}을 봐도 다시 저장할 필요는 없습니다. 넷째, 프로젝트 파일 자체의 읽기 상한은 \texttt{MAX\_PROJECT\_FILE\_BYTES}=4 GiB로, 압축 해제 후 상한과는 별도 층이며 쓰기 쪽 ZIP32 천장과 혼동하면 안 됩니다. 다섯째, 저장 성공 후 임시 파일이 남아서는 안 됩니다; \texttt{temp\_name}이 판정에서 확인하는 이름입니다.
 
 \section{템플릿: 템플릿에서 새로 만들기, 템플릿으로 저장, 팩토리 디렉터리}
 
@@ -356,7 +356,7 @@ TUI 에는 자체 자동 저장이 있고 명령은 \texttt{:autosave [on|off|st
 
 \paragraph{두 개의 최근 목록은 동기화되지 않는다} 앱은 자기 목록 하나만 유지한다. \texttt{settings.json}의 \texttt{recent\_projects}(최대 10개, 경로 기준 중복 제거, 사라진 파일은 백그라운드에서 제거)이며, 시스템 목록은 쓰지도 지우지도 않는다. Windows 탐색기의 '최근 사용한 파일'은 '연결 프로그램' 같은 경로로 시스템이 직접 채우는 것으로, 앱의 순서나 회색 표시를 갖지 않는다. 반대로 시스템 목록을 비워도 앱 목록은 그대로다. 개수, 순서, 회색 표시는 양쪽이 서로 독립이며, 둘을 동기화하는 설정이나 명령은 없다.
 
-\paragraph{단일 인스턴스 의미: 프로세스 수준 상호 배제 없음} 앱은 단일 인스턴스 잠금을 두지 않는다(저장소에 이름 있는 뮤텍스도, Windows \texttt{Global\textbackslash} 계열 진입점도 없다). 다시 실행하면 독립된 두 번째 프로세스가 시작되어 각자 자기 창을 열고 같은 \texttt{settings.json}을 읽으며, 이미 실행 중인 창을 앞으로 가져오거나 깨우지 않고 '이미 실행 중' 안내도 없다. 상호 배제는 파일 수준에서만 일어난다. 같은 프로젝트는 \texttt{.yeban.lock}의 배타적 쓰기 잠금이 동시 저장을 막고(제~\ref{ch:troubleshooting}~장), \texttt{settings.json} 쓰기는 같은 디렉터리의 \texttt{settings.json.lock}으로 직렬화된다. 따라서 여러 인스턴스를 동시에 여는 것은 허용되며, 대가는 같은 프로젝트를 동시에 저장할 수 없고 설정은 마지막에 쓴 쪽이 남는다는 점이다.
+\paragraph{단일 인스턴스 의미: 프로세스 수준 상호 배제 없음} 앱은 단일 인스턴스 잠금을 두지 않는다(저장소에 이름 있는 뮤텍스도, Windows \texttt{Global\textbackslash} 계열 진입점도 없다). 다시 실행하면 독립된 두 번째 프로세스가 시작되어 각자 자기 창을 열고 같은 \texttt{settings.json}을 읽으며, 이미 실행 중인 창을 앞으로 가져오거나 깨우지 않고 '이미 실행 중' 안내도 없다. 상호 배제는 파일 수준의 쓰기 순간에만 일어난다. 같은 프로젝트는 \texttt{.yeban.lock}의 배타적 쓰기 잠금이 같은 순간의 동시 저장을 막고(잠금은 한 번의 쓰기 동안만 유지된다. 제~\ref{ch:troubleshooting}~장), \texttt{settings.json} 쓰기는 같은 디렉터리의 \texttt{settings.json.lock}으로 직렬화된다. 따라서 여러 인스턴스를 동시에 여는 것은 허용되며, 대가는 두 인스턴스가 같은 프로젝트를 차례로 저장할 수 있고 나중 저장이 충돌 경고 없이 이전 저장을 덮어쓴다는 점(단일 인스턴스 전달이 들어오기 전까지 같은 프로젝트를 두 창에서 편집하지 마세요)과 설정은 마지막에 쓴 쪽이 남는다는 점이다.
 
 \section{프로젝트 설정: 샘플 레이트, 템포, 박자}
 
@@ -575,7 +575,7 @@ Yeban에는 별도의 “버전 기록” 기능이 없습니다. 모든 편집�
 실행 취소/다시 실행 버튼 & 스크린 리더 이름표 있음, 위 참조 \\
 \end{tabular}
 
-제안(Musical PR)은 open/merged/rejected 세 상태 중 하나입니다. 거부 기록은 남고 삭제되지 않습니다. 종류는 아홉 가지(section, notes, macro, plugin, preset, move\_track, generate\_drum\_pattern, otcp-correct, freeze)이며, 각 제안은 격리 브랜치 \texttt{ai/proposal-\{ulid\}} 에서 만들어지고 제안 서랍은 병합되지 않은 제안만 나열합니다. MCP 제안 도구는 네 가지입니다. \texttt{yeban\_list\_proposals} 는 읽기 전용으로 병합되지 않은 것만 나열하고 kind로 거를 수 있으며 잘못된 kind는 크게 거부합니다. \texttt{yeban\_merge\_proposal} 과 \texttt{yeban\_reject\_proposal} 이 병합과 거부를 하고, \texttt{yeban\_audition\_proposal} 은 dryRun 청취를 렌더링합니다(seconds 기본 10, 범위 (0,30], 그래프를 바꾸지 않고 디스크에 쓰지 않음). 병합되지 않은 제안은 컨테이너 구간 \texttt{proposals.json} 에 저장되어 다시 열 때 같은 id로 복원됩니다. 병합됨/거부됨은 저장되지 않습니다. 베이스가 움직였어도 병합은 ops 적용을 시도하고 충돌은 크게 CONFLICT를 보고합니다. 다시 병합하면 멱등(alreadyMerged)이며, 거부된 제안은 병합할 수 없고 병합된 제안은 거부할 수 없습니다. GUI 채택/버리기에는 commit message나 거부 사유 입력이 없습니다. 댓글 엔터티도, 클라우드 동기화·권한·다인 실시간 편집도 없습니다. 공유란 단일 \texttt{.yeban} 컨테이너 파일을 보내고 편집되어 돌아받는 것입니다. 저장은 배타 쓰기 잠금을 잡고 충돌은 PROJECT\_LOCKED를 보고합니다. 두 사람이 공유 드라이브의 같은 프로젝트를 열면 두 번째 저장이 거부됩니다.
+제안(Musical PR)은 open/merged/rejected 세 상태 중 하나입니다. 거부 기록은 남고 삭제되지 않습니다. 종류는 아홉 가지(section, notes, macro, plugin, preset, move\_track, generate\_drum\_pattern, otcp-correct, freeze)이며, 각 제안은 격리 브랜치 \texttt{ai/proposal-\{ulid\}} 에서 만들어지고 제안 서랍은 병합되지 않은 제안만 나열합니다. MCP 제안 도구는 네 가지입니다. \texttt{yeban\_list\_proposals} 는 읽기 전용으로 병합되지 않은 것만 나열하고 kind로 거를 수 있으며 잘못된 kind는 크게 거부합니다. \texttt{yeban\_merge\_proposal} 과 \texttt{yeban\_reject\_proposal} 이 병합과 거부를 하고, \texttt{yeban\_audition\_proposal} 은 dryRun 청취를 렌더링합니다(seconds 기본 10, 범위 (0,30], 그래프를 바꾸지 않고 디스크에 쓰지 않음). 병합되지 않은 제안은 컨테이너 구간 \texttt{proposals.json} 에 저장되어 다시 열 때 같은 id로 복원됩니다. 병합됨/거부됨은 저장되지 않습니다. 베이스가 움직였어도 병합은 ops 적용을 시도하고 충돌은 크게 CONFLICT를 보고합니다. 다시 병합하면 멱등(alreadyMerged)이며, 거부된 제안은 병합할 수 없고 병합된 제안은 거부할 수 없습니다. GUI 채택/버리기에는 commit message나 거부 사유 입력이 없습니다. 댓글 엔터티도, 클라우드 동기화·권한·다인 실시간 편집도 없습니다. 공유란 단일 \texttt{.yeban} 컨테이너 파일을 보내고 편집되어 돌아받는 것입니다. 저장은 배타 쓰기 잠금을 잡아 같은 순간의 동시 쓰기만 막고 충돌은 PROJECT\_LOCKED를 보고합니다. 두 사람이 공유 드라이브의 같은 프로젝트를 열면 차례로 저장할 수 있고, 나중 저장이 충돌 경고 없이 이전 저장을 덮어쓰므로 같은 프로젝트를 동시에 편집하지 마세요.
 
 \section{도움말 항목 매핑}
 

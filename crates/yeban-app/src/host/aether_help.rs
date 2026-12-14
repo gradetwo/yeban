@@ -5826,6 +5826,17 @@ thread_local! {
     /// T-FIX-2005008：最近一次「智能下载」计划（宿主算好、对话框点「确定」时取走）。
     pub(super) static SMART_PLAN: RefCell<Vec<crate::sound_library::CatalogPack>> =
         const { RefCell::new(Vec::new()) };
+    /// T-FIX-2019563：下一次缺音源扫描结果来自 demo 音源引导打开
+    /// （补装面板已引导过用户）——一次性标记，`apply_missing_sounds_items`
+    /// 消费后按 `missing_modal_plan` 只留横幅、不连弹模态。
+    static MISSING_MODAL_DEMO_GUIDED_NEXT: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
+/// T-FIX-2019563：demo 打开工程前置位（打开失败且画面未换时由调用方清掉，
+/// 免得误抑制下一次普通打开的缺音源弹窗）。
+pub(super) fn mark_demo_guided_missing_open(demo_guided: bool) {
+    MISSING_MODAL_DEMO_GUIDED_NEXT.with(|slot| slot.set(demo_guided));
 }
 
 /// T-FIX-2005008：取出并清空上一次的智能下载计划（点「确定」时调用）。
@@ -6085,12 +6096,24 @@ pub(super) fn apply_missing_sounds_items(
     publish_missing_rows(ui, &rows);
     let has_gaps = !rows.borrow().is_empty();
     let ignored = missing_sounds_suppressed(project_path, &rows.borrow());
-    let smart_open = should_auto_open_missing_sounds(has_gaps, ignored)
-        && open_smart_download_if_possible(ui, &rows.borrow());
-    if ignored {
+    // T-FIX-2019563：demo 已走过音源补装面板引导时，打开后不再连弹
+    // 智能下载+救援两层模态；缺失行照常发布、横幅照常亮，恢复路径
+    // （横幅「去音源管理」）保留。同时记会话抑制，同一缺失集合的
+    // 后续重扫也不再弹窗（与「先不管」同口径）。
+    let demo_guided = MISSING_MODAL_DEMO_GUIDED_NEXT.with(|slot| slot.replace(false));
+    if demo_guided && has_gaps {
+        suppress_missing_sounds_for_session(project_path, &rows.borrow());
+    }
+    let plan = crate::demo_sounds::missing_modal_plan(
+        has_gaps,
+        should_auto_open_missing_sounds(has_gaps, ignored),
+        demo_guided,
+    );
+    let smart_open = plan.smart_download && open_smart_download_if_possible(ui, &rows.borrow());
+    if !plan.smart_download {
         ui.set_smart_download_open(false);
     }
-    let open = should_auto_open_missing_sounds(has_gaps, ignored) && !smart_open;
+    let open = plan.rescue_dialog && !smart_open;
     let was_open = ui.get_missing_sounds_open();
     ui.set_missing_sounds_open(open);
     if smart_open {

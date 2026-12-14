@@ -120,7 +120,7 @@
 
   \item[Zwischenablage (drei prozessinterne Arten)] Die sich gegenseitig ausschließenden prozessinternen Clip-, Noten- und Automations-Zwischenablagen; kein Austausch mit der System-Zwischenablage, beim Beenden verloren.
   \item[Import per Ziehen und Ablegen] Audio- oder MIDI-Dateien ins Fenster ziehen und einzeln importieren; nicht unterstützte Typen werden ausdrücklich abgelehnt.
-  \item[Dateizuordnung] Die Registrierung des Betriebssystems, die die Erweiterung \texttt{.yeban} an Yeban bindet; unter Linux und macOS registriert, nicht durch das Windows-MSI.
+  \item[Dateizuordnung] Die Registrierung des Betriebssystems, die die Erweiterung \texttt{.yeban} an Yeban bindet; unter Linux, macOS und durch das Windows-MSI registriert (unter Windows per-machine, wird bei der Deinstallation entfernt); die portable Version registriert sie nicht.
   \item[Text-Zeitachse (lyrics timeline)] Die zeilenbasierte Liedtext-Tabelle auf Projektebene, \texttt{project.lyrics}, jede Zeile ein Start-Tick plus Text; keine Spur, geschrieben durch das Ersetzen der ganzen Tabelle per MCP \texttt{setLyrics}.
   \item[LRC] Ein Liedtextformat mit \texttt{[mm:ss.cc]}-Zeitstempeln; Yeban exportiert es per \texttt{--export-lyrics}, parst es per MCP \texttt{lrcText} ein und erzeugt niemals ein Kopf-Tag \texttt{[length:]}.
   \item[Silbe (syllable)] Eine an eine einzelne Note gehängte Liedtext-Silbe, \texttt{note.syllable}; nicht-leer schreibt der MIDI-Export sie als \texttt{FF 05}, der Import hängt sie wieder an, und der LRC-Export führt Silben zu Zeilen zusammen.
