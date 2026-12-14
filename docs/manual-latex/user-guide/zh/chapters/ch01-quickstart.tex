@@ -13,7 +13,7 @@
 
 
 夜半（Yeban）是一款开源数字音频工作站：纯 Rust 实时音频引擎\index{音频引擎（audio engine）}之上是一套 Slint
-原生图形界面，并对外提供完整的 MCP 工具面。人和 AI 可以在同一个工程\index{工程（project）}里并肩工作。
+原生图形界面，并对外提供完整的 MCP\index{MCP} 工具面。人和 AI 可以在同一个工程\index{工程（project）}里并肩工作。
 本章带你从安装走到第一次导出，全程只用它真实存在的功能。
 
 \section{五册导读与跨册速查}
@@ -91,7 +91,7 @@ macOS 上先运行 \texttt{xcode-select --install}，再用 \texttt{git clone ht
 
 双击打开的平台口径：Linux（DEB）与 macOS 上双击 \texttt{.yeban} 文件会用夜半打开（文件关联见第~\ref{ch:projects}~章）；Windows MSI 已注册 \texttt{Yeban.Project} ProgId 与 \texttt{.yeban} 扩展名关联，双击即由系统把工程路径作为裸路径参数传给夜半打开，不需要敲命令行；便携版或关联损坏时，右键 \texttt{.yeban} 文件选「打开方式」$\to$「选择其他应用」$\to$ 浏览到 \texttt{\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe} 手动关联后双击同样可用（修复细节见第~\ref{ch:projects}~章）。命令行打开是另一条路径，须用完整路径或先把安装目录加入 PATH（见下文）。 拖放打开同样分平台：Windows 与 Linux 整块编排区都是拖放落点（与有无轨道无关），拖入时整片高亮，菜单与弹层仍在其上层；拖入 \texttt{.yeban} 打开工程（有未保存改动先过打开工程确认层），音频（\texttt{.wav}、\texttt{.wave}、\texttt{.flac}、\texttt{.ogg}、\texttt{.aif}、\texttt{.aiff}、\texttt{.aifc}）与 MIDI（\texttt{.mid}、\texttt{.midi}）照旧导入，其余类型（含无扩展名的路径）响亮拒绝并列出可接受的扩展名（清单含 \texttt{.yeban}）；macOS 则由整窗原生桥接管，拖进窗口即打开。 注意：新旧安装包版本号同为 0.0.1，不能凭版本号区分；\texttt{.yeban} 关联注册于 2026 年 12 月 14 日落地，2026 年 12 月 15 日起构建的 MSI 含关联注册，此前构建的旧包没有 \texttt{.yeban} 关联、双击不能打开工程。判断自己这包新旧看下载/构建日期，或包内 \texttt{BUILD-INFO.txt} 的 \texttt{source commit}（其 \texttt{built at} 是可复现构建的固定纪元，不是实际构建日期）；旧包请升级到 2026 年 12 月 15 日起构建的 MSI，或按上面的修复段手动关联。
 
-Windows MSI 的安装范围是\textbf{所有用户}（\texttt{perMachine}，装进 \texttt{Program Files\textbackslash Yeban}，需要管理员提权），装一次全机可用；但设置\index{设置 (settings)}按 Windows 登录账户各存一份（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}），语言、主题、音频与 MIDI 设备、MIDI 学习绑定和窗口布局都跟着账户走——同一台机器换一个 Windows 账户登录，要各自配置一遍。macOS 与 Linux 的设置同样按账户存在 \texttt{\$HOME} 下，不随安装包分发。 安装目录对普通用户只读，不要往里面写文件（工程、导出与预设\index{预设（preset）}等都不放那里）；用户数据写在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} 下。
+Windows MSI 的安装范围是\textbf{所有用户}（\texttt{perMachine}，装进 \texttt{Program Files\textbackslash Yeban}，需要管理员提权），装一次全机可用；但设置\index{设置 (settings)}按 Windows 登录账户各存一份（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}），语言、主题、音频与 MIDI\index{MIDI} 设备、MIDI 学习绑定和窗口布局都跟着账户走——同一台机器换一个 Windows 账户登录，要各自配置一遍。macOS 与 Linux 的设置同样按账户存在 \texttt{\$HOME} 下，不随安装包分发。 安装目录对普通用户只读，不要往里面写文件（工程、导出与预设\index{预设（preset）}等都不放那里）；用户数据写在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} 下。
 
 Windows 上首次启动从开始菜单进入：MSI 在开始菜单的 Yeban 文件夹下创建名为 Yeban 的快捷方式（开始菜单 $\to$ Yeban（夜半）），指向安装目录里的 \texttt{yeban-app.exe}，卸载时一并删除。安装器不创建桌面快捷方式，但同一 MSI 会注册 ProgId \texttt{Yeban.Project} 与 \texttt{.yeban} 扩展名关联（双击口径见上文）；本版本不提供开机自启，也不会写入启动项。
 
@@ -126,7 +126,7 @@ Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸
 预备拍在走带栏本体上没有按钮：从「\ldots」溢出层的预备拍行或「走带」菜单（Cmd/Ctrl+Alt+D）循环 0/1/2 小节；节拍器按钮与音量控件只在走带栏宽度达到 2200px 时出现在栏本体上，更窄时收进溢出层；录音时此处回显剩余秒数。 节拍器开关旁有节拍器音量控件（− 按钮、百分比读数、+ 按钮，步长 5，范围 0--100，缺省 100）；走带栏变窄时它收进「\ldots」弹层。走带栏右侧是工作区\index{工作区（workspace）}切换：
 默认工作区、现场演出模式 (Clip 流)、线性编曲模式 (时间轴流)、混音母带模式 (混音控制台流)；这些工作区没有数字键绑定，裸数字键 1--5 是钢琴卷帘工具切换（1 选择、2 铅笔、3 剪刀、4 力度、5 橡皮擦）。
 
-走带 LCD 的时间码\index{时间码（timecode）}为 BBB.BB.TTT：小节 3 位、拍 2 位、拍内 tick 3 位，各位补零；小节与拍从 1 起，tick 从 0 起。工程带有速度／拍号\index{拍号（time signature）}映射时，走带时间码按工程网格\index{网格（grid）}的格式化器（\texttt{grid.timecode\_at}）生成，而不是按上面这套固定公式；只有没有网格时才用固定公式。
+走带 LCD 的时间码\index{时间码（timecode）}为 BBB.BB.TTT：小节 3 位、拍 2 位、拍内 tick\index{tick} 3 位，各位补零；小节与拍从 1 起，tick 从 0 起。工程带有速度／拍号\index{拍号（time signature）}映射时，走带时间码按工程网格\index{网格（grid）}的格式化器（\texttt{grid.timecode\_at}）生成，而不是按上面这套固定公式；只有没有网格时才用固定公式。
 
 窄窗口下走带栏会自动收进溢出菜单，同样提供导出音频与导出分轨入口。
 
@@ -138,7 +138,7 @@ Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸
 
 一条轨道一行：左边是轨道头（名称、静音 / 独奏\index{静音 / 独奏（mute / solo）}、音量），右边时间轴上摆着片段。
 片段可以拖动、拉边缘改长度、复制（Cmd/Ctrl+C / Cmd/Ctrl+V）、剪切
-（Cmd/Ctrl+X）与删除。上方是小节标尺与段落标记；下方可展开和弦轨（当前为固定的五和弦演示条，不随工程实时识别变化）与自动化泳道\index{泳道（lane）}。用「视图 $\to$ 显示 / 隐藏和弦轨」开关和弦轨，用「和弦展开 / 和弦收起」按钮展开或收起它；轨上是固定的五和弦演示块（Cm9、AbMaj7、Fm11、G7\#9、Cm11），不是工程和弦，单击任一演示块即可试听。
+（Cmd/Ctrl+X）与删除。上方是小节标尺与段落标记；下方可展开和弦轨（当前为固定的五和弦演示条，不随工程实时识别变化）与自动化\index{自动化（automation）}泳道\index{泳道（lane）}。用「视图 $\to$ 显示 / 隐藏和弦轨」开关和弦轨，用「和弦展开 / 和弦收起」按钮展开或收起它；轨上是固定的五和弦演示块（Cm9、AbMaj7、Fm11、G7\#9、Cm11），不是工程和弦，单击任一演示块即可试听。
 点一下和弦片会试听，试听落到工程里第一条有音源的轨。
 
 （Cmd/Ctrl+X）与删除。上方是小节标尺与段落标记；下方可展开和弦轨（当前为固定的五和弦演示条，不随工程实时识别变化；点其中任一和弦即可试听）与自动化泳道。
@@ -153,7 +153,7 @@ Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸
 \subsection{左侧：检查器与音色库}
 
 左栏上半是通道检查器，显示当前选中轨的通道条\index{通道条（channel strip）}与设备参数，按 I 显隐；下半是
-音色库，浏览预设音色与 SFZ 音色库。轨道头工具行最前面是「轨道菜单」按钮，
+音色库，浏览预设音色与 SFZ\index{SFZ} 音色库。轨道头工具行最前面是「轨道菜单」按钮，
 负责新建轨道与编曲区\index{编曲区 (arrangement view)}视图操作；本轨操作在轨道头右键菜单里（重命名、删除、
 录音臂、插入效果）。
 

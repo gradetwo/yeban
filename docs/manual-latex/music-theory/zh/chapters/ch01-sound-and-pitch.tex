@@ -7,9 +7,9 @@
 
 \section*{学完这一章能做什么}
 \begin{itemize}
-  \item 看见一个音名（如 C4、A4、F\sharpsym3）能说出它在钢琴键盘上的位置，并能和夜半钢琴卷帘的音高\index{音高 (pitch)}行对应。
-  \item 会用频率\index{频率 (frequency / Hz)}公式在音名、频率、MIDI 编号三者之间换算；知道 A4=440 Hz、中央 C=C4、MIDI 60=C4 这几条基准。
-  \item 能解释“八度\index{八度 (octave)}”“半音\index{半音 (semitone)}”“十二平均律”分别解决什么问题，不再把音名、唱名、简谱数字混为一谈。
+  \item 看见一个音名\index{音名 (note name)}（如 C4、A4、F\sharpsym3）能说出它在钢琴键盘上的位置，并能和夜半钢琴卷帘\index{钢琴卷帘 (piano roll)}的音高\index{音高 (pitch)}行对应。
+  \item 会用频率\index{频率 (frequency / Hz)}公式在音名、频率、MIDI 编号\index{MIDI 编号 (MIDI note number)}三者之间换算；知道 A4=440 Hz、中央 C=C4、MIDI 60=C4 这几条基准。
+  \item 能解释“八度\index{八度 (octave)}”“半音\index{半音 (semitone)}”“十二平均律\index{十二平均律 (12-tone equal temperament)}”分别解决什么问题，不再把音名、唱名、简谱数字混为一谈。
 \end{itemize}
 
 \section{声音的四个维度}
@@ -17,10 +17,10 @@
 人耳听到的“一个音”，至少可以拆成四个独立的维度。乐理主要管前两个，录音与混音主要管后两个。
 
 \begin{description}[leftmargin=2.2em,style=nextline]
-  \item[音高（pitch）] 声音听起来“高”还是“低”，由基频（fundamental frequency）决定。频率越高，音越高。单位是赫兹（Hz），即每秒振动次数。
+  \item[音高（pitch）] 声音听起来“高”还是“低”，由基频\index{基频 (fundamental frequency)}（fundamental frequency）决定。频率越高，音越高。单位是赫兹（Hz），即每秒振动次数。
   \item[时值（duration）] 一个音持续多久。它由音符的起始与结束决定，是节奏与节拍的原材料。
-  \item[响度（loudness）] 听起来多响，和振幅、频谱分布、监听环境都有关。夜半里对应音量、力度（velocity）与推子。
-  \item[音色（timbre）] 同样高、同样响的两个音，为什么钢琴和小提琴听起来不同：泛音\index{泛音列 (overtone series)}（harmonics）的比例与包络不同。
+  \item[响度（loudness）] 听起来多响，和振幅\index{振幅 (amplitude)}、频谱分布、监听环境都有关。夜半里对应音量、力度\index{力度 (velocity)}（velocity）与推子。
+  \item[音色（timbre）] 同样高、同样响的两个音，为什么钢琴和小提琴听起来不同：泛音\index{泛音 (harmonic)}\index{泛音列 (overtone series)}（harmonics）的比例与包络不同。
 \end{description}
 
 \begin{center}
@@ -67,11 +67,11 @@
 \small 图 1-2：一个八度内的音名与 MIDI 编号。夜半钢琴卷帘沿用“C4=60”的口径，和这张键盘图一致。
 \end{center}
 
-相邻两个键（含黑键）之间的距离叫半音（semitone）；两个半音等于一个全音（whole tone）。从 C 到下一组 C 有八个白键、十二个半音，构成一个八度（octave）。在钢琴上，E–F 与 B–C 之间没有黑键，所以它们天然只隔一个半音；其余相邻白键之间隔一个全音。
+相邻两个键（含黑键）之间的距离叫半音（semitone）；两个半音等于一个全音\index{全音 (whole tone)}（whole tone）。从 C 到下一组 C 有八个白键、十二个半音，构成一个八度（octave）。在钢琴上，E–F 与 B–C 之间没有黑键，所以它们天然只隔一个半音；其余相邻白键之间隔一个全音。
 
 \section{科学音高记法与 MIDI 编号}
 
-同一个音名会在不同八度反复出现，必须带数字才唯一。国际通行的科学音高记法（scientific pitch notation）把中央 C 记为 C4，往上是 C5、C6，往下是 C3、C2；数字写在音名右侧，不随升降号改变。夜半界面与 MIDI 文件都用 C4 表示中央 C，这一点与应用内手册的卷帘音域标签一致。
+同一个音名会在不同八度反复出现，必须带数字才唯一。国际通行的科学音高记法\index{科学音高记法 (scientific pitch notation)}（scientific pitch notation）把中央 C 记为 C4，往上是 C5、C6，往下是 C3、C2；数字写在音名右侧，不随升降号改变。夜半界面与 MIDI 文件都用 C4 表示中央 C，这一点与应用内手册的卷帘音域标签一致。
 
 MIDI 把音高编成 0–127 的整数，中央 C 是 60，A4 是 69。公式是：
 
@@ -99,7 +99,7 @@ MIDI 把音高编成 0–127 的整数，中央 C 是 60，A4 是 69。公式是
   440 \times 2^{1/12} \approx 466.16\ \text{Hz}.
 \]
 
-这种把八度均分成十二份的律制叫十二平均律（12-tone equal temperament）。它的好处是任意调都能自由转调、键盘形状统一；代价是除八度外，大多数音程与纯律的整数比略有偏差。现代流行、摇滚、爵士与夜半的默认音高体系都以它为基础。
+这种把八度均分成十二份的律制叫十二平均律（12-tone equal temperament）。它的好处是任意调都能自由转调\index{转调 (modulation)}、键盘形状统一；代价是除八度外，大多数音程与纯律\index{纯律 (just intonation)}的整数比略有偏差。现代流行、摇滚、爵士与夜半的默认音高体系都以它为基础。
 
 \begin{table}[htbp]
 \centering
@@ -120,10 +120,10 @@ MIDI & 60 & 62 & 64 & 65 & 67 & 69 & 71 \\
 同一个音高有四套常见“叫法”，用途不同：
 
 \begin{itemize}
-  \item \textbf{音名}：C、D、E……是音的固定名字，不随调改变。夜半卷帘左侧的音名、MIDI 文件、和弦标记都用它。
+  \item \textbf{音名}：C、D、E……是音的固定名字，不随调改变。夜半卷帘左侧的音名、MIDI 文件、和弦\index{和弦 (chord)}标记\index{和弦标记 (chord symbol)}都用它。
   \item \textbf{唱名}：do、re、mi、fa、sol、la、si。固定唱名法（fixed-do）里 C 永远唱 do；首调唱名法（movable-do）里主音唱 do，调一变，唱名对应的音高就变。
-  \item \textbf{简谱}：用 1–7 表示 scale degrees（音级），1 代表主音；1=C 表示 C 是主音。它适合快速记旋律，但不适合精确描述和弦转位。
-  \item \textbf{音级}：罗马数字 I、II、III……或阿拉伯数字，表示音阶中的第几级，讨论和声功能时最常用。
+  \item \textbf{简谱}：用 1–7 表示 scale degrees（音级），1 代表主音；1=C 表示 C 是主音。它适合快速记旋律，但不适合精确描述和弦转位\index{转位 (inversion)}。
+  \item \textbf{音级}：罗马数字 I、II、III……或阿拉伯数字，表示音阶\index{音阶 (scale)}中的第几级，讨论和声功能时最常用。
 \end{itemize}
 
 初学阶段最容易混的是“音名”和“唱名”：音名是绝对的，唱名是相对的。看到 C4，应该先想到“中央 C、MIDI 60、261.63 Hz”，而不是条件反射地唱 do——使用固定唱名时，C 在任何调里都唱 do；只有使用首调唱名、且主音为 C 时，C 才唱 do。
@@ -166,8 +166,8 @@ MIDI & 60 & 62 & 64 & 65 & 67 & 69 & 71 \\
 \section{名曲里的音高与音域感受}
 
 \begin{itemize}
-  \item \textbf{Queen《Bohemian Rhapsody》}：主歌钢琴与人声落在温暖的中音区，歌剧段迅速拉高到假声高音再跌入低沉合唱，用音域跨度直接制造戏剧反差，而不是靠加更多乐器。
-  \item \textbf{Adele《Someone Like You》}（A 大调）：钢琴分解和弦守在中低音区，人声在主歌克制低吟、副歌跨入中高音区爆发，同一把嗓音只靠音高重心上移就完成了情绪抬升。
+  \item \textbf{Queen《Bohemian Rhapsody》}：主歌\index{主歌 (verse)}钢琴与人声落在温暖的中音区，歌剧段迅速拉高到假声高音再跌入低沉合唱，用音域跨度直接制造戏剧反差，而不是靠加更多乐器。
+  \item \textbf{Adele《Someone Like You》}（A 大调）：钢琴分解和弦守在中低音区，人声在主歌克制低吟、副歌\index{副歌 (chorus)}跨入中高音区爆发，同一把嗓音只靠音高重心上移就完成了情绪抬升。
   \item \textbf{周杰伦《晴天》}（G 大调）：前奏原声吉他用干净的泛音与高把位分解建立清亮记忆点，人声随后进入贴耳的中音区，让听众立刻听出校园叙事的亲近感。
 \end{itemize}
 

@@ -12,7 +12,7 @@
 \item \textbf{低频层}：负责 Sub 与重量，通常在最低频段；它不需要旋律复杂，只需要稳定、准、不抖。
 \item \textbf{主体层}：负责音色的“身份”，比如副歌的宽 Pad、主奏的 Pluck 或 Lead；它决定听众记住的是什么颜色。
 \item \textbf{空气层}：负责高频细节与光泽，比如短促的 High Pluck、噪声质感、句尾的亮片；它不能持续轰鸣。
-\item \textbf{节奏层}：负责瞬态与推进，比如电子鼓、短促的 Stab、侧链感的留空；它决定段落有没有“走起来”。
+\item \textbf{节奏层}：负责瞬态与推进，比如电子鼓、短促的 Stab、侧链\index{侧链 (sidechain)}感的留空；它决定段落有没有“走起来”。
 \end{itemize}
 
 这四层不是四条固定轨道，而是四种功能。一个音色可以同时承担两层，但不要让同一层由五个音色重复；那会变成“很响”，不是“很厚”。
@@ -24,9 +24,9 @@
 
 \begin{enumerate}
 \item \textbf{包络}：Attack 决定音头是“啪”还是“渐入”，Decay/Release 决定尾巴多长；短 Attack 适合 Pluck/Stab，长 Attack 适合 Pad。
-\item \textbf{滤波器}：Cutoff 决定亮暗，Resonance 决定峰有多尖；主体层不要和低频层抢同一个 cutoff，否则两层会糊成一条。
+\item \textbf{滤波器}：Cutoff 决定亮暗，Resonance 决定峰有多尖；主体层\index{主体层 (body layer)}不要和低频层\index{低频层 (sub layer)}抢同一个 cutoff，否则两层会糊成一条。
 \item \textbf{音高/振荡器}：Sub 与 Bass 用低八度，Pad 用中音区，Pluck 用高八度；不要让所有层都从同一个八度出发。
-\item \textbf{调制}：LFO 或包络调制可以让 Pad 有呼吸、让 Pluck 有微微的移动；调制幅度过大，会变成“抖”，不是“活”。
+\item \textbf{调制}：LFO 或包络\index{包络 (envelope)}调制可以让 Pad 有呼吸、让 Pluck 有微微的移动；调制幅度过大，会变成“抖”，不是“活”。
 \end{enumerate}
 
 参数不是越复杂越好。一个 Pad 只要 Attack 慢、Cutoff 中低、Release 长，就已经能铺住副歌；把五个旋钮都拧满，通常只会得到一坨没有焦点的声音。
@@ -74,13 +74,13 @@
 采样与循环能快速建立质感，但它们不能替你做结构：
 
 \begin{itemize}
-\item \textbf{采样}：把导入的音频放进\term{素材池}{asset pool}，再摆到音频轨；先确认长度、采样率与节拍对得上，不要靠拉伸硬救。
+\item \textbf{采样}：把导入的音频放进\term{素材池}{asset pool}，再摆到音频轨；先确认长度、采样率\index{采样率 (sample rate)}与节拍对得上，不要靠拉伸硬救。
 \item \textbf{循环}：用复制片段（Ctrl+C / Ctrl+V）拼出重复段落，比在一个长片段里硬循环更容易控制进出；每次复制后改一处，不要整段照搬。
 \item \textbf{素材让路}：采样循环如果已经含鼓/贝斯，就不要再叠一套同功能的 MIDI；否则低频和瞬态会打架。
 \item \textbf{版权与来源}：只用你有权使用的素材；回执与工程里保留来源，不把“网上下的”当默认可用。
 \end{itemize}
 
-循环段落最怕“从头到尾一个 loop”。解决方法是把 loop 当节奏骨架，在上面加一两个 MIDI 层做变化：副歌换 Pluck，桥段抽掉鼓，尾奏留 Pad。
+循环段落最怕“从头到尾一个 loop”。解决方法是把 loop 当节奏骨架，在上面加一两个 MIDI 层做变化：副歌换 Pluck，桥段抽掉鼓，尾奏\index{尾奏 (outro)}留 Pad。
 
 \section{流行歌的电子层：主歌省，副歌给}
 \label{sec:pop-layers}
@@ -88,7 +88,7 @@
 流行歌的电子编曲，最常见的能量曲线是：
 
 \begin{enumerate}
-\item \textbf{主歌}：鼓＋Bass＋一件主体音色（Pad 或 Pluck）＋人声；空气层只在句尾点一下。
+\item \textbf{主歌}：鼓＋Bass＋一件主体音色（Pad 或 Pluck）＋人声；空气层\index{空气层 (air layer)}只在句尾点一下。
 \item \textbf{预副歌}：加一层上升的 Pad 或 Filter 打开，制造“要来了”的感觉；不要提前把副歌所有层开满。
 \item \textbf{副歌}：低频、主体、空气、节奏四层全开，但每层仍有分工；Lead 与人声错开音区。
 \item \textbf{桥段}：抽掉鼓或低频，留 Pad/采样，让耳朵休息；再把副歌的层逐层加回来。
@@ -126,9 +126,9 @@
 
 \begin{enumerate}
 \item \textbf{建 MIDI 合成器轨}：用「轨道 → + 新建 MIDI 合成器轨（Ctrl+Shift+N）」建轨，按低频、主体、空气、节奏命名；一条轨只承担一层。
-\item \textbf{在设备机架里调音色}：在底部设备机架或左侧检查器里调合成器参数；先把 Attack/Release 与 Cutoff 调对，再谈其他旋钮。
+\item \textbf{在设备机架里调音色}：在底部设备机架或左侧检查器\index{检查器 (inspector)}里调合成器参数；先把 Attack/Release 与 Cutoff 调对，再谈其他旋钮。
 \item \textbf{用自动化泳道做段落变化}：在编曲区展开自动化泳道（Cmd/Ctrl+Shift+A），把 Filter Cutoff、音量等参数随时间写进工程；副歌打开、主歌收住，不靠手推。
-\item \textbf{导入采样与循环}：用「文件 → 导入音频文件...」把素材导入素材池，再摆到音频轨；采样轨与 MIDI 轨分开，方便 Solo/Mute 试听。
+\item \textbf{导入采样与循环}：用「文件 → 导入音频文件...」把素材导入素材池\index{素材池 (asset pool)}，再摆到音频轨；采样轨与 MIDI 轨分开，方便 Solo/Mute 试听。
 \item \textbf{用复制片段拼循环}：选中片段后 Ctrl+C / Ctrl+V，再拖动到下一段；复制后改一处，不要整段一模一样。
 \item \textbf{用力度泳道做瞬态}：Pluck/Stab 的第一个音给足力度，Pad 保持平稳；不要让所有层都用同一个力度曲线。
 \item \textbf{用 Solo/Mute 验收}：先 Solo 低频层，确认 Sub/Bass/Kick 不打架；再 Solo 主体层，确认它没有盖住人声；最后全开，确认空气层只在句尾出现。
@@ -178,9 +178,9 @@ Pluck/Stab 太密盖住人声 & 只留关键拍，句尾/空拍再进；不要�
 
 \begin{itemize}
 \item 电子音色是低频、主体、空气、节奏四层功能，不是四个 Preset。
-\item 编曲阶段只调包络、滤波器、音高与调制；参数服务音乐，不是参数比赛。
+\item 编曲阶段只调包络、滤波器\index{滤波器 (filter)}、音高与调制；参数服务音乐，不是参数比赛。
 \item 低频、主体、空气各占频段；Sub/Bass/Kick 先分工，再谈压缩。
-\item 音色分层要有“点、面、线、亮”，不要全是长音或全是短点。
+\item 音色分层\index{音色分层 (timbre layering)}要有“点、面、线、亮”，不要全是长音或全是短点。
 \item 采样与循环是材料；结构仍要自己写，loop 之上要加变化。
 \item 在夜半里用合成器轨、设备机架、自动化、素材池、复制片段与 Solo/Mute 落地。
 \end{itemize}

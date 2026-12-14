@@ -9,13 +9,13 @@
 一首歌可以只有一把吉他和一个嗓子，也可以有四十条轨。两者都可能是好编曲。区别不在轨数，而在\textbf{功能层是否清楚}。本册把\term{编曲（arrangement）}{arrangement}拆成\term{编曲层次（arrangement layer）}{arrangement-layer}四层：
 
 \begin{enumerate}
-\item \textbf{节奏层}：鼓、打击、贝斯，以及承担律动的节奏吉他或键盘。它回答“这首歌怎么动”。
-\item \textbf{和声层}：铺底、琶音、和弦乐器。它回答“这首歌站在什么和声上”。
-\item \textbf{旋律层}：主唱、主奏乐器、副旋律。它回答“听众该记住哪一句话”。
-\item \textbf{音色与氛围层}：合成器长音、采样、环境声、效果音。它回答“这首歌是什么颜色”。
+\item \textbf{节奏层}：鼓、打击、贝斯\index{贝斯 (bass)}，以及承担律动\index{律动 (groove)}的节奏吉他或键盘。它回答“这首歌怎么动”。
+\item \textbf{和声层}：铺底\index{铺底 (pad)}、琶音\index{琶音 (arpeggio)}、和弦乐器。它回答“这首歌站在什么和声\index{和声 (harmony)}上”。
+\item \textbf{旋律层}：主唱\index{主唱 (lead vocal)}、主奏乐器、副旋律\index{副旋律 (counter-melody)}。它回答“听众该记住哪一句话”。
+\item \textbf{音色与氛围层}：合成器\index{合成器 (synthesizer)}长音、采样\index{采样 (sample)}、环境声、效果音。它回答“这首歌是什么颜色”。
 \end{enumerate}
 
-四层是\textbf{功能}，不是固定编制。一个钢琴可以同时承担和声与节奏；一个合成器 pad 也可以既铺和声又提供氛围。判断标准不是“它是什么乐器”，而是“它此刻在替哪一层工作”。
+四层是\textbf{功能}，不是固定编制\index{编制 (instrumentation)}。一个钢琴可以同时承担和声与节奏；一个合成器 pad 也可以既铺和声又提供氛围。判断标准不是“它是什么乐器”，而是“它此刻在替哪一层工作”。
 
 \begin{figure}[htbp]
   \centering
@@ -36,7 +36,7 @@
 \section{角色卡：写任何声部前的三格}
 \label{sec:role-card}
 
-在钢琴卷帘里落第一个音符之前，先给这个声部写一张\term{角色卡（role card）}{role-card}。三格写不清，后面写多少音符都会打架。
+在钢琴卷帘里落第一个音符\index{音符 (note)}之前，先给这个声部写一张\term{角色卡（role card）}{role-card}。三格写不清，后面写多少音符都会打架。
 
 \begin{longtable}{p{0.20\textwidth}p{0.34\textwidth}p{0.38\textwidth}}
 \toprule
@@ -89,13 +89,13 @@
 顺序不能反过来。原因很实际：如果两个声部从一开始就在同一音区、同一拍点抢同一功能，混音师只能靠大砍 EQ、猛压动态或把其中一个推得很远来勉强分开；结果是声音变薄、变假，编曲的意图也丢了。先用音区、节奏与配器把冲突解决掉，混音才有空间做“加分”，而不是“救火”。
 
 \begin{warnbox}
-听到“糊”时，先问三个编曲问题：这两个声部是不是在同一音区？是不是在同一拍点做同一件事？是不是有一个声部根本可以删掉？三个都排除后，再动 EQ 与压缩。
+听到“糊”时，先问三个编曲问题：这两个声部是不是在同一音区？是不是在同一拍点做同一件事？是不是有一个声部根本可以删掉？三个都排除后，再动 EQ 与压缩\index{压缩 (compression)}。
 \end{warnbox}
 
 \section{在夜半里看四层：六轨演示工程}
 \label{sec:yeban-demo}
 
-夜半启动时默认打开一个演示工程。它不是教程截图，而是一个真实的 \texttt{Yeban\allowbreak ProjectV1}：六条普通轨加一条主总线，正好可以拿来观察四层怎样分家。
+夜半启动时默认打开一个演示工程。它不是教程截图，而是一个真实的 \texttt{Yeban\allowbreak ProjectV1}：六条普通轨加一条主总线\index{主总线 (master bus)}\index{总线 (bus)}，正好可以拿来观察四层怎样分家。
 
 \begin{longtable}{p{0.18\textwidth}p{0.20\textwidth}p{0.52\textwidth}}
 \toprule
@@ -120,8 +120,8 @@
 
 \begin{enumerate}
 \item 按 \textbf{Space} 播放，先听整体，不要立刻 Solo 某一条轨。
-\item 在编曲区逐条点 \textbf{Solo}，听每条轨单独承担什么；再用 \textbf{Mute} 把它拿掉，听整体少了什么。
-\item 打开钢琴卷帘（\textbf{P / F7}），看鼓、铺底、主音的片段里音符落在哪些音区；打开混音台（\textbf{X / F8}）看它们各自占多少电平。
+\item 在编曲区\index{编曲区 (arrangement area)}逐条点 \textbf{Solo}，听每条轨单独承担什么；再用 \textbf{Mute} 把它拿掉，听整体少了什么。
+\item 打开钢琴卷帘（\textbf{P / F7}），看鼓、铺底、主音\index{主音 (lead)}的片段里音符落在哪些音区；打开混音台\index{混音台 (mixer)}（\textbf{X / F8}）看它们各自占多少电平。
 \end{enumerate}
 
 这不是“听歌”，而是把一首成品拆回功能层。能拆开，才谈得上自己搭。
@@ -134,13 +134,13 @@
 不要从第一小节开始，把每个声部一次写满。用三遍法，每一遍只解决一个问题。
 
 \subsection*{第一遍：骨架}
-先写节奏层与和声根。最低限度是：底鼓/军鼓的落点、贝斯的根音走向、一个能听出和弦\index{和弦 (chord)}变化的铺底或键盘。此时不要写主旋律的装饰，不要加氛围长音。目标是：\textbf{只用三到四个声部，八小节循环能站住。}
+先写节奏层与和声根。最低限度是：底鼓/军鼓的落点、贝斯的根音\index{根音 (root)}走向、一个能听出和弦\index{和弦 (chord)}变化的铺底或键盘。此时不要写主旋律的装饰，不要加氛围长音。目标是：\textbf{只用三到四个声部，八小节循环能站住。}
 
 \subsection*{第二遍：主角}
-写主旋律或主唱。先用一个音色把句子唱清楚，不要同时叠三轨。写完后把第一遍的铺底暂时 Mute，检查主旋律单独是否成立；再放开铺底，检查它有没有挡住主旋律的中心音区。
+写主旋律或主唱。先用一个音色\index{音色 (timbre)}把句子唱清楚，不要同时叠三轨。写完后把第一遍的铺底暂时 Mute，检查主旋律单独是否成立；再放开铺底，检查它有没有挡住主旋律的中心音区。
 
 \subsection*{第三遍：颜色}
-最后才加弦乐、合成器长音、打击细节、副旋律与呼应句。每加一层，都要能回答：“它补的是哪个空？拿掉它，整体少了什么？”答不出来，就先不加。
+最后才加弦乐、合成器长音、打击细节、副旋律与呼应句\index{呼应句 (call-and-response)}。每加一层，都要能回答：“它补的是哪个空？拿掉它，整体少了什么？”答不出来，就先不加。
 
 \begin{figure}[htbp]
   \centering
@@ -158,12 +158,12 @@
 \section{能量不是只有“抬八度”}
 \label{sec:energy}
 
-\term{主歌（verse）}{verse}到\term{副歌（chorus）}{chorus}要变强，但“变强”不等于把所有乐器升高一个八度。先画一条\term{能量曲线（energy curve）}{energy-curve}，再按下面的顺序加能量：
+\term{主歌（verse）}{verse}到\term{副歌（chorus）}{chorus}要变强，但“变强”不等于把所有乐器升高一个八度\index{八度 (octave)}。先画一条\term{能量曲线（energy curve）}{energy-curve}，再按下面的顺序加能量：
 
 \begin{enumerate}
-\item \textbf{加声部}：主歌只有鼓、贝斯、铺底；副歌加弦乐长音、节奏吉他或第二人声。
+\item \textbf{加声部}：主歌\index{主歌 (verse)}只有鼓、贝斯、铺底；副歌\index{副歌 (chorus)}加弦乐长音、节奏吉他或第二人声。
 \item \textbf{加密度}：主歌的鼓只在关键拍点，副歌加八分或十六分的闭合 hi-hat；贝斯从长音变成有方向的八分。
-\item \textbf{加力度}：让演奏/编程的力度有呼吸，副歌整体比主歌高一个可控的层级，而不是全曲同一个力度。
+\item \textbf{加力度}：让演奏/编程的力度有呼吸\index{呼吸 (breath)}，副歌整体比主歌高一个可控的层级\index{层级 (tier)}，而不是全曲同一个力度。
 \item \textbf{最后才考虑音区}：抬八度会让音色更亮，但也最容易挤压主唱；前面三招不够时再用。
 \end{enumerate}
 
@@ -196,8 +196,8 @@
 \begin{exercise}
 打开夜半演示工程，完成下面三件事，并把结果写在一张纸上：
 \begin{enumerate}
-\item 逐轨 Solo/Mute，给六条普通轨各写一张三格角色卡（功能、音区、节奏性格）。
-\item 只用鼓、贝斯、铺底三轨，做一个八小节循环；要求贝斯以根音为主，铺底避开主唱中心音区。
+\item 逐轨 Solo/Mute，给六条普通轨各写一张三格角色卡\index{角色卡 (role card)}（功能、音区、节奏性格）。
+\item 只用鼓、贝斯、铺底三轨，做一个八小节循环\index{循环 (cycle / loop)}；要求贝斯以根音为主，铺底避开主唱中心\index{主唱中心 (lead-centered)}音区。
 \item 在这个循环上写一句四小节的主旋律；然后分别做两次对比：一次拿掉铺底，一次把铺底升高一个八度。哪一版主旋律更清楚？为什么？
 \end{enumerate}
 \end{exercise}

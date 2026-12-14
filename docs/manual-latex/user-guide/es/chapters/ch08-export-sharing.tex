@@ -75,7 +75,7 @@ Rango y duración editada a mano: tras elegir ciclo o selección, el campo de du
         por defecto, la profundidad de bits del proyecto actual (24 cuando no hay ningún proyecto abierto). Un \texttt{32} solo se rechaza: 32 bits aquí solo
         tiene contenedor flotante, \texttt{32f} es la grafía inequívoca. FLAC solo acepta \texttt{16} / \texttt{24}; para \texttt{32f} elige WAV o BW64 y no combines \texttt{32f} con FLAC.
   \item \textbf{Dither}: la salida entera de 16/24 bits en WAV/BW64 siempre lleva
-        dither TPDF, sin interruptor; FLAC usa redondeo determinista sin TPDF;
+        dither TPDF\index{dithering / TPDF}, sin interruptor; FLAC usa redondeo determinista sin TPDF;
         \texttt{32f} pasa intacto en WAV/BW64.
   \item \textbf{ADM}: solo BW64; con sufijo destino \texttt{.flac} / \texttt{.mp3} /
         \texttt{.ogg} también se rechaza ruidosamente (ADM no vacío fuera de BW64),

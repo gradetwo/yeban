@@ -7,9 +7,9 @@
 
 \section*{What you can do after this chapter}
 \begin{itemize}
-  \item Given a note name (C4, A4, F\sharpsym3), locate it on a piano keyboard and on Yeban's piano-roll pitch\index{pitch} rows.
+  \item Given a note name\index{note name} (C4, A4, F\sharpsym3), locate it on a piano keyboard and on Yeban's piano-roll pitch\index{pitch} rows.
   \item Convert among note names, frequencies\index{frequency (Hz)}, and MIDI numbers with the frequency formula; know the reference points A4 = 440 Hz, middle C = C4, and MIDI 60 = C4.
-  \item Explain what an octave\index{octave}, a semitone\index{semitone}, and 12-tone equal temperament\index{equal temperament} each solve, without confusing note names, solfège, and numbered notation.
+  \item Explain what an octave\index{octave}, a semitone\index{semitone}, and 12-tone equal temperament\index{12-tone equal temperament}\index{equal temperament} each solve, without confusing note names, solfège, and numbered notation.
 \end{itemize}
 
 \section{Four dimensions of a sound}
@@ -17,10 +17,10 @@
 What we hear as ``one note'' has at least four independent dimensions. Theory mostly governs the first two; recording and mixing mostly govern the last two.
 
 \begin{description}[leftmargin=2.2em,style=nextline]
-  \item[Pitch] How high or low a sound seems; determined by its fundamental frequency. Higher frequency means higher pitch. The unit is hertz (Hz), vibrations per second.
+  \item[Pitch] How high or low a sound seems; determined by its fundamental frequency\index{fundamental frequency}. Higher frequency means higher pitch. The unit is hertz (Hz), vibrations per second.
   \item[Duration] How long a note lasts. It is set by the note's start and end and is the raw material of rhythm and meter.
-  \item[Loudness] How loud it seems; related to amplitude, spectral distribution, and monitoring. In Yeban this maps to volume, velocity, and faders.
-  \item[Timbre] Why a piano and a violin at the same pitch and loudness sound different: different harmonic\index{overtone series (harmonics)} ratios and envelopes.
+  \item[Loudness] How loud it seems; related to amplitude\index{amplitude}, spectral distribution, and monitoring. In Yeban this maps to volume, velocity\index{velocity}, and faders.
+  \item[Timbre] Why a piano and a violin at the same pitch and loudness sound different: different harmonic\index{harmonic}\index{overtone series (harmonics)} ratios and envelopes.
 \end{description}
 
 \begin{center}
@@ -42,7 +42,7 @@ Pluck a 440 Hz string and a 220 Hz string together and you hear ``the same note,
 
 \section{Note names and the piano keyboard}
 
-The seven white keys of a piano form one group, named C, D, E, F, G, A, B in order. Black keys sit between white keys and take a sharp (\sharpsym) or flat (\flatsym) name: C\sharpsym{} and D\flatsym{} are two names for the same key, an enharmonic pair.
+The seven white keys of a piano form\index{form} one group, named C, D, E, F, G, A, B in order. Black keys sit between white keys and take a sharp (\sharpsym) or flat (\flatsym) name: C\sharpsym{} and D\flatsym{} are two names for the same key\index{key}, an enharmonic pair.
 
 In Yeban's interface, note names use a mixed spelling: C\sharpsym, E\flatsym, F\sharpsym, A\flatsym, B\flatsym — C\sharpsym and F\sharpsym stay sharp; only D\sharpsym, G\sharpsym and A\sharpsym are shown as E\flatsym, A\flatsym and B\flatsym.
 
@@ -64,14 +64,14 @@ In Yeban's interface, note names use a mixed spelling: C\sharpsym, E\flatsym, F\
   \node[anchor=west,font=\scriptsize] at (7.2,0.6) {A4 = 440 Hz (MIDI 69)};
 \end{tikzpicture}
 
-\small Figure 1-2. Note names and MIDI numbers across one octave. Yeban's piano roll uses the same C4 = 60 convention as this keyboard.
+\small Figure 1-2. Note names and MIDI numbers across one octave. Yeban's piano roll\index{piano roll} uses the same C4 = 60 convention as this keyboard.
 \end{center}
 
-The distance between two adjacent keys, including black keys, is a semitone. Two semitones make a whole tone. From C to the next C there are eight white keys and twelve semitones: one octave. On a piano there is no black key between E and F or between B and C, so those pairs are already a semitone apart; the other adjacent white keys are a whole tone apart.
+The distance between two adjacent keys, including black keys, is a semitone. Two semitones make a whole tone\index{whole tone}. From C to the next C there are eight white keys and twelve semitones: one octave. On a piano there is no black key between E and F or between B and C, so those pairs are already a semitone apart; the other adjacent white keys are a whole tone apart.
 
 \section{Scientific pitch notation and MIDI numbers}
 
-The same note name recurs in every octave, so a number is required to make it unique. Scientific pitch notation names middle C as C4, then C5, C6 upward and C3, C2 downward. The number follows the letter and does not change with accidentals. Yeban and MIDI files both use C4 for middle C; this matches the pitch-range labels in the in-app manual.
+The same note name recurs in every octave, so a number is required to make it unique. Scientific pitch notation\index{scientific pitch notation} names middle C as C4, then C5, C6 upward and C3, C2 downward. The number follows the letter and does not change with accidentals. Yeban and MIDI files both use C4 for middle C; this matches the pitch-range labels in the in-app manual.
 
 MIDI encodes pitch as an integer from 0 to 127, with middle C = 60 and A4 = 69. The conversion is:
 
@@ -99,7 +99,7 @@ One semitone above A4 = 440 Hz is A\sharpsym4/B\flatsym4:
   440 \times 2^{1/12} \approx 466.16\ \text{Hz}.
 \]
 
-This system is 12-tone equal temperament. It lets you transpose freely in any key with a uniform keyboard shape; the price is that, except for the octave, most intervals deviate slightly from the simple integer ratios of just intonation. Pop, rock, jazz, and Yeban's default pitch system all assume it.
+This system is 12-tone equal temperament. It lets you transpose freely in any key with a uniform keyboard shape; the price is that, except for the octave, most intervals deviate slightly from the simple integer ratios of just intonation\index{just intonation}. Pop, rock, jazz, and Yeban's default pitch system all assume it.
 
 \begin{table}[htbp]
 \centering
@@ -120,9 +120,9 @@ Frequency/Hz & 261.63 & 293.66 & 329.63 & 349.23 & 392.00 & 440.00 & 493.88 \\
 A pitch can be called by four common systems, each for a different job:
 
 \begin{itemize}
-  \item \textbf{Note names}: C, D, E, and so on are fixed names and do not change with key. Yeban's roll labels, MIDI files, and chord symbols use them.
+  \item \textbf{Note names}: C, D, E, and so on are fixed names and do not change with key. Yeban's roll labels, MIDI files, and chord\index{chord} symbols use them.
   \item \textbf{Solfège}: do, re, mi, fa, sol, la, si. In fixed-do, C is always do; in movable-do, the tonic is do, so the pitch behind a syllable changes when the key changes.
-  \item \textbf{Numbered notation}: 1–7 denote scale degrees, with 1 as the tonic. ``1 = C'' means C is the tonic. It is good for fast melodic shorthand but poor for exact chord inversions.
+  \item \textbf{Numbered notation}: 1–7 denote scale\index{scale} degrees, with 1 as the tonic. ``1 = C'' means C is the tonic. It is good for fast melodic shorthand but poor for exact chord inversions.
   \item \textbf{Scale degrees}: Roman I, II, III or Arabic numbers denote the position in a scale; this is the usual language of harmonic function.
 \end{itemize}
 
@@ -167,7 +167,7 @@ Beginners most often confuse note names with solfège: note names are absolute, 
 
 \begin{itemize}
   \item \textbf{Queen, ``Bohemian Rhapsody''}: The opening ballad sits in a warm mid-register piano-and-vocal zone before the operatic section leaps into falsetto highs and deep choral lows, using register span alone to create theatrical contrast.
-  \item \textbf{Adele, ``Someone Like You''} (A major): The piano arpeggio holds the low-mid floor while the vocal stays intimate in the verse and climbs into the upper-mid range for the chorus, lifting emotion purely through pitch centre.
+  \item \textbf{Adele, ``Someone Like You''} (A major): The piano arpeggio holds the low-mid floor while the vocal stays intimate in the verse\index{verse} and climbs into the upper-mid range for the chorus\index{chorus}, lifting emotion purely through pitch centre.
   \item \textbf{Jay Chou, ``Sunny Day'' (晴天)} (G major): Clean upper-fret acoustic guitar harmonics establish an immediate bright hook before the vocal enters in a close conversational mid-register.
 \end{itemize}
 

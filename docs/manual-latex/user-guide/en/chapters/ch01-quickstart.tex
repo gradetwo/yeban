@@ -13,7 +13,7 @@
 
 
 Yeban is an open-source digital audio workstation: a pure-Rust, low-latency real-time
-audio engine\index{audio engine (音频引擎)} with a native Slint GUI and a complete MCP tool surface. A human at the
+audio engine\index{audio engine (音频引擎)} with a native Slint GUI and a complete MCP\index{MCP} tool surface. A human at the
 desktop and an AI agent can work on the same project\index{project (工程)} side by side. This chapter takes
 you from installation to your first export, using only features that actually exist.
 
@@ -93,7 +93,7 @@ machine without a display. On a memory-tight machine, build with
 
 Double-click behaviour by platform: on Linux (DEB) and macOS, double-clicking a \texttt{.yeban} file opens it in Yeban (see file association in Chapter~\ref{ch:projects}); the Windows MSI registers the \texttt{Yeban.Project} ProgId and the \texttt{.yeban} extension association, so double-clicking has the system pass the project path to Yeban as a bare-path argument --- no command line needed; for the portable build or a broken association, right-click a \texttt{.yeban} file, choose \emph{Open with} $\to$ \emph{Choose another app}, and browse to \texttt{\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe} to associate manually, after which double-clicking works the same way (repair details in Chapter~\ref{ch:projects}). Opening from the command line is a separate path and needs the full path or the install directory added to PATH first (see below). Drag-and-drop differs by platform too: on Windows and Linux the whole arrangement area is a drop target (whether or not there are tracks) and lights up while a drag hovers, with menus and popups still above it; dropping a \texttt{.yeban} file opens the project (unsaved changes go through the open-project confirmation first), audio (\texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff}, \texttt{.aifc}), and MIDI (\texttt{.mid}, \texttt{.midi}) are imported as before, and other types (paths with no extension included) are refused loudly with the accepted extensions listed (the list includes \texttt{.yeban}); on macOS a native bridge takes over the whole window, so dropping into the window opens it. Note: old and new installers share version 0.0.1, so the version number cannot tell them apart. The \texttt{.yeban} association registration landed on 14 December 2026; MSI builds from 15 December 2026 onward register the association, earlier builds do not, and double-clicking does not open a project with them. Judge your package by its download/build date, or by the \texttt{source commit} in the bundled \texttt{BUILD-INFO.txt} (its \texttt{built at} is a fixed reproducible-build epoch, not the actual build date); with an old package, upgrade to an MSI built on or after 15 December 2026, or associate manually as described in the repair paragraph above.
 
-The Windows MSI installs for \textbf{all users} (\texttt{perMachine}, into \texttt{Program Files\textbackslash Yeban}, which needs administrator rights), so one install serves the whole machine; settings\index{settings} are a different story and exist once per Windows account (\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}) — language, theme, audio and MIDI devices, MIDI learn bindings and window layout all follow the account, so signing in with another Windows account on the same machine means configuring them again. macOS and Linux store settings per account under \texttt{\$HOME} as well; they are not shipped with the installer. The install folder is read-only for standard users, so do not write files into it (projects, exports and presets do not belong there); user data goes under \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}.
+The Windows MSI installs for \textbf{all users} (\texttt{perMachine}, into \texttt{Program Files\textbackslash Yeban}, which needs administrator rights), so one install serves the whole machine; settings\index{settings} are a different story and exist once per Windows account (\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}) — language, theme, audio and MIDI\index{MIDI} devices, MIDI learn bindings and window layout all follow the account, so signing in with another Windows account on the same machine means configuring them again. macOS and Linux store settings per account under \texttt{\$HOME} as well; they are not shipped with the installer. The install folder is read-only for standard users, so do not write files into it (projects, exports and presets do not belong there); user data goes under \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}.
 
 On Windows, first launch goes through the Start menu: the MSI creates a shortcut named Yeban in the Yeban folder of the Start menu (Start menu $\to$ Yeban), pointing at \texttt{yeban-app.exe} in the install directory; uninstall removes it. The installer creates no desktop shortcut, but the same MSI registers the \texttt{Yeban.Project} ProgId and the \texttt{.yeban} extension association (see the double-click wording above), and this version offers no autostart and writes no startup entry.
 
@@ -134,11 +134,11 @@ The overlay chrome (``Tour \textperiodcentered{} step x/y'' and the buttons ``Ba
 The menu bar has nine groups: File, Edit, Track, Transport, Mix, View, Diagnostics,
 Settings and Help. The transport bar sits at the top of the window content (the menu bar comes from Slint's \texttt{MenuBar}: on macOS it joins the system menu bar and takes no space inside the window; on Windows and Linux it is an in-window menu strip that occupies the top row of the window) and
 has play/pause (Space), stop, return to
-\texttt{001.01.000} (the explicit Stop button itself also stops and returns to 0, while \texttt{Space} keeps the position), cycle toggle (C) and metronome\index{metronome}, plus the tempo\index{tempo (速度)} (BPM) display with
+\texttt{001.01.000} (the explicit Stop button itself also stops and returns to 0, while \texttt{Space} keeps the position), cycle\index{cycle / loop} toggle (C) and metronome\index{metronome / count-in}\index{metronome}, plus the tempo\index{tempo (速度)} (BPM) display with
 click-to-edit (click the readout, type a value, press Enter to commit). The LCD timecode\index{timecode (时间码)}
-is BBB.BB.TTT: bar (3 digits), beat\index{beat (拍)} (2 digits), tick within the beat (3 digits), each
+is BBB.BB.TTT: bar (3 digits), beat\index{beat (拍)} (2 digits), tick\index{tick} within the beat (3 digits), each
 zero-padded; bar and beat start at 1, the tick at 0.
-When the project carries tempo or time-signature maps, the transport timecode is formatted by the project grid formatter (\texttt{grid.timecode\_at}) rather than the fixed formula above; the fixed formula applies only when no grid is present.
+When the project carries tempo or time-signature maps, the transport timecode is formatted by the project grid\index{grid} formatter (\texttt{grid.timecode\_at}) rather than the fixed formula above; the fixed formula applies only when no grid is present.
 Tap tempo is not in the transport bar; it lives in the startup chooser. The count-in has no button on the transport bar itself: cycle 0/1/2 bars from the count-in row in the ``\ldots'' overflow layer or from the Transport menu (Cmd/Ctrl+Alt+D); the metronome button and volume control appear on the bar itself only when the transport bar is at least 2200px wide, and move into the overflow layer when narrower.
 
 When the project carries tempo or time signature maps, the transport timecode is formatted by the project grid formatter (\texttt{grid.timecode\_at}) rather than the fixed formula above; the fixed formula applies only when no grid is present.
@@ -160,7 +160,7 @@ and section markers; below you can expand the chord lane\index{lane (泳道)} (c
 Clicking a chord chip auditions it, played on the first track in the project that has a sound source.
 
 and section markers; below you can expand the chord lane (currently a fixed five-chord demo strip that does not track project harmony live; click any of the five chords to audition it) and automation lanes. Press
-Tab to open the Clip Launch Matrix (Session view) and fire clips from its grid.
+Tab to open the Clip Launch Matrix\index{clip launch matrix} (Session view) and fire clips from its grid.
 
 Sections are created, renamed and deleted through MCP proposals (yeban\_propose\_section / yeban\_edit\_notes); in addition, MIDI import\index{import (导入)} turns FF06 markers directly into sections, and the command-line \texttt{--apply-ops} can also write \texttt{setSection} / \texttt{removeSection}. The GUI has no direct entry and can only merge a proposal from the proposal drawer. Clicking a section card jumps to the start of that section. Click or drag the bar ruler to move the playhead (it snaps to bar lines). The Transport menu item Jump to loop start moves the playhead to the start of the loop range. Switching the loop off only flips the enabled state; the loop range already set stays in the project, and the GUI has no entry to clear it. Playback markers and sections are two separate things: a playback marker\index{playback marker (播放标记)} is a project-level locator point (optional name, no color or type field, saved with the project), while a section is a span-shaped form card. From the transport bar (or the overflow menu when narrow) you can add a marker (at the playhead, default name \texttt{Marker N} where N is the current marker count plus one, not guaranteed unique), jump to the previous/next marker (strictly before/after the playhead; a marker exactly under the playhead is skipped by both), open the marker list and click to jump, rename (the marker exactly at the playhead, otherwise the nearest one before it; empty or unchanged names are not committed), and delete (only the marker at the exact playhead tick, otherwise a loud prompt); add/rename/delete are all undoable. Playback markers have no default shortcut and no MCP surface — GUI only. There is no separate locator/cue type; locating is playback markers, section cards and the bar ruler. Markers can only be added, deleted, and renamed---not moved. This version has no rehearsal-mark type: no automatic letter numbering and no rehearsal jump or loop-rehearsal mode; for rehearsal cueing, rename a general playback marker by hand or use a section card instead.
 
@@ -172,7 +172,7 @@ Jumping to the previous/next playback marker takes the first hit in the order ma
 
 The upper-left pane is the channel inspector\index{inspector}, showing the selected track's channel
 strip and device parameters; I toggles it. The lower-left pane is the sound library\index{sound library},
-where you browse presets and SFZ libraries. The first button in the track-header tool
+where you browse presets and SFZ\index{SFZ} libraries. The first button in the track-header tool
 row is the Track Menu for new-track and arrangement-view commands; this track's own
 operations (rename, delete, record-arm, insert effects) are in the track-header context menu.
 
@@ -191,8 +191,8 @@ When N entries exist but none match, the empty state says "no entries match "<qu
 The bottom console has five tabs: piano roll (P / F7), mixer console (X / F8),
 device rack (D / F9), device stack (F3) and routing graph (no dedicated shortcut; View
 menu $\to$ Routing graph); Cmd/Ctrl+Alt+M maximises/restores the console.
-On the right you can open the Control Room (F4),
-showing master monitoring and loudness readings. The status bar at the bottom shows
+On the right you can open the Control Room\index{control room} (F4),
+showing master monitoring and loudness\index{loudness / LUFS / dBTP} readings. The status bar at the bottom shows
 selection info, the chord cell (it currently shows (none): chord recognition is a
 registered capability gap, not a live reading), the shortcut hint or the latest save
 receipt\index{receipt (回执)} (the same cell shows the hint until you save, then the result), and the project audio

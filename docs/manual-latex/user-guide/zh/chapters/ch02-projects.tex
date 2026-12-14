@@ -38,7 +38,7 @@ Windows 上文件对话框的起始目录：打开工程与新建空白工程的
 
 \screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息、原生预设库九项}
 
-文件关联与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%f}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。便携版（\texttt{.tar.gz}）同样不注册 \texttt{.yeban} 关联，双击不会用夜半打开：解包后从应用内打开，或用裸路径启动。Windows MSI 已注册 ProgId \texttt{Yeban.Project} 与 \texttt{.yeban} 扩展名关联（per-machine，随卸载清理），双击 \texttt{.yeban} 用夜半打开。 Windows 不注册专属的资源管理器右键菜单项，也不注册「发送\index{发送（send）}到」项，不带 Shell 扩展：右键 \texttt{.yeban} 看到的「打开」「打开方式」都是扩展名关联按系统规则给出的，不是应用自建的菜单命令；右键其它文件类型不会出现夜半。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。 便携版或关联损坏时的修复路径：打开「设置→应用→默认应用」，按文件类型把 \texttt{.yeban} 关联到 \texttt{yeban-app.exe}（填完整路径）；或用 \texttt{reg add} 写 ProgId：先 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash .yeban" /ve /d Yeban.Project /f}，再 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash Yeban.Project\textbackslash shell\textbackslash open\textbackslash command" /ve /d "\textbackslash"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textbackslash" \textbackslash"\%1\textbackslash"" /f}。安装路径含空格时引号不能省，\texttt{"\%1"} 必须带引号。 注意：新旧安装包版本号同为 0.0.1，不能凭版本号区分；\texttt{.yeban} 关联注册于 2026 年 12 月 14 日落地，2026 年 12 月 15 日起构建的 MSI 含关联注册，此前构建的旧包没有 \texttt{.yeban} 关联、双击不能打开工程。判断自己这包新旧看下载/构建日期，或包内 \texttt{BUILD-INFO.txt} 的 \texttt{source commit}（其 \texttt{built at} 是可复现构建的固定纪元，不是实际构建日期）；旧包请升级到 2026 年 12 月 15 日起构建的 MSI，或按上面的修复段手动关联。
+文件关联\index{文件关联}与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%f}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。便携版（\texttt{.tar.gz}）同样不注册 \texttt{.yeban} 关联，双击不会用夜半打开：解包后从应用内打开，或用裸路径启动。Windows MSI 已注册 ProgId \texttt{Yeban.Project} 与 \texttt{.yeban} 扩展名关联（per-machine，随卸载清理），双击 \texttt{.yeban} 用夜半打开。 Windows 不注册专属的资源管理器右键菜单项，也不注册「发送\index{发送（send）}到」项，不带 Shell 扩展：右键 \texttt{.yeban} 看到的「打开」「打开方式」都是扩展名关联按系统规则给出的，不是应用自建的菜单命令；右键其它文件类型不会出现夜半。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。 便携版或关联损坏时的修复路径：打开「设置→应用→默认应用」，按文件类型把 \texttt{.yeban} 关联到 \texttt{yeban-app.exe}（填完整路径）；或用 \texttt{reg add} 写 ProgId：先 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash .yeban" /ve /d Yeban.Project /f}，再 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash Yeban.Project\textbackslash shell\textbackslash open\textbackslash command" /ve /d "\textbackslash"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textbackslash" \textbackslash"\%1\textbackslash"" /f}。安装路径含空格时引号不能省，\texttt{"\%1"} 必须带引号。 注意：新旧安装包版本号同为 0.0.1，不能凭版本号区分；\texttt{.yeban} 关联注册于 2026 年 12 月 14 日落地，2026 年 12 月 15 日起构建的 MSI 含关联注册，此前构建的旧包没有 \texttt{.yeban} 关联、双击不能打开工程。判断自己这包新旧看下载/构建日期，或包内 \texttt{BUILD-INFO.txt} 的 \texttt{source commit}（其 \texttt{built at} 是可复现构建的固定纪元，不是实际构建日期）；旧包请升级到 2026 年 12 月 15 日起构建的 MSI，或按上面的修复段手动关联。
 
 拖放打开：macOS 的窗口接了原生拖放桥，把 \texttt{.yeban} 拖进窗口就直接打开工程，拖入音频走后台导入，拖入 MIDI 走空态导入，其它后缀会响亮拒绝并列出可接受的扩展名；工程与音频、MIDI 是三条互不替代的路由。Windows 与 Linux 则是整块编排区都是拖放热区（与工程里有没有轨道无关，拖入时整片高亮，声明在其后的菜单与弹层照常盖在上面）：拖入 \texttt{.yeban} 会打开工程（有未保存改动时先过打开工程确认层），拖入音频 / MIDI 照旧导入，其它类型被响亮拒绝并列出可接受扩展名，这份清单里含 \texttt{.yeban}。
 
@@ -91,7 +91,7 @@ Windows 上文件对话框的起始目录：打开工程与新建空白工程的
 
 关闭窗口、新建空白工程、打开另一个工程、从模板\index{工程模板 (project template)}新建这四类操作，在工程有未保存改动时都会先被拦一次：弹出标题为「有未保存的改动」的确认层。三个按钮随入口而变——退出是「保存并退出」「直接退出（放弃改动）」「取消」，新建空白工程是「保存并继续」「放弃并新建」「取消」，打开工程是「保存并打开」「放弃并打开」「取消」，从模板新建是「保存并继续」「直接继续（放弃改动）」「取消」。选「取消」什么都不发生；选保存型按钮会先走一次正常保存，存盘失败就停在这一步（状态栏会提示改用放弃型按钮）；选放弃型按钮即丢弃这次改动，且退出这一支会把本工程的自动保存草稿一并清掉，事后恢复面板里找不回来。想留后路就先保存，或先「另存为」落一份。 边界：应用没有系统托盘，也没有「最小化到后台」；关闭窗口就是退出（有未保存改动时先过上面的确认层），录音与导出不会在后台继续跑。
 
-保存选项三入口口径不同：MCP \texttt{yeban\_save\_project} 有 \texttt{force}（忽略无改动短路、强制写盘）、\texttt{path} 另存为（目标已存在报 \texttt{CONFLICT}、绝不覆盖）与 \texttt{includeUserPresets}（缺省 true，内嵌用户预制）；CLI 只有 \texttt{--save-as}，无 force、无预制开关；GUI 恒内嵌用户预制，另存为走文件对话框、覆盖须经确认。保存时还会取工程文件的排他写建议锁（\texttt{.yeban.lock}）：锁只在单次写入期间持有、只挡同一瞬间的并发写入：恰在另一次写入进行时拒写并报 \texttt{SaveError::Locked}，点名锁文件、持有者与模式——稍候重试，不要删锁文件绕过。两个运行实例可先后保存同一工程，后保存者覆盖先保存者且无冲突提示，不要在两个窗口同时编辑同一工程。
+保存选项三入口口径不同：MCP \texttt{yeban\_save\_project} 有 \texttt{force}（忽略无改动短路、强制写盘）、\texttt{path} 另存为（目标已存在报 \texttt{CONFLICT}、绝不覆盖）与 \texttt{includeUserPresets}（缺省 true，内嵌用户预制）；CLI\index{CLI} 只有 \texttt{--save-as}，无 force、无预制开关；GUI 恒内嵌用户预制，另存为走文件对话框、覆盖须经确认。保存时还会取工程文件的排他写建议锁（\texttt{.yeban.lock}）：锁只在单次写入期间持有、只挡同一瞬间的并发写入：恰在另一次写入进行时拒写并报 \texttt{SaveError::Locked}，点名锁文件、持有者与模式——稍候重试，不要删锁文件绕过。两个运行实例可先后保存同一工程，后保存者覆盖先保存者且无冲突提示，不要在两个窗口同时编辑同一工程。
 
 校验口径：界面保存走 \texttt{parse\_save\_path} 的全套解析（剥引号、归一分隔符、保留名/长度/非法字符校验）；CLI 的 \texttt{--save-as} 在 Windows 上收参时同样走这套解析校验（与界面同一规则），非 Windows 平台原样直通；MCP 保存不过这套解析，写盘时自动规范化长路径（见下）。校验或写盘失败时报路径与底层错误，不做别名改写。
 
@@ -202,7 +202,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 \textbf{边界：没有外部修改检测，也没有实时协作。}应用不监视工程文件的 mtime，也没有「文件已被外部
 修改」这类提示：打开期间文件被外部改写不会提示，下次保存直接覆盖（并发写者靠上面的锁挡）；mtime 只
 用于草稿过期判断（autosave.rs:320）与封面缓存（host/project\_io.rs:3555）。也没有多人实时协作与冲突
-合并：协作走 MCP 提案分支 \texttt{ai/proposal-\{ulid\}} 与提案抽屉合并
+合并：协作走 MCP 提案分支 \texttt{ai/proposal-\{ulid\index{ULID}\}} 与提案抽屉合并
 （crates/yeban-mcp/src/domain/mod.rs:79），提案抽屉与 A/B 试听见第~\ref{ch:quickstart}~章与
 第~\ref{ch:shortcuts}~章。
 
@@ -267,7 +267,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 用户模板可以在模板选择器里直接改名或删除：改名就地编辑，删除需要再点一次「确认删除」。两件事都只动用户模板目录，工厂模板只读。
 
-工厂模板恰有 2 个，内容缺省如下：「单轨键盘入门」90 BPM、键盘轨 $-6$ dB，预置 Init Keyboard、Channel Strip 与 Room Reverb；「鼓机入门」100 BPM、鼓机轨 $-3$ dB，预置 Drum Machine、Channel Strip 与 Room Reverb；两者均 4/4、节拍器开启、主总线 $-1$ dB、无片段。另存为模板的快照只保留引用到的资产、剥离 history/proposals，并把引用到的 \texttt{user:} 预制以自包含副本内嵌进模板，换机打开不依赖原预制文件。最近打开中文件已缺失的条目置灰禁用、不可点选打开，只能等后台清理剔除（约 30 秒缓存滞后）；未命名副本不记入清单。两条新建路径不同：文件菜单「新建空白工程」先选保存落点（缺省名 \texttt{project.yeban}），已存在须确认覆盖，落盘后记入最近打开，且不走 Details 四字段、用出厂缺省；启动选择器新建则走 Details、以未命名工程打开。空工程出厂值：0 条内容轨加 1 条主总线、120 BPM、4/4、无调号、标题 Untitled、节拍器关（音量 100）、预备拍 0、启动量化 Bar、Float32、256 frames、声相律 $-3$ dB。MCP \texttt{yeban\_open\_project} 的 \texttt{create:true} 不是空工程：缺省 1 条种子 MIDI 轨加主总线，片段名 Motif，种子音 C4、D4、E4、G4 各 960 tick，\texttt{trackCount} 可取 0--8（取 \texttt{trackCount}=0 则得纯空工程：只有主总线、无种子轨与片段，与 GUI 空白工程同口径；此时不能再给 sampler），sampler 只绑第一轨。命令行 \texttt{--project-sample} 取值 \texttt{default}（别名 \texttt{demo}，缺省，内置演示工程 6 轨加主总线）、\texttt{filled}（规范丰富样本）、\texttt{empty}（空工程）；此内置演示与可下载的官方 demo 8 首同名异物。环境变量 \texttt{YEBAN\_DEMOS\_DIR} 指向本地文件型 demo 目录（旁挂 meta/封面）；\texttt{YEBAN\_DEMOS\_REMOTE\_BASE} 可覆盖远程基址，属实验开关，不承诺兼容。
+工厂模板恰有 2 个，内容缺省如下：「单轨键盘入门」90 BPM、键盘轨 $-6$ dB，预置 Init Keyboard、Channel Strip 与 Room Reverb；「鼓机入门」100 BPM、鼓机轨 $-3$ dB，预置 Drum Machine、Channel Strip 与 Room Reverb；两者均 4/4、节拍器开启、主总线 $-1$ dB、无片段。另存为模板的快照只保留引用到的资产、剥离 history/proposals，并把引用到的 \texttt{user:} 预制以自包含副本内嵌进模板，换机打开不依赖原预制文件。最近打开中文件已缺失的条目置灰禁用、不可点选打开，只能等后台清理剔除（约 30 秒缓存滞后）；未命名副本不记入清单。两条新建路径不同：文件菜单「新建空白工程」先选保存落点（缺省名 \texttt{project.yeban}），已存在须确认覆盖，落盘后记入最近打开，且不走 Details 四字段、用出厂缺省；启动选择器新建则走 Details、以未命名工程打开。空工程出厂值：0 条内容轨加 1 条主总线、120 BPM、4/4、无调号、标题 Untitled、节拍器关（音量 100）、预备拍 0、启动量化\index{量化（quantize）} Bar、Float32、256 frames、声相律 $-3$ dB。MCP \texttt{yeban\_open\_project} 的 \texttt{create:true} 不是空工程：缺省 1 条种子 MIDI 轨加主总线，片段名 Motif，种子音 C4、D4、E4、G4 各 960 tick，\texttt{trackCount} 可取 0--8（取 \texttt{trackCount}=0 则得纯空工程：只有主总线、无种子轨与片段，与 GUI 空白工程同口径；此时不能再给 sampler），sampler 只绑第一轨。命令行 \texttt{--project-sample} 取值 \texttt{default}（别名 \texttt{demo}，缺省，内置演示工程 6 轨加主总线）、\texttt{filled}（规范丰富样本）、\texttt{empty}（空工程）；此内置演示与可下载的官方 demo 8 首同名异物。环境变量 \texttt{YEBAN\_DEMOS\_DIR} 指向本地文件型 demo 目录（旁挂 meta/封面）；\texttt{YEBAN\_DEMOS\_REMOTE\_BASE} 可覆盖远程基址，属实验开关，不承诺兼容。
 
 \screenshot{ch02-template-dialog}{另存为模板对话框，显示三段输入、提示行与同名确认态}
 
@@ -290,7 +290,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 分类提示与复用：另存对话框列出用户模板里已有的「曲风 / 子曲风」组合；把已有组合原样填进去就复用那个分类目录，填一个新名字就新建目录。保存的快照不剥离片段内容——片段、音符与自动化原样进模板，剪掉的只有未引用素材、撤销栈与未合并提案。用户模板根不可用（不是绝对路径、不在主目录下、或无法访问）时另存被拒，错误文本回填对话框提示行，磁盘不动。模板模块的校验错误、IO 错误与扫描诊断仍是硬编码中文，九语界面下不翻译，属未本地化边界。同名冲突按路径字面比较：大小写不敏感的文件系统上「Drum」与「drum」会互相命中并覆盖，程序不做额外的大小写折叠。选择器每级（曲风、子曲风、模板名）按字节序排序，工厂与用户同名的两条并列显示，不去重也不遮蔽。
 
-最近行呈现：显示名是文件名去后缀而非工程标题，副文字是全路径加四档相对时间（60 秒内「刚刚」、60 分钟内 N 分钟前、24 小时内 N 小时前、其余 N 天前且无上限）；失效行改显「文件已不存在」且禁用。启动搜索可按显示名/路径过滤最近分类（trim 后小写子串匹配）。身份按规范化绝对路径去重（符号链接/相对路径/含 \texttt{..} 合并，显示规范路径），清单顺序即显示顺序、不按 \texttt{opened\_at} 重排；设置文件坏条目丢弃、缺时间戳作 0，非 UTF-8 路径在 Unix 以 \texttt{path\_bytes} 存取、非 Unix 写出时丢弃。TUI 打开记入同一清单，\texttt{:sessions} 可按文件名子串过滤并编号打开（过滤不含路径，与 GUI 不同）；MCP 打开/新建不记最近。
+最近行呈现：显示名是文件名去后缀而非工程标题，副文字是全路径加四档相对时间（60 秒内「刚刚」、60 分钟内 N 分钟前、24 小时内 N 小时前、其余 N 天前且无上限）；失效行改显「文件已不存在」且禁用。启动搜索可按显示名/路径过滤最近分类（trim 后小写子串匹配）。身份按规范化绝对路径去重（符号链接/相对路径/含 \texttt{..} 合并，显示规范路径），清单顺序即显示顺序、不按 \texttt{opened\_at} 重排；设置文件坏条目丢弃、缺时间戳作 0，非 UTF-8 路径在 Unix 以 \texttt{path\_bytes} 存取、非 Unix 写出时丢弃。TUI\index{TUI} 打开记入同一清单，\texttt{:sessions} 可按文件名子串过滤并编号打开（过滤不含路径，与 GUI 不同）；MCP 打开/新建不记最近。
 
 \section{「最近打开」与恢复}
 
@@ -365,7 +365,7 @@ MCP 的 \texttt{setTimeSignaturePoint} 不受 GUI 落点约束：拍号点可落
 
 点击走带时间码可输入定位，四种语法：小节号（如 \texttt{12}）、小节:拍（如 \texttt{12:3}）、小节:拍:tick（如 \texttt{12:3:240}）、时:分:秒（如 \texttt{0:01:30}）；确认后播放头跳到该位置。时:分:秒按当前 BPM 恒速换算：工程含速度映射时，它与真实墙钟时刻可以不一致；第三段大于或等于 60（或写满三位）时自动改判为小节:拍:tick。本版本没有帧率选项、没有 drop-frame、也没有工程起始时间码偏移；没有视频轨，不能导入视频或预览画面，配乐同步靠外部播放器记下的时:分:秒加 marker。MIDI 导入时，SMPTE 分度的文件会被响亮拒绝；FF 54 SMPTE 偏移不保留，只进丢弃计数——从影视工程导出的 MIDI 带的偏移导入后会静默丢失，仅计数提示，须自行核对。敲入编辑时按 Esc 作废草稿、回退到权威读数，不移动走带；非法输入同样不移动走带，并弹出提示「时间码无效：请用 小节:拍 或 时:分:秒（或 001.01.000）」；提示文案未提的纯小节号也是合法语法。
 
-影视时间码缺席明示：没有 HH:MM:SS:FF 格式、没有帧率档位、没有 drop-frame、没有起始偏移，时间码只有小节.拍.分拍一种口径。SMPTE 邻接面排查：MIDI 文件若用 SMPTE 时间分度，导入在解析层响亮拒绝（报错「不支持 SMPTE 时间码分度」）；文件内的 SMPTE 偏移元事件（FF 54）模型无对应字段，导入时丢弃并计数，排查时看导入报告的丢弃计数；给 ARA/VST3 宿主上报的 frame\_rate 恒为 0，插件侧拿不到帧率属预期。 Song Position Pointer（SPP，0xF2）不发送也不处理，MTC quarter-frame（0xF1）不识别：入站时钟只认 0xF8/0xFA/0xFB/0xFC。
+影视时间码缺席明示：没有 HH:MM:SS:FF 格式、没有帧率档位、没有 drop-frame、没有起始偏移，时间码只有小节.拍.分拍一种口径。SMPTE 邻接面排查：MIDI 文件若用 SMPTE 时间分度，导入在解析层响亮拒绝（报错「不支持 SMPTE 时间码分度」）；文件内的 SMPTE 偏移元事件（FF 54）模型无对应字段，导入时丢弃并计数，排查时看导入报告的丢弃计数；给 ARA\index{ARA}/VST3 宿主上报的 frame\_rate 恒为 0，插件侧拿不到帧率属预期。 Song Position Pointer（SPP，0xF2）不发送也不处理，MTC quarter-frame（0xF1）不识别：入站时钟只认 0xF8/0xFA/0xFB/0xFC。
 
 时间码读数是只读显示：位置只能在顶部时间码点击敲入、不能拖动改值，格式为小节.拍.分拍（如 003.02.001）；敲入语法见本节后段（纯小节号、小节:拍、小节:拍:tick、时:分:秒）。录音倒计时期间时间码显示「预备」，剩余秒数由走带栏的状态标签显示。本版本没有外部时间码同步：MTC、SMPTE 与 Ableton Link 的走带同步均不支持；MIDI Clock 不在此列——它支持主机输出，入站只检测 BPM 并更新界面读数，Start/Stop 不驱动走带、也不锁相位（条件与边界见第~\ref{ch:recording-audio}~章「硬件 MIDI 输出与时钟主机」）。时间码换算依赖 TimecodeGrid 投影：拍号非法或无投影时，时间码回退为 tick 文本，绝不按 4/4 编造读数。
 
