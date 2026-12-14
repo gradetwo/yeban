@@ -361,6 +361,8 @@ pub struct ReverbParams {
     pub decay_s: f32,
     /// 瞬态/底鼓自闪避量（0..=1，0 = 关闭）：主输入峰值越大湿声衰减越深。
     pub duck: f32,
+    /// 门限混响保持时间（秒，0 = 关闭，0.04..=2.0 = 80s Gated Reverb 干声触发开门并陡断湿尾）。
+    pub gate_s: f32,
 }
 
 impl Default for ReverbParams {
@@ -374,6 +376,7 @@ impl Default for ReverbParams {
             kind: ReverbKind::Room,
             decay_s: 0.0,
             duck: 0.0,
+            gate_s: 0.0,
         }
     }
 }
@@ -394,6 +397,10 @@ pub struct Reverb {
     duck_env: f32,
     alpha_duck_att: f32,
     alpha_duck_rel: f32,
+    gate_env: f32,
+    gate_hold_samples: u32,
+    alpha_gate_att: f32,
+    alpha_gate_rel: f32,
     /// 全缓冲处于精确零态（尚未收到非零音频或刚 reset）：全零块可直接跳过 24 路滤波器。
     idle_silent: bool,
 }
@@ -453,12 +460,17 @@ impl Reverb {
                 kind: ReverbKind::Room,
                 decay_s: 0.0,
                 duck: 0.0,
+                gate_s: 0.0,
             },
             layout_kind: ReverbKind::Room,
             configured: false,
             duck_env: 0.0,
             alpha_duck_att: 0.010362,
             alpha_duck_rel: 0.0001302,
+            gate_env: 0.0,
+            gate_hold_samples: 0,
+            alpha_gate_att: 0.0138,
+            alpha_gate_rel: 0.00074,
             idle_silent: true,
         }
     }
@@ -470,6 +482,8 @@ impl Reverb {
         self.sr_scale = (sample_rate / 44_100.0).clamp(0.5, SR_SCALE_MAX);
         self.alpha_duck_att = 1.0 - libm::expf(-1.0 / (0.002 * sample_rate));
         self.alpha_duck_rel = 1.0 - libm::expf(-1.0 / (0.160 * sample_rate));
+        self.alpha_gate_att = 1.0 - libm::expf(-1.0 / (0.0015 * sample_rate));
+        self.alpha_gate_rel = 1.0 - libm::expf(-1.0 / (0.028 * sample_rate));
         let predelay_capacity = predelay_capacity_frames(sample_rate);
         self.pre_len =
             predelay_frames(self.params.predelay, sample_rate).clamp(1, predelay_capacity);
@@ -539,6 +553,7 @@ impl Reverb {
             kind: ReverbKind::Room,
             decay_s: 0.0,
             duck: 0.0,
+            gate_s: 0.0,
         };
         let sanitise = |value: f32, fallback: f32| if value.is_finite() { value } else { fallback };
         let params = ReverbParams {
@@ -550,6 +565,7 @@ impl Reverb {
             kind: params.kind,
             decay_s: sanitise(params.decay_s, FALLBACK.decay_s).clamp(0.0, REVERB_MAX_DECAY_S),
             duck: sanitise(params.duck, 0.0).clamp(0.0, 1.0),
+            gate_s: sanitise(params.gate_s, 0.0).clamp(0.0, 2.0),
         };
         let prev = self.params;
         if params == prev && self.configured {
@@ -663,6 +679,8 @@ impl Reverb {
         }
         self.pre_index = 0;
         self.duck_env = 0.0;
+        self.gate_env = 0.0;
+        self.gate_hold_samples = 0;
         self.idle_silent = true;
     }
 
@@ -705,6 +723,18 @@ impl Reverb {
         } else {
             0.0
         };
+        let gate_s = if self.params.gate_s.is_finite() {
+            self.params.gate_s.clamp(0.0, 2.0)
+        } else {
+            0.0
+        };
+        let gate_hold_total = if gate_s > 0.0 {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let frames = (gate_s * self.sample_rate).round() as u32;
+            frames.max(1)
+        } else {
+            0
+        };
         let mut mono_in = [0.0f32; CHUNK];
         let mut wet_l = [0.0f32; CHUNK];
         let mut wet_r = [0.0f32; CHUNK];
@@ -714,23 +744,47 @@ impl Reverb {
             let n = (total - pos).min(CHUNK);
             let l_chunk = &mut left[pos..pos + n];
             let r_chunk = &mut right[pos..pos + n];
-            if duck > 0.0 {
+            if duck > 0.0 || gate_s > 0.0 {
                 let a_att = self.alpha_duck_att;
                 let a_rel = self.alpha_duck_rel;
+                let g_att = self.alpha_gate_att;
+                let g_rel = self.alpha_gate_rel;
                 let mut env = self.duck_env;
+                let mut g_env = self.gate_env;
+                let mut g_hold = self.gate_hold_samples;
                 for i in 0..n {
                     let peak = finite_or_zero(l_chunk[i])
                         .abs()
                         .max(finite_or_zero(r_chunk[i]).abs());
-                    let alpha = if peak > env { a_att } else { a_rel };
-                    env += alpha * (peak - env);
-                    if !env.is_finite() || env < f32::MIN_POSITIVE {
-                        env = 0.0;
+                    let mut gain = 1.0f32;
+                    if duck > 0.0 {
+                        let alpha = if peak > env { a_att } else { a_rel };
+                        env += alpha * (peak - env);
+                        if !env.is_finite() || env < f32::MIN_POSITIVE {
+                            env = 0.0;
+                        }
+                        gain *= 1.0 - (env * 2.8 * duck).min(0.88);
                     }
-                    let atten = (env * 2.8 * duck).min(0.88);
-                    duck_gains[i] = 1.0 - atten;
+                    if gate_s > 0.0 {
+                        if peak > 0.055 {
+                            g_hold = gate_hold_total;
+                        }
+                        if g_hold > 0 {
+                            g_hold -= 1;
+                            g_env += g_att * (1.0 - g_env);
+                        } else {
+                            g_env += g_rel * (0.0 - g_env);
+                            if !g_env.is_finite() || g_env < f32::MIN_POSITIVE {
+                                g_env = 0.0;
+                            }
+                        }
+                        gain *= g_env;
+                    }
+                    duck_gains[i] = gain;
                 }
                 self.duck_env = env;
+                self.gate_env = g_env;
+                self.gate_hold_samples = g_hold;
             }
 
             let pre_len = self.pre_len;
@@ -782,7 +836,7 @@ impl Reverb {
                 allpass.process_block(&mut wet_r[..n]);
             }
 
-            if duck > 0.0 {
+            if duck > 0.0 || gate_s > 0.0 {
                 for i in 0..n {
                     let wl = wet_l[i];
                     let wr = wet_r[i];
@@ -883,5 +937,44 @@ mod tests {
         assert_eq!(reverb.pre_len, 19_200);
         reverb.set_sample_rate(96_000.0);
         assert_eq!(reverb.pre_len, 9_600);
+    }
+
+    #[test]
+    fn gated_reverb_holds_wet_tail_then_cuts_steeply() {
+        let sr = 48_000.0f32;
+        let mut rev = Reverb::new();
+        rev.set_params(ReverbParams {
+            kind: ReverbKind::Plate,
+            decay_s: 2.5,
+            damp: 0.2,
+            mix: 1.0,
+            width: 1.0,
+            predelay: 0.01,
+            gate_s: 0.15,
+            ..ReverbParams::default()
+        });
+        rev.set_sample_rate(sr);
+        let total = 24_000; // 0.5s
+        let mut l = vec![0.0f32; total];
+        let mut r = vec![0.0f32; total];
+        // 5 ms snare impulse burst at start
+        for i in 0..240 {
+            let v = 0.9 * (1.0 - i as f32 / 240.0);
+            l[i] = v;
+            r[i] = v;
+        }
+        rev.process(&mut l, &mut r);
+        // Energy during hold window (50ms..120ms) should be substantial
+        let hold_rms = (l[2400..5760].iter().map(|x| x * x).sum::<f32>() / 3360.0).sqrt();
+        // Energy well after gate closes (350ms..480ms) should be steeply attenuated
+        let cut_rms = (l[16800..23040].iter().map(|x| x * x).sum::<f32>() / 6240.0).sqrt();
+        assert!(
+            hold_rms > 0.01,
+            "expected audible wet bloom during hold, got {hold_rms}"
+        );
+        assert!(
+            cut_rms < hold_rms * 0.05,
+            "expected steep gate cut after hold: hold={hold_rms}, cut={cut_rms}"
+        );
     }
 }

@@ -152,6 +152,8 @@ pub(super) struct Generator {
     velocity_gain: f32,
     slide_from_inc: Option<f32>,
     fm_amount: f32,
+    squeak_amount: f32,
+    bleed_amount: f32,
 }
 
 /// 基频 × 音高比率（系数层）：比率恰为 `1.0` 时**原样返回**
@@ -196,6 +198,8 @@ impl Generator {
         velocity_gain: 1.0,
         slide_from_inc: None,
         fm_amount: 0.0,
+        squeak_amount: 0.0,
+        bleed_amount: 0.0,
     };
 
     /// 触发一个音色：把 `kit` 解析成系数，并把"本帧就发声"的包络 gate_on。
@@ -248,6 +252,9 @@ impl Generator {
             super::VOICE_SNARE => {
                 generator.body_env.gate_on();
                 generator.tail_env.gate_on();
+                if generator.bleed_amount > 0.0 {
+                    generator.burst_env.gate_on();
+                }
             }
             super::VOICE_CLOSED_HAT | super::VOICE_OPEN_HAT => {
                 generator.body_env.gate_on();
@@ -269,6 +276,9 @@ impl Generator {
             super::VOICE_RIMSHOT => {
                 generator.body_env.gate_on();
                 generator.tail_env.gate_on();
+                if generator.squeak_amount > 0.0 {
+                    generator.pitch_env.gate_on();
+                }
             }
             super::VOICE_SHAKER | super::VOICE_COWBELL | super::VOICE_CRASH | super::VOICE_RIDE => {
                 generator.body_env.gate_on();
@@ -300,7 +310,11 @@ impl Generator {
                 }
             }
             super::VOICE_CLOSED_HAT | super::VOICE_OPEN_HAT => self.body_env.value(),
-            super::VOICE_SNARE => self.body_env.value().max(self.tail_env.value()),
+            super::VOICE_SNARE => self
+                .body_env
+                .value()
+                .max(self.tail_env.value())
+                .max(self.burst_env.value()),
             super::VOICE_CLAP => self.burst_env.value().max(self.tail_env.value()),
             super::VOICE_TOM_LOW
             | super::VOICE_TOM_MID
@@ -397,8 +411,14 @@ impl Generator {
                     0.0,
                     params.tone_decay_s,
                 );
+                self.bleed_amount = params.bleed;
                 self.tail_env
                     .set_params(params.attack_s, noise_decay_s, 0.0, noise_decay_s);
+                if params.bleed > 0.0 {
+                    let bleed_decay = (noise_decay_s + params.bleed * 0.16).min(0.42);
+                    self.burst_env
+                        .set_params(0.002, bleed_decay, 0.0, bleed_decay);
+                }
             }
             super::VOICE_CLOSED_HAT | super::VOICE_OPEN_HAT => {
                 let params = &kit.hihat;
@@ -501,9 +521,19 @@ impl Generator {
                 );
                 self.body_env
                     .set_params(params.attack_s, params.decay_s, 0.0, params.decay_s);
+                self.squeak_amount = params.squeak;
                 let tail_s = params.decay_s * RIM_TAIL_RATIO;
                 self.tail_env
                     .set_params(params.attack_s, tail_s, 0.0, tail_s);
+                if params.squeak > 0.0 {
+                    let base_hz = params.tone_hz.clamp(950.0, 2600.0);
+                    self.inc_lo = increment_for(base_hz * 0.72, sample_rate);
+                    self.inc_hi = increment_for(base_hz * 1.48, sample_rate);
+                    let sq_decay = params.decay_s.max(0.065);
+                    self.body_env.set_params(0.003, sq_decay, 0.0, sq_decay);
+                    self.pitch_env
+                        .set_params(0.011, sq_decay * 0.78, 0.0, sq_decay * 0.78);
+                }
             }
             super::VOICE_SHAKER => {
                 let params = &kit.shaker;
@@ -638,8 +668,16 @@ impl Generator {
         self.phases[1] = self.phases[1].wrapping_add(step1);
         let tone = (first + second) * 0.5 * self.tone_level * self.body_env.process(true);
         let white = self.rng.next_bipolar();
-        let noise = self.band.process(white) * self.noise_level * self.tail_env.process(true);
-        tone + noise
+        let bp = self.band.process(white);
+        let noise = bp * self.noise_level * self.tail_env.process(true);
+        if self.bleed_amount > 0.0 {
+            let bleed = bp * (self.bleed_amount * 0.34) * self.burst_env.process(true);
+            let raw = tone + noise + bleed;
+            let k = 1.0 + self.bleed_amount * 1.4;
+            libm::tanhf(raw * k) / libm::tanhf(k)
+        } else {
+            tone + noise
+        }
     }
 
     /// 踩镲：**6 条非谐方波 → 带通 → 幅度包络**。
@@ -685,6 +723,27 @@ impl Generator {
     /// 边击：**高频正弦体 + 短带通噪声**（木质敲击的配方近似）。
     #[inline]
     fn rimshot(&mut self) -> f32 {
+        if self.squeak_amount > 0.0 {
+            let env = self.body_env.process(true);
+            let p_env = self.pitch_env.process(true);
+            let inc = self.inc_lo + (self.inc_hi - self.inc_lo) * p_env;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let step = inc as u32;
+            let mod_val = sine_from_phase(self.phases[1]);
+            #[allow(clippy::cast_possible_truncation)]
+            let pm =
+                (mod_val * (0.18 * self.squeak_amount * p_env) * 4_294_967_296.0) as i32 as u32;
+            let fundamental = sine_from_phase(self.phases[0].wrapping_add(pm));
+            let harmonic2 = sine_from_phase(self.phases[0].wrapping_mul(2)) * 0.32;
+            self.phases[0] = self.phases[0].wrapping_add(step);
+            self.phases[1] = self.phases[1].wrapping_add(step.wrapping_mul(3) / 2);
+            let squeak = (fundamental + harmonic2) * 0.85 * env;
+            let white = self.rng.next_bipolar();
+            let click =
+                self.band.process(white) * self.noise_level * 0.35 * self.tail_env.process(true);
+            let dry_tone = fundamental * self.tone_level * env;
+            return (dry_tone * (1.0 - self.squeak_amount) + squeak * self.squeak_amount) + click;
+        }
         let tone = sine_from_phase(self.phases[0]);
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let step = self.incs[0] as u32;

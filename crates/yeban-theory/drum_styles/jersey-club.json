@@ -11,10 +11,9 @@
     "license": "original pattern authored for yeban (GPL-3.0-only)",
     "converted": "2026-12-14",
     "tuning": [
-      "signature: iconic 5-hit Jersey Club bounce kick (0/4/8/11/14 16th-grid triplet approximation; ratchet=3 bounce accents in fills)",
-      "approximation: bed-squeak / vocal-chop perc approximated via dry woody rimshot (37) + high/mid short toms (48/45)",
       "mix: ultra-dry tight club punch (reverb wet 0.05, decay 0.45s), round bouncy Anatomy kick, sparse hats yielding headroom to kick",
-      "Pass-2 ear-tuning loudness/headroom calibration: output_db +0.40 -> -0.20 dB"
+      "Pass-2 ear-tuning loudness/headroom calibration: output_db +0.40 -> -0.20 dB",
+      "Engine upgrade: exact mathematical triplet kicks via per-step offset_permille (step 11 @ -333, step 13 @ +333 -> 1920/2560/3200 ticks) and native rim_squeak (0.85) resonant pitched bed-squeak synth."
     ]
   },
   "kit_family": "electronic",
@@ -237,12 +236,9 @@
             [
               108,
               1,
-              0
-            ],
-            [
               0,
-              1,
-              0
+              null,
+              -333
             ],
             [
               0,
@@ -251,6 +247,13 @@
             ],
             [
               104,
+              1,
+              0,
+              null,
+              333
+            ],
+            [
+              0,
               1,
               0
             ],
@@ -317,12 +320,9 @@
             [
               108,
               1,
-              0
-            ],
-            [
               0,
-              1,
-              0
+              null,
+              -333
             ],
             [
               0,
@@ -331,6 +331,13 @@
             ],
             [
               104,
+              1,
+              0,
+              null,
+              333
+            ],
+            [
+              0,
               1,
               0
             ],
@@ -743,12 +750,9 @@
             [
               110,
               1,
-              0
-            ],
-            [
               0,
-              1,
-              0
+              null,
+              -333
             ],
             [
               0,
@@ -757,6 +761,13 @@
             ],
             [
               112,
+              1,
+              0,
+              null,
+              333
+            ],
+            [
+              0,
               1,
               0
             ],
@@ -823,12 +834,9 @@
             [
               110,
               1,
-              0
-            ],
-            [
               0,
-              1,
-              0
+              null,
+              -333
             ],
             [
               0,
@@ -837,6 +845,13 @@
             ],
             [
               112,
+              1,
+              0,
+              null,
+              333
+            ],
+            [
+              0,
               1,
               0
             ],
@@ -1588,12 +1603,9 @@
             [
               110,
               1,
-              0
-            ],
-            [
               0,
-              1,
-              0
+              null,
+              -333
             ],
             [
               0,
@@ -1602,6 +1614,13 @@
             ],
             [
               112,
+              1,
+              0,
+              null,
+              333
+            ],
+            [
+              0,
               1,
               0
             ],
@@ -2433,12 +2452,9 @@
             [
               108,
               1,
-              0
-            ],
-            [
               0,
-              1,
-              0
+              null,
+              -333
             ],
             [
               0,
@@ -2447,6 +2463,13 @@
             ],
             [
               104,
+              1,
+              0,
+              null,
+              333
+            ],
+            [
+              0,
               1,
               0
             ],
@@ -2513,12 +2536,9 @@
             [
               108,
               1,
-              0
-            ],
-            [
               0,
-              1,
-              0
+              null,
+              -333
             ],
             [
               0,
@@ -2527,6 +2547,13 @@
             ],
             [
               104,
+              1,
+              0,
+              null,
+              333
+            ],
+            [
+              0,
               1,
               0
             ],
@@ -2939,12 +2966,9 @@
             [
               110,
               1,
-              0
-            ],
-            [
               0,
-              1,
-              0
+              null,
+              -333
             ],
             [
               0,
@@ -2953,6 +2977,13 @@
             ],
             [
               112,
+              1,
+              0,
+              null,
+              333
+            ],
+            [
+              0,
               1,
               0
             ],
@@ -3019,12 +3050,9 @@
             [
               110,
               1,
-              0
-            ],
-            [
               0,
-              1,
-              0
+              null,
+              -333
             ],
             [
               0,
@@ -3033,6 +3061,13 @@
             ],
             [
               112,
+              1,
+              0,
+              null,
+              333
+            ],
+            [
+              0,
               1,
               0
             ],
@@ -4283,12 +4318,9 @@
             [
               110,
               1,
-              0
-            ],
-            [
               0,
-              1,
-              0
+              null,
+              -333
             ],
             [
               0,
@@ -4297,6 +4329,13 @@
             ],
             [
               112,
+              1,
+              0,
+              null,
+              333
+            ],
+            [
+              0,
               1,
               0
             ],
@@ -4363,12 +4402,9 @@
             [
               110,
               1,
-              0
-            ],
-            [
               0,
-              1,
-              0
+              null,
+              -333
             ],
             [
               0,
@@ -4377,6 +4413,13 @@
             ],
             [
               112,
+              1,
+              0,
+              null,
+              333
+            ],
+            [
+              0,
               1,
               0
             ],

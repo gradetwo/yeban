@@ -12,9 +12,9 @@
     "converted": "2026-12-14",
     "tuning": [
       "signature: 174 BPM Liquid 2-step skeleton (kick 0/10, crisp snare 4/12) with 16th velocity-contoured hats & ride",
-      "approximation: breakbeat slicing approximated via synth ghost snares (vel 42-56 on 7/9/15) and ratchet=2 break rolls",
       "mix: short punchy kick (decay 0.16s), crisp high-tuned snare in short bright plate (0.75s), cool airy top end",
-      "Pass-2 ear-tuning loudness/headroom calibration: output_db +0.40 -> +1.90 dB"
+      "Pass-2 ear-tuning loudness/headroom calibration: output_db +0.40 -> +1.90 dB",
+      "Engine upgrade: native snare_bleed (0.42) with automatic snare self-choke synthesizes chopped Amen-style room/air bleed cohesion across ghost hits and ratchets."
     ]
   },
   "kit_family": "electronic",

@@ -315,6 +315,8 @@ pub struct SnareParams {
     pub level: f32,
     /// 逐件声像（`−1..=1`，0 = 正中；只被 `render_stereo` 消费）。默认 `0.0`。
     pub pan: f32,
+    /// 碎拍房间/镲片串音粘连度（`0..=1`，0 = 关闭；DnB/Jungle Amen-style 自截断空气尾）。默认 `0.0`。
+    pub bleed: f32,
 }
 
 impl SnareParams {
@@ -331,6 +333,7 @@ impl SnareParams {
         attack_s: 0.0005,
         level: 1.0,
         pan: 0.0,
+        bleed: 0.0,
     };
 
     /// 把所有字段钳到合法域后的副本。**全定义**（`NaN` 归下界，理由同
@@ -350,6 +353,7 @@ impl SnareParams {
             attack_s: clamp_time(self.attack_s),
             level: clamp_gain(self.level),
             pan: clamp_pan(self.pan),
+            bleed: clamp_gain(self.bleed),
         }
     }
 }
@@ -547,6 +551,8 @@ pub struct RimParams {
     pub level: f32,
     /// 逐件声像（`−1..=1`）。默认 `0.0`。
     pub pan: f32,
+    /// 音高滑移共振吱呀量（`0..=1`，0 = 常规木质边击，>0 = Jersey Club Bed-Squeak/Chirp 合成）。默认 `0.0`。
+    pub squeak: f32,
 }
 
 impl RimParams {
@@ -559,6 +565,7 @@ impl RimParams {
         attack_s: 0.0005,
         level: 0.8,
         pan: 0.0,
+        squeak: 0.0,
     };
 
     /// 把所有字段钳到合法域后的副本（带通两端口径同 [`SnareParams::sanitised`]）。
@@ -574,6 +581,7 @@ impl RimParams {
             attack_s: clamp_time(self.attack_s),
             level: clamp_gain(self.level),
             pan: clamp_pan(self.pan),
+            squeak: clamp_gain(self.squeak),
         }
     }
 }
@@ -873,6 +881,7 @@ impl DrumKitParams {
             attack_s: 0.0005,
             level: 1.0,
             pan: 0.0,
+            bleed: 0.0,
         },
         hihat: HiHatParams {
             base_hz: 340.0,
@@ -1363,6 +1372,21 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
             .wrapping_mul(0x9E37_79B9)
             .wrapping_add(self.trigger_seed);
         let mut slide_from_inc: Option<f32> = None;
+        if voice == DrumVoice::Snare && self.params.snare.bleed > 0.0 {
+            let fade_frames = self.steal_fade_frames;
+            for slot in &mut self.slots {
+                if slot.active && slot.generator.voice() == VOICE_SNARE && slot.fade_remaining == 0
+                {
+                    if fade_frames == 0 {
+                        *slot = Slot::IDLE;
+                    } else {
+                        slot.generator.begin_fade();
+                        slot.fade_remaining = fade_frames;
+                        slot.pending = None;
+                    }
+                }
+            }
+        }
         if voice == DrumVoice::Bass808 {
             let fade_frames = self.steal_fade_frames;
             for slot in &mut self.slots {

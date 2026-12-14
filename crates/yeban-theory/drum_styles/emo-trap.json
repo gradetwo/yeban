@@ -15,7 +15,8 @@
       "space: dark cavernous hall reverb (2.1s, damp 0.68, wet 0.20) leaving wide midrange space for electric guitar & emotional vocals",
       "differentiation vs trap/pluggnb: darker, softer, sparser and more atmospheric; 808 sidechained cleanly to kick (36)",
       "Pass-2 ear-tuning loudness/headroom calibration: output_db +1.00 -> +2.40 dB",
-      "Pure-drum loudness alignment: output_db=+3.60 dB, bus.glue.makeup_db=+2.70 dB, bus.clipper.drive_db=+1.50 dB"
+      "Pure-drum loudness alignment: output_db=+3.60 dB, bus.glue.makeup_db=+2.70 dB, bus.clipper.drive_db=+1.50 dB",
+      "Engine upgrade: active Kick (36) -> Bass808 (35) lane-level sidechain compression for tight low-end ducking."
     ]
   },
   "kit_family": "electronic",
@@ -103,7 +104,16 @@
           ]
         },
         "pan": 0.0,
-        "gain_db": 1.0
+        "gain_db": 1.0,
+        "comp": {
+          "threshold_db": -24.0,
+          "ratio": 5.0,
+          "knee_db": 4.0,
+          "attack_s": 0.002,
+          "release_s": 0.13,
+          "makeup_db": 0.4,
+          "mix": 1.0
+        }
       }
     },
     {

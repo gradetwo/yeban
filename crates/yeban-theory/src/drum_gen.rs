@@ -216,7 +216,12 @@ pub fn generate_drum_pattern_for_role(
                 if step.tier > tier_cap {
                     continue;
                 }
-                let mut hit_tick = (base_tick + swing_delay) as i64;
+                let micro_ticks = if step.offset_permille != 0 {
+                    ((f64::from(step.offset_permille) / 1000.0) * STEP_TICKS as f64).round() as i64
+                } else {
+                    0
+                };
+                let mut hit_tick = ((base_tick + swing_delay) as i64 + micro_ticks).max(0);
                 let mut hit_vel = f64::from(step.velocity);
                 if lane.pocket_ms != 0.0 || lane.humanize_ms != 0.0 || lane.humanize_vel != 0 {
                     let h = ghost_hash(params.seed ^ 0x5A5A_1234, lane.gm_key, global_step as u64);
@@ -389,5 +394,30 @@ mod tests {
             STEP_TICKS + 96
         );
         assert_eq!(projected_cell(STEP_TICKS + 96), 1);
+    }
+
+    #[test]
+    fn jersey_club_kick_lands_on_exact_half_note_triplets() {
+        let preset = crate::drum_preset::factory_drum_style("jersey-club")
+            .expect("load")
+            .expect("jersey-club");
+        let notes = generate_drum_pattern(
+            &preset,
+            &DrumGenParams {
+                complexity: 50,
+                intensity: 85,
+                swing_permille: Some(500),
+                seed: 0,
+                bars: 1,
+                fill: false,
+            },
+        )
+        .expect("generate");
+        let kick_ticks: Vec<u64> = notes
+            .iter()
+            .filter(|n| n.gm_key == 36)
+            .map(|n| n.tick)
+            .collect();
+        assert_eq!(kick_ticks, vec![0, 960, 1920, 2560, 3200]);
     }
 }

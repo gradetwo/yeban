@@ -12,10 +12,10 @@
     "converted": "2026-12-14",
     "tuning": [
       "signature: 80s neon night-drive — 4-on-the-floor main_a, half-time breakdown, iconic gated-reverb snare & Linn-style descending tom fills",
-      "approximation: true gated reverb approximated via high-wet (0.46), short-decay (0.36s), bright plate reverb + tight snare compression",
       "differentiation vs city-pop: strict mechanical electronic grid (no acoustic live-band swing), retro punchy 80s drum machine aesthetic",
       "Pass-2 ear-tuning loudness/headroom calibration: output_db +0.40 -> +1.00 dB",
-      "Pure-drum loudness alignment: output_db=+1.80 dB, bus.glue.makeup_db=+2.40 dB, bus.clipper.drive_db=+1.70 dB"
+      "Pure-drum loudness alignment: output_db=+1.80 dB, bus.glue.makeup_db=+2.40 dB, bus.clipper.drive_db=+1.70 dB",
+      "Engine upgrade: native reverb.gate_s (0.22s dry-triggered hold + steep cut on 2s bright plate) replaces gated-reverb approximation."
     ]
   },
   "kit_family": "electronic",
@@ -128,10 +128,11 @@
         },
         "reverb": {
           "kind": "plate",
-          "decay_s": 0.36,
-          "damp": 0.18,
-          "wet": 0.46,
-          "predelay_s": 0.008
+          "decay_s": 2.1,
+          "damp": 0.2,
+          "wet": 0.5,
+          "predelay_s": 0.014,
+          "gate_s": 0.22
         },
         "comp": {
           "threshold_db": -18,
@@ -190,10 +191,11 @@
         },
         "reverb": {
           "kind": "plate",
-          "decay_s": 0.42,
-          "damp": 0.2,
-          "wet": 0.38,
-          "predelay_s": 0.008
+          "decay_s": 1.8,
+          "damp": 0.24,
+          "wet": 0.42,
+          "predelay_s": 0.012,
+          "gate_s": 0.2
         },
         "pan": -0.3,
         "gain_db": 1.2

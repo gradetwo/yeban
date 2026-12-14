@@ -478,6 +478,8 @@ pub enum ReverbField {
     Decay,
     /// 瞬态自闪避量（0..1）。`reverb_duck`。
     Duck,
+    /// 门限混响保持时间（秒，0..2.0）。`reverb_gate_s`。
+    GateS,
 }
 
 impl ReverbField {
@@ -490,6 +492,7 @@ impl ReverbField {
         Self::Kind,
         Self::Decay,
         Self::Duck,
+        Self::GateS,
     ];
 
     /// **全部拼写** → 字段（`9` 条 = `6` 个字段）。
@@ -504,6 +507,8 @@ impl ReverbField {
         ("reverb_decay_s", Self::Decay),
         ("reverb_decay", Self::Decay),
         ("reverb_duck", Self::Duck),
+        ("reverb_gate_s", Self::GateS),
+        ("reverb_gate", Self::GateS),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -526,6 +531,7 @@ impl ReverbField {
             Self::Kind => "reverb_kind",
             Self::Decay => "reverb_decay_s",
             Self::Duck => "reverb_duck",
+            Self::GateS => "reverb_gate_s",
         }
     }
 
@@ -540,6 +546,7 @@ impl ReverbField {
             Self::Kind => params.kind.index(),
             Self::Decay => params.decay_s,
             Self::Duck => params.duck,
+            Self::GateS => params.gate_s,
         }
     }
 
@@ -553,6 +560,7 @@ impl ReverbField {
             Self::Kind => params.kind = ReverbKind::from_f32(value),
             Self::Decay => params.decay_s = value,
             Self::Duck => params.duck = value,
+            Self::GateS => params.gate_s = value,
         }
     }
 
@@ -571,6 +579,7 @@ impl ReverbField {
             Self::Kind => ReverbKind::from_f32(value).index(),
             Self::Decay => finite(value, 0.0).clamp(0.0, REVERB_MAX_DECAY_S),
             Self::Duck => finite(value, 0.0).clamp(0.0, 1.0),
+            Self::GateS => finite(value, 0.0).clamp(0.0, 2.0),
         }
     }
 }

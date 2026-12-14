@@ -77,6 +77,8 @@ pub struct DrumStep {
     pub tier: u8,
     /// 逐拍音高：相对本道 GM 键的半音偏移，域
     pub pitch: Option<i8>,
+    /// 逐拍微时序偏移（千分步长，−500..=500；0 = 精确落格，−333/+333 = 标准三连音偏移）。
+    pub offset_permille: i16,
 }
 
 impl DrumStep {
@@ -86,6 +88,7 @@ impl DrumStep {
         ratchet: 1,
         tier: 0,
         pitch: None,
+        offset_permille: 0,
     };
 
     /// 这一格是否有击。
@@ -257,6 +260,8 @@ pub struct DrumFxPreset {
     pub reverb_predelay_s: f32,
     /// 混响瞬态自闪避量（0..=1，0.0 = 关闭）。
     pub reverb_duck: f32,
+    /// 门限混响保持时间（秒，0..=2.0，0.0 = 关闭）。
+    pub reverb_gate_s: f32,
     /// 磁带饱和（可选）。
     pub tape: Option<DrumTapePreset>,
     /// 延迟（可选）。
@@ -375,6 +380,29 @@ pub struct DrumReverbPreset {
     pub predelay_s: f32,
     /// 瞬态自闪避量（0..=1，缺省 0.0）。
     pub duck: f32,
+    /// 门限混响保持时间（秒，0..=2.0，缺省 0.0 = 关闭）。
+    pub gate_s: f32,
+}
+
+/// 逐件噪声门/扩展器/闪避器段（`lane_chains[].chain.gate`，可选）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DrumGatePreset {
+    /// 工作模式：0 = Gate、1 = Expander、2 = Ducker。
+    pub mode: u8,
+    /// 阈值（dBFS）−80..=0。
+    pub threshold_db: f32,
+    /// 最大衰减深度（dB）−80..=0。
+    pub range_db: f32,
+    /// 扩展/门限比率 1..=20。
+    pub ratio: f32,
+    /// 开门/起振时间（秒）0.0001..=0.2。
+    pub attack_s: f32,
+    /// 保持时间（秒）0..=2.0。
+    pub hold_s: f32,
+    /// 关门/释放时间（秒）0.005..=2.0。
+    pub release_s: f32,
+    /// 滞回宽度（dB）0..=12。
+    pub hysteresis_db: f32,
 }
 
 /// 逐件链的侧链声明（`lane_chains[].chain.sidechain`）：本组压缩的
@@ -407,6 +435,8 @@ pub struct DrumLaneChainPreset {
     pub crusher: Option<DrumCrusherPreset>,
     /// 噪声源段（可选）。
     pub noise: Option<DrumNoisePreset>,
+    /// 噪声门/闪避器段（可选）。
+    pub gate: Option<DrumGatePreset>,
     /// 本组声相覆盖（可选）−1..=1。
     pub pan: Option<f32>,
     /// 本组增益覆盖（可选，dB）−60..=24：逐件相对电平的独立落点，
@@ -629,6 +659,16 @@ const DRUM_FX_PARAM_DOMAINS: &[(&str, &str, f32, f32)] = &[
     ("reverb", "reverb_damp", 0.0, 1.0),
     ("reverb", "reverb_wet", 0.0, 1.0),
     ("reverb", "reverb_predelay", 0.0, 0.1),
+    ("reverb", "reverb_duck", 0.0, 1.0),
+    ("reverb", "reverb_gate_s", 0.0, 2.0),
+    ("gate", "gate_mode", 0.0, 2.0),
+    ("gate", "gate_threshold_db", -80.0, 0.0),
+    ("gate", "gate_range_db", -80.0, 0.0),
+    ("gate", "gate_ratio", 1.0, 20.0),
+    ("gate", "gate_attack_s", 0.0001, 0.2),
+    ("gate", "gate_hold_s", 0.0, 2.0),
+    ("gate", "gate_release_s", 0.005, 2.0),
+    ("gate", "gate_hysteresis_db", 0.0, 12.0),
     ("delay", "delay_time_s", 0.01, 2.0),
     ("delay", "delay_feedback", 0.0, 0.9),
     ("delay", "delay_mix", 0.0, 0.6),
@@ -1075,11 +1115,11 @@ fn parse_lanes(
                     format!("lane {idx} step {step_idx} must be [velocity, ratchet, tier]"),
                 )
             })?;
-            if triple.len() != 3 && triple.len() != 4 {
+            if !(3..=5).contains(&triple.len()) {
                 return Err(field_err(
                     "steps",
                     format!(
-                        "lane {idx} step {step_idx} must have 3 numbers plus an optional pitch"
+                        "lane {idx} step {step_idx} must have 3 numbers plus optional pitch and offset_permille"
                     ),
                 ));
             }
@@ -1146,11 +1186,40 @@ fn parse_lanes(
                     ));
                 }
             }
+            let offset_permille = match triple.get(4) {
+                None | Some(Json::Null) => 0i16,
+                Some(Json::Num(n)) => {
+                    if !n.is_finite() || n.fract() != 0.0 || *n < -500.0 || *n > 500.0 {
+                        return Err(field_err(
+                            "steps",
+                            format!(
+                                "lane {idx} step {step_idx} offset_permille {n} out of -500..=500"
+                            ),
+                        ));
+                    }
+                    *n as i16
+                }
+                Some(_) => {
+                    return Err(field_err(
+                        "steps",
+                        format!(
+                            "lane {idx} step {step_idx} offset_permille must be a number or null"
+                        ),
+                    ));
+                }
+            };
+            if offset_permille != 0 && velocity == 0 {
+                return Err(field_err(
+                    "steps",
+                    format!("lane {idx} step {step_idx} carries an offset_permille on a rest step"),
+                ));
+            }
             steps.push(DrumStep {
                 velocity,
                 ratchet,
                 tier,
                 pitch,
+                offset_permille,
             });
         }
         let pocket_ms = match get_opt(lane_obj, "pocket_ms") {
@@ -1461,6 +1530,93 @@ fn parse_reverb(obj: &[(String, Json)], base: &str) -> Result<DrumReverbPreset, 
         duck: match get_opt(obj, "duck") {
             None => 0.0,
             Some(_) => get_f32_ranged(obj, "duck", &format!("{base}.reverb.duck"), 0.0, 1.0)?,
+        },
+        gate_s: match get_opt(obj, "gate_s") {
+            None => 0.0,
+            Some(_) => get_f32_ranged(obj, "gate_s", &format!("{base}.reverb.gate_s"), 0.0, 2.0)?,
+        },
+    })
+}
+
+/// 解析逐件噪声门/闪避器段（`{base}.gate`）。
+fn parse_gate(obj: &[(String, Json)], base: &str) -> Result<DrumGatePreset, DrumPresetError> {
+    let mode = match get_opt(obj, "mode") {
+        None => 0u8,
+        Some(Json::Str(s)) => match s.as_str() {
+            "gate" => 0,
+            "expander" => 1,
+            "ducker" => 2,
+            other => {
+                return Err(field_err(
+                    &format!("{base}.gate.mode"),
+                    format!("unknown gate mode `{other}` (expected gate/expander/ducker)"),
+                ));
+            }
+        },
+        Some(Json::Num(n)) if *n == 0.0 || *n == 1.0 || *n == 2.0 => *n as u8,
+        Some(_) => {
+            return Err(field_err(
+                &format!("{base}.gate.mode"),
+                "gate mode must be gate/expander/ducker or 0/1/2",
+            ));
+        }
+    };
+    Ok(DrumGatePreset {
+        mode,
+        threshold_db: get_f32_ranged(
+            obj,
+            "threshold_db",
+            &format!("{base}.gate.threshold_db"),
+            -80.0,
+            0.0,
+        )?,
+        range_db: match get_opt(obj, "range_db") {
+            None => -48.0,
+            Some(_) => get_f32_ranged(
+                obj,
+                "range_db",
+                &format!("{base}.gate.range_db"),
+                -80.0,
+                0.0,
+            )?,
+        },
+        ratio: match get_opt(obj, "ratio") {
+            None => 10.0,
+            Some(_) => get_f32_ranged(obj, "ratio", &format!("{base}.gate.ratio"), 1.0, 20.0)?,
+        },
+        attack_s: match get_opt(obj, "attack_s") {
+            None => 0.001,
+            Some(_) => get_f32_ranged(
+                obj,
+                "attack_s",
+                &format!("{base}.gate.attack_s"),
+                0.0001,
+                0.2,
+            )?,
+        },
+        hold_s: match get_opt(obj, "hold_s") {
+            None => 0.04,
+            Some(_) => get_f32_ranged(obj, "hold_s", &format!("{base}.gate.hold_s"), 0.0, 2.0)?,
+        },
+        release_s: match get_opt(obj, "release_s") {
+            None => 0.06,
+            Some(_) => get_f32_ranged(
+                obj,
+                "release_s",
+                &format!("{base}.gate.release_s"),
+                0.005,
+                2.0,
+            )?,
+        },
+        hysteresis_db: match get_opt(obj, "hysteresis_db") {
+            None => 2.0,
+            Some(_) => get_f32_ranged(
+                obj,
+                "hysteresis_db",
+                &format!("{base}.gate.hysteresis_db"),
+                0.0,
+                12.0,
+            )?,
         },
     })
 }
@@ -1894,6 +2050,7 @@ fn parse_fx(obj: &[(String, Json)]) -> Result<DrumFxPreset, DrumPresetError> {
         reverb_wet: reverb.wet,
         reverb_predelay_s: reverb.predelay_s,
         reverb_duck: reverb.duck,
+        reverb_gate_s: reverb.gate_s,
         tape,
         delay,
         transient,
@@ -2086,6 +2243,15 @@ fn parse_lane_chains(
                 Some(parse_noise(noise_obj, &base)?)
             }
         };
+        let gate = match get_opt(chain_obj, "gate") {
+            None => None,
+            Some(raw_gate) => {
+                let gate_obj = raw_gate
+                    .as_object()
+                    .ok_or_else(|| field_err(&format!("{base}.gate"), "gate must be an object"))?;
+                Some(parse_gate(gate_obj, &base)?)
+            }
+        };
         let pan = match get_opt(chain_obj, "pan") {
             None => None,
             Some(_) => Some(get_f32_ranged(
@@ -2136,6 +2302,7 @@ fn parse_lane_chains(
             && transient.is_none()
             && crusher.is_none()
             && noise.is_none()
+            && gate.is_none()
             && pan.is_none()
             && gain_db.is_none()
             && sidechain.is_none()
@@ -2156,6 +2323,7 @@ fn parse_lane_chains(
             transient,
             crusher,
             noise,
+            gate,
             pan,
             gain_db,
             sidechain,
@@ -2281,22 +2449,33 @@ fn strip_comp_params(comp: &DrumCompPreset) -> Vec<(String, f32)> {
 
 /// 混响段 → 混响器件参数表。
 fn reverb_params(reverb: &DrumReverbPreset) -> Vec<(String, f32)> {
-    if reverb.duck > 0.0 {
-        return vec![
-            ("reverb_kind".to_owned(), reverb.kind.device_value()),
-            ("reverb_decay_s".to_owned(), reverb.decay_s),
-            ("reverb_damp".to_owned(), reverb.damp),
-            ("reverb_wet".to_owned(), reverb.wet),
-            ("reverb_predelay".to_owned(), reverb.predelay_s),
-            ("reverb_duck".to_owned(), reverb.duck),
-        ];
-    }
-    vec![
+    let mut params = vec![
         ("reverb_kind".to_owned(), reverb.kind.device_value()),
         ("reverb_decay_s".to_owned(), reverb.decay_s),
         ("reverb_damp".to_owned(), reverb.damp),
         ("reverb_wet".to_owned(), reverb.wet),
         ("reverb_predelay".to_owned(), reverb.predelay_s),
+    ];
+    if reverb.duck > 0.0 {
+        params.push(("reverb_duck".to_owned(), reverb.duck));
+    }
+    if reverb.gate_s > 0.0 {
+        params.push(("reverb_gate_s".to_owned(), reverb.gate_s));
+    }
+    params
+}
+
+/// 噪声门/闪避器段 → 噪声门器件参数表。
+fn gate_params(gate: &DrumGatePreset) -> Vec<(String, f32)> {
+    vec![
+        ("gate_mode".to_owned(), f32::from(gate.mode)),
+        ("gate_threshold_db".to_owned(), gate.threshold_db),
+        ("gate_range_db".to_owned(), gate.range_db),
+        ("gate_ratio".to_owned(), gate.ratio),
+        ("gate_attack_s".to_owned(), gate.attack_s),
+        ("gate_hold_s".to_owned(), gate.hold_s),
+        ("gate_release_s".to_owned(), gate.release_s),
+        ("gate_hysteresis_db".to_owned(), gate.hysteresis_db),
     ]
 }
 
@@ -2395,6 +2574,7 @@ impl DrumFxPreset {
             wet: self.reverb_wet,
             predelay_s: self.reverb_predelay_s,
             duck: self.reverb_duck,
+            gate_s: self.reverb_gate_s,
         }
     }
 }
@@ -2479,6 +2659,13 @@ pub fn drum_lane_device_specs(chain: &DrumLaneChainPreset) -> Vec<DrumFxDeviceSp
             family: "noise",
             name: "Noise Source",
             params: noise_params(noise),
+        });
+    }
+    if let Some(gate) = &chain.gate {
+        specs.push(DrumFxDeviceSpec {
+            family: "gate",
+            name: "Noise Gate",
+            params: gate_params(gate),
         });
     }
     if chain.eq.is_some() || chain.comp.is_some() {
@@ -2810,7 +2997,10 @@ fn synth_extra_params(id: &str) -> &'static [(&'static str, f32)] {
             ("anatomy_rumble", 0.06),
             ("anatomy_base_pitch_hz", 58.0),
             ("anatomy_volume", 0.96),
+            ("rim_squeak", 0.85),
         ],
+        "drum-and-bass" => &[("snare_bleed", 0.42)],
+        "jungle" => &[("snare_bleed", 0.68)],
         "dubstep" => &[
             ("kick_style", 1.0),
             ("anatomy_softness", 0.14),

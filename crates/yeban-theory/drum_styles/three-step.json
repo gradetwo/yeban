@@ -5973,11 +5973,16 @@
         "sidechain": {
           "key_keys": [
             36
-          ],
-          "threshold_db": -22.0,
+          ]
+        },
+        "comp": {
+          "threshold_db": -24.0,
           "ratio": 4.5,
-          "attack_s": 0.004,
-          "release_s": 0.11
+          "knee_db": 5.0,
+          "attack_s": 0.002,
+          "release_s": 0.12,
+          "makeup_db": 0.4,
+          "mix": 1.0
         }
       }
     },
@@ -6043,7 +6048,8 @@
       "118 BPM South African Three-Step signature 3-kick-per-bar syncopated cycle (steps 0, 6, 12) instead of 4-on-the-floor",
       "Relentless hypnotic 16th shaker bed, woody rimshots, and subtle FM log-drum bass (bass808_fm), distinct from sparser amapiano and 4x4 afro-house",
       "Pass-2 ear-tuning loudness/headroom calibration: output_db -0.70 -> +2.50 dB",
-      "Pure-drum loudness alignment: output_db=+4.30 dB, bus.glue.makeup_db=+2.50 dB, bus.clipper.drive_db=+2.20 dB"
+      "Pure-drum loudness alignment: output_db=+4.30 dB, bus.glue.makeup_db=+2.50 dB, bus.clipper.drive_db=+2.20 dB",
+      "Engine upgrade: active Kick (36) -> Bass808 (35) lane-level sidechain compression for tight low-end ducking."
     ]
   },
   "bpm": {
