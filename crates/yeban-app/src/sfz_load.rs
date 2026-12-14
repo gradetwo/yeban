@@ -900,46 +900,178 @@ fn unsupported_channel_count(path: &Path, channels: u16) -> UnreadableSample {
     }
 }
 
+/// 已解码非 DFD 小型 WAV 样本的进程级分片缓存上限（16 分片消除多线程并发冷加载写锁竞争）。
+const WAV_CACHE_SHARDS: usize = 16;
+const MAX_WAV_CACHE_ENTRIES_PER_SHARD: usize = 128;
+const MAX_WAV_CACHE_PCM_BYTES_PER_SHARD: usize = 8 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct WavFileStamp {
+    len: u64,
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+    #[cfg(unix)]
+    mtime: i64,
+    #[cfg(unix)]
+    mtime_nsec: i64,
+    #[cfg(unix)]
+    ctime: i64,
+    #[cfg(unix)]
+    ctime_nsec: i64,
+    #[cfg(not(unix))]
+    modified: Option<std::time::SystemTime>,
+}
+
+impl WavFileStamp {
+    fn from_metadata(meta: &std::fs::Metadata) -> Self {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt as _;
+            Self {
+                len: meta.len(),
+                dev: meta.dev(),
+                ino: meta.ino(),
+                mtime: meta.mtime(),
+                mtime_nsec: meta.mtime_nsec(),
+                ctime: meta.ctime(),
+                ctime_nsec: meta.ctime_nsec(),
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            Self {
+                len: meta.len(),
+                modified: meta.modified().ok(),
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+struct CachedDecodedWav {
+    stamp: WavFileStamp,
+    sample: InMemorySample,
+    frames: u64,
+    describe: String,
+    pcm_bytes: usize,
+}
+
+#[derive(Default)]
+struct DecodedWavCache {
+    entries: BTreeMap<PathBuf, CachedDecodedWav>,
+    total_pcm_bytes: usize,
+}
+
+fn wav_cache_shard(path: &Path) -> &'static std::sync::RwLock<DecodedWavCache> {
+    static SHARDS: std::sync::OnceLock<[std::sync::RwLock<DecodedWavCache>; WAV_CACHE_SHARDS]> =
+        std::sync::OnceLock::new();
+    let shards = SHARDS.get_or_init(|| {
+        std::array::from_fn(|_| std::sync::RwLock::new(DecodedWavCache::default()))
+    });
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for &byte in path.as_os_str().as_encoded_bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    &shards[(hash as usize) & (WAV_CACHE_SHARDS - 1)]
+}
+
+fn lookup_decoded_wav_cache(
+    path: &Path,
+    stamp: WavFileStamp,
+) -> Option<(InMemorySample, u64, String)> {
+    let guard = wav_cache_shard(path)
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let entry = guard.entries.get(path)?;
+    if entry.stamp != stamp {
+        return None;
+    }
+    Some((entry.sample.clone(), entry.frames, entry.describe.clone()))
+}
+
+fn store_decoded_wav_cache(
+    path: &Path,
+    stamp: WavFileStamp,
+    sample: &InMemorySample,
+    frames: u64,
+    describe: &str,
+) {
+    let pcm_bytes = sample.pcm.len().saturating_mul(std::mem::size_of::<f32>());
+    if pcm_bytes > MAX_WAV_CACHE_PCM_BYTES_PER_SHARD {
+        return;
+    }
+    let mut guard = wav_cache_shard(path)
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(prev) = guard.entries.remove(path) {
+        guard.total_pcm_bytes = guard.total_pcm_bytes.saturating_sub(prev.pcm_bytes);
+    }
+    if guard.entries.len() >= MAX_WAV_CACHE_ENTRIES_PER_SHARD
+        || guard.total_pcm_bytes.saturating_add(pcm_bytes) > MAX_WAV_CACHE_PCM_BYTES_PER_SHARD
+    {
+        guard.entries.clear();
+        guard.total_pcm_bytes = 0;
+    }
+    guard.total_pcm_bytes = guard.total_pcm_bytes.saturating_add(pcm_bytes);
+    guard.entries.insert(
+        path.to_path_buf(),
+        CachedDecodedWav {
+            stamp,
+            sample: sample.clone(),
+            frames,
+            describe: describe.to_owned(),
+            pcm_bytes,
+        },
+    );
+}
+
 /// **WAV 腿**（任务单 `#79`／`#83` 的形状；⭐ 立体声样本通路片改走保声道读法）。
 fn decode_with_hound(path: &Path) -> Result<(InMemorySample, u64, String), UnreadableSample> {
     // 快路径：文件体积不可能超过 DFD 帧阈值（最小 16-bit 单声道 = 2 字节/帧）时，
-    // 跳过 DFD probe 并单次整读进内存，同时在内存切片上解码 PCM 与扫描 `smpl` 循环点（3 次打开 → 1 次）。
+    // 先查进程级元数据校验解码缓存（命中则零拷贝复用 `Arc<Vec<f32>>`），
+    // 未命中则跳过 DFD probe 并单次整读进内存，同时在内存切片上解码 PCM 与扫描 `smpl` 循环点（3 次打开 → 1 次）。
     let dfd_min_bytes = (yeban_engine::dfd::DEFAULT_DFD_THRESHOLD_FRAMES as u64).saturating_mul(2);
     if let Ok(meta) = std::fs::metadata(path)
         && meta.len() <= dfd_min_bytes
-        && let Ok(bytes) = std::fs::read(path)
     {
-        let display = path.display().to_string();
-        return match yeban_render::wav::read_plain_wav_f32_from_bytes(&bytes, &display) {
-            Ok((pcm, channels, sample_rate, describe)) => {
-                if channels > 2 {
-                    return Err(unsupported_channel_count(path, channels));
-                }
-                let frames =
-                    u64::try_from(pcm.len() / usize::from(channels.max(1))).unwrap_or(u64::MAX);
-                let loop_points =
-                    scan_wav_smpl_payload_from_bytes(&bytes).and_then(parse_wav_smpl_loop);
-                Ok((
-                    InMemorySample {
+        let stamp = WavFileStamp::from_metadata(&meta);
+        if let Some(hit) = lookup_decoded_wav_cache(path, stamp) {
+            return Ok(hit);
+        }
+        if let Ok(bytes) = std::fs::read(path) {
+            let display = path.display().to_string();
+            return match yeban_render::wav::read_plain_wav_f32_from_bytes(&bytes, &display) {
+                Ok((pcm, channels, sample_rate, describe)) => {
+                    if channels > 2 {
+                        return Err(unsupported_channel_count(path, channels));
+                    }
+                    let frames =
+                        u64::try_from(pcm.len() / usize::from(channels.max(1))).unwrap_or(u64::MAX);
+                    let loop_points =
+                        scan_wav_smpl_payload_from_bytes(&bytes).and_then(parse_wav_smpl_loop);
+                    let sample = InMemorySample {
                         pcm: Arc::new(pcm),
                         channels,
                         sample_hz: sample_rate as f32,
                         loop_points,
                         dfd: None,
-                    },
-                    frames,
-                    describe,
-                ))
-            }
-            Err(error) => {
-                let reason = classify_sample_failure(path, &error);
-                Err(UnreadableSample {
-                    path: display,
-                    reason,
-                    detail: format!("`{}`: {error}", path.display()),
-                })
-            }
-        };
+                    };
+                    store_decoded_wav_cache(path, stamp, &sample, frames, &describe);
+                    Ok((sample, frames, describe))
+                }
+                Err(error) => {
+                    let reason = classify_sample_failure(path, &error);
+                    Err(UnreadableSample {
+                        path: display,
+                        reason,
+                        detail: format!("`{}`: {error}", path.display()),
+                    })
+                }
+            };
+        }
     }
 
     // 大于 DFD 阈值的 PCM/Float WAV 自动启用磁盘流式读取（仅预载头部帧进内存，后续由实时 DFD 后台流式供数）
@@ -1813,10 +1945,13 @@ pub fn region_sample_for(
 }
 
 /// 批量样本路径解析器：构造时对 SFZ 父目录与库根各做一次 `canonicalize`，
-/// 避免 1000+ 区域 SFZ 逐样本重复做数千次目录规范化系统调用。
+/// 并按父目录缓存已校验在库根内的规范目录，对常规非符号链接样本仅做一次 `symlink_metadata`，
+/// 避免 1000+ 区域 SFZ 逐样本重复做数千次目录规范化系统调用，同时完整保留符号链接逃逸校验。
 struct SamplePathResolver<'a> {
     sfz_path: &'a Path,
     canonical: Option<(PathBuf, PathBuf)>,
+    base_inside_root: bool,
+    dir_cache: std::sync::RwLock<BTreeMap<PathBuf, Option<PathBuf>>>,
 }
 
 impl<'a> SamplePathResolver<'a> {
@@ -1831,15 +1966,90 @@ impl<'a> SamplePathResolver<'a> {
             .ok()
             .zip(base.canonicalize().ok())
             .map(|(root_canon, base_canon)| (base_canon, root_canon));
+        let base_inside_root = canonical
+            .as_ref()
+            .is_some_and(|(base_canon, root_canon)| base_canon.starts_with(root_canon));
         Self {
             sfz_path,
             canonical,
+            base_inside_root,
+            dir_cache: std::sync::RwLock::new(BTreeMap::new()),
         }
+    }
+
+    fn resolve_cached_normal_path(
+        &self,
+        base_canon: &Path,
+        root_canon: &Path,
+        normalized: &Path,
+    ) -> Option<PathBuf> {
+        let raw_str = normalized.to_str()?;
+        if raw_str.is_empty()
+            || raw_str.contains('\0')
+            || raw_str.contains(':')
+            || raw_str.starts_with('/')
+            || raw_str.starts_with('\\')
+        {
+            return None;
+        }
+        // 仅当全部路径分量均为普通段（无 `..` / `.` / 前缀 / 根）时走目录缓存快路径。
+        let mut comp_count = 0usize;
+        for comp in normalized.components() {
+            if !matches!(comp, std::path::Component::Normal(_)) {
+                return None;
+            }
+            comp_count += 1;
+        }
+        if comp_count == 0 {
+            return None;
+        }
+        let file_name = normalized.file_name()?;
+        let rel_dir = normalized.parent().unwrap_or_else(|| Path::new(""));
+        let candidate = if rel_dir.as_os_str().is_empty() {
+            if !self.base_inside_root {
+                return None;
+            }
+            base_canon.join(file_name)
+        } else {
+            let cached_dir = {
+                let guard = self
+                    .dir_cache
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                guard.get(rel_dir).cloned()
+            };
+            let canon_dir = match cached_dir {
+                Some(entry) => entry?,
+                None => {
+                    let resolved = base_canon
+                        .join(rel_dir)
+                        .canonicalize()
+                        .ok()
+                        .filter(|dir| dir.starts_with(root_canon));
+                    let mut guard = self
+                        .dir_cache
+                        .write()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    guard.insert(rel_dir.to_path_buf(), resolved.clone());
+                    resolved?
+                }
+            };
+            canon_dir.join(file_name)
+        };
+        let meta = std::fs::symlink_metadata(&candidate).ok()?;
+        if meta.file_type().is_symlink() {
+            return None;
+        }
+        Some(candidate)
     }
 
     fn resolve(&self, sample: &Path) -> Result<PathBuf, SfzError> {
         if let Some((base_canon, root_canon)) = &self.canonical {
             let normalized = normalize_sample_path(sample);
+            if let Some(fast) = self.resolve_cached_normal_path(base_canon, root_canon, &normalized)
+            {
+                return Ok(fast);
+            }
             let normalized_str = normalized.to_string_lossy();
             yeban_sfz::instrument::resolve_sample_under_canonical_roots(
                 base_canon,

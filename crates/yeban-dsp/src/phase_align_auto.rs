@@ -190,51 +190,86 @@ fn lags_by_abs_asc(max_lag: i32) -> Vec<i32> {
     lags
 }
 
-/// 基于基 2 FFT 的全 lag 原始互相关（粗筛用，O(N log N)）：
-fn coarse_cross_correlation_fft(reference: &[f32], target: &[f32]) -> Vec<f64> {
+/// 基于基 2 FFT 的全 lag 原始互相关（粗筛用，O(N log N)，线程局部复用计划与工作缓冲，零堆分配）：
+fn with_coarse_cross_correlation_fft<R>(
+    reference: &[f32],
+    target: &[f32],
+    f: impl FnOnce(&[f64], f64) -> R,
+) -> R {
     use realfft::RealFftPlanner;
     use realfft::num_complex::Complex;
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    struct CachedCrossCorrFft {
+        r2c: Arc<dyn realfft::RealToComplex<f64>>,
+        c2r: Arc<dyn realfft::ComplexToReal<f64>>,
+        buf: Vec<f64>,
+        ref_spec: Vec<Complex<f64>>,
+        tgt_spec: Vec<Complex<f64>>,
+        scratch: Vec<Complex<f64>>,
+    }
+
+    thread_local! {
+        static PLANS: RefCell<BTreeMap<usize, CachedCrossCorrFft>> =
+            const { RefCell::new(BTreeMap::new()) };
+    }
 
     let n_ref = reference.len();
     let n_tgt = target.len();
     let n_fft = (n_ref + n_tgt).next_power_of_two().max(2);
-    let mut planner = RealFftPlanner::<f64>::new();
-    let r2c = planner.plan_fft_forward(n_fft);
-    let c2r = planner.plan_fft_inverse(n_fft);
-    let mut scratch =
-        vec![Complex::new(0.0_f64, 0.0); r2c.get_scratch_len().max(c2r.get_scratch_len())];
 
-    let mut buf = r2c.make_input_vec();
-    for (slot, &sample) in buf.iter_mut().zip(reference.iter()) {
-        *slot = f64::from(sample);
-    }
-    let mut ref_spec = r2c.make_output_vec();
-    r2c.process_with_scratch(&mut buf, &mut ref_spec, &mut scratch)
-        .expect("realfft forward length matches plan");
+    PLANS.with(|cell| {
+        let mut map = cell.borrow_mut();
+        let entry = map.entry(n_fft).or_insert_with(|| {
+            let mut planner = RealFftPlanner::<f64>::new();
+            let r2c = planner.plan_fft_forward(n_fft);
+            let c2r = planner.plan_fft_inverse(n_fft);
+            let scratch_len = r2c.get_scratch_len().max(c2r.get_scratch_len());
+            CachedCrossCorrFft {
+                buf: vec![0.0_f64; n_fft],
+                ref_spec: r2c.make_output_vec(),
+                tgt_spec: r2c.make_output_vec(),
+                scratch: vec![Complex::new(0.0_f64, 0.0); scratch_len],
+                r2c,
+                c2r,
+            }
+        });
 
-    buf.fill(0.0);
-    for (slot, &sample) in buf.iter_mut().zip(target.iter()) {
-        *slot = f64::from(sample);
-    }
-    let mut tgt_spec = r2c.make_output_vec();
-    r2c.process_with_scratch(&mut buf, &mut tgt_spec, &mut scratch)
-        .expect("realfft forward length matches plan");
+        for (slot, &sample) in entry.buf.iter_mut().zip(reference.iter()) {
+            *slot = f64::from(sample);
+        }
+        entry.buf[n_ref..].fill(0.0);
+        entry
+            .r2c
+            .process_with_scratch(&mut entry.buf, &mut entry.ref_spec, &mut entry.scratch)
+            .expect("realfft forward length matches plan");
 
-    for (x, y) in ref_spec.iter_mut().zip(tgt_spec.iter()) {
-        *x = x.conj() * *y;
-    }
-    ref_spec[0].im = 0.0;
-    if let Some(nyq) = ref_spec.last_mut() {
-        nyq.im = 0.0;
-    }
+        for (slot, &sample) in entry.buf.iter_mut().zip(target.iter()) {
+            *slot = f64::from(sample);
+        }
+        entry.buf[n_tgt..].fill(0.0);
+        entry
+            .r2c
+            .process_with_scratch(&mut entry.buf, &mut entry.tgt_spec, &mut entry.scratch)
+            .expect("realfft forward length matches plan");
 
-    c2r.process_with_scratch(&mut ref_spec, &mut buf, &mut scratch)
-        .expect("realfft inverse length matches plan");
-    let inv_n = 1.0 / n_fft as f64;
-    for v in &mut buf {
-        *v *= inv_n;
-    }
-    buf
+        for (x, y) in entry.ref_spec.iter_mut().zip(entry.tgt_spec.iter()) {
+            *x = x.conj() * *y;
+        }
+        entry.ref_spec[0].im = 0.0;
+        if let Some(nyq) = entry.ref_spec.last_mut() {
+            nyq.im = 0.0;
+        }
+
+        entry
+            .c2r
+            .process_with_scratch(&mut entry.ref_spec, &mut entry.buf, &mut entry.scratch)
+            .expect("realfft inverse length matches plan");
+        let inv_n = 1.0 / n_fft as f64;
+        f(&entry.buf, inv_n)
+    })
 }
 
 /// 信号平方前缀和（`prefix[i] = Σ_{0..i} signal[j]^2`，f64 累加），
@@ -361,33 +396,36 @@ pub fn measure_delay(
     let coarse_max = max_lag / DECIMATION as i32;
     let ref_coarse = decimate(&reference);
     let target_coarse = decimate(&target);
-    let coarse_corr = coarse_cross_correlation_fft(&ref_coarse, &target_coarse);
-    let n_fft = coarse_corr.len();
     let max_pos_lag = target_coarse.len();
     let max_neg_lag = ref_coarse.len();
-    let mut best_coarse_lag = 0_i32;
-    let mut best_coarse_abs = f64::NEG_INFINITY;
-    for lag in lags_by_abs_asc(coarse_max) {
-        let value = if lag >= 0 {
-            let idx = lag as usize;
-            if idx < max_pos_lag {
-                coarse_corr[idx].abs()
-            } else {
-                0.0
+    let best_coarse_lag =
+        with_coarse_cross_correlation_fft(&ref_coarse, &target_coarse, |coarse_corr, inv_n| {
+            let n_fft = coarse_corr.len();
+            let mut best_coarse_lag = 0_i32;
+            let mut best_coarse_abs = f64::NEG_INFINITY;
+            for lag in lags_by_abs_asc(coarse_max) {
+                let value = if lag >= 0 {
+                    let idx = lag as usize;
+                    if idx < max_pos_lag {
+                        (coarse_corr[idx] * inv_n).abs()
+                    } else {
+                        0.0
+                    }
+                } else {
+                    let k = (-lag) as usize;
+                    if k < max_neg_lag {
+                        (coarse_corr[n_fft - k] * inv_n).abs()
+                    } else {
+                        0.0
+                    }
+                };
+                if value > best_coarse_abs * (1.0 + 1e-4) {
+                    best_coarse_abs = value;
+                    best_coarse_lag = lag;
+                }
             }
-        } else {
-            let k = (-lag) as usize;
-            if k < max_neg_lag {
-                coarse_corr[n_fft - k].abs()
-            } else {
-                0.0
-            }
-        };
-        if value > best_coarse_abs * (1.0 + 1e-4) {
-            best_coarse_abs = value;
-            best_coarse_lag = lag;
-        }
-    }
+            best_coarse_lag
+        });
 
     let refine_low = (best_coarse_lag * DECIMATION as i32 - REFINE_RADIUS as i32).max(-max_lag);
     let refine_high = (best_coarse_lag * DECIMATION as i32 + REFINE_RADIUS as i32).min(max_lag);

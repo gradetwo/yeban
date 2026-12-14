@@ -799,11 +799,17 @@ pub fn bilateral_smooth(values: &[f32], boundaries: &[usize]) -> Vec<f32> {
         for i in start..end {
             let lo = i.saturating_sub(BILATERAL_RADIUS_BEATS).max(start);
             let hi = (i + BILATERAL_RADIUS_BEATS + 1).min(end);
-            let vi = f64::from(values[i]);
+            let raw_vi = values[i];
+            let vi = f64::from(raw_vi);
             let mut weight_sum = 1.0_f64;
             let mut acc = vi;
             for (j, &raw_vj) in values.iter().enumerate().take(hi).skip(lo) {
                 if j == i {
+                    continue;
+                }
+                if raw_vj == raw_vi {
+                    weight_sum += 1.0;
+                    acc += vi;
                     continue;
                 }
                 let vj = f64::from(raw_vj);
@@ -827,6 +833,8 @@ fn note_end(note: &NoteEvent) -> f32 {
 struct TempoMap {
     /// (起始拍, 每拍秒数)，按拍升序，第一项恒为 0 拍。
     segments: Vec<(f32, f32)>,
+    /// 各段起点的累计秒数（与顺序累加逐位一致），供 `beat_to_sec` / `sec_to_beat` O(log S) 二分查表。
+    cum_secs: Vec<f32>,
 }
 
 impl TempoMap {
@@ -843,7 +851,19 @@ impl TempoMap {
         if entries.is_empty() || entries[0].0 > 0.0 {
             entries.insert(0, (0.0, 60.0 / DEFAULT_BPM));
         }
-        Self { segments: entries }
+        let mut cum_secs = Vec::with_capacity(entries.len());
+        let mut acc = 0.0f32;
+        cum_secs.push(acc);
+        for pair in entries.windows(2) {
+            let (b0, spb) = pair[0];
+            let (b1, _) = pair[1];
+            acc += (b1 - b0) * spb;
+            cum_secs.push(acc);
+        }
+        Self {
+            segments: entries,
+            cum_secs,
+        }
     }
 
     /// 基准速度（BPM）。
@@ -851,37 +871,32 @@ impl TempoMap {
         60.0 / self.segments[0].1
     }
 
-    /// 拍 → 秒。
+    /// 拍 → 秒（O(log S)，与逐段线性累加逐位一致）。
+    #[inline]
     fn beat_to_sec(&self, beat: f32) -> f32 {
         let beat = beat.max(0.0);
-        let mut sec = 0.0f32;
-        for pair in self.segments.windows(2) {
-            let (b0, spb) = pair[0];
-            let (b1, _) = pair[1];
-            if beat <= b1 {
-                return sec + (beat - b0) * spb;
-            }
-            sec += (b1 - b0) * spb;
+        if self.segments.len() == 1 {
+            let (b0, spb) = self.segments[0];
+            return (beat - b0) * spb;
         }
-        let (b0, spb) = *self.segments.last().expect("速度图恒含 0 拍段");
-        sec + (beat - b0) * spb
+        // 找到首个满足 `segments[idx].0 >= beat` 的边界；前一段即为包含 `beat` 的段。
+        let idx = self.segments[1..].partition_point(|&(b1, _)| b1 < beat);
+        let (b0, spb) = self.segments[idx];
+        self.cum_secs[idx] + (beat - b0) * spb
     }
 
-    /// 秒 → 拍。
+    /// 秒 → 拍（O(log S)，与逐段线性累加逐位一致）。
+    #[inline]
     fn sec_to_beat(&self, sec: f32) -> f32 {
         let sec = sec.max(0.0);
-        let mut acc = 0.0f32;
-        for pair in self.segments.windows(2) {
-            let (b0, spb) = pair[0];
-            let (b1, _) = pair[1];
-            let span = (b1 - b0) * spb;
-            if sec <= acc + span {
-                return b0 + (sec - acc) / spb;
-            }
-            acc += span;
+        if self.segments.len() == 1 {
+            let (b0, spb) = self.segments[0];
+            return b0 + sec / spb;
         }
-        let (b0, spb) = *self.segments.last().expect("速度图恒含 0 拍段");
-        b0 + (sec - acc) / spb
+        // 找到首个满足 `cum_secs[idx] >= sec` 的边界；前一段即为包含 `sec` 的段。
+        let idx = self.cum_secs[1..].partition_point(|&s1| s1 < sec);
+        let (b0, spb) = self.segments[idx];
+        b0 + (sec - self.cum_secs[idx]) / spb
     }
 }
 
