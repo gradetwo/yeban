@@ -53,10 +53,17 @@ impl AutomationReading {
         Value::Object(map)
     }
 
-    /// 按**唯一求值入口**读一个 tick。
-    fn read(project: &YebanProjectV1, target: &AutomationTarget, tick: u64) -> Result<Self, Fault> {
-        let automation_value = project
-            .automation_value_at(target, tick)
+    /// 按**唯一求值入口**批量读一组 tick（单次读取静态值与使能位 + 批量 `automation_values_at`）。
+    fn read_batch(
+        project: &YebanProjectV1,
+        target: &AutomationTarget,
+        ticks: &[u64],
+    ) -> Result<Vec<Self>, Fault> {
+        if ticks.is_empty() {
+            return Ok(Vec::new());
+        }
+        let automation_values = project
+            .automation_values_at(target, ticks)
             .map_err(|error| error::from_model("自动化求值", &error))?;
         let static_value = target
             .static_value(project)
@@ -64,18 +71,22 @@ impl AutomationReading {
         let read_enabled = project
             .automation_lane(target)
             .is_some_and(|lane| lane.read_enabled);
-        let (effective_value, source) = match automation_value {
-            Some(value) => (value, "automation"),
-            None => (static_value, "static"),
-        };
-        Ok(Self {
-            tick,
-            automation_value,
-            static_value,
-            effective_value,
-            source,
-            read_enabled,
-        })
+        let mut out = Vec::with_capacity(ticks.len());
+        for (&tick, automation_value) in ticks.iter().zip(automation_values) {
+            let (effective_value, source) = match automation_value {
+                Some(value) => (value, "automation"),
+                None => (static_value, "static"),
+            };
+            out.push(Self {
+                tick,
+                automation_value,
+                static_value,
+                effective_value,
+                source,
+                read_enabled,
+            });
+        }
+        Ok(out)
     }
 }
 
@@ -620,6 +631,16 @@ pub fn plan(
     arguments: &Map<String, Value>,
     track_id: EntityId,
 ) -> Result<AutomationEdit, Fault> {
+    plan_with_cached_digest(project, arguments, track_id, None)
+}
+
+/// 同 [`plan`]，允许复用会话级已缓存的 `project_digest` 以免重复全工程序列化与哈希。
+pub(crate) fn plan_with_cached_digest(
+    project: &YebanProjectV1,
+    arguments: &Map<String, Value>,
+    track_id: EntityId,
+    cached_digest: Option<String>,
+) -> Result<AutomationEdit, Fault> {
     let (target, lane_kind, target_label) = parse_target(track_id, arguments)?;
     let (target, target_label) =
         apply_param_name(project, target, lane_kind, target_label, arguments)?;
@@ -645,12 +666,12 @@ pub fn plan(
         .map(|domain| (domain.min(), domain.max()));
 
     let read_ticks = parse_read_ticks(arguments)?;
-    let mut values_before = Vec::with_capacity(read_ticks.len());
-    for tick in &read_ticks {
-        values_before.push(AutomationReading::read(project, &target, *tick)?);
-    }
+    let values_before = AutomationReading::read_batch(project, &target, &read_ticks)?;
 
-    let digest_before = digest_of(project)?;
+    let digest_before = match cached_digest {
+        Some(digest) => digest,
+        None => digest_of(project)?,
+    };
 
     let mut write = None;
     let mut values_after = None;
@@ -671,10 +692,7 @@ pub fn plan(
         simulated
             .validate()
             .map_err(|error| error::from_model("自动化点校验", &error))?;
-        let mut after = Vec::with_capacity(read_ticks.len());
-        for tick in &read_ticks {
-            after.push(AutomationReading::read(&simulated, &target, *tick)?);
-        }
+        let after = AutomationReading::read_batch(&simulated, &target, &read_ticks)?;
         values_after = Some(after);
         digest_after = Some(digest_of(&simulated)?);
         write = Some(AutomationWrite {
@@ -1000,10 +1018,10 @@ pub fn apply(
             )
             .map_err(super::undo_refusal_to_fault)?
         };
-        let project = domain
-            .active_project()
+        // 经 `Domain::project_digest()` 计算并回填 `active.cached_digest`，供后续连续编辑 O(1) 复用。
+        let actual = domain
+            .project_digest()
             .ok_or_else(super::no_active_project)?;
-        let actual = digest_of(project)?;
         if edit.digest_after.as_deref() != Some(actual.as_str()) {
             return Err(
                 fault_json!(conflict, "自动化写入后的工程摘要与只读规划的预测不一致 (预览会撒谎)", "predicted": edit.digest_after.clone(),
@@ -1015,10 +1033,8 @@ pub fn apply(
             let project = domain
                 .active_project()
                 .ok_or_else(super::no_active_project)?;
-            let mut actual_readings = Vec::with_capacity(edit.read_ticks.len());
-            for tick in &edit.read_ticks {
-                actual_readings.push(AutomationReading::read(project, &edit.target, *tick)?);
-            }
+            let actual_readings =
+                AutomationReading::read_batch(project, &edit.target, &edit.read_ticks)?;
             if &actual_readings != predicted {
                 return Err(
                     fault_json!(conflict, "自动化写入后的读数与只读规划的预测不一致 (预览会撒谎)", "predicted": predicted.iter().map(|r| r.to_value()).collect::<Vec<_>>(),

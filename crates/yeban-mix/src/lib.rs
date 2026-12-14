@@ -130,6 +130,46 @@ impl Biquad {
     }
 }
 
+/// 合成脉冲响应进程级有界缓存（按精确位模式作键，命中时 O(1) 复用且逐位等价）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct SynthIrKey {
+    is_mix3: bool,
+    frames: usize,
+    decay_bits: u32,
+    sample_rate: u32,
+    seed: u32,
+    lowpass_bits: u32,
+    highpass_bits: u32,
+    predelay_bits: u32,
+}
+
+const MAX_SYNTH_IR_CACHE_ENTRIES: usize = 64;
+
+fn synth_ir_cache()
+-> &'static std::sync::Mutex<std::collections::BTreeMap<SynthIrKey, std::sync::Arc<[f32]>>> {
+    static CACHE: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::BTreeMap<SynthIrKey, std::sync::Arc<[f32]>>>,
+    > = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()))
+}
+
+fn cached_synth_ir(key: SynthIrKey, compute: impl FnOnce() -> Vec<f32>) -> Vec<f32> {
+    if let Ok(guard) = synth_ir_cache().lock()
+        && let Some(hit) = guard.get(&key)
+    {
+        return hit.to_vec();
+    }
+    let computed = compute();
+    let arc: std::sync::Arc<[f32]> = std::sync::Arc::from(computed.as_slice());
+    if let Ok(mut guard) = synth_ir_cache().lock() {
+        if guard.len() >= MAX_SYNTH_IR_CACHE_ENTRIES && !guard.contains_key(&key) {
+            guard.clear();
+        }
+        guard.insert(key, arc);
+    }
+    computed
+}
+
 /// 构造期合成**旧版**单声道 IR：白噪声 × 指数衰减包络，再峰值归一化。
 /// 保持历史行为不变（无 `conv_ir_*` 配方参数的设备仍走这条）。
 #[doc(hidden)]
@@ -139,20 +179,32 @@ pub fn synthesise_impulse_response(
     sample_rate: u32,
     seed: u32,
 ) -> Vec<f32> {
-    let decay_frames = (decay_s * sample_rate as f32).max(1.0);
-    let mut rng = Rng::new(seed);
-    let mut ir = Vec::with_capacity(frames);
-    for index in 0..frames {
-        let envelope = libm::expf(-(index as f32) / decay_frames);
-        ir.push(rng.next_bipolar() * envelope);
-    }
-    let peak = ir.iter().fold(0.0f32, |acc, value| acc.max(value.abs()));
-    if peak > 0.0 && peak.is_finite() {
-        for value in &mut ir {
-            *value /= peak;
+    let key = SynthIrKey {
+        is_mix3: false,
+        frames,
+        decay_bits: decay_s.to_bits(),
+        sample_rate,
+        seed,
+        lowpass_bits: 0,
+        highpass_bits: 0,
+        predelay_bits: 0,
+    };
+    cached_synth_ir(key, || {
+        let decay_frames = (decay_s * sample_rate as f32).max(1.0);
+        let mut rng = Rng::new(seed);
+        let mut ir = Vec::with_capacity(frames);
+        for index in 0..frames {
+            let envelope = libm::expf(-(index as f32) / decay_frames);
+            ir.push(rng.next_bipolar() * envelope);
         }
-    }
-    ir
+        let peak = ir.iter().fold(0.0f32, |acc, value| acc.max(value.abs()));
+        if peak > 0.0 && peak.is_finite() {
+            for value in &mut ir {
+                *value /= peak;
+            }
+        }
+        ir
+    })
 }
 
 /// mix3 人声空间配方：噪声 × 指数包络 → 低通 → 高通 → 前置静音 → **能量归一化**。
@@ -175,46 +227,59 @@ pub fn synthesise_impulse_response_mix3(
     highpass_hz: f32,
     predelay_s: f32,
 ) -> Vec<f32> {
-    let nyquist = sample_rate as f32 * 0.5;
-    // 指数包络 + 双极白噪（与旧版同一 RNG，逐位确定）。
-    let decay_frames = (decay_s * sample_rate as f32).max(1.0);
-    let mut rng = Rng::new(seed);
-    let mut ir = Vec::with_capacity(frames);
-    for index in 0..frames {
-        let envelope = libm::expf(-(index as f32) / decay_frames);
-        ir.push(rng.next_bipolar() * envelope);
-    }
-    // 两端 butter(2)：先低通（亮度）后高通（去低频隆隆）。
-    if lowpass_hz > 0.0 && lowpass_hz.is_finite() {
-        Biquad::lowpass(sample_rate as f32, lowpass_hz.clamp(10.0, nyquist * 0.98)).apply(&mut ir);
-    }
-    if highpass_hz > 0.0 && highpass_hz.is_finite() {
-        Biquad::highpass(sample_rate as f32, highpass_hz.clamp(10.0, nyquist * 0.98))
-            .apply(&mut ir);
-    }
-    // 前置静音（预延迟）：把尾部挤掉同等帧数，保持总长 frames 不变。
-    let pre = if predelay_s > 0.0 && predelay_s.is_finite() {
-        ((predelay_s * sample_rate as f32).round() as usize).min(frames.saturating_sub(1))
-    } else {
-        0
+    let key = SynthIrKey {
+        is_mix3: true,
+        frames,
+        decay_bits: decay_s.to_bits(),
+        sample_rate,
+        seed,
+        lowpass_bits: lowpass_hz.to_bits(),
+        highpass_bits: highpass_hz.to_bits(),
+        predelay_bits: predelay_s.to_bits(),
     };
-    if pre > 0 {
-        ir.rotate_right(pre);
-        // rotate 只是把尾部回卷到头部；头部 pre 帧必须置零才是真静音
-        // （审计 552 I1），否则短 len / 长 decay 时主起音前漏尾巴噪声。
-        ir[..pre].fill(0.0);
-    }
-    // L2 能量归一化（Σ ir² = 1）；全零时原样返回（静音 IR，卷积系数会拒绝）。
-    let energy: f64 = ir.iter().fold(0.0f64, |acc, value| {
-        acc + f64::from(*value) * f64::from(*value)
-    });
-    if energy > 0.0 && energy.is_finite() {
-        let inv = (1.0 / energy.sqrt()) as f32;
-        for value in &mut ir {
-            *value *= inv;
+    cached_synth_ir(key, || {
+        let nyquist = sample_rate as f32 * 0.5;
+        // 指数包络 + 双极白噪（与旧版同一 RNG，逐位确定）。
+        let decay_frames = (decay_s * sample_rate as f32).max(1.0);
+        let mut rng = Rng::new(seed);
+        let mut ir = Vec::with_capacity(frames);
+        for index in 0..frames {
+            let envelope = libm::expf(-(index as f32) / decay_frames);
+            ir.push(rng.next_bipolar() * envelope);
         }
-    }
-    ir
+        // 两端 butter(2)：先低通（亮度）后高通（去低频隆隆）。
+        if lowpass_hz > 0.0 && lowpass_hz.is_finite() {
+            Biquad::lowpass(sample_rate as f32, lowpass_hz.clamp(10.0, nyquist * 0.98))
+                .apply(&mut ir);
+        }
+        if highpass_hz > 0.0 && highpass_hz.is_finite() {
+            Biquad::highpass(sample_rate as f32, highpass_hz.clamp(10.0, nyquist * 0.98))
+                .apply(&mut ir);
+        }
+        // 前置静音（预延迟）：把尾部挤掉同等帧数，保持总长 frames 不变。
+        let pre = if predelay_s > 0.0 && predelay_s.is_finite() {
+            ((predelay_s * sample_rate as f32).round() as usize).min(frames.saturating_sub(1))
+        } else {
+            0
+        };
+        if pre > 0 {
+            ir.rotate_right(pre);
+            // rotate 只是把尾部回卷到头部；头部 pre 帧必须置零才是真静音
+            // （审计 552 I1），否则短 len / 长 decay 时主起音前漏尾巴噪声。
+            ir[..pre].fill(0.0);
+        }
+        // L2 能量归一化（Σ ir² = 1）；全零时原样返回（静音 IR，卷积系数会拒绝）。
+        let energy: f64 = ir.iter().fold(0.0f64, |acc, value| {
+            acc + f64::from(*value) * f64::from(*value)
+        });
+        if energy > 0.0 && energy.is_finite() {
+            let inv = (1.0 / energy.sqrt()) as f32;
+            for value in &mut ir {
+                *value *= inv;
+            }
+        }
+        ir
+    })
 }
 
 /// FNV-1a 64：对一串 `f32` 的位模式求内容标识。
@@ -297,6 +362,149 @@ pub struct InsertProjection {
     pub modulation: Vec<ModulationParams>,
 }
 
+const FAM_STRIP: u16 = 1 << 0;
+const FAM_TAPE: u16 = 1 << 1;
+const FAM_REVERB: u16 = 1 << 2;
+const FAM_CONVOLUTION: u16 = 1 << 3;
+const FAM_DELAY: u16 = 1 << 4;
+const FAM_SAMPLE_DELAY: u16 = 1 << 5;
+const FAM_LIMITER: u16 = 1 << 6;
+const FAM_CLIPPER: u16 = 1 << 7;
+const FAM_GATE: u16 = 1 << 8;
+const FAM_TRANSIENT: u16 = 1 << 9;
+const FAM_CRUSHER: u16 = 1 << 10;
+const FAM_COMB: u16 = 1 << 11;
+const FAM_NOISE: u16 = 1 << 12;
+const FAM_MODULATION: u16 = 1 << 13;
+
+struct FamilyMaskIndex {
+    buckets: Box<[Option<(&'static str, u16)>]>,
+    mask: usize,
+}
+
+impl FamilyMaskIndex {
+    #[inline]
+    fn hash_ascii_ci(name: &str) -> u64 {
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        for &b in name.as_bytes() {
+            h ^= u64::from(b.to_ascii_lowercase());
+            h = h.wrapping_mul(0x1000_0000_01b3);
+        }
+        h
+    }
+
+    fn insert(
+        buckets: &mut [Option<(&'static str, u16)>],
+        mask: usize,
+        spelling: &'static str,
+        bit: u16,
+    ) {
+        let mut slot = (Self::hash_ascii_ci(spelling) as usize) & mask;
+        loop {
+            match buckets[slot] {
+                None => {
+                    buckets[slot] = Some((spelling, bit));
+                    return;
+                }
+                Some((existing, prev_bits)) if existing.eq_ignore_ascii_case(spelling) => {
+                    buckets[slot] = Some((existing, prev_bits | bit));
+                    return;
+                }
+                Some(_) => {
+                    slot = (slot + 1) & mask;
+                }
+            }
+        }
+    }
+
+    fn build() -> Self {
+        let cap = 1024usize;
+        let mask = cap - 1;
+        let mut buckets: Vec<Option<(&'static str, u16)>> = vec![None; cap];
+        for &(s, _) in StripField::SPELLINGS {
+            Self::insert(&mut buckets, mask, s, FAM_STRIP);
+        }
+        for &(s, _) in TapeField::SPELLINGS {
+            Self::insert(&mut buckets, mask, s, FAM_TAPE);
+        }
+        for &(s, _) in ReverbField::SPELLINGS {
+            Self::insert(&mut buckets, mask, s, FAM_REVERB);
+        }
+        for &(s, _) in ConvolutionField::SPELLINGS {
+            Self::insert(&mut buckets, mask, s, FAM_CONVOLUTION);
+        }
+        for &(s, _) in DelayField::SPELLINGS {
+            Self::insert(&mut buckets, mask, s, FAM_DELAY);
+        }
+        for &(s, _) in SampleDelayField::SPELLINGS {
+            Self::insert(&mut buckets, mask, s, FAM_SAMPLE_DELAY);
+        }
+        for &(s, _) in LimiterField::SPELLINGS {
+            Self::insert(&mut buckets, mask, s, FAM_LIMITER);
+        }
+        for &(s, _) in ClipperField::SPELLINGS {
+            Self::insert(&mut buckets, mask, s, FAM_CLIPPER);
+        }
+        for &(s, _) in GateField::SPELLINGS {
+            Self::insert(&mut buckets, mask, s, FAM_GATE);
+        }
+        for &(s, _) in TransientField::SPELLINGS {
+            Self::insert(&mut buckets, mask, s, FAM_TRANSIENT);
+        }
+        for &(s, _) in CrusherField::SPELLINGS {
+            Self::insert(&mut buckets, mask, s, FAM_CRUSHER);
+        }
+        for &(s, _) in NoiseField::SPELLINGS {
+            Self::insert(&mut buckets, mask, s, FAM_NOISE);
+        }
+        for s in [
+            "comb_freq_hz",
+            "comb_freq",
+            "comb_resonance",
+            "comb_feedback",
+            "comb_mix",
+            "mix",
+        ] {
+            Self::insert(&mut buckets, mask, s, FAM_COMB);
+        }
+        Self {
+            buckets: buckets.into_boxed_slice(),
+            mask,
+        }
+    }
+
+    #[inline]
+    fn lookup(&self, name: &str) -> u16 {
+        let mut slot = (Self::hash_ascii_ci(name) as usize) & self.mask;
+        loop {
+            match self.buckets[slot] {
+                None => return 0,
+                Some((spelling, bits)) if spelling.eq_ignore_ascii_case(name) => return bits,
+                Some(_) => slot = (slot + 1) & self.mask,
+            }
+        }
+    }
+}
+
+/// 单遍扫描 `device.params` 计算该设备实际命中的效果族位图，避免 14 族全量重复扫描。
+#[inline]
+fn device_family_mask(device: &DeviceDefinition) -> u16 {
+    static INDEX: std::sync::OnceLock<FamilyMaskIndex> = std::sync::OnceLock::new();
+    let index = INDEX.get_or_init(FamilyMaskIndex::build);
+    let mut bits = if device.ir_asset.is_some() {
+        FAM_CONVOLUTION
+    } else {
+        0
+    };
+    for param in &device.params {
+        bits |= index.lookup(&param.name);
+        if (bits & FAM_MODULATION) == 0 && ModulationField::from_name(&param.name).is_some() {
+            bits |= FAM_MODULATION;
+        }
+    }
+    bits
+}
+
 impl InsertProjection {
     /// 空链：所有器件都不存在（实时侧整段跳过，离线侧整段跳过）。
     #[must_use]
@@ -365,54 +573,86 @@ impl InsertProjection {
             if device.bypassed || device.kind != DeviceKind::InternalEffect {
                 continue;
             }
-            if let Some(params) = strip_of(device) {
+            let mask = device_family_mask(device);
+            if mask == 0 {
+                continue;
+            }
+            if (mask & FAM_STRIP) != 0
+                && let Some(params) = strip_of(device)
+            {
                 strip.push(params.sanitised());
             }
-            if let Some(params) = tape_of(device) {
+            if (mask & FAM_TAPE) != 0
+                && let Some(params) = tape_of(device)
+            {
                 saturation.push(params);
             }
-            if let Some(params) = reverb_of(device) {
+            if (mask & FAM_REVERB) != 0
+                && let Some(params) = reverb_of(device)
+            {
                 reverb.push(params);
             }
-            let baked = device.ir_asset.as_deref().and_then(|hash| {
-                let bytes = ir_resolver(hash)?;
-                bake_impulse_response_bytes(&bytes, sample_rate).ok()
-            });
-            let conv_plan = baked
-                .as_ref()
-                .and_then(|ir| convolution_of_baked(device, ir))
-                .or_else(|| convolution_of(device, sample_rate));
-            if let Some(params) = conv_plan {
-                convolution.push(params);
+            if (mask & FAM_CONVOLUTION) != 0 {
+                let baked = device.ir_asset.as_deref().and_then(|hash| {
+                    let bytes = ir_resolver(hash)?;
+                    bake_impulse_response_bytes(&bytes, sample_rate).ok()
+                });
+                let conv_plan = baked
+                    .as_ref()
+                    .and_then(|ir| convolution_of_baked(device, ir))
+                    .or_else(|| convolution_of(device, sample_rate));
+                if let Some(params) = conv_plan {
+                    convolution.push(params);
+                }
             }
-            if let Some(params) = delay_of(device, bpm) {
+            if (mask & FAM_DELAY) != 0
+                && let Some(params) = delay_of(device, bpm)
+            {
                 delay.push(params);
             }
-            if let Some(params) = sample_delay_of(device) {
+            if (mask & FAM_SAMPLE_DELAY) != 0
+                && let Some(params) = sample_delay_of(device)
+            {
                 sample_delay.push(params);
             }
-            if let Some(params) = limiter_of(device) {
+            if (mask & FAM_LIMITER) != 0
+                && let Some(params) = limiter_of(device)
+            {
                 limiter.push(params.sanitised());
             }
-            if let Some(params) = clipper_of(device) {
+            if (mask & FAM_CLIPPER) != 0
+                && let Some(params) = clipper_of(device)
+            {
                 clipper.push(params.sanitised());
             }
-            if let Some(params) = gate_of(device) {
+            if (mask & FAM_GATE) != 0
+                && let Some(params) = gate_of(device)
+            {
                 gate.push(params.sanitised());
             }
-            if let Some(params) = transient_of(device) {
+            if (mask & FAM_TRANSIENT) != 0
+                && let Some(params) = transient_of(device)
+            {
                 transient.push(params.sanitised());
             }
-            if let Some(params) = crusher_of(device) {
+            if (mask & FAM_CRUSHER) != 0
+                && let Some(params) = crusher_of(device)
+            {
                 crusher.push(params.sanitised());
             }
-            if let Some(params) = comb_of(device) {
+            if (mask & FAM_COMB) != 0
+                && let Some(params) = comb_of(device)
+            {
                 comb.push(params.sanitised());
             }
-            if let Some(params) = noise_of(device) {
+            if (mask & FAM_NOISE) != 0
+                && let Some(params) = noise_of(device)
+            {
                 noise.push(params.sanitised());
             }
-            if let Some(params) = modulation_of(device) {
+            if (mask & FAM_MODULATION) != 0
+                && let Some(params) = modulation_of(device)
+            {
                 modulation.push(params.sanitised());
             }
         }

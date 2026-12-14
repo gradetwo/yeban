@@ -273,31 +273,40 @@ const fn format_name(format: MidiFormat) -> &'static str {
     }
 }
 
-/// RFC 4648 §4 的标准 base64 编码（带 `=` 填充；零第三方依赖）。
+/// RFC 4648 §4 的标准 base64 编码（带 `=` 填充；零第三方依赖，`as_chunks::<3>()` 批量写字节）。
 #[must_use]
 pub fn base64_encode(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let first = u32::from(chunk[0]);
-        let second = chunk.get(1).copied().map_or(0, u32::from);
-        let third = chunk.get(2).copied().map_or(0, u32::from);
-        let triple = (first << 16) | (second << 8) | third;
-        out.push(char::from(
+    let mut out = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
+    let (chunks, rem) = bytes.as_chunks::<3>();
+    for &[b0, b1, b2] in chunks {
+        let triple = (u32::from(b0) << 16) | (u32::from(b1) << 8) | u32::from(b2);
+        out.extend_from_slice(&[
             BASE64_ALPHABET[((triple >> 18) & 0x3F) as usize],
-        ));
-        out.push(char::from(
             BASE64_ALPHABET[((triple >> 12) & 0x3F) as usize],
-        ));
-        if chunk.len() > 1 {
-            out.push(char::from(BASE64_ALPHABET[((triple >> 6) & 0x3F) as usize]));
-        } else {
-            out.push('=');
-        }
-        if chunk.len() > 2 {
-            out.push(char::from(BASE64_ALPHABET[(triple & 0x3F) as usize]));
-        } else {
-            out.push('=');
-        }
+            BASE64_ALPHABET[((triple >> 6) & 0x3F) as usize],
+            BASE64_ALPHABET[(triple & 0x3F) as usize],
+        ]);
     }
-    out
+    match *rem {
+        [b0] => {
+            let triple = u32::from(b0) << 16;
+            out.extend_from_slice(&[
+                BASE64_ALPHABET[((triple >> 18) & 0x3F) as usize],
+                BASE64_ALPHABET[((triple >> 12) & 0x3F) as usize],
+                b'=',
+                b'=',
+            ]);
+        }
+        [b0, b1] => {
+            let triple = (u32::from(b0) << 16) | (u32::from(b1) << 8);
+            out.extend_from_slice(&[
+                BASE64_ALPHABET[((triple >> 18) & 0x3F) as usize],
+                BASE64_ALPHABET[((triple >> 12) & 0x3F) as usize],
+                BASE64_ALPHABET[((triple >> 6) & 0x3F) as usize],
+                b'=',
+            ]);
+        }
+        _ => {}
+    }
+    String::from_utf8(out).expect("BASE64_ALPHABET is pure ASCII")
 }

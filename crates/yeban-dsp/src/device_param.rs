@@ -1,5 +1,7 @@
 //! 设备参数落点表（任务单 `#267` / `#293` / `#304`；本模块由 `yeban-render` 下移）。
 
+use std::sync::OnceLock;
+
 use crate::channel_strip::ChannelStripParams;
 use crate::clipper::ClipperParams;
 use crate::convolution_reverb::{
@@ -12,6 +14,101 @@ use crate::reverb::{REVERB_MAX_DECAY_S, REVERB_MAX_PREDELAY_S, ReverbKind, Rever
 use crate::sample_delay::{MAX_SAMPLE_DELAY_SAMPLES, SampleDelayParams};
 use crate::shaping::{CrushParams, TransientParams};
 use crate::tape::TapeParams;
+
+/// 零外部依赖、零堆分配查询、确定性的 ASCII 大小写不敏感开放寻址拼写索引表。
+/// 由各器件族的 `SPELLINGS` 静态表在首次查询时按声明顺序一次性构表（先声明者胜出，与线性 `.find()` 语义逐一等价）。
+struct SpellingIndex<T: Copy> {
+    buckets: Box<[Option<(&'static str, T)>]>,
+    mask: usize,
+}
+
+impl<T: Copy> SpellingIndex<T> {
+    #[inline]
+    fn hash_ascii_ci(name: &str) -> u64 {
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        for &b in name.as_bytes() {
+            h ^= u64::from(b.to_ascii_lowercase());
+            h = h.wrapping_mul(0x1000_0000_01b3);
+        }
+        h
+    }
+
+    fn build(spellings: &[(&'static str, T)]) -> Self {
+        let cap = (spellings.len().saturating_mul(2))
+            .next_power_of_two()
+            .max(16);
+        let mask = cap - 1;
+        let mut buckets: Vec<Option<(&'static str, T)>> = vec![None; cap];
+        for &(spelling, value) in spellings {
+            let mut slot = (Self::hash_ascii_ci(spelling) as usize) & mask;
+            loop {
+                match buckets[slot] {
+                    None => {
+                        buckets[slot] = Some((spelling, value));
+                        break;
+                    }
+                    Some((existing, _)) if existing.eq_ignore_ascii_case(spelling) => {
+                        // 保持与 `SPELLINGS.iter().find()` 一致：先声明者胜出。
+                        break;
+                    }
+                    Some(_) => {
+                        slot = (slot + 1) & mask;
+                    }
+                }
+            }
+        }
+        Self {
+            buckets: buckets.into_boxed_slice(),
+            mask,
+        }
+    }
+
+    fn build_from_slices(slices: &[&[(&'static str, T)]]) -> Self {
+        let total: usize = slices.iter().map(|s| s.len()).sum();
+        let cap = (total.saturating_mul(2)).next_power_of_two().max(16);
+        let mask = cap - 1;
+        let mut buckets: Vec<Option<(&'static str, T)>> = vec![None; cap];
+        for slice in slices {
+            for &(spelling, value) in *slice {
+                let mut slot = (Self::hash_ascii_ci(spelling) as usize) & mask;
+                loop {
+                    match buckets[slot] {
+                        None => {
+                            buckets[slot] = Some((spelling, value));
+                            break;
+                        }
+                        Some((existing, _)) if existing.eq_ignore_ascii_case(spelling) => {
+                            break;
+                        }
+                        Some(_) => {
+                            slot = (slot + 1) & mask;
+                        }
+                    }
+                }
+            }
+        }
+        Self {
+            buckets: buckets.into_boxed_slice(),
+            mask,
+        }
+    }
+
+    #[inline]
+    fn lookup(&self, name: &str) -> Option<T> {
+        let mut slot = (Self::hash_ascii_ci(name) as usize) & self.mask;
+        loop {
+            match self.buckets[slot] {
+                None => return None,
+                Some((spelling, value)) if spelling.eq_ignore_ascii_case(name) => {
+                    return Some(value);
+                }
+                Some(_) => {
+                    slot = (slot + 1) & self.mask;
+                }
+            }
+        }
+    }
+}
 
 /// 通道条**实际会用的**输出增益值（`dB`）—— 与器件内部同一次钳制
 #[must_use]
@@ -208,10 +305,10 @@ impl StripField {
     /// 名字 → 字段（**大小写不敏感**，别名表与 `yeban_render::inserts::StripProjection::apply` 逐字同集）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::SPELLINGS
-            .iter()
-            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
-            .map(|(_, field)| *field)
+        static INDEX: OnceLock<SpellingIndex<StripField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
     }
 
     /// 规范名（进读数 / 文档的那一个拼写）。
@@ -401,10 +498,10 @@ impl ReverbField {
     /// 名字 → 字段（大小写不敏感）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::SPELLINGS
-            .iter()
-            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
-            .map(|(_, field)| *field)
+        static INDEX: OnceLock<SpellingIndex<ReverbField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
     }
 
     /// 规范名。
@@ -495,10 +592,10 @@ impl ConvolutionField {
     /// 名字 → 字段（大小写不敏感）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::SPELLINGS
-            .iter()
-            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
-            .map(|(_, field)| *field)
+        static INDEX: OnceLock<SpellingIndex<ConvolutionField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
     }
 
     /// 规范名。
@@ -649,10 +746,10 @@ impl DelayField {
     /// 名字 → 字段（大小写不敏感）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::SPELLINGS
-            .iter()
-            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
-            .map(|(_, field)| *field)
+        static INDEX: OnceLock<SpellingIndex<DelayField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
     }
 
     /// 规范名。
@@ -791,10 +888,10 @@ impl SampleDelayField {
     /// 名字 → 字段（大小写不敏感）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::SPELLINGS
-            .iter()
-            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
-            .map(|(_, field)| *field)
+        static INDEX: OnceLock<SpellingIndex<SampleDelayField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
     }
 
     /// 规范名。
@@ -943,10 +1040,10 @@ impl TapeField {
     /// 名字 → 字段（大小写不敏感）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::SPELLINGS
-            .iter()
-            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
-            .map(|(_, field)| *field)
+        static INDEX: OnceLock<SpellingIndex<TapeField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
     }
 
     /// 规范名。
@@ -1045,10 +1142,10 @@ impl LimiterField {
     /// 名字 → 字段（大小写不敏感）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::SPELLINGS
-            .iter()
-            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
-            .map(|(_, field)| *field)
+        static INDEX: OnceLock<SpellingIndex<LimiterField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
     }
 
     /// 规范名。
@@ -1138,10 +1235,10 @@ impl ClipperField {
     /// 名字 → 字段（大小写不敏感）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::SPELLINGS
-            .iter()
-            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
-            .map(|(_, field)| *field)
+        static INDEX: OnceLock<SpellingIndex<ClipperField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
     }
 
     /// 规范名。
@@ -1216,10 +1313,10 @@ impl TransientField {
     /// 名字 → 字段（大小写不敏感）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::SPELLINGS
-            .iter()
-            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
-            .map(|(_, field)| *field)
+        static INDEX: OnceLock<SpellingIndex<TransientField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
     }
 
     /// 规范名。
@@ -1288,10 +1385,10 @@ impl CrusherField {
     /// 名字 → 字段（大小写不敏感）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::SPELLINGS
-            .iter()
-            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
-            .map(|(_, field)| *field)
+        static INDEX: OnceLock<SpellingIndex<CrusherField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
     }
 
     /// 规范名。
@@ -1375,10 +1472,10 @@ impl NoiseField {
     /// 名字 → 字段（大小写不敏感）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::SPELLINGS
-            .iter()
-            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
-            .map(|(_, field)| *field)
+        static INDEX: OnceLock<SpellingIndex<NoiseField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
     }
 
     /// 规范名。
@@ -1493,21 +1590,69 @@ impl DeviceParamField {
     /// 名字 → 落点（大小写不敏感）。顺序：通道条 → 饱和 → 混响 → 卷积 → 延迟
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        StripField::from_name(name)
-            .map(Self::Strip)
-            .or_else(|| TapeField::from_name(name).map(Self::Tape))
-            .or_else(|| ReverbField::from_name(name).map(Self::Reverb))
-            .or_else(|| ConvolutionField::from_name(name).map(Self::Convolution))
-            .or_else(|| DelayField::from_name(name).map(Self::Delay))
-            .or_else(|| LimiterField::from_name(name).map(Self::Limiter))
-            .or_else(|| ClipperField::from_name(name).map(Self::Clipper))
-            .or_else(|| TransientField::from_name(name).map(Self::Transient))
-            .or_else(|| CrusherField::from_name(name).map(Self::Crusher))
-            .or_else(|| NoiseField::from_name(name).map(Self::Noise))
-            .or_else(|| SampleDelayField::from_name(name).map(Self::SampleDelay))
-            .or_else(|| {
-                ModulationField::from_name(name).map(|(kind, field)| Self::Modulation(kind, field))
-            })
+        static INDEX: OnceLock<SpellingIndex<DeviceParamField>> = OnceLock::new();
+        let index = INDEX.get_or_init(|| {
+            let mut entries: Vec<(&'static str, DeviceParamField)> = Vec::with_capacity(256);
+            entries.extend(
+                StripField::SPELLINGS
+                    .iter()
+                    .map(|&(s, f)| (s, Self::Strip(f))),
+            );
+            entries.extend(
+                TapeField::SPELLINGS
+                    .iter()
+                    .map(|&(s, f)| (s, Self::Tape(f))),
+            );
+            entries.extend(
+                ReverbField::SPELLINGS
+                    .iter()
+                    .map(|&(s, f)| (s, Self::Reverb(f))),
+            );
+            entries.extend(
+                ConvolutionField::SPELLINGS
+                    .iter()
+                    .map(|&(s, f)| (s, Self::Convolution(f))),
+            );
+            entries.extend(
+                DelayField::SPELLINGS
+                    .iter()
+                    .map(|&(s, f)| (s, Self::Delay(f))),
+            );
+            entries.extend(
+                LimiterField::SPELLINGS
+                    .iter()
+                    .map(|&(s, f)| (s, Self::Limiter(f))),
+            );
+            entries.extend(
+                ClipperField::SPELLINGS
+                    .iter()
+                    .map(|&(s, f)| (s, Self::Clipper(f))),
+            );
+            entries.extend(
+                TransientField::SPELLINGS
+                    .iter()
+                    .map(|&(s, f)| (s, Self::Transient(f))),
+            );
+            entries.extend(
+                CrusherField::SPELLINGS
+                    .iter()
+                    .map(|&(s, f)| (s, Self::Crusher(f))),
+            );
+            entries.extend(
+                NoiseField::SPELLINGS
+                    .iter()
+                    .map(|&(s, f)| (s, Self::Noise(f))),
+            );
+            entries.extend(
+                SampleDelayField::SPELLINGS
+                    .iter()
+                    .map(|&(s, f)| (s, Self::SampleDelay(f))),
+            );
+            SpellingIndex::build_from_slices(&[&entries])
+        });
+        index.lookup(name).or_else(|| {
+            ModulationField::from_name(name).map(|(kind, field)| Self::Modulation(kind, field))
+        })
     }
 
     /// 规范名。
@@ -1596,26 +1741,41 @@ pub enum ModulationField {
 }
 
 impl ModulationField {
-    /// 解析一个**带族前缀**的参数名（大小写不敏感）。
+    /// 解析一个**带族前缀**的参数名（大小写不敏感，零堆分配）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<(crate::modulation::ModulationKind, Self)> {
         use crate::modulation::ModulationKind;
-        let lowered = name.to_ascii_lowercase();
-        let (kind, suffix) = [
-            (ModulationKind::Chorus, "chorus_"),
-            (ModulationKind::Flanger, "flanger_"),
-            (ModulationKind::Vibrato, "vibrato_"),
-        ]
-        .iter()
-        .find_map(|(kind, prefix)| lowered.strip_prefix(prefix).map(|rest| (*kind, rest)))?;
-        let field = match suffix {
-            "rate_hz" | "rate" => Self::RateHz,
-            "depth_ms" | "depth" => Self::DepthMs,
-            "delay_ms" | "delay" => Self::DelayMs,
-            "feedback" | "fb" => Self::Feedback,
-            "mix" | "wet" => Self::Mix,
-            "stereo_phase" | "phase" => Self::StereoPhase,
+        let bytes = name.as_bytes();
+        let (kind, prefix_len) = match bytes.first().copied()?.to_ascii_lowercase() {
+            b'c' if bytes.len() > 7 && bytes[..7].eq_ignore_ascii_case(b"chorus_") => {
+                (ModulationKind::Chorus, 7)
+            }
+            b'f' if bytes.len() > 8 && bytes[..8].eq_ignore_ascii_case(b"flanger_") => {
+                (ModulationKind::Flanger, 8)
+            }
+            b'v' if bytes.len() > 8 && bytes[..8].eq_ignore_ascii_case(b"vibrato_") => {
+                (ModulationKind::Vibrato, 8)
+            }
             _ => return None,
+        };
+        let suffix = &name[prefix_len..];
+        let field = if suffix.eq_ignore_ascii_case("rate_hz") || suffix.eq_ignore_ascii_case("rate")
+        {
+            Self::RateHz
+        } else if suffix.eq_ignore_ascii_case("depth_ms") || suffix.eq_ignore_ascii_case("depth") {
+            Self::DepthMs
+        } else if suffix.eq_ignore_ascii_case("delay_ms") || suffix.eq_ignore_ascii_case("delay") {
+            Self::DelayMs
+        } else if suffix.eq_ignore_ascii_case("feedback") || suffix.eq_ignore_ascii_case("fb") {
+            Self::Feedback
+        } else if suffix.eq_ignore_ascii_case("mix") || suffix.eq_ignore_ascii_case("wet") {
+            Self::Mix
+        } else if suffix.eq_ignore_ascii_case("stereo_phase")
+            || suffix.eq_ignore_ascii_case("phase")
+        {
+            Self::StereoPhase
+        } else {
+            return None;
         };
         Some((kind, field))
     }
@@ -1751,10 +1911,10 @@ impl GateField {
     /// 名字 → 字段（大小写不敏感，snake / dotted 双认）。
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
-        Self::SPELLINGS
-            .iter()
-            .find(|(spelling, _)| name.eq_ignore_ascii_case(spelling))
-            .map(|(_, field)| *field)
+        static INDEX: OnceLock<SpellingIndex<GateField>> = OnceLock::new();
+        INDEX
+            .get_or_init(|| SpellingIndex::build(Self::SPELLINGS))
+            .lookup(name)
     }
 
     /// 规范名（snake，与插入种子 / MCP 写入一致）。

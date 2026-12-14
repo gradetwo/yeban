@@ -27,6 +27,8 @@ pub struct MacroPlan {
     pub cascade_points: Vec<EntityId>,
     /// 将要施加的领域操作。
     pub ops: Vec<Op>,
+    /// 已通过模拟与校验的工程副本（供 `propose_draft_impl` 复用，免去二次整库深拷贝与重放）。
+    pub(crate) simulated: Option<YebanProjectV1>,
 }
 
 impl MacroPlan {
@@ -277,5 +279,6 @@ fn plan_inner(
         cascade_ticks,
         cascade_points,
         ops,
+        simulated: Some(simulated),
     })
 }
