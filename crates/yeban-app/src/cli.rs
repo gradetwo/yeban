@@ -2348,9 +2348,16 @@ pub fn parse(args: &[String]) -> Result<Options, ParseError> {
     let mut cursor = 0;
     while cursor < args.len() {
         let raw = args[cursor].as_str();
-        let (name, inline) = match raw.split_once('=') {
-            Some((name, value)) => (name, Some(value.to_owned())),
-            None => (raw, None),
+        // T-FIX-2019381：先认整串裸路径，再决定是否按 `=` 拆开关。裸路径本身可以含 `=`，
+        // 例如 `C:\A=B\song.yeban` 或 `song=live.yeban`；先拆只剩 `=` 左边，既不以
+        // `.yeban` 结尾也匹配不上任何开关，只能报 UnknownArgument。
+        let (name, inline) = if is_launchable_project_path(raw) {
+            (raw, None)
+        } else {
+            match raw.split_once('=') {
+                Some((name, value)) => (name, Some(value.to_owned())),
+                None => (raw, None),
+            }
         };
         match name {
             "--headless" => {
@@ -6976,5 +6983,57 @@ mod t2019226_tests {
             "{}",
             browser.label
         );
+    }
+}
+
+#[cfg(test)]
+mod t2019381_tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    /// T-FIX-2019381 O5：裸路径本身可以含 `=`，整串先按裸路径认，再谈拆开关。
+    fn equal_sign_project(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-cli-19381-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, b"").unwrap();
+        path
+    }
+
+    #[test]
+    fn bare_path_containing_equal_sign_opens_instead_of_unknown_argument() {
+        let path = equal_sign_project("song=live.yeban");
+        let parsed = parse(&args(&[path.to_str().unwrap()])).expect("裸路径含 = 须被接受");
+        assert_eq!(parsed.open.as_deref(), Some(path.as_path()));
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn flag_value_with_equal_sign_still_splits_and_unknown_flags_still_shout() {
+        let path = equal_sign_project("A=B.yeban");
+        let parsed = parse(&args(&[
+            "--open",
+            path.to_str().unwrap(),
+            "--log-file=/tmp/x.log",
+        ]))
+        .expect("--open 路径与 --flag=value 并存须解析");
+        assert_eq!(parsed.open.as_deref(), Some(path.as_path()));
+        assert_eq!(parsed.log_file.as_deref(), Some(Path::new("/tmp/x.log")));
+        let error = parse(&args(&["--no-such-flag=1"])).expect_err("未知开关须响亮报错");
+        assert_eq!(
+            error,
+            ParseError::UnknownArgument("--no-such-flag".to_owned())
+        );
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }
