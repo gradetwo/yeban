@@ -2969,7 +2969,10 @@ mod tests {
                 .get(id)
                 .unwrap_or_else(|| panic!("registry missing {id}"))
                 .label;
-            let needle = format!("accessible-label: @tr(\"{label}\")");
+            // UI 侧修饰键走 ShortcutText.modifier 参数化 ({0})，注册表
+            // 标签写展开形 Cmd/Ctrl；比对前把展开形折回占位符。
+            let templated = label.replace("Cmd/Ctrl", "{0}");
+            let needle = format!("accessible-label: @tr(\"{templated}\",");
             assert!(
                 transport_bar.contains(&needle),
                 "{id} registry label {label:?} has no verbatim \
