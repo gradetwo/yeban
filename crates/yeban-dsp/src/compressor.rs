@@ -29,6 +29,12 @@ pub const MAX_MAKEUP_DB: f32 = 24.0;
 /// 检波器平均窗口时间常数的默认值（秒）。
 pub const DEFAULT_DETECTOR_S: f32 = 0.005;
 
+/// 侧链高通滤波器截止频率下界（Hz）。`0.0` 表示关闭（旁路）。
+pub const MIN_SIDECHAIN_HPF_HZ: f32 = 20.0;
+
+/// 侧链高通滤波器截止频率上界（Hz）。覆盖总线/鼓组/母带去低频抽吸的常用频段。
+pub const MAX_SIDECHAIN_HPF_HZ: f32 = 300.0;
+
 /// 压缩器参数。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CompressorParams {
@@ -48,6 +54,9 @@ pub struct CompressorParams {
     pub makeup_db: f32,
     /// 并行压缩干湿混合比（`0..=1`，`1.0` = 全湿）。默认 `1.0`。
     pub mix: f32,
+    /// 侧链检波路径一阶高通截止频率（Hz）。`0.0` = 关闭（默认）；`> 0` 钳制到 `20..=300 Hz`，
+    /// 仅过滤检波路径以消除底鼓/超低频引发的总线抽吸（pumping），不影响主音频路径。
+    pub sidechain_hpf_hz: f32,
 }
 
 impl CompressorParams {
@@ -61,6 +70,7 @@ impl CompressorParams {
         release_s: 0.100,
         makeup_db: 0.0,
         mix: 1.0,
+        sidechain_hpf_hz: 0.0,
     };
 
     /// 返回把每个字段钳到合法域后的副本。**全定义**：任何输入（含 `NaN`/`∞`）都有返回值。
@@ -78,6 +88,12 @@ impl CompressorParams {
                 self.mix.clamp(0.0, 1.0)
             } else {
                 1.0
+            },
+            sidechain_hpf_hz: if self.sidechain_hpf_hz.is_finite() && self.sidechain_hpf_hz > 0.0 {
+                self.sidechain_hpf_hz
+                    .clamp(MIN_SIDECHAIN_HPF_HZ, MAX_SIDECHAIN_HPF_HZ)
+            } else {
+                0.0
             },
         }
     }
@@ -155,6 +171,31 @@ fn one_pole_alpha(time_s: f32, sample_rate: f32) -> f32 {
     1.0 - libm::expf(-1.0 / (time_s * sample_rate))
 }
 
+/// 侧链一阶高通系数 `R = exp(-2π·fc/fs)`；`hz <= 0` 返回 `0.0`（旁路）。
+#[must_use]
+fn sidechain_hpf_coeff(hz: f32, sample_rate: f32) -> f32 {
+    if !hz.is_finite() || hz <= 0.0 {
+        return 0.0;
+    }
+    let sample_rate = sanitise_sample_rate(sample_rate);
+    let fc = hz.clamp(MIN_SIDECHAIN_HPF_HZ, MAX_SIDECHAIN_HPF_HZ);
+    libm::expf(-core::f32::consts::TAU * fc / sample_rate)
+}
+
+/// 推进一阶高通：`y[n] = R · (y[n-1] + x[n] - x[n-1])`，带防非正规数钳底。
+#[inline]
+fn step_sc_hpf(x: f32, coeff: f32, x1: &mut f32, y1: &mut f32) -> f32 {
+    let y = coeff * (*y1 + x - *x1);
+    *x1 = x;
+    let y = if y.is_finite() && y.abs() >= 1.0e-20 {
+        y
+    } else {
+        0.0
+    };
+    *y1 = y;
+    y
+}
+
 /// 把手里的样本归到有限值：`NaN` 与 `±∞` ⇒ `0.0`。
 #[inline]
 #[must_use]
@@ -192,6 +233,14 @@ pub struct Compressor {
     alpha_attack: f32,
     /// 增益弹道系数（增益向更大走）。
     alpha_release: f32,
+    /// 侧链一阶高通系数（`0.0` = 旁路）。
+    sc_hpf_coeff: f32,
+    /// 侧链高通左声道上一输入/输出状态。
+    sc_hpf_x1_l: f32,
+    sc_hpf_y1_l: f32,
+    /// 侧链高通右声道上一输入/输出状态。
+    sc_hpf_x1_r: f32,
+    sc_hpf_y1_r: f32,
     /// 光滑后的输入**均方**（线性功率，`≥` [`POWER_FLOOR`]）。弹道状态在这里。
     mean_square: f32,
     /// 下拐点以下的安全功率阈值（`10^((threshold - knee/2)/10) * 0.999`）。
@@ -237,6 +286,11 @@ impl Compressor {
             alpha_detector: one_pole_alpha(params.detector_s, sample_rate),
             alpha_attack: one_pole_alpha(params.attack_s, sample_rate),
             alpha_release: one_pole_alpha(params.release_s, sample_rate),
+            sc_hpf_coeff: sidechain_hpf_coeff(params.sidechain_hpf_hz, sample_rate),
+            sc_hpf_x1_l: 0.0,
+            sc_hpf_y1_l: 0.0,
+            sc_hpf_x1_r: 0.0,
+            sc_hpf_y1_r: 0.0,
             mean_square: 0.0,
             knee_low_power,
             slope,
@@ -284,6 +338,15 @@ impl Compressor {
         if next.makeup_db != prev.makeup_db {
             self.makeup_gain = db_to_gain(next.makeup_db);
         }
+        if next.sidechain_hpf_hz != prev.sidechain_hpf_hz {
+            self.sc_hpf_coeff = sidechain_hpf_coeff(next.sidechain_hpf_hz, self.sample_rate);
+            if next.sidechain_hpf_hz == 0.0 || prev.sidechain_hpf_hz == 0.0 {
+                self.sc_hpf_x1_l = 0.0;
+                self.sc_hpf_y1_l = 0.0;
+                self.sc_hpf_x1_r = 0.0;
+                self.sc_hpf_y1_r = 0.0;
+            }
+        }
     }
 
     /// 换采样率并重算 `α`。**实时路径**上允许调用（无分配、无 `exp` 之外的调用）。
@@ -292,16 +355,26 @@ impl Compressor {
         self.alpha_detector = one_pole_alpha(self.params.detector_s, self.sample_rate);
         self.alpha_attack = one_pole_alpha(self.params.attack_s, self.sample_rate);
         self.alpha_release = one_pole_alpha(self.params.release_s, self.sample_rate);
+        self.sc_hpf_coeff = sidechain_hpf_coeff(self.params.sidechain_hpf_hz, self.sample_rate);
     }
 
     /// 检波功率已归底且增益回归单位（静音输入下输出与内部状态均不再变化）。
     #[inline]
     pub(crate) fn is_idle_silent(&self) -> bool {
-        self.mean_square <= POWER_FLOOR && self.gain_lin == 1.0
+        self.mean_square <= POWER_FLOOR
+            && self.gain_lin == 1.0
+            && self.sc_hpf_x1_l == 0.0
+            && self.sc_hpf_y1_l == 0.0
+            && self.sc_hpf_x1_r == 0.0
+            && self.sc_hpf_y1_r == 0.0
     }
 
     /// 清空弹道状态与统计（`mean_square` 回到 0、`level_db` 回到 [`MIN_LEVEL_DB`]、
     pub fn reset(&mut self) {
+        self.sc_hpf_x1_l = 0.0;
+        self.sc_hpf_y1_l = 0.0;
+        self.sc_hpf_x1_r = 0.0;
+        self.sc_hpf_y1_r = 0.0;
         self.mean_square = 0.0;
         self.gain_lin = 1.0;
         self.min_gain_lin = 1.0;
@@ -466,8 +539,13 @@ impl Compressor {
     /// 推进**一个立体声帧**的检波器与弹道，返回该帧的**总线性增益**——
     #[inline]
     pub fn process_gain_with_key(&mut self, key_left: f32, key_right: f32) -> f32 {
-        let kl = finite_or_zero(key_left);
-        let kr = finite_or_zero(key_right);
+        let mut kl = finite_or_zero(key_left);
+        let mut kr = finite_or_zero(key_right);
+        if self.sc_hpf_coeff > 0.0 {
+            let c = self.sc_hpf_coeff;
+            kl = step_sc_hpf(kl, c, &mut self.sc_hpf_x1_l, &mut self.sc_hpf_y1_l);
+            kr = step_sc_hpf(kr, c, &mut self.sc_hpf_x1_r, &mut self.sc_hpf_y1_r);
+        }
 
         let ms_in = (kl * kl).max(kr * kr);
 
@@ -477,8 +555,13 @@ impl Compressor {
     /// 推进**一个立体声帧**的检波器与弹道，返回该帧的**总线性增益**。
     #[inline]
     pub fn process_gain(&mut self, left: f32, right: f32) -> f32 {
-        let l = finite_or_zero(left);
-        let r = finite_or_zero(right);
+        let mut l = finite_or_zero(left);
+        let mut r = finite_or_zero(right);
+        if self.sc_hpf_coeff > 0.0 {
+            let c = self.sc_hpf_coeff;
+            l = step_sc_hpf(l, c, &mut self.sc_hpf_x1_l, &mut self.sc_hpf_y1_l);
+            r = step_sc_hpf(r, c, &mut self.sc_hpf_x1_r, &mut self.sc_hpf_y1_r);
+        }
 
         let ms_in = (l * l).max(r * r);
 
@@ -504,14 +587,23 @@ impl Compressor {
         let mut gain_lin = self.gain_lin;
         let prev_min_gain_lin = self.min_gain_lin;
         let mut min_gain_lin = prev_min_gain_lin;
+        let sc_hpf_coeff = self.sc_hpf_coeff;
+        let mut sc_x1_l = self.sc_hpf_x1_l;
+        let mut sc_y1_l = self.sc_hpf_y1_l;
+        let mut sc_x1_r = self.sc_hpf_x1_r;
+        let mut sc_y1_r = self.sc_hpf_y1_r;
         let mut reductions = self.reductions;
         let mut processed = self.processed;
 
         if !ratio_active && gain_lin == 1.0 {
             let n = left.len().min(right.len());
             for (&l_raw, &r_raw) in left[..n].iter().zip(right[..n].iter()) {
-                let l = finite_or_zero(l_raw);
-                let r = finite_or_zero(r_raw);
+                let mut l = finite_or_zero(l_raw);
+                let mut r = finite_or_zero(r_raw);
+                if sc_hpf_coeff > 0.0 {
+                    l = step_sc_hpf(l, sc_hpf_coeff, &mut sc_x1_l, &mut sc_y1_l);
+                    r = step_sc_hpf(r, sc_hpf_coeff, &mut sc_x1_r, &mut sc_y1_r);
+                }
                 let ms_in = (l * l).max(r * r);
                 let ms = mean_square + alpha_detector * (ms_in - mean_square);
                 mean_square = if ms.is_finite() && ms >= f32::MIN_POSITIVE {
@@ -542,8 +634,12 @@ impl Compressor {
             }
         } else {
             for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
-                let l = finite_or_zero(*l_slot);
-                let r = finite_or_zero(*r_slot);
+                let mut l = finite_or_zero(*l_slot);
+                let mut r = finite_or_zero(*r_slot);
+                if sc_hpf_coeff > 0.0 {
+                    l = step_sc_hpf(l, sc_hpf_coeff, &mut sc_x1_l, &mut sc_y1_l);
+                    r = step_sc_hpf(r, sc_hpf_coeff, &mut sc_x1_r, &mut sc_y1_r);
+                }
                 let ms_in = (l * l).max(r * r);
                 let ms = mean_square + alpha_detector * (ms_in - mean_square);
                 mean_square = if ms.is_finite() && ms >= f32::MIN_POSITIVE {
@@ -592,6 +688,10 @@ impl Compressor {
             }
         }
 
+        self.sc_hpf_x1_l = sc_x1_l;
+        self.sc_hpf_y1_l = sc_y1_l;
+        self.sc_hpf_x1_r = sc_x1_r;
+        self.sc_hpf_y1_r = sc_y1_r;
         self.mean_square = mean_square;
         self.gain_lin = gain_lin;
         if min_gain_lin < prev_min_gain_lin {
@@ -627,6 +727,11 @@ impl Compressor {
         let mut gain_lin = self.gain_lin;
         let prev_min_gain_lin = self.min_gain_lin;
         let mut min_gain_lin = prev_min_gain_lin;
+        let sc_hpf_coeff = self.sc_hpf_coeff;
+        let mut sc_x1_l = self.sc_hpf_x1_l;
+        let mut sc_y1_l = self.sc_hpf_y1_l;
+        let mut sc_x1_r = self.sc_hpf_x1_r;
+        let mut sc_y1_r = self.sc_hpf_y1_r;
         let mut reductions = self.reductions;
         let mut processed = self.processed;
 
@@ -636,8 +741,12 @@ impl Compressor {
             .zip(key_left.iter())
             .zip(key_right.iter())
         {
-            let kl = finite_or_zero(kl_raw);
-            let kr = finite_or_zero(kr_raw);
+            let mut kl = finite_or_zero(kl_raw);
+            let mut kr = finite_or_zero(kr_raw);
+            if sc_hpf_coeff > 0.0 {
+                kl = step_sc_hpf(kl, sc_hpf_coeff, &mut sc_x1_l, &mut sc_y1_l);
+                kr = step_sc_hpf(kr, sc_hpf_coeff, &mut sc_x1_r, &mut sc_y1_r);
+            }
             let ms_in = (kl * kl).max(kr * kr);
             let ms = mean_square + alpha_detector * (ms_in - mean_square);
             mean_square = if ms.is_finite() && ms >= f32::MIN_POSITIVE {
@@ -685,6 +794,10 @@ impl Compressor {
             *r_slot *= gain;
         }
 
+        self.sc_hpf_x1_l = sc_x1_l;
+        self.sc_hpf_y1_l = sc_y1_l;
+        self.sc_hpf_x1_r = sc_x1_r;
+        self.sc_hpf_y1_r = sc_y1_r;
         self.mean_square = mean_square;
         self.gain_lin = gain_lin;
         if min_gain_lin < prev_min_gain_lin {
@@ -700,6 +813,10 @@ impl Compressor {
         let frames = left.len().min(right.len());
         if self.mean_square == 0.0
             && self.gain_lin == 1.0
+            && self.sc_hpf_x1_l == 0.0
+            && self.sc_hpf_y1_l == 0.0
+            && self.sc_hpf_x1_r == 0.0
+            && self.sc_hpf_y1_r == 0.0
             && left[..frames]
                 .iter()
                 .zip(right[..frames].iter())
@@ -724,11 +841,20 @@ impl Compressor {
         let mut gain_lin = self.gain_lin;
         let prev_min_gain_lin = self.min_gain_lin;
         let mut min_gain_lin = prev_min_gain_lin;
+        let sc_hpf_coeff = self.sc_hpf_coeff;
+        let mut sc_x1_l = self.sc_hpf_x1_l;
+        let mut sc_y1_l = self.sc_hpf_y1_l;
+        let mut sc_x1_r = self.sc_hpf_x1_r;
+        let mut sc_y1_r = self.sc_hpf_y1_r;
         let mut reductions = self.reductions;
 
         for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
-            let l = finite_or_zero(*l_slot);
-            let r = finite_or_zero(*r_slot);
+            let mut l = finite_or_zero(*l_slot);
+            let mut r = finite_or_zero(*r_slot);
+            if sc_hpf_coeff > 0.0 {
+                l = step_sc_hpf(l, sc_hpf_coeff, &mut sc_x1_l, &mut sc_y1_l);
+                r = step_sc_hpf(r, sc_hpf_coeff, &mut sc_x1_r, &mut sc_y1_r);
+            }
             let ms_in = (l * l).max(r * r);
             let ms = mean_square + alpha_detector * (ms_in - mean_square);
             mean_square = if ms.is_finite() && ms >= f32::MIN_POSITIVE {
@@ -775,6 +901,10 @@ impl Compressor {
             *r_slot = output_sample(*r_slot, gain);
         }
 
+        self.sc_hpf_x1_l = sc_x1_l;
+        self.sc_hpf_y1_l = sc_y1_l;
+        self.sc_hpf_x1_r = sc_x1_r;
+        self.sc_hpf_y1_r = sc_y1_r;
         self.mean_square = mean_square;
         self.gain_lin = gain_lin;
         if min_gain_lin < prev_min_gain_lin {
@@ -792,6 +922,8 @@ impl Compressor {
     pub fn process_mono(&mut self, samples: &mut [f32]) -> usize {
         if self.mean_square == 0.0
             && self.gain_lin == 1.0
+            && self.sc_hpf_x1_l == 0.0
+            && self.sc_hpf_y1_l == 0.0
             && samples.iter().all(|&s| finite_or_zero(s) == 0.0)
         {
             samples.fill(0.0);
@@ -812,10 +944,16 @@ impl Compressor {
         let mut gain_lin = self.gain_lin;
         let prev_min_gain_lin = self.min_gain_lin;
         let mut min_gain_lin = prev_min_gain_lin;
+        let sc_hpf_coeff = self.sc_hpf_coeff;
+        let mut sc_x1_l = self.sc_hpf_x1_l;
+        let mut sc_y1_l = self.sc_hpf_y1_l;
         let mut reductions = self.reductions;
 
         for sample in samples.iter_mut() {
-            let s = finite_or_zero(*sample);
+            let mut s = finite_or_zero(*sample);
+            if sc_hpf_coeff > 0.0 {
+                s = step_sc_hpf(s, sc_hpf_coeff, &mut sc_x1_l, &mut sc_y1_l);
+            }
             let ms_in = s * s;
             let ms = mean_square + alpha_detector * (ms_in - mean_square);
             mean_square = if ms.is_finite() && ms >= f32::MIN_POSITIVE {
@@ -861,6 +999,8 @@ impl Compressor {
             *sample = output_sample(*sample, gain);
         }
 
+        self.sc_hpf_x1_l = sc_x1_l;
+        self.sc_hpf_y1_l = sc_y1_l;
         self.mean_square = mean_square;
         self.gain_lin = gain_lin;
         if min_gain_lin < prev_min_gain_lin {
@@ -979,5 +1119,94 @@ mod tests {
             (gain2 - 1.0).abs() < 1e-6,
             "弱 key 不应触发压缩，实际 {gain2}"
         );
+    }
+
+    #[test]
+    fn sidechain_hpf_reduces_sub_bass_pumping_on_midrange() {
+        // 45 Hz 强超低频（0 dBFS 峰值）单独输入时：
+        // - 关闭 SC-HPF 应触发显著压缩；
+        // - 开启 150 Hz SC-HPF 应大幅减弱检波器对该超低频的响应，但主音频路径不被高通滤波。
+        let sr = 48_000.0_f32;
+        let n = 24_000;
+        let make_sub = || -> (Vec<f32>, Vec<f32>) {
+            let s: Vec<f32> = (0..n)
+                .map(|i| 0.8 * (core::f32::consts::TAU * 45.0 * i as f32 / sr).sin())
+                .collect();
+            (s.clone(), s)
+        };
+        let mut comp_off = Compressor::new(
+            CompressorParams {
+                threshold_db: -18.0,
+                ratio: 6.0,
+                sidechain_hpf_hz: 0.0,
+                ..CompressorParams::DEFAULT
+            },
+            sr,
+        );
+        let (mut l_off, mut r_off) = make_sub();
+        comp_off.process_stereo(&mut l_off, &mut r_off);
+
+        let mut comp_hpf = Compressor::new(
+            CompressorParams {
+                threshold_db: -18.0,
+                ratio: 6.0,
+                sidechain_hpf_hz: 150.0,
+                ..CompressorParams::DEFAULT
+            },
+            sr,
+        );
+        let (mut l_hpf, mut r_hpf) = make_sub();
+        comp_hpf.process_stereo(&mut l_hpf, &mut r_hpf);
+
+        assert!(
+            comp_off.max_reduction_db() - comp_hpf.max_reduction_db() > 5.0,
+            "150 Hz SC-HPF 应显著减轻 45 Hz 超低频触发的压缩（off={:.2} dB vs hpf={:.2} dB）",
+            comp_off.max_reduction_db(),
+            comp_hpf.max_reduction_db(),
+        );
+
+        // 对照：1 kHz 信号应几乎不受 150 Hz SC-HPF 影响。
+        let make_mid = || -> (Vec<f32>, Vec<f32>) {
+            let s: Vec<f32> = (0..n)
+                .map(|i| 0.8 * (core::f32::consts::TAU * 1000.0 * i as f32 / sr).sin())
+                .collect();
+            (s.clone(), s)
+        };
+        comp_off.reset();
+        comp_hpf.reset();
+        let (mut ml_off, mut mr_off) = make_mid();
+        let (mut ml_hpf, mut mr_hpf) = make_mid();
+        comp_off.process_stereo(&mut ml_off, &mut mr_off);
+        comp_hpf.process_stereo(&mut ml_hpf, &mut mr_hpf);
+        assert!(
+            (comp_off.max_reduction_db() - comp_hpf.max_reduction_db()).abs() < 0.3,
+            "1 kHz 信号压缩深度应基本一致（off={:.2} dB vs hpf={:.2} dB）",
+            comp_off.max_reduction_db(),
+            comp_hpf.max_reduction_db(),
+        );
+    }
+
+    #[test]
+    fn sidechain_hpf_zero_is_bit_exact_bypass() {
+        let p = CompressorParams {
+            sidechain_hpf_hz: -10.0,
+            ..CompressorParams::DEFAULT
+        }
+        .sanitised();
+        assert_eq!(p.sidechain_hpf_hz, 0.0);
+
+        let p_hi = CompressorParams {
+            sidechain_hpf_hz: 999.0,
+            ..CompressorParams::DEFAULT
+        }
+        .sanitised();
+        assert_eq!(p_hi.sidechain_hpf_hz, MAX_SIDECHAIN_HPF_HZ);
+
+        let p_lo = CompressorParams {
+            sidechain_hpf_hz: 5.0,
+            ..CompressorParams::DEFAULT
+        }
+        .sanitised();
+        assert_eq!(p_lo.sidechain_hpf_hz, MIN_SIDECHAIN_HPF_HZ);
     }
 }

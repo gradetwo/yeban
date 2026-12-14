@@ -589,6 +589,7 @@ fn transform_slice(
             let config = PitchShiftConfig {
                 shift_cents: cents,
                 transition_fade_s: 0.0,
+                preserve_formants: cents.abs() > 10.0,
                 ..PitchShiftConfig::default()
             };
             let mut shifter = PitchShifter::new(sample_rate as f32, config);

@@ -61,6 +61,15 @@ const WET_GAIN: f32 = 0.4;
 /// 从 44.1 kHz 调到最高支持采样率的缩放系数上限。
 const SR_SCALE_MAX: f32 = 96_000.0 / 44_100.0;
 
+/// 湿声入口一阶高通截止频率（Hz）：清理底鼓/贝斯进入 8 路梳状线堆积的低频浑浊（Abbey Road 底层保护）。
+const WET_HPF_HZ: f32 = 100.0;
+
+/// 全通扩散器微调制深度（秒，±0.28 ms）：打散经典 Freeverb 的静态金属周期振铃，同时不造成可闻音高晃动。
+const ALLPASS_MOD_DEPTH_S: f32 = 0.000_28;
+
+/// 前两级全通扩散器的正交调制频率（Hz，非公倍数防周期重拍）。
+const ALLPASS_MOD_RATE_HZ: [f32; 2] = [0.41, 0.59];
+
 /// 单条梳状线（内部类型，不对外暴露）。
 struct Comb {
     /// 在 [`Reverb::set_sample_rate`] 里分配一次，渲染循环内不再触碰。
@@ -186,6 +195,14 @@ struct Allpass {
     index: usize,
     /// 反馈系数（扩散/色散强度）：Freeverb 原值 `0.5`，由混响类型决定
     feedback: f32,
+    /// 轻微尾音调制相位（`0.0..1.0` 周期）。
+    mod_phase: f32,
+    /// 初始相位（`reset` 时恢复以保证确定性）。
+    mod_init_phase: f32,
+    /// 每样本相位增量（`rate_hz / sample_rate`）。
+    mod_inc: f32,
+    /// 调制半幅（样本数，`<= 0.0` 时走高速静态路径）。
+    mod_depth_samples: f32,
 }
 
 impl Allpass {
@@ -195,6 +212,10 @@ impl Allpass {
             len: 1,
             index: 0,
             feedback: 0.5,
+            mod_phase: 0.0,
+            mod_init_phase: 0.0,
+            mod_inc: 0.0,
+            mod_depth_samples: 0.0,
         }
     }
 
@@ -206,6 +227,25 @@ impl Allpass {
             self.buf.fill(0.0);
         }
         self.index = 0;
+        self.mod_phase = self.mod_init_phase;
+    }
+
+    fn configure_modulation(
+        &mut self,
+        sample_rate: f32,
+        rate_hz: f32,
+        init_phase: f32,
+        depth_s: f32,
+    ) {
+        self.mod_init_phase = init_phase.rem_euclid(1.0);
+        self.mod_phase = self.mod_init_phase;
+        self.mod_inc = if rate_hz > 0.0 && sample_rate > 0.0 {
+            rate_hz / sample_rate
+        } else {
+            0.0
+        };
+        let max_depth = ((self.len.saturating_sub(8)) as f32 * 0.25).max(0.0);
+        self.mod_depth_samples = (depth_s * sample_rate).clamp(0.0, max_depth);
     }
 
     /// 类型切换时的**重排**：与 [`Comb::relayout`] 同口径（只改逻辑长度、
@@ -213,17 +253,58 @@ impl Allpass {
         self.len = ((base_len as f32 * sr_scale * kind_scale) as usize).clamp(32, ALLPASS_MAX - 1);
         self.buf.fill(0.0);
         self.index = 0;
+        self.mod_phase = self.mod_init_phase;
+        let max_depth = ((self.len.saturating_sub(8)) as f32 * 0.25).max(0.0);
+        self.mod_depth_samples = self.mod_depth_samples.min(max_depth);
     }
 
     /// 清空这条扩散器的**历史**（缓冲内容与读写头）。长度不动。
     fn reset(&mut self) {
         self.buf.fill(0.0);
         self.index = 0;
+        self.mod_phase = self.mod_init_phase;
     }
 
     #[inline]
     fn process_block(&mut self, io: &mut [f32]) {
         let len = self.len;
+        if self.mod_depth_samples > 0.0 && self.mod_inc > 0.0 && len > 8 {
+            let feedback = self.feedback;
+            let mut idx = self.index;
+            let mut phase = self.mod_phase;
+            let inc = self.mod_inc;
+            let depth = self.mod_depth_samples;
+            // 基准延迟留出 2*depth 余量，使调制后的有效延迟严格落在 [2, len - 1]
+            let center_delay = (len as f32 - 1.5 - depth).max(2.0);
+            let len_f = len as f32;
+            for x in io.iter_mut() {
+                let lfo = libm::sinf(phase * core::f32::consts::TAU);
+                phase += inc;
+                if phase >= 1.0 {
+                    phase -= 1.0;
+                }
+                let delay = (center_delay + depth * lfo).clamp(1.0, len_f - 1.001);
+                let mut read_pos = idx as f32 - delay;
+                if read_pos < 0.0 {
+                    read_pos += len_f;
+                }
+                let i0 = read_pos as usize;
+                let frac = read_pos - i0 as f32;
+                let i1 = if i0 + 1 < len { i0 + 1 } else { 0 };
+                let buffered = self.buf[i0] + frac * (self.buf[i1] - self.buf[i0]);
+                let input = *x;
+                let w = input + buffered * feedback;
+                self.buf[idx] = if w.abs() < 1.0e-20 { 0.0 } else { w };
+                *x = -input + buffered;
+                idx += 1;
+                if idx >= len {
+                    idx = 0;
+                }
+            }
+            self.index = idx;
+            self.mod_phase = phase;
+            return;
+        }
         let feedback = self.feedback;
         let mut idx = self.index;
         let mut offset = 0;
@@ -401,6 +482,10 @@ pub struct Reverb {
     gate_hold_samples: u32,
     alpha_gate_att: f32,
     alpha_gate_rel: f32,
+    /// 湿声入口一阶高通系数与状态（清理次低频堆积）。
+    wet_hpf_coeff: f32,
+    wet_hpf_x1: f32,
+    wet_hpf_y1: f32,
     /// 全缓冲处于精确零态（尚未收到非零音频或刚 reset）：全零块可直接跳过 24 路滤波器。
     idle_silent: bool,
 }
@@ -471,6 +556,9 @@ impl Reverb {
             gate_hold_samples: 0,
             alpha_gate_att: 0.0138,
             alpha_gate_rel: 0.00074,
+            wet_hpf_coeff: 0.986_996,
+            wet_hpf_x1: 0.0,
+            wet_hpf_y1: 0.0,
             idle_silent: true,
         }
     }
@@ -484,6 +572,9 @@ impl Reverb {
         self.alpha_duck_rel = 1.0 - libm::expf(-1.0 / (0.160 * sample_rate));
         self.alpha_gate_att = 1.0 - libm::expf(-1.0 / (0.0015 * sample_rate));
         self.alpha_gate_rel = 1.0 - libm::expf(-1.0 / (0.028 * sample_rate));
+        self.wet_hpf_coeff = libm::expf(-core::f32::consts::TAU * WET_HPF_HZ / sample_rate);
+        self.wet_hpf_x1 = 0.0;
+        self.wet_hpf_y1 = 0.0;
         let predelay_capacity = predelay_capacity_frames(sample_rate);
         self.pre_len =
             predelay_frames(self.params.predelay, sample_rate).clamp(1, predelay_capacity);
@@ -525,6 +616,21 @@ impl Reverb {
                     kind_scale,
                     allpass_alloc,
                 );
+                if index < ALLPASS_MOD_RATE_HZ.len() {
+                    let init_phase = if channel == 0 {
+                        index as f32 * 0.25
+                    } else {
+                        0.5 + index as f32 * 0.25
+                    };
+                    allpass.configure_modulation(
+                        sample_rate,
+                        ALLPASS_MOD_RATE_HZ[index],
+                        init_phase,
+                        ALLPASS_MOD_DEPTH_S,
+                    );
+                } else {
+                    allpass.configure_modulation(sample_rate, 0.0, 0.0, 0.0);
+                }
             }
         }
         self.layout_kind = self.params.kind;
@@ -681,6 +787,8 @@ impl Reverb {
         self.duck_env = 0.0;
         self.gate_env = 0.0;
         self.gate_hold_samples = 0;
+        self.wet_hpf_x1 = 0.0;
+        self.wet_hpf_y1 = 0.0;
         self.idle_silent = true;
     }
 
@@ -789,6 +897,9 @@ impl Reverb {
 
             let pre_len = self.pre_len;
             let mut pre_idx = self.pre_index;
+            let hpf_c = self.wet_hpf_coeff;
+            let mut hpf_x1 = self.wet_hpf_x1;
+            let mut hpf_y1 = self.wet_hpf_y1;
             let mut off = 0;
             while off < n {
                 let seg = (pre_len - pre_idx).min(n - off);
@@ -807,7 +918,11 @@ impl Reverb {
                     let dr = pr[i];
                     pl[i] = l;
                     pr[i] = r;
-                    mi[i] = (dl + dr) * 0.5 * 0.015;
+                    let raw = (dl + dr) * 0.5 * 0.015;
+                    let hp = hpf_c * (hpf_y1 + raw - hpf_x1);
+                    hpf_x1 = raw;
+                    hpf_y1 = if hp.abs() < 1.0e-20 { 0.0 } else { hp };
+                    mi[i] = hpf_y1;
                 }
                 pre_idx += seg;
                 if pre_idx >= pre_len {
@@ -816,6 +931,8 @@ impl Reverb {
                 off += seg;
             }
             self.pre_index = pre_idx;
+            self.wet_hpf_x1 = hpf_x1;
+            self.wet_hpf_y1 = hpf_y1;
 
             wet_l[..n].fill(0.0);
             wet_r[..n].fill(0.0);
@@ -976,5 +1093,77 @@ mod tests {
             cut_rms < hold_rms * 0.05,
             "expected steep gate cut after hold: hold={hold_rms}, cut={cut_rms}"
         );
+    }
+
+    #[test]
+    fn wet_hpf_attenuates_sub_bass_mud_relative_to_midrange() {
+        let sr = 48_000.0;
+        let run = |freq_hz: f32| -> f32 {
+            let mut rev = Reverb::new();
+            rev.set_sample_rate(sr);
+            rev.set_params(ReverbParams {
+                size: 0.75,
+                damp: 0.25,
+                mix: 1.0,
+                width: 0.8,
+                predelay: 0.0,
+                kind: ReverbKind::Hall,
+                decay_s: 2.0,
+                duck: 0.0,
+                gate_s: 0.0,
+            });
+            let n = (sr * 1.0) as usize;
+            let mut l = vec![0.0f32; n];
+            let mut r = vec![0.0f32; n];
+            for i in 0..(n / 2) {
+                let s = 0.5 * libm::sinf(core::f32::consts::TAU * freq_hz * i as f32 / sr);
+                l[i] = s;
+                r[i] = s;
+            }
+            rev.process(&mut l, &mut r);
+            let tail = &l[n / 2..];
+            (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt()
+        };
+        let sub_rms = run(35.0);
+        let mid_rms = run(600.0);
+        assert!(
+            sub_rms < mid_rms * 0.55,
+            "expected 100 Hz wet HPF to attenuate 35 Hz tail vs 600 Hz: sub={sub_rms:.5}, mid={mid_rms:.5}"
+        );
+    }
+
+    #[test]
+    fn modulated_allpass_is_deterministic_across_reset() {
+        let sr = 48_000.0;
+        let mut rev = Reverb::new();
+        rev.set_sample_rate(sr);
+        rev.set_params(ReverbParams {
+            size: 0.7,
+            damp: 0.3,
+            mix: 1.0,
+            width: 1.0,
+            predelay: 0.01,
+            kind: ReverbKind::Plate,
+            decay_s: 1.8,
+            duck: 0.0,
+            gate_s: 0.0,
+        });
+        let mut l1 = vec![0.0f32; 8192];
+        let mut r1 = vec![0.0f32; 8192];
+        l1[0] = 0.9;
+        r1[0] = 0.9;
+        rev.process(&mut l1, &mut r1);
+
+        rev.reset();
+        let mut l2 = vec![0.0f32; 8192];
+        let mut r2 = vec![0.0f32; 8192];
+        l2[0] = 0.9;
+        r2[0] = 0.9;
+        rev.process(&mut l2, &mut r2);
+
+        assert_eq!(l1, l2);
+        assert_eq!(r1, r2);
+        assert!(l1.iter().all(|v| v.is_finite()));
+        assert!(r1.iter().all(|v| v.is_finite()));
     }
 }
