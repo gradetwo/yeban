@@ -11,11 +11,11 @@ const ALLPASS_TUNING: [usize; 4] = [556, 441, 341, 225];
 /// 右声道偏移量，用来展宽立体声像。
 const STEREO_SPREAD: usize = 23;
 
-/// 96 kHz 缩放与调制余量之后最长的梳状延迟。
-const COMB_MAX: usize = 4096;
+/// 192 kHz 缩放与调制余量之后最长的梳状延迟。
+const COMB_MAX: usize = 8192;
 
-/// 全通延迟上限。
-const ALLPASS_MAX: usize = 1536;
+/// 全通延迟上限（覆盖至 192 kHz）。
+const ALLPASS_MAX: usize = 3072;
 
 /// 预延迟的上界（秒）：参数契约 `0…0.1`，在任何采样率下都须真正实现
 /// （T-FIX-2017036 / 裁决 4293：旧实现把缓冲钉死在 9_600 帧，192 kHz 下
@@ -58,8 +58,8 @@ pub const REVERB_LATENCY: usize = 0;
 /// 湿路径的输出微调。梳状组加四级全通扩散器有很高的谐振增益
 const WET_GAIN: f32 = 0.4;
 
-/// 从 44.1 kHz 调到最高支持采样率的缩放系数上限。
-const SR_SCALE_MAX: f32 = 96_000.0 / 44_100.0;
+/// 从 44.1 kHz 调到最高支持采样率（192 kHz）的缩放系数上限。
+const SR_SCALE_MAX: f32 = 192_000.0 / 44_100.0;
 
 /// 湿声入口一阶高通截止频率（Hz）：清理底鼓/贝斯进入 8 路梳状线堆积的低频浑浊（Abbey Road 底层保护）。
 const WET_HPF_HZ: f32 = 100.0;

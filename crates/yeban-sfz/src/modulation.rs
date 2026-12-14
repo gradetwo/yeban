@@ -507,7 +507,7 @@ pub fn tune_ratio_from_cents(cents: f32) -> f32 {
 }
 
 /// 摊平表里**烘进**一条曲线的点数上限（[`BakedCurve`]）。
-pub const MAX_BAKED_CURVE_POINTS: usize = 8;
+pub const MAX_BAKED_CURVE_POINTS: usize = 32;
 
 /// **每区域**的调制项数上限（摊平表的定长容器）。
 pub const AMPEG_MOD_CAP: usize = 21;

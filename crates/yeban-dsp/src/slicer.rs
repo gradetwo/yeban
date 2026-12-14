@@ -311,9 +311,16 @@ pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerErro
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let out_len = ((samples.len() as f64) / f64::from(rate)).floor() as usize;
+    let filtered_buf: Vec<f32>;
+    let src: &[f32] = if rate > 1.0 && samples.len() >= 4 {
+        filtered_buf = lowpass_antialias_for_varispeed(samples, rate);
+        &filtered_buf
+    } else {
+        samples
+    };
     let mut out = Vec::with_capacity(out_len);
-    let len = samples.len();
-    if len >= 4 && samples.iter().all(|s| s.is_finite()) {
+    let len = src.len();
+    if len >= 4 && src.iter().all(|s| s.is_finite()) {
         // 找到满足 base >= 1 且 base + 2 < len 的内部区间，省去逐样本 clamp 与 is_finite 分支。
         let max_interior_base = len - 3;
         let mut index = 0usize;
@@ -323,7 +330,7 @@ pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerErro
             if base >= 1 {
                 break;
             }
-            out.push(catmull_rom(samples, pos));
+            out.push(catmull_rom(src, pos));
             index += 1;
         }
         while index < out_len {
@@ -334,7 +341,7 @@ pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerErro
                 break;
             }
             let t = pos - base as f32;
-            let w = &samples[base - 1..base + 3];
+            let w = &src[base - 1..base + 3];
             let (p0, p1, p2, p3) = (w[0], w[1], w[2], w[3]);
             let t2 = t * t;
             let t3 = t2 * t;
@@ -347,15 +354,55 @@ pub fn tape_varispeed(samples: &[f32], rate: f32) -> Result<Vec<f32>, SlicerErro
             index += 1;
         }
         while index < out_len {
-            out.push(catmull_rom(samples, index as f32 * rate));
+            out.push(catmull_rom(src, index as f32 * rate));
             index += 1;
         }
     } else {
         for index in 0..out_len {
-            out.push(catmull_rom(samples, index as f32 * rate));
+            out.push(catmull_rom(src, index as f32 * rate));
         }
     }
     Ok(out)
+}
+
+/// 加速重采样（`rate > 1.0`）前的 4 阶 Butterworth 低通抗混叠预滤波（截止 `0.45 / rate` 归一化频率）。
+fn lowpass_antialias_for_varispeed(samples: &[f32], rate: f32) -> Vec<f32> {
+    const Q1: f64 = 0.541_196_100_146_197;
+    const Q2: f64 = 1.306_562_964_876_376_6;
+    let fc_norm = (0.45 / f64::from(rate)).clamp(0.01, 0.48);
+    let w0 = 2.0 * core::f64::consts::PI * fc_norm;
+    let cos_w0 = libm::cos(w0);
+    let sin_w0 = libm::sin(w0);
+    let stage = |q: f64| -> (f64, f64, f64, f64, f64) {
+        let alpha = sin_w0 / (2.0 * q);
+        let inv_a0 = 1.0 / (1.0 + alpha);
+        let b0 = (1.0 - cos_w0) * 0.5 * inv_a0;
+        let b1 = (1.0 - cos_w0) * inv_a0;
+        let b2 = b0;
+        let a1 = -2.0 * cos_w0 * inv_a0;
+        let a2 = (1.0 - alpha) * inv_a0;
+        (b0, b1, b2, a1, a2)
+    };
+    let (b0_1, b1_1, b2_1, a1_1, a2_1) = stage(Q1);
+    let (b0_2, b1_2, b2_2, a1_2, a2_2) = stage(Q2);
+    let (mut x1_1, mut x2_1, mut y1_1, mut y2_1) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+    let (mut x1_2, mut x2_2, mut y1_2, mut y2_2) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+    let mut out = Vec::with_capacity(samples.len());
+    for &s in samples {
+        let x0 = f64::from(sanitise(s));
+        let y1 = b0_1 * x0 + b1_1 * x1_1 + b2_1 * x2_1 - a1_1 * y1_1 - a2_1 * y2_1;
+        x2_1 = x1_1;
+        x1_1 = x0;
+        y2_1 = y1_1;
+        y1_1 = y1;
+        let y2 = b0_2 * y1 + b1_2 * x1_2 + b2_2 * x2_2 - a1_2 * y1_2 - a2_2 * y2_2;
+        x2_2 = x1_2;
+        x1_2 = y1;
+        y2_2 = y1_2;
+        y1_2 = y2;
+        out.push(y2 as f32);
+    }
+    out
 }
 
 /// Catmull-Rom 三次插值（`pos` 是输入坐标，`t` 是小数部分）。
@@ -392,10 +439,12 @@ pub fn apply_fades(samples: &mut [f32], sample_rate: u32) {
     let fade_in = fade_in.min(len / 2);
     let fade_out = fade_out.min(len - fade_in);
     for (index, sample) in samples.iter_mut().enumerate().take(fade_in) {
-        *sample *= (index as f32) / (fade_in as f32);
+        let t = (index as f32) / (fade_in as f32);
+        *sample *= 0.5 * (1.0 - libm::cosf(core::f32::consts::PI * t));
     }
     for index in 0..fade_out {
         let at = len - fade_out + index;
-        samples[at] *= ((fade_out - 1 - index) as f32) / (fade_out as f32);
+        let t = ((fade_out - 1 - index) as f32) / (fade_out as f32);
+        samples[at] *= 0.5 * (1.0 - libm::cosf(core::f32::consts::PI * t));
     }
 }

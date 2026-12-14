@@ -433,27 +433,35 @@ pub fn synthesize_layer(samples: &[f32], sample_rate: f32) -> Result<Vec<f32>, S
     if sample_rate <= 2.0 * LAYER_CUTOFF_HZ {
         return Err(SampleEditError::SampleRateTooLow(sample_rate));
     }
+    const BUTTERWORTH_4_Q1: f64 = 0.541_196_100_146_197;
+    const BUTTERWORTH_4_Q2: f64 = 1.306_562_964_876_376_6;
     let w0 = 2.0 * core::f64::consts::PI * f64::from(LAYER_CUTOFF_HZ) / f64::from(sample_rate);
-    let alpha = sin(w0) / (2.0 * core::f64::consts::FRAC_1_SQRT_2);
     let cos_w0 = cos(w0);
-    let inv_a0 = 1.0 / (1.0 + alpha);
-    let b0 = (1.0 + cos_w0) * 0.5 * inv_a0;
-    let b1 = -(1.0 + cos_w0) * inv_a0;
-    let b2 = b0;
-    let a1 = -2.0 * cos_w0 * inv_a0;
-    let a2 = (1.0 - alpha) * inv_a0;
+    let sin_w0 = sin(w0);
+    let hp_stage = |q: f64| -> (f64, f64, f64, f64, f64) {
+        let alpha = sin_w0 / (2.0 * q);
+        let inv_a0 = 1.0 / (1.0 + alpha);
+        let b0 = (1.0 + cos_w0) * 0.5 * inv_a0;
+        let b1 = -(1.0 + cos_w0) * inv_a0;
+        let b2 = b0;
+        let a1 = -2.0 * cos_w0 * inv_a0;
+        let a2 = (1.0 - alpha) * inv_a0;
+        (b0, b1, b2, a1, a2)
+    };
+    let (b0_1, b1_1, b2_1, a1_1, a2_1) = hp_stage(BUTTERWORTH_4_Q1);
+    let (b0_2, b1_2, b2_2, a1_2, a2_2) = hp_stage(BUTTERWORTH_4_Q2);
 
     let mut out = Vec::with_capacity(samples.len());
     let (mut s1_x1, mut s1_x2, mut s1_y1, mut s1_y2) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     let (mut s2_x1, mut s2_x2, mut s2_y1, mut s2_y2) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     for &sample in samples {
         let x0 = f64::from(sample);
-        let y1 = b0 * x0 + b1 * s1_x1 + b2 * s1_x2 - a1 * s1_y1 - a2 * s1_y2;
+        let y1 = b0_1 * x0 + b1_1 * s1_x1 + b2_1 * s1_x2 - a1_1 * s1_y1 - a2_1 * s1_y2;
         s1_x2 = s1_x1;
         s1_x1 = x0;
         s1_y2 = s1_y1;
         s1_y1 = y1;
-        let y2 = b0 * y1 + b1 * s2_x1 + b2 * s2_x2 - a1 * s2_y1 - a2 * s2_y2;
+        let y2 = b0_2 * y1 + b1_2 * s2_x1 + b2_2 * s2_x2 - a1_2 * s2_y1 - a2_2 * s2_y2;
         s2_x2 = s2_x1;
         s2_x1 = y1;
         s2_y2 = s2_y1;

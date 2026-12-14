@@ -438,6 +438,14 @@ pub fn estimate_period_tracked(
 
 /// 浊音／清音过渡淡入淡出状态。
 #[derive(Debug, Clone, Copy)]
+struct SpliceFade {
+    old_pos: f64,
+    step: f64,
+    done: usize,
+    total: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
 struct FadeState {
     /// 剩余淡入淡出采样数。
     remaining: usize,
@@ -479,6 +487,8 @@ pub struct PitchShifter {
     prev_effective_voiced: Option<bool>,
     /// 进行中的过渡淡入淡出。
     fade: Option<FadeState>,
+    /// 周期重复/删除跳变后的短 OLA 交叉淡化尾（消除周期拼接咔哒声）。
+    splice_fade: Option<SpliceFade>,
     /// 累计插入（重复）的周期数。
     inserted_total: u32,
     /// 累计删除（跳过）的周期数。
@@ -516,6 +526,7 @@ impl PitchShifter {
             pending_repeat: None,
             prev_effective_voiced: None,
             fade: None,
+            splice_fade: None,
             inserted_total: 0,
             deleted_total: 0,
             processed: 0,
@@ -551,6 +562,7 @@ impl PitchShifter {
         self.pending_repeat = None;
         self.prev_effective_voiced = None;
         self.fade = None;
+        self.splice_fade = None;
         self.inserted_total = 0;
         self.deleted_total = 0;
         self.processed = 0;
@@ -606,6 +618,7 @@ impl PitchShifter {
             total: f.total,
             from_voiced: f.from_voiced,
         });
+        self.splice_fade = None;
         self.inserted_total = 0;
         self.deleted_total = 0;
     }
@@ -792,7 +805,7 @@ impl PitchShifter {
         (output, receipt)
     }
 
-    /// 在当前读指针处读一个采样（线性插值；整数位置精确返回原值；
+    /// 在当前读指针处读一个采样（4 点 Catmull-Rom 三次插值；整数位置精确返回原值）。
     fn read_at(input: &[f32], pos: f64) -> f32 {
         if input.is_empty() {
             return 0.0;
@@ -800,20 +813,31 @@ impl PitchShifter {
         if pos <= 0.0 {
             return input[0];
         }
+        let last = input.len() - 1;
         let i = pos.floor() as usize;
-        if i >= input.len() - 1 {
-            return input[input.len() - 1];
+        if i >= last {
+            return input[last];
         }
         let t = (pos - i as f64) as f32;
         if t <= 0.0 {
             return input[i];
         }
-        input[i] * (1.0 - t) + input[i + 1] * t
+        let p0 = input[i.saturating_sub(1)];
+        let p1 = input[i];
+        let p2 = input[i + 1];
+        let p3 = input[(i + 2).min(last)];
+        let t2 = t * t;
+        let t3 = t2 * t;
+        0.5 * ((2.0 * p1)
+            + (-p0 + p2) * t
+            + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+            + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
     }
 
     /// 按当前模式产生一个移调采样：读指针前进 `ratio`，越过周期边界
     fn shifted_sample(&mut self, input: &[f32]) -> f32 {
         if self.period.is_none() {
+            self.splice_fade = None;
             let out = Self::read_at(input, self.in_pos - self.input_origin as f64);
             self.in_pos += 1.0;
             return out;
@@ -825,7 +849,20 @@ impl PitchShifter {
                 self.pending_repeat = Some(countdown);
             }
         }
-        let out = Self::read_at(input, self.in_pos - self.input_origin as f64);
+        let new_sample = Self::read_at(input, self.in_pos - self.input_origin as f64);
+        let out = if let Some(mut sf) = self.splice_fade.take() {
+            let old_sample = Self::read_at(input, sf.old_pos - self.input_origin as f64);
+            let frac = (sf.done + 1) as f32 / (sf.total + 1) as f32;
+            let w = 0.5 * (1.0 - libm::cosf(core::f32::consts::PI * frac));
+            sf.old_pos += sf.step;
+            sf.done += 1;
+            if sf.done < sf.total {
+                self.splice_fade = Some(sf);
+            }
+            old_sample * (1.0 - w) + new_sample * w
+        } else {
+            new_sample
+        };
         self.in_pos += self.ratio;
         if let Some(countdown) = self.pending_repeat.take() {
             self.pending_repeat = Some(countdown.saturating_sub(1));
@@ -840,11 +877,19 @@ impl PitchShifter {
         out
     }
 
-    /// 执行一个已确认的重复跳变：读指针后退一个整周期（重读该周期）。
+    /// 执行一个已确认的重复跳变：读指针后退一个整周期（重读该周期），并启动短 Hann OLA 淡化。
     fn execute_repeat(&mut self) {
         if let Some(p) = self.period {
+            let old_pos = self.in_pos;
             self.in_pos -= f64::from(p);
             self.inserted_total += 1;
+            let total = ((p * 0.25).round() as usize).clamp(8, 64);
+            self.splice_fade = Some(SpliceFade {
+                old_pos,
+                step: self.ratio,
+                done: 0,
+                total,
+            });
         }
     }
 
@@ -871,12 +916,21 @@ impl PitchShifter {
         }
     }
 
-    /// 跳过一个整周期（删除）：读指针前进一个周期，网格同步前进。
+    /// 跳过一个整周期（删除）：读指针前进一个周期，网格同步前进，并启动短 Hann OLA 淡化。
     fn skip_one_period(&mut self) {
         let Some(p) = self.period else {
             return;
         };
         let period = f64::from(p);
+        if self.splice_fade.is_none() {
+            let total = ((p * 0.25).round() as usize).clamp(8, 64);
+            self.splice_fade = Some(SpliceFade {
+                old_pos: self.in_pos,
+                step: self.ratio,
+                done: 0,
+                total,
+            });
+        }
         self.in_pos += period;
         self.deleted_total += 1;
         self.period_start = self.next_boundary;

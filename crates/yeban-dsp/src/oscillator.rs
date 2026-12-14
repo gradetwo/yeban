@@ -184,14 +184,23 @@ impl Wavetable {
         let n = BASE_LEN;
         let mut re = vec![0.0f64; n];
         let mut im = vec![0.0f64; n];
-        let step = cycle.len() as f64 / n as f64;
+        let cycle_len = cycle.len();
+        let step = cycle_len as f64 / n as f64;
         for (index, slot) in re.iter_mut().enumerate() {
             let position = index as f64 * step;
-            let first = (position.floor() as usize) % cycle.len();
-            let second = (first + 1) % cycle.len();
-            let fraction = position - position.floor();
-            *slot =
-                f64::from(cycle[first]) * (1.0 - fraction) + f64::from(cycle[second]) * fraction;
+            let first = (position.floor() as usize) % cycle_len;
+            let t = position - position.floor();
+            let p0 = f64::from(cycle[(first + cycle_len - 1) % cycle_len]);
+            let p1 = f64::from(cycle[first]);
+            let p2 = f64::from(cycle[(first + 1) % cycle_len]);
+            let p3 = f64::from(cycle[(first + 2) % cycle_len]);
+            let t2 = t * t;
+            let t3 = t2 * t;
+            *slot = 0.5
+                * ((2.0 * p1)
+                    + (-p0 + p2) * t
+                    + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                    + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3);
         }
 
         let mean = re.iter().sum::<f64>() / n as f64;

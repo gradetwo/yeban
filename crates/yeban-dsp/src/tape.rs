@@ -149,6 +149,10 @@ pub struct TapeSaturation {
     lp_state: [f32; 2],
     /// 湿路低通系数（`1 − exp(−2π·fc/fs)`）；旁通时不用它。
     lp_coeff: f32,
+    /// 非对称饱和湿路 DC Blocker（约 7 Hz 一阶高通，运行在 2× 过采样域）。
+    dc_x1: [f32; 2],
+    dc_y1: [f32; 2],
+    dc_r: f32,
     /// 湿路低通是否旁通（`hf_hz ≥ 20000`）。
     wet_bypass: bool,
     /// 预计算的线性输出微调增益（免每块双声道各跑一次 `db_to_gain` / `powf`）。
@@ -175,6 +179,9 @@ impl TapeSaturation {
             oversampler_r: Oversampler2x::new(),
             lp_state: [0.0; 2],
             lp_coeff: 0.0,
+            dc_x1: [0.0; 2],
+            dc_y1: [0.0; 2],
+            dc_r: 0.999_5,
             wet_bypass: true,
             trim_gain: 1.0,
             sample_rate: 0.0,
@@ -365,6 +372,8 @@ impl TapeSaturation {
         self.oversampler_l.reset();
         self.oversampler_r.reset();
         self.lp_state = [0.0; 2];
+        self.dc_x1 = [0.0; 2];
+        self.dc_y1 = [0.0; 2];
         self.idle_silent = true;
         self.delay_line = [[0.0; MOD_BUFFER_LEN]; 2];
         self.delay_pos = 0;
@@ -380,6 +389,7 @@ impl TapeSaturation {
             let os_sample_rate = 2.0 * self.sample_rate;
             self.lp_coeff =
                 1.0 - libm::expf(-2.0 * core::f32::consts::PI * self.params.hf_hz / os_sample_rate);
+            self.dc_r = libm::expf(-2.0 * core::f32::consts::PI * 7.0 / os_sample_rate);
         }
     }
 
@@ -395,10 +405,24 @@ impl TapeSaturation {
         let coeff = self.lp_coeff;
         let bypass = self.wet_bypass;
         let dry = 1.0 - mix;
+        let dc_block = asym > 0.0;
+        let dc_r = self.dc_r;
+        let mut dc_x1 = self.dc_x1[channel];
+        let mut dc_y1 = self.dc_y1[channel];
         if bypass {
             for slot in samples.iter_mut() {
                 let x = finite_or_zero(*slot);
-                let y_sat = (pade_tanh(g * (x + asym)) / g - bias) * normalise;
+                let mut y_sat = (pade_tanh(g * (x + asym)) / g - bias) * normalise;
+                if dc_block {
+                    let y_dc = y_sat - dc_x1 + dc_r * dc_y1;
+                    dc_x1 = y_sat;
+                    dc_y1 = if y_dc.abs() < f32::MIN_POSITIVE {
+                        0.0
+                    } else {
+                        y_dc
+                    };
+                    y_sat = dc_y1;
+                }
                 *slot = (dry * x + mix * y_sat) * trim;
             }
         } else {
@@ -411,11 +435,23 @@ impl TapeSaturation {
                 } else {
                     next
                 };
-                let y_sat = (pade_tanh(g * (state + asym)) / g - bias) * normalise;
+                let mut y_sat = (pade_tanh(g * (state + asym)) / g - bias) * normalise;
+                if dc_block {
+                    let y_dc = y_sat - dc_x1 + dc_r * dc_y1;
+                    dc_x1 = y_sat;
+                    dc_y1 = if y_dc.abs() < f32::MIN_POSITIVE {
+                        0.0
+                    } else {
+                        y_dc
+                    };
+                    y_sat = dc_y1;
+                }
                 *slot = (dry * x + mix * y_sat) * trim;
             }
             self.lp_state[channel] = state;
         }
+        self.dc_x1[channel] = dc_x1;
+        self.dc_y1[channel] = dc_y1;
     }
 
     /// 原地处理一个立体声块（`left.len() == right.len()`，取两者较短者）。
