@@ -157,14 +157,23 @@ pub fn wire_save_with_engine(
         // 由 apply_save_outcome 切回“已保存 …”/“保存失败 …”并清进度条。
         ui.set_save_status(crate::tr!("保存中…").into());
         ui.set_module_status_progress(0);
-        let fallback_project = port.project.borrow().clone();
+        // T-FIX-2019608：权威会话在 worker 里供工程时，UI 线程不再整份克隆
+        // fallback 工程（大工程波形峰值等都在这份克隆里）；只有本地路径才
+        // 需要这份快照隔离。
+        #[cfg(feature = "in-process-mcp")]
+        let fallback_project = authority
+            .is_none()
+            .then(|| port.project.borrow().clone());
+        #[cfg(not(feature = "in-process-mcp"))]
+        let fallback_project = Some(port.project.borrow().clone());
         let worker_graph = live_port.as_ref().map(|live| live.graph_arc());
         let worker_assets = live_port
             .as_ref()
             .map_or_else(Vec::new, |live| live.assets_for_save_shared());
         let proposals = live_port.as_ref().and_then(|live| live.proposals());
         let head = live_port.as_ref().and_then(|live| live.display().head);
-        let fingerprint = live_port.as_ref().and_then(|live| live.fingerprint());
+        // T-FIX-2019608：指纹（序列化 + SHA-256）改到 worker 里对保存快照
+        // 计算，UI 线程点击后只做廉价搬运，忙碌提示能先画出来。
         let rename_title = (was_unnamed || target_changed) && !ui.get_project_title_explicit();
         let saved_at = yeban_model::project::now_unix_ms();
         let worker_authority = authority.clone();
@@ -211,12 +220,36 @@ pub fn wire_save_with_engine(
             let (mut worker_project, worker_graph) = match authority_for_worker.as_ref() {
                 Some(authority) => match authority.project() {
                     Some(project) => (project, Some(authority.graph_arc())),
-                    None => (fallback_project, None),
+                    // 权威会话此刻无活跃工程：没有可保存的快照，如实失败，
+                    // 不拿 UI 线程的旧克隆冒充（T-FIX-2019608 起不再预克隆）。
+                    None => {
+                        SAVE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+                        let outcome = crate::save_action::SaveOutcome::Failed {
+                            stage: crate::save_action::SaveStage::Authority,
+                            kind: crate::save_action::SaveFailureKind::Other,
+                            message: "保存被拒：控制面会话此刻没有活跃工程，一个字节都没写"
+                                .to_owned(),
+                        };
+                        let _ = save_weak.upgrade_in_event_loop(move |ui| {
+                            apply_save_outcome(&ui, &outcome, rename_title);
+                            finish_save_entry(&ui, SaveEntrySignal::Failed);
+                        });
+                        return;
+                    }
                 },
-                None => (fallback_project, worker_graph),
+                None => (
+                    fallback_project.expect("本地保存路径必有 fallback 快照"),
+                    worker_graph,
+                ),
             };
             #[cfg(not(feature = "in-process-mcp"))]
-            let (mut worker_project, worker_graph) = (fallback_project, worker_graph);
+            let (mut worker_project, worker_graph) = (
+                fallback_project.expect("本地保存路径必有 fallback 快照"),
+                worker_graph,
+            );
+            // T-FIX-2019608：保存点指纹在 worker 里算（改 playhead 之前，
+            // 与旧 UI 线程口径同值），完成回执在 UI 线程登记。
+            let fingerprint = crate::undo::project_fingerprint(&worker_project).ok();
             worker_project.transport.playhead_ticks = Some(playhead_ticks);
             // 插件活实例登记表是 UI 线程 thread-local；当前产品里恒空，
             // 这里保留保存前重抓的调用点，等编辑器真正登记活实例后再改
@@ -1965,6 +1998,15 @@ pub fn apply_pending_open_project(
         state.slot.lock().ok().and_then(|mut slot| slot.take()),
         false
     );
+    // T-FIX-2019608：取消在排空前一刻也要算数——加载/预热期间点了取消，
+    // 即使结果已交回也不换工程，当前工程一位不动。
+    let outcome = match outcome {
+        OpenProjectLoadOutcome::Loaded(_) if state.cancel_requested() => {
+            let _ = state.take_prewarmed();
+            OpenProjectLoadOutcome::Cancelled
+        }
+        other => other,
+    };
     let mut ui_swapped = false;
     let mut compatibility_notice: Option<String> = None;
     let (receipt, ok) = match outcome {
@@ -2675,31 +2717,57 @@ pub(super) fn begin_open_project(
             worker_state.cancel_flag(),
             &mut on_phase,
         );
-        let outcome =
-            if worker_state.cancel_requested() {
-                OpenProjectLoadOutcome::Cancelled
-            } else {
-                match loaded {
-                    Ok(Some(document)) => {
-                        let prewarmed = crate::engine_host::EngineHost::prewarm_project_assets(
-                            &document.archive.project,
-                            &document.archive.assets,
-                            path.parent(),
-                            &|| worker_state.cancel_requested(),
-                        );
-                        if worker_state.cancel_requested() {
-                            OpenProjectLoadOutcome::Cancelled
-                        } else {
-                            worker_state.set_prewarmed(prewarmed);
-                            OpenProjectLoadOutcome::Loaded(Box::new(document))
-                        }
+        let outcome = if worker_state.cancel_requested() {
+            OpenProjectLoadOutcome::Cancelled
+        } else {
+            match loaded {
+                Ok(Some(document)) => {
+                    // T-FIX-2019608：预热（解码/烘焙/插件装载）是打开的
+                    // 长尾，旧代码整段无进度上报，进度行一停就是十几秒。
+                    // 先切到「准备界面」阶段，再起 100ms 心跳重发进度
+                    // 请求，进度行按长操作标准持续刷新；取消仍由预热
+                    // 内部的 is_cancelled 检查与排空守卫共同生效。
+                    worker_state.set_progress(crate::open::OpenLoadPhase::BuildingView, 0.9, None);
+                    let heartbeat_done =
+                        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    let heartbeat = {
+                        let done = std::sync::Arc::clone(&heartbeat_done);
+                        let weak = worker_weak.clone();
+                        std::thread::spawn(move || {
+                            while !done.load(std::sync::atomic::Ordering::SeqCst) {
+                                std::thread::sleep(std::time::Duration::from_millis(100));
+                                if done.load(std::sync::atomic::Ordering::SeqCst) {
+                                    break;
+                                }
+                                let _ = weak.upgrade_in_event_loop(|ui| {
+                                    ui.invoke_open_project_progress_requested();
+                                });
+                            }
+                        })
+                    };
+                    let prewarmed = crate::engine_host::EngineHost::prewarm_project_assets(
+                        &document.archive.project,
+                        &document.archive.assets,
+                        path.parent(),
+                        &|| worker_state.cancel_requested(),
+                    );
+                    heartbeat_done.store(true, std::sync::atomic::Ordering::SeqCst);
+                    let _ = heartbeat.join();
+                    if worker_state.cancel_requested() {
+                        OpenProjectLoadOutcome::Cancelled
+                    } else {
+                        worker_state.set_prewarmed(prewarmed);
+                        OpenProjectLoadOutcome::Loaded(Box::new(document))
                     }
-                    Ok(None) => OpenProjectLoadOutcome::Cancelled,
-                    Err(error) => OpenProjectLoadOutcome::Failed(
-                        crate::open::open_failure_message_in(&path, &error, current_language()),
-                    ),
                 }
-            };
+                Ok(None) => OpenProjectLoadOutcome::Cancelled,
+                Err(error) => OpenProjectLoadOutcome::Failed(crate::open::open_failure_message_in(
+                    &path,
+                    &error,
+                    current_language(),
+                )),
+            }
+        };
         worker_state.finish(outcome);
         let _ = worker_weak.upgrade_in_event_loop(|ui| {
             ui.invoke_open_project_drain_requested();
