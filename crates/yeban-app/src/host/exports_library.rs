@@ -2921,7 +2921,7 @@ pub(super) fn preset_list_hook() -> Option<PresetListHook> {
     PRESET_LIST_HOOK.lock().expect("预制清单接缝锁").clone()
 }
 
-/// **原生预制库的 GUI 接线（T-FIX-77）**。
+/// **原生预设库的 GUI 接线（T-FIX-77）**。
 #[cfg(feature = "in-process-mcp")]
 pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
     use std::collections::BTreeMap;
