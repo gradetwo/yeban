@@ -429,7 +429,11 @@ pub fn render_quantum(
             voice.clicks = voice.clicks.wrapping_add(1);
             next_start += 1;
         }
-        let click = if voice.strong { strong_click } else { weak_click };
+        let click = if voice.strong {
+            strong_click
+        } else {
+            weak_click
+        };
         if voice.cursor < click.len() {
             let sample = click[voice.cursor] * voice.gain;
             left[frame] += sample;

@@ -100,10 +100,10 @@ Le mode de suivi n'a pas de raccourci : le Catch classique est par défaut, et l
   \item[T] Afficher / masquer les infobulles au survol (touche directe de la couche interface, pas une entrée du tableau des stratégies).
   \item[I] Afficher / masquer l'inspecteur de gauche.
   \item[Cmd/Ctrl+F] Mettre le focus sur le champ de recherche de la barre latérale gauche.
-  \item[Cmd/Ctrl+Shift+A] Afficher les voies d'automatisation.
+  \item[Cmd/Ctrl+Shift+A] Afficher/masquer les voies d'automatisation.
   \item[P / E] Éditeur de la console inférieure (interrupteur) (P et E ont la même action).
 
-  \item[Cmd/Ctrl+Shift+B] Ouvrir le navigateur unifié (tout / instruments / effets / échantillons). (les quatre onglets, les deux critères de recherche et les états vides sont dans la sous-section du navigateur unifié du chapitre~\ref{ch:quickstart})
+  \item[Cmd/Ctrl+Shift+B] Ouvrir/fermer le navigateur unifié (tout / instruments / effets / échantillons). (les quatre onglets, les deux critères de recherche et les états vides sont dans la sous-section du navigateur unifié du chapitre~\ref{ch:quickstart})
 
 \end{description}
 
@@ -169,7 +169,7 @@ Touche & Action \\
 \texttt{Cmd/Ctrl+Alt+→} & Panoramique de la piste sélectionnée de 0.1 vers la droite (0.1 = 10 points de pourcentage dans la lecture PAN) \\
 \texttt{Cmd/Ctrl+Alt+←} & Panoramique de la piste sélectionnée de 0.1 vers la gauche (0.1 = 10 points de pourcentage dans la lecture PAN) \\
 \texttt{Cmd/Ctrl+Alt+A} & Ouvrir/fermer le tiroir IA \\
-\texttt{Cmd/Ctrl+Alt+M} & Agrandir la console en plein écran \\
+\texttt{Cmd/Ctrl+Alt+M} & Agrandir/restaurer la console \\
 \texttt{Alt+↑} & Sélectionner la piste précédente \\
 \texttt{Alt+↓} & Sélectionner la piste suivante \\
 \texttt{Cmd/Ctrl+Shift+↑} & Déplacer la piste sélectionnée d'un cran vers le haut \\
@@ -249,7 +249,7 @@ Id de commande & Nom & Catégorie & Raccourci \\
 \texttt{track-add-aux} & + Nouvelle piste de bus auxiliaire & Track & --- \\
 \texttt{track-delete} & Supprimer la piste sélectionnée & Track & --- \\
 \texttt{toggle-inspector} & Afficher / masquer l'inspecteur de piste (I) & View & I \\
-\texttt{toggle-browser} & Ouvrir le navigateur · Sons/Échantillons/Effets (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-browser} & Ouvrir/fermer le navigateur · Sons/Échantillons/Effets (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
 \texttt{toggle-automation} & Afficher / masquer les pistes d'automation (Cmd/Ctrl+Shift+A) & View & Cmd/Ctrl+Shift+A \\
 \texttt{toggle-clip-matrix} & Afficher / masquer la matrice de lancement de clips & View & --- \\
 \texttt{toggle-control-room} & Afficher / masquer la régie d'écoute (Control Room) & View & --- \\
@@ -429,7 +429,7 @@ Geste & Effet \\
 
 \section{Cartographie des sujets d'aide}
 
-\paragraph{A/B blind audition} L'écoute aveugle A/B : les deux touches [ et ] sont directionnelles, et non les deux côtés d'un même interrupteur --- [ fixe la ligne principale, ] fixe la branche de proposition IA. La proposition par défaut est le dernier état enregistré. Textes des messages (Toast, mot pour mot, en chinois) : « 暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听 » ; « 与上次保存无差异，没有可试听的内容 » ; « 还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比 ».
+\paragraph{A/B blind audition} L'écoute aveugle A/B : les deux touches [ et ] sont directionnelles, et non les deux côtés d'un même interrupteur --- [ fixe la ligne principale, ] fixe la branche de proposition IA (appuyer à nouveau sur la même touche ne change rien : déjà de ce côté = aucune action). La proposition par défaut est le dernier état enregistré. Textes des messages (Toast, mot pour mot, en chinois) : « 暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听 » ; « 与上次保存无差异，没有可试听的内容 » ; « 还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比 ».
 
 \begin{table}[htbp]
 \centering

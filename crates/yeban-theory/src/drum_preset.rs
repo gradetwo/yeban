@@ -3182,7 +3182,6 @@ pub fn kit_setup(preset: &DrumStylePreset) -> DrumKitSetup {
 }
 
 /// 电子族**逐风格**的合成参数全表（段 2）：每种风格把 14 个音色的
-
 const SYNTH_PARAM_KEYS: [&str; 85] = [
     "kick_tune_hz",
     "kick_glide_hz",

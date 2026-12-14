@@ -33,7 +33,7 @@
 补三条与容器/保存有关的失败：其一，打开报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge} 时，先对照第~\ref{ch:projects}~章的读写限额（写侧 65534 条目/单条约 4 GiB，读侧 4096 条目/单条 2 GB/总解压 8 GB）——多半是保存时落入不对称区间，须在能打开的副本上削减条目或素材后另存。其二，「不支持的压缩法」多半是工程被外部 zip/7-Zip 以 deflate 重打包过：\texttt{.yeban} 只接受 stored（方法 0），找回原始文件，不要再重打包。其三，保存报 \texttt{SaveError::Locked} 是排他写建议锁（\texttt{.yeban.lock}）被另一会话占用：等对方退出再存，不要删锁文件绕过。
 
 
-\textbf{导出无声 / 导出失败}： 播放有声但导出的文件无声或导出失败时，按顺序查：轨级静音/独奏确实影响混音导出，但主总线静音导出时被旁通、主总线独奏从不参与门控，不要把主总线当排查对象；分轨导出会清掉全部轨的静音/独奏/solo_safe，试听态根本不影响分轨导出，不要查它；输出路径是否存在、格式是否选对。不要与导出诊断包混淆：诊断包是排障\index{故障排查 (troubleshooting)}用的诊断文件（见「工程打不开」一节），这里说的是导出的作品音频本身。
+\textbf{导出无声 / 导出失败}： 播放有声但导出的文件无声或导出失败时，按顺序查：轨级静音/独奏确实影响混音导出，但主总线静音只在桌面 GUI/CLI 的导出路径里被旁通（MCP 的 \texttt{render} 不经过这条旁通）、主总线独奏从不参与门控，不要把主总线当排查对象；分轨导出会清掉全部轨的静音/独奏/solo_safe，并清空主总线上的设备（母带链），产物不含母带处理，试听态根本不影响分轨导出，不要查它；输出路径是否存在、格式是否选对。不要与导出诊断包混淆：诊断包是排障\index{故障排查 (troubleshooting)}用的诊断文件（见「工程打不开」一节），这里说的是导出的作品音频本身。
 
 \screenshot{ch11-silence-checklist}{静音排查清单在帮助面板中的呈现}
 
@@ -309,7 +309,7 @@ Windows 上若错误文本里带可识别的 HRESULT，原因会细到下面七�
   \item \textbf{缺音源救援面板与系统剪贴板}：打开工程发现缺失音源时，救援面板逐条列出缺失原因，其复制原因按钮把轨道、音源路径与每条缺样本的路径和理由写入系统剪贴板，可粘贴到别处求助；应用写系统剪贴板有两处入口：这里的「复制原因」，以及右上角提示横幅的「复制详情」；片段/音符/自动化剪贴板都在进程内（见第~\ref{ch:tracks-clips}~章）。复制失败会显示平台错误原文，可重试。 Windows 上这两处写入都置位了剪贴板排除：写出的文本不会进入 Win+V 的剪贴板历史、不上传云剪贴板，也不被剪贴板监控处理（审计 181 D1）；其它平台没有这三类机制，行为与既有实现一致。
 \end{enumerate} 关闭窗口、新建或打开另一个工程前若有未保存改动，会先出现「有未保存的改动」确认层（见第~\ref{ch:projects}~章「保存是原子的」）；选放弃项即丢弃这次改动，恢复面板不只处理崩溃与断电留下的草稿：工程重定向后、以及自动保存草稿损坏或过期需要处理时，也会打开；它也不是只在启动时扫描。面板标题是“Unsaved autosave draft detected”（检测到未保存的自动保存草稿），不是关闭/新建/打开拦截所用的“有未保存的改动”。
 
-\textbf{警告码（WarningCode）}：警告不是失败，不阻断导出或渲染；它只提示结果可能不如预期，请按码名核对后决定是否调整。18 个警告码为：\texttt{containmentOverlapNoCrossfade}, \texttt{deviceOnSilentTrack}, \texttt{exportClipping}, \texttt{exportTruePeak}, \texttt{incompleteDrumNoteMap}, \texttt{masterFaderAboveUnity}, \texttt{missingAudioAssets}, \texttt{normalizeTruePeakUnverified}, \texttt{peakAboveFullScale}, \texttt{sameNameClipExists}, \texttt{sfzCcGatedSilence}, \texttt{sfzParserWarning}, \texttt{sfzSampleBudgetTruncated}, \texttt{sfzSamplesUnreadable}, \texttt{silentSources}, \texttt{unrecognisedEffectParam}, \texttt{unroutedTracks}, \texttt{unrecognisedInstrumentParam}。权威来源是 \texttt{schemas/mcp-tools.schema.json} 的 \texttt{definitions.WarningCode}。
+\textbf{警告码（WarningCode）}：警告不是失败，不阻断导出或渲染；它只提示结果可能不如预期，请按码名核对后决定是否调整。19 个警告码为：\texttt{containmentOverlapNoCrossfade}, \texttt{deviceOnSilentTrack}, \texttt{exportClipping}, \texttt{exportTruePeak}, \texttt{incompleteDrumNoteMap}, \texttt{masterFaderAboveUnity}, \texttt{missingAudioAssets}, \texttt{normalizeTruePeakUnverified}, \texttt{peakAboveFullScale}, \texttt{sameNameClipExists}, \texttt{sfzCcGatedSilence}, \texttt{sfzParserWarning}, \texttt{sfzSampleBudgetTruncated}, \texttt{sfzSamplesUnreadable}, \texttt{sidechainEdgeSkipped}, \texttt{silentSources}, \texttt{unrecognisedEffectParam}, \texttt{unroutedTracks}, \texttt{unrecognisedInstrumentParam}。权威来源是 \texttt{schemas/mcp-tools.schema.json} 的 \texttt{definitions.WarningCode}。
 
 \subsection{诊断包内容}
 

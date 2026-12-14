@@ -252,9 +252,8 @@ pub fn generate_drum_pattern_for_role(
                         final_tick,
                         step_ticks,
                         lane.gm_key,
-                        hit_vel,
+                        hit_vel * velocity_factor,
                         step.ratchet,
-                        velocity_factor,
                         step.pitch.unwrap_or(0),
                     );
                     let lane_gains = &layer_gains[lane_idx];
@@ -265,9 +264,8 @@ pub fn generate_drum_pattern_for_role(
                                 final_tick,
                                 step_ticks,
                                 layer.gm_key,
-                                hit_vel * gain,
+                                hit_vel * gain * velocity_factor,
                                 step.ratchet,
-                                velocity_factor,
                                 0,
                             );
                         }
@@ -285,9 +283,8 @@ pub fn generate_drum_pattern_for_role(
                             base_tick + swing_delay,
                             step_ticks,
                             lane.gm_key,
-                            f64::from(velocity),
+                            f64::from(velocity) * velocity_factor,
                             1,
-                            velocity_factor,
                             0,
                         );
                     }
@@ -316,14 +313,13 @@ fn emit_step(
     gm_key: u8,
     velocity: f64,
     ratchet: u8,
-    velocity_factor: f64,
     pitch_semitones: i8,
 ) {
     let r = u64::from(ratchet.max(1));
     let sub_ticks = step_ticks / r;
     for k in 0..r {
         let ratchet_factor = 0.85 + 0.15 * (k as f64 / r as f64);
-        let scaled = (velocity * velocity_factor * ratchet_factor).round();
+        let scaled = (velocity * ratchet_factor).round();
         let v = scaled.clamp(1.0, 127.0) as u8;
         notes.push(GeneratedDrumNote {
             tick: tick + k * sub_ticks,

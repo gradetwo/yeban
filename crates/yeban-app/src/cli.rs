@@ -350,7 +350,7 @@ pub fn usage_text() -> String {
   --export-wav <path>      把当前工程**离线渲染**成音频 (默认 24-bit 立体声 WAV, 时长取工程可闻末端):
                            输出后缀决定容器: {export_suffixes} (.mp3 CBR 192 kbps /
                            .ogg Vorbis q4.0 / .flac 无损 / .bw64 BS.2088; .rf64 过后缀门
-                           但本构建无 RF64 写入器, 落盘前响亮拒绝); 音源默认
+                           但 GUI/CLI 无可选 RF64 容器, 落盘前响亮拒绝); 音源默认
                            是**引擎音源** (与实时同一条装配; 给 `--sfz` 时改用该 SFZ); 最小音源
                            (**方波 + 首尾包络**) 仅作回退/判据对照, 不是默认音源;
                            与 --export-midi 同族: 不给 --open 时导出演示工程;
@@ -4521,13 +4521,13 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("Tab → 视图切换 (仅画布聚焦)", Action::ToggleView, PhysicalKey::Tab, Modifiers::none(), true),
     sc!("Cmd/Ctrl+T → 在播放头处切分选中的片段", Action::SplitAtPlayhead, PhysicalKey::KeyT, Modifiers::command_key(), true),
     sc!("X → 混音控制台开/关", Action::ToggleMixer, PhysicalKey::KeyX, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+Shift+B → 打开统一浏览器（全部/音色/效果/采样）", Action::ToggleBrowser, PhysicalKey::KeyB, Modifiers::command_shift(), true),
+    sc!("Cmd/Ctrl+Shift+B → 打开/关闭统一浏览器（全部/音色/效果/采样）", Action::ToggleBrowser, PhysicalKey::KeyB, Modifiers::command_shift(), true),
     sc!("E → 编辑器视图切换", Action::ToggleEditor, PhysicalKey::KeyE, Modifiers::none(), true),
     sc!("P → 钢琴卷帘开/关", Action::ToggleEditor, PhysicalKey::KeyP, Modifiers::none(), true),
     sc!("C → 循环播放开关", Action::ToggleCycle, PhysicalKey::KeyC, Modifiers::none(), true),
     sc!("Enter → 回到起点", Action::GoToBeginning, PhysicalKey::Enter, Modifiers::none(), true),
     sc!("Escape → 取消", Action::Cancel, PhysicalKey::Escape, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+Shift+A → 自动化泳道显示", Action::ToggleAutomation, PhysicalKey::KeyA, Modifiers::command_shift(), true),
+    sc!("Cmd/Ctrl+Shift+A → 自动化泳道显示/隐藏", Action::ToggleAutomation, PhysicalKey::KeyA, Modifiers::command_shift(), true),
     sc!("Cmd/Ctrl+A → 全选当前卷帘作用域里的音符", Action::SelectAllNotes, PhysicalKey::KeyA, Modifiers::command_key(), true),
     sc!("Cmd/Ctrl+↑ → 音轨垂直缩小", Action::VerticalZoomOut, PhysicalKey::UpArrow, Modifiers::command_key(), true),
     sc!("Cmd/Ctrl+↓ → 音轨垂直放大", Action::VerticalZoomIn, PhysicalKey::DownArrow, Modifiers::command_key(), true),
@@ -4556,7 +4556,7 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("Cmd/Ctrl+F → 聚焦左栏搜索框", Action::FocusSidebarSearch, PhysicalKey::KeyF, Modifiers::command_key(), true),
     sc!("Z → 选区撑满视口", Action::ZoomToSelection, PhysicalKey::KeyZ, Modifiers::none(), true),
     sc!("Shift+Z → 全曲总览", Action::ZoomToFit, PhysicalKey::KeyZ, Modifiers::shift(), true),
-    sc!("Cmd/Ctrl+Alt+M → 控制台最大化", Action::ToggleConsoleMaximize, PhysicalKey::KeyM, Modifiers::command_alt(), true),
+    sc!("Cmd/Ctrl+Alt+M → 控制台最大化/还原", Action::ToggleConsoleMaximize, PhysicalKey::KeyM, Modifiers::command_alt(), true),
     sc!("Cmd/Ctrl+N → 新建空白工程", Action::NewProject, PhysicalKey::KeyN, Modifiers::command_key(), true),
     sc!("Cmd/Ctrl+Shift+N → 新建 MIDI 合成器轨", Action::NewTrack, PhysicalKey::KeyN, Modifiers::command_shift(), true),
     sc!("Cmd/Ctrl+Alt+N → 节拍器开关", Action::ToggleMetronome, PhysicalKey::KeyN, Modifiers::command_alt(), true),

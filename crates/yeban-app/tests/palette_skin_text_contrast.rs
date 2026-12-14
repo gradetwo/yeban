@@ -91,7 +91,8 @@ fn palette_light_skin_text_contrast_meets_wcag_aa() {
     //  foreground=ink-0, alternate-foreground=ink-1, control-foreground=ink-2)
     // fluent 前景为 #000000E6，按其在各底色上的合成近似取 #1a1a1a；
     // control-background 为 #FFFFFFB3，合成近似取 #ffffff（最亮、最严）。
-    let styles: [(&str, [(u8, u8, u8); 6]); 3] = [
+    type Rgb = (u8, u8, u8);
+    let styles: [(&str, [Rgb; 6]); 3] = [
         (
             "material",
             [

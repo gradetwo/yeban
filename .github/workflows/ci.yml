@@ -226,6 +226,9 @@ jobs:
           # 导入拒绝文案（T-FIX-2019487）：可导入格式只由 SUPPORTED_AUDIO_IMPORT_EXTENSIONS
           # 派生，文案不得手抄清单；漏 AIFF 或手抄回潮即红。
           python3 scripts/gates/check_import_format_copy.py
+          # ch09 快捷键叙述（T-FIX-2019497）：A/B 盲听方向性两句、IME 白名单一整段、
+          # 三个开关标签双向；九语正文与 cli.rs/slint 任一掉队即红。
+          python3 scripts/gates/check_ch09_shortcut_wording.py
 
       - name: light 档九条门禁与 CI 覆盖元判据
         run: |

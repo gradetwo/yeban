@@ -198,11 +198,11 @@ MPE 소비 매핑을 등록해야 합니다. 벤드는 센트를 그대로 보�
 
 \paragraph{그루브 템플릿 없음} 이 앱에는 그루브 템플릿 기능이 없습니다. 오디오나 클립에서 그루브를 추출할 수 없고, 템플릿 라이브러리도 없으며, 템플릿을 노트에 적용할 수도 없습니다. 가장 가까운 대안은 위의 퀀타이즈 스윙 백분율(0--100\%)로, 홀수 그리드 선을 고정 비율만큼만 늦출 뿐 연주된 구간을 노트 단위 타이밍까지 재현하지는 않습니다. 명령줄 스위치 \texttt{--migrate-groove}는 그루브와 무관합니다. 옛 Groove Web의 \texttt{.groove} 프로젝트 패키지를 \texttt{.yeban}으로 마이그레이션하는 것으로(제~\ref{ch:projects}~장 참조), 이름의 groove는 옛 제품명을 가리키며 그루브 템플릿이 아닙니다.
 
-\paragraph{MCP의 \texttt{quantizeClip}} MCP \texttt{quantizeClip}은 클립 전체 퀀타이즈이며 허용 키는 \texttt{kind}, \texttt{gridTicks}, \texttt{strengthPermille}뿐입니다. \texttt{gridTicks}는 필수이고 0이면 거부되며, \texttt{strengthPermille}는 선택으로 0--1000, 기본 1000(완전히 그리드에 붙음)입니다. 이 형태에는 \textbf{스윙 필드가 없습니다}(스윙은 위 대화상자에만 있습니다).
+\paragraph{MCP의 \texttt{quantizeClip}} MCP \texttt{quantizeClip}은 클립 전체 퀀타이즈이며 허용 키는 \texttt{kind}, \texttt{gridTicks}, \texttt{strengthPermille}, \texttt{swingPermille}입니다. \texttt{gridTicks}는 필수이고 0이면 거부되며, \texttt{strengthPermille}는 선택으로 0--1000, 기본 1000(완전히 그리드에 붙음)입니다. \texttt{swingPermille}는 선택으로 0--1000‰, 기본 0(직선)입니다. 0이 아니면 홀수 그리드 선이 \texttt{gridTicks}$\times$\texttt{swingPermille}/2000 tick만큼 뒤로 밀리며 위 대화상자와 같은 눈금입니다(드럼 머신 스윙은 500‰이 직선이므로 혼동하지 마십시오). \texttt{gridTicks} $\le 1$이면 적용되지 않습니다.
 
 \screenshot{ch04-humanize-dialog}{퀀타이즈와 휴머나이즈 대화상자: 퀀타이즈 구역에는 그리드 음표 값, 그리드 변형, 스윙, 강도가 있고, 휴머나이즈 구역에는 타이밍 지터, 벨로시티 지터, 기본 시드가 있다}
 
-퀀타이즈는 각 음표의 시작 tick만 움직입니다. 길이와 끝점은 퀀타이즈되지 않으므로 음 꼬리를 정리하는 데는 쓸 수 없습니다. 기존 마이크로타이밍은 강도에 따라 조정되며 강도 100에서는 0으로 돌아갑니다. 휴머나이즈 기본값은 타이밍 흔들림과 벨로시티 흔들림이 각각 10이고, 기본 시드는 프로젝트의 \texttt{rng\_seed}를 쓰므로 같은 시드면 같은 결과가 됩니다. 타이밍 흔들림은 마이크로타이밍만 움직이고 시작 tick은 움직이지 않습니다. MCP 면에는 클립 전체용 대응 도구가 세 가지 있습니다. \texttt{quantizeClip}은 \texttt{gridTicks}(0이 아닌 임의의 tick 수)와 \texttt{strengthPermille}만 받으며 스윙 필드가 없고 음표값 단계로 넘길 방법도 없습니다. \texttt{humanizeClip}에는 \texttt{structured} 구조화 흔들림 모델이 있습니다. \texttt{velocityShapeClip}은 벨로시티를 일괄 다듬으며 기본값은 편안 구간 65--95, 악센트 하한 101, 고스트 노트 35--50입니다.
+퀀타이즈는 각 음표의 시작 tick만 움직입니다. 길이와 끝점은 퀀타이즈되지 않으므로 음 꼬리를 정리하는 데는 쓸 수 없습니다. 기존 마이크로타이밍은 강도에 따라 조정되며 강도 100에서는 0으로 돌아갑니다. 휴머나이즈 기본값은 타이밍 흔들림과 벨로시티 흔들림이 각각 10이고, 기본 시드는 프로젝트의 \texttt{rng\_seed}를 쓰므로 같은 시드면 같은 결과가 됩니다. 타이밍 흔들림은 마이크로타이밍만 움직이고 시작 tick은 움직이지 않습니다. MCP 면에는 클립 전체용 대응 도구가 세 가지 있습니다. \texttt{quantizeClip}은 \texttt{gridTicks}(0이 아닌 임의의 tick 수), \texttt{strengthPermille}, 선택 항목 \texttt{swingPermille}(0--1000‰, 기본 0)을 받지만 음표값 단계로 넘길 방법은 없습니다. \texttt{humanizeClip}에는 \texttt{structured} 구조화 흔들림 모델이 있습니다. \texttt{velocityShapeClip}은 벨로시티를 일괄 다듬으며 기본값은 편안 구간 65--95, 악센트 하한 101, 고스트 노트 35--50입니다.
 
 터미널 화면(TUI)에는 명령이 두 개 더 있습니다. \texttt{:quantize}의 인자는 순서대로 그리드 tick(음표값 단계가 아닌 임의의 양의 tick 수, 기본값 240), 강도 0--100(기본값 100), 스윙 0--100(기본값 0)입니다. \texttt{:humanize}의 인자는 시드(기본값은 프로젝트의 \texttt{rng\_seed}), 타이밍 흔들림 tick(기본값 10), 벨로시티 흔들림 0--127(기본값 10)입니다. 둘 다 커서 위치 클립의 선택된 음표에 작용하고, 선택이 없으면 클립 전체에 작용합니다. groove 템플릿 퀀타이즈는 없습니다. 퀀타이즈에는 그리드, 강도, 스윙만 있으며 \texttt{--migrate-groove}는 옛 프로젝트 마이그레이션 스위치(제~\ref{ch:projects}~장 참조)일 뿐 퀀타이즈와 무관합니다.
 
@@ -214,7 +214,7 @@ MPE 소비 매핑을 등록해야 합니다. 벤드는 센트를 그대로 보�
 
 MCP로 클립 전체의 노트를 일괄 작업할 수 있습니다(각각 실행 취소 한 단계. 대상 클립은 최상위 \texttt{clipId}로 지정합니다):
 \begin{itemize}
-  \item \texttt{quantizeClip}: 각 노트 시작 위치를 \texttt{gridTicks}의 가장 가까운 배수에 스냅합니다. \texttt{strengthPermille} 기본값은 1000(완전 스냅)이며 마이크로 타이밍도 비례해 되돌려집니다. 스윙 매개변수가 없습니다. 스윙을 설정할 수 있는 GUI 대화상자와 비대칭입니다.
+  \item \texttt{quantizeClip}: 각 노트 시작 위치를 \texttt{gridTicks}의 가장 가까운 배수에 스냅합니다. \texttt{strengthPermille} 기본값은 1000(완전 스냅)이며 마이크로 타이밍도 비례해 되돌려집니다. 스윙은 선택 항목 \texttt{swingPermille}(0--1000‰, 기본 0=직선)로 주며 홀수 그리드 선이 \texttt{gridTicks}$\times$\texttt{swingPermille}/2000 tick 뒤로 밀립니다(GUI 대화상자와 같은 눈금). \texttt{gridTicks} $\le 1$이면 적용되지 않습니다.
   \item \texttt{humanizeClip}: 결정적인 마이크로 타이밍 지터(\texttt{timeJitterTicks}, 기본값 0)와 벨로시티 지터(\texttt{velocityJitter}, 기본값 0)를 더합니다. 시드는 필수이며 트랙마다 파생됩니다. 지터 모델은 기본값이 \texttt{uniform}(균등)입니다. \texttt{structured}는 가우스 분포, 2차 자기회귀 평활, 숨은 상태 느낌 모드, 장거리 상관의 네 층을 겹친 구조화 모델로, 조절값 기본값은 자기회귀 계수 800‰, 숨은 상태 지속 800‰, Hurst 지수 810‰, 장거리 혼합 가중치 500‰입니다.
   \item \texttt{velocityShapeClip}: 성부 역할에 따라 벨로시티를 목표 대역으로 옮깁니다. 편안 대역 기본값 65--95, 액센트 하한 기본값 101, 고스트 노트 기본값 35--50입니다. \texttt{strengthPermille} 기본값은 1000, 대역 안 \texttt{jitter}는 $\pm3$입니다. 시드는 필수이며 트랙마다 파생됩니다.
   \item \texttt{chordStaggerClip}: 같은 시작 위치의 코드 그룹 안 노트를 차례로 늦춥니다. \texttt{staggerTicks}는 명목 간격(1--240틱)이며 실제 간격은 시드에 따라 $\pm25\%$ 범위에서 달라집니다. 방향 기본값은 \texttt{up}(낮은 음 먼저)이고 \texttt{down}은 높은 음이 먼저입니다. 노트별 추가 \texttt{jitterTicks} 기본값은 0(0--240)이며 마이크로 타이밍을 거쳐 기록되고 $\pm240$ 안에 들어갑니다. 단음 그룹은 바뀌지 않습니다.

@@ -97,10 +97,10 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
   \item[T] ホバーヒントの表示切替（UI 層の直接キー、ポリシー表の項目ではない）。
   \item[I] 左インスペクターの表示切替。
   \item[Cmd/Ctrl+F] 左サイドバーの検索欄にフォーカスする。
-  \item[Cmd/Ctrl+Shift+A] オートメーションレーンを表示。
+  \item[Cmd/Ctrl+Shift+A] オートメーションレーンを表示／非表示。
   \item[P / E] 下コンソールエディター（トグル）（P と E は同じ動作）。
 
-  \item[Cmd/Ctrl+Shift+B] 統合ブラウザ（すべて／音色／エフェクト／サンプル）を開く。（4 つのタブ、2 つの検索口径、空状態は第~\ref{ch:quickstart}~章「統合ブラウザ」の節にあります）
+  \item[Cmd/Ctrl+Shift+B] 統合ブラウザ（すべて／音色／エフェクト／サンプル）を開く／閉じる。（4 つのタブ、2 つの検索口径、空状態は第~\ref{ch:quickstart}~章「統合ブラウザ」の節にあります）
 
 \end{description}
 
@@ -169,7 +169,7 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 \texttt{Cmd/Ctrl+Alt+→} & 選択トラックのパン右 0.1（0.1 = PAN 表示の 10 パーセントポイント） \\
 \texttt{Cmd/Ctrl+Alt+←} & 選択トラックのパン左 0.1（0.1 = PAN 表示の 10 パーセントポイント） \\
 \texttt{Cmd/Ctrl+Alt+A} & AI ドロワー開／閉 \\
-\texttt{Cmd/Ctrl+Alt+M} & コンソールを最大化 \\
+\texttt{Cmd/Ctrl+Alt+M} & コンソールを最大化／元に戻す \\
 \texttt{Alt+↑} & 前のトラックを選択 \\
 \texttt{Alt+↓} & 次のトラックを選択 \\
 \texttt{Cmd/Ctrl+Shift+↑} & 選択トラックを 1 段上へ移動 \\
@@ -249,7 +249,7 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 \texttt{track-add-aux} & + 新規AUXバストラック & Track & --- \\
 \texttt{track-delete} & 選択中のトラックを削除 & Track & --- \\
 \texttt{toggle-inspector} & 左チャンネルインスペクター表示切替 (I) & View & I \\
-\texttt{toggle-browser} & ブラウザを開く · サウンド/サンプル/エフェクト (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-browser} & ブラウザを開く／閉じる · サウンド/サンプル/エフェクト (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
 \texttt{toggle-automation} & オートメーションレーン表示／非表示 (Cmd/Ctrl+Shift+A) & View & Cmd/Ctrl+Shift+A \\
 \texttt{toggle-clip-matrix} & クリップ・ローンチ・マトリクス表示切替 & View & --- \\
 \texttt{toggle-control-room} & コントロールルーム表示切替 & View & --- \\
@@ -414,7 +414,7 @@ Tab の三態モデルを明示します（フォーカス分類は \texttt{inpu
 
 \section{ヘルプトピック対応表}
 
-\paragraph{A/B blind audition} A/B ブラインド試聴：[ と ] は方向性キーで、同じスイッチの両側ではありません——[ はメインラインを固定し、] は AI 提案ブランチを固定します。既定の提案は最後に保存した状態です。メッセージ原文（Toast 逐語、中国語）：「暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听」「与上次保存无差异，没有可试听的内容」「还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比」。
+\paragraph{A/B blind audition} A/B ブラインド試聴：[ と ] は方向性キーで、同じスイッチの両側ではありません——[ はメインラインを固定し、] は AI 提案ブランチを固定します（同じキーをもう一度押しても何も変わりません。すでにその側 = 動作なし）。既定の提案は最後に保存した状態です。メッセージ原文（Toast 逐語、中国語）：「暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听」「与上次保存无差异，没有可试听的内容」「还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比」。
 もう一度押すとメインラインに戻ります。
 
 \begin{table}[htbp]

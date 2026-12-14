@@ -2763,7 +2763,8 @@ pub fn new_project_target(
     path: &std::path::Path,
     confirm: impl FnOnce(&std::path::Path) -> bool,
 ) -> NewProjectTarget {
-    if !path.exists() {
+    // T-FIX-2019422：Windows 上超长 / UNC 路径要先补扩展长度前缀，否则 exists() 假阴性。
+    if !crate::path_normalize::probe(path).exists() {
         return NewProjectTarget::Create;
     }
     if confirm(path) {

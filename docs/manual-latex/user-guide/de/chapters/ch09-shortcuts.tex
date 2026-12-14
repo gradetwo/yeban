@@ -98,10 +98,10 @@ Der Folgemodus hat keine Tastenbelegung: Klassisches Catch ist Vorgabe, der Scha
   \item[I] Linken Inspektor ein-/ausblenden.
   \item[T] Hover-Hinweise ein-/ausblenden (UI-direkte Taste, kein Eintrag der Richtlinientabelle).
   \item[Cmd/Ctrl+F] Suchfeld der linken Seitenleiste fokussieren.
-  \item[Cmd/Ctrl+Shift+A] Automations-Lanes anzeigen.
+  \item[Cmd/Ctrl+Shift+A] Automations-Lanes anzeigen/ausblenden.
   \item[P / E] Editor der unteren Konsole (Schalter) (P und E sind dieselbe Aktion).
 
-  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen (Alle/Instrumente/Effekte/Samples). (vier Reiter, zwei Suchregeln und die Leerzustände stehen im Abschnitt zum einheitlichen Browser in Kapitel~\ref{ch:quickstart})
+  \item[Cmd/Ctrl+Shift+B] Den einheitlichen Browser öffnen/schließen (Alle/Instrumente/Effekte/Samples). (vier Reiter, zwei Suchregeln und die Leerzustände stehen im Abschnitt zum einheitlichen Browser in Kapitel~\ref{ch:quickstart})
 
 \end{description}
 
@@ -162,7 +162,7 @@ Taste & Aktion \\
 \texttt{Cmd/Ctrl+Alt+→} & Panning der ausgewählten Spur um 0,1 nach rechts (0,1 = 10 Prozentpunkte der PAN-Anzeige) \\
 \texttt{Cmd/Ctrl+Alt+←} & Panning der ausgewählten Spur um 0,1 nach links (0,1 = 10 Prozentpunkte der PAN-Anzeige) \\
 \texttt{Cmd/Ctrl+Alt+A} & KI-Schublade ein-/ausblenden \\
-\texttt{Cmd/Ctrl+Alt+M} & Konsole maximieren \\
+\texttt{Cmd/Ctrl+Alt+M} & Konsole maximieren/wiederherstellen \\
 \texttt{Alt+↑} & Vorherige Spur auswählen \\
 \texttt{Alt+↓} & Nächste Spur auswählen \\
 \texttt{Cmd/Ctrl+Shift+↑} & Ausgewählte Spur eine Position nach oben verschieben \\
@@ -242,7 +242,7 @@ Befehls-ID & Name & Kategorie & Kurzbefehl \\
 \texttt{track-add-aux} & + Neue Aux-Bus-Spur & Track & --- \\
 \texttt{track-delete} & Ausgewählte Spur löschen & Track & --- \\
 \texttt{toggle-inspector} & Linken Kanal-Inspektor ein-/ausblenden (I) & View & I \\
-\texttt{toggle-browser} & Browser öffnen · Sounds/Samples/Effekte (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-browser} & Browser öffnen/schließen · Sounds/Samples/Effekte (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
 \texttt{toggle-automation} & Automationsspuren ein-/ausblenden (Cmd/Ctrl+Shift+A) & View & Cmd/Ctrl+Shift+A \\
 \texttt{toggle-clip-matrix} & Clip-Launch-Matrix ein-/ausblenden & View & --- \\
 \texttt{toggle-control-room} & Control Room ein-/ausblenden & View & --- \\
@@ -414,9 +414,7 @@ Geste & Wirkung \\
 
 \section{Zuordnung zu Hilfethemen}
 
-\paragraph{A/B-Blindabhörung} A/B-Blindabhörung: Die beiden Tasten [ und ] sind richtungsgebunden, nicht zwei Seiten desselben Umschalters --- [ fixiert die Hauptlinie, ] fixiert den KI-Vorschlagszweig. Als Standardvorschlag dient der zuletzt gespeicherte Zustand. Hinweise (Toast-Texte, wörtlich, auf Chinesisch): „暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听“; „与上次保存无差异，没有可试听的内容“; „还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比“.
-\paragraph{A/B-Blindabhörung} A/B-Blindabhörung: Die beiden Tasten [ und ] schalten denselben Umschalter; erneutes Drücken kehrt zur Hauptlinie zurück.
-\paragraph{A/B-Blindabhörung} A/B-Blindabhörung: [ hält die Hauptversion und ] hält den KI-Vorschlagszweig; erneutes Drücken derselben Taste ändert nichts mehr (schon auf dieser Seite = keine Aktion).
+\paragraph{A/B-Blindabhörung} A/B-Blindabhörung: Die beiden Tasten [ und ] sind richtungsgebunden, nicht zwei Seiten desselben Umschalters --- [ fixiert die Hauptlinie, ] fixiert den KI-Vorschlagszweig (erneutes Drücken derselben Taste ändert nichts mehr: schon auf dieser Seite = keine Aktion). Als Standardvorschlag dient der zuletzt gespeicherte Zustand. Hinweise (Toast-Texte, wörtlich, auf Chinesisch): „暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听“; „与上次保存无差异，没有可试听的内容“; „还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比“.
 
 \begin{table}[htbp]
 \centering

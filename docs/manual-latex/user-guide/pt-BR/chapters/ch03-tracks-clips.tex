@@ -27,7 +27,7 @@ O menu Faixa oferece três entradas de criação:
   \item \textbf{Nova faixa de bus auxiliar}: recebe sends de outras faixas para soma e processamento em grupo.
 \end{itemize}
 
-As duas entradas de criação têm redação diferente: o menu de faixa diz ``+ Nova faixa de send auxiliar, o menu superior diz ``+ Nova faixa de bus auxiliar, e ambas criam a mesma faixa 	exttt{AuxReturn}; o volume de mixagem a chama de faixa de bus auxiliar, este capítulo de faixa de retorno auxiliar.
+As duas entradas de criação têm redação diferente: o menu de faixa diz ``+ Nova faixa de send auxiliar'', o menu superior diz ``+ Nova faixa de bus auxiliar'', e ambas criam a mesma faixa \texttt{AuxReturn}; o volume de mixagem a chama de faixa de bus auxiliar, este capítulo de faixa de retorno auxiliar.
 
 O modelo também tem uma faixa de bus master integrada (\texttt{TrackKind::Master}). Há exatamente uma no sistema:
 ela não é oferecida como entrada de criação, o menu não tem entrada para ela, e \texttt{addTrack} no lado MCP com
@@ -42,7 +42,7 @@ A letra não é um quarto tipo de faixa: a ``Lyrics timeline'' (linha do tempo d
 
 \subsection{O cabeçalho da faixa}
 
-O cabeçalho de cada faixa fica à esquerda por padrão: nome, chaves mudo/solo, volume e o botão Menu da faixa bem à frente (para criar faixas e operar a visualização do arranjo; as opções de exibição são «Igualar a altura de todas as faixas», «Mostrar/ocultar a faixa de acordes» e «Mover os cabeçalhos para a esquerda/direita», sendo que a última move o bloco inteiro de cabeçalhos para a direita — a persona Ableton já começa à direita). As operações
+O cabeçalho de cada faixa fica à esquerda por padrão: nome, chaves mudo/solo, volume (arraste na vertical para ajustar, clique duas vezes para 0 dB) e o botão Menu da faixa bem à frente (para criar faixas e operar a visualização do arranjo; as opções de exibição são «Igualar a altura de todas as faixas», «Mostrar/ocultar a faixa de acordes» e «Mover os cabeçalhos para a esquerda/direita», sendo que a última move o bloco inteiro de cabeçalhos para a direita — a persona Ableton já começa à direita). As operações
 da própria faixa (renomear, excluir, armar gravação, inserir efeitos) ficam no menu de
 contexto do cabeçalho; "Renomear a faixa atual" também está em F2. Mudo silencia a faixa. Solo não significa “ouvir só esta faixa”: quando qualquer faixa está em solo, todas as que não estão em solo nem em “solo seguro\index{solo seguro}” são silenciadas. O botão SS do cabeçalho alterna o solo seguro — a faixa continua soando enquanto outras estão em solo — e uma importação MIDI pode ativá-lo; nesse caso, clique em SS para desligar. Várias faixas podem estar em solo ao mesmo tempo e todas soam; o mudo tem prioridade sobre o solo. Mudo e solo também podem ser operados no console do Mixer (Capítulo~\ref{ch:mixer-overview}).
 
@@ -109,7 +109,7 @@ Uma faixa de pasta é ela própria uma faixa MIDI, não um contêiner puro: uma 
 
 O agrupamento e o recolhimento não têm superfície de escrita MCP: o MCP não oferece operação para definir um pai ou um estado recolhido (a cor escreve-se com \texttt{setTrackColor}, \texttt{null} apaga-a; veja a subseção de cores das faixas), portanto agrupar só se faz na interface. O ocultamento por recolhimento atua só na vista de arranjo: qualquer ancestral recolhido oculta as linhas de todas as suas faixas descendentes (\texttt{track\_hidden\_by\_folder} em \texttt{crates/yeban-app/src/bridge.rs}), mas o misturador e a vista de sessão não ocultam em sincronia, e as faixas ocultas continuam listadas lá. Ocultar significa apenas que a vista de arranjo não desenha a linha; clips, automação e som não são afetados, e a faixa continua editável pelo misturador, pela vista de sessão ou por outras entradas.
 
-No nome padrão \texttt{Folder N}, N é o número de faixas MIDI existentes mais um (\texttt{new\_track\_name}), não o nome fixo \texttt{Folder}. Uma faixa de pasta recém-criada não tem instrumento por padrão (só uma faixa MIDI nova comum recebe automaticamente um instrumento integrado); ela só soa após inserir um instrumento manualmente, embora possa conter clips e dispositivos. Recusas: sem faixa selecionada, criar uma faixa de pasta é rejeitado em voz alta e nada é criado; numa faixa raiz, mover para fora da pasta atual é um no-op silencioso (o pai já é a raiz, nada muda e nenhum erro é relatado).
+No nome padrão \texttt{Folder N}, N é o número de faixas de pasta existentes com nome padrão (\texttt{Folder} ou \texttt{Folder <número>}) mais um (\texttt{new\_track\_name}); faixas MIDI comuns não participam da numeração de pastas: com 3 faixas MIDI comuns já presentes, a primeira faixa de pasta é \texttt{Folder 1}, não \texttt{Folder 4}; faixas de pasta com nome padrão também não ocupam números MIDI comuns. Uma faixa de pasta recém-criada não tem instrumento por padrão (só uma faixa MIDI nova comum recebe automaticamente um instrumento integrado); ela só soa após inserir um instrumento manualmente, embora possa conter clips e dispositivos. Recusas: sem faixa selecionada, criar uma faixa de pasta é rejeitado em voz alta e nada é criado; numa faixa raiz, mover para fora da pasta atual é um no-op silencioso (o pai já é a raiz, nada muda e nenhum erro é relatado).
 
 \section{Criar, mover, copiar e dividir clips}
 
