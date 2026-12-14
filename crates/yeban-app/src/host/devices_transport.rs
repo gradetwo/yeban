@@ -6091,6 +6091,13 @@ pub(super) fn record_failure_human(reason: &str) -> String {
             "录音已经保存，但输入设备的音频后端报告了错误；这条 take 已留在磁盘上，请检查输入设备或音频服务后再继续录音。"
         );
     }
+    // T-FIX-2019438：权限拒绝（Windows 麦克风隐私开关）给可执行指引，
+    // 判定走引擎单份特征表；非权限错误维持下方既有文案，不误报。
+    if yeban_engine::device::is_permission_denied_error_text(reason) {
+        return crate::tr!(
+            "录音没能开始：系统拒绝了麦克风访问。打开 Windows「设置 → 隐私和安全性 → 麦克风」，开启「麦克风访问」与「让桌面应用访问你的麦克风」两个开关，然后点「刷新设备」或再按一次「录音」重试；无需重启夜半。"
+        );
+    }
     if reason.contains("重入") {
         return crate::tr!("录音已经在进行中，不用再按一次。等这一条录完再看结果。");
     }

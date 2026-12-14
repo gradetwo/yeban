@@ -5904,3 +5904,12 @@ msgstr "le renommage atomique"
 
 msgid "若插件已被扫到、但装载时被拒（不在允许根内），再把其目录加入环境变量 YEBAN_VST3_PATHS 后重启应用。"
 msgstr "Si le plug-in est déjà listé mais que le chargement est refusé (hors des racines autorisées), ajoutez son répertoire à la variable d’environnement YEBAN_VST3_PATHS puis redémarrez l’application."
+
+msgid "录音没能开始：系统拒绝了麦克风访问。打开 Windows「设置 → 隐私和安全性 → 麦克风」，开启「麦克风访问」与「让桌面应用访问你的麦克风」两个开关，然后点「刷新设备」或再按一次「录音」重试；无需重启夜半。"
+msgstr "L’enregistrement n’a pas pu démarrer : le système a refusé l’accès au microphone. Ouvrez Paramètres Windows → Confidentialité et sécurité → Microphone, activez « Accès au microphone » et « Autoriser les applications de bureau à accéder à votre microphone », puis cliquez sur « Actualiser les appareils » ou appuyez à nouveau sur « Enregistrer » ; inutile de redémarrer Yeban."
+
+msgid "输入设备枚举失败：系统拒绝了麦克风访问。打开 Windows「设置 → 隐私和安全性 → 麦克风」，开启「麦克风访问」与「让桌面应用访问你的麦克风」两个开关，然后点「刷新设备」重新枚举；无需重启夜半。"
+msgstr "L’énumération des périphériques d’entrée a échoué : le système a refusé l’accès au microphone. Ouvrez Paramètres Windows → Confidentialité et sécurité → Microphone, activez « Accès au microphone » et « Autoriser les applications de bureau à accéder à votre microphone », puis cliquez sur « Actualiser les appareils » pour énumérer à nouveau ; inutile de redémarrer Yeban."
+
+msgid "系统拒绝了设备访问"
+msgstr "Le système a refusé l’accès au périphérique"

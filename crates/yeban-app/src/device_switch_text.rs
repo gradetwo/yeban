@@ -101,6 +101,7 @@ pub fn reason_msgid_for_kind(kind: DeviceOpenFailureKind) -> &'static str {
     match kind {
         DeviceOpenFailureKind::Busy => "设备正被其他程序占用",
         DeviceOpenFailureKind::Missing => "设备不可用",
+        DeviceOpenFailureKind::PermissionDenied => "系统拒绝了设备访问",
         DeviceOpenFailureKind::Other => "后端返回错误",
     }
 }
@@ -111,6 +112,12 @@ pub fn reason_msgid_for_kind(kind: DeviceOpenFailureKind) -> &'static str {
 /// 按 `Missing` / `Busy` 分类；其余一律走通用兜底。
 #[must_use]
 pub fn reason_msgid_for(error_text: &str, kind: DeviceOpenFailureKind) -> &'static str {
+    // 权限拒绝优先（T-FIX-2019438）：文本特征与结构化分类共用引擎单份判定。
+    if kind == DeviceOpenFailureKind::PermissionDenied
+        || yeban_engine::device::is_permission_denied_error_text(error_text)
+    {
+        return "系统拒绝了设备访问";
+    }
     if let Some(code) = hresult_from_error_text(error_text) {
         let mapped = reason_msgid_for_hresult(code);
         if mapped != "后端返回错误" {
@@ -373,6 +380,38 @@ mod tests {
                 DeviceOpenFailureKind::Busy
             ),
             "设备正被其他程序占用"
+        );
+    }
+
+    #[test]
+    fn reason_maps_permission_denied_without_false_positive() {
+        // 结构化分类命中。
+        assert_eq!(
+            reason_msgid_for(
+                "audio backend error: x",
+                DeviceOpenFailureKind::PermissionDenied
+            ),
+            "系统拒绝了设备访问"
+        );
+        // 文本特征命中（后端映射成通用种类时）。
+        assert_eq!(
+            reason_msgid_for(
+                "audio backend error: E_ACCESSDENIED (0x80070005)",
+                DeviceOpenFailureKind::Other
+            ),
+            "系统拒绝了设备访问"
+        );
+        // 普通 Backend 不误报权限。
+        assert_eq!(
+            reason_msgid_for(
+                "audio backend error: boom (HRESULT 0x88890008)",
+                DeviceOpenFailureKind::Other
+            ),
+            "格式不受支持"
+        );
+        assert_eq!(
+            reason_msgid_for("audio backend error: boom", DeviceOpenFailureKind::Other),
+            "后端返回错误"
         );
     }
 

@@ -704,24 +704,106 @@ pub enum DeviceOpenFailureKind {
     Missing,
     /// 后端说设备正被其它程序占用。
     Busy,
+    /// 系统拒绝了设备访问（T-FIX-2019438：Windows 麦克风隐私开关关闭时
+    /// WASAPI 采集流打开返回 `E_ACCESSDENIED`，cpal 可能映射为
+    /// `PermissionDenied`，也可能只在错误文本里留下 HRESULT 特征）。
+    PermissionDenied,
     /// 其余失败（调用方按变体另行分流，或走通用文案）。
     Other,
 }
 
+/// 错误文本是否带**权限拒绝**特征（T-FIX-2019438）。
+///
+/// 这是权限类判定的**唯一实现**：结构化种类拿不到时（录音失败只剩
+/// 字符串原因、后端把 `E_ACCESSDENIED` 映射成通用 `BackendError`），
+/// 调用方都走这里，⛔ 不得各自再写一份特征表。只认两个确切特征——
+/// `E_ACCESSDENIED` 名字与 `0x80070005` HRESULT（大小写不敏感）；
+/// 普通后端错误文本不命中，⛔ 不误报权限。
+#[must_use]
+pub fn is_permission_denied_error_text(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("e_accessdenied") || lower.contains("0x80070005")
+}
+
 impl DeviceError {
-    /// 启动开设备失败按"忙 / 缺"二分的稳定分类（见 [`DeviceOpenFailureKind`]）。
+    /// 这个失败是否为**权限拒绝**（结构化种类或文本特征任一命中）。
+    #[must_use]
+    pub fn is_permission_denied(&self) -> bool {
+        matches!(
+            self.open_failure_kind(),
+            DeviceOpenFailureKind::PermissionDenied
+        )
+    }
+
+    /// 启动开设备失败的稳定分类（见 [`DeviceOpenFailureKind`]）。
     #[must_use]
     pub fn open_failure_kind(&self) -> DeviceOpenFailureKind {
         match self {
             DeviceError::NoDefaultOutputDevice => DeviceOpenFailureKind::Missing,
+            DeviceError::Backend(error) if error.kind() == cpal::ErrorKind::PermissionDenied => {
+                DeviceOpenFailureKind::PermissionDenied
+            }
             DeviceError::Backend(error) if error.kind() == cpal::ErrorKind::DeviceBusy => {
                 DeviceOpenFailureKind::Busy
             }
             DeviceError::Backend(error) if error.kind() == cpal::ErrorKind::DeviceNotAvailable => {
                 DeviceOpenFailureKind::Missing
             }
+            // 后端把 E_ACCESSDENIED 映射成通用种类时，文本特征兜底识别；
+            // OwnerThread 的 reason 同理（含 HRESULT 现场）。
+            DeviceError::Backend(error) if is_permission_denied_error_text(&error.to_string()) => {
+                DeviceOpenFailureKind::PermissionDenied
+            }
+            DeviceError::OwnerThread { reason } if is_permission_denied_error_text(reason) => {
+                DeviceOpenFailureKind::PermissionDenied
+            }
             _ => DeviceOpenFailureKind::Other,
         }
+    }
+}
+
+#[cfg(test)]
+mod permission_denied_tests {
+    use super::*;
+
+    /// T-FIX-2019438：文本特征命中（名字 / HRESULT，大小写不敏感）。
+    #[test]
+    fn permission_text_features_hit() {
+        assert!(is_permission_denied_error_text(
+            "audio backend error: IAudioClient::Initialize: E_ACCESSDENIED"
+        ));
+        assert!(is_permission_denied_error_text(
+            "拒绝访问（HRESULT 0x80070005）"
+        ));
+        assert!(is_permission_denied_error_text("hresult 0X80070005"));
+    }
+
+    /// 普通后端错误不误报权限。
+    #[test]
+    fn ordinary_backend_text_does_not_hit() {
+        assert!(!is_permission_denied_error_text(
+            "audio backend error: device busy (HRESULT 0x88890008)"
+        ));
+        assert!(!is_permission_denied_error_text(""));
+        assert!(!is_permission_denied_error_text("permission"));
+    }
+
+    /// OwnerThread 带 E_ACCESSDENIED 现场时分类为权限拒绝；普通现场不是。
+    #[test]
+    fn owner_thread_permission_classification() {
+        let denied = DeviceError::OwnerThread {
+            reason: "IAudioClient::Initialize: E_ACCESSDENIED (0x80070005)".to_owned(),
+        };
+        assert_eq!(
+            denied.open_failure_kind(),
+            DeviceOpenFailureKind::PermissionDenied
+        );
+        assert!(denied.is_permission_denied());
+        let ordinary = DeviceError::OwnerThread {
+            reason: "IAudioClient::Initialize: x（HRESULT 0x88890008）".to_owned(),
+        };
+        assert_eq!(ordinary.open_failure_kind(), DeviceOpenFailureKind::Other);
+        assert!(!ordinary.is_permission_denied());
     }
 }
 

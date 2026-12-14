@@ -223,6 +223,8 @@ If enumerating output devices (or input devices) fails, the panel status line sa
 
 If a device's default configuration cannot be read, the device is not dropped from the list; it is listed as degraded: ``Device degraded: ... default configuration unreadable (reason), listed by supported range / name (see debug output for details)''. A degraded device can still be opened within its supported range; see the debug output for the exact reason. Note: the messages quoted in this subsection are currently shown in Chinese regardless of the UI language; the English here translates what they say.
 
+When the Windows microphone privacy switches are off, the recording input may fail to open and input enumeration may leave only ``System default''; the failure message then names that the system denied microphone access. Open Windows Settings $\to$ Privacy \& security $\to$ Microphone, turn on both ``Microphone access'' and ``Let desktop apps access your microphone'', then click ``Refresh devices'' to enumerate again or press Record again to retry; no need to restart Yeban. Yeban does not watch for permission changes automatically, so refresh or retry manually after turning the switches on.
+
 \subsection{Device errors: the twelve cases}
 
 When a device fails to open, the app reports one of the twelve \texttt{DeviceError} cases (never a panic; all are return values). A named device that is absent never silently falls back to the default — the error always names the device:
@@ -411,7 +413,7 @@ A warning receipt is not a failure; the output is normally still produced. In st
 
 Prompt language is asymmetric by design. Device-switch failures and backend errors use the nine-language vocabulary and follow the interface language; the \texttt{DeviceError} Display text is English and appears verbatim in details; the SFZ load-failure warning is hardcoded Chinese and does not follow the interface language. Seeing English or Chinese originals does not mean the language setting is broken.
 
-Device-open failures are classified by \texttt{DeviceOpenFailureKind} into three kinds that decide the wording: \texttt{Missing} (device unavailable), \texttt{Busy} (in use by another program) and \texttt{Other} (backend returned an error). The ``in use by another program'' wording is given only for \texttt{Busy}; for \texttt{Missing} check cabling and drivers first, and for \texttt{Other} read the backend original in copy-details instead of closing other programs.
+Device-open failures are classified by \texttt{DeviceOpenFailureKind} into four kinds that decide the wording: \texttt{Missing} (device unavailable), \texttt{Busy} (in use by another program), \texttt{PermissionDenied} (the system denied device access) and \texttt{Other} (backend returned an error). The ``in use by another program'' wording is given only for \texttt{Busy}; for \texttt{Missing} check cabling and drivers first, and for \texttt{Other} read the backend original in copy-details instead of closing other programs.
 
 \section{Help Topic Mapping}
 

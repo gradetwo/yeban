@@ -225,6 +225,8 @@ Schlägt die Aufzählung der Ausgabegeräte (oder Eingabegeräte) fehl, schreibt
 
 Lässt sich die Standardkonfiguration eines Geräts nicht lesen, verschwindet das Gerät nicht aus der Liste, sondern wird als herabgestuft geführt: „Gerät herabgestuft: … Standardkonfiguration nicht lesbar (Grund), nach unterstütztem Bereich / Namen aufgeführt (Einzelheiten in der Debug-Ausgabe)“. Ein herabgestuftes Gerät lässt sich weiterhin innerhalb seines unterstützten Bereichs öffnen; den genauen Grund finden Sie in der Debug-Ausgabe. Hinweis: Die in diesem Unterabschnitt zitierten Meldungen werden derzeit unabhängig von der UI-Sprache auf Chinesisch angezeigt; das Deutsche hier übersetzt ihren Inhalt.
 
+Sind die Windows-Datenschutzschalter für das Mikrofon aus, lässt sich der Aufnahmeeingang möglicherweise nicht öffnen, und bei der Eingangsaufzählung bleibt nur „Systemstandard“ übrig; die Fehlermeldung nennt dann, dass das System den Mikrofonzugriff verweigert hat. Öffnen Sie Windows-Einstellungen $\to$ Datenschutz \& Sicherheit $\to$ Mikrofon, schalten Sie „Mikrofonzugriff“ und „Desktop-Apps den Zugriff auf Ihr Mikrofon erlauben“ ein und klicken Sie dann auf „Geräte aktualisieren“ oder drücken Sie erneut „Aufnahme“; ein Neustart von Yeban ist nicht nötig. Yeban überwacht Berechtigungsänderungen nicht automatisch, also nach dem Einschalten manuell aktualisieren oder erneut versuchen.
+
 \subsection{Gerätefehler: die zwölf Fälle}
 
 Öffnet sich ein Gerät nicht, meldet die App einen der zwölf \texttt{DeviceError}-Fälle (niemals ein Panic; alles sind Rückgabewerte). Ein namentlich gewähltes Gerät, das fehlt, fällt niemals still auf das Standardgerät zurück — der Fehler nennt immer das Gerät:
@@ -417,7 +419,7 @@ Eine Warnhinweis-Quittung ist kein Fehlschlag; das Ergebnis wird normalerweise t
 
 Die Meldungssprache ist bewusst asymmetrisch. Gerätewechsel-Fehler und Backend-Fehler nutzen das neunsprachige Vokabular und folgen der Oberflächensprache; der \texttt{DeviceError}-Display-Text ist Englisch und erscheint wörtlich in den Details; die SFZ-Ladefehler-Warnung ist fest verdrahtetes Chinesisch und folgt der Oberflächensprache nicht. Englische oder chinesische Originale bedeuten nicht, dass die Spracheinstellung defekt ist.
 
-Fehler beim Öffnen eines Geräts werden durch \texttt{DeviceOpenFailureKind} in drei Arten eingeteilt, die den Wortlaut bestimmen: \texttt{Missing} (Gerät nicht verfügbar), \texttt{Busy} (von anderem Programm belegt) und \texttt{Other} (Backend meldete einen Fehler). Der Wortlaut ``von anderem Programm belegt'' erscheint nur bei \texttt{Busy}; bei \texttt{Missing} zuerst Verkabelung und Treiber prüfen, bei \texttt{Other} das Backend-Original in den kopierten Details lesen statt andere Programme zu schließen.
+Fehler beim Öffnen eines Geräts werden durch \texttt{DeviceOpenFailureKind} in vier Arten eingeteilt, die den Wortlaut bestimmen: \texttt{Missing} (Gerät nicht verfügbar), \texttt{Busy} (von anderem Programm belegt), \texttt{PermissionDenied} (System hat Gerätezugriff verweigert) und \texttt{Other} (Backend meldete einen Fehler). Der Wortlaut ``von anderem Programm belegt'' erscheint nur bei \texttt{Busy}; bei \texttt{Missing} zuerst Verkabelung und Treiber prüfen, bei \texttt{Other} das Backend-Original in den kopierten Details lesen statt andere Programme zu schließen.
 
 \section{Zuordnung zu Hilfethemen}
 

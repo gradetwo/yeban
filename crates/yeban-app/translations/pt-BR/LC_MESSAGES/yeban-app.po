@@ -5904,3 +5904,12 @@ msgstr "renomeação atômica"
 
 msgid "若插件已被扫到、但装载时被拒（不在允许根内），再把其目录加入环境变量 YEBAN_VST3_PATHS 后重启应用。"
 msgstr "Se o plug-in já aparece na lista mas o carregamento é recusado (fora das raízes permitidas), adicione o diretório dele à variável de ambiente YEBAN_VST3_PATHS e reinicie o aplicativo."
+
+msgid "录音没能开始：系统拒绝了麦克风访问。打开 Windows「设置 → 隐私和安全性 → 麦克风」，开启「麦克风访问」与「让桌面应用访问你的麦克风」两个开关，然后点「刷新设备」或再按一次「录音」重试；无需重启夜半。"
+msgstr "A gravação não pôde começar: o sistema negou o acesso ao microfone. Abra Configurações do Windows → Privacidade e segurança → Microfone, ative “Acesso ao microfone” e “Permitir que aplicativos da área de trabalho acessem seu microfone” e depois clique em “Atualizar dispositivos” ou pressione “Gravar” novamente; não é preciso reiniciar o Yeban."
+
+msgid "输入设备枚举失败：系统拒绝了麦克风访问。打开 Windows「设置 → 隐私和安全性 → 麦克风」，开启「麦克风访问」与「让桌面应用访问你的麦克风」两个开关，然后点「刷新设备」重新枚举；无需重启夜半。"
+msgstr "A enumeração de dispositivos de entrada falhou: o sistema negou o acesso ao microfone. Abra Configurações do Windows → Privacidade e segurança → Microfone, ative “Acesso ao microfone” e “Permitir que aplicativos da área de trabalho acessem seu microfone” e depois clique em “Atualizar dispositivos” para enumerar novamente; não é preciso reiniciar o Yeban."
+
+msgid "系统拒绝了设备访问"
+msgstr "O sistema negou o acesso ao dispositivo"

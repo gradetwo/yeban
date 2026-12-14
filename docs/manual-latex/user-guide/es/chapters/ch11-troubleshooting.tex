@@ -226,6 +226,8 @@ Si la enumeración de los dispositivos de salida (o de entrada) falla, la línea
 
 Si la configuración predeterminada de un dispositivo no se puede leer, el dispositivo no desaparece de la lista; se muestra como degradado: «Dispositivo degradado: … configuración predeterminada ilegible (motivo), listado según rango admitido / nombre (véase la salida de depuración para más detalles)». Un dispositivo degradado aún se puede abrir dentro de su rango admitido; el motivo exacto está en la salida de depuración. Nota: los mensajes citados en esta subsección se muestran actualmente en chino, independientemente del idioma de la interfaz; el español aquí traduce su contenido.
 
+Cuando los interruptores de privacidad del micrófono de Windows están desactivados, la entrada de grabación puede no abrirse y la enumeración de entradas puede dejar solo «Predeterminado del sistema»; el mensaje de error indica entonces que el sistema denegó el acceso al micrófono. Abra Configuración de Windows $\to$ Privacidad y seguridad $\to$ Micrófono, active «Acceso al micrófono» y «Permitir que las aplicaciones de escritorio accedan al micrófono», y luego haga clic en «Actualizar dispositivos» para enumerar de nuevo o pulse «Grabar» otra vez; no es necesario reiniciar Yeban. Yeban no vigila automáticamente los cambios de permiso, así que actualice o reintente manualmente tras activarlos.
+
 \subsection{Errores de dispositivo: los doce casos}
 
 Cuando un dispositivo no se abre, la aplicación informa de uno de los doce casos \texttt{DeviceError} (nunca un pánico; todos son valores de retorno). Un dispositivo designado por su nombre y ausente nunca recae silenciosamente en el dispositivo predeterminado — el error siempre nombra el dispositivo:
@@ -420,7 +422,7 @@ Un recibo de advertencia no es un fallo; el resultado normalmente se produce igu
 
 El idioma de los avisos es asimétrico por diseño. Los fallos de cambio de dispositivo y errores del backend usan el vocabulario de nueve idiomas y siguen el idioma de la interfaz; el texto Display de \texttt{DeviceError} es inglés y aparece literal en los detalles; la advertencia de fallo de carga SFZ es chino codificado y no sigue el idioma de la interfaz. Ver originales en inglés o chino no significa que el ajuste de idioma esté roto.
 
-Los fallos al abrir un dispositivo se clasifican con \texttt{DeviceOpenFailureKind} en tres tipos que deciden la redacción: \texttt{Missing} (dispositivo no disponible), \texttt{Busy} (en uso por otro programa) y \texttt{Other} (el backend devolvió un error). La redacción «en uso por otro programa» solo se da para \texttt{Busy}; para \texttt{Missing} revisa primero cableado y controladores, y para \texttt{Other} lee el original del backend en copiar detalles en vez de cerrar otros programas.
+Los fallos al abrir un dispositivo se clasifican con \texttt{DeviceOpenFailureKind} en cuatro tipos que deciden la redacción: \texttt{Missing} (dispositivo no disponible), \texttt{Busy} (en uso por otro programa), \texttt{PermissionDenied} (el sistema denegó el acceso al dispositivo) y \texttt{Other} (el backend devolvió un error). La redacción «en uso por otro programa» solo se da para \texttt{Busy}; para \texttt{Missing} revisa primero cableado y controladores, y para \texttt{Other} lee el original del backend en copiar detalles en vez de cerrar otros programas.
 
 \section{Mapa de temas de ayuda}
 

@@ -5905,3 +5905,12 @@ msgstr "atomic rename"
 
 msgid "若插件已被扫到、但装载时被拒（不在允许根内），再把其目录加入环境变量 YEBAN_VST3_PATHS 后重启应用。"
 msgstr "If the plug-in is already listed but the load is refused (outside the allowed roots), add its directory to the YEBAN_VST3_PATHS environment variable and restart the app."
+
+msgid "录音没能开始：系统拒绝了麦克风访问。打开 Windows「设置 → 隐私和安全性 → 麦克风」，开启「麦克风访问」与「让桌面应用访问你的麦克风」两个开关，然后点「刷新设备」或再按一次「录音」重试；无需重启夜半。"
+msgstr "Recording could not start: the system denied microphone access. Open Windows Settings → Privacy & security → Microphone, turn on both “Microphone access” and “Let desktop apps access your microphone”, then click “Refresh devices” or press “Record” again to retry; no need to restart Yeban."
+
+msgid "输入设备枚举失败：系统拒绝了麦克风访问。打开 Windows「设置 → 隐私和安全性 → 麦克风」，开启「麦克风访问」与「让桌面应用访问你的麦克风」两个开关，然后点「刷新设备」重新枚举；无需重启夜半。"
+msgstr "Input device enumeration failed: the system denied microphone access. Open Windows Settings → Privacy & security → Microphone, turn on both “Microphone access” and “Let desktop apps access your microphone”, then click “Refresh devices” to enumerate again; no need to restart Yeban."
+
+msgid "系统拒绝了设备访问"
+msgstr "The system denied device access"

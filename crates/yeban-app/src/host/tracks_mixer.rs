@@ -5082,7 +5082,14 @@ pub(super) fn audio_panel_enumeration_notice(
                 notes.push(degraded_device_notice("输入", &degraded));
             }
         }
-        Err(error) => notes.push(format!("输入设备枚举失败：{error}")),
+        Err(error) => notes.push(if error.is_permission_denied() {
+            // T-FIX-2019438：权限类枚举失败给隐私开关指引，不只报原文。
+            crate::tr!(
+                "输入设备枚举失败：系统拒绝了麦克风访问。打开 Windows「设置 → 隐私和安全性 → 麦克风」，开启「麦克风访问」与「让桌面应用访问你的麦克风」两个开关，然后点「刷新设备」重新枚举；无需重启夜半。"
+            )
+        } else {
+            format!("输入设备枚举失败：{error}")
+        }),
     }
     notes.join(" · ")
 }

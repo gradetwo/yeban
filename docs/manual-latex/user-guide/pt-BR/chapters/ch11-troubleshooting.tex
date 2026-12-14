@@ -226,6 +226,8 @@ Se a enumeração dos dispositivos de saída (ou de entrada) falhar, a linha de 
 
 Se a configuração padrão de um dispositivo não puder ser lida, o dispositivo não some da lista; ele fica listado como degradado: «Dispositivo degradado: … configuração padrão ilegível (motivo), listado por faixa admitida / nome (veja a saída de depuração para mais detalhes)». Um dispositivo degradado ainda pode ser aberto dentro de sua faixa admitida; o motivo exato está na saída de depuração. Nota: as mensagens citadas nesta subseção são mostradas atualmente em chinês, independentemente do idioma da interface; o português aqui traduz o seu conteúdo.
 
+Quando os interruptores de privacidade do microfone do Windows estão desligados, a entrada de gravação pode não abrir e a enumeração de entradas pode deixar apenas “Padrão do sistema”; a mensagem de falha indica então que o sistema negou o acesso ao microfone. Abra Configurações do Windows $\to$ Privacidade e segurança $\to$ Microfone, ative “Acesso ao microfone” e “Permitir que aplicativos da área de trabalho acessem seu microfone” e depois clique em “Atualizar dispositivos” para enumerar novamente ou pressione “Gravar” de novo; não é preciso reiniciar o Yeban. O Yeban não monitora automaticamente mudanças de permissão, portanto atualize ou tente novamente manualmente após ativar os interruptores.
+
 \subsection{Erros de dispositivo: os doze casos}
 
 Quando um dispositivo não abre, o app informa um dos doze casos \texttt{DeviceError} (nunca um panic; todos são valores de retorno). Um dispositivo designado pelo nome e ausente nunca recai silenciosamente no dispositivo padrão — o erro sempre nomeia o dispositivo:
@@ -417,7 +419,7 @@ Um recibo de advertência não é uma falha; o resultado normalmente é produzid
 
 O idioma dos avisos é assimétrico por projeto. Falhas de troca de dispositivo e erros do backend usam o vocabulário de nove idiomas e seguem o idioma da interface; o texto Display de \texttt{DeviceError} é inglês e aparece literal nos detalhes; a advertência de falha de carga SFZ é chinês codificado e não segue o idioma da interface. Ver originais em inglês ou chinês não significa que o ajuste de idioma esteja quebrado.
 
-Falhas ao abrir dispositivo são classificadas por \texttt{DeviceOpenFailureKind} em três tipos que decidem a redação: \texttt{Missing} (dispositivo indisponível), \texttt{Busy} (em uso por outro programa) e \texttt{Other} (backend devolveu um erro). A redação «em uso por outro programa» só é dada para \texttt{Busy}; para \texttt{Missing}, verifique primeiro cabos e drivers, e para \texttt{Other}, leia o original do backend em copiar detalhes em vez de fechar outros programas.
+Falhas ao abrir dispositivo são classificadas por \texttt{DeviceOpenFailureKind} em quatro tipos que decidem a redação: \texttt{Missing} (dispositivo indisponível), \texttt{Busy} (em uso por outro programa), \texttt{PermissionDenied} (o sistema negou o acesso ao dispositivo) e \texttt{Other} (backend devolveu um erro). A redação «em uso por outro programa» só é dada para \texttt{Busy}; para \texttt{Missing}, verifique primeiro cabos e drivers, e para \texttt{Other}, leia o original do backend em copiar detalhes em vez de fechar outros programas.
 
 \section{Mapeamento de tópicos de ajuda}
 
