@@ -312,7 +312,7 @@ pub fn usage_text() -> String {
                            `process_quantum` 渲染 ⇒ 产物是「事件真的作用到合成器」的声音;
                            报告行 `poly-notes-triggered=` 是「事件到了器件」的见证;
                            **不需要**先写工程 (谱面与声音是两件事, 见下);
-                           帧数/采样率/声道/种子取 --export-wav 的默认 (8 秒 48 kHz 立体声);
+                           帧数/采样率/声道/种子取内置 WAV 导出默认 (8 秒 48 kHz 立体声);
                            与 --export-wav 共用同一个量化实现 ⇒ 产物可比
   --midi-in-track <序号|名字子串>
                            音符写进哪条 / 事件发往哪条音轨; 规则与 --midi-in 的**端口**选择
