@@ -8600,7 +8600,7 @@ pub(crate) fn apply_action_for_criteria(
     apply_engine_command(&mut context, action)
 }
 
-/// ⭐ **T-FIX-754**：预备拍档位的“下一个值”。模型支持 2 小节，UI 却只能 0⇄1
+/// ⭐ **T-FIX-754**：预备拍档位的“下一个值”，三段循环 0 → 1 → 2 → 0（2 的下一档回到 0）
 pub fn next_count_in_bars(current: u8) -> u8 {
     match current {
         0 => 1,
