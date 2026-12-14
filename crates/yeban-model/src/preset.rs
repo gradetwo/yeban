@@ -546,11 +546,11 @@ pub fn validate_preset_id(id: &str) -> Result<(), PresetError> {
 /// 判断乐器 slug 是否为内置非采样器音源（无外部 SFZ 依赖，开箱即用）。
 #[must_use]
 pub fn is_internal_instrument_slug(slug: &str) -> bool {
-    matches!(slug, "internal" | "yeban-synth" | "yeban-modal")
+    matches!(slug, "internal" | "yeban-synth" | "yeban-modal" | "yeban-drums")
 }
 
-/// 全量 40 件工厂预制的标识（10 件内置零下载音源 + 30 件已登记 SFZ 乐器）。
-pub const FACTORY_PRESET_IDS: [&str; 40] = [
+/// 全量 44 件工厂预制的标识（14 件内置零下载音源 + 30 件已登记 SFZ 乐器）。
+pub const FACTORY_PRESET_IDS: [&str; 44] = [
     // 内置合成器（yeban-synth，6 件，零下载开箱即用）
     "sys:yeban-synth:warm-analog-pad",
     "sys:yeban-synth:hollow-lead",
@@ -563,6 +563,11 @@ pub const FACTORY_PRESET_IDS: [&str; 40] = [
     "sys:yeban-modal:marimba-bar",
     "sys:yeban-modal:concert-timpani",
     "sys:yeban-modal:glass-plate",
+    // 内置合成鼓机（yeban-drums，4 件，零下载开箱即用）
+    "sys:yeban-drums:drums-808-trap",
+    "sys:yeban-drums:drums-909-techno",
+    "sys:yeban-drums:drums-lofi-dusty",
+    "sys:yeban-drums:drums-pop-punchy",
     // 30 件已登记 SFZ 采样乐器（每乐器 1 件默认耳验预制）
     "sys:salamander-grand:piano-warm-room",
     "sys:karoryfer-bigcat-cello:cello-warm-hall",
@@ -608,6 +613,7 @@ pub fn default_preset_id_for_instrument(slug: &str) -> Option<&'static str> {
     match slug {
         "yeban-synth" => Some("sys:yeban-synth:warm-analog-pad"),
         "yeban-modal" => Some("sys:yeban-modal:plucked-string"),
+        "yeban-drums" => Some("sys:yeban-drums:drums-pop-punchy"),
         "salamander-grand" => Some("sys:salamander-grand:piano-warm-room"),
         "karoryfer-bigcat-cello" => Some("sys:karoryfer-bigcat-cello:cello-warm-hall"),
         "freepats-spanish-classical-guitar" => {

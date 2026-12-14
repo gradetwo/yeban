@@ -8,11 +8,14 @@ use yeban_model::{BarGrid, PPQ, TimeSignature};
 use crate::block::{AudioBlock, DEFAULT_BLOCK_FRAMES};
 use crate::transport::Transport;
 
-/// 咔哒声的基频 (Hz)。
+/// 弱拍咔哒声的基频 (Hz)。
 pub const CLICK_HZ: f32 = 1_000.0;
 
+/// 强拍（小节第一拍）咔哒声的基频 (Hz，与弱拍拉开五度清晰区分小节头)。
+pub const STRONG_CLICK_HZ: f32 = 1_500.0;
+
 /// 咔哒声时长（毫秒）。
-pub const CLICK_MS: u32 = 4;
+pub const CLICK_MS: u32 = 12;
 
 /// 咔哒声波形的**最大**长度（帧）。
 pub const MAX_CLICK_FRAMES: usize = 1_024;
@@ -37,9 +40,15 @@ pub struct ClickWave {
 }
 
 impl ClickWave {
-    /// 按采样率构造：`len = sample_rate × CLICK_MS / 1000`（钳到 `1..=MAX_CLICK_FRAMES`）。
+    /// 按采样率构造弱拍波形：`len = sample_rate × CLICK_MS / 1000`（钳到 `1..=MAX_CLICK_FRAMES`）。
     #[must_use]
     pub fn new(sample_rate: u32) -> Self {
+        Self::new_with_hz(sample_rate, CLICK_HZ)
+    }
+
+    /// 按采样率与基频构造温润木鱼感咔哒声波形（0.4 ms 柔起振 + 指数衰减 + 轻二次谐波）。
+    #[must_use]
+    pub fn new_with_hz(sample_rate: u32, hz: f32) -> Self {
         let sample_rate = if sample_rate == 0 {
             48_000
         } else {
@@ -50,18 +59,23 @@ impl ClickWave {
             .clamp(1, MAX_CLICK_FRAMES);
         let mut samples = [0.0f32; MAX_CLICK_FRAMES];
         let span = (len - 1).max(1) as f32;
-        let mut peak = 0.0f32;
         let inv_span = 1.0 / span;
-        let omega = core::f32::consts::TAU * CLICK_HZ / sample_rate as f32;
+        let attack_frames = ((sample_rate as f32) * 0.0004).max(1.0);
+        let mut peak = 0.0f32;
+        let omega = core::f32::consts::TAU * hz / sample_rate as f32;
         let step_cos = libm::cosf(omega);
         let step_sin = libm::sinf(omega);
         let mut cos_p = 1.0f32;
         let mut sin_p = 0.0f32;
         for (index, sample) in samples[..len].iter_mut().enumerate() {
-            let one_minus_t = 1.0 - index as f32 * inv_span;
-            let envelope = one_minus_t * one_minus_t;
-            *sample = sin_p * envelope;
-            peak = peak.max(sample.abs());
+            let norm_t = index as f32 * inv_span;
+            let attack = ((index as f32 + 1.0) / attack_frames).min(1.0);
+            let decay = libm::expf(-norm_t * 6.0) * (1.0 - norm_t);
+            let harm2_decay = libm::expf(-norm_t * 13.0);
+            let sin_2p = 2.0 * sin_p * cos_p;
+            let raw = (sin_p + 0.22 * sin_2p * harm2_decay) * attack * decay;
+            *sample = raw;
+            peak = peak.max(raw.abs());
             let next_cos = cos_p * step_cos - sin_p * step_sin;
             let next_sin = sin_p * step_cos + cos_p * step_sin;
             cos_p = next_cos;
@@ -98,6 +112,7 @@ impl ClickWave {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MetronomePlan {
     click: ClickWave,
+    strong_click: ClickWave,
     ticks_per_beat: u64,
     beats_per_bar: u64,
     /// 逐小节拍号网格；`None` = 无拍号变化（渲染路径与旧实现逐字节相同）。
@@ -156,6 +171,7 @@ impl MetronomePlan {
         );
         Self {
             click: ClickWave::new(sample_rate),
+            strong_click: ClickWave::new_with_hz(sample_rate, STRONG_CLICK_HZ),
             ticks_per_beat,
             beats_per_bar,
             bar_grid,
@@ -226,10 +242,29 @@ impl MetronomePlan {
         }
     }
 
-    /// 点击波形（构造期算好；实时侧只查表）。
+    /// 弱拍点击波形（构造期算好；实时侧只查表）。
     #[must_use]
     pub const fn click(&self) -> &ClickWave {
         &self.click
+    }
+
+    /// 强拍点击波形（高五度木鱼音色，构造期算好；实时侧只查表）。
+    #[must_use]
+    pub const fn strong_click(&self) -> &ClickWave {
+        &self.strong_click
+    }
+
+    /// 该拍是否为强拍（小节第一拍）。
+    #[must_use]
+    pub fn is_strong_at(&self, tick: u64) -> bool {
+        match &self.bar_grid {
+            Some(grid) => grid.is_bar_start(tick),
+            None => {
+                self.ticks_per_beat > 0
+                    && self.beats_per_bar > 0
+                    && (tick / self.ticks_per_beat).is_multiple_of(self.beats_per_bar)
+            }
+        }
     }
 
     /// 一拍是多少 tick（`PPQ × 4 / 分母`）。
@@ -252,6 +287,8 @@ pub struct MetronomeVoice {
     cursor: usize,
     /// 当前咔哒声的增益（强/弱拍，触发时决定）。
     gain: f32,
+    /// 当前咔哒声是否为强拍（决定选 `strong_click` 还是 `click`）。
+    strong: bool,
     /// 下一个要触发的拍（tick；`0` = 从 tick 0 起的下拍）。
     next_beat_tick: u64,
     /// 累计触发过的咔哒声次数（诊断/覆盖度判据用）。
@@ -273,6 +310,7 @@ impl MetronomeVoice {
         Self {
             cursor: IDLE_CURSOR,
             gain: 0.0,
+            strong: false,
             next_beat_tick: 0,
             clicks: 0,
             pending_resync: false,
@@ -362,6 +400,7 @@ pub fn render_quantum(
 
     let mut starts = [0usize; MAX_BEATS_PER_QUANTUM];
     let mut gains = [0.0f32; MAX_BEATS_PER_QUANTUM];
+    let mut strongs = [false; MAX_BEATS_PER_QUANTUM];
     let mut count = 0usize;
     let mut tick = voice.next_beat_tick;
     while count < MAX_BEATS_PER_QUANTUM {
@@ -371,13 +410,14 @@ pub fn render_quantum(
         }
         starts[count] = usize::try_from(offset).unwrap_or(usize::MAX);
         gains[count] = plan.accent_at(tick) * plan.volume();
+        strongs[count] = plan.is_strong_at(tick);
         count += 1;
         tick = plan.next_beat_after(tick);
     }
     voice.next_beat_tick = tick;
 
-    let click = plan.click().samples();
-    let click_len = click.len();
+    let weak_click = plan.click().samples();
+    let strong_click = plan.strong_click().samples();
     let (left, right) = block.stereo_mut();
     let usable = frames.min(left.len()).min(right.len());
     let mut next_start = 0usize;
@@ -385,10 +425,12 @@ pub fn render_quantum(
         if next_start < count && starts[next_start] == frame {
             voice.cursor = 0;
             voice.gain = gains[next_start];
+            voice.strong = strongs[next_start];
             voice.clicks = voice.clicks.wrapping_add(1);
             next_start += 1;
         }
-        if voice.cursor < click_len {
+        let click = if voice.strong { strong_click } else { weak_click };
+        if voice.cursor < click.len() {
             let sample = click[voice.cursor] * voice.gain;
             left[frame] += sample;
             right[frame] += sample;

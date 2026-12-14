@@ -944,6 +944,10 @@ impl AnatomyVoice {
         if self.coef.bus_shaper_enabled {
             let k = self.coef.bus_shaper_k;
             mix = libm::tanhf(k * mix) * self.coef.bus_shaper_norm;
+        } else if mix.abs() > 0.85 {
+            // 当 grit <= 0.05 旁通失真器时，避免四层叠峰（如 somatic-808-gravity）直接冲破 0 dBFS。
+            let excess = (mix.abs() - 0.85) / 0.15;
+            mix = mix.signum() * (0.85 + 0.15 * libm::tanhf(excess));
         }
         self.expected_next_frame = frame.saturating_add(1);
         mix * fade

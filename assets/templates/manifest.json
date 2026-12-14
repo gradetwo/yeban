@@ -7,8 +7,8 @@
       "id": "template-directory-readme",
       "name": "README.md",
       "relative_path": "assets/templates/README.md",
-      "sha256": "0170ee66c808cfada321c76eeebcfc202a20245b9dfd95d20e12135390c9c274",
-      "size_bytes": 1547,
+      "sha256": "f7b3d3286793ef6558872ed29ffaf614161e0624e7ffc4c278623177ab494e5f",
+      "size_bytes": 2317,
       "license": "GPL-3.0-only",
       "author": "Yeban project contributors",
       "commercial_usable": true,
@@ -60,7 +60,122 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂工程模板；从模板新建时以未命名副本打开，不写回本文件。"
+    },
+    {
+      "id": "factory-guofeng-pop-starter",
+      "name": "国风弹拨骨架",
+      "name_i18n": {
+        "zh": "国风弹拨骨架",
+        "en": "Guofeng Pop Plucked Starter",
+        "de": "Guofeng-Pop-Zupfinstrument-Vorlage",
+        "fr": "Squelette Pop Guofeng cordes pincées",
+        "es": "Base Pop Guofeng de cuerdas pulsadas",
+        "pt-BR": "Base Pop Guofeng de cordas dedilhadas",
+        "ja": "国風ポップ撥弦スターター",
+        "ko": "국풍 팝 발현 스타터",
+        "ru": "Основа поп-гофэн со щипковыми"
+      },
+      "relative_path": "assets/templates/国风/国风流行/国风弹拨骨架.yeban",
+      "sha256": "6cdc19d067b729df3ed54c5a097536f284293c34bb1fc65a3f115358afe19b23",
+      "size_bytes": 37370,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "零下载多轨工厂工程模板；从模板新建时以未命名副本打开，不写回本文件。"
+    },
+    {
+      "id": "factory-pop-ballad-starter",
+      "name": "流行抒情骨架",
+      "name_i18n": {
+        "zh": "流行抒情骨架",
+        "en": "Pop Ballad Starter",
+        "de": "Pop-Ballade-Vorlage",
+        "fr": "Squelette Ballade Pop",
+        "es": "Base de Balada Pop",
+        "pt-BR": "Base de Balada Pop",
+        "ja": "ポップ・バラード・スターター",
+        "ko": "팝 발라드 스타터",
+        "ru": "Основа поп-баллады"
+      },
+      "relative_path": "assets/templates/流行/抒情流行/流行抒情骨架.yeban",
+      "sha256": "d82b788aef340fd2a8d3156e57e52ca81df1fc1086d2776105258ff7039aa53c",
+      "size_bytes": 31084,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "零下载多轨工厂工程模板；从模板新建时以未命名副本打开，不写回本文件。"
+    },
+    {
+      "id": "factory-lofi-beat-starter",
+      "name": "Lo-Fi 节奏骨架",
+      "name_i18n": {
+        "zh": "Lo-Fi 节奏骨架",
+        "en": "Lo-Fi Beat Starter",
+        "de": "Lo-Fi-Beat-Vorlage",
+        "fr": "Squelette Beat Lo-Fi",
+        "es": "Base de Beat Lo-Fi",
+        "pt-BR": "Base de Beat Lo-Fi",
+        "ja": "Lo-Fi ビート・スターター",
+        "ko": "Lo-Fi 비트 스타터",
+        "ru": "Основа Lo-Fi бита"
+      },
+      "relative_path": "assets/templates/电子/Lo-Fi/Lo-Fi 节奏骨架.yeban",
+      "sha256": "70ccdcc38d84fb1fa4dc095e6697a802b2afd0112ca786d12a95c6c2597e527a",
+      "size_bytes": 31989,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "零下载多轨工厂工程模板；从模板新建时以未命名副本打开，不写回本文件。"
+    },
+    {
+      "id": "factory-synthwave-starter",
+      "name": "合成器浪潮骨架",
+      "name_i18n": {
+        "zh": "合成器浪潮骨架",
+        "en": "Synthwave Starter",
+        "de": "Synthwave-Vorlage",
+        "fr": "Squelette Synthwave",
+        "es": "Base de Synthwave",
+        "pt-BR": "Base de Synthwave",
+        "ja": "シンセウェーブ・スターター",
+        "ko": "신스웨이브 스타터",
+        "ru": "Основа синтвейва"
+      },
+      "relative_path": "assets/templates/电子/Synthwave/合成器浪潮骨架.yeban",
+      "sha256": "2cc802d78c09370210dbc787b0fa0d20d47a7d4d6b983f5754b2eb64e055c58a",
+      "size_bytes": 32760,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "零下载多轨工厂工程模板；从模板新建时以未命名副本打开，不写回本文件。"
+    },
+    {
+      "id": "factory-techno-groove-starter",
+      "name": "Techno 律动骨架",
+      "name_i18n": {
+        "zh": "Techno 律动骨架",
+        "en": "Techno Groove Starter",
+        "de": "Techno-Groove-Vorlage",
+        "fr": "Squelette Groove Techno",
+        "es": "Base de Groove Techno",
+        "pt-BR": "Base de Groove Techno",
+        "ja": "テクノ・グルーヴ・スターター",
+        "ko": "테크노 그루브 스타터",
+        "ru": "Основа техно-грува"
+      },
+      "relative_path": "assets/templates/电子/Techno/Techno 律动骨架.yeban",
+      "sha256": "5168a5314f64370653b34bbb2cbd16456f6f507b6435b8c23dd80fb612bfad2b",
+      "size_bytes": 24255,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "零下载多轨工厂工程模板；从模板新建时以未命名副本打开，不写回本文件。"
     }
   ],
-  "note": "工厂工程模板：README 与两个入门模板（单轨键盘、鼓机）。每个 .yeban 作为独立 item 登记许可证与 SHA-256，与其它资产同口径；工厂模板名随界面语言本地化（name_i18n，九语闭集，zh 为原文名），读取侧缺失译文时回退 name 并响亮记诊断。模板从“从模板新建”入口以未命名副本打开，原文件不回写。"
+  "note": "工厂工程模板：README 与 7 个零下载模板（2 个单轨入门 + 5 个多轨曲风骨架）。每个 .yeban 作为独立 item 登记许可证与 SHA-256，与其它资产同口径；工厂模板名随界面语言本地化（name_i18n，九语闭集，zh 为原文名），读取侧缺失译文时回退 name 并响亮记诊断。模板从“从模板新建”入口以未命名副本打开，原文件不回写。"
 }

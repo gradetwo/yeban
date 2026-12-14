@@ -80,8 +80,8 @@ impl ModulationParams {
             ModulationKind::Vibrato => Self {
                 kind,
                 rate_hz: 5.0,
-                depth_ms: 4.0,
-                delay_ms: 5.0,
+                depth_ms: 0.7,
+                delay_ms: 3.0,
                 feedback: 0.0,
                 mix: 1.0,
                 stereo_phase: 0.0,

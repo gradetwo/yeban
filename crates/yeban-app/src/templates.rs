@@ -1420,16 +1420,16 @@ mod tests {
             .iter()
             .filter_map(|item| item.get("name_i18n").and_then(|table| table.as_object()))
             .collect();
-        assert_eq!(tables.len(), 2, "两条工厂模板都要登记 name_i18n");
+        assert_eq!(tables.len(), 7, "七条工厂模板都要登记 name_i18n");
         for lang in Language::ALL {
             let labels = row_labels(&listing, lang);
-            assert_eq!(labels.len(), 2, "{lang:?}: {labels:?}");
+            assert_eq!(labels.len(), 7, "{lang:?}: {labels:?}");
             for (label, table) in labels.iter().zip(&tables) {
                 let key = name_i18n_key(lang);
                 assert_eq!(label, table[key].as_str().expect("translation"), "{lang:?}");
                 if lang != Language::ZhCn {
                     assert!(
-                        !label.contains('单') && !label.contains('鼓'),
+                        !label.contains('单') && !label.contains('鼓') && !label.contains('骨'),
                         "{lang:?}: {label}"
                     );
                 }

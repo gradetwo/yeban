@@ -1,0 +1,256 @@
+{
+  "format": 1,
+  "id": "sys:yeban-drums:drums-lofi-dusty",
+  "name": "Drums Lo-Fi Dusty",
+  "instrument": "yeban-drums",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": -1.0,
+    "hpf": {
+      "freq_hz": 36.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.6,
+      "low_freq": 95.0,
+      "mid_gain": 0.8,
+      "mid_freq": 950.0,
+      "mid_q": 0.9,
+      "high_gain": -2.8,
+      "high_freq": 6200.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -16.0,
+      "ratio": 2.8,
+      "knee_db": 8.0,
+      "detector_s": 0.008,
+      "attack_s": 0.02,
+      "release_s": 0.16,
+      "makeup_db": 1.2
+    },
+    "dyn_eq": {
+      "freq_hz": 300.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 0.92,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 130.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [
+    {
+      "aux": "Room",
+      "gain_db": -15.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "磁带暖度",
+      "value": 0.6,
+      "mappings": []
+    },
+    {
+      "name": "小房间",
+      "value": 0.45,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "tape_drive": 0.36,
+    "tape_mix": 0.55,
+    "tape_trim_db": -1.0,
+    "tape_hf_hz": 8500.0
+  },
+  "reverb": {
+    "reverb_size": 0.46,
+    "reverb_damp": 0.72,
+    "reverb_wet": 0.18,
+    "reverb_predelay_s": 0.012,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 0.85,
+    "reverb_duck": 0.18
+  },
+  "devices": [
+    {
+      "id": "01JYEBAF000000000000000003",
+      "name": "Yeban Drum Kit (Lo-Fi Dusty)",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "kick_note",
+          "value": 36.0
+        },
+        {
+          "name": "snare_note",
+          "value": 38.0
+        },
+        {
+          "name": "closed_hat_note",
+          "value": 42.0
+        },
+        {
+          "name": "open_hat_note",
+          "value": 46.0
+        },
+        {
+          "name": "clap_note",
+          "value": 39.0
+        },
+        {
+          "name": "rim_note",
+          "value": 37.0
+        },
+        {
+          "name": "tom_low_note",
+          "value": 43.0
+        },
+        {
+          "name": "tom_mid_note",
+          "value": 45.0
+        },
+        {
+          "name": "tom_high_note",
+          "value": 48.0
+        },
+        {
+          "name": "crash_note",
+          "value": 49.0
+        },
+        {
+          "name": "ride_note",
+          "value": 51.0
+        },
+        {
+          "name": "cowbell_note",
+          "value": 56.0
+        },
+        {
+          "name": "shaker_note",
+          "value": 82.0
+        },
+        {
+          "name": "bass808_note",
+          "value": 35.0
+        },
+        {
+          "name": "kick_style",
+          "value": 1.0
+        },
+        {
+          "name": "anatomy_softness",
+          "value": 0.5
+        },
+        {
+          "name": "anatomy_click_amount",
+          "value": 0.42
+        },
+        {
+          "name": "anatomy_tame_highs",
+          "value": 0.62
+        },
+        {
+          "name": "anatomy_grit",
+          "value": 0.24
+        },
+        {
+          "name": "anatomy_boom_to_where",
+          "value": 0.42
+        },
+        {
+          "name": "anatomy_hit_skin",
+          "value": 0.85
+        },
+        {
+          "name": "anatomy_rumble",
+          "value": 0.16
+        },
+        {
+          "name": "anatomy_base_pitch_hz",
+          "value": 56.0
+        },
+        {
+          "name": "anatomy_volume",
+          "value": 0.96
+        },
+        {
+          "name": "snare_tone_hz",
+          "value": 172.0
+        },
+        {
+          "name": "snare_noise_lowpass_hz",
+          "value": 6200.0
+        },
+        {
+          "name": "snare_noise_decay_s",
+          "value": 0.16
+        },
+        {
+          "name": "snare_level",
+          "value": 0.84
+        },
+        {
+          "name": "hihat_lowpass_hz",
+          "value": 7500.0
+        },
+        {
+          "name": "hihat_level",
+          "value": 0.74
+        },
+        {
+          "name": "hihat_closed_decay_s",
+          "value": 0.055
+        },
+        {
+          "name": "hihat_pan",
+          "value": 0.14
+        },
+        {
+          "name": "rim_level",
+          "value": 0.8
+        },
+        {
+          "name": "rim_pan",
+          "value": -0.16
+        },
+        {
+          "name": "shaker_level",
+          "value": 0.72
+        },
+        {
+          "name": "shaker_pan",
+          "value": 0.24
+        },
+        {
+          "name": "crash_level",
+          "value": 0.55
+        },
+        {
+          "name": "master_level",
+          "value": 0.82
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

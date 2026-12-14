@@ -42,8 +42,8 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌，全量 40 件）。
-const FACTORY_PRESETS: [(&str, &str); 40] = [
-    // 10 件内置零下载音源（PolySynth x6 + Modal x4）
+const FACTORY_PRESETS: [(&str, &str); 44] = [
+    // 14 件内置零下载音源（PolySynth x6 + Modal x4 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
         include_str!("../../../../assets/presets/synth-warm-analog-pad.json"),
@@ -83,6 +83,23 @@ const FACTORY_PRESETS: [(&str, &str); 40] = [
     (
         "sys:yeban-modal:glass-plate",
         include_str!("../../../../assets/presets/modal-glass-plate.json"),
+    ),
+    // 内置合成鼓机（yeban-drums，4 件，零下载开箱即用）
+    (
+        "sys:yeban-drums:drums-808-trap",
+        include_str!("../../../../assets/presets/drums-808-trap.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-909-techno",
+        include_str!("../../../../assets/presets/drums-909-techno.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-lofi-dusty",
+        include_str!("../../../../assets/presets/drums-lofi-dusty.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-pop-punchy",
+        include_str!("../../../../assets/presets/drums-pop-punchy.json"),
     ),
     // 30 件已登记 SFZ 乐器
     (
@@ -1716,6 +1733,8 @@ pub fn build_save_preset(
                     let lower = d.name.to_ascii_lowercase();
                     if lower.contains("modal") || d.params.iter().any(|p| p.name.starts_with("modal_")) {
                         Some("yeban-modal")
+                    } else if lower.contains("drum") || d.params.iter().any(|p| p.name == "kick_note") {
+                        Some("yeban-drums")
                     } else if lower.contains("synth") || d.params.iter().any(|p| p.name.starts_with("synth_")) {
                         Some("yeban-synth")
                     } else {
@@ -2385,7 +2404,7 @@ mod tests {
     #[test]
     fn all_40_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 40, "expected 40 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 44, "expected 44 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS.iter().copied().collect();
         let mut seen = BTreeSet::new();
         let mut internal_count = 0usize;
@@ -2397,7 +2416,7 @@ mod tests {
             assert!(parsed.strip.is_object(), "factory preset {} must include strip", parsed.id);
             assert!(parsed.mix.is_some(), "factory preset {} must include mix (pan)", parsed.id);
             assert!(seen.insert(parsed.id.clone()), "duplicate factory preset id: {}", parsed.id);
-            if parsed.instrument == "yeban-synth" || parsed.instrument == "yeban-modal" {
+            if parsed.instrument == "yeban-synth" || parsed.instrument == "yeban-modal" || parsed.instrument == "yeban-drums" {
                 internal_count += 1;
                 assert!(parsed.instrument_sfz.is_empty(), "internal preset {} must not require SFZ", parsed.id);
                 let track_id = EntityId::new();
@@ -2410,7 +2429,7 @@ mod tests {
                 assert!(!parsed.instrument_sfz.is_empty(), "SFZ preset {} must declare instrument_sfz", parsed.id);
             }
         }
-        assert_eq!(internal_count, 10, "expected 10 zero-download internal presets");
+        assert_eq!(internal_count, 14, "expected 14 zero-download internal presets");
         assert_eq!(sfz_count, 30, "expected 30 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
         assert_eq!(actual, expected, "FACTORY_PRESETS must match FACTORY_PRESET_IDS 1-to-1");
