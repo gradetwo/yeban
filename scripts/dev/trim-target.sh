@@ -16,7 +16,7 @@
 # | 类别 | 删了之后 |
 # | :--- | :--- |
 # | `*.rcgu.o`（中间对象） | 下次编译要重编那些 crate；已链接的二进制不受影响 |
-# | `deps/` 下**无扩展名**的文件（已链接的测试/示例二进制） | 下次跑测试要**重新链接**；编译缓存（`.rlib`/`.rmeta`）仍在 ⇒ ⛔ 不是全量重编 |
+# | `deps/` 或 `build/*/*/out/` 下**无扩展名**的可执行文件（已链接的测试/示例/产品二进制，排除 `build_script_*`） | 下次跑测试要**重新链接**；编译缓存（`.rlib`/`.rmeta`）仍在 ⇒ ⛔ 不是全量重编 |
 # | `examples/`（示例程序） | 重编即可，产品不用 |
 # | `incremental/`（增量缓存） | 只影响增量编译速度 |
 #
@@ -83,9 +83,21 @@ df_before="$(df -h "$target" | awk 'NR==2 {print $4}')"
 
 # 1) 中间对象
 rcgu_n="$(find "$target" -name '*.rcgu.o' -type f 2>/dev/null | wc -l | tr -d ' ')"
-# 2) 已链接的测试/示例二进制：deps 顶层、无扩展名、且是**可执行**文件
+# 2) 已链接的测试/示例/产品二进制：
+#    - 旧布局：target/debug/deps 顶层无扩展名可执行文件
+#    - Cargo 1.100+ build-dir 布局：target/debug/build/<pkg>/<hash>/out/<bin>（排除 build_script_* / build-script-*，不碰含点号的 .rlib/.rmeta/.so/.dylib/.a/.d）
+#    - target/debug 顶层无扩展名可执行硬链接（与 build/*/out 同步释放 inode，避免只删一处不还盘）
 linked_list="$(mktemp)"
-find "$target/debug/deps" -maxdepth 1 -type f ! -name '*.*' -perm -u+x 2>/dev/null > "$linked_list"
+if [ -d "$target/debug/deps" ]; then
+    find "$target/debug/deps" -maxdepth 1 -type f ! -name '*.*' -perm -u+x 2>/dev/null >> "$linked_list"
+fi
+if [ -d "$target/debug/build" ]; then
+    find "$target/debug/build" -mindepth 4 -maxdepth 4 -path '*/out/*' -type f ! -name '*.*' -perm -u+x \
+        ! -name 'build_script_*' ! -name 'build-script-*' 2>/dev/null >> "$linked_list"
+fi
+if [ -d "$target/debug" ]; then
+    find "$target/debug" -maxdepth 1 -type f ! -name '*.*' -perm -u+x 2>/dev/null >> "$linked_list"
+fi
 linked_n="$(wc -l < "$linked_list" | tr -d ' ')"
 # 3) 示例程序目录
 has_examples=0
