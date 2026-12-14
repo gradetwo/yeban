@@ -31,6 +31,7 @@ arrangement-melody-job
 arrangement-melody-mistakes
 arrangement-melody-rhythm
 arrangement-melody-yeban
+arrangement-meter-map
 arrangement-motif
 arrangement-overview-exercise
 arrangement-pad
@@ -60,6 +61,8 @@ arrangement-structure-map
 arrangement-structure-mistakes
 arrangement-structure-yeban
 arrangement-synth-params
+arrangement-tempo-map
+arrangement-tempo-meter
 arrangement-textures
 arrangement-three-pass
 arrangement-timbre-layering
@@ -284,6 +287,7 @@ audio-import-place
 audio-receipt-honesty
 audio-trim-fade
 automation-edit-curve
+automation-macro-cascade
 automation-show-lanes
 automation-target-binding
 automation-write-modes
@@ -303,12 +307,11 @@ export-stems-receipt
 export-wav-dialog
 export-wav-receipt
 getting-started-install
-getting-started-onboarding
-getting-started-uninstall
 interface-arrangement
 interface-console
 interface-inspector-library
 interface-transport
+getting-started-uninstall
 mixer-channel-strip
 mixer-control-room
 mixer-insert-chain
@@ -412,9 +415,15 @@ arrangement-genres-density
 arrangement-genres-range
 arrangement-genres-texture
 arrangement-genres-why
+clipboard-in-process
+drag-import
 drum-generation
+export-adm-metadata
 export-logic-als
+export-lyrics-markers
 export-midi-import
+file-association
+getting-started-upgrade
 iconic-drum-707
 iconic-drum-808
 iconic-drum-909
@@ -462,6 +471,7 @@ music-theory-section-function
 music-theory-seventh-chords
 music-theory-voice-leading-chords
 plugins-ara-panel
+roll-pitch-correction
 sfz-sample-library
 instrument-path-comparison
 synth-path-comparison

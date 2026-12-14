@@ -177,6 +177,7 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("arrangement-melody-mistakes"),
     HelpAnchor::external("arrangement-melody-rhythm"),
     HelpAnchor::external("arrangement-melody-yeban"),
+    HelpAnchor::external("arrangement-meter-map"),
     HelpAnchor::external("arrangement-motif"),
     HelpAnchor::external("arrangement-overview-exercise"),
     HelpAnchor::external("arrangement-pad"),
@@ -206,6 +207,8 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("arrangement-structure-mistakes"),
     HelpAnchor::external("arrangement-structure-yeban"),
     HelpAnchor::external("arrangement-synth-params"),
+    HelpAnchor::external("arrangement-tempo-map"),
+    HelpAnchor::external("arrangement-tempo-meter"),
     HelpAnchor::external("arrangement-textures"),
     HelpAnchor::external("arrangement-three-pass"),
     HelpAnchor::external("arrangement-timbre-layering"),
@@ -735,6 +738,35 @@ mod tests {
                 .filter(|row| row.anchor == anchor)
                 .count();
             assert_eq!(hits, 1, "锚点 {anchor} 在 HELP_ANCHORS 里出现 {hits} 次");
+        }
+    }
+
+    /// 外部主题锚点快照必须与注册表逐条、逐序一致。
+    ///
+    /// 快照是外部工具读注册表的唯一入口：少一行意味着注册表新加的锚点没人认领，
+    /// 多一行意味着注册表删掉了手册仍在链接的主题。两者都要响亮失败。
+    #[test]
+    fn anchor_fixture_tracks_registry() {
+        const FIXTURE: &str = include_str!("../tests/fixtures/manual_anchors_349.txt");
+        let listed: Vec<&str> = FIXTURE
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect();
+        let registered: Vec<&str> = HELP_ANCHORS
+            .iter()
+            .filter(|row| row.status == HelpTopicStatus::External)
+            .map(|row| row.anchor)
+            .collect();
+        assert_eq!(
+            listed.len(),
+            registered.len(),
+            "快照 {} 行，注册表外部主题 {} 条",
+            listed.len(),
+            registered.len()
+        );
+        for (index, (got, want)) in listed.iter().zip(&registered).enumerate() {
+            assert_eq!(got, want, "快照第 {} 行与注册表不一致", index + 1);
         }
     }
 }
