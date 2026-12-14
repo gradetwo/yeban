@@ -650,14 +650,11 @@ impl Generator {
         }
     }
 
-    /// gate_on 当前 `burst_index` 对应的那一个 onset。
+    /// gate_on 当前 `burst_index` 对应的那一个 onset（无清零重触发，避免 1 样本跌零咔嗒）。
     fn gate_clap_onset(&mut self) {
         if self.burst_index + 1 >= self.bursts {
-            self.burst_env.reset();
-            self.tail_env.reset();
             self.tail_env.gate_on();
         } else {
-            self.burst_env.reset();
             self.burst_env.gate_on();
         }
     }
@@ -909,6 +906,36 @@ mod poly_blep_tests {
         assert!(
             e_blep < e_naive * 0.25,
             "PolyBLEP 应显著压低高频方波的基频以下折返混叠能量: blep={e_blep}, naive={e_naive}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod clap_clickless_tests {
+    use super::Generator;
+    use crate::drums::{DrumKitParams, VOICE_CLAP};
+
+    #[test]
+    fn clap_burst_retrigger_preserves_continuous_envelope_without_zero_drop() {
+        let sr = 48_000.0_f32;
+        let mut kit = DrumKitParams::default();
+        kit.clap.bursts = 4;
+        kit.clap.burst_spacing_s = 0.010; // 480 samples
+        kit.clap.burst_decay_s = 0.040; // 远大于间隔，确保重触发时包络仍在较高电平
+        kit.clap.attack_s = 0.002;
+        let mut clap_gen = Generator::new(VOICE_CLAP, &kit, sr, 7, 1.0, 1.0);
+        let spacing = clap_gen.spacing_frames as usize;
+        // 推进到第 2 个 burst 边界前 1 帧，记录包络
+        for _ in 0..spacing {
+            let _ = clap_gen.next();
+        }
+        let env_before = clap_gen.burst_env.value().max(clap_gen.tail_env.value());
+        assert!(env_before > 0.1, "边界前包络应仍在衰减中: {env_before}");
+        let _ = clap_gen.next(); // 触发第 2 个 burst
+        let env_after = clap_gen.burst_env.value().max(clap_gen.tail_env.value());
+        assert!(
+            env_after >= env_before,
+            "无咔嗒重触发不应跌回 0（before={env_before:.4}, after={env_after:.4}）"
         );
     }
 }

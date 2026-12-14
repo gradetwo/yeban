@@ -110,10 +110,12 @@ impl Default for NoiseParams {
 /// 噪声源状态（一台器件一个实例，无共享状态）。
 #[derive(Clone, Debug)]
 pub struct NoiseSource {
-    /// 唯一的随机源（种子见 [`NoiseParams::seed`]）。
+    /// 左/右声道独立确定性随机源（均由 [`NoiseParams::seed`] 派生，避免单 xorshift 相邻相关）。
     rng: Rng,
-    /// 粉红滤波状态（`NoiseGen` 的 Kellet 近似；白噪声样本由本器件喂入）。
-    pink: NoiseGen,
+    rng_r: Rng,
+    /// 左右声道独立粉红滤波状态（去相关立体声底噪；白噪声样本由本器件分别喂入）。
+    pink_l: NoiseGen,
+    pink_r: NoiseGen,
     /// 左声道爆裂包络（衰减中的事件尾巴）。
     crackle_l: f32,
     /// 右声道爆裂包络。
@@ -127,11 +129,16 @@ impl NoiseSource {
     #[must_use]
     pub fn new(params: NoiseParams) -> Self {
         let seed = params.seed_u32();
-        let mut pink = NoiseGen::new();
-        pink.set_colour(NoiseColour::Pink);
+        let mut pink_l = NoiseGen::new();
+        pink_l.set_colour(NoiseColour::Pink);
+        let mut pink_r = NoiseGen::new();
+        pink_r.set_colour(NoiseColour::Pink);
+        let right_seed = seed.wrapping_mul(0x9E37_79B9) ^ 0x6A09_E667;
         Self {
             rng: Rng::new(seed),
-            pink,
+            rng_r: Rng::new(right_seed),
+            pink_l,
+            pink_r,
             crackle_l: 0.0,
             crackle_r: 0.0,
             seed,
@@ -141,8 +148,11 @@ impl NoiseSource {
     /// 以新种子重播种并清空全部状态（粉红滤波与爆裂包络）。
     pub fn reseed(&mut self, seed: u32) {
         self.seed = seed;
+        let right_seed = seed.wrapping_mul(0x9E37_79B9) ^ 0x6A09_E667;
         self.rng = Rng::new(seed);
-        self.pink.reset();
+        self.rng_r = Rng::new(right_seed);
+        self.pink_l.reset();
+        self.pink_r.reset();
         self.crackle_l = 0.0;
         self.crackle_r = 0.0;
     }
@@ -181,11 +191,20 @@ impl NoiseSource {
         let white_gain = (1.0 - params.color) * params.level;
         let pink_gain = params.color * PINK_NORM * params.level;
         for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-            let w = self.rng.next_bipolar();
-            let pink = self.pink.process(w, sr);
-            let cont = w * white_gain + pink * pink_gain;
+            let wl = self.rng.next_bipolar();
+            let wr = self.rng_r.next_bipolar();
+            let pink_l = self.pink_l.process(wl, sr);
+            let pink_r = self.pink_r.process(wr, sr);
+            let cont_l = wl * white_gain + pink_l * pink_gain;
+            let cont_r = wr * white_gain + pink_r * pink_gain;
             self.crackle_l *= decay;
+            if self.crackle_l.abs() < f32::MIN_POSITIVE {
+                self.crackle_l = 0.0;
+            }
             self.crackle_r *= decay;
+            if self.crackle_r.abs() < f32::MIN_POSITIVE {
+                self.crackle_r = 0.0;
+            }
             if crackle {
                 if self.rng.next_unit() < event_p {
                     let amp = 0.35 + 0.65 * self.rng.next_unit();
@@ -196,9 +215,9 @@ impl NoiseSource {
                     };
                     self.crackle_l += params.crackle_level * amp * sign;
                 }
-                if self.rng.next_unit() < event_p {
-                    let amp = 0.35 + 0.65 * self.rng.next_unit();
-                    let sign = if self.rng.next_unit() < 0.5 {
+                if self.rng_r.next_unit() < event_p {
+                    let amp = 0.35 + 0.65 * self.rng_r.next_unit();
+                    let sign = if self.rng_r.next_unit() < 0.5 {
                         -1.0
                     } else {
                         1.0
@@ -206,8 +225,8 @@ impl NoiseSource {
                     self.crackle_r += params.crackle_level * amp * sign;
                 }
             }
-            *l += cont + self.crackle_l;
-            *r += cont + self.crackle_r;
+            *l += cont_l + self.crackle_l;
+            *r += cont_r + self.crackle_r;
         }
     }
 }
@@ -215,5 +234,68 @@ impl NoiseSource {
 impl Default for NoiseSource {
     fn default() -> Self {
         Self::new(NoiseParams::DEFAULT)
+    }
+}
+
+#[cfg(test)]
+mod stereo_and_denormal_tests {
+    use super::{NoiseParams, NoiseSource};
+
+    #[test]
+    fn stereo_continuous_noise_is_decorrelated_and_deterministic() {
+        let params = NoiseParams {
+            level: 0.5,
+            color: 0.8,
+            crackle_density: 0.0,
+            crackle_level: 0.0,
+            seed: 42.0,
+        };
+        let n = 48_000usize;
+        let mut l1 = vec![0.0_f32; n];
+        let mut r1 = vec![0.0_f32; n];
+        let mut src = NoiseSource::new(params);
+        src.process_in_place(&mut l1, &mut r1, params, 48_000.0);
+
+        // 统计左右相关系数应接近 0（真去相关立体声），而不是 1.0（单声道塌陷）
+        let mut dot = 0.0_f64;
+        let mut e_l = 0.0_f64;
+        let mut e_r = 0.0_f64;
+        for (&a, &b) in l1.iter().zip(r1.iter()) {
+            dot += f64::from(a) * f64::from(b);
+            e_l += f64::from(a) * f64::from(a);
+            e_r += f64::from(b) * f64::from(b);
+        }
+        let corr = (dot / (e_l * e_r).sqrt()).abs();
+        assert!(
+            corr < 0.15,
+            "立体声连续底噪应去相关（|corr| < 0.15），实际 {corr:.4}"
+        );
+
+        // reset 后逐位复现
+        src.reset();
+        let mut l2 = vec![0.0_f32; n];
+        let mut r2 = vec![0.0_f32; n];
+        src.process_in_place(&mut l2, &mut r2, params, 48_000.0);
+        assert_eq!(l1, l2);
+        assert_eq!(r1, r2);
+    }
+
+    #[test]
+    fn crackle_decay_flushes_denormals_to_exact_zero() {
+        let mut src = NoiseSource::new(NoiseParams::DEFAULT);
+        src.crackle_l = 1.0;
+        src.crackle_r = -1.0;
+        let params = NoiseParams {
+            level: 0.0,
+            color: 0.0,
+            crackle_density: 1.0e-12, // 极低密度，仅触发衰减分支
+            crackle_level: 0.5,
+            seed: 1.0,
+        };
+        let mut l = vec![0.0_f32; 8192];
+        let mut r = vec![0.0_f32; 8192];
+        src.process_in_place(&mut l, &mut r, params, 48_000.0);
+        assert_eq!(src.crackle_l, 0.0, "crackle_l 衰减后应精确归零而非次正规数");
+        assert_eq!(src.crackle_r, 0.0, "crackle_r 衰减后应精确归零而非次正规数");
     }
 }

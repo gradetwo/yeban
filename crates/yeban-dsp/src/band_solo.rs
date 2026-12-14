@@ -24,9 +24,9 @@ pub fn band_q(band: usize) -> Option<f32> {
     Some(fc / (hi - lo))
 }
 
-/// 立体声带通独奏滤波器（监听侧，一只实例同时滤左右声道）。
+/// 立体声四阶带通独奏滤波器（两节级联，每侧滚降 12 dB/oct，中心恒 0 dB）。
 pub struct BandSoloFilter {
-    filter: Biquad,
+    filters: [Biquad; 2],
     sample_rate: f32,
     band: Option<usize>,
 }
@@ -41,7 +41,7 @@ impl BandSoloFilter {
             DEFAULT_SAMPLE_RATE_HZ
         };
         Self {
-            filter: Biquad::identity(),
+            filters: [Biquad::identity(); 2],
             sample_rate,
             band: None,
         }
@@ -71,17 +71,19 @@ impl BandSoloFilter {
     fn rebuild_for_band(&mut self, band: usize) {
         let Some(fc) = band_center_hz(band) else {
             self.band = None;
-            self.filter = Biquad::identity();
+            self.filters = [Biquad::identity(); 2];
             return;
         };
         let Some(q) = band_q(band) else {
             self.band = None;
-            self.filter = Biquad::identity();
+            self.filters = [Biquad::identity(); 2];
             return;
         };
         let fc = fc.clamp(1.0, self.sample_rate * 0.499);
-        self.filter.bandpass(self.sample_rate, fc, q);
-        self.filter.clear_state();
+        for filter in &mut self.filters {
+            filter.bandpass(self.sample_rate, fc, q);
+            filter.clear_state();
+        }
     }
 
     /// 当前独奏的频段（`None` = 未激活，直通）。
@@ -100,7 +102,7 @@ impl BandSoloFilter {
     pub fn set_band(&mut self, band: Option<usize>) {
         let Some(band) = band.filter(|&b| b < BAND_SOLO_COUNT) else {
             self.band = None;
-            self.filter = Biquad::identity();
+            self.filters = [Biquad::identity(); 2];
             return;
         };
         self.band = Some(band);
@@ -113,7 +115,8 @@ impl BandSoloFilter {
             return;
         }
         let frames = left.len().min(right.len());
-        if self.filter.is_state_zero()
+        if self.filters[0].is_state_zero()
+            && self.filters[1].is_state_zero()
             && left[..frames].iter().all(|&s| s.to_bits() == 0)
             && right[..frames].iter().all(|&s| s.to_bits() == 0)
         {
@@ -125,7 +128,8 @@ impl BandSoloFilter {
         for sample in &mut right[..frames] {
             *sample = crate::meter::sanitize_sample(*sample);
         }
-        self.filter.process_in_place(left, right, frames);
+        self.filters[0].process_in_place(left, right, frames);
+        self.filters[1].process_in_place(left, right, frames);
     }
 
     /// 当前系数在 `freq_hz` 处的幅频响应（dB；未激活时为 0 dB）。
@@ -134,7 +138,30 @@ impl BandSoloFilter {
         if self.band.is_none() {
             0.0
         } else {
-            self.filter.response_db(freq_hz, self.sample_rate)
+            self.filters[0].response_db(freq_hz, self.sample_rate)
+                + self.filters[1].response_db(freq_hz, self.sample_rate)
         }
+    }
+}
+
+#[cfg(test)]
+mod fourth_order_isolation_tests {
+    use super::{BandSoloFilter, band_center_hz};
+
+    #[test]
+    fn fourth_order_band_solo_keeps_unity_at_center_and_deeply_rejects_out_of_band() {
+        let mut solo = BandSoloFilter::new(48_000.0);
+        solo.set_band(Some(3)); // Mid band
+        let fc = band_center_hz(3).expect("band 3 exists");
+        let at_center = solo.response_db(fc);
+        let decade_above = solo.response_db((fc * 10.0).min(20_000.0));
+        assert!(
+            at_center.abs() < 0.05,
+            "四阶带通中心频率应保持 0 dB 单位增益，实际 {at_center:.4} dB"
+        );
+        assert!(
+            decade_above < -32.0,
+            "四阶带通十倍频程外衰减应深于 -32 dB（双节级联 12 dB/oct），实际 {decade_above:.2} dB"
+        );
     }
 }
