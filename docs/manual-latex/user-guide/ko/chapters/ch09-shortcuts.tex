@@ -21,7 +21,7 @@ Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움�
 
 \subsection{표준 표기법과 플랫폼별 치환}
 
-이 표는 크로스 플랫폼 표준 표기인 \texttt{Cmd/Ctrl+}를 유지한다. macOS에서는 \texttt{Cmd+}로, 그 외 플랫폼에서는 \texttt{Ctrl+}로 표시된다. 즉 Windows의 \texttt{Ctrl+S}와 macOS의 \texttt{Cmd+S}는 동일한 표준 바인딩이다. Windows에서 \texttt{Win+X}는 위 \texttt{Ctrl+X}와 같은 분기를 탑니다: \texttt{input.rs}의 \texttt{Modifiers::command()}는 \texttt{ctrl || meta}이고 Windows의 meta는 Win 키이므로, \texttt{Cmd/Ctrl+X} 행은 \texttt{Win+X}로도 같이 동작합니다(시스템이 예약한 조합 제외). ``(not implemented)''로 표시된 키는 바인딩되어 동작으로 해석되지만 호스트에 아직 구현이 없어 입력을 거부하는 상태이며, 키 자체가 고장 난 것이 아니다. 이 버전에는 더 이상 미구현 항목이 없으며, 표에는 현재 그 표시가 붙은 행이 없습니다.
+이 표는 크로스 플랫폼 표준 표기인 \texttt{Cmd/Ctrl+}를 유지한다. macOS에서는 \texttt{Cmd+}로, 그 외 플랫폼에서는 \texttt{Ctrl+}로 표시된다. 즉 Windows의 \texttt{Ctrl+S}와 macOS의 \texttt{Cmd+S}는 동일한 표준 바인딩이다. \texttt{input.rs}의 \texttt{Modifiers::command()}는 플랫폼 배타로 바뀌었습니다(순수 판정 \texttt{command\_for(macos)}는 macOS에서 \texttt{Cmd}의 meta 비트만, 그 밖의 플랫폼에서는 \texttt{Ctrl}의 ctrl 비트만 받습니다). Win 키의 meta는 더 이상 세지 않으므로 \texttt{Win+X}는 명령 단축키를 전혀 발동하지 않습니다. \texttt{Cmd/Ctrl+X} 행은 Windows/Linux에서는 \texttt{Ctrl+X}로만, macOS에서는 \texttt{Cmd+X}로만 동작합니다(시스템이 예약한 조합 제외). ``(not implemented)''로 표시된 키는 바인딩되어 동작으로 해석되지만 호스트에 아직 구현이 없어 입력을 거부하는 상태이며, 키 자체가 고장 난 것이 아니다. 이 버전에는 더 이상 미구현 항목이 없으며, 표에는 현재 그 표시가 붙은 행이 없습니다.
 
 macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다. 이 장의 단축키\index{단축키 (keyboard shortcuts)}를 쓰려면 \texttt{Fn}을 함께 누르거나, 시스템 설정에서 「F1, F2 등의 키를 표준 기능 키로 사용」을 켜십시오.
 

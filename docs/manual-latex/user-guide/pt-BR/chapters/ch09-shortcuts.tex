@@ -35,7 +35,7 @@ as operações de alta frequência por fluxo de trabalho.
 
 A tabela mantém a forma canônica multiplataforma \texttt{Cmd/Ctrl+}: no macOS ela é
 renderizada como \texttt{Cmd+}; nas demais plataformas, como \texttt{Ctrl+}. Assim,
-\texttt{Ctrl+S} no Windows e \texttt{Cmd+S} no macOS são a mesma vinculação canônica. No Windows, \texttt{Win+X} segue o mesmo ramo que \texttt{Ctrl+X} acima: \texttt{Modifiers::command()} de \texttt{input.rs} é \texttt{ctrl || meta}, e no Windows meta é a tecla Win, então toda linha \texttt{Cmd/Ctrl+X} também dispara com \texttt{Win+X} (exceto combinações reservadas pelo sistema). Uma
+\texttt{Ctrl+S} no Windows e \texttt{Cmd+S} no macOS são a mesma vinculação canônica. \texttt{Modifiers::command()} de \texttt{input.rs} passa a ser exclusivo de plataforma (o predicado puro \texttt{command\_for(macos)} aceita o bit meta do \texttt{Cmd} só no macOS e o bit ctrl do \texttt{Ctrl} nas demais), então o meta da tecla Win deixa de contar e \texttt{Win+X} não dispara nenhum atalho de comando: uma linha \texttt{Cmd/Ctrl+X} só dispara com \texttt{Ctrl+X} no Windows/Linux e com \texttt{Cmd+X} no macOS (exceto combinações reservadas pelo sistema). Uma
 tecla marcada como ``(não implementado)'' está vinculada e resolve para uma ação, mas o host
 ainda não tem implementação e rejeita o pressionamento — a tecla não está quebrada. Nesta versão já não há entradas não implementadas; a tabela não contém atualmente nenhuma linha com essa marca.
 

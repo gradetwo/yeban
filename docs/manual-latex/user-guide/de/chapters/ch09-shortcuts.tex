@@ -34,7 +34,7 @@ die kanonische Tastennotation erklären und häufige Vorgänge nach Arbeitsablau
 
 Die Tabelle behält die plattformübergreifende kanonische Form \texttt{Cmd/Ctrl+}: Unter macOS wird sie
 als \texttt{Cmd+} dargestellt, anderswo als \texttt{Ctrl+}. Also sind \texttt{Ctrl+S} unter Windows
-und \texttt{Cmd+S} unter macOS dieselbe kanonische Bindung. Unter Windows nimmt \texttt{Win+X} denselben Zweig wie \texttt{Ctrl+X} oben: \texttt{Modifiers::command()} in \texttt{input.rs} ist \texttt{ctrl || meta}, und unter Windows ist meta die Win-Taste; jede Zeile \texttt{Cmd/Ctrl+X} löst daher auch mit \texttt{Win+X} aus (vom System reservierte Kombinationen ausgenommen). Eine mit „(nicht
+und \texttt{Cmd+S} unter macOS dieselbe kanonische Bindung. \texttt{Modifiers::command()} in \texttt{input.rs} ist jetzt plattformexklusiv (das reine Prädikat \texttt{command\_for(macos)} akzeptiert das meta-Bit von \texttt{Cmd} nur unter macOS und sonst das ctrl-Bit von \texttt{Ctrl}); das meta der Win-Taste zählt nicht mehr, \texttt{Win+X} löst also keinen Befehlskurzbefehl aus: eine Zeile \texttt{Cmd/Ctrl+X} löst unter Windows/Linux nur mit \texttt{Ctrl+X} und unter macOS nur mit \texttt{Cmd+X} aus (vom System reservierte Kombinationen ausgenommen). Eine mit „(nicht
 implementiert)“ markierte Taste ist gebunden und löst eine Aktion auf, aber der Host hat noch keine Implementierung
 und weist den Tastendruck ab — die Taste ist nicht defekt. In dieser Version gibt es keine nicht implementierten Einträge mehr; die Tabelle enthält derzeit keine Zeile mit dieser Markierung.
 

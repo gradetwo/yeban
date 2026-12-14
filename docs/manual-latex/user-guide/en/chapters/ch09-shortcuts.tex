@@ -34,7 +34,7 @@ explain the canonical key notation, and pick out high-frequency operations by wo
 
 The table keeps the cross-platform canonical form \texttt{Cmd/Ctrl+}: on macOS it
 renders as \texttt{Cmd+}, elsewhere as \texttt{Ctrl+}. So \texttt{Ctrl+S} on Windows
-and \texttt{Cmd+S} on macOS are the same canonical binding. On Windows \texttt{Win+X} takes the same branch as \texttt{Ctrl+X} above: \texttt{Modifiers::command()} in \texttt{input.rs} is \texttt{ctrl || meta}, and on Windows meta is the Win key, so every \texttt{Cmd/Ctrl+X} row also fires with \texttt{Win+X} (combinations reserved by the system excepted). If a key is ever marked
+and \texttt{Cmd+S} on macOS are the same canonical binding. \texttt{Modifiers::command()} in \texttt{input.rs} is now platform-exclusive (the pure predicate \texttt{command\_for(macos)} accepts the meta bit of \texttt{Cmd} on macOS only and the ctrl bit of \texttt{Ctrl} everywhere else), so the Win key's meta no longer counts and \texttt{Win+X} fires no command shortcut: a \texttt{Cmd/Ctrl+X} row fires only with \texttt{Ctrl+X} on Windows/Linux and only with \texttt{Cmd+X} on macOS (combinations reserved by the system excepted). If a key is ever marked
 "(not implemented)", it is bound and resolves to an action, but the host has no
 implementation yet and rejects the press — the key is not broken. No such marked row
 exists in the current version.

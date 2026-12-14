@@ -31,7 +31,7 @@
 
 表里保留跨平台的规范写法 \texttt{Cmd/Ctrl+}：macOS 上渲染成 \texttt{Cmd+}，
 其余平台渲染成 \texttt{Ctrl+}。所以你在 Windows 上看到的 \texttt{Ctrl+S}，与
-macOS 上的 \texttt{Cmd+S}，是同一条规范键位。Windows 上 \texttt{Win+X} 与本表的 \texttt{Ctrl+X} 走同一分支：\texttt{input.rs} 的 \texttt{Modifiers::command()} 取 \texttt{ctrl || meta}，Windows 的 meta 即 Win 键，所以表里所有 \texttt{Cmd/Ctrl+X} 行用 \texttt{Win+X} 同样触发（系统保留的组合除外）。若将来有键带「（未实现）」标记，
+macOS 上的 \texttt{Cmd+S}，是同一条规范键位。\texttt{input.rs} 的 \texttt{Modifiers::command()} 改为平台排他（纯判定 \texttt{command\_for(macos)}：macOS 只认 \texttt{Cmd} 的 meta 位，其余平台只认 \texttt{Ctrl} 的 ctrl 位），Win 键的 meta 不再计入，所以 \texttt{Win+X} 不触发任何命令快捷键：\texttt{Cmd/Ctrl+X} 行在 Windows/Linux 只由 \texttt{Ctrl+X} 触发、在 macOS 只由 \texttt{Cmd+X} 触发（系统保留的组合除外）。若将来有键带「（未实现）」标记，
 表示该键已绑定、也能解析出动作，但宿主还没有对应实现，按下会被拒绝——那不是
 键坏了。本版本已无未实现条目，表里目前没有带该标记的行。
 

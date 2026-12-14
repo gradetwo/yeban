@@ -34,7 +34,7 @@ choses : expliquer la notation canonique des touches, et choisir les opérations
 
 Le tableau conserve la notation canonique multiplateforme \texttt{Cmd/Ctrl+} : sur macOS, elle s'affiche comme
 \texttt{Cmd+}, ailleurs comme \texttt{Ctrl+}. Ainsi, le \texttt{Ctrl+S} que vous voyez sous Windows et le
-\texttt{Cmd+S} sur macOS sont une seule et même liaison canonique. Sous Windows, \texttt{Win+X} emprunte la même branche que \texttt{Ctrl+X} ci-dessus : \texttt{Modifiers::command()} de \texttt{input.rs} vaut \texttt{ctrl || meta}, et sous Windows meta est la touche Win ; chaque ligne \texttt{Cmd/Ctrl+X} se déclenche donc aussi avec \texttt{Win+X} (sauf combinaisons réservées par le système). Si une touche porte un jour la marque
+\texttt{Cmd+S} sur macOS sont une seule et même liaison canonique. \texttt{Modifiers::command()} de \texttt{input.rs} est désormais exclusif à la plateforme (le prédicat pur \texttt{command\_for(macos)} n'accepte le bit meta de \texttt{Cmd} que sur macOS et le bit ctrl de \texttt{Ctrl} ailleurs), le meta de la touche Win ne compte donc plus et \texttt{Win+X} ne déclenche aucun raccourci de commande : une ligne \texttt{Cmd/Ctrl+X} ne se déclenche qu'avec \texttt{Ctrl+X} sous Windows/Linux et qu'avec \texttt{Cmd+X} sous macOS (sauf combinaisons réservées par le système). Si une touche porte un jour la marque
 « (non implémenté) », cela signifie qu'elle est liée et résolue en une action, mais que l'hôte n'a pas encore
 d'implémentation correspondante et rejette la pression — ce n'est pas la touche qui est défectueuse. Cette version
 ne comporte plus d'entrée non implémentée ; le tableau ne contient actuellement aucune ligne portant cette marque.
