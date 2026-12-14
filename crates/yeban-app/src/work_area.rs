@@ -332,12 +332,13 @@ fn sane_scale(scale: f64) -> f64 {
     }
 }
 
-/// 保存位置所在显示器（Windows）/主屏（macOS、X11）的可用内容区（物理）。
+/// 保存位置所在显示器（Windows、macOS）/桌面（X11）的可用内容区（物理）。
 ///
 /// `pos` / `size` 是**保存的**物理矩形：Windows 用 `MonitorFromRect` +
-/// `MONITOR_DEFAULTTONEAREST` 取所在（或最近）显示器；macOS 与 X11 只有
-/// 单屏/桌面级信息，保存矩形与那块区**完全不相交**时返回 `None`
-/// ⇒ 调用方原样保留位置并响亮记日志，绝不把副屏坐标夹回主屏。
+/// `MONITOR_DEFAULTTONEAREST`、macOS 枚举 `NSScreen::screens` 后取所在
+/// （或最近）那块屏 —— 两条腿都按「所在屏优先、离屏退到最近屏」对齐；
+/// X11 的 `_NET_WORKAREA` 是桌面级一整块，保存矩形与它**完全不相交**时
+/// 返回 `None` ⇒ 调用方原样保留位置并响亮记日志，绝不把副屏坐标夹回主屏。
 #[must_use]
 pub fn client_area_for(pos: (i32, i32), size: (u32, u32), ui_scale: f32) -> Option<PhysicalArea> {
     let work = work_area_around(pos, size)?;
@@ -370,14 +371,66 @@ fn intersects(area: PhysicalArea, pos: (i32, i32), size: (u32, u32)) -> bool {
         && i64::from(area.y) < bottom
 }
 
-/// 单屏/桌面级平台：只在保存矩形与那块区域相交时认账。
-#[cfg(not(windows))]
+/// 单屏/桌面级平台（X11）：只在保存矩形与那块区域相交时认账。
+#[cfg(target_os = "linux")]
 fn single_area_around(
     area: Option<PhysicalArea>,
     pos: (i32, i32),
     size: (u32, u32),
 ) -> Option<PhysicalArea> {
     area.filter(|area| intersects(*area, pos, size))
+}
+
+/// 保存矩形与区域的重叠面积（半开区间，i64 防溢）。
+#[cfg(any(target_os = "macos", test))]
+fn overlap_area(area: PhysicalArea, pos: (i32, i32), size: (u32, u32)) -> i64 {
+    let right = i64::from(pos.0) + i64::from(size.0);
+    let bottom = i64::from(pos.1) + i64::from(size.1);
+    let area_right = i64::from(area.x) + i64::from(area.width);
+    let area_bottom = i64::from(area.y) + i64::from(area.height);
+    let w = right.min(area_right) - i64::from(pos.0).max(i64::from(area.x));
+    let h = bottom.min(area_bottom) - i64::from(pos.1).max(i64::from(area.y));
+    if w <= 0 || h <= 0 { 0 } else { w * h }
+}
+
+/// 保存矩形到区域的距离平方（一维间隙的平方和；有重叠则 0）。
+#[cfg(any(target_os = "macos", test))]
+fn gap_squared(area: PhysicalArea, pos: (i32, i32), size: (u32, u32)) -> i128 {
+    let gap = |start: i32, len: u32, area_start: i32, area_len: u32| -> i128 {
+        let end = i128::from(start) + i128::from(len);
+        let area_end = i128::from(area_start) + i128::from(area_len);
+        let after = i128::from(area_start) - end;
+        let before = i128::from(start) - area_end;
+        after.max(before).max(0)
+    };
+    let dx = gap(pos.0, size.0, area.x, area.width);
+    let dy = gap(pos.1, size.1, area.y, area.height);
+    dx * dx + dy * dy
+}
+
+/// 多屏（macOS）：保存矩形**所在**的那块屏；完全离屏时退到**最近**的屏
+/// （与 Windows `MONITOR_DEFAULTTONEAREST` 同口径）。相等时取靠前的屏，
+/// 结果稳定。空列表 ⇒ `None`（调用方响亮记日志）。
+#[cfg(any(target_os = "macos", test))]
+fn screen_index_around(areas: &[PhysicalArea], pos: (i32, i32), size: (u32, u32)) -> Option<usize> {
+    let mut best_inside: Option<(usize, i64)> = None;
+    for (index, area) in areas.iter().enumerate() {
+        let overlap = overlap_area(*area, pos, size);
+        if overlap > 0 && best_inside.is_none_or(|(_, best)| overlap > best) {
+            best_inside = Some((index, overlap));
+        }
+    }
+    if let Some((index, _)) = best_inside {
+        return Some(index);
+    }
+    let mut best_outside: Option<(usize, i128)> = None;
+    for (index, area) in areas.iter().enumerate() {
+        let gap = gap_squared(*area, pos, size);
+        if best_outside.is_none_or(|(_, best)| gap < best) {
+            best_outside = Some((index, gap));
+        }
+    }
+    best_outside.map(|(index, _)| index)
 }
 
 /// Windows：保存矩形所在（或最近）显示器的整窗工作区。
@@ -433,8 +486,24 @@ fn work_area_around(pos: (i32, i32), size: (u32, u32)) -> Option<PhysicalArea> {
 
 #[cfg(target_os = "macos")]
 fn work_area_around(pos: (i32, i32), size: (u32, u32)) -> Option<PhysicalArea> {
-    // 只读主屏：保存矩形与主屏工作区不相交 ⇒ 不认账（见 `client_area_for`）。
-    single_area_around(primary_work_area_physical(), pos, size)
+    // 枚举所有屏：保存矩形落在哪块屏的可用区就用那块屏夹（副屏的负坐标因此
+    // 留在副屏）；完全离屏退到最近那块屏，与 Windows `MONITOR_DEFAULTTONEAREST`
+    // 同口径（T-FIX-2019435）。
+    let areas = macos_screen_areas();
+    let Some(index) = screen_index_around(&areas, pos, size) else {
+        eprintln!(
+            "yeban: macOS 读不到 NSScreen 的可用区（屏幕信息缺失），窗口位置按保存坐标恢复，不夹取"
+        );
+        return None;
+    };
+    let area = areas[index];
+    if !intersects(area, pos, size) {
+        eprintln!(
+            "yeban: 保存的窗口矩形 pos={pos:?} size={size:?} 不在任何显示器可用区内，按最近的第 {index} 块屏夹取：{:?}",
+            area
+        );
+    }
+    Some(area)
 }
 
 #[cfg(target_os = "linux")]
@@ -569,56 +638,123 @@ fn frame_physical_at_dpi(dpi: u32) -> (u32, u32) {
     (w as u32, h as u32)
 }
 
-/// macOS：`NSScreen.mainScreen.visibleFrame`（**保留原点**，T-FIX-2019200）。
+/// macOS：主屏 `NSScreen.mainScreen.visibleFrame`（**保留原点**，T-FIX-2019200）。
 ///
 /// Cocoa 的全局坐标原点在左下、y 向上；这里用主屏 `frame` 高度翻成
-/// 「左上为原点、y 向下」的屏幕坐标，与 Windows / X11 的口径一致。
+/// 「左上为原点、y 向下」的屏幕坐标（[`macos_physical_from_cocoa`]），与
+/// Windows / X11 的口径一致；恢复布局那条路按屏枚举，见 [`work_area_around`]。
 #[cfg(target_os = "macos")]
 fn primary_work_area_physical() -> Option<PhysicalArea> {
-    let (x, y, w, h, backing) = macos_visible_frame()?;
-    if !(backing.is_finite() && backing > 0.05) {
-        return None;
-    }
-    let (x, y, w, h) = (x * backing, y * backing, w * backing, h * backing);
-    if !(w.is_finite() && h.is_finite() && w >= 1.0 && h >= 1.0) {
-        return None;
-    }
-    if !(x.is_finite() && y.is_finite()) {
-        return None;
-    }
-    Some(PhysicalArea {
-        x: x.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32,
-        y: y.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32,
-        width: round_to_u32(w),
-        height: round_to_u32(h),
-    })
-}
-
-#[cfg(target_os = "macos")]
-fn macos_visible_frame() -> Option<(f64, f64, f64, f64, f64)> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSScreen;
 
     let mtm = MainThreadMarker::new()?;
     let screen = NSScreen::mainScreen(mtm)?;
-    let frame = screen.frame();
+    macos_screen_area(&screen)
+}
+
+/// 纯函数：把 Cocoa 的可见区（**左下原点、点**）折成「左上原点、物理像素」矩形。
+///
+/// `primary_top` 是**主屏 `frame` 的顶部**（点）：翻转口径与 T-FIX-2019200 一致 ——
+/// 顶部 = 主屏顶 − (visible 底边 + 高度)，**不退化成每屏自己的 frame 高度**
+/// （副屏在主屏上方时那样会算错）。`backing` 是**这块屏**的 backing 比例。
+#[cfg(any(target_os = "macos", test))]
+fn macos_physical_from_cocoa(
+    visible: (f64, f64, f64, f64),
+    primary_top: f64,
+    backing: f64,
+) -> Option<PhysicalArea> {
+    let (x, bottom, w, h) = visible;
+    if !(backing.is_finite() && backing > 0.05)
+        || !(x.is_finite() && bottom.is_finite() && w.is_finite() && h.is_finite())
+        || !primary_top.is_finite()
+    {
+        return None;
+    }
+    let top = primary_top - (bottom + h);
+    let (x, top, w, h) = (x * backing, top * backing, w * backing, h * backing);
+    if !(w.is_finite() && h.is_finite() && w >= 1.0 && h >= 1.0) {
+        return None;
+    }
+    let clamp_i32 = |value: f64| {
+        value
+            .round()
+            .clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+    };
+    Some(PhysicalArea {
+        x: clamp_i32(x),
+        y: clamp_i32(top),
+        width: round_to_u32(w),
+        height: round_to_u32(h),
+    })
+}
+
+/// 主屏 `frame` 顶部（点）：所有屏共用这一条翻转基准。
+#[cfg(target_os = "macos")]
+fn macos_primary_top(primary: &objc2_app_kit::NSScreen) -> f64 {
+    let frame = primary.frame();
+    frame.origin.y + frame.size.height
+}
+
+/// 一块 `NSScreen` 的可用区（物理，左上原点）；`backing` 取该屏自己的比例。
+#[cfg(target_os = "macos")]
+fn macos_screen_area(screen: &objc2_app_kit::NSScreen) -> Option<PhysicalArea> {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSScreen;
+
+    let mtm = MainThreadMarker::new()?;
+    let primary = NSScreen::mainScreen(mtm)?;
+    macos_area_with_primary(screen, &primary)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_area_with_primary(
+    screen: &objc2_app_kit::NSScreen,
+    primary: &objc2_app_kit::NSScreen,
+) -> Option<PhysicalArea> {
     let visible = screen.visibleFrame();
-    // 左上原点：主屏 frame 顶部 -（visible 底部 + 高度）。
-    let top = frame.origin.y + frame.size.height - (visible.origin.y + visible.size.height);
-    Some((
-        visible.origin.x,
-        top,
-        visible.size.width,
-        visible.size.height,
+    macos_physical_from_cocoa(
+        (
+            visible.origin.x,
+            visible.origin.y,
+            visible.size.width,
+            visible.size.height,
+        ),
+        macos_primary_top(primary),
         screen.backingScaleFactor(),
-    ))
+    )
+}
+
+/// 所有屏的可用区（物理，左上原点），顺序同 `NSScreen.screens`（第 0 块是主屏）。
+/// 读不到 `MainThreadMarker` / 屏列表 ⇒ 空表，由调用方响亮记日志。
+#[cfg(target_os = "macos")]
+fn macos_screen_areas() -> Vec<PhysicalArea> {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSScreen;
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Vec::new();
+    };
+    let Some(primary) = NSScreen::mainScreen(mtm) else {
+        return Vec::new();
+    };
+    // `to_vec` 不带 `NSEnumerator` 特性（`iter()` 要它），与 Cargo.toml 的特性面一致。
+    NSScreen::screens(mtm)
+        .to_vec()
+        .iter()
+        .filter_map(|screen| macos_area_with_primary(screen, &primary))
+        .collect()
 }
 
 /// macOS 的缩放比 = 主屏 backing scale（Retina 为 2.0，普通屏 1.0）。
 #[cfg(target_os = "macos")]
 fn effective_scale(_ui_scale: f32) -> f64 {
-    macos_visible_frame()
-        .map(|(.., backing)| backing)
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSScreen;
+
+    MainThreadMarker::new()
+        .and_then(|mtm| NSScreen::mainScreen(mtm))
+        .map(|screen| screen.backingScaleFactor())
         .filter(|backing| backing.is_finite() && *backing > 0.05)
         .unwrap_or(1.0)
 }
@@ -986,5 +1122,120 @@ mod tests {
             plan_restored_placement((1600, 900), (-1900, 40), Some(1.0), 1.0, resolved.area);
         assert!(!placement.clamped);
         assert_eq!(placement.pos, (-1900.0, 40.0));
+    }
+
+    const SCREENS: [PhysicalArea; 2] = [MAIN_SCREEN, LEFT_SCREEN];
+
+    /// T-FIX-2019435：保存矩形落在左副屏 ⇒ 选中副屏，夹取后负坐标不被拉回主屏。
+    #[test]
+    fn second_screen_negative_origin_is_kept() {
+        assert_eq!(
+            screen_index_around(&SCREENS, (-1900, 40), (1600, 900)),
+            Some(1)
+        );
+        let area = SCREENS[1];
+        let placement =
+            plan_restored_placement((1600, 900), (-1900, 40), Some(1.0), 1.0, Some(area));
+        assert!(placement.area_found);
+        assert!(!placement.clamped, "副屏上的窗口不该被改写");
+        assert_eq!(placement.pos, (-1900.0, 40.0));
+    }
+
+    /// 跨两块屏的窗口：按**重叠面积最大**的那块屏算，不是按「谁先被枚举」。
+    #[test]
+    fn screen_with_the_largest_overlap_wins() {
+        // 主屏 0..1920，左屏 -1920..0；矩形 -400..600 与主屏重叠 1000 宽、与左屏 400 宽。
+        assert_eq!(
+            screen_index_around(&SCREENS, (-400, 100), (1000, 600)),
+            Some(0)
+        );
+        // 反向：-1600..-200 ⇒ 与左屏重叠 1400、与主屏重叠 200。
+        assert_eq!(
+            screen_index_around(&SCREENS, (-1600, 100), (1400, 600)),
+            Some(1)
+        );
+    }
+
+    /// 超大窗口：夹进它自己那块屏，尺寸与落点都收到那块屏内。
+    #[test]
+    fn oversized_window_clamps_into_its_own_screen() {
+        assert_eq!(
+            screen_index_around(&SCREENS, (-4000, -100), (4000, 3000)),
+            Some(1)
+        );
+        let placement = plan_restored_placement(
+            (4000, 3000),
+            (-4000, -100),
+            Some(1.0),
+            1.0,
+            Some(SCREENS[1]),
+        );
+        assert!(placement.clamped);
+        assert_eq!(placement.size, (1920.0, 1080.0));
+        assert_eq!(placement.pos, (-1920.0, 0.0));
+    }
+
+    /// 读不到任何屏信息 ⇒ 不夹（不假装找到了屏），位置原样保留。
+    #[test]
+    fn no_screen_info_does_not_clamp() {
+        assert_eq!(screen_index_around(&[], (-1900, 40), (1600, 900)), None);
+        let placement = plan_restored_placement((1600, 900), (-1900, 40), Some(1.0), 1.0, None);
+        assert!(!placement.area_found);
+        assert!(!placement.clamped);
+        assert_eq!(placement.pos, (-1900.0, 40.0));
+    }
+
+    /// 完全离屏（屏已拔除/换机）⇒ 退到最近那块屏，与 Windows
+    /// `MONITOR_DEFAULTTONEAREST` 同口径：右侧离屏选主屏，左侧离屏选左屏。
+    #[test]
+    fn offscreen_rect_goes_to_the_nearest_screen() {
+        assert_eq!(
+            screen_index_around(&SCREENS, (5000, 100), (800, 600)),
+            Some(0)
+        );
+        assert_eq!(
+            screen_index_around(&SCREENS, (-5000, 100), (800, 600)),
+            Some(1)
+        );
+        // 上方离屏：主屏 y 从 0 起，两者对 y 的间隙相同 ⇒ 取靠前的屏（结果稳定）。
+        assert_eq!(
+            screen_index_around(&SCREENS, (100, -3000), (800, 600)),
+            Some(0)
+        );
+    }
+
+    /// T-FIX-2019200 的 Cocoa 翻转口径不得回归：顶部 = **主屏 frame 顶** −
+    /// (visible 底边 + 高度)，再乘**这块屏**的 backing。
+    #[test]
+    fn macos_flip_uses_the_primary_frame_top() {
+        // 主屏：frame 1080 点高、visible 1055 点（菜单栏 25 点）⇒ 顶部 25 点、x0。
+        let primary = macos_physical_from_cocoa((0.0, 0.0, 1920.0, 1055.0), 1080.0, 2.0).unwrap();
+        assert_eq!(
+            primary,
+            PhysicalArea {
+                x: 0,
+                y: 50,
+                width: 3840,
+                height: 2110
+            }
+        );
+        // 主屏上方的副屏（Cocoa 底边 1080）：顶部 = 1080 − (1080 + 200) = −200 点。
+        let above = macos_physical_from_cocoa((0.0, 1080.0, 1920.0, 200.0), 1080.0, 2.0).unwrap();
+        assert_eq!(above.y, -400);
+        // 左副屏：Cocoa 里是负 x，物理负坐标照样保留（不被夹回 0）。
+        let left = macos_physical_from_cocoa((-2560.0, 0.0, 2560.0, 1415.0), 1080.0, 2.0).unwrap();
+        assert_eq!(left.x, -5120);
+        assert_eq!(left.y, -670);
+    }
+
+    /// backing 非法 / 尺寸退化 ⇒ 不产出区域（调用方据此响亮记「读不到屏」）。
+    #[test]
+    fn macos_flip_rejects_degenerate_screens() {
+        assert!(macos_physical_from_cocoa((0.0, 0.0, 1920.0, 1055.0), 1080.0, f64::NAN).is_none());
+        assert!(macos_physical_from_cocoa((0.0, 0.0, 0.0, 1055.0), 1080.0, 2.0).is_none());
+        assert_eq!(
+            macos_physical_from_cocoa((0.0, 0.0, 0.4, 0.4), 1080.0, 2.0),
+            None
+        );
     }
 }
