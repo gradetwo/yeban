@@ -4519,20 +4519,20 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("Space → 播放/暂停", Action::PlayPause, PhysicalKey::Space, Modifiers::none(), true),
     sc!("Shift+Space → 与 Space 相同（播放/暂停）", Action::ResumeFromCursor, PhysicalKey::Space, Modifiers::shift(), true),
     sc!("Tab → 视图切换 (仅画布聚焦)", Action::ToggleView, PhysicalKey::Tab, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+T → 在播放头处切分选中的片段", Action::SplitAtPlayhead, PhysicalKey::KeyT, Modifiers::meta(), true),
+    sc!("Cmd/Ctrl+T → 在播放头处切分选中的片段", Action::SplitAtPlayhead, PhysicalKey::KeyT, Modifiers::command_key(), true),
     sc!("X → 混音控制台开/关", Action::ToggleMixer, PhysicalKey::KeyX, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+Shift+B → 打开统一浏览器（全部/音色/效果/采样）", Action::ToggleBrowser, PhysicalKey::KeyB, Modifiers::meta_shift(), true),
+    sc!("Cmd/Ctrl+Shift+B → 打开统一浏览器（全部/音色/效果/采样）", Action::ToggleBrowser, PhysicalKey::KeyB, Modifiers::command_shift(), true),
     sc!("E → 编辑器视图切换", Action::ToggleEditor, PhysicalKey::KeyE, Modifiers::none(), true),
     sc!("P → 钢琴卷帘开/关", Action::ToggleEditor, PhysicalKey::KeyP, Modifiers::none(), true),
     sc!("C → 循环播放开关", Action::ToggleCycle, PhysicalKey::KeyC, Modifiers::none(), true),
     sc!("Enter → 回到起点", Action::GoToBeginning, PhysicalKey::Enter, Modifiers::none(), true),
     sc!("Escape → 取消", Action::Cancel, PhysicalKey::Escape, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+Shift+A → 自动化泳道显示", Action::ToggleAutomation, PhysicalKey::KeyA, Modifiers::ctrl_shift(), true),
-    sc!("Cmd/Ctrl+A → 全选当前卷帘作用域里的音符", Action::SelectAllNotes, PhysicalKey::KeyA, Modifiers::ctrl(), true),
-    sc!("Cmd/Ctrl+↑ → 音轨垂直缩小", Action::VerticalZoomOut, PhysicalKey::UpArrow, Modifiers::meta(), true),
-    sc!("Cmd/Ctrl+↓ → 音轨垂直放大", Action::VerticalZoomIn, PhysicalKey::DownArrow, Modifiers::meta(), true),
-    sc!("= / + / Cmd/Ctrl+= / Cmd/Ctrl++ → 时间轴水平放大", Action::ZoomIn, PhysicalKey::Equal, Modifiers::meta(), true),
-    sc!("- / Cmd/Ctrl+- → 时间轴水平缩小", Action::ZoomOut, PhysicalKey::Minus, Modifiers::meta(), true),
+    sc!("Cmd/Ctrl+Shift+A → 自动化泳道显示", Action::ToggleAutomation, PhysicalKey::KeyA, Modifiers::command_shift(), true),
+    sc!("Cmd/Ctrl+A → 全选当前卷帘作用域里的音符", Action::SelectAllNotes, PhysicalKey::KeyA, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+↑ → 音轨垂直缩小", Action::VerticalZoomOut, PhysicalKey::UpArrow, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+↓ → 音轨垂直放大", Action::VerticalZoomIn, PhysicalKey::DownArrow, Modifiers::command_key(), true),
+    sc!("= / + / Cmd/Ctrl+= / Cmd/Ctrl++ → 时间轴水平放大", Action::ZoomIn, PhysicalKey::Equal, Modifiers::command_key(), true),
+    sc!("- / Cmd/Ctrl+- → 时间轴水平缩小", Action::ZoomOut, PhysicalKey::Minus, Modifiers::command_key(), true),
     sc!("F5 → Session 视图", Action::ShowView(View::Session), PhysicalKey::F5, Modifiers::none(), true),
     sc!("F6 → Arrangement 视图", Action::ShowView(View::Arrangement), PhysicalKey::F6, Modifiers::none(), true),
     sc!("Alt+1 → Session 视图", Action::ShowView(View::Session), PhysicalKey::Digit(1), Modifiers::alt(), true),
@@ -4545,22 +4545,22 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("F8 → 控制台「混音控制台」", Action::SelectConsoleTab { index: 1 }, PhysicalKey::F8, Modifiers::none(), true),
     sc!("F9 → 控制台「设备机架」", Action::SelectConsoleTab { index: 2 }, PhysicalKey::F9, Modifiers::none(), true),
     sc!("Shift+Tab → 控制台「设备机架」", Action::SelectConsoleTab { index: 2 }, PhysicalKey::Tab, Modifiers::shift(), true),
-    sc!("Cmd/Ctrl+Z → 撤销", Action::Undo, PhysicalKey::KeyZ, Modifiers::meta(), true),
-    sc!("Cmd/Ctrl+Shift+Z → 重做", Action::Redo, PhysicalKey::KeyZ, Modifiers::ctrl_shift(), true),
-    sc!("Cmd/Ctrl+Y → 重做", Action::Redo, PhysicalKey::KeyY, Modifiers::meta(), true),
-    sc!("Cmd/Ctrl+Shift+H → 时光机", Action::OpenTimeMachine, PhysicalKey::KeyH, Modifiers::ctrl_shift(), true),
-    sc!("Cmd/Ctrl+K → 打开命令面板", Action::OpenCommandPalette, PhysicalKey::KeyK, Modifiers::ctrl(), true),
-    sc!("Cmd/Ctrl+D → 复制选区（音符右移一格；片段落在原片段结束处）", Action::Duplicate, PhysicalKey::KeyD, Modifiers::meta(), true),
+    sc!("Cmd/Ctrl+Z → 撤销", Action::Undo, PhysicalKey::KeyZ, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+Shift+Z → 重做", Action::Redo, PhysicalKey::KeyZ, Modifiers::command_shift(), true),
+    sc!("Cmd/Ctrl+Y → 重做", Action::Redo, PhysicalKey::KeyY, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+Shift+H → 时光机", Action::OpenTimeMachine, PhysicalKey::KeyH, Modifiers::command_shift(), true),
+    sc!("Cmd/Ctrl+K → 打开命令面板", Action::OpenCommandPalette, PhysicalKey::KeyK, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+D → 复制选区（音符右移一格；片段落在原片段结束处）", Action::Duplicate, PhysicalKey::KeyD, Modifiers::command_key(), true),
     sc!("Delete/Backspace → 删除", Action::DeleteSelection, PhysicalKey::Delete, Modifiers::none(), true),
     sc!("B → 箭头/铅笔切换", Action::TogglePencilTool, PhysicalKey::KeyB, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+F → 聚焦左栏搜索框", Action::FocusSidebarSearch, PhysicalKey::KeyF, Modifiers::ctrl(), true),
+    sc!("Cmd/Ctrl+F → 聚焦左栏搜索框", Action::FocusSidebarSearch, PhysicalKey::KeyF, Modifiers::command_key(), true),
     sc!("Z → 选区撑满视口", Action::ZoomToSelection, PhysicalKey::KeyZ, Modifiers::none(), true),
     sc!("Shift+Z → 全曲总览", Action::ZoomToFit, PhysicalKey::KeyZ, Modifiers::shift(), true),
-    sc!("Cmd/Ctrl+Alt+M → 控制台最大化", Action::ToggleConsoleMaximize, PhysicalKey::KeyM, Modifiers::ctrl_alt(), true),
-    sc!("Cmd/Ctrl+N → 新建空白工程", Action::NewProject, PhysicalKey::KeyN, Modifiers::meta(), true),
-    sc!("Cmd/Ctrl+Shift+N → 新建 MIDI 合成器轨", Action::NewTrack, PhysicalKey::KeyN, Modifiers::meta_shift(), true),
-    sc!("Cmd/Ctrl+Alt+N → 节拍器开关", Action::ToggleMetronome, PhysicalKey::KeyN, Modifiers::ctrl_alt(), true),
-    sc!("Cmd/Ctrl+Alt+D → 预备拍三档循环", Action::ToggleCountIn, PhysicalKey::KeyD, Modifiers::ctrl_alt(), true),
+    sc!("Cmd/Ctrl+Alt+M → 控制台最大化", Action::ToggleConsoleMaximize, PhysicalKey::KeyM, Modifiers::command_alt(), true),
+    sc!("Cmd/Ctrl+N → 新建空白工程", Action::NewProject, PhysicalKey::KeyN, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+Shift+N → 新建 MIDI 合成器轨", Action::NewTrack, PhysicalKey::KeyN, Modifiers::command_shift(), true),
+    sc!("Cmd/Ctrl+Alt+N → 节拍器开关", Action::ToggleMetronome, PhysicalKey::KeyN, Modifiers::command_alt(), true),
+    sc!("Cmd/Ctrl+Alt+D → 预备拍三档循环", Action::ToggleCountIn, PhysicalKey::KeyD, Modifiers::command_alt(), true),
     sc!("1 → 选择工具", Action::SelectTool(Tool::Select), PhysicalKey::Digit(1), Modifiers::none(), true),
     sc!("2 → 铅笔工具", Action::SelectTool(Tool::Pencil), PhysicalKey::Digit(2), Modifiers::none(), true),
     sc!("3 → 剪刀工具", Action::SelectTool(Tool::Knife), PhysicalKey::Digit(3), Modifiers::none(), true),
@@ -4576,32 +4576,32 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("Shift+↓ → 选区降一个八度", Action::NudgeSelection { step: NudgeStep::Octave, direction: -1, }, PhysicalKey::DownArrow, Modifiers::shift(), true),
     sc!("Shift+← → 时值缩短一个网格（选区音符，选区空则选中片段）", Action::ResizeSelectionDuration { direction: -1 }, PhysicalKey::LeftArrow, Modifiers::shift(), true),
     sc!("Shift+→ → 时值延长一个网格（选区音符，选区空则选中片段）", Action::ResizeSelectionDuration { direction: 1 }, PhysicalKey::RightArrow, Modifiers::shift(), true),
-    sc!("Cmd/Ctrl+Alt+↑ → 选中轨音量 +1.0 dB", Action::NudgeMixerChannel { param: MixerParam::Volume, direction: 1, }, PhysicalKey::UpArrow, Modifiers::ctrl_alt(), true),
-    sc!("Cmd/Ctrl+Alt+↓ → 选中轨音量 -1.0 dB", Action::NudgeMixerChannel { param: MixerParam::Volume, direction: -1, }, PhysicalKey::DownArrow, Modifiers::ctrl_alt(), true),
-    sc!("Cmd/Ctrl+Alt+→ → 选中轨声相右 0.1", Action::NudgeMixerChannel { param: MixerParam::Pan, direction: 1, }, PhysicalKey::RightArrow, Modifiers::ctrl_alt(), true),
-    sc!("Cmd/Ctrl+Alt+← → 选中轨声相左 0.1", Action::NudgeMixerChannel { param: MixerParam::Pan, direction: -1, }, PhysicalKey::LeftArrow, Modifiers::ctrl_alt(), true),
+    sc!("Cmd/Ctrl+Alt+↑ → 选中轨音量 +1.0 dB", Action::NudgeMixerChannel { param: MixerParam::Volume, direction: 1, }, PhysicalKey::UpArrow, Modifiers::command_alt(), true),
+    sc!("Cmd/Ctrl+Alt+↓ → 选中轨音量 -1.0 dB", Action::NudgeMixerChannel { param: MixerParam::Volume, direction: -1, }, PhysicalKey::DownArrow, Modifiers::command_alt(), true),
+    sc!("Cmd/Ctrl+Alt+→ → 选中轨声相右 0.1", Action::NudgeMixerChannel { param: MixerParam::Pan, direction: 1, }, PhysicalKey::RightArrow, Modifiers::command_alt(), true),
+    sc!("Cmd/Ctrl+Alt+← → 选中轨声相左 0.1", Action::NudgeMixerChannel { param: MixerParam::Pan, direction: -1, }, PhysicalKey::LeftArrow, Modifiers::command_alt(), true),
     sc!("M → 选中轨静音开/关", Action::ToggleTrackMute, PhysicalKey::KeyM, Modifiers::none(), true),
     sc!("S → 选中轨独奏开/关", Action::ToggleTrackSolo, PhysicalKey::KeyS, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+M → 选中片段静音开/关", Action::ToggleClipMute, PhysicalKey::KeyM, Modifiers::meta(), true),
-    sc!("Cmd/Ctrl+S → 保存工程", Action::SaveProject, PhysicalKey::KeyS, Modifiers::meta(), true),
-    sc!("Cmd/Ctrl+Shift+S → 另存为", Action::SaveProjectAs, PhysicalKey::KeyS, Modifiers::ctrl_shift(), true),
-    sc!("Cmd/Ctrl+O → 打开工程", Action::OpenProject, PhysicalKey::KeyO, Modifiers::meta(), true),
+    sc!("Cmd/Ctrl+M → 选中片段静音开/关", Action::ToggleClipMute, PhysicalKey::KeyM, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+S → 保存工程", Action::SaveProject, PhysicalKey::KeyS, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+Shift+S → 另存为", Action::SaveProjectAs, PhysicalKey::KeyS, Modifiers::command_shift(), true),
+    sc!("Cmd/Ctrl+O → 打开工程", Action::OpenProject, PhysicalKey::KeyO, Modifiers::command_key(), true),
     sc!("R → 录制开/关", Action::ToggleRecord, PhysicalKey::KeyR, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+Alt+A → AI 抽屉开/关", Action::ToggleAiDrawer, PhysicalKey::KeyA, Modifiers::ctrl_alt(), true),
+    sc!("Cmd/Ctrl+Alt+A → AI 抽屉开/关", Action::ToggleAiDrawer, PhysicalKey::KeyA, Modifiers::command_alt(), true),
     sc!("Alt+↑ → 选上一条轨", Action::SelectTrackBy(-1), PhysicalKey::UpArrow, Modifiers::alt(), true),
     sc!("Alt+↓ → 选下一条轨", Action::SelectTrackBy(1), PhysicalKey::DownArrow, Modifiers::alt(), true),
-    sc!("Cmd/Ctrl+Shift+↑ → 选中轨上移一格", Action::MoveSelectedTrackBy(-1), PhysicalKey::UpArrow, Modifiers::ctrl_shift(), true),
-    sc!("Cmd/Ctrl+Shift+↓ → 选中轨下移一格", Action::MoveSelectedTrackBy(1), PhysicalKey::DownArrow, Modifiers::ctrl_shift(), true),
-    sc!("Cmd/Ctrl+Shift+← → 选中音频片段左移 1 ms", Action::NudgeClipMs { direction: -1, step_ms: MsStep::OneMs, }, PhysicalKey::LeftArrow, Modifiers::ctrl_shift(), true),
-    sc!("Cmd/Ctrl+Shift+→ → 选中音频片段右移 1 ms", Action::NudgeClipMs { direction: 1, step_ms: MsStep::OneMs, }, PhysicalKey::RightArrow, Modifiers::ctrl_shift(), true),
-    sc!("Cmd/Ctrl+Shift+Alt+← → 选中音频片段左移 0.1 ms", Action::NudgeClipMs { direction: -1, step_ms: MsStep::TenthMs, }, PhysicalKey::LeftArrow, Modifiers::ctrl_shift_alt(), true),
-    sc!("Cmd/Ctrl+Shift+Alt+→ → 选中音频片段右移 0.1 ms", Action::NudgeClipMs { direction: 1, step_ms: MsStep::TenthMs, }, PhysicalKey::RightArrow, Modifiers::ctrl_shift_alt(), true),
+    sc!("Cmd/Ctrl+Shift+↑ → 选中轨上移一格", Action::MoveSelectedTrackBy(-1), PhysicalKey::UpArrow, Modifiers::command_shift(), true),
+    sc!("Cmd/Ctrl+Shift+↓ → 选中轨下移一格", Action::MoveSelectedTrackBy(1), PhysicalKey::DownArrow, Modifiers::command_shift(), true),
+    sc!("Cmd/Ctrl+Shift+← → 选中音频片段左移 1 ms", Action::NudgeClipMs { direction: -1, step_ms: MsStep::OneMs, }, PhysicalKey::LeftArrow, Modifiers::command_shift(), true),
+    sc!("Cmd/Ctrl+Shift+→ → 选中音频片段右移 1 ms", Action::NudgeClipMs { direction: 1, step_ms: MsStep::OneMs, }, PhysicalKey::RightArrow, Modifiers::command_shift(), true),
+    sc!("Cmd/Ctrl+Shift+Alt+← → 选中音频片段左移 0.1 ms", Action::NudgeClipMs { direction: -1, step_ms: MsStep::TenthMs, }, PhysicalKey::LeftArrow, Modifiers::command_shift_alt(), true),
+    sc!("Cmd/Ctrl+Shift+Alt+→ → 选中音频片段右移 0.1 ms", Action::NudgeClipMs { direction: 1, step_ms: MsStep::TenthMs, }, PhysicalKey::RightArrow, Modifiers::command_shift_alt(), true),
     sc!("Shift+Enter → 采纳 AI 建议", Action::AcceptAiSuggestion, PhysicalKey::Enter, Modifiers::shift(), true),
     sc!("[ → 试听主线", Action::AuditionMain, PhysicalKey::BracketLeft, Modifiers::none(), true),
     sc!("] → 试听 AI 提案分支", Action::AuditionProposal, PhysicalKey::BracketRight, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+C → 复制音符或片段", Action::CopyClipboard, PhysicalKey::KeyC, Modifiers::ctrl(), true),
-    sc!("Cmd/Ctrl+V → 粘贴音符或片段", Action::PasteClipboard, PhysicalKey::KeyV, Modifiers::ctrl(), true),
-    sc!("Cmd/Ctrl+X → 剪切音符、片段或自动化", Action::CutClipboard, PhysicalKey::KeyX, Modifiers::ctrl(), true),
+    sc!("Cmd/Ctrl+C → 复制音符或片段", Action::CopyClipboard, PhysicalKey::KeyC, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+V → 粘贴音符或片段", Action::PasteClipboard, PhysicalKey::KeyV, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+X → 剪切音符、片段或自动化", Action::CutClipboard, PhysicalKey::KeyX, Modifiers::command_key(), true),
 ];
 
 /// [`SHORTCUTS`] 的只读视图。
@@ -4645,7 +4645,7 @@ const SHORTCUT_ROW_ALIASES: [ShortcutAlias; 5] = [
     },
     ShortcutAlias {
         key: PhysicalKey::Equal,
-        modifiers: Modifiers::meta_shift(),
+        modifiers: Modifiers::command_shift(),
         action: Action::ZoomIn,
         spelling: "Cmd/Ctrl++",
         covered_by: "= / + / Cmd/Ctrl+= / Cmd/Ctrl++ → 时间轴水平放大",
@@ -4835,14 +4835,11 @@ pub fn ui_shortcut_rows() -> &'static [UiShortcutRow] {
     &UI_SHORTCUTS
 }
 
-/// 把修饰位折算成**跨平台规范形**：`Cmd` 与 `Ctrl` 合成同一个"命令键"位。
+/// 把修饰位折算成**跨平台规范形**：命令键位按平台二选一
+/// （T-FIX-2019468，`Modifiers::command` 单定义：macOS `Cmd`、其余 `Ctrl`）。
 #[must_use]
 pub fn canonical_modifiers(modifiers: Modifiers) -> (bool, bool, bool) {
-    (
-        modifiers.ctrl || modifiers.meta,
-        modifiers.shift,
-        modifiers.alt,
-    )
+    (modifiers.command(), modifiers.shift, modifiers.alt)
 }
 
 /// 打开 `cmd` 位的全部修饰组合（`cmd` × `shift` × `alt`，共 8 格）。
@@ -4862,12 +4859,14 @@ pub fn modifier_combinations() -> [Modifiers; 8] {
     .into_iter()
     .enumerate()
     {
-        out[index] = Modifiers {
-            ctrl: false,
-            shift,
-            alt,
-            meta: cmd,
+        // cmd 位用当前平台命令键的规范构造（T-FIX-2019468），
+        // 不再以 meta 位冒充跨平台命令键。
+        let base = if cmd {
+            Modifiers::command_key()
+        } else {
+            Modifiers::none()
         };
+        out[index] = Modifiers { shift, alt, ..base };
     }
     out
 }
@@ -5031,7 +5030,7 @@ pub fn shortcut_lines() -> Vec<String> {
 #[must_use]
 pub fn chord_label(key: PhysicalKey, modifiers: Modifiers) -> String {
     let mut out = String::new();
-    if modifiers.ctrl || modifiers.meta {
+    if modifiers.command() {
         out.push_str("Cmd/Ctrl+");
     }
     if modifiers.alt {
@@ -6950,7 +6949,8 @@ mod t2019226_tests {
                 );
             }
         }
-        // 文本焦点：裸 F5 透传给文本控件，Cmd+F5 穿过文本门仍切视图。
+        // 文本焦点：裸 F5 透传给文本控件，命令键+F5 穿过文本门仍切视图
+        // （T-FIX-2019468 平台二选一后以规范命令键构造）。
         let mut text = InputContext::new();
         text.set_focus(Focus::TextInput);
         assert_eq!(
@@ -6958,7 +6958,7 @@ mod t2019226_tests {
             Resolution::PassThrough
         );
         assert_eq!(
-            text.resolve(PhysicalKey::F5, Modifiers::meta()),
+            text.resolve(PhysicalKey::F5, Modifiers::command_key()),
             Resolution::Action(Action::ShowView(View::Session))
         );
     }
@@ -6972,7 +6972,7 @@ mod t2019226_tests {
             Resolution::Action(Action::ZoomIn)
         );
         assert_eq!(
-            canvas.resolve_logical(LogicalKey::Character('+'), Modifiers::meta_shift()),
+            canvas.resolve_logical(LogicalKey::Character('+'), Modifiers::command_shift()),
             Resolution::Action(Action::ZoomIn)
         );
         let spellings: Vec<&str> = shortcut_aliases().iter().map(|a| a.spelling).collect();
