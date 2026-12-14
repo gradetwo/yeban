@@ -207,22 +207,38 @@ const FACTORY_PRESETS: [(&str, &str); 40] = [
     ),
 ];
 
+struct FactoryPresetCache {
+    presets: Vec<Preset>,
+    by_id: std::collections::HashMap<&'static str, usize>,
+}
+
+fn factory_preset_cache() -> &'static FactoryPresetCache {
+    static CACHE: std::sync::OnceLock<FactoryPresetCache> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| {
+        let mut presets = Vec::with_capacity(FACTORY_PRESETS.len());
+        let mut by_id = std::collections::HashMap::with_capacity(FACTORY_PRESETS.len());
+        for (known, text) in FACTORY_PRESETS {
+            if let Ok(preset) = Preset::parse(text.as_bytes()) {
+                let idx = presets.len();
+                presets.push(preset);
+                by_id.insert(known, idx);
+            }
+        }
+        FactoryPresetCache { presets, by_id }
+    })
+}
+
 /// 取一份工厂预制（按标识）；未知标识 ⇒ `None`。
 #[must_use]
 pub fn factory_preset(id: &str) -> Option<Preset> {
-    FACTORY_PRESETS
-        .iter()
-        .find(|(known, _)| *known == id)
-        .and_then(|(_, text)| Preset::parse(text.as_bytes()).ok())
+    let cache = factory_preset_cache();
+    cache.by_id.get(id).map(|&idx| cache.presets[idx].clone())
 }
 
 /// 全部工厂预制（按登记顺序）。
 #[must_use]
 pub fn factory_presets() -> Vec<Preset> {
-    FACTORY_PRESETS
-        .iter()
-        .filter_map(|(id, _)| factory_preset(id))
-        .collect()
+    factory_preset_cache().presets.clone()
 }
 
 /// 预制解析失败 → 契约错误（格式问题是调用方参数问题，不是内部错误）。
@@ -795,7 +811,7 @@ pub fn list_presets_json(kind: &str, instrument: Option<&str>) -> Value {
     let mut rows: Vec<Value> = Vec::new();
     let mut factory_rows: Vec<Value> = Vec::new();
     if kind == "system" || kind == "all" {
-        for preset in factory_presets() {
+        for preset in &factory_preset_cache().presets {
             let sample_status = sample_status(&preset.instrument_sfz);
             let row = serde_json::json!({
                 "id": preset.id,
@@ -999,6 +1015,12 @@ pub fn snapshot_track(
         effects,
         sends,
         macros: track.macros.clone(),
+        mix: Some(PresetMix {
+            fader_db: Some(track.volume_db),
+            pan: Some(track.pan),
+            mute: Some(track.mute),
+            solo: Some(track.solo),
+        }),
     })
 }
 
@@ -1068,8 +1090,12 @@ pub fn build_apply_ops(
     let track = project
         .track(track_id)
         .map_err(|error| from_model("音轨查找", &error))?;
+    let preset_has_internal_inst = preset
+        .devices
+        .iter()
+        .any(|device| device.kind == DeviceKind::InternalInstrument);
     if categories.contains(&"instrument")
-        && !preset.instrument_sfz.is_empty()
+        && (!preset.instrument_sfz.is_empty() || preset_has_internal_inst)
         && matches!(
             track.kind,
             yeban_model::TrackKind::AuxReturn | yeban_model::TrackKind::Master
@@ -1088,9 +1114,41 @@ pub fn build_apply_ops(
     let mut applied: Vec<String> = Vec::new();
     let mut device_len = track.devices.len();
 
-    let mut slots = preset_device_slots(track);
-    slots.sort_unstable_by(|a, b| b.cmp(a));
-    for slot in slots {
+    // 合并所有待移除槽位后一次性降序删除，避免两轮删除导致下标偏移或越界。
+    let mut remove_slots: BTreeSet<usize> = preset_device_slots(track).into_iter().collect();
+    let replaces_internal_instrument = categories.contains(&"instrument")
+        && preset.instrument_sfz.is_empty()
+        && preset_has_internal_inst;
+    if replaces_internal_instrument {
+        for (index, device) in track.devices.iter().enumerate() {
+            if device.kind == DeviceKind::InternalInstrument {
+                remove_slots.insert(index);
+            }
+        }
+    }
+    if categories.contains(&"strip") {
+        // T-FIX-2016152：除上轮捕获链外，预制快照捕获的原链设备（与
+        // `preset.devices` 同身份）必须一并移除——否则对同一轨道应用其自身
+        // 整轨预制时，原设备留在链首、捕获副本追加到链尾：参数看似未恢复，
+        // 链还会被翻倍。工厂 SFZ 乐器预制 `devices` 为空，不受影响。
+        let snapshot_ids: BTreeSet<EntityId> = preset
+            .devices
+            .iter()
+            .filter(|device| device.kind != DeviceKind::InternalInstrument || replaces_internal_instrument)
+            .map(|device| device.id)
+            .collect();
+        for slot in captured_chain_slots(track, track_id) {
+            if track.devices[slot].kind != DeviceKind::InternalInstrument || replaces_internal_instrument {
+                remove_slots.insert(slot);
+            }
+        }
+        for (index, device) in track.devices.iter().enumerate() {
+            if snapshot_ids.contains(&device.id) {
+                remove_slots.insert(index);
+            }
+        }
+    }
+    for slot in remove_slots.into_iter().rev() {
         ops.push(Op::RemoveDevice {
             track_id: *track_id,
             slot_index: slot,
@@ -1098,39 +1156,29 @@ pub fn build_apply_ops(
         });
         device_len -= 1;
     }
-    if categories.contains(&"strip") {
-        // T-FIX-2016152：除上轮捕获链外，预制快照捕获的原链设备（与
-        // `preset.devices` 同身份）必须一并移除——否则对同一轨道应用其自身
-        // 整轨预制时，原设备留在链首、捕获副本追加到链尾：参数看似未恢复，
-        // 链还会被翻倍。工厂乐器预制 `devices` 为空，不受影响。
-        let snapshot_ids: BTreeSet<EntityId> =
-            preset.devices.iter().map(|device| device.id).collect();
-        let mut captured: BTreeSet<usize> =
-            captured_chain_slots(track, track_id).into_iter().collect();
-        let replaces_internal_instrument = categories.contains(&"instrument")
-            && preset.instrument_sfz.is_empty()
-            && preset
-                .devices
-                .iter()
-                .any(|device| device.kind == DeviceKind::InternalInstrument);
-        for (index, device) in track.devices.iter().enumerate() {
-            if snapshot_ids.contains(&device.id)
-                || (replaces_internal_instrument && device.kind == DeviceKind::InternalInstrument)
-            {
-                captured.insert(index);
-            }
-        }
-        let mut captured: Vec<usize> = captured.into_iter().collect();
-        captured.sort_unstable_by(|a, b| b.cmp(a));
-        for slot in captured {
-            ops.push(Op::RemoveDevice {
-                track_id: *track_id,
-                slot_index: slot,
-                previous_device: track.devices[slot].clone(),
-            });
-            device_len -= 1;
-        }
+    // 内置乐器按 "instrument" 类别插入链首，其余捕获设备按 "strip" 类别追加。
+    if replaces_internal_instrument {
+        let mut insert_pos = 0usize;
         for (index, device) in preset.devices.iter().enumerate() {
+            if device.kind != DeviceKind::InternalInstrument {
+                continue;
+            }
+            let mut rebuilt = device.clone();
+            rebuilt.id = captured_chain_id(track_id, index);
+            ops.push(Op::InsertDevice {
+                track_id: *track_id,
+                slot_index: insert_pos,
+                device: rebuilt,
+            });
+            insert_pos += 1;
+            device_len += 1;
+        }
+    }
+    if categories.contains(&"strip") {
+        for (index, device) in preset.devices.iter().enumerate() {
+            if device.kind == DeviceKind::InternalInstrument {
+                continue;
+            }
             let mut rebuilt = device.clone();
             rebuilt.id = captured_chain_id(track_id, index);
             ops.push(Op::InsertDevice {
@@ -1355,24 +1403,11 @@ pub fn build_bypass_ops(
     let mut sends_skipped: Vec<String> = Vec::new();
     let mut macros_skipped: usize = 0;
     let mut device_len = track.devices.len();
-    let mut slots = preset_device_slots(track);
-    slots.sort_unstable_by(|a, b| b.cmp(a));
-    // T-FIX-2016152：记下本轮移除的下标——快照原链里可能含上轮捕获副本（同身份），
-    // 它们先被移除、随后由快照放回；只跳过移除后仍在链上的身份，避免重复身份拒单。
-    let mut removed: BTreeSet<usize> = BTreeSet::new();
-    for slot in slots {
-        removed.insert(slot);
-        ops.push(Op::RemoveDevice {
-            track_id: *track_id,
-            slot_index: slot,
-            previous_device: track.devices[slot].clone(),
-        });
-        device_len -= 1;
-    }
-    let mut captured = captured_chain_slots(track, track_id);
-    captured.sort_unstable_by(|a, b| b.cmp(a));
-    for slot in captured {
-        removed.insert(slot);
+    // T-FIX-2016152：合并全部待移除下标并一次性降序移除，避免两轮删除导致下标偏移；
+    // 同时记下本轮移除的下标——快照原链里可能含上轮捕获副本（同身份），只跳过移除后仍在链上的身份。
+    let mut removed: BTreeSet<usize> = preset_device_slots(track).into_iter().collect();
+    removed.extend(captured_chain_slots(track, track_id));
+    for &slot in removed.iter().rev() {
         ops.push(Op::RemoveDevice {
             track_id: *track_id,
             slot_index: slot,
@@ -1467,6 +1502,48 @@ pub fn build_bypass_ops(
             });
         } else {
             macros_skipped += 1;
+        }
+    }
+    if let Some(mix) = previous.mix {
+        if let Some(fader_db) = mix.fader_db
+            && fader_db != track.volume_db
+        {
+            ops.push(Op::SetParam {
+                target: AutomationTarget::TrackVolume {
+                    track_id: *track_id,
+                },
+                old_val: track.volume_db,
+                new_val: fader_db,
+            });
+        }
+        if let Some(pan) = mix.pan
+            && pan != track.pan
+        {
+            ops.push(Op::SetParam {
+                target: AutomationTarget::TrackPan {
+                    track_id: *track_id,
+                },
+                old_val: track.pan,
+                new_val: pan,
+            });
+        }
+        if let Some(mute) = mix.mute
+            && mute != track.mute
+        {
+            ops.push(Op::SetTrackMute {
+                track_id: *track_id,
+                old_mute: track.mute,
+                new_mute: mute,
+            });
+        }
+        if let Some(solo) = mix.solo
+            && solo != track.solo
+        {
+            ops.push(Op::SetTrackSolo {
+                track_id: *track_id,
+                old_solo: track.solo,
+                new_solo: solo,
+            });
         }
     }
     ops.push(Op::SetTrackPreset {
@@ -1574,15 +1651,15 @@ pub fn nest_strip(pairs: &[(String, f32)]) -> Value {
 #[must_use]
 pub fn nest_effect(kind: &str, pairs: &[(String, f32)]) -> Value {
     let mut map = Map::new();
-    let prefix = match kind {
-        "reverb" => "reverb_",
-        "convolution" => "conv_",
-        "delay" => "delay_",
-        "saturation" => "sat_",
+    let prefixes: &[&str] = match kind {
+        "reverb" => &["reverb_"],
+        "convolution" => &["conv_"],
+        "delay" => &["delay_"],
+        "saturation" => &["saturation_", "sat_"],
         _ => return Value::Object(map),
     };
     for (name, value) in pairs {
-        if let Some(field) = name.strip_prefix(prefix) {
+        if let Some(field) = prefixes.iter().find_map(|p| name.strip_prefix(p)) {
             let field = match field {
                 "wet_mix" => "mix",
                 "pre_delay_s" | "predelay" | "predelay_s" => "pre_delay_s",
@@ -1631,15 +1708,33 @@ pub fn build_save_preset(
         },
         (None, PresetScope::Track) => ("internal".to_owned(), String::new()),
         (None, PresetScope::Instrument) => {
-            let reason = match track.kind {
-                yeban_model::TrackKind::Audio => {
-                    "音频轨没有乐器（音频素材不是乐器），无法另存为乐器预制"
-                }
-                _ => "音轨未绑定采样器（内置合成器轨不登记为可移植的乐器），无法另存为乐器预制",
-            };
-            return Err(preset_fault(format!(
-                "音轨 {track_id} {reason}；整轨快照请用 `scope: \"track\"`"
-            )));
+            let internal_slug = track
+                .devices
+                .iter()
+                .find(|d| d.kind == DeviceKind::InternalInstrument)
+                .and_then(|d| {
+                    let lower = d.name.to_ascii_lowercase();
+                    if lower.contains("modal") || d.params.iter().any(|p| p.name.starts_with("modal_")) {
+                        Some("yeban-modal")
+                    } else if lower.contains("synth") || d.params.iter().any(|p| p.name.starts_with("synth_")) {
+                        Some("yeban-synth")
+                    } else {
+                        None
+                    }
+                });
+            if let Some(slug) = internal_slug {
+                (slug.to_owned(), String::new())
+            } else {
+                let reason = match track.kind {
+                    yeban_model::TrackKind::Audio => {
+                        "音频轨没有乐器（音频素材不是乐器），无法另存为乐器预制"
+                    }
+                    _ => "音轨未绑定采样器（内置合成器轨不登记为可移植的乐器），无法另存为乐器预制",
+                };
+                return Err(preset_fault(format!(
+                    "音轨 {track_id} {reason}；整轨快照请用 `scope: \"track\"`"
+                )));
+            }
         }
     };
     let (existing, _) = user_library_presets();
@@ -1701,6 +1796,13 @@ pub fn build_save_preset(
                 .devices
                 .iter()
                 .filter(|device| !device.name.starts_with(PRESET_DEVICE_PREFIX))
+                .cloned()
+                .collect()
+        } else if track.sampler.is_none() {
+            track
+                .devices
+                .iter()
+                .filter(|device| device.kind == DeviceKind::InternalInstrument)
                 .cloned()
                 .collect()
         } else {
@@ -2312,5 +2414,76 @@ mod tests {
         assert_eq!(sfz_count, 30, "expected 30 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
         assert_eq!(actual, expected, "FACTORY_PRESETS must match FACTORY_PRESET_IDS 1-to-1");
+    }
+
+    #[test]
+    fn nest_effect_saturation_accepts_canonical_and_legacy_prefixes() {
+        let canonical = nest_effect(
+            "saturation",
+            &[
+                ("saturation_drive".to_owned(), 0.35),
+                ("saturation_tone".to_owned(), 0.6),
+                ("saturation_mix".to_owned(), 0.5),
+            ],
+        );
+        let obj = canonical.as_object().expect("must be object");
+        assert!((obj["drive"].as_f64().unwrap() - 0.35).abs() < 1e-6);
+        assert!((obj["tone"].as_f64().unwrap() - 0.6).abs() < 1e-6);
+        assert!((obj["mix"].as_f64().unwrap() - 0.5).abs() < 1e-6);
+
+        let legacy = nest_effect("saturation", &[("sat_drive".to_owned(), 0.25)]);
+        assert!((legacy["drive"].as_f64().unwrap() - 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn apply_internal_preset_respects_categories_and_avoids_index_shift() {
+        let track_id = EntityId::new();
+        // Put a Preset: device BEFORE an InternalInstrument to trigger the old two-loop index-shift bug.
+        let preset_strip = hand_device("Preset: Channel Strip", &[("output_gain_db", 0.0)]);
+        let mut old_synth = hand_device("Yeban Synth", &[("synth_waveform", 0.0)]);
+        old_synth.kind = DeviceKind::InternalInstrument;
+        let mut project = project_with(track_id, vec![preset_strip, old_synth]);
+        project.track_mut(&track_id).unwrap().pan = -0.25;
+
+        let pad = factory_preset("sys:yeban-synth:warm-analog-pad").expect("factory pad");
+        // 1) instrument-only should swap the InternalInstrument without inserting Preset: Channel Strip
+        let inst_only = build_apply_ops(&project, &track_id, &pad, &["instrument"]).unwrap();
+        let mut proj_inst = project.clone();
+        apply_all(&mut proj_inst, &inst_only.ops);
+        let t_inst = proj_inst.track(&track_id).unwrap();
+        assert_eq!(
+            t_inst
+                .devices
+                .iter()
+                .filter(|d| d.kind == DeviceKind::InternalInstrument)
+                .count(),
+            1
+        );
+        assert!(
+            !t_inst
+                .devices
+                .iter()
+                .any(|d| d.name.starts_with(PRESET_DEVICE_PREFIX)),
+            "instrument-only apply must not insert Preset: FX devices"
+        );
+
+        // 2) Full apply + bypass must restore pre-preset pan
+        let full = build_apply_ops(&project, &track_id, &pad, &PRESET_CATEGORIES).unwrap();
+        apply_all(&mut project, &full.ops);
+        assert_eq!(project.track(&track_id).unwrap().pan, 0.0);
+        let (bypass_ops, _, _) =
+            build_bypass_ops(&project, &track_id, true, &BTreeMap::new()).unwrap();
+        apply_all(&mut project, &bypass_ops);
+        assert_eq!(
+            project.track(&track_id).unwrap().pan,
+            -0.25,
+            "bypass must restore pre-preset track pan"
+        );
+
+        // 3) AuxReturn must reject internal instrument presets when instrument category is requested
+        let mut aux_proj = project_with(track_id, Vec::new());
+        aux_proj.track_mut(&track_id).unwrap().kind = yeban_model::TrackKind::AuxReturn;
+        let err = build_apply_ops(&aux_proj, &track_id, &pad, &["instrument"]);
+        assert!(err.is_err(), "AuxReturn must reject internal instrument preset");
     }
 }

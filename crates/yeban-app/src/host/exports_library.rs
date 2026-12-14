@@ -2990,7 +2990,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         .and_then(serde_json::Value::as_str)
                         .filter(|message| !message.trim().is_empty())
                         .unwrap_or(
-                            "采样库未安装：原生预设需要下载 9.4 GiB 采样库，下载完成后这里会列出六个工厂预设。",
+                            "采样库未安装：SFZ 预设需要下载 9.4 GiB 采样库，下载完成后这里会列出全部 SFZ 工厂预设（内置合成器与物理建模预设无需下载，可直接使用）。",
                         )
                         .to_owned(),
                 ),

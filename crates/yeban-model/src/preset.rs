@@ -1048,6 +1048,9 @@ pub struct TrackPresetSnapshot {
     /// 应用前的宏数组。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub macros: Vec<MacroParameter>,
+    /// 应用前的混音参数（推子/声像/静音/独奏），供旁通时完整恢复。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mix: Option<PresetMix>,
 }
 
 /// 音轨上的预制状态（`track.preset`，设计稿 §2.6）。
