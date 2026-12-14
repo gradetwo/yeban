@@ -3998,6 +3998,41 @@ mod tests {
         );
     }
 
+    /// T-FIX-2019663（审计 R1692-3 F2）：SVS 两工具描述里手抄的缺省服务
+    /// 地址必须与 `domain::svs::DEFAULT_SERVICE_URL` 一致——注册表是
+    /// `&'static str` 常量表，`concat!` 无法插值常量，故以判据守卫：
+    /// 只改常量不改描述（或反之）即红。docs/mcp 由
+    /// `scripts/docs/mcp_tool_docs.py` 从本注册表生成，随描述同步。
+    #[test]
+    fn svs_descriptions_carry_default_service_url_2019663() {
+        let default_url = crate::domain::svs::DEFAULT_SERVICE_URL;
+        let submit = TOOLS
+            .iter()
+            .find(|spec| spec.name == "synthesize_singing")
+            .expect("synthesize_singing registered");
+        assert!(
+            submit.summary.contains(default_url),
+            "synthesize_singing summary must carry {default_url}: {}",
+            submit.summary
+        );
+        for name in ["synthesize_singing", "svs_job"] {
+            let spec = TOOLS
+                .iter()
+                .find(|spec| spec.name == name)
+                .unwrap_or_else(|| panic!("{name} registered"));
+            let param = spec
+                .params
+                .iter()
+                .find(|param| param.name == "service_url")
+                .unwrap_or_else(|| panic!("{name} declares service_url"));
+            assert!(
+                param.doc.contains(default_url),
+                "{name} service_url doc must carry {default_url}: {}",
+                param.doc
+            );
+        }
+    }
+
     /// T-FIX-2016924：截断不得丢掉 `yeban_edit_notes` 的关键契约句
     /// （KEEP 白名单的本意），且最终 description 仍在上限内。
     #[test]
