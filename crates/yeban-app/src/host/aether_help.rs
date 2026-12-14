@@ -5286,6 +5286,31 @@ pub(super) fn missing_reasons_text(item: &crate::missing_sounds::MissingSound) -
 }
 
 /// 写系统剪贴板。失败**返回错误文本**，由调用方显示（⛔ 不静默）。
+///
+/// Windows 上写出的文本**不进剪贴板历史（Win+V）、不上云同步、不被监控处理**
+/// （审计 181 D1 / T-FIX-2019428）：缺音源原因与 toast 详情里有工程内路径与文件名，
+/// 默认落进历史等于把工作目录留在公共剪贴板里。三项排除都置位，单个 helper 一处
+/// 改动，两个调用点自动受益。
+///
+/// 三项是三个独立的剪贴板格式：监控排除（\texttt{ExcludeClipboardContentFromMonitorProcessing}）
+/// 本身即「历史与云端一并排除」的总开关，arboard 因此不建议再调另两项；这里仍按
+/// 审计 181 D1 三项齐置——多写的两个格式幂等、不改变结果，也免除对 umbrella 语义
+/// 变化的依赖。
+#[cfg(windows)]
+pub(super) fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
+    use arboard::SetExtWindows;
+    let mut clipboard = arboard::Clipboard::new().map_err(|error| error.to_string())?;
+    clipboard
+        .set()
+        .exclude_from_history()
+        .exclude_from_cloud()
+        .exclude_from_monitoring()
+        .text(text.to_owned())
+        .map_err(|error| error.to_string())
+}
+
+/// 写系统剪贴板（非 Windows 平台没有剪贴板历史/云同步的概念，行为与既有实现一致）。
+#[cfg(not(windows))]
 pub(super) fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
     let mut clipboard = arboard::Clipboard::new().map_err(|error| error.to_string())?;
     clipboard
