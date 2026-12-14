@@ -18,7 +18,9 @@ use yeban_dsp::shaping::{BitCrusher, CrushParams, EqParams, TransientParams, Tra
 use yeban_dsp::tape::{TapeParams, TapeSaturation};
 use yeban_model::{DeviceDefinition, DeviceKind, EntityId, TrackV3, YebanProjectV1};
 
+pub use yeban_mix::CANONICAL_INSERT_STAGES;
 pub use yeban_mix::ConvolutionPlan;
+pub use yeban_mix::InsertStage;
 pub use yeban_mix::convolution_ir_frames;
 /// T-FIX-2016253：通道条参数名识别（`StripField::SPELLINGS` 唯一名字表），
 /// 供分轨回执的被忽略通道条清单复用。
@@ -77,6 +79,8 @@ pub struct InsertChain {
     force_noise: bool,
     /// **编译期强制实例化采样延迟**（与 `#293` 同理）：静态参数恒等
     force_sample_delay: bool,
+    /// 按设备链声明顺序投影出的执行顺序。
+    stage_order: [InsertStage; 14],
 }
 
 impl InsertChain {
@@ -109,6 +113,7 @@ impl InsertChain {
             force_crusher: false,
             force_noise: false,
             force_sample_delay: false,
+            stage_order: CANONICAL_INSERT_STAGES,
         }
     }
 
@@ -158,6 +163,7 @@ impl InsertChain {
             force_crusher: false,
             force_noise: false,
             force_sample_delay: false,
+            stage_order: p.stage_order,
         }
     }
 
@@ -1208,6 +1214,8 @@ pub(crate) struct InsertRuntime {
     tape_upsampled: Vec<f32>,
     /// 磁带饱和过采样划痕缓冲（`OS_TAPS − 1 + 2 × block_size`；同上）。
     tape_scratch: Vec<f32>,
+    /// 本轨插入阶段执行顺序。
+    stage_order: [InsertStage; 14],
 }
 
 /// 通道条**动态级**的只读读数（任务单 `#303`；[`crate::render::InsertMeterReading`]
@@ -1457,6 +1465,7 @@ impl InsertRuntime {
             key_right: vec![0.0; block_size],
             tape_upsampled: vec![0.0; 2 * block_size],
             tape_scratch: vec![0.0; OS_TAPS - 1 + 2 * block_size],
+            stage_order: chain.stage_order,
         }
     }
 
@@ -1648,6 +1657,7 @@ impl InsertRuntime {
             key_right,
             tape_upsampled,
             tape_scratch,
+            stage_order,
             ..
         } = self;
         let (buf_pairs, _) = buffer[..frames * 2].as_chunks::<2>();
@@ -1675,97 +1685,134 @@ impl InsertRuntime {
                 *r = br;
             }
         }
-        for (sample_delay, params) in sample_delay.iter_mut().zip(sample_delay_params.iter()) {
-            sample_delay.process(*params, &mut left[..frames], &mut right[..frames]);
-        }
-        for (noise, params) in noise.iter_mut().zip(noise_params.iter()) {
-            noise.process_in_place(
-                &mut left[..frames],
-                &mut right[..frames],
-                *params,
-                *sample_rate,
-            );
-        }
-        if key.is_some() {
-            for gate in gate.iter_mut() {
-                gate.process_stereo_with_key(
-                    &mut left[..frames],
-                    &mut right[..frames],
-                    &key_left[..frames],
-                    &key_right[..frames],
-                );
+        for &stage in &*stage_order {
+            match stage {
+                InsertStage::SampleDelay => {
+                    for (sample_delay, params) in
+                        sample_delay.iter_mut().zip(sample_delay_params.iter())
+                    {
+                        sample_delay.process(*params, &mut left[..frames], &mut right[..frames]);
+                    }
+                }
+                InsertStage::Noise => {
+                    for (noise, params) in noise.iter_mut().zip(noise_params.iter()) {
+                        noise.process_in_place(
+                            &mut left[..frames],
+                            &mut right[..frames],
+                            *params,
+                            *sample_rate,
+                        );
+                    }
+                }
+                InsertStage::Gate => {
+                    if key.is_some() {
+                        for gate in gate.iter_mut() {
+                            gate.process_stereo_with_key(
+                                &mut left[..frames],
+                                &mut right[..frames],
+                                &key_left[..frames],
+                                &key_right[..frames],
+                            );
+                        }
+                    } else {
+                        for gate in gate.iter_mut() {
+                            gate.process_stereo(&mut left[..frames], &mut right[..frames]);
+                        }
+                    }
+                }
+                InsertStage::Strip => {
+                    if key.is_some() {
+                        for strip in strip.iter_mut() {
+                            strip.process_stereo_with_key(
+                                &mut left[..frames],
+                                &mut right[..frames],
+                                &key_left[..frames],
+                                &key_right[..frames],
+                            );
+                        }
+                    } else {
+                        for strip in strip.iter_mut() {
+                            strip.process_stereo(&mut left[..frames], &mut right[..frames]);
+                        }
+                    }
+                }
+                InsertStage::Modulation => {
+                    for modulation in modulation.iter_mut() {
+                        modulation.process_stereo(&mut left[..frames], &mut right[..frames]);
+                    }
+                }
+                InsertStage::Transient => {
+                    for (transient, params) in transient.iter_mut().zip(transient_params.iter()) {
+                        transient.process_in_place(
+                            &mut left[..frames],
+                            &mut right[..frames],
+                            *params,
+                            *sample_rate,
+                        );
+                    }
+                }
+                InsertStage::Tape => {
+                    for saturation in saturation.iter_mut() {
+                        saturation.process(
+                            &mut left[..frames],
+                            &mut right[..frames],
+                            &mut tape_upsampled[..2 * frames],
+                            &mut tape_scratch[..OS_TAPS - 1 + 2 * frames],
+                        );
+                    }
+                }
+                InsertStage::Crusher => {
+                    for (crusher, params) in crusher.iter_mut().zip(crusher_params.iter()) {
+                        crusher.process_in_place(
+                            &mut left[..frames],
+                            &mut right[..frames],
+                            *params,
+                            *sample_rate,
+                        );
+                    }
+                }
+                InsertStage::Comb => {
+                    for (pair, params) in comb.iter_mut().zip(comb_params.iter()) {
+                        pair[0].process_in_place_mix(&mut left[..frames], params.mix);
+                        pair[1].process_in_place_mix(&mut right[..frames], params.mix);
+                    }
+                }
+                InsertStage::Clipper => {
+                    for clipper in clipper.iter_mut() {
+                        clipper.process(&mut left[..frames], &mut right[..frames]);
+                    }
+                }
+                InsertStage::Reverb => {
+                    for reverb in reverb.iter_mut() {
+                        reverb.process(&mut left[..frames], &mut right[..frames]);
+                    }
+                }
+                InsertStage::Convolution => {
+                    for convolution in convolution.iter_mut() {
+                        for frame in 0..frames {
+                            buffer[2 * frame] = left[frame];
+                            buffer[2 * frame + 1] = right[frame];
+                        }
+                        convolution.process(&mut buffer[..2 * frames]);
+                        for frame in 0..frames {
+                            left[frame] = buffer[2 * frame];
+                            right[frame] = buffer[2 * frame + 1];
+                        }
+                    }
+                }
+                InsertStage::Delay => {
+                    for (delay, params) in delay.iter_mut().zip(delay_params.iter()) {
+                        if DelayField::Mix.sanitise(params.mix) != 0.0 {
+                            delay.process(*params, &mut left[..frames], &mut right[..frames]);
+                        }
+                    }
+                }
+                InsertStage::Limiter => {
+                    for limiter in limiter.iter_mut() {
+                        limiter.process_stereo(&mut left[..frames], &mut right[..frames]);
+                    }
+                }
             }
-            for strip in strip {
-                strip.process_stereo_with_key(
-                    &mut left[..frames],
-                    &mut right[..frames],
-                    &key_left[..frames],
-                    &key_right[..frames],
-                );
-            }
-        } else {
-            for gate in gate.iter_mut() {
-                gate.process_stereo(&mut left[..frames], &mut right[..frames]);
-            }
-            for strip in strip {
-                strip.process_stereo(&mut left[..frames], &mut right[..frames]);
-            }
-        }
-        for modulation in modulation.iter_mut() {
-            modulation.process_stereo(&mut left[..frames], &mut right[..frames]);
-        }
-        for (transient, params) in transient.iter_mut().zip(transient_params.iter()) {
-            transient.process_in_place(
-                &mut left[..frames],
-                &mut right[..frames],
-                *params,
-                *sample_rate,
-            );
-        }
-        for saturation in saturation {
-            saturation.process(
-                &mut left[..frames],
-                &mut right[..frames],
-                &mut tape_upsampled[..2 * frames],
-                &mut tape_scratch[..OS_TAPS - 1 + 2 * frames],
-            );
-        }
-        for (crusher, params) in crusher.iter_mut().zip(crusher_params.iter()) {
-            crusher.process_in_place(
-                &mut left[..frames],
-                &mut right[..frames],
-                *params,
-                *sample_rate,
-            );
-        }
-        for (pair, params) in comb.iter_mut().zip(comb_params.iter()) {
-            pair[0].process_in_place_mix(&mut left[..frames], params.mix);
-            pair[1].process_in_place_mix(&mut right[..frames], params.mix);
-        }
-        for clipper in clipper {
-            clipper.process(&mut left[..frames], &mut right[..frames]);
-        }
-        for reverb in reverb {
-            reverb.process(&mut left[..frames], &mut right[..frames]);
-        }
-        for convolution in convolution {
-            for frame in 0..frames {
-                buffer[2 * frame] = left[frame];
-                buffer[2 * frame + 1] = right[frame];
-            }
-            convolution.process(&mut buffer[..2 * frames]);
-            for frame in 0..frames {
-                left[frame] = buffer[2 * frame];
-                right[frame] = buffer[2 * frame + 1];
-            }
-        }
-        for (delay, params) in delay.iter_mut().zip(delay_params.iter()) {
-            if DelayField::Mix.sanitise(params.mix) != 0.0 {
-                delay.process(*params, &mut left[..frames], &mut right[..frames]);
-            }
-        }
-        for limiter in limiter {
-            limiter.process_stereo(&mut left[..frames], &mut right[..frames]);
         }
         let (out_pairs, _) = buffer[..frames * 2].as_chunks_mut::<2>();
         for (pair, (&l, &r)) in out_pairs

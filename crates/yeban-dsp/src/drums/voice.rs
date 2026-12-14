@@ -154,6 +154,8 @@ pub(super) struct Generator {
     fm_amount: f32,
     squeak_amount: f32,
     bleed_amount: f32,
+    talking_amount: f32,
+    phonk_amount: f32,
 }
 
 /// 基频 × 音高比率（系数层）：比率恰为 `1.0` 时**原样返回**
@@ -200,6 +202,8 @@ impl Generator {
         fm_amount: 0.0,
         squeak_amount: 0.0,
         bleed_amount: 0.0,
+        talking_amount: 0.0,
+        phonk_amount: 0.0,
     };
 
     /// 触发一个音色：把 `kit` 解析成系数，并把"本帧就发声"的包络 gate_on。
@@ -469,10 +473,22 @@ impl Generator {
                     super::VOICE_TOM_HIGH => super::TOM_HIGH_RATIO,
                     _ => 1.0,
                 };
-                self.inc_lo = increment_for(params.tune_hz * ratio, sample_rate);
-                self.inc_hi = increment_for(params.glide_hz * ratio, sample_rate);
-                self.pitch_env
-                    .set_params(0.0, params.glide_s, 0.0, params.glide_s);
+                self.talking_amount = params.talking;
+                let base_hz = pitched_hz(params.tune_hz * ratio, self.pitch_ratio);
+                let glide_hz = pitched_hz(params.glide_hz * ratio, self.pitch_ratio);
+                if params.talking > 0.0 {
+                    let bend_mult = 1.0 + 0.55 * params.talking;
+                    self.inc_lo = increment_for(base_hz, sample_rate);
+                    self.inc_hi = increment_for((base_hz * bend_mult).max(glide_hz), sample_rate);
+                    let arch_atk = 0.016 + 0.018 * params.talking;
+                    let arch_dec = params.glide_s.max(0.095 + 0.055 * params.talking);
+                    self.pitch_env.set_params(arch_atk, arch_dec, 0.0, arch_dec);
+                } else {
+                    self.inc_lo = increment_for(base_hz, sample_rate);
+                    self.inc_hi = increment_for(glide_hz, sample_rate);
+                    self.pitch_env
+                        .set_params(0.0, params.glide_s, 0.0, params.glide_s);
+                }
                 self.body_env
                     .set_params(params.attack_s, params.decay_s, 0.0, params.decay_s);
             }
@@ -483,7 +499,12 @@ impl Generator {
                 self.inc_lo =
                     increment_for(pitched_hz(params.tune_hz, self.pitch_ratio), sample_rate);
                 let (glide_hi, glide_s) = if let Some(prev_inc) = self.slide_from_inc {
-                    (prev_inc, params.glide_s.max(0.045))
+                    let slide_time = if params.portamento_s > 0.0 {
+                        params.portamento_s
+                    } else {
+                        params.glide_s.max(0.045)
+                    };
+                    (prev_inc, slide_time)
                 } else {
                     (
                         increment_for(pitched_hz(params.glide_hz, self.pitch_ratio), sample_rate),
@@ -546,13 +567,21 @@ impl Generator {
             super::VOICE_COWBELL => {
                 let params = &kit.cowbell;
                 self.voice_level = params.level;
+                self.phonk_amount = params.phonk;
                 self.incs = [0.0; HAT_PARTIALS];
                 self.incs[0] =
                     increment_for(pitched_hz(params.freq_a_hz, self.pitch_ratio), sample_rate);
                 self.incs[1] =
                     increment_for(pitched_hz(params.freq_b_hz, self.pitch_ratio), sample_rate);
-                self.band
-                    .reconfigure(sample_rate, params.highpass_hz, params.lowpass_hz);
+                if params.phonk > 0.0 {
+                    let hp = pitched_hz(params.highpass_hz, self.pitch_ratio).clamp(200.0, 4000.0);
+                    let lp =
+                        pitched_hz(params.lowpass_hz, self.pitch_ratio).clamp(hp + 400.0, 14_000.0);
+                    self.band.reconfigure(sample_rate, hp, lp);
+                } else {
+                    self.band
+                        .reconfigure(sample_rate, params.highpass_hz, params.lowpass_hz);
+                }
                 self.body_env
                     .set_params(params.attack_s, params.decay_s, 0.0, params.decay_s);
             }
@@ -608,7 +637,18 @@ impl Generator {
             super::VOICE_SNARE => self.snare(),
             super::VOICE_CLOSED_HAT | super::VOICE_OPEN_HAT => self.hihat(),
             super::VOICE_CLAP => self.clap(),
-            super::VOICE_TOM_LOW | super::VOICE_TOM_MID | super::VOICE_TOM_HIGH => self.kick(),
+            super::VOICE_TOM_LOW | super::VOICE_TOM_MID | super::VOICE_TOM_HIGH => {
+                let raw = self.kick();
+                if self.talking_amount > 0.0 {
+                    let overtone = sine_from_phase(self.phases[0].wrapping_mul(2))
+                        * (0.24 * self.talking_amount)
+                        * self.body_env.value();
+                    let k = 1.0 + 1.8 * self.talking_amount;
+                    libm::tanhf(k * (raw + overtone)) / libm::tanhf(k)
+                } else {
+                    raw
+                }
+            }
             super::VOICE_BASS808 => {
                 let raw = if self.fm_amount > 0.0 {
                     let glide = self.pitch_env.process(true);
@@ -775,7 +815,14 @@ impl Generator {
             let step = self.incs[index] as u32;
             self.phases[index] = self.phases[index].wrapping_add(step);
         }
-        self.band.process(sum * 0.5) * self.body_env.process(true)
+        let filtered = self.band.process(sum * 0.5);
+        let env = self.body_env.process(true);
+        if self.phonk_amount > 0.0 {
+            let k = 1.0 + 2.6 * self.phonk_amount;
+            libm::tanhf(k * filtered) / libm::tanhf(k) * env
+        } else {
+            filtered * env
+        }
     }
 }
 

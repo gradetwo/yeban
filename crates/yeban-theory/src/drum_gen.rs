@@ -147,13 +147,9 @@ pub fn generate_drum_pattern_for_role(
     // 整除投影时便把击显示到下一格、开关原格也删不掉它。封顶后生成
     // tick 仍在自己那一格内，投影与开关范围与生成步一致；与
     // `rhythm::build_weighted_grid` 把第二槽位封顶到 `pair - 1` 同口径。
-    let odd_delay = (swung_onset_offset(STEP_TICKS * 2, swing)?.max(0) as u64)
-        .min(STEP_TICKS.saturating_sub(1));
-
     let tier_cap = max_tier(params.complexity);
     let velocity_factor = 0.55 + 0.45 * (f64::from(params.intensity) / 100.0);
     let ticks_per_ms = f64::from(preset.bpm_default.max(20)) * 960.0 / 60_000.0;
-    let total_steps = params.bars as usize * STEPS_PER_BAR;
     let phrase = preset.drum_loop(role);
     let fill = preset.drum_loop(DrumLoopRole::FillPhrase);
     let fill_bars = if params.fill && role != DrumLoopRole::FillPhrase {
@@ -162,7 +158,8 @@ pub fn generate_drum_pattern_for_role(
         0
     };
     for source in std::iter::once(phrase).chain((fill_bars > 0).then_some(fill)) {
-        let expected_steps = source.bars as usize * STEPS_PER_BAR;
+        let spb = usize::from(source.steps_per_bar.max(1));
+        let expected_steps = source.bars as usize * spb;
         if expected_steps == 0
             || source
                 .lanes
@@ -174,7 +171,7 @@ pub fn generate_drum_pattern_for_role(
             });
         }
     }
-    let fill_start = total_steps - fill_bars as usize * STEPS_PER_BAR;
+    let fill_start_bar = params.bars - fill_bars;
     let precompute_layer_gains = |src: &crate::drum_preset::DrumStyleLoop| -> Vec<Vec<f64>> {
         src.lanes
             .iter()
@@ -199,89 +196,104 @@ pub fn generate_drum_pattern_for_role(
         Vec::new()
     };
     let mut notes: Vec<GeneratedDrumNote> = Vec::new();
-    for global_step in 0..total_steps {
-        let from_fill = global_step >= fill_start;
-        let (source, layer_gains, source_step) = if from_fill {
-            (fill, &fill_layer_gains, global_step - fill_start)
+    let mut global_step: usize = 0;
+    for bar_idx in 0..params.bars {
+        let from_fill = bar_idx >= fill_start_bar;
+        let (source, layer_gains, local_bar) = if from_fill {
+            (fill, &fill_layer_gains, bar_idx - fill_start_bar)
         } else {
-            (phrase, &phrase_layer_gains, global_step)
+            (phrase, &phrase_layer_gains, bar_idx)
         };
-        let source_steps = source.bars as usize * STEPS_PER_BAR;
-        let step_in_bar = global_step % STEPS_PER_BAR;
-        for (lane_idx, lane) in source.lanes.iter().enumerate() {
-            let step = lane.steps[source_step % source_steps];
-            let base_tick = global_step as u64 * STEP_TICKS;
-            let swing_delay = if step_in_bar % 2 == 1 { odd_delay } else { 0 };
-            if step.is_hit() {
-                if step.tier > tier_cap {
-                    continue;
-                }
-                let micro_ticks = if step.offset_permille != 0 {
-                    ((f64::from(step.offset_permille) / 1000.0) * STEP_TICKS as f64).round() as i64
-                } else {
-                    0
-                };
-                let mut hit_tick = ((base_tick + swing_delay) as i64 + micro_ticks).max(0);
-                let mut hit_vel = f64::from(step.velocity);
-                if lane.pocket_ms != 0.0 || lane.humanize_ms != 0.0 || lane.humanize_vel != 0 {
-                    let h = ghost_hash(params.seed ^ 0x5A5A_1234, lane.gm_key, global_step as u64);
-                    let pocket_ticks = (f64::from(lane.pocket_ms) * ticks_per_ms).round() as i64;
-                    let jitter_ticks = if lane.humanize_ms > 0.0 {
-                        let unit = ((h & 0xFFFF) as f64 / 32767.5) - 1.0;
-                        (unit * f64::from(lane.humanize_ms) * ticks_per_ms).round() as i64
+        let spb = usize::from(source.steps_per_bar.max(1));
+        let step_ticks = TICKS_PER_BAR / spb as u64;
+        let odd_delay = (swung_onset_offset(step_ticks * 2, swing)?.max(0) as u64)
+            .min(step_ticks.saturating_sub(1));
+        let source_steps = source.bars as usize * spb;
+        let bar_start_tick = u64::from(bar_idx) * TICKS_PER_BAR;
+        for step_in_bar in 0..spb {
+            let source_step = local_bar as usize * spb + step_in_bar;
+            for (lane_idx, lane) in source.lanes.iter().enumerate() {
+                let step = lane.steps[source_step % source_steps];
+                let base_tick = bar_start_tick + step_in_bar as u64 * step_ticks;
+                let swing_delay = if step_in_bar % 2 == 1 { odd_delay } else { 0 };
+                if step.is_hit() {
+                    if step.tier > tier_cap {
+                        continue;
+                    }
+                    let micro_ticks = if step.offset_permille != 0 {
+                        ((f64::from(step.offset_permille) / 1000.0) * step_ticks as f64).round()
+                            as i64
                     } else {
                         0
                     };
-                    hit_tick = (hit_tick + pocket_ticks + jitter_ticks).max(0);
-                    if lane.humanize_vel > 0 {
-                        let v_unit = (((h >> 16) & 0xFFFF) as f64 / 32767.5) - 1.0;
-                        hit_vel =
-                            (hit_vel + v_unit * f64::from(lane.humanize_vel)).clamp(1.0, 127.0);
+                    let mut hit_tick = ((base_tick + swing_delay) as i64 + micro_ticks).max(0);
+                    let mut hit_vel = f64::from(step.velocity);
+                    if lane.pocket_ms != 0.0 || lane.humanize_ms != 0.0 || lane.humanize_vel != 0 {
+                        let h =
+                            ghost_hash(params.seed ^ 0x5A5A_1234, lane.gm_key, global_step as u64);
+                        let pocket_ticks =
+                            (f64::from(lane.pocket_ms) * ticks_per_ms).round() as i64;
+                        let jitter_ticks = if lane.humanize_ms > 0.0 {
+                            let unit = ((h & 0xFFFF) as f64 / 32767.5) - 1.0;
+                            (unit * f64::from(lane.humanize_ms) * ticks_per_ms).round() as i64
+                        } else {
+                            0
+                        };
+                        hit_tick = (hit_tick + pocket_ticks + jitter_ticks).max(0);
+                        if lane.humanize_vel > 0 {
+                            let v_unit = (((h >> 16) & 0xFFFF) as f64 / 32767.5) - 1.0;
+                            hit_vel =
+                                (hit_vel + v_unit * f64::from(lane.humanize_vel)).clamp(1.0, 127.0);
+                        }
                     }
-                }
-                let final_tick = hit_tick as u64;
-                emit_step(
-                    &mut notes,
-                    final_tick,
-                    lane.gm_key,
-                    hit_vel,
-                    step.ratchet,
-                    velocity_factor,
-                    step.pitch.unwrap_or(0),
-                );
-                let lane_gains = &layer_gains[lane_idx];
-                for (layer, &gain) in lane.layers.iter().zip(lane_gains.iter()) {
-                    if layer.fires_on(step.velocity) {
+                    let final_tick = hit_tick as u64;
+                    emit_step(
+                        &mut notes,
+                        final_tick,
+                        step_ticks,
+                        lane.gm_key,
+                        hit_vel,
+                        step.ratchet,
+                        velocity_factor,
+                        step.pitch.unwrap_or(0),
+                    );
+                    let lane_gains = &layer_gains[lane_idx];
+                    for (layer, &gain) in lane.layers.iter().zip(lane_gains.iter()) {
+                        if layer.fires_on(step.velocity) {
+                            emit_step(
+                                &mut notes,
+                                final_tick,
+                                step_ticks,
+                                layer.gm_key,
+                                hit_vel * gain,
+                                step.ratchet,
+                                velocity_factor,
+                                0,
+                            );
+                        }
+                    }
+                } else if !from_fill
+                    && params.complexity >= 67
+                    && lane.gm_key == 38
+                    && has_hit_neighbor(lane, source_step, source_steps)
+                {
+                    let h = ghost_hash(params.seed, lane.gm_key, global_step as u64);
+                    if h % 100 < u64::from(params.complexity - 66) {
+                        let velocity = 24 + (h / 100 % 16) as u8;
                         emit_step(
                             &mut notes,
-                            final_tick,
-                            layer.gm_key,
-                            hit_vel * gain,
-                            step.ratchet,
+                            base_tick + swing_delay,
+                            step_ticks,
+                            lane.gm_key,
+                            f64::from(velocity),
+                            1,
                             velocity_factor,
                             0,
                         );
                     }
                 }
-            } else if !from_fill
-                && params.complexity >= 67
-                && lane.gm_key == 38
-                && has_hit_neighbor(lane, global_step, source_steps)
-            {
-                let h = ghost_hash(params.seed, lane.gm_key, global_step as u64);
-                if h % 100 < u64::from(params.complexity - 66) {
-                    let velocity = 24 + (h / 100 % 16) as u8;
-                    emit_step(
-                        &mut notes,
-                        base_tick + swing_delay,
-                        lane.gm_key,
-                        f64::from(velocity),
-                        1,
-                        velocity_factor,
-                        0,
-                    );
-                }
             }
+            global_step += 1;
         }
     }
     notes.sort_by_key(|n| (n.tick, n.gm_key));
@@ -300,6 +312,7 @@ fn has_hit_neighbor(lane: &DrumLanePreset, global_step: usize, source_steps: usi
 fn emit_step(
     notes: &mut Vec<GeneratedDrumNote>,
     tick: u64,
+    step_ticks: u64,
     gm_key: u8,
     velocity: f64,
     ratchet: u8,
@@ -307,7 +320,7 @@ fn emit_step(
     pitch_semitones: i8,
 ) {
     let r = u64::from(ratchet.max(1));
-    let sub_ticks = STEP_TICKS / r;
+    let sub_ticks = step_ticks / r;
     for k in 0..r {
         let ratchet_factor = 0.85 + 0.15 * (k as f64 / r as f64);
         let scaled = (velocity * velocity_factor * ratchet_factor).round();
@@ -419,5 +432,40 @@ mod tests {
             .map(|n| n.tick)
             .collect();
         assert_eq!(kick_ticks, vec![0, 960, 1920, 2560, 3200]);
+    }
+
+    #[test]
+    fn variable_steps_per_bar_supports_12_and_32_step_grids() {
+        // Construct a minimal valid 12-step (6/8 or triplet) preset JSON without external deps.
+        let step_12 = "[110,1,0,null],[0,1,0,null],[0,1,0,null],[100,1,0,null],[0,1,0,null],[0,1,0,null],[105,1,0,null],[0,1,0,null],[0,1,0,null],[95,1,0,null],[0,1,0,null],[0,1,0,null]";
+        let loops_json: String = DrumLoopRole::ALL
+            .iter()
+            .map(|role| {
+                let r = role.as_str();
+                format!(
+                    r#"{{"role":"{r}","name":"{r}","name_zh":"{r}","bars":1,"steps_per_bar":12,"lanes":[{{"role":"kick","gm_key":36,"steps":[{step_12}]}}]}}"#
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        let json = format!(
+            r#"{{"format":"yeban-drum-style","version":2,"id":"test-12","name":"Test 12","name_zh":"测试12","source":{{"groove_genre_id":"test","tuning":[]}},"kit_family":"electronic","bpm":{{"default":120,"min":80,"max":160}},"swing_permille":500,"loops":[{loops_json}]}}"#
+        );
+        let parsed = crate::drum_preset::DrumStylePreset::from_json(&json).expect("parse 12-step");
+        assert_eq!(parsed.drum_loop(DrumLoopRole::MainA).steps_per_bar, 12);
+        let notes = generate_drum_pattern(
+            &parsed,
+            &DrumGenParams {
+                complexity: 50,
+                intensity: 85,
+                swing_permille: Some(500),
+                seed: 0,
+                bars: 1,
+                fill: false,
+            },
+        )
+        .expect("gen 12-step");
+        let ticks: Vec<u64> = notes.iter().map(|n| n.tick).collect();
+        assert_eq!(ticks, vec![0, 960, 1920, 2880]);
     }
 }

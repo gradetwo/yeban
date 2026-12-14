@@ -344,7 +344,58 @@ impl ConvolutionPlan {
 }
 
 /// 一条设备链投影出的全部器件参数（构造期、纯数据）。
-#[derive(Clone, Debug, PartialEq, Default)]
+/// 插入链执行阶段枚举：用于把设备链的声明顺序透传给离线 (`yeban-render`) 与实时 (`yeban-engine`) 执行器。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InsertStage {
+    SampleDelay,
+    Noise,
+    Gate,
+    Strip,
+    Modulation,
+    Transient,
+    Tape,
+    Crusher,
+    Comb,
+    Clipper,
+    Reverb,
+    Convolution,
+    Delay,
+    Limiter,
+}
+
+/// 默认规范插入链顺序（与未自定义顺序的历史工程逐位一致）。
+pub const CANONICAL_INSERT_STAGES: [InsertStage; 14] = [
+    InsertStage::SampleDelay,
+    InsertStage::Noise,
+    InsertStage::Gate,
+    InsertStage::Strip,
+    InsertStage::Modulation,
+    InsertStage::Transient,
+    InsertStage::Tape,
+    InsertStage::Crusher,
+    InsertStage::Comb,
+    InsertStage::Clipper,
+    InsertStage::Reverb,
+    InsertStage::Convolution,
+    InsertStage::Delay,
+    InsertStage::Limiter,
+];
+
+fn push_stage_unique(order: &mut [InsertStage; 14], len: &mut usize, stage: InsertStage) {
+    if !order[..*len].contains(&stage) && *len < order.len() {
+        order[*len] = stage;
+        *len += 1;
+    }
+}
+
+fn finalize_stage_order(mut order: [InsertStage; 14], mut len: usize) -> [InsertStage; 14] {
+    for stage in CANONICAL_INSERT_STAGES {
+        push_stage_unique(&mut order, &mut len, stage);
+    }
+    order
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct InsertProjection {
     pub strip: Vec<ChannelStripParams>,
     pub saturation: Vec<TapeParams>,
@@ -360,6 +411,30 @@ pub struct InsertProjection {
     pub comb: Vec<CombParams>,
     pub noise: Vec<NoiseParams>,
     pub modulation: Vec<ModulationParams>,
+    /// 设备链实际执行顺序（按设备声明首次出现顺序排列，其余阶段按规范顺序补齐）。
+    pub stage_order: [InsertStage; 14],
+}
+
+impl Default for InsertProjection {
+    fn default() -> Self {
+        Self {
+            strip: Vec::new(),
+            saturation: Vec::new(),
+            reverb: Vec::new(),
+            convolution: Vec::new(),
+            delay: Vec::new(),
+            sample_delay: Vec::new(),
+            limiter: Vec::new(),
+            clipper: Vec::new(),
+            gate: Vec::new(),
+            transient: Vec::new(),
+            crusher: Vec::new(),
+            comb: Vec::new(),
+            noise: Vec::new(),
+            modulation: Vec::new(),
+            stage_order: CANONICAL_INSERT_STAGES,
+        }
+    }
 }
 
 const FAM_STRIP: u16 = 1 << 0;
@@ -524,6 +599,7 @@ impl InsertProjection {
             comb: Vec::new(),
             noise: Vec::new(),
             modulation: Vec::new(),
+            stage_order: CANONICAL_INSERT_STAGES,
         }
     }
 
@@ -569,6 +645,8 @@ impl InsertProjection {
         let mut comb = Vec::new();
         let mut noise = Vec::new();
         let mut modulation = Vec::new();
+        let mut stage_order = CANONICAL_INSERT_STAGES;
+        let mut stage_len = 0usize;
         for device in devices {
             if device.bypassed || device.kind != DeviceKind::InternalEffect {
                 continue;
@@ -581,16 +659,19 @@ impl InsertProjection {
                 && let Some(params) = strip_of(device)
             {
                 strip.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Strip);
             }
             if (mask & FAM_TAPE) != 0
                 && let Some(params) = tape_of(device)
             {
                 saturation.push(params);
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Tape);
             }
             if (mask & FAM_REVERB) != 0
                 && let Some(params) = reverb_of(device)
             {
                 reverb.push(params);
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Reverb);
             }
             if (mask & FAM_CONVOLUTION) != 0 {
                 let baked = device.ir_asset.as_deref().and_then(|hash| {
@@ -603,57 +684,68 @@ impl InsertProjection {
                     .or_else(|| convolution_of(device, sample_rate));
                 if let Some(params) = conv_plan {
                     convolution.push(params);
+                    push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Convolution);
                 }
             }
             if (mask & FAM_DELAY) != 0
                 && let Some(params) = delay_of(device, bpm)
             {
                 delay.push(params);
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Delay);
             }
             if (mask & FAM_SAMPLE_DELAY) != 0
                 && let Some(params) = sample_delay_of(device)
             {
                 sample_delay.push(params);
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::SampleDelay);
             }
             if (mask & FAM_LIMITER) != 0
                 && let Some(params) = limiter_of(device)
             {
                 limiter.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Limiter);
             }
             if (mask & FAM_CLIPPER) != 0
                 && let Some(params) = clipper_of(device)
             {
                 clipper.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Clipper);
             }
             if (mask & FAM_GATE) != 0
                 && let Some(params) = gate_of(device)
             {
                 gate.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Gate);
             }
             if (mask & FAM_TRANSIENT) != 0
                 && let Some(params) = transient_of(device)
             {
                 transient.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Transient);
             }
             if (mask & FAM_CRUSHER) != 0
                 && let Some(params) = crusher_of(device)
             {
                 crusher.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Crusher);
             }
             if (mask & FAM_COMB) != 0
                 && let Some(params) = comb_of(device)
             {
                 comb.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Comb);
             }
             if (mask & FAM_NOISE) != 0
                 && let Some(params) = noise_of(device)
             {
                 noise.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Noise);
             }
             if (mask & FAM_MODULATION) != 0
                 && let Some(params) = modulation_of(device)
             {
                 modulation.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Modulation);
             }
         }
         Self {
@@ -671,6 +763,7 @@ impl InsertProjection {
             comb,
             noise,
             modulation,
+            stage_order: finalize_stage_order(stage_order, stage_len),
         }
     }
 
@@ -834,6 +927,10 @@ impl StripProjection {
             }
             "makeup_db" | "makeup" => {
                 self.params.compressor.makeup_db = value;
+                self.compressor_seen = true;
+            }
+            "comp_mix" => {
+                self.params.compressor.mix = value;
                 self.compressor_seen = true;
             }
             "hpf_hz" | "high_pass_hz" => {
@@ -1370,7 +1467,7 @@ mod tests {
     /// 对不在表里的名字，两者都须说不。
     #[test]
     fn strip_param_names_agrees_with_strip_of() {
-        assert_eq!(StripField::SPELLINGS.len(), 67, "通道条识别名表应为 67 项");
+        assert_eq!(StripField::SPELLINGS.len(), 68, "通道条识别名表应为 68 项");
         for (spelling, _) in StripField::SPELLINGS {
             let device = DeviceDefinition {
                 kind: DeviceKind::InternalEffect,
@@ -1488,5 +1585,26 @@ mod gate_projection_tests {
         assert!((params.hpf_hz - 100.0).abs() < 1e-6);
         assert!((params.lpf_hz - 8000.0).abs() < 1e-6);
         assert!((params.hysteresis_db - 3.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn insert_projection_preserves_custom_device_order() {
+        let rev = gate_device(&[("reverb_wet", 0.5), ("reverb_decay_s", 1.2)]);
+        let gate = gate_device(&[("gate_threshold_db", -24.0), ("gate_range_db", -60.0)]);
+        let proj = InsertProjection::from_devices(&[rev, gate], 48_000, 120.0);
+        let rev_pos = proj
+            .stage_order
+            .iter()
+            .position(|&s| s == InsertStage::Reverb)
+            .unwrap();
+        let gate_pos = proj
+            .stage_order
+            .iter()
+            .position(|&s| s == InsertStage::Gate)
+            .unwrap();
+        assert!(
+            rev_pos < gate_pos,
+            "Reverb declared before Noise Gate must execute before Noise Gate"
+        );
     }
 }

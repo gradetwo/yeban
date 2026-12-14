@@ -5750,5 +5750,8 @@
         }
       ]
     }
-  ]
+  ],
+  "synth_params": {
+    "snare_bleed": 0.42
+  }
 }

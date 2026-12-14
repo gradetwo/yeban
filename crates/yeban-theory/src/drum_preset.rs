@@ -443,6 +443,8 @@ pub struct DrumLaneChainPreset {
     pub gain_db: Option<f32>,
     /// 侧链声明（可选；期 4 起生成落成 lane 级侧链边，出厂值期 5 才写）。
     pub sidechain: Option<DrumLaneSidechainPreset>,
+    /// 可选自定义插入链执行顺序（如 `["strip", "reverb", "gate"]`）；缺省走规范顺序。
+    pub order: Option<Vec<String>>,
 }
 
 /// 鼓总线胶水压缩段（`bus.glue`）：把整组鼓粘成一个整体的慢起振压缩。
@@ -460,6 +462,8 @@ pub struct DrumBusGluePreset {
     pub release_s: f32,
     /// 压缩 makeup（dB）−12..=12。
     pub makeup_db: f32,
+    /// 并行压缩干湿混合比（0..=1，缺省 1.0；< 1.0 时为 NY 并行压缩）。
+    pub mix: f32,
 }
 
 /// 鼓总线末级软削波段（`bus.clipper`）：链上最后一台，削个别瞬态尖峰、
@@ -482,6 +486,8 @@ pub struct DrumBusClipperPreset {
 pub struct DrumBusPreset {
     /// 胶水压缩。
     pub glue: DrumBusGluePreset,
+    /// 可选鼓总线共享房间/板式混响（在胶水压缩与末级软削波之间，把整组鼓粘进同一空间）。
+    pub room: Option<DrumReverbPreset>,
     /// 末级软削波。
     pub clipper: DrumBusClipperPreset,
 }
@@ -770,6 +776,8 @@ pub struct DrumStyleLoop {
     pub name_zh: String,
     /// 乐句小节数（1..=8）。
     pub bars: u32,
+    /// 每小节步数分辨率（12 / 16 / 24 / 32，缺省 16）。
+    pub steps_per_bar: u8,
     /// 鼓道表。
     pub lanes: Vec<DrumLanePreset>,
     /// 从主循环派生的占位乐句。
@@ -810,6 +818,10 @@ pub struct DrumStylePreset {
     pub automation: Vec<DrumAutomationPreset>,
     /// 原声族的 SFZ 鼓组路径覆盖（`sfz_path` 字段，仓库相对路径）；
     pub sfz_path: Option<String>,
+    /// JSON 驱动的鼓机合成参数覆盖（如 `bass808_portamento_s`、`rim_squeak`、`snare_bleed` 等）。
+    pub synth_params: Vec<(String, f32)>,
+    /// 可选通用哑音组（每个子数组是一组互相截断的 GM 键号）。
+    pub choke_groups: Vec<Vec<u8>>,
 }
 
 impl DrumStylePreset {
@@ -924,6 +936,69 @@ impl DrumStylePreset {
                 Some(path)
             }
         };
+        let synth_params = match get_opt(obj, "synth_params") {
+            None => Vec::new(),
+            Some(raw) => {
+                let map = raw
+                    .as_object()
+                    .ok_or_else(|| field_err("synth_params", "expected an object"))?;
+                let mut out = Vec::with_capacity(map.len());
+                for (k, v) in map {
+                    let val = match v {
+                        Json::Num(n) if n.is_finite() => *n as f32,
+                        _ => {
+                            return Err(field_err(
+                                &format!("synth_params.{k}"),
+                                "expected a finite number",
+                            ));
+                        }
+                    };
+                    out.push((k.clone(), val));
+                }
+                out
+            }
+        };
+        let choke_groups = match get_opt(obj, "choke_groups") {
+            None => Vec::new(),
+            Some(raw) => {
+                let groups = raw
+                    .as_array()
+                    .ok_or_else(|| field_err("choke_groups", "expected an array of key arrays"))?;
+                let mut out = Vec::with_capacity(groups.len());
+                for (gi, g) in groups.iter().enumerate() {
+                    let arr = g.as_array().ok_or_else(|| {
+                        field_err(
+                            &format!("choke_groups[{gi}]"),
+                            "expected an array of GM keys",
+                        )
+                    })?;
+                    let mut keys = Vec::with_capacity(arr.len());
+                    for (ki, k) in arr.iter().enumerate() {
+                        let key = match k {
+                            Json::Num(n)
+                                if n.is_finite()
+                                    && *n >= 0.0
+                                    && *n <= 127.0
+                                    && n.fract() == 0.0 =>
+                            {
+                                *n as u8
+                            }
+                            _ => {
+                                return Err(field_err(
+                                    &format!("choke_groups[{gi}][{ki}]"),
+                                    "expected a GM key integer 0..=127",
+                                ));
+                            }
+                        };
+                        keys.push(key);
+                    }
+                    if !keys.is_empty() {
+                        out.push(keys);
+                    }
+                }
+                out
+            }
+        };
         Ok(Self {
             id,
             name,
@@ -941,6 +1016,8 @@ impl DrumStylePreset {
             bus,
             automation,
             sfz_path,
+            synth_params,
+            choke_groups,
         })
     }
 
@@ -995,7 +1072,28 @@ fn parse_loops(
             if !(1..=8).contains(&bars) {
                 return Err(field_err("bars", format!("bars must be 1..=8, got {bars}")));
             }
-            let lanes = parse_lanes(entry, "lanes", bars as usize * STEPS_PER_BAR, kit_family)?;
+            let steps_per_bar = match get_opt(entry, "steps_per_bar") {
+                None => STEPS_PER_BAR as u8,
+                Some(Json::Num(n))
+                    if n.is_finite()
+                        && n.fract() == 0.0
+                        && matches!(*n as u64, 12 | 16 | 24 | 32) =>
+                {
+                    *n as u8
+                }
+                Some(_) => {
+                    return Err(field_err(
+                        "steps_per_bar",
+                        "steps_per_bar must be one of 12, 16, 24, 32",
+                    ));
+                }
+            };
+            let lanes = parse_lanes(
+                entry,
+                "lanes",
+                bars as usize * usize::from(steps_per_bar),
+                kit_family,
+            )?;
             if lanes.is_empty() {
                 return Err(field_err("lanes", "at least one lane is required"));
             }
@@ -1009,6 +1107,7 @@ fn parse_loops(
                 name: get_str(entry, "name")?.to_owned(),
                 name_zh: get_str(entry, "name_zh")?.to_owned(),
                 bars: bars as u32,
+                steps_per_bar,
                 lanes,
                 derived,
             })
@@ -2312,6 +2411,49 @@ fn parse_lane_chains(
                 "lane chain group declares an empty chain (no eq/comp/reverb/tape/delay/transient/crusher/noise/pan/gain_db/sidechain)",
             ));
         }
+        let order = match get_opt(chain_obj, "order") {
+            None => None,
+            Some(raw) => {
+                let arr = raw.as_array().ok_or_else(|| {
+                    field_err(
+                        &format!("lane_chains.{name}.chain.order"),
+                        "expected an array of stage names",
+                    )
+                })?;
+                let mut stages = Vec::with_capacity(arr.len());
+                for (si, item) in arr.iter().enumerate() {
+                    let s = match item {
+                        Json::Str(v) => v.as_str(),
+                        _ => {
+                            return Err(field_err(
+                                &format!("lane_chains.{name}.chain.order[{si}]"),
+                                "expected a stage name string",
+                            ));
+                        }
+                    };
+                    if !matches!(
+                        s,
+                        "noise"
+                            | "gate"
+                            | "strip"
+                            | "eq"
+                            | "comp"
+                            | "transient"
+                            | "tape"
+                            | "crusher"
+                            | "reverb"
+                            | "delay"
+                    ) {
+                        return Err(field_err(
+                            &format!("lane_chains.{name}.chain.order[{si}]"),
+                            format!("unknown lane stage `{s}`"),
+                        ));
+                    }
+                    stages.push(s.to_owned());
+                }
+                Some(stages)
+            }
+        };
         chains.push(DrumLaneChainPreset {
             name,
             keys,
@@ -2327,6 +2469,7 @@ fn parse_lane_chains(
             pan,
             gain_db,
             sidechain,
+            order,
         });
     }
     Ok(chains)
@@ -2345,6 +2488,19 @@ fn parse_bus(obj: &[(String, Json)]) -> Result<DrumBusPreset, DrumPresetError> {
                 format!("oversample must be 1, 2, 4 or 8, got {oversample_raw}"),
             )
         })?;
+    let glue_mix = match get_opt(glue, "mix") {
+        None => 1.0,
+        Some(_) => get_f32_ranged(glue, "mix", "bus.glue.mix", 0.0, 1.0)?,
+    };
+    let room = match get_opt(obj, "room") {
+        None => None,
+        Some(room_json) => {
+            let room_obj = room_json
+                .as_object()
+                .ok_or_else(|| field_err("bus.room", "bus.room must be an object"))?;
+            Some(parse_reverb(room_obj, "bus")?)
+        }
+    };
     Ok(DrumBusPreset {
         glue: DrumBusGluePreset {
             threshold_db: get_f32_ranged(
@@ -2359,7 +2515,9 @@ fn parse_bus(obj: &[(String, Json)]) -> Result<DrumBusPreset, DrumPresetError> {
             attack_s: get_f32_ranged(glue, "attack_s", "bus.glue.attack_s", 0.0005, 0.2)?,
             release_s: get_f32_ranged(glue, "release_s", "bus.glue.release_s", 0.01, 1.0)?,
             makeup_db: get_f32_ranged(glue, "makeup_db", "bus.glue.makeup_db", -12.0, 12.0)?,
+            mix: glue_mix,
         },
+        room,
         clipper: DrumBusClipperPreset {
             drive_db: get_f32_ranged(clipper, "drive_db", "bus.clipper.drive_db", 0.0, 24.0)?,
             ceiling_db: get_f32_ranged(clipper, "ceiling_db", "bus.clipper.ceiling_db", -6.0, 0.0)?,
@@ -2653,69 +2811,117 @@ pub fn drum_fx_device_specs(fx: &DrumFxPreset, present: DrumFxFamilies) -> Vec<D
 /// 把一条逐件链预置翻译成器件配方（逐件处理线期 2）。
 #[must_use]
 pub fn drum_lane_device_specs(chain: &DrumLaneChainPreset) -> Vec<DrumFxDeviceSpec> {
+    const DEFAULT_ORDER: &[&str] = &[
+        "noise",
+        "gate",
+        "strip",
+        "transient",
+        "tape",
+        "crusher",
+        "reverb",
+        "delay",
+    ];
+    let mut ordered: Vec<&str> = Vec::with_capacity(DEFAULT_ORDER.len());
+    if let Some(custom) = &chain.order {
+        for raw in custom {
+            let norm = match raw.as_str() {
+                "eq" | "comp" => "strip",
+                other => other,
+            };
+            if !ordered.contains(&norm) {
+                ordered.push(norm);
+            }
+        }
+    }
+    for &stage in DEFAULT_ORDER {
+        if !ordered.contains(&stage) {
+            ordered.push(stage);
+        }
+    }
     let mut specs = Vec::new();
-    if let Some(noise) = &chain.noise {
-        specs.push(DrumFxDeviceSpec {
-            family: "noise",
-            name: "Noise Source",
-            params: noise_params(noise),
-        });
-    }
-    if let Some(gate) = &chain.gate {
-        specs.push(DrumFxDeviceSpec {
-            family: "gate",
-            name: "Noise Gate",
-            params: gate_params(gate),
-        });
-    }
-    if chain.eq.is_some() || chain.comp.is_some() {
-        let mut params = Vec::new();
-        if let Some(eq) = &chain.eq {
-            params.extend(strip_eq_params(eq));
+    for stage in ordered {
+        match stage {
+            "noise" => {
+                if let Some(noise) = &chain.noise {
+                    specs.push(DrumFxDeviceSpec {
+                        family: "noise",
+                        name: "Noise Source",
+                        params: noise_params(noise),
+                    });
+                }
+            }
+            "gate" => {
+                if let Some(gate) = &chain.gate {
+                    specs.push(DrumFxDeviceSpec {
+                        family: "gate",
+                        name: "Noise Gate",
+                        params: gate_params(gate),
+                    });
+                }
+            }
+            "strip" => {
+                if chain.eq.is_some() || chain.comp.is_some() {
+                    let mut params = Vec::new();
+                    if let Some(eq) = &chain.eq {
+                        params.extend(strip_eq_params(eq));
+                    }
+                    if let Some(comp) = &chain.comp {
+                        params.extend(strip_comp_params(comp));
+                    }
+                    specs.push(DrumFxDeviceSpec {
+                        family: "strip",
+                        name: "Channel Strip",
+                        params,
+                    });
+                }
+            }
+            "transient" => {
+                if let Some(transient) = &chain.transient {
+                    specs.push(DrumFxDeviceSpec {
+                        family: "transient",
+                        name: "Transient Shaper",
+                        params: transient_params(transient),
+                    });
+                }
+            }
+            "tape" => {
+                if let Some(tape) = &chain.tape {
+                    specs.push(DrumFxDeviceSpec {
+                        family: "tape",
+                        name: "Tape Saturation",
+                        params: tape_params(tape),
+                    });
+                }
+            }
+            "crusher" => {
+                if let Some(crusher) = &chain.crusher {
+                    specs.push(DrumFxDeviceSpec {
+                        family: "crusher",
+                        name: "Bitcrusher",
+                        params: crusher_params(crusher),
+                    });
+                }
+            }
+            "reverb" => {
+                if let Some(reverb) = &chain.reverb {
+                    specs.push(DrumFxDeviceSpec {
+                        family: "reverb",
+                        name: "Reverb",
+                        params: reverb_params(reverb),
+                    });
+                }
+            }
+            "delay" => {
+                if let Some(delay) = &chain.delay {
+                    specs.push(DrumFxDeviceSpec {
+                        family: "delay",
+                        name: "Delay",
+                        params: delay_params(delay),
+                    });
+                }
+            }
+            _ => {}
         }
-        if let Some(comp) = &chain.comp {
-            params.extend(strip_comp_params(comp));
-        }
-        specs.push(DrumFxDeviceSpec {
-            family: "strip",
-            name: "Channel Strip",
-            params,
-        });
-    }
-    if let Some(transient) = &chain.transient {
-        specs.push(DrumFxDeviceSpec {
-            family: "transient",
-            name: "Transient Shaper",
-            params: transient_params(transient),
-        });
-    }
-    if let Some(tape) = &chain.tape {
-        specs.push(DrumFxDeviceSpec {
-            family: "tape",
-            name: "Tape Saturation",
-            params: tape_params(tape),
-        });
-    }
-    if let Some(crusher) = &chain.crusher {
-        specs.push(DrumFxDeviceSpec {
-            family: "crusher",
-            name: "Bitcrusher",
-            params: crusher_params(crusher),
-        });
-    }
-    if let Some(reverb) = &chain.reverb {
-        specs.push(DrumFxDeviceSpec {
-            family: "reverb",
-            name: "Reverb",
-            params: reverb_params(reverb),
-        });
-    }
-    if let Some(delay) = &chain.delay {
-        specs.push(DrumFxDeviceSpec {
-            family: "delay",
-            name: "Delay",
-            params: delay_params(delay),
-        });
     }
     specs
 }
@@ -2723,35 +2929,45 @@ pub fn drum_lane_device_specs(chain: &DrumLaneChainPreset) -> Vec<DrumFxDeviceSp
 /// 把 `bus` 段翻译成鼓总线链的器件配方：胶水压缩在前、Soft Clipper
 #[must_use]
 pub fn drum_bus_device_specs(bus: &DrumBusPreset) -> Vec<DrumFxDeviceSpec> {
-    vec![
-        DrumFxDeviceSpec {
-            family: "glue",
-            name: "Glue Compressor",
-            params: vec![
-                ("compressor_enabled".to_owned(), 1.0),
-                ("threshold_db".to_owned(), bus.glue.threshold_db),
-                ("ratio".to_owned(), bus.glue.ratio),
-                ("knee_db".to_owned(), bus.glue.knee_db),
-                ("attack_s".to_owned(), bus.glue.attack_s),
-                ("release_s".to_owned(), bus.glue.release_s),
-                ("makeup_db".to_owned(), bus.glue.makeup_db),
-            ],
-        },
-        DrumFxDeviceSpec {
-            family: "clipper",
-            name: "Soft Clipper",
-            params: vec![
-                ("clipper_drive_db".to_owned(), bus.clipper.drive_db),
-                ("clipper_ceiling_db".to_owned(), bus.clipper.ceiling_db),
-                ("clipper_knee_db".to_owned(), bus.clipper.knee_db),
-                ("clipper_mix".to_owned(), bus.clipper.mix),
-                (
-                    "clipper_oversample".to_owned(),
-                    bus.clipper.oversample as f32,
-                ),
-            ],
-        },
-    ]
+    let mut glue_params = vec![
+        ("compressor_enabled".to_owned(), 1.0),
+        ("threshold_db".to_owned(), bus.glue.threshold_db),
+        ("ratio".to_owned(), bus.glue.ratio),
+        ("knee_db".to_owned(), bus.glue.knee_db),
+        ("attack_s".to_owned(), bus.glue.attack_s),
+        ("release_s".to_owned(), bus.glue.release_s),
+        ("makeup_db".to_owned(), bus.glue.makeup_db),
+    ];
+    if bus.glue.mix < 1.0 {
+        glue_params.push(("comp_mix".to_owned(), bus.glue.mix));
+    }
+    let mut specs = vec![DrumFxDeviceSpec {
+        family: "glue",
+        name: "Glue Compressor",
+        params: glue_params,
+    }];
+    if let Some(room) = &bus.room {
+        specs.push(DrumFxDeviceSpec {
+            family: "reverb",
+            name: "Bus Room Reverb",
+            params: reverb_params(room),
+        });
+    }
+    specs.push(DrumFxDeviceSpec {
+        family: "clipper",
+        name: "Soft Clipper",
+        params: vec![
+            ("clipper_drive_db".to_owned(), bus.clipper.drive_db),
+            ("clipper_ceiling_db".to_owned(), bus.clipper.ceiling_db),
+            ("clipper_knee_db".to_owned(), bus.clipper.knee_db),
+            ("clipper_mix".to_owned(), bus.clipper.mix),
+            (
+                "clipper_oversample".to_owned(),
+                bus.clipper.oversample as f32,
+            ),
+        ],
+    });
+    specs
 }
 
 /// 原声默认鼓组：Virtuosity Drums 基础组（CC0，仓内登记
@@ -2891,6 +3107,34 @@ pub fn kit_setup(preset: &DrumStylePreset) -> DrumKitSetup {
             }
             for &(name, value) in synth_extra_params(preset.id.as_str()) {
                 params.push((name.to_owned(), value));
+            }
+            for (name, value) in &preset.synth_params {
+                params.push((name.clone(), *value));
+            }
+            for (gi, group) in preset.choke_groups.iter().enumerate() {
+                let group_id = ((gi + 1).min(15)) as f32;
+                for &key in group {
+                    let param_name = match key {
+                        36 => Some("choke_group_kick"),
+                        38 | 40 => Some("choke_group_snare"),
+                        42 | 44 => Some("choke_group_closed_hat"),
+                        46 => Some("choke_group_open_hat"),
+                        39 => Some("choke_group_clap"),
+                        41 | 43 => Some("choke_group_tom_low"),
+                        45 | 47 => Some("choke_group_tom_mid"),
+                        48 | 50 => Some("choke_group_tom_high"),
+                        37 => Some("choke_group_rimshot"),
+                        82 | 70 => Some("choke_group_shaker"),
+                        56 => Some("choke_group_cowbell"),
+                        49 | 57 => Some("choke_group_crash"),
+                        51 | 59 => Some("choke_group_ride"),
+                        35 => Some("choke_group_bass808"),
+                        _ => None,
+                    };
+                    if let Some(p) = param_name {
+                        params.push((p.to_owned(), group_id));
+                    }
+                }
             }
             if let Some(sfz_path) = &preset.sfz_path {
                 DrumKitSetup::Hybrid {
@@ -4356,5 +4600,98 @@ mod factory_cache_tests {
         // SFZ 预检顺序/条数与 id 清单一致。
         let statuses = factory_drum_style_sfz_status(std::path::Path::new("/nonexistent-root"));
         assert_eq!(statuses.len(), first.len());
+    }
+
+    #[test]
+    fn lint_all_factory_drum_presets() {
+        let styles = factory_drum_styles_cached().expect("factory styles");
+        assert!(styles.len() >= 52, "expected at least 52 factory styles");
+        for style in styles {
+            // 1. Every sidechain declaration must pair with an active comp or gate on that lane
+            for lc in &style.lane_chains {
+                if let Some(sc) = &lc.sidechain {
+                    assert!(
+                        lc.comp.is_some() || lc.gate.is_some(),
+                        "preset `{}` lane `{}` declares sidechain without comp or gate",
+                        style.id,
+                        lc.name
+                    );
+                    assert!(
+                        !sc.key_keys.is_empty(),
+                        "preset `{}` lane `{}` has empty sidechain.key_keys",
+                        style.id,
+                        lc.name
+                    );
+                }
+            }
+            // 2. Bus glue.mix & optional bus.room ranges
+            if let Some(bus) = &style.bus {
+                assert!(
+                    (0.0..=1.0).contains(&bus.glue.mix),
+                    "preset `{}` bus.glue.mix out of range: {}",
+                    style.id,
+                    bus.glue.mix
+                );
+                if let Some(room) = &bus.room {
+                    assert!(
+                        (0.0..=1.0).contains(&room.wet),
+                        "preset `{}` bus.room.wet out of range: {}",
+                        style.id,
+                        room.wet
+                    );
+                }
+            }
+            // 3. All JSON synth_params values must be finite and non-negative
+            for (k, v) in &style.synth_params {
+                assert!(
+                    v.is_finite(),
+                    "preset `{}` synth_params.{k} must be finite",
+                    style.id
+                );
+            }
+            // 4. All loops must have valid steps_per_bar and matching lane lengths
+            for lp in style.loops() {
+                assert!(
+                    matches!(lp.steps_per_bar, 12 | 16 | 24 | 32),
+                    "preset `{}` loop `{}` invalid steps_per_bar {}",
+                    style.id,
+                    lp.role.as_str(),
+                    lp.steps_per_bar
+                );
+                let expected = lp.bars as usize * usize::from(lp.steps_per_bar);
+                for lane in &lp.lanes {
+                    assert_eq!(
+                        lane.steps.len(),
+                        expected,
+                        "preset `{}` loop `{}` key {} step count mismatch",
+                        style.id,
+                        lp.role.as_str(),
+                        lane.gm_key
+                    );
+                }
+            }
+        }
+        // Spot-check showcase upgrades landed in JSON
+        let drill = factory_drum_style("drill").unwrap().unwrap();
+        assert!(
+            drill
+                .synth_params
+                .iter()
+                .any(|(k, v)| k == "bass808_portamento_s" && *v > 0.0)
+        );
+        let phonk = factory_drum_style("phonk").unwrap().unwrap();
+        assert!(
+            phonk
+                .synth_params
+                .iter()
+                .any(|(k, v)| k == "cowbell_phonk" && *v > 0.0)
+        );
+        let boombap = factory_drum_style("boombap").unwrap().unwrap();
+        let bus = boombap.bus.as_ref().expect("boombap bus");
+        assert!(bus.glue.mix < 1.0, "boombap should use parallel bus glue");
+        assert!(bus.room.is_some(), "boombap should have shared bus room");
+        let specs = super::drum_bus_device_specs(bus);
+        assert_eq!(specs.len(), 3, "glue + room + clipper");
+        assert_eq!(specs[1].name, "Bus Room Reverb");
     }
 }

@@ -25,7 +25,9 @@ pub use yeban_dsp::sample_delay::{SampleDelay, SampleDelayParams};
 pub use yeban_dsp::shaping::{BitCrusher, CrushParams, EqParams, TransientParams, TransientShaper};
 pub use yeban_dsp::tape::{TapeParams, TapeSaturation};
 use yeban_mix as projection;
+pub use yeban_mix::CANONICAL_INSERT_STAGES;
 pub use yeban_mix::ConvolutionPlan;
+pub use yeban_mix::InsertStage;
 pub use yeban_mix::convolution_ir_capacity_frames;
 pub use yeban_mix::convolution_ir_frames;
 #[doc(hidden)]
@@ -62,6 +64,8 @@ pub struct InsertParams {
     comb: Vec<CombParams>,
     /// 本轨的**噪声源参数**（按设备链顺序）。
     noise: Vec<NoiseParams>,
+    /// 本轨的**插入链执行顺序**（按设备链声明顺序投影）。
+    stage_order: [InsertStage; 14],
 }
 
 /// 设备链里**通道条来源**的下标（`None` = 整条链没有通道条来源）。
@@ -89,6 +93,7 @@ impl InsertParams {
             crusher: Vec::new(),
             comb: Vec::new(),
             noise: Vec::new(),
+            stage_order: CANONICAL_INSERT_STAGES,
         }
     }
     /// 从模型层的设备链投影（**构造期**；见模块文档 §4、§8 与 §9 的规则表）。
@@ -134,6 +139,7 @@ impl InsertParams {
             crusher: p.crusher,
             comb: p.comb,
             noise: p.noise,
+            stage_order: p.stage_order,
         }
     }
 
@@ -219,6 +225,12 @@ impl InsertParams {
     #[must_use]
     pub fn noise(&self) -> &[NoiseParams] {
         &self.noise
+    }
+
+    /// 本轨或逐件链的插入阶段执行顺序。
+    #[must_use]
+    pub const fn stage_order(&self) -> &[InsertStage; 14] {
+        &self.stage_order
     }
 
     /// 本轨通道条的**动态级**参数（`ChannelStripParams::compressor` 的直读）。

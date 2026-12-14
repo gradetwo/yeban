@@ -6551,11 +6551,15 @@
         "sidechain": {
           "key_keys": [
             36
-          ],
+          ]
+        },
+        "comp": {
           "threshold_db": -22.0,
           "ratio": 4.5,
+          "knee_db": 4.0,
           "attack_s": 0.004,
-          "release_s": 0.13
+          "release_s": 0.13,
+          "makeup_db": 0.0
         }
       }
     },

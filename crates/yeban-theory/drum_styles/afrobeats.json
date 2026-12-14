@@ -6610,5 +6610,8 @@
         }
       ]
     }
-  ]
+  ],
+  "synth_params": {
+    "tom_talking": 0.72
+  }
 }

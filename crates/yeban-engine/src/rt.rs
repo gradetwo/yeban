@@ -19,11 +19,11 @@ use crate::input_monitor::{
     discard_input_monitor, drain_input_monitor,
 };
 use crate::insert::{
-    BitCrusher, ChannelStrip, ChannelStripParams, Clipper, CombFilter, CombParams,
-    CompressorParams, ConvolutionReverb, ConvolutionReverbParams, CrushParams, Delay, DelayParams,
-    InsertLimiter, LimiterParams, Modulation, NoiseGate, NoiseGateParams, NoiseParams, NoiseSource,
-    Reverb, ReverbParams, SampleDelay, SampleDelayParams, TapeParams, TapeSaturation,
-    TransientParams, TransientShaper,
+    BitCrusher, CANONICAL_INSERT_STAGES, ChannelStrip, ChannelStripParams, Clipper, CombFilter,
+    CombParams, CompressorParams, ConvolutionReverb, ConvolutionReverbParams, CrushParams, Delay,
+    DelayParams, InsertLimiter, InsertStage, LimiterParams, Modulation, NoiseGate, NoiseGateParams,
+    NoiseParams, NoiseSource, Reverb, ReverbParams, SampleDelay, SampleDelayParams, TapeParams,
+    TapeSaturation, TransientParams, TransientShaper,
 };
 use crate::level::MAX_LINEAR_MAGNITUDE;
 use crate::meter::{MeterBank, MeterFrame, MeterPublisher, SCRATCH_METERS};
@@ -1232,6 +1232,7 @@ struct BranchShare<'a> {
     lane_gate_pool: &'a mut [NoiseGate],
     /// 各统一槽位的 lane 噪声门是否武装。
     armed_lane_gates: &'a mut [bool],
+    armed_lane_stage_orders: &'a mut [[InsertStage; 14]],
     /// lane 砖墙限制器池（统一槽位同下标）。
     lane_limiter_pool: &'a mut [InsertLimiter],
     /// 各统一槽位的 lane 限制器是否武装。
@@ -1737,232 +1738,268 @@ fn process_lane_insert_chain(
     let frames = frames.min(DEFAULT_BLOCK_FRAMES);
     let mut seen = false;
 
-    if share
-        .armed_lane_sample_delays
+    let stage_order = share
+        .armed_lane_stage_orders
         .get(slot)
         .copied()
-        .unwrap_or(false)
-    {
-        let device = &mut share.lane_sample_delay_pool[slot];
-        let (left, right) = (
-            &mut share.lane_scratch[..frames],
-            &mut share.lane_scratch_r[..frames],
-        );
-        device.process_pair(left, right);
-        *share.insert_sample_delay_frames =
-            share.insert_sample_delay_frames.wrapping_add(frames as u64);
-    }
-
-    if share.armed_lane_noises.get(slot).copied().unwrap_or(false) {
-        let params = share.armed_lane_noise_params[slot];
-        if !params.is_identity() {
-            let noise = &mut share.lane_noise_pool[slot];
-            let (left, right) = (
-                &mut share.lane_scratch[..frames],
-                &mut share.lane_scratch_r[..frames],
-            );
-            noise.process_in_place(left, right, params, share.insert_sample_rate);
-        }
-    }
-
-    let (_, _, strip) = &mut share.armed_lane_strips[slot];
-    if let Some(strip) = strip {
-        let before_reductions = strip.gain_reduction_count();
-        let before_frames = strip.processed_frames();
-        let key_filled = key.is_some_and(|(tap, _)| {
-            tap < share.lane_key_tap_filled.len() && share.lane_key_tap_filled[tap]
-        });
-        if key_filled {
-            let (tap, gain) = key.unwrap_or((0, 1.0));
-            for frame in 0..frames {
-                share.reverb_scratch[0][frame] = share.lane_key_taps_l[tap][frame] * gain;
-                share.reverb_scratch[1][frame] = share.lane_key_taps_r[tap][frame] * gain;
+        .unwrap_or(CANONICAL_INSERT_STAGES);
+    for stage in stage_order {
+        match stage {
+            InsertStage::SampleDelay => {
+                if share
+                    .armed_lane_sample_delays
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    let device = &mut share.lane_sample_delay_pool[slot];
+                    let (left, right) = (
+                        &mut share.lane_scratch[..frames],
+                        &mut share.lane_scratch_r[..frames],
+                    );
+                    device.process_pair(left, right);
+                    *share.insert_sample_delay_frames =
+                        share.insert_sample_delay_frames.wrapping_add(frames as u64);
+                }
             }
-            let (key_l, key_r) = share.reverb_scratch.split_at_mut(1);
-            let (left, right) = (
-                &mut share.lane_scratch[..frames],
-                &mut share.lane_scratch_r[..frames],
-            );
-            strip.process_stereo_with_key(left, right, &key_l[0][..frames], &key_r[0][..frames]);
-        } else {
-            let (left, right) = (
-                &mut share.lane_scratch[..frames],
-                &mut share.lane_scratch_r[..frames],
-            );
-            strip.process_stereo(left, right);
-        }
-        let reduced = strip
-            .gain_reduction_count()
-            .saturating_sub(before_reductions);
-        *share.insert_gain_reductions = share.insert_gain_reductions.wrapping_add(reduced);
-        let processed = strip.processed_frames().saturating_sub(before_frames);
-        *share.lane_insert_frames = share.lane_insert_frames.wrapping_add(processed);
-        let reduction_db = strip.max_gain_reduction_db();
-        if reduction_db > *share.insert_max_reduction_db {
-            *share.insert_max_reduction_db = reduction_db;
-        }
-        let measured_current_db = strip.current_gain_reduction_db();
-        if measured_current_db > *current_db {
-            *current_db = measured_current_db;
-        }
-        let measured_detector_db = strip.detector_level_db();
-        if measured_detector_db > *detector_db {
-            *detector_db = measured_detector_db;
-        }
-        seen = true;
-    }
-
-    if share
-        .armed_lane_modulations
-        .get(slot)
-        .copied()
-        .unwrap_or(false)
-    {
-        let device = &mut share.lane_modulation_pool[slot];
-        if device.params().is_active() {
-            let (left, right) = (
-                &mut share.lane_scratch[..frames],
-                &mut share.lane_scratch_r[..frames],
-            );
-            device.process_stereo(left, right);
-        }
-    }
-
-    if share
-        .armed_lane_transients
-        .get(slot)
-        .copied()
-        .unwrap_or(false)
-    {
-        let params = share.armed_lane_transient_params[slot];
-        let transient = &mut share.lane_transient_pool[slot];
-        let (left, right) = (
-            &mut share.lane_scratch[..frames],
-            &mut share.lane_scratch_r[..frames],
-        );
-        transient.process_in_place(left, right, params, share.insert_sample_rate);
-    }
-
-    if share.armed_lane_tapes.get(slot).copied().unwrap_or(false) {
-        let tape = &mut share.lane_tape_pool[slot];
-        if tape.is_active() {
-            let (left, right) = (
-                &mut share.lane_scratch[..frames],
-                &mut share.lane_scratch_r[..frames],
-            );
-            tape.process(
-                left,
-                right,
-                &mut share.tape_upsampled[..2 * frames],
-                &mut share.tape_scratch[..OS_TAPS - 1 + 2 * frames],
-            );
-            *share.insert_tape_frames = share.insert_tape_frames.wrapping_add(frames as u64);
-        }
-    }
-
-    if share.armed_lane_gates.get(slot).copied().unwrap_or(false) {
-        let gate = &mut share.lane_gate_pool[slot];
-        let (left, right) = (
-            &mut share.lane_scratch[..frames],
-            &mut share.lane_scratch_r[..frames],
-        );
-        gate.process_stereo(left, right);
-    }
-
-    if share
-        .armed_lane_crushers
-        .get(slot)
-        .copied()
-        .unwrap_or(false)
-    {
-        let params = share.armed_lane_crusher_params[slot];
-        let crusher = &mut share.lane_crusher_pool[slot];
-        let (left, right) = (
-            &mut share.lane_scratch[..frames],
-            &mut share.lane_scratch_r[..frames],
-        );
-        crusher.process_in_place(left, right, params, share.insert_sample_rate);
-    }
-
-    if share.armed_lane_combs.get(slot).copied().unwrap_or(false) {
-        let params = share.armed_lane_comb_params[slot].sanitised();
-        if !params.is_identity() {
-            let [comb_l, comb_r] = &mut share.lane_comb_pool[slot];
-            comb_l.process_in_place_mix(&mut share.lane_scratch[..frames], params.mix);
-            comb_r.process_in_place_mix(&mut share.lane_scratch_r[..frames], params.mix);
-        }
-    }
-
-    if share
-        .armed_lane_clippers
-        .get(slot)
-        .copied()
-        .unwrap_or(false)
-    {
-        let clipper = &mut share.lane_clipper_pool[slot];
-        if clipper.is_active() {
-            let (left, right) = (
-                &mut share.lane_scratch[..frames],
-                &mut share.lane_scratch_r[..frames],
-            );
-            clipper.process(left, right);
-        }
-    }
-
-    if share.armed_lane_reverbs.get(slot).copied().unwrap_or(false) {
-        let reverb = &mut share.lane_reverb_pool[slot];
-        if reverb.is_active() {
-            let (left, right) = (
-                &mut share.lane_scratch[..frames],
-                &mut share.lane_scratch_r[..frames],
-            );
-            reverb.process(left, right);
-            *share.insert_reverb_frames = share.insert_reverb_frames.wrapping_add(frames as u64);
-        }
-    }
-
-    if share.armed_lane_convs.get(slot).copied().unwrap_or(false) {
-        let conv = &mut share.lane_conv_pool[slot];
-        if conv.is_active() {
-            for frame in 0..frames {
-                share.conv_scratch[2 * frame] = share.lane_scratch[frame];
-                share.conv_scratch[2 * frame + 1] = share.lane_scratch_r[frame];
+            InsertStage::Noise => {
+                if share.armed_lane_noises.get(slot).copied().unwrap_or(false) {
+                    let params = share.armed_lane_noise_params[slot];
+                    if !params.is_identity() {
+                        let noise = &mut share.lane_noise_pool[slot];
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        noise.process_in_place(left, right, params, share.insert_sample_rate);
+                    }
+                }
             }
-            conv.process(&mut share.conv_scratch[..2 * frames]);
-            for frame in 0..frames {
-                share.lane_scratch[frame] = share.conv_scratch[2 * frame];
-                share.lane_scratch_r[frame] = share.conv_scratch[2 * frame + 1];
+            InsertStage::Strip => {
+                let (_, _, strip) = &mut share.armed_lane_strips[slot];
+                if let Some(strip) = strip {
+                    let before_reductions = strip.gain_reduction_count();
+                    let before_frames = strip.processed_frames();
+                    let key_filled = key.is_some_and(|(tap, _)| {
+                        tap < share.lane_key_tap_filled.len() && share.lane_key_tap_filled[tap]
+                    });
+                    if key_filled {
+                        let (tap, gain) = key.unwrap_or((0, 1.0));
+                        for frame in 0..frames {
+                            share.reverb_scratch[0][frame] =
+                                share.lane_key_taps_l[tap][frame] * gain;
+                            share.reverb_scratch[1][frame] =
+                                share.lane_key_taps_r[tap][frame] * gain;
+                        }
+                        let (key_l, key_r) = share.reverb_scratch.split_at_mut(1);
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        strip.process_stereo_with_key(
+                            left,
+                            right,
+                            &key_l[0][..frames],
+                            &key_r[0][..frames],
+                        );
+                    } else {
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        strip.process_stereo(left, right);
+                    }
+                    let reduced = strip
+                        .gain_reduction_count()
+                        .saturating_sub(before_reductions);
+                    *share.insert_gain_reductions =
+                        share.insert_gain_reductions.wrapping_add(reduced);
+                    let processed = strip.processed_frames().saturating_sub(before_frames);
+                    *share.lane_insert_frames = share.lane_insert_frames.wrapping_add(processed);
+                    let reduction_db = strip.max_gain_reduction_db();
+                    if reduction_db > *share.insert_max_reduction_db {
+                        *share.insert_max_reduction_db = reduction_db;
+                    }
+                    let measured_current_db = strip.current_gain_reduction_db();
+                    if measured_current_db > *current_db {
+                        *current_db = measured_current_db;
+                    }
+                    let measured_detector_db = strip.detector_level_db();
+                    if measured_detector_db > *detector_db {
+                        *detector_db = measured_detector_db;
+                    }
+                    seen = true;
+                }
             }
-            *share.insert_convolution_frames =
-                share.insert_convolution_frames.wrapping_add(frames as u64);
+            InsertStage::Modulation => {
+                if share
+                    .armed_lane_modulations
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    let device = &mut share.lane_modulation_pool[slot];
+                    if device.params().is_active() {
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        device.process_stereo(left, right);
+                    }
+                }
+            }
+            InsertStage::Transient => {
+                if share
+                    .armed_lane_transients
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    let params = share.armed_lane_transient_params[slot];
+                    let transient = &mut share.lane_transient_pool[slot];
+                    let (left, right) = (
+                        &mut share.lane_scratch[..frames],
+                        &mut share.lane_scratch_r[..frames],
+                    );
+                    transient.process_in_place(left, right, params, share.insert_sample_rate);
+                }
+            }
+            InsertStage::Tape => {
+                if share.armed_lane_tapes.get(slot).copied().unwrap_or(false) {
+                    let tape = &mut share.lane_tape_pool[slot];
+                    if tape.is_active() {
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        tape.process(
+                            left,
+                            right,
+                            &mut share.tape_upsampled[..2 * frames],
+                            &mut share.tape_scratch[..OS_TAPS - 1 + 2 * frames],
+                        );
+                        *share.insert_tape_frames =
+                            share.insert_tape_frames.wrapping_add(frames as u64);
+                    }
+                }
+            }
+            InsertStage::Gate => {
+                if share.armed_lane_gates.get(slot).copied().unwrap_or(false) {
+                    let gate = &mut share.lane_gate_pool[slot];
+                    let (left, right) = (
+                        &mut share.lane_scratch[..frames],
+                        &mut share.lane_scratch_r[..frames],
+                    );
+                    gate.process_stereo(left, right);
+                }
+            }
+            InsertStage::Crusher => {
+                if share
+                    .armed_lane_crushers
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    let params = share.armed_lane_crusher_params[slot];
+                    let crusher = &mut share.lane_crusher_pool[slot];
+                    let (left, right) = (
+                        &mut share.lane_scratch[..frames],
+                        &mut share.lane_scratch_r[..frames],
+                    );
+                    crusher.process_in_place(left, right, params, share.insert_sample_rate);
+                }
+            }
+            InsertStage::Comb => {
+                if share.armed_lane_combs.get(slot).copied().unwrap_or(false) {
+                    let params = share.armed_lane_comb_params[slot].sanitised();
+                    if !params.is_identity() {
+                        let [comb_l, comb_r] = &mut share.lane_comb_pool[slot];
+                        comb_l.process_in_place_mix(&mut share.lane_scratch[..frames], params.mix);
+                        comb_r
+                            .process_in_place_mix(&mut share.lane_scratch_r[..frames], params.mix);
+                    }
+                }
+            }
+            InsertStage::Clipper => {
+                if share
+                    .armed_lane_clippers
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    let clipper = &mut share.lane_clipper_pool[slot];
+                    if clipper.is_active() {
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        clipper.process(left, right);
+                    }
+                }
+            }
+            InsertStage::Reverb => {
+                if share.armed_lane_reverbs.get(slot).copied().unwrap_or(false) {
+                    let reverb = &mut share.lane_reverb_pool[slot];
+                    if reverb.is_active() {
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        reverb.process(left, right);
+                        *share.insert_reverb_frames =
+                            share.insert_reverb_frames.wrapping_add(frames as u64);
+                    }
+                }
+            }
+            InsertStage::Convolution => {
+                if share.armed_lane_convs.get(slot).copied().unwrap_or(false) {
+                    let conv = &mut share.lane_conv_pool[slot];
+                    if conv.is_active() {
+                        for frame in 0..frames {
+                            share.conv_scratch[2 * frame] = share.lane_scratch[frame];
+                            share.conv_scratch[2 * frame + 1] = share.lane_scratch_r[frame];
+                        }
+                        conv.process(&mut share.conv_scratch[..2 * frames]);
+                        for frame in 0..frames {
+                            share.lane_scratch[frame] = share.conv_scratch[2 * frame];
+                            share.lane_scratch_r[frame] = share.conv_scratch[2 * frame + 1];
+                        }
+                        *share.insert_convolution_frames =
+                            share.insert_convolution_frames.wrapping_add(frames as u64);
+                    }
+                }
+            }
+            InsertStage::Delay => {
+                if share.armed_lane_delays.get(slot).copied().unwrap_or(false) {
+                    let params = share.armed_lane_delay_params[slot];
+                    if DelayField::Mix.sanitise(params.mix) != 0.0 {
+                        let delay = &mut share.lane_delay_pool[slot];
+                        let (left, right) = (
+                            &mut share.lane_scratch[..frames],
+                            &mut share.lane_scratch_r[..frames],
+                        );
+                        delay.process(params, left, right);
+                        *share.insert_delay_frames =
+                            share.insert_delay_frames.wrapping_add(frames as u64);
+                    }
+                }
+            }
+            InsertStage::Limiter => {
+                if share
+                    .armed_lane_limiters
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    let limiter = &mut share.lane_limiter_pool[slot];
+                    let (left, right) = (
+                        &mut share.lane_scratch[..frames],
+                        &mut share.lane_scratch_r[..frames],
+                    );
+                    limiter.process_stereo(left, right);
+                }
+            }
         }
-    }
-
-    if share.armed_lane_delays.get(slot).copied().unwrap_or(false) {
-        let params = share.armed_lane_delay_params[slot];
-        if DelayField::Mix.sanitise(params.mix) != 0.0 {
-            let delay = &mut share.lane_delay_pool[slot];
-            let (left, right) = (
-                &mut share.lane_scratch[..frames],
-                &mut share.lane_scratch_r[..frames],
-            );
-            delay.process(params, left, right);
-            *share.insert_delay_frames = share.insert_delay_frames.wrapping_add(frames as u64);
-        }
-    }
-
-    if share
-        .armed_lane_limiters
-        .get(slot)
-        .copied()
-        .unwrap_or(false)
-    {
-        let limiter = &mut share.lane_limiter_pool[slot];
-        let (left, right) = (
-            &mut share.lane_scratch[..frames],
-            &mut share.lane_scratch_r[..frames],
-        );
-        limiter.process_stereo(left, right);
     }
 
     seen
@@ -3736,6 +3773,7 @@ pub struct EngineRuntime {
     lane_gate_pool: Box<[NoiseGate]>,
     /// 各统一槽位的 lane 噪声门是否武装。
     armed_lane_gates: Box<[bool]>,
+    armed_lane_stage_orders: Box<[[InsertStage; 14]]>,
     /// lane 砖墙限制器池（统一槽位同下标）。
     lane_limiter_pool: Box<[InsertLimiter]>,
     /// 各统一槽位的 lane 限制器是否武装。
@@ -4498,6 +4536,10 @@ impl EngineRuntime {
             put!(
                 armed_lane_gates,
                 vec![false; LANE_INSERT_SLOTS].into_boxed_slice()
+            );
+            put!(
+                armed_lane_stage_orders,
+                vec![CANONICAL_INSERT_STAGES; LANE_INSERT_SLOTS].into_boxed_slice()
             );
             put!(lane_limiter_pool, lane_limiter_pool);
             put!(
@@ -5867,6 +5909,7 @@ impl EngineRuntime {
             armed_lane_clippers,
             lane_gate_pool,
             armed_lane_gates,
+            armed_lane_stage_orders,
             lane_limiter_pool,
             armed_lane_limiters,
             lane_transient_pool,
@@ -7091,6 +7134,7 @@ impl EngineRuntime {
                                     armed_lane_clippers[slot] = false;
                                 }
                             }
+                            armed_lane_stage_orders[slot] = *insert.stage_order();
                             match insert.gate().first().copied() {
                                 Some(params) => {
                                     lane_gate_pool[slot].set_params(params);
@@ -7446,6 +7490,7 @@ impl EngineRuntime {
                     armed_lane_clippers: &mut *armed_lane_clippers,
                     lane_gate_pool: &mut *lane_gate_pool,
                     armed_lane_gates: &mut *armed_lane_gates,
+                    armed_lane_stage_orders: &mut *armed_lane_stage_orders,
                     lane_limiter_pool: &mut *lane_limiter_pool,
                     armed_lane_limiters: &mut *armed_lane_limiters,
                     lane_transient_pool: &mut *lane_transient_pool,

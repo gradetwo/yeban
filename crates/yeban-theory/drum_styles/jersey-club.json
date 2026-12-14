@@ -5621,5 +5621,8 @@
         }
       ]
     }
-  ]
+  ],
+  "synth_params": {
+    "rim_squeak": 0.85
+  }
 }

@@ -16,6 +16,10 @@ path = "src/lib.rs"
 name = "yeban-mcp"
 path = "src/bin/yeban-mcp.rs"
 
+[[bin]]
+name = "drum-audit"
+path = "src/bin/drum-audit.rs"
+
 [features]
 midi-input = ["dep:yeban-midi-io", "yeban-midi-io/midi-input"]
 # 红线 [AGENTS.md §2 红线 6 / MUST-GATE-009]: `mcp-http` **绝不**进 default。

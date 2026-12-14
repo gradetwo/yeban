@@ -251,6 +251,8 @@ pub struct Bass808Params {
     pub pan: f32,
     /// 木质打击感 FM 调制深度（`0..=1`，0 = 纯正弦 808，0.45..0.65 = Amapiano Log Drum）。默认 `0.0`。
     pub fm: f32,
+    /// 音符间原生滑音时间（秒，`0..=0.5`，0 = 关闭，仅保留重叠滑音）。默认 `0.0`。
+    pub portamento_s: f32,
 }
 
 impl Bass808Params {
@@ -265,6 +267,7 @@ impl Bass808Params {
         drive: 0.0,
         pan: 0.0,
         fm: 0.0,
+        portamento_s: 0.0,
     };
 
     /// 把所有字段钳到合法域后的副本（合法域与 [`KickParams::sanitised`]
@@ -280,6 +283,11 @@ impl Bass808Params {
             drive: clamp_gain(self.drive),
             pan: clamp_pan(self.pan),
             fm: clamp_gain(self.fm),
+            portamento_s: if self.portamento_s.is_finite() {
+                self.portamento_s.clamp(0.0, 0.5)
+            } else {
+                0.0
+            },
         }
     }
 }
@@ -499,6 +507,8 @@ pub struct TomParams {
     pub level: f32,
     /// 逐件声像（`−1..=1`）。默认 `0.0`（预置按左→右排开三件桶鼓）。
     pub pan: f32,
+    /// 说话鼓/Tamborzão 弯音表现度（`0..=1`，0 = 常规桶鼓）。默认 `0.0`。
+    pub talking: f32,
 }
 
 impl TomParams {
@@ -511,6 +521,7 @@ impl TomParams {
         decay_s: 0.28,
         level: 0.9,
         pan: 0.0,
+        talking: 0.0,
     };
 
     /// 把所有字段钳到合法域后的副本（`NaN` 归下界，口径同 [`KickParams::sanitised`]）。
@@ -524,6 +535,7 @@ impl TomParams {
             decay_s: clamp_time(self.decay_s),
             level: clamp_gain(self.level),
             pan: clamp_pan(self.pan),
+            talking: clamp_gain(self.talking),
         }
     }
 }
@@ -660,6 +672,8 @@ pub struct CowbellParams {
     pub level: f32,
     /// 逐件声像（`−1..=1`）。默认 `0.0`。
     pub pan: f32,
+    /// Phonk 旋律化 808 牛铃增强（`0..=1`，0 = 经典牛铃）。默认 `0.0`。
+    pub phonk: f32,
 }
 
 impl CowbellParams {
@@ -673,6 +687,7 @@ impl CowbellParams {
         decay_s: 0.30,
         level: 0.7,
         pan: 0.0,
+        phonk: 0.0,
     };
 
     /// 把所有字段钳到合法域后的副本。
@@ -688,6 +703,7 @@ impl CowbellParams {
             decay_s: clamp_time(self.decay_s),
             level: clamp_gain(self.level),
             pan: clamp_pan(self.pan),
+            phonk: clamp_gain(self.phonk),
         }
     }
 }
@@ -835,6 +851,8 @@ pub struct DrumKitParams {
     pub bass808: Bass808Params,
     /// 总线电平（`0..=1`）。默认 `1.0`。
     pub master_level: f32,
+    /// 通用哑音组表（下标 = `DrumVoice` 判别值；`0` = 无额外哑音组，`1..=15` = 同组互切）。
+    pub choke_groups: [u8; DrumVoice::ALL.len()],
 }
 
 impl DrumKitParams {
@@ -854,6 +872,7 @@ impl DrumKitParams {
         ride: RideParams::DEFAULT,
         bass808: Bass808Params::DEFAULT,
         master_level: 1.0,
+        choke_groups: [0; DrumVoice::ALL.len()],
     };
 
     /// **909 式配方**（参数级配方，⛔ 不是 909 电路建模，见模块文档
@@ -912,6 +931,7 @@ impl DrumKitParams {
         ride: RideParams::DEFAULT,
         bass808: Bass808Params::DEFAULT,
         master_level: 1.0,
+        choke_groups: [0; DrumVoice::ALL.len()],
     };
 
     /// 把全部音色与总线电平钳到合法域后的副本（`NaN` 归下界）。
@@ -932,6 +952,7 @@ impl DrumKitParams {
             ride: self.ride.sanitised(),
             bass808: self.bass808.sanitised(),
             master_level: clamp_gain(self.master_level),
+            choke_groups: self.choke_groups.map(|g| g.min(15)),
         }
     }
 
@@ -1217,6 +1238,8 @@ pub struct DrumMachine<const SLOTS: usize = DRUM_SLOTS> {
     hat_chokes: u64,
     /// 累计的**发声槽位帧**（一个槽位渲染出一个非零样本记 1）。
     sounding_slot_frames: u64,
+    /// 上一次 808 音符的目标相位增量（用于 `bass808.portamento_s > 0` 音符间原生滑音）。
+    last_808_inc: Option<f32>,
 }
 
 impl<const SLOTS: usize> DrumMachine<SLOTS> {
@@ -1237,6 +1260,7 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
             voice_steals: 0,
             hat_chokes: 0,
             sounding_slot_frames: 0,
+            last_808_inc: None,
         }
     }
 
@@ -1406,17 +1430,50 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
                     }
                 }
             }
+            if slide_from_inc.is_none() && self.params.bass808.portamento_s > 0.0 {
+                slide_from_inc = self.last_808_inc;
+            }
+        }
+        let custom_group = self
+            .params
+            .choke_groups
+            .get(usize::from(voice_id))
+            .copied()
+            .unwrap_or(0);
+        if custom_group > 0 {
+            let fade_frames = self.steal_fade_frames;
+            for slot in &mut self.slots {
+                let slot_group = self
+                    .params
+                    .choke_groups
+                    .get(usize::from(slot.generator.voice()))
+                    .copied()
+                    .unwrap_or(0);
+                if slot.active && slot_group == custom_group && slot.fade_remaining == 0 {
+                    if fade_frames == 0 {
+                        *slot = Slot::IDLE;
+                    } else {
+                        slot.generator.begin_fade();
+                        slot.fade_remaining = fade_frames;
+                        slot.pending = None;
+                    }
+                }
+            }
+        }
+        let generator = Generator::new_with_slide(
+            voice_id,
+            &self.params,
+            self.sample_rate,
+            seed,
+            hit.gain(),
+            hit.pitch_ratio(),
+            slide_from_inc,
+        );
+        if voice == DrumVoice::Bass808 {
+            self.last_808_inc = Some(generator.target_inc());
         }
         let pending = PendingHit {
-            generator: Generator::new_with_slide(
-                voice_id,
-                &self.params,
-                self.sample_rate,
-                seed,
-                hit.gain(),
-                hit.pitch_ratio(),
-                slide_from_inc,
-            ),
+            generator,
             gain: hit.gain(),
             start_sample: hit.start_sample(),
         };
