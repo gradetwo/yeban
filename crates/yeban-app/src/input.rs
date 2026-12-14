@@ -1107,6 +1107,7 @@ impl InputContext {
                 Key::Space => Resolution::Action(Action::ResumeFromCursor),
                 Key::Enter => Resolution::Action(Action::AcceptAiSuggestion),
                 Key::Character('z') => Resolution::Action(Action::ZoomToFit),
+                Key::Character('+') => Resolution::Action(Action::ZoomIn),
                 Key::LeftArrow => {
                     Resolution::Action(Action::ResizeSelectionDuration { direction: -1 })
                 }

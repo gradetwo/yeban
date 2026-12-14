@@ -20,9 +20,10 @@ fn trim_start_follows_arr_grid_not_fixed_240() {
     let (trimmed, new_duration) =
         clip_trim_target_duration_with_grid(0, 3840, ClipTrimEdge::Start, 20.0, 30, 0);
     assert_eq!((trimmed, new_duration), (600, 3240));
-    // 红对照：旧固定 240 入口把 600 吸附到 480（修复前生产行为）。
+    // 红对照：旧固定 240 入口把 600 吸附到 720（正中平局取晚，
+    // ARCH-SNAP 口径；修复前生产行为）。
     let (trimmed, _) = clip_trim_target_duration(0, 3840, ClipTrimEdge::Start, 20.0, 30);
-    assert_eq!(trimmed, 480);
+    assert_eq!(trimmed, 720);
 }
 
 #[test]

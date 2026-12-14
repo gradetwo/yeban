@@ -2932,6 +2932,14 @@ pub fn build_cancellable_with_progress(
     }
     let timbre =
         EngineTimbre::from_project_armed(&timbre_project, sample_rate as f32, |track, raw| {
+            // 武装逐轨装载采样器，是取消前最长的一段准备；逐轨查令牌，
+            // 取消后不再装载后续轨（已装载的这一轨无法中断）。
+            if cancel.is_some_and(|token| token.load(Ordering::Relaxed)) {
+                if sampler_failure.is_none() {
+                    sampler_failure = Some(Fault::render_cancelled());
+                }
+                return ArmedSfzInput::empty(raw);
+            }
             match prepare_sampler_track(
                 track,
                 raw,

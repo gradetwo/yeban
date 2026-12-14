@@ -198,16 +198,10 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。Windows 上 \texttt{Win
 
 命令面板（Cmd/Ctrl+K 打开）内置 47 条固定命令（File 10、View 11、Edit 7、Transport 7、Track 4、Layout 4、Help 4，硬编码于 \texttt{modals.slint}）；下表列出全部 47 条的 id、名称、分类与面板内快捷键（无快捷键者以 --- 表示）。该命令集固定，不可增删。
 
-\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{命令面板 47 条中的 12 条（新建/工作区/页签/开关类）}\label{tab:ch09-palette}\\
-
 命令面板（Cmd/Ctrl+K 打开）内置 47 条命令，下表逐条列出 id、名称、分类与面板内快捷键（无快捷键者以 --- 表示）。
-
 边界登记：面板顶部提示文字只是静态文本——没有输入框、没有搜索过滤、没有键盘导航，命令只能用鼠标点选整行执行（Esc 关闭）；除 Cmd/Ctrl+K 外，走带栏溢出层里也有「快捷命令面板」入口（\texttt{transport-overflow-command-palette-row}），点开同一面板。每行右侧的分类徽标（File/View/Edit/Transport/Track/Layout/Help）是英文原样，不随界面语言本地化。
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{命令面板的 47 条命令}\label{tab:ch09-palette}\\
-
 \caption{命令面板全部 47 条}\label{tab:ch09-palette}\\
 \toprule
 命令 id & 名称 & 分类 & 快捷键 \\
@@ -225,14 +219,6 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。Windows 上 \texttt{Win
 \texttt{persona-cubase} & 切换至：混音控制台工作区（母带监听 Mix \& Master） & Layout & --- \\
 \texttt{toggle-hotspots} & 打开/关闭创新工作流与架构透视 (Insights) & Help & H \\
 \texttt{toggle-tooltips} & 切换悬浮提示开关 & View & T \\
-
-\texttt{track-add-midi} & 新建 MIDI 轨 & Track & Cmd/Ctrl+Shift+N \\
-\texttt{persona-default} & 切换至：夜半全景工作区 (默认 Production) & Layout & --- \\
-\texttt{persona-ableton} & 切换至：现场激发工作区 (Clip 矩阵 Performance) & Layout & --- \\
-\texttt{persona-logic} & 切换至：线性编曲工作区 (时间轴编曲 Arrange) & Layout & --- \\
-\texttt{persona-cubase} & 切换至：混音控制台工作区 (母带监听 Mix \& Master) & Layout & --- \\
-\texttt{toggle-hotspots} & 打开/关闭 创新工作流与架构透视 (Insights) & Help & H \\
-\texttt{toggle-tooltips} & 切换悬浮提示开关 (Toggle Hover Tooltips) & View & T \\
 \texttt{tab-stacked} & 切换底栏：设备堆叠 (Stacked) & View & F3 \\
 \texttt{tab-devices} & 切换底栏：设备机架 (Devices) & View & Shift+Tab \\
 \texttt{tab-mixer} & 切换底栏：混音控制台 (Mixer) & View & X \\
@@ -266,8 +252,6 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。Windows 上 \texttt{Win
 \texttt{toggle-inspector} & 显隐左侧通道检查器 (I) & View & I \\
 \texttt{toggle-browser} & 打开浏览器 · 音色/采样/效果 (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
 \texttt{toggle-automation} & 显示 / 隐藏自动化泳道 (Cmd+Shift+A) & View & Cmd/Ctrl+Shift+A \\
-
-\texttt{toggle-automation} & 显示 / 隐藏自动化泳道 (Cmd/Ctrl+Shift+A) & View & Cmd/Ctrl+Shift+A \\
 \texttt{toggle-clip-matrix} & 显隐 Clip 激发矩阵 & View & --- \\
 \texttt{toggle-control-room} & 显隐 监听控制室 (Control Room) & View & --- \\
 \texttt{zoom-to-fit} & 全曲总览 Fit Arrangement (Shift+Z) & View & Shift+Z \\

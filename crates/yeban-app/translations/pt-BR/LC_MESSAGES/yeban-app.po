@@ -5888,3 +5888,9 @@ msgstr "Não foi possível abrir a caixa de salvamento do sistema (código de er
 
 msgid "没有拿到文件名。请重新输入文件名，或粘贴完整路径（例如 `C:\\Users\\Administrator\\Work\\我的工程.yeban`）。"
 msgstr "Nenhum nome de arquivo foi obtido. Digite novamente ou cole um caminho completo (por exemplo `C:\\Users\\Administrator\\Work\\MeuProjeto.yeban`)."
+
+msgid "payload 尾部有多余字节"
+msgstr "Bytes excedentes após a carga útil"
+
+msgid "最粗层必须只有 1 个桶"
+msgstr "O nível mais grosseiro deve conter exatamente 1 balde"

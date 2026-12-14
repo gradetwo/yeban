@@ -84,7 +84,10 @@ fn cancel_during_basis_render_returns_quickly_with_zero_commit() {
         setter.store(true, Ordering::SeqCst);
     });
     let (batch, cancelled_elapsed) = export(&project, &cancelled_dir, Some(&cancel));
-    let threshold = (control_elapsed / 3).max(cancel_delay + Duration::from_millis(250));
+    // 下限含固定准备开销（探针/武装逐轨装载，不随对照耗时缩放）：
+    // 快机器上对照仅约 3 秒时 control/3 会被固定开销吃穿（macOS CI 实测
+    // 取消后收尾 886ms、阈值 980ms 误红），故下限取取消延迟 + 750ms。
+    let threshold = (control_elapsed / 3).max(cancel_delay + Duration::from_millis(750));
     assert!(batch.cancelled, "置位取消后批次应标记 cancelled");
     assert!(
         cancelled_elapsed < threshold,

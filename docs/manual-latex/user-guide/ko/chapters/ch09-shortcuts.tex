@@ -186,16 +186,10 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
 명령 팔레트(Cmd/Ctrl+K로 열기)에는 내장 고정 명령이 47개 있습니다(File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4; \texttt{modals.slint}에 하드코딩). 아래 표는 47개 전부의 id, 이름, 범주, 팔레트 내 단축키(없는 경우 ---)를 나열합니다. 집합은 고정이며 명령을 추가하거나 삭제할 수 없습니다.
 
-\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{명령 팔레트 47개 중 12개(새 항목/작업 공간/탭/토글)}\label{tab:ch09-palette}\\
-
 명령 팔레트(Cmd/Ctrl+K로 열기)에는 내장 명령이 47개 있습니다. 아래 표에 id, 이름, 범주, 팔레트 내 단축키(없는 경우 ---)를 나열합니다.
-
 경계 등록: 팔레트 상단의 안내 문구는 정적 텍스트일 뿐이며 입력 상자도, 검색 필터도, 키보드 탐색도 없습니다. 명령은 마우스로 행을 클릭해야만 실행됩니다(Esc로 닫음). Cmd/Ctrl+K 외에도 전송 바 오버플로 레이어에 ``명령 팔레트`` 항목(\texttt{transport-overflow-command-palette-row})이 있어 같은 팔레트를 엽니다. 각 행 오른쪽의 카테고리 배지(File/View/Edit/Transport/Track/Layout/Help)는 영어 그대로이며 인터페이스 언어에 맞춰 현지화되지 않습니다.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{명령 팔레트의 47개 명령}\label{tab:ch09-palette}\\
-
 \caption{명령 팔레트의 47개 명령 전체}\label{tab:ch09-palette}\\
 \toprule
 명령 id & 이름 & 범주 & 단축키 \\
@@ -217,18 +211,6 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \texttt{tab-devices} & 하단 바: 디바이스 랙 (Devices) & View & Shift+Tab \\
 \texttt{tab-mixer} & 하단 바: 믹서 콘솔 (Mixer) & View & X \\
 \texttt{tab-pianoroll} & 하단 바: 피아노 롤 (Piano Roll) & View & P \\
-
-\texttt{track-add-midi} & 새 MIDI 트랙 & Track & Cmd/Ctrl+Shift+N \\
-\texttt{persona-default} & 전환: Yeban 파노라마 작업 공간 (기본 Production) & Layout & --- \\
-\texttt{persona-ableton} & 전환: 라이브 실행 작업 공간 (클립 매트릭스 Performance) & Layout & --- \\
-\texttt{persona-logic} & 전환: 리니어 편곡 작업 공간 (타임라인 편곡 Arrange) & Layout & --- \\
-\texttt{persona-cubase} & 전환: 믹서 콘솔 작업 공간 (마스터 모니터링 Mix \& Master) & Layout & --- \\
-\texttt{toggle-hotspots} & 혁신 워크플로 및 아키텍처 인사이트 켜기 / 끄기 & Help & H \\
-\texttt{toggle-tooltips} & 호버 툴팁 전환 & View & T \\
-\texttt{tab-stacked} & 하단 독 전환: 디바이스 스택 (Stacked) & View & F3 \\
-\texttt{tab-devices} & 하단 독 전환: 디바이스 랙 (Devices) & View & Shift+Tab \\
-\texttt{tab-mixer} & 하단 독 전환: 믹서 콘솔 (Mixer) & View & X \\
-\texttt{tab-pianoroll} & 하단 독 전환: 피아노 롤 (Piano Roll) & View & P \\
 \texttt{file-open} & 프로젝트 열기 / 복원... & File & Cmd/Ctrl+O \\
 \texttt{file-save} & 프로젝트 저장 (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
 \texttt{file-save-as} & 다른 이름으로 저장 (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
@@ -269,53 +251,6 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
 \texttt{transport-jump-to-loop-start}(루프 시작으로 이동)는 전송 메뉴 항목으로, 팔레트의 47개 명령에 포함되지 않습니다. 기본 단축키가 없으며 메뉴에서 호출합니다. 「편집」 메뉴와의 분담: 팔레트에는 Edit 범주 명령이 7개(복사, 잘라내기, 붙여넣기, 실행 취소, 다시 실행, 퀀타이즈, 휴머나이즈) 있으며, 이 7개는 모두 「편집」 메뉴에도 있습니다. 즉 두 집합의 교집합은 이 7개 명령이며 비어 있지 않습니다. 「편집」 메뉴에는 팔레트에 없는 항목이 7개 더 있습니다(실행 취소 트리, 클립 병합, 롤 스냅, 드럼 생성, 드럼 스텝 패턴, 피치 보정, AI 편곡 제안 서랍).
 
-\texttt{persona-default} & 전환: Yeban 파노라마 작업 공간 (기본 Production) & Layout & --- \\
-\texttt{persona-ableton} & 전환: 라이브 실행 작업 공간 (클립 매트릭스 Performance) & Layout & --- \\
-\texttt{persona-logic} & 전환: 리니어 편곡 작업 공간 (타임라인 편곡 Arrange) & Layout & --- \\
-\texttt{persona-cubase} & 전환: 믹서 콘솔 작업 공간 (마스터 모니터링 Mix \& Master) & Layout & --- \\
-\texttt{toggle-hotspots} & 혁신 워크플로 및 아키텍처 인사이트 켜기 / 끄기 & Help & H \\
-\texttt{toggle-tooltips} & 호버 툴팁 전환 & View & T \\
-\texttt{tab-stacked} & 하단 독 전환: 디바이스 스택 (Stacked) & View & F3 \\
-\texttt{tab-devices} & 하단 독 전환: 디바이스 랙 (Devices) & View & Shift+Tab \\
-\texttt{tab-mixer} & 하단 독 전환: 믹서 콘솔 (Mixer) & View & X \\
-\texttt{tab-pianoroll} & 하단 독 전환: 피아노 롤 (Piano Roll) & View & P \\
-\texttt{file-open} & 프로젝트 열기 / 복원... & File & Cmd/Ctrl+O \\
-\texttt{file-save} & 프로젝트 저장 (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
-\texttt{file-save-as} & 다른 이름으로 저장 (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
-\texttt{file-new-from-template} & 템플릿에서 새로 만들기... & File & --- \\
-\texttt{open-export-wav} & 오디오 내보내기 (WAV)... & File & --- \\
-\texttt{export-stems} & 스템 내보내기... & File & --- \\
-\texttt{export-midi} & MIDI 파일 내보내기... & File & --- \\
-\texttt{import-audio} & 오디오 파일 가져오기... & File & --- \\
-\texttt{import-midi} & MIDI 파일 가져오기... & File & --- \\
-\texttt{edit-copy} & 클립 복사 (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
-\texttt{edit-cut} & 클립 잘라내기 (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
-\texttt{edit-paste} & 클립 붙여넣기 (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
-\texttt{undo-step} & 실행 취소 (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
-\texttt{redo-step} & 다시 실행 (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
-\texttt{open-quantize} & 노트 퀀타이즈 (Quantize)... & Edit & --- \\
-\texttt{open-humanize} & 노트 휴머나이즈... & Edit & --- \\
-\texttt{transport-play} & 재생 / 일시 정지 (Space) & Transport & Space \\
-\texttt{transport-stop} & 정지 & Transport & --- \\
-\texttt{transport-loop} & 반복 재생 전환 (C) & Transport & C \\
-\texttt{transport-metronome} & 메트로놈 켜기/끄기 (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
-\texttt{transport-rewind} & 001.01.000으로 복귀 (Enter) & Transport & Enter \\
-\texttt{transport-count-in} & 카운트인 토글 (Cmd/Ctrl+Alt+D) & Transport & Cmd/Ctrl+Alt+D \\
-\texttt{toggle-scroll-in-play} & 따라가기 모드 전환(Scroll in Play / 클래식 Catch) & Transport & --- \\
-\texttt{track-add-audio} & + 새 오디오 트랙 & Track & --- \\
-\texttt{track-add-aux} & + 새 AUX 버스 트랙 & Track & --- \\
-\texttt{track-delete} & 선택한 트랙 삭제 & Track & --- \\
-\texttt{toggle-inspector} & 왼쪽 채널 인스펙터 표시 / 숨기기 (I) & View & I \\
-\texttt{toggle-browser} & 브라우저 열기 · 사운드/샘플/효과 (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
-\texttt{toggle-automation} & 오토메이션 레인 표시 / 숨기기 (Cmd+Shift+A) & View & Cmd/Ctrl+Shift+A \\
-\texttt{toggle-clip-matrix} & 클립 실행 매트릭스 표시 / 숨기기 & View & --- \\
-\texttt{toggle-control-room} & 컨트롤 룸 표시 / 숨기기 & View & --- \\
-\texttt{zoom-to-fit} & 전체 보기 Fit Arrangement (Shift+Z) & View & Shift+Z \\
-\texttt{help-manual} & 사용자 설명서 & Help & --- \\
-\texttt{help-shortcuts} & 단축키 안내 & Help & --- \\
-\texttt{open-sound-library} & 사운드 라이브러리 관리... & Help & --- \\
-\bottomrule
-\end{longtable}
 
 \texttt{transport-jump-to-loop-start}(루프 시작으로 이동)는 전송 메뉴 항목으로, 팔레트의 47개 명령에 포함되지 않습니다. 기본 단축키가 없으며 메뉴에서 호출합니다.
 

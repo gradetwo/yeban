@@ -194,16 +194,10 @@ Taste & Aktion \\
 
 Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 47 eingebaute feste Befehle (File 10, View 11, Edit 7, Transport 7, Track 4, Layout 4, Help 4; fest in \texttt{modals.slint} verdrahtet); die Tabelle führt alle 47 mit ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt). Die Menge ist fest: Befehle lassen sich weder hinzufügen noch entfernen.
 
-\begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{12 der 47 Befehle der Befehlspalette (Neu/Arbeitsbereich/Tab/Umschalter)}\label{tab:ch09-palette}\\
-
 Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 47 eingebaute Befehle; die Tabelle führt ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt).
-
 Grenzen: Der Hinweistext oben in der Palette ist nur statischer Text --- es gibt kein Eingabefeld, keine Suchfilterung und keine Tastaturnavigation; Befehle lassen sich nur per Mausklick auf eine Zeile ausführen (Esc schließt). Neben Cmd/Ctrl+K gibt es auch in der Überlaufebene der Transportleiste einen Eintrag ``Befehlspalette`` (\texttt{transport-overflow-command-palette-row}), der dieselbe Palette öffnet. Das Kategorieabzeichen rechts in jeder Zeile (File/View/Edit/Transport/Track/Layout/Help) bleibt englisch und wird nicht mit der Oberflächensprache lokalisiert.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{Die 47 Befehle der Befehlspalette}\label{tab:ch09-palette}\\
-
 \caption{Alle 47 Befehle der Befehlspalette}\label{tab:ch09-palette}\\
 \toprule
 Befehls-ID & Name & Kategorie & Kurzbefehl \\
@@ -225,18 +219,6 @@ Befehls-ID & Name & Kategorie & Kurzbefehl \\
 \texttt{tab-devices} & Untere Leiste: Geräte-Rack (Devices) & View & Shift+Tab \\
 \texttt{tab-mixer} & Untere Leiste: Mischpult (Mixer) & View & X \\
 \texttt{tab-pianoroll} & Untere Leiste: Piano Roll (Piano Roll) & View & P \\
-
-\texttt{track-add-midi} & Neue MIDI-Spur & Track & Cmd/Ctrl+Shift+N \\
-\texttt{persona-default} & Wechseln zu: Yeban-Panorama-Arbeitsbereich (Standard: Production) & Layout & --- \\
-\texttt{persona-ableton} & Wechseln zu: Live-Launch-Arbeitsbereich (Clip-Matrix, Performance) & Layout & --- \\
-\texttt{persona-logic} & Wechseln zu: Linearer Arrangement-Arbeitsbereich (Timeline, Arrange) & Layout & --- \\
-\texttt{persona-cubase} & Wechseln zu: Mischpult-Arbeitsbereich (Mastering-Monitoring, Mix \& Master) & Layout & --- \\
-\texttt{toggle-hotspots} & Innovations-Workflow \& Architektur-Insights ein-/ausschalten & Help & H \\
-\texttt{toggle-tooltips} & Hover-Tooltips umschalten & View & T \\
-\texttt{tab-stacked} & Unteres Dock wechseln: Geräte-Stapel (Stacked) & View & F3 \\
-\texttt{tab-devices} & Unteres Dock wechseln: Geräte-Rack (Devices) & View & Shift+Tab \\
-\texttt{tab-mixer} & Unteres Dock wechseln: Mischpult (Mixer) & View & X \\
-\texttt{tab-pianoroll} & Unteres Dock wechseln: Piano-Rolle (Piano Roll) & View & P \\
 \texttt{file-open} & Projekt öffnen / wiederherstellen... & File & Cmd/Ctrl+O \\
 \texttt{file-save} & Projekt speichern (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
 \texttt{file-save-as} & Speichern unter (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
@@ -277,53 +259,6 @@ Befehls-ID & Name & Kategorie & Kurzbefehl \\
 
 \texttt{transport-jump-to-loop-start} (zum Loop-Anfang springen) ist ein Menüpunkt des Transports und gehört nicht zu den 47 Palettenbefehlen; er hat keinen Standard-Kurzbefehl und wird über das Menü aufgerufen. Arbeitsteilung mit dem Bearbeiten-Menü: Die Palette enthält 7 Befehle der Kategorie Edit (Kopieren, Ausschneiden, Einfügen, Rückgängig, Wiederholen, Quantisieren, Humanisieren), und alle 7 stehen auch im Bearbeiten-Menü; die Schnittmenge beider Mengen ist also diese 7 Befehle, nicht leer. Das Bearbeiten-Menü enthält zusätzlich 7 Punkte, die nicht in der Palette sind (Undo-Baum, Clips zusammenführen, Roll-Snap, Drum-Generierung, Drum-Step-Muster, Tonhöhenkorrektur und die KI-Arrangement-Vorschlagsschublade).
 
-\texttt{persona-default} & Wechseln zu: Yeban-Panorama-Arbeitsbereich (Standard: Production) & Layout & --- \\
-\texttt{persona-ableton} & Wechseln zu: Live-Launch-Arbeitsbereich (Clip-Matrix, Performance) & Layout & --- \\
-\texttt{persona-logic} & Wechseln zu: Linearer Arrangement-Arbeitsbereich (Timeline, Arrange) & Layout & --- \\
-\texttt{persona-cubase} & Wechseln zu: Mischpult-Arbeitsbereich (Mastering-Monitoring, Mix \& Master) & Layout & --- \\
-\texttt{toggle-hotspots} & Innovations-Workflow \& Architektur-Insights ein-/ausschalten & Help & H \\
-\texttt{toggle-tooltips} & Hover-Tooltips umschalten & View & T \\
-\texttt{tab-stacked} & Unteres Dock wechseln: Geräte-Stapel (Stacked) & View & F3 \\
-\texttt{tab-devices} & Unteres Dock wechseln: Geräte-Rack (Devices) & View & Shift+Tab \\
-\texttt{tab-mixer} & Unteres Dock wechseln: Mischpult (Mixer) & View & X \\
-\texttt{tab-pianoroll} & Unteres Dock wechseln: Piano-Rolle (Piano Roll) & View & P \\
-\texttt{file-open} & Projekt öffnen / wiederherstellen... & File & Cmd/Ctrl+O \\
-\texttt{file-save} & Projekt speichern (Cmd/Ctrl+S) & File & Cmd/Ctrl+S \\
-\texttt{file-save-as} & Speichern unter (Cmd/Ctrl+Shift+S) & File & Cmd/Ctrl+Shift+S \\
-\texttt{file-new-from-template} & Neu aus Vorlage... & File & --- \\
-\texttt{open-export-wav} & Audio exportieren (WAV)... & File & --- \\
-\texttt{export-stems} & Stems exportieren... & File & --- \\
-\texttt{export-midi} & MIDI-Datei exportieren... & File & --- \\
-\texttt{import-audio} & Audiodatei importieren... & File & --- \\
-\texttt{import-midi} & MIDI-Datei importieren... & File & --- \\
-\texttt{edit-copy} & Clip kopieren (Cmd/Ctrl+C) & Edit & Cmd/Ctrl+C \\
-\texttt{edit-cut} & Clip ausschneiden (Cmd/Ctrl+X) & Edit & Cmd/Ctrl+X \\
-\texttt{edit-paste} & Clip einfügen (Cmd/Ctrl+V) & Edit & Cmd/Ctrl+V \\
-\texttt{undo-step} & Rückgängig (Cmd/Ctrl+Z) & Edit & Cmd/Ctrl+Z \\
-\texttt{redo-step} & Wiederholen (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
-\texttt{open-quantize} & Noten quantisieren (Quantize)... & Edit & --- \\
-\texttt{open-humanize} & Noten humanisieren... & Edit & --- \\
-\texttt{transport-play} & Wiedergabe / Pause (Space) & Transport & Space \\
-\texttt{transport-stop} & Stopp & Transport & --- \\
-\texttt{transport-loop} & Schleife umschalten (C) & Transport & C \\
-\texttt{transport-metronome} & Metronom ein/aus (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
-\texttt{transport-rewind} & Auf 001.01.000 zurücksetzen (Enter) & Transport & Enter \\
-\texttt{transport-count-in} & Vorzähler umschalten (Cmd/Ctrl+Alt+D) & Transport & Cmd/Ctrl+Alt+D \\
-\texttt{toggle-scroll-in-play} & Folgemodus umschalten (Scroll in Play / klassisches Catch) & Transport & --- \\
-\texttt{track-add-audio} & + Neue Audiospur & Track & --- \\
-\texttt{track-add-aux} & + Neue Aux-Bus-Spur & Track & --- \\
-\texttt{track-delete} & Ausgewählte Spur löschen & Track & --- \\
-\texttt{toggle-inspector} & Linken Kanal-Inspektor ein-/ausblenden (I) & View & I \\
-\texttt{toggle-browser} & Browser öffnen · Sounds/Samples/Effekte (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
-\texttt{toggle-automation} & Automationsspuren ein-/ausblenden (Cmd+Shift+A) & View & Cmd/Ctrl+Shift+A \\
-\texttt{toggle-clip-matrix} & Clip-Launch-Matrix ein-/ausblenden & View & --- \\
-\texttt{toggle-control-room} & Control Room ein-/ausblenden & View & --- \\
-\texttt{zoom-to-fit} & Gesamtansicht Fit Arrangement (Shift+Z) & View & Shift+Z \\
-\texttt{help-manual} & Benutzerhandbuch & Help & --- \\
-\texttt{help-shortcuts} & Tastaturkürzel & Help & --- \\
-\texttt{open-sound-library} & Sound-Library-Manager... & Help & --- \\
-\bottomrule
-\end{longtable}
 
 \texttt{transport-jump-to-loop-start} (zum Loop-Anfang springen) ist ein Menüpunkt des Transports und gehört nicht zu den 47 Palettenbefehlen; er hat keinen Standard-Kurzbefehl und wird über das Menü aufgerufen.
 
