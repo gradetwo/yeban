@@ -759,16 +759,25 @@ impl SendGainAutomation {
     }
 }
 
-/// **声相位置的恒等规则**：`pan == 0`（或非有限）⇒ `(1.0, 1.0)`，否则走调用方给的曲线。
+/// **连续中心恒等声相规则**：`pan == 0` ⇒ `(1.0, 1.0)`，离开中心时按调用方声相律连续衰减对侧声道，
+/// 与 `yeban_engine::mixer::centered_pan_gains` 逐位一致，消除中心附近 3–6 dB 跳变。
 #[must_use]
 pub fn centered_pan_gains<F>(pan: f32, curve: F) -> (f32, f32)
 where
     F: Fn(f32) -> (f32, f32),
 {
     if !pan.is_finite() || pan == 0.0 {
-        (1.0, 1.0)
+        return (1.0, 1.0);
+    }
+    let clamped = pan.clamp(-1.0, 1.0);
+    let (l, r) = curve(clamped);
+    let (cl, cr) = curve(0.0);
+    if clamped > 0.0 {
+        let norm_l = if cl > 0.0 { (l / cl).min(1.0) } else { l };
+        (norm_l, 1.0)
     } else {
-        curve(pan)
+        let norm_r = if cr > 0.0 { (r / cr).min(1.0) } else { r };
+        (1.0, norm_r)
     }
 }
 

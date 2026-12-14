@@ -1254,6 +1254,8 @@ struct ModalVoicePool {
     next: usize,
     steals: u64,
     quiet_limit: u32,
+    /// 偷音时退出的旧共振体（128 采样平滑淡出，零分配防咔哒）。
+    retiring: Option<(ModalVoice, f32, u16)>,
     dirty: bool,
 }
 
@@ -1277,6 +1279,7 @@ impl ModalVoicePool {
             steals: 0,
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             quiet_limit: (sample_rate * 0.05).max(64.0) as u32,
+            retiring: None,
             dirty: false,
         }
     }
@@ -1320,11 +1323,12 @@ impl ModalVoicePool {
             slot.gain = 0.0;
             slot.quiet_frames = 0;
         }
+        self.retiring = None;
         self.dirty = false;
     }
 
     fn has_active(&self) -> bool {
-        self.voices.iter().any(|slot| slot.active)
+        self.voices.iter().any(|slot| slot.active) || self.retiring.is_some()
     }
 
     fn has_live(&self) -> bool {
@@ -1387,6 +1391,13 @@ impl ModalVoicePool {
                 self.steals = self.steals.saturating_add(1);
                 index
             });
+        if stole && self.voices[index].active && self.voices[index].gain != 0.0 {
+            self.retiring = Some((
+                self.voices[index].voice.clone(),
+                self.voices[index].gain,
+                128,
+            ));
+        }
         let slot = &mut self.voices[index];
         if slot.voice.excitation() != tone.excitation {
             slot.voice = ModalVoice::idle(tone.excitation);
@@ -1413,6 +1424,14 @@ impl ModalVoicePool {
         for (frame, sample) in out.iter_mut().enumerate() {
             let now = position.saturating_add(frame as u64);
             let mut sum = 0.0f32;
+            if let Some((ref mut voice, gain, ref mut rem)) = self.retiring {
+                let w = f32::from(*rem) / 128.0;
+                sum += voice.process() * gain * w;
+                *rem = rem.saturating_sub(1);
+                if *rem == 0 {
+                    self.retiring = None;
+                }
+            }
             for slot in &mut self.voices {
                 if !slot.active {
                     continue;

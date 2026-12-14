@@ -444,7 +444,16 @@ pub struct DelayLine {
     buffer_r: Vec<f32>,
     write: usize,
     delay: usize,
+    /// 播放期重新武装延迟时的旧延迟（用于 64 采样交叉淡化防咔哒）。
+    prev_delay: usize,
+    /// 交叉淡化进度（`>= DELAY_XFADE_FRAMES` 表示已完成）。
+    xfade_pos: usize,
+    /// 是否已有音频流过本延迟线（首次配置前不做淡化，保持冷启动脉冲精确对齐）。
+    has_processed: bool,
 }
+
+/// PDC 延迟线实时切换时的防咔哒交叉淡化长度（帧）。
+const DELAY_XFADE_FRAMES: usize = 64;
 
 impl DelayLine {
     /// 构造一条最大延迟为 `max_delay_samples` 的延迟线。
@@ -456,6 +465,9 @@ impl DelayLine {
             buffer_r: vec![0.0; capacity],
             write: 0,
             delay: 0,
+            prev_delay: 0,
+            xfade_pos: DELAY_XFADE_FRAMES,
+            has_processed: false,
         }
     }
 
@@ -472,8 +484,19 @@ impl DelayLine {
     }
 
     /// 设置延迟，返回钳制后的实际值（上界 `capacity() - 1`，**不 panic**）。
+    /// 若延迟线已在播放状态且延迟值变化，自动启动 64 采样零分配交叉淡化避免读指针跳变爆音。
     pub fn set_delay(&mut self, samples: usize) -> usize {
-        self.delay = samples.min(self.buffer.len() - 1);
+        let next = samples.min(self.buffer.len() - 1);
+        if next != self.delay {
+            if self.has_processed {
+                self.prev_delay = self.delay;
+                self.xfade_pos = 0;
+            } else {
+                self.prev_delay = next;
+                self.xfade_pos = DELAY_XFADE_FRAMES;
+            }
+            self.delay = next;
+        }
         self.delay
     }
 
@@ -482,6 +505,9 @@ impl DelayLine {
         self.buffer.fill(0.0);
         self.buffer_r.fill(0.0);
         self.write = 0;
+        self.prev_delay = self.delay;
+        self.xfade_pos = DELAY_XFADE_FRAMES;
+        self.has_processed = false;
     }
 
     /// 是否处于直通状态（`delay == 0`）。
@@ -590,9 +616,56 @@ impl DelayLine {
         if frames == 0 {
             return;
         }
+        self.has_processed = true;
         let capacity = self.buffer.len();
         let mut write = self.write;
         let delay = self.delay;
+        if self.xfade_pos < DELAY_XFADE_FRAMES {
+            let prev_delay = self.prev_delay;
+            let mut xfade = self.xfade_pos;
+            for i in 0..frames {
+                let in_l = left[i];
+                let in_r = right[i];
+                let new_l = if delay == 0 {
+                    in_l
+                } else {
+                    self.buffer[(write + capacity - delay) % capacity]
+                };
+                let new_r = if delay == 0 {
+                    in_r
+                } else {
+                    self.buffer_r[(write + capacity - delay) % capacity]
+                };
+                if xfade < DELAY_XFADE_FRAMES {
+                    let old_l = if prev_delay == 0 {
+                        in_l
+                    } else {
+                        self.buffer[(write + capacity - prev_delay) % capacity]
+                    };
+                    let old_r = if prev_delay == 0 {
+                        in_r
+                    } else {
+                        self.buffer_r[(write + capacity - prev_delay) % capacity]
+                    };
+                    let w = (xfade + 1) as f32 / (DELAY_XFADE_FRAMES + 1) as f32;
+                    left[i] = old_l * (1.0 - w) + new_l * w;
+                    right[i] = old_r * (1.0 - w) + new_r * w;
+                    xfade += 1;
+                } else {
+                    left[i] = new_l;
+                    right[i] = new_r;
+                }
+                self.buffer[write] = in_l;
+                self.buffer_r[write] = in_r;
+                write += 1;
+                if write == capacity {
+                    write = 0;
+                }
+            }
+            self.write = write;
+            self.xfade_pos = xfade;
+            return;
+        }
         if delay == 0 {
             let mut offset = 0usize;
             while offset < frames {

@@ -295,7 +295,15 @@ pub struct MetronomeVoice {
     clicks: u64,
     /// 定位后等下一次 `render_quantum` 用**当前快照的计划**重对齐。
     pending_resync: bool,
+    /// 重触发时正在淡出的上一拍游标/增益/强拍标记/剩余淡出帧。
+    fade_out_cursor: usize,
+    fade_out_gain: f32,
+    fade_out_strong: bool,
+    fade_out_rem: u16,
 }
+
+/// 节拍器重触发时的短防咔哒淡出长度（帧，48 kHz 下 1 ms）。
+const METRONOME_RETRIGGER_FADE_FRAMES: u16 = 48;
 
 impl Default for MetronomeVoice {
     fn default() -> Self {
@@ -314,6 +322,10 @@ impl MetronomeVoice {
             next_beat_tick: 0,
             clicks: 0,
             pending_resync: false,
+            fade_out_cursor: IDLE_CURSOR,
+            fade_out_gain: 0.0,
+            fade_out_strong: false,
+            fade_out_rem: 0,
         }
     }
 
@@ -321,6 +333,8 @@ impl MetronomeVoice {
     pub fn silence(&mut self) {
         self.cursor = IDLE_CURSOR;
         self.gain = 0.0;
+        self.fade_out_rem = 0;
+        self.fade_out_cursor = IDLE_CURSOR;
     }
 
     /// 把下一拍对齐到 `position_ticks` **之后（含）**的第一个拍点。
@@ -423,11 +437,38 @@ pub fn render_quantum(
     let mut next_start = 0usize;
     for frame in 0..usable {
         if next_start < count && starts[next_start] == frame {
+            let prev_len = if voice.strong {
+                strong_click.len()
+            } else {
+                weak_click.len()
+            };
+            if voice.cursor < prev_len && voice.gain != 0.0 {
+                voice.fade_out_cursor = voice.cursor;
+                voice.fade_out_gain = voice.gain;
+                voice.fade_out_strong = voice.strong;
+                voice.fade_out_rem = METRONOME_RETRIGGER_FADE_FRAMES;
+            }
             voice.cursor = 0;
             voice.gain = gains[next_start];
             voice.strong = strongs[next_start];
             voice.clicks = voice.clicks.wrapping_add(1);
             next_start += 1;
+        }
+        let mut sample = 0.0_f32;
+        if voice.fade_out_rem > 0 {
+            let prev_click = if voice.fade_out_strong {
+                strong_click
+            } else {
+                weak_click
+            };
+            if voice.fade_out_cursor < prev_click.len() {
+                let w = f32::from(voice.fade_out_rem) / f32::from(METRONOME_RETRIGGER_FADE_FRAMES);
+                sample += prev_click[voice.fade_out_cursor] * voice.fade_out_gain * w;
+                voice.fade_out_cursor += 1;
+                voice.fade_out_rem -= 1;
+            } else {
+                voice.fade_out_rem = 0;
+            }
         }
         let click = if voice.strong {
             strong_click
@@ -435,10 +476,12 @@ pub fn render_quantum(
             weak_click
         };
         if voice.cursor < click.len() {
-            let sample = click[voice.cursor] * voice.gain;
+            sample += click[voice.cursor] * voice.gain;
+            voice.cursor += 1;
+        }
+        if sample != 0.0 {
             left[frame] += sample;
             right[frame] += sample;
-            voice.cursor += 1;
         }
     }
 }
