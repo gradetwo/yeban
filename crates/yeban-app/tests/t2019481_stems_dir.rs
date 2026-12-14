@@ -18,6 +18,16 @@ fn cleanup(root: &Path) {
     let _ = std::fs::remove_dir_all(root);
 }
 
+fn set_env(key: &str, value: impl AsRef<std::ffi::OsStr>) {
+    // SAFETY: 本测试二进制内只有本测试读写这些环境变量，且顺序执行、末尾恢复。
+    unsafe { std::env::set_var(key, value) };
+}
+
+fn remove_env(key: &str) {
+    // SAFETY: 同 set_env。
+    unsafe { std::env::remove_var(key) };
+}
+
 #[test]
 fn stems_default_dir_is_created_before_use_and_is_platform_scoped() {
     // --- 1. ensure_stems_output_dir() actually creates the folder it returns.
@@ -33,11 +43,11 @@ fn stems_default_dir_is_created_before_use_and_is_platform_scoped() {
     ));
     std::fs::create_dir_all(&scratch).expect("scratch temp root");
     let saved_tmpdir = std::env::var_os("TMPDIR");
-    unsafe { std::env::set_var("TMPDIR", &scratch) };
+    set_env("TMPDIR", &scratch);
     // USERPROFILE is deliberately set to a decoy: on non-Windows it must be ignored.
     let saved_profile = std::env::var_os("USERPROFILE");
     let decoy = scratch.join("decoy-profile");
-    unsafe { std::env::set_var("USERPROFILE", &decoy) };
+    set_env("USERPROFILE", &decoy);
 
     let dir = yeban_app::host::ensure_stems_output_dir().expect("ensure fixed stems dir");
     assert!(
@@ -72,7 +82,7 @@ fn stems_default_dir_is_created_before_use_and_is_platform_scoped() {
     // A path *under a regular file* cannot be created on any platform.
     let blocker = scratch.join("not-a-dir");
     std::fs::write(&blocker, b"x").expect("write blocker file");
-    unsafe { std::env::set_var("TMPDIR", blocker.join("child")) };
+    set_env("TMPDIR", blocker.join("child"));
     let failure = yeban_app::host::ensure_stems_output_dir();
     assert!(
         failure.is_err(),
@@ -81,12 +91,12 @@ fn stems_default_dir_is_created_before_use_and_is_platform_scoped() {
 
     // restore and clean up
     match saved_tmpdir {
-        Some(v) => unsafe { std::env::set_var("TMPDIR", v) },
-        None => unsafe { std::env::remove_var("TMPDIR") },
+        Some(v) => set_env("TMPDIR", v),
+        None => remove_env("TMPDIR"),
     }
     match saved_profile {
-        Some(v) => unsafe { std::env::set_var("USERPROFILE", v) },
-        None => unsafe { std::env::remove_var("USERPROFILE") },
+        Some(v) => set_env("USERPROFILE", v),
+        None => remove_env("USERPROFILE"),
     }
     cleanup(&scratch);
 }

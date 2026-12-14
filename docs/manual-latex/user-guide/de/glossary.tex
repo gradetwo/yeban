@@ -28,7 +28,7 @@
   \item[Transportleiste] Die obere Leiste mit Abspielen/Pause, Stopp, Rückkehr zum Anfang, Loop, Metronom und Tempo-Steuerung. 走带栏。
   \item[Loop] Wiederholtes Abspielen eines gewählten Bereichs; Taste C. 循环。
   \item[Metronom / Count-in] Das Metronom ist ein durchgehender Schlag während der Wiedergabe (Cmd/Ctrl+Alt+N zum Ein- und Ausschalten); der Count-in ist ein Zählen vor der Aufnahme, kein Schalter, sondern ein Zyklus von 0/1/2 Takten (Cmd/Ctrl+Alt+D; der Aktionsname bleibt \texttt{ToggleCountIn}, das Verhalten ist aber ein Zyklus, kein Schalter). Beide werden getrennt gesteuert.
-  \item[Punch-in / Punch-out] Der Punch-Bereich in der Transportleiste: Die Aufnahme beginnt am Punch-in-Punkt und endet am Punch-out-Punkt; \texttt{punch-in-ticks} = -1 bedeutet kein Punch. 打点入 / 打点出。
+  \item[Punch-in / Punch-out] Der Punch-Bereich in der Transportleiste: Die Aufnahme beginnt am Punch-in-Punkt und endet am Punch-out-Punkt; Das Modellfeld ist \texttt{punch\_in\_tick} (ein \texttt{Option}; ohne gesetzten Punch fehlt der Schlüssel); die GUI-Seite verwendet -1 für nicht gesetzt. 打点入 / 打点出。
   \item[Tempo] Die Abspielgeschwindigkeit in BPM. 速度。
   \item[Tempo-map] Eine Tabelle der Tempowechsel pro Tick: Tick 0 nutzt das Basis-BPM des Projekts, ein Punkt bei Tick $>0$ schaltet ab diesem Tick auf sein BPM (\texttt{tempo\_map}). 速度图。
   \item[elastische Dehnung] Eine audioclipbezogene Transformation, die Abspieldauer und Fadelänge ändert, ohne Tonhöhe oder Audiodaten zu verändern; das Verhältnis steht in \texttt{stretch\_ratio} und folgt nicht der Tempo-map. 弹性拉伸。
@@ -78,7 +78,7 @@
   \item[Stumm / Solo] Die zwei Schalter im Spur-Header: Stumm schaltet die Spur stumm; Solo: Sobald eine Spur auf Solo steht, werden alle Spuren stumm, die weder Solo noch solo-safe sind; mehrere Spuren können gleichzeitig Solo sein, solo-safe Spuren klingen weiter, und Stumm geht vor Solo. 静音 / 独奏。
   \item[Automation] Eine aufgezeichnete und wiedergegebene Parameterkurve über die Zeit; Cmd/Ctrl+Shift+A zeigt ihre Spur. 自动化。
   \item[Lane] Eine Zeile für Automationskurven oder Tonhöhen im Editor; eine Spur hat eine Lautstärke- oder Panorama-Lane. 泳道。
-  \item[Szene] Eine Zeile in der Session-Ansicht, die mehrere Clips gemeinsam startet. 场景。
+  \item[Szene] Eine Zeile in der Session-Ansicht, die mehrere Clips gemeinsam startet; das Modell ist \texttt{SceneV3}. 场景。
   \item[Take] Eine Clip-Version aus einem Aufnahmedurchlauf; das Modell ist \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
   \item[Comp-Bereich (CompRegion)] Ein Tick-Intervall innerhalb einer Platzierung, das einen anderen Kandidaten-Take spielt (\texttt{comp\_regions}); Modell und Rendering existieren, aber GUI/MCP/CLI/TUI bieten keinen Editier-Einstieg, die Aufnahme-Landung übernimmt sie nur unverändert. 录制片段。
   \item[Slot] Eine Zelle der Clip-Launch-Matrix, die einen Clip aufnehmen kann. 槽位。

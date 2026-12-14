@@ -13,11 +13,10 @@
   \item[gel] Rendre une piste hors ligne en un signal audio précalculé (bake) et lire ensuite ce bake ; tant que la piste est gelée, les modifications de contenu sont verrouillées, tandis que le volume, le panoramique, le gain d'envoi, le mute et le solo restent réglables. 冻结。
   \item[bounce] Placer des clips audio déjà rendus sur une piste audio cible, en coupant automatiquement la piste source dans le même lot annulable. 原地并轨。
   \item[bus principal] La piste spéciale vers laquelle toutes les pistes sont sommées ; elle ne produit aucun fichier lors de l'exportation par stems, mais elle est nommée dans la liste des éléments ignorés. 主总线。
-  \item[piste de retour auxiliaire] Une piste qui reçoit et somme les envois (type du modèle AuxReturn) ; le libellé du menu de nouvelle piste est « + Nouvelle piste de bus auxiliaire ». Nombre illimité par projet ; ignorée par défaut à l'exportation des stems et exportée uniquement avec includeBuses: true explicite. 辅助返回轨。
   \item[clip] Un segment de notes MIDI ou d'audio sur la timeline. 片段。
-  \item[section] Un segment structurel de l'arrangement ; modélisé par SectionV3. 节。
-  \item[scène] Un ensemble de clips déclenchables ensemble ; modélisé par SceneV3. 场景。
-  \item[prise] Une version enregistrée d'un passage ; modélisée par TakeGroup / TakeSegment. 录制片段。
+  \item[section] Un segment structurel de l'arrangement ; modélisé par \texttt{SectionV3}. 节。
+  \item[scène] Un ensemble de clips déclenchables ensemble ; modélisé par \texttt{SceneV3}. 场景。
+  \item[prise] Une version enregistrée d'un passage ; modélisée par \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
   \item[région comp (CompRegion)] Un intervalle de ticks dans une pose qui joue une autre prise candidate (\texttt{comp\_regions}) ; le modèle et le rendu existent, mais GUI/MCP/CLI/TUI n'offrent aucune entrée d'édition et le dépôt d'enregistrement ne fait que les conserver telles quelles. 录制片段。
   \item[piano roll] Un éditeur de notes MIDI avec le temps en abscisse et la hauteur en ordonnée. 钢琴卷帘。
   \item[MIDI] L'interface numérique pour instruments de musique : le format des données de notes, de vélocité et de contrôleurs ; les notes d'un clip sont des événements MIDI. MIDI。
@@ -34,13 +33,13 @@
   \item[marqueur de lecture] Un point de position sur la ligne temporelle, ajouté, atteint, renommé et supprimé depuis la droite de la barre de transport et enregistré avec le projet ; distinct des marqueurs de section et des points de punch. 播放标记。
   \item[barre de transport] La barre supérieure avec les contrôles de lecture/pause, d'arrêt, de retour au début, de boucle, de métronome et de tempo. 走带栏。
   \item[boucle] La lecture répétée d'une plage donnée ; touche C. 循环。
-  \item[point d'entrée / point de sortie (punch-in / punch-out)] La plage de punch sur la barre de transport : l'enregistrement commence au point d'entrée et s'arrête au point de sortie ; punch-in-ticks à -1 signifie aucun punch défini. 打点入 / 打点出。
+  \item[point d'entrée / point de sortie (punch-in / punch-out)] La plage de punch sur la barre de transport : l'enregistrement commence au point d'entrée et s'arrête au point de sortie ; le champ du modèle est \texttt{punch\_in\_tick} (un \texttt{Option} ; la clé est omise quand rien n'est défini) ; côté interface, -1 signale l'absence de punch. 打点入 / 打点出。
   \item[métronome et décompte] Le métronome est un battement continu pendant la lecture (Cmd/Ctrl+Alt+N pour l'activer ou le couper) ; le décompte est un compte avant l'enregistrement, pas un interrupteur mais un cycle de 0/1/2 mesures (Cmd/Ctrl+Alt+D ; le nom de l'action reste \texttt{ToggleCountIn}, mais le comportement est un cycle, pas un interrupteur). Les deux se contrôlent séparément.
   \item[tempo] La vitesse de lecture exprimée en BPM. 速度。
   \item[temps (beat)] L'unité rythmique de base ; le chiffrage de mesure compte les temps par mesure et leur valeur. 拍。
   \item[chiffrage de mesure] Le nombre de temps par mesure et la valeur du temps. 拍号。
   \item[mesure] Une unité de temps définie par le chiffrage de mesure. 小节。
-  \item[carte de tempo] Un tableau des changements de tempo par tick : le tick 0 utilise le BPM de base du projet, un point à tick $>0$ passe à son BPM à partir de ce tick. 速度图。
+  \item[carte de tempo] Un tableau des changements de tempo par tick : le tick 0 utilise le BPM de base du projet, un point à tick $>0$ passe à son BPM à partir de ce tick (\texttt{tempo\_map}). 速度图。
   \item[carte de mesure] Changements de mesure aux ticks supérieurs à 0 (\texttt{time\_signature\_map}) ; le tick 0 utilise la mesure supérieure. 拍号映射。
   \item[étirement élastique] Une transformation audio par clip qui change la durée de lecture et la longueur des fondus sans changer la hauteur ni les données audio ; le rapport vit dans \texttt{stretch\_ratio} et ne suit pas la carte de tempo. 弹性拉伸。
   \item[tick] La plus petite unité du code temporel ; le code temporel se lit BBB.BB.TTT et le dernier groupe est en ticks, à PPQ 960. tick。
@@ -71,6 +70,7 @@
   \item[ducking (Ducker)] Un mode de la porte de bruit (mode 2) : quand le signal de clé est fort, la piste de destination est atténuée d'une valeur de plage ; voir aussi sidechain. 闪避。
   \item[send] Une copie du signal d'un chemin routée vers un bus. 发送。
   \item[bus] Un chemin qui reçoit et somme plusieurs sends. 总线。
+  \item[piste de retour auxiliaire] Une piste qui reçoit et somme les envois (type du modèle AuxReturn) ; le libellé du menu de nouvelle piste est « + Nouvelle piste de bus auxiliaire ». Nombre illimité par projet ; ignorée par défaut à l'exportation des stems et exportée uniquement avec includeBuses: true explicite. 辅助返回轨。
   \item[régie d'écoute] Un panneau à droite avec l'écoute principale et les lectures de sonie ; F4 l'affiche ou le masque. 监听控制室。
   \item[écoute d'entrée] L'écoute en direct du port d'entrée sélectionné pendant l'enregistrement. 输入监听。
   \item[muet / solo] Les deux commutateurs d'en-tête de piste : muet coupe le son de la piste ; solo : dès qu'une piste est en solo, toutes les pistes qui ne sont ni en solo ni solo-safe sont coupées ; plusieurs pistes peuvent être en solo à la fois, les pistes solo-safe continuent de sonner, et muet l'emporte sur solo. 静音 / 独奏。

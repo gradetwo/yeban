@@ -88,11 +88,9 @@ Límites de formato en un solo sitio (manda lo que realmente se graba): también
 
 El dither es determinista y la semilla depende de la entrada: la exportación de GUI y CLI usa por defecto la semilla \textbf{1}, así que exportar dos veces el mismo proyecto da archivos idénticos byte a byte; la herramienta MCP \texttt{yeban\_render\_master} deriva la semilla de «el \texttt{rng\_seed} del proyecto + el nodo del bus maestro», por lo que la exportación por GUI y por MCP del mismo proyecto difiere en la secuencia de dither (mismo contenido de audio, solo cambia el piso de dither); la grabación usa siempre la semilla 1. Hay tres vías más que no son «dither de exportación»: la grabación escribe siempre enteros de 24 bits con TPDF; el editor de samples escribe de vuelta con la profundidad del archivo original y redondeo simple, \textbf{sin} dither; la exportación de stems es siempre 32-bit Float, también sin dither.
 
-La profundidad de bits y el dither TPDF\index{dither TPDF (dithering)} se aplican al PCM entero de 16/24 bits (solo WAV/BW64; FLAC es cuantización de 16/24 bits sin dither); 88.2/96/192 kHz son
-válidas para WAV, FLAC y OGG, y 44.1/48 kHz funcionan para todos los
-formatos. \texttt{.mp3} / \texttt{.ogg} son códecs con pérdida: MP3 solo acepta las
+La profundidad de bits y el dither TPDF\index{dither TPDF (dithering)} se aplican al PCM entero de 16/24 bits (solo WAV/BW64; FLAC es cuantización de 16/24 bits sin dither); 88.2/96/192 kHz se exportan correctamente a WAV, BW64, FLAC y OGG, y 44.1/48 kHz funcionan con todos los formatos; el selector de tasa no filtra por formato, y una combinación no admitida se rechaza al exportar como \texttt{SampleRateMismatch}, sin escribir archivo; \texttt{.mp3} / \texttt{.ogg} son códecs con pérdida: MP3 solo acepta las
 nueve tasas 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; una
-exportación MP3 a 88.2 / 96 / 192 kHz falla sin remuestreo silencioso; OGG
+exportación MP3 a 88.2 / 96 / 192 kHz falla sin remuestreo silencioso; esas nueve tasas son solo lo que acepta el codificador: las tasas de proyecto tienen cinco escalones y la tasa de exportación debe igualar la del proyecto, así que solo 44.1/48 kHz son realmente alcanzables y las otras siete no tienen entrada. OGG
 acepta hasta 192 kHz. La salida con pérdida no tiene semántica de profundidad,
 dither, BWF ni ADM; la profundidad del recibo es solo la precisión de entrada
 del codificador, no un máster.
@@ -563,14 +561,6 @@ Para el intercambio cotidiano, prefiere MIDI y \texttt{.yeban}; no trates una ex
 
 
 La asimetría entre importación y exportación importa: ALS solo se exporta, no se importa -- un .als no puede volver a entrar; la importación de Logic existe solo como CLI experimental \texttt{--import-logic}, sin menú en la interfaz ni herramienta MCP, así que no la encontrarás en la interfaz. Dos interruptores más: \texttt{--inspect-logic <dir>} es una sonda de solo lectura para bundles de Logic que informa sin importar; \texttt{--migrate-groove <old.groove>} migra paquetes JSON .groove del antiguo Groove Web a .yeban y debe ir con \texttt{--save-as}. Los formatos de intercambio son solo cuatro familias -- MIDI, MusicXML, Logic y ALS: DAWproject, AAF, OMF, .rpp, .flp y similares no tienen soporte. Arrastrar y soltar también es estrecho: solo se acepta audio compatible (.wav/.wave/.flac/.ogg/.aif/.aiff/.aifc) y .mid/.midi, soltar .yeban abre el proyecto, y MusicXML, .logicx o .als se rechazan en voz alta: usa sus propias entradas de importación/apertura.Opciones y límites de importación: las regiones de audio \texttt{AuRg} se pueden desactivar (activas por defecto) y \texttt{GenM} sigue las reglas MIDI; cada recurso de audio tiene un tope de 64 MiB, y los takes con archivos ausentes o tamaño excedido se listan uno a uno en la tabla de pérdidas y se omiten, con salida exitosa del proceso. \texttt{--inspect-logic} sondea sin importar.
-
-\subsection{Lyrics timeline (línea de tiempo de la letra) y exportación LRC}
-
-La Lyrics timeline (línea de tiempo de la letra, también llamada «pista de letra» en el README) es una línea de tiempo por versos a nivel de proyecto, \texttt{project.lyrics}: no es un cuarto tipo de pista \texttt{TrackKind} y no participa en la mezcla ni en el enrutado; los proyectos antiguos sin este campo se leen como vacíos. Se edita con la operación \texttt{setLyrics} de la herramienta MCP \texttt{yeban\_edit\_notes}: \texttt{lines} o \texttt{lrcText}, cada verso con \texttt{startTick} y un \texttt{text} no vacío, en orden estrictamente ascendente; los versos vacíos no son válidos. La GUI no tiene por ahora un editor de letra dedicado: no lo busques en los menús.
-
-La exportación va por la línea de comandos: \texttt{--export-lyrics <path.lrc>}. Las etiquetas de cabecera son \texttt{[ti:título]}, \texttt{[ar:autor]} si el autor no está vacío, \texttt{[by:Yeban]} y \texttt{[offset:0]}; cada verso lleva una marca \texttt{[mm:ss.cc]} seguida del texto, con las centésimas redondeadas. La escritura es atómica, así que un fallo no deja un archivo a medias, y el recibo es una línea: \texttt{exported-lyrics: path=… bytes=… lines=…}. Un proyecto sin letra exporta solo las etiquetas de cabecera.
-
-El LRC no es solo \texttt{project.lyrics}: los versos explícitos se fusionan con los reunidos desde las sílabas de las notas (\texttt{note.syllable}), y en el mismo \texttt{start\_tick} gana el verso explícito.
 
 \section{Empaquetado y archivado de proyectos}
 

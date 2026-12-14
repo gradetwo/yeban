@@ -2081,6 +2081,7 @@ pub fn apply_dynamics_and_sidechain(ui: &MainWindow, view: &ViewState) {
 
 mod tracks_mixer;
 pub use tracks_mixer::AudioDeviceChoices;
+pub use tracks_mixer::AudioEnumeration;
 pub use tracks_mixer::DraftTick;
 pub use tracks_mixer::FADER_A11Y_STEP_DB;
 pub use tracks_mixer::InstrumentProbeState;

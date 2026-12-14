@@ -98,7 +98,7 @@ todavía necesitas \texttt{--enable-mcp-http} o la variable de entorno
 interruptor condicionado produce un error de uso que nombra la característica
 (código de salida 2), nunca una omisión silenciosa. Las exportaciones
 experimentales como \texttt{--export-als} y \texttt{--export-logic} están
-desactivadas por defecto y solo se compilan cuando se solicitan. Hay una tercera puerta independiente: el plano de control de la UI usa \texttt{--enable-ui-mcp-http} (espacio de nombres \texttt{ui/*}, punto de conexión \texttt{/ui-mcp}), un interruptor distinto del \texttt{--enable-mcp-http} del MCP de dominio (\texttt{yeban\_*}, \texttt{/mcp}).
+desactivadas por defecto y solo se compilan cuando se solicitan. Hay una tercera puerta independiente: el plano de control de la UI usa \texttt{--enable-ui-mcp-http} (espacio de nombres \texttt{ui/*}, punto de conexión \texttt{/ui-mcp}), un interruptor distinto del \texttt{--enable-mcp-http} del MCP de dominio (\texttt{yeban\_*}, \texttt{/mcp}). Igual que el MCP de dominio, el plano de control de la UI solo enlaza un puerto dinámico en \texttt{127.0.0.1} (\texttt{bind\_loopback}, que relee la dirección enlazada y comprueba que sigue siendo loopback) y nunca enlaza \texttt{0.0.0.0}.
 
 \textbf{Pata de medición para desarrolladores y lecturas PDC}: la pata de medición de ida y vuelta no
 forma parte de la interfaz del producto; solo existe como programa de ejemplo —
@@ -192,7 +192,7 @@ Esta sección trata solo de las dos formas del MCP de dominio (\texttt{yeban-mcp
 
 La sincronización y la salida MIDI solo se operan desde la GUI: el \texttt{setTransportConfig} de MCP solo acepta \texttt{kind} más el interruptor del metrónomo, los compases de cuenta previa y la cuantización de lanzamiento; no tiene campos de reloj (las claves desconocidas se rechazan), y la salida MIDI y el host de reloj no están en la superficie MCP.
 
-La operación MCP \texttt{setTransportConfig} exige los tres campos: \texttt{metronomeEnabled}, \texttt{countInBars} (0--2) y \texttt{launchQuantization}. \texttt{countInBars} comparte el dominio de la GUI y solo acepta 0/1/2; los valores mayores que 2 se rechazan en voz alta, nunca se recortan, y por MCP no se puede escribir un paso que la interfaz no pueda mostrar. La operación no tiene campo de volumen y cada llamada deja intactos los campos de transporte: el volumen actual del metrónomo, los límites de punch, el inicio y el fin del ciclo y el cabezal guardado se heredan todos del proyecto (\texttt{crates/yeban-mcp/src/domain/notes.rs:7477}).
+La operación MCP \texttt{setTransportConfig} exige los tres campos: \texttt{metronomeEnabled}, \texttt{countInBars} (0--2) y \texttt{launchQuantization}. \texttt{countInBars} comparte el dominio de la GUI y solo acepta 0/1/2; los valores mayores que 2 se rechazan en voz alta, nunca se recortan, y por MCP no se puede escribir un paso que la interfaz no pueda mostrar. La operación no tiene campo de volumen y cada llamada deja intactos los campos de transporte: el volumen actual del metrónomo, los límites de punch, el inicio y el fin del ciclo y el cabezal guardado se heredan todos del proyecto (\texttt{crates/yeban-mcp/src/domain/notes.rs}: \texttt{read\_count\_in\_bars}).
 \subsection{Códigos de error de MCP}
 Cuando una llamada MCP falla, \texttt{result.error.code} es uno de los 21 códigos siguientes (lista autorizada: \texttt{ErrorCode} en \texttt{crates/yeban-mcp/src/tools.rs}); lee primero la pista (hint) de la respuesta y sigue luego la columna derecha.
 \begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
@@ -271,7 +271,7 @@ La tabla siguiente se genera con un script desde el registro \texttt{TOOLS} de \
 \subsection{La entrada MCP de la corrección de altura (OTCP)}
 
 La corrección de altura usa el servicio externo OpenTune y se reparte en tres herramientas:
-\texttt{yeban\_correct\_pitch} envía (\texttt{crates/yeban-mcp/src/tools.rs:2664}), \texttt{yeban\_correct\_pitch\_job} consulta por
+\texttt{yeban\_correct\_pitch} envía (\texttt{crates/yeban-mcp/src/tools.rs}: \texttt{ToolSpec.name = yeban\_correct\_pitch}), \texttt{yeban\_correct\_pitch\_job} consulta por
 \texttt{job\_id} y \texttt{yeban\_correct\_pitch\_notes} lee la tabla de notas detectada en la última ejecución
 del clip (solo lectura; sin tarea informa \texttt{otcpNotesUnavailable} en lugar de una tabla vacía). El envío
 devuelve \texttt{running} de inmediato y no bloquea.
@@ -284,7 +284,7 @@ clip estéreo informa \texttt{otcpStereoUnsupported}; un clip ya vinculado a un 
 \texttt{otcpDoubleCorrection}.
 
 \texttt{mode} tiene tres valores legales, \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly}
-(\texttt{crates/yeban-mcp/src/domain/otcp.rs:628}), pero la v1 solo ejecuta \texttt{snapNotes}: los otros dos se rechazan con
+(\texttt{crates/yeban-mcp/src/domain/otcp.rs}: \texttt{CORRECT\_PITCH\_MODES}), pero la v1 solo ejecuta \texttt{snapNotes}: los otros dos se rechazan con
 \texttt{INVALID\_PARAMETER\_RANGE}, sin degradación silenciosa. Opcionales: \texttt{tuningHz} (referencia A4,
 440 por defecto), \texttt{autoMerge} (false por defecto, solo propuesta; true fusiona al momento),
 \texttt{predictOnly} (ejecuta el proceso pero solo devuelve las notas previstas, sin entregar --- a

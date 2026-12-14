@@ -13,7 +13,6 @@
   \item[congelar] Renderizar una pista fuera de línea en una señal de audio preparada (bake) y reproducir desde ese bake; mientras está congelada, los cambios de contenido quedan bloqueados, pero el volumen, el panorama, la ganancia de envío, el mute y el solo siguen siendo ajustables. 冻结。
   \item[bounce] Colocar clips de audio ya renderizados en una pista de audio de destino, silenciando automáticamente la pista de origen dentro de la misma operación reversible. 原地并轨。
   \item[bus maestro] La pista especial a la que se suman todas las pistas; no produce ningún archivo en la exportación por stems, pero se nombra en la lista de elementos omitidos. 主总线。
-  \item[pista de retorno auxiliar] Una pista que recibe y suma envíos (tipo del modelo AuxReturn); el texto del menú de nueva pista es «+ Nueva pista de bus auxiliar». Sin límite por proyecto; se omite por defecto en la exportación de stems y solo se exporta con includeBuses: true explícito. 辅助返回轨。
   \item[clip] Un segmento de notas MIDI o de audio en la línea de tiempo. 片段。
   \item[sección] Un tramo de la estructura de arreglo; el modelo es \texttt{SectionV3}. 节。
   \item[piano roll] Un editor de notas MIDI con el tiempo en el eje horizontal y la altura en el eje vertical. 钢琴卷帘。
@@ -29,7 +28,7 @@
   \item[barra de transporte] La barra superior con los controles de reproducción/pausa, parada, retorno al inicio, bucle, metrónomo y tempo. 走带栏。
   \item[bucle] La reproducción repetida de un rango seleccionado; tecla C. 循环。
   \item[metrónomo / cuenta previa] El metrónomo es un pulso continuo durante la reproducción (Cmd/Ctrl+Alt+N para encenderlo y apagarlo); la cuenta previa es el conteo que precede a la grabación, no un interruptor, sino un ciclo de 0/1/2 compases (Cmd/Ctrl+Alt+D; el nombre de la acción sigue siendo \texttt{ToggleCountIn}, aunque el comportamiento es un ciclo, no un interruptor). Ambos se controlan por separado.
-  \item[punch-in / punch-out] El tramo de punch de la barra de transporte: la grabación empieza en el punto de punch-in y termina en el de punch-out; \texttt{punch-in-ticks} = -1 indica que no hay punch. 打点入 / 打点出。
+  \item[punch-in / punch-out] El tramo de punch de la barra de transporte: la grabación empieza en el punto de punch-in y termina en el de punch-out; el campo del modelo es \texttt{punch\_in\_tick} (un \texttt{Option}; la clave se omite cuando no hay punch) y la interfaz usa -1 para indicar que no está definido. 打点入 / 打点出。
   \item[tempo] La velocidad de reproducción expresada en BPM. 速度。
   \item[mapa de tempo] Una tabla de cambios de tempo por tick: el tick 0 usa el BPM base del proyecto y un punto en tick $>0$ cambia a su BPM desde ese tick (\texttt{tempo\_map}). 速度图。
   \item[estiramiento elástico] Una transformación de audio por clip que cambia la duración de reproducción y la longitud de los fundidos sin cambiar el tono ni los datos de audio; la relación vive en \texttt{stretch\_ratio} y no sigue el mapa de tempo. 弹性拉伸。
@@ -71,6 +70,7 @@
   \item[ducking (Ducker)] Un modo de la puerta de ruido (mode 2): cuando la señal de clave es fuerte, la pista de destino se atenúa en un valor de rango; véase también sidechain. 闪避。
   \item[envío] Una copia de la señal de un camino enrutada hacia un bus. 发送。
   \item[bus] Un camino que recibe y suma varios envíos. 总线。
+  \item[pista de retorno auxiliar] Una pista que recibe y suma envíos (tipo del modelo AuxReturn); el texto del menú de nueva pista es «+ Nueva pista de bus auxiliar». Sin límite por proyecto; se omite por defecto en la exportación de stems y solo se exporta con includeBuses: true explícito. 辅助返回轨。
   \item[sala de control] Un panel a la derecha con la escucha principal y las lecturas de sonoridad; F4 lo muestra o lo oculta. 监听控制室。
   \item[monitorización de entrada] Interruptor de escucha en tiempo real de la entrada de grabación; reproduce el puerto de entrada seleccionado. 输入监听。
   \item[sonoridad / LUFS / dBTP] La intensidad percibida de una señal en LUFS y el pico real en dBTP; la sala de control muestra ambas y al exportar se comprueban contra el objetivo de sonoridad y el techo de pico; solo se normaliza cuando la CLI o el MCP dan un objetivo explícito, sin objetivo no hay normalización. Excepción: el \texttt{normalize:true} de MCP es normalización de pico (escalado a escala completa, techo de pico real $0{,}0$ dBTP) y normaliza incluso sin objetivo de sonoridad. Lecturas relacionadas: LRA (\texttt{loudnessRangeLu}), \texttt{suggestedTrimDb}, \texttt{loudness.verdict}, \texttt{loudness.gainBound}; véase el capítulo 8. 响度。
@@ -78,7 +78,7 @@
   \item[silencio / solo] Los dos interruptores de la cabecera de pista: el silencio silencia la pista; solo: en cuanto una pista está en solo, se silencian todas las que no están en solo ni son solo-safe; varias pistas pueden estar en solo a la vez, las solo-safe siguen sonando y el silencio gana al solo. 静音 / 独奏。
   \item[automatización] Una curva de parámetro grabada y reproducida en el tiempo; Cmd/Ctrl+Shift+A muestra su carril. 自动化。
   \item[carril] Una fila para las curvas de automatización o para las alturas en el editor; una pista tiene un carril de volumen o de panorama. 泳道。
-  \item[escena] Una fila de la vista de sesión que dispara varios clips a la vez. 场景。
+  \item[escena] Una fila de la vista de sesión que dispara varios clips a la vez; el modelo es \texttt{SceneV3}. 场景。
   \item[toma (take)] Una versión de clip producida por una pasada de grabación; el modelo es \texttt{TakeGroup} / \texttt{TakeSegment}. 录制片段。
   \item[región comp (CompRegion)] Un intervalo de ticks dentro de una colocación que suena con otra toma candidata (\texttt{comp\_regions}); el modelo y el renderizado existen, pero GUI/MCP/CLI/TUI no ofrecen entrada de edición y el depósito de grabación solo las conserva sin cambios. 录制片段。
   \item[ranura] Una celda de la matriz de lanzamiento de clips, que puede contener un clip. 槽位。

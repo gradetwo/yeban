@@ -681,7 +681,8 @@ pub enum DeviceError {
         device_rate: u32,
     },
 
-    /// 请求了独占模式，但 cpal 0.18 没有该能力（见模块文档）。
+    /// 请求了独占模式，但当前后端未实现独占模式：Windows 输出腿是自研 WASAPI
+    /// **共享**流，其余平台走 cpal 的共享流，两侧都在 [`ShareMode`] 层直接拒绝。
     #[error("exclusive (non-shared) mode is not supported by this backend")]
     ExclusiveModeUnsupported,
 
@@ -1155,7 +1156,8 @@ fn negotiate_inner(
     ));
     if want.share_mode == ShareMode::RequireExclusive {
         trace.push(
-            "negotiate: exclusive mode requested -> refused (backend has no exclusive API)"
+            "negotiate: exclusive mode requested -> refused (this backend does not implement \
+             exclusive mode)"
                 .to_owned(),
         );
         return Err(DeviceError::ExclusiveModeUnsupported);

@@ -14,9 +14,9 @@
   \item[原地并轨（bounce）] 将已渲染好的音频片段放置到目标音频轨，并在同一批可撤销操作里自动静音源轨道。
   \item[主总线（master bus）] 所有轨道汇总输出的特殊轨；分轨导出时不出文件，但会在跳过清单里点名。
   \item[片段（clip）] 时间轴上的一段 MIDI 音符或音频。
-  \item[节（section）] 编曲结构的一段；模型为 SectionV3。
-  \item[场景（scene）] 一组可一键激发的片段组合；模型为 SceneV3。
-  \item[录制片段（take）] 一次录制产出的片段版本；模型为 TakeGroup / TakeSegment。
+  \item[节（section）] 编曲结构的一段；模型为 \texttt{SectionV3}。
+  \item[场景（scene）] 一组可一键激发的片段组合；模型为 \texttt{SceneV3}。
+  \item[录制片段（take）] 一次录制产出的片段版本；模型为 \texttt{TakeGroup} / \texttt{TakeSegment}。
   \item[comp 激活区间（CompRegion）] 摆放内一段改播另一条候选 take 的 tick 区间（\texttt{comp\_regions}）；模型与渲染存在，但 GUI/MCP/CLI/TUI 均无编辑入口，录音落地只原样保留。comp 激活区间 CompRegion。
   \item[钢琴卷帘（piano roll）] 以时间为横轴、音高为纵轴的 MIDI 音符编辑器。
   \item[MIDI] 一种数字乐器接口标准，传输音符、力度与控制器数据；片段里的音符就是 MIDI 事件。
@@ -33,7 +33,7 @@
   \item[播放标记（playback marker）] 时间轴上的定位点，在走带栏右侧添加/跳转/改名/删除，随工程保存；不同于段落标记与 punch 打点。
   \item[走带栏（transport bar）] 顶部的播放/暂停、停止、归零、循环、节拍器与速度控制条。
   \item[循环（cycle / loop）] 在指定区间反复播放；快捷键 C。
-  \item[打点入 / 打点出（punch-in / punch-out）] 走带栏的打点区间：到 punch-in 点开始录音，到 punch-out 点停止；punch-in-ticks 为 -1 表示未设打点。
+  \item[打点入 / 打点出（punch-in / punch-out）] 走带栏的打点区间：到 punch-in 点开始录音，到 punch-out 点停止；模型字段为 \texttt{punch\_in\_tick}（\texttt{Option}，未设打点时该键缺省）；GUI 侧另以 -1 表示未设。
   \item[节拍器与预备拍（metronome / count-in）] 节拍器是播放中持续的节拍（Cmd/Ctrl+Alt+N 开关），预备拍是录音前的计数，不是开关，而是 0/1/2 小节三档循环（Cmd/Ctrl+Alt+D；动作名沿用 \texttt{ToggleCountIn}，实际行为是循环而非开关）；两者分开控制。
   \item[速度（tempo）] 以 BPM 表示的播放速度。
   \item[速度图（tempo map）] 按 tick 记录速度切换的表：tick 0 用工程基准 BPM，tick $>0$ 的切换点从该 tick 起换速度（\texttt{tempo\_map}）。速度图 Tempo map。

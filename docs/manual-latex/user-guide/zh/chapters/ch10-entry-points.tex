@@ -89,7 +89,7 @@ MIDI 学习的入口只有桌面 GUI 一处：「设置 $\to$ MIDI 输入...」�
 或环境变量 \texttt{YEBAN\_MCP\_HTTP=1} 才会监听。用 \texttt{--no-default-features}
 构建时，调用被门控的开关会得到点名 feature 的用法错误（退出码 2），而不是静默
 忽略。实验性导出（如 \texttt{--export-als}、\texttt{--export-logic}）默认关闭，
-给了开关才编译。 另有一道独立的门：UI 控制面用 \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 命名空间、\texttt{/ui-mcp} 端点），与领域 MCP 的 \texttt{--enable-mcp-http}（\texttt{yeban\_*}、\texttt{/mcp}）是两条开关，不是同一条。
+给了开关才编译。 另有一道独立的门：UI 控制面用 \texttt{--enable-ui-mcp-http}（\texttt{ui/*} 命名空间、\texttt{/ui-mcp} 端点），与领域 MCP 的 \texttt{--enable-mcp-http}（\texttt{yeban\_*}、\texttt{/mcp}）是两条开关，不是同一条。 UI 控制面与领域 MCP 一样只绑 \texttt{127.0.0.1} 的动态端口（\texttt{bind\_loopback}，绑定后回读断言仍是环回），不绑 \texttt{0.0.0.0}。
 
 \textbf{开发者测量腿与 PDC 读数}：往返延迟的测量腿不进产品界面，只以示例程序存在——
 \texttt{cargo run -p yeban-engine --example measure_latency -- --loopback}（七个开关、六种退出码、
@@ -163,7 +163,7 @@ SVS 歌唱工具（\texttt{synthesize\_singing} / \texttt{svs\_job}）是外部 
 
 同步与 MIDI 输出只能在界面里操作：MCP 的 \texttt{setTransportConfig} 只收 \texttt{kind} 与节拍器开关、预备小节数、启动量化，没有时钟字段（表外键会被拒绝），MIDI 输出与时钟主机也不在 MCP 面上。
 
-MCP 的 \texttt{setTransportConfig} 三个字段全部必填：\texttt{metronomeEnabled}、\texttt{countInBars}（0--2）与 \texttt{launchQuantization}。\texttt{countInBars} 与 GUI 同域，只接受 0/1/2，大于 2 的值响亮拒绝、不夹取，也不能靠 MCP 写出界面显示不出的档位；该操作没有音量字段，每次调用都不清空任何走带字段：当前节拍器音量、punch 起止、cycle 起止与保存的播放头都继承工程现值（\texttt{crates/yeban-mcp/src/domain/notes.rs:7477}）。
+MCP 的 \texttt{setTransportConfig} 三个字段全部必填：\texttt{metronomeEnabled}、\texttt{countInBars}（0--2）与 \texttt{launchQuantization}。\texttt{countInBars} 与 GUI 同域，只接受 0/1/2，大于 2 的值响亮拒绝、不夹取，也不能靠 MCP 写出界面显示不出的档位；该操作没有音量字段，每次调用都不清空任何走带字段：当前节拍器音量、punch 起止、cycle 起止与保存的播放头都继承工程现值（\texttt{crates/yeban-mcp/src/domain/notes.rs}: \texttt{read\_count\_in\_bars}）。
 \subsection{MCP 错误码一览}
 MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权威清单为 \texttt{crates/yeban-mcp/src/tools.rs} 的 \texttt{ErrorCode}）；先看回执的 hint，再按右列处理。
 \begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
@@ -242,11 +242,11 @@ MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权
 
 \subsection{音高校正（OTCP）的 MCP 入口}
 
-音高校正走外部 OpenTune 服务，三个工具分工：\texttt{yeban\_correct\_pitch} 提交（\texttt{crates/yeban-mcp/src/tools.rs:2664}）、\texttt{yeban\_correct\_pitch\_job} 按 \texttt{job\_id} 轮询、\texttt{yeban\_correct\_pitch\_notes} 读该片段最近一次检测到的音符表（只读，无任务时报 \texttt{otcpNotesUnavailable}，不返回空表）。提交立即返回 \texttt{running}，不阻塞。
+音高校正走外部 OpenTune 服务，三个工具分工：\texttt{yeban\_correct\_pitch} 提交（\texttt{crates/yeban-mcp/src/tools.rs}: \texttt{ToolSpec.name = yeban\_correct\_pitch}）、\texttt{yeban\_correct\_pitch\_job} 按 \texttt{job\_id} 轮询、\texttt{yeban\_correct\_pitch\_notes} 读该片段最近一次检测到的音符表（只读，无任务时报 \texttt{otcpNotesUnavailable}，不返回空表）。提交立即返回 \texttt{running}，不阻塞。
 
 必填参数 \texttt{trackId}、\texttt{clipId}（片段池键）、\texttt{keyRoot}（0--11，C=0；越界报 \texttt{INVALID\_PARAMETER\_RANGE}，\texttt{crates/yeban-otcp/src/pipeline.rs:43}）、\texttt{scale}。\texttt{scale} 只认八个规范名，每个名对应一套音级集合（半音偏移）：major [0,2,4,5,7,9,11]; minor [0,2,3,5,7,8,10]; chromatic all 12; harmonicMinor [0,2,3,5,7,8,11]; dorian [0,2,3,5,7,9,10]; mixolydian [0,2,4,5,7,9,10]; pentatonicMajor [0,2,4,7,9]; pentatonicMinor [0,3,5,7,10]（名单在 \texttt{crates/yeban-otcp/src/pipeline.rs:29}，集合在 \texttt{crates/yeban-otcp/src/pipeline.rs:60}）。单声道才受理：立体声片段报 \texttt{otcpStereoUnsupported}；片段已挂外部 OpenTune 绑定报 \texttt{otcpDoubleCorrection}。
 
-\texttt{mode} 有三个合法值 \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly}（\texttt{crates/yeban-mcp/src/domain/otcp.rs:628}），但 v1 只执行 \texttt{snapNotes}：给后两个不会降级执行，直接报 \texttt{INVALID\_PARAMETER\_RANGE}。可选参数：\texttt{tuningHz}（A4 参考频率，缺省 440）、\texttt{autoMerge}（缺省 false，只出提案；true 当场合并）、\texttt{predictOnly}（真跑一遍但只返预测音符、不交付，与只校验参数的 \texttt{dryRun} 不同）、\texttt{noteOps}（原样透传给 OpenTune 的音符操作列表）。失败报 \texttt{RENDER\_FAILED} 且不改源片段。
+\texttt{mode} 有三个合法值 \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly}（\texttt{crates/yeban-mcp/src/domain/otcp.rs}: \texttt{CORRECT\_PITCH\_MODES}），但 v1 只执行 \texttt{snapNotes}：给后两个不会降级执行，直接报 \texttt{INVALID\_PARAMETER\_RANGE}。可选参数：\texttt{tuningHz}（A4 参考频率，缺省 440）、\texttt{autoMerge}（缺省 false，只出提案；true 当场合并）、\texttt{predictOnly}（真跑一遍但只返预测音符、不交付，与只校验参数的 \texttt{dryRun} 不同）、\texttt{noteOps}（原样透传给 OpenTune 的音符操作列表）。失败报 \texttt{RENDER\_FAILED} 且不改源片段。
 
 \section{帮助主题映射}
 

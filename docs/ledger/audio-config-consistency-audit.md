@@ -39,7 +39,7 @@
 | `audio_config.pan_law` | `project.rs:186-201` | `Linear / -3 / -4.5 / -6 dB` | `ConstantPowerMinus3dB` | 快照 `snapshot.rs:1059` | 架构结构体仍把它写成顶层字段（`:306`） |
 | 声道数 | `device.rs:568-576` | 请求 2；协商可分两步接受设备通道数 | 2 | `EngineConfig::from_project` | 无文档 |
 | 采样格式 | `device.rs:1082-1092`、`NegotiatedConfig.sample_format` | 仅 `F32` | — | 协商 | `ledger/audio-latency-notes.md:81` 有，但非规范文档 |
-| 共享模式 | `device.rs:542-556` | `Shared / PreferExclusive / RequireExclusive` | `PreferExclusive` | 协商结果恒 `Shared`；`RequireExclusive` 恒报错 | 无规范文档 |
+| 共享模式 | `device.rs:542-556` | `Shared / PreferExclusive / RequireExclusive` | `Shared` | 协商结果恒 `Shared`；`RequireExclusive` 恒报错 | 用户手册 ch11 已覆盖（九语后端边界／无独占开关／协商恒共享）；架构／ADR 级 `ShareMode` 语义规范仍缺 |
 | 输出／输入设备选择 | `yeban-app/src/settings.rs:571,574`（`audio_output_device`／`audio_input_device`） | 设备显示名；`None` = 系统默认 | `None` | `host.rs:7921` `open_device_on`；录音 `record_device.rs:450` | 无规范文档；面板 `ui/dialogs/audio_settings_dialog.slint` 只读状态 |
 | 导出采样率／位深 | 对话框 `host.rs:15047-15082`；CLI `cli.rs:554-566` | 采样率限 5 档或 `auto`；位深 `16/24/32f` | `auto`／`24` | `export_wav.rs:210,224,262` | 用户指南 ch08 写了 auto 与 24；CLI 修饰符未入 docs |
 

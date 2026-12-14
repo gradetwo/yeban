@@ -31,7 +31,7 @@ El menú Pista ofrece tres entradas de creación:
 Las dos entradas de creación se escriben distinto: el menú de pista dice «+ Nueva pista de envío auxiliar», el menú superior «+ Nueva pista de bus auxiliar», y ambas crean la misma pista \texttt{AuxReturn}; el volumen de mezcla la llama pista de bus auxiliar, este capítulo pista de retorno auxiliar.
 
 El modelo también tiene una pista de bus maestro integrada (\texttt{TrackKind::Master}). En todo el sistema hay
-una sola: no se ofrece como entrada de creación, el menú no tiene entrada para ella, y \texttt{addTrack} por MCP
+una sola: no se ofrece como entrada de creación, el menú no tiene entrada para ella, y la forma \texttt{kind} = \texttt{addTrack} en \texttt{ops[]} de \texttt{yeban\_edit\_notes} por MCP
 con \texttt{Master} se rechaza de forma ruidosa, nombrando la pista de bus maestro existente, en lugar de crear en
 silencio una segunda.
 
@@ -82,7 +82,7 @@ La etiqueta de color es el color de identidad de la pista, no un estado de graba
 
 En la interfaz de escritorio, un valor ilegal o ausente siempre cae en el azul-gris profundo de la rama de marca \texttt{\#2C3A63} (rama brand de \texttt{Tokens.line-strong}); el line-strong del tema yeban predeterminado es \texttt{\#3B3E42}/\texttt{\#525963}, que es distinto. La TUI reutiliza el mismo analizador, pero los valores ausentes o ilegales caen en su paleta de seis posiciones, no en \texttt{\#2C3A63}. El color de reserva rota por orden de pista como \texttt{slot\%6}; los seis colores son fijos. Los siete colores de rol \texttt{track-*} del tema sirven solo para demostración y decoración de la interfaz; el proyecto solo guarda la marca de cada pista y no son ajustes predefinidos del usuario.
 
-Para cambiar un color, use \texttt{setTrackColor} de MCP (\texttt{null} borra y cae en \texttt{\#2C3A63}), o edite \texttt{TrackV3.color} de la pista en \texttt{project.json}. Tenga en cuenta que \texttt{.yeban} es un contenedor ZIP y \texttt{project.json} está dentro; para editarlo directamente, descomprima primero el contenedor y vuelva a empaquetarlo después.
+Para cambiar un color, use la forma \texttt{kind} = \texttt{setTrackColor} en \texttt{ops[]} de \texttt{yeban\_edit\_notes} de MCP (\texttt{null} borra y cae en \texttt{\#2C3A63}), o edite \texttt{TrackV3.color} de la pista en \texttt{project.json}. Tenga en cuenta que \texttt{.yeban} es un contenedor ZIP y \texttt{project.json} está dentro; para editarlo directamente, descomprima primero el contenedor y vuelva a empaquetarlo después.
 
 Recolorear solo pasa por MCP: el color lo escribe la forma dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} cuyo \texttt{kind} es \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} es obligatorio y \texttt{null} lo borra y cae en el fijo \texttt{\#2C3A63} (la misma cadena de reserva que un campo ausente o ilegal). La interfaz no tiene cuentagotas ni botón de «cambiar color».
 

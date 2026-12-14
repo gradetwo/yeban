@@ -558,9 +558,15 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("arrangement-genres-range"),
     HelpAnchor::external("arrangement-genres-texture"),
     HelpAnchor::external("arrangement-genres-why"),
+    HelpAnchor::external("clipboard-in-process"),
+    HelpAnchor::external("drag-import"),
     HelpAnchor::external("drum-generation"),
+    HelpAnchor::external("export-adm-metadata"),
     HelpAnchor::external("export-logic-als"),
+    HelpAnchor::external("export-lyrics-markers"),
     HelpAnchor::external("export-midi-import"),
+    HelpAnchor::external("file-association"),
+    HelpAnchor::external("getting-started-upgrade"),
     HelpAnchor::external("iconic-drum-707"),
     HelpAnchor::external("iconic-drum-808"),
     HelpAnchor::external("iconic-drum-909"),
@@ -608,6 +614,7 @@ pub const HELP_ANCHORS: &[HelpAnchor] = &[
     HelpAnchor::external("music-theory-seventh-chords"),
     HelpAnchor::external("music-theory-voice-leading-chords"),
     HelpAnchor::external("plugins-ara-panel"),
+    HelpAnchor::external("roll-pitch-correction"),
     HelpAnchor::external("sfz-sample-library"),
     HelpAnchor::external("instrument-path-comparison"),
     HelpAnchor::external("synth-path-comparison"),
@@ -675,4 +682,59 @@ pub fn parse_chapter(markdown: &str) -> Vec<ManualLine> {
         }
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 根 HELP-MAP.tsv：章节、标签、锚点三列，登记九语手册共用的帮助主题。
+    const ROOT_HELP_MAP: &str = include_str!("../../../docs/manual-latex/user-guide/HELP-MAP.tsv");
+
+    /// 根表登记的每个锚点都必须在注册表里解析（裁决 4951，审计 174 B1 类）。
+    ///
+    /// 表对表的判据只比对表与表，主题在九张表里一起丢掉也能过；这条判据直接落到
+    /// `HELP_ANCHORS`，锚点没注册时帮助面板只会报“未知条目”。
+    #[test]
+    fn every_root_help_map_anchor_resolves() {
+        let mut checked = 0usize;
+        for (index, line) in ROOT_HELP_MAP.lines().enumerate() {
+            if line.trim().is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let cells: Vec<&str> = line.split('\t').collect();
+            if cells[0].trim() == "chapter" {
+                continue;
+            }
+            assert_eq!(
+                cells.len(),
+                3,
+                "根 HELP-MAP 第 {} 行不是三列：{line:?}",
+                index + 1
+            );
+            let anchor = cells[2].trim();
+            assert!(
+                resolve_help_anchor(anchor).is_some(),
+                "根 HELP-MAP 第 {} 行锚点 {anchor} 未在 HELP_ANCHORS 注册",
+                index + 1
+            );
+            checked += 1;
+        }
+        assert!(
+            checked >= 84,
+            "根 HELP-MAP 只解析出 {checked} 行，疑似文件被截断"
+        );
+    }
+
+    /// ch08 导出的两条帮助主题在注册表里各有且只有一行（裁决 4951）。
+    #[test]
+    fn ch08_export_anchors_resolve_once() {
+        for anchor in ["export-lyrics-markers", "export-adm-metadata"] {
+            let hits = HELP_ANCHORS
+                .iter()
+                .filter(|row| row.anchor == anchor)
+                .count();
+            assert_eq!(hits, 1, "锚点 {anchor} 在 HELP_ANCHORS 里出现 {hits} 次");
+        }
+    }
 }

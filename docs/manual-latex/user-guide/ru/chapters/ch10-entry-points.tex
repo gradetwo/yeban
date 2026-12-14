@@ -95,7 +95,7 @@ MCP-связанная возможность \texttt{in-process-mcp} включ
 \texttt{--no-default-features} вызов ограниченного ключа даёт ошибку использования
 с именем возможности (код выхода 2), а не молчаливое игнорирование.
 Экспериментальные экспорты, такие как \texttt{--export-als} и
-\texttt{--export-logic}, по умолчанию выключены и компилируются только по запросу. Есть и третьи, отдельные ворота: плоскость управления UI использует \texttt{--enable-ui-mcp-http} (пространство имён \texttt{ui/*}, конечная точка \texttt{/ui-mcp}) — это отдельный ключ, а не тот же \texttt{--enable-mcp-http} доменного MCP (\texttt{yeban\_*}, \texttt{/mcp}).
+\texttt{--export-logic}, по умолчанию выключены и компилируются только по запросу. Есть и третьи, отдельные ворота: плоскость управления UI использует \texttt{--enable-ui-mcp-http} (пространство имён \texttt{ui/*}, конечная точка \texttt{/ui-mcp}) — это отдельный ключ, а не тот же \texttt{--enable-mcp-http} доменного MCP (\texttt{yeban\_*}, \texttt{/mcp}). Как и доменный MCP, плоскость управления UI привязывается только к динамическому порту на \texttt{127.0.0.1} (\texttt{bind\_loopback}, который перечитывает привязанный адрес и проверяет, что это по-прежнему loopback), и никогда не привязывается к \texttt{0.0.0.0}.
 
 \textbf{Разработческая измерительная ветка и показатели PDC}: ветка измерения кругового обхода не
 входит в интерфейс продукта, она существует только как пример программы —
@@ -184,7 +184,7 @@ MCP имеет две формы, разделяющие один реестр \
 
 Синхронизация и MIDI-выход настраиваются только в GUI: MCP-\texttt{setTransportConfig} принимает только \texttt{kind}, переключатель метронома, такты обратного отсчёта и квантование запуска; полей часов у него нет (неизвестные ключи отклоняются), а MIDI-выход и хост часов отсутствуют на поверхности MCP.
 
-Операция MCP \texttt{setTransportConfig} требует все три поля: \texttt{metronomeEnabled}, \texttt{countInBars} (0--2) и \texttt{launchQuantization}. \texttt{countInBars} разделяет область GUI и принимает только 0/1/2; значения больше 2 громко отклоняются, никогда не ограничиваются, и через MCP нельзя записать ступень, которую интерфейс не может показать. У операции нет поля громкости, и каждый вызов не трогает поля транспорта: текущая громкость метронома, границы punch, начало и конец цикла и сохранённая головка воспроизведения наследуются из проекта (\texttt{crates/yeban-mcp/src/domain/notes.rs:7477}).
+Операция MCP \texttt{setTransportConfig} требует все три поля: \texttt{metronomeEnabled}, \texttt{countInBars} (0--2) и \texttt{launchQuantization}. \texttt{countInBars} разделяет область GUI и принимает только 0/1/2; значения больше 2 громко отклоняются, никогда не ограничиваются, и через MCP нельзя записать ступень, которую интерфейс не может показать. У операции нет поля громкости, и каждый вызов не трогает поля транспорта: текущая громкость метронома, границы punch, начало и конец цикла и сохранённая головка воспроизведения наследуются из проекта (\texttt{crates/yeban-mcp/src/domain/notes.rs}: \texttt{read\_count\_in\_bars}).
 \subsection{Коды ошибок MCP}
 Когда вызов MCP завершается неудачей, \texttt{result.error.code} --- один из 21 кодов ниже (авторитетный список: \texttt{ErrorCode} в \texttt{crates/yeban-mcp/src/tools.rs}); сначала прочитайте подсказку (hint) ответа, затем следуйте правой колонке.
 \begin{longtable}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
@@ -264,7 +264,7 @@ MCP имеет две формы, разделяющие один реестр \
 \subsection{MCP-вход коррекции высоты тона (OTCP)}
 
 Коррекция высоты тона идёт через внешний сервис OpenTune и разделена на три инструмента:
-\texttt{yeban\_correct\_pitch} отправляет задачу (\texttt{crates/yeban-mcp/src/tools.rs:2664}), \texttt{yeban\_correct\_pitch\_job} опрашивает
+\texttt{yeban\_correct\_pitch} отправляет задачу (\texttt{crates/yeban-mcp/src/tools.rs}: \texttt{ToolSpec.name = yeban\_correct\_pitch}), \texttt{yeban\_correct\_pitch\_job} опрашивает
 по \texttt{job\_id}, а \texttt{yeban\_correct\_pitch\_notes} читает таблицу нот, найденных в последнем прогоне
 клипа (только чтение; без задачи возвращается \texttt{otcpNotesUnavailable}, а не пустая таблица).
 Отправка сразу возвращает \texttt{running} и не блокирует.
@@ -277,7 +277,7 @@ C=0; вне диапазона --- \texttt{INVALID\_PARAMETER\_RANGE}, \texttt{c
 \texttt{otcpDoubleCorrection}.
 
 У \texttt{mode} три допустимых значения, \texttt{snapNotes} / \texttt{regenerate} / \texttt{notesOnly}
-(\texttt{crates/yeban-mcp/src/domain/otcp.rs:628}), но v1 исполняет только \texttt{snapNotes}: два других отклоняются с
+(\texttt{crates/yeban-mcp/src/domain/otcp.rs}: \texttt{CORRECT\_PITCH\_MODES}), но v1 исполняет только \texttt{snapNotes}: два других отклоняются с
 \texttt{INVALID\_PARAMETER\_RANGE}, без тихого понижения. Необязательные: \texttt{tuningHz} (опора A4,
 по умолчанию 440), \texttt{autoMerge} (по умолчанию false --- только предложение; true сливает сразу),
 \texttt{predictOnly} (прогон идёт, но возвращаются только предсказанные ноты без выдачи результата ---

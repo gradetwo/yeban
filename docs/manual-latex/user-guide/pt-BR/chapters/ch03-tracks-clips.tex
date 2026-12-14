@@ -30,7 +30,7 @@ O menu Faixa oferece três entradas de criação:
 As duas entradas de criação têm redação diferente: o menu de faixa diz ``+ Nova faixa de send auxiliar'', o menu superior diz ``+ Nova faixa de bus auxiliar'', e ambas criam a mesma faixa \texttt{AuxReturn}; o volume de mixagem a chama de faixa de bus auxiliar, este capítulo de faixa de retorno auxiliar.
 
 O modelo também tem uma faixa de bus master integrada (\texttt{TrackKind::Master}). Há exatamente uma no sistema:
-ela não é oferecida como entrada de criação, o menu não tem entrada para ela, e \texttt{addTrack} no lado MCP com
+ela não é oferecida como entrada de criação, o menu não tem entrada para ela, e a forma \texttt{kind} = \texttt{addTrack} em \texttt{ops[]} de \texttt{yeban\_edit\_notes} no lado MCP com
 \texttt{Master} é recusado de forma ruidosa, nomeando a faixa de bus master existente, em vez de criar em silêncio
 uma segunda.
 
@@ -81,7 +81,7 @@ A etiqueta de cor é a cor de identidade da faixa, não um estado de gravação 
 
 Na interface de desktop, um valor ilegal ou ausente sempre cai no azul-acinzentado profundo do ramo de marca \texttt{\#2C3A63} (ramo brand de \texttt{Tokens.line-strong}); o line-strong do tema yeban padrão é \texttt{\#3B3E42}/\texttt{\#525963}, que é diferente. A TUI reutiliza o mesmo analisador, mas valores ausentes ou ilegais caem na paleta de seis posições, não em \texttt{\#2C3A63}. A cor de reserva gira pela ordem das faixas como \texttt{slot\%6}; as seis cores são fixas. As sete cores de papel \texttt{track-*} do tema servem só para demonstração e decoração da interface; o projeto guarda apenas a marca de cada faixa e elas não são predefinições do usuário.
 
-Para mudar uma cor, use \texttt{setTrackColor} do MCP (\texttt{null} limpa e cai em \texttt{\#2C3A63}), ou edite \texttt{TrackV3.color} da faixa em \texttt{project.json}. Observe que \texttt{.yeban} é um contêiner ZIP e \texttt{project.json} fica dentro dele; para editá-lo diretamente, descompacte o contêiner antes e recompacte depois.
+Para mudar uma cor, use a forma \texttt{kind} = \texttt{setTrackColor} em \texttt{ops[]} de \texttt{yeban\_edit\_notes} do MCP (\texttt{null} limpa e cai em \texttt{\#2C3A63}), ou edite \texttt{TrackV3.color} da faixa em \texttt{project.json}. Observe que \texttt{.yeban} é um contêiner ZIP e \texttt{project.json} fica dentro dele; para editá-lo diretamente, descompacte o contêiner antes e recompacte depois.
 
 Recolorir só passa pelo MCP: a cor é gravada pela forma dentro de \texttt{ops[]} de \texttt{yeban\_edit\_notes} cujo \texttt{kind} é \texttt{setTrackColor} (\texttt{crates/yeban-mcp/src/domain/notes.rs}). \texttt{color} é obrigatório e \texttt{null} limpa e cai no fixo \texttt{\#2C3A63} (a mesma cadeia de reserva de um campo ausente ou ilegal). A interface não tem conta-gotas nem botão de «mudar cor».
 
