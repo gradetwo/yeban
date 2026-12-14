@@ -143,7 +143,7 @@ pub fn confirm_replacing(
     current: Option<&Path>,
     path: &Path,
 ) -> bool {
-    if current == Some(path) || !path.exists() {
+    if current == Some(path) || !crate::path_normalize::probe(path).exists() {
         return true;
     }
     picker.confirm_overwrite(target, path)

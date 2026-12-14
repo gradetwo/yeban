@@ -1158,7 +1158,8 @@ fn run_gui(
                     let ui = some_or_return!(weak.upgrade(), false);
                     let mut accepted = true;
                     for path in paths {
-                        if !path.exists() {
+                        // T-FIX-2019422：Windows 超长 / UNC 路径先补前缀，否则 exists() 假阴性。
+                        if !yeban_app::path_normalize::probe(&path).exists() {
                             host::report_notice(
                                 &ui,
                                 &format!("拖放失败：路径不存在 · {}", path.display()),
