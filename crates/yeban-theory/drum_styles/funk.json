@@ -14,7 +14,8 @@
       "bpm range taken from GENRES entry 'funk' (bpm 90-130, swing none -> 500 permille); preset default 105 BPM",
       "lanes authored for this preset (16th-note hats, ghost-note snare at tier 2, syncopated kick, tight rim accents); no key-46 hits: Programs/04-snare-mic.sfz has no regions on key 46 (probed 2026-11-18)",
       "kit: Virtuosity snare-mic program (tight close-mic perspective)",
-      "2026-12-13 ear-tuning: switched from mono 04-snare-mic.sfz (which lacked kick low-end) to 01-basic-kit.sfz with tight FET compression, transient attack/sustain tightening, dry 0.45s room, and clean headroom."
+      "2026-12-13 ear-tuning: switched from mono 04-snare-mic.sfz (which lacked kick low-end) to 01-basic-kit.sfz with tight FET compression, transient attack/sustain tightening, dry 0.45s room, and clean headroom.",
+      "pro-mix pass: tightened dry wood-room reverb (0.38s/8%) and boosted kick/snare transient snap for dead-tight funk pocket"
     ]
   },
   "kit_family": "acoustic",
@@ -42,10 +43,10 @@
     "output_db": -0.1,
     "reverb": {
       "kind": "room",
-      "decay_s": 0.45,
-      "damp": 0.52,
-      "wet": 0.09,
-      "predelay_s": 0.004
+      "decay_s": 0.38,
+      "damp": 0.55,
+      "wet": 0.08,
+      "predelay_s": 0.008
     },
     "tape": {
       "drive": 0.22,
@@ -2099,8 +2100,8 @@
           "cutoff_hz": 20000
         },
         "transient": {
-          "attack": 0.38,
-          "sustain": -0.28
+          "attack": 0.35,
+          "sustain": -0.25
         },
         "pan": 0.0,
         "gain_db": 2.0
@@ -2115,18 +2116,18 @@
       "chain": {
         "eq": {
           "low_db": 1.5,
-          "mid_db": 2.0,
+          "mid_db": 2.4,
           "high_db": 2.8,
           "low_hz": 210,
-          "mid_hz": 2200,
+          "mid_hz": 1800,
           "mid_q": 1.1,
           "high_hz": 8000,
           "hpf_hz": 110,
           "cutoff_hz": 20000
         },
         "transient": {
-          "attack": 0.42,
-          "sustain": -0.35
+          "attack": 0.38,
+          "sustain": -0.1
         },
         "reverb": {
           "kind": "room",

@@ -17,7 +17,8 @@
       "kit: electronic synth voices only; every used GM key is a mapped synth slot (36/37/38/42/46/82); no key collides with an existing style's whole synth row (new synth_style_params arm in drum_preset.rs)",
       "bus headroom: factory_drum_levels arm -7.0 dB (same as lofi, same anchor family); four-bar 48 kHz render headroom verified with render_master",
       "provenance: no gradetwo/groove entry was converted for this style — source kind is genre-anchored (GENRES lo_fi_hip_hop), not groove-adapted; the research observation list itself is not in the repo, so no list entry is cited verbatim",
-      "2026-12-13 ear-tuning: opened overly muffled highs (LPF 10k->12kHz), added cozy stereo lane_chains (warm hall snare, subtle ping-pong shaker, soft punchy kick) and raised level from -26.4 LUFS."
+      "2026-12-13 ear-tuning: opened overly muffled highs (LPF 10k->12kHz), added cozy stereo lane_chains (warm hall snare, subtle ping-pong shaker, soft punchy kick) and raised level from -26.4 LUFS.",
+      "pro-mix pass: opened cutoff to 14.5kHz and lifted snare/hats presence for warm Tascam indie clarity"
     ]
   },
   "kit_family": "electronic",
@@ -25,13 +26,13 @@
     "eq": {
       "low_db": 1.8,
       "mid_db": -1.2,
-      "high_db": -1.2,
+      "high_db": -0.4,
       "low_hz": 140,
       "mid_hz": 700,
       "mid_q": 0.9,
       "high_hz": 5500,
       "hpf_hz": 30,
-      "cutoff_hz": 12000
+      "cutoff_hz": 14500
     },
     "comp": {
       "threshold_db": -16,
@@ -41,7 +42,7 @@
       "release_s": 0.2,
       "makeup_db": 2.2
     },
-    "output_db": 6.8,
+    "output_db": 7.4,
     "reverb": {
       "kind": "hall",
       "decay_s": 1.75,
@@ -1922,10 +1923,10 @@
       "chain": {
         "eq": {
           "low_db": 1.8,
-          "mid_db": 1.0,
+          "mid_db": 1.8,
           "high_db": 1.0,
           "low_hz": 210,
-          "mid_hz": 1800,
+          "mid_hz": 2200,
           "mid_q": 1.0,
           "high_hz": 6500,
           "hpf_hz": 110,
@@ -1961,7 +1962,7 @@
           "cutoff_hz": 11500
         },
         "pan": 0.24,
-        "gain_db": 0.5
+        "gain_db": 2.0
       }
     },
     {

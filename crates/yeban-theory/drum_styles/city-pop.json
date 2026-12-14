@@ -15,7 +15,8 @@
       "City Pop (urban popular, late-1970s/80s JP-US fusion) research basis: funk-derived syncopated kick and bright backbeat snare, cutting 16th hats with offbeat accents and continuous shaker drive, clean room-mic kit — lanes authored for this preset, not copied wholesale from any existing style",
       "kit: official virtuosity-drums sample bytes are absent in this repo (419 .sfz programs but 0 WAV/FLAC audio bytes at the live tip), so per the task rule this preset uses the electronic drum-kit fallback: no sfz_path is bound (same pattern as techno/house/kpop/guofeng-pop). Pattern, fx and bus design are unchanged; this is an explicit documented replacement, not a missing-sample reference.",
       "bpm/swing anchor recorded verbatim; no new GENRES entry added (task constraint)",
-      "2026-12-13 ear-tuning: added bespoke 80s LinnDrum synth recipe, bright gated-style plate on snare/toms, wide sparkling stereo hats/shaker/crash, and balanced loudness."
+      "2026-12-13 ear-tuning: added bespoke 80s LinnDrum synth recipe, bright gated-style plate on snare/toms, wide sparkling stereo hats/shaker/crash, and balanced loudness.",
+      "pro-mix pass: fattened 80s LinnDrum kick (75Hz) and snare body (200Hz) while taming metallic hat sheen"
     ]
   },
   "kit_family": "electronic",
@@ -2084,10 +2085,10 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 2.8,
+          "low_db": 3.2,
           "mid_db": -2.0,
           "high_db": 1.8,
-          "low_hz": 68,
+          "low_hz": 75,
           "mid_hz": 260,
           "mid_q": 1.2,
           "high_hz": 3600,
@@ -2110,10 +2111,10 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 2.0,
+          "low_db": 2.8,
           "mid_db": 1.5,
           "high_db": 3.2,
-          "low_hz": 210,
+          "low_hz": 200,
           "mid_hz": 2200,
           "mid_q": 1.0,
           "high_hz": 8500,
@@ -2145,11 +2146,11 @@
         "eq": {
           "low_db": 0.0,
           "mid_db": 0.0,
-          "high_db": 2.8,
+          "high_db": -1.8,
           "low_hz": 120,
           "mid_hz": 1000,
           "mid_q": 1.0,
-          "high_hz": 9200,
+          "high_hz": 8500,
           "hpf_hz": 360,
           "cutoff_hz": 20000
         },

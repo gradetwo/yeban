@@ -14,22 +14,23 @@
       "bpm range and swing taken from GENRES entry 'contemporary_rnb' (bpm 64-104, swing 54% -> 540 permille); preset default 88 BPM",
       "half-time rim-led lanes authored for this preset (rim backbeat on beat 3, soft ghost snare, dotted-feel track delay in FX); no key-46 hits: Programs/05-oh-mic.sfz has no regions on key 46 (probed 2026-11-18)",
       "kit: Virtuosity overhead-mic program (soft, warm perspective)",
-      "2026-12-13 ear-tuning: softened harshness & clipping, sculpted warm round dry kick (LPF 4.8kHz), sent snare/rim to silky 2.4s dark hall (damp 0.74) + dotted ping-pong delay, tamed cymbals, balanced loudness."
+      "2026-12-13 ear-tuning: softened harshness & clipping, sculpted warm round dry kick (LPF 4.8kHz), sent snare/rim to silky 2.4s dark hall (damp 0.74) + dotted ping-pong delay, tamed cymbals, balanced loudness.",
+      "pro-mix pass: switched from distant 05-oh-mic.sfz to 01-basic-kit.sfz with warm pillowy kick, lush 2.2s dark-hall snare, and silky 14.5kHz studio R&B air"
     ]
   },
   "kit_family": "acoustic",
-  "sfz_path": "assets/samples/virtuosity-drums/Programs/05-oh-mic.sfz",
+  "sfz_path": "assets/samples/virtuosity-drums/Programs/01-basic-kit.sfz",
   "fx": {
     "eq": {
-      "low_db": 2.5,
-      "mid_db": -1.8,
-      "high_db": -1.8,
-      "low_hz": 110,
-      "mid_hz": 480,
-      "mid_q": 1.0,
-      "high_hz": 5500,
+      "low_db": 3.2,
+      "mid_db": -2.4,
+      "high_db": -1.5,
+      "low_hz": 68,
+      "mid_hz": 360,
+      "mid_q": 1.1,
+      "high_hz": 7500,
       "hpf_hz": 28,
-      "cutoff_hz": 13500
+      "cutoff_hz": 14500
     },
     "comp": {
       "threshold_db": -16,
@@ -37,21 +38,21 @@
       "knee_db": 8,
       "attack_s": 0.015,
       "release_s": 0.2,
-      "makeup_db": 6.5
+      "makeup_db": 2.0
     },
-    "output_db": 8.2,
+    "output_db": 3.8,
     "reverb": {
       "kind": "hall",
-      "decay_s": 2.25,
-      "damp": 0.76,
-      "wet": 0.22,
-      "predelay_s": 0.026
+      "decay_s": 2.05,
+      "damp": 0.72,
+      "wet": 0.16,
+      "predelay_s": 0.024
     },
     "tape": {
-      "drive": 0.22,
-      "mix": 0.35,
-      "hf_hz": 9200,
-      "asym": 0.14,
+      "drive": 0.28,
+      "mix": 0.42,
+      "hf_hz": 10200,
+      "asym": 0.16,
       "wow_rate_hz": 0.4,
       "wow_depth_ms": 0.0,
       "flutter_rate_hz": 5.5,
@@ -2138,8 +2139,8 @@
       "ratio": 2.2,
       "knee_db": 8,
       "attack_s": 0.03,
-      "release_s": 0.26,
-      "makeup_db": 6.8
+      "release_s": 0.24,
+      "makeup_db": 2.2
     },
     "clipper": {
       "drive_db": 0.0,
@@ -2157,22 +2158,22 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 4.0,
-          "mid_db": -2.5,
-          "high_db": -3.0,
-          "low_hz": 62,
-          "mid_hz": 260,
-          "mid_q": 1.2,
-          "high_hz": 4000,
+          "low_db": 3.8,
+          "mid_db": -2.8,
+          "high_db": -2.5,
+          "low_hz": 60,
+          "mid_hz": 280,
+          "mid_q": 1.3,
+          "high_hz": 4200,
           "hpf_hz": 26,
-          "cutoff_hz": 4800
+          "cutoff_hz": 5500
         },
         "transient": {
-          "attack": -0.1,
-          "sustain": 0.12
+          "attack": 0.08,
+          "sustain": -0.05
         },
         "pan": 0.0,
-        "gain_db": 2.2
+        "gain_db": 2.0
       }
     },
     {
@@ -2183,22 +2184,22 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 2.0,
-          "mid_db": -1.0,
-          "high_db": -1.5,
+          "low_db": 2.4,
+          "mid_db": -1.2,
+          "high_db": -0.8,
           "low_hz": 200,
-          "mid_hz": 1800,
+          "mid_hz": 1600,
           "mid_q": 1.0,
-          "high_hz": 6500,
-          "hpf_hz": 110,
-          "cutoff_hz": 9200
+          "high_hz": 7200,
+          "hpf_hz": 100,
+          "cutoff_hz": 12000
         },
         "reverb": {
           "kind": "hall",
-          "decay_s": 2.4,
-          "damp": 0.74,
-          "wet": 0.36,
-          "predelay_s": 0.03
+          "decay_s": 2.2,
+          "damp": 0.7,
+          "wet": 0.3,
+          "predelay_s": 0.028
         },
         "delay": {
           "time_s": 0.341,
@@ -2208,7 +2209,7 @@
           "ping_pong": true
         },
         "pan": 0.0,
-        "gain_db": 0.8
+        "gain_db": 1.2
       }
     },
     {
@@ -2216,22 +2217,22 @@
       "keys": [
         42,
         44,
-        92
+        46
       ],
       "chain": {
         "eq": {
           "low_db": 0.0,
           "mid_db": 0.0,
-          "high_db": -2.5,
+          "high_db": -1.5,
           "low_hz": 120,
           "mid_hz": 1000,
           "mid_q": 1.0,
           "high_hz": 6500,
           "hpf_hz": 340,
-          "cutoff_hz": 13000
+          "cutoff_hz": 13500
         },
         "pan": 0.26,
-        "gain_db": -2.4
+        "gain_db": -1.8
       }
     },
     {
@@ -2333,7 +2334,7 @@
           "mid_q": 1.0,
           "high_hz": 6000,
           "hpf_hz": 350,
-          "cutoff_hz": 12500
+          "cutoff_hz": 13000
         },
         "reverb": {
           "kind": "hall",
@@ -2343,7 +2344,7 @@
           "predelay_s": 0.025
         },
         "pan": -0.34,
-        "gain_db": -3.0
+        "gain_db": -2.4
       }
     },
     {

@@ -17,7 +17,8 @@
       "bar 2 variation: closed hat at step 28 converted to open hat (end-of-bar open hat)",
       "fill: snare density ramp (8ths to 16ths) + tom run 48/45/43 + crash 49 on last cell",
       "v2 (2026-11-18): renamed Acoustic Rock; kit stays Programs/01-basic-kit.sfz - Programs/02-full-kit.sfz (8902 regions) cannot voice this pattern today: its keymap puts the hi-hat on key 42 under CC4 pedal control and has no regions on key 46 (probed 2026-11-18), so the open-hat hits would be silent; full-kit adoption is a separate gap line. Differentiation vs Acoustic Pop is in FX: tape saturation, long room reverb (size 0.80) with 38 ms predelay, harder track compression",
-      "2026-12-13 ear-tuning: strongly differentiated from Pop with snare/bus tape saturation, big 2.1s hall reverb (40-42ms predelay), wide L-R toms & crash, and punchier kick/snare transients."
+      "2026-12-13 ear-tuning: strongly differentiated from Pop with snare/bus tape saturation, big 2.1s hall reverb (40-42ms predelay), wide L-R toms & crash, and punchier kick/snare transients.",
+      "pro-mix pass: pushed rock arena glue (3.5:1), 0.42 tape grit, and 1.85s big-hall snare crack"
     ]
   },
   "kit_family": "acoustic",
@@ -1598,8 +1599,8 @@
   ],
   "bus": {
     "glue": {
-      "threshold_db": -18,
-      "ratio": 4.0,
+      "threshold_db": -20,
+      "ratio": 3.5,
       "knee_db": 5,
       "attack_s": 0.03,
       "release_s": 0.15,
@@ -1657,13 +1658,13 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 3.0,
+          "low_db": 3.2,
           "mid_db": 2.0,
-          "high_db": 2.5,
+          "high_db": 2.8,
           "low_hz": 210,
           "mid_hz": 2600,
           "mid_q": 1.1,
-          "high_hz": 7500,
+          "high_hz": 3800,
           "hpf_hz": 95,
           "cutoff_hz": 20000
         },
@@ -1680,10 +1681,10 @@
         },
         "reverb": {
           "kind": "hall",
-          "decay_s": 2.1,
-          "damp": 0.34,
-          "wet": 0.34,
-          "predelay_s": 0.042
+          "decay_s": 1.85,
+          "damp": 0.35,
+          "wet": 0.24,
+          "predelay_s": 0.018
         },
         "transient": {
           "attack": 0.25,

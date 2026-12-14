@@ -17,7 +17,8 @@
       "lane values are not copied wholesale from any factory preset: kick 36 hits on 0/6/10/16/22/26 with alternating 120/96/108 accents, snare 38 strict 4/12/20/28 backbeat at 118, 42 hats on every even 16th with 70/90 alternation, 49 crash on both bar downbeats at 100, 82 shaker on odd offbeats at 60",
       "fill: snare 8th-to-16th density ramp (2..14) + tom run 43 at 10/12/14 + crash 49 on final cell — distinct from the rock/jazz fills",
       "fx/bus retuned individually (room reverb + gentler glue + lower clipper drive) so no音色 is copied whole from an existing style; lane_chains intentionally absent (format v1 optional) to avoid splitting the 02-full-kit choke group {42,44,92}",
-      "2026-12-13 ear-tuning: added full lane_chains (preserving 02-full-kit choke group {42,44,92}), tamed splashy hats/crash, boosted punchy J-rock kick/snare with bright plate and tight bus glue."
+      "2026-12-13 ear-tuning: added full lane_chains (preserving 02-full-kit choke group {42,44,92}), tamed splashy hats/crash, boosted punchy J-rock kick/snare with bright plate and tight bus glue.",
+      "pro-mix pass: carved 340Hz room mud and tightened kick/snare sustain for crisp 174 BPM anime-rock articulation"
     ]
   },
   "kit_family": "acoustic",
@@ -25,11 +26,11 @@
   "fx": {
     "eq": {
       "low_db": 2.8,
-      "mid_db": -1.8,
+      "mid_db": -3.2,
       "high_db": 1.5,
       "low_hz": 95,
-      "mid_hz": 280,
-      "mid_q": 1.1,
+      "mid_hz": 340,
+      "mid_q": 1.2,
       "high_hz": 8500,
       "hpf_hz": 32,
       "cutoff_hz": 20000
@@ -42,7 +43,7 @@
       "release_s": 0.11,
       "makeup_db": 2.0
     },
-    "output_db": 0.2,
+    "output_db": 0.0,
     "reverb": {
       "kind": "plate",
       "decay_s": 1.05,
@@ -1594,8 +1595,8 @@
           "cutoff_hz": 20000
         },
         "transient": {
-          "attack": 0.32,
-          "sustain": -0.1
+          "attack": 0.34,
+          "sustain": -0.22
         },
         "pan": 0.0,
         "gain_db": 2.8
@@ -1610,17 +1611,17 @@
         "eq": {
           "low_db": 2.8,
           "mid_db": 1.8,
-          "high_db": 2.6,
+          "high_db": 3.0,
           "low_hz": 210,
           "mid_hz": 2400,
           "mid_q": 1.1,
-          "high_hz": 8000,
+          "high_hz": 4800,
           "hpf_hz": 100,
           "cutoff_hz": 20000
         },
         "transient": {
-          "attack": 0.25,
-          "sustain": 0.0
+          "attack": 0.3,
+          "sustain": -0.12
         },
         "reverb": {
           "kind": "plate",

@@ -22,21 +22,22 @@
       "D3/D4 wiring (2026-11-19): fx.crusher now drives the real Bitcrusher device (bits 10 / down 2 / aa 0.35); the tape + lowpass approximation above stays as the kit's darkness layer. Vinyl noise floor (D5) and wow & flutter (P7) still have no devices and remain gap lines",
       "D5 noise source (2026-11-19): fx.noise now drives the real Noise Source device (level 0.035 / color 0.85 pink-leaning / crackle 5 per second per channel at level 0.4 / seed 2026, reproducible); the noise enters at the head of the track chain and is darkened by the same tape + lowpass + crusher layer as the drums. Wow & flutter (P7) remains a gap line",
       "P7 wow & flutter (2026-11-19): fx.tape now carries real wow/flutter modulation on the Tape Saturation device (seeded delay-line modulation, same seed = same render). Values are restrained on purpose: wow 0.55 Hz / 0.9 ms peak delay deviation (about +/-0.3% pitch sway with the seeded drift) and flutter 6.5 Hz / 0.04 ms (about +/-0.16%) - a healthy but dusty machine, not a seasick effect. Seed 2026 matches the noise seed above. All other styles keep wow/flutter depths at 0 (bit-identical renders)",
-      "2026-12-13 ear-tuning: preserved signature vinyl noise/crusher/wow-flutter/spring reverb & near-mono (+/-0.16) intimacy while lifting warm kick/rim clarity and overall loudness from -26.9 LUFS."
+      "2026-12-13 ear-tuning: preserved signature vinyl noise/crusher/wow-flutter/spring reverb & near-mono (+/-0.16) intimacy while lifting warm kick/rim clarity and overall loudness from -26.9 LUFS.",
+      "pro-mix pass: pulled vinyl noise floor down to tasteful dust (0.0085), refined SP-404 12-bit crunch, and opened midrange/11.5kHz clarity for J Dilla pocket"
     ]
   },
   "kit_family": "electronic",
   "fx": {
     "eq": {
-      "low_db": 2.0,
-      "mid_db": -1.8,
-      "high_db": -4.2,
-      "low_hz": 160,
-      "mid_hz": 650,
+      "low_db": 2.4,
+      "mid_db": -0.8,
+      "high_db": -2.2,
+      "low_hz": 120,
+      "mid_hz": 520,
       "mid_q": 0.9,
-      "high_hz": 3800,
-      "hpf_hz": 32,
-      "cutoff_hz": 9200
+      "high_hz": 4500,
+      "hpf_hz": 30,
+      "cutoff_hz": 11500
     },
     "comp": {
       "threshold_db": -18,
@@ -46,7 +47,7 @@
       "release_s": 0.15,
       "makeup_db": 3.2
     },
-    "output_db": 8.0,
+    "output_db": 8.4,
     "reverb": {
       "kind": "spring",
       "decay_s": 0.95,
@@ -73,15 +74,15 @@
       "ping_pong": true
     },
     "crusher": {
-      "bits": 10,
+      "bits": 12,
       "down": 2,
-      "aa": 0.35
+      "aa": 0.55
     },
     "noise": {
-      "level": 0.032,
-      "color": 0.85,
-      "crackle_density": 5,
-      "crackle_level": 0.38,
+      "level": 0.0085,
+      "color": 0.82,
+      "crackle_density": 4,
+      "crackle_level": 0.18,
       "seed": 2026
     }
   },
@@ -1312,7 +1313,7 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 3.0,
+          "low_db": 3.2,
           "mid_db": -2.0,
           "high_db": 0.0,
           "low_hz": 72,
@@ -1323,7 +1324,7 @@
           "cutoff_hz": 5500
         },
         "pan": 0.0,
-        "gain_db": 1.8
+        "gain_db": 2.6
       }
     },
     {
@@ -1334,10 +1335,10 @@
       "chain": {
         "eq": {
           "low_db": 1.5,
-          "mid_db": 1.8,
+          "mid_db": 2.2,
           "high_db": 0.0,
           "low_hz": 220,
-          "mid_hz": 1600,
+          "mid_hz": 1800,
           "mid_q": 1.0,
           "high_hz": 7000,
           "hpf_hz": 120,
@@ -1351,7 +1352,7 @@
           "predelay_s": 0.012
         },
         "pan": -0.06,
-        "gain_db": 2.0
+        "gain_db": 2.6
       }
     },
     {
@@ -1372,7 +1373,7 @@
           "cutoff_hz": 9000
         },
         "pan": 0.14,
-        "gain_db": 0.8
+        "gain_db": 1.6
       }
     },
     {

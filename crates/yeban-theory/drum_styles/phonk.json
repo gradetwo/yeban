@@ -19,7 +19,8 @@
       "swing: groove source swing 10% converts to 550 permille; fixed style value 540 used",
       "fill: snare/clap density ramp + open hat 46 on last cell",
       "T-DRUM-15 (2026-11-21): cowbell lane rewritten as the lead — a pitched two-bar dark-minor riff (per-step semitone offsets, bar 2 a whole step down), bass808 follows the riff roots, hihat thinned by a third for air, cowbell voice re-voiced for lead duty (decay 0.55 s, level 0.95) in synth_style_params",
-      "2026-12-13 ear-tuning: added gritty Memphis tape saturation on 808/bus, stereo ping-pong & dark hall on iconic cowbell (-0.28), widened hats/shaker, preserved 808 sidechain, and raised club loudness."
+      "2026-12-13 ear-tuning: added gritty Memphis tape saturation on 808/bus, stereo ping-pong & dark hall on iconic cowbell (-0.28), widened hats/shaker, preserved 808 sidechain, and raised club loudness.",
+      "pro-mix pass: balanced 808 cowbell (-3.8 dB + 3.5kHz tame) against saturated Memphis 808 and snare"
     ]
   },
   "kit_family": "electronic",
@@ -43,7 +44,7 @@
       "release_s": 0.14,
       "makeup_db": 2.0
     },
-    "output_db": 0.5,
+    "output_db": -1.2,
     "reverb": {
       "kind": "hall",
       "decay_s": 1.35,
@@ -2413,7 +2414,7 @@
           "sustain": -0.08
         },
         "pan": 0.0,
-        "gain_db": 1.4
+        "gain_db": 2.0
       }
     },
     {
@@ -2441,7 +2442,7 @@
           "predelay_s": 0.016
         },
         "pan": 0.0,
-        "gain_db": 1.4
+        "gain_db": 2.0
       }
     },
     {
@@ -2496,11 +2497,11 @@
         "eq": {
           "low_db": 0.0,
           "mid_db": 1.5,
-          "high_db": 1.0,
+          "high_db": -2.2,
           "low_hz": 120,
           "mid_hz": 1200,
           "mid_q": 1.0,
-          "high_hz": 5000,
+          "high_hz": 3500,
           "hpf_hz": 250,
           "cutoff_hz": 20000
         },
@@ -2519,7 +2520,7 @@
           "predelay_s": 0.018
         },
         "pan": -0.28,
-        "gain_db": 0.6
+        "gain_db": -3.8
       }
     },
     {
