@@ -35,19 +35,19 @@ Les huit étapes ne sont pas huit boutons isolés ; elles forment une chaîne av
 \small
 \begin{tabular}{@{}p{0.16\linewidth}p{0.15\linewidth}p{0.34\linewidth}p{0.27\linewidth}@{}}
 \hline
-Section & Time & Goal for this section & Main action \\
+Section & Temps & Objectif de cette section & Action principale \\
 \hline
-Intro & 0:00--0:35 & Establish pulse, keep headroom & Rough balance, no bus processing \\
-Verse 1 & 0:35--1:10 & Vocal words clear; drums and bass do not fight & Faders, low shelf, vocal compression \\
-Chorus 1 & 1:10--1:45 & One step up from the verse, not by forcing faders & Vocal automation, space, bus glue \\
-Verse 2 & 1:45--2:20 & New texture, not a copy of verse 1 & Guitar delay or a different part, vocal dynamics \\
-Chorus 2 & 2:20--2:55 & Bigger than chorus 1, more layers & Backing vocals, double, auxiliary return \\
-Bridge & 2:55--3:15 & Drop down, expose the vocal & Drums step back, vocal up, shorter reverb \\
-Final chorus & 3:15--3:35 & Loudest point, still not muddy & All tracks in, bus limiter catches peaks \\
-Outro & 3:35--3:50 & Clean tail, no abrupt cut & Reverb tail, volume fade \\
+Intro & 0:00--0:35 & Poser la pulsation, garder de la marge & Équilibre brut, aucun traitement de bus \\
+Couplet 1 & 0:35--1:10 & Mots du chant clairs ; batterie et basse ne se disputent pas & Faders, plateau bas, compression du chant \\
+Refrain 1 & 1:10--1:45 & Un cran au-dessus du couplet, sans forcer les faders & Automatisation du chant, espace, colle de bus \\
+Couplet 2 & 1:45--2:20 & Nouvelle texture, pas une copie du couplet 1 & Delay de guitare ou autre partie, dynamique du chant \\
+Refrain 2 & 2:20--2:55 & Plus grand que le refrain 1, plus de couches & Chœurs, doublage, retour auxiliaire \\
+Pont & 2:55--3:15 & Baisser, exposer le chant & La batterie recule, le chant monte, réverbération plus courte \\
+Refrain final & 3:15--3:35 & Point le plus fort, sans devenir boueux & Toutes les pistes dedans, le limiteur de bus rattrape les crêtes \\
+Outro & 3:35--3:50 & Queue propre, pas de coupure brusque & Queue de réverbération, fondu de volume \\
 \hline
 \end{tabular}
-\caption{Section goals for the example song}
+\caption{Objectifs par section pour le morceau d'exemple}
 \label{tab:walk-sections}
 \end{table}
 
@@ -139,8 +139,6 @@ Appareil & Paramètres clés et plages & Valeurs par défaut & Accès dans l'int
 Réverbération & Taille $0$ à $1$, type $0$ à $3$ (Room/Plate/Hall/Spring), T60 $0$ à $10$ s, amortissement $0$ à $1$, mélange humide $0$ à $1$, pré-délai $0$ à $0{,}1$ s & Room, taille $0{,}45$, amortissement $0{,}35$, humide $0{,}25$, pré-délai $12$ ms & Insertion et contournement ; paramètres via MCP/JSON \\
 Délai & Temps $0{,}001$ à $2$ s, retour $0$ à $0{,}95$, humide $0$ à $1$, amortissement $0$ à $1$, ping-pong $0/1$, synchronisation $0/1$, numérateur/dénominateur $1$ à $16$, pointé $0/1$ & Temps $0{,}3$ s, retour $0{,}3$, humide $0$ (contrat) / $0{,}3$ (insertion en un clic dans l'interface), ping-pong $1$, synchronisation désactivée, pointé $1$ & Insertion en un clic « Charger un délai » sur la piste actuelle ; un dispositif existant peut être contourné ; paramètres via MCP/JSON \\
 Limiteur & Seuil $-30$ à $0$ dB, plafond $-6$ à $0$ dB, libération $10$ à $1000$ ms, anticipation $1$ à $192$ échantillons, vraie crête $0/1$ & Seuil $-1$, plafond $-0{,}3$, libération $80$ ms, anticipation $48$, vraie crête activée & Pas d'entrée d'insertion dans l'interface ; paramètres via MCP/JSON \\
-Reverb & Size $0$ to $1$, kind $0$ to $3$ (Room/Plate/Hall/Spring), T60 $0$ to $10$ s, damping $0$ to $1$, wet mix $0$ to $1$, pre-delay $0$ to $0.1$ s & Room, size $0.45$, damping $0.35$, wet $0.25$, pre-delay $12$ ms & Insert and bypass; parameters go through MCP/JSON \\
-Delay & Time $0.001$ to $2$ s, feedback $0$ to $0.95$, wet $0$ to $1$, damping $0$ to $1$, ping-pong $0/1$, sync $0/1$, numerator/denominator $1$ to $16$, dotted $0/1$ & Time $0.3$ s, feedback $0.3$, wet $0$, ping-pong $1$, sync off & No GUI entry to insert; if already in the project, bypass only; parameters through MCP/JSON \\
 \hline
 \end{tabular}
 \caption{Vérification des paramètres d'espace, de délai et de limiteur}
@@ -160,17 +158,17 @@ L'axe vertical nominal de la voie de volume est de $-60$ à $+12$ dB, tandis que
 \small
 \begin{tabular}{@{}p{0.21\linewidth}p{0.16\linewidth}p{0.17\linewidth}p{0.36\linewidth}@{}}
 \hline
-Target & Section & Value & Reason \\
+Cible & Section & Valeur & Raison \\
 \hline
-Lead vocal volume & Chorus 1 & $+1.5$ dB & Lift the chorus without forcing the whole track fader \\
-Lead vocal volume & Bridge & $-3$ dB & Pull back and expose guitar/strings \\
-Lead vocal volume & Final chorus & $+2$ dB & Loudest point, still leaving master headroom \\
-Guitar volume & Verse 2 & $-2$ dB & Change texture, do not fight verse 1 \\
-Reverb send & Chorus 1 & $-6$ dB & Add tail without sending more dry signal \\
-Reverb send & Bridge & $-12$ dB & Shorten the space and expose the vocal \\
+Volume du chant principal & Refrain 1 & $+1.5$ dB & Monter le refrain sans forcer le fader de toute la piste \\
+Volume du chant principal & Pont & $-3$ dB & Récupérer de la place et exposer guitares/cordes \\
+Volume du chant principal & Refrain final & $+2$ dB & Point le plus fort, en gardant de la marge sur le bus \\
+Volume de la guitare & Couplet 2 & $-2$ dB & Changer la texture, sans se battre avec le couplet 1 \\
+Envoi de réverbération & Refrain 1 & $-6$ dB & Ajouter de la queue sans renvoyer du sec en plus \\
+Envoi de réverbération & Pont & $-12$ dB & Raccourcir l'espace et exposer le chant \\
 \hline
 \end{tabular}
-\caption{Automation points for the example song}
+\caption{Points d'automatisation du morceau d'exemple}
 \label{tab:walk-automation}
 \end{table}
 
@@ -193,19 +191,19 @@ Si le limiteur n'est pas explicitement désactivé et que le true peak de la pr�
 \small
 \begin{tabular}{@{}p{0.18\linewidth}p{0.29\linewidth}p{0.45\linewidth}@{}}
 \hline
-Control & Default & Notes \\
+Commande & Valeur par défaut & Remarques \\
 \hline
-Output path & Empty = host default & Type it or use ``Browse...''; filling the field does not export \\
+Chemin de sortie & vide = valeur de l'hôte & Saisissez-le ou utilisez « Parcourir… » ; remplir le champ ne lance pas l'exportation \\
 Répertoire de données ADM & vide = pas d'ADM, WAV simple & Le remplir exporte en BW64 et lit axml/bxml/sxml/chna dans ce répertoire \\
-Sample rate & \texttt{auto} & Follows the project; enter Hz only when you really need a change \\
-Bit depth & \texttt{24} & les entiers 16/24 en WAV/BW64 utilisent un dither TPDF, le FLAC arrondit de façon déterministe sans dither ; le flottant 32f passe en WAV/BW64 \\
+Taux d'échantillonnage & \texttt{auto} & Suit le projet ; ne saisissez des Hz que si vous avez vraiment besoin d'en changer \\
+Profondeur de bits & \texttt{24} & les entiers 16/24 en WAV/BW64 utilisent un dither TPDF, le FLAC arrondit de façon déterministe sans dither ; le flottant 32f passe en WAV/BW64 \\
 Canaux & 2 (stéréo) & 1 est mono ; l'hôte valide le choix \\
 Plage d'export & Complète (morceau entier) & Cycle et Sélection exigent une boucle ou un clip sélectionné ; sans, refus franc au lieu de retomber sur le morceau entier \\
-Duration & Project audible end & Clearing it falls back to 8 seconds; it is not ``selected clip'' \\
+Durée & fin audible du projet & La vider retombe sur 8 secondes ; ce n'est pas « le clip sélectionné » \\
 Limiteur de bus & Désactivé & Cette exportation seulement ; paramètres fixes, pas une normalisation de la sonie \\
 \hline
 \end{tabular}
-\caption{The real controls in the WAV export dialog}
+\caption{Les vraies commandes de la boîte d'exportation WAV}
 \label{tab:walk-export-controls}
 \end{table}
 
@@ -224,19 +222,19 @@ Parcourez la liste ci-dessous avant d'exporter. Aucune étape n'exige de rééco
 \small
 \begin{tabular}{@{}p{0.05\linewidth}p{0.25\linewidth}p{0.62\linewidth}@{}}
 \hline
- & Check & Pass condition \\
+ & Vérification & Condition de passage \\
 \hline
-1 & Project saved & Save once; export does not save the project for you \\
-2 & Solo/mute & All solos off; the reference track and dead tracks are muted \\
-3 & Master bus & Fader at $0$ dB; no unintended device left on in the insert chain \\
-4 & Headroom & Master peak around $-6$ to $-3$ dBFS before export; not pinned at $0$ \\
-5 & Format & Sample rate matches the project; 24-bit for delivery, 32f for intermediate \\
-6 & Duration & Default is the project's audible end; clearing it gives 8 seconds, so do not clear it by accident \\
-7 & Limiter & Use it only as a safety net; if on, remember it is fixed-parameter \\
+1 & Projet enregistré & Enregistrez une fois ; l'exportation n'enregistre pas le projet à votre place \\
+2 & Solo/muet & Tous les solos coupés ; la piste de référence et les pistes mortes en sourdine \\
+3 & Bus principal & Fader à $0$ dB ; aucun appareil involontaire resté actif dans la chaîne d'inserts \\
+4 & Marge & Crête du bus principal vers $-6$ à $-3$ dBFS avant l'exportation ; pas collée à $0$ \\
+5 & Format & Taux d'échantillonnage égal au projet ; 24 bits pour la livraison, 32f pour un intermédiaire \\
+6 & Durée & Par défaut la fin audible du projet ; la vider donne 8 secondes, ne la videz donc pas par accident \\
+7 & Limiteur & À n'utiliser que comme filet de sécurité ; s'il est actif, rappelez-vous qu'il est à paramètres fixes \\
 8 & Mesure & Lisez la vraie crête, la sonie intégrée et le LRA ; « non mesuré » n'est pas 0 \\
 \hline
 \end{tabular}
-\caption{Pre-export checklist}
+\caption{Liste de vérification avant exportation}
 \label{tab:walk-export-check}
 \end{table}
 
@@ -251,22 +249,11 @@ Si vous voyez « le master a écrêté N échantillons, réduction suggérée de
 \hline
 Lecture erronée courante & Ce qui est réellement vrai \\
 \hline
-``The fader is gain staging'' & The fader is a level control; the channel strip has separate input/output gain, and a clipped source cannot be repaired by pulling the fader \\
-``The master LUFS is the delivery integrated loudness'' & The master LUFS is a BS.1770 momentary reading (K-weighted, 400 ms sliding window), not gated integrated loudness \\
-``Compressor GR 0.0 dB means no compression'' & That GR is a fixed string, not a live gain-reduction meter; use bypass A/B \\
-``Limiter row $-0.1$ dBTP is the real limiter'' & That row is a static placeholder and appears even without a limiter; do not treat it as a measurement \\
-« L'EQ n'a qu'un bouton » & Le panneau d'EQ de canal règle les quatre bandes ; seul l'EQ du rack d'appareils n'expose qu'un curseur de gain du plateau bas \\
-``Insert reverb means size and wet are adjustable'' & The GUI inserts and bypasses only; parameters go through MCP/JSON \\
-``The default shared reverb is fine'' & Default wet $0.25$ sends $75\%$ dry again, causing double dry; a shared return needs wet near $1.0$ \\
-``Sends have pre/post'' & A send edge has gain only; there is no pre/post switch \\
-``The GUI can create automation lanes'' & It can only click existing lanes; create/delete, drag points and curves go through MCP/JSON \\
-``The export limiter is loudness normalization'' & It is a fixed-parameter safety net; loudness targets exist only in CLI/MCP \\
-``True peak guarantees no clipping'' & $16\times$ true peak has inherent under-read; leave margin, do not treat it as a mathematical guarantee \\
 « Le fader, c'est la structure de gain » & Le fader est un contrôle de niveau ; la tranche de canal a un gain d'entrée/sortie séparé, et une source écrêtée ne se répare pas en baissant le fader \\
 « Le LUFS du bus principal est la sonie intégrée de livraison » & Le LUFS du bus principal est une lecture momentanée BS.1770 (pondérée K, fenêtre glissante de 400 ms), pas une sonie intégrée à seuil \\
 « GR du compresseur à 0,0 dB signifie pas de compression » & Ce GR est une chaîne fixe, pas un compteur de réduction de gain en direct ; utilisez l'A/B en bypass \\
 « La ligne limiteur $-0,1$ dBTP est le vrai limiteur » & Cette ligne est un substitut statique et apparaît même sans limiteur ; ne la traitez pas comme une mesure \\
-« L'EQ est un seul bouton » & L'interface n'expose que le gain du plateau bas ; fréquence, médiums et aigus passent par MCP/JSON \\
+« L'EQ est un seul bouton » & Le panneau d'EQ de canal règle les quatre bandes (gain et fréquence, plus le $Q$ des deux pics médiums) ; seul l'EQ du rack d'appareils n'expose qu'un curseur de gain du plateau bas \\
 « Insérer une réverbération signifie que taille et wet sont réglables » & L'interface ne fait qu'insérer et contourner ; les paramètres passent par MCP/JSON \\
 « La réverbération partagée par défaut convient » & Le wet par défaut de $0,25$ renvoie $75\%$ de sec, d'où un double sec ; un retour partagé exige un wet proche de $1,0$ \\
 « Les envois ont un pré/post » & Une arête d'envoi n'a que le gain ; il n'y a pas de commutateur pré/post \\
@@ -321,16 +308,16 @@ Chinois & Français & Chinois & Français \\
 \small
 \begin{tabular}{@{}p{0.27\linewidth}p{0.36\linewidth}p{0.31\linewidth}@{}}
 \hline
-Shot name & UI state & Steps \\
+Nom de la capture & État de l'interface & Étapes \\
 \hline
-\texttt{walkthrough-console} & Mixer console with at least six tracks; faders, pan, track meters and master meter in one view & Press X or F8, play verse 1, capture \\
-\texttt{walkthrough-eq-low} & Device rack EQ panel showing only the low-shelf gain slider & Select lead vocal, insert EQ, drag low-shelf gain, capture \\
-\texttt{walkthrough-\allowbreak compressor} & Compressor row showing threshold, ratio and the GR string & Insert Compressor from Track menu, click the row to cycle ratio, capture \\
-\texttt{walkthrough-\allowbreak automation} & Arrangement volume lane with section points; lead vocal and chorus boundary visible & Press Cmd/Ctrl+Shift+A to expand automation, click the lane to add or edit points, capture \\
-\texttt{walkthrough-export} & WAV export dialog with five controls and the post-export measurement line & File menu, export WAV, export once, capture \\
+\texttt{walkthrough-console} & Console de mixage avec au moins six pistes ; faders, panoramique, compteurs de piste et compteur principal dans une seule vue & Appuyez sur X ou F8, lancez le couplet 1, capturez \\
+\texttt{walkthrough-eq-low} & Panneau EQ du rack d'appareils ne montrant que le curseur de gain du plateau bas & Sélectionnez le chant principal, insérez l'EQ, tirez le gain du plateau bas, capturez \\
+\texttt{walkthrough-\allowbreak compressor} & Ligne du compresseur montrant seuil, rapport et la chaîne GR & Insérez le compresseur depuis le menu Piste, cliquez la ligne pour faire défiler le rapport, capturez \\
+\texttt{walkthrough-\allowbreak automation} & Voie de volume de la zone d'arrangement avec des points de section ; chant principal et limite du refrain visibles & Appuyez sur Cmd/Ctrl+Shift+A pour déplier l'automatisation, cliquez la voie pour ajouter ou modifier des points, capturez \\
+\texttt{walkthrough-export} & Boîte d'exportation WAV avec cinq commandes et la ligne de mesure après exportation & Menu Fichier, exporter WAV, exportez une fois, capturez \\
 \hline
 \end{tabular}
-\caption{Screenshot list for this chapter}
+\caption{Liste des captures d'écran de ce chapitre}
 \label{tab:walk-screens}
 \end{table}
 
@@ -339,7 +326,7 @@ Shot name & UI state & Steps \\
 \small
 \begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
 \hline
-Section & Help anchor \\
+Section & Ancre d'aide \\
 \hline
 Préparation et piste de référence & \texttt{walkthrough-prep} \\
 Équilibre approximatif et structure de gain & \texttt{walkthrough-balance-gain} \\
@@ -350,7 +337,7 @@ Vérification avant exportation & \texttt{walkthrough-export-check} \\
 Erreurs courantes et limites & \texttt{walkthrough-boundaries} \\
 \hline
 \end{tabular}
-\caption{Help-topic map for chapter 10}
+\caption{Correspondance des sujets d'aide du chapitre 10}
 \label{tab:walk-help}
 \end{table}
 
