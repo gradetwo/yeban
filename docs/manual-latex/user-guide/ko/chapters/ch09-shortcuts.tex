@@ -11,7 +11,7 @@
 
 Yeban에는 단 하나의 권위 있는 단축키 정책 표가 있다. 도움말 $\to$ 단축키 안내에 표시되는 표가 그것이며, \texttt{yeban-app --print-shortcuts}가 출력하는 표와 출처는 같지만 행 집합은 서로 다르다(다음 단락 참조). 이 장은 기억을 돕기 위해 자주 쓰는 키를 작업 흐름별로 묶어 소개할 뿐, 두 번째 권위 표가 아니다. 전체 목록과 구현 상태는 앱 내부 레퍼런스를 확인하라.
 
-행 집합은 서로 다르다. 앱 내부 패널은 정책 표 바인딩 86개에 UI 층 직행 행 6개(I, H, Q, T, D, F4)를 더한 92행을 보여 준다. 반면 \texttt{--print-shortcuts} 출력은 정책 표 86행을 먼저 나열하고, 같은 셀 표기와 아래 수정자 누출에 대한 주석 블록을 붙인 뒤, 마지막에 직행 키 6개의 별도 섹션을 둔다. 출력의 주석 블록에는 수정자 누출 5건이 등록되어 있지만 앱 내부 패널에는 이 목록이 표시되지 않는다. Shift를 추가로 눌러도 Alt 형태에 일치한다 — \texttt{Alt+Shift+S}(디바이스 스택 탭, \texttt{Alt+S}와 동일), \texttt{Alt+Shift+1}(Session 뷰), \texttt{Alt+Shift+2}(Arrangement 뷰), \texttt{Alt+Shift+Left}(선택을 1 tick 왼쪽으로), \texttt{Alt+Shift+Right}(선택을 1 tick 오른쪽으로). 이는 파서의 기존 동작이며 별도로 등록된 바인딩이 아니다.
+행 집합은 서로 다르다. 앱 내부 패널은 정책 표 바인딩 86개에 UI 층 직행 행 6개(I, H, Q, T, D, F4)를 더한 92행을 보여 준다. 반면 \texttt{--print-shortcuts} 출력은 정책 표 86행을 먼저 나열하고, 같은 셀 표기와 아래 수정자 누출에 대한 주석 블록을 붙인 뒤, 마지막에 직행 키 6개의 별도 섹션을 둔다. 출력의 주석 블록에는 수정자 누출 5건이 등록되어 있지만 앱 내부 패널에는 이 목록이 표시되지 않는다. Shift를 추가로 눌러도 Alt 형태에 일치한다 — \texttt{Alt+Shift+S}(디바이스 스택 탭, \texttt{Alt+S}와 동일), \texttt{Alt+Shift+1}(Session 뷰), \texttt{Alt+Shift+2}(Arrangement 뷰), \texttt{Alt+Shift+←}(선택을 1 tick 왼쪽으로), \texttt{Alt+Shift+→}(선택을 1 tick 오른쪽으로). 이는 파서의 기존 동작이며 별도로 등록된 바인딩이 아니다.
 
 \section{앱 내부 도움말과 공유되는 정책 표}
 
@@ -27,7 +27,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
 \section{작업 흐름별 주요 단축키}
 
-아래 키들은 정책 표 SHORTCUTS와 인터페이스 계층 직접 키 UI_SHORTCUTS에서 가져온 것이며, 실제 작업 순서에 맞춰 묶었다. 인터페이스 계층 직접 키는 모두 여섯 개(I, H, Q, T, D, F4)이며, 어느 것도 정책 표 항목이 아니다.
+아래 키들은 정책 표 SHORTCUTS와 인터페이스 계층 직접 키 UI_SHORTCUTS에서 가져온 것이며, 실제 작업 순서에 맞춰 묶었다. 인터페이스 계층 직접 키는 모두 여섯 개(I, H, Q, T, D, F4)이며, 어느 것도 정책 표 항목이 아니다. 여기에 없는 키는 앱 내부 빠른 안내(92행)를 기준으로 합니다.
 
 \subsection{프로젝트 및 편집}
 
@@ -101,8 +101,6 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
   \item[Cmd/Ctrl+Shift+H] 편곡 버전 타임머신을 연다.
   \item[Esc] 명령 팔레트 / 핫스팟 오버레이를 닫는다.
   \item[F1/Ctrl+Q] 미바인딩: 도움말을 열지 않고 앱도 종료하지 않는다.
-  \item \texttt{[} 메인 고정 (다시 눌러도 바뀌지 않음)
-  \item \texttt{]} AI 제안 브랜치 고정 (다시 눌러도 바뀌지 않음)
   \item[\texttt{[}] 메인 라인 블라인드 청취
   \item[\texttt{]}] AI 제안 브랜치 블라인드 청취
 \end{description}
@@ -126,7 +124,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 정책 표에는 이미 구현된 키 바인딩이 모두 86개 있으며, 이 표는 영어판과 같은 수록 기준에 따라 자주 쓰는 키 44개를 나열합니다. 그중 43개는 정책 표의 부분집합이고, 나머지 1개 T는 인터페이스 계층 직접 키(정책 표 항목이 아니며 표에 표시)입니다. 전체 목록은 앱 내 참조가 기준입니다. 이 표는 본문에서 펼치지 않은 상용 키를 추가로 다룹니다. 키 이름은 정책 표의 표준 표기를 유지하고 플랫폼별 표기 접힘 규칙은 위와 같습니다. 전체 목록과 구현 상태는 앱 내 참조가 기준입니다.
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{이 장에 추가한 상용 44키(정책 표 바인딩 43개 + 인터페이스 계층 직접 키 T 1개)}\label{tab:ch09-common}\\
+\caption{이 장에 추가한 상용 44키(정책 표 86개 중 고른 43개 + 인터페이스 계층 직접 키 T 1개, 총 44개)}\label{tab:ch09-common}\\
 \toprule
 키 & 동작 \\
 \midrule
@@ -258,9 +256,9 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 
 실행 중 단축키 충돌 감지·알림은 현재 없습니다. 앱 내부 패널과 \texttt{--print-shortcuts}의 어떤 바인딩 행에도 충돌 필드가 없고, 이미 쓰이는 조합을 눌러도 알림이 뜨지 않으며 재할당을 제안하지도 않습니다. 위의 Shift+Tab 회피 주석은 문서상의 정적 설명이며 실행 시 알림이 아닙니다.
 
-같은 셀의 다의성과 UI 직행 키: 별칭이 3건 있습니다---맨 \texttt{=}, \texttt{-}, \texttt{Backspace}는 병합 행이 커버합니다(\texttt{= / Cmd/Ctrl+=} 확대, \texttt{- / Cmd/Ctrl+-} 축소, \texttt{Delete/Backspace} 삭제). 행 누락이 아닙니다. 수정자 누출이 5건 있습니다---\texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left}, \texttt{Alt+Shift+Right}도 \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left}, \texttt{Alt+Right} 동작으로 해결되며, 추가 Shift가 조합을 무효로 만들지 않습니다. 두 종류 모두 현재 \texttt{--print-shortcuts}의 주석 행에서만 공개됩니다. UI 직행 키는 6건(맨 \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D}, \texttt{F4}): 파서 표는 통과시키고 UI 층의 \texttt{key-pressed} 분기가 실행하며, Ctrl/Alt/Cmd와 함께면 발화하지 않지만, Shift와 함께면 발화합니다(\texttt{app.slint}의 기준은 Ctrl/Meta/Alt만 제외하고 Shift는 제외하지 않으며 대소문자를 모두 나열합니다). \texttt{H}는 맥락 의존적(일반적으로 아키텍처 핫스폿 오버레이 토글, 피아노롤 탭 안에서는 Humanize 열기)이고 \texttt{Q}는 피아노롤 탭 안에서만 Quantize를 엽니다. 우선순위: 파서 표가 먼저이고, UI 직행 키는 파서가 처리하지 않은 경우의 폴백으로만 실행됩니다.
+같은 셀의 다의성과 UI 직행 키: 별칭이 3건 있습니다---맨 \texttt{=}, \texttt{-}, \texttt{Backspace}는 병합 행이 커버합니다(\texttt{= / Cmd/Ctrl+=} 확대, \texttt{- / Cmd/Ctrl+-} 축소, \texttt{Delete/Backspace} 삭제). 행 누락이 아닙니다. 수정자 누출이 5건 있습니다---\texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+←}, \texttt{Alt+Shift+→}도 \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+←}, \texttt{Alt+→} 동작으로 해결되며, 추가 Shift가 조합을 무효로 만들지 않습니다. 두 종류 모두 현재 \texttt{--print-shortcuts}의 주석 행에서만 공개됩니다. UI 직행 키는 6건(맨 \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D}, \texttt{F4}): 파서 표는 통과시키고 UI 층의 \texttt{key-pressed} 분기가 실행하며, Ctrl/Alt/Cmd와 함께면 발화하지 않지만, Shift와 함께면 발화합니다(\texttt{app.slint}의 기준은 Ctrl/Meta/Alt만 제외하고 Shift는 제외하지 않으며 대소문자를 모두 나열합니다). \texttt{H}는 맥락 의존적(일반적으로 아키텍처 핫스폿 오버레이 토글, 피아노롤 탭 안에서는 Humanize 열기)이고 \texttt{Q}는 피아노롤 탭 안에서만 Quantize를 엽니다. 우선순위: 파서 표가 먼저이고, UI 직행 키는 파서가 처리하지 않은 경우의 폴백으로만 실행됩니다.
 
-같은 셀의 다의성과 UI 직행 키: 별칭이 5건 있습니다---맨 \texttt{=}, \texttt{-}, \texttt{Backspace}는 병합 행이 커버합니다(\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 확대, \texttt{- / Cmd/Ctrl+-} 축소, \texttt{Delete/Backspace} 삭제). 행 누락이 아닙니다. 수정자 누출이 5건 있습니다---\texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+Left}, \texttt{Alt+Shift+Right}도 \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+Left}, \texttt{Alt+Right} 동작으로 해결되며, 추가 Shift가 조합을 무효로 만들지 않습니다. 두 종류 모두 현재 \texttt{--print-shortcuts}의 주석 행에서만 공개됩니다. UI 직행 키는 6건(맨 \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D}, \texttt{F4}): 파서 표는 통과시키고 UI 층의 \texttt{key-pressed} 분기가 실행하며, Ctrl/Alt/Cmd와 함께면 발화하지 않지만, Shift와 함께면 발화합니다(\texttt{app.slint}의 기준은 Ctrl/Meta/Alt만 제외하고 Shift는 제외하지 않으며 대소문자를 모두 나열합니다). \texttt{H}는 맥락 의존적(일반적으로 아키텍처 핫스폿 오버레이 토글, 피아노롤 탭 안에서는 Humanize 열기)이고 \texttt{Q}는 피아노롤 탭 안에서만 Quantize를 엽니다. 우선순위: 파서 표가 먼저이고, UI 직행 키는 파서가 처리하지 않은 경우의 폴백으로만 실행됩니다. 파서 동작 두 가지를 더 등록합니다: F5/F6은 모든 수정자 조합(Cmd/Alt/Shift의 임의 혼합)에서 뷰를 전환하고(텍스트 포커스에서도 Cmd/Alt 조합은 텍스트 문을 통과해 전환되며, 맨 F5/F6은 텍스트 상자로 갑니다), 맨 \texttt{+}와 \texttt{Cmd/Ctrl++}도 확대합니다. UI 직행 키는 Shift를 함께 눌러도 발동합니다(Shift+I/H/Q/T/D 및 Shift+F4). 마지막으로 모든 \texttt{Cmd/Ctrl+} 바인딩은 모든 플랫폼에서 Ctrl과 Cmd/Super를 모두 받아들입니다---macOS의 Ctrl+S와 Windows/Linux의 Super+S가 같은 바인딩을 발동하며, 플랫폼 접기는 표시 형태만 바꿉니다.
+같은 셀의 다의성과 UI 직행 키: 별칭이 5건 있습니다---맨 \texttt{=}, \texttt{-}, \texttt{Backspace}는 병합 행이 커버합니다(\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 확대, \texttt{- / Cmd/Ctrl+-} 축소, \texttt{Delete/Backspace} 삭제). 행 누락이 아닙니다. 수정자 누출이 5건 있습니다---\texttt{Alt+Shift+S}, \texttt{Alt+Shift+1}, \texttt{Alt+Shift+2}, \texttt{Alt+Shift+←}, \texttt{Alt+Shift+→}도 \texttt{Alt+S}, \texttt{Alt+1}, \texttt{Alt+2}, \texttt{Alt+←}, \texttt{Alt+→} 동작으로 해결되며, 추가 Shift가 조합을 무효로 만들지 않습니다. 두 종류 모두 현재 \texttt{--print-shortcuts}의 주석 행에서만 공개됩니다. UI 직행 키는 6건(맨 \texttt{I}, \texttt{H}, \texttt{Q}, \texttt{T}, \texttt{D}, \texttt{F4}): 파서 표는 통과시키고 UI 층의 \texttt{key-pressed} 분기가 실행하며, Ctrl/Alt/Cmd와 함께면 발화하지 않지만, Shift와 함께면 발화합니다(\texttt{app.slint}의 기준은 Ctrl/Meta/Alt만 제외하고 Shift는 제외하지 않으며 대소문자를 모두 나열합니다). \texttt{H}는 맥락 의존적(일반적으로 아키텍처 핫스폿 오버레이 토글, 피아노롤 탭 안에서는 Humanize 열기)이고 \texttt{Q}는 피아노롤 탭 안에서만 Quantize를 엽니다. 우선순위: 파서 표가 먼저이고, UI 직행 키는 파서가 처리하지 않은 경우의 폴백으로만 실행됩니다. 파서 동작 두 가지를 더 등록합니다: F5/F6은 모든 수정자 조합(Cmd/Alt/Shift의 임의 혼합)에서 뷰를 전환하고(텍스트 포커스에서도 Cmd/Alt 조합은 텍스트 문을 통과해 전환되며, 맨 F5/F6은 텍스트 상자로 갑니다), 맨 \texttt{+}와 \texttt{Cmd/Ctrl++}도 확대합니다. UI 직행 키는 Shift를 함께 눌러도 발동합니다(Shift+I/H/Q/T/D 및 Shift+F4). 마지막으로 모든 \texttt{Cmd/Ctrl+} 바인딩은 모든 플랫폼에서 Ctrl과 Cmd/Super를 모두 받아들입니다---macOS의 Ctrl+S와 Windows/Linux의 Super+S가 같은 바인딩을 발동하며, 플랫폼 접기는 표시 형태만 바꿉니다.
 
 기본값 복원: 기본값으로 복원하거나 키 바인딩을 재설정하는 옵션이 없습니다. 키 바인딩은 \texttt{settings.json}에 저장되거나 거기서 로드되지 않습니다. 설정 파일을 삭제해도 키에 영향이 없고 다른 세트로 재설정되지도 않습니다---항상 컴파일 시점 정책 표가 적용됩니다. 스킴 차원에서도 진입점이 없습니다. 키 바인딩 스킴의 가져오기나 내보내기가 없고, 프리셋 스킴 전환도, 기본 스킴으로 복원하는 옵션도 없습니다. \texttt{--print-shortcuts}는 정책 표를 텍스트로 표준 출력에 인쇄할 뿐인 단방향 출력이며, 인쇄 결과를 다시 가져올 수 없고 앱에도 그것을 읽는 가져오기 경로가 없습니다.
 
@@ -357,7 +355,7 @@ IME 조합 상태가 아닌 일반 텍스트 입력에서는 키가 텍스트 �
 
 Tab의 세 가지 상태 모델을 명시합니다(포커스 분류는 \texttt{input.rs}의 \texttt{Focus}). (1) 메인 캔버스에 포커스가 있을 때 Tab은 세션 뷰와 편곡 뷰를 전환하고 Shift+Tab은 디바이스 랙을 엽니다(F9와 같음). (2) 텍스트 입력에 포커스가 있고 IME 조합 중이 아닐 때 Tab과 Shift+Tab은 필드 사이를 앞뒤로 이동합니다. IME 조합 중에는 키 전체가 삼켜집니다(「IME 예외」 참조). (3) 그 밖의 컨트롤(페이더, 노브, 라벨 등)에 포커스가 있을 때 맨 Tab은 포커스 시스템으로 넘어가 뷰를 전환하지 않지만, Shift+Tab은 여전히 디바이스 랙을 열며 역방향 이동이 아닙니다. 메인 창에는 모든 컨트롤을 하나씩 거치는 Tab 순서가 없습니다.
 
-노브와 페이더의 키보드 단계(먼저 컨트롤을 클릭해 포커스를 줍니다). 노브 한 단계는 범위의 1\%(범위/100)이며 위/오른쪽은 한 단계 증가, 아래/왼쪽은 한 단계 감소, PageUp/PageDown은 열 단계(범위의 10\%) 증감, Home은 최소값, End는 최대값, Enter 또는 Space는 현재값 확정입니다. 페이더는 위/아래 방향키(한 단계 0.1 dB)와 PageUp/PageDown(한 단계 1.0 dB)만 받으며 왼쪽/오른쪽 단계도 Home/End 끝 이동도 없습니다. 페이더 단계와 제한 기준은 제~\ref{ch:mixer-overview}~장에 있습니다.
+노브와 페이더의 키보드 단계(먼저 컨트롤을 클릭해 포커스를 줍니다). 노브 한 단계는 범위의 1\%(범위/100)이며 ↑/→는 한 단계 증가, ↓/←는 한 단계 감소, PageUp/PageDown은 열 단계(범위의 10\%) 증감, Home은 최소값, End는 최대값, Enter 또는 Space는 현재값 확정입니다. 페이더는 ↑/↓ 방향키(한 단계 0.1 dB)와 PageUp/PageDown(한 단계 1.0 dB)만 받으며 ←/→ 단계도 Home/End 끝 이동도 없습니다. 페이더 단계와 제한 기준은 제~\ref{ch:mixer-overview}~장에 있습니다.
 
 대화상자의 키보드 동작은 통일되어 있지 않습니다. 모두 같다고 가정하지 마십시오. 일부 모달 대화상자는 자체 Tab 포커스 트랩(Tab/Shift+Tab이 상자 안을 순환)을 가지고 Esc로 닫힙니다. 휴머나이즈, 오디오 설정, 내보내기, 사운드 라이브러리 등입니다. 다른 것들은 Esc로만 닫히고 Tab 트랩이 없습니다. 위상 정렬, OTCP, drum-pattern(드럼 패턴) 대화상자 등입니다. 도움말, 프리셋 라이브러리, 플러그인 패널에는 자체 Tab 트랩도 Esc 처리도 없어 키보드로 닫는 경로는 각 버튼과 전역 단축키가 제공하는 것뿐입니다.
 

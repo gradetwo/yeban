@@ -18,7 +18,7 @@ Yeban（夜半）には唯一の権威あるショートカット\index{ショ�
 本章は記憶の助けとしてよく使うキーをワークフロー別に整理したものであり、第2の権威表ではない。
 全一覧および実装状況については、アプリ内のショートカット一覧を参照されたい。
 
-行の集合は異なる。アプリ内パネルは 92 行（ポリシー表の 86 バインド＋UI 層直達 6 行：I、H、Q、T、D、F4）を表示する。一方 \texttt{--print-shortcuts} の出力は、まずポリシー表 86 行、次に同格表記と後述の修飾キー漏れのコメントブロック、最後に直達 6 キーの独立セクションを並べる。出力のコメントブロックには修飾キー漏れが 5 件登録されているが、アプリ内パネルにはこの一覧は表示されない。Shift を余分に押しても Alt 版に一致する——\texttt{Alt+Shift+S}（デバイススタックタブ、\texttt{Alt+S} と同じ）、\texttt{Alt+Shift+1}（Session ビュー）、\texttt{Alt+Shift+2}（Arrangement ビュー）、\texttt{Alt+Shift+Left}（選択を 1 tick 左へ）、\texttt{Alt+Shift+Right}（選択を 1 tick 右へ）。これはパーサーの既存の挙動であり、別途登録されたバインドではない。
+行の集合は異なる。アプリ内パネルは 92 行（ポリシー表の 86 バインド＋UI 層直達 6 行：I、H、Q、T、D、F4）を表示する。一方 \texttt{--print-shortcuts} の出力は、まずポリシー表 86 行、次に同格表記と後述の修飾キー漏れのコメントブロック、最後に直達 6 キーの独立セクションを並べる。出力のコメントブロックには修飾キー漏れが 5 件登録されているが、アプリ内パネルにはこの一覧は表示されない。Shift を余分に押しても Alt 版に一致する——\texttt{Alt+Shift+S}（デバイススタックタブ、\texttt{Alt+S} と同じ）、\texttt{Alt+Shift+1}（Session ビュー）、\texttt{Alt+Shift+2}（Arrangement ビュー）、\texttt{Alt+Shift+←}（選択を 1 tick 左へ）、\texttt{Alt+Shift+→}（選択を 1 tick 右へ）。これはパーサーの既存の挙動であり、別途登録されたバインドではない。
 
 \section{アプリ内ヘルプと共有するポリシー表}
 
@@ -41,7 +41,7 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 
 \section{ワークフロー別のよく使うキー}
 
-以下のキーはポリシー表 SHORTCUTS と界面層直達キー UI_SHORTCUTS に由来し、作業を進める順にまとめている。界面層直達キーは全部で 6 つ：I、H、Q、T、D、F4 で、いずれもポリシー表の項目ではない。
+以下のキーはポリシー表 SHORTCUTS と界面層直達キー UI_SHORTCUTS に由来し、作業を進める順にまとめている。界面層直達キーは全部で 6 つ：I、H、Q、T、D、F4 で、いずれもポリシー表の項目ではない。ここに挙げていないキーは、アプリ内クイックリファレンス（92 行）に従ってください。
 
 \subsection{プロジェクトと編集}
 
@@ -116,8 +116,6 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
   \item[Cmd/Ctrl+Shift+H] タイムマシン。
   \item[Esc] コマンドパレット／ホットスポットオーバーレイを閉じる。
   \item[F1/Ctrl+Q] 未割り当て：ヘルプを開かず、アプリも終了しません。
-  \item \texttt{[} メインに固定（もう一度押しても変わりません）
-  \item \texttt{]} AI 提案ブランチに固定（もう一度押しても変わりません）
   \item[\texttt{[}] メインラインをブラインド試聴
   \item[\texttt{]}] AI 提案ブランチをブラインド試聴
 \end{description}
@@ -140,7 +138,7 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 本文ですでに説明したキーも参照しやすさのため再掲します。
 
 \begin{longtable}{@{}p{4.5cm}p{10.2cm}@{}}
-\caption{この章の常用 44 キー（ポリシー表 43 件 + 界面層直達キー T 1 件）}\label{tab:ch09-common}\\
+\caption{この章の常用 44 キー（ポリシー表 86 件から選んだ 43 件 + 界面層直達キー T 1 件、計 44 件）}\label{tab:ch09-common}\\
 \toprule
 キー & 動作 \\
 \midrule
@@ -272,9 +270,9 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 
 実行時のショートカット競合検出・通知は現時点で存在しません。アプリ内パネルと \texttt{--print-shortcuts} のどのバインド行にも競合フィールドはなく、使用済みの組み合わせを押しても通知は出ず、再割り当ても提案されません。上記の Shift+Tab 回避の注記はマニュアル上の静的な説明であり、実行時の通知ではありません。
 
-同一セルの多義と UI 直達キー：別名が 3 件あります——素の \texttt{=}、\texttt{-}、\texttt{Backspace} は統合行でカバーされます（\texttt{= / Cmd/Ctrl+=} 拡大、\texttt{- / Cmd/Ctrl+-} 縮小、\texttt{Delete/Backspace} 削除）。行の欠落ではありません。修飾漏れが 5 件あります——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} も \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} の動作に解決され、余分な Shift で組み合わせは無効になりません。どちらも現在は \texttt{--print-shortcuts} のコメント行でのみ開示されています。UI 直達キーは 6 件（素の \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表は素通しし、UI 層の \texttt{key-pressed} 分岐が実行します。Ctrl/Alt/Cmd 併用では発火しませんが、Shift 併用では発火します（\texttt{app.slint} のしきい値は Ctrl/Meta/Alt のみを除外し、Shift は除外されず、大文字・小文字の両方が並記されています）。\texttt{H} は文脈依存（通常はアーキテクチャ・ホットスポット表示の切替、ピアノロールタブ内では Humanize を開く）、\texttt{Q} はピアノロールタブ内でのみ Quantize を開きます。優先順位：解析表が先で、UI 直達キーは解析表が処理しなかった場合のフォールバックとしてのみ実行されます。
+同一セルの多義と UI 直達キー：別名が 3 件あります——素の \texttt{=}、\texttt{-}、\texttt{Backspace} は統合行でカバーされます（\texttt{= / Cmd/Ctrl+=} 拡大、\texttt{- / Cmd/Ctrl+-} 縮小、\texttt{Delete/Backspace} 削除）。行の欠落ではありません。修飾漏れが 5 件あります——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+←}、\texttt{Alt+Shift+→} も \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+←}、\texttt{Alt+→} の動作に解決され、余分な Shift で組み合わせは無効になりません。どちらも現在は \texttt{--print-shortcuts} のコメント行でのみ開示されています。UI 直達キーは 6 件（素の \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表は素通しし、UI 層の \texttt{key-pressed} 分岐が実行します。Ctrl/Alt/Cmd 併用では発火しませんが、Shift 併用では発火します（\texttt{app.slint} のしきい値は Ctrl/Meta/Alt のみを除外し、Shift は除外されず、大文字・小文字の両方が並記されています）。\texttt{H} は文脈依存（通常はアーキテクチャ・ホットスポット表示の切替、ピアノロールタブ内では Humanize を開く）、\texttt{Q} はピアノロールタブ内でのみ Quantize を開きます。優先順位：解析表が先で、UI 直達キーは解析表が処理しなかった場合のフォールバックとしてのみ実行されます。
 
-同一セルの多義と UI 直達キー：別名が 5 件あります——素の \texttt{=}、\texttt{-}、\texttt{Backspace} は統合行でカバーされます（\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 拡大、\texttt{- / Cmd/Ctrl+-} 縮小、\texttt{Delete/Backspace} 削除）。行の欠落ではありません。修飾漏れが 5 件あります——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+Left}、\texttt{Alt+Shift+Right} も \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+Left}、\texttt{Alt+Right} の動作に解決され、余分な Shift で組み合わせは無効になりません。どちらも現在は \texttt{--print-shortcuts} のコメント行でのみ開示されています。UI 直達キーは 6 件（素の \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表は素通しし、UI 層の \texttt{key-pressed} 分岐が実行します。Ctrl/Alt/Cmd 併用では発火しませんが、Shift 併用では発火します（\texttt{app.slint} のしきい値は Ctrl/Meta/Alt のみを除外し、Shift は除外されず、大文字・小文字の両方が並記されています）。\texttt{H} は文脈依存（通常はアーキテクチャ・ホットスポット表示の切替、ピアノロールタブ内では Humanize を開く）、\texttt{Q} はピアノロールタブ内でのみ Quantize を開きます。優先順位：解析表が先で、UI 直達キーは解析表が処理しなかった場合のフォールバックとしてのみ実行されます。 パーサの挙動をさらに2件登録する：F5/F6 はあらゆる修飾キーの組み合わせ（Cmd/Alt/Shift の任意の混在）でビューを切り替える（テキストフォーカス時も Cmd/Alt を伴う組み合わせはテキスト門を通過して切り替わり、素の F5/F6 はテキストボックスへ渡る）。素の \texttt{+} と \texttt{Cmd/Ctrl++} も拡大する。UI 直達キーは Shift 同時押しでも発火する（Shift+I/H/Q/T/D および Shift+F4）。最後に、すべての \texttt{Cmd/Ctrl+} バインドはどのプラットフォームでも Ctrl と Cmd/Super の両方を受け付ける——macOS の Ctrl+S も Windows/Linux の Super+S も同じバインドを発火し、プラットフォーム折りたたみは表示形だけを変える。
+同一セルの多義と UI 直達キー：別名が 5 件あります——素の \texttt{=}、\texttt{-}、\texttt{Backspace} は統合行でカバーされます（\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 拡大、\texttt{- / Cmd/Ctrl+-} 縮小、\texttt{Delete/Backspace} 削除）。行の欠落ではありません。修飾漏れが 5 件あります——\texttt{Alt+Shift+S}、\texttt{Alt+Shift+1}、\texttt{Alt+Shift+2}、\texttt{Alt+Shift+←}、\texttt{Alt+Shift+→} も \texttt{Alt+S}、\texttt{Alt+1}、\texttt{Alt+2}、\texttt{Alt+←}、\texttt{Alt+→} の動作に解決され、余分な Shift で組み合わせは無効になりません。どちらも現在は \texttt{--print-shortcuts} のコメント行でのみ開示されています。UI 直達キーは 6 件（素の \texttt{I}、\texttt{H}、\texttt{Q}、\texttt{T}、\texttt{D}、\texttt{F4}）：解析表は素通しし、UI 層の \texttt{key-pressed} 分岐が実行します。Ctrl/Alt/Cmd 併用では発火しませんが、Shift 併用では発火します（\texttt{app.slint} のしきい値は Ctrl/Meta/Alt のみを除外し、Shift は除外されず、大文字・小文字の両方が並記されています）。\texttt{H} は文脈依存（通常はアーキテクチャ・ホットスポット表示の切替、ピアノロールタブ内では Humanize を開く）、\texttt{Q} はピアノロールタブ内でのみ Quantize を開きます。優先順位：解析表が先で、UI 直達キーは解析表が処理しなかった場合のフォールバックとしてのみ実行されます。 パーサの挙動をさらに2件登録する：F5/F6 はあらゆる修飾キーの組み合わせ（Cmd/Alt/Shift の任意の混在）でビューを切り替える（テキストフォーカス時も Cmd/Alt を伴う組み合わせはテキスト門を通過して切り替わり、素の F5/F6 はテキストボックスへ渡る）。素の \texttt{+} と \texttt{Cmd/Ctrl++} も拡大する。UI 直達キーは Shift 同時押しでも発火する（Shift+I/H/Q/T/D および Shift+F4）。最後に、すべての \texttt{Cmd/Ctrl+} バインドはどのプラットフォームでも Ctrl と Cmd/Super の両方を受け付ける——macOS の Ctrl+S も Windows/Linux の Super+S も同じバインドを発火し、プラットフォーム折りたたみは表示形だけを変える。
 
 既定への復元：既定に戻す、またはキー割り当てをリセットするオプションはありません。キー割り当ては \texttt{settings.json} に保存も読み込みもされません。設定ファイルを削除してもキーには影響せず、別のセットにリセットされることもありません——常にコンパイル時ポリシー表が使われます。 スキームの面でも入口はありません。キー割り当てスキームのインポートやエクスポートはなく、プリセットスキームの切り替えも、既定スキームへの復元オプションもありません。\texttt{--print-shortcuts} はポリシー表をテキストとして標準出力に印字するだけの一方向出力で、印字結果を読み戻すことはできず、アプリにもそれを読むインポート経路はありません。
 
@@ -375,7 +373,7 @@ Shift+Tab は逆向きに移動し、Esc は保存せずにダイアログを閉
 
 Tab の三態モデルを明示します（フォーカス分類は \texttt{input.rs} の \texttt{Focus}）。(1) メインキャンバスにフォーカスがあるとき、Tab は Session ビューと Arrangement ビューを切り替え、Shift+Tab はデバイスラックを開きます（F9 と同じ）。(2) テキスト入力にフォーカスがあり IME 合成中でないとき、Tab と Shift+Tab はフィールド間を前後に移動します。IME 合成中はキー全体が飲み込まれます（「IME の例外」参照）。(3) その他のコントロール（フェーダー、ノブ、ラベルなど）にフォーカスがあるとき、裸の Tab はフォーカスシステムに渡されビューは切り替わりませんが、Shift+Tab は依然としてデバイスラックを開き、逆方向の移動ではありません。メインウィンドウには全コントロールを一つずつ辿る Tab 順序はありません。
 
-ノブとフェーダーのキーボードステップ（まずコントロールをクリックしてフォーカスします）。ノブの1ステップはレンジの 1\%（レンジ/100）で、上／右で1ステップ増、下／左で1ステップ減、PageUp/PageDown で10ステップ（レンジの 10\%）増減、Home で最小値、End で最大値、Enter または Space で現在値を確定します。フェーダーは上下方向キー（1ステップ 0.1 dB）と PageUp/PageDown（1ステップ 1.0 dB）だけを受け付け、左右方向キーのステップも Home/End の端へのジャンプもありません。フェーダーのステップとクランプの口径は第~\ref{ch:mixer-overview}~章にあります。
+ノブとフェーダーのキーボードステップ（まずコントロールをクリックしてフォーカスします）。ノブの1ステップはレンジの 1\%（レンジ/100）で、↑／→ で1ステップ増、↓／← で1ステップ減、PageUp/PageDown で10ステップ（レンジの 10\%）増減、Home で最小値、End で最大値、Enter または Space で現在値を確定します。フェーダーは ↑/↓ 方向キー（1ステップ 0.1 dB）と PageUp/PageDown（1ステップ 1.0 dB）だけを受け付け、←/→ 方向キーのステップも Home/End の端へのジャンプもありません。フェーダーのステップとクランプの口径は第~\ref{ch:mixer-overview}~章にあります。
 
 ダイアログのキーボード動作は統一されていません。すべて同じだと思わないでください。一部のモーダルダイアログは自前の Tab フォーカストラップ（Tab/Shift+Tab が框内を循環）を持ち Esc で閉じます。人性化（Humanize）、オーディオ設定、書き出し、サウンドライブラリなどです。別のものは Esc で閉じるだけで Tab トラップがありません。位相合わせ、OTCP、drum-pattern（ドラムパターン）ダイアログなどです。ヘルプ、プリセットライブラリ、プラグインパネルには自前の Tab トラップも Esc 処理もなく、キーボードで閉じる経路は各ボタンとグローバルショートカットが提供するものだけです。
 
