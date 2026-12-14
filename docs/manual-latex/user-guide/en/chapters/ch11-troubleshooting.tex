@@ -304,7 +304,7 @@ Six audio keys are available when you edit \texttt{settings.json} by hand (excep
 
 Encoding: the settings file must be UTF-8 without a BOM; a file carrying a UTF-8 BOM fails to parse as a whole and is treated as corrupt --- defaults come back and the original file is renamed to \texttt{.corrupt-<milliseconds>} (\texttt{load\_from} in \texttt{settings.rs}). The writer always emits BOM-free UTF-8 with LF line endings (\texttt{save\_to}); keep that encoding when you edit and save by hand.
 
-Unknown keys (including a hand-added \texttt{shortcuts}) are silently ignored when parsing and dropped the next time settings are saved, with no conflict prompt; hand-editing \texttt{settings.json} can only change existing keys and cannot add features by adding keys.
+Unknown keys (including a hand-added \texttt{shortcuts}) are named in a warning, ignored, and deleted the next time settings are saved; hand-editing \texttt{settings.json} can only change existing keys and cannot add features by adding keys.
 
 \subsection{Windows firewall and antivirus}
 
@@ -439,7 +439,7 @@ Minimum verification and CI verdict & \texttt{troubleshoot-verification} \\
 Reproduce "no sound": mute a track then unmute it, bypass then restore an effect, auditioning after each step and naming which step restored sound; then export a diagnostic bundle and confirm it is a diagnostic file, not the piece; finally run the minimum verification set in a low-memory environment and record the unrunnable items honestly as \texttt{not\_run}.
 \end{exercise}
 
-\paragraph{Hand-editing the settings file: unknown keys are dropped silently} The settings file is JSON and only implemented keys are read: an unknown key you add (for example \texttt{autosave\_interval}) has no effect and is removed entirely by the next settings write, with no prompt and no error. To change the auto-save interval set \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) and restart. If the settings file itself is damaged, the original is first backed up beside it as \texttt{settings.json.corrupt-<millis>} and then rebuilt; those backups only accumulate, so delete them yourself when needed.
+\paragraph{Hand-editing the settings file: unknown keys are named in a warning and deleted} The settings file is JSON and only implemented keys are read: an unknown key you add (for example \texttt{autosave\_interval}) has no effect, is named in a warning, and is removed entirely by the next settings write. To change the auto-save interval set \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) and restart. If the settings file itself is damaged, the original is first backed up beside it as \texttt{settings.json.corrupt-<millis>} and then rebuilt; those backups only accumulate, so delete them yourself when needed.
 
 \section*{Further Reading}
 \begin{itemize}

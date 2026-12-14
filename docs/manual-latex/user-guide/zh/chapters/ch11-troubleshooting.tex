@@ -284,7 +284,7 @@ Windows 上若错误文本里带可识别的 HRESULT，原因会细到下面七�
 
 编码口径：设置文件须是不带 BOM 的 UTF-8；带 UTF-8 BOM 的文件会让整份 JSON 解析失败，按「损坏」处理——整份回落默认设置，原文件改名备份为 \texttt{.corrupt-<毫秒>}（\texttt{settings.rs} 的 \texttt{load\_from}）。写侧恒写无 BOM 的 UTF-8、行尾 LF（\texttt{save\_to}）；手改后另存也请保持这一编码。
 
-未知键（含手加的 \texttt{shortcuts}）在解析时被静默忽略，下次保存设置时被丢弃，不会给出冲突提示；手改 \texttt{settings.json} 只能改已有键，不能靠加键新增功能。
+未知键（含手加的 \texttt{shortcuts}）会被具名告警、忽略，并在下次保存设置时删除；手改 \texttt{settings.json} 只能改已有键，不能靠加键新增功能。
 
 \subsection{Windows 防火墙与杀毒软件}
 
@@ -414,7 +414,7 @@ MCP 错误码有三层口径，不要混读：代码 \texttt{ErrorCode} 的 \tex
 复现一次「无声」：把某轨静音后再取消静音、旁通再恢复一个效果器，每步都试听并说出是哪一步恢复了声音；然后导出一次诊断报告包，确认它是诊断文件而不是作品音频；最后在低内存环境下跑一遍最小验证集，把无法运行的项如实记为 not\_run。
 \end{exercise}
 
-\paragraph{手改设置文件：未知键会被静默丢弃} 设置文件是 JSON，应用只读已实现的键：手加的未知键（例如 \texttt{autosave\_interval}）不会生效，下一次保存设置时被整条删除，不提示也不报错。要改自动保存间隔请设环境变量 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}（别名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL}），改后重启生效。设置文件本身损坏时，原文件先备份成同目录的 \texttt{settings.json.corrupt-<毫秒>} 再重建；这些备份只增不减，需要时自己清理。
+\paragraph{手改设置文件：未知键会被具名告警并删除} 设置文件是 JSON，应用只读已实现的键：手加的未知键（例如 \texttt{autosave\_interval}）不会生效，会被具名告警并在下一次保存设置时整条删除。要改自动保存间隔请设环境变量 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}（别名 \texttt{YEBAN\_AUTOSAVE\_INTERVAL}），改后重启生效。设置文件本身损坏时，原文件先备份成同目录的 \texttt{settings.json.corrupt-<毫秒>} 再重建；这些备份只增不减，需要时自己清理。
 
 \section*{延伸阅读}
 \begin{itemize}

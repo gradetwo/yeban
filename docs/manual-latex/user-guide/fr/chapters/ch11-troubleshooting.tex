@@ -313,7 +313,7 @@ Six clés audio sont disponibles si vous éditez \texttt{settings.json} à la ma
 
 Encodage : le fichier de réglages doit être en UTF-8 sans BOM ; un fichier portant un BOM UTF-8 ne s'analyse pas du tout et est traité comme corrompu --- les réglages par défaut reviennent et le fichier d'origine est renommé en \texttt{.corrupt-<millisecondes>} (\texttt{load\_from} dans \texttt{settings.rs}). L'écriture produit toujours de l'UTF-8 sans BOM avec des fins de ligne LF (\texttt{save\_to}) ; gardez cet encodage quand vous éditez à la main.
 
-Les clés inconnues (y compris un \texttt{shortcuts} ajouté à la main) sont ignorées en silence à l'analyse et abandonnées au prochain enregistrement des paramètres, sans avertissement de conflit ; modifier \texttt{settings.json} à la main ne peut changer que les clés existantes, pas ajouter de fonctions par de nouvelles clés.
+Les clés inconnues (y compris un \texttt{shortcuts} ajouté à la main) sont nommées dans un avertissement, ignorées, puis supprimées à la sauvegarde suivante des réglages ; modifier \texttt{settings.json} à la main ne peut changer que les clés existantes et n'ajoute aucune fonction par ajout de clés.
 
 \subsection{Pare-feu et antivirus Windows}
 
@@ -456,7 +456,7 @@ de vérifications dans un environnement à faible mémoire et consignez honnête
 éléments impossibles à exécuter comme \texttt{not\_run}.
 \end{exercise}
 
-\paragraph{Modifier le fichier de réglages à la main : les clés inconnues sont supprimées en silence} Le fichier de réglages est du JSON et seules les clés implémentées sont lues : une clé inconnue que vous ajoutez (par exemple \texttt{autosave\_interval}) reste sans effet et la prochaine écriture des réglages la supprime entièrement, sans avertissement ni erreur. Pour changer l'intervalle d'enregistrement automatique, définissez \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) puis redémarrez. Si le fichier de réglages lui-même est endommagé, l'original est d'abord sauvegardé à côté sous \texttt{settings.json.corrupt-<millis>} puis reconstruit ; ces sauvegardes ne font que s'accumuler, supprimez-les vous-même au besoin.
+\paragraph{Modifier le fichier de réglages à la main : les clés inconnues sont nommées dans un avertissement et supprimées} Le fichier de réglages est en JSON et seules les clés implémentées sont lues : une clé inconnue ajoutée à la main (par exemple \texttt{autosave\_interval}) reste sans effet, est nommée dans un avertissement et disparaît entièrement à la prochaine écriture des réglages. Pour changer l'intervalle de sauvegarde automatique, définissez \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) et redémarrez. Si le fichier de réglages lui-même est endommagé, l'original est d'abord sauvegardé à côté sous \texttt{settings.json.corrupt-<millisecondes>} puis reconstruit ; ces sauvegardes ne font que s'accumuler, supprimez-les vous-même au besoin.
 
 \section*{Lectures complémentaires}
 \begin{itemize}

@@ -306,7 +306,7 @@ Sechs Audio-Schlüssel stehen zur Verfügung, wenn Sie \texttt{settings.json} vo
 
 Kodierung: Die Einstellungsdatei muss UTF-8 ohne BOM sein; eine Datei mit UTF-8-BOM lässt sich als Ganzes nicht einlesen und gilt als beschädigt --- es gelten die Standardeinstellungen, und die Originaldatei wird nach \texttt{.corrupt-<Millisekunden>} umbenannt (\texttt{load\_from} in \texttt{settings.rs}). Die Schreibseite schreibt immer UTF-8 ohne BOM mit LF-Zeilenenden (\texttt{save\_to}); behalten Sie diese Kodierung beim manuellen Bearbeiten bei.
 
-Unbekannte Schlüssel (einschließlich eines von Hand hinzugefügten \texttt{shortcuts}) werden beim Einlesen still ignoriert und beim nächsten Speichern der Einstellungen verworfen, ohne Konflikthinweis; durch Bearbeiten von \texttt{settings.json} lassen sich nur vorhandene Schlüssel ändern, keine Funktionen durch neue Schlüssel hinzufügen.
+Unbekannte Schlüssel (einschließlich eines von Hand hinzugefügten \texttt{shortcuts}) werden namentlich gewarnt, ignoriert und beim nächsten Speichern der Einstellungen gelöscht; von Hand lässt sich in \texttt{settings.json} nur Bestehendes ändern, neue Funktionen entstehen durch Hinzufügen von Schlüsseln nicht.
 
 \subsection{Windows-Firewall und Virenscanner}
 
@@ -443,7 +443,7 @@ Minimale Verifikation und CI-Urteil & \texttt{troubleshoot-verification} \\
 
 \paragraph{Praktische Übung} Reproduzieren Sie „kein Ton“: Schalten Sie eine Spur stumm und wieder hörbar, umgehen und stellen Sie einen Effekt wieder her, hören Sie nach jedem Schritt hin und benennen Sie, welcher Schritt den Ton zurückbrachte; exportieren Sie dann ein Diagnosepaket und bestätigen Sie, dass es eine Diagnosedatei und nicht das Stück ist; führen Sie schließlich den minimalen Verifikationssatz in einer speicherarmen Umgebung aus und halten Sie die nicht lauffähigen Punkte ehrlich als \texttt{not\_run} fest.
 
-\paragraph{Einstellungsdatei von Hand ändern: unbekannte Schlüssel werden still verworfen} Die Einstellungsdatei ist JSON, und gelesen werden nur implementierte Schlüssel: ein selbst hinzugefügter unbekannter Schlüssel (etwa \texttt{autosave\_interval}) bleibt wirkungslos und wird beim nächsten Schreiben der Einstellungen vollständig entfernt, ohne Hinweis und ohne Fehler. Um das Autospeicherungsintervall zu ändern, setzen Sie \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (Alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) und starten neu. Ist die Einstellungsdatei selbst beschädigt, wird das Original zuerst daneben als \texttt{settings.json.corrupt-<millis>} gesichert und dann neu aufgebaut; diese Sicherungen sammeln sich nur an, löschen Sie sie bei Bedarf selbst.
+\paragraph{Einstellungsdatei von Hand ändern: unbekannte Schlüssel werden namentlich gewarnt und gelöscht} Die Einstellungsdatei ist JSON und nur implementierte Schlüssel werden gelesen: Ein von Hand hinzugefügter unbekannter Schlüssel (zum Beispiel \texttt{autosave\_interval}) wirkt nicht, wird namentlich gewarnt und beim nächsten Schreiben der Einstellungen ganz entfernt. Zum Ändern des Autospeicher-Intervalls setzen Sie \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (Alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) und starten neu. Ist die Einstellungsdatei selbst beschädigt, wird das Original zuerst daneben als \texttt{settings.json.corrupt-<Millisekunden>} gesichert und dann neu aufgebaut; diese Sicherungen wachsen nur, löschen Sie sie bei Bedarf selbst.
 
 \section*{Weiterführende Literatur}
 \begin{itemize}

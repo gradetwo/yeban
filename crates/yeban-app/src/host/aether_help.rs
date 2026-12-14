@@ -7396,6 +7396,28 @@ pub fn wire_plugin_panel(ui: &MainWindow, port: Option<Rc<UndoPort>>) -> PluginL
     load_state
 }
 
+/// 窗口关闭请求的处置（T-FIX-2019430 / 审计183 F1）。
+///
+/// Slint 的 `CloseRequestResponse::HideWindow` 只隐藏窗口、不退出事件循环，
+/// 而本应用无系统托盘，隐藏后无还原入口：clean 关闭若只返回 `HideWindow`，
+/// 进程便后台常驻。故 clean 必须先走 `quit_now` 真退出，再返回 `HideWindow`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CloseRequestAction {
+    /// 录音未完成或有未保存改动：保持窗口显示（脏时另开三选确认）。
+    KeepShown,
+    /// clean：`quit_now` 真退出后隐藏窗口。
+    QuitAndHide,
+}
+
+/// 关闭处置纯判定：录音未收尾或有未保存改动一律保留窗口，clean 才退出。
+fn close_request_action(recording_finished: bool, dirty: bool) -> CloseRequestAction {
+    if recording_finished && !dirty {
+        CloseRequestAction::QuitAndHide
+    } else {
+        CloseRequestAction::KeepShown
+    }
+}
+
 /// 装配退出保护的保存点与三选出口（详见上方模块级说明）。
 pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
     let saved = Rc::new(crate::dirty_guard::SavedHead::new());
@@ -7409,7 +7431,11 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
         wait_for_in_flight_save();
         cancel_and_wait_wav_export(); // ⭐ T-FIX-2003176：三选退出与窗口关闭也必须先取消并 join 分轨 worker；
         let _ = cancel_and_wait_stems_export();
-        let _ = slint::quit_event_loop();
+        if let Err(err) = slint::quit_event_loop() {
+            // 窗口此时已隐藏（或正要隐藏），toast 不可见：与 app-quit 分支
+            // 同措辞改走日志响亮，绝不静默后台常驻。
+            eprintln!("[yeban-app] [退出] 事件循环未退出：{err}");
+        }
     };
 
     {
@@ -7465,21 +7491,32 @@ pub fn wire_quit_guard(ui: &MainWindow, port: &Rc<UndoPort>) {
     {
         let w = weak.clone();
         let p = Rc::clone(port);
+        let exit = quit_now;
         ui.window().on_close_requested(move || {
-            if let Some(ui) = w.upgrade() {
-                if !finish_recording_before_exit(&ui) {
-                    return slint::CloseRequestResponse::KeepWindowShown;
+            // 窗口已不存在时无可保留，按 clean 真退出处理。
+            let action = match w.upgrade() {
+                Some(ui) => {
+                    let recording_finished = finish_recording_before_exit(&ui);
+                    let dirty = if recording_finished {
+                        crate::dirty_guard::set_current_fingerprint(p.fingerprint());
+                        crate::dirty_guard::current_is_dirty(p.display().head)
+                    } else {
+                        false
+                    };
+                    if dirty {
+                        ui.set_quit_confirm_open(true);
+                    }
+                    close_request_action(recording_finished, dirty)
                 }
-                crate::dirty_guard::set_current_fingerprint(p.fingerprint());
-                if crate::dirty_guard::current_is_dirty(p.display().head) {
-                    ui.set_quit_confirm_open(true);
-                    return slint::CloseRequestResponse::KeepWindowShown;
+                None => CloseRequestAction::QuitAndHide,
+            };
+            match action {
+                CloseRequestAction::KeepShown => slint::CloseRequestResponse::KeepWindowShown,
+                CloseRequestAction::QuitAndHide => {
+                    exit();
+                    slint::CloseRequestResponse::HideWindow
                 }
             }
-            wait_for_in_flight_save();
-            cancel_and_wait_wav_export();
-            let _ = cancel_and_wait_stems_export();
-            slint::CloseRequestResponse::HideWindow
         });
     }
 }
@@ -7653,5 +7690,37 @@ mod freeze_feedback_tests {
                 "非 key: token 必须响亮拒绝：{text:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod close_request_tests {
+    use super::*;
+
+    /// T-FIX-2019430（审计183 F1）：clean 关闭必须走 quit 路径真退出，
+    /// 只返回 HideWindow 会让无托盘的进程后台常驻。
+    #[test]
+    fn clean_close_request_quits_and_hides() {
+        assert_eq!(
+            close_request_action(true, false),
+            CloseRequestAction::QuitAndHide
+        );
+    }
+
+    /// 录音未完成 / 有未保存改动两分支仍 KeepWindowShown 且不 quit。
+    #[test]
+    fn unfinished_recording_or_dirty_close_keeps_window_shown() {
+        assert_eq!(
+            close_request_action(false, false),
+            CloseRequestAction::KeepShown
+        );
+        assert_eq!(
+            close_request_action(false, true),
+            CloseRequestAction::KeepShown
+        );
+        assert_eq!(
+            close_request_action(true, true),
+            CloseRequestAction::KeepShown
+        );
     }
 }

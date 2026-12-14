@@ -276,7 +276,7 @@ Windows에서 오류 텍스트에 식별 가능한 HRESULT가 있으면 원인�
 
 인코딩 기준: 설정 파일은 BOM 없는 UTF-8이어야 합니다. UTF-8 BOM이 붙은 파일은 전체 해석이 실패해 '손상'으로 처리되며——기본 설정으로 돌아가고 원본 파일은 \texttt{.corrupt-<밀리초>}로 이름이 바뀝니다(\texttt{settings.rs}의 \texttt{load\_from}). 쓰기 쪽은 항상 BOM 없는 UTF-8에 LF 줄바꿈입니다(\texttt{save\_to}). 직접 편집해 저장할 때도 이 인코딩을 유지하십시오.
 
-알 수 없는 키(직접 추가한 \texttt{shortcuts} 포함)는 파싱할 때 조용히 무시되고 다음 설정 저장 때 버려지며, 충돌 안내는 나오지 않습니다. \texttt{settings.json}을 직접 편집해서는 기존 키만 바꿀 수 있고, 키를 추가해 기능을 늘릴 수는 없습니다.
+알 수 없는 키(직접 추가한 \texttt{shortcuts} 포함)는 이름을 들어 경고하고, 무시하며, 다음 설정 저장 때 삭제합니다. \texttt{settings.json}을 직접 편집해 바꿀 수 있는 것은 기존 키뿐이며 키를 더해도 기능이 늘지 않습니다.
 
 \subsection{Windows 방화벽과 백신}
 
@@ -397,7 +397,7 @@ MCP 오류 코드에는 세 층의 기준이 있으니 섞어 읽지 마십시�
 
 \paragraph{실습} "소리 없음"을 재현한다: 한 트랙을 음소거했다가 해제하고, 이펙트를 바이패스했다가 복원하면서 각 단계 뒤에 청취하고 어느 단계에서 소리가 돌아왔는지 말한다. 그다음 진단 번들을 내보내 그것이 작품이 아닌 진단 파일임을 확인한다. 마지막으로 저메모리 환경에서 최소 검증 집합을 실행하고 실행 불가 항목을 \texttt{not\_run}으로 솔직히 기록한다.
 
-\paragraph{설정 파일 직접 편집: 알 수 없는 키는 조용히 버려진다} 설정 파일은 JSON이며 읽는 것은 구현된 키뿐입니다. 직접 넣은 알 수 없는 키(예: \texttt{autosave\_interval})는 효력이 없고 다음 설정 쓰기에서 통째로 삭제되며, 알림도 오류도 없습니다. 자동 저장 간격을 바꾸려면 환경 변수 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}(별칭 \texttt{YEBAN\_AUTOSAVE\_INTERVAL})를 설정하고 다시 시작하십시오. 설정 파일 자체가 손상되면 원본을 같은 디렉터리에 \texttt{settings.json.corrupt-<밀리초>}로 백업한 뒤 다시 만듭니다. 이 백업은 쌓이기만 하므로 필요하면 직접 지우십시오.
+\paragraph{설정 파일 직접 편집: 알 수 없는 키는 이름을 들어 경고하고 삭제합니다} 설정 파일은 JSON이며 구현된 키만 읽습니다. 직접 추가한 알 수 없는 키(예: \texttt{autosave\_interval})는 효과가 없고, 이름을 들어 경고하며, 다음 설정 쓰기 때 통째로 삭제됩니다. 자동 저장 간격을 바꾸려면 환경 변수 \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS}(별칭 \texttt{YEBAN\_AUTOSAVE\_INTERVAL})를 설정하고 다시 시작하십시오. 설정 파일 자체가 손상되면 원본을 먼저 같은 디렉터리에 \texttt{settings.json.corrupt-<밀리초>}로 백업한 뒤 다시 만듭니다. 이 백업은 쌓이기만 하므로 필요할 때 직접 지우십시오.
 
 \section*{참고 자료}
 \begin{itemize}

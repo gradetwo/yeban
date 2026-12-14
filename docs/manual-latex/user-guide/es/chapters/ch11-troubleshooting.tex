@@ -308,7 +308,7 @@ Hay seis claves de audio disponibles si editas \texttt{settings.json} a mano (sa
 
 Codificación: el archivo de ajustes debe ser UTF-8 sin BOM; un archivo con BOM UTF-8 no se analiza entero y se trata como dañado --- vuelven los valores predeterminados y el archivo original se renombra a \texttt{.corrupt-<milisegundos>} (\texttt{load\_from} en \texttt{settings.rs}). La escritura siempre produce UTF-8 sin BOM con finales de línea LF (\texttt{save\_to}); mantén esa codificación al editar y guardar a mano.
 
-Las claves desconocidas (incluida una \texttt{shortcuts} añadida a mano) se ignoran en silencio al analizar y se descartan la próxima vez que se guarden los ajustes, sin aviso de conflicto; editar \texttt{settings.json} a mano solo puede cambiar claves existentes, no añadir funciones con claves nuevas.
+Las claves desconocidas (incluida una \texttt{shortcuts} añadida a mano) se nombran en un aviso, se ignoran y se borran la próxima vez que se guarden los ajustes; editar \texttt{settings.json} a mano solo puede cambiar claves existentes y no añade funciones añadiendo claves.
 
 \subsection{Firewall y antivirus de Windows}
 
@@ -446,7 +446,7 @@ Verificación mínima y veredicto de CI & \texttt{troubleshoot-verification} \\
 
 \paragraph{Ejercicio práctico} Reproduce «sin sonido»: silencia una pista y luego quita el silencio, pon un efecto en bypass y luego restáuralo, escuchando después de cada paso y nombrando qué paso restauró el sonido; luego exporta un paquete de diagnóstico y confirma que es un archivo de diagnóstico, no la pieza; por último ejecuta el conjunto mínimo de verificación en un entorno de poca memoria y registra los elementos no ejecutables honestamente como \texttt{not\_run}.
 
-\paragraph{Editar el archivo de ajustes a mano: las claves desconocidas se descartan en silencio} El archivo de ajustes es JSON y solo se leen las claves implementadas: una clave desconocida que añadas (por ejemplo \texttt{autosave\_interval}) no tiene efecto y la siguiente escritura de ajustes la elimina por completo, sin aviso ni error. Para cambiar el intervalo del autoguardado define \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) y reinicia. Si el propio archivo de ajustes está dañado, el original se respalda junto a él como \texttt{settings.json.corrupt-<millis>} y luego se reconstruye; esos respaldos solo se acumulan, bórralos tú cuando haga falta.
+\paragraph{Editar el archivo de ajustes a mano: las claves desconocidas se nombran en un aviso y se borran} El archivo de ajustes es JSON y solo se leen las claves implementadas: una clave desconocida añadida a mano (por ejemplo \texttt{autosave\_interval}) no surte efecto, se nombra en un aviso y se elimina entera en la siguiente escritura de ajustes. Para cambiar el intervalo de autoguardado defina \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) y reinicie. Si el propio archivo de ajustes está dañado, el original se respalda primero junto a él como \texttt{settings.json.corrupt-<milisegundos>} y luego se reconstruye; esos respaldos solo se acumulan, bórrelos usted mismo cuando haga falta.
 
 \section*{Lecturas adicionales}
 \begin{itemize}
