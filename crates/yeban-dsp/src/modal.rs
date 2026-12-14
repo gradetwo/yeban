@@ -210,7 +210,11 @@ pub struct ModalResonator {
     in_coupling: [f32; MAX_MODES],
     out_coupling: [f32; MAX_MODES],
     gains: [f32; MAX_MODES],
+    /// 预乘 `out_coupling[i] * gains[i]`，省去逐样本 64 次乘法与 1 路数组访存。
+    out_gain: [f32; MAX_MODES],
     active: usize,
+    /// 所有模态状态均为精确零（未激励或自由衰减归零）；零激励时 O(1) 短路返回 0。
+    idle_silent: bool,
     /// 激励平滑后的线性增益（`process` 只做一次一阶 lerp，不重算滤波器）。
     excitation_gain: f32,
     excitation_target: f32,
@@ -229,7 +233,9 @@ impl ModalResonator {
             in_coupling: [0.0; MAX_MODES],
             out_coupling: [0.0; MAX_MODES],
             gains: [0.0; MAX_MODES],
+            out_gain: [0.0; MAX_MODES],
             active: 0,
+            idle_silent: true,
             excitation_gain: 1.0,
             excitation_target: 1.0,
         }
@@ -279,9 +285,11 @@ impl ModalResonator {
                     )
                 }
             };
+            let g_comp = gain_compensation(zeta, reference, ceiling);
             me.in_coupling[i] = g_in;
             me.out_coupling[i] = g_out;
-            me.gains[i] = gain_compensation(zeta, reference, ceiling);
+            me.gains[i] = g_comp;
+            me.out_gain[i] = g_out * g_comp;
             me.active += 1;
         }
         me
@@ -313,58 +321,70 @@ impl ModalResonator {
     pub fn reset(&mut self) {
         self.v1[..self.active].fill(0.0);
         self.v2[..self.active].fill(0.0);
+        self.idle_silent = true;
         self.excitation_gain = self.excitation_target;
     }
 
-    /// 逐样本处理：零分配、无锁、无 I/O（SoA 布局 + 零激励自由衰减快速路径，逐位一致）。
+    #[cold]
+    fn sanitize_non_finite_states(&mut self, n: usize) {
+        for i in 0..n {
+            if !self.v1[i].is_finite() || !self.v2[i].is_finite() {
+                self.v1[i] = 0.0;
+                self.v2[i] = 0.0;
+            }
+        }
+    }
+
+    /// 逐样本处理：零分配、无锁、无 I/O（SoA 布局 + 无分支自动 SIMD 向量化 + 静音 O(1) 短路）。
     #[inline]
     pub fn process(&mut self, excitation: f32) -> f32 {
         self.excitation_gain += (self.excitation_target - self.excitation_gain) * (1.0 / 64.0);
         let x_raw = excitation * self.excitation_gain;
         let x = if x_raw.is_finite() { x_raw } else { 0.0 };
-        let n = self.active;
-        let mut sum = 0.0_f32;
-
+        let n = self.active.min(MAX_MODES);
+        if n == 0 {
+            return 0.0;
+        }
         if x == 0.0 {
+            if self.idle_silent {
+                return 0.0;
+            }
             let a1s = &self.a1[..n];
             let a2s = &self.a2[..n];
             let v1s = &mut self.v1[..n];
             let v2s = &mut self.v2[..n];
-            let out_cs = &self.out_coupling[..n];
-            let gains = &self.gains[..n];
-            for (((((&a1, &a2), v1_slot), v2_slot), &out_c), &gain) in a1s
-                .iter()
-                .zip(a2s)
-                .zip(v1s.iter_mut())
-                .zip(v2s.iter_mut())
-                .zip(out_cs)
-                .zip(gains)
-            {
-                let y = *v1_slot;
-                let cur_v2 = *v2_slot;
-                if y == 0.0 && cur_v2 == 0.0 {
-                    continue;
-                }
-                let nv1 = -a1 * y + cur_v2;
-                let nv2 = -a2 * y;
-                if nv1.is_finite() && nv2.is_finite() {
-                    *v1_slot = if nv1.abs() < f32::MIN_POSITIVE {
-                        0.0
-                    } else {
-                        nv1
-                    };
-                    *v2_slot = if nv2.abs() < f32::MIN_POSITIVE {
-                        0.0
-                    } else {
-                        nv2
-                    };
+            let ogs = &self.out_gain[..n];
+            let mut sum = 0.0_f32;
+            for i in 0..n {
+                let y = v1s[i];
+                let nv1 = -a1s[i] * y + v2s[i];
+                let nv2 = -a2s[i] * y;
+                v1s[i] = if nv1.abs() < f32::MIN_POSITIVE {
+                    0.0
                 } else {
-                    *v1_slot = 0.0;
-                    *v2_slot = 0.0;
-                }
-                sum += y * out_c * gain;
+                    nv1
+                };
+                v2s[i] = if nv2.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    nv2
+                };
+                sum += y * ogs[i];
+            }
+            if sum == 0.0
+                && self.v1[..n].iter().all(|&v| v == 0.0)
+                && self.v2[..n].iter().all(|&v| v == 0.0)
+            {
+                self.idle_silent = true;
+            }
+            if sum.is_finite() {
+                sum
+            } else {
+                self.sanitize_non_finite_states(n);
+                0.0
             }
         } else {
+            self.idle_silent = false;
             let b0s = &self.b0[..n];
             let b2s = &self.b2[..n];
             let a1s = &self.a1[..n];
@@ -372,53 +392,32 @@ impl ModalResonator {
             let v1s = &mut self.v1[..n];
             let v2s = &mut self.v2[..n];
             let in_cs = &self.in_coupling[..n];
-            let out_cs = &self.out_coupling[..n];
-            let gains = &self.gains[..n];
-            for ((((((((&b0, &b2), &a1), &a2), v1_slot), v2_slot), &in_c), &out_c), &gain) in b0s
-                .iter()
-                .zip(b2s)
-                .zip(a1s)
-                .zip(a2s)
-                .zip(v1s.iter_mut())
-                .zip(v2s.iter_mut())
-                .zip(in_cs)
-                .zip(out_cs)
-                .zip(gains)
-            {
-                let xi_raw = x * in_c;
-                let xi = if xi_raw.is_finite() { xi_raw } else { 0.0 };
-                let cur_v1 = *v1_slot;
-                let cur_v2 = *v2_slot;
-                if xi == 0.0 && cur_v1 == 0.0 && cur_v2 == 0.0 {
-                    continue;
-                }
-                let y = b0 * xi + cur_v1;
-                if !y.is_finite() {
-                    *v1_slot = 0.0;
-                    *v2_slot = 0.0;
-                    continue;
-                }
-                let nv1 = -a1 * y + cur_v2;
-                let nv2 = b2 * xi - a2 * y;
-                if nv1.is_finite() && nv2.is_finite() {
-                    *v1_slot = if nv1.abs() < f32::MIN_POSITIVE {
-                        0.0
-                    } else {
-                        nv1
-                    };
-                    *v2_slot = if nv2.abs() < f32::MIN_POSITIVE {
-                        0.0
-                    } else {
-                        nv2
-                    };
+            let ogs = &self.out_gain[..n];
+            let mut sum = 0.0_f32;
+            for i in 0..n {
+                let xi = x * in_cs[i];
+                let y = b0s[i] * xi + v1s[i];
+                let nv1 = -a1s[i] * y + v2s[i];
+                let nv2 = b2s[i] * xi - a2s[i] * y;
+                v1s[i] = if nv1.abs() < f32::MIN_POSITIVE {
+                    0.0
                 } else {
-                    *v1_slot = 0.0;
-                    *v2_slot = 0.0;
-                }
-                sum += y * out_c * gain;
+                    nv1
+                };
+                v2s[i] = if nv2.abs() < f32::MIN_POSITIVE {
+                    0.0
+                } else {
+                    nv2
+                };
+                sum += y * ogs[i];
+            }
+            if sum.is_finite() {
+                sum
+            } else {
+                self.sanitize_non_finite_states(n);
+                0.0
             }
         }
-        if sum.is_finite() { sum } else { 0.0 }
     }
 }
 

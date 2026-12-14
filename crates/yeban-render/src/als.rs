@@ -146,11 +146,20 @@ pub fn build_live_set_xml_with_baked(
     project: &YebanProjectV1,
     baked: &[BakedTrackAudio],
 ) -> AlsDocument {
+    let estimated_notes: usize = project
+        .tracks
+        .values()
+        .flat_map(|track| track.clips.values())
+        .filter_map(|placement| project.clip_pool.get(&placement.clip_id))
+        .filter_map(|entry| entry.content.notes())
+        .map(BTreeMap::len)
+        .sum();
     let mut builder = AlsBuilder {
         baked: baked
             .iter()
             .map(|audio| (audio.track_id, audio.clone()))
             .collect(),
+        out: String::with_capacity(4096usize.saturating_add(estimated_notes.saturating_mul(84))),
         ..AlsBuilder::default()
     };
 
@@ -234,41 +243,61 @@ fn num(value: f64) -> String {
     format!("{value}")
 }
 
-/// XML 属性值转义（双引号包裹）。
-fn escape_attr(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for character in value.chars() {
-        match character {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            other => out.push(other),
+/// XML 属性值转义（直接写入 `out`，零临时分配）。
+fn push_escaped_attr(out: &mut String, value: &str) {
+    let bytes = value.as_bytes();
+    let mut start = 0usize;
+    for (idx, &b) in bytes.iter().enumerate() {
+        let replacement = match b {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'"' => "&quot;",
+            _ => continue,
+        };
+        if start < idx {
+            out.push_str(&value[start..idx]);
         }
+        out.push_str(replacement);
+        start = idx + 1;
     }
-    out
+    if start < value.len() {
+        out.push_str(&value[start..]);
+    }
 }
 
-/// XML 注释体：只禁连续 `--`，单遍线性扫描拆开任意长度的连续连字符（如 `---` -> `- - -`），
-fn comment_body(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
+/// XML 注释体：只禁连续 `--`，单遍线性扫描直接写入 `out`（零临时分配）。
+fn push_comment_body(out: &mut String, value: &str) {
+    let bytes = value.as_bytes();
+    let mut start = 0usize;
     let mut prev_hyphen = false;
-    for ch in value.chars() {
-        if ch == '-' {
+    for (idx, &b) in bytes.iter().enumerate() {
+        if b == b'-' {
             if prev_hyphen {
+                if start < idx {
+                    out.push_str(&value[start..idx]);
+                }
                 out.push(' ');
+                start = idx;
             }
-            out.push('-');
             prev_hyphen = true;
         } else {
-            out.push(ch);
             prev_hyphen = false;
         }
     }
+    if start < value.len() {
+        out.push_str(&value[start..]);
+    }
+}
+
+#[cfg(test)]
+fn comment_body(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    push_comment_body(&mut out, value);
     out
 }
 
-/// 逐行拼 XML 的小工具（缩进 + 损失表 + 身份编号）。
+/// 逐行拼 XML 的小工具（缩进 + 损失表 + 身份编号，直写 `out` 零临时行分配）。
 #[derive(Default)]
 struct AlsBuilder {
     /// task_id -> 已烘焙 sidecar（空 = 没有任何烘焙；设备损失据此如实分段）。
@@ -290,18 +319,31 @@ impl AlsBuilder {
         id
     }
 
-    fn line(&mut self, text: &str) {
-        for _ in 0..self.depth {
-            self.out.push_str("  ");
+    #[inline]
+    fn push_indent(&mut self) {
+        const SPACES: &str = "                                ";
+        let mut remaining = self.depth.saturating_mul(2);
+        while remaining >= SPACES.len() {
+            self.out.push_str(SPACES);
+            remaining -= SPACES.len();
         }
+        if remaining > 0 {
+            self.out.push_str(&SPACES[..remaining]);
+        }
+    }
+
+    fn line(&mut self, text: &str) {
+        self.push_indent();
         self.out.push_str(text);
         self.out.push('\n');
     }
 
     /// 打开一个**无属性**的元素：`open("Tracks")` ⇒ `<Tracks>`。
     fn open(&mut self, tag: &str) {
-        let text = format!("<{tag}>");
-        self.line(&text);
+        self.push_indent();
+        self.out.push('<');
+        self.out.push_str(tag);
+        self.out.push_str(">\n");
         self.depth = self.depth.saturating_add(1);
     }
 
@@ -314,19 +356,25 @@ impl AlsBuilder {
 
     fn close(&mut self, tag: &str) {
         self.depth = self.depth.saturating_sub(1);
-        let text = format!("</{tag}>");
-        self.line(&text);
+        self.push_indent();
+        self.out.push_str("</");
+        self.out.push_str(tag);
+        self.out.push_str(">\n");
     }
 
-    /// 自闭合元素 + 属性表。
+    /// 自闭合元素 + 属性表（直写 `self.out`，零临时 `String` 分配）。
     fn event(&mut self, tag: &str, attrs: &[(&str, &str)]) {
-        let mut text = format!("<{tag}");
+        self.push_indent();
+        self.out.push('<');
+        self.out.push_str(tag);
         for &(name, value) in attrs {
-            let escaped = escape_attr(value);
-            text.push_str(&format!(" {name}=\"{escaped}\""));
+            self.out.push(' ');
+            self.out.push_str(name);
+            self.out.push_str("=\"");
+            push_escaped_attr(&mut self.out, value);
+            self.out.push('"');
         }
-        text.push_str("/>");
-        self.line(&text);
+        self.out.push_str("/>\n");
     }
 
     /// `<tag Value="..."/>` 形状的叶子元素。
@@ -343,19 +391,24 @@ impl AlsBuilder {
 
     /// `<!-- ... -->`（注释体里的 `--` 会被拆开, 保证良构）。
     fn comment(&mut self, text: &str) {
-        let body = comment_body(text);
-        let line = format!("<!-- {body} -->");
-        self.line(&line);
+        self.push_indent();
+        self.out.push_str("<!-- ");
+        push_comment_body(&mut self.out, text);
+        self.out.push_str(" -->\n");
     }
 
     /// **记录一条损失**: 同时进损失表, 并在当前位置写一条 `yeban-loss` 注释。
     fn loss(&mut self, entity: String, reason: String, bounced_to_audio: bool) {
         let bounced = if bounced_to_audio { "true" } else { "false" };
-        let entity_attr = escape_attr(&entity);
-        let reason_attr = escape_attr(&reason);
-        self.comment(&format!(
-            "yeban-loss entity=\"{entity_attr}\" bounced-to-audio=\"{bounced}\" reason=\"{reason_attr}\""
-        ));
+        let mut comment = String::with_capacity(entity.len() + reason.len() + 64);
+        comment.push_str("yeban-loss entity=\"");
+        push_escaped_attr(&mut comment, &entity);
+        comment.push_str("\" bounced-to-audio=\"");
+        comment.push_str(bounced);
+        comment.push_str("\" reason=\"");
+        push_escaped_attr(&mut comment, &reason);
+        comment.push('"');
+        self.comment(&comment);
         self.losses.push(AlsLoss {
             entity,
             reason,
@@ -889,36 +942,50 @@ impl AlsBuilder {
     }
 
     fn write_notes(&mut self, clip_entity: &str, notes: &BTreeMap<EntityId, MidiNote>) {
-        let mut by_pitch: BTreeMap<u8, Vec<&MidiNote>> = BTreeMap::new();
+        use std::fmt::Write as _;
+
+        let mut by_pitch: [Vec<&MidiNote>; 128] = std::array::from_fn(|_| Vec::new());
+        let mut overflow: BTreeMap<u8, Vec<&MidiNote>> = BTreeMap::new();
         for note in notes.values() {
-            by_pitch.entry(note.pitch).or_default().push(note);
+            if let Some(bucket) = by_pitch.get_mut(usize::from(note.pitch)) {
+                bucket.push(note);
+            } else {
+                overflow.entry(note.pitch).or_default().push(note);
+            }
         }
 
-        self.open("Notes");
-        self.open("KeyTracks");
-        for (pitch, mut events) in by_pitch {
-            events.sort_by(|left, right| {
+        let write_pitch_bucket = |builder: &mut Self, pitch: u8, mut events: Vec<&MidiNote>| {
+            events.sort_unstable_by(|left, right| {
                 left.start_tick
                     .cmp(&right.start_tick)
                     .then_with(|| left.id.cmp(&right.id))
             });
-            let opening = format!(r#"<KeyTrack MidiKey="{pitch}">"#);
-            self.open_with(&opening);
+            builder.push_indent();
+            let _ = writeln!(builder.out, r#"<KeyTrack MidiKey="{pitch}">"#);
+            builder.depth = builder.depth.saturating_add(1);
             for note in events {
-                self.mapped_notes += 1;
-                let time = beats(note.start_tick);
-                let duration = beats(note.duration_ticks);
-                let velocity = note.velocity.to_string();
-                self.event(
-                    "MidiNoteEvent",
-                    &[
-                        ("Time", &time),
-                        ("Duration", &duration),
-                        ("Velocity", &velocity),
-                    ],
+                builder.mapped_notes += 1;
+                let time = note.start_tick as f64 / TICKS_PER_BEAT as f64;
+                let duration = note.duration_ticks as f64 / TICKS_PER_BEAT as f64;
+                builder.push_indent();
+                let _ = writeln!(
+                    builder.out,
+                    r#"<MidiNoteEvent Time="{time}" Duration="{duration}" Velocity="{}"/>"#,
+                    note.velocity
                 );
             }
-            self.close("KeyTrack");
+            builder.close("KeyTrack");
+        };
+
+        self.open("Notes");
+        self.open("KeyTracks");
+        for (pitch, events) in by_pitch.into_iter().enumerate() {
+            if !events.is_empty() {
+                write_pitch_bucket(self, pitch as u8, events);
+            }
+        }
+        for (pitch, events) in overflow {
+            write_pitch_bucket(self, pitch, events);
         }
         self.close("KeyTracks");
         self.close("Notes");

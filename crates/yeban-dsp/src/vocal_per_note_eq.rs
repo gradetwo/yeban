@@ -230,27 +230,70 @@ impl PerNoteEq {
                     self.active_indices.push(idx);
                 }
             }
-            if self.active_indices.is_empty() {
-                output[offset..offset + chunk].copy_from_slice(&input[offset..offset + chunk]);
-            } else {
-                for i in 0..chunk {
-                    let pos = sub_start + i as u64;
-                    let mut y = input[offset + i];
-                    for &idx in &self.active_indices {
-                        let entry = &mut self.entries[idx];
-                        if pos >= entry.end || pos.saturating_add(preroll) < entry.start {
-                            continue;
-                        }
+            output[offset..offset + chunk].copy_from_slice(&input[offset..offset + chunk]);
+            if !self.active_indices.is_empty() {
+                let slice = &mut output[offset..offset + chunk];
+                for &idx in &self.active_indices {
+                    let entry = &mut self.entries[idx];
+                    let active_start = entry.start.saturating_sub(preroll);
+                    let active_end = entry.end;
+                    if sub_end <= active_start || sub_start >= active_end {
+                        continue;
+                    }
+                    let clamp_local = |abs_pos: u64| -> usize {
+                        abs_pos.clamp(sub_start, sub_end).saturating_sub(sub_start) as usize
+                    };
+                    // 1) 预热区 [active_start, entry.start)：只推进滤波器状态（env == 0），不写回。
+                    let pre_lo = clamp_local(active_start);
+                    let pre_hi = clamp_local(entry.start);
+                    for &sample in &slice[pre_lo..pre_hi] {
+                        let _ = entry.filter.process_sample(finite_or_zero(sample));
+                    }
+                    let len = entry.end.saturating_sub(entry.start);
+                    let fade_u64 = entry.fade as u64;
+                    let fade_in_end = entry.start.saturating_add(fade_u64);
+                    let steady_end = entry.start.saturating_add(len.saturating_sub(fade_u64));
+
+                    // 2) 淡入区 [entry.start, fade_in_end)：升余弦 0 -> 1。
+                    let fi_lo = clamp_local(entry.start);
+                    let fi_hi = clamp_local(fade_in_end);
+                    for (local_idx, sample) in slice[fi_lo..fi_hi].iter_mut().enumerate() {
+                        let pos = sub_start + (fi_lo + local_idx) as u64;
+                        let y = *sample;
                         let wet = entry.filter.process_sample(finite_or_zero(y));
                         let env = entry.envelope(pos);
-                        if env == 0.0 {
+                        *sample = if env == 0.0 {
+                            y
                         } else if env == 1.0 {
-                            y = wet;
+                            wet
                         } else {
-                            y = y * (1.0 - env) + wet * env;
-                        }
+                            y * (1.0 - env) + wet * env
+                        };
                     }
-                    output[offset + i] = y;
+
+                    // 3) 稳态区 [fade_in_end, steady_end)：env 恒为 1.0，免逐样本包络计算与范围分支。
+                    let st_lo = clamp_local(fade_in_end);
+                    let st_hi = clamp_local(steady_end);
+                    for sample in &mut slice[st_lo..st_hi] {
+                        *sample = entry.filter.process_sample(finite_or_zero(*sample));
+                    }
+
+                    // 4) 淡出区 [steady_end, entry.end)：升余弦 1 -> 0。
+                    let fo_lo = clamp_local(steady_end);
+                    let fo_hi = clamp_local(entry.end);
+                    for (local_idx, sample) in slice[fo_lo..fo_hi].iter_mut().enumerate() {
+                        let pos = sub_start + (fo_lo + local_idx) as u64;
+                        let y = *sample;
+                        let wet = entry.filter.process_sample(finite_or_zero(y));
+                        let env = entry.envelope(pos);
+                        *sample = if env == 0.0 {
+                            y
+                        } else if env == 1.0 {
+                            wet
+                        } else {
+                            y * (1.0 - env) + wet * env
+                        };
+                    }
                 }
             }
             offset += chunk;

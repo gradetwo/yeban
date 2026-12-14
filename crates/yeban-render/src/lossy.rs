@@ -220,64 +220,103 @@ fn encode_ogg_vorbis_mono(
     sample_rate: u32,
     settings: LossySettings,
 ) -> Result<Vec<u8>, LossyError> {
+    use rayon::prelude::*;
+
     let frames = interleaved.len();
     let quality = quality01_from_vorbis_q(f64::from(settings.ogg_quality.clamp(-1.0, 10.0)));
-    let setup = rusty_vorbis::setup::parse_setup(SETUP_Q4_MONO, 1).map_err(encoder_error)?;
     let pad_frames = ogg_tail_padding_frames(frames);
     let mut padded = Vec::with_capacity(interleaved.len() + pad_frames);
     padded.extend_from_slice(interleaved);
     padded.extend(std::iter::repeat_n(0.0f32, pad_frames));
-    let mut packets = vec![
-        rusty_vorbis::EncodedPacket {
-            data: rusty_vorbis::write_ident_header(
-                1,
-                sample_rate,
-                rusty_vorbis::BS0_LOG2,
-                rusty_vorbis::BS1_LOG2,
-                rusty_vorbis::BITRATE_NOMINAL,
-            ),
-            pts: 0,
-            duration: 0,
-        },
-        rusty_vorbis::EncodedPacket {
-            data: rusty_vorbis::write_comment_header("remade_ffmpeg_rs (rff-codec-vorbis)", &[]),
-            pts: 0,
-            duration: 0,
-        },
-        rusty_vorbis::EncodedPacket {
-            data: SETUP_Q4_MONO.to_vec(),
-            pts: 0,
-            duration: 0,
-        },
-    ];
     const N: usize = 2048;
     const HOP: usize = 1024;
-    let mut granule: i64 = 0;
-    let mut pos = 0usize;
-    while pos + N <= padded.len() {
-        let block = padded[pos..pos + N].to_vec();
-        let data = rusty_vorbis::frame::encode_long_packet(&setup, &[block], sample_rate, quality)
-            .map_err(encoder_error)?;
-        granule += HOP as i64;
-        packets.push(rusty_vorbis::EncodedPacket {
-            data,
-            pts: granule,
-            duration: HOP as i64,
-        });
-        pos += HOP;
+    let num_full = if padded.len() >= N {
+        (padded.len() - N) / HOP + 1
+    } else {
+        0
+    };
+    let has_tail = num_full * HOP < padded.len();
+    let total_audio_packets = num_full + usize::from(has_tail);
+
+    let mut packets = Vec::with_capacity(3 + total_audio_packets);
+    packets.push(rusty_vorbis::EncodedPacket {
+        data: rusty_vorbis::write_ident_header(
+            1,
+            sample_rate,
+            rusty_vorbis::BS0_LOG2,
+            rusty_vorbis::BS1_LOG2,
+            rusty_vorbis::BITRATE_NOMINAL,
+        ),
+        pts: 0,
+        duration: 0,
+    });
+    packets.push(rusty_vorbis::EncodedPacket {
+        data: rusty_vorbis::write_comment_header("remade_ffmpeg_rs (rff-codec-vorbis)", &[]),
+        pts: 0,
+        duration: 0,
+    });
+    packets.push(rusty_vorbis::EncodedPacket {
+        data: SETUP_Q4_MONO.to_vec(),
+        pts: 0,
+        duration: 0,
+    });
+
+    if total_audio_packets >= 8 {
+        let encoded: Result<Vec<rusty_vorbis::EncodedPacket>, LossyError> = (0
+            ..total_audio_packets)
+            .into_par_iter()
+            .map_init(
+                || rusty_vorbis::setup::parse_setup(SETUP_Q4_MONO, 1).map_err(encoder_error),
+                |setup_res, packet_idx| {
+                    let setup = setup_res.as_ref().map_err(Clone::clone)?;
+                    let pos = packet_idx * HOP;
+                    let block = if pos + N <= padded.len() {
+                        padded[pos..pos + N].to_vec()
+                    } else {
+                        let mut tail = Vec::with_capacity(N);
+                        tail.extend_from_slice(&padded[pos..]);
+                        tail.resize(N, 0.0);
+                        tail
+                    };
+                    let data = rusty_vorbis::frame::encode_long_packet(
+                        setup,
+                        &[block],
+                        sample_rate,
+                        quality,
+                    )
+                    .map_err(encoder_error)?;
+                    Ok(rusty_vorbis::EncodedPacket {
+                        data,
+                        pts: ((packet_idx + 1) * HOP) as i64,
+                        duration: HOP as i64,
+                    })
+                },
+            )
+            .collect();
+        packets.extend(encoded?);
+    } else {
+        let setup = rusty_vorbis::setup::parse_setup(SETUP_Q4_MONO, 1).map_err(encoder_error)?;
+        for packet_idx in 0..total_audio_packets {
+            let pos = packet_idx * HOP;
+            let block = if pos + N <= padded.len() {
+                padded[pos..pos + N].to_vec()
+            } else {
+                let mut tail = Vec::with_capacity(N);
+                tail.extend_from_slice(&padded[pos..]);
+                tail.resize(N, 0.0);
+                tail
+            };
+            let data =
+                rusty_vorbis::frame::encode_long_packet(&setup, &[block], sample_rate, quality)
+                    .map_err(encoder_error)?;
+            packets.push(rusty_vorbis::EncodedPacket {
+                data,
+                pts: ((packet_idx + 1) * HOP) as i64,
+                duration: HOP as i64,
+            });
+        }
     }
-    if pos < padded.len() {
-        let mut block = padded[pos..].to_vec();
-        block.resize(N, 0.0);
-        let data = rusty_vorbis::frame::encode_long_packet(&setup, &[block], sample_rate, quality)
-            .map_err(encoder_error)?;
-        granule += HOP as i64;
-        packets.push(rusty_vorbis::EncodedPacket {
-            data,
-            pts: granule,
-            duration: HOP as i64,
-        });
-    }
+
     if packets.len() < 3 {
         return Err(LossyError::Encoder(format!(
             "Ogg Vorbis 编码器只产出 {} 个包头包（至少需要 3 个）",

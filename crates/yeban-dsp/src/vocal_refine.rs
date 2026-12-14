@@ -97,21 +97,66 @@ pub struct AdlibSpan {
     pub autocorr_peak: f64,
 }
 
-/// RMS 曲线（20 ms 窗、10 ms 跳），返回 `(帧起始秒, RMS)`。
+/// RMS 曲线（20 ms 窗、10 ms 跳），返回 `(帧起始秒, RMS)`；
+/// 当 `win == 2 * hop` 时复算相邻半跳的能量和，内存读取与平方减半。
 fn rms_curve(source: &[f32], sample_rate: u32) -> Vec<(f64, f32)> {
     let win = (sample_rate as usize * 20 / 1000).max(1);
     let hop = (sample_rate as usize * 10 / 1000).max(1);
-    let mut curve = Vec::new();
+    if source.is_empty() {
+        return Vec::new();
+    }
+    let mut curve = Vec::with_capacity(source.len().div_ceil(hop));
+    let inv_sr = 1.0 / sample_rate as f64;
+    #[inline]
+    fn sum_sq_slice(slice: &[f32]) -> f64 {
+        let mut s0 = 0.0_f64;
+        let mut s1 = 0.0_f64;
+        let mut s2 = 0.0_f64;
+        let mut s3 = 0.0_f64;
+        let (chunks, rem) = slice.as_chunks::<4>();
+        for &[a, b, c, d] in chunks {
+            let a = f64::from(a);
+            let b = f64::from(b);
+            let c = f64::from(c);
+            let d = f64::from(d);
+            s0 += a * a;
+            s1 += b * b;
+            s2 += c * c;
+            s3 += d * d;
+        }
+        let mut sum = (s0 + s1) + (s2 + s3);
+        for &sample in rem {
+            let value = f64::from(sample);
+            sum += value * value;
+        }
+        sum
+    }
+    if win == hop * 2 {
+        let mut prev_start = 0usize;
+        let mut prev_end = hop.min(source.len());
+        let mut prev_sum = sum_sq_slice(&source[prev_start..prev_end]);
+        while prev_start < source.len() {
+            let next_start = prev_end;
+            let next_end = (next_start + hop).min(source.len());
+            let next_sum = if next_start < next_end {
+                sum_sq_slice(&source[next_start..next_end])
+            } else {
+                0.0
+            };
+            let count = (next_end - prev_start).max(1);
+            let mean = (prev_sum + next_sum) / count as f64;
+            curve.push((prev_start as f64 * inv_sr, mean.sqrt() as f32));
+            prev_start = next_start;
+            prev_end = next_end;
+            prev_sum = next_sum;
+        }
+        return curve;
+    }
     let mut start = 0;
     while start < source.len() {
         let end = (start + win).min(source.len());
-        let mut sum = 0.0_f64;
-        for sample in &source[start..end] {
-            let value = f64::from(*sample);
-            sum += value * value;
-        }
-        let mean = sum / (end - start).max(1) as f64;
-        curve.push((start as f64 / sample_rate as f64, mean.sqrt() as f32));
+        let mean = sum_sq_slice(&source[start..end]) / (end - start).max(1) as f64;
+        curve.push((start as f64 * inv_sr, mean.sqrt() as f32));
         start += hop;
     }
     curve
