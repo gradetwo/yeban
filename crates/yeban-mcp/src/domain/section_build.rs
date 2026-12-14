@@ -285,6 +285,8 @@ pub struct SectionPlan {
     pub unwired: Vec<&'static str>,
     /// theory 路径的**解析回显**（与 [`PlanOptions::progression`] 同一次解析的结果）。
     pub resolved_params: Vec<Value>,
+    /// 已通过模拟与校验的工程副本（供 `propose_draft_impl` 复用，免去二次整库深拷贝与重放）。
+    pub(crate) simulated: Option<YebanProjectV1>,
 }
 
 /// 一个已校验的调性（`"<音名> <调式>"`，大小写不敏感）。
@@ -2610,6 +2612,7 @@ pub fn plan_with_options(
         sound_sources,
         unwired,
         resolved_params,
+        simulated: Some(simulated),
     })
 }
 

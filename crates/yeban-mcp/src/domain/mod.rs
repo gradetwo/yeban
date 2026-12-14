@@ -3527,7 +3527,7 @@ fn build_clip_receipt(project: &YebanProjectV1, request: ReceiptRequest) -> Valu
     Value::Object(receipt)
 }
 
-#[allow(clippy::too_many_arguments)] // 与 propose_draft 同一条 7 参接口 + 一个派生回执选项 + 一个音源说明选项
+#[allow(clippy::too_many_arguments)] // 与 propose_draft 同一条 7 参接口 + 回执/音源/预模拟副本选项
 fn propose_draft_impl(
     domain: &Domain,
     project: &YebanProjectV1,
@@ -3539,20 +3539,29 @@ fn propose_draft_impl(
     receipt: Option<ReceiptRequest>,
     sound_sources: Option<Value>,
     param_echoes: Vec<Value>,
+    pre_simulated: Option<(YebanProjectV1, bool)>,
 ) -> Result<Plan, Fault> {
     let base_commit = domain
         .active_head()
         .ok_or_else(|| Fault::conflict_msg("主分支没有头提交（提交图谱未初始化）"))?;
-    let mut simulated = project.clone();
-    Op::Batch {
-        ops: ops.clone(),
-        description: description.clone(),
+    let (simulated, already_validated) = match pre_simulated {
+        Some((sim, validated)) => (sim, validated),
+        None => {
+            let mut sim = project.clone();
+            Op::Batch {
+                ops: ops.clone(),
+                description: description.clone(),
+            }
+            .apply(&mut sim)
+            .map_err(|failure| error::from_model("提案模拟", &failure))?;
+            (sim, false)
+        }
+    };
+    if !already_validated {
+        simulated
+            .validate()
+            .map_err(|failure| error::from_model("提案结果校验", &failure))?;
     }
-    .apply(&mut simulated)
-    .map_err(|failure| error::from_model("提案模拟", &failure))?;
-    simulated
-        .validate()
-        .map_err(|failure| error::from_model("提案结果校验", &failure))?;
     let warnings = proposal_warnings(
         &simulated,
         &ops,
@@ -3607,12 +3616,40 @@ fn propose_draft(
         None,
         None,
         Vec::new(),
+        None,
     )
 }
 
-/// 同 [`propose_draft`]，但额外读回 `clip` / `placement` 派生读数（T-FIX-741）。
-#[allow(clippy::too_many_arguments)] // 见 propose_draft_impl 的同名豁免
-fn propose_draft_with_receipt(
+/// 同 [`propose_draft`]，复用已模拟完成的工程副本，消除重复整库深拷贝与重放。
+#[allow(clippy::too_many_arguments)]
+fn propose_draft_with_sim(
+    domain: &Domain,
+    project: &YebanProjectV1,
+    kind: &'static str,
+    title: String,
+    description: String,
+    ops: Vec<Op>,
+    call: &ToolCall,
+    pre_simulated: Option<(YebanProjectV1, bool)>,
+) -> Result<Plan, Fault> {
+    propose_draft_impl(
+        domain,
+        project,
+        kind,
+        title,
+        description,
+        ops,
+        call,
+        None,
+        None,
+        Vec::new(),
+        pre_simulated,
+    )
+}
+
+/// 同 [`propose_draft`]，读回 `clip` / `placement` 派生读数（T-FIX-741）并复用已模拟副本以省去重复深拷贝。
+#[allow(clippy::too_many_arguments)]
+fn propose_draft_with_receipt_and_sim(
     domain: &Domain,
     project: &YebanProjectV1,
     kind: &'static str,
@@ -3621,6 +3658,7 @@ fn propose_draft_with_receipt(
     ops: Vec<Op>,
     call: &ToolCall,
     receipt: ReceiptRequest,
+    pre_simulated: Option<YebanProjectV1>,
 ) -> Result<Plan, Fault> {
     propose_draft_impl(
         domain,
@@ -3633,10 +3671,11 @@ fn propose_draft_with_receipt(
         Some(receipt),
         None,
         Vec::new(),
+        pre_simulated.map(|sim| (sim, false)),
     )
 }
 
-/// 同 [`propose_draft`]，但额外带上每条生成轨的音源说明（T-FIX-654）。
+/// 同 [`propose_draft`]，但额外带上每条生成轨的音源说明（T-FIX-654），并复用已模拟校验副本。
 #[allow(clippy::too_many_arguments)] // 见 propose_draft_impl 的同名豁免
 fn propose_draft_with_sound_sources(
     domain: &Domain,
@@ -3648,6 +3687,7 @@ fn propose_draft_with_sound_sources(
     call: &ToolCall,
     sound_sources: Vec<Value>,
     param_echoes: Vec<Value>,
+    pre_simulated: Option<(YebanProjectV1, bool)>,
 ) -> Result<Plan, Fault> {
     propose_draft_impl(
         domain,
@@ -3660,6 +3700,7 @@ fn propose_draft_with_sound_sources(
         None,
         Some(Value::Array(sound_sources)),
         param_echoes,
+        pre_simulated,
     )
 }
 
@@ -3758,6 +3799,7 @@ fn plan_propose_section(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
         call,
         section_plan.sound_sources,
         section_plan.resolved_params,
+        section_plan.simulated.map(|sim| (sim, true)),
     )
 }
 
@@ -3936,7 +3978,12 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 placement,
             });
         }
-        notes::check_polyphony(project, &clip_id, &compiled)?;
+        let mut simulated = project.clone();
+        for op in &compiled {
+            op.apply(&mut simulated)
+                .map_err(|failure| error::from_model("音符操作模拟", &failure))?;
+        }
+        notes::check_polyphony_on_project(&simulated, &clip_id)?;
         let note_count = note_ops
             .iter()
             .filter(|op| matches!(op, notes::NoteOp::Add { .. }))
@@ -3947,7 +3994,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             format!("新建 MIDI 片段: {clip_name} ({note_count} 个音符)")
         };
         let added_notes = added_note_receipts(&compiled);
-        let mut plan = propose_draft_with_receipt(
+        let mut plan = propose_draft_with_receipt_and_sim(
             domain,
             project,
             "notes",
@@ -3960,6 +4007,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 placement: placed_placement_id.map(|id| (track_id, id)),
                 added_notes,
             },
+            Some(simulated),
         )?;
         if let Plan::Propose {
             resolved_ids: slot, ..
@@ -3994,29 +4042,27 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
     }
     let mut param_echoes: Vec<Value> = Vec::new();
-    let mut compiled = if note_ops.is_empty() {
-        Vec::new()
+    let (mut compiled, mut simulated) = if note_ops.is_empty() {
+        (Vec::new(), None)
     } else {
         notes::reject_duplicate_lane_targets(&track_id, &note_ops)?;
         notes::reject_duplicate_scene_targets(&note_ops)?;
-        let deleted_history = if note_ops
-            .iter()
-            .any(|op| matches!(op, notes::NoteOp::Delete { .. }))
-        {
-            active_history_deleted_note_keys(domain)
-        } else {
-            BTreeSet::new()
-        };
-        let (compiled, echoes) = notes::compile_with_param_echoes_and_deleted(
+        let mut deleted_history_cache: Option<BTreeSet<(EntityId, EntityId)>> = None;
+        let (compiled, echoes, sim) = notes::compile_with_param_echoes_and_sim(
             project,
             &track_id,
             &clip_id,
             &note_ops,
-            &deleted_history,
+            |target_clip, target_note| {
+                let set = deleted_history_cache
+                    .get_or_insert_with(|| active_history_deleted_note_keys(domain));
+                set.contains(&(*target_clip, *target_note))
+            },
         )?;
         param_echoes = echoes.iter().map(notes::ParamEcho::to_value).collect();
-        compiled
+        (compiled, sim)
     };
+    let pre_placement_len = compiled.len();
     let placement_description = match placement {
         Some(notes::PlacementEdit::Add(placement)) => {
             compiled.push(Op::AddClipPlacement {
@@ -4082,8 +4128,20 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         }
         None => String::new(),
     };
+    if let Some(sim) = simulated.as_mut() {
+        for op in &compiled[pre_placement_len..] {
+            if op.apply(sim).is_err() {
+                simulated = None;
+                break;
+            }
+        }
+    }
     if !removing_clip && !removing_track {
-        notes::check_polyphony(project, &clip_id, &compiled)?;
+        if let Some(sim) = simulated.as_ref() {
+            notes::check_polyphony_on_project(sim, &clip_id)?;
+        } else {
+            notes::check_polyphony(project, &clip_id, &compiled)?;
+        }
     }
     let note_level = note_ops.iter().filter(|op| op.is_note_level()).count();
     let routing_level = note_ops.iter().filter(|op| op.is_routing_level()).count();
@@ -4165,8 +4223,19 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
     } else {
         track_id
     };
+    let pre_auto_len = compiled.len();
     let auto_loaded =
         preset::auto_load_default_presets(&domain.embedded_presets, project, &mut compiled);
+    if compiled.len() > pre_auto_len
+        && let Some(sim) = simulated.as_mut()
+    {
+        for op in &compiled[pre_auto_len..] {
+            if op.apply(sim).is_err() {
+                simulated = None;
+                break;
+            }
+        }
+    }
     if !auto_loaded.is_empty() {
         let names: Vec<String> = auto_loaded
             .iter()
@@ -4186,7 +4255,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         },
         added_notes,
     };
-    let mut plan = propose_draft_with_receipt(
+    let mut plan = propose_draft_with_receipt_and_sim(
         domain,
         project,
         "notes",
@@ -4195,6 +4264,7 @@ fn plan_edit_notes(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         compiled,
         call,
         receipt,
+        simulated,
     )?;
     if let Plan::Propose {
         param_echoes: echoes_slot,
@@ -4224,8 +4294,11 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .ok_or_else(|| Fault::invalid_param_msg("`value` 必须是数字"))?;
     #[allow(clippy::cast_possible_truncation)]
     let value = value as f32;
-    let ops = match call.arguments.get("mappings") {
-        None | Some(Value::Null) => macros::plan(project, &track_id, macro_index, value)?.ops,
+    let (ops, pre_simulated) = match call.arguments.get("mappings") {
+        None | Some(Value::Null) => {
+            let macro_plan = macros::plan(project, &track_id, macro_index, value)?;
+            (macro_plan.ops, macro_plan.simulated.map(|sim| (sim, true)))
+        }
         Some(raw) => {
             let new_mappings: Vec<MacroMapping> =
                 serde_json::from_value(raw.clone()).map_err(|error| {
@@ -4241,10 +4314,10 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
                 macros::plan_with_mappings(project, &track_id, macro_index, value, &new_mappings)?
                     .ops;
             ops.extend(mapping_ops);
-            ops
+            (ops, None)
         }
     };
-    let mut plan = propose_draft(
+    let mut plan = propose_draft_with_sim(
         domain,
         project,
         kinds::MACRO,
@@ -4252,6 +4325,7 @@ fn plan_set_macro(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         format!("set_macro {track_id}#{macro_index}"),
         ops,
         call,
+        pre_simulated,
     )?;
     if let Plan::Propose {
         resolved_ids: slot, ..
@@ -5586,7 +5660,12 @@ fn plan_edit_automation(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault>
     let project = require_active(domain)?;
     let track_ref = name_refs::resolve_track_required(project, &call.arguments)?;
     let track_id = track_ref.id;
-    let mut edit = automation::plan(project, &call.arguments, track_id)?;
+    let mut edit = automation::plan_with_cached_digest(
+        project,
+        &call.arguments,
+        track_id,
+        domain.project_digest(),
+    )?;
     edit.resolved_ids = track_ref.echo_value();
     Ok(Plan::EditAutomation {
         edit: Box::new(edit),

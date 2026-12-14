@@ -226,6 +226,22 @@ impl AudioSource for Silence {
     }
 }
 
+/// 流式将 `serde_json` 写入 `Sha256`，免去全工程/单轨中间 `Vec<u8>` 与 DOM 分配。
+struct Sha256Writer<'a>(&'a mut Sha256);
+
+impl std::io::Write for Sha256Writer<'_> {
+    #[inline]
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.update(buf);
+        Ok(buf.len())
+    }
+
+    #[inline]
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// 工程 + 渲染设置 + 分析选项的整曲哈希（SHA-256）。
 #[must_use]
 pub fn song_overview_hash(
@@ -234,9 +250,14 @@ pub fn song_overview_hash(
     options: &AnalysisOptions,
 ) -> [u8; 32] {
     let mut hasher = Sha256::new();
-    match serde_json::to_vec(project) {
-        Ok(bytes) => hasher.update(bytes),
-        Err(_) => hasher.update(format!("{project:?}").into_bytes()),
+    let streamed_ok = {
+        let mut writer = std::io::BufWriter::with_capacity(64 * 1024, Sha256Writer(&mut hasher));
+        serde_json::to_writer(&mut writer, project).is_ok()
+            && std::io::Write::flush(&mut writer).is_ok()
+    };
+    if !streamed_ok {
+        hasher = Sha256::new();
+        hasher.update(format!("{project:?}").into_bytes());
     }
     hasher.update(settings.sample_rate_hz.to_le_bytes());
     hasher.update(settings.seed.to_le_bytes());
@@ -360,19 +381,34 @@ where
     Ok((overview, false))
 }
 
-/// 一条轨的音频指纹（follow-ons (b)）：该轨决定**声音**的字段
+/// 一条轨的音频指纹（follow-ons (b)）：该轨决定**声音**的字段。
+/// 直接流式写入 `Sha256`，免去 `serde_json::Value` DOM 与 `Vec<u8>` 堆分配。
 fn track_audio_fingerprint(track: &yeban_model::TrackV3) -> u64 {
-    let payload = serde_json::json!({
-        "sampler": track.sampler,
-        "preset": track.preset,
-        "devices": track.devices,
-        "volume_db": track.volume_db,
-        "pan": track.pan,
-        "delay_samples": track.delay_samples,
-        "invert_polarity": track.invert_polarity,
-    });
-    let bytes = serde_json::to_vec(&payload).unwrap_or_default();
-    let digest = Sha256::digest(&bytes);
+    let mut hasher = Sha256::new();
+    let streamed_ok = {
+        use std::io::Write;
+        let mut writer = std::io::BufWriter::with_capacity(4096, Sha256Writer(&mut hasher));
+        writer.write_all(b"{\"delay_samples\":").is_ok()
+            && serde_json::to_writer(&mut writer, &track.delay_samples).is_ok()
+            && writer.write_all(b",\"devices\":").is_ok()
+            && serde_json::to_writer(&mut writer, &track.devices).is_ok()
+            && writer.write_all(b",\"invert_polarity\":").is_ok()
+            && serde_json::to_writer(&mut writer, &track.invert_polarity).is_ok()
+            && writer.write_all(b",\"pan\":").is_ok()
+            && serde_json::to_writer(&mut writer, &f64::from(track.pan)).is_ok()
+            && writer.write_all(b",\"preset\":").is_ok()
+            && serde_json::to_writer(&mut writer, &track.preset).is_ok()
+            && writer.write_all(b",\"sampler\":").is_ok()
+            && serde_json::to_writer(&mut writer, &track.sampler).is_ok()
+            && writer.write_all(b",\"volume_db\":").is_ok()
+            && serde_json::to_writer(&mut writer, &f64::from(track.volume_db)).is_ok()
+            && writer.write_all(b"}").is_ok()
+            && writer.flush().is_ok()
+    };
+    if !streamed_ok {
+        hasher = Sha256::new();
+    }
+    let digest = hasher.finalize();
     let mut fingerprint = [0u8; 8];
     fingerprint.copy_from_slice(&digest[..8]);
     u64::from_le_bytes(fingerprint)

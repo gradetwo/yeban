@@ -30,7 +30,7 @@ use super::{Domain, arg_bool, arg_str, require_active};
 pub const PROVIDER_UNAVAILABLE_REASON: &str = "providerUnavailable";
 
 /// 曲风预设档（Phase 2，设计稿 §3.6；MCP 侧的档名表）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum Profile {
     /// 均衡流行摇滚（默认）。
     #[default]
@@ -159,11 +159,24 @@ fn overview_cache_key(
     }
 }
 
+/// 快速缓存键：以 `Domain::project_digest()`（O(1) 缓存）作前置索引，命中时免重算整曲 `song_overview_hash`。
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct FastOverviewLookupKey {
+    project_digest: String,
+    sample_rate_hz: u32,
+    profile: Profile,
+    expected_levels: BTreeMap<String, u8>,
+    provider: String,
+    resolution: Resolution,
+}
+
 /// 线 H 的**共享计算层**：`get_song_overview` 的会话级总览缓存。
 #[derive(Debug, Default)]
 pub struct SharedOverviewCache {
     /// 键 → 未取整总览（`BTreeMap`：确定性迭代序，红线 4 的精神）。
     entries: BTreeMap<OverviewCacheKey, SongOverview>,
+    /// `Domain::project_digest()` → `OverviewCacheKey` 的 O(1) 前置索引（保留 `song_overview_hash` 的装饰性改动不变性）。
+    fast_index: BTreeMap<FastOverviewLookupKey, OverviewCacheKey>,
     /// 命中次数。
     hits: u64,
     /// 未命中次数（只计**成功**算出并存入的调用；失败不计数、不留条目）。
@@ -199,6 +212,28 @@ impl SharedOverviewCache {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// 查缓存：先试 `fast_index`（免重算整曲 `song_overview_hash`），未命中再算真键并回填 `fast_index`。
+    fn get_or_compute_with_fast_key(
+        &mut self,
+        fast_key: Option<FastOverviewLookupKey>,
+        build_key: impl FnOnce() -> OverviewCacheKey,
+        compute: impl FnOnce() -> Result<SongOverview, Fault>,
+    ) -> Result<(SongOverview, bool), Fault> {
+        if let Some(ref fk) = fast_key
+            && let Some(cached_key) = self.fast_index.get(fk)
+            && let Some(cached) = self.entries.get(cached_key)
+        {
+            self.hits = self.hits.saturating_add(1);
+            return Ok((cached.clone(), true));
+        }
+        let key = build_key();
+        let (overview, hit) = self.get_or_compute(&key, compute)?;
+        if let Some(fk) = fast_key {
+            self.fast_index.insert(fk, key);
+        }
+        Ok((overview, hit))
     }
 
     /// 查缓存：命中返回克隆结果（`hit = true`，`compute` 一次都不调）；
@@ -588,13 +623,26 @@ pub fn plan_song_overview(domain: &Domain, call: &ToolCall) -> Result<super::Pla
             profile,
             expected_levels,
         };
-        let key = overview_cache_key(project, &request, provider.name());
+        let fast_key = domain
+            .project_digest()
+            .map(|project_digest| FastOverviewLookupKey {
+                project_digest,
+                sample_rate_hz: project.audio_config.sample_rate.hz(),
+                profile: request.profile,
+                expected_levels: request.expected_levels.clone(),
+                provider: provider.name().to_owned(),
+                resolution: request.resolution,
+            });
         let (overview, cache_hit) = {
             let mut cache = domain
                 .song_overview_cache()
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            cache.get_or_compute(&key, || provider.overview(project, &request))?
+            cache.get_or_compute_with_fast_key(
+                fast_key,
+                || overview_cache_key(project, &request, provider.name()),
+                || provider.overview(project, &request),
+            )?
         };
         (overview, provider.name(), cache_hit)
     };

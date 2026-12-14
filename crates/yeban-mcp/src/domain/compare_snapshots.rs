@@ -1,6 +1,6 @@
 //! `compare_song_snapshots` —— Songmap A/B 快照 Diff（设计稿 §8.3，Phase 2）。
 
-use std::cmp::Ordering;
+use serde::Deserialize as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::output_schema::{
@@ -27,7 +27,7 @@ fn arg_snapshot(call: &ToolCall, name: &str) -> Result<SongOverview, Fault> {
                 "snapshot": name,
                 "detail": "missing required argument",));
     };
-    serde_json::from_value::<SongOverview>(value.clone()).map_err(|error| {
+    SongOverview::deserialize(value).map_err(|error| {
         fault_json!(invalid_param, format!("`{name}` 不是一份合法的 SongOverview：{error}"), "reason": INVALID_SNAPSHOT_REASON,
                 "snapshot": name,
                 "detail": error.to_string(),)
@@ -119,44 +119,44 @@ fn change_if_diff<T: PartialEq>(from: T, to: T) -> Option<Change<T>> {
     }
 }
 
-/// 集合三分：`(只在 B 里的， 只在 A 里的， 两版都有的)`。
+/// 集合三分：`(只在 B 里的， 只在 A 里的， 两版都有的)`（预计算键免去 O(N log N) 比较期重复分配）。
 fn partition_by<T: Clone, K: Ord>(
     a: &[T],
     b: &[T],
     key: impl Fn(&T) -> K,
 ) -> (Vec<T>, Vec<T>, Vec<T>) {
-    let mut a_sorted: Vec<&T> = a.iter().collect();
-    let mut b_sorted: Vec<&T> = b.iter().collect();
-    a_sorted.sort_by_key(|x| key(x));
-    b_sorted.sort_by_key(|x| key(x));
+    let mut a_sorted: Vec<(K, &T)> = a.iter().map(|x| (key(x), x)).collect();
+    let mut b_sorted: Vec<(K, &T)> = b.iter().map(|x| (key(x), x)).collect();
+    a_sorted.sort_by(|left, right| left.0.cmp(&right.0));
+    b_sorted.sort_by(|left, right| left.0.cmp(&right.0));
     let mut added = Vec::new();
     let mut removed = Vec::new();
     let mut unchanged = Vec::new();
     let mut i = 0;
     let mut j = 0;
     while i < a_sorted.len() && j < b_sorted.len() {
-        match key(a_sorted[i]).cmp(&key(b_sorted[j])) {
-            Ordering::Less => {
-                removed.push(a_sorted[i].clone());
+        match a_sorted[i].0.cmp(&b_sorted[j].0) {
+            std::cmp::Ordering::Less => {
+                removed.push(a_sorted[i].1.clone());
                 i += 1;
             }
-            Ordering::Greater => {
-                added.push(b_sorted[j].clone());
+            std::cmp::Ordering::Greater => {
+                added.push(b_sorted[j].1.clone());
                 j += 1;
             }
-            Ordering::Equal => {
-                unchanged.push(a_sorted[i].clone());
+            std::cmp::Ordering::Equal => {
+                unchanged.push(a_sorted[i].1.clone());
                 i += 1;
                 j += 1;
             }
         }
     }
     while i < a_sorted.len() {
-        removed.push(a_sorted[i].clone());
+        removed.push(a_sorted[i].1.clone());
         i += 1;
     }
     while j < b_sorted.len() {
-        added.push(b_sorted[j].clone());
+        added.push(b_sorted[j].1.clone());
         j += 1;
     }
     (added, removed, unchanged)

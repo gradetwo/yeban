@@ -2316,15 +2316,15 @@ fn render_branch(
         let current_ordinal = track_ordinal;
         track_ordinal += 1;
         let track = *id;
+        let routing_slot = routing.slot_of(&track);
+        let has_incoming = routing_slot.is_some_and(|s| routing.has_incoming_at(s));
         let frozen_bake = current.frozen_audio(&track);
         let frozen = frozen_bake.is_some();
-        let process_bus_inserts = !frozen
-            && buses_needed
-            && routing.has_incoming_audio(&track)
-            && has_armed_insert_devices(share, &track);
-        let defer_own_to_forward =
-            buses_needed && routing.has_incoming_audio(&track) && !process_bus_inserts;
-        let metered_at_forward = defer_own_to_forward && !routing.routes(&track).is_empty();
+        let process_bus_inserts =
+            !frozen && buses_needed && has_incoming && has_armed_insert_devices(share, &track);
+        let defer_own_to_forward = buses_needed && has_incoming && !process_bus_inserts;
+        let metered_at_forward =
+            defer_own_to_forward && routing_slot.is_some_and(|s| !routing.routes_at(s).is_empty());
         let prepared_sfz = current.sfz_plan(&track).map(|plan| plan.prepared());
         let stereo_track = running
             && prepared_sfz.is_some_and(|plan| {
@@ -2546,13 +2546,14 @@ fn render_branch(
                 frames,
                 &mut insert_current_db,
                 &mut insert_detector_db,
-                routing.key_route(&track),
+                routing_slot.and_then(|s| routing.key_route_at(s)),
                 pair_track,
             )
         {
             insert_current_seen = true;
         }
-        if !process_bus_inserts && let Some(slot) = routing.key_tap_slot(&track) {
+        if !process_bus_inserts && let Some(slot) = routing_slot.and_then(|s| routing.key_tap_at(s))
+        {
             share.key_taps[slot][..frames].copy_from_slice(&share.track_scratch[..frames]);
             if pair_track {
                 share.key_taps_r[slot][..frames].copy_from_slice(&share.track_scratch_r[..frames]);
@@ -2928,7 +2929,7 @@ fn render_branch(
                         break;
                     }
                     let node = &slots[index];
-                    if routing.routes(node).is_empty() || !routing.has_incoming_audio(node) {
+                    if routing.routes_at(index).is_empty() || !routing.has_incoming_at(index) {
                         continue;
                     }
                     let processing_bus = has_armed_insert_devices(share, node)
@@ -3024,10 +3025,10 @@ fn render_branch(
                         break;
                     }
                     let node = &slots[index];
-                    if routing.routes(node).is_empty()
-                        || !routing.has_incoming_audio(node)
+                    if routing.routes_at(index).is_empty()
+                        || !routing.has_incoming_at(index)
                         || current.frozen_audio(node).is_some()
-                        || routing.key_route(node).is_some()
+                        || routing.key_route_at(index).is_some()
                         || !is_strip_only_insert(share, node)
                     {
                         continue;
@@ -3106,16 +3107,15 @@ fn render_branch(
 
             for &index in wave {
                 let node = &slots[index];
-                let routes = routing.routes(node);
+                let routes = routing.routes_at(index);
                 if routes.is_empty() {
                     continue;
                 }
-                if !routing.has_incoming_audio(node) {
+                if !routing.has_incoming_at(index) {
                     continue;
                 }
-                let processing_bus = routing.has_incoming_audio(node)
-                    && has_armed_insert_devices(share, node)
-                    && current.frozen_audio(node).is_none();
+                let processing_bus =
+                    has_armed_insert_devices(share, node) && current.frozen_audio(node).is_none();
                 if processing_bus {
                     let precomputed_proc_bus = proc_bus_cursor < proc_bus_count
                         && proc_bus_jobs[proc_bus_cursor].0 == index;
@@ -3156,7 +3156,7 @@ fn render_branch(
                             frames,
                             &mut insert_current_db,
                             &mut insert_detector_db,
-                            routing.key_route(node),
+                            routing.key_route_at(index),
                             true, // ⭐ stage 15：总线插入链走立体声
                         ) {
                             insert_current_seen = true;
@@ -3339,7 +3339,7 @@ fn render_branch(
             frames,
             &mut insert_current_db,
             &mut insert_detector_db,
-            routing.key_route(&master),
+            routing.master_key_route(),
             true, // ⭐ stage 15：主总线插入链走立体声
         ) {
             insert_current_seen = true;
