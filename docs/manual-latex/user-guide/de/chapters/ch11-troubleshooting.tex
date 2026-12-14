@@ -286,6 +286,9 @@ niemals \texttt{0.0.0.0}; ein Standard-Build lauscht überhaupt nicht, außer Si
 Sie versucht sind, das Lauschen zu öffnen, prüfen Sie zuerst diesen Laufzeitschalter — ändern Sie nicht
 die Bind-Adresse.
 
+
+Offline-Grenze: Kernbearbeitung, Offline-Rendering und Export brauchen kein Netzwerk und funktionieren auch ohne Verbindung. Nur das Herunterladen von Samples und Demo-Projekten von GitHub sowie die optionale GitHub-Proxy-Beschleunigung brauchen Netzwerk; ohne Verbindung scheitern diese Einstiege mit einem lokalen Fehler und fallen nie still zurück. Die App beantragt keine eingehende Firewall-Regel und hat weder Auto-Update noch Telemetrie.
+
 \subsection{Parallele Arbeits-Threads und lokale Einstellungsschlüssel}
 
 Im Audiopanel unter Einstellungen $\to$ Audio\ldots\ gibt es eine zyklische Schaltfläche \textbf{Parallele Arbeits-Threads}: jeder Klick schaltet eine Stufe weiter — Automatisch (keine Überschreibung, die App entscheidet) $\to$ ein Thread (\texttt{0}) $\to$ 1 Kern $\to$ 2 Kerne $\to$ 4 Kerne $\to$ 8 Kerne — und der sechste Klick führt zurück auf Automatisch. Sie schreibt nur \texttt{audio\_parallel\_workers} in die lokale \texttt{settings.json} und berührt das Projekt nicht.

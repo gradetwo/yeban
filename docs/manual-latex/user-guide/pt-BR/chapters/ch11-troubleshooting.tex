@@ -287,6 +287,9 @@ que você passe explicitamente \texttt{--enable-mcp-http} ou defina \texttt{YEBA
 Se o MCP ``não conecta'' e você sentir vontade de abrir a escuta, verifique primeiro aquela
 chave de tempo de execução — não mude o endereço de vinculação.
 
+
+Limite offline: a edição básica, a renderização offline e a exportação não precisam de rede e continuam funcionando sem conexão. Só o download de samples e projetos de demonstração do GitHub, além da aceleração opcional por proxy do GitHub, precisa de rede; offline essas entradas falham com um erro local e nunca degradam em silêncio. O aplicativo não solicita regra de firewall de entrada e não tem atualização automática nem telemetria.
+
 \subsection{Threads de trabalho paralelas e chaves locais de ajustes}
 
 O painel de áudio em «Ajustes $\to$ Áudio...» tem um botão cíclico de \textbf{threads de trabalho paralelas}: cada clique avança um passo — Automático (sem sobrescrita; o app decide) $\to$ thread única (\texttt{0}) $\to$ 1 núcleo $\to$ 2 núcleos $\to$ 4 núcleos $\to$ 8 núcleos — e o sexto clique volta a Automático. Ele grava apenas \texttt{audio\_parallel\_workers} no \texttt{settings.json} local e nunca toca no projeto.

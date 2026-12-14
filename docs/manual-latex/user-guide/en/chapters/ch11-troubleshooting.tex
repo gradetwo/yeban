@@ -284,6 +284,9 @@ never \texttt{0.0.0.0}; a default build does not listen at all unless you explic
 you are tempted to open up listening, check that runtime switch first — do not change
 the bind address.
 
+
+Offline boundary: core editing, offline render and export need no network at all and keep working with the machine disconnected. Only sample and demo-project downloads from GitHub, plus the optional GitHub proxy acceleration, need network; when offline those entry points fail with a local error and never degrade silently. The app requests no inbound firewall rule and has no auto-update or telemetry reporting.
+
 \subsection{Parallel workers and local settings keys}
 
 The audio panel under Settings $\to$ Audio\ldots\ has a \textbf{parallel worker threads} cycling button: each click advances one step — Auto (no override; the app decides) $\to$ single thread (\texttt{0}) $\to$ 1 core $\to$ 2 cores $\to$ 4 cores $\to$ 8 cores — and the sixth click returns to Auto. It only writes \texttt{audio\_parallel\_workers} in the local \texttt{settings.json}; it never touches the project.

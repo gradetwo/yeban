@@ -293,6 +293,9 @@ jamais à \texttt{0.0.0.0} ; la build par défaut n'écoute rien du tout, sauf s
 connecte pas » et que vous êtes tenté d'ouvrir l'écoute, vérifiez d'abord ce commutateur d'exécution —
 ne changez pas l'adresse de liaison.
 
+
+Limite hors ligne : l'édition de base, le rendu hors ligne et l'export ne nécessitent aucun réseau et continuent de fonctionner sans connexion. Seuls le téléchargement d'échantillons et de projets de démonstration depuis GitHub, ainsi que l'accélération facultative par proxy GitHub, ont besoin du réseau ; hors connexion, ces entrées échouent avec une erreur locale et ne se dégradent jamais en silence. L'application ne demande aucune règle de pare-feu entrante et n'a ni mise à jour automatique ni télémétrie.
+
 \subsection{Threads de travail parallèles et clés de réglages locales}
 
 Le panneau audio de « Réglages $\to$ Audio... » propose un bouton cyclique \textbf{threads de travail parallèles} : chaque clic avance d'un cran — Automatique (aucune surcharge, l'application décide) $\to$ un seul thread (\texttt{0}) $\to$ 1 cœur $\to$ 2 cœurs $\to$ 4 cœurs $\to$ 8 cœurs — et le sixième clic revient à Automatique. Il n'écrit que \texttt{audio\_parallel\_workers} dans le \texttt{settings.json} local et ne touche jamais au projet.
