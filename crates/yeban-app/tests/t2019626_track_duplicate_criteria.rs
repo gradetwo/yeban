@@ -73,7 +73,8 @@ fn fade_five_actions_change_ticks_and_undo_restores() {
     }
     let port = open_port(project);
     let ulid = placement_id.to_canonical_string();
-    let steps: [(ClipFadeMenu, (Option<u64>, Option<u64>)); 5] = [
+    type FadeStep = (ClipFadeMenu, (Option<u64>, Option<u64>));
+    let steps: [FadeStep; 5] = [
         (ClipFadeMenu::InBeat, (Some(960), None)),
         (ClipFadeMenu::OutBeat, (Some(960), Some(960))),
         (ClipFadeMenu::InBar, (Some(3_840), Some(960))),
