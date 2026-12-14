@@ -403,10 +403,10 @@ impl NoiseGate {
             self.range_floor_lin = floor_lin;
             self.range_floor_pow = floor_lin * floor_lin;
         } else {
-            self.range_floor_lin = f32::INFINITY;
-            self.range_floor_pow = f32::INFINITY;
+            self.range_floor_lin = 0.0;
+            self.range_floor_pow = 0.0;
         }
-        self.hold_samples = (self.params.hold_s * sr) as u32;
+        self.hold_samples = libm::roundf(self.params.hold_s * sr).max(0.0) as u32;
     }
 
     fn update_filter_coefficients(&mut self) {
@@ -930,5 +930,53 @@ impl NoiseGate {
             samples[i] = finite_or_zero(samples[i] * gain);
         }
         frames
+    }
+}
+
+#[cfg(test)]
+mod expander_ratio_one_tests {
+    use super::{GateMode, NoiseGate, NoiseGateParams};
+
+    #[test]
+    fn expander_ratio_one_is_transparent_from_new_and_set_params() {
+        let sr = 48_000.0_f32;
+        let params = NoiseGateParams {
+            mode: GateMode::Expander,
+            threshold_db: -20.0,
+            range_db: -80.0,
+            ratio: 1.0,
+            attack_s: 0.001,
+            hold_s: 0.0,
+            release_s: 0.010,
+            ..NoiseGateParams::DEFAULT
+        };
+        let mut from_new = NoiseGate::new(params, sr);
+        let mut from_set = NoiseGate::new(
+            NoiseGateParams {
+                ratio: 4.0,
+                ..params
+            },
+            sr,
+        );
+        from_set.set_params(params);
+
+        let n = 2048usize;
+        let mut l1 = vec![0.02_f32; n]; // 约 -34 dBFS，低于 -20 dBFS 阈值
+        let mut r1 = l1.clone();
+        let mut l2 = l1.clone();
+        let mut r2 = r1.clone();
+        from_new.process_stereo(&mut l1, &mut r1);
+        from_set.process_stereo(&mut l2, &mut r2);
+
+        assert!(
+            (from_new.current_gain() - 1.0).abs() < 1e-3,
+            "Expander ratio=1.0 经 new() 构造应保持 0 dB 透明直通，实际增益 {}",
+            from_new.current_gain()
+        );
+        assert!(
+            (from_set.current_gain() - 1.0).abs() < 1e-3,
+            "Expander ratio=1.0 经 set_params() 切换应保持 0 dB 透明直通，实际增益 {}",
+            from_set.current_gain()
+        );
     }
 }

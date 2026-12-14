@@ -414,12 +414,13 @@ impl ChannelStrip {
             self.update_deq_peak(params, 0.0);
             return;
         }
-        let mut band = [0.0f32; EQ_CHUNK_FRAMES];
-        for i in 0..frames {
-            band[i] = 0.5 * (left[i] + right[i]);
-        }
-        self.deq_det.process_mono_in_place(&mut band, frames);
-        let cut = self.deq_cut(&band, frames, params);
+        let mut band_l = [0.0f32; EQ_CHUNK_FRAMES];
+        let mut band_r = [0.0f32; EQ_CHUNK_FRAMES];
+        band_l[..frames].copy_from_slice(&left[..frames]);
+        band_r[..frames].copy_from_slice(&right[..frames]);
+        self.deq_det
+            .process_in_place(&mut band_l, &mut band_r, frames);
+        let cut = self.deq_cut_stereo(&band_l, &band_r, frames, params);
         self.update_deq_peak(params, cut);
         if cut == 0.0 && self.deq_l.is_state_zero() {
             return;
@@ -474,17 +475,52 @@ impl ChannelStrip {
             self.update_deq_peak(params, 0.0);
             return;
         }
-        let mut band = [0.0f32; EQ_CHUNK_FRAMES];
-        for i in 0..frames {
-            band[i] = 0.5 * (key_left[i] + key_right[i]);
-        }
-        self.deq_det.process_mono_in_place(&mut band, frames);
-        let cut = self.deq_cut(&band, frames, params);
+        let mut band_l = [0.0f32; EQ_CHUNK_FRAMES];
+        let mut band_r = [0.0f32; EQ_CHUNK_FRAMES];
+        band_l[..frames].copy_from_slice(&key_left[..frames]);
+        band_r[..frames].copy_from_slice(&key_right[..frames]);
+        self.deq_det
+            .process_in_place(&mut band_l, &mut band_r, frames);
+        let cut = self.deq_cut_stereo(&band_l, &band_r, frames, params);
         self.update_deq_peak(params, cut);
         if cut == 0.0 && self.deq_l.is_state_zero() {
             return;
         }
         self.deq_l.process_in_place(left, right, frames);
+    }
+
+    /// 立体声联动检波：每帧取左右带通输出的峰值 `max(|L|, |R|)` 推进包络，
+    /// 避免硬声像低估（−6 dB）及反相宽声场抵消，同时在 `L == R` 时与单声道逐位一致。
+    fn deq_cut_stereo(
+        &mut self,
+        band_l: &[f32],
+        band_r: &[f32],
+        frames: usize,
+        params: DynEqParams,
+    ) -> f32 {
+        let attack = self.deq_attack;
+        let release = self.deq_release;
+        let mut env = self.deq_env;
+        let mut peak = 0.0f32;
+        for (&xl, &xr) in band_l.iter().zip(band_r.iter()).take(frames) {
+            let level = xl.abs().max(xr.abs());
+            let coeff = if level > env { attack } else { release };
+            env = coeff * env + (1.0 - coeff) * level;
+            if env < f32::MIN_POSITIVE {
+                env = 0.0;
+            }
+            if env > peak {
+                peak = env;
+            }
+        }
+        self.deq_env = if env.is_finite() { env } else { 0.0 };
+
+        if peak <= 1.0e-9 {
+            return 0.0;
+        }
+        let level_db = 20.0 * libm::log10f(peak);
+        let over = (level_db - params.threshold_db).max(0.0);
+        (over * (1.0 - 1.0 / params.ratio.max(1.0))).min(params.max_cut_db)
     }
 
     /// 把一段**已经过带通**的检波信号换算成衰减量（dB，正数）。
@@ -647,7 +683,9 @@ impl ChannelStrip {
             configure_hpf(&mut self.hpf_l, self.sample_rate, params.hpf);
             configure_hpf(&mut self.hpf_r, self.sample_rate, params.hpf);
         }
-        if params.dyn_eq.freq_hz != self.params.dyn_eq.freq_hz {
+        if params.dyn_eq.freq_hz != self.params.dyn_eq.freq_hz
+            || params.dyn_eq.q != self.params.dyn_eq.q
+        {
             configure_deq_detector(&mut self.deq_det, self.sample_rate, params.dyn_eq);
             self.deq_last_cut = f32::NAN;
         }
@@ -1294,4 +1332,88 @@ fn sanitise_eq(params: EqParams) -> EqParams {
 #[must_use]
 fn finite_or_zero(value: f32) -> f32 {
     if value.is_finite() { value } else { 0.0 }
+}
+
+#[cfg(test)]
+mod dyn_eq_stereo_and_q_tests {
+    use super::{ChannelStrip, ChannelStripParams, DynEqParams};
+
+    #[test]
+    fn dyn_eq_stereo_linked_detector_catches_antiphase_resonance() {
+        let sr = 48_000.0_f32;
+        let params = ChannelStripParams {
+            eq_enabled: false,
+            filter_enabled: false,
+            compressor_enabled: false,
+            dyn_eq: DynEqParams {
+                freq_hz: 1_000.0,
+                threshold_db: -24.0,
+                max_cut_db: 12.0,
+                q: 2.0,
+                ratio: 8.0,
+            },
+            ..ChannelStripParams::DEFAULT
+        };
+        let mut strip = ChannelStrip::new(params, sr);
+        let n = 4096usize;
+        let mut left = vec![0.0_f32; n];
+        let mut right = vec![0.0_f32; n];
+        for i in 0..n {
+            let s = 0.5 * libm::sinf(core::f32::consts::TAU * 1_000.0 * (i as f32) / sr);
+            left[i] = s;
+            right[i] = -s; // 反相宽声场：旧的单声道求和 0.5*(L+R) 恒为 0
+        }
+        strip.process_stereo(&mut left, &mut right);
+        let tail_peak = left[n / 2..]
+            .iter()
+            .fold(0.0_f32, |acc, &v| acc.max(v.abs()));
+        assert!(
+            tail_peak < 0.30,
+            "立体声联动动态 EQ 应压制反相 1 kHz 共振峰（实际尾段峰值 {tail_peak:.4}）"
+        );
+    }
+
+    #[test]
+    fn dyn_eq_set_params_updates_q_without_freq_change() {
+        let sr = 48_000.0_f32;
+        let mut params = ChannelStripParams {
+            eq_enabled: false,
+            filter_enabled: false,
+            compressor_enabled: false,
+            dyn_eq: DynEqParams {
+                freq_hz: 1_000.0,
+                threshold_db: -24.0,
+                max_cut_db: 12.0,
+                q: 0.5, // 宽带：1.5 kHz 仍在带内
+                ratio: 8.0,
+            },
+            ..ChannelStripParams::DEFAULT
+        };
+        let mut strip_updated = ChannelStrip::new(params, sr);
+        // 仅修改 Q 到极窄 8.0（不改 freq_hz）
+        params.dyn_eq.q = 8.0;
+        strip_updated.set_params(params);
+        let mut strip_fresh = ChannelStrip::new(params, sr);
+
+        let n = 4096usize;
+        let mut l1 = vec![0.0_f32; n];
+        let mut r1 = vec![0.0_f32; n];
+        for i in 0..n {
+            let s = 0.5 * libm::sinf(core::f32::consts::TAU * 1_500.0 * (i as f32) / sr);
+            l1[i] = s;
+            r1[i] = s;
+        }
+        let mut l2 = l1.clone();
+        let mut r2 = r1.clone();
+        strip_updated.process_stereo(&mut l1, &mut r1);
+        strip_fresh.process_stereo(&mut l2, &mut r2);
+        let max_diff = l1
+            .iter()
+            .zip(l2.iter())
+            .fold(0.0_f32, |acc, (&a, &b)| acc.max((a - b).abs()));
+        assert!(
+            max_diff < 1e-6,
+            "仅通过 set_params 修改 dyn_eq.q 后应与新构造实例一致（最大差 {max_diff:.6}）"
+        );
+    }
 }

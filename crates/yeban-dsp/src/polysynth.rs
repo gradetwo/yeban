@@ -9,11 +9,8 @@ use crate::oscillator::{HOLLOW, Lfo, LfoWave, WaveRecipe, Wavetable};
 /// 一个器件实例的**声部池容量**（复音上限），定长数组的长度。
 pub const VOICES_PER_SLOT: usize = 16;
 
-/// 相位小数的位宽：`u32` 相位里取最高的 12 位作线性插值的小数。
-const FRAC_BITS: u32 = 12;
-
-/// `1 / 2^FRAC_BITS`，可精确表示 ⇒ 该乘法是 IEEE 精确类。
-const FRAC_SCALE: f32 = 1.0 / (1u32 << FRAC_BITS) as f32;
+/// `u32` 定点相位小数归一化因子（`1 / 2³²`），用于全精度 Hermite4 插值。
+const INV_PHASE_ONE_F32: f32 = 1.0 / 4_294_967_296.0;
 
 /// 一周期对应的定点相位数（`2³²`）。
 const PHASE_ONE: f64 = 4_294_967_296.0;
@@ -768,18 +765,29 @@ fn steal_priority(voice: &PolyVoice) -> u8 {
     }
 }
 
-/// 按 `u32` 定点相位在某一级波表上做线性插值。
+/// 按 `u32` 定点相位在某一级波表上做 4 点 Hermite 三次插值（与 `Wavetable::sample` 同口径）。
 #[inline]
 #[must_use]
 fn interpolate(samples: &[f32], phase: u32) -> f32 {
     let len = samples.len();
+    if len == 0 {
+        return 0.0;
+    }
     let scaled = u64::from(phase) * len as u64;
-    let index = (scaled >> 32) as usize;
-    let first = samples[index];
-    let next = index + 1;
-    let second = samples[if next == len { 0 } else { next }];
-    let fraction = ((scaled & 0xFFFF_FFFF) >> (32 - FRAC_BITS)) as f32 * FRAC_SCALE;
-    first + (second - first) * fraction
+    let i1 = (scaled >> 32) as usize;
+    let i0 = if i1 == 0 { len - 1 } else { i1 - 1 };
+    let i2 = if i1 + 1 == len { 0 } else { i1 + 1 };
+    let i3 = if i2 + 1 == len { 0 } else { i2 + 1 };
+    let t = (scaled & 0xFFFF_FFFF) as f32 * INV_PHASE_ONE_F32;
+    let y0 = samples[i0];
+    let y1 = samples[i1];
+    let y2 = samples[i2];
+    let y3 = samples[i3];
+    let c0 = y1;
+    let c1 = 0.5 * (y2 - y0);
+    let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+    let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+    ((c3 * t + c2) * t + c1) * t + c0
 }
 
 /// 本帧的振荡器和：`osc2` 关时**只算 `osc1`**（零开销；数值上的强度见模块文档 §2）。
@@ -1845,5 +1853,35 @@ fn sanitise_sample_rate(sample_rate: u32) -> f32 {
         value
     } else {
         MIN_SAMPLE_RATE
+    }
+}
+
+#[cfg(test)]
+mod hermite_polysynth_tests {
+    use super::interpolate;
+
+    #[test]
+    fn hermite4_polysynth_interpolate_preserves_high_harmonic_accuracy_at_half_sample() {
+        let len = 64usize;
+        let harmonic = 10.0_f32;
+        let table: Vec<f32> = (0..len)
+            .map(|i| libm::sinf(core::f32::consts::TAU * harmonic * (i as f32) / (len as f32)))
+            .collect();
+        let mut max_hermite_err = 0.0_f32;
+        let mut max_linear_err = 0.0_f32;
+        for i in 0..len {
+            let phase_f = (i as f64 + 0.5) / (len as f64);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let phase_u32 = (phase_f * 4_294_967_296.0).round() as u32;
+            let exact = libm::sinf(core::f32::consts::TAU * harmonic * phase_f as f32);
+            let h = interpolate(&table, phase_u32);
+            let lin = 0.5 * (table[i] + table[(i + 1) % len]);
+            max_hermite_err = max_hermite_err.max((h - exact).abs());
+            max_linear_err = max_linear_err.max((lin - exact).abs());
+        }
+        assert!(
+            max_hermite_err < max_linear_err * 0.25,
+            "Hermite4 PolySynth 插值误差 ({max_hermite_err:.6}) 应远低于线性插值 ({max_linear_err:.6})"
+        );
     }
 }
