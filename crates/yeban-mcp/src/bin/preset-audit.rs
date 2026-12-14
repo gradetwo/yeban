@@ -28,8 +28,7 @@ struct CliArgs {
 }
 
 fn parse_args() -> Result<CliArgs, String> {
-    let default_jobs = std::thread::available_parallelism()
-        .map_or(2, |n| n.get().clamp(1, 4));
+    let default_jobs = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
     let mut args = CliArgs {
         presets: Vec::new(),
         all: false,
@@ -494,7 +493,11 @@ fn audit_one_preset(
         let _ = call_tool(dispatcher, auth, *req_id, "yeban_close_project", json!({}));
         *req_id += 1;
         return AuditRow {
-            line: format!("| `{}` | SKIP/ERR ({}) |", preset.id, e.chars().take(90).collect::<String>()),
+            line: format!(
+                "| `{}` | SKIP/ERR ({}) |",
+                preset.id,
+                e.chars().take(90).collect::<String>()
+            ),
             failed: true,
         };
     }

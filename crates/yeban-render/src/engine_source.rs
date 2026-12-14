@@ -1171,7 +1171,9 @@ impl LaneSplitSource {
                     context,
                     &mut self.scratch[..width],
                 )?;
-                if let Some((_, tap_buf)) = self.send_taps.iter_mut().find(|(g, _)| *g == group_index) {
+                if let Some((_, tap_buf)) =
+                    self.send_taps.iter_mut().find(|(g, _)| *g == group_index)
+                {
                     if tap_buf.len() < width {
                         tap_buf.resize(width, 0.0);
                     }
@@ -1190,7 +1192,9 @@ impl LaneSplitSource {
                     context,
                     &mut out[..width],
                 )?;
-                if let Some((_, tap_buf)) = self.send_taps.iter_mut().find(|(g, _)| *g == group_index) {
+                if let Some((_, tap_buf)) =
+                    self.send_taps.iter_mut().find(|(g, _)| *g == group_index)
+                {
                     if tap_buf.len() < width {
                         tap_buf.resize(width, 0.0);
                     }
@@ -1383,7 +1387,9 @@ impl AudioSource for LaneSplitSource {
                     context,
                     &mut self.scratch[..width],
                 )?;
-                if let Some((_, tap_buf)) = self.send_taps.iter_mut().find(|(g, _)| *g == group_index) {
+                if let Some((_, tap_buf)) =
+                    self.send_taps.iter_mut().find(|(g, _)| *g == group_index)
+                {
                     if tap_buf.len() < width {
                         tap_buf.resize(width, 0.0);
                     }
@@ -1403,7 +1409,9 @@ impl AudioSource for LaneSplitSource {
                     context,
                     &mut out[..width],
                 )?;
-                if let Some((_, tap_buf)) = self.send_taps.iter_mut().find(|(g, _)| *g == group_index) {
+                if let Some((_, tap_buf)) =
+                    self.send_taps.iter_mut().find(|(g, _)| *g == group_index)
+                {
                     if tap_buf.len() < width {
                         tap_buf.resize(width, 0.0);
                     }

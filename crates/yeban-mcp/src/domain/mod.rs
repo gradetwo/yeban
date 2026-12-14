@@ -4726,9 +4726,7 @@ fn plan_generate_drum_pattern(domain: &Domain, call: &ToolCall) -> Result<Plan, 
                         bus.glue.attack_s * 1000.0,
                         bus.clipper.ceiling_db
                     );
-                    if use_aux_room
-                        && let Some(room) = &bus.room
-                    {
+                    if use_aux_room && let Some(room) = &bus.room {
                         let room_id = ids::deterministic_id(&format!("drum-gen:room:{label}"));
                         ops.push(Op::AddTrack {
                             track: TrackV3 {

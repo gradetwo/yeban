@@ -4275,9 +4275,7 @@ pub fn drum_gen_ops_for_role(
                             dest_lane: None,
                         },
                     });
-                    if use_aux_room
-                        && let Some(room) = &bus.room
-                    {
+                    if use_aux_room && let Some(room) = &bus.room {
                         let room_id = EntityId::new();
                         ops.push(Op::AddTrack {
                             track: TrackV3 {

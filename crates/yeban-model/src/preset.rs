@@ -444,7 +444,6 @@ impl Preset {
             });
         }
         if self.instrument_sfz.trim().is_empty() && !is_internal_instrument_slug(&self.instrument) {
-
             return Err(PresetError::InvalidField {
                 field: "instrument_sfz",
                 detail: "乐器 SFZ 路径不得为空".to_owned(),

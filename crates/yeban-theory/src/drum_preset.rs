@@ -2967,9 +2967,7 @@ pub fn drum_bus_device_specs_for_preset(
         name: "Glue Compressor",
         params: glue_params,
     }];
-    if !use_aux_room
-        && let Some(room) = &bus.room
-    {
+    if !use_aux_room && let Some(room) = &bus.room {
         specs.push(DrumFxDeviceSpec {
             family: "reverb",
             name: "Bus Room Reverb",
