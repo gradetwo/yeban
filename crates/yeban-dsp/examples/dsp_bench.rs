@@ -103,14 +103,22 @@ fn main() {
 
     // 3. ChannelStrip::process_stereo (EQ + Parallel NY Comp)
     {
-        let mut params = ChannelStripParams::default();
-        params.eq_enabled = true;
-        params.eq.low_gain = 2.0;
-        params.eq.high_gain = 1.5;
-        params.compressor_enabled = true;
-        params.compressor.threshold_db = -18.0;
-        params.compressor.ratio = 6.0;
-        params.compressor.mix = 0.45;
+        let params = ChannelStripParams {
+            eq_enabled: true,
+            eq: yeban_dsp::shaping::EqParams {
+                low_gain: 2.0,
+                high_gain: 1.5,
+                ..Default::default()
+            },
+            compressor_enabled: true,
+            compressor: yeban_dsp::compressor::CompressorParams {
+                threshold_db: -18.0,
+                ratio: 6.0,
+                mix: 0.45,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         let mut strip = ChannelStrip::new(params, sr as f32);
         let mut left = vec![0.25f32; block];
         let mut right = vec![-0.25f32; block];
