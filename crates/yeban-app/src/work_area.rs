@@ -753,7 +753,7 @@ fn effective_scale(_ui_scale: f32) -> f64 {
     use objc2_app_kit::NSScreen;
 
     MainThreadMarker::new()
-        .and_then(|mtm| NSScreen::mainScreen(mtm))
+        .and_then(NSScreen::mainScreen)
         .map(|screen| screen.backingScaleFactor())
         .filter(|backing| backing.is_finite() && *backing > 0.05)
         .unwrap_or(1.0)
