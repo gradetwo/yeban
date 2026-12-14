@@ -29,7 +29,7 @@ Arbeiten Sie diese Punkte der Reihe nach durch, ändern Sie pro Schritt nur eine
   \item \textbf{Control Room}: Zeigt das Master-Bus-Meter einen Pegel? Pegel vorhanden, aber nichts zu hören, deutet auf das Ausgabegerät; kein Pegel deutet auf die Projektseite.
 \end{enumerate}
 
-Drei weitere Container-/Speicherfehler: Erstens bedeutet \texttt{TooManyEntries} oder \texttt{EntryTooLarge} beim Öffnen meist, dass die Datei in die asymmetrische Lücke gespeichert wurde (Schreibseite 65534 Einträge/etwa 4 GiB je Eintrag, Leseseite 4096 Einträge/2 GB je Eintrag/8 GB insgesamt; siehe Kapitel~\ref{ch:projects})---reduzieren Sie Einträge oder Material in einer noch öffenbaren Kopie und speichern Sie erneut. Zweitens heißt ``nicht unterstützte Kompressionsmethode'' meist, dass das Projekt mit externem zip/7-Zip per deflate neu gepackt wurde: \texttt{.yeban} akzeptiert nur stored (Methode 0), stellen Sie also die Originaldatei wieder her und packen Sie sie nicht neu. Drittens bedeutet \texttt{SaveError::Locked} beim Speichern, dass die exklusive Schreib-Empfehlungssperre (\texttt{.yeban.lock}) von einer anderen Sitzung gehalten wird: Warten Sie deren Ende ab; löschen Sie die Sperrdatei nicht.
+Drei weitere Container-/Speicherfehler: Erstens bedeutet \texttt{TooManyEntries}, \texttt{EntryTooLarge} oder \texttt{ArchiveTooLarge} beim Speichern, dass die Schreibseite dieselben Grenzen wie die Leseseite (4096 Einträge/2 GB je Eintrag/8 GB insgesamt) geprüft und das Schreiben abgelehnt hat: Einträge oder Material reduzieren und erneut speichern; die ersten beiden beim Öffnen einer älteren Datei zeigen, dass sie von einem älteren Build jenseits der Lesegrenzen gespeichert wurde, und dieselbe Reduktion in einer noch öffenbaren Kopie ist der einzige Ausweg; \texttt{FileTooLarge} beim erneuten Öffnen ist die einzige verbleibende Asymmetrie, die Gesamtbytes der Datei über der 4-GiB-Grenze des Öffnens (siehe Containergrenzen in Kapitel~\ref{ch:projects}). Zweitens heißt ``nicht unterstützte Kompressionsmethode'' meist, dass das Projekt mit externem zip/7-Zip per deflate neu gepackt wurde: \texttt{.yeban} akzeptiert nur stored (Methode 0), stellen Sie also die Originaldatei wieder her und packen Sie sie nicht neu. Drittens bedeutet \texttt{SaveError::Locked} beim Speichern, dass die exklusive Schreib-Empfehlungssperre (\texttt{.yeban.lock}) von einer anderen Sitzung gehalten wird: Warten Sie deren Ende ab; löschen Sie die Sperrdatei nicht.
 
 \textbf{Export still / Export fehlgeschlagen}: Wenn die Wiedergabe klingt, die exportierte Datei aber still ist oder der Export fehlschlägt, prüfen Sie in dieser Reihenfolge: Stummschaltung und Solo auf Spurebene wirken sich auf einen Mix-Export aus, aber ein stummer Masterbus wird nur auf dem Desktop-Exportpfad (GUI/CLI) umgangen (das MCP-\texttt{render} nimmt diese Umgehung nicht) und ein Solo auf dem Masterbus steuert nie etwas, also suchen Sie den Fehler nicht am Masterbus; ein Stem-Export löscht Mute/Solo/solo_safe auf allen Spuren und leert die Geräte des Masterbus (die Mastering-Kette), sodass Stems kein Mastering tragen, und ignoriert den Abhörzustand vollständig, es gibt also keinen Abhörzustand zu prüfen; ob der Ausgabepfad existiert und das Format das richtige ist. Verwechseln Sie dies nicht mit dem Diagnosepaket: Das Paket ist eine Diagnosedatei, um Hilfe zu bitten (siehe Abschnitt „Ein Projekt lässt sich nicht öffnen"); hier geht es um die exportierte Audioaufnahme selbst.
 
@@ -182,6 +182,7 @@ nur bei fester Puffergröße und Samplerate über 0; sonst zeigt die Zeile Gerä
 Puffermillisekunden. Puffergrößen gibt es in genau sechs Stufen: 64, 128, 256, 512, 1024, 2048 Frames.
 
 Die Plugin-Latenzkompensation liefert drei camelCase-Werte über MCP stage 29: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, dazu eine Quellenmarkierung \texttt{pdcSource}; die engine-interne Ausrichtungszahl \texttt{pdc\_alignment\_frames} gelangt nicht ins MCP-JSON.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -252,17 +253,32 @@ Lesen Sie den Fall, den Sie sehen, und folgen Sie ihm: Ein namentlich gewähltes
 
 Lässt sich ein Gerät nicht öffnen, nennt die Meldung neben den zwölf Fällen eine stabile Ursachenklasse: Gerät belegt, Gerät nicht verfügbar oder Backend-Fehler. Schlägt der Wechsel des Ausgabegeräts fehl, nennen Toast und Details diese Klasse und hängen den rohen Hexadezimalcode an.
 
-Unter Windows verengt sich die Ursache auf die folgenden sieben Texte, wenn der Fehlertext einen erkennbaren HRESULT enthält; jeder Text hat seine eigene Abhilfe:
+Enthält der Fehlertext unter Windows einen erkennbaren HRESULT, wird die Ursache auf die sieben Zeilen unten verfeinert; unbekannte Codes und Fälle ohne Code sind ebenfalls abgedeckt, jeweils mit passendem Vorgehen:
 
-\begin{itemize}
-  \item \textbf{Format nicht unterstützt}: anderes Gerät wählen oder das System-Mischformat ändern.
-  \item \textbf{Gerät ungültig}: neu anstecken oder neu wählen.
-  \item \textbf{Audiodienst gestoppt}: den Windows-Audiodienst starten.
-  \item \textbf{Gerät nicht initialisiert}: Gerät neu öffnen oder die App neu starten.
-  \item \textbf{Endpunkt-Fehler}: Gerät neu anstecken oder den Audiodienst neu starten.
-  \item \textbf{Gerät nicht gefunden}: Geräteliste aktualisieren und neu wählen.
-  \item \textbf{COM-Modus-Konflikt}: die App neu starten.
-\end{itemize}
+\begin{table}[htbp]
+\centering
+\small
+\caption{Fehler beim Umschalten des Ausgabegeräts: HRESULT-Ursachentabelle (Windows)}
+\label{tab:ch11-hresult}
+\begin{tabular}{@{}lp{0.30\linewidth}p{0.42\linewidth}@{}}
+\toprule
+Code & Ursache (Toast-Text) & Vorgehen \\
+\midrule
+\texttt{0x88890008} & Format nicht unterstützt & anderes Gerät wählen oder das System-Mischformat ändern \\
+\texttt{0x88890004} & Gerät ungültig & neu anstecken oder neu wählen \\
+\texttt{0x8889000A} & Audiodienst gestoppt & den Windows-Audiodienst starten \\
+\texttt{0x88890001} & Gerät nicht initialisiert & Gerät neu öffnen oder die App neu starten \\
+\texttt{0x8889000B} & Endpunkt-Fehler & Gerät neu anstecken oder den Audiodienst neu starten \\
+\texttt{0x80070490} & Gerät nicht gefunden & Geräteliste aktualisieren und neu wählen \\
+\texttt{0x80010106} & COM-Modus-Konflikt & die App neu starten \\
+\texttt{Sonstiger HRESULT} & Backend-Fehler & Backend und Gerätestatus anhand der Fehlerkette in den Details prüfen \\
+\texttt{Kein HRESULT} & Gerät belegt & das Gerät belegende Programm schließen \\
+\texttt{Kein HRESULT} & Gerät nicht verfügbar & Gerät neu anstecken und die Liste aktualisieren \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Im Toast folgt der Code der Ursache als „, 0x…“; wird der Toast zu lang, entfällt der Code zuerst, während „Details kopieren“ und das Protokoll die vollständige Fehlerkette behalten. Bei verweigertem Zugriff gibt es keinen Code, angezeigt wird „Das System hat den Gerätezugriff verweigert“.
 
 \subsection{Backend-Fehlerzähler}
 

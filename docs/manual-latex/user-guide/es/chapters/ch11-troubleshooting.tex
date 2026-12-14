@@ -31,7 +31,7 @@ de cada uno:
   \item \textbf{Sala de control}: ¿el medidor del bus maestro muestra nivel? Nivel presente pero nada audible apunta al dispositivo de salida; sin nivel apunta al lado del proyecto.
 \end{enumerate}
 
-Tres fallos más de contenedor/guardado: primero, \texttt{TooManyEntries} o \texttt{EntryTooLarge} al abrir suele significar que el archivo se guardó en el hueco asimétrico (escritura 65534 entradas/unos 4 GiB por entrada, lectura 4096 entradas/2 GB por entrada/8 GB en total; véase el capítulo~\ref{ch:projects}): reduzca entradas o material en una copia que aún se abra y guarde de nuevo. Segundo, «método de compresión no admitido» suele significar que el proyecto se reempaquetó con un zip/7-Zip externo en deflate: \texttt{.yeban} solo acepta stored (método 0), así que recupere el archivo original y no lo reempaquete. Tercero, \texttt{SaveError::Locked} al guardar significa que el bloqueo consultivo de escritura exclusiva (\texttt{.yeban.lock}) lo tiene otra sesión: espere a que salga; no borre el archivo de bloqueo.
+Tres fallos más de contenedor/guardado: primero, \texttt{TooManyEntries}, \texttt{EntryTooLarge} o \texttt{ArchiveTooLarge} al guardar significa que la escritura comprobó los mismos límites que la lectura (4096 entradas/2 GB por entrada/8 GB en total) y se negó a escribir: reduzca entradas o material y vuelva a guardar; los dos primeros al abrir un archivo antiguo indican que se guardó con una versión anterior más allá de los límites de lectura, y la misma reducción en una copia que aún se abra es la única salida; \texttt{FileTooLarge} al reabrir es la única asimetría que queda, el total de bytes del archivo por encima del tope de 4 GiB de la apertura (véanse los límites del contenedor en el capítulo~\ref{ch:projects}). Segundo, «método de compresión no admitido» suele significar que el proyecto se reempaquetó con un zip/7-Zip externo en deflate: \texttt{.yeban} solo acepta stored (método 0), así que recupere el archivo original y no lo reempaquete. Tercero, \texttt{SaveError::Locked} al guardar significa que el bloqueo consultivo de escritura exclusiva (\texttt{.yeban.lock}) lo tiene otra sesión: espere a que salga; no borre el archivo de bloqueo.
 
 \textbf{Exportación en silencio / exportación fallida}: si la reproducción suena bien pero el archivo exportado está en silencio o la exportación falla, compruebe en orden: el silencio y el solo a nivel de pista sí afectan a la exportación de mezcla, pero un bus maestro silenciado se omite solo en la exportación de escritorio (GUI/CLI), no en el \texttt{render} de MCP, y un solo en el bus maestro nunca controla nada, así que no busque el problema en el bus maestro; la exportación de stems borra el silencio, el solo y el solo_safe de todas las pistas, vacía los dispositivos del bus maestro (la cadena de masterización), así que los stems no llevan masterización, e ignora por completo el estado de escucha, así que no hay ningún estado de escucha que comprobar; si existe la ruta de salida y el formato es correcto. No lo confunda con el paquete de diagnóstico: el paquete es un archivo de diagnóstico para pedir ayuda (véase la sección «Un proyecto no se abre»); aquí se trata del audio exportado en sí.
 
@@ -253,17 +253,32 @@ Lea el caso que vea y sígalo: un dispositivo designado por su nombre y ausente 
 
 Cuando un dispositivo no se abre, el mensaje añade a los doce casos una clase de causa estable: El dispositivo está en uso por otro programa, Dispositivo no disponible o El motor de audio devolvió un error. Si falla el cambio de dispositivo de salida, el toast y sus detalles nombran esa clase y añaden el código hexadecimal original.
 
-En Windows, si el texto del error contiene un HRESULT reconocible, la causa se afina a los siete textos siguientes, cada uno con su propia medida:
+En Windows, si el texto del error lleva un HRESULT reconocible, la causa se afina en las siete filas siguientes; los códigos desconocidos y los casos sin código también se cubren, cada uno con su acción:
 
-\begin{itemize}
-  \item \textbf{Formato no compatible}: cambiar de dispositivo o el formato de mezcla del sistema.
-  \item \textbf{El dispositivo ya no es válido}: reconectar el dispositivo o volver a elegirlo.
-  \item \textbf{El servicio de audio no está en ejecución}: iniciar el servicio Windows Audio.
-  \item \textbf{Dispositivo sin inicializar}: reabrir el dispositivo o reiniciar la aplicación.
-  \item \textbf{No se pudo crear el punto de conexión}: reconectar el dispositivo o reiniciar el servicio de audio.
-  \item \textbf{Dispositivo no encontrado}: actualizar la lista y volver a elegir.
-  \item \textbf{Conflicto de modo de subproceso COM}: reiniciar la aplicación.
-\end{itemize}
+\begin{table}[htbp]
+\centering
+\small
+\caption{Fallo al cambiar el dispositivo de salida: tabla HRESULT-causa (Windows)}
+\label{tab:ch11-hresult}
+\begin{tabular}{@{}lp{0.30\linewidth}p{0.42\linewidth}@{}}
+\toprule
+Código & Causa (texto del toast) & Qué hacer \\
+\midrule
+\texttt{0x88890008} & Formato no compatible & cambiar de dispositivo o el formato de mezcla del sistema \\
+\texttt{0x88890004} & El dispositivo ya no es válido & reconectar el dispositivo o volver a elegirlo \\
+\texttt{0x8889000A} & El servicio de audio no está en ejecución & iniciar el servicio Windows Audio \\
+\texttt{0x88890001} & Dispositivo sin inicializar & reabrir el dispositivo o reiniciar la aplicación \\
+\texttt{0x8889000B} & No se pudo crear el punto de conexión & reconectar el dispositivo o reiniciar el servicio de audio \\
+\texttt{0x80070490} & Dispositivo no encontrado & actualizar la lista y volver a elegir \\
+\texttt{0x80010106} & Conflicto de modo de subproceso COM & reiniciar la aplicación \\
+\texttt{Otro HRESULT} & El motor de audio devolvió un error & revisar el motor de audio y el estado del dispositivo según la cadena de errores del detalle \\
+\texttt{Sin HRESULT} & El dispositivo está en uso por otro programa & cerrar el programa que ocupa el dispositivo \\
+\texttt{Sin HRESULT} & Dispositivo no disponible & reconectarlo y actualizar la lista \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+En el toast el código sigue a la causa como «, 0x…»; si el toast es demasiado largo, el código se omite primero, mientras «Copiar detalles» y el registro conservan siempre la cadena de errores completa. Una denegación de permisos no lleva código y muestra «El sistema denegó el acceso al dispositivo».
 
 \subsection{Contador de errores del backend}
 

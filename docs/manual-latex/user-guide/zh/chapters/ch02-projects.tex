@@ -206,7 +206,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 （crates/yeban-mcp/src/domain/mod.rs:79），提案抽屉与 A/B 试听见第~\ref{ch:quickstart}~章与
 第~\ref{ch:shortcuts}~章。
 
-三个版本号的来源与门槛是：\texttt{writer\_version} 在每次保存时盖上本次构建的标识——构建注入的 \texttt{YEBAN\_BUILD\_VERSION}（包版本加构建元数据），未注入时回落包版本 \texttt{CARGO\_PKG\_VERSION}——可用来比对文件由哪一构建写出。读取门由两个常量决定，\texttt{READER\_SCHEMA\_VERSION} 与 \texttt{MIN\_SCHEMA\_VERSION} 当前都为 1：\texttt{schema\_version} 高于前者或低于后者、或 \texttt{min\_reader\_version} 高于前者，都会被拒绝并提示升级。 三支拒绝各有响亮的错误名：\texttt{schema\_version} 低于下界为 \texttt{SchemaVersionTooOld}，高于上限为 \texttt{SchemaVersionTooNew}，\texttt{min\_reader\_version} 高于本读取器为 \texttt{ReaderTooOld}；三者都不猜测、不降级读取。
+三个版本号的来源与门槛是：\texttt{writer\_version} 在每次保存时盖上本次构建的标识——构建注入的 \texttt{YEBAN\_BUILD\_VERSION}（构建标识 = 包版本 + git 短哈希，无 git 时为 \texttt{unknown}）——可用来比对文件由哪一构建写出。读取门由两个常量决定，\texttt{READER\_SCHEMA\_VERSION} 与 \texttt{MIN\_SCHEMA\_VERSION} 当前都为 1：\texttt{schema\_version} 高于前者或低于后者、或 \texttt{min\_reader\_version} 高于前者，都会被拒绝并提示升级。 三支拒绝各有响亮的错误名：\texttt{schema\_version} 低于下界为 \texttt{SchemaVersionTooOld}，高于上限为 \texttt{SchemaVersionTooNew}，\texttt{min\_reader\_version} 高于本读取器为 \texttt{ReaderTooOld}；三者都不猜测、不降级读取。
 
 \section{工程文件与资产池}
 
@@ -243,7 +243,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 归档保存保留整个资产池：当前未被引用的池内字节也会继续留在 \texttt{.yeban} 里；未用资产清理走上文素材池面板与 MCP 入口，另存为模板时另按引用剪枝（见下）。
 
-容器限额读写不对称，须先知道：写侧只受 ZIP32 天花板约束（最多 65534 个条目、单条与整包各约 4 GiB）；读侧上限更严（最多 4096 个条目、单条 2 GB、总解压 8 GB、膨胀比 100:1）。条目数或单条体积落入两者之间的区间时，保存会报成功、本机重开却报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge}——保存成功不代表本机可再打开。\texttt{.yeban} 只接受 stored（压缩法 0），写入恒为 stored、不压缩，体积接近素材原大小；用外部 zip/7-Zip 以默认 deflate 重打包会弄坏工程，打开时报不支持的压缩法。
+容器限额读写同源：写侧落盘前按读侧同一组限额预检（最多 4096 个条目、单条 2 GB、总解压 8 GB；膨胀比 100:1 只在读侧生效，写侧恒为 stored、比率恒为 1:1），超限当场拒绝保存并报 \texttt{TooManyEntries}、\texttt{EntryTooLarge} 或 \texttt{ArchiveTooLarge}，不会产出存得下、打不开的容器。唯一仍不对称的是文件总字节：打开侧另有 4 GiB 上限（\texttt{MAX\_PROJECT\_FILE\_BYTES}），总解压体积在 4 GiB 到 8 GB 之间的归档能保存成功、重开报 \texttt{FileTooLarge}，须削减素材后另存。 \texttt{.yeban} 只接受 stored（压缩法 0），写入恒为 stored、不压缩，体积接近素材原大小；用外部 zip/7-Zip 以默认 deflate 重打包会弄坏工程，打开时报不支持的压缩法。
 
 \subsection{工程元数据：description、tags 与两个时间戳}
 

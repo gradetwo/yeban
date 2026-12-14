@@ -30,7 +30,7 @@
   \item \textbf{监听控制室}：主控监听的读数有没有电平？有电平但耳朵没听到，问题在输出设备；没电平，问题在工程侧。
 \end{enumerate}
 
-补三条与容器/保存有关的失败：其一，打开报 \texttt{TooManyEntries} 或 \texttt{EntryTooLarge} 时，先对照第~\ref{ch:projects}~章的读写限额（写侧 65534 条目/单条约 4 GiB，读侧 4096 条目/单条 2 GB/总解压 8 GB）——多半是保存时落入不对称区间，须在能打开的副本上削减条目或素材后另存。其二，「不支持的压缩法」多半是工程被外部 zip/7-Zip 以 deflate 重打包过：\texttt{.yeban} 只接受 stored（方法 0），找回原始文件，不要再重打包。其三，保存报 \texttt{SaveError::Locked} 是排他写建议锁（\texttt{.yeban.lock}）被另一会话占用：等对方退出再存，不要删锁文件绕过。
+补三条与容器/保存有关的失败：其一，保存当场报 \texttt{TooManyEntries}、\texttt{EntryTooLarge} 或 \texttt{ArchiveTooLarge}，是写侧按读侧同款限额（4096 条目/单条 2 GB/总解压 8 GB）预检拒绝，须削减条目或素材后另存；打开旧文件报前两者，说明它在旧版本下已越过读侧限额，同样只能在能打开的副本上削减后另存；重开报 \texttt{FileTooLarge} 则是文件总字节越过打开侧 4 GiB 上限这个唯一仍不对称的一项（见第~\ref{ch:projects}~章容器限额）。其二，「不支持的压缩法」多半是工程被外部 zip/7-Zip 以 deflate 重打包过：\texttt{.yeban} 只接受 stored（方法 0），找回原始文件，不要再重打包。其三，保存报 \texttt{SaveError::Locked} 是排他写建议锁（\texttt{.yeban.lock}）被另一会话占用：等对方退出再存，不要删锁文件绕过。
 
 
 \textbf{导出无声 / 导出失败}： 播放有声但导出的文件无声或导出失败时，按顺序查：轨级静音/独奏确实影响混音导出，但主总线静音只在桌面 GUI/CLI 的导出路径里被旁通（MCP 的 \texttt{render} 不经过这条旁通）、主总线独奏从不参与门控，不要把主总线当排查对象；分轨导出会清掉全部轨的静音/独奏/solo_safe，并清空主总线上的设备（母带链），产物不含母带处理，试听态根本不影响分轨导出，不要查它；输出路径是否存在、格式是否选对。不要与导出诊断包混淆：诊断包是排障\index{故障排查 (troubleshooting)}用的诊断文件（见「工程打不开」一节），这里说的是导出的作品音频本身。
@@ -163,6 +163,7 @@ $2$ 用法错、$3$ 无设备（未测，\textbf{不算通过}）、$4$ 无回�
 否则状态行只有设备/采样率/声道，没有缓冲毫秒。缓冲档位恰好六档：64、128、256、512、1024、2048 帧。
 
 内部延迟补偿经 MCP stage 29 暴露三个 camelCase 读数：\texttt{pdcChainCompensationMax}（下游求和式补偿的最大值）、\texttt{pdcCompensatedNodes}（补偿量大于 0 的节点数）、\texttt{pdcEdgeCompensationMax}（单边补偿的最大值），另有来源标记 \texttt{pdcSource}；引擎内部的对齐帧数 \texttt{pdc\_alignment\_frames} 不进 MCP JSON。
+
 \begin{table}[htbp]
 \centering
 \small
@@ -232,17 +233,32 @@ Windows 麦克风隐私开关关闭时，录音输入可能打不开，输入枚
 
 设备打不开时，提示里除了十二种情形，还给一条稳定分类原因，取值是「设备正被其他程序占用」「设备不可用」「系统拒绝了设备访问」「后端返回错误」四者之一；切换输出设备失败时，toast 与详情按这条分类写下原因，并附原始十六进制错误码。
 
-Windows 上若错误文本里带可识别的 HRESULT，原因会细到下面七条文案，逐条对应处置：
+Windows 上若错误文本里带可识别的 HRESULT，原因按下表细化到七条；未列出的码与拿不到码的两类也一并给出，逐条对应处置：
 
-\begin{itemize}
-  \item \textbf{格式不受支持}：换设备或改系统混音格式。
-  \item \textbf{设备已失效}：重新插拔或改选设备。
-  \item \textbf{音频服务未运行}：启动 Windows Audio 服务。
-  \item \textbf{设备未初始化}：重开设备或重启应用。
-  \item \textbf{端点创建失败}：重新插拔设备或重启音频服务。
-  \item \textbf{找不到该设备}：刷新设备列表并改选。
-  \item \textbf{COM 模式冲突}：重启应用。
-\end{itemize}
+\begin{table}[htbp]
+\centering
+\small
+\caption{切换输出设备失败：HRESULT 与原因对照（Windows）}
+\label{tab:ch11-hresult}
+\begin{tabular}{@{}lp{0.30\linewidth}p{0.42\linewidth}@{}}
+\toprule
+错误码 & 原因（toast 文案） & 处置 \\
+\midrule
+\texttt{0x88890008} & 格式不受支持 & 换设备或改系统混音格式 \\
+\texttt{0x88890004} & 设备已失效 & 重新插拔或改选设备 \\
+\texttt{0x8889000A} & 音频服务未运行 & 启动 Windows Audio 服务 \\
+\texttt{0x88890001} & 设备未初始化 & 重开设备或重启应用 \\
+\texttt{0x8889000B} & 端点创建失败 & 重新插拔设备或重启音频服务 \\
+\texttt{0x80070490} & 找不到该设备 & 刷新设备列表并改选 \\
+\texttt{0x80010106} & COM 模式冲突 & 重启应用 \\
+\texttt{其他 HRESULT} & 后端返回错误 & 按详情里的错误链核对后端与设备状态 \\
+\texttt{无 HRESULT} & 设备正被其他程序占用 & 关闭占用该设备的程序 \\
+\texttt{无 HRESULT} & 设备不可用 & 接好设备后刷新设备列表 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+错误码在 toast 里跟在原因后面，写作「，0x…」；提示超长时会先省略错误码，「复制详情」与日志始终保留完整错误链。权限被系统拒绝时不附错误码，原因显示「系统拒绝了设备访问」。
 
 \subsection{后端口错误计数}
 

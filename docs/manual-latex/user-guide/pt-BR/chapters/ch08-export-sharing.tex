@@ -583,7 +583,7 @@ Se for preciso entregar também o documento do projeto, use o segundo item do me
 
 Uma obra tem três saídas: algo para ouvir, algo para revisar e algo que restaura a sessão. Pergunte primeiro o que o destinatário fará em seguida e depois escolha a saída.
 
-Estime o tamanho do arquivo como não comprimido: as entradas \texttt{.yeban} são sempre stored, então o arquivo fica próximo do tamanho original do material; e salvar com sucesso não garante que esta máquina consiga reabri-lo---os limites de escrita (65534 entradas, cerca de 4 GiB por entrada) são mais amplos que os de leitura (4096 entradas, 2 GB por entrada), e um arquivo intermediário falha aqui com \texttt{TooManyEntries} ou \texttt{EntryTooLarge} (veja os limites do contêiner no capítulo~\ref{ch:projects}).
+Estime o tamanho do arquivo como não comprimido: as entradas \texttt{.yeban} são sempre stored, então o arquivo fica próximo do tamanho original do material. Os limites do contêiner são os mesmos na escrita e na leitura: antes de gravar, o salvamento confere os mesmos limites da leitura (4096 entradas, 2 GB por entrada, 8 GB descompactados no total) e recusa o salvamento na hora com \texttt{TooManyEntries}, \texttt{EntryTooLarge} ou \texttt{ArchiveTooLarge}; a única assimetria restante é o total de bytes do arquivo---a abertura aplica ainda um teto de 4 GiB, então um arquivo cujo total descompactado fique entre 4 GiB e 8 GB salva, mas reabre com \texttt{FileTooLarge} (veja os limites do contêiner no capítulo~\ref{ch:projects}).
 
 \begin{table}[htbp]
 \centering

@@ -31,7 +31,7 @@ Travaillez dans l'ordre, en ne changeant qu'une chose par étape et en écoutant
   \item \textbf{Régie d'écoute} : la régie d'écoute affiche-t-elle un niveau ? S'il y a du niveau mais que vous n'entendez rien, le problème est dans le périphérique de sortie ; s'il n'y a pas de niveau, le problème est du côté du projet.
 \end{enumerate}
 
-Trois autres échecs de conteneur/enregistrement : d'abord, \texttt{TooManyEntries} ou \texttt{EntryTooLarge} à l'ouverture signifie en général que le fichier a été enregistré dans l'écart asymétrique (écriture 65534 entrées/environ 4 GiB par entrée, lecture 4096 entrées/2 GB par entrée/8 GB au total ; voir chapitre~\ref{ch:projects})---réduisez les entrées ou le matériau dans une copie qui s'ouvre encore, puis enregistrez à nouveau. Ensuite, « méthode de compression non prise en charge » signifie en général que le projet a été recompressé par un zip/7-Zip externe en deflate : \texttt{.yeban} n'accepte que stored (méthode 0), récupérez donc le fichier d'origine sans le recompresser. Enfin, \texttt{SaveError::Locked} à l'enregistrement signifie que le verrou consultatif d'écriture exclusive (\texttt{.yeban.lock}) est détenu par une autre session : attendez sa fin ; ne supprimez pas le fichier de verrou.
+Trois autres échecs de conteneur/enregistrement : d'abord, \texttt{TooManyEntries}, \texttt{EntryTooLarge} ou \texttt{ArchiveTooLarge} au moment d'enregistrer signifie que l'écriture a appliqué les mêmes limites que la lecture (4096 entrées/2 GB par entrée/8 GB au total) et a refusé d'écrire : réduisez les entrées ou le matériau, puis enregistrez à nouveau ; les deux premiers à l'ouverture d'un fichier plus ancien signifient qu'il a été enregistré par une version antérieure au-delà des limites de lecture, et la même réduction dans une copie qui s'ouvre encore est la seule issue ; \texttt{FileTooLarge} à la réouverture est l'unique asymétrie restante, le total d'octets du fichier dépassant le plafond de 4 GiB de l'ouverture (voir les limites du conteneur au chapitre~\ref{ch:projects}). Ensuite, « méthode de compression non prise en charge » signifie en général que le projet a été recompressé par un zip/7-Zip externe en deflate : \texttt{.yeban} n'accepte que stored (méthode 0), récupérez donc le fichier d'origine sans le recompresser. Enfin, \texttt{SaveError::Locked} à l'enregistrement signifie que le verrou consultatif d'écriture exclusive (\texttt{.yeban.lock}) est détenu par une autre session : attendez sa fin ; ne supprimez pas le fichier de verrou.
 
 \textbf{Export silencieux / export échoué}: si la lecture sonne bien mais que le fichier exporté est silencieux ou que l'export échoue, vérifiez dans l'ordre : la sourdine et le solo au niveau des pistes affectent bien l'export du mixage, mais un bus master en sourdine n'est contourné que sur le chemin d'export du bureau (GUI/CLI), pas par le \texttt{render} MCP, et un solo sur le bus master ne commande jamais rien, donc ne cherchez pas le problème du côté du bus master ; un export de stems efface la sourdine, le solo et le solo_safe de toutes les pistes, vide les périphériques du bus master (la chaîne de mastering), donc les stems ne portent pas de mastering, et ignore entièrement l'état d'écoute, il n'y a donc aucun état d'écoute à vérifier ; si le chemin de sortie existe et si le format est le bon. Ne confondez pas ceci avec le paquet de diagnostic : le paquet est un fichier de diagnostic pour demander de l'aide (voir la section « Un projet ne s'ouvre pas ») ; il s'agit ici de l'audio exporté lui-même.
 
@@ -189,6 +189,7 @@ périphérique, fréquence et canaux sans millisecondes de tampon. Les tailles d
 au nombre de six : 64, 128, 256, 512, 1024, 2048 trames.
 
 La compensation de latence des greffons expose trois lectures camelCase via MCP stage 29 : \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, plus un marqueur de source \texttt{pdcSource} ; le compte d'alignement interne au moteur \texttt{pdc\_alignment\_frames} n'entre pas dans le JSON MCP.
+
 \begin{table}[htbp]
 \centering
 \small
@@ -259,17 +260,32 @@ Lisez le cas que vous voyez et suivez-le : un périphérique désigné par son n
 
 Quand un périphérique ne s'ouvre pas, le message ajoute aux douze cas une classe de cause stable : Périphérique utilisé par un autre programme, Périphérique indisponible ou Erreur renvoyée par le moteur audio. En cas d'échec du changement de périphérique de sortie, le toast et ses détails nomment cette classe et ajoutent le code hexadécimal d'origine.
 
-Sous Windows, si le texte d'erreur contient un HRESULT reconnaissable, la cause se précise en ces sept libellés, chacun avec sa propre mesure :
+Sous Windows, si le texte d'erreur contient un HRESULT reconnaissable, la raison est précisée selon les sept lignes ci-dessous ; les codes inconnus et les cas sans code sont aussi couverts, chacun avec l'action correspondante :
 
-\begin{itemize}
-  \item \textbf{Format non pris en charge}: changer de périphérique ou le format de mixage du système.
-  \item \textbf{Périphérique devenu invalide}: rebrancher ou rechoisir le périphérique.
-  \item \textbf{Service audio arrêté}: démarrer le service Windows Audio.
-  \item \textbf{Périphérique non initialisé}: rouvrir le périphérique ou redémarrer l'application.
-  \item \textbf{Échec de la création du point de terminaison}: rebrancher le périphérique ou redémarrer le service audio.
-  \item \textbf{Périphérique introuvable}: actualiser la liste et rechoisir.
-  \item \textbf{Conflit de mode de thread COM}: redémarrer l'application.
-\end{itemize}
+\begin{table}[htbp]
+\centering
+\small
+\caption{Échec du basculement de périphérique de sortie : table HRESULT/raison (Windows)}
+\label{tab:ch11-hresult}
+\begin{tabular}{@{}lp{0.30\linewidth}p{0.42\linewidth}@{}}
+\toprule
+Code & Raison (texte du toast) & Que faire \\
+\midrule
+\texttt{0x88890008} & Format non pris en charge & changer de périphérique ou le format de mixage du système \\
+\texttt{0x88890004} & Périphérique devenu invalide & rebrancher ou rechoisir le périphérique \\
+\texttt{0x8889000A} & Service audio arrêté & démarrer le service Windows Audio \\
+\texttt{0x88890001} & Périphérique non initialisé & rouvrir le périphérique ou redémarrer l'application \\
+\texttt{0x8889000B} & Échec de la création du point de terminaison & rebrancher le périphérique ou redémarrer le service audio \\
+\texttt{0x80070490} & Périphérique introuvable & actualiser la liste et rechoisir \\
+\texttt{0x80010106} & Conflit de mode de thread COM & redémarrer l'application \\
+\texttt{Autre HRESULT} & Erreur renvoyée par le moteur audio & vérifier le moteur audio et l'état du périphérique d'après la chaîne d'erreurs du détail \\
+\texttt{Aucun HRESULT} & Périphérique utilisé par un autre programme & fermer le programme qui occupe le périphérique \\
+\texttt{Aucun HRESULT} & Périphérique indisponible & le rebrancher puis actualiser la liste \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Dans le toast, le code suit la raison sous la forme « , 0x… » ; si le toast est trop long, le code est omis en premier, tandis que « Copier les détails » et le journal conservent toujours la chaîne d'erreurs complète. Un refus de permission n'a pas de code et affiche « Le système a refusé l'accès au périphérique ».
 
 \subsection{Compteur d'erreurs backend}
 

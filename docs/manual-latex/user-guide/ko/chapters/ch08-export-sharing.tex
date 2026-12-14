@@ -560,7 +560,7 @@ ALS로 내보낼 때 섹션은 이름과 시간만 담은 Locator가 됩니다. 
 
 하나의 작업에는 세 가지 출구가 있습니다. 들을 것, 고칠 것, 세션을 복원할 것. 받는 사람이 다음에 무엇을 할지 먼저 묻고, 그에 맞는 출구를 고르십시오.
 
-아카이브 크기는 압축되지 않은 것으로 추정하세요. \texttt{.yeban} 항목은 항상 stored라 파일은 소재 원본 크기에 가깝습니다. 또한 저장 성공이 이 컴퓨터에서 다시 열 수 있음을 보장하지 않습니다. 쓰기 쪽 한도(65534개 항목, 항목당 약 4 GiB)가 읽기 쪽(4096개 항목, 항목당 2 GB)보다 넓어, 사이에 들어간 파일은 여기서 \texttt{TooManyEntries} 또는 \texttt{EntryTooLarge}로 열리지 않습니다(제~\ref{ch:projects}~장의 컨테이너 한도 참조).
+아카이브 크기는 압축되지 않은 것으로 추정하세요. \texttt{.yeban} 항목은 항상 stored라 파일은 소재 원본 크기에 가깝습니다. 컨테이너 한도는 쓰기와 읽기가 같습니다. 쓰기 전에 읽기 쪽과 같은 한도(4096개 항목, 항목당 2 GB, 압축 해제 총 8 GB)로 미리 검사하고, 넘으면 그 자리에서 저장을 거부하며 \texttt{TooManyEntries}, \texttt{EntryTooLarge}, \texttt{ArchiveTooLarge} 중 하나를 보고합니다. 남은 유일한 비대칭은 파일 전체 바이트 수입니다. 여는 쪽에는 4 GiB 상한이 따로 있어, 압축 해제 총량이 4 GiB에서 8 GB 사이인 아카이브는 저장은 되지만 다시 열면 \texttt{FileTooLarge}가 납니다(제~\ref{ch:projects}~장의 컨테이너 한도 참조).
 
 \begin{table}[htbp]
 \centering

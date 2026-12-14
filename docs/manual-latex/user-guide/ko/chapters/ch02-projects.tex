@@ -228,7 +228,7 @@ last\_heartbeat, project\_path가 들어갑니다(lock.rs:161-176). 하트비트
 이루어집니다(crates/yeban-mcp/src/domain/mod.rs:79). 제안 서랍과 A/B 시청은
 제~\ref{ch:quickstart}~장과 제~\ref{ch:shortcuts}~장에 있습니다.
 
-세 버전 번호의 출처와 문의 위치는 이렇습니다. \texttt{writer\_version}은 저장할 때마다 이 빌드의 식별자로 찍힙니다. 빌드 시 주입된 \texttt{YEBAN\_BUILD\_VERSION}(패키지 버전 + 빌드 메타데이터)이며, 주입된 값이 없으면 패키지 버전 \texttt{CARGO\_PKG\_VERSION}으로 대체되므로 어떤 빌드가 파일을 썼는지 알 수 있습니다. 읽기 문은 두 상수 \texttt{READER\_SCHEMA\_VERSION}과 \texttt{MIN\_SCHEMA\_VERSION}(현재 둘 다 1)으로 정해집니다. \texttt{schema\_version}이 전자보다 크거나 후자보다 작거나, \texttt{min\_reader\_version}이 전자보다 크면 업그레이드 안내와 함께 거부됩니다. 세 가지 거부는 각각 명시적인 오류 이름을 가집니다. \texttt{schema\_version}이 하한보다 낮으면 \texttt{SchemaVersionTooOld}, 상한보다 높으면 \texttt{SchemaVersionTooNew}, \texttt{min\_reader\_version}이 이 리더보다 높으면 \texttt{ReaderTooOld}입니다. 셋 모두 추측하거나 저하된 읽기로 폴백하지 않습니다.
+세 버전 번호의 출처와 문의 위치는 이렇습니다. \texttt{writer\_version}은 저장할 때마다 이 빌드의 식별자로 찍힙니다. 빌드 시 주입된 \texttt{YEBAN\_BUILD\_VERSION}(빌드 식별자 = 패키지 버전 + git 짧은 해시, git 이 없으면 \texttt{unknown})이므로 어떤 빌드가 파일을 썼는지 알 수 있습니다. 읽기 문은 두 상수 \texttt{READER\_SCHEMA\_VERSION}과 \texttt{MIN\_SCHEMA\_VERSION}(현재 둘 다 1)으로 정해집니다. \texttt{schema\_version}이 전자보다 크거나 후자보다 작거나, \texttt{min\_reader\_version}이 전자보다 크면 업그레이드 안내와 함께 거부됩니다. 세 가지 거부는 각각 명시적인 오류 이름을 가집니다. \texttt{schema\_version}이 하한보다 낮으면 \texttt{SchemaVersionTooOld}, 상한보다 높으면 \texttt{SchemaVersionTooNew}, \texttt{min\_reader\_version}이 이 리더보다 높으면 \texttt{ReaderTooOld}입니다. 셋 모두 추측하거나 저하된 읽기로 폴백하지 않습니다.
 
 \section{프로젝트 파일과 자산 풀}
 
@@ -266,7 +266,7 @@ Content & Location in the project \\
 
 아카이빙은 자산 풀 전체를 유지합니다. 현재 참조되지 않는 풀 바이트도 \texttt{.yeban} 파일에 남습니다. 미사용 자산 정리는 위 소재 풀 패널과 MCP 입구에서 하며, 참조 기준으로 가지치기하는 것은 템플릿으로 저장할 때뿐입니다(아래 참조).
 
-컨테이너 한도는 쓰기와 읽기가 비대칭입니다. 쓰기 쪽은 ZIP32 상한에만 제한됩니다(최대 65534개 항목, 항목당 및 전체 각 약 4 GiB). 읽기 쪽은 더 엄격합니다(최대 4096개 항목, 항목당 2 GB, 압축 해제 총 8 GB, 팽창 비율 100:1). 항목 수나 단일 항목 크기가 둘 사이에 들어가면 저장은 성공으로 표시되지만 이 컴퓨터에서 다시 열 때 \texttt{TooManyEntries} 또는 \texttt{EntryTooLarge}로 실패합니다. 저장 성공이 이 컴퓨터에서 다시 열 수 있음을 보장하지 않습니다. \texttt{.yeban}은 stored(압축 방식 0)만 받아들이고 쓰기는 항상 stored이며 압축하지 않으므로 파일은 소재 원본 크기에 가깝습니다. 외부 zip/7-Zip의 기본 deflate로 다시 포장하면 프로젝트가 깨지고 지원하지 않는 압축 방식으로 거부됩니다.
+컨테이너 한도는 쓰기와 읽기가 같습니다. 쓰기 전에 읽기 쪽과 같은 한도(최대 4096개 항목, 항목당 2 GB, 압축 해제 총 8 GB. 팽창 비율 100:1은 읽기에만 적용되며 쓰기는 항상 stored라 비율이 1:1)로 미리 검사하고, 넘으면 그 자리에서 저장을 거부하며 \texttt{TooManyEntries}, \texttt{EntryTooLarge}, \texttt{ArchiveTooLarge} 중 하나를 보고합니다. 저장은 되었는데 열 수 없는 컨테이너는 만들어지지 않습니다. 남은 유일한 비대칭은 파일 전체 바이트 수입니다. 여는 쪽에는 4 GiB 상한(\texttt{MAX\_PROJECT\_FILE\_BYTES})이 따로 있어, 압축 해제 총량이 4 GiB에서 8 GB 사이인 아카이브는 저장은 되지만 다시 열면 \texttt{FileTooLarge}가 납니다. 소재를 줄여 다시 저장하세요. \texttt{.yeban}은 stored(압축 방식 0)만 받아들이고 쓰기는 항상 stored이며 압축하지 않으므로 파일은 소재 원본 크기에 가깝습니다. 외부 zip/7-Zip의 기본 deflate로 다시 포장하면 프로젝트가 깨지고 지원하지 않는 압축 방식으로 거부됩니다.
 
 \subsection{프로젝트 메타데이터: description, tags, 두 개의 타임스탬프}
 
