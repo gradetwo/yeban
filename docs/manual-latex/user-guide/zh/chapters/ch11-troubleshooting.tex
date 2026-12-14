@@ -304,7 +304,7 @@ Windows 上若错误文本里带可识别的 HRESULT，原因会细到下面七�
   \item \textbf{如实记录错误}：如果应用给出错误码或缺失清单，把原文记下来；不要用「看起来像上次那个问题」替代实测读数。 错误码按「码 → 含义 / 触发条件 / 处理建议」查表，见架构文档第 7.2.1 节的逐码含义表（\texttt{YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md}，以 \texttt{ErrorCode::ALL} 为准）。
   \item \textbf{提示「被别处锁住 / 被占用」}：说明另一个会话正开着这份工程。出路只有两条——等它退出，或从那个会话里保存；没有强制破锁入口，删掉 \texttt{.yeban.lock} 也解不了锁（占用由操作系统建议锁仲裁，与文件在不在无关）。口径见第~\ref{ch:projects}~章。
 
-  \item \textbf{缺音源救援面板与系统剪贴板}：打开工程发现缺失音源时，救援面板逐条列出缺失原因，其复制原因按钮把轨道、音源路径与每条缺样本的路径和理由写入系统剪贴板，可粘贴到别处求助；应用写系统剪贴板有两处入口：这里的「复制原因」，以及右下角提示横幅的「复制详情」；片段/音符/自动化剪贴板都在进程内（见第 3 章）。复制失败会显示平台错误原文，可重试。
+  \item \textbf{缺音源救援面板与系统剪贴板}：打开工程发现缺失音源时，救援面板逐条列出缺失原因，其复制原因按钮把轨道、音源路径与每条缺样本的路径和理由写入系统剪贴板，可粘贴到别处求助；应用写系统剪贴板有两处入口：这里的「复制原因」，以及右上角提示横幅的「复制详情」；片段/音符/自动化剪贴板都在进程内（见第 3 章）。复制失败会显示平台错误原文，可重试。
 \end{enumerate} 关闭窗口、新建或打开另一个工程前若有未保存改动，会先出现「有未保存的改动」确认层（见第~\ref{ch:projects}~章「保存是原子的」）；选放弃项即丢弃这次改动，恢复面板不只处理崩溃与断电留下的草稿：工程重定向后、以及自动保存草稿损坏或过期需要处理时，也会打开；它也不是只在启动时扫描。面板标题是“Unsaved autosave draft detected”（检测到未保存的自动保存草稿），不是关闭/新建/打开拦截所用的“有未保存的改动”。
 
 \textbf{警告码（WarningCode）}：警告不是失败，不阻断导出或渲染；它只提示结果可能不如预期，请按码名核对后决定是否调整。18 个警告码为：\texttt{containmentOverlapNoCrossfade}, \texttt{deviceOnSilentTrack}, \texttt{exportClipping}, \texttt{exportTruePeak}, \texttt{incompleteDrumNoteMap}, \texttt{masterFaderAboveUnity}, \texttt{missingAudioAssets}, \texttt{normalizeTruePeakUnverified}, \texttt{peakAboveFullScale}, \texttt{sameNameClipExists}, \texttt{sfzCcGatedSilence}, \texttt{sfzParserWarning}, \texttt{sfzSampleBudgetTruncated}, \texttt{sfzSamplesUnreadable}, \texttt{silentSources}, \texttt{unrecognisedEffectParam}, \texttt{unroutedTracks}, \texttt{unrecognisedInstrumentParam}。权威来源是 \texttt{schemas/mcp-tools.schema.json} 的 \texttt{definitions.WarningCode}。
@@ -374,7 +374,7 @@ MIDI 输出口另有一套同样口径的在场看护：输出口每 3 秒做一
 
 \section{错误提示、Toast 与警告回执}
 
-界面右下角的 toast 横幅是错误与提示的统一载体。错误级横幅常驻不消失，必须手动点 $\times$ 关闭；非错误级提示 4 秒后自动消失。没有独立的警告级：警告要么与信息同形（4 秒自动消失），要么被抬成错误级常驻。横幅宽 310px，带动作按钮时 480px，超出部分截断显示；全文在「复制详情」按钮与 stderr 中；点「复制详情」后才写入系统剪贴板。四种动作按钮分别是复制详情、打开 MIDI 设置、定位播放头、打开分轨目录，只在对应场景出现。
+界面右上角的 toast 横幅（距窗口顶部 54px）是错误与提示的统一载体。错误级横幅常驻不消失，必须手动点 $\times$ 关闭；非错误级提示 4 秒后自动消失。没有独立的警告级：警告要么与信息同形（4 秒自动消失），要么被抬成错误级常驻。横幅宽 310px，带动作按钮时 480px，超出部分截断显示；全文在「复制详情」按钮与 stderr 中；点「复制详情」后才写入系统剪贴板。四种动作按钮分别是复制详情、打开 MIDI 设置、定位播放头、打开分轨目录，只在对应场景出现。
 
 「打开目录」类入口有三处：导出回执的打开输出目录、toast 动作的打开分轨目录、缺样本报告的打开所在目录（以 SFZ 文件所在目录为基准，定位样本期望路径的父目录）。三处共用同一打开器：Windows 调用 \texttt{explorer.exe}（macOS 用 \texttt{open}、Linux 用 \texttt{xdg-open}），把目录交给系统文件管理器。边界须知：应用只确认打开器进程成功启动，不验证目录窗口是否真的打开——成功提示「已在系统文件管理器打开」以启动成功为准；启动失败会响亮报错并给出目录路径供手动打开，启动成功但窗口未出现时也请按该路径在文件资源管理器中手动打开。
 

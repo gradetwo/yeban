@@ -296,6 +296,19 @@ export component MainWindow inherits Window {
 
     open-asset-pool => { root.apply-dock-tab("mixer"); }
 
+    /// T-FIX-2019390：toast 动作按钮的唯一分发点（鼠标与无障碍默认动作共用）。
+    public function run-toast-action() {
+        if root.toast-action-copies-details {
+            root.toast-copy-details();
+        } else if root.toast-action-opens-stems-dir {
+            root.open-stems-output-directory();
+        } else if root.toast-action-opens-midi-settings {
+            root.open-midi-input-settings();
+        } else {
+            root.toast-locate-playhead();
+        }
+    }
+
     public function apply-dock-tab(t: string) {
         Theme.active-dock-tab = t;
         root.dock-tab-sync-guard = true;
@@ -3452,17 +3465,7 @@ export component MainWindow inherits Window {
                     accessible-role: button;
                     accessible-id: root.toast-action-copies-details ? "toast-copy-details-button" : root.toast-action-opens-midi-settings ? "toast-open-midi-settings-button" : "toast-locate-playhead-button";
                     accessible-label: root.toast-action-label;
-                    accessible-action-default => {
-                        if root.toast-action-copies-details {
-                            root.toast-copy-details();
-                        } else if root.toast-action-opens-stems-dir {
-                            root.open-stems-output-directory();
-                        } else if root.toast-action-opens-midi-settings {
-                            root.open-midi-input-settings();
-                        } else {
-                            root.toast-locate-playhead();
-                        }
-                    }
+                    accessible-action-default => { root.run-toast-action(); }
                     Text {
                         width: parent.width;
                         height: parent.height;
@@ -3474,15 +3477,7 @@ export component MainWindow inherits Window {
                         vertical-alignment: TextVerticalAlignment.center;
                     }
                     TouchArea {
-                        clicked => {
-                            if root.toast-action-opens-stems-dir {
-                                root.open-stems-output-directory();
-                            } else if root.toast-action-opens-midi-settings {
-                                root.open-midi-input-settings();
-                            } else {
-                                root.toast-locate-playhead();
-                            }
-                        }
+                        clicked => { root.run-toast-action(); }
                     }
                 }
 

@@ -3184,3 +3184,37 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod t2019390_tests {
+    /// T-FIX-2019390 F2：toast 动作按钮的鼠标路径与无障碍默认动作必须共用同一个分发函数，
+    /// 且 copies-details 分支排在 locate-playhead 兜底之前（鼠标点「复制详情」不得再定位播放头）。
+    #[test]
+    fn toast_action_dispatch_is_shared_and_copies_details_wins_over_locate() {
+        let ui = include_str!("../ui/app.slint");
+        assert_eq!(
+            ui.matches("public function run-toast-action()").count(),
+            1,
+            "分发函数只允许定义一次"
+        );
+        assert_eq!(
+            ui.matches("root.run-toast-action()").count(),
+            2,
+            "鼠标与无障碍默认动作各调用一次同一分发函数"
+        );
+        let start = ui.find("public function run-toast-action()").unwrap();
+        let end = start + ui[start..].find("\n    }").unwrap();
+        let body = &ui[start..end];
+        for call in [
+            "root.toast-copy-details();",
+            "root.open-stems-output-directory();",
+            "root.open-midi-input-settings();",
+            "root.toast-locate-playhead();",
+        ] {
+            assert_eq!(body.matches(call).count(), 1, "分发体内 {call} 只出现一次");
+        }
+        let copies = body.find("toast-action-copies-details").unwrap();
+        let locate = body.find("toast-locate-playhead").unwrap();
+        assert!(copies < locate, "copies-details 必须排在 locate 兜底之前");
+    }
+}

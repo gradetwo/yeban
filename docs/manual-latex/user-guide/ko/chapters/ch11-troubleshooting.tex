@@ -296,7 +296,7 @@ Windows에서 오류 텍스트에 식별 가능한 HRESULT가 있으면 원인�
   \item \textbf{오류를 그대로 기록}: 앱이 오류 코드나 누락 목록을 보고하면 원문을 적는다. "지난번과 같은 문제인 것 같다"는 측정을 대신하지 않는다. 오류 코드는 아키텍처 문서(\texttt{YEBAN\_ARCHITECTURE\_AND\_SYSTEM\_DESIGN.md}) 제7.2.1절의 코드별 표에서 확인한다(코드별 의미·발생 조건·대처 방법 수록, 기준 목록은 \texttt{ErrorCode::ALL}).
   \item \textbf{'다른 곳에서 잠김 / 사용 중'이라고 나온다}: 다른 세션이 이 프로젝트를 열고 있습니다. 출구는 두 가지뿐이며, 그 세션이 끝나기를 기다리거나 그 세션에서 저장합니다. 강제 해제 진입점은 없고 \texttt{.yeban.lock}을 지워도 풀리지 않습니다(점유는 OS 권고 잠금이 판정하며 파일 존재 여부와 무관합니다). 자세한 내용은 제~\ref{ch:projects}~장.
 
-  \item \textbf{누락 음원 구조 패널과 시스템 클립보드}: 프로젝트를 열어 누락 음원이 발견되면 구조 패널이 누락 이유를 항목별로 나열하고, 이유 복사 버튼이 트랙, 음원 경로, 각 누락 샘플의 경로와 이유를 시스템 클립보드에 써서 다른 곳에 붙여넣어 도움을 구할 수 있게 합니다. 앱이 시스템 클립보드에 쓰는 입구는 두 곳으로, 여기의 「이유 복사」와 오른쪽 아래 toast 배너의 「세부 정보 복사」입니다. 클립/음표/자동화 클립보드는 프로세스 안에 있습니다(3장 참조). 복사에 실패하면 플랫폼 오류 원문이 표시되고 다시 시도할 수 있습니다.
+  \item \textbf{누락 음원 구조 패널과 시스템 클립보드}: 프로젝트를 열어 누락 음원이 발견되면 구조 패널이 누락 이유를 항목별로 나열하고, 이유 복사 버튼이 트랙, 음원 경로, 각 누락 샘플의 경로와 이유를 시스템 클립보드에 써서 다른 곳에 붙여넣어 도움을 구할 수 있게 합니다. 앱이 시스템 클립보드에 쓰는 입구는 두 곳으로, 여기의 「이유 복사」와 오른쪽 위 toast 배너의 「세부 정보 복사」입니다. 클립/음표/자동화 클립보드는 프로세스 안에 있습니다(3장 참조). 복사에 실패하면 플랫폼 오류 원문이 표시되고 다시 시도할 수 있습니다.
 \end{enumerate} 저장되지 않은 변경이 있는 상태에서 종료하거나 새로 만들거나 다른 프로젝트를 열면 먼저 「저장되지 않은 변경 사항이 있습니다」 확인층이 뜹니다(제~\ref{ch:projects}~장의 원자적 저장 절 참조). 버리기를 고르면 그 변경은 사라지며, 복구 프롬프트는 크래시와 정전으로 남은 초안만 다룹니다.
 
 \textbf{경고 코드(WarningCode)}: 경고는 실패가 아니며 내보내기나 렌더링을 막지 않는다. 결과가 예상과 다를 수 있음을 알릴 뿐이므로 코드 이름을 확인하고 조정 여부를 결정한다. 경고 코드는 다음 18개이다: \texttt{containmentOverlapNoCrossfade}, \texttt{deviceOnSilentTrack}, \texttt{exportClipping}, \texttt{exportTruePeak}, \texttt{incompleteDrumNoteMap}, \texttt{masterFaderAboveUnity}, \texttt{missingAudioAssets}, \texttt{normalizeTruePeakUnverified}, \texttt{peakAboveFullScale}, \texttt{sameNameClipExists}, \texttt{sfzCcGatedSilence}, \texttt{sfzParserWarning}, \texttt{sfzSampleBudgetTruncated}, \texttt{sfzSamplesUnreadable}, \texttt{silentSources}, \texttt{unrecognisedEffectParam}, \texttt{unroutedTracks}, \texttt{unrecognisedInstrumentParam}. 기준 출처는 \texttt{schemas/mcp-tools.schema.json}의 \texttt{definitions.WarningCode}이다.
@@ -359,7 +359,7 @@ MIDI 출력 포트에도 같은 원칙의 존재 감시가 있습니다. 출력 
 
 \section{오류 프롬프트, toast 배너와 경고 영수증}
 
-오른쪽 아래 toast 배너가 오류와 알림의 통일 캐리어입니다. 오류 레벨 배너는 상주하며 $\times$ 로 수동으로 닫을 때까지 사라지지 않습니다. 비오류 알림은 4초 후 자동으로 사라집니다. 독립된 경고 레벨은 없습니다. 경고는 정보와 같은 형태(4초 후 사라짐)이거나 상주하는 오류 배너로 격상됩니다. 배너 너비는 310px, 액션 버튼이 있으면 480px이며 긴 문장은 잘려 표시됩니다. 전문은 「세부 정보 복사」 버튼과 stderr에 있으며, 「세부 정보 복사」를 클릭한 뒤에야 시스템 클립보드에 기록됩니다. 네 가지 액션 버튼은 세부 정보 복사, MIDI 설정 열기, 재생 헤드 찾기, 스템 폴더 열기이며 각각 해당 상황에서만 나타납니다.
+오른쪽 위 toast 배너(창 상단에서 54px)가 오류와 알림의 통일 캐리어입니다. 오류 레벨 배너는 상주하며 $\times$ 로 수동으로 닫을 때까지 사라지지 않습니다. 비오류 알림은 4초 후 자동으로 사라집니다. 독립된 경고 레벨은 없습니다. 경고는 정보와 같은 형태(4초 후 사라짐)이거나 상주하는 오류 배너로 격상됩니다. 배너 너비는 310px, 액션 버튼이 있으면 480px이며 긴 문장은 잘려 표시됩니다. 전문은 「세부 정보 복사」 버튼과 stderr에 있으며, 「세부 정보 복사」를 클릭한 뒤에야 시스템 클립보드에 기록됩니다. 네 가지 액션 버튼은 세부 정보 복사, MIDI 설정 열기, 재생 헤드 찾기, 스템 폴더 열기이며 각각 해당 상황에서만 나타납니다.
 
 폴더를 여는 입구는 세 곳입니다. 내보내기 영수증의 출력 폴더 열기, toast 액션의 스템 폴더 열기, 누락 샘플 보고서의 소재 폴더 열기(SFZ 파일 자체의 디렉터리를 기준으로 샘플 기대 경로의 부모 폴더를 찾습니다). 세 곳 모두 같은 오프너를 공유하며, Windows에서는 \texttt{explorer.exe}(macOS에서는 \texttt{open}, Linux에서는 \texttt{xdg-open})를 호출해 폴더를 시스템 파일 관리자에게 넘깁니다. 경계를 알아 두십시오. 앱은 오프너 프로세스가 성공적으로 시작됐는지만 확인하고 폴더 창이 실제로 열렸는지는 검증하지 않습니다. 성공 표시는 그 시작 성공에 근거합니다. 시작에 실패하면 폴더 경로와 함께 오류가 크게 보고되어 수동으로 열 수 있고, 시작됐는데 창이 나타나지 않으면 그 경로를 파일 탐색기에서 수동으로 여십시오.
 
