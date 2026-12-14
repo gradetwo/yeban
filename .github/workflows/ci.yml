@@ -223,6 +223,9 @@ jobs:
           # 字体字重（T-FIX-2019480）：等宽文本只许请求已打包的字面（400/700），
           # manifest 的字节/sha256/import 三面对账；请求未打包字重即红。
           python3 scripts/gates/check_font_weights.py
+          # 导入拒绝文案（T-FIX-2019487）：可导入格式只由 SUPPORTED_AUDIO_IMPORT_EXTENSIONS
+          # 派生，文案不得手抄清单；漏 AIFF 或手抄回潮即红。
+          python3 scripts/gates/check_import_format_copy.py
 
       - name: light 档九条门禁与 CI 覆盖元判据
         run: |

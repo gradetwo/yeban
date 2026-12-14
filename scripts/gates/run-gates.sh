@@ -82,6 +82,7 @@ gate_docs() {
   run "manual-code-refs" python3 scripts/gates/check_manual_code_refs.py
   run "build-version-identity" python3 scripts/gates/check_build_version_identity.py
   run "font-weights" python3 scripts/gates/check_font_weights.py
+  run "import-format-copy" python3 scripts/gates/check_import_format_copy.py
   # 手册引用的界面串必须与 .po 的 msgstr 一致（T-FIX-2016386）：中文残留与大小写/斜杠空格漂移变红。
   run "manual-ui-quotes" python3 scripts/gates/check_manual_ui_quotes.py
   # ch04 变调条目两路键位（T-FIX-2016466 / 裁决3535，源审计 T-AUDIT-20261211-023 F-01）:
