@@ -4987,7 +4987,8 @@ pub fn clipboard_paste_from_context(
     }
 }
 
-/// 菜单/快捷键共用的剪切派发：与复制同一选区口径（音符优先，空选回落片段）。
+/// 菜单/快捷键共用的剪切派发：与复制同一选区口径（音符 → 片段 → 自动化）；
+/// 无音符/片段选区且选中轨有自动化点时剪切自动化点集（T-FIX-2019394）。
 pub fn clipboard_cut_from_context(
     ui: &MainWindow,
     port: &Rc<UndoPort>,
@@ -4998,9 +4999,16 @@ pub fn clipboard_cut_from_context(
         report_note_clipboard(ui, NoteClipboardVerb::Cut, count);
         return count > 0;
     }
-    let ok = clipboard_cut(ui, port, project);
-    report_clipboard(ui, ClipboardVerb::Cut, ok);
-    ok
+    if clipboard_cut(ui, port, project) {
+        report_clipboard(ui, ClipboardVerb::Cut, true);
+        return true;
+    }
+    // 片段未剪成（无片段选区）时回落自动化：剪切回执已由该分支给出。
+    if clipboard_cut_automation(ui, port, project) > 0 {
+        return true;
+    }
+    report_clipboard(ui, ClipboardVerb::Cut, false);
+    false
 }
 
 /// 粘贴的一条摆放 ⇒ 待提交的 `AddClip` ＋ `AddClipPlacement`（纯函数，有判据）。
@@ -5332,13 +5340,60 @@ pub fn clipboard_copy_automation(ui: &MainWindow, project: &yeban_model::YebanPr
     };
     let lanes = payload.lanes.len();
     let points = payload.point_count();
+    store_automation_clipboard(ui, payload);
+    report_automation_clipboard(ui, lanes, points);
+    points
+}
+
+/// T-FIX-2019394：把自动化载荷放进自动化槽并清空音符/片段槽、同步三类
+/// `clipboard_has_*` 状态位（复制与剪切共用，互斥口径只定义一次）。
+fn store_automation_clipboard(
+    ui: &MainWindow,
+    payload: yeban_model::automation_clipboard::AutomationClipboard,
+) {
     AUTOMATION_CLIPBOARD.with(|cell| *cell.borrow_mut() = Some(payload));
     NOTE_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
     CLIP_CLIPBOARD.with(|cell| *cell.borrow_mut() = None);
     ui.set_clipboard_has_automation(true);
     ui.set_clipboard_has_notes(false);
     ui.set_clipboard_has_clip(false);
-    report_automation_clipboard(ui, lanes, points);
+}
+
+/// 剪切选中轨的全部自动化泳道点集（T-FIX-2019394，与复制同口径）：先按
+/// [`automation_copy_payload`] 取载荷、提交 [`automation_cut_ops`] 删源点
+/// （整批一次提交 = 一步撤销），成功后才把载荷放进自动化槽并回执。
+///
+/// 返回剪切的点数；`0` = 无选中轨 / 主总线轨 / 该轨没有自动化点 / 提交被拒
+/// （失败原因响亮提示，既有剪贴板内容保持不变）。
+pub fn clipboard_cut_automation(
+    ui: &MainWindow,
+    port: &Rc<UndoPort>,
+    project: &yeban_model::YebanProjectV1,
+) -> usize {
+    let Some(track_id) =
+        selected_track_id(ui).and_then(|s| s.parse::<yeban_model::EntityId>().ok())
+    else {
+        return 0;
+    };
+    let Some(payload) =
+        yeban_model::automation_clipboard::automation_copy_payload(project, track_id)
+    else {
+        return 0;
+    };
+    let lanes = payload.lanes.len();
+    let points = payload.point_count();
+    let ops = yeban_model::automation_clipboard::automation_cut_ops(&payload);
+    if ops.is_empty() {
+        return 0;
+    }
+    if port.commit_ops(now_ms(), "cut automation", ops).is_err() {
+        report_rejected(ui, "剪切自动化");
+        return 0;
+    }
+    store_automation_clipboard(ui, payload);
+    refresh_undo_window(ui, port, true);
+    crate::help::refresh_active_lesson(ui, port);
+    report_automation_cut(ui, lanes, points);
     points
 }
 
@@ -5406,6 +5461,25 @@ pub(super) fn report_automation_clipboard(ui: &MainWindow, lanes: usize, points:
         format!("[클립보드] 오토메이션 커브를 복사했습니다: {lanes}개 레인, {points}개 포인트");
         format!("[Буфер обмена] Скопированы кривые автоматизации: {points} точек на {lanes} дорожках");
         format!("[Zwischenablage] Automationskurven kopiert: {points} Punkte auf {lanes} Spuren"));
+    eprintln!("[yeban-app] toast: {text}");
+    ui.set_toast_message(text.into());
+    ui.set_toast_is_error(false);
+    ui.set_show_floating_toast(true);
+}
+
+/// 自动化剪切回执：泳道数与点数（九语，`l9!`）。T-FIX-2019394。
+pub(super) fn report_automation_cut(ui: &MainWindow, lanes: usize, points: usize) {
+    let lang = current_language();
+    let text = crate::l9!(lang;
+        format!("[剪贴板] 已剪切自动化曲线：{lanes} 条泳道、{points} 个点");
+        format!("[Clipboard] Cut automation curves: {points} points on {lanes} lanes");
+        format!("[Presse-papiers] Courbes d'automatisation coupées : {points} points sur {lanes} pistes");
+        format!("[Portapapeles] Curvas de automatización cortadas: {points} puntos en {lanes} carriles");
+        format!("[Área de transferência] Curvas de automação cortadas: {points} pontos em {lanes} faixas");
+        format!("[クリップボード] オートメーションカーブを切り取りました：{lanes} レーン、{points} ポイント");
+        format!("[클립보드] 오토메이션 커브를 잘라냈습니다: {lanes}개 레인, {points}개 포인트");
+        format!("[Буфер обмена] Вырезаны кривые автоматизации: {points} точек на {lanes} дорожках");
+        format!("[Zwischenablage] Automationskurven ausgeschnitten: {points} Punkte auf {lanes} Spuren"));
     eprintln!("[yeban-app] toast: {text}");
     ui.set_toast_message(text.into());
     ui.set_toast_is_error(false);
@@ -9618,6 +9692,54 @@ mod roll_status_line_i18n_tests {
         assert_eq!(
             crate::i18n::tr_in(Language::KoKr, "整组未移动"),
             "그룹이 이동되지 않았습니다"
+        );
+    }
+}
+
+#[cfg(test)]
+mod t2019394_tests {
+    /// T-FIX-2019394：剪切派发的第三个回落必须是自动化，且排在片段剪切之后；
+    /// 两个入口（菜单/快捷键 context 版与 Action 版）都要有这条回落。
+    #[test]
+    fn cut_dispatch_falls_back_to_automation_after_clips_in_both_entries() {
+        let host = include_str!("roll_editing.rs");
+        let port_entry = include_str!("tests.rs");
+        assert!(
+            host.contains("pub fn clipboard_cut_automation("),
+            "自动化剪切只定义一处"
+        );
+
+        let start = host
+            .find("pub fn clipboard_cut_from_context(")
+            .expect("context 派发应在场");
+        let body = &host[start..start + host[start..].find("\n}").unwrap()];
+        let clip = body
+            .find("clipboard_cut(ui, port, project)")
+            .expect("片段分支");
+        let automation = body
+            .find("clipboard_cut_automation(ui, port, project)")
+            .expect("自动化回落");
+        let failure = body
+            .rfind("report_clipboard(ui, ClipboardVerb::Cut, false)")
+            .expect("失败回执");
+        assert!(
+            clip < automation,
+            "自动化必须晚于片段：先剪片段不误剪自动化"
+        );
+        assert!(automation < failure, "失败回执必须留在自动化回落之后");
+
+        let start = port_entry
+            .find("pub(super) fn clipboard_cut_from_port(")
+            .expect("Action 版派发应在场");
+        let body = &port_entry[start..start + port_entry[start..].find("\n}").unwrap()];
+        assert!(
+            body.contains("clipboard_cut_automation(ui, port, project)"),
+            "Action 版剪切同样要有自动化回落"
+        );
+        assert!(
+            body.find("clip_delete_ops_for_many").unwrap()
+                < body.find("clipboard_cut_automation").unwrap(),
+            "Action 版也先剪片段再回落自动化"
         );
     }
 }

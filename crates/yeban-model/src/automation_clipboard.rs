@@ -109,6 +109,26 @@ pub fn automation_copy_payload(
     })
 }
 
+/// 剪切选中轨全部泳道点集：由复制载荷构造删除 ops（每个点一条
+/// [`Op::RemoveAutomationPoint`]，携带原值，`Op::invert` 可完整恢复）。
+///
+/// 与 [`automation_copy_payload`] 配对使用：调用方先取载荷，提交这里返回的
+/// ops，再把载荷放进剪贴板。删除逻辑只此一处，粘贴侧的「同 tick 先删」不重复。
+#[must_use]
+pub fn automation_cut_ops(payload: &AutomationClipboard) -> Vec<Op> {
+    let mut ops = Vec::with_capacity(payload.point_count());
+    for (target, points) in &payload.lanes {
+        for point in points {
+            ops.push(Op::RemoveAutomationPoint {
+                target: *target,
+                point_id: point.id,
+                previous_point: *point,
+            });
+        }
+    }
+    ops
+}
+
 /// 把目标重定向到目标轨（同类目标只换 `track_id`）。
 ///
 /// 同轨返回原目标；`DeviceParam` / `SendGain` 跨轨返回
@@ -292,6 +312,55 @@ mod tests {
         assert_eq!(payload.lanes.len(), 1);
         assert_eq!(payload.point_count(), 3);
         assert_eq!(payload.anchor_tick, 0);
+    }
+
+    #[test]
+    fn cut_ops_remove_every_point_and_one_invert_restores_them() {
+        let project = demo_project();
+        let drums = demo_id("T1");
+        let payload = automation_copy_payload(&project, drums).expect("鼓轨应有自动化");
+        let ops = automation_cut_ops(&payload);
+        assert_eq!(ops.len(), payload.point_count(), "每个复制点一条删除 op");
+        assert!(
+            ops.iter()
+                .all(|op| matches!(op, Op::RemoveAutomationPoint { .. }))
+        );
+
+        let mut cut = project.clone();
+        apply_ops(&mut cut, &ops);
+        assert!(
+            automation_copy_payload(&cut, drums).is_none(),
+            "源轨泳道点应被清空"
+        );
+        assert_eq!(
+            automation_copy_payload(&project, drums).as_ref(),
+            Some(&payload),
+            "工程副本外的原工程不受影响"
+        );
+
+        // 一步撤销：整批逆操作按逆序回放即完整恢复（含点 id / tick / 值 / 曲线）。
+        for op in ops.iter().rev() {
+            op.invert(&cut)
+                .expect("逆操作前置条件应成立")
+                .apply(&mut cut)
+                .expect("逆操作应生效");
+        }
+        assert_eq!(
+            automation_copy_payload(&cut, drums),
+            Some(payload),
+            "一步撤销后点集逐项还原"
+        );
+    }
+
+    #[test]
+    fn cut_ops_are_empty_for_tracks_without_points() {
+        let project = demo_project();
+        for track in [demo_id("T3"), project.master_bus_track_id, EntityId::new()] {
+            assert!(
+                automation_copy_payload(&project, track).is_none(),
+                "无点轨 / 主总线轨 / 不存在轨不得产出剪切载荷"
+            );
+        }
     }
 
     #[test]

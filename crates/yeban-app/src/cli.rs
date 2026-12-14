@@ -4587,7 +4587,7 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("] → 试听 AI 提案分支", Action::AuditionProposal, PhysicalKey::BracketRight, Modifiers::none(), true),
     sc!("Cmd/Ctrl+C → 复制音符或片段", Action::CopyClipboard, PhysicalKey::KeyC, Modifiers::ctrl(), true),
     sc!("Cmd/Ctrl+V → 粘贴音符或片段", Action::PasteClipboard, PhysicalKey::KeyV, Modifiers::ctrl(), true),
-    sc!("Cmd/Ctrl+X → 剪切音符或片段", Action::CutClipboard, PhysicalKey::KeyX, Modifiers::ctrl(), true),
+    sc!("Cmd/Ctrl+X → 剪切音符、片段或自动化", Action::CutClipboard, PhysicalKey::KeyX, Modifiers::ctrl(), true),
 ];
 
 /// [`SHORTCUTS`] 的只读视图。

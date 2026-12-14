@@ -33,6 +33,7 @@ pub const LEGACY_LABEL_KEYS: &[(&str, &str)] = &[
     ("create midi clip", "创建 MIDI 片段"),
     ("create send", "创建发送"),
     ("create track", "创建轨道"),
+    ("cut automation", "剪切自动化"),
     ("cut clip", "剪切片段"),
     ("cut notes", "剪切音符"),
     ("cycle automation point curve", "切换自动化点曲线"),

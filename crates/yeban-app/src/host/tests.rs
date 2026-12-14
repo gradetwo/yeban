@@ -218,14 +218,24 @@ pub(super) fn clipboard_cut_from_port(ui: &MainWindow, port: &Rc<UndoPort>) -> b
         }),
         false
     );
-    let ok = !ops.is_empty() && port.commit_ops(now_ms(), "cut clip", ops).is_ok();
-    if ok {
+    if !ops.is_empty() && port.commit_ops(now_ms(), "cut clip", ops).is_ok() {
         apply_clip_selection(ui, &[], "");
         clear_region_card(ui);
-        refresh_undo_window(ui, port, true);
+        report_clipboard(ui, ClipboardVerb::Cut, true);
+        return true;
     }
-    report_clipboard(ui, ClipboardVerb::Cut, ok);
-    ok
+    // 无片段选区（或片段未剪成）时回落自动化：与复制同一第三回落
+    // （T-FIX-2019394）；剪成后的回执与撤销窗口由该分支更新。
+    if port.has_project()
+        && port
+            .with_project(|project| clipboard_cut_automation(ui, port, project))
+            .unwrap_or(0)
+            > 0
+    {
+        return true;
+    }
+    report_clipboard(ui, ClipboardVerb::Cut, false);
+    false
 }
 
 #[cfg(test)]

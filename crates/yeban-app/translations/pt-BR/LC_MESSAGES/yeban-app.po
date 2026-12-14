@@ -5154,6 +5154,9 @@ msgstr "Criar envio"
 msgid "创建轨道"
 msgstr "Criar faixa"
 
+msgid "剪切自动化"
+msgstr "Cortar automação"
+
 msgid "剪切片段"
 msgstr "Recortar clipe"
 

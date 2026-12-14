@@ -5154,6 +5154,9 @@ msgstr "Send erstellen"
 msgid "创建轨道"
 msgstr "Spur erstellen"
 
+msgid "剪切自动化"
+msgstr "Automation ausschneiden"
+
 msgid "剪切片段"
 msgstr "Clip ausschneiden"
 
