@@ -1214,8 +1214,10 @@ pub(crate) struct InsertRuntime {
     tape_upsampled: Vec<f32>,
     /// 磁带饱和过采样划痕缓冲（`OS_TAPS − 1 + 2 × block_size`；同上）。
     tape_scratch: Vec<f32>,
-    /// 本轨插入阶段执行顺序。
-    stage_order: [InsertStage; 14],
+    /// 本轨已激活插入阶段的紧凑执行顺序。
+    active_stages: [InsertStage; 14],
+    /// 已激活插入阶段数量（`0..=14`）。
+    active_stage_len: usize,
 }
 
 /// 通道条**动态级**的只读读数（任务单 `#303`；[`crate::render::InsertMeterReading`]
@@ -1435,6 +1437,30 @@ impl InsertRuntime {
             noise.push(NoiseSource::new(params));
             noise_params.push(params);
         }
+        let mut active_stages = CANONICAL_INSERT_STAGES;
+        let mut active_stage_len = 0usize;
+        for stage in chain.stage_order {
+            let present = match stage {
+                InsertStage::SampleDelay => !sample_delay.is_empty(),
+                InsertStage::Noise => !noise.is_empty(),
+                InsertStage::Gate => !gate.is_empty(),
+                InsertStage::Strip => !strip.is_empty(),
+                InsertStage::Modulation => !modulation.is_empty(),
+                InsertStage::Transient => !transient.is_empty(),
+                InsertStage::Tape => !saturation.is_empty(),
+                InsertStage::Crusher => !crusher.is_empty(),
+                InsertStage::Comb => !comb.is_empty(),
+                InsertStage::Clipper => !clipper.is_empty(),
+                InsertStage::Reverb => !reverb.is_empty(),
+                InsertStage::Convolution => !convolution.is_empty(),
+                InsertStage::Delay => !delay.is_empty(),
+                InsertStage::Limiter => !limiter.is_empty(),
+            };
+            if present {
+                active_stages[active_stage_len] = stage;
+                active_stage_len += 1;
+            }
+        }
         Self {
             strip,
             saturation,
@@ -1465,7 +1491,8 @@ impl InsertRuntime {
             key_right: vec![0.0; block_size],
             tape_upsampled: vec![0.0; 2 * block_size],
             tape_scratch: vec![0.0; OS_TAPS - 1 + 2 * block_size],
-            stage_order: chain.stage_order,
+            active_stages,
+            active_stage_len,
         }
     }
 
@@ -1657,7 +1684,8 @@ impl InsertRuntime {
             key_right,
             tape_upsampled,
             tape_scratch,
-            stage_order,
+            active_stages,
+            active_stage_len,
             ..
         } = self;
         let (buf_pairs, _) = buffer[..frames * 2].as_chunks::<2>();
@@ -1685,7 +1713,7 @@ impl InsertRuntime {
                 *r = br;
             }
         }
-        for &stage in &*stage_order {
+        for &stage in &active_stages[..*active_stage_len] {
             match stage {
                 InsertStage::SampleDelay => {
                     for (sample_delay, params) in

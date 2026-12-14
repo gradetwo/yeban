@@ -5740,7 +5740,7 @@
     },
     "clipper": {
       "drive_db": 1.9,
-      "ceiling_db": -0.35,
+      "ceiling_db": -1.35,
       "knee_db": 2.5,
       "mix": 1.0,
       "oversample": 4
@@ -5830,5 +5830,17 @@
     "min": 112,
     "max": 124
   },
-  "swing_permille": 515
+  "swing_permille": 515,
+  "synth_params": {
+    "kick_style": 1.0,
+    "anatomy_softness": 0.3,
+    "anatomy_click_amount": 0.74,
+    "anatomy_tame_highs": 0.24,
+    "anatomy_grit": 0.18,
+    "anatomy_boom_to_where": 0.38,
+    "anatomy_hit_skin": 0.74,
+    "anatomy_rumble": 0.1,
+    "anatomy_base_pitch_hz": 55.0,
+    "anatomy_volume": 0.95
+  }
 }

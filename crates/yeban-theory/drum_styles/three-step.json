@@ -6057,5 +6057,8 @@
     "min": 114,
     "max": 122
   },
-  "swing_permille": 510
+  "swing_permille": 510,
+  "synth_params": {
+    "bass808_fm": 0.44
+  }
 }

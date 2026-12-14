@@ -14,6 +14,7 @@ pub struct RouteTarget {
     destination: EntityId,
     gain: f32,
     edge: Option<EntityId>,
+    source_lane: Option<u8>,
 }
 
 impl RouteTarget {
@@ -33,6 +34,12 @@ impl RouteTarget {
     #[must_use]
     pub const fn edge(&self) -> Option<EntityId> {
         self.edge
+    }
+
+    /// 若为逐件 `SendToAux` 边，指向源轨中对应 GM 键的逐件组。
+    #[must_use]
+    pub const fn source_lane(&self) -> Option<u8> {
+        self.source_lane
     }
 }
 
@@ -173,6 +180,7 @@ impl RoutingPlan {
                     destination: edge.destination_node,
                     gain,
                     edge: Some(edge.id),
+                    source_lane: edge.source_lane,
                 });
         }
 
@@ -186,6 +194,7 @@ impl RoutingPlan {
                     destination: master,
                     gain: 1.0,
                     edge: None,
+                    source_lane: None,
                 }]
             } else {
                 targets

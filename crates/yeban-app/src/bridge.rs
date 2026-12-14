@@ -4231,9 +4231,15 @@ pub fn drum_gen_ops_for_role(
                         index: None,
                     });
                     ops.push(Op::AddRoutingNode { node: bus_id });
-                    for (slot_index, spec) in yeban_theory::drum_bus_device_specs(bus)
-                        .into_iter()
-                        .enumerate()
+                    let use_aux_room = bus.room.is_some()
+                        && preset
+                            .lane_chains
+                            .iter()
+                            .any(|lc| lc.room_send.is_some_and(|v| v > 0.0));
+                    for (slot_index, spec) in
+                        yeban_theory::drum_bus_device_specs_for_preset(bus, use_aux_room)
+                            .into_iter()
+                            .enumerate()
                     {
                         ops.push(Op::InsertDevice {
                             track_id: bus_id,
@@ -4269,6 +4275,75 @@ pub fn drum_gen_ops_for_role(
                             dest_lane: None,
                         },
                     });
+                    if use_aux_room
+                        && let Some(room) = &bus.room
+                    {
+                        let room_id = EntityId::new();
+                        ops.push(Op::AddTrack {
+                            track: TrackV3 {
+                                id: room_id,
+                                name: format!("{} Drum Room", preset.name),
+                                kind: TrackKind::AuxReturn,
+                                volume_db: 0.0,
+                                ..TrackV3::default()
+                            },
+                            index: None,
+                        });
+                        ops.push(Op::AddRoutingNode { node: room_id });
+                        let room_spec = yeban_theory::drum_room_return_device_spec(room);
+                        ops.push(Op::InsertDevice {
+                            track_id: room_id,
+                            slot_index: 0,
+                            device: DeviceDefinition {
+                                id: EntityId::new(),
+                                name: room_spec.name.to_owned(),
+                                kind: DeviceKind::InternalEffect,
+                                bypassed: false,
+                                params: room_spec
+                                    .params
+                                    .into_iter()
+                                    .map(|(name, value)| ParameterValue {
+                                        name,
+                                        value,
+                                        unit: None,
+                                    })
+                                    .collect(),
+                                latency_samples: 0,
+                                plugin: None,
+                                ir_asset: None,
+                            },
+                        });
+                        ops.push(Op::ConnectRouting {
+                            edge: RoutingEdge {
+                                id: EntityId::new(),
+                                source_node: room_id,
+                                destination_node: bus_id,
+                                kind: RoutingKind::TrackToBus,
+                                gain_db: None,
+                                source_lane: None,
+                                dest_lane: None,
+                            },
+                        });
+                        for lc in &preset.lane_chains {
+                            if let Some(send) = lc.room_send
+                                && send > 0.0
+                                && let Some(&first_key) = lc.keys.first()
+                            {
+                                let send_db = 20.0 * send.log10();
+                                ops.push(Op::ConnectRouting {
+                                    edge: RoutingEdge {
+                                        id: EntityId::new(),
+                                        source_node: track_id,
+                                        destination_node: room_id,
+                                        kind: RoutingKind::SendToAux,
+                                        gain_db: Some(send_db),
+                                        source_lane: Some(first_key),
+                                        dest_lane: None,
+                                    },
+                                });
+                            }
+                        }
+                    }
                     bus_id
                 }
                 None => master.id,

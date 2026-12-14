@@ -1232,7 +1232,7 @@ struct BranchShare<'a> {
     lane_gate_pool: &'a mut [NoiseGate],
     /// 各统一槽位的 lane 噪声门是否武装。
     armed_lane_gates: &'a mut [bool],
-    armed_lane_stage_orders: &'a mut [[InsertStage; 14]],
+    armed_lane_stage_orders: &'a mut [([InsertStage; 14], u8)],
     /// lane 砖墙限制器池（统一槽位同下标）。
     lane_limiter_pool: &'a mut [InsertLimiter],
     /// 各统一槽位的 lane 限制器是否武装。
@@ -1738,12 +1738,12 @@ fn process_lane_insert_chain(
     let frames = frames.min(DEFAULT_BLOCK_FRAMES);
     let mut seen = false;
 
-    let stage_order = share
+    let (stage_order, stage_len) = share
         .armed_lane_stage_orders
         .get(slot)
         .copied()
-        .unwrap_or(CANONICAL_INSERT_STAGES);
-    for stage in stage_order {
+        .unwrap_or((CANONICAL_INSERT_STAGES, 14));
+    for &stage in &stage_order[..usize::from(stage_len).min(14)] {
         match stage {
             InsertStage::SampleDelay => {
                 if share
@@ -2170,6 +2170,21 @@ fn render_lane_track_source(
             for frame in 0..frames {
                 share.lane_scratch[frame] *= gain;
                 share.lane_scratch_r[frame] *= gain;
+            }
+        }
+        for route in routing.routes(&track) {
+            if let Some(lane_key) = route.source_lane()
+                && group.keys().contains(&lane_key)
+                && let Some(bus_slot) = routing.slot_of(&route.destination())
+            {
+                let (bus_l, bus_r) = share.routing_buses[bus_slot].stereo_mut();
+                add_route_scaled(
+                    &mut bus_l[..frames],
+                    &mut bus_r[..frames],
+                    &share.lane_scratch[..frames],
+                    &share.lane_scratch_r[..frames],
+                    route.gain(),
+                );
             }
         }
         for frame in 0..frames {
@@ -3773,7 +3788,7 @@ pub struct EngineRuntime {
     lane_gate_pool: Box<[NoiseGate]>,
     /// 各统一槽位的 lane 噪声门是否武装。
     armed_lane_gates: Box<[bool]>,
-    armed_lane_stage_orders: Box<[[InsertStage; 14]]>,
+    armed_lane_stage_orders: Box<[([InsertStage; 14], u8)]>,
     /// lane 砖墙限制器池（统一槽位同下标）。
     lane_limiter_pool: Box<[InsertLimiter]>,
     /// 各统一槽位的 lane 限制器是否武装。
@@ -4539,7 +4554,7 @@ impl EngineRuntime {
             );
             put!(
                 armed_lane_stage_orders,
-                vec![CANONICAL_INSERT_STAGES; LANE_INSERT_SLOTS].into_boxed_slice()
+                vec![(CANONICAL_INSERT_STAGES, 14u8); LANE_INSERT_SLOTS].into_boxed_slice()
             );
             put!(lane_limiter_pool, lane_limiter_pool);
             put!(
@@ -7134,7 +7149,6 @@ impl EngineRuntime {
                                     armed_lane_clippers[slot] = false;
                                 }
                             }
-                            armed_lane_stage_orders[slot] = *insert.stage_order();
                             match insert.gate().first().copied() {
                                 Some(params) => {
                                     lane_gate_pool[slot].set_params(params);
@@ -7217,6 +7231,31 @@ impl EngineRuntime {
                                     armed_lane_noises[slot] = false;
                                 }
                             }
+                            let mut active_stages = CANONICAL_INSERT_STAGES;
+                            let mut active_len: u8 = 0;
+                            for &stage in insert.stage_order() {
+                                let armed = match stage {
+                                    InsertStage::SampleDelay => armed_lane_sample_delays[slot],
+                                    InsertStage::Noise => armed_lane_noises[slot],
+                                    InsertStage::Gate => armed_lane_gates[slot],
+                                    InsertStage::Strip => armed_lane_strips[slot].2.is_some(),
+                                    InsertStage::Modulation => armed_lane_modulations[slot],
+                                    InsertStage::Transient => armed_lane_transients[slot],
+                                    InsertStage::Tape => armed_lane_tapes[slot],
+                                    InsertStage::Crusher => armed_lane_crushers[slot],
+                                    InsertStage::Comb => armed_lane_combs[slot],
+                                    InsertStage::Clipper => armed_lane_clippers[slot],
+                                    InsertStage::Reverb => armed_lane_reverbs[slot],
+                                    InsertStage::Convolution => false,
+                                    InsertStage::Delay => armed_lane_delays[slot],
+                                    InsertStage::Limiter => armed_lane_limiters[slot],
+                                };
+                                if armed {
+                                    active_stages[usize::from(active_len)] = stage;
+                                    active_len += 1;
+                                }
+                            }
+                            armed_lane_stage_orders[slot] = (active_stages, active_len);
                             *armed_lane_slots += 1;
                         }
                     }
@@ -7991,6 +8030,9 @@ fn route_panned(
     sends: &mut SendTable<'_>,
 ) {
     for route in routes {
+        if route.source_lane().is_some() {
+            continue;
+        }
         if route.destination() != master && current.frozen_audio(&route.destination()).is_some() {
             continue;
         }

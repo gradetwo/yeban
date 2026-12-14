@@ -6518,10 +6518,10 @@
     },
     "room": {
       "kind": "room",
-      "decay_s": 0.68,
-      "damp": 0.38,
-      "wet": 0.12,
-      "predelay_s": 0.015
+      "decay_s": 0.85,
+      "damp": 0.35,
+      "wet": 1.0,
+      "predelay_s": 0.012
     }
   },
   "lane_chains": [
@@ -6601,7 +6601,8 @@
           "sustain": 0.08
         },
         "pan": 0.0,
-        "gain_db": 2.2
+        "gain_db": 2.2,
+        "room_send": 0.28
       }
     },
     {
@@ -6624,7 +6625,8 @@
           "cutoff_hz": 20000
         },
         "pan": 0.38,
-        "gain_db": -1.8
+        "gain_db": -1.8,
+        "room_send": 0.12
       }
     },
     {

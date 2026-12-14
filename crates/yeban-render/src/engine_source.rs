@@ -886,6 +886,8 @@ impl LaneDelayLine {
 
 /// [`LaneSplitSource`] 的一个 lane 组：过滤调度表的引擎源 ＋ 本组链的
 struct LaneGroup {
+    /// 本组覆盖的 GM 键。
+    keys: Vec<u8>,
     /// 本组的引擎源（调度表只含本组键的音符；声相恒 `(1.0, 1.0)`，
     source: EngineTrackSource,
     /// 本组插入链运行态（由 `InsertChain::from_devices` 投影构造，
@@ -934,6 +936,8 @@ pub struct LaneSplitSource {
     key_route_for_dest: Vec<Option<usize>>,
     /// 逐组的**链前**键缓冲（只给键源组分配；键 = 该组链与组声相
     key_buffers: Vec<Vec<f32>>,
+    /// 逐件 `SendToAux` 发送分接缓冲：`(group_index, buffer)`，仅对被发送边引用的组分配。
+    send_taps: Vec<(usize, Vec<f32>)>,
     /// 轨声相（`(左, 右)`；默认 `(1.0, 1.0)` ＝ 居中，与单源同一缺省）。
     pan: (f32, f32),
     /// 全部子源窃取数之和的句柄（每块末尾由各子源句柄汇总写回）。
@@ -991,6 +995,7 @@ impl LaneSplitSource {
             let pad = max_lane_latency.saturating_sub(own_latency) as usize;
             let delay_line = (pad > 0).then(|| LaneDelayLine::new(pad));
             groups.push(LaneGroup {
+                keys: chain.keys.clone(),
                 source,
                 runtime,
                 delay_line,
@@ -1023,6 +1028,7 @@ impl LaneSplitSource {
             key_source_groups: Vec::new(),
             key_route_for_dest: Vec::new(),
             key_buffers: Vec::new(),
+            send_taps: Vec::new(),
             pan: (1.0, 1.0),
             steals: Arc::new(AtomicU64::new(0)),
         })
@@ -1165,6 +1171,12 @@ impl LaneSplitSource {
                     context,
                     &mut self.scratch[..width],
                 )?;
+                if let Some((_, tap_buf)) = self.send_taps.iter_mut().find(|(g, _)| *g == group_index) {
+                    if tap_buf.len() < width {
+                        tap_buf.resize(width, 0.0);
+                    }
+                    tap_buf[..width].copy_from_slice(&self.scratch[..width]);
+                }
                 for (slot, sample) in out[..width].iter_mut().zip(&self.scratch[..width]) {
                     *slot += *sample;
                 }
@@ -1178,6 +1190,12 @@ impl LaneSplitSource {
                     context,
                     &mut out[..width],
                 )?;
+                if let Some((_, tap_buf)) = self.send_taps.iter_mut().find(|(g, _)| *g == group_index) {
+                    if tap_buf.len() < width {
+                        tap_buf.resize(width, 0.0);
+                    }
+                    tap_buf[..width].copy_from_slice(&out[..width]);
+                }
                 started = true;
             }
         }
@@ -1308,6 +1326,24 @@ impl AudioSource for LaneSplitSource {
         true
     }
 
+    fn enable_lane_send_taps(&mut self, keys: &[u8]) {
+        for &key in keys {
+            if let Some(group_index) = self.groups.iter().position(|g| g.keys.contains(&key))
+                && !self.send_taps.iter().any(|(g, _)| *g == group_index)
+            {
+                self.send_taps.push((group_index, Vec::new()));
+            }
+        }
+    }
+
+    fn lane_tap_buffer(&self, key: u8) -> Option<&[f32]> {
+        let group_index = self.groups.iter().position(|g| g.keys.contains(&key))?;
+        self.send_taps
+            .iter()
+            .find(|(g, _)| *g == group_index)
+            .map(|(_, buf)| buf.as_slice())
+    }
+
     fn seek_to(&mut self, frame: u64) -> Result<(), String> {
         for group in &mut self.groups {
             group.source.seek_to(frame)?;
@@ -1335,7 +1371,7 @@ impl AudioSource for LaneSplitSource {
             self.scratch.resize(width, 0.0);
         }
         let mut started = false;
-        for group in &mut self.groups {
+        for (group_index, group) in self.groups.iter_mut().enumerate() {
             if started {
                 Self::render_part(
                     &mut group.source,
@@ -1347,6 +1383,12 @@ impl AudioSource for LaneSplitSource {
                     context,
                     &mut self.scratch[..width],
                 )?;
+                if let Some((_, tap_buf)) = self.send_taps.iter_mut().find(|(g, _)| *g == group_index) {
+                    if tap_buf.len() < width {
+                        tap_buf.resize(width, 0.0);
+                    }
+                    tap_buf[..width].copy_from_slice(&self.scratch[..width]);
+                }
                 for (slot, sample) in out[..width].iter_mut().zip(&self.scratch[..width]) {
                     *slot += *sample;
                 }
@@ -1361,6 +1403,12 @@ impl AudioSource for LaneSplitSource {
                     context,
                     &mut out[..width],
                 )?;
+                if let Some((_, tap_buf)) = self.send_taps.iter_mut().find(|(g, _)| *g == group_index) {
+                    if tap_buf.len() < width {
+                        tap_buf.resize(width, 0.0);
+                    }
+                    tap_buf[..width].copy_from_slice(&out[..width]);
+                }
                 started = true;
             }
         }

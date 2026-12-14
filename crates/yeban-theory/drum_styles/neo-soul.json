@@ -4718,7 +4718,7 @@
     },
     "clipper": {
       "drive_db": 1.4,
-      "ceiling_db": -0.35,
+      "ceiling_db": -1.35,
       "knee_db": 2.5,
       "mix": 1.0,
       "oversample": 4

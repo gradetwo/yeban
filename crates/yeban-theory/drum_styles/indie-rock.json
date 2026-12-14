@@ -81,6 +81,13 @@
       "knee_db": 2.5,
       "mix": 1.0,
       "oversample": 4
+    },
+    "room": {
+      "kind": "room",
+      "decay_s": 0.72,
+      "damp": 0.4,
+      "wet": 1.0,
+      "predelay_s": 0.01
     }
   },
   "lane_chains": [
@@ -145,7 +152,8 @@
           "predelay_s": 0.014
         },
         "pan": 0.0,
-        "gain_db": 1.8
+        "gain_db": 1.8,
+        "room_send": 0.24
       }
     },
     {
@@ -168,7 +176,8 @@
           "cutoff_hz": 20000
         },
         "pan": 0.3,
-        "gain_db": -1.4
+        "gain_db": -1.4,
+        "room_send": 0.1
       }
     },
     {
@@ -198,7 +207,8 @@
           "predelay_s": 0.016
         },
         "pan": -0.22,
-        "gain_db": 0.8
+        "gain_db": 0.8,
+        "room_send": 0.2
       }
     },
     {
@@ -220,7 +230,8 @@
           "cutoff_hz": 20000
         },
         "pan": -0.4,
-        "gain_db": -1.0
+        "gain_db": -1.0,
+        "room_send": 0.12
       }
     }
   ],

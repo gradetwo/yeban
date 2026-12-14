@@ -1878,9 +1878,14 @@ impl RoutingEdge {
                 f64::from(gain_db),
             ));
         }
-        if (self.source_lane.is_some() || self.dest_lane.is_some())
-            && self.kind != RoutingKind::Sidechain
-        {
+        let lane_ok = match self.kind {
+            RoutingKind::Sidechain => true,
+            RoutingKind::SendToAux => self.dest_lane.is_none(),
+            RoutingKind::TrackToBus | RoutingKind::BusToMaster => {
+                self.source_lane.is_none() && self.dest_lane.is_none()
+            }
+        };
+        if !lane_ok {
             return Err(ModelError::RoutingLaneEndpointsOnNonSidechain { edge: self.id });
         }
         Ok(())

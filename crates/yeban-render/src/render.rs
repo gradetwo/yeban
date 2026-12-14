@@ -154,6 +154,17 @@ pub trait AudioSource: Send + Sync {
         let _ = routes;
         false
     }
+
+    /// 启用指定 GM 键的逐件发送分接缓冲（供 `SendToAux` 的 `source_lane` 读取）。
+    fn enable_lane_send_taps(&mut self, keys: &[u8]) {
+        let _ = keys;
+    }
+
+    /// 读取本块刚刚渲染完的指定 GM 键所属逐件组的立体声输出（供 `SendToAux` 消费）。
+    fn lane_tap_buffer(&self, key: u8) -> Option<&[f32]> {
+        let _ = key;
+        None
+    }
 }
 
 /// ⭐ 一条 **lane 级**侧链键路由（逐件＋侧链期 4）：同一条轨内，
@@ -310,6 +321,8 @@ struct Contribution {
     gain: f32,
     /// PDC 补偿延迟 (帧)。
     delay_frames: u32,
+    /// 若为逐件 `SendToAux` 边，指向源轨中对应 GM 键的逐件组。
+    source_lane: Option<u8>,
 }
 
 /// 一个节点的运行时状态。
@@ -1123,6 +1136,7 @@ impl RenderPlan {
                         delay_frames: pdc_plan
                             .delay_of(edge.source_node, edge.destination_node)
                             .unwrap_or(0),
+                        source_lane: edge.source_lane,
                     },
                 )
             }));
@@ -1666,9 +1680,28 @@ impl RenderPlan {
             progress(0, total_frames);
         }
 
+        let mut lane_send_taps_by_slot: BTreeMap<usize, Vec<u8>> = BTreeMap::new();
+        for state in &self.states {
+            for contribution in &state.incoming {
+                if let Some(key) = contribution.source_lane {
+                    let list = lane_send_taps_by_slot
+                        .entry(contribution.source_slot)
+                        .or_default();
+                    if !list.contains(&key) {
+                        list.push(key);
+                    }
+                }
+            }
+        }
+        let has_lane_sends = !lane_send_taps_by_slot.is_empty();
+        for (slot, keys) in &lane_send_taps_by_slot {
+            if let Some(source) = self.states[*slot].source.as_mut() {
+                source.enable_lane_send_taps(keys);
+            }
+        }
         let has_parallel_layer = max_parallel_layer_width > 1;
 
-        if thread_count <= 1 || !has_parallel_layer {
+        if thread_count <= 1 || !has_parallel_layer || has_lane_sends {
             let states = &mut self.states;
             let layers = &self.layers;
             let layer_key_orders = &self.layer_key_orders;
@@ -2075,6 +2108,18 @@ impl<'a> UpstreamView<'a> {
     }
 
     #[inline]
+    fn lane_buffer(&self, slot: usize, key: u8, width: usize) -> &[f32] {
+        if let Self::States(states) = self
+            && let Some(source) = states[slot].source.as_deref()
+            && let Some(tap) = source.lane_tap_buffer(key)
+            && tap.len() >= width
+        {
+            return &tap[..width];
+        }
+        self.buffer(slot, width)
+    }
+
+    #[inline]
     fn key_buffer(&self, slot: usize, start: usize, end: usize) -> &[f32] {
         match self {
             Self::States(states) => &states[slot].key_buffer[start..end],
@@ -2317,7 +2362,10 @@ fn render_node_with_upstream(
     }
 
     for (index, contribution) in incoming.iter().enumerate() {
-        let upstream = done.buffer(contribution.source_slot, width);
+        let upstream = match contribution.source_lane {
+            Some(key) => done.lane_buffer(contribution.source_slot, key, width),
+            None => done.buffer(contribution.source_slot, width),
+        };
         let line = &mut delay_lines[index];
         let source_slice = if line.is_bypass() {
             upstream

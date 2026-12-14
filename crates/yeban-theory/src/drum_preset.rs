@@ -445,6 +445,8 @@ pub struct DrumLaneChainPreset {
     pub sidechain: Option<DrumLaneSidechainPreset>,
     /// 可选自定义插入链执行顺序（如 `["strip", "reverb", "gate"]`）；缺省走规范顺序。
     pub order: Option<Vec<String>>,
+    /// 可选逐件发送至共享鼓房间辅助轨（`bus.room`）的发送比例（`0.0..=1.0`）。
+    pub room_send: Option<f32>,
 }
 
 /// 鼓总线胶水压缩段（`bus.glue`）：把整组鼓粘成一个整体的慢起振压缩。
@@ -2454,6 +2456,16 @@ fn parse_lane_chains(
                 Some(stages)
             }
         };
+        let room_send = match get_opt(chain_obj, "room_send") {
+            None => None,
+            Some(_) => Some(get_f32_ranged(
+                chain_obj,
+                "room_send",
+                &format!("{base}.room_send"),
+                0.0,
+                1.0,
+            )?),
+        };
         chains.push(DrumLaneChainPreset {
             name,
             keys,
@@ -2470,6 +2482,7 @@ fn parse_lane_chains(
             gain_db,
             sidechain,
             order,
+            room_send,
         });
     }
     Ok(chains)
@@ -2929,6 +2942,14 @@ pub fn drum_lane_device_specs(chain: &DrumLaneChainPreset) -> Vec<DrumFxDeviceSp
 /// 把 `bus` 段翻译成鼓总线链的器件配方：胶水压缩在前、Soft Clipper
 #[must_use]
 pub fn drum_bus_device_specs(bus: &DrumBusPreset) -> Vec<DrumFxDeviceSpec> {
+    drum_bus_device_specs_for_preset(bus, false)
+}
+
+/// 生成鼓总线设备规格；当 `use_aux_room == true` 时省略串联 `Bus Room Reverb`（由独立 Drum Room AuxReturn 承担）。
+pub fn drum_bus_device_specs_for_preset(
+    bus: &DrumBusPreset,
+    use_aux_room: bool,
+) -> Vec<DrumFxDeviceSpec> {
     let mut glue_params = vec![
         ("compressor_enabled".to_owned(), 1.0),
         ("threshold_db".to_owned(), bus.glue.threshold_db),
@@ -2946,7 +2967,9 @@ pub fn drum_bus_device_specs(bus: &DrumBusPreset) -> Vec<DrumFxDeviceSpec> {
         name: "Glue Compressor",
         params: glue_params,
     }];
-    if let Some(room) = &bus.room {
+    if !use_aux_room
+        && let Some(room) = &bus.room
+    {
         specs.push(DrumFxDeviceSpec {
             family: "reverb",
             name: "Bus Room Reverb",
@@ -2968,6 +2991,17 @@ pub fn drum_bus_device_specs(bus: &DrumBusPreset) -> Vec<DrumFxDeviceSpec> {
         ],
     });
     specs
+}
+
+/// 生成独立鼓房间辅助返回轨（`Drum Room AuxReturn`）的 100% 湿混响设备规格。
+pub fn drum_room_return_device_spec(room: &DrumReverbPreset) -> DrumFxDeviceSpec {
+    let mut wet_room = *room;
+    wet_room.wet = 1.0;
+    DrumFxDeviceSpec {
+        family: "reverb",
+        name: "Drum Room Return",
+        params: reverb_params(&wet_room),
+    }
 }
 
 /// 原声默认鼓组：Virtuosity Drums 基础组（CC0，仓内登记
@@ -3105,9 +3139,6 @@ pub fn kit_setup(preset: &DrumStylePreset) -> DrumKitSetup {
             for (name, value) in synth_style_params(preset.id.as_str()) {
                 params.push((name.to_owned(), value));
             }
-            for &(name, value) in synth_extra_params(preset.id.as_str()) {
-                params.push((name.to_owned(), value));
-            }
             for (name, value) in &preset.synth_params {
                 params.push((name.clone(), *value));
             }
@@ -3153,210 +3184,6 @@ pub fn kit_setup(preset: &DrumStylePreset) -> DrumKitSetup {
 }
 
 /// 电子族**逐风格**的合成参数全表（段 2）：每种风格把 14 个音色的
-
-/// 电子族进阶合成参数（Anatomy 三层体感底鼓、Amapiano Log Drum FM 等）。
-fn synth_extra_params(id: &str) -> &'static [(&'static str, f32)] {
-    match id {
-        "techno" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.14),
-            ("anatomy_click_amount", 0.82),
-            ("anatomy_tame_highs", 0.18),
-            ("anatomy_grit", 0.42),
-            ("anatomy_boom_to_where", 0.40),
-            ("anatomy_hit_skin", 0.80),
-            ("anatomy_rumble", 0.34),
-            ("anatomy_base_pitch_hz", 50.0),
-            ("anatomy_volume", 0.96),
-        ],
-        "melodic-techno" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.22),
-            ("anatomy_click_amount", 0.56),
-            ("anatomy_tame_highs", 0.38),
-            ("anatomy_grit", 0.28),
-            ("anatomy_boom_to_where", 0.68),
-            ("anatomy_hit_skin", 0.62),
-            ("anatomy_rumble", 0.55),
-            ("anatomy_base_pitch_hz", 46.0),
-            ("anatomy_volume", 0.98),
-        ],
-        "edm" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.20),
-            ("anatomy_click_amount", 0.84),
-            ("anatomy_tame_highs", 0.16),
-            ("anatomy_grit", 0.32),
-            ("anatomy_boom_to_where", 0.42),
-            ("anatomy_hit_skin", 0.84),
-            ("anatomy_rumble", 0.18),
-            ("anatomy_base_pitch_hz", 50.0),
-            ("anatomy_volume", 0.98),
-        ],
-        "house" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.32),
-            ("anatomy_click_amount", 0.68),
-            ("anatomy_tame_highs", 0.28),
-            ("anatomy_grit", 0.20),
-            ("anatomy_boom_to_where", 0.45),
-            ("anatomy_hit_skin", 0.72),
-            ("anatomy_rumble", 0.16),
-            ("anatomy_base_pitch_hz", 52.0),
-            ("anatomy_volume", 0.95),
-        ],
-        "tech-house" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.18),
-            ("anatomy_click_amount", 0.78),
-            ("anatomy_tame_highs", 0.22),
-            ("anatomy_grit", 0.26),
-            ("anatomy_boom_to_where", 0.36),
-            ("anatomy_hit_skin", 0.82),
-            ("anatomy_rumble", 0.12),
-            ("anatomy_base_pitch_hz", 52.0),
-            ("anatomy_volume", 0.96),
-        ],
-        "speed-garage" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.22),
-            ("anatomy_click_amount", 0.72),
-            ("anatomy_tame_highs", 0.24),
-            ("anatomy_grit", 0.22),
-            ("anatomy_boom_to_where", 0.32),
-            ("anatomy_hit_skin", 0.76),
-            ("anatomy_rumble", 0.10),
-            ("anatomy_base_pitch_hz", 54.0),
-            ("anatomy_volume", 0.95),
-        ],
-        "amapiano" => &[("bass808_fm", 0.58)],
-        "jersey-club" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.24),
-            ("anatomy_click_amount", 0.72),
-            ("anatomy_tame_highs", 0.26),
-            ("anatomy_grit", 0.18),
-            ("anatomy_boom_to_where", 0.28),
-            ("anatomy_hit_skin", 0.78),
-            ("anatomy_rumble", 0.06),
-            ("anatomy_base_pitch_hz", 58.0),
-            ("anatomy_volume", 0.96),
-            ("rim_squeak", 0.85),
-        ],
-        "drum-and-bass" => &[("snare_bleed", 0.42)],
-        "jungle" => &[("snare_bleed", 0.68)],
-        "dubstep" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.14),
-            ("anatomy_click_amount", 0.88),
-            ("anatomy_tame_highs", 0.14),
-            ("anatomy_grit", 0.45),
-            ("anatomy_boom_to_where", 0.48),
-            ("anatomy_hit_skin", 0.86),
-            ("anatomy_rumble", 0.24),
-            ("anatomy_base_pitch_hz", 48.0),
-            ("anatomy_volume", 0.99),
-        ],
-        "hyperpop" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.08),
-            ("anatomy_click_amount", 0.92),
-            ("anatomy_tame_highs", 0.10),
-            ("anatomy_grit", 0.76),
-            ("anatomy_boom_to_where", 0.34),
-            ("anatomy_hit_skin", 0.90),
-            ("anatomy_rumble", 0.22),
-            ("anatomy_base_pitch_hz", 56.0),
-            ("anatomy_volume", 0.98),
-        ],
-        "synthwave" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.26),
-            ("anatomy_click_amount", 0.76),
-            ("anatomy_tame_highs", 0.22),
-            ("anatomy_grit", 0.22),
-            ("anatomy_boom_to_where", 0.42),
-            ("anatomy_hit_skin", 0.78),
-            ("anatomy_rumble", 0.14),
-            ("anatomy_base_pitch_hz", 52.0),
-            ("anatomy_volume", 0.96),
-        ],
-        "trance" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.18),
-            ("anatomy_click_amount", 0.86),
-            ("anatomy_tame_highs", 0.16),
-            ("anatomy_grit", 0.24),
-            ("anatomy_boom_to_where", 0.34),
-            ("anatomy_hit_skin", 0.84),
-            ("anatomy_rumble", 0.12),
-            ("anatomy_base_pitch_hz", 52.0),
-            ("anatomy_volume", 0.97),
-        ],
-        "hard-techno" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.08),
-            ("anatomy_click_amount", 0.92),
-            ("anatomy_tame_highs", 0.12),
-            ("anatomy_grit", 0.78),
-            ("anatomy_boom_to_where", 0.56),
-            ("anatomy_hit_skin", 0.88),
-            ("anatomy_rumble", 0.62),
-            ("anatomy_base_pitch_hz", 48.0),
-            ("anatomy_volume", 0.99),
-        ],
-        "slap-house" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.20),
-            ("anatomy_click_amount", 0.84),
-            ("anatomy_tame_highs", 0.20),
-            ("anatomy_grit", 0.28),
-            ("anatomy_boom_to_where", 0.32),
-            ("anatomy_hit_skin", 0.84),
-            ("anatomy_rumble", 0.10),
-            ("anatomy_base_pitch_hz", 54.0),
-            ("anatomy_volume", 0.97),
-        ],
-        "nu-disco" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.30),
-            ("anatomy_click_amount", 0.74),
-            ("anatomy_tame_highs", 0.24),
-            ("anatomy_grit", 0.18),
-            ("anatomy_boom_to_where", 0.38),
-            ("anatomy_hit_skin", 0.74),
-            ("anatomy_rumble", 0.10),
-            ("anatomy_base_pitch_hz", 55.0),
-            ("anatomy_volume", 0.95),
-        ],
-        "vinahouse" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.16),
-            ("anatomy_click_amount", 0.88),
-            ("anatomy_tame_highs", 0.14),
-            ("anatomy_grit", 0.36),
-            ("anatomy_boom_to_where", 0.36),
-            ("anatomy_hit_skin", 0.86),
-            ("anatomy_rumble", 0.14),
-            ("anatomy_base_pitch_hz", 54.0),
-            ("anatomy_volume", 0.98),
-        ],
-        "chinese-slow-shake" => &[
-            ("kick_style", 1.0),
-            ("anatomy_softness", 0.24),
-            ("anatomy_click_amount", 0.78),
-            ("anatomy_tame_highs", 0.22),
-            ("anatomy_grit", 0.28),
-            ("anatomy_boom_to_where", 0.44),
-            ("anatomy_hit_skin", 0.80),
-            ("anatomy_rumble", 0.20),
-            ("anatomy_base_pitch_hz", 50.0),
-            ("anatomy_volume", 0.97),
-        ],
-        "three-step" => &[("bass808_fm", 0.44)],
-        _ => &[],
-    }
-}
 
 const SYNTH_PARAM_KEYS: [&str; 85] = [
     "kick_tune_hz",

@@ -5803,5 +5803,17 @@
         }
       ]
     }
-  ]
+  ],
+  "synth_params": {
+    "kick_style": 1.0,
+    "anatomy_softness": 0.14,
+    "anatomy_click_amount": 0.88,
+    "anatomy_tame_highs": 0.14,
+    "anatomy_grit": 0.45,
+    "anatomy_boom_to_where": 0.48,
+    "anatomy_hit_skin": 0.86,
+    "anatomy_rumble": 0.24,
+    "anatomy_base_pitch_hz": 48.0,
+    "anatomy_volume": 0.99
+  }
 }

@@ -248,7 +248,24 @@ pub struct SampleFileReading {
     pub describe: String,
 }
 
-/// 读一份样本文件（先过**单文件字节上限**，再交给共享读取器）。
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct SampleDiskKey {
+    path: PathBuf,
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+}
+
+const SAMPLE_CACHE_MAX_ENTRIES: usize = 512;
+
+fn decoded_sample_cache()
+-> &'static std::sync::RwLock<std::collections::HashMap<SampleDiskKey, SampleFileReading>> {
+    static CACHE: std::sync::OnceLock<
+        std::sync::RwLock<std::collections::HashMap<SampleDiskKey, SampleFileReading>>,
+    > = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::RwLock::new(std::collections::HashMap::new()))
+}
+
+/// 读一份样本文件（先过**单文件字节上限**，再命中进程内 mtime+size 缓存或交给共享读取器）。
 pub fn read_sample_file(path: &Path) -> Result<SampleFileReading, String> {
     let metadata = std::fs::metadata(path)
         .map_err(|error| format!("{} ({})", path.display(), error.kind()))?;
@@ -262,6 +279,16 @@ pub fn read_sample_file(path: &Path) -> Result<SampleFileReading, String> {
             metadata.len(),
             MAX_SAMPLE_FILE_BYTES
         ));
+    }
+    let cache_key = SampleDiskKey {
+        path: path.to_path_buf(),
+        len: metadata.len(),
+        modified: metadata.modified().ok(),
+    };
+    if let Ok(guard) = decoded_sample_cache().read()
+        && let Some(hit) = guard.get(&cache_key)
+    {
+        return Ok(hit.clone());
     }
     let (pcm, channels, sample_rate, describe) = if is_plain_wav_suffix(path) {
         let (pcm, channels, sample_rate, describe) =
@@ -294,13 +321,20 @@ pub fn read_sample_file(path: &Path) -> Result<SampleFileReading, String> {
         (pcm, channels, asset.sample_rate(), describe)
     };
     let frames = u64::try_from(pcm.len() / usize::from(channels.max(1))).unwrap_or(u64::MAX);
-    Ok(SampleFileReading {
+    let reading = SampleFileReading {
         pcm: Arc::new(pcm),
         channels,
         sample_hz: sample_rate as f32,
         frames,
         describe,
-    })
+    };
+    if let Ok(mut guard) = decoded_sample_cache().write() {
+        if guard.len() >= SAMPLE_CACHE_MAX_ENTRIES {
+            guard.clear();
+        }
+        guard.insert(cache_key, reading.clone());
+    }
+    Ok(reading)
 }
 
 /// 声道数 >2 的**响亮拒绝**文案（与 app 的 `sfz_load::unsupported_channel_count`

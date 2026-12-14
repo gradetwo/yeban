@@ -5623,6 +5623,16 @@
     }
   ],
   "synth_params": {
+    "kick_style": 1.0,
+    "anatomy_softness": 0.24,
+    "anatomy_click_amount": 0.72,
+    "anatomy_tame_highs": 0.26,
+    "anatomy_grit": 0.18,
+    "anatomy_boom_to_where": 0.28,
+    "anatomy_hit_skin": 0.78,
+    "anatomy_rumble": 0.06,
+    "anatomy_base_pitch_hz": 58.0,
+    "anatomy_volume": 0.96,
     "rim_squeak": 0.85
   }
 }

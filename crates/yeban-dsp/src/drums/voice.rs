@@ -422,6 +422,11 @@ impl Generator {
                     let bleed_decay = (noise_decay_s + params.bleed * 0.16).min(0.42);
                     self.burst_env
                         .set_params(0.002, bleed_decay, 0.0, bleed_decay);
+                    self.drive_k = 1.0 + params.bleed * 1.4;
+                    self.drive_norm = 1.0 / libm::tanhf(self.drive_k);
+                } else {
+                    self.drive_k = 0.0;
+                    self.drive_norm = 1.0;
                 }
             }
             super::VOICE_CLOSED_HAT | super::VOICE_OPEN_HAT => {
@@ -483,11 +488,15 @@ impl Generator {
                     let arch_atk = 0.016 + 0.018 * params.talking;
                     let arch_dec = params.glide_s.max(0.095 + 0.055 * params.talking);
                     self.pitch_env.set_params(arch_atk, arch_dec, 0.0, arch_dec);
+                    self.drive_k = 1.0 + 1.8 * params.talking;
+                    self.drive_norm = 1.0 / libm::tanhf(self.drive_k);
                 } else {
                     self.inc_lo = increment_for(base_hz, sample_rate);
                     self.inc_hi = increment_for(glide_hz, sample_rate);
                     self.pitch_env
                         .set_params(0.0, params.glide_s, 0.0, params.glide_s);
+                    self.drive_k = 0.0;
+                    self.drive_norm = 1.0;
                 }
                 self.body_env
                     .set_params(params.attack_s, params.decay_s, 0.0, params.decay_s);
@@ -578,9 +587,13 @@ impl Generator {
                     let lp =
                         pitched_hz(params.lowpass_hz, self.pitch_ratio).clamp(hp + 400.0, 14_000.0);
                     self.band.reconfigure(sample_rate, hp, lp);
+                    self.drive_k = 1.0 + 2.6 * params.phonk;
+                    self.drive_norm = 1.0 / libm::tanhf(self.drive_k);
                 } else {
                     self.band
                         .reconfigure(sample_rate, params.highpass_hz, params.lowpass_hz);
+                    self.drive_k = 0.0;
+                    self.drive_norm = 1.0;
                 }
                 self.body_env
                     .set_params(params.attack_s, params.decay_s, 0.0, params.decay_s);
@@ -643,8 +656,7 @@ impl Generator {
                     let overtone = sine_from_phase(self.phases[0].wrapping_mul(2))
                         * (0.24 * self.talking_amount)
                         * self.body_env.value();
-                    let k = 1.0 + 1.8 * self.talking_amount;
-                    libm::tanhf(k * (raw + overtone)) / libm::tanhf(k)
+                    libm::tanhf(self.drive_k * (raw + overtone)) * self.drive_norm
                 } else {
                     raw
                 }
@@ -713,8 +725,7 @@ impl Generator {
         if self.bleed_amount > 0.0 {
             let bleed = bp * (self.bleed_amount * 0.34) * self.burst_env.process(true);
             let raw = tone + noise + bleed;
-            let k = 1.0 + self.bleed_amount * 1.4;
-            libm::tanhf(raw * k) / libm::tanhf(k)
+            libm::tanhf(raw * self.drive_k) * self.drive_norm
         } else {
             tone + noise
         }
@@ -818,8 +829,7 @@ impl Generator {
         let filtered = self.band.process(sum * 0.5);
         let env = self.body_env.process(true);
         if self.phonk_amount > 0.0 {
-            let k = 1.0 + 2.6 * self.phonk_amount;
-            libm::tanhf(k * filtered) / libm::tanhf(k) * env
+            libm::tanhf(self.drive_k * filtered) * self.drive_norm * env
         } else {
             filtered * env
         }

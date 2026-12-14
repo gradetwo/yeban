@@ -5685,5 +5685,17 @@
     "min": 120,
     "max": 128
   },
-  "swing_permille": 500
+  "swing_permille": 500,
+  "synth_params": {
+    "kick_style": 1.0,
+    "anatomy_softness": 0.2,
+    "anatomy_click_amount": 0.84,
+    "anatomy_tame_highs": 0.2,
+    "anatomy_grit": 0.28,
+    "anatomy_boom_to_where": 0.32,
+    "anatomy_hit_skin": 0.84,
+    "anatomy_rumble": 0.1,
+    "anatomy_base_pitch_hz": 54.0,
+    "anatomy_volume": 0.97
+  }
 }
