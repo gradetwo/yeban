@@ -14,7 +14,8 @@
       "bpm range and swing taken from GENRES entry 'jazz_swing' (bpm 120-260, swing 66% -> 660 permille); preset default 150 BPM",
       "lanes authored for this preset in the swing-jazz idiom (ride-led, feathered kick, pedal chick on beats 2 & 4, comping snare); no key-46 hits: the assigned program Programs/06-mid-mic.sfz uses the continuous CC4 hi-hat keymap and has no regions on key 46 (probed 2026-11-18)",
       "kit: Virtuosity mid-mic program (mid-microphone perspective, warm and close for the small-room / chamber brief). Programs/07-room-mic.sfz was the first choice but its room/ sample folder is absent from the local library copy (all 1938 regions sample-missing at render, verified 2026-11-18), so mid-mic is the shipping assignment; brush articulations in this library are unverified - listed as a gap in the line receipt",
-      "2026-12-13 ear-tuning: reduced excessive loudness (-15.3 -> ~-18.5 LUFS), cleaned 280Hz boominess, opened ride/cymbal air, preserved live transients with gentle 1.8:1 comp and warm 0.95s chamber."
+      "2026-12-13 ear-tuning: reduced excessive loudness (-15.3 -> ~-18.5 LUFS), cleaned 280Hz boominess, opened ride/cymbal air, preserved live transients with gentle 1.8:1 comp and warm 0.95s chamber.",
+      "pro-mix pass: added gentle 75Hz wooden-beater kick warmth and smoothed 3.2kHz cymbal sheen"
     ]
   },
   "kit_family": "acoustic",
@@ -2145,10 +2146,10 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 1.8,
+          "low_db": 2.5,
           "mid_db": -2.5,
           "high_db": 1.0,
-          "low_hz": 85,
+          "low_hz": 75,
           "mid_hz": 250,
           "mid_q": 1.2,
           "high_hz": 3000,
@@ -2206,10 +2207,10 @@
       "chain": {
         "eq": {
           "low_db": 0.0,
-          "mid_db": 0.0,
+          "mid_db": -1.0,
           "high_db": 2.2,
           "low_hz": 120,
-          "mid_hz": 1000,
+          "mid_hz": 3200,
           "mid_q": 1.0,
           "high_hz": 8500,
           "hpf_hz": 300,
@@ -2336,7 +2337,7 @@
           "mid_db": -1.0,
           "high_db": 3.2,
           "low_hz": 120,
-          "mid_hz": 700,
+          "mid_hz": 3200,
           "mid_q": 1.0,
           "high_hz": 8800,
           "hpf_hz": 320,

@@ -95,7 +95,7 @@ Windows MSI 的安装范围是\textbf{所有用户}（\texttt{perMachine}，装�
 
 Windows 上首次启动从开始菜单进入：MSI 在开始菜单的 Yeban 文件夹下创建名为 Yeban 的快捷方式（开始菜单 $\to$ Yeban（夜半）），指向安装目录里的 \texttt{yeban-app.exe}，卸载时一并删除。安装器不创建桌面快捷方式；本版本不提供开机自启，也不会写入启动项。
 
-未签名的 MSI 在 Windows 上双击会先遇到 SmartScreen 的「已保护你的电脑」：点「更多信息」$\to$「仍要运行」才会继续；随后 \texttt{perMachine} 安装会弹 UAC 要求管理员权限，标准账户需要输入管理员密码。这两个提示来自签名状态与安装范围，不是安装包损坏。
+未签名的 MSI 在 Windows 上双击会先遇到 SmartScreen 的「已保护你的电脑」：点「更多信息」$\to$「仍要运行」才会继续；随后 \texttt{perMachine} 安装会弹 UAC 要求管理员权限，标准账户需要输入管理员密码。这两个提示来自签名状态与安装范围，不是安装包损坏。 Defender 或其他防病毒软件也可能把未签名安装包当作未知发布者或误报拦截：先用发布页的 \texttt{SHA256SUMS} 核对下载文件的哈希，核对一致后再按系统提示放行；不要把关闭防病毒软件当作常规步骤，哈希不一致时不要放行，重新下载。
 
 安装包安装的版本\emph{不会}把安装目录写进 PATH：命令行请用完整路径 \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <路径>}，或先把安装目录加入 PATH 再敲 \texttt{yeban-app}；在默认 shell 里直接敲 \texttt{yeban-app} 会解析不到。
 

@@ -2298,6 +2298,7 @@ pub use project_io::export_wav_default_target;
 pub use project_io::import_audio_path;
 pub use project_io::install_drop_open_runtime;
 pub use project_io::live_note_target_of;
+pub use project_io::live_track_of;
 pub use project_io::midi_export_in_progress_message;
 pub use project_io::midi_export_progress_receipt;
 pub use project_io::midi_progress_start_message;

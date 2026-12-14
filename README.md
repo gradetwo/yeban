@@ -26,6 +26,8 @@ Yeban is an open-source digital audio workstation written in Rust: a Slint nativ
 
 Installers from the rolling **nightly** build (tracks the `main` branch; unsigned):
 
+Because the packages are unsigned, SmartScreen, Microsoft Defender or other antivirus software may show an unknown-publisher or false-positive warning and block them. First verify the downloaded file's hash against `SHA256SUMS` on the release page, and only allow it through the system prompt once the hash matches; do not disable your antivirus as a routine step, and if the hash does not match, do not allow the file through — download it again instead.
+
 | Platform | Installer |
 | :--- | :--- |
 | Windows (x86_64) | [MSI installer](https://github.com/gradetwo/yeban/releases/download/nightly/yeban-0.0.1-x86_64-pc-windows-msvc.msi) |

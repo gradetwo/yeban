@@ -95,6 +95,8 @@ Windows 上文件对话框的起始目录：打开工程与新建空白工程的
 
 录音进行中，保存与另存为会被直接拒绝（\texttt{refuse\_save\_while\_recording}），不会排队等录音结束；先停录再保存。另存为的对话框默认文件名取当前落点文件名，没有落点时取工程标题（未命名工程预填本地化名）；所选名字缺扩展名时自动补 \texttt{.yeban}。覆盖确认只有一层：Windows 原生另存为对话框不带 \texttt{OFN\_OVERWRITEPROMPT}，系统不先问；对话框返回后，仅当所选目标已存在且不是当前工程落点时，应用才弹一次「工程已存在」确认（文案仍写作「要用一份新的空白工程覆盖它吗？」）。选回当前落点不确认。取消对话框或这次确认都不落盘，不会静默覆盖。取消对话框或当前环境没有可用对话框时，界面都会给出可见反馈（「另存为已取消」或「另存为失败：没有可用的文件对话框」），工程仍未保存到磁盘，不会静默无事。本机设置本体是配置目录下的 \texttt{settings.json}：macOS 在 \texttt{\textasciitilde/Library/Application Support/yeban/}，Windows 在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash}，Linux 在 \texttt{\$XDG\_CONFIG\_HOME}（未设时 \texttt{\textasciitilde/.config}）下的 \texttt{yeban/}；可用 \texttt{YEBAN\_SETTINGS\_PATH} 覆盖。写入经同目录跨进程锁 \texttt{settings.json.lock} 串行化，先写唯一临时名 \texttt{settings.json.tmp.<pid>.<毫秒>.<序号>} 再原子改名，残留的 \texttt{.tmp} 文件不是设置本体。 迁移本机设置（包括 MIDI learn 绑定等）到另一台机器，唯一通道是拷贝这份 \texttt{settings.json} 本体；诊断包里的 \texttt{config.json} 是写前脱敏的副本，不能回导入当设置用，快捷键也不在这个文件里。
 
+\paragraph{配置文件键集} \texttt{settings.json} 顶层共 21 键，除已登记的六个音频键、\texttt{midi\_learn\_bindings}、\texttt{scroll\_in\_play} 与 \texttt{plugin\_status} 外，其余 12 键为 \texttt{version}, \texttt{language}, \texttt{theme}, \texttt{layout}, \texttt{recent\_projects}, \texttt{help}, \texttt{debug\_output}, \texttt{midi\_input\_device}, \texttt{midi\_output\_device}, \texttt{smart\_download}, \texttt{github\_proxy}, \texttt{ignored\_missing\_sounds\_projects}。落键口径：\texttt{version} 恒写 1；\texttt{language} 与 \texttt{theme} 仅显式选定后写语言名与主题名；\texttt{layout} 与 \texttt{help} 仅非默认时写（嵌套键见下）；\texttt{recent\_projects} 仅非空时写，每条含 \texttt{path}（UTF-8 路径时）、\texttt{path\_bytes}（Unix 逐字节路径）与 \texttt{opened\_at\_unix\_ms}（打开时刻的 Unix 毫秒，缺失按 0）；\texttt{debug\_output} 仅为 \texttt{true} 时写（调试输出开关，缺省关）；\texttt{midi\_input\_device} 与 \texttt{midi\_output\_device} 仅选定设备时写设备名；\texttt{smart\_download} 仅为 \texttt{false} 时写（智能下载缺失音源，缺省开）；\texttt{github\_proxy} 仅为 \texttt{true} 时写（GitHub 代理加速，缺省关）；\texttt{ignored\_missing\_sounds\_projects} 仅非空时写（已忽略缺失音源提示的工程标识表）。不在 21 键闭集内的未知顶层键会被具名告警、忽略，并在下次保存时删除。嵌套层为应用自写自读、不供手改：\texttt{layout} 含 \texttt{window}, \texttt{x}, \texttt{y}, \texttt{width}, \texttt{height}, \texttt{maximized}, \texttt{scale\_milli}, \texttt{left\_panel\_width}, \texttt{clip\_matrix\_width}, \texttt{control\_room\_width}, \texttt{lower\_dock\_height}, \texttt{track\_headers\_width}, \texttt{show\_left\_inspector}, \texttt{show\_clip\_matrix}, \texttt{show\_lower\_dock}, \texttt{show\_control\_room}, \texttt{left\_panel\_tab}, \texttt{console\_tab}, \texttt{console\_maximized}（前七个中 \texttt{window} 为窗口几何对象、其余为其字段，含缩放比 \texttt{scale\_milli}）；\texttt{help} 含 \texttt{version}, \texttt{onboarding\_dismissed}, \texttt{onboarding\_finished}, \texttt{lessons}, \texttt{steps\_done}, \texttt{finished}, \texttt{active\_lesson}, \texttt{lesson\_id}, \texttt{baseline\_track\_ids}, \texttt{current\_step}（\texttt{lessons} 按课程标识记 \texttt{steps\_done} 与 \texttt{finished}，\texttt{active\_lesson} 仅有进行中课程时写）。另注意同名两义：\texttt{\textasciitilde/.yeban/config.json} 是另一文件，本机配置层顶层键为 \texttt{version}, \texttt{audio\_binding}, \texttt{external\_editors}, \texttt{cloud\_tokens}，其中 \texttt{audio\_binding} 嵌套 \texttt{input\_device}, \texttt{output\_device}, \texttt{input\_ports}, \texttt{output\_ports}，\texttt{external\_editors} 按角色 \texttt{waveform}、\texttt{score}、\texttt{sample} 各记 \texttt{absolute\_path} 与 \texttt{arguments}，\texttt{cloud\_tokens} 为服务名到密钥引用名（非密钥本体）；各层未知字段一律拒绝。当前它只有模型层定义与测试、无生产调用方，应用不读不写，不要手建指望生效；它与诊断包里的 \texttt{config.json}（\texttt{settings.json} 脱敏副本）同名不同物。旧 \texttt{\textasciitilde/.yeban/onboarding.json}（可用 \texttt{YEBAN\_ONBOARDING\_FILE} 覆盖路径）仅当 \texttt{settings.json} 的 \texttt{help} 为默认时折入，折入后写回 \texttt{help}；旧文件不会被应用删除，确认折入后可自行删除，保留也不会覆盖已有的非默认 \texttt{help}；旧文件损坏或版本更高时按默认忽略。
+
 \subsection{保存失败的错误面}
 
 保存失败不会静默吞掉，也不会写出半个文件冒充成功：每一种失败都有明确类别
@@ -257,7 +259,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 \subsection{从模板新建}
 
-「文件 $\to$ 从模板新建...」打开模板选择器，列出两类模板：\textbf{工厂模板}（随应用提供）与\textbf{我的模板}（你自己保存的）。选中一项即以其为骨架建出新工程。选择器按来源、曲风、子曲风分组，并提供搜索框，边输边筛。所有条目都会列出——不折叠，列表长了可以滚动，不会悄悄丢掉条目。（指扫描到的条目；放错层级的文件不会出现，见下）随应用提供的两个工厂模板是「单轨键盘入门」（单条 MIDI 键盘轨）与「鼓机入门」（单条 MIDI 鼓机轨）。
+「文件 $\to$ 从模板新建...」打开模板选择器，列出两类模板：\textbf{工厂模板}（随应用提供）与\textbf{我的模板}（你自己保存的）。选中一项即以其为骨架建出新工程。选择器按来源、曲风、子曲风分组，并提供检索框，边输边筛。所有条目都会列出——不折叠，列表长了可以滚动，不会悄悄丢掉条目。（指扫描到的条目；放错层级的文件不会出现，见下）随应用提供的两个工厂模板是「单轨键盘入门」（单条 MIDI 键盘轨）与「鼓机入门」（单条 MIDI 鼓机轨）。
 
 \subsection{另存为模板}
 
@@ -310,6 +312,8 @@ TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|stat
 「打开 / 恢复工程...」除了打开正常保存的工程，也用于恢复场景：选中容器文件
 后，应用按其中记录的提交图谱与资产池还原现场。
 
+\paragraph{网络盘与 UNC 工程} 打开侧把 UNC 与映射网络盘当普通路径处理：\texttt{\textbackslash\textbackslash{}server\textbackslash{}share\textbackslash{}song.yeban} 与 \texttt{Z:\textbackslash{}song.yeban} 都直接交给工程装载器，代码里没有「网络路径一律拒绝」的分支，对话框的路径入口只做规范化，超长的 UNC 路径自动补 \texttt{\textbackslash\textbackslash?\textbackslash{}UNC\textbackslash} 前缀，因此不受保存路径 260 个 UTF-16 单元的上限约束。能否打开取决于三件事：共享可达（服务器名能解析、共享在线）、当前账户对文件有读权限、文件确实是 \texttt{.yeban} 容器。共享离线、服务器名解析不了或权限不足时打开失败并响亮报出，形如「打开 \texttt{<路径>} 失败（当前工程一位没动）: 无法读取 \texttt{<路径>}: <系统错误>」；外层句子随界面语言本地化，冒号后的内层说明目前只有中文。失败时当前工程不受影响，程序不重试、不缓存也不代填网络凭据、不回落到任何本地副本，等待与超时由操作系统网络栈决定。打开会把整个容器读进内存再逐层校验，慢链路就等于慢打开；文件对话框停在网络盘目录、目录项又多时，要等数百毫秒才能交互。最近打开清单只在启动和读写设置时各做一次存在性检查（结果有 30 秒内存缓存）：那一刻看不到文件的条目（包括共享临时离线）会像被删除的条目一样被摘掉，共享恢复后条目不会自己回来，需要重新从「打开工程」选一次。保存到网络盘走通用保存路径（同目录临时文件 + 原子重命名），共享断开时按 \texttt{Io} 失败报出，原文件保持上一版。以上按代码行为登记，未在真实 SMB 共享上做过实机验证。
+
 \section{工程设置：采样率、速度、拍号}
 
 在启动工程选择器的「新建工程」一栏，可以给空白工程设定几项基础参数，它们
@@ -319,7 +323,7 @@ TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|stat
   \item \textbf{速度（BPM）}：可填范围内为 20--999；越界或非法输入会被响亮拒绝（新工程不创建，错误写进回执），不会静默收回到合法域。
   \item \textbf{调号}：可以不设（规范空工程的出厂态就是无调号），也可选升降号范围 $-7$ 到 $+7$。打开工程后改调号走走带栏的「调性 / 音阶」按钮：每点一次按 31 格表前进一步——无调号、大调 15 格（升降号 $-7$ 到 $+7$）、小调 15 格，走完回绕到无调号；这是打开工程后改调号的唯一图形界面入口。
   \item \textbf{拍号}：分子 1--32；分母只接受 1、2、4、8、16、32。
-  \item \textbf{采样率}：工程的音频采样率；只有五个固定档位：44.1 / 48 / 88.2 / 96 / 192 kHz，不接受任意 Hz。这五档在「详情」里并排成五枚按钮（不是下拉），缺省选中 48 kHz。 设备侧还有一层采样率覆盖（只改设备请求率、不改工程率），见第 11 章「输出与延迟」。
+  \item \textbf{采样率}：工程的音频采样率；只有五个固定档位：44.1 / 48 / 88.2 / 96 / 192 kHz，不接受任意 Hz。这五档在「详情」里并排成五枚按钮（不是下拉），缺省选中 48 kHz，点哪枚就选哪档；采样率只能在新建时选定，已有工程没有切换入口。设备侧还有一层采样率覆盖（只改设备请求率、不改工程率），见第 11 章「输出与延迟」。
 \end{itemize}
 
 这几项给 tick 0 定基准：小节长度与时间码按拍号算；工程发生变拍后，由
@@ -330,7 +334,6 @@ TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|stat
 启动选择器的「新建工程」一栏一打开就是这个样子：速度 120、拍号 4/4、无调号、采样率 48 kHz。这几项只是初值，改不改都行。
 
 \begin{itemize}
-  \item \textbf{采样率是五枚并列按钮}：44.1 / 48 / 88.2 / 96 / 192 kHz 并排成一行，点哪枚就选哪档，没有下拉列表，也不能键入任意 Hz；缺省点亮 48 kHz。
   \item \textbf{调号是 31 格步进}：每点一次走一格、到末尾回绕，不能直接输入。格序是 0 = 无调号，1--15 = 大调（升降号 $-7$ 到 $+7$），16--30 = 小调（升降号 $-7$ 到 $+7$）。
   \item \textbf{点按测速}：至少点两次才换算；相邻两次间隔超过 2 秒就当重新开一轮、只用最后一轮；按这一轮的平均间隔换算 BPM，结果钳在 20--999。
   \item \textbf{创建中防重复}：点「创建新工程」后主按钮变灰并显示「正在创建空工程…」，这期间再点不会建出第二个工程；成功与失败都把结果写回执行回执。
@@ -417,7 +420,7 @@ tick 0 用基准 BPM，tick $>0$ 的点从该 tick 起改用该点的 BPM。当�
 
 启动时的主题按这个顺序决定：\texttt{--theme} 启动参数优先，其次是上次在菜单里选过的主题，最后是默认主题。注意 \texttt{--theme} 只做本次启动的临时覆盖，不写回设置；想让选择留下来，在菜单里点选。质感的初始值同样由启动参数 \texttt{--texture}（\texttt{flat} / \texttt{physical}）注入。
 
-没有的东西，不要找：没有应用内深色 / 浅色一键切换——\texttt{light-bg-*} 一组浅色令牌只登记在册、运行时切不过去，它与 \texttt{Palette} 四支随系统深浅变化是两回事；也没有字号 / 字体大小设置。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT\_STYLE} 定）是两层东西，互不代替。 同样没有高对比模式，没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。 字体族也按操作系统写死，没有字体选择：界面字体在 macOS 为 PingFang SC、Linux 为 Noto Sans CJK SC、Windows 为 Microsoft YaHei UI，等宽字体固定为 JetBrains Mono（随仓库分发）。在 \texttt{settings.json} 里手写 \texttt{font\_size}、\texttt{ui\_scale} 之类的键会被静默忽略，下次保存设置时还会被抹除，不要靠手改设置文件调字号或缩放。 上面这三个族是请求族，不是保证：系统缺该族时由 Slint 与操作系统回退到某个可用的族，可能缺字或字形不同；应用不提供字体选择，也没有换字体或加回退族的入口。
+没有的东西，不要找：没有应用内深色 / 浅色一键切换——\texttt{light-bg-*} 一组浅色令牌只登记在册、运行时切不过去，它与 \texttt{Palette} 四支随系统深浅变化是两回事；也没有字号 / 字体大小设置。另注意 \texttt{--theme} 选的是运行期调色板，和 Slint 编译期风格（构建时由 \texttt{SLINT\_STYLE} 定）是两层东西，互不代替。同样没有高对比模式，没有界面缩放 / 字号缩放设置，也没有减少动效（reduce motion）开关。字体族也按操作系统写死，没有字体选择：界面字体在 macOS 为 PingFang SC、Linux 为 Noto Sans CJK SC、Windows 为 Microsoft YaHei UI，等宽字体固定为 JetBrains Mono（随仓库分发）。在 \texttt{settings.json} 里手写 \texttt{font\_size}、\texttt{ui\_scale} 之类的键会被具名告警并忽略，下次保存设置时还会被删除，不要靠手改设置文件调字号或缩放。上面这三个族是请求族，不是保证：系统缺该族时由 Slint 与操作系统回退到某个可用的族，可能缺字或字形不同；应用不提供字体选择，也没有换字体或加回退族的入口。
 
 设置菜单完整清单共十项：语言（子菜单）、质感（子菜单）、主题（子菜单）、调试输出、GitHub 代理加速、恢复默认布局、音频...、MIDI 输入...、MIDI 输出...、音源管理...；「恢复默认布局」把窗口布局清回默认并清除已保存的布局。设置里没有快捷键项，键位不可自定义（见第 9 章）。
 

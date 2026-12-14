@@ -693,8 +693,8 @@ msgstr "+ Klicken, um eine neue Spur hinzuzufügen"
 msgid "创建新音频或MIDI轨道"
 msgstr "Neue Audio- oder MIDI-Spur erstellen"
 
-msgid "在此区域拖拽音频、MIDI 文件或双击以新增轨道"
-msgstr "Audio- oder MIDI-Dateien hierher ziehen oder doppelklicken, um eine Spur hinzuzufügen"
+msgid "在此区域拖拽音频、MIDI 文件或 .yeban 工程，或双击以新增轨道"
+msgstr "Audio-, MIDI-Dateien oder ein .yeban-Projekt hierher ziehen oder doppelklicken, um eine Spur hinzuzufügen"
 
 msgid "+ 新建 MIDI 乐器轨"
 msgstr "+ Neue MIDI-Instrumentenspur"
@@ -5702,8 +5702,8 @@ msgstr "`{}` ist ein reservierter Windows-Gerätename und kann nicht als Dateina
 msgid "文件名 `{}` 过长（{} 个 UTF-16 单元，上限 255）。请缩短文件名后再试。"
 msgstr "Der Dateiname `{}` ist zu lang ({} UTF-16-Einheiten; Grenze 255). Kürzen Sie den Dateinamen und versuchen Sie es erneut."
 
-msgid "保存路径总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
-msgstr "Der gesamte Speicherpfad umfasst {} UTF-16-Einheiten und erreicht damit die klassische Windows-Grenze von 260. Der Speichern-Dialog hat den Dateinamen möglicherweise gekürzt; es wurde nichts geschrieben. Kürzen Sie Ordner- oder Dateinamen und versuchen Sie es erneut."
+msgid "保存路径 `{}` 总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
+msgstr "Der gesamte Speicherpfad `{}` umfasst {} UTF-16-Einheiten und erreicht damit die klassische Windows-Grenze von 260. Der Speichern-Dialog hat den Dateinamen möglicherweise gekürzt; es wurde nichts geschrieben. Kürzen Sie Ordner- oder Dateinamen und versuchen Sie es erneut."
 
 msgid "先选中音符，再改通道"
 msgstr "Wähle zuerst eine Note aus und ändere dann ihren Kanal"
@@ -5901,3 +5901,6 @@ msgstr "Erwerb der exklusiven Schreib-Advisory-Sperre"
 
 msgid "原子重命名"
 msgstr "atomares Umbenennen"
+
+msgid "若插件已被扫到、但装载时被拒（不在允许根内），再把其目录加入环境变量 YEBAN_VST3_PATHS 后重启应用。"
+msgstr "Wird das Plug-in bereits aufgelistet, aber beim Laden abgelehnt (außerhalb der erlaubten Wurzeln), tragen Sie sein Verzeichnis in die Umgebungsvariable YEBAN_VST3_PATHS ein und starten Sie die Anwendung neu."

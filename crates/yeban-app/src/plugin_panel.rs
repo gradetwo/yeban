@@ -399,8 +399,10 @@ impl ScanReport {
 
 /// 0 个候选时的**响亮提示**（T-FIX-2019264 / 裁决 4779 F2）：面板扫描只读平台
 /// 标准根与「额外扫描目录」，既不读 `YEBAN_VST3_PATHS`，也不接受 MCP 的 `paths`
-/// 实参（`yeban_scan_plugins` 按 `vst3GuiOnly` 硬禁用），所以指引必须落在
-/// 「额外扫描目录」上；整串按 `lang` 本地化，不再硬拼中文。
+/// 实参（`yeban_scan_plugins` 按 `vst3GuiOnly` 硬禁用），所以扫描指引必须落在
+/// 「额外扫描目录」上；装载门槛另说一步（审计 098 F3 / T-FIX-2019356）：扫到但
+/// 装载被拒的插件，其目录仍要进 `YEBAN_VST3_PATHS` 才能装载。整串按 `lang`
+/// 本地化，不再硬拼中文。
 #[must_use]
 pub fn zero_result_hint_in(scope: &ScanScope, lang: Language) -> Option<String> {
     if scope.candidates != 0 {
@@ -427,6 +429,11 @@ pub fn zero_result_hint_in(scope: &ScanScope, lang: Language) -> Option<String> 
             roots,
         ],
     );
+    hint.push(' ');
+    hint.push_str(&crate::i18n::tr_in(
+        lang,
+        "若插件已被扫到、但装载时被拒（不在允许根内），再把其目录加入环境变量 YEBAN_VST3_PATHS 后重启应用。",
+    ));
     if scope.unresolved_bundles != 0 {
         hint.push(' ');
         hint.push_str(&crate::i18n::trf_in(
@@ -1530,6 +1537,30 @@ mod scan_status_text_tests {
                 .expect("restore mode");
         }
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 审计 098 F3：0 结果提示先指向「额外扫描目录」，只在装载被拒这一步才提
+    /// `YEBAN_VST3_PATHS`；扫描本身仍不读该变量。
+    #[test]
+    fn zero_result_hint_points_at_extra_dirs_then_the_load_gate() {
+        let scope = ScanScope::default();
+        for lang in LANGS {
+            let hint = zero_result_hint_in(&scope, lang).expect("0 candidates must produce a hint");
+            assert!(
+                hint.contains("YEBAN_VST3_PATHS"),
+                "{lang:?}: load-gate step missing: {hint}"
+            );
+        }
+        let zh = zero_result_hint_in(&scope, Language::ZhCn).expect("hint");
+        assert!(zh.contains("「额外扫描目录」"), "{zh}");
+        assert!(zh.contains("装载时被拒"), "{zh}");
+        assert!(zh.contains("重启"), "{zh}");
+        let scan_step = zh.find("「额外扫描目录」").expect("scan step");
+        let load_step = zh.find("装载时被拒").expect("load step");
+        assert!(
+            scan_step < load_step,
+            "the scan step must come before the load gate: {zh}"
+        );
     }
 
     #[test]

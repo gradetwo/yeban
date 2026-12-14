@@ -18,7 +18,8 @@
       "swing: groove source swing 35% converts to 675 permille; fixed style value 570 used",
       "fill: snare density ramp (8ths to 16ths) + tom run 48/45/43 + crash 49 on last cell",
       "v2 (2026-11-18): renamed Acoustic Boom Bap; kit stays Programs/01-basic-kit.sfz - Programs/08-vintage-mic.sfz has no regions on keys 46/56/82 (probed 2026-11-18) and this pattern uses key 82 (shaker); FX retuned darker with heavier tape instead",
-      "2026-12-13 ear-tuning: added punchy MPC-style tape grit on kick/snare, tightened vintage room, kept classic tight stereo pocket (+/-0.22), and lowered peak below -0.5 dBTP."
+      "2026-12-13 ear-tuning: added punchy MPC-style tape grit on kick/snare, tightened vintage room, kept classic tight stereo pocket (+/-0.22), and lowered peak below -0.5 dBTP.",
+      "pro-mix pass: enhanced MPC60 tape warmth (8.8kHz rolloff) and 72Hz/210Hz kick-snare punch"
     ]
   },
   "kit_family": "acoustic",
@@ -53,9 +54,9 @@
     },
     "tape": {
       "drive": 0.45,
-      "mix": 0.58,
-      "hf_hz": 8200,
-      "asym": 0.3,
+      "mix": 0.62,
+      "hf_hz": 8800,
+      "asym": 0.28,
       "wow_rate_hz": 0.4,
       "wow_depth_ms": 0.0,
       "flutter_rate_hz": 5.5,
@@ -1622,10 +1623,10 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 3.5,
+          "low_db": 3.6,
           "mid_db": -2.5,
           "high_db": 1.0,
-          "low_hz": 68,
+          "low_hz": 72,
           "mid_hz": 260,
           "mid_q": 1.3,
           "high_hz": 3200,
@@ -1633,8 +1634,8 @@
           "cutoff_hz": 20000
         },
         "transient": {
-          "attack": 0.24,
-          "sustain": -0.08
+          "attack": 0.28,
+          "sustain": -0.14
         },
         "tape": {
           "drive": 0.3,
@@ -1658,8 +1659,8 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 2.5,
-          "mid_db": 1.5,
+          "low_db": 2.8,
+          "mid_db": 1.8,
           "high_db": 1.2,
           "low_hz": 210,
           "mid_hz": 2200,

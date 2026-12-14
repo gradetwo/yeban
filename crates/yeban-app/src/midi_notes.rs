@@ -8,7 +8,7 @@ use yeban_model::{EntityId, MidiNote, Op, OpOrigin, YebanProjectV1};
 use yeban_render::dither::BitDepth;
 
 use crate::engine_host::EngineHost;
-use crate::import_midi::{MidiImportOptions, destination};
+use crate::import_midi::MidiImportOptions;
 use crate::undo::UndoPort;
 
 /// ⭐ 模型的每四分音符 tick 数（960 PPQ，`[MODEL-AST-001]`）—— 与 `import_midi` 同源。
@@ -302,6 +302,8 @@ pub struct NoteWriteReport {
     pub commit: EntityId,
     /// 其中**未闭合**（按尾巴收尾）的条数 —— 从配对报告原样带过来。
     pub unclosed: usize,
+    /// 本次是否在选中空 MIDI 轨上自动新建了片段（T-FIX-2019395，可见反馈读数）。
+    pub created_clip: bool,
 }
 
 impl NoteWriteReport {
@@ -309,13 +311,14 @@ impl NoteWriteReport {
     #[must_use]
     pub fn summary(&self) -> String {
         format!(
-            "midi-notes: notes={} track={} clip={} commit={} unclosed={} origin={}",
+            "midi-notes: notes={} track={} clip={} commit={} unclosed={} origin={} created-clip={}",
             self.notes,
             self.track_id.to_canonical_string(),
             self.clip_id.to_canonical_string(),
             self.commit.to_canonical_string(),
             self.unclosed,
             origin_short_name(OpOrigin::MidiInput),
+            self.created_clip,
         )
     }
 }
@@ -329,7 +332,71 @@ fn origin_short_name(origin: OpOrigin) -> &'static str {
     }
 }
 
-/// ⭐ 把采到的音符写进工程：`Op::AddNote` × N ⇒ **一次**带来源的提交。
+/// ⭐ 实时音符的**落点计划**（T-FIX-2019395）：已有 MIDI 摆放直接复用；选中轨是
+/// 可承载 MIDI 的空轨时，计划里带上建片段的 `Op`，与首个音符**同一次提交**
+/// （一步撤销同时撤掉片段与音符）。无选中轨维持旧口径（第一条带 MIDI 片段的
+/// 非 master 轨）；选中 master／音频／辅助轨响亮拒绝，不建轨不建片段。
+#[derive(Debug, Clone)]
+pub struct LiveDestinationPlan {
+    /// 目标音轨。
+    pub track_id: EntityId,
+    /// 目标片段（新建时是计划里那条新片段）。
+    pub clip_id: EntityId,
+    /// 建片段的 `Op`（复用已有摆放时为空）；须与首个音符同批提交。
+    pub create_ops: Vec<Op>,
+}
+
+impl LiveDestinationPlan {
+    /// 本计划是否要新建片段。
+    #[must_use]
+    pub fn creates_clip(&self) -> bool {
+        !self.create_ops.is_empty()
+    }
+}
+
+/// 解析实时落点计划，口径见 [`LiveDestinationPlan`]。
+pub fn live_destination_plan(
+    project: &YebanProjectV1,
+    track_hint: Option<EntityId>,
+) -> Result<LiveDestinationPlan, MidiNoteError> {
+    let Some(track_id) = track_hint else {
+        let (track_id, clip_id) = live_destination(project, None)?;
+        return Ok(LiveDestinationPlan {
+            track_id,
+            clip_id,
+            create_ops: Vec::new(),
+        });
+    };
+    let track = project.tracks.get(&track_id).ok_or_else(|| {
+        MidiNoteError::Destination(format!(
+            "音轨 `{}` 不在工程里",
+            track_id.to_canonical_string()
+        ))
+    })?;
+    if track_id == project.master_bus_track_id || track.kind != yeban_model::TrackKind::Midi {
+        return Err(MidiNoteError::Destination(format!(
+            "选中轨 `{}` 不是可承载 MIDI 的音轨（master／音频／辅助轨不自动建片段）",
+            track_id.to_canonical_string()
+        )));
+    }
+    if let Ok((track_id, clip_id)) = live_destination(project, Some(track_id)) {
+        return Ok(LiveDestinationPlan {
+            track_id,
+            clip_id,
+            create_ops: Vec::new(),
+        });
+    }
+    let (create_ops, clip_id, _placement_id) =
+        crate::bridge::empty_midi_clip_ops(project, track_id)
+            .map_err(|reason| MidiNoteError::Destination(reason.to_owned()))?;
+    Ok(LiveDestinationPlan {
+        track_id,
+        clip_id,
+        create_ops,
+    })
+}
+
+/// ⭐ 把采到的音符写进工程：建片段（若需）＋ `Op::AddNote` × N ⇒ **一次**带来源的提交。
 pub fn write_notes(
     port: &UndoPort,
     pairing: &PairingReport,
@@ -339,27 +406,19 @@ pub fn write_notes(
     if pairing.notes.is_empty() {
         return Err(MidiNoteError::NoNotes);
     }
-    let (track_id, clip_id) = match port.with_project(|project| {
-        destination(
-            project,
-            &MidiImportOptions {
-                track_id: track,
-                clip_id: None,
-                ..Default::default()
-            },
-        )
-    }) {
-        Some(destination) => {
-            destination.map_err(|error| MidiNoteError::Destination(error.to_string()))?
-        }
+    let plan = match port.with_project(|project| live_destination_plan(project, track)) {
+        Some(plan) => plan?,
         None => {
             return Err(MidiNoteError::Refused(
                 "撤销端口此刻没有活跃工程".to_owned(),
             ));
         }
     };
+    let (track_id, clip_id) = (plan.track_id, plan.clip_id);
+    let created_clip = plan.creates_clip();
 
-    let mut ops: Vec<Op> = Vec::with_capacity(pairing.notes.len());
+    let mut ops: Vec<Op> = Vec::with_capacity(pairing.notes.len() + plan.create_ops.len());
+    ops.extend(plan.create_ops);
     for note in &pairing.notes {
         let mut model_note = MidiNote::new(
             EntityId::new(),
@@ -385,6 +444,7 @@ pub fn write_notes(
         clip_id,
         commit,
         unclosed: pairing.unclosed,
+        created_clip,
     })
 }
 
@@ -813,6 +873,120 @@ impl core::error::Error for MidiNoteError {
         match self {
             Self::Wav(error) => Some(error),
             _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod live_auto_clip_tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use super::*;
+
+    fn port_with_demo() -> (UndoPort, Rc<RefCell<YebanProjectV1>>) {
+        let project = Rc::new(RefCell::new(crate::bridge::demo_project()));
+        let session = crate::undo::UndoSession::open_from_shared(
+            "<test:live-auto-clip>",
+            "yeban-app",
+            Rc::clone(&project),
+            1_000,
+        )
+        .expect("测试会话应能打开");
+        (UndoPort::new(session), project)
+    }
+
+    fn one_note(pitch: u8) -> PairingReport {
+        PairingReport {
+            notes: vec![CapturedNote {
+                pitch,
+                channel: 0,
+                velocity: 96,
+                start_tick: 0,
+                end_tick: 480,
+            }],
+            ..PairingReport::default()
+        }
+    }
+
+    fn midi_placements(project: &YebanProjectV1, track: EntityId) -> usize {
+        project.tracks[&track]
+            .clips
+            .values()
+            .filter(|placement| {
+                matches!(
+                    project
+                        .clip_pool
+                        .get(&placement.clip_id)
+                        .map(|entry| &entry.content),
+                    Some(yeban_model::ClipContent::Midi { .. })
+                )
+            })
+            .count()
+    }
+
+    fn clip_note_count(project: &YebanProjectV1, clip: EntityId) -> usize {
+        match &project.clip_pool[&clip].content {
+            yeban_model::ClipContent::Midi { notes } => notes.len(),
+            _ => panic!("目标片段应是 MIDI 内容"),
+        }
+    }
+
+    /// T-FIX-2019395 四例：空选中轨首音建片段落音、次音不重复建、
+    /// 已有摆放不建、master／音频轨不建。建片段与首音同一次提交
+    /// （commit_count 只 +1 ⇒ 一步撤销同时撤掉片段与音符）。
+    #[test]
+    fn live_first_note_on_empty_selected_midi_track_creates_clip_once() {
+        let (port, project) = port_with_demo();
+        let empty_midi = crate::bridge::demo_id("T4");
+        assert_eq!(midi_placements(&project.borrow(), empty_midi), 0);
+        let commits_before = port.display().commit_count;
+
+        let first = write_notes(&port, &one_note(60), Some(empty_midi), 2_000)
+            .expect("空 MIDI 轨首音应自动建片段落音");
+        assert!(first.created_clip, "首音应报告自动建片段");
+        assert_eq!(port.display().commit_count, commits_before + 1);
+        {
+            let project = project.borrow();
+            assert_eq!(midi_placements(&project, empty_midi), 1);
+            assert_eq!(clip_note_count(&project, first.clip_id), 1);
+        }
+
+        let second =
+            write_notes(&port, &one_note(62), Some(empty_midi), 3_000).expect("次音应复用同一片段");
+        assert!(!second.created_clip, "次音不得重复建片段");
+        assert_eq!(second.clip_id, first.clip_id);
+        {
+            let project = project.borrow();
+            assert_eq!(midi_placements(&project, empty_midi), 1);
+            assert_eq!(clip_note_count(&project, first.clip_id), 2);
+        }
+    }
+
+    #[test]
+    fn live_note_on_track_with_placement_creates_nothing() {
+        let (port, project) = port_with_demo();
+        let with_clip = crate::bridge::demo_id("T1");
+        let before = midi_placements(&project.borrow(), with_clip);
+        assert!(before >= 1);
+        let report =
+            write_notes(&port, &one_note(60), Some(with_clip), 2_000).expect("已有摆放应直接落音");
+        assert!(!report.created_clip);
+        assert_eq!(midi_placements(&project.borrow(), with_clip), before);
+    }
+
+    #[test]
+    fn live_note_on_master_or_audio_track_creates_nothing() {
+        let (port, project) = port_with_demo();
+        for track in [crate::bridge::demo_id("M0"), crate::bridge::demo_id("T2")] {
+            let clips_before = project.borrow().tracks[&track].clips.len();
+            let pool_before = project.borrow().clip_pool.len();
+            assert!(
+                write_notes(&port, &one_note(60), Some(track), 2_000).is_err(),
+                "master／音频轨应响亮拒绝"
+            );
+            assert_eq!(project.borrow().tracks[&track].clips.len(), clips_before);
+            assert_eq!(project.borrow().clip_pool.len(), pool_before);
         }
     }
 }

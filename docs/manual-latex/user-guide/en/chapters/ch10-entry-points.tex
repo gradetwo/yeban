@@ -63,7 +63,7 @@ chapter is a guide, not a replacement. Common entries:
 \begin{description}
   \item[\texttt{--open <path>}] Open a given project directly (GUI or batch). Quote the path in the shell if it contains spaces (relative paths resolve against the current directory; legal Unicode paths are supported).
   \item[\texttt{<path>.yeban}] A bare path is equivalent to \texttt{--open}: it must point to an existing file, and giving both together is rejected.
-  \item[\texttt{--export-wav}] Export the full mix (WAV/FLAC/MP3/OGG by suffix); pair with \texttt{--wav-frames} to set render length in frames, \texttt{--render-threads} to control parallel offline render concurrency, and \texttt{--loudness-target}, \texttt{--true-peak-ceiling} and \texttt{--mastering-clipper} for mastering. A target missed by more than 0.5 LU fails loudly and writes no file; when the true-peak ceiling caps the gain, not reaching the target is expected and the export succeeds with a receipt reporting \texttt{bound=TruePeakCeiling} — never a silent degradation.
+  \item[\texttt{--export-wav}] Export the full mix (WAV/FLAC/MP3/OGG/BW64 by suffix); pair with \texttt{--wav-frames} to set render length in frames, \texttt{--render-threads} to control parallel offline render concurrency, and \texttt{--loudness-target}, \texttt{--true-peak-ceiling} and \texttt{--mastering-clipper} for mastering. A target missed by more than 0.5 LU fails loudly and writes no file; when the true-peak ceiling caps the gain, not reaching the target is expected and the export succeeds with a receipt reporting \texttt{bound=TruePeakCeiling} — never a silent degradation.
   \item[\texttt{--export-stems <dir>}] Export stems in parallel with the same backend as the MCP tool; \texttt{--stems-track-ids} (a ULID list) limits it to the listed tracks, and \texttt{--render-threads} controls concurrency.
   \item[\texttt{--export-lyrics <path.lrc>}] Export the Lyrics timeline as LRC (see Chapter 8); one \texttt{exported-lyrics:} receipt line.
   \item[\texttt{--apply-ops}] Commit a file of edit operations as one batch.
@@ -71,6 +71,7 @@ chapter is a guide, not a replacement. Common entries:
   \item[\texttt{--export-musicxml <file>}] Write the current project as MusicXML text (see “MusicXML export” in the export chapter); one part per MIDI track with notes, loops export only the first pass, and an existing target is refused with not a single byte written.
   \item[\texttt{--export-song-overview}] Export the whole-song overview (implementation column order: tension, note density, frequency bands, with an anomaly summary); \texttt{--export-song-overview-html} exports a visual HTML report; \texttt{--overview-score-only} is a modifier for those two: it skips the full render and analyses the score only.
   \item[\texttt{--print-shortcuts}] Print the shortcut policy table (the evaluated result of the same shortcut policy table as the GUI's Help $\to$ Keyboard Shortcuts).
+  \item[\texttt{--track-sampler}] Install an SFZ instrument onto a track (\texttt{--sampler-track} picks the target track); full registration in \texttt{docs/cli-reference.md} §7 of the repository. \texttt{--export-elements <path>} writes the semantic element registry to a file atomically; combined with \texttt{--dump-elements} it both prints and writes.
   \item[\texttt{--headless}] Run on a machine without a display.
 \end{description}
 

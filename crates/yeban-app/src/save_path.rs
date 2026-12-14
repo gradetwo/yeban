@@ -85,6 +85,8 @@ pub enum SavePathError {
     /// Windows 传统保存对话框/路径总长度已到 `MAX_PATH` 边界；对话框可能
     /// 已经把用户输入的文件名截短，必须拒绝写盘而不是保存一个改名文件。
     PathTooLong {
+        /// 被拒绝的完整保存路径（规范化后），与手册「提示会带具体路径」对齐。
+        path: String,
         /// 实际 UTF-16 单元数（Windows 长度口径）。
         units: usize,
     },
@@ -195,11 +197,12 @@ impl fmt::Display for SavePathError {
                     units
                 )
             ),
-            Self::PathTooLong { units } => write!(
+            Self::PathTooLong { path, units } => write!(
                 f,
                 "{}",
                 crate::trf!(
-                    "保存路径总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。",
+                    "保存路径 `{}` 总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。",
+                    path,
                     units
                 )
             ),
@@ -353,7 +356,10 @@ fn non_empty_parts(input: &str) -> Vec<&str> {
 fn validate_total_path_length(normalized: &str) -> Result<(), SavePathError> {
     let units = path_utf16_units(Path::new(normalized));
     if units >= LEGACY_MAX_PATH && !normalized.starts_with(r"\\?\") {
-        return Err(SavePathError::PathTooLong { units });
+        return Err(SavePathError::PathTooLong {
+            path: normalized.to_owned(),
+            units,
+        });
     }
     Ok(())
 }

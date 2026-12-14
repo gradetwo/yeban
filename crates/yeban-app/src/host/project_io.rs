@@ -7512,6 +7512,28 @@ pub fn live_note_target_of(
     port?.with_project(|project| crate::midi_notes::live_destination(project, track_hint).ok())?
 }
 
+/// 实时腿的**发声轨**（T-FIX-2019395）：选中轨是可承载 MIDI 的轨（哪怕还没有
+/// MIDI 片段摆放，首音会自动建片段）就用它；否则退回已有落点的轨。
+#[must_use]
+pub fn live_track_of(
+    port: Option<&UndoPort>,
+    track_hint: Option<yeban_model::EntityId>,
+) -> Option<yeban_model::EntityId> {
+    let hinted = track_hint.and_then(|hint| {
+        port?.with_project(|project| {
+            project
+                .tracks
+                .get(&hint)
+                .filter(|track| {
+                    hint != project.master_bus_track_id
+                        && track.kind == yeban_model::TrackKind::Midi
+                })
+                .map(|_| hint)
+        })?
+    });
+    hinted.or_else(|| live_note_target_of(port, track_hint).map(|(track, _clip)| track))
+}
+
 /// 界面当前选中的音轨 （`selected-track-ulid`）→ 实体身份；解析不出就是 `None`。
 #[must_use]
 pub fn selected_track_entity(ui: &MainWindow) -> Option<yeban_model::EntityId> {

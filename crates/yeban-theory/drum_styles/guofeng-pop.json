@@ -19,7 +19,8 @@
       "distinct values: every lane pattern and every FX/bus/chain value is authored fresh; no voice row, gain/pan group, FX strip or bus is a per-value copy of any existing factory style (pairwise-distinct tests in yeban-theory are the guard)",
       "fill: 1-bar descending pentatonic tom run 56/48/45/43/37 with a single crash on the last cell; snare density is NOT ramped, keeping the fill restrained like the groove",
       "homage: pays respect to the Chinese-market guofeng-pop practice of placing a pentatonic percussion flourish under a straight pop backbeat; all groove data original, no third-party groove converted",
-      "2026-12-13 ear-tuning: added bespoke guofeng-pop synth voice params (resonant kick/toms + crisp wood-like rim), cinematic hall space on perc/snare/toms, and raised level from -29.2 LUFS to studio target."
+      "2026-12-13 ear-tuning: added bespoke guofeng-pop synth voice params (resonant kick/toms + crisp wood-like rim), cinematic hall space on perc/snare/toms, and raised level from -29.2 LUFS to studio target.",
+      "pro-mix pass: deepened cinema/taiko kick weight (62Hz), warmed woodblock rim, and smoothed 2.2s hall tail"
     ]
   },
   "kit_family": "electronic",
@@ -46,10 +47,10 @@
     "output_db": 4.8,
     "reverb": {
       "kind": "hall",
-      "decay_s": 1.45,
-      "damp": 0.34,
+      "decay_s": 2.2,
+      "damp": 0.65,
       "wet": 0.17,
-      "predelay_s": 0.016
+      "predelay_s": 0.022
     }
   },
   "bpm": {
@@ -2972,7 +2973,7 @@
           "low_db": 3.5,
           "mid_db": -2.0,
           "high_db": 1.5,
-          "low_hz": 65,
+          "low_hz": 62,
           "mid_hz": 280,
           "mid_q": 1.2,
           "high_hz": 3200,

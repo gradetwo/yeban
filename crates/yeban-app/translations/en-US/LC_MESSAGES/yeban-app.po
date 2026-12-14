@@ -693,8 +693,8 @@ msgstr "+ Click to Add a Track"
 msgid "创建新音频或MIDI轨道"
 msgstr "Create a New Audio or MIDI Track"
 
-msgid "在此区域拖拽音频、MIDI 文件或双击以新增轨道"
-msgstr "Drag Audio or MIDI Files Here, or Double-Click to Add a Track"
+msgid "在此区域拖拽音频、MIDI 文件或 .yeban 工程，或双击以新增轨道"
+msgstr "Drag Audio or MIDI Files or a .yeban Project Here, or Double-Click to Add a Track"
 
 msgid "+ 新建 MIDI 乐器轨"
 msgstr "+ New MIDI Instrument Track"
@@ -5702,8 +5702,8 @@ msgstr "`{}` is a reserved Windows device name and cannot be used as a file name
 msgid "文件名 `{}` 过长（{} 个 UTF-16 单元，上限 255）。请缩短文件名后再试。"
 msgstr "The file name `{}` is too long ({} UTF-16 units; the limit is 255). Shorten the file name and try again."
 
-msgid "保存路径总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
-msgstr "The total save path is {} UTF-16 units, reaching the legacy Windows limit of 260. The save dialog may have truncated the file name; nothing was written. Shorten the folder or file name and try again."
+msgid "保存路径 `{}` 总长度 {} 个 UTF-16 单元，已达到 Windows 传统路径上限 260。保存对话框可能已经截短了文件名；本次没有写盘。请缩短目录或文件名后重试。"
+msgstr "The total save path `{}` is {} UTF-16 units, reaching the legacy Windows limit of 260. The save dialog may have truncated the file name; nothing was written. Shorten the folder or file name and try again."
 
 # --- T-FIX-2018608: note channel status line (audit 652 D1) ---
 msgid "先选中音符，再改通道"
@@ -5902,3 +5902,6 @@ msgstr "acquiring the exclusive write advisory lock"
 
 msgid "原子重命名"
 msgstr "atomic rename"
+
+msgid "若插件已被扫到、但装载时被拒（不在允许根内），再把其目录加入环境变量 YEBAN_VST3_PATHS 后重启应用。"
+msgstr "If the plug-in is already listed but the load is refused (outside the allowed roots), add its directory to the YEBAN_VST3_PATHS environment variable and restart the app."

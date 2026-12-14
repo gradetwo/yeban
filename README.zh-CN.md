@@ -25,6 +25,8 @@
 
 以下安装包来自持续滚动的 **nightly** 构建（跟踪 `main` 分支；未签名）：
 
+由于安装包未签名，SmartScreen、Microsoft Defender 或其他防病毒软件可能弹出未知发布者或误报提示并拦截。先用发布页的 `SHA256SUMS` 核对下载文件的哈希，核对一致后再按系统提示放行；不要把关闭防病毒软件当作常规步骤，哈希不一致时不要放行，重新下载。
+
 | 平台 | 安装包 |
 | :--- | :--- |
 | Windows (x86_64) | [MSI 安装包](https://github.com/gradetwo/yeban/releases/download/nightly/yeban-0.0.1-x86_64-pc-windows-msvc.msi) |

@@ -18,20 +18,21 @@
       "swing: groove source swing 0% converts to 500 permille; fixed style value 515 used",
       "fill: snare density ramp (8ths to 16ths) + tom run 48/45/43 + crash 49 on last cell",
       "v2 (2026-11-18): renamed Acoustic Pop; kit stays Programs/01-basic-kit.sfz (the only Virtuosity program whose keymap covers this pattern's keys incl. 46/82, probed 2026-11-18); FX retuned per the v2 brief (low shelf +2.5 dB, 250 Hz area cut via mid band, high-shelf air, bright plate-style reverb)",
-      "2026-12-13 ear-tuning: added per-piece EQ/plate/transient lane_chains (kick +65Hz/-250Hz, chesty airy snare + 1.35s bright plate, L-R panned toms/crash) to differentiate studio pop polish."
+      "2026-12-13 ear-tuning: added per-piece EQ/plate/transient lane_chains (kick +65Hz/-250Hz, chesty airy snare + 1.35s bright plate, L-R panned toms/crash) to differentiate studio pop polish.",
+      "pro-mix pass: sculpted commercial pop sheen (+2.4dB @ 65Hz, -2.8dB @ 380Hz, +2.2dB @ 9.5kHz) with crisp 0.9s snare plate"
     ]
   },
   "kit_family": "acoustic",
   "sfz_path": "assets/samples/virtuosity-drums/Programs/01-basic-kit.sfz",
   "fx": {
     "eq": {
-      "low_db": 2.0,
-      "mid_db": -1.5,
+      "low_db": 2.4,
+      "mid_db": -2.8,
       "high_db": 2.2,
-      "low_hz": 100,
-      "mid_hz": 280,
-      "mid_q": 1.1,
-      "high_hz": 8000,
+      "low_hz": 65,
+      "mid_hz": 380,
+      "mid_q": 1.2,
+      "high_hz": 9500,
       "hpf_hz": 30,
       "cutoff_hz": 20000
     },
@@ -1648,10 +1649,10 @@
         },
         "reverb": {
           "kind": "plate",
-          "decay_s": 1.35,
-          "damp": 0.2,
-          "wet": 0.26,
-          "predelay_s": 0.015
+          "decay_s": 0.9,
+          "damp": 0.32,
+          "wet": 0.18,
+          "predelay_s": 0.016
         },
         "transient": {
           "attack": 0.18,
