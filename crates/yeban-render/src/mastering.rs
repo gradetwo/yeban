@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rayon::prelude::*;
 
-use crate::dither::{BitDepth, DitherRng, quantize_to_le_bytes};
+use crate::dither::{BitDepth, DitherRng, quantize_shaped_to_le_bytes};
 use crate::loudness::{ABSOLUTE_GATE_LUFS, GatedLoudness, LUFS_OFFSET_DB};
 use crate::render::{RenderOutput, db_to_linear};
 use crate::rf64::{
@@ -481,7 +481,7 @@ pub fn export_master(
     bext.loudness = Some(outcome.after.to_bext_loudness());
 
     master.digest = RenderOutput::digest_of(&master.samples);
-    let payload = quantize_to_le_bytes(&master.samples, depth, rng);
+    let payload = quantize_shaped_to_le_bytes(&master.samples, 2, depth, rng);
 
     let format = if depth.is_integer() {
         PcmFormat::integer(2, sample_rate, depth.bits())

@@ -178,15 +178,29 @@ pub fn render_transformed_pcm_ex(
             .checked_mul(channel_count)
             .ok_or(AudioClipTransformError::OutputTooLong)?,
     );
-    limit_overshoot_interleaved(&mut output, channel_count, sample_rate);
+    let input_peak =
+        source.iter().fold(
+            0.0_f32,
+            |acc, &v| if v.is_finite() { acc.max(v.abs()) } else { acc },
+        );
+    limit_overshoot_interleaved(
+        &mut output,
+        channel_count,
+        sample_rate,
+        input_peak.max(0.988_553_1),
+    );
     Ok(output)
 }
 
 /// 离线声道联动前瞻峰值安全上限（−0.1 dBFS）：仅在拉伸/变调引起峰值超限时平滑压限，
 /// 未超限时逐位直通，保持立体声像与瞬态清晰度。
-fn limit_overshoot_interleaved(samples: &mut [f32], channels: usize, sample_rate: u32) {
-    const CEILING: f32 = 0.988_553_1; // -0.1 dBFS
-    if samples.is_empty() || channels == 0 {
+fn limit_overshoot_interleaved(
+    samples: &mut [f32],
+    channels: usize,
+    sample_rate: u32,
+    ceiling: f32,
+) {
+    if samples.is_empty() || channels == 0 || ceiling <= 0.0 {
         return;
     }
     let mut peak = 0.0_f32;
@@ -195,7 +209,7 @@ fn limit_overshoot_interleaved(samples: &mut [f32], channels: usize, sample_rate
             peak = peak.max(s.abs());
         }
     }
-    if peak <= CEILING {
+    if peak <= ceiling {
         return;
     }
     let sr = (sample_rate as f32).max(1.0);
@@ -213,8 +227,8 @@ fn limit_overshoot_interleaved(samples: &mut [f32], channels: usize, sample_rate
                 frame_peak = frame_peak.max(s.abs());
             }
         }
-        if frame_peak > CEILING {
-            *g = CEILING / frame_peak;
+        if frame_peak > ceiling {
+            *g = ceiling / frame_peak;
         }
     }
     for i in (0..num_frames.saturating_sub(1)).rev() {

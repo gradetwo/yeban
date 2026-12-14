@@ -1321,6 +1321,16 @@ const fn env_stage_of(byte: u8) -> Option<AmpegStage> {
     }
 }
 
+/// 4 点 Catmull-Rom / Hermite 三次插值：在整数采样点严格还原原值，显著降低跨八度变调的高频滚降与混叠。
+#[inline]
+fn hermite4(y0: f32, y1: f32, y2: f32, y3: f32, t: f32) -> f32 {
+    let c0 = y1;
+    let c1 = 0.5 * (y2 - y0);
+    let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+    let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+    ((c3 * t + c2) * t + c1) * t + c0
+}
+
 /// ⭐ **引擎帧口径**的分段线性幅度包络（`ampeg_*`；任务单 `#92`）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmpegRun {
@@ -1402,7 +1412,8 @@ impl AmpegRun {
             }
             ENV_STAGE_HOLD => 1.0,
             ENV_STAGE_DECAY => {
-                1.0 - self.decay_span * ((t - self.hold_end) as f32 * self.decay_inv)
+                let rem = (1.0 - (t - self.hold_end) as f32 * self.decay_inv).clamp(0.0, 1.0);
+                self.sustain + self.decay_span * rem * rem
             }
             _ => self.sustain,
         }
@@ -1413,8 +1424,9 @@ impl AmpegRun {
         if self.release_frames == 0 || k >= u64::from(self.release_frames) {
             return None;
         }
-        let remaining = (self.release_frames - k as u32) as f32;
-        Some(remaining * self.release_inv)
+        let remaining =
+            ((self.release_frames - k as u32) as f32 * self.release_inv).clamp(0.0, 1.0);
+        Some(remaining * remaining)
     }
 }
 
@@ -5642,6 +5654,7 @@ pub(crate) fn mix_span_into<'a, 'b>(
         let max_next = (source_end.min(frames as u64)).min(usize::MAX as u64) as usize;
         let mut pos = *position;
         let mut written = 0usize;
+        let last_frame = max_next.saturating_sub(1);
         if let Some(run) = env.as_mut() {
             let abs_base = run.abs_base;
             for slot in out.iter_mut() {
@@ -5654,8 +5667,15 @@ pub(crate) fn mix_span_into<'a, 'b>(
                     break;
                 };
                 let frac = pos - index as f32;
-                let sample = pcm[index * stride + src_channel] * (1.0 - frac)
-                    + pcm[next * stride + src_channel] * frac;
+                let prev = index.saturating_sub(1);
+                let next2 = next.saturating_add(1).min(last_frame);
+                let sample = hermite4(
+                    pcm[prev * stride + src_channel],
+                    pcm[index * stride + src_channel],
+                    pcm[next * stride + src_channel],
+                    pcm[next2 * stride + src_channel],
+                    frac,
+                );
                 *slot += sample * gain * env_gain;
                 pos += rate_now;
                 rate_now += rate_step;
@@ -5669,7 +5689,9 @@ pub(crate) fn mix_span_into<'a, 'b>(
                     break;
                 }
                 let frac = pos - index as f32;
-                let sample = pcm[index] * (1.0 - frac) + pcm[next] * frac;
+                let prev = index.saturating_sub(1);
+                let next2 = next.saturating_add(1).min(last_frame);
+                let sample = hermite4(pcm[prev], pcm[index], pcm[next], pcm[next2], frac);
                 *slot += sample * gain;
                 pos += rate_now;
                 rate_now += rate_step;
@@ -5683,8 +5705,15 @@ pub(crate) fn mix_span_into<'a, 'b>(
                     break;
                 }
                 let frac = pos - index as f32;
-                let sample = pcm[index * stride + src_channel] * (1.0 - frac)
-                    + pcm[next * stride + src_channel] * frac;
+                let prev = index.saturating_sub(1);
+                let next2 = next.saturating_add(1).min(last_frame);
+                let sample = hermite4(
+                    pcm[prev * stride + src_channel],
+                    pcm[index * stride + src_channel],
+                    pcm[next * stride + src_channel],
+                    pcm[next2 * stride + src_channel],
+                    frac,
+                );
                 *slot += sample * gain;
                 pos += rate_now;
                 rate_now += rate_step;
@@ -5843,7 +5872,14 @@ pub(crate) fn mix_span_into<'a, 'b>(
             pitch_mult *= last_pitch_mult;
         }
         let frac = *position - index as f32;
-        let sample = read_sample(index) * (1.0 - frac) + read_sample(next) * frac;
+        let last_f = frames.saturating_sub(1);
+        let sample = hermite4(
+            read_sample(index.saturating_sub(1)),
+            read_sample(index),
+            read_sample(next),
+            read_sample(next.saturating_add(1).min(last_f)),
+            frac,
+        );
         let sample = if crossfade_frames > 0
             && !reverse
             && let Some((loop_start, loop_len)) = loop_bounds
@@ -5857,8 +5893,13 @@ pub(crate) fn mix_span_into<'a, 'b>(
             let head_index = head_pos as usize;
             let head_frac = head_pos - head_index as f32;
             let head_next = head_index.saturating_add(1).min(frames.saturating_sub(1));
-            let head =
-                read_sample(head_index) * (1.0 - head_frac) + read_sample(head_next) * head_frac;
+            let head = hermite4(
+                read_sample(head_index.saturating_sub(1)),
+                read_sample(head_index),
+                read_sample(head_next),
+                read_sample(head_next.saturating_add(1).min(last_f)),
+                head_frac,
+            );
             sample * libm::sqrtf(1.0 - t) + head * libm::sqrtf(t)
         } else {
             sample
@@ -5876,8 +5917,13 @@ pub(crate) fn mix_span_into<'a, 'b>(
             let tail_index = tail_pos as usize;
             let tail_frac = tail_pos - tail_index as f32;
             let tail_next = tail_index.saturating_add(1).min(frames.saturating_sub(1));
-            let tail =
-                read_sample(tail_index) * (1.0 - tail_frac) + read_sample(tail_next) * tail_frac;
+            let tail = hermite4(
+                read_sample(tail_index.saturating_sub(1)),
+                read_sample(tail_index),
+                read_sample(tail_next),
+                read_sample(tail_next.saturating_add(1).min(last_f)),
+                tail_frac,
+            );
             sample * libm::sqrtf(1.0 - t) + tail * libm::sqrtf(t)
         } else {
             sample

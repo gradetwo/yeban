@@ -24,6 +24,10 @@ pub const DEFAULT_TRANSITION_FADE_S: f32 = 0.005;
 pub const MIN_F0_HZ: f32 = 50.0;
 /// 周期估计的 F0 上限（Hz），与 `vocal_refine` 同口径。
 pub const MAX_F0_HZ: f32 = 1000.0;
+/// 共振峰缩放因子下限（低沉/拉长声道）。
+pub const MIN_FORMANT_FACTOR: f32 = 0.5;
+/// 共振峰缩放因子上限（明亮/缩短声道）。
+pub const MAX_FORMANT_FACTOR: f32 = 2.0;
 
 /// 音分换算为移调比率：`ratio = 2^(cents/1200)`。
 pub fn pitch_ratio_from_cents(cents: f32) -> f64 {
@@ -37,7 +41,10 @@ pub struct PitchShiftConfig {
     pub shift_cents: f32,
     /// snap 模式：为真时移调量吸附到最近的半音（100 音分整数倍）。
     pub snap_to_semitone: bool,
-    /// 共振峰保持因子。**只接受 `1.0`（不做共振峰修正）**，
+    /// 是否启用共振峰保持（基于倒谱谱包络迁移，避免移调超过 ±2 半音时出现花栗鼠/怪兽失真）。
+    /// 默认 `false` 保持与既有逐样本直通/漂移契约兼容；当 `formant_factor != 1.0` 时也会自动生效。
+    pub preserve_formants: bool,
+    /// 共振峰缩放因子，合法范围 [`MIN_FORMANT_FACTOR`]..=[`MAX_FORMANT_FACTOR`]（默认 `1.0` 保持原声道共振峰）。
     pub formant_factor: f32,
     /// 前视（输出采样数）：周期边界重复跳变的确认延迟。默认 `5`。
     pub lookahead_samples: usize,
@@ -58,6 +65,7 @@ impl Default for PitchShiftConfig {
         Self {
             shift_cents: 0.0,
             snap_to_semitone: false,
+            preserve_formants: false,
             formant_factor: 1.0,
             lookahead_samples: DEFAULT_LOOKAHEAD_SAMPLES,
             chunk_samples: DEFAULT_CHUNK_SAMPLES,
@@ -88,9 +96,12 @@ impl PitchShiftConfig {
             MAX_SHIFT_CENTS
         );
         assert!(
-            self.formant_factor == 1.0,
-            "formant correction is not implemented: formant_factor must be 1.0, got {}",
-            self.formant_factor
+            self.formant_factor.is_finite()
+                && (MIN_FORMANT_FACTOR..=MAX_FORMANT_FACTOR).contains(&self.formant_factor),
+            "formant_factor {} must be in [{}..={}]",
+            self.formant_factor,
+            MIN_FORMANT_FACTOR,
+            MAX_FORMANT_FACTOR
         );
         assert!(
             self.lookahead_samples <= MAX_LOOKAHEAD_SAMPLES,
@@ -766,6 +777,18 @@ impl PitchShifter {
         if schedule.is_some() {
             self.set_shift_cents(base_shift_cents);
         }
+        let need_formant = self.config.preserve_formants
+            || (self.config.formant_factor - 1.0).abs() > f32::EPSILON;
+        if need_formant && output.len() == input.len() {
+            apply_formant_preservation(
+                input,
+                &mut output,
+                voiced,
+                chunk,
+                self.sample_rate,
+                self.config.formant_factor,
+            );
+        }
         (output, receipt)
     }
 
@@ -872,5 +895,373 @@ impl PitchShifter {
         while self.emissions_planned == 0 {
             self.skip_one_period();
         }
+    }
+}
+
+/// 基于 75% 重叠 Hann-STFT 与实倒谱低通提升（liftering）的零相位谱包络迁移：
+/// 保留 PSOLA 移调后的基频与谐波相位，同时把声道共振峰包络恢复至原始输入（并按 `formant_factor` 缩放）。
+fn apply_formant_preservation(
+    input: &[f32],
+    shifted: &mut [f32],
+    voiced: &[bool],
+    chunk_samples: usize,
+    sample_rate: f32,
+    formant_factor: f32,
+) {
+    use core::f64::consts::PI;
+    use realfft::RealFftPlanner;
+    use realfft::num_complex::Complex;
+
+    let n = input.len();
+    if n < 64 {
+        return;
+    }
+
+    const FFT_LEN: usize = 1024;
+    const HOP: usize = 256;
+    const BINS: usize = FFT_LEN / 2 + 1;
+    // 24 dB 上下限避免静音频带底噪被过度放大。
+    const MAX_LOG_GAIN: f64 = 24.0 * core::f64::consts::LN_10 / 20.0;
+    const LOG_EPS: f64 = 1e-6;
+    const COLA_NORM: f64 = 1.5; // 75% 重叠 Hann^2 的恒定重叠相加增益
+
+    let mut planner = RealFftPlanner::<f64>::new();
+    let r2c = planner.plan_fft_forward(FFT_LEN);
+    let c2r = planner.plan_fft_inverse(FFT_LEN);
+    let scratch_len = r2c.get_scratch_len().max(c2r.get_scratch_len());
+    let mut scratch = vec![Complex::new(0.0_f64, 0.0_f64); scratch_len];
+
+    let mut window = vec![0.0_f64; FFT_LEN];
+    for (i, w) in window.iter_mut().enumerate() {
+        *w = 0.5 * (1.0 - libm::cos(2.0 * PI * i as f64 / FFT_LEN as f64));
+    }
+
+    // 倒谱低通截止：约 1.4 ms（48 kHz 下约 67 采样），滤除基频谐波细纹、保留声道共振峰包络。
+    let q_cut = ((f64::from(sample_rate) * 0.0014).round() as usize).clamp(16, FFT_LEN / 4);
+    let q_taper_start = (q_cut * 3) / 4;
+    let mut lifter = vec![0.0_f64; FFT_LEN];
+    lifter[0] = 1.0;
+    for q in 1..q_cut {
+        let w = if q < q_taper_start {
+            1.0
+        } else {
+            let t = (q - q_taper_start) as f64 / (q_cut - q_taper_start).max(1) as f64;
+            0.5 * (1.0 + libm::cos(PI * t))
+        };
+        lifter[q] = w;
+        lifter[FFT_LEN - q] = w;
+    }
+
+    let mut time_buf = vec![0.0_f64; FFT_LEN];
+    let mut spec_x = r2c.make_output_vec();
+    let mut spec_y = r2c.make_output_vec();
+    let mut log_spec = r2c.make_output_vec();
+    let mut cepstrum = vec![0.0_f64; FFT_LEN];
+    let mut env_x = vec![0.0_f64; BINS];
+    let mut env_y = vec![0.0_f64; BINS];
+
+    let mut out_acc = vec![0.0_f64; n];
+    let mut weight_acc = vec![0.0_f64; n];
+    let inv_fft = 1.0 / FFT_LEN as f64;
+    let factor = f64::from(formant_factor);
+    let hi_taper_start = ((BINS as f64) * 0.78) as usize;
+    let hi_taper_end = ((BINS as f64) * 0.92) as usize;
+
+    let extract_env = |spec: &[Complex<f64>],
+                       log_spec: &mut [Complex<f64>],
+                       cepstrum: &mut [f64],
+                       env_out: &mut [f64],
+                       scratch: &mut [Complex<f64>]| {
+        for (dst, s) in log_spec.iter_mut().zip(spec.iter()) {
+            let mag = (s.re * s.re + s.im * s.im).sqrt();
+            *dst = Complex::new((mag + LOG_EPS).ln(), 0.0);
+        }
+        c2r.process_with_scratch(log_spec, cepstrum, scratch)
+            .expect("realfft inverse length matches plan");
+        for (c, &l) in cepstrum.iter_mut().zip(lifter.iter()) {
+            *c = *c * inv_fft * l;
+        }
+        r2c.process_with_scratch(cepstrum, log_spec, scratch)
+            .expect("realfft forward length matches plan");
+        for (dst, s) in env_out.iter_mut().zip(log_spec.iter()) {
+            *dst = s.re;
+        }
+    };
+
+    let mut frame_start: isize = -(FFT_LEN as isize) + HOP as isize;
+    while frame_start < n as isize {
+        let center = (frame_start + (FFT_LEN / 2) as isize).clamp(0, (n - 1) as isize) as usize;
+        let chunk_idx = center / chunk_samples.max(1);
+        let is_voiced = voiced.get(chunk_idx).copied().unwrap_or(false);
+
+        // 读取移调信号帧
+        let mut energy_y = 0.0_f64;
+        for (i, dst) in time_buf.iter_mut().enumerate() {
+            let idx = frame_start + i as isize;
+            let s = if idx >= 0 && (idx as usize) < n {
+                f64::from(shifted[idx as usize])
+            } else {
+                0.0
+            };
+            let ws = s * window[i];
+            energy_y += ws * ws;
+            *dst = ws;
+        }
+
+        if !is_voiced || energy_y < 1e-10 {
+            // 清音或极静音帧直接原样累加，零染色。
+            for (i, &w) in window.iter().enumerate() {
+                let idx = frame_start + i as isize;
+                if idx >= 0 && (idx as usize) < n {
+                    let u = idx as usize;
+                    out_acc[u] += f64::from(shifted[u]) * w * w;
+                    weight_acc[u] += w * w;
+                }
+            }
+            frame_start += HOP as isize;
+            continue;
+        }
+
+        r2c.process_with_scratch(&mut time_buf, &mut spec_y, &mut scratch)
+            .expect("realfft forward length matches plan");
+
+        // 读取原始输入帧并提取目标共振峰包络
+        for (i, dst) in time_buf.iter_mut().enumerate() {
+            let idx = frame_start + i as isize;
+            let s = if idx >= 0 && (idx as usize) < n {
+                f64::from(input[idx as usize])
+            } else {
+                0.0
+            };
+            *dst = s * window[i];
+        }
+        r2c.process_with_scratch(&mut time_buf, &mut spec_x, &mut scratch)
+            .expect("realfft forward length matches plan");
+
+        extract_env(
+            &spec_x,
+            &mut log_spec,
+            &mut cepstrum,
+            &mut env_x,
+            &mut scratch,
+        );
+        extract_env(
+            &spec_y,
+            &mut log_spec,
+            &mut cepstrum,
+            &mut env_y,
+            &mut scratch,
+        );
+
+        for (k, bin) in spec_y.iter_mut().enumerate() {
+            if k == 0 || k == BINS - 1 {
+                bin.im = 0.0;
+                continue;
+            }
+            let src_k = (k as f64 / factor).clamp(0.0, (BINS - 1) as f64);
+            let k0 = src_k.floor() as usize;
+            let k1 = (k0 + 1).min(BINS - 1);
+            let frac = src_k - k0 as f64;
+            let target_env = env_x[k0] * (1.0 - frac) + env_x[k1] * frac;
+
+            let blend = if k <= hi_taper_start {
+                1.0
+            } else if k >= hi_taper_end {
+                0.0
+            } else {
+                let t = (k - hi_taper_start) as f64 / (hi_taper_end - hi_taper_start) as f64;
+                0.5 * (1.0 + libm::cos(PI * t))
+            };
+            let diff = ((target_env - env_y[k]) * blend).clamp(-MAX_LOG_GAIN, MAX_LOG_GAIN);
+            let gain = libm::exp(diff);
+            bin.re *= gain;
+            bin.im *= gain;
+        }
+
+        c2r.process_with_scratch(&mut spec_y, &mut time_buf, &mut scratch)
+            .expect("realfft inverse length matches plan");
+
+        for (i, &w) in window.iter().enumerate() {
+            let idx = frame_start + i as isize;
+            if idx >= 0 && (idx as usize) < n {
+                let u = idx as usize;
+                out_acc[u] += time_buf[i] * inv_fft * w;
+                weight_acc[u] += w * w;
+            }
+        }
+
+        frame_start += HOP as isize;
+    }
+
+    // 归一化输出并施加 -0.1 dBFS 峰值保护（极少触发，仅防极端共振峰增益叠加削波）。
+    let mut peak = 0.0_f64;
+    for i in 0..n {
+        let norm = if weight_acc[i] > 1e-6 {
+            weight_acc[i]
+        } else {
+            COLA_NORM
+        };
+        let v = out_acc[i] / norm;
+        out_acc[i] = v;
+        peak = peak.max(v.abs());
+    }
+    let ceiling = 0.988_553_1_f64;
+    let scale = if peak > ceiling { ceiling / peak } else { 1.0 };
+    for (dst, &v) in shifted.iter_mut().zip(out_acc.iter()) {
+        *dst = (v * scale) as f32;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::f64::consts::PI;
+
+    /// 构造一个带清晰双共振峰（700 Hz 与 1200 Hz）的合成元音，基频 `f0_hz`。
+    fn synth_vowel(sr: f32, duration_s: f32, f0_hz: f32) -> Vec<f32> {
+        let n = (sr * duration_s) as usize;
+        let mut out = vec![0.0_f32; n];
+        // 两个二阶共振峰滤波器（700 Hz Q=6, 1200 Hz Q=8）串联叠加
+        let biquad_bp = |fc: f64, q: f64| {
+            let w0 = 2.0 * PI * fc / f64::from(sr);
+            let alpha = libm::sin(w0) / (2.0 * q);
+            let cos_w0 = libm::cos(w0);
+            let a0 = 1.0 + alpha;
+            (
+                alpha / a0,
+                -alpha / a0,
+                -2.0 * cos_w0 / a0,
+                (1.0 - alpha) / a0,
+            )
+        };
+        let (b0a, b2a, a1a, a2a) = biquad_bp(700.0, 6.0);
+        let (b0b, b2b, a1b, a2b) = biquad_bp(1200.0, 8.0);
+        let (mut x1a, mut x2a, mut y1a, mut y2a) = (0.0, 0.0, 0.0, 0.0);
+        let (mut x1b, mut x2b, mut y1b, mut y2b) = (0.0, 0.0, 0.0, 0.0);
+        let mut phase = 0.0_f64;
+        let dp = f64::from(f0_hz) / f64::from(sr);
+        for s in &mut out {
+            let saw = 2.0 * phase - 1.0;
+            phase = (phase + dp) % 1.0;
+            let ya = b0a * saw + b2a * x2a - a1a * y1a - a2a * y2a;
+            x2a = x1a;
+            x1a = saw;
+            y2a = y1a;
+            y1a = ya;
+            let yb = b0b * saw + b2b * x2b - a1b * y1b - a2b * y2b;
+            x2b = x1b;
+            x1b = saw;
+            y2b = y1b;
+            y1b = yb;
+            *s = ((ya * 1.4 + yb * 1.0) * 0.45) as f32;
+        }
+        out
+    }
+
+    /// 计算信号在稳态中段的频谱质心（Hz）。
+    fn spectral_centroid_hz(samples: &[f32], sr: f32) -> f64 {
+        use realfft::RealFftPlanner;
+        let fft_len = 4096;
+        let start = samples.len() / 2 - fft_len / 2;
+        let mut planner = RealFftPlanner::<f64>::new();
+        let r2c = planner.plan_fft_forward(fft_len);
+        let mut buf: Vec<f64> = samples[start..start + fft_len]
+            .iter()
+            .enumerate()
+            .map(|(i, &s)| {
+                let w = 0.5 * (1.0 - libm::cos(2.0 * PI * i as f64 / fft_len as f64));
+                f64::from(s) * w
+            })
+            .collect();
+        let mut spec = r2c.make_output_vec();
+        r2c.process(&mut buf, &mut spec).unwrap();
+        let mut num = 0.0;
+        let mut den = 0.0;
+        for (k, bin) in spec.iter().enumerate().skip(1) {
+            let mag = (bin.re * bin.re + bin.im * bin.im).sqrt();
+            let hz = k as f64 * f64::from(sr) / fft_len as f64;
+            num += hz * mag;
+            den += mag;
+        }
+        num / den.max(1e-12)
+    }
+
+    #[test]
+    fn formant_preservation_keeps_vowel_centroid_close_to_original() {
+        let sr = 48_000.0;
+        let input = synth_vowel(sr, 0.8, 150.0);
+        let chunks = input.len().div_ceil(DEFAULT_CHUNK_SAMPLES);
+        let voiced = vec![true; chunks];
+
+        let orig_centroid = spectral_centroid_hz(&input, sr);
+
+        let mut raw_shifter = PitchShifter::new(
+            sr,
+            PitchShiftConfig {
+                shift_cents: 500.0,
+                preserve_formants: false,
+                ..PitchShiftConfig::default()
+            },
+        );
+        let (raw_out, _) = raw_shifter.process(&input, &voiced);
+        let raw_centroid = spectral_centroid_hz(&raw_out, sr);
+
+        let mut kept_shifter = PitchShifter::new(
+            sr,
+            PitchShiftConfig {
+                shift_cents: 500.0,
+                preserve_formants: true,
+                formant_factor: 1.0,
+                ..PitchShiftConfig::default()
+            },
+        );
+        let (kept_out, _) = kept_shifter.process(&input, &voiced);
+        let kept_centroid = spectral_centroid_hz(&kept_out, sr);
+
+        // 不保持共振峰时，+500c（约 1.335x）会把质心大幅拉高；启用共振峰保持后应明显贴近原元音质心。
+        let raw_err = (raw_centroid - orig_centroid).abs();
+        let kept_err = (kept_centroid - orig_centroid).abs();
+        assert!(
+            kept_err < raw_err * 0.5,
+            "expected formant preservation to cut centroid shift: orig={orig_centroid:.1}Hz raw={raw_centroid:.1}Hz kept={kept_centroid:.1}Hz"
+        );
+        // 基频仍应成功升高到 ~200 Hz（150 * 2^(5/12) ≈ 200.2 Hz）
+        let est_period =
+            estimate_period(&kept_out[kept_out.len() / 2..kept_out.len() / 2 + 2048], sr)
+                .expect("shifted vowel should remain periodic");
+        let est_f0 = sr / est_period;
+        assert!(
+            (est_f0 - 200.2).abs() < 8.0,
+            "expected shifted F0 ~200.2 Hz, got {est_f0:.1} Hz"
+        );
+    }
+
+    #[test]
+    fn formant_factor_shifts_spectral_centroid_monotonically() {
+        let sr = 48_000.0;
+        let input = synth_vowel(sr, 0.5, 160.0);
+        let chunks = input.len().div_ceil(DEFAULT_CHUNK_SAMPLES);
+        let voiced = vec![true; chunks];
+
+        let run = |ff: f32| {
+            let mut s = PitchShifter::new(
+                sr,
+                PitchShiftConfig {
+                    shift_cents: 200.0,
+                    preserve_formants: true,
+                    formant_factor: ff,
+                    ..PitchShiftConfig::default()
+                },
+            );
+            let (out, _) = s.process(&input, &voiced);
+            spectral_centroid_hz(&out, sr)
+        };
+        let dark = run(0.8);
+        let neutral = run(1.0);
+        let bright = run(1.25);
+        assert!(
+            dark < neutral && neutral < bright,
+            "expected monotonic formant shift: dark={dark:.1}Hz neutral={neutral:.1}Hz bright={bright:.1}Hz"
+        );
     }
 }

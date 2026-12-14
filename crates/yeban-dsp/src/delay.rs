@@ -13,6 +13,8 @@ const TIME_SLEW: f32 = 0.0008;
 
 /// 反馈低通的范围下限：1.0 = 全开，[`DAMP_MIN`] = 重阻尼。
 const DAMP_MIN: f32 = 0.05;
+/// 反馈高通截止频率（Hz）：清理长反馈回声中堆积的直流与次低频浑浊，不影响干声。
+const FEEDBACK_HPF_HZ: f32 = 120.0;
 
 /// 延迟参数。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,6 +57,10 @@ pub struct Delay {
     lines: [Vec<f32>; 2],
     /// 阻尼滤波器的一极点状态，每声道一个。
     damp_state: [f32; 2],
+    /// 反馈高通的一极点低频跟踪状态，每声道一个（用于消除长反馈低频淤积）。
+    hpf_state: [f32; 2],
+    /// 反馈高通的一极点系数（由 `sample_rate` 与 `FEEDBACK_HPF_HZ` 导出）。
+    hpf_coeff: f32,
     index: usize,
     /// 当前（已滑行的）与目标的延迟量，单位样本。
     samples: f32,
@@ -72,6 +78,8 @@ impl Delay {
         Self {
             lines: [Vec::new(), Vec::new()],
             damp_state: [0.0; 2],
+            hpf_state: [0.0; 2],
+            hpf_coeff: 0.0156, // ~120 Hz @ 48 kHz
             index: 0,
             samples: 0.0,
             target: 0.0,
@@ -94,6 +102,10 @@ impl Delay {
         self.target = 0.0;
         self.sample_rate = sample_rate;
         self.damp_state = [0.0; 2];
+        self.hpf_state = [0.0; 2];
+        self.hpf_coeff = (1.0
+            - libm::expf(-core::f32::consts::TAU * FEEDBACK_HPF_HZ / sample_rate))
+        .clamp(1e-5, 0.5);
         self.ready = true;
         self.idle_silent = true;
     }
@@ -110,6 +122,7 @@ impl Delay {
             line.fill(0.0);
         }
         self.damp_state = [0.0; 2];
+        self.hpf_state = [0.0; 2];
         self.index = 0;
         self.samples = 0.0;
         self.target = 0.0;
@@ -193,6 +206,9 @@ impl Delay {
         let mut index = self.index;
         let mut damp_l = self.damp_state[0];
         let mut damp_r = self.damp_state[1];
+        let mut hpf_l = self.hpf_state[0];
+        let mut hpf_r = self.hpf_state[1];
+        let hpf_coeff = self.hpf_coeff;
         let ping_pong = params.ping_pong;
 
         if self.samples == self.target && self.samples == (self.samples as usize) as f32 {
@@ -221,10 +237,21 @@ impl Delay {
                     dr
                 };
 
+                hpf_l += (damp_l - hpf_l) * hpf_coeff;
+                hpf_r += (damp_r - hpf_r) * hpf_coeff;
+                if hpf_l.abs() < f32::MIN_POSITIVE {
+                    hpf_l = 0.0;
+                }
+                if hpf_r.abs() < f32::MIN_POSITIVE {
+                    hpf_r = 0.0;
+                }
+                let fb_l = damp_l - hpf_l;
+                let fb_r = damp_r - hpf_r;
+
                 if ping_pong {
                     let mono = (input_l + input_r) * 0.5;
-                    let wl = mono + damp_r * feedback;
-                    let wr = damp_l * feedback;
+                    let wl = mono + fb_r * feedback;
+                    let wr = fb_l * feedback;
                     line_l[index] = if wl.abs() < f32::MIN_POSITIVE {
                         0.0
                     } else {
@@ -236,8 +263,8 @@ impl Delay {
                         wr
                     };
                 } else {
-                    let wl = input_l + damp_l * feedback;
-                    let wr = input_r + damp_r * feedback;
+                    let wl = input_l + fb_l * feedback;
+                    let wr = input_r + fb_r * feedback;
                     line_l[index] = if wl.abs() < f32::MIN_POSITIVE {
                         0.0
                     } else {
@@ -264,6 +291,7 @@ impl Delay {
             }
             self.index = index;
             self.damp_state = [damp_l, damp_r];
+            self.hpf_state = [hpf_l, hpf_r];
             return;
         }
 
@@ -290,10 +318,21 @@ impl Delay {
                 dr
             };
 
+            hpf_l += (damp_l - hpf_l) * hpf_coeff;
+            hpf_r += (damp_r - hpf_r) * hpf_coeff;
+            if hpf_l.abs() < f32::MIN_POSITIVE {
+                hpf_l = 0.0;
+            }
+            if hpf_r.abs() < f32::MIN_POSITIVE {
+                hpf_r = 0.0;
+            }
+            let fb_l = damp_l - hpf_l;
+            let fb_r = damp_r - hpf_r;
+
             if ping_pong {
                 let mono = (input_l + input_r) * 0.5;
-                let wl = mono + damp_r * feedback;
-                let wr = damp_l * feedback;
+                let wl = mono + fb_r * feedback;
+                let wr = fb_l * feedback;
                 line_l[index] = if wl.abs() < f32::MIN_POSITIVE {
                     0.0
                 } else {
@@ -305,8 +344,8 @@ impl Delay {
                     wr
                 };
             } else {
-                let wl = input_l + damp_l * feedback;
-                let wr = input_r + damp_r * feedback;
+                let wl = input_l + fb_l * feedback;
+                let wr = input_r + fb_r * feedback;
                 line_l[index] = if wl.abs() < f32::MIN_POSITIVE {
                     0.0
                 } else {
@@ -331,6 +370,7 @@ impl Delay {
         self.index = index;
         self.samples = samples;
         self.damp_state = [damp_l, damp_r];
+        self.hpf_state = [hpf_l, hpf_r];
     }
 }
 
@@ -390,6 +430,45 @@ mod tests {
         assert!(
             peak > 0.0,
             "explicit mix 0.2 must produce an audible echo tail, peak={peak}"
+        );
+    }
+
+    #[test]
+    fn feedback_hpf_cleans_sub_bass_buildup_in_long_repeats() {
+        let sr = 48_000.0_f32;
+        let frames = 48_000;
+        let burst = 4_800; // 100 ms burst
+        let run_tail_rms = |freq_hz: f32| {
+            let mut l = vec![0.0_f32; frames];
+            let mut r = vec![0.0_f32; frames];
+            for i in 0..burst {
+                let s = 0.5 * libm::sinf(core::f32::consts::TAU * freq_hz * i as f32 / sr);
+                l[i] = s;
+                r[i] = s;
+            }
+            let mut delay = Delay::new();
+            delay.configure(sr);
+            delay.process(
+                DelayParams {
+                    time_s: 0.1,
+                    feedback: 0.75,
+                    mix: 1.0,
+                    damp: 0.0,
+                    ping_pong: false,
+                },
+                &mut l,
+                &mut r,
+            );
+            // 测量第 4~8 次回声（0.4s..0.9s）的 RMS
+            let slice = &l[19_200..43_200];
+            let e: f32 = slice.iter().map(|&x| x * x).sum();
+            (e / slice.len() as f32).sqrt()
+        };
+        let sub_rms = run_tail_rms(45.0);
+        let mid_rms = run_tail_rms(1_000.0);
+        assert!(
+            sub_rms < mid_rms * 0.35,
+            "feedback HPF should attenuate 45 Hz sub buildup far more than 1 kHz: sub={sub_rms:.4} mid={mid_rms:.4}"
         );
     }
 }
