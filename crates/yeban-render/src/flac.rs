@@ -129,28 +129,30 @@ impl<'a> BitWriter<'a> {
     }
 }
 
-#[inline(always)]
-fn quantize_sample_16(s: f32) -> i32 {
-    let clamped = if s.is_finite() {
-        s.clamp(-1.0, 1.0)
-    } else {
-        0.0
-    };
-    let q = (clamped * 32_767.0).round() as i32;
-    q.clamp(i32::from(i16::MIN), i32::from(i16::MAX))
-}
+/// FLAC 导出的确定性抖动种子（"FLAC" ASCII）。
+const FLAC_DITHER_SEED: u32 = 0x464C_4143;
 
-#[inline(always)]
-fn quantize_sample_24(s: f32) -> i32 {
-    const MAX_24: i32 = (1 << 23) - 1;
-    const MIN_24: i32 = -(1 << 23);
-    let clamped = if s.is_finite() {
-        s.clamp(-1.0, 1.0)
+/// 将浮点交错样本按 WAV 同源的 TPDF 抖动 + 16-bit 一阶感知噪声整形量化为 `i32` 样本；
+/// 纯数字静音（全 0.0）自动黑屏直通以保留 FLAC `CONSTANT` 子帧零开销压缩。
+fn quantize_interleaved_for_flac(
+    interleaved: &[f32],
+    channels: usize,
+    bits_per_sample: u8,
+) -> Vec<i32> {
+    if interleaved.iter().all(|&s| s == 0.0) {
+        return vec![0_i32; interleaved.len()];
+    }
+    let depth = if bits_per_sample == 16 {
+        crate::dither::BitDepth::Int16
     } else {
-        0.0
+        crate::dither::BitDepth::Int24
     };
-    let q = (f64::from(clamped) * f64::from(MAX_24)).round() as i32;
-    q.clamp(MIN_24, MAX_24)
+    let mut rng = crate::rng::DeterministicDitherRng::new(FLAC_DITHER_SEED);
+    match crate::dither::quantize_shaped_interleaved(interleaved, channels, depth, &mut rng) {
+        crate::dither::PcmBuffer::Int16(v) => v.into_iter().map(i32::from).collect(),
+        crate::dither::PcmBuffer::Int24(v) => v,
+        crate::dither::PcmBuffer::Float32(_) => unreachable!("FLAC 仅支持 16/24-bit 整数 PCM"),
+    }
 }
 
 /// 把交错 `f32`（`[-1.0, 1.0]`）无损编码为 16-bit PCM 的标准 FLAC 字节流。
@@ -241,7 +243,7 @@ fn write_streaminfo_header(
 #[allow(clippy::too_many_arguments)]
 fn encode_single_frame(
     out: &mut Vec<u8>,
-    interleaved_block: &[f32],
+    quantized_block: &[i32],
     block_frames: usize,
     sample_rate: u32,
     channels: u16,
@@ -262,15 +264,7 @@ fn encode_single_frame(
     let mut bw = BitWriter::new(out);
     if channels == 1 {
         scratch.ch0.clear();
-        if bits_per_sample == 16 {
-            scratch
-                .ch0
-                .extend(interleaved_block.iter().map(|&s| quantize_sample_16(s)));
-        } else {
-            scratch
-                .ch0
-                .extend(interleaved_block.iter().map(|&s| quantize_sample_24(s)));
-        }
+        scratch.ch0.extend_from_slice(quantized_block);
         encode_subframe(
             &mut bw,
             &scratch.ch0,
@@ -279,19 +273,12 @@ fn encode_single_frame(
             &mut scratch.best_zigzag,
         );
     } else {
-        let pairs = interleaved_block.as_chunks::<2>().0;
+        let pairs = quantized_block.as_chunks::<2>().0;
         scratch.ch0.clear();
         scratch.ch1.clear();
-        if bits_per_sample == 16 {
-            for &[l, r] in pairs {
-                scratch.ch0.push(quantize_sample_16(l));
-                scratch.ch1.push(quantize_sample_16(r));
-            }
-        } else {
-            for &[l, r] in pairs {
-                scratch.ch0.push(quantize_sample_24(l));
-                scratch.ch1.push(quantize_sample_24(r));
-            }
+        for &[l, r] in pairs {
+            scratch.ch0.push(l);
+            scratch.ch1.push(r);
         }
         encode_subframe(
             &mut bw,
@@ -325,6 +312,7 @@ fn encode_flac_f32(
     let total_frames = total_frames_usize as u64;
     let bytes_per_sample = usize::from(bits_per_sample) / 8;
     let num_frames = total_frames_usize.div_ceil(BLOCK_SIZE);
+    let quantized = quantize_interleaved_for_flac(interleaved, ch, bits_per_sample);
 
     if num_frames >= PARALLEL_FRAME_THRESHOLD {
         let frames: Vec<Vec<u8>> = (0..num_frames)
@@ -335,7 +323,7 @@ fn encode_flac_f32(
                     let offset_frames = frame_idx * BLOCK_SIZE;
                     let block_frames = (total_frames_usize - offset_frames).min(BLOCK_SIZE);
                     let block_slice =
-                        &interleaved[offset_frames * ch..(offset_frames + block_frames) * ch];
+                        &quantized[offset_frames * ch..(offset_frames + block_frames) * ch];
                     let mut frame_out =
                         Vec::with_capacity(block_frames * ch * bytes_per_sample + 32);
                     encode_single_frame(
@@ -381,7 +369,7 @@ fn encode_flac_f32(
     for frame_idx in 0..num_frames {
         let offset_frames = frame_idx * BLOCK_SIZE;
         let block_frames = (total_frames_usize - offset_frames).min(BLOCK_SIZE);
-        let block_slice = &interleaved[offset_frames * ch..(offset_frames + block_frames) * ch];
+        let block_slice = &quantized[offset_frames * ch..(offset_frames + block_frames) * ch];
         encode_single_frame(
             &mut out,
             block_slice,

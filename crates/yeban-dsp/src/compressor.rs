@@ -789,7 +789,7 @@ impl Compressor {
                 reductions = reductions.saturating_add(1);
             }
             processed = processed.saturating_add(1);
-            let gain = gain_lin * makeup_gain;
+            let gain = _dry_mix + mix * (gain_lin * makeup_gain);
             *l_slot *= gain;
             *r_slot *= gain;
         }
@@ -1021,6 +1021,64 @@ impl Default for Compressor {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn key_mode_respects_parallel_mix_and_dry_bypass() {
+        let params_dry = CompressorParams {
+            threshold_db: -24.0,
+            ratio: 8.0,
+            attack_s: 0.0005,
+            release_s: 0.04,
+            makeup_db: 6.0,
+            mix: 0.0,
+            ..CompressorParams::DEFAULT
+        };
+        let params_half = CompressorParams {
+            mix: 0.5,
+            ..params_dry
+        };
+        let params_wet = CompressorParams {
+            mix: 1.0,
+            ..params_dry
+        };
+        let n = 512;
+        let prog_l = vec![0.4_f32; n];
+        let prog_r = vec![-0.4_f32; n];
+        let key_l = vec![0.9_f32; n];
+        let key_r = vec![0.9_f32; n];
+
+        let mut dry_l = prog_l.clone();
+        let mut dry_r = prog_r.clone();
+        let mut c_dry = Compressor::new(params_dry, 48_000.0);
+        c_dry.process_stereo_with_key_block(&mut dry_l, &mut dry_r, &key_l, &key_r);
+        assert_eq!(
+            dry_l, prog_l,
+            "mix=0.0 in keyed mode must pass dry signal unchanged"
+        );
+        assert_eq!(
+            dry_r, prog_r,
+            "mix=0.0 in keyed mode must pass dry signal unchanged"
+        );
+
+        let mut half_l = prog_l.clone();
+        let mut half_r = prog_r.clone();
+        let mut c_half = Compressor::new(params_half, 48_000.0);
+        c_half.process_stereo_with_key_block(&mut half_l, &mut half_r, &key_l, &key_r);
+
+        let mut wet_l = prog_l.clone();
+        let mut wet_r = prog_r.clone();
+        let mut c_wet = Compressor::new(params_wet, 48_000.0);
+        c_wet.process_stereo_with_key_block(&mut wet_l, &mut wet_r, &key_l, &key_r);
+
+        for i in 0..n {
+            let expected = 0.5 * prog_l[i] + 0.5 * wet_l[i];
+            assert!(
+                (half_l[i] - expected).abs() < 1e-6,
+                "mix=0.5 sample {i}: got {}, expected {expected}",
+                half_l[i]
+            );
+        }
+    }
+
     use super::*;
     use crate::test_util::assert_close;
 

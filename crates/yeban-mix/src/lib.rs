@@ -783,6 +783,7 @@ impl InsertProjection {
             && self.comb.is_empty()
             && self.noise.is_empty()
             && self.modulation.is_empty()
+            && self.gate.is_empty()
     }
 }
 

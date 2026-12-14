@@ -100,6 +100,38 @@ pub fn encode(
     }
 }
 
+/// 有损编码器（MP3 / Ogg Vorbis）推荐真峰值上限（−1.0 dBTP），防止 MDCT 解码重建产生样本间削波。
+const LOSSY_HEADROOM_CEILING_LIN: f32 = 0.891_250_94; // 10^(-1.0 / 20.0)
+
+/// 若输入信号真峰值超过 −1.0 dBTP，则按统一线性比例衰减至安全裕度；未超限时零拷贝直通。
+fn apply_lossy_headroom<'a>(interleaved: &'a [f32], channels: u16) -> std::borrow::Cow<'a, [f32]> {
+    let ch = usize::from(channels);
+    let mut peak = interleaved.iter().fold(0.0_f32, |acc, &s| acc.max(s.abs()));
+    let mut tp_l = yeban_dsp::meter::TruePeakDetector::new();
+    if ch == 1 {
+        peak = peak.max(tp_l.process(interleaved));
+    } else {
+        let mut tp_r = yeban_dsp::meter::TruePeakDetector::new();
+        let mut buf_l = [0.0_f32; 256];
+        let mut buf_r = [0.0_f32; 256];
+        for chunk in interleaved.chunks(256 * 2) {
+            let frames = chunk.len() / 2;
+            for (i, pair) in chunk.chunks_exact(2).enumerate() {
+                buf_l[i] = pair[0];
+                buf_r[i] = pair[1];
+            }
+            peak = peak
+                .max(tp_l.process(&buf_l[..frames]))
+                .max(tp_r.process(&buf_r[..frames]));
+        }
+    }
+    if peak <= LOSSY_HEADROOM_CEILING_LIN || !peak.is_finite() {
+        return std::borrow::Cow::Borrowed(interleaved);
+    }
+    let scale = LOSSY_HEADROOM_CEILING_LIN / peak;
+    std::borrow::Cow::Owned(interleaved.iter().map(|&s| s * scale).collect())
+}
+
 /// 编码 MP3（CBR，带 gapless Info 标签）。
 pub fn encode_mp3(
     interleaved: &[f32],
@@ -114,12 +146,13 @@ pub fn encode_mp3(
             sample_rate,
         });
     }
+    let safe_pcm = apply_lossy_headroom(interleaved, channels);
     let mut encoder = Mp3Encoder::new(Mp3EncoderConfig {
         bitrate_kbps: settings.mp3_bitrate_kbps,
         vbr_quality: None,
     });
     encoder
-        .push_pcm_f32(interleaved, channels, sample_rate)
+        .push_pcm_f32(&safe_pcm, channels, sample_rate)
         .map_err(encoder_error)?;
     encoder.finish();
     let mut bytes = Vec::new();
@@ -150,19 +183,20 @@ pub fn encode_ogg_vorbis(
             sample_rate,
         });
     }
+    let safe_pcm = apply_lossy_headroom(interleaved, channels);
     if channels == 1 {
         // rusty_vorbis::VorbisEncoder 只内置立体声 setup，单声道走
         // encode_ogg_vorbis_mono（T-FIX-2016292）。
-        return encode_ogg_vorbis_mono(interleaved, sample_rate, settings);
+        return encode_ogg_vorbis_mono(&safe_pcm, sample_rate, settings);
     }
-    let frames = interleaved.len() / usize::from(channels);
+    let frames = safe_pcm.len() / usize::from(channels);
     let mut encoder = VorbisEncoder::new(VorbisEncoderConfig {
         quality: quality01_from_vorbis_q(f64::from(settings.ogg_quality.clamp(-1.0, 10.0))),
         ..VorbisEncoderConfig::default()
     });
     let pad_frames = ogg_tail_padding_frames(frames);
-    let mut padded = Vec::with_capacity(interleaved.len() + pad_frames * usize::from(channels));
-    padded.extend_from_slice(interleaved);
+    let mut padded = Vec::with_capacity(safe_pcm.len() + pad_frames * usize::from(channels));
+    padded.extend_from_slice(&safe_pcm);
     padded.extend(std::iter::repeat_n(
         0.0f32,
         pad_frames * usize::from(channels),

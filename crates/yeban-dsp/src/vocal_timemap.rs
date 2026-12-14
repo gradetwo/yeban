@@ -608,7 +608,7 @@ pub fn render_continuous_timemap_with_seed(
     let total = target_len + drop;
     let mut out_all: Vec<f32> = Vec::with_capacity(total);
     let mut report = RenderReport::default();
-    let mut in_pos = map.map(0.0);
+    let mut in_cursor = (map.map(0.0) * sample_rate as f64).round() as i64;
     let mut out_cursor = 0usize;
     let mut input: Vec<f32> = Vec::with_capacity(OUT_CHUNK * MAX_STEP_MULTIPLIER);
     let mut output = vec![0.0_f32; OUT_CHUNK];
@@ -616,8 +616,8 @@ pub fn render_continuous_timemap_with_seed(
     while out_cursor < total {
         let chunk = OUT_CHUNK.min(total - out_cursor);
         let out_end_s = (out_cursor + chunk) as f64 / sample_rate as f64;
-        let in_next = map.map(out_end_s);
-        let raw_step = ((in_next - in_pos) * sample_rate as f64).round() as i64;
+        let in_next_sample = (map.map(out_end_s) * sample_rate as f64).round() as i64;
+        let raw_step = in_next_sample - in_cursor;
         let mut step = raw_step;
         if raw_step <= 0 {
             if report.step_clamp_details.len() < 32 {
@@ -647,7 +647,7 @@ pub fn render_continuous_timemap_with_seed(
                 step = (OUT_CHUNK * MAX_STEP_MULTIPLIER) as i64;
             }
             let step = step as usize;
-            let in_start = (in_pos * sample_rate as f64).round() as i64;
+            let in_start = in_cursor;
             input.clear();
             input.resize(step, 0.0);
             let in_end = in_start + step as i64;
@@ -664,7 +664,7 @@ pub fn render_continuous_timemap_with_seed(
         out_slice.fill(0.0);
         stretch.process(&input, &mut *out_slice);
         out_all.extend_from_slice(out_slice);
-        in_pos = in_next;
+        in_cursor = in_next_sample;
         out_cursor += chunk;
     }
     let rendered = if drop == 0 {

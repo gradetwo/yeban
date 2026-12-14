@@ -185,13 +185,19 @@ impl V1Lfo {
     #[must_use]
     pub fn sample_at(&self, t: f32, freq: f32) -> f32 {
         let elapsed = t - self.delay;
+        if elapsed < 0.0 || freq == 0.0 {
+            return 0.0;
+        }
+        self.sample_at_cycles(elapsed, freq * elapsed)
+    }
+
+    /// 按累计周期数 `cycles`（相位积分）求值，调制频率时保持相位连续不跳变。
+    #[must_use]
+    pub fn sample_at_cycles(&self, elapsed: f32, cycles: f32) -> f32 {
         if elapsed < 0.0 {
             return 0.0;
         }
-        if freq == 0.0 {
-            return 0.0;
-        }
-        let wave = LfoWave::Sine.sample(freq * elapsed);
+        let wave = LfoWave::Sine.sample(cycles);
         if self.fade > 0.0 {
             wave * (elapsed / self.fade).min(1.0)
         } else {
@@ -343,13 +349,18 @@ impl GenericLfo {
     #[must_use]
     pub fn sample_at(&self, t: f32, freq: f32, delay: f32, fade: f32, phase: f32) -> f32 {
         let elapsed = t - delay;
+        if elapsed < 0.0 || freq == 0.0 {
+            return 0.0;
+        }
+        self.sample_at_cycles(elapsed, freq * elapsed, fade, phase)
+    }
+
+    /// 按累计周期数 `cycles`（相位积分）求值，调制频率时保持相位连续不跳变。
+    #[must_use]
+    pub fn sample_at_cycles(&self, elapsed: f32, cycles: f32, fade: f32, phase: f32) -> f32 {
         if elapsed < 0.0 {
             return 0.0;
         }
-        if freq == 0.0 {
-            return 0.0;
-        }
-        let cycles = freq * elapsed;
         if let Some(count) = self.count
             && cycles >= count as f32
         {

@@ -1979,14 +1979,33 @@ pub struct ModLfoRun<'a> {
 }
 
 impl ModLfoRun<'_> {
-    /// 共享计数 `counter`（自触发起的帧数）那一帧的无量纲输出（-1..=1）。
-    fn wave_at(&self, counter: u32) -> f32 {
+    /// 该振荡器的延迟时长（秒）。
+    fn delay_seconds(&self) -> f32 {
+        match self.def {
+            LfoDef::V1Amp(lfo) | LfoDef::V1Fil(lfo) | LfoDef::V1Pitch(lfo) => lfo.delay,
+            LfoDef::Generic(_) => self.delay,
+        }
+    }
+
+    /// 按累计周期数 `cycles` 求值并推进一帧相位，调制频率时保持相位连续不跳变。
+    fn step_wave(&self, counter: u32, cycles: &mut f32) -> f32 {
         let t = counter as f32 * self.inv_hz;
+        let elapsed = t - self.delay_seconds();
+        if elapsed < 0.0 {
+            return 0.0;
+        }
+        let current_cycles = *cycles;
+        if self.freq == 0.0 {
+            return 0.0;
+        }
+        *cycles = current_cycles + self.freq * self.inv_hz;
         match self.def {
             LfoDef::V1Amp(lfo) | LfoDef::V1Fil(lfo) | LfoDef::V1Pitch(lfo) => {
-                lfo.sample_at(t, self.freq)
+                lfo.sample_at_cycles(elapsed, current_cycles)
             }
-            LfoDef::Generic(lfo) => lfo.sample_at(t, self.freq, self.delay, self.fade, self.phase),
+            LfoDef::Generic(lfo) => {
+                lfo.sample_at_cycles(elapsed, current_cycles, self.fade, self.phase)
+            }
         }
     }
 }
@@ -1996,6 +2015,8 @@ impl ModLfoRun<'_> {
 pub struct LfoVoiceState {
     /// 自触发起的帧数（本声部全部振荡器共享）。
     pub counter: u32,
+    /// 各振荡器的累计周期数（相位积分器，避免调频时相位跳变）。
+    pub cycles: [f32; LFO_OSC_CAP],
     /// fil 上次调谐到的目标截止 Hz（`-1.0` ＝ 未调过）。
     pub last_target: f32,
     /// res 上次调谐到的目标谐振 dB（`f32::MAX` ＝ 未调过）。
@@ -2006,6 +2027,7 @@ impl LfoVoiceState {
     /// 静止态（新声部自此起算；池侧清零/退休都复位到它）。
     pub const INERT: LfoVoiceState = LfoVoiceState {
         counter: 0,
+        cycles: [0.0; LFO_OSC_CAP],
         last_target: -1.0,
         last_res_target: f32::MAX,
     };
@@ -2018,6 +2040,8 @@ pub struct LfoSpan<'a> {
     pub runs: [Option<ModLfoRun<'a>>; LFO_OSC_CAP],
     /// 共享帧计数（自触发起；逐样本 +1）。
     pub counter: u32,
+    /// 各振荡器的累计周期数（相位积分器）。
+    pub cycles: [f32; LFO_OSC_CAP],
     /// fil 上次调谐到的目标截止 Hz（fileg 在场时以 [`ModEgRun`] 的
     pub last_target: f32,
     /// res 上次调谐到的目标谐振 dB。
@@ -2033,6 +2057,7 @@ impl LfoSpan<'_> {
     pub const NONE: LfoSpan<'static> = LfoSpan {
         runs: [None; LFO_OSC_CAP],
         counter: 0,
+        cycles: [0.0; LFO_OSC_CAP],
         last_target: -1.0,
         last_res_target: f32::MAX,
         base_cutoff_hz: None,
@@ -2056,6 +2081,7 @@ impl LfoSpan<'_> {
     pub fn state(&self) -> LfoVoiceState {
         LfoVoiceState {
             counter: self.counter,
+            cycles: self.cycles,
             last_target: self.last_target,
             last_res_target: self.last_res_target,
         }
@@ -2069,8 +2095,11 @@ impl LfoSpan<'_> {
         let mut amp_db = 0.0f32;
         let mut fil_cents: Option<f32> = None;
         let mut res_db: Option<f32> = None;
-        for run in self.runs.iter().flatten() {
-            let wave = run.wave_at(counter);
+        for (slot, run_opt) in self.runs.iter().enumerate() {
+            let Some(run) = run_opt else {
+                continue;
+            };
+            let wave = run.step_wave(counter, &mut self.cycles[slot]);
             pitch_cents += wave * run.pitch;
             amp_db += wave * run.amp;
             if run.fil != 0.0 {
@@ -2135,6 +2164,7 @@ fn lfo_span_from_defs<'a>(
     let mut span = LfoSpan {
         runs: [None; LFO_OSC_CAP],
         counter: state.counter,
+        cycles: state.cycles,
         last_target: state.last_target,
         last_res_target: state.last_res_target,
         base_cutoff_hz,
@@ -7010,8 +7040,14 @@ impl SfzVoicePool {
             let hard_stop =
                 victim_region.off_mode() == OffMode::Fast || victim_region.ampeg_is_transparent();
             if hard_stop {
-                self.voices[index].silence();
-                self.fade[index] = FadeRamp::NONE;
+                if self.steal_fade_frames > 0 {
+                    if !self.fade[index].is_fading() {
+                        self.fade[index] = FadeRamp::new(self.steal_fade_frames);
+                    }
+                } else {
+                    self.voices[index].silence();
+                    self.fade[index] = FadeRamp::NONE;
+                }
             } else if self.voices[index].env_stage & ENV_RELEASING == 0 {
                 self.voices[index].end_sample = 0;
             }
@@ -7037,18 +7073,23 @@ impl SfzVoicePool {
             else {
                 break;
             };
-            self.voices[victim].silence();
-            self.fade[victim] = FadeRamp::NONE;
+            if self.steal_fade_frames > 0 {
+                self.fade[victim] = FadeRamp::new(self.steal_fade_frames);
+            } else {
+                self.voices[victim].silence();
+                self.fade[victim] = FadeRamp::NONE;
+            }
             standing -= 1;
         }
     }
 
-    /// **同键在场声部数**（`note` ＋ `group`；只数 `active`）。零分配、零 I/O。
+    /// **同键在场声部数**（`note` ＋ `group`；只数未进入防咔哒淡出的 `active` 声部）。零分配、零 I/O。
     fn standing_same_key(&self, plan: &PreparedSfz, note: u8, group: u32) -> usize {
         (0..SFZ_VOICES_PER_TRACK)
             .filter(|index| {
                 let voice = self.voices[*index];
                 voice.is_active()
+                    && !self.fade[*index].is_fading()
                     && voice.note() == note
                     && self.voice_group(plan, *index) == Some(group)
             })
@@ -7074,6 +7115,7 @@ impl SfzVoicePool {
         for index in 0..SFZ_VOICES_PER_TRACK {
             let voice = self.voices[index];
             if !voice.is_active()
+                || self.fade[index].is_fading()
                 || voice.note() != note
                 || self.voice_group(plan, index) != Some(group)
                 || !policy.masks(voice.velocity(), velocity)
@@ -7099,17 +7141,23 @@ impl SfzVoicePool {
             let Some(victim) = self.polyphony_victim(plan, group) else {
                 break;
             };
-            self.voices[victim].silence();
-            self.fade[victim] = FadeRamp::NONE;
+            if self.steal_fade_frames > 0 {
+                self.fade[victim] = FadeRamp::new(self.steal_fade_frames);
+            } else {
+                self.voices[victim].silence();
+                self.fade[victim] = FadeRamp::NONE;
+            }
             standing -= 1;
         }
     }
 
-    /// 同一 polyphony group 的**在场声部数**（只数 `active`、⛔ 不分音高、⛔ 不含 `retiring`
+    /// 同一 polyphony group 的**在场声部数**（只数未淡出的 `active`、⛔ 不分音高、⛔ 不含 `retiring`
     fn standing_in_group(&self, plan: &PreparedSfz, group: u32) -> usize {
         (0..SFZ_VOICES_PER_TRACK)
             .filter(|index| {
-                self.voices[*index].is_active() && self.voice_group(plan, *index) == Some(group)
+                self.voices[*index].is_active()
+                    && !self.fade[*index].is_fading()
+                    && self.voice_group(plan, *index) == Some(group)
             })
             .count()
     }
@@ -7119,7 +7167,10 @@ impl SfzVoicePool {
         let mut best: Option<(u8, u64, usize)> = None;
         for index in 0..SFZ_VOICES_PER_TRACK {
             let voice = self.voices[index];
-            if !voice.is_active() || self.voice_group(plan, index) != Some(group) {
+            if !voice.is_active()
+                || self.fade[index].is_fading()
+                || self.voice_group(plan, index) != Some(group)
+            {
                 continue;
             }
             let key = (voice.velocity(), self.order[index], index);
