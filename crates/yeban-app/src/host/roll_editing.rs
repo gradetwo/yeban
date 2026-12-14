@@ -8682,14 +8682,6 @@ pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayo
         let handle = ui.window();
         let ui_scale = handle.scale_factor();
         let current_scale = crate::work_area::effective_scale_factor(ui_scale);
-        if window.maximized {
-            // 最大化时的尺寸/位置由窗口管理器定：先把保存值还回去，再交给
-            // `set_maximized`（Slint 会套上最大化），不做任何夹取。
-            handle.set_size(slint::PhysicalSize::new(window.width, window.height));
-            handle.set_position(slint::PhysicalPosition::new(window.x, window.y));
-            handle.set_maximized(true);
-            return;
-        }
         if window.scale_milli.is_none() {
             // 旧设置文件没记缩放比 ⇒ 只能按当前缩放比折，逻辑尺寸会随 DPI
             // 走样；响亮记一行，下一次写回就补上（T-FIX-2019200）。
@@ -8698,19 +8690,36 @@ pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayo
                  current scale {current_scale:.3} --- logical size may shift, the next save records it"
             );
         }
-        let area = crate::work_area::client_area_for(
-            (window.x, window.y),
-            (window.width, window.height),
-            ui_scale,
+        // 最大化与非最大化走**同一份**夹取判定（T-FIX-2019272 F3）：最大化时
+        // 尺寸/位置仍交给窗口管理器，但落点必须落在一台真实显示器上 —— 否则
+        // 副屏拔除后 WM 会把窗口最大化到不存在的屏幕上，肉眼无窗口、无提示。
+        let restore = crate::work_area::resolve_restore_area(
+            crate::work_area::client_area_for(
+                (window.x, window.y),
+                (window.width, window.height),
+                ui_scale,
+            ),
+            crate::work_area::client_area_physical(ui_scale),
+            window.maximized,
         );
-        if area.is_none() {
-            // 拿不到保存位置所在显示器的可用区：**不夹**（否则副屏的负坐标
-            // 会被推回主屏），位置原样保留并响亮记日志（T-FIX-2019200）。
-            eprintln!(
-                "[yeban-app] no work area found around the saved window rect (x={} y={} {}x{}); \
-                 keeping the saved position as-is",
-                window.x, window.y, window.width, window.height
-            );
+        if restore.off_screen {
+            if window.maximized {
+                // 默认不能静默：响亮记一行，并按主屏可用区回落，不把最大化
+                // 几何留在已拔除的屏幕上。
+                eprintln!(
+                    "[yeban-app] maximized window rect (x={} y={} {}x{}) is on no display work \
+                     area; falling back to the primary work area before maximizing",
+                    window.x, window.y, window.width, window.height
+                );
+            } else {
+                // 拿不到保存位置所在显示器的可用区：**不夹**（否则副屏的负坐标
+                // 会被推回主屏），位置原样保留并响亮记日志（T-FIX-2019200）。
+                eprintln!(
+                    "[yeban-app] no work area found around the saved window rect (x={} y={} {}x{}); \
+                     keeping the saved position as-is",
+                    window.x, window.y, window.width, window.height
+                );
+            }
         }
         let saved_scale = window
             .scale_milli
@@ -8720,7 +8729,7 @@ pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayo
             (window.x, window.y),
             saved_scale,
             current_scale,
-            area,
+            restore.area,
         );
         align_min_size(ui, placement.size.0, placement.size.1);
         handle.set_size(slint::LogicalSize::new(
@@ -8731,8 +8740,10 @@ pub fn apply_window_layout(ui: &MainWindow, layout: &crate::settings::WindowLayo
             placement.pos.0 as f32,
             placement.pos.1 as f32,
         ));
-        handle.set_maximized(false);
-        if placement.clamped {
+        handle.set_maximized(window.maximized);
+        // 最大化态的实际几何由 WM 定，写回的应是 WM 事后快照的值，不在这里
+        // 覆盖（否则会把最大化态存成夹取后的普通几何）。
+        if placement.clamped && !window.maximized {
             let mut fitted_layout = layout.clone();
             let ((width, height), (x, y)) = crate::work_area::physical_rect_from_logical(
                 placement.size,

@@ -162,6 +162,42 @@ pub struct RestoredPlacement {
     pub clamped: bool,
 }
 
+/// 恢复几何时该拿哪块区域夹取（T-FIX-2019272 F3）—— 最大化与非最大化
+/// **共用**这一处判定，不再各写一份。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RestoreArea {
+    /// 拿去夹取的区域（物理，已扣非客户区）；`None` = 不夹。
+    pub area: Option<PhysicalArea>,
+    /// 保存矩形不落在**任何**显示器工作区（副屏拔除、换机、跨屏分辨率为负等）。
+    pub off_screen: bool,
+}
+
+/// 纯函数：保存矩形所在显示器的可用区 `found` 缺失时怎么办。
+///
+/// - 找到 ⇒ 就用它（副屏的负坐标因此留在副屏）。
+/// - 找不到且窗口是**最大化**态 ⇒ 回落到主屏可用区 `primary`：最大化几何
+///   交给窗口管理器定，而 WM 会按落点挑屏，落点留在已拔除的副屏上就会把
+///   窗口最大化到不存在的屏幕（肉眼无窗口、无任何提示），所以必须先回落。
+/// - 找不到且窗口非最大化 ⇒ 不夹、原坐标恢复（T-FIX-2019200 的既定口径，
+///   绝不把副屏坐标推回主屏），由调用方响亮记日志。
+#[must_use]
+pub fn resolve_restore_area(
+    found: Option<PhysicalArea>,
+    primary: Option<PhysicalArea>,
+    maximized: bool,
+) -> RestoreArea {
+    match found {
+        Some(area) => RestoreArea {
+            area: Some(area),
+            off_screen: false,
+        },
+        None => RestoreArea {
+            area: if maximized { primary } else { None },
+            off_screen: true,
+        },
+    }
+}
+
 /// 纯函数：把**保存的**物理几何折成恢复时的逻辑几何。
 ///
 /// - 尺寸除以**保存时**的缩放比 ⇒ 显示器 DPI 变了，窗口的逻辑大小不变；
@@ -814,5 +850,61 @@ mod tests {
             (without_menu.0 as u32, without_menu.1 as u32),
             "window frame must use bMenu=0; got native-menu-sized frame"
         );
+    }
+
+    const MAIN_SCREEN: PhysicalArea = PhysicalArea {
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1040,
+    };
+
+    /// T-FIX-2019272 F3：最大化存档落在已拔除的副屏上 ⇒ 先回落到主屏可用区，
+    /// 夹取后的落点必须完全在主屏工作区内（否则 WM 会把窗口最大化到不存在的屏）。
+    #[test]
+    fn maximized_off_screen_falls_back_to_primary_work_area() {
+        let resolved = resolve_restore_area(None, Some(MAIN_SCREEN), true);
+        assert!(resolved.off_screen, "离屏必须响亮，不能静默采用存档坐标");
+        assert_eq!(resolved.area, Some(MAIN_SCREEN));
+        let placement =
+            plan_restored_placement((1600, 900), (-1900, 40), Some(1.0), 1.0, resolved.area);
+        assert!(placement.clamped);
+        assert!(placement.pos.0 >= 0.0 && placement.pos.0 + placement.size.0 <= 1920.0);
+        assert!(placement.pos.1 >= 0.0 && placement.pos.1 + placement.size.1 <= 1040.0);
+    }
+
+    /// 最大化存档本来就在某台显示器上 ⇒ 用那台屏自己的可用区，不改写落点
+    /// （副屏的负坐标照旧留在副屏）。
+    #[test]
+    fn maximized_on_screen_keeps_its_own_display() {
+        let resolved = resolve_restore_area(Some(LEFT_SCREEN), Some(MAIN_SCREEN), true);
+        assert!(!resolved.off_screen);
+        assert_eq!(resolved.area, Some(LEFT_SCREEN));
+        let placement =
+            plan_restored_placement((1600, 900), (-1900, 40), Some(1.0), 1.0, resolved.area);
+        assert!(!placement.clamped);
+        assert_eq!(placement.pos, (-1900.0, 40.0));
+    }
+
+    /// 连主屏可用区都读不到（无显示器信息）⇒ 没有可回落区域，但仍须响亮
+    /// 记离屏，不能假装找到。
+    #[test]
+    fn maximized_without_any_area_is_still_reported() {
+        let resolved = resolve_restore_area(None, None, true);
+        assert!(resolved.off_screen);
+        assert_eq!(resolved.area, None);
+    }
+
+    /// 非最大化沿用 T-FIX-2019200 口径：找不到显示器就**不夹**，位置原样
+    /// 保留（副屏负坐标不推回主屏），只响亮记日志。
+    #[test]
+    fn windowed_off_screen_keeps_saved_position() {
+        let resolved = resolve_restore_area(None, Some(MAIN_SCREEN), false);
+        assert!(resolved.off_screen);
+        assert_eq!(resolved.area, None);
+        let placement =
+            plan_restored_placement((1600, 900), (-1900, 40), Some(1.0), 1.0, resolved.area);
+        assert!(!placement.clamped);
+        assert_eq!(placement.pos, (-1900.0, 40.0));
     }
 }
