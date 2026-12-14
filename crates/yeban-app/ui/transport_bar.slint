@@ -631,6 +631,8 @@ export component TransportHeaderBar inherits Rectangle {
     // ⭐ T-FIX-2015994：录音前风险提示（由 MainWindow 传入）。
     in property <bool> record-risk-warning-visible: false;
     in property <string> record-risk-warning-text: "";
+    in property <bool> record-risk-warning-dismissible: false;
+    callback dismiss-record-risk-warning();
     in-out property <int> count-in-bars: 0;
     callback cycle-count-in();
     in-out property <bool> input-monitor-enabled: false;
@@ -1203,9 +1205,13 @@ export component TransportHeaderBar inherits Rectangle {
                     }
 
                     // ⭐ T-FIX-2015994：录音前风险提示（文本已由 host.rs 用 trf! 译好）。
+                    // ⭐ T-FIX-2019611：xrun 横幅带「忽略」出口（本会话静音，计数
+                    // 照常累计、状态行照常可查）；其余风险不挂忽略。
                     if root.record-risk-warning-visible : Rectangle {
                         height: 24px;
-                        width: risk_warning_label.width + 16px;
+                        width: risk_warning_label.width
+                            + (root.record-risk-warning-dismissible
+                                ? risk_warning_dismiss_label.width + 30px : 16px);
                         border-radius: 3px;
                         background: Tokens.record-red.with-alpha(0.18);
                         border-width: 1px;
@@ -1219,6 +1225,40 @@ export component TransportHeaderBar inherits Rectangle {
                             height: parent.height;
                             vertical-alignment: center;
                             text: root.record-risk-warning-text;
+                            color: Tokens.skin-text-strong;
+                            font-size: 11px;
+                        }
+                        if root.record-risk-warning-dismissible : Rectangle {
+                            x: risk_warning_label.width + 14px;
+                            y: 3px;
+                            width: risk_warning_dismiss_label.width + 12px;
+                            height: 18px;
+                            border-radius: 3px;
+                            background: risk_warning_dismiss_touch.has-hover
+                                ? Tokens.record-red.with-alpha(0.35) : transparent;
+                            border-width: 1px;
+                            border-color: Tokens.record-red;
+                            accessible-role: button;
+                            accessible-id: "transport-record-risk-warning-dismiss";
+                            accessible-label: @tr("忽略录音风险提示（本会话）");
+                            accessible-action-default => { root.dismiss-record-risk-warning(); }
+                            risk_warning_dismiss_touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.dismiss-record-risk-warning(); }
+                            }
+                            TooltipBubble {
+                                text: @tr("忽略录音风险提示（本会话）");
+                                is-visible: risk_warning_dismiss_touch.has-hover;
+                            }
+                        }
+                        // 标签常驻只为量宽（父宽表达式引用）；不可忽略时不显示。
+                        risk_warning_dismiss_label := Text {
+                            visible: root.record-risk-warning-dismissible;
+                            x: risk_warning_label.width + 20px;
+                            y: 3px;
+                            height: 18px;
+                            vertical-alignment: center;
+                            text: @tr("忽略");
                             color: Tokens.skin-text-strong;
                             font-size: 11px;
                         }

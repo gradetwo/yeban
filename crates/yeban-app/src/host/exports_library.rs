@@ -1282,6 +1282,8 @@ pub(super) struct SoundLibraryAsyncSlot {
     pub(super) installed_progress: Option<crate::sound_library::InstalledScanProgressOwned>,
     /// 最近一次**当前代号**的扫描结局（δ 结果），由 UI 线程排空；
     pub(super) installed_outcome: Option<(u64, Result<Option<SoundInstalledSnapshot>, String>)>,
+    /// ⭐ `T-FIX-2019609`：后台「可用内置包」算完，排空时重播目录标记。
+    pub(super) usable_packs_dirty: bool,
 }
 
 /// 一次 SFZ Doctor 体检进度采样（T-FIX-628：跨线程槽里的体检进度载体 ——
@@ -2780,8 +2782,7 @@ pub(super) fn publish_sound_catalog(
         .iter()
         .filter_map(|id| id.strip_prefix("user:"))
         .collect();
-    let usable_builtin =
-        crate::missing_sounds::usable_builtin_pack_ids_shared(crate::sfz_load::SfzRoots::none());
+    let usable_builtin = crate::missing_sounds::usable_builtin_pack_ids_nonblocking();
     let mut display: Vec<(&crate::sound_library::CatalogPack, bool)> =
         Vec::with_capacity(catalog.packs.len());
     for pack in &catalog.packs {
@@ -2852,7 +2853,9 @@ pub(super) fn builtin_catalog()
 
 /// 只重算可下载列表的「已安装」标记（安装 / 删除后调用；目录本身
 pub(super) fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
-    crate::missing_sounds::invalidate_usable_pack_cache();
+    // T-FIX-2019609：不在这里失效缓存——失效后同步重算正是打开冻结的来源。
+    // 改盘的下载结局 / 删除完成显式失效；这里只做非阻塞读数，冷读数
+    // 后台算完经唤醒重播。
     let ids: Vec<String> = ui
         .get_sound_pack_ids()
         .iter()
@@ -2866,8 +2869,7 @@ pub(super) fn refresh_sound_pack_installed_flags(ui: &MainWindow) {
         .iter()
         .filter_map(|id| id.strip_prefix("user:"))
         .collect();
-    let usable_builtin =
-        crate::missing_sounds::usable_builtin_pack_ids_shared(crate::sfz_load::SfzRoots::none());
+    let usable_builtin = crate::missing_sounds::usable_builtin_pack_ids_nonblocking();
     let flags: Vec<bool> = ids
         .iter()
         .map(|id| usable_builtin.contains(id.as_str()) || installed_user_ids.contains(id.as_str()))
@@ -4757,6 +4759,17 @@ pub(super) fn wire_sound_library_dialog_inner(
     catalog_source: SoundCatalogHook,
 ) {
     let state = SoundLibraryAsyncState::default();
+    {
+        // T-FIX-2019609：冷缓存标记先以空集播出，后台算完唤醒排空重播。
+        let weak = ui.as_weak();
+        let state = state.clone();
+        crate::missing_sounds::set_usable_packs_wake_hook(std::sync::Arc::new(move || {
+            state.lock().usable_packs_dirty = true;
+            let _ = weak.upgrade_in_event_loop(|ui| {
+                ui.invoke_sound_library_drain_requested();
+            });
+        }));
+    }
     let last_catalog: std::rc::Rc<std::cell::RefCell<Option<crate::sound_library::Catalog>>> =
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let last_installed: std::rc::Rc<std::cell::RefCell<Option<SoundInstalledSnapshot>>> =
@@ -5350,6 +5363,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                         if let Some(snapshot) = removed {
                             publish_sound_installed_snapshot(&ui, &snapshot);
                         }
+                        crate::missing_sounds::invalidate_usable_pack_cache();
                         request_installed_refresh(&ui, &state_done, &installed_scan_done);
                         refresh_sound_pack_installed_flags(&ui);
                     },
@@ -5545,6 +5559,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                 doctor_progress,
                 installed_progress,
                 installed_outcome,
+                usable_packs_dirty,
                 paused,
             ) = {
                 let mut slot = state.lock();
@@ -5556,6 +5571,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                     slot.doctor_progress.take(),
                     slot.installed_progress.take(),
                     slot.installed_outcome.take(),
+                    std::mem::take(&mut slot.usable_packs_dirty),
                     slot.paused,
                 )
             };
@@ -5633,6 +5649,7 @@ pub(super) fn wire_sound_library_dialog_inner(
                 ui.set_smart_download_outcome(ui.get_sound_library_status());
                 ui.set_smart_download_outcome_is_error(ui.get_sound_library_status_is_error());
                 crate::sound_library::invalidate_staged_part_lens_cache();
+                crate::missing_sounds::invalidate_usable_pack_cache();
                 request_installed_refresh(&ui, &state, &installed_scan);
                 refresh_sound_pack_installed_flags(&ui);
                 if installed_ok {
@@ -5718,6 +5735,11 @@ pub(super) fn wire_sound_library_dialog_inner(
                         ui.set_sound_library_status_is_error(true);
                     }
                 }
+            }
+            if usable_packs_dirty && let Some(catalog) = last_catalog.borrow().clone() {
+                // T-FIX-2019609：后台可用包集合算完，标记增量填充。
+                let filter = ui.get_sound_library_search().to_string();
+                publish_sound_catalog(&ui, &catalog, &filter);
             }
         });
     }

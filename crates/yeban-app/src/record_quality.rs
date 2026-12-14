@@ -49,6 +49,24 @@ pub fn record_risk(signals: RecordRiskSignals) -> Option<RecordRisk> {
     }
 }
 
+/// ⭐ T-FIX-2019611：xrun 横幅本会话静音是否仍生效。
+///
+/// `muted_at` 是用户点「忽略」时的累计 xrun 读数。静音只压横幅，计数照常
+/// 累计、状态行照常可查。**再提醒策略**：累计涨到忽略时读数的两倍、且至少
+/// 再涨 100 次（取较大者）时横幅回来——虚拟声卡那种持续欠载不会每涨几十次
+/// 就重新刷屏，显著恶化也不会被永久吞掉。计数回落到忽略读数以下（引擎
+/// 重启清零）视为旧静音失效，新欠载重新提示。
+pub fn xrun_banner_muted(muted_at: Option<u64>, cumulative_xrun: u64) -> bool {
+    let Some(muted_at) = muted_at.filter(|at| *at > 0) else {
+        return false;
+    };
+    if cumulative_xrun < muted_at {
+        return false;
+    }
+    let remind_at = muted_at.saturating_mul(2).max(muted_at.saturating_add(100));
+    cumulative_xrun < remind_at
+}
+
 /// 推荐下一档缓冲区：取 `AUDIO_BUFFER_SIZE_OPTIONS` 中比当前大的最小档；
 /// 当前已是最大档（或超过最大档）时返回 `None`（无更大档可推荐）。
 pub fn recommend_buffer_frames(current_frames: u32) -> Option<u32> {
@@ -169,6 +187,23 @@ mod tests {
             }),
             None
         );
+    }
+
+    #[test]
+    fn xrun_banner_mute_holds_until_significant_growth() {
+        // 未忽略 / 忽略时读数为 0：不静音。
+        assert!(!xrun_banner_muted(None, 429));
+        assert!(!xrun_banner_muted(Some(0), 429));
+        // 实机形状：429 忽略后 731 仍静音，涨到两倍（858）再提醒。
+        assert!(xrun_banner_muted(Some(429), 429));
+        assert!(xrun_banner_muted(Some(429), 731));
+        assert!(!xrun_banner_muted(Some(429), 858));
+        assert!(!xrun_banner_muted(Some(429), 1021));
+        // 小读数至少再涨 100 次才回来（1→2 不是显著增长）。
+        assert!(xrun_banner_muted(Some(1), 100));
+        assert!(!xrun_banner_muted(Some(1), 101));
+        // 引擎重启计数清零：旧静音失效。
+        assert!(!xrun_banner_muted(Some(429), 3));
     }
 
     #[test]

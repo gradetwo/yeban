@@ -6407,3 +6407,10 @@ msgstr " (partial download kept; retry will resume)"
 # --- status_bar.slint (T-FIX-2019584) ---
 msgid "空格 播放/暂停 · 1–5 工具 · 快捷键速查见帮助菜单"
 msgstr "Space play/pause · 1–5 tools · shortcuts in the Help menu"
+
+# --- transport_bar.slint (T-FIX-2019611) ---
+msgid "忽略"
+msgstr "Ignore"
+
+msgid "忽略录音风险提示（本会话）"
+msgstr "Ignore the recording-risk warning (this session)"

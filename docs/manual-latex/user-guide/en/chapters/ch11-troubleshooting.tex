@@ -421,6 +421,12 @@ Bluetooth headphones and headphone plug/unplug go through the same endpoint watc
 
 The MIDI output port has its own presence watch on the same principle: The port is checked for presence every 3 seconds: when it disappears the app disconnects it and stops the clock, and when the device returns it reconnects automatically. If the device is absent at startup, the error is reported once and not retried, so refresh and reselect manually once the device appears.
 
+\section{Sleep, lock screen and system sessions}
+
+No forced save before sleep: the app subscribes to no power event --- the code handles neither \texttt{WM\_POWERBROADCAST} nor \texttt{PBT\_APM*}, there is no logind \texttt{PrepareForSleep} on Linux and no \texttt{NSWorkspace} sleep notification on macOS. System sleep or hibernation therefore triggers no save and does not safeguard your unsaved changes; to be safe, save before you leave (Cmd/Ctrl+S). The autosave interval and its seven skip gates are described in chapter~\ref{ch:projects}: nothing is written or paused especially for sleep, and after waking the same interval and gates apply, so a nap never adds an extra draft.
+
+Locking and unlocking trigger nothing either: the code handles neither Windows \texttt{WTS\_SESSION\_LOCK} nor macOS session-switch notifications, so locking never pauses playback or stops a recording, and unlocking never reopens the audio device, revalidates the project or writes a draft. Whether sound keeps playing while locked is up to the system still delivering audio; a device that really fails still goes through the endpoint watch and WASAPI reopen paths of the previous section.
+
 \section{Error prompts, toast banners and warning receipts}
 
 The toast banner at the upper right (54px from the top of the window) is the single carrier for errors and notices. Error-level banners stay until you close them manually with $\times$; non-error notices disappear automatically after 4 seconds. There is no separate warning level: a warning either looks like information (gone after 4 seconds) or is raised to a persistent error banner. The banner is 310px wide, 480px when it carries an action button, and longer text is truncated; the full text is in the copy-details button and stderr; it is written to the system clipboard only after you click copy details. The four action buttons are copy details, open MIDI settings, locate playhead and open stems folder, each shown only in its own situation.

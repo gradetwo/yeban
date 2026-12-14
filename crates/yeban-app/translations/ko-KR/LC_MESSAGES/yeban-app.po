@@ -6406,3 +6406,10 @@ msgstr "(부분 다운로드가 보관되어 다시 시도하면 이어받습니
 # --- status_bar.slint (T-FIX-2019584) ---
 msgid "空格 播放/暂停 · 1–5 工具 · 快捷键速查见帮助菜单"
 msgstr "Space 재생/일시정지 · 1–5 도구 · 단축키는 도움말 메뉴"
+
+# --- transport_bar.slint (T-FIX-2019611) ---
+msgid "忽略"
+msgstr "무시"
+
+msgid "忽略录音风险提示（本会话）"
+msgstr "녹음 위험 경고 무시(이 세션)"

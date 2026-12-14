@@ -6406,3 +6406,10 @@ msgstr " (download parcial mantido; a nova tentativa continuará)"
 # --- status_bar.slint (T-FIX-2019584) ---
 msgid "空格 播放/暂停 · 1–5 工具 · 快捷键速查见帮助菜单"
 msgstr "Espaço reproduzir/pausar · ferramentas 1–5 · atalhos no menu Ajuda"
+
+# --- transport_bar.slint (T-FIX-2019611) ---
+msgid "忽略"
+msgstr "Ignorar"
+
+msgid "忽略录音风险提示（本会话）"
+msgstr "Ignorar o aviso de risco de gravação (esta sessão)"

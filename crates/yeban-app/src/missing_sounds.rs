@@ -444,8 +444,94 @@ struct UsablePacksCache {
 }
 
 static USABLE_PACKS_CACHE: std::sync::Mutex<Option<UsablePacksCache>> = std::sync::Mutex::new(None);
+const USABLE_PACKS_TTL: std::time::Duration = std::time::Duration::from_secs(2);
 static USABLE_PACKS_REFRESH_IN_FLIGHT: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+
+/// 后台算完「可用内置包」后的唤醒钩子（T-FIX-2019609）：音源管理面板注册它，
+/// 冷缓存先以空标记播出、算完再经排空重播，标记增量填充而不是冻住首帧。
+pub type UsablePacksWakeHook = std::sync::Arc<dyn Fn() + Send + Sync>;
+static USABLE_PACKS_WAKE: std::sync::Mutex<Option<UsablePacksWakeHook>> =
+    std::sync::Mutex::new(None);
+
+/// 注册后台计算完成后的唤醒钩子（后注册者覆盖先注册者；生产只有一个面板）。
+pub fn set_usable_packs_wake_hook(hook: UsablePacksWakeHook) {
+    let mut guard = USABLE_PACKS_WAKE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    *guard = Some(hook);
+}
+
+fn wake_usable_packs() {
+    let hook = USABLE_PACKS_WAKE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    if let Some(hook) = hook {
+        hook();
+    }
+}
+
+/// 在后台线程重算「可用内置包」并写入缓存（单飞；已在飞时直接返回）。
+/// 算完唤醒已注册的面板排空。线程启动失败响亮记日志，绝不静默。
+fn spawn_usable_packs_refresh(library_root: std::path::PathBuf) {
+    if USABLE_PACKS_REFRESH_IN_FLIGHT
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Acquire,
+        )
+        .is_err()
+    {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("yeban-usable-packs".to_owned())
+        .spawn(move || {
+            struct ResetGuard;
+            impl Drop for ResetGuard {
+                fn drop(&mut self) {
+                    USABLE_PACKS_REFRESH_IN_FLIGHT
+                        .store(false, std::sync::atomic::Ordering::Release);
+                }
+            }
+            let _reset = ResetGuard;
+            let stamp = crate::samples::stamp_signature();
+            let bg_now = std::time::Instant::now();
+            let key = (library_root.clone(), stamp);
+            {
+                let mut guard = USABLE_PACKS_CACHE
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Some(cached) = guard.as_mut()
+                    && cached.key == key
+                {
+                    cached.checked_at = bg_now;
+                    return;
+                }
+            }
+            let fresh = std::sync::Arc::new(compute_usable_builtin_pack_ids(
+                &library_root,
+                SfzRoots::none(),
+            ));
+            {
+                let mut guard = USABLE_PACKS_CACHE
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                *guard = Some(UsablePacksCache {
+                    key,
+                    checked_at: bg_now,
+                    ids: fresh,
+                });
+            }
+            wake_usable_packs();
+        });
+    if let Err(error) = spawned {
+        USABLE_PACKS_REFRESH_IN_FLIGHT.store(false, std::sync::atomic::Ordering::Release);
+        eprintln!("[yeban-app] 可用音源包后台扫描线程启动失败：{error}");
+    }
+}
 
 /// 安装或删除音源包后主动清掉“已可用内置包”缓存，保证下一次查询立即反映最新磁盘状态。
 pub fn invalidate_usable_pack_cache() {
@@ -467,7 +553,7 @@ pub fn is_builtin_pack_usable(pack_id: &str) -> bool {
 pub fn usable_builtin_pack_ids_shared(
     roots: SfzRoots<'_>,
 ) -> std::sync::Arc<std::collections::HashSet<String>> {
-    const STAT_TTL: std::time::Duration = std::time::Duration::from_secs(2);
+    const STAT_TTL: std::time::Duration = USABLE_PACKS_TTL;
     let library_root = roots
         .library_root
         .map(std::path::Path::to_path_buf)
@@ -484,59 +570,8 @@ pub fn usable_builtin_pack_ids_shared(
             let ids = std::sync::Arc::clone(&cached.ids);
             let stale = now.duration_since(cached.checked_at) >= STAT_TTL;
             drop(guard);
-            if stale
-                && USABLE_PACKS_REFRESH_IN_FLIGHT
-                    .compare_exchange(
-                        false,
-                        true,
-                        std::sync::atomic::Ordering::AcqRel,
-                        std::sync::atomic::Ordering::Acquire,
-                    )
-                    .is_ok()
-            {
-                let bg_root = library_root;
-                let spawned = std::thread::Builder::new()
-                    .name("yeban-usable-packs".to_owned())
-                    .spawn(move || {
-                        struct ResetGuard;
-                        impl Drop for ResetGuard {
-                            fn drop(&mut self) {
-                                USABLE_PACKS_REFRESH_IN_FLIGHT
-                                    .store(false, std::sync::atomic::Ordering::Release);
-                            }
-                        }
-                        let _reset = ResetGuard;
-                        let stamp = crate::samples::stamp_signature();
-                        let bg_now = std::time::Instant::now();
-                        let key = (bg_root.clone(), stamp);
-                        {
-                            let mut guard = USABLE_PACKS_CACHE
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner);
-                            if let Some(cached) = guard.as_mut()
-                                && cached.key == key
-                            {
-                                cached.checked_at = bg_now;
-                                return;
-                            }
-                        }
-                        let fresh = std::sync::Arc::new(compute_usable_builtin_pack_ids(
-                            &bg_root,
-                            SfzRoots::none(),
-                        ));
-                        let mut guard = USABLE_PACKS_CACHE
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        *guard = Some(UsablePacksCache {
-                            key,
-                            checked_at: bg_now,
-                            ids: fresh,
-                        });
-                    });
-                if spawned.is_err() {
-                    USABLE_PACKS_REFRESH_IN_FLIGHT
-                        .store(false, std::sync::atomic::Ordering::Release);
-                }
+            if stale {
+                spawn_usable_packs_refresh(library_root);
             }
             return ids;
         }
@@ -555,6 +590,43 @@ pub fn usable_builtin_pack_ids_shared(
         return ids;
     }
     std::sync::Arc::new(compute_usable_builtin_pack_ids(&library_root, roots))
+}
+
+/// 非阻塞读数（T-FIX-2019609）：给 UI 发布路径用，**绝不在调用线程同步扫描**。
+/// 有缓存（新旧皆可）立即返回，过期则后台刷新；冷缓存返回空集并后台计算，
+/// 算完经 [`set_usable_packs_wake_hook`] 唤醒面板重播（标记增量填充）。
+/// 决策路径（智能下载计划等）仍走 [`usable_builtin_pack_ids_shared`] 的同步语义，
+/// 不得拿这里的冷空集误判已装包需要重下。
+#[must_use]
+pub fn usable_builtin_pack_ids_nonblocking() -> std::sync::Arc<std::collections::HashSet<String>> {
+    let library_root = crate::samples::library_root();
+    let now = std::time::Instant::now();
+    let cached = {
+        let guard = USABLE_PACKS_CACHE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard
+            .as_ref()
+            .filter(|cached| cached.key.0 == library_root)
+            .map(|cached| {
+                (
+                    std::sync::Arc::clone(&cached.ids),
+                    now.duration_since(cached.checked_at) >= USABLE_PACKS_TTL,
+                )
+            })
+    };
+    match cached {
+        Some((ids, stale)) => {
+            if stale {
+                spawn_usable_packs_refresh(library_root);
+            }
+            ids
+        }
+        None => {
+            spawn_usable_packs_refresh(library_root);
+            std::sync::Arc::new(std::collections::HashSet::new())
+        }
+    }
 }
 
 /// 一次性批量计算当前本机“已完整可用”的内置包 ID 集合（单次 `ScanIndex` + 短 TTL 缓存）。

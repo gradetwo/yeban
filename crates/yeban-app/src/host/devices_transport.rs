@@ -4629,12 +4629,20 @@ pub(super) struct RecordControl {
     pub(super) record_starting: std::cell::Cell<bool>,
     /// ⭐ T-FIX-2016001：延一帧真正起录，让“正在启动录音…”先画出来。
     pub(super) record_start_timer: crate::ui_scheduler::UiTimer,
+    /// ⭐ T-FIX-2019611：最近一次空闲 tick 读到的累计 xrun（点「忽略」时作静音锚点）。
+    pub(super) record_risk_last_xrun: std::cell::Cell<u64>,
+    /// ⭐ T-FIX-2019611：xrun 横幅本会话静音锚点（忽略时的累计读数；`None` 未忽略）。
+    pub(super) record_risk_xrun_muted_at: std::cell::Cell<Option<u64>>,
 }
 
 /// 录音风险提示**只在内容真的变了**才写两个 Slint 属性。
 /// 100 ms 的 `live_timer` 空闲时每拍都会重估风险，原来无条件写（`visible=false` + 空文本）
 /// 会白白让整窗失效一次 ⇒ 约 10 Hz 的空闲自主重绘（`ISS-MXG2BLUQ-41D9CB`）。
-pub(super) fn publish_record_risk_warning(ui: &MainWindow, warning: Option<slint::SharedString>) {
+pub(super) fn publish_record_risk_warning(
+    ui: &MainWindow,
+    warning: Option<slint::SharedString>,
+    dismissible: bool,
+) {
     let visible = warning.is_some();
     if ui.get_record_risk_warning_visible() != visible {
         ui.set_record_risk_warning_visible(visible);
@@ -4642,6 +4650,11 @@ pub(super) fn publish_record_risk_warning(ui: &MainWindow, warning: Option<slint
     let text = warning.unwrap_or_default();
     if ui.get_record_risk_warning_text() != text {
         ui.set_record_risk_warning_text(text);
+    }
+    // ⭐ T-FIX-2019611：「忽略」出口只挂 xrun 横幅（其余风险无静音语义）。
+    let dismissible = visible && dismissible;
+    if ui.get_record_risk_warning_dismissible() != dismissible {
+        ui.set_record_risk_warning_dismissible(dismissible);
     }
 }
 
@@ -4699,6 +4712,7 @@ impl RecordControl {
         // ⭐ T-FIX-2015994：录音中不显示录音前风险提示（起录即视为已接受当前风险）。
         ui.set_record_risk_warning_visible(false);
         ui.set_record_risk_warning_text("".into());
+        ui.set_record_risk_warning_dismissible(false);
         let count_in_visible = live.count_in_visible();
         ui.set_record_count_in_visible(count_in_visible);
         let recording_visible = !count_in_visible && live.capture_open;
@@ -4730,19 +4744,26 @@ impl RecordControl {
     /// 引擎正忙时跳过本 tick（下 tick 再估），⛔ 不阻塞、不 panic。
     pub(super) fn refresh_record_risk_warning(&self, ui: &MainWindow) {
         let Some(engine) = &self.engine else {
-            publish_record_risk_warning(ui, None);
+            publish_record_risk_warning(ui, None, false);
             return;
         };
         let Ok(engine) = engine.try_borrow() else {
             return;
         };
         let cumulative_xrun = engine.engine_stats().map_or(0, |stats| stats.xrun_count);
+        self.record_risk_last_xrun.set(cumulative_xrun);
         let rt_probe_failed = matches!(
             engine.device_rt_priority().map(|report| report.outcome),
             Some(yeban_engine::rt_priority::RtPriorityOutcome::Failed)
         );
-        let risk = crate::record_quality::record_risk(crate::record_quality::RecordRiskSignals {
+        // ⭐ T-FIX-2019611：xrun 横幅被本会话忽略且未显著增长时，只压这一条；
+        // 计数照常累计、状态行照常可查，其余风险照常按优先级露出。
+        let xrun_muted = crate::record_quality::xrun_banner_muted(
+            self.record_risk_xrun_muted_at.get(),
             cumulative_xrun,
+        );
+        let risk = crate::record_quality::record_risk(crate::record_quality::RecordRiskSignals {
+            cumulative_xrun: if xrun_muted { 0 } else { cumulative_xrun },
             cpal_realtime_enabled: yeban_engine::rt_priority::CPAL_REALTIME_ENABLED,
             rt_probe_failed,
         });
@@ -4757,22 +4778,36 @@ impl RecordControl {
                         )
                         .into(),
                     ),
+                    true,
                 );
             }
             Some(crate::record_quality::RecordRisk::RealtimeDisabled) => {
                 publish_record_risk_warning(
                     ui,
                     Some(crate::tr!("录音风险：实时优先级未开启，录音可能出现缺口").into()),
+                    false,
                 );
             }
             Some(crate::record_quality::RecordRisk::RtProbeFailed) => {
                 publish_record_risk_warning(
                     ui,
                     Some(crate::tr!("录音风险：实时优先级设置失败，录音可能出现缺口").into()),
+                    false,
                 );
             }
-            None => publish_record_risk_warning(ui, None),
+            None => publish_record_risk_warning(ui, None, false),
         }
+    }
+
+    /// ⭐ **T-FIX-2019611**：忽略 xrun 横幅（本会话静音）。锚点取最近一拍的
+    /// 累计读数；显著增长后再提醒的口径见 `record_quality::xrun_banner_muted`。
+    pub(super) fn dismiss_record_risk_warning(&self) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        self.record_risk_xrun_muted_at
+            .set(Some(self.record_risk_last_xrun.get()));
+        self.refresh_record_risk_warning(&ui);
     }
 
     /// ⭐ **T-FIX-1909**：停录/起录失败时清掉 live 状态，⛔ 不让上一段的读数留在屏幕上。
@@ -4788,6 +4823,7 @@ impl RecordControl {
         // ⭐ T-FIX-2015994：风险提示也是 live 状态，随停录清掉（下一空闲 tick 重估）。
         ui.set_record_risk_warning_visible(false);
         ui.set_record_risk_warning_text("".into());
+        ui.set_record_risk_warning_dismissible(false);
     }
 
     /// 录音中 ⇒ 停录并**启动后台落盘**；没在录 ⇒ 什么都不做。返回是否真的结束了一条 take。
@@ -6010,6 +6046,8 @@ pub(super) fn install_record_control(
         live_ui_active: std::cell::Cell::new(false),
         record_starting: std::cell::Cell::new(false),
         record_start_timer: crate::ui_scheduler::UiTimer::default(),
+        record_risk_last_xrun: std::cell::Cell::new(0),
+        record_risk_xrun_muted_at: std::cell::Cell::new(None),
     });
     *control.self_weak.borrow_mut() = Rc::downgrade(&control);
     RECORD_CONTROL_FOR_ARM.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&control)));
@@ -6038,6 +6076,8 @@ pub(super) fn install_record_control(
     );
     let toggle = Rc::clone(&control);
     ui.on_toggle_record(move || toggle.toggle());
+    let dismiss = Rc::clone(&control);
+    ui.on_dismiss_record_risk_warning(move || dismiss.dismiss_record_risk_warning());
     TRANSPORT_RECORD_CONTROL.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&control)));
     (recorder, control)
 }
