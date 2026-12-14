@@ -59,7 +59,7 @@ La liste complète des commutateurs et les codes de sortie proviennent de \textt
 chapitre est un guide, pas un remplacement. Entrées communes:
 
 \begin{description}
-  \item[\texttt{--open <path>}] Ouvrir directement un projet donné (GUI ou lot).
+  \item[\texttt{--open <path>}] Ouvrir directement un projet donné (GUI ou lot). Mettez le chemin entre guillemets du shell s'il contient des espaces (les chemins relatifs sont résolus par rapport au répertoire courant ; les chemins Unicode légaux sont pris en charge).
   \item[\texttt{<chemin>.yeban}] Un chemin nu équivaut à \texttt{--open} : il doit pointer vers un fichier existant, et donner les deux est refusé.
   \item[\texttt{--export-wav}] Exporter le mixage complet (WAV/FLAC/MP3/OGG selon le suffixe) ; associez-le à \texttt{--wav-frames} pour fixer la durée de rendu en trames, à \texttt{--render-threads} pour contrôler le parallélisme du rendu hors ligne, ainsi qu'à \texttt{--loudness-target}, \texttt{--true-peak-ceiling} et \texttt{--mastering-clipper} pour le mastering. Une cible manquée de plus de 0,5 LU échoue bruyamment et n'écrit aucun fichier ; lorsque le plafond de crête réelle limite le gain, ne pas atteindre la cible est attendu et l'export réussit avec un reçu indiquant \texttt{bound=TruePeakCeiling} — jamais une dégradation silencieuse.
   \item[\texttt{--export-stems <dir>}] Exporter les stems en parallèle avec le même moteur que l'outil MCP ; \texttt{--stems-track-ids} (liste d'ULID de pistes) limite l'export aux pistes indiquées, et \texttt{--render-threads} contrôle le parallélisme.

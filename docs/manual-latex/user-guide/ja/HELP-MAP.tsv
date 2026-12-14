@@ -1,6 +1,7 @@
 chapter	section	anchor
 01	インストールと初回起動	getting-started-install
 01	アンインストールと後片付け	getting-started-uninstall
+01	インストールのアップグレード	getting-started-upgrade
 01	ガイドツアー	getting-started-onboarding
 01	メニューバーとトランスポートバー	interface-transport
 01	アレンジエリア	interface-arrangement

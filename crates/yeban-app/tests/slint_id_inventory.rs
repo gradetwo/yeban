@@ -113,15 +113,17 @@ fn live_ids_exist_once_in_slint_and_once_in_the_registry() {
 
 #[test]
 fn unused_components_are_gone_while_their_live_hosts_survive() {
+    // 只钉**组件声明**的缺席：注释里提到被删组件的名字 (例如 tokens.slint 记录
+    // font-serif 为何整族删除) 是合法留档，不该把守卫判红 (T-FIX-2019373 F2)。
     for (name, source) in [
         ("ToastBanner", MODALS),
         ("UiSerifText", TOKENS),
         ("PortFixture", FIXTURE),
     ] {
         assert_eq!(
-            occurrences(source, name),
+            occurrences(source, &format!("export component {name} ")),
             0,
-            "{name} 零引用零实例化，必须已删除"
+            "{name} 零引用零实例化，必须已删除（声明不得复活）"
         );
     }
     // 活宿主不得被顺手删掉：内联 toast 节点、两个 Rust 根组件。

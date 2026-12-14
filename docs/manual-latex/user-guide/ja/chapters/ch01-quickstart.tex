@@ -44,7 +44,7 @@ A メロとサビの差が出ない、編曲が平坦に聞こえる & 『夜半
 
 \subsection{インストール方法を選ぶ}
 
-最も簡単なのは、\texttt{README.md} の Download 表にあるナイトリー installer です（\texttt{main} を追従し、署名はありません）：Windows x86\_64 用の MSI、macOS 用の DMG イメージ（Apple Silicon と Intel 各自）、Linux 用の DEB パッケージ（x86\_64 と arm64）があります。ポータブルな \texttt{.tar.gz} アーカイブと \texttt{SHA256SUMS} はナイトリーのリリースページにあります。
+最も簡単なのは、\texttt{README.md} の Download 表にあるナイトリー installer です（\texttt{main} を追従し、署名はありません）：Windows x86\_64 用の MSI、macOS 用の DMG イメージ（Apple Silicon と Intel 各自）、Linux 用の DEB パッケージ（x86\_64 と arm64）があります。ポータブルな \texttt{.tar.gz} アーカイブと \texttt{SHA256SUMS} はナイトリーのリリースページにあります。ポータブルとはインストール不要というだけで、データは自己完結していません：設定、サンプルライブラリ、デモキャッシュは引き続き \texttt{\%APPDATA\%\textbackslash yeban} に、波形キャッシュは \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} に書かれます（\texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} などの変数で変更可能）。展開したフォルダーを削除してもこれらのデータは消えません。清理リストは後述の「アンインストールと後片付け」にあります。
 
 \paragraph{ソースからビルドする} には Rust 1.100.1（\texttt{rust-toolchain.toml} で固定され、\texttt{rustup} が自動インストールします）、C++ コンパイラ、\texttt{libclang} が必要です（\texttt{vendor/signalsmith-stretch} が bindgen でバインディングを生成します）。Ubuntu/Debian では：
 
@@ -78,7 +78,7 @@ macOS ではまず \texttt{xcode-select --install} を実行し、その後 \tex
 
 ダブルクリックで開く挙動はプラットフォームで異なります。Linux（DEB）と macOS では \texttt{.yeban} ファイルをダブルクリックすると夜半で開きます（ファイル関連付けは第2章）。Windows の MSI は拡張子の関連付けを登録しないため、ダブルクリックでは夜半で開きません。アプリ内から開くか、手動で関連付けて裸のパスで起動してください。 ドラッグ＆ドロップも同じ分かれ方です。macOS では \texttt{.yeban} をそのままウィンドウへ落として開けます。Windows と Linux には今のところプロジェクト用の落とし先がなく、落としたプロジェクトは拒否されるか何も起きません（空のアレンジ面だけがオーディオと MIDI を受け付けます）。
 
-Windows の MSI は\textbf{すべてのユーザー}向け（\texttt{perMachine}、\texttt{Program Files\textbackslash Yeban} へインストール、管理者権限が必要）で、1 回のインストールでマシン全体が使えます。一方、設定\index{設定}は Windows のユーザーアカウントごとに 1 つ（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}）で、言語・テーマ・オーディオと MIDI のデバイス・MIDI 学習の割り当て・ウィンドウ配置はいずれもアカウントに従います。同じマシンでも別の Windows アカウントでサインインしたら、それぞれ設定し直してください。macOS と Linux でも設定は \texttt{\$HOME} 配下にアカウントごとに保存され、インストーラーには含まれません。
+Windows の MSI は\textbf{すべてのユーザー}向け（\texttt{perMachine}、\texttt{Program Files\textbackslash Yeban} へインストール、管理者権限が必要）で、1 回のインストールでマシン全体が使えます。一方、設定\index{設定}は Windows のユーザーアカウントごとに 1 つ（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}）で、言語・テーマ・オーディオと MIDI のデバイス・MIDI 学習の割り当て・ウィンドウ配置はいずれもアカウントに従います。同じマシンでも別の Windows アカウントでサインインしたら、それぞれ設定し直してください。macOS と Linux でも設定は \texttt{\$HOME} 配下にアカウントごとに保存され、インストーラーには含まれません。 インストールフォルダーは標準ユーザーには読み取り専用なので、そこへファイルを書かないでください（プロジェクト、書き出し、プリセットの置き場所ではありません）。ユーザーデータは \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} 配下に書かれます。
 
 署名のない MSI は Windows でまず SmartScreen に止められます。「Windows によって PC が保護されました」が表示されたら、「詳細情報」$\to$「実行」を選んで続行します。続いて \texttt{perMachine} インストールが UAC で管理者権限を求め、標準アカウントでは管理者パスワードの入力が必要です。どちらも署名の有無とインストール範囲によるもので、パッケージの破損ではありません。
 
@@ -86,7 +86,12 @@ Windows の MSI は\textbf{すべてのユーザー}向け（\texttt{perMachine}
 
 \subsection{アンインストールと後片付け}
 
-Windows では「設定」$\to$「アプリ」$\to$「インストールされているアプリ」から Yeban をアンインストールします（\texttt{perMachine} インストールは管理者権限が必要です）。削除されるのは \texttt{Program Files\textbackslash Yeban} とスタートメニューのショートカットだけで、\texttt{\%APPDATA\%\textbackslash yeban}（\texttt{settings.json}、\texttt{plugin-failures.json}）、\texttt{\%LOCALAPPDATA\%\textbackslash yeban} のキャッシュ、プロジェクトファイルは残るため、再インストールすると以前の設定が戻ります。完全に消すにはこの 2 つのフォルダーを手動で削除してください（削除前に \texttt{settings.json} をバックアップ）。プロジェクトはご自身が選んだフォルダーにあり、アンインストールで触られることはありません。
+Windows では「設定」$\to$「アプリ」$\to$「インストールされているアプリ」から Yeban をアンインストールします（\texttt{perMachine} インストールは管理者権限が必要です）。削除されるのは \texttt{Program Files\textbackslash Yeban} とスタートメニューのショートカットだけです。次はすべて残るため、再インストールすると以前の設定が戻ります：\texttt{\%APPDATA\%\textbackslash yeban} 配下の \texttt{settings.json}（\texttt{settings.json.lock} と \texttt{settings.json.corrupt-*} バックアップを含む）、\texttt{samples}（約 9.4 GiB のサンプルライブラリ）、\texttt{presets}（ユーザープリセット）、\texttt{templates}（プロジェクトテンプレート）、\texttt{demos}（\texttt{vst3-installers} を含むデモキャッシュ）、\texttt{plugin-failures.json}、そして \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} の波形キャッシュ。プロジェクトと \texttt{.yeban.autosave} はご自身が選んだフォルダーにあり、MSI が触ることはありません。完全に消すには \texttt{\%APPDATA\%\textbackslash yeban} と \texttt{\%LOCALAPPDATA\%\textbackslash yeban} の 2 つのフォルダーを手動で削除してください（削除前に \texttt{settings.json} と \texttt{templates} をバックアップ）。
+
+
+\subsection{インストールのアップグレード}
+
+新しい MSI を上書きインストールしても置き換わるのは \texttt{Program Files\textbackslash Yeban} とスタートメニューのショートカットだけです。設定、サンプルライブラリ、プリセット、テンプレート、デモキャッシュ、プロジェクトはすべて残ります（保持リストは前の小節を参照）。アップグレード前に \texttt{settings.json} と \texttt{templates} のバックアップをおすすめします。これはアプリケーション自体のアップグレードで、第 2 章のプロジェクトファイル形式のアップグレード（\texttt{schema\_version} / \texttt{min\_reader\_version}）とは別のものです。 同じバージョンの nightly も上書きインストールできます。現在のバージョンは 0.0.1 に固定されていますが、インストーラーは同バージョンのアップグレードインストールを許可しているため、同じく 0.0.1 の新しい nightly を入れる前にアンインストールする必要はありません。
 
 
 \subsection{初回起動とガイドツアー}
@@ -212,6 +217,7 @@ Cmd/Ctrl+T & 再生ヘッド位置で選択中のクリップを分割 \\
 \hline
 インストールと初回起動 & \texttt{getting-started-install} \\
 アンインストールと後片付け & \texttt{getting-started-uninstall} \\
+インストールのアップグレード & \texttt{getting-started-upgrade} \\
 ガイドツアー & \texttt{getting-started-onboarding} \\
 メニューバーとトランスポートバー & \texttt{interface-transport} \\
 アレンジエリア & \texttt{interface-arrangement} \\

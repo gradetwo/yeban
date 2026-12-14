@@ -71,6 +71,7 @@ pub fn wire_save_with_engine(
                         &ui,
                         &crate::save_action::SaveOutcome::Failed {
                             stage: crate::save_action::SaveStage::NoTarget,
+                            kind: crate::save_action::SaveFailureKind::Other,
                             message: "这个工程还没有磁盘落点，而本装配没有可用的文件对话框；\
                                       请在带对话框的窗口操作，或先用 `--save-as <path>` 指定落点"
                                 .to_owned(),
@@ -268,6 +269,7 @@ pub fn wire_save_with_engine(
                     Ok(presets) => Ok(presets),
                     Err(message) => Err(crate::save_action::SaveOutcome::Failed {
                         stage: crate::save_action::SaveStage::EmbeddedPresets,
+                        kind: crate::save_action::SaveFailureKind::Other,
                         message: format!("保存被拒：收集内嵌用户预设失败: {message}"),
                     }),
                 }
@@ -400,8 +402,7 @@ pub fn wire_save_with_engine(
         let Some(path) = normalize_save_target_with_notice(&ui, path) else {
             return;
         };
-        if current_target.as_deref() != Some(path.as_path())
-            && path.exists()
+        if save_as_needs_overwrite_confirmation(current_target.as_deref(), &path)
             && !picker_save_as.confirm_overwrite(&path)
         {
             return;
@@ -409,6 +410,18 @@ pub fn wire_save_with_engine(
         *chosen_save_as.borrow_mut() = Some(path);
         ui.invoke_save_project();
     });
+}
+
+/// **T-FIX-2019354**：另存为只保留宿主层一次覆盖确认。
+///
+/// `win_save_dialog` 已去掉 `OFN_OVERWRITEPROMPT` 和自带的 rfd 询问；这里返回
+/// `true` 时宿主层问一次，返回 `false` 时不问：目标不存在，或用户选回了当前
+/// 工程落点（零确认）。取消确认后调用方直接返回，不进入 `save_project`。
+pub(super) fn save_as_needs_overwrite_confirmation(
+    current_target: Option<&std::path::Path>,
+    path: &std::path::Path,
+) -> bool {
+    current_target != Some(path) && path.exists()
 }
 
 /// ⭐ T-FIX-2006516：构造「另存为」保存对话框请求（纯函数，单测与生产共用）。
@@ -437,7 +450,7 @@ pub(super) fn save_as_picker_request(
 mod save_picker_tests {
     use super::{
         default_project_file_name, default_project_save_dir_from, project_save_start_dir,
-        save_as_picker_request,
+        save_as_needs_overwrite_confirmation, save_as_picker_request,
     };
     use std::path::{Path, PathBuf};
 
@@ -477,6 +490,41 @@ mod save_picker_tests {
         let request = save_as_picker_request(Some(&target), "Untitled");
         assert_eq!(request.file_name.as_deref(), Some("MyProject.yeban"));
         assert_eq!(request.directory.as_deref(), Some(Path::new("work")));
+    }
+
+    #[test]
+    fn save_as_only_confirms_for_existing_non_current_target() {
+        let root = std::env::temp_dir().join(format!(
+            "yeban-save-overwrite-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let existing = root.join("existing.yeban");
+        let missing = root.join("missing.yeban");
+        std::fs::write(&existing, b"SENTINEL").unwrap();
+
+        assert!(
+            save_as_needs_overwrite_confirmation(None, &existing),
+            "目标已存在且不是当前落点：宿主层必须问一次"
+        );
+        assert!(
+            save_as_needs_overwrite_confirmation(Some(missing.as_path()), &existing),
+            "目标已存在且不是当前落点：即使当前落点不同也必须问一次"
+        );
+        assert!(
+            !save_as_needs_overwrite_confirmation(Some(existing.as_path()), &existing),
+            "选回当前落点：零确认"
+        );
+        assert!(
+            !save_as_needs_overwrite_confirmation(None, &missing),
+            "目标不存在：不问"
+        );
+
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -612,6 +660,113 @@ pub fn window_title_for_projection(ui: &MainWindow, project_title: &str) -> Stri
     }
 }
 
+/// 保存失败的状态栏文案（T-FIX-2019363）：原因原样带出，下一步按失败种类分流。
+/// `PermissionDenied` 只给目录可写指引（绝不误导成文件占用）；其余失败保留
+/// 关占用程序指引并补目录可写检查。九语与 `SaveError::PermissionDenied`
+/// 的 `Display` 同口径（`l9!` 内联词表）。
+#[must_use]
+pub(super) fn save_failure_status_text(
+    message: &str,
+    kind: crate::save_action::SaveFailureKind,
+    lang: crate::cli::Language,
+) -> String {
+    let template = match kind {
+        crate::save_action::SaveFailureKind::PermissionDenied => crate::l9!(
+            lang;
+            "保存失败：{} · 下一步：检查目标目录是否可写（受保护目录如 Program Files 无法写入），或用「另存为」换到用户可写目录（如「文档」或「下载」）再保存。";
+            "Save failed: {} · Next step: check that the target directory is writable (protected folders such as Program Files cannot be written to), or use Save As to switch to a user-writable folder (such as Documents or Downloads) and save again.";
+            "Échec de l’enregistrement : {} · Étape suivante : vérifiez que le dossier cible est inscriptible (les dossiers protégés comme Program Files ne le sont pas), ou utilisez Enregistrer sous pour choisir un dossier utilisateur inscriptible (Documents ou Téléchargements) et réessayez.";
+            "Error al guardar: {} · Siguiente paso: compruebe que la carpeta de destino sea escribible (las carpetas protegidas como Program Files no lo son) o use Guardar como para cambiar a una carpeta de usuario escribible (Documentos o Descargas) e inténtelo de nuevo.";
+            "Falha ao salvar: {} · Próximo passo: verifique se a pasta de destino permite gravação (pastas protegidas como Program Files não permitem) ou use Salvar como para trocar para uma pasta do usuário gravável (Documentos ou Downloads) e tente novamente.";
+            "保存に失敗しました：{} · 次の手順：保存先フォルダーが書き込み可能か確認してください（Program Files のような保護フォルダーには書き込めません）。または「名前を付けて保存」でユーザーが書き込めるフォルダー（ドキュメントやダウンロード）に変えて再保存してください。";
+            "저장에 실패했습니다: {} · 다음 단계: 대상 폴더에 쓰기 권한이 있는지 확인하세요(Program Files 같은 보호 폴더에는 쓸 수 없습니다). 또는 다른 이름으로 저장을 사용해 사용자가 쓸 수 있는 폴더(문서 또는 다운로드)로 바꿔 다시 저장하세요.";
+            "Не удалось сохранить: {} · Следующий шаг: проверьте, что целевая папка доступна для записи (в защищённые папки, например Program Files, записывать нельзя), или через «Сохранить как» выберите пользовательскую папку с правом записи (Документы или Загрузки) и повторите.";
+            "Speichern fehlgeschlagen: {} · Nächster Schritt: Prüfen Sie, ob der Zielordner beschreibbar ist (geschützte Ordner wie Program Files sind es nicht), oder wechseln Sie über Speichern unter in einen beschreibbaren Benutzerordner (Dokumente oder Downloads) und speichern Sie erneut."
+        ),
+        crate::save_action::SaveFailureKind::Other => crate::l9!(
+            lang;
+            "保存失败：{} · 下一步：先关掉可能占用这个文件的程序（同名工程/网盘同步）再按一次保存；如果还不行，检查目标目录是否可写，或用「另存为」换个名字、换到用户可写目录存。";
+            "Save failed: {} · Next step: close any program that may be holding this file (same-name project or cloud sync) and save again; if it still fails, check that the target directory is writable, or use Save As with a new name in a user-writable folder.";
+            "Échec de l’enregistrement : {} · Étape suivante : fermez tout programme susceptible d’utiliser ce fichier (projet homonyme ou synchronisation cloud) et réessayez ; si cela échoue encore, vérifiez que le dossier cible est inscriptible, ou utilisez Enregistrer sous avec un nouveau nom dans un dossier utilisateur inscriptible.";
+            "Error al guardar: {} · Siguiente paso: cierre cualquier programa que pueda estar usando este archivo (proyecto homónimo o sincronización en la nube) e inténtelo de nuevo; si sigue fallando, compruebe que la carpeta de destino sea escribible o use Guardar como con un nombre nuevo en una carpeta de usuario escribible.";
+            "Falha ao salvar: {} · Próximo passo: feche qualquer programa que possa estar usando este arquivo (projeto homônimo ou sincronização na nuvem) e tente de novo; se continuar falhando, verifique se a pasta de destino permite gravação ou use Salvar como com um novo nome em uma pasta do usuário gravável.";
+            "保存に失敗しました：{} · 次の手順：このファイルを使っている可能性のあるプログラム（同名プロジェクトやクラウド同期）を閉じて再保存してください。それでも失敗する場合は、保存先フォルダーが書き込み可能か確認するか、「名前を付けて保存」で名前を変えてユーザーが書き込めるフォルダーに保存してください。";
+            "저장에 실패했습니다: {} · 다음 단계: 이 파일을 사용 중일 수 있는 프로그램(같은 이름의 프로젝트나 클라우드 동기화)을 닫고 다시 저장하세요. 그래도 실패하면 대상 폴더에 쓰기 권한이 있는지 확인하거나, 다른 이름으로 저장을 사용해 사용자가 쓸 수 있는 폴더에 새 이름으로 저장하세요.";
+            "Не удалось сохранить: {} · Следующий шаг: закройте программы, которые могут держать этот файл (одноимённый проект или облачная синхронизация), и сохраните снова; если не поможет, проверьте, что целевая папка доступна для записи, или через «Сохранить как» сохраните под новым именем в пользовательскую папку с правом записи.";
+            "Speichern fehlgeschlagen: {} · Nächster Schritt: Schließen Sie Programme, die diese Datei möglicherweise belegen (gleichnamiges Projekt oder Cloud-Synchronisierung), und speichern Sie erneut; falls es weiter fehlschlägt, prüfen Sie, ob der Zielordner beschreibbar ist, oder speichern Sie über Speichern unter mit neuem Namen in einen beschreibbaren Benutzerordner."
+        ),
+    };
+    crate::i18n::render(template, &[message.to_owned()])
+}
+
+#[cfg(test)]
+mod save_failure_status_tests {
+    use super::save_failure_status_text;
+    use crate::cli::Language;
+    use crate::save_action::SaveFailureKind;
+
+    /// 每语「目录可写」指引的特征词（与模板逐字对应，缺一即红）。
+    fn writable_marker(lang: Language) -> &'static str {
+        match lang {
+            Language::ZhCn => "目标目录是否可写",
+            Language::EnUs => "target directory is writable",
+            Language::FrFr => "dossier cible est inscriptible",
+            Language::EsEs => "carpeta de destino sea escribible",
+            Language::PtBr => "pasta de destino permite gravação",
+            Language::JaJp => "保存先フォルダーが書き込み可能か",
+            Language::KoKr => "대상 폴더에 쓰기 권한이 있는지",
+            Language::RuRu => "целевая папка доступна для записи",
+            Language::DeDe => "Zielordner beschreibbar ist",
+        }
+    }
+
+    #[test]
+    fn permission_denied_next_step_guides_to_writable_directory_in_nine_languages() {
+        for lang in Language::ALL {
+            let text = save_failure_status_text(
+                "Access is denied (os error 5)",
+                SaveFailureKind::PermissionDenied,
+                lang,
+            );
+            assert!(
+                text.contains("Access is denied (os error 5)"),
+                "{lang:?} 原因必须原样带出: {text}"
+            );
+            assert!(
+                text.contains(writable_marker(lang)),
+                "{lang:?} 权限失败下一步必须含目录可写指引: {text}"
+            );
+            assert!(
+                text.contains("Program Files"),
+                "{lang:?} 权限失败下一步必须点名受保护目录: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn generic_next_step_keeps_lock_guidance_and_adds_writable_check() {
+        for lang in Language::ALL {
+            let text = save_failure_status_text("disk full", SaveFailureKind::Other, lang);
+            assert!(text.contains("disk full"), "{lang:?} 原因原样带出: {text}");
+            assert!(
+                text.contains(writable_marker(lang)),
+                "{lang:?} 通用下一步必须补目录可写检查: {text}"
+            );
+        }
+        let zh = save_failure_status_text("x", SaveFailureKind::Other, Language::ZhCn);
+        assert!(
+            zh.contains("关掉可能占用这个文件的程序"),
+            "通用指引保留关占用程序: {zh}"
+        );
+        let zh_denied =
+            save_failure_status_text("x", SaveFailureKind::PermissionDenied, Language::ZhCn);
+        assert!(
+            !zh_denied.contains("占用"),
+            "权限失败不得误导成文件占用: {zh_denied}"
+        );
+    }
+}
+
 /// 保存结束的**唯一**收尾点（状态栏保存格 + 进度条 + 模块回执行三处）。
 pub fn apply_save_outcome(
     ui: &MainWindow,
@@ -629,10 +784,8 @@ pub fn apply_save_outcome(
             saved_status_text(path, *bytes, *by_authority, missing, warning.as_deref()),
             true,
         ),
-        crate::save_action::SaveOutcome::Failed { message, .. } => (
-            format!(
-                "保存失败：{message} · 下一步：先关掉可能占用这个文件的程序（同名工程/网盘同步）再按一次保存；如果还不行，用「另存为」换个名字或换个目录存。"
-            ),
+        crate::save_action::SaveOutcome::Failed { kind, message, .. } => (
+            save_failure_status_text(message, *kind, current_language()),
             false,
         ),
     };

@@ -1,12 +1,12 @@
 # 打包字体的许可全文 (Bundled Font Licenses — SIL OFL 1.1)
 
-> **这份文件为什么存在**: `assets/fonts/` 下两份字体随仓库分发
-> (`assets/fonts/JetBrainsMono-Regular.ttf` / `assets/fonts/NotoSerifSC-Regular-subset.otf`),
-> 两者的许可都是 **SIL Open Font License 1.1 (OFL-1.1)**。OFL-1.1 的义务是
+> **这份文件为什么存在**: `assets/fonts/JetBrainsMono-Regular.ttf` 随仓库分发
+> (`assets/fonts/NotoSerifSC-Regular-subset.otf` 已于 2026-12-14 整族删除, 见 `LICENSES.md` §3),
+> 其许可为 **SIL Open Font License 1.1 (OFL-1.1)**。OFL-1.1 的义务是
 > 「随附版权声明与许可文本」—— 也就是说, **分发字体字节就必须同时分发这一段文字**;
 > 它因此和字体文件一起放在同一个目录里。
 >
-> 逐条登记 (来源 URL / sha256 / 字节 / 子集口径 / 为何是这个字重) 在
+> 逐条登记 (来源 URL / sha256 / 字节 / 为何是这个字重) 在
 > [`LICENSES.md`](LICENSES.md); 机器可读的那一份在 [`manifest.json`](manifest.json)。
 > **仓库根的法务文件 (`LICENSE` / `LEGAL.md` / `NOTICE.md` 等) 没有被本次改动触碰** ——
 > 那份清单是负责人的领地 (`AGENTS.md` §2 红线 1)。

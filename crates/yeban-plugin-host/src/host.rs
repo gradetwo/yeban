@@ -1029,13 +1029,20 @@ mod tests {
             use std::os::unix::fs::PermissionsExt as _;
             std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000))
                 .expect("chmod 000");
-            let (_rows, scope) = Host::scan_with_scope(std::slice::from_ref(&denied));
-            let entry = scope
-                .unreadable_dirs
-                .iter()
-                .find(|entry| entry.path == denied)
-                .expect("permission-denied root must be recorded, not dropped");
-            assert_eq!(entry.kind, ReadErrorKind::PermissionDenied);
+            // Root (or CAP_DAC_OVERRIDE) can still read a mode-000 directory,
+            // so the permission arm is only meaningful when the probe is
+            // actually denied; the missing-root arm below always runs.
+            if std::fs::read_dir(&denied).is_ok() {
+                eprintln!("skipping permission arm: mode-000 dir is still readable (root?)");
+            } else {
+                let (_rows, scope) = Host::scan_with_scope(std::slice::from_ref(&denied));
+                let entry = scope
+                    .unreadable_dirs
+                    .iter()
+                    .find(|entry| entry.path == denied)
+                    .expect("permission-denied root must be recorded, not dropped");
+                assert_eq!(entry.kind, ReadErrorKind::PermissionDenied);
+            }
             std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o755))
                 .expect("restore mode");
         }

@@ -5894,3 +5894,9 @@ msgstr "Octets superflus après la charge utile"
 
 msgid "最粗层必须只有 1 个桶"
 msgstr "Le niveau le plus grossier doit contenir exactement 1 seau"
+
+msgid "获取排他写建议锁"
+msgstr "l’acquisition du verrou consultatif d’écriture exclusive"
+
+msgid "原子重命名"
+msgstr "le renommage atomique"

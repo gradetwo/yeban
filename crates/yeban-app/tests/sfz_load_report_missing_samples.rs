@@ -173,3 +173,32 @@ fn respecified_sample_repairs_missing_and_clears_report() {
         "修复后面板不得残留缺失文案"
     );
 }
+
+/// ⭐ T-FIX-2019372：相对 `sample=` 缺失时，期望路径以 **SFZ 所在目录**为
+/// 基准（「打开所在目录」取其 parent），⛔ 不保留相对原文——相对路径会
+/// 被按进程工作目录误读、打开错误目录。
+#[test]
+fn missing_relative_sample_path_is_anchored_at_sfz_directory() {
+    let path = write_sfz("anchored.sfz", "<region>sample=Samples/foo.wav key=60\n");
+    let (report, _instrument) =
+        load_sfz_adapted(&path, None, 48_000.0, None).expect("fixture must load");
+    assert_eq!(report.missing_samples.len(), 1);
+    let missing = &report.missing_samples[0];
+    assert_eq!(missing.sample, "Samples/foo.wav", "原文照旧保留");
+    let expected = path
+        .parent()
+        .expect("sfz dir")
+        .join("Samples")
+        .join("foo.wav");
+    assert_eq!(
+        Path::new(&missing.path),
+        expected.as_path(),
+        "期望路径须以 SFZ 目录为基准，实际：{}",
+        missing.path
+    );
+    assert_eq!(
+        Path::new(&missing.path).parent(),
+        expected.parent(),
+        "打开所在目录应落到 SFZ 目录下的 Samples"
+    );
+}

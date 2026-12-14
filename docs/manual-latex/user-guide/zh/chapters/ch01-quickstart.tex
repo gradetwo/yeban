@@ -53,7 +53,7 @@
 最省事的是仓库 \texttt{README.md} 的 Download 表所列的 nightly 安装包（跟随
 \texttt{main} 分支，未签名）：Windows x86\_64 用 MSI，macOS 用 DMG（Apple Silicon
 与 Intel 各一份），Linux 用 DEB（x86\_64 与 arm64 各一份）。便携版
-\texttt{.tar.gz} 与 \texttt{SHA256SUMS} 在 nightly 发布页。
+\texttt{.tar.gz} 与 \texttt{SHA256SUMS} 在 nightly 发布页。便携只是免安装，数据并不自包含：设置、采样库与演示缓存仍写 \texttt{\%APPDATA\%\textbackslash yeban}，波形缓存写 \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms}（可用 \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} 等变量改道）；删掉解压目录不会清掉这些数据，清理清单见下文「卸载与清理」。
 
 \paragraph{从源码构建} 需要 Rust 1.100.1（由 \texttt{rust-toolchain.toml} 固定，
 \texttt{rustup} 会自动安装）、C++ 编译器与 \texttt{libclang}
@@ -91,7 +91,7 @@ macOS 上先运行 \texttt{xcode-select --install}，再用 \texttt{git clone ht
 
 双击打开的平台口径：Linux（DEB）与 macOS 上双击 \texttt{.yeban} 文件会用夜半打开（文件关联见第 2 章）；Windows MSI 没有注册扩展名关联，双击不会用夜半打开，请从应用内打开，或手动关联后以裸路径启动。 拖放打开同样分平台：macOS 可以把 	exttt{.yeban} 直接拖进窗口打开；Windows 与 Linux 当前没有工程落点，拖入工程会被拒绝或毫无反应（只有编曲区空态收音频与 MIDI）。
 
-Windows MSI 的安装范围是\textbf{所有用户}（\texttt{perMachine}，装进 \texttt{Program Files\textbackslash Yeban}，需要管理员提权），装一次全机可用；但设置\index{设置 (settings)}按 Windows 登录账户各存一份（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}），语言、主题、音频与 MIDI 设备、MIDI 学习绑定和窗口布局都跟着账户走——同一台机器换一个 Windows 账户登录，要各自配置一遍。macOS 与 Linux 的设置同样按账户存在 \texttt{\$HOME} 下，不随安装包分发。
+Windows MSI 的安装范围是\textbf{所有用户}（\texttt{perMachine}，装进 \texttt{Program Files\textbackslash Yeban}，需要管理员提权），装一次全机可用；但设置\index{设置 (settings)}按 Windows 登录账户各存一份（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}），语言、主题、音频与 MIDI 设备、MIDI 学习绑定和窗口布局都跟着账户走——同一台机器换一个 Windows 账户登录，要各自配置一遍。macOS 与 Linux 的设置同样按账户存在 \texttt{\$HOME} 下，不随安装包分发。 安装目录对普通用户只读，不要往里面写文件（工程、导出与预设等都不放那里）；用户数据写在 \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} 下。
 
 未签名的 MSI 在 Windows 上双击会先遇到 SmartScreen 的「已保护你的电脑」：点「更多信息」$\to$「仍要运行」才会继续；随后 \texttt{perMachine} 安装会弹 UAC 要求管理员权限，标准账户需要输入管理员密码。这两个提示来自签名状态与安装范围，不是安装包损坏。
 
@@ -99,7 +99,12 @@ Windows MSI 的安装范围是\textbf{所有用户}（\texttt{perMachine}，装�
 
 \subsection{卸载与清理}
 
-Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸载（\texttt{perMachine} 安装需要管理员提权）。卸载只删 \texttt{Program Files\textbackslash Yeban} 与开始菜单快捷方式：\texttt{\%APPDATA\%\textbackslash yeban}（\texttt{settings.json}、\texttt{plugin-failures.json}）、\texttt{\%LOCALAPPDATA\%\textbackslash yeban} 缓存与你的工程文件都会保留，重装后旧设置原样恢复。要清干净就手动删这两个目录（删前先备份 \texttt{settings.json}）；工程文件在你自选的目录里，卸载不会碰它们。
+Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸载（\texttt{perMachine} 安装需要管理员提权）。卸载只删 \texttt{Program Files\textbackslash Yeban} 与开始菜单快捷方式，以下都会保留，重装后旧设置原样恢复：\texttt{\%APPDATA\%\textbackslash yeban} 下的 \texttt{settings.json}（含 \texttt{settings.json.lock} 与 \texttt{settings.json.corrupt-*} 备份）、\texttt{samples}（约 9.4 GiB 采样库）、\texttt{presets}（用户预制）、\texttt{templates}（工程模板）、\texttt{demos}（演示缓存，含 \texttt{vst3-installers}）与 \texttt{plugin-failures.json}，以及 \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} 波形缓存。工程与 \texttt{.yeban.autosave} 在你自选的目录里，MSI 不会碰它们。要彻底清理就手动删 \texttt{\%APPDATA\%\textbackslash yeban} 与 \texttt{\%LOCALAPPDATA\%\textbackslash yeban} 两个目录（删前先备份 \texttt{settings.json} 与 \texttt{templates}）。
+
+
+\subsection{升级安装}
+
+把新版 MSI 覆盖安装只替换 \texttt{Program Files\textbackslash Yeban} 与开始菜单快捷方式；设置、采样库、预制、模板、演示缓存与工程都保留（保留清单见上一小节），升级前建议先备份 \texttt{settings.json} 与 \texttt{templates}。这说的是应用本身的升级，与第 2 章的工程文件格式升级（\texttt{schema\_version} / \texttt{min\_reader\_version}）是两回事。 同版本 nightly 也可以直接覆盖安装：当前版本号固定为 0.0.1，安装包已开启同版本覆盖升级，装同为 0.0.1 的新 nightly 无须先卸载旧版。
 
 
 \subsection{首次启动与新手引导}
@@ -258,6 +263,7 @@ Cmd/Ctrl+T & 在播放头处切分选中的剪辑 \\
 \hline
 安装与首次启动 & \texttt{getting-started-install} \\
 卸载与清理 & \texttt{getting-started-uninstall} \\
+升级安装 & \texttt{getting-started-upgrade} \\
 首次启动与新手引导 & \texttt{getting-started-onboarding} \\
 菜单栏与走带栏 & \texttt{interface-transport} \\
 中部：编曲区 & \texttt{interface-arrangement} \\

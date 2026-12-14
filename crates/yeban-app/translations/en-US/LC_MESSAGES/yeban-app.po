@@ -5895,3 +5895,9 @@ msgstr "Trailing bytes after the payload"
 
 msgid "最粗层必须只有 1 个桶"
 msgstr "The coarsest level must contain exactly 1 bucket"
+
+msgid "获取排他写建议锁"
+msgstr "acquiring the exclusive write advisory lock"
+
+msgid "原子重命名"
+msgstr "atomic rename"

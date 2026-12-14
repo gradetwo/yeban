@@ -1,6 +1,7 @@
 chapter	section	anchor
 01	Установка и первый запуск	getting-started-install
 01	Удаление и очистка	getting-started-uninstall
+01	Обновление установки	getting-started-upgrade
 01	Обучающий тур	getting-started-onboarding
 01	Меню и полоса транспорта	interface-transport
 01	Область аранжировки	interface-arrangement

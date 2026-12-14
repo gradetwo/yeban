@@ -8,6 +8,8 @@
   的 Windows 腿日志实证。故脚本先找 v4 的 wix, 找不到就用 v3 的 candle+light
   编这一份。两份的产品身份 (UpgradeCode / 组件 GUID) 必须逐字一致, 改一处改两处。
 
+  MajorUpgrade 带 AllowSameVersionUpgrades="yes" (T-FIX-2019375, 与
+  yeban.wxs 同口径): nightly ProductVersion 同为 0.0.1, 同版本覆盖升级。
   约定同 yeban.wxs: 版本占位 `__YEBAN_VERSION__` 由脚本替换; 源目录经
   candle 的 `-d SourceDir=<stage 目录>` 传入; 元数据只用 ASCII (codepage 无实证)。
   stage 目录与 tar.gz 同一份: yeban-app.exe / yeban-mcp.exe /
@@ -21,7 +23,8 @@
            Manufacturer="Yeban Contributors"
            UpgradeCode="{71181B90-2B67-4E6F-A03F-4D5F037B912B}">
     <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine" />
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Yeban is already installed." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Yeban is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <Directory Id="TARGETDIR" Name="SourceDir">
@@ -31,6 +34,14 @@
             <File Id="fil.YebanApp" Source="$(var.SourceDir)\yeban-app.exe" KeyPath="yes" />
             <File Id="fil.YebanMcp" Source="$(var.SourceDir)\yeban-mcp.exe" />
             <File Id="fil.License" Source="$(var.SourceDir)\LICENSE" />
+          <!-- T-FIX-2019347：注册 .yeban 文件关联（双击用夜半打开）。全部用 WiX 原生
+               ProgId/Extension/Verb：卸载随组件清理，不手写散 registry 值；
+               DefaultIcon 直接引用已安装的 yeban-app.exe（File id）。 -->
+          <ProgId Id="Yeban.Project" Description="Yeban Project" Icon="fil.YebanApp" IconIndex="0">
+            <Extension Id="yeban" Advertise="no">
+              <Verb Id="open" TargetFile="fil.YebanApp" Argument="&quot;%1&quot;" />
+            </Extension>
+          </ProgId>
           </Component>
           <!-- 与 v4 版同一组件 GUID; 独立组件保证升级安装也会落 BUILD-INFO.txt。 -->
           <Component Id="cmp.BuildInfo" Guid="{85888491-D7DC-5E4A-BE6B-569C0C2B2881}">

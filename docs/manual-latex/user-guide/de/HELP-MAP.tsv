@@ -1,6 +1,7 @@
 chapter	section	anchor
 01	Installation und erster Start	getting-started-install
 01	Deinstallieren und aufräumen	getting-started-uninstall
+01	Auf eine neue Version aktualisieren	getting-started-upgrade
 01	Geführte Tour	getting-started-onboarding
 01	Menüleiste und Transportleiste	interface-transport
 01	Arrangierbereich	interface-arrangement
