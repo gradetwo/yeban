@@ -1,13 +1,15 @@
 chapter	section	anchor
 01	安装与首次启动	getting-started-install
+01	选择安装方式	getting-started-install-methods
 01	卸载与清理	getting-started-uninstall
 01	升级安装	getting-started-upgrade
 01	首次启动与新手引导	getting-started-onboarding
 01	菜单栏与走带栏	interface-transport
 01	中部：编曲区	interface-arrangement
 01	左侧：检查器与音色库	interface-inspector-library
+01	统一浏览器：四个标签、两种搜索口径	interface-unified-browser
 01	底部控制台与边缘	interface-console
-01	新建，或先用演示工程	project-new-demo
+01	新建，或先用演示工程逛一圈	project-new-demo
 01	建轨、放片段、播放	project-first-arrange
 01	保存与导出	project-save-export
 

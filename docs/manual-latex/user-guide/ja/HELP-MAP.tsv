@@ -1,14 +1,16 @@
 chapter	section	anchor
 01	インストールと初回起動	getting-started-install
+01	インストール方法を選ぶ	getting-started-install-methods
 01	アンインストールと後片付け	getting-started-uninstall
 01	インストールのアップグレード	getting-started-upgrade
-01	ガイドツアー	getting-started-onboarding
+01	初回起動とガイドツアー	getting-started-onboarding
 01	メニューバーとトランスポートバー	interface-transport
-01	アレンジエリア	interface-arrangement
-01	インスペクターとサウンドライブラリ	interface-inspector-library
+01	中央：アレンジエリア	interface-arrangement
+01	左側：インスペクターとサウンドライブラリ	interface-inspector-library
+01	統合ブラウザ：4 つのタブと 2 つの検索口径	interface-unified-browser
 01	下部コンソールと端部	interface-console
-01	新規／デモプロジェクト	project-new-demo
-01	トラック、クリップ、再生	project-first-arrange
+01	空から始める、あるいはまずデモを見て回る	project-new-demo
+01	トラックを作り、クリップを置き、再生する	project-first-arrange
 01	保存と書き出し	project-save-export
 
 02	ファイルメニューの7つの項目	project-file-menu

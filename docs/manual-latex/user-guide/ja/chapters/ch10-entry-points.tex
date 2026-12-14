@@ -147,6 +147,11 @@ MCP には2つの形態があり、単一の \texttt{TOOLS} レジストリと�
 ネットワーク待受はループバックアドレスのみにバインドし、\texttt{0.0.0.0} には決してバインドしない——これは
 安全上のレッドラインである。\texttt{yeban-mcp} 自身の \texttt{mcp-http} はデフォルト feature に含まれることはない。開くには \texttt{--features mcp-http} で明示的にビルドしたうえで、実行時に \texttt{--enable-mcp-http} を指定する——バイナリ自体がこのスイッチを持っている。形態 A も \texttt{yeban-app} にマウントされる際は同様にホスト側のスイッチで制御される。
 
+% cli-switch registry: R1558-1
+\textbf{\texttt{yeban-mcp} バイナリの七つのコマンドラインスイッチ。}\texttt{--stdio} は行単位の JSON-RPC を実行し（既定の形態で、EOF で終了します）、\texttt{--print-token} はトークンを生成または読み出して表示するだけで（サービスは起動しません）、\texttt{--token-file <PATH>} はトークンのパスを上書きし（既定 \path{~/.yeban/session.token}）、\texttt{--rotate-token} は起動や表示の前に強制的にローテーションし（\texttt{YEBAN\_MCP\_ROTATE\_TOKEN=1} と同等）、\texttt{--token-ttl-secs <N>} はトークンを再利用できる最大秒数、超えたら自動ローテーション（\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} と同等）、\texttt{--scopes <LIST>} はカンマ区切りの付与スコープ（既定 \texttt{app:admin}）、\texttt{--test-mode} は \texttt{ui:inject} を許す唯一のモードを開きます。トークンファイルは 0600 を強制し、HTTP 転送は既定で無効かつ \texttt{127.0.0.1} だけに束縛し、本番モードは \texttt{ui:inject} を固く禁じます。権限を狭めるには \texttt{--scopes} で必要なスコープだけを並べ、トークンを替えるには \texttt{--rotate-token} を使うか TTL を設定して自動ローテーションさせます。どちらも既定値を変えません。
+
+\textbf{内部用・自動化向けスイッチの登録方針。}さらに五つのスイッチは診断とローカルの自動受け入れだけに使います。九言語の手引きはこれらを意図的に逐一説明せず、ここで名前を挙げ、権威ある記述は \texttt{docs/cli-reference.md}（第 10・12 節）に置きます。\texttt{--probe-instruments} は楽器ライブラリを読み取り専用のバイト探針で走査し、\texttt{--export-elements} は UI 要素レジストリをファイルに書き、\texttt{--headless-idle} はウィンドウなしでも実際にウィジェット木を構築して N 秒のアイドル後に終了し、\texttt{--idle-seconds <N>} はそのアイドル／サービス秒数を与え（\texttt{--headless-idle} または UI 制御面と同時にのみ）、\texttt{--ui-test-mode} は UI 制御面をテストモードに切り替えます（\texttt{--enable-ui-mcp-http} と同時に、かつ \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} が必須。どちらか一方でも欠ければ用法エラー）。
+
 \screenshot{ch10-mcp-modes}{MCP ステータスパネル：接続・モード・リスン・実行中リクエストの4項目。ここでは形態 A のプロセス内読み取り専用 HTTP マウントを表示}
 
 \begin{figure}[htbp]

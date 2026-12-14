@@ -126,6 +126,11 @@ MCP는 단일 \texttt{TOOLS} 레지스트리와 동일한 도메인 구현을 �
 
 네트워크 수신 대기는 안전 마지노선으로서 오직 루프백 주소에만 바인딩하며, 절대 \texttt{0.0.0.0}에 바인딩하지 않는다. \texttt{yeban-mcp} 자체의 \texttt{mcp-http}는 기본 피처에 절대 포함되지 않는다. 열려면 \texttt{--features mcp-http}로 명시적으로 빌드한 뒤 실행 시 \texttt{--enable-mcp-http}을 지정해야 한다. 바이너리 자체가 이 스위치를 가지고 있으며, 형태 A도 \texttt{yeban-app}에 마운트될 때 마찬가지로 호스트 스위치로 제어된다.
 
+% cli-switch registry: R1558-1
+\textbf{\texttt{yeban-mcp} 바이너리의 일곱 가지 명령줄 스위치.} \texttt{--stdio} 는 줄 단위 JSON-RPC 를 수행하고(기본 형태이며 EOF 에서 종료), \texttt{--print-token} 은 토큰을 만들거나 읽어 출력만 하며(어떤 서비스도 시작하지 않음), \texttt{--token-file <PATH>} 는 토큰 경로를 덮어쓰고(기본 \path{~/.yeban/session.token}), \texttt{--rotate-token} 은 시작이나 출력 전에 강제로 교체하며(\texttt{YEBAN\_MCP\_ROTATE\_TOKEN=1} 과 동일), \texttt{--token-ttl-secs <N>} 는 토큰 최대 재사용 초수와 초과 시 자동 교체를(\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} 와 동일), \texttt{--scopes <LIST>} 는 쉼표로 구분한 부여 스코프(기본 \texttt{app:admin})를, \texttt{--test-mode} 는 \texttt{ui:inject} 를 허용하는 유일한 모드를 엽니다. 토큰 파일은 0600 을 강제하고, HTTP 전송은 기본으로 꺼져 있으며 \texttt{127.0.0.1} 에만 바인딩하고, 프로덕션 모드는 \texttt{ui:inject} 를 단호히 금지합니다. 권한을 좁히려면 \texttt{--scopes} 로 필요한 스코프만 나열하고, 토큰을 바꾸려면 \texttt{--rotate-token} 을 쓰거나 TTL 을 두어 자동 교체되게 합니다. 둘 다 기본값은 바꾸지 않습니다.
+
+\textbf{내부 및 자동화 스위치의 등록 방침.} 나머지 다섯 스위치는 진단과 로컬 자동 인수에만 쓰입니다. 아홉 언어 안내서는 이들을 일일이 풀지 않고 여기서 이름만 밝히며 권위 있는 규칙은 \texttt{docs/cli-reference.md}(제10·12절)에 둡니다. \texttt{--probe-instruments} 는 악기 라이브러리를 읽기 전용 바이트 탐침으로 훑고, \texttt{--export-elements} 는 UI 요소 레지스트리를 파일로 쓰며, \texttt{--headless-idle} 은 창 없이도 실제로 위젯 트리를 만들어 N 초 유휴 뒤 종료하고, \texttt{--idle-seconds <N>} 은 그 유휴·서비스 초수를 주며(\texttt{--headless-idle} 또는 UI 제어면과 함께일 때만), \texttt{--ui-test-mode} 는 UI 제어면을 테스트 모드로 바꿉니다(\texttt{--enable-ui-mcp-http} 와 함께, 그리고 \texttt{YEBAN\_ALLOW\_UI\_INJECT=1} 이 필수. 둘 중 하나만 빠져도 사용법 오류).
+
 \screenshot{ch10-mcp-modes}{MCP 상태 패널: 연결, 모드, 수신 대기, 처리 중 요청의 네 항목. 여기에는 형태 A의 프로세스 내 읽기 전용 HTTP 마운트가 표시된다}
 
 \begin{figure}[htbp]

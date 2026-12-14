@@ -156,6 +156,9 @@ MIDI 트랙에는 노트(피아노 롤에서 작성, 제~\ref{ch:piano-roll}~장
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+% cli-switch registry: R1558-1
+\textbf{명령줄 샘플러, 샘플 편집, 슬라이스 스위치.} 악기를 올리고 샘플을 자르는 데는 스위치가 아홉 개 있습니다. \texttt{--track-sampler <path>} 는 SFZ 하나를 트랙에 올리고(반복 가능하며 묶음 전체가 한 번의 확정이라 되돌리기 한 번에 모두 취소됩니다), \texttt{--sampler-track <trackId>} 는 대상 트랙을 지정하며(생략하면 식별자 순서의 첫 비마스터 트랙, 마스터 버스는 사용 가능한 식별자를 나열하며 단호히 거부합니다), \texttt{--sample-edit-layers <list>} 는 \texttt{--edit-samples} 가 합성할 인공 벨로시티 레이어를 고르고(기본 \texttt{mf,f}), \texttt{--sample-edit-no-tune} 은 음정 보정을 건너뛰며, \texttt{--sample-edit-report-only} 는 오디오를 쓰지 않고 측정과 보고만 하고, \texttt{--slice-base-key <0..127>} 는 \texttt{--slice-audio} 의 0번 슬라이스 근음을 정하며(기본 60 = C4, 슬라이스마다 증가), \texttt{--slice-cuts <초 csv>} 는 온셋 검출을 명시적 절단점으로 대체하고, \texttt{--slice-min-gap-ms <ms>} 는 절단점 최소 간격(기본 80), \texttt{--slice-threshold-db <db>} 는 검출 절대 하한(기본 $-50$ dBFS)을 정합니다. 아홉 중 여덟은 \texttt{--sample-edit-layers} 처럼 수식 스위치이며 단독으로 주면 사용법 오류(종료 코드 2)입니다. 자세한 규칙은 \texttt{docs/cli-reference.md} 제1·2·7절에 있습니다.
+
 \subsection{클립 이름 바꾸기}
 
 어레인지먼트에서 클립을 오른쪽 클릭하고 「클립 이름 바꾸기」를 선택하면 클립 위에 인라인 입력란이 나타난다(이전 이름이 전체 선택되어 있어 입력하면 바로 바뀐다). Enter를 눌러 확정하면 이름 변경이 \texttt{Op::SetClipName} 한 건으로 제출되므로 실행 취소 한 번으로 되돌릴 수 있다. Esc를 누르거나 다른 곳을 클릭하면 변경 없이 취소된다. 빈 이름은 현재 모델 상태에서 허용된다. 모델이 빈 이름을 검사하지 않으므로 여기서 비어 있지 않아야 한다는 제약을 새로 만들지 않는다. 이름이 바뀌지 않으면 아무것도 제출되지 않는다. (\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}, \texttt{crates/yeban-app/src/elements.rs})

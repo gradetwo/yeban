@@ -99,6 +99,9 @@ que uma confirmação aconteceu; isso é comportamento existente de headless/dia
 \label{fig:ch05-record-flow}
 \end{figure}
 
+% cli-switch registry: R1558-1
+\textbf{Interruptores da família de gravação na linha de comando.} A família de gravação tem três interruptores: \texttt{--record-wav <path>} grava um trecho de som como WAV de 24 bits (a fonte é escolhida por \texttt{--record-source}; o padrão \texttt{project} usa o mesmo núcleo de \texttt{--export-wav}, bit a bit), \texttt{--record-seconds <n>} define a duração (omitida, vale o fim audível do projeto; 2,0 s em projeto vazio) e \texttt{--record-source <s>} escolhe \texttt{project} ou \texttt{tone} (\texttt{tone} é a senoide em memória; junto com \texttt{--sfz} grava exatamente esse instrumento). As regras completas - interruptor repetido vale o último valor, e dá-lo sem \texttt{--record-wav} é erro de uso com código de saída 2 - estão na seção 10 de \texttt{docs/cli-reference.md}; esta seção registra apenas que a família existe e qual é cada padrão.
+
 \subsection{Gravação simultânea em várias faixas}
 
 É possível armar\index{armar gravação} várias faixas de áudio ao mesmo tempo: pressione o botão «R» no cabeçalho de cada faixa, uma por uma — armar uma faixa não desarma as outras. Somente faixas de áudio podem ser armadas; armar uma faixa MIDI, um bus auxiliar ou o bus master é recusado diretamente.

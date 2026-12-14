@@ -82,6 +82,9 @@ dBFS」と表示されます。-∞
 \label{fig:ch05-record-flow}
 \end{figure}
 
+% cli-switch registry: R1558-1
+\textbf{コマンドラインの録音系スイッチ。}録音系には三つのスイッチがあります。\texttt{--record-wav <path>} は音を 24 ビット WAV として書き出し（音源は \texttt{--record-source} が決め、既定の \texttt{project} は \texttt{--export-wav} と同じコアを通るのでビット単位で一致します）、\texttt{--record-seconds <n>} は長さを秒で指定し（省略時はプロジェクトの可聴末端、空のプロジェクトでは 2.0 秒）、\texttt{--record-source <s>} は \texttt{project} と \texttt{tone} のどちらかを選びます（\texttt{tone} はメモリ上の正弦波で、\texttt{--sfz} と併用するとその音色がそのまま録れます）。重複指定は最後の値が有効、\texttt{--record-wav} なしの単独指定は用法エラー（終了コード 2）といった詳細は \texttt{docs/cli-reference.md} の第 10 節にあり、本節はこの一群の存在と各既定値だけを登録します。
+
 \subsection{マルチトラック同時録音}
 
 複数のオーディオトラックを同時に待機状態にできます。各トラックのトラックヘッダーにある「録音待機 (Arm)」を順に押すだけで、あるトラックを待機にしても他のトラックの待機は解除されません。待機できるのはオーディオトラックだけで、MIDI トラック、Aux バス、マスターバスを待機にしようとすると大きな警告とともに拒否され、状態は変わりません。

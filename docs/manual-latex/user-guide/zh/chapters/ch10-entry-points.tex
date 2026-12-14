@@ -131,6 +131,11 @@ MCP 有两形态，共用同一份 \texttt{TOOLS} 注册表与同一个领域实
 
 网络监听只绑环回地址，不绑 \texttt{0.0.0.0}——这是安全红线。\texttt{yeban-mcp} 自身的 \texttt{mcp-http} 绝不进它的默认 feature：要开必须先用 \texttt{--features mcp-http} 显式构建，运行时再给 \texttt{--enable-mcp-http} 开关——二进制自带这个开关；形态 A 由 \texttt{yeban-app} 挂载时同样受宿主开关控制。
 
+% cli-switch registry: R1558-1
+\textbf{\texttt{yeban-mcp} 二进制的七个命令行开关。}\texttt{--stdio} 走逐行 JSON-RPC 批处理（默认形态，读到 EOF 即退出）、\texttt{--print-token} 只生成或读取令牌并打印（不启动任何服务）、\texttt{--token-file <PATH>} 覆盖令牌文件路径（默认 \path{~/.yeban/session.token}）、\texttt{--rotate-token} 在启动或打印前强制轮换令牌（等价环境变量 \texttt{YEBAN\_MCP\_ROTATE\_TOKEN=1}）、\texttt{--token-ttl-secs <N>} 设令牌最大复用秒数、超时自动轮换（等价 \texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS}）、\texttt{--scopes <LIST>} 给逗号分隔的授予作用域（默认 \texttt{app:admin}）、\texttt{--test-mode} 打开唯一允许 \texttt{ui:inject} 的测试模式。令牌文件权限强制 0600，HTTP 传输默认关闭且只绑 \texttt{127.0.0.1}，生产模式硬禁 \texttt{ui:inject}：要收窄权限就用 \texttt{--scopes} 显式列出所需作用域，要换令牌就用 \texttt{--rotate-token} 或设 TTL 让它自动轮换，两者都不改默认值。
+
+\textbf{内部与自动化开关的登记取舍。}另有五个开关只服务诊断与本机自动化验收，九语用户手册有意不逐条展开，只在此点名并把权威口径统一留在 \texttt{docs/cli-reference.md}（第 10、12 节）：\texttt{--probe-instruments} 只读跑乐器库字节探针、\texttt{--export-elements} 把 UI 元素注册表写盘、\texttt{--headless-idle} 在无窗口模式下也真构造控件树并空闲 N 秒后退出、\texttt{--idle-seconds <N>} 给空闲或服务秒数（须与 \texttt{--headless-idle} 或 UI 控制面同给）、\texttt{--ui-test-mode} 把 UI 控制面切成测试模式（须与 \texttt{--enable-ui-mcp-http} 同给并置 \texttt{YEBAN\_ALLOW\_UI\_INJECT=1}，两把锁少一把即用法错误）。
+
 \screenshot{ch10-mcp-modes}{MCP 状态面板：连接、模式、监听与在途请求四格；当前为形态 A 的进程内只读 HTTP 挂载}
 
 \begin{figure}[htbp]

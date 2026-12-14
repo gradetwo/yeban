@@ -1,14 +1,16 @@
 chapter	section	anchor
-01	Installation and first launch	getting-started-install
+01	Installation and First Launch	getting-started-install
+01	Choose an installation method	getting-started-install-methods
 01	Uninstalling and cleaning up	getting-started-uninstall
 01	Upgrading the installation	getting-started-upgrade
-01	Guided Tour	getting-started-onboarding
+01	First launch and the Guided Tour	getting-started-onboarding
 01	Menu bar and transport bar	interface-transport
-01	Arrangement area	interface-arrangement
-01	Inspector and sound library	interface-inspector-library
+01	Centre: the arrangement area	interface-arrangement
+01	Left: inspector and sound library	interface-inspector-library
+01	Unified browser: four tabs, two search semantics	interface-unified-browser
 01	Bottom console and edges	interface-console
-01	New project / demo project	project-new-demo
-01	Track, clip and playback	project-first-arrange
+01	Start empty, or tour the demo first	project-new-demo
+01	Create a track, place a clip, play	project-first-arrange
 01	Save and export	project-save-export
 
 02	Seven entries in the File menu	project-file-menu

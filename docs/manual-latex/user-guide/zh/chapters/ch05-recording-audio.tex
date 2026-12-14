@@ -89,6 +89,9 @@ dB，所以接近满刻度时看起来变化很小。
 \label{fig:ch05-record-flow}
 \end{figure}
 
+% cli-switch registry: R1558-1
+\textbf{录音族命令行开关。}录音族有三个开关：\texttt{--record-wav <path>} 把一段声音落成 24-bit WAV（音源由 \texttt{--record-source} 决定，缺省 \texttt{project} 走与 \texttt{--export-wav} 同一条核心、逐位一致），\texttt{--record-seconds <n>} 给录制秒数（不给时取工程可闻末端，空工程取 2.0），\texttt{--record-source <s>} 在 \texttt{project} 与 \texttt{tone} 之间选音源（\texttt{tone} 是内存正弦；与 \texttt{--sfz} 同给时录的就是该音色）。完整口径——重复给以最后一个为准、单独给属用法错误（退出码 2）——登记在 \texttt{docs/cli-reference.md} 第 10 节；本节只登记这组开关的存在与各自默认值。
+
 \subsection{多轨同时录音}
 
 可以同时把多条音频轨置于待录状态：逐条点各轨轨道头上的「录音准备 (Arm)」按钮即可，Arm 一轨不会取消其他轨的待录状态；只有音频轨可以待录，MIDI 轨、辅助总线与主总线点 Arm 会被响亮拒绝并弹出通知，状态不变。

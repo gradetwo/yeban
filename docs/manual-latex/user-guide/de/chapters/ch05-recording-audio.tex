@@ -97,6 +97,9 @@ tut nicht so, als sei ein Commit passiert; das ist das bestehende Headless-/Diag
 \label{fig:ch05-record-flow}
 \end{figure}
 
+% cli-switch registry: R1558-1
+\textbf{Aufnahmeschalter auf der Kommandozeile.} Die Aufnahmefamilie hat drei Schalter: \texttt{--record-wav <path>} schreibt einen Abschnitt Klang als 24-Bit-WAV (die Quelle wählt \texttt{--record-source}; die Vorgabe \texttt{project} nutzt denselben Kern wie \texttt{--export-wav}, bitgenau), \texttt{--record-seconds <n>} setzt die Länge (fehlt sie, gilt das hörbare Projektende; bei leerem Projekt 2,0 s), und \texttt{--record-source <s>} wählt \texttt{project} oder \texttt{tone} (\texttt{tone} ist der Sinus im Speicher; zusammen mit \texttt{--sfz} wird genau dieses Instrument aufgenommen). Die vollständigen Regeln - ein mehrfach gegebener Schalter gilt mit dem letzten Wert, ein Schalter ohne \texttt{--record-wav} ist ein Nutzungsfehler mit Exit-Code 2 - stehen in Abschnitt 10 von \texttt{docs/cli-reference.md}; dieser Abschnitt registriert nur, dass es die Familie gibt und welche Vorgaben gelten.
+
 \subsection{Gleichzeitige Mehrspuraufnahme}
 
 Mehrere Audiospuren können gleichzeitig scharf geschaltet werden: Klicken Sie dazu nacheinander auf „Aufnahmebereitschaft (Arm)“ im Spurkopf jeder Spur — das Scharfschalten einer Spur hebt die Bereitschaft der anderen nicht auf. Nur Audiospuren können scharf geschaltet werden; MIDI-Spuren, Aux-Busse und der Master-Bus werden beim Scharfschalten direkt abgelehnt.

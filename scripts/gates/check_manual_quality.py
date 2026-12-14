@@ -521,8 +521,12 @@ def check_user_guide_help_map_crossrefs(root: Path) -> list[str]:
 #: ch01 10->11 in T-FIX-2019374: upgrade-install subsection plus help
 #: topic (getting-started-upgrade) added to every chapter table and
 #: HELP-MAP in the same change.
+#: ch01 11->13 in T-FIX-2019530: the two subsections that printed with no row
+#: ("Choose an installation method", "Unified browser") got their own anchors
+#: (getting-started-install-methods, interface-unified-browser) in every
+#: chapter table, every localized HELP-MAP, the root table and manual.rs.
 EXPECTED_HELP_TOPICS = {
-    "01": 11,
+    "01": 13,
     "02": 11,
     "03": 9,
     "04": 9,

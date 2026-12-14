@@ -98,6 +98,9 @@ se haya confirmado nada; ese es el comportamiento existente sin interfaz/diagnó
 \label{fig:ch05-record-flow}
 \end{figure}
 
+% cli-switch registry: R1558-1
+\textbf{Interruptores de la familia de grabación en la línea de comandos.} La familia de grabación tiene tres interruptores: \texttt{--record-wav <path>} escribe un tramo de sonido como WAV de 24 bits (la fuente la elige \texttt{--record-source}; el valor por omisión \texttt{project} usa el mismo núcleo que \texttt{--export-wav}, bit a bit), \texttt{--record-seconds <n>} fija la duración (si se omite, se toma el final audible del proyecto; en un proyecto vacío, 2,0 s) y \texttt{--record-source <s>} elige \texttt{project} o \texttt{tone} (\texttt{tone} es la sinusoide en memoria; junto con \texttt{--sfz} se graba exactamente ese instrumento). Las reglas completas -un interruptor repetido toma el último valor, y darlo sin \texttt{--record-wav} es un error de uso con código de salida 2- están en la sección 10 de \texttt{docs/cli-reference.md}; esta sección solo registra que la familia existe y cuál es cada valor por omisión.
+
 \subsection{Grabación simultánea en varias pistas}
 
 Se pueden armar varias pistas de audio\index{armado de grabación (record arm)} a la vez: pulse el botón «Armado (Arm)» en la cabecera de cada pista, una por una; armar una pista no desarma las demás. Solo las pistas de audio se pueden armar; armar una pista MIDI, un bus auxiliar o el bus maestro se rechaza con un aviso (solo las pistas de audio admiten la preparación de grabación) y no cambia nada.

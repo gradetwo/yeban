@@ -1,14 +1,16 @@
 chapter	section	anchor
 01	Installation und erster Start	getting-started-install
+01	Installationsmethode wählen	getting-started-install-methods
 01	Deinstallieren und aufräumen	getting-started-uninstall
 01	Auf eine neue Version aktualisieren	getting-started-upgrade
-01	Geführte Tour	getting-started-onboarding
+01	Erster Start und die Geführte Tour	getting-started-onboarding
 01	Menüleiste und Transportleiste	interface-transport
-01	Arrangierbereich	interface-arrangement
-01	Inspektor und Klangbibliothek	interface-inspector-library
+01	Mitte: der Arrangierbereich	interface-arrangement
+01	Links: Inspektor und Klangbibliothek	interface-inspector-library
+01	Einheitlicher Browser: vier Reiter, zwei Suchregeln	interface-unified-browser
 01	Untere Konsole und Ränder	interface-console
-01	Neues Projekt / Demo-Projekt	project-new-demo
-01	Spur, Clip und Wiedergabe	project-first-arrange
+01	Leer beginnen oder zuerst die Demo ansehen	project-new-demo
+01	Spur erstellen, Clip platzieren, abspielen	project-first-arrange
 01	Speichern und Exportieren	project-save-export
 
 02	Sieben Einträge im Datei-Menü	project-file-menu

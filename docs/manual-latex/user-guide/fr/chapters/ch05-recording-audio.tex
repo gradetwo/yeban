@@ -92,6 +92,9 @@ Après un arrêt réussi, les octets enregistrés entrent dans le pool d'actifs 
 \label{fig:ch05-record-flow}
 \end{figure}
 
+% cli-switch registry: R1558-1
+\textbf{Interrupteurs de la famille d'enregistrement en ligne de commande.} La famille d'enregistrement compte trois interrupteurs : \texttt{--record-wav <path>} écrit un passage sonore en WAV 24 bits (la source est choisie par \texttt{--record-source} ; la valeur par défaut \texttt{project} passe par le même noyau que \texttt{--export-wav}, au bit près), \texttt{--record-seconds <n>} fixe la durée (omise, on prend la fin audible du projet ; 2,0 s pour un projet vide), et \texttt{--record-source <s>} choisit \texttt{project} ou \texttt{tone} (\texttt{tone} est la sinusoïde en mémoire ; avec \texttt{--sfz}, c'est exactement cet instrument qui est enregistré). Les règles complètes - un interrupteur répété retient la dernière valeur, et le donner sans \texttt{--record-wav} est une erreur d'usage avec code de sortie 2 - figurent à la section 10 de \texttt{docs/cli-reference.md} ; la présente section ne consigne que l'existence de la famille et ses valeurs par défaut.
+
 \subsection{Enregistrement simultané multipiste}
 
 Vous pouvez armer plusieurs pistes audio à la fois : cliquez sur le bouton « Armement (Arm) » dans l'en-tête de chaque piste, l'une après l'autre — armer une piste ne désarme pas les autres. Seules les pistes audio peuvent être armées ; armer une piste MIDI, un bus auxiliaire ou le bus master est refusé directement.

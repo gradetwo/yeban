@@ -144,6 +144,9 @@ MCP でセクション色を書くとき（\texttt{setSection} の \texttt{color
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+% cli-switch registry: R1558-1
+\textbf{コマンドラインのサンプラー・サンプル編集・スライス系スイッチ。}楽器の読み込みとサンプルの切り出しには九つのスイッチがあります。\texttt{--track-sampler <path>} は SFZ を一つのトラックに載せ（繰り返し指定でき、まとめて一度の確定なので、取り消し一回で全部戻ります）、\texttt{--sampler-track <trackId>} は載せる先のトラックを指定し（省略時は識別子順で最初の非マスターのトラック。マスターは明確に拒否し、使える識別子を列挙します）、\texttt{--sample-edit-layers <list>} は \texttt{--edit-samples} が合成する人工ベロシティ層を選び（既定 \texttt{mf,f}）、\texttt{--sample-edit-no-tune} は音程補正を省き、\texttt{--sample-edit-report-only} は音声を書かず計測と報告だけを行い、\texttt{--slice-base-key <0..127>} は \texttt{--slice-audio} の 0 番スライスの基音を決め（既定 60 = C4、スライスごとに加算）、\texttt{--slice-cuts <秒の csv>} はオンセット検出を明示的な切断点で置き換え、\texttt{--slice-min-gap-ms <ms>} は切断点の最小間隔（既定 80）、\texttt{--slice-threshold-db <db>} は検出の下限（既定 $-50$ dBFS）を定めます。九つのうち八つは \texttt{--sample-edit-layers} と同じ修飾スイッチで、単独で与えると用法エラー（終了コード 2）です。詳細は \texttt{docs/cli-reference.md} の第 1・2・7 節にあります。
+
 \subsection{クリップ名を変更する}
 
 アレンジエリアでクリップを右クリックし「クリップ名を変更」を選ぶと、クリップ上にインライン入力欄が現れる（旧名は全選択状態なので、入力すれば置き換わる）。Enter で確定する。名前変更は \texttt{Op::SetClipName} 1 件として送信されるため、取り消しは 1 ステップで戻る。Esc または他の場所のクリックでキャンセルされ、何も変わらない。空の名前は現行モデルで許されている——モデルは空名を検査しないため、ここで非空の制約を新たに設けることはしない。名前が変わらなければ何も送信されない。（\texttt{crates/yeban-app/src/host/tracks\_mixer.rs}、\texttt{crates/yeban-app/src/elements.rs}）

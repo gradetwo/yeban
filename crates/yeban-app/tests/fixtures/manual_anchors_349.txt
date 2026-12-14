@@ -307,10 +307,12 @@ export-stems-receipt
 export-wav-dialog
 export-wav-receipt
 getting-started-install
+getting-started-install-methods
 interface-arrangement
 interface-console
 interface-inspector-library
 interface-transport
+interface-unified-browser
 getting-started-uninstall
 mixer-channel-strip
 mixer-control-room

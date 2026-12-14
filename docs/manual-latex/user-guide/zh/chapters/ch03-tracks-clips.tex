@@ -152,6 +152,9 @@
 \label{fig:ch03-clip-flow}
 \end{figure}
 
+% cli-switch registry: R1558-1
+\textbf{采样器、样本编辑与切片的命令行开关。}装乐器与切样本这三族共九个开关：\texttt{--track-sampler <path>} 把一份 SFZ 装到一条轨（可重复，整批一次提交、一次撤销全撤）、\texttt{--sampler-track <trackId>} 指定装到哪条轨（缺省为身份序第一条非主总线轨，主总线会被响亮拒绝并列出可用身份）、\texttt{--sample-edit-layers <list>} 给 \texttt{--edit-samples} 选合成哪些伪造力度层（缺省 \texttt{mf,f}）、\texttt{--sample-edit-no-tune} 跳过音准校正、\texttt{--sample-edit-report-only} 只测算写报告不动音频、\texttt{--slice-base-key <0..127>} 给 \texttt{--slice-audio} 的第 0 片根音（缺省 60 = C4，逐片递增）、\texttt{--slice-cuts <csv秒>} 覆盖 onset 检测的显式切点、\texttt{--slice-min-gap-ms <ms>} 设切点最小间隔（缺省 80）、\texttt{--slice-threshold-db <db>} 设检测绝对底线（缺省 $-50$ dBFS）。后九个里的八个与 \texttt{--sample-edit-layers} 一样是\textbf{修饰}开关，单独给属用法错误（退出码 2）；完整口径见 \texttt{docs/cli-reference.md} 第 1、2、7 节。
+
 \subsection{重命名片段}
 
 在编曲区对片段点右键，选「重命名片段」，片段上出现内联输入框（输入框默认全选旧名，直接输入即可覆盖）：输入新名字后按回车确认，改名以一条 \texttt{Op::SetClipName} 提交，一步可撤销；按 Esc 或点到别处则取消，不留改动。空名字按模型现状是允许的——模型不对空名设限，本处不另设非空约束；名字不变时不提交任何操作。（\texttt{crates/yeban-app/src/host/tracks_mixer.rs}，\texttt{crates/yeban-app/src/elements.rs}）

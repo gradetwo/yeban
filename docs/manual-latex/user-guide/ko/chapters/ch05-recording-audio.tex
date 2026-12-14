@@ -94,6 +94,9 @@ $-∞$ dBFS로 표시합니다. 막대는 선형 진폭(0~1)으로 구동되며 
 \label{fig:ch05-record-flow}
 \end{figure}
 
+% cli-switch registry: R1558-1
+\textbf{명령줄 녹음 계열 스위치.} 녹음 계열에는 스위치가 세 개 있습니다. \texttt{--record-wav <path>} 는 소리를 24비트 WAV로 기록하고(음원은 \texttt{--record-source} 가 정하며, 기본값 \texttt{project} 는 \texttt{--export-wav} 와 같은 코어를 지나므로 비트 단위로 일치합니다), \texttt{--record-seconds <n>} 은 길이를 초로 지정하며(생략하면 프로젝트의 들리는 끝, 빈 프로젝트는 2.0초), \texttt{--record-source <s>} 는 \texttt{project} 와 \texttt{tone} 중 하나를 고릅니다(\texttt{tone} 은 메모리 정현파이며 \texttt{--sfz} 와 함께 주면 그 음색이 그대로 기록됩니다). 중복 지정은 마지막 값이 유효하고 \texttt{--record-wav} 없이 단독으로 주면 사용법 오류(종료 코드 2)라는 세부 규칙은 \texttt{docs/cli-reference.md} 제10절에 있으며, 이 절은 이 계열의 존재와 각 기본값만 등록합니다.
+
 \subsection{다중 트랙 동시 녹음}
 
 여러 오디오 트랙을 동시에 대기 상태로 만들 수 있습니다. 각 트랙의 트랙 헤더에 있는 「녹음 준비 (Arm)」를 차례로 누르면 되며, 한 트랙을 대기 상태로 만든다고 다른 트랙의 대기가 해제되지 않습니다. 대기 상태로 만들 수 있는 것은 오디오 트랙뿐이며, MIDI 트랙, Aux 버스, 마스터 버스를 대기 상태로 만들려고 하면 바로 거부됩니다.

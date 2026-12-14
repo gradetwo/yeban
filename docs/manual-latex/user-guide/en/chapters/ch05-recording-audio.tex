@@ -102,6 +102,9 @@ not pretend a commit happened; that is existing headless/diagnostic behaviour.
 \label{fig:ch05-record-flow}
 \end{figure}
 
+% cli-switch registry: R1558-1
+\textbf{Recording-family switches on the command line.} The recording family has three switches: \texttt{--record-wav <path>} writes a stretch of sound to a 24-bit WAV (the source is chosen by \texttt{--record-source}; the default \texttt{project} runs the same core as \texttt{--export-wav}, bit for bit), \texttt{--record-seconds <n>} sets the length (omitted, the project's audible end is used; 2.0 s for an empty project), and \texttt{--record-source <s>} picks \texttt{project} or \texttt{tone} (\texttt{tone} is the in-memory sine; combined with \texttt{--sfz} it records exactly that instrument). The complete rules - a repeated switch takes the last value, and giving one without \texttt{--record-wav} is a usage error with exit code 2 - live in section 10 of \texttt{docs/cli-reference.md}; this section registers only that the family exists and what each default is.
+
 \subsection{Simultaneous multi-track recording}
 
 You can arm several audio tracks at once: click the Arm button in each track's header, one by one --- arming one track does not disarm the others. Only audio tracks can be armed; arming a MIDI track, an aux bus, or the master bus is refused outright.
