@@ -82,10 +82,10 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
   \item[T] 호버 팁 켜기/끄기(인터페이스 계층 직접 키, 정책 표 항목이 아님).
   \item[I] 왼쪽 인스펙터를 표시하거나 숨긴다.
   \item[Cmd/Ctrl+F] 왼쪽 사이드바 검색 필드에 포커스하기.
-  \item[Cmd/Ctrl+Shift+A] 오토메이션 레인을 표시한다.
+  \item[Cmd/Ctrl+Shift+A] 오토메이션 레인을 표시하거나 숨긴다.
   \item[P / E] 하단 콘솔 에디터(토글)(P와 E는 같은 동작).
 
-  \item[Cmd/Ctrl+Shift+B] 통합 브라우저(전체/음색/이펙트/샘플)를 연다. (네 탭, 두 가지 검색 기준, 빈 상태는 제~\ref{ch:quickstart}~장의 통합 브라우저 절에 있습니다)
+  \item[Cmd/Ctrl+Shift+B] 통합 브라우저(전체/음색/이펙트/샘플)를 열고 닫는다. (네 탭, 두 가지 검색 기준, 빈 상태는 제~\ref{ch:quickstart}~장의 통합 브라우저 절에 있습니다)
 
 \end{description}
 
@@ -155,7 +155,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \texttt{Cmd/Ctrl+Alt+→} & 선택한 트랙 팬을 오른쪽으로 0.1(0.1 = PAN 표시 그리드의 10퍼센트 포인트) \\
 \texttt{Cmd/Ctrl+Alt+←} & 선택한 트랙 팬을 왼쪽으로 0.1(0.1 = PAN 표시 그리드의 10퍼센트 포인트) \\
 \texttt{Cmd/Ctrl+Alt+A} & AI 드로어 열기/닫기 \\
-\texttt{Cmd/Ctrl+Alt+M} & 콘솔 최대화 \\
+\texttt{Cmd/Ctrl+Alt+M} & 콘솔 최대화/복원 \\
 \texttt{Alt+↑} & 이전 트랙 선택 \\
 \texttt{Alt+↓} & 다음 트랙 선택 \\
 \texttt{Cmd/Ctrl+Shift+↑} & 선택 트랙을 한 칸 위로 이동 \\
@@ -235,7 +235,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \texttt{track-add-aux} & + 새 AUX 버스 트랙 & Track & --- \\
 \texttt{track-delete} & 선택한 트랙 삭제 & Track & --- \\
 \texttt{toggle-inspector} & 왼쪽 채널 인스펙터 표시 / 숨기기 (I) & View & I \\
-\texttt{toggle-browser} & 브라우저 열기 · 사운드/샘플/효과 (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-browser} & 브라우저 열기/닫기 · 사운드/샘플/효과 (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
 \texttt{toggle-automation} & 오토메이션 레인 표시 / 숨기기 (Cmd/Ctrl+Shift+A) & View & Cmd/Ctrl+Shift+A \\
 \texttt{toggle-clip-matrix} & 클립 실행 매트릭스 표시 / 숨기기 & View & --- \\
 \texttt{toggle-control-room} & 컨트롤 룸 표시 / 숨기기 & View & --- \\
@@ -396,7 +396,7 @@ Tab의 세 가지 상태 모델을 명시합니다(포커스 분류는 \texttt{i
 
 \section{도움말 토픽 매핑}
 
-\paragraph{A/B blind audition} A/B 블라인드 청취： [ 와 ] 는 방향성 키이며, 동일한 스위치의 양면이 아닙니다 --- [ 는 메인 라인을 고정하고, ] 는 AI 제안 브랜치를 고정합니다. 기본 제안은 마지막으로 저장한 상태입니다. 메시지 원문(Toast 그대로, 중국어): «暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听», «与上次保存无差异，没有可试听的内容», «还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比».
+\paragraph{A/B blind audition} A/B 블라인드 청취： [ 와 ] 는 방향성 키이며, 동일한 스위치의 양면이 아닙니다 --- [ 는 메인 라인을 고정하고, ] 는 AI 제안 브랜치를 고정합니다(같은 키를 다시 눌러도 아무 것도 바뀌지 않습니다. 이미 해당 측 = 동작 없음). 기본 제안은 마지막으로 저장한 상태입니다. 메시지 원문(Toast 그대로, 중국어): «暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听», «与上次保存无差异，没有可试听的内容», «还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比».
 같은 키를 다시 눌러도 바뀌지 않습니다(이미 그쪽이면 무동작).
 
 \begin{table}[htbp]

@@ -99,10 +99,10 @@ O modo de acompanhamento não tem atalho: o Catch\index{modo Catch (acompanhamen
   \item[T] Alternar as dicas ao passar o mouse (tecla direta da camada de interface, não é uma entrada da tabela de política).
   \item[I] Alternar o inspetor esquerdo.
   \item[Cmd/Ctrl+F] Focar o campo de pesquisa da barra lateral esquerda.
-  \item[Cmd/Ctrl+Shift+A] Mostrar lanes de automação.
+  \item[Cmd/Ctrl+Shift+A] Mostrar/ocultar lanes de automação.
   \item[P / E] Editor da console inferior (interruptor) (P e E executam a mesma ação).
 
-  \item[Cmd/Ctrl+Shift+B] Abrir o navegador unificado (tudo/instrumentos/efeitos/amostras). (as quatro abas, os dois critérios de busca e os estados vazios estão na subseção do navegador unificado do capítulo~\ref{ch:quickstart})
+  \item[Cmd/Ctrl+Shift+B] Abrir/fechar o navegador unificado (tudo/instrumentos/efeitos/amostras). (as quatro abas, os dois critérios de busca e os estados vazios estão na subseção do navegador unificado do capítulo~\ref{ch:quickstart})
 
 \end{description}
 
@@ -163,7 +163,7 @@ Tecla & Ação \\
 \texttt{Cmd/Ctrl+Alt+→} & Pan da faixa selecionada 0,1 à direita (0,1 = 10 pontos percentuais da leitura PAN) \\
 \texttt{Cmd/Ctrl+Alt+←} & Pan da faixa selecionada 0,1 à esquerda (0,1 = 10 pontos percentuais da leitura PAN) \\
 \texttt{Cmd/Ctrl+Alt+A} & Alternar a gaveta de IA \\
-\texttt{Cmd/Ctrl+Alt+M} & Maximizar o console \\
+\texttt{Cmd/Ctrl+Alt+M} & Maximizar/restaurar o console \\
 \texttt{Alt+↑} & Selecionar a faixa anterior \\
 \texttt{Alt+↓} & Selecionar a próxima faixa \\
 \texttt{Cmd/Ctrl+Shift+↑} & Mover a faixa selecionada uma posição para cima \\
@@ -243,7 +243,7 @@ Id do comando & Nome & Categoria & Atalho \\
 \texttt{track-add-aux} & + Nova faixa de bus auxiliar & Track & --- \\
 \texttt{track-delete} & Excluir a faixa selecionada & Track & --- \\
 \texttt{toggle-inspector} & Mostrar/ocultar o inspetor de canal esquerdo (I) & View & I \\
-\texttt{toggle-browser} & Abrir o navegador · Sons/Samples/Efeitos (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-browser} & Abrir/fechar o navegador · Sons/Samples/Efeitos (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
 \texttt{toggle-automation} & Mostrar / ocultar as lanes de automação (Cmd/Ctrl+Shift+A) & View & Cmd/Ctrl+Shift+A \\
 \texttt{toggle-clip-matrix} & Mostrar/ocultar a matriz de disparo de Clips & View & --- \\
 \texttt{toggle-control-room} & Mostrar/ocultar a sala de controle (Control Room) & View & --- \\
@@ -416,7 +416,7 @@ Gesto & Efeito \\
 
 \section{Mapeamento de tópicos de ajuda}
 
-\paragraph{Audição cega A/B} Audição cega A/B: as teclas [ e ] são direcionais, não os dois lados de um mesmo interruptor --- [ fixa a linha principal, ] fixa a ramificação de proposta de IA. A proposta padrão é o último estado salvo. Textos das mensagens (Toast, literais, em chinês): "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"; "与上次保存无差异，没有可试听的内容"; "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比".
+\paragraph{Audição cega A/B} Audição cega A/B: as teclas [ e ] são direcionais, não os dois lados de um mesmo interruptor --- [ fixa a linha principal, ] fixa a ramificação de proposta de IA (pressionar a mesma tecla de novo não muda nada: já nesse lado = sem ação). A proposta padrão é o último estado salvo. Textos das mensagens (Toast, literais, em chinês): "暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听"; "与上次保存无差异，没有可试听的内容"; "还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比".
 
 \begin{table}[htbp]
 \centering

@@ -83,6 +83,9 @@ gate_docs() {
   run "build-version-identity" python3 scripts/gates/check_build_version_identity.py
   run "font-weights" python3 scripts/gates/check_font_weights.py
   run "import-format-copy" python3 scripts/gates/check_import_format_copy.py
+  # ch09 快捷键叙述与界面标签同一口径（T-FIX-2019497 / 审计 204）：A/B 盲听必须是方向性
+  # 两句、IME 白名单一整段、三个开关标签双向；九语正文与 cli.rs/slint 任一掉队即红。
+  run "ch09-shortcut-wording" python3 scripts/gates/check_ch09_shortcut_wording.py
   # 手册引用的界面串必须与 .po 的 msgstr 一致（T-FIX-2016386）：中文残留与大小写/斜杠空格漂移变红。
   run "manual-ui-quotes" python3 scripts/gates/check_manual_ui_quotes.py
   # ch04 变调条目两路键位（T-FIX-2016466 / 裁决3535，源审计 T-AUDIT-20261211-023 F-01）:

@@ -99,10 +99,10 @@ El modo de seguimiento no tiene atajo: el Catch clásico es el valor por defecto
   \item[T] Alternar los consejos flotantes (tecla directa de la capa de interfaz, no es una entrada de la tabla de política).
   \item[I] Conmutar el inspector izquierdo.
   \item[Cmd/Ctrl+F] Enfocar el campo de búsqueda de la barra lateral izquierda.
-  \item[Cmd/Ctrl+Shift+A] Mostrar carriles de automatización.
+  \item[Cmd/Ctrl+Shift+A] Mostrar/ocultar carriles de automatización.
   \item[P / E] Editor de la consola inferior (conmutador) (P y E realizan la misma acción).
 
-  \item[Cmd/Ctrl+Shift+B] Abrir el navegador unificado (todo/instrumentos/efectos/muestras). (las cuatro pestañas, los dos criterios de búsqueda y los estados vacíos están en la subsección del navegador unificado del capítulo~\ref{ch:quickstart})
+  \item[Cmd/Ctrl+Shift+B] Abrir/cerrar el navegador unificado (todo/instrumentos/efectos/muestras). (las cuatro pestañas, los dos criterios de búsqueda y los estados vacíos están en la subsección del navegador unificado del capítulo~\ref{ch:quickstart})
 
 \end{description}
 
@@ -164,7 +164,7 @@ Tecla & Acción \\
 \texttt{Cmd/Ctrl+Alt+→} & Pan de la pista seleccionada 0,1 a la derecha (0,1 = 10 puntos porcentuales de la lectura PAN) \\
 \texttt{Cmd/Ctrl+Alt+←} & Pan de la pista seleccionada 0,1 a la izquierda (0,1 = 10 puntos porcentuales de la lectura PAN) \\
 \texttt{Cmd/Ctrl+Alt+A} & Abrir/cerrar el cajón de IA \\
-\texttt{Cmd/Ctrl+Alt+M} & Maximizar la consola \\
+\texttt{Cmd/Ctrl+Alt+M} & Maximizar/restaurar la consola \\
 \texttt{Alt+↑} & Seleccionar la pista anterior \\
 \texttt{Alt+↓} & Seleccionar la pista siguiente \\
 \texttt{Cmd/Ctrl+Shift+↑} & Mover la pista seleccionada una posición arriba \\
@@ -244,7 +244,7 @@ Id de comando & Nombre & Categoría & Atajo \\
 \texttt{track-add-aux} & + Nueva pista de bus auxiliar & Track & --- \\
 \texttt{track-delete} & Eliminar la pista seleccionada & Track & --- \\
 \texttt{toggle-inspector} & Mostrar / ocultar el inspector de canal izquierdo (I) & View & I \\
-\texttt{toggle-browser} & Abrir el explorador · Sonidos/Samples/Efectos (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
+\texttt{toggle-browser} & Abrir/cerrar el explorador · Sonidos/Samples/Efectos (Cmd/Ctrl+Shift+B) & View & Cmd/Ctrl+Shift+B \\
 \texttt{toggle-automation} & Mostrar / ocultar los carriles de automatización (Cmd/Ctrl+Shift+A) & View & Cmd/Ctrl+Shift+A \\
 \texttt{toggle-clip-matrix} & Mostrar / ocultar la matriz de lanzamiento de clips & View & --- \\
 \texttt{toggle-control-room} & Mostrar / ocultar la sala de control & View & --- \\
@@ -419,7 +419,7 @@ Gesto & Efecto \\
 
 \section{Mapa de temas de ayuda}
 
-\paragraph{A/B blind audition} Audición ciega A/B: las teclas [ y ] son direccionales, no los dos lados de un mismo interruptor --- [ fija la línea principal, ] fija la rama de propuesta de IA. La propuesta predeterminada es el último estado guardado. Textos de los avisos (Toast, literales, en chino): «暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听»; «与上次保存无差异，没有可试听的内容»; «还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比».
+\paragraph{A/B blind audition} Audición ciega A/B: las teclas [ y ] son direccionales, no los dos lados de un mismo interruptor --- [ fija la línea principal, ] fija la rama de propuesta de IA (pulsar la misma tecla otra vez no cambia nada: ya en ese lado = sin acción). La propuesta predeterminada es el último estado guardado. Textos de los avisos (Toast, literales, en chino): «暂无 AI 提案：打开提案抽屉点选一条，再按 ] 试听»; «与上次保存无差异，没有可试听的内容»; «还没有保存点：先保存工程，再按 [ 或 ] 做 A/B 对比».
 
 \begin{table}[htbp]
 \centering
