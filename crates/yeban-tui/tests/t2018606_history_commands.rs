@@ -39,7 +39,7 @@ fn history_receipt_commands_are_reachable_and_help_lists_history() {
         app.execute_command(command);
         let last = app.log.last().cloned().unwrap_or_default();
         assert!(
-            last.contains("用法：") && last.contains("N 为正整数") && last.contains("收到"),
+            last.contains("用法：") && last.contains("1..=10000") && last.contains("收到"),
             "{command} 的非法步数必须响亮拒绝，实际：{last}"
         );
     }

@@ -514,9 +514,13 @@ def check_user_guide_help_map_crossrefs(root: Path) -> list[str]:
 #: ch05 8->7 in T-FIX-2018400: midi-clock-host had no code help anchor
 #: (manual.rs registry and elements.rs carry no such topic), row deleted
 #: from every chapter table and HELP-MAP in the same change.
+#: ch01 9->10 and ch02 10->11 in T-FIX-2019538: mega135 (T-FIX-2019297)
+#: added one genuine subsection plus help topic to each chapter
+#: (getting-started-uninstall, project-windows-readonly-install) in every
+#: chapter table and HELP-MAP, but left this pin stale.
 EXPECTED_HELP_TOPICS = {
-    "01": 9,
-    "02": 10,
+    "01": 10,
+    "02": 11,
     "03": 9,
     "04": 9,
     "05": 7,

@@ -83,10 +83,19 @@ fn normalize(path: &Path, allow_missing: bool) -> Result<PathBuf, PathNormalizeE
     if path.as_os_str().is_empty() {
         return Err(PathNormalizeError::NoFileName(path.to_path_buf()));
     }
-    // 相对路径没有可还原的目录项；保持调用方语义，由保存/打开层自己解析。
-    if !path.is_absolute() {
-        return Ok(path.to_path_buf());
-    }
+    // 相对路径先解析成绝对路径，确保 MAX_PATH/`\\?\` 判定与 GUI 对话框同一口径；
+    // CLI `--save-as`/`--open` 传入的相对路径也必须在写盘前完成规范化。
+    let resolved = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|source| PathNormalizeError::Io {
+                path: path.to_path_buf(),
+                source,
+            })?
+            .join(path)
+    };
+    let path = resolved.as_path();
     // 已经是扩展长度路径，保留原样（`GetLongPathNameW` 对 `\\?\` 不保证可用）。
     if is_verbatim(path) {
         return Ok(path.to_path_buf());
@@ -183,6 +192,27 @@ mod tests {
             wrapped
                 .to_string_lossy()
                 .starts_with(r"\\?\UNC\server\share\")
+        );
+    }
+}
+
+#[cfg(all(test, windows))]
+mod relative_path_tests {
+    use super::*;
+
+    #[test]
+    fn relative_save_target_is_resolved_before_length_normalization() {
+        let resolved = normalize_save_target(Path::new("relative.yeban"))
+            .expect("cwd 可用的相对保存目标必须能规范化");
+        assert!(
+            resolved.is_absolute(),
+            "相对保存目标必须先解析为绝对路径: {}",
+            resolved.display()
+        );
+        assert!(
+            resolved.ends_with("relative.yeban"),
+            "解析后仍必须保留文件名: {}",
+            resolved.display()
         );
     }
 }

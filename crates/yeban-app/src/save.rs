@@ -106,6 +106,15 @@ pub enum SaveError {
         /// 底层错误。
         source: std::io::Error,
     },
+    /// 写盘被系统拒绝（`PermissionDenied`）：目标目录只读/权限不足。
+    PermissionDenied {
+        /// 出问题的路径。
+        path: PathBuf,
+        /// 正在做什么。
+        action: &'static str,
+        /// 底层错误（保留 `ErrorKind::PermissionDenied` 供调用方判断）。
+        source: std::io::Error,
+    },
     /// 目标工程文件的 `.yeban.lock` **排他写**建议锁被别的活着的持有者占用 ⇒
     Locked(Box<LockHold>),
     /// ⭐ **目标已存在**（T-FIX-308）：`save_new_archive_file` 的"不覆盖"语义。
@@ -163,6 +172,24 @@ pub struct LockHold {
 }
 
 impl SaveError {
+    /// 保存链路的 I/O 错误入口：`PermissionDenied` 单独分类，其余保持 `Io`。
+    #[must_use]
+    pub(crate) fn io(path: PathBuf, action: &'static str, source: std::io::Error) -> Self {
+        if source.kind() == std::io::ErrorKind::PermissionDenied {
+            Self::PermissionDenied {
+                path,
+                action,
+                source,
+            }
+        } else {
+            Self::Io {
+                path,
+                action,
+                source,
+            }
+        }
+    }
+
     /// 如果这次失败来自容器层，借出它的精确变体（压缩法 / 路径攻击 / CRC …）。
     #[must_use]
     pub const fn container(&self) -> Option<&ContainerError> {
@@ -172,6 +199,7 @@ impl SaveError {
             | Self::TargetExists { .. }
             | Self::InvalidProject { .. }
             | Self::Io { .. }
+            | Self::PermissionDenied { .. }
             | Self::Locked(_)
             | Self::LockUnsupported { .. }
             | Self::RequiresArchive { .. }
@@ -200,6 +228,32 @@ impl core::fmt::Display for SaveError {
                 action,
                 source,
             } => write!(formatter, "{action} `{}` 失败: {source}", path.display()),
+            Self::PermissionDenied {
+                path,
+                action,
+                source: _,
+            } => {
+                let template = crate::l9!(
+                    crate::host::current_language();
+                    "保存目标 `{}` 权限不足（{}），无法写入。请确认目标目录可写，或改存到用户目录（如“文档”或“下载”）后重试。";
+                    "Permission denied for save target `{}` during {}. Check that the target directory is writable, or save to a user folder such as Documents or Downloads and try again.";
+                    "Accès refusé pour la cible d’enregistrement `{}` pendant {} : écriture impossible. Vérifiez que le dossier cible est inscriptible, ou enregistrez dans un dossier utilisateur (Documents ou Téléchargements) et réessayez.";
+                    "Permiso denegado para el destino de guardado `{}` durante {}: no se puede escribir. Compruebe que la carpeta de destino sea escribible o guarde en una carpeta de usuario (Documentos o Descargas) e inténtelo de nuevo.";
+                    "Permissão negada para o destino de salvamento `{}` durante {}: não foi possível gravar. Verifique se a pasta de destino permite gravação ou salve em uma pasta do usuário (Documentos ou Downloads) e tente novamente.";
+                    "保存先 `{}` の権限が不足しているため（{}）、書き込めません。保存先フォルダーが書き込み可能か確認するか、ユーザーフォルダー（ドキュメントまたはダウンロード）に保存して再試行してください。";
+                    "저장 대상 `{}`에 대한 권한이 없어({}) 기록할 수 없습니다. 대상 폴더에 쓰기 권한이 있는지 확인하거나 사용자 폴더(문서 또는 다운로드)에 저장한 뒤 다시 시도하세요.";
+                    "Недостаточно прав для сохранения в `{}` при действии «{}». Проверьте, что целевая папка доступна для записи, или сохраните в пользовательскую папку (Документы или Загрузки) и повторите попытку.";
+                    "Zugriff auf das Speicherziel `{}` verweigert ({}) – Schreiben nicht möglich. Prüfen Sie, ob der Zielordner beschreibbar ist, oder speichern Sie in einem Benutzerordner (Dokumente oder Downloads) und versuchen Sie es erneut."
+                );
+                write!(
+                    formatter,
+                    "{}",
+                    crate::i18n::render(
+                        template,
+                        &[path.display().to_string(), action.to_string()]
+                    )
+                )
+            }
             Self::Locked(hold) => write!(
                 formatter,
                 "`{}` 被 `.yeban.lock` 建议锁占用 ⇒ 拒绝写入 (绝不绕过锁覆盖别人的工程): \
@@ -249,7 +303,7 @@ impl core::error::Error for SaveError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Container(error) => Some(error),
-            Self::Io { source, .. } => Some(source),
+            Self::Io { source, .. } | Self::PermissionDenied { source, .. } => Some(source),
             Self::Path { source, .. } => Some(source.as_ref()),
             Self::NoFileName { .. }
             | Self::TargetExists { .. }
@@ -426,16 +480,16 @@ fn save_archive_file_with(
     if let Some(guard) = held_lock
         && (guard.project_path() != path || !guard.mode().is_exclusive())
     {
-        return Err(SaveError::Io {
-            path: path.to_path_buf(),
-            action: "核对已持有的 .yeban.lock 会话锁",
-            source: std::io::Error::other(format!(
+        return Err(SaveError::io(
+            path.to_path_buf(),
+            "核对已持有的 .yeban.lock 会话锁",
+            std::io::Error::other(format!(
                 "调用方传来的会话锁不属于目标工程（锁住的是 `{}`，模式 {:?}；目标 `{}`）",
                 guard.project_path().display(),
                 guard.mode(),
                 path.display()
             )),
-        });
+        ));
     }
     save_archive_parts_file_with(
         &archive.project,
@@ -559,11 +613,7 @@ fn acquire_write_lock(path: &Path) -> Result<project_lock::lock::LockGuard, Save
             os,
             spec_id,
         },
-        LockError::Io(source) => SaveError::Io {
-            path: lock_path(path),
-            action: "获取排他写建议锁",
-            source,
-        },
+        LockError::Io(source) => SaveError::io(lock_path(path), "获取排他写建议锁", source),
     })
 }
 
@@ -617,11 +667,7 @@ where
 
     if let Err(source) = std::fs::rename(&temp_path, &path) {
         let _ = std::fs::remove_file(&temp_path);
-        return Err(SaveError::Io {
-            path: path.clone(),
-            action: "原子重命名",
-            source,
-        });
+        return Err(SaveError::io(path.clone(), "原子重命名", source));
     }
 
     #[cfg(unix)]
@@ -683,31 +729,46 @@ where
         .write(true)
         .create_new(true)
         .open(temp_path)
-        .map_err(|source| SaveError::Io {
-            path: temp_path.to_path_buf(),
-            action: "写临时文件",
-            source,
-        })?;
+        .map_err(|source| SaveError::io(temp_path.to_path_buf(), "写临时文件", source))?;
     let mut writer = std::io::BufWriter::with_capacity(256 * 1024, handle);
-    let written = write_fn(&mut writer).map_err(|source| SaveError::Io {
-        path: temp_path.to_path_buf(),
-        action: "写临时文件",
-        source,
+    let written = write_fn(&mut writer)
+        .map_err(|source| SaveError::io(temp_path.to_path_buf(), "写临时文件", source))?;
+    writer
+        .flush()
+        .map_err(|source| SaveError::io(temp_path.to_path_buf(), "写临时文件", source))?;
+    let handle = writer.into_inner().map_err(|error| {
+        SaveError::io(temp_path.to_path_buf(), "写临时文件", error.into_error())
     })?;
-    writer.flush().map_err(|source| SaveError::Io {
-        path: temp_path.to_path_buf(),
-        action: "写临时文件",
-        source,
-    })?;
-    let handle = writer.into_inner().map_err(|error| SaveError::Io {
-        path: temp_path.to_path_buf(),
-        action: "写临时文件",
-        source: error.into_error(),
-    })?;
-    handle.sync_all().map_err(|source| SaveError::Io {
-        path: temp_path.to_path_buf(),
-        action: "刷盘",
-        source,
-    })?;
+    handle
+        .sync_all()
+        .map_err(|source| SaveError::io(temp_path.to_path_buf(), "刷盘", source))?;
     Ok(written)
+}
+
+#[cfg(test)]
+mod permission_denied_tests {
+    use super::*;
+
+    #[test]
+    fn permission_denied_is_classified_separately() {
+        let error = SaveError::io(
+            PathBuf::from("C:\\readonly\\song.yeban"),
+            "写临时文件",
+            std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+        );
+        assert!(
+            matches!(error, SaveError::PermissionDenied { .. }),
+            "PermissionDenied 必须单独分类，不能落回泛化 Io"
+        );
+    }
+
+    #[test]
+    fn other_io_stays_generic() {
+        let error = SaveError::io(
+            PathBuf::from("C:\\work\\song.yeban"),
+            "刷盘",
+            std::io::Error::from(std::io::ErrorKind::Other),
+        );
+        assert!(matches!(error, SaveError::Io { .. }));
+    }
 }
