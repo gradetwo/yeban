@@ -35,7 +35,7 @@
   \item \textbf{ADM 数据目录}：选 BW64 时填写一个目录，里面至少放 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 之一（文件名即块名；缺的块不写，一个都没有或目录不存在会被响亮拒绝）；选 WAV 时留空。格式由五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）决定，不由该目录是否为空推断。
 \end{itemize}
 
-输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀，但必须同时点对应格式按钮：后缀须与格式按钮一致，不一致在写入任何字节前响亮拒绝，程序不替你改名，也不把一种容器字节写进另一种后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 采样率选项适用于 WAV、FLAC 与 OGG，44.1/48 kHz 适用于全部格式；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} 六种格式。 界面里的声道选择（\texttt{1} 单声道 / \texttt{2} 立体声）适用于全部导出容器（WAV / BW64 / FLAC / MP3 / OGG），不是 OGG 专属。
+输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀，但必须同时点对应格式按钮：后缀须与格式按钮一致，不一致在写入任何字节前响亮拒绝，程序不替你改名，也不把一种容器字节写进另一种后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 能成功导出到 WAV、BW64、FLAC 与 OGG；44.1/48 kHz 全部格式可；采样率选择器不按格式过滤，不支持组合导出时以 \texttt{SampleRateMismatch} 拒绝、不写文件；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} 六种格式。 界面里的声道选择（\texttt{1} 单声道 / \texttt{2} 立体声）适用于全部导出容器（WAV / BW64 / FLAC / MP3 / OGG），不是 OGG 专属。
 
 这两个有损参数固定不可调：MP3 码率 192 kbps 与 OGG quality 4.0 是产品缺省，GUI、CLI 与 MCP 都没有对应开关。
 
@@ -82,7 +82,7 @@
 
 \texttt{.mp3} / \texttt{.ogg} 是有损编码：MP3 只接受 8 / 11.025 / 12 / 16 /
 22.05 / 24 / 32 / 44.1 / 48 kHz 九种采样率，工程的 88.2 / 96 / 192 kHz
-会报错且不偷偷重采样；OGG 接受不超过 192 kHz 的采样率。有损没有位深、抖动、
+会报错且不偷偷重采样；九种是编码器接受面；工程率只有五档、导出率必须等于工程率，实际能落到的只有 44.1/48 kHz，其余七种没有入口。OGG 接受不超过 192 kHz 的采样率。有损没有位深、抖动、
 BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当母带交付。
 
 这类工程请选 \texttt{wav}（任意工程采样率）或 \texttt{ogg}（Vorbis 接受 1 Hz 至 192 kHz）。

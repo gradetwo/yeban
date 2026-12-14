@@ -39,9 +39,7 @@ kann unbemerkt bleiben; beurteilen Sie Clipping über die Zahl übersteuerter Sa
 die vorgeschlagene Absenkung im Exportbericht. Weder im Aufnahmepanel noch unter
 Einstellungen $\to$ Audio... gibt es einen Eingangsgain-Regler; stellen Sie den Gain am
 Eingangsgain des Kanalzugs ein (der Parameter \texttt{input\_gain\_db} des ersten Geräts der Spur, das ihn anbietet; er sitzt nicht an der Spitze der Insert-Kette — die Sample-Verzögerung liegt davor).
-Eingangsgain des Kanalzugs ein (erste Stufe der Insert-Kette). Dieser Regler existiert nur, wenn die Spur ein Channel-Strip-Gerät hat; ohne ein solches Gerät gibt es keinen Eingangsgain-Regler.
-
-Eingangsgain des Kanalzugs ein (erste Stufe der Insert-Kette).
+Dieser Regler existiert nur, wenn die Spur ein Channel-Strip-Gerät hat; ohne ein solches Gerät gibt es keinen Eingangsgain-Regler.
 \paragraph{Wertebereich des Eingangsgains und Begrenzung}
 
 Der Eingangsgain des Kanalzugs (\texttt{input\_gain\_db}) nimmt nur $-60$ bis $+24$ dB an. Ein Wert außerhalb wird nicht abgelehnt, sondern \textbf{auf die nächste Grenze begrenzt}, gilt mit dem begrenzten Wert, und das Panel meldet, dass der Eingangsgain außerhalb des Bereichs lag und begrenzt wurde. Nur Text, der gar keine Zahl ist, wird abgelehnt, ohne den vorherigen Wert anzutasten. Aufnahmepanel und Einstellungen $\to$ Audio... haben weiterhin keinen solchen Regler; dieser Bereich ist die Regel des Kanalzugs, nicht die des Panels.
@@ -277,7 +275,7 @@ Hardware-MIDI-Eingang bietet keinen Kanalfilter, keinen Omni-Schalter und keine 
 
 Datei $\to$ Audiodatei importieren... liest Audio in das Projekt ein; Lesbar sind die Audio-Erweiterungen \texttt{.wav}, \texttt{.wave}, \texttt{.flac}, \texttt{.ogg}, \texttt{.aif}, \texttt{.aiff} und \texttt{.aifc}. \texttt{.mp3} kann nicht importiert werden (nur als Exportformat); ein \texttt{.mp3}-Import oder -Drag-in wird ausdrücklich abgelehnt. Eine einzelne Audiodatei darf höchstens 256 MiB groß sein; größere Dateien werden ausdrücklich abgelehnt (nicht abgeschnitten). \texttt{.aif}, \texttt{.aiff} und \texttt{.aifc} unterstützen nur unkomprimiertes PCM (8/16/24/32-bit); AIFC akzeptiert nur \texttt{NONE} und \texttt{sowt}, andere Kompressionsarten (etwa ima4/ulaw) werden abgelehnt. Auch Audiodateien ohne Erweiterung lassen sich importieren; das Format wird aus dem Dateiinhalt bestimmt (eine RIFF-WAV-Datei ohne Endung wird weiterhin importiert). Spur $\to$ Neuestes importiertes
 Audio auf die aktuelle Audiospur legen setzt es auf die Timeline der aktuellen Audiospur.
-Der Landepunkt folgt dem Playhead und der ausgewählten Spur — ist keine gültige Audiospur ausgewählt, landet der Clip auf der ersten Audiospur des Projekts —, prüfen Sie also beides vor dem Platzieren, um Material nicht auf die falsche Spur oder an die falsche Position zu legen.
+Der Landepunkt folgt dem Playhead und der ausgewählten Spur — ist keine gültige Audiospur ausgewählt, landet der Clip auf der ersten Audiospur des Projekts —, prüfen Sie also beides vor dem Platzieren, um Material nicht auf die falsche Spur oder an die falsche Position zu legen. Ohne gültig ausgewählte Audiospur (nichts ausgewählt, keine Audiospur ausgewählt oder der Master-Bus ausgewählt) fällt das Platzieren auf die erste vorhandene Audiospur in interner EntityId-Reihenfolge zurück, die nicht die oberste Spur der Oberfläche sein muss.
 
 \subsection{Kanalzahl und Samplerate: erfolgreicher Import garantiert keine Wiedergabe}
 
@@ -296,9 +294,6 @@ Eine in das Fenster gezogene Datei wird nur nach Erweiterung eingeteilt, nie nac
 Die Import-Abrechnung hat zwei Platzierungsschaltflächen: „Auf aktuelle Spur“ legt den Clip an den Playhead der aktuellen Audiospur (\texttt{Current}; aktuelle Spur ist die ausgewählte Audiospur oder, falls keine Audiospur ausgewählt ist, die erste Audiospur), und „Neue Spur + Playhead“ legt eine neue Audiospur an und platziert am Playhead (\texttt{NewTrack}). Das Menü Spur $\to$ Neuestes importiertes Audio auf die aktuelle Audiospur legen entspricht \texttt{Current}. Ein Doppelklick auf eine Zeile des Asset-Pools ist \texttt{Auto}: auf die aktuelle Spur, wenn eine brauchbare Audiospur existiert, sonst eine neue Audiospur anlegen. Der Doppelklick platziert sofort; er hört nicht vor und gibt keinen Ton aus.
 
 Dateien können auch auf die 38 px hohe Leiste „Neue Spur“ am unteren Rand des Arrangements gezogen und einzeln importiert werden (\texttt{wire\_drop\_import}); nur diese Leiste trägt die einzige Drop-Zone der gesamten Oberfläche --- das Arrangement-Raster und der Rest des Fensters sind keine Ablageziele: Importierbares Audio folgt den obigen Endungen, \texttt{.mid}/\texttt{.midi} läuft über den MIDI-Import, andere Typen (einschließlich \texttt{.mp3}) werden ausdrücklich abgelehnt; enthält das Gezogene keinen verarbeitbaren Dateipfad (Audio / MIDI / .yeban-Projekt), meldet ein Hinweis genau das.
-
-Der Landepunkt folgt dem Playhead und der ausgewählten Spur, prüfen Sie also beides vor
-dem Platzieren, um Material nicht auf die falsche Spur oder an die falsche Position zu legen. Ohne gültig ausgewählte Audiospur (nichts ausgewählt, keine Audiospur ausgewählt oder der Master-Bus ausgewählt) fällt das Platzieren auf die erste vorhandene Audiospur in interner EntityId-Reihenfolge zurück, die nicht die oberste Spur der Oberfläche sein muss.
 
 \subsection{Kürzen und Ein-/Ausblenden}
 

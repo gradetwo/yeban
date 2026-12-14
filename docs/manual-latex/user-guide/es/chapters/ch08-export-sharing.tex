@@ -88,11 +88,9 @@ Límites de formato en un solo sitio (manda lo que realmente se graba): también
 
 El dither es determinista y la semilla depende de la entrada: la exportación de GUI y CLI usa por defecto la semilla \textbf{1}, así que exportar dos veces el mismo proyecto da archivos idénticos byte a byte; la herramienta MCP \texttt{yeban\_render\_master} deriva la semilla de «el \texttt{rng\_seed} del proyecto + el nodo del bus maestro», por lo que la exportación por GUI y por MCP del mismo proyecto difiere en la secuencia de dither (mismo contenido de audio, solo cambia el piso de dither); la grabación usa siempre la semilla 1. Hay tres vías más que no son «dither de exportación»: la grabación escribe siempre enteros de 24 bits con TPDF; el editor de samples escribe de vuelta con la profundidad del archivo original y redondeo simple, \textbf{sin} dither; la exportación de stems es siempre 32-bit Float, también sin dither.
 
-La profundidad de bits y el dither TPDF\index{dither TPDF (dithering)} se aplican al PCM entero de 16/24 bits (solo WAV/BW64; FLAC es cuantización de 16/24 bits sin dither); 88.2/96/192 kHz son
-válidas para WAV, FLAC y OGG, y 44.1/48 kHz funcionan para todos los
-formatos. \texttt{.mp3} / \texttt{.ogg} son códecs con pérdida: MP3 solo acepta las
+La profundidad de bits y el dither TPDF\index{dither TPDF (dithering)} se aplican al PCM entero de 16/24 bits (solo WAV/BW64; FLAC es cuantización de 16/24 bits sin dither); 88.2/96/192 kHz se exportan correctamente a WAV, BW64, FLAC y OGG, y 44.1/48 kHz funcionan con todos los formatos; el selector de tasa no filtra por formato, y una combinación no admitida se rechaza al exportar como \texttt{SampleRateMismatch}, sin escribir archivo; \texttt{.mp3} / \texttt{.ogg} son códecs con pérdida: MP3 solo acepta las
 nueve tasas 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz; una
-exportación MP3 a 88.2 / 96 / 192 kHz falla sin remuestreo silencioso; OGG
+exportación MP3 a 88.2 / 96 / 192 kHz falla sin remuestreo silencioso; esas nueve tasas son solo lo que acepta el codificador: las tasas de proyecto tienen cinco escalones y la tasa de exportación debe igualar la del proyecto, así que solo 44.1/48 kHz son realmente alcanzables y las otras siete no tienen entrada. OGG
 acepta hasta 192 kHz. La salida con pérdida no tiene semántica de profundidad,
 dither, BWF ni ADM; la profundidad del recibo es solo la precisión de entrada
 del codificador, no un máster.
