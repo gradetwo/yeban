@@ -13,7 +13,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use slint::{ModelRc, VecModel};
+use slint::{ComponentHandle as _, ModelRc, VecModel};
 use yeban_app::bridge::ViewState;
 use yeban_app::host;
 use yeban_app::scene::DemoScene;
@@ -78,13 +78,16 @@ fn build_port(cancels: Rc<Cell<i32>>) -> LivePort<MainWindow> {
 }
 
 fn open_chooser(port: &mut LivePort<MainWindow>) {
-    let ui = port.ui();
-    ui.set_startup_category(0);
-    ui.set_startup_selected_entry(-1);
-    host::open_startup_chooser(ui);
+    {
+        let ui = port.ui();
+        ui.set_startup_category(0);
+        ui.set_startup_selected_entry(-1);
+        host::open_startup_chooser(ui);
+    }
     port.window().request_redraw();
     let _ = port.window().capture().expect("预热选择器绘制");
     port.refresh_tree(None).expect("重抓控件树");
+    let ui = port.ui();
     assert!(ui.get_startup_chooser_open(), "选择器必须已打开");
     assert_eq!(
         ui.get_startup_focused_control(),
