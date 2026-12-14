@@ -397,6 +397,10 @@ pub enum AnomalyType {
     EnvelopeDeviation,
     /// 成段重复（schema 1.1，设计稿 §8.2 追加）：连续 ≥ [`MIN_REPEAT_BARS`]
     ArrangementRepetition,
+    /// 立体声反相抵消：连续 ≥ [`DIAGNOSTIC_MIN_BARS`] 小节 L-R 相关系数低于 −0.25，单声道回放能量严重塌陷。
+    PhaseCancellation,
+    /// 直流偏置：连续 ≥ [`DIAGNOSTIC_MIN_BARS`] 小节存在明显 DC 偏置（`|mean| > 0.02`），吞噬动态余量并易致剪辑爆音。
+    DcOffset,
 }
 
 impl AnomalyType {
@@ -408,6 +412,8 @@ impl AnomalyType {
             Self::CompressionSquash => "compression_squash",
             Self::EnvelopeDeviation => "envelope_deviation",
             Self::ArrangementRepetition => "arrangement_repetition",
+            Self::PhaseCancellation => "phase_cancellation",
+            Self::DcOffset => "dc_offset",
         }
     }
 }
@@ -1086,13 +1092,28 @@ fn compute_stft_rows(
     let samples = audio.samples;
     let fft_shared = cached_stft_plan();
     #[inline]
-    fn downmix_half(stereo: &[f32], out: &mut [f32; STFT_HOP]) -> bool {
+    fn split_half(
+        stereo: &[f32],
+        out_l: &mut [f32; STFT_HOP],
+        out_r: &mut [f32; STFT_HOP],
+    ) -> (bool, bool) {
         let mut nonzero_bits = 0u32;
-        for (pair, dst) in stereo.as_chunks::<2>().0.iter().zip(out.iter_mut()) {
-            nonzero_bits |= pair[0].to_bits() | pair[1].to_bits();
-            *dst = pair[0] + pair[1];
+        let mut diff_bits = 0u32;
+        for ((pair, dst_l), dst_r) in stereo
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .zip(out_l.iter_mut())
+            .zip(out_r.iter_mut())
+        {
+            let lb = pair[0].to_bits();
+            let rb = pair[1].to_bits();
+            nonzero_bits |= lb | rb;
+            diff_bits |= lb ^ rb;
+            *dst_l = pair[0];
+            *dst_r = pair[1];
         }
-        (nonzero_bits & 0x7FFF_FFFF) != 0
+        ((nonzero_bits & 0x7FFF_FFFF) != 0, diff_bits == 0)
     }
 
     let (hw_lo, hw_hi) = half_window.split_at(STFT_HOP);
@@ -1104,35 +1125,49 @@ fn compute_stft_rows(
                 let input = fft.make_input_vec();
                 let spectrum = fft.make_output_vec();
                 let scratch = fft.make_scratch_vec();
-                let prev_half = Box::new([0.0f32; STFT_HOP]);
-                let curr_half = Box::new([0.0f32; STFT_HOP]);
-                (fft, input, spectrum, scratch, prev_half, curr_half)
+                let prev_l = Box::new([0.0f32; STFT_HOP]);
+                let prev_r = Box::new([0.0f32; STFT_HOP]);
+                let curr_l = Box::new([0.0f32; STFT_HOP]);
+                let curr_r = Box::new([0.0f32; STFT_HOP]);
+                (fft, input, spectrum, scratch, prev_l, prev_r, curr_l, curr_r)
             },
-            |(fft, input, spectrum, scratch, prev_half, curr_half), chunk| {
+            |(fft, input, spectrum, scratch, prev_l, prev_r, curr_l, curr_r), chunk| {
                 let mut local: Vec<(usize, [f64; 8], u32)> = Vec::with_capacity(8);
                 let mut cached_half_idx = usize::MAX;
                 let mut prev_nonzero = false;
+                let mut prev_mono = true;
                 for &(frame, row) in chunk {
-                    // 50% 重叠 STFT（STFT_WINDOW == 2 * STFT_HOP）：相邻帧复用已下混的上一半窗，
-                    // 内存读取与立体声下混减半；静音帧直接跳过加窗与 FFT。
+                    // 50% 重叠 STFT（STFT_WINDOW == 2 * STFT_HOP）：分别计算 L/R 功率取均值
+                    // (|FFT(L)|^2 + |FFT(R)|^2)/2，避免反相宽立体声在 L+R 下混时互相抵消；
+                    // 当 L == R（单声道内容）时自动退化为单次 FFT，零额外开销。
                     if cached_half_idx != frame {
                         let lo_start = frame * STFT_HOP * 2;
-                        prev_nonzero =
-                            downmix_half(&samples[lo_start..lo_start + STFT_HOP * 2], prev_half);
+                        let (nz, mono) = split_half(
+                            &samples[lo_start..lo_start + STFT_HOP * 2],
+                            prev_l,
+                            prev_r,
+                        );
+                        prev_nonzero = nz;
+                        prev_mono = mono;
                     }
                     let hi_start = (frame + 1) * STFT_HOP * 2;
-                    let curr_nonzero =
-                        downmix_half(&samples[hi_start..hi_start + STFT_HOP * 2], curr_half);
+                    let (curr_nonzero, curr_mono) = split_half(
+                        &samples[hi_start..hi_start + STFT_HOP * 2],
+                        curr_l,
+                        curr_r,
+                    );
                     let mut frame_energy = [0.0f64; 8];
                     if prev_nonzero || curr_nonzero {
+                        let is_mono = prev_mono && curr_mono;
+                        // half_window[n] = 0.5 * w[n]，故单通道 |FFT(x * 0.5 * w)|^2 需乘 4 才等于 |FFT(x * w)|^2；
+                        // 双通道均值 0.5 * (|FFT(L*w)|^2 + |FFT(R*w)|^2) 则各自乘 2.0 累加。
+                        let scale = if is_mono { 4.0f64 } else { 2.0f64 };
                         let (in_lo, in_hi) = input.split_at_mut(STFT_HOP);
-                        for ((&s, &w), dst) in
-                            prev_half.iter().zip(hw_lo.iter()).zip(in_lo.iter_mut())
+                        for ((&s, &w), dst) in prev_l.iter().zip(hw_lo.iter()).zip(in_lo.iter_mut())
                         {
                             *dst = s * w;
                         }
-                        for ((&s, &w), dst) in
-                            curr_half.iter().zip(hw_hi.iter()).zip(in_hi.iter_mut())
+                        for ((&s, &w), dst) in curr_l.iter().zip(hw_hi.iter()).zip(in_hi.iter_mut())
                         {
                             *dst = s * w;
                         }
@@ -1146,11 +1181,38 @@ fn compute_stft_rows(
                                 let im = f64::from(bin.im);
                                 sum += re * re + im * im;
                             }
-                            frame_energy[band] = sum;
+                            frame_energy[band] = sum * scale;
+                        }
+                        if !is_mono {
+                            let (in_lo, in_hi) = input.split_at_mut(STFT_HOP);
+                            for ((&s, &w), dst) in
+                                prev_r.iter().zip(hw_lo.iter()).zip(in_lo.iter_mut())
+                            {
+                                *dst = s * w;
+                            }
+                            for ((&s, &w), dst) in
+                                curr_r.iter().zip(hw_hi.iter()).zip(in_hi.iter_mut())
+                            {
+                                *dst = s * w;
+                            }
+                            fft.process_with_scratch(input, spectrum, scratch).expect(
+                                "realfft 输入/输出/暂存长度由 plan 给出，process_with_scratch 不应失败",
+                            );
+                            for (band, &(lo, hi)) in bin_ranges.iter().enumerate() {
+                                let mut sum = 0.0f64;
+                                for bin in &spectrum[lo..hi] {
+                                    let re = f64::from(bin.re);
+                                    let im = f64::from(bin.im);
+                                    sum += re * re + im * im;
+                                }
+                                frame_energy[band] += sum * scale;
+                            }
                         }
                     }
-                    std::mem::swap(prev_half, curr_half);
+                    std::mem::swap(prev_l, curr_l);
+                    std::mem::swap(prev_r, curr_r);
                     prev_nonzero = curr_nonzero;
+                    prev_mono = curr_mono;
                     cached_half_idx = frame + 1;
 
                     if let Some(last) = local.last_mut()
@@ -2548,11 +2610,14 @@ fn analyze_impl(
         &series.target_deviation,
         &series.section,
     ));
-    if audio.is_some() {
+    if let Some(audio_in) = audio {
         anomalies.extend(detect_low_mid_buildup(&series.bands_tilted_db));
         anomalies.extend(detect_compression_squash(
             &series.score_dyn,
             &series.lufs_short,
+        ));
+        anomalies.extend(detect_stereo_phase_and_dc(
+            &audio_in, &tempo, total_bars, bpb_f,
         ));
     }
     let repetition = analyze_repetition(&series);
@@ -2762,5 +2827,96 @@ fn runs_to_anomalies(
             });
         }
     }
+    anomalies
+}
+
+/// 立体声反相抵消与直流偏置诊断：按小节统计 L-R 相关系数与平均 DC 偏移，
+/// 连续 ≥ [`DIAGNOSTIC_MIN_BARS`] 小节越限时输出异常（单声道/正常 AC 信号零误报）。
+fn detect_stereo_phase_and_dc(
+    audio: &AudioInput<'_>,
+    tempo: &TempoMap,
+    total_bars: usize,
+    bpb_f: f32,
+) -> Vec<Anomaly> {
+    const AUDIBLE_ENERGY_FLOOR: f64 = 1e-6; // ≈ -60 dBFS 均方能量
+    const NEGATIVE_CORR_THRESHOLD: f32 = 0.25; // 对应 correlation < -0.25
+    const DC_OFFSET_THRESHOLD: f32 = 0.02; // ≈ -34 dBFS 直流偏置
+
+    if total_bars < DIAGNOSTIC_MIN_BARS || audio.frames() == 0 {
+        return Vec::new();
+    }
+    let total_frames = audio.frames();
+    let sr = f64::from(audio.sample_rate);
+    let mut neg_corr = vec![0.0_f32; total_bars];
+    let mut dc_mag = vec![0.0_f32; total_bars];
+
+    for bar in 0..total_bars {
+        let start_sec = f64::from(tempo.beat_to_sec(bar as f32 * bpb_f));
+        let end_sec = f64::from(tempo.beat_to_sec((bar + 1) as f32 * bpb_f));
+        let start_frame = ((start_sec * sr).round() as usize).min(total_frames);
+        let end_frame = ((end_sec * sr).round() as usize).min(total_frames);
+        if end_frame <= start_frame {
+            continue;
+        }
+        let count = (end_frame - start_frame) as f64;
+        let slice = &audio.samples[start_frame * 2..end_frame * 2];
+        let mut sum_l = 0.0_f64;
+        let mut sum_r = 0.0_f64;
+        let mut energy_l = 0.0_f64;
+        let mut energy_r = 0.0_f64;
+        let mut cross = 0.0_f64;
+        for pair in slice.as_chunks::<2>().0 {
+            let l = f64::from(pair[0]);
+            let r = f64::from(pair[1]);
+            sum_l += l;
+            sum_r += r;
+            energy_l += l * l;
+            energy_r += r * r;
+            cross += l * r;
+        }
+        let mean_l = sum_l / count;
+        let mean_r = sum_r / count;
+        let mean_energy = 0.5 * (energy_l + energy_r) / count;
+        if mean_energy < AUDIBLE_ENERGY_FLOOR {
+            continue;
+        }
+        dc_mag[bar] = mean_l.abs().max(mean_r.abs()) as f32;
+        // 去均值后算 L-R 互相关，避免 DC 偏置干扰相位相关性估计
+        let var_l = (energy_l - count * mean_l * mean_l).max(0.0);
+        let var_r = (energy_r - count * mean_r * mean_r).max(0.0);
+        let cov = cross - count * mean_l * mean_r;
+        let denom = (var_l * var_r).sqrt();
+        if denom > AUDIBLE_ENERGY_FLOOR * count {
+            let corr = (cov / denom).clamp(-1.0, 1.0) as f32;
+            if corr < 0.0 {
+                neg_corr[bar] = -corr;
+            }
+        }
+    }
+
+    let mut anomalies = runs_to_anomalies(
+        &neg_corr,
+        NEGATIVE_CORR_THRESHOLD,
+        AnomalyType::PhaseCancellation,
+        |start, end, peak| {
+            format!(
+                "Stereo L-R phase correlation drops to -{peak:.2} over bars {}-{} (mono fold-down cancellation risk)",
+                start + 1,
+                end + 1
+            )
+        },
+    );
+    anomalies.extend(runs_to_anomalies(
+        &dc_mag,
+        DC_OFFSET_THRESHOLD,
+        AnomalyType::DcOffset,
+        |start, end, peak| {
+            format!(
+                "DC offset reaches {peak:.3} over bars {}-{} (reduces headroom and risks edit clicks)",
+                start + 1,
+                end + 1
+            )
+        },
+    ));
     anomalies
 }

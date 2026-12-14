@@ -12,8 +12,8 @@ use sha2::{Digest, Sha256};
 use yeban_model::{EntityId, RoutingEdge, RoutingGraph, RoutingKind, TrackV3};
 
 use crate::automation::{
-    AUTOMATION_BLOCK_SIZE, DeviceParamAutomation, SendGainAutomation, TrackGainAutomation,
-    TrackPanAutomation, centered_pan_gains,
+    DeviceParamAutomation, SendGainAutomation, TrackGainAutomation, TrackPanAutomation,
+    centered_pan_gains,
 };
 use crate::inserts::{InsertChain, InsertRuntime};
 use crate::pdc::{self, DelayLine, PdcError};
@@ -325,6 +325,10 @@ struct Contribution {
     source_lane: Option<u8>,
 }
 
+/// 离线设备参数自动化的子块步长（16 帧 ≈ 0.33 ms @ 48 kHz），
+/// 消除滤波扫频/动态参数 128 帧台阶感，平段由 `value_changed_at_block` 零开销跳过。
+const DEVICE_AUTOMATION_SUBBLOCK: usize = 16;
+
 /// 一个节点的运行时状态。
 struct NodeState {
     node: EntityId,
@@ -358,6 +362,8 @@ struct NodeState {
     key_tap: bool,
     /// 已求值侧链边的**键增益**（线性；边 `gain_db` 的线性值，`None` ⇒ 1.0）。
     key_gain: f32,
+    /// 侧链键 PDC 对齐延时线：`arrival[dest] - output_latency[source]`（0 帧时为 `None`）。
+    key_delay: Option<DelayLine>,
     /// 本节点的**输出级**（任务单 `#296`）：插入链之后、母线求和之前。
     output: OutputStage,
 }
@@ -695,6 +701,10 @@ pub struct RenderPlan {
     master_slot: usize,
     /// 最长延迟关键路径 (帧) [ARCH-PDC-001]。
     longest_path_frames: u32,
+    /// 各节点输入端到达累积延迟（帧），供侧链键 PDC 对齐计算。
+    pdc_arrival: BTreeMap<EntityId, u32>,
+    /// 各节点输出端离开累积延迟（帧），供侧链键 PDC 对齐计算。
+    pdc_output_latency: BTreeMap<EntityId, u32>,
     /// 选项。
     options: RenderOptions,
     /// 槽位 -> 节点身份 (供 `bus_reduction_order` 使用)。
@@ -1119,6 +1129,7 @@ impl RenderPlan {
                     key_input: None,
                     key_tap: false,
                     key_gain: 1.0,
+                    key_delay: None,
                     output: OutputStage::new(),
                 }
             })
@@ -1155,6 +1166,8 @@ impl RenderPlan {
             layers,
             master_slot: slot_of[&master],
             longest_path_frames: pdc_plan.longest_path,
+            pdc_arrival: pdc_plan.arrival,
+            pdc_output_latency: pdc_plan.output_latency,
             options,
             slot_of,
             sidechain_edges,
@@ -1250,6 +1263,21 @@ impl RenderPlan {
             }
             self.states[dest_slot].key_input = Some(source_slot);
             self.states[dest_slot].key_gain = key_gain_db.map_or(1.0, db_to_linear);
+            let src_lat = self
+                .pdc_output_latency
+                .get(&source_node)
+                .copied()
+                .unwrap_or(0);
+            let dst_arr = self.pdc_arrival.get(&dest_node).copied().unwrap_or(0);
+            let key_delay_frames = dst_arr.saturating_sub(src_lat);
+            self.states[dest_slot].key_delay = if key_delay_frames > 0 {
+                Some(DelayLine::new(
+                    key_delay_frames as usize,
+                    self.options.channels,
+                ))
+            } else {
+                None
+            };
             self.states[source_slot].key_tap = true;
             if self.states[source_slot].key_buffer.is_empty() {
                 self.states[source_slot].key_buffer = vec![0.0; block_width];
@@ -1591,6 +1619,9 @@ impl RenderPlan {
                 line.reset();
             }
             if let Some(line) = &mut state.phase_delay {
+                line.reset();
+            }
+            if let Some(line) = &mut state.key_delay {
                 line.reset();
             }
             for automation in state.send_automations.iter_mut().flatten() {
@@ -2083,6 +2114,7 @@ fn detached_state(node: EntityId) -> NodeState {
         key_input: None,
         key_tap: false,
         key_gain: 1.0,
+        key_delay: None,
         output: OutputStage::new(),
     }
 }
@@ -2351,6 +2383,7 @@ fn render_node_with_upstream(
         key_input,
         key_tap: _,
         key_gain,
+        key_delay,
         output,
     } = state;
 
@@ -2396,16 +2429,27 @@ fn render_node_with_upstream(
         context.channels,
     );
     if let Some(inserts) = inserts.as_mut() {
+        let delayed_key = if let (Some(source_slot), Some(line)) = (*key_input, key_delay.as_mut())
+        {
+            line.process(
+                done.key_buffer(source_slot, 0, width),
+                &mut scratch[..width],
+            );
+            true
+        } else {
+            false
+        };
         if device_param_automations
             .iter()
             .all(DeviceParamAutomation::is_identity)
         {
             if let Some(source_slot) = *key_input {
-                inserts.process_with_key(
-                    &mut buffer[..width],
-                    done.key_buffer(source_slot, 0, width),
-                    *key_gain,
-                );
+                let key = if delayed_key {
+                    &scratch[..width]
+                } else {
+                    done.key_buffer(source_slot, 0, width)
+                };
+                inserts.process_with_key(&mut buffer[..width], key, *key_gain);
             } else {
                 inserts.process(&mut buffer[..width]);
             }
@@ -2413,7 +2457,7 @@ fn render_node_with_upstream(
             let channels = context.channels;
             let mut offset = 0usize;
             while offset < context.frames {
-                let chunk = (context.frames - offset).min(AUTOMATION_BLOCK_SIZE);
+                let chunk = (context.frames - offset).min(DEVICE_AUTOMATION_SUBBLOCK);
                 let block_first = context.first_frame.saturating_add(offset as u64);
                 for automation in device_param_automations.iter_mut() {
                     if let (Some(value), Some(field)) = (
@@ -2424,11 +2468,11 @@ fn render_node_with_upstream(
                     }
                 }
                 if let Some(source_slot) = *key_input {
-                    let key = done.key_buffer(
-                        source_slot,
-                        offset * channels,
-                        (offset + chunk) * channels,
-                    );
+                    let key = if delayed_key {
+                        &scratch[offset * channels..(offset + chunk) * channels]
+                    } else {
+                        done.key_buffer(source_slot, offset * channels, (offset + chunk) * channels)
+                    };
                     inserts.process_with_key(
                         &mut buffer[offset * channels..(offset + chunk) * channels],
                         key,

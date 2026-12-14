@@ -382,6 +382,8 @@ pub fn overview_html_report_with_title(overview: &SongOverview, title: &str) -> 
                         "compression_squash" => DspAnomalyType::CompressionSquash,
                         "envelope_deviation" => DspAnomalyType::EnvelopeDeviation,
                         "arrangement_repetition" => DspAnomalyType::ArrangementRepetition,
+                        "phase_cancellation" => DspAnomalyType::PhaseCancellation,
+                        "dc_offset" => DspAnomalyType::DcOffset,
                         _ => DspAnomalyType::LowMidBuildup,
                     },
                     description: anomaly.description.clone(),

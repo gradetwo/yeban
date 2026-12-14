@@ -458,6 +458,8 @@ fn anomaly_type_class(anomaly_type: crate::song_overview::AnomalyType) -> &'stat
         AnomalyType::CompressionSquash => "type-compression_squash",
         AnomalyType::EnvelopeDeviation => "type-envelope_deviation",
         AnomalyType::ArrangementRepetition => "type-arrangement_repetition",
+        AnomalyType::PhaseCancellation => "type-phase_cancellation",
+        AnomalyType::DcOffset => "type-dc_offset",
     }
 }
 
