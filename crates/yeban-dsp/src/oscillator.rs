@@ -261,7 +261,7 @@ impl Wavetable {
         &self.levels[level.min(self.levels.len().saturating_sub(1))]
     }
 
-    /// 以 0..1 相位线性插值读取该级。
+    /// 以 0..1 相位 4 点 Hermite 三次插值读取该级（消除高谐波半样本滚降与插值底噪）。
     #[inline]
     #[must_use]
     pub fn sample(&self, level: usize, phase: f32) -> f32 {
@@ -275,15 +275,26 @@ impl Wavetable {
         let position = wrapped * len as f32;
         let index = position as usize;
         let fraction = position - index as f32;
-        let (a, b) = if len.is_power_of_two() {
+        let (ym1, y0, y1, y2) = if len.is_power_of_two() {
             let mask = len - 1;
-            (table[index & mask], table[(index + 1) & mask])
+            (
+                table[index.wrapping_sub(1) & mask],
+                table[index & mask],
+                table[(index + 1) & mask],
+                table[(index + 2) & mask],
+            )
         } else {
-            let first = index % len;
-            let second = if first + 1 == len { 0 } else { first + 1 };
-            (table[first], table[second])
+            let i0 = index % len;
+            let im1 = if i0 == 0 { len - 1 } else { i0 - 1 };
+            let i1 = if i0 + 1 == len { 0 } else { i0 + 1 };
+            let i2 = if i1 + 1 == len { 0 } else { i1 + 1 };
+            (table[im1], table[i0], table[i1], table[i2])
         };
-        a + (b - a) * fraction
+        let c0 = y0;
+        let c1 = 0.5 * (y1 - ym1);
+        let c2 = ym1 - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
+        let c3 = 0.5 * (y2 - ym1) + 1.5 * (y0 - y1);
+        ((c3 * fraction + c2) * fraction + c1) * fraction + c0
     }
 }
 
@@ -545,5 +556,29 @@ impl WavetableOscillator {
     fn reselect_level(&mut self, table: &Wavetable) {
         self.level = table.level_for(self.frequency, self.sample_rate);
         self.computed = true;
+    }
+}
+
+#[cfg(test)]
+mod hermite_wavetable_tests {
+    use super::*;
+
+    #[test]
+    fn hermite4_wavetable_preserves_high_harmonic_accuracy_at_half_sample() {
+        // Pure 256th harmonic inside 2048-point level 0 (8 samples per cycle).
+        // At half-sample phase offsets, linear interp loses ~1 - cos(pi/8) = 7.6%,
+        // while Hermite4 stays within ~0.5%.
+        let wt = Wavetable::from_recipe(&[(256, 1.0)]);
+        let mut max_err = 0.0f32;
+        for i in 0..BASE_LEN {
+            let phase = (i as f32 + 0.5) / BASE_LEN as f32;
+            let actual = wt.sample(0, phase);
+            let expected = libm::sinf(core::f32::consts::TAU * 256.0 * phase);
+            max_err = max_err.max((actual - expected).abs());
+        }
+        assert!(
+            max_err < 0.02,
+            "Hermite4 波表半样本点 256 次谐波误差应 < 0.02，实测 {max_err}"
+        );
     }
 }

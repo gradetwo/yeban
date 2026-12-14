@@ -33,8 +33,34 @@ const TWO_POW_24: f32 = 16_777_216.0;
 /// `2³²`（一个周期对应的定标）。
 const TWO_POW_32: f32 = 4_294_967_296.0;
 
-/// 半个周期（方波的符号分界）。
-const HALF_PHASE: u32 = 0x8000_0000;
+/// PolyBLEP 二阶多项式校正残差（消除方波跳变沿的高频混叠折返）。
+#[inline(always)]
+fn poly_blep(t: f32, dt: f32) -> f32 {
+    if dt <= 0.0 {
+        return 0.0;
+    }
+    if t < dt {
+        let u = t / dt;
+        u + u - u * u - 1.0
+    } else if t > 1.0 - dt {
+        let u = (t - 1.0) / dt;
+        u * u + u + u + 1.0
+    } else {
+        0.0
+    }
+}
+
+/// `u32` 定点相位 → PolyBLEP 限带方波（保持奇次谐波亮度，抑制折返刺耳混叠）。
+#[inline(always)]
+fn poly_blep_square(phase: u32, inc: f32) -> f32 {
+    let t = (phase >> 8) as f32 * (1.0 / TWO_POW_24);
+    let dt = (inc * (1.0 / TWO_POW_32)).clamp(0.0, 0.5);
+    let mut sq = if t < 0.5 { 1.0 } else { -1.0 };
+    sq += poly_blep(t, dt);
+    let t_half = if t >= 0.5 { t - 0.5 } else { t + 0.5 };
+    sq -= poly_blep(t_half, dt);
+    sq
+}
 
 /// `u32` 定点相位 → 正弦值。
 #[inline]
@@ -736,11 +762,7 @@ impl Generator {
     fn hihat(&mut self) -> f32 {
         let mut sum = 0.0f32;
         for index in 0..HAT_PARTIALS {
-            sum += if self.phases[index] < HALF_PHASE {
-                1.0
-            } else {
-                -1.0
-            };
+            sum += poly_blep_square(self.phases[index], self.incs[index]);
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let step = self.incs[index] as u32;
             self.phases[index] = self.phases[index].wrapping_add(step);
@@ -817,11 +839,7 @@ impl Generator {
     fn cowbell(&mut self) -> f32 {
         let mut sum = 0.0f32;
         for index in 0..2 {
-            sum += if self.phases[index] < HALF_PHASE {
-                1.0
-            } else {
-                -1.0
-            };
+            sum += poly_blep_square(self.phases[index], self.incs[index]);
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let step = self.incs[index] as u32;
             self.phases[index] = self.phases[index].wrapping_add(step);
@@ -842,3 +860,55 @@ const RIM_TONE_LEVEL: f32 = 0.75;
 const RIM_NOISE_LEVEL: f32 = 0.55;
 /// 边击噪声尾时长占整体 decay 的比例（噪声比木质体先消失）。
 const RIM_TAIL_RATIO: f32 = 0.6;
+
+#[cfg(test)]
+mod poly_blep_tests {
+    use super::*;
+
+    #[test]
+    fn poly_blep_square_reduces_sub_fundamental_aliasing_at_high_pitch() {
+        // High-pitched phonk cowbell note: 2150 Hz at 48 kHz (non-integer period).
+        // Measure energy at an aliased sub-fundamental bin (e.g. 500 Hz) where an ideal
+        // square wave has zero energy; PolyBLEP must attenuate foldback substantially.
+        let sr = 48_000.0f32;
+        let freq = 2150.0f32;
+        let inc = increment_for(freq, sr);
+        let step = inc as u32;
+        let n = 4096usize;
+        let mut p_naive = 0u32;
+        let mut p_blep = 0u32;
+        let mut naive = Vec::with_capacity(n);
+        let mut blep = Vec::with_capacity(n);
+        for _ in 0..n {
+            naive.push(if p_naive < 0x8000_0000 { 1.0 } else { -1.0 });
+            blep.push(poly_blep_square(p_blep, inc));
+            p_naive = p_naive.wrapping_add(step);
+            p_blep = p_blep.wrapping_add(step);
+        }
+        // Sum Hann-windowed DFT power over sub-fundamental bins [100..1750 Hz]
+        // (Hann window removes rectangular leakage from the non-integer-period 2150 Hz fundamental).
+        let alias_energy = |sig: &[f32]| -> f32 {
+            let mut total = 0.0f32;
+            for k in 10..150 {
+                let w = core::f32::consts::TAU * k as f32 / n as f32;
+                let (mut re, mut im) = (0.0f32, 0.0f32);
+                for (i, &x) in sig.iter().enumerate() {
+                    let win =
+                        0.5 * (1.0 - libm::cosf(core::f32::consts::TAU * i as f32 / n as f32));
+                    let xw = x * win;
+                    let a = w * i as f32;
+                    re += xw * libm::cosf(a);
+                    im -= xw * libm::sinf(a);
+                }
+                total += re * re + im * im;
+            }
+            total
+        };
+        let e_naive = alias_energy(&naive);
+        let e_blep = alias_energy(&blep);
+        assert!(
+            e_blep < e_naive * 0.25,
+            "PolyBLEP 应显著压低高频方波的基频以下折返混叠能量: blep={e_blep}, naive={e_naive}"
+        );
+    }
+}
