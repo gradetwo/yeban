@@ -7152,7 +7152,13 @@ pub fn default_export_wav_file_name(title: &str) -> String {
     if stem.is_empty() {
         return "ui-export.wav".to_owned();
     }
+    // T-FIX-2019491（审计 246 D3）：截断后再剥一次尾部 `.`/空格——
+    // 第 100 个字符恰为空格/点时，文件名不得以空格/点结尾。
     let stem: String = stem.chars().take(100).collect();
+    let stem = stem.trim_end_matches(['.', ' ']);
+    if stem.is_empty() {
+        return "ui-export.wav".to_owned();
+    }
     format!("{stem}.wav")
 }
 
@@ -9675,5 +9681,31 @@ mod export_range_label_i18n_tests {
             ExportRangeMode::Selection.label_in(Language::EnUs),
             "Selected clip"
         );
+    }
+
+    /// T-FIX-2019491（审计 246 D3）：超长标题第 100 个字符为空格/点时，
+    /// 截断后须再剥尾，默认名不得以空格/点结尾（旧实现会留下）。
+    #[test]
+    fn default_export_name_strips_trailing_after_truncation() {
+        use super::default_export_wav_file_name;
+        for filler in [' ', '.'] {
+            let title = format!("{}{}tail", "a".repeat(99), filler);
+            assert_eq!(
+                default_export_wav_file_name(&title),
+                format!("{}.wav", "a".repeat(99)),
+                "char 100 = {filler:?}"
+            );
+        }
+        // 截断点后全是空格/点：剥到非空为止；正常超长名仍截 100。
+        let title = format!("{} . . more", "b".repeat(98));
+        assert_eq!(
+            default_export_wav_file_name(&title),
+            format!("{}.wav", "b".repeat(98))
+        );
+        assert_eq!(
+            default_export_wav_file_name(&"c".repeat(150)),
+            format!("{}.wav", "c".repeat(100))
+        );
+        assert_eq!(default_export_wav_file_name("  . . "), "ui-export.wav");
     }
 }

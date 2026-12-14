@@ -1421,9 +1421,8 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
     if options.frames == 0 {
         return Err(WavExportError::Empty("请求的帧数为 0".to_owned()));
     }
-    planned_export_container(target.path(), options.container)?;
-
-    let _planned_container = planned_export_container(target.path(), options.container)?;
+    // T-FIX-2019491：后缀/容器一致性只判定一次，返回值即落盘容器。
+    let planned_container = planned_export_container(target.path(), options.container)?;
     let unmuted = unmute_master_for_export(project);
     let project: &YebanProjectV1 = unmuted.as_ref().unwrap_or(project);
     if wav_export_cancelled(cancel.as_ref()) {
@@ -1453,7 +1452,6 @@ pub fn export_wav_with_sfz_file_and_assets_to_target(
             }
         }
     }
-    let planned_container = container_for_export_path(path).unwrap_or(options.container);
     if planned_container == ExportContainer::Wav {
         preflight_wav_target(target).map_err(map_wav_publish_error)?;
     }
@@ -1795,9 +1793,8 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
     progress: Option<&WavRenderProgress>,
 ) -> Result<WavExportExecution, WavExportError> {
     let path = target.path();
-    planned_export_container(path, options.container)?;
-
-    let _planned_container = planned_export_container(path, options.container)?;
+    // T-FIX-2019491：后缀/容器一致性只判定一次，返回值即落盘容器。
+    let planned_container = planned_export_container(path, options.container)?;
     if let WavWriteTarget::CreateNew(_) = target {
         match path.symlink_metadata() {
             Ok(_) => {
@@ -1815,7 +1812,6 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         }
     }
     let mut options = options;
-    let planned_container = container_for_export_path(path).unwrap_or(options.container);
     if planned_container == ExportContainer::Wav {
         preflight_wav_target(target).map_err(map_wav_publish_error)?;
     }
