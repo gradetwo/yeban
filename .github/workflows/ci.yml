@@ -253,6 +253,12 @@ jobs:
           set -euo pipefail
           python3 scripts/guards/check_ui_shell_criteria.py
 
+      # T-FIX-2019449：滑块无障碍范围门禁 —— 每个 slider 暴露 minimum/maximum/step。
+      - name: 滑块无障碍范围门禁
+        run: |
+          set -euo pipefail
+          python3 scripts/gates/check_slider_accessible_range.py
+
       # §21: `verify/audio_pins.py` 此前只 print 三个摘要、**零断言**、且全库无执行者 ——
       # 于是「三个常量是独立推导出来的」只是文档里的一句话，没人能判它是真是假。
       # 本步把它变成**有退出码**的判据：三个摘要必须与 `tests/render_audio_clips.rs`

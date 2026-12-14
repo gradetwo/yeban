@@ -207,6 +207,9 @@ export component SongOverviewPanel inherits Rectangle {
             accessible-role: slider;
             accessible-id: "song-overview-playhead";
             accessible-label: @tr("总览图走带光标");
+            accessible-value-minimum: 1;
+            accessible-value-maximum: max(1, root.total-bars);
+            accessible-value-step: 1;
             accessible-value: root.playhead-timecode;
         }
 
@@ -237,6 +240,9 @@ export component SongOverviewPanel inherits Rectangle {
             accessible-role: slider;
             accessible-id: "song-overview-viewport";
             accessible-label: @tr("当前编排视口");
+            accessible-value-minimum: 0;
+            accessible-value-maximum: 100;
+            accessible-value-step: 1;
             accessible-value: root.total-bars > 0 ? @tr("第 {}–{} 小节", Math.floor(root.viewport-start-frac * root.total-bars) + 1, Math.min(Math.floor((root.viewport-start-frac + root.viewport-width-frac) * root.total-bars) + 1, root.total-bars)) : @tr("无数据");
 
             TouchArea {
@@ -287,6 +293,9 @@ export component SongOverviewPanel inherits Rectangle {
                 accessible-role: slider;
                 accessible-id: "song-overview-viewport-resize";
                 accessible-label: @tr("拖动缩放编排视口");
+                accessible-value-minimum: 1;
+                accessible-value-maximum: max(1, root.span-ticks);
+                accessible-value-step: 1;
                 accessible-value: "1 px = " + root.viewport-ticks-per-pixel + " ticks";
                 pointer-event(event) => {
                     if event.kind == PointerEventKind.down {

@@ -127,6 +127,9 @@ gate_docs() {
   # `scripts/guards/ui_shell_criteria_baseline.json` 逐文件登记数量，只许降不许升。
   # 纯 Python 标准库、零编译，属 light 档。
   run "ui-shell-criteria" python3 scripts/guards/check_ui_shell_criteria.py
+  # 滑块无障碍范围门禁（T-FIX-2019449）：每个 accessible-role: slider 必须在自身
+  # 元素块内暴露 minimum/maximum/step，与九语 ch09 登记对齐；具名豁免清单为空。
+  run "slider-accessible-range" python3 scripts/gates/check_slider_accessible_range.py
   # 纪律检查表门（账本 R261「五组」里**可无歧义机械化**的 3 条）:
   #   C1  `scripts/**` 里真代码含 `git commit` 的脚本必须由显式开关（--commit / DRY_RUN）把关
   #   C3  ci.yml 的上传步必须保留 `if-no-files-found: error`（⛔ 退回 `warn` 会让"没产出"变成绿）

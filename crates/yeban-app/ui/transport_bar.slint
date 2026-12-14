@@ -11,6 +11,9 @@ component MetronomeVolumeControl inherits Rectangle {
     accessible-role: slider;
     accessible-id: "transport-metronome-volume" + root.id-suffix;
     accessible-label: @tr("节拍器音量");
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-value-step: 5;
     accessible-value: "" + root.value + "%";
     accessible-action-increment => {
         root.requested(Math.min(100, root.value + 5));
