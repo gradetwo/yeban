@@ -363,7 +363,7 @@ A tira de canal master também tem botões de mudo (\texttt{dock-master-mute}) e
 
 \begin{itemize}[leftmargin=1.5em]
 \item \textbf{Mudo do barramento principal}: ao silenciar, o ganho master vai para \texttt{0.0} (\texttt{snapshot.rs} \texttt{from\_parts}) — ele silencia apenas a monitoração ao vivo: silêncio nos monitores, mas os medidores continuam mostrando o sinal real; a exportação desvia automaticamente o mudo master (\texttt{export\_wav.rs} \texttt{unmute\_master\_for\_export}), então o arquivo exportado não é afetado.
-\item \textbf{Solo do barramento principal}: o botão troca de estado, mas pela regra do Logic Pro o master fica \textbf{fora da varredura \texttt{any\_solo} do projeto} (\texttt{project.rs}: as chamadas devem usar \texttt{any\_solo\_excluding\_master}). Por isso o solo master \textbf{não} silencia as demais faixas nem deve disparar o aviso de «outras faixas em solo».
+\item \textbf{Solo do barramento principal}: o botão troca de estado, mas pela regra do Logic Pro o master fica \textbf{fora da verificação \texttt{any\_solo} do projeto} (\texttt{project.rs}: as chamadas devem usar \texttt{any\_solo\_excluding\_master}). Por isso o solo master \textbf{não} silencia as demais faixas nem deve disparar o aviso de «outras faixas em solo».
 \item Regra prática: mudo master = monitoração em zero (sem efeito na exportação); solo master = muda a luz, não quem soa.
 \end{itemize}
 
