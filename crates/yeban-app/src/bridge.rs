@@ -3326,7 +3326,7 @@ pub fn track_duplicate_ops(
     // 保留源轨内部的链接结构；与源轨不再共享，改副本不回写源轨）。
     let mut clip_map: BTreeMap<EntityId, EntityId> = BTreeMap::new();
     let mut add_clip_ops: Vec<Op> = Vec::new();
-    let mut duplicate_entry = |old_id: EntityId,
+    let duplicate_entry = |old_id: EntityId,
                                clip_map: &mut BTreeMap<EntityId, EntityId>,
                                add_clip_ops: &mut Vec<Op>|
      -> Result<EntityId, String> {
