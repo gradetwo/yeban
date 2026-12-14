@@ -1073,12 +1073,21 @@ export component AudioSettingsDialog inherits Rectangle {
         }
     }
 
+    // 采样率选择器（3）仅在 labels 非空时可见；隐藏时焦点链必须跳过它，
+    // 否则焦点落入不可见子树后 Tab 丢失、焦点逃逸出对话框。
     public function focus-next-control() {
         root.focus-control(root.focused-control >= 8 || root.focused-control < 0
-            ? 0 : root.focused-control + 1);
+            ? 0
+            : root.focused-control == 2 && root.sample-rate-labels.length == 0
+                ? 4
+                : root.focused-control + 1);
     }
 
     public function focus-previous-control() {
-        root.focus-control(root.focused-control <= 0 ? 8 : root.focused-control - 1);
+        root.focus-control(root.focused-control <= 0
+            ? 8
+            : root.focused-control == 4 && root.sample-rate-labels.length == 0
+                ? 2
+                : root.focused-control - 1);
     }
 }
