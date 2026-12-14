@@ -873,7 +873,7 @@ pub enum Action {
     ToggleMixer,
     /// `E`/`P`: 展开/收起/切换底部编辑器与钢琴卷帘 (Logic Pro `E`/`P` 对齐)。
     ToggleEditor,
-    /// `Cmd/Ctrl+Shift+B`: 打开**统一浏览器**（音色/采样/效果链一个入口；预设走原生预设库，
+    /// `Cmd/Ctrl+Shift+B`: 打开/关闭**统一浏览器**（全部/音色/效果/采样四枚分类 chip 一个入口；没有预设分类，预设走原生预设库）。
     ToggleBrowser,
     /// `Cmd/Ctrl+Shift+A`: 展开/收起自动化泳道显示。裸 `A` 未绑定，保持放行。
     ToggleAutomation,

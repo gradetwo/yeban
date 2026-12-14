@@ -7005,6 +7005,20 @@ mod t2019226_tests {
             "{}",
             browser.label
         );
+        // 审计 280 D2：命令面板/菜单标题与策略表同一口径——四枚 chip
+        // 全部/音色/效果/采样，不存在预设分类，标题不得再点名预设。
+        for (name, slint) in [
+            ("modals.slint", include_str!("../ui/modals.slint")),
+            ("app.slint", include_str!("../ui/app.slint")),
+        ] {
+            let title = slint
+                .lines()
+                .find(|line| {
+                    line.contains("toggle-browser") && line.contains("全部/音色/效果/采样")
+                })
+                .unwrap_or_else(|| panic!("{name}: 浏览器标题须含全部/音色/效果/采样"));
+            assert!(!title.contains("预设"), "{name}: {title}");
+        }
     }
 }
 

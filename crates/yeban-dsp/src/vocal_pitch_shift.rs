@@ -974,7 +974,7 @@ fn apply_formant_preservation(
                        scratch: &mut [Complex<f64>]| {
         for (dst, s) in log_spec.iter_mut().zip(spec.iter()) {
             let mag = (s.re * s.re + s.im * s.im).sqrt();
-            *dst = Complex::new((mag + LOG_EPS).ln(), 0.0);
+            *dst = Complex::new(libm::log(mag + LOG_EPS), 0.0);
         }
         c2r.process_with_scratch(log_spec, cepstrum, scratch)
             .expect("realfft inverse length matches plan");
