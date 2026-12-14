@@ -5220,8 +5220,6 @@ pub enum NoteClipboardVerb {
 
 /// 写一条**音符**剪贴板回执：成功带数量，失败给可执行的下一步。
 pub fn report_note_clipboard(ui: &MainWindow, verb: NoteClipboardVerb, count: usize) {
-    ui.set_toast_action_visible(false);
-    ui.set_toast_action_label("".into());
     let (verb_word, hint) = match verb {
         NoteClipboardVerb::Copy => ("复制", "先在卷帘里选中音符再按 Ctrl+C"),
         NoteClipboardVerb::Paste => (
@@ -9173,8 +9171,6 @@ pub(super) fn update_toast(ui: &MainWindow, msg: impl Into<SharedString>) {
         return;
     }
     ui.set_show_floating_toast(true);
-    ui.set_toast_action_visible(false);
-    ui.set_toast_action_label("".into());
     crate::toast::notify(ui, s, false);
 }
 

@@ -322,6 +322,9 @@ export component MainWindow inherits Window {
     /// 清空当前槽后，把错误态期间被挡下的最新一条 info 补显出来——不静默丢弃。
     public function dismiss-toast() {
         root.toast-message = "";
+        // T-FIX-2019629：无待补显时也重置错误态，不留空消息+错误态残留
+        // （有待补显回灌 info 时下方本就置 false）。
+        root.toast-is-error = false;
         root.show-floating-toast = false;
         root.toast-action-visible = false;
         root.toast-action-label = "";

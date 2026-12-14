@@ -7554,8 +7554,6 @@ pub(super) fn refresh_export_range_controls(ui: &MainWindow, project: &YebanProj
             "Диапазон экспорта сохраняет ваш выбор, но сейчас недоступен: задайте цикл заново в панели транспорта; экспорт будет отклонён, а не тихо переключён на весь трек.".to_string();
             "Der Exportbereich behält Ihre Auswahl, ist aber derzeit nicht verfügbar: Stellen Sie den Loop-Bereich in der Transportleiste neu ein; der Export wird abgelehnt statt still auf den ganzen Song umzuschalten.".to_string());
         ui.set_show_floating_toast(true);
-        ui.set_toast_action_visible(false);
-        ui.set_toast_action_label("".into());
         crate::toast::notify(ui, msg, true);
     }
 }
@@ -8111,12 +8109,8 @@ pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
     ui.set_module_status_succeeded(!error);
     ui.set_module_audio_placement_available(false);
     ui.set_module_audio_placement_clip("".into());
-    ui.set_toast_action_visible(false);
-    ui.set_toast_action_label("".into());
-    ui.set_toast_action_opens_stems_dir(false);
-    ui.set_toast_action_opens_midi_settings(false);
-    ui.set_toast_action_copies_details(false);
-    ui.set_toast_detail_text("".into());
+    // 动作/详情重置在 toast::notify 的 Show 分支单点做（T-FIX-2019629）：
+    // info 被未关闭错误挡下时不得误清可见错误 toast 的动作与详情。
     crate::toast::notify(ui, text, error);
     ui.set_show_floating_toast(true);
 }
