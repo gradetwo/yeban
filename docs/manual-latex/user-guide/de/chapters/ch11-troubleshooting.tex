@@ -469,7 +469,9 @@ Minimale Verifikation und CI-Urteil & \texttt{troubleshoot-verification} \\
 
 \paragraph{Was Sie danach können} Stille-, Geräte- und Projektöffnungsfehler Symptom für Symptom durcharbeiten, die 8-GB-Schwelle und den minimalen Verifikationssatz kennen und verstehen, dass das CI-Urteil endgültig ist.
 
-\paragraph{Praktische Übung} Reproduzieren Sie „kein Ton“: Schalten Sie eine Spur stumm und wieder hörbar, umgehen und stellen Sie einen Effekt wieder her, hören Sie nach jedem Schritt hin und benennen Sie, welcher Schritt den Ton zurückbrachte; exportieren Sie dann ein Diagnosepaket und bestätigen Sie, dass es eine Diagnosedatei und nicht das Stück ist; führen Sie schließlich den minimalen Verifikationssatz in einer speicherarmen Umgebung aus und halten Sie die nicht lauffähigen Punkte ehrlich als \texttt{not\_run} fest.
+\begin{exercise}
+Reproduzieren Sie „kein Ton“: Schalten Sie eine Spur stumm und wieder hörbar, umgehen und stellen Sie einen Effekt wieder her, hören Sie nach jedem Schritt hin und benennen Sie, welcher Schritt den Ton zurückbrachte; exportieren Sie dann ein Diagnosepaket und bestätigen Sie, dass es eine Diagnosedatei und nicht das Stück ist; führen Sie schließlich den minimalen Verifikationssatz in einer speicherarmen Umgebung aus und halten Sie die nicht lauffähigen Punkte ehrlich als \texttt{not\_run} fest.
+\end{exercise}
 
 \paragraph{Einstellungsdatei von Hand ändern: unbekannte Schlüssel werden namentlich gewarnt und gelöscht} Die Einstellungsdatei ist JSON und nur implementierte Schlüssel werden gelesen: Ein von Hand hinzugefügter unbekannter Schlüssel (zum Beispiel \texttt{autosave\_interval}) wirkt nicht, wird namentlich gewarnt und beim nächsten Schreiben der Einstellungen ganz entfernt. Zum Ändern des Autospeicher-Intervalls setzen Sie \texttt{YEBAN\_AUTOSAVE\_INTERVAL\_SECS} (Alias \texttt{YEBAN\_AUTOSAVE\_INTERVAL}) und starten neu. Ist die Einstellungsdatei selbst beschädigt, wird das Original zuerst daneben als \texttt{settings.json.corrupt-<Millisekunden>} gesichert und dann neu aufgebaut; diese Sicherungen wachsen nur, löschen Sie sie bei Bedarf selbst.
 
