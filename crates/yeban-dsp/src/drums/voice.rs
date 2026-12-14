@@ -149,6 +149,9 @@ pub(super) struct Generator {
     drive_norm: f32,
     /// 这一击的**音高比率**（逐拍音高，T-DRUM-15；由 [`super::DrumHit`]
     pitch_ratio: f32,
+    velocity_gain: f32,
+    slide_from_inc: Option<f32>,
+    fm_amount: f32,
 }
 
 /// 基频 × 音高比率（系数层）：比率恰为 `1.0` 时**原样返回**
@@ -190,9 +193,13 @@ impl Generator {
         drive_k: 0.0,
         drive_norm: 1.0,
         pitch_ratio: 1.0,
+        velocity_gain: 1.0,
+        slide_from_inc: None,
+        fm_amount: 0.0,
     };
 
     /// 触发一个音色：把 `kit` 解析成系数，并把"本帧就发声"的包络 gate_on。
+    #[allow(dead_code)]
     pub(super) fn new(
         voice: u8,
         kit: &DrumKitParams,
@@ -201,10 +208,28 @@ impl Generator {
         gain: f32,
         pitch_ratio: f32,
     ) -> Self {
+        Self::new_with_slide(voice, kit, sample_rate, seed, gain, pitch_ratio, None)
+    }
+
+    pub(super) fn new_with_slide(
+        voice: u8,
+        kit: &DrumKitParams,
+        sample_rate: f32,
+        seed: u32,
+        gain: f32,
+        pitch_ratio: f32,
+        slide_from_inc: Option<f32>,
+    ) -> Self {
         let mut generator = Self {
             voice,
             rng: Rng::new(seed),
             pitch_ratio,
+            velocity_gain: if gain.is_finite() {
+                gain.clamp(0.0, 1.0)
+            } else {
+                1.0
+            },
+            slide_from_inc,
             ..Self::IDLE
         };
         if voice == super::VOICE_KICK {
@@ -230,12 +255,16 @@ impl Generator {
             super::VOICE_CLAP => {
                 generator.gate_clap_onset();
             }
-            super::VOICE_TOM_LOW
-            | super::VOICE_TOM_MID
-            | super::VOICE_TOM_HIGH
-            | super::VOICE_BASS808 => {
+            super::VOICE_TOM_LOW | super::VOICE_TOM_MID | super::VOICE_TOM_HIGH => {
                 generator.pitch_env.gate_on();
                 generator.body_env.gate_on();
+            }
+            super::VOICE_BASS808 => {
+                generator.pitch_env.gate_on();
+                generator.body_env.gate_on();
+                if generator.fm_amount > 0.0 {
+                    generator.tail_env.gate_on();
+                }
             }
             super::VOICE_RIMSHOT => {
                 generator.body_env.gate_on();
@@ -251,6 +280,10 @@ impl Generator {
 
     /// 音色的 `u8` 判别值。
     #[must_use]
+    pub(super) const fn target_inc(&self) -> f32 {
+        self.inc_lo
+    }
+
     pub(super) const fn voice(&self) -> u8 {
         self.voice
     }
@@ -333,62 +366,68 @@ impl Generator {
                 } else {
                     self.anatomy_kick = false;
                     let params = &kit.kick;
+                    let vel = self.velocity_gain;
                     self.voice_level = params.level;
                     self.inc_lo = increment_for(params.tune_hz, sample_rate);
-                    self.inc_hi = increment_for(params.glide_hz, sample_rate);
+                    self.inc_hi = increment_for(params.glide_hz * (0.90 + 0.10 * vel), sample_rate);
                     self.pitch_env
                         .set_params(0.0, params.glide_s, 0.0, params.glide_s);
+                    let decay_s = params.decay_s * (0.76 + 0.24 * vel);
                     self.body_env
-                        .set_params(params.attack_s, params.decay_s, 0.0, params.decay_s);
+                        .set_params(params.attack_s, decay_s, 0.0, decay_s);
                 }
             }
             super::VOICE_SNARE => {
                 let params = &kit.snare;
+                let vel = self.velocity_gain;
                 self.voice_level = params.level;
                 self.incs = [0.0; HAT_PARTIALS];
                 self.incs[0] = increment_for(params.tone_hz, sample_rate);
                 self.incs[1] = increment_for(params.tone_hz * params.tone_ratio, sample_rate);
                 self.tone_level = params.tone_level;
                 self.noise_level = params.noise_level;
-                self.band.reconfigure(
-                    sample_rate,
-                    params.noise_highpass_hz,
-                    params.noise_lowpass_hz,
-                );
+                let lp_hz = (params.noise_lowpass_hz * (0.62 + 0.38 * vel))
+                    .max(params.noise_highpass_hz + 200.0);
+                let noise_decay_s = params.noise_decay_s * (0.70 + 0.30 * vel);
+                self.band
+                    .reconfigure(sample_rate, params.noise_highpass_hz, lp_hz);
                 self.body_env.set_params(
                     params.attack_s,
                     params.tone_decay_s,
                     0.0,
                     params.tone_decay_s,
                 );
-                self.tail_env.set_params(
-                    params.attack_s,
-                    params.noise_decay_s,
-                    0.0,
-                    params.noise_decay_s,
-                );
+                self.tail_env
+                    .set_params(params.attack_s, noise_decay_s, 0.0, noise_decay_s);
             }
             super::VOICE_CLOSED_HAT | super::VOICE_OPEN_HAT => {
                 let params = &kit.hihat;
+                let vel = self.velocity_gain;
                 self.voice_level = params.level;
-                let decay_s = if self.voice == super::VOICE_CLOSED_HAT {
+                let base_decay_s = if self.voice == super::VOICE_CLOSED_HAT {
                     params.closed_decay_s
                 } else {
                     params.open_decay_s
                 };
+                let decay_s = base_decay_s * (0.64 + 0.36 * vel);
+                let lp_hz =
+                    (params.lowpass_hz * (0.55 + 0.45 * vel)).max(params.highpass_hz + 400.0);
                 for (index, increment) in self.incs.iter_mut().enumerate() {
                     *increment = increment_for(params.base_hz * HAT_RATIOS[index], sample_rate);
                 }
                 self.band
-                    .reconfigure(sample_rate, params.highpass_hz, params.lowpass_hz);
+                    .reconfigure(sample_rate, params.highpass_hz, lp_hz);
                 self.body_env
                     .set_params(params.attack_s, decay_s, 0.0, decay_s);
             }
             super::VOICE_CLAP => {
                 let params = &kit.clap;
+                let vel = self.velocity_gain;
                 self.voice_level = params.level;
+                let lp_hz =
+                    (params.lowpass_hz * (0.70 + 0.30 * vel)).max(params.highpass_hz + 300.0);
                 self.band
-                    .reconfigure(sample_rate, params.highpass_hz, params.lowpass_hz);
+                    .reconfigure(sample_rate, params.highpass_hz, lp_hz);
                 self.bursts = params.bursts;
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let spacing = (params.burst_spacing_s * sample_rate) as u64;
@@ -419,17 +458,29 @@ impl Generator {
             }
             super::VOICE_BASS808 => {
                 let params = &kit.bass808;
+                let vel = self.velocity_gain;
                 self.voice_level = params.level;
                 self.inc_lo =
                     increment_for(pitched_hz(params.tune_hz, self.pitch_ratio), sample_rate);
-                self.inc_hi =
-                    increment_for(pitched_hz(params.glide_hz, self.pitch_ratio), sample_rate);
-                self.pitch_env
-                    .set_params(0.0, params.glide_s, 0.0, params.glide_s);
+                let (glide_hi, glide_s) = if let Some(prev_inc) = self.slide_from_inc {
+                    (prev_inc, params.glide_s.max(0.045))
+                } else {
+                    (
+                        increment_for(pitched_hz(params.glide_hz, self.pitch_ratio), sample_rate),
+                        params.glide_s,
+                    )
+                };
+                self.inc_hi = glide_hi;
+                self.pitch_env.set_params(0.0, glide_s, 0.0, glide_s);
                 self.body_env
                     .set_params(params.attack_s, params.decay_s, 0.0, params.decay_s);
-                if params.drive > 0.0 {
-                    self.drive_k = 1.0 + params.drive * BASS808_DRIVE_K_SPAN;
+                self.fm_amount = params.fm;
+                if params.fm > 0.0 {
+                    self.tail_env.set_params(0.0005, 0.052, 0.0, 0.052);
+                }
+                let eff_drive = params.drive * (0.65 + 0.35 * vel);
+                if eff_drive > 0.0 {
+                    self.drive_k = 1.0 + eff_drive * BASS808_DRIVE_K_SPAN;
                     self.drive_norm = 1.0 / libm::tanhf(self.drive_k);
                 } else {
                     self.drive_k = 0.0;
@@ -529,7 +580,23 @@ impl Generator {
             super::VOICE_CLAP => self.clap(),
             super::VOICE_TOM_LOW | super::VOICE_TOM_MID | super::VOICE_TOM_HIGH => self.kick(),
             super::VOICE_BASS808 => {
-                let raw = self.kick();
+                let raw = if self.fm_amount > 0.0 {
+                    let glide = self.pitch_env.process(true);
+                    let inc = self.inc_lo + (self.inc_hi - self.inc_lo) * glide;
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    let step = inc as u32;
+                    let mod_env = self.tail_env.process(true);
+                    let mod_val = sine_from_phase(self.phases[1]);
+                    #[allow(clippy::cast_possible_truncation)]
+                    let pm = (mod_val * (self.fm_amount * 0.14 * mod_env) * 4_294_967_296.0) as i32
+                        as u32;
+                    let value = sine_from_phase(self.phases[0].wrapping_add(pm));
+                    self.phases[0] = self.phases[0].wrapping_add(step);
+                    self.phases[1] = self.phases[1].wrapping_add(step.wrapping_mul(2));
+                    value * self.body_env.process(true)
+                } else {
+                    self.kick()
+                };
                 if self.drive_k > 0.0 {
                     libm::tanhf(self.drive_k * raw) * self.drive_norm
                 } else {

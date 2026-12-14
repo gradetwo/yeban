@@ -3529,6 +3529,22 @@ fn render_slot_core(
                             drum_machine.trigger(hit);
                             drum_hits = drum_hits.saturating_add(1);
                             notes_triggered = notes_triggered.saturating_add(1);
+                        } else if let Some(plan) = sfz {
+                            slot.sfz.set_held_notes(Some(note.held_before()));
+                            if slot.sfz.trigger_note_with_pitch(
+                                plan,
+                                note.pitch,
+                                note.velocity,
+                                note.start_sample,
+                                note.end_sample,
+                                schedule.track_gain(),
+                                cc,
+                                note.pitch_shape,
+                                schedule.tune_cents(),
+                            ) > 0
+                            {
+                                notes_triggered = notes_triggered.saturating_add(1);
+                            }
                         }
                     }
                     None => match sfz {
@@ -3590,14 +3606,46 @@ fn render_slot_core(
     let mut drum_stereo_written = false;
     match drum_map {
         Some(_) => {
-            slot.sfz.silence();
             slot.modal.silence();
-            match out_r.as_deref_mut() {
-                Some(right) if !has_live_poly_voice(&slot.synth) => {
-                    drum_machine.render_stereo(position, out, right);
-                    drum_stereo_written = true;
+            if let Some(plan) = sfz {
+                let bend_probe = |shape: u16, local: u64| {
+                    schedule.map_or(0.0, |schedule| schedule.cents_at(shape, local))
+                };
+                let pitch_probe: Option<&dyn Fn(u16, u64) -> f32> = match schedule {
+                    Some(schedule) if schedule.has_pitch_shapes() => {
+                        Some(&bend_probe as &dyn Fn(u16, u64) -> f32)
+                    }
+                    _ => None,
+                };
+                match out_r.as_deref_mut() {
+                    Some(right) if !has_live_poly_voice(&slot.synth) => {
+                        slot.sfz.render_into_stereo_with_probes(
+                            plan,
+                            position,
+                            out,
+                            right,
+                            cc,
+                            pitch_probe,
+                        );
+                        drum_machine.render_stereo_additive(position, out, right);
+                        drum_stereo_written = true;
+                    }
+                    _ => {
+                        out.fill(0.0);
+                        slot.sfz
+                            .render_into_with_probes(plan, position, out, cc, pitch_probe);
+                        drum_machine.render_additive(position, out);
+                    }
                 }
-                _ => drum_machine.render(position, out),
+            } else {
+                slot.sfz.silence();
+                match out_r.as_deref_mut() {
+                    Some(right) if !has_live_poly_voice(&slot.synth) => {
+                        drum_machine.render_stereo(position, out, right);
+                        drum_stereo_written = true;
+                    }
+                    _ => drum_machine.render(position, out),
+                }
             }
         }
         None => match sfz {

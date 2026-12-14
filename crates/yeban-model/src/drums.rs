@@ -286,6 +286,7 @@ pub fn apply_kit_knob(kit: &mut DrumKitParams, name: &str, value: f32) -> bool {
         "bass808_level" => kit.bass808.level = value,
         "bass808_drive" => kit.bass808.drive = value,
         "bass808_pan" => kit.bass808.pan = value,
+        "bass808_fm" => kit.bass808.fm = value,
         "master_level" => kit.master_level = value,
         _ => return false,
     }

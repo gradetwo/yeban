@@ -169,6 +169,8 @@ pub enum StripField {
     ReleaseS,
     /// makeup 补偿增益（dB）。`makeup_db` / `makeup`。
     MakeupDb,
+    /// 并行压缩干湿混合比（0..1）。`comp_mix`。
+    CompMix,
     /// 低切转折频率（Hz，`<= 0` 旁通）。`hpf_hz` / `high_pass_hz`。
     HpfHz,
     /// 动态 EQ 的中心频率（Hz）。`deq_freq` / `dyn_eq_freq`。
@@ -219,6 +221,7 @@ impl StripField {
         Self::AttackS,
         Self::ReleaseS,
         Self::MakeupDb,
+        Self::CompMix,
         Self::HpfHz,
         Self::DynEqFreq,
         Self::DynEqThresholdDb,
@@ -280,6 +283,7 @@ impl StripField {
         ("release", Self::ReleaseS),
         ("makeup_db", Self::MakeupDb),
         ("makeup", Self::MakeupDb),
+        ("comp_mix", Self::CompMix),
         ("hpf_hz", Self::HpfHz),
         ("high_pass_hz", Self::HpfHz),
         ("deq_freq", Self::DynEqFreq),
@@ -340,6 +344,7 @@ impl StripField {
             Self::AttackS => "attack_s",
             Self::ReleaseS => "release_s",
             Self::MakeupDb => "makeup_db",
+            Self::CompMix => "comp_mix",
             Self::HpfHz => "hpf_hz",
             Self::DynEqFreq => "deq_freq",
             Self::DynEqThresholdDb => "deq_threshold_db",
@@ -391,6 +396,7 @@ impl StripField {
             Self::AttackS => params.compressor.attack_s,
             Self::ReleaseS => params.compressor.release_s,
             Self::MakeupDb => params.compressor.makeup_db,
+            Self::CompMix => params.compressor.mix,
             Self::HpfHz => params.hpf.freq_hz,
             Self::DynEqFreq => params.dyn_eq.freq_hz,
             Self::DynEqThresholdDb => params.dyn_eq.threshold_db,
@@ -432,6 +438,7 @@ impl StripField {
             Self::AttackS => params.compressor.attack_s = value,
             Self::ReleaseS => params.compressor.release_s = value,
             Self::MakeupDb => params.compressor.makeup_db = value,
+            Self::CompMix => params.compressor.mix = value,
             Self::HpfHz => params.hpf.freq_hz = value,
             Self::DynEqFreq => params.dyn_eq.freq_hz = value,
             Self::DynEqThresholdDb => params.dyn_eq.threshold_db = value,
@@ -469,6 +476,8 @@ pub enum ReverbField {
     Kind,
     /// 混响时间（秒，T60；0 = 未设）。`reverb_decay_s` / `reverb_decay`。
     Decay,
+    /// 瞬态自闪避量（0..1）。`reverb_duck`。
+    Duck,
 }
 
 impl ReverbField {
@@ -480,6 +489,7 @@ impl ReverbField {
         Self::Predelay,
         Self::Kind,
         Self::Decay,
+        Self::Duck,
     ];
 
     /// **全部拼写** → 字段（`9` 条 = `6` 个字段）。
@@ -493,6 +503,7 @@ impl ReverbField {
         ("reverb_kind", Self::Kind),
         ("reverb_decay_s", Self::Decay),
         ("reverb_decay", Self::Decay),
+        ("reverb_duck", Self::Duck),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -514,6 +525,7 @@ impl ReverbField {
             Self::Predelay => "reverb_predelay",
             Self::Kind => "reverb_kind",
             Self::Decay => "reverb_decay_s",
+            Self::Duck => "reverb_duck",
         }
     }
 
@@ -527,6 +539,7 @@ impl ReverbField {
             Self::Predelay => params.predelay,
             Self::Kind => params.kind.index(),
             Self::Decay => params.decay_s,
+            Self::Duck => params.duck,
         }
     }
 
@@ -539,6 +552,7 @@ impl ReverbField {
             Self::Predelay => params.predelay = value,
             Self::Kind => params.kind = ReverbKind::from_f32(value),
             Self::Decay => params.decay_s = value,
+            Self::Duck => params.duck = value,
         }
     }
 
@@ -556,6 +570,7 @@ impl ReverbField {
             Self::Predelay => finite(value, 0.0).clamp(0.0, REVERB_MAX_PREDELAY_S),
             Self::Kind => ReverbKind::from_f32(value).index(),
             Self::Decay => finite(value, 0.0).clamp(0.0, REVERB_MAX_DECAY_S),
+            Self::Duck => finite(value, 0.0).clamp(0.0, 1.0),
         }
     }
 }
