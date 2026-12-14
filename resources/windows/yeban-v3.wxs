@@ -89,7 +89,8 @@
         <Directory Id="dir.ProgramsYeban" Name="Yeban">
           <Component Id="cmp.StartMenuShortcut" Guid="{42FA4724-7992-4ED4-B14A-244220AE7C3B}">
             <Shortcut Id="sct.Yeban" Name="Yeban" Description="Yeban - AI-native DAW"
-                      Target="[INSTALLFOLDER]yeban-app.exe" WorkingDirectory="INSTALLFOLDER" />
+                      Target="[INSTALLFOLDER]yeban-app.exe" WorkingDirectory="INSTALLFOLDER"
+                      Icon="fil.YebanApp" IconIndex="0" />
             <RemoveFolder Id="rmf.ProgramsYeban" On="uninstall" />
             <!-- 快捷方式组件落在 ProgramMenuFolder（用户级目录），ICE38/43/57 要求
                KeyPath 为 HKCU 值；改 HKLM 会让 light 校验失败（2026-12-14 nightly 实证）。 -->

@@ -22,6 +22,8 @@ const KNOWN_STYLES: &[&str] = &[
 const DEFAULT_STYLE: &str = "fluent";
 
 fn main() {
+    embed_windows_icon();
+
     let style = std::env::var("SLINT_STYLE")
         .ok()
         .filter(|value| !value.is_empty())
@@ -46,3 +48,24 @@ fn main() {
 
     println!("cargo:rustc-env=SLINT_EMIT_DEBUG_INFO=1");
 }
+
+/// Windows：把 `resources/windows/yeban.ico`（官方夜半 Logo 本体导出的多尺寸
+/// 16/24/32/48/64/128/256 ICO）编进 exe 资源节，并写入版本信息。
+///
+/// WXS 的 `DefaultIcon` 与快捷方式都指向 `yeban-app.exe`，因此这一处嵌入即
+/// 同时覆盖 exe 图标、任务栏图标与安装包快捷方式图标（T-FIX-2019576）。
+#[cfg(windows)]
+fn embed_windows_icon() {
+    let mut res = winres::WindowsResource::new();
+    res.set_icon("../../resources/windows/yeban.ico");
+    res.set("ProductName", "Yeban");
+    res.set("FileDescription", "Yeban - AI-native DAW");
+    res.set("OriginalFilename", "yeban-app.exe");
+    res.set("LegalCopyright", "Copyright (c) Yeban");
+    res.compile()
+        .expect("winres::WindowsResource::compile(yeban.ico) 失败");
+}
+
+/// 非 Windows 目标没有 Win32 资源节，保持空实现。
+#[cfg(not(windows))]
+fn embed_windows_icon() {}

@@ -47,6 +47,9 @@ import { CommandPaletteModal, HotspotOverlay } from "modals.slint";
 
 export component MainWindow inherits Window {
     title: root.window-title != "" ? root.window-title : @tr("夜半");
+    // 品牌图标：任务栏/标题栏读官方夜半 Logo（与 exe 资源节同一份视觉源，
+    // T-FIX-2019576）。
+    icon: @image-url("../../../assets/brand/png/yeban-dark-256.png");
     background: Tokens.texture-physical ? Tokens.bg-shell : Theme.bg-canvas;
     forward-focus: key-handler;
     preferred-width: 1600px;
