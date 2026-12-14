@@ -54,6 +54,36 @@ fn bounded_saturate(x: f32) -> f32 {
     sign * (SOFT_KNEE + (1.0 - SOFT_KNEE) * pade_tanh(over))
 }
 
+/// [`pade_saturate`] 在 `|x| = 3` 处的原函数值：`0.5 + (4/3)·ln(4)`。
+const PADE_AD_BOUND: f32 = 2.348_392_5;
+
+/// [`pade_saturate`] 的闭式原函数 `F(x) = ∫₀ˣ pade_saturate(t) dt`（偶函数、C² 连续、无溢出）。
+#[inline]
+fn pade_saturate_antiderivative(x: f32) -> f32 {
+    let ax = x.abs();
+    if ax < 3.0 {
+        let x2 = ax * ax;
+        x2 * (1.0 / 18.0) + (4.0 / 3.0) * libm::logf(1.0 + x2 * (1.0 / 3.0))
+    } else {
+        PADE_AD_BOUND + (ax - 3.0)
+    }
+}
+
+/// 一阶 ADAA（Antiderivative Anti-Aliasing）驱动饱和：在零延迟下抑制高驱动混叠。
+#[inline]
+fn adaa_pade_saturate(x: f32, prev_x: &mut f32, prev_ad: &mut f32) -> f32 {
+    let ad = pade_saturate_antiderivative(x);
+    let diff = x - *prev_x;
+    let out = if diff.abs() > 1.0e-5 {
+        (ad - *prev_ad) / diff
+    } else {
+        pade_saturate(0.5 * (x + *prev_x))
+    };
+    *prev_x = x;
+    *prev_ad = ad;
+    out
+}
+
 /// TPT/零延迟反馈四极梯形低通。
 #[derive(Clone, Copy, Debug)]
 pub struct LadderFilter {
@@ -67,6 +97,9 @@ pub struct LadderFilter {
     makeup: f32,
     /// 四级积分器状态。
     state: [f32; 4],
+    /// 驱动级一阶 ADAA 状态（上一驱动输入与原函数值）。
+    prev_drive_x: f32,
+    prev_drive_ad: f32,
 }
 
 impl LadderFilter {
@@ -79,6 +112,8 @@ impl LadderFilter {
             drive: 1.0,
             makeup: 1.0,
             state: [0.0; 4],
+            prev_drive_x: 0.0,
+            prev_drive_ad: 0.0,
         }
     }
 
@@ -86,23 +121,31 @@ impl LadderFilter {
     #[inline]
     pub(crate) fn is_state_zero(&self) -> bool {
         self.state.iter().all(|&x| x == 0.0)
+            && self.prev_drive_x == 0.0
+            && self.prev_drive_ad == 0.0
     }
 
     /// 两个滤波器实例的四级积分器状态是否逐位一致（供单声道通道条同步 L/R 滤波）。
     #[inline]
     pub(crate) fn state_eq(&self, other: &Self) -> bool {
         self.state == other.state
+            && self.prev_drive_x == other.prev_drive_x
+            && self.prev_drive_ad == other.prev_drive_ad
     }
 
     /// 复制四级积分器状态（供单声道通道条复用左声道滤波计算）。
     #[inline]
     pub(crate) fn copy_state_from(&mut self, other: &Self) {
         self.state = other.state;
+        self.prev_drive_x = other.prev_drive_x;
+        self.prev_drive_ad = other.prev_drive_ad;
     }
 
     /// 清空状态（换音符/复位）。
     pub fn reset(&mut self) {
         self.state = [0.0; 4];
+        self.prev_drive_x = 0.0;
+        self.prev_drive_ad = 0.0;
     }
 
     /// 配置：`cutoff_hz` 单位 Hz，`resonance` / `drive` 都是 0..1 的旋钮值。
@@ -162,7 +205,11 @@ impl LadderFilter {
         let g = self.coeff;
         let input = finite_or_zero(input);
         let x = if self.drive > 1.0001 {
-            pade_saturate(input * self.drive) * self.makeup
+            adaa_pade_saturate(
+                input * self.drive,
+                &mut self.prev_drive_x,
+                &mut self.prev_drive_ad,
+            ) * self.makeup
         } else {
             input
         };
@@ -219,7 +266,7 @@ impl LadderFilter {
 
     /// 渲染一个块（引擎使用的块 ABI，原地）。
     pub fn process_block(&mut self, buffer: &mut [f32]) {
-        if self.state == [0.0; 4] && buffer.iter().all(|&s| s.to_bits() == 0) {
+        if self.is_state_zero() && buffer.iter().all(|&s| s.to_bits() == 0) {
             return;
         }
         let g = self.coeff;
@@ -258,10 +305,12 @@ impl LadderFilter {
             let g3 = g2 * g;
             let g4 = g3 * g;
             let inv_denom = 1.0 / (1.0 + feedback * g4);
+            let mut prev_x = self.prev_drive_x;
+            let mut prev_ad = self.prev_drive_ad;
             for sample in buffer.iter_mut() {
                 let input = finite_or_zero(*sample);
                 let x = if drive_active {
-                    pade_saturate(input * drive) * makeup
+                    adaa_pade_saturate(input * drive, &mut prev_x, &mut prev_ad) * makeup
                 } else {
                     input
                 };
@@ -288,6 +337,8 @@ impl LadderFilter {
                 }
                 *sample = bounded_saturate(y3) * PASSBAND_TRIM;
             }
+            self.prev_drive_x = prev_x;
+            self.prev_drive_ad = prev_ad;
         }
         self.state = st;
     }
@@ -360,16 +411,20 @@ impl LadderFilter {
             let g3 = g2 * g;
             let g4 = g3 * g;
             let denom = 1.0 + feedback * g4;
+            let mut prev_xl = left_f.prev_drive_x;
+            let mut prev_adl = left_f.prev_drive_ad;
+            let mut prev_xr = right_f.prev_drive_x;
+            let mut prev_adr = right_f.prev_drive_ad;
             for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
                 let in_l = finite_or_zero(*l_slot);
                 let in_r = finite_or_zero(*r_slot);
                 let xl = if drive_active {
-                    pade_saturate(in_l * drive) * makeup
+                    adaa_pade_saturate(in_l * drive, &mut prev_xl, &mut prev_adl) * makeup
                 } else {
                     in_l
                 };
                 let xr = if drive_active {
-                    pade_saturate(in_r * drive) * makeup
+                    adaa_pade_saturate(in_r * drive, &mut prev_xr, &mut prev_adr) * makeup
                 } else {
                     in_r
                 };
@@ -428,6 +483,10 @@ impl LadderFilter {
                 }
                 *r_slot = bounded_saturate(ry3) * PASSBAND_TRIM;
             }
+            left_f.prev_drive_x = prev_xl;
+            left_f.prev_drive_ad = prev_adl;
+            right_f.prev_drive_x = prev_xr;
+            right_f.prev_drive_ad = prev_adr;
         }
 
         left_f.state = sl;
@@ -437,7 +496,7 @@ impl LadderFilter {
     /// 与逐样本 [`Self::process`] **逐位一致**的单声道块处理（寄存器驻留四级状态与系数）。
     #[inline]
     pub(crate) fn process_block_exact(&mut self, buffer: &mut [f32]) {
-        if self.state == [0.0; 4] && buffer.iter().all(|&s| s.to_bits() == 0) {
+        if self.is_state_zero() && buffer.iter().all(|&s| s.to_bits() == 0) {
             return;
         }
         let drive_active = self.drive > 1.0001;
@@ -478,11 +537,13 @@ impl LadderFilter {
         let g4 = g3 * g;
         let denom = 1.0 + feedback * g4;
         let mut st = self.state;
+        let mut prev_x = self.prev_drive_x;
+        let mut prev_ad = self.prev_drive_ad;
 
         for sample in buffer.iter_mut() {
             let input = finite_or_zero(*sample);
             let x = if DRIVE {
-                pade_saturate(input * drive) * makeup
+                adaa_pade_saturate(input * drive, &mut prev_x, &mut prev_ad) * makeup
             } else {
                 input
             };
@@ -514,6 +575,10 @@ impl LadderFilter {
             *sample = bounded_saturate(y3) * PASSBAND_TRIM;
         }
         self.state = st;
+        if DRIVE {
+            self.prev_drive_x = prev_x;
+            self.prev_drive_ad = prev_ad;
+        }
     }
 
     #[inline]
@@ -532,11 +597,13 @@ impl LadderFilter {
         let g4 = g3 * g;
         let denom = 1.0 + feedback * g4;
         let mut st = self.state;
+        let mut prev_x = self.prev_drive_x;
+        let mut prev_ad = self.prev_drive_ad;
 
         for (&raw, out_slot) in src.iter().zip(dst.iter_mut()) {
             let input = finite_or_zero(raw);
             let x = if DRIVE {
-                pade_saturate(input * drive) * makeup
+                adaa_pade_saturate(input * drive, &mut prev_x, &mut prev_ad) * makeup
             } else {
                 input
             };
@@ -568,6 +635,10 @@ impl LadderFilter {
             *out_slot += bounded_saturate(y3) * PASSBAND_TRIM;
         }
         self.state = st;
+        if DRIVE {
+            self.prev_drive_x = prev_x;
+            self.prev_drive_ad = prev_ad;
+        }
     }
 
     /// 四级状态全部进入次正规数区间之前主动归零 [ARCH-RT-003]。
@@ -582,5 +653,83 @@ impl LadderFilter {
 impl Default for LadderFilter {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod adaa_tests {
+    use super::*;
+
+    #[test]
+    fn adaa_antiderivative_derivative_matches_pade_saturate() {
+        let eps = 1.0e-3_f32;
+        for step in -60..=60 {
+            let x = step as f32 * 0.1;
+            let numerical = (pade_saturate_antiderivative(x + eps)
+                - pade_saturate_antiderivative(x - eps))
+                / (2.0 * eps);
+            let exact = pade_saturate(x);
+            assert!(
+                (numerical - exact).abs() < 2.0e-3,
+                "x={x}: numerical={numerical} vs exact={exact}"
+            );
+        }
+    }
+
+    #[test]
+    fn adaa_reduces_high_drive_aliasing_and_stays_bit_exact_across_paths() {
+        let sr = 48_000.0_f32;
+        let n = 4096;
+        // 3.1 kHz sine driven at 32 dB: odd harmonics fold back heavily without ADAA.
+        let freq = 3100.0_f32;
+        let input: Vec<f32> = (0..n)
+            .map(|i| 0.5 * (core::f32::consts::TAU * freq * i as f32 / sr).sin())
+            .collect();
+
+        let drive_gain = drive_gain_for(0.9);
+        let makeup = drive_makeup_for(drive_gain);
+        let raw_out: Vec<f32> = input
+            .iter()
+            .map(|&s| pade_saturate(s * drive_gain) * makeup)
+            .collect();
+        let mut px = 0.0_f32;
+        let mut pad = 0.0_f32;
+        let adaa_out: Vec<f32> = input
+            .iter()
+            .map(|&s| adaa_pade_saturate(s * drive_gain, &mut px, &mut pad) * makeup)
+            .collect();
+
+        // Measure non-harmonic (aliased) energy at 1400 Hz (48000 - 15*3100 = 1500 Hz, 17*3100 - 48000 = 4700 Hz).
+        let probe_power = |buf: &[f32], f: f32| -> f32 {
+            let mut re = 0.0_f32;
+            let mut im = 0.0_f32;
+            for (i, &s) in buf[512..].iter().enumerate() {
+                let ph = core::f32::consts::TAU * f * i as f32 / sr;
+                re += s * ph.cos();
+                im += s * ph.sin();
+            }
+            (re * re + im * im).sqrt() / (buf.len() - 512) as f32
+        };
+        let raw_alias = probe_power(&raw_out, 1500.0) + probe_power(&raw_out, 4700.0);
+        let adaa_alias = probe_power(&adaa_out, 1500.0) + probe_power(&adaa_out, 4700.0);
+        assert!(
+            adaa_alias < raw_alias * 0.5,
+            "ADAA 应显著抑制高驱动折返混叠：raw={raw_alias:.5}, adaa={adaa_alias:.5}"
+        );
+
+        // Verify scalar process() == process_block_exact() bit-for-bit.
+        let mut f_scalar = LadderFilter::new();
+        f_scalar.configure(sr, 4000.0, 0.7, 0.9);
+        let scalar_out: Vec<f32> = input.iter().map(|&s| f_scalar.process(s)).collect();
+
+        let mut f_block = LadderFilter::new();
+        f_block.configure(sr, 4000.0, 0.7, 0.9);
+        let mut block_out = input.clone();
+        f_block.process_block_exact(&mut block_out);
+
+        assert_eq!(
+            scalar_out, block_out,
+            "process 与 process_block_exact 必须逐位一致"
+        );
     }
 }
