@@ -55,8 +55,9 @@
 | **原声乐器采样 (323 款)** | `assets/samples/*` | `CC0-1.0`, `CC-BY-4.0`, `MIT` | 是 | 详见 `assets/samples/ATTRIBUTION.md`，CI 实施 SHA-256 指纹自动化核查（`MUST-GATE-014`）。 |
 | **品牌标识 (夜半 logo)** | `assets/brand/**` | 项目自有（见 `TRADEMARK.md`） | 是 | 母版 `yeban.svg` 拆出 10 个变体；再生成方式见 `assets/brand/README.md`。 |
 | **乐谱字体 (Bravura)** | 尚未入库（候选：`synth`/`groove` 的 `bravura.woff2`） | `OFL-1.1` | 否 | 复用审计已登记为可用（`docs/ledger/legacy-reuse-audit.md`）。入库时须同时携带 `OFL.txt` 并遵守保留字体名条款。 |
-| **界面英文字体 (Inter)** | `assets/fonts/Inter-*` | `OFL-1.1` | 计划 | 保留 SIL Open Font License 1.1 完整文本与保留字体名称声明。 |
-| **界面等宽字体 (JetBrains Mono)** | `assets/fonts/JetBrainsMono-*` | `OFL-1.1` | 计划 | 同上。 |
+| **界面英文字体 (Inter)** | 无（`assets/fonts/Inter-*` **不存在**） | `OFL-1.1`（若引入） | **否（无字节、零引用）** | 本仓从未分发 Inter 的任何字节，`.slint` 侧也从未引用；引入时须同时补 `OFL-1.1` 全文与保留字体名声明。 |
+| **界面等宽字体 (JetBrains Mono)** | `assets/fonts/JetBrainsMono-Regular.ttf`（273900 B）、`assets/fonts/JetBrainsMono-Bold.ttf`（277828 B） | `OFL-1.1` | **是** | 上游 2.304 原件逐字节未改；字节大小与 sha256 逐条登记在 `assets/fonts/manifest.json`，OFL 全文在 `assets/fonts/OFL-1.1.md`，使用点与字重口径见 `assets/fonts/LICENSES.md` §1/§2。 |
+| **界面衬线字体 (Noto Serif SC 子集)** | 无（原 `assets/fonts/NotoSerifSC-Regular-subset.otf`，8888964 B） | `OFL-1.1` | **否（2026-12-14 已删除）** | 该族零实例化、零渲染，字节已由 T-FIX-2019373 删除，现状与移除理由见 `assets/fonts/LICENSES.md` §3；若重新引入须复登字节与 OFL 文本。 |
 | **界面矢量图标 (Lucide)** | `crates/yeban-app/ui/icons/*` | `ISC`（MIT 兼容） | 计划 | 保留 Lucide 版权声明。 |
 | **AI 模型权重 (Basic Pitch)** | `assets/models/basic_pitch.onnx` | `Apache-2.0` | 可选（按需下载） | Spotify 官方开源权重；清单见 `assets/models/MANIFEST.json`。 |
 | **AI 模型权重 (DeepFilterNet)** | 外置 Sidecar 路径 | `MIT` / `Apache-2.0` | 否（外置） | 外置 sidecar：主仓库不随附大体积权重，由用户本地按需下载与运行。 |

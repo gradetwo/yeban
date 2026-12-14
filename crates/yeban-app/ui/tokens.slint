@@ -351,9 +351,12 @@ export component ImeAwareTextInput inherits TextInput {
 
 // 字体注册走 Slint 的编译期路径: 字体 import 让字节嵌进二进制 (embed_resources 默认
 // EmbedFiles ⇒ EmbedAllResources), 运行时不再依赖 assets/fonts/ 还在磁盘上。
-// 现在只嵌 `font-mono` 一支 —— 逐条理由与登记写在 `assets/fonts/LICENSES.md` §4/§5。
+// 现在只嵌 `font-mono` 一族的两支 (Regular 400 + Bold 700) —— Slint 按字体自身的
+// OS/2 字重挑字面, 因此 700 的请求会命中真 Bold 而不是合成加粗; 其余字重登记与
+// 收敛理由写在 `assets/fonts/LICENSES.md` §1/§2。
 
 import "../../../assets/fonts/JetBrainsMono-Regular.ttf";
+import "../../../assets/fonts/JetBrainsMono-Bold.ttf";
 
 export enum PersonaMode {
     YebanDefault,
