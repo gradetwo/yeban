@@ -6450,3 +6450,6 @@ msgstr "Spur „{}“ als „{}“ dupliziert (Strg+Z zum Rückgängigmachen)"
 
 msgid "[yeban-app] 复制轨：权威会话此刻没有活跃工程"
 msgstr "[yeban-app] Spur duplizieren: Die maßgebliche Sitzung hat derzeit kein aktives Projekt"
+
+msgid "定位到片段起点"
+msgstr "Zum Clip-Anfang springen"

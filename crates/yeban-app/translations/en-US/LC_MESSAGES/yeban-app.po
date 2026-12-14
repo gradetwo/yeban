@@ -6451,3 +6451,6 @@ msgstr "Duplicated track “{}” as “{}” (Ctrl+Z to undo)"
 
 msgid "[yeban-app] 复制轨：权威会话此刻没有活跃工程"
 msgstr "[yeban-app] duplicate track: the authoritative session has no active project right now"
+
+msgid "定位到片段起点"
+msgstr "Go to clip start"

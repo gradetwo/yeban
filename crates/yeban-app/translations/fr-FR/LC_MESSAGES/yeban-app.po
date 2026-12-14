@@ -6450,3 +6450,6 @@ msgstr "Piste « {} » dupliquée en « {} » (Ctrl+Z pour annuler)"
 
 msgid "[yeban-app] 复制轨：权威会话此刻没有活跃工程"
 msgstr "[yeban-app] dupliquer la piste : la session faisant autorité n'a aucun projet actif pour le moment"
+
+msgid "定位到片段起点"
+msgstr "Aller au début du clip"

@@ -5299,7 +5299,7 @@ pub fn report_note_paste_failure(ui: &MainWindow, reason: NotePasteFailure) {
     let locate = reason == NotePasteFailure::PlayheadOutsideClip;
     ui.set_toast_action_visible(locate);
     ui.set_toast_action_label(if locate {
-        "定位到片段起点".into()
+        crate::tr!("定位到片段起点").into()
     } else {
         "".into()
     });
