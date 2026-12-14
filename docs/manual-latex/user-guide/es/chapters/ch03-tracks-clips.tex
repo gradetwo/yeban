@@ -494,10 +494,6 @@ un escaneo en curso, el segundo clic se rechaza con «El escaneo aún no ha term
 
 \textbf{Cómo se ve un plugin inservible}: cargar una fila fallida o
 «Desactivado» se rechaza; la línea de error muestra «Plug-in no disponible, carga rechazada: …» y no se sustituye por otro plugin. Al abrir un proyecto no hay
-aviso de plugins ausentes: solo se descubre al cargar de verdad en esa pista.
-
-«Desactivado» se rechaza; la línea de error muestra «插件不可用，拒绝装载: …»
-(cadena en chino aún sin traducir al español) y no se sustituye por otro plugin. Al abrir un proyecto no hay
 aviso de plugins ausentes: solo se descubre al cargar de verdad en esa pista. Los fallos se registran en el libro de fallos de plugins (\texttt{plugin-failures.json}, en el mismo directorio que \texttt{settings.json}); el libro solo se escribe y nunca se lee: los escaneos no lo leen y las filas fallidas no se colocan arriba.
 
 Tres reglas más gobiernan el alojamiento de plugins en los renders sin conexión. Los efectos
