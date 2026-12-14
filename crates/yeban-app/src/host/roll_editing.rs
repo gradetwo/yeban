@@ -8821,12 +8821,27 @@ pub fn reset_window_layout(ui: &MainWindow) {
     apply_window_layout(ui, &crate::settings::WindowLayout::default());
     let handle = ui.window();
     handle.set_maximized(false);
-    let (width, height) = crate::work_area::fit_preferred(handle.scale_factor())
-        .unwrap_or(crate::work_area::PREFERRED);
-    align_min_size(ui, width, height);
-    handle.set_size(slint::LogicalSize::new(width as f32, height as f32));
+    let plan = crate::work_area::plan_reset_placement(handle.scale_factor());
+    align_min_size(ui, plan.size.0, plan.size.1);
+    handle.set_size(slint::LogicalSize::new(
+        plan.size.0 as f32,
+        plan.size.1 as f32,
+    ));
+    match plan.pos {
+        Some((x, y)) => handle.set_position(slint::LogicalPosition::new(x as f32, y as f32)),
+        None => {
+            let text = reset_position_unavailable_notice(current_language());
+            eprintln!("[yeban-app] {text}");
+            report_notice(ui, &text, true);
+        }
+    }
     crate::settings::store_layout(None);
     report_pending_settings_warnings(ui);
+}
+
+/// 「恢复默认布局」拿不到主屏工作区时的那句告警（位置没重置，别让用户以为回了主屏）。
+pub(super) fn reset_position_unavailable_notice(lang: crate::cli::Language) -> String {
+    crate::l9!(lang; "已重置面板与窗口尺寸，但读不到主屏工作区，窗口位置未移动"; "Panels and window size were reset, but the primary screen work area is unavailable, so the window was not moved"; "Panneaux et taille de fenêtre réinitialisés, mais la zone de travail de l'écran principal est indisponible : la fenêtre n'a pas été déplacée"; "Se restablecieron los paneles y el tamaño de la ventana, pero el área de trabajo de la pantalla principal no está disponible: la ventana no se movió"; "Painéis e tamanho da janela foram redefinidos, mas a área de trabalho da tela principal não está disponível: a janela não foi movida"; "パネルとウィンドウサイズはリセットしましたが、メイン画面の作業領域を取得できないため、ウィンドウは移動していません"; "패널과 창 크기는 초기화했지만 기본 화면 작업 영역을 읽을 수 없어 창은 이동하지 않았습니다"; "Панели и размер окна сброшены, но рабочую область основного экрана получить не удалось: окно не перемещено"; "Paneele und Fenstergröße wurden zurückgesetzt, aber der Arbeitsbereich des Hauptbildschirms ist nicht verfügbar, daher wurde das Fenster nicht verschoben").to_owned()
 }
 
 /// 让 Slint 的窗口最小尺寸不与目标尺寸打架（T-FIX-224）。

@@ -137,14 +137,54 @@ pub fn fit_size(wanted: (f64, f64), min: (f64, f64), area: Area) -> (f64, f64) {
     (w.floor(), h.floor())
 }
 
+/// 纯函数：[`PREFERRED`] 收进给定区域——装得下就原样 1600×920，装不下才按 [`MIN`] 收。
+#[must_use]
+pub fn fit_preferred_in(area: Area) -> (f64, f64) {
+    if area.fits(PREFERRED) {
+        return PREFERRED;
+    }
+    fit_size(PREFERRED, MIN, area)
+}
+
 /// [`PREFERRED`] 的便捷形态：装得下就原样返回 1600×920，装不下才收。
 #[must_use]
 pub fn fit_preferred(ui_scale: f32) -> Option<(f64, f64)> {
-    let area = primary_logical(ui_scale)?;
-    if area.fits(PREFERRED) {
-        return Some(PREFERRED);
+    Some(fit_preferred_in(primary_logical(ui_scale)?))
+}
+
+/// 「设置 → 恢复默认布局」的落点计划（T-FIX-2019329），**逻辑像素**。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ResetPlacement {
+    /// 逻辑宽高（与启动收拢同口径）。
+    pub size: (f64, f64),
+    /// 逻辑左上角：主屏工作区居中；`None` = 拿不到工作区，位置无从重置（调用方响亮告警）。
+    pub pos: Option<(f64, f64)>,
+    /// 是否读到了主屏工作区。
+    pub area_found: bool,
+}
+
+/// 纯函数：给定主屏工作区（`None` = 拿不到）算重置后的落点。
+#[must_use]
+pub fn reset_placement_in(area: Option<Area>) -> ResetPlacement {
+    let Some(area) = area else {
+        return ResetPlacement {
+            size: PREFERRED,
+            pos: None,
+            area_found: false,
+        };
+    };
+    let size = fit_preferred_in(area);
+    ResetPlacement {
+        size,
+        pos: Some(area.center_for(size)),
+        area_found: true,
     }
-    Some(fit_size(PREFERRED, MIN, area))
+}
+
+/// 读主屏工作区后算重置落点。
+#[must_use]
+pub fn plan_reset_placement(ui_scale: f32) -> ResetPlacement {
+    reset_placement_in(primary_logical(ui_scale))
 }
 
 /// 恢复布局的落点计划（T-FIX-2019200），**逻辑像素**，可直接喂给
@@ -794,6 +834,46 @@ mod tests {
         assert!(intersects(LEFT_SCREEN, (-1900, 40), (1600, 900)));
         assert!(!intersects(LEFT_SCREEN, (0, 0), (1600, 900)));
         assert!(!intersects(LEFT_SCREEN, (-1920, 0), (0, 900)));
+    }
+
+    /// T-FIX-2019329：重置后位置回到主屏工作区内（装得下 ⇒ 居中、尺寸不变）。
+    #[test]
+    fn reset_placement_centers_default_size_in_primary_area() {
+        let plan = reset_placement_in(Some(Area::new(0.0, 0.0, 1920.0, 1080.0)));
+        assert!(plan.area_found);
+        assert_eq!(plan.size, PREFERRED);
+        assert_eq!(plan.pos, Some((160.0, 80.0)));
+    }
+
+    /// 工作区带原点（任务栏在顶部）时居中要算上原点，不能退化成 (0,0)。
+    #[test]
+    fn reset_placement_respects_area_origin() {
+        let plan = reset_placement_in(Some(Area::new(0.0, 30.0, 1920.0, 1050.0)));
+        assert_eq!(plan.size, PREFERRED);
+        assert_eq!(plan.pos, Some((160.0, 95.0)));
+    }
+
+    /// 小屏：尺寸按 [`MIN`] 口径收进工作区，位置贴回区内左上。
+    #[test]
+    fn reset_placement_shrinks_and_stays_inside_small_area() {
+        let area = Area::new(0.0, 0.0, 1280.0, 800.0);
+        let plan = reset_placement_in(Some(area));
+        assert_eq!(plan.size, (1280.0, 800.0));
+        assert_eq!(plan.pos, Some((0.0, 0.0)));
+        let (x, y) = plan.pos.unwrap();
+        assert!(area.fits(plan.size));
+        assert!(x >= area.x && y >= area.y);
+        assert!(x + plan.size.0 <= area.x + area.width + 0.5);
+        assert!(y + plan.size.1 <= area.y + area.height + 0.5);
+    }
+
+    /// 拿不到工作区：尺寸仍是默认值，位置交给调用方响亮告警（不静默假装已重置）。
+    #[test]
+    fn reset_placement_without_area_reports_missing_position() {
+        let plan = reset_placement_in(None);
+        assert!(!plan.area_found);
+        assert_eq!(plan.size, PREFERRED);
+        assert_eq!(plan.pos, None);
     }
 
     /// T-FIX-2019215 F-02：窗口所在显示器的缩放比必须赢过系统 DPI。
