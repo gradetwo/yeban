@@ -160,15 +160,18 @@ fn unescape_po(raw: &str) -> String {
 }
 
 /// 一条 `msgid` 拼完了：解码后入集合。
-fn flush_po(raw: &mut String, ids: &mut BTreeSet<String>) {
+fn flush_po(raw: &mut String, ids: &mut Vec<String>) {
     if !raw.is_empty() {
-        ids.insert(unescape_po(raw));
+        ids.push(unescape_po(raw));
         raw.clear();
     }
 }
 
-/// 一份 `.po` 里的全部 `msgid`（含续行拼接；跳过文件头那条空 msgid）。
-fn catalog_msgids(path: &Path) -> BTreeSet<String> {
+/// 一份 `.po` 里按出现顺序的全部 `msgid`（含续行拼接；跳过文件头那条空 msgid）。
+///
+/// 保留重复：`parse_po` 后写覆盖先写，同一条 msgid 出现两次时译文取哪条全看
+/// 顺序，所以「集合里有没有」之外还要能数出「出现几次」。
+fn catalog_msgid_occurrences(path: &Path) -> Vec<String> {
     #[derive(PartialEq)]
     enum Slot {
         None,
@@ -176,7 +179,7 @@ fn catalog_msgids(path: &Path) -> BTreeSet<String> {
         Other,
     }
     let text = std::fs::read_to_string(path).expect("读词表");
-    let mut ids = BTreeSet::new();
+    let mut ids: Vec<String> = Vec::new();
     let mut slot = Slot::None;
     let mut current = String::new();
     for line in text.lines() {
@@ -211,8 +214,28 @@ fn catalog_msgids(path: &Path) -> BTreeSet<String> {
     if slot == Slot::Msgid {
         flush_po(&mut current, &mut ids);
     }
-    ids.remove("");
+    ids.retain(|id| !id.is_empty());
     ids
+}
+
+/// 一份 `.po` 里的全部 `msgid` 集合（覆盖门禁只关心有没有）。
+fn catalog_msgids(path: &Path) -> BTreeSet<String> {
+    catalog_msgid_occurrences(path).into_iter().collect()
+}
+
+/// 出现不止一次的 `msgid`，按次数降序、同数按字典序，便于判据逐条报出。
+fn repeated_msgids(ids: &[String]) -> Vec<(String, usize)> {
+    let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for id in ids {
+        *counts.entry(id.as_str()).or_insert(0) += 1;
+    }
+    let mut repeated: Vec<(String, usize)> = counts
+        .into_iter()
+        .filter(|(_, count)| *count > 1)
+        .map(|(id, count)| (id.to_owned(), count))
+        .collect();
+    repeated.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    repeated
 }
 
 #[test]
@@ -262,6 +285,58 @@ fn every_user_visible_msgid_is_in_all_eight_catalogs() {
             failures.join("\n")
         );
     }
+}
+
+/// 裁决 4993 残余（T-FIX-2019320 后在册，源 T-FIX-2017262 附带）：「一条 msgid
+/// 一份词表里恰好一次」必须全量成立，而不是只在那几条手写清单上成立。
+///
+/// 覆盖门禁 `every_user_visible_msgid_is_in_all_eight_catalogs` 用集合比对，同一条
+/// msgid 写两遍（译文不同）会静默并成一条，运行期按 `parse_po` 的后写覆盖先写取值，
+/// 于是「译错了」会伪装成「译对了」。这里逐份词表按出现次数计数，任何一条出现
+/// 两次及以上都判红并列出次数，再由 `repeated_msgids_counts_every_occurrence`
+/// 用构造输入证明判据本身咬得住。
+#[test]
+fn every_msgid_appears_exactly_once_in_each_catalog() {
+    let root = manifest_dir();
+    let mut failures: Vec<String> = Vec::new();
+    let mut total = 0usize;
+    for lang in LANGS {
+        let path = root.join(format!("translations/{lang}/LC_MESSAGES/yeban-app.po"));
+        let ids = catalog_msgid_occurrences(&path);
+        total += ids.len();
+        for (msgid, count) in repeated_msgids(&ids) {
+            failures.push(format!("{lang}: msgid「{msgid}」出现 {count} 次"));
+        }
+    }
+    assert!(
+        total > 1000,
+        "八份词表只解析出 {total} 条 msgid —— 解析规则失效了，判据不能当绿"
+    );
+    if !failures.is_empty() {
+        panic!(
+            "词表出现重复 msgid：{} 条\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+}
+
+/// 判据自检：`repeated_msgids` 必须按次数报出每一条重复项，且不误报唯一的条目。
+#[test]
+fn repeated_msgids_counts_every_occurrence() {
+    let ids = vec![
+        "甲".to_owned(),
+        "乙".to_owned(),
+        "甲".to_owned(),
+        "丙".to_owned(),
+        "乙".to_owned(),
+        "甲".to_owned(),
+    ];
+    assert_eq!(
+        repeated_msgids(&ids),
+        vec![("甲".to_owned(), 3), ("乙".to_owned(), 2)]
+    );
+    assert!(repeated_msgids(&["丁".to_owned()]).is_empty());
 }
 
 #[test]

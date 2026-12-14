@@ -134,20 +134,74 @@ pub struct ProbeScanResult {
     pub ara: Option<AraFactoryInfo>,
 }
 
-/// 定位探针可执行文件。
-pub fn probe_binary_path() -> Option<PathBuf> {
-    if let Ok(p) = std::env::var(PROBE_BIN_ENV) {
-        let path = PathBuf::from(p);
-        if path.is_file() {
-            return Some(path);
+/// 探针不可用的原因（区分「没配置」与「配置了但文件没了」）。
+///
+/// `probe_binary_path` 以前把这两种情况都折成 `None`，调用方只能静默退回进程内；
+/// 现在逐项区分，供 stderr 与面板状态行响亮说明（T-FIX-2019356 / 审计 098 F2）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProbeGap {
+    /// `YEBAN_PLUGIN_PROBE_BIN` 已设置，但指向的路径不是文件（被隔离、删除或写错）。
+    EnvNotFile(PathBuf),
+    /// 环境变量未设置，且当前可执行文件同目录下没有探针。
+    SiblingMissing(PathBuf),
+    /// 取当前可执行文件路径失败，无法判断同目录探针。
+    CurrentExeUnknown,
+}
+
+impl ProbeGap {
+    /// 语言中立的原因详情（本地化文案在调用方按 [`ProbeGap`] 分支拼）。
+    #[must_use]
+    pub fn detail(&self) -> String {
+        match self {
+            Self::EnvNotFile(path) => format!("{PROBE_BIN_ENV}={}", path.display()),
+            Self::SiblingMissing(path) => format!("sibling={}", path.display()),
+            Self::CurrentExeUnknown => "current_exe=unknown".to_owned(),
         }
     }
-    let exe = std::env::current_exe().ok()?;
+
+    /// stderr 响亮行（`PLUGIN-PROBE state=unavailable`）。
+    #[must_use]
+    pub fn log_line(&self) -> String {
+        format!(
+            "PLUGIN-PROBE state=unavailable reason={} detail={}",
+            match self {
+                Self::EnvNotFile(_) => "configured-missing",
+                Self::SiblingMissing(_) => "sibling-missing",
+                Self::CurrentExeUnknown => "current-exe-unknown",
+            },
+            self.detail()
+        )
+    }
+}
+
+/// 定位逻辑的可注入版本（判据不碰全局环境变量）。
+fn resolve_probe(env: Option<&str>, exe: Option<&Path>) -> Result<PathBuf, ProbeGap> {
+    if let Some(raw) = env {
+        let path = PathBuf::from(raw);
+        if path.is_file() {
+            return Ok(path);
+        }
+        return Err(ProbeGap::EnvNotFile(path));
+    }
+    let exe = exe.ok_or(ProbeGap::CurrentExeUnknown)?;
     let sibling = exe.with_file_name(PROBE_BIN_NAME);
     if sibling.is_file() {
-        return Some(sibling);
+        return Ok(sibling);
     }
-    None
+    Err(ProbeGap::SiblingMissing(sibling))
+}
+
+/// 定位探针可执行文件：区分「配置了但文件不可用」与「同目录未部署」。
+pub fn probe_binary_lookup() -> Result<PathBuf, ProbeGap> {
+    let env = std::env::var(PROBE_BIN_ENV).ok();
+    let exe = std::env::current_exe().ok();
+    resolve_probe(env.as_deref(), exe.as_deref())
+}
+
+/// 定位探针可执行文件（兼容旧调用点；新调用点请用 [`probe_binary_lookup`] 以拿到原因）。
+#[must_use]
+pub fn probe_binary_path() -> Option<PathBuf> {
+    probe_binary_lookup().ok()
 }
 
 fn decode(output: &str) -> ProbeScanResult {
@@ -219,7 +273,13 @@ fn decode(output: &str) -> ProbeScanResult {
 /// 在子进程里探测一个模块；返回 `None` 表示探针不可用（未部署 / 无法启动），
 #[must_use]
 pub fn spawn_scan(path: &Path, timeout: Duration) -> Option<ProbeScanResult> {
-    let bin = probe_binary_path()?;
+    let bin = match probe_binary_lookup() {
+        Ok(bin) => bin,
+        Err(gap) => {
+            eprintln!("{}", gap.log_line());
+            return None;
+        }
+    };
     let mut child = std::process::Command::new(bin)
         .arg("scan")
         .arg(path)
@@ -280,6 +340,35 @@ pub fn spawn_scan(path: &Path, timeout: Duration) -> Option<ProbeScanResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn configured_probe_that_disappeared_is_not_silent() {
+        let gap = resolve_probe(Some("/nonexistent/dir/yeban-plugin-probe"), None).unwrap_err();
+        assert_eq!(
+            gap,
+            ProbeGap::EnvNotFile(PathBuf::from("/nonexistent/dir/yeban-plugin-probe"))
+        );
+        assert!(gap.log_line().contains("reason=configured-missing"));
+        assert!(gap.detail().starts_with("YEBAN_PLUGIN_PROBE_BIN="));
+    }
+
+    #[test]
+    fn missing_sibling_probe_names_the_expected_path() {
+        let gap = resolve_probe(None, Some(Path::new("/opt/yeban/bin/yeban")))
+            .expect_err("no probe beside the exe");
+        assert_eq!(
+            gap,
+            ProbeGap::SiblingMissing(PathBuf::from("/opt/yeban/bin/yeban-plugin-probe"))
+        );
+        assert!(gap.log_line().contains("reason=sibling-missing"));
+    }
+
+    #[test]
+    fn unlocatable_exe_is_reported_separately() {
+        let gap = resolve_probe(None, None).unwrap_err();
+        assert_eq!(gap, ProbeGap::CurrentExeUnknown);
+        assert!(gap.log_line().contains("reason=current-exe-unknown"));
+    }
 
     #[test]
     fn esc_unesc_round_trip() {

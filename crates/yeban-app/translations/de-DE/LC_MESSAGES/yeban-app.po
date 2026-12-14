@@ -4510,8 +4510,8 @@ msgstr "Aufnahmerisiko: Echtzeitpriorität konnte nicht gesetzt werden; die Aufn
 msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；建议将音频缓冲区调至 {} 帧后重试。"
 msgstr "Aufnahmequalität: {} Xruns insgesamt, max. Callback-Intervall {} ms; versuchen Sie, den Audiopuffer auf {} Frames zu erhöhen."
 
-msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；已是最大缓冲（{} 帧），建议检查物理声卡或独占模式。"
-msgstr "Aufnahmequalität: {} Xruns insgesamt, max. Callback-Intervall {} ms; bereits größter Puffer ({} Frames), prüfen Sie die physische Soundkarte oder den Exklusivmodus."
+msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；已是最大缓冲（{} 帧），建议检查物理声卡或其他程序的独占占用。"
+msgstr "Aufnahmequalität: {} Xruns insgesamt, max. Callback-Intervall {} ms; bereits größter Puffer ({} Frames), prüfen Sie die physische Soundkarte oder die exklusive Belegung durch ein anderes Programm."
 
 msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；建议增大音频缓冲区后重试。"
 msgstr "Aufnahmequalität: {} Xruns insgesamt, max. Callback-Intervall {} ms; versuchen Sie, den Audiopuffer zu erhöhen."

@@ -5376,7 +5376,7 @@ impl RecordControl {
                                 next
                             ),
                             (Some(current), None) => crate::trf!(
-                                "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；已是最大缓冲（{} 帧），建议检查物理声卡或独占模式。",
+                                "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；已是最大缓冲（{} 帧），建议检查物理声卡或其他程序的独占占用。",
                                 stats.xrun_count,
                                 max_interval_ms,
                                 current

@@ -89,7 +89,7 @@
 
 미리 정해진 색상 팔레트도 없습니다. 새 트랙의 색상 필드는 비어 있고(\texttt{None}) 설정 전까지 \texttt{\#2C3A63}으로 대체됩니다. 쓸 수 있는 값은 위의 자유로운 16진수 표기뿐입니다. 트랙 아이콘 옵션도 없습니다. 트랙에는 아이콘 필드도 아이콘 선택기도 없어 이름과 색상으로만 구분합니다.
 
-섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:812}), 씬 색은 Session 보기의 씬 행에(\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), 마스터 색은 믹서 마스터 스트립에(\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}) 표시됩니다. 기록도 MCP로만 합니다. 섹션과 씬은 \texttt{setSection} / \texttt{setScene} 페이로드의 \texttt{color} 필드(\texttt{notes.rs}), 마스터 색 표식은 마스터 트랙의 \texttt{TrackV3.color}이며 \texttt{setTrackColor}(\texttt{yeban\_edit\_notes}의 \texttt{ops[]}에 있는 \texttt{kind} = \texttt{setTrackColor} 형태)로 바꿉니다. 화면에서는 바꿀 수 없습니다.
+섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:817}), 씬 색은 Session 보기의 씬 행에(\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), 마스터 색은 믹서 마스터 스트립에(\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}) 표시됩니다. 기록도 MCP로만 합니다. 섹션과 씬은 \texttt{setSection} / \texttt{setScene} 페이로드의 \texttt{color} 필드(\texttt{notes.rs}), 마스터 색 표식은 마스터 트랙의 \texttt{TrackV3.color}이며 \texttt{setTrackColor}(\texttt{yeban\_edit\_notes}의 \texttt{ops[]}에 있는 \texttt{kind} = \texttt{setTrackColor} 형태)로 바꿉니다. 화면에서는 바꿀 수 없습니다.
 MCP로 섹션 색상을 쓸 때(\texttt{setSection}의 \texttt{color} 필드) 합법적인 형식은 선택적인 \texttt{\#} 뒤에 16진수 3자리 또는 6자리입니다. 빈 문자열이나 잘못된 형식은 크게 거부되고 아무것도 쓰이지 않으며, 조용히 저장됐다가 표시할 때 \texttt{\#2C3A63}으로 폴백하지 않습니다. 색상을 지우려면 \texttt{null}을 전달하세요.
 
 \section{폴더 트랙과 접기}
@@ -442,6 +442,8 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 
 목록 위의 상태 줄은 현재 언어로 개수를 보여준다. 「N개 클래스 스캔: X개 사용 가능, Y개 실패, Z개 건너뜀, W개 비활성화」. 건너뜀과 비활성 부분은 기본으로 생략되며 세 가지 경우가 있다. 건너뜀도 비활성도 없으면 둘 다 나오지 않는다. 건너뜀만 있고 비활성이 없으면 실패 수 뒤에 「Z개 건너뜀」 한 부분만 붙는다. 비활성 플러그인이 하나라도 있으면 네 부분이 한꺼번에 나온다(건너뜀 수는 0일 수 있다). 존재하지 않는 추가 스캔 디렉터리는 하나씩 이름으로
 지목된다.
+
+읽을 수 없는 스캔 디렉터리가 조용히 사라지지 않습니다. ACL이 열거를 거부하거나, Windows ‘제어된 폴더 액세스’가 막거나, 네트워크 공유가 끊겼거나, 관리자만 읽을 수 있으면 상태 줄과 실패 행이 디렉터리를 지목하고 ‘존재하지 않음’과 ‘읽기 권한 없음’을 구분하며 stderr에 \texttt{PLUGIN-SCAN state=unreadable}을 남깁니다. 백신이 프로브를 격리하면 상태 줄이 격리를 쓸 수 없고 스캔이 앱 프로세스 안으로 돌아갔다고 알립니다(\texttt{PLUGIN-PROBE state=unavailable}). 대응 절차는 플러그인 악기 설명서의 ‘스캔 디렉터리 권한과 프로브 격리 대응’ 절에 있습니다.
 
 \textbf{비활성화와 다시 활성화}: 패널은 사용 가능 여부로 거르지 않고 사용 가능·실패·건너뜀·비활성 모든 행에 「비활성화」/「활성화」 스위치를 그린다. 실패 행과 건너뜀 행도 전환할 수 있으며, 실패 행은 클래스 ID가 없어 모듈 단위 비활성이 된다(다음 스캔 전에 경로 전체가 건너뛰어진다). 클래스 ID가 있는 행은 클래스 단위 비활성이며 그 클래스만 숨는다. 비활성화하면 그 항목은 「비활성」이 되어 사용 가능으로 집계되지 않고
 

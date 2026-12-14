@@ -4510,8 +4510,8 @@ msgstr "Recording risk: failed to set realtime priority; recording may have gaps
 msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；建议将音频缓冲区调至 {} 帧后重试。"
 msgstr "Recording quality: {} cumulative xruns, max callback interval {} ms; try increasing the audio buffer to {} frames."
 
-msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；已是最大缓冲（{} 帧），建议检查物理声卡或独占模式。"
-msgstr "Recording quality: {} cumulative xruns, max callback interval {} ms; already at the largest buffer ({} frames), check the physical sound card or exclusive mode."
+msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；已是最大缓冲（{} 帧），建议检查物理声卡或其他程序的独占占用。"
+msgstr "Recording quality: {} cumulative xruns, max callback interval {} ms; already at the largest buffer ({} frames), check the physical sound card or another program's exclusive occupation."
 
 msgid "录音质量：累计 xrun {} 次，最大回调间隔 {} ms；建议增大音频缓冲区后重试。"
 msgstr "Recording quality: {} cumulative xruns, max callback interval {} ms; try increasing the audio buffer."

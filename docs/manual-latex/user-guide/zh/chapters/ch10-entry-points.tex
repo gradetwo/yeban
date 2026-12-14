@@ -57,6 +57,7 @@ MIDI 学习的入口只有桌面 GUI 一处：「设置 $\to$ MIDI 输入...」�
 
 \begin{description}
   \item[\texttt{--open <路径>}] 直接打开指定工程（GUI 或批处理都可接）。
+  \item[\texttt{<路径>.yeban}] 裸路径等价 \texttt{--open}：须指向已存在文件，与 \texttt{--open} 同给会被拒绝。
   \item[\texttt{--export-wav}] 导出整轨音频（按后缀支持 WAV/FLAC/MP3/OGG），可配 \texttt{--wav-frames} 指定渲染帧数、\texttt{--render-threads} 控制离线并行渲染线程数，以及 \texttt{--loudness-target}、\texttt{--true-peak-ceiling}、\texttt{--mastering-clipper} 做母带化；目标偏离超过 0.5 LU 时响亮失败且不写文件；若因真实峰值上限压低增益，目标未达属预期结果，导出仍成功并在回执里如实写 \texttt{bound=TruePeakCeiling}——绝不静默降级。
   \item[\texttt{--export-stems <目录>}] 用与 MCP 同一份后端并行导出分轨；可配 \texttt{--stems-track-ids} 只导按 ULID 列出的轨，并可配 \texttt{--render-threads} 控制并发度。
   \item[\texttt{--export-lyrics <path.lrc>}] 把歌词时间线导出成 LRC（见第 8 章）；回执 \texttt{exported-lyrics:} 一行。

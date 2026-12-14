@@ -89,7 +89,7 @@ pub struct RecordQualitySummary {
 }
 
 /// 决定录音后质量摘要：缺口或 xrun 任一 >0 即有问题；有问题时推荐下一档
-/// 缓冲区（已是最大档则无推荐，调用点改建议查物理声卡/独占模式）。
+/// 缓冲区（已是最大档则无推荐，调用点改建议查物理声卡/其他程序独占占用）。
 pub fn record_quality_summary(signals: RecordQualitySignals) -> RecordQualitySummary {
     let has_issue = signals.gap_count > 0 || signals.cumulative_xrun > 0;
     RecordQualitySummary {

@@ -86,7 +86,7 @@
 
 轨道头左缘的竖条是轨道身份色、不按类型着色；类型信息来自一颗文本徽标：有第一插入槽时显示其音色或效果名（\texttt{insert1}），该槽为空时显示轨道类型文本（\texttt{midi} / \texttt{audio} / \texttt{aux-return}），末尾带「[v]」，点击徽标打开音色/效果选择菜单（\texttt{crates/yeban-app/ui/arrangement.slint:1832}）。没有另配图标字形。
 
-场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:812}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
+场景、段落与主控的色标同源同纪律（只读显示、同一种颜色字符串写法）：段落色标画在编曲视图的段落条上（\texttt{section-\{i\}-color-swatch}，\texttt{arrangement.slint:817}），场景色标在 Session 视图的场景行（\texttt{scene-\{i\}-color-swatch}，\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}），主控色标在混音台主控条（\texttt{mixer-master-color-swatch}，\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）；写入同样只经 MCP：段落、场景走 \texttt{setSection} / \texttt{setScene} 载荷的 \texttt{color} 字段（\texttt{notes.rs}），主控改色走 \texttt{setTrackColor}（主控轨的 \texttt{color} 字段）；界面不可改。
 
 经 MCP 写段落色（\texttt{setSection} 的 \texttt{color}）时，合法写法是可选的 \texttt{\#} 加 3 位或 6 位十六进制数字；空串与非法写法会被响亮拒绝、整笔不写入，不会静默存下再在显示时回退 \texttt{\#2C3A63}。清除颜色传 \texttt{null}。
 
@@ -422,6 +422,8 @@ Linux & {\ttfamily\footnotesize \textasciitilde/.vst3\newline /usr/lib/vst3} & {
 （控制器／兼容类），W 已禁用」。跳过与已禁用两段默认省略，分三种情形：没有跳过也没有禁用时两段都不出现；
 只有跳过、没有禁用时只把「Z 跳过（控制器／兼容类）」一段接在失败数后；
 只要出现被禁用插件，四段一次列全（跳过数可能为 0）；额外扫描目录里不存在的路径会被逐条点名，不会悄悄忽略。
+
+扫描目录读不进去时不会静默消失：ACL 拒绝枚举、Windows「受控文件夹访问」拦下目录、网络盘断连、目录仅管理员可读时，状态行与失败行会点名该目录并区分「不存在」与「无权限读取」，stderr 另打 \texttt{PLUGIN-SCAN state=unreadable}；探针被防病毒隔离时状态行明说隔离不可用、扫描退回应用进程内（\texttt{PLUGIN-PROBE state=unavailable}）。处置步骤见〈插件乐器〉手册的「扫描目录权限与探针隔离的故障处置」一节。
 
 \textbf{禁用与启用}：面板不按可用性过滤，可用、失败、跳过、已禁用四种行都渲染「禁用／启用」开关；
 失败行与跳过行同样可以切换，失败行按模块级禁用（该路径整条在扫描前被跳过），
