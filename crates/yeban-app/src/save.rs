@@ -381,7 +381,7 @@ pub fn save_project_file(
         &empty_verified,
     )?;
     let _lock = acquire_write_lock(path)?;
-    write_file_atomically_with(path, |writer| prepared.write_to(writer))
+    write_file_atomically_with(path, None, |writer| prepared.write_to(writer))
 }
 
 /// 把一个**全保真归档**（工程 + `history.dag` + 资产池）写成一个 `.yeban` 容器并
@@ -434,6 +434,33 @@ pub(crate) fn save_archive_parts_file<B: AssetBytes>(
     path: impl AsRef<Path>,
     progress: Option<&(dyn Fn(u8) + Send)>,
 ) -> Result<SaveReport, SaveError> {
+    save_archive_parts_file_cancellable(
+        project,
+        history_dag,
+        assets,
+        proposals,
+        embedded_presets,
+        path,
+        progress,
+        None,
+    )
+}
+
+/// T-FIX-2019631：带取消标志的保存入口。取消在安全点生效（序列化前、
+/// 打包后、临时文件写出中、原子重命名前）；重命名是提交点，越过它取消
+/// 不再回滚，调用方必须如实报「已保存」。取消时临时文件被删除、目标
+/// 文件一位不动，绝不写半截文件冒充成功。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn save_archive_parts_file_cancellable<B: AssetBytes>(
+    project: &YebanProjectV1,
+    history_dag: &[u8],
+    assets: &[(AssetHash, B)],
+    proposals: Option<&[u8]>,
+    embedded_presets: &[(String, Vec<u8>)],
+    path: impl AsRef<Path>,
+    progress: Option<&(dyn Fn(u8) + Send)>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<SaveReport, SaveError> {
     save_archive_parts_file_with(
         project,
         history_dag,
@@ -444,6 +471,7 @@ pub(crate) fn save_archive_parts_file<B: AssetBytes>(
         true,
         None,
         progress,
+        cancel,
     )
 }
 
@@ -466,6 +494,7 @@ pub(crate) fn save_new_archive_parts_file<B: AssetBytes>(
         false,
         None,
         progress,
+        None,
     )
 }
 
@@ -507,6 +536,7 @@ fn save_archive_file_with(
         path,
         overwrite,
         held_lock,
+        None,
         None,
     )
 }
@@ -552,7 +582,11 @@ fn save_archive_parts_file_with<B: AssetBytes>(
     overwrite: bool,
     held_lock: Option<&project_lock::lock::LockGuard>,
     progress: Option<&(dyn Fn(u8) + Send)>,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
 ) -> Result<SaveReport, SaveError> {
+    if save_cancelled(cancel) {
+        return Err(save_cancelled_error(path));
+    }
     let missing = missing_audio_assets_borrowed(project, assets);
     if !missing.is_empty() {
         return Err(SaveError::MissingAsset {
@@ -587,6 +621,9 @@ fn save_archive_parts_file_with<B: AssetBytes>(
         &empty_verified,
     )?;
     report_save_progress(progress, SAVE_PACK_DONE_PERCENT);
+    if save_cancelled(cancel) {
+        return Err(save_cancelled_error(path));
+    }
     let _lock = if held_lock.is_some() {
         None
     } else {
@@ -597,7 +634,7 @@ fn save_archive_parts_file_with<B: AssetBytes>(
             path: path.to_path_buf(),
         });
     }
-    let report = write_file_atomically_with(path, |writer| prepared.write_to(writer))?;
+    let report = write_file_atomically_with(path, cancel, |writer| prepared.write_to(writer))?;
     report_save_progress(progress, SAVE_DONE_PERCENT);
     Ok(report)
 }
@@ -650,16 +687,20 @@ pub fn write_file_atomically(
     bytes: &[u8],
     path: impl AsRef<Path>,
 ) -> Result<SaveReport, SaveError> {
-    write_file_atomically_with(path.as_ref(), |writer| {
+    write_file_atomically_with(path.as_ref(), None, |writer| {
         writer.write_all(bytes)?;
         Ok(bytes.len())
     })
 }
 
 /// 零整包内存复制的流式原子写盘（`[ARCH-SEC-004]` 同口径：临时文件 + `sync_all` + 原子重命名 + 刷目录）。
-fn write_file_atomically_with<F>(path: &Path, write_fn: F) -> Result<SaveReport, SaveError>
+fn write_file_atomically_with<F>(
+    path: &Path,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    write_fn: F,
+) -> Result<SaveReport, SaveError>
 where
-    F: FnOnce(&mut std::io::BufWriter<File>) -> std::io::Result<usize>,
+    F: FnOnce(&mut CancelWriter<'_, &mut std::io::BufWriter<File>>) -> std::io::Result<usize>,
 {
     let raw_path = path.to_path_buf();
     let path = crate::path_normalize::normalize_save_target(&raw_path).map_err(|source| {
@@ -676,13 +717,20 @@ where
     );
     let temp_path = path.with_file_name(&temp_name);
 
-    let bytes_written = match write_temp_with(&temp_path, write_fn) {
+    let bytes_written = match write_temp_with(&temp_path, cancel, write_fn) {
         Ok(written) => written,
         Err(error) => {
             let _ = std::fs::remove_file(&temp_path);
             return Err(error);
         }
     };
+
+    // T-FIX-2019631：重命名是提交点——它之前取消仍然算数，删临时文件、
+    // 目标一位不动；越过它取消不再回滚（调用方如实报已保存）。
+    if save_cancelled(cancel) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(save_cancelled_error(&path));
+    }
 
     if let Err(source) = std::fs::rename(&temp_path, &path) {
         let _ = std::fs::remove_file(&temp_path);
@@ -743,10 +791,63 @@ thread_local! {
         const { std::cell::Cell::new(false) };
 }
 
+/// T-FIX-2019631：用户取消保存时 [`SaveError::Io`] 的动作标记——
+/// `save_action` 据此把结局分流成 `SaveOutcome::Cancelled`，不与真 I/O
+/// 失败混同（真失败即使同时置了取消标志也仍是失败，见分流处注释）。
+pub(crate) const SAVE_CANCELLED_ACTION: &str = "取消保存";
+
+/// 取消标志是否已置（无标志 = 不可取消，恒假）。
+pub(crate) fn save_cancelled(cancel: Option<&std::sync::atomic::AtomicBool>) -> bool {
+    cancel.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::SeqCst))
+}
+
+/// 取消结局的错误值：动作带 [`SAVE_CANCELLED_ACTION`] 标记、底层
+/// `Interrupted`，目标文件一位未动（临时文件由调用方删除）。
+fn save_cancelled_error(path: &Path) -> SaveError {
+    SaveError::Io {
+        path: path.to_path_buf(),
+        action: SAVE_CANCELLED_ACTION.into(),
+        source: std::io::Error::new(std::io::ErrorKind::Interrupted, "save cancelled by user"),
+    }
+}
+
+/// T-FIX-2019631：写临时文件时的取消守卫——每次写前查标志，置位即
+/// `Interrupted` 停下，大资产写出中途也能停，不等整包写完。
+struct CancelWriter<'a, W> {
+    inner: W,
+    cancel: Option<&'a std::sync::atomic::AtomicBool>,
+}
+
+impl<W: Write> Write for CancelWriter<'_, W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if save_cancelled(self.cancel) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Interrupted,
+                "save cancelled by user",
+            ));
+        }
+        self.inner.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if save_cancelled(self.cancel) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Interrupted,
+                "save cancelled by user",
+            ));
+        }
+        self.inner.flush()
+    }
+}
+
 /// 写临时文件 + `sync_all`（`[ARCH-SEC-004]` 的第 1、2 步，256 KiB 缓冲流式写出）。
-fn write_temp_with<F>(temp_path: &Path, write_fn: F) -> Result<usize, SaveError>
+fn write_temp_with<F>(
+    temp_path: &Path,
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+    write_fn: F,
+) -> Result<usize, SaveError>
 where
-    F: FnOnce(&mut std::io::BufWriter<File>) -> std::io::Result<usize>,
+    F: FnOnce(&mut CancelWriter<'_, &mut std::io::BufWriter<File>>) -> std::io::Result<usize>,
 {
     let handle = File::options()
         .write(true)
@@ -754,8 +855,22 @@ where
         .open(temp_path)
         .map_err(|source| SaveError::io(temp_path.to_path_buf(), "写临时文件", source))?;
     let mut writer = std::io::BufWriter::with_capacity(256 * 1024, handle);
-    let written = write_fn(&mut writer)
-        .map_err(|source| SaveError::io(temp_path.to_path_buf(), "写临时文件", source))?;
+    let written = {
+        let mut cancel_writer = CancelWriter {
+            inner: &mut writer,
+            cancel,
+        };
+        write_fn(&mut cancel_writer).map_err(|source| {
+            if save_cancelled(cancel) && source.kind() == std::io::ErrorKind::Interrupted {
+                save_cancelled_error(temp_path)
+            } else {
+                SaveError::io(temp_path.to_path_buf(), "写临时文件", source)
+            }
+        })?
+    };
+    if save_cancelled(cancel) {
+        return Err(save_cancelled_error(temp_path));
+    }
     writer
         .flush()
         .map_err(|source| SaveError::io(temp_path.to_path_buf(), "写临时文件", source))?;

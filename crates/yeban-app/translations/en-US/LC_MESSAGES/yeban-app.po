@@ -6486,3 +6486,12 @@ msgstr "Could not switch the buffer size: the current device does not support th
 
 msgid "定位到片段起点"
 msgstr "Go to clip start"
+
+msgid "取消保存工程"
+msgstr "Cancel saving project"
+
+msgid "保存已取消：没有写盘，工程改动仍未保存"
+msgstr "Save cancelled: nothing was written; project changes are still unsaved"
+
+msgid "保存工程 已取消：没有写盘，改动仍未保存"
+msgstr "Save project cancelled: nothing written, changes still unsaved"

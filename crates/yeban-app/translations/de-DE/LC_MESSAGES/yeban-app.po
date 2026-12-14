@@ -6485,3 +6485,12 @@ msgstr "Puffergröße konnte nicht gewechselt werden: Das aktuelle Gerät unters
 
 msgid "定位到片段起点"
 msgstr "Zum Clip-Anfang springen"
+
+msgid "取消保存工程"
+msgstr "Speichern des Projekts abbrechen"
+
+msgid "保存已取消：没有写盘，工程改动仍未保存"
+msgstr "Speichern abgebrochen: Es wurde nichts geschrieben; die Projektänderungen sind weiterhin ungespeichert"
+
+msgid "保存工程 已取消：没有写盘，改动仍未保存"
+msgstr "Projekt speichern abgebrochen: nichts geschrieben, Änderungen weiterhin ungespeichert"

@@ -45,6 +45,21 @@ pub fn wire_save_with_engine(
     let chosen_save_as = std::rc::Rc::clone(&chosen);
     let title_project_save_as = std::rc::Rc::clone(&port.project);
     let title_live_save_as = live_port.clone();
+    // T-FIX-2019631：保存取消入口——只置标志，worker 在安全点停下后
+    // 经完成闭包响亮报已取消；没有在飞保存时点击无事发生（按钮本就隐藏）。
+    let cancel_weak = ui.as_weak();
+    ui.on_cancel_save_project(move || {
+        let flagged = SAVE_CANCEL_SLOT.with(|slot| {
+            slot.borrow().as_ref().is_some_and(|flag| {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                true
+            })
+        });
+        if flagged && let Some(ui) = cancel_weak.upgrade() {
+            ui.set_save_cancelling(true);
+            ui.set_save_status(crate::tr!("正在取消…").into());
+        }
+    });
     let weak = ui.as_weak();
     ui.on_save_project(move || {
         let ui = upgrade_ui!(weak);
@@ -157,6 +172,11 @@ pub fn wire_save_with_engine(
         // 由 apply_save_outcome 切回“已保存 …”/“保存失败 …”并清进度条。
         ui.set_save_status(crate::tr!("保存中…").into());
         ui.set_module_status_progress(0);
+        // T-FIX-2019631：登记本次保存的取消标志并亮出回执行取消入口。
+        let save_cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        SAVE_CANCEL_SLOT.with(|slot| *slot.borrow_mut() = Some(std::sync::Arc::clone(&save_cancel)));
+        ui.set_save_cancelling(false);
+        ui.set_save_in_flight(true);
         // T-FIX-2019608：权威会话在 worker 里供工程时，UI 线程不再整份克隆
         // fallback 工程（大工程波形峰值等都在这份克隆里）；只有本地路径才
         // 需要这份快照隔离。
@@ -212,6 +232,7 @@ pub fn wire_save_with_engine(
             }
         };
         let prev_save_worker = take_previous_save_worker();
+        let worker_cancel = std::sync::Arc::clone(&save_cancel);
         let save_handle = std::thread::spawn(move || {
             if let Some(prev) = prev_save_worker {
                 let _ = prev.join();
@@ -230,7 +251,9 @@ pub fn wire_save_with_engine(
                             message: "保存被拒：控制面会话此刻没有活跃工程，一个字节都没写"
                                 .to_owned(),
                         };
+                        let early_cancel = std::sync::Arc::clone(&worker_cancel);
                         let _ = save_weak.upgrade_in_event_loop(move |ui| {
+                            clear_save_cancel_slot(&early_cancel);
                             apply_save_outcome(&ui, &outcome, rename_title);
                             finish_save_entry(&ui, SaveEntrySignal::Failed);
                         });
@@ -326,16 +349,18 @@ pub fn wire_save_with_engine(
                         )
                     .with_proposals(proposals)
                     .with_embedded_presets(embedded_presets);
-                    let outcome = crate::save_action::dispatch_save(
+                    let outcome = crate::save_action::dispatch_save_cancellable(
                         &request,
                         worker_authority.as_ref(),
                         Some(&save_progress_hook),
+                        &worker_cancel,
                     );
                     let saved_snapshot = match &outcome {
                         crate::save_action::SaveOutcome::Saved { .. } => {
                             Some(request.project_snapshot())
                         }
-                        crate::save_action::SaveOutcome::Failed { .. } => None,
+                        crate::save_action::SaveOutcome::Cancelled { .. }
+                        | crate::save_action::SaveOutcome::Failed { .. } => None,
                     };
                     (outcome, saved_snapshot)
                 }
@@ -361,10 +386,15 @@ pub fn wire_save_with_engine(
                 crate::settings::record_recent_project(path, saved_at);
             }
             SAVE_IN_FLIGHT.store(false, std::sync::atomic::Ordering::SeqCst);
+            let completion_cancel = std::sync::Arc::clone(&worker_cancel);
             let _ = save_weak.upgrade_in_event_loop(move |ui| {
+                clear_save_cancel_slot(&completion_cancel);
                 apply_save_outcome(&ui, &outcome, rename_title);
                 let signal = match &outcome {
                     crate::save_action::SaveOutcome::Saved { .. } => SaveEntrySignal::Saved,
+                    crate::save_action::SaveOutcome::Cancelled { .. } => {
+                        SaveEntrySignal::Cancelled
+                    }
                     crate::save_action::SaveOutcome::Failed { .. } => SaveEntrySignal::Failed,
                 };
                 if let crate::save_action::SaveOutcome::Saved { path, .. } = &outcome {
@@ -632,6 +662,28 @@ pub(super) fn saved_status_text(
 }
 
 thread_local! {
+    /// T-FIX-2019631：在飞保存的取消标志（UI 线程登记、worker 读）。
+    /// 重接线（换工程）不换槽，取消回调永远指向当前那次保存。
+    pub(super) static SAVE_CANCEL_SLOT: std::cell::RefCell<
+        Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    > = const { std::cell::RefCell::new(None) };
+}
+
+/// T-FIX-2019631：保存收尾时清取消槽——只清自己那面旗（`Arc::ptr_eq`），
+/// 免得旧保存的收尾误清新保存刚登记的标志。
+pub(super) fn clear_save_cancel_slot(flag: &std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    SAVE_CANCEL_SLOT.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot
+            .as_ref()
+            .is_some_and(|current| std::sync::Arc::ptr_eq(current, flag))
+        {
+            *slot = None;
+        }
+    });
+}
+
+thread_local! {
     /// T-FIX-2016207：本次保存**自己**写进模块回执行的那条「正在后台保存…」原文。
     /// 收尾时只换逐字相同的那条，保存期间由别的流程写的新回执一律不动。
     pub(super) static SAVE_IN_PROGRESS_RECEIPT: std::cell::RefCell<Option<slint::SharedString>> =
@@ -651,6 +703,9 @@ pub(super) fn save_receipt_result_line(outcome: &crate::save_action::SaveOutcome
     match outcome {
         crate::save_action::SaveOutcome::Saved { path, bytes, .. } => {
             crate::trf!("保存工程 完成：已写出 {} 字节 → {}", bytes, path.display())
+        }
+        crate::save_action::SaveOutcome::Cancelled { .. } => {
+            crate::tr!("保存工程 已取消：没有写盘，改动仍未保存")
         }
         crate::save_action::SaveOutcome::Failed { message, .. } => {
             crate::trf!("保存工程 失败：{} · 工程仍在内存中，未写盘", message)
@@ -810,11 +865,17 @@ pub fn apply_save_outcome(
             saved_status_text(path, *bytes, *by_authority, missing, warning.as_deref()),
             true,
         ),
+        crate::save_action::SaveOutcome::Cancelled { .. } => {
+            (crate::tr!("保存已取消：没有写盘，工程改动仍未保存"), false)
+        }
         crate::save_action::SaveOutcome::Failed { kind, message, .. } => (
             save_failure_status_text(message, *kind, current_language()),
             false,
         ),
     };
+    // T-FIX-2019631：保存收尾一律收起取消入口（成功/取消/失败同口径）。
+    ui.set_save_in_flight(false);
+    ui.set_save_cancelling(false);
     ui.set_save_status(status.into());
     // T-FIX-2015927：保存结束，清掉保存进行期间的进度条（-1 = 隐藏）。
     ui.set_module_status_progress(-1);
@@ -2007,22 +2068,139 @@ pub fn apply_pending_open_project(
         }
         other => other,
     };
-    let mut ui_swapped = false;
-    let mut compatibility_notice: Option<String> = None;
+    // T-FIX-2019631：最终切换分段——Loaded 不再在排空这一拍同步换入，
+    // 经 stage_open_switch 的定时器阶段推进（进度先画、阶段间复查取消）。
+    if let OpenProjectLoadOutcome::Loaded(document) = outcome {
+        stage_open_switch(
+            ui,
+            state,
+            runtime,
+            path,
+            started,
+            context.save_first,
+            document,
+        );
+        return true;
+    }
     let (receipt, ok) = match outcome {
-        OpenProjectLoadOutcome::Loaded(document) => {
-            if let Some(prewarmed) = state.take_prewarmed() {
-                runtime.install_prewarmed_assets(prewarmed);
+        OpenProjectLoadOutcome::Loaded(_) => unreachable!("Loaded 已走分段切换"),
+        OpenProjectLoadOutcome::Failed(message) => (
+            module_receipt(
+                "open-project",
+                &module_error_fields("open-project", &message),
+            ),
+            false,
+        ),
+        OpenProjectLoadOutcome::Cancelled => (cancelled_open_receipt(&path), false),
+    };
+    finish_open_switch(ui, started, &receipt, ok, false, None);
+    true
+}
+
+/// T-FIX-2019631：取消打开的回执（排空取消与分段间取消共用一份口径）。
+pub(super) fn cancelled_open_receipt(path: &std::path::Path) -> String {
+    module_receipt(
+        "open-project",
+        &[
+            "outcome=cancelled".to_owned(),
+            format!("path={}", path.display()),
+            "error=cancelled".to_owned(),
+            "message=\"用户取消了打开（当前工程一位没动）\"".to_owned(),
+        ],
+    )
+}
+
+/// T-FIX-2019631：打开收尾的唯一出口（清遮罩、回执、兼容提示、设置警告）。
+pub(super) fn finish_open_switch(
+    ui: &MainWindow,
+    started: std::time::Instant,
+    receipt: &str,
+    ok: bool,
+    ui_swapped: bool,
+    compatibility_notice: Option<String>,
+) {
+    ui.set_open_project_loading(false);
+    ui.set_open_project_progress(if ok { 1.0 } else { 0.0 });
+    ui.set_open_project_status(String::new().into());
+    if ok || ui_swapped {
+        close_startup_chooser(ui);
+    }
+    apply_module_receipt(ui, receipt, ok);
+    module_trace("open-project", started, receipt);
+    if ok && let Some(text) = compatibility_notice {
+        crate::toast::notify(ui, text, false);
+        ui.set_show_floating_toast(true);
+    }
+    report_pending_settings_warnings(ui);
+}
+
+/// T-FIX-2019631：最终切换分段。阶段一画 BuildingView 0.90；阶段二
+/// 复查取消、灌预热资产、画 0.95；阶段三才同步换入（视图投影 +
+/// 会话切换 + 引擎 reload 仍是同一同步块——引擎是 UI 线程
+/// `Rc<RefCell>`，移出需引擎所有权重构，本单如实声明为残余）。
+/// 任一阶段间取消都不换工程，当前工程一位不动；换入失败走既有
+/// `module_error_fields` 回执，失败保工程口径不变。
+pub(super) fn stage_open_switch(
+    ui: &MainWindow,
+    state: &OpenProjectLoadState,
+    runtime: &std::rc::Rc<dyn OpenProjectRuntime>,
+    path: std::path::PathBuf,
+    started: std::time::Instant,
+    save_first: bool,
+    document: Box<crate::open::OpenedProject>,
+) {
+    state.set_progress(
+        crate::open::OpenLoadPhase::BuildingView,
+        0.90,
+        state.progress().file_bytes,
+    );
+    apply_open_project_progress(ui, state);
+    let weak = ui.as_weak();
+    let stage_state = state.clone();
+    let stage_runtime = std::rc::Rc::clone(runtime);
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        if stage_state.cancel_requested() {
+            let _ = stage_state.take_prewarmed();
+            let receipt = cancelled_open_receipt(&path);
+            finish_open_switch(&ui, started, &receipt, false, false, None);
+            return;
+        }
+        if let Some(prewarmed) = stage_state.take_prewarmed() {
+            stage_runtime.install_prewarmed_assets(prewarmed);
+        }
+        stage_state.set_progress(
+            crate::open::OpenLoadPhase::BuildingView,
+            0.95,
+            stage_state.progress().file_bytes,
+        );
+        apply_open_project_progress(&ui, &stage_state);
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if stage_state.cancel_requested() {
+                let receipt = cancelled_open_receipt(&path);
+                finish_open_switch(&ui, started, &receipt, false, false, None);
+                return;
             }
             let label = path.display().to_string();
-            compatibility_notice = crate::open::open_compatibility_notice(
+            let compatibility_notice = crate::open::open_compatibility_notice(
                 &document.archive.project,
                 &document.archive.load_notes,
                 current_language(),
             );
-            match runtime.open_archive(ui, &label, document.archive, path.parent(), Some(&path)) {
+            let (receipt, ok, ui_swapped) = match stage_runtime.open_archive(
+                &ui,
+                &label,
+                document.archive,
+                path.parent(),
+                Some(&path),
+            ) {
                 Ok(()) => {
-                    ui_swapped = true;
                     crate::settings::record_recent_project_async(
                         &path,
                         yeban_model::project::now_unix_ms(),
@@ -2037,58 +2215,28 @@ pub fn apply_pending_open_project(
                                     "tracks={}",
                                     slint::Model::row_count(&ui.get_track_names())
                                 ),
-                                format!("savedFirst={}", context.save_first),
+                                format!("savedFirst={save_first}"),
                             ],
                         ),
+                        true,
                         true,
                     )
                 }
                 Err(message) => {
-                    ui_swapped = open_project_error_left_ui_swapped(&message);
+                    let swapped = open_project_error_left_ui_swapped(&message);
                     (
                         module_receipt(
                             "open-project",
                             &module_error_fields("open-project", &message),
                         ),
                         false,
+                        swapped,
                     )
                 }
-            }
-        }
-        OpenProjectLoadOutcome::Failed(message) => (
-            module_receipt(
-                "open-project",
-                &module_error_fields("open-project", &message),
-            ),
-            false,
-        ),
-        OpenProjectLoadOutcome::Cancelled => (
-            module_receipt(
-                "open-project",
-                &[
-                    "outcome=cancelled".to_owned(),
-                    format!("path={}", path.display()),
-                    "error=cancelled".to_owned(),
-                    "message=\"用户取消了打开（当前工程一位没动）\"".to_owned(),
-                ],
-            ),
-            false,
-        ),
-    };
-    ui.set_open_project_loading(false);
-    ui.set_open_project_progress(if ok { 1.0 } else { 0.0 });
-    ui.set_open_project_status(String::new().into());
-    if ok || ui_swapped {
-        close_startup_chooser(ui);
-    }
-    apply_module_receipt(ui, &receipt, ok);
-    module_trace("open-project", started, &receipt);
-    if ok && let Some(text) = compatibility_notice {
-        crate::toast::notify(ui, text, false);
-        ui.set_show_floating_toast(true);
-    }
-    report_pending_settings_warnings(ui);
-    true
+            };
+            finish_open_switch(&ui, started, &receipt, ok, ui_swapped, compatibility_notice);
+        });
+    });
 }
 
 /// 启动选择器三条打开路径的**去向**：决定成功后用哪个换入入口、写哪条回执。

@@ -221,6 +221,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("module-receipt-place-new-track", Button, "新建音频轨并放到播放头"),
                 ("module-receipt-open-folder", Button, "打开最近一次分轨导出的输出目录"),
                 ("module-stems-cancel", Button, "取消分轨导出"),
+                ("module-save-cancel", Button, "取消保存工程（不写盘，改动仍未保存）"),
                 ("engine-error-open-sound-library", Button, "去音源管理"),
                 ("module-sfz-details-toggle", Button, "SFZ 装载详情展开开关"),
                 ("module-sfz-details-close", Button, "SFZ 装载详情关闭按钮"),

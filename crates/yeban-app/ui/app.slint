@@ -994,6 +994,9 @@ export component MainWindow inherits Window {
     in-out property <bool> sample-library-downloading: false;
     in-out property <string> save-status: "";
     in-out property <bool> save-succeeded: false;
+    // T-FIX-2019631：保存 worker 在飞时回执行亮取消入口；取消受理后置灰。
+    in-out property <bool> save-in-flight: false;
+    in-out property <bool> save-cancelling: false;
     in-out property <bool> quit-confirm-open: false;
     in-out property <bool> new-project-confirm-open: false;
     in-out property <bool> open-project-confirm-open: false;
@@ -1488,6 +1491,7 @@ export component MainWindow inherits Window {
     callback note-channel-step(int);
     callback open-project();
     callback cancel-open-project();
+    callback cancel-save-project();
     callback open-project-drain-requested();
     callback open-project-progress-requested();
     callback startup-open-progress-requested();
@@ -3031,7 +3035,7 @@ export component MainWindow inherits Window {
                 Text {
                     x: 10px;
                     y: 0px;
-                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px) - (root.export-stems-exporting ? 68px : 0px) - (root.sfz-load-in-flight ? 68px : 0px);
+                    width: parent.width - 46px - (root.module-audio-placement-available ? 154px : 0px) - (root.sfz-load-details-available ? 44px : 0px) - (root.module-receipt-open-folder-visible ? 76px : 0px) - (root.export-stems-exporting ? 68px : 0px) - (root.sfz-load-in-flight ? 68px : 0px) - (root.save-in-flight ? 68px : 0px);
                     height: parent.height;
                     text: root.receipt-line;
                     color: root.receipt-is-error ? Tokens.record-red : Tokens.ink-2;
@@ -3078,6 +3082,28 @@ export component MainWindow inherits Window {
                     accessible-action-default => { if (!root.export-stems-cancelling) { root.command-execute("cancel-stems-export"); } }
                     TouchArea {
                         clicked => { if (!root.export-stems-cancelling) { root.command-execute("cancel-stems-export"); } }
+                    }
+                }
+
+                if root.save-in-flight : Text {
+                    x: parent.width - 96px - (root.sfz-load-details-available ? 52px : 0px) - (root.export-stems-exporting ? 68px : 0px);
+                    y: 0px;
+                    width: 56px;
+                    height: parent.height;
+                    text: @tr("取消");
+                    color: Tokens.skin-text-strong;
+                    font-family: Tokens.font-ui;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                    vertical-alignment: TextVerticalAlignment.center;
+                    accessible-role: button;
+                    accessible-id: "module-save-cancel";
+                    accessible-label: @tr("取消保存工程");
+                    // T-FIX-2019631：取消受理后置灰——重复点击不再发取消指令。
+                    opacity: root.save-cancelling ? 0.45 : 1.0;
+                    accessible-action-default => { if (!root.save-cancelling) { root.cancel-save-project(); } }
+                    TouchArea {
+                        clicked => { if (!root.save-cancelling) { root.cancel-save-project(); } }
                     }
                 }
 

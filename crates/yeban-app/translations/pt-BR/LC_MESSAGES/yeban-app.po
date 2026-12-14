@@ -6485,3 +6485,12 @@ msgstr "Não foi possível trocar o tamanho do buffer: o dispositivo atual não 
 
 msgid "定位到片段起点"
 msgstr "Ir para o início do clipe"
+
+msgid "取消保存工程"
+msgstr "Cancelar o salvamento do projeto"
+
+msgid "保存已取消：没有写盘，工程改动仍未保存"
+msgstr "Salvamento cancelado: nada foi gravado; as alterações do projeto continuam não salvas"
+
+msgid "保存工程 已取消：没有写盘，改动仍未保存"
+msgstr "Salvar projeto cancelado: nada gravado, alterações ainda não salvas"

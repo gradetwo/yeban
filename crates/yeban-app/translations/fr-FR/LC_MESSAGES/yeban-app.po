@@ -6485,3 +6485,12 @@ msgstr "Impossible de changer la taille de tampon : le périphérique actuel ne 
 
 msgid "定位到片段起点"
 msgstr "Aller au début du clip"
+
+msgid "取消保存工程"
+msgstr "Annuler l’enregistrement du projet"
+
+msgid "保存已取消：没有写盘，工程改动仍未保存"
+msgstr "Enregistrement annulé : rien n’a été écrit ; les modifications du projet ne sont toujours pas enregistrées"
+
+msgid "保存工程 已取消：没有写盘，改动仍未保存"
+msgstr "Enregistrement du projet annulé : rien d’écrit, modifications toujours non enregistrées"

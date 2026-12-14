@@ -6485,3 +6485,12 @@ msgstr "No se pudo cambiar el tamaño de búfer: el dispositivo actual no admite
 
 msgid "定位到片段起点"
 msgstr "Ir al inicio del clip"
+
+msgid "取消保存工程"
+msgstr "Cancelar el guardado del proyecto"
+
+msgid "保存已取消：没有写盘，工程改动仍未保存"
+msgstr "Guardado cancelado: no se escribió nada; los cambios del proyecto siguen sin guardarse"
+
+msgid "保存工程 已取消：没有写盘，改动仍未保存"
+msgstr "Guardar proyecto cancelado: nada escrito, cambios aún sin guardar"
