@@ -18,55 +18,56 @@
       "kit: electronic synth voices only; used GM keys 35/36/39/42/46/82 are mapped synth slots; the full 11-voice synth table is authored per style (synth_style_params arm), no voice copied whole from another factory style",
       "provenance: no gradetwo/groove entry converted — source kind is genre-anchored (GENRES garage_house), the pattern is original for yeban",
       "bus headroom: factory_drum_levels arm -6.0 dB; measured on the 4-bar 48 kHz stereo render (render_master): truePeak -6.45 dBTP, 0 clipped samples, integrated -21.24 LUFS",
-      "homage: credited to the UK speed-garage / 2-step garage continuum; the pattern is an original genre study for yeban, not a transcription of any released record"
+      "homage: credited to the UK speed-garage / 2-step garage continuum; the pattern is an original genre study for yeban, not a transcription of any released record",
+      "2026-12-13 ear-tuning: added wide 2-step UK garage stereo hats (+0.38) & shakers (-0.38) with ping-pong delay, crisp clap, punchy kick/warped sub, and balanced club loudness."
     ]
   },
   "kit_family": "electronic",
   "fx": {
     "eq": {
-      "low_db": 3.2,
-      "mid_db": -2.4,
-      "high_db": 1.4,
-      "low_hz": 95,
-      "mid_hz": 620,
-      "mid_q": 1.3,
-      "high_hz": 6800,
+      "low_db": 2.6,
+      "mid_db": -2.0,
+      "high_db": 2.4,
+      "low_hz": 90,
+      "mid_hz": 550,
+      "mid_q": 1.2,
+      "high_hz": 7600,
       "hpf_hz": 24,
-      "cutoff_hz": 18000
+      "cutoff_hz": 20000
     },
     "comp": {
-      "threshold_db": -16,
-      "ratio": 4.5,
+      "threshold_db": -15,
+      "ratio": 4.0,
       "knee_db": 5,
-      "attack_s": 0.004,
-      "release_s": 0.09,
-      "makeup_db": 2.2
+      "attack_s": 0.005,
+      "release_s": 0.085,
+      "makeup_db": 2.0
     },
-    "output_db": 0.8,
+    "output_db": 0.6,
     "reverb": {
       "kind": "plate",
-      "decay_s": 0.65,
-      "damp": 0.45,
-      "wet": 0.08,
-      "predelay_s": 0.008
+      "decay_s": 0.72,
+      "damp": 0.42,
+      "wet": 0.1,
+      "predelay_s": 0.009
     },
     "tape": {
-      "drive": 0.48,
-      "mix": 0.32,
-      "hf_hz": 8600,
-      "asym": 0.28,
-      "wow_rate_hz": 0.6,
-      "wow_depth_ms": 1.2,
-      "flutter_rate_hz": 7.5,
-      "flutter_depth_ms": 0.4,
+      "drive": 0.38,
+      "mix": 0.3,
+      "hf_hz": 9800,
+      "asym": 0.24,
+      "wow_rate_hz": 0.5,
+      "wow_depth_ms": 0.6,
+      "flutter_rate_hz": 7.0,
+      "flutter_depth_ms": 0.2,
       "seed": 1432
     },
     "delay": {
-      "time_s": 0.125,
-      "feedback": 0.18,
-      "mix": 0.05,
-      "damp": 0.55,
-      "ping_pong": false
+      "time_s": 0.227,
+      "feedback": 0.22,
+      "mix": 0.08,
+      "damp": 0.5,
+      "ping_pong": true
     }
   },
   "bpm": {
@@ -1871,12 +1872,12 @@
   ],
   "bus": {
     "glue": {
-      "threshold_db": -18,
+      "threshold_db": -17,
       "ratio": 3.2,
       "knee_db": 6,
       "attack_s": 0.03,
-      "release_s": 0.15,
-      "makeup_db": 1.6
+      "release_s": 0.14,
+      "makeup_db": 1.5
     },
     "clipper": {
       "drive_db": 2.0,
@@ -1894,25 +1895,71 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 2.0,
-          "mid_db": -1.5,
+          "low_db": 2.4,
+          "mid_db": 1.0,
           "high_db": 0.0,
+          "low_hz": 55,
+          "mid_hz": 180,
+          "mid_q": 1.2,
+          "high_hz": 7000,
+          "hpf_hz": 24,
+          "cutoff_hz": 2800
+        },
+        "pan": 0.0,
+        "gain_db": 0.4
+      }
+    },
+    {
+      "name": "kick",
+      "keys": [
+        36
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 2.6,
+          "mid_db": -2.2,
+          "high_db": 2.0,
           "low_hz": 60,
-          "mid_hz": 420,
-          "mid_q": 1.4,
-          "high_hz": 5000,
-          "hpf_hz": 22,
-          "cutoff_hz": 12000
+          "mid_hz": 280,
+          "mid_q": 1.3,
+          "high_hz": 3600,
+          "hpf_hz": 26,
+          "cutoff_hz": 20000
         },
-        "comp": {
-          "threshold_db": -22,
-          "ratio": 3.5,
-          "knee_db": 5,
-          "attack_s": 0.003,
-          "release_s": 0.14,
-          "makeup_db": 1.5
+        "transient": {
+          "attack": 0.28,
+          "sustain": -0.1
         },
-        "pan": 0.0
+        "pan": 0.0,
+        "gain_db": 1.0
+      }
+    },
+    {
+      "name": "clap",
+      "keys": [
+        39
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 2.0,
+          "high_db": 2.6,
+          "low_hz": 120,
+          "mid_hz": 2100,
+          "mid_q": 1.0,
+          "high_hz": 8200,
+          "hpf_hz": 160,
+          "cutoff_hz": 20000
+        },
+        "reverb": {
+          "kind": "plate",
+          "decay_s": 0.8,
+          "damp": 0.36,
+          "wet": 0.22,
+          "predelay_s": 0.01
+        },
+        "pan": -0.12,
+        "gain_db": 1.5
       }
     },
     {
@@ -1923,17 +1970,53 @@
       ],
       "chain": {
         "eq": {
-          "low_db": -2.0,
+          "low_db": 0.0,
           "mid_db": 0.0,
           "high_db": 3.0,
-          "low_hz": 300,
-          "mid_hz": 1200,
+          "low_hz": 120,
+          "mid_hz": 1000,
           "mid_q": 1.0,
-          "high_hz": 7200,
+          "high_hz": 9200,
           "hpf_hz": 420,
-          "cutoff_hz": 18000
+          "cutoff_hz": 20000
         },
-        "pan": 0.22
+        "delay": {
+          "time_s": 0.227,
+          "feedback": 0.22,
+          "mix": 0.15,
+          "damp": 0.4,
+          "ping_pong": true
+        },
+        "pan": 0.38,
+        "gain_db": 1.4
+      }
+    },
+    {
+      "name": "shaker",
+      "keys": [
+        82
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.6,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9400,
+          "hpf_hz": 450,
+          "cutoff_hz": 20000
+        },
+        "delay": {
+          "time_s": 0.17,
+          "feedback": 0.2,
+          "mix": 0.16,
+          "damp": 0.42,
+          "ping_pong": true
+        },
+        "pan": -0.38,
+        "gain_db": 1.4
       }
     }
   ]

@@ -16,43 +16,44 @@
       "research position 13 (rage trap): synth-driven trap groove, dense hat rolls, long 808 tail; hand-authored 2-bar pattern, not a converted groove",
       "kit: electronic synth voices only; distinct synth_style_params arm (deeper 808, longer decay, brighter hats) so no voice row matches any existing style",
       "pattern: half-time snare on beat 3, 808 slides, 4-step hat ratchets on the offbeats; ride-bell(53) sparks added — no lane is byte-identical to trap/drill/phonk",
-      "bus headroom: factory_drum_levels arm -7.2 dB (lower than trap -6.5 for the extra hat density); final value confirmed by the 4-bar 48 kHz render in the delivery receipt"
+      "bus headroom: factory_drum_levels arm -7.2 dB (lower than trap -6.5 for the extra hat density); final value confirmed by the 4-bar 48 kHz render in the delivery receipt",
+      "2026-12-13 ear-tuning: added aggressive tape grit on sidechained 808, wide ping-pong hats/shaker, crisp snare, and pushed club soft-clipper loudness from -24.8 LUFS."
     ]
   },
   "kit_family": "electronic",
   "fx": {
     "eq": {
-      "low_db": 3.21,
-      "mid_db": -1.07,
-      "high_db": 2.14,
-      "low_hz": 160.5,
-      "mid_hz": 428.0,
-      "mid_q": 1.07,
-      "high_hz": 7490.0,
-      "hpf_hz": 21.4,
+      "low_db": 3.0,
+      "mid_db": -1.2,
+      "high_db": 2.6,
+      "low_hz": 120,
+      "mid_hz": 420,
+      "mid_q": 1.1,
+      "high_hz": 8000,
+      "hpf_hz": 22,
       "cutoff_hz": 20000
     },
     "comp": {
-      "threshold_db": -12.84,
-      "ratio": 2.675,
-      "knee_db": 6.42,
-      "attack_s": 0.0214,
-      "release_s": 0.1712,
-      "makeup_db": 1.07
+      "threshold_db": -13,
+      "ratio": 3.0,
+      "knee_db": 6,
+      "attack_s": 0.016,
+      "release_s": 0.15,
+      "makeup_db": 1.5
     },
-    "output_db": 0.535,
+    "output_db": 1.0,
     "reverb": {
       "kind": "room",
-      "decay_s": 0.856,
-      "damp": 0.5885,
-      "wet": 0.107,
-      "predelay_s": 0.0054
+      "decay_s": 0.9,
+      "damp": 0.54,
+      "wet": 0.11,
+      "predelay_s": 0.008
     },
     "delay": {
-      "time_s": 0.3424,
-      "feedback": 0.321,
-      "mix": 0.1284,
-      "damp": 0.428,
+      "time_s": 0.31,
+      "feedback": 0.32,
+      "mix": 0.13,
+      "damp": 0.4,
       "ping_pong": true
     }
   },
@@ -2064,18 +2065,18 @@
   ],
   "bus": {
     "glue": {
-      "threshold_db": -18,
-      "ratio": 4,
+      "threshold_db": -17,
+      "ratio": 4.0,
       "knee_db": 6,
       "attack_s": 0.03,
-      "release_s": 0.18,
-      "makeup_db": 1.5
+      "release_s": 0.16,
+      "makeup_db": 1.8
     },
     "clipper": {
-      "drive_db": 0.8,
+      "drive_db": 1.8,
       "ceiling_db": -0.35,
-      "knee_db": 3,
-      "mix": 1,
+      "knee_db": 2.5,
+      "mix": 1.0,
       "oversample": 8
     }
   },
@@ -2086,19 +2087,35 @@
         35
       ],
       "chain": {
-        "comp": {
-          "threshold_db": -32.1,
-          "ratio": 6.42,
-          "knee_db": 6.42,
-          "attack_s": 0.0032,
-          "release_s": 0.1926,
-          "makeup_db": 0.0
+        "eq": {
+          "low_db": 2.8,
+          "mid_db": 1.5,
+          "high_db": 0.0,
+          "low_hz": 50,
+          "mid_hz": 160,
+          "mid_q": 1.2,
+          "high_hz": 7000,
+          "hpf_hz": 22,
+          "cutoff_hz": 3200
+        },
+        "tape": {
+          "drive": 0.35,
+          "mix": 0.4,
+          "hf_hz": 6500,
+          "asym": 0.28,
+          "wow_rate_hz": 0.4,
+          "wow_depth_ms": 0.0,
+          "flutter_rate_hz": 5.5,
+          "flutter_depth_ms": 0.0,
+          "seed": 0
         },
         "sidechain": {
           "key_keys": [
             36
           ]
-        }
+        },
+        "pan": 0.0,
+        "gain_db": 1.0
       }
     },
     {
@@ -2108,35 +2125,153 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 0.0,
-          "mid_db": 0.0,
-          "high_db": 0.0,
-          "low_hz": 214.0,
-          "mid_hz": 1070.0,
-          "mid_q": 0.963,
-          "high_hz": 6420.0,
-          "hpf_hz": 21.4,
+          "low_db": 3.0,
+          "mid_db": -2.0,
+          "high_db": 2.0,
+          "low_hz": 58,
+          "mid_hz": 280,
+          "mid_q": 1.3,
+          "high_hz": 3600,
+          "hpf_hz": 24,
           "cutoff_hz": 20000
-        }
+        },
+        "transient": {
+          "attack": 0.28,
+          "sustain": -0.08
+        },
+        "pan": 0.0,
+        "gain_db": 1.2
+      }
+    },
+    {
+      "name": "snare",
+      "keys": [
+        38
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 1.5,
+          "mid_db": 2.2,
+          "high_db": 3.0,
+          "low_hz": 210,
+          "mid_hz": 2600,
+          "mid_q": 1.1,
+          "high_hz": 9000,
+          "hpf_hz": 120,
+          "cutoff_hz": 20000
+        },
+        "reverb": {
+          "kind": "plate",
+          "decay_s": 1.0,
+          "damp": 0.35,
+          "wet": 0.2,
+          "predelay_s": 0.01
+        },
+        "transient": {
+          "attack": 0.25,
+          "sustain": -0.05
+        },
+        "pan": 0.0,
+        "gain_db": 1.6
       }
     },
     {
       "name": "hats",
       "keys": [
-        42
+        42,
+        46
       ],
       "chain": {
         "eq": {
           "low_db": 0.0,
           "mid_db": 0.0,
-          "high_db": 1.605,
-          "low_hz": 214.0,
-          "mid_hz": 1070.0,
-          "mid_q": 0.963,
-          "high_hz": 6420.0,
-          "hpf_hz": 374.5,
+          "high_db": 3.2,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9800,
+          "hpf_hz": 440,
           "cutoff_hz": 20000
-        }
+        },
+        "delay": {
+          "time_s": 0.31,
+          "feedback": 0.3,
+          "mix": 0.2,
+          "damp": 0.36,
+          "ping_pong": true
+        },
+        "pan": 0.4,
+        "gain_db": 1.4
+      }
+    },
+    {
+      "name": "crash",
+      "keys": [
+        49
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.4,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9200,
+          "hpf_hz": 380,
+          "cutoff_hz": 20000
+        },
+        "pan": -0.48,
+        "gain_db": 0.2
+      }
+    },
+    {
+      "name": "ride",
+      "keys": [
+        51
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.4,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9400,
+          "hpf_hz": 420,
+          "cutoff_hz": 20000
+        },
+        "pan": 0.46,
+        "gain_db": 0.2
+      }
+    },
+    {
+      "name": "shaker",
+      "keys": [
+        82
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.2,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9200,
+          "hpf_hz": 450,
+          "cutoff_hz": 20000
+        },
+        "delay": {
+          "time_s": 0.207,
+          "feedback": 0.25,
+          "mix": 0.18,
+          "damp": 0.38,
+          "ping_pong": true
+        },
+        "pan": -0.44,
+        "gain_db": 1.0
       }
     }
   ]

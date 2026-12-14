@@ -19,45 +19,46 @@
       "sidechain: no `sidechain` field is emitted (generation rejects it until lane-level sidechain evaluation lands); the pump is written into the pattern as offbeat 808 placement plus the drum-bus glue compressor. This is deliberate, not silent: the style relies on arrangement and bus processing, not an unsupported per-lane sidechain key",
       "kit: electronic synth voices only; every used GM key is a mapped synth slot (35/36/37/38/39/42/43/45/46/48/49/51/56/82); no acoustic SFZ sample is referenced",
       "research basis: task demand survey rank 6 — tech house; the brief calls for ~126 BPM four-on-the-floor, sidechain pump, short closed hats and vocal-chop-style percussive accents",
-      "bus headroom: factory_drum_levels arm -6.0 dB; measured on the 4-bar 48 kHz stereo render (render_master official path): truePeak and clipped samples are recorded in the delivery receipt"
+      "bus headroom: factory_drum_levels arm -6.0 dB; measured on the 4-bar 48 kHz stereo render (render_master official path): truePeak and clipped samples are recorded in the delivery receipt",
+      "2026-12-13 ear-tuning: added full tight tech-house lane_chains (punchy center kick/clap, wide offbeat hats +0.38, bouncing ping-pong toms/cowbell, wide shaker) and unified club loudness."
     ]
   },
   "fx": {
     "eq": {
-      "low_db": 2.0,
-      "mid_db": 0.0,
-      "high_db": 1.8,
-      "low_hz": 150,
-      "mid_hz": 1600,
-      "mid_q": 1.0,
-      "high_hz": 7400,
-      "hpf_hz": 30,
+      "low_db": 2.4,
+      "mid_db": -0.8,
+      "high_db": 2.4,
+      "low_hz": 100,
+      "mid_hz": 500,
+      "mid_q": 1.1,
+      "high_hz": 7800,
+      "hpf_hz": 28,
       "cutoff_hz": 20000
     },
     "comp": {
       "threshold_db": -13,
-      "ratio": 3.8,
-      "knee_db": 7,
+      "ratio": 3.6,
+      "knee_db": 6,
       "attack_s": 0.005,
-      "release_s": 0.12,
-      "makeup_db": 1.0
+      "release_s": 0.11,
+      "makeup_db": 1.5
     },
-    "output_db": 0.5,
+    "output_db": 1.0,
     "reverb": {
       "kind": "room",
-      "decay_s": 1.0,
-      "damp": 0.5,
-      "wet": 0.09,
-      "predelay_s": 0.018
+      "decay_s": 0.95,
+      "damp": 0.48,
+      "wet": 0.1,
+      "predelay_s": 0.014
     },
     "tape": {
-      "drive": 0.08,
-      "mix": 0.1,
-      "hf_hz": 10000,
+      "drive": 0.14,
+      "mix": 0.16,
+      "hf_hz": 11000,
       "asym": 0.15,
-      "wow_rate_hz": 0.3,
+      "wow_rate_hz": 0.4,
       "wow_depth_ms": 0.0,
-      "flutter_rate_hz": 5.0,
+      "flutter_rate_hz": 5.5,
       "flutter_depth_ms": 0.0,
       "seed": 4711448
     }
@@ -2240,19 +2241,247 @@
   ],
   "bus": {
     "glue": {
-      "threshold_db": -14,
-      "ratio": 2.2,
+      "threshold_db": -15,
+      "ratio": 2.8,
       "knee_db": 6,
       "attack_s": 0.03,
       "release_s": 0.14,
-      "makeup_db": 1.0
+      "makeup_db": 1.4
     },
     "clipper": {
-      "drive_db": 1.2,
-      "ceiling_db": -0.4,
-      "knee_db": 3,
-      "mix": 0.92,
+      "drive_db": 1.8,
+      "ceiling_db": -0.35,
+      "knee_db": 2.5,
+      "mix": 0.95,
       "oversample": 4
     }
-  }
+  },
+  "lane_chains": [
+    {
+      "name": "bass",
+      "keys": [
+        35
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 2.0,
+          "mid_db": 0.0,
+          "high_db": 0.0,
+          "low_hz": 55,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 7000,
+          "hpf_hz": 26,
+          "cutoff_hz": 2400
+        },
+        "pan": 0.0,
+        "gain_db": 0.4
+      }
+    },
+    {
+      "name": "kick",
+      "keys": [
+        36
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 2.8,
+          "mid_db": -2.2,
+          "high_db": 2.0,
+          "low_hz": 58,
+          "mid_hz": 280,
+          "mid_q": 1.3,
+          "high_hz": 3600,
+          "hpf_hz": 28,
+          "cutoff_hz": 20000
+        },
+        "transient": {
+          "attack": 0.28,
+          "sustain": -0.1
+        },
+        "pan": 0.0,
+        "gain_db": 1.2
+      }
+    },
+    {
+      "name": "snare_clap",
+      "keys": [
+        37,
+        38,
+        39
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 1.8,
+          "high_db": 2.4,
+          "low_hz": 120,
+          "mid_hz": 2100,
+          "mid_q": 1.0,
+          "high_hz": 8200,
+          "hpf_hz": 160,
+          "cutoff_hz": 20000
+        },
+        "reverb": {
+          "kind": "room",
+          "decay_s": 0.95,
+          "damp": 0.44,
+          "wet": 0.2,
+          "predelay_s": 0.014
+        },
+        "pan": 0.0,
+        "gain_db": 1.2
+      }
+    },
+    {
+      "name": "hats",
+      "keys": [
+        42,
+        46
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.8,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9200,
+          "hpf_hz": 420,
+          "cutoff_hz": 20000
+        },
+        "delay": {
+          "time_s": 0.238,
+          "feedback": 0.2,
+          "mix": 0.13,
+          "damp": 0.4,
+          "ping_pong": true
+        },
+        "pan": 0.38,
+        "gain_db": 1.0
+      }
+    },
+    {
+      "name": "toms",
+      "keys": [
+        43,
+        45,
+        48
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 2.0,
+          "mid_db": -1.5,
+          "high_db": 0.0,
+          "low_hz": 115,
+          "mid_hz": 350,
+          "mid_q": 1.2,
+          "high_hz": 7000,
+          "hpf_hz": 0,
+          "cutoff_hz": 20000
+        },
+        "delay": {
+          "time_s": 0.357,
+          "feedback": 0.24,
+          "mix": 0.14,
+          "damp": 0.45,
+          "ping_pong": true
+        },
+        "pan": -0.34,
+        "gain_db": 0.8
+      }
+    },
+    {
+      "name": "crash",
+      "keys": [
+        49
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.0,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9000,
+          "hpf_hz": 380,
+          "cutoff_hz": 20000
+        },
+        "pan": -0.44,
+        "gain_db": -0.4
+      }
+    },
+    {
+      "name": "ride",
+      "keys": [
+        51
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.2,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9200,
+          "hpf_hz": 420,
+          "cutoff_hz": 20000
+        },
+        "pan": 0.44,
+        "gain_db": -0.2
+      }
+    },
+    {
+      "name": "cowbell",
+      "keys": [
+        56
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 1.8,
+          "high_db": 0.0,
+          "low_hz": 120,
+          "mid_hz": 1400,
+          "mid_q": 1.1,
+          "high_hz": 7000,
+          "hpf_hz": 280,
+          "cutoff_hz": 20000
+        },
+        "delay": {
+          "time_s": 0.238,
+          "feedback": 0.24,
+          "mix": 0.16,
+          "damp": 0.45,
+          "ping_pong": true
+        },
+        "pan": 0.32,
+        "gain_db": 0.6
+      }
+    },
+    {
+      "name": "shaker",
+      "keys": [
+        82
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.4,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9200,
+          "hpf_hz": 450,
+          "cutoff_hz": 20000
+        },
+        "pan": -0.4,
+        "gain_db": 1.0
+      }
+    }
+  ]
 }

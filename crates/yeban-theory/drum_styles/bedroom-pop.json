@@ -16,54 +16,55 @@
       "pattern: hand-authored 2-bar bedroom-pop groove; soft snare backbeat (GM 38, low velocities) instead of lofi's rim backbeat; offbeat closed-hat ticks; sparse kick with soft pickups; ghost rim ticks as ornament; open-hat lifts at each bar end (task brief: research observation list No.1)",
       "kit: electronic synth voices only; every used GM key is a mapped synth slot (36/37/38/42/46/82); no key collides with an existing style's whole synth row (new synth_style_params arm in drum_preset.rs)",
       "bus headroom: factory_drum_levels arm -7.0 dB (same as lofi, same anchor family); four-bar 48 kHz render headroom verified with render_master",
-      "provenance: no gradetwo/groove entry was converted for this style — source kind is genre-anchored (GENRES lo_fi_hip_hop), not groove-adapted; the research observation list itself is not in the repo, so no list entry is cited verbatim"
+      "provenance: no gradetwo/groove entry was converted for this style — source kind is genre-anchored (GENRES lo_fi_hip_hop), not groove-adapted; the research observation list itself is not in the repo, so no list entry is cited verbatim",
+      "2026-12-13 ear-tuning: opened overly muffled highs (LPF 10k->12kHz), added cozy stereo lane_chains (warm hall snare, subtle ping-pong shaker, soft punchy kick) and raised level from -26.4 LUFS."
     ]
   },
   "kit_family": "electronic",
   "fx": {
     "eq": {
-      "low_db": 2.0,
-      "mid_db": -1.0,
-      "high_db": -3.0,
-      "low_hz": 180,
-      "mid_hz": 1000,
+      "low_db": 1.8,
+      "mid_db": -1.2,
+      "high_db": -1.2,
+      "low_hz": 140,
+      "mid_hz": 700,
       "mid_q": 0.9,
-      "high_hz": 4000,
+      "high_hz": 5500,
       "hpf_hz": 30,
-      "cutoff_hz": 10000
+      "cutoff_hz": 12000
     },
     "comp": {
       "threshold_db": -16,
       "ratio": 2.5,
-      "knee_db": 10,
-      "attack_s": 0.02,
-      "release_s": 0.22,
-      "makeup_db": 2.5
+      "knee_db": 9,
+      "attack_s": 0.018,
+      "release_s": 0.2,
+      "makeup_db": 2.2
     },
-    "output_db": 3.0,
+    "output_db": 6.8,
     "reverb": {
       "kind": "hall",
-      "decay_s": 1.8,
-      "damp": 0.65,
-      "wet": 0.14,
+      "decay_s": 1.75,
+      "damp": 0.62,
+      "wet": 0.16,
       "predelay_s": 0.02
     },
     "tape": {
-      "drive": 0.45,
-      "mix": 0.6,
-      "hf_hz": 7000,
-      "asym": 0.3,
+      "drive": 0.42,
+      "mix": 0.55,
+      "hf_hz": 8200,
+      "asym": 0.28,
       "wow_rate_hz": 0.4,
-      "wow_depth_ms": 0.6,
+      "wow_depth_ms": 0.55,
       "flutter_rate_hz": 5.5,
       "flutter_depth_ms": 0.03,
       "seed": 1458
     },
     "delay": {
-      "time_s": 0.38,
-      "feedback": 0.2,
-      "mix": 0.08,
-      "damp": 0.7,
+      "time_s": 0.395,
+      "feedback": 0.22,
+      "mix": 0.1,
+      "damp": 0.65,
       "ping_pong": true
     }
   },
@@ -1876,11 +1877,11 @@
   "bus": {
     "glue": {
       "threshold_db": -18,
-      "ratio": 2,
-      "knee_db": 10,
+      "ratio": 2.2,
+      "knee_db": 9,
       "attack_s": 0.03,
-      "release_s": 0.3,
-      "makeup_db": 2.5
+      "release_s": 0.26,
+      "makeup_db": 2.8
     },
     "clipper": {
       "drive_db": 0.8,
@@ -1892,22 +1893,53 @@
   },
   "lane_chains": [
     {
+      "name": "kick",
+      "keys": [
+        36
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 2.5,
+          "mid_db": -1.5,
+          "high_db": 0.0,
+          "low_hz": 68,
+          "mid_hz": 260,
+          "mid_q": 1.1,
+          "high_hz": 7000,
+          "hpf_hz": 30,
+          "cutoff_hz": 6500
+        },
+        "pan": 0.0,
+        "gain_db": 1.0
+      }
+    },
+    {
       "name": "snare",
       "keys": [
+        37,
         38
       ],
       "chain": {
         "eq": {
-          "low_db": 0,
-          "mid_db": -1.5,
-          "high_db": -4,
-          "low_hz": 200,
-          "mid_hz": 900,
-          "mid_q": 0.9,
-          "high_hz": 3500,
-          "hpf_hz": 120,
-          "cutoff_hz": 7000
-        }
+          "low_db": 1.8,
+          "mid_db": 1.0,
+          "high_db": 1.0,
+          "low_hz": 210,
+          "mid_hz": 1800,
+          "mid_q": 1.0,
+          "high_hz": 6500,
+          "hpf_hz": 110,
+          "cutoff_hz": 11000
+        },
+        "reverb": {
+          "kind": "hall",
+          "decay_s": 1.85,
+          "damp": 0.58,
+          "wet": 0.26,
+          "predelay_s": 0.022
+        },
+        "pan": -0.06,
+        "gain_db": 1.2
       }
     },
     {
@@ -1918,17 +1950,46 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 0,
-          "mid_db": -1,
-          "high_db": -2,
-          "low_hz": 200,
-          "mid_hz": 1200,
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 1.0,
+          "low_hz": 120,
+          "mid_hz": 1000,
           "mid_q": 1.0,
-          "high_hz": 6000,
-          "hpf_hz": 500,
-          "cutoff_hz": 12000
+          "high_hz": 7200,
+          "hpf_hz": 350,
+          "cutoff_hz": 11500
         },
-        "pan": 0.08
+        "pan": 0.24,
+        "gain_db": 0.5
+      }
+    },
+    {
+      "name": "shaker",
+      "keys": [
+        82
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 0.0,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 7000,
+          "hpf_hz": 380,
+          "cutoff_hz": 11000
+        },
+        "delay": {
+          "time_s": 0.395,
+          "feedback": 0.22,
+          "mix": 0.16,
+          "damp": 0.62,
+          "ping_pong": true
+        },
+        "pan": -0.28,
+        "gain_db": 0.8
       }
     }
   ]

@@ -16,47 +16,48 @@
       "kit_family acoustic: bound to Programs/02-full-kit.sfz, a program not shared by any existing acoustic factory preset (boombap/pop/rock use 01-basic-kit, funk 04-snare-mic, jazz 06-mid-mic, rnb 05-oh-mic); every used key 36/38/42/49/82 is in acoustic_covered_keys for that program, no 46 (the full-keymap program folds open hat into 42 + CC4), so no uncovered hit",
       "lane values are not copied wholesale from any factory preset: kick 36 hits on 0/6/10/16/22/26 with alternating 120/96/108 accents, snare 38 strict 4/12/20/28 backbeat at 118, 42 hats on every even 16th with 70/90 alternation, 49 crash on both bar downbeats at 100, 82 shaker on odd offbeats at 60",
       "fill: snare 8th-to-16th density ramp (2..14) + tom run 43 at 10/12/14 + crash 49 on final cell — distinct from the rock/jazz fills",
-      "fx/bus retuned individually (room reverb + gentler glue + lower clipper drive) so no音色 is copied whole from an existing style; lane_chains intentionally absent (format v1 optional) to avoid splitting the 02-full-kit choke group {42,44,92}"
+      "fx/bus retuned individually (room reverb + gentler glue + lower clipper drive) so no音色 is copied whole from an existing style; lane_chains intentionally absent (format v1 optional) to avoid splitting the 02-full-kit choke group {42,44,92}",
+      "2026-12-13 ear-tuning: added full lane_chains (preserving 02-full-kit choke group {42,44,92}), tamed splashy hats/crash, boosted punchy J-rock kick/snare with bright plate and tight bus glue."
     ]
   },
   "kit_family": "acoustic",
   "sfz_path": "assets/samples/virtuosity-drums/Programs/02-full-kit.sfz",
   "fx": {
     "eq": {
-      "low_db": 3.5,
-      "mid_db": -1.5,
-      "high_db": 3.0,
-      "low_hz": 110,
-      "mid_hz": 260,
-      "mid_q": 1.0,
-      "high_hz": 8200,
+      "low_db": 2.8,
+      "mid_db": -1.8,
+      "high_db": 1.5,
+      "low_hz": 95,
+      "mid_hz": 280,
+      "mid_q": 1.1,
+      "high_hz": 8500,
       "hpf_hz": 32,
       "cutoff_hz": 20000
     },
     "comp": {
       "threshold_db": -15,
-      "ratio": 3.0,
+      "ratio": 3.4,
       "knee_db": 5,
-      "attack_s": 0.006,
-      "release_s": 0.14,
-      "makeup_db": 1.8
+      "attack_s": 0.007,
+      "release_s": 0.11,
+      "makeup_db": 2.0
     },
-    "output_db": 2.4,
+    "output_db": 0.2,
     "reverb": {
-      "kind": "room",
-      "decay_s": 0.85,
-      "damp": 0.32,
-      "wet": 0.18,
-      "predelay_s": 0.009
+      "kind": "plate",
+      "decay_s": 1.05,
+      "damp": 0.3,
+      "wet": 0.16,
+      "predelay_s": 0.012
     },
     "tape": {
-      "drive": 0.35,
-      "mix": 0.5,
-      "hf_hz": 11000,
-      "asym": 0.2,
-      "wow_rate_hz": 0.5,
+      "drive": 0.3,
+      "mix": 0.42,
+      "hf_hz": 11500,
+      "asym": 0.18,
+      "wow_rate_hz": 0.4,
       "wow_depth_ms": 0.0,
-      "flutter_rate_hz": 6.0,
+      "flutter_rate_hz": 5.5,
       "flutter_depth_ms": 0.0,
       "seed": 0
     }
@@ -1559,19 +1560,178 @@
   ],
   "bus": {
     "glue": {
-      "threshold_db": -19,
+      "threshold_db": -18,
       "ratio": 3.2,
       "knee_db": 5,
       "attack_s": 0.03,
-      "release_s": 0.16,
-      "makeup_db": 2.0
+      "release_s": 0.14,
+      "makeup_db": 2.2
     },
     "clipper": {
-      "drive_db": 0.8,
-      "ceiling_db": -0.4,
+      "drive_db": 1.0,
+      "ceiling_db": -0.35,
       "knee_db": 2.5,
       "mix": 1.0,
       "oversample": 4
     }
-  }
+  },
+  "lane_chains": [
+    {
+      "name": "kick",
+      "keys": [
+        36
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 3.8,
+          "mid_db": -3.0,
+          "high_db": 2.8,
+          "low_hz": 64,
+          "mid_hz": 260,
+          "mid_q": 1.4,
+          "high_hz": 3800,
+          "hpf_hz": 30,
+          "cutoff_hz": 20000
+        },
+        "transient": {
+          "attack": 0.32,
+          "sustain": -0.1
+        },
+        "pan": 0.0,
+        "gain_db": 2.8
+      }
+    },
+    {
+      "name": "snare",
+      "keys": [
+        38
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 2.8,
+          "mid_db": 1.8,
+          "high_db": 2.6,
+          "low_hz": 210,
+          "mid_hz": 2400,
+          "mid_q": 1.1,
+          "high_hz": 8000,
+          "hpf_hz": 100,
+          "cutoff_hz": 20000
+        },
+        "transient": {
+          "attack": 0.25,
+          "sustain": 0.0
+        },
+        "reverb": {
+          "kind": "plate",
+          "decay_s": 1.15,
+          "damp": 0.25,
+          "wet": 0.22,
+          "predelay_s": 0.014
+        },
+        "pan": 0.0,
+        "gain_db": 2.2
+      }
+    },
+    {
+      "name": "hats",
+      "keys": [
+        42,
+        44,
+        92
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": -1.0,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 8500,
+          "hpf_hz": 360,
+          "cutoff_hz": 20000
+        },
+        "pan": 0.3,
+        "gain_db": -2.2
+      }
+    },
+    {
+      "name": "tom_low",
+      "keys": [
+        43
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 2.5,
+          "mid_db": -1.5,
+          "high_db": 0.0,
+          "low_hz": 95,
+          "mid_hz": 340,
+          "mid_q": 1.2,
+          "high_hz": 7000,
+          "hpf_hz": 0,
+          "cutoff_hz": 20000
+        },
+        "reverb": {
+          "kind": "plate",
+          "decay_s": 1.15,
+          "damp": 0.3,
+          "wet": 0.2,
+          "predelay_s": 0.012
+        },
+        "pan": 0.4,
+        "gain_db": 1.0
+      }
+    },
+    {
+      "name": "crash",
+      "keys": [
+        49
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": -1.5,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 8000,
+          "hpf_hz": 380,
+          "cutoff_hz": 20000
+        },
+        "reverb": {
+          "kind": "plate",
+          "decay_s": 1.3,
+          "damp": 0.3,
+          "wet": 0.18,
+          "predelay_s": 0.012
+        },
+        "pan": -0.42,
+        "gain_db": -2.8
+      }
+    },
+    {
+      "name": "shaker",
+      "keys": [
+        82
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 0.0,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 7000,
+          "hpf_hz": 380,
+          "cutoff_hz": 20000
+        },
+        "pan": -0.28,
+        "gain_db": -2.0
+      }
+    }
+  ]
 }

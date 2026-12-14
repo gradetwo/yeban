@@ -21,54 +21,55 @@
       "Ping-pong delay 0.42 s/mix 0.10 added in v2 loudness/width tuning to widen the synth image (side/mid was 0.016).",
       "D3/D4 wiring (2026-11-19): fx.crusher now drives the real Bitcrusher device (bits 10 / down 2 / aa 0.35); the tape + lowpass approximation above stays as the kit's darkness layer. Vinyl noise floor (D5) and wow & flutter (P7) still have no devices and remain gap lines",
       "D5 noise source (2026-11-19): fx.noise now drives the real Noise Source device (level 0.035 / color 0.85 pink-leaning / crackle 5 per second per channel at level 0.4 / seed 2026, reproducible); the noise enters at the head of the track chain and is darkened by the same tape + lowpass + crusher layer as the drums. Wow & flutter (P7) remains a gap line",
-      "P7 wow & flutter (2026-11-19): fx.tape now carries real wow/flutter modulation on the Tape Saturation device (seeded delay-line modulation, same seed = same render). Values are restrained on purpose: wow 0.55 Hz / 0.9 ms peak delay deviation (about +/-0.3% pitch sway with the seeded drift) and flutter 6.5 Hz / 0.04 ms (about +/-0.16%) - a healthy but dusty machine, not a seasick effect. Seed 2026 matches the noise seed above. All other styles keep wow/flutter depths at 0 (bit-identical renders)"
+      "P7 wow & flutter (2026-11-19): fx.tape now carries real wow/flutter modulation on the Tape Saturation device (seeded delay-line modulation, same seed = same render). Values are restrained on purpose: wow 0.55 Hz / 0.9 ms peak delay deviation (about +/-0.3% pitch sway with the seeded drift) and flutter 6.5 Hz / 0.04 ms (about +/-0.16%) - a healthy but dusty machine, not a seasick effect. Seed 2026 matches the noise seed above. All other styles keep wow/flutter depths at 0 (bit-identical renders)",
+      "2026-12-13 ear-tuning: preserved signature vinyl noise/crusher/wow-flutter/spring reverb & near-mono (+/-0.16) intimacy while lifting warm kick/rim clarity and overall loudness from -26.9 LUFS."
     ]
   },
   "kit_family": "electronic",
   "fx": {
     "eq": {
-      "low_db": 1.5,
-      "mid_db": -2.0,
-      "high_db": -5.0,
-      "low_hz": 200,
-      "mid_hz": 800,
-      "mid_q": 0.8,
-      "high_hz": 3500,
-      "hpf_hz": 35,
-      "cutoff_hz": 8500
+      "low_db": 2.0,
+      "mid_db": -1.8,
+      "high_db": -4.2,
+      "low_hz": 160,
+      "mid_hz": 650,
+      "mid_q": 0.9,
+      "high_hz": 3800,
+      "hpf_hz": 32,
+      "cutoff_hz": 9200
     },
     "comp": {
-      "threshold_db": -19,
-      "ratio": 3,
+      "threshold_db": -18,
+      "ratio": 3.0,
       "knee_db": 8,
       "attack_s": 0.012,
-      "release_s": 0.16,
-      "makeup_db": 3.3
+      "release_s": 0.15,
+      "makeup_db": 3.2
     },
-    "output_db": 5.5,
+    "output_db": 8.0,
     "reverb": {
       "kind": "spring",
-      "decay_s": 1.0,
-      "damp": 0.8,
+      "decay_s": 0.95,
+      "damp": 0.78,
       "wet": 0.18,
       "predelay_s": 0.01
     },
     "tape": {
-      "drive": 0.6,
-      "mix": 0.75,
-      "hf_hz": 5500,
-      "asym": 0.4,
+      "drive": 0.58,
+      "mix": 0.72,
+      "hf_hz": 6000,
+      "asym": 0.38,
       "wow_rate_hz": 0.55,
-      "wow_depth_ms": 0.9,
+      "wow_depth_ms": 0.85,
       "flutter_rate_hz": 6.5,
       "flutter_depth_ms": 0.04,
       "seed": 2026
     },
     "delay": {
       "time_s": 0.42,
-      "feedback": 0.25,
+      "feedback": 0.24,
       "mix": 0.1,
-      "damp": 0.6,
+      "damp": 0.62,
       "ping_pong": true
     },
     "crusher": {
@@ -77,10 +78,10 @@
       "aa": 0.35
     },
     "noise": {
-      "level": 0.035,
+      "level": 0.032,
       "color": 0.85,
       "crackle_density": 5,
-      "crackle_level": 0.4,
+      "crackle_level": 0.38,
       "seed": 2026
     }
   },
@@ -1288,15 +1289,15 @@
   ],
   "bus": {
     "glue": {
-      "threshold_db": -20,
-      "ratio": 2,
+      "threshold_db": -19,
+      "ratio": 2.2,
       "knee_db": 8,
       "attack_s": 0.03,
-      "release_s": 0.25,
+      "release_s": 0.24,
       "makeup_db": 3.8
     },
     "clipper": {
-      "drive_db": 0.5,
+      "drive_db": 0.6,
       "ceiling_db": -0.4,
       "knee_db": 3,
       "mix": 1.0,
@@ -1311,16 +1312,88 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 1,
-          "mid_db": -2,
-          "high_db": -6,
+          "low_db": 3.0,
+          "mid_db": -2.0,
+          "high_db": 0.0,
+          "low_hz": 72,
+          "mid_hz": 260,
+          "mid_q": 1.2,
+          "high_hz": 7000,
+          "hpf_hz": 32,
+          "cutoff_hz": 5500
+        },
+        "pan": 0.0,
+        "gain_db": 1.8
+      }
+    },
+    {
+      "name": "rim",
+      "keys": [
+        37
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 1.5,
+          "mid_db": 1.8,
+          "high_db": 0.0,
+          "low_hz": 220,
+          "mid_hz": 1600,
+          "mid_q": 1.0,
+          "high_hz": 7000,
+          "hpf_hz": 120,
+          "cutoff_hz": 8500
+        },
+        "reverb": {
+          "kind": "spring",
+          "decay_s": 1.0,
+          "damp": 0.75,
+          "wet": 0.22,
+          "predelay_s": 0.012
+        },
+        "pan": -0.06,
+        "gain_db": 2.0
+      }
+    },
+    {
+      "name": "hats",
+      "keys": [
+        42
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 0.0,
           "low_hz": 120,
-          "mid_hz": 400,
-          "mid_q": 0.8,
-          "high_hz": 3000,
-          "hpf_hz": 0,
-          "cutoff_hz": 4500
-        }
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 7000,
+          "hpf_hz": 350,
+          "cutoff_hz": 9000
+        },
+        "pan": 0.14,
+        "gain_db": 0.8
+      }
+    },
+    {
+      "name": "shaker",
+      "keys": [
+        82
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 0.0,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 7000,
+          "hpf_hz": 380,
+          "cutoff_hz": 8800
+        },
+        "pan": -0.16,
+        "gain_db": 0.5
       }
     }
   ]

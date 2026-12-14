@@ -16,42 +16,43 @@
       "velocity shaping applied to flat lane(s): kick(36), clap(39), hihat(42) (grid formula; varied lanes keep source velocities)",
       "bar 2 variation: closed hat at step 30 converted to open hat (end-of-bar open hat)",
       "swing: groove source swing 15% converts to 575 permille; fixed style value 525 used",
-      "fill: snare/clap density ramp + open hat 46 on last cell"
+      "fill: snare/clap density ramp + open hat 46 on last cell",
+      "2026-12-13 ear-tuning: TR-909 club polish with punchy kick center, crisp center clap + plate, prominent right-panned offbeat open hat (+0.38) with subtle stereo delay, soft-clipper loudness."
     ]
   },
   "kit_family": "electronic",
   "fx": {
     "eq": {
-      "low_db": 2.0,
-      "mid_db": 0.5,
-      "high_db": 1.5,
-      "low_hz": 180,
-      "mid_hz": 1800,
-      "mid_q": 0.9,
-      "high_hz": 6000,
-      "hpf_hz": 30,
+      "low_db": 2.6,
+      "mid_db": -0.5,
+      "high_db": 2.6,
+      "low_hz": 100,
+      "mid_hz": 450,
+      "mid_q": 1.0,
+      "high_hz": 7600,
+      "hpf_hz": 28,
       "cutoff_hz": 20000
     },
     "comp": {
       "threshold_db": -13,
-      "ratio": 3,
+      "ratio": 3.2,
       "knee_db": 6,
-      "attack_s": 0.008,
-      "release_s": 0.11,
-      "makeup_db": 1.5
+      "attack_s": 0.007,
+      "release_s": 0.1,
+      "makeup_db": 2.0
     },
-    "output_db": 1.5,
+    "output_db": 2.6,
     "reverb": {
       "kind": "plate",
-      "decay_s": 1.1,
-      "damp": 0.4,
-      "wet": 0.13,
-      "predelay_s": 0.01
+      "decay_s": 1.05,
+      "damp": 0.38,
+      "wet": 0.12,
+      "predelay_s": 0.012
     },
     "delay": {
       "time_s": 0.242,
       "feedback": 0.22,
-      "mix": 0.1,
+      "mix": 0.09,
       "damp": 0.45,
       "ping_pong": true
     }
@@ -1412,22 +1413,75 @@
   ],
   "bus": {
     "glue": {
-      "threshold_db": -17,
-      "ratio": 2,
+      "threshold_db": -16,
+      "ratio": 2.8,
       "knee_db": 6,
       "attack_s": 0.03,
-      "release_s": 0.18,
-      "makeup_db": 1.2
+      "release_s": 0.15,
+      "makeup_db": 1.8
     },
     "clipper": {
-      "drive_db": 1.0,
+      "drive_db": 1.8,
       "ceiling_db": -0.35,
-      "knee_db": 3,
+      "knee_db": 2.5,
       "mix": 1.0,
       "oversample": 4
     }
   },
   "lane_chains": [
+    {
+      "name": "kick",
+      "keys": [
+        36
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 3.2,
+          "mid_db": -2.2,
+          "high_db": 2.0,
+          "low_hz": 58,
+          "mid_hz": 280,
+          "mid_q": 1.3,
+          "high_hz": 3500,
+          "hpf_hz": 28,
+          "cutoff_hz": 20000
+        },
+        "transient": {
+          "attack": 0.26,
+          "sustain": -0.08
+        },
+        "pan": 0.0,
+        "gain_db": 1.6
+      }
+    },
+    {
+      "name": "clap",
+      "keys": [
+        39
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 1.2,
+          "mid_db": 2.0,
+          "high_db": 2.6,
+          "low_hz": 240,
+          "mid_hz": 2100,
+          "mid_q": 1.0,
+          "high_hz": 8000,
+          "hpf_hz": 160,
+          "cutoff_hz": 20000
+        },
+        "reverb": {
+          "kind": "plate",
+          "decay_s": 1.15,
+          "damp": 0.34,
+          "wet": 0.24,
+          "predelay_s": 0.014
+        },
+        "pan": 0.0,
+        "gain_db": 1.6
+      }
+    },
     {
       "name": "hats",
       "keys": [
@@ -1436,16 +1490,74 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 0,
-          "mid_db": 0,
-          "high_db": 2,
-          "low_hz": 200,
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 3.2,
+          "low_hz": 120,
           "mid_hz": 1000,
-          "mid_q": 0.9,
-          "high_hz": 6000,
+          "mid_q": 1.0,
+          "high_hz": 9000,
           "hpf_hz": 400,
           "cutoff_hz": 20000
-        }
+        },
+        "delay": {
+          "time_s": 0.242,
+          "feedback": 0.2,
+          "mix": 0.12,
+          "damp": 0.4,
+          "ping_pong": true
+        },
+        "pan": 0.38,
+        "gain_db": 1.4
+      }
+    },
+    {
+      "name": "crash",
+      "keys": [
+        49
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.2,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 8800,
+          "hpf_hz": 360,
+          "cutoff_hz": 20000
+        },
+        "reverb": {
+          "kind": "plate",
+          "decay_s": 1.5,
+          "damp": 0.32,
+          "wet": 0.2,
+          "predelay_s": 0.014
+        },
+        "pan": -0.42,
+        "gain_db": 0.0
+      }
+    },
+    {
+      "name": "shaker",
+      "keys": [
+        82
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.2,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9000,
+          "hpf_hz": 420,
+          "cutoff_hz": 20000
+        },
+        "pan": -0.36,
+        "gain_db": 0.8
       }
     }
   ]

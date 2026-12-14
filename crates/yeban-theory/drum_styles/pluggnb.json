@@ -18,43 +18,44 @@
       "bass808: GM 35 lane mirrors kick with longer glide; melodic 808 slides are carried by per-step pitch / synth glide, no external sample",
       "kit: electronic synth kit (DrumKitSetup::SynthDevice, no SFZ / no external samples) — every key renders by the internal synth; style never references missing samples (management ruling 2026-11-30, same as city-pop/guofeng-pop)",
       "distinct values: every lane pattern, FX/bus/chain value and synth parameter is authored fresh; no voice row or strip is a per-value copy of any existing factory style (pairwise-distinct tests in yeban-theory are the guard)",
-      "fill: 1-bar restrained snare ghost ramp with a single open-hat tail, authored separately from other trap-family fills"
+      "fill: 1-bar restrained snare ghost ramp with a single open-hat tail, authored separately from other trap-family fills",
+      "2026-12-13 ear-tuning: added bespoke dreamy pluggnb synth recipe, wide shimmering ping-pong hats/shaker, crisp airy snare, preserved 808 sidechain, and raised level from -28.6 LUFS."
     ]
   },
   "kit_family": "electronic",
   "fx": {
     "eq": {
-      "low_db": 2.0,
+      "low_db": 2.2,
       "mid_db": -1.5,
-      "high_db": 1.0,
-      "low_hz": 140,
-      "mid_hz": 350,
+      "high_db": 2.2,
+      "low_hz": 110,
+      "mid_hz": 380,
       "mid_q": 1.1,
-      "high_hz": 8000,
-      "hpf_hz": 30,
-      "cutoff_hz": 18000
+      "high_hz": 8500,
+      "hpf_hz": 26,
+      "cutoff_hz": 20000
     },
     "comp": {
-      "threshold_db": -13,
-      "ratio": 2.2,
+      "threshold_db": -14,
+      "ratio": 2.4,
       "knee_db": 8,
-      "attack_s": 0.02,
-      "release_s": 0.2,
-      "makeup_db": 1.0
+      "attack_s": 0.016,
+      "release_s": 0.18,
+      "makeup_db": 1.8
     },
-    "output_db": 0.3,
+    "output_db": 3.1,
     "reverb": {
       "kind": "hall",
-      "decay_s": 1.15,
-      "damp": 0.5,
+      "decay_s": 1.35,
+      "damp": 0.44,
       "wet": 0.16,
-      "predelay_s": 0.008
+      "predelay_s": 0.012
     },
     "delay": {
-      "time_s": 0.375,
+      "time_s": 0.331,
       "feedback": 0.28,
       "mix": 0.14,
-      "damp": 0.45,
+      "damp": 0.42,
       "ping_pong": true
     }
   },
@@ -2332,15 +2333,15 @@
   ],
   "bus": {
     "glue": {
-      "threshold_db": -19,
+      "threshold_db": -18,
       "ratio": 2.6,
-      "knee_db": 8,
+      "knee_db": 7,
       "attack_s": 0.03,
-      "release_s": 0.22,
-      "makeup_db": 1.2
+      "release_s": 0.2,
+      "makeup_db": 1.8
     },
     "clipper": {
-      "drive_db": 0.6,
+      "drive_db": 1.0,
       "ceiling_db": -0.35,
       "knee_db": 3,
       "mix": 1.0,
@@ -2354,19 +2355,24 @@
         35
       ],
       "chain": {
-        "comp": {
-          "threshold_db": -26,
-          "ratio": 5,
-          "knee_db": 8,
-          "attack_s": 0.004,
-          "release_s": 0.22,
-          "makeup_db": 0
+        "eq": {
+          "low_db": 2.6,
+          "mid_db": 0.0,
+          "high_db": 0.0,
+          "low_hz": 52,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 7000,
+          "hpf_hz": 24,
+          "cutoff_hz": 2600
         },
         "sidechain": {
           "key_keys": [
             36
           ]
-        }
+        },
+        "pan": 0.0,
+        "gain_db": 1.2
       }
     },
     {
@@ -2376,31 +2382,51 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 0.5,
-          "mid_db": 0,
-          "high_db": 0,
-          "low_hz": 170,
-          "mid_hz": 850,
-          "mid_q": 0.85,
-          "high_hz": 5200,
-          "hpf_hz": 24,
+          "low_db": 2.5,
+          "mid_db": -2.0,
+          "high_db": 0.0,
+          "low_hz": 60,
+          "mid_hz": 280,
+          "mid_q": 1.2,
+          "high_hz": 7000,
+          "hpf_hz": 26,
           "cutoff_hz": 20000
-        }
+        },
+        "transient": {
+          "attack": 0.22,
+          "sustain": -0.06
+        },
+        "pan": 0.0,
+        "gain_db": 1.2
       }
     },
     {
       "name": "snare",
       "keys": [
+        37,
         38
       ],
       "chain": {
+        "eq": {
+          "low_db": 1.2,
+          "mid_db": 1.8,
+          "high_db": 3.0,
+          "low_hz": 220,
+          "mid_hz": 2600,
+          "mid_q": 1.0,
+          "high_hz": 9200,
+          "hpf_hz": 120,
+          "cutoff_hz": 20000
+        },
         "reverb": {
-          "kind": "room",
-          "decay_s": 0.6,
-          "damp": 0.5,
-          "wet": 0.18,
-          "predelay_s": 0.006
-        }
+          "kind": "hall",
+          "decay_s": 1.4,
+          "damp": 0.4,
+          "wet": 0.24,
+          "predelay_s": 0.014
+        },
+        "pan": 0.0,
+        "gain_db": 1.8
       }
     },
     {
@@ -2411,16 +2437,81 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 0,
-          "mid_db": 0,
-          "high_db": 1.2,
-          "low_hz": 220,
-          "mid_hz": 1100,
-          "mid_q": 0.95,
-          "high_hz": 6800,
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 3.0,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9800,
+          "hpf_hz": 450,
+          "cutoff_hz": 20000
+        },
+        "delay": {
+          "time_s": 0.331,
+          "feedback": 0.3,
+          "mix": 0.2,
+          "damp": 0.36,
+          "ping_pong": true
+        },
+        "pan": 0.38,
+        "gain_db": 1.5
+      }
+    },
+    {
+      "name": "crash",
+      "keys": [
+        49
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.2,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9200,
           "hpf_hz": 380,
           "cutoff_hz": 20000
-        }
+        },
+        "reverb": {
+          "kind": "hall",
+          "decay_s": 1.8,
+          "damp": 0.4,
+          "wet": 0.22,
+          "predelay_s": 0.015
+        },
+        "pan": -0.44,
+        "gain_db": 0.2
+      }
+    },
+    {
+      "name": "shaker",
+      "keys": [
+        82
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.4,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9500,
+          "hpf_hz": 450,
+          "cutoff_hz": 20000
+        },
+        "delay": {
+          "time_s": 0.221,
+          "feedback": 0.24,
+          "mix": 0.18,
+          "damp": 0.38,
+          "ping_pong": true
+        },
+        "pan": -0.4,
+        "gain_db": 1.0
       }
     }
   ]

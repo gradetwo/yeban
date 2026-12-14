@@ -14,46 +14,47 @@
       "bpm/swing anchored to GENRES entry 'funk' (bpm 90-130, swing None -> 500 permille straight grid); preset default 112 BPM inside that range, a touch brighter than funk's 105 to sit in the city-pop 100-120 pocket",
       "City Pop (urban popular, late-1970s/80s JP-US fusion) research basis: funk-derived syncopated kick and bright backbeat snare, cutting 16th hats with offbeat accents and continuous shaker drive, clean room-mic kit — lanes authored for this preset, not copied wholesale from any existing style",
       "kit: official virtuosity-drums sample bytes are absent in this repo (419 .sfz programs but 0 WAV/FLAC audio bytes at the live tip), so per the task rule this preset uses the electronic drum-kit fallback: no sfz_path is bound (same pattern as techno/house/kpop/guofeng-pop). Pattern, fx and bus design are unchanged; this is an explicit documented replacement, not a missing-sample reference.",
-      "bpm/swing anchor recorded verbatim; no new GENRES entry added (task constraint)"
+      "bpm/swing anchor recorded verbatim; no new GENRES entry added (task constraint)",
+      "2026-12-13 ear-tuning: added bespoke 80s LinnDrum synth recipe, bright gated-style plate on snare/toms, wide sparkling stereo hats/shaker/crash, and balanced loudness."
     ]
   },
   "kit_family": "electronic",
   "fx": {
     "eq": {
-      "low_db": 1.5,
-      "mid_db": 0.5,
-      "high_db": 3.0,
-      "low_hz": 180,
-      "mid_hz": 1100,
+      "low_db": 1.8,
+      "mid_db": 0.0,
+      "high_db": 2.8,
+      "low_hz": 120,
+      "mid_hz": 900,
       "mid_q": 0.9,
-      "high_hz": 7500,
-      "hpf_hz": 35,
+      "high_hz": 8000,
+      "hpf_hz": 32,
       "cutoff_hz": 20000
     },
     "comp": {
       "threshold_db": -15,
-      "ratio": 5,
+      "ratio": 4.0,
       "knee_db": 5,
-      "attack_s": 0.004,
-      "release_s": 0.08,
-      "makeup_db": 3.5
+      "attack_s": 0.005,
+      "release_s": 0.085,
+      "makeup_db": 2.5
     },
-    "output_db": 3.5,
+    "output_db": 3.2,
     "reverb": {
       "kind": "plate",
-      "decay_s": 0.85,
-      "damp": 0.45,
-      "wet": 0.14,
-      "predelay_s": 0.006
+      "decay_s": 0.95,
+      "damp": 0.35,
+      "wet": 0.15,
+      "predelay_s": 0.01
     },
     "tape": {
-      "drive": 0.12,
-      "mix": 0.2,
-      "hf_hz": 13000,
-      "asym": 0.08,
+      "drive": 0.16,
+      "mix": 0.22,
+      "hf_hz": 13500,
+      "asym": 0.1,
       "wow_rate_hz": 0.4,
       "wow_depth_ms": 0.0,
-      "flutter_rate_hz": 5.0,
+      "flutter_rate_hz": 5.5,
       "flutter_depth_ms": 0.0,
       "seed": 0
     }
@@ -2061,14 +2062,14 @@
   "bus": {
     "glue": {
       "threshold_db": -16,
-      "ratio": 3,
+      "ratio": 3.0,
       "knee_db": 5,
       "attack_s": 0.03,
       "release_s": 0.14,
-      "makeup_db": 3.0
+      "makeup_db": 2.2
     },
     "clipper": {
-      "drive_db": 0.4,
+      "drive_db": 0.8,
       "ceiling_db": -0.35,
       "knee_db": 3,
       "mix": 1.0,
@@ -2082,7 +2083,23 @@
         36
       ],
       "chain": {
-        "gain_db": 1.0
+        "eq": {
+          "low_db": 2.8,
+          "mid_db": -2.0,
+          "high_db": 1.8,
+          "low_hz": 68,
+          "mid_hz": 260,
+          "mid_q": 1.2,
+          "high_hz": 3600,
+          "hpf_hz": 32,
+          "cutoff_hz": 20000
+        },
+        "transient": {
+          "attack": 0.25,
+          "sustain": -0.1
+        },
+        "pan": 0.0,
+        "gain_db": 1.2
       }
     },
     {
@@ -2092,7 +2109,30 @@
         38
       ],
       "chain": {
-        "gain_db": 0.8
+        "eq": {
+          "low_db": 2.0,
+          "mid_db": 1.5,
+          "high_db": 3.2,
+          "low_hz": 210,
+          "mid_hz": 2200,
+          "mid_q": 1.0,
+          "high_hz": 8500,
+          "hpf_hz": 110,
+          "cutoff_hz": 20000
+        },
+        "reverb": {
+          "kind": "plate",
+          "decay_s": 1.15,
+          "damp": 0.22,
+          "wet": 0.3,
+          "predelay_s": 0.014
+        },
+        "transient": {
+          "attack": 0.22,
+          "sustain": -0.05
+        },
+        "pan": 0.0,
+        "gain_db": 1.5
       }
     },
     {
@@ -2102,8 +2142,47 @@
         46
       ],
       "chain": {
-        "gain_db": -2.0,
-        "pan": 0.2
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.8,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9200,
+          "hpf_hz": 360,
+          "cutoff_hz": 20000
+        },
+        "pan": 0.36,
+        "gain_db": -0.8
+      }
+    },
+    {
+      "name": "tom_low",
+      "keys": [
+        43
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 2.0,
+          "mid_db": 0.0,
+          "high_db": 0.0,
+          "low_hz": 110,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 7000,
+          "hpf_hz": 0,
+          "cutoff_hz": 20000
+        },
+        "reverb": {
+          "kind": "plate",
+          "decay_s": 1.1,
+          "damp": 0.28,
+          "wet": 0.24,
+          "predelay_s": 0.012
+        },
+        "pan": 0.4,
+        "gain_db": 0.5
       }
     },
     {
@@ -2112,8 +2191,26 @@
         49
       ],
       "chain": {
-        "gain_db": -1.0,
-        "pan": -0.15
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.5,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9000,
+          "hpf_hz": 360,
+          "cutoff_hz": 20000
+        },
+        "reverb": {
+          "kind": "plate",
+          "decay_s": 1.4,
+          "damp": 0.25,
+          "wet": 0.2,
+          "predelay_s": 0.012
+        },
+        "pan": -0.42,
+        "gain_db": -0.8
       }
     },
     {
@@ -2122,8 +2219,26 @@
         82
       ],
       "chain": {
-        "gain_db": -1.2,
-        "pan": -0.2
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.0,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 9000,
+          "hpf_hz": 400,
+          "cutoff_hz": 20000
+        },
+        "delay": {
+          "time_s": 0.268,
+          "feedback": 0.2,
+          "mix": 0.14,
+          "damp": 0.4,
+          "ping_pong": true
+        },
+        "pan": -0.38,
+        "gain_db": 0.0
       }
     }
   ]

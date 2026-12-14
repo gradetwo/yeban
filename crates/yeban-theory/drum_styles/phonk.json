@@ -18,54 +18,55 @@
       "hat rolls: source triplet ratchets kept; one extra ratchet=2 roll added at step 31",
       "swing: groove source swing 10% converts to 550 permille; fixed style value 540 used",
       "fill: snare/clap density ramp + open hat 46 on last cell",
-      "T-DRUM-15 (2026-11-21): cowbell lane rewritten as the lead — a pitched two-bar dark-minor riff (per-step semitone offsets, bar 2 a whole step down), bass808 follows the riff roots, hihat thinned by a third for air, cowbell voice re-voiced for lead duty (decay 0.55 s, level 0.95) in synth_style_params"
+      "T-DRUM-15 (2026-11-21): cowbell lane rewritten as the lead — a pitched two-bar dark-minor riff (per-step semitone offsets, bar 2 a whole step down), bass808 follows the riff roots, hihat thinned by a third for air, cowbell voice re-voiced for lead duty (decay 0.55 s, level 0.95) in synth_style_params",
+      "2026-12-13 ear-tuning: added gritty Memphis tape saturation on 808/bus, stereo ping-pong & dark hall on iconic cowbell (-0.28), widened hats/shaker, preserved 808 sidechain, and raised club loudness."
     ]
   },
   "kit_family": "electronic",
   "fx": {
     "eq": {
-      "low_db": 2.0,
-      "mid_db": -2.0,
-      "high_db": -1.5,
-      "low_hz": 180,
-      "mid_hz": 700,
+      "low_db": 2.4,
+      "mid_db": -1.6,
+      "high_db": -0.5,
+      "low_hz": 120,
+      "mid_hz": 550,
       "mid_q": 1.0,
-      "high_hz": 5500,
-      "hpf_hz": 30,
-      "cutoff_hz": 12000
+      "high_hz": 6000,
+      "hpf_hz": 26,
+      "cutoff_hz": 13500
     },
     "comp": {
-      "threshold_db": -17,
-      "ratio": 3.5,
+      "threshold_db": -16,
+      "ratio": 3.6,
       "knee_db": 6,
-      "attack_s": 0.012,
-      "release_s": 0.15,
+      "attack_s": 0.01,
+      "release_s": 0.14,
       "makeup_db": 2.0
     },
-    "output_db": 0.0,
+    "output_db": 0.5,
     "reverb": {
       "kind": "hall",
-      "decay_s": 1.3,
-      "damp": 0.65,
-      "wet": 0.22,
-      "predelay_s": 0.018
+      "decay_s": 1.35,
+      "damp": 0.62,
+      "wet": 0.18,
+      "predelay_s": 0.016
     },
     "tape": {
-      "drive": 0.45,
-      "mix": 0.6,
-      "hf_hz": 7500,
-      "asym": 0.3,
-      "wow_rate_hz": 0.5,
+      "drive": 0.5,
+      "mix": 0.62,
+      "hf_hz": 8000,
+      "asym": 0.34,
+      "wow_rate_hz": 0.4,
       "wow_depth_ms": 0.0,
-      "flutter_rate_hz": 6.0,
+      "flutter_rate_hz": 5.5,
       "flutter_depth_ms": 0.0,
       "seed": 0
     },
     "delay": {
       "time_s": 0.333,
-      "feedback": 0.3,
-      "mix": 0.13,
-      "damp": 0.5,
+      "feedback": 0.28,
+      "mix": 0.11,
+      "damp": 0.48,
       "ping_pong": true
     }
   },
@@ -2338,16 +2339,16 @@
   "bus": {
     "glue": {
       "threshold_db": -15,
-      "ratio": 4,
+      "ratio": 4.0,
       "knee_db": 6,
       "attack_s": 0.03,
-      "release_s": 0.15,
-      "makeup_db": 0.5
+      "release_s": 0.14,
+      "makeup_db": 1.4
     },
     "clipper": {
-      "drive_db": 1.5,
+      "drive_db": 2.2,
       "ceiling_db": -0.35,
-      "knee_db": 3,
+      "knee_db": 2.5,
       "mix": 1.0,
       "oversample": 4
     }
@@ -2359,19 +2360,35 @@
         35
       ],
       "chain": {
-        "comp": {
-          "threshold_db": -30,
-          "ratio": 6,
-          "knee_db": 6,
-          "attack_s": 0.003,
-          "release_s": 0.15,
-          "makeup_db": 0
+        "eq": {
+          "low_db": 3.0,
+          "mid_db": 1.5,
+          "high_db": 0.0,
+          "low_hz": 52,
+          "mid_hz": 170,
+          "mid_q": 1.2,
+          "high_hz": 7000,
+          "hpf_hz": 24,
+          "cutoff_hz": 2800
+        },
+        "tape": {
+          "drive": 0.4,
+          "mix": 0.45,
+          "hf_hz": 6000,
+          "asym": 0.3,
+          "wow_rate_hz": 0.4,
+          "wow_depth_ms": 0.0,
+          "flutter_rate_hz": 5.5,
+          "flutter_depth_ms": 0.0,
+          "seed": 0
         },
         "sidechain": {
           "key_keys": [
             36
           ]
-        }
+        },
+        "pan": 0.0,
+        "gain_db": 1.2
       }
     },
     {
@@ -2381,16 +2398,50 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 0,
-          "mid_db": 0,
-          "high_db": 0,
-          "low_hz": 200,
-          "mid_hz": 1000,
-          "mid_q": 0.9,
-          "high_hz": 6000,
-          "hpf_hz": 20,
+          "low_db": 3.0,
+          "mid_db": -2.0,
+          "high_db": 1.5,
+          "low_hz": 60,
+          "mid_hz": 260,
+          "mid_q": 1.3,
+          "high_hz": 3200,
+          "hpf_hz": 26,
           "cutoff_hz": 20000
-        }
+        },
+        "transient": {
+          "attack": 0.28,
+          "sustain": -0.08
+        },
+        "pan": 0.0,
+        "gain_db": 1.4
+      }
+    },
+    {
+      "name": "snare",
+      "keys": [
+        38
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 1.8,
+          "mid_db": 2.0,
+          "high_db": 1.5,
+          "low_hz": 200,
+          "mid_hz": 2000,
+          "mid_q": 1.0,
+          "high_hz": 6800,
+          "hpf_hz": 110,
+          "cutoff_hz": 20000
+        },
+        "reverb": {
+          "kind": "hall",
+          "decay_s": 1.35,
+          "damp": 0.58,
+          "wet": 0.22,
+          "predelay_s": 0.016
+        },
+        "pan": 0.0,
+        "gain_db": 1.4
       }
     },
     {
@@ -2401,16 +2452,95 @@
       ],
       "chain": {
         "eq": {
-          "low_db": 0,
-          "mid_db": 0,
-          "high_db": 1.5,
-          "low_hz": 200,
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 2.0,
+          "low_hz": 120,
           "mid_hz": 1000,
-          "mid_q": 0.9,
-          "high_hz": 6000,
-          "hpf_hz": 300,
+          "mid_q": 1.0,
+          "high_hz": 8500,
+          "hpf_hz": 400,
+          "cutoff_hz": 13000
+        },
+        "pan": 0.34,
+        "gain_db": 0.8
+      }
+    },
+    {
+      "name": "crash",
+      "keys": [
+        49
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 0.0,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 7000,
+          "hpf_hz": 360,
+          "cutoff_hz": 12000
+        },
+        "pan": -0.4,
+        "gain_db": -0.5
+      }
+    },
+    {
+      "name": "cowbell",
+      "keys": [
+        56
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 1.5,
+          "high_db": 1.0,
+          "low_hz": 120,
+          "mid_hz": 1200,
+          "mid_q": 1.0,
+          "high_hz": 5000,
+          "hpf_hz": 250,
           "cutoff_hz": 20000
-        }
+        },
+        "delay": {
+          "time_s": 0.333,
+          "feedback": 0.3,
+          "mix": 0.18,
+          "damp": 0.48,
+          "ping_pong": true
+        },
+        "reverb": {
+          "kind": "hall",
+          "decay_s": 1.45,
+          "damp": 0.52,
+          "wet": 0.24,
+          "predelay_s": 0.018
+        },
+        "pan": -0.28,
+        "gain_db": 0.6
+      }
+    },
+    {
+      "name": "shaker",
+      "keys": [
+        82
+      ],
+      "chain": {
+        "eq": {
+          "low_db": 0.0,
+          "mid_db": 0.0,
+          "high_db": 0.0,
+          "low_hz": 120,
+          "mid_hz": 1000,
+          "mid_q": 1.0,
+          "high_hz": 7000,
+          "hpf_hz": 420,
+          "cutoff_hz": 12500
+        },
+        "pan": 0.38,
+        "gain_db": 0.4
       }
     }
   ]
