@@ -76,7 +76,7 @@ macOS ではまず \texttt{xcode-select --install} を実行し、その後 \tex
 \label{fig:ch01-flow}
 \end{figure}
 
-ダブルクリックで開く挙動はプラットフォームで異なります。Linux（DEB）と macOS では \texttt{.yeban} ファイルをダブルクリックすると夜半で開きます（ファイル関連付けは第2章）。Windows の MSI は拡張子の関連付けを登録しないため、ダブルクリックでは夜半で開きません。まずスタートメニューから夜半を起動してアプリ内から開くか、手動で関連付けて裸のパスで起動してください。 ドラッグ＆ドロップも同じ分かれ方です。macOS では \texttt{.yeban} をそのままウィンドウへ落として開けます。Windows と Linux には今のところプロジェクト用の落とし先がなく、落としたプロジェクトは拒否されるか何も起きません（空のアレンジ面だけがオーディオと MIDI を受け付けます）。
+ダブルクリックで開く挙動はプラットフォームで異なります。Linux（DEB）と macOS では \texttt{.yeban} ファイルをダブルクリックすると夜半で開きます（ファイル関連付けは第2章）。Windows の MSI は ProgId \texttt{Yeban.Project} と \texttt{.yeban} 拡張子の関連付けを登録するため、ダブルクリックでシステムがプロジェクトパスを裸のパス引数として夜半へ渡して開きます。コマンドラインは不要です。ポータブル版や関連付けが壊れた場合は、\texttt{.yeban} ファイルを右クリックし「プログラムから開く」$\to$「別のプログラムを選択」から \texttt{\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe} を参照して手動で関連付ければ、ダブルクリックで同じように開けます（修復の詳細は第2章）。コマンドラインから開くのは別の経路で、完全なパスを使うか、先にインストール先を PATH へ追加する必要があります（下記参照）。 ドラッグ＆ドロップも同じ分かれ方です。macOS では \texttt{.yeban} をそのままウィンドウへ落として開けます。Windows と Linux には今のところプロジェクト用の落とし先がなく、落としたプロジェクトは拒否されるか何も起きません（空のアレンジ面だけがオーディオと MIDI を受け付けます）。
 
 Windows の MSI は\textbf{すべてのユーザー}向け（\texttt{perMachine}、\texttt{Program Files\textbackslash Yeban} へインストール、管理者権限が必要）で、1 回のインストールでマシン全体が使えます。一方、設定\index{設定}は Windows のユーザーアカウントごとに 1 つ（\texttt{\%APPDATA\%\textbackslash yeban\textbackslash settings.json}）で、言語・テーマ・オーディオと MIDI のデバイス・MIDI 学習の割り当て・ウィンドウ配置はいずれもアカウントに従います。同じマシンでも別の Windows アカウントでサインインしたら、それぞれ設定し直してください。macOS と Linux でも設定は \texttt{\$HOME} 配下にアカウントごとに保存され、インストーラーには含まれません。 インストールフォルダーは標準ユーザーには読み取り専用なので、そこへファイルを書かないでください（プロジェクト、書き出し、プリセットの置き場所ではありません）。ユーザーデータは \texttt{\%APPDATA\%\textbackslash yeban\textbackslash} 配下に書かれます。
 
@@ -84,7 +84,7 @@ Windows では初回起動はスタートメニューから行います。MSI �
 
 署名のない MSI は Windows でまず SmartScreen に止められます。「Windows によって PC が保護されました」が表示されたら、「詳細情報」$\to$「実行」を選んで続行します。続いて \texttt{perMachine} インストールが UAC で管理者権限を求め、標準アカウントでは管理者パスワードの入力が必要です。どちらも署名の有無とインストール範囲によるもので、パッケージの破損ではありません。 Microsoft Defender や他のウイルス対策ソフトが、署名のないパッケージを不明な発行元や誤検知としてブロックすることもあります。まずリリースページの \texttt{SHA256SUMS} でダウンロードしたファイルのハッシュを確認し、一致した場合にのみシステムのプロンプトで許可してください。ウイルス対策ソフトを無効化することを通常の手順にしないでください。ハッシュが一致しない場合は許可せず、再ダウンロードしてください。
 
-インストール版はインストール先を PATH に\emph{追加しません}。コマンドラインでは完全なパスを使って \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <パス>} とするか、インストール先を PATH に追加してから \texttt{yeban-app} を実行してください。既定のシェルで \texttt{yeban-app} だけを打っても解決されません。
+インストール版はインストール先を PATH にも App Paths にも\emph{追加しません}。コマンドラインでは完全なパスを使って \texttt{\textquotedblleft\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textquotedblright\ --open <パス>} とするか、インストール先を PATH に追加してから \texttt{yeban-app} を実行してください。既定のシェルで \texttt{yeban-app} だけを打っても解決されません。
 
 \subsection{アンインストールと後片付け}
 
