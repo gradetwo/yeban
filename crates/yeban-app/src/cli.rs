@@ -223,6 +223,7 @@ pub fn usage_text() -> String {
                            `.yeban` 容器是**唯一**工程格式 (ADR-0001 D43):
                            非容器文件 (例如散落的 project.json / 随机字节 / 空文件)
                            被**明确拒绝**, 打不开就报错退出, 绝不退化成空工程。
+  <path>.yeban             裸路径等价 --open: 须指向已存在文件, 与 --open 同给会被拒绝。
   --save-as <path>         把当前工程**原子**落盘成 `.yeban` 容器 ([ARCH-SEC-004]:
                            同目录临时文件 → fsync → rename → 刷目录)。
                            没有 --open 时当前工程 = 内置启动底座样本
@@ -6658,6 +6659,18 @@ mod t2016584_tests {
         assert!(
             !usage.contains("32f 对 FLAC 降为 16 位") && !usage.contains("(16/24 走 TPDF 抖动"),
             "旧的降位深/全容器 TPDF 口径不得残留"
+        );
+    }
+
+    /// T-FIX-2019348（审计 088 F3）：帮助串须登记裸路径入口 —— 等价 --open、
+    /// 须已存在文件、与 --open 同给拒绝，与解析器同口径。
+    #[test]
+    fn usage_states_bare_path_entry() {
+        let usage = usage_text();
+        assert!(
+            usage.contains("裸路径等价 --open")
+                && usage.contains("须指向已存在文件, 与 --open 同给会被拒绝"),
+            "帮助串须写清裸路径等价 --open 与互斥拒绝"
         );
     }
 

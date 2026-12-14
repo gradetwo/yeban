@@ -59,6 +59,7 @@ MIDI 学習の入口はデスクトップ GUI の 1 か所だけです。「設�
 
 \begin{description}
   \item[\texttt{--open <path>}] 指定したプロジェクトを直接開く（GUI・バッチの双方で利用可能）。
+  \item[\texttt{<パス>.yeban}] 裸のパスは \texttt{--open} と等価です。存在するファイルを指す必要があり、\texttt{--open} と両方を与えると拒否されます。
   \item[\texttt{--export-wav}] フルミックスを書き出す（拡張子により WAV / FLAC / MP3 / OGG を選択）。フレーム単位の書き出し長を指定する \texttt{--wav-frames}、並列オフラインレンダリングの同時実行数を制御する \texttt{--render-threads}、およびマスタリング用の \texttt{--loudness-target}、\texttt{--true-peak-ceiling}、\texttt{--mastering-clipper} と組み合わせて使用できる。0.5 LU を超えて外れたターゲットは明示的に失敗しファイルを書かない。ただし True Peak 上限がゲインを制限する場合、ターゲットに達しないのは想定内で、\texttt{bound=TruePeakCeiling} を報告する回執付きで書き出しは成功する。黙って劣化させることはない。
   \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを並列に書き出す。\texttt{--stems-track-ids}（ULID のリスト）で列挙したトラックだけに絞り、\texttt{--render-threads} で並列数を制御できる。
   \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline を LRC として書き出す（第8章参照）。レシートは \texttt{exported-lyrics:} の1行。

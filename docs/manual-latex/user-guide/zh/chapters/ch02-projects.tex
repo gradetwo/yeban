@@ -36,7 +36,7 @@
 
 \screenshot{ch02-file-menu}{文件菜单展开，标出新建空白工程、从模板新建、打开/恢复、保存、另存为、另存为模板、重命名工程、工程信息、原生预设库九项}
 
-文件关联与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%F}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。Windows MSI 没有 ProgId／扩展名关联，双击不会用夜半打开：请从应用内打开，或在系统里手动关联后以裸路径启动（\texttt{"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe" <路径>.yeban}；MSI 没有把安装目录写进 PATH，默认 shell 里直接敲 \texttt{yeban-app} 解析不到，所以要么写完整路径，要么先 \texttt{cd} 进安装目录再执行）。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。
+文件关联与双击打开：Linux 的 DEB 注册了 MIME 类型 \texttt{application/x-yeban}，桌面入口为 \texttt{Exec=yeban --open \%F}，双击 \texttt{.yeban} 用夜半打开；macOS 声明 UTI \texttt{dev.yeban.project} 且 \texttt{LSHandlerRank} 为 \texttt{Owner}，双击同样用夜半打开。Windows MSI 没有 ProgId／扩展名关联，双击不会用夜半打开：请从应用内打开，或在系统里手动关联后以裸路径启动（\texttt{"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe" <路径>.yeban}；MSI 没有把安装目录写进 PATH，默认 shell 里直接敲 \texttt{yeban-app} 解析不到，所以要么写完整路径，要么先 \texttt{cd} 进安装目录再执行）。裸 \texttt{.yeban} 路径参数须指向已存在的文件，且与 \texttt{--open} 互斥，两者同给会被拒绝。手动关联步骤：打开「设置→应用→默认应用」，按文件类型把 \texttt{.yeban} 关联到 \texttt{yeban-app.exe}（填完整路径）；或用 \texttt{reg add} 写 ProgId：先 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash .yeban" /ve /d Yeban.Project /f}，再 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash Yeban.Project\textbackslash shell\textbackslash open\textbackslash command" /ve /d "\textbackslash"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textbackslash" \textbackslash"\%1\textbackslash"" /f}。安装路径含空格时引号不能省，\texttt{"\%1"} 必须带引号，双击路径带空格的工程才打得开。
 
 拖放打开：macOS 的窗口接了原生拖放桥，把 \texttt{.yeban} 拖进窗口就直接打开工程，拖入音频走后台导入，拖入 MIDI 走空态导入，其它后缀会响亮拒绝并列出可接受的扩展名；工程与音频、MIDI 是三条互不替代的路由。Windows 与 Linux 目前只有编曲区空态那一个落点（\texttt{arrangement-empty-drop-zone}），它只收音频与 MIDI，拖入 \texttt{.yeban} 会被拒绝并提示「只接受这些扩展名（音频 + MIDI）」；工程里已有轨道时连这个落点也没有，拖工程文件不会有任何反应。
 
@@ -292,7 +292,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 \section{「最近打开」与恢复}
 
-只有有落点的工程才会记进「最近打开」；模板与演示工程以未命名副本打开，不记录。按路径打开——启动选择器的「最近打开」「打开 / 恢复工程...」、命令行 \texttt{--open}（仅 GUI 打开路径；无头批处理如 \texttt{--headless}/导出不记最近）——以及在「文件」菜单里新建并落盘、保存工程，都会记进清单。它可以从启动工程选择器的
+只有有落点的工程才会记进「最近打开」；模板与演示工程以未命名副本打开，不记录。按路径打开——启动选择器的「最近打开」「打开 / 恢复工程...」、命令行 \texttt{--open}（GUI 与批处理都可打开；无头批处理如 \texttt{--headless}/导出打开不记最近）——以及在「文件」菜单里新建并落盘、保存工程，都会记进清单。它可以从启动工程选择器的
 「最近打开」分类里找到：单击只选中，双击或按 Enter／点页脚「打开」才打开；列表里没有单条移除入口。最近打开清单、语言与布局共用同一份本机设置存储，所以改语言或界面布局
 不会把「最近打开」清单挤掉。从清单中丢弃条目不会删除磁盘上的工程文件。
 

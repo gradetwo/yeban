@@ -61,6 +61,7 @@ capítulo é um guia, não um substituto. Entradas comuns:
 
 \begin{description}
   \item[\texttt{--open <path>}] Abrir um determinado projeto diretamente (GUI ou lote).
+  \item[\texttt{<caminho>.yeban}] Um caminho puro equivale a \texttt{--open}: deve apontar para um arquivo existente, e dar os dois é recusado.
   \item[\texttt{--export-wav}] Exportar a mixagem completa (WAV/FLAC/MP3/OGG pelo sufixo); combine com \texttt{--wav-frames} para definir o comprimento da renderização em quadros, \texttt{--render-threads} para controlar a concorrência da renderização offline em paralelo, e \texttt{--loudness-target}, \texttt{--true-peak-ceiling} e \texttt{--mastering-clipper} para masterização. Um alvo errado por mais de 0,5 LU falha ruidosamente e não grava arquivo; quando o teto de pico verdadeiro limita o ganho, não atingir o alvo é esperado e a exportação termina com um recibo informando \texttt{bound=TruePeakCeiling} — nunca uma degradação silenciosa.
   \item[\texttt{--export-stems <dir>}] Exportar stems em paralelo com o mesmo backend da ferramenta MCP; \texttt{--stems-track-ids} (lista de ULID) limita a exportação às faixas listadas e \texttt{--render-threads} controla a concorrência.
   \item[\texttt{--export-lyrics <path.lrc>}] Exportar a Lyrics timeline como LRC (ver capítulo 8); uma linha de recibo \texttt{exported-lyrics:}.

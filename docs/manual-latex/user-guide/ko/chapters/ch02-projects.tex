@@ -37,7 +37,7 @@
 
 \screenshot{ch02-file-menu}{파일 메뉴를 펼친 모습. 새 빈 프로젝트, 템플릿에서 새로 만들기, 프로젝트 열기/복원, 프로젝트 저장, 다른 이름으로 저장, 템플릿으로 저장, 프로젝트 이름 바꾸기, 프로젝트 정보를, Native presets 표시}
 
-파일 연결과 두 번 클릭으로 열기: Linux DEB는 MIME 형식 \texttt{application/x-yeban}을 등록하고 데스크톱 항목은 \texttt{Exec=yeban --open \%F}이므로, \texttt{.yeban} 파일을 두 번 클릭하면 Yeban으로 열립니다. macOS는 UTI \texttt{dev.yeban.project}를 선언하고 \texttt{LSHandlerRank}가 \texttt{Owner}라서 두 번 클릭하면 역시 Yeban으로 열립니다. Windows MSI에는 ProgId/확장자 연결이 없어 두 번 클릭해도 Yeban으로 열리지 않습니다. 앱 안에서 열거나, 시스템에서 수동으로 연결한 뒤 옵션 없는 경로로 실행하세요(\texttt{"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe" <경로>.yeban}; MSI는 설치 디렉터리를 PATH에 넣지 않으므로 기본 셸에서는 \texttt{yeban-app}만으로는 찾지 못합니다. 전체 경로를 쓰거나 먼저 \texttt{cd}로 설치 디렉터리에 들어가십시오). 옵션 없는 \texttt{.yeban} 경로 인수는 존재하는 파일을 가리켜야 하며 \texttt{--open}과 서로 배타적이라, 둘을 함께 주면 거부됩니다.
+파일 연결과 두 번 클릭으로 열기: Linux DEB는 MIME 형식 \texttt{application/x-yeban}을 등록하고 데스크톱 항목은 \texttt{Exec=yeban --open \%F}이므로, \texttt{.yeban} 파일을 두 번 클릭하면 Yeban으로 열립니다. macOS는 UTI \texttt{dev.yeban.project}를 선언하고 \texttt{LSHandlerRank}가 \texttt{Owner}라서 두 번 클릭하면 역시 Yeban으로 열립니다. Windows MSI에는 ProgId/확장자 연결이 없어 두 번 클릭해도 Yeban으로 열리지 않습니다. 앱 안에서 열거나, 시스템에서 수동으로 연결한 뒤 옵션 없는 경로로 실행하세요(\texttt{"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe" <경로>.yeban}; MSI는 설치 디렉터리를 PATH에 넣지 않으므로 기본 셸에서는 \texttt{yeban-app}만으로는 찾지 못합니다. 전체 경로를 쓰거나 먼저 \texttt{cd}로 설치 디렉터리에 들어가십시오). 옵션 없는 \texttt{.yeban} 경로 인수는 존재하는 파일을 가리켜야 하며 \texttt{--open}과 서로 배타적이라, 둘을 함께 주면 거부됩니다. 수동 연결 단계: 설정, 앱, 기본 앱을 열어 \texttt{.yeban} 파일 형식을 \texttt{yeban-app.exe}(전체 경로)에 연결하거나, \texttt{reg add}로 ProgId를 씁니다. 먼저 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash .yeban" /ve /d Yeban.Project /f}, 다음 \texttt{reg add "HKCU\textbackslash Software\textbackslash Classes\textbackslash Yeban.Project\textbackslash shell\textbackslash open\textbackslash command" /ve /d "\textbackslash"\%ProgramFiles\%\textbackslash Yeban\textbackslash yeban-app.exe\textbackslash" \textbackslash"\%1\textbackslash"" /f}. 설치 경로에 공백이 있으면 따옴표가 필수이며, 경로에 공백이 있는 프로젝트를 두 번 클릭으로 열려면 \texttt{"\%1"}도 따옴표로 감싸야 합니다.
 
 끌어다 놓아 열기: macOS 창에는 네이티브 드래그 브리지가 있어 \texttt{.yeban}을 떨어뜨리면 프로젝트가 열리고, 오디오는 백그라운드 가져오기, MIDI는 빈 상태 MIDI 가져오기로 가며, 그 밖의 확장자는 허용 확장자 목록과 함께 분명히 거부됩니다. 프로젝트·오디오·MIDI는 서로 대체할 수 없는 세 갈래 경로입니다. Windows와 Linux에서 지금 있는 유일한 드롭 지점은 빈 편곡 영역(\texttt{arrangement-empty-drop-zone})이며 오디오와 MIDI만 받습니다. 거기에 \texttt{.yeban}을 떨어뜨리면 「지원하는 확장자는 (오디오 + MIDI)입니다」로 거부되고, 트랙이 있는 프로젝트에는 지점 자체가 없어 프로젝트 파일을 떨어뜨려도 아무 일도 일어나지 않습니다.
 
@@ -328,7 +328,7 @@ Content & Location in the project \\
 
 \section{「최근 항목」과 복구}
 
-디스크에 낙점이 있는 프로젝트만 최근 항목에 들어갑니다. 템플릿과 데모 프로젝트는 무제 사본으로 열려 기록되지 않습니다. 경로로 열기(시작 선택기의 ``최근 항목'' 또는 파일 선택기, 명령줄 \texttt{--open}(GUI 열기 경로만 해당. \texttt{--headless}/내보내기 같은 헤드리스 일괄 처리는 최근에 기록되지 않음))와 파일 메뉴에서 새로 만들어 디스크에 쓰기(또는 저장하기)가 기록합니다. 시작 선택기의 ``최근
+디스크에 낙점이 있는 프로젝트만 최근 항목에 들어갑니다. 템플릿과 데모 프로젝트는 무제 사본으로 열려 기록되지 않습니다. 경로로 열기(시작 선택기의 ``최근 항목'' 또는 파일 선택기, 명령줄 \texttt{--open}(GUI와 배치 모두 열 수 있음. \texttt{--headless}/내보내기 같은 헤드리스 일괄 처리는 최근에 기록되지 않음))와 파일 메뉴에서 새로 만들어 디스크에 쓰기(또는 저장하기)가 기록합니다. 시작 선택기의 ``최근
 항목'' 범주에서 찾습니다. 한 번의 클릭은 선택만 하며, 열려면 더블클릭이나 Enter 또는 하단의 ``열기'' 단추를 써야 합니다. 목록에는
 기록별 삭제 항목이 없습니다. 최근 항목, 언어, 레이아웃은 하나의 로컬 설정 저장소를
 공유하므로 언어나 레이아웃을 바꿔도 최근 항목이 밀려나지 않습니다. 목록에서 기록이 제거되어도 디스크의 프로젝트 파일은 삭제되지 않습니다.
