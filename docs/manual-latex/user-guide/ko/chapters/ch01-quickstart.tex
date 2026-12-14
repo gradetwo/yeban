@@ -51,11 +51,11 @@ Yeban은 오픈 소스 디지털 오디오 워크스테이션입니다. 순수 R
 
 \subsection{설치 방법 선택}
 
-가장 쉬운 길은 \texttt{README.md}의 Download 표에 있는 나이틀리 설치 프로그램입니다
-(이들은 \texttt{main}을 따라가며 서명되어 있지 않습니다). Windows x86\_64용 MSI,
+가장 쉬운 길은 \texttt{README.md}의 Download 표에 있는 나이틀리(nightly) 설치 프로그램입니다
+(이들은 \texttt{main}을 따라가며 서명되어 있지 않으며, macOS 앱은 ad-hoc 서명이고 공증되지 않았습니다). Windows x86\_64용 MSI,
 macOS용 DMG 이미지(Apple Silicon과 Intel), Linux용 DEB 패키지(x86\_64와 arm64)를
-제공합니다. 포터블 \texttt{.tar.gz} 아카이브와 \texttt{SHA256SUMS}는 나이틀리
-릴리스 페이지에 있습니다. 포터블은 설치가 필요 없다는 뜻일 뿐 데이터가 자체 포함된 것은 아닙니다. 설정, 샘플 라이브러리, 데모 캐시는 여전히 \texttt{\%APPDATA\%\textbackslash yeban}에, 파형 캐시는 \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms}에 기록됩니다(\texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} 등의 변수로 변경 가능). 압축을 푼 폴더를 삭제해도 이 데이터는 지워지지 않으며, 정리 목록은 아래 “제거와 정리”에 있습니다.
+제공합니다. 포터블 \texttt{.tar.gz} 아카이브와 \texttt{SHA256SUMS}는 나이틀리(nightly)
+릴리스 페이지에 있습니다. 포터블은 설치가 필요 없다는 뜻일 뿐 데이터가 자체 포함된 것은 아닙니다. 설정, 샘플 라이브러리, 데모 캐시는 여전히 \texttt{\%APPDATA\%\textbackslash yeban}에, 파형 캐시는 \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms}에 기록됩니다(\texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} 등의 변수로 변경 가능). 압축을 푼 폴더를 삭제해도 이 데이터는 지워지지 않으며, 정리 목록은 아래 “제거와 정리”에 있습니다. 이 책은 nightly 채널에 해당합니다. 실제 버전은 \texttt{yeban-app --version}으로 확인하고, 이 PDF의 날짜로 추정하지 마십시오.
 
 \paragraph{소스에서 빌드하기}에는 Rust 1.100.1(\texttt{rust-toolchain.toml}로 고정되며
 \texttt{rustup}이 자동 설치합니다), C++ 컴파일러, \texttt{libclang}이 필요합니다
@@ -108,7 +108,7 @@ Windows에서는 “설정” $\to$ “앱” $\to$ “설치된 앱”에서 Ye
 
 \subsection{설치 업그레이드}
 
-새 MSI를 덮어 설치해도 교체되는 것은 \texttt{Program Files\textbackslash Yeban}과 시작 메뉴 바로 가기뿐입니다. 설정, 샘플 라이브러리, 프리셋, 템플릿, 데모 캐시, 프로젝트는 모두 남습니다(유지 목록은 앞 소절 참조). 업그레이드 전에 \texttt{settings.json}과 \texttt{templates}를 백업하는 것을 권장합니다. 이는 애플리케이션 자체의 업그레이드이며, 제~\ref{ch:projects}~장의 프로젝트 파일 형식 업그레이드(\texttt{schema\_version} / \texttt{min\_reader\_version})와는 다릅니다. 같은 버전 나이틀리의 경계에 유의하세요. 같은 버전의 nightly도 바로 덮어 설치할 수 있습니다. 현재 버전은 0.0.1로 고정되어 있지만 설치 프로그램이 같은 버전 업그레이드 설치를 허용하므로, 역시 0.0.1인 새 nightly를 설치하기 전에 먼저 제거할 필요가 없습니다.
+새 MSI를 덮어 설치해도 교체되는 것은 \texttt{Program Files\textbackslash Yeban}과 시작 메뉴 바로 가기뿐입니다. 설정, 샘플 라이브러리, 프리셋, 템플릿, 데모 캐시, 프로젝트는 모두 남습니다(유지 목록은 앞 소절 참조). 업그레이드 전에 \texttt{settings.json}과 \texttt{templates}를 백업하는 것을 권장합니다. 이는 애플리케이션 자체의 업그레이드이며, 제~\ref{ch:projects}~장의 프로젝트 파일 형식 업그레이드(\texttt{schema\_version} / \texttt{min\_reader\_version})와는 다릅니다. 같은 버전 나이틀리의 경계에 유의하세요. 같은 버전의 nightly도 바로 덮어 설치할 수 있습니다. 설치 프로그램이 같은 버전 업그레이드 설치를 허용하므로, 같은 버전(\texttt{yeban-app --version}으로 확인)의 새 nightly를 설치하기 전에 먼저 제거할 필요가 없습니다.
 
 
 \subsection{첫 실행과 가이드 투어}

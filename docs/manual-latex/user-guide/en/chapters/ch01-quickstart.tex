@@ -52,9 +52,9 @@ Export error, sample-rate mismatch, or missing stem numbers & \emph{Yeban User G
 \subsection{Choose an installation method}
 
 The easiest route is the nightly installers in the Download table of \texttt{README.md}
-(they track \texttt{main} and are unsigned): an MSI for Windows x86\_64, DMG images for
+(they track \texttt{main} and are unsigned; the macOS app is ad-hoc signed, not notarized): an MSI for Windows x86\_64, DMG images for
 macOS (Apple Silicon and Intel), and DEB packages for Linux (x86\_64 and arm64).
-Portable \texttt{.tar.gz} archives and \texttt{SHA256SUMS} are on the nightly release page. Portable means install-free only; the data is not self-contained: settings, the sample library and the demo cache still go to \texttt{\%APPDATA\%\textbackslash yeban}, and the waveform cache to \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} (redirectable via \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} and similar variables). Deleting the extracted folder does not clear that data; see the cleanup list under ``Uninstalling and cleaning up" below.
+Portable \texttt{.tar.gz} archives and \texttt{SHA256SUMS} are on the nightly release page. Portable means install-free only; the data is not self-contained: settings, the sample library and the demo cache still go to \texttt{\%APPDATA\%\textbackslash yeban}, and the waveform cache to \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} (redirectable via \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} and similar variables). Deleting the extracted folder does not clear that data; see the cleanup list under ``Uninstalling and cleaning up" below. This volume covers the nightly channel; read the installed version from \texttt{yeban-app --version} instead of inferring it from the date of this PDF.
 
 \paragraph{Building from source} requires Rust 1.100.1 (pinned by
 \texttt{rust-toolchain.toml}; \texttt{rustup} installs it automatically), a C++
@@ -108,7 +108,7 @@ On Windows open \emph{Settings} $\to$ \emph{Apps} $\to$ \emph{Installed apps} an
 
 \subsection{Upgrading the installation}
 
-Installing a newer MSI over the old one replaces only \texttt{Program Files\textbackslash Yeban} and the Start-menu shortcut; settings, the sample library, presets, templates, the demo cache and your projects all stay (see the retained list in the previous subsection), and backing up \texttt{settings.json} and \texttt{templates} before upgrading is recommended. This is about upgrading the application itself, a different thing from the project file-format upgrade in Chapter~\ref{ch:projects} (\texttt{schema\_version} / \texttt{min\_reader\_version}). A same-version nightly can also be installed directly over the old one: the version is currently fixed at 0.0.1 and the installer allows same-version upgrade installs, so there is no need to uninstall first before installing a newer nightly that is also 0.0.1.
+Installing a newer MSI over the old one replaces only \texttt{Program Files\textbackslash Yeban} and the Start-menu shortcut; settings, the sample library, presets, templates, the demo cache and your projects all stay (see the retained list in the previous subsection), and backing up \texttt{settings.json} and \texttt{templates} before upgrading is recommended. This is about upgrading the application itself, a different thing from the project file-format upgrade in Chapter~\ref{ch:projects} (\texttt{schema\_version} / \texttt{min\_reader\_version}). A same-version nightly can also be installed directly over the old one: the installer allows same-version upgrade installs, so there is no need to uninstall first before installing a newer nightly that carries the same version (read it with \texttt{yeban-app --version}).
 
 
 \subsection{First launch and the Guided Tour}

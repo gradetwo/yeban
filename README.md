@@ -24,9 +24,11 @@ Yeban is an open-source digital audio workstation written in Rust: a Slint nativ
 
 ## Download
 
-Installers from the rolling **nightly** build (tracks the `main` branch; unsigned):
+Installers from the rolling **nightly** build (tracks the `main` branch; unsigned — the macOS app is ad-hoc signed, not notarized):
 
 Because the packages are unsigned, SmartScreen, Microsoft Defender or other antivirus software may show an unknown-publisher or false-positive warning and block them. First verify the downloaded file's hash against `SHA256SUMS` on the release page, and only allow it through the system prompt once the hash matches; do not disable your antivirus as a routine step, and if the hash does not match, do not allow the file through — download it again instead.
+
+<!-- Version sync: the five download URLs below pin the version from the root Cargo.toml (and the same five in README.zh-CN.md). Bump all ten together. -->
 
 | Platform | Installer |
 | :--- | :--- |

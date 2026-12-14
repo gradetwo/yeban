@@ -53,11 +53,11 @@ Error al exportar, frecuencia de muestreo distinta o huecos en los stems & \emph
 
 \subsection{Elegir un método de instalación}
 
-La ruta más fácil son los instaladores nocturnos de la tabla de descargas de
-\texttt{README.md} (siguen a \texttt{main} y no están firmados): un MSI para Windows
+La ruta más fácil son los instaladores nocturnos (nightly) de la tabla de descargas de
+\texttt{README.md} (siguen a \texttt{main} y no están firmados; la app de macOS está firmada ad-hoc, sin notarizar): un MSI para Windows
 x86\_64, imágenes DMG para macOS (Apple Silicon e Intel) y paquetes DEB para Linux
 (x86\_64 y arm64). Los archivos portables \texttt{.tar.gz} y \texttt{SHA256SUMS}
-están en la página de la versión nocturna. Portable significa solo sin instalación; los datos no son autocontenidos: los ajustes, la biblioteca de muestras y la caché de demos siguen yendo a \texttt{\%APPDATA\%\textbackslash yeban}, y la caché de formas de onda a \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} (redirigible con \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} y variables similares). Borrar la carpeta extraída no elimina esos datos; la lista de limpieza está abajo, en «Desinstalar y limpiar».
+están en la página de la versión nocturna (nightly). Portable significa solo sin instalación; los datos no son autocontenidos: los ajustes, la biblioteca de muestras y la caché de demos siguen yendo a \texttt{\%APPDATA\%\textbackslash yeban}, y la caché de formas de onda a \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} (redirigible con \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} y variables similares). Borrar la carpeta extraída no elimina esos datos; la lista de limpieza está abajo, en «Desinstalar y limpiar». Este volumen corresponde al canal nightly; la versión instalada se consulta con \texttt{yeban-app --version}, no se deduce de la fecha de este PDF.
 
 \paragraph{Compilar desde el código fuente} requiere Rust 1.100.1 (fijado por
 \texttt{rust-toolchain.toml}; \texttt{rustup} lo instala automáticamente), un
@@ -111,7 +111,7 @@ En Windows abra \emph{Configuración} $\to$ \emph{Aplicaciones} $\to$ \emph{Apli
 
 \subsection{Actualizar la instalación}
 
-Instalar un MSI más nuevo sobre el anterior solo reemplaza \texttt{Program Files\textbackslash Yeban} y el acceso directo del menú Inicio; los ajustes, la biblioteca de muestras, los presets, las plantillas, la caché de demos y sus proyectos se conservan (véase la lista de la subsección anterior), y se recomienda hacer copia de \texttt{settings.json} y \texttt{templates} antes de actualizar. Esto es la actualización de la propia aplicación, algo distinto de la actualización del formato de archivo de proyecto del capítulo~\ref{ch:projects} (\texttt{schema\_version} / \texttt{min\_reader\_version}). Una nightly de la misma versión también puede instalarse directamente sobre la anterior: la versión está fijada actualmente en 0.0.1 y el instalador permite instalaciones de actualización de la misma versión, por lo que no hace falta desinstalar antes de instalar una nightly más nueva también 0.0.1.
+Instalar un MSI más nuevo sobre el anterior solo reemplaza \texttt{Program Files\textbackslash Yeban} y el acceso directo del menú Inicio; los ajustes, la biblioteca de muestras, los presets, las plantillas, la caché de demos y sus proyectos se conservan (véase la lista de la subsección anterior), y se recomienda hacer copia de \texttt{settings.json} y \texttt{templates} antes de actualizar. Esto es la actualización de la propia aplicación, algo distinto de la actualización del formato de archivo de proyecto del capítulo~\ref{ch:projects} (\texttt{schema\_version} / \texttt{min\_reader\_version}). Una nightly de la misma versión también puede instalarse directamente sobre la anterior: el instalador permite instalaciones de actualización de la misma versión, por lo que no hace falta desinstalar antes de instalar una nightly más nueva que lleve la misma versión (consúltela con \texttt{yeban-app --version}).
 
 
 \subsection{Primer arranque y la visita guiada}

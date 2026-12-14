@@ -44,7 +44,7 @@ A メロとサビの差が出ない、編曲が平坦に聞こえる & 『夜半
 
 \subsection{インストール方法を選ぶ}
 
-最も簡単なのは、\texttt{README.md} の Download 表にあるナイトリー installer です（\texttt{main} を追従し、署名はありません）：Windows x86\_64 用の MSI、macOS 用の DMG イメージ（Apple Silicon と Intel 各自）、Linux 用の DEB パッケージ（x86\_64 と arm64）があります。ポータブルな \texttt{.tar.gz} アーカイブと \texttt{SHA256SUMS} はナイトリーのリリースページにあります。ポータブルとはインストール不要というだけで、データは自己完結していません：設定、サンプルライブラリ、デモキャッシュは引き続き \texttt{\%APPDATA\%\textbackslash yeban} に、波形キャッシュは \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} に書かれます（\texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} などの変数で変更可能）。展開したフォルダーを削除してもこれらのデータは消えません。清理リストは後述の「アンインストールと後片付け」にあります。
+最も簡単なのは、\texttt{README.md} の Download 表にあるナイトリー（nightly）installer です（\texttt{main} を追従し、署名はありません。macOS 版は ad-hoc 署名で、公証はありません）：Windows x86\_64 用の MSI、macOS 用の DMG イメージ（Apple Silicon と Intel 各自）、Linux 用の DEB パッケージ（x86\_64 と arm64）があります。ポータブルな \texttt{.tar.gz} アーカイブと \texttt{SHA256SUMS} はナイトリー（nightly）のリリースページにあります。ポータブルとはインストール不要というだけで、データは自己完結していません：設定、サンプルライブラリ、デモキャッシュは引き続き \texttt{\%APPDATA\%\textbackslash yeban} に、波形キャッシュは \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} に書かれます（\texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} などの変数で変更可能）。展開したフォルダーを削除してもこれらのデータは消えません。清理リストは後述の「アンインストールと後片付け」にあります。 本冊は nightly チャネルに対応します。実際のバージョンは \texttt{yeban-app --version} で確認してください（この PDF の日付から推測しないでください）。
 
 \paragraph{ソースからビルドする} には Rust 1.100.1（\texttt{rust-toolchain.toml} で固定され、\texttt{rustup} が自動インストールします）、C++ コンパイラ、\texttt{libclang} が必要です（\texttt{vendor/signalsmith-stretch} が bindgen でバインディングを生成します）。Ubuntu/Debian では：
 
@@ -93,7 +93,7 @@ Windows では「設定」$\to$「アプリ」$\to$「インストールされ�
 
 \subsection{インストールのアップグレード}
 
-新しい MSI を上書きインストールしても置き換わるのは \texttt{Program Files\textbackslash Yeban} とスタートメニューのショートカットだけです。設定、サンプルライブラリ、プリセット、テンプレート、デモキャッシュ、プロジェクトはすべて残ります（保持リストは前の小節を参照）。アップグレード前に \texttt{settings.json} と \texttt{templates} のバックアップをおすすめします。これはアプリケーション自体のアップグレードで、第~\ref{ch:projects}~章のプロジェクトファイル形式のアップグレード（\texttt{schema\_version} / \texttt{min\_reader\_version}）とは別のものです。 同じバージョンの nightly も上書きインストールできます。現在のバージョンは 0.0.1 に固定されていますが、インストーラーは同バージョンのアップグレードインストールを許可しているため、同じく 0.0.1 の新しい nightly を入れる前にアンインストールする必要はありません。
+新しい MSI を上書きインストールしても置き換わるのは \texttt{Program Files\textbackslash Yeban} とスタートメニューのショートカットだけです。設定、サンプルライブラリ、プリセット、テンプレート、デモキャッシュ、プロジェクトはすべて残ります（保持リストは前の小節を参照）。アップグレード前に \texttt{settings.json} と \texttt{templates} のバックアップをおすすめします。これはアプリケーション自体のアップグレードで、第~\ref{ch:projects}~章のプロジェクトファイル形式のアップグレード（\texttt{schema\_version} / \texttt{min\_reader\_version}）とは別のものです。 同じバージョンの nightly も上書きインストールできます。インストーラーは同バージョンのアップグレードインストールを許可しているため、同じバージョン（\texttt{yeban-app --version} で確認）の新しい nightly を入れる前にアンインストールする必要はありません。
 
 
 \subsection{初回起動とガイドツアー}

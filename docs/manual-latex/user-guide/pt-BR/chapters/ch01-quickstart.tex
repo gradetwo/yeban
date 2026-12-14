@@ -53,9 +53,9 @@ Erro na exportação, taxa de amostragem incompatível ou stems fora de ordem & 
 \subsection{Escolha um método de instalação}
 
 A rota mais fácil são os instaladores nightly na tabela de Download do \texttt{README.md}
-(eles acompanham o \texttt{main} e não são assinados): um MSI para Windows x86\_64, imagens DMG
+(eles acompanham o \texttt{main} e não são assinados; o app do macOS é assinado ad-hoc, sem notarização): um MSI para Windows x86\_64, imagens DMG
 para macOS (Apple Silicon e Intel) e pacotes DEB para Linux (x86\_64 e arm64).
-Arquivos portáteis \texttt{.tar.gz} e \texttt{SHA256SUMS} estão na página da versão nightly. Portátil significa apenas sem instalação; os dados não são autocontidos: configurações, biblioteca de amostras e cache de demos continuam indo para \texttt{\%APPDATA\%\textbackslash yeban}, e o cache de formas de onda para \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} (redirecionável com \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} e variáveis semelhantes). Apagar a pasta extraída não limpa esses dados; a lista de limpeza está abaixo, em ``Desinstalar e limpar".
+Arquivos portáteis \texttt{.tar.gz} e \texttt{SHA256SUMS} estão na página da versão nightly. Portátil significa apenas sem instalação; os dados não são autocontidos: configurações, biblioteca de amostras e cache de demos continuam indo para \texttt{\%APPDATA\%\textbackslash yeban}, e o cache de formas de onda para \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} (redirecionável com \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} e variáveis semelhantes). Apagar a pasta extraída não limpa esses dados; a lista de limpeza está abaixo, em ``Desinstalar e limpar". Este volume corresponde ao canal nightly; a versão instalada é lida com \texttt{yeban-app --version}, não inferida pela data deste PDF.
 
 \paragraph{Compilar a partir do código-fonte} requer Rust 1.100.1 (fixado por
 \texttt{rust-toolchain.toml}; o \texttt{rustup} o instala automaticamente), um compilador
@@ -109,7 +109,7 @@ No Windows abra \emph{Configurações} $\to$ \emph{Aplicativos} $\to$ \emph{Apli
 
 \subsection{Atualizar a instalação}
 
-Instalar um MSI mais novo sobre o antigo substitui apenas \texttt{Program Files\textbackslash Yeban} e o atalho do menu Iniciar; configurações, biblioteca de amostras, presets, modelos, cache de demos e seus projetos permanecem (veja a lista da subseção anterior), e recomenda-se fazer backup do \texttt{settings.json} e de \texttt{templates} antes de atualizar. Isso é a atualização do próprio aplicativo, algo diferente da atualização do formato de arquivo de projeto do capítulo~\ref{ch:projects} (\texttt{schema\_version} / \texttt{min\_reader\_version}). Uma nightly da mesma versão também pode ser instalada diretamente sobre a antiga: a versão está atualmente fixada em 0.0.1 e o instalador permite instalações de atualização da mesma versão, portanto não é necessário desinstalar antes de instalar uma nightly mais nova também 0.0.1.
+Instalar um MSI mais novo sobre o antigo substitui apenas \texttt{Program Files\textbackslash Yeban} e o atalho do menu Iniciar; configurações, biblioteca de amostras, presets, modelos, cache de demos e seus projetos permanecem (veja a lista da subseção anterior), e recomenda-se fazer backup do \texttt{settings.json} e de \texttt{templates} antes de atualizar. Isso é a atualização do próprio aplicativo, algo diferente da atualização do formato de arquivo de projeto do capítulo~\ref{ch:projects} (\texttt{schema\_version} / \texttt{min\_reader\_version}). Uma nightly da mesma versão também pode ser instalada diretamente sobre a antiga: o instalador permite instalações de atualização da mesma versão, portanto não é necessário desinstalar antes de instalar uma nightly mais nova que traga a mesma versão (leia-a com \texttt{yeban-app --version}).
 
 
 \subsection{Primeira execução e a visita guiada}

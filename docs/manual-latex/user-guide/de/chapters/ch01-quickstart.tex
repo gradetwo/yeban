@@ -53,10 +53,10 @@ Export bricht ab, Abtastrate passt nicht oder Stem-Lücken & \emph{Yeban-Benutze
 
 \subsection{Installationsmethode wählen}
 
-Der einfachste Weg sind die Nightly-Installer in der Download-Tabelle der Datei \texttt{README.md}
-(sie folgen \texttt{main} und sind unsigniert): ein MSI-Installationsprogramm für Windows x86\_64, DMG-Abbilder für
+Der einfachste Weg sind die nightly-Installer in der Download-Tabelle der Datei \texttt{README.md}
+(sie folgen \texttt{main} und sind unsigniert; die macOS-App ist ad-hoc signiert, nicht notarisiert): ein MSI-Installationsprogramm für Windows x86\_64, DMG-Abbilder für
 macOS (Apple Silicon und Intel) und DEB-Pakete für Linux (x86\_64 und arm64).
-Portable \texttt{.tar.gz}-Archive und \texttt{SHA256SUMS} finden Sie auf der Nightly-Release-Seite. Portabel heißt nur installationsfrei; die Daten sind nicht in sich geschlossen: Einstellungen, Sample-Bibliothek und Demo-Cache gehen weiterhin nach \texttt{\%APPDATA\%\textbackslash yeban}, der Wellenform-Cache nach \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} (umleitbar über \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} und ähnliche Variablen). Das Löschen des entpackten Ordners entfernt diese Daten nicht; die Aufräumliste steht unten unter „Deinstallieren und aufräumen".
+Portable \texttt{.tar.gz}-Archive und \texttt{SHA256SUMS} finden Sie auf der nightly-Release-Seite. Portabel heißt nur installationsfrei; die Daten sind nicht in sich geschlossen: Einstellungen, Sample-Bibliothek und Demo-Cache gehen weiterhin nach \texttt{\%APPDATA\%\textbackslash yeban}, der Wellenform-Cache nach \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms} (umleitbar über \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} und ähnliche Variablen). Das Löschen des entpackten Ordners entfernt diese Daten nicht; die Aufräumliste steht unten unter „Deinstallieren und aufräumen". Dieser Band beschreibt den nightly-Kanal; die installierte Version lesen Sie mit \texttt{yeban-app --version} ab, nicht aus dem Datum dieses PDFs.
 
 \paragraph{Aus dem Quellcode bauen} erfordert Rust 1.100.1 (festgelegt in
 \texttt{rust-toolchain.toml}; \texttt{rustup} installiert es automatisch), einen C++-Compiler
@@ -110,7 +110,7 @@ Die installierte Fassung schreibt ihr Verzeichnis \emph{nicht} in PATH oder App 
 
 \subsection{Auf eine neue Version aktualisieren}
 
-Eine neuere MSI über die alte zu installieren ersetzt nur \texttt{Program Files\textbackslash Yeban} und die Startmenü-Verknüpfung; Einstellungen, Sample-Bibliothek, Presets, Vorlagen, Demo-Cache und Ihre Projekte bleiben (siehe die Liste im vorigen Abschnitt), und vor dem Upgrade sollten Sie \texttt{settings.json} und \texttt{templates} sichern. Das ist das Upgrade der Anwendung selbst, etwas anderes als das Upgrade des Projektdateiformats in Kapitel~\ref{ch:projects} (\texttt{schema\_version} / \texttt{min\_reader\_version}). Auch eine Nightly mit derselben Version kann direkt über die alte installiert werden: Die Version ist derzeit fest 0.0.1 und das Installationsprogramm erlaubt Upgrades mit derselben Version, sodass vor einer neueren Nightly mit ebenfalls 0.0.1 keine Deinstallation nötig ist.
+Eine neuere MSI über die alte zu installieren ersetzt nur \texttt{Program Files\textbackslash Yeban} und die Startmenü-Verknüpfung; Einstellungen, Sample-Bibliothek, Presets, Vorlagen, Demo-Cache und Ihre Projekte bleiben (siehe die Liste im vorigen Abschnitt), und vor dem Upgrade sollten Sie \texttt{settings.json} und \texttt{templates} sichern. Das ist das Upgrade der Anwendung selbst, etwas anderes als das Upgrade des Projektdateiformats in Kapitel~\ref{ch:projects} (\texttt{schema\_version} / \texttt{min\_reader\_version}). Auch eine nightly mit derselben Version kann direkt über die alte installiert werden: das Installationsprogramm erlaubt Upgrades mit derselben Version, sodass vor einer neueren nightly mit derselben Version (abzulesen mit \texttt{yeban-app --version}) keine Deinstallation nötig ist.
 
 
 \subsection{Erster Start und die Geführte Tour}

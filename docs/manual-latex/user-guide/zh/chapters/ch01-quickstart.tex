@@ -51,9 +51,9 @@
 \subsection{选择安装方式}
 
 最省事的是仓库 \texttt{README.md} 的 Download 表所列的 nightly 安装包（跟随
-\texttt{main} 分支，未签名）：Windows x86\_64 用 MSI，macOS 用 DMG（Apple Silicon
+\texttt{main} 分支，未签名；macOS 版为 ad-hoc 签名、未经公证）：Windows x86\_64 用 MSI，macOS 用 DMG（Apple Silicon
 与 Intel 各一份），Linux 用 DEB（x86\_64 与 arm64 各一份）。便携版
-\texttt{.tar.gz} 与 \texttt{SHA256SUMS} 在 nightly 发布页。便携只是免安装，数据并不自包含：设置、采样库与演示缓存仍写 \texttt{\%APPDATA\%\textbackslash yeban}，波形缓存写 \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms}（可用 \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} 等变量改道）；删掉解压目录不会清掉这些数据，清理清单见下文「卸载与清理」。
+\texttt{.tar.gz} 与 \texttt{SHA256SUMS} 在 nightly 发布页。便携只是免安装，数据并不自包含：设置、采样库与演示缓存仍写 \texttt{\%APPDATA\%\textbackslash yeban}，波形缓存写 \texttt{\%LOCALAPPDATA\%\textbackslash yeban\textbackslash waveforms}（可用 \texttt{YEBAN\_SETTINGS\_PATH}, \texttt{YEBAN\_SAMPLE\_LIBRARY}, \texttt{YEBAN\_DEMOS\_CACHE} 等变量改道）；删掉解压目录不会清掉这些数据，清理清单见下文「卸载与清理」。 本册对应 nightly 通道；具体版本号以 \texttt{yeban-app --version} 为准，不要从本 PDF 的日期推断。
 
 \paragraph{从源码构建} 需要 Rust 1.100.1（由 \texttt{rust-toolchain.toml} 固定，
 \texttt{rustup} 会自动安装）、C++ 编译器与 \texttt{libclang}
@@ -106,7 +106,7 @@ Windows 上从「设置 $\to$ 应用 $\to$ 已安装的应用」找到 Yeban 卸
 
 \subsection{升级安装}
 
-把新版 MSI 覆盖安装只替换 \texttt{Program Files\textbackslash Yeban} 与开始菜单快捷方式；设置、采样库、预制、模板、演示缓存与工程都保留（保留清单见上一小节），升级前建议先备份 \texttt{settings.json} 与 \texttt{templates}。这说的是应用本身的升级，与第~\ref{ch:projects}~章的工程文件格式升级（\texttt{schema\_version} / \texttt{min\_reader\_version}）是两回事。 同版本 nightly 也可以直接覆盖安装：当前版本号固定为 0.0.1，安装包已开启同版本覆盖升级，装同为 0.0.1 的新 nightly 无须先卸载旧版。
+把新版 MSI 覆盖安装只替换 \texttt{Program Files\textbackslash Yeban} 与开始菜单快捷方式；设置、采样库、预制、模板、演示缓存与工程都保留（保留清单见上一小节），升级前建议先备份 \texttt{settings.json} 与 \texttt{templates}。这说的是应用本身的升级，与第~\ref{ch:projects}~章的工程文件格式升级（\texttt{schema\_version} / \texttt{min\_reader\_version}）是两回事。 同版本 nightly 也可以直接覆盖安装：安装包已开启同版本覆盖升级，装与当前版本号相同（以 \texttt{yeban-app --version} 为准）的新 nightly 无须先卸载旧版。
 
 
 \subsection{首次启动与新手引导}
