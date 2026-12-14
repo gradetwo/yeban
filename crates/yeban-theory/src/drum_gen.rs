@@ -174,17 +174,40 @@ pub fn generate_drum_pattern_for_role(
         }
     }
     let fill_start = total_steps - fill_bars as usize * STEPS_PER_BAR;
+    let precompute_layer_gains = |src: &crate::drum_preset::DrumStyleLoop| -> Vec<Vec<f64>> {
+        src.lanes
+            .iter()
+            .map(|lane| {
+                lane.layers
+                    .iter()
+                    .map(|layer| {
+                        if layer.level_db == 0.0 {
+                            1.0
+                        } else {
+                            10f64.powf(f64::from(layer.level_db) / 20.0)
+                        }
+                    })
+                    .collect()
+            })
+            .collect()
+    };
+    let phrase_layer_gains = precompute_layer_gains(phrase);
+    let fill_layer_gains = if fill_bars > 0 {
+        precompute_layer_gains(fill)
+    } else {
+        Vec::new()
+    };
     let mut notes: Vec<GeneratedDrumNote> = Vec::new();
     for global_step in 0..total_steps {
         let from_fill = global_step >= fill_start;
-        let (source, source_step) = if from_fill {
-            (fill, global_step - fill_start)
+        let (source, layer_gains, source_step) = if from_fill {
+            (fill, &fill_layer_gains, global_step - fill_start)
         } else {
-            (phrase, global_step)
+            (phrase, &phrase_layer_gains, global_step)
         };
         let source_steps = source.bars as usize * STEPS_PER_BAR;
         let step_in_bar = global_step % STEPS_PER_BAR;
-        for lane in &source.lanes {
+        for (lane_idx, lane) in source.lanes.iter().enumerate() {
             let step = lane.steps[source_step % source_steps];
             let base_tick = global_step as u64 * STEP_TICKS;
             let swing_delay = if step_in_bar % 2 == 1 { odd_delay } else { 0 };
@@ -201,9 +224,9 @@ pub fn generate_drum_pattern_for_role(
                     velocity_factor,
                     step.pitch.unwrap_or(0),
                 );
-                for layer in &lane.layers {
+                let lane_gains = &layer_gains[lane_idx];
+                for (layer, &gain) in lane.layers.iter().zip(lane_gains.iter()) {
                     if layer.fires_on(step.velocity) {
-                        let gain = 10f64.powf(f64::from(layer.level_db) / 20.0);
                         emit_step(
                             &mut notes,
                             base_tick + swing_delay,

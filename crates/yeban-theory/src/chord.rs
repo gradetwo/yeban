@@ -236,37 +236,32 @@ impl ChordKind {
 
     /// 从后缀文本解析和弦种类。
     pub fn from_suffix(suffix: &str) -> Result<Self, TheoryError> {
-        let all = [
-            Self::Dominant7Sharp9,
-            Self::Minor11,
-            Self::SixNine,
-            Self::Dominant7Sus4,
-            Self::HalfDiminished7,
-            Self::Diminished7,
-            Self::MinorMajor7,
-            Self::Major7,
-            Self::Minor7,
-            Self::Diminished,
-            Self::Augmented,
-            Self::Sus2,
-            Self::Sus4,
-            Self::Minor9,
-            Self::Major9,
-            Self::Add9,
-            Self::Dominant9,
-            Self::Dominant11,
-            Self::Dominant13,
-            Self::Minor,
-            Self::Six,
-            Self::Dominant7,
-            Self::Major,
-        ];
-        for kind in all {
-            if kind.accepted_suffixes().contains(&suffix) {
-                return Ok(kind);
-            }
+        match suffix {
+            "7#9" | "7♯9" => Ok(Self::Dominant7Sharp9),
+            "m11" | "min11" => Ok(Self::Minor11),
+            "6/9" | "69" => Ok(Self::SixNine),
+            "7sus4" | "7sus" => Ok(Self::Dominant7Sus4),
+            "m7b5" | "ø7" | "ø" | "min7b5" => Ok(Self::HalfDiminished7),
+            "dim7" | "°7" | "o7" => Ok(Self::Diminished7),
+            "mMaj7" | "mM7" | "minmaj7" => Ok(Self::MinorMajor7),
+            "maj7" | "M7" | "Maj7" | "Δ7" => Ok(Self::Major7),
+            "m7" | "min7" | "-7" => Ok(Self::Minor7),
+            "dim" | "°" | "o" => Ok(Self::Diminished),
+            "aug" | "+" => Ok(Self::Augmented),
+            "sus2" => Ok(Self::Sus2),
+            "sus4" | "sus" => Ok(Self::Sus4),
+            "m9" | "min9" | "-9" => Ok(Self::Minor9),
+            "maj9" | "M9" | "Δ9" => Ok(Self::Major9),
+            "add9" | "add2" => Ok(Self::Add9),
+            "9" | "dom9" => Ok(Self::Dominant9),
+            "11" => Ok(Self::Dominant11),
+            "13" => Ok(Self::Dominant13),
+            "m" | "min" | "-" => Ok(Self::Minor),
+            "6" | "M6" | "maj6" => Ok(Self::Six),
+            "7" | "dom7" => Ok(Self::Dominant7),
+            "" | "maj" | "M" | "Δ" => Ok(Self::Major),
+            _ => Err(TheoryError::ChordQualityUnknown),
         }
-        Err(TheoryError::ChordQualityUnknown)
     }
 }
 
@@ -400,13 +395,11 @@ impl Chord {
     /// 规范符号输出：`symbol()` → `from_symbol()` 恒等（含斜杠低音）。
     #[must_use]
     pub fn symbol(&self) -> String {
-        let root_name = self.root_name();
+        use core::fmt::Write as _;
         let mut text = String::with_capacity(8);
-        text.push_str(&root_name.to_string());
-        text.push_str(self.kind.suffix());
+        let _ = write!(text, "{}{}", self.root_name(), self.kind.suffix());
         if let Some(bass) = self.bass {
-            text.push('/');
-            text.push_str(&self.pitch_class_name(bass).to_string());
+            let _ = write!(text, "/{}", self.pitch_class_name(bass));
         }
         text
     }
@@ -469,7 +462,14 @@ impl Chord {
 
     /// 设置斜杠低音。低音必须属于和弦构成音。
     pub fn with_bass(self, bass: PitchClass) -> Result<Self, TheoryError> {
-        if self.pitch_classes().contains(&bass) {
+        let root = self.root.semitones();
+        let target = bass.semitones();
+        if self
+            .kind
+            .intervals()
+            .iter()
+            .any(|&step| (root + step) % 12 == target)
+        {
             Ok(Self {
                 bass: Some(bass),
                 ..self
@@ -482,18 +482,19 @@ impl Chord {
     /// 第 `inversion` 转位：0 = 原位，1 = 第一转位，以此类推（对构成音数取模）。
     #[must_use]
     pub fn inversion(&self, inversion: u8) -> Self {
-        let tones = self.pitch_classes();
-        if tones.is_empty() {
+        let intervals = self.kind.intervals();
+        if intervals.is_empty() {
             return *self;
         }
-        let index = usize::from(inversion) % tones.len();
-        let bass = tones[index];
+        let index = usize::from(inversion) % intervals.len();
         if index == 0 {
             Self {
                 bass: None,
                 ..*self
             }
         } else {
+            let semitones = (self.root.semitones() + intervals[index]) % 12;
+            let bass = PitchClass::new(semitones).unwrap_or(self.root);
             Self {
                 bass: Some(bass),
                 ..*self
@@ -509,16 +510,7 @@ impl Chord {
     /// 从一组实际音高反查和弦。
     #[must_use]
     pub fn from_voicing(pitches: &[Pitch]) -> Option<Self> {
-        if pitches.len() < 3 {
-            return None;
-        }
-        let mut classes: Vec<PitchClass> = pitches.iter().map(|p| p.pitch_class()).collect();
-        classes.sort_unstable();
-        classes.dedup();
-        if classes.len() < 3 || classes.len() > 5 {
-            return None;
-        }
-        let kinds = [
+        const VOICING_KINDS: [ChordKind; 18] = [
             ChordKind::Major,
             ChordKind::Minor,
             ChordKind::Diminished,
@@ -538,31 +530,72 @@ impl Chord {
             ChordKind::Add9,
             ChordKind::SixNine,
         ];
-        let lowest = pitches.iter().map(|p| p.value()).min()?;
-        let bass = Pitch::new(i32::from(lowest)).ok().map(|p| p.pitch_class());
-        for &root in &classes {
-            for kind in kinds {
-                let expected: Vec<PitchClass> = kind
-                    .intervals()
-                    .iter()
-                    .filter_map(|&step| PitchClass::new((root.semitones() + step) % 12).ok())
-                    .collect();
-                let mut expected_sorted = expected.clone();
-                expected_sorted.sort_unstable();
-                expected_sorted.dedup();
-                if expected_sorted != classes {
-                    continue;
+
+        const VOICING_TABLE: [Option<(u8, u8)>; 4096] = {
+            let mut table = [None; 4096];
+            let mut kind_masks = [0u16; 18];
+            let mut k = 0;
+            while k < 18 {
+                let intervals = VOICING_KINDS[k].intervals();
+                let mut m = 0u16;
+                let mut i = 0;
+                while i < intervals.len() {
+                    m |= 1u16 << (intervals[i] % 12);
+                    i += 1;
                 }
-                let bass = bass.filter(|&b| b != root);
-                return Some(Self {
-                    root,
-                    kind,
-                    tonality: Tonality::SharpMajor,
-                    bass,
-                });
+                kind_masks[k] = m;
+                k += 1;
+            }
+            let mut mask = 0usize;
+            while mask < 4096 {
+                let bits = (mask as u16).count_ones();
+                if bits >= 3 && bits <= 5 {
+                    let mut root = 0u8;
+                    let mut found: Option<(u8, u8)> = None;
+                    while root < 12 && found.is_none() {
+                        if (mask & (1usize << root)) != 0 {
+                            let mut ki = 0usize;
+                            while ki < 18 {
+                                let base = kind_masks[ki];
+                                let shifted = ((base << root) | (base >> (12 - root))) & 0x0FFF;
+                                if shifted as usize == mask {
+                                    found = Some((root, ki as u8));
+                                    break;
+                                }
+                                ki += 1;
+                            }
+                        }
+                        root += 1;
+                    }
+                    table[mask] = found;
+                }
+                mask += 1;
+            }
+            table
+        };
+
+        if pitches.len() < 3 {
+            return None;
+        }
+        let mut mask = 0u16;
+        let mut lowest = pitches[0];
+        for &p in pitches {
+            mask |= 1u16 << p.pitch_class().semitones();
+            if p.value() < lowest.value() {
+                lowest = p;
             }
         }
-        None
+        let (root_pc, kind_idx) = VOICING_TABLE[usize::from(mask)]?;
+        let root = PitchClass::new(root_pc).ok()?;
+        let kind = VOICING_KINDS[usize::from(kind_idx)];
+        let lowest_pc = lowest.pitch_class();
+        let bass = (lowest_pc != root).then_some(lowest_pc);
+        Some(Self {
+            root,
+            kind,
+            tonality: Tonality::SharpMajor,
+            bass,
+        })
     }
 
     /// 该和弦作为某个调的级数时的功能名（主/属/下属），仅做启发式分类。

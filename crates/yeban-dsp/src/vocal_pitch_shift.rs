@@ -286,8 +286,16 @@ pub fn estimate_period(samples: &[f32], sample_rate: f32) -> Option<f32> {
     estimate_period_tracked(samples, sample_rate, DEFAULT_MIN_AUTOCORR_PEAK, None)
 }
 
-/// 基于 `realfft`（纯 `f64` 确定性实数 FFT）批量计算 `lo..=hi` 滞后的归一化自相关。
-fn autocorr_range_fft(samples: &[f32], energy: f32, lo: usize, hi: usize) -> Vec<f32> {
+/// 基于 `realfft`（纯 `f64` 确定性实数 FFT）单次计算全部滞后自相关，并复用线程本地缓冲直接选峰，
+/// 避免跟踪窗未命中时重复做两次 FFT 及每 chunk 分配临时 `Vec<f32>`。
+fn pick_period_fft(
+    samples: &[f32],
+    energy: f32,
+    tracked_range: Option<(usize, usize)>,
+    min_lag: usize,
+    max_lag: usize,
+    min_peak: f32,
+) -> Option<f32> {
     use realfft::RealFftPlanner;
     use realfft::num_complex::Complex;
     use std::cell::RefCell;
@@ -300,6 +308,7 @@ fn autocorr_range_fft(samples: &[f32], energy: f32, lo: usize, hi: usize) -> Vec
         time: Vec<f64>,
         freq: Vec<Complex<f64>>,
         scratch: Vec<Complex<f64>>,
+        values: Vec<f32>,
     }
 
     thread_local! {
@@ -320,6 +329,7 @@ fn autocorr_range_fft(samples: &[f32], energy: f32, lo: usize, hi: usize) -> Vec
                 time: vec![0.0_f64; fft_len],
                 freq: r2c.make_output_vec(),
                 scratch: vec![Complex::new(0.0, 0.0); scratch_len],
+                values: Vec::with_capacity(fft_len / 2),
                 r2c,
                 c2r,
             }
@@ -340,9 +350,21 @@ fn autocorr_range_fft(samples: &[f32], energy: f32, lo: usize, hi: usize) -> Vec
             .c2r
             .process_with_scratch(&mut entry.freq, &mut entry.time, &mut entry.scratch)
             .expect("realfft inverse length matches plan");
-        (lo..=hi)
-            .map(|lag| (entry.time[lag] * inv_scale) as f32)
-            .collect()
+
+        if let Some((lo, hi)) = tracked_range {
+            entry.values.clear();
+            entry
+                .values
+                .extend((lo..=hi).map(|lag| (entry.time[lag] * inv_scale) as f32));
+            if let Some(period) = pick_period(&entry.values, lo, min_peak) {
+                return Some(period);
+            }
+        }
+        entry.values.clear();
+        entry
+            .values
+            .extend((min_lag..=max_lag).map(|lag| (entry.time[lag] * inv_scale) as f32));
+        pick_period(&entry.values, min_lag, min_peak)
     })
 }
 
@@ -366,30 +388,41 @@ pub fn estimate_period_tracked(
     if energy <= 0.0 {
         return None;
     }
+    let mut tracked_fft_range: Option<(usize, usize)> = None;
     if let Some(p) = prev {
         let lo = ((p * 0.75).round() as usize).max(min_lag);
         let hi = ((p * 1.33).round() as usize).min(max_lag);
         if hi > lo {
-            let values: Vec<f32> = if hi - lo <= 16 {
-                (lo..=hi)
-                    .map(|lag| autocorr_at(samples, energy, lag))
-                    .collect()
+            if hi - lo <= 16 {
+                let mut buf = [0.0_f32; 17];
+                let count = hi - lo + 1;
+                for (i, lag) in (lo..=hi).enumerate() {
+                    buf[i] = autocorr_at(samples, energy, lag);
+                }
+                if let Some(period) = pick_period(&buf[..count], lo, min_peak) {
+                    return Some(period);
+                }
             } else {
-                autocorr_range_fft(samples, energy, lo, hi)
-            };
-            if let Some(period) = pick_period(&values, lo, min_peak) {
-                return Some(period);
+                tracked_fft_range = Some((lo, hi));
             }
         }
     }
-    let values = if max_lag - min_lag <= 16 {
-        (min_lag..=max_lag)
-            .map(|lag| autocorr_at(samples, energy, lag))
-            .collect()
-    } else {
-        autocorr_range_fft(samples, energy, min_lag, max_lag)
-    };
-    pick_period(&values, min_lag, min_peak)
+    if max_lag - min_lag <= 16 && tracked_fft_range.is_none() {
+        let mut buf = [0.0_f32; 17];
+        let count = max_lag - min_lag + 1;
+        for (i, lag) in (min_lag..=max_lag).enumerate() {
+            buf[i] = autocorr_at(samples, energy, lag);
+        }
+        return pick_period(&buf[..count], min_lag, min_peak);
+    }
+    pick_period_fft(
+        samples,
+        energy,
+        tracked_fft_range,
+        min_lag,
+        max_lag,
+        min_peak,
+    )
 }
 
 /// 浊音／清音过渡淡入淡出状态。

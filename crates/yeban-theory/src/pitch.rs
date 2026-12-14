@@ -518,8 +518,14 @@ pitch_constants!(120; C9, 0, CS9, 1, D9, 2, DS9, 3, E9, 4, F9, 5, FS9, 6, G9, 7)
 /// 十二平均律频率：`hz = 440 * 2^((midi - 69)/12)`。
 #[must_use]
 pub fn note_to_hz(midi: u8) -> f64 {
-    let exponent = (f64::from(midi) - f64::from(A4_MIDI)) / 12.0;
-    A4_HZ * libm::pow(2.0, exponent)
+    static TABLE: std::sync::OnceLock<[f64; 256]> = std::sync::OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        core::array::from_fn(|m| {
+            let exponent = (f64::from(m as u8) - f64::from(A4_MIDI)) / 12.0;
+            A4_HZ * libm::pow(2.0, exponent)
+        })
+    });
+    table[usize::from(midi)]
 }
 
 /// 与 [`note_to_hz`] 互逆：把频率换算回最近的 MIDI 音高。

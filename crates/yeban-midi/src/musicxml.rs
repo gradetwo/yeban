@@ -104,19 +104,19 @@ impl MusicXmlScore {
 /// T-FIX-2005996：把已解析的 [`MusicXmlScore`] 合成一份 [`ParsedMidi`]，
 #[must_use]
 pub fn score_to_parsed_midi(score: &MusicXmlScore) -> ParsedMidi {
-    let mut notes: Vec<ParsedNote> = score
-        .parts
-        .iter()
-        .flat_map(|part| part.notes.iter())
-        .map(|note| ParsedNote {
-            track: 0,
-            channel: 0,
-            key: note.key,
-            velocity: note.velocity,
-            start_tick: note.start_tick,
-            end_tick: note.end_tick(),
-        })
-        .collect();
+    let mut notes: Vec<ParsedNote> = Vec::with_capacity(score.note_count());
+    for part in &score.parts {
+        for note in &part.notes {
+            notes.push(ParsedNote {
+                track: 0,
+                channel: 0,
+                key: note.key,
+                velocity: note.velocity,
+                start_tick: note.start_tick,
+                end_tick: note.end_tick(),
+            });
+        }
+    }
     notes.sort_by_key(|note| (note.start_tick, note.channel, note.key, note.velocity));
     let end_tick = notes.iter().map(|note| note.end_tick).max().unwrap_or(0);
     let mut aux_events = MidiAuxEventCounts::default();
@@ -248,23 +248,32 @@ impl MusicXmlImportReport {
 fn finalize_skipped(
     entries: BTreeMap<&str, (u64, Vec<usize>)>,
     all_measures: &[MusicXmlMeasureRef],
+    collect_report: bool,
 ) -> (BTreeMap<String, u64>, Vec<MusicXmlSkippedElement>) {
     let mut counts = BTreeMap::new();
-    let mut items = Vec::with_capacity(entries.len());
+    let mut items = if collect_report {
+        Vec::with_capacity(entries.len())
+    } else {
+        Vec::new()
+    };
     for (name, (count, indices)) in entries {
-        let mut measures: Vec<MusicXmlMeasureRef> = indices
-            .into_iter()
-            .map(|idx| all_measures[idx].clone())
-            .collect();
-        measures.sort();
-        measures.dedup();
         let owned_name = name.to_owned();
-        counts.insert(owned_name.clone(), count);
-        items.push(MusicXmlSkippedElement {
-            name: owned_name,
-            count,
-            measures,
-        });
+        if collect_report {
+            let mut measures: Vec<MusicXmlMeasureRef> = indices
+                .into_iter()
+                .map(|idx| all_measures[idx].clone())
+                .collect();
+            measures.sort();
+            measures.dedup();
+            counts.insert(owned_name.clone(), count);
+            items.push(MusicXmlSkippedElement {
+                name: owned_name,
+                count,
+                measures,
+            });
+        } else {
+            counts.insert(owned_name, count);
+        }
     }
     (counts, items)
 }
@@ -429,7 +438,11 @@ impl std::error::Error for MusicXmlError {}
 
 /// 解析 `.musicxml` 字节（**只读**，见模块文档的白名单与未实现清单）。
 pub fn parse_musicxml(bytes: &[u8]) -> Result<MusicXmlScore, MusicXmlError> {
-    parse_musicxml_with_report(bytes).map(|(score, _report)| score)
+    let text = core::str::from_utf8(bytes).map_err(|error| MusicXmlError::InvalidUtf8 {
+        offset: error.valid_up_to(),
+    })?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    Parser::<false>::new(text).run().map(|(score, _)| score)
 }
 
 /// 解析 `.musicxml` 字节，并一并返回**导入回执**（跳过元素 + 影响小节）。
@@ -440,7 +453,7 @@ pub fn parse_musicxml_with_report(
         offset: error.valid_up_to(),
     })?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    Parser::new(text).run()
+    Parser::<true>::new(text).run()
 }
 
 /// XML 的一次词法事件。
@@ -731,7 +744,7 @@ impl NoteBuilder {
 }
 
 /// 解析器状态机。
-struct Parser<'a> {
+struct Parser<'a, const COLLECT_REPORT: bool> {
     tokenizer: Tokenizer<'a>,
     stack: Vec<&'a str>,
     collect_text: bool,
@@ -779,9 +792,83 @@ struct Parser<'a> {
     current_measure_number: Option<&'a str>,
     current_measure_idx: Option<usize>,
     measures: Vec<MusicXmlMeasureRef>,
+    /// 当前 part 的惰性连音索引：`(end_tick, key, voice, staff) -> 升序音符下标`。
+    tie_end_index: BTreeMap<(u64, u8, u16, u16), TieIndexSlot>,
+    tie_indexed_up_to: usize,
 }
 
-impl<'a> Parser<'a> {
+/// 连音结束索引桶：单元素零堆分配，多元素保持升序以匹配逆序查找的最大下标。
+enum TieIndexSlot {
+    One(usize),
+    Many(Vec<usize>),
+}
+
+impl TieIndexSlot {
+    #[inline]
+    fn insert_sorted(&mut self, idx: usize) {
+        match self {
+            Self::One(existing) => {
+                let prev = *existing;
+                let vec = if prev <= idx {
+                    vec![prev, idx]
+                } else {
+                    vec![idx, prev]
+                };
+                *self = Self::Many(vec);
+            }
+            Self::Many(vec) => {
+                if vec.last().is_none_or(|&last| idx >= last) {
+                    vec.push(idx);
+                } else if let Err(pos) = vec.binary_search(&idx) {
+                    vec.insert(pos, idx);
+                }
+            }
+        }
+    }
+}
+
+fn insert_tie_index(
+    index: &mut BTreeMap<(u64, u8, u16, u16), TieIndexSlot>,
+    key: (u64, u8, u16, u16),
+    idx: usize,
+) {
+    match index.entry(key) {
+        std::collections::btree_map::Entry::Vacant(slot) => {
+            slot.insert(TieIndexSlot::One(idx));
+        }
+        std::collections::btree_map::Entry::Occupied(mut slot) => {
+            slot.get_mut().insert_sorted(idx);
+        }
+    }
+}
+
+fn pop_tie_index(
+    index: &mut BTreeMap<(u64, u8, u16, u16), TieIndexSlot>,
+    key: (u64, u8, u16, u16),
+) -> Option<usize> {
+    let std::collections::btree_map::Entry::Occupied(mut entry) = index.entry(key) else {
+        return None;
+    };
+    match entry.get_mut() {
+        TieIndexSlot::One(idx) => {
+            let idx = *idx;
+            entry.remove();
+            Some(idx)
+        }
+        TieIndexSlot::Many(vec) => {
+            let idx = vec.pop()?;
+            if vec.is_empty() {
+                entry.remove();
+            } else if vec.len() == 1 {
+                let remaining = vec[0];
+                *entry.get_mut() = TieIndexSlot::One(remaining);
+            }
+            Some(idx)
+        }
+    }
+}
+
+impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
     fn new(text: &'a str) -> Self {
         Self {
             tokenizer: Tokenizer::new(text),
@@ -821,6 +908,8 @@ impl<'a> Parser<'a> {
             current_measure_number: None,
             current_measure_idx: None,
             measures: Vec::new(),
+            tie_end_index: BTreeMap::new(),
+            tie_indexed_up_to: 0,
         }
     }
 
@@ -917,9 +1006,11 @@ impl<'a> Parser<'a> {
                 tempo.denominator_pow2,
             )
         });
-        let (ignored_elements, ignored_items) = finalize_skipped(self.ignored, &self.measures);
+        self.tempos.dedup();
+        let (ignored_elements, ignored_items) =
+            finalize_skipped(self.ignored, &self.measures, COLLECT_REPORT);
         let (unsupported_elements, unsupported_items) =
-            finalize_skipped(self.unsupported, &self.measures);
+            finalize_skipped(self.unsupported, &self.measures, COLLECT_REPORT);
         let report = MusicXmlImportReport {
             ignored: ignored_items,
             unsupported: unsupported_items,
@@ -965,6 +1056,8 @@ impl<'a> Parser<'a> {
                 self.transpose_chromatic = None;
                 self.transpose_octave_change = None;
                 self.transpose_semitones = 0;
+                self.tie_end_index.clear();
+                self.tie_indexed_up_to = 0;
             }
             "measure" => {
                 self.measure_seq = self.measure_seq.saturating_add(1);
@@ -1195,19 +1288,24 @@ impl<'a> Parser<'a> {
             }
             "alter" => {
                 let text = self.pending_str().trim();
-                let alter = text
-                    .parse::<f64>()
-                    .map_err(|_| MusicXmlError::InvalidNumber {
-                        element: "alter",
-                        text: text.to_owned(),
-                    })?;
-                if !alter.is_finite() || alter.fract() != 0.0 {
-                    return Err(MusicXmlError::UnsupportedAlter {
-                        text: text.to_owned(),
-                    });
-                }
+                let alter = if let Ok(v) = text.parse::<i32>() {
+                    v
+                } else {
+                    let parsed = text
+                        .parse::<f64>()
+                        .map_err(|_| MusicXmlError::InvalidNumber {
+                            element: "alter",
+                            text: text.to_owned(),
+                        })?;
+                    if !parsed.is_finite() || parsed.fract() != 0.0 {
+                        return Err(MusicXmlError::UnsupportedAlter {
+                            text: text.to_owned(),
+                        });
+                    }
+                    parsed as i32
+                };
                 if let Some(note) = self.note.as_mut() {
-                    note.alter = alter as i32;
+                    note.alter = alter;
                 }
             }
             "octave" => {
@@ -1313,16 +1411,75 @@ impl<'a> Parser<'a> {
             .ok_or(MusicXmlError::NoteOutsidePart)?;
         let end = tick_add(note.start_tick, duration)?;
         let mut merged = false;
-        if tie_stop
-            && let Some(existing) = part.notes.iter_mut().rev().find(|existing| {
-                existing.key == key
-                    && existing.voice == note.voice
-                    && existing.staff == note.staff
-                    && existing.end_tick() == note.start_tick
-            })
-        {
-            existing.duration_ticks = end - existing.start_tick;
-            merged = true;
+        if tie_stop {
+            if self.tie_indexed_up_to == 0 {
+                let tail_start = part.notes.len().saturating_sub(16);
+                if let Some(existing) = part.notes[tail_start..].iter_mut().rev().find(|existing| {
+                    existing.key == key
+                        && existing.voice == note.voice
+                        && existing.staff == note.staff
+                        && existing.end_tick() == note.start_tick
+                }) {
+                    existing.duration_ticks = end - existing.start_tick;
+                    merged = true;
+                } else if tail_start > 0 {
+                    for (idx, existing) in part.notes.iter().enumerate() {
+                        insert_tie_index(
+                            &mut self.tie_end_index,
+                            (
+                                existing.end_tick(),
+                                existing.key,
+                                existing.voice,
+                                existing.staff,
+                            ),
+                            idx,
+                        );
+                    }
+                    self.tie_indexed_up_to = part.notes.len();
+                    if let Some(idx) = pop_tie_index(
+                        &mut self.tie_end_index,
+                        (note.start_tick, key, note.voice, note.staff),
+                    ) {
+                        let existing = &mut part.notes[idx];
+                        existing.duration_ticks = end - existing.start_tick;
+                        insert_tie_index(
+                            &mut self.tie_end_index,
+                            (end, key, note.voice, note.staff),
+                            idx,
+                        );
+                        merged = true;
+                    }
+                }
+            } else {
+                while self.tie_indexed_up_to < part.notes.len() {
+                    let idx = self.tie_indexed_up_to;
+                    let existing = &part.notes[idx];
+                    insert_tie_index(
+                        &mut self.tie_end_index,
+                        (
+                            existing.end_tick(),
+                            existing.key,
+                            existing.voice,
+                            existing.staff,
+                        ),
+                        idx,
+                    );
+                    self.tie_indexed_up_to += 1;
+                }
+                if let Some(idx) = pop_tie_index(
+                    &mut self.tie_end_index,
+                    (note.start_tick, key, note.voice, note.staff),
+                ) {
+                    let existing = &mut part.notes[idx];
+                    existing.duration_ticks = end - existing.start_tick;
+                    insert_tie_index(
+                        &mut self.tie_end_index,
+                        (end, key, note.voice, note.staff),
+                        idx,
+                    );
+                    merged = true;
+                }
+            }
         }
         if !merged {
             part.notes.push(MusicXmlNote {
@@ -1426,10 +1583,15 @@ impl<'a> Parser<'a> {
 
     /// 登记一个白名单之外的元素，并记下它影响的小节。
     fn count_ignored(&mut self, name: &'a str) {
-        let m_idx = self.ensure_measure_idx();
+        let m_idx = if COLLECT_REPORT {
+            self.ensure_measure_idx()
+        } else {
+            None
+        };
         let entry = self.ignored.entry(name).or_insert((0, Vec::new()));
         entry.0 += 1;
-        if let Some(idx) = m_idx
+        if COLLECT_REPORT
+            && let Some(idx) = m_idx
             && entry.1.last() != Some(&idx)
         {
             entry.1.push(idx);
@@ -1438,21 +1600,24 @@ impl<'a> Parser<'a> {
 
     /// 登记一个"已知但未实现"的元素，并记下它影响的小节。
     fn count_unsupported(&mut self, name: &'a str) {
-        let m_idx = self.ensure_measure_idx();
+        let m_idx = if COLLECT_REPORT {
+            self.ensure_measure_idx()
+        } else {
+            None
+        };
         let entry = self.unsupported.entry(name).or_insert((0, Vec::new()));
         entry.0 += 1;
-        if let Some(idx) = m_idx
+        if COLLECT_REPORT
+            && let Some(idx) = m_idx
             && entry.1.last() != Some(&idx)
         {
             entry.1.push(idx);
         }
     }
 
-    /// 同一 tick 上内容相同的记录只保留一条。
+    /// 同一 tick 上内容相同的记录在 `run` 末尾排序后统一去重。
     fn push_tempo(&mut self, record: MidiTempo) {
-        if !self.tempos.contains(&record) {
-            self.tempos.push(record);
-        }
+        self.tempos.push(record);
     }
 
     fn parse_u64(&self, element: &'static str) -> Result<u64, MusicXmlError> {

@@ -560,21 +560,6 @@ fn search_haystacks() -> &'static [String] {
     })
 }
 
-/// ASCII 子串查找（对 UTF-8 输入安全：needle 是合法 UTF-8，匹配边界必然落在字符边界）。
-fn contains_ascii(haystack: &str, needle: &str) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    let haystack = haystack.as_bytes();
-    let needle = needle.as_bytes();
-    if needle.len() > haystack.len() {
-        return false;
-    }
-    haystack
-        .windows(needle.len())
-        .any(|window| window == needle)
-}
-
 impl GenreLibrary {
     /// 全部流派（按登记顺序）。
     #[must_use]
@@ -620,14 +605,11 @@ impl GenreLibrary {
     pub fn search(keyword: &str) -> Vec<&'static GenreRule> {
         let needle = keyword.trim().to_ascii_lowercase();
         let haystacks = search_haystacks();
-        Self::ids()
-            .into_iter()
-            .filter_map(Self::try_get)
-            .filter(|rule| {
-                library_index()
-                    .get(rule.id)
-                    .and_then(|&position| haystacks.get(position))
-                    .is_some_and(|haystack| contains_ascii(haystack, &needle))
+        library_index()
+            .values()
+            .filter_map(|&position| {
+                let haystack = haystacks.get(position)?;
+                haystack.contains(&needle).then(|| GENRES.get(position))?
             })
             .collect()
     }

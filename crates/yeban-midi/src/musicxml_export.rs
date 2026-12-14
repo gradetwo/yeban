@@ -1,8 +1,9 @@
 //! MusicXML（`.musicxml`）的**写出** MVP —— 与 [`crate::musicxml::parse_musicxml`] 同一份白名单口径。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use crate::midi::{DEFAULT_PPQ, MidiTempo};
 use crate::musicxml::{DEFAULT_VELOCITY, MusicXmlNote, MusicXmlPart};
@@ -436,15 +437,17 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
     }
     events.sort_by_key(|event| (event.tick, event.kind));
 
-    let mut part_ids: Vec<String> = Vec::new();
+    let mut part_ids: Vec<String> = Vec::with_capacity(score.parts.len().max(1));
+    let mut seen_part_ids: BTreeSet<String> = BTreeSet::new();
     for (index, part) in score.parts.iter().enumerate() {
         let mut id = part.id.trim().to_owned();
         if id.is_empty() {
             id = format!("P{}", index + 1);
         }
-        if part_ids.iter().any(|existing| existing == &id) {
+        if !seen_part_ids.insert(id.clone()) {
             report.count_unsupported("duplicate-part-id");
             id = format!("{id}-{}", index + 1);
+            seen_part_ids.insert(id.clone());
         }
         part_ids.push(id);
     }
@@ -561,32 +564,34 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
 
     /// T-FIX-2012513：在当前光标处写一条力度方向，并把 `last_velocity` 记为新值。
     fn emit_dynamics_direction(&mut self, xml: &mut String, velocity: u8) {
-        let mark = velocity_to_dynamic_mark(velocity);
-        let percent = (f64::from(velocity) / 127.0 * 100.0).clamp(1.0, 100.0);
+        static DYNAMICS_XML: OnceLock<[String; 256]> = OnceLock::new();
+        let table = DYNAMICS_XML.get_or_init(|| {
+            core::array::from_fn(|v| {
+                let mark = velocity_to_dynamic_mark(v as u8);
+                let percent = (f64::from(v as u8) / 127.0 * 100.0).clamp(1.0, 100.0);
+                format!(
+                    "<direction><direction-type><dynamics><{mark}/></dynamics></direction-type><sound dynamics=\"{percent:.6}\"/></direction>\n"
+                )
+            })
+        });
         self.ensure_measure(xml);
-        let _ = writeln!(
-            xml,
-            "<direction><direction-type><dynamics><{mark}/></dynamics></direction-type><sound dynamics=\"{percent:.6}\"/></direction>"
-        );
+        xml.push_str(&table[usize::from(velocity)]);
         self.last_velocity = velocity;
     }
 
     fn write_part(&mut self, xml: &mut String, notes: &[MusicXmlNote]) {
-        let mut ordered: Vec<MusicXmlNote> = notes
-            .iter()
-            .filter(|note| {
-                if note.duration_ticks == 0 {
-                    self.report.count_unsupported("zero-duration-note");
-                    return false;
-                }
-                if note.key > 127 {
-                    self.report.count_unsupported("pitch-out-of-range");
-                    return false;
-                }
-                true
-            })
-            .copied()
-            .collect();
+        let mut ordered: Vec<MusicXmlNote> = Vec::with_capacity(notes.len());
+        for &note in notes {
+            if note.duration_ticks == 0 {
+                self.report.count_unsupported("zero-duration-note");
+                continue;
+            }
+            if note.key > 127 {
+                self.report.count_unsupported("pitch-out-of-range");
+                continue;
+            }
+            ordered.push(note);
+        }
         ordered.sort_by_key(|note| note.sort_key());
 
         self.ensure_measure(xml);
@@ -796,21 +801,26 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
         voice: u16,
         staff: u16,
     ) {
+        static PITCH_XML: OnceLock<[String; 128]> = OnceLock::new();
+        let pitch_table = PITCH_XML.get_or_init(|| {
+            core::array::from_fn(|k| {
+                let (step, alter, octave) = pitch_parts(k as u8);
+                let mut s = String::with_capacity(56);
+                s.push_str("<pitch><step>");
+                s.push(step);
+                s.push_str("</step>");
+                if alter != 0 {
+                    s.push_str("<alter>1</alter>");
+                }
+                s.push_str("<octave>");
+                push_i32(&mut s, octave);
+                s.push_str("</octave></pitch><duration>");
+                s
+            })
+        });
         let duration = end.saturating_sub(start).max(1);
-        xml.push_str("<note>");
-        if chord {
-            xml.push_str("<chord/>");
-        }
-        let (step, alter, octave) = pitch_parts(note.key);
-        xml.push_str("<pitch><step>");
-        xml.push(step);
-        xml.push_str("</step>");
-        if alter != 0 {
-            xml.push_str("<alter>1</alter>");
-        }
-        xml.push_str("<octave>");
-        push_i32(xml, octave);
-        xml.push_str("</octave></pitch><duration>");
+        xml.push_str(if chord { "<note><chord/>" } else { "<note>" });
+        xml.push_str(&pitch_table[usize::from(note.key)]);
         push_u64(xml, duration);
         xml.push_str("</duration>");
         if tie_start {
@@ -819,11 +829,15 @@ impl<'r, 'e, 'a> PartWriter<'r, 'e, 'a> {
         if tie_stop {
             xml.push_str("<tie type=\"stop\"/>");
         }
-        xml.push_str("<voice>");
-        push_u64(xml, u64::from(voice));
-        xml.push_str("</voice><staff>");
-        push_u64(xml, u64::from(staff));
-        xml.push_str("</staff>");
+        if voice == 1 && staff == 1 {
+            xml.push_str("<voice>1</voice><staff>1</staff>");
+        } else {
+            xml.push_str("<voice>");
+            push_u64(xml, u64::from(voice));
+            xml.push_str("</voice><staff>");
+            push_u64(xml, u64::from(staff));
+            xml.push_str("</staff>");
+        }
         if tie_start || tie_stop {
             xml.push_str("<notations>");
             if tie_start {

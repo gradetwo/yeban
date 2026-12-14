@@ -1,7 +1,61 @@
 //! 采样率转换：`rubato` 的 sinc（多相）重采样封装 [ARCH-DSP-002]。
 
+use std::cell::RefCell;
+
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Async, FixedAsync, Resampler, SincInterpolationParameters, WindowFunction};
+
+const MAX_CACHED_RESAMPLERS: usize = 4;
+
+type ResamplerKey = (u32, u32, usize);
+type ResamplerPool = Vec<(ResamplerKey, Async<f32>)>;
+
+thread_local! {
+    /// 线程本地复用的 sinc 重采样器池：避免每次调用重建 129×256 抽头多相滤波器表。
+    /// `rubato::Async::reset()` 会将所有延迟线与状态复位到与 `new_sinc` 逐位一致的初态。
+    static RESAMPLER_POOL: RefCell<ResamplerPool> = const { RefCell::new(Vec::new()) };
+}
+
+fn take_or_build_resampler(
+    in_rate: u32,
+    out_rate: u32,
+    channels_usize: usize,
+) -> DecodeResult<Async<f32>> {
+    let key = (in_rate, out_rate, channels_usize);
+    let cached = RESAMPLER_POOL.with(|cell| {
+        let mut pool = cell.borrow_mut();
+        pool.iter()
+            .position(|(k, _)| *k == key)
+            .map(|idx| pool.remove(idx).1)
+    });
+    if let Some(mut resampler) = cached {
+        resampler.reset();
+        return Ok(resampler);
+    }
+    let ratio = f64::from(out_rate) / f64::from(in_rate);
+    let parameters = SincInterpolationParameters::new(256, WindowFunction::BlackmanHarris2);
+    Async::<f32>::new_sinc(
+        ratio,
+        MAX_RELATIVE_RATIO,
+        &parameters,
+        CHUNK_FRAMES,
+        channels_usize,
+        FixedAsync::Input,
+    )
+    .map_err(|err| DecodeError::ResamplerConfiguration {
+        detail: format!("{err:?}"),
+    })
+}
+
+fn return_resampler(in_rate: u32, out_rate: u32, channels_usize: usize, resampler: Async<f32>) {
+    RESAMPLER_POOL.with(|cell| {
+        let mut pool = cell.borrow_mut();
+        if pool.len() >= MAX_CACHED_RESAMPLERS {
+            pool.pop();
+        }
+        pool.insert(0, ((in_rate, out_rate, channels_usize), resampler));
+    });
+}
 
 use crate::asset::{DecodeFacts, DecodedAsset, PcmFormat};
 use crate::duration::Reconciliation;
@@ -78,19 +132,7 @@ pub fn resample_interleaved_with_budget(
         return Ok(samples.to_vec());
     }
 
-    let ratio = f64::from(out_rate) / f64::from(in_rate);
-    let parameters = SincInterpolationParameters::new(256, WindowFunction::BlackmanHarris2);
-    let mut resampler = Async::<f32>::new_sinc(
-        ratio,
-        MAX_RELATIVE_RATIO,
-        &parameters,
-        CHUNK_FRAMES,
-        channels_usize,
-        FixedAsync::Input,
-    )
-    .map_err(|err| DecodeError::ResamplerConfiguration {
-        detail: format!("{err:?}"),
-    })?;
+    let mut resampler = take_or_build_resampler(in_rate, out_rate, channels_usize)?;
 
     let needed_frames = resampler.process_all_needed_output_len(frames);
     let needed_samples = needed_frames
@@ -124,12 +166,13 @@ pub fn resample_interleaved_with_budget(
             .map_err(|err| DecodeError::Resampling {
                 detail: format!("output adapter: {err:?}"),
             })?;
-        let (_consumed, produced) = resampler
+        let result = resampler
             .process_all_into_buffer(&input, &mut out, frames, None)
             .map_err(|err| DecodeError::Resampling {
                 detail: format!("{err:?}"),
-            })?;
-        produced
+            });
+        return_resampler(in_rate, out_rate, channels_usize, resampler);
+        result?.1
     };
 
     let produced_samples = produced

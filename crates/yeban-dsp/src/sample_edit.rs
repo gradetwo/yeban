@@ -88,6 +88,14 @@ fn build_hann_window(n: usize) -> Vec<f32> {
         .collect()
 }
 
+/// 预计算并缓存标准 `MEASURE_WINDOW_SAMPLES` 点 Hann 窗，避免每次测基频重复调用 2048 次 `libm::cos`。
+fn default_hann_window() -> &'static [f32] {
+    static HANN_2048: std::sync::OnceLock<Vec<f32>> = std::sync::OnceLock::new();
+    HANN_2048
+        .get_or_init(|| build_hann_window(MEASURE_WINDOW_SAMPLES))
+        .as_slice()
+}
+
 /// 测量一个采样的基频：稳态窗＋逐窗跟踪＋中位数。
 #[must_use]
 pub fn measure_fundamental(samples: &[f32], sample_rate: f32) -> Option<FundamentalMeasurement> {
@@ -97,8 +105,8 @@ pub fn measure_fundamental(samples: &[f32], sample_rate: f32) -> Option<Fundamen
     let len = samples.len();
     let start = len / 5;
     let end = len * 4 / 5;
-    let hann = build_hann_window(MEASURE_WINDOW_SAMPLES);
-    let mut hann_dots = LagDotCache::new(&hann, 0, MEASURE_WINDOW_SAMPLES.saturating_sub(1));
+    let hann = default_hann_window();
+    let mut hann_dots = LagDotCache::new(hann, 0, MEASURE_WINDOW_SAMPLES.saturating_sub(1));
     let mut windowed = vec![0.0_f32; MEASURE_WINDOW_SAMPLES];
     let mut frequencies: Vec<f64> = Vec::new();
     let mut prev: Option<f32> = None;
@@ -107,7 +115,7 @@ pub fn measure_fundamental(samples: &[f32], sample_rate: f32) -> Option<Fundamen
         let window = &samples[pos..pos + MEASURE_WINDOW_SAMPLES];
         if let Some(period) = estimate_in_window_reused(
             window,
-            &hann,
+            hann,
             &mut hann_dots,
             &mut windowed,
             sample_rate,

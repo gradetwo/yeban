@@ -222,21 +222,31 @@ pub fn decode_mono_channel0(path: &Path, options: &DecodeOptions) -> DecodeResul
         hint.with_extension(ext);
         let asset = decode_source(Box::new(Cursor::new(bytes)), &hint, options)?;
         let channels = asset.channels().max(1);
-        let stride = usize::from(channels);
-        let pcm: Vec<f32> = asset.samples().iter().step_by(stride).copied().collect();
+        let sample_hz = asset.sample_rate();
+        let pcm = if channels == 1 {
+            asset.into_samples()
+        } else {
+            let stride = usize::from(channels);
+            asset.samples().iter().step_by(stride).copied().collect()
+        };
         return Ok(MonoSample {
             pcm,
-            sample_hz: asset.sample_rate(),
+            sample_hz,
             channels,
         });
     }
     let asset = decode_path(path, options)?;
     let channels = asset.channels().max(1);
-    let stride = usize::from(channels);
-    let pcm: Vec<f32> = asset.samples().iter().step_by(stride).copied().collect();
+    let sample_hz = asset.sample_rate();
+    let pcm = if channels == 1 {
+        asset.into_samples()
+    } else {
+        let stride = usize::from(channels);
+        asset.samples().iter().step_by(stride).copied().collect()
+    };
     Ok(MonoSample {
         pcm,
-        sample_hz: asset.sample_rate(),
+        sample_hz,
         channels,
     })
 }
@@ -708,7 +718,7 @@ impl<'s> StreamingDecoder<'s> {
             }
             buffer.copy_to_slice_interleaved(&mut self.packet_buf[..total]);
             if buffer_format.is_float()
-                && let Some(position) = self.packet_buf[..total].iter().position(|s| !s.is_finite())
+                && let Some(position) = first_non_finite_f32(&self.packet_buf[..total])
             {
                 let base = self.decoded_frames.saturating_mul(u64::from(channels));
                 let offset = base.saturating_add(u64::try_from(position).unwrap_or(u64::MAX));
@@ -1123,6 +1133,26 @@ fn parse_fast_wav_header(bytes: &[u8]) -> Option<FastWavHeader<'_>> {
     })
 }
 
+/// 向量化友好的非有限值检测：按 256 样本分块做无分支位运算归约，仅命中异常块时定位首个下标。
+#[inline]
+fn first_non_finite_f32(samples: &[f32]) -> Option<usize> {
+    const EXP_MASK: u32 = 0x7f80_0000;
+    for (chunk_idx, chunk) in samples.chunks(256).enumerate() {
+        let mut bad = false;
+        for &s in chunk {
+            bad |= (s.to_bits() & EXP_MASK) == EXP_MASK;
+        }
+        if bad {
+            let base = chunk_idx * 256;
+            return chunk
+                .iter()
+                .position(|s| !s.is_finite())
+                .map(|pos| base + pos);
+        }
+    }
+    None
+}
+
 /// 校验快速 WAV 头的预算闸门，返回总交织样本数。
 fn check_fast_wav_budget(
     header: &FastWavHeader<'_>,
@@ -1208,21 +1238,18 @@ fn try_decode_fast_wav_bytes(
         }
         PcmFormat::F32 => {
             let (chunks, _) = header.data.as_chunks::<4>();
-            let per_frame = u64::from(header.channels).max(1);
-            for (index, &c) in chunks.iter().enumerate() {
-                let value = f32::from_le_bytes(c);
-                if !value.is_finite() {
-                    let offset = u64::try_from(index).unwrap_or(u64::MAX);
-                    return Err(DecodeError::Malformed {
-                        detail: format!(
-                            "decoded float sample {offset} is not finite (NaN or ±inf): frame {} \
-                             channel {}; a non-finite sample would poison every downstream stage",
-                            offset / per_frame,
-                            offset % per_frame
-                        ),
-                    });
-                }
-                samples.push(value);
+            samples.extend(chunks.iter().map(|&c| f32::from_le_bytes(c)));
+            if let Some(index) = first_non_finite_f32(&samples) {
+                let per_frame = u64::from(header.channels).max(1);
+                let offset = u64::try_from(index).unwrap_or(u64::MAX);
+                return Err(DecodeError::Malformed {
+                    detail: format!(
+                        "decoded float sample {offset} is not finite (NaN or ±inf): frame {} \
+                         channel {}; a non-finite sample would poison every downstream stage",
+                        offset / per_frame,
+                        offset % per_frame
+                    ),
+                });
             }
         }
         _ => return Ok(None),
