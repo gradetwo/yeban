@@ -113,16 +113,15 @@ fn call_tool(
     {
         return Err(format!("{name} returned tool error: {result}"));
     }
-    if let Some(text) = result
+    if let Some(parsed) = result
         .get("content")
         .and_then(Value::as_array)
         .and_then(|arr| arr.first())
         .and_then(|c| c.get("text"))
         .and_then(Value::as_str)
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
     {
-        if let Ok(parsed) = serde_json::from_str::<Value>(text) {
-            return Ok(parsed);
-        }
+        return Ok(parsed);
     }
     if let Some(sc) = result.get("structuredContent") {
         return Ok(sc.clone());
@@ -174,19 +173,19 @@ fn measure_wav_stereo(path: &std::path::Path) -> Option<WavMetrics> {
     let mut samples = Vec::new();
     match (audio_fmt, bits_per_sample) {
         (1, 24) => {
-            for ch in data.chunks_exact(3) {
+            for ch in data.as_chunks::<3>().0 {
                 let raw = ((ch[2] as i8 as i32) << 16) | ((ch[1] as i32) << 8) | (ch[0] as i32);
                 samples.push((raw as f64) / 8_388_608.0);
             }
         }
         (1, 16) => {
-            for ch in data.chunks_exact(2) {
+            for ch in data.as_chunks::<2>().0 {
                 let raw = i16::from_le_bytes([ch[0], ch[1]]);
                 samples.push((raw as f64) / 32_768.0);
             }
         }
         (3, 32) => {
-            for ch in data.chunks_exact(4) {
+            for ch in data.as_chunks::<4>().0 {
                 samples.push(f32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]) as f64);
             }
         }
@@ -282,11 +281,7 @@ fn audition_notes_for(preset: &Preset) -> Vec<Value> {
 
     // Drums / Body percussion
     if inst.contains("drums") || inst.contains("body-percussion") {
-        let (k, s, h, o) = if inst == "body-percussion" {
-            (36, 38, 42, 46)
-        } else {
-            (36, 38, 42, 46)
-        };
+        let (k, s, h, o) = (36, 38, 42, 46);
         let mut v = Vec::new();
         for bar in 0..2u64 {
             let b = bar * 1920;
