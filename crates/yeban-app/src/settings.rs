@@ -2006,9 +2006,28 @@ pub fn record_recent_project(path: &std::path::Path, opened_at_unix_ms: u64) {
 }
 
 /// 异步记录最近打开工程：避免 UI 线程执行 `canonicalize` + 全量最近工程 `stat` 清理 + 写盘。
+///
+/// T-FIX-2019600：入队时同步更新内存缓存（与 `enqueue_settings_save_inner` 同口径），
+/// 本会话 `load()` 立即可见；落盘仍走后台串行队列，退出前由
+/// [`flush_settings_saves`] 保证排空，关闭不再丢弃已排队的记录。
 pub fn record_recent_project_async(path: &std::path::Path, opened_at_unix_ms: u64) {
+    record_recent_project_async_at(&settings_path(), path, opened_at_unix_ms);
+}
+
+fn record_recent_project_async_at(
+    settings_file: &Path,
+    path: &std::path::Path,
+    opened_at_unix_ms: u64,
+) {
+    if let Ok(mut slot) = SETTINGS_CACHE.lock()
+        && let Some(cached) = slot.as_mut()
+        && cached.path == settings_file
+    {
+        cached.settings.recent_projects =
+            touch_recent_project(&cached.settings.recent_projects, path, opened_at_unix_ms);
+    }
     let owned_path = path.to_path_buf();
-    let settings_file = settings_path();
+    let settings_file = settings_file.to_path_buf();
     let job: SettingsSaveJob = Box::new(move || {
         if let Err(error) = update_at_inner(&settings_file, true, |settings| {
             settings.recent_projects =
@@ -2019,6 +2038,26 @@ pub fn record_recent_project_async(path: &std::path::Path, opened_at_unix_ms: u6
     });
     if let Err(std::sync::mpsc::SendError(fallback_job)) = settings_save_tx().send(job) {
         fallback_job();
+    }
+}
+
+/// 退出前排空后台设置落盘队列（T-FIX-2019600）：屏障任务排在所有已入队任务之后，
+/// 收到回执即证明此前任务全部落盘。等待有界；超时/队列已死响亮报错，绝不静默。
+/// ⛔ 不得在设置落盘线程自身调用（会等自己）。
+pub fn flush_settings_saves() {
+    let (ack_tx, ack_rx) = std::sync::mpsc::channel::<()>();
+    let job: SettingsSaveJob = Box::new(move || {
+        let _ = ack_tx.send(());
+    });
+    if settings_save_tx().send(job).is_err() {
+        eprintln!("[yeban-app] 设置落盘队列已停止，退出前无法确认异步设置已落盘");
+        return;
+    }
+    if ack_rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .is_err()
+    {
+        eprintln!("[yeban-app] 等待异步设置落盘超时（5 秒），部分设置可能未落盘");
     }
 }
 
@@ -2976,6 +3015,37 @@ mod tests {
             "英文告警须同义"
         );
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// T-FIX-2019600：异步记录最近工程（中文+空格路径）后退出前 flush，
+    /// `recent_projects` 必须已落盘且重启读回列出该工程；无 flush 时排队任务
+    /// 会随进程退出被丢弃（真机 F5：settings.json 无 recent_projects 字段）。
+    #[test]
+    fn async_recent_record_flushes_to_disk() {
+        let settings_file = temp_settings_path("recent-flush");
+        let dir = std::env::temp_dir().join(format!("yeban-recent-flush-{}", std::process::id()));
+        let project_dir = dir.join("测试 目录");
+        std::fs::create_dir_all(&project_dir).expect("建中文目录");
+        let project = project_dir.join("夜半 工程.yeban");
+        std::fs::write(&project, b"{}").expect("写工程文件");
+        record_recent_project_async_at(&settings_file, &project, 1_700_000_000_000);
+        flush_settings_saves();
+        let text = std::fs::read_to_string(&settings_file).expect("设置文件应已落盘");
+        assert!(
+            text.contains("\"recent_projects\""),
+            "flush 后 settings.json 须含 recent_projects：{text}"
+        );
+        let loaded = load_from(&settings_file);
+        assert_eq!(loaded.recent_projects.len(), 1, "重启读回须列出该工程");
+        assert_eq!(
+            loaded.recent_projects[0]
+                .path
+                .file_name()
+                .and_then(|n| n.to_str()),
+            Some("夜半 工程.yeban")
+        );
+        let _ = std::fs::remove_file(&settings_file);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// T-FIX-2018303 漂移守卫：写盘侧新增的顶层键必须同步进 `SETTINGS_KNOWN_KEYS`，

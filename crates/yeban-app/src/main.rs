@@ -1383,6 +1383,9 @@ fn run_gui(
     match slint::ComponentHandle::run(&ui) {
         Ok(()) => {
             let _ = host::finish_recording_before_exit(&ui);
+            // T-FIX-2019600：先排空异步设置落盘（最近工程记录等），再同步写布局；
+            // 否则进程退出会杀掉落盘线程，排队中的记录静默丢失。
+            yeban_app::settings::flush_settings_saves();
             host::save_window_layout(&ui);
             // T-FIX-2017405: 等在途写完成后再清理，失败合并为单条词表消息。
             if let Some(path) = yeban_app::autosave::current_target() {
