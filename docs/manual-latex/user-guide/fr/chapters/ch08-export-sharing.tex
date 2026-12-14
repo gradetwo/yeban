@@ -289,7 +289,7 @@ Chaque stem rend la contribution réelle de la piste source au bus principal (y 
 
 L'exportation s'exécute sur un thread d'arrière-plan, donc l'interface reste réactive ; une fois terminée,
 le message d'état indique combien de stems ont été exportés, combien ont été ignorés, et le répertoire de sortie.
-Chaque stem est un WAV 32 bits flottant à la fréquence d'échantillonnage du projet, avec un préfixe numérique
+Le message de fin n'apparaît que dans la fenêtre de l'application, et le message de succès disparaît automatiquement après environ 4 secondes ; si la fenêtre est réduite ou n'est pas au premier plan, il n'y a ni notification système ni rappel dans la barre des tâches, donc au retour dans la fenêtre il faut se fier à la ligne d'état permanente pour les nombres, les ignorés et le répertoire de sortie. Chaque stem est un WAV 32 bits flottant à la fréquence d'échantillonnage du projet, avec un préfixe numérique
 dans le nom de fichier ; un index \texttt{stems-manifest.json} est écrit dans le répertoire de sortie,
 consignant pour chaque fichier l'identité de la piste, le nom de fichier, le nombre d'octets et le hachage.
 

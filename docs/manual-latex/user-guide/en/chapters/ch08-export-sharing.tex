@@ -289,7 +289,7 @@ Each stem renders that source track's actual contribution to the master bus (inc
 
 Export runs on a background thread so the interface stays responsive; when it finishes
 the status message reports how many stems were written, how many skipped and where.
-Each stem is a 32-bit Float WAV at the project's sample rate, with a numbered filename
+The completion prompt appears only inside the app window, and the success prompt disappears automatically after about 4 seconds; when the window is minimized or not in the foreground there is no system notification or taskbar reminder, so on returning to the window rely on the persistent status line for the counts, skips and output directory. Each stem is a 32-bit Float WAV at the project's sample rate, with a numbered filename
 prefix; a \texttt{stems-manifest.json} index in the output directory records each
 file's track identity, name, byte count and hash.
 

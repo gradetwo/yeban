@@ -289,7 +289,7 @@ Cada stem renderiza a contribuição real da faixa de origem para o master bus (
 
 A exportação roda em uma thread em segundo plano para que a interface continue responsiva;
 quando termina, a mensagem de status informa quantos stems foram gravados, quantos
-ignorados e onde. Cada stem é um WAV Float de 32 bits na taxa de amostragem do projeto, com
+ignorados e onde. O aviso de conclusão aparece apenas dentro da janela do aplicativo, e o aviso de sucesso desaparece automaticamente após cerca de 4 segundos; se a janela estiver minimizada ou fora do primeiro plano, não há notificação do sistema nem lembrete na barra de tarefas, portanto, ao voltar à janela, vale a linha de status permanente para as quantidades, os ignorados e o diretório de saída. Cada stem é um WAV Float de 32 bits na taxa de amostragem do projeto, com
 um prefixo numérico no nome do arquivo; um índice \texttt{stems-manifest.json} no diretório
 de saída registra a identidade da faixa, o nome, a contagem de bytes e o hash de cada arquivo.
 

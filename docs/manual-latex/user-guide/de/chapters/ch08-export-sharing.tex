@@ -278,7 +278,7 @@ Jeder Stem rendert den tatsächlichen Beitrag der Quellspur zum Master-Bus (eins
 
 Der Export läuft in einem Hintergrundthread, damit die Oberfläche responsiv
 bleibt; nach Abschluss meldet die Statusmeldung, wie viele Stems geschrieben,
-wie viele übersprungen wurden und wohin. Jeder Stem ist eine 32-Bit-Float-WAV-Datei
+wie viele übersprungen wurden und wohin. Der Abschlusshinweis erscheint nur im App-Fenster, und der Erfolgshinweis verschwindet nach etwa 4 Sekunden automatisch; ist das Fenster minimiert oder nicht im Vordergrund, gibt es keine Systembenachrichtigung und keine Erinnerung in der Taskleiste, sodass nach der Rückkehr ins Fenster die dauerhafte Statuszeile mit Anzahl, übersprungenen Stems und Ausgabeverzeichnis maßgeblich ist. Jeder Stem ist eine 32-Bit-Float-WAV-Datei
 mit der Abtastrate des Projekts und einem nummerierten Dateinamenpräfix; ein
 \texttt{stems-manifest.json}-Index im Ausgabeverzeichnis zeichnet Spur-Identität,
 Namen, Byteanzahl und Hash jeder Datei auf.
