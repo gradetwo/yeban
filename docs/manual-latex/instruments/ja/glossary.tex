@@ -23,10 +23,10 @@
   \item[ARA（Audio Random Access）] プラグインがオーディオ波形全体にランダムアクセスし、トラック内解析やオフラインレンダリングを行える拡張規格。
   \item[PDC（プラグイン遅延補正）] 各プラグインが報告する \texttt{latency\_samples} に基づいてトラック間のタイムライン整列を自動補正する仕組み。
   \item[スライス（slice）] スライスポイントで切り分けられ、独立したリージョンとして再生できるオーディオの断片。
-  \item[スライスポイント（slice point）] サンプルを切る時間位置。多くはオンセットに置かれる。
+  \item[スライスポイント（slice point）] サンプルを切る時間位置。多くはオンセットに置かれる。位置はオンセット検出、または \texttt{--slice-cuts} で明示指定する。
   \item[オンセット（onset）] 検出された音や打撃の開始位置。トランジェント位置の近似。
   \item[トランジェント（transient）] 音の冒頭にある短く急峻なレベル上昇。
-  \item[トリガー（trigger）] サンプルやノートの再生を開始するイベント。
+  \item[トリガー（trigger）] サンプルやノートの再生を開始するイベント。SFZ では \texttt{attack}、\texttt{release}、\texttt{release\_key}、\texttt{first}、\texttt{legato}。
   \item[チョーク（choke）] 別のサンプル（閉じたハイハットなど）がトリガーされたときに、鳴っているサンプルを止めること。
-  \item[ワンショット（one-shot）] ループせず、トリガーごとに一度だけ最後まで再生されるサンプル。
+  \item[ワンショット（one-shot）] ループせず、トリガーごとに一度だけ最後まで再生されるサンプル。\texttt{loop\_mode=one\_shot} に対応。
 \end{description}

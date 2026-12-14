@@ -23,10 +23,10 @@
   \item[ARA (Audio Random Access)] Extensão que permite aos plug-ins acesso aleatório às formas de onda de áudio completas para análise na faixa e renderização offline.
   \item[PDC (Compensação de Atraso de Plug-ins)] Alinhamento automático da linha do tempo entre faixas com base na latência \texttt{latency\_samples} informada por cada plug-in.
   \item[Fatia (slice)] Um fragmento de áudio separado por um ponto de corte, reproduzível como região própria.
-  \item[Ponto de corte (slice point)] A posição no tempo onde uma amostra é cortada, muitas vezes em um onset.
+  \item[Ponto de corte (slice point)] A posição no tempo onde uma amostra é cortada, muitas vezes em um onset; as posições são detectadas por onsets ou definidas com \texttt{--slice-cuts}.
   \item[Onset] O início detectado de um som ou batida, como aproximação da posição do transiente.
   \item[Transiente (transient)] A subida breve e acentuada de nível no início de um som.
-  \item[Disparo (trigger)] Um evento que inicia a reprodução de uma amostra ou nota.
+  \item[Disparo (trigger)] Um evento que inicia a reprodução de uma amostra ou nota; para SFZ: \texttt{attack}, \texttt{release}, \texttt{release\_key}, \texttt{first} ou \texttt{legato}.
   \item[Choke] Parar uma amostra que está soando quando outra é disparada (por exemplo, um chimbal fechado).
-  \item[One-shot] Uma amostra reproduzida uma vez por completo a cada disparo, em vez de repetir em loop.
+  \item[One-shot] Uma amostra reproduzida uma vez por completo a cada disparo, em vez de repetir em loop; corresponde a \texttt{loop\_mode=one\_shot}.
 \end{description}
