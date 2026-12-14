@@ -28,7 +28,7 @@ Das Spurmenü bietet drei Erstellungseinträge:
   \item \textbf{Neue Aux-Bus-Spur}: empfängt Sends\index{Aux-Bus} von anderen Spuren zum Summieren und zur Gruppenbearbeitung.
 \end{itemize}
 
-Die beiden Anlagewege sind unterschiedlich beschriftet: das Spurnmenü sagt „+ Neue Aux-Send-Spur“, das obere Menü „+ Neue Aux-Bus-Spur“, und beide legen dieselbe 	exttt{AuxReturn}-Spur an; der Mixing-Band nennt sie Aux-Bus-Spur, dieses Kapitel Aux-Return-Spur.
+Die beiden Anlagewege sind unterschiedlich beschriftet: das Spurnmenü sagt „+ Neue Aux-Send-Spur“, das obere Menü „+ Neue Aux-Bus-Spur“, und beide legen dieselbe \texttt{AuxReturn}-Spur an; der Mixing-Band nennt sie Aux-Bus-Spur, dieses Kapitel Aux-Return-Spur.
 
 Das Modell hat außerdem eine eingebaute Master-Bus-Spur (\texttt{TrackKind::Master}). Es gibt genau einen
 Master-Bus: Er wird nicht als Erstellungseintrag angeboten, das Menü hat keinen Eintrag dafür, und \texttt{addTrack}
@@ -112,7 +112,7 @@ Eine Ordnerspur ist selbst eine MIDI-Spur, kein reiner Behälter: Eine neu erste
 
 Gruppierung und Einklappen haben keine MCP-Schreibfläche: MCP bietet keine Operation zum Setzen eines Elternteils oder eines eingeklappten Zustands (Farbe lässt sich mit \texttt{setTrackColor} schreiben, \texttt{null} löscht sie; siehe Unterabschnitt Spurfarben), Gruppierung geht also nur in der Oberfläche. Das Verbergen durch Einklappen wirkt nur in der Arrangement-Ansicht: Jeder eingeklappte Vorfahr verbirgt die Zeilen aller Nachfolgespuren (\texttt{track\_hidden\_by\_folder} in \texttt{crates/yeban-app/src/bridge.rs}), aber Mixer und Session-Ansicht verbergen nicht synchron, verborgene Spuren stehen dort weiter in der Liste. Verbergen heißt nur, dass die Arrangement-Ansicht die Zeile nicht zeichnet; Clips, Automation und Klang bleiben unberührt, und die Spur bleibt über Mixer, Session-Ansicht oder andere Einstiege editierbar.
 
-Im Standardnamen \texttt{Folder N} ist N die Zahl der vorhandenen MIDI-Spuren plus eins (\texttt{new\_track\_name}), kein fester Name \texttt{Folder}. Eine neue Ordnerspur hat standardmäßig kein Instrument (nur eine gewöhnliche neue MIDI-Spur erhält automatisch ein eingebautes Instrument); sie klingt erst nach manuellem Einfügen eines Instruments, kann aber Clips und Geräte aufnehmen. Ablehnungen: Ohne ausgewählte Spur wird das Erstellen einer Ordnerspur laut abgelehnt und nichts angelegt; bei einer Wurzelspur ist Herausverschieben ein stiller No-op (der Elternteil ist schon die Wurzel, nichts ändert sich und es gibt keine Fehlermeldung).
+Im Standardnamen \texttt{Folder N} ist N die Zahl der vorhandenen Ordnerspuren mit Standardnamen (\texttt{Folder} oder \texttt{Folder <Zahl>}) plus eins (\texttt{new\_track\_name}); gewöhnliche MIDI-Spuren nehmen an der Ordnernummerierung nicht teil: Bei 3 vorhandenen gewöhnlichen MIDI-Spuren ist die erste Ordnerspur \texttt{Folder 1}, nicht \texttt{Folder 4}; Ordnerspuren mit Standardnamen belegen umgekehrt auch keine gewöhnlichen MIDI-Nummern. Eine neue Ordnerspur hat standardmäßig kein Instrument (nur eine gewöhnliche neue MIDI-Spur erhält automatisch ein eingebautes Instrument); sie klingt erst nach manuellem Einfügen eines Instruments, kann aber Clips und Geräte aufnehmen. Ablehnungen: Ohne ausgewählte Spur wird das Erstellen einer Ordnerspur laut abgelehnt und nichts angelegt; bei einer Wurzelspur ist Herausverschieben ein stiller No-op (der Elternteil ist schon die Wurzel, nichts ändert sich und es gibt keine Fehlermeldung).
 
 \section{Clips erstellen, verschieben, kopieren und teilen}
 

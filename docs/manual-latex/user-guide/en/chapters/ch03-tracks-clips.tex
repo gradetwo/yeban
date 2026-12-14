@@ -27,7 +27,7 @@ The Track menu offers three creation entries:
   \item \textbf{New Aux Bus Track}: receives sends from other tracks for summing and group processing.
 \end{itemize}
 
-The two creation entries are worded differently: the track menu says ``+ New Aux Send Track, the top menu says ``+ New Aux Bus Track, and both create the same 	exttt{AuxReturn} track; the mixing volume calls it an aux bus track, this chapter calls it an aux return track.
+The two creation entries are worded differently: the track menu says ``+ New Aux Send Track'', the top menu says ``+ New Aux Bus Track'', and both create the same \texttt{AuxReturn} track; the mixing volume calls it an aux bus track, this chapter calls it an aux return track.
 
 The model also has a built-in master bus track (\texttt{TrackKind::Master}). There is exactly one master bus in the
 system: it is not offered as a creation entry, the menu has no entry for it, and MCP \texttt{addTrack} with
@@ -113,7 +113,7 @@ A folder track is itself a MIDI track, not a pure container: a newly created fol
 
 Grouping and folding have no MCP write surface: MCP offers no operation to set a parent or a collapsed state (color can be written with \texttt{setTrackColor}, \texttt{null} clears it; see the track colors subsection), so grouping is GUI-only. Collapse hiding applies to the arrangement area only: any collapsed ancestor hides the rows of all its descendant tracks (\texttt{track\_hidden\_by\_folder} in \texttt{crates/yeban-app/src/bridge.rs}), but the mixer and the session view do not hide in sync, and hidden tracks are still listed there. Hiding only means the arrangement area does not draw the row; clips, automation and sound are unaffected, and the track remains editable through the mixer, the session view, or other entries.
 
-In the default name \texttt{Folder N}, N is the existing MIDI track count plus one (\texttt{new\_track\_name}), not the fixed name \texttt{Folder}. A newly created folder track has no instrument by default (only an ordinary new MIDI track gets a built-in instrument automatically); it sounds only after an instrument is inserted manually, though it can hold clips and devices. Rejections: with no track selected, creating a folder track is rejected loudly and nothing is created; on a root track, moving out of the current folder is a silent no-op (the parent is already the root, nothing changes and no error is reported).
+In the default name \texttt{Folder N}, N is the existing default-named folder track (\texttt{Folder} or \texttt{Folder <number>}) count plus one (\texttt{new\_track\_name}); ordinary MIDI tracks do not take part in folder numbering: with 3 ordinary MIDI tracks already present the first folder track is \texttt{Folder 1}, not \texttt{Folder 4}; default-named folder tracks likewise do not occupy ordinary MIDI numbers. A newly created folder track has no instrument by default (only an ordinary new MIDI track gets a built-in instrument automatically); it sounds only after an instrument is inserted manually, though it can hold clips and devices. Rejections: with no track selected, creating a folder track is rejected loudly and nothing is created; on a root track, moving out of the current folder is a silent no-op (the parent is already the root, nothing changes and no error is reported).
 
 \section{Create, Move, Copy and Split Clips}
 
