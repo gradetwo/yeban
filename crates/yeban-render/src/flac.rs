@@ -468,7 +468,7 @@ fn compute_fixed_residuals_zigzag(samples: &[i32], order: usize, out: &mut Vec<u
                 *dst = u;
             }
         }
-        _ => unreachable!(),
+        _ => unreachable!("FIXED 预测阶数由调用方收敛为 0..=4，实得 {order}"),
     }
     (max_u, sum_u)
 }

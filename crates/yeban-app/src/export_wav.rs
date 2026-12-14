@@ -2173,7 +2173,9 @@ fn write_interleaved_wav_to_target_with_adm(
                 ExportContainer::Bw64 => {
                     write_bw64_to_target(target, &format, &buffer, samples.len(), channels, adm)?
                 }
-                _ => unreachable!(),
+                _ => {
+                    unreachable!("外层 match 已把容器收敛为 Wav/Bw64，Flac/Mp3/Ogg 不会进入此分支")
+                }
             };
             (format.bits_per_sample, durability)
         }

@@ -633,7 +633,7 @@ fn emit_edited_sfz(plan: &SfzPlan, rows: &[SampleRow], out_path: &Path) -> Resul
                     LoopMode::OneShot => "one_shot",
                     LoopMode::LoopContinuous => "loop_continuous",
                     LoopMode::LoopSustain => "loop_sustain",
-                    LoopMode::NoLoop => unreachable!(),
+                    LoopMode::NoLoop => unreachable!("NoLoop 已被外层 matches! 排除"),
                 };
                 text.push_str(&format!("loop_mode={mode}\n"));
                 text.push_str(&format!("loop_start={}\n", region.loop_start));

@@ -477,7 +477,7 @@ impl VoiceFilter {
                 VoiceFilterKind::Bandpass2pSv => first.sv_coeffs(sample_rate, freq, q, 2),
                 VoiceFilterKind::Bandreject2pSv => first.sv_coeffs(sample_rate, freq, q, 3),
                 VoiceFilterKind::Comb => first.comb_resonator(sample_rate, freq, q * 4.0),
-                VoiceFilterKind::Pink => unreachable!(),
+                VoiceFilterKind::Pink => unreachable!("Pink 已走上方粉红噪声专用分支"),
             }
             let template = filter.sections[0];
             for section in filter.sections.iter_mut().take(sections).skip(1) {

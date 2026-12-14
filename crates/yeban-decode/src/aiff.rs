@@ -242,7 +242,9 @@ pub fn decode_aiff_bytes(bytes: &[u8], options: &DecodeOptions) -> DecodeResult<
             .iter()
             .map(|&b| (f64::from(i32::from_be_bytes(b)) / 2_147_483_648.0) as f32)
             .collect(),
-        _ => unreachable!(),
+        _ => unreachable!(
+            "bytes_per_sample 由 bits 8/16/24/32 收敛为 1..=4，实得 {bytes_per_sample}"
+        ),
     };
 
     let duration = reconcile(
@@ -348,7 +350,9 @@ pub(crate) fn decode_aiff_mono_ch0(
                 pcm.push((f64::from(raw) / 2_147_483_648.0) as f32);
             }
         }
-        _ => unreachable!(),
+        _ => unreachable!(
+            "bytes_per_sample 由 bits 8/16/24/32 收敛为 1..=4，实得 {bytes_per_sample}"
+        ),
     }
     Ok(crate::decode::MonoSample {
         pcm,
