@@ -41,7 +41,10 @@ pub struct MultibandCompParams {
     /// 独奏频段：`0` = 全部，`1` = 仅低频，`2` = 仅中频，`3` = 仅高频。
     pub solo_band: u8,
     /// 外部侧链仅触发低频段开关：`true` = 仅低频段受外部侧链键控（经典底鼓→贝斯），`false` = 三段均由外部侧链触发。
+    /// 当 `sidechain_band_mask` 显式设为非 0 位掩码时，以 `sidechain_band_mask` 为准。
     pub sidechain_low_only: bool,
+    /// 外部侧链分频段位掩码（`0` = 跟随 `sidechain_low_only`；bit0=低频 `1`，bit1=中频 `2`，bit2=高频 `4`，`7`=全三段）。
+    pub sidechain_band_mask: u8,
 }
 
 impl MultibandCompParams {
@@ -63,7 +66,21 @@ impl MultibandCompParams {
         mix: 1.0,
         solo_band: 0,
         sidechain_low_only: true,
+        sidechain_band_mask: 0,
     };
+
+    /// 返回最终生效的外部侧链频段位掩码（bit0=低，bit1=中，bit2=高）。
+    #[must_use]
+    pub const fn effective_sidechain_band_mask(self) -> u8 {
+        let masked = self.sidechain_band_mask & 0b111;
+        if masked != 0 {
+            masked
+        } else if self.sidechain_low_only {
+            0b001
+        } else {
+            0b111
+        }
+    }
 
     /// 钳制到合法范围并保证 `high_crossover_hz >= low_crossover_hz * 1.5`。
     #[must_use]
@@ -92,6 +109,7 @@ impl MultibandCompParams {
             mix: clamp_finite(self.mix, 0.0, 1.0, 1.0),
             solo_band: self.solo_band.min(3),
             sidechain_low_only: self.sidechain_low_only,
+            sidechain_band_mask: self.sidechain_band_mask & 0b111,
         }
     }
 
@@ -342,12 +360,12 @@ impl MultibandComp {
 
     /// 原地处理立体声块（自检测模式）。
     pub fn process_stereo(&mut self, left: &mut [f32], right: &mut [f32]) {
-        self.process_stereo_inner(left, right, None, false);
+        self.process_stereo_inner(left, right, None, 0);
     }
 
     /// 原地处理立体声块，并使用外部侧链键控信号驱动包络检测（零堆分配）。
-    /// - `sidechain_low_only = true`：仅低频段由外部侧链触发（经典底鼓→贝斯低频闪避），中/高频段仍自检测；
-    /// - `sidechain_low_only = false`：三段均由外部侧链触发。
+    /// - 若 `params.sidechain_band_mask != 0`，按位掩码选频段（bit0=低，bit1=中，bit2=高）；
+    /// - 否则按 `sidechain_low_only`（`true` = 仅低频段，`false` = 全三段）。
     pub fn process_stereo_with_key(
         &mut self,
         left: &mut [f32],
@@ -356,7 +374,26 @@ impl MultibandComp {
         key_r: &[f32],
         sidechain_low_only: bool,
     ) {
-        self.process_stereo_inner(left, right, Some((key_l, key_r)), sidechain_low_only);
+        let mask = if (self.params.sidechain_band_mask & 0b111) != 0 {
+            self.params.sidechain_band_mask & 0b111
+        } else if sidechain_low_only {
+            0b001
+        } else {
+            0b111
+        };
+        self.process_stereo_inner(left, right, Some((key_l, key_r)), mask);
+    }
+
+    /// 原地处理立体声块，并使用显式频段位掩码 `band_mask`（bit0=低，bit1=中，bit2=高）驱动外部侧链键控。
+    pub fn process_stereo_with_key_mask(
+        &mut self,
+        left: &mut [f32],
+        right: &mut [f32],
+        key_l: &[f32],
+        key_r: &[f32],
+        band_mask: u8,
+    ) {
+        self.process_stereo_inner(left, right, Some((key_l, key_r)), band_mask & 0b111);
     }
 
     fn process_stereo_inner(
@@ -364,7 +401,7 @@ impl MultibandComp {
         left: &mut [f32],
         right: &mut [f32],
         key: Option<(&[f32], &[f32])>,
-        sidechain_low_only: bool,
+        band_mask: u8,
     ) {
         if !self.params.is_active() {
             self.band_gr_db = [0.0; 3];
@@ -433,7 +470,7 @@ impl MultibandComp {
             for b in 0..3 {
                 let (bl, br) = bands[b];
                 let det = match key_peak {
-                    Some(kp) if !sidechain_low_only || b == 0 => kp,
+                    Some(kp) if (band_mask & (1 << b)) != 0 => kp,
                     _ => bl.abs().max(br.abs()),
                 };
                 let c = if det > self.env[b] { atk } else { rel };

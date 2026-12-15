@@ -1112,6 +1112,10 @@ impl StripProjection {
                 self.params.filter.cutoff_hz = value;
                 self.filter_seen = true;
             }
+            "filter_slope" | "lp_slope" => {
+                self.params.filter.slope_db_oct = value;
+                self.filter_seen = true;
+            }
             "resonance" | "filter_resonance" => {
                 self.params.filter.resonance = value;
                 self.filter_seen = true;
@@ -1188,6 +1192,9 @@ impl StripProjection {
             "mono_below_hz" | "mono_maker_hz" => self.params.mono_below_hz = value,
             "ms_mid_gain_db" | "ms_mid_gain" => self.params.ms_mid_gain_db = value,
             "ms_mid_freq_hz" | "ms_mid_freq" => self.params.ms_mid_freq_hz = value,
+            "strip_width_crossover_hz" | "width_crossover_hz" => {
+                self.params.width_crossover_hz = value;
+            }
             _ => {}
         }
     }
@@ -1230,11 +1237,47 @@ impl StripProjection {
         if let Some(value) = self.eq.mid2_q {
             eq.mid2_q = value;
         }
+        if let Some(value) = self.eq.mid3_gain {
+            eq.mid3_gain = value;
+        }
+        if let Some(value) = self.eq.mid3_freq {
+            eq.mid3_freq = value;
+        }
+        if let Some(value) = self.eq.mid3_q {
+            eq.mid3_q = value;
+        }
+        if let Some(value) = self.eq.mid4_gain {
+            eq.mid4_gain = value;
+        }
+        if let Some(value) = self.eq.mid4_freq {
+            eq.mid4_freq = value;
+        }
+        if let Some(value) = self.eq.mid4_q {
+            eq.mid4_q = value;
+        }
         if let Some(value) = self.eq.high_gain {
             eq.high_gain = value;
         }
         if let Some(value) = self.eq.high_freq {
             eq.high_freq = value;
+        }
+        if let Some(value) = self.eq.low_ms {
+            eq.low_ms = value;
+        }
+        if let Some(value) = self.eq.mid_ms {
+            eq.mid_ms = value;
+        }
+        if let Some(value) = self.eq.mid2_ms {
+            eq.mid2_ms = value;
+        }
+        if let Some(value) = self.eq.mid3_ms {
+            eq.mid3_ms = value;
+        }
+        if let Some(value) = self.eq.mid4_ms {
+            eq.mid4_ms = value;
+        }
+        if let Some(value) = self.eq.high_ms {
+            eq.high_ms = value;
         }
         params.eq_enabled = self.eq_enabled.unwrap_or(self.eq.seen);
         params.filter_enabled = self.filter_enabled.unwrap_or(self.filter_seen);
@@ -1765,7 +1808,9 @@ pub fn modulation_of(device: &DeviceDefinition) -> Option<ModulationParams> {
 }
 
 /// 单台设备 → 噪声门参数（dsp `GateField`，snake / dotted 双认拼写，审计 544 I1）。
-fn gate_of(device: &DeviceDefinition) -> Option<NoiseGateParams> {
+/// 从单个内部设备参数中投影噪声门 / 侧链闪避器（`NoiseGateParams`）。
+#[must_use]
+pub fn gate_of(device: &DeviceDefinition) -> Option<NoiseGateParams> {
     let mut params = NoiseGateParams::default();
     let mut seen = false;
     for param in &device.params {
@@ -1805,7 +1850,6 @@ pub fn comb_of(device: &DeviceDefinition) -> Option<CombParams> {
     )
 }
 
-/// 单台设备 → 吉他/贝斯箱头 + 箱体 IR 参数。
 /// 单台设备 → 前瞻式自动人声电平骑乘器参数。
 #[must_use]
 pub fn vocal_rider_of(device: &DeviceDefinition) -> Option<VocalRiderParams> {
@@ -1954,12 +1998,124 @@ mod tests {
         assert!(capped[..63].iter().all(|v| *v == 0.0));
     }
 
+    /// 缺口 #1 / #3 / #11：`strip_of` 必须完整搬运 `eq_mid3_* / eq_mid4_*`、全部 6 个 `eq_*_ms`、
+    /// `filter_slope` 与 `strip_width_crossover_hz` 到 `ChannelStripParams`。
+    #[test]
+    fn strip_of_preserves_mid3_mid4_ms_slope_and_width_crossover() {
+        let device = DeviceDefinition {
+            kind: DeviceKind::InternalEffect,
+            params: vec![
+                ParameterValue {
+                    name: "eq_enabled".into(),
+                    value: 1.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "eq_mid3_gain".into(),
+                    value: 9.5,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "eq_mid3_freq".into(),
+                    value: 800.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "eq_mid3_q".into(),
+                    value: 2.2,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "eq_mid4_gain".into(),
+                    value: -4.5,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "eq_mid4_freq".into(),
+                    value: 6500.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "eq_mid4_q".into(),
+                    value: 3.1,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "eq_low_ms".into(),
+                    value: 1.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "eq_mid_ms".into(),
+                    value: 2.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "eq_mid2_ms".into(),
+                    value: 1.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "eq_mid3_ms".into(),
+                    value: 2.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "eq_mid4_ms".into(),
+                    value: 1.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "eq_high_ms".into(),
+                    value: 2.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "filter_enabled".into(),
+                    value: 1.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "filter_slope".into(),
+                    value: 12.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "strip_width".into(),
+                    value: 1.6,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "strip_width_crossover_hz".into(),
+                    value: 450.0,
+                    unit: None,
+                },
+            ],
+            ..Default::default()
+        };
+        let params = strip_of(&device).expect("应投影为通道条");
+        assert!((params.eq.mid3_gain - 9.5).abs() < 1e-5);
+        assert!((params.eq.mid3_freq - 800.0).abs() < 1e-5);
+        assert!((params.eq.mid3_q - 2.2).abs() < 1e-5);
+        assert!((params.eq.mid4_gain - (-4.5)).abs() < 1e-5);
+        assert!((params.eq.mid4_freq - 6500.0).abs() < 1e-5);
+        assert!((params.eq.mid4_q - 3.1).abs() < 1e-5);
+        assert_eq!(params.eq.low_ms, 1);
+        assert_eq!(params.eq.mid_ms, 2);
+        assert_eq!(params.eq.mid2_ms, 1);
+        assert_eq!(params.eq.mid3_ms, 2);
+        assert_eq!(params.eq.mid4_ms, 1);
+        assert_eq!(params.eq.high_ms, 2);
+        assert!((params.filter.slope_db_oct - 12.0).abs() < 1e-5);
+        assert!((params.width_crossover_hz - 450.0).abs() < 1e-5);
+    }
+
     /// T-FIX-2016253：`strip_param_names` 与 `strip_of` 的识别集必须一致——
     /// 对 `StripField::SPELLINGS` 的每一个名字，单参数设备须同时被两者识别；
     /// 对不在表里的名字，两者都须说不。
     #[test]
     fn strip_param_names_agrees_with_strip_of() {
-        assert_eq!(StripField::SPELLINGS.len(), 90, "通道条识别名表应为 90 项");
+        assert_eq!(StripField::SPELLINGS.len(), 94, "通道条识别名表应为 94 项");
         for (spelling, _) in StripField::SPELLINGS {
             let device = DeviceDefinition {
                 kind: DeviceKind::InternalEffect,

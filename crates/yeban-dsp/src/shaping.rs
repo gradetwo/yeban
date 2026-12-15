@@ -165,28 +165,28 @@ impl EqParams {
         let mut mid = Biquad::identity();
         mid.peaking(
             sr,
-            clamp_or(self.mid_freq, 200.0, 8000.0, 1000.0),
+            clamp_or(self.mid_freq, 20.0, 16000.0, 1000.0),
             clamp_or(self.mid_q, 0.3, 6.0, 0.9),
             clamp_or(self.mid_gain, -18.0, 18.0, 0.0),
         );
         let mut mid2 = Biquad::identity();
         mid2.peaking(
             sr,
-            clamp_or(self.mid2_freq, 200.0, 8000.0, 3000.0),
+            clamp_or(self.mid2_freq, 20.0, 16000.0, 3000.0),
             clamp_or(self.mid2_q, 0.3, 6.0, 0.9),
             clamp_or(self.mid2_gain, -18.0, 18.0, 0.0),
         );
         let mut mid3 = Biquad::identity();
         mid3.peaking(
             sr,
-            clamp_or(self.mid3_freq, 60.0, 16000.0, 500.0),
+            clamp_or(self.mid3_freq, 20.0, 16000.0, 500.0),
             clamp_or(self.mid3_q, 0.3, 12.0, 1.2),
             clamp_or(self.mid3_gain, -18.0, 18.0, 0.0),
         );
         let mut mid4 = Biquad::identity();
         mid4.peaking(
             sr,
-            clamp_or(self.mid4_freq, 60.0, 16000.0, 5000.0),
+            clamp_or(self.mid4_freq, 20.0, 16000.0, 5000.0),
             clamp_or(self.mid4_q, 0.3, 12.0, 1.2),
             clamp_or(self.mid4_gain, -18.0, 18.0, 0.0),
         );
@@ -767,7 +767,7 @@ impl ShapingEq {
             process_biquad_ms(&mut self.low, left, right, frames, params.low_ms);
         }
         if mid_active {
-            let freq = clamp_or(params.mid_freq, 200.0, 8000.0, 1000.0);
+            let freq = clamp_or(params.mid_freq, 20.0, 16000.0, 1000.0);
             let q = clamp_or(params.mid_q, 0.3, 6.0, 0.9);
             let key = [sr_bits, freq.to_bits(), q.to_bits(), mid_gain.to_bits()];
             if self.mid_key != key {
@@ -777,7 +777,7 @@ impl ShapingEq {
             process_biquad_ms(&mut self.mid, left, right, frames, params.mid_ms);
         }
         if mid2_active {
-            let freq = clamp_or(params.mid2_freq, 200.0, 8000.0, 3000.0);
+            let freq = clamp_or(params.mid2_freq, 20.0, 16000.0, 3000.0);
             let q = clamp_or(params.mid2_q, 0.3, 6.0, 0.9);
             let key = [sr_bits, freq.to_bits(), q.to_bits(), mid2_gain.to_bits()];
             if self.mid2_key != key {
@@ -787,7 +787,7 @@ impl ShapingEq {
             process_biquad_ms(&mut self.mid2, left, right, frames, params.mid2_ms);
         }
         if mid3_active {
-            let freq = clamp_or(params.mid3_freq, 60.0, 16000.0, 500.0);
+            let freq = clamp_or(params.mid3_freq, 20.0, 16000.0, 500.0);
             let q = clamp_or(params.mid3_q, 0.3, 12.0, 1.2);
             let key = [sr_bits, freq.to_bits(), q.to_bits(), mid3_gain.to_bits()];
             if self.mid3_key != key {
@@ -797,7 +797,7 @@ impl ShapingEq {
             process_biquad_ms(&mut self.mid3, left, right, frames, params.mid3_ms);
         }
         if mid4_active {
-            let freq = clamp_or(params.mid4_freq, 60.0, 16000.0, 5000.0);
+            let freq = clamp_or(params.mid4_freq, 20.0, 16000.0, 5000.0);
             let q = clamp_or(params.mid4_q, 0.3, 12.0, 1.2);
             let key = [sr_bits, freq.to_bits(), q.to_bits(), mid4_gain.to_bits()];
             if self.mid4_key != key {

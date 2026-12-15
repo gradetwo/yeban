@@ -470,3 +470,304 @@ fn realtime_set_param_updates_studio_plugin_dsp_live() {
         "实时 SetParam 拉低 mb_low_thresh_db 后低频段应显著压缩，实际 {gr_after:?}"
     );
 }
+
+#[test]
+fn lane_group_key_armed_includes_multiband_comp_and_gate() {
+    use yeban_engine::snapshot::LaneGroupParams;
+    use yeban_model::LaneChainDef;
+
+    let mb_chain = LaneChainDef {
+        keys: vec![36],
+        name: "kick".to_owned(),
+        devices: vec![DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Multiband Comp".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "mb_low_thresh_db".to_owned(),
+                    value: -24.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mb_low_ratio".to_owned(),
+                    value: 6.0,
+                    unit: None,
+                },
+            ],
+            latency_samples: 0,
+            plugin: None,
+            ir_asset: None,
+        }],
+        pan: None,
+        gain_db: None,
+    };
+    let mb_group = LaneGroupParams::from_chain(&mb_chain, 48_000, 120.0);
+    assert!(
+        mb_group.key_armed(),
+        "挂有激活 MultibandComp 的泳道组必须标记 key_armed"
+    );
+
+    let gate_chain = LaneChainDef {
+        keys: vec![38],
+        name: "snare".to_owned(),
+        devices: vec![DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Noise Gate".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "gate_mode".to_owned(),
+                    value: 2.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "gate_threshold_db".to_owned(),
+                    value: -24.0,
+                    unit: None,
+                },
+            ],
+            latency_samples: 0,
+            plugin: None,
+            ir_asset: None,
+        }],
+        pan: None,
+        gain_db: None,
+    };
+    let gate_group = LaneGroupParams::from_chain(&gate_chain, 48_000, 120.0);
+    assert!(
+        gate_group.key_armed(),
+        "挂有 NoiseGate/Ducker 的泳道组必须标记 key_armed"
+    );
+}
+
+#[test]
+fn normal_track_respects_user_device_stage_order() {
+    use support::{NoteSpec, two_track_project};
+    use yeban_engine::meter::meter_channel;
+    use yeban_engine::ring::{EngineEvent, TransportCommand, event_channel};
+    use yeban_engine::rt::EngineRuntime;
+    use yeban_engine::snapshot::{SnapshotSlot, retire_channel};
+    use yeban_mix::InsertStage;
+
+    fn render_with_order(amp_first: bool) -> (Vec<f32>, [InsertStage; 19]) {
+        let (mut project, synth_track, _second_track) =
+            two_track_project(&[NoteSpec::at(0, 1920, 48, 120)], &[]);
+        let amp = DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Amp & Cab".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "amp_gain".to_owned(),
+                    value: 0.95,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "amp_drive".to_owned(),
+                    value: 0.90,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "amp_cab_model".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "amp_mix".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+            ],
+            latency_samples: 0,
+            plugin: None,
+            ir_asset: None,
+        };
+        let strip = DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Channel Strip".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![ParameterValue {
+                name: "output_gain_db".to_owned(),
+                value: -18.0,
+                unit: Some("dB".to_owned()),
+            }],
+            latency_samples: 0,
+            plugin: None,
+            ir_asset: None,
+        };
+        let devices = &mut project
+            .tracks
+            .get_mut(&synth_track)
+            .expect("synth_track")
+            .devices;
+        if amp_first {
+            devices.push(amp);
+            devices.push(strip);
+        } else {
+            devices.push(strip);
+            devices.push(amp);
+        }
+
+        let snapshot = EngineSnapshot::from_project(&project, 1).expect("快照应成功");
+        let stage_order = *snapshot
+            .inserts()
+            .get(&synth_track)
+            .expect("track inserts")
+            .stage_order();
+        let slot = SnapshotSlot::new(snapshot);
+        let (retire, _retire_queue) = retire_channel(64);
+        let (mut sender, receiver) = event_channel(64);
+        let (publisher, _collector) = meter_channel(8192);
+        let mut runtime = EngineRuntime::new(&slot, retire, receiver, publisher);
+        let _ = sender.publish(&[EngineEvent::Transport {
+            command: TransportCommand::Play,
+        }]);
+
+        let mut rendered = Vec::with_capacity(256 * 2 * 10);
+        let mut block = vec![0.0_f32; 256 * 2];
+        for _ in 0..10 {
+            block.fill(0.0);
+            runtime.process_quantum(&mut block, 1);
+            rendered.extend_from_slice(&block);
+        }
+        (rendered, stage_order)
+    }
+
+    let (amp_first_out, order_a) = render_with_order(true);
+    let (strip_first_out, order_b) = render_with_order(false);
+
+    let pos_amp_a = order_a
+        .iter()
+        .position(|s| *s == InsertStage::AmpCab)
+        .unwrap();
+    let pos_strip_a = order_a
+        .iter()
+        .position(|s| *s == InsertStage::Strip)
+        .unwrap();
+    let pos_amp_b = order_b
+        .iter()
+        .position(|s| *s == InsertStage::AmpCab)
+        .unwrap();
+    let pos_strip_b = order_b
+        .iter()
+        .position(|s| *s == InsertStage::Strip)
+        .unwrap();
+    assert!(pos_amp_a < pos_strip_a, "order_a 应先 AmpCab 后 Strip");
+    assert!(pos_strip_b < pos_amp_b, "order_b 应先 Strip 后 AmpCab");
+
+    let rms_a =
+        (amp_first_out.iter().map(|v| v * v).sum::<f32>() / amp_first_out.len() as f32).sqrt();
+    let rms_b =
+        (strip_first_out.iter().map(|v| v * v).sum::<f32>() / strip_first_out.len() as f32).sqrt();
+    let max_diff = amp_first_out
+        .iter()
+        .zip(&strip_first_out)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        rms_a > 1e-4 && rms_b > 1e-4,
+        "两路均应有有效信号: rms_a={rms_a}, rms_b={rms_b}"
+    );
+    assert!(
+        max_diff > 1e-2,
+        "交换 AmpCab 与 Strip(-18dB) 顺序后实时渲染输出应明显不同，实际 max_diff={max_diff} (rms_a={rms_a}, rms_b={rms_b})"
+    );
+}
+
+#[test]
+fn studio_plugin_pool_resets_state_on_slot_rebind() {
+    use support::{NoteSpec, two_track_project};
+    use yeban_engine::meter::meter_channel;
+    use yeban_engine::ring::{EngineEvent, TransportCommand, event_channel};
+    use yeban_engine::rt::EngineRuntime;
+    use yeban_engine::snapshot::{SnapshotSlot, retire_channel};
+
+    // 1. Track A 挂高压缩 MultibandComp 并运行若干量子，使其内部 GR 状态大幅为负。
+    let (mut project, track_a, track_b) = two_track_project(&[NoteSpec::at(0, 1920, 36, 127)], &[]);
+    let mb_heavy = DeviceDefinition {
+        id: yeban_model::EntityId::new(),
+        name: "Multiband Comp".to_owned(),
+        kind: DeviceKind::InternalEffect,
+        bypassed: false,
+        params: vec![
+            ParameterValue {
+                name: "mb_low_thresh_db".to_owned(),
+                value: -36.0,
+                unit: None,
+            },
+            ParameterValue {
+                name: "mb_low_ratio".to_owned(),
+                value: 8.0,
+                unit: None,
+            },
+            ParameterValue {
+                name: "mb_attack_ms".to_owned(),
+                value: 1.0,
+                unit: None,
+            },
+            ParameterValue {
+                name: "mb_release_ms".to_owned(),
+                value: 500.0,
+                unit: None,
+            },
+        ],
+        latency_samples: 0,
+        plugin: None,
+        ir_asset: None,
+    };
+    project
+        .tracks
+        .get_mut(&track_a)
+        .expect("track_a")
+        .devices
+        .push(mb_heavy.clone());
+
+    let snap1 = EngineSnapshot::from_project(&project, 1).expect("snap1");
+    let slot = SnapshotSlot::new(snap1);
+    let (retire, mut retire_queue) = retire_channel(64);
+    let (mut sender, receiver) = event_channel(64);
+    let (publisher, _collector) = meter_channel(8192);
+    let mut runtime = EngineRuntime::new(&slot, retire, receiver, publisher);
+    let _ = sender.publish(&[EngineEvent::Transport {
+        command: TransportCommand::Play,
+    }]);
+
+    let mut output = vec![0.0_f32; 256 * 2];
+    for _ in 0..8 {
+        runtime.process_quantum(&mut output, 1);
+    }
+    let gr_a = runtime
+        .armed_multiband_band_gr_db(&track_a)
+        .expect("track_a 应已武装 MultibandComp");
+    assert!(
+        gr_a[0] < -2.0,
+        "Track A 低频应明显进入压缩态，实际 {gr_a:?}"
+    );
+
+    // 2. 移除 Track A 的 MultibandComp、改为挂到无声的 Track B（复用同一个槽位 0）：
+    //    重绑时必须清空槽位 0 的旧 GR 状态，不能泄漏 Track A 的 -2 dB 以下残余。
+    project.tracks.get_mut(&track_a).unwrap().devices.clear();
+    project
+        .tracks
+        .get_mut(&track_b)
+        .expect("track_b")
+        .devices
+        .push(mb_heavy);
+    let snap2 = EngineSnapshot::from_project(&project, 2).expect("snap2");
+    slot.publish(snap2);
+    runtime.process_quantum(&mut output, 1);
+    let _ = retire_queue.drain(64);
+
+    let gr_b = runtime
+        .armed_multiband_band_gr_db(&track_b)
+        .expect("track_b 应接管槽位并武装 MultibandComp");
+    assert!(
+        gr_b[0] > -0.1,
+        "槽位重绑到静音 Track B 后必须 reset 旧包络状态，实际 {gr_b:?}"
+    );
+}

@@ -397,7 +397,12 @@ impl LaneGroupParams {
         let key_armed = insert
             .strip()
             .iter()
-            .any(|params| params.compressor_enabled);
+            .any(|params| params.compressor_enabled)
+            || insert
+                .multiband_comp()
+                .iter()
+                .any(|params| params.is_active())
+            || !insert.gate().is_empty();
         let latency_frames = crate::graph::derived_devices_latency(&chain.devices, sample_rate);
         Self {
             keys: chain.keys.clone(),
