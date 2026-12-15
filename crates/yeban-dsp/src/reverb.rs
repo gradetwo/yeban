@@ -355,11 +355,22 @@ pub enum ReverbKind {
     Hall,
     /// 弹簧（参数组近似）。
     Spring,
+    /// 现代 8×8 Hadamard FDN 高密度丝滑混响（无金属感，空气包裹感强）。
+    Fdn,
+    /// 现代 8×8 FDN + 八度泛音 Shimmer 氛围混响。
+    Shimmer,
 }
 
 impl ReverbKind {
     /// 全部类型（器件参数值的顺序即本顺序）。
-    pub const ALL: &'static [Self] = &[Self::Room, Self::Plate, Self::Hall, Self::Spring];
+    pub const ALL: &'static [Self] = &[
+        Self::Room,
+        Self::Plate,
+        Self::Hall,
+        Self::Spring,
+        Self::Fdn,
+        Self::Shimmer,
+    ];
 
     /// 长度缩放的最大值（缓冲预留按它算，见 `Reverb::set_sample_rate`）。
     const MAX_LENGTH_SCALE: f32 = 1.30;
@@ -372,6 +383,8 @@ impl ReverbKind {
             Self::Plate => 1.0,
             Self::Hall => 2.0,
             Self::Spring => 3.0,
+            Self::Fdn => 4.0,
+            Self::Shimmer => 5.0,
         }
     }
 
@@ -381,11 +394,13 @@ impl ReverbKind {
         if !value.is_finite() {
             return Self::Room;
         }
-        match value.round().clamp(0.0, 3.0) as u32 {
+        match value.round().clamp(0.0, 5.0) as u32 {
             0 => Self::Room,
             1 => Self::Plate,
             2 => Self::Hall,
-            _ => Self::Spring,
+            3 => Self::Spring,
+            4 => Self::Fdn,
+            _ => Self::Shimmer,
         }
     }
 
@@ -397,6 +412,8 @@ impl ReverbKind {
             Self::Plate => 0.82,
             Self::Hall => 1.30,
             Self::Spring => 0.64,
+            Self::Fdn => 1.18,
+            Self::Shimmer => 1.28,
         }
     }
 
@@ -408,6 +425,8 @@ impl ReverbKind {
             Self::Plate => -0.12,
             Self::Hall => 0.08,
             Self::Spring => 0.04,
+            Self::Fdn => 0.015,
+            Self::Shimmer => 0.025,
         }
     }
 
@@ -419,6 +438,8 @@ impl ReverbKind {
             Self::Plate => 0.58,
             Self::Hall => 0.44,
             Self::Spring => 0.72,
+            Self::Fdn => 0.56,
+            Self::Shimmer => 0.60,
         }
     }
 }
@@ -444,6 +465,8 @@ pub struct ReverbParams {
     pub duck: f32,
     /// 门限混响保持时间（秒，0 = 关闭，0.04..=2.0 = 80s Gated Reverb 干声触发开门并陡断湿尾）。
     pub gate_s: f32,
+    /// Shimmer 八度泛音反馈强度（0..=1，在 `Fdn`/`Shimmer` 模式下将 +12 半音移调尾音注入 FDN 回路）。
+    pub shimmer: f32,
 }
 
 impl Default for ReverbParams {
@@ -458,6 +481,7 @@ impl Default for ReverbParams {
             decay_s: 0.0,
             duck: 0.0,
             gate_s: 0.0,
+            shimmer: 0.0,
         }
     }
 }
@@ -486,6 +510,10 @@ pub struct Reverb {
     wet_hpf_coeff: f32,
     wet_hpf_x1: f32,
     wet_hpf_y1: f32,
+    /// Shimmer 八度移调循环缓冲（在 `set_sample_rate` 预分配，热路径零分配）。
+    shimmer_buf: Vec<f32>,
+    shimmer_write: usize,
+    shimmer_phase: f32,
     /// 全缓冲处于精确零态（尚未收到非零音频或刚 reset）：全零块可直接跳过 24 路滤波器。
     idle_silent: bool,
 }
@@ -546,6 +574,7 @@ impl Reverb {
                 decay_s: 0.0,
                 duck: 0.0,
                 gate_s: 0.0,
+                shimmer: 0.0,
             },
             layout_kind: ReverbKind::Room,
             configured: false,
@@ -559,6 +588,9 @@ impl Reverb {
             wet_hpf_coeff: 0.986_996,
             wet_hpf_x1: 0.0,
             wet_hpf_y1: 0.0,
+            shimmer_buf: Vec::new(),
+            shimmer_write: 0,
+            shimmer_phase: 0.0,
             idle_silent: true,
         }
     }
@@ -634,7 +666,17 @@ impl Reverb {
             }
         }
         self.layout_kind = self.params.kind;
+        if self.shimmer_buf.len() < 2048 {
+            self.shimmer_buf = vec![0.0; 2048];
+        } else {
+            self.shimmer_buf.fill(0.0);
+        }
+        self.shimmer_write = 0;
+        self.shimmer_phase = 0.0;
         self.configured = true;
+        self.shimmer_buf.fill(0.0);
+        self.shimmer_write = 0;
+        self.shimmer_phase = 0.0;
         self.idle_silent = true;
         if self.params.decay_s > 0.0 {
             self.apply_gain_model();
@@ -660,6 +702,7 @@ impl Reverb {
             decay_s: 0.0,
             duck: 0.0,
             gate_s: 0.0,
+            shimmer: 0.0,
         };
         let sanitise = |value: f32, fallback: f32| if value.is_finite() { value } else { fallback };
         let params = ReverbParams {
@@ -672,6 +715,11 @@ impl Reverb {
             decay_s: sanitise(params.decay_s, FALLBACK.decay_s).clamp(0.0, REVERB_MAX_DECAY_S),
             duck: sanitise(params.duck, 0.0).clamp(0.0, 1.0),
             gate_s: sanitise(params.gate_s, 0.0).clamp(0.0, 2.0),
+            shimmer: if params.shimmer.is_finite() {
+                params.shimmer.clamp(0.0, 1.0)
+            } else {
+                FALLBACK.shimmer
+            },
         };
         let prev = self.params;
         if params == prev && self.configured {
@@ -936,39 +984,48 @@ impl Reverb {
 
             wet_l[..n].fill(0.0);
             wet_r[..n].fill(0.0);
-            {
-                let (first, second) = self.combs[0].split_at_mut(4);
-                Comb::process_quad_add(
-                    first
-                        .try_into()
-                        .expect("combs 每声道 8 个，split_at_mut(4) 前半恒为 4 个"),
-                    &mono_in[..n],
-                    &mut wet_l[..n],
-                );
-                Comb::process_quad_add(
-                    second
-                        .try_into()
-                        .expect("combs 每声道 8 个，split_at_mut(4) 后半恒为 4 个"),
-                    &mono_in[..n],
-                    &mut wet_l[..n],
-                );
-            }
-            {
-                let (first, second) = self.combs[1].split_at_mut(4);
-                Comb::process_quad_add(
-                    first
-                        .try_into()
-                        .expect("combs 每声道 8 个，split_at_mut(4) 前半恒为 4 个"),
-                    &mono_in[..n],
-                    &mut wet_r[..n],
-                );
-                Comb::process_quad_add(
-                    second
-                        .try_into()
-                        .expect("combs 每声道 8 个，split_at_mut(4) 后半恒为 4 个"),
-                    &mono_in[..n],
-                    &mut wet_r[..n],
-                );
+            if matches!(self.params.kind, ReverbKind::Fdn | ReverbKind::Shimmer) {
+                let shim_amt = if self.params.kind == ReverbKind::Shimmer {
+                    self.params.shimmer.max(0.35)
+                } else {
+                    self.params.shimmer
+                };
+                self.process_fdn_block(&mono_in[..n], &mut wet_l[..n], &mut wet_r[..n], shim_amt);
+            } else {
+                {
+                    let (first, second) = self.combs[0].split_at_mut(4);
+                    Comb::process_quad_add(
+                        first
+                            .try_into()
+                            .expect("combs 每声道 8 个，split_at_mut(4) 前半恒为 4 个"),
+                        &mono_in[..n],
+                        &mut wet_l[..n],
+                    );
+                    Comb::process_quad_add(
+                        second
+                            .try_into()
+                            .expect("combs 每声道 8 个，split_at_mut(4) 后半恒为 4 个"),
+                        &mono_in[..n],
+                        &mut wet_l[..n],
+                    );
+                }
+                {
+                    let (first, second) = self.combs[1].split_at_mut(4);
+                    Comb::process_quad_add(
+                        first
+                            .try_into()
+                            .expect("combs 每声道 8 个，split_at_mut(4) 前半恒为 4 个"),
+                        &mono_in[..n],
+                        &mut wet_r[..n],
+                    );
+                    Comb::process_quad_add(
+                        second
+                            .try_into()
+                            .expect("combs 每声道 8 个，split_at_mut(4) 后半恒为 4 个"),
+                        &mono_in[..n],
+                        &mut wet_r[..n],
+                    );
+                }
             }
             for allpass in &mut self.allpass[0] {
                 allpass.process_block(&mut wet_l[..n]);
@@ -1021,6 +1078,113 @@ impl Reverb {
             }
             pos += n;
         }
+    }
+    /// 现代 8×8 正交 Hadamard FDN + 可选八度 Shimmer 移调反馈块处理（零分配）。
+    fn process_fdn_block(
+        &mut self,
+        mono_in: &[f32],
+        wet_l: &mut [f32],
+        wet_r: &mut [f32],
+        shimmer_amt: f32,
+    ) {
+        let lines = &mut self.combs[0];
+        let use_shimmer = shimmer_amt > 1e-4 && self.shimmer_buf.len() >= 2048;
+        let shim_mask = 2047usize;
+        let win = 1024.0_f32;
+        let phase_inc = 1.0_f32 / win; // +12 半音（2× 速度）：读头每样本向写头靠近 1 样本
+        let mut s_write = self.shimmer_write;
+        let mut s_phase = self.shimmer_phase;
+
+        for i in 0..mono_in.len() {
+            let mut y = [0.0_f32; 8];
+            let mut d_out = [0.0_f32; 8];
+            for k in 0..8 {
+                let c = &mut lines[k];
+                let raw = c.buf[c.index];
+                c.store = raw * (1.0 - c.damp) + c.store * c.damp;
+                if c.store.abs() < 1.0e-20 {
+                    c.store = 0.0;
+                }
+                y[k] = raw;
+                d_out[k] = c.store;
+            }
+            // 正交 8×8 Walsh-Hadamard 矩阵混合（能量守恒、极高反射密度、无金属共振）
+            let mut h = d_out;
+            hadamard8(&mut h);
+
+            // 可选 Shimmer 八度泛音注入
+            let mut shim_inject = 0.0_f32;
+            if use_shimmer {
+                let tap_sum = (d_out[0] + d_out[2] + d_out[4] + d_out[6]) * 0.25;
+                self.shimmer_buf[s_write] = tap_sum;
+                let p1 = s_phase;
+                let p2 = if s_phase >= 0.5 {
+                    s_phase - 0.5
+                } else {
+                    s_phase + 0.5
+                };
+                let w1 = 0.5 - 0.5 * libm::cosf(core::f32::consts::TAU * p1);
+                let w2 = 1.0 - w1;
+                let d1 = (p1 * win) as usize;
+                let d2 = (p2 * win) as usize;
+                let v1 = self.shimmer_buf[s_write.wrapping_sub(d1) & shim_mask];
+                let v2 = self.shimmer_buf[s_write.wrapping_sub(d2) & shim_mask];
+                shim_inject = (v1 * w1 + v2 * w2) * shimmer_amt * 0.45;
+                s_write = (s_write + 1) & shim_mask;
+                s_phase -= phase_inc;
+                if s_phase < 0.0 {
+                    s_phase += 1.0;
+                }
+            }
+
+            let inp = mono_in[i] * 2.4;
+            for k in 0..8 {
+                let c = &mut lines[k];
+                let sign = if (k & 1) == 0 { 1.0 } else { -1.0 };
+                let w = inp * sign + h[k] * c.feedback + shim_inject * sign;
+                c.buf[c.index] = if w.abs() < 1.0e-20 { 0.0 } else { w };
+                c.index += 1;
+                if c.index >= c.len {
+                    c.index = 0;
+                }
+            }
+
+            wet_l[i] = (y[0] - y[1] + y[2] - y[3] + y[4] - y[5] + y[6] - y[7]) * 0.72;
+            wet_r[i] = (y[0] + y[1] - y[2] - y[3] + y[4] + y[5] - y[6] - y[7]) * 0.72;
+        }
+        self.shimmer_write = s_write;
+        self.shimmer_phase = s_phase;
+    }
+}
+
+/// 归一化 8×8 正交 Fast Walsh-Hadamard 变换（24 次加减 + `1/sqrt(8)` 缩放）。
+#[inline(always)]
+fn hadamard8(v: &mut [f32; 8]) {
+    let mut i = 0;
+    while i < 8 {
+        let a = v[i];
+        let b = v[i + 1];
+        v[i] = a + b;
+        v[i + 1] = a - b;
+        i += 2;
+    }
+    let mut j = 0;
+    while j < 8 {
+        let a0 = v[j];
+        let b0 = v[j + 2];
+        v[j] = a0 + b0;
+        v[j + 2] = a0 - b0;
+        let a1 = v[j + 1];
+        let b1 = v[j + 3];
+        v[j + 1] = a1 + b1;
+        v[j + 3] = a1 - b1;
+        j += 4;
+    }
+    for k in 0..4 {
+        let a = v[k];
+        let b = v[k + 4];
+        v[k] = (a + b) * 0.353_553_38;
+        v[k + 4] = (a - b) * 0.353_553_38;
     }
 }
 
@@ -1135,6 +1299,7 @@ mod tests {
                 decay_s: 2.0,
                 duck: 0.0,
                 gate_s: 0.0,
+                shimmer: 0.0,
             });
             let n = (sr * 1.0) as usize;
             let mut l = vec![0.0f32; n];
@@ -1171,6 +1336,7 @@ mod tests {
             decay_s: 1.8,
             duck: 0.0,
             gate_s: 0.0,
+            shimmer: 0.0,
         });
         let mut l1 = vec![0.0f32; 8192];
         let mut r1 = vec![0.0f32; 8192];
@@ -1189,5 +1355,42 @@ mod tests {
         assert_eq!(r1, r2);
         assert!(l1.iter().all(|v| v.is_finite()));
         assert!(r1.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn fdn_and_shimmer_reverb_produce_dense_bounded_stereo_tails() {
+        let sr = 48_000.0_f32;
+        for kind in [ReverbKind::Fdn, ReverbKind::Shimmer] {
+            let mut rev = Reverb::new();
+            rev.set_sample_rate(sr);
+            rev.set_params(ReverbParams {
+                kind,
+                mix: 1.0,
+                size: 0.75,
+                damp: 0.25,
+                shimmer: if kind == ReverbKind::Shimmer {
+                    0.5
+                } else {
+                    0.0
+                },
+                ..ReverbParams::default()
+            });
+            let n = 8192;
+            let mut l = vec![0.0f32; n];
+            let mut r = vec![0.0f32; n];
+            for i in 0..64 {
+                let s = 0.6 * libm::sinf(core::f32::consts::TAU * 440.0 * i as f32 / sr);
+                l[i] = s;
+                r[i] = s;
+            }
+            rev.process(&mut l, &mut r);
+            assert!(l.iter().all(|v| v.is_finite() && v.abs() < 4.0));
+            assert!(r.iter().all(|v| v.is_finite() && v.abs() < 4.0));
+            let tail_rms = (l[2048..6144].iter().map(|x| x * x).sum::<f32>() / 4096.0).sqrt();
+            assert!(
+                tail_rms > 1e-4,
+                "{kind:?} 必须产生清晰混响尾音，实际 tail_rms={tail_rms}"
+            );
+        }
     }
 }

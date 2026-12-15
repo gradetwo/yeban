@@ -143,6 +143,30 @@ pub enum StripField {
     EqMid2Freq,
     /// EQ 第二中频 Q。`eq_mid2_q` / `mid2_q`。
     EqMid2Q,
+    /// EQ 第三中频增益（dB）。`eq_mid3_gain` / `mid3_gain`。
+    EqMid3Gain,
+    /// EQ 第三中频中心频率（Hz）。`eq_mid3_freq` / `mid3_freq`。
+    EqMid3Freq,
+    /// EQ 第三中频品质因数。`eq_mid3_q` / `mid3_q`。
+    EqMid3Q,
+    /// EQ 第四中频增益（dB）。`eq_mid4_gain` / `mid4_gain`。
+    EqMid4Gain,
+    /// EQ 第四中频中心频率（Hz）。`eq_mid4_freq` / `mid4_freq`。
+    EqMid4Freq,
+    /// EQ 第四中频品质因数。`eq_mid4_q` / `mid4_q`。
+    EqMid4Q,
+    /// EQ 低架声场路由（0=Stereo, 1=Mid, 2=Side）。`eq_low_ms`。
+    EqLowMs,
+    /// EQ 第一中频声场路由（0=Stereo, 1=Mid, 2=Side）。`eq_mid_ms`。
+    EqMidMs,
+    /// EQ 第二中频声场路由（0=Stereo, 1=Mid, 2=Side）。`eq_mid2_ms`。
+    EqMid2Ms,
+    /// EQ 第三中频声场路由（0=Stereo, 1=Mid, 2=Side）。`eq_mid3_ms`。
+    EqMid3Ms,
+    /// EQ 第四中频声场路由（0=Stereo, 1=Mid, 2=Side）。`eq_mid4_ms`。
+    EqMid4Ms,
+    /// EQ 高架声场路由（0=Stereo, 1=Mid, 2=Side）。`eq_high_ms`。
+    EqHighMs,
     /// EQ 高频增益（dB）。`eq_high_gain` / `high_gain`。
     EqHighGain,
     /// EQ 高频转折频率（Hz）。`eq_high_freq` / `high_freq`。
@@ -185,6 +209,8 @@ pub enum StripField {
     DynEqQ,
     /// 动态 EQ 的压缩比。`deq_ratio` / `dyn_eq_ratio`（钳 `1.0..=20.0`，缺省 `4.0`）。
     DynEqRatio,
+    /// 动态 EQ 向上提升开关（`0` = 衰减，`1` = 向上动态提升）。`deq_upward` / `dyn_eq_upward`。
+    DynEqUpward,
     /// 立体声宽度（M/S 缩放，`1` = 原样）。`strip_width` / `channel_width`。
     Width,
     /// mono-maker 的转折频率（Hz，`0` = 旁通）。`mono_below_hz` / `mono_maker_hz`。
@@ -210,6 +236,18 @@ impl StripField {
         Self::EqMid2Gain,
         Self::EqMid2Freq,
         Self::EqMid2Q,
+        Self::EqMid3Gain,
+        Self::EqMid3Freq,
+        Self::EqMid3Q,
+        Self::EqMid4Gain,
+        Self::EqMid4Freq,
+        Self::EqMid4Q,
+        Self::EqLowMs,
+        Self::EqMidMs,
+        Self::EqMid2Ms,
+        Self::EqMid3Ms,
+        Self::EqMid4Ms,
+        Self::EqHighMs,
         Self::EqHighGain,
         Self::EqHighFreq,
         Self::CutoffHz,
@@ -231,6 +269,7 @@ impl StripField {
         Self::DynEqMaxCutDb,
         Self::DynEqQ,
         Self::DynEqRatio,
+        Self::DynEqUpward,
         Self::Width,
         Self::MonoBelowHz,
         Self::MsMidGainDb,
@@ -263,6 +302,24 @@ impl StripField {
         ("mid2_freq", Self::EqMid2Freq),
         ("eq_mid2_q", Self::EqMid2Q),
         ("mid2_q", Self::EqMid2Q),
+        ("eq_mid3_gain", Self::EqMid3Gain),
+        ("mid3_gain", Self::EqMid3Gain),
+        ("eq_mid3_freq", Self::EqMid3Freq),
+        ("mid3_freq", Self::EqMid3Freq),
+        ("eq_mid3_q", Self::EqMid3Q),
+        ("mid3_q", Self::EqMid3Q),
+        ("eq_mid4_gain", Self::EqMid4Gain),
+        ("mid4_gain", Self::EqMid4Gain),
+        ("eq_mid4_freq", Self::EqMid4Freq),
+        ("mid4_freq", Self::EqMid4Freq),
+        ("eq_mid4_q", Self::EqMid4Q),
+        ("mid4_q", Self::EqMid4Q),
+        ("eq_low_ms", Self::EqLowMs),
+        ("eq_mid_ms", Self::EqMidMs),
+        ("eq_mid2_ms", Self::EqMid2Ms),
+        ("eq_mid3_ms", Self::EqMid3Ms),
+        ("eq_mid4_ms", Self::EqMid4Ms),
+        ("eq_high_ms", Self::EqHighMs),
         ("eq_high_gain", Self::EqHighGain),
         ("high_gain", Self::EqHighGain),
         ("eq_high_freq", Self::EqHighFreq),
@@ -305,6 +362,8 @@ impl StripField {
         ("dyn_eq_q", Self::DynEqQ),
         ("deq_ratio", Self::DynEqRatio),
         ("dyn_eq_ratio", Self::DynEqRatio),
+        ("deq_upward", Self::DynEqUpward),
+        ("dyn_eq_upward", Self::DynEqUpward),
         ("ms_mid_gain_db", Self::MsMidGainDb),
         ("ms_mid_gain", Self::MsMidGainDb),
         ("ms_mid_freq_hz", Self::MsMidFreqHz),
@@ -336,6 +395,18 @@ impl StripField {
             Self::EqMid2Gain => "eq_mid2_gain",
             Self::EqMid2Freq => "eq_mid2_freq",
             Self::EqMid2Q => "eq_mid2_q",
+            Self::EqMid3Gain => "eq_mid3_gain",
+            Self::EqMid3Freq => "eq_mid3_freq",
+            Self::EqMid3Q => "eq_mid3_q",
+            Self::EqMid4Gain => "eq_mid4_gain",
+            Self::EqMid4Freq => "eq_mid4_freq",
+            Self::EqMid4Q => "eq_mid4_q",
+            Self::EqLowMs => "eq_low_ms",
+            Self::EqMidMs => "eq_mid_ms",
+            Self::EqMid2Ms => "eq_mid2_ms",
+            Self::EqMid3Ms => "eq_mid3_ms",
+            Self::EqMid4Ms => "eq_mid4_ms",
+            Self::EqHighMs => "eq_high_ms",
             Self::EqHighGain => "eq_high_gain",
             Self::EqHighFreq => "eq_high_freq",
             Self::CutoffHz => "cutoff_hz",
@@ -357,6 +428,7 @@ impl StripField {
             Self::DynEqMaxCutDb => "deq_cut_db",
             Self::DynEqQ => "deq_q",
             Self::DynEqRatio => "deq_ratio",
+            Self::DynEqUpward => "deq_upward",
             Self::Width => "strip_width",
             Self::MonoBelowHz => "mono_below_hz",
             Self::MsMidGainDb => "ms_mid_gain_db",
@@ -389,6 +461,18 @@ impl StripField {
             Self::EqMid2Gain => params.eq.mid2_gain,
             Self::EqMid2Freq => params.eq.mid2_freq,
             Self::EqMid2Q => params.eq.mid2_q,
+            Self::EqMid3Gain => params.eq.mid3_gain,
+            Self::EqMid3Freq => params.eq.mid3_freq,
+            Self::EqMid3Q => params.eq.mid3_q,
+            Self::EqMid4Gain => params.eq.mid4_gain,
+            Self::EqMid4Freq => params.eq.mid4_freq,
+            Self::EqMid4Q => params.eq.mid4_q,
+            Self::EqLowMs => f32::from(params.eq.low_ms),
+            Self::EqMidMs => f32::from(params.eq.mid_ms),
+            Self::EqMid2Ms => f32::from(params.eq.mid2_ms),
+            Self::EqMid3Ms => f32::from(params.eq.mid3_ms),
+            Self::EqMid4Ms => f32::from(params.eq.mid4_ms),
+            Self::EqHighMs => f32::from(params.eq.high_ms),
             Self::EqHighGain => params.eq.high_gain,
             Self::EqHighFreq => params.eq.high_freq,
             Self::CutoffHz => params.filter.cutoff_hz,
@@ -410,6 +494,13 @@ impl StripField {
             Self::DynEqMaxCutDb => params.dyn_eq.max_cut_db,
             Self::DynEqQ => params.dyn_eq.q,
             Self::DynEqRatio => params.dyn_eq.ratio,
+            Self::DynEqUpward => {
+                if params.dyn_eq.upward {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
             Self::Width => params.width,
             Self::MonoBelowHz => params.mono_below_hz,
             Self::MsMidGainDb => params.ms_mid_gain_db,
@@ -432,6 +523,18 @@ impl StripField {
             Self::EqMid2Gain => params.eq.mid2_gain = value,
             Self::EqMid2Freq => params.eq.mid2_freq = value,
             Self::EqMid2Q => params.eq.mid2_q = value,
+            Self::EqMid3Gain => params.eq.mid3_gain = value,
+            Self::EqMid3Freq => params.eq.mid3_freq = value,
+            Self::EqMid3Q => params.eq.mid3_q = value,
+            Self::EqMid4Gain => params.eq.mid4_gain = value,
+            Self::EqMid4Freq => params.eq.mid4_freq = value,
+            Self::EqMid4Q => params.eq.mid4_q = value,
+            Self::EqLowMs => params.eq.low_ms = value.round().clamp(0.0, 2.0) as u8,
+            Self::EqMidMs => params.eq.mid_ms = value.round().clamp(0.0, 2.0) as u8,
+            Self::EqMid2Ms => params.eq.mid2_ms = value.round().clamp(0.0, 2.0) as u8,
+            Self::EqMid3Ms => params.eq.mid3_ms = value.round().clamp(0.0, 2.0) as u8,
+            Self::EqMid4Ms => params.eq.mid4_ms = value.round().clamp(0.0, 2.0) as u8,
+            Self::EqHighMs => params.eq.high_ms = value.round().clamp(0.0, 2.0) as u8,
             Self::EqHighGain => params.eq.high_gain = value,
             Self::EqHighFreq => params.eq.high_freq = value,
             Self::CutoffHz => params.filter.cutoff_hz = value,
@@ -453,6 +556,7 @@ impl StripField {
             Self::DynEqMaxCutDb => params.dyn_eq.max_cut_db = value,
             Self::DynEqQ => params.dyn_eq.q = value,
             Self::DynEqRatio => params.dyn_eq.ratio = value,
+            Self::DynEqUpward => params.dyn_eq.upward = value >= 0.5,
             Self::Width => params.width = value,
             Self::MonoBelowHz => params.mono_below_hz = value,
             Self::MsMidGainDb => params.ms_mid_gain_db = value,
@@ -488,6 +592,8 @@ pub enum ReverbField {
     Duck,
     /// 门限混响保持时间（秒，0..2.0）。`reverb_gate_s`。
     GateS,
+    /// Shimmer 八度泛音反馈强度（0..=1）。`reverb_shimmer` / `shimmer`。
+    Shimmer,
 }
 
 impl ReverbField {
@@ -501,6 +607,7 @@ impl ReverbField {
         Self::Decay,
         Self::Duck,
         Self::GateS,
+        Self::Shimmer,
     ];
 
     /// **全部拼写** → 字段（`9` 条 = `6` 个字段）。
@@ -517,6 +624,8 @@ impl ReverbField {
         ("reverb_duck", Self::Duck),
         ("reverb_gate_s", Self::GateS),
         ("reverb_gate", Self::GateS),
+        ("reverb_shimmer", Self::Shimmer),
+        ("shimmer", Self::Shimmer),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -540,6 +649,7 @@ impl ReverbField {
             Self::Decay => "reverb_decay_s",
             Self::Duck => "reverb_duck",
             Self::GateS => "reverb_gate_s",
+            Self::Shimmer => "reverb_shimmer",
         }
     }
 
@@ -555,6 +665,7 @@ impl ReverbField {
             Self::Decay => params.decay_s,
             Self::Duck => params.duck,
             Self::GateS => params.gate_s,
+            Self::Shimmer => params.shimmer,
         }
     }
 
@@ -569,6 +680,7 @@ impl ReverbField {
             Self::Decay => params.decay_s = value,
             Self::Duck => params.duck = value,
             Self::GateS => params.gate_s = value,
+            Self::Shimmer => params.shimmer = value,
         }
     }
 
@@ -588,6 +700,7 @@ impl ReverbField {
             Self::Decay => finite(value, 0.0).clamp(0.0, REVERB_MAX_DECAY_S),
             Self::Duck => finite(value, 0.0).clamp(0.0, 1.0),
             Self::GateS => finite(value, 0.0).clamp(0.0, 2.0),
+            Self::Shimmer => finite(value, 0.0).clamp(0.0, 1.0),
         }
     }
 }
@@ -1834,6 +1947,12 @@ impl ModulationField {
             (ModulationKind::Vibrato, Self::Feedback) => "vibrato_feedback",
             (ModulationKind::Vibrato, Self::Mix) => "vibrato_mix",
             (ModulationKind::Vibrato, Self::StereoPhase) => "vibrato_stereo_phase",
+            (ModulationKind::MicroPitch, Self::RateHz) => "micropitch_rate_hz",
+            (ModulationKind::MicroPitch, Self::DepthMs) => "micropitch_cents",
+            (ModulationKind::MicroPitch, Self::DelayMs) => "micropitch_delay_ms",
+            (ModulationKind::MicroPitch, Self::Feedback) => "micropitch_feedback",
+            (ModulationKind::MicroPitch, Self::Mix) => "micropitch_mix",
+            (ModulationKind::MicroPitch, Self::StereoPhase) => "micropitch_width",
         }
     }
 
@@ -2025,5 +2144,200 @@ impl GateField {
         let mut params = crate::gate::NoiseGateParams::DEFAULT;
         self.store(&mut params, value);
         self.read(&params.sanitised())
+    }
+}
+
+/// 吉他/贝斯箱头 + 箱体 IR（`amp_cab`）参数字段映射。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AmpCabField {
+    /// 前级过载驱动量（0..=1）。`amp_drive` / `amp_gain`。
+    Drive,
+    /// 低频音色堆栈（-12..=12 dB）。`amp_bass_db` / `amp_bass`。
+    BassDb,
+    /// 中频音色堆栈（-12..=12 dB）。`amp_mid_db` / `amp_mid`。
+    MidDb,
+    /// 高频音色堆栈（-12..=12 dB）。`amp_treble_db` / `amp_treble`。
+    TrebleDb,
+    /// 功放临场度（-12..=12 dB）。`amp_presence_db` / `amp_presence`。
+    PresenceDb,
+    /// 功放动态压降（0..=1）。`amp_sag`。
+    Sag,
+    /// 内置箱体 IR 型号（0=Bypass, 1=4x12 British, 2=4x12 Recto, 3=2x12 Twin, 4=2x12 AC30, 5=8x10 Bass）。`amp_cab_model` / `cab_model`。
+    CabModel,
+    /// 输出增益（-24..=12 dB）。`amp_output_db` / `amp_output`。
+    OutputDb,
+    /// 干湿比（0..=1）。`amp_mix`。
+    Mix,
+}
+
+impl AmpCabField {
+    /// 按参数名查找字段（大小写不敏感）。
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        let lower = name.to_ascii_lowercase();
+        match lower.as_str() {
+            "amp_drive" | "amp_gain" => Some(Self::Drive),
+            "amp_bass_db" | "amp_bass" => Some(Self::BassDb),
+            "amp_mid_db" | "amp_mid" => Some(Self::MidDb),
+            "amp_treble_db" | "amp_treble" => Some(Self::TrebleDb),
+            "amp_presence_db" | "amp_presence" => Some(Self::PresenceDb),
+            "amp_sag" => Some(Self::Sag),
+            "amp_cab_model" | "cab_model" => Some(Self::CabModel),
+            "amp_output_db" | "amp_output" => Some(Self::OutputDb),
+            "amp_mix" => Some(Self::Mix),
+            _ => None,
+        }
+    }
+
+    /// 将参数写入 `AmpCabParams`。
+    pub fn store(self, params: &mut crate::amp_cab::AmpCabParams, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
+        match self {
+            Self::Drive => params.drive = value,
+            Self::BassDb => params.bass_db = value,
+            Self::MidDb => params.mid_db = value,
+            Self::TrebleDb => params.treble_db = value,
+            Self::PresenceDb => params.presence_db = value,
+            Self::Sag => params.sag = value,
+            Self::CabModel => params.cab_model = crate::amp_cab::CabModel::from_f32(value),
+            Self::OutputDb => params.output_db = value,
+            Self::Mix => params.mix = value,
+        }
+    }
+}
+
+/// 三段多段压缩器（`multiband_comp`）参数字段映射。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MultibandCompField {
+    /// 低/中分频点（Hz）。`mb_low_hz` / `mb_low_crossover_hz`。
+    LowCrossoverHz,
+    /// 中/高分频点（Hz）。`mb_high_hz` / `mb_high_crossover_hz`。
+    HighCrossoverHz,
+    /// 低频阈值（dBFS）。`mb_low_thresh_db` / `mb_low_threshold_db`。
+    LowThresholdDb,
+    /// 低频压缩比。`mb_low_ratio`。
+    LowRatio,
+    /// 低频补偿增益（dB）。`mb_low_gain_db`。
+    LowGainDb,
+    /// 中频阈值（dBFS）。`mb_mid_thresh_db` / `mb_mid_threshold_db`。
+    MidThresholdDb,
+    /// 中频压缩比。`mb_mid_ratio`。
+    MidRatio,
+    /// 中频补偿增益（dB）。`mb_mid_gain_db`。
+    MidGainDb,
+    /// 高频阈值（dBFS）。`mb_high_thresh_db` / `mb_high_threshold_db`。
+    HighThresholdDb,
+    /// 高频压缩比。`mb_high_ratio`。
+    HighRatio,
+    /// 高频补偿增益（dB）。`mb_high_gain_db`。
+    HighGainDb,
+    /// 起音时间（ms）。`mb_attack_ms`。
+    AttackMs,
+    /// 释音时间（ms）。`mb_release_ms`。
+    ReleaseMs,
+    /// 干湿比（0..=1）。`mb_mix`。
+    Mix,
+    /// 独奏频段（0=全部, 1=低, 2=中, 3=高）。`mb_solo_band`。
+    SoloBand,
+}
+
+impl MultibandCompField {
+    /// 按参数名查找字段（大小写不敏感）。
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        let lower = name.to_ascii_lowercase();
+        match lower.as_str() {
+            "mb_low_hz" | "mb_low_crossover_hz" => Some(Self::LowCrossoverHz),
+            "mb_high_hz" | "mb_high_crossover_hz" => Some(Self::HighCrossoverHz),
+            "mb_low_thresh_db" | "mb_low_threshold_db" => Some(Self::LowThresholdDb),
+            "mb_low_ratio" => Some(Self::LowRatio),
+            "mb_low_gain_db" => Some(Self::LowGainDb),
+            "mb_mid_thresh_db" | "mb_mid_threshold_db" => Some(Self::MidThresholdDb),
+            "mb_mid_ratio" => Some(Self::MidRatio),
+            "mb_mid_gain_db" => Some(Self::MidGainDb),
+            "mb_high_thresh_db" | "mb_high_threshold_db" => Some(Self::HighThresholdDb),
+            "mb_high_ratio" => Some(Self::HighRatio),
+            "mb_high_gain_db" => Some(Self::HighGainDb),
+            "mb_attack_ms" => Some(Self::AttackMs),
+            "mb_release_ms" => Some(Self::ReleaseMs),
+            "mb_mix" => Some(Self::Mix),
+            "mb_solo_band" => Some(Self::SoloBand),
+            _ => None,
+        }
+    }
+
+    /// 将参数写入 `MultibandCompParams`。
+    pub fn store(self, params: &mut crate::multiband_comp::MultibandCompParams, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
+        match self {
+            Self::LowCrossoverHz => params.low_crossover_hz = value,
+            Self::HighCrossoverHz => params.high_crossover_hz = value,
+            Self::LowThresholdDb => params.low_threshold_db = value,
+            Self::LowRatio => params.low_ratio = value,
+            Self::LowGainDb => params.low_gain_db = value,
+            Self::MidThresholdDb => params.mid_threshold_db = value,
+            Self::MidRatio => params.mid_ratio = value,
+            Self::MidGainDb => params.mid_gain_db = value,
+            Self::HighThresholdDb => params.high_threshold_db = value,
+            Self::HighRatio => params.high_ratio = value,
+            Self::HighGainDb => params.high_gain_db = value,
+            Self::AttackMs => params.attack_ms = value,
+            Self::ReleaseMs => params.release_ms = value,
+            Self::Mix => params.mix = value,
+            Self::SoloBand => params.solo_band = value.round().clamp(0.0, 3.0) as u8,
+        }
+    }
+}
+
+/// 专属齿音消除器（`deesser`）参数字段映射。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DeEsserField {
+    /// 齿音中心频率（Hz）。`deesser_freq_hz` / `deesser_freq`。
+    FreqHz,
+    /// 触发阈值（dBFS）。`deesser_threshold_db` / `deesser_thresh_db`。
+    ThresholdDb,
+    /// 最大衰减深度（dB）。`deesser_range_db` / `deesser_depth_db`。
+    RangeDb,
+    /// 压缩比。`deesser_ratio`。
+    Ratio,
+    /// 分频/宽带切换（1=分频, 0=宽带）。`deesser_split_band` / `deesser_split`。
+    SplitBand,
+    /// 侧链监听（0=关, 1=开）。`deesser_listen`。
+    Listen,
+}
+
+impl DeEsserField {
+    /// 按参数名查找字段（大小写不敏感）。
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        let lower = name.to_ascii_lowercase();
+        match lower.as_str() {
+            "deesser_freq_hz" | "deesser_freq" => Some(Self::FreqHz),
+            "deesser_threshold_db" | "deesser_thresh_db" => Some(Self::ThresholdDb),
+            "deesser_range_db" | "deesser_depth_db" => Some(Self::RangeDb),
+            "deesser_ratio" => Some(Self::Ratio),
+            "deesser_split_band" | "deesser_split" => Some(Self::SplitBand),
+            "deesser_listen" => Some(Self::Listen),
+            _ => None,
+        }
+    }
+
+    /// 将参数写入 `DeEsserParams`。
+    pub fn store(self, params: &mut crate::deesser::DeEsserParams, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
+        match self {
+            Self::FreqHz => params.freq_hz = value,
+            Self::ThresholdDb => params.threshold_db = value,
+            Self::RangeDb => params.range_db = value,
+            Self::Ratio => params.ratio = value,
+            Self::SplitBand => params.split_band = value >= 0.5,
+            Self::Listen => params.listen = value >= 0.5,
+        }
     }
 }

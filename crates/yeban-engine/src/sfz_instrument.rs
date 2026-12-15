@@ -6226,6 +6226,8 @@ pub struct SfzVoicePool {
     /// ⭐ **最后按下的 keyswitch 键**（T-FIX-2016973；`None` ＝ 开机态，
     /// 门控落到各区域的 `sw_default`）。
     last_keyswitch: Option<u8>,
+    /// 前一次触发的演奏音符（`sw_previous` 真连奏音程门控用）。
+    last_played_note: Option<u8>,
     /// ⭐ **此刻按住的键位图**（T-FIX-2016973；`sw_down` / `sw_up` 的状态源）。
     keys_down: [u64; 2],
     /// ⭐ **每键按住的到期帧**（T-FIX-2016973）：离线调度音符的 `end_sample`；
@@ -6584,6 +6586,7 @@ impl SfzVoicePool {
             held_notes: None,
             last_key: None,
             last_keyswitch: None,
+            last_played_note: None,
             keys_down: [0; 2],
             keys_down_until: [0; 128],
             porta_slot: u8::MAX,
@@ -6837,6 +6840,10 @@ impl SfzVoicePool {
         let regions = plan.regions();
         // keyswitch 状态快照（T-FIX-2016973）：`self.is_key_down` 在循环前半段只读，免抄 1 KB `keys_down_until`。
         let last_keyswitch = self.last_keyswitch;
+        let previous_note = self.last_played_note;
+        if !plan.is_keyswitch_key(note) {
+            self.last_played_note = Some(note);
+        }
         let candidate_indices: &[u16] = if is_note_on {
             plan.note_on_region_indices(note)
         } else if is_cc {
@@ -6880,6 +6887,9 @@ impl SfzVoicePool {
                 continue;
             }
             if !region.trigger.held_notes_ok(self.held_notes) {
+                continue;
+            }
+            if !region.keyswitch_gate().previous_ok(previous_note) {
                 continue;
             }
             if region.off_by != 0 {
@@ -7991,6 +8001,7 @@ impl SfzVoicePool {
         self.sustained = [false; 128];
         // keyswitch 回开机态（T-FIX-2016973）：奏法记录与按住态全清。
         self.last_keyswitch = None;
+        self.last_played_note = None;
         self.keys_down = [0; 2];
         self.keys_down_until = [0; 128];
         self.dirty = false;
@@ -8043,6 +8054,7 @@ impl SfzVoicePool {
                 || !accepted
                 || !region.cc_gates_ok(cc)
                 || !region.keyswitch_ok(self.last_keyswitch, |key| self.key_down_at(key, frame))
+                || !region.keyswitch_gate().previous_ok(self.last_played_note)
             {
                 continue;
             }

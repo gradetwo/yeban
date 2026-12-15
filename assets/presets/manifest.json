@@ -1250,6 +1250,66 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:internal:mix-rock-guitar-amp-cab",
+      "name": "Rock Guitar Wall (4x12 V30 Amp+Cab)",
+      "relative_path": "assets/presets/mix-rock-guitar-amp-cab.json",
+      "sha256": "686b228947833cfe232e937abc5a653f27b7efaad580f6c57b466bbbe1cd4c1f",
+      "size_bytes": 2148,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂摇滚吉他箱头+4x12 V30箱体IR混音预制（系统预制，只读）。"
+    },
+    {
+      "id": "sys:internal:mix-bus-multiband-glue",
+      "name": "Bus Multiband Glue (3-Band LR4)",
+      "relative_path": "assets/presets/mix-bus-multiband-glue.json",
+      "sha256": "8fd38a7c48a872689cf8afe0cc278e5242b282f7170b267c2842a7df5aadcab0",
+      "size_bytes": 2713,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂三段 LR4 多段压缩总线粘合预制（系统预制，只读）。"
+    },
+    {
+      "id": "sys:internal:mix-vocal-microshift-deesser",
+      "name": "Vocal MicroShift + De-Esser + EMT Plate",
+      "relative_path": "assets/presets/mix-vocal-microshift-deesser.json",
+      "sha256": "9c911573012ecf3fcc192efe35fff6cf6b9cd780e86c4cbc68dbead288c6b5a3",
+      "size_bytes": 2585,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂人声齿音消除 + ±9音分微移调加厚 + EMT Plate 空间 IR 混音预制（系统预制，只读）。"
+    },
+    {
+      "id": "sys:internal:mix-shimmer-fdn-space",
+      "name": "Ethereal Shimmer 8x8 FDN Space",
+      "relative_path": "assets/presets/mix-shimmer-fdn-space.json",
+      "sha256": "bcf5b76291d1e9e755391833cc0377440216771d4f7cf1678e1a5a7a27231475",
+      "size_bytes": 1458,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂现代 8×8 FDN + 八度 Shimmer 氛围空间混音预制（系统预制，只读）。"
+    },
+    {
+      "id": "sys:internal:mix-master-ms-truepeak",
+      "name": "Commercial Master (M/S + MB + 4x True-Peak)",
+      "relative_path": "assets/presets/mix-master-ms-truepeak.json",
+      "sha256": "006a7e4735843d0a7e1d9e49df534dada4c01185beb052ee5dca9158f688c058",
+      "size_bytes": 2916,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂商业母带链（M/S 塑形 + 三段多段压缩 + 4× ITU-R BS.1770-4 真峰值限制器 -1.0 dBTP）。"
     }
   ],
   "files": [

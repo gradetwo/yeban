@@ -91,10 +91,34 @@ pub struct EqParams {
     pub mid2_freq: f32,
     /// 第二中频品质因数，钳制到 0.3..6。
     pub mid2_q: f32,
+    /// 第三中频峰值增益（dB），钳制到 ±18（6 段参量 EQ 扩展）。
+    pub mid3_gain: f32,
+    /// 第三中频中心频率（Hz），钳制到 60..16000。
+    pub mid3_freq: f32,
+    /// 第三中频品质因数，钳制到 0.3..12.0（支持窄带鼻音陷波）。
+    pub mid3_q: f32,
+    /// 第四中频峰值增益（dB），钳制到 ±18（6 段参量 EQ 扩展）。
+    pub mid4_gain: f32,
+    /// 第四中频中心频率（Hz），钳制到 60..16000。
+    pub mid4_freq: f32,
+    /// 第四中频品质因数，钳制到 0.3..12.0（支持窄带鼻音陷波）。
+    pub mid4_q: f32,
     /// 高架增益（dB），钳制到 ±18。
     pub high_gain: f32,
     /// 高架转折频率（Hz），钳制到 1000..16000。
     pub high_freq: f32,
+    /// 低架声场路由：`0` = Stereo（默认），`1` = Mid，`2` = Side。
+    pub low_ms: u8,
+    /// 第一中频声场路由：`0` = Stereo，`1` = Mid，`2` = Side。
+    pub mid_ms: u8,
+    /// 第二中频声场路由：`0` = Stereo，`1` = Mid，`2` = Side。
+    pub mid2_ms: u8,
+    /// 第三中频声场路由：`0` = Stereo，`1` = Mid，`2` = Side。
+    pub mid3_ms: u8,
+    /// 第四中频声场路由：`0` = Stereo，`1` = Mid，`2` = Side。
+    pub mid4_ms: u8,
+    /// 高架声场路由：`0` = Stereo，`1` = Mid，`2` = Side。
+    pub high_ms: u8,
 }
 
 impl Default for EqParams {
@@ -109,8 +133,20 @@ impl Default for EqParams {
             mid2_gain: 0.0,
             mid2_freq: 3000.0,
             mid2_q: 0.9,
+            mid3_gain: 0.0,
+            mid3_freq: 500.0,
+            mid3_q: 1.2,
+            mid4_gain: 0.0,
+            mid4_freq: 5000.0,
+            mid4_q: 1.2,
             high_gain: 0.0,
             high_freq: 4000.0,
+            low_ms: 0,
+            mid_ms: 0,
+            mid2_ms: 0,
+            mid3_ms: 0,
+            mid4_ms: 0,
+            high_ms: 0,
         }
     }
 }
@@ -140,6 +176,20 @@ impl EqParams {
             clamp_or(self.mid2_q, 0.3, 6.0, 0.9),
             clamp_or(self.mid2_gain, -18.0, 18.0, 0.0),
         );
+        let mut mid3 = Biquad::identity();
+        mid3.peaking(
+            sr,
+            clamp_or(self.mid3_freq, 60.0, 16000.0, 500.0),
+            clamp_or(self.mid3_q, 0.3, 12.0, 1.2),
+            clamp_or(self.mid3_gain, -18.0, 18.0, 0.0),
+        );
+        let mut mid4 = Biquad::identity();
+        mid4.peaking(
+            sr,
+            clamp_or(self.mid4_freq, 60.0, 16000.0, 5000.0),
+            clamp_or(self.mid4_q, 0.3, 12.0, 1.2),
+            clamp_or(self.mid4_gain, -18.0, 18.0, 0.0),
+        );
         let mut high = Biquad::identity();
         high.high_shelf(
             sr,
@@ -149,6 +199,8 @@ impl EqParams {
         low.response_db(freq, sr)
             + mid.response_db(freq, sr)
             + mid2.response_db(freq, sr)
+            + mid3.response_db(freq, sr)
+            + mid4.response_db(freq, sr)
             + high.response_db(freq, sr)
     }
 }
@@ -563,16 +615,59 @@ impl Biquad {
     }
 }
 
-/// shaping EQ 状态，每个效果节点一份。
+/// 按声场路由模式执行双二阶滤波：`0` = Stereo，`1` = Mid-only，`2` = Side-only（零分配栈分块）。
+#[inline]
+fn process_biquad_ms(
+    bq: &mut Biquad,
+    left: &mut [f32],
+    right: &mut [f32],
+    frames: usize,
+    ms_mode: u8,
+) {
+    match ms_mode {
+        1 | 2 => {
+            const CHUNK: usize = 256;
+            let mut m_buf = [0.0f32; CHUNK];
+            let mut s_buf = [0.0f32; CHUNK];
+            let mut offset = 0usize;
+            while offset < frames {
+                let n = CHUNK.min(frames - offset);
+                for i in 0..n {
+                    let l = left[offset + i];
+                    let r = right[offset + i];
+                    m_buf[i] = 0.5 * (l + r);
+                    s_buf[i] = 0.5 * (l - r);
+                }
+                if ms_mode == 1 {
+                    bq.process_mono_in_place(&mut m_buf, n);
+                } else {
+                    bq.process_mono_in_place(&mut s_buf, n);
+                }
+                for i in 0..n {
+                    left[offset + i] = m_buf[i] + s_buf[i];
+                    right[offset + i] = m_buf[i] - s_buf[i];
+                }
+                offset += n;
+            }
+        }
+        _ => bq.process_in_place(left, right, frames),
+    }
+}
+
+/// shaping EQ 状态，每个效果节点一份（6 段参量 + 逐段 M/S 路由）。
 #[derive(Clone, Copy, Debug)]
 pub struct ShapingEq {
     low: Biquad,
     mid: Biquad,
     mid2: Biquad,
+    mid3: Biquad,
+    mid4: Biquad,
     high: Biquad,
     low_key: [u32; 3],
     mid_key: [u32; 4],
     mid2_key: [u32; 4],
+    mid3_key: [u32; 4],
+    mid4_key: [u32; 4],
     high_key: [u32; 3],
 }
 
@@ -583,6 +678,8 @@ impl ShapingEq {
         self.low.is_state_zero()
             && self.mid.is_state_zero()
             && self.mid2.is_state_zero()
+            && self.mid3.is_state_zero()
+            && self.mid4.is_state_zero()
             && self.high.is_state_zero()
     }
 
@@ -593,10 +690,14 @@ impl ShapingEq {
             low: Biquad::identity(),
             mid: Biquad::identity(),
             mid2: Biquad::identity(),
+            mid3: Biquad::identity(),
+            mid4: Biquad::identity(),
             high: Biquad::identity(),
             low_key: [0; 3],
             mid_key: [0; 4],
             mid2_key: [0; 4],
+            mid3_key: [0; 4],
+            mid4_key: [0; 4],
             high_key: [0; 3],
         }
     }
@@ -619,10 +720,7 @@ impl ShapingEq {
         if frames == 0 {
             return;
         }
-        if self.low.is_state_zero()
-            && self.mid.is_state_zero()
-            && self.mid2.is_state_zero()
-            && self.high.is_state_zero()
+        if self.is_state_zero()
             && left[..frames].iter().all(|&s| s.to_bits() == 0)
             && right[..frames].iter().all(|&s| s.to_bits() == 0)
         {
@@ -631,12 +729,22 @@ impl ShapingEq {
         let low_gain = clamp_or(params.low_gain, -18.0, 18.0, 0.0);
         let mid_gain = clamp_or(params.mid_gain, -18.0, 18.0, 0.0);
         let mid2_gain = clamp_or(params.mid2_gain, -18.0, 18.0, 0.0);
+        let mid3_gain = clamp_or(params.mid3_gain, -18.0, 18.0, 0.0);
+        let mid4_gain = clamp_or(params.mid4_gain, -18.0, 18.0, 0.0);
         let high_gain = clamp_or(params.high_gain, -18.0, 18.0, 0.0);
         let low_active = low_gain != 0.0 || !self.low.is_state_zero();
         let mid_active = mid_gain != 0.0 || !self.mid.is_state_zero();
         let mid2_active = mid2_gain != 0.0 || !self.mid2.is_state_zero();
+        let mid3_active = mid3_gain != 0.0 || !self.mid3.is_state_zero();
+        let mid4_active = mid4_gain != 0.0 || !self.mid4.is_state_zero();
         let high_active = high_gain != 0.0 || !self.high.is_state_zero();
-        if !low_active && !mid_active && !mid2_active && !high_active {
+        if !low_active
+            && !mid_active
+            && !mid2_active
+            && !mid3_active
+            && !mid4_active
+            && !high_active
+        {
             for (l, r) in left[..frames].iter_mut().zip(right[..frames].iter_mut()) {
                 *l = finite_or_zero(*l);
                 *r = finite_or_zero(*r);
@@ -656,7 +764,7 @@ impl ShapingEq {
                 self.low.low_shelf(sample_rate, freq, low_gain);
                 self.low_key = key;
             }
-            self.low.process_in_place(left, right, frames);
+            process_biquad_ms(&mut self.low, left, right, frames, params.low_ms);
         }
         if mid_active {
             let freq = clamp_or(params.mid_freq, 200.0, 8000.0, 1000.0);
@@ -666,7 +774,7 @@ impl ShapingEq {
                 self.mid.peaking(sample_rate, freq, q, mid_gain);
                 self.mid_key = key;
             }
-            self.mid.process_in_place(left, right, frames);
+            process_biquad_ms(&mut self.mid, left, right, frames, params.mid_ms);
         }
         if mid2_active {
             let freq = clamp_or(params.mid2_freq, 200.0, 8000.0, 3000.0);
@@ -676,7 +784,27 @@ impl ShapingEq {
                 self.mid2.peaking(sample_rate, freq, q, mid2_gain);
                 self.mid2_key = key;
             }
-            self.mid2.process_in_place(left, right, frames);
+            process_biquad_ms(&mut self.mid2, left, right, frames, params.mid2_ms);
+        }
+        if mid3_active {
+            let freq = clamp_or(params.mid3_freq, 60.0, 16000.0, 500.0);
+            let q = clamp_or(params.mid3_q, 0.3, 12.0, 1.2);
+            let key = [sr_bits, freq.to_bits(), q.to_bits(), mid3_gain.to_bits()];
+            if self.mid3_key != key {
+                self.mid3.peaking(sample_rate, freq, q, mid3_gain);
+                self.mid3_key = key;
+            }
+            process_biquad_ms(&mut self.mid3, left, right, frames, params.mid3_ms);
+        }
+        if mid4_active {
+            let freq = clamp_or(params.mid4_freq, 60.0, 16000.0, 5000.0);
+            let q = clamp_or(params.mid4_q, 0.3, 12.0, 1.2);
+            let key = [sr_bits, freq.to_bits(), q.to_bits(), mid4_gain.to_bits()];
+            if self.mid4_key != key {
+                self.mid4.peaking(sample_rate, freq, q, mid4_gain);
+                self.mid4_key = key;
+            }
+            process_biquad_ms(&mut self.mid4, left, right, frames, params.mid4_ms);
         }
         if high_active {
             let freq = clamp_or(params.high_freq, 1000.0, 16000.0, 4000.0);
@@ -685,7 +813,7 @@ impl ShapingEq {
                 self.high.high_shelf(sample_rate, freq, high_gain);
                 self.high_key = key;
             }
-            self.high.process_in_place(left, right, frames);
+            process_biquad_ms(&mut self.high, left, right, frames, params.high_ms);
         }
     }
 

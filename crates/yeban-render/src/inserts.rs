@@ -2,14 +2,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use yeban_dsp::amp_cab::{AmpCab, AmpCabParams};
 use yeban_dsp::channel_strip::{ChannelStrip, ChannelStripParams, MONO_BELOW_BYPASS_HZ};
 use yeban_dsp::clipper::{Clipper, ClipperParams};
 use yeban_dsp::comb::{CombFilter, CombParams};
 use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
+use yeban_dsp::deesser::{DeEsser, DeEsserParams};
 use yeban_dsp::delay::{Delay, DelayParams};
 use yeban_dsp::gate::{NoiseGate, NoiseGateParams};
 use yeban_dsp::limiter::{InsertLimiter, LimiterParams};
 use yeban_dsp::modulation::{Modulation, ModulationParams};
+use yeban_dsp::multiband_comp::{MultibandComp, MultibandCompParams};
 use yeban_dsp::noise_source::{NoiseParams, NoiseSource};
 use yeban_dsp::oversample::{OS_LATENCY, OS_TAPS};
 use yeban_dsp::reverb::{Reverb, ReverbParams};
@@ -57,6 +60,12 @@ pub struct InsertChain {
     comb: Vec<CombParams>,
     /// 噪声源参数；空 = 本轨没有噪声源（D5 新器件）。
     noise: Vec<NoiseParams>,
+    /// 吉他箱头 + 经典箱体 IR 参数。
+    amp_cab: Vec<AmpCabParams>,
+    /// 三段 Linkwitz-Riley 多段压缩参数。
+    multiband_comp: Vec<MultibandCompParams>,
+    /// 专属人声齿音消除器参数。
+    deesser: Vec<DeEsserParams>,
     /// **编译期强制实例化通道条**（任务单 `#266`）。
     force_strip: bool,
     /// **编译期强制实例化磁带饱和**（`ADR-0062`）。与 [`Self::force_reverb`] 同理：
@@ -80,7 +89,7 @@ pub struct InsertChain {
     /// **编译期强制实例化采样延迟**（与 `#293` 同理）：静态参数恒等
     force_sample_delay: bool,
     /// 按设备链声明顺序投影出的执行顺序。
-    stage_order: [InsertStage; 14],
+    stage_order: [InsertStage; 17],
 }
 
 impl InsertChain {
@@ -102,6 +111,9 @@ impl InsertChain {
             crusher: Vec::new(),
             comb: Vec::new(),
             noise: Vec::new(),
+            amp_cab: Vec::new(),
+            multiband_comp: Vec::new(),
+            deesser: Vec::new(),
             force_strip: false,
             force_saturation: false,
             force_reverb: false,
@@ -152,6 +164,9 @@ impl InsertChain {
             crusher: p.crusher,
             comb: p.comb,
             noise: p.noise,
+            amp_cab: p.amp_cab,
+            multiband_comp: p.multiband_comp,
+            deesser: p.deesser,
             force_strip: false,
             force_saturation: false,
             force_reverb: false,
@@ -270,6 +285,24 @@ impl InsertChain {
         &self.clipper
     }
 
+    /// 吉他箱头 + 经典箱体 IR 参数。
+    #[must_use]
+    pub fn amp_cab(&self) -> &[AmpCabParams] {
+        &self.amp_cab
+    }
+
+    /// 三段多段压缩参数。
+    #[must_use]
+    pub fn multiband_comp(&self) -> &[MultibandCompParams] {
+        &self.multiband_comp
+    }
+
+    /// 专属齿音消除器参数。
+    #[must_use]
+    pub fn deesser(&self) -> &[DeEsserParams] {
+        &self.deesser
+    }
+
     /// 本链投影出的噪声门／侧链闪避器参数。
     #[must_use]
     pub fn gate(&self) -> &[NoiseGateParams] {
@@ -369,6 +402,9 @@ impl InsertChain {
             && self.crusher.is_empty()
             && self.comb.is_empty()
             && self.noise.is_empty()
+            && self.amp_cab.is_empty()
+            && self.multiband_comp.is_empty()
+            && self.deesser.is_empty()
     }
 
     /// 本链的**静态投影**是否会执行**压缩级**（读数用；⛔ 不是生产判据）。
@@ -1200,6 +1236,12 @@ pub(crate) struct InsertRuntime {
     noise: Vec<NoiseSource>,
     /// 噪声源当前参数（块边界自动化改这一份；器件按块读它，种子变化
     noise_params: Vec<NoiseParams>,
+    /// 吉他箱头 + 箱体 IR 状态。
+    amp_cab: Vec<AmpCab>,
+    /// 三段多段压缩状态。
+    multiband_comp: Vec<MultibandComp>,
+    /// 专属齿音消除器状态。
+    deesser: Vec<DeEsser>,
     /// 采样率：只为把限制器的 dB/ms 参数换算成器件域（构造期一次，之后复用）。
     sample_rate: f32,
     /// 左声道去交错缓冲。
@@ -1215,7 +1257,7 @@ pub(crate) struct InsertRuntime {
     /// 磁带饱和过采样划痕缓冲（`OS_TAPS − 1 + 2 × block_size`；同上）。
     tape_scratch: Vec<f32>,
     /// 本轨已激活插入阶段的紧凑执行顺序。
-    active_stages: [InsertStage; 14],
+    active_stages: [InsertStage; 17],
     /// 已激活插入阶段数量（`0..=14`）。
     active_stage_len: usize,
 }
@@ -1437,6 +1479,30 @@ impl InsertRuntime {
             noise.push(NoiseSource::new(params));
             noise_params.push(params);
         }
+        let mut amp_cab = Vec::new();
+        for &params in &chain.amp_cab {
+            if params.is_active() {
+                let mut state = AmpCab::new(sample_rate_f32);
+                state.set_params(params);
+                amp_cab.push(state);
+            }
+        }
+        let mut multiband_comp = Vec::new();
+        for &params in &chain.multiband_comp {
+            if params.is_active() {
+                let mut state = MultibandComp::new(sample_rate_f32);
+                state.set_params(params);
+                multiband_comp.push(state);
+            }
+        }
+        let mut deesser = Vec::new();
+        for &params in &chain.deesser {
+            if params.is_active() {
+                let mut state = DeEsser::new(sample_rate_f32);
+                state.set_params(params);
+                deesser.push(state);
+            }
+        }
         let mut active_stages = CANONICAL_INSERT_STAGES;
         let mut active_stage_len = 0usize;
         for stage in chain.stage_order {
@@ -1455,6 +1521,9 @@ impl InsertRuntime {
                 InsertStage::Convolution => !convolution.is_empty(),
                 InsertStage::Delay => !delay.is_empty(),
                 InsertStage::Limiter => !limiter.is_empty(),
+                InsertStage::AmpCab => !amp_cab.is_empty(),
+                InsertStage::MultibandComp => !multiband_comp.is_empty(),
+                InsertStage::DeEsser => !deesser.is_empty(),
             };
             if present {
                 active_stages[active_stage_len] = stage;
@@ -1484,6 +1553,9 @@ impl InsertRuntime {
             comb_params,
             noise,
             noise_params,
+            amp_cab,
+            multiband_comp,
+            deesser,
             sample_rate: sample_rate_f32,
             left: vec![0.0; block_size],
             right: vec![0.0; block_size],
@@ -1524,6 +1596,15 @@ impl InsertRuntime {
         }
         for clipper in &mut self.clipper {
             clipper.reset();
+        }
+        for amp in &mut self.amp_cab {
+            amp.reset();
+        }
+        for mb in &mut self.multiband_comp {
+            mb.reset();
+        }
+        for deess in &mut self.deesser {
+            deess.reset();
         }
         for gate in &mut self.gate {
             gate.reset();
@@ -1677,6 +1758,9 @@ impl InsertRuntime {
             comb_params,
             noise,
             noise_params,
+            amp_cab,
+            multiband_comp,
+            deesser,
             sample_rate,
             left,
             right,
@@ -1838,6 +1922,21 @@ impl InsertRuntime {
                 InsertStage::Limiter => {
                     for limiter in limiter.iter_mut() {
                         limiter.process_stereo(&mut left[..frames], &mut right[..frames]);
+                    }
+                }
+                InsertStage::AmpCab => {
+                    for amp in amp_cab.iter_mut() {
+                        amp.process_stereo(&mut left[..frames], &mut right[..frames]);
+                    }
+                }
+                InsertStage::MultibandComp => {
+                    for mb in multiband_comp.iter_mut() {
+                        mb.process_stereo(&mut left[..frames], &mut right[..frames]);
+                    }
+                }
+                InsertStage::DeEsser => {
+                    for deess in deesser.iter_mut() {
+                        deess.process_stereo(&mut left[..frames], &mut right[..frames]);
                     }
                 }
             }

@@ -23,6 +23,9 @@ pub const LIMITER_RELEASE_PER_SAMPLE: f32 = 5.0e-5;
 /// 可配置限制器的**前瞻上限**（帧）。
 pub const LIMITER_MAX_LOOKAHEAD: usize = 192;
 
+/// 4× ITU-R BS.1770-4 级多相真峰值插值每相抽头数（4 相 × 12 抽头 = 48 抽头）。
+const TRUE_PEAK_4X_TAPS: usize = 12;
+
 /// 单调队列容量 = 窗口上限：进程每帧**先驱逐**离开窗口的那一项再插入
 const fn deque_capacity<const W: usize>() -> usize {
     W
@@ -218,8 +221,8 @@ pub struct Limiter<const W: usize = LOOKAHEAD_SAMPLES> {
     release_per_sample: f32,
     /// 检波器是否做真峰值（inter-sample）估计。
     true_peak: bool,
-    /// 真峰值估计用的前两个输入样本（左右各一条，`[n-2], [n-1]`）。
-    history: [[f32; 3]; 2],
+    /// 4× 多相 FIR 真峰值检波历史窗（左右各 12 抽头，总 48 抽头 ITU-R BS.1770-4 级）。
+    history: [[f32; TRUE_PEAK_4X_TAPS]; 2],
     /// 峰值是否曾达到阈值（诊断/判据：证明夹具真的驱动过限制器）。
     engaged: bool,
     /// 累计**被压过**的样本数（增益 < 1.0 时输出的那些样本）。
@@ -250,7 +253,7 @@ impl<const W: usize> Limiter<W> {
             ceiling: LIMITER_CEILING,
             release_per_sample: LIMITER_RELEASE_PER_SAMPLE,
             true_peak: false,
-            history: [[0.0; 3]; 2],
+            history: [[0.0; TRUE_PEAK_4X_TAPS]; 2],
             engaged: false,
             reductions: 0,
         }
@@ -294,7 +297,7 @@ impl<const W: usize> Limiter<W> {
         self.deque_head = 0;
         self.deque_len = 0;
         self.gain = 1.0;
-        self.history = [[0.0; 3]; 2];
+        self.history = [[0.0; TRUE_PEAK_4X_TAPS]; 2];
         self.engaged = false;
         self.reductions = 0;
     }
@@ -363,7 +366,7 @@ impl<const W: usize> Limiter<W> {
             || (self.gain == 1.0
                 && self.deque_len == 1
                 && self.peak_deque[self.deque_head].1 == 0.0
-                && self.history == [[0.0; 3]; 2]);
+                && self.history == [[0.0; TRUE_PEAK_4X_TAPS]; 2]);
         if idle_zero
             && left[..frames]
                 .iter()
@@ -447,9 +450,9 @@ impl<const W: usize> Limiter<W> {
             }
             let mut fresh = input_l.abs().max(input_r.abs());
             if TRUE_PEAK {
-                fresh = fresh
-                    .max(intersample_peak(&hist_l, input_l))
-                    .max(intersample_peak(&hist_r, input_r));
+                shift_push(&mut hist_l, input_l);
+                shift_push(&mut hist_r, input_r);
+                fresh = fresh.max(true_peak_4x(&hist_l)).max(true_peak_4x(&hist_r));
             }
             while deque_len > 0 {
                 let back = deque_head + deque_len - 1;
@@ -474,7 +477,12 @@ impl<const W: usize> Limiter<W> {
             deque_len += 1;
             let peak = peak_deque[deque_head].1;
 
-            let target = if peak > threshold {
+            let engage_threshold = if TRUE_PEAK {
+                threshold.min(ceiling)
+            } else {
+                threshold
+            };
+            let target = if peak > engage_threshold {
                 engaged = true;
                 (ceiling / peak).min(1.0)
             } else {
@@ -493,11 +501,6 @@ impl<const W: usize> Limiter<W> {
             *l_slot = soft_knee(sample_l * gain, knee_start, knee_top);
             *r_slot = soft_knee(sample_r * gain, knee_start, knee_top);
 
-            if TRUE_PEAK {
-                hist_l = [hist_l[1], hist_l[2], input_l];
-                hist_r = [hist_r[1], hist_r[2], input_r];
-            }
-
             write += 1;
             if write == W {
                 write = 0;
@@ -508,12 +511,12 @@ impl<const W: usize> Limiter<W> {
             }
         }
         if !TRUE_PEAK {
-            // 仅在块尾从环形缓冲回填最近至多 3 帧输入，保持运行中切换 true_peak 时的逐位一致。
-            let tail = frames.min(3).min(W);
+            // 仅在块尾从环形缓冲回填最近至多 TRUE_PEAK_4X_TAPS 帧输入，保持运行中切换 true_peak 时的连续性。
+            let tail = frames.min(TRUE_PEAK_4X_TAPS).min(W);
             let mut idx = (write + W - tail) % W;
             for _ in 0..tail {
-                hist_l = [hist_l[1], hist_l[2], ring_l[idx]];
-                hist_r = [hist_r[1], hist_r[2], ring_r[idx]];
+                shift_push(&mut hist_l, ring_l[idx]);
+                shift_push(&mut hist_r, ring_r[idx]);
                 idx += 1;
                 if idx == W {
                     idx = 0;
@@ -556,22 +559,78 @@ fn soft_knee(sample: f32, start: f32, asymptote: f32) -> f32 {
     shaped.copysign(sample)
 }
 
-/// **真峰值（inter-sample）估计**：在 `history[1] → history[2]` 这一段上做
-#[inline]
+/// 4× 多相 Kaiser-sinc（β = 8.0，48 抽头 = 4 相 × 12 抽头，符合 ITU-R BS.1770-4 精度）
+/// 非平凡 3 相（+0.25 / +0.50 / +0.75）系数；第 0 相恒等于 `history[5]`。
+#[allow(clippy::excessive_precision)]
+const TRUE_PEAK_4X_PHASES: [[f32; TRUE_PEAK_4X_TAPS]; 3] = [
+    [
+        -0.001015838,
+        0.006041003,
+        -0.021175622,
+        0.058034019,
+        -0.152819439,
+        0.894472500,
+        0.283001873,
+        -0.092947538,
+        0.035741963,
+        -0.011807577,
+        0.002730886,
+        -0.000256231,
+    ],
+    [
+        -0.000776104,
+        0.005852253,
+        -0.022563294,
+        0.064627773,
+        -0.167367279,
+        0.620226650,
+        0.620226650,
+        -0.167367279,
+        0.064627773,
+        -0.022563294,
+        0.005852253,
+        -0.000776104,
+    ],
+    [
+        -0.000256231,
+        0.002730886,
+        -0.011807577,
+        0.035741963,
+        -0.092947538,
+        0.283001873,
+        0.894472500,
+        -0.152819439,
+        0.058034019,
+        -0.021175622,
+        0.006041003,
+        -0.001015838,
+    ],
+];
+
+/// 将新样本推入 12 抽头滑窗（`history[0]` 最旧，`history[11]` 最新）。
+#[inline(always)]
+fn shift_push(history: &mut [f32; TRUE_PEAK_4X_TAPS], sample: f32) {
+    history.copy_within(1..TRUE_PEAK_4X_TAPS, 0);
+    history[TRUE_PEAK_4X_TAPS - 1] = sample;
+}
+
+/// **4× ITU-R BS.1770-4 级真峰值检测**：返回中心样本及 3 个过采样相位中的最大绝对值。
+#[inline(always)]
 #[must_use]
-fn intersample_peak(history: &[f32; 3], current: f32) -> f32 {
-    let p0 = history[0];
-    let p1 = history[1];
-    let p2 = history[2];
-    let p3 = current;
-    let two_p1 = 2.0 * p1;
-    let c1 = -p0 + p2;
-    let c2 = 2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3;
-    let c3 = -p0 + 3.0 * p1 - 3.0 * p2 + p3;
-    let v1 = (0.5 * (two_p1 + c1 * 0.25 + c2 * (0.25 * 0.25) + c3 * (0.25 * 0.25 * 0.25))).abs();
-    let v2 = (0.5 * (two_p1 + c1 * 0.5 + c2 * (0.5 * 0.5) + c3 * (0.5 * 0.5 * 0.5))).abs();
-    let v3 = (0.5 * (two_p1 + c1 * 0.75 + c2 * (0.75 * 0.75) + c3 * (0.75 * 0.75 * 0.75))).abs();
-    p1.abs().max(p2.abs()).max(v1).max(v2).max(v3)
+fn true_peak_4x(history: &[f32; TRUE_PEAK_4X_TAPS]) -> f32 {
+    let mut p1 = 0.0_f32;
+    let mut p2 = 0.0_f32;
+    let mut p3 = 0.0_f32;
+    let c1 = &TRUE_PEAK_4X_PHASES[0];
+    let c2 = &TRUE_PEAK_4X_PHASES[1];
+    let c3 = &TRUE_PEAK_4X_PHASES[2];
+    for k in 0..TRUE_PEAK_4X_TAPS {
+        let x = history[k];
+        p1 += x * c1[k];
+        p2 += x * c2[k];
+        p3 += x * c3[k];
+    }
+    history[5].abs().max(p1.abs()).max(p2.abs()).max(p3.abs())
 }
 
 /// `NaN` ⇒ `0.0`（±∞ 原样保留）。
@@ -633,5 +692,52 @@ mod tests {
         assert_eq!(limiter.process_mono(&mut silence), 512);
         assert!(silence.iter().all(|v| *v == 0.0));
         assert_eq!(limiter.reduction_count(), 0);
+    }
+
+    /// 4× 多相 FIR 真峰值限制器在最坏情况 Fs/4 采样间过冲信号下必须将真实 8× 真峰值
+    /// 死死按在 `-1.0 dBTP` 天花板之内（消除原三次插值带来的 +0.5~0.9 dB 过冲）。
+    #[test]
+    fn true_peak_4x_holds_intersample_overshoot_within_ceiling() {
+        use super::{InsertLimiter, LimiterParams};
+        use crate::meter::TruePeakDetector;
+
+        let params = LimiterParams {
+            threshold_db: -1.0,
+            ceiling_db: -1.0,
+            release_ms: 80.0,
+            lookahead: 48.0,
+            true_peak: 1.0,
+        };
+        let ceiling_lin = libm::powf(10.0, -1.0 / 20.0);
+        let mut limiter = InsertLimiter::with_config(params.config(48_000.0));
+
+        // 构造最坏情况 Fs/4 方波样序列 [+0.95, +0.95, -0.95, -0.95]，样本峰 0.95，但真峰值约 +2.5 dBFS！
+        let frames = 2048;
+        let mut left: Vec<f32> = (0..frames)
+            .map(|i| {
+                let env = if i < 64 {
+                    i as f32 / 64.0
+                } else if i >= frames - 128 && i < frames - 64 {
+                    (frames - 64 - i) as f32 / 64.0
+                } else if i >= frames - 64 {
+                    0.0
+                } else {
+                    1.0
+                };
+                let sq = if (i % 4) < 2 { 0.95_f32 } else { -0.95_f32 };
+                sq * env
+            })
+            .collect();
+        let mut right = left.clone();
+
+        limiter.process_stereo(&mut left, &mut right);
+
+        let mut tp_meter = TruePeakDetector::new();
+        let measured_tp_lin = tp_meter.process(&left);
+        let measured_tp_db = 20.0 * libm::log10f(measured_tp_lin.max(1e-12));
+        assert!(
+            measured_tp_lin <= ceiling_lin * 1.012, // <= +0.1 dB 容差（8× vs 4× 滤波器滚降差异）
+            "4× 真峰值限制后 8× 真峰值表读数 {measured_tp_db:.2} dBTP 必须 ≤ -1.0 dBTP（+0.1 dB 容差）"
+        );
     }
 }

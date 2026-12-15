@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod amp_cab;
 pub mod audio_clip_transform;
 pub mod band_solo;
 pub mod block;
@@ -12,6 +13,7 @@ pub mod compressor;
 pub mod convolution;
 pub mod convolution_reverb;
 pub mod convolution_stereo;
+pub mod deesser;
 pub mod delay;
 pub mod device_param;
 pub mod drums;
@@ -26,6 +28,7 @@ pub mod meter;
 /// 原生模态共振器核心（T-FIX-317）：四模型 + 噪声/mallet 激励 + 单共振器声部。
 pub mod modal;
 pub mod modulation;
+pub mod multiband_comp;
 pub mod noise;
 pub mod noise_source;
 pub mod oscillator;
