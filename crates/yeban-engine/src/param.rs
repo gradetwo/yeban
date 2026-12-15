@@ -47,6 +47,16 @@ pub const TAPE_FIELD_SLOT_BASE: u16 = 0x1600;
 pub const CLIPPER_FIELD_SLOT_BASE: u16 = 0x1700;
 /// 实时自动化槽基址：噪声门 / 侧链闪避器（`NoiseGateParams`）。
 pub const GATE_FIELD_SLOT_BASE: u16 = 0x1800;
+/// 吉他箱头与箱体字段自动化槽位基址（`0x1900..0x1910`）。
+pub const AMP_CAB_FIELD_SLOT_BASE: u16 = 0x1900;
+/// 三段多频段压缩字段自动化槽位基址（`0x1A00..0x1A20`）。
+pub const MULTIBAND_COMP_FIELD_SLOT_BASE: u16 = 0x1A00;
+/// 齿音消除器字段自动化槽位基址（`0x1B00..0x1B10`）。
+pub const DEESSER_FIELD_SLOT_BASE: u16 = 0x1B00;
+/// 自动人声推子字段自动化槽位基址（`0x1C00..0x1C10`，不含影响 PDC 延迟的 `LookaheadMs`）。
+pub const VOCAL_RIDER_FIELD_SLOT_BASE: u16 = 0x1C00;
+/// 人声移调与共振峰字段自动化槽位基址（`0x1D00..0x1D10`）。
+pub const VOCAL_SHIFTER_FIELD_SLOT_BASE: u16 = 0x1D00;
 /// 实时 MIDI CC 自动化槽位基址（`0x2000..0x2080`，对应 CC 0..=127）。
 pub const MIDI_CC_SLOT_BASE: u16 = 0x2000;
 
@@ -260,6 +270,160 @@ pub fn encode_clipper_field(field: yeban_dsp::device_param::ClipperField) -> u16
 pub fn decode_clipper_field(slot: u16) -> Option<yeban_dsp::device_param::ClipperField> {
     let offset = slot.checked_sub(CLIPPER_FIELD_SLOT_BASE)?;
     CLIPPER_FIELDS.get(usize::from(offset)).copied()
+}
+
+const AMP_CAB_FIELDS: [yeban_dsp::device_param::AmpCabField; 9] = {
+    use yeban_dsp::device_param::AmpCabField as F;
+    [
+        F::Drive,
+        F::BassDb,
+        F::MidDb,
+        F::TrebleDb,
+        F::PresenceDb,
+        F::Sag,
+        F::CabModel,
+        F::OutputDb,
+        F::Mix,
+    ]
+};
+
+/// 将吉他箱头/箱体字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_amp_cab_field(field: yeban_dsp::device_param::AmpCabField) -> u16 {
+    let idx = AMP_CAB_FIELDS.iter().position(|&f| f == field).unwrap_or(0);
+    AMP_CAB_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码吉他箱头/箱体字段。
+#[must_use]
+pub fn decode_amp_cab_field(slot: u16) -> Option<yeban_dsp::device_param::AmpCabField> {
+    let offset = slot.checked_sub(AMP_CAB_FIELD_SLOT_BASE)?;
+    AMP_CAB_FIELDS.get(usize::from(offset)).copied()
+}
+
+const MULTIBAND_COMP_FIELDS: [yeban_dsp::device_param::MultibandCompField; 16] = {
+    use yeban_dsp::device_param::MultibandCompField as F;
+    [
+        F::LowCrossoverHz,
+        F::HighCrossoverHz,
+        F::LowThresholdDb,
+        F::LowRatio,
+        F::LowGainDb,
+        F::MidThresholdDb,
+        F::MidRatio,
+        F::MidGainDb,
+        F::HighThresholdDb,
+        F::HighRatio,
+        F::HighGainDb,
+        F::AttackMs,
+        F::ReleaseMs,
+        F::Mix,
+        F::SoloBand,
+        F::SidechainLowOnly,
+    ]
+};
+
+/// 将三段多频段压缩字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_multiband_comp_field(field: yeban_dsp::device_param::MultibandCompField) -> u16 {
+    let idx = MULTIBAND_COMP_FIELDS
+        .iter()
+        .position(|&f| f == field)
+        .unwrap_or(0);
+    MULTIBAND_COMP_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码三段多频段压缩字段。
+#[must_use]
+pub fn decode_multiband_comp_field(
+    slot: u16,
+) -> Option<yeban_dsp::device_param::MultibandCompField> {
+    let offset = slot.checked_sub(MULTIBAND_COMP_FIELD_SLOT_BASE)?;
+    MULTIBAND_COMP_FIELDS.get(usize::from(offset)).copied()
+}
+
+const DEESSER_FIELDS: [yeban_dsp::device_param::DeEsserField; 7] = {
+    use yeban_dsp::device_param::DeEsserField as F;
+    [
+        F::FreqHz,
+        F::ThresholdDb,
+        F::RangeDb,
+        F::Ratio,
+        F::SplitBand,
+        F::Listen,
+        F::Q,
+    ]
+};
+
+/// 将齿音消除器字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_deesser_field(field: yeban_dsp::device_param::DeEsserField) -> u16 {
+    let idx = DEESSER_FIELDS.iter().position(|&f| f == field).unwrap_or(0);
+    DEESSER_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码齿音消除器字段。
+#[must_use]
+pub fn decode_deesser_field(slot: u16) -> Option<yeban_dsp::device_param::DeEsserField> {
+    let offset = slot.checked_sub(DEESSER_FIELD_SLOT_BASE)?;
+    DEESSER_FIELDS.get(usize::from(offset)).copied()
+}
+
+const VOCAL_RIDER_DIRECT_FIELDS: [yeban_dsp::device_param::VocalRiderField; 7] = {
+    use yeban_dsp::device_param::VocalRiderField as F;
+    [
+        F::TargetDb,
+        F::MaxBoostDb,
+        F::MaxCutDb,
+        F::GateDb,
+        F::SpeedMs,
+        F::OutputDb,
+        F::Mix,
+    ]
+};
+
+/// 将自动人声推子字段编码为实时参数槽位号（`LookaheadMs` 影响 PDC 延迟，不开放实时直写）。
+#[must_use]
+pub fn encode_vocal_rider_field(field: yeban_dsp::device_param::VocalRiderField) -> Option<u16> {
+    let idx = VOCAL_RIDER_DIRECT_FIELDS.iter().position(|&f| f == field)?;
+    Some(VOCAL_RIDER_FIELD_SLOT_BASE + (idx as u16))
+}
+
+/// 从槽位号解码自动人声推子字段。
+#[must_use]
+pub fn decode_vocal_rider_field(slot: u16) -> Option<yeban_dsp::device_param::VocalRiderField> {
+    let offset = slot.checked_sub(VOCAL_RIDER_FIELD_SLOT_BASE)?;
+    VOCAL_RIDER_DIRECT_FIELDS.get(usize::from(offset)).copied()
+}
+
+const VOCAL_SHIFTER_FIELDS: [yeban_dsp::device_param::VocalShifterField; 7] = {
+    use yeban_dsp::device_param::VocalShifterField as F;
+    [
+        F::PitchSt,
+        F::DetuneCents,
+        F::FormantSt,
+        F::FormantLink,
+        F::Drive,
+        F::OutputDb,
+        F::Mix,
+    ]
+};
+
+/// 将人声移调/共振峰字段编码为实时参数槽位号。
+#[must_use]
+pub fn encode_vocal_shifter_field(field: yeban_dsp::device_param::VocalShifterField) -> u16 {
+    let idx = VOCAL_SHIFTER_FIELDS
+        .iter()
+        .position(|&f| f == field)
+        .unwrap_or(0);
+    VOCAL_SHIFTER_FIELD_SLOT_BASE + (idx as u16)
+}
+
+/// 从槽位号解码人声移调/共振峰字段。
+#[must_use]
+pub fn decode_vocal_shifter_field(slot: u16) -> Option<yeban_dsp::device_param::VocalShifterField> {
+    let offset = slot.checked_sub(VOCAL_SHIFTER_FIELD_SLOT_BASE)?;
+    VOCAL_SHIFTER_FIELDS.get(usize::from(offset)).copied()
 }
 
 /// 将 MIDI CC（`0..=127`）编码为实时参数槽位号。
@@ -719,5 +883,36 @@ mod gate_field_tests {
         assert!((params.lpf_hz - 9000.0).abs() < 1e-5);
         assert!((params.hysteresis_db - 3.0).abs() < 1e-5);
         assert_eq!(params.mode, yeban_dsp::gate::GateMode::Ducker);
+    }
+
+    #[test]
+    fn studio_plugin_fields_encode_decode_roundtrip() {
+        for &f in &AMP_CAB_FIELDS {
+            assert_eq!(decode_amp_cab_field(encode_amp_cab_field(f)), Some(f));
+        }
+        for &f in &MULTIBAND_COMP_FIELDS {
+            assert_eq!(
+                decode_multiband_comp_field(encode_multiband_comp_field(f)),
+                Some(f)
+            );
+        }
+        for &f in &DEESSER_FIELDS {
+            assert_eq!(decode_deesser_field(encode_deesser_field(f)), Some(f));
+        }
+        for &f in &VOCAL_RIDER_DIRECT_FIELDS {
+            let slot = encode_vocal_rider_field(f).expect("direct VocalRider field");
+            assert_eq!(decode_vocal_rider_field(slot), Some(f));
+        }
+        assert_eq!(
+            encode_vocal_rider_field(yeban_dsp::device_param::VocalRiderField::LookaheadMs),
+            None,
+            "LookaheadMs changes PDC latency and must not be live-automated"
+        );
+        for &f in &VOCAL_SHIFTER_FIELDS {
+            assert_eq!(
+                decode_vocal_shifter_field(encode_vocal_shifter_field(f)),
+                Some(f)
+            );
+        }
     }
 }

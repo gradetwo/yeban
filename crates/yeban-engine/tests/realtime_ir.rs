@@ -382,3 +382,91 @@ fn realtime_runtime_multiband_comp_external_sidechain_ducks_low_band() {
         "mb_sc_low_only=1 时高频段不应被外部侧链压低，实际 gr={gr:?}"
     );
 }
+
+#[test]
+fn realtime_set_param_updates_studio_plugin_dsp_live() {
+    use support::{NoteSpec, two_track_project};
+    use yeban_engine::meter::meter_channel;
+    use yeban_engine::ring::{EngineEvent, ParamAddress, TransportCommand, event_channel};
+    use yeban_engine::rt::EngineRuntime;
+    use yeban_engine::snapshot::{SnapshotSlot, retire_channel};
+
+    let (mut project, synth_track, _other) =
+        two_track_project(&[NoteSpec::at(0, 1920, 36, 127)], &[]);
+    project
+        .tracks
+        .get_mut(&synth_track)
+        .expect("synth_track")
+        .devices
+        .push(DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Multiband Comp".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "mb_low_thresh_db".to_owned(),
+                    value: 0.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mb_low_ratio".to_owned(),
+                    value: 8.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mb_attack_ms".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mb_release_ms".to_owned(),
+                    value: 50.0,
+                    unit: None,
+                },
+            ],
+            latency_samples: 0,
+            plugin: None,
+            ir_asset: None,
+        });
+
+    let snapshot = EngineSnapshot::from_project(&project, 1).expect("快照应成功");
+    let slot = SnapshotSlot::new(snapshot);
+    let (retire, _retire_queue) = retire_channel(64);
+    let (mut sender, receiver) = event_channel(64);
+    let (publisher, _collector) = meter_channel(8192);
+    let mut runtime = EngineRuntime::new(&slot, retire, receiver, publisher);
+    let _ = sender.publish(&[EngineEvent::Transport {
+        command: TransportCommand::Play,
+    }]);
+
+    let mut output = vec![0.0f32; 256 * 2];
+    for _ in 0..6 {
+        runtime.process_quantum(&mut output, 1);
+    }
+    let gr_before = runtime
+        .armed_multiband_band_gr_db(&synth_track)
+        .expect("应已武装 MultibandComp");
+    assert!(
+        gr_before[0] > -0.2,
+        "阈值为 0 dB 时低频段几乎不应压缩，实际 {gr_before:?}"
+    );
+
+    let slot_id = yeban_engine::param::encode_multiband_comp_field(
+        yeban_dsp::device_param::MultibandCompField::LowThresholdDb,
+    );
+    let _ = sender.publish(&[EngineEvent::SetParam {
+        target: ParamAddress::new(synth_track, slot_id),
+        value: -36.0,
+    }]);
+    for _ in 0..8 {
+        runtime.process_quantum(&mut output, 1);
+    }
+    let gr_after = runtime
+        .armed_multiband_band_gr_db(&synth_track)
+        .expect("应已武装 MultibandComp");
+    assert!(
+        gr_after[0] < -2.0,
+        "实时 SetParam 拉低 mb_low_thresh_db 后低频段应显著压缩，实际 {gr_after:?}"
+    );
+}

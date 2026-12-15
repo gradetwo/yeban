@@ -46,6 +46,8 @@ pub struct ChannelMeter {
     pub rms_label: String,
     /// 这一读数的量子序号（`None` = 该节点还没有任何帧）。
     pub quantum: Option<u64>,
+    /// 多频段压缩 3 段实时增益衰减（dB，`[low, mid, high]`，`<= 0.0`）。
+    pub multiband_gr_db: [f32; 3],
 }
 
 impl ChannelMeter {
@@ -68,6 +70,7 @@ impl ChannelMeter {
             peak_label: display_dbfs(METER_FLOOR_DBFS),
             rms_label: display_dbfs(METER_FLOOR_DBFS),
             quantum: None,
+            multiband_gr_db: [0.0; 3],
         }
     }
 
@@ -96,6 +99,7 @@ impl ChannelMeter {
             peak_label: display_dbfs(peak_dbfs),
             rms_label: display_dbfs(rms_dbfs),
             quantum: Some(frame.quantum),
+            multiband_gr_db: frame.multiband_gr_db,
         }
     }
 }

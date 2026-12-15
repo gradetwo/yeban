@@ -32,9 +32,11 @@ use crate::metronome::{MetronomeVoice, render_quantum as render_metronome_quantu
 use crate::mixer::{BusLimiter, MonitorControls, MonitorSmoothers, PanLaw};
 use crate::param::{
     MASTER_PAN_LEFT_SLOT, MASTER_PAN_RIGHT_SLOT, ParamTable, SEND_GAIN_SLOT, SEND_SLOTS,
-    STRIP_OUTPUT_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT, decode_clipper_field,
-    decode_conv_field, decode_delay_field, decode_gate_field, decode_midi_cc, decode_mod_field,
+    STRIP_OUTPUT_GAIN_SLOT, TRACK_PAN_LEFT_SLOT, TRACK_PAN_RIGHT_SLOT, decode_amp_cab_field,
+    decode_clipper_field, decode_conv_field, decode_deesser_field, decode_delay_field,
+    decode_gate_field, decode_midi_cc, decode_mod_field, decode_multiband_comp_field,
     decode_reverb_field, decode_sample_delay_field, decode_strip_field, decode_tape_field,
+    decode_vocal_rider_field, decode_vocal_shifter_field,
 };
 use crate::record::RecordReceiver;
 use crate::ring::{EngineEvent, EventReceiver, SCRATCH_EVENTS, TransportCommand};
@@ -6739,6 +6741,69 @@ impl EngineRuntime {
                                 let mut p = *gate_pool[idx].params();
                                 field.store(&mut p, value);
                                 gate_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_amp_cab_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_amp_cabs[..*armed_amp_cab_slots], target.entity)
+                        {
+                            if armed_amp_cabs[idx].1 {
+                                let mut p = amp_cab_pool[idx].params();
+                                field.store(&mut p, value);
+                                amp_cab_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_multiband_comp_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in track_slot_range(
+                            &armed_multibands[..*armed_multiband_slots],
+                            target.entity,
+                        ) {
+                            if armed_multibands[idx].1 {
+                                let mut p = multiband_pool[idx].params();
+                                field.store(&mut p, value);
+                                multiband_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_deesser_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in
+                            track_slot_range(&armed_deessers[..*armed_deesser_slots], target.entity)
+                        {
+                            if armed_deessers[idx].1 {
+                                let mut p = deesser_pool[idx].params();
+                                field.store(&mut p, value);
+                                deesser_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_vocal_rider_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in track_slot_range(
+                            &armed_vocal_riders[..*armed_vocal_rider_slots],
+                            target.entity,
+                        ) {
+                            if armed_vocal_riders[idx].1 {
+                                let mut p = vocal_rider_pool[idx].params();
+                                field.store(&mut p, value);
+                                vocal_rider_pool[idx].set_params(p);
+                            }
+                        }
+                    }
+                } else if let Some(field) = decode_vocal_shifter_field(target.slot) {
+                    if value.is_finite() {
+                        for idx in track_slot_range(
+                            &armed_vocal_shifters[..*armed_vocal_shifter_slots],
+                            target.entity,
+                        ) {
+                            if armed_vocal_shifters[idx].1 {
+                                let mut p = vocal_shifter_pool[idx].params();
+                                field.store(&mut p, value);
+                                vocal_shifter_pool[idx].set_params(p);
                             }
                         }
                     }

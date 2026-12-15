@@ -4099,6 +4099,58 @@ fn six_studio_plugins_rt_callback_allocates_nothing() {
     let mut out = vec![0.0f32; DEFAULT_BLOCK_FRAMES * 2];
     runtime.process_quantum(&mut out, 1);
 
+    // 预发 5 条实时 SetParam（覆盖 AmpCab / MultibandComp / DeEsser / VocalRider / VocalShifter），
+    // 确保回调窗口内实时参数更新路径同样 0 堆分配 / 0 锁 / 0 I/O。
+    let live_events = [
+        EngineEvent::SetParam {
+            target: ParamAddress::new(
+                fx_track,
+                yeban_engine::param::encode_amp_cab_field(
+                    yeban_dsp::device_param::AmpCabField::Drive,
+                ),
+            ),
+            value: 0.55,
+        },
+        EngineEvent::SetParam {
+            target: ParamAddress::new(
+                fx_track,
+                yeban_engine::param::encode_multiband_comp_field(
+                    yeban_dsp::device_param::MultibandCompField::LowThresholdDb,
+                ),
+            ),
+            value: -32.0,
+        },
+        EngineEvent::SetParam {
+            target: ParamAddress::new(
+                fx_track,
+                yeban_engine::param::encode_deesser_field(
+                    yeban_dsp::device_param::DeEsserField::ThresholdDb,
+                ),
+            ),
+            value: -26.0,
+        },
+        EngineEvent::SetParam {
+            target: ParamAddress::new(
+                fx_track,
+                yeban_engine::param::encode_vocal_rider_field(
+                    yeban_dsp::device_param::VocalRiderField::TargetDb,
+                )
+                .expect("TargetDb 应可实时自动化"),
+            ),
+            value: -16.0,
+        },
+        EngineEvent::SetParam {
+            target: ParamAddress::new(
+                fx_track,
+                yeban_engine::param::encode_vocal_shifter_field(
+                    yeban_dsp::device_param::VocalShifterField::Mix,
+                ),
+            ),
+            value: 0.4,
+        },
+    ];
+    let _ = sender.publish(&live_events);
+
     let mut nonzero = 0usize;
     let reading = window(|| {
         for _ in 0..16 {
