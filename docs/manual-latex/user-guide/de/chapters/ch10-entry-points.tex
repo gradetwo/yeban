@@ -295,7 +295,7 @@ akzeptiert nur die acht kanonischen Namen, jeder mit einer Tonklassenmenge (Halb
 Standard 440), \texttt{autoMerge} (Standard false, nur Vorschlag; true führt sofort zusammen),
 \texttt{predictOnly} (führt die Verarbeitung aus, liefert aber nur die vorhergesagten Noten --- anders als
 \texttt{dryRun}, das lediglich Parameter prüft) und \texttt{noteOps} (Notenoperationsliste, unverändert an
-OpenTune durchgereicht). Ein Fehler meldet \texttt{RENDER\_FAILED} und lässt den Quell-Clip unverändert.
+OpenTune durchgereicht). Ein Fehler meldet \texttt{RENDER\_FAILED} und lässt den Quell-Clip unverändert. Die optionale Umgebungsvariable \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} fixiert den SHA-256-Fingerabdruck der OpenTune-Binärdatei (64 Hex-Ziffern, Groß-/Kleinschreibung egal): Ist sie gesetzt, wird die Binärdatei vor jedem Start des OpenTune-Servers geprüft; eine Abweichung meldet \texttt{otcpBinaryHashMismatch} und verweigert den Start, ein Wert ohne gültige 64-stellige Hex-Form meldet \texttt{otcpBinaryHashInvalid}; ohne sie läuft keine Prüfung.
 
 \section{Zuordnung zu Hilfethemen}
 

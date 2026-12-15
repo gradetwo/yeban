@@ -296,7 +296,7 @@ signale \texttt{otcpDoubleCorrection}.
 \texttt{predictOnly} (exécute le pipeline mais ne renvoie que les notes prédites, sans livraison --- à la
 différence de \texttt{dryRun}, qui ne valide que les paramètres) et \texttt{noteOps} (liste d'opérations de
 notes transmise telle quelle à OpenTune). Un échec signale \texttt{RENDER\_FAILED} et laisse le clip source
-intact.
+intact. La variable d'environnement optionnelle \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} épingle l'empreinte SHA-256 du binaire OpenTune (64 chiffres hexadécimaux, casse indifférente) : si elle est définie, le binaire est vérifié avant chaque démarrage du serveur OpenTune ; une empreinte différente signale \texttt{otcpBinaryHashMismatch} et refuse le démarrage, et une valeur qui n'est pas un hexadécimal valide de 64 chiffres signale \texttt{otcpBinaryHashInvalid} ; sans elle, aucun contrôle n'a lieu.
 
 \section{Cartographie des sujets d'aide}
 

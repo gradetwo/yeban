@@ -304,7 +304,7 @@ clip estéreo informa \texttt{otcpStereoUnsupported}; un clip ya vinculado a un 
 440 por defecto), \texttt{autoMerge} (false por defecto, solo propuesta; true fusiona al momento),
 \texttt{predictOnly} (ejecuta el proceso pero solo devuelve las notas previstas, sin entregar --- a
 diferencia de \texttt{dryRun}, que solo valida parámetros) y \texttt{noteOps} (lista de operaciones de notas
-que se pasa a OpenTune tal cual). Un fallo informa \texttt{RENDER\_FAILED} y deja intacto el clip de origen.
+que se pasa a OpenTune tal cual). Un fallo informa \texttt{RENDER\_FAILED} y deja intacto el clip de origen. La variable de entorno opcional \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} fija la huella SHA-256 del binario de OpenTune (64 dígitos hexadecimales, sin distinguir mayúsculas): si está definida, el binario se verifica antes de cada arranque del servidor OpenTune; una discrepancia informa \texttt{otcpBinaryHashMismatch} y se niega a arrancar, y un valor que no sea hexadecimal válido de 64 dígitos informa \texttt{otcpBinaryHashInvalid}; si no está definida, no se comprueba nada.
 
 \section{Mapa de temas de ayuda}
 

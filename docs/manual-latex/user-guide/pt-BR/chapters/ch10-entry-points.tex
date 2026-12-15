@@ -296,7 +296,7 @@ externo informa \texttt{otcpDoubleCorrection}.
 440 por padrão), \texttt{autoMerge} (false por padrão, só proposta; true mescla na hora),
 \texttt{predictOnly} (roda o processo mas devolve apenas as notas previstas, sem entregar --- diferente de
 \texttt{dryRun}, que só valida parâmetros) e \texttt{noteOps} (lista de operações de notas repassada ao
-OpenTune como está). Uma falha informa \texttt{RENDER\_FAILED} e deixa o clipe de origem intacto.
+OpenTune como está). Uma falha informa \texttt{RENDER\_FAILED} e deixa o clipe de origem intacto. A variável de ambiente opcional \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} fixa a impressão digital SHA-256 do binário do OpenTune (64 dígitos hexadecimais, sem distinguir maiúsculas): quando definida, o binário é verificado antes de cada partida do servidor OpenTune; uma divergência informa \texttt{otcpBinaryHashMismatch} e recusa a partida, e um valor que não seja hexadecimal válido de 64 dígitos informa \texttt{otcpBinaryHashInvalid}; sem ela, nenhuma verificação é feita.
 
 \section{Mapeamento de tópicos de ajuda}
 

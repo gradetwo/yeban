@@ -294,7 +294,7 @@ accepts only the eight canonical names, each carrying a pitch-class set (semiton
 default 440), \texttt{autoMerge} (default false, proposal only; true merges on the spot), \texttt{predictOnly}
 (runs the pipeline but returns predicted notes without delivering --- unlike \texttt{dryRun}, which only
 validates parameters) and \texttt{noteOps} (note-op list passed through to OpenTune verbatim). Failure
-reports \texttt{RENDER\_FAILED} and leaves the source clip untouched.
+reports \texttt{RENDER\_FAILED} and leaves the source clip untouched. The optional environment variable \texttt{YEBAN\_OPENTUNE\_BIN\_SHA256} pins the SHA-256 fingerprint of the OpenTune binary (64 hex digits, case-insensitive): when set, the binary is verified before each OpenTune server start, a mismatch reports \texttt{otcpBinaryHashMismatch} and refuses to start, and a value that is not valid 64-digit hex reports \texttt{otcpBinaryHashInvalid}; when unset, no check runs.
 
 \section{Help Topic Mapping}
 
