@@ -97,10 +97,10 @@
     }
   ],
   "saturation": {
-    "tape_drive": 0.36,
-    "tape_mix": 0.55,
-    "tape_trim_db": -1.0,
-    "tape_hf_hz": 8500.0
+    "drive": 0.36,
+    "mix": 0.55,
+    "trim_db": -1.0,
+    "hf_hz": 8500.0
   },
   "reverb": {
     "reverb_size": 0.46,

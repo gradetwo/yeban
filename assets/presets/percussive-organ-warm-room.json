@@ -49,10 +49,7 @@
     "ms_mid_gain_db": 0.0,
     "ms_mid_freq_hz": 2000.0,
     "mono_below_hz": 120.0,
-    "output_gain_db": 2.0,
-    "stereo": {
-      "width": 0.92
-    }
+    "output_gain_db": 2.0
   },
   "mix": {
     "fader_db": 0.0,

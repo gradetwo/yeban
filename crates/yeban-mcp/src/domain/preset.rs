@@ -1617,8 +1617,6 @@ pub struct ApplyPlan {
     pub ops: Vec<Op>,
     /// 跳过的发送（目标 Aux 不存在，只改已有边）。
     pub sends_skipped: Vec<String>,
-    /// 跳过的宏（超出当前宏位数，`SetMacro` 够不到）。
-    pub macros_skipped: usize,
     /// 实际动了的类别。
     pub categories: Vec<String>,
 }
@@ -1778,7 +1776,6 @@ pub fn build_apply_ops(
     let old_state = track.preset.as_deref().cloned();
     let mut ops: Vec<Op> = Vec::new();
     let mut sends_skipped: Vec<String> = Vec::new();
-    let mut macros_skipped: usize = 0;
     let mut applied: Vec<String> = Vec::new();
     let mut device_len = track.devices.len();
 
@@ -1941,87 +1938,79 @@ pub fn build_apply_ops(
                 _ => {}
             }
         }
-        let new_macros: Vec<MacroParameter> = preset
-            .macros
-            .iter()
-            .map(|macro_parameter| {
-                let rebound: Vec<MacroMapping> = macro_parameter
-                    .mappings
-                    .iter()
-                    .filter_map(|mapping| {
-                        let target = match mapping.target {
-                            AutomationTarget::TrackVolume { .. } => AutomationTarget::TrackVolume {
-                                track_id: *track_id,
-                            },
-                            AutomationTarget::TrackPan { .. } => AutomationTarget::TrackPan {
-                                track_id: *track_id,
-                            },
-                            AutomationTarget::SendGain { edge_id, .. } => {
-                                AutomationTarget::SendGain {
-                                    track_id: *track_id,
-                                    edge_id,
-                                }
+        let mut new_macros: Vec<MacroParameter> = Vec::with_capacity(preset.macros.len());
+        for macro_parameter in &preset.macros {
+            let mut rebound: Vec<MacroMapping> = Vec::with_capacity(macro_parameter.mappings.len());
+            for mapping in &macro_parameter.mappings {
+                let target = match mapping.target {
+                    AutomationTarget::TrackVolume { .. } => AutomationTarget::TrackVolume {
+                        track_id: *track_id,
+                    },
+                    AutomationTarget::TrackPan { .. } => AutomationTarget::TrackPan {
+                        track_id: *track_id,
+                    },
+                    AutomationTarget::SendGain { edge_id, .. } => AutomationTarget::SendGain {
+                        track_id: *track_id,
+                        edge_id,
+                    },
+                    AutomationTarget::DeviceParam {
+                        slot_index,
+                        param_index,
+                        ..
+                    } => {
+                        let shifted_slot = if replaces_internal_instrument {
+                            if slot_index == 0 {
+                                0
+                            } else {
+                                slot_index + kept_user_devices
                             }
-                            AutomationTarget::DeviceParam {
-                                slot_index,
-                                param_index,
-                                ..
-                            } => {
-                                let shifted_slot = if replaces_internal_instrument {
-                                    if slot_index == 0 {
-                                        0
-                                    } else {
-                                        slot_index + kept_user_devices
-                                    }
-                                } else {
-                                    slot_index + kept_user_devices
-                                };
-                                if shifted_slot >= final_device_count {
-                                    return None;
-                                }
-                                AutomationTarget::DeviceParam {
-                                    track_id: *track_id,
-                                    slot_index: shifted_slot,
-                                    param_index,
-                                }
-                            }
-                            AutomationTarget::Macro { macro_index, .. } => {
-                                AutomationTarget::Macro {
-                                    track_id: *track_id,
-                                    macro_index,
-                                }
-                            }
-                            AutomationTarget::MidiCc {
-                                controller,
-                                channel,
-                                ..
-                            } => AutomationTarget::MidiCc {
-                                track_id: *track_id,
-                                controller,
-                                channel,
-                            },
+                        } else {
+                            slot_index + kept_user_devices
                         };
-                        Some(MacroMapping {
-                            target,
-                            depth: mapping.depth,
-                        })
-                    })
-                    .collect();
-                MacroParameter {
-                    name: macro_parameter.name.clone(),
-                    value: macro_parameter.value,
-                    mappings: rebound,
-                }
-            })
-            .collect();
-        if !new_macros.is_empty() && new_macros != track.macros {
+                        if shifted_slot >= final_device_count {
+                            return Err(preset_fault(format!(
+                                "preset `{}` macro `{}` mapping slot_index {shifted_slot} out of bounds (device count {final_device_count})",
+                                preset.id, macro_parameter.name,
+                            )));
+                        }
+                        AutomationTarget::DeviceParam {
+                            track_id: *track_id,
+                            slot_index: shifted_slot,
+                            param_index,
+                        }
+                    }
+                    AutomationTarget::Macro { macro_index, .. } => AutomationTarget::Macro {
+                        track_id: *track_id,
+                        macro_index,
+                    },
+                    AutomationTarget::MidiCc {
+                        controller,
+                        channel,
+                        ..
+                    } => AutomationTarget::MidiCc {
+                        track_id: *track_id,
+                        controller,
+                        channel,
+                    },
+                };
+                rebound.push(MacroMapping {
+                    target,
+                    depth: mapping.depth,
+                });
+            }
+            new_macros.push(MacroParameter {
+                name: macro_parameter.name.clone(),
+                value: macro_parameter.value,
+                mappings: rebound,
+            });
+        }
+        if new_macros != track.macros {
             ops.push(Op::SetTrackMacros {
                 track_id: *track_id,
                 old_macros: track.macros.clone(),
                 new_macros,
             });
         }
-        let _ = &mut macros_skipped;
         applied.push("macros".to_owned());
     }
     if categories.contains(&"mix") {
@@ -2115,7 +2104,6 @@ pub fn build_apply_ops(
     Ok(ApplyPlan {
         ops,
         sends_skipped,
-        macros_skipped,
         categories: applied,
     })
 }
@@ -2126,7 +2114,7 @@ pub fn build_bypass_ops(
     track_id: &EntityId,
     bypassed: bool,
     embedded: &BTreeMap<String, Preset>,
-) -> Result<(Vec<Op>, Vec<String>, usize), Fault> {
+) -> Result<(Vec<Op>, Vec<String>), Fault> {
     let track = project
         .track(track_id)
         .map_err(|error| from_model("音轨查找", &error))?;
@@ -2145,7 +2133,7 @@ pub fn build_bypass_ops(
         let preset = resolve_preset(embedded, id)?;
         let categories = PRESET_CATEGORIES.to_vec();
         let plan = build_apply_ops(project, track_id, &preset, &categories)?;
-        return Ok((plan.ops, plan.sends_skipped, plan.macros_skipped));
+        return Ok((plan.ops, plan.sends_skipped));
     }
     let previous = some_or_return!(
         &state.previous,
@@ -2155,7 +2143,6 @@ pub fn build_bypass_ops(
     );
     let mut ops: Vec<Op> = Vec::new();
     let mut sends_skipped: Vec<String> = Vec::new();
-    let mut macros_skipped: usize = 0;
     let mut device_len = track.devices.len();
     // T-FIX-2016152：合并全部待移除下标并一次性降序移除，避免两轮删除导致下标偏移；
     // 同时记下本轮移除的下标——快照原链里可能含上轮捕获副本（同身份），只跳过移除后仍在链上的身份。
@@ -2253,7 +2240,6 @@ pub fn build_bypass_ops(
             new_macros: previous.macros.clone(),
         });
     }
-    let _ = &mut macros_skipped;
     if let Some(mix) = previous.mix {
         if let Some(fader_db) = mix.fader_db
             && fader_db != track.volume_db
@@ -2306,7 +2292,7 @@ pub fn build_bypass_ops(
             previous: Some(previous.clone()),
         }),
     });
-    Ok((ops, sends_skipped, macros_skipped))
+    Ok((ops, sends_skipped))
 }
 
 /// 把扁平的通道条参数对嵌回 `ChannelStripParams` 形状（另存用）。
@@ -2976,7 +2962,7 @@ mod tests {
         let plan = build_apply_ops(&project, &track_id, &preset, &PRESET_CATEGORIES).unwrap();
         apply_all(&mut project, &plan.ops);
         assert_eq!(project.track(&track_id).unwrap().devices.len(), 3);
-        let (ops, _, _) = build_bypass_ops(&project, &track_id, true, &BTreeMap::new()).unwrap();
+        let (ops, _) = build_bypass_ops(&project, &track_id, true, &BTreeMap::new()).unwrap();
         apply_all(&mut project, &ops);
         let track = project.track(&track_id).unwrap();
         assert_eq!(track.devices.len(), 3, "旁通后链不得丢设备：{track:?}");
@@ -3270,7 +3256,7 @@ mod tests {
         let full = build_apply_ops(&project, &track_id, &pad, &PRESET_CATEGORIES).unwrap();
         apply_all(&mut project, &full.ops);
         assert_eq!(project.track(&track_id).unwrap().pan, 0.0);
-        let (bypass_ops, _, _) =
+        let (bypass_ops, _) =
             build_bypass_ops(&project, &track_id, true, &BTreeMap::new()).unwrap();
         apply_all(&mut project, &bypass_ops);
         assert_eq!(
@@ -3286,6 +3272,56 @@ mod tests {
         assert!(
             err.is_err(),
             "AuxReturn must reject internal instrument preset"
+        );
+    }
+
+    #[test]
+    fn empty_macros_preset_clears_existing_track_macros() {
+        let track_id = EntityId::new();
+        let mut project = project_with(track_id, Vec::new());
+        project.track_mut(&track_id).unwrap().macros = vec![MacroParameter {
+            name: "Old Macro".to_owned(),
+            value: 0.5,
+            mappings: Vec::new(),
+        }];
+        let preset = Preset::parse(
+            br#"{"format":1,"id":"user:empty-macros","name":"Empty","instrument":"internal","instrument_sfz":"","scope":"track","strip":{},"macros":[]}"#,
+        )
+        .unwrap();
+        let plan = build_apply_ops(&project, &track_id, &preset, &["macros"]).unwrap();
+        apply_all(&mut project, &plan.ops);
+        assert!(
+            project.track(&track_id).unwrap().macros.is_empty(),
+            "empty macros preset must clear existing track macros"
+        );
+    }
+
+    #[test]
+    fn out_of_bounds_macro_mapping_returns_error_loudly() {
+        let track_id = EntityId::new();
+        let project = project_with(track_id, Vec::new());
+        let mut preset = Preset::parse(
+            br#"{"format":1,"id":"user:oob-macro","name":"OOB","instrument":"internal","instrument_sfz":"","scope":"track","strip":{}}"#,
+        )
+        .unwrap();
+        preset.macros = vec![MacroParameter {
+            name: "BadMacro".to_owned(),
+            value: 0.2,
+            mappings: vec![MacroMapping {
+                target: AutomationTarget::DeviceParam {
+                    track_id,
+                    slot_index: 9,
+                    param_index: 0,
+                },
+                depth: 0.5,
+            }],
+        }];
+        let err = build_apply_ops(&project, &track_id, &preset, &["macros"])
+            .expect_err("out-of-bounds macro mapping must fail loudly");
+        let text = format!("{err:?}");
+        assert!(
+            text.contains("user:oob-macro") && text.contains("BadMacro"),
+            "error must name preset and macro: {text}"
         );
     }
 

@@ -429,49 +429,114 @@ pub fn apply_fades(samples: &mut [f32], sample_rate: u32) {
     let fade_out = ((FADE_OUT_MS / 1000.0) * sample_rate as f32).round() as usize;
     let fade_in = fade_in.min(len / 2);
     let fade_out = fade_out.min(len - fade_in);
-    // 4 路并行 Chebyshev 余弦递推：消除标量递推依赖链，允许 LLVM 自动 SIMD 向量化
-    #[inline]
-    fn apply_hann_chebyshev(slice: &mut [f32], step: f32, start_k: usize, sign: f32) {
-        let n = slice.len();
-        if n == 0 {
-            return;
-        }
-        let k4 = 2.0 * libm::cosf(4.0 * step);
-        let mut c_prev = [
-            libm::cosf((start_k as f32 - 4.0) * step),
-            libm::cosf((start_k as f32 - 3.0) * step),
-            libm::cosf((start_k as f32 - 2.0) * step),
-            libm::cosf((start_k as f32 - 1.0) * step),
-        ];
-        let mut c_curr = [
-            libm::cosf((start_k as f32) * step),
-            libm::cosf((start_k as f32 + 1.0) * step),
-            libm::cosf((start_k as f32 + 2.0) * step),
-            libm::cosf((start_k as f32 + 3.0) * step),
-        ];
-        let half_sign = 0.5 * sign;
-        let (chunks, rem) = slice.as_chunks_mut::<4>();
-        for chunk in chunks {
-            for lane in 0..4 {
-                chunk[lane] *= 0.5 + half_sign * c_curr[lane];
-                let c_next = k4 * c_curr[lane] - c_prev[lane];
-                c_prev[lane] = c_curr[lane];
-                c_curr[lane] = c_next;
-            }
-        }
-        for (lane, s) in rem.iter_mut().enumerate() {
-            *s *= 0.5 + half_sign * c_curr[lane];
-        }
-    }
     if fade_in > 0 {
-        let step = core::f32::consts::PI / (fade_in as f32);
+        let step = core::f64::consts::PI / (fade_in as f64);
         samples[0] = 0.0;
         apply_hann_chebyshev(&mut samples[1..fade_in], step, 1, -1.0);
     }
     if fade_out > 0 {
         // t_i = (N - 1 - i) / N ⇒ cos(π·t_i) = -cos(π·(i + 1) / N)
         // 故 0.5 * (1 - cos(π·t_i)) = 0.5 + 0.5 * cos(π·(i + 1) / N)
-        let step = core::f32::consts::PI / (fade_out as f32);
+        let step = core::f64::consts::PI / (fade_out as f64);
         apply_hann_chebyshev(&mut samples[len - fade_out..len], step, 1, 1.0);
+    }
+}
+
+/// 4 路并行 Chebyshev 余弦递推（`f64` 状态，消除标量依赖链并允许 SIMD 向量化）。
+///
+/// 数值误差界：递推步数 `M = N / 4`，`f64` 递推误差上界 `O(M² · ε_f64)`（`ε_f64 ≈ 2.22e-16`）。
+/// 384 kHz 10 ms 淡出（`N = 3840, M = 960`）误差 `< 1e-9`，即使 384 kHz 500 ms 长淡出
+/// （`N = 192_000, M = 48_000`）仍低于 `f32` 半个 ULP（`5.96e-8` / −144.5 dBFS）。
+#[inline]
+fn apply_hann_chebyshev(slice: &mut [f32], step: f64, start_k: usize, sign: f64) {
+    let n = slice.len();
+    if n == 0 {
+        return;
+    }
+    let k4 = 2.0 * libm::cos(4.0 * step);
+    let mut c_prev = [
+        libm::cos((start_k as f64 - 4.0) * step),
+        libm::cos((start_k as f64 - 3.0) * step),
+        libm::cos((start_k as f64 - 2.0) * step),
+        libm::cos((start_k as f64 - 1.0) * step),
+    ];
+    let mut c_curr = [
+        libm::cos((start_k as f64) * step),
+        libm::cos((start_k as f64 + 1.0) * step),
+        libm::cos((start_k as f64 + 2.0) * step),
+        libm::cos((start_k as f64 + 3.0) * step),
+    ];
+    let half_sign = 0.5 * sign;
+    let (chunks, rem) = slice.as_chunks_mut::<4>();
+    for chunk in chunks {
+        for lane in 0..4 {
+            #[allow(clippy::cast_possible_truncation)]
+            let gain = (0.5 + half_sign * c_curr[lane]) as f32;
+            chunk[lane] *= gain;
+            let c_next = k4 * c_curr[lane] - c_prev[lane];
+            c_prev[lane] = c_curr[lane];
+            c_curr[lane] = c_next;
+        }
+    }
+    for (lane, s) in rem.iter_mut().enumerate() {
+        #[allow(clippy::cast_possible_truncation)]
+        let gain = (0.5 + half_sign * c_curr[lane]) as f32;
+        *s *= gain;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 容差依据：输出为 `f32` 采样，24-bit 量化底噪约 −144.5 dBFS（`f32` 1 ULP ≈ `1.19e-7`）。
+    /// 取 `4 * f32::EPSILON`（`≈ 4.77e-7`，约 −126.4 dBFS）作为逐点 `f64::cos` 真值容差上限，
+    /// 覆盖 48 / 192 / 384 kHz 标准淡入淡出及 384 kHz 500 ms 长淡出。
+    #[test]
+    fn hann_chebyshev_matches_exact_cos_across_sample_rates_and_long_fades() {
+        const TOL: f32 = 4.0 * f32::EPSILON;
+
+        for &sr in &[48_000u32, 192_000, 384_000] {
+            let len = (sr as usize) / 20; // 50 ms > fade_in (4 ms) + fade_out (10 ms)
+            let mut got = vec![1.0f32; len];
+            apply_fades(&mut got, sr);
+
+            let fade_in = ((FADE_IN_MS / 1000.0) * sr as f32).round() as usize;
+            let fade_out = ((FADE_OUT_MS / 1000.0) * sr as f32).round() as usize;
+            let mut expected = vec![1.0f32; len];
+            expected[0] = 0.0;
+            for (i, slot) in expected[1..fade_in].iter_mut().enumerate() {
+                let k = (i + 1) as f64;
+                *slot = (0.5 - 0.5 * libm::cos(k * core::f64::consts::PI / fade_in as f64)) as f32;
+            }
+            for (i, slot) in expected[len - fade_out..len].iter_mut().enumerate() {
+                let k = (i + 1) as f64;
+                *slot = (0.5 + 0.5 * libm::cos(k * core::f64::consts::PI / fade_out as f64)) as f32;
+            }
+            let max_err = got
+                .iter()
+                .zip(&expected)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
+            assert!(
+                max_err <= TOL,
+                "apply_fades @{sr} Hz max_err={max_err:.3e} exceeds TOL={TOL:.3e}"
+            );
+        }
+
+        // 长淡出：384 kHz × 500 ms = 192_000 采样（原 f32 递推在此已发散至 1.0）
+        let long_n = 192_000usize;
+        let step = core::f64::consts::PI / (long_n as f64);
+        let mut long_got = vec![1.0f32; long_n];
+        apply_hann_chebyshev(&mut long_got, step, 1, 1.0);
+        let mut long_max_err = 0.0f32;
+        for (i, &actual) in long_got.iter().enumerate() {
+            let expected = (0.5 + 0.5 * libm::cos(((i + 1) as f64) * step)) as f32;
+            long_max_err = long_max_err.max((actual - expected).abs());
+        }
+        assert!(
+            long_max_err <= TOL,
+            "long fade (384 kHz 500 ms, N={long_n}) max_err={long_max_err:.3e} exceeds TOL={TOL:.3e}"
+        );
     }
 }

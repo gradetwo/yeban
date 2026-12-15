@@ -5326,12 +5326,6 @@ fn plan_apply_preset(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
             plan.sends_skipped.join(", ")
         ));
     }
-    if plan.macros_skipped > 0 {
-        description.push_str(&format!(
-            "；跳过的宏（超出当前宏位数）：{} 个",
-            plan.macros_skipped
-        ));
-    }
     let applies_instrument = plan
         .categories
         .iter()
@@ -5481,7 +5475,7 @@ fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         .get("bypassed")
         .and_then(Value::as_bool)
         .ok_or_else(|| Fault::invalid_param_msg("`bypassed` 必须是布尔值"))?;
-    let (ops, sends_skipped, macros_skipped) =
+    let (ops, sends_skipped) =
         preset::build_bypass_ops(project, &track_id, bypassed, &domain.embedded_presets)?;
     let mut description = if bypassed {
         format!("旁通预制处理：音轨 {track_id}（恢复应用前快照，含乐器绑定）")
@@ -5492,11 +5486,6 @@ fn plan_preset_bypass(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         description.push_str(&format!(
             "；跳过的发送（目标 Aux 不存在）：{}",
             sends_skipped.join(", ")
-        ));
-    }
-    if macros_skipped > 0 {
-        description.push_str(&format!(
-            "；跳过的宏（超出当前宏位数）：{macros_skipped} 个"
         ));
     }
     let seed_load = if bypassed {
