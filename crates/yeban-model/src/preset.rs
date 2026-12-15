@@ -534,6 +534,24 @@ impl Preset {
                 }
             }
         }
+        for device in &self.devices {
+            device.validate().map_err(|err| PresetError::InvalidField {
+                field: "devices",
+                detail: err.to_string(),
+            })?;
+            if let Some(ir) = device.ir_asset.as_deref()
+                && let Some(slug) = ir.strip_prefix("ir:")
+                && (slug.is_empty()
+                    || slug.contains('/')
+                    || slug.contains('\\')
+                    || slug.contains(".."))
+            {
+                return Err(PresetError::InvalidField {
+                    field: "devices",
+                    detail: format!("设备 `{}` 的内置 IR 标识 `{ir}` 不合法", device.name),
+                });
+            }
+        }
         Ok(())
     }
 

@@ -785,7 +785,7 @@ impl InsertProjection {
                 reverb.push(params);
                 push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Reverb);
             }
-            if (mask & FAM_CONVOLUTION) != 0 {
+            if (mask & FAM_CONVOLUTION) != 0 && convolution_projection(device).is_some() {
                 let baked = device.ir_asset.as_deref().and_then(|hash| {
                     let bytes = ir_resolver(hash).or_else(|| resolve_builtin_ir_bytes(hash))?;
                     bake_impulse_response_bytes(&bytes, sample_rate).ok()
@@ -2265,6 +2265,31 @@ mod gate_projection_tests {
                 assert!(
                     mapped,
                     "preset `{preset_id}` has unknown/unmapped parameter `{name}`"
+                );
+            }
+        }
+
+        // 6. devices：InternalEffect 的每个参数名必须被引擎效果族识别，且内置 ir:* 必须真实存在
+        for device in &preset.devices {
+            if let Some(ir) = device.ir_asset.as_deref()
+                && ir.starts_with("ir:")
+            {
+                assert!(
+                    resolve_builtin_ir_bytes(ir).is_some(),
+                    "preset `{preset_id}` device `{}` references missing builtin IR `{ir}`",
+                    device.name
+                );
+            }
+            if device.kind != DeviceKind::InternalEffect {
+                continue;
+            }
+            for param in &device.params {
+                let single = gate_device(&[(param.name.as_str(), param.value)]);
+                assert!(
+                    device_family_mask(&single) != 0,
+                    "preset `{preset_id}` device `{}` has unknown/unmapped param `{}`",
+                    device.name,
+                    param.name
                 );
             }
         }

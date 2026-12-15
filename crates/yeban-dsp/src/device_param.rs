@@ -1901,13 +1901,22 @@ impl ModulationField {
             b'v' if bytes.len() > 8 && bytes[..8].eq_ignore_ascii_case(b"vibrato_") => {
                 (ModulationKind::Vibrato, 8)
             }
+            b'm' if bytes.len() > 11 && bytes[..11].eq_ignore_ascii_case(b"micropitch_") => {
+                (ModulationKind::MicroPitch, 11)
+            }
+            b'm' if bytes.len() > 12 && bytes[..12].eq_ignore_ascii_case(b"micro_pitch_") => {
+                (ModulationKind::MicroPitch, 12)
+            }
             _ => return None,
         };
         let suffix = &name[prefix_len..];
         let field = if suffix.eq_ignore_ascii_case("rate_hz") || suffix.eq_ignore_ascii_case("rate")
         {
             Self::RateHz
-        } else if suffix.eq_ignore_ascii_case("depth_ms") || suffix.eq_ignore_ascii_case("depth") {
+        } else if suffix.eq_ignore_ascii_case("depth_ms")
+            || suffix.eq_ignore_ascii_case("depth")
+            || suffix.eq_ignore_ascii_case("cents")
+        {
             Self::DepthMs
         } else if suffix.eq_ignore_ascii_case("delay_ms") || suffix.eq_ignore_ascii_case("delay") {
             Self::DelayMs
@@ -1917,6 +1926,7 @@ impl ModulationField {
             Self::Mix
         } else if suffix.eq_ignore_ascii_case("stereo_phase")
             || suffix.eq_ignore_ascii_case("phase")
+            || suffix.eq_ignore_ascii_case("width")
         {
             Self::StereoPhase
         } else {
@@ -2251,17 +2261,19 @@ impl MultibandCompField {
     pub fn from_name(name: &str) -> Option<Self> {
         let lower = name.to_ascii_lowercase();
         match lower.as_str() {
-            "mb_low_hz" | "mb_low_crossover_hz" => Some(Self::LowCrossoverHz),
-            "mb_high_hz" | "mb_high_crossover_hz" => Some(Self::HighCrossoverHz),
+            "mb_low_hz" | "mb_low_xover_hz" | "mb_low_crossover_hz" => Some(Self::LowCrossoverHz),
+            "mb_high_hz" | "mb_high_xover_hz" | "mb_high_crossover_hz" => {
+                Some(Self::HighCrossoverHz)
+            }
             "mb_low_thresh_db" | "mb_low_threshold_db" => Some(Self::LowThresholdDb),
             "mb_low_ratio" => Some(Self::LowRatio),
-            "mb_low_gain_db" => Some(Self::LowGainDb),
+            "mb_low_gain_db" | "mb_low_makeup_db" => Some(Self::LowGainDb),
             "mb_mid_thresh_db" | "mb_mid_threshold_db" => Some(Self::MidThresholdDb),
             "mb_mid_ratio" => Some(Self::MidRatio),
-            "mb_mid_gain_db" => Some(Self::MidGainDb),
+            "mb_mid_gain_db" | "mb_mid_makeup_db" => Some(Self::MidGainDb),
             "mb_high_thresh_db" | "mb_high_threshold_db" => Some(Self::HighThresholdDb),
             "mb_high_ratio" => Some(Self::HighRatio),
-            "mb_high_gain_db" => Some(Self::HighGainDb),
+            "mb_high_gain_db" | "mb_high_makeup_db" => Some(Self::HighGainDb),
             "mb_attack_ms" => Some(Self::AttackMs),
             "mb_release_ms" => Some(Self::ReleaseMs),
             "mb_mix" => Some(Self::Mix),
@@ -2312,6 +2324,8 @@ pub enum DeEsserField {
     SplitBand,
     /// 侧链监听（0=关, 1=开）。`deesser_listen`。
     Listen,
+    /// 齿音带通 Q 值（0.5..=8.0）。`deesser_q`。
+    Q,
 }
 
 impl DeEsserField {
@@ -2326,6 +2340,7 @@ impl DeEsserField {
             "deesser_ratio" => Some(Self::Ratio),
             "deesser_split_band" | "deesser_split" => Some(Self::SplitBand),
             "deesser_listen" => Some(Self::Listen),
+            "deesser_q" => Some(Self::Q),
             _ => None,
         }
     }
@@ -2342,6 +2357,7 @@ impl DeEsserField {
             Self::Ratio => params.ratio = value,
             Self::SplitBand => params.split_band = value >= 0.5,
             Self::Listen => params.listen = value >= 0.5,
+            Self::Q => params.q = value,
         }
     }
 }
