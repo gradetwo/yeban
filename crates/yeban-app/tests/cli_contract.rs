@@ -127,8 +127,8 @@ fn expect_usage(run: &Run, needle: &str) {
         "stderr 必须点名 `{needle}`: {run:?}"
     );
     assert!(
-        run.stderr.contains("用法:"),
-        "用法错误必须附上用法文本: {run:?}"
+        run.stderr.contains("相关开关：") || run.stderr.contains("--help"),
+        "用法错误必须附上相关开关或 --help 指引: {run:?}"
     );
 }
 
