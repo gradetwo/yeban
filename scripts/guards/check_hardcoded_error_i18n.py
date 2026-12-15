@@ -34,9 +34,9 @@ ERROR_TOKEN = re.compile(
 I18N_MACRO = re.compile(r"\b(?:tr|trf|etr)!")
 
 # 基线（T-FIX-2019225 第一批修复后读数）：只许降不许升。
-BASELINE_TOTAL = 1000  # lowered 1132->1008: phase-2 GUI batch (plugin_panel/sound_library/bridge/tracks_mixer + devices_transport user-visible), T-FIX-2019451
+BASELINE_TOTAL = 998  # lowered 1132->1008: phase-2 GUI batch (plugin_panel/sound_library/bridge/tracks_mixer + devices_transport user-visible), T-FIX-2019451
 BASELINE_BY_CRATE = {
-    "yeban-app": 299,
+    "yeban-app": 297,
     "yeban-mcp": 315,
     "yeban-render": 101,
     "yeban-plugin-host": 91,

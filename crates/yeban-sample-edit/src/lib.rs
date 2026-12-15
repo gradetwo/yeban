@@ -38,7 +38,7 @@ fn write_file_atomically(bytes: &[u8], path: &Path) -> Result<Option<String>, St
     let file_name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
-        .ok_or_else(|| format!("`{}` 没有文件名", path.display()))?;
+        .ok_or_else(|| format!("`{}` has no file name", path.display()))?;
     let temp_name = format!(
         "{file_name}.tmp-{}-{}",
         std::process::id(),
@@ -47,11 +47,11 @@ fn write_file_atomically(bytes: &[u8], path: &Path) -> Result<Option<String>, St
     let temp_path = path.with_file_name(&temp_name);
     let write_temp = |temp_path: &Path| -> Result<(), String> {
         let mut file = std::fs::File::create(temp_path)
-            .map_err(|error| format!("创建临时文件 `{}` 失败: {error}", temp_path.display()))?;
+            .map_err(|error| format!("failed to create temp file `{}`: {error}", temp_path.display()))?;
         file.write_all(bytes)
-            .map_err(|error| format!("写临时文件 `{}` 失败: {error}", temp_path.display()))?;
+            .map_err(|error| format!("failed to write temp file `{}`: {error}", temp_path.display()))?;
         file.sync_all()
-            .map_err(|error| format!("同步临时文件 `{}` 失败: {error}", temp_path.display()))?;
+            .map_err(|error| format!("failed to sync temp file `{}`: {error}", temp_path.display()))?;
         Ok(())
     };
     if let Err(error) = write_temp(&temp_path) {
@@ -60,7 +60,7 @@ fn write_file_atomically(bytes: &[u8], path: &Path) -> Result<Option<String>, St
     }
     if let Err(error) = std::fs::rename(&temp_path, path) {
         let _ = std::fs::remove_file(&temp_path);
-        return Err(format!("原子重命名到 `{}` 失败: {error}", path.display()));
+        return Err(format!("failed to atomically rename to `{}`: {error}", path.display()));
     }
     #[cfg(unix)]
     {
@@ -138,9 +138,9 @@ impl SliceTransform {
         })?;
         let number: f32 = value
             .parse()
-            .map_err(|_| format!("变形规格 `{spec}` 的数值 `{value}` 不是数字"))?;
+            .map_err(|_| format!("warp spec `{spec}` value `{value}` is not a number"))?;
         if !number.is_finite() {
-            return Err(format!("变形规格 `{spec}` 的数值 `{value}` 不是有限数"));
+            return Err(format!("warp spec `{spec}` value `{value}` is not finite"));
         }
         match kind {
             "tape" | "stretch" => {
