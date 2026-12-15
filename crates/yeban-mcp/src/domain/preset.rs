@@ -3166,7 +3166,6 @@ mod tests {
     fn all_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
         assert_eq!(FACTORY_PRESETS.len(), 214, "expected 214 factory presets");
-        assert_eq!(FACTORY_PRESETS.len(), 209, "expected 209 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
