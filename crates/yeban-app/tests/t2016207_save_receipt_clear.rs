@@ -75,7 +75,7 @@ fn save_success_replaces_in_progress_receipt() {
     host::announce_save_in_progress(ui, IN_PROGRESS);
     assert_eq!(ui.get_module_status_text().as_str(), IN_PROGRESS);
 
-    host::apply_save_outcome(ui, &saved_outcome(), false);
+    host::apply_save_outcome(ui, &saved_outcome());
     let receipt = ui.get_module_status_text().to_string();
     println!(
         "success: receipt={receipt} save_status={} succeeded={} progress={}",
@@ -105,7 +105,7 @@ fn save_failure_replaces_in_progress_receipt() {
     let ui = h.port.ui();
     host::announce_save_in_progress(ui, IN_PROGRESS);
 
-    host::apply_save_outcome(ui, &failed_outcome(), false);
+    host::apply_save_outcome(ui, &failed_outcome());
     let receipt = ui.get_module_status_text().to_string();
     println!(
         "failure: receipt={receipt} save_status={} succeeded={}",
@@ -137,7 +137,7 @@ fn newer_receipt_during_save_is_not_clobbered() {
     ui.set_module_status_text(newer.into());
     ui.set_module_status_succeeded(true);
 
-    host::apply_save_outcome(ui, &saved_outcome(), false);
+    host::apply_save_outcome(ui, &saved_outcome());
     let receipt = ui.get_module_status_text().to_string();
     println!(
         "race: receipt={receipt} save_status={} progress={}",

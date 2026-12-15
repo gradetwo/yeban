@@ -2145,6 +2145,7 @@ pub use tracks_mixer::input_monitor_probe_open_count;
 pub use tracks_mixer::input_monitor_runtime_enabled;
 pub use tracks_mixer::input_monitor_view_text;
 pub use tracks_mixer::input_monitor_view_text_in;
+pub use tracks_mixer::migrated_device_key;
 pub use tracks_mixer::next_octave_override;
 pub use tracks_mixer::pan_from_set_value;
 pub use tracks_mixer::poll_autosave_events;

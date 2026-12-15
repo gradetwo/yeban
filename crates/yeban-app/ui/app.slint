@@ -794,6 +794,7 @@ export component MainWindow inherits Window {
     in-out property <bool> export-wav-open: false;
     in-out property <string> export-wav-measurement: "";
     in-out property <string> export-wav-path: "";
+    in-out property <bool> export-wav-path-auto: true;
     in-out property <string> export-wav-range-mode: "full";
     in-out property <bool> export-wav-cycle-range-available: false;
     in-out property <bool> export-wav-selection-range-available: false;
@@ -3798,6 +3799,7 @@ export component MainWindow inherits Window {
             width: root.width;
             height: Math.max(240px, root.height - key-handler.absolute-position.y);
             path <=> root.export-wav-path;
+            path-auto <=> root.export-wav-path-auto;
             sample-rate <=> root.export-wav-sample-rate;
             bit-depth <=> root.export-wav-bit-depth;
             channels <=> root.export-wav-channels;

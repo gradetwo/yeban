@@ -6525,7 +6525,11 @@ pub fn wire_module_actions_with_shared(
             let path_text = ui.get_export_wav_path();
             let target = {
                 let trimmed = path_text.trim();
-                if trimmed.is_empty() || is_legacy_export_wav_default(std::path::Path::new(trimmed))
+                // T-FIX-2019868：播种默认（auto）导出时也按当前工程重算，
+                // 与打开对话框播种同一口径；手改路径原样使用。
+                if ui.get_export_wav_path_auto()
+                    || trimmed.is_empty()
+                    || is_legacy_export_wav_default(std::path::Path::new(trimmed))
                 {
                     default_target.clone()
                 } else {

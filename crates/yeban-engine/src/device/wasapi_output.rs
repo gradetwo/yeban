@@ -20,7 +20,7 @@ use windows::core::PCWSTR;
 
 use super::{
     BackendErrorLog, DeviceError, DeviceInfo, EndpointHealth, EngineConfig, describe,
-    negotiate_traced, pick_named_device_index,
+    device_key_name, negotiate_traced, pick_device_index,
 };
 
 /// `MMDeviceEnumerator` 的类 ID 由 windows crate 给（`MMDeviceEnumerator`）；这里只需
@@ -229,7 +229,7 @@ struct MixFormat {
 
 /// 打开一条流要用的**目标**（`probe` 的产物：设备身份 + 混音格式 + 可协商范围）。
 pub(super) struct Target {
-    /// 设备显示名（整机里可能重名，选择政策见 [`pick_named_device_index`]）。
+    /// 设备显示名（整机里可能重名，选择政策见 [`pick_device_index`]）。
     pub(super) device_name: String,
     /// 设备稳定标识（`"wasapi:{...}"`；读不到时 `None`）。
     pub(super) device_id: Option<String>,
@@ -433,20 +433,18 @@ pub(super) fn probe(want_name: Option<&str>) -> Result<Target, DeviceError> {
         }
         Some(want) => {
             let devices = endpoints(&enumerator).map_err(backend)?;
-            let names: Vec<String> = devices
+            let listed: Vec<(String, String)> = devices
                 .iter()
-                .map(|device| describe_device(device).0)
+                .map(|device| {
+                    let (name, id, _) = describe_device(device);
+                    (name, id.unwrap_or_default())
+                })
                 .collect();
-            let index = pick_named_device_index(&names, want).ok_or_else(|| {
-                DeviceError::NamedOutputDeviceUnavailable {
-                    name: want.to_owned(),
-                }
-            })?;
-            devices.into_iter().nth(index).ok_or_else(|| {
-                DeviceError::NamedOutputDeviceUnavailable {
-                    name: want.to_owned(),
-                }
-            })?
+            let unavailable = || DeviceError::NamedOutputDeviceUnavailable {
+                name: device_key_name(want).to_owned(),
+            };
+            let index = pick_device_index(&listed, want).ok_or_else(unavailable)?;
+            devices.into_iter().nth(index).ok_or_else(unavailable)?
         }
     };
     let client = act(&device).map_err(backend)?;

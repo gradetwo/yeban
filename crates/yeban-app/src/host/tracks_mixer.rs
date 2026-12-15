@@ -4972,6 +4972,8 @@ pub fn wire_export_wav_browse(ui: &MainWindow, picker: Rc<dyn crate::file_picker
         let path = crate::file_picker::with_default_extension(path, "wav");
         let visible = user_visible_path(&path);
         ui.set_export_wav_path(SharedString::from(visible.to_string_lossy().as_ref()));
+        // T-FIX-2019868：浏览选定是用户指定路径，后续播种不得覆盖。
+        ui.set_export_wav_path_auto(false);
     });
 }
 
@@ -4999,67 +5001,122 @@ impl AudioEnumeration {
     }
 }
 
-/// ⭐ **音频设置面板的选择器清单**（T-FIX-71）：标签与设备名两条平行数组
+/// ⭐ **音频设置面板的选择器清单**（T-FIX-71）：标签与选择键两条平行数组。
 pub struct AudioDeviceChoices {
-    /// 给界面看的标签（第一项恒为「系统默认」）。
+    /// 给界面看的标签（第一项恒为「系统默认」；同名多端点带序数后缀区分）。
     pub labels: Vec<String>,
-    /// 与标签平行的设备名（`None` = 系统默认）。
-    pub names: Vec<Option<String>>,
+    /// 与标签平行的**选择键**（`None` = 系统默认；键的拼法见
+    /// `yeban_engine::device::device_selection_key`，T-FIX-2019865）。
+    pub keys: Vec<Option<String>>,
     /// 当前选择在清单里的下标。
     pub selected: usize,
 }
 
-/// ⭐ **纯函数**（T-FIX-71）：由枚举到的设备名与当前选择拼选择器清单。
+/// ⭐ **纯函数**（T-FIX-71 / T-FIX-2019865）：由枚举到的 `(显示名, 稳定标识)`
+/// 与当前选择键拼选择器清单。同名多端点标签加序数后缀（`名称 (1)`/`(2)`…）
+/// 使其可区分，唯一名保持原样；已选端点不在清单里时保留占位项并标注状态，
+/// 绝不悄悄改选别的设备（同名另一台也不顶替）。
 #[must_use]
 pub fn audio_device_choices(
-    enumerated: &[String],
+    enumerated: &[(String, String)],
     selected: Option<&str>,
     enumeration: AudioEnumeration,
 ) -> AudioDeviceChoices {
     let mut labels = Vec::with_capacity(enumerated.len() + 2);
-    let mut names: Vec<Option<String>> = Vec::with_capacity(enumerated.len() + 2);
+    let mut keys: Vec<Option<String>> = Vec::with_capacity(enumerated.len() + 2);
     labels.push(crate::tr!("系统默认"));
-    names.push(None);
-    for name in enumerated {
-        labels.push(name.clone());
-        names.push(Some(name.clone()));
+    keys.push(None);
+    for (index, (name, id)) in enumerated.iter().enumerate() {
+        let same_name_total = enumerated.iter().filter(|(other, _)| other == name).count();
+        if same_name_total > 1 {
+            let ordinal = enumerated[..=index]
+                .iter()
+                .filter(|(other, _)| other == name)
+                .count();
+            labels.push(format!("{name} ({ordinal})"));
+        } else {
+            labels.push(name.clone());
+        }
+        keys.push(Some(yeban_engine::device::device_selection_key(name, id)));
     }
     let selected_index = match selected {
         None => 0,
-        Some(want) => match names.iter().position(|name| name.as_deref() == Some(want)) {
-            Some(index) => index,
+        Some(want) => match yeban_engine::device::pick_device_index(enumerated, want) {
+            Some(index) => index + 1,
             None => {
                 // 枚举失败时不能断言「设备不在场」：那时清单本身是空的，
                 // 保存的设备可能只是没被列出来。两种状态两种口径，都走词表。
+                // 标签只写显示名部分，稳定标识不进界面。
+                let shown = yeban_engine::device::device_key_name(want);
                 labels.push(match enumeration {
                     AudioEnumeration::Failed => {
-                        crate::trf!("{}（枚举失败，状态未知）", want)
+                        crate::trf!("{}（枚举失败，状态未知）", shown)
                     }
-                    AudioEnumeration::Succeeded => crate::trf!("{}（未连接）", want),
+                    AudioEnumeration::Succeeded => crate::trf!("{}（未连接）", shown),
                 });
-                names.push(Some(want.to_owned()));
-                names.len() - 1
+                keys.push(Some(want.to_owned()));
+                keys.len() - 1
             }
         },
     };
     AudioDeviceChoices {
         labels,
-        names,
+        keys,
         selected: selected_index,
     }
 }
 
-/// ⭐ T-FIX-2006221：按**实际设备名**在下拉表里反查选择器下标（纯函数）。
+/// ⭐ **legacy 纯名键的迁移判定**（T-FIX-2019865，纯函数）：已存选择是旧版
+/// 纯显示名、且枚举里该名**唯一**命中一台带稳定标识的端点时，返回升级后的
+/// 复合键供调用方落盘；同名多台时不猜（返回 `None`，等用户在面板里明选），
+/// 已是复合键或不在场同样 `None`。
+#[must_use]
+pub fn migrated_device_key(
+    enumerated: &[(String, String)],
+    selected: Option<&str>,
+) -> Option<String> {
+    let want = selected?;
+    if yeban_engine::device::device_key_id(want).is_some() {
+        return None;
+    }
+    let mut matches = enumerated.iter().filter(|(name, _)| name == want);
+    let (name, id) = matches.next()?;
+    if matches.next().is_some() || id.is_empty() {
+        return None;
+    }
+    Some(yeban_engine::device::device_selection_key(name, id))
+}
+
+/// ⭐ T-FIX-2006221：按**实际设备选择键**在下拉表里反查选择器下标（纯函数）。
+/// 键的匹配口径与引擎选择一致（带标识按标识、legacy 按名），回滚时
+/// 上一个选择即使是 legacy 纯名也能落回对应行。
 #[must_use]
 pub fn audio_output_index_for_device(
-    names: &[Option<String>],
+    keys: &[Option<String>],
     device: Option<&str>,
     fallback: i32,
 ) -> i32 {
-    names
+    let Some(want) = device else {
+        return keys
+            .iter()
+            .position(Option::is_none)
+            .map_or(fallback, |index| index as i32);
+    };
+    let listed: Vec<(String, String)> = keys
         .iter()
-        .position(|name| name.as_deref() == device)
-        .map_or(fallback, |index| index as i32)
+        .map(|key| match key {
+            Some(key) => (
+                yeban_engine::device::device_key_name(key).to_owned(),
+                yeban_engine::device::device_key_id(key)
+                    .unwrap_or_default()
+                    .to_owned(),
+            ),
+            None => (String::new(), String::new()),
+        })
+        .collect();
+    // 首项是「系统默认」占位（空名空标识），真实设备从 1 起；legacy 按名
+    // 匹配不会命中空名，带标识匹配不会命中空标识，占位行天然不参与。
+    yeban_engine::device::pick_device_index(&listed, want).map_or(fallback, |index| index as i32)
 }
 
 /// ⭐ **纯函数**（T-FIX-71）：音频设置面板的**状态行** —— 实际打开的那台
@@ -5146,12 +5203,12 @@ pub(super) type PendingTestToneRx =
 
 /// 「设置 → 音频」面板的接线状态（T-FIX-71）。全部住在 UI 线程
 pub(super) struct AudioPanelState {
-    /// 输出清单的平行设备名（[`refresh_audio_panel`] 每次刷新重写）。
-    pub(super) output_names: Vec<Option<String>>,
-    /// 输入清单的平行设备名（同上）。
-    pub(super) input_names: Vec<Option<String>>,
+    /// 输出清单的平行选择键（[`refresh_audio_panel`] 每次刷新重写）。
+    pub(super) output_keys: Vec<Option<String>>,
+    /// 输入清单的平行选择键（同上）。
+    pub(super) input_keys: Vec<Option<String>>,
     /// 当前输入选择（活值；输出选择的活值在 [`ProductionLoop`] 里，
-    pub(super) input_name: Option<String>,
+    pub(super) input_key: Option<String>,
     /// 最近一次枚举的降级/失败提示（枚举错误、设备默认配置降级）。
     pub(super) panel_notice: String,
     /// ⭐ T-FIX-2005424：当前输出设备支持的标准采样率
@@ -5453,12 +5510,19 @@ pub(super) fn apply_audio_panel_devices(
     port: &Rc<UndoPort>,
     snapshot: AudioPanelEnumSnapshot,
 ) {
-    let output_names: Vec<String> = match &snapshot.output_result {
-        Ok(devices) => devices.iter().map(|device| device.name.clone()).collect(),
+    // T-FIX-2019865：枚举清单带稳定标识，选择/持久化走复合键，同名端点可区分。
+    let output_listed: Vec<(String, String)> = match &snapshot.output_result {
+        Ok(devices) => devices
+            .iter()
+            .map(|device| (device.name.clone(), device.id.clone()))
+            .collect(),
         Err(_) => Vec::new(),
     };
-    let input_names: Vec<String> = match &snapshot.input_result {
-        Ok(devices) => devices.iter().map(|device| device.name.clone()).collect(),
+    let input_listed: Vec<(String, String)> = match &snapshot.input_result {
+        Ok(devices) => devices
+            .iter()
+            .map(|device| (device.name.clone(), device.id.clone()))
+            .collect(),
         Err(_) => Vec::new(),
     };
     let panel_notice = audio_panel_enumeration_notice(
@@ -5476,16 +5540,35 @@ pub(super) fn apply_audio_panel_devices(
         let state_ref = state.borrow();
         (
             production.audio_output_device().map(str::to_owned),
-            state_ref.input_name.clone(),
+            state_ref.input_key.clone(),
         )
     };
+    // T-FIX-2019865：旧 settings.json 的纯名 legacy 键在唯一命中时升级为
+    // 复合键并落盘（迁移）；同名多台不猜，等用户明选后自然存复合键。
+    let output_migrated = migrated_device_key(&output_listed, output_selected.as_deref());
+    let input_migrated = migrated_device_key(&input_listed, input_selected.as_deref());
+    if output_migrated.is_some() || input_migrated.is_some() {
+        let output_key = output_migrated.clone().or_else(|| output_selected.clone());
+        let input_key = input_migrated.clone().or_else(|| input_selected.clone());
+        if let Some(key) = &output_migrated {
+            production
+                .borrow_mut()
+                .set_audio_output_device(Some(key.clone()));
+        }
+        if let Some(key) = &input_migrated {
+            state.borrow_mut().input_key = Some(key.clone());
+        }
+        crate::settings::save_audio_devices_async(output_key.as_deref(), input_key.as_deref());
+    }
+    let output_selected = output_migrated.or(output_selected);
+    let input_selected = input_migrated.or(input_selected);
     let output_choices = audio_device_choices(
-        &output_names,
+        &output_listed,
         output_selected.as_deref(),
         AudioEnumeration::of(&snapshot.output_result),
     );
     let input_choices = audio_device_choices(
-        &input_names,
+        &input_listed,
         input_selected.as_deref(),
         AudioEnumeration::of(&snapshot.input_result),
     );
@@ -5528,8 +5611,8 @@ pub(super) fn apply_audio_panel_devices(
     );
     {
         let mut state_mut = state.borrow_mut();
-        state_mut.output_names = output_choices.names;
-        state_mut.input_names = input_choices.names;
+        state_mut.output_keys = output_choices.keys;
+        state_mut.input_keys = input_choices.keys;
         state_mut.panel_notice = panel_notice.clone();
         state_mut.sample_rates = supported;
     }
@@ -6247,12 +6330,12 @@ pub(super) fn refresh_audio_input_language(ui: &MainWindow) {
 
 /// （重）开面板的临时输入测试流（T-FIX-71）：经后台线程打开，避免打开音频设置或切换输入设备阻塞 UI。
 pub(super) fn restart_audio_input_test(ui: &MainWindow, state: &Rc<RefCell<AudioPanelState>>) {
-    let (input_name, generation, old_input) = {
+    let (input_key, generation, old_input) = {
         let mut state_mut = state.borrow_mut();
         state_mut.input_test_generation = state_mut.input_test_generation.wrapping_add(1);
         let generation = state_mut.input_test_generation;
         let old_input = state_mut.input_test.take();
-        (state_mut.input_name.clone(), generation, old_input)
+        (state_mut.input_key.clone(), generation, old_input)
     };
     if let Some(old) = old_input {
         let _ = std::thread::Builder::new()
@@ -6266,7 +6349,7 @@ pub(super) fn restart_audio_input_test(ui: &MainWindow, state: &Rc<RefCell<Audio
     let _ = std::thread::Builder::new()
         .name("yeban-input-test".to_owned())
         .spawn(move || {
-            let factory = crate::record_device::DeviceInputFactory::with_device_name(input_name);
+            let factory = crate::record_device::DeviceInputFactory::with_device_name(input_key);
             let opened = <crate::record_device::DeviceInputFactory as crate::record_device::InputSourceFactory>::open(
                 &factory,
                 &crate::record_wav::RecordOptions::default(),
@@ -6319,9 +6402,9 @@ pub fn wire_audio_settings(
             .set_parallel_workers(stored.audio_parallel_workers.map(|n| n as usize));
     }
     let state = Rc::new(RefCell::new(AudioPanelState {
-        output_names: vec![None],
-        input_names: vec![None],
-        input_name: stored.audio_input_device.clone(),
+        output_keys: vec![None],
+        input_keys: vec![None],
+        input_key: stored.audio_input_device.clone(),
         panel_notice: String::new(),
         sample_rates: Vec::new(),
         test_tone: None,
@@ -6725,7 +6808,7 @@ pub fn wire_audio_settings(
             let ui = upgrade_ui!(weak);
             let name = {
                 let state_ref = state.borrow();
-                let Some(entry) = state_ref.output_names.get(index as usize) else {
+                let Some(entry) = state_ref.output_keys.get(index as usize) else {
                     return; // 模型已刷新 ⇒ 这一击的下标过期，忽略（⛔ 不猜）。
                 };
                 entry.clone()
@@ -6734,7 +6817,7 @@ pub fn wire_audio_settings(
             let previous_index = ui.get_audio_output_device_index();
             crate::settings::save_audio_devices_async(
                 name.as_deref(),
-                state.borrow().input_name.as_deref(),
+                state.borrow().input_key.as_deref(),
             );
             report_pending_settings_warnings(&ui);
             let picked_name = name.clone();
@@ -6763,14 +6846,14 @@ pub fn wire_audio_settings(
                         move |ui, error| {
                             crate::settings::save_audio_devices_async(
                                 previous_output.as_deref(),
-                                state_err.borrow().input_name.as_deref(),
+                                state_err.borrow().input_key.as_deref(),
                             );
                             report_pending_settings_warnings(ui);
                             production_err
                                 .borrow_mut()
                                 .set_audio_output_device(previous_output.clone());
                             let rollback_index = audio_output_index_for_device(
-                                &state_err.borrow().output_names,
+                                &state_err.borrow().output_keys,
                                 previous_output.as_deref(),
                                 previous_index,
                             );
@@ -6812,10 +6895,10 @@ pub fn wire_audio_settings(
             let ui = upgrade_ui!(weak);
             let name = {
                 let state_ref = state.borrow();
-                let entry = some_or_return!(state_ref.input_names.get(index as usize));
+                let entry = some_or_return!(state_ref.input_keys.get(index as usize));
                 entry.clone()
             };
-            state.borrow_mut().input_name = name.clone();
+            state.borrow_mut().input_key = name.clone();
             // T-FIX-2015996：受控字段先落到用户刚点的下标；只写 settings.json
             // 而不同步 UI，会让字段保持旧设备直到关面板重开。
             ui.set_audio_input_device_index(index);

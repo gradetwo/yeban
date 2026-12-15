@@ -1024,10 +1024,111 @@ fn enumerate_input_devices_here() -> Result<Vec<DeviceInfo>, DeviceError> {
     Ok(out)
 }
 
-/// ⭐ **按名选设备的纯决策**（T-FIX-71）：在已枚举到的显示名清单里找 `want`，
+/// ⭐ **设备选择键的分隔符**（T-FIX-2019865）：复合键 = 显示名 + 本字符 + 稳定标识。
+/// 选它是因为设备显示名里不会出现控制字符，键的显示名部分仍可读、错误文案可直接点名。
+pub const DEVICE_KEY_SEPARATOR: char = '\u{1f}';
+
+/// ⭐ **设备选择键的唯一拼法**（T-FIX-2019865）：持久化与选择共用这一个定义。
+/// 稳定标识读不到（空）时退化为纯显示名键——那正是旧版 settings.json 里存的
+/// legacy 键形态，旧值因此无需迁移脚本即可继续解析（按名匹配，见
+/// [`pick_device_index`]）；面板枚举到唯一同名且带标识时把 legacy 键升级落盘。
 #[must_use]
-pub fn pick_named_device_index(names: &[String], want: &str) -> Option<usize> {
-    names.iter().position(|name| name == want)
+pub fn device_selection_key(name: &str, id: &str) -> String {
+    if id.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name}{DEVICE_KEY_SEPARATOR}{id}")
+    }
+}
+
+/// 选择键的**显示名部分**（legacy 纯名键即其本身）：一切给人看的文案只许用它，
+/// 绝不把稳定标识打到界面/日志里冒充设备名。
+#[must_use]
+pub fn device_key_name(key: &str) -> &str {
+    match key.split_once(DEVICE_KEY_SEPARATOR) {
+        Some((name, _)) => name,
+        None => key,
+    }
+}
+
+/// 选择键的**稳定标识部分**；legacy 纯名键为 `None`。
+#[must_use]
+pub fn device_key_id(key: &str) -> Option<&str> {
+    key.split_once(DEVICE_KEY_SEPARATOR)
+        .map(|(_, id)| id)
+        .filter(|id| !id.is_empty())
+}
+
+/// ⭐ **选设备的纯决策**（T-FIX-71 / T-FIX-2019865）：在已枚举到的
+/// `(显示名, 稳定标识)` 清单里按选择键找目标。
+///
+/// - 键带稳定标识 ⇒ **只按标识精确匹配**：同名的另一台端点在场也不顶替，
+///   目标不在场返回 `None`，调用方具名报错，绝不静默改用同名设备或默认设备。
+/// - legacy 纯名键（旧 settings.json）⇒ 首个同名命中，与旧行为一致，等待
+///   面板枚举时升级为复合键。
+#[must_use]
+pub fn pick_device_index(devices: &[(String, String)], want_key: &str) -> Option<usize> {
+    match device_key_id(want_key) {
+        Some(want_id) => devices.iter().position(|(_, id)| id == want_id),
+        None => devices
+            .iter()
+            .position(|(name, _)| name == device_key_name(want_key)),
+    }
+}
+
+#[cfg(test)]
+mod device_key_tests {
+    use super::*;
+
+    fn listed() -> Vec<(String, String)> {
+        vec![
+            ("Speakers".to_owned(), "wasapi:{aaa}".to_owned()),
+            ("Speakers".to_owned(), "wasapi:{bbb}".to_owned()),
+            ("Headphones".to_owned(), String::new()),
+        ]
+    }
+
+    /// T-FIX-2019865：复合键往返——名称/id 两部分可拆，空 id 退化纯名 legacy 键。
+    #[test]
+    fn selection_key_round_trips_and_empty_id_is_legacy() {
+        let key = device_selection_key("Speakers", "wasapi:{bbb}");
+        assert_eq!(device_key_name(&key), "Speakers");
+        assert_eq!(device_key_id(&key), Some("wasapi:{bbb}"));
+        let legacy = device_selection_key("Speakers", "");
+        assert_eq!(legacy, "Speakers");
+        assert_eq!(device_key_name(&legacy), "Speakers");
+        assert_eq!(device_key_id(&legacy), None);
+    }
+
+    /// T-FIX-2019865：同名两端点靠 id 区分，选第二个必须落第二个（旧按名恒落首个）。
+    #[test]
+    fn same_name_endpoints_are_picked_by_id() {
+        let devices = listed();
+        let second = device_selection_key("Speakers", "wasapi:{bbb}");
+        assert_eq!(pick_device_index(&devices, &second), Some(1));
+        let first = device_selection_key("Speakers", "wasapi:{aaa}");
+        assert_eq!(pick_device_index(&devices, &first), Some(0));
+    }
+
+    /// T-FIX-2019865：所选端点不在场 ⇒ None（调用方具名报错），同名另一台不顶替；
+    /// 这条钉住「不在场响亮报错、不静默改用同名/默认设备」的决策点。
+    #[test]
+    fn absent_endpoint_is_none_even_when_same_name_present() {
+        let devices = listed();
+        let gone = device_selection_key("Speakers", "wasapi:{gone}");
+        assert_eq!(pick_device_index(&devices, &gone), None);
+        assert_eq!(pick_device_index(&[], &gone), None);
+    }
+
+    /// T-FIX-2019865：旧 settings.json 纯名值（legacy 键）仍按名解析，首个同名命中；
+    /// 名称不在场同样 None。
+    #[test]
+    fn legacy_name_key_still_resolves_by_name() {
+        let devices = listed();
+        assert_eq!(pick_device_index(&devices, "Speakers"), Some(0));
+        assert_eq!(pick_device_index(&devices, "Headphones"), Some(2));
+        assert_eq!(pick_device_index(&devices, "Missing"), None);
+    }
 }
 
 /// 按名（或默认）取一台**输出**设备（T-FIX-71 的选择点，输出侧唯一实现）。
@@ -1039,14 +1140,21 @@ fn select_output_device(host: &Host, want_name: Option<&str>) -> Result<Device, 
             .ok_or(DeviceError::NoDefaultOutputDevice)
     );
     let devices: Vec<Device> = host.output_devices()?.collect();
-    let names: Vec<String> = devices.iter().map(ToString::to_string).collect();
-    let picked =
-        pick_named_device_index(&names, want).and_then(|index| devices.into_iter().nth(index));
+    let listed: Vec<(String, String)> = devices
+        .iter()
+        .map(|device| {
+            (
+                device.to_string(),
+                device.id().map(|id| id.to_string()).unwrap_or_default(),
+            )
+        })
+        .collect();
+    let picked = pick_device_index(&listed, want).and_then(|index| devices.into_iter().nth(index));
     if let Some(device) = picked {
         return Ok(device);
     }
     Err(DeviceError::NamedOutputDeviceUnavailable {
-        name: want.to_owned(),
+        name: device_key_name(want).to_owned(),
     })
 }
 
@@ -1058,14 +1166,21 @@ fn select_input_device(host: &Host, want_name: Option<&str>) -> Result<Device, D
             .ok_or(DeviceError::NoDefaultInputDevice)
     );
     let devices: Vec<Device> = host.input_devices()?.collect();
-    let names: Vec<String> = devices.iter().map(ToString::to_string).collect();
-    let picked =
-        pick_named_device_index(&names, want).and_then(|index| devices.into_iter().nth(index));
+    let listed: Vec<(String, String)> = devices
+        .iter()
+        .map(|device| {
+            (
+                device.to_string(),
+                device.id().map(|id| id.to_string()).unwrap_or_default(),
+            )
+        })
+        .collect();
+    let picked = pick_device_index(&listed, want).and_then(|index| devices.into_iter().nth(index));
     if let Some(device) = picked {
         return Ok(device);
     }
     Err(DeviceError::NamedInputDeviceUnavailable {
-        name: want.to_owned(),
+        name: device_key_name(want).to_owned(),
     })
 }
 

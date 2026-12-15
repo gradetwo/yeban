@@ -452,9 +452,11 @@ pub struct Settings {
     pub help: HelpState,
     /// 调试输出开关（主菜单「设置 → 调试输出」的已存值，T-FIX-70）；
     pub debug_output: bool,
-    /// 用户在「设置 → 音频」里选定的**输出**设备显示名（T-FIX-71）；
+    /// 用户在「设置 → 音频」里选定的**输出**设备选择键（T-FIX-71 / T-FIX-2019865）：
+    /// 显示名 + 稳定标识复合键（拼法见 `yeban_engine::device::device_selection_key`）；
+    /// 旧版纯显示名值是 legacy 键，仍按名解析并在面板枚举时升级。
     pub audio_output_device: Option<String>,
-    /// 用户选定的**输入**设备显示名（T-FIX-71）：与输出侧同款语义，
+    /// 用户选定的**输入**设备选择键（T-FIX-71 / T-FIX-2019865）：与输出侧同款语义，
     pub audio_input_device: Option<String>,
     /// Selected physical MIDI port on this machine. None disables GUI MIDI input.
     pub midi_input_device: Option<String>,
