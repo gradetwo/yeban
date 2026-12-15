@@ -223,22 +223,48 @@ if left.read_bytes() != right.read_bytes():
 PY
 }
 
-# Icon 定义与引用配对自检 (2026-12-15 nightly run 49492438646: ProgId/Shortcut
-# 的 Icon 属性误引用 File Id fil.YebanApp, candle 过、light 报 LGHT0094
-# Unresolved reference to symbol 'Icon:fil.YebanApp')。WiX 的 Icon 属性只能
-# 引用 <Icon> 元素 Id; 编译前先机械核对, 悬空引用在此响亮失败, 不等 light。
+# Icon 引用配对自检。两种引用不可混 (2026-12-15 nightly 两轮实证):
+# ProgId/@Icon 引用 <Icon> 元素 Id (run 49492438646 误写 File Id, light 报
+# LGHT0094 'Icon:fil.YebanApp'); Shortcut/@Icon 引用 <File> Id (run
+# 49508468067 误写 Icon Id, light 报 LGHT0094 'File:ico.YebanApp')。
+# 编译前按引用方分别机械核对, 写反在此响亮失败, 不等 light。
 assert_wxs_icon_pairing() {
   python3 - "$1" <<'PYEOF'
 import pathlib, re, sys
 text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
-defined = set(re.findall(r'<Icon\s+Id="([^"]+)"', text))
-referenced = set(re.findall(r'\bIcon="([^"]+)"', text))
-missing = referenced - defined
-if missing:
-    print(f"[pkg-msi][fail] .wxs Icon 引用无对应 <Icon> 定义: {sorted(missing)}"
-          f" (已定义: {sorted(defined)})", file=sys.stderr)
+text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+icon_defs = set(re.findall(r'<Icon\s+Id="([^"]+)"', text))
+file_defs = set(re.findall(r'<File\s+Id="([^"]+)"', text))
+
+def icon_refs(tag):
+    refs = set()
+    for element in re.findall(rf"<{tag}\b[^>]*>", text, flags=re.S):
+        match = re.search(r'\bIcon="([^"]+)"', element)
+        if match:
+            refs.add(match.group(1))
+    return refs
+
+progid_refs = icon_refs("ProgId")
+shortcut_refs = icon_refs("Shortcut")
+problems = []
+if not progid_refs:
+    problems.append("未找到 ProgId/@Icon 引用")
+if not shortcut_refs:
+    problems.append("未找到 Shortcut/@Icon 引用")
+if progid_refs - icon_defs:
+    problems.append(
+        f"ProgId/@Icon 须引用 <Icon> Id, 悬空: {sorted(progid_refs - icon_defs)}"
+        f" (已定义 <Icon>: {sorted(icon_defs)})")
+if shortcut_refs - file_defs:
+    problems.append(
+        f"Shortcut/@Icon 须引用 <File> Id, 悬空: {sorted(shortcut_refs - file_defs)}"
+        f" (已定义 <File>: {sorted(file_defs)})")
+if problems:
+    for problem in problems:
+        print(f"[pkg-msi][fail] .wxs {problem}", file=sys.stderr)
     raise SystemExit(1)
-print(f"[pkg-msi] Icon 定义/引用配对 OK: 定义 {sorted(defined)} 引用 {sorted(referenced)}")
+print(f"[pkg-msi] Icon 配对 OK: ProgId->{sorted(progid_refs)}"
+      f" Shortcut->{sorted(shortcut_refs)}")
 PYEOF
 }
 
