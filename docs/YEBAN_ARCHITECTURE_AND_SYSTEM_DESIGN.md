@@ -1016,6 +1016,8 @@ yeban/
   - 当前**MCP 与 GUI 都有生产构造路径，CLI / TUI 仍无入口**：GUI 的「FRZ」按钮 / 菜单按 `is_frozen()` 分派冻结或解冻，`SetTrackFrozen` 的构造点不再只存在于 ops apply 臂与 `ops.rs` 的测试夹具；MCP 侧的 `plan_freeze_track` / `plan_unfreeze_track`（参考读数 `crates/yeban-mcp/src/domain/mod.rs:6969` / `:7004`，历史读数 `75e9f025`）也已是生产构造路径；只剩 CLI / TUI 入口待做。
   > ⚠ **陷阱 F-02（已关闭）**：随工程文件载入的 `frozen: true` 轨道在 GUI 下**可以解冻**——选中该轨后点走带栏「FRZ」或菜单「冻结/解冻当前轨」，宿主读到 `is_frozen() == true` 即提交 `new_frozen: false`（同一入口开/关）。冻结轨只接受混音改动（mute/solo）与 `SetTrackFrozen` 本身（`ops.rs` 冻结门），改内容前仍须先解冻；不要手删工程文件里的 `"frozen": true`（那会绕过撤销与模型校验）。CLI / TUI 仍无解冻入口。
 
+- **导出命名无模板（负边界）**：导出文件名没有命名模板——无 `{title}`／`{date}` 变量、不可配置。分轨命名固定为序号加清洗后的轨名（`crates/yeban-mcp/src/domain/stems.rs` 的 `stem_file_name`：序号宽度 max(4, 总轨数串长)，文件名总长 255 字节封顶，清洗后为空回退 `track`；GUI／CLI／MCP／TUI 共用同一命名路径）；整轨混音默认名由工程标题清洗派生（`crates/yeban-app/src/host/project_io.rs` 的 `default_export_wav_file_name`，空回退 `ui-export.wav`），可手改。批量交付需要别的命名口径时在导出后自行改名。
+
 ### 10.4 弹性拉伸 (Time-Stretching) 算法
 - **[ARCH-DSP-004] 弹性算法集成**：采用宽松商业友好的 **`signalsmith-stretch`**（MIT 协议）纯 Rust/C++ 绑定，实现高质量瞬态保留、共振峰平移与速度弹性拉伸。
 

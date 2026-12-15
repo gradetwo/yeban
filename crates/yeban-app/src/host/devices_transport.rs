@@ -3134,6 +3134,19 @@ impl ProductionLoop {
             }
         }
 
+        // T-FIX-2019931：健康从非 ok 跃迁回 ok（后端流线程原地自愈成功、
+        // 未走应用层重开）也要把新派生投到界面撤回静音徽标，并给恢复回执；
+        // 此前 state=ok 只清去重记录、从不 apply，徽标会 stale 在静音态。
+        // 重开成功路径已把 last_reported 清空，故不会与 reopen 回执重复投递。
+        // 只在确有提示投出过（`last_notice_line` 未清）时才给恢复回执：
+        // 确认期内自行 revert 的 default-changed 从未提示过，不得凭空弹恢复。
+        let recovered = line.contains("state=ok")
+            && self.device_watch.last_notice_line.is_some()
+            && self
+                .device_watch
+                .last_reported
+                .as_deref()
+                .is_some_and(|previous| !previous.contains("state=ok"));
         if self.device_watch.last_reported.as_deref() != Some(line.as_str()) {
             eprintln!("{line}");
             self.device_watch.last_reported = Some(line.clone());
@@ -3145,6 +3158,14 @@ impl ProductionLoop {
                 ui,
                 &self.engine,
                 Some(&notice),
+                self.device_watch.backend_errors_acknowledged,
+            );
+        } else if recovered {
+            let notice = device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=1");
+            apply_device_watch_notice(
+                ui,
+                &self.engine,
+                notice.as_ref(),
                 self.device_watch.backend_errors_acknowledged,
             );
         }

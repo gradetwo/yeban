@@ -5803,6 +5803,79 @@ pub fn backend_errors_growth_notice_in(
     Some((text, true))
 }
 
+/// 「播放静音」派生的**单一定义**（T-FIX-2019931 / ISS-MXOYUKZV-A8CBEA）：
+/// 没设备、没协商结果，或端点健康已确认流失效（`Invalidated`）/ 设备消失
+/// （`DeviceGone`）时为真。此前两处派生只看前两项，流失效后
+/// `device_name`/`negotiated` 仍为 `Some`，静音徽标与状态栏设备格恒不翻转，
+/// 用户读不出「当前没有声音」。
+///
+/// 口径与 `device_watch_notice_due` 协调：`Invalidated` 的用户提示本就首拍
+/// 即时投递（后端流线程已在原地自愈、「正在自动恢复…」从首拍起为真），
+/// 徽标同拍翻转不是误报——那段时间确实没声；自愈成功健康回 `Ok` 即撤回。
+/// `DefaultChanged` 不翻：流还挂在旧端点上出声，徽标文案会说谎，其切换
+/// 由确认拍提示 + 重建处理。`Unknown` 不翻：读不出来不等于没声，
+/// 3 拍确认后走重建。恢复（重建成功或健康回 `Ok`）后本判决自然回假，
+/// 调用方负责在跃迁拍把新值投到界面。
+#[must_use]
+pub(super) fn audio_output_silent(
+    has_device: bool,
+    has_negotiated: bool,
+    health: Option<&yeban_engine::device::EndpointHealth>,
+) -> bool {
+    use yeban_engine::device::EndpointHealth;
+    !has_device
+        || !has_negotiated
+        || matches!(
+            health,
+            Some(EndpointHealth::Invalidated { .. } | EndpointHealth::DeviceGone { .. })
+        )
+}
+
+/// T-FIX-2019931 红→绿：流失效确认翻静音、恢复撤回，两向都钉在纯判决上。
+#[cfg(test)]
+mod audio_output_silent_tests {
+    use super::audio_output_silent;
+    use yeban_engine::device::EndpointHealth;
+
+    #[test]
+    fn an_invalidated_or_gone_stream_reads_silent_despite_a_named_device() {
+        // 真机形态：设备名与协商结果都在，流已失效——此前恒不翻转。
+        let invalidated = EndpointHealth::Invalidated {
+            kind: "stream-invalidated",
+        };
+        assert!(audio_output_silent(true, true, Some(&invalidated)));
+        let gone = EndpointHealth::DeviceGone {
+            id: "wasapi:x".to_owned(),
+        };
+        assert!(audio_output_silent(true, true, Some(&gone)));
+    }
+
+    #[test]
+    fn recovery_and_still_sounding_states_read_not_silent() {
+        assert!(!audio_output_silent(true, true, Some(&EndpointHealth::Ok)));
+        // 默认端点变了但流还挂在旧端点出声：徽标不得说谎。
+        let changed = EndpointHealth::DefaultChanged {
+            from: "a".to_owned(),
+            to: "b".to_owned(),
+        };
+        assert!(!audio_output_silent(true, true, Some(&changed)));
+        // 读不出来不等于没声。
+        assert!(!audio_output_silent(
+            true,
+            true,
+            Some(&EndpointHealth::Unknown)
+        ));
+        assert!(!audio_output_silent(true, true, None));
+    }
+
+    #[test]
+    fn a_missing_device_or_negotiation_still_reads_silent() {
+        assert!(audio_output_silent(false, true, Some(&EndpointHealth::Ok)));
+        assert!(audio_output_silent(true, false, Some(&EndpointHealth::Ok)));
+        assert!(audio_output_silent(false, false, None));
+    }
+}
+
 /// T-FIX-2002207：端点看护把状态变化写到界面（状态行 + floating toast）。
 pub(super) fn apply_device_watch_notice(
     ui: &MainWindow,
@@ -5812,7 +5885,11 @@ pub(super) fn apply_device_watch_notice(
 ) {
     let engine_ref = engine.borrow();
     let negotiated = engine_ref.device_negotiated();
-    let silent = engine_ref.device_name().is_none() || negotiated.is_none();
+    let silent = audio_output_silent(
+        engine_ref.device_name().is_some(),
+        negotiated.is_some(),
+        engine_ref.device_health().as_ref(),
+    );
     let mut line = audio_device_status_line(engine_ref.device_name(), negotiated);
     if let (Some(stats), Some(negotiated)) = (engine_ref.engine_stats(), negotiated) {
         line.push_str(" · ");
@@ -5950,7 +6027,11 @@ pub(super) fn refresh_audio_status_line(
         line.push_str(" · ");
         line.push_str(panel_notice);
     }
-    ui.set_audio_output_silent(engine.device_name().is_none() || negotiated.is_none());
+    ui.set_audio_output_silent(audio_output_silent(
+        engine.device_name().is_some(),
+        negotiated.is_some(),
+        engine.device_health().as_ref(),
+    ));
     ui.set_audio_device_status(line.into());
 }
 
