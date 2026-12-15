@@ -3846,16 +3846,15 @@ mod t2019390_tests {
         let view = crate::bridge::ViewState::demo();
         let registry = ElementRegistry::from_view(&view);
         for id in registry.ids() {
-            if let Some(rest) = id.strip_prefix("track-") {
-                if let Some((index, _)) = rest.split_once('-') {
-                    if let Ok(index) = index.parse::<usize>() {
-                        assert!(
-                            index < view.tracks.len(),
-                            "{id} outside projected track scope {}",
-                            view.tracks.len()
-                        );
-                    }
-                }
+            if let Some(rest) = id.strip_prefix("track-")
+                && let Some((index, _)) = rest.split_once('-')
+                && let Ok(index) = index.parse::<usize>()
+            {
+                assert!(
+                    index < view.tracks.len(),
+                    "{id} outside projected track scope {}",
+                    view.tracks.len()
+                );
             }
         }
     }
