@@ -90,6 +90,7 @@
   \item[交叉淡化（crossfade）] 相邻片段重叠区间的增益过渡。
   \item[分轨（stems）] 把工程按轨分别导出的音频文件。
   \item[采样率（sample rate）] 每秒采样的次数，如 44.1 kHz；工程设置里的音频时钟基准。
+  \item[重采样（resampling）] 把音频从一个采样率换算到另一个采样率。两档别混：导入/离线档用 rubato 多相 sinc（256 抽头，源率任意、上限 768 kHz）；设备率与工程率不一致时的实时档用自研流式窗化 sinc（32 抽头、256 相位、恒定延迟 16 输入帧）。导出不换率，异率响亮拒绝。
   \item[位深（bit depth）] 导出位深三档 \texttt{16} / \texttt{24} / \texttt{32f}，按原文逐字比较，其余写法（如裸 \texttt{32}、\texttt{32F}）被拒绝；FLAC 只接受 \texttt{16} / \texttt{24}。
   \item[抖动（dithering / TPDF）] WAV/BW64 的 16/24 位整数 PCM 自动加平直 TPDF 抖动，没有关闭开关；FLAC 同样加 TPDF 抖动（16 位另加一阶噪声整形，24 位平直 TPDF）；\texttt{32f} 原样透传，不加抖动。
   \item[WAV 导出（WAV export）] 把整轨工程混音导出为 WAV 文件。

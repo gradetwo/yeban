@@ -90,6 +90,7 @@
   \item[crossfade] A gain transition across the overlap of two adjacent clips. 交叉淡化.
   \item[stems] Audio files exported one per track. 分轨.
   \item[sample rate] Samples per second, e.g. 44.1 kHz; the audio-clock reference in project settings. 采样率.
+  \item[resampling] Converting audio from one sample rate to another. Two tiers, do not mix them: the import/offline tier uses rubato polyphase sinc (256 taps, arbitrary source rate up to 768 kHz); the realtime tier, when the device rate differs from the project rate, uses the in-house streaming windowed sinc (32 taps, 256 phases, constant 16-input-frame delay). Export never converts rate; a different rate is loudly rejected. 重采样.
   \item[bit depth] The three export settings \texttt{16} / \texttt{24} / \texttt{32f}, compared verbatim; any other spelling (such as a bare \texttt{32} or \texttt{32F}) is rejected. FLAC accepts only \texttt{16} / \texttt{24}. 位深.
   \item[dithering / TPDF] 16/24-bit integer PCM in WAV/BW64 automatically gets plain TPDF dither, with no off switch; FLAC also gets TPDF dither (first-order noise shaping added at 16-bit, plain TPDF at 24-bit); \texttt{32f} passes through unchanged, without dither. 抖动.
   \item[WAV export] Exporting the whole-project mix as a WAV file. WAV 导出.

@@ -90,6 +90,7 @@
   \item[fondu enchaîné] Une transition de gain sur le chevauchement de deux clips adjacents. 交叉淡化。
   \item[stems] Des fichiers audio exportés, un par piste. 分轨。
   \item[fréquence d'échantillonnage (sample rate)] Le nombre d'échantillons par seconde, par exemple 44,1 kHz ; la référence d'horloge audio des réglages du projet. 采样率。
+  \item[rééchantillonnage (resampling)] Convertir l'audio d'une fréquence d'échantillonnage à une autre. Deux niveaux à ne pas confondre : le niveau import/hors ligne utilise le sinc polyphasé rubato (256 coefficients, fréquence source arbitraire jusqu'à 768 kHz) ; le niveau temps réel, quand la fréquence du périphérique diffère de celle du projet, utilise le sinc fenêtré en flux maison (32 coefficients, 256 phases, retard constant de 16 trames d'entrée). L'export ne convertit jamais ; une fréquence différente est rejetée bruyamment. 重采样。
   \item[profondeur de bits (bit depth)] Les trois réglages d'exportation \texttt{16} / \texttt{24} / \texttt{32f}, comparés mot pour mot ; toute autre écriture (comme \texttt{32} seul ou \texttt{32F}) est rejetée. FLAC n'accepte que \texttt{16} / \texttt{24}. 位深。
   \item[dithering / TPDF] Le PCM entier 16/24 bits en WAV/BW64 reçoit automatiquement un dither TPDF simple, sans interrupteur d'arrêt ; FLAC reçoit aussi un dither TPDF (mise en forme du bruit de premier ordre en 16 bits, TPDF simple en 24 bits) ; \texttt{32f} passe tel quel, sans dither. 抖动。
   \item[export WAV] L'exportation du mixage complet du projet sous forme de fichier WAV. WAV 导出。

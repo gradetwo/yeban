@@ -94,6 +94,7 @@
   \item[Einblenden / Ausblenden] Eine allmähliche Gain-Änderung am Anfang / Ende eines Clips. 淡入 / 淡出。
   \item[Überblendung (Crossfade)] Ein Gain-Übergang über die Überlappung zweier benachbarter Clips. 交叉淡化。
   \item[Stems] Audiodateien, eine pro Spur exportiert. 分轨。
+  \item[Resampling] Audio von einer Abtastrate in eine andere umrechnen. Zwei Stufen, nicht vermischen: die Import-/Offline-Stufe nutzt rubato-Polyphasen-Sinc (256 Taps, beliebige Quellrate bis 768 kHz); die Echtzeit-Stufe bei abweichender Geräterate nutzt den eigenen strömenden gefensterten Sinc (32 Taps, 256 Phasen, konstante Verzögerung von 16 Eingangsframes). Der Export rechnet nie um; eine abweichende Rate wird laut abgelehnt. 重采样。
   \item[WAV-Export] Das Exportieren des Gesamtmixes eines Projekts als WAV-Datei. WAV 导出。
   \item[Import] Das Einlesen von MIDI- oder Audiodateien in ein Projekt; das Gegenstück zum Export. 导入。
   \item[Projektverpackung] Das Verpacken eines Projekts mit den Materialien, die es braucht. 工程打包。
