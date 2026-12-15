@@ -2642,10 +2642,7 @@ impl StartupOpenVia {
     /// 即原文件；模板 / 演示是未命名副本，落点为空——标题不指向源
     /// 文件、首次保存走另存选择器、绝不覆写模板 / 演示文件本身。
     /// 相对资产解析仍由调用方的 `project_dir` 承担，不受此影响。
-    pub(super) fn save_source_path(
-        self,
-        path: &std::path::Path,
-    ) -> Option<&std::path::Path> {
+    pub(super) fn save_source_path(self, path: &std::path::Path) -> Option<&std::path::Path> {
         self.is_titled().then_some(path)
     }
 }
