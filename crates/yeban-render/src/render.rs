@@ -350,6 +350,8 @@ struct NodeState {
     input: InputStage,
     /// 本节点的插入链运行态 (通道条 → Freeverb → 卷积)。
     inserts: Option<InsertRuntime>,
+    /// 本节点进入 `input_stage` 与 `inserts` 之前的浮点求和峰值（线性振幅）。
+    pre_insert_peak: f32,
     /// 手动相位对齐第一层：输出级之后的逐轨延时线（立体声交错，与 PDC 的
     phase_delay: Option<DelayLine>,
     /// 手动相位对齐第一层：极性反转（延时之后乘 −1；与延时无关，可单用）。
@@ -791,6 +793,8 @@ pub struct RenderOutput {
     pub longest_path_frames: u32,
     /// 输出缓冲的 SHA-256 位级摘要 (MUST-GATE-002 的 L1 判据载体)。
     pub digest: [u8; 32],
+    /// 进入母带总线插入链与推子之前的浮点求和峰值（线性振幅；> 1.0 表示 > 0 dBFS 未削波余量）。
+    pub pre_master_peak: f32,
 }
 
 impl RenderOutput {
@@ -1158,6 +1162,7 @@ impl RenderPlan {
                     scratch: vec![0.0; block_width],
                     input: InputStage::new(),
                     inserts,
+                    pre_insert_peak: 0.0,
                     phase_delay: if effective_delay > 0 {
                         Some(DelayLine::new(effective_delay as usize, options.channels))
                     } else {
@@ -1669,6 +1674,7 @@ impl RenderPlan {
             for automation in &mut state.device_param_automations {
                 automation.reset_for_execution();
             }
+            state.pre_insert_peak = 0.0;
             if let Some(inserts) = &mut state.inserts {
                 inserts.reset();
             }
@@ -1770,6 +1776,7 @@ impl RenderPlan {
             }
         }
         let has_parallel_layer = max_parallel_layer_width > 1;
+        let mut master_direct_stateless = false;
 
         if thread_count <= 1 || !has_parallel_layer || has_lane_sends {
             let states = &mut self.states;
@@ -1834,7 +1841,7 @@ impl RenderPlan {
                 .clamp(1, 256)
                 .min(usize::try_from(blocks).unwrap_or(usize::MAX))
                 .max(1);
-            let master_direct_stateless = self.layers.iter().enumerate().any(|(layer, &(s, e))| {
+            master_direct_stateless = self.layers.iter().enumerate().any(|(layer, &(s, e))| {
                 e - s == 1
                     && s == self.master_slot
                     && !self.layer_key_orders.contains_key(&layer)
@@ -2077,6 +2084,11 @@ impl RenderPlan {
             })?;
         }
 
+        let pre_master_peak = if master_direct_stateless {
+            samples.iter().fold(0.0_f32, |acc, &s| acc.max(s.abs()))
+        } else {
+            self.states[self.master_slot].pre_insert_peak
+        };
         let digest = RenderOutput::digest_of(&samples);
         Ok(RenderOutput {
             samples,
@@ -2085,6 +2097,7 @@ impl RenderPlan {
             blocks,
             longest_path_frames: self.longest_path_frames,
             digest,
+            pre_master_peak,
         })
     }
 }
@@ -2147,6 +2160,7 @@ fn detached_state(node: EntityId) -> NodeState {
         scratch: Vec::new(),
         input: InputStage::new(),
         inserts: None,
+        pre_insert_peak: 0.0,
         phase_delay: None,
         phase_invert: false,
         key_buffer: Vec::new(),
@@ -2416,6 +2430,7 @@ fn render_node_with_upstream(
         scratch,
         input,
         inserts,
+        pre_insert_peak,
         phase_delay,
         phase_invert,
         key_buffer: _,
@@ -2461,6 +2476,14 @@ fn render_node_with_upstream(
             }
         }
     }
+    let mut block_pre_peak = *pre_insert_peak;
+    for &sample in &buffer[..width] {
+        let a = sample.abs();
+        if a > block_pre_peak {
+            block_pre_peak = a;
+        }
+    }
+    *pre_insert_peak = block_pre_peak;
     input.apply_gain(
         buffer,
         context.first_frame,

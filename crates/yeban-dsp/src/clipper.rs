@@ -19,9 +19,16 @@ pub struct ClipperParams {
     pub mix: f32,
     /// 过采样倍数（1 / 2 / 4 / 8）。缺省 4。
     pub oversample: f32,
+    /// 削波曲线：`0.0` = 指数软膝（缺省），`1.0` = `tanh` 软削波（`ceiling * tanh(v / ceiling)`）。
+    pub curve: f32,
 }
 
 impl ClipperParams {
+    /// 指数软膝曲线（缺省）。
+    pub const CURVE_SOFT_KNEE: f32 = 0.0;
+    /// 双曲正切（`tanh`）软削波曲线。
+    pub const CURVE_TANH: f32 = 1.0;
+
     /// 缺省参数。
     pub const DEFAULT: Self = Self {
         drive_db: 6.0,
@@ -29,6 +36,7 @@ impl ClipperParams {
         knee_db: 3.0,
         mix: 1.0,
         oversample: 4.0,
+        curve: Self::CURVE_SOFT_KNEE,
     };
 
     /// 缺省参数。
@@ -64,6 +72,11 @@ impl ClipperParams {
             knee_db: finite_or(self.knee_db, Self::DEFAULT.knee_db, 0.0, 6.0),
             mix: finite_or(self.mix, Self::DEFAULT.mix, 0.0, 1.0),
             oversample,
+            curve: if self.curve.is_finite() && self.curve >= 0.5 {
+                Self::CURVE_TANH
+            } else {
+                Self::CURVE_SOFT_KNEE
+            },
         }
     }
 
@@ -97,6 +110,9 @@ pub fn clipper_shape(params: ClipperParams, x: f32) -> f32 {
     let params = params.sanitised();
     let v = finite_or_zero(x) * db_to_gain(params.drive_db);
     let ceiling = db_to_gain(params.ceiling_db);
+    if params.curve >= 0.5 {
+        return ceiling * libm::tanhf(v / ceiling);
+    }
     let a = v.abs();
     if a <= 0.0 {
         return 0.0;
@@ -269,6 +285,7 @@ struct ClipperCurve {
     width: f32,
     mix: f32,
     dry: f32,
+    tanh_curve: bool,
 }
 
 impl ClipperCurve {
@@ -286,6 +303,7 @@ impl ClipperCurve {
             width,
             mix: params.mix,
             dry: 1.0 - params.mix,
+            tanh_curve: params.curve >= 0.5,
         }
     }
 
@@ -297,6 +315,15 @@ impl ClipperCurve {
         let width = self.width;
         let mix = self.mix;
         let dry = self.dry;
+        if self.tanh_curve {
+            let inv_ceiling = 1.0 / ceiling;
+            for slot in samples.iter_mut() {
+                let x = finite_or_zero(*slot);
+                let wet = ceiling * libm::tanhf(x * drive_gain * inv_ceiling);
+                *slot = dry * x + mix * wet;
+            }
+            return;
+        }
         if self.knee_db <= 0.0 {
             if mix == 1.0 && dry == 0.0 {
                 for slot in samples.iter_mut() {
@@ -437,6 +464,7 @@ mod tests {
             knee_db: 0.0,
             mix: 1.0,
             oversample: 1.0,
+            ..ClipperParams::DEFAULT
         };
         assert_close(clipper_shape_mixed(hard, 0.5), 0.5, 1e-6);
         assert_close(clipper_shape_mixed(hard, 1.0), 0.8912509, 1e-6);

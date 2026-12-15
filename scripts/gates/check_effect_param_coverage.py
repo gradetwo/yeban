@@ -39,28 +39,28 @@ SCHEMA = "schemas/mcp-tools.schema.json"
 
 # 2026-12-15 实测（活尖端 dad46f2aa）。改动契约必须同步改这里，门禁据此点名差异。
 EXPECTED_GROUPS = 23
-EXPECTED_PARAMS = 175
+EXPECTED_PARAMS = 182
 EXPECTED_PER_GROUP = {
     "AMP_CAB": 9,
-    "CHANNEL_STRIP": 25,
-    "CLIPPER": 5,
+    "CHANNEL_STRIP": 26,
+    "CLIPPER": 6,
     "COMB": 3,
-    "CONVOLUTION": 12,
+    "CONVOLUTION": 13,
     "CRUSHER": 3,
     "DEESSER": 6,
     "DELAY": 9,
     "DYN_EQ": 5,
     "DYNAMICS": 7,
     "EQ": 10,
-    "FILTER": 3,
+    "FILTER": 4,
     "GATE": 10,
     "LIMITER": 5,
     "MICRO_PITCH": 6,
-    "MULTIBAND_COMP": 16,
+    "MULTIBAND_COMP": 17,
     "NOISE": 5,
     "REVERB": 7,
     "SAMPLE_DELAY": 2,
-    "TAPE": 10,
+    "TAPE": 12,
     "TRANSIENT": 2,
     "VOCAL_RIDER": 8,
     "VOCAL_SHIFTER": 7,

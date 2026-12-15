@@ -152,10 +152,10 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             name: "eq_mid3_freq",
             aliases: &["mid3_freq"],
             unit: "Hz",
-            min: 60.0,
+            min: 20.0,
             max: 16_000.0,
             default: 500.0,
-            doc: "第三中频中心频率（可到 60 Hz，比前两段更宽的下界）",
+            doc: "第三中频中心频率（全频段 20..=16000 Hz）",
         },
         EffectParam {
             name: "eq_mid3_q",
@@ -179,10 +179,10 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             name: "eq_mid4_freq",
             aliases: &["mid4_freq"],
             unit: "Hz",
-            min: 60.0,
+            min: 20.0,
             max: 16_000.0,
             default: 5_000.0,
-            doc: "第四中频中心频率",
+            doc: "第四中频中心频率（全频段 20..=16000 Hz）",
         },
         EffectParam {
             name: "eq_mid4_q",
@@ -274,6 +274,15 @@ const CHANNEL_STRIP: EffectGroup = EffectGroup {
             default: 0.0,
             doc: "动态 EQ 向上动态：0.0 = 传统超阈衰减，1.0 = 超阈向上提升",
         },
+        EffectParam {
+            name: "strip_width_crossover_hz",
+            aliases: &["width_crossover_hz"],
+            unit: "Hz",
+            min: 0.0,
+            max: 2_000.0,
+            default: 0.0,
+            doc: "分频立体声宽度转折频率（0 = 全频段 M/S 宽度；>0 时仅高于该频率的 side 应用 strip_width 缩放）",
+        },
     ],
 };
 
@@ -314,10 +323,10 @@ const EQ: EffectGroup = EffectGroup {
             name: "eq_mid_freq",
             aliases: &["mid_freq"],
             unit: "Hz",
-            min: 200.0,
-            max: 8_000.0,
+            min: 20.0,
+            max: 16_000.0,
             default: 1_000.0,
-            doc: "中频中心频率",
+            doc: "中频中心频率（全频段 20..=16000 Hz）",
         },
         EffectParam {
             name: "eq_mid_q",
@@ -341,10 +350,10 @@ const EQ: EffectGroup = EffectGroup {
             name: "eq_mid2_freq",
             aliases: &["mid2_freq"],
             unit: "Hz",
-            min: 200.0,
-            max: 8_000.0,
+            min: 20.0,
+            max: 16_000.0,
             default: 3_000.0,
-            doc: "第二中频中心频率",
+            doc: "第二中频中心频率（全频段 20..=16000 Hz）",
         },
         EffectParam {
             name: "eq_mid2_q",
@@ -416,6 +425,15 @@ const FILTER: EffectGroup = EffectGroup {
                   对**所有轨**生效，采样器轨同样经插入链真实染色；合成器音色一侧\
                   （`ToneParams::from_devices`）只喂合成器声部，采样器轨不读它。\
                   采样器轨要饱和，首选仍是链级 `tape_drive`——那是推荐，不是通道条无效",
+        },
+        EffectParam {
+            name: "filter_slope",
+            aliases: &["lp_slope"],
+            unit: "dB/oct",
+            min: 12.0,
+            max: 24.0,
+            default: 24.0,
+            doc: "通道条低通滚降斜率：12 = 二阶 Butterworth，24 = 四阶 Ladder（缺省 24）",
         },
     ],
 };
@@ -772,6 +790,15 @@ const CONVOLUTION: EffectGroup = EffectGroup {
             default: 0.0,
             doc: "内置真实感立体声空间 IR 预设（0=关闭/参数合成 1=EMT Plate 2=Wood Studio 3=Concert Hall 4=Vintage Spring 5=Stone Chamber）",
         },
+        EffectParam {
+            name: "conv_wet_trim_db",
+            aliases: &["wet_trim_db"],
+            unit: "dB",
+            min: -24.0,
+            max: 24.0,
+            default: 0.0,
+            doc: "卷积湿声输出微调增益（dB，独立于 conv_wet 线性混合比，可用于精确匹配外部湿声比例）",
+        },
     ],
 };
 
@@ -967,6 +994,24 @@ const TAPE: EffectGroup = EffectGroup {
             doc: "调制种子（整数部分生效；相位与漂移都是 (seed, 帧号) 的纯函数 ⇒ \
                   同 seed 同渲染逐位一致，不同步进随机状态）",
         },
+        EffectParam {
+            name: "tape_exciter_lo_hz",
+            aliases: &["exciter_lo_hz"],
+            unit: "Hz",
+            min: 0.0,
+            max: 16_000.0,
+            default: 0.0,
+            doc: "带通谐波激励下限频率（Hz；0 = 关闭，设为如 3000 Hz 可做高频空气感谐波激励）",
+        },
+        EffectParam {
+            name: "tape_exciter_hi_hz",
+            aliases: &["exciter_hi_hz"],
+            unit: "Hz",
+            min: 0.0,
+            max: 20_000.0,
+            default: 0.0,
+            doc: "带通谐波激励上限频率（Hz；0 = 关闭，与 tape_exciter_lo_hz 配合构成带通 tanh 激励器）",
+        },
     ],
 };
 
@@ -1079,6 +1124,15 @@ const CLIPPER: EffectGroup = EffectGroup {
             max: 8.0,
             default: 4.0,
             doc: "过采样倍数（只认 1/2/4/8，器件吸附到最近档）：削波谐波在过采样域产生、抽取前滤除，不折回可听带",
+        },
+        EffectParam {
+            name: "clipper_curve",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            doc: "削波曲线：0 = 指数软膝（缺省），1 = tanh 软削波（ceiling * tanh(v / ceiling)，可与 2x 过采样组合）",
         },
     ],
 };
@@ -1572,6 +1626,15 @@ const MULTIBAND_COMP: EffectGroup = EffectGroup {
             max: 1.0,
             default: 1.0,
             doc: "外部侧链仅触发低频段（1=仅低频段闪避，适合底鼓→贝斯；0=三段全由外部侧链触发）",
+        },
+        EffectParam {
+            name: "mb_sc_band_mask",
+            aliases: &["mb_sc_bands"],
+            unit: "",
+            min: 0.0,
+            max: 7.0,
+            default: 0.0,
+            doc: "外部侧链分频段位掩码（0=跟随 mb_sc_low_only；1=仅低频，2=仅中频如 800–3000 Hz 人声闪避，4=仅高频，7=全三段）",
         },
     ],
 };

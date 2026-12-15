@@ -298,7 +298,7 @@ pub struct RenderRequest {
     /// 响度目标（LUFS）；`None` = **只报读数、不做判定**（也是默认路径）。
     pub target_lufs_bits: Option<u32>,
     /// ⭐ C-1 遗留（2026-11-15，Wang 批准开入口）：`masteringClipper` 实参 —— 响度
-    pub mastering_clipper_bits: Option<[u32; 5]>,
+    pub mastering_clipper_bits: Option<[u32; 6]>,
     /// 显式输出路径（`None` = 按缺省规则从工程路径派生）。
     pub path: Option<PathBuf>,
     /// ⭐ `ADR-0020`：是否额外报**逐轨贡献**（默认 `false`）。
@@ -340,6 +340,7 @@ impl RenderRequest {
                 knee_db: f32::from_bits(bits[2]),
                 mix: f32::from_bits(bits[3]),
                 oversample: f32::from_bits(bits[4]),
+                curve: f32::from_bits(bits[5]),
             })
     }
 
@@ -1463,9 +1464,10 @@ pub fn validate_with_sample_rate(
                     "kneeDb" => &mut params.knee_db,
                     "mix" => &mut params.mix,
                     "oversample" => &mut params.oversample,
+                    "curve" => &mut params.curve,
                     other => {
                         return Err(Fault::invalid_param_msg(format!(
-                            "`masteringClipper` 含未知子键 `{other}` (合法子键: driveDb / ceilingDb / kneeDb / mix / oversample)"
+                            "`masteringClipper` 含未知子键 `{other}` (合法子键: driveDb / ceilingDb / kneeDb / mix / oversample / curve)"
                         )));
                     }
                 };
@@ -1494,12 +1496,19 @@ pub fn validate_with_sample_rate(
                     params.oversample
                 )));
             }
+            if !(0.0..=1.0).contains(&params.curve) {
+                return Err(Fault::invalid_param_msg(format!(
+                    "`masteringClipper.curve` 必须在 0..=1 之间 (0=soft_knee, 1=tanh), 实际收到 {}",
+                    params.curve
+                )));
+            }
             Some([
                 params.drive_db.to_bits(),
                 params.ceiling_db.to_bits(),
                 params.knee_db.to_bits(),
                 params.mix.to_bits(),
                 params.oversample.to_bits(),
+                params.curve.to_bits(),
             ])
         }
         Some(other) => {
@@ -2329,6 +2338,10 @@ pub struct RenderArtifact {
     pub rng_seed: u64,
     /// 每个被引用的音频资产的实测事实（键序 = 哈希字典序）。
     pub audio_assets: Vec<AudioAssetReport>,
+    /// 进入母带总线插入链与推子之前的浮点求和峰值（线性幅度；> 1.0 表示 > 0 dBFS 未削波余量）。
+    pub pre_master_peak: f32,
+    /// 进入母带总线插入链与推子之前的浮点求和峰值（dBFS；全零信号为 `None`）。
+    pub pre_master_peak_db: Option<f32>,
     /// 归一化前的峰值。
     pub peak_before: f32,
     /// 归一化后的峰值（未请求归一化时等于 `peak_before`）。
@@ -2582,11 +2595,13 @@ impl RenderArtifact {
         map.insert(
             "peak".to_owned(),
             serde_json::json!({
+                "preMaster": self.pre_master_peak,
+                "preMasterDb": json_f32(self.pre_master_peak_db),
                 "before": self.peak_before,
                 "after": self.peak_after,
                 "target": NORMALIZE_TARGET,
                 "unit": "full-scale (线性幅度; 1.0 = 0 dBFS, 不是 dB)",
-                "semantics": "before/after = 归一化前/后的浮点母带峰值; 不是文件峰值, 也不是真峰值 (样本间过冲见 truePeakDbtp)。",
+                "semantics": "preMaster = 母带插入链前的浮点求和峰值; before/after = 归一化前/后的浮点母带峰值; 样本间过冲见 truePeakDbtp。",
                 "domain": "抖动/量化前的浮点母带",
                 "truePeakDbtp": json_f32(self.true_peak_dbtp),
                 "truePeakOversampling": 16,
@@ -2595,6 +2610,14 @@ impl RenderArtifact {
         map.insert(
             "clippedSamples".to_owned(),
             Value::from(self.clipped_samples),
+        );
+        map.insert(
+            "preMasterPeakDb".to_owned(),
+            json_f32(self.pre_master_peak_db),
+        );
+        map.insert(
+            "preMasterHeadroomDb".to_owned(),
+            json_f32(self.pre_master_peak_db.map(|db| -db)),
         );
         map.insert("truePeakDbtp".to_owned(), json_f32(self.true_peak_dbtp));
         map.insert("headroomDb".to_owned(), json_f32(self.headroom_db));
@@ -3301,6 +3324,12 @@ pub fn build_cancellable_with_progress(
             sampler.voice_steals = counter.load(Ordering::Relaxed);
         }
     }
+    let pre_master_peak = output.pre_master_peak;
+    let pre_master_peak_db = if pre_master_peak > 0.0 && pre_master_peak.is_finite() {
+        Some(20.0 * libm::log10f(pre_master_peak))
+    } else {
+        None
+    };
     let peak_before = math::peak_of(&output.samples);
     let mut normalize_applied = false;
     let mut normalize_note = None;
@@ -3543,6 +3572,8 @@ pub fn build_cancellable_with_progress(
         ratchet_pulses,
         rng_seed: project.rng_seed,
         audio_assets: asset_reports.into_values().collect(),
+        pre_master_peak,
+        pre_master_peak_db,
         peak_before,
         peak_after,
         clipped_samples,

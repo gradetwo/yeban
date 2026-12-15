@@ -27,32 +27,52 @@ pub const MAX_MONO_BELOW_HZ: f32 = 1000.0;
 /// mono-maker 的旁通阈值（Hz）：`mono_below_hz <= 0` 时整级不执行。
 pub const MONO_BELOW_BYPASS_HZ: f32 = 0.0;
 
-/// 低通滤波级的参数（[`LadderFilter`] 的三个旋钮）。
+/// 低通滤波级的参数（支持 24 dB/oct Ladder 与 12 dB/oct 二阶 Butterworth）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FilterParams {
     /// 截止频率（Hz），钳到 `[`[`MIN_CUTOFF_HZ`]`, `[`MAX_CUTOFF_HZ`]`]`。
     pub cutoff_hz: f32,
-    /// 谐振量（`0..=1` 的旋钮值）。
+    /// 谐振量（`0..=1` 的旋钮值；24 dB/oct Ladder 模式生效）。
     pub resonance: f32,
-    /// 驱动量（`0..=1` 的旋钮值）。
+    /// 驱动量（`0..=1` 的旋钮值；24 dB/oct Ladder 模式生效）。
     pub drive: f32,
+    /// 滚降斜率（dB/oct）：`12.0` = 二阶 Butterworth，`24.0` = 四阶 Ladder（缺省 `24.0`）。
+    pub slope_db_oct: f32,
 }
 
 impl FilterParams {
-    /// 默认参数：截止 `20 kHz`（链上最透明的一侧）、无谐振、无驱动。
+    /// 二阶 Butterworth 斜率（12 dB/oct）。
+    pub const SLOPE_12: f32 = 12.0;
+    /// 四阶 Ladder 斜率（24 dB/oct，缺省）。
+    pub const SLOPE_24: f32 = 24.0;
+
+    /// 默认参数：截止 `20 kHz`（链上最透明的一侧）、无谐振、无驱动、24 dB/oct。
     pub const DEFAULT: Self = Self {
         cutoff_hz: MAX_CUTOFF_HZ,
         resonance: 0.0,
         drive: 0.0,
+        slope_db_oct: Self::SLOPE_24,
     };
+
+    /// 是否使用 12 dB/oct 二阶 Butterworth 低通。
+    #[must_use]
+    pub fn is_12db(self) -> bool {
+        self.slope_db_oct <= 18.0
+    }
 
     /// 返回把每个字段钳到合法域后的副本。**全定义**：任何输入（含 `NaN`/`∞`）都有返回值。
     #[must_use]
     pub fn sanitised(self) -> Self {
+        let slope_db_oct = if !self.slope_db_oct.is_finite() || self.slope_db_oct > 18.0 {
+            Self::SLOPE_24
+        } else {
+            Self::SLOPE_12
+        };
         Self {
             cutoff_hz: clamp_or(self.cutoff_hz, MIN_CUTOFF_HZ, MAX_CUTOFF_HZ, MAX_CUTOFF_HZ),
             resonance: clamp_or(self.resonance, 0.0, 1.0, 0.0),
             drive: clamp_or(self.drive, 0.0, 1.0, 0.0),
+            slope_db_oct,
         }
     }
 }
@@ -217,6 +237,8 @@ pub struct ChannelStripParams {
     pub dyn_eq: DynEqParams,
     /// 立体声宽度（M/S 缩放，`#343`）。`1.0` = 原样，`0.0` = 单声道，`2.0` = 加倍。
     pub width: f32,
+    /// 分频立体声宽度转折频率（Hz，0..=2000；`0` = 全频段 M/S 宽度，>0 时仅高于该频率的 side 应用 `width` 缩放）。
+    pub width_crossover_hz: f32,
     /// ⭐ **M/S 中频增益**（`#346`，本仓新增）：只加在 **mid** 上的一个峰值均衡（dB）。
     pub ms_mid_gain_db: f32,
     /// M/S 中频峰值的中心频率（Hz）。钳到 `100..=12000`。
@@ -272,6 +294,7 @@ impl ChannelStripParams {
         ms_mid_gain_db: 0.0,
         ms_mid_freq_hz: 2000.0,
         width: 1.0,
+        width_crossover_hz: 0.0,
         mono_below_hz: MONO_BELOW_BYPASS_HZ,
         output_gain_db: 0.0,
     };
@@ -297,6 +320,7 @@ impl ChannelStripParams {
                 2000.0,
             ),
             width: clamp_or(self.width, 0.0, 2.0, 1.0),
+            width_crossover_hz: clamp_or(self.width_crossover_hz, 0.0, 2000.0, 0.0),
             mono_below_hz: clamp_or(
                 self.mono_below_hz,
                 MONO_BELOW_BYPASS_HZ,
@@ -344,10 +368,16 @@ pub struct ChannelStrip {
     ms_mid: Biquad,
     /// ④⁗ mono-maker 的 **side 高通**（`#344`）：二阶，状态是左右声道**共用的那一条**
     side_hp: Biquad,
-    /// ③ 级状态，**左**声道。
+    /// 分频宽度用的 **side 低通**（二阶 Butterworth）：保留低频 side 不被 `width` 缩放。
+    side_width_lp: Biquad,
+    /// ③ 级状态，**左**声道（24 dB/oct Ladder）。
     filter_l: LadderFilter,
-    /// ③ 级状态，**右**声道。
+    /// ③ 级状态，**右**声道（24 dB/oct Ladder）。
     filter_r: LadderFilter,
+    /// ③ 级 12 dB/oct 二阶 Butterworth 低通（左声道）。
+    filter_lp12_l: Biquad,
+    /// ③ 级 12 dB/oct 二阶 Butterworth 低通（右声道）。
+    filter_lp12_r: Biquad,
     /// ④ 级状态。
     compressor: Compressor,
     /// 输入峰值（线性，自上次 `reset` 起的**联动**峰值，见 [`Self::input_peak`]）。
@@ -403,6 +433,20 @@ fn configure_mono_maker(bq: &mut Biquad, sample_rate: f32, mono_below_hz: f32) {
         *bq = Biquad::identity();
     } else {
         bq.highpass(sample_rate, mono_below_hz, HpfParams::Q);
+    }
+}
+
+/// 把 12 dB/oct 低通配成二阶 Butterworth。
+fn configure_lp12(bq: &mut Biquad, sample_rate: f32, cutoff_hz: f32) {
+    bq.lowpass(sample_rate, cutoff_hz, HpfParams::Q);
+}
+
+/// 把分频立体声宽度的 side 低通配到转折频率（0 Hz 时旁通为单位变换）。
+fn configure_width_split(bq: &mut Biquad, sample_rate: f32, crossover_hz: f32) {
+    if crossover_hz <= 0.0 {
+        *bq = Biquad::identity();
+    } else {
+        bq.lowpass(sample_rate, crossover_hz, HpfParams::Q);
     }
 }
 
@@ -631,6 +675,10 @@ impl ChannelStrip {
         );
         filter_l.configure(sample_rate, cutoff, resonance, drive);
         filter_r.configure(sample_rate, cutoff, resonance, drive);
+        let mut filter_lp12_l = Biquad::identity();
+        let mut filter_lp12_r = Biquad::identity();
+        configure_lp12(&mut filter_lp12_l, sample_rate, cutoff);
+        configure_lp12(&mut filter_lp12_r, sample_rate, cutoff);
         let mut hpf_l = Biquad::identity();
         let mut hpf_r = Biquad::identity();
         configure_hpf(&mut hpf_l, sample_rate, params.hpf);
@@ -641,6 +689,8 @@ impl ChannelStrip {
         configure_deq_peak(&mut deq_l, sample_rate, params.dyn_eq, 0.0);
         let mut side_hp = Biquad::identity();
         configure_mono_maker(&mut side_hp, sample_rate, params.mono_below_hz);
+        let mut side_width_lp = Biquad::identity();
+        configure_width_split(&mut side_width_lp, sample_rate, params.width_crossover_hz);
         let mut ms_mid = Biquad::identity();
         configure_ms_mid(&mut ms_mid, sample_rate, params);
         Self {
@@ -658,8 +708,11 @@ impl ChannelStrip {
             deq_last_cut: 0.0,
             ms_mid,
             side_hp,
+            side_width_lp,
             filter_l,
             filter_r,
+            filter_lp12_l,
+            filter_lp12_r,
             compressor: Compressor::new(params.compressor, sample_rate),
             input_peak: 0.0,
             input_mean_square: 0.0,
@@ -692,6 +745,8 @@ impl ChannelStrip {
             self.filter_l
                 .configure(self.sample_rate, cutoff, resonance, drive);
             self.filter_r.copy_coeffs_from(&self.filter_l);
+            configure_lp12(&mut self.filter_lp12_l, self.sample_rate, cutoff);
+            configure_lp12(&mut self.filter_lp12_r, self.sample_rate, cutoff);
         }
         if params.compressor != self.params.compressor {
             self.compressor.set_params(params.compressor);
@@ -711,6 +766,13 @@ impl ChannelStrip {
         }
         if params.mono_below_hz != self.params.mono_below_hz {
             configure_mono_maker(&mut self.side_hp, self.sample_rate, params.mono_below_hz);
+        }
+        if params.width_crossover_hz != self.params.width_crossover_hz {
+            configure_width_split(
+                &mut self.side_width_lp,
+                self.sample_rate,
+                params.width_crossover_hz,
+            );
         }
         if params.ms_mid_gain_db != self.params.ms_mid_gain_db
             || params.ms_mid_freq_hz != self.params.ms_mid_freq_hz
@@ -747,6 +809,8 @@ impl ChannelStrip {
             .configure(sample_rate, cutoff, resonance, drive);
         self.filter_r
             .configure(sample_rate, cutoff, resonance, drive);
+        configure_lp12(&mut self.filter_lp12_l, sample_rate, cutoff);
+        configure_lp12(&mut self.filter_lp12_r, sample_rate, cutoff);
         self.compressor.set_sample_rate(sample_rate);
         configure_hpf(&mut self.hpf_l, sample_rate, self.params.hpf);
         configure_hpf(&mut self.hpf_r, sample_rate, self.params.hpf);
@@ -756,6 +820,11 @@ impl ChannelStrip {
         self.deq_release = libm::expf(-1.0 / (DynEqParams::RELEASE_S * sample_rate));
         self.deq_last_cut = 0.0;
         configure_mono_maker(&mut self.side_hp, sample_rate, self.params.mono_below_hz);
+        configure_width_split(
+            &mut self.side_width_lp,
+            sample_rate,
+            self.params.width_crossover_hz,
+        );
         configure_ms_mid(&mut self.ms_mid, sample_rate, self.params);
     }
 
@@ -764,6 +833,8 @@ impl ChannelStrip {
         self.eq.reset();
         self.filter_l.reset();
         self.filter_r.reset();
+        self.filter_lp12_l.clear_state();
+        self.filter_lp12_r.clear_state();
         self.compressor.reset();
         self.hpf_l.clear_state();
         self.hpf_r.clear_state();
@@ -771,6 +842,7 @@ impl ChannelStrip {
         self.deq_l.clear_state();
         self.deq_env = 0.0;
         self.side_hp.clear_state();
+        self.side_width_lp.clear_state();
         self.ms_mid.clear_state();
         self.input_peak = 0.0;
         self.input_mean_square = 0.0;
@@ -790,10 +862,17 @@ impl ChannelStrip {
                     && self.deq_det.is_state_zero()
                     && self.deq_l.is_state_zero()))
             && (!self.params.filter_enabled
-                || (self.filter_l.is_state_zero() && self.filter_r.is_state_zero()))
+                || (if self.params.filter.is_12db() {
+                    self.filter_lp12_l.is_state_zero() && self.filter_lp12_r.is_state_zero()
+                } else {
+                    self.filter_l.is_state_zero() && self.filter_r.is_state_zero()
+                }))
             && (!self.params.compressor_enabled || self.compressor.is_idle_silent())
             && (self.params.ms_mid_gain_db == 0.0 || self.ms_mid.is_state_zero())
             && (self.params.mono_below_hz == 0.0 || self.side_hp.is_state_zero())
+            && (self.params.width_crossover_hz == 0.0
+                || self.params.width == 1.0
+                || self.side_width_lp.is_state_zero())
     }
 
     /// 当前参数（已钳制后的副本）。
@@ -927,7 +1006,13 @@ impl ChannelStrip {
     fn process_mono_post_dyn_eq(&mut self, samples: &mut [f32]) {
         let n = samples.len();
         if self.params.filter_enabled {
-            if self.filter_l.state_eq(&self.filter_r) {
+            if self.params.filter.is_12db() {
+                let mut r_scratch = [0.0f32; EQ_CHUNK_FRAMES];
+                r_scratch[..n].copy_from_slice(samples);
+                self.filter_lp12_l.process_mono_in_place(samples, n);
+                self.filter_lp12_r
+                    .process_mono_in_place(&mut r_scratch[..n], n);
+            } else if self.filter_l.state_eq(&self.filter_r) {
                 self.filter_l.process_block_exact(samples);
                 self.filter_r.copy_state_from(&self.filter_l);
             } else {
@@ -997,7 +1082,17 @@ impl ChannelStrip {
     ) {
         let n = left.len();
         if self.params.filter_enabled {
-            LadderFilter::process_stereo_block(&mut self.filter_l, &mut self.filter_r, left, right);
+            if self.params.filter.is_12db() {
+                self.filter_lp12_l.process_mono_in_place(left, n);
+                self.filter_lp12_r.process_mono_in_place(right, n);
+            } else {
+                LadderFilter::process_stereo_block(
+                    &mut self.filter_l,
+                    &mut self.filter_r,
+                    left,
+                    right,
+                );
+            }
         }
         if self.params.compressor_enabled {
             match key {
@@ -1009,13 +1104,38 @@ impl ChannelStrip {
         }
         let width = self.params.width;
         if width != 1.0 {
-            for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
-                let l = *l_slot;
-                let r = *r_slot;
-                let mid = 0.5 * (l + r);
-                let side = 0.5 * (l - r) * width;
-                *l_slot = mid + side;
-                *r_slot = mid - side;
+            if self.params.width_crossover_hz > 0.0 {
+                let mut side_lo = [0.0f32; EQ_CHUNK_FRAMES];
+                let mut side_raw = [0.0f32; EQ_CHUNK_FRAMES];
+                for ((&l, &r), (sr_slot, sl_slot)) in left[..n]
+                    .iter()
+                    .zip(&right[..n])
+                    .zip(side_raw[..n].iter_mut().zip(&mut side_lo[..n]))
+                {
+                    let s = 0.5 * (l - r);
+                    *sr_slot = s;
+                    *sl_slot = s;
+                }
+                self.side_width_lp.process_mono_in_place(&mut side_lo, n);
+                for ((l_slot, r_slot), (&s_raw, &s_lo)) in left[..n]
+                    .iter_mut()
+                    .zip(&mut right[..n])
+                    .zip(side_raw[..n].iter().zip(&side_lo[..n]))
+                {
+                    let mid = 0.5 * (*l_slot + *r_slot);
+                    let side = s_lo + (s_raw - s_lo) * width;
+                    *l_slot = mid + side;
+                    *r_slot = mid - side;
+                }
+            } else {
+                for (l_slot, r_slot) in left.iter_mut().zip(right.iter_mut()) {
+                    let l = *l_slot;
+                    let r = *r_slot;
+                    let mid = 0.5 * (l + r);
+                    let side = 0.5 * (l - r) * width;
+                    *l_slot = mid + side;
+                    *r_slot = mid - side;
+                }
             }
         }
         if self.params.ms_mid_gain_db != 0.0 {
@@ -1176,7 +1296,15 @@ impl ChannelStrip {
         key_right: f32,
     ) -> (f32, f32) {
         let (l, r) = if self.params.filter_enabled {
-            (self.filter_l.process(left), self.filter_r.process(right))
+            if self.params.filter.is_12db() {
+                let mut fl = [left];
+                let mut fr = [right];
+                self.filter_lp12_l.process_mono_in_place(&mut fl, 1);
+                self.filter_lp12_r.process_mono_in_place(&mut fr, 1);
+                (fl[0], fr[0])
+            } else {
+                (self.filter_l.process(left), self.filter_r.process(right))
+            }
         } else {
             (left, right)
         };
@@ -1190,6 +1318,13 @@ impl ChannelStrip {
 
         let (l, r) = if self.params.width == 1.0 {
             (l, r)
+        } else if self.params.width_crossover_hz > 0.0 {
+            let mid = 0.5 * (l + r);
+            let s_raw = 0.5 * (l - r);
+            let mut s_lo = [s_raw];
+            self.side_width_lp.process_mono_in_place(&mut s_lo, 1);
+            let side = s_lo[0] + (s_raw - s_lo[0]) * self.params.width;
+            (mid + side, mid - side)
         } else {
             let mid = 0.5 * (l + r);
             let side = 0.5 * (l - r) * self.params.width;
@@ -1324,16 +1459,16 @@ fn sanitise_eq(params: EqParams) -> EqParams {
         low_gain: clamp_or(params.low_gain, -18.0, 18.0, 0.0),
         low_freq: clamp_or(params.low_freq, 20.0, 1000.0, 200.0),
         mid_gain: clamp_or(params.mid_gain, -18.0, 18.0, 0.0),
-        mid_freq: clamp_or(params.mid_freq, 200.0, 8000.0, 1000.0),
+        mid_freq: clamp_or(params.mid_freq, 20.0, 16000.0, 1000.0),
         mid_q: clamp_or(params.mid_q, 0.3, 6.0, 0.9),
         mid2_gain: clamp_or(params.mid2_gain, -18.0, 18.0, 0.0),
-        mid2_freq: clamp_or(params.mid2_freq, 200.0, 8000.0, 3000.0),
+        mid2_freq: clamp_or(params.mid2_freq, 20.0, 16000.0, 3000.0),
         mid2_q: clamp_or(params.mid2_q, 0.3, 6.0, 0.9),
         mid3_gain: clamp_or(params.mid3_gain, -18.0, 18.0, 0.0),
-        mid3_freq: clamp_or(params.mid3_freq, 60.0, 16000.0, 500.0),
+        mid3_freq: clamp_or(params.mid3_freq, 20.0, 16000.0, 500.0),
         mid3_q: clamp_or(params.mid3_q, 0.3, 12.0, 1.2),
         mid4_gain: clamp_or(params.mid4_gain, -18.0, 18.0, 0.0),
-        mid4_freq: clamp_or(params.mid4_freq, 60.0, 16000.0, 5000.0),
+        mid4_freq: clamp_or(params.mid4_freq, 20.0, 16000.0, 5000.0),
         mid4_q: clamp_or(params.mid4_q, 0.3, 12.0, 1.2),
         high_gain: clamp_or(params.high_gain, -18.0, 18.0, 0.0),
         high_freq: clamp_or(params.high_freq, 1000.0, 16000.0, 4000.0),

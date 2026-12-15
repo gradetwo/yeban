@@ -3,6 +3,7 @@
 use crate::math::{
     db_to_gain, finite_or_zero, flush_denormal, pade_tanh, pade_tanh_slope, sanitise_sample_rate,
 };
+use crate::shaping::Biquad;
 
 /// 工作点斜率的下界（`#347`）：归一化增益最多 `+18 dB`。
 const MIN_ASYMMETRY_SLOPE: f32 = 1.0 / 8.0;
@@ -83,6 +84,10 @@ pub struct TapeParams {
     pub flutter_depth_ms: f32,
     /// 调制种子（整数，0..=2²⁴−1）：wow/flutter 相位与随机漂移的唯一来源。
     pub seed: f32,
+    /// 带通谐波激励下限频率（Hz，0..=16000；`0` = 关闭下限，均 0 时走传统全频段磁带饱和）。
+    pub exciter_lo_hz: f32,
+    /// 带通谐波激励上限频率（Hz，0..=20000；`0` = 关闭上限，均 0 时走传统全频段磁带饱和）。
+    pub exciter_hi_hz: f32,
 }
 
 impl TapeParams {
@@ -98,7 +103,15 @@ impl TapeParams {
         flutter_rate_hz: 6.0,
         flutter_depth_ms: 0.0,
         seed: 0.0,
+        exciter_lo_hz: 0.0,
+        exciter_hi_hz: 0.0,
     };
+
+    /// 是否启用带通谐波激励模式（`exciter_lo_hz > 0 || exciter_hi_hz > 0`）。
+    #[must_use]
+    pub fn exciter_active(self) -> bool {
+        self.exciter_lo_hz > 0.0 || self.exciter_hi_hz > 0.0
+    }
 
     /// 缺省参数。
     #[must_use]
@@ -131,6 +144,8 @@ impl TapeParams {
             ),
             flutter_depth_ms: finite_or(self.flutter_depth_ms, 0.0, TAPE_FLUTTER_DEPTH_MAX_MS),
             seed: finite_or(self.seed, 0.0, TAPE_SEED_MAX).floor(),
+            exciter_lo_hz: finite_or(self.exciter_lo_hz, 0.0, 16_000.0),
+            exciter_hi_hz: finite_or(self.exciter_hi_hz, 0.0, 20_000.0),
         }
     }
 }
@@ -169,6 +184,11 @@ pub struct TapeSaturation {
     delay_pos: usize,
     /// 自 `configure` / `reset` 起的帧计数：调制相位与漂移的唯一时间基。
     frame: u64,
+    /// 带通谐波激励预高通/预低通与后高通/后低通（2× 过采样域，零堆分配）。
+    exc_in_hp: [Biquad; 2],
+    exc_in_lp: [Biquad; 2],
+    exc_out_hp: [Biquad; 2],
+    exc_out_lp: [Biquad; 2],
 }
 
 impl TapeSaturation {
@@ -192,6 +212,10 @@ impl TapeSaturation {
             delay_line: [[0.0; MOD_BUFFER_LEN]; 2],
             delay_pos: 0,
             frame: 0,
+            exc_in_hp: [Biquad::identity(), Biquad::identity()],
+            exc_in_lp: [Biquad::identity(), Biquad::identity()],
+            exc_out_hp: [Biquad::identity(), Biquad::identity()],
+            exc_out_lp: [Biquad::identity(), Biquad::identity()],
         }
     }
 
@@ -218,8 +242,13 @@ impl TapeSaturation {
         }
         let prev_hf = self.params.hf_hz;
         let prev_trim = self.params.trim_db;
+        let prev_exc_lo = self.params.exciter_lo_hz;
+        let prev_exc_hi = self.params.exciter_hi_hz;
         self.params = next;
-        if next.hf_hz != prev_hf {
+        if next.hf_hz != prev_hf
+            || next.exciter_lo_hz != prev_exc_lo
+            || next.exciter_hi_hz != prev_exc_hi
+        {
             self.refresh_filter();
         }
         if next.trim_db != prev_trim {
@@ -380,11 +409,15 @@ impl TapeSaturation {
         self.delay_line = [[0.0; MOD_BUFFER_LEN]; 2];
         self.delay_pos = 0;
         self.frame = 0;
+        for ch in 0..2 {
+            self.exc_in_hp[ch].clear_state();
+            self.exc_in_lp[ch].clear_state();
+            self.exc_out_hp[ch].clear_state();
+            self.exc_out_lp[ch].clear_state();
+        }
     }
 
-    /// 按当前参数重算湿路低通系数与旁通位（`configure` / `set_params` 共用）。
-    /// `saturate_channel` 运行在 2× 过采样域，故低通系数按 `2 * sample_rate` 计算，
-    /// 使 `hf_hz` 实际 −3 dB 转折频率与参数标称一致（避免偏高整整一个八度）。
+    /// 按当前参数重算湿路低通与带通激励滤波器系数（`configure` / `set_params` 共用）。
     fn refresh_filter(&mut self) {
         self.wet_bypass = self.params.hf_hz >= TAPE_HF_MAX_HZ;
         if self.sample_rate > 0.0 {
@@ -392,6 +425,25 @@ impl TapeSaturation {
             self.lp_coeff =
                 1.0 - libm::expf(-2.0 * core::f32::consts::PI * self.params.hf_hz / os_sample_rate);
             self.dc_r = libm::expf(-2.0 * core::f32::consts::PI * 7.0 / os_sample_rate);
+            let q = core::f32::consts::FRAC_1_SQRT_2;
+            let lo = self.params.exciter_lo_hz;
+            let hi = self.params.exciter_hi_hz;
+            for ch in 0..2 {
+                if lo > 0.0 {
+                    self.exc_in_hp[ch].highpass(os_sample_rate, lo, q);
+                    self.exc_out_hp[ch].highpass(os_sample_rate, lo, q);
+                } else {
+                    self.exc_in_hp[ch] = Biquad::identity();
+                    self.exc_out_hp[ch] = Biquad::identity();
+                }
+                if hi > 0.0 {
+                    self.exc_in_lp[ch].lowpass(os_sample_rate, hi, q);
+                    self.exc_out_lp[ch].lowpass(os_sample_rate, hi, q);
+                } else {
+                    self.exc_in_lp[ch] = Biquad::identity();
+                    self.exc_out_lp[ch] = Biquad::identity();
+                }
+            }
         }
     }
 
@@ -411,6 +463,38 @@ impl TapeSaturation {
         let dc_r = self.dc_r;
         let mut dc_x1 = self.dc_x1[channel];
         let mut dc_y1 = self.dc_y1[channel];
+        if self.params.exciter_active() {
+            let lo_on = self.params.exciter_lo_hz > 0.0;
+            let hi_on = self.params.exciter_hi_hz > 0.0;
+            for slot in samples.iter_mut() {
+                let x = finite_or_zero(*slot);
+                let mut band = [x];
+                if lo_on {
+                    self.exc_in_hp[channel].process_mono_in_place(&mut band, 1);
+                }
+                if hi_on {
+                    self.exc_in_lp[channel].process_mono_in_place(&mut band, 1);
+                }
+                let mut y_sat = (pade_tanh(g * (band[0] + asym)) / g - bias) * normalise;
+                if dc_block {
+                    let y_dc = y_sat - dc_x1 + dc_r * dc_y1;
+                    dc_x1 = y_sat;
+                    dc_y1 = flush_denormal(y_dc);
+                    y_sat = dc_y1;
+                }
+                let mut exc = [y_sat];
+                if lo_on {
+                    self.exc_out_hp[channel].process_mono_in_place(&mut exc, 1);
+                }
+                if hi_on {
+                    self.exc_out_lp[channel].process_mono_in_place(&mut exc, 1);
+                }
+                *slot = (x + mix * exc[0]) * trim;
+            }
+            self.dc_x1[channel] = dc_x1;
+            self.dc_y1[channel] = dc_y1;
+            return;
+        }
         if bypass {
             for slot in samples.iter_mut() {
                 let x = finite_or_zero(*slot);

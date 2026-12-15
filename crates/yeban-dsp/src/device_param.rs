@@ -211,8 +211,12 @@ pub enum StripField {
     DynEqRatio,
     /// 动态 EQ 向上提升开关（`0` = 衰减，`1` = 向上动态提升）。`deq_upward` / `dyn_eq_upward`。
     DynEqUpward,
+    /// 通道条低通斜率（12 = 二阶 Butterworth，24 = 四阶 Ladder）。`filter_slope` / `lp_slope`。
+    FilterSlope,
     /// 立体声宽度（M/S 缩放，`1` = 原样）。`strip_width` / `channel_width`。
     Width,
+    /// 分频立体声宽度转折频率（Hz，0..2000；`0` = 全频段）。`strip_width_crossover_hz` / `width_crossover_hz`。
+    WidthCrossoverHz,
     /// mono-maker 的转折频率（Hz，`0` = 旁通）。`mono_below_hz` / `mono_maker_hz`。
     MonoBelowHz,
     /// M/S 中频增益（dB，`0` = 旁通）。`ms_mid_gain_db` / `ms_mid_gain`。
@@ -270,7 +274,9 @@ impl StripField {
         Self::DynEqQ,
         Self::DynEqRatio,
         Self::DynEqUpward,
+        Self::FilterSlope,
         Self::Width,
+        Self::WidthCrossoverHz,
         Self::MonoBelowHz,
         Self::MsMidGainDb,
         Self::MsMidFreqHz,
@@ -354,8 +360,12 @@ impl StripField {
         ("dyn_eq_threshold_db", Self::DynEqThresholdDb),
         ("deq_cut_db", Self::DynEqMaxCutDb),
         ("dyn_eq_cut_db", Self::DynEqMaxCutDb),
+        ("filter_slope", Self::FilterSlope),
+        ("lp_slope", Self::FilterSlope),
         ("strip_width", Self::Width),
         ("channel_width", Self::Width),
+        ("strip_width_crossover_hz", Self::WidthCrossoverHz),
+        ("width_crossover_hz", Self::WidthCrossoverHz),
         ("mono_below_hz", Self::MonoBelowHz),
         ("mono_maker_hz", Self::MonoBelowHz),
         ("deq_q", Self::DynEqQ),
@@ -429,7 +439,9 @@ impl StripField {
             Self::DynEqQ => "deq_q",
             Self::DynEqRatio => "deq_ratio",
             Self::DynEqUpward => "deq_upward",
+            Self::FilterSlope => "filter_slope",
             Self::Width => "strip_width",
+            Self::WidthCrossoverHz => "strip_width_crossover_hz",
             Self::MonoBelowHz => "mono_below_hz",
             Self::MsMidGainDb => "ms_mid_gain_db",
             Self::MsMidFreqHz => "ms_mid_freq_hz",
@@ -501,7 +513,9 @@ impl StripField {
                     0.0
                 }
             }
+            Self::FilterSlope => params.filter.slope_db_oct,
             Self::Width => params.width,
+            Self::WidthCrossoverHz => params.width_crossover_hz,
             Self::MonoBelowHz => params.mono_below_hz,
             Self::MsMidGainDb => params.ms_mid_gain_db,
             Self::MsMidFreqHz => params.ms_mid_freq_hz,
@@ -557,7 +571,9 @@ impl StripField {
             Self::DynEqQ => params.dyn_eq.q = value,
             Self::DynEqRatio => params.dyn_eq.ratio = value,
             Self::DynEqUpward => params.dyn_eq.upward = value >= 0.5,
+            Self::FilterSlope => params.filter.slope_db_oct = value,
             Self::Width => params.width = value,
+            Self::WidthCrossoverHz => params.width_crossover_hz = value,
             Self::MonoBelowHz => params.mono_below_hz = value,
             Self::MsMidGainDb => params.ms_mid_gain_db = value,
             Self::MsMidFreqHz => params.ms_mid_freq_hz = value,
@@ -716,13 +732,21 @@ pub enum ConvolutionField {
     Wet,
     /// IR 增益（dB，−60..+24）。`conv_ir_gain_db` / `conv_ir_gain`。
     IrGainDb,
+    /// 湿声微调增益（dB，−24..+24）。`conv_wet_trim_db` / `wet_trim_db`。
+    WetTrimDb,
 }
 
 impl ConvolutionField {
     /// 全部字段。
-    pub const ALL: &'static [Self] = &[Self::PreDelay, Self::Dry, Self::Wet, Self::IrGainDb];
+    pub const ALL: &'static [Self] = &[
+        Self::PreDelay,
+        Self::Dry,
+        Self::Wet,
+        Self::IrGainDb,
+        Self::WetTrimDb,
+    ];
 
-    /// **全部拼写** → 字段（`8` 条 = `4` 个字段）。
+    /// **全部拼写** → 字段（`10` 条 = `5` 个字段）。
     pub const SPELLINGS: &'static [(&'static str, Self)] = &[
         ("conv_predelay_s", Self::PreDelay),
         ("conv_pre_delay_s", Self::PreDelay),
@@ -732,6 +756,8 @@ impl ConvolutionField {
         ("conv_wet_mix", Self::Wet),
         ("conv_ir_gain_db", Self::IrGainDb),
         ("conv_ir_gain", Self::IrGainDb),
+        ("conv_wet_trim_db", Self::WetTrimDb),
+        ("wet_trim_db", Self::WetTrimDb),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -751,6 +777,7 @@ impl ConvolutionField {
             Self::Dry => "conv_dry",
             Self::Wet => "conv_wet",
             Self::IrGainDb => "conv_ir_gain_db",
+            Self::WetTrimDb => "conv_wet_trim_db",
         }
     }
 
@@ -762,6 +789,7 @@ impl ConvolutionField {
             Self::Dry => params.dry,
             Self::Wet => params.wet,
             Self::IrGainDb => params.ir_gain_db,
+            Self::WetTrimDb => params.wet_trim_db,
         }
     }
 
@@ -772,6 +800,7 @@ impl ConvolutionField {
             Self::Dry => params.dry = value,
             Self::Wet => params.wet = value,
             Self::IrGainDb => params.ir_gain_db = value,
+            Self::WetTrimDb => params.wet_trim_db = value,
         }
     }
 
@@ -789,6 +818,10 @@ impl ConvolutionField {
             Self::IrGainDb => {
                 finite(value, fallback.ir_gain_db).clamp(MIN_IR_GAIN_DB, MAX_IR_GAIN_DB)
             }
+            Self::WetTrimDb => finite(value, fallback.wet_trim_db).clamp(
+                crate::convolution_reverb::MIN_WET_TRIM_DB,
+                crate::convolution_reverb::MAX_WET_TRIM_DB,
+            ),
         }
     }
 }
@@ -1141,6 +1174,10 @@ pub enum TapeField {
     FlutterDepthMs,
     /// 调制种子（整数，0..=2²⁴−1）。`tape_seed` / `saturation_seed`。
     Seed,
+    /// 带通谐波激励下限频率（Hz，0..16000）。`tape_exciter_lo_hz`。
+    ExciterLoHz,
+    /// 带通谐波激励上限频率（Hz，0..20000）。`tape_exciter_hi_hz`。
+    ExciterHiHz,
 }
 
 impl TapeField {
@@ -1156,6 +1193,8 @@ impl TapeField {
         Self::FlutterRateHz,
         Self::FlutterDepthMs,
         Self::Seed,
+        Self::ExciterLoHz,
+        Self::ExciterHiHz,
     ];
 
     /// **全部拼写** → 字段（`20` 条 = `10` 个字段）。
@@ -1180,6 +1219,10 @@ impl TapeField {
         ("saturation_flutter_depth_ms", Self::FlutterDepthMs),
         ("tape_seed", Self::Seed),
         ("saturation_seed", Self::Seed),
+        ("tape_exciter_lo_hz", Self::ExciterLoHz),
+        ("exciter_lo_hz", Self::ExciterLoHz),
+        ("tape_exciter_hi_hz", Self::ExciterHiHz),
+        ("exciter_hi_hz", Self::ExciterHiHz),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -1205,6 +1248,8 @@ impl TapeField {
             Self::FlutterRateHz => "tape_flutter_rate_hz",
             Self::FlutterDepthMs => "tape_flutter_depth_ms",
             Self::Seed => "tape_seed",
+            Self::ExciterLoHz => "tape_exciter_lo_hz",
+            Self::ExciterHiHz => "tape_exciter_hi_hz",
         }
     }
 
@@ -1222,6 +1267,8 @@ impl TapeField {
             Self::FlutterRateHz => params.flutter_rate_hz,
             Self::FlutterDepthMs => params.flutter_depth_ms,
             Self::Seed => params.seed,
+            Self::ExciterLoHz => params.exciter_lo_hz,
+            Self::ExciterHiHz => params.exciter_hi_hz,
         }
     }
 
@@ -1238,6 +1285,8 @@ impl TapeField {
             Self::FlutterRateHz => params.flutter_rate_hz = value,
             Self::FlutterDepthMs => params.flutter_depth_ms = value,
             Self::Seed => params.seed = value,
+            Self::ExciterLoHz => params.exciter_lo_hz = value,
+            Self::ExciterHiHz => params.exciter_hi_hz = value,
         }
     }
 
@@ -1356,6 +1405,8 @@ pub enum ClipperField {
     Mix,
     /// 过采样倍数（1/2/4/8）。`clipper_oversample`。
     Oversample,
+    /// 削波曲线（0 = 指数软膝，1 = tanh 软削波）。`clipper_curve`。
+    Curve,
 }
 
 impl ClipperField {
@@ -1366,15 +1417,17 @@ impl ClipperField {
         Self::KneeDb,
         Self::Mix,
         Self::Oversample,
+        Self::Curve,
     ];
 
-    /// **全部拼写** → 字段（`5` 条 = `5` 个字段）。
+    /// **全部拼写** → 字段（`6` 条 = `6` 个字段）。
     pub const SPELLINGS: &'static [(&'static str, Self)] = &[
         ("clipper_drive_db", Self::DriveDb),
         ("clipper_ceiling_db", Self::CeilingDb),
         ("clipper_knee_db", Self::KneeDb),
         ("clipper_mix", Self::Mix),
         ("clipper_oversample", Self::Oversample),
+        ("clipper_curve", Self::Curve),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -1395,6 +1448,7 @@ impl ClipperField {
             Self::KneeDb => "clipper_knee_db",
             Self::Mix => "clipper_mix",
             Self::Oversample => "clipper_oversample",
+            Self::Curve => "clipper_curve",
         }
     }
 
@@ -1413,6 +1467,7 @@ impl ClipperField {
             Self::KneeDb => params.knee_db,
             Self::Mix => params.mix,
             Self::Oversample => params.oversample,
+            Self::Curve => params.curve,
         }
     }
 
@@ -1424,6 +1479,7 @@ impl ClipperField {
             Self::KneeDb => params.knee_db = value,
             Self::Mix => params.mix = value,
             Self::Oversample => params.oversample = value,
+            Self::Curve => params.curve = value,
         }
     }
 
@@ -2336,6 +2392,8 @@ pub enum MultibandCompField {
     SoloBand,
     /// 外部侧链仅触发低频段（0=全频段, 1=仅低频段）。`mb_sc_low_only`。
     SidechainLowOnly,
+    /// 外部侧链分频段位掩码（0=跟随 `mb_sc_low_only`，1=低，2=中，4=高，7=全三段）。`mb_sc_band_mask`。
+    SidechainBandMask,
 }
 
 impl MultibandCompField {
@@ -2362,6 +2420,7 @@ impl MultibandCompField {
             "mb_mix" => Some(Self::Mix),
             "mb_solo_band" => Some(Self::SoloBand),
             "mb_sc_low_only" | "mb_sidechain_low_only" => Some(Self::SidechainLowOnly),
+            "mb_sc_band_mask" | "mb_sc_bands" => Some(Self::SidechainBandMask),
             _ => None,
         }
     }
@@ -2388,6 +2447,9 @@ impl MultibandCompField {
             Self::Mix => params.mix = value,
             Self::SoloBand => params.solo_band = value.round().clamp(0.0, 3.0) as u8,
             Self::SidechainLowOnly => params.sidechain_low_only = value >= 0.5,
+            Self::SidechainBandMask => {
+                params.sidechain_band_mask = value.round().clamp(0.0, 7.0) as u8
+            }
         }
     }
 
@@ -2411,6 +2473,7 @@ impl MultibandCompField {
             Self::Mix => "mb_mix",
             Self::SoloBand => "mb_solo_band",
             Self::SidechainLowOnly => "mb_sc_low_only",
+            Self::SidechainBandMask => "mb_sc_band_mask",
         }
     }
 
@@ -2440,6 +2503,7 @@ impl MultibandCompField {
                     0.0
                 }
             }
+            Self::SidechainBandMask => params.sidechain_band_mask as f32,
         }
     }
 

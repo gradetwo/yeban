@@ -2,8 +2,11 @@
 
 use crate::curve::CurvePoint;
 
-/// `amp_veltrack` 的规范缺省值（%）。
+/// `amp_veltrack` 的规范缺省值（%，对应平方力度曲线 `(vel/127)^2`）。
 pub const AMP_VELTRACK_DEFAULT: f32 = 100.0;
+
+/// 线性力度曲线对应的 `amp_veltrack` 值（%，对应 `(vel/127)^1 = vel/127`）。
+pub const AMP_VELTRACK_LINEAR: f32 = 50.0;
 
 /// `amp_veltrack` 的规范下界（%）。
 pub const AMP_VELTRACK_MIN: f32 = -100.0;
@@ -92,4 +95,31 @@ pub fn veltrack_gain(velocity: u8, amp_veltrack: f32) -> f32 {
     let ratio = f64::from(velocity) / 127.0;
     let exponent = 2.0 * f64::from(amp_veltrack) / 100.0;
     ratio.powf(exponent) as f32
+}
+
+/// 线性力度 → 振幅映射（等价于 `veltrack_gain(velocity, AMP_VELTRACK_LINEAR)` = `velocity / 127`）。
+#[must_use]
+pub fn veltrack_linear_gain(velocity: u8) -> f32 {
+    f32::from(velocity) / 127.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn veltrack_linear_gain_matches_amp_veltrack_50() {
+        for v in 0..=127_u8 {
+            let linear = veltrack_linear_gain(v);
+            let via_track = veltrack_gain(v, AMP_VELTRACK_LINEAR);
+            assert!(
+                (linear - via_track).abs() < 1e-6,
+                "v={v}: linear={linear}, via_track={via_track}"
+            );
+        }
+        // SFZ 规范默认仍为 100%（平方曲线）
+        assert!(
+            (veltrack_gain(64, AMP_VELTRACK_DEFAULT) - (64.0 / 127.0_f32).powi(2)).abs() < 1e-5
+        );
+    }
 }

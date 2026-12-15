@@ -14,6 +14,12 @@ pub const MIN_IR_GAIN_DB: f32 = -60.0;
 /// IR 增益的上限（dB）。`+24 dB` 足够把一条录得很轻的 IR 抬起来。
 pub const MAX_IR_GAIN_DB: f32 = 24.0;
 
+/// 湿声微调增益下限（dB）。
+pub const MIN_WET_TRIM_DB: f32 = -24.0;
+
+/// 湿声微调增益上限（dB）。
+pub const MAX_WET_TRIM_DB: f32 = 24.0;
+
 /// "湿路可闻"的门限（线性）。小于它时 [`ConvolutionReverb::is_active`] 为假。
 const WET_EPSILON: f32 = 1e-4;
 
@@ -31,21 +37,24 @@ pub struct ConvolutionReverbParams {
     pub wet: f32,
     /// 脉冲响应的增益（**dB**），钳到 `MIN_IR_GAIN_DB … MAX_IR_GAIN_DB`。
     pub ir_gain_db: f32,
+    /// 湿声输出微调增益（**dB**，`-24..=+24`，缺省 `0 dB`），独立于 `wet` 线性比例。
+    pub wet_trim_db: f32,
 }
 
 impl Default for ConvolutionReverbParams {
-    /// 缺省：无预延迟、干路单位增益、湿路 `0.25`、IR 增益 `0 dB`。
+    /// 缺省：无预延迟、干路单位增益、湿路 `0.25`、IR 增益 `0 dB`、湿声微调 `0 dB`。
     fn default() -> Self {
         Self {
             pre_delay_s: 0.0,
             dry: 1.0,
             wet: 0.25,
             ir_gain_db: 0.0,
+            wet_trim_db: 0.0,
         }
     }
 }
 
-/// 非有限值回落 + 钳制。返回的参数保证四个字段都是有限值且在值域内。
+/// 非有限值回落 + 钳制。返回的参数保证全部字段都是有限值且在值域内。
 fn sanitise(params: ConvolutionReverbParams) -> ConvolutionReverbParams {
     let fallback = ConvolutionReverbParams::default();
     let finite = |value: f32, fallback: f32| if value.is_finite() { value } else { fallback };
@@ -56,6 +65,8 @@ fn sanitise(params: ConvolutionReverbParams) -> ConvolutionReverbParams {
         wet: finite(params.wet, fallback.wet).clamp(0.0, 1.0),
         ir_gain_db: finite(params.ir_gain_db, fallback.ir_gain_db)
             .clamp(MIN_IR_GAIN_DB, MAX_IR_GAIN_DB),
+        wet_trim_db: finite(params.wet_trim_db, fallback.wet_trim_db)
+            .clamp(MIN_WET_TRIM_DB, MAX_WET_TRIM_DB),
     }
 }
 
@@ -97,6 +108,7 @@ impl ConvolutionReverb {
                 dry: 1.0,
                 wet: 0.25,
                 ir_gain_db: 0.0,
+                wet_trim_db: 0.0,
             },
             ir_gain: 1.0,
             wet_scratch: [0.0; 2 * CONV_BLOCK_FRAMES],
@@ -150,8 +162,8 @@ impl ConvolutionReverb {
         }
         let prev = self.params;
         self.params = next;
-        if next.ir_gain_db != prev.ir_gain_db {
-            self.ir_gain = db_to_gain(next.ir_gain_db);
+        if next.ir_gain_db != prev.ir_gain_db || next.wet_trim_db != prev.wet_trim_db {
+            self.ir_gain = db_to_gain(next.ir_gain_db + next.wet_trim_db);
         }
         if next.pre_delay_s != prev.pre_delay_s {
             self.retune_pre_delay();
@@ -380,6 +392,7 @@ mod tests {
             dry: 0.0,
             wet: 1.0,
             ir_gain_db: 0.0,
+            ..Default::default()
         });
         assert!(reverb.is_configured());
         let frames = 19_200 + 64;
