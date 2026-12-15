@@ -25,7 +25,7 @@
 \begin{itemize}
   \item \textbf{输出路径}：路径框可直接输入，也可点右侧的浏览按钮打开系统保存对话框——它只填路径框、不触发导出；此处没有快捷键。
   \item \textbf{采样率}：\texttt{auto}（跟随工程采样率），或固定档 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定档必须与工程采样率一致；选了不同的采样率会以 \texttt{SampleRateMismatch} 响亮拒绝且不写文件，绝不静默重采样。
-  \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，跟随当前工程位深（无工程打开时为 24 位）。这一跟随只是打开对话框时的初值，界面没有自动开关：手动选过位深后就不再跟随，换工程或改工程位深再开对话框仍停在上次手选值（\texttt{crates/yeban-app/src/host/exports\_library.rs:6160}、\texttt{export\_wav\_dialog.slint:1243}）。
+  \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，跟随当前工程位深（无工程打开时为 24 位）。这一跟随只是打开对话框时的初值，界面没有自动开关：手动选过位深后就不再跟随，换工程或改工程位深再开对话框仍停在上次手选值（\texttt{crates/yeban-app/src/host/exports\_library.rs:6217-6243}、\texttt{export\_wav\_dialog.slint:30}）。
   \item \textbf{母线限制器}：默认关闭；打开后渲染会在总线上做峰值限制，防止削波。但未显式关闭且预检真峰值高于 $-0.1$ dBFS 时会自动打开限制器重渲染（回执 \texttt{auto\_limiter\_on}），只有显式关闭才真正禁用。
   \item \textbf{导出时长}：以秒计。默认时长取工程可闻末端；可闻末端超过 1 小时（3600 秒）时静默截断到 60:00，不报错、不提示；超过一小时的作品须显式填时长或分段导出。
   \item \textbf{导出帧数}：命令行 \texttt{--wav-frames <n>} 以帧数指定渲染长度（精确帧数，原样使用，不做秒$\times$采样率换算）；与 \texttt{--wav-seconds} 互斥（二者只给其一）。
@@ -91,7 +91,7 @@ BWF 或 ADM 语义，回执里的位深只是编码器输入精度，不能当�
 
 GUI 与命令行导出不写元数据标签，也不嵌入封面图（MCP Pcm24 母带导出例外：会写 BEXT 块，见同章「BEXT（bext）字段」小节），导出对话框里没有标题、艺人或封面字段可填：MP3 不带 ID3 标签，OGG 的评论为空，FLAC 不带 Vorbis comment 与 PICTURE 块，WAV 不带 LIST/INFO 块。导出的 MP3/FLAC 在播放器里没有标题、没有封面，是预期行为，不是文件损坏或设置藏得深；需要标签与封面时，请在导出后用专门的标签工具补写。
 
-两个实现细节口径：OGG comment header 的 vendor 字符串是编码器库名——立体声为 \texttt{remade\_ffmpeg\_rs}，单声道为 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——用户评论列表为空；FLAC 只有一个 STREAMINFO metadata block（且标记为最后一个块），没有其他 metadata block。
+两个实现细节口径：OGG comment header 的 vendor 字符串是编码器库名——立体声为 \texttt{remade\_ffmpeg\_rs}，单声道为 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——用户评论列表为空；FLAC 只有一个 STREAMINFO metadata block（且标记为最后一个块），没有其他 metadata block。 立体声路径的 vendor 由 \texttt{rusty\_vorbis} 库写入，单声道路径在本仓显式写入（\texttt{crates/yeban-render/src/lossy.rs:288}）。
 \subsection{默认文件名、完整后缀集与导出元数据}
 
 \begin{itemize}
@@ -521,7 +521,7 @@ MusicXML 导出没有界面入口：命令行用 \texttt{--export-musicxml <path
 
 导出到此为止：夜半不生成排版、也不打印，需要纸面谱面请把这份 MusicXML 交给外部制谱软件。
 
-\paragraph{歌词不写进 MusicXML} 音符的 \texttt{syllable} 与 \texttt{phonemes} 都不落盘：导出的 \texttt{<note>} 没有 \texttt{<lyric>} 子元素，每遇一个带歌词或音素的音符就记一条计损标识 \texttt{note-lyrics-not-exported}（\texttt{crates/yeban-midi/src/musicxml\_export.rs:316}），回执按条数汇总。导入侧同样不全：MusicXML 解析不读 \texttt{<lyric>}，\texttt{plan.lyrics} 恒为零、音符也拿不到 \texttt{syllable}，所以谱面往返会静默丢歌词（导入计数为 0，不算丢弃）。
+\paragraph{歌词不写进 MusicXML} 音符的 \texttt{syllable} 与 \texttt{phonemes} 都不落盘：导出的 \texttt{<note>} 没有 \texttt{<lyric>} 子元素，每遇一个带歌词或音素的音符就记一条计损标识 \texttt{note-lyrics-not-exported}（\texttt{crates/yeban-midi/src/musicxml\_export.rs:344}），回执按条数汇总。导入侧同样不全：MusicXML 解析不读 \texttt{<lyric>}，\texttt{plan.lyrics} 恒为零、音符也拿不到 \texttt{syllable}，所以谱面往返会静默丢歌词（导入计数为 0，不算丢弃）。
 
 吉他指法与弦位不在导入范围内：MusicXML 的 \texttt{technical} 下 \texttt{fingering}（指法）、\texttt{string}（弦号）、\texttt{fret}（品位）与 \texttt{staff-tuning}（定弦）导入时即被丢弃，不会变成音符属性；丢弃的元素计入跳过回执，MCP 的 \texttt{ignoredElements}、命令行的 \texttt{skippedDetail} 与界面导入告警均可见。MusicXML 导出同样不写指法、弦位与定弦，导入再导出往返不保留这些标记。音符本身也不能标注指法或弦位，工程不保存此类信息。TAB 专用格式（如 Guitar Pro）不支持导入，乐谱导入只有 MusicXML 与 \texttt{.mxl}。
 
@@ -553,7 +553,7 @@ Logic 导出另有三项写死的时间码字段，夜半侧没有设置可以�
 
 ALS 导出时段落转成 Locator 只带名字与时间，段落色不导出，只进映射损失表逐条登记；指望在 Live 里保留段落色会落空，颜色须在 Live 里重设。
 
-\paragraph{ALS 里段落只有起点} 每个段落落成一个 Locator：\texttt{<Time>} 只写 \texttt{start\_tick}，\texttt{end\_tick} 不导出——下一段落的起点即上一段的终点，导出逐段记一条映射损失「未映射: 段落区间终点 —— Locator 只有起点, N 个段落的 \texttt{end\_tick} 未导出」（\texttt{crates/yeban-render/src/als.rs:453}）。段落色标同样不写：Live 的颜色整数编码在仓库内没有对应物，带色段落逐条计损，所以 Live 里重开要靠下一段起点倒推区间并重设配色。
+\paragraph{ALS 里段落只有起点} 每个段落落成一个 Locator：\texttt{<Time>} 只写 \texttt{start\_tick}，\texttt{end\_tick} 不导出——下一段落的起点即上一段的终点，导出逐段记一条映射损失「未映射: 段落区间终点 —— Locator 只有起点, N 个段落的 \texttt{end\_tick} 未导出」（\texttt{crates/yeban-render/src/als.rs:506}）。段落色标同样不写：Live 的颜色整数编码在仓库内没有对应物，带色段落逐条计损，所以 Live 里重开要靠下一段起点倒推区间并重设配色。
 
 需要这些实验特性时，按仓库构建说明重新编译。三个非默认特性名分别是：
 \begin{itemize}

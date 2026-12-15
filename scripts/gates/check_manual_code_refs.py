@@ -43,6 +43,29 @@ REF_RE = re.compile(
 # Directories searched for bare-filename / module-relative resolution.
 SEARCH_ROOTS = ("crates", "ui")
 
+# Anchor needles: existence + in-range is not enough. A reference is only
+# trustworthy if the cited lines contain the construct the manual claims
+# (T-FIX-2019739, audit R1743-4 F1: four ch08 references pointed at real but
+# unrelated lines and passed every gate). Every manual reference to a file
+# whose path ends with a key below must find its needle inside the cited
+# lines, so both a stale line number and a shifted implementation turn red.
+ANCHOR_NEEDLES = {
+    ("host/exports_library.rs", 6217, 6243): ("get_export_wav_bit_depth_auto",),
+    ("dialogs/export_wav_dialog.slint", 30, 30): ("bit-depth-options",),
+    # ch03's negative claim: the run button carries no `enabled:` binding at all.
+    ("dialogs/export_wav_dialog.slint", 1276, 1276): ("export-wav-run-button",),
+    ("musicxml_export.rs", 344, 344): ("note-lyrics-not-exported",),
+    ("als.rs", 506, 506): ("LOSS_UNMAPPED_PREFIX",),
+}
+
+
+def anchor_needles(ref_path: str, start: int, end: int) -> tuple[str, ...]:
+    """Needles for this exact citation (any one suffices); () when unanchored."""
+    for (suffix, a, b), needles in ANCHOR_NEEDLES.items():
+        if (a, b) == (start, end) and (ref_path == suffix or ref_path.endswith("/" + suffix)):
+            return needles
+    return ()
+
 
 def resolve(repo: Path, ref_path: str) -> tuple[Path | None, str]:
     """Resolve a reference path to a real file. Returns (path, how)."""
@@ -70,6 +93,7 @@ def resolve(repo: Path, ref_path: str) -> tuple[Path | None, str]:
     return None, "not found"
 
 
+
 def line_count(path: Path) -> int:
     with open(path, encoding="utf-8", errors="replace") as f:
         return sum(1 for _ in f)
@@ -81,6 +105,8 @@ def main() -> int:
     ap.add_argument("--volume", default=None, help="only scan one manual-latex volume")
     ap.add_argument("--include-md", action="store_true",
                     help="also scan docs/manual/ (Markdown manual)")
+    ap.add_argument("--self-test", action="store_true",
+                    help="red-control: corrupt one anchor and assert this gate fails")
     args = ap.parse_args()
 
     repo = Path(args.root).resolve()
@@ -89,6 +115,11 @@ def main() -> int:
     if args.include_md:
         roots.append(repo / "docs" / "manual")
 
+    if args.self_test:
+        ANCHOR_NEEDLES[("host/exports_library.rs", 6217, 6243)] = (
+            "SENTINEL-THAT-CANNOT-EXIST",
+        )
+        print("self-test: poisoned one anchor needle, expecting FAIL")
     failures: list[str] = []
     total = 0
     checked_files = 0
@@ -128,6 +159,19 @@ def main() -> int:
                             + f" -> {target.relative_to(repo)} has {n} lines"
                             + f" (resolved {how})"
                         )
+                        continue
+                    needles = anchor_needles(ref_path, start, end)
+                    if needles:
+                        lines = target.read_text(
+                            encoding="utf-8", errors="replace"
+                        ).splitlines()
+                        window = "\n".join(lines[start - 1 : end])
+                        if not any(n in window for n in needles):
+                            failures.append(
+                                f"{rel}:{lineno}: {ref_path}:{start}"
+                                + (f"-{end}" if end != start else "")
+                                + f" -> cited lines contain none of {needles}"
+                            )
     if checked_files == 0 or total == 0:
         failures.append(
             f"zero scan: checked {checked_files} manual files, {total} code references"

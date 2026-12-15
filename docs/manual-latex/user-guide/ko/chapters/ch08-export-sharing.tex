@@ -26,7 +26,7 @@
 \begin{itemize}
   \item \textbf{출력 경로}: 경로 칸에 직접 입력하거나 옆의 찾아보기 버튼으로 네이티브 저장 대화상자를 연다(칸만 채우고 내보내지는 않는다). 여기에는 단축키가 없다.
   \item \textbf{샘플 레이트}: \texttt{auto}(프로젝트를 따름) 또는 고정 값 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz. 고정 값은 프로젝트의 샘플 레이트와 일치해야 하며, 다른 값을 선택하면 \texttt{SampleRateMismatch}와 함께 명확히 거부되고 파일이 쓰이지 않으며, 조용히 리샘플링되지 않는다.
-  \item \textbf{비트 깊이}: \texttt{16} / \texttt{24} / \texttt{32f}, 현재 프로젝트의 비트 깊이를 따릅니다(열린 프로젝트가 없으면 24비트). 이 따라가기는 대화상자를 열 때의 초기값일 뿐이며 화면에 자동 스위치는 없습니다. 비트 깊이를 직접 고르면 더 이상 따라가지 않고, 다른 프로젝트에서나 프로젝트 비트 깊이를 바꾼 뒤 다시 열어도 마지막으로 고른 값에 머뭅니다(\texttt{crates/yeban-app/src/host/exports\_library.rs:6160}, \texttt{export\_wav\_dialog.slint:1243}).
+  \item \textbf{비트 깊이}: \texttt{16} / \texttt{24} / \texttt{32f}, 현재 프로젝트의 비트 깊이를 따릅니다(열린 프로젝트가 없으면 24비트). 이 따라가기는 대화상자를 열 때의 초기값일 뿐이며 화면에 자동 스위치는 없습니다. 비트 깊이를 직접 고르면 더 이상 따라가지 않고, 다른 프로젝트에서나 프로젝트 비트 깊이를 바꾼 뒤 다시 열어도 마지막으로 고른 값에 머뭅니다(\texttt{crates/yeban-app/src/host/exports\_library.rs:6217-6243}, \texttt{export\_wav\_dialog.slint:30}).
   \item \textbf{마스터 리미터}: 기본값은 꺼짐이다. 켜면 렌더링 시 버스에서 피크 리미팅을 적용해 클리핑을 방지한다. 다만 명시적으로 끄지 않았고 사전 검사 진피크가 $-0.1$ dBFS를 넘으면 리미터가 자동으로 켜져 다시 렌더링된다(보고서 필드 \texttt{auto\_limiter\_on}). 실제로 비활성화하는 것은 explicit-off뿐이다.
   \item \textbf{길이(내보내기 길이)}: 초 단위로 지정한다. 기본 길이는 프로젝트의 들리는 끝을 따르며, 그 끝이 1시간(3600초)을 넘으면 오류나 경고 없이 조용히 60:00으로 잘리므로, 한 시간을 넘는 작품은 길이를 명시하거나 나누어 내보내야 한다.
   \item \textbf{길이(프레임 단위)}: 명령줄의 \texttt{--wav-frames <n>}로 프레임 단위 렌더 길이를 지정한다(정확한 프레임 수, 그대로 사용하며 초$\times$샘플 레이트 환산은 하지 않는다). \texttt{--wav-seconds}와는 상호 배타적이다(둘 중 하나만 지정).
@@ -100,7 +100,7 @@ MP3 / OGG는 손실 코덱입니다. MP3는 8 / 11.025 / 12 / 16 / 22.05 / 24 / 
 
 GUI와 명령줄 내보내기는 메타데이터 태그를 쓰지 않고 커버 아트도 내장하지 않으며(MCP Pcm24 마스터 내보내기는 예외로 BEXT 청크를 씁니다. 이 장의 BEXT 필드 절 참조), 내보내기 대화상자에는 제목·아티스트·커버 입력란이 없습니다: MP3에는 ID3 태그가 없고, OGG 댓글은 비어 있으며, FLAC에는 Vorbis comment도 PICTURE 블록도 없고, WAV에는 LIST/INFO 청크가 없습니다. 내보낸 MP3/FLAC가 플레이어에서 제목과 커버 없이 표시되는 것은 예상된 동작이며, 파일 손상이나 숨은 설정이 아닙니다. 태그와 커버가 필요하면 내보낸 뒤 전용 태그 도구로 추가하세요.
 
-구현 세부 사항 두 가지: OGG comment header의 vendor 문자열은 인코더 라이브러리 이름으로, 스테레오는 \texttt{remade\_ffmpeg\_rs}, 모노는 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}이며 사용자 댓글 목록은 비어 있습니다. FLAC의 metadata block은 STREAMINFO 하나뿐(마지막 블록으로 표시)이고 다른 metadata block은 없습니다.
+구현 세부 사항 두 가지: OGG comment header의 vendor 문자열은 인코더 라이브러리 이름으로, 스테레오는 \texttt{remade\_ffmpeg\_rs}, 모노는 \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}이며 사용자 댓글 목록은 비어 있습니다. FLAC의 metadata block은 STREAMINFO 하나뿐(마지막 블록으로 표시)이고 다른 metadata block은 없습니다. 스테레오 경로의 vendor는 \texttt{rusty\_vorbis} 라이브러리가 기록하고, 모노 경로는 이 저장소가 명시적으로 기록합니다(\texttt{crates/yeban-render/src/lossy.rs:288}).
 \subsection{기본 파일 이름, 전체 접미사 집합, 내보내기 메타데이터}
 
 \begin{itemize}
@@ -510,7 +510,7 @@ MusicXML 내보내기에는 GUI 항목이 없습니다. 명령줄의 \texttt{--e
 
 내보내기는 여기까지입니다. 밤반은 조판도 인쇄도 하지 않습니다. 종이 악보가 필요하면 이 MusicXML을 외부 기보 소프트웨어에 넘기십시오.
 
-\paragraph{가사는 MusicXML에 쓰이지 않는다} 음표의 \texttt{syllable}도 \texttt{phonemes}도 파일에 들어가지 않습니다. 내보낸 \texttt{<note>}에는 \texttt{<lyric>} 자식이 없고, 가사나 음소가 있는 음표마다 손실 토큰 \texttt{note-lyrics-not-exported}를 1건 기록하며(\texttt{crates/yeban-midi/src/musicxml\_export.rs:316}) 영수증에 건수를 합산합니다. 가져오기 쪽도 불완전합니다. MusicXML 해석은 \texttt{<lyric>}를 읽지 않아 \texttt{plan.lyrics}는 항상 0이고 음표에 \texttt{syllable}도 붙지 않으므로, 악보 왕복에서는 가사가 조용히 사라집니다(가져오기 건수는 0이며 버림으로도 보고되지 않습니다).
+\paragraph{가사는 MusicXML에 쓰이지 않는다} 음표의 \texttt{syllable}도 \texttt{phonemes}도 파일에 들어가지 않습니다. 내보낸 \texttt{<note>}에는 \texttt{<lyric>} 자식이 없고, 가사나 음소가 있는 음표마다 손실 토큰 \texttt{note-lyrics-not-exported}를 1건 기록하며(\texttt{crates/yeban-midi/src/musicxml\_export.rs:344}) 영수증에 건수를 합산합니다. 가져오기 쪽도 불완전합니다. MusicXML 해석은 \texttt{<lyric>}를 읽지 않아 \texttt{plan.lyrics}는 항상 0이고 음표에 \texttt{syllable}도 붙지 않으므로, 악보 왕복에서는 가사가 조용히 사라집니다(가져오기 건수는 0이며 버림으로도 보고되지 않습니다).
 
 기타 운지와 현 지시는 가져오지 않는다. MusicXML의 \texttt{technical} 아래 \texttt{fingering}(운지), \texttt{string}(현 번호), \texttt{fret}(프렛)과 \texttt{staff-tuning}(튜닝)은 가져올 때 버려지며 음표 속성이 되지 않는다. 버려진 요소는 건너뜀 영수증에 집계되며 MCP \texttt{ignoredElements}, 명령줄 \texttt{skippedDetail}, 화면 가져오기 경고 모두에서 볼 수 있다. MusicXML 내보내기도 운지, 현, 튜닝을 쓰지 않으므로 가져오기-내보내기 왕복에서는 이 표시가 보존되지 않는다. 음표 자체에도 운지나 현을 표기할 수 없고, 프로젝트는 그런 정보를 저장하지 않는다. TAB 전용 형식(Guitar Pro 등)은 가져올 수 없으며, 악보 가져오기는 MusicXML과 \texttt{.mxl}뿐이다.
 
@@ -528,7 +528,7 @@ Logic 내보내기는 Yeban의 어떤 설정으로도 바꿀 수 없는 타임�
 
 ALS로 내보낼 때 섹션은 이름과 시간만 담은 Locator가 됩니다. 섹션 색상은 내보내지지 않고 매핑 손실 표의 항목으로만 나타납니다. 섹션 색상이 Live에 남을 것으로 기대하지 말고 Live에서 다시 설정하세요.
 
-\paragraph{ALS의 섹션은 시작만 갖는다} 각 섹션은 Locator 하나가 되며 \texttt{<Time>}에는 \texttt{start\_tick}만 쓰이고 \texttt{end\_tick}은 쓰이지 않습니다——다음 섹션의 시작이 이전 섹션의 끝이며, 내보내기는 섹션마다 매핑 손실 1건을 기록합니다(“미대응: 섹션 구간의 끝 —— Locator는 시작만 가지며 N개 섹션의 \texttt{end\_tick}은 내보내지 않음”, \texttt{crates/yeban-render/src/als.rs:453}). 섹션 색도 쓰이지 않습니다. Live의 색 정수 인코딩에 이 저장소 안의 대응물이 없어 색이 있는 섹션마다 손실 1건이 되며, Live에서 다시 열 때는 다음 시작에서 구간을 역산하고 색을 다시 지정해야 합니다.
+\paragraph{ALS의 섹션은 시작만 갖는다} 각 섹션은 Locator 하나가 되며 \texttt{<Time>}에는 \texttt{start\_tick}만 쓰이고 \texttt{end\_tick}은 쓰이지 않습니다——다음 섹션의 시작이 이전 섹션의 끝이며, 내보내기는 섹션마다 매핑 손실 1건을 기록합니다(“미대응: 섹션 구간의 끝 —— Locator는 시작만 가지며 N개 섹션의 \texttt{end\_tick}은 내보내지 않음”, \texttt{crates/yeban-render/src/als.rs:506}). 섹션 색도 쓰이지 않습니다. Live의 색 정수 인코딩에 이 저장소 안의 대응물이 없어 색이 있는 섹션마다 손실 1건이 되며, Live에서 다시 열 때는 다음 시작에서 구간을 역산하고 색을 다시 지정해야 합니다.
 
 이러한 실험적 기능을 사용하려면 저장소의 빌드 설명에 따라 다시 빌드하십시오. 기본값이 아닌 세 기능 이름은 다음과 같습니다.
 \begin{itemize}

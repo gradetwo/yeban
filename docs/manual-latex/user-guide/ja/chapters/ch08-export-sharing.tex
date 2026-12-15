@@ -26,7 +26,7 @@ WAV ファイルにミックスダウンする。ダイアログでは以下の�
 \begin{itemize}
   \item \textbf{出力パス}：パス欄に直接入力するか、隣の参照ボタンでネイティブの保存ダイアログを開く（欄に書き込むだけで、書き出しは始めない）。ここにショートカットはない。
   \item \textbf{サンプルレート}：\texttt{auto}（プロジェクトの設定に従う）または固定値 \texttt{44100} / \texttt{48000} / \texttt{88200} / \texttt{96000} / \texttt{192000} Hz。固定値はプロジェクトのサンプルレートと一致しなければならず、異なる値を選ぶと \texttt{SampleRateMismatch} で明確に拒否され、ファイルは書き込まれず、無言でリサンプリングされることはない。
-  \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。既定ではプロジェクトのビット深度に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。この追従はダイアログを開くときの初期値にすぎず、画面に自動スイッチはありません。手でビット深度を選ぶと追従は止まり、別のプロジェクトやプロジェクトのビット深度を変えた後に開き直しても、最後に手で選んだ値のままです（\texttt{crates/yeban-app/src/host/exports\_library.rs:6160}, \texttt{export\_wav\_dialog.slint:1243}）。
+  \item \textbf{ビット深度}：\texttt{16} / \texttt{24} / \texttt{32f}。既定ではプロジェクトのビット深度に従い、アクティブなプロジェクトがない場合のみ \texttt{24} を維持する。この追従はダイアログを開くときの初期値にすぎず、画面に自動スイッチはありません。手でビット深度を選ぶと追従は止まり、別のプロジェクトやプロジェクトのビット深度を変えた後に開き直しても、最後に手で選んだ値のままです（\texttt{crates/yeban-app/src/host/exports\_library.rs:6217-6243}, \texttt{export\_wav\_dialog.slint:30}）。
   \item \textbf{長さ（書き出し長さ）}：秒単位で指定。既定の長さはプロジェクトの可聴末尾に従う。その末尾が 1 時間（3600 秒）を超える場合はエラーも警告もなく静かに 60:00 に切り詰められるため、1 時間を超える作品では長さを明示するか分割して書き出す必要がある。
   \item \textbf{長さ（フレーム単位）}：コマンドラインの \texttt{--wav-frames <n>} でフレーム単位の書き出し長を指定する（正確なフレーム数、そのまま使用し、秒$\times$サンプルレート換算はしない）。\texttt{--wav-seconds} とは排他（どちらか一方のみ指定）。
   \item \textbf{フォールバック長と長さの出所}：プロジェクトに可聴末尾がない場合（空のプロジェクトや完全な無音）、コマンドラインは 8 秒にフォールバックします。レシートは \texttt{secondsSource=}（\texttt{projectEnd} / \texttt{explicit} / \texttt{fallback}）と \texttt{projectEndSeconds=} を出力し、画面のレシートも同じフィールドを使います。
@@ -102,7 +102,7 @@ CLI と MCP のビット深度/チャンネルについてさらに四点。CLI 
 
 GUI とコマンドラインの書き出しではメタデータタグを書かず、カバーアートも埋め込みません（例外は MCP Pcm24 のマスター書き出しで、BEXT チャンクを書きます。本章の BEXT フィールドの節を参照）。書き出しダイアログにタイトル・アーティスト・カバーの入力欄はありません：MP3 に ID3 タグはなく、OGG のコメントは空で、FLAC に Vorbis comment も PICTURE ブロックもなく、WAV に LIST/INFO チャンクもありません。書き出した MP3/FLAC がプレーヤーでタイトルなし・カバーなしに表示されるのは想定どおりの動作で、ファイル破損や隠れた設定ではありません。タグやカバーが必要な場合は、書き出し後に専用のタグ編集ツールで追加してください。
 
-実装の細部が二つあります：OGG comment header の vendor 文字列はエンコーダライブラリ名——ステレオは \texttt{remade\_ffmpeg\_rs}、モノラルは \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——で、ユーザーコメント一覧は空です。FLAC の metadata block は STREAMINFO 一つだけ（最後のブロックとしてマーク）で、他の metadata block はありません。
+実装の細部が二つあります：OGG comment header の vendor 文字列はエンコーダライブラリ名——ステレオは \texttt{remade\_ffmpeg\_rs}、モノラルは \texttt{remade\_ffmpeg\_rs (rff-codec-vorbis)}——で、ユーザーコメント一覧は空です。FLAC の metadata block は STREAMINFO 一つだけ（最後のブロックとしてマーク）で、他の metadata block はありません。 ステレオ経路の vendor は \texttt{rusty\_vorbis} ライブラリが書き込み、モノラル経路は本リポジトリが明示的に書き込みます（\texttt{crates/yeban-render/src/lossy.rs:288}）。
 \subsection{既定のファイル名・対応する拡張子の全体・書き出しメタデータ}
 
 \begin{itemize}
@@ -523,7 +523,7 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
 
 書き出しはここまでです。夜半は組版も印刷もしません。紙の譜面が必要なら、この MusicXML を外部の記譜ソフトに渡してください。
 
-\paragraph{歌詞は MusicXML に書かれない} 音符の \texttt{syllable} も \texttt{phonemes} もファイルに届きません。書き出した \texttt{<note>} に \texttt{<lyric>} 子要素は付かず、歌詞や音素を持つ音符ごとに損失トークン \texttt{note-lyrics-not-exported} を 1 件記録し（\texttt{crates/yeban-midi/src/musicxml\_export.rs:316}）、受領書に件数をまとめます。取り込み側も不完全です。MusicXML の解析は \texttt{<lyric>} を読まず、\texttt{plan.lyrics} は常にゼロ、ノートに \texttt{syllable} も付かないため、譜面の往復では歌詞が黙って失われます（取り込み件数は 0 で、破棄としても報告されません）。
+\paragraph{歌詞は MusicXML に書かれない} 音符の \texttt{syllable} も \texttt{phonemes} もファイルに届きません。書き出した \texttt{<note>} に \texttt{<lyric>} 子要素は付かず、歌詞や音素を持つ音符ごとに損失トークン \texttt{note-lyrics-not-exported} を 1 件記録し（\texttt{crates/yeban-midi/src/musicxml\_export.rs:344}）、受領書に件数をまとめます。取り込み側も不完全です。MusicXML の解析は \texttt{<lyric>} を読まず、\texttt{plan.lyrics} は常にゼロ、ノートに \texttt{syllable} も付かないため、譜面の往復では歌詞が黙って失われます（取り込み件数は 0 で、破棄としても報告されません）。
 
 ギターの運指と弦の指示は読み込まれません。MusicXML の \texttt{technical} 配下の \texttt{fingering}（運指）、\texttt{string}（弦番号）、\texttt{fret}（フレット）と \texttt{staff-tuning}（チューニング）は読み込み時に破棄され、音符の属性にはなりません。破棄された要素はスキップレシートに計上され、MCP の \texttt{ignoredElements}、コマンドラインの \texttt{skippedDetail}、画面の読み込み警告のいずれでも確認できます。MusicXML 書き出しも運指・弦・チューニングを書かないため、読み込みから書き出しへの往復ではこれらの記号は保持されません。音符自体にも運指や弦を注記できず、プロジェクトはそのような情報を保存しません。TAB 専用形式（Guitar Pro など）は読み込めず、楽譜の読み込みは MusicXML と \texttt{.mxl} のみです。
 
@@ -541,7 +541,7 @@ Logic 書き出しでは、夜半側のどの設定でも変えられない時�
 
 ALS 書き出しではセクションは名前と時間だけを持つ Locator になります。セクション色は書き出されず、対応損失表の項目としてだけ現れます。セクション色が Live に残ることは期待せず、Live 側で付け直してください。
 
-\paragraph{ALS のセクションは開始だけを持つ} 各セクションは Locator 1 つになり、\texttt{<Time>} には \texttt{start\_tick} だけが書かれ、\texttt{end\_tick} は書かれません——次のセクションの開始が前のセクションの終わりであり、書き出しはセクションごとに対応損失を 1 件記録します（「未対応: セクション区間の終点 —— Locator は開始のみ、N セクションの \texttt{end\_tick} は未書き出し」、\texttt{crates/yeban-render/src/als.rs:453}）。セクションの色も書かれません。Live の色整数エンコードに対応物がこのリポジトリにないため、色付きセクションごとに損失 1 件となり、Live で開き直すときは次の開始から区間を逆算し、配色を付け直す必要があります。
+\paragraph{ALS のセクションは開始だけを持つ} 各セクションは Locator 1 つになり、\texttt{<Time>} には \texttt{start\_tick} だけが書かれ、\texttt{end\_tick} は書かれません——次のセクションの開始が前のセクションの終わりであり、書き出しはセクションごとに対応損失を 1 件記録します（「未対応: セクション区間の終点 —— Locator は開始のみ、N セクションの \texttt{end\_tick} は未書き出し」、\texttt{crates/yeban-render/src/als.rs:506}）。セクションの色も書かれません。Live の色整数エンコードに対応物がこのリポジトリにないため、色付きセクションごとに損失 1 件となり、Live で開き直すときは次の開始から区間を逆算し、配色を付け直す必要があります。
 
 これらの実験的機能を使うには、リポジトリのビルド説明に従って再ビルドしてください。3 つの非既定機能名は次のとおりです。
 \begin{itemize}

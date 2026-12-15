@@ -43,10 +43,6 @@ pub enum ExportContainer {
     Mp3,
     /// Ogg Vorbis（quality 4.0）。
     Ogg,
-    /// 无损 FLAC（16/24-bit PCM，RFC 9639；32f 响亮拒绝，确定性舍入不抖动）。
-
-    /// 无损 FLAC（仅 16/24-bit PCM，RFC 9639；32f 在入口响亮拒绝，绝不降位深）。
-
     /// 无损 FLAC（16/24-bit PCM，RFC 9639；32f 组合被响亮拒绝，见 [`ensure_bit_depth_supported`]）。
     Flac,
 }
