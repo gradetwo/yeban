@@ -73,10 +73,10 @@
 | `setAuthor` | `author`（string） | —（无） | 拒绝 |
 | `setTitle` | `title`（string，长度 0–200） | —（无） | 拒绝 |
 | `setLyrics` | —（无） | `lines`（array）、`lrcText`（string） | 拒绝 |
-| `setTimeSignature` | `timeSignature`（string） | —（无） | 拒绝 |
+| `setTimeSignature` | `timeSignature`（string\|object） | —（无） | 拒绝 |
 | `setKeySignature` | `keySignature`（object\|null） | —（无） | 拒绝 |
 | `setTempoPoint` | `tick`（integer，≥1）、`bpm`（number\|null，20–999） | —（无） | 拒绝 |
-| `setTimeSignaturePoint` | `tick`（integer，≥1）、`timeSignature`（string\|null） | —（无） | 拒绝 |
+| `setTimeSignaturePoint` | `tick`（integer，≥1）、`timeSignature`（string\|object\|null） | —（无） | 拒绝 |
 | `setAutomationLane` | `lane`（object） | —（无） | 接受 |
 | `removeAutomationPoint` | `point`（object） | —（无） | 拒绝 |
 | `removeClip` | —（无） | —（无） | 拒绝 |

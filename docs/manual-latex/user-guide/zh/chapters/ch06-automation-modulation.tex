@@ -215,7 +215,7 @@ MPE 区是固定区：主通道 0、成员通道 1--15 写死，没有区配置�
   \item \textbf{只有四种连续曲线}：线性、指数、对数、S 型，缺省线性；没有阶梯（Hold）或保持曲线。需要近似「保持到下一个点」，就在同一 tick 放两个点，用前一个点的值撑住。
   \item \textbf{单位随目标而定}：音量与发送增益是 dB，声相是双极值，宏是归一化值，设备参数与 MIDI CC 是原生值，不做换算。
   \item \textbf{同一 tick 上有多个点}：求值按 (tick, id) 升序排序后取最前一点，所以首个 tick 之前显示的是该点的值；同 tick 多点时，首点之前与首点处可能不同，会看到一次跳变。同 tick 以 id 最小者为准，不取最大者。
-  \item \textbf{速度与拍号不是自动化目标}：六类目标里没有 Tempo（也没有拍号），变速走 \texttt{tempo\_map}——tick $\to$ BPM 的阶梯点，速度在两点之间恒定；这份阶梯点没有界面编辑器，MCP 与命令行也没有设点命令，只能由 MIDI 导入写入或手改工程文件，详见第~\ref{ch:projects}~章。
+  \item \textbf{速度与拍号不是自动化目标}：六类目标里没有 Tempo（也没有拍号），变速走 \texttt{tempo\_map}——tick $\to$ BPM 的阶梯点，速度在两点之间恒定；这份阶梯点没有界面编辑器，写入路三条：MCP 的 \texttt{setTempoPoint}、MIDI 导入与 Logic 导入（命令行 \texttt{--apply-ops} 与 MCP 共用解析器，亦可写设点），详见第~\ref{ch:projects}~章。
   \item \textbf{片段淡化只有长度，没有形状可选}：音频摆放只存 \texttt{fade\_in\_ticks} 与 \texttt{fade\_out\_ticks} 两个长度（单位 tick），增益曲线恒为等功率 $\sqrt{t}$（淡出用剩余比例开方），没有线性/对数/指数之选，也没有逐段曲线；长度与拒绝条件见第~\ref{ch:tracks-clips}~章。
 \end{itemize}
 \section{帮助主题映射}

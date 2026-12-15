@@ -19,6 +19,31 @@ use crate::domain::notes::{
     TRACK_KINDS,
 };
 use crate::effect_params;
+use crate::tools::ToolSpec;
+
+/// `timeSignature` 实参形状：与 `yeban_open_project` 同一份单定义
+/// （`ToolSpec::time_signature_schema`，文本形与对象形等价），只换本 op 的
+/// 说明；映射点 op 另接受 `null`（删点）。
+fn time_signature_op_schema(description: &str, nullable: bool) -> Value {
+    let mut schema = ToolSpec::time_signature_schema();
+    let object = schema
+        .as_object_mut()
+        .expect("time_signature_schema is an object");
+    object.insert(
+        "description".to_owned(),
+        Value::String(description.to_owned()),
+    );
+    if nullable {
+        object.insert("type".to_owned(), json!(["string", "object", "null"]));
+        if let Some(any_of) = object.get_mut("anyOf").and_then(Value::as_array_mut) {
+            any_of.push(json!({
+                "type": "null",
+                "description": "删除该映射点（点不存在 ⇒ `timeSignaturePointNotFound`）",
+            }));
+        }
+    }
+    schema
+}
 
 /// 一个 op 分支：判别键 + 必填集 + 属性 + （可选）封闭性。
 fn op(kind: &str, description: &str, required: &[&str], properties: Value, closed: bool) -> Value {
@@ -1220,14 +1245,14 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setTimeSignature",
-                "写工程拍号（顶层 `time_signature`；同一份 `\"N/D\"` 文本与 `yeban_open_project` 的 `timeSignature` 逐字同词同义，值域由模型 `TimeSignature::validate` 判）",
+                "写工程拍号（顶层 `time_signature`；与 `yeban_open_project` 的 `timeSignature` 同词同义，文本形与对象形等价，值域由模型 `TimeSignature::validate` 判）",
                 &["kind", "timeSignature"],
                 json!({
                     "kind": kind("setTimeSignature"),
-                    "timeSignature": {
-                        "type": "string",
-                        "description": "新拍号 \"N/D\" 文本（例 \"3/4\"、\"6/8\"）。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
-                    },
+                    "timeSignature": time_signature_op_schema(
+                        "新拍号：\"N/D\" 文本（例 \"3/4\"、\"6/8\"）或对象 {\"numerator\":3,\"denominator\":4}，两形等价。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
+                        false,
+                    ),
                 }),
                 true,
             ),
@@ -1280,7 +1305,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "setTimeSignaturePoint",
-                "写 `time_signature_map` 里一个拍号映射点（`tick` ≥ 1；`timeSignature` 为 `null` = 删除该点；`\"N/D\"` 文本与 `setTimeSignature` 逐字同词同义，值域由模型 `TimeSignature::validate` 判）",
+                "写 `time_signature_map` 里一个拍号映射点（`tick` ≥ 1；`timeSignature` 为 `null` = 删除该点；与 `setTimeSignature` 同词同义，文本形与对象形等价，值域由模型 `TimeSignature::validate` 判）",
                 &["kind", "tick", "timeSignature"],
                 json!({
                     "kind": kind("setTimeSignaturePoint"),
@@ -1289,10 +1314,10 @@ pub fn ops_items() -> Value {
                         "minimum": 1,
                         "description": "映射点 tick（≥ 1）。tick 0 的拍号是顶层 `project.time_signature`，归 `setTimeSignature` ⇒ `tempoMapZeroTick`",
                     },
-                    "timeSignature": {
-                        "type": ["string", "null"],
-                        "description": "新拍号 \"N/D\" 文本（例 \"3/4\"、\"6/8\"）或 `null` = 删除该映射点（点不存在 ⇒ `timeSignaturePointNotFound`）。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
-                    },
+                    "timeSignature": time_signature_op_schema(
+                        "新拍号：\"N/D\" 文本（例 \"3/4\"、\"6/8\"）或对象 {\"numerator\":3,\"denominator\":4}，两形等价；或 `null` = 删除该映射点（点不存在 ⇒ `timeSignaturePointNotFound`）。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
+                        true,
+                    ),
                 }),
                 true,
             ),
@@ -1660,4 +1685,40 @@ pub fn placement_schema() -> Value {
         ));
     }
     json!({ "oneOf": branches })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T-FIX-2019888 F5: both time-signature ops register the object form the
+    /// parser accepts, not string only; the point op also keeps `null`.
+    #[test]
+    fn time_signature_ops_register_object_form() {
+        let items = ops_items();
+        let branches = items["oneOf"].as_array().expect("oneOf branches");
+        for (kind_name, nullable) in [("setTimeSignature", false), ("setTimeSignaturePoint", true)]
+        {
+            let branch = branches
+                .iter()
+                .find(|branch| branch["properties"]["kind"]["const"] == kind_name)
+                .unwrap_or_else(|| panic!("missing {kind_name} branch"));
+            let schema = &branch["properties"]["timeSignature"];
+            let types: Vec<&str> = schema["type"]
+                .as_array()
+                .expect("type list")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            assert!(types.contains(&"string"), "{kind_name}: {types:?}");
+            assert!(types.contains(&"object"), "{kind_name}: {types:?}");
+            assert_eq!(types.contains(&"null"), nullable, "{kind_name}: {types:?}");
+            let any_of = schema["anyOf"].as_array().expect("anyOf branches");
+            assert!(
+                any_of.iter().any(|branch| branch["type"] == "object"
+                    && branch["required"] == json!(["numerator", "denominator"])),
+                "{kind_name}: object branch with numerator/denominator required"
+            );
+        }
+    }
 }

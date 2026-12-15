@@ -212,7 +212,7 @@ Yeban의 DSP 코어는 \textbf{글로벌 LFO}(저주파 발진기\index{발진�
   \item \textbf{연속 곡선은 네 가지뿐}: 선형, 지수, 로그, S자이며 기본은 선형입니다. 계단(홀드) 곡선은 없습니다. 「다음 점까지 유지」에 가깝게 하려면 같은 tick에 점 두 개를 두어 앞 값을 버티게 합니다.
   \item \textbf{단위는 대상에 따름}: 음량과 센드 게인은 dB, 팬은 양극값, 매크로는 정규화 값, 장치 파라미터와 MIDI CC는 원시 값이며 환산하지 않습니다.
   \item \textbf{같은 tick에 점이 여러 개}: (tick, id) 오름차순으로 정렬해 맨 앞 점을 쓰므로 첫 tick 이전에는 그 점의 값이 보입니다. tick이 같으면 첫 tick 이전과 첫 tick 지점의 값이 달라져 계단처럼 보일 수 있습니다. 같은 tick에서는 id가 가장 작은 점이 이기고 가장 큰 점이 아닙니다.
-  \item \textbf{템포와 박자는 오토메이션 대상이 아닙니다}: 여섯 대상에 Tempo(와 박자)는 없습니다. 템포 변화는 \texttt{tempo\_map}, 즉 tick $\to$ BPM 계단형 점으로 처리하며 두 점 사이는 일정합니다. 이 계단에는 화면 편집기도, MCP나 CLI의 점 설정 명령도 없고 MIDI 가져오기나 프로젝트 파일 직접 편집으로만 쓸 수 있습니다. 자세한 내용은 제~\ref{ch:projects}~장을 보십시오.
+  \item \textbf{템포와 박자는 오토메이션 대상이 아닙니다}: 여섯 대상에 Tempo(와 박자)는 없습니다. 템포 변화는 \texttt{tempo\_map}, 즉 tick $\to$ BPM 계단형 점으로 처리하며 두 점 사이는 일정합니다. 이 계단에는 화면 편집기가 없고 기록 경로는 세 가지입니다. MCP의 \texttt{setTempoPoint}, MIDI 가져오기, Logic 가져오기입니다(CLI \texttt{--apply-ops}는 MCP와 파서를 공유해 지점도 쓸 수 있습니다). 자세한 내용은 제~\ref{ch:projects}~장을 보십시오.
   \item \textbf{클립 페이드는 길이만 있고 모양은 고를 수 없습니다}: 오디오 배치는 \texttt{fade\_in\_ticks}와 \texttt{fade\_out\_ticks} 두 길이(tick 단위)만 저장하고, 게인 곡선은 항상 등출력 $\sqrt{t}$(페이드아웃은 남은 비율의 제곱근)입니다. 선형·로그·지수 선택도, 구간별 곡선도 없습니다. 길이와 거부 조건은 제~\ref{ch:tracks-clips}~장에 있습니다.
 \end{itemize}
 \section{도움말 주제 매핑}

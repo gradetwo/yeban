@@ -355,7 +355,7 @@ TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|stat
 
 工程在 tick 0 用顶层拍号，tick $>0$ 的 \texttt{time\_signature\_map} 点从该 tick 起
 改拍号。小节线与时间码逐段读 \texttt{BarGrid}，所以 4/4 转 3/4 后，变化点之后的小节
-长度与时间码按新拍号算。但顶部拍号读数与钢琴卷帘的拍号标签只显示顶层值；变拍有四条写入路：走带栏拍号读数点击编辑（改的是顶层拍号，整条时间线按新拍号重排，下一条小节线补的同值点不产生分段；只想从某小节起变拍，用 MCP \texttt{setTimeSignaturePoint}，它不改顶层）、MCP 的 \texttt{setTimeSignature}（改顶层拍号）与 \texttt{setTimeSignaturePoint}（改拍号映射点）、MIDI 导入（只在没有段落、音符、音频与自动化点的工程里采纳拍号点，有内容的工程整类丢弃；值域外拍号（分子 $>32$ 或分母不在 1/2/4/8/16/32）即使在这种工程里也不采纳，整类丢弃并留下原因）与 Logic 导入。
+长度与时间码按新拍号算。但顶部拍号读数与钢琴卷帘的拍号标签只显示顶层值；变拍有六条写入路：走带栏拍号读数点击编辑（改的是顶层拍号，整条时间线按新拍号重排，下一条小节线补的同值点不产生分段；只想从某小节起变拍，用 MCP \texttt{setTimeSignaturePoint}，它不改顶层）、MCP 的 \texttt{setTimeSignature}（改顶层拍号）与 \texttt{setTimeSignaturePoint}（改拍号映射点）、MIDI 导入（只在没有段落、音符、音频与自动化点的工程里采纳拍号点，有内容的工程整类丢弃；值域外拍号（分子 $>32$ 或分母不在 1/2/4/8/16/32）即使在这种工程里也不采纳，整类丢弃并留下原因）、Logic 导入、MusicXML 导入（拍号只在空工程采纳，非空工程保留原拍号并记损耗）与命令行 \texttt{--apply-ops}（与 MCP 共用解析器，可写 \texttt{setTimeSignature} 与 \texttt{setTimeSignaturePoint}）。
 
 MCP 的 \texttt{setTimeSignaturePoint} 可以落在任意 tick $\ge$ 1：变化点不在小节线上时会截短前一小节；截短的小节里不存在的位置，时间码拒绝读数。
 变拍不改音频时值与片段长度，也不移动已有音符或片段。全曲总览的音符拍轴仍按顶层

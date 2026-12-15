@@ -8914,15 +8914,54 @@
                   },
                   {
                     "additionalProperties": false,
-                    "description": "写工程拍号（顶层 `time_signature`；同一份 `\"N/D\"` 文本与 `yeban_open_project` 的 `timeSignature` 逐字同词同义，值域由模型 `TimeSignature::validate` 判） ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
+                    "description": "写工程拍号（顶层 `time_signature`；与 `yeban_open_project` 的 `timeSignature` 同词同义，文本形与对象形等价，值域由模型 `TimeSignature::validate` 判） ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
                     "properties": {
                       "kind": {
                         "const": "setTimeSignature"
                       },
                       "timeSignature": {
-                        "description": "新拍号 \"N/D\" 文本（例 \"3/4\"、\"6/8\"）。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
-                        "type": "string"
-                      }
+                          "anyOf": [
+                            {
+                              "description": "写侧文本形：\"N/D\"（例 \"3/4\"、\"6/8\"）；值域由 TimeSignature::validate 判决",
+                              "pattern": "^[0-9]+/[0-9]+$",
+                              "type": "string"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "description": "写侧对象形 = yeban_query_project 的回读形状，可原样写回",
+                              "properties": {
+                                "denominator": {
+                                  "description": "分母 ∈ {1,2,4,8,16,32}",
+                                  "enum": [
+                                    1,
+                                    2,
+                                    4,
+                                    8,
+                                    16,
+                                    32
+                                  ],
+                                  "type": "integer"
+                                },
+                                "numerator": {
+                                  "description": "分子 1..=32",
+                                  "maximum": 32,
+                                  "minimum": 1,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "numerator",
+                                "denominator"
+                              ],
+                              "type": "object"
+                            }
+                          ],
+                          "description": "新拍号：\"N/D\" 文本（例 \"3/4\"、\"6/8\"）或对象 {\"numerator\":3,\"denominator\":4}，两形等价。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
+                          "type": [
+                            "string",
+                            "object"
+                          ]
+                        }
                     },
                     "required": [
                       "kind",
@@ -9011,7 +9050,7 @@
                   },
                   {
                     "additionalProperties": false,
-                    "description": "写 `time_signature_map` 里一个拍号映射点（`tick` ≥ 1；`timeSignature` 为 `null` = 删除该点；`\"N/D\"` 文本与 `setTimeSignature` 逐字同词同义，值域由模型 `TimeSignature::validate` 判） ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
+                    "description": "写 `time_signature_map` 里一个拍号映射点（`tick` ≥ 1；`timeSignature` 为 `null` = 删除该点；与 `setTimeSignature` 同词同义，文本形与对象形等价，值域由模型 `TimeSignature::validate` 判） ⭐ 顶层 `clipId`: **不读**（省略 = 占位；给了 = 接受但忽略，不解析、不查片段池）",
                     "properties": {
                       "kind": {
                         "const": "setTimeSignaturePoint"
@@ -9022,12 +9061,53 @@
                         "type": "integer"
                       },
                       "timeSignature": {
-                        "description": "新拍号 \"N/D\" 文本（例 \"3/4\"、\"6/8\"）或 `null` = 删除该映射点（点不存在 ⇒ `timeSignaturePointNotFound`）。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      }
+                          "anyOf": [
+                            {
+                              "description": "写侧文本形：\"N/D\"（例 \"3/4\"、\"6/8\"）；值域由 TimeSignature::validate 判决",
+                              "pattern": "^[0-9]+/[0-9]+$",
+                              "type": "string"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "description": "写侧对象形 = yeban_query_project 的回读形状，可原样写回",
+                              "properties": {
+                                "denominator": {
+                                  "description": "分母 ∈ {1,2,4,8,16,32}",
+                                  "enum": [
+                                    1,
+                                    2,
+                                    4,
+                                    8,
+                                    16,
+                                    32
+                                  ],
+                                  "type": "integer"
+                                },
+                                "numerator": {
+                                  "description": "分子 1..=32",
+                                  "maximum": 32,
+                                  "minimum": 1,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "numerator",
+                                "denominator"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "description": "删除该映射点（点不存在 ⇒ `timeSignaturePointNotFound`）",
+                              "type": "null"
+                            }
+                          ],
+                          "description": "新拍号：\"N/D\" 文本（例 \"3/4\"、\"6/8\"）或对象 {\"numerator\":3,\"denominator\":4}，两形等价；或 `null` = 删除该映射点（点不存在 ⇒ `timeSignaturePointNotFound`）。形状错误 ⇒ `INVALID_PARAMETER_RANGE`；取值越界 ⇒ `OUT_OF_RANGE`。⛔ 这里不复制值域表：判定它的唯一入口是模型 `TimeSignature::validate`",
+                          "type": [
+                            "string",
+                            "object",
+                            "null"
+                          ]
+                        }
                     },
                     "required": [
                       "kind",
