@@ -63,7 +63,7 @@ Die folgenden Tasten stammen aus der Richtlinientabelle SHORTCUTS und den UI-dir
 \subsection{Arrangieren und Clips bearbeiten}
 
 \begin{description}
-  \item[Space] Wiedergabe/Pause; Shift+Leertaste wie Leertaste (Fortsetzen ab Cursor nicht separat implementiert).
+  \item[Space] Wiedergabe/Pause; Shift+Leertaste wie Leertaste (Fortsetzen ab Cursor nicht separat implementiert). Am Inhaltsende erneute Wiedergabe ab 0; Doppelpressen innerhalb von 500ms geht auf 0 zurück und bleibt gestoppt; sonst bleibt die Position.
   \item[Enter] Zum Anfang zurückkehren; C Wechsel der Wiedergabeschleife.
   \item[Cmd/Ctrl+Alt+N] Metronom ein-/ausschalten.
   \item[Cmd/Ctrl+T] Ausgewählten Clip am Playhead\index{Playhead} teilen.
@@ -231,7 +231,7 @@ Befehls-ID & Name & Kategorie & Kurzbefehl \\
 \texttt{redo-step} & Wiederholen (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & Noten quantisieren (Quantize)... & Edit & --- \\
 \texttt{open-humanize} & Noten humanisieren... & Edit & --- \\
-\texttt{transport-play} & Wiedergabe / Pause (Space) & Transport & Space \\
+\texttt{transport-play} & Wiedergabe / Pause (Space) (Wiederholung am Ende; 500ms Doppelpressen auf null) & Transport & Space \\
 \texttt{transport-stop} & Stopp & Transport & --- \\
 \texttt{transport-loop} & Schleife umschalten (C) & Transport & C \\
 \texttt{transport-metronome} & Metronom ein/aus (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\

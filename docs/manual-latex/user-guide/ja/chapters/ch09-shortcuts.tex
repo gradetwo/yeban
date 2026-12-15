@@ -63,7 +63,7 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 \subsection{アレンジとクリップ編集}
 
 \begin{description}
-  \item[Space] 再生／一時停止；Shift+Space は Space と同じ（カーソル位置からの再開は独立して実装されていない）。
+  \item[Space] 再生／一時停止；Shift+Space は Space と同じ（カーソル位置からの再開は独立して実装されていない）。 内容末端では 0 から再生し直し、500ms 以内の二度押しは 0 に戻って停止したまま、それ以外は位置を保持します。
   \item[Enter] 先頭へ戻る；C ループ再生のオン／オフ。
   \item[Cmd/Ctrl+Alt+N] メトロノームのオン／オフ。
   \item[Cmd/Ctrl+T] 選択中のクリップを再生ヘッド\index{再生ヘッド (playhead)}位置で分割。
@@ -232,7 +232,7 @@ macOS では F1--F10 は既定で明るさ・音量などのシステムキー�
 \texttt{redo-step} & やり直し (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & ノートをクオンタイズ (Quantize)... & Edit & --- \\
 \texttt{open-humanize} & ノートをヒューマナイズ... & Edit & --- \\
-\texttt{transport-play} & 再生／一時停止 (Space) & Transport & Space \\
+\texttt{transport-play} & 再生／一時停止 (Space)（末端で再生し直し；500ms 二度押しでゼロへ） & Transport & Space \\
 \texttt{transport-stop} & 停止 & Transport & --- \\
 \texttt{transport-loop} & ループ再生切替 (C) & Transport & C \\
 \texttt{transport-metronome} & メトロノームのオン/オフ (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\

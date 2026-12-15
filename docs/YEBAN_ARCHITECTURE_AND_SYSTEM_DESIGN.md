@@ -352,6 +352,8 @@ pub struct YebanProjectV1 {
 全曲总览面板中的段落点击是「期望等级」循环（会话态，None → 1 → … → 5 → None），不定位、
 不设循环、不写工程。走带菜单的「跳转到循环起点」把播放头移到循环区间起点。
 
+走带键位语义（`crates/yeban-app/src/host/devices_transport.rs` 的 `head_command_at_end`）：Space 运行中停住保位；非运行且播放头在内容末端（`at_end`）从 0 重播；距上次 Space 停住不超过 `HEAD_DOUBLE_TAP_WINDOW`（500ms，含边界）回 0 且仍停住；其余起播，Shift+Space 同效。显式 Stop（同文件 `on_stop`）除停止回 0 外还经 `reset_horizontal_view_to_start` 把编曲区横向视图拉回起点。标尺定位（同文件 `on_ruler_seek`）在工程含变拍且拍号图无效时响亮拒绝并提示，播放头不动；跳转到循环起点（同文件 `on_jump_to_loop_start`）在循环区间不合法时响亮拒绝并提示先设区间。
+
 多遍 take 组（`take_groups`）以摆放 id 为键、每摆放至多一组，随工程持久化
 （空表不写出）：`TakeGroup` 是候选集合，`takes` 列片段池（`clip_pool`）中的
 音频片段条目，`active_take` 为当前激活下标，`comp_regions`（`CompRegion`）是

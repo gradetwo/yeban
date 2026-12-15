@@ -65,7 +65,7 @@
 \subsection{Аранжировка и редактирование клипов}
 
 \begin{description}
-  \item[Space] Воспроизведение/пауза; Shift+Space — то же, что Space (продолжение с курсора отдельно не реализовано).
+  \item[Space] Воспроизведение/пауза; Shift+Space — то же, что Space (продолжение с курсора отдельно не реализовано). В конце содержимого воспроизведение с 0; двойное нажатие в пределах 500ms возвращает к 0 и остаётся остановленным; в остальных случаях позиция сохраняется.
   \item[Enter] Вернуться к началу; C — переключить циклическое воспроизведение.
   \item[Cmd/Ctrl+Alt+N] Включить/выключить метроном.
   \item[Cmd/Ctrl+T] Разделить выбранный клип на позиции курсора воспроизведения\index{курсор}.
@@ -234,7 +234,7 @@ Id команды & Название & Категория & Сочетание \
 \texttt{redo-step} & Вернуть (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & Квантование нот (Quantize)... & Edit & --- \\
 \texttt{open-humanize} & Хуманизация нот... & Edit & --- \\
-\texttt{transport-play} & Воспроизведение / Пауза (Space) & Transport & Space \\
+\texttt{transport-play} & Воспроизведение / Пауза (Space) (повтор в конце; двойное нажатие 500ms к нулю) & Transport & Space \\
 \texttt{transport-stop} & Стоп & Transport & --- \\
 \texttt{transport-loop} & Повтор воспроизведения (C) & Transport & C \\
 \texttt{transport-metronome} & Включить/выключить метроном (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\

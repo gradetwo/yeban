@@ -48,7 +48,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \subsection{편곡 및 클립 편집}
 
 \begin{description}
-  \item[Space] 재생/일시정지. Shift+Space는 Space와 동일하다(커서 위치에서 이어서 재생하는 기능은 별도로 구현되지 않음).
+  \item[Space] 재생/일시정지. Shift+Space는 Space와 동일하다(커서 위치에서 이어서 재생하는 기능은 별도로 구현되지 않음). 내용 끝에서는 0부터 다시 재생하고, 500ms 이내 두 번 누르면 0으로 돌아가 정지 상태를 유지하며, 그 외에는 위치를 유지합니다.
   \item[Enter] 시작 지점으로 돌아간다. C는 구간 반복(Cycle) 재생을 전환한다.
   \item[Cmd/Ctrl+Alt+N] 메트로놈을 켜거나 끈다.
   \item[Cmd/Ctrl+T] 선택한 클립을 재생 헤드\index{재생 헤드 위치에서 나누기 (split at playhead)} 위치에서 분할한다.
@@ -216,7 +216,7 @@ macOS에서 F1--F10은 기본적으로 밝기·음량 등 시스템 키입니다
 \texttt{redo-step} & 다시 실행 (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & 노트 퀀타이즈 (Quantize)... & Edit & --- \\
 \texttt{open-humanize} & 노트 휴머나이즈... & Edit & --- \\
-\texttt{transport-play} & 재생 / 일시 정지 (Space) & Transport & Space \\
+\texttt{transport-play} & 재생 / 일시 정지 (Space) (끝에서 다시 재생; 500ms 두 번 눌러 0으로) & Transport & Space \\
 \texttt{transport-stop} & 정지 & Transport & --- \\
 \texttt{transport-loop} & 반복 재생 전환 (C) & Transport & C \\
 \texttt{transport-metronome} & 메트로놈 켜기/끄기 (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\

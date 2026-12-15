@@ -61,7 +61,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。\texttt{input.rs} 的 \
 \subsection{编排与编辑片段}
 
 \begin{description}
-  \item[Space] 播放 / 暂停；Shift+Space 与 Space 同效（从光标处续播未独立实现）。
+  \item[Space] 播放 / 暂停；Shift+Space 与 Space 同效（从光标处续播未独立实现）。 播放头在内容末端时从 0 重播；500ms 内双按回 0 且仍停住；其余情形保位。
   \item[Enter] 回到起点；C 循环播放开关。
   \item[Cmd/Ctrl+Alt+N] 节拍器开关。
   \item[Cmd/Ctrl+T] 在播放头\index{在播放头处切分 (split at playhead)}处切分选中的剪辑。
@@ -229,7 +229,7 @@ macOS 上的 \texttt{Cmd+S}，是同一条规范键位。\texttt{input.rs} 的 \
 \texttt{redo-step} & 重做 (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & 音符量化 (Quantize)... & Edit & --- \\
 \texttt{open-humanize} & 音符人性化 (Humanize)... & Edit & --- \\
-\texttt{transport-play} & 播放 / 暂停 (Space) & Transport & Space \\
+\texttt{transport-play} & 播放 / 暂停 (Space)（末端重播；500ms 双按回零） & Transport & Space \\
 \texttt{transport-stop} & 停止播放 & Transport & --- \\
 \texttt{transport-loop} & 循环播放开关 (C) & Transport & C \\
 \texttt{transport-metronome} & 节拍器开关 (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\

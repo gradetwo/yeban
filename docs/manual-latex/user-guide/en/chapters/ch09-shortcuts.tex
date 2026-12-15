@@ -65,7 +65,7 @@ The main-window Tab chain contains only track heads and text boxes: the track he
 \subsection{Arranging and editing clips}
 
 \begin{description}
-  \item[Space] Play/pause; Shift+Space behaves like Space (resume from cursor is not independently implemented).
+  \item[Space] Play/pause; Shift+Space behaves like Space (resume from cursor is not independently implemented). At the content end it replays from 0; a double press within 500ms returns to 0 and stays stopped; otherwise the position is kept.
   \item[Enter] Return to start; C cycle playback toggle.
   \item[Cmd/Ctrl+Alt+N] Metronome on/off.
   \item[Cmd/Ctrl+T] Split selected clip at the playhead\index{playhead}.
@@ -240,7 +240,7 @@ Command id & Name & Category & Shortcut \\
 \texttt{redo-step} & Redo (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & Quantize Notes (Quantize)... & Edit & --- \\
 \texttt{open-humanize} & Humanize Notes... & Edit & --- \\
-\texttt{transport-play} & Play / Pause (Space) & Transport & Space \\
+\texttt{transport-play} & Play / Pause (Space) (replay at end; 500ms double-press to zero) & Transport & Space \\
 \texttt{transport-stop} & Stop & Transport & --- \\
 \texttt{transport-loop} & Toggle Loop (C) & Transport & C \\
 \texttt{transport-metronome} & Metronome toggle (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\

@@ -4916,7 +4916,9 @@ pub fn modifier_combinations() -> [Modifiers; 8] {
     out
 }
 
-/// **解析表的键位普查**：把每一种「键 × 修饰位 × 焦点 × 合成态」都真的过一遍
+/// **解析表的键位普查**：把每一种「键 × 修饰位 × 焦点 × 合成态」都真的过一遍。
+/// 判据 `t2019500_tests::every_shortcut_row_declared_action_matches_parser_census`
+/// 以它为普查来源，锁住策略表每行声明动作与解析结果一致（T-FIX-2019938）。
 #[must_use]
 pub fn parser_census() -> Vec<(PhysicalKey, Modifiers, Resolution)> {
     let mut out: Vec<(PhysicalKey, Modifiers, Resolution)> = Vec::new();
@@ -7193,7 +7195,7 @@ mod t2019500_tests {
     //! 审计 252 / 裁决 5078：策略表的**冲突判据**（此前 `shortcut_aliases()` 与
     //! `canonical_modifiers()` 全仓零调用点，表改了无人发现）。
     use super::*;
-    use crate::input::InputContext;
+    use crate::input::{InputContext, LogicalKey};
 
     /// 已知同格的显式豁免：`(键, 归一修饰, 理由)`。⛔ 只放**已登记**的同格，
     /// 新增一行必须写清为什么同格合法，不得静默放宽。
@@ -7201,24 +7203,84 @@ mod t2019500_tests {
 
     #[test]
     fn every_shortcut_cell_is_unique_under_canonical_modifiers() {
-        let mut seen: Vec<(PhysicalKey, (bool, bool, bool), &'static str)> = Vec::new();
-        for row in shortcut_rows() {
-            let cell = (row.key, canonical_modifiers(row.modifiers));
-            if let Some((_, _, other)) = seen
-                .iter()
-                .find(|(key, canon, _)| *key == cell.0 && *canon == cell.1)
-            {
-                let exempt = KNOWN_SAME_CELL
-                    .iter()
-                    .any(|(key, canon, _)| *key == cell.0 && *canon == cell.1);
+        // 同格在**逻辑键**空间普查（T-FIX-2019938）：策略表行经
+        // `PhysicalKey::logical`，界面层直达键经 `LogicalKey::from_text`
+        // （`F4` 无逻辑变体 ⇒ `None` 格：解析表里没有这一格、与策略表不可能
+        // 同格；第二个 `None` 界面键会在这里撞格响亮失败，逼人先给它
+        // 逻辑变体再登记）。修饰位归一共用 `canonical_modifiers` 单定义。
+        type Cell = (Option<LogicalKey>, (bool, bool, bool));
+        fn claim_cell(
+            seen: &mut Vec<(Cell, &'static str)>,
+            cell: Cell,
+            label: &'static str,
+            exempt: bool,
+        ) {
+            if let Some((_, other)) = seen.iter().find(|(seen_cell, _)| *seen_cell == cell) {
                 assert!(
                     exempt,
-                    "同一格两种动作未登记：{:?} {:?} → 「{}」与「{}」",
-                    row.key, row.modifiers, other, row.label
+                    "同一格两种动作未登记：{cell:?} → 「{other}」与「{label}」"
                 );
             } else {
-                seen.push((cell.0, cell.1, row.label));
+                seen.push((cell, label));
             }
+        }
+        let mut seen: Vec<(Cell, &'static str)> = Vec::new();
+        // 界面层直达键先占格（裸键 + Shift 同按格），策略表行不得撞上。
+        for row in ui_shortcut_rows() {
+            let key = LogicalKey::from_text(row.text);
+            claim_cell(
+                &mut seen,
+                (key, canonical_modifiers(row.modifiers)),
+                row.label,
+                false,
+            );
+            if row.shift_also_fires {
+                let shifted = Modifiers {
+                    shift: true,
+                    ..row.modifiers
+                };
+                claim_cell(
+                    &mut seen,
+                    (key, canonical_modifiers(shifted)),
+                    row.label,
+                    false,
+                );
+            }
+        }
+        for row in shortcut_rows() {
+            let exempt = KNOWN_SAME_CELL.iter().any(|(key, canon, _)| {
+                *key == row.key && *canon == canonical_modifiers(row.modifiers)
+            });
+            claim_cell(
+                &mut seen,
+                (Some(row.key.logical()), canonical_modifiers(row.modifiers)),
+                row.label,
+                exempt,
+            );
+        }
+    }
+
+    #[test]
+    fn every_shortcut_row_declared_action_matches_parser_census() {
+        // 声明⇄解析锁（T-FIX-2019938）：策略表每行声明的动作必须真的被
+        // 解析器在该格给出。普查来源是 `parser_census` 单定义（全键 ×
+        // 修饰 × 焦点 × 合成态真过一遍），不复制解析逻辑；行 `action`
+        // 写错（哪怕宿主认那个动作）在这里红。
+        let census = parser_census();
+        assert!(!census.is_empty(), "解析普查不得为空");
+        for row in shortcut_rows() {
+            assert!(
+                census.iter().any(|(key, modifiers, resolution)| {
+                    *key == row.key
+                        && *modifiers == row.modifiers
+                        && *resolution == crate::input::Resolution::Action(row.action)
+                }),
+                "「{}」声明动作 {:?} 在解析普查里没有对应格（键 {:?} 修饰 {:?}）",
+                row.label,
+                row.action,
+                row.key,
+                row.modifiers
+            );
         }
     }
 

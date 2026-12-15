@@ -65,7 +65,7 @@ Las teclas siguientes proceden de la tabla de política SHORTCUTS y de las tecla
 \subsection{Arreglar y editar clips}
 
 \begin{description}
-  \item[Space] Reproducir/pausar; Shift+Space igual que Space (la reanudación desde el cursor no está implementada por separado).
+  \item[Space] Reproducir/pausar; Shift+Space igual que Space (la reanudación desde el cursor no está implementada por separado). Al final del contenido reproduce desde 0; doble pulsación dentro de 500ms vuelve a 0 y sigue detenido; en los demás casos se conserva la posición.
   \item[Enter] Volver al inicio; C conmutador de reproducción en ciclo.
   \item[Cmd/Ctrl+Alt+N] Activar/desactivar el metrónomo.
   \item[Cmd/Ctrl+T] Dividir el clip seleccionado en el cabezal de reproducción\index{dividir en el cabezal (split at playhead)}.
@@ -233,7 +233,7 @@ Id de comando & Nombre & Categoría & Atajo \\
 \texttt{redo-step} & Rehacer (Cmd/Ctrl+Shift+Z) & Edit & Cmd/Ctrl+Shift+Z \\
 \texttt{open-quantize} & Cuantizar notas (Quantize)... & Edit & --- \\
 \texttt{open-humanize} & Humanizar notas... & Edit & --- \\
-\texttt{transport-play} & Reproducir / Pausa (Space) & Transport & Space \\
+\texttt{transport-play} & Reproducir / Pausa (Space) (reproducir al final; doble pulsación de 500ms a cero) & Transport & Space \\
 \texttt{transport-stop} & Detener & Transport & --- \\
 \texttt{transport-loop} & Activar bucle (C) & Transport & C \\
 \texttt{transport-metronome} & Activar/desactivar metrónomo (Cmd/Ctrl+Alt+N) & Transport & Cmd/Ctrl+Alt+N \\
