@@ -20,7 +20,8 @@ This gate pins the six checks below, and nothing else:
    only when it is supplied.
 4. No main.tex may hardcode a version: the anchor is a build input.
 5. Every language's user-guide ch10 names both version shapes (pure release
-   version and nightly version+short-sha).
+   version and nightly version+g<12-hex short sha>); any other
+   0.0.1+<suffix> shape in ch10 fails loudly by name.
 6. README.md / README.zh-CN.md 的十条下载 URL 版本逐字等于根 Cargo.toml
    [workspace.package] version（十处手抄数字，升版时最易漏一处）。
 
@@ -46,7 +47,8 @@ CARGO = ROOT / "Cargo.toml"
 README_EN = ROOT / "README.md"
 README_ZH = ROOT / "README.zh-CN.md"
 
-SHORT_SHA = r"[0-9a-f]{7}"
+NIGHTLY_SHAPE = re.compile(r"0\.0\.1\+g[0-9a-f]{12}")
+ANY_SUFFIXED = re.compile(r"0\.0\.1\+[0-9A-Za-z]+")
 
 
 def read(path):
@@ -110,10 +112,12 @@ def check(nightly, release, docs, build_sh, build_all, sty, readme_en="", readme
     # 3. manual version anchor.
     if "MANUAL_VERSION=" not in docs or "build-all.sh" not in docs:
         problems.append("[fail] docs-manual.yml 没有把 MANUAL_VERSION 传给手册构建")
+    if 'MANUAL_VERSION="${WS_VERSION}+g$(printf' not in docs or "cut -c1-12" not in docs:
+        problems.append("[fail] docs-manual.yml 的 MANUAL_VERSION 不是 <workspace 版本>+g<12 位短 sha> 形状")
     if "MANUAL_VERSION" not in build_sh or "\\def\\ManualVersion" not in build_sh:
         problems.append("[fail] build.sh 没有消费/注入 MANUAL_VERSION")
-    if not re.search(r"WS_VERSION=|rev-parse --short=7", build_sh):
-        problems.append("[fail] build.sh 缺省值没有从 workspace 版本 + 短 sha 推导")
+    if "rev-parse --short=12" not in build_sh or 'MANUAL_VERSION="${WS_VERSION}+g${SHORT_SHA}"' not in build_sh:
+        problems.append("[fail] build.sh 缺省值没有从 workspace 版本 +g<12 位短 sha> 推导")
     if "export MANUAL_VERSION" not in build_all:
         problems.append("[fail] build-all.sh 没有把 MANUAL_VERSION 透传给每个卷")
     if "\\ManualVersion" not in sty:
@@ -132,8 +136,14 @@ def check(nightly, release, docs, build_sh, build_all, sty, readme_en="", readme
         text = read(ch10)
         if "nightly" not in text:
             problems.append(f"[fail] user-guide/{lang} ch10 没有登记 nightly 构建标识")
-        if not re.search(r"0\.0\.1\+" + SHORT_SHA, text):
-            problems.append(f"[fail] user-guide/{lang} ch10 没有给出「版本+短 sha」的形状")
+        if not NIGHTLY_SHAPE.search(text):
+            problems.append(f"[fail] user-guide/{lang} ch10 没有给出「版本+g<12 位短 sha>」的形状")
+        for token in ANY_SUFFIXED.findall(text):
+            if not NIGHTLY_SHAPE.fullmatch(token):
+                problems.append(
+                    f"[fail] user-guide/{lang} ch10 版本形状 {token!r} 不认识"
+                    "（只接受 0.0.1+g<12 位十六进制>，旧形状 0.0.1+<7 位> 已废弃）"
+                )
 
     # 6. README 双语十处下载 URL 的版本 = workspace 版本。
     if version is not None:

@@ -50,7 +50,7 @@ jobs:
 
       - name: Build all 45 manual PDFs (Missing character = 0)
         run: |
-          # T-FIX-2019472：手册封面要带版本锚点（<workspace 版本>+<短 sha>）。
+          # T-FIX-2019472：手册封面要带版本锚点（<workspace 版本>+g<12 位短 sha>，与二进制自报同形状）。
           # 唯一事实源仍是根 Cargo.toml；这里只把串算出来交给构建入口，
           # build.sh 拿到 MANUAL_VERSION 就印在封面上，不硬编码进任何 main.tex。
           WS_VERSION="$(python3 - <<'PY'
@@ -72,7 +72,7 @@ jobs:
                           break
           PY
           )"
-          export MANUAL_VERSION="${WS_VERSION}+$(printf '%s' "$GITHUB_SHA" | cut -c1-7)"
+          export MANUAL_VERSION="${WS_VERSION}+g$(printf '%s' "$GITHUB_SHA" | cut -c1-12)"
           echo "MANUAL_VERSION=$MANUAL_VERSION" >> "$GITHUB_ENV"
           echo "手册版本锚点: $MANUAL_VERSION"
           ./docs/manual-latex/common/build-all.sh
