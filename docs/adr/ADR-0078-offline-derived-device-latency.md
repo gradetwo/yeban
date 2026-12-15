@@ -2,7 +2,7 @@
 
 - **状态**: **Proposed**（待人类批准；按 AGENTS.md §5.7，agent 裁决先标 Proposed。T-DRUM-9 第二阶段已按本票实施——审计经 Synapse 管理侧评审通过，裁决点即审计 §8 的路径裁决；人类改判后更新本文件）
 - **决定者**: T-DRUM-9 线（审计＋管理侧评审）提出，待人类批准
-- **关联**: `ARCH-PDC-001`（延迟上报与补偿）；ADR-0062（磁带 PDC 口径，本 ADR 部分取代其「计入声明」一条，见 D4）；`crates/yeban-render/src/render.rs`（`track_latencies`）；`crates/yeban-render/src/inserts.rs`（`limiter_latency_frames` 先例与本 ADR 的两条新推导）；`crates/yeban-dsp/src/tape.rs`、`crates/yeban-dsp/src/clipper.rs`（读数与公式）；`crates/yeban-engine/src/rt.rs`（实时插入池：含磁带级，实时执行但不补其延迟）
+- **关联**: `ARCH-PDC-001`（延迟上报与补偿）；ADR-0062（磁带 PDC 口径，本 ADR 部分取代其「计入声明」一条，见 D4）；`crates/yeban-render/src/render.rs`（`track_latencies`）；`crates/yeban-render/src/inserts.rs`（`limiter_latency_frames` 先例与本 ADR 的两条新推导）；`crates/yeban-dsp/src/tape.rs`、`crates/yeban-dsp/src/clipper.rs`（读数与公式）；`crates/yeban-engine/src/rt.rs`（实时插入池：含磁带级；实时补延迟口径见文末 2026-12-10 补充落地）
 
 ## 1. 背景
 
@@ -32,7 +32,7 @@ T-DRUM-9 第一阶段审计实证：14 个出厂风格全部中招，生成工�
 
 ### D3 边界：声明字段仍是插件／用户器件延迟的唯一事实源
 
-本裁决只覆盖「引擎自知、参数可推导、且只在**离线补偿面**入账」的内置器件延迟（当前四族：限制器、磁带、软削波、人声骑乘）。插件与用户器件的延迟仍只能来自声明 [ARCH-PDC-001]，引擎不测、不猜。实时计划继续只认声明，一字不改（守卫判据在 `yeban-engine` 的 snapshot 测试）；实时执行磁带但不补这笔延迟是现行口径。
+本裁决只覆盖「引擎自知、参数可推导、且只在**离线补偿面**入账」的内置器件延迟（当前四族：限制器、磁带、软削波、人声骑乘）。插件与用户器件的延迟仍只能来自声明 [ARCH-PDC-001]，引擎不测、不猜。实时计划继续只认声明，一字不改（守卫判据在 `yeban-engine` 的 snapshot 测试）；实时执行磁带但不补这笔延迟是现行口径。**（2026-12-10 补充落地已取代本句实时口径：插件／用户器件仍只认声明，内置四族实时与离线均推导入账，见文末补充落地。）**
 
 ### D4 对 ADR-0062 与 DSP 文档口径的取代
 
@@ -41,7 +41,7 @@ ADR-0062 与 `tape.rs` / `clipper.rs` 模块文档中「设备作者须把过采
 ### D5 静态边界（如实登记，不在本线消除）
 
 - 推导是计划期的静态读数。静态不武装、但有非恒等自动化泳道的器件会被运行态强制实例化，其块边界拉起后的延迟不在静态账内——与限制器读数只读静态参数同一条边界。
-- 逐件链（lane 链）层没有 PDC：模型校验只拦**声明值**非零的器件，拦不住「声明 0 但真实非零」的器件（磁带可合法入链、离线真执行、无补偿）。该缺口登记为已知缺口（`docs/DEVELOPMENT_LEDGER.md` §5.2），本线不实现逐件级补偿；未来生成器若给逐件链加磁带等族，须先单独立项（量级 L）。
+- 逐件链（lane 链）层没有 PDC：模型校验只拦**声明值**非零的器件，拦不住「声明 0 但真实非零」的器件（磁带可合法入链、离线真执行、无补偿）。该缺口登记为已知缺口（`docs/DEVELOPMENT_LEDGER.md` §5.2），本线不实现逐件级补偿；未来生成器若给逐件链加磁带等族，须先单独立项（量级 L）。**（2026-12-10 补充落地已消除本缺口：逐件实时／离线均已对齐，见文末补充落地。）**
 
 ## 3. 行为变更（W4）
 
@@ -57,7 +57,7 @@ ADR-0062 与 `tape.rs` / `clipper.rs` 模块文档中「设备作者须把过采
   wow/flutter 中心延迟；离线 `track_latencies` 补。该差异是现行口径（管理侧裁决），
   听感/相位差**未做实测**，本 ADR 不写数字、不展开。
 - **O-03（静态计划边界）**：D5 已登记的两条——自动化强制实例化的运行态延迟不入
-  静态账；逐件 lane 链没有 PDC（只拦非零声明）。量级未测，本单不展开。
+  静态账；逐件 lane 链没有 PDC（只拦非零声明）。量级未测，本单不展开。**（逐件一条已被 2026-12-10 补充落地取代，见文末；自动化强制实例化一条仍为现行边界。）**
 
 ## 6. 代价
 - `track_latencies` 签名新增采样率参数，四个生产调用点（app 导出、MCP 渲染 ×2、song overview）同步改传渲染采样率。
@@ -67,4 +67,5 @@ ADR-0062 与 `tape.rs` / `clipper.rs` 模块文档中「设备作者须把过采
 ## 2026-12-10 补充落地（实时/离线统一 PDC + 逐件 Lane 并行对齐）
 - **离线逐件 Lane 并行对齐（消除 D5 缺口）**：`yeban-render/src/inserts.rs` 新增 `devices_derived_latency_frames` / `lane_chains_max_latency_frames`，`track_latencies` 汇总最慢 lane 延迟；`LaneSplitSource` 为各 lane 及余量源配备 `LaneDelayLine`，将较短并行通路补齐至 `max_lane_latency` 帧。
 - **实时与离线 PDC 统一**：`yeban-engine/src/graph.rs` 新增 `LatencyTable::from_project_with_derived` / `from_tracks_with_derived` 并在 `EngineSnapshot` 构建路径接入，使实时 `PdcPlan` 与离线 `track_latencies` 对内置限制器、磁带、软削波、人声骑乘及逐件 `lane_chains` 采用完全一致的推导延迟账。
-- **实时逐件 Lane 内部并行对齐（补齐 100% 统一 PDC 图）**：`EngineSnapshot` 的 `LaneGroupParams` 携带推导延迟 `latency_frames`，`yeban-engine/src/rt.rs` 新增预分配零堆分配的 `LanePdcBank`（`64` 槽 × `512` 帧环缓），在 `render_lane_track_source` 中将同轨内较短 lane 与余量通路精确延时对齐至该轨最慢 lane，实测 `realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane` 与 `rt_zero_alloc` 全部通过。
+- **实时逐件 Lane 内部并行对齐（补齐 100% 统一 PDC 图）**：`EngineSnapshot` 的 `LaneGroupParams` 携带推导延迟 `latency_frames`，`yeban-engine/src/rt.rs` 新增预分配零堆分配的 `LanePdcBank`（`64` 槽（`LANE_PDC_SLOTS`）× `LANE_PDC_MAX_FRAMES = 2048` 帧环缓），在 `render_lane_track_source` 中将同轨内较短 lane 与余量通路精确延时对齐至该轨最慢 lane，实测 `realtime_lane_pdc_aligns_unprocessed_lane_to_tape_lane` 与 `rt_zero_alloc` 全部通过。
+- **推导公式双份副本（待统一登记）**：四族推导现存两份实现——实时侧 `crates/yeban-engine/src/graph.rs` 的 `derived_devices_latency`（约 :1172-1205）与离线侧 `crates/yeban-render/src/inserts.rs` 的 `devices_derived_latency_frames`（约 :1025-1060），无机械等价判据钉住两份一致；待统一到公共模块，本登记只记账、不做代码合并。

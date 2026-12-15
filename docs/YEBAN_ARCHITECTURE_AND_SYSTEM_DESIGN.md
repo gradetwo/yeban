@@ -498,7 +498,7 @@ pub struct MidiNote {
 
 为确保真峰值限制器（BS.1770-4 规范需要 4× 过采样滤波与前瞻 Lookahead 缓冲）、外部沙盒商业插件及模拟硬件回路在总线混音时不发生低频相位干涉抵消，系统确立全链路 PDC 架构：
 
-1. **[ARCH-PDC-001] 延迟上报与关键路径对齐**：每个插件与内置设备必须精确上报其引入的处理延迟（`DeviceDefinition::latency_samples`）；
+1. **[ARCH-PDC-001] 延迟上报与关键路径对齐**：插件与无法推导延迟的设备必须精确上报其引入的处理延迟（`DeviceDefinition::latency_samples`）；内置四族（限制器／磁带／软削波／人声骑乘，及移调）由推导入账、不写声明（写声明会与推导重复相加，且逐件链校验 `LaneChainDeviceLatency` 会拒），口径见 ADR-0078；
 2. **DAG 关键路径拓扑分析**：在非实时线程构建 `EngineSnapshot` 时，分析 `RoutingGraph` 中从每个信号源到 Master 总线的所有声学通路，计算各并行分支的累积延迟，确定最长延迟关键路径 $L_{\max}$；
 3. **自动补偿对齐 (Delay Alignment)** ：
    - 对于累积延迟为 $L_i$ 的并行分支，在进入总线求和节点前自动插入 $D_i = L_{\max} - L_i$ 采样点的环形延迟缓冲（PDC Delay Line）；
