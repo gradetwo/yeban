@@ -81,6 +81,17 @@
       ],
       "bundled": true,
       "note": "Factory presets (bundled): license/source registry in assets/presets/manifest.json (single table, no SHA-256/size ledger; preset files are tracked by Git). The gate checks preset JSON parseability, required fields and license allowance."
+    },
+    {
+      "category": "ir",
+      "manifest": "assets/ir/manifest.json",
+      "allowed_licenses": [
+        "CC0-1.0"
+      ],
+      "files_count": 7,
+      "files_total_bytes": 1029044,
+      "bundled": true,
+      "note": "内置经典箱体与空间脉冲响应（IR）WAV 库（登记 + 打包，CC0-1.0，7 份共 1029044 字节），供 AmpCab 与 ConvolutionReverb 按 ir:<slug> 加载。"
     }
   ]
 }

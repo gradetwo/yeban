@@ -1,0 +1,178 @@
+{
+  "format": 1,
+  "id": "sys:internal:studio-bass-svt-multiband",
+  "name": "Studio Bass 8x10 SVT + Multiband Tight (AmpCab WAV IR + MB Comp)",
+  "instrument": "internal",
+  "instrument_sfz": "",
+  "scope": "track",
+  "author": "Yeban factory",
+  "version": "1.0.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 35.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.5,
+      "low_freq": 140.0,
+      "mid_gain": -1.0,
+      "mid_freq": 420.0,
+      "mid_q": 1.1,
+      "high_gain": 0.8,
+      "high_freq": 8000.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -18.0,
+      "ratio": 3.0,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.012,
+      "release_s": 0.12,
+      "makeup_db": 0.5
+    },
+    "dyn_eq": {
+      "freq_hz": 320.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 2.5
+    },
+    "width": 0.9,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 120.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [],
+  "devices": [
+    {
+      "id": "01JSTDFX000000000000000010",
+      "name": "Amp & Cab",
+      "kind": "InternalEffect",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "amp_drive",
+          "value": 0.35
+        },
+        {
+          "name": "amp_bass_db",
+          "value": 2.5
+        },
+        {
+          "name": "amp_mid_db",
+          "value": -1.0
+        },
+        {
+          "name": "amp_treble_db",
+          "value": 1.5
+        },
+        {
+          "name": "amp_presence_db",
+          "value": 1.0
+        },
+        {
+          "name": "amp_sag",
+          "value": 0.25
+        },
+        {
+          "name": "amp_cab_model",
+          "value": 3.0
+        },
+        {
+          "name": "amp_output_db",
+          "value": -1.0
+        },
+        {
+          "name": "amp_mix",
+          "value": 0.85
+        }
+      ],
+      "latency_samples": 0,
+      "ir_asset": "ir:cab-8x10-bass"
+    },
+    {
+      "id": "01JSTDFX000000000000000011",
+      "name": "Multiband Compressor",
+      "kind": "InternalEffect",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "mb_low_hz",
+          "value": 180.0
+        },
+        {
+          "name": "mb_high_hz",
+          "value": 2400.0
+        },
+        {
+          "name": "mb_low_thresh_db",
+          "value": -20.0
+        },
+        {
+          "name": "mb_low_ratio",
+          "value": 4.5
+        },
+        {
+          "name": "mb_low_gain_db",
+          "value": 1.0
+        },
+        {
+          "name": "mb_mid_thresh_db",
+          "value": -18.0
+        },
+        {
+          "name": "mb_mid_ratio",
+          "value": 2.5
+        },
+        {
+          "name": "mb_mid_gain_db",
+          "value": 0.0
+        },
+        {
+          "name": "mb_high_thresh_db",
+          "value": -22.0
+        },
+        {
+          "name": "mb_high_ratio",
+          "value": 2.0
+        },
+        {
+          "name": "mb_high_gain_db",
+          "value": 0.5
+        },
+        {
+          "name": "mb_attack_ms",
+          "value": 12.0
+        },
+        {
+          "name": "mb_release_ms",
+          "value": 110.0
+        },
+        {
+          "name": "mb_mix",
+          "value": 1.0
+        },
+        {
+          "name": "mb_solo_band",
+          "value": 0.0
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

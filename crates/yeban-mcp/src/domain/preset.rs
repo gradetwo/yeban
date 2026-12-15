@@ -42,7 +42,7 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌，全量 40 件）。
-const FACTORY_PRESETS: [(&str, &str); 205] = [
+const FACTORY_PRESETS: [(&str, &str); 209] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -867,6 +867,22 @@ const FACTORY_PRESETS: [(&str, &str); 205] = [
     (
         "sys:vsco2ce:strings-lofi-cinema",
         include_str!("../../../../assets/presets/vsco2ce-strings-lofi-cinema.json"),
+    ),
+    (
+        "sys:internal:studio-vocal-lead-chain",
+        include_str!("../../../../assets/presets/studio-vocal-lead-chain.json"),
+    ),
+    (
+        "sys:internal:studio-vocal-octave-layer",
+        include_str!("../../../../assets/presets/studio-vocal-octave-layer.json"),
+    ),
+    (
+        "sys:internal:studio-guitar-crunch-v30",
+        include_str!("../../../../assets/presets/studio-guitar-crunch-v30.json"),
+    ),
+    (
+        "sys:internal:studio-bass-svt-multiband",
+        include_str!("../../../../assets/presets/studio-bass-svt-multiband.json"),
     ),
 ];
 
@@ -3129,7 +3145,7 @@ mod tests {
     #[test]
     fn all_40_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 205, "expected 205 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 209, "expected 209 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -3190,8 +3206,8 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 128,
-            "expected 128 zero-download internal presets"
+            internal_count, 132,
+            "expected 132 zero-download internal presets"
         );
         assert_eq!(sfz_count, 77, "expected 77 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();

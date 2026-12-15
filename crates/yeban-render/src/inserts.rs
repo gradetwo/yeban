@@ -64,6 +64,7 @@ pub struct InsertChain {
     noise: Vec<NoiseParams>,
     /// 吉他箱头 + 经典箱体 IR 参数。
     amp_cab: Vec<AmpCabParams>,
+    amp_cab_ir: Vec<Option<[f32; yeban_dsp::amp_cab::CAB_IR_TAPS]>>,
     /// 三段 Linkwitz-Riley 多段压缩参数。
     multiband_comp: Vec<MultibandCompParams>,
     /// 专属人声齿音消除器参数。
@@ -118,6 +119,7 @@ impl InsertChain {
             comb: Vec::new(),
             noise: Vec::new(),
             amp_cab: Vec::new(),
+            amp_cab_ir: Vec::new(),
             multiband_comp: Vec::new(),
             deesser: Vec::new(),
             vocal_rider: Vec::new(),
@@ -173,6 +175,7 @@ impl InsertChain {
             comb: p.comb,
             noise: p.noise,
             amp_cab: p.amp_cab,
+            amp_cab_ir: p.amp_cab_ir,
             multiband_comp: p.multiband_comp,
             deesser: p.deesser,
             vocal_rider: p.vocal_rider,
@@ -926,6 +929,18 @@ pub fn vocal_rider_latency_frames(track: &TrackV3, sample_rate: u32) -> u32 {
         .fold(0u32, u32::saturating_add)
 }
 
+/// 本轨实时共振峰移调器引入的**离线推导颗粒窗延迟**（帧）。
+#[must_use]
+pub fn vocal_shifter_latency_frames(track: &TrackV3, sample_rate: u32) -> u32 {
+    track
+        .devices
+        .iter()
+        .filter(|device| !device.bypassed && device.kind == DeviceKind::InternalEffect)
+        .filter_map(yeban_mix::vocal_shifter_of)
+        .map(|params| params.latency_frames(sample_rate))
+        .fold(0u32, u32::saturating_add)
+}
+
 /// 任意设备列表（轨级 `track.devices` 或逐件 `lane_chain.devices`）的**声明 + 离线推导延迟**之和（帧）[ADR-0078 D5]。
 #[must_use]
 pub fn devices_derived_latency_frames(devices: &[DeviceDefinition], sample_rate: u32) -> u32 {
@@ -951,6 +966,9 @@ pub fn devices_derived_latency_frames(devices: &[DeviceDefinition], sample_rate:
             total = total.saturating_add(clipper_latency_frames_for(params));
         }
         if let Some(params) = yeban_mix::vocal_rider_of(device) {
+            total = total.saturating_add(params.latency_frames(sample_rate));
+        }
+        if let Some(params) = yeban_mix::vocal_shifter_of(device) {
             total = total.saturating_add(params.latency_frames(sample_rate));
         }
     }
@@ -1511,9 +1529,13 @@ impl InsertRuntime {
             noise_params.push(params);
         }
         let mut amp_cab = Vec::new();
-        for &params in &chain.amp_cab {
-            if params.is_active() {
+        for (idx, &params) in chain.amp_cab.iter().enumerate() {
+            let custom_ir = chain.amp_cab_ir.get(idx).and_then(|ir| ir.as_ref());
+            if params.is_active() || (custom_ir.is_some() && params.mix > 0.0) {
                 let mut state = AmpCab::new(sample_rate_f32);
+                if let Some(taps) = custom_ir {
+                    state.set_custom_cab_ir(taps);
+                }
                 state.set_params(params);
                 amp_cab.push(state);
             }
@@ -2059,5 +2081,27 @@ mod vocal_rider_pdc_tests {
             devices_derived_latency_frames(std::slice::from_ref(&device), 48_000),
             0
         );
+    }
+    #[test]
+    fn vocal_shifter_pitch_shift_reports_pdc_latency_and_respects_bypass() {
+        let mut track = TrackV3::default();
+        let mut dev = DeviceDefinition::default();
+        dev.kind = DeviceKind::InternalEffect;
+        dev.params.push(yeban_model::ParameterValue {
+            name: "vocal_shifter_pitch_st".to_owned(),
+            value: -12.0,
+            unit: None,
+        });
+        dev.params.push(yeban_model::ParameterValue {
+            name: "vocal_shifter_mix".to_owned(),
+            value: 0.45,
+            unit: None,
+        });
+        track.devices.push(dev);
+        assert_eq!(vocal_shifter_latency_frames(&track, 48_000), 770);
+        assert_eq!(devices_derived_latency_frames(&track.devices, 48_000), 770);
+        track.devices[0].bypassed = true;
+        assert_eq!(vocal_shifter_latency_frames(&track, 48_000), 0);
+        assert_eq!(devices_derived_latency_frames(&track.devices, 48_000), 0);
     }
 }

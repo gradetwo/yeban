@@ -37,7 +37,8 @@ use yeban_dsp::noise::Rng;
 
 mod ir_file;
 pub use ir_file::{
-    BakedImpulseResponse, IrImportError, bake_impulse_response, bake_impulse_response_bytes,
+    BakedImpulseResponse, IrImportError, bake_cab_ir_bytes, bake_impulse_response,
+    bake_impulse_response_bytes, resolve_builtin_ir_bytes,
 };
 
 const CONV_IR_SAMPLE_RATE_DIVISOR: usize = 10;
@@ -472,6 +473,8 @@ pub struct InsertProjection {
     pub modulation: Vec<ModulationParams>,
     /// 电子管箱头 + 箱体 IR 参数列。
     pub amp_cab: Vec<AmpCabParams>,
+    /// 与 `amp_cab` 一一对应的自定义真实箱体 FIR IR（`None` = 使用内置 `cab_model`）。
+    pub amp_cab_ir: Vec<Option<[f32; yeban_dsp::amp_cab::CAB_IR_TAPS]>>,
     /// 三段多段压缩器参数列。
     pub multiband_comp: Vec<MultibandCompParams>,
     /// 专属齿音消除器参数列。
@@ -502,6 +505,7 @@ impl Default for InsertProjection {
             noise: Vec::new(),
             modulation: Vec::new(),
             amp_cab: Vec::new(),
+            amp_cab_ir: Vec::new(),
             multiband_comp: Vec::new(),
             deesser: Vec::new(),
             vocal_rider: Vec::new(),
@@ -696,6 +700,7 @@ impl InsertProjection {
             noise: Vec::new(),
             modulation: Vec::new(),
             amp_cab: Vec::new(),
+            amp_cab_ir: Vec::new(),
             multiband_comp: Vec::new(),
             deesser: Vec::new(),
             vocal_rider: Vec::new(),
@@ -747,6 +752,7 @@ impl InsertProjection {
         let mut noise = Vec::new();
         let mut modulation = Vec::new();
         let mut amp_cab = Vec::new();
+        let mut amp_cab_ir = Vec::new();
         let mut multiband_comp = Vec::new();
         let mut deesser = Vec::new();
         let mut vocal_rider = Vec::new();
@@ -781,7 +787,7 @@ impl InsertProjection {
             }
             if (mask & FAM_CONVOLUTION) != 0 {
                 let baked = device.ir_asset.as_deref().and_then(|hash| {
-                    let bytes = ir_resolver(hash)?;
+                    let bytes = ir_resolver(hash).or_else(|| resolve_builtin_ir_bytes(hash))?;
                     bake_impulse_response_bytes(&bytes, sample_rate).ok()
                 });
                 let conv_plan = baked
@@ -856,7 +862,12 @@ impl InsertProjection {
             if (mask & FAM_AMP_CAB) != 0
                 && let Some(params) = amp_cab_of(device)
             {
+                let custom_ir = device.ir_asset.as_deref().and_then(|hash| {
+                    let bytes = ir_resolver(hash).or_else(|| resolve_builtin_ir_bytes(hash))?;
+                    bake_cab_ir_bytes(&bytes, sample_rate).ok()
+                });
                 amp_cab.push(params.sanitised());
+                amp_cab_ir.push(custom_ir);
                 push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::AmpCab);
             }
             if (mask & FAM_MULTIBAND_COMP) != 0
@@ -900,6 +911,7 @@ impl InsertProjection {
             noise,
             modulation,
             amp_cab,
+            amp_cab_ir,
             multiband_comp,
             deesser,
             vocal_rider,
@@ -2237,5 +2249,46 @@ mod gate_projection_tests {
                 dir.display()
             );
         }
+    }
+
+    #[test]
+    fn builtin_wav_ir_assets_resolve_for_amp_cab_and_convolution() {
+        let mut amp_dev = DeviceDefinition::default();
+        amp_dev.kind = DeviceKind::InternalEffect;
+        amp_dev.ir_asset = Some("ir:cab-4x12-v30".to_owned());
+        amp_dev.params.push(yeban_model::ParameterValue {
+            name: "amp_drive".to_owned(),
+            value: 0.65,
+            unit: None,
+        });
+
+        let mut conv_dev = DeviceDefinition::default();
+        conv_dev.kind = DeviceKind::InternalEffect;
+        conv_dev.ir_asset = Some("ir:plate-vintage".to_owned());
+        conv_dev.params.push(yeban_model::ParameterValue {
+            name: "conv_wet".to_owned(),
+            value: 0.35,
+            unit: None,
+        });
+
+        let proj = InsertProjection::from_devices(&[amp_dev, conv_dev], 48_000, 120.0);
+        assert_eq!(proj.amp_cab.len(), 1);
+        assert_eq!(proj.amp_cab_ir.len(), 1);
+        let taps = proj.amp_cab_ir[0].expect("内置 cab-4x12-v30 WAV IR 必须成功烘焙");
+        let energy: f32 = taps.iter().map(|v| v * v).sum();
+        assert!(
+            (energy - 1.0).abs() < 1e-3,
+            "箱体 IR 能量应归一化到 1.0: {energy}"
+        );
+
+        assert_eq!(proj.convolution.len(), 1);
+        assert!(
+            proj.convolution[0].ir_frames() > 48_000,
+            "内置 plate-vintage IR 应为 >1s 真实尾音"
+        );
+        assert!(
+            proj.convolution[0].ir_r().is_some(),
+            "内置 plate-vintage IR 应为立体声"
+        );
     }
 }

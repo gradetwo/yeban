@@ -7183,7 +7183,7 @@ impl EngineRuntime {
                 }
                 *armed_amp_cab_slots = 0;
                 for (id, insert) in master_last(current) {
-                    for params in insert.amp_cab().iter().copied() {
+                    for (idx, params) in insert.amp_cab().iter().copied().enumerate() {
                         if *armed_amp_cab_slots >= PDC_SLOTS && *id != master {
                             continue;
                         }
@@ -7191,6 +7191,14 @@ impl EngineRuntime {
                         if tape_rate_changed {
                             amp_cab_pool[slot].set_sample_rate(current.sample_rate() as f32);
                             amp_cab_pool[slot].reset();
+                        }
+                        match insert.amp_cab_ir().get(idx).and_then(|ir| ir.as_ref()) {
+                            Some(taps) => {
+                                amp_cab_pool[slot].set_custom_cab_ir(taps);
+                            }
+                            None => {
+                                amp_cab_pool[slot].clear_custom_cab_ir();
+                            }
                         }
                         amp_cab_pool[slot].set_params(params);
                         armed_amp_cabs[slot] = (*id, true);
@@ -7633,6 +7641,14 @@ impl EngineRuntime {
                                     {
                                         lane_amp_cab_pool[slot].set_sample_rate(sample_rate);
                                         lane_amp_cab_pool[slot].reset();
+                                    }
+                                    match insert.amp_cab_ir().first().and_then(|ir| ir.as_ref()) {
+                                        Some(taps) => {
+                                            lane_amp_cab_pool[slot].set_custom_cab_ir(taps);
+                                        }
+                                        None => {
+                                            lane_amp_cab_pool[slot].clear_custom_cab_ir();
+                                        }
                                     }
                                     lane_amp_cab_pool[slot].set_params(params);
                                     armed_lane_amp_cabs[slot] = true;

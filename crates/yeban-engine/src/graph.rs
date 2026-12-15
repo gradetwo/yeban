@@ -1205,6 +1205,9 @@ pub(crate) fn derived_devices_latency(
         if let Some(params) = yeban_mix::vocal_rider_of(device) {
             total = total.saturating_add(params.latency_frames(sample_rate));
         }
+        if let Some(params) = yeban_mix::vocal_shifter_of(device) {
+            total = total.saturating_add(params.latency_frames(sample_rate));
+        }
     }
     total
 }

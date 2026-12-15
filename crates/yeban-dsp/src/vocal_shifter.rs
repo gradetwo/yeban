@@ -114,6 +114,27 @@ impl VocalShifterParams {
     pub fn is_active(&self) -> bool {
         self.mix > 1e-4
     }
+
+    /// 按给定采样率推导实时移调颗粒窗引入的群延迟（帧数），供 PDC 对齐上报。
+    /// 当未激活或音高偏移量为 0（仅做零延迟共振峰/驱动）时返回 `0`。
+    #[must_use]
+    pub fn latency_frames(self, sample_rate: u32) -> u32 {
+        let p = self.sanitised();
+        if !p.is_active() {
+            return 0;
+        }
+        let total_pitch_st = p.pitch_st + p.detune_cents * 0.01;
+        if total_pitch_st.abs() <= 1e-4 {
+            return 0;
+        }
+        let sr = if sample_rate >= 8_000 {
+            sample_rate as f32
+        } else {
+            48_000.0
+        };
+        let grain_frames = (sr * 0.032).clamp(256.0, 8192.0);
+        libm::roundf(2.0 + 0.5 * grain_frames).max(0.0) as u32
+    }
 }
 
 impl Default for VocalShifterParams {
@@ -310,6 +331,19 @@ impl VocalShifter {
     #[must_use]
     pub const fn params(&self) -> VocalShifterParams {
         self.params
+    }
+
+    /// 当前颗粒窗移调引入的有效群延迟（帧数），与 [`VocalShifterParams::latency_frames`] 同源。
+    #[must_use]
+    pub fn latency_frames(&self) -> usize {
+        if !self.params.is_active() {
+            return 0;
+        }
+        let total_pitch_st = self.params.pitch_st + self.params.detune_cents * 0.01;
+        if total_pitch_st.abs() <= 1e-4 {
+            return 0;
+        }
+        libm::roundf(2.0 + 0.5 * self.grain_frames).max(0.0) as usize
     }
 
     /// 清空延迟线与滤波器状态。
@@ -602,5 +636,29 @@ mod tests {
             c_bright > c_dark * 1.15,
             "positive formant shift should brighten vocal spectrum: dark={c_dark:.1} Hz, bright={c_bright:.1} Hz"
         );
+    }
+    #[test]
+    fn vocal_shifter_latency_frames_tracks_active_pitch_shift() {
+        let sr = 48_000u32;
+        let mut sh = VocalShifter::new(sr as f32);
+        // 默认 0 半音直通：无移调延迟
+        assert_eq!(sh.latency_frames(), 0);
+        assert_eq!(VocalShifterParams::DEFAULT.latency_frames(sr), 0);
+
+        // 启用低八度移调：上报 2 + 0.5 * 1536 = 770 帧（~16 ms）
+        let p = VocalShifterParams {
+            pitch_st: -12.0,
+            mix: 0.5,
+            ..VocalShifterParams::DEFAULT
+        };
+        sh.set_params(p);
+        assert_eq!(p.latency_frames(sr), 770);
+        assert_eq!(sh.latency_frames(), 770);
+
+        // mix = 0 时回落 0 延迟
+        let dry = VocalShifterParams { mix: 0.0, ..p };
+        sh.set_params(dry);
+        assert_eq!(dry.latency_frames(sr), 0);
+        assert_eq!(sh.latency_frames(), 0);
     }
 }

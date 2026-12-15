@@ -342,6 +342,60 @@ impl VocalRider {
             *s = l;
         }
     }
+    /// 离线分析立体声人声并返回可烘焙至音量自动化轨的 `(frame, gain_db)` 关键点序列。
+    ///
+    /// - `step_frames`：采样网格步长（默认推荐 `16` 帧，传入 `0` 自动回落到 `16`）；
+    /// - `min_delta_db`：稀疏抽稀阈值（dB），相邻输出点变化小于该阈值时自动省略以保持曲线简洁；
+    /// - 内部自动补偿 `lookahead_frames` 前瞻偏移，确保烘焙后的自动化曲线与原始干声相位对齐；
+    /// - **仅用于离线分析/烘焙**（会分配 `Vec`），不得在实时音频回调中调用。
+    #[must_use]
+    pub fn bake_volume_automation(
+        &self,
+        left: &[f32],
+        right: &[f32],
+        step_frames: usize,
+        min_delta_db: f32,
+    ) -> Vec<(u64, f32)> {
+        let frames = left.len().min(right.len());
+        if frames == 0 {
+            return Vec::new();
+        }
+        let step = step_frames.max(1);
+        let eps = if min_delta_db.is_finite() {
+            min_delta_db.max(0.0)
+        } else {
+            0.25
+        };
+
+        let mut rider = self.clone();
+        rider.reset();
+        let lookahead = rider.latency_frames();
+
+        let mut points: Vec<(u64, f32)> = Vec::new();
+        let mut last_emitted: Option<(u64, f32)> = None;
+
+        for i in 0..frames {
+            let _ = rider.process_stereo(left[i], right[i]);
+            if i < lookahead {
+                continue;
+            }
+            let aligned_frame = (i - lookahead) as u64;
+            let is_last = i + 1 == frames;
+            if !aligned_frame.is_multiple_of(step as u64) && !is_last {
+                continue;
+            }
+            let gain_db = (rider.current_gain_db() + rider.params.output_db) * rider.params.mix;
+            let should_emit = match last_emitted {
+                None => true,
+                Some((_, prev_db)) => is_last || (gain_db - prev_db).abs() >= eps,
+            };
+            if should_emit {
+                points.push((aligned_frame, gain_db));
+                last_emitted = Some((aligned_frame, gain_db));
+            }
+        }
+        points
+    }
 }
 
 #[cfg(test)]
@@ -426,6 +480,56 @@ mod tests {
             rider.current_gain_db().abs() < 1.0,
             "silence/breath below gate should relax back toward 0 dB, got {:.2} dB",
             rider.current_gain_db()
+        );
+    }
+    #[test]
+    fn vocal_rider_bake_volume_automation_tracks_whisper_to_shout_dynamics() {
+        let sr = 48_000.0_f32;
+        let mut rider = VocalRider::new(sr);
+        rider.set_params(VocalRiderParams {
+            target_db: -18.0,
+            max_boost_db: 9.0,
+            max_cut_db: 9.0,
+            gate_db: -42.0,
+            speed_ms: 40.0,
+            lookahead_ms: 10.0,
+            ..VocalRiderParams::DEFAULT
+        });
+
+        // 前 0.25s 轻声低吟（-28 dBFS）→ 后 0.25s 副歌嘶喊（-8 dBFS）
+        let half = 12_000usize;
+        let total = half * 2;
+        let mut sig = vec![0.0_f32; total];
+        for (i, sample) in sig.iter_mut().enumerate() {
+            let amp = if i < half { 0.056 } else { 0.56 };
+            *sample = amp * libm::sinf(core::f32::consts::TAU * 440.0 * i as f32 / sr);
+        }
+
+        let pts = rider.bake_volume_automation(&sig, &sig, 16, 0.25);
+        assert!(
+            pts.len() >= 4,
+            "应生成多段骑乘自动化关键点: len={}",
+            pts.len()
+        );
+        // 轻声段中后部应为正向提升
+        let whisper_gain = pts
+            .iter()
+            .filter(|(f, _)| *f >= 6000 && *f < 11000)
+            .map(|(_, g)| *g)
+            .fold(f32::NEG_INFINITY, f32::max);
+        // 嘶喊段中后部应为负向衰减
+        let shout_gain = pts
+            .iter()
+            .filter(|(f, _)| *f >= 18000)
+            .map(|(_, g)| *g)
+            .fold(f32::INFINITY, f32::min);
+        assert!(
+            whisper_gain > 2.5,
+            "低吟段烘焙增益应为正向提升: {whisper_gain} dB"
+        );
+        assert!(
+            shout_gain < -2.5,
+            "嘶喊段烘焙增益应为负向衰减: {shout_gain} dB"
         );
     }
 }

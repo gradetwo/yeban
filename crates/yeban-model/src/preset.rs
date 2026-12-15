@@ -273,6 +273,9 @@ impl PresetConvolution {
         if let Some(decay_s) = self.conv_ir_decay_s {
             pairs.push(("conv_ir_decay_s".to_owned(), decay_s));
         }
+        if let Some(preset) = self.conv_ir_preset {
+            pairs.push(("conv_ir_preset".to_owned(), preset));
+        }
         pairs
     }
 
@@ -467,11 +470,12 @@ impl Preset {
             });
         }
         validate_initial_cc(&self.cc)?;
-        if !self.strip.is_object() {
-            return Err(PresetError::InvalidField {
-                field: "strip",
-                detail: "通道条必须是对象（完整 ChannelStripParams）".to_owned(),
-            });
+        validate_strip_object(&self.strip)?;
+        if let Some(sat) = &self.saturation {
+            validate_effect_object("saturation", sat, &ALLOWED_SATURATION_KEYS)?;
+        }
+        if let Some(delay) = &self.delay {
+            validate_effect_object("delay", delay, &ALLOWED_DELAY_KEYS)?;
         }
         for send in &self.sends {
             if send.aux.trim().is_empty() {
@@ -540,6 +544,199 @@ impl Preset {
     }
 }
 
+const ALLOWED_STRIP_NUM_KEYS: [&str; 6] = [
+    "input_gain_db",
+    "output_gain_db",
+    "width",
+    "mono_below_hz",
+    "ms_mid_gain_db",
+    "ms_mid_freq_hz",
+];
+
+const ALLOWED_STRIP_BOOL_KEYS: [&str; 3] = ["eq_enabled", "filter_enabled", "compressor_enabled"];
+
+const ALLOWED_STRIP_HPF_KEYS: [&str; 1] = ["freq_hz"];
+
+const ALLOWED_STRIP_EQ_KEYS: [&str; 7] = [
+    "low_gain",
+    "low_freq",
+    "mid_gain",
+    "mid_freq",
+    "mid_q",
+    "high_gain",
+    "high_freq",
+];
+
+const ALLOWED_STRIP_FILTER_KEYS: [&str; 3] = ["cutoff_hz", "resonance", "drive"];
+
+const ALLOWED_STRIP_COMPRESSOR_KEYS: [&str; 7] = [
+    "threshold_db",
+    "ratio",
+    "knee_db",
+    "detector_s",
+    "attack_s",
+    "release_s",
+    "makeup_db",
+];
+
+const ALLOWED_STRIP_DYN_EQ_KEYS: [&str; 5] =
+    ["freq_hz", "threshold_db", "max_cut_db", "q", "ratio"];
+
+const ALLOWED_SATURATION_KEYS: [&str; 10] = [
+    "drive",
+    "mix",
+    "trim_db",
+    "hf_hz",
+    "asym",
+    "wow_rate_hz",
+    "wow_depth_ms",
+    "flutter_rate_hz",
+    "flutter_depth_ms",
+    "seed",
+];
+
+const ALLOWED_DELAY_KEYS: [&str; 15] = [
+    "time_s",
+    "time",
+    "feedback",
+    "fb",
+    "mix",
+    "wet",
+    "damp",
+    "damping",
+    "ping_pong",
+    "pingpong",
+    "sync_enabled",
+    "sync",
+    "sync_num",
+    "sync_den",
+    "sync_dotted",
+];
+
+fn validate_numeric_subobject(
+    section: &'static str,
+    group: &str,
+    value: &Value,
+    allowed: &[&str],
+) -> Result<(), PresetError> {
+    let map = value.as_object().ok_or_else(|| PresetError::InvalidField {
+        field: section,
+        detail: format!("`{section}.{group}` 必须是对象"),
+    })?;
+    for (k, v) in map {
+        if !allowed.contains(&k.as_str()) {
+            return Err(PresetError::InvalidField {
+                field: section,
+                detail: format!(
+                    "含未知键 `{section}.{group}.{k}`（允许：{}）",
+                    allowed.join(" / ")
+                ),
+            });
+        }
+        let Some(num) = v.as_f64() else {
+            return Err(PresetError::InvalidField {
+                field: section,
+                detail: format!("`{section}.{group}.{k}` 必须是数值"),
+            });
+        };
+        if !num.is_finite() {
+            return Err(PresetError::InvalidField {
+                field: section,
+                detail: format!("`{section}.{group}.{k}` 必须有限"),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn validate_strip_object(strip: &Value) -> Result<(), PresetError> {
+    let map = strip.as_object().ok_or_else(|| PresetError::InvalidField {
+        field: "strip",
+        detail: "通道条必须是对象（完整 ChannelStripParams）".to_owned(),
+    })?;
+    for (k, v) in map {
+        match k.as_str() {
+            key if ALLOWED_STRIP_NUM_KEYS.contains(&key) => {
+                let Some(num) = v.as_f64() else {
+                    return Err(PresetError::InvalidField {
+                        field: "strip",
+                        detail: format!("`strip.{k}` 必须是数值"),
+                    });
+                };
+                if !num.is_finite() {
+                    return Err(PresetError::InvalidField {
+                        field: "strip",
+                        detail: format!("`strip.{k}` 必须有限"),
+                    });
+                }
+            }
+            key if ALLOWED_STRIP_BOOL_KEYS.contains(&key) => {
+                if !v.is_boolean() {
+                    return Err(PresetError::InvalidField {
+                        field: "strip",
+                        detail: format!("`strip.{k}` 必须是布尔值"),
+                    });
+                }
+            }
+            "hpf" => validate_numeric_subobject("strip", "hpf", v, &ALLOWED_STRIP_HPF_KEYS)?,
+            "eq" => validate_numeric_subobject("strip", "eq", v, &ALLOWED_STRIP_EQ_KEYS)?,
+            "filter" => {
+                validate_numeric_subobject("strip", "filter", v, &ALLOWED_STRIP_FILTER_KEYS)?;
+            }
+            "compressor" => {
+                validate_numeric_subobject(
+                    "strip",
+                    "compressor",
+                    v,
+                    &ALLOWED_STRIP_COMPRESSOR_KEYS,
+                )?;
+            }
+            "dyn_eq" => {
+                validate_numeric_subobject("strip", "dyn_eq", v, &ALLOWED_STRIP_DYN_EQ_KEYS)?;
+            }
+            other => {
+                return Err(PresetError::InvalidField {
+                    field: "strip",
+                    detail: format!("通道条含未知键 `strip.{other}`，拒绝静默丢弃"),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_effect_object(
+    field: &'static str,
+    value: &Value,
+    allowed: &[&str],
+) -> Result<(), PresetError> {
+    let map = value.as_object().ok_or_else(|| PresetError::InvalidField {
+        field,
+        detail: format!("`{field}` 必须是对象"),
+    })?;
+    for (k, v) in map {
+        if !allowed.contains(&k.as_str()) {
+            return Err(PresetError::InvalidField {
+                field,
+                detail: format!("`{field}` 含未知键 `{k}`（允许：{}）", allowed.join(" / ")),
+            });
+        }
+        let Some(num) = v.as_f64() else {
+            return Err(PresetError::InvalidField {
+                field,
+                detail: format!("`{field}.{k}` 必须是数值"),
+            });
+        };
+        if !num.is_finite() {
+            return Err(PresetError::InvalidField {
+                field,
+                detail: format!("`{field}.{k}` 必须有限"),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// 校验预制标识：`sys:<slug>:<name>` 或 `user:<ulid>`。
 pub fn validate_preset_id(id: &str) -> Result<(), PresetError> {
     let ok = if let Some(rest) = id.strip_prefix("sys:") {
@@ -569,7 +766,7 @@ pub fn is_internal_instrument_slug(slug: &str) -> bool {
 }
 
 /// 全量 103 件工厂预制的标识（46 件内置零下载音源 + 57 件已登记 SFZ 乐器多风格预制）。
-pub const FACTORY_PRESET_IDS: [&str; 205] = [
+pub const FACTORY_PRESET_IDS: [&str; 209] = [
     // 内置合成器（yeban-synth，6 件，零下载开箱即用）
     "sys:yeban-synth:warm-analog-pad",
     "sys:yeban-synth:hollow-lead",
@@ -781,6 +978,11 @@ pub const FACTORY_PRESET_IDS: [&str; 205] = [
     "sys:vcsl:vcsl-epic-trailer",
     "sys:vsco2ce:strings-intimate-dry",
     "sys:vsco2ce:strings-lofi-cinema",
+    // Studio 效果器与内置 CC0 WAV IR 示范整轨预制（4 件，零下载开箱即用）
+    "sys:internal:studio-vocal-lead-chain",
+    "sys:internal:studio-vocal-octave-layer",
+    "sys:internal:studio-guitar-crunch-v30",
+    "sys:internal:studio-bass-svt-multiband",
 ];
 
 /// 某标识是不是工厂预制之一。
@@ -1437,5 +1639,54 @@ mod tests {
         assert!(Preset::parse(&preset_json(r#"{"routing_gain":-3.0}"#)).is_err());
         assert!(Preset::parse(&preset_json(r#"{"pan":2.0}"#)).is_err());
         assert!(Preset::parse(&preset_json(r#"{"fader_db":99.0}"#)).is_err());
+    }
+    #[test]
+    fn strip_saturation_delay_unknown_keys_rejected_loudly() {
+        // 合法 strip / saturation / delay 必须通过
+        let good = r#"{
+            "format": 1,
+            "id": "user:strict-ok",
+            "name": "strict-ok",
+            "instrument": "internal",
+            "instrument_sfz": "",
+            "strip": { "input_gain_db": 0.0, "eq_enabled": true, "eq": { "low_gain": 1.5 } },
+            "saturation": { "drive": 0.3, "mix": 0.5 },
+            "delay": { "time_s": 0.25, "feedback": 0.3, "mix": 0.2 }
+        }"#;
+        assert!(Preset::parse(good.as_bytes()).is_ok());
+
+        // strip 顶层未知键必须拒绝
+        let bad_strip_top = r#"{
+            "format": 1, "id": "user:bad-strip", "name": "bad",
+            "instrument": "internal", "instrument_sfz": "",
+            "strip": { "typo_gain_db": 1.0 }
+        }"#;
+        assert!(Preset::parse(bad_strip_top.as_bytes()).is_err());
+
+        // strip 嵌套未知键必须拒绝
+        let bad_strip_sub = r#"{
+            "format": 1, "id": "user:bad-eq", "name": "bad",
+            "instrument": "internal", "instrument_sfz": "",
+            "strip": { "eq": { "low_boost_db": 3.0 } }
+        }"#;
+        assert!(Preset::parse(bad_strip_sub.as_bytes()).is_err());
+
+        // saturation 未知键必须拒绝
+        let bad_sat = r#"{
+            "format": 1, "id": "user:bad-sat", "name": "bad",
+            "instrument": "internal", "instrument_sfz": "",
+            "strip": {},
+            "saturation": { "warmth": 0.8 }
+        }"#;
+        assert!(Preset::parse(bad_sat.as_bytes()).is_err());
+
+        // delay 未知键必须拒绝
+        let bad_delay = r#"{
+            "format": 1, "id": "user:bad-delay", "name": "bad",
+            "instrument": "internal", "instrument_sfz": "",
+            "strip": {},
+            "delay": { "regen": 0.4 }
+        }"#;
+        assert!(Preset::parse(bad_delay.as_bytes()).is_err());
     }
 }
