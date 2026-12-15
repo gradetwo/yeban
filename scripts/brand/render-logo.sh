@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 入口（T-FIX-2019670 登记）：人工：bash scripts/brand/render-logo.sh（需 rsvg-convert；出处 assets/brand/README.md:26）。CI：不接线——依赖 librsvg 系统工具，不在 checks 镜像内。
 # 从品牌母版 assets/brand/yeban.svg 重新生成全部尺寸/主题的 PNG。
 #
 # 母版是唯一事实源: 它内含 10 个变体 (深色/浅色 × 512/256/128/64/32),

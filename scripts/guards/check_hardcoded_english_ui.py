@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 入口（T-FIX-2019670 登记）：人工：python3 scripts/guards/check_hardcoded_english_ui.py；另由 scripts/guards/check_guard_teeth.py:335 登记为受检守卫。CI：未直连。
 """活 .slint 面向用户的硬编码英文文案守卫（ISS-MX0ZAS4O-F5F077 / T-FIX-1500）。
 
 根因：i18n_coverage 判据 ① 只扫含 CJK 的未译字面量，纯英文 UI 文案不在扫描面。

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 入口（T-FIX-2019670 登记）：人工：python3 scripts/gates/check_adr_criterion_ids.py。CI：暂不接线——当前树有 16 个判据 ID 在 crates/ 无锚点（A01/A05/A09/S-bus-0/SFX-1/2/3/4/5/8/9/11/12/13/22/25），接线即红；ADR-0077 补齐锚点后再接。
 """ADR-0077 判据 ID 门禁（效果总线清单 I01）。
 
 判据：`docs/adr/ADR-0077-sfz-effect-bus.md` 里登记的每一个判据 ID，

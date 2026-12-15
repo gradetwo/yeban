@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 入口（T-FIX-2019670 登记）：入口：python3 scripts/gates/check_manual_quality.py --check-links 调起（脚本内 :1140 按路径调用）。CI：经手册质量门，可选开关。
 """Check external URLs in docs/manual-latex/ for reachability.
 
 Usage:

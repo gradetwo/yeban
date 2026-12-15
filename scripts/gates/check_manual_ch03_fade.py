@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 入口（T-FIX-2019670 登记）：CI：已接线——.github/workflows/ci.yml checks 的「文档契约」步（T-FIX-2019670）。本机 rc=0。
 """T-FIX-2017780: nine-language ch03 fade/crossfade registration.
 
 Fails on the pre-fix tree: equal-power curve, explicit gate, inspector ±120

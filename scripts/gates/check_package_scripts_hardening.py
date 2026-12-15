@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 入口（T-FIX-2019670 登记）：人工：预发布前跑（真实执行 scripts/dev/package-*.sh、dpkg-deb 打包与解包自验）。CI：不接线——需 dpkg-deb / WiX 等打包工具链。
 """三平台打包脚本输入校验、argv 传参、DEBIAN/control 与 MSI 空格路径引号门禁判据 (T-FIX-1025)。
 
 判据全部通过实际执行 `scripts/dev/package-*.sh` 入口验证，不只查源码字符串：

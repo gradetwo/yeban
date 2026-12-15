@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 入口（T-FIX-2019670 登记）：人工：release 计时节流探针（crates/yeban-dsp/tests/song_overview.rs:686 的 ignore 注释指向本脚本）。CI：不接线——计时类判据在共享 runner 上不稳定。
 # 4 分钟全曲分析的耗时回归门禁（T-FIX-2002008）。
 #
 # ## 为什么有这条门禁
