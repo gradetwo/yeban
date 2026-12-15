@@ -225,6 +225,8 @@ Código & Significado e o que fazer \\
 \texttt{TRACK\_NOT\_FOUND} & A faixa não existe; confira o id da faixa. \\
 \bottomrule
 \end{longtable}
+\paragraph{Paginação de \texttt{tools/list}} Chamar \texttt{tools/list} sem parâmetros retorna todas as ferramentas de uma vez, e a resposta traz \texttt{total} (o número de ferramentas). Passar \texttt{cursor} ou \texttt{pageSize} ativa a paginação: 5 ferramentas por página, e \texttt{pageSize} pode alterar o tamanho da página (um inteiro de 1 a \texttt{total}); enquanto houver outra página, a resposta traz \texttt{nextCursor} (na forma \texttt{tools-list:<offset>}, a ser devolvido tal como está como \texttt{cursor} da página seguinte, nunca fabricado). Siga \texttt{nextCursor} até a resposta não trazê-lo mais; ler só a primeira página faz parecer que há apenas uma página de ferramentas, e o total válido é \texttt{total}.
+
 \subsection{Índice dos 57 nomes de ferramentas}
 A tabela abaixo é gerada por script a partir do registro \texttt{TOOLS} em \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}), na ordem do registro, com os nomes reproduzidos literalmente; as quatro ferramentas marcadas com $^\dagger$ não têm o prefixo \texttt{yeban\_} (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) e devem ser chamadas sem acrescentá-lo. O comando de geração está no comentário de código acima da tabela; para a lista exata e acréscimos futuros, continua valendo a frase de delegação da subseção anterior.
 

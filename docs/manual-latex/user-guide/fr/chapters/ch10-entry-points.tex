@@ -224,6 +224,8 @@ Code & Signification et conduite à tenir \\
 \texttt{TRACK\_NOT\_FOUND} & La piste n'existe pas ; vérifiez l'id de la piste. \\
 \bottomrule
 \end{longtable}
+\paragraph{Pagination de \texttt{tools/list}} Appeler \texttt{tools/list} sans paramètre renvoie tous les outils en une fois, et la réponse contient \texttt{total} (le nombre d'outils). Passer \texttt{cursor} ou \texttt{pageSize} active la pagination : 5 outils par page, et \texttt{pageSize} peut changer la taille de page (un entier de 1 à \texttt{total}) ; tant qu'il reste une page, la réponse contient \texttt{nextCursor} (de la forme \texttt{tools-list:<offset>}, à renvoyer tel quel comme \texttt{cursor} de la page suivante, sans jamais le fabriquer). Suivez \texttt{nextCursor} jusqu'à ce que la réponse n'en contienne plus ; ne lire que la première page donne l'impression qu'il n'existe qu'une page d'outils, le total faisant foi est \texttt{total}.
+
 \subsection{Index des 57 noms d'outils}
 Le tableau ci-dessous est généré par script depuis le registre \texttt{TOOLS} de \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}), dans l'ordre du registre, noms reproduits tels quels ; les quatre outils marqués $^\dagger$ n'ont pas de préfixe \texttt{yeban\_} (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) et doivent être appelés sans en ajouter. La commande de génération figure dans le commentaire source au-dessus du tableau ; pour la liste exacte et les ajouts futurs, la phrase de délégation de la sous-section précédente fait toujours foi.
 

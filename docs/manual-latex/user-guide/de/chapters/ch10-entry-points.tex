@@ -224,6 +224,8 @@ Code & Bedeutung und Vorgehen \\
 \texttt{TRACK\_NOT\_FOUND} & Die Spur existiert nicht; prüfen Sie die Spur-ID. \\
 \bottomrule
 \end{longtable}
+\paragraph{Seitennavigation bei \texttt{tools/list}} Ein Aufruf von \texttt{tools/list} ohne Parameter liefert alle Werkzeuge auf einmal, und die Antwort enthält \texttt{total} (die Werkzeuganzahl). Mit \texttt{cursor} oder \texttt{pageSize} wird seitenweise geliefert: 5 Werkzeuge pro Seite, wobei \texttt{pageSize} die Seitengröße ändern kann (eine ganze Zahl von 1 bis \texttt{total}); solange eine weitere Seite folgt, enthält die Antwort \texttt{nextCursor} (in der Form \texttt{tools-list:<offset>}, unverändert als \texttt{cursor} der nächsten Seite zurückzugeben, niemals selbst zu bauen). Folgen Sie \texttt{nextCursor}, bis die Antwort keinen mehr enthält; nur die erste Seite zu lesen erweckt den Eindruck, es gebe nur eine Seite Werkzeuge, maßgeblich ist \texttt{total}.
+
 \subsection{Index der 57 Werkzeugnamen}
 Die folgende Tabelle wird per Skript aus der \texttt{TOOLS}-Registry in \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}) erzeugt, in Registry-Reihenfolge und mit den Namen im Originalwortlaut; die vier mit $^\dagger$ markierten Werkzeuge haben kein \texttt{yeban\_}-Präfix (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) und dürfen beim Aufruf kein Präfix erhalten. Der Erzeugungsbefehl steht im Quellkommentar über der Tabelle; für die exakte Liste und künftige Änderungen gilt weiterhin der Verweis im vorigen Abschnitt.
 

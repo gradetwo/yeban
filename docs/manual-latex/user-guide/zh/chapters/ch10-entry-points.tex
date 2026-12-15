@@ -204,6 +204,8 @@ MCP 调用失败时，\texttt{result.error.code} 取下表 21 个码之一（权
 \texttt{TRACK\_NOT\_FOUND} & 音轨不存在；核对音轨 id。 \\
 \bottomrule
 \end{longtable}
+\paragraph{\texttt{tools/list} 分页} 不带参数调用 \texttt{tools/list} 一次返回全部工具，响应带 \texttt{total}（工具总数）。传 \texttt{cursor} 或 \texttt{pageSize} 即进入分页：每页 5 条，\texttt{pageSize} 可改页大小（须为 1 到 \texttt{total} 之间的整数）；还有下一页时响应带 \texttt{nextCursor}（形如 \texttt{tools-list:<offset>}，只应原样回传为下一页的 \texttt{cursor}，不要自行拼造）。按 \texttt{nextCursor} 循环取完，直到响应不再带 \texttt{nextCursor}；只取第一页会误以为工具只有一页那么多，总数以 \texttt{total} 为准。
+
 \subsection{57 个工具名索引}
 下表由脚本自 \path{crates/yeban-mcp/src/tools.rs} 的 \texttt{TOOLS} 注册表（\texttt{tool\_names()}）生成，顺序与注册表一致，工具名原文照录；带 $^\dagger$ 的 4 个工具无 \texttt{yeban\_} 前缀（\texttt{compare\_song\_snapshots}、\texttt{get\_song\_overview}、\texttt{svs\_job}、\texttt{synthesize\_singing}），调用时不得自行加前缀。 生成命令见本表上方源码注释；精确清单与后续增减仍以上一小节的委托句为准。
 

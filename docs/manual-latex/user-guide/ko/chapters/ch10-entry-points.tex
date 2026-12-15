@@ -196,6 +196,8 @@ MCP 호출이 실패하면 \texttt{result.error.code}는 아래 21개 코드 중
 \texttt{TRACK\_NOT\_FOUND} & 트랙이 존재하지 않는다. 트랙 id를 확인한다. \\
 \bottomrule
 \end{longtable}
+\paragraph{\texttt{tools/list} 페이지네이션} 매개변수 없이 \texttt{tools/list}를 호출하면 모든 도구가 한 번에 반환되고 응답에 \texttt{total}(도구 총수)이 포함됩니다. \texttt{cursor}나 \texttt{pageSize}를 넘기면 페이지 단위로 반환됩니다: 페이지당 5개이며, \texttt{pageSize}로 페이지 크기를 바꿀 수 있습니다(1부터 \texttt{total} 사이의 정수). 다음 페이지가 남아 있는 동안 응답에는 \texttt{nextCursor}(\texttt{tools-list:<offset>} 형태이며, 다음 페이지의 \texttt{cursor}로 그대로 되돌려 보내고 직접 만들지 마십시오)가 포함됩니다. 응답에 \texttt{nextCursor}가 더 이상 없을 때까지 따라가십시오. 첫 페이지만 읽으면 도구가 한 페이지뿐인 것처럼 보이므로 총수는 \texttt{total}을 기준으로 하십시오.
+
 \subsection{57개 도구 이름 색인}
 $^\dagger$ 표시가 있는 4개 도구에는 \texttt{yeban\_} 접두사가 없으므로(\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) 호출할 때 접두사를 붙이면 안 된다. 생성 명령은 표 위 소스 주석에 있으며, 정확한 목록과 향후 추가는 앞 소절의 위임 문장이 계속 기준이다.
 

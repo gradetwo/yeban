@@ -220,6 +220,8 @@ MCP 呼び出しが失敗すると、\texttt{result.error.code} は下表 21 コ
 \texttt{TRACK\_NOT\_FOUND} & トラックが存在しない。トラック id を確認する。 \\
 \bottomrule
 \end{longtable}
+\paragraph{\texttt{tools/list} のページング} パラメータなしで \texttt{tools/list} を呼ぶと全ツールが一度に返り、応答には \texttt{total}（ツール総数）が含まれます。\texttt{cursor} か \texttt{pageSize} を渡すとページングになります：1 ページ 5 件で、\texttt{pageSize} でページサイズを変更できます（1 から \texttt{total} までの整数）。次のページがある間、応答には \texttt{nextCursor}（\texttt{tools-list:<offset>} の形。そのまま次のページの \texttt{cursor} として返し、自分で組み立てないこと）が含まれます。応答に \texttt{nextCursor} が含まれなくなるまで辿ってください。最初のページだけ読むとツールが 1 ページ分しかないように見えます。総数は \texttt{total} が正です。
+
 \subsection{57 ツール名インデックス}
 $^\dagger$ の付いた 4 ツールには \texttt{yeban\_} 接頭辞がなく（\texttt{compare\_song\_snapshots}、\texttt{get\_song\_overview}、\texttt{svs\_job}、\texttt{synthesize\_singing}）、呼び出し時に接頭辞を付けてはならない。 生成コマンドは表の上のソースコメントにあり、正確な一覧と今後の追加については前小節の委任文が引き続き基準である。
 
