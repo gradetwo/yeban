@@ -534,13 +534,16 @@ VST3 全链）。插件状态也有去向：装载那一刻抓的状态快照随
 \texttt{deq\_cut\_db} & dB & $0.0$--$18.0$ & $0.0$ \\
 \texttt{deq\_q} & Q & $0.3$--$8.0$ & $0.9$ \\
 \texttt{deq\_ratio} & --- & $1.0$--$20.0$ & $4.0$ \\
-\multicolumn{4}{l}{\textbf{混响（Freeverb）}} \\
+\multicolumn{4}{l}{\textbf{混响（Freeverb/FDN）}} \\
 \texttt{reverb\_size} & --- & $0.0$--$1.0$ & $0.45$ \\
-\texttt{reverb\_kind} & --- & $0.0$--$3.0$ & $0.0$ \\
+\texttt{reverb\_kind} & --- & $0.0$--$5.0$ & $0.0$ \\
 \texttt{reverb\_decay\_s} & s & $0.0$--$10.0$ & $0.0$ \\
 \texttt{reverb\_damp} & --- & $0.0$--$1.0$ & $0.35$ \\
 \texttt{reverb\_wet} & --- & $0.0$--$1.0$ & $0.25$ \\
 \texttt{reverb\_predelay} & s & $0.0$--$0.1$ & $0.012$ \\
+\texttt{reverb\_duck} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{reverb\_gate\_s} & s & $0.0$--$2.0$ & $0.0$ \\
+\texttt{reverb\_shimmer} & --- & $0.0$--$1.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{卷积混响}} \\
 \texttt{conv\_predelay\_s} & s & $0.0$--$0.1$ & $0.0$ \\
 \texttt{conv\_dry} & --- & $0.0$--$1.0$ & $1.0$ \\
@@ -658,12 +661,14 @@ $0.001$，\texttt{delay\_feedback}/\texttt{delay\_mix}/\texttt{delay\_damp}
 
 延迟同步四参数（\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}）只作静态设置、在投影期换算成延迟时间，不能作自动化目标：给它们画自动化泳道不会生效，泳道会被报为无落点（残留）。其余 \texttt{delay\_*} 参数可正常自动化。
 
-混响类型 \texttt{reverb\_kind} 的取值：0 = Room（房间，缺省）、1 = Plate（板式）、2 = Hall（大厅）、3 = Spring（弹簧）。四档是同一 Freeverb 拓扑上的四组调音，不是四台不同的混响：延迟线长度缩放依次为 1.00/0.82/1.30/0.64，阻尼偏移为 0/$-0.12$/$+0.08$/$+0.04$（负 = 更亮），全通反馈为 0.50/0.58/0.44/0.72。Spring 只是参数组近似，不是物理弹簧模型，不要按真实弹簧的色散与啪嗒声预期它。第~\ref{ch:mixer-overview}~章的混响表只列常用六项，类型参数以本表为准。 切换类型会清空延迟线历史，正在响的尾巴会被切断。\texttt{conv\_ir\_seed} 以 f32 存储再饱和转换为 u32，超过 $2^{24}$ 的整数并非都能精确表示，相邻大种子可能塌成同一个 IR。
+混响类型 \texttt{reverb\_kind} 的取值：0 = Room（房间，缺省）、1 = Plate（板式）、2 = Hall（大厅）、3 = Spring（弹簧）、4 = Fdn（现代 8×8 Hadamard FDN 混响）、5 = Shimmer（8×8 Hadamard FDN 加八度泛音移调混响）。前四档 Room/Plate/Hall/Spring 是同一 Freeverb 拓扑上的四组调音，不是四台不同的混响：延迟线长度缩放依次为 1.00/0.82/1.30/0.64，阻尼偏移为 0/$-0.12$/$+0.08$/$+0.04$（负 = 更亮），全通反馈为 0.50/0.58/0.44/0.72。Spring 只是参数组近似，不是物理弹簧模型，不要按真实弹簧的色散与啪嗒声预期它。Fdn 与 Shimmer 走独立的 8×8 Hadamard FDN 拓扑，不是 Freeverb 调音组（类型登记的长度缩放为 1.18/1.28、阻尼偏移 $+0.015$/$+0.025$、全通反馈 0.56/0.60）。第~\ref{ch:mixer-overview}~章的混响表列出全部九项注册参数，类型参数以本表为准。 切换类型会清空延迟线历史，正在响的尾巴会被切断。 \texttt{conv\_ir\_seed} 以 f32 存储再饱和转换为 u32，超过 $2^{24}$ 的整数并非都能精确表示，相邻大种子可能塌成同一个 IR。
+
+混响扩展参数：\texttt{reverb\_duck}（$0\ldots{}1$，缺省 0）是湿声瞬态自闪避量，主输入包络越大湿声被压得越深（最多约 88\%），干声不受影响，0 关闭；\texttt{reverb\_gate\_s}（秒，$0\ldots{}2$，缺省 0，别名 \texttt{reverb\_gate}）是门限混响保持时间，干声峰值超过 0.055 时打开湿声门并保持设定时长，随后陡断，0 关闭；\texttt{reverb\_shimmer}（$0\ldots{}1$，缺省 0）把 +12 半音八度移调尾音注入 8×8 FDN 反馈回路，仅 Fdn/Shimmer 档生效（Shimmer 档至少取 $\max(\texttt{shimmer},0.35)$；Room/Plate/Hall/Spring 档无效）。三项越界值由引擎钳到端点，非有限值回落 0。
 
 
 写错参数名时，写入会在够近时响亮失败：与某个已识别名字的编辑距离不超过 2（如 \texttt{eq\_low\_gian} 与 \texttt{eq\_low\_gain}），写入被拒绝并给出最近邻建议；离得更远的未知名字（如 \texttt{reverb\_mix}）不会静默生效，会进读回的 \texttt{unrecognisedParams}。
 
-预延迟补充登记：早期反射没有独立参数；\texttt{reverb\_predelay\_s} 是 \texttt{reverb\_predelay} 的别名，\texttt{conv\_pre\_delay\_s} 与 \texttt{conv\_predelay} 是 \texttt{conv\_predelay\_s} 的别名（均不区分大小写），非有限值回落到 0.0 s。预延迟线固定 9600 帧，192 kHz 下实际约 50 ms 封顶；Freeverb 写 0 仍有 1 帧，卷积写 0 为真零。
+预延迟补充登记：早期反射没有独立参数；\texttt{reverb\_predelay\_s} 是 \texttt{reverb\_predelay} 的别名，\texttt{conv\_pre\_delay\_s} 与 \texttt{conv\_predelay} 是 \texttt{conv\_predelay\_s} 的别名（均不区分大小写），非有限值回落到 0.0 s。预延迟缓冲容量按 \texttt{ceil(0.1 s × sample\_rate)} 帧（至少 1 帧）分配：192 kHz 下容量为 19201 帧、0.1 s 实际取 19200 帧，可完整实现 0.1 s，不再受固定帧数上限限制；Freeverb 写 0 仍有 1 帧，卷积写 0 为真零。
 
 \subsection{调制族：合唱、镶边与颤音}
 

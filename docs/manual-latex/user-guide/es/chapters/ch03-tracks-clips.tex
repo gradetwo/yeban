@@ -589,13 +589,16 @@ Parámetro & Unidad & Rango & Valor por defecto \\
 \texttt{deq\_cut\_db} & dB & $0.0$--$18.0$ & $0.0$ \\
 \texttt{deq\_q} & Q & $0.3$--$8.0$ & $0.9$ \\
 \texttt{deq\_ratio} & --- & $1.0$--$20.0$ & $4.0$ \\
-\multicolumn{4}{l}{\textbf{Reverb (Freeverb)}} \\
+\multicolumn{4}{l}{\textbf{Reverb (Freeverb/FDN)}} \\
 \texttt{reverb\_size} & --- & $0.0$--$1.0$ & $0.45$ \\
-\texttt{reverb\_kind} & --- & $0.0$--$3.0$ & $0.0$ \\
+\texttt{reverb\_kind} & --- & $0.0$--$5.0$ & $0.0$ \\
 \texttt{reverb\_decay\_s} & s & $0.0$--$10.0$ & $0.0$ \\
 \texttt{reverb\_damp} & --- & $0.0$--$1.0$ & $0.35$ \\
 \texttt{reverb\_wet} & --- & $0.0$--$1.0$ & $0.25$ \\
 \texttt{reverb\_predelay} & s & $0.0$--$0.1$ & $0.012$ \\
+\texttt{reverb\_duck} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{reverb\_gate\_s} & s & $0.0$--$2.0$ & $0.0$ \\
+\texttt{reverb\_shimmer} & --- & $0.0$--$1.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Reverb de convolución}} \\
 \texttt{conv\_predelay\_s} & s & $0.0$--$0.1$ & $0.0$ \\
 \texttt{conv\_dry} & --- & $0.0$--$1.0$ & $1.0$ \\
@@ -725,12 +728,14 @@ problemas: los valores no finitos retroceden por campo ---
 
 Los cuatro parámetros de sincronización del retardo (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) son solo ajustes estáticos, convertidos a un tiempo de retardo en la proyección; no pueden ser objetivos de automatización. Una carril de automatización dibujada para ellos no tiene efecto y se informa como sin punto de destino (residual). Los demás parámetros \texttt{delay\_*} se automatizan con normalidad.
 
-El tipo de reverberación \texttt{reverb\_kind} toma: 0 = Room (por defecto), 1 = Plate, 2 = Hall, 3 = Spring. Los cuatro ajustes son cuatro afinaciones de la misma topología Freeverb, no cuatro reverberaciones distintas: las escalas de longitud de las líneas de retardo son 1.00/0.82/1.30/0.64, los desplazamientos de amortiguación 0/$-0.12$/$+0.08$/$+0.04$ (negativo = más brillante) y la realimentación pasa-todo 0.50/0.58/0.44/0.72. Spring es solo una aproximación por conjunto de parámetros, no un modelo físico de muelle: no espere la dispersión ni el «boing» de un muelle real. La tabla de reverberación del capítulo~7 solo lista los seis parámetros comunes; este registro es la referencia para el parámetro de tipo. Cambiar de tipo borra el historial de las líneas de retardo, así que una cola sonando se corta. \texttt{conv\_ir\_seed} se guarda como f32 y se convierte con saturación a u32; los enteros por encima de $2^{24}$ no son todos representables, así que semillas grandes vecinas pueden colapsar en la misma IR.
+El tipo de reverberación \texttt{reverb\_kind} toma: 0 = Room (por defecto), 1 = Plate, 2 = Hall, 3 = Spring, 4 = Fdn (reverberación FDN moderna 8×8 Hadamard), 5 = Shimmer (FDN 8×8 Hadamard con brillo de octava desplazada). Los cuatro primeros ajustes (Room/Plate/Hall/Spring) son cuatro afinaciones de la misma topología Freeverb, no cuatro reverberaciones distintas: las escalas de longitud de las líneas de retardo son 1.00/0.82/1.30/0.64, los desplazamientos de amortiguación 0/$-0.12$/$+0.08$/$+0.04$ (negativo = más brillante) y la realimentación pasa-todo 0.50/0.58/0.44/0.72. Spring es solo una aproximación por conjunto de parámetros, no un modelo físico de muelle: no espere la dispersión ni el «boing» de un muelle real. Fdn y Shimmer usan una topología FDN 8×8 Hadamard propia, no los grupos de afinación Freeverb (sus valores registrados de tipo son escalas de longitud 1.18/1.28, desplazamientos de amortiguación $+0.015$/$+0.025$ y realimentación pasa-todo 0.56/0.60). La tabla de reverberación del capítulo~7 lista los nueve parámetros registrados; este registro es la referencia para el parámetro de tipo. Cambiar de tipo borra el historial de las líneas de retardo, así que una cola sonando se corta. \texttt{conv\_ir\_seed} se guarda como f32 y se convierte con saturación a u32; los enteros por encima de $2^{24}$ no son todos representables, así que semillas grandes vecinas pueden colapsar en la misma IR.
+
+Parámetros ampliados de reverberación: \texttt{reverb\_duck} ($0\ldots{}1$, predeterminado 0) es la cantidad de auto-ducking de transientes del camino húmedo: cuanto mayor es la envolvente de la entrada principal, más se atenúa la señal húmeda (hasta aprox. 88\%), sin afectar a la señal seca; 0 lo desactiva. \texttt{reverb\_gate\_s} (segundos, $0\ldots{}2$, predeterminado 0, alias \texttt{reverb\_gate}) es el tiempo de retención de la reverb con puerta: cuando el pico de la señal seca supera 0.055, la puerta húmeda se abre y permanece abierta el tiempo ajustado antes de cortarse abruptamente; 0 lo desactiva. \texttt{reverb\_shimmer} ($0\ldots{}1$, predeterminado 0) inyecta cola desplazada +12 semitonos en el bucle de realimentación FDN 8×8 y solo actúa en los modos Fdn/Shimmer (en Shimmer usa al menos $\max(\texttt{shimmer},0.35)$; inactivo en Room/Plate/Hall/Spring). El motor fija los valores fuera de rango en los extremos y lleva los no finitos a 0.
 
 
 Un nombre de parámetro mal escrito falla de forma audible al escribir cuando está lo bastante cerca: con una distancia de edición de 2 o menos respecto a un nombre reconocido (por ejemplo \texttt{eq\_low\_gian} frente a \texttt{eq\_low\_gain}), la escritura se rechaza con la sugerencia más cercana. Un nombre desconocido más lejano (por ejemplo \texttt{reverb\_mix}) no surte efecto en silencio; termina en los \texttt{unrecognisedParams} que se leen de vuelta.
 
-Nota de registro del predelay: las reflexiones tempranas no tienen parámetro independiente; \texttt{reverb\_predelay\_s} es alias de \texttt{reverb\_predelay}, y \texttt{conv\_pre\_delay\_s} y \texttt{conv\_predelay} son alias de \texttt{conv\_predelay\_s} (todos sin distinción de mayúsculas), mientras que los valores no finitos vuelven a 0,0 s. La línea de predelay está fija en 9600 frames, así que a 192 kHz el techo práctico es de unos 50 ms; Freeverb escrito en 0 aún tiene 1 frame, la convolución en 0 es cero verdadero.
+Nota de registro del predelay: las reflexiones tempranas no tienen parámetro independiente; \texttt{reverb\_predelay\_s} es alias de \texttt{reverb\_predelay}, y \texttt{conv\_pre\_delay\_s} y \texttt{conv\_predelay} son alias de \texttt{conv\_predelay\_s} (todos sin distinción de mayúsculas), mientras que los valores no finitos vuelven a 0,0 s. La capacidad del búfer de predelay es \texttt{ceil(0.1 s × sample\_rate)} frames (al menos 1 frame): a 192 kHz la capacidad es 19201 frames y 0,1 s ocupan realmente 19200 frames, así que se realizan los 0,1 s completos sin tope fijo de número de frames; Freeverb escrito en 0 aún tiene 1 frame, la convolución en 0 es cero verdadero.
 
 \subsection{La familia de modulación: chorus, flanger y vibrato}
 

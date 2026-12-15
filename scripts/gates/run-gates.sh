@@ -115,6 +115,8 @@ gate_docs() {
   run "ch09-shortcut-wording" python3 scripts/gates/check_ch09_shortcut_wording.py
   # 手册引用的界面串必须与 .po 的 msgstr 一致（T-FIX-2016386）：中文残留与大小写/斜杠空格漂移变红。
   run "manual-ui-quotes" python3 scripts/gates/check_manual_ui_quotes.py
+  # 九语混响登记（六档/FDN 拓扑/预延迟容量/duck-gate_s-shimmer）与契约一致（T-FIX-2019969）。
+  run "manual-reverb-registration" python3 scripts/gates/check_manual_reverb_registration.py
   # ch04 变调条目两路键位（T-FIX-2016466 / 裁决3535，源审计 T-AUDIT-20261211-023 F-01）:
   # `cli.rs` 把变调注册成裸 ↑/↓（半音）与 Shift+↑/↓（八度）两路，越界由
   # `clamp_pitch_delta` 整组夹紧保形；de/es/ja 的「常用操作」只写了 Shift 八度一路，

@@ -588,13 +588,16 @@ Parameter & Unit & Range & Default \\
 \texttt{deq\_cut\_db} & dB & $0.0$--$18.0$ & $0.0$ \\
 \texttt{deq\_q} & Q & $0.3$--$8.0$ & $0.9$ \\
 \texttt{deq\_ratio} & --- & $1.0$--$20.0$ & $4.0$ \\
-\multicolumn{4}{l}{\textbf{Reverb (Freeverb)}} \\
+\multicolumn{4}{l}{\textbf{Reverb (Freeverb/FDN)}} \\
 \texttt{reverb\_size} & --- & $0.0$--$1.0$ & $0.45$ \\
-\texttt{reverb\_kind} & --- & $0.0$--$3.0$ & $0.0$ \\
+\texttt{reverb\_kind} & --- & $0.0$--$5.0$ & $0.0$ \\
 \texttt{reverb\_decay\_s} & s & $0.0$--$10.0$ & $0.0$ \\
 \texttt{reverb\_damp} & --- & $0.0$--$1.0$ & $0.35$ \\
 \texttt{reverb\_wet} & --- & $0.0$--$1.0$ & $0.25$ \\
 \texttt{reverb\_predelay} & s & $0.0$--$0.1$ & $0.012$ \\
+\texttt{reverb\_duck} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{reverb\_gate\_s} & s & $0.0$--$2.0$ & $0.0$ \\
+\texttt{reverb\_shimmer} & --- & $0.0$--$1.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Convolution reverb}} \\
 \texttt{conv\_predelay\_s} & s & $0.0$--$0.1$ & $0.0$ \\
 \texttt{conv\_dry} & --- & $0.0$--$1.0$ & $1.0$ \\
@@ -721,12 +724,14 @@ Troubleshooting: non-finite values fall back per field ---
 
 The four delay-sync parameters (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) are static settings only, converted to a delay time at projection time; they cannot be automation targets. An automation lane drawn for them has no effect and is reported as having no landing point (residual). The other \texttt{delay\_*} parameters automate normally.
 
-The reverb type \texttt{reverb\_kind} takes: 0 = Room (the default), 1 = Plate, 2 = Hall, 3 = Spring. The four settings are four tunings of the same Freeverb topology, not four different reverbs: delay-line length scales are 1.00/0.82/1.30/0.64, damping offsets 0/$-0.12$/$+0.08$/$+0.04$ (negative = brighter), and allpass feedback 0.50/0.58/0.44/0.72. Spring is only a parameter-set approximation, not a physical spring model, so do not expect real spring dispersion or boing. The Chapter~7 reverb table lists only the six common parameters; this registry is authoritative for the type parameter. Switching kind clears the delay-line history, so a sounding tail is cut. \texttt{conv\_ir\_seed} is stored as f32 and saturating-converted to u32; integers above $2^{24}$ are not all representable, so neighbouring large seeds can collapse into the same IR.
+The reverb type \texttt{reverb\_kind} takes: 0 = Room (the default), 1 = Plate, 2 = Hall, 3 = Spring, 4 = Fdn (modern 8×8 Hadamard FDN reverb), 5 = Shimmer (8×8 Hadamard FDN with octave-shifted shimmer). The first four settings (Room/Plate/Hall/Spring) are four tunings of the same Freeverb topology, not four different reverbs: delay-line length scales are 1.00/0.82/1.30/0.64, damping offsets 0/$-0.12$/$+0.08$/$+0.04$ (negative = brighter), and allpass feedback 0.50/0.58/0.44/0.72. Spring is only a parameter-set approximation, not a physical spring model, so do not expect real spring dispersion or boing. Fdn and Shimmer use a separate 8×8 Hadamard FDN topology, not the Freeverb tuning groups (their registered kind values are length scales 1.18/1.28, damping offsets $+0.015$/$+0.025$, allpass feedback 0.56/0.60). The Chapter~7 reverb table lists all nine registered parameters; this registry is authoritative for the type parameter. Switching kind clears the delay-line history, so a sounding tail is cut. \texttt{conv\_ir\_seed} is stored as f32 and saturating-converted to u32; integers above $2^{24}$ are not all representable, so neighbouring large seeds can collapse into the same IR.
+
+Extended reverb parameters: \texttt{reverb\_duck} ($0\ldots{}1$, default 0) is wet-path transient self-ducking: the larger the main input envelope, the deeper the wet signal is reduced (up to about 88\%), while the dry signal is untouched; 0 disables it. \texttt{reverb\_gate\_s} (seconds, $0\ldots{}2$, default 0, alias \texttt{reverb\_gate}) is the gate-reverb hold time: when the dry peak exceeds 0.055 the wet gate opens and stays open for the set time, then cuts steeply; 0 disables it. \texttt{reverb\_shimmer} ($0\ldots{}1$, default 0) injects a +12-semitone octave-shifted tail into the 8×8 FDN feedback loop and works only in Fdn/Shimmer modes (Shimmer mode uses at least $\max(\texttt{shimmer},0.35)$; it has no effect in Room/Plate/Hall/Spring). Out-of-range values are clamped to the endpoints by the engine and non-finite values fall back to 0.
 
 
 A misspelled parameter name fails loudly at write time when it is close enough: within an edit distance of 2 of a recognised name (for example \texttt{eq\_low\_gian} against \texttt{eq\_low\_gain}), the write is refused with the nearest suggestion. A more distant unknown name (for example \texttt{reverb\_mix}) does not silently take effect; it lands in the read-back \texttt{unrecognisedParams}.
 
-Predelay registration note: early reflections have no independent parameter; \texttt{reverb\_predelay\_s} aliases \texttt{reverb\_predelay}, and \texttt{conv\_pre\_delay\_s} and \texttt{conv\_predelay} alias \texttt{conv\_predelay\_s} (all case-insensitive), while non-finite values fall back to 0.0 s. The predelay line is fixed at 9600 frames, so at 192 kHz the practical ceiling is about 50 ms; Freeverb written as 0 still has 1 frame, convolution at 0 is true zero.
+Predelay registration note: early reflections have no independent parameter; \texttt{reverb\_predelay\_s} aliases \texttt{reverb\_predelay}, and \texttt{conv\_pre\_delay\_s} and \texttt{conv\_predelay} alias \texttt{conv\_predelay\_s} (all case-insensitive), while non-finite values fall back to 0.0 s. The predelay buffer capacity is \texttt{ceil(0.1 s × sample\_rate)} frames (at least 1 frame): at 192 kHz the capacity is 19201 frames and 0.1 s actually takes 19200 frames, so the full 0.1 s is realised without a fixed frame-count cap; Freeverb written as 0 still has 1 frame, convolution at 0 is true zero.
 
 \subsection{The modulation family: chorus, flanger and vibrato}
 

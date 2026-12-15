@@ -260,6 +260,8 @@ jobs:
           python3 scripts/gates/check_manual_ch03_scene_slots.py
           # 九语 ch07 BuiltinEffect 十六种 / 23 组 / 十九级级序登记（T-FIX-2019788；本机 rc=0）。
           python3 scripts/gates/check_manual_ch07_effects.py
+          # 九语混响登记六档/预延迟容量/duck-gate_s-shimmer 与 MCP/预制契约（T-FIX-2019969；本机 rc=0）。
+          python3 scripts/gates/check_manual_reverb_registration.py
           python3 scripts/gates/check_help_entries_reachable.py
           python3 scripts/gates/check_ci_doc_coverage.py
           python3 scripts/gates/spec_id_audit.py --check

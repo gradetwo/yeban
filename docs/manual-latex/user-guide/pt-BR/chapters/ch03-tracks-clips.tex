@@ -574,13 +574,16 @@ Parâmetro & Unidade & Faixa & Padrão \\
 \texttt{deq\_cut\_db} & dB & $0.0$--$18.0$ & $0.0$ \\
 \texttt{deq\_q} & Q & $0.3$--$8.0$ & $0.9$ \\
 \texttt{deq\_ratio} & --- & $1.0$--$20.0$ & $4.0$ \\
-\multicolumn{4}{l}{\textbf{Reverb (Freeverb)}} \\
+\multicolumn{4}{l}{\textbf{Reverb (Freeverb/FDN)}} \\
 \texttt{reverb\_size} & --- & $0.0$--$1.0$ & $0.45$ \\
-\texttt{reverb\_kind} & --- & $0.0$--$3.0$ & $0.0$ \\
+\texttt{reverb\_kind} & --- & $0.0$--$5.0$ & $0.0$ \\
 \texttt{reverb\_decay\_s} & s & $0.0$--$10.0$ & $0.0$ \\
 \texttt{reverb\_damp} & --- & $0.0$--$1.0$ & $0.35$ \\
 \texttt{reverb\_wet} & --- & $0.0$--$1.0$ & $0.25$ \\
 \texttt{reverb\_predelay} & s & $0.0$--$0.1$ & $0.012$ \\
+\texttt{reverb\_duck} & --- & $0.0$--$1.0$ & $0.0$ \\
+\texttt{reverb\_gate\_s} & s & $0.0$--$2.0$ & $0.0$ \\
+\texttt{reverb\_shimmer} & --- & $0.0$--$1.0$ & $0.0$ \\
 \multicolumn{4}{l}{\textbf{Reverb de convolução}} \\
 \texttt{conv\_predelay\_s} & s & $0.0$--$0.1$ & $0.0$ \\
 \texttt{conv\_dry} & --- & $0.0$--$1.0$ & $1.0$ \\
@@ -709,12 +712,14 @@ finitos recuam por campo --- \texttt{delay\_time\_s} para $0.001$,
 
 Os quatro parâmetros de sincronização do delay (\texttt{delay\_sync\_enabled}/\texttt{delay\_sync\_num}/\texttt{delay\_sync\_den}/\texttt{delay\_sync\_dotted}) são apenas ajustes estáticos, convertidos em tempo de delay na projeção; não podem ser alvos de automação. Uma lane de automação desenhada para eles não tem efeito e é relatada como sem ponto de destino (residual). Os demais parâmetros \texttt{delay\_*} automatizam normalmente.
 
-O tipo de reverb \texttt{reverb\_kind} aceita: 0 = Room (padrão), 1 = Plate, 2 = Hall, 3 = Spring. Os quatro ajustes são quatro afinações da mesma topologia Freeverb, não quatro reverbs diferentes: as escalas de comprimento das linhas de atraso são 1.00/0.82/1.30/0.64, os deslocamentos de amortecimento 0/$-0.12$/$+0.08$/$+0.04$ (negativo = mais brilhante) e a realimentação passa-tudo 0.50/0.58/0.44/0.72. Spring é apenas uma aproximação por conjunto de parâmetros, não um modelo físico de mola: não espere a dispersão nem o «boing» de uma mola real. A tabela de reverb do capítulo~7 lista apenas os seis parâmetros comuns; este registro é a referência para o parâmetro de tipo. Trocar de tipo limpa o histórico das linhas de atraso, então uma cauda soando é cortada. \texttt{conv\_ir\_seed} é guardado como f32 e convertido com saturação para u32; inteiros acima de $2^{24}$ nem todos são representáveis, então sementes grandes vizinhas podem colapsar na mesma IR.
+O tipo de reverb \texttt{reverb\_kind} aceita: 0 = Room (padrão), 1 = Plate, 2 = Hall, 3 = Spring, 4 = Fdn (reverb FDN 8×8 Hadamard moderno), 5 = Shimmer (FDN 8×8 Hadamard com brilho de oitava transposto). Os quatro primeiros ajustes (Room/Plate/Hall/Spring) são quatro afinações da mesma topologia Freeverb, não quatro reverbs diferentes: as escalas de comprimento das linhas de atraso são 1.00/0.82/1.30/0.64, os deslocamentos de amortecimento 0/$-0.12$/$+0.08$/$+0.04$ (negativo = mais brilhante) e a realimentação passa-tudo 0.50/0.58/0.44/0.72. Spring é apenas uma aproximação por conjunto de parâmetros, não um modelo físico de mola: não espere a dispersão nem o «boing» de uma mola real. Fdn e Shimmer usam uma topologia FDN 8×8 Hadamard separada, não os grupos de afinação Freeverb (valores registrados de tipo: escalas de comprimento 1.18/1.28, deslocamentos de amortecimento $+0.015$/$+0.025$, realimentação passa-tudo 0.56/0.60). A tabela de reverb do capítulo~7 lista todos os nove parâmetros registrados; este registro é a referência para o parâmetro de tipo. Trocar de tipo limpa o histórico das linhas de atraso, então uma cauda soando é cortada. \texttt{conv\_ir\_seed} é guardado como f32 e convertido com saturação para u32; inteiros acima de $2^{24}$ nem todos são representáveis, então sementes grandes vizinhas podem colapsar na mesma IR.
+
+Parâmetros estendidos de reverb: \texttt{reverb\_duck} ($0\ldots{}1$, padrão 0) é a quantidade de auto-ducking de transientes no caminho molhado: quanto maior o envelope da entrada principal, mais o sinal molhado é atenuado (até cerca de 88\%), sem afetar o sinal seco; 0 desliga. \texttt{reverb\_gate\_s} (segundos, $0\ldots{}2$, padrão 0, alias \texttt{reverb\_gate}) é o tempo de retenção do reverb com gate: quando o pico seco excede 0.055, o gate molhado abre e permanece aberto pelo tempo ajustado, depois fecha abruptamente; 0 desliga. \texttt{reverb\_shimmer} ($0\ldots{}1$, padrão 0) injeta cauda transposta em +12 semitons no laço de realimentação FDN 8×8 e só atua nos modos Fdn/Shimmer (no modo Shimmer, pelo menos $\max(\texttt{shimmer},0.35)$; inativo em Room/Plate/Hall/Spring). O motor grampeia valores fora da faixa nos extremos e leva valores não finitos a 0.
 
 
 Um nome de parâmetro digitado errado falha ruidosamente na escrita quando está perto o bastante: com uma distância de edição de 2 ou menos em relação a um nome reconhecido (por exemplo \texttt{eq\_low\_gian} contra \texttt{eq\_low\_gain}), a escrita é recusada com a sugestão mais próxima. Um nome desconhecido mais distante (por exemplo \texttt{reverb\_mix}) não passa a valer em silêncio; ele vai parar nos \texttt{unrecognisedParams} lidos de volta.
 
-Nota de registro do pré-delay: as reflexões iniciais não têm parâmetro independente; \texttt{reverb\_predelay\_s} é alias de \texttt{reverb\_predelay}, e \texttt{conv\_pre\_delay\_s} e \texttt{conv\_predelay} são aliases de \texttt{conv\_predelay\_s} (todos sem distinção de maiúsculas), enquanto valores não finitos voltam a 0,0 s. A linha de pré-delay é fixa em 9600 quadros, de modo que a 192 kHz o teto prático é de cerca de 50 ms; Freeverb escrito em 0 ainda tem 1 quadro, a convolução em 0 é zero verdadeiro.
+Nota de registro do pré-delay: as reflexões iniciais não têm parâmetro independente; \texttt{reverb\_predelay\_s} é alias de \texttt{reverb\_predelay}, e \texttt{conv\_pre\_delay\_s} e \texttt{conv\_predelay} são aliases de \texttt{conv\_predelay\_s} (todos sem distinção de maiúsculas), enquanto valores não finitos voltam a 0,0 s. A capacidade do buffer de pré-delay é \texttt{ceil(0.1 s × sample\_rate)} quadros (no mínimo 1 quadro): a 192 kHz a capacidade é de 19201 quadros e 0,1 s ocupam realmente 19200 quadros, portanto os 0,1 s completos são realizados sem teto fixo de número de quadros; Freeverb escrito em 0 ainda tem 1 quadro, a convolução em 0 é zero verdadeiro.
 
 \subsection{A família de modulação: chorus, flanger e vibrato}
 

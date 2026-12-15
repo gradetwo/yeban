@@ -414,10 +414,13 @@ Compressor & Makeup gain & \texttt{makeup\_db} & dB & $-24\ldots{}+24$ & $0$ \\
 \multicolumn{6}{l}{\textbf{Reverb}} \\
 Reverb & Wet level & \texttt{reverb\_wet} & --- & $0\ldots{}1$ & $0.25$ \\
 Reverb & Size & \texttt{reverb\_size} & --- & $0\ldots{}1$ & $0.45$ \\
-Reverb & Kind & \texttt{reverb\_kind} & --- & $0\ldots{}3$ & $0$ (0 Room/1 Plate/2 Hall/3 Spring) \\
+Reverb & Kind & \texttt{reverb\_kind} & --- & $0\ldots{}5$ & $0$ (0 Room/1 Plate/2 Hall/3 Spring/4 Fdn/5 Shimmer) \\
 Reverb & Decay time T60 & \texttt{reverb\_decay\_s} & s & $0\ldots{}10$ & $0$ (0 = by size) \\
 Reverb & High-frequency damping & \texttt{reverb\_damp} & --- & $0\ldots{}1$ & $0.35$ \\
 Reverb & Pre-delay & \texttt{reverb\_predelay} & s & $0\ldots{}0.1$ & $0.012$ \\
+Reverb & Self-duck & \texttt{reverb\_duck} & --- & $0\ldots{}1$ & $0$ \\
+Reverb & Gate hold & \texttt{reverb\_gate\_s} & s & $0\ldots{}2$ & $0$ \\
+Reverb & Shimmer & \texttt{reverb\_shimmer} & --- & $0\ldots{}1$ & $0$ \\
 \bottomrule
 \end{longtable}
 
@@ -425,7 +428,9 @@ The EQ is a fixed six-band shaping structure: low shelf, four peaks (\texttt{eq\
 
 Reverb predelay registration: early reflections have no independent control; their shape follows indirectly from the comb/allpass layout and \texttt{reverb\_kind}. Changing \texttt{reverb\_predelay} so the frame count changes clears the predelay line, briefly interrupting the wet input while the tail already in the comb lines keeps decaying. SFZ bus reverb predelay comes from \texttt{param4} (preferred) or \texttt{set\_cc} at offset+3, normalized and multiplied by 0.1 s, defaulting to 0.012 s.
 
-Reverb notes (for the \texttt{reverb\_kind} mapping 0 Room/1 Plate/2 Hall/3 Spring, see the Chapter~3 registry): \texttt{reverb\_wet} is a linear dry/wet crossfade -- the dry gain is $1-\texttt{wet}$, so at \texttt{wet} = 1 the dry signal disappears entirely and only the wet signal remains; it is not a level that merely adds wet signal on top. The wet stereo width is fixed at 0.8, and neither \texttt{reverb\_width} nor \texttt{reverb\_mix} is recognised by the engine: writing them only earns an unknown-parameter warning (they land in \texttt{unrecognisedParams}) and changes nothing. \texttt{reverb\_decay\_s} is a measurement-calibrated T60 (about $\pm8\%$), capped at 10 s; 0 leaves T60 unset and decay instead follows \texttt{reverb\_size}, which maps to comb feedback 0.70--0.94. The reverb has no early-reflection parameters, no freeze or infinite tail, and no separate tail-length control; spatial differences come only from \texttt{reverb\_kind}/\texttt{reverb\_size}/\texttt{reverb\_decay\_s}.
+Reverb notes (for the \texttt{reverb\_kind} mapping 0 Room/1 Plate/2 Hall/3 Spring/4 Fdn/5 Shimmer, see the Chapter~3 registry): \texttt{reverb\_wet} is a linear dry/wet crossfade -- the dry gain is $1-\texttt{wet}$, so at \texttt{wet} = 1 the dry signal disappears entirely and only the wet signal remains; it is not a level that merely adds wet signal on top. The wet stereo width is fixed at 0.8, and neither \texttt{reverb\_width} nor \texttt{reverb\_mix} is recognised by the engine: writing them only earns an unknown-parameter warning (they land in \texttt{unrecognisedParams}) and changes nothing. \texttt{reverb\_decay\_s} is a measurement-calibrated T60 (about $\pm8\%$), capped at 10 s; 0 leaves T60 unset and decay instead follows \texttt{reverb\_size}, which maps to comb feedback 0.70--0.94. The reverb has no early-reflection parameters, no freeze or infinite tail, and no separate tail-length control; spatial differences come only from \texttt{reverb\_kind}/\texttt{reverb\_size}/\texttt{reverb\_decay\_s}.
+
+Extended reverb parameters: \texttt{reverb\_duck} ($0\ldots{}1$, default 0) is wet-path transient self-ducking: the larger the main input envelope, the deeper the wet signal is reduced (up to about 88\%), while the dry signal is untouched; 0 disables it. \texttt{reverb\_gate\_s} (seconds, $0\ldots{}2$, default 0, alias \texttt{reverb\_gate}) is the gate-reverb hold time: when the dry peak exceeds 0.055 the wet gate opens and stays open for the set time, then cuts steeply; 0 disables it. \texttt{reverb\_shimmer} ($0\ldots{}1$, default 0) injects a +12-semitone octave-shifted tail into the 8×8 FDN feedback loop and works only in Fdn/Shimmer modes (Shimmer mode uses at least $\max(\texttt{shimmer},0.35)$; it has no effect in Room/Plate/Hall/Spring). Out-of-range values are clamped to the endpoints by the engine and non-finite values fall back to 0.
 
 
 EQ frequency ranges: low 20…1000 Hz (default 200), mid 200…8000 Hz (default 1000), high 1000…16000 Hz (default 4000); mid Q is 0.3…6.0 (default 0.9). The canonical name for reverb wet level is \texttt{reverb\_wet}, not \texttt{reverb\_mix}; the canonical name for the compressor threshold is \texttt{threshold\_db}, not \texttt{compressor\_threshold}. Use canonical names in automation and MCP.

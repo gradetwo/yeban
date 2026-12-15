@@ -343,7 +343,8 @@ impl Allpass {
     }
 }
 
-/// 混响**类型**（空间选择）：同一 Freeverb 拓扑上的四组调音，⛔ 不是四台
+/// 混响**类型**（空间选择）：Room/Plate/Hall/Spring 是同一 Freeverb 拓扑上的四组调音，
+/// Fdn/Shimmer 走 8×8 Hadamard FDN 拓扑（不是 Freeverb 调音组）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ReverbKind {
     /// 房间（旧调音，缺省）。
@@ -375,7 +376,7 @@ impl ReverbKind {
     /// 长度缩放的最大值（缓冲预留按它算，见 `Reverb::set_sample_rate`）。
     const MAX_LENGTH_SCALE: f32 = 1.30;
 
-    /// 器件参数面上的数值（`reverb_kind`）：`Room = 0`、`Plate = 1`、
+    /// 器件参数面上的数值（`reverb_kind`）：`Room = 0`、`Plate = 1`、`Hall = 2`、`Spring = 3`、`Fdn = 4`、`Shimmer = 5`。
     #[must_use]
     pub const fn index(self) -> f32 {
         match self {
@@ -388,7 +389,7 @@ impl ReverbKind {
         }
     }
 
-    /// 器件参数数值 → 类型：有限值四舍五入后钳到 `0..=3`；非有限值回落
+    /// 器件参数数值 → 类型：有限值四舍五入后钳到 `0..=5`；非有限值回落
     #[must_use]
     pub fn from_f32(value: f32) -> Self {
         if !value.is_finite() {

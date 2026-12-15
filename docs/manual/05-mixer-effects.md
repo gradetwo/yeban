@@ -98,6 +98,9 @@ Master），再往下是声像、静音 / 独奏、音量推子，以及这条�
   - `reverb_decay_s`：衰减时间 T60，单位 s，范围 0…10，缺省 0（0 = 按尺寸）
   - `reverb_damp`：高频阻尼，单位 —，范围 0…1，缺省 0.35
   - `reverb_predelay`：预延迟，单位 s，范围 0…0.1，缺省 0.012
+  - `reverb_duck`：湿声瞬态自闪避量，单位 —，范围 0…1，缺省 0（0 = 关闭；主输入包络越大湿声压得越深，最多约 88%，干声不受影响）
+  - `reverb_gate_s`：门限混响保持时间，单位 s，范围 0…2，缺省 0（0 = 关闭，别名 `reverb_gate`；干声峰值超过 0.055 时打开湿声门并保持设定时长，随后陡断）
+  - `reverb_shimmer`：Shimmer 八度移调反馈注入量，单位 —，范围 0…1，缺省 0（仅 `reverb_kind` 的 Fdn/Shimmer 档生效，Shimmer 档至少取 max(shimmer, 0.35)，Room/Plate/Hall/Spring 档无效）
 
 **输入增益（trim）怎么用**：在混音台通道条上把控制台最大化，展开的 `IN:` 数值框就是
 `input_gain_db` 的入口（屏幕阅读器可按 `轨道 … 输入增益 (trim)` 定位并写值）。

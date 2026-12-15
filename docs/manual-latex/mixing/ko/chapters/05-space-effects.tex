@@ -68,7 +68,7 @@ Yeban은 모노와 스테레오만 다룹니다. 서라운드 패너, 오브젝�
 
 \section{Freeverb 파라미터}
 
-표~\ref{tab:reverb-params}(Freeverb 파라미터 계약)를 참조.
+표~\ref{tab:reverb-params}(Freeverb/FDN 파라미터 계약)를 참조.
 
 \begin{table}[htbp]
 \centering
@@ -78,24 +78,28 @@ Yeban은 모노와 스테레오만 다룹니다. 서라운드 패너, 오브젝�
 파라미터 & 의미 & 범위 & 기본값 \\
 \hline
 \texttt{reverb\_size} & 디케이 길이(레거시 정규화 컨트롤) & 0–1 & 0.45 \\
-\texttt{reverb\_kind} & 0 룸 / 1 플레이트 / 2 홀 / 3 스프링 & 0–3 & 0 \\
+\texttt{reverb\_kind} & 0 룸 / 1 플레이트 / 2 홀 / 3 스프링 / 4 Fdn / 5 Shimmer & 0–5 & 0 \\
 \texttt{reverb\_decay\_s} & T60 리버브 시간(초); 0 = 미설정, size 사용 & 0–10 & 0 \\
 \texttt{reverb\_damp} & 테일의 고주파 댐핑 & 0–1 & 0.35 \\
 \texttt{reverb\_wet} & 웨트 경로 레벨; 드라이 = 1 - wet & 0–1 & 0.25 \\
 \texttt{reverb\_predelay} & 웨트 경로 프리딜레이(초) & 0–0.1 & 0.012 \\
+\texttt{reverb\_duck} & 웻 트랜지언트 자동 더킹 & 0–1 & 0 \\
+\texttt{reverb\_gate\_s} & 게이트 리버브 유지 시간(0 = 꺼짐, 별칭 reverb\_gate) & 0–2 & 0 \\
+\texttt{reverb\_shimmer} & Shimmer 옥타브 이동량(Fdn/Shimmer 전용) & 0–1 & 0 \\
 \hline
 \end{tabular}
-\caption{Freeverb 파라미터 계약(인서트)}
+\caption{Freeverb/FDN 파라미터 계약(인서트)}
 \label{tab:reverb-params}
 \end{table}
 
 \texttt{reverb\_size}와 \texttt{reverb\_decay\_s}는 서로 더해지지 않습니다. \texttt{decay\_s > 0}이면 피드백은 T60 캘리브레이션으로 정해지고 \texttt{size}는 참여하지 않습니다. \texttt{decay\_s = 0}일 때만 레거시 \texttt{size} 공식이 적용됩니다. 리버브 시간을 초 단위로 정하려면 양수 \texttt{decay\_s}를 쓰고, \texttt{size}로 “모자란 시간을 채우지” 마십시오.
 
-\texttt{reverb\_kind}는 딜레이 라인 배치와 올패스 피드백을 바꿉니다. 룸, 플레이트, 홀, 스프링은 같은 Freeverb 토폴로지를 공유하며, 스프링은 물리 스프링 모델이 아니라 파라미터 세트 근사입니다. 타입을 바꾸면 딜레이 라인이 다시 배치되어 밀도와 색이 달라지지만, 다른 알고리즘이 되지는 않습니다. 네 종류에는 감쇠 오프셋도 있다(Room/Plate/Hall/Spring 순으로 0/$-0.12$/$+0.08$/$+0.04$, 매핑된 감쇠에 더해지며 음수 = 더 밝음). 종류를 바꾸면 딜레이 라인이 재배치되고 콤/올패스 히스토리가 지워져 울리던 꼬리가 끊기고 다시 만들어진다. 딜레이 라인 길이는 샘플레이트에 따라 스케일되지만 스케일은 96 kHz 비율에서 상한에 걸린다. 96 kHz를 넘으면 라인이 더 길어지지 않으므로 192 kHz에서도 공간 크기는 96 kHz와 같고 두 배가 되지 않는다. 쓴 값은 먼저 반올림된 뒤 0--3으로 클램프되며(범위를 벗어난 값은 끝 종류로 클램프), 유한하지 않은 값(NaN/Inf)은 0(Room, 기본값)으로 돌아갑니다.
+\texttt{reverb\_kind}는 0 = Room(기본값), 1 = Plate, 2 = Hall, 3 = Spring, 4 = Fdn, 5 = Shimmer입니다. 앞의 네 설정(Room/Plate/Hall/Spring)은 같은 Freeverb 토폴로지의 네 가지 튜닝(길이 스케일 1.00/0.82/1.30/0.64, 댐핑 오프셋 0/$-0.12$/$+0.08$/$+0.04$, 올패스 피드백 0.50/0.58/0.44/0.72)이며, 스프링은 물리 스프링 모델이 아니라 파라미터 세트 근사입니다. Fdn/Shimmer는 별도의 8×8 Hadamard FDN 토폴로지를 사용하며 Freeverb 튜닝군이 아닙니다(등록상 타입 값: 길이 스케일 1.18/1.28, 댐핑 오프셋 $+0.015$/$+0.025$, 올패스 피드백 0.56/0.60). 종류를 바꾸면 딜레이 라인이 재배치되고 콤/올패스 히스토리가 지워져 울리던 꼬리가 끊기고 다시 만들어집니다. 딜레이 라인 길이는 샘플레이트에 따라 스케일되며(비율은 0.5배에서 192 kHz/44.1 kHz 사이로 클램프), 192 kHz에서 최대 비율에 도달합니다. 쓴 값은 먼저 반올림된 뒤 0--5로 클램프되며(범위를 벗어난 값은 끝 종류로 클램프), 유한하지 않은 값(NaN/Inf)은 0(Room, 기본값)으로 돌아갑니다.
+
 
 \texttt{reverb\_damp}는 테일의 고주파에만 영향을 줍니다. 값이 클수록 테일이 더 어둡고 짧아지며, 직접음은 건드리지 않습니다. \texttt{reverb\_predelay}는 웨트 경로만 지연시키고 드라이 신호는 그대로 둡니다. 0.012초는 기본 12 ms이고, 0.1초는 100 ms입니다. \texttt{reverb\_wet}은 웨트 레벨이며, DSP는 드라이를 1 - wet으로 계산합니다. 독립적인 드라이/웨트 컨트롤이 아닙니다. 웻 경로는 크로스페이드 전에 고정 0.4 웻 게인(\texttt{WET\_GAIN})이 곱해진다는 점도 주의해야 한다. \texttt{reverb\_wet}은 크로스페이드 계수이지 웻 비율이 아니므로 \texttt{wet} = 0.25는 웻이 4분의 1이라는 뜻이 아니며, 실제 웻 레벨에는 0.4가 추가로 곱해진다.
 
-초기 반사에는 독립적인 컨트롤이 없습니다. Freeverb 계약은 size, damp, wet, predelay, kind, decay만 노출하므로 초기 반사의 형태는 콤/올패스 배치와 \texttt{reverb\_kind}에서 간접적으로 정해지며, 별도의 레벨, 시간, 스위치는 없습니다. \texttt{reverb\_predelay} 변경으로 프레임 수가 바뀌면 엔진은 프리딜레이 라인을 비우고 읽기 인덱스를 리셋하므로, 새 입력은 새 프리딜레이가 지난 뒤에야 웨트 경로에 도달합니다. 이미 콤 라인 안에 있는 테일은 지워지지 않고 계속 감쇠하므로, 테일 전체가 잘리는 것이 아니라 웨트 입력이 잠시 끊깁니다. SFZ 버스 리버브도 같은 경로를 씁니다. \texttt{param4}가 우선하고, 없으면 offset+3의 \texttt{set\_cc}를 읽습니다. 둘 다 0--1로 정규화해 0.1초를 곱하고 기본값은 0.012초이며, 실행 중 CC 변경도 같은 경로로 기록됩니다. 별칭 표기도 동일하게 유효하고 대소문자를 구분하지 않습니다. \texttt{reverb\_predelay\_s}는 \texttt{reverb\_predelay}와 같고, 컨볼루션 쪽에서는 \texttt{conv\_pre\_delay\_s}와 \texttt{conv\_predelay}가 \texttt{conv\_predelay\_s}와 같습니다. 유한하지 않은 값(NaN/Inf)을 쓰면 양쪽 모두 0.0초로 돌아갑니다. 현재 구현에는 샘플레이트 상한도 있습니다. 프리딜레이 라인이 9600프레임으로 고정되어 있어 192 kHz에서는 0.1초를 써도 실제로는 약 50 ms까지만 됩니다(Freeverb 9599프레임, 컨볼루션 9600프레임). 마지막으로 Freeverb에 0을 써도 프리딜레이 1프레임이 남지만, 컨볼루션의 0은 진짜 제로 딜레이입니다.
+초기 반사에는 독립적인 컨트롤이 없습니다. 리버브 계약은 아홉 파라미터(size, damp, wet, predelay, kind, decay, duck, gate_s, shimmer)를 노출하므로 초기 반사의 형태는 콤/올패스 배치(Fdn/Shimmer는 8×8 Hadamard FDN)와 \texttt{reverb\_kind}에서 간접적으로 정해지며, 별도의 레벨, 시간, 스위치는 없습니다. \texttt{reverb\_predelay} 변경으로 프레임 수가 바뀌면 엔진은 프리딜레이 라인을 비우고 읽기 인덱스를 리셋하므로, 새 입력은 새 프리딜레이가 지난 뒤에야 웨트 경로에 도달합니다. 이미 콤 라인 안에 있는 테일은 지워지지 않고 계속 감쇠하므로, 테일 전체가 잘리는 것이 아니라 웨트 입력이 잠시 끊깁니다. SFZ 버스 리버브도 같은 경로를 씁니다. \texttt{param4}가 우선하고, 없으면 offset+3의 \texttt{set\_cc}를 읽습니다. 둘 다 0--1로 정규화해 0.1초를 곱하고 기본값은 0.012초이며, 실행 중 CC 변경도 같은 경로로 기록됩니다. 별칭 표기도 동일하게 유효하고 대소문자를 구분하지 않습니다. \texttt{reverb\_predelay\_s}는 \texttt{reverb\_predelay}와 같고, 컨볼루션 쪽에서는 \texttt{conv\_pre\_delay\_s}와 \texttt{conv\_predelay}가 \texttt{conv\_predelay\_s}와 같습니다. 유한하지 않은 값(NaN/Inf)을 쓰면 양쪽 모두 0.0초로 돌아갑니다. 프리딜레이 버퍼 용량은 \texttt{ceil(0.1 s × sample\_rate)}프레임(최소 1프레임)입니다: 192 kHz에서는 용량이 19201프레임이고 0.1초는 실제로 19200프레임을 사용하므로 0.1초를 온전히 구현할 수 있습니다. 0을 써도 Freeverb에는 1프레임의 프리딜레이가 남고, 컨볼루션의 0은 진짜 제로 딜레이입니다. 리버브에는 \texttt{reverb\_duck}($0\ldots{}1$, 기본값 0, 주 입력 엔벨로프에 따라 웻을 최대 약 88\%까지 낮추며 드라이는 건드리지 않음), \texttt{reverb\_gate\_s}(초, $0\ldots{}2$, 기본값 0, 별칭 \texttt{reverb\_gate}, 드라이 피크가 0.055를 넘으면 웻 게이트를 열고 설정 유지 시간 뒤 급격히 닫음), \texttt{reverb\_shimmer}($0\ldots{}1$, 기본값 0, +12반음 이동 피드백, Fdn/Shimmer 모드에서만 작동, Shimmer 모드에서는 최소 $\max(\texttt{shimmer},0.35)$)도 있습니다. 범위를 벗어나면 양끝으로 클램프되고 비유한 값은 0으로 돌아갑니다.
 
 프리셋 파일에서는 두 키 모두 필수입니다. 프리셋 리버브 섹션에 \texttt{reverb\_predelay\_s}가, 컨볼루션 섹션에 \texttt{conv\_predelay\_s}가 없으면 기본값으로 채우지 않고 오류로 거부됩니다(컨볼루션 섹션에서 선택 항목은 \texttt{conv\_ir\_decay\_s}뿐입니다). 트랙의 디바이스에서 프리셋을 다시 저장할 때도 키 누락은 같은 오류입니다.
 
