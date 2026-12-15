@@ -1950,7 +1950,7 @@ pub fn export_wav_with_sfz_file_and_assets_to_target_range_cancellable_with_adm<
         sfz_decoded,
         sfz_fallback_sine,
         clipped_samples,
-        true_peak_dbtp: true_peak_dbtp,
+        true_peak_dbtp,
         integrated_lufs,
         loudness_range_lu,
         headroom_db,
