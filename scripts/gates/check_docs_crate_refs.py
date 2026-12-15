@@ -30,6 +30,12 @@
   allowlist 条目在树里已无对应引用、或引用已能解析，同样报错，
   防止 allowlist 腐烂成静默豁免（形制同 check_docs_index.py）。
 
+3. **路径形态**（T-FIX-2019720，审计 R1734-5 的 F1）：扫描 `crates/<目录>/`
+   形式的路径引用，目录必须真的存在且带 `Cargo.toml`（根清单 `members =
+   ["crates/*", "spikes/*"]` 的硬前提）。路径与符号引用不同 —— 目录不在，
+  任何日期写它都是悬空引用，所以这一形态**不套 dated 账本豁免**，
+  扫面包含 `docs/ledger/**` 与 `docs/DEVELOPMENT_LEDGER.md`。
+
 与 `check_manual_code_refs.py` 分工不重复：那条核手册 `path.rs:行号`
 文件引用存在性（T-FIX-2019702 另行承接），本条核 `crate::Name` 符号
 引用与根表面一致性，两者解析对象不同，无共享逻辑可复用。
@@ -64,6 +70,21 @@ LEDGER_EXEMPT_FILES = frozenset({"docs/DEVELOPMENT_LEDGER.md"})
 #: 提案示例 allowlist：(文档相对路径, 引用原文) -> 理由。默认空；
 #: 新增逐条写理由，条目失效（引用消失或已可解析）即红。
 REF_ALLOWLIST: dict[tuple[str, str], str] = {}
+
+#: `crates/<目录>/` 路径形态。路径是绝对事实，故与符号引用分开登记，且不套账本豁免。
+CRATE_PATH_RE = re.compile(r"(?<![\w./-])crates/([a-z0-9][a-z0-9._-]*)(?![a-z0-9._-])")
+
+#: 路径形态 allowlist：(文档相对路径, "crates/<目录>/") -> 理由。默认空；
+#: 条目失效（目录已存在）即红，防 allowlist 腐烂成静默豁免。
+PATH_ALLOWLIST: dict[tuple[str, str], str] = {
+    ("docs/ledger/dsp-core-provenance.md", "crates/synth-core"): (
+        "上游私有历史仓库 `synth` 的同名 crate 路径（出处登记），不是本仓 workspace 成员"
+    ),
+    ("docs/ledger/phase-status.md", "crates/zz-probe-crate"): (
+        "dated 账本逐字记录的门禁**注入探针 crate**（测试时临时建、跑完即删），"
+        "不是产品 crate 的登记，树里本就不该存在"
+    ),
+}
 
 REF_RE = re.compile(
     r"(?<![\w:])(yeban_[a-z0-9_]+)::"
@@ -330,9 +351,24 @@ def live_docs(root: Path) -> tuple[list[Path], list[str]]:
     return docs, problems
 
 
+def ledger_docs(root: Path) -> list[Path]:
+    """dated 账本层文档。符号引用豁免，但路径形态必须纳入（见模块文档第 3 条）。"""
+    docs_root = root / "docs"
+    if not docs_root.is_dir():
+        return []
+    docs: list[Path] = []
+    for path in sorted(docs_root.rglob("*")):
+        if not path.is_file() or path.suffix not in (".md", ".tex"):
+            continue
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith(LEDGER_EXEMPT_PREFIX) or rel in LEDGER_EXEMPT_FILES:
+            docs.append(path)
+    return docs
+
+
 def collect_problems(root: Path) -> tuple[list[str], dict[str, int]]:
     problems: list[str] = []
-    stats = {"crates": 0, "surface_names": 0, "docs": 0, "refs": 0}
+    stats = {"crates": 0, "surface_names": 0, "docs": 0, "refs": 0, "crate_paths": 0}
 
     surfaces: dict[str, tuple[str, set[str]]] = {}
     crates_dir = root / "crates"
@@ -407,6 +443,39 @@ def collect_problems(root: Path) -> tuple[list[str], dict[str, int]]:
     for key in REF_ALLOWLIST:
         if key not in seen_allowlist:
             problems.append(f"allowlist 条目 {key} 在树里已无对应引用（防腐烂）")
+
+    # 路径形态（T-FIX-19720）：活文档 + dated 账本一起扫。
+    seen_path_allowlist: set[tuple[str, str]] = set()
+    for doc in docs + ledger_docs(root):
+        rel = doc.relative_to(root).as_posix()
+        text = doc.read_text(encoding="utf-8", errors="replace").replace("\\_", "_")
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            for match in CRATE_PATH_RE.finditer(line):
+                path_ref = f"crates/{match.group(1)}"
+                stats["crate_paths"] += 1
+                exists = (root / path_ref).is_dir()
+                if (rel, path_ref) in PATH_ALLOWLIST:
+                    seen_path_allowlist.add((rel, path_ref))
+                    if exists:
+                        problems.append(
+                            f"{rel}:{line_no} PATH_ALLOWLIST 条目 {path_ref} "
+                            "目录已存在（防腐烂，请删登记）"
+                        )
+                    continue
+                if not exists:
+                    problems.append(
+                        f"{rel}:{line_no} 引用 {path_ref} 的目录不存在（悬空 crate 路径）"
+                    )
+                elif not (root / path_ref / "Cargo.toml").is_file():
+                    problems.append(
+                        f"{rel}:{line_no} 引用 {path_ref} 缺 Cargo.toml"
+                        "（根清单 crates/* glob 成员的硬前提）"
+                    )
+    if stats["crate_paths"] == 0:
+        problems.append("crate 路径引用扫描为 0，提取口径疑似过期")
+    for key in PATH_ALLOWLIST:
+        if key not in seen_path_allowlist:
+            problems.append(f"PATH_ALLOWLIST 条目 {key} 在树里已无对应引用（防腐烂）")
     return problems, stats
 
 
@@ -414,6 +483,26 @@ def self_test() -> int:
     """红对照：失效引用/未知 crate/glob 必须全被抓；绿对照：修正后清零。
     ledger 豁免、省略号、深层路径、allowlist 均须不误报。"""
     failures = []
+    saved_path_allowlist = dict(PATH_ALLOWLIST)
+    PATH_ALLOWLIST.clear()
+    PATH_ALLOWLIST[("docs/live.md", "crates/yeban-allow")] = "夹具：允许引用的合成 crate"
+    try:
+        failures = _self_test_body(failures)
+    finally:
+        PATH_ALLOWLIST.clear()
+        PATH_ALLOWLIST.update(saved_path_allowlist)
+    if failures:
+        for failure in failures:
+            print(f"[red] {failure}")
+        return 1
+    print(
+        "[ok] self-test: 失效引用/未知 crate/glob/悬空 crate 路径/缺 Cargo.toml 全被抓，"
+        "ledger 符号豁免但路径不豁免，省略号/深层路径/allowlist 不误报，修正后清零"
+    )
+    return 0
+
+
+def _self_test_body(failures: list[str]) -> list[str]:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         lib = root / "crates/yeban-alpha/src/lib.rs"
@@ -449,15 +538,34 @@ def self_test() -> int:
             "`yeban_alpha::Nested` `yeban_ghost::Thing`\n",
             encoding="utf-8",
         )
+        (root / "docs/live.md").write_text(
+            (root / "docs/live.md").read_text(encoding="utf-8")
+            + "`crates/yeban-alpha/src/lib.rs` `crates/yeban-ghost/`、"
+            "`crates/yeban-nocargo`、`crates/yeban-allow`\n",
+            encoding="utf-8",
+        )
+        # 有目录但缺 Cargo.toml ⇒ glob 成员前提不成立，必须红。
+        (root / "crates/yeban-nocargo").mkdir(parents=True)
+        # 真实 crate 目录都带 Cargo.toml（glob 成员前提），否则路径形态会误报缺清单。
+        for crate in ("yeban-alpha", "yeban-tui"):
+            (root / "crates" / crate / "Cargo.toml").write_text(
+                '[package]\nname = "%s"\nversion = "0.1.0"\n' % crate, encoding="utf-8"
+            )
         ledger = root / "docs/ledger/old.md"
         ledger.parent.mkdir(parents=True)
-        ledger.write_text("`yeban_alpha::DeepOnly`\n", encoding="utf-8")
+        ledger.write_text(
+            "`yeban_alpha::DeepOnly`\n`crates/yeban-stale`\n",
+            encoding="utf-8",
+        )
         (root / "docs/DEVELOPMENT_LEDGER.md").write_text(
             "`yeban_alpha::DeepOnly`\n", encoding="utf-8"
         )
         problems, _stats = collect_problems(root)
         joined = "\n".join(problems)
         for needle in (
+            "crates/yeban-ghost 的目录不存在",
+            "crates/yeban-nocargo 缺 Cargo.toml",
+            "docs/ledger/old.md:2 引用 crates/yeban-stale 的目录不存在",
             "yeban_alpha::DeepOnly 不在",
             "yeban_alpha::inner::DeepOnly",
             "yeban_alpha::Hidden 不在",
@@ -466,6 +574,8 @@ def self_test() -> int:
         ):
             if needle not in joined:
                 failures.append(f"self-test 未抓到 {needle}: {problems}")
+        if "crates/yeban-allow" in joined:
+            failures.append(f"self-test PATH_ALLOWLIST 未生效: {problems}")
         if joined.count("DeepOnly 不在") != 1:
             failures.append(f"self-test ledger 豁免失效: {problems}")
 
@@ -478,28 +588,27 @@ def self_test() -> int:
         if "glob re-export" not in "\n".join(problems):
             failures.append(f"self-test 未抓到 glob: {problems}")
 
-        # 绿对照：去掉 glob 与失效引用后必须清零。
+        # 绿对照：去掉 glob 与失效引用后必须清零（allowlist 条目此时也一并撤掉，
+        # 否则会以"已无对应引用"的腐烂判据把绿对照顶红）。
+        PATH_ALLOWLIST.clear()
         lib.write_text(
             lib.read_text(encoding="utf-8").replace("pub use inner::*;\n", ""),
             encoding="utf-8",
         )
         (root / "docs/live.md").write_text(
-            "`yeban_alpha::Widget` `yeban_alpha::inner::DeepOnly`\n",
+            "`yeban_alpha::Widget` `yeban_alpha::inner::DeepOnly` `crates/yeban-alpha/`\n",
             encoding="utf-8",
         )
+        # 路径形态同样回到零：删掉悬空/缺 Cargo.toml 的夹具。
+        (root / "docs/ledger/old.md").write_text(
+            "`yeban_alpha::DeepOnly`\n", encoding="utf-8"
+        )
+        (root / "crates/yeban-nocargo").rmdir()
         problems, _stats = collect_problems(root)
         if problems:
             failures.append(f"self-test 绿对照仍有问题: {problems}")
 
-    if failures:
-        for failure in failures:
-            print(f"[red] {failure}")
-        return 1
-    print(
-        "[ok] self-test: 失效引用/未知 crate/glob 全被抓，"
-        "ledger 豁免/省略号/深层路径不误报，修正后清零"
-    )
-    return 0
+    return failures
 
 
 def main() -> int:

@@ -502,7 +502,7 @@ FAILED: every_op_variant_is_declared_in_the_contract / op_variants_match_ops_sch
 | 规范样本 ↔ 契约对账（`export_schema_samples` + `validate_schemas.py --samples-dir`） | **真跑，绿**（4 份样本全过；见 §6.1） | 跑 |
 | `MUST-GATE-010` 的 10,000 步属性测试 | 只跑本机默认 **256** 步（`YEBAN_PROPTEST_CASES` 可控） | 跑 **10,000** 步 |（⚠ 2026-12-15 订正：该变量与 10,000 步判据现均不在树中，本行是当时的分工记录、已失效；现行实况见 `model-core-provenance.md` M7 失效注记）
 | 跨架构 L2 确定性对账（`MUST-GATE-003`） | **不跑**（本机纪律；D7/D32 记 PENDING）（⚠ **当时的**分工记录；ARM 腿此后**已落地**——`MUST-GATE-003` 经 HD-36 转"已接线"，run `37244030287` success；见 §10） | ARM/x86 腿 |
-| 其它 crate 的编译（`yeban-mcp` / `yeban-app` / `yeban-store`） | **不跑**（重依赖，本机纪律） | 跑（本线只碰 `yeban-model`；已 grep 确认下游无 `Op` 穷举 match、无 `AutomationLane` 结构体字面量） |
+| 其它 crate 的编译（`yeban-mcp` / `yeban-app`） | **不跑**（重依赖，本机纪律） | 跑（本线只碰 `yeban-model`；已 grep 确认下游无 `Op` 穷举 match、无 `AutomationLane` 结构体字面量） |
 | 判决 | **不算数** | `scripts/dev/ci-verdict.sh line/model-automation` |
 
 ### 8.1 已读回的 CI 判决（代码提交 `2a94a5f`，run **37244333377**）

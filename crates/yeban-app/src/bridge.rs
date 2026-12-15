@@ -6613,8 +6613,66 @@ fn bit_depth_display(bit_depth: yeban_model::project::BitDepth) -> String {
     }
 }
 
-/// 音符 `x` 排序下标的块跳扫块大小（64 颗/块，兼顾缓存行密度与跳扫粒度）。
-const NOTE_BLOCK_SIZE: usize = 64;
+/// `x` 排序下标的块跳扫块大小（64 个/块，兼顾缓存行密度与跳扫粒度）；
+/// 音符与片段两个视口索引共用同一块大小。
+const VIEW_X_BLOCK_SIZE: usize = 64;
+
+/// 片段的横向跨度（左沿、右沿）：负 x 夹到 0、负宽夹到 0。
+/// 窗口相交判据只有这一份定义（[`clip_in_horizontal_window`]），
+/// 索引查询与暴力扫描共用它，结果必须逐字一致。
+fn clip_span(clip: &ClipView) -> (f32, f32) {
+    let left = clip.x.max(0.0);
+    (left, left + clip.width.max(0.0))
+}
+
+/// 片段是否与横向窗口 `[left, right]` 相交（编曲窗口发布的唯一判据）。
+#[must_use]
+pub fn clip_in_horizontal_window(clip_x: f32, clip_width: f32, left: f32, right: f32) -> bool {
+    let clip_left = clip_x.max(0.0);
+    let clip_right = clip_left + clip_width.max(0.0);
+    clip_right >= left && clip_left <= right
+}
+
+/// 建片段 `x` 序块索引：下标按左沿升序（同左沿按下标记序，保证确定性），
+/// 每块右沿最大值 + 其单调前缀最大值，供视口查询二分定位首个可能相交的块。
+fn build_clip_x_index(clips: &[ClipView]) -> (Vec<u32>, Vec<f32>, Vec<f32>) {
+    // u64 键排序：高 32 位为左沿的有序 f32 位模式，低 32 位为下标
+    // （同左沿按下标记序）；比逐比较重算跨度便宜数倍，投影期每份都付。
+    let mut keys: Vec<u64> = clips
+        .iter()
+        .enumerate()
+        .map(|(index, clip)| {
+            let bits = clip_span(clip).0.to_bits();
+            let ordered = if bits & 0x8000_0000 != 0 {
+                !bits
+            } else {
+                bits | 0x8000_0000
+            };
+            ((u64::from(ordered)) << 32) | index as u64
+        })
+        .collect();
+    keys.sort_unstable();
+    let order: Vec<u32> = keys.iter().map(|key| *key as u32).collect();
+    let block_count = order.len().div_ceil(VIEW_X_BLOCK_SIZE);
+    let mut block_max_right = Vec::with_capacity(block_count);
+    let mut block_prefix_max = Vec::with_capacity(block_count);
+    let mut running_max = f32::NEG_INFINITY;
+    for chunk in order.chunks(VIEW_X_BLOCK_SIZE) {
+        let mut block_max = f32::NEG_INFINITY;
+        for &idx in chunk {
+            let right = clip_span(&clips[idx as usize]).1;
+            if right > block_max {
+                block_max = right;
+            }
+        }
+        if block_max > running_max {
+            running_max = block_max;
+        }
+        block_max_right.push(block_max);
+        block_prefix_max.push(running_max);
+    }
+    (order, block_max_right, block_prefix_max)
+}
 
 /// 一次投影的完整结果：界面侧**唯一**的数据来源。
 #[derive(Debug, Clone, PartialEq)]
@@ -6789,6 +6847,14 @@ pub struct ViewState {
     note_block_max_right: Vec<f32>,
     /// `note_block_max_right` 的单调非减前缀最大值，供二分直接定位首个可能相交的块。
     note_block_prefix_max: Vec<f32>,
+    /// T-FIX-2019718：按左沿升序排列的 `clips` 下标 —— 编曲窗口发布走二分
+    /// 而不是每跳全表扫描（与音符索引同形）。与 `clips` 同长才有效；
+    /// 长度不一致（外部改写 `clips` 后未重建）时查询回退全表扫描，不静默错窗。
+    pub clip_x_order: Vec<u32>,
+    /// 每块片段右沿最大值（`max(clip_span().1)`），用于跳过视口左侧块。
+    clip_block_max_right: Vec<f32>,
+    /// `clip_block_max_right` 的单调非减前缀最大值，供二分定位首个可能相交的块。
+    clip_block_prefix_max: Vec<f32>,
     /// ⭐ T-FIX-1442：逐小节边界 tick 序列（含 0），模型层
     pub bar_ticks: Vec<u64>,
     /// 标尺的小节线 x 位置（逻辑像素），至少 [`MIN_BAR_COUNT`] 条。
@@ -7201,11 +7267,11 @@ impl ViewState {
             } else {
                 radix_sort_note_x_order(&notes, x_keys, all_x_nonneg_finite)
             };
-        let block_count = note_x_order.len().div_ceil(NOTE_BLOCK_SIZE);
+        let block_count = note_x_order.len().div_ceil(VIEW_X_BLOCK_SIZE);
         let mut note_block_max_right = Vec::with_capacity(block_count);
         let mut note_block_prefix_max = Vec::with_capacity(block_count);
         let mut running_max = f32::NEG_INFINITY;
-        for chunk in note_x_order.chunks(NOTE_BLOCK_SIZE) {
+        for chunk in note_x_order.chunks(VIEW_X_BLOCK_SIZE) {
             let mut block_max = f32::NEG_INFINITY;
             for &idx in chunk {
                 let r = right_edges[idx as usize];
@@ -7219,6 +7285,8 @@ impl ViewState {
             note_block_max_right.push(block_max);
             note_block_prefix_max.push(running_max);
         }
+        let (clip_x_order, clip_block_max_right, clip_block_prefix_max) =
+            build_clip_x_index(&clips);
 
         Ok(Self {
             project_id: project.id.to_canonical_string(),
@@ -7311,6 +7379,9 @@ impl ViewState {
             note_x_order,
             note_block_max_right,
             note_block_prefix_max,
+            clip_x_order,
+            clip_block_max_right,
+            clip_block_prefix_max,
             notes,
             bar_ticks: bar_tick_boundaries,
             bar_positions,
@@ -8028,19 +8099,19 @@ impl ViewState {
         if end == 0 {
             return Vec::new();
         }
-        let end_blocks = end.div_ceil(NOTE_BLOCK_SIZE);
+        let end_blocks = end.div_ceil(VIEW_X_BLOCK_SIZE);
         let start_block = self.note_block_prefix_max[..end_blocks].partition_point(|&m| m < left);
         if start_block == end_blocks {
             return Vec::new();
         }
         let mut hits: Vec<usize> =
-            Vec::with_capacity((end - start_block * NOTE_BLOCK_SIZE).min(1024));
+            Vec::with_capacity((end - start_block * VIEW_X_BLOCK_SIZE).min(1024));
         for block in start_block..end_blocks {
             if self.note_block_max_right[block] < left {
                 continue;
             }
-            let lo = block * NOTE_BLOCK_SIZE;
-            let hi = (lo + NOTE_BLOCK_SIZE).min(end);
+            let lo = block * VIEW_X_BLOCK_SIZE;
+            let hi = (lo + VIEW_X_BLOCK_SIZE).min(end);
             for &index in &self.note_x_order[lo..hi] {
                 let note = &self.notes[index as usize];
                 if note.x + note.width >= left {
@@ -8050,6 +8121,70 @@ impl ViewState {
         }
         hits.sort_unstable();
         hits
+    }
+
+    /// 全表扫描版窗口查询（索引陈旧/候选密集时的回退；结果与索引路逐字一致）。
+    fn scan_clips_visible_in(&self, left: f32, right: f32) -> Vec<usize> {
+        self.clips
+            .iter()
+            .enumerate()
+            .filter(|(_, clip)| clip_in_horizontal_window(clip.x, clip.width, left, right))
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// T-FIX-2019718：只返回横向窗口 `[left, right]` 内相交的片段下标
+    /// （O(log N + K) 块跳扫，下标升序 = 全表扫描的发布序）。
+    ///
+    /// 相交口径与 [`clip_in_horizontal_window`] 逐字一致。
+    /// 索引与 `clips` 长度不一致（外部改写后未 [`Self::rebuild_clip_x_index`]）
+    /// 时回退全表扫描：结果仍正确，不静默错窗。
+    #[must_use]
+    pub fn clips_visible_in(&self, left: f32, right: f32) -> Vec<usize> {
+        if self.clip_x_order.len() != self.clips.len() {
+            return self.scan_clips_visible_in(left, right);
+        }
+        let end = self
+            .clip_x_order
+            .partition_point(|index| clip_span(&self.clips[*index as usize]).0 <= right);
+        if end == 0 {
+            return Vec::new();
+        }
+        let end_blocks = end.div_ceil(VIEW_X_BLOCK_SIZE);
+        let start_block = self.clip_block_prefix_max[..end_blocks].partition_point(|&m| m < left);
+        if start_block == end_blocks {
+            return Vec::new();
+        }
+        // 混合策略（T-FIX-2019718 实测）：候选密集时（各轨同 x 段）索引的
+        // 命中排序比全表扫描还慢；候选超过总数 1/8 时回退扫描，稀疏长
+        // 时间轴才走索引。两条路结果逐字一致。
+        if end.saturating_sub(start_block * VIEW_X_BLOCK_SIZE) * 8 > self.clips.len() {
+            return self.scan_clips_visible_in(left, right);
+        }
+        let mut hits: Vec<usize> =
+            Vec::with_capacity((end - start_block * VIEW_X_BLOCK_SIZE).min(1024));
+        for block in start_block..end_blocks {
+            if self.clip_block_max_right[block] < left {
+                continue;
+            }
+            let lo = block * VIEW_X_BLOCK_SIZE;
+            let hi = (lo + VIEW_X_BLOCK_SIZE).min(end);
+            for &index in &self.clip_x_order[lo..hi] {
+                if clip_span(&self.clips[index as usize]).1 >= left {
+                    hits.push(index as usize);
+                }
+            }
+        }
+        hits.sort_unstable();
+        hits
+    }
+
+    /// 外部改写 `clips`（合成判据夹具）后重建片段 `x` 序索引。
+    pub fn rebuild_clip_x_index(&mut self) {
+        let (order, block_max_right, block_prefix_max) = build_clip_x_index(&self.clips);
+        self.clip_x_order = order;
+        self.clip_block_max_right = block_max_right;
+        self.clip_block_prefix_max = block_prefix_max;
     }
 
     /// `[UI-NOTE-001]` 步骤 ①（纵向）：**当前基音下**的可见音高窗口。
@@ -11322,6 +11457,61 @@ mod tests {
     fn notes_visible_in_whole_timeline_returns_all_notes() {
         let view = ViewState::demo();
         assert_eq!(view.notes_visible_in(0.0, f32::MAX).len(), view.notes.len());
+    }
+
+    /// T-FIX-2019718：片段窗口索引查询与全表扫描逐字等价（含跨窗长片段、
+    /// 同左沿、窗外两侧、空窗），且陈旧索引（改写 clips 未重建）回退扫描仍正确。
+    #[test]
+    fn clips_visible_in_matches_brute_force_scan() {
+        let mut view = ViewState::demo();
+        let template = view.clips[0].clone();
+        // 200 个片段跨多个索引块：常规片段 + 一条跨全程的长片段 + 同左沿一组。
+        view.clips = (0..200)
+            .map(|i| {
+                let mut clip = template.clone();
+                clip.index = i;
+                clip.x = (i % 50) as f32 * 128.0;
+                clip.width = 128.0;
+                clip
+            })
+            .collect();
+        view.clips[7].x = 0.0;
+        view.clips[7].width = 100_000.0;
+        view.rebuild_clip_x_index();
+        let brute = |view: &ViewState, left: f32, right: f32| -> Vec<usize> {
+            view.clips
+                .iter()
+                .enumerate()
+                .filter(|(_, clip)| clip_in_horizontal_window(clip.x, clip.width, left, right))
+                .map(|(index, _)| index)
+                .collect()
+        };
+        for (left, right) in [
+            (0.0, 1400.0),
+            (3200.0, 4600.0),
+            (6399.0, 6400.0),
+            (6400.0, 6400.0),
+            (1.0e9, 1.0e9 + 1400.0),
+            (-500.0, -1.0),
+            (0.0, f32::MAX),
+        ] {
+            assert_eq!(
+                view.clips_visible_in(left, right),
+                brute(&view, left, right),
+                "window [{left}, {right}]"
+            );
+        }
+        // 长片段在任何窗内都必须命中（块右沿最大值跳扫不得漏）。
+        assert!(view.clips_visible_in(5000.0, 5100.0).contains(&7));
+        // 陈旧索引：改写 clips 长度后未重建 ⇒ 回退扫描，结果仍与暴力一致。
+        view.clips.truncate(37);
+        assert_eq!(
+            view.clips_visible_in(3200.0, 4600.0),
+            brute(&view, 3200.0, 4600.0)
+        );
+        view.clips.clear();
+        view.rebuild_clip_x_index();
+        assert!(view.clips_visible_in(0.0, 1400.0).is_empty());
     }
 
     /// T-FIX-2016007：标准八分音符（16px 宽 × 10px 高）的命中矩形为 24×16。

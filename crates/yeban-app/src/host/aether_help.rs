@@ -5051,16 +5051,9 @@ pub(super) fn timeline_block_ids_match(ui: &MainWindow, view: &ViewState) -> boo
         })
 }
 
-pub(super) fn clip_in_horizontal_window(
-    clip_x: f32,
-    clip_width: f32,
-    left: f32,
-    right: f32,
-) -> bool {
-    let clip_left = clip_x.max(0.0);
-    let clip_right = clip_left + clip_width.max(0.0);
-    clip_right >= left && clip_left <= right
-}
+/// 窗口相交判据的唯一定义在 bridge（索引查询与判据共用）；此处仅转出给 host 判据。
+#[cfg(test)]
+pub(super) use crate::bridge::clip_in_horizontal_window;
 
 /// 按轨道下标分组同一批片段块：UI 每条轨只遍历自己的片段，避免 42×4802 的空判。
 #[cfg(test)]
@@ -5124,11 +5117,11 @@ pub(super) fn timeline_blocks_by_track_window(
         vec![true; track_count]
     };
     let mut rows: Vec<Vec<TimelineBlockData>> = (0..track_count).map(|_| Vec::new()).collect();
-    for (index, clip) in view.clips.iter().enumerate() {
+    // T-FIX-2019718：横向候选走片段 x 序块索引（O(log N + K)），不再每跳
+    // 全表扫描全部片段；下标升序与旧扫描发布序逐字一致。
+    for index in view.clips_visible_in(left, right) {
+        let clip = &view.clips[index];
         if !row_visible.get(clip.track_index).copied().unwrap_or(false) {
-            continue;
-        }
-        if !clip_in_horizontal_window(clip.x, clip.width, left, right) {
             continue;
         }
         let block = timeline_block_data(view, clip, index);

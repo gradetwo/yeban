@@ -955,6 +955,7 @@ mod timeline_window_tests {
                 })
             })
             .collect();
+        view.rebuild_clip_x_index();
         view
     }
 
