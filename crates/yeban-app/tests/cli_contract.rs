@@ -2939,13 +2939,20 @@ fn export_lyrics_help_and_header_never_claim_a_length_tag() {
     );
 }
 
-/// 判据（T-FIX-2019743）：复制/剪切/粘贴三条登记文案与命令面板标题都必须
-/// 含「自动化」——三类剪贴板互斥、Cmd+C/V/X 都作用于自动化，文案只写
-/// 音符/片段会让命令面板搜「自动化」漏掉这三条。
+/// 判据（T-FIX-2019743，T-FIX-2019785 改行为判据）：复制/剪切/粘贴三条
+/// 登记文案与命令面板标题都必须含「自动化」——三类剪贴板互斥、
+/// Cmd+C/V/X 都作用于自动化，文案只写音符/片段会让命令面板搜
+/// 「自动化」漏掉这三条。面板标题经活 UI 的 accessible-label 断言
+/// （`command-palette-<id>`），不读 .slint 源码字串。
 #[test]
 fn copy_cut_paste_labels_name_automation() {
-    use yeban_app::cli::shortcut_rows;
+    use yeban_app::bridge::ViewState;
+    use yeban_app::cli::{Language, shortcut_rows};
+    use yeban_app::host;
     use yeban_app::input::Action;
+    use yeban_app::scene::DemoScene;
+    use yeban_ui_test_port::render::LivePort;
+    use yeban_ui_test_port::{Permission, Size, find_by_accessible_id, node_from_handle};
     for action in [
         Action::CopyClipboard,
         Action::CutClipboard,
@@ -2961,17 +2968,28 @@ fn copy_cut_paste_labels_name_automation() {
             row.label
         );
     }
-    let modals =
-        std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui/modals.slint"))
-            .expect("read ui/modals.slint");
+    let project = yeban_model::samples::filled_project();
+    let view = ViewState::from_project(&project).expect("filled_project 必须能投影");
+    let scene = DemoScene::from_view(&view);
+    let size = Size::new(scene.viewport_width, scene.viewport_height);
+    let port = LivePort::new(size, Permission::Interactive, None, || {
+        host::build_main_window(&view, &scene)
+    })
+    .expect("Tier-1 平台 + 主窗口");
+    let ui = port.ui();
+    host::apply_language(ui, Language::ZhCn);
+    ui.set_show_cmd_palette(true);
+    port.window().capture().expect("渲染命令面板一帧");
     for id in ["edit-copy", "edit-cut", "edit-paste"] {
-        let line = modals
-            .lines()
-            .find(|line| line.contains(&format!("id: \"{id}\"")))
+        let handle = find_by_accessible_id(ui, &format!("command-palette-{id}"))
             .expect("命令面板必须有 edit-copy/edit-cut/edit-paste 条目");
+        let node = node_from_handle(&handle)
+            .expect("命令面板条目节点")
+            .expect("命令面板条目语义 ID");
         assert!(
-            line.contains("自动化"),
-            "命令面板 {id} 标题必须含「自动化」: {line}"
+            node.label.contains("自动化"),
+            "命令面板 {id} 标题必须含「自动化」: {}",
+            node.label
         );
     }
 }

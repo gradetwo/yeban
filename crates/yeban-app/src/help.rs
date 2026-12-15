@@ -103,7 +103,9 @@ pub fn open_help_topic(ui: &MainWindow, anchor: &str, port: &Rc<UndoPort>) -> He
             match entry {
                 "help-manual" => open_manual(ui),
                 "help-shortcuts" => open_shortcuts(ui),
-                "help-onboarding" => open_onboarding(ui),
+                "help-about" => open_about(ui),
+                // 旧锚点拼写仍可打开同一入口（别名单一来源在 manual::HELP_ANCHOR_ALIASES）。
+                "help-onboarding" | "getting-started-onboarding" => open_onboarding(ui),
                 "help-lessons" => open_lessons(ui, port),
                 _ => return HelpTopicOutcome::Unknown,
             }
@@ -235,7 +237,16 @@ fn help_topic_notice_in(notice: HelpTopicNotice, anchor: &str, lang: Language) -
     }
 }
 
-/// 打开快捷键速查：行数据现算自 `cli::shortcut_rows()`（与
+/// 打开「关于」（T-FIX-2019761）。版本取单一源
+/// `yeban_model::project::DEFAULT_WRITER_VERSION`，与 `--version` 同源，不硬编码。
+pub fn open_about(ui: &MainWindow) {
+    ui.set_about_version(slint::SharedString::from(
+        yeban_model::project::DEFAULT_WRITER_VERSION,
+    ));
+    ui.set_about_open(true);
+}
+
+/// 打开快捷键速查面板（行来自 `cli::shortcut_rows()`，未落地的行标「暂未落地」）。
 pub fn open_shortcuts(ui: &MainWindow) {
     let rows: Vec<HelpShortcutRow> = crate::cli::shortcut_rows()
         .iter()

@@ -3898,6 +3898,7 @@ pub fn wire_aether_actions(
                         }
                     }
                     "help-manual" => crate::help::open_manual(&ui),
+                    "help-about" => crate::help::open_about(&ui),
                     "help-shortcuts" => crate::help::open_shortcuts(&ui),
                     "help-silence" => {
                         let line = live_audio_device_status_line(&silence_engine);

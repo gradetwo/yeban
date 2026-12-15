@@ -2656,6 +2656,9 @@ impl ElementRegistry {
             "zoom-to-fit",
             "help-manual",
             "help-shortcuts",
+            "help-lessons",
+            "help-onboarding",
+            "help-about",
             "open-sound-library",
         ] {
             registry.add(

@@ -24,7 +24,8 @@
     {
       "category": "models",
       "manifest": "assets/models/MANIFEST.json",
-      "policy": "No proprietary neural weights; permissive open weights only"
+      "policy": "No proprietary neural weights; permissive open weights only",
+      "bundled": false
     },
     {
       "category": "fonts",

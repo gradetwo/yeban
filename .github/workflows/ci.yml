@@ -229,6 +229,9 @@ jobs:
           # 九语 ch03 淡入淡出登记 / ch06 写模式表去重（T-FIX-2019670 接线；两者本机 rc=0）。
           python3 scripts/gates/check_manual_ch03_fade.py
           python3 scripts/gates/check_manual_ch06_dedupe.py
+          # 九语 ch07 BuiltinEffect 十六种 / 23 组 / 十九级级序登记（T-FIX-2019788；本机 rc=0）。
+          python3 scripts/gates/check_manual_ch07_effects.py
+          python3 scripts/gates/check_help_entries_reachable.py
           python3 scripts/gates/check_ci_doc_coverage.py
           python3 scripts/gates/spec_id_audit.py --check
           python3 scripts/gates/id_dictionary_audit.py

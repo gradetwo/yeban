@@ -26,6 +26,7 @@ import { PhaseAlignDialog } from "dialogs/phase_align_dialog.slint";
 import { UndoTreeModal } from "dialogs/undo_tree_modal.slint";
 import { ManualDialog } from "dialogs/help_manual.slint";
 import { ShortcutsDialog } from "dialogs/help_shortcuts.slint";
+import { AboutDialog } from "dialogs/about_dialog.slint";
 import { SilenceChecklistDialog } from "dialogs/silence_checklist.slint";
 import { OnboardingOverlay } from "dialogs/onboarding_overlay.slint";
 import { LessonsDrawer } from "dialogs/lessons_drawer.slint";
@@ -1245,6 +1246,10 @@ export component MainWindow inherits Window {
     in-out property <int> manual-chapter-index: 0;
     in-out property <[ManualLine]> manual-lines: [];
     in-out property <bool> help-shortcuts-open: false;
+    in-out property <bool> about-open: false;
+    in-out property <string> about-app-name: "yeban";
+    in-out property <string> about-version: "";
+    in-out property <string> about-license: "GPL-3.0-only";
     in-out property <[HelpShortcutRow]> help-shortcut-rows: [];
     in-out property <bool> silence-checklist-open: false;
     in-out property <[SilenceCheckRow]> silence-check-rows: [];
@@ -1909,6 +1914,7 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("静音排查清单"); activated => { root.command-execute("help-silence"); } }
             MenuItem { title: @tr("新手引导"); activated => { root.command-execute("help-onboarding"); } }
             MenuItem { title: @tr("教学课程"); activated => { root.command-execute("help-lessons"); } }
+            MenuItem { title: @tr("关于 yeban"); activated => { root.command-execute("help-about"); } }
         }
     }
 
@@ -2108,6 +2114,7 @@ export component MainWindow inherits Window {
                     if (root.undo-tree-open) { root.undo-tree-open = false; return accept; }
                     if (root.help-manual-open) { root.help-manual-open = false; return accept; }
                     if (root.help-shortcuts-open) { root.help-shortcuts-open = false; return accept; }
+                    if (root.about-open) { root.about-open = false; return accept; }
                     if (root.silence-checklist-open) { root.silence-checklist-close(); return accept; }
                     if (root.onboarding-open) { root.onboarding-open = false; return accept; }
                     if (root.lessons-open) { root.lessons-open = false; return accept; }
@@ -4817,6 +4824,18 @@ export component MainWindow inherits Window {
             lines: root.manual-lines;
             select-chapter(i) => { root.help-manual-select(i); }
             close => { root.help-manual-close(); }
+        }
+
+        if root.about-open : AboutDialog {
+            z: 9600;
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: Math.max(240px, root.height - key-handler.absolute-position.y);
+            app-name: root.about-app-name;
+            version: root.about-version;
+            license: root.about-license;
+            close => { root.about-open = false; }
         }
 
         if root.help-shortcuts-open : ShortcutsDialog {

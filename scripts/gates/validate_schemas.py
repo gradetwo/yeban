@@ -293,6 +293,11 @@ def verify_repo_asset_manifests(schemas: dict, problems: list[str]) -> None:
             if not category_dir.is_dir():
                 problems.append(f"根清单声明了资产分类 `{category}`, 但目录 assets/{category}/ 不存在")
                 continue
+            if category == "demo-covers":
+                # 豁免表只说明"许可与出处另行登记"，完整性必须由 SHA256SUMS 兜住（T-FIX-2019762）。
+                count = verify_demo_covers(category_dir, problems)
+                print(f"[ok] assets/demo-covers/: {count} 张封面与 SHA256SUMS 双向一致")
+                continue
             if category in EXEMPT_CATEGORIES:
                 # 指针 + 豁免表同时存在时，豁免优先但必须响亮（T-FIX-2019719）。
                 print(
@@ -509,7 +514,12 @@ def verify_repo_asset_manifests(schemas: dict, problems: list[str]) -> None:
                     continue
                 problems.append(f"{rel(manifest_path)}: 条目 {item.get('id')} 指向不存在的文件: {rel_path}")
                 continue
+            # 先按磁盘原始字节比；仅当不等时才按 LF 归一重算一次 —— 这样
+            # 仓库记账口径（原始字节）与 Windows autocrlf 检出（CRLF）都能对上，
+            # 而"真改了一字节"两种口径都不符，照旧响亮红。
             digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            if digest != item.get("sha256"):
+                digest = sha256_of_asset(target)
             if digest != item.get("sha256"):
                 problems.append(
                     f"{rel(manifest_path)}: 条目 {item.get('id')} 的 SHA-256 与磁盘不符 "
@@ -517,6 +527,12 @@ def verify_repo_asset_manifests(schemas: dict, problems: list[str]) -> None:
                 )
                 continue
             actual_size = target.stat().st_size
+            if isinstance(size, int) and size != actual_size:
+                # CRLF 检出会把每行多算一个字节；SHA 已经按 LF 归一确认过内容没变，
+                # 这里按同一个柜子重算长度，避免行尾差异把 size 判据变成假红。
+                normalised = target.read_bytes().replace(b"\r\n", b"\n")
+                if len(normalised) == size:
+                    actual_size = size
             if isinstance(size, int) and size != actual_size:
                 problems.append(
                     f"{rel(manifest_path)}: 条目 {item.get('id')} 的 size_bytes 不符 "
@@ -537,10 +553,66 @@ EXEMPT_CATEGORIES = {
     "demo-covers": (
         "官方 demo 预置封面：来源 gradetwo/yeban-extras 的 demos/<歌名>/<歌名>.png|jpg，"
         "本仓只等比缩放与再压缩，许可随夜半 GPLv3 包再分发；出处/处理/许可口径在 "
-        "assets/demo-covers/README.md，完整性在 assets/demo-covers/SHA256SUMS，"
-        "文件名与 DEMOS 的 cover 字段一致"
+        "assets/demo-covers/README.md，文件名与 DEMOS 的 cover 字段一致。"
+        "本表**只**说明为什么不进逐项清单：完整性不再靠豁免——"
+        "verify_demo_covers 会按 SHA256SUMS 逐行复算并与目录双向对账（T-FIX-2019762）"
     ),
 }
+
+
+def sha256_of_asset(path):
+    """资产字节的 sha256；文本资产先按 LF 归一。
+
+    为什么不是裸 `read_bytes()`：Windows 检出 `core.autocrlf=true` 会把仓库里的
+    LF 换成 CRLF，逐字节复算就整片假红（审计 R1737-7 实测 1481 条 SHA 不符全是
+    CRLF 假阳性、按 git blob 复算 0 条）。这里把 CRLF 归一回 LF 再算——清单记的
+    就是 LF 版本的摘要；真改一字节（内容变了）归一后仍然红。
+    二进制按是否含 NUL 判定，图片/zip/权重一类不会被行尾替换误伤。
+    """
+    data = path.read_bytes()
+    if b"\x00" not in data:
+        data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
+
+
+def verify_demo_covers(category_dir, problems):
+    """demo-covers 的账本校验（T-FIX-2019762）：SHA256SUMS 逐行复算 + 双向集合对账。
+
+    此前该分类只在 EXEMPT_CATEGORIES 里放行并打印：替换封面不更新 SHA256SUMS、
+    或多塞一张图都不会红。
+    """
+    sums = category_dir / "SHA256SUMS"
+    if not sums.is_file():
+        problems.append("assets/demo-covers/SHA256SUMS 缺失 —— 封面完整性没有账本")
+        return 0
+    declared = {}
+    for lineno, line in enumerate(sums.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        parts = line.split()
+        if len(parts) != 2 or len(parts[0]) != 64:
+            problems.append(
+                f"assets/demo-covers/SHA256SUMS:{lineno}: 不是 `<64 hex>  <name>` 格式: {line!r}"
+            )
+            continue
+        declared[parts[1].lstrip("*")] = parts[0].lower()
+    present = {
+        path.name
+        for path in category_dir.iterdir()
+        if path.is_file() and path.suffix.lower() in {".png", ".jpg", ".jpeg"}
+    }
+    for name in sorted(present - set(declared)):
+        problems.append(f"assets/demo-covers/{name}: 目录里有但 SHA256SUMS 没登记")
+    for name in sorted(set(declared) - present):
+        problems.append(f"assets/demo-covers/{name}: SHA256SUMS 登记了但目录里没有")
+    for name in sorted(present & set(declared)):
+        digest = sha256_of_asset(category_dir / name)
+        if digest != declared[name]:
+            problems.append(
+                f"assets/demo-covers/{name}: sha256 不符 "
+                f"(清单 {declared[name][:12]}…, 实际 {digest[:12]}…) —— 封面被换过而账本没更新"
+            )
+    return len(present)
 
 
 def asset_files(category_dir):

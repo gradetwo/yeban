@@ -6550,6 +6550,26 @@ msgstr "后台 VST3 装载线程内部失败（panic 已被拦下并转为本错
 msgid "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
 msgstr "后台 CLAP 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
 
+# --- dialogs/about_dialog.slint ---
+
+msgid "关于 yeban"
+msgstr "Acerca de yeban"
+
+msgid "关于"
+msgstr "Acerca de"
+
+msgid "关于面板"
+msgstr "Panel Acerca de"
+
+msgid "版本"
+msgstr "Versión"
+
+msgid "许可证"
+msgstr "Licencia"
+
+msgid "关闭关于对话框"
+msgstr "Cerrar el diálogo Acerca de"
+
 msgid "选定端口后，播放即发送 Start/Clock/Stop 时钟主机消息，没有单独开关；停用 MIDI 输出即停止发送。"
 msgstr "Al seleccionar un puerto, la reproducción envía mensajes Start/Clock/Stop como anfitrión de reloj; no hay interruptor separado. Desactivar la salida MIDI detiene el envío."
 

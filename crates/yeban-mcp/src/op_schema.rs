@@ -648,7 +648,7 @@ pub fn ops_items() -> Value {
             ),
             op(
                 "quantizeClip",
-                "整片段量化：把顶层 `clipId` 那条 MIDI 片段里**每个**音符的 `start` 吸到 `gridTicks` 的最近整数倍（`strengthPermille` < 1000 时只走比例距离；可选 `swingPermille` 0..=1000 把奇数格线后移 gridTicks*swingPermille/2000，与 GUI 量化摇摆同口径、缺省 0 = 直拍，⛔ 鼓机摇摆的 500 = 直拍；已在格上的音符不动，一步撤销）",
+                "整片段量化：把顶层 `clipId` 那条 MIDI 片段里**每个**音符的 `start` 吸到 `gridTicks` 的最近整数倍（`strengthPermille` < 1000 时只走比例距离；可选 `swingPermille` 0..=1000 把奇数格线后移 gridTicks*swingPermille/2000，与 GUI 量化摇摆同口径、缺省 0 = 直拍，⛔ 鼓机摇摆的 500 = 直拍；已在格上的音符不动；微时值按强度同比拉回（`strengthPermille` 1000 清空微时值），一步撤销）",
                 &["kind", "gridTicks"],
                 json!({
                     "kind": kind("quantizeClip"),

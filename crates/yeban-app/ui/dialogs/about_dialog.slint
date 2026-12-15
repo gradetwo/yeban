@@ -1,0 +1,116 @@
+import { Tokens, UiText, UiTitleText, UiMonoText } from "../tokens.slint";
+
+/// 「关于」对话框（T-FIX-2019761）：应用名 / 版本 / 许可证三行，不堆信息。
+/// 版本由 Rust 侧从 `yeban_model::project::DEFAULT_WRITER_VERSION` 填入，
+/// UI 不持有任何字面版本号。
+export component AboutDialog inherits Rectangle {
+    in property <string> app-name: "";
+    in property <string> version: "";
+    in property <string> license: "";
+
+    callback close();
+
+    background: Tokens.mask-black.with-alpha(0.65);
+    clip: true;
+
+    accessible-role: region;
+    accessible-id: "about-dialog";
+    accessible-label: @tr("关于");
+
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    Rectangle {
+        width: Math.max(Tokens.modal-inset, Math.min(460px, root.width - Tokens.modal-inset * 2));
+        height: Math.max(Tokens.modal-inset, Math.min(240px, root.height - Tokens.modal-inset * 2));
+        x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
+        y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
+        background: Tokens.texture-physical ? (Tokens.panel-brush) : (Tokens.bg-panel);
+        border-radius: Tokens.radius-lg;
+        border-width: 1px;
+        border-color: Tokens.gold-deep;
+        clip: true;
+
+        accessible-role: region;
+        accessible-id: "about-panel";
+        accessible-label: @tr("关于面板");
+
+        UiTitleText {
+            x: Tokens.space-6;
+            y: Tokens.space-4;
+            width: parent.width - 96px;
+            height: 24px;
+            text: root.app-name;
+            color: Tokens.gold-bright;
+            font-size: Tokens.font-size-xl;
+        }
+
+        Rectangle {
+            x: parent.width - 36px;
+            y: Tokens.space-4;
+            width: 24px;
+            height: 24px;
+            background: Tokens.texture-physical ? (Tokens.void-brush) : (Tokens.bg-void);
+            border-radius: Tokens.radius-sm;
+            accessible-role: button;
+            accessible-id: "about-close-button";
+            accessible-label: @tr("关闭关于对话框");
+            accessible-action-default => { root.close(); }
+
+            UiText {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                text: "×";
+                horizontal-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.close(); }
+            }
+        }
+
+        UiText {
+            x: Tokens.space-6;
+            y: 52px;
+            width: 96px;
+            height: 22px;
+            text: @tr("版本");
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-md;
+        }
+        UiMonoText {
+            x: 104px;
+            y: 52px;
+            width: parent.width - 128px;
+            height: 22px;
+            text: root.version;
+            color: Tokens.gold;
+            font-size: Tokens.font-size-md;
+        }
+
+        UiText {
+            x: Tokens.space-6;
+            y: 84px;
+            width: 96px;
+            height: 22px;
+            text: @tr("许可证");
+            color: Tokens.ink-2;
+            font-size: Tokens.font-size-md;
+        }
+        UiMonoText {
+            x: 104px;
+            y: 84px;
+            width: parent.width - 128px;
+            height: 22px;
+            text: root.license;
+            color: Tokens.gold;
+            font-size: Tokens.font-size-md;
+        }
+    }
+}
