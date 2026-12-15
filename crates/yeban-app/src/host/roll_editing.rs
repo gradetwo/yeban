@@ -10417,17 +10417,26 @@ mod t2019924_clip_fade_containment_tests {
             "包含式判定只定义一处"
         );
         assert_eq!(
-            host.matches("report_clip_fade_containment_notices(&ui, &port, &selected)")
-                .count(),
+            host.matches(concat!(
+                "report_clip_fade_containment",
+                "_notices(&ui, &port, &selected)"
+            ))
+            .count(),
             2,
             "检查器步进与清除入口须呈现硬切提示"
         );
         assert!(
-            host.contains("report_clip_fade_containment_notices(ui, port, &selected[0])"),
+            host.contains(concat!(
+                "report_clip_fade_containment",
+                "_notices(ui, port, &selected[0])"
+            )),
             "菜单淡值入口须呈现硬切提示"
         );
         assert!(
-            host.contains("report_clip_fade_containment_notices(ui, port, clip_ulid)"),
+            host.contains(concat!(
+                "report_clip_fade_containment",
+                "_notices(ui, port, clip_ulid)"
+            )),
             "拖柄松手入口须呈现硬切提示"
         );
     }
