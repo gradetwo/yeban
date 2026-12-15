@@ -205,14 +205,23 @@ msgstr "Máquina do tempo do arranjo (Undo Tree)... ({0}+Shift+H)"
 msgid "复制片段 ({0}+C)"
 msgstr "Copiar clip ({0}+C)"
 
+msgid "复制音符、片段或自动化 ({0}+C)"
+msgstr "Copiar notas, clips ou automação ({0}+C)"
+
 msgid "复制原因"
 msgstr "Copiar motivos"
 
 msgid "粘贴片段 ({0}+V)"
 msgstr "Colar clip ({0}+V)"
 
+msgid "粘贴音符、片段或自动化 ({0}+V)"
+msgstr "Colar notas, clips ou automação ({0}+V)"
+
 msgid "剪切片段 ({0}+X)"
 msgstr "Recortar clip ({0}+X)"
+
+msgid "剪切音符、片段或自动化 ({0}+X)"
+msgstr "Recortar notas, clips ou automação ({0}+X)"
 
 msgid "复制音符 ({0}+C)"
 msgstr "Copiar notas ({0}+C)"

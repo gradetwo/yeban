@@ -205,14 +205,23 @@ msgstr "Arrangement Time Machine (Undo Tree)... ({0}+Shift+H)"
 msgid "复制片段 ({0}+C)"
 msgstr "Copy Clip ({0}+C)"
 
+msgid "复制音符、片段或自动化 ({0}+C)"
+msgstr "Copy Notes, Clips or Automation ({0}+C)"
+
 msgid "复制原因"
 msgstr "Copy Reasons"
 
 msgid "粘贴片段 ({0}+V)"
 msgstr "Paste Clip ({0}+V)"
 
+msgid "粘贴音符、片段或自动化 ({0}+V)"
+msgstr "Paste Notes, Clips or Automation ({0}+V)"
+
 msgid "剪切片段 ({0}+X)"
 msgstr "Cut Clip ({0}+X)"
+
+msgid "剪切音符、片段或自动化 ({0}+X)"
+msgstr "Cut Notes, Clips or Automation ({0}+X)"
 
 msgid "复制音符 ({0}+C)"
 msgstr "Copy Notes ({0}+C)"

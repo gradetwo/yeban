@@ -4644,8 +4644,8 @@ const SHORTCUTS: [ShortcutRow; 86] = [
     sc!("Shift+Enter → 采纳 AI 建议", Action::AcceptAiSuggestion, PhysicalKey::Enter, Modifiers::shift(), true),
     sc!("[ → 试听主线（定死该侧，重复按不变）", Action::AuditionMain, PhysicalKey::BracketLeft, Modifiers::none(), true),
     sc!("] → 试听 AI 提案分支（定死该侧，重复按不变）", Action::AuditionProposal, PhysicalKey::BracketRight, Modifiers::none(), true),
-    sc!("Cmd/Ctrl+C → 复制音符或片段", Action::CopyClipboard, PhysicalKey::KeyC, Modifiers::command_key(), true),
-    sc!("Cmd/Ctrl+V → 粘贴音符或片段", Action::PasteClipboard, PhysicalKey::KeyV, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+C → 复制音符、片段或自动化", Action::CopyClipboard, PhysicalKey::KeyC, Modifiers::command_key(), true),
+    sc!("Cmd/Ctrl+V → 粘贴音符、片段或自动化", Action::PasteClipboard, PhysicalKey::KeyV, Modifiers::command_key(), true),
     sc!("Cmd/Ctrl+X → 剪切音符、片段或自动化", Action::CutClipboard, PhysicalKey::KeyX, Modifiers::command_key(), true),
 ];
 

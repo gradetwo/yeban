@@ -2937,3 +2937,40 @@ fn export_lyrics_help_and_header_never_claim_a_length_tag() {
         "产物里不得出现 {claim}…] 头标签（导出不传总时长）:\n{lrc}"
     );
 }
+
+/// 判据（T-FIX-2019743）：复制/剪切/粘贴三条登记文案与命令面板标题都必须
+/// 含「自动化」——三类剪贴板互斥、Cmd+C/V/X 都作用于自动化，文案只写
+/// 音符/片段会让命令面板搜「自动化」漏掉这三条。
+#[test]
+fn copy_cut_paste_labels_name_automation() {
+    use yeban_app::cli::shortcut_rows;
+    use yeban_app::input::Action;
+    for action in [
+        Action::CopyClipboard,
+        Action::CutClipboard,
+        Action::PasteClipboard,
+    ] {
+        let row = shortcut_rows()
+            .iter()
+            .find(|row| row.action == action)
+            .expect("快捷键表必须有复制/剪切/粘贴行");
+        assert!(
+            row.label.contains("自动化"),
+            "登记文案必须含「自动化」: {}",
+            row.label
+        );
+    }
+    let modals =
+        std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui/modals.slint"))
+            .expect("read ui/modals.slint");
+    for id in ["edit-copy", "edit-cut", "edit-paste"] {
+        let line = modals
+            .lines()
+            .find(|line| line.contains(&format!("id: \"{id}\"")))
+            .expect("命令面板必须有 edit-copy/edit-cut/edit-paste 条目");
+        assert!(
+            line.contains("自动化"),
+            "命令面板 {id} 标题必须含「自动化」: {line}"
+        );
+    }
+}
