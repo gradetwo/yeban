@@ -2313,8 +2313,10 @@ mod vocal_rider_pdc_tests {
     #[test]
     fn vocal_shifter_pitch_shift_reports_pdc_latency_and_respects_bypass() {
         let mut track = TrackV3::default();
-        let mut dev = DeviceDefinition::default();
-        dev.kind = DeviceKind::InternalEffect;
+        let mut dev = DeviceDefinition {
+            kind: DeviceKind::InternalEffect,
+            ..Default::default()
+        };
         dev.params.push(yeban_model::ParameterValue {
             name: "vocal_shifter_pitch_st".to_owned(),
             value: -12.0,
@@ -2335,8 +2337,10 @@ mod vocal_rider_pdc_tests {
     #[test]
     fn amp_cab_builtin_wav_ir_renders_through_track_inserts() {
         let sr = 48_000u32;
-        let mut dev_bypass = DeviceDefinition::default();
-        dev_bypass.kind = DeviceKind::InternalEffect;
+        let mut dev_bypass = DeviceDefinition {
+            kind: DeviceKind::InternalEffect,
+            ..Default::default()
+        };
         dev_bypass.params.push(yeban_model::ParameterValue {
             name: "amp_drive".to_owned(),
             value: 0.5,
@@ -2380,8 +2384,10 @@ mod vocal_rider_pdc_tests {
     #[test]
     fn multiband_comp_external_sidechain_ducks_low_band_in_track_inserts() {
         let sr = 48_000u32;
-        let mut dev = DeviceDefinition::default();
-        dev.kind = DeviceKind::InternalEffect;
+        let mut dev = DeviceDefinition {
+            kind: DeviceKind::InternalEffect,
+            ..Default::default()
+        };
         for (name, value) in [
             ("mb_low_hz", 220.0),
             ("mb_high_hz", 2600.0),

@@ -8767,7 +8767,6 @@ impl SendTable<'_> {
     }
 }
 
-
 /// 把一条出边的**静态**增益乘到目的地（`*l += *sl * gain`，逐位与 `#154` 相同）。
 fn add_route_scaled(
     target_left: &mut [f32],

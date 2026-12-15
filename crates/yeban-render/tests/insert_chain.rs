@@ -2242,7 +2242,7 @@ fn multiband_comp_external_sidechain_low_only_ducks_bass_in_offline_render() {
     let mut plan_sc = RenderPlan::compile_with_latencies_and_inserts(
         &routing,
         master_id,
-        options.clone(),
+        options,
         &BTreeMap::new(),
         &inserts,
     )
