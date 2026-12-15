@@ -355,12 +355,15 @@ Session マトリクスはトラックを列、シーンを行として並べま
 満杯の場合も状態行に明示し、成功したふりはしません。
 
 Session はミキサーのスナップショットを保存も呼び出しもしません。プロジェクトが保存
-するのはシーン名、テンポ上書き、色、スロット参照だけです。ミキサー状態は含まれません。
+するのはシーン名、テンポ上書き、色だけです。\texttt{SceneV3} の \texttt{slots} はモデルの予約
+フィールドで、読み込み時のトラック・配置・クリッププールの検証は続きますが、書き込み面は
+一切ありません。GUI、MCP、CLI、TUI のいずれもスロットを書けず、グリッドのスロットはまだ
+プロジェクトに保存されません。ミキサー状態は含まれません。
 
 
 起動クオンタイズは9段階です（\texttt{LaunchQuantization}）：\texttt{Off}（クオンタイズなし、即時）、\texttt{Bar}（1小節、既定）、\texttt{TwoBars}（2小節）、\texttt{FourBars}（4小節）、\texttt{EightBars}（8小節）、\texttt{HalfBeat}（1/2拍）、\texttt{QuarterBeat}（1/4拍）、\texttt{EighthBeat}（1/8拍）、\texttt{SixteenthBeat}（1/16拍）。上部バーの起動クオンタイズメニューの9行と1対1に対応し、プロジェクトの既定は \texttt{Bar} です。
 
-MCP ツール \texttt{yeban\_launch\_scene} は必須の \texttt{sceneId}（現在のプロジェクト内のシーンの ULID\index{ULID}。プロジェクト外のシーンは明示的に拒否され、最初のシーンへのフォールバックはありません）だけを受け取り、行起動をホストへ非同期に渡します。成功応答は渡したこと（\texttt{queued}）だけを意味し、効いたことではありません（\texttt{applied} は常に false）。効く時点はプロジェクトの起動クオンタイズ設定に従い、リクエストはシーンの同一性、テンポ上書き、クオンタイズ設定、拍子だけを持ち、スロットのクリップは発火しません。画面ではシーンは起動しかできません。新規作成、名前変更、テンポ変更、色変更の入口はなく、シーンの書き込みは MCP 操作 \texttt{setScene} 経由です（\texttt{create} で新規作成と更新を区別し、フィールドは \texttt{name}/\texttt{tempo}/\texttt{color}、null でテンポ上書きや色を消去）。ミキサーのスナップショットやシーンごとのミキサーパラメータ呼び出しは一切存在しません：\texttt{SceneV3} は id、name、tempo、color、slots だけで、ミキサーパラメータを持ちません。別途、MCP ツール \texttt{yeban\_preset\_bypass} は1トラックのプリセットバイパスを切り替えます（\texttt{trackId} と \texttt{bypassed}、提案経路）で、シーンとは無関係です。
+MCP ツール \texttt{yeban\_launch\_scene} は必須の \texttt{sceneId}（現在のプロジェクト内のシーンの ULID\index{ULID}。プロジェクト外のシーンは明示的に拒否され、最初のシーンへのフォールバックはありません）だけを受け取り、行起動をホストへ非同期に渡します。成功応答は渡したこと（\texttt{queued}）だけを意味し、効いたことではありません（\texttt{applied} は常に false）。効く時点はプロジェクトの起動クオンタイズ設定に従い、リクエストはシーンの同一性、テンポ上書き、クオンタイズ設定、拍子だけを持ち、スロットのクリップは発火しません。 このツールに \texttt{quantization} 入力はなく、クオンタイズはプロジェクトの \texttt{transport.launch\_quantization} を読むだけで、応答の \texttt{data.quantization} にそのまま回読されます。画面ではシーンは起動しかできません。新規作成、名前変更、テンポ変更、色変更の入口はなく、シーンの書き込みは MCP 操作 \texttt{setScene} 経由です（\texttt{create} で新規作成と更新を区別し、フィールドは \texttt{name}/\texttt{tempo}/\texttt{color}、null でテンポ上書きや色を消去）。ミキサーのスナップショットやシーンごとのミキサーパラメータ呼び出しは一切存在しません：\texttt{SceneV3} は id、name、tempo、color、slots だけで、ミキサーパラメータを持ちません。別途、MCP ツール \texttt{yeban\_preset\_bypass} は1トラックのプリセットバイパスを切り替えます（\texttt{trackId} と \texttt{bypassed}、提案経路）で、シーンとは無関係です。
 
 \section{トラック間のドラッグとトラック変更}
 

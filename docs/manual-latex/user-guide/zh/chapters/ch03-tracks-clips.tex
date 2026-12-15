@@ -354,13 +354,14 @@ take 组与 comp 激活区间\index{comp 激活区间（CompRegion）}的现状�
 真正送到引擎，还需要引擎已接上、第二分支已挂、当前没有盲听或另一格正在激发、片段
 时值非零且投影成功；事件环满也会在状态行响亮说明，不会假装成功。
 
-Session 不保存、也不调用混音台快照；工程只保存场景名、速度覆盖、色标与槽位引用，
-混音台状态不在其中。
+Session 不保存、也不调用混音台快照；工程只保存场景名、速度覆盖与色标；\texttt{SceneV3} 的 \texttt{slots} 是模型预留字段：
+装载仍校验轨道、摆放与片段池条目，但当前没有任何写入面——GUI、MCP、CLI、TUI 都写不进
+槽位，网格槽位暂未落工程，混音台状态同样不在其中。
 
 
 启动量化共九档（\texttt{LaunchQuantization}）：\texttt{Off}（不量化，立即）、\texttt{Bar}（1 小节，缺省）、\texttt{TwoBars}（2 小节）、\texttt{FourBars}（4 小节）、\texttt{EightBars}（8 小节）、\texttt{HalfBeat}（1/2 拍）、\texttt{QuarterBeat}（1/4 拍）、\texttt{EighthBeat}（1/8 拍）、\texttt{SixteenthBeat}（1/16 拍）；顶栏「启动量化」菜单九行与之一一对应，工程缺省为 \texttt{Bar}。
 
-MCP \texttt{yeban\_launch\_scene} 只收必填 \texttt{sceneId}（当前工程里的场景 ULID，不在工程里响亮拒绝、不回落第一个场景），把整行启动交给宿主异步排队：成功响应只代表已交给宿主（\texttt{queued}），不代表已生效（\texttt{applied} 恒为 false），生效点由工程启动量化档决定；请求只带场景身份、速度覆盖、量化档与拍号，不激发槽位片段。界面对场景只能启动：没有新建、改名、改速度或改色入口；场景写入经 MCP \texttt{setScene}（\texttt{create} 区分新建与更新，字段 \texttt{name}/\texttt{tempo}/\texttt{color}，null 清空速度覆盖或色标）。混音器快照与按场景召回混音参数整体不存在：\texttt{SceneV3} 只有 id、name、tempo、color、slots，无任何混音参数。另有 MCP \texttt{yeban\_preset\_bypass} 开关一条轨的预制旁通（\texttt{trackId} 与 \texttt{bypassed}，提案路径），与场景无关。
+MCP \texttt{yeban\_launch\_scene} 只收必填 \texttt{sceneId}（当前工程里的场景 ULID，不在工程里响亮拒绝、不回落第一个场景），把整行启动交给宿主异步排队：成功响应只代表已交给宿主（\texttt{queued}），不代表已生效（\texttt{applied} 恒为 false），生效点由工程启动量化档决定；请求只带场景身份、速度覆盖、量化档与拍号，不激发槽位片段。该工具没有 \texttt{quantization} 入参：量化档只读工程 \texttt{transport.launch\_quantization}，并在响应 \texttt{data.quantization} 里原样回读。界面对场景只能启动：没有新建、改名、改速度或改色入口；场景写入经 MCP \texttt{setScene}（\texttt{create} 区分新建与更新，字段 \texttt{name}/\texttt{tempo}/\texttt{color}，null 清空速度覆盖或色标）。混音器快照与按场景召回混音参数整体不存在：\texttt{SceneV3} 只有 id、name、tempo、color、slots，无任何混音参数。另有 MCP \texttt{yeban\_preset\_bypass} 开关一条轨的预制旁通（\texttt{trackId} 与 \texttt{bypassed}，提案路径），与场景无关。
 
 \section{跨轨拖动与换轨}
 

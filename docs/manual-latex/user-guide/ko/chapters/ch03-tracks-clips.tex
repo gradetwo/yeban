@@ -372,12 +372,15 @@ Session 매트릭스는 트랙을 열, 장면을 행으로 배치합니다. 오�
 찬 경우에도 상태 줄에 분명히 알리고 성공한 척하지 않습니다.
 
 Session은 믹서 스냅샷을 저장하거나 불러오지 않습니다. 프로젝트가 저장하는 것은 장면 이름,
-템포 오버라이드, 색, 슬롯 참조뿐입니다. 믹서 상태는 여기에 포함되지 않습니다.
+템포 오버라이드, 색뿐입니다. \texttt{SceneV3}의 \texttt{slots}는 모델 예약 필드로, 불러올 때
+트랙·배치·클립 풀 항목 검증은 그대로 하지만 쓰기 면이 전혀 없습니다. GUI, MCP, CLI, TUI 모두
+슬롯을 쓸 수 없고 그리드 슬롯은 아직 프로젝트에 저장되지 않습니다. 믹서 상태는 여기에
+포함되지 않습니다.
 
 
 실행 퀀타이즈는 아홉 단계입니다(\texttt{LaunchQuantization}): \texttt{Off}(퀀타이즈 없음, 즉시), \texttt{Bar}(1마디, 기본값), \texttt{TwoBars}(2마디), \texttt{FourBars}(4마디), \texttt{EightBars}(8마디), \texttt{HalfBeat}(1/2박), \texttt{QuarterBeat}(1/4박), \texttt{EighthBeat}(1/8박), \texttt{SixteenthBeat}(1/16박). 상단 바 실행 퀀타이즈 메뉴의 아홉 행과 1대1로 대응하며, 프로젝트 기본값은 \texttt{Bar}입니다.
 
-MCP 도구 \texttt{yeban\_launch\_scene}은 필수 \texttt{sceneId}(현재 프로젝트 안 장면의 ULID\index{ULID}이며, 프로젝트 밖 장면은 첫 장면으로 대체하지 않고 명시적으로 거부됩니다)만 받아 행 실행을 호스트에 비동기로 넘깁니다. 성공 응답은 넘겼다는 뜻일 뿐(\texttt{queued}) 이미 적용됐다는 뜻이 아니며(\texttt{applied}는 항상 false), 적용 시점은 프로젝트의 실행 퀀타이즈 설정을 따르고, 요청은 장면 식별자, 템포 오버라이드, 퀀타이즈 설정, 박자표만 담아 슬롯 클립을 실행하지 않습니다. 화면에서는 장면을 실행만 할 수 있습니다. 새로 만들기, 이름 바꾸기, 템포나 색 바꾸기 입구가 없으며, 장면 쓰기는 MCP 연산 \texttt{setScene}을 거칩니다(\texttt{create}가 새로 만들기와 갱신을 구분하고, 필드는 \texttt{name}/\texttt{tempo}/\texttt{color}이며, null은 템포 오버라이드나 색을 지웁니다). 믹서 스냅샷과 장면별 믹서 파라미터 불러오기는 아예 존재하지 않습니다: \texttt{SceneV3}에는 id, name, tempo, color, slots만 있고 믹서 파라미터가 없습니다. 별도로 MCP 도구 \texttt{yeban\_preset\_bypass}는 한 트랙의 프리셋 바이패스를 전환하며(\texttt{trackId}와 \texttt{bypassed}, 제안 경로), 장면과는 무관합니다.
+MCP 도구 \texttt{yeban\_launch\_scene}은 필수 \texttt{sceneId}(현재 프로젝트 안 장면의 ULID\index{ULID}이며, 프로젝트 밖 장면은 첫 장면으로 대체하지 않고 명시적으로 거부됩니다)만 받아 행 실행을 호스트에 비동기로 넘깁니다. 성공 응답은 넘겼다는 뜻일 뿐(\texttt{queued}) 이미 적용됐다는 뜻이 아니며(\texttt{applied}는 항상 false), 적용 시점은 프로젝트의 실행 퀀타이즈 설정을 따르고, 요청은 장면 식별자, 템포 오버라이드, 퀀타이즈 설정, 박자표만 담아 슬롯 클립을 실행하지 않습니다. 이 도구에는 \texttt{quantization} 입력이 없고, 퀀타이즈는 프로젝트의 \texttt{transport.launch\_quantization}을 읽어 응답 \texttt{data.quantization}에 그대로 되읽습니다. 화면에서는 장면을 실행만 할 수 있습니다. 새로 만들기, 이름 바꾸기, 템포나 색 바꾸기 입구가 없으며, 장면 쓰기는 MCP 연산 \texttt{setScene}을 거칩니다(\texttt{create}가 새로 만들기와 갱신을 구분하고, 필드는 \texttt{name}/\texttt{tempo}/\texttt{color}이며, null은 템포 오버라이드나 색을 지웁니다). 믹서 스냅샷과 장면별 믹서 파라미터 불러오기는 아예 존재하지 않습니다: \texttt{SceneV3}에는 id, name, tempo, color, slots만 있고 믹서 파라미터가 없습니다. 별도로 MCP 도구 \texttt{yeban\_preset\_bypass}는 한 트랙의 프리셋 바이패스를 전환하며(\texttt{trackId}와 \texttt{bypassed}, 제안 경로), 장면과는 무관합니다.
 
 \section{트랙 간 드래그와 트랙 변경}
 

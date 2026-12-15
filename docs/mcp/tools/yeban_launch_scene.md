@@ -3,7 +3,7 @@
 
 > 规范 ID：`MCP-TOOL-EXT-SCENE-LAUNCH` · 作用域：`app:admin` · 副作用：`project-state` · 分发类别：长任务类 · 幂等：是 · dryRun：支持
 
-把一次**量化场景启动**交给宿主: `sceneId` 必须是当前工程里的场景; 成功响应的 `data.queued` 只代表**已交给宿主** (宿主在量化点调用引擎), ⛔ 不代表已生效; `data.applied` 恒为 `false`。生效读数用 `yeban_query_engine_state` 的 `engine.sceneLaunchesApplied`。形态 B（独立 stdio 进程）不托管引擎 ⇒ 响亮报 `CONFLICT` (`reason:"engineUnavailable"`), ⛔ 不静默成功
+把一次**量化场景启动**交给宿主: `sceneId` 必须是当前工程里的场景; 成功响应的 `data.queued` 只代表**已交给宿主** (宿主在量化点调用引擎), ⛔ 不代表已生效; `data.applied` 恒为 `false`。`data` 共 11 个键：`queued`、`applied`、`sceneId`、`sceneIndex`、`sceneName`、`tempoBpm`、`tempoSource`、`quantization`、`timeSignature`、`host`、`note`；其中 `quantization` 回读工程 `transport.launch_quantization`，本工具**没有** `quantization` 入参。生效读数用 `yeban_query_engine_state` 的 `engine.sceneLaunchesApplied`。形态 B（独立 stdio 进程）不托管引擎 ⇒ 响亮报 `CONFLICT` (`reason:"engineUnavailable"`), ⛔ 不静默成功
 
 ## 参数
 
