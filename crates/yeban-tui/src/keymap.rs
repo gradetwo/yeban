@@ -89,6 +89,7 @@ pub struct ViMachine {
 }
 
 impl ViMachine {
+    /// 新建空状态机（无计数、无半成品序列）。
     #[must_use]
     pub fn new() -> Self {
         Self::default()

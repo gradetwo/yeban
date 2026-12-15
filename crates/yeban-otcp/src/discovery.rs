@@ -161,6 +161,7 @@ pub fn pid_alive(pid: u32) -> bool {
     )
 }
 
+/// 同 Linux 版语义：pid 是否存活（macOS 以 `kill -0` 探测）。
 #[must_use]
 #[cfg(target_os = "macos")]
 pub fn pid_alive(pid: u32) -> bool {
@@ -174,6 +175,7 @@ pub fn pid_alive(pid: u32) -> bool {
         .unwrap_or(false)
 }
 
+/// 同 Linux 版语义：pid 是否存活（Windows 查退出码是否为 `STILL_ACTIVE`）。
 #[must_use]
 #[cfg(windows)]
 pub fn pid_alive(pid: u32) -> bool {
@@ -253,6 +255,7 @@ pub fn process_start_time_ms(pid: u32) -> Option<u64> {
     Some(now_ms().saturating_sub(elapsed_secs * 1000))
 }
 
+/// 同 Linux 版语义：进程启动时刻（Unix 毫秒，Windows 取创建时间）。
 #[must_use]
 #[cfg(windows)]
 pub fn process_start_time_ms(pid: u32) -> Option<u64> {
@@ -294,12 +297,14 @@ pub fn process_start_time_ms(pid: u32) -> Option<u64> {
     }
 }
 
+/// 兜底平台无探测手段：恒 `false`（宁可判死、走重新发现，不误认陈旧进程）。
 #[must_use]
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub fn pid_alive(_pid: u32) -> bool {
     false
 }
 
+/// 兜底平台无探测手段：恒 `None`（调用方据此跳过启动时刻对账）。
 #[must_use]
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub fn process_start_time_ms(_pid: u32) -> Option<u64> {

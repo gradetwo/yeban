@@ -21,7 +21,12 @@ pub enum IrImportError {
     /// 文件读不了（权限、缺失等）。
     Io(String),
     /// 文件太大。
-    TooLarge { bytes: u64, limit: u64 },
+    TooLarge {
+        /// 实际字节数。
+        bytes: u64,
+        /// 上限（[`MAX_IR_FILE_BYTES`]）。
+        limit: u64,
+    },
     /// 容器/编码不在支持集合内。
     Unsupported(String),
     /// 结构损坏（块越界、长度不自洽、缺必需块）。
@@ -33,7 +38,12 @@ pub enum IrImportError {
     /// 所有样本为零（没有可归一化的首波）。
     Silent,
     /// 烘焙后超过 [`MAX_IR_SECONDS`]。
-    TooLong { seconds: f64, limit: f64 },
+    TooLong {
+        /// 烘焙后实际秒数。
+        seconds: f64,
+        /// 上限秒数（[`MAX_IR_SECONDS`]）。
+        limit: f64,
+    },
     /// 重采样失败。
     Resample(String),
 }

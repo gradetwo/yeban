@@ -382,6 +382,8 @@ pub fn project_to_export_score(
     (score, counts)
 }
 
+/// 把已投影的乐谱写成 MusicXML 文本 + 计数报告；`divisions`/拍号不合法时
+/// 精确报错（见 [`MusicXmlExportError`]），不产出半成品。
 pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, MusicXmlExportError> {
     if score.divisions == 0 {
         return Err(MusicXmlExportError::ZeroDivisions);

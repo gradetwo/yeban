@@ -1,6 +1,7 @@
 //! 物理 MIDI 输入接入 —— `crates/yeban-midi-io` [`ADR-0006`]。
 
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 pub mod input;
 pub mod output;

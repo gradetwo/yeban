@@ -852,8 +852,11 @@ pub struct LogView {
 /// 一次真实场景启动后留下的读数（当前 / 排队）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SceneReadout {
+    /// 启动时场景在工程场景表中的下标（0 起）。
     pub index: usize,
+    /// 场景实体身份。
     pub id: EntityId,
+    /// 启动时场景名快照（改名后仍显示启动时名字）。
     pub name: String,
 }
 
@@ -872,6 +875,7 @@ macro_rules! some_or_return {
     };
 }
 
+/// TUI 应用状态总装：工程镜像、撤销端口、引擎宿主与全部视图/选择态。
 pub struct App {
     /// 当前工程文档（`UndoPort` 当前版的镜像：每次提交/撤销后从端口刷新）。
     pub project: YebanProjectV1,
@@ -5285,6 +5289,7 @@ impl App {
         flag.load(Ordering::Relaxed)
     }
 
+    /// 当前选中的场景（下标越界时钳到最后一个；无场景时 `None`）。
     pub fn selected_scene(&self) -> Option<&SceneV3> {
         let count = self.project.scenes.len();
         if count == 0 {
