@@ -1,6 +1,12 @@
 //! `yeban-app` ↔ `yeban-ui-test-port` 的**单向适配器**（app 侧）。
 
-#![allow(unused)]
+// T-FIX-2019675 / R1698-3 F1：原来的 `#![allow(unused)]` 宽组收窄到实测需要的两条 lint。
+// 本文件有两个编译身份 —— ① `[[test]] test_port_adapter` 的源码根；② `tests/real_ui_tier1.rs`
+// 用 `#[path]` 装进来的模块。两份目标各只用到一部分取证工具，逐项 allow 会在两份目标之间
+// 来回打架，所以按类收口：`dead_code` = 只在另一身份里用到的夹具/常量（实测 13 项），
+// `unused_imports` = 同理由的 import（实测 5 组）。新增未用条目会被这两条兜住，除此之外
+// 的 lint 一律照常报（不再有第四类被静默）。
+#![allow(dead_code, unused_imports)]
 
 #[path = "registry_tree.rs"]
 mod registry_tree;

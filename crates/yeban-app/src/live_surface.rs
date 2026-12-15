@@ -1215,94 +1215,6 @@ impl LiveUi {
             .map(|params| params.volume_db())
     }
 
-    /// ⭐ 当前引擎快照里的**节拍器开关** —— `transport.metronome_enabled` 在**投影期**写进
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn engine_metronome_enabled(&self) -> Option<bool> {
-        Some(
-            self.surface
-                .engine
-                .borrow()
-                .current_snapshot()?
-                .metronome_enabled(),
-        )
-    }
-
-    /// ⭐ 音频读路径累计发出的**节拍器咔哒**数（`EngineStats::metronome_clicks`）。
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn engine_metronome_clicks(&self) -> Option<u64> {
-        self.surface
-            .engine
-            .borrow()
-            .engine_stats()
-            .map(|stats| stats.metronome_clicks)
-    }
-
-    /// ⭐ 装配**这一条走带**是否在跑 —— 读的是 `EngineHost::transport()`（RT→控制侧的
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn engine_transport_running(&self) -> bool {
-        self.surface.engine.borrow().transport().state.is_running()
-    }
-
-    /// ⭐ **T-FIX-2005315**：宿主当前循环计划（`enabled` / `start_tick` / `end_tick`）。
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn engine_loop_plan(&self) -> yeban_app::engine_host::LoopPlan {
-        self.surface.engine.borrow().loop_plan()
-    }
-
-    /// ⭐ 装配这一条走带**累计被应用**的命令条数（`TransportReading::commands_applied`）。
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn engine_transport_commands_applied(&self) -> u64 {
-        self.surface.engine.borrow().transport().commands_applied
-    }
-
-    /// ⭐ 装配这一条走带的**绝对位置**（单位：tick，960 PPQ；读 `TransportReading`）。
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn engine_transport_position_ticks(&self) -> u64 {
-        self.surface.engine.borrow().transport().position_ticks
-    }
-
-    /// ⭐ 装配**那一格活投影**里的「当前场景」名（没有启动过场景 ⇒ `None`）。
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn view_current_scene_name(&self) -> Option<String> {
-        self.surface
-            .view
-            .borrow()
-            .current_scene
-            .as_ref()
-            .map(|scene| scene.name.clone())
-    }
-
-    /// ⭐ 活投影里第 `index` 个**段落**的起点 tick（下标越界 ⇒ `None`，不猜）。
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn view_section_start_tick(&self, index: usize) -> Option<u64> {
-        self.surface
-            .view
-            .borrow()
-            .sections
-            .get(index)
-            .map(|section| section.start_tick)
-    }
-
-    /// ⭐ 活投影里第 `index` 个**场景**的名字（下标越界 ⇒ `None`）。
-    #[allow(dead_code)]
-    #[must_use]
-    pub fn view_scene_name(&self, index: usize) -> Option<String> {
-        self.surface
-            .view
-            .borrow()
-            .scenes
-            .get(index)
-            .map(|scene| scene.name.clone())
-    }
-
     /// 音频读路径累计换过多少次快照（`SnapshotReader::begin_block` 里的计数）。
     #[must_use]
     pub fn engine_snapshot_switches(&self) -> Option<u64> {
@@ -1389,49 +1301,10 @@ impl LiveUi {
         self.surface.inner.dispatch_pointer_up(PointerButton::Left)
     }
 
-    /// 在这个活窗口上注入一次组合键（`ui/dispatch_key_chord` 的**本体**，缺陷 `D-UI-3`）。
-    #[allow(dead_code)]
-    pub fn dispatch_key_chord(
-        &mut self,
-        chord: &yeban_ui_test_port::port::KeyChord,
-    ) -> Result<bool, PortError> {
-        self.surface.dispatch_key_chord(chord)
-    }
-
     /// 在**这个活窗口**上换一份当前工程（`ui/open_project` 的**本体**，CLI `--open` 的孪生）。
     pub fn open_project(&mut self, path: &str, save_first: bool) -> Result<(), PortError> {
         UiTestPort::open_project(&mut self.surface, path, save_first)
     }
-
-    /// ⭐ **① 打开工程 —— 原生对话框那一条入口**（任务单 `#86` 乙）。
-    #[allow(dead_code)]
-    pub fn open_project_via_picker(
-        &mut self,
-        picker: &dyn yeban_app::file_picker::FilePicker,
-        save_first: bool,
-    ) -> Result<OpenViaPicker, PortError> {
-        let request = yeban_app::file_picker::PickerRequest::open(
-            yeban_app::file_picker::PickerTitle::OpenProject.text(),
-        )
-        .with_extensions(["yeban"]);
-        let path = some_or_return!(picker.choose_open(&request), Ok(OpenViaPicker::Cancelled));
-        let text = path.to_string_lossy().into_owned();
-        self.open_project(&text, save_first)?;
-        Ok(OpenViaPicker::Opened { path })
-    }
-}
-
-/// [`LiveUi::open_project_via_picker`] 的**两种成功结局**（取消不是错误）。
-#[allow(dead_code)]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum OpenViaPicker {
-    /// 用户取消（或没有对话框可用）⇒ 调用方**什么都不做**。
-    Cancelled,
-    /// 对话框给了路径，且工程已经真的换过了。
-    Opened {
-        /// 对话框给出的那个路径（**未**做任何改写 —— 本层不加后缀、不规范化）。
-        path: std::path::PathBuf,
-    },
 }
 
 /// 控制面 + 装配时留下的证据（判据用）。
