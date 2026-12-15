@@ -1405,7 +1405,7 @@ pub enum ClipperField {
     Mix,
     /// 过采样倍数（1/2/4/8）。`clipper_oversample`。
     Oversample,
-    /// 削波曲线（0 = 指数软膝，1 = tanh 软削波）。`clipper_curve`。
+    /// 削波曲线（0 = 指数软膝，1 = 全幅 tanh，2 = 膝点 tanh）。`clipper_curve`。
     Curve,
 }
 
