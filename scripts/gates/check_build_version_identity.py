@@ -7,12 +7,14 @@ tied to a build, and that the manuals carried no version anchor at all.
 
 This gate pins the six checks below, and nothing else:
 
-1. .github/workflows/nightly.yml derives `<workspace version>+<7-hex short sha>`
+1. .github/workflows/nightly.yml derives `<workspace version>+g<12-hex short sha>`
+   (the exact string crates/yeban-model/build.rs injects into the binary)
    once, writes it to $GITHUB_ENV as YEBAN_BUILD_VERSION (so every matrix leg and
    the installer scripts compile it in), and its smoke check compares the packed
    binary against exactly that string.
-2. .github/workflows/release.yml never sets YEBAN_BUILD_VERSION and refuses a
-   binary whose version has a "+" suffix (the tag = manifest = binary gate stays).
+2. .github/workflows/release.yml never sets YEBAN_BUILD_VERSION and requires the
+   binary to report exactly `<version>+g<12-hex of GITHUB_SHA>` (tag = manifest
+   = binary, byte for byte; no arbitrary "+" suffix).
 3. docs-manual.yml passes MANUAL_VERSION, build.sh consumes it (defaulting to the
    same version+sha locally), and common/yeban-manual.sty renders it on the cover
    only when it is supplied.
@@ -90,10 +92,10 @@ def check(nightly, release, docs, build_sh, build_all, sty, readme_en="", readme
     # 1. nightly derives and exports the build version.
     if "YEBAN_BUILD_VERSION=$BUILD_VERSION" not in nightly or ">> \"$GITHUB_ENV\"" not in nightly:
         problems.append("[fail] nightly.yml 没有把 YEBAN_BUILD_VERSION 写进 $GITHUB_ENV")
-    if 'BUILD_VERSION="${WS_VERSION}+${SHORT_SHA}"' not in nightly:
+    if 'BUILD_VERSION="${WS_VERSION}+g${SHORT_SHA}"' not in nightly:
         problems.append("[fail] nightly.yml 的构建标识不是 <workspace 版本>+<短 sha>")
-    if "cut -c1-7" not in nightly or not re.search(r"\+(\[0-9a-f\]){7}", nightly):
-        problems.append("[fail] nightly.yml 没有校验 +<7 位十六进制短 sha> 的形状")
+    if "cut -c1-12" not in nightly or not re.search(r"\+g(\[0-9a-f\]){12}", nightly):
+        problems.append("[fail] nightly.yml 没有校验 +g<12 位十六进制短 sha> 的形状")
     if not re.search(r'case "\$BIN_LINE" in\s*\n\s*"yeban-app \$YEBAN_BUILD_VERSION"\)', nightly):
         problems.append("[fail] nightly.yml 的冒烟没有按 YEBAN_BUILD_VERSION 逐字比对包内二进制")
 
@@ -102,8 +104,8 @@ def check(nightly, release, docs, build_sh, build_all, sty, readme_en="", readme
         r"YEBAN_BUILD_VERSION=\$\{?[A-Z_]+\}?\s*>>\s*\"\$GITHUB_ENV", release
     ):
         problems.append("[fail] release.yml 设置了 YEBAN_BUILD_VERSION —— 正式版必须保持纯版本号")
-    if not re.search(r'case "\$BIN_LINE" in\s*\n\s*"yeban-app \$VERSION"\)', release):
-        problems.append("[fail] release.yml 允许自报版本带后缀（必须逐字等于 'yeban-app $VERSION'）")
+    if not re.search(r'case "\$BIN_LINE" in\s*\n\s*"yeban-app \$VERSION\+g\$SHORT_SHA12"\)', release):
+        problems.append("[fail] release.yml 没有按 'yeban-app $VERSION+g$SHORT_SHA12' 逐字对账自报版本")
 
     # 3. manual version anchor.
     if "MANUAL_VERSION=" not in docs or "build-all.sh" not in docs:
@@ -171,7 +173,7 @@ def main():
     if problems:
         print(f"FAIL: {len(problems)} build-identity problem(s)")
         return 1
-    print("OK: nightly 注入 <版本>+<短 sha>、正式版保持纯版本号、手册版本锚点由 MANUAL_VERSION 注入、九语 ch10 已登记两形")
+    print("OK: nightly 构建标识 <版本>+g<12 位短 sha> 与二进制自报同格式、正式版逐字对账、手册版本锚点由 MANUAL_VERSION 注入、九语 ch10 已登记两形")
     return 0
 
 

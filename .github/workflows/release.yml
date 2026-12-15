@@ -557,18 +557,24 @@ jobs:
           [ "$META_VERSIONS" = "$(printf 'yeban-app %s\nyeban-mcp %s' "$VERSION" "$VERSION")" ] \
             || { echo "::error::清单版本与标签 '$VERSION' 不一致 (见上面两行)"; exit 1; }
 
-          # T-FIX-2019472：正式版必须是**纯** vX.Y.Z —— nightly 会注入
-          # YEBAN_BUILD_VERSION=<版本>+<短 sha>，这里既不许继承那个变量，也不许
-          # 让带加号后缀的自报版本蒙混过关（旧写法 "yeban-app $VERSION+"* 允许后缀）。
+          # T-FIX-2019472：正式版不许继承 nightly 的 YEBAN_BUILD_VERSION 变量。
+          # 二进制自报恒为 <版本>+g<12 位短 sha>（crates/yeban-model/build.rs 按
+          # git HEAD 注入、不读该变量），故对账按本提交的 g<12 位> 逐字相等，
+          # 不许任意后缀蒙混过关（旧写法 "yeban-app $VERSION+"* 允许任意后缀）。
           [ -z "${YEBAN_BUILD_VERSION:-}" ] \
             || { echo "::error::release.yml 不得继承 YEBAN_BUILD_VERSION（'$YEBAN_BUILD_VERSION'）：正式版必须自报纯版本号"; exit 1; }
           BIN_LINE="$(timeout 30 target/release/yeban-app --version)"
           echo "--- target/release/yeban-app --version ---"
           echo "$BIN_LINE"
+          SHORT_SHA12="$(printf '%s' "${GITHUB_SHA:-}" | cut -c1-12)"
+          case "$SHORT_SHA12" in
+            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+            *) echo "::error::GITHUB_SHA 前 12 位 '$SHORT_SHA12' 不是十六进制 ⇒ 无法对账"; exit 1 ;;
+          esac
           case "$BIN_LINE" in
-            "yeban-app $VERSION") ;;
+            "yeban-app $VERSION+g$SHORT_SHA12") ;;
             *)
-              echo "::error::二进制的自报版本 '$BIN_LINE' 必须是纯 'yeban-app $VERSION'（正式版不得带 +<短 sha> 后缀）⇒ 拒绝发布"
+              echo "::error::二进制的自报版本 '$BIN_LINE' 必须逐字等于 'yeban-app $VERSION+g$SHORT_SHA12' ⇒ 拒绝发布"
               exit 1
               ;;
           esac
