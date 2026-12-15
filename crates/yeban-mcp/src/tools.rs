@@ -22,13 +22,13 @@ pub const INCLUDE_OPS_PARAM: &str = "includeOps";
 pub const COMMIT_MODEL_KEY: &str = "commitModel";
 
 /// 工具集规模（规范表格的 10 个 + `ADR-0001` D45/D46 的扩展 + 插件扫描／装载 2 条 + ARA 4 条 + 伶人 SVS 2 条 + 原生预制 4 条 + 整曲总览 1 条 + OTCP 音高校正 3 条 + 移轨 1 条 + 快照对比 1 条 + 自动相位对齐 1 条 + 鼓机生成 1 条 + 异步母带渲染 2 条）。
-pub const TOOL_COUNT: usize = 57;
+pub const TOOL_COUNT: usize = 60;
 
 /// **规范表格**里的工具数（`MCP-TOOL-001..010`）。
 pub const DOCUMENTED_TOOL_COUNT: usize = 10;
 
 /// 扩展工具数（`MCP-TOOL-EXT-*`）：D45 的撤销入口 2 条 + D46 的三类能力 3 条
-pub const EXTENSION_TOOL_COUNT: usize = 47;
+pub const EXTENSION_TOOL_COUNT: usize = 50;
 
 /// 扩展工具的规范 ID 前缀。
 pub const EXTENSION_SPEC_ID_PREFIX: &str = "MCP-TOOL-EXT-";
@@ -82,6 +82,9 @@ pub const EXTENSION_NAMES: [&str; EXTENSION_TOOL_COUNT] = [
     "yeban_unfreeze_track",
     "yeban_cleanup_unused_assets",
     "yeban_import_beats",
+    "slice_audio",
+    "polish_vocal",
+    "audio_to_midi",
 ];
 
 /// 规范 ID 前缀。
@@ -760,6 +763,59 @@ pub fn entity_id_items() -> Value {
 #[must_use]
 pub fn string_items() -> Value {
     serde_json::json!({ "type": "string" })
+}
+
+/// `cuts` / `onsets` 这类**秒数数组**的 item schema：逐项 = 一个有限数（秒）。
+#[must_use]
+pub fn number_items() -> Value {
+    serde_json::json!({ "type": "number" })
+}
+
+/// `polish_vocal.breathGaps` 的 item schema：`[startS, endS]` 秒区间。
+#[must_use]
+pub fn breath_gap_items() -> Value {
+    serde_json::json!({
+        "type": "array",
+        "items": { "type": "number" },
+        "minItems": 2,
+        "maxItems": 2,
+    })
+}
+
+/// `polish_vocal.notes` 的 item schema：逐音符精修读数（与
+/// `yeban_dsp::vocal_refine::RefinedNote` 同字段；缺省字段按未锚定处理）。
+#[must_use]
+pub fn refined_note_items() -> Value {
+    serde_json::json!({
+        "type": "object",
+        "properties": {
+            "preS": { "type": "number" },
+            "vopS": { "type": "number" },
+            "offS": { "type": "number" },
+            "anchored": { "type": "boolean" },
+            "confidence": { "type": "number" },
+            "f0MedianHz": { "type": "number" },
+            "hnrDb": { "type": "number" },
+        },
+        "additionalProperties": false,
+    })
+}
+
+/// `polish_vocal.noteEqBands` 的 item schema：逐音符 EQ 条目（与
+/// `yeban_dsp::vocal_per_note_eq::NoteEqBand` 同字段）。
+#[must_use]
+pub fn note_eq_band_items() -> Value {
+    serde_json::json!({
+        "type": "object",
+        "properties": {
+            "noteIndex": { "type": "integer", "minimum": 0 },
+            "centerHz": { "type": "number" },
+            "gainDb": { "type": "number" },
+            "q": { "type": "number" },
+        },
+        "required": ["noteIndex", "centerHz", "gainDb", "q"],
+        "additionalProperties": false,
+    })
 }
 
 /// `yeban_render_master` 与 `yeban_render_master_start` 共用的参数表（同一份声明，
@@ -3256,9 +3312,162 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
             ErrorCode::Conflict,
         ],
     },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-SLICE-AUDIO",
+        name: "slice_audio",
+        category: ToolCategory::Edit,
+        summary: "把一段 WAV 按 onset（或显式 cuts 切点）切成采样器切片 WAV + SFZ（2019866）：与 CLI --slice-audio 同一实现（yeban-sample-edit），变形 transform 词表 none|tape:<0.25..=4>|shift:<-1200..=1200>|stretch:<0.25..=4>，根音 baseKey 缺省 60 逐片 +1；坏输入响亮报错、不留部分产物。工具名不带 yeban_ 前缀。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::Disk,
+        params: &[
+            bounded_param(
+                "path",
+                "string",
+                true,
+                "源 WAV 磁盘路径（256 MiB 门，超限拒绝不截断）",
+                None,
+                Some(1024),
+            ),
+            bounded_param(
+                "outDir",
+                "string",
+                true,
+                "切片输出目录（会创建，含父目录）；切片 WAV 与同名 .sfz 落在此处",
+                None,
+                Some(1024),
+            ),
+            bounded_param(
+                "transform",
+                "string",
+                false,
+                "变形规格（缺省 none）：none | tape:<0.25..=4> 变速变调 | shift:<-1200..=1200> 移调音分 | stretch:<0.25..=4> 拉伸；与 CLI --slice-transform 同词表，非法规格响亮拒绝",
+                None,
+                Some(64),
+            ),
+            param(
+                "baseKey",
+                "integer",
+                false,
+                "第 0 片根音（MIDI 0..=127，缺省 60 = C4，逐片 +1；根音+片数超 127 响亮拒绝）",
+            ),
+            array_param(
+                "cuts",
+                false,
+                "显式切点（秒，数组）：给定时覆盖 onset 检测；须有限、>= 0、< 总时长，升序去重后用",
+                number_items,
+            ),
+            param(
+                "minGapMs",
+                "number",
+                false,
+                "onset 检测最小切点间隔（毫秒，缺省 80；给了 cuts 时不参与）",
+            ),
+            param(
+                "thresholdDb",
+                "number",
+                false,
+                "onset 检测绝对底线（dBFS，缺省 -50；给了 cuts 时不参与）",
+            ),
+        ],
+        errors: &[
+            ErrorCode::FileNotFound,
+            ErrorCode::IoError,
+            ErrorCode::InvalidParameterRange,
+        ],
+    },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-POLISH-VOCAL",
+        name: "polish_vocal",
+        category: ToolCategory::Edit,
+        summary: "人声精修（2019866）：读 WAV 混单声道，依次噪声门清理、气口检测、逐音符 EQ，写 32 位浮点 WAV；与 GUI 人声管线同一实现（yeban-sample-edit::polish_vocal_mono）。工具名不带 yeban_ 前缀。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::Disk,
+        params: &[
+            bounded_param(
+                "path",
+                "string",
+                true,
+                "源 WAV 磁盘路径（256 MiB 门；多声道混单声道处理）",
+                None,
+                Some(1024),
+            ),
+            bounded_param(
+                "outPath",
+                "string",
+                true,
+                "输出 WAV 路径（父目录会创建；临时文件 + 改名落盘）",
+                None,
+                Some(1024),
+            ),
+            param(
+                "gateThresholdDb",
+                "number",
+                false,
+                "噪声门开门阈值（dBFS，-80..=0，缺省 -40；其余门参数取器件缺省）",
+            ),
+            array_param(
+                "breathGaps",
+                false,
+                "气口/呼吸候选区间 [[startS, endS], ...]（秒；缺省空 = 只做门 + EQ）",
+                breath_gap_items,
+            ),
+            array_param(
+                "notes",
+                false,
+                "逐音符精修读数 [{preS, vopS, offS, anchored, confidence, f0MedianHz, hnrDb}]（秒/Hz；缺省空）",
+                refined_note_items,
+            ),
+            array_param(
+                "noteEqBands",
+                false,
+                "逐音符 EQ 条目 [{noteIndex, centerHz, gainDb, q}]（noteIndex 指 notes 下标；缺省空）",
+                note_eq_band_items,
+            ),
+        ],
+        errors: &[
+            ErrorCode::FileNotFound,
+            ErrorCode::IoError,
+            ErrorCode::InvalidParameterRange,
+        ],
+    },
+    ToolSpec {
+        spec_id: "MCP-TOOL-EXT-AUDIO-TO-MIDI",
+        name: "audio_to_midi",
+        category: ToolCategory::Query,
+        summary: "音频转 MIDI 音符表（只读，2019866）：读 WAV 混单声道，按粗 onset 逐段提取基频/起止/力度，返回 960 PPQ 量化音符（startTick/durationTicks/pitch/velocity/confidence）；不写文件、不改工程。工具名不带 yeban_ 前缀。",
+        scope: Scope::AppAdmin,
+        side_effect: SideEffect::ReadOnly,
+        params: &[
+            bounded_param(
+                "path",
+                "string",
+                true,
+                "源 WAV 磁盘路径（256 MiB 门；多声道混单声道提取）",
+                None,
+                Some(1024),
+            ),
+            param(
+                "bpm",
+                "number",
+                false,
+                "量化速度（BPM，须有限且 > 0，缺省 120；tick = 秒 * bpm/60 * 960）",
+            ),
+            array_param(
+                "onsets",
+                true,
+                "粗 onset 时刻（秒，数组，升序）：逐段在其邻域内精修起止与基频；空数组响亮拒绝",
+                number_items,
+            ),
+        ],
+        errors: &[
+            ErrorCode::FileNotFound,
+            ErrorCode::IoError,
+            ErrorCode::InvalidParameterRange,
+        ],
+    },
 ];
 
-/// 按名查找工具（`const` 数组上的线性查找；57 个元素，无需哈希表）。
+/// 按名查找工具（`const` 数组上的线性查找；60 个元素，无需哈希表）。
 #[must_use]
 pub fn tool(name: &str) -> Option<&'static ToolSpec> {
     TOOLS.iter().find(|spec| spec.name == name)

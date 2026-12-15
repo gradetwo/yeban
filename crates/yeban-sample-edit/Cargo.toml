@@ -1,0 +1,28 @@
+[package]
+name = "yeban-sample-edit"
+description = "采样编辑批处理：音频切片 / 人声精修 / 音频转 MIDI（CLI 与 MCP 共用同一实现）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "yeban_sample_edit"
+path = "src/lib.rs"
+
+[dependencies]
+# T-FIX-2019866：本 crate 是 `yeban-app/src/audio_slicer.rs` 的整体下移。
+# 依赖方向封死在三条边内：`yeban-dsp`（切片/人声器件）、`yeban-render`
+# （WAV 读写）、`yeban-model`（PPQ）。⛔ 不依赖 `yeban-app`（GUI）——
+# `yeban-app --(feature)--> yeban-mcp`，MCP 反向依赖 app 即成环；
+# `yeban-mcp` 只依赖本 crate 即可登记 slice_audio / polish_vocal /
+# audio_to_midi 三工具（依赖方向口径见
+# `scripts/gates/check_mcp_dependency_direction.py`）。
+yeban-dsp.workspace = true
+yeban-model.workspace = true
+yeban-render.workspace = true
+
+[lints]
+workspace = true

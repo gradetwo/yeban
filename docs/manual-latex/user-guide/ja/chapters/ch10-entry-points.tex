@@ -63,7 +63,7 @@ MIDI 学習の入口はデスクトップ GUI の 1 か所だけです。「設�
   \item[\texttt{--open <path>}] 指定したプロジェクトを直接開く（GUI・バッチの双方で利用可能）。 空白を含むパスはシェルの引用符で囲んでください（相対パスはカレントディレクトリ基準で解決され、合法な Unicode パスがサポートされます）。
   \item[\texttt{<パス>.yeban}] 裸のパスは \texttt{--open} と等価です。存在するファイルを指す必要があり、\texttt{--open} と両方を与えると拒否されます。
   \item[\texttt{--export-wav}] フルミックスを書き出す（拡張子により WAV / FLAC / MP3 / OGG / BW64 を選択）。フレーム単位の書き出し長を指定する \texttt{--wav-frames}、並列オフラインレンダリングの同時実行数を制御する \texttt{--render-threads}、およびマスタリング用の \texttt{--loudness-target}、\texttt{--true-peak-ceiling}、\texttt{--mastering-clipper} と組み合わせて使用できる。0.5 LU を超えて外れたターゲットは明示的に失敗しファイルを書かない。ただし True Peak 上限がゲインを制限する場合、ターゲットに達しないのは想定内で、\texttt{bound=TruePeakCeiling} を報告する回執付きで書き出しは成功する。黙って劣化させることはない。
-  \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを並列に書き出す。\texttt{--stems-track-ids}（ULID のリスト）で列挙したトラックだけに絞り、\texttt{--render-threads} で並列数を制御できる。
+  \item[\texttt{--export-stems <dir>}] MCP ツールと同じバックエンドでステムを並列に書き出す。\texttt{--stems-track-ids}（ULID のリスト）で列挙したトラックだけに絞る。ステムの並列数は最大 4 スレッドで変更できない（\texttt{--render-threads} は \texttt{--export-wav} 専用）。
   \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline と配置済み音符の音節を統合して LRC として書き出す（第~\ref{ch:export-sharing}~章参照）。レシートは \texttt{exported-lyrics:} の1行。
   \item[\texttt{--apply-ops}] 編集操作ファイルを1つのバッチとしてコミットする。
   \item[\texttt{--import-musicxml <ファイル>}] MusicXML または \texttt{.mxl} 譜面の音符をプロジェクトに読み込みます（落点の規則は書き出し章の「MusicXML 読み込み」を参照）。\texttt{--import-midi} と同様にウィンドウなし経路でのみ受け付けます（ウィンドウ経路でこのスイッチを与えると用法エラーになります）。読み込み自体は実行され \texttt{imported-musicxml:} 回執を出しますが、結果が書き出されるのは \texttt{--save-as} か \texttt{--export-*} と組み合わせたときだけで、そうでなければプロセス終了とともに破棄されます。
@@ -171,7 +171,7 @@ MCP には2つの形態があり、単一の \texttt{TOOLS} レジストリと�
 
 \subsection{手書き転記されたツール数を信用しない}
 
-現行ビルドでは \textbf{57} 個のドメイン MCP ツール（ドキュメント化されたコアツール 10 個＋拡張ツール 47 個）が登録されている。正確なライブ一覧および今後の追加分については、常に \texttt{crates/yeban-mcp/src/tools.rs} の定数と \texttt{schemas/mcp-tools.schema.json} の enum を参照すること。 MCP ツールの \texttt{yeban\_scan\_plugins} と \texttt{yeban\_load\_plugin} はハード無効化されており、固定エラーコード \texttt{vst3GuiOnly} を即座に返します（第~\ref{ch:tracks-clips}~章のプラグイン節参照）。
+現行ビルドでは \textbf{60} 個のドメイン MCP ツール（ドキュメント化されたコアツール 10 個＋拡張ツール 50 個）が登録されている。正確なライブ一覧および今後の追加分については、常に \texttt{crates/yeban-mcp/src/tools.rs} の定数と \texttt{schemas/mcp-tools.schema.json} の enum を参照すること。 MCP ツールの \texttt{yeban\_scan\_plugins} と \texttt{yeban\_load\_plugin} はハード無効化されており、固定エラーコード \texttt{vst3GuiOnly} を即座に返します（第~\ref{ch:tracks-clips}~章のプラグイン節参照）。
 
 MCP マスターレンダリングのラウドネス面は第~\ref{ch:export-sharing}~章に登録されています。\texttt{normalize} ピークノーマライズ（フルスケール、トゥルーピーク上限 $0.0$ dBTP、\texttt{targetLufs} と併用可能で先に適用）、\texttt{suggestedTrimDb} のクリッピング助言、LRA（\texttt{loudnessRangeLu}）、判定語彙 \texttt{loudness.verdict}（\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}）と \texttt{loudness.gainBound}（\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}）です。
 
@@ -222,26 +222,26 @@ MCP 呼び出しが失敗すると、\texttt{result.error.code} は下表 21 コ
 \end{longtable}
 \paragraph{\texttt{tools/list} のページング} パラメータなしで \texttt{tools/list} を呼ぶと全ツールが一度に返り、応答には \texttt{total}（ツール総数）が含まれます。\texttt{cursor} か \texttt{pageSize} を渡すとページングになります：1 ページ 5 件で、\texttt{pageSize} でページサイズを変更できます（1 から \texttt{total} までの整数）。次のページがある間、応答には \texttt{nextCursor}（\texttt{tools-list:<offset>} の形。そのまま次のページの \texttt{cursor} として返し、自分で組み立てないこと）が含まれます。応答に \texttt{nextCursor} が含まれなくなるまで辿ってください。最初のページだけ読むとツールが 1 ページ分しかないように見えます。総数は \texttt{total} が正です。
 
-\subsection{57 ツール名インデックス}
-$^\dagger$ の付いた 4 ツールには \texttt{yeban\_} 接頭辞がなく（\texttt{compare\_song\_snapshots}、\texttt{get\_song\_overview}、\texttt{svs\_job}、\texttt{synthesize\_singing}）、呼び出し時に接頭辞を付けてはならない。 生成コマンドは表の上のソースコメントにあり、正確な一覧と今後の追加については前小節の委任文が引き続き基準である。
+\subsection{60 ツール名インデックス}
+$^\dagger$ の付いた 7 ツールには \texttt{yeban\_} 接頭辞がなく（\texttt{compare\_song\_snapshots}、\texttt{get\_song\_overview}、\texttt{svs\_job}、\texttt{synthesize\_singing}、\texttt{slice\_audio}、\texttt{polish\_vocal}、\texttt{audio\_to\_midi}）、呼び出し時に接頭辞を付けてはならない。 生成コマンドは表の上のソースコメントにあり、正確な一覧と今後の追加については前小節の委任文が引き続き基準である。
 
 \paragraph{SVS クライアントの 3 つの環境変数} \texttt{YEBAN\_SVS\_URL} はサービスアドレス（既定 \url{http://127.0.0.1:8000}、末尾のスラッシュは除去）です。\texttt{YEBAN\_SVS\_API\_KEY} は API キーの唯一の出所で、ツール引数ではないため \texttt{svs\_job} の引数に入れないでください。空文字は未指定として扱います。\texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} は \texttt{1} または \texttt{true} のときだけ非ループバックの平文 \texttt{http://} を許可し、既定では拒否します。許可時の応答には構成レベルの警告が付き、呼び出し側はそのまま報告する必要があります。
 
 \paragraph{MCP サーバーの運用変数 3 つ} \texttt{YEBAN\_MCP\_ROTATE\_TOKEN} は \texttt{1}、\texttt{true}、\texttt{yes} のとき、起動またはトークン表示の前に強制ローテーションします（\texttt{--rotate-token} と同じ効果）。\texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} はトークンの最大再利用秒数で、超えると自動でローテーションします（コマンドラインの \texttt{--token-ttl-secs} が優先）。\texttt{YEBAN\_MCP\_EXPORT\_ROOT} が空でなければ書き出しのサンドボックス根となり、書き出すファイルとディレクトリはすべてその内側でなければならず、外れるものは黙って書き換えず拒否します。
 % Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
 % Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
-% (57 names, registry order; first 10 core, remaining 47 extension.)
+% (60 names, registry order; first 10 core, remaining 50 extension.)
 \begin{longtable}{@{}p{7.3cm}p{7.3cm}@{}}
-\caption{57 個のドメイン MCP ツール名インデックス（レジストリ順）}\label{tab:ch10-tool-index}\\
+\caption{60 個のドメイン MCP ツール名インデックス（レジストリ順）}\label{tab:ch10-tool-index}\\
 \multicolumn{2}{@{}l}{\textbf{ドキュメント化されたコアツール（10）}} \\
-\multicolumn{2}{@{}l}{\textbf{57 個のドメイン MCP ツール名インデックス（レジストリ順）}} \\
+\multicolumn{2}{@{}l}{\textbf{60 個のドメイン MCP ツール名インデックス（レジストリ順）}} \\
 \endfoot
 \texttt{yeban\_open\_project} & \texttt{yeban\_save\_project} \\
 \texttt{yeban\_close\_project} & \texttt{yeban\_query\_project} \\
 \texttt{yeban\_propose\_section} & \texttt{yeban\_edit\_notes} \\
 \texttt{yeban\_set\_macro} & \texttt{yeban\_render\_master} \\
 \texttt{yeban\_merge\_proposal} & \texttt{yeban\_reject\_proposal} \\
-\multicolumn{2}{@{}l}{\textbf{拡張ツール（47）}} \\
+\multicolumn{2}{@{}l}{\textbf{拡張ツール（50）}} \\
 \texttt{yeban\_undo} & \texttt{yeban\_redo} \\
 \texttt{yeban\_edit\_automation} & \texttt{yeban\_query\_engine\_state} \\
 \texttt{yeban\_import\_audio} & \texttt{yeban\_export\_diagnostics} \\
@@ -265,7 +265,8 @@ $^\dagger$ の付いた 4 ツールには \texttt{yeban\_} 接頭辞がなく（
 \texttt{yeban\_export\_als} & \texttt{yeban\_render\_master\_start} \\
 \texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
-\texttt{yeban\_import\_beats} & \\
+\texttt{yeban\_import\_beats} & \texttt{slice\_audio}$^\dagger$ \\
+\texttt{polish\_vocal}$^\dagger$ & \texttt{audio\_to\_midi}$^\dagger$ \\
 \end{longtable}
 \subsection{beat ファイル読み込みの二つの入口}
 

@@ -35,6 +35,7 @@ pub mod render;
 pub mod render_clip_math;
 pub mod render_math;
 pub mod render_task;
+pub mod sample_edit;
 mod sample_roots;
 pub mod scene_launch;
 pub mod section;
@@ -1374,6 +1375,9 @@ pub enum Plan {
         /// 规划时算出的未引用清单。
         items: Vec<yeban_model::asset_audit::UnreferencedAsset>,
     },
+    /// `slice_audio` / `polish_vocal` / `audio_to_midi`（T-FIX-2019866）：
+    /// 文件面三工具，计算在 `plan` 完成，`apply` 只落盘（转 MIDI 只回数据）。
+    SampleEdit(Box<sample_edit::SampleEditPlan>),
     /// **宿主动作**（形态 A 的 GUI 经唯一可变权威写入；`ROAD-M4-008` 选项 (a) 第二片）。
     Host(HostAction),
 }
@@ -1429,6 +1433,7 @@ impl Plan {
             Self::CompareSongSnapshots { .. } => "compare_song_snapshots",
             Self::PhaseAlignAuto { .. } => "phase_align_auto",
             Self::CleanupUnusedAssets { .. } => "cleanup_unused_assets",
+            Self::SampleEdit(plan) => plan.op(),
             Self::Host(_) => "host_action",
         }
     }
@@ -1473,6 +1478,7 @@ impl Plan {
             | Self::ExportMusicxml { .. }
             | Self::LoadSfz { .. }
             | Self::RenderSfzWav { .. }
+            | Self::SampleEdit(_)
             | Self::AraBind { .. }
             | Self::AraRender { .. }
             | Self::AraUnbind { .. }
@@ -1545,6 +1551,7 @@ impl Plan {
             | Self::ExportMusicxml { .. }
             | Self::LoadSfz { .. }
             | Self::RenderSfzWav { .. }
+            | Self::SampleEdit(_)
             | Self::AraBind { .. }
             | Self::AraRender { .. }
             | Self::AraUnbind { .. }
@@ -1733,6 +1740,7 @@ impl Plan {
             | Self::ExportMusicxml { .. }
             | Self::LoadSfz { .. }
             | Self::RenderSfzWav { .. }
+            | Self::SampleEdit(_)
             | Self::AraBind { .. }
             | Self::AraRender { .. }
             | Self::AraUnbind { .. }
@@ -2354,6 +2362,11 @@ impl Plan {
             Self::AraUnbind { session_id } => {
                 preview.insert("sessionId".to_owned(), Value::from(session_id.clone()));
             }
+            Self::SampleEdit(plan) => {
+                if let Value::Object(details) = plan.preview() {
+                    preview.extend(details);
+                }
+            }
             Self::CleanupUnusedAssets { confirm, items } => {
                 preview.insert("confirm".to_owned(), Value::from(*confirm));
                 preview.insert(
@@ -2741,6 +2754,9 @@ pub fn plan(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         "yeban_unfreeze_track" => plan_unfreeze_track(domain, call),
         "yeban_cleanup_unused_assets" => cleanup_assets::plan(domain, call),
         "yeban_import_beats" => plan_import_beats(domain, call),
+        "slice_audio" => sample_edit::plan_slice_audio(call),
+        "polish_vocal" => sample_edit::plan_polish_vocal(call),
+        "audio_to_midi" => sample_edit::plan_audio_to_midi(call),
         other => Err(Fault::conflict_msg(format!(
             "未接线到领域实现的工具 `{other}`"
         ))),
@@ -7380,7 +7396,8 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
         | Plan::OtcpJob { .. }
         | Plan::OtcpNotes { .. }
         | Plan::SongOverview { .. }
-        | Plan::CompareSongSnapshots { .. } => "none",
+        | Plan::CompareSongSnapshots { .. }
+        | Plan::SampleEdit(_) => "none",
     }
 }
 
@@ -7477,6 +7494,7 @@ fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fau
         Plan::CleanupUnusedAssets { confirm, items } => {
             cleanup_assets::apply(domain, confirm, &items)
         }
+        Plan::SampleEdit(plan) => plan.apply(),
         Plan::Host(action) => apply_host_plan(domain, action),
         Plan::EditAutomation { edit } => automation::apply(domain, &edit),
         Plan::EngineState { data } => Ok(ToolResponse::success(data)),

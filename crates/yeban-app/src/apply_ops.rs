@@ -1,8 +1,6 @@
 //! `--apply-ops <ops.json>` —— 批量编辑（ops）的**批处理**出口。
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::str::FromStr as _;
 
 use serde_json::Value;
@@ -238,7 +236,7 @@ fn load_and_compile(project: &YebanProjectV1, path: &Path) -> Result<CompiledBat
 
 /// 真执行：解析 → 编译 → **一次提交**，返回提交后的工程与实测读数。
 pub fn apply_ops(
-    project: &Rc<RefCell<YebanProjectV1>>,
+    project: &crate::undo::SharedProject,
     path: &Path,
 ) -> Result<(YebanProjectV1, ApplyOpsReport), ApplyOpsError> {
     let compiled = {
@@ -263,7 +261,7 @@ pub fn apply_ops(
     let session = crate::undo::UndoSession::open_from_shared(
         "<cli:apply-ops>",
         "yeban-app",
-        Rc::clone(project),
+        project.clone(),
         now,
     )
     .map_err(|error| fault(ErrorCode::Conflict, format!("建撤销会话失败: {error}")))?;

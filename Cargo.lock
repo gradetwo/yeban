@@ -7486,6 +7486,7 @@ dependencies = [
  "yeban-model",
  "yeban-plugin-host",
  "yeban-render",
+ "yeban-sample-edit",
  "yeban-services",
  "yeban-sfz",
  "yeban-theory",
@@ -7563,6 +7564,7 @@ dependencies = [
  "yeban-plugin-host",
  "yeban-record",
  "yeban-render",
+ "yeban-sample-edit",
  "yeban-sfz",
  "yeban-theory",
 ]
@@ -7663,6 +7665,15 @@ dependencies = [
  "yeban-model",
  "yeban-plugin-host",
  "yeban-sfz",
+]
+
+[[package]]
+name = "yeban-sample-edit"
+version = "0.0.1"
+dependencies = [
+ "yeban-dsp",
+ "yeban-model",
+ "yeban-render",
 ]
 
 [[package]]

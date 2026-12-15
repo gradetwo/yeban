@@ -1,0 +1,34 @@
+<!-- 生成物：由 scripts/docs/mcp_tool_docs.py 从 tools.rs 注册表生成，不要手改 -->
+# `slice_audio`
+
+> 规范 ID：`MCP-TOOL-EXT-SLICE-AUDIO` · 作用域：`app:admin` · 副作用：`disk` · 分发类别：编辑类 · 幂等：是 · dryRun：支持
+
+把一段 WAV 按 onset（或显式 cuts 切点）切成采样器切片 WAV + SFZ（2019866）：与 CLI --slice-audio 同一实现（yeban-sample-edit），变形 transform 词表 none|tape:<0.25..=4>|shift:<-1200..=1200>|stretch:<0.25..=4>，根音 baseKey 缺省 60 逐片 +1；坏输入响亮报错、不留部分产物。工具名不带 yeban_ 前缀。
+
+## 参数
+
+| 参数 | 类型 | 必填 | 默认 | 说明 |
+| :--- | :--- | ---: | :--- | :--- |
+| `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
+| `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
+| `path` | `string` | 是 | —（说明未给） | 源 WAV 磁盘路径（256 MiB 门，超限拒绝不截断）；约束：≤1024 |
+| `outDir` | `string` | 是 | —（说明未给） | 切片输出目录（会创建，含父目录）；切片 WAV 与同名 .sfz 落在此处；约束：≤1024 |
+| `transform` | `string` | 否 | `none`（摘自说明） | 变形规格（缺省 none）：none \| tape:<0.25..=4> 变速变调 \| shift:<-1200..=1200> 移调音分 \| stretch:<0.25..=4> 拉伸；与 CLI --slice-transform 同词表，非法规格响亮拒绝；约束：≤64 |
+| `baseKey` | `integer` | 否 | `60`（摘自说明） | 第 0 片根音（MIDI 0..=127，缺省 60 = C4，逐片 +1；根音+片数超 127 响亮拒绝） |
+| `cuts` | `array` | 否 | —（说明未给） | 显式切点（秒，数组）：给定时覆盖 onset 检测；须有限、>= 0、< 总时长，升序去重后用 |
+| `minGapMs` | `number` | 否 | `80`（摘自说明） | onset 检测最小切点间隔（毫秒，缺省 80；给了 cuts 时不参与） |
+| `thresholdDb` | `number` | 否 | `-50`（摘自说明） | onset 检测绝对底线（dBFS，缺省 -50；给了 cuts 时不参与） |
+
+## 错误码
+
+调用失败时 `result.error.code` 取下列之一：
+
+- `FILE_NOT_FOUND`
+- `IO_ERROR`
+- `INVALID_PARAMETER_RANGE`
+
+## 许可清单
+
+- 调用作用域（许可）：`app:admin`；超出授权的调用在 `ARCH-SEC-002` 的门上被拒。
+- 副作用等级：`disk`（`sideEffecting: true`）；`dryRun: true` 时只校验、不改状态。
+- 参数契约：`schemas/mcp-tools.schema.json`；注册表：`crates/yeban-mcp/src/tools.rs`。

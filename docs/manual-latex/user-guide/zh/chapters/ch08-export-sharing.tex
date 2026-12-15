@@ -91,9 +91,7 @@ GUI 与命令行导出不写元数据标签，也不嵌入封面图（MCP Pcm24 
 \begin{itemize}
   \item \textbf{界面整轨默认名}：路径栏没另填时，文件名取自工程标题——\texttt{/}、\texttt{\textbackslash}、\texttt{:}、\texttt{*}、\texttt{?}、\texttt{"}、\texttt{<}、\texttt{>}、\texttt{|} 与控制字符逐个换成 \texttt{-}，再去掉首尾空白与结尾的 \texttt{.}；空结果回退为 \texttt{ui-export.wav}，否则取前 100 个字符，截断后再次剥掉尾部 \texttt{.} 与空格（剥空仍回退 \texttt{ui-export.wav}），再加 \texttt{.wav}。默认目录取当前工程文件所在目录（另存为到新目录后随之切换；\texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} 环境覆盖优先）。 同一会话内另存为或重命名后重开对话框，播种的默认路径会按当前工程目录与标题重新计算；手工改过或浏览选定的路径不会被覆盖，清空路径栏则交回默认。
   \item \textbf{MCP 母带默认名}：\texttt{yeban\_render\_master} 省略输出路径时用 \texttt{<工程文件 stem>.master.<format>}，落在工程文件同目录。
-  \item \textbf{完整后缀集}：可写后缀为六种 \texttt{wav}、\texttt{wave}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg}（大小写不敏感）；\texttt{rf64} 不在可写之列——界面与命令行没有 RF64 容器可写（RF64 头只由超 4 GiB 自动升级或 MCP 的 \texttt{rf64} 格式产生），写 \texttt{.rf64} 会在渲染前被响亮拒绝，一个字节都不落；其余后缀同样在渲染前拒绝。手动导出路径没写扩展名时补 \texttt{.wav}。
-
-  \item \textbf{完整后缀集}：文件名后缀门放行 \texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} 七个（大小写不敏感），其余后缀在渲染前响亮拒绝、一个字节都不落；但 \texttt{rf64} 只过这道门——界面与 CLI 没有可选的 RF64 容器，容器一致性检查必拒，所以真正可写的是 \texttt{wav} / \texttt{wave} / \texttt{bw64} / \texttt{flac} / \texttt{mp3} / \texttt{ogg} 六个。手动导出路径没写扩展名时补 \texttt{.wav}。
+  \item \textbf{完整后缀集}：文件名后缀门放行 \texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} 七个（大小写不敏感），其余后缀在渲染前响亮拒绝、一个字节都不落；但 \texttt{rf64} 只过这道门——界面与 CLI 没有可选的 RF64 容器，容器一致性检查必拒（RF64 头只由超 4 GiB 自动升级或 MCP 的 \texttt{rf64} 格式产生），所以真正可写的是 \texttt{wav} / \texttt{wave} / \texttt{bw64} / \texttt{flac} / \texttt{mp3} / \texttt{ogg} 六个。手动导出路径没写扩展名时补 \texttt{.wav}。
   \item \textbf{MIDI 元数据}：版权元事件写工程作者（空的就不写），段落 marker 按位置写入（文本空的跳过），每轨带轨名；并行格式下指挥轨名用工程标题，标题为空时写 \texttt{Yeban Conductor}。
   \item \textbf{MusicXML 元数据}：乐谱标题写 \texttt{work-title}（空的就不写），作曲者写 \texttt{creator type="composer"}（取工程作者，空的就不写）。
   \item \textbf{ADM 在各入口的差别}：图形界面强制配对——选 WAV 时 ADM 数据目录必须留空，选 BW64 时必须填写。命令行没有格式开关、也没有 ADM 目录参数（ADM 只能经图形界面或 MCP 写入）；容器由 \texttt{--export-wav} 的输出后缀决定：\texttt{.wav} / \texttt{.wave} 为 WAV，\texttt{.bw64} 为 BW64（不带 ADM 块），\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 各为对应容器，无后缀为 WAV；\texttt{.rf64} 与未知后缀在渲染前响亮拒绝、一个字节都不落。MCP 的 \texttt{adm} 参数可省略，\texttt{bw64} 不带 ADM 也能写，此时回执的 \texttt{admNote} 明说没有写入 ADM 块。
@@ -140,11 +138,7 @@ FLAC 导出的采样率上限为 655350 Hz（合法范围 1--655350 Hz）；高�
 
 \subsection{元数据、BEXT 与默认文件名}
 
-图形界面导出对话框的格式只有五种（WAV、BW64、FLAC、MP3、OGG），文件名后缀另可用 \texttt{.wave} 作 WAV 的别名；\texttt{.rf64} 不在其中、不是可选容器，写该后缀会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}，母带样本格式固定为 Pcm24（\texttt{flac} 即 24 位无损）。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
-
-图形界面可写的输出后缀是六种：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}，且必须与格式按钮一致；\texttt{.wave} 是 WAV 的别名，\texttt{.rf64} 会被响亮拒绝（界面与 CLI 没有可选的 RF64 容器），只有 \texttt{.wav} 负载超过 4 GiB 时才自动写成 RF64 头。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
-
-图形界面接受六种可写的输出后缀：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}；其中 \texttt{.wave} 是 WAV 的别名。\texttt{.rf64} 在文件名后缀门内，但没有对应容器、写了会被响亮拒绝。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}；MCP 的 \texttt{rf64} 是另一入口，不受图形界面后缀约束。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
+图形界面导出对话框的格式只有五种（WAV、BW64、FLAC、MP3、OGG），可写的输出后缀是六种：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}，且必须与格式按钮一致；\texttt{.wave} 是 WAV 的别名。\texttt{.rf64} 在文件名后缀门内，但界面与 CLI 没有对应容器、不是可选格式，写该后缀会被响亮拒绝，只有 \texttt{.wav} 负载超过 4 GiB 时才自动写成 RF64 头。MCP 的 \texttt{yeban\_render\_master} 接受六种格式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}），没有 \texttt{wave}，母带样本格式固定为 Pcm24（\texttt{flac} 即 24 位无损）；MCP 的 \texttt{rf64} 是另一入口，不受图形界面后缀约束。工程信息字段本身在第~\ref{ch:projects}~章「工程信息」小节编辑；下表说明它们导出到哪里。
 
 \textbf{工程元数据字段去向}
 
@@ -464,9 +458,7 @@ MIDI 片段、摆放并接到主总线。导入同时会给目标轨改名：取
 注意：导入带速度的 MIDI 时，即便工程已有内容，文件的 BPM 与
 \texttt{tempo\_map} 也会被采纳：tick 0 写 \texttt{bpm}，tick $>$ 0 写变更点，
 工程里文件没有的旧速度点会被删除；已有音符绝对 tick 不变，但听感时长随新
-速度改变。拍号不同——只在没有段落、音符、音频与自动化点的工程采纳；值域外拍号（分子 $>32$ 或分母不在 1/2/4/8/16/32）即使在这种工程里也不采纳，整类丢弃并留下原因。要直接指定来源文件，用
-
-速度改变。拍号不同——只在没有任何段落、音符、音频与自动化点的工程里采纳；值域外的拍号（分子大于 32，或分母不在 1/2/4/8/16/32 之内）即使在这种工程里也不采纳，整类丢弃，并在导入摘要里留下原因。要直接指定来源文件，用
+速度改变。拍号不同——只在没有段落、音符、音频与自动化点的工程采纳；值域外拍号（分子 $>32$ 或分母不在 1/2/4/8/16/32）即使在这种工程里也不采纳，整类丢弃并在导入摘要里留下原因。要直接指定来源文件，用
 \texttt{--open X.yeban --import-midi take.mid --save-as X.yeban}。
 
 调号采纳规则：MIDI 的 \texttt{FF 59} 调号只在文件里只有一个不同取值、且位于 tick 0、且工程为空（没有段落、音符、音频与自动化点）时才采纳并写入工程调号。工程非空时不采纳，整类记入导入损耗（\texttt{key-signature-not-adopted-non-empty-project}）；文件里有多个不同取值或调号不在 tick 0（即中途转调）时，整类丢弃并记损耗（\texttt{key-signature-map-not-representable}）——工程调号是单个标量、没有调号图，转调无处安放；升降号超出 $-7$ 到 $+7$ 同样整类丢弃（\texttt{key-signature-out-of-model-range}）。MCP \texttt{yeban\_import\_midi} 的响应字段 \texttt{adoptedKeySignature}（\texttt{\{sharpsFlats, isMinor\}} 或 \texttt{null}）报告本次采纳的调号；MusicXML 导入不采纳调号，其响应也没有这个字段（见下）。
@@ -492,26 +484,14 @@ MusicXML 导出没有界面入口：命令行用 \texttt{--export-musicxml <path
 
 夜半没有内建五线谱视图。导入有文件菜单入口，导出没有界面入口（只有 CLI 与 MCP 两面），文件菜单里找不到导出 MusicXML 属正常。
 命令行导入只在无窗口路径上执行：窗口路径给出 \texttt{--import-musicxml} 会按用法错误拒绝；导入本身照常执行并打印 \texttt{imported-musicxml:} 回执，但结果只有与 \texttt{--save-as} 或某个 \texttt{--export-*} 同用时才写出——否则进程结束，改动只留在内存里、不会落盘。界面导入请走「文件」菜单，不依赖该开关。
-界面没有 MusicXML 导出入口（只有导入），所以这条路只有命令行与 MCP 两面。
 
 导入还有四条口径要知道：时长按文件自己的分辨率换算——文件里的 \texttt{divisions} 值缩放到 960 PPQ 后四舍五入（\texttt{ticks\_from\_units}），所以非网格时值会落到最近的 960 分之一格；装饰音（grace）固定 1 tick，且不推进光标。\texttt{<voice>} 与 \texttt{<staff>} 会被解析，但在把各声部合并进单一目标片段时丢弃——同一 tick 上不同声部的音符合并后就可能重叠。\texttt{.mxl}（压缩 MusicXML）只进不出：入口按扩展名选路，扩展名 \texttt{mxl}（不区分大小写）按 zip 容器解析，其余按纯 XML 解析；界面的打开对话框同时过滤 \texttt{musicxml} 与 \texttt{mxl} 两种扩展名。跳过项三面都可见：MCP 的 \texttt{yeban\_import\_musicxml} 带 \texttt{ignoredElements} 与 \texttt{unsupportedElements}（元素名到出现次数）；命令行 \texttt{imported-musicxml:} 回执带 \texttt{skippedElements}/\texttt{skippedOccurrences}/\texttt{skippedDetail}；界面导入也在回执与告警里报跳过的类数、次数与明细。
 
 版式与分页信息导入即丢：\texttt{print}（含 \texttt{new-page}/\texttt{new-system}）、\texttt{defaults}/\texttt{scaling}/\texttt{page-layout}/\texttt{system-layout}/\texttt{staff-layout}、\texttt{credit} 都不在导入白名单，\texttt{measure} 的 \texttt{width} 属性也不读取。它们按元素名计入跳过计数（上段三面回执均可见），工程不保存任何版式信息，MusicXML 导出也不写版式元素，所以导入再导出往返不可恢复原谱的分页与版面。需要纸面版式时请保留原始谱面文件，在外部制谱软件里排版。
 
+记谱形态同样是单向搬运、不做排版生成：每个音符的 \texttt{<duration>} 就是它的 tick 数原样，不生成 \texttt{<type>}、附点和连音组，微时值与非网格时值会直接写进谱面；音高拼写恒用升号（C、C$\sharp$、D……），没有按调号选等音拼写的选项，降号调也会读成升号形；重叠音符（后一个音符起点早于光标）会被顺延到光标并按 \texttt{overlapping-note} 计数，顺延只改谱面位置、不改工程里的音符。
+
 速度与拍号的采纳口径与 MIDI 导入相同：速度总是采纳（非空工程也改写工程 BPM，文件里没有的旧速度点被删除）；拍号只在空工程采纳，非空工程保留原拍号并在导入摘要里记 \texttt{time-signature-not-adopted-non-empty-project}。
-
-\subsection{MusicXML 导出：把片段写成谱面（单向搬运，不做排版生成）}
-
-命令行用 \texttt{--export-musicxml <path>}，MCP 用 \texttt{yeban\_export\_musicxml}。导出只搬 tick 与音高，不生成记谱排版：
-\begin{itemize}
-  \item 每个音符的 \texttt{<duration>} 就是它的 tick 数原样，不生成 \texttt{<type>}、附点和连音组。微时值与非网格时值会直接写进谱面——打谱软件打开时会看到大量不可读的时值。
-  \item 音高拼写恒用升号（C、C$\sharp$、D……），没有按调号选等音拼写的选项：降号调也会读成升号形。
-  \item 重叠音符（后一个音符起点早于光标）会被顺延到光标，并按 \texttt{overlapping-note} 计数。顺延改的是谱面位置，不改工程里的音符。
-  \item 概率、ratchet 与微时值不导出，分别计入 \texttt{note-probability-not-exported} 与 \texttt{note-ratchet-not-exported}。
-  \item \texttt{.mxl}（压缩 MusicXML）没有导出通道，只支持导入；导出恒是 \texttt{.musicxml} 文本。
-\end{itemize}
-
-导出到此为止：夜半不生成排版、也不打印，需要纸面谱面请把这份 MusicXML 交给外部制谱软件。
 
 \paragraph{歌词不写进 MusicXML} 音符的 \texttt{syllable} 与 \texttt{phonemes} 都不落盘：导出的 \texttt{<note>} 没有 \texttt{<lyric>} 子元素，每遇一个带歌词或音素的音符就记一条计损标识 \texttt{note-lyrics-not-exported}（\texttt{crates/yeban-midi/src/musicxml\_export.rs:344}），回执按条数汇总。导入侧同样不全：MusicXML 解析不读 \texttt{<lyric>}，\texttt{plan.lyrics} 恒为零、音符也拿不到 \texttt{syllable}，所以谱面往返会静默丢歌词（导入计数为 0，不算丢弃）。
 

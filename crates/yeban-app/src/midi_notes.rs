@@ -884,12 +884,12 @@ mod live_auto_clip_tests {
 
     use super::*;
 
-    fn port_with_demo() -> (UndoPort, Rc<RefCell<YebanProjectV1>>) {
+    fn port_with_demo() -> (UndoPort, crate::undo::SharedProject) {
         let project = Rc::new(RefCell::new(crate::bridge::demo_project()));
         let session = crate::undo::UndoSession::open_from_shared(
             "<test:live-auto-clip>",
             "yeban-app",
-            Rc::clone(&project),
+            project.clone(),
             1_000,
         )
         .expect("测试会话应能打开");

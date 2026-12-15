@@ -10,8 +10,9 @@ use yeban_render::wav::read_plain_wav;
 
 use crate::undo::UndoPort;
 
-/// 单个音频文件的**读取上限**（字节）。
-pub const MAX_AUDIO_FILE_BYTES: u64 = 256 * 1024 * 1024;
+/// 单个音频文件的**读取上限**（字节）：唯一定义在 `yeban-sample-edit`
+/// （T-FIX-2019866 下移），此处再导出保持既有路径。
+pub use yeban_sample_edit::MAX_AUDIO_FILE_BYTES;
 
 /// 解码器实测接受的音频扩展名：唯一事实源在 `yeban-decode`（对话框过滤器、
 /// 拖入判定与 MCP 目录盘点都复用它，⛔ 不得各自手抄一份），此处只再导出

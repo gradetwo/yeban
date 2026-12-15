@@ -52,7 +52,7 @@ MIDI 학습의 입구는 데스크톱 GUI 한 곳뿐입니다. 「설정 $\to$ M
   \item[\texttt{--open <path>}] 지정한 프로젝트를 직접 연다(GUI 또는 배치). 공백이 있는 경로는 셸 따옴표로 감싸세요(상대 경로는 현재 디렉터리 기준으로 해석되며 합법적인 Unicode 경로가 지원됩니다).
   \item[\texttt{<경로>.yeban}] 옵션 없는 경로는 \texttt{--open}과 같습니다. 존재하는 파일을 가리켜야 하며, \texttt{--open}과 함께 주면 거부됩니다.
   \item[\texttt{--export-wav}] 전체 믹스를 내보낸다(확장자에 따라 WAV/FLAC/MP3/OGG/BW64 지원). \texttt{--wav-frames}로 프레임 단위 렌더 길이를 지정하고, \texttt{--render-threads}로 오프라인 병렬 렌더 동시성을 제어하며, 마스터링을 위해 \texttt{--loudness-target}, \texttt{--true-peak-ceiling}, \texttt{--mastering-clipper}와 함께 사용한다. 목표에서 0.5 LU를 넘게 벗어나면 명시적으로 실패하고 파일을 쓰지 않는다. 반면 True Peak 상한이 게인을 제한하면 목표 미달은 예상된 결과이며, \texttt{bound=TruePeakCeiling}을 보고하는 영수증과 함께 내보내기는 성공한다. 조용히 품질을 낮추지는 않는다.
-  \item[\texttt{--export-stems <dir>}] MCP 도구와 동일한 백엔드로 스템을 병렬로 내보낸다. 트랙 선택 스위치(\texttt{--stems-track-ids}, ULID 목록)로 나열한 트랙만 내보낼 수 있으며, \texttt{--render-threads}로 동시성을 제어한다.
+  \item[\texttt{--export-stems <dir>}] MCP 도구와 동일한 백엔드로 스템을 병렬로 내보낸다. 트랙 선택 스위치(\texttt{--stems-track-ids}, ULID 목록)로 나열한 트랙만 내보낼 수 있으며, 스템 병렬 처리는 최대 4개 스레드로 고정되어 설정할 수 없다(\texttt{--render-threads}는 \texttt{--export-wav} 전용).
   \item[\texttt{--export-lyrics <path.lrc>}] Lyrics timeline과 배치된 음표 음절을 합쳐 LRC로 내보내기(제~\ref{ch:export-sharing}~장 참조). 영수증은 \texttt{exported-lyrics:} 한 줄.
   \item[\texttt{--apply-ops}] 편집 작업 파일을 하나의 배치로 커밋한다.
   \item[\texttt{--import-musicxml <파일>}] MusicXML 또는 \texttt{.mxl} 악보의 음표를 프로젝트로 가져온다(대상 규칙은 내보내기 장의 “MusicXML 가져오기” 참조). \texttt{--import-midi}와 마찬가지로 창 없는 경로에서만 받아들인다(창 경로에서 이 스위치를 주면 사용법 오류로 거부된다). 가져오기 자체는 실행되어 \texttt{imported-musicxml:} 회차 행을 출력하지만, 결과는 \texttt{--save-as} 또는 \texttt{--export-*}와 함께 쓸 때만 기록되고 그렇지 않으면 프로세스 종료와 함께 버려진다.
@@ -150,7 +150,7 @@ MCP는 단일 \texttt{TOOLS} 레지스트리와 동일한 도메인 구현을 �
 
 \subsection{수기로 복사한 도구 개수를 믿지 말 것}
 
-현재 빌드에는 총 \textbf{57}개의 도메인 MCP 도구(문서화된 핵심 도구 10개 + 확장 도구 47개)가 등록되어 있다. 정확한 실시간 목록과 향후 추가 항목은 항상 \texttt{crates/yeban-mcp/src/tools.rs}의 상수와 \texttt{schemas/mcp-tools.schema.json}의 열거형을 기준으로 확인한다. MCP 도구 \texttt{yeban\_scan\_plugins}와 \texttt{yeban\_load\_plugin}은 하드 비활성화되어 고정 오류 코드 \texttt{vst3GuiOnly}를 즉시 반환합니다(제~\ref{ch:tracks-clips}~장 플러그인 절 참조).
+현재 빌드에는 총 \textbf{60}개의 도메인 MCP 도구(문서화된 핵심 도구 10개 + 확장 도구 50개)가 등록되어 있다. 정확한 실시간 목록과 향후 추가 항목은 항상 \texttt{crates/yeban-mcp/src/tools.rs}의 상수와 \texttt{schemas/mcp-tools.schema.json}의 열거형을 기준으로 확인한다. MCP 도구 \texttt{yeban\_scan\_plugins}와 \texttt{yeban\_load\_plugin}은 하드 비활성화되어 고정 오류 코드 \texttt{vst3GuiOnly}를 즉시 반환합니다(제~\ref{ch:tracks-clips}~장 플러그인 절 참조).
 
 MCP 마스터 렌더링의 라우드니스 면은 제~\ref{ch:export-sharing}~장에 등록되어 있습니다. \texttt{normalize} 피크 노멀라이즈(풀 스케일, 트루 피크 상한 $0.0$ dBTP, \texttt{targetLufs}와 함께 쓸 수 있고 먼저 적용), \texttt{suggestedTrimDb} 클리핑 조언, LRA(\texttt{loudnessRangeLu}), 판정 어휘 \texttt{loudness.verdict}(\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget})와 \texttt{loudness.gainBound}(\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo})입니다.
 
@@ -198,8 +198,8 @@ MCP 호출이 실패하면 \texttt{result.error.code}는 아래 21개 코드 중
 \end{longtable}
 \paragraph{\texttt{tools/list} 페이지네이션} 매개변수 없이 \texttt{tools/list}를 호출하면 모든 도구가 한 번에 반환되고 응답에 \texttt{total}(도구 총수)이 포함됩니다. \texttt{cursor}나 \texttt{pageSize}를 넘기면 페이지 단위로 반환됩니다: 페이지당 5개이며, \texttt{pageSize}로 페이지 크기를 바꿀 수 있습니다(1부터 \texttt{total} 사이의 정수). 다음 페이지가 남아 있는 동안 응답에는 \texttt{nextCursor}(\texttt{tools-list:<offset>} 형태이며, 다음 페이지의 \texttt{cursor}로 그대로 되돌려 보내고 직접 만들지 마십시오)가 포함됩니다. 응답에 \texttt{nextCursor}가 더 이상 없을 때까지 따라가십시오. 첫 페이지만 읽으면 도구가 한 페이지뿐인 것처럼 보이므로 총수는 \texttt{total}을 기준으로 하십시오.
 
-\subsection{57개 도구 이름 색인}
-$^\dagger$ 표시가 있는 4개 도구에는 \texttt{yeban\_} 접두사가 없으므로(\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) 호출할 때 접두사를 붙이면 안 된다. 생성 명령은 표 위 소스 주석에 있으며, 정확한 목록과 향후 추가는 앞 소절의 위임 문장이 계속 기준이다.
+\subsection{60개 도구 이름 색인}
+$^\dagger$ 표시가 있는 7개 도구에는 \texttt{yeban\_} 접두사가 없으므로(\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}, \texttt{slice\_audio}, \texttt{polish\_vocal}, \texttt{audio\_to\_midi}) 호출할 때 접두사를 붙이면 안 된다. 생성 명령은 표 위 소스 주석에 있으며, 정확한 목록과 향후 추가는 앞 소절의 위임 문장이 계속 기준이다.
 
 \paragraph{SVS 클라이언트의 환경 변수 세 개} \texttt{YEBAN\_SVS\_URL}은 서비스 주소(기본 \url{http://127.0.0.1:8000}, 끝의 슬래시는 제거)입니다. \texttt{YEBAN\_SVS\_API\_KEY}는 API 키의 유일한 출처이며 도구 인자가 아니므로 \texttt{svs\_job} 인자에 넣지 마세요. 빈 문자열은 미지정으로 처리합니다. \texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP}는 \texttt{1} 또는 \texttt{true}일 때만 비루프백 평문 \texttt{http://}를 허용하고 기본은 거부이며, 허용 시 응답에 구성 수준 경고가 붙고 호출자는 이를 그대로 보고해야 합니다.
 
@@ -207,18 +207,18 @@ $^\dagger$ 표시가 있는 4개 도구에는 \texttt{yeban\_} 접두사가 없�
 
 % Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
 % Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
-% (57 names, registry order; first 10 core, remaining 47 extension.)
+% (60 names, registry order; first 10 core, remaining 50 extension.)
 \begin{longtable}{@{}p{7.3cm}p{7.3cm}@{}}
-\caption{57개 도메인 MCP 도구 이름 색인 (레지스트리 순서)}\label{tab:ch10-tool-index}\\
+\caption{60개 도메인 MCP 도구 이름 색인 (레지스트리 순서)}\label{tab:ch10-tool-index}\\
 \multicolumn{2}{@{}l}{\textbf{문서화된 핵심 도구 (10)}} \\
-\multicolumn{2}{@{}l}{\textbf{57개 도메인 MCP 도구 이름 색인 (레지스트리 순서)}} \\
+\multicolumn{2}{@{}l}{\textbf{60개 도메인 MCP 도구 이름 색인 (레지스트리 순서)}} \\
 \endfoot
 \texttt{yeban\_open\_project} & \texttt{yeban\_save\_project} \\
 \texttt{yeban\_close\_project} & \texttt{yeban\_query\_project} \\
 \texttt{yeban\_propose\_section} & \texttt{yeban\_edit\_notes} \\
 \texttt{yeban\_set\_macro} & \texttt{yeban\_render\_master} \\
 \texttt{yeban\_merge\_proposal} & \texttt{yeban\_reject\_proposal} \\
-\multicolumn{2}{@{}l}{\textbf{확장 도구 (47)}} \\
+\multicolumn{2}{@{}l}{\textbf{확장 도구 (50)}} \\
 \texttt{yeban\_undo} & \texttt{yeban\_redo} \\
 \texttt{yeban\_edit\_automation} & \texttt{yeban\_query\_engine\_state} \\
 \texttt{yeban\_import\_audio} & \texttt{yeban\_export\_diagnostics} \\
@@ -242,7 +242,8 @@ $^\dagger$ 표시가 있는 4개 도구에는 \texttt{yeban\_} 접두사가 없�
 \texttt{yeban\_export\_als} & \texttt{yeban\_render\_master\_start} \\
 \texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
-\texttt{yeban\_import\_beats} & \\
+\texttt{yeban\_import\_beats} & \texttt{slice\_audio}$^\dagger$ \\
+\texttt{polish\_vocal}$^\dagger$ & \texttt{audio\_to\_midi}$^\dagger$ \\
 \end{longtable}
 \subsection{beat 파일 가져오기의 두 진입점}
 

@@ -65,7 +65,7 @@ capítulo é um guia, não um substituto. Entradas comuns:
   \item[\texttt{--open <path>}] Abrir um determinado projeto diretamente (GUI ou lote). Coloque o caminho entre aspas do shell se ele contiver espaços (caminhos relativos são resolvidos em relação ao diretório atual; caminhos Unicode legais são suportados).
   \item[\texttt{<caminho>.yeban}] Um caminho puro equivale a \texttt{--open}: deve apontar para um arquivo existente, e dar os dois é recusado.
   \item[\texttt{--export-wav}] Exportar a mixagem completa (WAV/FLAC/MP3/OGG/BW64 pelo sufixo); combine com \texttt{--wav-frames} para definir o comprimento da renderização em quadros, \texttt{--render-threads} para controlar a concorrência da renderização offline em paralelo, e \texttt{--loudness-target}, \texttt{--true-peak-ceiling} e \texttt{--mastering-clipper} para masterização. Um alvo errado por mais de 0,5 LU falha ruidosamente e não grava arquivo; quando o teto de pico verdadeiro limita o ganho, não atingir o alvo é esperado e a exportação termina com um recibo informando \texttt{bound=TruePeakCeiling} — nunca uma degradação silenciosa.
-  \item[\texttt{--export-stems <dir>}] Exportar stems em paralelo com o mesmo backend da ferramenta MCP; \texttt{--stems-track-ids} (lista de ULID) limita a exportação às faixas listadas e \texttt{--render-threads} controla a concorrência.
+  \item[\texttt{--export-stems <dir>}] Exportar stems em paralelo com o mesmo backend da ferramenta MCP; \texttt{--stems-track-ids} (lista de ULID) limita a exportação às faixas listadas; o paralelismo de stems é limitado a 4 threads e não é configurável (\texttt{--render-threads} só controla \texttt{--export-wav}).
   \item[\texttt{--export-lyrics <path.lrc>}] Exportar a Lyrics timeline mesclada com as sílabas das notas colocadas como LRC (ver capítulo~\ref{ch:export-sharing}); uma linha de recibo \texttt{exported-lyrics:}.
   \item[\texttt{--apply-ops}] Confirmar um arquivo de operações de edição como um lote.
   \item[\texttt{--import-musicxml <arquivo>}] Importar as notas de uma partitura MusicXML ou \texttt{.mxl} para o projeto (regras de destino: “Importação de MusicXML” no capítulo de exportação); como o \texttt{--import-midi}, só é aceito no caminho sem janela (no caminho com janela o interruptor é recusado como erro de uso); a importação roda e imprime o recibo \texttt{imported-musicxml:}, mas o resultado só é gravado junto com \texttt{--save-as} ou algum interruptor \texttt{--export-*}; caso contrário o processo termina e as mudanças são descartadas.
@@ -176,7 +176,7 @@ vermelha de segurança. O \texttt{mcp-http} do próprio \texttt{yeban-mcp} nunca
 
 \subsection{Não confie em contagens de ferramentas copiadas à mão}
 
-A compilação atual registra \textbf{57} ferramentas MCP de domínio (10 ferramentas principais documentadas + 47 ferramentas de extensão); para a lista exata ao vivo e adições futuras, consulte sempre as constantes em \texttt{crates/yeban-mcp/src/tools.rs} e o enum em \texttt{schemas/mcp-tools.schema.json}. As ferramentas MCP \texttt{yeban\_scan\_plugins} e \texttt{yeban\_load\_plugin} estão desativadas de forma rígida e retornam imediatamente o código de erro fixo \texttt{vst3GuiOnly} (veja a seção de plug-ins do capítulo~\ref{ch:tracks-clips}).
+A compilação atual registra \textbf{60} ferramentas MCP de domínio (10 ferramentas principais documentadas + 50 ferramentas de extensão); para a lista exata ao vivo e adições futuras, consulte sempre as constantes em \texttt{crates/yeban-mcp/src/tools.rs} e o enum em \texttt{schemas/mcp-tools.schema.json}. As ferramentas MCP \texttt{yeban\_scan\_plugins} e \texttt{yeban\_load\_plugin} estão desativadas de forma rígida e retornam imediatamente o código de erro fixo \texttt{vst3GuiOnly} (veja a seção de plug-ins do capítulo~\ref{ch:tracks-clips}).
 
 A superfície de loudness da renderização MCP do master está registrada no capítulo~\ref{ch:export-sharing}: normalização de pico \texttt{normalize} (escala completa, teto de true peak $0{,}0$ dBTP, combinável com \texttt{targetLufs} e aplicada antes), o conselho de clipping \texttt{suggestedTrimDb}, o LRA (\texttt{loudnessRangeLu}) e o vocabulário de veredito \texttt{loudness.verdict} (\texttt{pass}/\texttt{fail}/\texttt{unmeasurable}/\texttt{noTarget}) com \texttt{loudness.gainBound} (\texttt{loudnessTarget}/\texttt{truePeakCeiling}/\texttt{nothingToDo}).
 
@@ -227,26 +227,26 @@ Código & Significado e o que fazer \\
 \end{longtable}
 \paragraph{Paginação de \texttt{tools/list}} Chamar \texttt{tools/list} sem parâmetros retorna todas as ferramentas de uma vez, e a resposta traz \texttt{total} (o número de ferramentas). Passar \texttt{cursor} ou \texttt{pageSize} ativa a paginação: 5 ferramentas por página, e \texttt{pageSize} pode alterar o tamanho da página (um inteiro de 1 a \texttt{total}); enquanto houver outra página, a resposta traz \texttt{nextCursor} (na forma \texttt{tools-list:<offset>}, a ser devolvido tal como está como \texttt{cursor} da página seguinte, nunca fabricado). Siga \texttt{nextCursor} até a resposta não trazê-lo mais; ler só a primeira página faz parecer que há apenas uma página de ferramentas, e o total válido é \texttt{total}.
 
-\subsection{Índice dos 57 nomes de ferramentas}
-A tabela abaixo é gerada por script a partir do registro \texttt{TOOLS} em \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}), na ordem do registro, com os nomes reproduzidos literalmente; as quatro ferramentas marcadas com $^\dagger$ não têm o prefixo \texttt{yeban\_} (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}) e devem ser chamadas sem acrescentá-lo. O comando de geração está no comentário de código acima da tabela; para a lista exata e acréscimos futuros, continua valendo a frase de delegação da subseção anterior.
+\subsection{Índice dos 60 nomes de ferramentas}
+A tabela abaixo é gerada por script a partir do registro \texttt{TOOLS} em \path{crates/yeban-mcp/src/tools.rs} (\texttt{tool\_names()}), na ordem do registro, com os nomes reproduzidos literalmente; as sete ferramentas marcadas com $^\dagger$ não têm o prefixo \texttt{yeban\_} (\texttt{compare\_song\_snapshots}, \texttt{get\_song\_overview}, \texttt{svs\_job}, \texttt{synthesize\_singing}, \texttt{slice\_audio}, \texttt{polish\_vocal}, \texttt{audio\_to\_midi}) e devem ser chamadas sem acrescentá-lo. O comando de geração está no comentário de código acima da tabela; para a lista exata e acréscimos futuros, continua valendo a frase de delegação da subseção anterior.
 
 \paragraph{As três variáveis de ambiente do cliente SVS} \texttt{YEBAN\_SVS\_URL} é o endereço do serviço (padrão \url{http://127.0.0.1:8000}, barra final removida); \texttt{YEBAN\_SVS\_API\_KEY} é a única fonte da chave de API --- não é parâmetro de ferramenta, não a coloque nos argumentos de \texttt{svs\_job}, e string vazia conta como ausente; \texttt{YEBAN\_SVS\_ALLOW\_INSECURE\_HTTP} só admite \texttt{http://} em claro não local quando vale \texttt{1} ou \texttt{true}, recusa por padrão, e ao permitir a resposta traz um aviso de configuração que quem chama deve repassar tal e qual.
 
 \paragraph{As três variáveis de operação do servidor MCP} \texttt{YEBAN\_MCP\_ROTATE\_TOKEN}, com \texttt{1}, \texttt{true} ou \texttt{yes}, força a rotação do token antes de iniciar ou imprimir (mesmo efeito de \texttt{--rotate-token}); \texttt{YEBAN\_MCP\_TOKEN\_TTL\_SECS} é o tempo máximo de reutilização do token em segundos, rotacionando sozinho ao ultrapassar (a opção \texttt{--token-ttl-secs} tem prioridade); \texttt{YEBAN\_MCP\_EXPORT\_ROOT}, quando não vazio, vira a raiz da caixa de areia de exportação --- todo arquivo e diretório exportado precisa ficar dentro dela, e o que sair é recusado em vez de reescrito em silêncio.
 % Tool-name index generated from crates/yeban-mcp/src/tools.rs TOOLS registry.
 % Regenerate/check: python3 -c \"import re;src=open('crates/yeban-mcp/src/tools.rs').read();print('\n'.join(n for s,n in re.findall(r'spec_id:\s*\\\"([^\\\"]+)\\\",\s*\n\s*name:\s*\\\"([^\\\"]+)\\\"',src)))\"
-% (57 names, registry order; first 10 core, remaining 47 extension.)
+% (60 names, registry order; first 10 core, remaining 50 extension.)
 \begin{longtable}{@{}p{7.3cm}p{7.3cm}@{}}
-\caption{Índice dos 57 nomes de ferramentas MCP de domínio (ordem do registro)}\label{tab:ch10-tool-index}\\
+\caption{Índice dos 60 nomes de ferramentas MCP de domínio (ordem do registro)}\label{tab:ch10-tool-index}\\
 \multicolumn{2}{@{}l}{\textbf{Ferramentas principais documentadas (10)}} \\
-\multicolumn{2}{@{}l}{\textbf{Índice dos 57 nomes de ferramentas MCP de domínio (ordem do registro)}} \\
+\multicolumn{2}{@{}l}{\textbf{Índice dos 60 nomes de ferramentas MCP de domínio (ordem do registro)}} \\
 \endfoot
 \texttt{yeban\_open\_project} & \texttt{yeban\_save\_project} \\
 \texttt{yeban\_close\_project} & \texttt{yeban\_query\_project} \\
 \texttt{yeban\_propose\_section} & \texttt{yeban\_edit\_notes} \\
 \texttt{yeban\_set\_macro} & \texttt{yeban\_render\_master} \\
 \texttt{yeban\_merge\_proposal} & \texttt{yeban\_reject\_proposal} \\
-\multicolumn{2}{@{}l}{\textbf{Ferramentas de extensão (47)}} \\
+\multicolumn{2}{@{}l}{\textbf{Ferramentas de extensão (50)}} \\
 \texttt{yeban\_undo} & \texttt{yeban\_redo} \\
 \texttt{yeban\_edit\_automation} & \texttt{yeban\_query\_engine\_state} \\
 \texttt{yeban\_import\_audio} & \texttt{yeban\_export\_diagnostics} \\
@@ -270,7 +270,8 @@ A tabela abaixo é gerada por script a partir do registro \texttt{TOOLS} em \pat
 \texttt{yeban\_export\_als} & \texttt{yeban\_render\_master\_start} \\
 \texttt{yeban\_render\_master\_status} & \texttt{yeban\_freeze\_track} \\
 \texttt{yeban\_unfreeze\_track} & \texttt{yeban\_cleanup\_unused\_assets} \\
-\texttt{yeban\_import\_beats} & \\
+\texttt{yeban\_import\_beats} & \texttt{slice\_audio}$^\dagger$ \\
+\texttt{polish\_vocal}$^\dagger$ & \texttt{audio\_to\_midi}$^\dagger$ \\
 \end{longtable}
 \subsection{As duas entradas da importação de arquivos beat}
 

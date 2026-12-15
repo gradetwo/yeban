@@ -1,0 +1,700 @@
+//! `slice_audio` / `polish_vocal` / `audio_to_midi`（T-FIX-2019866）：
+//! 采样编辑三工具的 MCP 面。
+//!
+//! 实现只有一份，住在下沉的 `yeban-sample-edit`（CLI `--slice-audio`
+//! 与本面共用）；本模块只做参数解析、响亮校验与计划/施加分界：
+//! `plan` 完成全部计算（切片计划 / 精修样本 / 提取音符），`apply`
+//! 只落盘——`dryRun` 因此不写任何文件。三工具都是文件面，不要求
+//! 活跃工程，也不改工程文档。
+
+use std::path::PathBuf;
+
+use serde_json::Value;
+use yeban_sample_edit::{
+    AudioSlicerError, ExtractedMidiNote, NoiseGateParams, NoteEqBand, RefinedNote, SliceOptions,
+    SlicePlan, SliceTransform, VocalPolishReport,
+};
+
+use super::error::Fault;
+use super::{Plan, arg_optional_string, arg_str, arg_u64};
+use crate::tools::{ErrorCode, ToolCall, ToolResponse};
+
+/// 三工具的计划产物（`Plan::SampleEdit` 的载荷）。
+#[derive(Debug)]
+pub enum SampleEditPlan {
+    /// `slice_audio`：已算好的切片计划（落盘见 `apply`）。
+    Slice(Box<SlicePlan>),
+    /// `polish_vocal`：已精修的单声道样本（落盘见 `apply`）。
+    Polish {
+        /// 输入 WAV 路径。
+        input: PathBuf,
+        /// 输出 WAV 路径。
+        out_path: PathBuf,
+        /// 精修后的单声道样本。
+        samples: Vec<f32>,
+        /// 采样率（与输入一致）。
+        sample_rate: u32,
+        /// 精修收据读数。
+        report: VocalPolishReport,
+    },
+    /// `audio_to_midi`：已提取的音符（只读，不落盘）。
+    Midi {
+        /// 输入 WAV 路径。
+        input: PathBuf,
+        /// 换算 tick 用的速度。
+        bpm: f64,
+        /// 提取出的音符。
+        notes: Vec<ExtractedMidiNote>,
+    },
+}
+
+impl SampleEditPlan {
+    /// 工具名（预览信封的 `plan` 字段）。
+    #[must_use]
+    pub const fn op(&self) -> &'static str {
+        match self {
+            Self::Slice(_) => "slice_audio",
+            Self::Polish { .. } => "polish_vocal",
+            Self::Midi { .. } => "audio_to_midi",
+        }
+    }
+
+    /// `dryRun` 预览载荷（只读；与施加响应同字段、少落盘事实）。
+    #[must_use]
+    pub fn preview(&self) -> Value {
+        match self {
+            Self::Slice(plan) => slice_value(plan, None),
+            Self::Polish {
+                input,
+                out_path,
+                samples,
+                sample_rate,
+                report,
+            } => polish_value(input, out_path, samples.len(), *sample_rate, report),
+            Self::Midi { input, bpm, notes } => midi_value(input, *bpm, notes),
+        }
+    }
+
+    /// 施加：切片 / 精修落盘，音频转 MIDI 只回数据。
+    pub fn apply(&self) -> Result<ToolResponse, Fault> {
+        match self {
+            Self::Slice(plan) => {
+                let report = yeban_sample_edit::write_slice_plan(plan).map_err(slicer_fault)?;
+                Ok(ToolResponse::success(slice_value(
+                    plan,
+                    report.durability_warning.as_deref(),
+                )))
+            }
+            Self::Polish {
+                input,
+                out_path,
+                samples,
+                sample_rate,
+                report,
+            } => {
+                yeban_sample_edit::write_wav_mono(out_path, samples, *sample_rate)
+                    .map_err(slicer_fault)?;
+                Ok(ToolResponse::success(polish_value(
+                    input,
+                    out_path,
+                    samples.len(),
+                    *sample_rate,
+                    report,
+                )))
+            }
+            Self::Midi { input, bpm, notes } => {
+                Ok(ToolResponse::success(midi_value(input, *bpm, notes)))
+            }
+        }
+    }
+}
+
+fn slice_value(plan: &SlicePlan, durability_warning: Option<&str>) -> Value {
+    serde_json::json!({
+        "input": plan.input.display().to_string(),
+        "outDir": plan.out_dir.display().to_string(),
+        "sfzPath": plan.sfz_path.display().to_string(),
+        "slices": plan.slices(),
+        "transform": plan.transform.label(),
+        "baseKey": plan.base_key,
+        "droppedLeadingFrames": plan.dropped_leading_frames,
+        "files": plan.files.iter().map(|file| file.name.clone()).collect::<Vec<_>>(),
+        "durabilityWarning": durability_warning,
+    })
+}
+
+fn polish_value(
+    input: &std::path::Path,
+    out_path: &std::path::Path,
+    sample_count: usize,
+    sample_rate: u32,
+    report: &VocalPolishReport,
+) -> Value {
+    serde_json::json!({
+        "input": input.display().to_string(),
+        "outPath": out_path.display().to_string(),
+        "sampleRate": sample_rate,
+        "samples": sample_count,
+        "gatedSamples": report.gated_samples,
+        "breathSpans": report.breath_spans,
+        "eqAppliedBands": report.eq_applied_bands,
+    })
+}
+
+fn midi_value(input: &std::path::Path, bpm: f64, notes: &[ExtractedMidiNote]) -> Value {
+    serde_json::json!({
+        "input": input.display().to_string(),
+        "bpm": bpm,
+        "noteCount": notes.len(),
+        "notes": notes.iter().map(|note| serde_json::json!({
+            "startTick": note.start_tick,
+            "durationTicks": note.duration_ticks,
+            "pitch": note.pitch,
+            "velocity": note.velocity,
+            "confidence": note.confidence,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// `yeban-sample-edit` 失败 → 契约错误码（响亮，不静默降级）。
+fn slicer_fault(error: AudioSlicerError) -> Fault {
+    let (code, reason) = match &error {
+        AudioSlicerError::NotAFile { .. } => (ErrorCode::FileNotFound, "inputNotAFile"),
+        AudioSlicerError::Read { .. } => (ErrorCode::FileNotFound, "inputUnreadable"),
+        AudioSlicerError::TooLarge { .. } => (ErrorCode::InvalidParameterRange, "inputTooLarge"),
+        AudioSlicerError::Decode { .. } => (ErrorCode::InvalidParameterRange, "inputDecodeFailed"),
+        AudioSlicerError::EmptyAudio { .. } => (ErrorCode::InvalidParameterRange, "inputEmpty"),
+        AudioSlicerError::Transform { .. } => (ErrorCode::InvalidParameterRange, "transformFailed"),
+        AudioSlicerError::InvalidCut { .. } => (ErrorCode::InvalidParameterRange, "invalidCut"),
+        AudioSlicerError::BaseKeyOverflow { .. } => {
+            (ErrorCode::InvalidParameterRange, "baseKeyOverflow")
+        }
+        AudioSlicerError::Write { .. } => (ErrorCode::IoError, "outputWriteFailed"),
+    };
+    fault_json!(domain_with_data, code, error.to_string(), "reason": reason)
+}
+
+fn require_path(call: &ToolCall, name: &str) -> Result<PathBuf, Fault> {
+    let raw = arg_str(call, name).filter(|value| !value.is_empty()).ok_or_else(|| {
+        fault_json!(invalid_param, format!("`{name}` 必须是非空路径字符串"), "reason": "parameterRequired",
+            "parameter": name)
+    })?;
+    Ok(PathBuf::from(raw))
+}
+
+fn optional_number(call: &ToolCall, name: &str) -> Result<Option<f64>, Fault> {
+    match call.arguments.get(name) {
+        None => Ok(None),
+        Some(value) => value
+            .as_f64()
+            .filter(|number| number.is_finite())
+            .map(Some)
+            .ok_or_else(|| {
+                fault_json!(invalid_param, format!("`{name}` 必须是有限数, 实际收到 {value}"), "reason": "parameterMustBeFiniteNumber",
+                    "parameter": name,
+                    "received": value.clone())
+            }),
+    }
+}
+
+fn number_list(call: &ToolCall, name: &str) -> Result<Option<Vec<f64>>, Fault> {
+    match call.arguments.get(name) {
+        None => Ok(None),
+        Some(Value::Array(items)) => {
+            let mut values = Vec::with_capacity(items.len());
+            for item in items {
+                let number = item.as_f64().filter(|number| number.is_finite()).ok_or_else(|| {
+                    fault_json!(invalid_param, format!("`{name}` 的每一项都必须是有限数, 实际收到 {item}"), "reason": "parameterItemsMustBeFiniteNumbers",
+                        "parameter": name,
+                        "received": item.clone())
+                })?;
+                values.push(number);
+            }
+            Ok(Some(values))
+        }
+        Some(value) => Err(
+            fault_json!(invalid_param, format!("`{name}` 必须是数字数组, 实际收到 {value}"), "reason": "parameterMustBeNumberArray",
+                "parameter": name,
+                "received": value.clone()),
+        ),
+    }
+}
+
+/// `slice_audio` 规划：参数与 CLI `--slice-audio` 对齐，只算不写。
+pub fn plan_slice_audio(call: &ToolCall) -> Result<Plan, Fault> {
+    let input = require_path(call, "path")?;
+    let out_dir = require_path(call, "outDir")?;
+    let mut options = SliceOptions::default();
+    if let Some(spec) = arg_optional_string(call, "transform")? {
+        options.transform = SliceTransform::parse(spec).map_err(|reason| {
+            fault_json!(invalid_param, reason, "reason": "invalidTransform",
+                "parameter": "transform",
+                "expected": "none | tape:<0.25..=4> | shift:<-1200..=1200> | stretch:<0.25..=4>")
+        })?;
+    }
+    if let Some(base_key) = arg_u64(call, "baseKey")? {
+        options.base_key = u8::try_from(base_key).map_err(|_| {
+            fault_json!(invalid_param, format!("`baseKey` 必须是 0..=127 的整数, 实际收到 {base_key}"), "reason": "parameterOutOfRange",
+                "parameter": "baseKey",
+                "expected": "0..=127",
+                "received": base_key)
+        })?;
+    }
+    if let Some(cuts) = number_list(call, "cuts")? {
+        options.cuts = Some(cuts);
+    }
+    if let Some(min_gap_ms) = optional_number(call, "minGapMs")? {
+        if min_gap_ms < 0.0 {
+            return Err(
+                fault_json!(invalid_param, format!("`minGapMs` 必须是非负有限数, 实际收到 {min_gap_ms}"), "reason": "parameterOutOfRange",
+                    "parameter": "minGapMs",
+                    "expected": ">= 0",
+                    "received": min_gap_ms),
+            );
+        }
+        options.min_gap_ms = min_gap_ms as f32;
+    }
+    if let Some(threshold_db) = optional_number(call, "thresholdDb")? {
+        options.threshold_db = threshold_db as f32;
+    }
+    let plan = yeban_sample_edit::plan_slice_audio_file(&input, &out_dir, &options)
+        .map_err(slicer_fault)?;
+    Ok(Plan::SampleEdit(Box::new(SampleEditPlan::Slice(Box::new(
+        plan,
+    )))))
+}
+
+fn breath_gaps(call: &ToolCall) -> Result<Vec<(f64, f64)>, Fault> {
+    match call.arguments.get("breathGaps") {
+        None => Ok(Vec::new()),
+        Some(Value::Array(items)) => {
+            let mut gaps = Vec::with_capacity(items.len());
+            for item in items {
+                let pair = item.as_array().filter(|pair| pair.len() == 2).ok_or_else(|| {
+                    fault_json!(invalid_param, format!("`breathGaps` 的每一项都必须是 [startS, endS] 二元数组, 实际收到 {item}"), "reason": "parameterItemsMustBePairs",
+                        "parameter": "breathGaps",
+                        "received": item.clone())
+                })?;
+                let mut bounds = [0.0_f64; 2];
+                for (slot, bound) in bounds.iter_mut().zip(pair) {
+                    *slot = bound.as_f64().filter(|number| number.is_finite()).ok_or_else(|| {
+                        fault_json!(invalid_param, format!("`breathGaps` 的起止都必须是有限数, 实际收到 {bound}"), "reason": "parameterItemsMustBeFiniteNumbers",
+                            "parameter": "breathGaps",
+                            "received": bound.clone())
+                    })?;
+                }
+                gaps.push((bounds[0], bounds[1]));
+            }
+            Ok(gaps)
+        }
+        Some(value) => Err(
+            fault_json!(invalid_param, format!("`breathGaps` 必须是 [startS, endS] 数组的数组, 实际收到 {value}"), "reason": "parameterMustBePairArray",
+                "parameter": "breathGaps",
+                "received": value.clone()),
+        ),
+    }
+}
+
+fn object_field<'a>(
+    object: &'a serde_json::Map<String, Value>,
+    parameter: &str,
+    field: &str,
+) -> Result<&'a Value, Fault> {
+    object.get(field).ok_or_else(|| {
+        fault_json!(invalid_param, format!("`{parameter}` 的每一项都必须带 `{field}`"), "reason": "parameterFieldRequired",
+            "parameter": parameter,
+            "field": field)
+    })
+}
+
+fn finite_field(
+    object: &serde_json::Map<String, Value>,
+    parameter: &str,
+    field: &str,
+) -> Result<f64, Fault> {
+    let value = object_field(object, parameter, field)?;
+    value.as_f64().filter(|number| number.is_finite()).ok_or_else(|| {
+        fault_json!(invalid_param, format!("`{parameter}.{field}` 必须是有限数, 实际收到 {value}"), "reason": "parameterFieldMustBeFiniteNumber",
+            "parameter": parameter,
+            "field": field,
+            "received": value.clone())
+    })
+}
+
+fn reject_unknown_fields(
+    object: &serde_json::Map<String, Value>,
+    parameter: &str,
+    known: &[&str],
+) -> Result<(), Fault> {
+    for key in object.keys() {
+        if !known.contains(&key.as_str()) {
+            return Err(
+                fault_json!(invalid_param, format!("`{parameter}` 不认识字段 `{key}`"), "reason": "parameterFieldUnknown",
+                    "parameter": parameter,
+                    "field": key),
+            );
+        }
+    }
+    Ok(())
+}
+
+fn refined_notes(call: &ToolCall) -> Result<Vec<RefinedNote>, Fault> {
+    const FIELDS: [&str; 7] = [
+        "preS",
+        "vopS",
+        "offS",
+        "anchored",
+        "confidence",
+        "f0MedianHz",
+        "hnrDb",
+    ];
+    match call.arguments.get("notes") {
+        None => Ok(Vec::new()),
+        Some(Value::Array(items)) => {
+            let mut notes = Vec::with_capacity(items.len());
+            for item in items {
+                let object = item.as_object().ok_or_else(|| {
+                    fault_json!(invalid_param, format!("`notes` 的每一项都必须是对象, 实际收到 {item}"), "reason": "parameterItemsMustBeObjects",
+                        "parameter": "notes",
+                        "received": item.clone())
+                })?;
+                reject_unknown_fields(object, "notes", &FIELDS)?;
+                let anchored = object_field(object, "notes", "anchored")?
+                    .as_bool()
+                    .ok_or_else(|| {
+                        fault_json!(invalid_param, "`notes.anchored` 必须是布尔", "reason": "parameterFieldMustBeBoolean",
+                            "parameter": "notes",
+                            "field": "anchored")
+                    })?;
+                notes.push(RefinedNote {
+                    pre_s: finite_field(object, "notes", "preS")?,
+                    vop_s: finite_field(object, "notes", "vopS")?,
+                    off_s: finite_field(object, "notes", "offS")?,
+                    anchored,
+                    confidence: finite_field(object, "notes", "confidence")?,
+                    f0_median_hz: finite_field(object, "notes", "f0MedianHz")?,
+                    hnr_db: finite_field(object, "notes", "hnrDb")?,
+                });
+            }
+            Ok(notes)
+        }
+        Some(value) => Err(
+            fault_json!(invalid_param, format!("`notes` 必须是对象数组, 实际收到 {value}"), "reason": "parameterMustBeObjectArray",
+                "parameter": "notes",
+                "received": value.clone()),
+        ),
+    }
+}
+
+fn note_eq_bands(call: &ToolCall) -> Result<Vec<NoteEqBand>, Fault> {
+    const FIELDS: [&str; 4] = ["noteIndex", "centerHz", "gainDb", "q"];
+    match call.arguments.get("noteEqBands") {
+        None => Ok(Vec::new()),
+        Some(Value::Array(items)) => {
+            let mut bands = Vec::with_capacity(items.len());
+            for item in items {
+                let object = item.as_object().ok_or_else(|| {
+                    fault_json!(invalid_param, format!("`noteEqBands` 的每一项都必须是对象, 实际收到 {item}"), "reason": "parameterItemsMustBeObjects",
+                        "parameter": "noteEqBands",
+                        "received": item.clone())
+                })?;
+                reject_unknown_fields(object, "noteEqBands", &FIELDS)?;
+                let note_index = object_field(object, "noteEqBands", "noteIndex")?
+                    .as_u64()
+                    .and_then(|value| usize::try_from(value).ok())
+                    .ok_or_else(|| {
+                        fault_json!(invalid_param, "`noteEqBands.noteIndex` 必须是非负整数", "reason": "parameterFieldMustBeNonNegativeInteger",
+                            "parameter": "noteEqBands",
+                            "field": "noteIndex")
+                    })?;
+                bands.push(NoteEqBand {
+                    note_index,
+                    center_hz: finite_field(object, "noteEqBands", "centerHz")? as f32,
+                    gain_db: finite_field(object, "noteEqBands", "gainDb")? as f32,
+                    q: finite_field(object, "noteEqBands", "q")? as f32,
+                });
+            }
+            Ok(bands)
+        }
+        Some(value) => Err(
+            fault_json!(invalid_param, format!("`noteEqBands` 必须是对象数组, 实际收到 {value}"), "reason": "parameterMustBeObjectArray",
+                "parameter": "noteEqBands",
+                "received": value.clone()),
+        ),
+    }
+}
+
+/// `polish_vocal` 规划：读 WAV → 精修（噪声门 / 气口 / 逐音符 EQ），只算不写。
+pub fn plan_polish_vocal(call: &ToolCall) -> Result<Plan, Fault> {
+    let input = require_path(call, "path")?;
+    let out_path = require_path(call, "outPath")?;
+    let mut gate_params = NoiseGateParams::default();
+    if let Some(threshold_db) = optional_number(call, "gateThresholdDb")? {
+        if !(-80.0..=0.0).contains(&threshold_db) {
+            return Err(
+                fault_json!(invalid_param, format!("`gateThresholdDb` 必须是 -80..=0 的有限数, 实际收到 {threshold_db}"), "reason": "parameterOutOfRange",
+                    "parameter": "gateThresholdDb",
+                    "expected": "-80..=0",
+                    "received": threshold_db),
+            );
+        }
+        gate_params.threshold_db = threshold_db as f32;
+    }
+    let gaps = breath_gaps(call)?;
+    let notes = refined_notes(call)?;
+    let bands = note_eq_bands(call)?;
+    let (mono, sample_rate) = yeban_sample_edit::load_wav_mono(&input).map_err(slicer_fault)?;
+    let (samples, report) = yeban_sample_edit::polish_vocal_mono(
+        &mono,
+        sample_rate,
+        gate_params,
+        &gaps,
+        &notes,
+        &bands,
+    );
+    Ok(Plan::SampleEdit(Box::new(SampleEditPlan::Polish {
+        input,
+        out_path,
+        samples,
+        sample_rate,
+        report,
+    })))
+}
+
+/// `audio_to_midi` 规划：读 WAV → 按粗 onset 逐段提取音符（只读）。
+pub fn plan_audio_to_midi(call: &ToolCall) -> Result<Plan, Fault> {
+    let input = require_path(call, "path")?;
+    let bpm = optional_number(call, "bpm")?.unwrap_or(120.0);
+    if bpm <= 0.0 {
+        return Err(
+            fault_json!(invalid_param, format!("`bpm` 必须是正有限数, 实际收到 {bpm}"), "reason": "parameterOutOfRange",
+                "parameter": "bpm",
+                "expected": "> 0",
+                "received": bpm),
+        );
+    }
+    let onsets = number_list(call, "onsets")?.ok_or_else(|| {
+        fault_json!(invalid_param, "`onsets` 必须是非空的粗 onset 秒数数组", "reason": "parameterRequired",
+            "parameter": "onsets")
+    })?;
+    if onsets.is_empty() {
+        return Err(
+            fault_json!(invalid_param, "`onsets` 不能为空数组（没有粗 onset 就没有可提取的段）", "reason": "parameterMustBeNonEmpty",
+                "parameter": "onsets"),
+        );
+    }
+    let (mono, sample_rate) = yeban_sample_edit::load_wav_mono(&input).map_err(slicer_fault)?;
+    let notes = yeban_sample_edit::audio_to_midi_notes(&mono, sample_rate, bpm, &onsets);
+    Ok(Plan::SampleEdit(Box::new(SampleEditPlan::Midi {
+        input,
+        bpm,
+        notes,
+    })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Domain, execute, preview};
+    use crate::tools::ToolCall;
+
+    fn call(name: &str, args: serde_json::Value) -> ToolCall {
+        ToolCall {
+            tool: crate::tools::tool(name).expect("registered tool"),
+            arguments: args.as_object().cloned().unwrap_or_default(),
+        }
+    }
+
+    fn fixture(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-sample-edit-test-{tag}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("fixture dir");
+        // 2 秒合成音节（48 kHz，与 yeban-dsp vocal_refine 判据同形）：
+        // 0.5-0.6 s 噪声辅音 + 0.6-1.4 s 150 Hz 谐波元音；转 MIDI 的
+        // 锚定需要辅音到元音结构，纯正弦锚不住。
+        let sr = 48_000usize;
+        let mut samples = vec![0.0f32; sr * 2];
+        let mut state: u64 = 0x1234_5678_9abc_def0;
+        for sample in samples.iter_mut().skip(sr / 2).take(sr / 10) {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            *sample = ((state as f32 / u64::MAX as f32) * 2.0 - 1.0) * 0.3;
+        }
+        for (index, sample) in samples
+            .iter_mut()
+            .enumerate()
+            .skip(sr * 6 / 10)
+            .take(sr * 8 / 10)
+        {
+            let t = (index - sr * 6 / 10) as f64 / sr as f64;
+            let attack = (t / 0.020).min(1.0);
+            let phase = 2.0 * std::f64::consts::PI * 150.0 * t;
+            let value: f64 = (1..=5).map(|h| (phase * h as f64).sin() / h as f64).sum();
+            *sample = (value * 0.4 * attack) as f32;
+        }
+        let wav = dir.join("tone.wav");
+        yeban_sample_edit::write_wav_mono(&wav, &samples, 48000).expect("write fixture wav");
+        (dir, wav)
+    }
+
+    /// T-FIX-2019866：三工具登记进注册表（60 = 10 + 50），且无活跃工程
+    /// 也能真执行（文件面）；dryRun 预览不写盘。
+    #[test]
+    fn sample_edit_tools_registered_and_execute_without_project() {
+        assert_eq!(crate::tools::TOOL_COUNT, 60);
+        assert_eq!(crate::tools::EXTENSION_TOOL_COUNT, 50);
+        for name in ["slice_audio", "polish_vocal", "audio_to_midi"] {
+            assert!(crate::tools::tool(name).is_some(), "{name} 未登记");
+            assert!(crate::tools::EXTENSION_NAMES.contains(&name), "{name}");
+        }
+        let (dir, wav) = fixture("exec");
+        let mut domain = Domain::new();
+        let out_dir = dir.join("slices");
+
+        // dryRun 预览：计划在、盘上无产物。
+        let planned = preview(
+            &domain,
+            &call(
+                "slice_audio",
+                serde_json::json!({
+                    "path": wav.to_string_lossy(),
+                    "outDir": out_dir.to_string_lossy(),
+                    "cuts": [0.25, 0.5],
+                }),
+            ),
+        )
+        .expect("slice preview");
+        assert_eq!(planned["plan"], "slice_audio", "{planned}");
+        assert_eq!(planned["slices"], 3, "{planned}");
+        assert!(!out_dir.exists(), "dryRun 不得写盘");
+
+        let sliced = execute(
+            &mut domain,
+            &call(
+                "slice_audio",
+                serde_json::json!({
+                    "path": wav.to_string_lossy(),
+                    "outDir": out_dir.to_string_lossy(),
+                    "cuts": [0.25, 0.5],
+                    "transform": "tape:2",
+                    "baseKey": 60,
+                }),
+            ),
+        )
+        .expect("slice execute");
+        assert_eq!(sliced["status"], "success", "{sliced}");
+        assert_eq!(sliced["data"]["slices"], 3, "{sliced}");
+        assert_eq!(sliced["data"]["transform"], "tape:2", "{sliced}");
+        assert!(out_dir.join("tone.sfz").is_file(), "SFZ 应落盘");
+        assert!(out_dir.join("tone_000.wav").is_file(), "切片应落盘");
+
+        let polished_path = dir.join("polished.wav");
+        let polished = execute(
+            &mut domain,
+            &call(
+                "polish_vocal",
+                serde_json::json!({
+                    "path": wav.to_string_lossy(),
+                    "outPath": polished_path.to_string_lossy(),
+                    "gateThresholdDb": -40,
+                }),
+            ),
+        )
+        .expect("polish execute");
+        assert_eq!(polished["status"], "success", "{polished}");
+        assert_eq!(polished["data"]["samples"], 96000, "{polished}");
+        assert!(polished_path.is_file(), "精修 WAV 应落盘");
+
+        let midi = execute(
+            &mut domain,
+            &call(
+                "audio_to_midi",
+                serde_json::json!({
+                    "path": wav.to_string_lossy(),
+                    "bpm": 120,
+                    "onsets": [0.63],
+                }),
+            ),
+        )
+        .expect("midi execute");
+        assert_eq!(midi["status"], "success", "{midi}");
+        assert!(
+            midi["data"]["noteCount"].as_u64().unwrap_or(0) >= 1,
+            "合成音节应提取出音符: {midi}"
+        );
+        let pitch = midi["data"]["notes"][0]["pitch"].as_u64().expect("pitch");
+        assert!((48..=52).contains(&pitch), "150 Hz 约 D3(50)，实际 {pitch}");
+    }
+
+    /// T-FIX-2019866：坏参数响亮拒绝（不静默降级、不写部分产物）。
+    #[test]
+    fn sample_edit_tools_reject_bad_arguments_loudly() {
+        let (dir, wav) = fixture("reject");
+        let mut domain = Domain::new();
+
+        let bad_transform = execute(
+            &mut domain,
+            &call(
+                "slice_audio",
+                serde_json::json!({
+                    "path": wav.to_string_lossy(),
+                    "outDir": dir.join("nope").to_string_lossy(),
+                    "transform": "tape:99",
+                }),
+            ),
+        )
+        .expect("tool response");
+        assert_eq!(bad_transform["status"], "error", "{bad_transform}");
+        assert_eq!(
+            bad_transform["error"]["code"], "INVALID_PARAMETER_RANGE",
+            "{bad_transform}"
+        );
+        assert!(!dir.join("nope").exists(), "拒绝时不得写盘");
+
+        let missing = execute(
+            &mut domain,
+            &call(
+                "slice_audio",
+                serde_json::json!({
+                    "path": dir.join("absent.wav").to_string_lossy(),
+                    "outDir": dir.join("nope2").to_string_lossy(),
+                }),
+            ),
+        )
+        .expect("tool response");
+        assert_eq!(missing["status"], "error", "{missing}");
+        assert_eq!(missing["error"]["code"], "FILE_NOT_FOUND", "{missing}");
+
+        let empty_onsets = execute(
+            &mut domain,
+            &call(
+                "audio_to_midi",
+                serde_json::json!({ "path": wav.to_string_lossy(), "onsets": [] }),
+            ),
+        )
+        .expect("tool response");
+        assert_eq!(empty_onsets["status"], "error", "{empty_onsets}");
+        assert_eq!(
+            empty_onsets["error"]["code"], "INVALID_PARAMETER_RANGE",
+            "{empty_onsets}"
+        );
+
+        let bad_gate = execute(
+            &mut domain,
+            &call(
+                "polish_vocal",
+                serde_json::json!({
+                    "path": wav.to_string_lossy(),
+                    "outPath": dir.join("x.wav").to_string_lossy(),
+                    "gateThresholdDb": 10,
+                }),
+            ),
+        )
+        .expect("tool response");
+        assert_eq!(bad_gate["status"], "error", "{bad_gate}");
+        assert!(!dir.join("x.wav").exists(), "拒绝时不得写盘");
+    }
+}

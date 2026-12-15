@@ -1,11 +1,9 @@
 //! `yeban-app` 的**命令行面** —— 解析 / 用法 / 输出 / 批处理执行。
 
-use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
-use std::rc::Rc;
 
 use yeban_model::EntityId;
 use yeban_model::container::ProjectArchive;
@@ -5272,7 +5270,7 @@ fn selectable_track_list(project: &YebanProjectV1) -> String {
 
 /// ⭐ 任务单 `#210`／`#239`：`--track-sampler` 的**唯一**应用实现。
 fn apply_track_samplers(
-    project: &Rc<RefCell<YebanProjectV1>>,
+    project: &crate::undo::SharedProject,
     installs: &[SamplerInstall],
 ) -> Result<(YebanProjectV1, Vec<String>), CliError> {
     struct Planned {
@@ -5337,7 +5335,7 @@ fn apply_track_samplers(
     let session = crate::undo::UndoSession::open_from_shared(
         "<cli:track-sampler>",
         "yeban-app",
-        Rc::clone(project),
+        project.clone(),
         now,
     )
     .map_err(|error| CliError::TrackSampler {
@@ -5503,7 +5501,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
             (Some(_), false)
                 if options.record_source.as_deref() != Some("tone") && options.sfz.is_none() =>
             {
-                let snapshot = Rc::new(RefCell::new(loaded.archive.project.clone()));
+                let snapshot = crate::undo::SharedProject::new(loaded.archive.project.clone());
                 Some(apply_track_samplers(&snapshot, &sampler_installs)?.0)
             }
             _ => None,
@@ -5618,11 +5616,11 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     }
 
     if let Some(path) = options.import_midi.as_ref() {
-        let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+        let project = crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
         let session = crate::undo::UndoSession::open_from_shared(
             "<cli:import-midi>",
             "yeban-app",
-            Rc::clone(&project),
+            project.clone(),
             crate::host::now_ms(),
         )
         .map_err(|error| CliError::ImportMidi {
@@ -5646,11 +5644,11 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     }
 
     if let Some(path) = options.import_audio.as_ref() {
-        let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+        let project = crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
         let session = crate::undo::UndoSession::open_from_shared(
             "<cli:import-audio>",
             "yeban-app",
-            Rc::clone(&project),
+            project.clone(),
             crate::host::now_ms(),
         )
         .map_err(|error| CliError::ImportAudio {
@@ -5675,11 +5673,11 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     }
 
     if let Some(path) = options.import_musicxml.as_ref() {
-        let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+        let project = crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
         let session = crate::undo::UndoSession::open_from_shared(
             "<cli:import-musicxml>",
             "yeban-app",
-            Rc::clone(&project),
+            project.clone(),
             crate::host::now_ms(),
         )
         .map_err(|error| CliError::ImportMusicxml {
@@ -5701,7 +5699,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     }
 
     if !sampler_installs.is_empty() {
-        let shared = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+        let shared = crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
         let (project, install_lines) = apply_track_samplers(&shared, &sampler_installs)?;
         loaded.archive.project = project;
         lines.extend(install_lines);
@@ -5720,7 +5718,8 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
                 })?;
             lines.push(report.line());
         } else {
-            let shared = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+            let shared =
+                crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
             let (project, report) =
                 crate::apply_ops::apply_ops(&shared, path).map_err(|error| CliError::ApplyOps {
                     path: path.clone(),
@@ -6311,11 +6310,11 @@ pub fn apply_captured_midi(
     }
 
     if options.midi_in_write_notes {
-        let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+        let project = crate::undo::SharedProject::new(std::mem::take(&mut loaded.archive.project));
         let session = crate::undo::UndoSession::open_from_shared(
             "<cli:midi-in>",
             "yeban-app",
-            Rc::clone(&project),
+            project.clone(),
             crate::host::now_ms(),
         )
         .map_err(|error| CliError::MidiNotes {

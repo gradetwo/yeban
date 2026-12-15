@@ -108,6 +108,10 @@ yeban-render = { workspace = true }
 # (见 `src/song_overview_provider.rs` 的 `cfg` 门; 该 feature 自 2026-11-12
 # 负责人裁决起为默认开, 见 ADR-0072)。
 yeban-dsp = { workspace = true }
+# T-FIX-2019866: 采样编辑实现下移 yeban-sample-edit（CLI --slice-audio 与
+# MCP slice_audio/polish_vocal/audio_to_midi 共用）；lib.rs 以
+# `pub use yeban_sample_edit as audio_slicer` 保持调用点不变。
+yeban-sample-edit = { workspace = true }
 
 # ⭐ T-FIX-542：`src/project_lock.rs` 用 `#[path = "../../yeban-mcp/src/domain/lock.rs"]`
 # 共享 mcp 的锁实现，而该文件用 `same_file::Handle` 校验"路径是否同一文件"（T-FIX-470）。

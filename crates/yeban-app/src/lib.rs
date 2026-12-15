@@ -82,7 +82,9 @@ pub mod arm_worker;
 pub mod audio_clip;
 pub mod audio_import_async;
 pub mod audio_inject;
-pub mod audio_slicer;
+/// 音频切片 / 人声精修 / 音频转 MIDI：实现已下移 `yeban-sample-edit`
+/// （T-FIX-2019866，MCP 三工具共用），此处再导出保持 CLI 调用点不变。
+pub use yeban_sample_edit as audio_slicer;
 pub mod audition;
 pub mod automation;
 pub mod autosave;

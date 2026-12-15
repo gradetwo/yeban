@@ -1,4 +1,8 @@
-//! `--slice-audio` —— 音频切片的批处理出口。
+//! 采样编辑批处理：音频切片（`--slice-audio` / MCP `slice_audio`）、
+//! 人声精修（MCP `polish_vocal`）、音频转 MIDI（MCP `audio_to_midi`）。
+//!
+//! T-FIX-2019866 自 `yeban-app/src/audio_slicer.rs` 整体下移：实现只有一份，
+//! CLI 经 `yeban-app` 的 `pub use` 再导出保持调用点不变，MCP 只依赖本 crate。
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -10,8 +14,67 @@ use yeban_render::dither::PcmBuffer;
 use yeban_render::rf64::PcmFormat;
 use yeban_render::wav::{read_plain_wav, write_plain_wav};
 
-use crate::import_audio::MAX_AUDIO_FILE_BYTES;
-use crate::save::write_file_atomically;
+/// 人声精修的参数类型（自 `yeban-dsp` 再导出：调用方——尤其 MCP——
+/// 只依赖本 crate 即可构造，不直达 `yeban-dsp`）。
+pub use yeban_dsp::gate::NoiseGateParams;
+/// 逐音符 EQ 频段（同上）。
+pub use yeban_dsp::vocal_per_note_eq::NoteEqBand;
+/// 精修音符段（同上）。
+pub use yeban_dsp::vocal_refine::RefinedNote;
+
+/// 单个音频文件的**读取上限**（字节）：超过即拒绝、不截断。
+/// `yeban-app` 的导入面经再导出共用同一数值，⛔ 不得各自手抄。
+pub const MAX_AUDIO_FILE_BYTES: u64 = 256 * 1024 * 1024;
+
+/// 把一段字节**原子**写到 `path`（同目录临时文件 + `sync_all` + rename +
+/// Unix 刷目录）。成功时返回持久化警告（`rename` 已提交但目录项未确认
+/// 持久化）；失败返回人话原因，目标一位不动。
+fn write_file_atomically(bytes: &[u8], path: &Path) -> Result<Option<String>, String> {
+    use std::io::Write as _;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .ok_or_else(|| format!("`{}` 没有文件名", path.display()))?;
+    let temp_name = format!(
+        "{file_name}.tmp-{}-{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    );
+    let temp_path = path.with_file_name(&temp_name);
+    let write_temp = |temp_path: &Path| -> Result<(), String> {
+        let mut file = std::fs::File::create(temp_path)
+            .map_err(|error| format!("创建临时文件 `{}` 失败: {error}", temp_path.display()))?;
+        file.write_all(bytes)
+            .map_err(|error| format!("写临时文件 `{}` 失败: {error}", temp_path.display()))?;
+        file.sync_all()
+            .map_err(|error| format!("同步临时文件 `{}` 失败: {error}", temp_path.display()))?;
+        Ok(())
+    };
+    if let Err(error) = write_temp(&temp_path) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(error);
+    }
+    if let Err(error) = std::fs::rename(&temp_path, path) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!("原子重命名到 `{}` 失败: {error}", path.display()));
+    }
+    #[cfg(unix)]
+    {
+        let parent = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty());
+        let dir = parent.unwrap_or_else(|| Path::new("."));
+        if let Err(error) = std::fs::File::open(dir).and_then(|file| file.sync_all()) {
+            return Ok(Some(format!(
+                "文件已替换，但目录项未确认持久化（刷目录 `{}` 失败: {error}）",
+                dir.display()
+            )));
+        }
+    }
+    Ok(None)
+}
 
 /// 收据行前缀（CLI 批输出的一行，见 [`SliceReport::line`]）。
 pub const RECEIPT_PREFIX: &str = "sliced-audio:";
@@ -292,12 +355,64 @@ impl SliceReport {
     }
 }
 
+/// 一片已算好的切片（内存产物；落盘见 [`write_slice_plan`]）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct SliceFile {
+    /// 切片文件名（`{stem}_{index:03}.wav`）。
+    pub name: String,
+    /// 声道数（与输入一致）。
+    pub channels: usize,
+    /// 采样率（与输入一致）。
+    pub sample_rate: u32,
+    /// 交错样本（32 位浮点落盘）。
+    pub interleaved: Vec<f32>,
+}
+
+/// 切片计划：全部计算已完成、**尚未写任何文件**（MCP `dryRun` 预览与
+/// 真执行的分界；CLI 的 [`slice_audio_file`] 是计划 + 落盘的组合）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct SlicePlan {
+    /// 输入 WAV 路径。
+    pub input: PathBuf,
+    /// 切片输出目录。
+    pub out_dir: PathBuf,
+    /// 将生成的 SFZ 路径。
+    pub sfz_path: PathBuf,
+    /// 施加的变形。
+    pub transform: SliceTransform,
+    /// 第 0 片的根音。
+    pub base_key: u8,
+    /// 丢弃的首段帧数（onset 模式；显式切点模式恒为 0）。
+    pub dropped_leading_frames: u64,
+    /// 每片的内存产物（顺序即根音升序）。
+    pub files: Vec<SliceFile>,
+    /// SFZ 文本（落盘时原子写）。
+    pub sfz: String,
+}
+
+impl SlicePlan {
+    /// 切片数。
+    #[must_use]
+    pub fn slices(&self) -> usize {
+        self.files.len()
+    }
+}
+
 /// 切一片音频：读 WAV → 切点 → 每片变形＋淡入淡出 → 写切片 WAV＋SFZ。
 pub fn slice_audio_file(
     input: &Path,
     out_dir: &Path,
     options: &SliceOptions,
 ) -> Result<SliceReport, AudioSlicerError> {
+    write_slice_plan(&plan_slice_audio_file(input, out_dir, options)?)
+}
+
+/// 只算不写：读 WAV → 切点 → 每片变形＋淡入淡出 → [`SlicePlan`]。
+pub fn plan_slice_audio_file(
+    input: &Path,
+    out_dir: &Path,
+    options: &SliceOptions,
+) -> Result<SlicePlan, AudioSlicerError> {
     let metadata = std::fs::metadata(input).map_err(|error| AudioSlicerError::Read {
         path: input.to_path_buf(),
         reason: error.to_string(),
@@ -354,29 +469,16 @@ pub fn slice_audio_file(
         });
     }
 
-    std::fs::create_dir_all(out_dir).map_err(|error| AudioSlicerError::Write {
-        path: out_dir.to_path_buf(),
-        reason: error.to_string(),
-    })?;
     let stem = input.file_stem().map_or("slice".to_string(), |stem| {
         stem.to_string_lossy().into_owned()
     });
-
-    let mut written: Vec<PathBuf> = Vec::new();
-    if let Err(error) = write_slice_wavs(
+    let files = build_slice_files(
         &boundaries,
         &channels,
         sample_rate,
         options.transform,
         &stem,
-        out_dir,
-        &mut written,
-    ) {
-        for path in &written {
-            let _ = std::fs::remove_file(path);
-        }
-        return Err(error);
-    }
+    )?;
 
     let mut sfz = String::new();
     let _ = writeln!(
@@ -390,53 +492,103 @@ pub fn slice_audio_file(
         options.transform.label(),
         options.base_key
     );
-    for (index, path) in written.iter().enumerate() {
+    for (index, file) in files.iter().enumerate() {
         let key = options.base_key as usize + index;
-        let file_name = path.file_name().map_or("slice.wav".to_string(), |name| {
-            name.to_string_lossy().into_owned()
-        });
+        let file_name = &file.name;
         let _ = writeln!(
             sfz,
             "<region> sample={file_name} lokey={key} hikey={key} pitch_keycenter={key}"
         );
     }
     let sfz_path = out_dir.join(format!("{stem}.sfz"));
-    let durability_warning = match write_file_atomically(sfz.as_bytes(), &sfz_path) {
-        Ok(saved) => saved.durability.warning().map(str::to_owned),
-        Err(error) => {
-            for path in &written {
-                let _ = std::fs::remove_file(path);
-            }
-            return Err(AudioSlicerError::Write {
-                path: sfz_path,
-                reason: error.to_string(),
-            });
-        }
-    };
-
-    Ok(SliceReport {
+    Ok(SlicePlan {
         input: input.to_path_buf(),
         out_dir: out_dir.to_path_buf(),
         sfz_path,
-        slices,
         transform: options.transform,
         base_key: options.base_key,
         dropped_leading_frames,
+        files,
+        sfz,
+    })
+}
+
+/// 把 [`SlicePlan`] 落盘：建目录 → 每片 WAV（临时文件 → 改名）→ SFZ 原子写。
+/// 任一步失败都清掉本次已写出的切片，不留部分产物。
+pub fn write_slice_plan(plan: &SlicePlan) -> Result<SliceReport, AudioSlicerError> {
+    std::fs::create_dir_all(&plan.out_dir).map_err(|error| AudioSlicerError::Write {
+        path: plan.out_dir.clone(),
+        reason: error.to_string(),
+    })?;
+    let mut written: Vec<PathBuf> = Vec::new();
+    let cleanup = |written: &[PathBuf]| {
+        for path in written {
+            let _ = std::fs::remove_file(path);
+        }
+    };
+    for file in &plan.files {
+        let target = plan.out_dir.join(&file.name);
+        let temp = plan
+            .out_dir
+            .join(format!("{}.tmp-{}", file.name, std::process::id()));
+        let format = PcmFormat::float(
+            u16::try_from(file.channels).unwrap_or(u16::MAX),
+            file.sample_rate,
+            32,
+        );
+        if let Err(error) = write_plain_wav(
+            &temp,
+            &format,
+            &PcmBuffer::Float32(file.interleaved.clone()),
+        ) {
+            let _ = std::fs::remove_file(&temp);
+            cleanup(&written);
+            return Err(AudioSlicerError::Write {
+                path: temp,
+                reason: error.to_string(),
+            });
+        }
+        if let Err(error) = std::fs::rename(&temp, &target) {
+            let _ = std::fs::remove_file(&temp);
+            cleanup(&written);
+            return Err(AudioSlicerError::Write {
+                path: target,
+                reason: error.to_string(),
+            });
+        }
+        written.push(target);
+    }
+    let durability_warning = match write_file_atomically(plan.sfz.as_bytes(), &plan.sfz_path) {
+        Ok(warning) => warning,
+        Err(reason) => {
+            cleanup(&written);
+            return Err(AudioSlicerError::Write {
+                path: plan.sfz_path.clone(),
+                reason,
+            });
+        }
+    };
+    Ok(SliceReport {
+        input: plan.input.clone(),
+        out_dir: plan.out_dir.clone(),
+        sfz_path: plan.sfz_path.clone(),
+        slices: plan.slices(),
+        transform: plan.transform,
+        base_key: plan.base_key,
+        dropped_leading_frames: plan.dropped_leading_frames,
         durability_warning,
     })
 }
 
-/// 写全部切片 WAV（每片：变形 → 淡入淡出 → 32 位浮点 WAV，临时文件 → 改名）。
-#[allow(clippy::too_many_arguments)]
-fn write_slice_wavs(
+/// 算全部切片（每片：变形 → 淡入淡出 → 交错样本），不写盘。
+fn build_slice_files(
     boundaries: &[usize],
     channels: &[Vec<f32>],
     sample_rate: u32,
     transform: SliceTransform,
     stem: &str,
-    out_dir: &Path,
-    written: &mut Vec<PathBuf>,
-) -> Result<(), AudioSlicerError> {
+) -> Result<Vec<SliceFile>, AudioSlicerError> {
+    let mut files = Vec::new();
     for (index, window) in boundaries.windows(2).enumerate() {
         let (start, end) = (window[0], window[1]);
         let mut transformed: Vec<Vec<f32>> = Vec::new();
@@ -447,32 +599,82 @@ fn write_slice_wavs(
         for piece in transformed.iter_mut() {
             apply_fades(piece, sample_rate);
         }
-        let interleaved = interleave(&transformed);
-        let out_format = PcmFormat::float(
-            u16::try_from(transformed.len()).unwrap_or(u16::MAX),
+        files.push(SliceFile {
+            name: format!("{stem}_{index:03}.wav"),
+            channels: transformed.len(),
             sample_rate,
-            32,
-        );
-        let name = format!("{stem}_{index:03}.wav");
-        let target = out_dir.join(&name);
-        let temp = out_dir.join(format!("{name}.tmp-{}", std::process::id()));
-        write_plain_wav(&temp, &out_format, &PcmBuffer::Float32(interleaved)).map_err(|error| {
-            let _ = std::fs::remove_file(&temp);
-            AudioSlicerError::Write {
-                path: temp.clone(),
-                reason: error.to_string(),
-            }
-        })?;
-        std::fs::rename(&temp, &target).map_err(|error| {
-            let _ = std::fs::remove_file(&temp);
-            AudioSlicerError::Write {
-                path: target.clone(),
-                reason: error.to_string(),
-            }
-        })?;
-        written.push(target);
+            interleaved: interleave(&transformed),
+        });
     }
-    Ok(())
+    Ok(files)
+}
+
+/// 读一份 WAV 并混成单声道（人声精修 / 音频转 MIDI 的文件入口；
+/// 与切片同一道 256 MiB 门，拒绝不截断）。返回 `(样本, 采样率)`。
+pub fn load_wav_mono(path: &Path) -> Result<(Vec<f32>, u32), AudioSlicerError> {
+    let metadata = std::fs::metadata(path).map_err(|error| AudioSlicerError::Read {
+        path: path.to_path_buf(),
+        reason: error.to_string(),
+    })?;
+    if !metadata.is_file() {
+        return Err(AudioSlicerError::NotAFile {
+            path: path.to_path_buf(),
+        });
+    }
+    if metadata.len() > MAX_AUDIO_FILE_BYTES {
+        return Err(AudioSlicerError::TooLarge {
+            path: path.to_path_buf(),
+            bytes: metadata.len(),
+            max_bytes: MAX_AUDIO_FILE_BYTES,
+        });
+    }
+    let (format, buffer) = read_plain_wav(path).map_err(|error| AudioSlicerError::Decode {
+        path: path.to_path_buf(),
+        reason: error.to_string(),
+    })?;
+    let channels = pcm_to_f32_channels(&format, &buffer);
+    if channels.first().map_or(0, Vec::len) == 0 {
+        return Err(AudioSlicerError::EmptyAudio {
+            path: path.to_path_buf(),
+        });
+    }
+    Ok((mixdown_mono(&channels), format.sample_rate))
+}
+
+/// 单声道样本写成 32 位浮点 WAV（临时文件 → 改名；失败不留部分产物）。
+pub fn write_wav_mono(
+    path: &Path,
+    samples: &[f32],
+    sample_rate: u32,
+) -> Result<(), AudioSlicerError> {
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        std::fs::create_dir_all(parent).map_err(|error| AudioSlicerError::Write {
+            path: parent.to_path_buf(),
+            reason: error.to_string(),
+        })?;
+    }
+    let file_name = path.file_name().map_or("out.wav".to_string(), |name| {
+        name.to_string_lossy().into_owned()
+    });
+    let temp = path.with_file_name(format!("{file_name}.tmp-{}", std::process::id()));
+    let format = PcmFormat::float(1, sample_rate, 32);
+    write_plain_wav(&temp, &format, &PcmBuffer::Float32(samples.to_vec())).map_err(|error| {
+        let _ = std::fs::remove_file(&temp);
+        AudioSlicerError::Write {
+            path: temp.clone(),
+            reason: error.to_string(),
+        }
+    })?;
+    std::fs::rename(&temp, path).map_err(|error| {
+        let _ = std::fs::remove_file(&temp);
+        AudioSlicerError::Write {
+            path: path.to_path_buf(),
+            reason: error.to_string(),
+        }
+    })
 }
 
 /// 显式切点（秒）→ 帧边界 `[0] + 切点 + [frames]`（严格升序去重）。

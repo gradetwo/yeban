@@ -504,7 +504,7 @@ fn run_gui(
     )?));
     let project_rc = match undo_port.project_shared() {
         Some(shared) => shared,
-        None => Rc::new(RefCell::new(loaded.archive.project.clone())),
+        None => yeban_app::undo::SharedProject::new(loaded.archive.project.clone()),
     };
     undo_port.replace_assets(std::mem::take(&mut loaded.archive.assets));
     undo_port.replace_embedded_presets(std::mem::take(&mut loaded.archive.embedded_presets));
@@ -1022,7 +1022,7 @@ fn run_gui(
     wire_callbacks(
         &ui,
         &production.borrow().engine_handle(),
-        Some(Rc::clone(&project_rc)),
+        Some(project_rc.clone()),
         Some(Rc::clone(&undo_port)),
         Rc::clone(&view_cell),
         proposal_source.clone(),
@@ -1035,7 +1035,7 @@ fn run_gui(
         &ui,
         host::SaveStatus {
             target: loaded.source.save_target(),
-            project: Rc::clone(&project_rc),
+            project: project_rc.clone(),
         },
         Some(Rc::clone(&undo_port)),
         Rc::new(yeban_app::file_picker::NativeFilePicker),
@@ -1052,7 +1052,7 @@ fn run_gui(
         Rc::clone(&input),
         Some(Rc::clone(&undo_port)),
         Some(Rc::clone(&engine_handle)),
-        Some(Rc::clone(&project_rc)),
+        Some(project_rc.clone()),
     );
     {
         let production_after = Rc::clone(&production);
@@ -1091,7 +1091,7 @@ fn run_gui(
                             } else {
                                 Some(path.to_path_buf())
                             },
-                            project: Rc::clone(&shared),
+                            project: shared.clone(),
                         },
                         Some(Rc::clone(&port_after)),
                         Rc::clone(&save_picker_after),
@@ -1104,7 +1104,7 @@ fn run_gui(
                     wire_callbacks(
                         ui,
                         &engine_after,
-                        Some(Rc::clone(&shared)),
+                        Some(shared.clone()),
                         Some(Rc::clone(&port_after)),
                         Rc::clone(&view_after),
                         proposal_source_after.clone(),
@@ -1116,7 +1116,7 @@ fn run_gui(
                         Rc::clone(&input_after),
                         Some(Rc::clone(&port_after)),
                         Some(Rc::clone(&engine_after)),
-                        Some(Rc::clone(&shared)),
+                        Some(shared.clone()),
                     );
                     host::rewire_aether_actions_after_project_switch(
                         ui,

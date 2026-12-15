@@ -3,6 +3,15 @@
 #[allow(unused_imports)]
 use super::*;
 
+/// 保存 worker 把共享快照变成自有工程（T-FIX-2019839）：快照已独占
+/// 时零拷贝取走，仍与会话共享时在 worker 线程深拷贝——UI 线程的
+/// 保存入口只搬 Arc 计数，不再整份克隆大工程。
+fn owned_from_snapshot(
+    snapshot: std::sync::Arc<yeban_model::project::YebanProjectV1>,
+) -> yeban_model::project::YebanProjectV1 {
+    std::sync::Arc::try_unwrap(snapshot).unwrap_or_else(|shared| (*shared).clone())
+}
+
 /// **用户按"保存"的接线**（`ROAD-M4-008` 选项 (a) 剩下的"保存 UI"缺口）。
 pub fn wire_save(
     ui: &MainWindow,
@@ -44,7 +53,7 @@ pub fn wire_save_with_engine(
         std::rc::Rc::new(std::cell::RefCell::new(None));
     let picker_save_as = std::rc::Rc::clone(&picker);
     let chosen_save_as = std::rc::Rc::clone(&chosen);
-    let title_project_save_as = std::rc::Rc::clone(&port.project);
+    let title_project_save_as = port.project.clone();
     let title_live_save_as = live_port.clone();
     // T-FIX-2019631：保存取消入口——只置标志，worker 在安全点停下后
     // 经完成闭包响亮报已取消；没有在飞保存时点击无事发生（按钮本就隐藏）。
@@ -177,15 +186,13 @@ pub fn wire_save_with_engine(
         SAVE_CANCEL_SLOT.with(|slot| *slot.borrow_mut() = Some(std::sync::Arc::clone(&save_cancel)));
         ui.set_save_cancelling(false);
         ui.set_save_in_flight(true);
-        // T-FIX-2019608：权威会话在 worker 里供工程时，UI 线程不再整份克隆
-        // fallback 工程（大工程波形峰值等都在这份克隆里）；只有本地路径才
-        // 需要这份快照隔离。
+        // T-FIX-2019608/T-FIX-2019839：保存入口 UI 回调不再整份克隆工程。
+        // 权威会话在 worker 里供工程；本地路径只搬一份 Arc 快照计数，
+        // 深拷贝（若快照仍被会话共享）改到 worker 里发生，提示先重绘。
         #[cfg(feature = "in-process-mcp")]
-        let fallback_project = authority
-            .is_none()
-            .then(|| port.project.borrow().clone());
+        let fallback_snapshot = authority.is_none().then(|| port.project.snapshot());
         #[cfg(not(feature = "in-process-mcp"))]
-        let fallback_project = Some(port.project.borrow().clone());
+        let fallback_snapshot = Some(port.project.snapshot());
         let worker_graph = live_port.as_ref().map(|live| live.graph_arc());
         let worker_assets = live_port
             .as_ref()
@@ -282,13 +289,15 @@ pub fn wire_save_with_engine(
                     }
                 },
                 None => (
-                    fallback_project.expect("本地保存路径必有 fallback 快照"),
+                    owned_from_snapshot(
+                        fallback_snapshot.expect("本地保存路径必有 fallback 快照"),
+                    ),
                     worker_graph,
                 ),
             };
             #[cfg(not(feature = "in-process-mcp"))]
             let (mut worker_project, worker_graph) = (
-                fallback_project.expect("本地保存路径必有 fallback 快照"),
+                owned_from_snapshot(fallback_snapshot.expect("本地保存路径必有 fallback 快照")),
                 worker_graph,
             );
             // T-FIX-2019863：采纳新 stem 的保存把 title 写进落盘快照，
@@ -384,7 +393,7 @@ pub fn wire_save_with_engine(
                     );
                     let saved_snapshot = match &outcome {
                         crate::save_action::SaveOutcome::Saved { .. } => {
-                            Some(request.project_snapshot())
+                            Some(request.into_saved_snapshot())
                         }
                         crate::save_action::SaveOutcome::Cancelled { .. }
                         | crate::save_action::SaveOutcome::Failed { .. } => None,
@@ -431,7 +440,7 @@ pub fn wire_save_with_engine(
                         }
                     });
                     crate::autosave::set_current_target(Some(path.clone()));
-                    if let Some(snapshot) = &saved_snapshot {
+                    if let Some(snapshot) = saved_snapshot {
                         remember_saved_project(snapshot);
                     }
                     // T-FIX-2019863：保存成功才把活工程 title 同步为新
@@ -1465,7 +1474,9 @@ impl PortOpenProject {
         self.port.replace_embedded_presets(embedded_presets);
         self.port.replace_proposals(proposals);
         crate::dirty_guard::mark_saved(self.port.display().head);
-        self.port.with_project(remember_saved_project);
+        if let Some(snapshot) = self.port.project_snapshot_arc() {
+            remember_saved_project(snapshot);
+        }
         crate::dirty_guard::mark_saved_fingerprint(self.port.fingerprint());
         apply_opened_project_save_status(ui, source_path.as_deref());
         reset_plugin_panel_for_project_switch(ui);
@@ -9041,10 +9052,7 @@ pub fn report_notice(ui: &MainWindow, text: &str, error: bool) {
 }
 
 /// ISS-MX4ODDR1-B73574：起播时**当场**告诉用户“实时不执行外置插件”。
-pub fn announce_offline_only_plugins(
-    ui: &MainWindow,
-    project: Option<&std::rc::Rc<std::cell::RefCell<YebanProjectV1>>>,
-) {
+pub fn announce_offline_only_plugins(ui: &MainWindow, project: Option<&SharedProject>) {
     let project = some_or_return!(project);
     let has_external_plugin = {
         let project = project.borrow();

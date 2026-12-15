@@ -88,7 +88,7 @@ pub fn run(options: &Options) -> Result<Vec<String>, CliError> {
 
     let project_rc = match test_undo.as_ref().and_then(|port| port.project_shared()) {
         Some(shared) => shared,
-        None => Rc::new(RefCell::new(loaded.archive.project.clone())),
+        None => crate::undo::SharedProject::new(loaded.archive.project.clone()),
     };
 
     let permission = Permission::Administrative;

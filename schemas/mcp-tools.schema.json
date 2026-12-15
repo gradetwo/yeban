@@ -95,7 +95,10 @@
             "yeban_freeze_track",
             "yeban_unfreeze_track",
             "yeban_cleanup_unused_assets",
-            "yeban_import_beats"
+            "yeban_import_beats",
+            "slice_audio",
+            "polish_vocal",
+            "audio_to_midi"
           ]
         },
         "arguments": {
@@ -1194,6 +1197,63 @@
             "properties": {
               "arguments": {
                 "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_import_beats"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "slice_audio"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/slice_audio"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "polish_vocal"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/polish_vocal"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "audio_to_midi"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/audio_to_midi"
               }
             }
           }
@@ -3397,6 +3457,210 @@
           },
           "required": [
             "path"
+          ]
+        },
+        "slice_audio": {
+          "title": "slice_audio",
+          "description": "音频切片（T-FIX-2019866）：读 WAV 按 onset 或显式 cuts 切片，逐片变形（transform 词表与 CLI --slice-audio 对齐）后写切片 WAV + SFZ 到 outDir；dryRun 只回计划不写盘。文件不存在 ⇒ FILE_NOT_FOUND；变形规格/切点/根音越界 ⇒ INVALID_PARAMETER_RANGE；写盘失败 ⇒ IO_ERROR，不留部分产物。",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "输入 WAV 磁盘路径"
+            },
+            "outDir": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "切片与 SFZ 的输出目录"
+            },
+            "transform": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "变形规格：none | tape:<0.25..=4> | shift:<-1200..=1200> | stretch:<0.25..=4>，缺省 none"
+            },
+            "baseKey": {
+              "type": "integer",
+              "description": "第 0 片根音 0..=127，缺省 60"
+            },
+            "cuts": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "显式切点（秒）；给定时覆盖 onset 检测"
+            },
+            "minGapMs": {
+              "type": "number",
+              "description": "onset 检测最小切点间隔（毫秒），缺省 80"
+            },
+            "thresholdDb": {
+              "type": "number",
+              "description": "onset 检测绝对底线（dBFS），缺省 -50"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "path",
+            "outDir"
+          ]
+        },
+        "polish_vocal": {
+          "title": "polish_vocal",
+          "description": "人声精修（T-FIX-2019866）：读 WAV 混单声道后依次噪声门清理、气口衰减、逐音符 EQ，写 32 位浮点 WAV 到 outPath；dryRun 只回读数不写盘。文件不存在 ⇒ FILE_NOT_FOUND；参数越界/未知字段 ⇒ INVALID_PARAMETER_RANGE；写盘失败 ⇒ IO_ERROR。",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "输入 WAV 磁盘路径"
+            },
+            "outPath": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "精修后 WAV 的输出路径"
+            },
+            "gateThresholdDb": {
+              "type": "number",
+              "description": "噪声门开门阈值 dBFS（-80..=0），缺省 -40；其余门参数取器件缺省"
+            },
+            "breathGaps": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "description": "气口段 [startS, endS] 数组（秒）"
+            },
+            "notes": {
+              "type": "array",
+              "description": "精修音符段数组（preS/vopS/offS/anchored/confidence/f0MedianHz/hnrDb）",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "preS": {
+                    "type": "number"
+                  },
+                  "vopS": {
+                    "type": "number"
+                  },
+                  "offS": {
+                    "type": "number"
+                  },
+                  "anchored": {
+                    "type": "boolean"
+                  },
+                  "confidence": {
+                    "type": "number"
+                  },
+                  "f0MedianHz": {
+                    "type": "number"
+                  },
+                  "hnrDb": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "preS",
+                  "vopS",
+                  "offS",
+                  "anchored",
+                  "confidence",
+                  "f0MedianHz",
+                  "hnrDb"
+                ]
+              }
+            },
+            "noteEqBands": {
+              "type": "array",
+              "description": "逐音符 EQ 频段数组（noteIndex/centerHz/gainDb/q）",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "noteIndex": {
+                    "type": "integer"
+                  },
+                  "centerHz": {
+                    "type": "number"
+                  },
+                  "gainDb": {
+                    "type": "number"
+                  },
+                  "q": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "noteIndex",
+                  "centerHz",
+                  "gainDb",
+                  "q"
+                ]
+              }
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "path",
+            "outPath"
+          ]
+        },
+        "audio_to_midi": {
+          "title": "audio_to_midi",
+          "description": "音频转 MIDI（T-FIX-2019866）：读 WAV 混单声道，按粗 onset（onsets，秒，非空）逐段提取单音基频/起止/力度，回 960 PPQ tick 音符表；只读不落盘。文件不存在 ⇒ FILE_NOT_FOUND；bpm 非正/onsets 为空 ⇒ INVALID_PARAMETER_RANGE。",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "输入 WAV 磁盘路径"
+            },
+            "bpm": {
+              "type": "number",
+              "description": "tick 换算速度（正有限数），缺省 120"
+            },
+            "onsets": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "粗 onset 秒数数组（必填、非空）"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "path",
+            "onsets"
           ]
         }
       }

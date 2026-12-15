@@ -145,9 +145,7 @@ Bereichsfelder der Quittung: Bei einem Loop- oder Auswahlbereich (alles außer d
 
 \subsection{Metadaten, BEXT und Standard-Dateinamen}
 
-Der Exportdialog bietet nur fünf Formate (WAV, BW64, FLAC, MP3, OGG); ein Dateiname darf außerdem \texttt{.wave} als Alias für WAV tragen; \texttt{.rf64} ist nicht dabei und kein wählbarer Container --- diese Endung wird deutlich abgelehnt. MCP \texttt{yeban\_render\_master} akzeptiert sechs Formatnamen (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), ohne \texttt{wave}. Das Sample-Format des Masters ist fest Pcm24 (damit ist \texttt{flac} 24-Bit verlustfrei). Die Projektinfo-Felder selbst werden im Abschnitt Projektinfo in Kapitel~\ref{ch:projects} bearbeitet; die Tabellen unten zeigen, wohin sie exportiert werden.
-
-Die GUI akzeptiert sechs schreibbare Ausgabe-Endungen: \texttt{.wav}, \texttt{.wave}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} und \texttt{.ogg}; \texttt{.wave} ist ein Alias für WAV. \texttt{.rf64} kommt durch das Dateinamen-Gate, hat aber keinen Container und wird deutlich abgelehnt. MCP \texttt{yeban\_render\_master} akzeptiert sechs Formatnamen (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), ohne \texttt{wave}; das MCP-\texttt{rf64} ist ein eigener Einstieg und nicht an die GUI-Suffixregeln gebunden. Die Projektinfo-Felder selbst werden im Abschnitt Projektinfo in Kapitel~\ref{ch:projects} bearbeitet; die Tabellen unten zeigen, wohin sie exportiert werden.
+Der Exportdialog bietet fünf Formate (WAV, BW64, FLAC, MP3, OGG), und die GUI kann sechs Ausgabeendungen schreiben: \texttt{.wav}, \texttt{.wave}, \texttt{.bw64}, \texttt{.flac}, \texttt{.mp3} und \texttt{.ogg}, die jeweils zur Format-Schaltfläche passen müssen; \texttt{.wave} ist ein Alias für WAV. \texttt{.rf64} kommt durch das Dateinamen-Gate, aber GUI und CLI haben keinen passenden Container und es ist kein wählbares Format, sodass diese Endung deutlich abgelehnt wird; nur eine \texttt{.wav}-Nutzlast über 4 GiB wechselt zu einem RF64-Header. MCP \texttt{yeban\_render\_master} akzeptiert sechs Formatnamen (\texttt{wav}, \texttt{rf64}, \texttt{bw64}, \texttt{mp3}, \texttt{ogg}, \texttt{flac}), ohne \texttt{wave}; das Master-Abtastformat ist fest Pcm24 (\texttt{flac} ist damit 24-Bit verlustfrei), und das MCP-\texttt{rf64} ist ein eigener Eingang, der nicht an die GUI-Endungsregeln gebunden ist. Die Projektinfo-Felder selbst werden im Abschnitt Projektinfo in Kapitel~\ref{ch:projects} bearbeitet; die Tabellen unten zeigen, wohin sie exportiert werden.
 
 \textbf{Wohin die Projekt-Metadatenfelder gehen}
 
@@ -497,20 +495,9 @@ Vier weitere Punkte zum Import: Dauern werden aus der Auflösung der Datei umger
 
 Layout und Paginierung gehen beim Import verloren: \texttt{print} (einschließlich \texttt{new-page}/\texttt{new-system}), \texttt{defaults}/\texttt{scaling}/\texttt{page-layout}/\texttt{system-layout}/\texttt{staff-layout} und \texttt{credit} stehen nicht auf der Import-Whitelist, und auch das \texttt{width}-Attribut von \texttt{measure} wird nicht gelesen. Sie werden nach Elementname in der Übersprungen-Zählung erfasst (in allen drei Quittungen oben sichtbar); das Projekt speichert keine Layout-Informationen und der MusicXML-Export schreibt keine Layout-Elemente, ein Import-Export-Rundlauf kann Paginierung und Seitenlayout des Originals also nicht wiederherstellen. Für eine gedruckte Seite die Originaldatei behalten und in externer Notensatz-Software layouten.
 
+Auch die Notenform ist einseitiger Transport ohne erzeugten Notensatz: Die \texttt{<duration>} jeder Note ist ihre Tickzahl wörtlich, ohne erzeugte \texttt{<type>}-Elemente, Punkte oder Tuplet-Gruppen, und Mikro- oder Off-Grid-Dauern gehen direkt in die Partitur; die Tonhöhen-Schreibweise ist immer mit Kreuz (C, C$\sharp$, D, \ldots) ohne tonartbewusste enharmonische Option, sodass auch B-Tonarten als Kreuze gelesen werden; überlappende Noten (eine spätere Note beginnt vor dem Cursor) werden auf den Cursor geschoben und als \texttt{overlapping-note} gezählt, und das Schieben ändert nur die Partiturposition, nicht die Noten im Projekt.
+
 Tempo und Taktart folgen denselben Übernahmeregeln wie der MIDI-Import: Das Tempo wird immer übernommen (auch ein nicht leeres Projekt bekommt sein BPM neu geschrieben, alte Tempopunkte, die in der Datei fehlen, werden gelöscht); die Taktart wird nur in ein leeres Projekt übernommen — ein nicht leeres Projekt behält seinen Takt, und die Importzusammenfassung vermerkt \texttt{time-signature-not-adopted-non-empty-project}.
-
-\subsection{MusicXML-Export: Clips als Partitur schreiben (Einbahnstraße, keine Notensatz-Erzeugung)}
-
-Kommandozeile: \texttt{--export-musicxml <path>}; MCP: \texttt{yeban\_export\_musicxml}. Der Export überträgt nur Ticks und Tonhöhen, er erzeugt keinen Notensatz:
-\begin{itemize}
-  \item Die \texttt{<duration>} jeder Note ist ihre Tickzahl unverändert; \texttt{<type>}, Punkte und Tupelgruppen werden nicht erzeugt. Mikro- und ungerade Dauern landen direkt in der Partitur — Notensatzprogramme zeigen dann viele unlesbare Werte.
-  \item Die Tonhöhenschreibung ist immer mit Kreuz (C, C$\sharp$, D, ...): eine tonartabhängige enharmonische Schreibung gibt es nicht, B-Tonarten werden also auch als Kreuzformen gelesen.
-  \item Überlappende Noten (eine spätere Note beginnt vor dem Cursor) werden an den Cursor geschoben und als \texttt{overlapping-note} gezählt. Das verschiebt die Position in der Partitur, nicht die Noten im Projekt.
-  \item Wahrscheinlichkeit, Ratchet und Mikrodauern werden nicht exportiert und als \texttt{note-probability-not-exported} bzw. \texttt{note-ratchet-not-exported} gezählt.
-  \item \texttt{.mxl} (komprimiertes MusicXML) hat keinen Exportweg und geht nur hinein; exportiert wird immer \texttt{.musicxml}-Text.
-\end{itemize}
-
-Hier endet der Export: Yeban erzeugt keinen Notensatz und druckt nicht; für Papier die MusicXML an externe Notationssoftware geben.
 
 \paragraph{Liedtext wird nicht in MusicXML geschrieben} Weder \texttt{syllable} noch \texttt{phonemes} erreichen die Datei: exportierte \texttt{<note>}-Elemente haben kein \texttt{<lyric>}-Kind, und jede Note mit Text oder Phonemen zählt einen Verlustmarker \texttt{note-lyrics-not-exported} (\texttt{crates/yeban-midi/src/musicxml\_export.rs:344}), im Beleg summiert. Auch die Importseite ist unvollständig: der MusicXML-Leser parst kein \texttt{<lyric>}, \texttt{plan.lyrics} bleibt null und die Noten erhalten kein \texttt{syllable} --- ein Partitur-Roundtrip verliert den Text also still (Import zählt 0, ohne Verwurfsmeldung).
 

@@ -1,8 +1,6 @@
 //! **用户在界面上按的"保存工程"** —— 一个入口，两条落点（`ROAD-M4-008` 选项 (a)）。
 
-use std::cell::RefCell;
 use std::path::PathBuf;
-use std::rc::Rc;
 
 use yeban_model::ids::AssetHash;
 use yeban_model::project::YebanProjectV1;
@@ -53,7 +51,7 @@ enum ProjectSource {
     /// 调用方自有的一份工程（装箱：`YebanProjectV1` 很大，裸放会触发
     Owned(Box<YebanProjectV1>),
     /// 与活会话共享的一份工程（[`SaveRequest::new_shared`]）。
-    Shared(Rc<RefCell<YebanProjectV1>>),
+    Shared(crate::undo::SharedProject),
 }
 
 impl SaveRequest {
@@ -65,7 +63,7 @@ impl SaveRequest {
 
     /// 有目标路径、**共享活会话那一份工程**的请求（T-FIX-457）。
     #[must_use]
-    pub fn new_shared(target: PathBuf, project: Rc<RefCell<YebanProjectV1>>) -> Self {
+    pub fn new_shared(target: PathBuf, project: crate::undo::SharedProject) -> Self {
         Self {
             target: Some(target),
             project: ProjectSource::Shared(project),
@@ -76,11 +74,11 @@ impl SaveRequest {
         }
     }
 
-    /// 共享形态时拿回那一份句柄（判据用：`Rc::ptr_eq` 断言共享）。
+    /// 共享形态时拿回那一份句柄（判据用：`SharedProject::ptr_eq` 断言共享）。
     #[must_use]
-    pub fn project_shared(&self) -> Option<Rc<RefCell<YebanProjectV1>>> {
+    pub fn project_shared(&self) -> Option<crate::undo::SharedProject> {
         match &self.project {
-            ProjectSource::Shared(shared) => Some(Rc::clone(shared)),
+            ProjectSource::Shared(shared) => Some(shared.clone()),
             ProjectSource::Owned(_) => None,
         }
     }
@@ -93,10 +91,17 @@ impl SaveRequest {
         }
     }
 
-    /// ⭐ T-FIX-287：**这次保存写出的那一份工程**的副本（Logic Compare 的参考侧）。
+    /// ⭐ T-FIX-287：**这次保存写出的那一份工程**（Logic Compare 的参考侧）。
+    ///
+    /// T-FIX-2019839：移动语义——自有形态直接把装箱工程转成 `Arc`
+    /// （零拷贝），共享形态只搬快照计数；不再为保存点登记整份克隆。
+    /// 调用后请求内的工程被取走，只能在落盘完成、请求不再使用时调用。
     #[must_use]
-    pub fn project_snapshot(&self) -> YebanProjectV1 {
-        self.with_project_borrowed(Clone::clone)
+    pub fn into_saved_snapshot(self) -> std::sync::Arc<YebanProjectV1> {
+        match self.project {
+            ProjectSource::Owned(project) => std::sync::Arc::from(project),
+            ProjectSource::Shared(shared) => shared.snapshot(),
+        }
     }
 
     /// 有目标路径、且**带着提交图谱**（`history.dag` 的字节）的请求。

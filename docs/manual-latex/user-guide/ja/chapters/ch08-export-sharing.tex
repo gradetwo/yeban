@@ -99,10 +99,8 @@ GUI とコマンドラインの書き出しではメタデータタグを書か�
 \begin{itemize}
   \item \textbf{画面でのミックス全体の既定名}：別のパスを指定しない場合、名前はプロジェクト名から作られます——\texttt{/}、\texttt{\textbackslash}、\texttt{:}、\texttt{*}、\texttt{?}、\texttt{"}、\texttt{<}、\texttt{>}、\texttt{|} と制御文字はそれぞれ \texttt{-} になり、前後の空白と末尾の \texttt{.} を除きます。空になった場合は \texttt{ui-export.wav}、そうでなければ先頭 100 文字を取り、切り捨て後に末尾の \texttt{.} と空白を再び剥がして（空になれば \texttt{ui-export.wav} にフォールバック）\texttt{.wav} を付けます。既定のディレクトリは現在のプロジェクトファイルのあるディレクトリです（新しいディレクトリへの「名前を付けて保存」に追随します。環境変数 \texttt{YEBAN\_UI\_EXPORT\_WAV\_PATH} の上書きが優先します）。 同じセッションで「名前を付けて保存」や名前変更の後にダイアログを開き直すと、播種された既定パスは現在のプロジェクトのフォルダーとタイトルから再計算されます。手で編集したパスや参照で選んだパスが上書きされることはなく、パス欄を空にすると既定に戻ります。
   \item \textbf{MCP のマスター既定名}：\texttt{yeban\_render\_master} で出力パスを省略すると \texttt{<プロジェクトファイルの stem>.master.<format>} となり、プロジェクトファイルと同じフォルダに置かれます。
-  \item \textbf{対応する拡張子の全体}：書き出せる拡張子は 6 つです——\texttt{wav}、\texttt{wave}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg}（大文字小文字は区別しません）。\texttt{rf64} は書き出せません。GUI と CLI には書き出せる RF64 コンテナがなく（RF64 ヘッダーは 4 GiB 超の自動切り替えか MCP の \texttt{rf64} 形式でしか作られません）、\texttt{.rf64} の名前は書き出し前に明確に拒否され、1 バイトも書きません。それ以外の拡張子も同様です。手動指定のパスに拡張子がなければ \texttt{.wav} を補います。
-
-  \item \textbf{対応する拡張子の全体}：ファイル名の拡張子ゲートは \texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} の 7 つを通し（大文字小文字は区別しません）、それ以外は書き出し前に明確に拒否して 1 バイトも書きません。ただし \texttt{rf64} はこのゲートを通るだけで、GUI と CLI には選べる RF64 コンテナがなく、コンテナ一致検査が必ず拒否します。実際に書けるのは \texttt{wav} / \texttt{wave} / \texttt{bw64} / \texttt{flac} / \texttt{mp3} / \texttt{ogg} の 6 つです。手動指定のパスに拡張子がなければ \texttt{.wav} を補います。
-  \item \textbf{MIDI のメタデータ}：著作権メタイベントにプロジェクトの作者を書き（空なら書きません）、セクションマーカーをその位置に書き（テキストが空なら省きます）、各トラックにトラック名を付けます。並列形式では指揮トラック名がプロジェクト名になり、名前が空なら \texttt{Yeban Conductor} です。
+    \item \textbf{対応する拡張子の全体}: ファイル名の拡張子ゲートは \texttt{wav}、\texttt{wave}、\texttt{rf64}、\texttt{bw64}、\texttt{flac}、\texttt{mp3}、\texttt{ogg} の 7 つを通し（大文字小文字は区別しない）、それ以外の拡張子はレンダリング前に明示的に拒否され、1 バイトも書かれません。ただし \texttt{rf64} はこのゲートを通るだけです。GUI と CLI には選択できる RF64 コンテナがなく、コンテナ整合性チェックで必ず拒否されます（RF64 ヘッダーは 4 GiB 超過時の自動アップグレードか MCP の \texttt{rf64} 形式でのみ生じます）。実際に書き出せるのは \texttt{wav} / \texttt{wave} / \texttt{bw64} / \texttt{flac} / \texttt{mp3} / \texttt{ogg} の 6 つです。手動エクスポートのパスに拡張子がなければ \texttt{.wav} が補われます。
+\item \textbf{MIDI のメタデータ}：著作権メタイベントにプロジェクトの作者を書き（空なら書きません）、セクションマーカーをその位置に書き（テキストが空なら省きます）、各トラックにトラック名を付けます。並列形式では指揮トラック名がプロジェクト名になり、名前が空なら \texttt{Yeban Conductor} です。
   \item \textbf{MusicXML のメタデータ}：楽譜のタイトルは \texttt{work-title}（空なら書きません）、作曲者は \texttt{creator type="composer"}（プロジェクトの作者、空なら書きません）に書きます。
   \item \textbf{ADM は入口ごとに異なります}：GUI はペアを強制します。WAV では ADM データフォルダを空にし、BW64 では必ず指定します。コマンドラインには形式スイッチも ADM フォルダの引数もありません（ADM は GUI か MCP でのみ書けます）。コンテナは \texttt{--export-wav} の出力拡張子で決まります。\texttt{.wav} / \texttt{.wave} は WAV、\texttt{.bw64} は BW64（ADM ブロックなし）、\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} は各コンテナ、拡張子なしは WAV です。\texttt{.rf64} と未知の拡張子はレンダリング前に明確に拒否され、1 バイトも書かれません。MCP では \texttt{adm} を省略でき、\texttt{bw64} も ADM なしで書き出せます。その場合レシートの \texttt{admNote} が ADM ブロックを書いていないことを明示します。
 \end{itemize}
@@ -148,9 +146,7 @@ FLAC 書き出しのサンプルレート上限は 655350 Hz（合法範囲 1--6
 
 \subsection{メタデータ・BEXT・既定ファイル名}
 
-書き出しダイアログの形式は 5 種だけ（WAV、BW64、FLAC、MP3、OGG）で、ファイル名には WAV の別名として \texttt{.wave} も使えます。\texttt{.rf64} はそこになく選べるコンテナではないため、その拡張子で書くことは明確に拒否されます。MCP の \texttt{yeban\_render\_master} は 6 種の形式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}）を受け付け、\texttt{wave} はありません。マスターのサンプル形式は Pcm24 に固定です（\texttt{flac} は 24 ビット可逆になります）。プロジェクト情報フィールド自体の編集は第~\ref{ch:projects}~章「プロジェクト情報」小節で行い、下表はその書き出し先を示します。
-
-GUI が受け付ける書き込み可能な出力拡張子は 6 種です：\texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg}。\texttt{.wave} は WAV の別名です。\texttt{.rf64} はファイル名ゲートは通りますが対応するコンテナがなく、書くと明確に拒否されます。MCP の \texttt{yeban\_render\_master} は 6 種の形式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}）を受け付け、\texttt{wave} はありません。MCP の \texttt{rf64} は別の入口で、GUI の拡張子規則には縛られません。プロジェクト情報フィールド自体の編集は第~\ref{ch:projects}~章「プロジェクト情報」小節で行い、下表はその書き出し先を示します。
+エクスポートダイアログの形式は 5 つ（WAV、BW64、FLAC、MP3、OGG）で、GUI で書き出せる出力拡張子は \texttt{.wav}、\texttt{.wave}、\texttt{.bw64}、\texttt{.flac}、\texttt{.mp3}、\texttt{.ogg} の 6 つです。いずれも形式ボタンと一致しなければならず、\texttt{.wave} は WAV の別名です。\texttt{.rf64} はファイル名ゲートを通りますが、GUI と CLI に対応するコンテナがなく選択可能な形式でもないため、その拡張子は明示的に拒否されます。\texttt{.wav} のペイロードが 4 GiB を超えた場合にのみ RF64 ヘッダーになります。MCP の \texttt{yeban\_render\_master} は 6 つの形式名（\texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac}）を受け付け、\texttt{wave} はありません。マスターのサンプル形式は Pcm24 固定で（\texttt{flac} は 24 ビット可逆）、MCP の \texttt{rf64} は GUI の拡張子規則に縛られない別入口です。プロジェクト情報フィールド自体は第~\ref{ch:projects}~章の「プロジェクト情報」小節で編集します。下表はそれらの書き出し先を示します。
 
 \textbf{プロジェクト・メタデータ項目の行き先}
 
@@ -499,20 +495,9 @@ MusicXML エクスポートには GUI 入口がありません。コマンドラ
 
 レイアウトとページ分割は読み込み時に破棄されます。\texttt{print}（\texttt{new-page}/\texttt{new-system} を含む）、\texttt{defaults}/\texttt{scaling}/\texttt{page-layout}/\texttt{system-layout}/\texttt{staff-layout}、\texttt{credit} は読み込みホワイトリストになく、\texttt{measure} の \texttt{width} 属性も読まれません。これらは要素名ごとにスキップ数へ計上され（上記三つのレシートすべてで確認できます）、プロジェクトはレイアウト情報を保存せず、MusicXML 書き出しもレイアウト要素を書かないため、読み込みから書き出しへの往復で元のページ分割や版面は復元できません。印刷ページが必要なときは元の楽譜ファイルを残し、外部の記譜ソフトでレイアウトしてください。
 
+記譜の形も同様に一方向の移送で、組版は生成されません。各音符の \texttt{<duration>} は tick 数そのままで、\texttt{<type>}、付点、連音グループは生成されず、微時値や非グリッド時値はそのまま譜面に入ります。音高の綴りは常に嬰号（C、C$\sharp$、D、\ldots）で、調号に応じた異名同音の選択肢はないため、降号調も嬰号形で読まれます。重なる音符（後の音符がカーソルより前に始まる場合）はカーソルまで順延され、\texttt{overlapping-note} として数えられます。順延が変えるのは譜面上の位置だけで、プロジェクト内の音符は変わりません。
+
 テンポと拍子の採用口径は MIDI 読み込みと同じです：テンポは常に採用され（内容のあるプロジェクトでも BPM を書き換え、ファイルにない古いテンポ点は削除されます）、拍子は空のプロジェクトにのみ採用されます。内容のあるプロジェクトでは元の拍子を保ち、読み込みサマリーに \texttt{time-signature-not-adopted-non-empty-project} を記録します。
-
-\subsection{MusicXML 書き出し：クリップを譜面にする（一方向の移送、組版は生成しない）}
-
-コマンドラインは \texttt{--export-musicxml <path>}、MCP は \texttt{yeban\_export\_musicxml}。書き出しは tick と音高を運ぶだけで、記譜の組版は生成しません。
-\begin{itemize}
-  \item 各音符の \texttt{<duration>} は tick 数のままです。\texttt{<type>}・付点・連符群は生成しません。微小な値やグリッド外の値はそのまま譜面に入るため、記譜ソフトで開くと読めない値が大量に現れます。
-  \item 音高の綴りは常にシャープ形（C、C$\sharp$、D……）です。調号に応じた異名同音の綴りはなく、フラット系の調もシャープ形で読まれます。
-  \item 重なった音符（後続の音符の開始がカーソルより前）はカーソルへ繰り延べられ、\texttt{overlapping-note} として数えられます。繰り延べが変えるのは譜面上の位置で、プロジェクト内の音符は変わりません。
-  \item 確率・ラチェット・微小な長さは書き出されず、\texttt{note-probability-not-exported} と \texttt{note-ratchet-not-exported} に数えられます。
-  \item \texttt{.mxl}（圧縮 MusicXML）に書き出し経路はなく、読み込み専用です。書き出しは常に \texttt{.musicxml} テキストです。
-\end{itemize}
-
-書き出しはここまでです。夜半は組版も印刷もしません。紙の譜面が必要なら、この MusicXML を外部の記譜ソフトに渡してください。
 
 \paragraph{歌詞は MusicXML に書かれない} 音符の \texttt{syllable} も \texttt{phonemes} もファイルに届きません。書き出した \texttt{<note>} に \texttt{<lyric>} 子要素は付かず、歌詞や音素を持つ音符ごとに損失トークン \texttt{note-lyrics-not-exported} を 1 件記録し（\texttt{crates/yeban-midi/src/musicxml\_export.rs:344}）、受領書に件数をまとめます。取り込み側も不完全です。MusicXML の解析は \texttt{<lyric>} を読まず、\texttt{plan.lyrics} は常にゼロ、ノートに \texttt{syllable} も付かないため、譜面の往復では歌詞が黙って失われます（取り込み件数は 0 で、破棄としても報告されません）。
 

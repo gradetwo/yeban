@@ -193,6 +193,9 @@ yeban-sfz = { path = "crates/yeban-sfz" }
 yeban-decode = { path = "crates/yeban-decode" }
 yeban-otcp = { path = "crates/yeban-otcp" }
 yeban-render = { path = "crates/yeban-render" }
+# [T-FIX-2019866] 采样编辑（切片/人声精修/音频转 MIDI）自 yeban-app 下移的轻量 crate，
+# 只依赖 dsp+render+model，供 yeban-app（CLI）与 yeban-mcp（三工具）共用同一实现。
+yeban-sample-edit = { path = "crates/yeban-sample-edit" }
 yeban-mcp = { path = "crates/yeban-mcp" }
 yeban-app = { path = "crates/yeban-app" }
 yeban-ui-test-port = { path = "crates/yeban-ui-test-port" }

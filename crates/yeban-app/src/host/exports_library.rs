@@ -10094,7 +10094,7 @@ mod t2016583_tests {
         let session = crate::undo::UndoSession::open_from_shared(
             "<test:score-import>",
             "yeban-app",
-            Rc::clone(&project),
+            project.clone(),
             crate::host::now_ms(),
         )
         .expect("演示工程必须能建撤销会话");

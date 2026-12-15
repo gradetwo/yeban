@@ -1,8 +1,8 @@
 //! 撤销会话 —— **UI 与 MCP 共用的唯一实现** [ADR-0001 **D45**, `ARCH-OPS-001/002`, `MODEL-ISO-001`]。
 
-use std::cell::{OnceCell, Ref, RefCell};
+use std::cell::{OnceCell, Ref, RefCell, RefMut};
 use std::fmt;
-use std::ops::Deref;
+use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -11,6 +11,77 @@ use yeban_model::{
     CommitDraft, CommitGraph, EntityId, HistoryStats, Op, OpOrigin, StampedOp, UndoCursor,
     YebanProjectV1, container,
 };
+
+/// 与活会话共享的那一份工程（T-FIX-2019839）。
+///
+/// 内层是 `Arc<YebanProjectV1>`：保存入口在 UI 线程只做一次 Arc 计数
+/// 搬运拿到快照，整份深拷贝（115MB 工程实测 240ms 级）改到保存
+/// worker 里发生；快照存活期间的编辑走 `Arc::make_mut` 写时复制，
+/// 不会改到正在保存的那一份。
+#[derive(Clone, Debug)]
+pub struct SharedProject(Rc<RefCell<Arc<YebanProjectV1>>>);
+
+/// [`SharedProject::borrow`] 的只读守卫（解引用到工程本身）。
+pub struct SharedProjectRef<'a>(Ref<'a, Arc<YebanProjectV1>>);
+
+impl Deref for SharedProjectRef<'_> {
+    type Target = YebanProjectV1;
+
+    fn deref(&self) -> &YebanProjectV1 {
+        &self.0
+    }
+}
+
+/// [`SharedProject::borrow_mut`] 的可变守卫（解引用到工程本身；
+/// 有快照在外时首次可变解引用触发写时复制）。
+pub struct SharedProjectRefMut<'a>(RefMut<'a, Arc<YebanProjectV1>>);
+
+impl Deref for SharedProjectRefMut<'_> {
+    type Target = YebanProjectV1;
+
+    fn deref(&self) -> &YebanProjectV1 {
+        &self.0
+    }
+}
+
+impl DerefMut for SharedProjectRefMut<'_> {
+    fn deref_mut(&mut self) -> &mut YebanProjectV1 {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl SharedProject {
+    /// 把一份工程装进共享句柄（不复制文档）。
+    #[must_use]
+    pub fn new(project: YebanProjectV1) -> Self {
+        Self(Rc::new(RefCell::new(Arc::new(project))))
+    }
+
+    /// 只读借用当前工程。
+    #[must_use]
+    pub fn borrow(&self) -> SharedProjectRef<'_> {
+        SharedProjectRef(self.0.borrow())
+    }
+
+    /// 可变借用当前工程（写时复制见类型说明）。
+    #[must_use]
+    pub fn borrow_mut(&self) -> SharedProjectRefMut<'_> {
+        SharedProjectRefMut(self.0.borrow_mut())
+    }
+
+    /// 当前工程的共享快照：只搬 Arc 计数，不深拷贝文档。
+    /// 快照可跨线程交给保存 worker；此后编辑不影响快照内容。
+    #[must_use]
+    pub fn snapshot(&self) -> Arc<YebanProjectV1> {
+        Arc::clone(&self.0.borrow())
+    }
+
+    /// 两个句柄是否指向同一份共享工程（判据用）。
+    #[must_use]
+    pub fn ptr_eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
 
 /// 主分支名（与 `yeban-model` / `domain::MAIN_BRANCH` 同一个字面量，只此一处）。
 pub const MAIN_BRANCH: &str = "main";
@@ -816,7 +887,7 @@ fn fork_point(graph: &CommitGraph, state: &UndoState) -> Result<Option<EntityId>
 /// **界面侧**用的完整会话：工程 + 提交图谱 + 会话态 + 打开来源。
 #[derive(Clone, Debug)]
 pub struct UndoSession {
-    project: Rc<RefCell<YebanProjectV1>>,
+    project: SharedProject,
     graph: UndoGraph,
     state: UndoState,
     label: String,
@@ -830,7 +901,7 @@ impl UndoSession {
         project: YebanProjectV1,
         now_ms: u64,
     ) -> Result<Self, UndoRefusal> {
-        Self::open_from_shared(label, author, Rc::new(RefCell::new(project)), now_ms)
+        Self::open_from_shared(label, author, SharedProject::new(project), now_ms)
     }
 
     /// 打开一个工程，但**共享调用方已经持有的那一份工程文档**（⛔ 不复制）。
@@ -840,7 +911,7 @@ impl UndoSession {
     pub fn open_from_shared(
         label: impl Into<String>,
         author: &str,
-        project: Rc<RefCell<YebanProjectV1>>,
+        project: SharedProject,
         now_ms: u64,
     ) -> Result<Self, UndoRefusal> {
         let label = label.into();
@@ -863,20 +934,14 @@ impl UndoSession {
         graph: CommitGraph,
         now_ms: u64,
     ) -> Result<Self, UndoRefusal> {
-        Self::open_with_graph_from_shared(
-            label,
-            author,
-            Rc::new(RefCell::new(project)),
-            graph,
-            now_ms,
-        )
+        Self::open_with_graph_from_shared(label, author, SharedProject::new(project), graph, now_ms)
     }
 
     /// 与 [`Self::open_with_graph`] 相同，但**共享调用方已经持有的那一份工程文档**
     pub fn open_with_graph_from_shared(
         label: impl Into<String>,
         author: &str,
-        project: Rc<RefCell<YebanProjectV1>>,
+        project: SharedProject,
         graph: CommitGraph,
         now_ms: u64,
     ) -> Result<Self, UndoRefusal> {
@@ -902,14 +967,14 @@ impl UndoSession {
 
     /// 权威工程（只读借用）。
     #[must_use]
-    pub fn project(&self) -> Ref<'_, YebanProjectV1> {
+    pub fn project(&self) -> SharedProjectRef<'_> {
         self.project.borrow()
     }
 
     /// 与打开者共享的那一份工程句柄（`Rc` 计数 +1，⛔ 不复制文档）。
     #[must_use]
-    pub fn project_shared(&self) -> Rc<RefCell<YebanProjectV1>> {
-        Rc::clone(&self.project)
+    pub fn project_shared(&self) -> SharedProject {
+        self.project.clone()
     }
 
     /// 提交图谱（只读）。
@@ -985,7 +1050,7 @@ impl UndoSession {
 
     /// **判据专用**的可变工程入口：模拟"有人绕开 Ops Log 直接改了工程"，
     #[cfg(test)]
-    pub fn project_mut_for_tests(&mut self) -> std::cell::RefMut<'_, YebanProjectV1> {
+    pub fn project_mut_for_tests(&mut self) -> SharedProjectRefMut<'_> {
         self.project.borrow_mut()
     }
 }
@@ -1182,8 +1247,32 @@ thread_local! {
 
 #[cfg(test)]
 mod tests {
-    use super::UndoSession;
+    use super::{SharedProject, UndoSession};
     use yeban_model::YebanProjectV1;
+
+    /// T-FIX-2019839：保存入口拿快照只搬 Arc 计数（与会话同一份
+    /// 分配，`Arc::ptr_eq`），不整份深拷贝；快照之后的编辑走写时
+    /// 复制，不改到正在保存的那一份。
+    #[test]
+    fn shared_project_snapshot_is_arc_move_not_deep_clone() {
+        let project = YebanProjectV1 {
+            title: "before".to_owned(),
+            ..YebanProjectV1::default()
+        };
+        let shared = SharedProject::new(project);
+        let snapshot = shared.snapshot();
+        assert!(
+            std::sync::Arc::ptr_eq(&snapshot, &shared.snapshot()),
+            "快照必须是同一份 Arc 分配，保存入口不得整份克隆工程"
+        );
+        shared.borrow_mut().title = "after".to_owned();
+        assert_eq!(snapshot.title, "before", "快照后的编辑不得改到保存中的工程");
+        assert_eq!(shared.borrow().title, "after");
+        assert!(
+            !std::sync::Arc::ptr_eq(&snapshot, &shared.snapshot()),
+            "写时复制后会话应持有新分配"
+        );
+    }
 
     /// T-FIX-2016755：裸 label 打开时根提交只带一个动词 `open`。
     /// 调用方（应用内打开 / 启动直开 / CLI）一律传裸来源，

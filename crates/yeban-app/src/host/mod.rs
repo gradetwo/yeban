@@ -29,7 +29,9 @@ use crate::ui::{
     BrowserItemData, ImeState, MainWindow, MarkerListItem, SfzLoadDetailRow as UiSfzLoadDetailRow,
     TextureMode, ThemeState, Tokens, YebanTheme,
 };
-use crate::undo::{ActionOutcome, DiagnosticsExport, DiagnosticsExportSink, UiAction, UndoPort};
+use crate::undo::{
+    ActionOutcome, DiagnosticsExport, DiagnosticsExportSink, SharedProject, UiAction, UndoPort,
+};
 
 macro_rules! try_upgrade_ui {
     ($weak:expr) => {
@@ -115,16 +117,16 @@ pub struct SaveStatus {
     /// 保存目标（`None` = 这个会话没有磁盘对应物，保存会从此如实报错）。
     pub target: Option<std::path::PathBuf>,
     /// 与活会话共享的那一份工程（只在没有活会话可读、且没有控制面权威时被
-    pub project: Rc<RefCell<YebanProjectV1>>,
+    pub project: SharedProject,
 }
 
 /// 换工程后重接保存 / 走带 / 按键用的共享工程句柄（`main.rs` 的 `make_after`
 pub fn shared_project_for_session(
     port: &Rc<UndoPort>,
     fallback_project: &YebanProjectV1,
-) -> Rc<RefCell<YebanProjectV1>> {
+) -> SharedProject {
     port.project_shared()
-        .unwrap_or_else(|| Rc::new(RefCell::new(fallback_project.clone())))
+        .unwrap_or_else(|| SharedProject::new(fallback_project.clone()))
 }
 
 /// `[string]` 属性 ← `&[String]`。

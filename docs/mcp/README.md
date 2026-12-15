@@ -12,7 +12,7 @@
 工具在哪种形态可用、被哪个 feature 门控，见
 [`docs/tool-availability.md`](../tool-availability.md)。
 
-## 注册表里的 57 个名字 = 53 个 `yeban_*` + 其余非前缀名
+## 注册表里的 60 个名字 = 53 个 `yeban_*` + 其余非前缀名
 
 `TOOL_COUNT` 以 `tools.rs` 的三个 `*_TOOL_COUNT` 常量现读为准（⛔ 别信手抄数字）。
 伶人 SVS 与整曲总览 / 快照对比用规格名（`synthesize_singing`、`svs_job`、
@@ -84,6 +84,9 @@
 | [`svs_job`](tools/svs_job.md) | `MCP-TOOL-EXT-SVS-JOB` | `app:admin` | `project-state` | 查 SVS 任务状态、取音频与回执（`want` 缺省 `status`）。`audio` 按 `part` + `take` 取单份 wav（不混音；失败或未完成 ⇒ `IO_ERROR`），给 `trackId` 时按 `yeban_import_audio` 落轨（`license` 必填且须在白名单），否则只返暂存路径。SoulX 按乐谱时钟贴轨（偏差 >100 ms 记入 `deviationWarnings`），VocalRender 按实测起点贴。 |
 | [`get_song_overview`](tools/get_song_overview.md) | `MCP-TOOL-EXT-SONG-OVERVIEW` | `app:admin` | `read-only` | 只读返回整曲总览列式 JSON（或 `format:"html"` 单文件报告）与异常诊断摘要，字段见 outputSchema。`resolution` 缺省 `"bar"`（可选 `"beat"`），同会话同参数走缓存；需活跃工程与 provider（未注入 ⇒ `CONFLICT` + `providerUnavailable`），`scoreOnly:true` 仅分析谱面、不要求 provider。工具名不带 `yeban_` 前缀。 |
 | [`compare_song_snapshots`](tools/compare_song_snapshots.md) | `MCP-TOOL-EXT-COMPARE-SNAPSHOT` | `app:admin` | `read-only` | 返回两版 Songmap 快照的 A/B Diff: 逐小节差值 (Δ = B − A, 小数口径与 `get_song_overview` 同) + 新增/删除小节 + 异常与重复条目的增减 + 结构摘要变化。快照 = `get_song_overview` 的 `data` 原样: 先取修改前快照 A, 改谱后再取当前版 B, 两份原样传进来。只比小节级: 任一快照含拍级行 ⇒ `INVALID_PARAMETER_RANGE` (`reason:"snapshotMismatch"`) |
+| [`slice_audio`](tools/slice_audio.md) | `MCP-TOOL-EXT-SLICE-AUDIO` | `app:admin` | `disk` | 把一段 WAV 按 onset（或显式 cuts 切点）切成采样器切片 WAV + SFZ（2019866）：与 CLI --slice-audio 同一实现（yeban-sample-edit），变形 transform 词表 none\|tape:<0.25..=4>\|shift:<-1200..=1200>\|stretch:<0.25..=4>，根音 baseKey 缺省 60 逐片 +1；坏输入响亮报错、不留部分产物。工具名不带 yeban_ 前缀。 |
+| [`polish_vocal`](tools/polish_vocal.md) | `MCP-TOOL-EXT-POLISH-VOCAL` | `app:admin` | `disk` | 人声精修（2019866）：读 WAV 混单声道，依次噪声门清理、气口检测、逐音符 EQ，写 32 位浮点 WAV；与 GUI 人声管线同一实现（yeban-sample-edit::polish_vocal_mono）。工具名不带 yeban_ 前缀。 |
+| [`audio_to_midi`](tools/audio_to_midi.md) | `MCP-TOOL-EXT-AUDIO-TO-MIDI` | `app:admin` | `read-only` | 音频转 MIDI 音符表（只读，2019866）：读 WAV 混单声道，按粗 onset 逐段提取基频/起止/力度，返回 960 PPQ 量化音符（startTick/durationTicks/pitch/velocity/confidence）；不写文件、不改工程。工具名不带 yeban_ 前缀。 |
 
 ## 公共参数（逐工具都广播）
 

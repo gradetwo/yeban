@@ -418,7 +418,7 @@ impl LiveAdminSurface {
         host::wire_transport(
             &self.window,
             Rc::clone(&self.engine),
-            Some(Rc::new(RefCell::new(project.clone()))),
+            Some(crate::undo::SharedProject::new(project.clone())),
             self.undo.clone(),
         );
         if self.engine.borrow().has_engine() {
@@ -1506,12 +1506,12 @@ pub fn build_live_ui_with(
     host::wire_drum_gen_dialog(&window, options.undo.clone());
     host::wire_sound_library_dialog(&window);
     host::wire_export_wav_browse(&window, std::rc::Rc::new(yeban_app::file_picker::NoPicker));
-    let project_rc = Rc::new(RefCell::new(project.clone()));
+    let project_rc = crate::undo::SharedProject::new(project.clone());
     host::wire_save(
         &window,
         host::SaveStatus {
             target: options.save_path.clone(),
-            project: Rc::clone(&project_rc),
+            project: project_rc.clone(),
         },
         options.undo.clone(),
         std::rc::Rc::new(yeban_app::file_picker::NoPicker),
@@ -1521,7 +1521,7 @@ pub fn build_live_ui_with(
     host::wire_transport(
         &window,
         Rc::clone(&engine),
-        Some(Rc::clone(&project_rc)),
+        Some(project_rc.clone()),
         options.undo.clone(),
     );
     host::wire_audition_toggle(&window, Rc::clone(&engine), options.proposal_source.clone());

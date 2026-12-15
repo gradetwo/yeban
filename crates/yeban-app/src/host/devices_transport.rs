@@ -3754,7 +3754,7 @@ pub const fn playback_end_reached(position_ticks: u64, content_end_tick: u64) ->
 pub fn wire_transport(
     ui: &MainWindow,
     engine: Rc<RefCell<EngineHost>>,
-    project: Option<Rc<RefCell<YebanProjectV1>>>,
+    project: Option<SharedProject>,
     undo: Option<Rc<UndoPort>>,
 ) {
     let _ = wire_transport_with_wiring(ui, engine, project, undo, None);
@@ -3764,7 +3764,7 @@ pub fn wire_transport(
 pub fn wire_transport_with_record(
     ui: &MainWindow,
     engine: Rc<RefCell<EngineHost>>,
-    project: Option<Rc<RefCell<YebanProjectV1>>>,
+    project: Option<SharedProject>,
     undo: Option<Rc<UndoPort>>,
     wiring: RecordWiring,
 ) -> Rc<RefCell<crate::record_wav::Recorder>> {
@@ -3788,7 +3788,7 @@ pub struct RecordWiring {
 pub(super) fn wire_transport_with_wiring(
     ui: &MainWindow,
     engine: Rc<RefCell<EngineHost>>,
-    project: Option<Rc<RefCell<YebanProjectV1>>>,
+    project: Option<SharedProject>,
     undo: Option<Rc<UndoPort>>,
     wiring: Option<RecordWiring>,
 ) -> Rc<RefCell<crate::record_wav::Recorder>> {
@@ -3867,7 +3867,7 @@ pub(super) fn wire_transport_with_wiring(
     }
     wire_timecode_commit(ui, Rc::clone(&engine), project.clone());
 
-    let live_plugin_project = project.as_ref().map(Rc::clone);
+    let live_plugin_project = project.as_ref().cloned();
     let toggle = Rc::clone(&engine);
     let toggle_ui = slint::ComponentHandle::as_weak(ui);
     let toggle_head = Rc::clone(&head_stop);
@@ -3997,7 +3997,7 @@ pub(super) fn wire_transport_with_wiring(
         ui.set_metronome_volume(i32::from(project.borrow().transport.metronome_volume));
     }
     let metronome_engine = Rc::clone(&engine);
-    let metronome_project = project.as_ref().map(Rc::clone);
+    let metronome_project = project.as_ref().cloned();
     let metronome_undo = undo.clone();
     let metronome_ui = slint::ComponentHandle::as_weak(ui);
     ui.on_toggle_metronome(move || {
@@ -4410,7 +4410,7 @@ pub fn finish_recording_before_exit(ui: &MainWindow) -> bool {
 /// ⭐⭐ **录音键的接线**（任务单 `#88`）：把"按下去"这件事接到**可注入的源工厂**上。
 pub fn wire_record(
     ui: &MainWindow,
-    project: Option<Rc<RefCell<YebanProjectV1>>>,
+    project: Option<SharedProject>,
     undo: Option<Rc<UndoPort>>,
     plan: crate::record_wav::RecordPlan,
     factory: Rc<dyn crate::record_device::InputSourceFactory>,
@@ -4422,7 +4422,7 @@ pub fn wire_record(
 /// [`wire_record`] 的**播放头形态**（任务单 `#134`；T-FIX-239 改了起点的语义）。
 pub fn wire_record_at(
     ui: &MainWindow,
-    project: Option<Rc<RefCell<YebanProjectV1>>>,
+    project: Option<SharedProject>,
     undo: Option<Rc<UndoPort>>,
     plan: crate::record_wav::RecordPlan,
     factory: Rc<dyn crate::record_device::InputSourceFactory>,
@@ -4654,7 +4654,7 @@ pub(super) fn sync_input_monitor_view(ui: &MainWindow, engine: &Rc<RefCell<Engin
 pub(super) struct RecordControl {
     pub(super) recorder: Rc<RefCell<crate::record_wav::Recorder>>,
     pub(super) ui: slint::Weak<MainWindow>,
-    pub(super) project: Option<Rc<RefCell<YebanProjectV1>>>,
+    pub(super) project: Option<SharedProject>,
     pub(super) undo: Option<Rc<UndoPort>>,
     pub(super) plan: crate::record_wav::RecordPlan,
     /// ⭐ T-FIX-2003599：**本次 take 的采样率**（起录时从当前工程现读）。
@@ -6051,7 +6051,7 @@ pub(super) fn resolve_target_from(
 /// 建录音器 ＋ 注册录音键；返回录音器句柄（判据读借用状态）与控制端口（走带停止也要用）。
 pub(super) fn install_record_control(
     ui: &MainWindow,
-    project: Option<Rc<RefCell<YebanProjectV1>>>,
+    project: Option<SharedProject>,
     undo: Option<Rc<UndoPort>>,
     wiring: RecordWiring,
     engine: Option<Rc<RefCell<EngineHost>>>,
@@ -6483,18 +6483,21 @@ pub const AUDITION_DEFAULT_PROPOSAL_TITLE: &str = "上次保存的工程";
 
 thread_local! {
     /// ⭐ T-FIX-287：**上次保存那一刻**的工程副本（Logic Compare 口径的参考侧）。
-    pub(super) static SAVED_PROJECT_SNAPSHOT: RefCell<Option<yeban_model::project::YebanProjectV1>> =
+    pub(super) static SAVED_PROJECT_SNAPSHOT: RefCell<
+        Option<std::sync::Arc<yeban_model::project::YebanProjectV1>>,
+    > =
         const { RefCell::new(None) };
 }
 
-/// 记下"上次保存/打开时"的工程副本（T-FIX-287）。
-pub fn remember_saved_project(project: &yeban_model::project::YebanProjectV1) {
-    SAVED_PROJECT_SNAPSHOT.with(|slot| *slot.borrow_mut() = Some(project.clone()));
+/// 记下"上次保存/打开时"的工程快照（T-FIX-287）。
+/// T-FIX-2019839：移动语义收 `Arc`，登记不再整份克隆工程。
+pub fn remember_saved_project(project: std::sync::Arc<yeban_model::project::YebanProjectV1>) {
+    SAVED_PROJECT_SNAPSHOT.with(|slot| *slot.borrow_mut() = Some(project));
 }
 
 /// 读回保存点副本（判据与 [`default_proposal_for`] 共用；⛔ 不就地改）。
 #[must_use]
-pub fn saved_project_snapshot() -> Option<yeban_model::project::YebanProjectV1> {
+pub fn saved_project_snapshot() -> Option<std::sync::Arc<yeban_model::project::YebanProjectV1>> {
     SAVED_PROJECT_SNAPSHOT.with(|slot| slot.borrow().clone())
 }
 
@@ -6518,7 +6521,7 @@ pub enum DefaultProposal {
 #[must_use]
 pub fn default_proposal_for(main: &yeban_model::project::YebanProjectV1) -> DefaultProposal {
     let saved = some_or_return!(saved_project_snapshot(), DefaultProposal::NoSavedState);
-    if *main == saved {
+    if *main == *saved {
         DefaultProposal::SameAsSaved
     } else {
         DefaultProposal::Ready
@@ -6588,7 +6591,7 @@ fn resolve_audition_projects(
                 );
                 return None;
             };
-            Some((main, saved, crate::tr!("上次保存的工程")))
+            Some((main, (*saved).clone(), crate::tr!("上次保存的工程")))
         }
         crate::proposals::AuditionBranchSource::Fault(reason) => {
             apply_audition_toast(
@@ -8309,7 +8312,7 @@ pub fn wire_bpm_commit(ui: &MainWindow, port: &Rc<UndoPort>) {
 pub fn wire_timecode_commit(
     ui: &MainWindow,
     engine: Rc<RefCell<EngineHost>>,
-    project: Option<Rc<RefCell<YebanProjectV1>>>,
+    project: Option<SharedProject>,
 ) {
     let weak = ui.as_weak();
     let commit_engine = Rc::clone(&engine);
@@ -8446,7 +8449,7 @@ pub fn wire_keys(
     context: Rc<RefCell<InputContext>>,
     undo: Option<Rc<UndoPort>>,
     engine: Option<Rc<RefCell<EngineHost>>>,
-    project: Option<Rc<RefCell<YebanProjectV1>>>,
+    project: Option<SharedProject>,
 ) {
     let weak = slint::ComponentHandle::as_weak(ui);
     let track_header_focus_context = Rc::clone(&context);

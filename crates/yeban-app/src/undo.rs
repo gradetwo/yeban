@@ -7,7 +7,6 @@ pub mod undo_session;
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use yeban_model::{AssetHash, CommitGraph, EntityId, Op, OpOrigin, YebanProjectV1};
@@ -21,7 +20,8 @@ use yeban_mcp::domain::{HostAction, HostOutcome};
 use crate::mcp_mount::ProjectAuthorityHandle;
 
 pub use undo_session::{
-    CommitRequest, UndoDisplay, UndoRefusal, UndoSession, UndoState, project_fingerprint,
+    CommitRequest, SharedProject, UndoDisplay, UndoRefusal, UndoSession, UndoState,
+    project_fingerprint,
 };
 
 /// 打开一个撤销会话（GUI 装配与服务端测试装配共用这一条，`ADR-0057` A）。
@@ -30,7 +30,7 @@ pub fn open_undo_session(
     loaded: &mut cli::Loaded,
     now_ms: u64,
 ) -> Result<UndoSession, cli::CliError> {
-    let project = Rc::new(RefCell::new(std::mem::take(&mut loaded.archive.project)));
+    let project = SharedProject::new(std::mem::take(&mut loaded.archive.project));
     session_from_archive(source, project, &loaded.archive.history_dag, now_ms)
         .map_err(|detail| cli::CliError::Ui { detail })
 }
@@ -224,7 +224,7 @@ impl UiActionRecord {
 /// 从**已读出的归档**开一份撤销会话（`src/main.rs` 的 `run_gui` 与 `src/ui_mcp_serve.rs`
 pub fn session_from_archive(
     source: &str,
-    project: Rc<RefCell<YebanProjectV1>>,
+    project: SharedProject,
     history_dag: &[u8],
     now_ms: u64,
 ) -> Result<UndoSession, String> {
@@ -560,7 +560,7 @@ impl UndoPort {
         now_ms: u64,
     ) -> Result<(), String> {
         let label = label.into();
-        let shared = Rc::new(RefCell::new(project));
+        let shared = SharedProject::new(project);
         let session = session_from_archive(&label, shared, history_dag, now_ms)?;
         let mut backend = self.session.borrow_mut();
         #[cfg(feature = "in-process-mcp")]
@@ -601,9 +601,21 @@ impl UndoPort {
         }
     }
 
-    /// 与会话共享的那一份工程句柄（`Rc` 计数 +1，⛔ 不复制文档）。
+    /// 当前工程的共享快照（T-FIX-2019839）：本地后端只搬 Arc 计数，
+    /// 权威后端把已取到的所有权工程装箱成 Arc；都不在调用线程深拷贝
+    /// 之外再复制一份。无活跃工程时 `None`。
     #[must_use]
-    pub fn project_shared(&self) -> Option<Rc<RefCell<YebanProjectV1>>> {
+    pub fn project_snapshot_arc(&self) -> Option<Arc<YebanProjectV1>> {
+        match &*self.session.borrow() {
+            UndoBackend::Local(session) => Some(session.project_shared().snapshot()),
+            #[cfg(feature = "in-process-mcp")]
+            UndoBackend::Authority(authority) => authority.project().map(Arc::new),
+        }
+    }
+
+    /// 与会话共享的那一份工程句柄（句柄计数 +1，⛔ 不复制文档）。
+    #[must_use]
+    pub fn project_shared(&self) -> Option<SharedProject> {
         match &*self.session.borrow() {
             UndoBackend::Local(session) => Some(session.project_shared()),
             #[cfg(feature = "in-process-mcp")]

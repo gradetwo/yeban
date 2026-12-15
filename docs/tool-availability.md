@@ -4,7 +4,7 @@
 哪些工具还依赖**宿主注入的 provider**。每条都给出代码出处，与代码不一致时以代码为准。
 
 工具注册表的唯一事实源是 `crates/yeban-mcp/src/tools.rs` 的 `TOOLS`
-（现读：`TOOL_COUNT = 57` ＝ `DOCUMENTED_TOOL_COUNT 10` ＋ `EXTENSION_TOOL_COUNT 47`；
+（现读：`TOOL_COUNT = 60` ＝ `DOCUMENTED_TOOL_COUNT 10` ＋ `EXTENSION_TOOL_COUNT 50`；
 ⛔ 不要引用任何文档里手抄的旧数字，工具数以这三个常量与注册表为准）。
 
 ---
@@ -46,11 +46,11 @@
 正确做法是先在本会话跑第 1 步（或整条流程照搬）。
 ```
 
-### 1.2 扩展工具清单（47 个）
+### 1.2 扩展工具清单（50 个）
 
-除 §7.2 规范表格的 10 个工具外，注册表另有 47 个扩展工具
+除 §7.2 规范表格的 10 个工具外，注册表另有 50 个扩展工具
 （规范 ID 前缀 `MCP-TOOL-EXT-*`）。唯一事实源是 `crates/yeban-mcp/src/tools.rs`
-的 `TOOLS`（`EXTENSION_TOOL_COUNT = 47`）；下表是该注册表的快照，只列名称，
+的 `TOOLS`（`EXTENSION_TOOL_COUNT = 50`）；下表是该注册表的快照，只列名称，
 各工具的参数与行为契约以 `tools.rs` 与 `schemas/mcp-tools.schema.json` 为准，
 与代码不一致时以代码为准。
 
@@ -79,7 +79,8 @@
 | `MCP-TOOL-EXT-EXPORT-ALS` | `yeban_export_als` | `MCP-TOOL-EXT-RENDER-MASTER-START` | `yeban_render_master_start` |
 | `MCP-TOOL-EXT-RENDER-MASTER-STATUS` | `yeban_render_master_status` | `MCP-TOOL-EXT-FREEZE-TRACK` | `yeban_freeze_track` |
 | `MCP-TOOL-EXT-UNFREEZE-TRACK` | `yeban_unfreeze_track` | `MCP-TOOL-EXT-CLEANUP-UNUSED-ASSETS` | `yeban_cleanup_unused_assets` |
-| `MCP-TOOL-EXT-IMPORT-BEATS` | `yeban_import_beats` | | |
+| `MCP-TOOL-EXT-IMPORT-BEATS` | `yeban_import_beats` | `MCP-TOOL-EXT-SLICE-AUDIO` | `slice_audio` |
+| `MCP-TOOL-EXT-POLISH-VOCAL` | `polish_vocal` | `MCP-TOOL-EXT-AUDIO-TO-MIDI` | `audio_to_midi` |
 
 ### 1.3 §7.2 规范十工具的逐工具说明落点（补齐此前无参数说明的 5 个）
 
@@ -176,7 +177,7 @@
 
 | CLI 开关 | 做什么 | MCP 对应 | feature 门 |
 | :--- | :--- | :--- | :--- |
-| `--export-wav` | 母带音频导出（`export_wav.rs`，后缀决定 `.wav`/`.mp3`/`.ogg`） | `yeban_render_master`（同一渲染口径；`format` 白名单五种 `wav`/`rf64`/`bw64`/`mp3`/`ogg`；母带缺省 24-bit） | 无（常开） |
+| `--export-wav` | 母带音频导出（`export_wav.rs`，后缀门放行七个 `wav`/`wave`/`rf64`/`bw64`/`flac`/`mp3`/`ogg`，真可写六个——`rf64` 过门后无容器被拒） | `yeban_render_master`（同一渲染口径；`format` 白名单六种 `wav`/`rf64`/`bw64`/`mp3`/`ogg`/`flac`；母带缺省 24-bit） | 无（常开） |
 | `--export-midi` | SMF 导出（字节由 `yeban-render` 编码器产出，app 只做薄封装） | `yeban_export_midi`（响应契约 `{encoding:"base64", content, bytes, sha256}`） | 无（常开） |
 | `--export-musicxml` | MusicXML 导出（每条实际有音符的 MIDI 轨一个部件，960 PPQ；仅跳过静音摆放，循环摆放只导出第一遍；拒绝覆盖已存在目标，原子落盘） | `yeban_export_musicxml` | 无（常开） |
 | `--export-elements` / `--dump-elements` | 无头元素树导出 | 无对应工具（UI 内省面） | 无（常开） |
@@ -185,7 +186,7 @@
 | `--export-stems` | 分轨导出；后端与工具同一份（`stems::export` / `stems::write`），值是输出目录（不存在时写盘时创建） | `yeban_export_stems` | `in-process-mcp`（缺省开） |
 | `--apply-ops` | 批量执行 ops 文件；文件格式就是 `yeban_edit_notes` 的实参对象，执行管线（`parse_ops` / `compile` / 提交）住在 `yeban-mcp`；`--dry-run` 是它的修饰器 | `yeban_edit_notes` | `in-process-mcp`（缺省开） |
 | `--edit-samples` | 采样库批处理编辑（`sample_editor.rs`） | 无对应工具 | 无（常开） |
-| `--slice-audio` | 音频切片批处理（`audio_slicer.rs`；`tape` 变速变调 / `shift` 移调时长不变 / `stretch` 拉伸音高不变） | 无对应工具 | 无（常开） |
+| `--slice-audio` | 音频切片批处理（实现住 `yeban-sample-edit`，app 经 `pub use` 再导出；`tape` 变速变调 / `shift` 移调时长不变 / `stretch` 拉伸音高不变） | `slice_audio`（同一份 `yeban-sample-edit` 实现，T-FIX-2019866） | 无（常开） |
 | `--export-lyrics` | 歌词时间轴与已摆放音符音节汇聚导出成 LRC（纯模型数据 `YebanProjectV1::lyrics` 与已摆放音符 `syllable` ⇒ LRC 文本，**不经过 MCP**） | 无对应工具 | 无（常开；明确不需要 `in-process-mcp`） |
 | `--export-als` | Ableton `.als` 导出 | `yeban_export_als`（同一份 `yeban-render::als` 映射；回执含 `losses` / `durabilityWarning`） | `experimental-als-export`（缺省关；MCP 侧同名转发） |
 | `--export-logic` | Logic Pro `.logicx` 导出 | `yeban_export_logic`（同一份 `yeban-render::logic` 映射；回执含 `losses` / `durabilityWarnings`） | `experimental-logic-export`（缺省关；MCP 侧同名转发） |

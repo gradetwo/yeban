@@ -61,6 +61,17 @@
 ③ 被检查的清单里**真的**还有这条声明（否则 `resolve_hits` 判它陈旧，exit=1）。
 任一方向断掉，这条例外都**不能再放行任何东西**。于是例外既不能悄悄扩大（加 `*`、加正则、
 换 crate、挪到射程外），也不能在违规被修好之后悄悄留下 —— 它必须与它所记录的违规同生共死。
+## 已登记载体边（SANCTIONED CARRIER）—— T-FIX-2019866
+
+`slice_audio` / `polish_vocal` / `audio_to_midi` 三工具的实现原住 `yeban-app`
+（`audio_slicer.rs`），MCP 反向依赖 app 成环、直达 `yeban-dsp`/`yeban-render`
+又在黑名单内。管理侧裁决的落点是**下沉**：新开轻量 crate `yeban-sample-edit`
+（只依赖 `yeban-dsp` + `yeban-render` + `yeban-model`）整体承接实现，
+`yeban-app` 经 `pub use` 再导出保持 CLI 调用点不变，`yeban-mcp` 只依赖
+`yeban-sample-edit` 这一条新边。黑名单与例外表**不变**；本守卫机械核对
+载体清单的 `yeban-*` 直接依赖不超出登记集合、且 MCP 清单里这条边真实存在
+（边消失而登记留下 ⇒ 红，同例外陈旧口径）。
+
 刻意**不**在例外里记录行号：行号引用在本仓反复腐烂（见 `check_feature_alignment.py` 判据 6），
 而依赖名是稳定的键；当前行号由守卫每次运行**现场打印**，既精确又不会腐烂。
 """
@@ -88,6 +99,12 @@ FORBIDDEN = (
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 MANIFEST = pathlib.Path("crates/yeban-mcp/Cargo.toml")
+
+#: T-FIX-2019866 已登记载体边：`yeban-mcp -> yeban-sample-edit -> {…}`。
+#: 载体自己的 `yeban-*` 直接依赖只许是这三条；多出任何一条 ⇒ 红。
+CARRIER_MANIFEST = pathlib.Path("crates/yeban-sample-edit/Cargo.toml")
+CARRIER = "yeban-sample-edit"
+CARRIER_ALLOWED = ("yeban-dsp", "yeban-render", "yeban-model")
 
 
 # ---------------------------------------------------------------------------
@@ -516,6 +533,50 @@ def check(path: pathlib.Path, crate: str | None = None, exceptions=None) -> int:
 
     if failed:
         return 1
+
+    # ⑥ 已登记载体边（T-FIX-2019866）：只在检查真清单时核对载体清单。
+    if crate == "yeban-mcp" and path == REPO / MANIFEST:
+        declared = {key for _ln, key, _pkg, _sec in declarations}
+        if CARRIER not in declared:
+            print(
+                f"[FAIL] 已登记载体边陈旧：{_rel(path)} 里已无 {CARRIER} 声明，"
+                "请在同一次改动里删掉本登记",
+                file=sys.stderr,
+            )
+            return 1
+        carrier_path = REPO / CARRIER_MANIFEST
+        if not carrier_path.is_file():
+            print(f"[FAIL] 找不到载体清单 {carrier_path}", file=sys.stderr)
+            return 1
+        carrier_decls, carrier_unjudged, _sections = scan_dependencies(
+            carrier_path.read_text(encoding="utf-8")
+        )
+        if carrier_unjudged:
+            for lineno, raw in carrier_unjudged:
+                print(
+                    f"[FAIL] {_rel(carrier_path)}:{lineno} 读不出依赖名: {raw}",
+                    file=sys.stderr,
+                )
+            return 1
+        extra = sorted(
+            {
+                name
+                for _ln, key, package, _sec in carrier_decls
+                for name in {key, package}
+                if name and name.startswith("yeban-") and name not in CARRIER_ALLOWED
+            }
+        )
+        if extra:
+            print(
+                f"[FAIL] 载体 {CARRIER} 的 yeban-* 直接依赖超出登记集合 "
+                f"{list(CARRIER_ALLOWED)}：{extra}",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"[ok] 已登记载体边 yeban-mcp -> {CARRIER} -> {list(CARRIER_ALLOWED)}"
+            "（T-FIX-2019866；黑名单与例外表不变）"
+        )
 
     detail = ""
     if renamed:
