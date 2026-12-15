@@ -300,9 +300,8 @@ canonical form; to check the canonical spelling, use this chapter or the policy
 table source. Menu items display the key hint only and register no accelerator:
 \texttt{MenuItem} carries no \texttt{shortcut:}, so every key runs through the
 one global handler and a binding never fires twice, once from the menu and once
-from the window. The hint
-surfaces below are the exceptions: the status-bar hint string keeps the
-canonical form, while command-palette shortcut chips are already folded.
+from the window. Command-palette shortcut chips are already folded; the status-bar hint
+string contains no \texttt{Cmd/Ctrl+} item, so it has no canonical form to fold.
 
 Keyboard bindings, MIDI learn, and macro rebinding are three different things.
 Keyboard bindings are compile-time constants with no rebinding entry point
@@ -321,11 +320,9 @@ same and reset to the new target's default depth when it differs); a macro is
 a parameter macro, not a key binding and not macro command recording.
 
 Hint surfaces, registered: the status bar carries a fixed shortcut hint
-string (accessibility id \texttt{status-bar-shortcut-tip}) listing, in order,
-Space play/pause, Tab move focus (Arrangement view), F5/F6 switch view, 1--5
-tools, [ ] A/B blind audition, zoom \texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} and
-\texttt{- / Cmd/Ctrl+-}, and Shift+Z, whose UI literal stays English: \textit{Fit Arrangement (Shift+Z)}; the zoom item keeps the
-canonical \texttt{Cmd/Ctrl+} form and is not platform-folded. After saving a
+string (accessibility id \texttt{status-bar-shortcut-tip}) reading Space
+play/pause, 1--5 tools, and shortcut cheat-sheet in the Help menu, matching
+the UI literal; the string contains no \texttt{Cmd/Ctrl+} item. After saving a
 project, that spot temporarily shows the save result instead and the hint
 string is hidden. In the Arrangement view the status bar adds a marquee hint
 (\texttt{status-bar-marquee-hint}): Shift adds to the selection, Cmd/Ctrl subtracts. Each command-palette row carries a category chip on its right; commands
@@ -350,8 +347,9 @@ A note on the printout's third column (``text input + IME composition''): it is 
 \screenshot{ch09-shortcuts-panel}{The Help $\to$ Keyboard Shortcuts panel showing three columns: keys (with canonical form), actions, and implementation status (empty in this release)}
 
 \subsection{Focus traversal inside dialogs}
-While a dialog is open, Tab moves focus between its controls, Shift+Tab moves
-in reverse, and Esc closes the dialog without saving. In the Humanize dialog,
+Dialog keyboard behaviour is not uniform; do not assume every dialog has
+Tab/Shift+Tab/Esc: see the grouping in the summary below (Tab-trap-and-Esc
+group, Esc-only group, and neither group). In the Humanize dialog,
 Tab is intercepted by its FocusScope, and Shift+Tab traverses the controls in
 reverse order.
 
@@ -370,13 +368,13 @@ reverse order.
 
 \subsection{Accessibility and keyboard navigation}
 
-Screen-reader coverage, registered: most interactive controls carry an accessibility role (\texttt{accessible-role}, such as button, slider, text-input, switch, tab, list-item) and an accessibility label (\texttt{accessible-label}), and most button-like controls also expose a default action (\texttt{accessible-action-default}) equivalent to clicking; slider-like controls additionally expose the current value, minimum, maximum and step. A direct set-value entry exists only on some sliders: knobs, channel-strip/master/selected-track faders, pan readouts, the ruler and piano-roll playhead (seek by bar), and piano-roll velocity bars; other controls have no set-value and can only be driven by their default or step actions. Long descriptions (\texttt{accessible-description}) are almost entirely absent: there is exactly one in the whole interface (primary/secondary selection on arrangement blocks), so a screen reader receives role, label and value, with no per-control long explanation to rely on.
+Screen-reader coverage, registered: most interactive controls carry an accessibility role (\texttt{accessible-role}, such as button, slider, text-input, switch, tab, list-item) and an accessibility label (\texttt{accessible-label}), and most button-like controls also expose a default action (\texttt{accessible-action-default}) equivalent to clicking; slider-like controls additionally expose the current value, minimum, maximum and step. A direct set-value entry exists only on some sliders: knobs, channel-strip/master/selected-track faders, pan readouts, the ruler and piano-roll playhead (seek by bar), piano-roll velocity bars, and the arrangement horizontal zoom; other controls have no set-value and can only be driven by their default or step actions. Long descriptions (\texttt{accessible-description}) are almost entirely absent: there is exactly one in the whole interface (primary/secondary selection on arrangement blocks), so a screen reader receives role, label and value, with no per-control long explanation to rely on.
 
 The three-state Tab model, stated plainly (focus classes in \texttt{Focus} in \texttt{input.rs}): (1) with the main canvas focused, Tab switches between the Session and Arrangement views and Shift+Tab opens the Device Rack (same as F9); (2) with a text input focused and no IME composition in progress, Tab and Shift+Tab move focus forward and backward between fields, while during IME composition the key is swallowed whole (see ``The IME exception''); (3) with any other control focused (fader, knob, label and the like), a bare Tab is handed to the focus system and does not switch view, but Shift+Tab still opens the Device Rack and is not reverse traversal. The main window has no Tab order that walks every control one by one.
 
 Keyboard stepping for knobs and faders (click the control first to focus it): one knob step is 1\% of its range (range/100); ↑/→ adds a step, ↓/← subtracts one, PageUp/PageDown add or subtract ten steps (10\% of the range), Home goes to the minimum, End to the maximum, and Enter or Space commits the current value. A fader accepts only ↑/↓ (0.1 dB per step) and PageUp/PageDown (1.0 dB per step); it has no ←/→ stepping and no Home/End jump to the ends. Fader stepping and clamping terms are in Chapter~\ref{ch:mixer-overview}.
 
-Dialog keyboard behaviour is not uniform; do not assume every dialog behaves alike. Some modal dialogs carry their own Tab focus trap (Tab/Shift+Tab cycle inside the dialog) and close with Esc, such as Humanize, audio settings, export and the sound library; others only close with Esc and have no Tab trap, such as phase alignment, OTCP and the drum-pattern dialog; help, the preset library and the plugin panel have no dialog-local Tab trap or Esc handling of their own, so their keyboard close path is whatever their buttons and the global shortcuts provide.
+Dialog keyboard behaviour is not uniform; do not assume every dialog behaves alike. Some modal dialogs carry their own Tab focus trap (Tab/Shift+Tab cycle inside the dialog) and close with Esc, such as Humanize, audio settings, export and the sound library; others only close with Esc and have no Tab trap, such as phase alignment, OTCP and the drum-pattern dialog; help, the preset library and the plugin panel have no dialog-local Tab trap or Esc handling of their own, so their keyboard close path is whatever their buttons and the global shortcuts provide. Focus-visible indication: many focusable controls mark the current focus with a gold or accent border while \texttt{has-focus}, with the exact style varying by control; there is no single interface-wide focus ring.
 
 Absences, stated plainly: this version has no high-contrast theme, no reduced-motion switch, no colour-blind mode, no touchscreen or stylus support, and no shortcut customisation or rebinding entry point --- keyboard bindings are compile-time constants (a different thing from MIDI learn and macro rebinding, see above), and mouse gestures are likewise fixed.
 

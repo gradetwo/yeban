@@ -284,8 +284,8 @@ macOS 上显示 \texttt{Cmd+}、其余平台显示 \texttt{Ctrl+}，三面同源
 （都取 \texttt{ShortcutText.modifier}）。也就是说折叠并不限于打印路径，
 面板与菜单里同样看不到规范写法；想核对规范写法请看本章或策略表原文。
 菜单项只显示键位提示、不注册加速键：\texttt{MenuItem} 没有 \texttt{shortcut:}，
-按键一律由全局处理器执行，同一条绑定不会在菜单层与全局层各执行一次。下文的提示面是例外：状态栏
-提示串保留规范写法，命令面板的快捷键芯片则已折叠。
+按键一律由全局处理器执行，同一条绑定不会在菜单层与全局层各执行一次。命令面板的快捷键芯片已折叠；状态栏提示串不含
+\texttt{Cmd/Ctrl+} 项，没有规范写法可折叠。
 
 键盘绑定、MIDI learn 与宏改绑是三件不同的事。键盘绑定是编译期常量，没有
 重绑入口（见上文能力边界）。MIDI learn 绑的是外部控制器的 CC 编号
@@ -298,10 +298,8 @@ macOS 上显示 \texttt{Cmd+}、其余平台显示 \texttt{Ctrl+}，三面同源
 取新目标的默认深度）；宏是参数宏，不是键位，也不是宏命令录制。
 
 提示面登记：状态栏有一条固定的快捷键提示串（无障碍 id
-\texttt{status-bar-shortcut-tip}），内容依次为 Space 播放/暂停、Tab 移焦点
-（编曲视图）、F5/F6 切视图、1--5 工具、[ ] A/B 盲听、缩放
-\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} 与 \texttt{- / Cmd/Ctrl+-}、Shift+Z 对应界面原文 \textit{Fit Arrangement (Shift+Z)}（该项保留英文，不译）；
-其中缩放一项保留规范写法 \texttt{Cmd/Ctrl+}，不做平台折叠。保存工程后，
+\texttt{status-bar-shortcut-tip}），内容为 Space 播放/暂停、1--5 工具、
+快捷键速查见帮助菜单，与界面原文一致；串中没有 \texttt{Cmd/Ctrl+} 项。保存工程后，
 该位置暂时改显保存结果，提示串随之隐藏。编曲视图下状态栏还会多一条框选
 提示（\texttt{status-bar-marquee-hint}）：Shift 加选、Cmd/Ctrl 减选。命令面板每一行右侧有类别芯片；
 有快捷键的命令再多一枚快捷键芯片，芯片上的键位已按平台折叠（macOS 显示
@@ -321,8 +319,8 @@ IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为
 关于打印稿的第三列（「文本输入 + IME 合成态」）：那是把 TextInput 焦点与强制 IME 合成态叠加的模拟，策略表每行在该列恒为 \texttt{ConsumedByIme}，不是普通文本焦点（未进入合成态）的实测；普通文本焦点的放行规则见上文白名单段。
 
 \subsection{对话框内的焦点遍历}
-对话框打开时，Tab 在对话框的控件间移动焦点，Shift+Tab 反向移动，Esc 关闭
-对话框且不落盘。 Humanize 对话框的 Tab 被其 FocusScope 截获，Shift+Tab 按
+对话框的键盘行为不统一，不要假设每个对话框都有 Tab/Shift+Tab/Esc：
+分组口径见下文汇总段（Tab 陷阱且 Esc 关闭组、仅 Esc 关闭组、皆无组）。 Humanize 对话框的 Tab 被其 FocusScope 截获，Shift+Tab 按
 反序遍历控件。主窗口的 Tab 链只含轨道头与文本框：轨道头是唯一可用 Tab 到达的非文本控件，其余控件不可用 Tab 到达。
 
 \screenshot{ch09-shortcuts-panel}{「帮助 $\to$ 快捷键速查」面板，显示键位（含规范写法）、说明与落地状态三列（本版状态列为空）}
@@ -342,13 +340,13 @@ IME 组字中，所有键整体拦截（\texttt{ConsumedByIme}），连另存为
 
 \subsection{无障碍与键盘导航汇总}
 
-读屏覆盖面登记如下：绝大多数可交互控件带无障碍角色（\texttt{accessible-role}，如 button、slider、text-input、switch、tab、list-item）与无障碍标签（\texttt{accessible-label}），多数按钮类控件另有等价于点击的默认动作（\texttt{accessible-action-default}）；滑块类控件还暴露当前值、最小值、最大值与步进。直接设值（set-value）入口只在部分滑块上：旋钮、通道条/主控/选中轨推子、声相读数、标尺与卷帘走带光标（按小节定位）、卷帘力度条；其余控件没有 set-value，只能用默认动作或步进动作。长描述（\texttt{accessible-description}）近乎缺席：全界面只有编排区区块的一处（主选中/次选中），读屏拿到的是角色、标签与值，没有逐控件的长说明，不要指望靠描述理解控件用途。
+读屏覆盖面登记如下：绝大多数可交互控件带无障碍角色（\texttt{accessible-role}，如 button、slider、text-input、switch、tab、list-item）与无障碍标签（\texttt{accessible-label}），多数按钮类控件另有等价于点击的默认动作（\texttt{accessible-action-default}）；滑块类控件还暴露当前值、最小值、最大值与步进。直接设值（set-value）入口只在部分滑块上：旋钮、通道条/主控/选中轨推子、声相读数、标尺与卷帘走带光标（按小节定位）、卷帘力度条、编排横向缩放；其余控件没有 set-value，只能用默认动作或步进动作。长描述（\texttt{accessible-description}）近乎缺席：全界面只有编排区区块的一处（主选中/次选中），读屏拿到的是角色、标签与值，没有逐控件的长说明，不要指望靠描述理解控件用途。
 
 Tab 的三态模型明示如下（焦点分类见 \texttt{input.rs} 的 \texttt{Focus}）：一、主画布聚焦时，Tab 在 Session 与 Arrangement 视图间切换，Shift+Tab 开设备机架（同 F9）；二、文本输入聚焦时（且不在 IME 合成态），Tab 与 Shift+Tab 在字段间正反轮转，IME 合成态则整键被吞（见「输入法的例外」）；三、其余控件（推子、旋钮、标签等）聚焦时，裸 Tab 交给焦点系统、不切视图，但 Shift+Tab 仍开设备机架、不作反向遍历。主窗口没有一条可逐个走完所有控件的 Tab 顺序。
 
 旋钮与推子的键盘步进（先点击控件取得焦点）：旋钮一步为量程的 1\%（量程/100），↑/→ 方向键加一步、↓/← 方向键减一步，PageUp/PageDown 加减十步（量程的 10\%），Home 到最小值、End 到最大值，Enter 或 Space 提交当前值。推子只有 ↑/↓ 方向键（每步 0.1 dB）与 PageUp/PageDown（每步 1.0 dB），没有 ←/→ 方向键步进，也没有 Home/End 到底/到顶；推子步进与钳位口径见第~\ref{ch:mixer-overview}~章。
 
-对话框的键盘行为不统一，不要假设每个对话框都一样：一部分模态对话框自带 Tab 焦点陷阱（Tab/Shift+Tab 在框内循环）且 Esc 关闭，如人性化、音频设置、导出、声音库等；另一部分只有 Esc 关闭、没有 Tab 陷阱，如相位对齐、OTCP、drum-pattern 对话框；帮助、预设库、插件面板等则没有自带的 Tab 陷阱或 Esc 处理，键盘关闭路径以各面板的按钮与全局快捷键为准。
+对话框的键盘行为不统一，不要假设每个对话框都一样：一部分模态对话框自带 Tab 焦点陷阱（Tab/Shift+Tab 在框内循环）且 Esc 关闭，如人性化、音频设置、导出、声音库等；另一部分只有 Esc 关闭、没有 Tab 陷阱，如相位对齐、OTCP、drum-pattern 对话框；帮助、预设库、插件面板等则没有自带的 Tab 陷阱或 Esc 处理，键盘关闭路径以各面板的按钮与全局快捷键为准。焦点可见指示：许多可聚焦控件在 \texttt{has-focus} 时以金色或强调色边框标示当前焦点，具体样式随控件而异，并非全界面统一的焦点环。
 
 缺席明示：当前版本没有高对比主题、没有减动效（reduced motion）开关、没有色盲模式、没有触摸屏/触控笔专用支持，也没有快捷键自定义/重绑定入口——键盘绑定是编译期常量（与 MIDI learn、宏重绑定是三回事，见上文），鼠标手势同样固定不可改。
 

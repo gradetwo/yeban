@@ -292,10 +292,9 @@ caminho de impressão, e nem o painel nem os menus conservam a forma canônica;
 os itens de menu mostram apenas a dica de tecla e não registram acelerador:
 \texttt{MenuItem} não leva \texttt{shortcut:}, cada tecla passa pelo único
 tratador global e uma vinculação nunca dispara duas vezes; para conferir a escrita
-canônica, use este capítulo ou o código-fonte da tabela de política. As
-superfícies de dica abaixo são as exceções: a cadeia de dica da barra de
-status conserva a forma canônica, enquanto os chips de atalho da paleta de
-comandos já vêm dobrados.
+canônica, use este capítulo ou o código-fonte da tabela de política. Os chips de atalho da paleta de comandos já vêm dobrados; a cadeia de dica
+da barra de status não contém nenhum item \texttt{Cmd/Ctrl+}, logo não tem
+forma canônica a dobrar.
 
 As vinculações de teclado, o MIDI learn e a revinculação de macro são três
 coisas diferentes. As vinculações de teclado são constantes em tempo de
@@ -316,12 +315,10 @@ profundidade padrão do novo destino se diferir); uma macro é uma macro de
 parâmetros, não uma vinculação de tecla nem uma gravação de comandos macro.
 
 Superfícies de dica, registradas: a barra de status traz uma cadeia fixa de
-dica de atalhos (id de acessibilidade \texttt{status-bar-shortcut-tip})
-listando, em ordem, Space reproduzir/pausar, Tab mover o foco (visão de
-arranjo), F5/F6 trocar de visão, 1--5 ferramentas, [ ] audição cega A/B, zoom
-\texttt{= / + / Cmd/Ctrl+= / Cmd/Ctrl++} e \texttt{- / Cmd/Ctrl+-}, e Shift+Z, cujo rótulo da interface permanece em inglês: \textit{Fit Arrangement (Shift+Z)}
-arranjo; o item de zoom conserva a forma canônica \texttt{Cmd/Ctrl+} e não é
-dobrado por plataforma. Após salvar um projeto, esse lugar mostra
+dica de atalhos (id de acessibilidade \texttt{status-bar-shortcut-tip}) com
+Space reproduzir/pausar, 1--5 ferramentas e a referência à folha de atalhos
+no menu Ajuda, como no rótulo da interface; a cadeia não contém nenhum item
+\texttt{Cmd/Ctrl+}. Após salvar um projeto, esse lugar mostra
 temporariamente o resultado do salvamento e a cadeia de dica fica oculta. Na
 visão de arranjo, a barra de status acrescenta uma dica de seleção por quadro
 (\texttt{status-bar-marquee-hint}): Shift adiciona à seleção e Cmd/Ctrl subtrai.
@@ -344,8 +341,9 @@ Em entrada de texto sem composição IME, as teclas pertencem à caixa de texto 
 Sobre a terceira coluna da saída («entrada de texto + composição IME»): é uma simulação que sobrepõe o foco TextInput a um estado de composição IME forçado, de modo que cada linha da tabela de política mostra ali \texttt{ConsumedByIme} por construção. Não é uma medição do foco de texto simples sem composição; para esse caso vale a lista branca do parágrafo acima.
 
 \subsection{Percurso do foco dentro dos diálogos}
-Com um diálogo aberto, Tab move o foco entre seus controles, Shift+Tab move em
-sentido inverso e Esc fecha o diálogo sem salvar. No diálogo Humanize, Tab é
+O comportamento de teclado dos diálogos não é uniforme; não suponha que
+todos tenham Tab/Shift+Tab/Esc: veja o agrupamento do resumo abaixo (grupo
+armadilha Tab e Esc, grupo só Esc e grupo nenhum). No diálogo Humanize, Tab é
 interceptado pelo seu FocusScope e Shift+Tab percorre os controles em ordem
 inversa. A cadeia Tab da janela principal contém apenas cabeçalhos de faixa e caixas de texto: o cabeçalho de faixa é o único controle não textual alcançável com Tab, nenhum outro controle é alcançável com Tab.
 
@@ -366,13 +364,13 @@ inversa. A cadeia Tab da janela principal contém apenas cabeçalhos de faixa e 
 
 \subsection{Acessibilidade e navegação por teclado}
 
-Cobertura para leitor de tela, registrada: a maioria dos controles interativos tem um papel de acessibilidade (\texttt{accessible-role}, como button, slider, text-input, switch, tab, list-item) e um rótulo (\texttt{accessible-label}); a maioria dos controles do tipo botão também expõe uma ação padrão (\texttt{accessible-action-default}) equivalente ao clique, e os controles do tipo deslizador expõem ainda valor atual, mínimo, máximo e passo. A entrada direta de valor (set-value) existe apenas em alguns deslizadores: botões giratórios, faders de tira de canal/master/pista selecionada, leituras de pan, a régua e a cabeça de reprodução do piano roll (salto por compasso) e as barras de velocidade do piano roll; os demais controles não têm set-value e só podem ser comandados pela ação padrão ou de passo. Descrições longas (\texttt{accessible-description}) estão quase totalmente ausentes: há exatamente uma em toda a interface (seleção primária/secundária nos blocos do arranjo), de modo que o leitor de tela recebe papel, rótulo e valor, sem explicação longa por controle.
+Cobertura para leitor de tela, registrada: a maioria dos controles interativos tem um papel de acessibilidade (\texttt{accessible-role}, como button, slider, text-input, switch, tab, list-item) e um rótulo (\texttt{accessible-label}); a maioria dos controles do tipo botão também expõe uma ação padrão (\texttt{accessible-action-default}) equivalente ao clique, e os controles do tipo deslizador expõem ainda valor atual, mínimo, máximo e passo. A entrada direta de valor (set-value) existe apenas em alguns deslizadores: botões giratórios, faders de tira de canal/master/pista selecionada, leituras de pan, a régua e a cabeça de reprodução do piano roll (salto por compasso) as barras de velocidade do piano roll e o zoom horizontal do arranjo; os demais controles não têm set-value e só podem ser comandados pela ação padrão ou de passo. Descrições longas (\texttt{accessible-description}) estão quase totalmente ausentes: há exatamente uma em toda a interface (seleção primária/secundária nos blocos do arranjo), de modo que o leitor de tela recebe papel, rótulo e valor, sem explicação longa por controle.
 
 O modelo Tab de três estados, dito explicitamente (classes de foco em \texttt{Focus} de \texttt{input.rs}): (1) com o canvas principal focado, Tab alterna entre as visualizações de Sessão e de Arranjo e Shift+Tab abre o Rack de dispositivos (igual a F9); (2) com um campo de texto focado e sem composição IME em curso, Tab e Shift+Tab movem o foco para frente e para trás entre campos, enquanto durante a composição IME a tecla é engolida inteira (veja ``A exceção do IME''); (3) com qualquer outro controle focado (fader, botão giratório, rótulo e similares), um Tab sozinho é entregue ao sistema de foco e não troca de visualização, mas Shift+Tab continua abrindo o Rack de dispositivos e não é percurso inverso. A janela principal não tem uma ordem Tab que percorra cada controle um a um.
 
 Passos de teclado para botões giratórios e faders (clique primeiro no controle para focá-lo): um passo do botão giratório é 1\% da sua faixa (faixa/100); ↑/→ soma um passo, ↓/← subtrai um, PageUp/PageDown somam ou subtraem dez passos (10\% da faixa), Home vai ao mínimo, End ao máximo, e Enter ou Space confirma o valor atual. Um fader aceita apenas ↑/↓ (0.1 dB por passo) e PageUp/PageDown (1.0 dB por passo); não tem passos ←/→ nem salto Home/End às extremidades. Os termos de passo e limite do fader estão no capítulo~\ref{ch:mixer-overview}.
 
-O comportamento de teclado dos diálogos não é uniforme; não suponha que todos se comportem igual. Alguns diálogos modais têm sua própria armadilha de foco Tab (Tab/Shift+Tab circulam dentro do diálogo) e fecham com Esc, como Humanize, ajustes de áudio, exportação e a biblioteca de sons; outros apenas fecham com Esc e não têm armadilha Tab, como alinhamento de fase, OTCP e o diálogo drum-pattern (padrão de bateria); ajuda, biblioteca de presets e painel de plugins não têm armadilha Tab nem tratamento de Esc próprios, de modo que o fechamento por teclado é o que seus botões e os atalhos globais oferecem.
+O comportamento de teclado dos diálogos não é uniforme; não suponha que todos se comportem igual. Alguns diálogos modais têm sua própria armadilha de foco Tab (Tab/Shift+Tab circulam dentro do diálogo) e fecham com Esc, como Humanize, ajustes de áudio, exportação e a biblioteca de sons; outros apenas fecham com Esc e não têm armadilha Tab, como alinhamento de fase, OTCP e o diálogo drum-pattern (padrão de bateria); ajuda, biblioteca de presets e painel de plugins não têm armadilha Tab nem tratamento de Esc próprios, de modo que o fechamento por teclado é o que seus botões e os atalhos globais oferecem. Indicação visível do foco: muitos controles focalizáveis marcam o foco atual com uma borda dourada ou de destaque enquanto \texttt{has-focus}, com o estilo exato conforme o controle; não há um único anel de foco para toda a interface.
 
 Ausências, ditas explicitamente: esta versão não tem tema de alto contraste, nem interruptor de movimento reduzido (reduced motion), nem modo para daltonismo, nem suporte a tela sensível ao toque ou caneta, nem entrada para personalizar ou reatribuir atalhos --- as atribuições de teclado são constantes de compilação (outra coisa que MIDI learn e reatribuição de macros, veja acima), e os gestos de mouse também são fixos.
 
