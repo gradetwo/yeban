@@ -53,7 +53,7 @@ pub const fn convolution_ir_frames(sample_rate: u32) -> usize {
 ///
 /// 实时引擎按此预分配卷积池；「真实 IR 配方」（`conv_ir_len_s`）不得超过它。
 /// 取 2.0 s：覆盖 mix3 人声那条 0.85 s 的尾音，并留出余量。
-pub const CONV_IR_MAX_LEN_S: f32 = 2.0;
+const CONV_IR_MAX_LEN_S: f32 = 2.0;
 
 /// 实时卷积池的容量帧数 = `CONV_IR_MAX_LEN_S × 采样率`（向上取整，至少 1 帧）。
 /// arm 校验从「必须等于默认帧数」放宽为「不得超过容量」，让长 IR 能进池。
@@ -1217,7 +1217,7 @@ pub fn convolution_projection(device: &DeviceDefinition) -> Option<ConvolutionPa
 
 /// 单台设备 → 卷积计划（含快照运行态字段）。
 #[must_use]
-pub fn convolution_of(device: &DeviceDefinition, sample_rate: u32) -> Option<ConvolutionPlan> {
+fn convolution_of(device: &DeviceDefinition, sample_rate: u32) -> Option<ConvolutionPlan> {
     let (params, decay_s, seed, stereo, len_s, lowpass_hz, highpass_hz, predelay_s) =
         convolution_projection(device)?;
     let decay_s = if decay_s.is_finite() {

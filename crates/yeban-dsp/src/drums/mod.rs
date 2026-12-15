@@ -156,27 +156,27 @@ pub const TOM_HIGH_RATIO: f32 = 1.26;
 /// 频率合法域下界（Hz）。
 pub const MIN_FREQ_HZ: f32 = 20.0;
 /// 频率合法域上界（Hz）。
-pub const MAX_FREQ_HZ: f32 = 18_000.0;
+const MAX_FREQ_HZ: f32 = 18_000.0;
 /// 时间合法域下界（秒）。
 pub const MIN_TIME_S: f32 = 1.0e-4;
 /// 时间合法域上界（秒）。8 s 远长于任何鼓件的尾巴。
 pub const MAX_TIME_S: f32 = 8.0;
 /// 包络时间（`glide_s` / 各 `decay_s`）的合法域下界（秒）。
-pub const MIN_ENVELOPE_S: f32 = MIN_TIME_S;
+const MIN_ENVELOPE_S: f32 = MIN_TIME_S;
 /// 比值（`tone_ratio`）合法域下界。
 pub const MIN_RATIO: f32 = 0.25;
 /// 比值（`tone_ratio`）合法域上界。8× 已经越过 3 个八度。
 pub const MAX_RATIO: f32 = 8.0;
 /// clap 的 onset 个数合法域下界。
-pub const MIN_BURSTS: u32 = 1;
+const MIN_BURSTS: u32 = 1;
 /// clap 的 onset 个数合法域上界。8 个 onset 在 10 ms 间隔下是 80 ms 的"串"。
-pub const MAX_BURSTS: u32 = 8;
+const MAX_BURSTS: u32 = 8;
 /// clap 的 onset 间隔合法域下界（秒）。
-pub const MIN_BURST_SPACING_S: f32 = 1.0e-3;
+const MIN_BURST_SPACING_S: f32 = 1.0e-3;
 /// clap 的 onset 间隔合法域上界（秒）。
-pub const MAX_BURST_SPACING_S: f32 = 0.2;
+const MAX_BURST_SPACING_S: f32 = 0.2;
 /// 带通两端的最小比值（`hi / lo`）。
-pub const MIN_BAND_RATIO: f32 = 1.05;
+const MIN_BAND_RATIO: f32 = 1.05;
 
 /// 底鼓参数。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -875,65 +875,6 @@ impl DrumKitParams {
         choke_groups: [0; DrumVoice::ALL.len()],
     };
 
-    /// **909 式配方**（参数级配方，⛔ 不是 909 电路建模，见模块文档
-    pub const RECIPE_909: Self = Self {
-        kick: KickParams {
-            tune_hz: 50.0,
-            glide_hz: 160.0,
-            glide_s: 0.02,
-            attack_s: 0.0005,
-            decay_s: 0.30,
-            level: 1.0,
-            pan: 0.0,
-        },
-        kick_style: KickStyle::Classic,
-        anatomy: AnatomyKickParams::DEFAULT,
-        snare: SnareParams {
-            tone_hz: 190.0,
-            tone_ratio: 1.784,
-            tone_decay_s: 0.10,
-            tone_level: 0.5,
-            noise_highpass_hz: 1_800.0,
-            noise_lowpass_hz: 12_000.0,
-            noise_decay_s: 0.09,
-            noise_level: 1.0,
-            attack_s: 0.0005,
-            level: 1.0,
-            pan: 0.0,
-            bleed: 0.0,
-        },
-        hihat: HiHatParams {
-            base_hz: 340.0,
-            highpass_hz: 7_000.0,
-            lowpass_hz: 15_000.0,
-            attack_s: 0.0005,
-            closed_decay_s: 0.05,
-            open_decay_s: 0.40,
-            level: 0.7,
-            pan: 0.0,
-        },
-        clap: ClapParams {
-            highpass_hz: 1_500.0,
-            lowpass_hz: 6_000.0,
-            bursts: 4,
-            burst_decay_s: 0.012,
-            burst_spacing_s: 0.010,
-            attack_s: 0.0005,
-            decay_s: 0.25,
-            level: 0.8,
-            pan: 0.0,
-        },
-        tom: TomParams::DEFAULT,
-        rim: RimParams::DEFAULT,
-        shaker: ShakerParams::DEFAULT,
-        cowbell: CowbellParams::DEFAULT,
-        crash: CrashParams::DEFAULT,
-        ride: RideParams::DEFAULT,
-        bass808: Bass808Params::DEFAULT,
-        master_level: 1.0,
-        choke_groups: [0; DrumVoice::ALL.len()],
-    };
-
     /// 把全部音色与总线电平钳到合法域后的副本（`NaN` 归下界）。
     #[must_use]
     pub fn sanitised(self) -> Self {
@@ -958,7 +899,7 @@ impl DrumKitParams {
 
     /// 逐音色的立体声声像增益表（下标 = [`DrumVoice`] 判别值）：
     #[must_use]
-    pub fn pan_table(&self) -> [(f32, f32); DrumVoice::ALL.len()] {
+    fn pan_table(&self) -> [(f32, f32); DrumVoice::ALL.len()] {
         let mut table = [(1.0f32, 1.0f32); DrumVoice::ALL.len()];
         for voice in DrumVoice::ALL {
             let pan = match voice {
@@ -1372,19 +1313,6 @@ impl<const SLOTS: usize> DrumMachine<SLOTS> {
                 *slot = Slot::IDLE;
             }
         }
-    }
-
-    /// 单个槽位的诊断快照：`(占用, 音色判别值, 起始样本, 淡出剩余帧)`。
-    #[must_use]
-    pub fn debug_slot(&self, index: usize) -> Option<(bool, u8, u64, u32)> {
-        self.slots.get(index).map(|slot| {
-            (
-                slot.active,
-                slot.generator.voice(),
-                slot.start_sample,
-                slot.fade_remaining,
-            )
-        })
     }
 
     /// 触发一次鼓击（**实时路径**）。
