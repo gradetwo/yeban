@@ -127,7 +127,7 @@ punch-in 之前的音频不进录音；录到 punch-out 时本遍自动收尾；
 
 循环多遍 take 的切分口径见「多轨同时录音」一节；补充两条边界：起录点（计入 punch-in 门控后的捕获起点）须严格早于循环尾才逐遍切 take，首遍只录到循环尾为止、可能短于整循环跨度，其后各遍按整循环跨度切，第 2 遍起写 \texttt{<stem>-take-<N>.wav} 并挂成 take；捕获起点到达或越过循环尾（起点 tick $\ge$ 循环尾 tick）时降级为单遍录制（见打点一节的降级句）。
 
-当前限制明示：多遍 take 只有第一遍可播（active take 固定为首遍），切换 take 与 comp 区间尚无界面入口、也无 MCP 入口；模型层 \texttt{TakeGroup}（含 comp 区间）已落地，本节只明示缺席，不代表已有切换功能。
+当前限制明示：应用内不能切换 take，录音落地恒把 active take 写为首遍（\texttt{active\_take} 为 0）；工程文件里若已有 comp 区间或 \texttt{active\_take} 非 0，播放按文件播、后续遍实际可播，切换 take 与 comp 区间尚无界面入口、也无 MCP 入口；模型层 \texttt{TakeGroup}（含 comp 区间）已落地，本节只明示缺席，不代表已有切换功能。
 
 模型层口径补登记：take 组存于工程 \texttt{take\_groups}（键为摆放身份），含候选 take 列表、\texttt{active\_take} 下标与 \texttt{comp\_regions}；comp 区间以相对摆放起点的半开 tick 区间 [start, end) 指定改播的候选 take 下标，区间外播 active take，区间须按序不重叠且落在摆放时长内，下标越界、区间重叠或组挂在循环摆放上都会被校验响亮拒绝。改组走模型操作 \texttt{SetClipTakes}（设置、替换或拆组，摆放自身片段须等于组的 active take），但该操作没有 GUI、MCP 或 CLI 入口：切换 active take 与编辑 comp 区间目前只能改工程文件，载入时按同一校验拒绝非法组。新 take 追加落地时 \texttt{active\_take} 重置为 0（仍播首遍）、旧 \texttt{comp\_regions} 原样保留。负登记：没有 overdub/replace 录音模式，没有 take lanes；MCP \texttt{yeban\_record\_wav} 只是内存测试音落盘，没有 loop 参数、也不读预备拍。预备拍与循环叠加时只在首遍之前数拍，绕圈各遍不再重数。
 
