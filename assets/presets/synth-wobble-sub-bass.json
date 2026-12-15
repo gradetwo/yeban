@@ -1,0 +1,178 @@
+{
+  "format": 1,
+  "id": "sys:yeban-synth:wobble-sub-bass",
+  "name": "Wobble Sub Bass",
+  "instrument": "yeban-synth",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 28.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 2.2,
+      "low_freq": 60.0,
+      "mid_gain": 1.2,
+      "mid_freq": 750.0,
+      "mid_q": 1.1,
+      "high_gain": -2.0,
+      "high_freq": 5500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -14.0,
+      "ratio": 4.0,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.008,
+      "release_s": 0.1,
+      "makeup_db": 0.8
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.02,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 160.0,
+    "output_gain_db": -1.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "摇摆速率",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "共振深度",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.38,
+    "mix": 0.52,
+    "trim_db": 0.0,
+    "hf_hz": 6800.0,
+    "asym": 0.18
+  },
+  "devices": [
+    {
+      "id": "01JFBQAP60TMK7A7247VW320VH",
+      "name": "Wobble Sub Bass",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "cutoff_hz",
+          "value": 360.0
+        },
+        {
+          "name": "resonance",
+          "value": 0.48
+        },
+        {
+          "name": "drive",
+          "value": 0.4
+        },
+        {
+          "name": "osc1_wave",
+          "value": 0.0
+        },
+        {
+          "name": "osc2_wave",
+          "value": 2.0
+        },
+        {
+          "name": "osc1_level",
+          "value": 0.92
+        },
+        {
+          "name": "osc1_detune_cents",
+          "value": -6.0
+        },
+        {
+          "name": "osc2_level",
+          "value": 0.62
+        },
+        {
+          "name": "osc2_detune_cents",
+          "value": 6.0
+        },
+        {
+          "name": "attack_s",
+          "value": 0.006
+        },
+        {
+          "name": "decay_s",
+          "value": 0.3
+        },
+        {
+          "name": "sustain",
+          "value": 0.82
+        },
+        {
+          "name": "release_s",
+          "value": 0.12
+        },
+        {
+          "name": "lfo_wave",
+          "value": 0.0
+        },
+        {
+          "name": "lfo_rate_hz",
+          "value": 3.33
+        },
+        {
+          "name": "lfo_depth",
+          "value": 1.2
+        },
+        {
+          "name": "lfo_target",
+          "value": 2.0
+        },
+        {
+          "name": "filter_env_attack_s",
+          "value": 0.005
+        },
+        {
+          "name": "filter_env_decay_s",
+          "value": 0.25
+        },
+        {
+          "name": "filter_env_sustain",
+          "value": 0.3
+        },
+        {
+          "name": "filter_env_release_s",
+          "value": 0.15
+        },
+        {
+          "name": "filter_env_depth",
+          "value": 0.9
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

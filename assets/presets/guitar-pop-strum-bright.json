@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "id": "sys:freepats-spanish-classical-guitar:guitar-pop-strum-bright",
+  "name": "Acoustic Guitar Pop Strum Bright",
+  "instrument": "freepats-spanish-classical-guitar",
+  "instrument_sfz": "assets/samples/freepats-spanish-classical-guitar/SpanishClassicalGuitar-20190618.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 115.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": -0.8,
+      "low_freq": 200.0,
+      "mid_gain": 1.2,
+      "mid_freq": 3800.0,
+      "mid_q": 1.0,
+      "high_gain": 2.4,
+      "high_freq": 8500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -16.0,
+      "ratio": 3.2,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.008,
+      "release_s": 0.1,
+      "makeup_db": 1.2
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.22,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 120.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": -0.18
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "扫弦清亮",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "流行压缩",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.14,
+    "mix": 0.3,
+    "trim_db": 0.0,
+    "hf_hz": 15000.0,
+    "asym": 0.05
+  },
+  "reverb": {
+    "reverb_size": 0.44,
+    "reverb_damp": 0.34,
+    "reverb_wet": 0.18,
+    "reverb_predelay_s": 0.014,
+    "reverb_kind": 1.0,
+    "reverb_decay_s": 1.15,
+    "reverb_duck": 0.22
+  },
+  "draft": false
+}

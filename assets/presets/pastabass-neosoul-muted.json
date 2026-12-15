@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "id": "sys:karoryfer-pastabass:pastabass-neosoul-muted",
+  "name": "Pastabass Neo-Soul Muted",
+  "instrument": "karoryfer-pastabass",
+  "instrument_sfz": "assets/samples/karoryfer-pastabass/linguine.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 32.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 2.0,
+      "low_freq": 70.0,
+      "mid_gain": 0.8,
+      "mid_freq": 320.0,
+      "mid_q": 0.9,
+      "high_gain": -3.0,
+      "high_freq": 2400.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -17.0,
+      "ratio": 3.0,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.015,
+      "release_s": 0.15,
+      "makeup_db": 1.0
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 0.9,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 160.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "闷音丝滑",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "律动下潜",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.18,
+    "mix": 0.38,
+    "trim_db": 0.0,
+    "hf_hz": 5200.0,
+    "asym": 0.08
+  },
+  "draft": false
+}

@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "id": "sys:freepats-electric-bass-yr:electric-bass-rock-pick",
+  "name": "Electric Bass Rock Pick",
+  "instrument": "freepats-electric-bass-yr",
+  "instrument_sfz": "assets/samples/freepats-electric-bass-yr/PickedBassYR 20190930.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 34.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.6,
+      "low_freq": 85.0,
+      "mid_gain": 2.4,
+      "mid_freq": 1400.0,
+      "mid_q": 1.1,
+      "high_gain": 0.8,
+      "high_freq": 5000.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -14.0,
+      "ratio": 3.8,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.008,
+      "release_s": 0.1,
+      "makeup_db": 1.0
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 0.92,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 150.0,
+    "output_gain_db": -0.5
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "拨片颗粒",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "摇滚过载",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.36,
+    "mix": 0.52,
+    "trim_db": 0.0,
+    "hf_hz": 7200.0,
+    "asym": 0.18
+  },
+  "draft": false
+}

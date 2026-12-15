@@ -551,8 +551,8 @@ pub fn is_internal_instrument_slug(slug: &str) -> bool {
     )
 }
 
-/// 全量 48 件工厂预制的标识（18 件内置零下载音源 + 30 件已登记 SFZ 乐器）。
-pub const FACTORY_PRESET_IDS: [&str; 48] = [
+/// 全量 103 件工厂预制的标识（46 件内置零下载音源 + 57 件已登记 SFZ 乐器多风格预制）。
+pub const FACTORY_PRESET_IDS: [&str; 103] = [
     // 内置合成器（yeban-synth，6 件，零下载开箱即用）
     "sys:yeban-synth:warm-analog-pad",
     "sys:yeban-synth:hollow-lead",
@@ -605,6 +605,62 @@ pub const FACTORY_PRESET_IDS: [&str; 48] = [
     "sys:vcsl:vcsl-orchestral-hall",
     "sys:virtuosity-drums-basic:virtuosity-drums-studio",
     "sys:vsco2ce:vsco2ce-orchestral-hall",
+    // 扩展常用乐器多风格预制（808/909、合成贝斯/键盘、物理建模吉他/贝斯、真鼓、电吉他、木吉他、贝斯、钢琴）
+    "sys:yeban-drums:drums-808-boombap",
+    "sys:yeban-drums:drums-808-drill",
+    "sys:yeban-drums:drums-808-rnb-smooth",
+    "sys:yeban-drums:drums-808-phonk",
+    "sys:yeban-drums:drums-808-electro",
+    "sys:yeban-drums:drums-909-house",
+    "sys:yeban-drums:drums-909-acid",
+    "sys:yeban-drums:drums-909-industrial",
+    "sys:yeban-drums:drums-909-ukg",
+    "sys:yeban-drums:drums-909-trance",
+    "sys:yeban-synth:reese-bass",
+    "sys:yeban-synth:moog-funk-bass",
+    "sys:yeban-synth:fm-slap-bass",
+    "sys:yeban-synth:ukg-organ-bass",
+    "sys:yeban-synth:wobble-sub-bass",
+    "sys:yeban-synth:lofi-rhodes",
+    "sys:yeban-synth:funk-clavinet",
+    "sys:yeban-synth:analog-brass-stab",
+    "sys:yeban-synth:dream-shoegaze-pad",
+    "sys:yeban-synth:guitar-chorus-pluck",
+    "sys:yeban-modal:acoustic-steel-guitar",
+    "sys:yeban-modal:nylon-classical-guitar",
+    "sys:yeban-modal:electric-guitar-clean",
+    "sys:yeban-modal:electric-guitar-crunch",
+    "sys:yeban-modal:electric-guitar-ambient",
+    "sys:yeban-modal:upright-plucked-bass",
+    "sys:yeban-modal:fretless-woody-bass",
+    "sys:yeban-modal:kalimba-warm-tine",
+    "sys:virtuosity-drums-basic:virtuosity-drums-funk-dry",
+    "sys:virtuosity-drums-basic:virtuosity-drums-rock-arena",
+    "sys:virtuosity-drums-basic:virtuosity-drums-jazz-warm",
+    "sys:virtuosity-drums-basic:virtuosity-drums-lofi-break",
+    "sys:karoryfer-emilyguitar:emily-guitar-jazz-hollow",
+    "sys:karoryfer-emilyguitar:emily-guitar-funk-strat",
+    "sys:karoryfer-emilyguitar:emily-guitar-indie-chorus",
+    "sys:karoryfer-emilyguitar:emily-guitar-blues-edge",
+    "sys:karoryfer-emilyguitar:emily-guitar-ambient-shimmer",
+    "sys:freepats-fsbs-dist2:dist-guitar-blues-overdrive",
+    "sys:freepats-fsbs-dist2:dist-guitar-rock-rhythm",
+    "sys:freepats-fsbs-dist2:dist-guitar-metal-tight",
+    "sys:freepats-fsbs-dist2:dist-guitar-punk-raw",
+    "sys:freepats-fsbs-dist2:dist-guitar-solo-lead",
+    "sys:freepats-spanish-classical-guitar:guitar-fingerpick-intimate",
+    "sys:freepats-spanish-classical-guitar:guitar-pop-strum-bright",
+    "sys:freepats-spanish-classical-guitar:guitar-lofi-vintage",
+    "sys:freepats-electric-bass-yr:electric-bass-motown-warm",
+    "sys:freepats-electric-bass-yr:electric-bass-funk-slap",
+    "sys:freepats-electric-bass-yr:electric-bass-rock-pick",
+    "sys:karoryfer-pastabass:pastabass-neosoul-muted",
+    "sys:karoryfer-pastabass:pastabass-disco-bright",
+    "sys:karoryfer-black-and-blue-basses:black-blue-bass-dub-sub",
+    "sys:karoryfer-black-and-blue-basses:black-blue-bass-fuzz-grit",
+    "sys:dsmolken-double-bass:double-bass-jazz-club",
+    "sys:salamander-grand:piano-pop-bright",
+    "sys:salamander-grand:piano-lofi-felt",
 ];
 
 /// 某标识是不是工厂预制之一。

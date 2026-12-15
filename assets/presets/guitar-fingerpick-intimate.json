@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "id": "sys:freepats-spanish-classical-guitar:guitar-fingerpick-intimate",
+  "name": "Acoustic Guitar Intimate Fingerpick",
+  "instrument": "freepats-spanish-classical-guitar",
+  "instrument_sfz": "assets/samples/freepats-spanish-classical-guitar/SpanishClassicalGuitar-20190618.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 80.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.6,
+      "low_freq": 180.0,
+      "mid_gain": -0.8,
+      "mid_freq": 460.0,
+      "mid_q": 1.0,
+      "high_gain": 1.6,
+      "high_freq": 7500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -19.0,
+      "ratio": 2.2,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.014,
+      "release_s": 0.18,
+      "makeup_db": 0.8
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.14,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 120.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.12
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "贴耳暖度",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "细腻空气",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.1,
+    "mix": 0.25,
+    "trim_db": 0.0,
+    "hf_hz": 13000.0,
+    "asym": 0.04
+  },
+  "reverb": {
+    "reverb_size": 0.42,
+    "reverb_damp": 0.42,
+    "reverb_wet": 0.16,
+    "reverb_predelay_s": 0.012,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 1.05,
+    "reverb_duck": 0.16
+  },
+  "draft": false
+}

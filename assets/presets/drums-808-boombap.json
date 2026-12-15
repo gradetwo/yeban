@@ -1,0 +1,295 @@
+{
+  "format": 1,
+  "id": "sys:yeban-drums:drums-808-boombap",
+  "name": "808 Boom Bap Dusty",
+  "instrument": "yeban-drums",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 34.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 2.0,
+      "low_freq": 75.0,
+      "mid_gain": 1.2,
+      "mid_freq": 1800.0,
+      "mid_q": 1.0,
+      "high_gain": -2.5,
+      "high_freq": 7500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -15.0,
+      "ratio": 3.2,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.014,
+      "release_s": 0.12,
+      "makeup_db": 1.0
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 0.92,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 140.0,
+    "output_gain_db": -1.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "复古颗粒",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "鼓组压缩",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.32,
+    "mix": 0.55,
+    "trim_db": 0.0,
+    "hf_hz": 6800.0,
+    "asym": 0.14
+  },
+  "reverb": {
+    "reverb_size": 0.36,
+    "reverb_damp": 0.58,
+    "reverb_wet": 0.11,
+    "reverb_predelay_s": 0.01,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 0.75,
+    "reverb_duck": 0.3
+  },
+  "devices": [
+    {
+      "id": "01JFB8DX3HD5MVT6FEFPEV483G",
+      "name": "808 Boom Bap Dusty",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "kick_note",
+          "value": 36.0
+        },
+        {
+          "name": "snare_note",
+          "value": 38.0
+        },
+        {
+          "name": "closed_hat_note",
+          "value": 42.0
+        },
+        {
+          "name": "open_hat_note",
+          "value": 46.0
+        },
+        {
+          "name": "clap_note",
+          "value": 39.0
+        },
+        {
+          "name": "rim_note",
+          "value": 37.0
+        },
+        {
+          "name": "tom_low_note",
+          "value": 43.0
+        },
+        {
+          "name": "tom_mid_note",
+          "value": 45.0
+        },
+        {
+          "name": "tom_high_note",
+          "value": 48.0
+        },
+        {
+          "name": "crash_note",
+          "value": 49.0
+        },
+        {
+          "name": "ride_note",
+          "value": 51.0
+        },
+        {
+          "name": "cowbell_note",
+          "value": 56.0
+        },
+        {
+          "name": "shaker_note",
+          "value": 82.0
+        },
+        {
+          "name": "bass808_note",
+          "value": 35.0
+        },
+        {
+          "name": "kick_style",
+          "value": 1.0
+        },
+        {
+          "name": "anatomy_volume",
+          "value": 0.96
+        },
+        {
+          "name": "master_level",
+          "value": 0.78
+        },
+        {
+          "name": "anatomy_base_pitch_hz",
+          "value": 48.0
+        },
+        {
+          "name": "anatomy_boom_to_where",
+          "value": 0.52
+        },
+        {
+          "name": "anatomy_click_amount",
+          "value": 0.45
+        },
+        {
+          "name": "anatomy_grit",
+          "value": 0.28
+        },
+        {
+          "name": "anatomy_hit_skin",
+          "value": 0.82
+        },
+        {
+          "name": "anatomy_rumble",
+          "value": 0.24
+        },
+        {
+          "name": "anatomy_softness",
+          "value": 0.42
+        },
+        {
+          "name": "anatomy_tame_highs",
+          "value": 0.58
+        },
+        {
+          "name": "bass808_tune_hz",
+          "value": 43.65
+        },
+        {
+          "name": "bass808_decay_s",
+          "value": 0.65
+        },
+        {
+          "name": "bass808_drive",
+          "value": 0.38
+        },
+        {
+          "name": "bass808_level",
+          "value": 0.84
+        },
+        {
+          "name": "snare_tone_hz",
+          "value": 178.0
+        },
+        {
+          "name": "snare_tone_decay_s",
+          "value": 0.11
+        },
+        {
+          "name": "snare_noise_highpass_hz",
+          "value": 1200.0
+        },
+        {
+          "name": "snare_noise_lowpass_hz",
+          "value": 5200.0
+        },
+        {
+          "name": "snare_noise_decay_s",
+          "value": 0.16
+        },
+        {
+          "name": "snare_bleed",
+          "value": 0.35
+        },
+        {
+          "name": "snare_level",
+          "value": 0.9
+        },
+        {
+          "name": "hihat_closed_decay_s",
+          "value": 0.048
+        },
+        {
+          "name": "hihat_open_decay_s",
+          "value": 0.22
+        },
+        {
+          "name": "hihat_lowpass_hz",
+          "value": 6800.0
+        },
+        {
+          "name": "hihat_level",
+          "value": 0.74
+        },
+        {
+          "name": "hihat_pan",
+          "value": 0.14
+        },
+        {
+          "name": "clap_level",
+          "value": 0.8
+        },
+        {
+          "name": "clap_pan",
+          "value": -0.12
+        },
+        {
+          "name": "rim_level",
+          "value": 0.82
+        },
+        {
+          "name": "rim_pan",
+          "value": -0.15
+        },
+        {
+          "name": "crash_level",
+          "value": 0.52
+        },
+        {
+          "name": "crash_pan",
+          "value": -0.24
+        },
+        {
+          "name": "ride_level",
+          "value": 0.7
+        },
+        {
+          "name": "ride_pan",
+          "value": 0.22
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

@@ -1,0 +1,151 @@
+{
+  "format": 1,
+  "id": "sys:yeban-modal:electric-guitar-crunch",
+  "name": "Modal Crunch Electric Guitar",
+  "instrument": "yeban-modal",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 8.5,
+    "hpf": {
+      "freq_hz": 100.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 2.4,
+      "low_freq": 180.0,
+      "mid_gain": 2.8,
+      "mid_freq": 1400.0,
+      "mid_q": 1.0,
+      "high_gain": -1.8,
+      "high_freq": 4800.0
+    },
+    "filter_enabled": true,
+    "filter": {
+      "cutoff_hz": 5800.0,
+      "resonance": 0.12,
+      "drive": 0.18
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -15.0,
+      "ratio": 3.5,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.008,
+      "release_s": 0.12,
+      "makeup_db": 1.5
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.1,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 130.0,
+    "output_gain_db": -1.5
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": -0.2
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "过载增益",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "箱体明暗",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.58,
+    "mix": 0.72,
+    "trim_db": 0.0,
+    "hf_hz": 6200.0,
+    "asym": 0.24
+  },
+  "reverb": {
+    "reverb_size": 0.38,
+    "reverb_damp": 0.48,
+    "reverb_wet": 0.14,
+    "reverb_predelay_s": 0.012,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 0.9,
+    "reverb_duck": 0.24
+  },
+  "devices": [
+    {
+      "id": "01JFB8BTKM1007XH0RDEM0Y805",
+      "name": "Modal Crunch Electric Guitar",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "modal_model",
+          "value": 0.0
+        },
+        {
+          "name": "modal_excitation",
+          "value": 0.0
+        },
+        {
+          "name": "modal_damping",
+          "value": 0.00016
+        },
+        {
+          "name": "modal_damping_slope",
+          "value": 0.0014
+        },
+        {
+          "name": "modal_stiffness",
+          "value": 0.00014
+        },
+        {
+          "name": "modal_mix",
+          "value": 0.08
+        },
+        {
+          "name": "modal_aspect",
+          "value": 1.0
+        },
+        {
+          "name": "modal_excitation_x",
+          "value": 0.18
+        },
+        {
+          "name": "modal_excitation_y",
+          "value": 0.5
+        },
+        {
+          "name": "modal_pickup_x",
+          "value": 0.76
+        },
+        {
+          "name": "modal_pickup_y",
+          "value": 0.5
+        },
+        {
+          "name": "modal_coupling",
+          "value": 0.1
+        },
+        {
+          "name": "modal_coupling_ratio",
+          "value": 1.0
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

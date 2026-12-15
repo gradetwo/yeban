@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "id": "sys:freepats-fsbs-dist2:dist-guitar-blues-overdrive",
+  "name": "Dist Guitar Blues Overdrive",
+  "instrument": "freepats-fsbs-dist2",
+  "instrument_sfz": "assets/samples/freepats-fsbs-dist2/EGuitarFSBS-dist2 bridge 20220911.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 95.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.2,
+      "low_freq": 180.0,
+      "mid_gain": 2.2,
+      "mid_freq": 800.0,
+      "mid_q": 1.0,
+      "high_gain": -1.4,
+      "high_freq": 5500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -16.0,
+      "ratio": 2.8,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.012,
+      "release_s": 0.14,
+      "makeup_db": 0.8
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.06,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 130.0,
+    "output_gain_db": -0.5
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": -0.18
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "温暖过载",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "弹簧混响",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.32,
+    "mix": 0.48,
+    "trim_db": 0.0,
+    "hf_hz": 6800.0,
+    "asym": 0.16
+  },
+  "reverb": {
+    "reverb_size": 0.46,
+    "reverb_damp": 0.44,
+    "reverb_wet": 0.18,
+    "reverb_predelay_s": 0.015,
+    "reverb_kind": 3.0,
+    "reverb_decay_s": 1.25,
+    "reverb_duck": 0.22
+  },
+  "draft": false
+}

@@ -7,8 +7,8 @@
       "id": "preset-directory-readme",
       "name": "README.md",
       "relative_path": "assets/presets/README.md",
-      "sha256": "bbe2032421ba0f1affb06a280fe68c097aa0730103fd3aa0935a9cd6741d7815",
-      "size_bytes": 2586,
+      "sha256": "eefa9d988b5a9b2a57788df8dd7eb2bfc3d2bf87ee21dfa7a2e10819f60f4dc9",
+      "size_bytes": 4194,
       "license": "GPL-3.0-only",
       "author": "Yeban project contributors",
       "commercial_usable": true,
@@ -38,6 +38,30 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:karoryfer-black-and-blue-basses:black-blue-bass-dub-sub",
+      "name": "Black & Blue Bass Dub Sub",
+      "relative_path": "assets/presets/black-blue-bass-dub-sub.json",
+      "sha256": "c64357db4f70f513244ad5f57d398c9ab38e76e705abe941d8ebb102fab7ac53",
+      "size_bytes": 1661,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:karoryfer-black-and-blue-basses:black-blue-bass-fuzz-grit",
+      "name": "Black & Blue Bass Fuzz Grit",
+      "relative_path": "assets/presets/black-blue-bass-fuzz-grit.json",
+      "sha256": "3c82e8204758d0a771e85e7976b9877e8fad7016eb1c08d73535eb3fbc5d4205",
+      "size_bytes": 1663,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
     },
     {
       "id": "sys:body-percussion:body-perc-tight-room",
@@ -88,6 +112,18 @@
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
     },
     {
+      "id": "sys:freepats-fsbs-dist2:dist-guitar-blues-overdrive",
+      "name": "Dist Guitar Blues Overdrive",
+      "relative_path": "assets/presets/dist-guitar-blues-overdrive.json",
+      "sha256": "e43664f7f6d3858cf19142e6c4b33abfeee76df2f5cee45e5ea083905da324ff",
+      "size_bytes": 1840,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
       "id": "sys:freepats-fsbs-dist2:dist-guitar-crunch-room",
       "name": "Dist Guitar Crunch Room",
       "relative_path": "assets/presets/dist-guitar-crunch-room.json",
@@ -98,6 +134,66 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:freepats-fsbs-dist2:dist-guitar-metal-tight",
+      "name": "Dist Guitar Modern Metal Tight",
+      "relative_path": "assets/presets/dist-guitar-metal-tight.json",
+      "sha256": "e5af9b9d3c6823849c62db7a15dbd1b199862fb1a0e9d413bded6ef848f5c479",
+      "size_bytes": 1840,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:freepats-fsbs-dist2:dist-guitar-punk-raw",
+      "name": "Dist Guitar Punk Raw",
+      "relative_path": "assets/presets/dist-guitar-punk-raw.json",
+      "sha256": "4d0a771ef84d7304b9a050b6d4127e2657da0beea21c8a86e4765496358f3b1c",
+      "size_bytes": 1822,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:freepats-fsbs-dist2:dist-guitar-rock-rhythm",
+      "name": "Dist Guitar Classic Rock Rhythm",
+      "relative_path": "assets/presets/dist-guitar-rock-rhythm.json",
+      "sha256": "24d46ea574407092274672b0439140af966be257ae30b0dca8b9a0ac2cc124cf",
+      "size_bytes": 1836,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:freepats-fsbs-dist2:dist-guitar-solo-lead",
+      "name": "Dist Guitar Singing Solo Lead",
+      "relative_path": "assets/presets/dist-guitar-solo-lead.json",
+      "sha256": "8f91d7319c684a6cfc4435305a0408bfb9c5c1a0428fd1573c067c56c525f27e",
+      "size_bytes": 1945,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:dsmolken-double-bass:double-bass-jazz-club",
+      "name": "Double Bass Jazz Club Pizz",
+      "relative_path": "assets/presets/double-bass-jazz-club.json",
+      "sha256": "79173427f7df7a8ddd528e6ce6ea36b5c9659b0d3b9bf96393252b43d33808cf",
+      "size_bytes": 1711,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
     },
     {
       "id": "sys:dsmolken-double-bass:double-bass-warm-hall",
@@ -124,6 +220,66 @@
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
     },
     {
+      "id": "sys:yeban-drums:drums-808-boombap",
+      "name": "808 Boom Bap Dusty",
+      "relative_path": "assets/presets/drums-808-boombap.json",
+      "sha256": "57be49b195e4cce0ad3c437fc84d9aa39b23968f61ce541511bb094b601572ca",
+      "size_bytes": 5892,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-drums:drums-808-drill",
+      "name": "808 Drill Sliding Sub",
+      "relative_path": "assets/presets/drums-808-drill.json",
+      "sha256": "537cb650724b2c61942debdd9c8bf1954625df045f1e4d024a4743da3382bab5",
+      "size_bytes": 5997,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-drums:drums-808-electro",
+      "name": "808 Electro 80s Crisp",
+      "relative_path": "assets/presets/drums-808-electro.json",
+      "sha256": "aeb3b357ebe39b560467ca2017854270726312a91da2e5096109c4f13c2d3361",
+      "size_bytes": 5741,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-drums:drums-808-phonk",
+      "name": "808 Phonk Cowbell Grit",
+      "relative_path": "assets/presets/drums-808-phonk.json",
+      "sha256": "d87a3567a0c14e7e3f5c3734ca06dc179a6e1540f90e9d9cd5459b733355f344",
+      "size_bytes": 5746,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-drums:drums-808-rnb-smooth",
+      "name": "808 R&B Smooth Pocket",
+      "relative_path": "assets/presets/drums-808-rnb-smooth.json",
+      "sha256": "2b19e43f89714da009ff7723476092088c1c295d4fdd0b347d54ef11626688d1",
+      "size_bytes": 5909,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
       "id": "sys:yeban-drums:drums-808-trap",
       "name": "Drums 808 Trap",
       "relative_path": "assets/presets/drums-808-trap.json",
@@ -134,6 +290,42 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "内置合成鼓机（yeban-drums）零下载工厂预制（系统预制，只读）；含 Anatomy 底鼓、通道条与空间混响。"
+    },
+    {
+      "id": "sys:yeban-drums:drums-909-acid",
+      "name": "909 Acid Rave Punch",
+      "relative_path": "assets/presets/drums-909-acid.json",
+      "sha256": "8396766759203527513fc6b676f46489bf43ef43d6532621d08d76271a56bc22",
+      "size_bytes": 5406,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-drums:drums-909-house",
+      "name": "909 Classic House",
+      "relative_path": "assets/presets/drums-909-house.json",
+      "sha256": "4137c8e0b0d46a66d17806f56c9a5f6d172610729dfec1e1c2ee152e8a562db3",
+      "size_bytes": 5477,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-drums:drums-909-industrial",
+      "name": "909 Industrial Hard",
+      "relative_path": "assets/presets/drums-909-industrial.json",
+      "sha256": "9ffcff4de6de87fb96cf4e6642c3329bdedb4b3a57e3cc5cd67811552c676e19",
+      "size_bytes": 5339,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
     },
     {
       "id": "sys:yeban-drums:drums-909-techno",
@@ -148,11 +340,35 @@
       "note": "内置合成鼓机（yeban-drums）零下载工厂预制（系统预制，只读）；含 Anatomy 底鼓、通道条与空间混响。"
     },
     {
+      "id": "sys:yeban-drums:drums-909-trance",
+      "name": "909 Trance Punch",
+      "relative_path": "assets/presets/drums-909-trance.json",
+      "sha256": "e2ba650aa5115d816b2b322873e23f94bae5d3a1cd59ddd77bb2b9a4ecffb4eb",
+      "size_bytes": 5328,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-drums:drums-909-ukg",
+      "name": "909 UK Garage 2-Step",
+      "relative_path": "assets/presets/drums-909-ukg.json",
+      "sha256": "7961ab8c48e27790d2abc30dd71a76cf0f7c9c5a6b510467ece5eccbe3588aa6",
+      "size_bytes": 5727,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
       "id": "sys:yeban-drums:drums-lofi-dusty",
       "name": "Drums Lo-Fi Dusty",
       "relative_path": "assets/presets/drums-lofi-dusty.json",
-      "sha256": "c5720dee2d214c9c119e80016d1bfb0b335703e2e55b8a6339c1fa4873603ece",
-      "size_bytes": 5098,
+      "sha256": "5ede1635894db8762689db53c10f102b9d19ba6ce5b846b54f44eb3f4c23d839",
+      "size_bytes": 5099,
       "license": "GPL-3.0-only",
       "author": "Yeban project contributors",
       "commercial_usable": true,
@@ -184,6 +400,30 @@
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
     },
     {
+      "id": "sys:freepats-electric-bass-yr:electric-bass-funk-slap",
+      "name": "Electric Bass Funk Slap",
+      "relative_path": "assets/presets/electric-bass-funk-slap.json",
+      "sha256": "2969c2b05cc403e392e7c977f4786c5968b84e1646ad2ef69eac8c3c93ba328a",
+      "size_bytes": 1634,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:freepats-electric-bass-yr:electric-bass-motown-warm",
+      "name": "Electric Bass Motown Warm",
+      "relative_path": "assets/presets/electric-bass-motown-warm.json",
+      "sha256": "12bb9991da8466211e22949d6c9798e254094b7ecb9a68a8d3fdd6c0c5a64023",
+      "size_bytes": 1643,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
       "id": "sys:freepats-electric-bass-yr:electric-bass-punchy",
       "name": "Electric Bass Punchy",
       "relative_path": "assets/presets/electric-bass-punchy.json",
@@ -196,6 +436,42 @@
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
     },
     {
+      "id": "sys:freepats-electric-bass-yr:electric-bass-rock-pick",
+      "name": "Electric Bass Rock Pick",
+      "relative_path": "assets/presets/electric-bass-rock-pick.json",
+      "sha256": "2dcb7f2b649bea588c8067cedf673a5446fe721df4b2dba0d97c54922b85c3ca",
+      "size_bytes": 1633,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:karoryfer-emilyguitar:emily-guitar-ambient-shimmer",
+      "name": "Emily Guitar Ambient Shimmer",
+      "relative_path": "assets/presets/emily-guitar-ambient-shimmer.json",
+      "sha256": "62d2409a6a37af6a0a729f7ba27d3ec387a9d7f7d592cfa5450a31704c62c879",
+      "size_bytes": 1841,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:karoryfer-emilyguitar:emily-guitar-blues-edge",
+      "name": "Emily Guitar Blues Edge",
+      "relative_path": "assets/presets/emily-guitar-blues-edge.json",
+      "sha256": "5985b241b9a41e9f3b0680afb945c695ea947e57a381ab01736620ff04f27045",
+      "size_bytes": 1826,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
       "id": "sys:karoryfer-emilyguitar:emily-guitar-clean-room",
       "name": "Emily Guitar Clean Room",
       "relative_path": "assets/presets/emily-guitar-clean-room.json",
@@ -206,6 +482,42 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:karoryfer-emilyguitar:emily-guitar-funk-strat",
+      "name": "Emily Guitar Funk Strat",
+      "relative_path": "assets/presets/emily-guitar-funk-strat.json",
+      "sha256": "2ff7c0449c2e2677244a6f42e47058eb1cedc59e91975eef85c3b366d9884cdc",
+      "size_bytes": 1828,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:karoryfer-emilyguitar:emily-guitar-indie-chorus",
+      "name": "Emily Guitar Indie Chorus",
+      "relative_path": "assets/presets/emily-guitar-indie-chorus.json",
+      "sha256": "fa4084cb915d043a66ed1d8368f3bcb6cffc0cc2c62fab2d43bbcb252fc58cbe",
+      "size_bytes": 1959,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:karoryfer-emilyguitar:emily-guitar-jazz-hollow",
+      "name": "Emily Guitar Jazz Hollow",
+      "relative_path": "assets/presets/emily-guitar-jazz-hollow.json",
+      "sha256": "08dfa3c009ef41415527b86fd0ec53c598008e9900061e49b5cdc647c03f28c3",
+      "size_bytes": 1827,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
     },
     {
       "id": "sys:aliexpress-erhu:erhu-silk-hall",
@@ -244,6 +556,42 @@
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
     },
     {
+      "id": "sys:freepats-spanish-classical-guitar:guitar-fingerpick-intimate",
+      "name": "Acoustic Guitar Intimate Fingerpick",
+      "relative_path": "assets/presets/guitar-fingerpick-intimate.json",
+      "sha256": "ae24df593a622568afaca9ad6ef8109fddde7ec15b60ce43cff97e051c57bf07",
+      "size_bytes": 1885,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:freepats-spanish-classical-guitar:guitar-lofi-vintage",
+      "name": "Acoustic Guitar Lo-Fi Vintage",
+      "relative_path": "assets/presets/guitar-lofi-vintage.json",
+      "sha256": "6995d75ce0cb0141814acb8172a39d2b21f64a3877a4593d48b262ac49b3b2b6",
+      "size_bytes": 1872,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:freepats-spanish-classical-guitar:guitar-pop-strum-bright",
+      "name": "Acoustic Guitar Pop Strum Bright",
+      "relative_path": "assets/presets/guitar-pop-strum-bright.json",
+      "sha256": "0665d006972c09b4a90d2dd9d808593340efbce3e356093aff8e910b1300a158",
+      "size_bytes": 1881,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
       "id": "sys:freepats-spanish-classical-guitar:guitar-warm-room",
       "name": "Guitar Warm Room",
       "relative_path": "assets/presets/guitar-warm-room.json",
@@ -280,6 +628,18 @@
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
     },
     {
+      "id": "sys:yeban-modal:acoustic-steel-guitar",
+      "name": "Modal Steel Acoustic Guitar",
+      "relative_path": "assets/presets/modal-acoustic-steel-guitar.json",
+      "sha256": "ba635c74779ae2c5ac7df761be9126a5285dd181edfb844574b967868b4e9745",
+      "size_bytes": 3042,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
       "id": "sys:yeban-modal:concert-timpani",
       "name": "Modal Concert Timpani",
       "relative_path": "assets/presets/modal-concert-timpani.json",
@@ -292,16 +652,76 @@
       "note": "工厂内置音源预制（系统预制，只读，零下载开箱即用）；已通过真实音频渲染与耳听调优。"
     },
     {
+      "id": "sys:yeban-modal:electric-guitar-ambient",
+      "name": "Modal Ambient Electric Guitar",
+      "relative_path": "assets/presets/modal-electric-guitar-ambient.json",
+      "sha256": "60db1d525f2774ee342ec5c3488eec75ee4e02662f86a55c5d5ec2a6b02e210a",
+      "size_bytes": 3047,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-modal:electric-guitar-clean",
+      "name": "Modal Clean Electric Guitar",
+      "relative_path": "assets/presets/modal-electric-guitar-clean.json",
+      "sha256": "20b04389c95194f05c37e8169d0cdc294706480fe09b975510ce6466c10bc614",
+      "size_bytes": 3045,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-modal:electric-guitar-crunch",
+      "name": "Modal Crunch Electric Guitar",
+      "relative_path": "assets/presets/modal-electric-guitar-crunch.json",
+      "sha256": "d8be74f8474e0c3430a29ccc18c188df0dc9d90b086b9bd8def1bc36f047ba4b",
+      "size_bytes": 3046,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-modal:fretless-woody-bass",
+      "name": "Modal Fretless Woody Bass",
+      "relative_path": "assets/presets/modal-fretless-woody-bass.json",
+      "sha256": "0d7398c80dd8078badab756e44c2e68373516b95e5de6082aabcf538a4c36cea",
+      "size_bytes": 3033,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
       "id": "sys:yeban-modal:glass-plate",
       "name": "Modal Glass Plate",
       "relative_path": "assets/presets/modal-glass-plate.json",
-      "sha256": "8b9a2ed47d6c01ee7db15bcd93e219c0659fbca2c5c7ec5555c6a38f11c2a0e4",
-      "size_bytes": 3095,
+      "sha256": "f71d0b31478e333012f681ddddf52b800f8a8f75c28906878979e13ecbebc24d",
+      "size_bytes": 3096,
       "license": "GPL-3.0-only",
       "author": "Yeban project contributors",
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂内置音源预制（系统预制，只读，零下载开箱即用）；已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:yeban-modal:kalimba-warm-tine",
+      "name": "Modal Kalimba Warm Tine",
+      "relative_path": "assets/presets/modal-kalimba-warm-tine.json",
+      "sha256": "d26e52b61bed20c7c3eb3766647d1cc811f446e9b6383356266636a7bc8fcbe6",
+      "size_bytes": 3028,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
     },
     {
       "id": "sys:yeban-modal:marimba-bar",
@@ -316,6 +736,30 @@
       "note": "工厂内置音源预制（系统预制，只读，零下载开箱即用）；已通过真实音频渲染与耳听调优。"
     },
     {
+      "id": "sys:yeban-modal:nylon-classical-guitar",
+      "name": "Modal Nylon Classical Guitar",
+      "relative_path": "assets/presets/modal-nylon-classical-guitar.json",
+      "sha256": "d9637df7969428627e92701ef9c97036069830d7279290cf361739abc5756664",
+      "size_bytes": 2930,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-modal:pluck-harp",
+      "name": "Concert Harp",
+      "relative_path": "assets/presets/modal-pluck-harp.json",
+      "sha256": "6a27a2d8d5bba4d7061a6d417948b765caa59b4b4cf5ecbac21c69bb6d150e53",
+      "size_bytes": 2971,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "内置零下载物理建模预制（Modal Synth，只读）；音乐会竖琴长余韵与大厅混响，已通过真实音频渲染与耳听调优。"
+    },
+    {
       "id": "sys:yeban-modal:plucked-string",
       "name": "Modal Plucked String",
       "relative_path": "assets/presets/modal-plucked-string.json",
@@ -326,6 +770,42 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂内置音源预制（系统预制，只读，零下载开箱即用）；已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:yeban-modal:upright-plucked-bass",
+      "name": "Modal Upright Plucked Bass",
+      "relative_path": "assets/presets/modal-upright-plucked-bass.json",
+      "sha256": "cf012311b0fa999f9424e7df8630acb8c32b199ff3418d9136edd3ef8d302cb1",
+      "size_bytes": 2917,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:karoryfer-pastabass:pastabass-disco-bright",
+      "name": "Pastabass Disco Bright",
+      "relative_path": "assets/presets/pastabass-disco-bright.json",
+      "sha256": "b24f72b66f59517ae0b8540b3eea0bfea66a942639d2c185502c26f492bf18e7",
+      "size_bytes": 1602,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:karoryfer-pastabass:pastabass-neosoul-muted",
+      "name": "Pastabass Neo-Soul Muted",
+      "relative_path": "assets/presets/pastabass-neosoul-muted.json",
+      "sha256": "4622bd3551b16b33ae68b5c210bda688cf333dc05c12473a24a65026bf7692a6",
+      "size_bytes": 1602,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
     },
     {
       "id": "sys:karoryfer-pastabass:pastabass-tight-groove",
@@ -350,6 +830,30 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:salamander-grand:piano-lofi-felt",
+      "name": "Piano Lo-Fi Intimate Felt",
+      "relative_path": "assets/presets/piano-lofi-felt.json",
+      "sha256": "3ba8a98bfad72c482a84f8446f9303081c853607dddfafbf969eb9455c2068d5",
+      "size_bytes": 1803,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:salamander-grand:piano-pop-bright",
+      "name": "Piano Pop Bright",
+      "relative_path": "assets/presets/piano-pop-bright.json",
+      "sha256": "1b93eb9a5d85f88e004b63f3fa61f6f2d8d88b8bc0c03e2762aa5001b42f1aad",
+      "size_bytes": 1680,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
     },
     {
       "id": "sys:salamander-grand:piano-warm-room",
@@ -424,6 +928,42 @@
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
     },
     {
+      "id": "sys:yeban-synth:acid-bass",
+      "name": "Acid Bass",
+      "relative_path": "assets/presets/synth-acid-bass.json",
+      "sha256": "e9ecf43b2207f84abd1bcd792b9c754b75cbf3082b98c40e20c087d2909b5a2b",
+      "size_bytes": 3647,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "内置零下载合成器预制（PolySynth，只读）；303 风格高共振酸性贝斯，已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:yeban-synth:analog-brass-stab",
+      "name": "Analog Brass Stab",
+      "relative_path": "assets/presets/synth-analog-brass-stab.json",
+      "sha256": "752abf2d56ef6c896f8b2057d80c233ad715af09ed635e66397028c60f2fbacd",
+      "size_bytes": 3676,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-synth:dream-shoegaze-pad",
+      "name": "Dream Shoegaze Pad",
+      "relative_path": "assets/presets/synth-dream-shoegaze-pad.json",
+      "sha256": "37c14f0b668ccfe406c992f7ba2c8906800dac9132275dfddd6caa81316c2069",
+      "size_bytes": 3796,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
       "id": "sys:yeban-synth:fm-bell",
       "name": "FM Bell",
       "relative_path": "assets/presets/synth-fm-bell.json",
@@ -434,6 +974,30 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂内置音源预制（系统预制，只读，零下载开箱即用）；已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:yeban-synth:fm-slap-bass",
+      "name": "FM Slap Bass",
+      "relative_path": "assets/presets/synth-fm-slap-bass.json",
+      "sha256": "758aa7f57fb45142dfd9db56fae9ee1dd89e68d936904c9e5573b7aaec91a8e7",
+      "size_bytes": 3457,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-synth:funk-clavinet",
+      "name": "Funk Clavinet",
+      "relative_path": "assets/presets/synth-funk-clavinet.json",
+      "sha256": "099fbe08ce150fcf90f6f0561ccbad383a07c21f7de19a9321d1c1417b4772b2",
+      "size_bytes": 3663,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
     },
     {
       "id": "sys:yeban-synth:glass-pluck",
@@ -448,6 +1012,18 @@
       "note": "工厂内置音源预制（系统预制，只读，零下载开箱即用）；已通过真实音频渲染与耳听调优。"
     },
     {
+      "id": "sys:yeban-synth:guitar-chorus-pluck",
+      "name": "Clean Chorus Synth Guitar",
+      "relative_path": "assets/presets/synth-guitar-chorus-pluck.json",
+      "sha256": "e8aa4676eb1bcf955d18bc735f6fda4caeb18ed58798e39a4661166f27b35ca0",
+      "size_bytes": 3809,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
       "id": "sys:yeban-synth:hollow-lead",
       "name": "Hollow Lead",
       "relative_path": "assets/presets/synth-hollow-lead.json",
@@ -458,6 +1034,42 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂内置音源预制（系统预制，只读，零下载开箱即用）；已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:yeban-synth:lofi-rhodes",
+      "name": "Lo-Fi Rhodes EP",
+      "relative_path": "assets/presets/synth-lofi-rhodes.json",
+      "sha256": "daba65f568993a8f832c6eb7eaecb719dc9706c0019a7c8d76b544cc0928744e",
+      "size_bytes": 3665,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-synth:moog-funk-bass",
+      "name": "Moog Funk Bass",
+      "relative_path": "assets/presets/synth-moog-funk-bass.json",
+      "sha256": "a1c4fe96d5f72d09373381473f75bcfa6d18ce8759ad629d1eca7e557daaefed",
+      "size_bytes": 3464,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
+      "id": "sys:yeban-synth:reese-bass",
+      "name": "Reese Bass",
+      "relative_path": "assets/presets/synth-reese-bass.json",
+      "sha256": "4c74d1263559abfb5ae97c384b8a990403cbef4d07902e62d3fa556da22beb4d",
+      "size_bytes": 3455,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
     },
     {
       "id": "sys:yeban-synth:sub-bass",
@@ -472,6 +1084,30 @@
       "note": "工厂内置音源预制（系统预制，只读，零下载开箱即用）；已通过真实音频渲染与耳听调优。"
     },
     {
+      "id": "sys:yeban-synth:supersaw-lead",
+      "name": "Supersaw Lead",
+      "relative_path": "assets/presets/synth-supersaw-lead.json",
+      "sha256": "bc76083242b600080df959d92285c946c547542b40906a364d4cf8b463e52320",
+      "size_bytes": 3860,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "内置零下载合成器预制（PolySynth，只读）；宽立体声失谐主音，已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:yeban-synth:ukg-organ-bass",
+      "name": "UKG Organ Bass",
+      "relative_path": "assets/presets/synth-ukg-organ-bass.json",
+      "sha256": "4f4c3d8f251f7c37afd33be3f982384e1a93488720990d0feaeaa2e1712ec662",
+      "size_bytes": 3665,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
       "id": "sys:yeban-synth:warm-analog-pad",
       "name": "Warm Analog Pad",
       "relative_path": "assets/presets/synth-warm-analog-pad.json",
@@ -482,6 +1118,18 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂内置音源预制（系统预制，只读，零下载开箱即用）；已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:yeban-synth:warm-ep",
+      "name": "Warm Electric Piano",
+      "relative_path": "assets/presets/synth-warm-ep.json",
+      "sha256": "e2f8055cfa15e6aafed2e8e3adc753acff34cd5e59be911c279503609f054647",
+      "size_bytes": 3754,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "内置零下载合成器预制（PolySynth，只读）；温暖电钢配金属泛音起音与立体声颤音，已通过真实音频渲染与耳听调优。"
     },
     {
       "id": "sys:yeban-synth:warm-organ",
@@ -496,6 +1144,18 @@
       "note": "工厂内置音源预制（系统预制，只读，零下载开箱即用）；已通过真实音频渲染与耳听调优。"
     },
     {
+      "id": "sys:yeban-synth:wobble-sub-bass",
+      "name": "Wobble Sub Bass",
+      "relative_path": "assets/presets/synth-wobble-sub-bass.json",
+      "sha256": "43c49f54e382af5d6db050fae4468e0be460a949678e8a5cd55d054e31f0b4f6",
+      "size_bytes": 3466,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂内置零下载预制（系统预制，只读）；已通过真实音频渲染与听感调优。"
+    },
+    {
       "id": "sys:vcsl:vcsl-orchestral-hall",
       "name": "VCSL Marimba Concert Hall",
       "relative_path": "assets/presets/vcsl-orchestral-hall.json",
@@ -506,6 +1166,54 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
+    },
+    {
+      "id": "sys:virtuosity-drums-basic:virtuosity-drums-funk-dry",
+      "name": "Virtuosity Drums Funk Dry",
+      "relative_path": "assets/presets/virtuosity-drums-funk-dry.json",
+      "sha256": "1b1dc0f17478a6d082e56b111e64175ae7036544642e831d06fe0c7dfdd07f8e",
+      "size_bytes": 1822,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:virtuosity-drums-basic:virtuosity-drums-jazz-warm",
+      "name": "Virtuosity Drums Jazz Warm",
+      "relative_path": "assets/presets/virtuosity-drums-jazz-warm.json",
+      "sha256": "12662addf0a50ee8ecdf290b65a3b3ab1f71cbdc6cde12cbe6ca502585b56ff9",
+      "size_bytes": 1825,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:virtuosity-drums-basic:virtuosity-drums-lofi-break",
+      "name": "Virtuosity Drums Lo-Fi Break",
+      "relative_path": "assets/presets/virtuosity-drums-lofi-break.json",
+      "sha256": "2490651245aaee1f1dfd36eddb0e38dcb89c78932f6c868c1d5f48d462d4e3c8",
+      "size_bytes": 1829,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
+    },
+    {
+      "id": "sys:virtuosity-drums-basic:virtuosity-drums-rock-arena",
+      "name": "Virtuosity Drums Rock Arena",
+      "relative_path": "assets/presets/virtuosity-drums-rock-arena.json",
+      "sha256": "fe49538efed48b2eefbbda482f62893853b7f6cdd41c7905f585d30da7e75197",
+      "size_bytes": 1826,
+      "license": "GPL-3.0-only",
+      "author": "Yeban project contributors",
+      "commercial_usable": true,
+      "attribution_required": false,
+      "note": "工厂 SFZ 乐器多风格预制（系统预制，只读）；基于同乐器基线声学参数调校。"
     },
     {
       "id": "sys:virtuosity-drums-basic:virtuosity-drums-studio",
@@ -542,54 +1250,6 @@
       "commercial_usable": true,
       "attribution_required": false,
       "note": "工厂 SFZ 乐器预制（系统预制，只读）；已通过真实音频渲染与耳听调优。"
-    },
-    {
-      "id": "sys:yeban-synth:supersaw-lead",
-      "name": "Supersaw Lead",
-      "relative_path": "assets/presets/synth-supersaw-lead.json",
-      "sha256": "bc76083242b600080df959d92285c946c547542b40906a364d4cf8b463e52320",
-      "size_bytes": 3860,
-      "license": "GPL-3.0-only",
-      "author": "Yeban project contributors",
-      "commercial_usable": true,
-      "attribution_required": false,
-      "note": "内置零下载合成器预制（PolySynth，只读）；宽立体声失谐主音，已通过真实音频渲染与耳听调优。"
-    },
-    {
-      "id": "sys:yeban-synth:acid-bass",
-      "name": "Acid Bass",
-      "relative_path": "assets/presets/synth-acid-bass.json",
-      "sha256": "e9ecf43b2207f84abd1bcd792b9c754b75cbf3082b98c40e20c087d2909b5a2b",
-      "size_bytes": 3647,
-      "license": "GPL-3.0-only",
-      "author": "Yeban project contributors",
-      "commercial_usable": true,
-      "attribution_required": false,
-      "note": "内置零下载合成器预制（PolySynth，只读）；303 风格高共振酸性贝斯，已通过真实音频渲染与耳听调优。"
-    },
-    {
-      "id": "sys:yeban-synth:warm-ep",
-      "name": "Warm Electric Piano",
-      "relative_path": "assets/presets/synth-warm-ep.json",
-      "sha256": "e2f8055cfa15e6aafed2e8e3adc753acff34cd5e59be911c279503609f054647",
-      "size_bytes": 3754,
-      "license": "GPL-3.0-only",
-      "author": "Yeban project contributors",
-      "commercial_usable": true,
-      "attribution_required": false,
-      "note": "内置零下载合成器预制（PolySynth，只读）；温暖电钢配金属泛音起音与立体声颤音，已通过真实音频渲染与耳听调优。"
-    },
-    {
-      "id": "sys:yeban-modal:pluck-harp",
-      "name": "Concert Harp",
-      "relative_path": "assets/presets/modal-pluck-harp.json",
-      "sha256": "6a27a2d8d5bba4d7061a6d417948b765caa59b4b4cf5ecbac21c69bb6d150e53",
-      "size_bytes": 2971,
-      "license": "GPL-3.0-only",
-      "author": "Yeban project contributors",
-      "commercial_usable": true,
-      "attribution_required": false,
-      "note": "内置零下载物理建模预制（Modal Synth，只读）；音乐会竖琴长余韵与大厅混响，已通过真实音频渲染与耳听调优。"
     }
   ]
 }

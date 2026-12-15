@@ -1,0 +1,194 @@
+{
+  "format": 1,
+  "id": "sys:yeban-synth:guitar-chorus-pluck",
+  "name": "Clean Chorus Synth Guitar",
+  "instrument": "yeban-synth",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 95.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 0.8,
+      "low_freq": 200.0,
+      "mid_gain": 1.2,
+      "mid_freq": 1600.0,
+      "mid_q": 1.0,
+      "high_gain": 1.8,
+      "high_freq": 6000.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -17.0,
+      "ratio": 2.6,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.008,
+      "release_s": 0.14,
+      "makeup_db": 0.8
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.26,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 120.0,
+    "output_gain_db": -0.5
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "合唱宽度",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "弹簧混响",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.12,
+    "mix": 0.3,
+    "trim_db": 0.0,
+    "hf_hz": 12000.0,
+    "asym": 0.06
+  },
+  "reverb": {
+    "reverb_size": 0.48,
+    "reverb_damp": 0.36,
+    "reverb_wet": 0.2,
+    "reverb_predelay_s": 0.015,
+    "reverb_kind": 3.0,
+    "reverb_decay_s": 1.35,
+    "reverb_duck": 0.18
+  },
+  "delay": {
+    "time_s": 0.25,
+    "feedback": 0.24,
+    "mix": 0.14,
+    "damp": 0.45,
+    "ping_pong": 1.0
+  },
+  "devices": [
+    {
+      "id": "01JFB4D6R66ZGCHV1YQ41WY8Y8",
+      "name": "Clean Chorus Synth Guitar",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "cutoff_hz",
+          "value": 1800.0
+        },
+        {
+          "name": "resonance",
+          "value": 0.18
+        },
+        {
+          "name": "drive",
+          "value": 0.1
+        },
+        {
+          "name": "osc1_wave",
+          "value": 4.0
+        },
+        {
+          "name": "osc2_wave",
+          "value": 0.0
+        },
+        {
+          "name": "osc1_level",
+          "value": 0.82
+        },
+        {
+          "name": "osc1_detune_cents",
+          "value": -7.0
+        },
+        {
+          "name": "osc2_level",
+          "value": 0.46
+        },
+        {
+          "name": "osc2_detune_cents",
+          "value": 7.0
+        },
+        {
+          "name": "attack_s",
+          "value": 0.002
+        },
+        {
+          "name": "decay_s",
+          "value": 0.36
+        },
+        {
+          "name": "sustain",
+          "value": 0.18
+        },
+        {
+          "name": "release_s",
+          "value": 0.3
+        },
+        {
+          "name": "lfo_wave",
+          "value": 0.0
+        },
+        {
+          "name": "lfo_rate_hz",
+          "value": 1.4
+        },
+        {
+          "name": "lfo_depth",
+          "value": 5.0
+        },
+        {
+          "name": "lfo_target",
+          "value": 0.0
+        },
+        {
+          "name": "filter_env_attack_s",
+          "value": 0.002
+        },
+        {
+          "name": "filter_env_decay_s",
+          "value": 0.28
+        },
+        {
+          "name": "filter_env_sustain",
+          "value": 0.12
+        },
+        {
+          "name": "filter_env_release_s",
+          "value": 0.15
+        },
+        {
+          "name": "filter_env_depth",
+          "value": 1.1
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

@@ -1,0 +1,95 @@
+{
+  "format": 1,
+  "id": "sys:freepats-fsbs-dist2:dist-guitar-solo-lead",
+  "name": "Dist Guitar Singing Solo Lead",
+  "instrument": "freepats-fsbs-dist2",
+  "instrument_sfz": "assets/samples/freepats-fsbs-dist2/EGuitarFSBS-dist2 bridge 20220911.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 105.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 0.8,
+      "low_freq": 200.0,
+      "mid_gain": 2.6,
+      "mid_freq": 1250.0,
+      "mid_q": 1.1,
+      "high_gain": -0.6,
+      "high_freq": 6200.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -16.0,
+      "ratio": 3.4,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.01,
+      "release_s": 0.14,
+      "makeup_db": 1.2
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.2,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 130.0,
+    "output_gain_db": -0.5
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "歌唱延音",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "独奏延时",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.4,
+    "mix": 0.55,
+    "trim_db": 0.0,
+    "hf_hz": 7200.0,
+    "asym": 0.18
+  },
+  "reverb": {
+    "reverb_size": 0.62,
+    "reverb_damp": 0.4,
+    "reverb_wet": 0.24,
+    "reverb_predelay_s": 0.02,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 2.0,
+    "reverb_duck": 0.22
+  },
+  "delay": {
+    "time_s": 0.375,
+    "feedback": 0.3,
+    "mix": 0.2,
+    "damp": 0.48,
+    "ping_pong": 1.0
+  },
+  "draft": false
+}

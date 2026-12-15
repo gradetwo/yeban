@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "id": "sys:freepats-fsbs-dist2:dist-guitar-punk-raw",
+  "name": "Dist Guitar Punk Raw",
+  "instrument": "freepats-fsbs-dist2",
+  "instrument_sfz": "assets/samples/freepats-fsbs-dist2/EGuitarFSBS-dist2 bridge 20220911.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 110.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 0.6,
+      "low_freq": 180.0,
+      "mid_gain": 2.6,
+      "mid_freq": 1800.0,
+      "mid_q": 1.0,
+      "high_gain": 1.2,
+      "high_freq": 5500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -14.0,
+      "ratio": 3.6,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.008,
+      "release_s": 0.09,
+      "makeup_db": 0.8
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.04,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 140.0,
+    "output_gain_db": -1.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.22
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "朋克颗粒",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "车库直出",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.52,
+    "mix": 0.6,
+    "trim_db": 0.0,
+    "hf_hz": 8200.0,
+    "asym": 0.24
+  },
+  "reverb": {
+    "reverb_size": 0.3,
+    "reverb_damp": 0.52,
+    "reverb_wet": 0.08,
+    "reverb_predelay_s": 0.008,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 0.6,
+    "reverb_duck": 0.3
+  },
+  "draft": false
+}

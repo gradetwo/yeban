@@ -42,7 +42,7 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌，全量 40 件）。
-const FACTORY_PRESETS: [(&str, &str); 48] = [
+const FACTORY_PRESETS: [(&str, &str); 103] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -237,6 +237,227 @@ const FACTORY_PRESETS: [(&str, &str); 48] = [
     (
         "sys:vsco2ce:vsco2ce-orchestral-hall",
         include_str!("../../../../assets/presets/vsco2ce-orchestral-hall.json"),
+    ),
+    // 扩展常用乐器多风格预制（55 件）
+    (
+        "sys:yeban-drums:drums-808-boombap",
+        include_str!("../../../../assets/presets/drums-808-boombap.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-808-drill",
+        include_str!("../../../../assets/presets/drums-808-drill.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-808-rnb-smooth",
+        include_str!("../../../../assets/presets/drums-808-rnb-smooth.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-808-phonk",
+        include_str!("../../../../assets/presets/drums-808-phonk.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-808-electro",
+        include_str!("../../../../assets/presets/drums-808-electro.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-909-house",
+        include_str!("../../../../assets/presets/drums-909-house.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-909-acid",
+        include_str!("../../../../assets/presets/drums-909-acid.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-909-industrial",
+        include_str!("../../../../assets/presets/drums-909-industrial.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-909-ukg",
+        include_str!("../../../../assets/presets/drums-909-ukg.json"),
+    ),
+    (
+        "sys:yeban-drums:drums-909-trance",
+        include_str!("../../../../assets/presets/drums-909-trance.json"),
+    ),
+    (
+        "sys:yeban-synth:reese-bass",
+        include_str!("../../../../assets/presets/synth-reese-bass.json"),
+    ),
+    (
+        "sys:yeban-synth:moog-funk-bass",
+        include_str!("../../../../assets/presets/synth-moog-funk-bass.json"),
+    ),
+    (
+        "sys:yeban-synth:fm-slap-bass",
+        include_str!("../../../../assets/presets/synth-fm-slap-bass.json"),
+    ),
+    (
+        "sys:yeban-synth:ukg-organ-bass",
+        include_str!("../../../../assets/presets/synth-ukg-organ-bass.json"),
+    ),
+    (
+        "sys:yeban-synth:wobble-sub-bass",
+        include_str!("../../../../assets/presets/synth-wobble-sub-bass.json"),
+    ),
+    (
+        "sys:yeban-synth:lofi-rhodes",
+        include_str!("../../../../assets/presets/synth-lofi-rhodes.json"),
+    ),
+    (
+        "sys:yeban-synth:funk-clavinet",
+        include_str!("../../../../assets/presets/synth-funk-clavinet.json"),
+    ),
+    (
+        "sys:yeban-synth:analog-brass-stab",
+        include_str!("../../../../assets/presets/synth-analog-brass-stab.json"),
+    ),
+    (
+        "sys:yeban-synth:dream-shoegaze-pad",
+        include_str!("../../../../assets/presets/synth-dream-shoegaze-pad.json"),
+    ),
+    (
+        "sys:yeban-synth:guitar-chorus-pluck",
+        include_str!("../../../../assets/presets/synth-guitar-chorus-pluck.json"),
+    ),
+    (
+        "sys:yeban-modal:acoustic-steel-guitar",
+        include_str!("../../../../assets/presets/modal-acoustic-steel-guitar.json"),
+    ),
+    (
+        "sys:yeban-modal:nylon-classical-guitar",
+        include_str!("../../../../assets/presets/modal-nylon-classical-guitar.json"),
+    ),
+    (
+        "sys:yeban-modal:electric-guitar-clean",
+        include_str!("../../../../assets/presets/modal-electric-guitar-clean.json"),
+    ),
+    (
+        "sys:yeban-modal:electric-guitar-crunch",
+        include_str!("../../../../assets/presets/modal-electric-guitar-crunch.json"),
+    ),
+    (
+        "sys:yeban-modal:electric-guitar-ambient",
+        include_str!("../../../../assets/presets/modal-electric-guitar-ambient.json"),
+    ),
+    (
+        "sys:yeban-modal:upright-plucked-bass",
+        include_str!("../../../../assets/presets/modal-upright-plucked-bass.json"),
+    ),
+    (
+        "sys:yeban-modal:fretless-woody-bass",
+        include_str!("../../../../assets/presets/modal-fretless-woody-bass.json"),
+    ),
+    (
+        "sys:yeban-modal:kalimba-warm-tine",
+        include_str!("../../../../assets/presets/modal-kalimba-warm-tine.json"),
+    ),
+    (
+        "sys:virtuosity-drums-basic:virtuosity-drums-funk-dry",
+        include_str!("../../../../assets/presets/virtuosity-drums-funk-dry.json"),
+    ),
+    (
+        "sys:virtuosity-drums-basic:virtuosity-drums-rock-arena",
+        include_str!("../../../../assets/presets/virtuosity-drums-rock-arena.json"),
+    ),
+    (
+        "sys:virtuosity-drums-basic:virtuosity-drums-jazz-warm",
+        include_str!("../../../../assets/presets/virtuosity-drums-jazz-warm.json"),
+    ),
+    (
+        "sys:virtuosity-drums-basic:virtuosity-drums-lofi-break",
+        include_str!("../../../../assets/presets/virtuosity-drums-lofi-break.json"),
+    ),
+    (
+        "sys:karoryfer-emilyguitar:emily-guitar-jazz-hollow",
+        include_str!("../../../../assets/presets/emily-guitar-jazz-hollow.json"),
+    ),
+    (
+        "sys:karoryfer-emilyguitar:emily-guitar-funk-strat",
+        include_str!("../../../../assets/presets/emily-guitar-funk-strat.json"),
+    ),
+    (
+        "sys:karoryfer-emilyguitar:emily-guitar-indie-chorus",
+        include_str!("../../../../assets/presets/emily-guitar-indie-chorus.json"),
+    ),
+    (
+        "sys:karoryfer-emilyguitar:emily-guitar-blues-edge",
+        include_str!("../../../../assets/presets/emily-guitar-blues-edge.json"),
+    ),
+    (
+        "sys:karoryfer-emilyguitar:emily-guitar-ambient-shimmer",
+        include_str!("../../../../assets/presets/emily-guitar-ambient-shimmer.json"),
+    ),
+    (
+        "sys:freepats-fsbs-dist2:dist-guitar-blues-overdrive",
+        include_str!("../../../../assets/presets/dist-guitar-blues-overdrive.json"),
+    ),
+    (
+        "sys:freepats-fsbs-dist2:dist-guitar-rock-rhythm",
+        include_str!("../../../../assets/presets/dist-guitar-rock-rhythm.json"),
+    ),
+    (
+        "sys:freepats-fsbs-dist2:dist-guitar-metal-tight",
+        include_str!("../../../../assets/presets/dist-guitar-metal-tight.json"),
+    ),
+    (
+        "sys:freepats-fsbs-dist2:dist-guitar-punk-raw",
+        include_str!("../../../../assets/presets/dist-guitar-punk-raw.json"),
+    ),
+    (
+        "sys:freepats-fsbs-dist2:dist-guitar-solo-lead",
+        include_str!("../../../../assets/presets/dist-guitar-solo-lead.json"),
+    ),
+    (
+        "sys:freepats-spanish-classical-guitar:guitar-fingerpick-intimate",
+        include_str!("../../../../assets/presets/guitar-fingerpick-intimate.json"),
+    ),
+    (
+        "sys:freepats-spanish-classical-guitar:guitar-pop-strum-bright",
+        include_str!("../../../../assets/presets/guitar-pop-strum-bright.json"),
+    ),
+    (
+        "sys:freepats-spanish-classical-guitar:guitar-lofi-vintage",
+        include_str!("../../../../assets/presets/guitar-lofi-vintage.json"),
+    ),
+    (
+        "sys:freepats-electric-bass-yr:electric-bass-motown-warm",
+        include_str!("../../../../assets/presets/electric-bass-motown-warm.json"),
+    ),
+    (
+        "sys:freepats-electric-bass-yr:electric-bass-funk-slap",
+        include_str!("../../../../assets/presets/electric-bass-funk-slap.json"),
+    ),
+    (
+        "sys:freepats-electric-bass-yr:electric-bass-rock-pick",
+        include_str!("../../../../assets/presets/electric-bass-rock-pick.json"),
+    ),
+    (
+        "sys:karoryfer-pastabass:pastabass-neosoul-muted",
+        include_str!("../../../../assets/presets/pastabass-neosoul-muted.json"),
+    ),
+    (
+        "sys:karoryfer-pastabass:pastabass-disco-bright",
+        include_str!("../../../../assets/presets/pastabass-disco-bright.json"),
+    ),
+    (
+        "sys:karoryfer-black-and-blue-basses:black-blue-bass-dub-sub",
+        include_str!("../../../../assets/presets/black-blue-bass-dub-sub.json"),
+    ),
+    (
+        "sys:karoryfer-black-and-blue-basses:black-blue-bass-fuzz-grit",
+        include_str!("../../../../assets/presets/black-blue-bass-fuzz-grit.json"),
+    ),
+    (
+        "sys:dsmolken-double-bass:double-bass-jazz-club",
+        include_str!("../../../../assets/presets/double-bass-jazz-club.json"),
+    ),
+    (
+        "sys:salamander-grand:piano-pop-bright",
+        include_str!("../../../../assets/presets/piano-pop-bright.json"),
+    ),
+    (
+        "sys:salamander-grand:piano-lofi-felt",
+        include_str!("../../../../assets/presets/piano-lofi-felt.json"),
     ),
 ];
 
@@ -2430,7 +2651,7 @@ mod tests {
     #[test]
     fn all_40_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 48, "expected 48 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 103, "expected 103 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -2490,10 +2711,10 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 18,
-            "expected 18 zero-download internal presets"
+            internal_count, 46,
+            "expected 46 zero-download internal presets"
         );
-        assert_eq!(sfz_count, 30, "expected 30 SFZ presets");
+        assert_eq!(sfz_count, 57, "expected 57 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
         assert_eq!(
             actual, expected,

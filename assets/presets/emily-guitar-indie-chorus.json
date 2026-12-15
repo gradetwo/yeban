@@ -1,0 +1,95 @@
+{
+  "format": 1,
+  "id": "sys:karoryfer-emilyguitar:emily-guitar-indie-chorus",
+  "name": "Emily Guitar Indie Chorus",
+  "instrument": "karoryfer-emilyguitar",
+  "instrument_sfz": "assets/samples/karoryfer-emilyguitar/Emilyguitar/emily_chords_wide.sfz",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 100.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 0.6,
+      "low_freq": 200.0,
+      "mid_gain": 1.0,
+      "mid_freq": 2200.0,
+      "mid_q": 1.0,
+      "high_gain": 2.4,
+      "high_freq": 6500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -18.0,
+      "ratio": 2.6,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.01,
+      "release_s": 0.14,
+      "makeup_db": 0.8
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.28,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 120.0,
+    "output_gain_db": 0.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "独立摇滚闪亮",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "立体声延时",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.14,
+    "mix": 0.32,
+    "trim_db": 0.0,
+    "hf_hz": 13000.0,
+    "asym": 0.06
+  },
+  "reverb": {
+    "reverb_size": 0.56,
+    "reverb_damp": 0.34,
+    "reverb_wet": 0.26,
+    "reverb_predelay_s": 0.018,
+    "reverb_kind": 3.0,
+    "reverb_decay_s": 1.7,
+    "reverb_duck": 0.18
+  },
+  "delay": {
+    "time_s": 0.25,
+    "feedback": 0.26,
+    "mix": 0.16,
+    "damp": 0.4,
+    "ping_pong": 1.0
+  },
+  "draft": false
+}

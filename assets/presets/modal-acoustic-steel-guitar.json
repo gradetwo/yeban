@@ -1,0 +1,151 @@
+{
+  "format": 1,
+  "id": "sys:yeban-modal:acoustic-steel-guitar",
+  "name": "Modal Steel Acoustic Guitar",
+  "instrument": "yeban-modal",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 7.5,
+    "hpf": {
+      "freq_hz": 85.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 2.8,
+      "low_freq": 185.0,
+      "mid_gain": -1.2,
+      "mid_freq": 620.0,
+      "mid_q": 1.0,
+      "high_gain": 1.2,
+      "high_freq": 5200.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -18.0,
+      "ratio": 2.6,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.01,
+      "release_s": 0.16,
+      "makeup_db": 1.5
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.18,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 120.0,
+    "output_gain_db": -1.0
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.12
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "钢弦光泽",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "房间空间",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.1,
+    "mix": 0.28,
+    "trim_db": 0.0,
+    "hf_hz": 14000.0,
+    "asym": 0.04
+  },
+  "reverb": {
+    "reverb_size": 0.48,
+    "reverb_damp": 0.34,
+    "reverb_wet": 0.2,
+    "reverb_predelay_s": 0.015,
+    "reverb_kind": 0.0,
+    "reverb_decay_s": 1.25,
+    "reverb_duck": 0.16
+  },
+  "devices": [
+    {
+      "id": "01JFBAKDH4KJT4661QSZMA8AHY",
+      "name": "Modal Steel Acoustic Guitar",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "modal_model",
+          "value": 0.0
+        },
+        {
+          "name": "modal_excitation",
+          "value": 0.0
+        },
+        {
+          "name": "modal_damping",
+          "value": 0.00022
+        },
+        {
+          "name": "modal_damping_slope",
+          "value": 0.0018
+        },
+        {
+          "name": "modal_stiffness",
+          "value": 0.00016
+        },
+        {
+          "name": "modal_mix",
+          "value": 0.07
+        },
+        {
+          "name": "modal_aspect",
+          "value": 1.0
+        },
+        {
+          "name": "modal_excitation_x",
+          "value": 0.26
+        },
+        {
+          "name": "modal_excitation_y",
+          "value": 0.5
+        },
+        {
+          "name": "modal_pickup_x",
+          "value": 0.68
+        },
+        {
+          "name": "modal_pickup_y",
+          "value": 0.5
+        },
+        {
+          "name": "modal_coupling",
+          "value": 0.09
+        },
+        {
+          "name": "modal_coupling_ratio",
+          "value": 1.0
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

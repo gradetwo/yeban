@@ -1,0 +1,178 @@
+{
+  "format": 1,
+  "id": "sys:yeban-synth:fm-slap-bass",
+  "name": "FM Slap Bass",
+  "instrument": "yeban-synth",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 35.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.5,
+      "low_freq": 90.0,
+      "mid_gain": 2.0,
+      "mid_freq": 1800.0,
+      "mid_q": 1.2,
+      "high_gain": 1.2,
+      "high_freq": 5500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -14.0,
+      "ratio": 4.0,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.006,
+      "release_s": 0.08,
+      "makeup_db": 0.8
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 0.95,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 140.0,
+    "output_gain_db": -0.8
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "金属击弦",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "低频弹性",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.22,
+    "mix": 0.4,
+    "trim_db": 0.0,
+    "hf_hz": 10000.0,
+    "asym": 0.1
+  },
+  "devices": [
+    {
+      "id": "01JFB17863MPTSFRYV782V8ZJJ",
+      "name": "FM Slap Bass",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "cutoff_hz",
+          "value": 580.0
+        },
+        {
+          "name": "resonance",
+          "value": 0.28
+        },
+        {
+          "name": "drive",
+          "value": 0.24
+        },
+        {
+          "name": "osc1_wave",
+          "value": 3.0
+        },
+        {
+          "name": "osc2_wave",
+          "value": 0.0
+        },
+        {
+          "name": "osc1_level",
+          "value": 0.82
+        },
+        {
+          "name": "osc1_detune_cents",
+          "value": -3.0
+        },
+        {
+          "name": "osc2_level",
+          "value": 0.72
+        },
+        {
+          "name": "osc2_detune_cents",
+          "value": 3.0
+        },
+        {
+          "name": "attack_s",
+          "value": 0.002
+        },
+        {
+          "name": "decay_s",
+          "value": 0.2
+        },
+        {
+          "name": "sustain",
+          "value": 0.32
+        },
+        {
+          "name": "release_s",
+          "value": 0.09
+        },
+        {
+          "name": "lfo_wave",
+          "value": 0.0
+        },
+        {
+          "name": "lfo_rate_hz",
+          "value": 1.0
+        },
+        {
+          "name": "lfo_depth",
+          "value": 0.0
+        },
+        {
+          "name": "lfo_target",
+          "value": 2.0
+        },
+        {
+          "name": "filter_env_attack_s",
+          "value": 0.002
+        },
+        {
+          "name": "filter_env_decay_s",
+          "value": 0.14
+        },
+        {
+          "name": "filter_env_sustain",
+          "value": 0.1
+        },
+        {
+          "name": "filter_env_release_s",
+          "value": 0.15
+        },
+        {
+          "name": "filter_env_depth",
+          "value": 2.2
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}
