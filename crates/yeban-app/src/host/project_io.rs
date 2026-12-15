@@ -215,7 +215,7 @@ pub fn wire_save_with_engine(
             PENDING_SAVE_TITLE_SYNC.with(|slot| {
                 *slot.borrow_mut() = Some(PendingSaveTitleSync {
                     live: live_port.clone(),
-                    shared: std::rc::Rc::clone(&port.project),
+                    shared: port.project.clone(),
                     title: title.clone(),
                 });
             });
@@ -817,7 +817,7 @@ pub(super) fn save_adopted_title(
 /// 线程，仿 `PENDING_SAVE_ENGINE` 在 UI 线程登记、完成回执在 UI 线程取走。
 pub(super) struct PendingSaveTitleSync {
     live: Option<Rc<UndoPort>>,
-    shared: Rc<RefCell<YebanProjectV1>>,
+    shared: SharedProject,
     title: String,
 }
 
