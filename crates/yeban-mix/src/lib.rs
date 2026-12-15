@@ -2069,4 +2069,173 @@ mod gate_projection_tests {
         assert!((proj.vocal_shifter[0].pitch_st - (-12.0)).abs() < 1e-4);
         assert!((proj.vocal_shifter[0].formant_st - (-3.0)).abs() < 1e-4);
     }
+
+    fn collect_json_leaf_paths(prefix: &str, value: &serde_json::Value, out: &mut Vec<String>) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (k, v) in map {
+                    let path = if prefix.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{prefix}.{k}")
+                    };
+                    collect_json_leaf_paths(&path, v, out);
+                }
+            }
+            _ => out.push(prefix.to_owned()),
+        }
+    }
+
+    fn assert_preset_params_all_mapped(preset_id: &str, preset: &yeban_model::preset::Preset) {
+        use yeban_dsp::device_param::{ConvolutionField, DelayField, ReverbField, TapeField};
+        use yeban_model::preset::{effect_param_pairs, strip_param_pairs};
+
+        // 1. strip：每个 JSON 叶子键必须被 strip_param_pairs 展开且落入引擎通道条参数表
+        if let Some(obj) = preset.strip.as_object() {
+            let mut leaves = Vec::new();
+            collect_json_leaf_paths("strip", &preset.strip, &mut leaves);
+            let pairs = strip_param_pairs(&preset.strip);
+            if pairs.len() != leaves.len() {
+                // 精确定位哪个叶子键被静默跳过
+                for leaf in &leaves {
+                    let parts: Vec<&str> = leaf.split('.').collect();
+                    let probe = match parts.as_slice() {
+                        ["strip", k] => {
+                            serde_json::json!({ (*k): obj.get(*k).cloned().unwrap_or(serde_json::json!(0.0)) })
+                        }
+                        ["strip", g, k] => {
+                            let val = obj
+                                .get(*g)
+                                .and_then(|v| v.get(*k))
+                                .cloned()
+                                .unwrap_or(serde_json::json!(0.0));
+                            serde_json::json!({ (*g): { (*k): val } })
+                        }
+                        _ => serde_json::json!({}),
+                    };
+                    assert!(
+                        !strip_param_pairs(&probe).is_empty(),
+                        "preset `{preset_id}` has unknown/unmapped parameter `{leaf}`"
+                    );
+                }
+                panic!(
+                    "preset `{preset_id}` strip leaf count ({}) != flattened count ({})",
+                    leaves.len(),
+                    pairs.len()
+                );
+            }
+            for (name, val) in &pairs {
+                let dev = gate_device(&[(name.as_str(), *val)]);
+                assert!(
+                    !strip_param_names(&dev).is_empty(),
+                    "preset `{preset_id}` has unknown/unmapped parameter `strip.{name}`"
+                );
+            }
+        }
+
+        // 2. saturation：每个 JSON 键必须是数值且落入 TapeField
+        if let Some(sat) = &preset.saturation {
+            let obj = sat
+                .as_object()
+                .unwrap_or_else(|| panic!("preset `{preset_id}` saturation must be a JSON object"));
+            for (k, v) in obj {
+                assert!(
+                    v.as_f64().is_some(),
+                    "preset `{preset_id}` has non-numeric parameter `saturation.{k}`"
+                );
+                let flattened = format!("saturation_{k}");
+                assert!(
+                    TapeField::from_name(&flattened).is_some(),
+                    "preset `{preset_id}` has unknown/unmapped parameter `saturation.{k}` (`{flattened}`)"
+                );
+            }
+            for (name, _) in effect_param_pairs("saturation", sat) {
+                assert!(
+                    TapeField::from_name(&name).is_some(),
+                    "preset `{preset_id}` has unknown/unmapped parameter `{name}`"
+                );
+            }
+        }
+
+        // 3. delay：每个 JSON 键必须是数值且落入 DelayField
+        if let Some(delay) = &preset.delay {
+            let obj = delay
+                .as_object()
+                .unwrap_or_else(|| panic!("preset `{preset_id}` delay must be a JSON object"));
+            for (k, v) in obj {
+                assert!(
+                    v.as_f64().is_some(),
+                    "preset `{preset_id}` has non-numeric parameter `delay.{k}`"
+                );
+                let flattened = format!("delay_{k}");
+                assert!(
+                    DelayField::from_name(&flattened).is_some(),
+                    "preset `{preset_id}` has unknown/unmapped parameter `delay.{k}` (`{flattened}`)"
+                );
+            }
+            for (name, _) in effect_param_pairs("delay", delay) {
+                assert!(
+                    DelayField::from_name(&name).is_some(),
+                    "preset `{preset_id}` has unknown/unmapped parameter `{name}`"
+                );
+            }
+        }
+
+        // 4. reverb：每个展开参数必须落入 ReverbField
+        if let Some(rev) = &preset.reverb {
+            for (name, _) in rev.param_pairs() {
+                assert!(
+                    ReverbField::from_name(&name).is_some(),
+                    "preset `{preset_id}` has unknown/unmapped parameter `{name}`"
+                );
+            }
+        }
+
+        // 5. convolution：每个展开参数必须落入 ConvolutionField 或 convolution_of
+        if let Some(conv) = &preset.convolution {
+            for (name, val) in conv.param_pairs() {
+                let dev = gate_device(&[(name.as_str(), val)]);
+                let mapped = ConvolutionField::from_name(&name).is_some()
+                    || convolution_projection(&dev).is_some()
+                    || convolution_of(&dev, 48_000).is_some();
+                assert!(
+                    mapped,
+                    "preset `{preset_id}` has unknown/unmapped parameter `{name}`"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn all_factory_presets_have_zero_unknown_or_unmapped_params() {
+        use std::collections::BTreeSet;
+        use std::path::Path;
+
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join(yeban_model::preset::FACTORY_PRESETS_DIR);
+        let mut seen_ids = BTreeSet::new();
+        for entry in std::fs::read_dir(&dir).expect("read assets/presets") {
+            let path = entry.expect("dir entry").path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json")
+                || path.file_name().and_then(|n| n.to_str()) == Some("manifest.json")
+            {
+                continue;
+            }
+            let bytes = std::fs::read(&path)
+                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+            let preset = yeban_model::preset::Preset::parse(&bytes)
+                .unwrap_or_else(|e| panic!("failed to parse {}: {e}", path.display()));
+            assert_preset_params_all_mapped(&preset.id, &preset);
+            seen_ids.insert(preset.id);
+        }
+        for id in yeban_model::preset::FACTORY_PRESET_IDS {
+            assert!(
+                seen_ids.contains(id),
+                "factory preset `{id}` missing from {}",
+                dir.display()
+            );
+        }
+    }
 }

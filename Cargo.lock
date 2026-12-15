@@ -7589,6 +7589,7 @@ name = "yeban-mix"
 version = "0.0.1"
 dependencies = [
  "libm",
+ "serde_json",
  "yeban-decode",
  "yeban-dsp",
  "yeban-model",

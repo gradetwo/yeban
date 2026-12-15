@@ -3263,7 +3263,6 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                                 Err(message) => return fail(&ui, message),
                             };
                         let sends_skipped = plan.sends_skipped;
-                        let macros_skipped = plan.macros_skipped;
                         if let Err(refusal) = port.commit_ops(
                             now_ms(),
                             &format!("apply preset {} to {track_id}", resolved.name),
@@ -3276,9 +3275,6 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                         if !sends_skipped.is_empty() {
                             message
                                 .push_str(&crate::trf!("；跳过发送：{}", sends_skipped.join(", ")));
-                        }
-                        if macros_skipped > 0 {
-                            message.push_str(&crate::trf!("；跳过宏：{} 个", macros_skipped));
                         }
                         succeed(&ui, &message);
                     });
@@ -3582,7 +3578,7 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
                 Ok(table) => table,
                 Err(message) => return fail(&ui, message),
             };
-            let (track_id, (ops, sends_skipped, macros_skipped)) =
+            let (track_id, (ops, sends_skipped)) =
                 match with_project_and_track(&ui, Some(port), |project, tid| {
                     preset::build_bypass_ops(project, &tid, bypassed, &embedded)
                         .map(|result| (tid, result))
@@ -3607,9 +3603,6 @@ pub fn wire_preset_library(ui: &MainWindow, port: Option<Rc<UndoPort>>) {
             };
             if !sends_skipped.is_empty() {
                 message.push_str(&format!("；跳过发送：{}", sends_skipped.join(", ")));
-            }
-            if macros_skipped > 0 {
-                message.push_str(&format!("；跳过宏：{macros_skipped} 个"));
             }
             succeed(&ui, &message);
         });

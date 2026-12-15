@@ -23,5 +23,8 @@ libm.workspace = true
 # 真实 IR 文件导入只复用离线重采样入口（rubato 配置与 yeban-decode 同源）。
 yeban-decode.workspace = true
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [lints]
 workspace = true

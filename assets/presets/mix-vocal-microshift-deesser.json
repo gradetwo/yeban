@@ -95,7 +95,7 @@
       "latency_samples": 0
     },
     {
-      "id": "01J000000000000000000MPDBL",
+      "id": "01J000000000000000000MPDB1",
       "name": "Micro-Pitch Vocal Doubler",
       "kind": "InternalEffect",
       "bypassed": false,

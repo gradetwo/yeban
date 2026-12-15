@@ -118,8 +118,7 @@
   "delay": {
     "time_s": 0.375,
     "feedback": 0.26,
-    "mix": 0.14,
-    "hf_hz": 6800.0
+    "mix": 0.14
   },
   "devices": [
     {

@@ -3432,7 +3432,7 @@ impl App {
             }
         };
         let name = preset.name.clone();
-        let (sends_skipped, macros_skipped) = (plan.sends_skipped.clone(), plan.macros_skipped);
+        let sends_skipped = plan.sends_skipped.clone();
         self.commit_edit(
             &format!("tui: apply preset {} to {id}", preset.name),
             plan.ops,
@@ -3440,9 +3440,6 @@ impl App {
                 let mut message = format!("已应用「{name}」到 {}", self.track_display_name(&id));
                 if !sends_skipped.is_empty() {
                     message.push_str(&format!("；跳过发送：{}", sends_skipped.join(", ")));
-                }
-                if macros_skipped > 0 {
-                    message.push_str(&format!("；跳过宏：{macros_skipped} 个"));
                 }
                 message
             },
@@ -3486,7 +3483,7 @@ impl App {
                 return;
             }
         };
-        let (ops, sends_skipped, macros_skipped) = match yeban_mcp::domain::preset::build_bypass_ops(
+        let (ops, sends_skipped) = match yeban_mcp::domain::preset::build_bypass_ops(
             &self.project,
             &id,
             bypassed,
@@ -3502,9 +3499,6 @@ impl App {
         let mut message = format!("{state}{} 的预制处理", self.track_display_name(&id));
         if !sends_skipped.is_empty() {
             message.push_str(&format!("；跳过发送：{}", sends_skipped.join(", ")));
-        }
-        if macros_skipped > 0 {
-            message.push_str(&format!("；跳过宏：{macros_skipped} 个"));
         }
         let commit_message = if bypassed {
             format!("tui: bypass preset on {id}")
