@@ -804,6 +804,8 @@ SFZ compte quatre constantes de CC\index{CC (Control Change)} étendus nommées 
   \item CC 141 demi-tons (fin) : 1 pas = 0,5 demi-ton, lu comme $\text{raw}/2$.
 \end{itemize}
 
+\textbf{Plafond de LFO par région} : dans une seule région SFZ, au plus 8 LFO (\texttt{lfoN\_*} et les trois familles v1 réunis) sonnent réellement ; à partir du 9e, ils restent silencieusement sans effet et aucun avertissement ne s'affiche --- l'instrument se charge toujours et le reste de la modulation fonctionne toujours, seuls les LFO en trop ne produisent aucune modulation.
+
 \section{Élasticité, inversion, panoramique et envoi des clips audio}
 
 Un clip audio porte ses propres paramètres de transformation en plus de sa position. Quand un clip audio est

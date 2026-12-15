@@ -13,12 +13,12 @@
 
 
 Yeban has a single authoritative shortcut policy table: the one shown under Help $\to$
-Keyboard Shortcuts, which shares its source with the table printed by \texttt{yeban-app --print-shortcuts}, although the two row sets differ (see the next paragraph).
+Keyboard Shortcuts, which shares its source with the table printed by \texttt{yeban-app --print-shortcuts}, the two share the same key set (86 bindings plus 6 direct keys), the difference being that the printout adds comment blocks and lists the direct keys in a separate section (see the next paragraph).
 This chapter groups common keys by workflow as a memory aid; it is not a second
 authoritative table — for the full list and implementation status, use the in-app
 reference.
 
-The two row sets differ. The in-app panel shows 92 rows: the 86 policy-table bindings plus 6 UI-layer direct rows (I, H, Q, T, D, F4). The \texttt{--print-shortcuts} printout lists the 86 policy rows first, then comment blocks for same-cell spellings and for the modifier leaks below, and finally a separate section for the 6 direct keys. Five modifier leaks are registered in the printout's comment block but do not appear in the in-app panel: holding an extra Shift still matches the Alt form --- \texttt{Alt+Shift+S} (device stack tab, as \texttt{Alt+S}), \texttt{Alt+Shift+1} (Session view), \texttt{Alt+Shift+2} (Arrangement view), \texttt{Alt+Shift+←} (nudge the selection 1 tick left) and \texttt{Alt+Shift+→} (nudge the selection 1 tick right). This is existing parser behaviour, not separately registered bindings.
+The two share the same key set; the difference is only in presentation. The in-app panel shows 92 rows: the 86 policy-table bindings plus 6 UI-layer direct rows (I, H, Q, T, D, F4). The \texttt{--print-shortcuts} printout lists the 86 policy rows first, then comment blocks for same-cell spellings and for the modifier leaks below, and finally a separate section for the 6 direct keys. Five modifier leaks are registered in the printout's comment block but do not appear in the in-app panel: holding an extra Shift still matches the Alt form --- \texttt{Alt+Shift+S} (device stack tab, as \texttt{Alt+S}), \texttt{Alt+Shift+1} (Session view), \texttt{Alt+Shift+2} (Arrangement view), \texttt{Alt+Shift+←} (nudge the selection 1 tick left) and \texttt{Alt+Shift+→} (nudge the selection 1 tick right). This is existing parser behaviour, not separately registered bindings.
 
 \section{The Policy Table Shared with In-app Help}
 
@@ -387,7 +387,7 @@ This paragraph describes the interface and the model layer; the MCP route cannot
 Count-in is not a switch but a \textbf{0 → 1 → 2 → 0} three-position cycle (\texttt{next\_count\_in\_bars} in \texttt{host/exports\_library.rs}: after 2 it returns to 0, not to 1). It \textbf{only takes effect when recording starts}: the record key reads \texttt{transport.count\_in\_bars} to size the pre-roll, while ordinary playback never reads that field and does not wait or shift its start because of it. In the command palette this entry is titled ``Count-in toggle (Cmd/Ctrl+Alt+D)''; despite the ``toggle/switch'' wording in the title, the action is the three-step cycle above, not a two-state on/off switch.
 
 Defaults: the metronome starts off and count-in at 0 bars (the demo project presets 2 bars).
-When the bar is narrower than 2200 px, the stepper and the metronome button move into the ``\ldots'' overflow popup. The click is 1 kHz and 4 ms long, with a strong-beat gain of 0.5 and a weak-beat gain of 0.25 (about 6 dB apart), peak-normalised and truncated at 1024 frames. The metronome switch is off by default (\texttt{metronome\_enabled=false}) and is saved with the project.
+When the bar is narrower than 2200 px, the stepper and the metronome button move into the ``\ldots'' overflow popup. The click is 1 kHz and 12 ms long, with a strong-beat gain of 0.5 and a weak-beat gain of 0.25 (about 6 dB apart), peak-normalised and truncated at 1024 frames. The metronome switch is off by default (\texttt{metronome\_enabled=false}) and is saved with the project.
 The accented beat cannot be switched off or changed: the first beat of a bar is always the strong beat and every other beat is weak. There is no switch in the interface, no field over MCP and no option at all that turns it off or alters the strong/weak relation. The layout breakpoints in this manual (1440 / 1880 / 2200 and the like) are all logical px; physical width = logical width $\times$ system scale factor, so at 150\% scaling a 1920-wide physical screen is only 1280 logical px wide, and breakpoints are judged on the logical width.
 
 \subsection{Mouse Modifier Summary}

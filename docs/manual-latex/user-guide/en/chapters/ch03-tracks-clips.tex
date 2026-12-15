@@ -825,6 +825,8 @@ SFZ has four named extended CC\index{CC (Control Change)} constants; all of them
   \item CC 141 semitones (fine): 1 step = 0.5 semitone, read as $\text{raw}/2$.
 \end{itemize}
 
+\textbf{Per-region LFO cap}: at most 8 LFOs in a single SFZ region (\texttt{lfoN\_*} plus the three v1 families combined) actually sound; from the 9th on they are silently ineffective and no warning is shown --- the instrument still loads and the remaining modulation still works, only the excess LFOs produce no modulation at all.
+
 \section{Audio-clip elasticity, reverse, pan and send}
 
 An audio clip carries its own transform parameters besides its position on the timeline. With an audio clip

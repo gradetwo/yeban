@@ -35,6 +35,10 @@ pub const SHIFT_CENTS_MIN: f32 = -1200.0;
 /// shift 音分合法域（±1200 音分 = ±一个八度）。
 pub const SHIFT_CENTS_MAX: f32 = 1200.0;
 
+/// 三变形共用的采样率下限（Hz）：低于它一律拒绝，`shift` 的音高移位器与
+/// `tape`/`stretch` 的时基重采样在这个量级以下都没有意义（旧口径只有 `shift` 挡）。
+pub const MIN_TRANSFORM_SAMPLE_RATE: u32 = 1000;
+
 /// 切片的三变形（三选一；`None` = 不变形，只切）。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum SliceTransform {
@@ -577,15 +581,23 @@ fn transform_slice(
     sample_rate: u32,
     transform: SliceTransform,
 ) -> Result<Vec<f32>, AudioSlicerError> {
+    let branch = match transform {
+        SliceTransform::None => return Ok(samples.to_vec()),
+        SliceTransform::Tape { .. } => "tape",
+        SliceTransform::Shift { .. } => "shift",
+        SliceTransform::Stretch { .. } => "stretch",
+    };
+    if sample_rate < MIN_TRANSFORM_SAMPLE_RATE {
+        return Err(AudioSlicerError::Transform {
+            reason: format!(
+                "采样率 {sample_rate} Hz < {MIN_TRANSFORM_SAMPLE_RATE} Hz，{branch} 器件拒绝"
+            ),
+        });
+    }
     match transform {
         SliceTransform::None => Ok(samples.to_vec()),
         SliceTransform::Tape { rate } => Ok(tape_varispeed(samples, rate)?),
         SliceTransform::Shift { cents } => {
-            if sample_rate < 1000 {
-                return Err(AudioSlicerError::Transform {
-                    reason: format!("采样率 {sample_rate} Hz < 1000 Hz，shift 器件拒绝"),
-                });
-            }
             let config = PitchShiftConfig {
                 shift_cents: cents,
                 transition_fade_s: 0.0,
@@ -743,4 +755,44 @@ pub fn audio_to_midi_notes(
         });
     }
     notes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 判据（T-FIX-2019754 F2）：三种变形的采样率下限必须统一。
+    ///
+    /// 旧口径只有 `shift` 挡 1000 Hz 以下，`tape`/`stretch` 照跑 —— 同一份输入换一种
+    /// 变形就走另一条路。红对照：删掉 `transform_slice` 顶部的共用护栏，`tape`/`stretch`
+    /// 两条断言必红（它们会返回 `Ok`）。
+    #[test]
+    fn transform_sample_rate_floor_is_shared_by_all_branches() {
+        let samples: Vec<f32> = (0..4096)
+            .map(|index| (core::f64::consts::TAU * 220.0 * f64::from(index) / 1000.0).sin() as f32)
+            .collect();
+        let branches = [
+            ("tape", SliceTransform::Tape { rate: 2.0 }),
+            ("shift", SliceTransform::Shift { cents: 100.0 }),
+            ("stretch", SliceTransform::Stretch { rate: 2.0 }),
+        ];
+        for (name, transform) in branches {
+            let low = transform_slice(&samples, 800, transform)
+                .expect_err(&format!("{name} 在 800 Hz 必须被拒"));
+            let reason = match low {
+                AudioSlicerError::Transform { reason } => reason,
+                other => panic!("{name}: 期望 Transform 错误，实得 {other:?}"),
+            };
+            assert!(
+                reason.contains("器件拒绝") && reason.contains(name),
+                "{name}: 错误必须点名分支与下限，实得 {reason}"
+            );
+            let ok = transform_slice(&samples, MIN_TRANSFORM_SAMPLE_RATE, transform);
+            assert!(ok.is_ok(), "{name}: 下限本身必须放行，实得 {ok:?}");
+        }
+        assert!(
+            transform_slice(&samples, 1, SliceTransform::None).is_ok(),
+            "不 变 形不该受下限约束"
+        );
+    }
 }

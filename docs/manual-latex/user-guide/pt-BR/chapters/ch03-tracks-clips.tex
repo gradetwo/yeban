@@ -816,6 +816,8 @@ O SFZ tem quatro constantes nomeadas de CC\index{CC (Control Change)} estendidos
   \item CC 141 semitons (fino): 1 passo = 0,5 semitom, lido como $\text{raw}/2$.
 \end{itemize}
 
+\textbf{Limite de LFO por região}: numa única região SFZ soam no máximo 8 LFOs (\texttt{lfoN\_*} e as três famílias v1 somados); a partir do 9.º eles ficam silenciosamente sem efeito e nenhum aviso é mostrado --- o instrumento continua carregando e o restante da modulação continua funcionando, só os LFOs excedentes não produzem modulação alguma.
+
 \section{Elasticidade, inversão, pan e envio dos clips de áudio}
 
 Um clip de áudio carrega seus próprios parâmetros de transformação além da posição na linha do tempo. Com um

@@ -849,6 +849,8 @@ SFZ kennt vier benannte erweiterte CC\index{CC (Controller Change)}-Konstanten; 
   \item CC 141 Halbtöne (fein): 1 Schritt = 0,5 Halbtöne, gelesen als $\text{raw}/2$.
 \end{itemize}
 
+\textbf{LFO-Grenze je Region}: In einer einzelnen SFZ-Region klingen höchstens 8 LFOs (\texttt{lfoN\_*} und die drei v1-Familien zusammen); ab dem 9. bleiben sie still wirkungslos, und es erscheint keine Warnung --- das Instrument lädt weiterhin und die übrige Modulation arbeitet weiter, nur die überzähligen LFOs erzeugen gar keine Modulation.
+
 \section{Elastizität, Umkehr, Panorama und Send von Audio-Clips}
 
 Ein Audio-Clip trägt neben seiner Position eigene Transformationsparameter. Bei ausgewähltem Audio-Clip zeigt

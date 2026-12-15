@@ -13,11 +13,11 @@
 
 
 夜半有一张\textbf{唯一的快捷键策略表}：程序里「帮助 $\to$ 快捷键速查」显示的那张，
-与命令行 \texttt{yeban-app --print-shortcuts} 打印的同源，但两者的行集并不相同（见下段）。本章按工作流挑出
+与命令行 \texttt{yeban-app --print-shortcuts} 打印的同源，两者键集相同（86 条绑定加 6 条直达），差别是打印稿额外输出注释块并把直达键单列分区（见下段）。本章按工作流挑出
 常用键做导览，方便记忆；它不是第二份权威表——要查全量键位与落地状态，请
 以应用内速查为准。
 
-两者的行集不同：应用内速查面板共 92 行，即策略表 86 条绑定加 6 条界面层直达行（I、H、Q、T、D、F4）；\texttt{--print-shortcuts} 打印稿则先列策略表 86 行，再附同格写法与下述修饰键泄漏的注释块，最后单列 6 条直达键分区。打印稿注释块登记了 5 条修饰键泄漏，应用内速查面板不显示这份清单：多按一个 Shift 仍命中 Alt 版本——\texttt{Alt+Shift+S}（设备堆叠页签，同 \texttt{Alt+S}）、\texttt{Alt+Shift+1}（Session 视图）、\texttt{Alt+Shift+2}（Arrangement 视图）、\texttt{Alt+Shift+←}（选区左移 1 tick）、\texttt{Alt+Shift+→}（选区右移 1 tick）。这是解析器的既有口径，不是另行登记的绑定。
+两者的键集相同，差别只在呈现：应用内速查面板共 92 行，即策略表 86 条绑定加 6 条界面层直达行（I、H、Q、T、D、F4）；\texttt{--print-shortcuts} 打印稿则先列策略表 86 行，再附同格写法与下述修饰键泄漏的注释块，最后单列 6 条直达键分区。打印稿注释块登记了 5 条修饰键泄漏，应用内速查面板不显示这份清单：多按一个 Shift 仍命中 Alt 版本——\texttt{Alt+Shift+S}（设备堆叠页签，同 \texttt{Alt+S}）、\texttt{Alt+Shift+1}（Session 视图）、\texttt{Alt+Shift+2}（Arrangement 视图）、\texttt{Alt+Shift+←}（选区左移 1 tick）、\texttt{Alt+Shift+→}（选区右移 1 tick）。这是解析器的既有口径，不是另行登记的绑定。
 
 \section{与应用内速查同源的策略表}
 
@@ -358,7 +358,7 @@ Tab 的三态模型明示如下（焦点分类见 \texttt{input.rs} 的 \texttt{
 预备拍（Count-In）不是开关，而是 \textbf{0 → 1 → 2 → 0} 的三档循环（\texttt{host/exports\_library.rs} 的 \texttt{next\_count\_in\_bars}：2 之后回到 0，而不是退回 1）。它\textbf{只在起录时生效}：录音键读 \texttt{transport.count\_in\_bars} 算预备长度，普通播放不读这个字段，也不会因为档位而多等或改变播放起点。 命令面板里这一项的条目名写作「预备拍开关 (Cmd/Ctrl+Alt+D)」——名字里的「开关」只是条目标题，实际动作仍是上面这三档循环，不是开/关两态。
 
 缺省档位：节拍器缺省关、预备拍缺省 0 小节（演示工程预置 2 小节）。
-栏宽不足 2200 px 时，步进器与节拍器键收进「\ldots」弹层。 咔哒声为 1 kHz、时长 4 ms，强拍增益 0.5、弱拍增益 0.25（约 6 dB 差），峰值归一后截断于 1024 帧。 节拍器开关缺省为关（\texttt{metronome\_enabled=false}），随工程保存。
+栏宽不足 2200 px 时，步进器与节拍器键收进「\ldots」弹层。 咔哒声为 1 kHz、时长 12 ms，强拍增益 0.5、弱拍增益 0.25（约 6 dB 差），峰值归一后截断于 1024 帧。 节拍器开关缺省为关（\texttt{metronome\_enabled=false}），随工程保存。
 强调拍不可关、不可改：小节第一拍恒为强拍，其余各拍为弱拍。 界面没有开关，MCP 没有字段，也没有任何选项能关掉它或改强弱关系。 本手册的布局断点（1440 / 1880 / 2200 等）均为逻辑 px；物理宽 = 逻辑宽 $\times$ 系统缩放比，例如 150\% 缩放下 1920 物理宽只对应 1280 逻辑宽，断点按逻辑宽判定。
 
 \subsection{鼠标修饰键汇总}
