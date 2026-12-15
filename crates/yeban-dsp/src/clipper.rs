@@ -19,15 +19,17 @@ pub struct ClipperParams {
     pub mix: f32,
     /// 过采样倍数（1 / 2 / 4 / 8）。缺省 4。
     pub oversample: f32,
-    /// 削波曲线：`0.0` = 指数软膝（缺省），`1.0` = `tanh` 软削波（`ceiling * tanh(v / ceiling)`）。
+    /// 削波曲线：`0.0` = 指数软膝（缺省），`1.0` = 全幅 `tanh`（`ceiling * tanh(v / ceiling)`），`2.0` = 膝点 `tanh`（膝点以下线性、以上 `tanh` 渐近至 ceiling，保峰值因子）。
     pub curve: f32,
 }
 
 impl ClipperParams {
     /// 指数软膝曲线（缺省）。
     pub const CURVE_SOFT_KNEE: f32 = 0.0;
-    /// 双曲正切（`tanh`）软削波曲线。
+    /// 双曲正切（`tanh`）全幅软削波曲线。
     pub const CURVE_TANH: f32 = 1.0;
+    /// 膝点门控 `tanh` 软削波曲线（膝点以下线性保瞬态与峰值因子，以上 `tanh` 渐近至 ceiling）。
+    pub const CURVE_TANH_KNEE: f32 = 2.0;
 
     /// 缺省参数。
     pub const DEFAULT: Self = Self {
@@ -72,10 +74,12 @@ impl ClipperParams {
             knee_db: finite_or(self.knee_db, Self::DEFAULT.knee_db, 0.0, 6.0),
             mix: finite_or(self.mix, Self::DEFAULT.mix, 0.0, 1.0),
             oversample,
-            curve: if self.curve.is_finite() && self.curve >= 0.5 {
+            curve: if !self.curve.is_finite() || self.curve < 0.5 {
+                Self::CURVE_SOFT_KNEE
+            } else if self.curve < 1.5 {
                 Self::CURVE_TANH
             } else {
-                Self::CURVE_SOFT_KNEE
+                Self::CURVE_TANH_KNEE
             },
         }
     }
@@ -110,7 +114,7 @@ pub fn clipper_shape(params: ClipperParams, x: f32) -> f32 {
     let params = params.sanitised();
     let v = finite_or_zero(x) * db_to_gain(params.drive_db);
     let ceiling = db_to_gain(params.ceiling_db);
-    if params.curve >= 0.5 {
+    if params.curve >= 0.5 && params.curve < 1.5 {
         return ceiling * libm::tanhf(v / ceiling);
     }
     let a = v.abs();
@@ -125,7 +129,11 @@ pub fn clipper_shape(params: ClipperParams, x: f32) -> f32 {
         return ceiling.copysign(v);
     }
     let width = ceiling - knee_start;
-    let shaped = knee_start + width * (1.0 - libm::expf(-(a - knee_start) / width));
+    let shaped = if params.curve >= 1.5 {
+        knee_start + width * libm::tanhf((a - knee_start) / width)
+    } else {
+        knee_start + width * (1.0 - libm::expf(-(a - knee_start) / width))
+    };
     shaped.copysign(v)
 }
 
@@ -285,7 +293,7 @@ struct ClipperCurve {
     width: f32,
     mix: f32,
     dry: f32,
-    tanh_curve: bool,
+    curve_mode: u8,
 }
 
 impl ClipperCurve {
@@ -303,7 +311,13 @@ impl ClipperCurve {
             width,
             mix: params.mix,
             dry: 1.0 - params.mix,
-            tanh_curve: params.curve >= 0.5,
+            curve_mode: if params.curve >= 1.5 {
+                2
+            } else if params.curve >= 0.5 {
+                1
+            } else {
+                0
+            },
         }
     }
 
@@ -315,12 +329,44 @@ impl ClipperCurve {
         let width = self.width;
         let mix = self.mix;
         let dry = self.dry;
-        if self.tanh_curve {
+        if self.curve_mode == 1 {
             let inv_ceiling = 1.0 / ceiling;
             for slot in samples.iter_mut() {
                 let x = finite_or_zero(*slot);
                 let wet = ceiling * libm::tanhf(x * drive_gain * inv_ceiling);
                 *slot = dry * x + mix * wet;
+            }
+            return;
+        }
+        if self.curve_mode == 2 {
+            if self.knee_db <= 0.0 {
+                for slot in samples.iter_mut() {
+                    let x = finite_or_zero(*slot);
+                    let v = x * drive_gain;
+                    let a = v.abs();
+                    let wet = if a <= knee_start {
+                        v
+                    } else {
+                        ceiling.copysign(v)
+                    };
+                    *slot = dry * x + mix * wet;
+                }
+            } else {
+                let inv_width = 1.0 / width;
+                for slot in samples.iter_mut() {
+                    let x = finite_or_zero(*slot);
+                    let v = x * drive_gain;
+                    let a = v.abs();
+                    let wet = if a <= 0.0 {
+                        0.0
+                    } else if a <= knee_start {
+                        v
+                    } else {
+                        let shaped = knee_start + width * libm::tanhf((a - knee_start) * inv_width);
+                        shaped.copysign(v)
+                    };
+                    *slot = dry * x + mix * wet;
+                }
             }
             return;
         }

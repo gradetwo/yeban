@@ -1130,9 +1130,9 @@ const CLIPPER: EffectGroup = EffectGroup {
             aliases: &[],
             unit: "",
             min: 0.0,
-            max: 1.0,
+            max: 2.0,
             default: 0.0,
-            doc: "削波曲线：0 = 指数软膝（缺省），1 = tanh 软削波（ceiling * tanh(v / ceiling)，可与 2x 过采样组合）",
+            doc: "削波曲线：0 = 指数软膝（缺省），1 = 全幅 tanh，2 = 膝点 tanh（膝点以下线性保峰值因子，以上 tanh 渐近至 ceiling）",
         },
     ],
 };
