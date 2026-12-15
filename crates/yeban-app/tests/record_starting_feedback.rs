@@ -24,7 +24,7 @@ fn record_click_sets_starting_state_synchronously() {
     })
     .expect("Tier-1 平台 + 主窗口");
     let ui = port.ui();
-    let shared = Rc::new(RefCell::new(project));
+    let shared = yeban_app::undo::SharedProject::new(project);
     let plan = RecordPlan {
         path: std::env::temp_dir().join("yeban-t2016001-record-starting.wav"),
         ..RecordPlan::production()

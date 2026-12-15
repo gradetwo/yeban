@@ -42,7 +42,7 @@ fn wired_window(picker: Rc<dyn FilePicker>) -> LivePort<MainWindow> {
         ui,
         SaveStatus {
             target: None,
-            project: Rc::new(RefCell::new(project)),
+            project: yeban_app::undo::SharedProject::new(project),
         },
         Some(Rc::clone(&undo)),
         picker,

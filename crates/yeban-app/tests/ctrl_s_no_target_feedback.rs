@@ -41,7 +41,7 @@ fn ctrl_s_on_untitled_project_with_no_dialog_reports_cancelled() {
         ui,
         SaveStatus {
             target: None,
-            project: Rc::new(RefCell::new(project)),
+            project: yeban_app::undo::SharedProject::new(project),
         },
         None,
         Rc::new(DecliningPicker),
