@@ -1869,11 +1869,14 @@ mod tests {
         )
         .expect("旧八键预制必须可读");
         assert_eq!(legacy.reverb_gate_s, None);
-        assert!(
-            !legacy
-                .param_pairs()
+        let legacy_pairs = legacy.param_pairs();
+        assert_eq!(legacy_pairs.len(), 8);
+        assert_eq!(
+            legacy_pairs
                 .iter()
-                .any(|(name, _)| name == "reverb_gate_s")
+                .filter(|(name, _)| *name == "reverb_gate_s")
+                .count(),
+            0
         );
     }
 }
