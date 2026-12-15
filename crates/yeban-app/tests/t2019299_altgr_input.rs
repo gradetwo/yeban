@@ -12,8 +12,13 @@
 use yeban_app::input::{Action, Focus, InputContext, LogicalKey, Modifiers, Resolution, View};
 
 fn altgr() -> Modifiers {
-    // AltGr 合成为命令键+Alt（非 macOS 为 Ctrl+Alt，macOS 为 Cmd+Alt）。
-    Modifiers::command_alt()
+    // AltGr 由宿主合成为 Ctrl+Alt（与平台命令键无关；macOS 无 AltGr，
+    // Ctrl+Alt 在文本焦点同样整组放行，不得命中命令表）。
+    Modifiers {
+        ctrl: true,
+        alt: true,
+        ..Modifiers::none()
+    }
 }
 
 fn alt() -> Modifiers {
@@ -92,7 +97,7 @@ fn plain_alt_shortcuts_still_fire() {
 fn canvas_focus_never_falls_back_to_alt_shortcuts() {
     let ctx = InputContext::new();
     assert_eq!(
-        ctx.resolve_logical(LogicalKey::Character('2'), altgr()),
+        ctx.resolve_logical(LogicalKey::Character('2'), Modifiers::command_alt()),
         Resolution::PassThrough
     );
 }
@@ -103,11 +108,11 @@ fn canvas_focus_never_falls_back_to_alt_shortcuts() {
 fn canvas_focus_keeps_registered_ctrl_alt_bindings() {
     let ctx = InputContext::new();
     assert_eq!(
-        ctx.resolve_logical(LogicalKey::Character('m'), altgr()),
+        ctx.resolve_logical(LogicalKey::Character('m'), Modifiers::command_alt()),
         Resolution::Action(Action::ToggleConsoleMaximize)
     );
     assert_eq!(
-        ctx.resolve_logical(LogicalKey::Character('a'), altgr()),
+        ctx.resolve_logical(LogicalKey::Character('a'), Modifiers::command_alt()),
         Resolution::Action(Action::ToggleAiDrawer)
     );
 }
