@@ -233,7 +233,7 @@ does not take part in that decision (crates/yeban-mcp/src/domain/lock.rs:132). A
 be deleted, but deleting it is neither an unlock procedure nor required cleanup.
 
 \textbf{What the lock file records.} The metadata carries pid, hostname, app\_version, lock\_mode,
-started\_at, last\_heartbeat and project\_path (lock.rs:161-176).  Opening the dialog pre-fills the style and sub-style of the last successful save and shows a category hint: an existing name reuses that category, a new name creates one (the hint says none when no category exists yet); a static line at the bottom also states that clip contents are not stripped --- only actually referenced assets are kept, clips stay intact.The heartbeat is written once when the
+started\_at, last\_heartbeat and project\_path (lock.rs:161-176).  Opening the dialog pre-fills the style and sub-style of the last successful save in this session and shows a category hint: an existing name reuses that category, a new name creates one (the hint says none when no category exists yet); a static line at the bottom also states that clip contents are not stripped --- only actually referenced assets are kept, clips stay intact.The heartbeat is written once when the
 lock is taken and is not renewed afterwards; the 3-second renewal and 15-second staleness constants
 exist but are \emph{not} takeover criteria (lock.rs:13-17) --- never infer ``the other side is dead''
 from the lock file's timestamps, and staleness does not trigger\index{trigger (触发)} a takeover.
