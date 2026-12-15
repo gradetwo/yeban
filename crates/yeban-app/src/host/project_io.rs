@@ -6627,8 +6627,6 @@ pub(super) struct ActiveAudioImport {
     pub(super) started: std::time::Instant,
     /// 开工时的工程指纹；完成时不一致 ⇒ 丢弃结果，⛔ 不往新工程里塞旧片段。
     pub(super) started_fingerprint: Option<String>,
-    /// 拖入空态时成功后要顺手落一条片段；对话框导入为 `false`。
-    pub(super) place_after: bool,
     pub(super) timer: crate::ui_scheduler::UiTimer,
 }
 
@@ -6673,7 +6671,6 @@ pub(super) fn audio_import_outcome_receipt(
     outcome: crate::audio_import_async::AudioImportOutcome,
     started_fingerprint: Option<&str>,
     started: std::time::Instant,
-    place_after: bool,
 ) {
     match outcome {
         crate::audio_import_async::AudioImportOutcome::Cancelled => {
@@ -6720,6 +6717,18 @@ pub(super) fn audio_import_outcome_receipt(
             };
             let asset_bytes = report.bytes.len();
             let asset_registered = port.insert_asset(report.asset.clone(), report.bytes);
+            // T-FIX-2019783 F4：导入成功即把片段摆到轨道上（含 2 s 全零这类
+            // 静默 WAV）——静默源留给「峰值归一化」响亮拒收，导入阶段不许
+            // 只登记素材、不建片段地静默收场。摆放失败由 place_pool_audio_clip
+            // 自己响亮报原因，这里把口径写进回执。
+            ui.set_module_audio_placement_clip(report.clip_id.to_canonical_string().into());
+            ui.set_module_audio_placement_available(true);
+            place_imported_audio_clip(ui, port, AudioPlacementMode::Auto);
+            let import_message = format!(
+                "已导入并摆放到轨道：{}（{}）",
+                report.name,
+                report.path.display()
+            );
             let fields = vec![
                 "outcome=ok".to_owned(),
                 format!("path={}", report.path.display()),
@@ -6740,25 +6749,13 @@ pub(super) fn audio_import_outcome_receipt(
                         .map_or_else(|| "<none>".to_owned(), |id| id.to_canonical_string())
                 ),
                 format!("asset_registered={asset_registered}"),
-                format!(
-                    "message=\"已加入素材池，尚未摆放到轨道 · 双击素材池条目，或点下方「放当前轨」/「新轨+播放头」 · {}（{}）\"",
-                    report.name,
-                    report.path.display()
-                ),
+                format!("message=\"{import_message}\""),
             ];
             refresh_undo_window(ui, port, true);
             let receipt = module_receipt("import-audio", &fields);
             apply_module_receipt(ui, &receipt, true);
             ui.set_module_audio_placement_clip(report.clip_id.to_canonical_string().into());
             ui.set_module_audio_placement_available(true);
-            if place_after {
-                place_imported_audio_clip(ui, port, AudioPlacementMode::NewTrack);
-                report_notice(
-                    ui,
-                    &format!("已从拖入音频创建片段：{}", path.display()),
-                    false,
-                );
-            }
             module_trace("import-audio", started, &receipt);
         }
     }
@@ -6770,7 +6767,7 @@ pub(super) fn poll_audio_import(
     port: &Rc<UndoPort>,
     state: &Rc<std::cell::RefCell<ActiveAudioImport>>,
 ) {
-    let (label, done, path, started, fingerprint, place_after) = {
+    let (label, done, path, started, fingerprint) = {
         let live = state.borrow();
         let label = crate::audio_import_async::progress_label(&live.name, &live.dispatch.progress);
         let done = live.outcome.lock().ok().and_then(|mut guard| guard.take());
@@ -6780,7 +6777,6 @@ pub(super) fn poll_audio_import(
             live.path.clone(),
             live.started,
             live.started_fingerprint.clone(),
-            live.place_after,
         )
     };
     let Some(outcome) = done else {
@@ -6797,29 +6793,11 @@ pub(super) fn poll_audio_import(
             *slot.borrow_mut() = None;
         }
     });
-    audio_import_outcome_receipt(
-        ui,
-        port,
-        &path,
-        outcome,
-        fingerprint.as_deref(),
-        started,
-        place_after,
-    );
+    audio_import_outcome_receipt(ui, port, &path, outcome, fingerprint.as_deref(), started);
 }
 
 /// ⭐ **运行期「导入音频」的唯一接线**：`.slint` 的 `import-audio` 回调（素材池面板
 pub fn import_audio_path(ui: &MainWindow, port: Rc<UndoPort>, path: &std::path::Path) {
-    import_audio_path_with_placement(ui, port, path, false);
-}
-
-/// [`import_audio_path`] 的内部形态；`place_after` 只由空态拖入使用。
-pub(super) fn import_audio_path_with_placement(
-    ui: &MainWindow,
-    port: Rc<UndoPort>,
-    path: &std::path::Path,
-    place_after: bool,
-) {
     let started = std::time::Instant::now();
     if let Some(previous) = ACTIVE_AUDIO_IMPORT.with(|slot| slot.borrow_mut().take()) {
         previous.borrow().dispatch.request_cancel();
@@ -6874,7 +6852,6 @@ pub(super) fn import_audio_path_with_placement(
         name,
         started,
         started_fingerprint,
-        place_after,
         timer: crate::ui_scheduler::UiTimer::default(),
     }));
     let tick_weak = ui.as_weak();
@@ -7250,7 +7227,7 @@ pub fn drop_import_path(ui: &MainWindow, port: &Rc<UndoPort>, path: &std::path::
             open_dropped_project(ui, path);
         }
         DropImportKind::Audio => {
-            import_audio_path_with_placement(ui, Rc::clone(port), path, true);
+            import_audio_path(ui, Rc::clone(port), path);
             report_notice(
                 ui,
                 &format!("已开始后台导入拖入音频：{}", path.display()),
@@ -8570,6 +8547,15 @@ pub fn report_rejected(ui: &MainWindow, action: &str) {
     );
 }
 
+/// T-FIX-2019783 F2/F3：GUI 侧**本地拒绝**的统一出口——一句可见提示 ＋ 一条带
+/// `outcome=error`/`message` 的失败回执，让底部回执也点名原因（⛔ 不静默）。
+/// 归一化、片段增益、导入三条拒绝路共用这一个函数，文案由调用方给。
+pub(super) fn refuse_module_action(ui: &MainWindow, action: &str, code: &str, message: &str) {
+    report_notice(ui, message, true);
+    let receipt = module_receipt(action, &module_error_fields(code, message));
+    apply_module_receipt(ui, &receipt, false);
+}
+
 /// 与 [`report_rejected`] **同一个出口**，但把模型给的原样原因带进可见文案。
 pub fn report_rejected_with_reason(ui: &MainWindow, action: &str, reason: &str) {
     eprintln!("[yeban-app] {action} 被拒绝：{reason}");
@@ -9671,7 +9657,10 @@ pub(super) fn humanize_module_receipt(receipt: &str) -> String {
     } else {
         String::new()
     };
-    let reason_clause = if !ok && (action == "undo" || action == "redo") && message.is_empty() {
+    // T-FIX-2019783 F2：失败回执必须带原因——只要没有 message，就把回执里的
+    // `reason` 接到句尾（原先只在 undo/redo 上生效，归一化/增益/导入这类
+    // 带动作名的失败会渲染成光秃秃的「没做成」）。
+    let reason_clause = if !ok && message.is_empty() {
         field("reason")
             .map(|reason| format!(" · {reason}"))
             .unwrap_or_default()

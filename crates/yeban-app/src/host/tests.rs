@@ -1310,3 +1310,45 @@ mod time_signature_commit_tests {
         assert!(!source.contains("for beat_i in 8"));
     }
 }
+
+#[cfg(test)]
+mod t2019783_receipt_reason_tests {
+    use super::humanize_module_receipt;
+
+    /// T-FIX-2019783 F2：带中文动作名的失败回执**只给 reason 不给 message** 时，
+    /// 旧实现会渲染成光秃秃的「导入音频 没做成」（reason 通道只在 undo/redo 上
+    /// 生效）。归一化/增益/导入三条拒绝路现在都走 `module_error_fields`，
+    /// 因此这里必须把原因原样带出来。
+    #[test]
+    fn mapped_action_failure_with_reason_only_names_the_reason() {
+        let text = humanize_module_receipt(
+            "module:action=import-audio:outcome=error:reason=\"静默源（峰值 0）\"",
+        );
+        assert!(text.contains("导入音频"), "actual: {text}");
+        assert!(text.contains("没做成"), "actual: {text}");
+        assert!(text.contains("静默源（峰值 0）"), "actual: {text}");
+        assert_ne!(text, "导入音频 没做成", "actual: {text}");
+    }
+
+    /// 同一个原因在**未映射**动作上也不许丢（走无对象兜底那支）。
+    #[test]
+    fn unmapped_action_failure_with_reason_names_the_reason() {
+        let text = humanize_module_receipt(
+            "module:action=normalize-peak:outcome=error:reason=\"该片段是静默源（峰值 0）\"",
+        );
+        assert!(text.contains("静默源（峰值 0）"), "actual: {text}");
+        assert_ne!(text, "上一步操作没做成", "actual: {text}");
+    }
+
+    /// 片段增益拒收（F3）：模型给的原因必须出现在回执里，且回执不许是裸的
+    /// 「上一步操作没做成」。
+    #[test]
+    fn clip_gain_apply_failure_carries_model_reason() {
+        let text = humanize_module_receipt(
+            "module:action=clip-gain:outcome=error:error=clip-gain-apply:\
+             message=\"[编曲] 设置增益失败：片段不存在\"",
+        );
+        assert!(text.contains("设置增益失败"), "actual: {text}");
+        assert!(text.contains("片段不存在"), "actual: {text}");
+    }
+}

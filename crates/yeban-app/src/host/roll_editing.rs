@@ -7446,7 +7446,12 @@ pub(super) fn commit_clip_gain(
     action: &str,
 ) -> bool {
     if !new.is_finite() {
-        update_toast(ui, format!("[编曲] {action}失败：目标增益不是有限数值"));
+        super::project_io::refuse_module_action(
+            ui,
+            "clip-gain",
+            "clip-gain-not-finite",
+            &format!("[编曲] {action}失败：目标增益不是有限数值"),
+        );
         return false;
     }
     let op = yeban_model::ops::Op::SetClipGain {
@@ -7454,11 +7459,15 @@ pub(super) fn commit_clip_gain(
         old_gain_db: old,
         new_gain_db: new,
     };
-    if port
-        .commit_ops(now_ms(), "set clip gain", vec![op])
-        .is_err()
-    {
-        report_rejected(ui, action);
+    // T-FIX-2019783 F3：提交失败（片段身份在菜单打开后被重绘/替换、模型拒收）
+    // 必须把模型原样原因写进提示与底部回执，⛔ 不再退化成「没做成」。
+    if let Err(error) = port.commit_ops(now_ms(), "set clip gain", vec![op]) {
+        super::project_io::refuse_module_action(
+            ui,
+            "clip-gain",
+            "clip-gain-apply",
+            &format!("[编曲] {action}失败：{error}"),
+        );
         return false;
     }
     refresh_undo_window(ui, port, true);
@@ -7468,13 +7477,23 @@ pub(super) fn commit_clip_gain(
 /// 「峰值归一化（-1 dB）」：按片段峰值把增益调到 -1.0 dBFS，不改音频本体。
 pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
     let Some(selected_res) = port.with_project(|project| selected_audio_clip(project, ui)) else {
-        update_toast(ui, "[编曲] 峰值归一化失败：没有打开的工程");
+        super::project_io::refuse_module_action(
+            ui,
+            "normalize-peak",
+            "no-active-project",
+            "[编曲] 峰值归一化失败：没有打开的工程",
+        );
         return;
     };
     let (clip_id, old_gain_db, asset, source_start_samples, source_frames) = match selected_res {
         Ok(values) => values,
         Err(message) => {
-            update_toast(ui, &message);
+            super::project_io::refuse_module_action(
+                ui,
+                "normalize-peak",
+                "clip-target-unusable",
+                &message,
+            );
             return;
         }
     };
@@ -7482,18 +7501,31 @@ pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
     // 峰值——裁切片段窗口外更响的瞬态不参与，窗口峰值才能落到 -1.0 dBFS。
     let Some(peak) = crate::waveform_cache::span_peak(&asset, source_start_samples, source_frames)
     else {
-        update_toast(
+        super::project_io::refuse_module_action(
             ui,
+            "normalize-peak",
+            "peak-unmeasured",
             "[编曲] 峰值归一化失败：该片段的波形尚未测出（资产缺失或未分析）",
         );
         return;
     };
     if !peak.is_finite() || peak <= 0.0 {
-        update_toast(ui, "[编曲] 峰值归一化失败：该片段是静默源（峰值 0）");
+        // 静默源（峰值 0）是**响亮拒收**：GUI 必须能走到这里（导入后即有片段）。
+        super::project_io::refuse_module_action(
+            ui,
+            "normalize-peak",
+            "silent-source",
+            "[编曲] 峰值归一化失败：该片段是静默源（峰值 0）",
+        );
         return;
     }
     let Some(new_gain_db) = normalized_gain_db_for_peak(peak) else {
-        update_toast(ui, "[编曲] 峰值归一化失败：峰值不是有限正数");
+        super::project_io::refuse_module_action(
+            ui,
+            "normalize-peak",
+            "peak-not-finite",
+            "[编曲] 峰值归一化失败：峰值不是有限正数",
+        );
         return;
     };
     if commit_clip_gain(ui, port, clip_id, old_gain_db, new_gain_db, "峰值归一化") {
@@ -7527,18 +7559,28 @@ pub(super) fn clip_menu_set_gain(
         };
         Ok((placement.clip_id, *gain_db))
     }) else {
-        update_toast(ui, "[编曲] 设置增益失败：没有打开的工程");
+        super::project_io::refuse_module_action(
+            ui,
+            "clip-gain",
+            "no-active-project",
+            "[编曲] 设置增益失败：没有打开的工程",
+        );
         return;
     };
     let (clip_id, old_gain_db) = match resolved {
         Ok(v) => v,
         Err(msg) => {
-            update_toast(ui, msg);
+            super::project_io::refuse_module_action(ui, "clip-gain", "clip-target-unusable", msg);
             return;
         }
     };
     let Some(new_gain_db) = parse_clip_gain_db(gain_text) else {
-        update_toast(ui, "[编曲] 设置增益失败：请输入有限数值（dB）");
+        super::project_io::refuse_module_action(
+            ui,
+            "clip-gain",
+            "gain-not-finite",
+            "[编曲] 设置增益失败：请输入有限数值（dB）",
+        );
         return;
     };
     if commit_clip_gain(ui, port, clip_id, old_gain_db, new_gain_db, "设置增益") {

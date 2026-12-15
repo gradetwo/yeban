@@ -116,6 +116,69 @@ validate_build_info() {
   done
 }
 
+# T-FIX-2019783 F1：BUILD-INFO 必须是**这次**构建的元数据，不许是陈年模板。
+# 陈旧包（实测出现过 source 96b5032 / built 2025-10-05，却装着 2026-12-05 的菜单）
+# 会让「这个包从哪来」彻底不可追溯 ⇒ 这里硬核对，不一致直接让打包红。
+assert_build_info_fresh() {
+  local stage="$1"
+  python3 - "$stage/BUILD-INFO.txt" "$repo_root" <<'PY'
+import datetime, pathlib, re, subprocess, sys
+
+info_path, repo = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+lines = info_path.read_text(encoding="utf-8").splitlines()
+
+
+def one(prefix):
+    hits = [line.split(":", 1)[1].strip() for line in lines if line.startswith(prefix)]
+    if len(hits) != 1:
+        raise SystemExit(
+            f"BUILD-INFO.txt 必须恰有一行 {prefix!r}（实际 {len(hits)} 行）: {info_path}"
+        )
+    return hits[0]
+
+
+declared_short = one("source commit (short):")
+declared_commit = one("source commit:")
+declared_built = one("built at (")
+print(f"[pkg-msi] BUILD-INFO: source={declared_commit} built={declared_built}")
+
+# 1) 声明的提交必须就是当前源码树的 HEAD（在 git 检出里打包时）。
+try:
+    head = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    commit_time = int(subprocess.run(
+        ["git", "-C", str(repo), "show", "-s", "--format=%ct", head],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip())
+except (OSError, subprocess.CalledProcessError) as exc:
+    raise SystemExit(f"无法读取源码树提交，拒绝打包不可追溯的包: {exc}")
+if declared_commit != head or not head.startswith(declared_short):
+    raise SystemExit(
+        "BUILD-INFO.txt 的 source commit 与当前源码树 HEAD 不一致 ⇒ 包内身份陈旧\n"
+        f"  BUILD-INFO: {declared_commit} (short {declared_short})\n"
+        f"  源码树 HEAD: {head}\n"
+        "  处理：用当前源码重跑 nightly 的 stage 步骤（BUILD-INFO 由 CI 生成），"
+        "不要再手工拼 stage 目录。"
+    )
+
+# 2) built at 必须落在该提交附近（SOURCE_DATE_EPOCH 取提交时间，留 2 天容差）。
+match = re.search(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z", declared_built)
+if match is None:
+    raise SystemExit(f"BUILD-INFO.txt 的 built at 不是 ISO-8601 UTC 时刻: {declared_built!r}")
+built = datetime.datetime(*map(int, match.groups()), tzinfo=datetime.timezone.utc).timestamp()
+if built < commit_time - 2 * 86400:
+    raise SystemExit(
+        "BUILD-INFO.txt 的 built at 早于源码提交时间 ⇒ 元数据陈旧（旧模板未更新）\n"
+        f"  built at: {declared_built}\n"
+        f"  commit:   {declared_commit}\n"
+        "  处理：重新生成 stage 的 BUILD-INFO.txt（见 .github/workflows/nightly.yml 打包步）。"
+    )
+print(f"[pkg-msi] BUILD-INFO 新鲜度核对通过：commit={head[:7]} built={declared_built}")
+PY
+}
+
 assert_probe_sha256() {
   local stage="$1" installed_dir="$2"
   python3 - "$stage/BUILD-INFO.txt" "$installed_dir/yeban-plugin-probe.exe" <<'PY'
@@ -203,6 +266,8 @@ for f in yeban-app.exe yeban-mcp.exe yeban-plugin-probe.exe LICENSE BUILD-INFO.t
   [[ -f "$stage_dir/$f" ]] || die "stage 目录缺 $f: $stage_dir"
 done
 validate_build_info "$stage_dir/BUILD-INFO.txt"
+# T-FIX-2019783 F1：断言不是陈年模板（源码树 HEAD ＋ 提交时间双向核对）。
+assert_build_info_fresh "$stage_dir"
 # T-FIX-2005122：yeban-tui 条件纳入 —— stage 里有才装进 MSI（nightly 的 stage
 # 一定有；release 的 staging 没有，缺了不许让本脚本红）。开关以 WiX 预处理变量
 # YEBAN_INCLUDE_TUI 传给 .wxs（v4 与 v3 皆用 -d 定义，见下）。
