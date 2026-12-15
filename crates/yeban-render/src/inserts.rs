@@ -11,6 +11,7 @@ use yeban_dsp::comb::{CombFilter, CombParams};
 use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbParams};
 use yeban_dsp::deesser::{DeEsser, DeEsserParams};
 use yeban_dsp::delay::{Delay, DelayParams};
+use yeban_dsp::exciter::{Exciter, ExciterParams};
 use yeban_dsp::gate::{NoiseGate, NoiseGateParams};
 use yeban_dsp::limiter::{InsertLimiter, LimiterParams};
 use yeban_dsp::modulation::{Modulation, ModulationParams};
@@ -75,6 +76,7 @@ pub struct InsertChain {
     vocal_rider: Vec<VocalRiderParams>,
     /// 实时共振峰移调器参数。
     vocal_shifter: Vec<VocalShifterParams>,
+    exciter: Vec<ExciterParams>,
     /// **编译期强制实例化通道条**（任务单 `#266`）。
     force_strip: bool,
     /// **编译期强制实例化磁带饱和**（`ADR-0062`）。与 [`Self::force_reverb`] 同理：
@@ -107,8 +109,10 @@ pub struct InsertChain {
     force_vocal_rider: bool,
     /// **编译期强制实例化实时共振峰移调**（静态 `vocal_shifter_mix = 0` 可由自动化拉起）。
     force_vocal_shifter: bool,
+    /// **编译期强制实例化激励器**（静态 `exc_mix = 0` 可由自动化拉起）。
+    force_exciter: bool,
     /// 按设备链声明顺序投影出的执行顺序。
-    stage_order: [InsertStage; 19],
+    stage_order: [InsertStage; 20],
 }
 
 impl InsertChain {
@@ -136,6 +140,7 @@ impl InsertChain {
             deesser: Vec::new(),
             vocal_rider: Vec::new(),
             vocal_shifter: Vec::new(),
+            exciter: Vec::new(),
             force_strip: false,
             force_saturation: false,
             force_reverb: false,
@@ -152,6 +157,7 @@ impl InsertChain {
             force_deesser: false,
             force_vocal_rider: false,
             force_vocal_shifter: false,
+            force_exciter: false,
             stage_order: CANONICAL_INSERT_STAGES,
         }
     }
@@ -197,6 +203,7 @@ impl InsertChain {
             deesser: p.deesser,
             vocal_rider: p.vocal_rider,
             vocal_shifter: p.vocal_shifter,
+            exciter: p.exciter,
             force_strip: false,
             force_saturation: false,
             force_reverb: false,
@@ -213,6 +220,7 @@ impl InsertChain {
             force_deesser: false,
             force_vocal_rider: false,
             force_vocal_shifter: false,
+            force_exciter: false,
             stage_order: p.stage_order,
         }
     }
@@ -455,6 +463,13 @@ impl InsertChain {
         self
     }
 
+    /// 强制实例化独立带通谐波激励器。
+    #[must_use]
+    pub const fn with_forced_exciter(mut self, force: bool) -> Self {
+        self.force_exciter = force;
+        self
+    }
+
     /// 本链是否为空（没有任何**离线会执行**的器件）。
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -477,6 +492,8 @@ impl InsertChain {
             && self.deesser.is_empty()
             && self.vocal_rider.is_empty()
             && self.vocal_shifter.is_empty()
+            && self.exciter.is_empty()
+            && self.exciter.is_empty()
     }
 
     /// 本链的**静态投影**是否会执行**压缩级**（读数用；⛔ 不是生产判据）。
@@ -627,6 +644,8 @@ pub struct ForcedInsertInstances {
     pub vocal_rider: BTreeSet<EntityId>,
     /// 需要强制实例化实时共振峰移调的轨。
     pub vocal_shifter: BTreeSet<EntityId>,
+    /// 需要强制实例化激励器的轨道/总线。
+    pub exciter: BTreeSet<EntityId>,
 }
 
 impl ForcedInsertInstances {
@@ -693,7 +712,8 @@ pub fn project_inserts_with_forced_instances_and_ir(
                     .with_forced_multiband_comp(forced.multiband_comp.contains(&id))
                     .with_forced_deesser(forced.deesser.contains(&id))
                     .with_forced_vocal_rider(forced.vocal_rider.contains(&id))
-                    .with_forced_vocal_shifter(forced.vocal_shifter.contains(&id));
+                    .with_forced_vocal_shifter(forced.vocal_shifter.contains(&id))
+                    .with_forced_exciter(forced.exciter.contains(&id));
             if chain.is_empty() {
                 None
             } else {
@@ -1426,6 +1446,25 @@ pub fn vocal_shifter_source_slot(track: &TrackV3) -> Option<usize> {
     })
 }
 
+/// 轨道上首个未旁通激励器设备的参数。
+#[must_use]
+pub fn exciter_source_params(track: &TrackV3) -> Option<ExciterParams> {
+    track
+        .devices
+        .iter()
+        .filter(|d| !d.bypassed)
+        .find_map(yeban_mix::exciter_of)
+}
+
+/// 轨道上首个未旁通激励器设备的槽位下标。
+#[must_use]
+pub fn exciter_source_slot(track: &TrackV3) -> Option<usize> {
+    track
+        .devices
+        .iter()
+        .position(|device| !device.bypassed && yeban_mix::exciter_of(device).is_some())
+}
+
 /// 一条链的**运行态**（每个渲染节点一份）。
 pub(crate) struct InsertRuntime {
     /// 通道条状态（输入增益 → EQ → 低通 → **动态** → 输出增益；动态级自 `#303` 起执行）。
@@ -1482,6 +1521,7 @@ pub(crate) struct InsertRuntime {
     vocal_rider: Vec<VocalRider>,
     /// 实时共振峰移调器状态。
     vocal_shifter: Vec<VocalShifter>,
+    exciter: Vec<Exciter>,
     /// 采样率：只为把限制器的 dB/ms 参数换算成器件域（构造期一次，之后复用）。
     sample_rate: f32,
     /// 左声道去交错缓冲。
@@ -1497,7 +1537,7 @@ pub(crate) struct InsertRuntime {
     /// 磁带饱和过采样划痕缓冲（`OS_TAPS − 1 + 2 × block_size`；同上）。
     tape_scratch: Vec<f32>,
     /// 本轨已激活插入阶段的紧凑执行顺序。
-    active_stages: [InsertStage; 19],
+    active_stages: [InsertStage; 20],
     /// 已激活插入阶段数量（`0..=14`）。
     active_stage_len: usize,
 }
@@ -1766,6 +1806,14 @@ impl InsertRuntime {
                 vocal_shifter.push(state);
             }
         }
+        let mut exciter = Vec::new();
+        for &params in &chain.exciter {
+            if params.is_active() || chain.force_exciter {
+                let mut state = Exciter::new(sample_rate_f32);
+                state.set_params(params);
+                exciter.push(state);
+            }
+        }
         let mut active_stages = CANONICAL_INSERT_STAGES;
         let mut active_stage_len = 0usize;
         for stage in chain.stage_order {
@@ -1789,6 +1837,7 @@ impl InsertRuntime {
                 InsertStage::DeEsser => !deesser.is_empty(),
                 InsertStage::VocalRider => !vocal_rider.is_empty(),
                 InsertStage::VocalShifter => !vocal_shifter.is_empty(),
+                InsertStage::Exciter => !exciter.is_empty(),
             };
             if present {
                 active_stages[active_stage_len] = stage;
@@ -1823,6 +1872,7 @@ impl InsertRuntime {
             deesser,
             vocal_rider,
             vocal_shifter,
+            exciter,
             sample_rate: sample_rate_f32,
             left: vec![0.0; block_size],
             right: vec![0.0; block_size],
@@ -1878,6 +1928,9 @@ impl InsertRuntime {
         }
         for shifter in &mut self.vocal_shifter {
             shifter.reset();
+        }
+        for exc in &mut self.exciter {
+            exc.reset();
         }
         for gate in &mut self.gate {
             gate.reset();
@@ -2009,6 +2062,13 @@ impl InsertRuntime {
                     device.set_params(params);
                 }
             }
+            DeviceParamField::Exciter(field) => {
+                if let Some(device) = self.exciter.first_mut() {
+                    let mut params = device.params();
+                    field.store(&mut params, value);
+                    device.set_params(params);
+                }
+            }
             DeviceParamField::Delay(field) => {
                 if let Some(params) = self.delay_params.first_mut() {
                     match field {
@@ -2071,6 +2131,7 @@ impl InsertRuntime {
             deesser,
             vocal_rider,
             vocal_shifter,
+            exciter,
             sample_rate,
             left,
             right,
@@ -2270,6 +2331,11 @@ impl InsertRuntime {
                 InsertStage::VocalShifter => {
                     for shifter in vocal_shifter.iter_mut() {
                         shifter.process_block(&mut left[..frames], &mut right[..frames]);
+                    }
+                }
+                InsertStage::Exciter => {
+                    for exc in exciter.iter_mut() {
+                        exc.process_stereo(&mut left[..frames], &mut right[..frames]);
                     }
                 }
             }

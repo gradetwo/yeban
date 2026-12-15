@@ -912,6 +912,24 @@ const RENDER_MASTER_PARAMS: &[ParamSpec] = &[
         false,
         "**仅 BW64**：ADM 元数据块对象，子键全可选 `axml` / `bxml` / `sxml` / `chna`，值为原样负载的非空字符串。给出任一块时 `format` 必须是 `bw64`（否则 `INVALID_PARAMETER_RANGE`）。四个块都缺省 ⇒ 不写任何 ADM chunk，`data.admChunks` 为空且 `data.admNote` 明说未写；给了就按 BS.2088 顺序 axml → bxml → sxml → chna 写在 bext/data 之前，`data.admChunks` 逐一列出",
     ),
+    param(
+        "targetTruePeakDb",
+        "number",
+        false,
+        "多轮母带目标真峰值上限（dBTP，−12.0..=0.0，缺省 −1.0）。与 `targetLufs` 同给时启用母带前级多轮自动对齐，并在 `data.masterAlignment` 返回每轮 `{pass, lufs, peak, truePeakDbtp, deltaDb, preGainDb}` 与 `converged`/`reason`/`advice`",
+    ),
+    param(
+        "toleranceLu",
+        "number",
+        false,
+        "多轮母带目标响度容差（LU，0.01..=2.0，多轮模式缺省 0.05）。与 `targetLufs` 同给时启用母带前级多轮自动对齐",
+    ),
+    param(
+        "maxPasses",
+        "integer",
+        false,
+        "多轮母带响度自动对齐最大迭代轮数（1..=8，多轮模式缺省 3）。与 `targetLufs` 同给时启用母带前级多轮自动对齐；达到上限或限幅/真峰值饱和仍未收敛时返回 `data.masterAlignment.converged = false` 与明确 `reason`/`advice`",
+    ),
 ];
 
 /// [`TOOL_COUNT`] 个工具，**规范顺序**（`MCP-TOOL-001..010` 在前，D45/D46 及后续的扩展在后）。
@@ -940,6 +958,18 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "boolean",
                 false,
                 "以只读方式打开 (不取写锁); 与 `sample` 同给 ⇒ `INVALID_PARAMETER_RANGE` (样本总是打开为可写副本)",
+            ),
+            param(
+                "autoMigrate",
+                "boolean",
+                false,
+                "打开含旧版 `Aux -> Aux` 路由边的工程时，在内存中自动迁移为合法 `Bus -> Bus` / 目标路由边后再校验打开（默认 false；不自动改盘，需显式保存）",
+            ),
+            param(
+                "migrationDryRun",
+                "boolean",
+                false,
+                "只读预览旧版 `Aux -> Aux` 路由边的迁移计划（`steps[]`），不打开工程也不改盘",
             ),
             param(
                 "sample",

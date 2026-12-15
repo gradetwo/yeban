@@ -42,7 +42,7 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌；目录与登记的对账见判据 `factory_preset_registry_matches_assets_dir`）。
-const FACTORY_PRESETS: [(&str, &str); 214] = [
+const FACTORY_PRESETS: [(&str, &str); 215] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -749,6 +749,10 @@ const FACTORY_PRESETS: [(&str, &str); 214] = [
         include_str!("../../../../assets/presets/mix-master-ms-truepeak.json"),
     ),
     (
+        "sys:internal:legacy-master-tanh-2x",
+        include_str!("../../../../assets/presets/legacy-master-tanh-2x.json"),
+    ),
+    (
         "sys:internal:mix-rock-guitar-amp-cab",
         include_str!("../../../../assets/presets/mix-rock-guitar-amp-cab.json"),
     ),
@@ -947,6 +951,11 @@ fn preset_fault(message: String) -> Fault {
 
 /// 按标识解析一份预制：系统预制查发行表，用户预制先查工程内嵌副本，
 pub fn resolve_preset(embedded: &BTreeMap<String, Preset>, id: &str) -> Result<Preset, Fault> {
+    let id = if id == "legacy-master-tanh-2x" {
+        "sys:internal:legacy-master-tanh-2x"
+    } else {
+        id
+    };
     validate_preset_id(id).map_err(|error| preset_fault(error.to_string()))?;
     if id.starts_with("sys:") {
         return factory_preset(id).ok_or_else(|| {
@@ -3165,7 +3174,7 @@ mod tests {
     #[test]
     fn all_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 214, "expected 214 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 215, "expected 215 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -3226,8 +3235,8 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 137,
-            "expected 137 zero-download internal presets"
+            internal_count, 138,
+            "expected 138 zero-download internal presets"
         );
         assert_eq!(sfz_count, 77, "expected 77 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();

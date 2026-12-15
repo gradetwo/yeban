@@ -12,8 +12,9 @@ pub use yeban_dsp::convolution_reverb::{ConvolutionReverb, ConvolutionReverbPara
 use yeban_dsp::deesser::DeEsserParams;
 pub use yeban_dsp::delay::DelayParams;
 use yeban_dsp::device_param::{
-    AmpCabField, DeEsserField, MultibandCompField, VocalRiderField, VocalShifterField,
+    AmpCabField, DeEsserField, ExciterField, MultibandCompField, VocalRiderField, VocalShifterField,
 };
+use yeban_dsp::exciter::ExciterParams;
 use yeban_dsp::gate::NoiseGateParams;
 pub use yeban_dsp::limiter::LimiterParams;
 pub use yeban_dsp::modulation::{ModulationKind, ModulationParams};
@@ -386,6 +387,8 @@ pub enum InsertStage {
     MultibandComp,
     /// 磁带饱和阶段。
     Tape,
+    /// 独立带通谐波激励阶段。
+    Exciter,
     /// 位深/采样率压碎阶段。
     Crusher,
     /// 梳状滤波阶段。
@@ -403,7 +406,7 @@ pub enum InsertStage {
 }
 
 /// 默认规范插入链顺序（与未自定义顺序的历史工程逐位一致）。
-pub const CANONICAL_INSERT_STAGES: [InsertStage; 19] = [
+pub const CANONICAL_INSERT_STAGES: [InsertStage; 20] = [
     InsertStage::SampleDelay,
     InsertStage::Noise,
     InsertStage::Gate,
@@ -416,6 +419,7 @@ pub const CANONICAL_INSERT_STAGES: [InsertStage; 19] = [
     InsertStage::Modulation,
     InsertStage::Transient,
     InsertStage::Tape,
+    InsertStage::Exciter,
     InsertStage::Crusher,
     InsertStage::Comb,
     InsertStage::Clipper,
@@ -425,14 +429,14 @@ pub const CANONICAL_INSERT_STAGES: [InsertStage; 19] = [
     InsertStage::Limiter,
 ];
 
-fn push_stage_unique(order: &mut [InsertStage; 19], len: &mut usize, stage: InsertStage) {
+fn push_stage_unique(order: &mut [InsertStage; 20], len: &mut usize, stage: InsertStage) {
     if !order[..*len].contains(&stage) && *len < order.len() {
         order[*len] = stage;
         *len += 1;
     }
 }
 
-fn finalize_stage_order(mut order: [InsertStage; 19], mut len: usize) -> [InsertStage; 19] {
+fn finalize_stage_order(mut order: [InsertStage; 20], mut len: usize) -> [InsertStage; 20] {
     for stage in CANONICAL_INSERT_STAGES {
         push_stage_unique(&mut order, &mut len, stage);
     }
@@ -483,8 +487,10 @@ pub struct InsertProjection {
     pub vocal_rider: Vec<VocalRiderParams>,
     /// 实时共振峰移调器参数列。
     pub vocal_shifter: Vec<VocalShifterParams>,
+    /// 独立带通谐波激励器参数列表。
+    pub exciter: Vec<ExciterParams>,
     /// 设备链实际执行顺序（按设备声明首次出现顺序排列，其余阶段按规范顺序补齐）。
-    pub stage_order: [InsertStage; 19],
+    pub stage_order: [InsertStage; 20],
 }
 
 impl Default for InsertProjection {
@@ -510,6 +516,7 @@ impl Default for InsertProjection {
             deesser: Vec::new(),
             vocal_rider: Vec::new(),
             vocal_shifter: Vec::new(),
+            exciter: Vec::new(),
             stage_order: CANONICAL_INSERT_STAGES,
         }
     }
@@ -534,6 +541,7 @@ const FAM_MULTIBAND_COMP: u32 = 1 << 15;
 const FAM_DEESSER: u32 = 1 << 16;
 const FAM_VOCAL_RIDER: u32 = 1 << 17;
 const FAM_VOCAL_SHIFTER: u32 = 1 << 18;
+const FAM_EXCITER: u32 = 1 << 19;
 
 struct FamilyMaskIndex {
     buckets: Box<[Option<(&'static str, u32)>]>,
@@ -676,6 +684,9 @@ fn device_family_mask(device: &DeviceDefinition) -> u32 {
         if (bits & FAM_VOCAL_SHIFTER) == 0 && VocalShifterField::from_name(&param.name).is_some() {
             bits |= FAM_VOCAL_SHIFTER;
         }
+        if (bits & FAM_EXCITER) == 0 && ExciterField::from_name(&param.name).is_some() {
+            bits |= FAM_EXCITER;
+        }
     }
     bits
 }
@@ -705,6 +716,7 @@ impl InsertProjection {
             deesser: Vec::new(),
             vocal_rider: Vec::new(),
             vocal_shifter: Vec::new(),
+            exciter: Vec::new(),
             stage_order: CANONICAL_INSERT_STAGES,
         }
     }
@@ -757,6 +769,7 @@ impl InsertProjection {
         let mut deesser = Vec::new();
         let mut vocal_rider = Vec::new();
         let mut vocal_shifter = Vec::new();
+        let mut exciter = Vec::new();
         let mut stage_order = CANONICAL_INSERT_STAGES;
         let mut stage_len = 0usize;
         for device in devices {
@@ -898,6 +911,12 @@ impl InsertProjection {
                 vocal_shifter.push(params.sanitised());
                 push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::VocalShifter);
             }
+            if (mask & FAM_EXCITER) != 0
+                && let Some(params) = exciter_of(device)
+            {
+                exciter.push(params.sanitised());
+                push_stage_unique(&mut stage_order, &mut stage_len, InsertStage::Exciter);
+            }
         }
         Self {
             strip,
@@ -920,6 +939,7 @@ impl InsertProjection {
             deesser,
             vocal_rider,
             vocal_shifter,
+            exciter,
             stage_order: finalize_stage_order(stage_order, stage_len),
         }
     }
@@ -945,6 +965,7 @@ impl InsertProjection {
             && self.deesser.is_empty()
             && self.vocal_rider.is_empty()
             && self.vocal_shifter.is_empty()
+            && self.exciter.is_empty()
             && self.gate.is_empty()
     }
 }
@@ -1932,6 +1953,20 @@ pub fn vocal_shifter_of(device: &DeviceDefinition) -> Option<VocalShifterParams>
         }
     }
     if seen { Some(params.sanitised()) } else { None }
+}
+
+/// 从单个设备定义投影独立带通谐波激励器参数（若无 `exc_*` 参数返回 `None`）。
+#[must_use]
+pub fn exciter_of(device: &DeviceDefinition) -> Option<ExciterParams> {
+    let mut params = ExciterParams::DEFAULT;
+    let mut matched = false;
+    for param in &device.params {
+        if let Some(field) = ExciterField::from_name(&param.name) {
+            field.store(&mut params, param.value);
+            matched = true;
+        }
+    }
+    matched.then(|| params.sanitised())
 }
 
 /// 单台设备 → 吉他/贝斯箱头 + 箱体 IR 参数。

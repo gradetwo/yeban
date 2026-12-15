@@ -552,7 +552,7 @@ fn normal_track_respects_user_device_stage_order() {
     use yeban_engine::snapshot::{SnapshotSlot, retire_channel};
     use yeban_mix::InsertStage;
 
-    fn render_with_order(amp_first: bool) -> (Vec<f32>, [InsertStage; 19]) {
+    fn render_with_order(amp_first: bool) -> (Vec<f32>, [InsertStage; 20]) {
         let (mut project, synth_track, _second_track) =
             two_track_project(&[NoteSpec::at(0, 1920, 48, 120)], &[]);
         let amp = DeviceDefinition {

@@ -211,6 +211,10 @@ pub enum StripField {
     DynEqRatio,
     /// 动态 EQ 向上提升开关（`0` = 衰减，`1` = 向上动态提升）。`deq_upward` / `dyn_eq_upward`。
     DynEqUpward,
+    /// 动态 EQ 起音时间（ms，0.5..=200，默认 8）。`deq_attack_ms` / `dyn_eq_attack_ms`。
+    DynEqAttackMs,
+    /// 动态 EQ 释音时间（ms，5..=2000，默认 160）。`deq_release_ms` / `dyn_eq_release_ms`。
+    DynEqReleaseMs,
     /// 通道条低通斜率（12 = 二阶 Butterworth，24 = 四阶 Ladder）。`filter_slope` / `lp_slope`。
     FilterSlope,
     /// 立体声宽度（M/S 缩放，`1` = 原样）。`strip_width` / `channel_width`。
@@ -274,6 +278,8 @@ impl StripField {
         Self::DynEqQ,
         Self::DynEqRatio,
         Self::DynEqUpward,
+        Self::DynEqAttackMs,
+        Self::DynEqReleaseMs,
         Self::FilterSlope,
         Self::Width,
         Self::WidthCrossoverHz,
@@ -374,6 +380,10 @@ impl StripField {
         ("dyn_eq_ratio", Self::DynEqRatio),
         ("deq_upward", Self::DynEqUpward),
         ("dyn_eq_upward", Self::DynEqUpward),
+        ("deq_attack_ms", Self::DynEqAttackMs),
+        ("dyn_eq_attack_ms", Self::DynEqAttackMs),
+        ("deq_release_ms", Self::DynEqReleaseMs),
+        ("dyn_eq_release_ms", Self::DynEqReleaseMs),
         ("ms_mid_gain_db", Self::MsMidGainDb),
         ("ms_mid_gain", Self::MsMidGainDb),
         ("ms_mid_freq_hz", Self::MsMidFreqHz),
@@ -439,6 +449,8 @@ impl StripField {
             Self::DynEqQ => "deq_q",
             Self::DynEqRatio => "deq_ratio",
             Self::DynEqUpward => "deq_upward",
+            Self::DynEqAttackMs => "deq_attack_ms",
+            Self::DynEqReleaseMs => "deq_release_ms",
             Self::FilterSlope => "filter_slope",
             Self::Width => "strip_width",
             Self::WidthCrossoverHz => "strip_width_crossover_hz",
@@ -513,6 +525,8 @@ impl StripField {
                     0.0
                 }
             }
+            Self::DynEqAttackMs => params.dyn_eq.attack_ms,
+            Self::DynEqReleaseMs => params.dyn_eq.release_ms,
             Self::FilterSlope => params.filter.slope_db_oct,
             Self::Width => params.width,
             Self::WidthCrossoverHz => params.width_crossover_hz,
@@ -571,6 +585,8 @@ impl StripField {
             Self::DynEqQ => params.dyn_eq.q = value,
             Self::DynEqRatio => params.dyn_eq.ratio = value,
             Self::DynEqUpward => params.dyn_eq.upward = value >= 0.5,
+            Self::DynEqAttackMs => params.dyn_eq.attack_ms = value,
+            Self::DynEqReleaseMs => params.dyn_eq.release_ms = value,
             Self::FilterSlope => params.filter.slope_db_oct = value,
             Self::Width => params.width = value,
             Self::WidthCrossoverHz => params.width_crossover_hz = value,
@@ -1766,6 +1782,8 @@ pub enum DeviceParamField {
     VocalRider(VocalRiderField),
     /// 实时共振峰移调/人声质地塑形器字段。
     VocalShifter(VocalShifterField),
+    /// 独立带通谐波激励器字段。
+    Exciter(ExciterField),
 }
 
 /// 强制实例化按**器件族**分开。
@@ -1805,6 +1823,8 @@ pub enum DeviceParamFamily {
     VocalRider,
     /// 实时共振峰移调/人声质地塑形器。
     VocalShifter,
+    /// 独立带通谐波激励器。
+    Exciter,
 }
 
 impl DeviceParamField {
@@ -1881,6 +1901,7 @@ impl DeviceParamField {
             .or_else(|| DeEsserField::from_name(name).map(Self::DeEsser))
             .or_else(|| VocalRiderField::from_name(name).map(Self::VocalRider))
             .or_else(|| VocalShifterField::from_name(name).map(Self::VocalShifter))
+            .or_else(|| ExciterField::from_name(name).map(Self::Exciter))
     }
 
     /// 规范名。
@@ -1904,6 +1925,7 @@ impl DeviceParamField {
             Self::DeEsser(field) => field.canonical_name(),
             Self::VocalRider(field) => field.canonical_name(),
             Self::VocalShifter(field) => field.canonical_name(),
+            Self::Exciter(field) => field.canonical_name(),
         }
     }
 
@@ -1928,6 +1950,7 @@ impl DeviceParamField {
             Self::DeEsser(_) => DeviceParamFamily::DeEsser,
             Self::VocalRider(_) => DeviceParamFamily::VocalRider,
             Self::VocalShifter(_) => DeviceParamFamily::VocalShifter,
+            Self::Exciter(_) => DeviceParamFamily::Exciter,
         }
     }
 
@@ -1963,6 +1986,7 @@ impl DeviceParamField {
             Self::DeEsser(field) => field.sanitise(value),
             Self::VocalRider(field) => field.sanitise(value),
             Self::VocalShifter(field) => field.sanitise(value),
+            Self::Exciter(field) => field.sanitise(value),
         }
     }
 }
@@ -2394,6 +2418,12 @@ pub enum MultibandCompField {
     SidechainLowOnly,
     /// 外部侧链分频段位掩码（0=跟随 `mb_sc_low_only`，1=低，2=中，4=高，7=全三段）。`mb_sc_band_mask`。
     SidechainBandMask,
+    /// 外部侧链带通滤波下限（Hz，0=关闭）。`mb_sc_band_lo_hz`。
+    SidechainBandLoHz,
+    /// 外部侧链带通滤波上限（Hz，0=关闭）。`mb_sc_band_hi_hz`。
+    SidechainBandHiHz,
+    /// 外部侧链固定最大闪避深度（dB，0=传统阈值压缩）。`mb_sc_duck_db`。
+    SidechainDuckDb,
 }
 
 impl MultibandCompField {
@@ -2421,6 +2451,9 @@ impl MultibandCompField {
             "mb_solo_band" => Some(Self::SoloBand),
             "mb_sc_low_only" | "mb_sidechain_low_only" => Some(Self::SidechainLowOnly),
             "mb_sc_band_mask" | "mb_sc_bands" => Some(Self::SidechainBandMask),
+            "mb_sc_band_lo_hz" | "mb_sc_lo_hz" => Some(Self::SidechainBandLoHz),
+            "mb_sc_band_hi_hz" | "mb_sc_hi_hz" => Some(Self::SidechainBandHiHz),
+            "mb_sc_duck_db" | "mb_sc_depth_db" => Some(Self::SidechainDuckDb),
             _ => None,
         }
     }
@@ -2450,6 +2483,9 @@ impl MultibandCompField {
             Self::SidechainBandMask => {
                 params.sidechain_band_mask = value.round().clamp(0.0, 7.0) as u8
             }
+            Self::SidechainBandLoHz => params.sidechain_band_lo_hz = value,
+            Self::SidechainBandHiHz => params.sidechain_band_hi_hz = value,
+            Self::SidechainDuckDb => params.sidechain_duck_db = value,
         }
     }
 
@@ -2474,6 +2510,9 @@ impl MultibandCompField {
             Self::SoloBand => "mb_solo_band",
             Self::SidechainLowOnly => "mb_sc_low_only",
             Self::SidechainBandMask => "mb_sc_band_mask",
+            Self::SidechainBandLoHz => "mb_sc_band_lo_hz",
+            Self::SidechainBandHiHz => "mb_sc_band_hi_hz",
+            Self::SidechainDuckDb => "mb_sc_duck_db",
         }
     }
 
@@ -2504,6 +2543,9 @@ impl MultibandCompField {
                 }
             }
             Self::SidechainBandMask => params.sidechain_band_mask as f32,
+            Self::SidechainBandLoHz => params.sidechain_band_lo_hz,
+            Self::SidechainBandHiHz => params.sidechain_band_hi_hz,
+            Self::SidechainDuckDb => params.sidechain_duck_db,
         }
     }
 
@@ -2796,6 +2838,113 @@ impl VocalShifterField {
     #[must_use]
     pub fn sanitise(self, value: f32) -> f32 {
         let mut params = crate::vocal_shifter::VocalShifterParams::DEFAULT;
+        self.store(&mut params, value);
+        self.read(&params.sanitised())
+    }
+}
+
+/// 独立带通谐波激励器（`exciter`）参数字段映射。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ExciterField {
+    /// 输入高通频率（Hz）。`exc_lo_hz`。
+    LoHz,
+    /// 输入低通频率（Hz）。`exc_hi_hz`。
+    HiHz,
+    /// 谐波驱动量（dB）。`exc_drive_db`。
+    DriveDb,
+    /// 偶次谐波不对称偏置（0..=1）。`exc_asym`。
+    Asym,
+    /// 过采样档位（0=1x, 1=2x, 2=4x）。`exc_oversample`。
+    Oversample,
+    /// 湿声输出高通频率（Hz，0=关闭）。`exc_out_lo_hz`。
+    OutLoHz,
+    /// 湿声输出低通频率（Hz，0=关闭）。`exc_out_hi_hz`。
+    OutHiHz,
+    /// 干湿比（0..=1）。`exc_mix`。
+    Mix,
+    /// 湿声微调增益（dB）。`exc_trim_db`。
+    TrimDb,
+    /// 右声道微延迟（ms）。`exc_r_delay_ms`。
+    RDelayMs,
+}
+
+impl ExciterField {
+    /// 按参数名查找字段（大小写不敏感）。
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        let lower = name.to_ascii_lowercase();
+        match lower.as_str() {
+            "exc_lo_hz" | "exciter_lo_hz" => Some(Self::LoHz),
+            "exc_hi_hz" | "exciter_hi_hz" => Some(Self::HiHz),
+            "exc_drive_db" | "exciter_drive_db" => Some(Self::DriveDb),
+            "exc_asym" | "exciter_asym" => Some(Self::Asym),
+            "exc_oversample" | "exciter_oversample" => Some(Self::Oversample),
+            "exc_out_lo_hz" | "exciter_out_lo_hz" => Some(Self::OutLoHz),
+            "exc_out_hi_hz" | "exciter_out_hi_hz" => Some(Self::OutHiHz),
+            "exc_mix" | "exciter_mix" => Some(Self::Mix),
+            "exc_trim_db" | "exciter_trim_db" => Some(Self::TrimDb),
+            "exc_r_delay_ms" | "exciter_r_delay_ms" => Some(Self::RDelayMs),
+            _ => None,
+        }
+    }
+
+    /// 将参数写入 `ExciterParams`。
+    pub fn store(self, params: &mut crate::exciter::ExciterParams, value: f32) {
+        if !value.is_finite() {
+            return;
+        }
+        match self {
+            Self::LoHz => params.lo_hz = value,
+            Self::HiHz => params.hi_hz = value,
+            Self::DriveDb => params.drive_db = value,
+            Self::Asym => params.asym = value,
+            Self::Oversample => params.oversample = value.round().clamp(0.0, 2.0) as u8,
+            Self::OutLoHz => params.out_lo_hz = value,
+            Self::OutHiHz => params.out_hi_hz = value,
+            Self::Mix => params.mix = value,
+            Self::TrimDb => params.trim_db = value,
+            Self::RDelayMs => params.r_delay_ms = value,
+        }
+    }
+
+    /// 规范参数名。
+    #[must_use]
+    pub const fn canonical_name(self) -> &'static str {
+        match self {
+            Self::LoHz => "exc_lo_hz",
+            Self::HiHz => "exc_hi_hz",
+            Self::DriveDb => "exc_drive_db",
+            Self::Asym => "exc_asym",
+            Self::Oversample => "exc_oversample",
+            Self::OutLoHz => "exc_out_lo_hz",
+            Self::OutHiHz => "exc_out_hi_hz",
+            Self::Mix => "exc_mix",
+            Self::TrimDb => "exc_trim_db",
+            Self::RDelayMs => "exc_r_delay_ms",
+        }
+    }
+
+    /// 从 `ExciterParams` 读出当前标量值。
+    #[must_use]
+    pub const fn read(self, params: &crate::exciter::ExciterParams) -> f32 {
+        match self {
+            Self::LoHz => params.lo_hz,
+            Self::HiHz => params.hi_hz,
+            Self::DriveDb => params.drive_db,
+            Self::Asym => params.asym,
+            Self::Oversample => params.oversample as f32,
+            Self::OutLoHz => params.out_lo_hz,
+            Self::OutHiHz => params.out_hi_hz,
+            Self::Mix => params.mix,
+            Self::TrimDb => params.trim_db,
+            Self::RDelayMs => params.r_delay_ms,
+        }
+    }
+
+    /// 与器件同口径钳制单个标量值。
+    #[must_use]
+    pub fn sanitise(self, value: f32) -> f32 {
+        let mut params = crate::exciter::ExciterParams::DEFAULT;
         self.store(&mut params, value);
         self.read(&params.sanitised())
     }

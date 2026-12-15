@@ -601,6 +601,24 @@ const DYN_EQ: EffectGroup = EffectGroup {
             default: 4.0,
             doc: "压缩比（1.0 = 不压，等价旁通）",
         },
+        EffectParam {
+            name: "deq_attack_ms",
+            aliases: &["dyn_eq_attack_ms"],
+            unit: "ms",
+            min: 0.5,
+            max: 200.0,
+            default: 8.0,
+            doc: "动态 EQ 起音时间（0.5..=200 ms，默认 8 ms）",
+        },
+        EffectParam {
+            name: "deq_release_ms",
+            aliases: &["dyn_eq_release_ms"],
+            unit: "ms",
+            min: 5.0,
+            max: 2_000.0,
+            default: 160.0,
+            doc: "动态 EQ 释音时间（5..=2000 ms，默认 160 ms）",
+        },
     ],
 };
 
@@ -1654,6 +1672,33 @@ const MULTIBAND_COMP: EffectGroup = EffectGroup {
             default: 0.0,
             doc: "外部侧链分频段位掩码（0=跟随 mb_sc_low_only；1=仅低频，2=仅中频如 800–3000 Hz 人声闪避，4=仅高频，7=全三段）",
         },
+        EffectParam {
+            name: "mb_sc_band_lo_hz",
+            aliases: &["mb_sc_lo_hz"],
+            unit: "Hz",
+            min: 0.0,
+            max: 16_000.0,
+            default: 0.0,
+            doc: "外部侧链带通下限频率（Hz，0 = 关闭高通；仅检测该频段内能量触发压缩）",
+        },
+        EffectParam {
+            name: "mb_sc_band_hi_hz",
+            aliases: &["mb_sc_hi_hz"],
+            unit: "Hz",
+            min: 0.0,
+            max: 20_000.0,
+            default: 0.0,
+            doc: "外部侧链带通上限频率（Hz，0 = 关闭低通；与 mb_sc_band_lo_hz 组成侧链带通检测）",
+        },
+        EffectParam {
+            name: "mb_sc_duck_db",
+            aliases: &["mb_sc_depth_db"],
+            unit: "dB",
+            min: 0.0,
+            max: 30.0,
+            default: 0.0,
+            doc: "外部侧链固定最大闪避深度（dB，0 = 传统阈值压缩，>0 = 上限封顶的目标闪避深度）",
+        },
     ],
 };
 
@@ -1937,7 +1982,107 @@ const MICRO_PITCH: EffectGroup = EffectGroup {
 };
 
 /// 所有内置效果器参数组列表（MCP Schema 与拼写提示的唯一来源）。
-pub const EFFECT_GROUPS: [EffectGroup; 23] = [
+/// 独立带通谐波激励器（Exciter）：带通激励 + 偶/奇次谐波 + 过采样 + 输出滤波 + Haas 微延迟。
+const EXCITER: EffectGroup = EffectGroup {
+    id: "exciter",
+    title: "谐波激励器 (Exciter)",
+    summary: "独立带通谐波激励器：先带通提取目标频段，再进行可控偶次偏置与 1x/2x/4x 过采样饱和，最后输出滤波与 Haas 微延迟混合",
+    params: &[
+        EffectParam {
+            name: "exc_lo_hz",
+            aliases: &["exciter_lo_hz"],
+            unit: "Hz",
+            min: 20.0,
+            max: 16_000.0,
+            default: 1_500.0,
+            doc: "激励前输入高通截止频率（Hz）",
+        },
+        EffectParam {
+            name: "exc_hi_hz",
+            aliases: &["exciter_hi_hz"],
+            unit: "Hz",
+            min: 200.0,
+            max: 20_000.0,
+            default: 10_000.0,
+            doc: "激励前输入低通截止频率（Hz）",
+        },
+        EffectParam {
+            name: "exc_drive_db",
+            aliases: &["exciter_drive_db"],
+            unit: "dB",
+            min: 0.0,
+            max: 36.0,
+            default: 12.0,
+            doc: "非线性谐波驱动量（dB，0..=36）",
+        },
+        EffectParam {
+            name: "exc_asym",
+            aliases: &["exciter_asym"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.25,
+            doc: "偶次谐波不对称偏置（0 = 纯奇次，>0 引入偶次谐波并经 DC 阻断）",
+        },
+        EffectParam {
+            name: "exc_oversample",
+            aliases: &["exciter_oversample"],
+            unit: "",
+            min: 0.0,
+            max: 2.0,
+            default: 1.0,
+            doc: "过采样档位（0 = 1x，1 = 2x，2 = 4x）",
+        },
+        EffectParam {
+            name: "exc_out_lo_hz",
+            aliases: &["exciter_out_lo_hz"],
+            unit: "Hz",
+            min: 0.0,
+            max: 16_000.0,
+            default: 0.0,
+            doc: "湿声输出高通频率（Hz，0 = 关闭）",
+        },
+        EffectParam {
+            name: "exc_out_hi_hz",
+            aliases: &["exciter_out_hi_hz"],
+            unit: "Hz",
+            min: 0.0,
+            max: 20_000.0,
+            default: 0.0,
+            doc: "湿声输出低通频率（Hz，0 = 关闭）",
+        },
+        EffectParam {
+            name: "exc_mix",
+            aliases: &["exciter_mix"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            doc: "谐波激励干湿混合比（0 = 旁通，>0 叠入带通谐波湿声）",
+        },
+        EffectParam {
+            name: "exc_trim_db",
+            aliases: &["exciter_trim_db"],
+            unit: "dB",
+            min: -24.0,
+            max: 12.0,
+            default: 0.0,
+            doc: "湿声输出微调增益（dB）",
+        },
+        EffectParam {
+            name: "exc_r_delay_ms",
+            aliases: &["exciter_r_delay_ms"],
+            unit: "ms",
+            min: 0.0,
+            max: 30.0,
+            default: 0.0,
+            doc: "右声道湿声微延迟（ms，Haas 宽度增强，0 = 关闭）",
+        },
+    ],
+};
+
+/// 全部内置效果参数组（按展示顺序）。
+pub const EFFECT_GROUPS: [EffectGroup; 24] = [
     CHANNEL_STRIP,
     EQ,
     FILTER,
@@ -1961,6 +2106,7 @@ pub const EFFECT_GROUPS: [EffectGroup; 23] = [
     VOCAL_RIDER,
     VOCAL_SHIFTER,
     MICRO_PITCH,
+    EXCITER,
 ];
 
 /// 按名字（大小写不敏感）查一个参数的归属。

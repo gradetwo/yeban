@@ -514,6 +514,63 @@ pub fn load_project_with_limits(
     load_container(path, &bytes, len, limits)
 }
 
+/// 旧工程迁移加载模式（REQ-01）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadMigrationMode {
+    /// 严格校验（默认）：遇到非法路由边返回结构化 `RoutingEdgeKindMismatch` 报错。
+    Strict,
+    /// 仅预览迁移计划，不打开也不改盘。
+    DryRun,
+    /// 内存中自动迁移旧版 `Aux -> Aux` 路由边后再校验打开。
+    AutoMigrate,
+}
+
+/// 带迁移支持的加载结果（REQ-01）。
+#[derive(Debug)]
+pub enum LoadMigrationOutcome {
+    /// 正常打开（可选附带本次自动迁移报告）。
+    Loaded {
+        /// 加载后的工程。
+        loaded: Box<LoadedProject>,
+        /// 若执行了自动迁移则为 `Some(report)`。
+        migration: Option<yeban_model::AuxChainMigrationReport>,
+    },
+    /// `migrationDryRun: true` 预览结果（未打开、未改盘）。
+    DryRunPlan(yeban_model::AuxChainMigrationPlan),
+}
+
+/// 带旧工程迁移支持的加载入口（REQ-01）。
+pub fn load_project_with_migration(
+    path: &Path,
+    limits: &ContainerLimits,
+    mode: LoadMigrationMode,
+) -> Result<LoadMigrationOutcome, Fault> {
+    if !path.is_file() {
+        return Err(Fault::domain(
+            ErrorCode::FileNotFound,
+            format!("工程文件不存在或不是普通文件: {}", path.display()),
+        ));
+    }
+    let max_file = max_container_file_bytes(limits);
+    let declared = fs::metadata(path)
+        .map_err(|error| from_io(&format!("读取元数据 {}", path.display()), &error))?
+        .len();
+    if declared > max_file {
+        return Err(oversized_file_fault(path, declared, max_file));
+    }
+    let file = fs::File::open(path)
+        .map_err(|error| from_io(&format!("读取 {}", path.display()), &error))?;
+    let mut bytes = Vec::new();
+    let mut limited = std::io::Read::take(file, max_file.saturating_add(1));
+    std::io::Read::read_to_end(&mut limited, &mut bytes)
+        .map_err(|error| from_io(&format!("读取 {}", path.display()), &error))?;
+    let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if len > max_file {
+        return Err(oversized_file_fault(path, len, max_file));
+    }
+    load_container_with_migration(path, &bytes, len, limits, mode)
+}
+
 /// 容器形态的加载 —— **唯一**的加载路径（`ARCH-SEC-003`）。
 fn load_container(
     path: &Path,
@@ -521,23 +578,108 @@ fn load_container(
     len: u64,
     limits: &ContainerLimits,
 ) -> Result<LoadedProject, Fault> {
-    let archive = match read_project_container(bytes, limits) {
-        Ok(archive) => archive,
+    match load_container_with_migration(path, bytes, len, limits, LoadMigrationMode::Strict)? {
+        LoadMigrationOutcome::Loaded { loaded, .. } => Ok(*loaded),
+        LoadMigrationOutcome::DryRunPlan(_) => unreachable!("Strict mode never returns DryRunPlan"),
+    }
+}
+
+fn load_container_with_migration(
+    path: &Path,
+    bytes: &[u8],
+    len: u64,
+    limits: &ContainerLimits,
+    mode: LoadMigrationMode,
+) -> Result<LoadMigrationOutcome, Fault> {
+    if mode == LoadMigrationMode::DryRun {
+        let archive =
+            match yeban_model::container::read_project_container_unvalidated(bytes, limits) {
+                Ok(archive) => archive,
+                Err(error) if !has_zip_signature(bytes) => {
+                    return Err(not_a_container_fault(path, &error));
+                }
+                Err(error) => return Err(container_fault(path, &error)),
+            };
+        let plan = archive.project.plan_aux_to_aux_migration();
+        return Ok(LoadMigrationOutcome::DryRunPlan(plan));
+    }
+
+    let (archive, migration) = match read_project_container(bytes, limits) {
+        Ok(archive) => (archive, None),
         Err(error) if !has_zip_signature(bytes) => {
             return Err(not_a_container_fault(path, &error));
         }
+        Err(ContainerError::SchemaRejected { .. }) => {
+            // 二次读入未校验容器以识别结构化 RoutingEdgeKindMismatch 并支持显式迁移（REQ-01）。
+            let mut raw =
+                match yeban_model::container::read_project_container_unvalidated(bytes, limits) {
+                    Ok(raw) => raw,
+                    Err(inner) => return Err(container_fault(path, &inner)),
+                };
+            match raw.project.validate() {
+                Err(
+                    model_err @ (yeban_model::ModelError::RoutingEdgeKindMismatch { .. }
+                    | yeban_model::ModelError::SendSourceIsBus { .. }),
+                ) => {
+                    if mode == LoadMigrationMode::AutoMigrate {
+                        let report = raw.project.migrate_aux_to_aux_edges();
+                        raw.project.validate().map_err(|after| {
+                            super::error::from_model("自动迁移后工程校验", &after)
+                        })?;
+                        (raw, Some(report))
+                    } else if let yeban_model::ModelError::SendSourceIsBus { bus } = &model_err
+                        && let Some(edge) = raw.project.routing_graph.edges.values().find(|e| {
+                            e.source_node == *bus && e.kind == yeban_model::RoutingKind::SendToAux
+                        })
+                    {
+                        let src_kind = raw
+                            .project
+                            .tracks
+                            .get(&edge.source_node)
+                            .map_or(yeban_model::TrackKind::AuxReturn, |t| t.kind);
+                        let dst_kind = raw
+                            .project
+                            .tracks
+                            .get(&edge.destination_node)
+                            .map_or(yeban_model::TrackKind::AuxReturn, |t| t.kind);
+                        let synth = yeban_model::ModelError::RoutingEdgeKindMismatch {
+                            edge: edge.id,
+                            kind: edge.kind,
+                            source_node: edge.source_node,
+                            source_kind: src_kind,
+                            destination_node: edge.destination_node,
+                            destination_kind: dst_kind,
+                        };
+                        return Err(super::error::from_model("打开工程路由校验", &synth));
+                    } else {
+                        return Err(super::error::from_model("打开工程路由校验", &model_err));
+                    }
+                }
+                Err(other_model_err) => {
+                    return Err(container_fault(
+                        path,
+                        &ContainerError::SchemaRejected {
+                            detail: other_model_err.to_string(),
+                        },
+                    ));
+                }
+                Ok(()) => (raw, None),
+            }
+        }
         Err(error) => return Err(container_fault(path, &error)),
     };
-    // `read_project_container` 已在内部执行 `check_readable()` 与 `validate()`，免重复扫描。
     let graph = decode_history_dag(path, &archive.history_dag)?;
     let proposals = decode_proposals(path, archive.proposals.as_deref())?;
-    Ok(LoadedProject {
-        project: archive.project,
-        bytes: len,
-        graph,
-        assets: archive.assets.into_iter().collect(),
-        embedded_presets: archive.embedded_presets,
-        proposals,
+    Ok(LoadMigrationOutcome::Loaded {
+        loaded: Box::new(LoadedProject {
+            project: archive.project,
+            bytes: len,
+            graph,
+            assets: archive.assets.into_iter().collect(),
+            embedded_presets: archive.embedded_presets,
+            proposals,
+        }),
+        migration,
     })
 }
 

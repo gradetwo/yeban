@@ -13,6 +13,8 @@
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
 | `path` | `string` | 否 | —（说明未给） | 工程文件路径 (打开已有容器时必填; 给 `sample` 时可省略, 此时落到临时目录的唯一新文件并回填实际路径)；约束：≤1024 |
 | `readOnly` | `boolean` | 否 | —（说明未给） | 以只读方式打开 (不取写锁); 与 `sample` 同给 ⇒ `INVALID_PARAMETER_RANGE` (样本总是打开为可写副本) |
+| `autoMigrate` | `boolean` | 否 | `false`（摘自说明） | 打开含旧版 `Aux -> Aux` 路由边的工程时，在内存中自动迁移为合法 `Bus -> Bus` / 目标路由边后再校验打开（默认 false；不自动改盘，需显式保存） |
+| `migrationDryRun` | `boolean` | 否 | —（说明未给） | 只读预览旧版 `Aux -> Aux` 路由边的迁移计划（`steps[]`），不打开工程也不改盘 |
 | `sample` | `string` | 否 | —（说明未给） | 打开内置样本为**可写副本**: `default` (6 轨演示夹具), `filled` (丰富样本), `empty` (空工程 + 主总线); `demo` 是 `default` 的别名。与 `path` 同给 ⇒ 物化到该新路径; 不给 `path` ⇒ 物化到临时目录的唯一新文件 (回执 `path` 报明实际路径), 该临时副本在 `yeban_close_project` 时自动回收; 要保留请用 `yeban_save_project` 另存。未知名字 ⇒ `INVALID_PARAMETER_RANGE` 并回传 `available` 列表; 目标已存在 ⇒ `CONFLICT`, 绝不覆盖 |
 | `create` | `boolean` | 否 | `false`（摘自说明） | 从零新建工程 (默认 false = 打开已存在的容器)。缺省创建主总线、MIDI 轨 `Track 1`（−12 dB）和一小节的四音 `Motif`。创建回执的 `data.seed.seedTracks[]` 与 `data.seed.seedClips[]` 列出实际创建的轨道与片段。目标路径已存在 ⇒ `CONFLICT`, 绝不静默覆盖; 与 `readOnly:true` 同给 ⇒ `INVALID_PARAMETER_RANGE`; 不给它时再给 `title`/`bpm`/`timeSignature`/`seed` 里任何一个 ⇒ `INVALID_PARAMETER_RANGE` (`createOnlyParameter`, 绝不静默丢弃) |
 | `title` | `string` | 否 | ``Untitled``（摘自说明） | `create:true` 时的工程标题 (缺省 `Untitled`)；约束：≤200 |

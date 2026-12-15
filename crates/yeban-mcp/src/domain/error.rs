@@ -327,6 +327,34 @@ pub fn from_model(context: &str, error: &ModelError) -> Fault {
             }),
         );
     }
+    if let ModelError::RoutingEdgeKindMismatch {
+        edge,
+        kind,
+        source_node,
+        source_kind,
+        destination_node,
+        destination_kind,
+    } = error
+    {
+        let suggested_fix =
+            yeban_model::suggested_fix_for_routing_mismatch(*kind, *source_kind, *destination_kind);
+        return Fault::domain_with_data(
+            code_for_model(error),
+            format!("{context}: {error}。建议修复：{suggested_fix}"),
+            serde_json::json!({
+                "model": format!("{error:?}"),
+                "edgeId": edge.to_canonical_string(),
+                "edgeKind": format!("{kind:?}"),
+                "sourceId": source_node.to_canonical_string(),
+                "sourceKind": format!("{source_kind:?}"),
+                "destinationId": destination_node.to_canonical_string(),
+                "destinationKind": format!("{destination_kind:?}"),
+                "suggestedFix": suggested_fix,
+                "fix": suggested_fix,
+                "autoMigrateHint": "可在 yeban_open_project 中传入 migrationDryRun: true 预览迁移计划，或 autoMigrate: true 自动迁移 Aux->Aux 边",
+            }),
+        );
+    }
     Fault::domain_with_data(
         code_for_model(error),
         format!("{context}: {error}"),

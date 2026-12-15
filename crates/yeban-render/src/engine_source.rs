@@ -154,6 +154,8 @@ pub struct ArmedSfzSummary {
     pub silent_regions: usize,
     /// 缺样本的路径（升序去重；`silent_regions` 里除内建静音以外的那一半）。
     pub missing_samples: Vec<String>,
+    /// 本轨未显式声明 `amp_veltrack`、应用了默认力度灵敏度的 region 数量。
+    pub veltrack_default_applied_regions: usize,
 }
 
 /// 一次工程快照 ＋ 逐轨引擎源的工厂。
@@ -186,13 +188,31 @@ impl EngineTimbre {
         F: FnMut(EntityId, &str) -> ArmedSfzInput,
     {
         let snapshot = EngineSnapshot::from_project_with_tempo(project, 1, &project.tempo())?;
-        Self::from_snapshot_armed(snapshot, engine_hz, provider)
+        Self::from_snapshot_armed_with_veltrack(
+            snapshot,
+            engine_hz,
+            project.sfz_default_amp_veltrack(),
+            provider,
+        )
     }
 
     /// 与 [`Self::from_project_armed`] 相同，但快照由调用方给（已有快照时省一次投影）。
     pub fn from_snapshot_armed<F>(
         snapshot: EngineSnapshot,
         engine_hz: f32,
+        provider: F,
+    ) -> Result<Self, EngineSourceError>
+    where
+        F: FnMut(EntityId, &str) -> ArmedSfzInput,
+    {
+        Self::from_snapshot_armed_with_veltrack(snapshot, engine_hz, None, provider)
+    }
+
+    /// 与 [`Self::from_snapshot_armed`] 相同，另支持覆盖 SFZ 默认 `amp_veltrack`（REQ-04）。
+    pub fn from_snapshot_armed_with_veltrack<F>(
+        snapshot: EngineSnapshot,
+        engine_hz: f32,
+        default_amp_veltrack: Option<f32>,
         mut provider: F,
     ) -> Result<Self, EngineSourceError>
     where
@@ -207,7 +227,7 @@ impl EngineTimbre {
         let mut armed: BTreeMap<EntityId, ArmedSfzSummary> = BTreeMap::new();
         for (track, raw_path) in pending {
             let input = provider(track, &raw_path);
-            let instrument = match input.sfz_text {
+            let mut instrument = match input.sfz_text {
                 Some(text) => {
                     let display = input.resolved_path.display().to_string();
                     SfzInstrument::load(text, &ParseLimits::default()).map_err(|error| {
@@ -215,6 +235,10 @@ impl EngineTimbre {
                     })?
                 }
                 None => load_sfz_instrument(&input.resolved_path)?,
+            };
+            let veltrack_default_applied_regions = match default_amp_veltrack {
+                Some(veltrack) => instrument.apply_default_amp_veltrack(veltrack),
+                None => instrument.default_amp_veltrack_applied_regions(),
             };
             let mut provided: Vec<(String, InMemorySample)> = input
                 .samples
@@ -267,6 +291,7 @@ impl EngineTimbre {
                     samples: prepared.sample_count(),
                     silent_regions: prepared.silent_region_count(),
                     missing_samples: prepared.missing_sample_paths().to_vec(),
+                    veltrack_default_applied_regions,
                 },
             );
             snapshot = snapshot.with_sfz(track, plan);

@@ -26,6 +26,9 @@
 | `maxSampleFiles` | `integer` | 否 | `1024,`（摘自说明） | 每条采样器轨最多读多少个**不同**样本文件 (去重后); 缺省 1024, `0` = 不限。与 `yeban_load_sfz` 的同名上限同一份解析实现与缺省值。逐轨记账 (已解码 PCM 跨轨共享)。截断如实进 `data.sources[].sampler` 的记账字段, 预算在 `data.request.sampleLimits` 回显 |
 | `maxSampleFrames` | `integer` | 否 | `134217728,`（摘自说明） | 每条采样器轨最多读入多少帧 (合计, 按解码后规模算); 缺省 134217728, `0` = 不限。缺省取 2^27: 过单文件字节门的文件必过本门, 本门只约束同轨多文件合计。采样器轨没有正弦回退: 被本门截断的音区就是数字静音, 截断如实记账在 `data.sources[].sampler`。逐轨记账; 已解码 PCM 由一次渲染内的共享池复用 |
 | `adm` | `object` | 否 | `⇒`（摘自说明） | **仅 BW64**：ADM 元数据块对象，子键全可选 `axml` / `bxml` / `sxml` / `chna`，值为原样负载的非空字符串。给出任一块时 `format` 必须是 `bw64`（否则 `INVALID_PARAMETER_RANGE`）。四个块都缺省 ⇒ 不写任何 ADM chunk，`data.admChunks` 为空且 `data.admNote` 明说未写；给了就按 BS.2088 顺序 axml → bxml → sxml → chna 写在 bext/data 之前，`data.admChunks` 逐一列出 |
+| `targetTruePeakDb` | `number` | 否 | `−1.0`（摘自说明） | 多轮母带目标真峰值上限（dBTP，−12.0..=0.0，缺省 −1.0）。与 `targetLufs` 同给时启用母带前级多轮自动对齐，并在 `data.masterAlignment` 返回每轮 `{pass, lufs, peak, truePeakDbtp, deltaDb, preGainDb}` 与 `converged`/`reason`/`advice` |
+| `toleranceLu` | `number` | 否 | `0.05`（摘自说明） | 多轮母带目标响度容差（LU，0.01..=2.0，多轮模式缺省 0.05）。与 `targetLufs` 同给时启用母带前级多轮自动对齐 |
+| `maxPasses` | `integer` | 否 | `3`（摘自说明） | 多轮母带响度自动对齐最大迭代轮数（1..=8，多轮模式缺省 3）。与 `targetLufs` 同给时启用母带前级多轮自动对齐；达到上限或限幅/真峰值饱和仍未收敛时返回 `data.masterAlignment.converged = false` 与明确 `reason`/`advice` |
 
 ## 错误码
 

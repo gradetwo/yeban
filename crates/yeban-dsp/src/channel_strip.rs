@@ -144,6 +144,10 @@ pub struct DynEqParams {
     pub ratio: f32,
     /// 向上动态提升模式（`false` = 传统超阈衰减，`true` = 超阈向上动态提升）。
     pub upward: bool,
+    /// REQ-06: 动态 EQ 起音时间（ms，0.5..=200，默认 8.0）。
+    pub attack_ms: f32,
+    /// REQ-06: 动态 EQ 释音时间（ms，5.0..=2000，默认 160.0）。
+    pub release_ms: f32,
 }
 
 impl DynEqParams {
@@ -181,6 +185,8 @@ impl DynEqParams {
         q: Self::Q,
         ratio: Self::RATIO,
         upward: false,
+        attack_ms: Self::ATTACK_S * 1000.0,
+        release_ms: Self::RELEASE_S * 1000.0,
     };
 
     /// 钳到合法域；非有限值归到**旁通**。
@@ -198,6 +204,8 @@ impl DynEqParams {
             q: clamp_or(self.q, Self::MIN_Q, Self::MAX_Q, Self::Q),
             ratio: clamp_or(self.ratio, Self::MIN_RATIO, Self::MAX_RATIO, Self::RATIO),
             upward: self.upward,
+            attack_ms: clamp_or(self.attack_ms, 0.5, 200.0, Self::ATTACK_S * 1000.0),
+            release_ms: clamp_or(self.release_ms, 5.0, 2000.0, Self::RELEASE_S * 1000.0),
         }
     }
 
@@ -703,8 +711,12 @@ impl ChannelStrip {
             deq_det,
             deq_l,
             deq_env: 0.0,
-            deq_attack: libm::expf(-1.0 / (DynEqParams::ATTACK_S * sample_rate)),
-            deq_release: libm::expf(-1.0 / (DynEqParams::RELEASE_S * sample_rate)),
+            deq_attack: libm::expf(
+                -1.0 / ((params.dyn_eq.attack_ms * 0.001) * sample_rate).max(1.0),
+            ),
+            deq_release: libm::expf(
+                -1.0 / ((params.dyn_eq.release_ms * 0.001) * sample_rate).max(1.0),
+            ),
             deq_last_cut: 0.0,
             ms_mid,
             side_hp,
@@ -816,8 +828,10 @@ impl ChannelStrip {
         configure_hpf(&mut self.hpf_r, sample_rate, self.params.hpf);
         configure_deq_detector(&mut self.deq_det, sample_rate, self.params.dyn_eq);
         configure_deq_peak(&mut self.deq_l, sample_rate, self.params.dyn_eq, 0.0);
-        self.deq_attack = libm::expf(-1.0 / (DynEqParams::ATTACK_S * sample_rate));
-        self.deq_release = libm::expf(-1.0 / (DynEqParams::RELEASE_S * sample_rate));
+        self.deq_attack =
+            libm::expf(-1.0 / ((self.params.dyn_eq.attack_ms * 0.001) * sample_rate).max(1.0));
+        self.deq_release =
+            libm::expf(-1.0 / ((self.params.dyn_eq.release_ms * 0.001) * sample_rate).max(1.0));
         self.deq_last_cut = 0.0;
         configure_mono_maker(&mut self.side_hp, sample_rate, self.params.mono_below_hz);
         configure_width_split(
@@ -1499,6 +1513,7 @@ mod dyn_eq_stereo_and_q_tests {
                 q: 2.0,
                 ratio: 8.0,
                 upward: false,
+                ..DynEqParams::DEFAULT
             },
             ..ChannelStripParams::DEFAULT
         };
@@ -1535,6 +1550,7 @@ mod dyn_eq_stereo_and_q_tests {
                 q: 0.5, // 宽带：1.5 kHz 仍在带内
                 ratio: 8.0,
                 upward: false,
+                ..DynEqParams::DEFAULT
             },
             ..ChannelStripParams::DEFAULT
         };
@@ -1621,6 +1637,7 @@ mod dyn_eq_stereo_and_q_tests {
             q: 1.5,
             ratio: 4.0,
             upward: true,
+            ..DynEqParams::DEFAULT
         };
         let tone: Vec<f32> = (0..2048)
             .map(|i| 0.4 * libm::sinf(2.0 * core::f32::consts::PI * 2000.0 * i as f32 / sr))

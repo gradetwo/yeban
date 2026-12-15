@@ -1266,6 +1266,10 @@ fn static_insert_field_value(track: &TrackV3, field: DeviceParamField) -> Option
             let params = crate::inserts::vocal_shifter_source_params(track)?;
             Some(field.sanitise(field.read(&params)))
         }
+        DeviceParamField::Exciter(field) => {
+            let params = crate::inserts::exciter_source_params(track)?;
+            Some(field.read(&params))
+        }
     }
 }
 
@@ -1326,6 +1330,9 @@ fn applicable_device_param(
         }
         DeviceParamFamily::VocalShifter => {
             crate::inserts::vocal_shifter_source_slot(track) == Some(slot_index)
+        }
+        DeviceParamFamily::Exciter => {
+            crate::inserts::exciter_source_slot(track) == Some(slot_index)
         }
     };
     if !slot_is_source {
@@ -1954,6 +1961,9 @@ pub fn forced_insert_instances(
                 }
                 DeviceParamFamily::VocalShifter => {
                     forced.vocal_shifter.insert(*track_id);
+                }
+                DeviceParamFamily::Exciter => {
+                    forced.exciter.insert(*track_id);
                 }
             }
         }

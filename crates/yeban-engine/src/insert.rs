@@ -82,7 +82,7 @@ pub struct InsertParams {
     /// 本轨的**实时共振峰移调器参数**（按设备链顺序）。
     vocal_shifter: Vec<VocalShifterParams>,
     /// 本轨的**插入链执行顺序**（按设备链声明顺序投影）。
-    stage_order: [InsertStage; 19],
+    stage_order: [InsertStage; 20],
 }
 
 /// 设备链里**通道条来源**的下标（`None` = 整条链没有通道条来源）。
@@ -294,7 +294,7 @@ impl InsertParams {
 
     /// 本轨或逐件链的插入阶段执行顺序。
     #[must_use]
-    pub const fn stage_order(&self) -> &[InsertStage; 19] {
+    pub const fn stage_order(&self) -> &[InsertStage; 20] {
         &self.stage_order
     }
 

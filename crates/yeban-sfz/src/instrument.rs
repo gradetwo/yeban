@@ -814,6 +814,8 @@ pub struct Region<'a> {
     pub hichan: u8,
     /// `amp_veltrack`：力度 → 振幅的跟踪量（%，规范范围 -100..=100，缺省 100）。
     pub amp_veltrack: f32,
+    /// 该 region 的 `amp_veltrack` 是否因 SFZ 未显式声明而采用默认曲线（REQ-04）。
+    pub amp_veltrack_default_applied: bool,
     /// `amp_velcurve_N`：显式给出的力度 → 归一化振幅点表（规范 Range 0 to 1）。
     pub velocity_curve: Option<VelocityCurve>,
     /// `amp_keytrack`：键位 → 振幅的跟踪量（**dB/键**，规范范围 -96..=12，缺省 0）。
@@ -1484,6 +1486,7 @@ impl<'a> Region<'a> {
             lochan: self.lochan,
             hichan: self.hichan,
             amp_veltrack: self.amp_veltrack,
+            amp_veltrack_default_applied: self.amp_veltrack_default_applied,
             velocity_curve: self.velocity_curve,
             amp_keytrack: self.amp_keytrack,
             amp_keycenter: self.amp_keycenter,
@@ -3160,7 +3163,7 @@ pub(crate) fn build_region<'a>(
         None => 0.0,
     };
 
-    let amp_veltrack = match scopes.get("amp_veltrack") {
+    let (amp_veltrack, amp_veltrack_default_applied) = match scopes.get("amp_veltrack") {
         Some(value) => {
             let tracked = value.as_f32()?;
             if !(AMP_VELTRACK_MIN..=AMP_VELTRACK_MAX).contains(&tracked) {
@@ -3172,9 +3175,9 @@ pub(crate) fn build_region<'a>(
                     max: AMP_VELTRACK_MAX,
                 });
             }
-            tracked
+            (tracked, false)
         }
-        None => AMP_VELTRACK_DEFAULT,
+        None => (AMP_VELTRACK_DEFAULT, true),
     };
     let velocity_curve = read_velocity_curve(&scopes, line)?;
 
@@ -3573,6 +3576,7 @@ pub(crate) fn build_region<'a>(
             lochan,
             hichan,
             amp_veltrack,
+            amp_veltrack_default_applied,
             velocity_curve,
             amp_keytrack,
             amp_keycenter,
@@ -3911,7 +3915,7 @@ pub(crate) fn patch_region_from_template<'a>(
             "lorand" => out.lorand = read_rand_bound(&scopes, "lorand", LORAND_DEFAULT)?,
             "hirand" => out.hirand = read_rand_bound(&scopes, "hirand", HIRAND_DEFAULT)?,
             "amp_veltrack" => {
-                out.amp_veltrack = match scopes.get("amp_veltrack") {
+                let (tracked, defaulted) = match scopes.get("amp_veltrack") {
                     Some(value) => {
                         let tracked = value.as_f32()?;
                         if !(AMP_VELTRACK_MIN..=AMP_VELTRACK_MAX).contains(&tracked) {
@@ -3923,10 +3927,12 @@ pub(crate) fn patch_region_from_template<'a>(
                                 max: AMP_VELTRACK_MAX,
                             });
                         }
-                        tracked
+                        (tracked, false)
                     }
-                    None => AMP_VELTRACK_DEFAULT,
+                    None => (AMP_VELTRACK_DEFAULT, true),
                 };
+                out.amp_veltrack = tracked;
+                out.amp_veltrack_default_applied = defaulted;
             }
             "amp_keytrack" => {
                 out.amp_keytrack = match scopes.get("amp_keytrack") {
@@ -5911,5 +5917,45 @@ mod sw_previous_tests {
             .with_previous_note(65);
         let down_m = inst.region_for_with(leg_down).expect("legato down matches");
         assert_eq!(down_m.sample, "erhu_f4_to_e4_slide.wav");
+    }
+}
+
+impl Instrument<'_> {
+    /// 对所有未显式声明 `amp_veltrack` 的 region 应用工程级默认力度曲线（REQ-04），
+    /// 返回应用默认值的 region 数量（显式写过 `amp_veltrack` 的 region 保持原样）。
+    pub fn apply_default_amp_veltrack(&mut self, default_veltrack: f32) -> usize {
+        let clamped = if default_veltrack.is_finite() {
+            default_veltrack.clamp(AMP_VELTRACK_MIN, AMP_VELTRACK_MAX)
+        } else {
+            AMP_VELTRACK_DEFAULT
+        };
+        let mut applied = 0_usize;
+        for region in &mut self.regions {
+            if region.amp_veltrack_default_applied {
+                region.amp_veltrack = clamped;
+                applied += 1;
+            }
+        }
+        applied
+    }
+}
+
+#[cfg(test)]
+mod default_amp_veltrack_tests {
+    use crate::parser::{ParseLimits, parse_text};
+
+    #[test]
+    fn apply_default_amp_veltrack_only_overrides_undeclared_regions() {
+        let sfz_text =
+            "<region> sample=a.wav key=60\n<region> sample=b.wav key=62 amp_veltrack=75\n";
+        let mut inst = parse_text(sfz_text, &ParseLimits::default()).expect("parse sfz");
+        assert_eq!(inst.regions.len(), 2);
+        assert!(inst.regions[0].amp_veltrack_default_applied);
+        assert!(!inst.regions[1].amp_veltrack_default_applied);
+
+        let applied = inst.apply_default_amp_veltrack(crate::velocity::AMP_VELTRACK_LINEAR);
+        assert_eq!(applied, 1);
+        assert!((inst.regions[0].amp_veltrack - 50.0).abs() < 1e-6);
+        assert!((inst.regions[1].amp_veltrack - 75.0).abs() < 1e-6);
     }
 }
