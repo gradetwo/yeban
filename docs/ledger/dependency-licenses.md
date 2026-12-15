@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gates/license_inventory.py` 从 `cargo metadata --locked` 生成。
 > CI 用 `--check` 对账：加依赖/升版本后忘记重新生成，这一项会变红。
 
-- `Cargo.lock` SHA-256（前 16 位）: `7e380cf964adf9d7`
+- `Cargo.lock` SHA-256（前 16 位）: `ddcd06e89d52caa4`
 - 外部依赖包数: **746**（不含 30 个 workspace 成员；vendored 路径依赖按外部包计入）
 - 许可来源: 各包 `Cargo.toml` 的 `license` 字段（SPDX 表达式，未经人工改写）
 
@@ -486,7 +486,7 @@
 | `proc-macro2` | `1.0.107` | `MIT OR Apache-2.0` | 传递 | — |
 | `process_path` | `0.1.4` | `MIT/Apache-2.0` | 传递 | — |
 | `profiling` | `1.0.18` | `MIT OR Apache-2.0` | 传递 | — |
-| `proptest` | `1.11.0` | `MIT OR Apache-2.0` | 直接 | `yeban-decode`, `yeban-model`, `yeban-render`, `yeban-theory` |
+| `proptest` | `1.11.0` | `MIT OR Apache-2.0` | 直接 | `yeban-decode`, `yeban-model`, `yeban-theory` |
 | `pulldown-cmark` | `0.13.6` | `MIT` | 传递 | — |
 | `pxfm` | `0.1.30` | `BSD-3-Clause OR Apache-2.0` | 传递 | — |
 | `quick-error` | `2.0.1` | `MIT/Apache-2.0` | 传递 | — |
@@ -794,7 +794,7 @@
 | `zerotrie` | `0.2.5` | `Unicode-3.0` | 传递 | — |
 | `zerovec` | `0.11.8` | `Unicode-3.0` | 传递 | — |
 | `zerovec-derive` | `0.11.6` | `Unicode-3.0` | 传递 | — |
-| `zip` | `9.6.1` | `MIT` | 直接 | `yeban-app`, `yeban-diagnostics`, `yeban-tui` |
+| `zip` | `9.6.1` | `MIT` | 直接 | `yeban-app`, `yeban-diagnostics` |
 | `zlib-rs` | `0.6.8` | `Zlib` | 传递 | — |
 | `zmij` | `1.0.23` | `MIT` | 传递 | — |
 | `zopfli` | `0.8.4` | `Apache-2.0` | 传递 | — |
