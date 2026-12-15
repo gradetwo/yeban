@@ -181,7 +181,7 @@ python3 scripts/gates/validate_schemas.py --repo-assets --samples-dir target/sch
   20 条机械红线守卫（HashMap / GUI 依赖 / `0.0.0.0` / 大文件 / ASIO / 通配版本 / workspace 继承 / 工具缓存不入库 / workflow YAML 合法…）、
   JSON Schema 契约（含 `.meta.` 约定与承重根）、**资产清单 + 逐项 SHA-256 对账**、工具链漂移断言、
   无头 UI 截图 artifact、`BASELINE-001` 的数量级测量入口、**发布隐私门**（`release.yml` 打包后扫 `dist/` 归档：绝对路径/家目录/私钥/key/token，命中即不发）。
-- **PENDING（21 条里只剩 2 条）**：`BASELINE-003`（界面渲染**绘制成本**）与 `BASELINE-006`（AI 交互效率的 token 口径）。两条的 PENDING 原因按 `docs/ledger/gate-status.md` 行内政策/`HD-48` 逐项读，不在本文件写死旧阈值。
+- **PENDING（21 条里只剩 3 条）**：`MUST-GATE-010`（10,000 步 `proptest` 逆向守恒 —— 判据已随 `1453fc952` 剪枝删除、当前未运行，恢复须另立代码单，口径以 `docs/ledger/gate-status.md` 该行 2026-12-15 订正为准）、`BASELINE-003`（界面渲染**绘制成本**）与 `BASELINE-006`（AI 交互效率的 token 口径）。三条的 PENDING 原因按 `docs/ledger/gate-status.md` 行内政策/`HD-48` 逐项读，不在本文件写死旧阈值。
   **2026-10-07 更正**：本清单原把实时回调零分配（`MUST-GATE-001/012`）、L1 bit-exact（002）、
   L2 跨架构（003）、Zip-Slip 与解压炸弹（006/007）、`.yeban.lock` 并发（008）、MCP 默认安全（009）、
   10,000 步撤销守恒（010）、cargo-fuzz（011）、采样指纹（014）、Golden 图来源（015），以及
@@ -196,8 +196,13 @@ python3 scripts/gates/validate_schemas.py --repo-assets --samples-dir target/sch
   政策落地**已把标准更新到实测水平并标注为**环境读数**（托管 runner 判不了本门禁）。⇒ 旧 2 ms 只是
   **历史口径**，不得再写成当前唯一门限/唯一 PENDING 理由；台账行首状态仍记 PENDING，具体判定以该行
   的 2026-10-11 政策为准。权威行见 `docs/ledger/gate-status.md` 的 `BASELINE-003` 行与 §C。
+  **2026-12-15 现时注**：上两段 2026-10-07 的更正（含"全部已是 `已接线`"与"剩余的两条"）是当时的记录，**不改写**；
+  其中 `MUST-GATE-010` 的判据已随 `1453fc952` 剪枝删除、当前未运行，台账该行已于 2026-12-15 改记 `PENDING`，
+  故现时 PENDING 是**三条**（`MUST-GATE-010` / `BASELINE-003` / `BASELINE-006`），一律以 `docs/ledger/gate-status.md` 为准。
 
-PENDING 的原因按台账逐项读：`BASELINE-006` 的 JSON 半已低于 4 KB，Token 半按 **`HD-48`** 用
+PENDING 的原因按台账逐项读：`MUST-GATE-010` 的 10,000 步 `proptest` 逆向守恒判据已随 `1453fc952`
+剪枝删除、当前未运行（恢复须另立代码单），所以它记 PENDING 而不是用一个永远绿的假 job 冒充通过；
+`BASELINE-006` 的 JSON 半已低于 4 KB，Token 半按 **`HD-48`** 用
 `bytes/4` 显式近似、**不再等第三方 tokenizer**；但因近似值不能声称"Token 中位数 ≤600 已达标"，它仍记
 PENDING。`BASELINE-003` 按 `docs/ledger/gate-status.md` 行内 **2026-10-11 政策**记为环境读数/PENDING，
 **不再以"2 ms 正式门限未达标"作唯一表述**。在条件具备之前，这些门禁明确"不通过"，而不是用一个永远绿的假 job 冒充通过。

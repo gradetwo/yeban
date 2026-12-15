@@ -26,6 +26,12 @@
    行单元格里**自由散文**式的状态词锚不住 —— 实测 `feature-alignment.md:205` 的
    「`BASELINE-005` 的『机器就绪、门禁仍 PENDING』」就属这一类（该门禁现已 `已接线`），
    本规则**不覆盖**它。不写一条靠猜的规则去够它: 一条会误判的规则比一条覆盖窄的规则危险。
+7. **`docs/CI_CD.md` 的当前态 PENDING 散文必须与本表一致** —— 那句
+   「**PENDING（21 条里只剩 N 条）**：`…`」既不是 ID 区间也不是三状态分解, 第 5 条认不到;
+   实测活尖端 `9b6e49e1` 写"只剩 2 条"、只点名 `BASELINE-003` / `BASELINE-006`, 而本表里
+   `MUST-GATE-010` 已是 PENDING（2026-12-15 订正）⇒ 门禁全绿而文档少一条。本条机械核对
+   总条数、PENDING 计数、点名集合 == 本表 PENDING 行集合, 不一致非零退出并点名差集;
+   **认不到声明行也报错**, 不静默跳过。历史更正段（2026-10-07 两段）按纪律不改写、也不参与对账。
 
 **为什么第 5 条也在守卫里**: 前 4 条只保证"这 21 行自己没烂"，而"**一共几条 / 各自什么状态**"
 才是本表存在的理由，它却在别处被手抄：`docs/README.md` 的两行、本文件标题、
@@ -67,6 +73,9 @@ EVIDENCE_HINTS = ("run ", "cargo ", "run-gates", "scripts/", "crates/", "docs/",
 
 #: 索引: `docs/README.md` 的文档目录表。
 INDEX = REPO / "docs/README.md"
+#: 第 7 条扫的**活文档**: `docs/CI_CD.md` 的「已接线 vs PENDING」一句话版本当前态声明行
+#: （`**PENDING（21 条里只剩 N 条）**：…`）。历史更正段按纪律不改写, 也不参与对账。
+CI_DOC = REPO / "docs" / "CI_CD.md"
 #: 第 5 条扫的**活文档**（数字是当下的声明）: 索引 + 四张表。
 #: `docs/DEVELOPMENT_LEDGER.md`、`docs/ledger/*-notes.md` 与 `docs/adr/**` 是**带日期的
 #: 测量记录**, 按纪律不得改写, 故不参与对账 —— 否则守卫会逼人篡改历史读数。
@@ -90,6 +99,15 @@ DECLARED_TOTAL_RE = re.compile(r"(?:MUST-GATE|BASELINE)[^（）\n]*?[，,]\s*(\d
 #: ⚠ 本表表头的纪律句 `` `已接线` / `部分` / `PENDING` `` 前面没有数字, 天然不被命中。
 DECLARED_BREAKDOWN_RE = re.compile(
     r"(\d+)\s*已接线\s*/\s*(\d+)\s*部分\s*/\s*(\d+)\s*PENDING"
+)
+
+#: 第 7 条: `docs/CI_CD.md` 一句话版本里手抄的 PENDING 计数与点名集合。
+#: 认的形态只有一种（活尖端 `9b6e49e1` 的实测写法）:
+#: `` - **PENDING（21 条里只剩 3 条）**：`MUST-GATE-010`（…）、`BASELINE-003`（…）与 `BASELINE-006`（…）。 ``
+#: ⚠ 点名只取标题行到第一个 `。` 为止的那一段（后面跟的是原因段, 不该被算作点名）；
+#: 认不到这一行 / 认到多行 ⇒ 报错, **不得静默跳过**（报错口径见 `check_ci_doc_pending`）。
+DECLARED_PENDING_RE = re.compile(
+    r"\*\*PENDING（\s*(?P<total>\d+)\s*条里只剩\s*(?P<pending>\d+)\s*条）\*\*：(?P<named>[^。\n]*)"
 )
 
 #: 第 6 条: 行内门禁状态副本里的 ID 形态（与本表的行首列同一形态）。
@@ -152,6 +170,75 @@ def parse_rows(text: str) -> tuple[dict[str, tuple[str, str]], dict[str, str]]:
             rows[ident] = (cells[2], cells[3])
             requirements.setdefault(ident, cells[1][:60])
     return rows, requirements
+
+
+def normalize_status(status_cell: str) -> str | None:
+    """把状态单元格收敛成 `已接线` / `部分` / `PENDING` 之一(收敛不到唯一值返回 `None`)。
+
+    逐行统计、第 6 条的权威值、第 7 条的 PENDING 集合都走这一个口径 ——
+    同一份判定只定义一次, 免得两处对"什么算 PENDING"各有说法。
+    """
+    matched = [candidate for candidate in VALID_STATUS if candidate in status_cell]
+    return matched[0] if len(matched) == 1 else None
+
+
+def check_ci_doc_pending(rows: dict[str, tuple[str, str]]) -> tuple[list[str], int]:
+    """第 7 条: `docs/CI_CD.md` 当前态 PENDING 计数 + 点名集合 == 本表的 PENDING 行集合。
+
+    实测缺陷(活尖端 `9b6e49e1`, issue `ISS-MXO3HS5U-566046`): `docs/CI_CD.md:184` 写
+    「PENDING(21 条里只剩 2 条)」且只点名 `BASELINE-003` / `BASELINE-006`, 而本表里
+    `MUST-GATE-010` 已于 2026-12-15 改记 PENDING ⇒ 同一份事实两处说法。现有守卫都不管
+    这处 prose: `check_ci_doc_coverage.py` 只校 workflow 表, 第 5 条只认"ID 区间 / 总条数 /
+    三状态分解"三种形态。
+
+    返回 `(问题清单, 已对账的点名条数)`。**认不到声明行 / 认到多行一律报错**, 不静默跳过。
+    """
+    if not CI_DOC.is_file():
+        return [f"缺少 {CI_DOC.relative_to(REPO)}(第 7 条 PENDING 计数对账无法进行)"], 0
+    document = CI_DOC.read_text(encoding="utf-8")
+    matches = list(DECLARED_PENDING_RE.finditer(document))
+    if len(matches) != 1:
+        return [
+            "docs/CI_CD.md 里「**PENDING(N 条里只剩 M 条)**: …」当前态声明命中 "
+            f"{len(matches)} 处(应为恰好 1 处) —— 解析不到就报错, 不静默跳过"
+        ], 0
+    matched = matches[0]
+    lineno = document[: matched.start()].count("\n") + 1
+    stated_total = int(matched.group("total"))
+    stated_pending = int(matched.group("pending"))
+    named = set(re.findall(INLINE_ID_PATTERN, matched.group("named")))
+    actual_pending = {
+        ident
+        for ident, (status, _evidence) in rows.items()
+        if normalize_status(status) == "PENDING"
+    }
+    problems: list[str] = []
+    if stated_total != len(rows):
+        problems.append(
+            f"docs/CI_CD.md:{lineno} 手抄的门禁总条数 {stated_total} 与逐行统计不符"
+            f"(本表里有 {len(rows)} 条)"
+        )
+    if stated_pending != len(named):
+        problems.append(
+            f"docs/CI_CD.md:{lineno} 写「只剩 {stated_pending} 条」但点名了 {len(named)} 个 ID"
+            f"({', '.join(sorted(named)) or '无'}) —— 计数与点名单自相矛盾"
+        )
+    if stated_pending != len(actual_pending):
+        problems.append(
+            f"docs/CI_CD.md:{lineno} 手抄的 PENDING 计数 {stated_pending} 与逐行统计不符"
+            f"(本表里是 {len(actual_pending)} 条: {', '.join(sorted(actual_pending))})"
+        )
+    missing = sorted(actual_pending - named)
+    extra = sorted(named - actual_pending)
+    if missing:
+        problems.append(
+            f"docs/CI_CD.md:{lineno} PENDING 点名漏了 {', '.join(missing)}(本表里它是 PENDING)"
+        )
+    if extra:
+        problems.append(
+            f"docs/CI_CD.md:{lineno} PENDING 点名多了 {', '.join(extra)}(本表里它不是 PENDING)"
+        )
+    return problems, len(named)
 
 
 def check_inline_status_copies(
@@ -265,16 +352,16 @@ def main() -> int:
             problems.append(f"{ident} 不在表里 —— 有门禁没人管")
             continue
         status, evidence = rows[ident]
-        matched = [candidate for candidate in VALID_STATUS if candidate in status]
-        if len(matched) != 1:
+        current = normalize_status(status)
+        if current is None:
             problems.append(f"{ident}: 状态 `{status}` 不是 {VALID_STATUS} 之一(或含多个)")
             continue
-        if matched[0] == "PENDING":
+        if current == "PENDING":
             if len(evidence) < 10:
                 problems.append(f"{ident}: PENDING 但没写清原因(证据列太短)")
         else:
             if not any(hint in evidence for hint in EVIDENCE_HINTS):
-                problems.append(f"{ident}: 状态 `{matched[0]}` 但没有可复跑的证据(测试名/run id/命令/文件)")
+                problems.append(f"{ident}: 状态 `{current}` 但没有可复跑的证据(测试名/run id/命令/文件)")
 
     # ---- 第 5 条: 手抄聚合对账 ------------------------------------------------
     #
@@ -285,9 +372,9 @@ def main() -> int:
     total = len(rows)
     status_counts = dict.fromkeys(VALID_STATUS, 0)
     for status, _evidence in rows.values():
-        matched = [candidate for candidate in VALID_STATUS if candidate in status]
-        if len(matched) == 1:
-            status_counts[matched[0]] += 1
+        current = normalize_status(status)
+        if current is not None:
+            status_counts[current] += 1
     #: 每一族的实际区间（`MUST-GATE-001..015`）由表里该族的**最小 / 最大**编号算出,
     #: 不写死在这里 —— 否则加一条门禁只需改守卫, 副本照样漂移。
     numbers_by_family: dict[str, list[int]] = {}
@@ -346,6 +433,13 @@ def main() -> int:
         "docs/ledger/gate-status.md"
     )
     problems.extend(evidence_problems)
+    # ---- 第 7 条: `docs/CI_CD.md` 的当前态 PENDING 计数/点名 ----------------------
+    #
+    # 第 5 条只认"ID 区间 / 总条数 / 三状态分解", 认不到 CI_CD.md 那句
+    # 「**PENDING（21 条里只剩 N 条）**：…」散文 —— 它既不是区间也不是分解,
+    # 而"剩几条 / 剩哪几条"正是这句话的全部信息量（实测漏了 MUST-GATE-010 而门禁全绿）。
+    ci_doc_problems, ci_doc_named = check_ci_doc_pending(rows)
+    problems.extend(ci_doc_problems)
 
     if problems:
         print("门禁状态表校验未通过:", file=sys.stderr)
@@ -361,6 +455,7 @@ def main() -> int:
         f"证据列路径 {evidence_counts['refs']} 处"
         f"（判据已删标注 {evidence_counts['dead_annotated']} 处、"
         f"allowlist {evidence_counts['allowlisted']} 处）"
+        f"`docs/CI_CD.md` 当前态 PENDING 点名 {ci_doc_named} 条与状态列一致"
     )
     return 0
 
