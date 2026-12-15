@@ -406,6 +406,8 @@ pub struct MidiNote {
 - **[ARCH-CLIP-001] 片段静音是摆放级字段、多选逐个翻转**：静音状态在 `ClipPlacement::muted`（`crates/yeban-model/src/project.rs` 的 `ClipPlacement`），唯一写路是 `Op::SetClipPlacementMuted`（`crates/yeban-model/src/ops.rs` 的 `SetClipPlacementMuted` 变体）。GUI `Cmd/Ctrl+M`（`Action::ToggleClipMute`）与 TUI 片段网格焦点 `m` 同走 `clip_mute_ops_for_many`（`crates/yeban-app/src/host/roll_editing.rs`）：对选中集逐条以 `new_muted = !placement.muted` 翻转，混合态逐个翻转而非统一置静音，一次提交、一步撤销；MCP `setClipPlacementMuted`（`kind/trackId/placementId/muted`）逐条摆放设置。静音可见指示只有增益标签 `Muted`（`arrangement.slint` 的 `gain_label`，门 `blk.width_px >= 110px`）。
 - **[ARCH-CLIP-002] 无片段独奏**：`ClipPlacement` 无 `solo` 字段，独奏只在轨级（轨道的 `solo` / `solo_safe`）。
 
+- **[ARCH-CLIP-003] 片段增益是池条目级字段、归一化为绝对式**：增益在 `ClipContent::Audio.gain_db`（片段池条目共享，同一内容的所有摆放一起变），唯一写路 `Op::SetClipGain` 可撤销；仅音频，MIDI 响亮拒绝。GUI 右键菜单两入口（峰值归一化与数值输入框，打开时预填当前值，不改直接应用为无操作），MCP 经 `setClipGain` 与导入 `gainDb`；TUI 与 CLI 无入口。峰值归一化新值是绝对式 `-1.0 - 20*log10(peak)`（`normalized_gain_db_for_peak` 只收原始资产峰值），不叠加原增益。时间线增益标签读真实 `gain_db`，块宽不足 110 px 隐藏。
+
 ### 2.5 吸附口径（Snap）
 
 - **[ARCH-SNAP-001] 落点即"最近倍数"，平局向更晚取整**：吸附的统一入口是 `bridge::snap_tick(tick, grid_ticks)`（`crates/yeban-app/src/bridge.rs:1073`）。判据写成 `remainder >= grid_ticks - remainder`（等价于 `2*rem >= grid`），所以正好落在两格中点时**取更晚的那一格**；`snap_tick(480, 960)` 得 960 而不是 0。用减法而非 `rem * 2` 是为了避免 `grid` 很大时的乘法溢出，奇数网格下 `rem == grid - rem` 不成立，"更近一侧"自动正确。
