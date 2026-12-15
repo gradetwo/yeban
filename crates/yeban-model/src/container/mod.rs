@@ -1011,6 +1011,22 @@ pub fn read_project_container(
     bytes: &[u8],
     limits: &ContainerLimits,
 ) -> Result<ProjectArchive, ContainerError> {
+    read_project_container_inner(bytes, limits, true)
+}
+
+/// 读取一个工程容器并校验 ZIP/CAS 与 schema 读入版本，但**跳过** `project.validate()`（用于显式迁移工具读取旧版不合法路由边）。
+pub fn read_project_container_unvalidated(
+    bytes: &[u8],
+    limits: &ContainerLimits,
+) -> Result<ProjectArchive, ContainerError> {
+    read_project_container_inner(bytes, limits, false)
+}
+
+fn read_project_container_inner(
+    bytes: &[u8],
+    limits: &ContainerLimits,
+    validate: bool,
+) -> Result<ProjectArchive, ContainerError> {
     let entries = zip::read_zip_borrowed(bytes, limits, Some(ASSETS_PREFIX))?;
     let mut project_json: Option<&[u8]> = None;
     let mut history_dag: Option<Vec<u8>> = None;
@@ -1121,12 +1137,14 @@ pub fn read_project_container(
             detail: other.to_string(),
         },
     })?;
-    project.validate().map_err(|error| match error {
-        ModelError::RoutingCycle { path } => ContainerError::RoutingCycle { path },
-        other => ContainerError::SchemaRejected {
-            detail: other.to_string(),
-        },
-    })?;
+    if validate {
+        project.validate().map_err(|error| match error {
+            ModelError::RoutingCycle { path } => ContainerError::RoutingCycle { path },
+            other => ContainerError::SchemaRejected {
+                detail: other.to_string(),
+            },
+        })?;
+    }
     Ok(ProjectArchive {
         project,
         history_dag: history_dag.ok_or(ContainerError::MissingHistoryDag)?,

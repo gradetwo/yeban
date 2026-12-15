@@ -122,6 +122,42 @@ pub fn collect(
             added.insert(hash, bytes);
         }
     }
+    // REQ-02: 卷积混响外置 IR 文件（.wav/.aif/.aiff，<= 16 MiB）随工程内嵌至 CAS
+    let project_dir = project_path.parent();
+    for (track_id, track) in &project.tracks {
+        for device in &track.devices {
+            let Some(spec) = device.ir_asset.as_deref().map(str::trim) else {
+                continue;
+            };
+            if spec.is_empty() || AssetHash::parse(spec).is_ok() {
+                continue;
+            }
+            if !looks_like_external_ir_path(spec) {
+                continue;
+            }
+            if let Some(bytes) = yeban_render::inserts::resolve_external_ir_bytes(spec, project_dir)
+                && u64::try_from(bytes.len()).unwrap_or(u64::MAX) <= 16 * 1024 * 1024
+            {
+                let hash = AssetHash::of_bytes(&bytes);
+                map.insert(spec.to_owned(), hash.as_str().to_owned());
+                added.insert(hash, bytes);
+                continue;
+            }
+            if let Some(bytes) = embedded_bytes(project, assets, spec) {
+                let hash = AssetHash::of_bytes(&bytes);
+                map.insert(spec.to_owned(), hash.as_str().to_owned());
+                added.insert(hash, bytes);
+                continue;
+            }
+            missing.push(MissingSample {
+                track_id: track_id.to_canonical_string(),
+                binding: device.name.clone(),
+                sample: Some(spec.to_owned()),
+                reason: "ir_missing",
+                detail: format!("卷积混响外置 IR 文件找不到且工程中无内嵌副本: `{spec}`"),
+            });
+        }
+    }
     let new_hashes: BTreeSet<&str> = map.values().map(String::as_str).collect();
     let pruned: Vec<AssetHash> = project
         .embedded_samples
@@ -309,4 +345,98 @@ fn resolve_key_disk(key: &str, project_path: &Path) -> Option<PathBuf> {
 /// 内嵌保存失败：`samplerUnreadable` ＋ 绑定路径 ＋ 人话原因（与渲染侧同一条 `reason`）。
 fn sampler_unreadable(binding: &str, detail: String) -> Fault {
     fault_json!(io_error, format!("保存内嵌采样失败（绑定 `{binding}`）: {detail}"), "reason": "samplerUnreadable", "path": binding,)
+}
+
+/// 判断 `ir_asset` 字段是否指向外置音频文件路径（而非内建预设名或 CAS 哈希）。
+#[must_use]
+pub fn looks_like_external_ir_path(spec: &str) -> bool {
+    let lower = spec.to_ascii_lowercase();
+    lower.ends_with(".wav")
+        || lower.ends_with(".aif")
+        || lower.ends_with(".aiff")
+        || spec.contains('/')
+        || spec.contains('\\')
+}
+
+/// REQ-02 / REQ-09: 工程级资产预检（音频片段、SFZ 采样、外置 IR），返回结构化 JSON。
+#[must_use]
+pub fn preflight_assets(
+    project: &YebanProjectV1,
+    project_path: &Path,
+    assets: &BTreeMap<AssetHash, Vec<u8>>,
+) -> serde_json::Value {
+    let mut missing: Vec<serde_json::Value> = Vec::new();
+    let mut embedded: Vec<serde_json::Value> = Vec::new();
+    let mut external: Vec<serde_json::Value> = Vec::new();
+    let mut warnings: Vec<serde_json::Value> = Vec::new();
+
+    // 1. Audio clip CAS assets
+    for hash in super::store::missing_audio_assets(project, assets) {
+        missing.push(serde_json::json!({
+            "kind": "audioAsset",
+            "asset": hash.as_str(),
+            "reason": "audio_asset_missing",
+            "message": "音频片段引用了不在容器资产池里的 CAS 资产",
+        }));
+    }
+
+    // 2. SFZ samplers & triggered samples
+    if let Ok(collection) = collect(project, project_path, assets) {
+        for (key, hash_hex) in &collection.map {
+            if project.embedded_samples.contains_key(key) {
+                embedded.push(serde_json::json!({
+                    "kind": if looks_like_external_ir_path(key) { "ir" } else { "sample" },
+                    "key": key,
+                    "sha256": hash_hex,
+                }));
+            } else {
+                external.push(serde_json::json!({
+                    "kind": if looks_like_external_ir_path(key) { "ir" } else { "sample" },
+                    "key": key,
+                    "sha256": hash_hex,
+                }));
+            }
+        }
+        for item in collection.missing {
+            let kind = if item.reason == "ir_missing" {
+                "ir"
+            } else if item.reason == "sfz_missing" {
+                "sfz"
+            } else {
+                "sample"
+            };
+            missing.push(serde_json::json!({
+                "kind": kind,
+                "trackId": item.track_id,
+                "binding": item.binding,
+                "sample": item.sample,
+                "reason": item.reason,
+                "detail": item.detail,
+            }));
+            if item.reason == "ir_missing" {
+                warnings.push(serde_json::json!({
+                    "code": "irFallbackSynthesized",
+                    "trackId": item.track_id,
+                    "device": item.binding,
+                    "irAsset": item.sample,
+                    "message": item.detail,
+                }));
+            }
+        }
+    }
+
+    let ok = missing.is_empty();
+    serde_json::json!({
+        "ok": ok,
+        "missing": missing,
+        "embedded": embedded,
+        "external": external,
+        "warnings": warnings,
+        "summary": {
+            "missingCount": missing.len(),
+            "embeddedCount": embedded.len(),
+            "externalCount": external.len(),
+            "warningCount": warnings.len(),
+        },
+    })
 }

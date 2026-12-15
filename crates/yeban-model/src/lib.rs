@@ -73,6 +73,7 @@ pub mod ids;
 pub mod local_config;
 pub mod loop_plan;
 pub mod lyrics;
+pub mod migration;
 pub mod music;
 pub mod note_plan;
 pub mod ops;
@@ -106,6 +107,10 @@ pub use local_config::{
     SecretStore, SecretStoreError, UnavailableSecretStore, load_default, secret_store_for,
 };
 pub use loop_plan::LoopRepeat;
+pub use migration::{
+    AuxChainMigrationPlan, AuxChainMigrationReport, AuxChainMigrationStep, ExportEndConfig,
+    ExportEndMode, suggested_fix_for_routing_mismatch,
+};
 pub use music::{CurveType, MidiNote, SlideConfig};
 pub use ops::{Op, OpOrigin, StampedOp};
 pub use preset::{

@@ -926,6 +926,8 @@ pub struct OpenRequest {
     pub sample: Option<String>,
     /// 是否 MCP 自动物化的临时样本副本（`sample`-only 打开）。
     pub ephemeral_sample_copy: bool,
+    /// 若本次打开执行了旧工程 `Aux -> Aux` 自动迁移，携带迁移报告（REQ-01）。
+    pub migration: Option<yeban_model::AuxChainMigrationReport>,
 }
 
 /// `create: true` 建出来的东西（文档 + 字节 + 读数）。
@@ -1026,6 +1028,13 @@ pub struct HostSaveOutcome {
 pub enum Plan {
     /// `yeban_open_project`
     Open(Box<OpenRequest>),
+    /// `yeban_open_project` (`migrationDryRun: true`)
+    OpenMigrationDryRun {
+        /// 目标工程路径。
+        path: PathBuf,
+        /// 预览的迁移计划。
+        plan: yeban_model::AuxChainMigrationPlan,
+    },
     /// `yeban_export_diagnostics`
     Diagnostics {
         /// 已校验的输出目录（`plan` 的产物）。
@@ -1434,6 +1443,7 @@ impl Plan {
             Self::PhaseAlignAuto { .. } => "phase_align_auto",
             Self::CleanupUnusedAssets { .. } => "cleanup_unused_assets",
             Self::SampleEdit(plan) => plan.op(),
+            Self::OpenMigrationDryRun { .. } => "open_migration_dry_run",
             Self::Host(_) => "host_action",
         }
     }
@@ -1496,6 +1506,7 @@ impl Plan {
             | Self::CompareSongSnapshots { .. }
             | Self::LaunchScene { .. }
             | Self::Undo { .. }
+            | Self::OpenMigrationDryRun { .. }
             | Self::Redo { .. } => 0,
         }
     }
@@ -1567,6 +1578,7 @@ impl Plan {
             | Self::OtcpJob { .. }
             | Self::OtcpNotes { .. }
             | Self::SongOverview { .. }
+            | Self::OpenMigrationDryRun { .. }
             | Self::CompareSongSnapshots { .. } => false,
         }
     }
@@ -1752,6 +1764,7 @@ impl Plan {
             | Self::LaunchScene { .. }
             | Self::SongOverview { .. }
             | Self::CompareSongSnapshots { .. }
+            | Self::OpenMigrationDryRun { .. }
             | Self::PhaseAlignAuto { .. } => Ok(None),
         }
     }
@@ -2374,6 +2387,7 @@ impl Plan {
                     cleanup_assets::readout_value(items),
                 );
             }
+            Self::OpenMigrationDryRun { .. } => {}
             Self::Host(_) => {}
         }
 
@@ -3011,6 +3025,7 @@ fn plan_sample(
         }),
         sample: Some(requested.to_owned()),
         ephemeral_sample_copy,
+        migration: None,
     })))
 }
 
@@ -3044,11 +3059,29 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         };
         return plan_sample(domain, sample, sample_name, path, ephemeral_sample_copy);
     }
+    let auto_migrate = arg_bool(call, "autoMigrate", false);
+    let migration_dry_run = arg_bool(call, "migrationDryRun", false);
     let path = path_arg.ok_or_else(|| {
         fault_json!(invalid_param, "打开已有工程需要 `path`; 要打开内置样本请给 `sample`", "reason": "pathOrSampleRequired",
                 "availableSamples": BUILTIN_SAMPLE_NAMES,)
     })?;
-    let loaded = store::load_project(&path)?;
+    let migration_mode = if migration_dry_run {
+        store::LoadMigrationMode::DryRun
+    } else if auto_migrate {
+        store::LoadMigrationMode::AutoMigrate
+    } else {
+        store::LoadMigrationMode::Strict
+    };
+    let (loaded, migration) = match store::load_project_with_migration(
+        &path,
+        &yeban_model::container::ContainerLimits::default(),
+        migration_mode,
+    )? {
+        store::LoadMigrationOutcome::DryRunPlan(plan) => {
+            return Ok(Plan::OpenMigrationDryRun { path, plan });
+        }
+        store::LoadMigrationOutcome::Loaded { loaded, migration } => (*loaded, migration),
+    };
     let embedded = preset::parse_embedded_presets(&loaded.embedded_presets)?;
     preset::validate_preset_references(&loaded.project, &embedded)?;
     let json = store::serialize_project(&loaded.project)?;
@@ -3085,6 +3118,7 @@ fn plan_open(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
         created: None,
         sample: None,
         ephemeral_sample_copy: false,
+        migration,
     })))
 }
 
@@ -3172,6 +3206,7 @@ fn plan_create(
         }),
         sample: None,
         ephemeral_sample_copy: false,
+        migration: None,
     })))
 }
 
@@ -7386,6 +7421,7 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
             }
         }
         Plan::Open(..)
+        | Plan::OpenMigrationDryRun { .. }
         | Plan::Save { .. }
         | Plan::Close { .. }
         | Plan::Query { .. }
@@ -7424,6 +7460,13 @@ pub fn commit_model_of(plan: &Plan) -> &'static str {
 fn apply_plan_model(domain: &mut Domain, plan: Plan) -> Result<ToolResponse, Fault> {
     match plan {
         Plan::Open(request) => apply_open(domain, *request),
+        Plan::OpenMigrationDryRun { path, plan } => Ok(ToolResponse::success(serde_json::json!({
+            "opened": false,
+            "dryRun": true,
+            "path": path.display().to_string(),
+            "hasChanges": plan.has_changes(),
+            "steps": plan.steps,
+        }))),
         Plan::Save {
             path,
             save_as,
@@ -8095,6 +8138,7 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
         created,
         sample,
         ephemeral_sample_copy,
+        migration,
     } = request;
     let mut temp_sample_guard = if ephemeral_sample_copy && created.is_some() && !already_open {
         Some(TempSampleCopyGuard::new(path.clone()))
@@ -8205,6 +8249,39 @@ fn apply_open(domain: &mut Domain, request: OpenRequest) -> Result<ToolResponse,
     if ephemeral_sample_copy {
         data["ephemeralSampleCopy"] = Value::from(true);
         data["tempCopyCleanup"] = Value::from("yeban_close_project");
+    }
+    if let Some(active) = domain.active_project() {
+        let assets_map = domain.asset_snapshot();
+        data["preflight"] = embed_samples::preflight_assets(active, &path, &assets_map);
+        let correction_devices: Vec<Value> = active
+            .tracks
+            .values()
+            .flat_map(|track| {
+                track.devices.iter().filter_map(move |device| {
+                    if active.is_correction_device(device.id, &device.name) {
+                        Some(serde_json::json!({
+                            "trackId": track.id.to_canonical_string(),
+                            "trackName": track.name,
+                            "deviceId": device.id.to_canonical_string(),
+                            "deviceName": device.name,
+                            "enabled": !device.bypassed,
+                        }))
+                    } else {
+                        None
+                    }
+                })
+            })
+            .collect();
+        if !correction_devices.is_empty() {
+            data["correctionDevices"] = Value::Array(correction_devices);
+        }
+    }
+    if let Some(report) = migration {
+        data["migration"] = serde_json::json!({
+            "applied": report.migrated,
+            "steps": report.steps,
+            "note": "已在内存中完成 Aux->Aux 路由边迁移；如需持久化请调用 yeban_save_project",
+        });
     }
     Ok(ToolResponse::success(data))
 }

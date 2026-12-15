@@ -136,6 +136,8 @@ pub struct SfzInstrument {
     /// 已解析的所有权版 [`Instrument`] 缓存（与 `external_shift` 同步，克隆 O(1) 共享，
     /// 避免每次 `with_instrument` / 离线单音渲染重新词法解析整个 SFZ 文件）。
     parsed_cache: Arc<std::sync::OnceLock<Instrument<'static>>>,
+    /// REQ-04: 项目级默认 `amp_veltrack` 覆盖（`None` = 保留 SFZ 规范默认 100）。
+    default_amp_veltrack_override: Option<f32>,
 }
 
 /// ⭐ 一次记法适配的**施加来源**（阶段 2；徽标与回执据此区分三种移位）。
@@ -183,6 +185,7 @@ impl SfzInstrument {
             has_disabled_key_bound: cached.has_disabled_key_bound,
             notation_regions: cached.notation_regions,
             parsed_cache,
+            default_amp_veltrack_override: None,
         })
     }
 
@@ -215,6 +218,7 @@ impl SfzInstrument {
             has_disabled_key_bound: cached.has_disabled_key_bound,
             notation_regions: cached.notation_regions,
             parsed_cache,
+            default_amp_veltrack_override: None,
         })
     }
 
@@ -260,7 +264,10 @@ impl SfzInstrument {
             }
             None => parse_text_with_external_shift(&self.text, &limits, self.external_shift)?,
         };
-        let owned = instrument.into_owned();
+        let mut owned = instrument.into_owned();
+        if let Some(veltrack) = self.default_amp_veltrack_override {
+            let _ = owned.apply_default_amp_veltrack(veltrack);
+        }
         let cached = self.parsed_cache.get_or_init(|| owned);
         Ok(f(cached))
     }
@@ -283,6 +290,25 @@ impl SfzInstrument {
             self.external_shift = shift;
             self.parsed_cache = Arc::new(std::sync::OnceLock::new());
         }
+    }
+
+    /// REQ-04: 覆盖所有未显式声明 `amp_veltrack` 的 region 的默认力度灵敏度，返回受影响的 region 数。
+    pub fn apply_default_amp_veltrack(&mut self, default_veltrack: f32) -> usize {
+        self.default_amp_veltrack_override = Some(default_veltrack);
+        self.parsed_cache = Arc::new(std::sync::OnceLock::new());
+        self.default_amp_veltrack_applied_regions()
+    }
+
+    /// REQ-04: 统计本乐器中未显式声明 `amp_veltrack`（应用了默认力度灵敏度）的 region 数。
+    #[must_use]
+    pub fn default_amp_veltrack_applied_regions(&self) -> usize {
+        self.with_instrument(|inst| {
+            inst.regions()
+                .iter()
+                .filter(|region| region.amp_veltrack_default_applied)
+                .count()
+        })
+        .unwrap_or(0)
     }
 
     /// ⭐ **装载侧记法适配**（阶段 2，设计 §14.4）：在控制侧装载期跑一次。

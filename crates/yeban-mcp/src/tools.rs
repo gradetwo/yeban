@@ -942,6 +942,18 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "以只读方式打开 (不取写锁); 与 `sample` 同给 ⇒ `INVALID_PARAMETER_RANGE` (样本总是打开为可写副本)",
             ),
             param(
+                "autoMigrate",
+                "boolean",
+                false,
+                "打开含旧版 `Aux -> Aux` 路由边的工程时，在内存中自动迁移为合法 `Bus -> Bus` / 目标路由边后再校验打开（默认 false；不自动改盘，需显式保存）",
+            ),
+            param(
+                "migrationDryRun",
+                "boolean",
+                false,
+                "只读预览旧版 `Aux -> Aux` 路由边的迁移计划（`steps[]`），不打开工程也不改盘",
+            ),
+            param(
                 "sample",
                 "string",
                 false,

@@ -2396,6 +2396,18 @@ pub struct RenderArtifact {
     pub unsupported: BTreeSet<&'static str>,
     /// 每个"没渲染"部分的出现次数。
     pub unsupported_counts: BTreeMap<&'static str, u64>,
+    /// REQ-03: 本次实际渲染时长（秒）。
+    pub effective_duration_seconds: f64,
+    /// REQ-03: 渲染时长来源（`request.durationSeconds` / `request.frames` / `project.exportEnd.*` / `auto.lastNote`）。
+    pub duration_source: &'static str,
+    /// REQ-04: 本次渲染生效的 SFZ 默认 `amp_veltrack`（默认 100.0）。
+    pub sfz_default_amp_veltrack: f32,
+    /// REQ-04: 工程是否显式配置了 `sfzDefaultAmpVeltrack`。
+    pub sfz_default_veltrack_configured: bool,
+    /// REQ-04: 应用了默认 `amp_veltrack` 的 SFZ region 总数。
+    pub sfz_default_veltrack_applied_regions: usize,
+    /// REQ-02 / REQ-12: 卷积混响 IR 来源与退化记录。
+    pub ir_sources: Vec<Value>,
 }
 
 impl core::fmt::Debug for RenderArtifact {
@@ -2655,6 +2667,28 @@ impl RenderArtifact {
             }),
         );
         map.insert("automation".to_owned(), self.automation.to_value());
+        map.insert(
+            "effectiveDurationSeconds".to_owned(),
+            Value::from(self.effective_duration_seconds),
+        );
+        map.insert(
+            "durationSource".to_owned(),
+            Value::from(self.duration_source),
+        );
+        map.insert(
+            "sfzDefaults".to_owned(),
+            serde_json::json!({
+                "defaultAmpVeltrack": self.sfz_default_amp_veltrack,
+                "configured": self.sfz_default_veltrack_configured,
+                "appliedRegions": self.sfz_default_veltrack_applied_regions,
+            }),
+        );
+        if !self.ir_sources.is_empty() {
+            map.insert(
+                "irSources".to_owned(),
+                Value::Array(self.ir_sources.clone()),
+            );
+        }
         map.insert("warnings".to_owned(), Value::Array(self.warnings.clone()));
         map.insert(
             "summary".to_owned(),
@@ -3126,10 +3160,73 @@ pub fn build_cancellable_with_progress(
         .max()
         .unwrap_or(0)
         .max(0);
-    let frames = request.frames.unwrap_or_else(|| {
+    let natural_last_note_frames =
         math::frames_at_tick(end_tick, PPQ, &project.tempo(), sample_rate)
-            .saturating_add(u64::try_from(max_clip_offset).unwrap_or(0))
-    });
+            .saturating_add(u64::try_from(max_clip_offset).unwrap_or(0));
+    let mut export_end_warning: Option<Value> = None;
+    let (frames, duration_source, apply_tail_fade) = if let Some(explicit_frames) = request.frames {
+        let src = if request.duration_seconds_bits.is_some() {
+            "request.durationSeconds"
+        } else {
+            "request.frames"
+        };
+        let truncated = natural_last_note_frames > 0 && explicit_frames < natural_last_note_frames;
+        (explicit_frames, src, truncated)
+    } else if let Some(cfg) = project.export_end_config() {
+        let pad_frames = (cfg.end_padding_seconds.unwrap_or(0.0).max(0.0) * f64::from(sample_rate))
+            .round() as u64;
+        match cfg.end_mode {
+            yeban_model::ExportEndMode::FixedDuration => {
+                if let Some(secs) = cfg
+                    .end_duration_seconds
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                {
+                    let f = ((secs * f64::from(sample_rate)).round() as u64).max(1);
+                    (f, "project.exportEnd.fixedDuration", true)
+                } else {
+                    (
+                        natural_last_note_frames.saturating_add(pad_frames),
+                        "project.exportEnd.lastNote",
+                        true,
+                    )
+                }
+            }
+            yeban_model::ExportEndMode::Marker => {
+                let matched = project.markers.iter().find(|m| {
+                    cfg.end_marker_name
+                        .as_deref()
+                        .is_some_and(|name| m.label == name || m.id.to_canonical_string() == name)
+                });
+                if let Some(marker) = matched {
+                    let marker_frames =
+                        math::frames_at_tick(marker.tick, PPQ, &project.tempo(), sample_rate);
+                    (
+                        marker_frames.saturating_add(pad_frames).max(1),
+                        "project.exportEnd.marker",
+                        true,
+                    )
+                } else {
+                    export_end_warning = Some(serde_json::json!({
+                        "code": "exportEndMarkerNotFound",
+                        "message": "工程配置的 exportEnd 标记未找到，已回退为最后音符终点",
+                        "endMarkerName": cfg.end_marker_name,
+                    }));
+                    (
+                        natural_last_note_frames.saturating_add(pad_frames),
+                        "project.exportEnd.lastNote",
+                        true,
+                    )
+                }
+            }
+            yeban_model::ExportEndMode::LastNote => (
+                natural_last_note_frames.saturating_add(pad_frames),
+                "project.exportEnd.lastNote",
+                true,
+            ),
+        }
+    } else {
+        (natural_last_note_frames, "auto.lastNote", false)
+    };
     if frames == 0 {
         return Err(render_failed(
             "工程里没有可渲染的内容 (0 帧)",
@@ -3185,11 +3282,72 @@ pub fn build_cancellable_with_progress(
         Some(threads) => options.with_threads(threads),
         None => options,
     };
-    // P1 真实 IR：优先按 CAS 哈希从 AssetStore 读取；若给的是外置 WAV/AIFF 路径，走 yeban-mix 单一解析器。
+    // REQ-02 / REQ-12: 卷积混响 IR 解析（CAS 哈希 -> 内嵌 embedded_samples -> 外置磁盘文件 -> 退化合成并告警）
     let project_dir = project_path.parent();
+    let mut ir_sources: Vec<Value> = Vec::new();
+    let mut ir_fallback_warnings: Vec<Value> = Vec::new();
+    for track in project.tracks.values() {
+        for device in &track.devices {
+            if device.bypassed {
+                continue;
+            }
+            let Some(spec) = device
+                .ir_asset
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            let source = if let Ok(h) = AssetHash::parse(spec) {
+                if assets.asset(&h).is_some() {
+                    "cas"
+                } else {
+                    "synthesized"
+                }
+            } else if let Some(hash_text) = project.embedded_samples.get(spec)
+                && let Ok(h) = AssetHash::parse(hash_text)
+                && assets.asset(&h).is_some()
+            {
+                "embedded"
+            } else if yeban_render::inserts::resolve_external_ir_bytes(spec, project_dir).is_some()
+            {
+                "external"
+            } else if super::embed_samples::looks_like_external_ir_path(spec) {
+                "synthesized"
+            } else {
+                "builtin"
+            };
+            ir_sources.push(serde_json::json!({
+                "trackId": track.id.to_canonical_string(),
+                "trackName": track.name,
+                "deviceId": device.id.to_canonical_string(),
+                "deviceName": device.name,
+                "irAsset": spec,
+                "source": source,
+            }));
+            if source == "synthesized" {
+                ir_fallback_warnings.push(serde_json::json!({
+                    "code": "irFallbackSynthesized",
+                    "trackId": track.id.to_canonical_string(),
+                    "trackName": track.name,
+                    "deviceId": device.id.to_canonical_string(),
+                    "deviceName": device.name,
+                    "irAsset": spec,
+                    "message": format!("卷积混响外置 IR `{spec}` 不可读且无内嵌副本，已退化为合成脉冲响应"),
+                }));
+            }
+        }
+    }
     let ir_resolver = |spec: &str| {
         if let Ok(h) = AssetHash::parse(spec) {
             return assets.asset(&h).map(<[u8]>::to_vec);
+        }
+        if let Some(hash_text) = project.embedded_samples.get(spec)
+            && let Ok(h) = AssetHash::parse(hash_text)
+            && let Some(bytes) = assets.asset(&h)
+        {
+            return Some(bytes.to_vec());
         }
         yeban_render::inserts::resolve_external_ir_bytes(spec, project_dir)
     };
@@ -3314,6 +3472,27 @@ pub fn build_cancellable_with_progress(
             pan_gains,
         );
     }
+    // REQ-03: 导出终点/截断时对尾帧施加 <= 5 ms 半余弦平滑淡出，防止直流跳变咔嗒声
+    if apply_tail_fade && output.samples.len() >= MASTER_CHANNELS {
+        let total_out_frames = output.samples.len() / MASTER_CHANNELS;
+        let last_base = (total_out_frames - 1) * MASTER_CHANNELS;
+        let tail_mag = output.samples[last_base..last_base + MASTER_CHANNELS]
+            .iter()
+            .fold(0.0_f32, |acc, &s| acc.max(s.abs()));
+        if tail_mag > 1.0e-5 {
+            let fade_frames =
+                (((f64::from(sample_rate) * 0.005).round() as usize).max(1)).min(total_out_frames);
+            let start = total_out_frames - fade_frames;
+            for i in 0..fade_frames {
+                let t = (i + 1) as f32 / fade_frames as f32;
+                let gain = 0.5 * (1.0 + libm::cosf(core::f32::consts::PI * t));
+                let frame_idx = (start + i) * MASTER_CHANNELS;
+                for ch in 0..MASTER_CHANNELS {
+                    output.samples[frame_idx + ch] *= gain;
+                }
+            }
+        }
+    }
     output.digest = RenderOutput::digest_of(&output.samples);
     for report in &mut reports {
         if let Some(bits) = peak_taps.get(&report.node) {
@@ -3417,6 +3596,8 @@ pub fn build_cancellable_with_progress(
     .chain(unrouted_warning)
     .chain(master_fader_warning(project))
     .chain(sidechain_skips_warning(&sidechain_skips))
+    .chain(export_end_warning)
+    .chain(ir_fallback_warnings)
     .collect();
     let loudness = match request.target_lufs() {
         Some(target) => {
@@ -3602,6 +3783,17 @@ pub fn build_cancellable_with_progress(
         lane_chains_unapplied,
         unsupported,
         unsupported_counts: counts,
+        effective_duration_seconds: output.frames as f64 / f64::from(sample_rate),
+        duration_source,
+        sfz_default_amp_veltrack: project.sfz_default_amp_veltrack().unwrap_or(100.0),
+        sfz_default_veltrack_configured: project.sfz_default_amp_veltrack().is_some(),
+        sfz_default_veltrack_applied_regions: project
+            .tracks
+            .keys()
+            .filter_map(|track_id| timbre.armed_sfz(*track_id))
+            .map(|summary| summary.veltrack_default_applied_regions)
+            .sum(),
+        ir_sources,
     })
 }
 
