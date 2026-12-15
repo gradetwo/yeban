@@ -1327,11 +1327,11 @@ mod tests {
             logical.fits(fitted),
             "收小后的尺寸仍须在工作区内: {fitted:?}"
         );
-        // 正常关闭重启：保存位置 (120, 80) 物理、尺寸装得进工作区时，
-        // 恢复后折回物理仍是 (120, 80)（修复前按 1.0 折、显示后漂到 180,120）。
+        // 正常关闭重启：保存位置 (120, 30) 物理、尺寸不低于 MIN 且
+        // 装得进工作区时，恢复后折回物理仍是 (120, 30)。
         let placement = plan_restored_placement(
-            (2100, 1000),
-            (120, 80),
+            (2100, 1050),
+            (120, 30),
             Some(1.5),
             scale,
             Some(PhysicalArea {
@@ -1342,8 +1342,8 @@ mod tests {
             }),
         );
         let (size, pos) = physical_rect_from_logical(placement.size, placement.pos, scale);
-        assert_eq!(pos, (120, 80), "恢复位置不得逐次漂移");
-        assert_eq!(size, (2100, 1000));
+        assert_eq!(pos, (120, 30), "恢复位置不得逐次漂移");
+        assert_eq!(size, (2100, 1050));
         // 保存尺寸本身超工作区（2400×1380）⇒ 夹进工作区，不再右下不可达。
         let oversized = plan_restored_placement(
             (2400, 1380),
