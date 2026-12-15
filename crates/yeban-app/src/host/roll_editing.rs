@@ -10411,7 +10411,7 @@ mod t2019924_clip_fade_containment_tests {
         // 判定只定义一处（不得复制第二份包含式判定逻辑）。
         let host = include_str!("roll_editing.rs");
         assert_eq!(
-            host.matches("pub fn clip_fade_containment_notices(")
+            host.matches(concat!("pub fn clip_fade_containment", "_notices("))
                 .count(),
             1,
             "包含式判定只定义一处"
