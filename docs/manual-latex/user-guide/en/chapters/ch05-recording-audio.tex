@@ -36,7 +36,7 @@ value. The numeric readout is $20\log_{10}(\text{peak})$ with one decimal in dBF
 peak of zero shows as $-∞$ dBFS. The bar is fed by the linear amplitude (0 to 1), not
 by dB, so near full scale it barely appears to move.
 
-On overload the numeric readout carries a $+$ prefix (for example $+3.0$); $+\infty$ displays at most $+12.0$ dBFS; a bar topped out at $1.0$ and a readout ceiling of $+12$ are two different things.
+The input readout carries no $+$ prefix on overload and has no display ceiling; it shows the value as measured (for example $3.0$ dBFS, with the dBFS suffix). The $+$ prefix and the $+12.0$ ceiling for $+\infty$ (a bare number, no suffix) are channel-strip meter behavior, not the input readout. The monitor strip resident peak uses the same window as the input test stream: the most recent up to 8 blocks of at most 2048 frames each. When the input selection is the system default, a failed input test stream retries automatically every 5 seconds; a named device does not follow automatically and must be reselected or retried manually.
 
 The input meter has no peak hold and no clipping lamp: a brief overload can go unseen;
 judge clipping from the clipped-sample count and suggested trim in the export report.
@@ -401,7 +401,7 @@ The asset-pool panel shows an ``N assets'' count at the top and an ``Import Audi
 
 \subsection{The unified browser panel}
 
-The left-column unified browser (opened with \texttt{Cmd/Ctrl+Shift+B}) has four filter chips --- All, Instruments, Effects, Samples --- showing labels only, no counts; when a tab has no items, the panel shows that category's empty-state explanation instead of a blank area. Clicking an item matches by name and applies the instrument or effect to the currently selected track; \texttt{.sfz} items load through the sampler; clicking a sample item makes no sound (no audition). The Effects tab currently has no real item source, so at a count of zero it shows only the empty-state explanation; the preset category has no chip and is unreachable in the interface (see the unified-browser subsection of Chapter~\ref{ch:quickstart}). The browser also has no favorites, stars or pinning.
+The left-column unified browser (opened with \texttt{Cmd/Ctrl+Shift+B}) has four filter chips --- All, Instruments, Effects, Samples --- showing labels only, no counts; when a tab has no items, the panel shows that category's empty-state explanation instead of a blank area. Clicking an item first writes the item name into the left-column search box, then guesses from name keywords what to load (fixed mappings such as eq, reverb, delay, bass/808 and synth, applied to the currently selected track); items ending in \texttt{.sfz} load through the sampler; if no keyword matches, nothing happens silently, but the search box has already been rewritten with the item name; clicking a sample item makes no sound (no audition). The Effects tab currently has no real item source, so at a count of zero it shows only the empty-state explanation; the preset category has no chip and is unreachable in the interface (see the unified-browser subsection of Chapter~\ref{ch:quickstart}). The browser also has no favorites, stars or pinning.
 
 \section{Help Topic Mapping}
 

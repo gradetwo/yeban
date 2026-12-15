@@ -298,7 +298,9 @@ pub fn usage_text() -> String {
   --dump-elements          把语义元素注册表打印到 stdout (每行一个元素, 稳定顺序) [UI-TEST-001]
   --export-elements <path> 把同一份元素注册表**原子**写到文件, 便于脚本 / AI 消费;
                            与 --dump-elements 同时给 = 既打印又落盘
-  --record-wav <path>      录一段**测试音**成 24-bit WAV (音源 = 内存正弦 440Hz, ⛔ 不是声卡);
+  --record-wav <path>      把一段声音录成 24-bit WAV (音源由 --record-source 决定,
+                           缺省 project = 工程离线渲染, 与 --export-wav 同核心逐位一致;
+                           tone = 内存正弦 440Hz; ⛔ 不是声卡采集);
                            三段走 ARCH-REC-001: 构造期建环 -> 逐帧推 -> 抽干落盘;
                            输出行 recorded-wav: path=… frames=… dropped=… bytes=… source=…
   --record-seconds <n>     --record-wav 的秒数 (不给时取工程可闻末端, 空工程 2.0)
@@ -1315,7 +1317,9 @@ pub struct Options {
     pub import_musicxml: Option<PathBuf>,
     /// `--import-audio <path>`：把一份音频文件**导入**当前工程的 `clip_pool`（音频片段），
     pub import_audio: Option<PathBuf>,
-    /// `--record-wav <path>`：录一段**测试音**并落成 24-bit WAV（`[ARCH-REC-001]` 三段：
+    /// `--record-wav <path>`：把一段声音录成 24-bit WAV（音源由 `--record-source`
+    /// 决定，缺省 `project` = 工程离线渲染、与 `--export-wav` 同核心逐位一致；
+    /// `tone` = 内存正弦 440 Hz；不是声卡采集。`[ARCH-REC-001]` 三段：
     pub record_wav: Option<PathBuf>,
     /// `--record-seconds <n>`：`--record-wav` 的录制秒数。不给时与 `--export-wav`
     pub record_seconds: Option<f32>,

@@ -32,7 +32,7 @@ instantâneo. A leitura numérica é $20\log_{10}(\text{pico})$ com uma casa dec
 dBFS; um pico zero aparece como $-∞$ dBFS. A barra é alimentada pela amplitude linear
 (de 0 a 1), não por dB, então perto do fundo de escala ela quase não parece se mover.
 
-Em sobrecarga, a leitura numérica leva prefixo $+$ (por exemplo $+3.0$); $+\infty$ é exibido no máximo como $+12.0$ dBFS; uma barra no topo $1.0$ e um teto de leitura de $+12$ são duas coisas diferentes.
+A leitura de entrada não leva prefixo $+$ em sobrecarga nem tem teto de exibição; mostra o valor como medido (por exemplo $3.0$ dBFS, com sufixo dBFS). O prefixo $+$ e o teto $+12.0$ para $+\infty$ (número nu, sem sufixo) são comportamento do medidor da faixa de canal, não da leitura de entrada. O pico residente da barra de monitor usa a mesma janela do fluxo de teste de entrada: os últimos até 8 blocos de no máximo 2048 quadros cada. Quando a seleção de entrada é a padrão do sistema, um fluxo de teste de entrada que falha tenta de novo automaticamente a cada 5 segundos; um dispositivo nomeado não segue automaticamente e precisa ser reselecionado ou tentado manualmente.
 
 O medidor de entrada não tem retenção de pico nem lâmpada de clipping: uma sobrecarga
 breve pode passar despercebida; julgue o clipping pela contagem de amostras recortadas
@@ -385,7 +385,7 @@ O painel do pool de assets mostra no topo uma contagem ``N assets'' e no canto s
 
 \subsection{O painel do navegador unificado}
 
-O navegador unificado da coluna esquerda (aberto com \texttt{Cmd/Ctrl+Shift+B}) tem quatro chips de filtro --- Tudo, Instrumentos, Efeitos, Samples --- só com rótulo, sem contadores; quando uma aba não tem itens, o painel mostra a explicação de estado vazio dessa categoria em vez de uma área em branco. Clicar num item compara pelo nome e aplica o instrumento ou o efeito à faixa atualmente selecionada; itens \texttt{.sfz} carregam pelo sampler; clicar num sample não emite som (sem escuta prévia). A aba Efeitos não tem atualmente uma fonte real de itens, então com contagem zero mostra só a explicação de estado vazio; a categoria de presets não tem chip e é inacessível na interface (veja a subseção do navegador unificado do capítulo~\ref{ch:quickstart}). O navegador também não tem favoritos, estrelas nem fixação.
+O navegador unificado da coluna esquerda (aberto com \texttt{Cmd/Ctrl+Shift+B}) tem quatro chips de filtro --- Tudo, Instrumentos, Efeitos, Samples --- só com rótulo, sem contadores; quando uma aba não tem itens, o painel mostra a explicação de estado vazio dessa categoria em vez de uma área em branco. Clicar num item primeiro escreve o nome do item na caixa de busca da coluna esquerda e depois adivinha por palavras-chave do nome o que carregar (mapeamentos fixos como eq, reverb, delay, bass/808 e synth, aplicados à faixa atualmente selecionada); itens terminados em \texttt{.sfz} carregam pelo sampler; se nenhuma palavra-chave corresponder, nada acontece em silêncio, mas a caixa de busca já foi reescrita com o nome do item; clicar num sample não emite som (sem escuta prévia). A aba Efeitos não tem atualmente uma fonte real de itens, então com contagem zero mostra só a explicação de estado vazio; a categoria de presets não tem chip e é inacessível na interface (veja a subseção do navegador unificado do capítulo~\ref{ch:quickstart}). O navegador também não tem favoritos, estrelas nem fixação.
 
 \section{Mapeamento de tópicos de ajuda}
 
