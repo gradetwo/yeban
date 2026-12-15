@@ -16,6 +16,9 @@ pub const INTERVAL_ENV_ALIAS: &str = "YEBAN_AUTOSAVE_INTERVAL";
 pub const DRAFT_EXT: &str = "yeban.autosave";
 /// 隔离残缺草稿时追加的扩展名。
 pub const CORRUPT_EXT: &str = "corrupt";
+/// 用户主动放弃完整草稿时追加的扩展名（T-FIX-2019873：与残缺隔离分开，
+/// 放弃不是损坏，不得借用 `.corrupt` 落点误导用户与后续扫描）。
+pub const DISCARDED_EXT: &str = "discarded";
 
 /// 一次间隔解析的结果：实际秒数 + 可供界面显示的拒绝/兼容告警。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,9 +106,27 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+/// 落点代际（T-FIX-2019873）：落点**变化**即抬一格。后台写盘线程读它
+/// 判断在途作业是否还属于当前会话——切换/恢复后旧工程名下的在途写
+/// 必须整份丢弃，不得落盘成跨工程残留。全局原子量，跨线程可读。
+static TARGET_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// 当前落点代际（草稿作业提交时捕获，写盘前比对）。
+#[must_use]
+pub fn target_epoch() -> u64 {
+    TARGET_EPOCH.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// 更新当前工程落点（`None` ＝ 没有落点 ⇒ 自动保存暂停）。
+/// 落点变化时抬 [`target_epoch`]，使旧落点的在途草稿写失效。
 pub fn set_current_target(target: Option<PathBuf>) {
-    CURRENT_TARGET.with(|slot| *slot.borrow_mut() = target);
+    CURRENT_TARGET.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if *slot != target {
+            *slot = target;
+            TARGET_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    });
 }
 
 /// 读当前工程落点。
@@ -365,6 +386,10 @@ pub fn sweep(dir: &Path, project_path: &Path) -> SweepReport {
             if !looks_like_container(&bytes) {
                 report.corrupt_drafts.push(path);
             } else if files_identical_streaming(&path, project_path) {
+                // T-FIX-2019873：与正式工程逐字节相同的残留草稿没有恢复
+                // 价值，归过期类由宿主清理并响亮登记；此前空分支静默留置，
+                // 内容再变即成假阳性恢复提示。
+                report.stale_drafts.push(path);
             } else if is_shadowed_by_main(&path, project_path) {
                 report.stale_drafts.push(path);
             } else {
@@ -446,21 +471,114 @@ pub fn note_saved(project_path: &Path) -> Result<(), String> {
     discard_draft(project_path)
 }
 
-/// 隔离残缺草稿：改名为 `<name>.corrupt.<n>`，不静默丢弃。
-pub fn quarantine(path: &Path) -> std::io::Result<PathBuf> {
+/// 把草稿改名到同目录的 `<name>.<ext>[.<n>]`（重名依次编号），返回最终落点。
+/// 残缺隔离与用户放弃共用这一份改名逻辑，只差扩展名语义。
+fn rename_draft_with_ext(path: &Path, ext: &str) -> std::io::Result<PathBuf> {
     let mut target = path.to_path_buf();
     let stem = path
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("draft");
-    target.set_file_name(format!("{stem}.{CORRUPT_EXT}"));
+    target.set_file_name(format!("{stem}.{ext}"));
     let mut counter = 1u32;
     while target.exists() {
-        target.set_file_name(format!("{stem}.{CORRUPT_EXT}.{counter}"));
+        target.set_file_name(format!("{stem}.{ext}.{counter}"));
         counter += 1;
     }
     std::fs::rename(path, &target)?;
     Ok(target)
+}
+
+/// 隔离残缺草稿：改名为 `<name>.corrupt[.<n>]`，不静默丢弃。
+pub fn quarantine(path: &Path) -> std::io::Result<PathBuf> {
+    rename_draft_with_ext(path, CORRUPT_EXT)
+}
+
+/// 用户主动放弃完整草稿：改名为 `<name>.discarded[.<n>]`（T-FIX-2019873）。
+/// 与残缺隔离落点分开，调用方必须把返回的最终落点写进状态回执。
+pub fn rename_discarded_draft(path: &Path) -> std::io::Result<PathBuf> {
+    rename_draft_with_ext(path, DISCARDED_EXT)
+}
+
+#[cfg(test)]
+mod discard_target_tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-autosave-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    /// T-FIX-2019873 判据一：用户放弃与残缺隔离落点不同——放弃落
+    /// `.discarded`（重名编号），残缺仍落 `.corrupt`，互不串名。
+    #[test]
+    fn user_discard_and_corrupt_quarantine_land_on_distinct_names() {
+        let dir = temp_dir("discard-names");
+        let draft = dir.join("song.yeban.autosave");
+        std::fs::write(&draft, b"complete draft").expect("draft");
+        let discarded = rename_discarded_draft(&draft).expect("rename discarded");
+        assert_eq!(discarded, dir.join("song.yeban.autosave.discarded"));
+        assert!(!draft.exists());
+        // 重名时编号，且仍是 discarded 家族。
+        std::fs::write(&draft, b"second draft").expect("draft2");
+        let discarded2 = rename_discarded_draft(&draft).expect("rename discarded2");
+        assert_eq!(discarded2, dir.join("song.yeban.autosave.discarded.1"));
+        // 残缺隔离仍走 corrupt 家族。
+        std::fs::write(&draft, b"broken").expect("draft3");
+        let quarantined = quarantine(&draft).expect("quarantine");
+        assert_eq!(quarantined, dir.join("song.yeban.autosave.corrupt"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-FIX-2019873 判据二（sweep 面）：与正式工程逐字节相同的残留草稿
+    /// 归过期类待清理，不进恢复候选、也不静默留置。
+    #[test]
+    fn sweep_classifies_byte_identical_draft_as_stale_for_cleanup() {
+        let dir = temp_dir("identical-sweep");
+        let project = dir.join("song.yeban");
+        // 最小可解析容器：借模型层写一份真归档，草稿与正式工程同字节。
+        let archive = yeban_model::container::ProjectArchive {
+            project: yeban_model::YebanProjectV1::default(),
+            history_dag: Vec::new(),
+            assets: Vec::new(),
+            embedded_presets: Vec::new(),
+            proposals: None,
+            load_notes: Vec::new(),
+        };
+        crate::save::save_archive_file(&archive, &project).expect("save project");
+        let draft = draft_path(&project);
+        std::fs::copy(&project, &draft).expect("copy identical draft");
+        let report = sweep(&dir, &project);
+        assert_eq!(report.stale_drafts, vec![draft.clone()]);
+        assert!(report.complete_drafts.is_empty());
+        assert!(report.corrupt_drafts.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-FIX-2019873 判据二（落点面）：落点变化抬代际、同值重设不抬——
+    /// 在途作业据此判断自己是否还属于当前会话。
+    #[test]
+    fn target_epoch_bumps_only_when_target_changes() {
+        let a = PathBuf::from("/tmp/yeban-epoch-a/song.yeban");
+        let b = PathBuf::from("/tmp/yeban-epoch-b/other.yeban");
+        set_current_target(Some(a.clone()));
+        let epoch_a = target_epoch();
+        set_current_target(Some(a));
+        assert_eq!(target_epoch(), epoch_a, "same target must not bump");
+        set_current_target(Some(b));
+        assert!(target_epoch() > epoch_a, "switch must bump");
+        let epoch_b = target_epoch();
+        set_current_target(None);
+        assert!(target_epoch() > epoch_b, "recovery (no target) must bump");
+    }
 }
 
 #[cfg(test)]

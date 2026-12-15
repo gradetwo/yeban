@@ -401,6 +401,11 @@ pub struct MidiNote {
 - **[ARCH-TIME-004] 小节线与走带时间码共用逐小节网格，总览仍用顶层拍号**：小节线由 `BarGrid`（`time_signature_map`）逐段算出（`bridge.rs:7262`），走带时间码也把同一个 `BarGrid` 传给 `timecode_at_with_grid`（`bridge.rs:7697-7701`），所以拍号变更后两者在变更点起一起切换到新拍号。全曲总览的音符拍轴仍只按顶层 `project.time_signature`，非空映射时显示「拍号缺口」提示；这是两套不同用途的口径，不是可互相校验的同一把尺子。
 - **[ARCH-TIME-005] 张力与收敛方向**：`tempo_map` / `time_signature_map` 已进模型、SMF 导出、实时走带与离线渲染；实时侧的“恒定 BPM 限制”提示条已随 `T-FIX-2012318` 撤除。边界只剩 UI：当前界面仍没有速度图编辑器，写入仍走 MCP `setTempoPoint` 或 MIDI 导入。
 
+### 2.4a 片段静音与独奏层级（Clip Mute）
+
+- **[ARCH-CLIP-001] 片段静音是摆放级字段、多选逐个翻转**：静音状态在 `ClipPlacement::muted`（`crates/yeban-model/src/project.rs` 的 `ClipPlacement`），唯一写路是 `Op::SetClipPlacementMuted`（`crates/yeban-model/src/ops.rs` 的 `SetClipPlacementMuted` 变体）。GUI `Cmd/Ctrl+M`（`Action::ToggleClipMute`）与 TUI 片段网格焦点 `m` 同走 `clip_mute_ops_for_many`（`crates/yeban-app/src/host/roll_editing.rs`）：对选中集逐条以 `new_muted = !placement.muted` 翻转，混合态逐个翻转而非统一置静音，一次提交、一步撤销；MCP `setClipPlacementMuted`（`kind/trackId/placementId/muted`）逐条摆放设置。静音可见指示只有增益标签 `Muted`（`arrangement.slint` 的 `gain_label`，门 `blk.width_px >= 110px`）。
+- **[ARCH-CLIP-002] 无片段独奏**：`ClipPlacement` 无 `solo` 字段，独奏只在轨级（轨道的 `solo` / `solo_safe`）。
+
 ### 2.5 吸附口径（Snap）
 
 - **[ARCH-SNAP-001] 落点即"最近倍数"，平局向更晚取整**：吸附的统一入口是 `bridge::snap_tick(tick, grid_ticks)`（`crates/yeban-app/src/bridge.rs:1073`）。判据写成 `remainder >= grid_ticks - remainder`（等价于 `2*rem >= grid`），所以正好落在两格中点时**取更晚的那一格**；`snap_tick(480, 960)` 得 960 而不是 0。用减法而非 `rem * 2` 是为了避免 `grid` 很大时的乘法溢出，奇数网格下 `rem == grid - rem` 不成立，"更近一侧"自动正确。

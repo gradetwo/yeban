@@ -2763,6 +2763,10 @@ pub fn poll_autosave_events(
             crate::autosave_worker::DraftEvent::Deferred { path, .. } => {
                 announce_deferred_recovery(ui, &path);
             }
+            crate::autosave_worker::DraftEvent::DroppedStaleTarget { .. } => {
+                // T-FIX-2019873：落点切换后丢弃的旧会话在途写是例行
+                // 家务（worker 已 eprintln 留痕），不写模块回执、不抬基线。
+            }
             crate::autosave_worker::DraftEvent::Failed {
                 path,
                 revision,
@@ -2930,6 +2934,7 @@ pub fn autosave_draft_tick(
         },
         pending_recovery,
         generation: crate::autosave::save_generation(),
+        target_epoch: crate::autosave::target_epoch(),
     };
     let outcome = crate::autosave_worker::submit(job);
     // T-FIX-2016176：草稿入队不写模块回执（同上；outcome=queued 会被
@@ -3121,7 +3126,9 @@ pub fn wire_autosave_and_recovery(
             let mut results = Vec::with_capacity(paths.len());
             let mut unresolved = Vec::new();
             for path in paths {
-                match crate::autosave::quarantine(&path) {
+                // T-FIX-2019873：用户放弃完整草稿落 `.discarded`，
+                // 与残缺隔离 `.corrupt` 分开；回执 to= 写明最终落点。
+                match crate::autosave::rename_discarded_draft(&path) {
                     Ok(target) => results.push(Ok(target)),
                     Err(error) => {
                         unresolved.push(path.clone());

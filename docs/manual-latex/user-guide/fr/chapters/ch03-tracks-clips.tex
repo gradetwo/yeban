@@ -322,11 +322,13 @@ Un clip audio porte un champ de transposition, \texttt{pitch\_shift\_cents} : l'
 
 \section{Muet du clip}
 
-Le muet du clip agit sur \textbf{un seul clip}. Ce n'est pas la même chose que le muet de la piste : le muet de piste rend toute la piste silencieuse, le muet du clip ne rend muet que le clip sélectionné.
+Le muet du clip agit sur \textbf{l'ensemble de clips sélectionné} (ce clip en sélection simple, tout l'ensemble en sélection multiple). Ce n'est pas la même chose que le muet de la piste : le muet de piste rend toute la piste silencieuse, le muet du clip ne rend muets que les clips sélectionnés.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Sélectionnez le clip et appuyez sur \texttt{Cmd/Ctrl+M} pour basculer le muet.
-\item Un clip muet ne se distingue que par l'étiquette de gain \texttt{Muted} (\texttt{crates/yeban-app/src/bridge.rs}) : le nom ne reçoit aucun suffixe et l'en-tête n'a pas de fond propre au muet ; l'annulation retire l'étiquette.
+\item Sélectionnez des clips et appuyez sur \texttt{Cmd/Ctrl+M} pour basculer le muet ; en sélection multiple, chaque clip de l'ensemble bascule individuellement --- un état mixte bascule clip par clip au lieu d'être uniformément mis en muet --- en une seule validation et une seule étape d'annulation.
+\item Un clip muet ne se distingue que par l'étiquette de gain \texttt{Muted} (\texttt{crates/yeban-app/src/bridge.rs}) : le nom ne reçoit aucun suffixe et l'en-tête n'a pas de fond propre au muet ; l'annulation retire l'étiquette (\texttt{arrangement.slint} \texttt{gain\_label}, \texttt{blk.width\_px >= 110px}).
+\item MCP règle le muet par placement via \texttt{setClipPlacementMuted} (\texttt{kind/trackId/placementId/muted}) ; dans la TUI, \texttt{m} avec le focus sur la grille de clips (\texttt{Action::ToggleClipMute}) bascule l'ensemble sélectionné de la même façon.
+\item Il n'y a pas de solo de clip : le solo n'existe qu'au niveau de la piste (\texttt{ClipPlacement} n'a pas de champ \texttt{solo} ; \texttt{solo/solo\_safe} sont sur la piste).
 \item Le muet du clip est un champ du projet (\texttt{ClipPlacement::muted}) : il suit le fichier de projet et la pile d'annulation, et ne change ni le contenu du clip, ni le niveau, ni les envois.
 \end{itemize}
 

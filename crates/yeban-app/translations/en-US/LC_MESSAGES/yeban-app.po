@@ -2815,8 +2815,8 @@ msgstr "Unsaved autosave draft detected"
 msgid "恢复草稿"
 msgstr "Restore draft"
 
-msgid "放弃草稿并隔离"
-msgstr "Discard and quarantine draft"
+msgid "放弃草稿"
+msgstr "Discard draft"
 
 msgid "单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线 · Alt+单击：删除点"
 msgstr "Click: edit/add automation point · Shift+click: add point · Ctrl+click: cycle curve · Alt+click: delete point"

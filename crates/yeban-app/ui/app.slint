@@ -4441,7 +4441,7 @@ export component MainWindow inherits Window {
                         background: Tokens.bg-void;
                         border-radius: Tokens.radius-sm;
                         accessible-role: button;
-                        accessible-label: @tr("放弃草稿并隔离");
+                        accessible-label: @tr("放弃草稿");
                         accessible-action-default => { root.recovery-discard(-1); }
                         FocusScope {
                             width: parent.width;
@@ -4462,7 +4462,7 @@ export component MainWindow inherits Window {
                             clicked => { root.recovery-discard(-1); }
                         }
                         Text {
-                            text: @tr("放弃草稿并隔离");
+                            text: @tr("放弃草稿");
                             color: Tokens.ink-1;
                             font-size: Tokens.font-size-sm;
                             horizontal-alignment: center;

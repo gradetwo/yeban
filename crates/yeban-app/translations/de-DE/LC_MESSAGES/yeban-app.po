@@ -2809,8 +2809,8 @@ msgstr "Ungespeicherten Autosave-Entwurf erkannt"
 msgid "恢复草稿"
 msgstr "Entwurf wiederherstellen"
 
-msgid "放弃草稿并隔离"
-msgstr "Entwurf verwerfen und isolieren"
+msgid "放弃草稿"
+msgstr "Entwurf verwerfen"
 
 msgid "单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线 · Alt+单击：删除点"
 msgstr "Klicken: Automationspunkt bearbeiten/hinzufügen · Umschalt+Klicken: Punkt hinzufügen · Strg+Klicken: Kurve wechseln · Alt+Klicken: Punkt löschen"

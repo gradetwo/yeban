@@ -2809,8 +2809,8 @@ msgstr "Brouillon d'enregistrement automatique non enregistré détecté"
 msgid "恢复草稿"
 msgstr "Restaurer le brouillon"
 
-msgid "放弃草稿并隔离"
-msgstr "Abandonner et isoler le brouillon"
+msgid "放弃草稿"
+msgstr "Abandonner le brouillon"
 
 msgid "单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线 · Alt+单击：删除点"
 msgstr "Clic : modifier/ajouter un point d'automation · Maj+clic : ajouter un point · Ctrl+clic : changer de courbe · Alt+clic : supprimer le point"

@@ -1,4 +1,4 @@
-# 四方对齐矩阵（系统 / GUI / MCP / TUI，108 行）
+# 四方对齐矩阵（系统 / GUI / MCP / TUI，109 行）
 
 > **一句话定位**：这份文件回答**唯一**一个问题 ——
 > **"某个功能在系统侧实现了没有、在 GUI 侧暴露了没有、在 MCP 侧暴露了没有、在 TUI 侧暴露了没有，四者错位在哪、为什么、谁来补、什么时候补"**。
@@ -30,7 +30,7 @@
 - 判定顺序：`计划` 或 GUI / MCP / TUI 全空 ⇒ **仅计划**；`系统=无` 且任一侧暴露 ⇒ **UI 或 MCP 独有**；
   `系统有` 且 GUI / MCP / TUI 都暴露 ⇒ **四方齐全**；GUI∧MCP 暴露 ⇒ **系统+GUI+MCP（TUI无）**；GUI∧TUI ⇒ **系统+GUI+TUI（MCP无）**；MCP∧TUI ⇒ **系统+MCP+TUI（GUI无）**；仅 GUI ⇒ **系统+GUI**；仅 MCP ⇒ **系统+MCP**；仅 TUI ⇒ **系统+TUI**；否则 ⇒ **仅系统**。
 
-- 四方齐全：24 行
+- 四方齐全：25 行
 - 系统+GUI+MCP（TUI无）：43 行
 - 系统+GUI+TUI（MCP无）：6 行
 - 系统+MCP+TUI（GUI无）：3 行
@@ -40,7 +40,7 @@
 - 仅系统：12 行
 - 仅计划（系统也未实现）：2 行
 - 前端独有（系统没有）：1 行
-- **合计：108 行**
+- **合计：109 行**
 
 > ⚠ 只改表格不改这一节 ⇒ `check_feature_alignment.py` 立刻变红（第 4 条判据）。数字要么能被命令复核，要么别写。
 
@@ -531,3 +531,4 @@
 - 真缺口需另立线的只有 **TUI 侧 8 项协议面**（语义元素/响应式属性/事件注入/截图/stdio/环回 HTTP/scope/能力发现）与**接线性 3 项**（声部池、SFZ 解析器、形态 A 锁）——规格已落在本表对应行的「计划」列。
 - 待人类裁决 **2 项**（symphonia 导入位、错误码 ADR 追认）+ 待批准 **1 项**（golden 基准重录）。
 - 其余 **10 项**为有意取舍，理由与依据列已在本表本体就地成立。
+| 片段静音（摆放级 `ClipPlacement::muted`，多选逐个翻转） | 已实现｜`Op::SetClipPlacementMuted`（`crates/yeban-model/src/ops.rs` 的 `SetClipPlacementMuted` 变体）+ `ClipPlacement::muted`（`crates/yeban-model/src/project.rs` 的 `ClipPlacement`）；多选批构造 `clip_mute_ops_for_many` 逐条复用 `clip_mute_ops_for`（`new_muted = !placement.muted`，混合态逐个翻转非统一置静音） | 有｜编曲区选中片段集按 `Cmd/Ctrl+M`（`Action::ToggleClipMute`，`toggle_selected_clip_mute` 对 `selected_clip_ulids_or_primary` 全集一次提交、一步撤销）；静音指示为增益标签 `Muted`（`arrangement.slint` 的 `gain_label`，门 `blk.width_px >= 110px`） | 有｜`setClipPlacementMuted`（`kind/trackId/placementId/muted`，逐条摆放设置，`crates/yeban-mcp/src/op_schema.rs` 的 `setClipPlacementMuted` op） | 有｜片段网格焦点按 `m`（`Action::ToggleClipMute`，`App::toggle_selected_clip_mute` 同走 `clip_mute_ops_for_many`） | 原因：四方均已暴露且多选逐个翻转语义一致；计划：无；状态：四方齐全（T-FIX-2019914 补行） |

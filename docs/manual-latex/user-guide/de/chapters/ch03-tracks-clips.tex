@@ -347,11 +347,13 @@ Ein Audio-Clip trägt ein Feld für die Tonhöhenverschiebung, \texttt{pitch\_sh
 
 \section{Clip-Stummschaltung}
 
-Die Clip-Stummschaltung wirkt auf \textbf{einen einzelnen Clip}. Sie ist nicht dasselbe wie die Spur-Stummschaltung: Letztere schaltet die ganze Spur stumm, Erstere nur den ausgewählten Clip.
+Die Clip-Stummschaltung wirkt auf \textbf{die ausgewählte Clip-Menge} (bei Einzelauswahl dieser eine Clip, bei Mehrfachauswahl die ganze Menge). Sie ist nicht dasselbe wie die Spur-Stummschaltung: Letztere schaltet die ganze Spur stumm, Erstere nur die ausgewählten Clips.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Clip auswählen und \texttt{Cmd/Ctrl+M} drücken, um stummzuschalten bzw. wieder hörbar zu machen.
-  \item Ein stummer Clip hat keine eigene Markierung: Der Name erhält kein Suffix, und es gibt keinen stummspezifischen Hintergrund; das einzige sichtbare Zeichen ist das Gain-Label, das \texttt{Muted} liest (unter 110 px Blockbreite automatisch verborgen); Rückgängig entfernt das Label.
+\item Clips auswählen und \texttt{Cmd/Ctrl+M} drücken, um stummzuschalten bzw. wieder hörbar zu machen; bei Mehrfachauswahl wird jeder Clip der Menge einzeln umgeschaltet --- ein gemischter Zustand kippt Clip für Clip, statt einheitlich stumm gesetzt zu werden --- in einem Commit und einem Rückgängig-Schritt.
+  \item Ein stummer Clip hat keine eigene Markierung: Der Name erhält kein Suffix, und es gibt keinen stummspezifischen Hintergrund; das einzige sichtbare Zeichen ist das Gain-Label, das \texttt{Muted} liest (unter 110 px Blockbreite automatisch verborgen); Rückgängig entfernt das Label (\texttt{arrangement.slint} \texttt{gain\_label}, \texttt{blk.width\_px >= 110px}).
+\item MCP setzt die Stummschaltung pro Platzierung über \texttt{setClipPlacementMuted} (\texttt{kind/trackId/placementId/muted}); im TUI schaltet \texttt{m} im Clip-Raster-Fokus (\texttt{Action::ToggleClipMute}) die ausgewählte Menge auf dieselbe Weise um.
+\item Es gibt kein Clip-Solo: Solo existiert nur auf Spur-Ebene (\texttt{ClipPlacement} hat kein \texttt{solo}-Feld; \texttt{solo/solo\_safe} liegen auf der Spur).
 \item Die Clip-Stummschaltung ist ein Projektfeld (\texttt{ClipPlacement::muted}) und wandert mit der Projektdatei und dem Rückgängig-Stapel; sie ändert weder Clip-Inhalt noch Pegel noch Sends.
 \end{itemize}
 

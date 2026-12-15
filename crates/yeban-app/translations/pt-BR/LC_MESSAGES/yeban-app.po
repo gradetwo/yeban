@@ -2809,8 +2809,8 @@ msgstr "Rascunho de salvamento automático não salvo detectado"
 msgid "恢复草稿"
 msgstr "Restaurar rascunho"
 
-msgid "放弃草稿并隔离"
-msgstr "Descartar e isolar o rascunho"
+msgid "放弃草稿"
+msgstr "Descartar o rascunho"
 
 msgid "单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线 · Alt+单击：删除点"
 msgstr "Clique: editar/adicionar ponto de automação · Shift+clique: adicionar ponto · Ctrl+clique: alternar curva · Alt+clique: excluir ponto"

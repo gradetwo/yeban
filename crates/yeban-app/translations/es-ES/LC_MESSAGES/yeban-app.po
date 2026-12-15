@@ -2809,8 +2809,8 @@ msgstr "Se detectó un borrador de guardado automático sin guardar"
 msgid "恢复草稿"
 msgstr "Restaurar borrador"
 
-msgid "放弃草稿并隔离"
-msgstr "Descartar y aislar el borrador"
+msgid "放弃草稿"
+msgstr "Descartar el borrador"
 
 msgid "单击：修改/新增自动化点 · Shift+单击：新增点 · Ctrl+单击：切换曲线 · Alt+单击：删除点"
 msgstr "Clic: editar/añadir punto de automatización · Mayús+clic: añadir punto · Ctrl+clic: cambiar curva · Alt+clic: eliminar punto"

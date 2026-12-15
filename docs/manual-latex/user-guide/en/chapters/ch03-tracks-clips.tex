@@ -338,11 +338,13 @@ An audio clip carries a pitch-shift field, \texttt{pitch\_shift\_cents}: the uni
 
 \section{Clip Mute}
 
-Clip mute\index{clip mute} acts on \textbf{one clip only}. It is a different thing from track mute: track mute silences the whole track, whereas clip mute silences just the selected clip.
+Clip mute\index{clip mute} acts on \textbf{the selected clip set} (the one clip when single-selected, the whole set when multi-selected). It is a different thing from track mute: track mute silences the whole track, whereas clip mute silences just the selected clips.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Select a clip and press \texttt{Cmd/Ctrl+M} to toggle mute.
-\item The clip header shows no mute mark: no mute suffix on the name and no mute-specific background. The only visible sign of a muted clip is the gain label, which reads \texttt{Muted} (it hides automatically when the block is narrower than 110 px).
+\item Select clips and press \texttt{Cmd/Ctrl+M} to toggle mute; with a multi-selection every clip in the set flips individually --- a mixed state flips clip by clip rather than being set uniformly to muted --- in one commit and one undo step.
+\item The clip header shows no mute mark: no mute suffix on the name and no mute-specific background. The only visible sign of a muted clip is the gain label, which reads \texttt{Muted} (it hides automatically when the block is narrower than 110 px) (\texttt{arrangement.slint} \texttt{gain\_label}, \texttt{blk.width\_px >= 110px}).
+\item MCP sets mute per placement via \texttt{setClipPlacementMuted} (\texttt{kind/trackId/placementId/muted}); in the TUI, \texttt{m} in the clip-grid focus (\texttt{Action::ToggleClipMute}) flips the selected set the same way.
+\item There is no clip solo: solo exists only at track level (\texttt{ClipPlacement} has no \texttt{solo} field; \texttt{solo/solo\_safe} live on the track).
 \item Clip mute is a project field (\texttt{ClipPlacement::muted}) and travels with the project file and the undo stack; it changes neither the clip content, nor the level, nor the sends.
 \end{itemize}
 

@@ -317,11 +317,13 @@ F6 回到 Arrangement（线性编曲）视图。
 
 \section{片段静音}
 
-片段静音只作用于\textbf{单个片段}，与轨级静音是两件事：轨级静音让整条轨道不出声，片段静音只静掉被选中的那一个片段。
+片段静音作用于\textbf{选中的片段集}（单选即那一个，多选即全集），与轨级静音是两件事：轨级静音让整条轨道不出声，片段静音只静掉被选中的片段。
 
 \begin{itemize}[leftmargin=1.5em]
-\item 选中片段后按 \texttt{Cmd/Ctrl+M} 切换静音。
-\item 静音片段在编曲区没有专用标记：包头名称后不追加任何标签，也没有静音专用背景；唯一可见指示是增益标签读 \texttt{Muted}，块宽不足 110 px 时自动隐藏（arrangement.slint:2499；bridge.rs）；撤销后标签随之消失。
+\item 选中片段后按 \texttt{Cmd/Ctrl+M} 切换静音；多选时对全集逐个翻转——混合态（部分已静音）逐个翻转而非统一置静音，一次提交、一步撤销。
+\item 静音片段在编曲区没有专用标记：包头名称后不追加任何标签，也没有静音专用背景；唯一可见指示是增益标签读 \texttt{Muted}，块宽不足 110 px 时自动隐藏（\texttt{arrangement.slint} \texttt{gain\_label}，门为 \texttt{blk.width\_px >= 110px}；bridge.rs）；撤销后标签随之消失。
+\item MCP 经 \texttt{setClipPlacementMuted}（\texttt{kind/trackId/placementId/muted}）逐条摆放设置静音；TUI 在片段网格焦点按 \texttt{m}（\texttt{Action::ToggleClipMute}）对选中集同口径逐个翻转。
+\item 没有片段独奏：独奏只在轨级（\texttt{ClipPlacement} 无 \texttt{solo} 字段，\texttt{solo/solo\_safe} 在轨道上）。
 \item 片段静音是工程字段（\texttt{ClipPlacement::muted}），随工程文件与撤销栈走；它不改变片段内容、不改变电平、也不改变发送。
 \end{itemize}
 

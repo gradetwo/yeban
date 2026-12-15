@@ -33,6 +33,9 @@ pub struct DraftJob {
     pub pending_recovery: Vec<PathBuf>,
     /// 提交时刻的保存代际（见 `autosave::save_generation`）。
     pub generation: u64,
+    /// 提交时刻的落点代际（见 `autosave::target_epoch`，T-FIX-2019873）：
+    /// 写盘前与当前代际比对，切换/恢复后旧工程名下的在途写整份丢弃。
+    pub target_epoch: u64,
 }
 
 /// 写盘结果（工作线程 ⇒ UI 线程）。
@@ -56,6 +59,16 @@ pub enum DraftEvent {
         /// 让路的那份快照的修订键（⛔ 不抬基线）。
         revision: String,
         /// 让路时的保存代际。
+        generation: u64,
+    },
+    /// 落点已切换（T-FIX-2019873）：在途写属于旧会话，整份丢弃、
+    /// 没碰旧工程名下的任何文件（⛔ 不是失败，也不抬基线）。
+    DroppedStaleTarget {
+        /// 被丢弃的旧落点。
+        path: PathBuf,
+        /// 被丢弃快照的修订键。
+        revision: String,
+        /// 提交时的保存代际。
         generation: u64,
     },
     /// 写盘失败（消息面向用户）。
@@ -95,6 +108,8 @@ pub struct Stats {
     pub written: u64,
     /// 让路次数。
     pub deferred: u64,
+    /// 落点切换后丢弃的在途写次数（T-FIX-2019873）。
+    pub dropped_stale_target: u64,
     /// 失败次数。
     pub failed: u64,
     /// 工作线程起不来、退回本线程内联写的次数（>0 即响亮）。
@@ -263,6 +278,7 @@ fn worker_loop(slot: &Arc<Slot>) {
             match &event {
                 DraftEvent::Written { .. } => state.stats.written += 1,
                 DraftEvent::Deferred { .. } => state.stats.deferred += 1,
+                DraftEvent::DroppedStaleTarget { .. } => state.stats.dropped_stale_target += 1,
                 DraftEvent::Failed { .. } => state.stats.failed += 1,
             }
             state.busy = false;
@@ -272,6 +288,20 @@ fn worker_loop(slot: &Arc<Slot>) {
 }
 
 fn run_job(job: DraftJob) -> DraftEvent {
+    // T-FIX-2019873：草稿写绑定提交时的会话落点。切换工程/恢复草稿后
+    // 落点代际已抬，旧工程名下的在途写不得落盘（跨工程残留的写出路径
+    // 正是这里：作业路径在提交时捕获，写盘在切换之后才发生）。
+    if job.target_epoch != crate::autosave::target_epoch() {
+        eprintln!(
+            "[autosave] 落点已切换，丢弃旧会话在途草稿写: {}",
+            job.path.display()
+        );
+        return DraftEvent::DroppedStaleTarget {
+            path: job.path.clone(),
+            revision: job.revision.clone(),
+            generation: job.generation,
+        };
+    }
     let outcome = match job.payload {
         DraftPayload::Archive(archive) => crate::autosave::save_draft_unless_recovery_pending(
             &archive,
@@ -294,6 +324,21 @@ fn run_job(job: DraftJob) -> DraftEvent {
         }
     };
     match outcome {
+        Ok(crate::autosave::DraftSaveOutcome::Written(report))
+            if job.target_epoch != crate::autosave::target_epoch() =>
+        {
+            // 写盘期间落点切换：刚写出的旧名草稿立即清掉，不留残留。
+            let _ = crate::autosave::discard(&report.path);
+            eprintln!(
+                "[autosave] 写盘期间落点已切换，清掉旧会话草稿: {}",
+                report.path.display()
+            );
+            DraftEvent::DroppedStaleTarget {
+                path: report.path,
+                revision: job.revision.clone(),
+                generation: job.generation,
+            }
+        }
         Ok(crate::autosave::DraftSaveOutcome::Written(report)) => DraftEvent::Written {
             path: report.path,
             revision: job.revision.clone(),
@@ -311,5 +356,69 @@ fn run_job(job: DraftJob) -> DraftEvent {
             generation: job.generation,
             message: format!("{error:?}"),
         },
+    }
+}
+
+#[cfg(test)]
+mod stale_target_tests {
+    use super::*;
+
+    /// T-FIX-2019873 判据二（在途写面）：切换落点后，旧工程名下提交的
+    /// 在途作业整份丢弃、不产生草稿文件；当前落点的作业照常写出。
+    #[test]
+    fn in_flight_write_for_previous_target_is_dropped_after_switch() {
+        let dir = std::env::temp_dir().join(format!(
+            "yeban-stale-target-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let project_a = dir.join("a.yeban");
+        let project_b = dir.join("b.yeban");
+        let archive = || yeban_model::container::ProjectArchive {
+            project: yeban_model::YebanProjectV1::default(),
+            history_dag: Vec::new(),
+            assets: Vec::new(),
+            embedded_presets: Vec::new(),
+            proposals: None,
+            load_notes: Vec::new(),
+        };
+        // 会话在 A 时提交作业，随后切换到 B（落点代际抬升）。
+        crate::autosave::set_current_target(Some(project_a.clone()));
+        let stale_job = DraftJob {
+            path: crate::autosave::draft_path(&project_a),
+            revision: "rev-a".to_owned(),
+            payload: DraftPayload::Archive(archive()),
+            pending_recovery: Vec::new(),
+            generation: crate::autosave::save_generation(),
+            target_epoch: crate::autosave::target_epoch(),
+        };
+        crate::autosave::set_current_target(Some(project_b.clone()));
+        let event = run_job(stale_job);
+        assert!(
+            matches!(event, DraftEvent::DroppedStaleTarget { .. }),
+            "{event:?}"
+        );
+        assert!(
+            !crate::autosave::draft_path(&project_a).exists(),
+            "switching must not leave a new draft under the previous project"
+        );
+        // 当前落点 B 的作业照常写出。
+        let live_job = DraftJob {
+            path: crate::autosave::draft_path(&project_b),
+            revision: "rev-b".to_owned(),
+            payload: DraftPayload::Archive(archive()),
+            pending_recovery: Vec::new(),
+            generation: crate::autosave::save_generation(),
+            target_epoch: crate::autosave::target_epoch(),
+        };
+        let event = run_job(live_job);
+        assert!(matches!(event, DraftEvent::Written { .. }), "{event:?}");
+        assert!(crate::autosave::draft_path(&project_b).exists());
+        crate::autosave::set_current_target(None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

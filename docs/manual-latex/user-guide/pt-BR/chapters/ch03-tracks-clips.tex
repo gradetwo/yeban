@@ -336,11 +336,13 @@ Um clip de áudio carrega um campo de deslocamento de altura, \texttt{pitch\_shi
 
 \section{Mudo do clip}
 
-O mudo do clip age sobre \textbf{um único clip}. Não é a mesma coisa que o mudo da pista: o mudo da pista silencia a pista inteira, o do clip silencia apenas o clip selecionado.
+O mudo do clip age sobre \textbf{o conjunto de clips selecionado} (esse clip na seleção simples, todo o conjunto na seleção múltipla). Não é a mesma coisa que o mudo da pista: o mudo da pista silencia a pista inteira, o do clip silencia apenas os clips selecionados.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Selecione o clip e pressione \texttt{Cmd/Ctrl+M} para alternar o mudo.
-\item O clip em mudo não muda o fundo nem recebe rótulo no nome: o rótulo de ganho no cabeçalho passa a ler \texttt{Muted} (quando o bloco tem pelo menos 110 px de largura); desfazer reverte o mudo.
+\item Selecione clips e pressione \texttt{Cmd/Ctrl+M} para alternar o mudo; na seleção múltipla, cada clip do conjunto inverte individualmente --- um estado misto inverte clip a clip em vez de ser uniformemente posto em mudo --- em uma única confirmação e uma única etapa de desfazer.
+\item O clip em mudo não muda o fundo nem recebe rótulo no nome: o rótulo de ganho no cabeçalho passa a ler \texttt{Muted} (quando o bloco tem pelo menos 110 px de largura); desfazer reverte o mudo (\texttt{arrangement.slint} \texttt{gain\_label}, \texttt{blk.width\_px >= 110px}).
+\item O MCP define o mudo por colocação via \texttt{setClipPlacementMuted} (\texttt{kind/trackId/placementId/muted}); na TUI, \texttt{m} com o foco na grade de clips (\texttt{Action::ToggleClipMute}) inverte o conjunto selecionado do mesmo modo.
+\item Não há solo de clip: o solo existe apenas no nível da pista (\texttt{ClipPlacement} não tem campo \texttt{solo}; \texttt{solo/solo\_safe} ficam na pista).
 \item O mudo do clip é um campo do projeto (\texttt{ClipPlacement::muted}) e acompanha o arquivo do projeto e a pilha de desfazer; não altera o conteúdo do clip, nem o nível, nem os envios.
 \end{itemize}
 

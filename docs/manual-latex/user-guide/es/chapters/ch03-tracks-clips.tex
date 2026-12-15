@@ -338,11 +338,13 @@ Un clip de audio lleva un campo de cambio de tono, \texttt{pitch\_shift\_cents}:
 
 \section{Silenciar un clip}
 
-Silenciar un clip actúa sobre \textbf{un solo clip}. No es lo mismo que silenciar la pista: el silencio de pista apaga toda la pista, el del clip apaga solo el clip seleccionado.
+Silenciar un clip actúa sobre \textbf{el conjunto de clips seleccionado} (ese clip si la selección es simple, todo el conjunto si es múltiple). No es lo mismo que silenciar la pista: el silencio de pista apaga toda la pista, el del clip apaga solo los clips seleccionados.
 
 \begin{itemize}[leftmargin=1.5em]
-\item Selecciona el clip y pulsa \texttt{Cmd/Ctrl+M} para alternar el silencio.
-  \item El clip silenciado no tiene marca propia: el nombre no recibe sufijo y no hay fondo propio del silencio; la única señal visible es la etiqueta de ganancia, que lee \texttt{Muted} (se oculta automáticamente cuando el bloque mide menos de 110 px); deshacer quita la etiqueta.
+\item Selecciona clips y pulsa \texttt{Cmd/Ctrl+M} para alternar el silencio; con selección múltiple cada clip del conjunto se invierte por separado --- un estado mixto se invierte clip a clip en lugar de fijarse uniformemente en silencio --- en una sola confirmación y un solo paso de deshacer.
+  \item El clip silenciado no tiene marca propia: el nombre no recibe sufijo y no hay fondo propio del silencio; la única señal visible es la etiqueta de ganancia, que lee \texttt{Muted} (se oculta automáticamente cuando el bloque mide menos de 110 px); deshacer quita la etiqueta (\texttt{arrangement.slint} \texttt{gain\_label}, \texttt{blk.width\_px >= 110px}).
+\item MCP fija el silencio por colocación mediante \texttt{setClipPlacementMuted} (\texttt{kind/trackId/placementId/muted}); en la TUI, \texttt{m} con el foco en la rejilla de clips (\texttt{Action::ToggleClipMute}) invierte el conjunto seleccionado del mismo modo.
+\item No hay solo de clip: el solo existe solo a nivel de pista (\texttt{ClipPlacement} no tiene campo \texttt{solo}; \texttt{solo/solo\_safe} están en la pista).
 \item El silencio del clip es un campo del proyecto (\texttt{ClipPlacement::muted}) y viaja con el archivo del proyecto y con la pila de deshacer; no cambia el contenido del clip, ni el nivel, ni los envíos.
 \end{itemize}
 
