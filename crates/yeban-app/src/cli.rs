@@ -572,10 +572,10 @@ pub fn usage_text() -> String {
                            单独给 = 用法错误
   --slice-threshold-db <db> `--slice-audio` 的 onset 检测**绝对底线** (dBFS, 缺省 -50);
                            单独给 = 用法错误
-  --export-lyrics <path.lrc> 把当前工程的歌词时间轴导出成 LRC (词 + 时间戳):
+  --export-lyrics <path.lrc> 把当前工程的歌词时间轴与已摆放音符音节汇聚导出成 LRC (词 + 时间戳):
                            每行词一个 `[mm:ss.cc]行` 时间戳 (与 Wang 的参照 LRC
                            `winter.lrc` 同一口径: 厘秒四舍五入, `[ti:标题]` /
-                           `[ar:作者]` / `[by:Yeban]` /
+                           `[ar:作者]` (作者非空时) / `[by:Yeban]` /
                            `[offset:0]` 头标签, 无词的工程只出头标签);
                            ⭐ 不开窗口、不建 MCP 会话、不占端口、不碰会话令牌 ⇒ **没有显示器
                            的机器上也能批量导出**; 落盘走**原子**实现 (同目录临时文件 -> rename,

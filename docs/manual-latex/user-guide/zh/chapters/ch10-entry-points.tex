@@ -62,7 +62,7 @@ MIDI 学习的入口只有桌面 GUI 一处：「设置 $\to$ MIDI 输入...」�
   \item[\texttt{<路径>.yeban}] 裸路径等价 \texttt{--open}：须指向已存在文件，与 \texttt{--open} 同给会被拒绝。
   \item[\texttt{--export-wav}] 导出整轨音频（按后缀支持 WAV/FLAC/MP3/OGG/BW64），可配 \texttt{--wav-frames} 指定渲染帧数、\texttt{--render-threads} 控制离线并行渲染线程数，以及 \texttt{--loudness-target}、\texttt{--true-peak-ceiling}、\texttt{--mastering-clipper} 做母带化；目标偏离超过 0.5 LU 时响亮失败且不写文件；若因真实峰值上限压低增益，目标未达属预期结果，导出仍成功并在回执里如实写 \texttt{bound=TruePeakCeiling}——绝不静默降级。
   \item[\texttt{--export-stems <目录>}] 用与 MCP 同一份后端并行导出分轨；可配 \texttt{--stems-track-ids} 只导按 ULID 列出的轨，并可配 \texttt{--render-threads} 控制并发度。
-  \item[\texttt{--export-lyrics <path.lrc>}] 把歌词时间轴导出成 LRC（见第~\ref{ch:export-sharing}~章）；回执 \texttt{exported-lyrics:} 一行。
+  \item[\texttt{--export-lyrics <path.lrc>}] 把歌词时间轴与已摆放音符音节汇聚导出成 LRC（见第~\ref{ch:export-sharing}~章）；回执 \texttt{exported-lyrics:} 一行。
   \item[\texttt{--apply-ops}] 把一份编辑操作文件当作一个批次提交。
   \item[\texttt{--import-musicxml <文件>}] 把 MusicXML 或 \texttt{.mxl} 谱面里的音符导入工程（落点规则见导出章「MusicXML 导入」）；与 \texttt{--import-midi} 一样只在无窗口路径可用（窗口路径给出该开关即按用法错误拒绝）；导入照常执行并打印 \texttt{imported-musicxml:} 回执，但结果只有与 \texttt{--save-as} 或某个 \texttt{--export-*} 同用时才写出，否则进程结束即丢弃。
   \item[\texttt{--export-musicxml <文件>}] 把当前工程导出成 MusicXML 文本（详见导出章的「MusicXML 导出」）；每条有音符的 MIDI 轨一个部件，循环只导第一遍，目标已存在即拒绝覆盖、一个字节都不写。

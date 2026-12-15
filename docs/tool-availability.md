@@ -186,7 +186,7 @@
 | `--apply-ops` | 批量执行 ops 文件；文件格式就是 `yeban_edit_notes` 的实参对象，执行管线（`parse_ops` / `compile` / 提交）住在 `yeban-mcp`；`--dry-run` 是它的修饰器 | `yeban_edit_notes` | `in-process-mcp`（缺省开） |
 | `--edit-samples` | 采样库批处理编辑（`sample_editor.rs`） | 无对应工具 | 无（常开） |
 | `--slice-audio` | 音频切片批处理（`audio_slicer.rs`；`tape` 变速变调 / `shift` 移调时长不变 / `stretch` 拉伸音高不变） | 无对应工具 | 无（常开） |
-| `--export-lyrics` | 歌词时间轴导出成 LRC（纯模型数据 `YebanProjectV1::lyrics` ⇒ LRC 文本，**不经过 MCP**） | 无对应工具 | 无（常开；明确不需要 `in-process-mcp`） |
+| `--export-lyrics` | 歌词时间轴与已摆放音符音节汇聚导出成 LRC（纯模型数据 `YebanProjectV1::lyrics` 与已摆放音符 `syllable` ⇒ LRC 文本，**不经过 MCP**） | 无对应工具 | 无（常开；明确不需要 `in-process-mcp`） |
 | `--export-als` | Ableton `.als` 导出 | `yeban_export_als`（同一份 `yeban-render::als` 映射；回执含 `losses` / `durabilityWarning`） | `experimental-als-export`（缺省关；MCP 侧同名转发） |
 | `--export-logic` | Logic Pro `.logicx` 导出 | `yeban_export_logic`（同一份 `yeban-render::logic` 映射；回执含 `losses` / `durabilityWarnings`） | `experimental-logic-export`（缺省关；MCP 侧同名转发） |
 

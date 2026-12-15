@@ -254,7 +254,7 @@ The batch path accepts several action switches in one invocation (for example \t
 
 Each output in a batch writes to its own destination; nothing is written "on the side", and every report line states what was actually written. Anything not written is reported explicitly rather than silently skipped.
 
-Three more export exits need neither a window nor an MCP session: \texttt{--export-musicxml <path>} writes the project as MusicXML (\texttt{.musicxml} text), \texttt{--export-lyrics <path>} writes the lyrics timeline\index{lyrics timeline} as LRC\index{LRC} (words plus timestamps), and \texttt{--export-song-overview <path.json>} / \texttt{--export-song-overview-html <path.html>} write the song overview as JSON and as a single-file HTML report.
+Three more export exits need neither a window nor an MCP session: \texttt{--export-musicxml <path>} writes the project as MusicXML (\texttt{.musicxml} text), \texttt{--export-lyrics <path>} writes the lyrics timeline\index{lyrics timeline} converged with placed-note syllables as LRC\index{LRC} (words plus timestamps), and \texttt{--export-song-overview <path.json>} / \texttt{--export-song-overview-html <path.html>} write the song overview as JSON and as a single-file HTML report.
 
 The app does not print scores and does not export PDF: for paper or PDF scores, export MusicXML and typeset it in external notation software. The app has no system print dialog and does not read the system default printer or paper settings.
 

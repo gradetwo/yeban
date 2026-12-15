@@ -248,7 +248,7 @@ MIDI 推奨名（MIDI 小節参照） & \texttt{.mid} \\
 
 バッチの各出力はそれぞれ自分の出力先に書き、どれも「ついで」に書かれるものではありません。レポート行は実際に書いたものを出力ごとに示し、書かなかったものは明示的に報告され、黙って飛ばされることはありません。
 
-窓も MCP セッションも要らない書き出し口が三つあります：\texttt{--export-musicxml <パス>} はプロジェクトを MusicXML（\texttt{.musicxml} テキスト）として、\texttt{--export-lyrics <パス>} は歌詞のタイムラインを LRC（語 + タイムスタンプ）として書き出し、\texttt{--export-song-overview <パス.json>} と \texttt{--export-song-overview-html <パス.html>} は曲全体の概要を JSON と単一ファイル HTML にそれぞれ書き出します。
+窓も MCP セッションも要らない書き出し口が三つあります：\texttt{--export-musicxml <パス>} はプロジェクトを MusicXML（\texttt{.musicxml} テキスト）として、\texttt{--export-lyrics <パス>} は歌詞のタイムラインと配置済み音符の音節を統合して LRC（語 + タイムスタンプ）として書き出し、\texttt{--export-song-overview <パス.json>} と \texttt{--export-song-overview-html <パス.html>} は曲全体の概要を JSON と単一ファイル HTML にそれぞれ書き出します。
 
 \subsection{書き出し中：経過秒数とキャンセル}
 

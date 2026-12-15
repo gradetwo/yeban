@@ -254,7 +254,7 @@ La ruta por lotes acepta varios interruptores de acción en una misma llamada (p
 
 Cada salida de un lote escribe en su propio destino; nada se escribe «de paso», y cada línea de informe dice qué se escribió realmente. Lo que no se escribió se reporta de forma explícita y nunca se omite en silencio.
 
-Hay tres salidas de exportación más que no necesitan ventana ni sesión MCP: \texttt{--export-musicxml <ruta>} escribe el proyecto como MusicXML (texto \texttt{.musicxml}), \texttt{--export-lyrics <ruta>} escribe la línea de tiempo de la letra como LRC (palabra + marca de tiempo), y \texttt{--export-song-overview <ruta.json>} / \texttt{--export-song-overview-html <ruta.html>} escriben la vista general de la canción como JSON y como informe HTML de un solo archivo.
+Hay tres salidas de exportación más que no necesitan ventana ni sesión MCP: \texttt{--export-musicxml <ruta>} escribe el proyecto como MusicXML (texto \texttt{.musicxml}), \texttt{--export-lyrics <ruta>} escribe la línea de tiempo de la letra, fusionada con las sílabas de las notas colocadas, como LRC (palabra + marca de tiempo), y \texttt{--export-song-overview <ruta.json>} / \texttt{--export-song-overview-html <ruta.html>} escriben la vista general de la canción como JSON y como informe HTML de un solo archivo.
 
 \subsection{Durante la exportación: segundos transcurridos y cancelación}
 

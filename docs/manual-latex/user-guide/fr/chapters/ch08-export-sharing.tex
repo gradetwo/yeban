@@ -253,7 +253,7 @@ Le chemin par lots accepte plusieurs commutateurs d'action dans un même appel (
 
 Chaque sortie d'un lot écrit à sa propre destination ; rien n'est écrit « au passage », et chaque ligne de rapport dit ce qui a réellement été écrit. Ce qui n'a pas été écrit est signalé explicitement, jamais sauté en silence.
 
-Trois sorties d'export supplémentaires ne demandent ni fenêtre ni session MCP : \texttt{--export-musicxml <chemin>} écrit le projet en MusicXML (texte \texttt{.musicxml}), \texttt{--export-lyrics <chemin>} écrit la chronologie des paroles en LRC (mots + horodatages), et \texttt{--export-song-overview <chemin.json>} / \texttt{--export-song-overview-html <chemin.html>} écrivent la vue d'ensemble du morceau en JSON et en rapport HTML autonome.
+Trois sorties d'export supplémentaires ne demandent ni fenêtre ni session MCP : \texttt{--export-musicxml <chemin>} écrit le projet en MusicXML (texte \texttt{.musicxml}), \texttt{--export-lyrics <chemin>} écrit la chronologie des paroles, fusionnée avec les syllabes des notes placées, en LRC (mots + horodatages), et \texttt{--export-song-overview <chemin.json>} / \texttt{--export-song-overview-html <chemin.html>} écrivent la vue d'ensemble du morceau en JSON et en rapport HTML autonome.
 
 \subsection{Pendant l'exportation : secondes écoulées et annulation}
 
