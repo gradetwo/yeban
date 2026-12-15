@@ -6575,3 +6575,81 @@ msgstr "Une fois un port sélectionné, la lecture envoie des messages Start/Clo
 
 msgid "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
 msgstr "后台 VST3 乐器装载线程内部失败（panic 已被拦下并转为本错误）"
+
+msgid "为这条轨装入通道 EQ（六段）"
+msgstr "为这条轨装入通道 EQ（六段）"
+
+msgid "关闭通道条编辑面"
+msgstr "关闭通道条编辑面"
+
+msgid "写入"
+msgstr "写入"
+
+msgid "写入通道条参数 {}"
+msgstr "写入通道条参数 {}"
+
+msgid "压缩 / 动态 EQ / 滤波 / 宽度（按规范参数名写入）"
+msgstr "压缩 / 动态 EQ / 滤波 / 宽度（按规范参数名写入）"
+
+msgid "应用通道 EQ 第 {} 段"
+msgstr "应用通道 EQ 第 {} 段"
+
+msgid "未接入"
+msgstr "未接入"
+
+msgid "第三中峰"
+msgstr "第三中峰"
+
+msgid "第四中峰"
+msgstr "第四中峰"
+
+msgid "设备 {} · EQ 级已旁通（eq_enabled = 0）"
+msgstr "设备 {} · EQ 级已旁通（eq_enabled = 0）"
+
+msgid "设备 {} · 六段读数来自工程设备参数"
+msgstr "设备 {} · 六段读数来自工程设备参数"
+
+msgid "这台通道条设备没有参数 {}"
+msgstr "这台通道条设备没有参数 {}"
+
+msgid "这条轨没有通道条设备（DSP 不会处理）"
+msgstr "这条轨没有通道条设备（DSP 不会处理）"
+
+msgid "这条轨还没有通道 EQ 设备"
+msgstr "这条轨还没有通道 EQ 设备"
+
+msgid "通道 EQ 段下标 {} 越界（只有 6 段）"
+msgstr "通道 EQ 段下标 {} 越界（只有 6 段）"
+
+msgid "通道 EQ 第 {} 段 Q"
+msgstr "通道 EQ 第 {} 段 Q"
+
+msgid "通道 EQ 第 {} 段增益（dB）"
+msgstr "通道 EQ 第 {} 段增益（dB）"
+
+msgid "通道 EQ 第 {} 段频率（Hz）"
+msgstr "通道 EQ 第 {} 段频率（Hz）"
+
+msgid "通道条 · {}"
+msgstr "通道条 · {}"
+
+msgid "通道条写入找不到轨道 {}"
+msgstr "通道条写入找不到轨道 {}"
+
+msgid "通道条参数 {} 不在 effect_params 登记里"
+msgstr "通道条参数 {} 不在 effect_params 登记里"
+
+msgid "通道条参数 {} 不是有限数"
+msgstr "通道条参数 {} 不是有限数"
+
+msgid "通道条参数 {} 的值"
+msgstr "通道条参数 {} 的值"
+
+msgid "通道条参数 {} 的输入不是数字：{}"
+msgstr "通道条参数 {} 的输入不是数字：{}"
+
+msgid "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
+msgstr "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
+
+msgid "通道条设备在权威链里重解析失败"
+msgstr "通道条设备在权威链里重解析失败"
