@@ -1117,6 +1117,7 @@ export component TransportHeaderBar inherits Rectangle {
                         accessible-role: button;
                         accessible-id: "transport-record-button";
                         accessible-label: @tr("录音");
+                        accessible-enabled: !root.record-starting;
                         accessible-value: root.record-starting
                             ? @tr("正在启动录音…")
                             : (root.is-recording
@@ -1962,6 +1963,7 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "transport-undo-button";
                 accessible-label: @tr("撤销上一步 ({0}+Z)", ShortcutText.modifier);
+                accessible-enabled: root.undo-can-undo;
                 accessible-action-default => { root.undo-step(); }
                 Text {
                     text: "↶";
@@ -1988,6 +1990,7 @@ export component TransportHeaderBar inherits Rectangle {
                 accessible-role: button;
                 accessible-id: "transport-redo-button";
                 accessible-label: @tr("重做 ({0}+Shift+Z / Ctrl+Y)", ShortcutText.modifier);
+                accessible-enabled: root.undo-can-redo;
                 accessible-action-default => { root.redo-step(); }
                 Text {
                     text: "↷";

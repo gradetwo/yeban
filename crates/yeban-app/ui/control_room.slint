@@ -54,9 +54,20 @@ export component ControlRoomMeters inherits Rectangle {
                         cr_reset_t := TouchArea {
                             mouse-cursor: MouseCursor.pointer;
                             clicked => {
-                                root.is-dim = false;
-                                root.is-mono = false;
-                                root.is-side = false;
+                                // 归零须同步关引擎: 开着的开关置 false 后走既有
+                                // toggle 回调推引擎 (host 读属性), 已关的不调。
+                                if root.is-dim {
+                                    root.is-dim = false;
+                                    root.toggle-dim();
+                                }
+                                if root.is-mono {
+                                    root.is-mono = false;
+                                    root.toggle-mono();
+                                }
+                                if root.is-side {
+                                    root.is-side = false;
+                                    root.toggle-side();
+                                }
                                 root.execute-action("master-reset-fader");
                             }
                         }

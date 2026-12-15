@@ -292,7 +292,7 @@ lane 链上器件声明的 \texttt{latency\_samples} 被模型硬拒
 
 面板里有监听总线 A/B 切换：A 是主监听（main，近场立体声），B 是备用监听（alt，单声道参考），缺省选 A。旁边三个开关缺省全关：DIM 把监听固定衰减到 $\times 0.1$（约 $-20$ dB，无档位）；MONO 把左右求和为 $(L+R)/2$ 送两声道，查相位抵消；SIDE 只留差信号 $L-R$ 送两声道。三者可叠加，处理顺序固定为 SIDE $\to$ MONO $\to$ DIM。整条链只作用于实时监听，离线渲染与导出走 \texttt{monitor\_bypass} 整段跳过，不受影响。
 
-补充口径：SIDE 与 MONO 同时打开时先 SIDE 后 MONO，差信号 $L-R$ 写进两声道后再平均仍是差信号，听到的不是静音。A/B 两路 trim/mute 状态仍生效，但界面没有调节入口；A/B 选择与 DIM/MONO/SIDE 不持久化，重启回到 A 与全关。没有 talkback（对讲）功能。
+补充口径：SIDE 与 MONO 同时打开时先 SIDE 后 MONO，差信号 $L-R$ 写进两声道后再平均仍是差信号，听到的不是静音。A/B 两路 trim/mute 状态仍生效，但界面没有调节入口；A/B 选择与 DIM/MONO/SIDE 不持久化，重启回到 A 与全关。没有 talkback（对讲）功能。面板右上角的归零按钮把主控推子归 0 dB，并同步关闭 DIM/MONO/SIDE，界面开关与引擎监听状态一致。
 
 \screenshot{ch07-control-room}{监听控制室面板，显示主总线电平与响度读数}
 

@@ -3124,6 +3124,45 @@ pub const SLINT_MANIFEST: [&str; 57] = [
 mod tests {
     use super::{ElementKind, ElementMeta, ElementRegistry, is_well_formed_id};
 
+    /// T-FIX-2019851: 控制室归零必须同步关闭引擎 DIM/MONO/SIDE ——
+    /// 归零 clicked 处理块内, 每个开着的开关置 false 后须走既有
+    /// toggle 回调 (host 读属性推引擎); 只置 UI 属性不调回调时
+    /// MonitorControls 仍开, 本判据变红。
+    #[test]
+    fn control_room_reset_syncs_engine_monitor_switches_off() {
+        let control_room = include_str!("../ui/control_room.slint");
+        let reset = control_room
+            .split("cr_reset_t := TouchArea {")
+            .nth(1)
+            .expect("control_room.slint 必须有归零 TouchArea cr_reset_t");
+        let reset_block = reset
+            .split("root.execute-action(\"master-reset-fader\");")
+            .next()
+            .expect("归零处理块必须以 master-reset-fader 收尾");
+        for (prop, callback) in [
+            ("is-dim", "toggle-dim"),
+            ("is-mono", "toggle-mono"),
+            ("is-side", "toggle-side"),
+        ] {
+            let guarded = format!("if root.{prop} {{");
+            let cleared = format!("root.{prop} = false;");
+            let synced = format!("root.{callback}();");
+            let guard_at = reset_block
+                .find(&guarded)
+                .unwrap_or_else(|| panic!("归零块缺 {prop} 守卫: {guarded}"));
+            let clear_at = reset_block
+                .find(&cleared)
+                .unwrap_or_else(|| panic!("归零块缺 {prop} 置 false: {cleared}"));
+            let sync_at = reset_block
+                .find(&synced)
+                .unwrap_or_else(|| panic!("归零块缺 {prop} 引擎同步回调: {synced}"));
+            assert!(
+                guard_at < clear_at && clear_at < sync_at,
+                "归零块 {prop} 顺序须为守卫 -> 置 false -> toggle 回调"
+            );
+        }
+    }
+
     /// T-FIX-2016877 F-04: elements 清单里撤销/重做标签必须与
     /// transport_bar.slint 的 accessible-label 逐字一致 (单一事实源
     /// 是 UI 标签; 注册表标签漂移时本判据变红)。
@@ -3144,6 +3183,41 @@ mod tests {
                 transport_bar.contains(&needle),
                 "{id} registry label {label:?} has no verbatim \
                  accessible-label in transport_bar.slint"
+            );
+        }
+    }
+
+    /// T-FIX-2019850: 工具栏撤销/重做（及顺扫同类的录音）按钮的
+    /// accessible-enabled 必须与 TouchArea 的 enabled 条件同源接线，
+    /// 否则无可撤/无可重做/录音启动中时 UIA IsEnabled 仍报 True，
+    /// 与已置灰的菜单/TouchArea 不一致。去掉任一接线本判据变红。
+    #[test]
+    fn transport_conditional_buttons_pin_accessible_enabled_wiring() {
+        let transport_bar = include_str!("../ui/transport_bar.slint");
+        let lines: Vec<&str> = transport_bar.lines().collect();
+        for (id, wiring) in [
+            (
+                "transport-undo-button",
+                "accessible-enabled: root.undo-can-undo;",
+            ),
+            (
+                "transport-redo-button",
+                "accessible-enabled: root.undo-can-redo;",
+            ),
+            (
+                "transport-record-button",
+                "accessible-enabled: !root.record-starting;",
+            ),
+        ] {
+            let id_line = lines
+                .iter()
+                .position(|line| line.contains(&format!("accessible-id: \"{id}\";")))
+                .unwrap_or_else(|| panic!("transport_bar.slint missing {id}"));
+            assert!(
+                lines[id_line..lines.len().min(id_line + 8)]
+                    .iter()
+                    .any(|line| line.trim() == wiring),
+                "{id} must pin `{wiring}` on its accessible Rectangle"
             );
         }
     }

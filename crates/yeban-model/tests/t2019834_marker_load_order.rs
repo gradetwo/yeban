@@ -45,12 +45,14 @@ fn out_of_order_markers_are_sorted_on_load_with_a_note() {
         archive.project.markers, expected,
         "装载后标记必须按 (tick, id) 排序，删除/改名/列表/跳转才确定"
     );
-    assert!(
+    assert_eq!(
         archive
             .load_notes
             .iter()
-            .any(|note| note.contains("markers") && note.contains("(tick, id)")),
-        "乱序装载必须在 load_notes 响亮登记，实际: {:?}",
+            .filter(|note| note.contains("markers") && note.contains("(tick, id)"))
+            .count(),
+        1,
+        "乱序装载必须在 load_notes 恰好响亮登记一次，实际: {:?}",
         archive.load_notes
     );
     // 同 tick 组首个（删除/改名目标）只取决于 id 序，不取决于文件写法。
@@ -72,11 +74,13 @@ fn out_of_order_markers_are_sorted_on_load_with_a_note() {
     let bytes = write_project_container(&sorted, b"{}", &BTreeMap::new()).expect("写容器");
     let archive = read_project_container(&bytes, &ContainerLimits::default()).expect("读容器");
     assert_eq!(archive.project.markers, sorted.markers);
-    assert!(
-        !archive
+    assert_eq!(
+        archive
             .load_notes
             .iter()
-            .any(|note| note.contains("markers")),
+            .filter(|note| note.contains("markers"))
+            .count(),
+        0,
         "已排序时不得凭空登记 markers 排序: {:?}",
         archive.load_notes
     );
