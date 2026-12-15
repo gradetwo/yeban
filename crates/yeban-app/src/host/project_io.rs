@@ -2534,6 +2534,54 @@ impl StartupOpenVia {
     pub(super) fn is_titled(self) -> bool {
         matches!(self, Self::Recent | Self::File)
     }
+
+    /// T-FIX-2019840：打开后登记的保存落点（唯一口径）。命名工程落点
+    /// 即原文件；模板 / 演示是未命名副本，落点为空——标题不指向源
+    /// 文件、首次保存走另存选择器、绝不覆写模板 / 演示文件本身。
+    /// 相对资产解析仍由调用方的 `project_dir` 承担，不受此影响。
+    pub(super) fn save_source_path<'a>(
+        self,
+        path: &'a std::path::Path,
+    ) -> Option<&'a std::path::Path> {
+        self.is_titled().then_some(path)
+    }
+}
+
+#[cfg(test)]
+mod startup_open_save_target_tests {
+    use super::StartupOpenVia;
+    use std::path::Path;
+
+    /// T-FIX-2019840（审计 R1762-2 F1）：从模板新建 / 打开演示后保存
+    /// 落点必须为空。落点为空 ⇒ `apply_opened_project_save_status`
+    /// 置空 autosave 目标、标题回落工程标题、Ctrl+S 走另存选择器，
+    /// 保存不覆写模板 / 演示文件。命名工程落点仍是原文件，不回归。
+    #[test]
+    fn template_and_demo_open_with_no_save_target() {
+        let template = Path::new("/factory/templates/band.yeban");
+        assert_eq!(
+            StartupOpenVia::Template.save_source_path(template),
+            None,
+            "模板打开不得把模板文件登记为保存落点"
+        );
+        let demo = Path::new("/factory/demos/song.yeban");
+        assert_eq!(
+            StartupOpenVia::Demo.save_source_path(demo),
+            None,
+            "演示打开不得把演示文件登记为保存落点"
+        );
+        let project = Path::new("/home/user/song.yeban");
+        assert_eq!(
+            StartupOpenVia::Recent.save_source_path(project),
+            Some(project),
+            "最近工程落点仍是原文件"
+        );
+        assert_eq!(
+            StartupOpenVia::File.save_source_path(project),
+            Some(project),
+            "文件打开落点仍是原文件"
+        );
+    }
 }
 
 /// 一次启动器后台打开的身份：去向 + 原路径（原字节，⛔ 不 lossy） + 开始时刻。
@@ -2790,7 +2838,13 @@ pub(super) fn apply_startup_open_result(
                         untitled.install_prewarmed_assets(prewarmed);
                     }
                     untitled
-                        .open_archive_runtime(ui, &label, archive, path.parent(), Some(&path))
+                        .open_archive_runtime(
+                            ui,
+                            &label,
+                            archive,
+                            path.parent(),
+                            StartupOpenVia::Template.save_source_path(&path),
+                        )
                         .map(|_| DemoOpenOutcome::Opened)
                 }
                 StartupOpenVia::Recent | StartupOpenVia::File => {
@@ -2813,7 +2867,9 @@ pub(super) fn apply_startup_open_result(
                         format!("file:{}", path.display()),
                         archive,
                         path.parent().map(std::path::Path::to_path_buf),
-                        Some(path.clone()),
+                        StartupOpenVia::Demo
+                            .save_source_path(&path)
+                            .map(std::path::Path::to_path_buf),
                         prewarmed,
                     )
                 }
@@ -3950,7 +4006,9 @@ pub fn wire_project_templates(
                                 &label,
                                 document.archive,
                                 path.parent(),
-                                Some(&path),
+                                // T-FIX-2019840：文件菜单模板与启动选择器同口径，
+                                // 未命名副本落点为空，不覆写模板文件。
+                                StartupOpenVia::Template.save_source_path(&path),
                             )
                         }
                         Err(message) => Err(message),
