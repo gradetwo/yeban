@@ -196,7 +196,7 @@ showing master monitoring and loudness\index{loudness / LUFS / dBTP} readings. T
 selection info, the chord cell (it currently shows (none): chord recognition is a
 registered capability gap, not a live reading), the shortcut hint or the latest save
 receipt\index{receipt (回执)} (the same cell shows the hint until you save, then the result), and the project audio
-configuration (sample rate / bit depth\index{bit depth (位深)}) --- what the project asks for, not what the
+configuration (sample rate / bit depth\index{bit depth (位深)}), the device cell always carrying a “· Target 120 FPS” suffix; with no output device the whole cell switches to “No audio output device · playback silent” --- what the project asks for, not what the
 device negotiated; the real name and negotiated result of the OUTPUT device are on the Audio page of the Settings panel; the input side shows only the device name and live level, not a negotiated result. Above
 the status bar is the song-overview panel. Hovering over a control shows a tooltip; T toggles them. When notes are selected, the selection cell reads “Selection {count}·{pitch}[–{pitch}]·{track} {start} – {end}” — for example, “Selection 3·60–67·Piano 001.01.000 – 002.01.000” means 3 notes selected, MIDI pitches 60 to 67, on the Piano track, from timecode 001.01.000 to 002.01.000; when several tracks are selected their names are joined with “/” and the whole track field is capped at 16 characters, ending in an ellipsis. When the project has a non-empty \texttt{time\_signature\_map}, the overview carries a
 ``meter gap'' notice: the note\index{note (音符)} beat axis still uses the top-level meter and bar

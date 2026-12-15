@@ -420,13 +420,29 @@ pub fn record_save_failure(what: SaveFailureSubject, error: &io::Error) {
     record_warning(warning);
 }
 
-/// 把一份已损坏的设置文件备份到同目录（`settings.json.corrupt-<毫秒>`），
+/// 把一份已损坏的设置文件备份到同目录（`settings.json.corrupt-<毫秒>`）；
+/// 同毫秒重名时依次避让为 `-1`、`-2`…（与草稿隔离/Doctor 同口径，
+/// 见 `autosave::first_unused_backup_path`），绝不覆写已有备份；
+/// 避让名试满则放弃备份并返回 `None`（调用方告警里 backup 为空，不静默）。
 fn backup_corrupt_settings_file(path: &std::path::Path) -> Option<std::path::PathBuf> {
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis());
+    backup_corrupt_settings_file_at(path, millis)
+}
+
+fn backup_corrupt_settings_file_at(
+    path: &std::path::Path,
+    millis: u128,
+) -> Option<std::path::PathBuf> {
     let file_name = path.file_name()?.to_string_lossy().into_owned();
-    let backup = path.with_file_name(format!("{file_name}.corrupt-{millis}"));
+    let backup = crate::autosave::first_unused_backup_path(|attempt| {
+        if attempt == 0 {
+            path.with_file_name(format!("{file_name}.corrupt-{millis}"))
+        } else {
+            path.with_file_name(format!("{file_name}.corrupt-{millis}-{attempt}"))
+        }
+    })?;
     if std::fs::rename(path, &backup).is_ok() {
         return Some(backup);
     }
@@ -3066,6 +3082,29 @@ mod tests {
                 let _ = std::fs::remove_file(entry.path());
             }
         }
+    }
+
+    /// T-FIX-2019922 F2：同毫秒两次损坏备份不得覆写旧备份，第二次避让编号。
+    #[test]
+    fn corrupt_settings_backup_never_overwrites_same_millisecond_backup() {
+        let path = temp_settings_path("corrupt-collision");
+        std::fs::write(&path, "first-corrupt").expect("write first corrupt settings");
+        let first = backup_corrupt_settings_file_at(&path, 42).expect("first backup");
+        std::fs::write(&path, "second-corrupt").expect("write second corrupt settings");
+        let second = backup_corrupt_settings_file_at(&path, 42).expect("second backup");
+        assert_ne!(first, second, "同毫秒备份必须避让到新名");
+        assert_eq!(
+            std::fs::read_to_string(&first).expect("read first backup"),
+            "first-corrupt",
+            "旧备份不得被覆写"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&second).expect("read second backup"),
+            "second-corrupt"
+        );
+        assert!(!path.exists(), "原文件必须已移走");
+        let _ = std::fs::remove_file(&first);
+        let _ = std::fs::remove_file(&second);
     }
 
     /// 只剥文件头一个：正文中间的 FEFF 不参与剥离（否则会改动用户字符串）。

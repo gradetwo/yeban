@@ -20,6 +20,28 @@ pub const CORRUPT_EXT: &str = "corrupt";
 /// 放弃不是损坏，不得借用 `.corrupt` 落点误导用户与后续扫描）。
 pub const DISCARDED_EXT: &str = "discarded";
 
+/// 损坏文件备份/隔离的重名避让（T-FIX-2019922 F2，单定义）：
+/// `candidate(0)` 是首选名，`candidate(n)`（n ≥ 1）是第 n 个避让名；
+/// 返回第一个未被占用的候选，试满 100 个仍全被占用则 `None`
+/// （调用方响亮放弃，绝不覆写已有备份）。草稿隔离、设置损坏备份与
+/// SFZ Doctor 损坏备份共用本函数，只保留各自的命名形态。
+pub(crate) fn first_unused_backup_path(
+    mut candidate: impl FnMut(u32) -> PathBuf,
+) -> Option<PathBuf> {
+    (0..100).map(&mut candidate).find(|path| !path.exists())
+}
+
+/// 主文件是否已更新到足以让救援副本过期（T-FIX-2019922 F4，单定义）：
+/// 严格大于才算更新；mtime 相等无法证明主文件更新，同刻救援副本
+/// 保留为恢复候选交用户决定，绝不静默清掉。草稿与旧版 `.recover`
+/// 旁挂共用本判定。
+pub(crate) fn main_shadows_rescue(
+    main_time: std::time::SystemTime,
+    rescue_time: std::time::SystemTime,
+) -> bool {
+    main_time > rescue_time
+}
+
 /// 一次间隔解析的结果：实际秒数 + 可供界面显示的拒绝/兼容告警。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IntervalSetting {
@@ -253,7 +275,7 @@ pub struct SweepReport {
     pub complete_drafts: Vec<PathBuf>,
     /// 残缺草稿（显式告警并隔离）。
     pub corrupt_drafts: Vec<PathBuf>,
-    /// 主文件已更新（mtime ≥ 草稿）的过期草稿：不得再当可恢复，宿主清理并告警。
+    /// 主文件已更新（mtime 严格晚于草稿；相等保留为候选）的过期草稿：不得再当可恢复，宿主清理并告警。
     pub stale_drafts: Vec<PathBuf>,
     /// 残留临时文件（**属于本工程**；显式告警并清理）。
     pub stale_temps: Vec<PathBuf>,
@@ -337,7 +359,8 @@ fn looks_like_container(bytes: &[u8]) -> bool {
         .is_ok()
 }
 
-/// 草稿是否已被正式工程的一次更新覆盖：主文件存在且 mtime 不早于草稿。
+/// 草稿是否已被正式工程的一次更新覆盖：主文件存在且 mtime 严格晚于草稿
+/// （相等不算覆盖，见 [`main_shadows_rescue`]）。
 fn is_shadowed_by_main(draft: &Path, project: &Path) -> bool {
     let main_meta = ok_or_return!(std::fs::metadata(project), false);
     let main_time = ok_or_return!(main_meta.modified(), false);
@@ -345,7 +368,7 @@ fn is_shadowed_by_main(draft: &Path, project: &Path) -> bool {
         std::fs::metadata(draft).and_then(|meta| meta.modified()),
         false
     );
-    main_time >= draft_time
+    main_shadows_rescue(main_time, draft_time)
 }
 
 /// 删除自动保存草稿（精确路径）；文件不存在视为已清理。
@@ -472,19 +495,29 @@ pub fn note_saved(project_path: &Path) -> Result<(), String> {
 }
 
 /// 把草稿改名到同目录的 `<name>.<ext>[.<n>]`（重名依次编号），返回最终落点。
-/// 残缺隔离与用户放弃共用这一份改名逻辑，只差扩展名语义。
+/// 残缺隔离与用户放弃共用这一份改名逻辑，只差扩展名语义；避让名试满时
+/// 响亮报错并保留原位（T-FIX-2019922，不覆写已有隔离/放弃副本）。
 fn rename_draft_with_ext(path: &Path, ext: &str) -> std::io::Result<PathBuf> {
-    let mut target = path.to_path_buf();
     let stem = path
         .file_name()
         .and_then(|name| name.to_str())
-        .unwrap_or("draft");
-    target.set_file_name(format!("{stem}.{ext}"));
-    let mut counter = 1u32;
-    while target.exists() {
-        target.set_file_name(format!("{stem}.{ext}.{counter}"));
-        counter += 1;
-    }
+        .unwrap_or("draft")
+        .to_owned();
+    let target = first_unused_backup_path(|attempt| {
+        let mut target = path.to_path_buf();
+        if attempt == 0 {
+            target.set_file_name(format!("{stem}.{ext}"));
+        } else {
+            target.set_file_name(format!("{stem}.{ext}.{attempt}"));
+        }
+        target
+    })
+    .ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("隔离名已试满，草稿保留原位：{}", path.display()),
+        )
+    })?;
     std::fs::rename(path, &target)?;
     Ok(target)
 }
@@ -578,6 +611,44 @@ mod discard_target_tests {
         let epoch_b = target_epoch();
         set_current_target(None);
         assert!(target_epoch() > epoch_b, "recovery (no target) must bump");
+    }
+}
+
+#[cfg(test)]
+mod backup_and_shadow_tests {
+    use super::*;
+
+    /// T-FIX-2019922 F4：mtime 相等不算主文件更新，同刻救援副本保留。
+    #[test]
+    fn equal_mtime_does_not_shadow_rescue_copy() {
+        let base = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        assert!(!main_shadows_rescue(base, base), "相等不得判过期");
+        assert!(
+            main_shadows_rescue(base + std::time::Duration::from_secs(1), base),
+            "严格晚于才判过期"
+        );
+        assert!(
+            !main_shadows_rescue(base, base + std::time::Duration::from_secs(1)),
+            "救援副本更新时不得判过期"
+        );
+    }
+
+    /// T-FIX-2019922 F2：避让 helper 跳过已占用名，试满返回 None。
+    #[test]
+    fn first_unused_backup_path_skips_taken_names() {
+        let dir = std::env::temp_dir().join(format!("yeban-backup-avoid-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        std::fs::write(dir.join("x.corrupt-7"), b"old").expect("taken 0");
+        std::fs::write(dir.join("x.corrupt-7-1"), b"old").expect("taken 1");
+        let picked = first_unused_backup_path(|attempt| {
+            if attempt == 0 {
+                dir.join("x.corrupt-7")
+            } else {
+                dir.join(format!("x.corrupt-7-{attempt}"))
+            }
+        });
+        assert_eq!(picked, Some(dir.join("x.corrupt-7-2")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
