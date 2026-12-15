@@ -3229,8 +3229,6 @@ mod tests {
         assert_eq!(
             internal_count, 137,
             "expected 137 zero-download internal presets"
-            internal_count, 132,
-            "expected 132 zero-download internal presets"
         );
         assert_eq!(sfz_count, 77, "expected 77 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();
