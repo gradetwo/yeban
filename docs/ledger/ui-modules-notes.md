@@ -294,8 +294,8 @@ python3 scripts/gates/measure_rss.py --label ui-module-actions-floor-no-render \
 | 变量 | 读取处 | 用途 | 取值 / 缺省 |
 | :--- | :--- | :--- | :--- |
 | `YEBAN_STARTUP_TIMING` | `crates/yeban-app/src/main.rs:282` | 启动分阶段计时打点（`StartupTiming::mark`） | 设了且非 `0`/`off`/`false`/`no` 即开；未设 = 关 |
-| `YEBAN_UI_TIMING` | `crates/yeban-app/src/ui_timing.rs:532` | UI 计时采样（帧/心跳/主任务等）总开关 | **缺省开**；`0`/`off`/`false`/`no` 关 |
-| `YEBAN_UI_LATENCY_LOG` | `crates/yeban-app/src/ui_timing.rs:887` | UI 延迟日志文件路径覆盖 | 非空路径即用；未设 = `$XDG_DATA_HOME/yeban/ui-latency.log`（无 `XDG_DATA_HOME` 时 `~/.local/share/yeban/ui-latency.log`） |
+| `YEBAN_UI_TIMING` | `crates/yeban-app/src/ui_timing.rs:539` | UI 计时采样（帧/心跳/主任务等）总开关 | **缺省开**；`0`/`off`/`false`/`no` 关 |
+| `YEBAN_UI_LATENCY_LOG` | `crates/yeban-app/src/ui_timing.rs:894` | UI 延迟日志文件路径覆盖 | 非空路径即用；未设 = `$XDG_DATA_HOME/yeban/ui-latency.log`（无 `XDG_DATA_HOME` 时 `~/.local/share/yeban/ui-latency.log`）；启动时读一次冻结；日志 8 MiB 轮转、保留 4 归档，总上限约 40 MiB（T-FIX-2019671） |
 | `YEBAN_UI_OPEN_SOUND_LIBRARY` | `crates/yeban-app/src/main.rs:1314` | 启动后自动打开音色库面板（诊断/截图用） | `1` 开；其它/未设 = 不开 |
 | `YEBAN_UI_RESCUE_DOWNLOAD` | `crates/yeban-app/src/main.rs:499` | 启动时收集缺失音源并走救援下载对话框 | `1` 开；其它/未设 = 不收集 |
 | `SLINT_STYLE` | `crates/yeban-app/build.rs:25`（**编译期**） | Slint 内建风格选择，用户面构建开关 | 缺省 `fluent`；可用 `fluent`/`fluent-light`/`fluent-dark`/`material`/`material-light`/`material-dark`/`cupertino`/`cupertino-light`/`cupertino-dark`/`cosmic`/`cosmic-light`/`cosmic-dark`/`qt`/`native`，非法值构建期报错 |
