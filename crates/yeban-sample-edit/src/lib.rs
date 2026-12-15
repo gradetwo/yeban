@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! 采样编辑批处理：音频切片（`--slice-audio` / MCP `slice_audio`）、
 //! 人声精修（MCP `polish_vocal`）、音频转 MIDI（MCP `audio_to_midi`）。
 //!
