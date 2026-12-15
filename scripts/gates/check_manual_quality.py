@@ -571,6 +571,36 @@ SUBSECTION_RE = re.compile(r"(?<!\\)\\subsection\{")
 HELP_ANCHOR_CTOR_RE = re.compile(r'HelpAnchor::(?:chapter|entry|external|present|missing)\(\s*"([a-z0-9-]+)"(?:\s*,\s*"[^"]*")?\s*\)')
 # 显式豁免：登记在 HELP-MAP 但**不**在 manual.rs 注册的锚点，必须写明理由。
 HELP_ANCHOR_ALLOWLIST: dict[str, str] = {}
+# `manual.rs` 的旧拼写别名表：`HELP_ANCHOR_ALIASES = &[("old", "new"), ...]`。
+# 运行时 `resolve_help_anchor` 先经它归一，gate 必须看同一张表，否则旧拼写
+# 在 HELP-MAP.tsv / ch01 tex 里会被误判成断链（ISS-MXOFT4R8-1721C6）。
+HELP_ANCHOR_ALIASES_DECL_RE = re.compile(r"HELP_ANCHOR_ALIASES[^=]*=\s*&\[(?P<body>.*?)\];", re.S)
+HELP_ANCHOR_ALIAS_PAIR_RE = re.compile(r'\(\s*"([a-z0-9-]+)"\s*,\s*"([a-z0-9-]+)"\s*\)')
+
+
+def help_anchor_aliases(manual_text: str, known: set[str]) -> tuple[dict[str, str], list[str]]:
+    """Parse `HELP_ANCHOR_ALIASES` into (可用别名, 悬空别名说明)。
+
+    别名只在**目标本身已登记**时才让旧拼写通过；目标是空锚点的话，运行时
+    `resolve_help_anchor` 一样返回 `None`，这里必须响亮 FAIL，不许静默放行
+    悬空别名（`claimed alias without target` 是文档断链的最隐蔽形态）。
+    """
+    decl = HELP_ANCHOR_ALIASES_DECL_RE.search(manual_text)
+    if decl is None:
+        return {}, []
+    aliases: dict[str, str] = {}
+    dangling: list[str] = []
+    for alias, target in HELP_ANCHOR_ALIAS_PAIR_RE.findall(decl.group("body")):
+        if alias in known:
+            continue  # 同时有真锚点：不需要别名
+        if target in known:
+            aliases[alias] = target
+            continue
+        dangling.append(
+            f"manual.rs: HELP_ANCHOR_ALIASES 别名 {alias!r} -> {target!r} 悬空："
+            f"目标没有 HelpAnchor，旧拼写会解析成空帮助面板"
+        )
+    return aliases, dangling
 
 
 def check_help_anchors_resolvable(root: Path) -> list[str]:
@@ -584,8 +614,11 @@ def check_help_anchors_resolvable(root: Path) -> list[str]:
     manual = repo / "crates/yeban-app/src/manual.rs"
     if not manual.is_file():
         return [f"manual.rs not found at {manual}; cannot verify help anchors"]
-    known = set(HELP_ANCHOR_CTOR_RE.findall(manual.read_text(encoding="utf-8")))
-    failures: list[str] = []
+    manual_text = manual.read_text(encoding="utf-8")
+    known = set(HELP_ANCHOR_CTOR_RE.findall(manual_text))
+    # 运行时别名要并入 known（gate 与 `resolve_help_anchor` 同一张表）。
+    aliases, failures = help_anchor_aliases(manual_text, known)
+    known |= set(aliases)
     guide = root / "user-guide"
     tables = [guide / "HELP-MAP.tsv"]
     tables += [guide / lang / "HELP-MAP.tsv" for lang in LANGUAGES]
