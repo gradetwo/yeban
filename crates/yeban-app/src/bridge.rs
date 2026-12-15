@@ -3508,10 +3508,10 @@ impl BuiltinEffect {
             Self::Tape => "tape",
             Self::Limiter => "limiter",
             Self::NoiseGate => "gate",
-            Self::AmpCab => "amp_cab",
-            Self::MultibandComp => "multiband_comp",
+            Self::AmpCab => "ampCab",
+            Self::MultibandComp => "multibandComp",
             Self::DeEsser => "deesser",
-            Self::MicroPitch => "micro_pitch",
+            Self::MicroPitch => "microPitch",
             Self::VocalRider => "vocal_rider",
             Self::VocalShifter => "vocal_shifter",
         }

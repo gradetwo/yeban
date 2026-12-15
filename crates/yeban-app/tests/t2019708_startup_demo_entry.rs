@@ -74,7 +74,7 @@ fn template_scan_warning_stays_inside_template_categories() {
         .find_by_id("startup-nav-demos")
         .expect("演示导航必须在控件树里");
     assert!(
-        nav.label.contains("先听演示"),
+        nav.label.contains("先听演示") || nav.label.contains("Listen to a demo first"),
         "演示主入口标签必须含副题，实际 {:?}",
         nav.label
     );

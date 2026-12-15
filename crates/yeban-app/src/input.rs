@@ -1535,9 +1535,9 @@ mod text_focus_shortcut_tests {
         // `Ctrl+N` 不许弹新建工程框、`Ctrl+Shift+B` 不许切浏览器栏 —— 与策略表
         // 「文本输入 + IME 合成态所有键 ConsumedByIme」一致。
         for (key, modifiers) in [
-            (LogicalKey::Character('s'), mods(true, false, false, false)),
-            (LogicalKey::Character('n'), mods(true, false, false, false)),
-            (LogicalKey::Character('b'), mods(true, true, false, false)),
+            (LogicalKey::Character('s'), Modifiers::command_key()),
+            (LogicalKey::Character('n'), Modifiers::command_key()),
+            (LogicalKey::Character('b'), Modifiers::command_shift()),
         ] {
             assert_eq!(
                 text_focus().resolve_logical(key, modifiers),

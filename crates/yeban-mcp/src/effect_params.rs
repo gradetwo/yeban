@@ -1643,8 +1643,71 @@ const VOCAL_SHIFTER: EffectGroup = EffectGroup {
     ],
 };
 
+/// 人声微移调加厚器（Eventide MicroShift 风格，左右反向 ±音分 + Haas 短延迟）。
+const MICRO_PITCH: EffectGroup = EffectGroup {
+    id: "microPitch",
+    title: "人声微移调加厚器",
+    summary: "左/右声道反向恒定微移调加 Haas 短延迟，给人声加宽加厚而不发飘",
+    params: &[
+        EffectParam {
+            name: "micropitch_rate_hz",
+            aliases: &[],
+            unit: "Hz",
+            min: 0.0,
+            max: 20.0,
+            default: 0.0,
+            doc: "调制速率（Hz，0 = 恒定移调）",
+        },
+        EffectParam {
+            name: "micropitch_cents",
+            aliases: &[],
+            unit: "cents",
+            min: 0.0,
+            max: 50.0,
+            default: 9.0,
+            doc: "左右反向微移调量（音分）",
+        },
+        EffectParam {
+            name: "micropitch_delay_ms",
+            aliases: &[],
+            unit: "ms",
+            min: 0.0,
+            max: 30.0,
+            default: 11.0,
+            doc: "Haas 基延迟（ms）",
+        },
+        EffectParam {
+            name: "micropitch_feedback",
+            aliases: &[],
+            unit: "",
+            min: -0.9,
+            max: 0.9,
+            default: 0.0,
+            doc: "反馈量（负值反相）",
+        },
+        EffectParam {
+            name: "micropitch_mix",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.35,
+            doc: "干湿混合比（0=干声 1=全湿）",
+        },
+        EffectParam {
+            name: "micropitch_width",
+            aliases: &[],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 1.0,
+            doc: "左右声道相位宽度（0..1 个周期）",
+        },
+    ],
+};
+
 /// 所有内置效果器参数组列表（MCP Schema 与拼写提示的唯一来源）。
-pub const EFFECT_GROUPS: [EffectGroup; 22] = [
+pub const EFFECT_GROUPS: [EffectGroup; 23] = [
     CHANNEL_STRIP,
     EQ,
     FILTER,
@@ -1667,6 +1730,7 @@ pub const EFFECT_GROUPS: [EffectGroup; 22] = [
     DEESSER,
     VOCAL_RIDER,
     VOCAL_SHIFTER,
+    MICRO_PITCH,
 ];
 
 /// 按名字（大小写不敏感）查一个参数的归属。
