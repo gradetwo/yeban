@@ -196,7 +196,7 @@ fn execute(config: &Config) -> Result<(), Failure> {
         // 熵源失败走 Failure 回报，不 panic（T-FIX-2019682 F5）。
         HttpStartup::Disabled => {
             BearerToken::try_generate()
-                .map_err(|error| Failure::runtime(format!("会话令牌生成失败: {error}")))?
+                .map_err(|error| Failure::runtime(format!("session token generation failed: {error}")))?
                 .token
         }
     };
