@@ -246,7 +246,7 @@ SERDE_ATTR = re.compile(r"#\[serde\((.*)\)\]")
 #: `pub const ALL: [Self; 5] = [Self::Hz44100, Self::Hz48000, …];`
 ALL_ARRAY = "pub const ALL: [Self;"
 #: `Self::Hz44100 => 44_100,`（accessor 的 match 臂 —— 数值在这里，⛔ 不在 schema 里）
-ARM = re.compile(r"Self::(\w+)\s*=>\s*([0-9][0-9_]*)\s*,")
+ARM = re.compile(r"Self::(\w+)\s*=>\s*([0-9][0-9_]*|[A-Z][A-Z0-9_]*)\s*,")
 #: `matches!(self.denominator, 1 | 2 | 4 | 8 | 16 | 32)`
 MATCHES = re.compile(r"matches!\s*\(\s*self\.(\w+)\s*,\s*([^)]+?)\s*\)")
 
@@ -375,7 +375,17 @@ def int_vocabulary(text: str, enum_name: str, all_name: str, accessor: str) -> l
         fail(f"`{enum_name}::{accessor}()` 的函数体里读不到任何 `Self::X => 整数` 臂 ⇒ 抽取器失效")
     table = {}
     for name, literal in arms:
-        value = int(literal.replace("_", ""))
+        if literal[0].isdigit():
+            value = int(literal.replace("_", ""))
+        else:
+            # 单点登记的命名常量（如 CD_SAMPLE_RATE_HZ）：在同一源文件解析其数值定义。
+            const = re.search(
+                r"const %s\s*:\s*\w+\s*=\s*([0-9][0-9_]*)\s*;" % re.escape(literal),
+                text,
+            )
+            if not const:
+                fail(f"`{enum_name}::{accessor}()` 的臂 `{name} => {literal}` 解析不到常量数值定义")
+            value = int(const.group(1).replace("_", ""))
         if name in table and table[name] != value:
             fail(f"`{enum_name}::{accessor}()` 给 `{name}` 两条不同的数值臂（{table[name]} / {value}）")
         table[name] = value

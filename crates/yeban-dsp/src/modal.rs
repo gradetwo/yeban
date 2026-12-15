@@ -1334,9 +1334,11 @@ mod tests {
     #[test]
     fn bowed_excitation_sustains_while_held_and_decays_after_note_off() {
         let mut voice = ModalVoice::new(SR, ModalExcitation::Bowed);
-        let mut params = ModalParams::default();
-        params.damping = 0.025;
-        params.stiffness = 0.002;
+        let params = ModalParams {
+            damping: 0.025,
+            stiffness: 0.002,
+            ..Default::default()
+        };
         voice.note_on(SR, ModalModel::String, 62, 108, &params);
 
         // Hold for 0.6s: verify sustained energy in the latter half (0.3s..0.6s).
