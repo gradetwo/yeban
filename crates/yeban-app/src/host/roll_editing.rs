@@ -1309,12 +1309,14 @@ pub fn nudge_ops_for(
     }
     hits.into_iter()
         .map(
-            |(clip_id, track_id, note_id, _, _)| yeban_model::ops::Op::MoveNote {
+            |(clip_id, track_id, note_id, start_tick, pitch)| yeban_model::ops::Op::MoveNote {
                 track_id,
                 clip_id,
                 note_id,
                 delta_tick: feasible_tick,
                 delta_pitch: feasible_pitch,
+                from_start_tick: Some(start_tick),
+                from_pitch: Some(pitch),
             },
         )
         .collect()
@@ -2254,12 +2256,15 @@ pub fn move_note_op_for(
 ) -> Option<yeban_model::ops::Op> {
     let note_id = note_ulid.parse::<yeban_model::EntityId>().ok()?;
     let (clip_id, track_id, _velocity) = note_identity_for(project, note_id)?;
+    let current = project.note(&clip_id, &note_id).ok()?;
     Some(yeban_model::ops::Op::MoveNote {
         track_id,
         clip_id,
         note_id,
         delta_tick,
         delta_pitch,
+        from_start_tick: Some(current.start_tick),
+        from_pitch: Some(current.pitch),
     })
 }
 

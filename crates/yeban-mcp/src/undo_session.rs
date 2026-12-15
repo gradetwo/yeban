@@ -528,11 +528,20 @@ fn op_is_applied(op: &Op, doc: &YebanProjectV1) -> bool {
     }
 }
 
-/// ⭐ T-FIX-969：`invert(doc).is_ok()` 对**相对位移**op 不能判"是否已经应用"——
+/// ⭐ T-FIX-969：`invert(doc).is_ok()` 对**无锚点的相对位移**op 不能判
+/// "是否已经应用"——相对位移在任何位置都可逆，逆操作前置条件恒成立。
+/// T-FIX-2019976 起新写的 `MoveNote` 自带移动前锚点
+/// （`from_start_tick` / `from_pitch`），逆操作前置条件只在音符位于
+/// 落点时成立 ⇒ 可判定；只有锚点缺失的旧历史 op 仍不可判定，
+/// 推导时一律按"未应用"计（登记口径见九语手册 ch02 撤销节）。
 fn op_applied_state_is_indeterminate(op: &Op) -> bool {
     match op {
         Op::Batch { ops, .. } => ops.iter().any(op_applied_state_is_indeterminate),
-        Op::MoveNote { .. } => true,
+        Op::MoveNote {
+            from_start_tick,
+            from_pitch,
+            ..
+        } => from_start_tick.is_none() && from_pitch.is_none(),
         _ => false,
     }
 }
@@ -629,8 +638,10 @@ fn commit_with(
     .with_created_at(request.now_ms)
     .with_ops(stamped);
     let written = match fork_from {
+        // T-FIX-2019976：撤销后合并提案时 fork 与 merge 同时发生，
+        // 合并父必须一并落图谱，不得在 fork 路径上静默丢弃。
         Some(from) => graph
-            .fork_anonymous(&from, draft)
+            .fork_anonymous(&from, draft, merge_parents)
             .map(|(branch, id)| (Some(branch), id)),
         None if graph.commit_count() == 0 => graph.genesis(draft).map(|id| (None, id)),
         None if !merge_parents.is_empty() => graph
@@ -1247,8 +1258,146 @@ thread_local! {
 
 #[cfg(test)]
 mod tests {
-    use super::{SharedProject, UndoSession};
-    use yeban_model::YebanProjectV1;
+    use super::{CommitRequest, SharedProject, UndoSession, commit_merge, wiring_fixture};
+    use yeban_model::{Op, OpOrigin, YebanProjectV1};
+
+    fn move_op(session: &UndoSession, anchored: bool) -> Op {
+        let project = session.project();
+        let fixture = wiring_fixture(&project).expect("fixture note");
+        let note = project
+            .note(&fixture.clip_id, &fixture.note_id)
+            .expect("fixture note readable");
+        Op::MoveNote {
+            track_id: fixture.track_id,
+            clip_id: fixture.clip_id,
+            note_id: fixture.note_id,
+            delta_tick: 240,
+            delta_pitch: 2,
+            from_start_tick: anchored.then_some(note.start_tick),
+            from_pitch: anchored.then_some(note.pitch),
+        }
+    }
+
+    fn request(message: &str, ops: Vec<Op>) -> CommitRequest {
+        CommitRequest {
+            now_ms: 1_700_000_000_000,
+            origin: OpOrigin::UserUi,
+            message: message.to_owned(),
+            ops,
+        }
+    }
+
+    /// T-FIX-2019976 F1：分支头最近提交是已应用的带锚点 MoveNote 时，
+    /// 重开推导不得误报可重做、不得少计可撤销；撤销后保存重开则
+    /// 仍如实推导出已撤销一步且可重做。
+    #[test]
+    fn reopen_cursor_derivation_reads_anchored_move_note() {
+        let mut session = UndoSession::open(
+            "move-note",
+            "yeban-app",
+            yeban_model::samples::project_with_notes(4),
+            1_700_000_000_000,
+        )
+        .expect("open session");
+        let op = move_op(&session, true);
+        session
+            .commit(request("move note", vec![op]))
+            .expect("commit anchored move");
+
+        let reopened = UndoSession::open_with_graph(
+            "move-note",
+            "yeban-app",
+            (*session.project()).clone(),
+            session.graph().clone(),
+            1_700_000_000_001,
+        )
+        .expect("reopen applied move");
+        assert_eq!(
+            reopened.state().undone(),
+            0,
+            "已应用的 MoveNote 不得计入已撤销"
+        );
+        assert!(
+            !reopened.display().can_redo,
+            "已应用的 MoveNote 不得误报可重做"
+        );
+        assert_eq!(reopened.display().undoable, 1);
+
+        session.undo_steps(1).expect("undo move");
+        let reopened = UndoSession::open_with_graph(
+            "move-note",
+            "yeban-app",
+            (*session.project()).clone(),
+            session.graph().clone(),
+            1_700_000_000_002,
+        )
+        .expect("reopen undone move");
+        assert_eq!(reopened.state().undone(), 1);
+        assert!(reopened.display().can_redo);
+    }
+
+    /// T-FIX-2019976 F1 登记例外：锚点缺失的旧历史 MoveNote 仍不可
+    /// 判定，推导一律按未应用计（九语手册 ch02 已明示此后果）。
+    #[test]
+    fn reopen_cursor_derivation_keeps_anchorless_move_note_indeterminate() {
+        let mut session = UndoSession::open(
+            "legacy-move-note",
+            "yeban-app",
+            yeban_model::samples::project_with_notes(4),
+            1_700_000_000_000,
+        )
+        .expect("open session");
+        let op = move_op(&session, false);
+        session
+            .commit(request("legacy move note", vec![op]))
+            .expect("commit anchorless move");
+        let reopened = UndoSession::open_with_graph(
+            "legacy-move-note",
+            "yeban-app",
+            (*session.project()).clone(),
+            session.graph().clone(),
+            1_700_000_000_001,
+        )
+        .expect("reopen legacy move");
+        assert_eq!(reopened.state().undone(), 1, "无锚点旧 op 按未应用计");
+    }
+
+    /// T-FIX-2019976 F2a：撤销后合并（fork 与 merge 同时发生）时
+    /// 合并父必须落图谱，不得在 fork 路径上静默丢弃。
+    #[test]
+    fn merge_after_undo_keeps_merge_parents_on_the_fork() {
+        let mut session = UndoSession::open(
+            "merge-after-undo",
+            "yeban-app",
+            yeban_model::samples::project_with_notes(4),
+            1_700_000_000_000,
+        )
+        .expect("open session");
+        let fixture = wiring_fixture(&session.project()).expect("fixture note");
+        let head_before_undo = session
+            .commit(request("edit", vec![fixture.op()]))
+            .expect("commit edit");
+        session.undo_steps(1).expect("undo edit");
+
+        let merge_id = {
+            let mut project = session.project.borrow_mut();
+            commit_merge(
+                session.graph.make_mut(),
+                &mut project,
+                &mut session.state,
+                request("merge proposal", vec![fixture.op()]),
+                &[head_before_undo],
+            )
+            .expect("merge after undo")
+        };
+        let merge = session.graph().commit(&merge_id).expect("merge commit");
+        assert!(merge.is_merge(), "撤销后合并仍须是多父提交");
+        assert_eq!(merge.parents.len(), 2);
+        assert!(
+            merge.parents.contains(&head_before_undo),
+            "提案头必须作为合并父落图谱"
+        );
+    }
 
     /// T-FIX-2019839：保存入口拿快照只搬 Arc 计数（与会话同一份
     /// 分配，`Arc::ptr_eq`），不整份深拷贝；快照之后的编辑走写时

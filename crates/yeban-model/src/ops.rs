@@ -122,6 +122,15 @@ pub enum Op {
         delta_tick: i64,
         /// 半音增量（可为负）。
         delta_pitch: i8,
+        /// 移动前的起点 tick（可判定锚点，T-FIX-2019976）：相对位移本身
+        /// 无法从文档判定「是否已应用」，锚点使重开游标推导可判定。
+        /// 旧 `history.dag` 无此键时读作 `None`（仍不可判定，推导按
+        /// 未应用计，见 undo_session 的登记口径）。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from_start_tick: Option<u64>,
+        /// 移动前的音高（与 `from_start_tick` 成对的锚点）。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from_pitch: Option<u8>,
     },
     /// 修改音符力度。
     ModifyNoteVelocity {
@@ -1297,9 +1306,18 @@ impl Op {
                 note_id,
                 delta_tick,
                 delta_pitch,
+                from_start_tick,
+                from_pitch,
             } => {
                 doc.track(track_id)?;
                 let current = doc.note(clip_id, note_id)?;
+                // 锚点在场时当前位置必须与锚点逐字一致：这既挡住对已
+                // 移动音符的重复施加，也使逆操作的 precondition 成为
+                // 「本 op 是否已应用」的可判定读数（T-FIX-2019976）。
+                self.reject_if(
+                    from_start_tick.is_some_and(|from| from != current.start_tick)
+                        || from_pitch.is_some_and(|from| from != current.pitch),
+                )?;
                 self.reject_if(shifted_tick(current.start_tick, *delta_tick).is_none())?;
                 if shifted_pitch(current.pitch, *delta_pitch).is_none() {
                     return Err(ModelError::PitchOutOfRange {
@@ -2967,6 +2985,8 @@ impl Op {
                 note_id,
                 delta_tick,
                 delta_pitch,
+                from_start_tick,
+                from_pitch,
             } => Self::MoveNote {
                 track_id: *track_id,
                 clip_id: *clip_id,
@@ -2977,6 +2997,10 @@ impl Op {
                 delta_pitch: delta_pitch
                     .checked_neg()
                     .ok_or(ModelError::op_state_mismatch(self.name()))?,
+                // 逆操作的锚点 = 正向落点；锚点算不出（越界）时退回
+                // 无锚点，而不是让结构化逆操作整体失败。
+                from_start_tick: from_start_tick.and_then(|from| shifted_tick(from, *delta_tick)),
+                from_pitch: from_pitch.and_then(|from| shifted_pitch(from, *delta_pitch)),
             },
             Self::ModifyNoteVelocity {
                 track_id,

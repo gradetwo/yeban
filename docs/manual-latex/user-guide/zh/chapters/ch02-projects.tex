@@ -479,11 +479,12 @@ Windows 讲述人（Narrator）与放大镜（Magnifier）的边界单独登记�
 
 时光机\index{时光机 (time machine / undo history)}只画当前分支的第一父链（线性撤销历史），最多 6 个节点（含分支头本身）：点任意一个已画出的版本节点，工程就回到那一版；在分支头上点最远的节点，一次最多撤 5 步。非活跃分支上的版本不会画出来；活跃的匿名分支（\texttt{anon-*}）与普通分支一样，其第一父链照常绘制。如果
 更早的版本太多、画布放不下，面板会如实报出没有画出的数量，而不是假装都
-画了。多分支视图尚未开放，不要以为能在这里切换分支或提交。提交图谱随工程一起保存；图谱默认最多保留 \textbf{1024 个提交}（\texttt{DEFAULT\_MAX\_COMMITS}），每次写入后按上限裁剪，所以旧版本并非永久保全。裁剪候选只包括只被一个分支头引用的提交（各分支的共同祖先与分支头本身永不裁剪），按深度由浅到深取：派生匿名分支后，旧分支上被撤销的提交正是这类候选，即使比共同历史更新也可能先被裁掉，并非全局最老优先。候选不足时裁得更少——1024 是目标上限，不是硬上界，图谱可以长期高于它。上限值随工程持久化：它写在工程容器 \texttt{history.dag} 的 \texttt{max\_commits} 键里，缺这个键的旧文件按 1024 读；设成 \texttt{0} 表示不设上限、永不裁剪；界面、MCP 与命令行都没有改它的入口，只有手工改工程文件里的 \texttt{history.dag} 才能设成 \texttt{0}。
+画了。多分支视图尚未开放，不要以为能在这里切换分支或提交。提交图谱随工程一起保存；图谱默认最多保留 \textbf{1024 个提交}（\texttt{DEFAULT\_MAX\_COMMITS}），每次写入后按上限裁剪，所以旧版本并非永久保全。裁剪候选是非分支头、且被至多一个分支头引用的提交——包括不被任何分支头引用的孤儿提交，单条分支的根提交同样是候选；只有被两个及以上分支头共同引用的提交与分支头本身永不裁剪，按深度由浅到深取：派生匿名分支后，旧分支上被撤销的提交正是这类候选，即使比共同历史更新也可能先被裁掉，并非全局最老优先。候选不足时裁得更少——1024 是目标上限，不是硬上界，图谱可以长期高于它。上限值随工程持久化：它写在工程容器 \texttt{history.dag} 的 \texttt{max\_commits} 键里，缺这个键的旧文件按 1024 读；设成 \texttt{0} 表示不设上限、永不裁剪；界面、MCP 与命令行都没有改它的入口，只有手工改工程文件里的 \texttt{history.dag} 才能设成 \texttt{0}。
 
 \begin{itemize}
   \item \textbf{历史上限随工程存盘}：\texttt{CommitGraph.max\_commits} 随工程写出；旧 \texttt{history.dag} 没有这个键时读作 \texttt{DEFAULT\_MAX\_COMMITS} = 1024，写成 \texttt{0} 表示不设上限——但界面、设置、命令行与 MCP 都没有修改入口。载入 \texttt{history.dag} 只有两类硬错误：字节不是合法 JSON 报 \texttt{InvalidJson}，JSON 合法而图谱不自洽（父链或分支头指向不存在的提交）报 \texttt{InconsistentGraph}；空文件或零提交的图谱按「无历史」处理（\texttt{crates/yeban-model/src/commit.rs} \texttt{decode\_history\_dag}）。MCP 的 \texttt{historyMaxCommits} 读的就是这条上限，而 \texttt{set\_max\_commits} 在仓库里没有调用方——「没有修改入口」正是指它（\texttt{commit.rs:878}）。
-  \item \textbf{分支头钉住可超上限}：裁剪只挑没有被两个及以上分支头钉住的提交（被单个分支头可达仍属候选，共同祖先与分支头本身除外），候选不足时实际保留数可以多于 1024。
+  \item \textbf{分支头钉住可超上限}：裁剪只挑非分支头、且没有被两个及以上分支头钉住的提交（被单个分支头可达、乃至不被任何分支头引用的孤儿都属候选，单条分支的根提交亦然），候选不足时实际保留数可以多于 1024。
+  \item \textbf{重开游标推导与旧历史例外}：重开时游标由保存的文档与历史图重新推导；音符移动操作自带移动前位置锚点，推导可如实判定其已应用或已撤销。锚点引入之前写入的旧历史中，无锚点的音符移动无法判定，一律按未应用计：若它位于分支头附近，重开后可能误报可重做、少计可撤销步数，实际重做时可能因状态不一致被拒（\texttt{StateMismatch}）。
   \item \textbf{模板同名覆盖不可逆}：另存为模板遇同名会先要确认，确认后直接替换文件，没有版本副本、没有回收站，也没有模板数量配额提示。
   \item \textbf{演示工程缓存常驻}：下载过的演示工程留在本地缓存（\texttt{YEBAN\_DEMOS\_CACHE} 或默认根目录），界面没有清理入口。
   \item \textbf{最近清单的身份与延迟}：条目按规范化路径判重，显示相对时间；失效路径的剔除藏在 30 秒内存缓存（\texttt{RECENT\_PRUNE\_CACHE\_TTL}）后面，所以文件消失后清单最多滞后 30 秒才更新。
@@ -512,7 +513,7 @@ Windows 讲述人（Narrator）与放大镜（Magnifier）的边界单独登记�
 
 提交与撤销的上限和拒绝面一并登记如下。一次提交最多携带 250000 条子操作（\texttt{MAX\_COMMIT\_OPS}）；超过上限会被响亮拒绝（\texttt{BatchTooLarge}），不会静默截断，出口是分批提交（每批仍是一步撤销）或缩小选区。经 MCP 的 \texttt{yeban\_undo}/\texttt{yeban\_redo} 一次最多撤销或重做 10000 步（\texttt{MAX\_STEPS}），\texttt{steps} 缺省为 1；\texttt{steps} 必须是至少为 1 的整数，0、负数或非整数按 \texttt{InvalidParameterRange} 拒绝，给出大于 10000 的值则按 10000 步夹取执行。撤销或重做被拒时，原因属于 \texttt{UndoRefusal} 拒绝面：\texttt{NoHistory}（没有可撤销的历史）、\texttt{NoRedo}（没有可重做的步骤，游标已在头上）、\texttt{NoBranch}（活跃分支不在提交图谱里，图谱未初始化或被外部改坏）、\texttt{NotAtCommitBoundary}（撤销位置不落在提交边界上）、\texttt{Model}（模型层拒绝，工程保持原样）、\texttt{StateMismatch}（重做栈与当前工程不一致，典型情形是保存已撤销的工程后重开，此时重做被拒）、\texttt{RolledBack}（多步撤销或重做中途失败，整批回滚，工程与游标回到批前）、\texttt{Serialization}（工程容器写出失败）与 \texttt{BatchTooLarge}（一次提交的子操作超过上限）。历史面板与顶栏的分支标签：主分支恒显示 \texttt{main}，是固定标识、不做本地化；没有活跃分支时，顶栏按当前界面语言显示「无分支」的译文；时光机面板不显示分支名。历史节点标签同样随界面语言渲染（\texttt{label\_key}/\texttt{label\_params}）。
 
-走提案路径的 AI/MCP 编辑，在合并之前不会落到主线上。审查这一步的 MCP 表面是三个工具：\texttt{yeban\_list\_proposals}（只读，列出尚未合并的提案，可用 \texttt{kind} 过滤）、\texttt{yeban\_merge\_proposal}（必须给 \texttt{proposalId}，\texttt{commitMessage} 可选；合并只改活跃工程的内存状态，要看回执的 \texttt{persisted}，为 false 时还要保存工程）、\texttt{yeban\_reject\_proposal}（必须给 \texttt{proposalId} 和非空的 \texttt{reason}；提案被拒绝并归档）。接受 \texttt{autoMerge} 的建提案工具默认取 false，即只建提案、工程保持不变、等待合并；\texttt{autoMerge} 取 true 时在同一次调用里直接合并，不再等单独的合并步骤。
+走提案路径的 AI/MCP 编辑，在合并之前不会落到主线上。审查这一步的 MCP 表面是三个工具：\texttt{yeban\_list\_proposals}（只读，列出尚未合并的提案，可用 \texttt{kind} 过滤）、\texttt{yeban\_merge\_proposal}（必须给 \texttt{proposalId}，\texttt{commitMessage} 可选；合并只改活跃工程的内存状态，要看回执的 \texttt{persisted}，为 false 时还要保存工程）、\texttt{yeban\_reject\_proposal}（必须给 \texttt{proposalId} 和非空的 \texttt{reason}；提案被拒绝并归档）。接受 \texttt{autoMerge} 的建提案工具默认取 false，即只建提案、工程保持不变、等待合并；\texttt{autoMerge} 取 true 时在同一次调用里直接合并，不再等单独的合并步骤。合并提交始终把提案头保留为合并父——即使合并前先撤销过几步、合并落在派生的匿名分支上，提案头仍作为第二父写入图谱，不会静默丢失。
 
 三条否定与重导入规则：导入不会新增轨道；没有「合并两个工程」的入口；打开 \texttt{.yeban} 是替换当前会话，不是合并。重导入音频按内容哈希幂等复用同一资产，重导入 MIDI/MusicXML 则每次新建片段或轨道（MusicXML 并入目标 MIDI 片段），不做去重。
 
