@@ -1,4 +1,4 @@
-# SFZ 记谱注册表（生成物）
+# SFZ 记谱注册表（手工维护的口径文档）
 
 > **状态**：手工维护的口径文档。唯一事实源是 `assets/samples/**/*.sfz` 与
 > `assets/samples/manifest.json`，生成器在 `scripts/dev/sfz_notation_registry.py`，
