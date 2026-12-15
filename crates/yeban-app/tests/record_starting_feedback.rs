@@ -1,7 +1,6 @@
 //! T-FIX-2016001 回归：点击录音后必须同步进入“正在启动录音…”中间态，
 //! 不能等设备打开（实测 255.9 ms）后才出现录音态；中间态期间重复点击无效。
 
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
