@@ -2718,22 +2718,6 @@ impl ElementRegistry {
                 false,
             );
         }
-        for step_id in [
-            "startup-key-prev-button",
-            "startup-key-next-button",
-            "startup-time-num-prev-button",
-            "startup-time-num-next-button",
-            "startup-time-den-prev-button",
-            "startup-time-den-next-button",
-        ] {
-            registry.add(
-                step_id,
-                ElementKind::Button,
-                "dialogs/startup_chooser.slint",
-                "新建工程详情步进按钮",
-                false,
-            );
-        }
         for rate_index in 0..5 {
             registry.add(
                 &format!("startup-rate-chip-{rate_index}"),
@@ -3076,7 +3060,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 ];
 
 /// ADR-0001 D2 的 UI 文件清单。多一个/少一个都必须在这里显式改, 否则测试变红 ——
-pub const SLINT_MANIFEST: [&str; 56] = [
+pub const SLINT_MANIFEST: [&str; 57] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -3133,6 +3117,7 @@ pub const SLINT_MANIFEST: [&str; 56] = [
     "dialogs/otcp_dialog.slint",
     "dialogs/phase_align_dialog.slint",
     "dialogs/midi_input_settings_dialog.slint",
+    "dialogs/about_dialog.slint",
 ];
 
 #[cfg(test)]
