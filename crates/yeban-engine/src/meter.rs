@@ -63,6 +63,8 @@ pub struct MeterFrame {
     pub short_term_lufs: f32,
     /// 本量子真峰值（线性幅度，4x Catmull-Rom 样本间插值峰值；主总线由
     pub true_peak: f32,
+    /// 本轨 `MultibandComp` 当前 `[低, 中, 高]` 三段增益衰减（dB，负值表示压缩；未武装时为 `[0.0; 3]`）。
+    pub multiband_gr_db: [f32; 3],
 }
 
 impl Default for MeterFrame {
@@ -80,6 +82,7 @@ impl Default for MeterFrame {
             momentary_lufs: f32::NEG_INFINITY,
             short_term_lufs: f32::NEG_INFINITY,
             true_peak: 0.0,
+            multiband_gr_db: [0.0; 3],
         }
     }
 }
@@ -100,6 +103,7 @@ impl MeterFrame {
             momentary_lufs: f32::NEG_INFINITY,
             short_term_lufs: f32::NEG_INFINITY,
             true_peak: peak,
+            multiband_gr_db: [0.0; 3],
         }
     }
 
@@ -118,7 +122,15 @@ impl MeterFrame {
             momentary_lufs: f32::NEG_INFINITY,
             short_term_lufs: f32::NEG_INFINITY,
             true_peak: reading.peak,
+            multiband_gr_db: [0.0; 3],
         }
+    }
+
+    /// 附带三段多段压缩增益衰减读数（dB，`[低, 中, 高]`）。
+    #[must_use]
+    pub const fn with_multiband_gr_db(mut self, gr_db: [f32; 3]) -> Self {
+        self.multiband_gr_db = gr_db;
+        self
     }
 
     /// 从一块样本算出一条**无状态**计量帧（**不做任何分配**）。

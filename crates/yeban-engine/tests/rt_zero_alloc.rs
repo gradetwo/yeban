@@ -3540,6 +3540,7 @@ fn judgement_body() -> ExitCode {
     prepared_sfz_pitch_callback_path_allocates_nothing();
     prepared_sfz_volume_callback_path_allocates_nothing();
     prepared_sfz_gain_callback_path_allocates_nothing();
+    six_studio_plugins_rt_callback_allocates_nothing();
     probe_teeth(&mut report, &witness);
     thread_attribution(&mut report, &witness);
     stats_read_path(&mut report);
@@ -3991,4 +3992,148 @@ fn prepared_sfz_gain_callback_path_allocates_nothing() {
         "⭐ `gain` 拼写回调路径不得有任何 I/O"
     );
     assert!(nonzero > 0, "⭐ `gain` 拼写调制路必须真的出声（⛔ 防空转）");
+}
+
+/// 六大新增工作室插件（AmpCab+内置WAV IR、MultibandComp+外部侧链、DeEsser、
+/// MicroPitch、VocalRider、VocalShifter）同轨实时回调零分配判据 + MeterFrame 三段 GR 读数验证。
+fn six_studio_plugins_rt_callback_allocates_nothing() {
+    use support::{NoteSpec, two_track_project};
+    use yeban_engine::meter::MeterFrame;
+    use yeban_model::{
+        DeviceDefinition, DeviceKind, EntityId, ParameterValue, RoutingEdge, RoutingKind,
+    };
+
+    let (mut project, key_track, fx_track) = two_track_project(
+        &[NoteSpec::at(0, 1920, 36, 127)],
+        &[NoteSpec::at(0, 1920, 60, 110)],
+    );
+    project.tracks.get_mut(&key_track).unwrap().volume_db = 6.0;
+
+    let sc_id = EntityId::new();
+    project.routing_graph.edges.insert(
+        sc_id,
+        RoutingEdge {
+            id: sc_id,
+            source_node: key_track,
+            destination_node: fx_track,
+            kind: RoutingKind::Sidechain,
+            gain_db: Some(0.0),
+            source_lane: None,
+            dest_lane: None,
+        },
+    );
+
+    let make_dev = |name: &str, params: &[(&str, f32)], ir: Option<&str>| DeviceDefinition {
+        id: EntityId::new(),
+        name: name.to_owned(),
+        kind: DeviceKind::InternalEffect,
+        bypassed: false,
+        params: params
+            .iter()
+            .map(|(k, v)| ParameterValue {
+                name: (*k).to_owned(),
+                value: *v,
+                unit: None,
+            })
+            .collect(),
+        latency_samples: 0,
+        plugin: None,
+        ir_asset: ir.map(str::to_owned),
+    };
+
+    let fx_devices = &mut project.tracks.get_mut(&fx_track).unwrap().devices;
+    fx_devices.push(make_dev(
+        "Vocal Rider",
+        &[("vocal_rider_target_db", -14.0), ("vocal_rider_mix", 0.8)],
+        None,
+    ));
+    fx_devices.push(make_dev(
+        "De-Esser",
+        &[
+            ("deesser_freq_hz", 6500.0),
+            ("deesser_q", 1.8),
+            ("deesser_threshold_db", -24.0),
+        ],
+        None,
+    ));
+    fx_devices.push(make_dev(
+        "Multiband Comp",
+        &[
+            ("mb_low_thresh_db", -36.0),
+            ("mb_low_ratio", 10.0),
+            ("mb_attack_ms", 1.0),
+            ("mb_sc_low_only", 1.0),
+        ],
+        None,
+    ));
+    fx_devices.push(make_dev(
+        "Amp & Cab",
+        &[("amp_drive", 0.6), ("amp_mix", 0.5)],
+        Some("ir:cab-4x12-v30"),
+    ));
+    fx_devices.push(make_dev(
+        "MicroPitch",
+        &[("micropitch_cents", 9.0), ("micropitch_mix", 0.3)],
+        None,
+    ));
+    fx_devices.push(make_dev(
+        "Vocal Shifter",
+        &[
+            ("vocal_shifter_pitch_st", 12.0),
+            ("vocal_shifter_formant_st", 2.0),
+            ("vocal_shifter_mix", 0.35),
+        ],
+        None,
+    ));
+
+    let snapshot = EngineSnapshot::from_project(&project, 1).expect("六插件快照应成功");
+    let slot = SnapshotSlot::new(snapshot);
+    let (retire, _retire_queue) = retire_channel(64);
+    let (mut sender, receiver) = event_channel(64);
+    let (publisher, mut collector) = meter_channel(8192);
+    let mut runtime = EngineRuntime::new(&slot, retire, receiver, publisher);
+    let _ = sender.publish(&[EngineEvent::Transport {
+        command: TransportCommand::Play,
+    }]);
+
+    let mut out = vec![0.0f32; DEFAULT_BLOCK_FRAMES * 2];
+    runtime.process_quantum(&mut out, 1);
+
+    let mut nonzero = 0usize;
+    let reading = window(|| {
+        for _ in 0..16 {
+            out.fill(0.0);
+            runtime.process_quantum(&mut out, 1);
+            nonzero += out.iter().filter(|s| **s != 0.0).count();
+        }
+    });
+
+    println!(
+        "[studio-6fx] 回调窗口：allocations={} deallocations={} lock_blocking={} io_ops={} nonzero={}",
+        reading.quad.allocations,
+        reading.quad.deallocations,
+        reading.quad.lock_blocking,
+        reading.quad.io_ops,
+        nonzero
+    );
+    assert_eq!(reading.quad.allocations, 0, "六大插件实时回调不得有堆分配");
+    assert_eq!(
+        reading.quad.deallocations, 0,
+        "六大插件实时回调不得有堆释放"
+    );
+    assert_eq!(reading.quad.lock_blocking, 0, "六大插件实时回调不得等锁");
+    assert_eq!(reading.quad.io_ops, 0, "六大插件实时回调不得有 I/O");
+    assert!(nonzero > 0, "六大插件串联应产生非零音频输出");
+
+    let mut scratch = [MeterFrame::default(); 256];
+    let n = collector.drain_latest(&mut scratch);
+    let fx_frame = scratch[..n]
+        .iter()
+        .find(|f| f.node == fx_track)
+        .expect("MeterCollector 应收到 fx_track 的 MeterFrame");
+    assert!(
+        fx_frame.multiband_gr_db[0] < -0.5,
+        "MeterFrame 应携带实时 MultibandComp 低频段 GR 读数，实际 {:?}",
+        fx_frame.multiband_gr_db
+    );
 }

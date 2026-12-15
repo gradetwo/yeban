@@ -788,6 +788,19 @@ fn master_last(
 /// 在 `master_last` 顺序的槽表里以 O(log N) 零分配定位 `track` 的连续槽区间。
 /// 表尾可能有一段 `master` 槽（其 ID 未必大于前面），其余前缀按 `EntityId` 升序排列。
 #[inline]
+fn track_multiband_gr_db(
+    armed: &[(EntityId, bool)],
+    pool: &[MultibandComp],
+    track: EntityId,
+) -> [f32; 3] {
+    for (idx, &(id, is_armed)) in armed.iter().enumerate() {
+        if is_armed && id == track {
+            return pool[idx].band_gain_reduction_db();
+        }
+    }
+    [0.0; 3]
+}
+
 fn track_slot_range<T>(slice: &[(EntityId, T)], track: EntityId) -> core::ops::Range<usize> {
     let len = slice.len();
     if len == 0 {
@@ -2914,7 +2927,12 @@ fn render_branch(
                 &share.track_scratch[..frames]
             };
             if let Some(frame) = share.bank.measure(track, quantum, meter_source) {
-                share.scratch_meters[produced] = frame;
+                let mb_gr = track_multiband_gr_db(
+                    &share.armed_multibands[..*share.armed_multiband_slots],
+                    share.multiband_pool,
+                    track,
+                );
+                share.scratch_meters[produced] = frame.with_multiband_gr_db(mb_gr);
                 produced += 1;
             } else {
                 *share.meter_capacity_drops = share.meter_capacity_drops.wrapping_add(1);
@@ -3520,7 +3538,12 @@ fn render_branch(
                                 .bank
                                 .measure(*node, quantum, &share.reverb_scratch[0][..frames])
                         {
-                            share.scratch_meters[produced] = frame;
+                            let mb_gr = track_multiband_gr_db(
+                                &share.armed_multibands[..*share.armed_multiband_slots],
+                                share.multiband_pool,
+                                *node,
+                            );
+                            share.scratch_meters[produced] = frame.with_multiband_gr_db(mb_gr);
                             produced += 1;
                         } else {
                             *share.meter_capacity_drops =
@@ -3582,7 +3605,12 @@ fn render_branch(
                         &first[0][..frames],
                         &second[0][..frames],
                     );
-                    share.scratch_meters[produced] = frame;
+                    let mb_gr = track_multiband_gr_db(
+                        &share.armed_multibands[..*share.armed_multiband_slots],
+                        share.multiband_pool,
+                        *node,
+                    );
+                    share.scratch_meters[produced] = frame.with_multiband_gr_db(mb_gr);
                     produced += 1;
                 }
                 let uniform_edges = edges_share_one_shift(share.edge_pdc, node, routes);
@@ -8393,8 +8421,14 @@ impl EngineRuntime {
             *limiter_current_reduction = reduction;
 
             if produced < scratch_meters.len() {
-                scratch_meters[produced] =
-                    bank.measure_master_bus_stereo(master, quantum, block.left(), block.right());
+                let mb_gr = track_multiband_gr_db(
+                    &armed_multibands[..*armed_multiband_slots],
+                    multiband_pool,
+                    master,
+                );
+                scratch_meters[produced] = bank
+                    .measure_master_bus_stereo(master, quantum, block.left(), block.right())
+                    .with_multiband_gr_db(mb_gr);
                 produced += 1;
             } else {
                 *meter_capacity_drops = meter_capacity_drops.wrapping_add(1);
