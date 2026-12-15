@@ -1038,6 +1038,171 @@ impl ElementRegistry {
         let mut registry = Self::default();
         register_static_elements(&mut registry);
 
+        // T-FIX-2019737: 全量对账判据重建时发现的 26 个活 accessible-id
+        // 此前未登记 (lower_dock 轨/发送区、startup 步进键等), 在此补齐;
+        // 此后新增活 id 未登记会让
+        // slint_accessible_ids_and_registry_cover_each_other 变红。
+        for (id, kind, component, label) in [
+            (
+                "audio-output-silent-badge",
+                ElementKind::Text,
+                "app.slint",
+                "没有可用的音频输出设备 · 播放将静音",
+            ),
+            (
+                "toast-open-midi-settings-button",
+                ElementKind::Button,
+                "app.slint",
+                "打开 MIDI 设置",
+            ),
+            (
+                "macro-open-button",
+                ElementKind::Button,
+                "lower_dock.slint",
+                "宏面板",
+            ),
+            (
+                "send-strip",
+                ElementKind::Region,
+                "lower_dock.slint",
+                "发送与轨路由",
+            ),
+            (
+                "track-routing-panel",
+                ElementKind::Region,
+                "lower_dock.slint",
+                "轨与路由",
+            ),
+            (
+                "track-routing-count",
+                ElementKind::Text,
+                "lower_dock.slint",
+                "轨与路由计数",
+            ),
+            (
+                "master-bus-label",
+                ElementKind::Text,
+                "lower_dock.slint",
+                "主总线标签",
+            ),
+            (
+                "track-create-midi-button",
+                ElementKind::Button,
+                "lower_dock.slint",
+                "新建 MIDI 轨",
+            ),
+            (
+                "track-create-audio-button",
+                ElementKind::Button,
+                "lower_dock.slint",
+                "新建音频轨",
+            ),
+            (
+                "track-create-aux-button",
+                ElementKind::Button,
+                "lower_dock.slint",
+                "新建辅助返回轨",
+            ),
+            (
+                "track-delete-button",
+                ElementKind::Button,
+                "lower_dock.slint",
+                "删除展示轨",
+            ),
+            (
+                "track-delete-reason",
+                ElementKind::Text,
+                "lower_dock.slint",
+                "删除展示轨不可用原因",
+            ),
+            (
+                "send-count",
+                ElementKind::Text,
+                "lower_dock.slint",
+                "发送条数",
+            ),
+            (
+                "send-empty",
+                ElementKind::Text,
+                "lower_dock.slint",
+                "无发送",
+            ),
+            (
+                "send-create-button",
+                ElementKind::Button,
+                "lower_dock.slint",
+                "新建发送",
+            ),
+            (
+                "send-create-reason",
+                ElementKind::Text,
+                "lower_dock.slint",
+                "新建发送不可用原因",
+            ),
+            (
+                "sample-library-status",
+                ElementKind::Text,
+                "lower_dock.slint",
+                "采样库状态",
+            ),
+            (
+                "sample-library-download-button",
+                ElementKind::Button,
+                "lower_dock.slint",
+                "下载采样库",
+            ),
+            (
+                "drum-gen-download-samples-button",
+                ElementKind::Button,
+                "dialogs/drum_gen_dialog.slint",
+                "补装原声鼓采样库（约 443 MB）",
+            ),
+            (
+                "export-wav-advanced-toggle",
+                ElementKind::Switch,
+                "dialogs/export_wav_dialog.slint",
+                "高级：ADM 数据目录与测量",
+            ),
+            (
+                "startup-key-prev-button",
+                ElementKind::Button,
+                "dialogs/startup_chooser.slint",
+                "调号上一个",
+            ),
+            (
+                "startup-key-next-button",
+                ElementKind::Button,
+                "dialogs/startup_chooser.slint",
+                "调号下一个",
+            ),
+            (
+                "startup-time-num-prev-button",
+                ElementKind::Button,
+                "dialogs/startup_chooser.slint",
+                "拍号分子减小",
+            ),
+            (
+                "startup-time-num-next-button",
+                ElementKind::Button,
+                "dialogs/startup_chooser.slint",
+                "拍号分子增大",
+            ),
+            (
+                "startup-time-den-prev-button",
+                ElementKind::Button,
+                "dialogs/startup_chooser.slint",
+                "拍号分母减小",
+            ),
+            (
+                "startup-time-den-next-button",
+                ElementKind::Button,
+                "dialogs/startup_chooser.slint",
+                "拍号分母增大",
+            ),
+        ] {
+            registry.add(id, kind, component, label, false);
+        }
+
         for (id, label) in [
             ("marker-add", "添加标记"),
             ("marker-jump-prev", "上一个标记"),
@@ -3233,5 +3398,532 @@ mod t2019390_tests {
         let copies = body.find("toast-action-copies-details").unwrap();
         let locate = body.find("toast-locate-playhead").unwrap();
         assert!(copies < locate, "copies-details 必须排在 locate 兜底之前");
+    }
+
+    // ---- T-FIX-2019737: accessible-id 与注册表全量对账判据重建 ----
+    // 审计 R1741-3: 台账多处引用本判据名, 但活代码里不存在, 649 个
+    // accessible-id 无全量双向对账。以下判据按名重建, 台账引用恢复为真。
+
+    /// 死文件: 不参与对账 (登记见 docs/DEAD-SLINT-FILES.md, 其
+    /// accessible-id 不计入覆盖, 该文件已明示)。
+    const DEAD_SLINT_FILES: [&str; 2] = ["transport.slint", "module_actions.slint"];
+
+    /// 静态重名豁免 (具名 + 理由, 封闭名单; 新增重名不在名单内即红):
+    /// - console-tab-rail / console-maximize-button /
+    ///   cancel-open-project-button / mixer-master-meter:
+    ///   console_tabs.slint 与 mixer_console.slint 只经 app.slint 的
+    ///   `if false` ConsoleTabs 死实例化可达 (审计 R1685-3), 活实例在
+    ///   lower_dock.slint, 两侧永不同时存在。
+    /// - arrangement-track-rename-input: 左侧轨头
+    ///   (if !track-headers-on-right) 与右侧轨头
+    ///   (if track-headers-on-right) 互斥, 永不同时存在。
+    const STATIC_DUPLICATE_EXEMPT: [&str; 5] = [
+        "console-tab-rail",
+        "console-maximize-button",
+        "cancel-open-project-button",
+        "mixer-master-meter",
+        "arrangement-track-rename-input",
+    ];
+
+    /// 模板重名豁免 (具名 + 理由, 封闭名单):
+    /// - device-{}-* / send-{}-* / track-{}-channel-strip 等调音台族:
+    ///   device_rack.slint / mixer_console.slint 同上只经 if false
+    ///   死实例化可达, 活实例在 lower_dock.slint。
+    /// - track-{}-header / mute / solo / arm / folder-toggle:
+    ///   arrangement.slint 左/右轨头互斥 (同上)。
+    /// - startup-row{} 族 / template-row-{}: 同一 rows 列表的互斥
+    ///   分类视图与行形态 (category / 搜索态互斥), 永不同屏。
+    const TEMPLATE_DUPLICATE_EXEMPT: [&str; 26] = [
+        "device-{}-bypass-switch",
+        "device-{}-card",
+        "device-{}-move-down",
+        "device-{}-move-up",
+        "device-{}-recognised",
+        "device-{}-remove-button",
+        "device-{}-unrecognised",
+        "send-{}-gain-slider",
+        "send-{}-gain-value",
+        "send-{}-remove-button",
+        "send-{}-row",
+        "track-{}-channel-strip",
+        "track-{}-meter",
+        "track-{}-mixer-mute-button",
+        "track-{}-mixer-solo-button",
+        "track-{}-pan",
+        "track-{}-trim",
+        "track-{}-header",
+        "track-{}-mute-button",
+        "track-{}-solo-button",
+        "track-{}-arm-button",
+        "track-{}-folder-toggle",
+        "startup-row-{}",
+        "startup-row-details-{}",
+        "startup-row-details-panel-{}",
+        "template-row-{}",
+    ];
+
+    /// 活模板未登记豁免 (具名 + 理由, 封闭名单): 这些族的实例来自
+    /// 运行时列表 (插件扫描 / 预设库 / MIDI 端口 / 提案队列等),
+    /// 不在投影注册表 (ElementRegistry::from_view) 的分母内;
+    /// 新增此类族必须在此具名登记理由, 否则判据变红。
+    /// "{}" 是 row-id 转发属性本身 (调用点字面量另行对账);
+    /// "{}piano-roll-velocity-number" / "{}velocity-{}-bar" 的前缀
+    /// 是 velocity-a11y-prefix (活实例为空串, legacy- 只在死实例化)。
+    const TEMPLATE_UNREGISTERED_EXEMPT: [&str; 24] = [
+        "{}",
+        "{}piano-roll-velocity-number",
+        "{}velocity-{}-bar",
+        "ara-session-row-{}",
+        "drum-pattern-step-number-{}",
+        "drum-step-{}-{}",
+        "marker-list-row-{}",
+        "midi-input-port-{}",
+        "midi-learn-binding-{}",
+        "midi-output-port-{}",
+        "musical-pr-proposal-{}-item",
+        "musical-pr-proposal-{}-ops",
+        "plugin-row-{}",
+        "plugin-toggle-{}",
+        "preset-apply-{}",
+        "preset-delete-{}",
+        "preset-pick-{}",
+        "preset-preview-{}",
+        "preset-rename-{}",
+        "sfz-report-audition-{}",
+        "sfz-report-bind-{}",
+        "sfz-report-open-sample-folder-{}",
+        "sfz-report-repair-sample-{}",
+        "sound-library-doctor-result{}",
+    ];
+
+    fn pattern_matches(pattern: &str, value: &str) -> bool {
+        let mut rest = value;
+        let mut segments = pattern.split("{}").peekable();
+        let first = segments.next().unwrap_or("");
+        if !rest.starts_with(first) {
+            return false;
+        }
+        rest = &rest[first.len()..];
+        while let Some(segment) = segments.next() {
+            if segments.peek().is_none() {
+                return rest.ends_with(segment);
+            }
+            match rest.find(segment) {
+                Some(at) => rest = &rest[at + segment.len()..],
+                None => return false,
+            }
+        }
+        true
+    }
+
+    fn normalize_pattern(pattern: &str) -> String {
+        let mut out = pattern.to_string();
+        while out.contains("{}{}") {
+            out = out.replace("{}{}", "{}");
+        }
+        out
+    }
+
+    /// 解析 accessible-id 表达式: 字面段保留, 非字面段折成 {}。
+    /// 纯字面返回静态 id; 含拼接返回模板。
+    fn parse_id_expr(expr: &str) -> Option<String> {
+        let mut out = String::new();
+        let mut chars = expr.chars().peekable();
+        let mut depth = 0i32;
+        let mut token = String::new();
+        let mut flush = |token: &mut String, out: &mut String| {
+            let t = token.trim();
+            if !t.is_empty() {
+                out.push_str("{}");
+            }
+            token.clear();
+        };
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => {
+                    flush(&mut token, &mut out);
+                    let mut lit = String::new();
+                    for c2 in chars.by_ref() {
+                        if c2 == '"' {
+                            break;
+                        }
+                        lit.push(c2);
+                    }
+                    out.push_str(&lit);
+                }
+                '(' => {
+                    depth += 1;
+                    token.push(c);
+                }
+                ')' => {
+                    depth -= 1;
+                    token.push(c);
+                }
+                '+' if depth == 0 => flush(&mut token, &mut out),
+                _ => token.push(c),
+            }
+        }
+        flush(&mut token, &mut out);
+        let out = normalize_pattern(out.trim());
+        if out.is_empty() { None } else { Some(out) }
+    }
+
+    struct SlintIds {
+        statics: std::collections::BTreeMap<String, Vec<String>>,
+        templates: std::collections::BTreeMap<String, Vec<String>>,
+    }
+
+    fn collect_slint_ids() -> SlintIds {
+        let ui_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+        let mut ids = SlintIds {
+            statics: Default::default(),
+            templates: Default::default(),
+        };
+        for file in super::SLINT_MANIFEST {
+            if DEAD_SLINT_FILES.contains(&file) {
+                continue;
+            }
+            let path = ui_dir.join(file);
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+            for (index, line) in text.lines().enumerate() {
+                for key in ["accessible-id:", "a11y-id:", "row-id:"] {
+                    let Some(at) = line.find(key) else { continue };
+                    // 属性声明行 (in property <string> a11y-id: "") 不是实例。
+                    if line.contains("property") {
+                        continue;
+                    }
+                    let expr = line[at + key.len()..].trim().trim_end_matches(';');
+                    let location = format!("{file}:{}", index + 1);
+                    if expr.contains('?') {
+                        // 三元表达式: 每个字面分支都是一个静态 id。
+                        for part in expr.split('"').skip(1).step_by(2) {
+                            if !part.is_empty() {
+                                ids.statics
+                                    .entry(part.to_string())
+                                    .or_default()
+                                    .push(location.clone());
+                            }
+                        }
+                    } else if let Some(parsed) = parse_id_expr(expr) {
+                        if parsed.contains("{}") {
+                            ids.templates.entry(parsed).or_default().push(location);
+                        } else {
+                            ids.statics.entry(parsed).or_default().push(location);
+                        }
+                    }
+                }
+            }
+        }
+        ids
+    }
+
+    fn registry_templates() -> std::collections::BTreeSet<String> {
+        let mut out = std::collections::BTreeSet::new();
+        for source in [include_str!("elements.rs"), include_str!("automation.rs")] {
+            for chunk in source.split("format!(\"").skip(1) {
+                let Some(end) = chunk.find('"') else { continue };
+                let raw = &chunk[..end];
+                if !raw.contains('{') {
+                    continue;
+                }
+                let mut pattern = String::new();
+                let mut rest = raw;
+                while let Some(open) = rest.find('{') {
+                    pattern.push_str(&rest[..open]);
+                    pattern.push_str("{}");
+                    match rest[open..].find('}') {
+                        Some(close) => rest = &rest[open + close + 1..],
+                        None => {
+                            rest = "";
+                            break;
+                        }
+                    }
+                }
+                pattern.push_str(rest);
+                let pattern = normalize_pattern(&pattern);
+                // 只收 id 形状的模板: 小写开头、仅 [a-z0-9-{}]、
+                // 至少两段 '-' (cc-{} / macro-{} / send-{} 是
+                // automation target_key 片段, 不是元素 id 模板)。
+                if pattern
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_lowercase())
+                    && pattern
+                        .chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-{}".contains(c))
+                    && pattern.matches('-').count() >= 2
+                {
+                    out.insert(pattern);
+                }
+            }
+        }
+        out
+    }
+
+    /// 全量双向对账: 活 .slint 的 accessible-id (含 a11y-id / row-id
+    /// 转发字面量) 与 ElementRegistry 互相覆盖; 活文件内静态与模板
+    /// 重名必须在具名豁免名单内。新增未登记 id / 新增重名即红。
+    #[test]
+    fn slint_accessible_ids_and_registry_cover_each_other() {
+        let slint = collect_slint_ids();
+        let registry = ElementRegistry::demo();
+        let reg_templates = registry_templates();
+        let mut problems: Vec<String> = Vec::new();
+
+        for (id, locations) in &slint.statics {
+            if locations.len() > 1 && !STATIC_DUPLICATE_EXEMPT.contains(&id.as_str()) {
+                problems.push(format!("duplicate static id {id} at {locations:?}"));
+            }
+            let covered =
+                registry.contains(id) || reg_templates.iter().any(|p| pattern_matches(p, id));
+            if !covered {
+                problems.push(format!("unregistered static id {id} at {locations:?}"));
+            }
+        }
+        for (pattern, locations) in &slint.templates {
+            if locations.len() > 1 && !TEMPLATE_DUPLICATE_EXEMPT.contains(&pattern.as_str()) {
+                problems.push(format!("duplicate template {pattern} at {locations:?}"));
+            }
+            let covered = reg_templates.contains(pattern)
+                || registry.ids().any(|id| pattern_matches(pattern, id))
+                || TEMPLATE_UNREGISTERED_EXEMPT.contains(&pattern.as_str());
+            if !covered {
+                problems.push(format!("unregistered template {pattern} at {locations:?}"));
+            }
+        }
+        for meta in registry.iter() {
+            if meta.known_absent {
+                continue;
+            }
+            let covered = slint.statics.contains_key(&meta.id)
+                || slint
+                    .templates
+                    .keys()
+                    .any(|p| p != "{}" && pattern_matches(p, &meta.id));
+            if !covered {
+                problems.push(format!(
+                    "registry id {} ({}) has no live accessible-id",
+                    meta.id, meta.component
+                ));
+            }
+        }
+        for pattern in &reg_templates {
+            // velocity-{}-bar: slint 侧带 velocity-a11y-prefix 前缀
+            // (活实例为空串), 见 TEMPLATE_UNREGISTERED_EXEMPT 说明。
+            if pattern == "velocity-{}-bar" {
+                continue;
+            }
+            let covered = slint.templates.contains_key(pattern)
+                || slint.statics.keys().any(|id| pattern_matches(pattern, id));
+            if !covered {
+                problems.push(format!(
+                    "registry template {pattern} has no live accessible-id"
+                ));
+            }
+        }
+        assert!(
+            problems.is_empty(),
+            "accessible-id / registry reconciliation failed ({}):\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+    }
+
+    #[test]
+    fn console_tab_buttons_cover_every_declared_tab() {
+        let registry = ElementRegistry::demo();
+        for tab in super::CONSOLE_TABS {
+            let id = format!("tab-{}-button", tab.name);
+            let meta = registry
+                .get(&id)
+                .unwrap_or_else(|| panic!("registry missing {id}"));
+            assert_eq!(meta.kind, ElementKind::Tab, "{id}");
+            assert_eq!(meta.label, tab.label, "{id}");
+        }
+    }
+
+    #[test]
+    fn iteration_order_is_sorted_and_stable() {
+        let registry = ElementRegistry::demo();
+        let ids: Vec<&str> = registry.ids().collect();
+        let mut sorted = ids.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(ids, sorted, "registry ids must iterate sorted, unique");
+        let again: Vec<String> = ElementRegistry::demo().ids().map(str::to_string).collect();
+        assert_eq!(
+            ids.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+            again,
+            "iteration order must be stable across builds"
+        );
+    }
+
+    #[test]
+    fn component_paths_point_at_real_slint_files() {
+        let registry = ElementRegistry::demo();
+        for meta in registry.iter() {
+            assert!(
+                super::SLINT_MANIFEST.contains(&meta.component),
+                "{} component {} not in SLINT_MANIFEST",
+                meta.id,
+                meta.component
+            );
+        }
+    }
+
+    #[test]
+    fn slint_manifest_matches_adr_0001_d2() {
+        let ui_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ui");
+        let mut found: Vec<String> = Vec::new();
+        let mut stack = vec![ui_dir.clone()];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).expect("read ui dir") {
+                let path = entry.expect("ui entry").path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().is_some_and(|e| e == "slint") {
+                    found.push(
+                        path.strip_prefix(&ui_dir)
+                            .expect("under ui")
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                    );
+                }
+            }
+        }
+        found.sort();
+        let mut manifest: Vec<&str> = super::SLINT_MANIFEST.to_vec();
+        manifest.sort_unstable();
+        assert_eq!(found, manifest, "SLINT_MANIFEST must equal ui/ tree");
+    }
+
+    #[test]
+    fn track_color_swatches_carry_the_projected_hex() {
+        let view = crate::bridge::ViewState::demo();
+        let registry = ElementRegistry::from_view(&view);
+        for (index, track) in view.tracks.iter().enumerate() {
+            let id = format!("track-{index}-color-swatch");
+            let meta = registry
+                .get(&id)
+                .unwrap_or_else(|| panic!("registry missing {id}"));
+            assert!(
+                meta.label.contains(&track.color_hex),
+                "{id} label {:?} must carry projected hex {}",
+                meta.label,
+                track.color_hex
+            );
+        }
+    }
+
+    #[test]
+    fn per_track_semantic_families_are_complete() {
+        let view = crate::bridge::ViewState::demo();
+        let registry = ElementRegistry::from_view(&view);
+        for index in 0..view.tracks.len() {
+            for family in [
+                "header",
+                "mute-button",
+                "solo-button",
+                "arm-button",
+                "color-swatch",
+                "channel-strip",
+                "mixer-color-swatch",
+            ] {
+                let id = format!("track-{index}-{family}");
+                assert!(registry.contains(&id), "registry missing {id}");
+            }
+        }
+    }
+
+    #[test]
+    fn model_driven_families_scope_is_exact() {
+        let view = crate::bridge::ViewState::demo();
+        let registry = ElementRegistry::from_view(&view);
+        for id in registry.ids() {
+            if let Some(rest) = id.strip_prefix("track-") {
+                if let Some((index, _)) = rest.split_once('-') {
+                    if let Ok(index) = index.parse::<usize>() {
+                        assert!(
+                            index < view.tracks.len(),
+                            "{id} outside projected track scope {}",
+                            view.tracks.len()
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn registry_follows_the_projected_project() {
+        let view = crate::bridge::ViewState::demo();
+        let full = ElementRegistry::from_view(&view);
+        let mut trimmed = view.clone();
+        trimmed.tracks.pop();
+        let smaller = ElementRegistry::from_view(&trimmed);
+        assert!(
+            smaller.len() < full.len(),
+            "removing a projected track must shrink the registry"
+        );
+        let last = view.tracks.len() - 1;
+        assert!(full.contains(&format!("track-{last}-header")));
+        assert!(!smaller.contains(&format!("track-{last}-header")));
+    }
+
+    #[test]
+    fn registry_carries_one_element_per_lane() {
+        let view = crate::bridge::ViewState::demo();
+        let registry = ElementRegistry::from_view(&view);
+        let lanes = registry
+            .ids()
+            .filter(|id| id.contains("-automation-") && id.ends_with("-lane"))
+            .count();
+        assert_eq!(lanes, view.automation_lanes.len());
+        for lane in &view.automation_lanes {
+            assert!(
+                registry.contains(&lane.element_id),
+                "registry missing lane {}",
+                lane.element_id
+            );
+        }
+    }
+
+    #[test]
+    fn lane_count_follows_the_project() {
+        let mut view = crate::bridge::ViewState::demo();
+        let before = ElementRegistry::from_view(&view)
+            .ids()
+            .filter(|id| id.contains("-automation-") && id.ends_with("-lane"))
+            .count();
+        view.automation_lanes.clear();
+        let after = ElementRegistry::from_view(&view)
+            .ids()
+            .filter(|id| id.contains("-automation-") && id.ends_with("-lane"))
+            .count();
+        assert_eq!(after, 0);
+        assert!(before > 0, "demo view must carry automation lanes");
+    }
+
+    #[test]
+    fn lane_element_ids_match_the_slint_template() {
+        let arrangement = include_str!("../ui/arrangement.slint");
+        assert!(
+            arrangement.contains(
+                "\"track-\" + root.automation-lane-track-indexes[lane_index] \
+                 + \"-automation-\" + root.automation-lane-target-keys[lane_index] + \"-lane\""
+            ),
+            "arrangement.slint must build lane ids from the track/automation template"
+        );
+        let view = crate::bridge::ViewState::demo();
+        for lane in &view.automation_lanes {
+            assert_eq!(
+                lane.element_id,
+                format!(
+                    "track-{}-automation-{}-lane",
+                    lane.track_index, lane.target_key
+                )
+            );
+        }
     }
 }

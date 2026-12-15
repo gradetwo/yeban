@@ -35,7 +35,7 @@
   \item \textbf{ADM 数据目录}：选 BW64 时填写一个目录，里面至少放 \texttt{axml} / \texttt{bxml} / \texttt{sxml} / \texttt{chna} 之一（文件名即块名；缺的块不写，一个都没有或目录不存在会被响亮拒绝）；选 WAV 时留空。格式由五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）决定，不由该目录是否为空推断。
 \end{itemize}
 
-输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀，但必须同时点对应格式按钮：后缀须与格式按钮一致，不一致在写入任何字节前响亮拒绝，程序不替你改名，也不把一种容器字节写进另一种后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 能成功导出到 WAV、BW64、FLAC 与 OGG；44.1/48 kHz 全部格式可；采样率选择器不按格式过滤，不支持组合导出时以 \texttt{SampleRateMismatch} 拒绝、不写文件；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} 六种格式。 界面里的声道选择（\texttt{1} 单声道 / \texttt{2} 立体声）适用于全部导出容器（WAV / BW64 / FLAC / MP3 / OGG），不是 OGG 专属。
+输出文件的后缀还可选择无损压缩与有损编码：除 WAV 外支持 \texttt{.flac}（16 位与 24 位无损 PCM）、\texttt{.mp3}（MPEG-1/2 Layer III，CBR 192 kbps）和 \texttt{.ogg}（Ogg Vorbis，quality 4.0）。对话框另有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）；窄窗口下也可从走带栏溢出菜单直接呼出导出音频与导出分轨\index{分轨导出 (stems export)}。导出对话框里格式必须与 ADM 数据目录一致：WAV 要求目录留空，BW64 要求填写，不一致会在写入任何字节前响亮拒绝。命令行没有 ADM 入口，\texttt{.bw64} 写出不带 ADM 块的 BS.2088；MCP 的 \texttt{adm} 可省略，省略时 \texttt{bw64} 同样不带 ADM 块写出，回执的 \texttt{admNote} 明说未写。只改后缀不会切换到 BW64；浏览仍默认生成 \texttt{.wav}，\texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 可在路径栏手工改后缀，但必须同时点对应格式按钮：后缀须与格式按钮一致，不一致在写入任何字节前响亮拒绝，程序不替你改名，也不把一种容器字节写进另一种后缀。TPDF 抖动\index{TPDF 抖动 (dithering)}适用于 16/24 位整型 PCM（仅 WAV/BW64；FLAC 为 16/24 位无抖动量化）；88.2/96/192 kHz 能成功导出到 WAV、BW64、FLAC 与 OGG；44.1/48 kHz 全部格式可；采样率选择器不按格式过滤，不支持组合导出时以 \texttt{SampleRateMismatch} 拒绝、不写文件；MP3 只接受 MPEG 的九种采样率，且不做重采样。MCP 的 \texttt{yeban\_render\_master} 接受 \texttt{wav}、\texttt{rf64}、\texttt{bw64}、\texttt{mp3}、\texttt{ogg}、\texttt{flac} 六种格式。 界面里的声道选择（\texttt{1} 单声道 / \texttt{2} 立体声）适用于全部导出容器（WAV / BW64 / FLAC / MP3 / OGG），不是 OGG 专属。
 
 这两个有损参数固定不可调：MP3 码率 192 kbps 与 OGG quality 4.0 是产品缺省，GUI、CLI 与 MCP 都没有对应开关。
 
@@ -56,13 +56,7 @@
 \subsection{格式、位深与抖动}
 
 \begin{itemize}
-  \item \textbf{格式/容器}：对话框有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）。WAV
-        要求 ADM 数据目录留空，BW64 要求填写；不一致会在写入任何字节前
-        响亮拒绝。后缀必须与所按的格式按钮严格一致：选 WAV 就写 \texttt{.wav} / \texttt{.wave}，
-        其余格式各用自己的后缀；不一致会在写入任何字节前响亮拒绝，后缀不会替你换容器，
-        只改后缀也不会选 BW64。
-
-  \item \textbf{格式/容器}：对话框有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）。WAV 要求 ADM 数据目录留空，BW64 要求填写；不一致会在写入任何字节前响亮拒绝。容器只由格式按钮决定：输出路径后缀必须与按钮一致，不一致时以 \texttt{container-suffix-mismatch} 在渲染前响亮拒绝、一个字节都不落，程序不会自动改后缀，也不会自动切换按钮；只有路径没写扩展名时才由所选格式补上规范后缀。在路径栏手工把后缀改成 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 时，还必须点对应格式按钮，否则会被拒绝；\texttt{.rf64} 没有对应按钮，任何情况下都被拒绝。
+  \item \textbf{格式/容器}：对话框有五个显式格式按钮（WAV / BW64 / FLAC / MP3 / OGG）。对话框里 WAV 要求 ADM 数据目录留空，BW64 要求填写；不一致会在写入任何字节前响亮拒绝。容器只由格式按钮决定：输出路径后缀必须与按钮一致（WAV 写 \texttt{.wav} / \texttt{.wave}），不一致时以 \texttt{container-suffix-mismatch} 在渲染前响亮拒绝、一个字节都不落，程序不会自动改后缀，也不会自动切换按钮；只有路径没写扩展名时才由所选格式补上规范后缀。在路径栏手工把后缀改成 \texttt{.flac} / \texttt{.mp3} / \texttt{.ogg} 时，还必须点对应格式按钮，否则会被拒绝；\texttt{.rf64} 没有对应按钮，任何情况下都被拒绝。
   \item \textbf{位深}：可选 \texttt{16} / \texttt{24} / \texttt{32f}，默认
         跟随当前工程位深（无工程打开时为 24 位）。裸写 \texttt{32} 会被拒绝：32 位在本产品只有浮点一种
         容器，\texttt{32f} 才是无歧义写法。FLAC 只接受 \texttt{16} / \texttt{24}；\texttt{32f} 请选 WAV 或 BW64，不要把 \texttt{32f} 与 FLAC 组合。

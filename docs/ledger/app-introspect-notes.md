@@ -220,7 +220,7 @@ rustc --edition 2024 --crate-type rlib --crate-name yeban_app \
 | e | `overlap_area` 恒返回 0 | **红 1 条**（`overlap_area_handles_the_boundaries`） |
 | f | 把"被动态区盖掉 ≥10% 就跳过"放宽成"有任何交集就跳过" | **红 1 条**（`regression_target_follows_d23`：最大的候选被误跳过） |
 | g | 删掉"动态区不得当候选"的检查 | **红 1 条**（`regression_target_never_picks_a_dynamic_region`） |
-| h | 把清单里的 `scene-launch-column-header` 改成 `scene-launch-column-head` | **红 1 条**（`every_listed_id_exists_in_the_registry`）—— 这正是本线真的犯过的一次手滑 |
+| h | 把清单里的 `scene-launch-column-header` 改成 `scene-launch-column-head` | **红 1 条**（`（原引判据名已删除：活代码无此判据，T-FIX-2019737 对账；现由 slint_accessible_ids_and_registry_cover_each_other 全量对账）`）—— 这正是本线真的犯过的一次手滑 |
 | i | `ink_stats` 恒返回 `(0, None, 0)` | **红 2 条**（合成用例 + 真实截图对账） |
 | j | `inset_rect` 原样返回（不收边） | **红 1 条**（`inset_rect_handles_degenerate_inputs`） |
 | k | `INK_CHANNEL_TOLERANCE` 改成 255（什么都算不上墨迹） | **红 2 条**（同 i） |

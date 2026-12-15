@@ -16,6 +16,17 @@
 > `ui/workspace/session_view.slint` **不在死文件清单内**：T-FIX-223（`66b4eaa11`）已由 `app.slint:15`
 > `import { SessionView } from "workspace/session_view.slint";` 正式接回活树，引用它的文档不算错。
 
+## 一之二、accessible-id 覆盖口径（T-FIX-2019737）
+
+`ui/transport.slint`（16 个 accessible-id）与 `ui/module_actions.slint`
+（10 个 accessible-id）仍写着 accessible-id 标注，但文件不在活树中，
+这些标注**不计入** accessible-id 覆盖：全量对账判据
+`elements::tests::slint_accessible_ids_and_registry_cover_each_other`
+显式排除这两个死文件（具名名单 `DEAD_SLINT_FILES`）。同理，
+`app.slint` 的 `if false` ConsoleTabs 死实例化子树
+（console_tabs / mixer_console / device_rack）与 lower_dock 活实例的
+同名 id 走该判据的具名重名豁免名单，不构成活树重名。
+
 ## 二、替换表（只用于文档与注释；⛔ 不要在死文件本体上改代码）
 
 ```

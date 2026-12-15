@@ -152,6 +152,10 @@ gate_docs() {
   # + 3 个 #[path] 判据包装）逐条登记，且每条都做机检（包装链里必须有 #[test] / [[test]]
   # 段仍写 harness=false）；新增未登记文件或例外变了性质 ⇒ 红。
   run "test-criteria-presence" python3 scripts/gates/check_test_criteria_presence.py
+  # a11y/注册表判据名引用存在性（T-FIX-2019737）：23 个曾被台账引用而
+  # 活代码不存在的判据名，12 个已按名重建（删判据即红），11 个已删除
+  # 台账引用（复活引用即红）。范围只限这 23 个名字。
+  run "a11y-criterion-refs" python3 scripts/gates/check_a11y_criterion_refs.py
   # UI 空心判据门禁（T-FIX-2006116）：行为判据名义下的源码 contains 空壳
   # （只读仓库源码再 `.contains`、无运行时信号）—— 新增/加厚即红；债务台账
   # `scripts/guards/ui_shell_criteria_baseline.json` 逐文件登记数量，只许降不许升。

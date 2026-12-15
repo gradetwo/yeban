@@ -222,13 +222,13 @@ harness 在 `/Users/crow/work/music/.app-mixer-harness/`（**仓库之外**，�
 
 **本机为"不能编译的那一半"补的三条文本层判据**（都真跑，都能变红）：
 
-1. `elements::forwarded_mixer_properties_exist_in_the_target_components`：
+1. `elements::（原引判据名已删除：活代码无此判据，T-FIX-2019737 对账）`：
    `app.slint → ConsoleTabs → MixerConsole` 的 22 个注入属性**双向**逐一对应
    （少一个 = 某一级转发断了；多一个 = 死属性）。注入 4 的同族会让它红。
-2. `elements::host_setters_match_the_declared_slint_properties`：
+2. `elements::（原引判据名已删除：活代码无此判据，T-FIX-2019737 对账）`：
    `host.rs` 里每一个 `ui.set_x_y(...)` 都能在 `MainWindow` 找到 `x-y`，
    且 `track-*`/`master-*` 每个声明都被某个 setter 写过。
-3. `elements::mixer_console_is_driven_by_the_projection_and_the_meter_arrays`：
+3. `elements::（原引判据名已删除：活代码无此判据，T-FIX-2019737 对账）`：
    混音台必须包含 `for track_name[track_index] in root.track-names` 与 8 处投影/电平下标，
    且**非注释行**里不许再出现 `for track_index in 6` / `db-labels` / `FADER_LEVELS` / `0.72`。
 
@@ -242,7 +242,7 @@ harness 在 `/Users/crow/work/music/.app-mixer-harness/`（**仓库之外**，�
 | 1 | **电平显示硬编码常量** | `meters::display_dbfs` 无条件返回 `"0.0"` | `meters::{the_display_floor_is_the_engine_floor, nan_frames_never_render_as_nan, snapshot_joins_frames_by_identity_not_by_index, strip_count_and_names_follow_the_projected_project, adopt_resets_the_board_so_a_new_engine_starts_silent}`（**5 红**，64 passed / 5 failed） |
 | 2 | **"取最新"改成队列顺序取** | `MeterRuntime::poll` 用 `collector.tick` + 只喂前 1 条 | `meters::{poll_uses_the_drain_latest_semantics_not_the_fifo_one, a_small_scratch_still_drains_the_backlog, snapshot_joins_frames_by_identity_not_by_index}`（**3 红**） |
 | 3 | **按队列顺序取第一条**（不按身份对齐） | `snapshot` 里的 `find` 恒返回 `held.first()` | `meters::snapshot_joins_frames_by_identity_not_by_index`（**1 红**） |
-| 4 | **界面不再消费电平数组** | `mixer_console.slint` 的电平柱改成 `100px * 0.5` | `elements::mixer_console_is_driven_by_the_projection_and_the_meter_arrays`（**1 红**） |
+| 4 | **界面不再消费电平数组** | `mixer_console.slint` 的电平柱改成 `100px * 0.5` | `elements::（原引判据名已删除：活代码无此判据，T-FIX-2019737 对账）`（**1 红**） |
 | 5 | **注册表漏登记**（双向契约破裂） | 删掉 `track-{i}-mixer-mute-button` 的注册表条目 | `elements::{slint_accessible_ids_and_registry_cover_each_other, model_driven_families_scope_is_exact}`（**2 红**） |
 | 6 | **管理动作不再如实报告** | `service::attach_admin_report` 把回执丢掉 | `service::admin_reports_are_attached_and_absent_when_the_surface_has_none`（**1 红**） |
 | 7 | **`view` 白名单被撤掉** | `methods::VIEW.allowed = None` | `service::switch_main_view_rejects_a_view_name_outside_the_whitelist`（**1 红**） |
