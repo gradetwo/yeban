@@ -556,13 +556,13 @@ mod mpe_live_tests {
         let mut mpe = MpePumpState::default();
         let mut first = VecSource([ev(0xD2, 96, 0)].into_iter().collect());
         let mut seen: Vec<EngineEvent> = Vec::new();
-        pump_once_with(&mut first, track, &mut mpe, |batch| {
+        let _ = pump_once_with(&mut first, track, &mut mpe, |batch| {
             seen.extend_from_slice(batch);
             batch.len()
         });
         // 第二批：通道 2 弯音到最大值（14 位 16383）。
         let mut second = VecSource([ev(0xE2, 0x7F, 0x7F)].into_iter().collect());
-        pump_once_with(&mut second, track, &mut mpe, |batch| {
+        let _ = pump_once_with(&mut second, track, &mut mpe, |batch| {
             seen.extend_from_slice(batch);
             batch.len()
         });
