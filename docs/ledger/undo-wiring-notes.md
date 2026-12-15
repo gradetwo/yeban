@@ -32,7 +32,7 @@ MCP 侧是工具 `yeban_undo` / `yeban_redo`，UI 侧是 `Cmd+Z` / `Cmd+Shift+Z`
 | UI | 界面 → 会话的**唯一入口** | `crates/yeban-app/src/undo.rs:920`（`UndoPort::perform`） |
 | UI | 键盘链（策略表 → 动作 → 工程回退） | `crates/yeban-app/src/undo.rs:183`（`perform_key`）、`crates/yeban-app/src/undo.rs:163`（`dispatch_key`） |
 | UI | Slint 接线（两条回调 + 显示态注入） | `crates/yeban-app/src/host.rs:40478`（`wire_undo`）、`crates/yeban-app/src/host.rs:40354`（`apply_undo`） |
-| UI | `main.rs` 里的调用点 | `crates/yeban-app/src/main.rs:536` / `crates/yeban-app/src/main.rs:543`（建会话，`open_undo_session` 两分支）、`crates/yeban-app/src/main.rs:1540`（`wire_undo`）、`crates/yeban-app/src/main.rs:574` / `crates/yeban-app/src/main.rs:1623`（`apply_undo`） |
+| UI | `main.rs` 里的调用点 | `crates/yeban-app/src/main.rs:493` / `crates/yeban-app/src/main.rs:500`（建会话，`open_undo_session` 两分支）、`crates/yeban-app/src/main.rs:1233`（`wire_undo`）、`crates/yeban-app/src/main.rs:512` / `crates/yeban-app/src/main.rs:1278`（`apply_undo`） |
 | UI | 语义元素登记 | `crates/yeban-app/src/elements.rs:3943`（`undo-tree-undo-button`） |
 | 判据 | MCP 侧端到端 | `crates/yeban-mcp/tests/undo_wiring.rs`（18 条） |
 | 判据 | UI 侧端到端 | `crates/yeban-app/tests/undo_wiring_ui.rs`（10 条） |
