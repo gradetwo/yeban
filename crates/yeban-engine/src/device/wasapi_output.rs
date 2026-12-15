@@ -63,6 +63,11 @@ const BUFFER_DURATION: i64 = 200_000;
 const IDLE_TICK: Duration = Duration::from_millis(2);
 
 /// 一条 WASAPI 报错（HRESULT + 可读消息）。
+///
+/// 刻意不用 thiserror derive（T-FIX-2019691 混用点处置）：本类型私有、
+/// 只实现 `Display` 而不实现 `Error`（出口统一转 `cpal::Error`），derive
+/// 会新增 `Error` impl 改变类型面；且本模块仅 Windows 编译，derive 形态
+/// 无法在本机验证。错误类型约定见 `docs/DEV_WORKFLOW.md`。
 #[derive(Clone, Debug)]
 struct WasapiError {
     code: u32,

@@ -54,14 +54,16 @@ pub fn lock_path(path: &Path) -> PathBuf {
 }
 
 /// 建议锁的失败分类。
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum LockError {
     /// 锁已被**别的活着的持有者**占用（内核仲裁，含跨进程与同进程另一个 fd）。
+    #[error("文件建议锁已被其它持有者占用")]
     WouldBlock {
         /// 加锁前读到的锁文件快照（可能是"读不到"）。
         snapshot: LockFileSnapshot,
     },
     /// 本平台没有实现建议锁 ⇒ 显式失败，**绝不静默放过**。
+    #[error("平台 `{os}` 没有实现 OS 建议锁 ({spec_id})；为避免静默放任并发写, 拒绝打开")]
     UnsupportedPlatform {
         /// `std::env::consts::OS`。
         os: &'static str,
@@ -69,29 +71,8 @@ pub enum LockError {
         spec_id: &'static str,
     },
     /// 真实的 I/O 失败（权限、磁盘、坏 fd……）。
-    Io(std::io::Error),
-}
-
-impl std::fmt::Display for LockError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::WouldBlock { .. } => write!(f, "文件建议锁已被其它持有者占用"),
-            Self::UnsupportedPlatform { os, spec_id } => write!(
-                f,
-                "平台 `{os}` 没有实现 OS 建议锁 ({spec_id})；为避免静默放任并发写, 拒绝打开"
-            ),
-            Self::Io(error) => write!(f, "文件建议锁系统调用失败: {error}"),
-        }
-    }
-}
-
-impl std::error::Error for LockError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Io(error) => Some(error),
-            Self::WouldBlock { .. } | Self::UnsupportedPlatform { .. } => None,
-        }
-    }
+    #[error("文件建议锁系统调用失败: {0}")]
+    Io(#[source] std::io::Error),
 }
 
 /// 锁文件在**某一次尝试加锁之前**的可读快照（`ARCH-SEC-001` 第 4 条）。
@@ -738,4 +719,35 @@ pub fn read_metadata(project_path: &Path) -> (String, Option<LockMetadata>) {
 #[must_use]
 pub fn read_snapshot(project_path: &Path) -> LockFileSnapshot {
     LockFileSnapshot::read(&lock_path(project_path))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error as _;
+
+    use super::{LockError, LockFileSnapshot};
+
+    #[test]
+    fn lock_error_text_and_source_are_pinned() {
+        let blocked = LockError::WouldBlock {
+            snapshot: LockFileSnapshot::unreadable(),
+        };
+        assert_eq!(blocked.to_string(), "文件建议锁已被其它持有者占用");
+        assert!(blocked.source().is_none());
+        let unsupported = LockError::UnsupportedPlatform {
+            os: "plan9",
+            spec_id: "ARCH-SEC-001",
+        };
+        assert_eq!(
+            unsupported.to_string(),
+            "平台 `plan9` 没有实现 OS 建议锁 (ARCH-SEC-001)；为避免静默放任并发写, 拒绝打开"
+        );
+        assert!(unsupported.source().is_none());
+        let io = LockError::Io(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "denied",
+        ));
+        assert_eq!(io.to_string(), "文件建议锁系统调用失败: denied");
+        assert!(io.source().is_some());
+    }
 }

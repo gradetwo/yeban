@@ -3458,20 +3458,77 @@ pub fn catalog() -> Value {
         .clone()
 }
 
+/// [`tools_list`] 的参数校验失败分类（文案与原 String 错误逐字一致）。
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ToolsListError {
+    /// `params` 不是对象。
+    #[error("tools/list 的 params 必须是对象")]
+    ParamsNotObject,
+    /// `name` 不是字符串。
+    #[error("tools/list 的 name 必须是字符串")]
+    NameNotString,
+    /// `cursor` 不是字符串。
+    #[error("tools/list 的 cursor 必须是字符串")]
+    CursorNotString,
+    /// `pageSize` 不是正整数。
+    #[error("tools/list 的 pageSize 必须是正整数")]
+    PageSizeNotPositiveInt,
+    /// `pageSize` 超出平台整数范围。
+    #[error("tools/list 的 pageSize 超出平台整数范围")]
+    PageSizeOutOfPlatformRange,
+    /// `pageSize` 不在 `1..=TOOL_COUNT`。
+    #[error("tools/list 的 pageSize 必须在 1..={count}（实际 {size}）", count = TOOL_COUNT)]
+    PageSizeOutOfBounds {
+        /// 传入的页大小。
+        size: usize,
+    },
+    /// 不认识的参数名。
+    #[error("tools/list 不认识参数 `{other}`（只认 name / cursor / pageSize）")]
+    UnknownParam {
+        /// 传入的参数名。
+        other: String,
+    },
+    /// `name` 与分页参数同传。
+    #[error("tools/list 的 name 与 cursor/pageSize 不可同传：按名拉取时不要给分页参数")]
+    NameWithPagination,
+    /// 按名拉取的工具名未知。
+    #[error("tools/list 未知工具名 `{name}`（共 {count} 个工具）", count = TOOL_COUNT)]
+    UnknownToolName {
+        /// 传入的工具名。
+        name: String,
+    },
+    /// 分页游标形状非法。
+    #[error("tools/list 的 cursor 非法：`{cursor}`（{reason}）")]
+    InvalidCursor {
+        /// 传入的游标原文。
+        cursor: String,
+        /// 非法原因。
+        reason: &'static str,
+    },
+    /// 分页游标越界或不在页边界。
+    #[error("tools/list 的 cursor 越界或不在页边界：`{cursor}`（共 {count} 个工具，每页 {page_size} 条）", count = TOOL_COUNT)]
+    CursorOutOfBounds {
+        /// 传入的游标原文。
+        cursor: String,
+        /// 本次页大小。
+        page_size: usize,
+    },
+}
+
 /// `tools/list` 的缺省全集、显式分页与按名拉取（T-FIX-832 / T-FIX-1738）。
-pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
+pub fn tools_list(params: Option<&Value>) -> Result<Value, ToolsListError> {
     let mut name: Option<&str> = None;
     let mut cursor: Option<&str> = None;
     let mut page_size: Option<usize> = None;
     if let Some(params) = params {
         let Value::Object(map) = params else {
-            return Err("tools/list 的 params 必须是对象".to_owned());
+            return Err(ToolsListError::ParamsNotObject);
         };
         for (key, value) in map {
             match key.as_str() {
                 "name" => {
                     let Some(text) = value.as_str() else {
-                        return Err("tools/list 的 name 必须是字符串".to_owned());
+                        return Err(ToolsListError::NameNotString);
                     };
                     name = Some(text);
                 }
@@ -3480,7 +3537,7 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
                         continue;
                     }
                     let Some(text) = value.as_str() else {
-                        return Err("tools/list 的 cursor 必须是字符串".to_owned());
+                        return Err(ToolsListError::CursorNotString);
                     };
                     cursor = Some(text);
                 }
@@ -3489,29 +3546,25 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
                         continue;
                     }
                     let Some(size) = value.as_u64() else {
-                        return Err("tools/list 的 pageSize 必须是正整数".to_owned());
+                        return Err(ToolsListError::PageSizeNotPositiveInt);
                     };
                     let size = usize::try_from(size)
-                        .map_err(|_| "tools/list 的 pageSize 超出平台整数范围".to_owned())?;
+                        .map_err(|_| ToolsListError::PageSizeOutOfPlatformRange)?;
                     if size == 0 || size > TOOL_COUNT {
-                        return Err(format!(
-                            "tools/list 的 pageSize 必须在 1..={TOOL_COUNT}（实际 {size}）"
-                        ));
+                        return Err(ToolsListError::PageSizeOutOfBounds { size });
                     }
                     page_size = Some(size);
                 }
                 other => {
-                    return Err(format!(
-                        "tools/list 不认识参数 `{other}`（只认 name / cursor / pageSize）"
-                    ));
+                    return Err(ToolsListError::UnknownParam {
+                        other: other.to_owned(),
+                    });
                 }
             }
         }
     }
     if name.is_some() && (cursor.is_some() || page_size.is_some()) {
-        return Err(
-            "tools/list 的 name 与 cursor/pageSize 不可同传：按名拉取时不要给分页参数".to_owned(),
-        );
+        return Err(ToolsListError::NameWithPagination);
     }
     let tools = catalog()["tools"]
         .as_array()
@@ -3519,9 +3572,9 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
         .clone();
     if let Some(name) = name {
         let Some(descriptor) = tools.iter().find(|tool| tool["name"] == name) else {
-            return Err(format!(
-                "tools/list 未知工具名 `{name}`（共 {TOOL_COUNT} 个工具）"
-            ));
+            return Err(ToolsListError::UnknownToolName {
+                name: name.to_owned(),
+            });
         };
         let mut result = Map::new();
         result.insert("tools".to_owned(), Value::Array(vec![descriptor.clone()]));
@@ -3554,19 +3607,22 @@ pub fn tools_list(params: Option<&Value>) -> Result<Value, String> {
 }
 
 /// 解析 `tools/list` 的分页游标（T-FIX-832）：只接受服务端发出的 `nextCursor`
-fn parse_tools_list_cursor(cursor: &str, page_size: usize) -> Result<usize, String> {
+fn parse_tools_list_cursor(cursor: &str, page_size: usize) -> Result<usize, ToolsListError> {
     let Some(rest) = cursor.strip_prefix(TOOLS_LIST_CURSOR_PREFIX) else {
-        return Err(format!(
-            "tools/list 的 cursor 非法：`{cursor}`（应为服务端发出的 nextCursor）"
-        ));
+        return Err(ToolsListError::InvalidCursor {
+            cursor: cursor.to_owned(),
+            reason: "应为服务端发出的 nextCursor",
+        });
     };
-    let offset: usize = rest
-        .parse()
-        .map_err(|_| format!("tools/list 的 cursor 非法：`{cursor}`（偏移必须是十进制整数）"))?;
+    let offset: usize = rest.parse().map_err(|_| ToolsListError::InvalidCursor {
+        cursor: cursor.to_owned(),
+        reason: "偏移必须是十进制整数",
+    })?;
     if offset >= TOOL_COUNT || !offset.is_multiple_of(page_size) {
-        return Err(format!(
-            "tools/list 的 cursor 越界或不在页边界：`{cursor}`（共 {TOOL_COUNT} 个工具，每页 {page_size} 条）"
-        ));
+        return Err(ToolsListError::CursorOutOfBounds {
+            cursor: cursor.to_owned(),
+            page_size,
+        });
     }
     Ok(offset)
 }
@@ -4171,5 +4227,53 @@ mod tests {
             tools_declaring(ErrorCode::DiskFull).contains(&"yeban_close_project"),
             "F-04: close_project must declare DiskFull"
         );
+    }
+}
+
+#[cfg(test)]
+mod tools_list_error_tests {
+    use serde_json::json;
+
+    use super::{TOOL_COUNT, ToolsListError, tools_list};
+
+    #[test]
+    fn tools_list_error_text_is_pinned() {
+        let cases = [
+            (json!([]), "tools/list 的 params 必须是对象"),
+            (json!({"name": 1}), "tools/list 的 name 必须是字符串"),
+            (json!({"cursor": 1}), "tools/list 的 cursor 必须是字符串"),
+            (
+                json!({"pageSize": "x"}),
+                "tools/list 的 pageSize 必须是正整数",
+            ),
+            (
+                json!({"pageSize": 0}),
+                &format!("tools/list 的 pageSize 必须在 1..={TOOL_COUNT}（实际 0）"),
+            ),
+            (
+                json!({"bogus": 1}),
+                "tools/list 不认识参数 `bogus`（只认 name / cursor / pageSize）",
+            ),
+            (
+                json!({"name": "yeban_query", "cursor": "x"}),
+                "tools/list 的 name 与 cursor/pageSize 不可同传：按名拉取时不要给分页参数",
+            ),
+            (
+                json!({"name": "nope"}),
+                &format!("tools/list 未知工具名 `nope`（共 {TOOL_COUNT} 个工具）"),
+            ),
+            (
+                json!({"cursor": "bogus"}),
+                "tools/list 的 cursor 非法：`bogus`（应为服务端发出的 nextCursor）",
+            ),
+        ];
+        for (params, expected) in cases {
+            let error = tools_list(Some(&params)).unwrap_err();
+            assert_eq!(error.to_string(), expected);
+        }
+        assert!(matches!(
+            tools_list(Some(&json!([]))).unwrap_err(),
+            ToolsListError::ParamsNotObject
+        ));
     }
 }

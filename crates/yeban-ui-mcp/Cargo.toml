@@ -34,7 +34,7 @@ yeban-mcp = { workspace = true }
 yeban-ui-test-port = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-thiserror = { workspace = true }
+thiserror.workspace = true
 
 [dev-dependencies]
 # 为什么同一个包既是 dependency 又是 dev-dependency:

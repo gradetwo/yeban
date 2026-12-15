@@ -464,7 +464,7 @@ impl Dispatcher {
                 match tools::tools_list(request.params.as_ref()) {
                     Ok(result) => (200, Ok(result)),
                     Err(detail) => {
-                        let error = ErrorObject::invalid_params(detail);
+                        let error = ErrorObject::invalid_params(detail.to_string());
                         (http_status_for(&error), Err(error))
                     }
                 }

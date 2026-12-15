@@ -35,6 +35,12 @@ impl fmt::Display for BeatFileFormat {
 }
 
 /// 导入规划的响亮错误（任何错误都意味着工程未被修改）。
+///
+/// 刻意手写 `Display`/`Error` 而不用 thiserror derive（T-FIX-2019691
+/// 混用点处置）：三个变体带公开字段 `source: String`（源文件显示名），
+/// thiserror 无条件把名为 `source` 的字段当作错误源（无 opt-out），
+/// derive 必然编译失败；改字段名是公开 API 破坏，不为 derive 而改。
+/// 错误类型约定见 `docs/DEV_WORKFLOW.md`。
 #[derive(Clone, Debug, PartialEq)]
 pub enum BeatImportError {
     /// 文件不存在或读不出来。

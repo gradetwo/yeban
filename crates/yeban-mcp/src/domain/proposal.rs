@@ -302,31 +302,71 @@ pub fn proposals_segment(
     serde_json::to_vec(&envelope).map(Some)
 }
 
+/// [`restore_proposals`] 的失败分类（文案与原 String 错误逐字一致）。
+#[derive(Debug, thiserror::Error)]
+pub enum RestoreProposalsError {
+    /// 提案段字节不是合法 JSON。
+    #[error("`proposals.json` 不是合法的提案段 JSON: {0}")]
+    InvalidJson(#[source] serde_json::Error),
+    /// 提案段模式版本不被识别。
+    #[error("`proposals.json` 的版本 {found} 不被识别（期望 {expected}），拒绝猜测性恢复")]
+    UnknownVersion {
+        /// 段里写明的版本。
+        found: u32,
+        /// 本构建识别的版本。
+        expected: u32,
+    },
+    /// 段里混入非未合并状态的提案记录。
+    #[error(
+        "`proposals.json` 里出现了非未合并状态的提案记录（{id}: status={status}），与段的口径不符"
+    )]
+    NonOpenStatus {
+        /// 提案身份。
+        id: EntityId,
+        /// 记录里写明的状态字符串。
+        status: String,
+    },
+    /// 段里有不认识的提案类别。
+    #[error("`proposals.json` 里有不认识的提案类别 `{kind}`（规范值: {canonical}）")]
+    UnknownKind {
+        /// 记录里写明的类别。
+        kind: String,
+        /// 规范类别清单（` / ` 连接）。
+        canonical: String,
+    },
+    /// 段里提案身份重复。
+    #[error("`proposals.json` 里提案身份重复: {id}")]
+    DuplicateId {
+        /// 重复的提案身份。
+        id: EntityId,
+    },
+}
+
 /// 从容器提案段字节恢复未合并提案集（打开工程的落点）。
-pub fn restore_proposals(bytes: &[u8]) -> Result<BTreeMap<EntityId, Proposal>, String> {
-    let parsed: PersistedProposals = serde_json::from_slice(bytes)
-        .map_err(|error| format!("`proposals.json` 不是合法的提案段 JSON: {error}"))?;
+pub fn restore_proposals(
+    bytes: &[u8],
+) -> Result<BTreeMap<EntityId, Proposal>, RestoreProposalsError> {
+    let parsed: PersistedProposals =
+        serde_json::from_slice(bytes).map_err(RestoreProposalsError::InvalidJson)?;
     if parsed.version != PROPOSALS_SEGMENT_VERSION {
-        return Err(format!(
-            "`proposals.json` 的版本 {} 不被识别（期望 {}），拒绝猜测性恢复",
-            parsed.version, PROPOSALS_SEGMENT_VERSION
-        ));
+        return Err(RestoreProposalsError::UnknownVersion {
+            found: parsed.version,
+            expected: PROPOSALS_SEGMENT_VERSION,
+        });
     }
     let mut restored = BTreeMap::new();
     for record in parsed.proposals {
         if record.status != ProposalStatus::Open.as_str() {
-            return Err(format!(
-                "`proposals.json` 里出现了非未合并状态的提案记录（{}: status={}），与段的口径不符",
-                record.id, record.status
-            ));
+            return Err(RestoreProposalsError::NonOpenStatus {
+                id: record.id,
+                status: record.status,
+            });
         }
-        let kind: &'static str = canonical_kind(&record.kind).ok_or_else(|| {
-            format!(
-                "`proposals.json` 里有不认识的提案类别 `{}`（规范值: {}）",
-                record.kind,
-                PROPOSAL_KINDS.join(" / ")
-            )
-        })?;
+        let kind: &'static str =
+            canonical_kind(&record.kind).ok_or_else(|| RestoreProposalsError::UnknownKind {
+                kind: record.kind.clone(),
+                canonical: PROPOSAL_KINDS.join(" / "),
+            })?;
         let proposal = Proposal {
             id: record.id,
             branch: record.branch,
@@ -343,8 +383,33 @@ pub fn restore_proposals(bytes: &[u8]) -> Result<BTreeMap<EntityId, Proposal>, S
             resolution: None,
         };
         if restored.insert(proposal.id, proposal).is_some() {
-            return Err(format!("`proposals.json` 里提案身份重复: {}", record.id));
+            return Err(RestoreProposalsError::DuplicateId { id: record.id });
         }
     }
     Ok(restored)
+}
+
+#[cfg(test)]
+mod restore_error_tests {
+    use std::error::Error as _;
+
+    use super::{RestoreProposalsError, restore_proposals};
+
+    #[test]
+    fn restore_proposals_error_text_is_pinned() {
+        let invalid = restore_proposals(b"{").unwrap_err();
+        assert!(matches!(invalid, RestoreProposalsError::InvalidJson(_)));
+        assert!(
+            invalid
+                .to_string()
+                .starts_with("`proposals.json` 不是合法的提案段 JSON: ")
+        );
+        assert!(invalid.source().is_some());
+        let version = restore_proposals(br#"{"version":99,"proposals":[]}"#).unwrap_err();
+        assert_eq!(
+            version.to_string(),
+            "`proposals.json` 的版本 99 不被识别（期望 1），拒绝猜测性恢复"
+        );
+        assert!(version.source().is_none());
+    }
 }
