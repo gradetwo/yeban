@@ -2910,15 +2910,22 @@ pub type PresetListHook = std::sync::Arc<dyn Fn() + Send + Sync>;
 pub(super) static PRESET_LIST_HOOK: std::sync::Mutex<Option<PresetListHook>> =
     std::sync::Mutex::new(None);
 
+/// 锁毒化恢复（与 T-FIX-2019653 同款）：持锁线程 panic 后毒化锁仍可取回
+/// 内部值继续用，不把一次 panic 放大成后续每次访问都 panic（T-FIX-2019682 F3）。
+#[cfg(feature = "in-process-mcp")]
+fn lock_recovering<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// 安装/清除清单线程接缝（测试用；⛔ 生产路径不调用）。
 #[cfg(feature = "in-process-mcp")]
 pub fn set_preset_list_hook(hook: Option<PresetListHook>) {
-    *PRESET_LIST_HOOK.lock().expect("预制清单接缝锁") = hook;
+    *lock_recovering(&PRESET_LIST_HOOK) = hook;
 }
 
 #[cfg(feature = "in-process-mcp")]
 pub(super) fn preset_list_hook() -> Option<PresetListHook> {
-    PRESET_LIST_HOOK.lock().expect("预制清单接缝锁").clone()
+    lock_recovering(&PRESET_LIST_HOOK).clone()
 }
 
 /// **原生预设库的 GUI 接线（T-FIX-77）**。
@@ -10143,5 +10150,32 @@ mod t2016583_tests {
                 "{lang:?} 不得回退到中文"
             );
         }
+    }
+}
+
+/// T-FIX-2019682 F3：锁毒化后恢复取回内部值，不 panic。
+#[cfg(all(test, feature = "in-process-mcp"))]
+mod lock_recovering_tests {
+    use super::lock_recovering;
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn poisoned_lock_recovers_inner_value() {
+        let mutex = Arc::new(Mutex::new(41_u32));
+        let poisoner = Arc::clone(&mutex);
+        let joined = std::thread::spawn(move || {
+            let mut guard = poisoner.lock().expect("first lock");
+            *guard += 1;
+            panic!("poison the lock on purpose");
+        })
+        .join();
+        assert!(joined.is_err(), "poisoner thread must panic");
+        assert!(
+            mutex.is_poisoned(),
+            "lock must be poisoned for this criterion"
+        );
+        assert_eq!(*lock_recovering(&mutex), 42);
+        *lock_recovering(&mutex) = 7;
+        assert_eq!(*lock_recovering(&mutex), 7);
     }
 }

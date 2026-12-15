@@ -251,6 +251,34 @@ fn windows_common_dir(sub: &str) -> Option<PathBuf> {
     root.map(|path| path.join(sub))
 }
 
+/// 隔离探针结果 → 描述符。`None` 表示探针在扫描中途变得不可用
+/// （文件被删 / spawn 失败：权限、资源耗尽），降级为带 `error` 的描述符，
+/// 与探针超时 / 崩溃的 `Some(error)` 形态一致，绝不 panic（T-FIX-2019682 F1）。
+fn descriptor_from_probe(
+    path: String,
+    result: Option<crate::probe::ProbeScanResult>,
+) -> PluginDescriptor {
+    match result {
+        Some(result) => PluginDescriptor {
+            path,
+            vendor: result.vendor,
+            classes: result.classes,
+            error: result.error,
+            ara: result.ara,
+        },
+        None => PluginDescriptor {
+            path,
+            vendor: String::new(),
+            classes: Vec::new(),
+            error: Some(
+                "插件探测子进程不可用（探针文件被删或无法启动），本次扫描未隔离验证该插件"
+                    .to_owned(),
+            ),
+            ara: None,
+        },
+    }
+}
+
 impl Host {
     /// 环境变量 `YEBAN_VST3_PATHS` 列出的目录（空串项跳过）。
     #[must_use]
@@ -485,15 +513,10 @@ impl Host {
                 continue;
             }
             if isolated {
-                let result = crate::probe::spawn_scan(&candidate, crate::probe::probe_timeout())
-                    .expect("isolated 已确认探针可用");
-                out.push(PluginDescriptor {
-                    path: path_string,
-                    vendor: result.vendor,
-                    classes: result.classes,
-                    error: result.error,
-                    ara: result.ara,
-                });
+                // 循环前 lookup 成功不保证此刻仍可 spawn（探针被删 / 资源耗尽）：
+                // None 降级为带 error 的描述符，不 panic（T-FIX-2019682 F1）。
+                let result = crate::probe::spawn_scan(&candidate, crate::probe::probe_timeout());
+                out.push(descriptor_from_probe(path_string, result));
                 continue;
             }
             match Vst3Module::load(&path_string) {
@@ -1165,5 +1188,17 @@ mod tests {
     fn common_files_root_none_when_all_missing() {
         let get = lookup_of(&[]);
         assert_eq!(windows_common_files_root(&get), None);
+    }
+
+    /// T-FIX-2019682 F1：探针中途不可用（`None`）降级为带 error 的描述符，不 panic。
+    #[test]
+    fn probe_unavailable_degrades_to_error_descriptor() {
+        let descriptor = descriptor_from_probe("/plugins/Gone.vst3".to_owned(), None);
+        assert_eq!(descriptor.path, "/plugins/Gone.vst3");
+        assert!(descriptor.vendor.is_empty());
+        assert!(descriptor.classes.is_empty());
+        assert!(descriptor.ara.is_none());
+        let error = descriptor.error.expect("降级描述符必须带 error");
+        assert!(error.contains("探测子进程不可用"), "{error}");
     }
 }

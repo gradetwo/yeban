@@ -688,7 +688,11 @@ pub(crate) fn session_dispatcher_with_proposals(
     assets: impl IntoIterator<Item = (AssetHash, Vec<u8>)>,
     proposals: Option<&[u8]>,
 ) -> Result<Dispatcher, MountError> {
-    let token = BearerToken::generate().token;
+    // 熵源失败走 MountError 回报，不 panic（T-FIX-2019682 F5；generate 的
+    // fail-closed expect 只留给无错误通道的构造器）。
+    let token = BearerToken::try_generate()
+        .map_err(|error| MountError::Domain(format!("会话令牌生成失败: {error}")))?
+        .token;
     let mut dispatcher = Dispatcher::new(token, ScopeSet::all(), RunMode::Production);
     let asset_map: BTreeMap<AssetHash, Vec<u8>> = assets.into_iter().collect();
     let provider_assets = Arc::new(asset_map.clone());

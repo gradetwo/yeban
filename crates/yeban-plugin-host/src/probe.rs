@@ -288,13 +288,24 @@ pub fn spawn_scan(path: &Path, timeout: Duration) -> Option<ProbeScanResult> {
             return None;
         }
     };
-    let mut child = std::process::Command::new(bin)
+    let mut child = match std::process::Command::new(&bin)
         .arg("scan")
         .arg(path)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .spawn()
-        .ok()?;
+    {
+        Ok(child) => child,
+        Err(error) => {
+            // lookup 成功后仍可能 spawn 失败（文件被删 / 权限 / 资源耗尽）：
+            // 响亮告警并回 None，调用方降级为带 error 的描述符（T-FIX-2019682 F1）。
+            eprintln!(
+                "PLUGIN-PROBE state=spawn-failed bin={} error={error}",
+                bin.display()
+            );
+            return None;
+        }
+    };
     let deadline = Instant::now() + timeout;
     loop {
         match child.try_wait() {

@@ -6680,6 +6680,19 @@ pub struct AraBindCallbackProbe {
     pub(super) previous: Option<Rc<RefCell<PluginPanelState>>>,
 }
 
+/// 通道发送的降级形态：接收端已 drop 时只记诊断日志并回 `false`，绝不 panic
+/// （T-FIX-2019682 F2）。成功回 `true`。
+#[cfg(debug_assertions)]
+fn send_or_log<T>(tx: &std::sync::mpsc::Sender<T>, message: T, what: &str) -> bool {
+    match tx.send(message) {
+        Ok(()) => true,
+        Err(_) => {
+            eprintln!("yeban: {what} 通道接收端已关闭，消息丢弃（诊断）");
+            false
+        }
+    }
+}
+
 #[cfg(debug_assertions)]
 impl AraBindCallbackProbe {
     /// Install a pending bind in the current UI thread.
@@ -6709,12 +6722,15 @@ impl AraBindCallbackProbe {
 
     /// Queue a worker failure for the real drain callback.
     pub fn fail(&self, error: &str) {
-        self.tx
-            .send(AraBindMessage::Failed {
+        // 接收端可能已随面板状态被替换 / 释放：只记诊断，不 panic（T-FIX-2019682 F2）。
+        send_or_log(
+            &self.tx,
+            AraBindMessage::Failed {
                 generation: self.state.borrow().generation,
                 error: error.to_owned(),
-            })
-            .expect("probe receiver must be installed before a worker failure");
+            },
+            "ara-bind-failure",
+        );
     }
 }
 
@@ -7875,5 +7891,20 @@ mod close_request_tests {
             close_request_action(true, true),
             CloseRequestAction::KeepShown
         );
+    }
+}
+
+/// T-FIX-2019682 F2：对端 drop 后发送只记诊断，不 panic。
+#[cfg(all(test, debug_assertions))]
+mod send_or_log_tests {
+    use super::send_or_log;
+
+    #[test]
+    fn send_after_receiver_drop_is_diagnostic_not_panic() {
+        let (tx, rx) = std::sync::mpsc::channel::<u32>();
+        assert!(send_or_log(&tx, 1, "test-channel"));
+        assert_eq!(rx.recv().expect("first message delivered"), 1);
+        drop(rx);
+        assert!(!send_or_log(&tx, 2, "test-channel"));
     }
 }
