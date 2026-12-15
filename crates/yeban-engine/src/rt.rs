@@ -4486,12 +4486,21 @@ impl EngineRuntime {
             .map(|_| DeEsser::new(armed_reverb_sample_rate as f32))
             .collect::<Vec<_>>()
             .into_boxed_slice();
+        let max_pool_sr = armed_reverb_sample_rate.max(192_000) as f32;
         let vocal_rider_pool = (0..INSERT_SLOTS)
-            .map(|_| VocalRider::new(armed_reverb_sample_rate as f32))
+            .map(|_| {
+                let mut rider = VocalRider::new(max_pool_sr);
+                rider.set_sample_rate(armed_reverb_sample_rate as f32);
+                rider
+            })
             .collect::<Vec<_>>()
             .into_boxed_slice();
         let vocal_shifter_pool = (0..INSERT_SLOTS)
-            .map(|_| VocalShifter::new(armed_reverb_sample_rate as f32))
+            .map(|_| {
+                let mut shifter = VocalShifter::new(max_pool_sr);
+                shifter.set_sample_rate(armed_reverb_sample_rate as f32);
+                shifter
+            })
             .collect::<Vec<_>>()
             .into_boxed_slice();
         let mut gate_pool: Vec<NoiseGate> = Vec::with_capacity(INSERT_SLOTS);
@@ -4628,11 +4637,19 @@ impl EngineRuntime {
             .collect::<Vec<_>>()
             .into_boxed_slice();
         let lane_vocal_rider_pool = (0..LANE_INSERT_SLOTS)
-            .map(|_| VocalRider::new(armed_reverb_sample_rate as f32))
+            .map(|_| {
+                let mut rider = VocalRider::new(max_pool_sr);
+                rider.set_sample_rate(armed_reverb_sample_rate as f32);
+                rider
+            })
             .collect::<Vec<_>>()
             .into_boxed_slice();
         let lane_vocal_shifter_pool = (0..LANE_INSERT_SLOTS)
-            .map(|_| VocalShifter::new(armed_reverb_sample_rate as f32))
+            .map(|_| {
+                let mut shifter = VocalShifter::new(max_pool_sr);
+                shifter.set_sample_rate(armed_reverb_sample_rate as f32);
+                shifter
+            })
             .collect::<Vec<_>>()
             .into_boxed_slice();
         let mut lane_gate_pool: Vec<NoiseGate> = Vec::with_capacity(LANE_INSERT_SLOTS);
@@ -7856,7 +7873,13 @@ impl EngineRuntime {
                                 insert.limiter().len(),
                                 insert.transient().len(),
                                 insert.crusher().len(),
+                                insert.comb().len(),
                                 insert.noise().len(),
+                                insert.amp_cab().len(),
+                                insert.multiband_comp().len(),
+                                insert.deesser().len(),
+                                insert.vocal_rider().len(),
+                                insert.vocal_shifter().len(),
                             ] {
                                 if n > 1 {
                                     *insert_lane_multi_device_drops =

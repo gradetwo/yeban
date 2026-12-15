@@ -181,6 +181,15 @@ impl DeEsser {
         self.params
     }
 
+    /// 当前齿音增益衰减量（dB，`<= 0.0`），供仪表与测试观测。
+    #[must_use]
+    pub fn gain_reduction_db(&self) -> f32 {
+        if !self.params.is_active() || self.gain_smooth >= 0.9999 {
+            return 0.0;
+        }
+        (20.0 * libm::log10f(self.gain_smooth.clamp(1.0e-6, 1.0))).min(0.0)
+    }
+
     /// 清空滤波与包络状态。
     pub fn reset(&mut self) {
         self.det_bp.reset();
