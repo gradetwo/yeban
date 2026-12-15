@@ -1197,6 +1197,24 @@ const SAMPLE_DELAY: EffectGroup = EffectGroup {
             default: 0.0,
             doc: "极性反转开关（非零即真；缺省 0 = 不反转）",
         },
+        EffectParam {
+            name: "sample_delay_frac",
+            aliases: &["delay_frac"],
+            unit: "samples",
+            min: 0.0,
+            max: 0.9999,
+            default: 0.0,
+            doc: "亚采样小数延迟（0..1 sample 线性插值，覆盖非整采样毫秒微偏移）",
+        },
+        EffectParam {
+            name: "sample_delay_cyclic",
+            aliases: &["delay_cyclic"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            doc: "循环移位模式：0 = 标准延迟线，1 = 块内循环 roll（对齐 np.roll 语义）",
+        },
     ],
 };
 

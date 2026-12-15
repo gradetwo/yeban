@@ -128,9 +128,9 @@ const MOD_FIELDS: [yeban_dsp::device_param::ModulationField; 6] = {
     ]
 };
 
-const SAMPLE_DELAY_FIELDS: [yeban_dsp::device_param::SampleDelayField; 2] = {
+const SAMPLE_DELAY_FIELDS: [yeban_dsp::device_param::SampleDelayField; 4] = {
     use yeban_dsp::device_param::SampleDelayField as F;
-    [F::Samples, F::Invert]
+    [F::Samples, F::Invert, F::FracSamples, F::Cyclic]
 };
 
 const TAPE_FIELDS: [yeban_dsp::device_param::TapeField; 10] = {

@@ -1,11 +1,12 @@
 //! 领域实现层：十个 Intent 工具的**真实执行** [MCP-TOOL-001..010, ROAD-M4-003/004]。
 
 pub mod ara;
+pub mod audio_analysis;
 pub mod automation;
 pub mod automation_audit;
 pub mod cleanup_assets;
 pub mod compare_snapshots;
-pub mod diagnostics;
+mod diagnostics;
 pub mod embed_samples;
 pub mod engine_state;
 pub mod error;
@@ -6126,8 +6127,40 @@ fn plan_list_proposals(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> 
 }
 
 /// `yeban_import_audio` [ADR-0001 **D46** 第 3 类能力]。
-fn plan_export_diagnostics(_domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
-    let export = diagnostics::plan(&call.arguments, _domain.active_path())?;
+fn plan_export_diagnostics(domain: &Domain, call: &ToolCall) -> Result<Plan, Fault> {
+    if arg_bool(call, "preflight", false) {
+        let project = require_active(domain)?;
+        let assets = domain.asset_snapshot();
+        let report = audio_analysis::run_preflight(project, domain.active_path(), &assets);
+        return Ok(Plan::Query { data: report });
+    }
+    if let Some(audio_path) = arg_str(call, "analyzeAudioPath") {
+        let analysis = audio_analysis::analyze_audio_file(Path::new(audio_path), None)?;
+        return Ok(Plan::Query {
+            data: analysis.to_value(),
+        });
+    }
+    if let Some(target_path) = arg_str(call, "compareMasterPath") {
+        let Some(ref_path) = arg_str(call, "referenceAudioPath") else {
+            return Err(Fault::invalid_param_msg(
+                "`compareMasterPath` 必须与 `referenceAudioPath` 同给",
+            ));
+        };
+        let suggest_peq = arg_bool(call, "suggestPeq", true);
+        let data = audio_analysis::compare_master_files(
+            Path::new(target_path),
+            Path::new(ref_path),
+            suggest_peq,
+        )?;
+        return Ok(Plan::Query { data });
+    }
+    if let Some(ref_dir) = arg_str(call, "matchReferenceDir") {
+        let project = require_active(domain)?;
+        let dry_run = arg_bool(call, "dryRun", true);
+        let data = audio_analysis::match_reference_directory(project, Path::new(ref_dir), dry_run)?;
+        return Ok(Plan::Query { data });
+    }
+    let export = diagnostics::plan(&call.arguments, domain.active_path())?;
     Ok(Plan::Diagnostics {
         export: Box::new(export),
     })

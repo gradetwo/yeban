@@ -30,26 +30,67 @@ pub fn samples_to_millis(samples: usize, sample_rate: u32) -> f32 {
 /// 采样延迟参数。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SampleDelayParams {
-    /// 延迟量（采样点），`0..=MAX_SAMPLE_DELAY_SAMPLES`；超出由 `process` 钳制。
+    /// 延迟量（整数采样点），`0..=MAX_SAMPLE_DELAY_SAMPLES`；超出由 `process` 钳制。
     pub delay_samples: usize,
     /// 极性反转：输出取反。
     pub invert: bool,
+    /// REQ-13：亚采样小数延迟（Q16 定点，`0..=65535` 对应 `0.0..1.0` sample 线性插值）。
+    pub delay_frac_q16: u16,
+    /// REQ-13：循环移位模式（`true` = 块内 `np.roll` 语义；`false` = 标准延迟线）。
+    pub cyclic: bool,
 }
 
 impl SampleDelayParams {
-    /// 默认：零延迟、不反转（直通）。
+    /// 默认：零延迟、不反转、标准线性模式（直通）。
     #[must_use]
     pub const fn new() -> Self {
         Self {
             delay_samples: 0,
             invert: false,
+            delay_frac_q16: 0,
+            cyclic: false,
         }
+    }
+
+    /// 以浮点采样数设置整数+亚采样小数延迟。
+    pub fn set_delay_samples_f32(&mut self, samples: f32) {
+        if !samples.is_finite() || samples <= 0.0 {
+            self.delay_samples = 0;
+            self.delay_frac_q16 = 0;
+            return;
+        }
+        let clamped = samples.clamp(0.0, MAX_SAMPLE_DELAY_SAMPLES as f32);
+        let whole = libm::floorf(clamped);
+        let frac = (clamped - whole).clamp(0.0, 0.999_984_74);
+        self.delay_samples = whole as usize;
+        self.delay_frac_q16 = (frac * 65_536.0) as u16;
+    }
+
+    /// 读回小数部分（`0.0..1.0` sample）。
+    #[must_use]
+    pub fn delay_frac(&self) -> f32 {
+        f32::from(self.delay_frac_q16) / 65_536.0
+    }
+
+    /// 写入小数部分（`0.0..1.0` sample）。
+    pub fn set_delay_frac(&mut self, frac: f32) {
+        if !frac.is_finite() || frac <= 0.0 {
+            self.delay_frac_q16 = 0;
+        } else {
+            self.delay_frac_q16 = (frac.clamp(0.0, 0.999_984_74) * 65_536.0) as u16;
+        }
+    }
+
+    /// 读回总浮点延迟（采样点）。
+    #[must_use]
+    pub fn delay_samples_f32(&self) -> f32 {
+        self.delay_samples as f32 + self.delay_frac()
     }
 
     /// 本参数是否是**恒等**（零延迟且不反转 ⇒ `process` 逐位直通）。
     #[must_use]
     pub const fn is_identity(self) -> bool {
-        self.delay_samples == 0 && !self.invert
+        self.delay_samples == 0 && self.delay_frac_q16 == 0 && !self.invert
     }
 }
 
@@ -153,7 +194,8 @@ impl SampleDelay {
             .min(capacity.saturating_sub(1));
         self.delay_samples = delay;
         let len = left.len().min(right.len());
-        if delay == 0 {
+        let frac = params.delay_frac();
+        if delay == 0 && frac == 0.0 {
             if params.invert {
                 for sample in left.iter_mut().take(len) {
                     *sample = -finite_or_zero(*sample);
@@ -164,19 +206,63 @@ impl SampleDelay {
             }
             return;
         }
+        // REQ-13: cyclic roll mode (np.roll semantics within block, with optional linear sub-sample interpolation)
+        if params.cyclic && len > 0 {
+            let shift = delay % len;
+            // Reuse self.lines[0..2] scratch? Avoid mutating ring buffer; rotate in-place for integer part
+            if shift > 0 {
+                left[..len].rotate_right(shift);
+                right[..len].rotate_right(shift);
+            }
+            if frac > 0.0 && len > 1 {
+                let last_l = finite_or_zero(left[len - 1]);
+                let last_r = finite_or_zero(right[len - 1]);
+                let mut prev_l = last_l;
+                let mut prev_r = last_r;
+                for i in 0..len {
+                    let cur_l = finite_or_zero(left[i]);
+                    let cur_r = finite_or_zero(right[i]);
+                    left[i] = cur_l * (1.0 - frac) + prev_l * frac;
+                    right[i] = cur_r * (1.0 - frac) + prev_r * frac;
+                    prev_l = cur_l;
+                    prev_r = cur_r;
+                }
+            }
+            if params.invert {
+                for i in 0..len {
+                    left[i] = -finite_or_zero(left[i]);
+                    right[i] = -finite_or_zero(right[i]);
+                }
+            }
+            return;
+        }
         let mut idx = self.index;
         let mut read = if idx >= delay {
             idx - delay
         } else {
             idx + capacity - delay
         };
+        let delay1 = (delay + 1).min(capacity.saturating_sub(1));
+        let mut read1 = if idx >= delay1 {
+            idx - delay1
+        } else {
+            idx + capacity - delay1
+        };
         for i in 0..len {
             let l_in = finite_or_zero(left[i]);
             let r_in = finite_or_zero(right[i]);
-            let l_out = self.lines[0][read];
-            let r_out = self.lines[1][read];
             self.lines[0][idx] = l_in;
             self.lines[1][idx] = r_in;
+            let l_out = if frac > 0.0 {
+                self.lines[0][read] * (1.0 - frac) + self.lines[0][read1] * frac
+            } else {
+                self.lines[0][read]
+            };
+            let r_out = if frac > 0.0 {
+                self.lines[1][read] * (1.0 - frac) + self.lines[1][read1] * frac
+            } else {
+                self.lines[1][read]
+            };
             idx += 1;
             if idx == capacity {
                 idx = 0;
@@ -184,6 +270,10 @@ impl SampleDelay {
             read += 1;
             if read == capacity {
                 read = 0;
+            }
+            read1 += 1;
+            if read1 == capacity {
+                read1 = 0;
             }
             if params.invert {
                 left[i] = -l_out;
@@ -242,5 +332,45 @@ impl SampleDelay {
             *sample = if params.invert { -out } else { out };
         }
         self.index = idx;
+    }
+}
+
+#[cfg(test)]
+mod req13_tests {
+    use super::*;
+
+    #[test]
+    fn impulse_delay_exact_and_fractional_interpolation() {
+        let mut sd = SampleDelay::new();
+        sd.configure(48_000.0);
+        let mut p = SampleDelayParams::new();
+        p.set_delay_samples_f32(3.5);
+        assert_eq!(p.delay_samples, 3);
+        assert!((p.delay_frac() - 0.5).abs() < 1e-3);
+
+        let mut l = [0.0f32; 8];
+        let mut r = [0.0f32; 8];
+        l[0] = 1.0;
+        r[0] = 1.0;
+        sd.process(p, &mut l, &mut r);
+        assert!(l[0].abs() < 1e-6);
+        assert!(l[2].abs() < 1e-6);
+        assert!((l[3] - 0.5).abs() < 1e-3, "l[3]={}", l[3]);
+        assert!((l[4] - 0.5).abs() < 1e-3, "l[4]={}", l[4]);
+        assert!(l[5].abs() < 1e-6);
+    }
+
+    #[test]
+    fn cyclic_roll_matches_np_roll_semantics() {
+        let mut sd = SampleDelay::new();
+        sd.configure(48_000.0);
+        let mut p = SampleDelayParams::new();
+        p.delay_samples = 2;
+        p.cyclic = true;
+        let mut l = [1.0, 2.0, 3.0, 4.0, 5.0];
+        let mut r = [10.0, 20.0, 30.0, 40.0, 50.0];
+        sd.process(p, &mut l, &mut r);
+        assert_eq!(l, [4.0, 5.0, 1.0, 2.0, 3.0]);
+        assert_eq!(r, [40.0, 50.0, 10.0, 20.0, 30.0]);
     }
 }

@@ -13,6 +13,13 @@
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
 | `outDir` | `string` | 否 | `为系统临时目录`（摘自说明） | 输出目录; 缺省为系统临时目录 (响应里给出完整路径)；约束：≤1024 |
 | `includeProject` | `boolean` | 否 | `false,`（摘自说明） | 显式 opt-in: 是否把工程文档放进 project/ (默认 false, 隐私决定); 显式 true 但当前没有活跃工程 ⇒ 响亮拒绝且不写包 |
+| `preflight` | `boolean` | 否 | `false`（摘自说明） | REQ-09：非渲染工程预检模式（默认 false）。为 true 时不写 zip 包，直接返回分级结构 `{ok, errors, warnings, info}`（检查路由/schema、采样与外置 IR 可达性、参数越界、侧链缺失 key） |
+| `analyzeAudioPath` | `string` | 否 | —（说明未给） | REQ-10：分析单个音频文件（WAV/FLAC/OGG/AIFF），返回 durationSec/lufs/rmsDb/activeRmsDb/samplePeakDb/truePeakDb/crestDb 与 6 段频谱占比；约束：≤1024 |
+| `compareMasterPath` | `string` | 否 | —（说明未给） | REQ-10：母带 A/B 对照目标音频路径（需与 `referenceAudioPath` 同给），输出 6 段频段差、LUFS/峰值差及可选保守 PEQ 建议；约束：≤1024 |
+| `referenceAudioPath` | `string` | 否 | —（说明未给） | REQ-10：母带 A/B 对照参考音频路径（与 `compareMasterPath` 同给）；约束：≤1024 |
+| `suggestPeq` | `boolean` | 否 | `true`（摘自说明） | REQ-10：母带 A/B 对照时是否生成保守 PEQ 建议及模拟预测误差（默认 true） |
+| `matchReferenceDir` | `string` | 否 | —（说明未给） | REQ-10：参考分轨目录路径，按轨名匹配参考 WAV 并返回逐轨参考 RMS/activeRmsDb/LUFS 对照表；约束：≤1024 |
+| `dryRun` | `boolean` | 否 | `false`（摘自说明） | REQ-10：`matchReferenceDir` 模式下是否仅返回对照表而不修改工程（默认 true） |
 
 ## 错误码
 

@@ -1065,18 +1065,27 @@ pub enum SampleDelayField {
     Samples,
     /// 极性反转开关。`sample_delay_invert` / `sample_delay_polarity_invert`。
     Invert,
+    /// REQ-13：亚采样小数延迟（`0.0..1.0` sample 线性插值）。`sample_delay_frac`。
+    FracSamples,
+    /// REQ-13：循环移位模式（0=线性延迟线，1=块内循环 roll）。`sample_delay_cyclic`。
+    Cyclic,
 }
 
 impl SampleDelayField {
     /// 全部字段。
-    pub const ALL: &'static [Self] = &[Self::Samples, Self::Invert];
+    pub const ALL: &'static [Self] =
+        &[Self::Samples, Self::Invert, Self::FracSamples, Self::Cyclic];
 
-    /// **全部拼写** → 字段（`4` 条 = `2` 个字段）。
+    /// **全部拼写** → 字段（`8` 条 = `4` 个字段）。
     pub const SPELLINGS: &'static [(&'static str, Self)] = &[
         ("sample_delay_samples", Self::Samples),
         ("sample_delay", Self::Samples),
         ("sample_delay_invert", Self::Invert),
         ("sample_delay_polarity_invert", Self::Invert),
+        ("sample_delay_frac", Self::FracSamples),
+        ("delay_frac", Self::FracSamples),
+        ("sample_delay_cyclic", Self::Cyclic),
+        ("delay_cyclic", Self::Cyclic),
     ];
 
     /// 名字 → 字段（大小写不敏感）。
@@ -1094,13 +1103,15 @@ impl SampleDelayField {
         match self {
             Self::Samples => "sample_delay_samples",
             Self::Invert => "sample_delay_invert",
+            Self::FracSamples => "sample_delay_frac",
+            Self::Cyclic => "sample_delay_cyclic",
         }
     }
 
     /// 本字段是否是**开关**（读作 `1.0` / `0.0`，写时非零即真）。
     #[must_use]
     pub const fn is_flag(self) -> bool {
-        matches!(self, Self::Invert)
+        matches!(self, Self::Invert | Self::Cyclic)
     }
 
     /// 从投影参数里读这个字段（开关读成 `1.0` / `0.0`）。
@@ -1109,6 +1120,8 @@ impl SampleDelayField {
         match self {
             Self::Samples => params.delay_samples as f32,
             Self::Invert => f32::from(u8::from(params.invert)),
+            Self::FracSamples => params.delay_frac(),
+            Self::Cyclic => f32::from(u8::from(params.cyclic)),
         }
     }
 
@@ -1122,6 +1135,8 @@ impl SampleDelayField {
                 }
             }
             Self::Invert => params.invert = value != 0.0,
+            Self::FracSamples => params.set_delay_frac(value),
+            Self::Cyclic => params.cyclic = value != 0.0,
         }
     }
 
@@ -1136,7 +1151,14 @@ impl SampleDelayField {
                     0.0
                 }
             }
-            Self::Invert => f32::from(u8::from(value != 0.0)),
+            Self::Invert | Self::Cyclic => f32::from(u8::from(value != 0.0)),
+            Self::FracSamples => {
+                if value.is_finite() {
+                    value.clamp(0.0, 0.999_984_74)
+                } else {
+                    0.0
+                }
+            }
         }
     }
 }

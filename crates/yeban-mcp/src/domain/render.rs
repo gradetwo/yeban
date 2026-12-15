@@ -321,6 +321,10 @@ pub struct RenderRequest {
     pub tolerance_lu_bits: Option<u32>,
     /// REQ-08：多轮前级对齐最大轮数（1..=8，多轮模式缺省 3）。
     pub max_passes: Option<u32>,
+    /// REQ-11：母带前级自动余量目标峰值（dBFS，f32 位型）。
+    pub auto_headroom_peak_db_bits: Option<u32>,
+    /// REQ-14：是否旁通全部补偿/校声设备（默认 false）。
+    pub disable_corrections: bool,
 }
 
 impl RenderRequest {
@@ -346,6 +350,12 @@ impl RenderRequest {
     #[must_use]
     pub fn tolerance_lu(&self) -> Option<f32> {
         self.tolerance_lu_bits.map(f32::from_bits)
+    }
+
+    /// REQ-11：母带前级自动余量目标峰值（dBFS）。
+    #[must_use]
+    pub fn auto_headroom_peak_db(&self) -> Option<f32> {
+        self.auto_headroom_peak_db_bits.map(f32::from_bits)
     }
 
     /// REQ-08：是否显式启用了多轮母带前级自动对齐。
@@ -1743,6 +1753,32 @@ pub fn validate_with_sample_rate(
             )));
         }
     };
+    let auto_headroom_peak_db_bits = match arguments.get("autoHeadroomPeakDb") {
+        None | Some(Value::Null) => None,
+        Some(Value::Number(number)) => {
+            let value = number.as_f64().map_or(f32::NAN, |raw| raw as f32);
+            if !value.is_finite() || !(-24.0..=12.0).contains(&value) {
+                return Err(Fault::invalid_param_msg(format!(
+                    "`autoHeadroomPeakDb` 必须在 -24.0..=12.0 dBFS 之间且有限, 实际收到 {value}"
+                )));
+            }
+            Some(value.to_bits())
+        }
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`autoHeadroomPeakDb` 必须是数字, 实际收到 {other}"
+            )));
+        }
+    };
+    let disable_corrections = match arguments.get("disableCorrections") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(other) => {
+            return Err(Fault::invalid_param_msg(format!(
+                "`disableCorrections` 必须是布尔值, 实际收到 {other}"
+            )));
+        }
+    };
     let sample_limits = sfz::parse_sample_limits(arguments)?;
     let adm = parse_adm_metadata(arguments.get("adm"), format)?;
     Ok(RenderRequest {
@@ -1764,6 +1800,8 @@ pub fn validate_with_sample_rate(
         target_true_peak_db_bits,
         tolerance_lu_bits,
         max_passes,
+        auto_headroom_peak_db_bits,
+        disable_corrections,
     })
 }
 
@@ -2509,6 +2547,12 @@ pub struct RenderArtifact {
     pub ir_sources: Vec<Value>,
     /// REQ-08：多轮母带响度/真峰值自动对齐回执（仅显式请求多轮对齐时出现）。
     pub master_alignment: Option<Value>,
+    /// REQ-11：母带前级余量标定回执（固定 trim 或自动标定时出现）。
+    pub headroom_calibration: Option<Value>,
+    /// REQ-14：工程补偿/校声设备汇总与旁通状态。
+    pub correction_devices: Option<Value>,
+    /// REQ-09：工程内嵌采样计数。
+    pub embedded_sample_count: usize,
 }
 
 impl core::fmt::Debug for RenderArtifact {
@@ -2793,6 +2837,38 @@ impl RenderArtifact {
         if let Some(alignment) = &self.master_alignment {
             map.insert("masterAlignment".to_owned(), alignment.clone());
         }
+        if let Some(headroom_cal) = &self.headroom_calibration {
+            map.insert("headroomCalibration".to_owned(), headroom_cal.clone());
+        }
+        if let Some(corr) = &self.correction_devices {
+            map.insert("correctionDevices".to_owned(), corr.clone());
+        }
+        // REQ-09: 统一分级诊断结构（notLoadedSamplesSample 截断到 <= 10 条）
+        let mut not_loaded_total = 0usize;
+        let mut not_loaded_sample: Vec<Value> = Vec::new();
+        for src in &self.sources {
+            if let Some(sampler) = &src.sampler {
+                not_loaded_total += sampler.not_loaded_sample_paths.len();
+                for path in &sampler.not_loaded_sample_paths {
+                    if not_loaded_sample.len() < 10 {
+                        not_loaded_sample.push(Value::String(path.clone()));
+                    }
+                }
+            }
+        }
+        map.insert(
+            "diagnostics".to_owned(),
+            serde_json::json!({
+                "ok": true,
+                "errors": [],
+                "warnings": self.warnings,
+                "info": {
+                    "notLoadedSampleCount": not_loaded_total,
+                    "notLoadedSamplesSample": not_loaded_sample,
+                    "embeddedSampleCount": self.embedded_sample_count,
+                },
+            }),
+        );
         map.insert("warnings".to_owned(), Value::Array(self.warnings.clone()));
         map.insert(
             "summary".to_owned(),
@@ -2996,6 +3072,47 @@ pub fn build_cancellable(
 
 /// 与 [`build_cancellable`] 相同，另把逐块渲染帧数上报给调用方
 /// （T-FIX-2016751：分轨导出需要轨内百分比，不再只在整条轨完成时刷新）。
+fn summarize_correction_devices(project: &YebanProjectV1, disabled: bool) -> Option<Value> {
+    let mut devices = Vec::new();
+    for track in project.tracks.values() {
+        for dev in &track.devices {
+            if project.is_correction_device(dev.id, &dev.name) {
+                let mut max_boost = 0.0_f32;
+                let mut max_cut = 0.0_f32;
+                for p in &dev.params {
+                    let n = p.name.to_ascii_lowercase();
+                    if n.contains("gain") || n.ends_with("_db") {
+                        if p.value > max_boost {
+                            max_boost = p.value;
+                        }
+                        if p.value < max_cut {
+                            max_cut = p.value;
+                        }
+                    }
+                }
+                devices.push(serde_json::json!({
+                    "trackId": track.id.to_canonical_string(),
+                    "trackName": track.name,
+                    "deviceId": dev.id.to_canonical_string(),
+                    "name": dev.name,
+                    "bypassed": dev.bypassed || disabled,
+                    "maxBoostDb": (max_boost * 100.0).round() / 100.0,
+                    "maxCutDb": (max_cut * 100.0).round() / 100.0,
+                }));
+            }
+        }
+    }
+    if devices.is_empty() && !disabled {
+        return None;
+    }
+    Some(serde_json::json!({
+        "count": devices.len(),
+        "disabled": disabled,
+        "devices": devices,
+    }))
+}
+
+/// 执行可取消、带进度回调的主渲染流程（支持 REQ-08/11/12/14）。
 pub fn build_cancellable_with_progress(
     project: &YebanProjectV1,
     project_path: &Path,
@@ -3005,11 +3122,78 @@ pub fn build_cancellable_with_progress(
     cancel: Option<&AtomicBool>,
     progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
 ) -> Result<RenderArtifact, Fault> {
-    if let Some(target_lufs) = request.target_lufs()
+    // REQ-14: collect correction devices summary and optionally bypass them cleanly
+    let correction_summary = summarize_correction_devices(project, request.disable_corrections);
+    let owned_project;
+    let active_project: &YebanProjectV1 = if request.disable_corrections {
+        let mut cloned = project.clone();
+        for track in cloned.tracks.values_mut() {
+            for dev in &mut track.devices {
+                if project.is_correction_device(dev.id, &dev.name) {
+                    dev.bypassed = true;
+                }
+            }
+        }
+        owned_project = cloned;
+        &owned_project
+    } else {
+        project
+    };
+
+    // REQ-11: master input trim / auto-headroom calibration
+    let mut base_pre_gain_db: f64 = f64::from(active_project.master_input_trim_db().unwrap_or(0.0));
+    let mut headroom_calibration: Option<Value> = if active_project.master_input_trim_db().is_some()
+    {
+        Some(serde_json::json!({
+            "mode": "fixed",
+            "appliedTrimDb": (base_pre_gain_db * 1000.0).round() / 1000.0,
+        }))
+    } else {
+        None
+    };
+    let auto_target_peak = request
+        .auto_headroom_peak_db()
+        .or_else(|| active_project.master_auto_headroom_peak_db());
+    if let Some(target_pre_peak_db) = auto_target_peak {
+        let mut probe_req = request.clone();
+        probe_req.target_lufs_bits = None;
+        probe_req.target_true_peak_db_bits = None;
+        probe_req.tolerance_lu_bits = None;
+        probe_req.max_passes = None;
+        let probe = build_single_pass(
+            active_project,
+            project_path,
+            &probe_req,
+            now_ms,
+            assets,
+            cancel,
+            None,
+            0.0,
+        )?;
+        if let Some(measured_db) = probe.pre_master_peak_db {
+            let trim_db = f64::from((target_pre_peak_db - measured_db).clamp(-24.0, 24.0));
+            base_pre_gain_db = trim_db;
+            headroom_calibration = Some(serde_json::json!({
+                "mode": "auto",
+                "targetPreMasterPeakDb": target_pre_peak_db,
+                "measuredPreMasterPeakDb": (measured_db * 1000.0).round() / 1000.0,
+                "appliedTrimDb": (trim_db * 1000.0).round() / 1000.0,
+            }));
+        } else {
+            headroom_calibration = Some(serde_json::json!({
+                "mode": "auto",
+                "targetPreMasterPeakDb": target_pre_peak_db,
+                "measuredPreMasterPeakDb": Value::Null,
+                "appliedTrimDb": 0.0,
+            }));
+        }
+    }
+
+    let mut artifact = if let Some(target_lufs) = request.target_lufs()
         && request.has_master_alignment_options()
     {
-        return build_master_aligned_multi_pass(
-            project,
+        build_master_aligned_multi_pass(
+            active_project,
             project_path,
             request,
             target_lufs,
@@ -3017,18 +3201,23 @@ pub fn build_cancellable_with_progress(
             assets,
             cancel,
             progress,
-        );
-    }
-    build_single_pass(
-        project,
-        project_path,
-        request,
-        now_ms,
-        assets,
-        cancel,
-        progress,
-        0.0,
-    )
+            base_pre_gain_db,
+        )?
+    } else {
+        build_single_pass(
+            active_project,
+            project_path,
+            request,
+            now_ms,
+            assets,
+            cancel,
+            progress,
+            base_pre_gain_db,
+        )?
+    };
+    artifact.headroom_calibration = headroom_calibration;
+    artifact.correction_devices = correction_summary;
+    Ok(artifact)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3041,6 +3230,7 @@ fn build_master_aligned_multi_pass(
     assets: &dyn AssetStore,
     cancel: Option<&AtomicBool>,
     progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
+    initial_pre_gain_db: f64,
 ) -> Result<RenderArtifact, Fault> {
     let target_tp = request
         .target_true_peak_db()
@@ -3069,7 +3259,7 @@ fn build_master_aligned_multi_pass(
             })
         });
 
-    let mut pre_gain_db = 0.0_f64;
+    let mut pre_gain_db = initial_pre_gain_db;
     let mut passes_json: Vec<Value> = Vec::new();
     let mut converged = false;
     let mut reason: Option<&'static str> = None;
@@ -3625,6 +3815,23 @@ fn build_single_pass(
             } else {
                 "builtin"
             };
+            let mut conv_wet = 0.3_f32;
+            let mut conv_dry = 1.0_f32;
+            let mut conv_wet_trim_db = 0.0_f32;
+            for p in &device.params {
+                match p.name.to_ascii_lowercase().as_str() {
+                    "conv_wet" | "ir_wet" => conv_wet = p.value,
+                    "conv_dry" | "ir_dry" => conv_dry = p.value,
+                    "conv_wet_trim_db" | "ir_wet_trim_db" => conv_wet_trim_db = p.value,
+                    _ => {}
+                }
+            }
+            let wet_eff = conv_wet.max(0.0) * libm::powf(10.0, conv_wet_trim_db / 20.0);
+            let wet_dry_ratio_db = if wet_eff > 1.0e-6 && conv_dry > 1.0e-6 {
+                Some(((20.0 * libm::log10f(wet_eff / conv_dry)) * 1000.0).round() / 1000.0)
+            } else {
+                None
+            };
             ir_sources.push(serde_json::json!({
                 "trackId": track.id.to_canonical_string(),
                 "trackName": track.name,
@@ -3632,6 +3839,10 @@ fn build_single_pass(
                 "deviceName": device.name,
                 "irAsset": spec,
                 "source": source,
+                "wet": conv_wet,
+                "dry": conv_dry,
+                "wetTrimDb": conv_wet_trim_db,
+                "wetDryRatioDb": wet_dry_ratio_db,
             }));
             if source == "synthesized" {
                 ir_fallback_warnings.push(serde_json::json!({
@@ -4102,6 +4313,9 @@ fn build_single_pass(
             .sum(),
         ir_sources,
         master_alignment: None,
+        headroom_calibration: None,
+        correction_devices: None,
+        embedded_sample_count: project.embedded_samples.len(),
     })
 }
 
@@ -4154,6 +4368,8 @@ pub fn track_contributions_with_progress(
         target_true_peak_db_bits: None,
         tolerance_lu_bits: None,
         max_passes: None,
+        auto_headroom_peak_db_bits: None,
+        disable_corrections: false,
     };
     let baseline = build(project, project_path, &basis, now_ms, assets)?;
     let reference = decode_master_payload(&baseline)?;
