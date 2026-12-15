@@ -154,7 +154,7 @@ Latch 两个值，本版本没有对应的录制行为：旧工程里带着这�
 % T-FIX-2016872 vocal-polish
 上列清单里的噪声门，本册统一写作 Noise Gate（噪声门），源码标识符 \texttt{NoiseGate}：它可从 MCP 或工程写入参数，机架的一键插入按钮仍只有 EQ、混响、延迟三件。文件菜单的「人声去噪（噪声门）」入口只跑缺省参数的这一台门，产物语义与当前实际行为见第~\ref{ch:recording-audio}~章；十参值域与 \texttt{mode} 三值见《混音手册》第 4 章（动态）。
 
-处理级顺序按器件类型固定，完整 19 级表见本章后文：EQ 位于通道条级，混响、卷积与延迟排在中后段，磁带饱和、削波、梳状滤波、瞬态塑形等夹在中间，并不是只有四步；「↑」「↓」按钮改的只是设备列表顺序，不改处理级顺序——把混响移到 EQ 上面也不会让混响先算。主总线保留左右差异：即使挂着已武装的器件也不会下混成单声道，硬声相的差别不受影响。所以不需要主总线处理时，把器件旁通或删掉，比留着全零参数更干净。
+处理级顺序按器件类型固定，完整 20 级表见本章后文：EQ 位于通道条级，混响、卷积与延迟排在中后段，磁带饱和、削波、梳状滤波、瞬态塑形等夹在中间，并不是只有四步；「↑」「↓」按钮改的只是设备列表顺序，不改处理级顺序——把混响移到 EQ 上面也不会让混响先算。主总线保留左右差异：即使挂着已武装的器件也不会下混成单声道，硬声相的差别不受影响。所以不需要主总线处理时，把器件旁通或删掉，比留着全零参数更干净。
 
 延迟有三处界面插入入口：设备机架的「装延迟」按钮、下坞的插入延迟按钮
 （空槽处同样可达，作用于当前聚焦轨），以及编曲轨道头右键菜单的「插入乒乓
@@ -188,9 +188,9 @@ Cmd/Ctrl+Z 整条链一起复原，而不是回来一台。链为空、或已经
 
 范围要说清：主总线链不在这个按钮里，主总线的设备仍逐台切换旁通。
 
-处理级顺序按器件类型固定，不按设备列表顺序：采样延迟 $\to$ 噪声源 $\to$ 噪声门（gate） $\to$ 箱头箱体（ampCab） $\to$ 人声骑乘（vocal\_rider） $\to$ 齿音消除（deesser） $\to$ 人声移调（vocal\_shifter） $\to$ 通道条 $\to$ 多段压缩（multibandComp） $\to$ 调制（modulation） $\to$ 瞬态 $\to$ 磁带饱和 $\to$ 碾碎 $\to$ 梳状滤波（comb） $\to$ 削波 $\to$ Freeverb $\to$ 卷积混响 $\to$ 乒乓延迟 $\to$ 限制器。「↑」「↓」重排只改同类型器件之间的先后，把混响移到 EQ 上面也不会让混响先算。旁通与延迟补偿：被旁通的器件不计入 PDC 延迟表，声明的 \texttt{latency\_samples} 与推导延迟（限制器前瞻、磁带过采样/调制中心延迟、削波过采样、人声骑乘前瞻）一并排除，切换旁通因此会改变补偿量。乐器旁通是跳过该乐器的发声生成，效果旁通是让信号绕过该效果；两种情况下被旁通器件的延迟都不计入。\texttt{latency\_samples} 是器件声明的、按工程采样率计的采样数。
+处理级顺序按器件类型固定，不按设备列表顺序：采样延迟 $\to$ 噪声源 $\to$ 噪声门（gate） $\to$ 箱头箱体（ampCab） $\to$ 人声骑乘（vocal\_rider） $\to$ 齿音消除（deesser） $\to$ 人声移调（vocal\_shifter） $\to$ 通道条 $\to$ 多段压缩（multibandComp） $\to$ 调制（modulation） $\to$ 瞬态 $\to$ 磁带饱和 $\to$ 激励器（exciter） $\to$ 碾碎 $\to$ 梳状滤波（comb） $\to$ 削波 $\to$ Freeverb $\to$ 卷积混响 $\to$ 乒乓延迟 $\to$ 限制器。「↑」「↓」重排只改同类型器件之间的先后，把混响移到 EQ 上面也不会让混响先算。旁通与延迟补偿：被旁通的器件不计入 PDC 延迟表，声明的 \texttt{latency\_samples} 与推导延迟（限制器前瞻、磁带过采样/调制中心延迟、削波过采样、人声骑乘前瞻）一并排除，切换旁通因此会改变补偿量。乐器旁通是跳过该乐器的发声生成，效果旁通是让信号绕过该效果；两种情况下被旁通器件的延迟都不计入。\texttt{latency\_samples} 是器件声明的、按工程采样率计的采样数。
 
-器件入口面汇总：效果器参数契约共 23 组，其中 20 种有一键插入变体（\texttt{BuiltinEffect}，EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate, Amp \& Cab, Multiband Compressor, De-Esser, Micro-Pitch Doubler, Vocal Rider, Vocal Shifter, Comb Filter、Transient Shaper、Bit Crusher、Noise Source，经 \texttt{fx:comb}、\texttt{fx:transient}、\texttt{fx:crusher}、\texttt{fx:noise} 动作装入；轨道菜单仍只列 EQ、Reverb、Compressor、Delay 四种常用）；其余三组 \texttt{channelStrip}、\texttt{filter}、\texttt{dynEq} 是每轨恒有的通道条及其内部级，没有一键插入入口，参数经通道条面板、\texttt{InternalEffect} 参数名、MCP \texttt{insertDevice} 或预制写入既有通道条。找不到这三组的插入按钮不是漏装，是入口面本就如此分工。
+器件入口面汇总：效果器参数契约共 24 组，其中 20 种有一键插入变体（\texttt{BuiltinEffect}，EQ, Reverb, Compressor, Delay, Convolution Reverb, Sample Delay, Clipper, Tape Saturation, Limiter, Noise Gate, Amp \& Cab, Multiband Compressor, De-Esser, Micro-Pitch Doubler, Vocal Rider, Vocal Shifter, Comb Filter、Transient Shaper、Bit Crusher、Noise Source，经 \texttt{fx:comb}、\texttt{fx:transient}、\texttt{fx:crusher}、\texttt{fx:noise} 动作装入；轨道菜单仍只列 EQ、Reverb、Compressor、Delay 四种常用）；其余四组 \texttt{channelStrip}、\texttt{filter}、\texttt{dynEq}, \texttt{exciter} 是每轨恒有的通道条及其内部级，没有一键插入入口，参数经通道条面板、\texttt{InternalEffect} 参数名、MCP \texttt{insertDevice} 或预制写入既有通道条。找不到这四组的插入按钮不是漏装，是入口面本就如此分工。
 
 冻结轨的设备旁通切换被锁定（\texttt{SetDeviceBypassed} 在冻结拒绝之列），须先解冻再改旁通；冻结与插件装载的关系见第~\ref{ch:tracks-clips}~章冻结节。
 
