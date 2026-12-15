@@ -514,6 +514,9 @@ pub struct Reverb {
     shimmer_buf: Vec<f32>,
     shimmer_write: usize,
     shimmer_phase: f32,
+    /// Shimmer 返回回路一阶低通系数与状态（6.5 kHz 丝滑高频滚降，防止多级倍频混叠堆积）。
+    shimmer_lp_alpha: f32,
+    shimmer_lp_state: f32,
     /// 全缓冲处于精确零态（尚未收到非零音频或刚 reset）：全零块可直接跳过 24 路滤波器。
     idle_silent: bool,
 }
@@ -591,6 +594,8 @@ impl Reverb {
             shimmer_buf: Vec::new(),
             shimmer_write: 0,
             shimmer_phase: 0.0,
+            shimmer_lp_alpha: 0.5,
+            shimmer_lp_state: 0.0,
             idle_silent: true,
         }
     }
@@ -673,10 +678,10 @@ impl Reverb {
         }
         self.shimmer_write = 0;
         self.shimmer_phase = 0.0;
+        self.shimmer_lp_alpha =
+            (1.0 - libm::expf(-core::f32::consts::TAU * 6_500.0 / sample_rate)).clamp(0.01, 1.0);
+        self.shimmer_lp_state = 0.0;
         self.configured = true;
-        self.shimmer_buf.fill(0.0);
-        self.shimmer_write = 0;
-        self.shimmer_phase = 0.0;
         self.idle_silent = true;
         if self.params.decay_s > 0.0 {
             self.apply_gain_model();
@@ -837,6 +842,10 @@ impl Reverb {
         self.gate_hold_samples = 0;
         self.wet_hpf_x1 = 0.0;
         self.wet_hpf_y1 = 0.0;
+        self.shimmer_buf.fill(0.0);
+        self.shimmer_write = 0;
+        self.shimmer_phase = 0.0;
+        self.shimmer_lp_state = 0.0;
         self.idle_silent = true;
     }
 
@@ -1092,8 +1101,17 @@ impl Reverb {
         let shim_mask = 2047usize;
         let win = 1024.0_f32;
         let phase_inc = 1.0_f32 / win; // +12 半音（2× 速度）：读头每样本向写头靠近 1 样本
+        const INV_SQRT8: f32 = 0.353_553_38_f32;
+        let shim_blend = if use_shimmer {
+            (shimmer_amt * 0.55).clamp(0.0, 0.55)
+        } else {
+            0.0
+        };
+        let dry_fb = 1.0 - shim_blend;
+        let lp_alpha = self.shimmer_lp_alpha;
         let mut s_write = self.shimmer_write;
         let mut s_phase = self.shimmer_phase;
+        let mut s_lp = self.shimmer_lp_state;
 
         for i in 0..mono_in.len() {
             let mut y = [0.0_f32; 8];
@@ -1108,14 +1126,20 @@ impl Reverb {
                 y[k] = raw;
                 d_out[k] = c.store;
             }
-            // 正交 8×8 Walsh-Hadamard 矩阵混合（能量守恒、极高反射密度、无金属共振）
+            // 正交 8×8 Walsh-Hadamard 矩阵混合（‖H‖₂ = 1，能量守恒）
             let mut h = d_out;
             hadamard8(&mut h);
 
-            // 可选 Shimmer 八度泛音注入
-            let mut shim_inject = 0.0_f32;
+            // 无源 Shimmer 八度泛音支路：
+            // 单位范数投影 uᵀ·d_out → 2-tap 互补 Hann 移调（增益 ≤ 1）→ 6.5 kHz 无源一阶低通 → u·shim_out，
+            // 与 Hadamard 反馈做凸组合 (1 − α)H + α(u·P·uᵀ)，算子 2-范数严格 ≤ 1，
+            // 再统一乘以 c.feedback (≤ 0.995)，数学保证任意高衰减/高 Shimmer 下绝不自激。
+            let mut shim_out = 0.0_f32;
             if use_shimmer {
-                let tap_sum = (d_out[0] + d_out[2] + d_out[4] + d_out[6]) * 0.25;
+                let tap_sum = (d_out[0] - d_out[1] + d_out[2] - d_out[3] + d_out[4] - d_out[5]
+                    + d_out[6]
+                    - d_out[7])
+                    * INV_SQRT8;
                 self.shimmer_buf[s_write] = tap_sum;
                 let p1 = s_phase;
                 let p2 = if s_phase >= 0.5 {
@@ -1129,7 +1153,12 @@ impl Reverb {
                 let d2 = (p2 * win) as usize;
                 let v1 = self.shimmer_buf[s_write.wrapping_sub(d1) & shim_mask];
                 let v2 = self.shimmer_buf[s_write.wrapping_sub(d2) & shim_mask];
-                shim_inject = (v1 * w1 + v2 * w2) * shimmer_amt * 0.45;
+                let raw_shim = v1 * w1 + v2 * w2;
+                s_lp += lp_alpha * (raw_shim - s_lp);
+                if s_lp.abs() < 1.0e-20 {
+                    s_lp = 0.0;
+                }
+                shim_out = s_lp;
                 s_write = (s_write + 1) & shim_mask;
                 s_phase -= phase_inc;
                 if s_phase < 0.0 {
@@ -1138,10 +1167,12 @@ impl Reverb {
             }
 
             let inp = mono_in[i] * 2.4;
+            let shim_scaled = shim_out * INV_SQRT8 * shim_blend;
             for k in 0..8 {
                 let c = &mut lines[k];
                 let sign = if (k & 1) == 0 { 1.0 } else { -1.0 };
-                let w = inp * sign + h[k] * c.feedback + shim_inject * sign;
+                let fb_sig = h[k] * dry_fb + shim_scaled * sign;
+                let w = inp * sign + fb_sig * c.feedback;
                 c.buf[c.index] = if w.abs() < 1.0e-20 { 0.0 } else { w };
                 c.index += 1;
                 if c.index >= c.len {
@@ -1154,6 +1185,7 @@ impl Reverb {
         }
         self.shimmer_write = s_write;
         self.shimmer_phase = s_phase;
+        self.shimmer_lp_state = s_lp;
     }
 }
 
@@ -1390,6 +1422,79 @@ mod tests {
             assert!(
                 tail_rms > 1e-4,
                 "{kind:?} 必须产生清晰混响尾音，实际 tail_rms={tail_rms}"
+            );
+        }
+    }
+
+    /// 回归测试：`reverb_kind = Shimmer (5.0)` 在高衰减（`decay_s = 12.0` / `20.0`）与满额
+    /// `shimmer = 1.0`、`damp = 0.0` 极端工况下必须严格无源稳定：绝不自激发散，
+    /// 且停止激励后的远端尾音能量必须单调低于近端尾音。
+    #[test]
+    fn shimmer_fdn_never_self_oscillates_under_max_decay_and_shimmer() {
+        let sr = 48_000.0_f32;
+        for &(decay_s, shimmer) in &[(8.0_f32, 0.85_f32), (12.0, 1.0), (20.0, 1.0)] {
+            let mut rev = Reverb::new();
+            rev.set_sample_rate(sr);
+            rev.set_params(ReverbParams {
+                kind: ReverbKind::Shimmer,
+                mix: 1.0,
+                size: 1.0,
+                damp: 0.0,
+                decay_s,
+                shimmer,
+                ..ReverbParams::default()
+            });
+
+            // 100 ms 激励，随后 6 秒纯静音观察尾音衰减
+            let block = 4096usize;
+            let mut peak = 0.0_f32;
+            let mut early_rms = 0.0_f32;
+            let mut late_rms = 0.0_f32;
+            let total_blocks = 72usize; // ~6.14 s @ 48 kHz
+            for b in 0..total_blocks {
+                let mut l = vec![0.0_f32; block];
+                let mut r = vec![0.0_f32; block];
+                if b == 0 {
+                    for i in 0..block {
+                        let s = 0.5 * libm::sinf(core::f32::consts::TAU * 440.0 * i as f32 / sr);
+                        l[i] = s;
+                        r[i] = s;
+                    }
+                }
+                rev.process(&mut l, &mut r);
+                for (&sl, &sr_v) in l.iter().zip(&r) {
+                    assert!(
+                        sl.is_finite() && sr_v.is_finite(),
+                        "Shimmer FDN 出现非有限值 (decay_s={decay_s}, shimmer={shimmer}, block={b})"
+                    );
+                    peak = peak.max(sl.abs()).max(sr_v.abs());
+                }
+                let rms = libm::sqrtf(
+                    l.iter()
+                        .zip(&r)
+                        .map(|(&a, &b)| 0.5 * (a * a + b * b))
+                        .sum::<f32>()
+                        / block as f32,
+                );
+                if b == 6 {
+                    // ~0.5 s 后近端尾音
+                    early_rms = rms;
+                } else if b == total_blocks - 1 {
+                    // ~6.1 s 后远端尾音
+                    late_rms = rms;
+                }
+            }
+            assert!(
+                peak < 4.0,
+                "Shimmer FDN 自激过冲：peak={peak:.3} (decay_s={decay_s}, shimmer={shimmer})"
+            );
+            assert!(
+                early_rms > 1e-4,
+                "Shimmer FDN 近端尾音过弱：early_rms={early_rms:.3e}"
+            );
+            assert!(
+                late_rms < early_rms,
+                "Shimmer FDN 尾音未衰减反升（自激）：early_rms={early_rms:.4}, late_rms={late_rms:.4} (decay_s={decay_s}, shimmer={shimmer})"
             );
         }
     }
