@@ -94,6 +94,9 @@ gate_docs() {
   # docs/mcp 生成漂移（T-FIX-2019710 / 审计 R1729-1）：注册表改了、生成页没重跑即红，
   # 逐文件点名；生成器 --check 与写盘共用同一渲染，无第二套逻辑。
   run "mcp-tool-docs-check" python3 scripts/docs/mcp_tool_docs.py --check
+  # 26 效果器参数契约的组数/参数数与 schema 覆盖口径（T-FIX-2019735 / 审计 5255 F3/F4）：
+  # 契约增删参数、或 schema 从「只描述 effectParams[]」滑成部分枚举即红点名。
+  run "effect-param-coverage" python3 scripts/gates/check_effect_param_coverage.py
   run "manual-code-refs" python3 scripts/gates/check_manual_code_refs.py
   # 九语 ch07 装载根与 host.rs 装载门同一口径（T-FIX-2019725 / 审计 R1738-8 F1）：
   # `.vst3` 门只认 VST3 根，CLAP 根只参与扫描；锚行写回 CLAP 根或门改走扫描全集即红。

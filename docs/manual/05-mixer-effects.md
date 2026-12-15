@@ -63,9 +63,13 @@ Master），再往下是声像、静音 / 独奏、音量推子，以及这条�
 机内可直接编辑的只有 EQ 低架增益和压缩器比率。
 通道条链首的输入增益（trim）另在混音台通道条上有数值入口（控制台最大化时展开），
 不必再走 MCP / 工程数据写入。
-参数名是引擎与自动化泳道认的规范名（大小写不敏感）；范围和缺省与
-`crates/yeban-mcp/src/effect_params.rs`、`schemas/mcp-tools.schema.json`
-以及器件侧钳制一致。设备参数越界值会被引擎钳到端点，不报错；推子（volume_db）与声相（pan）越界时 Op::SetParam 会拒绝并报错（GainOutOfRange/PanOutOfRange）。
+参数名是引擎与自动化泳道认的规范名（大小写不敏感）；范围和缺省以
+`crates/yeban-mcp/src/effect_params.rs` 的契约表为准（噪声门组另由
+`yeban-model::effect_defaults::gate` 从 DSP 常量转发，是该组唯一的事实源；
+其余分组在契约表里各自维护字面量），引擎越界时钳到同一对端点。
+`schemas/mcp-tools.schema.json` **不逐条枚举参数、也不带任何数值**，只描述
+`effectParams[]` 的返回形状，所以它不是第二份数值源，不能拿它当范围校验依据；
+契约条数与 schema 覆盖口径由 `scripts/gates/check_effect_param_coverage.py` 机检。设备参数越界值会被引擎钳到端点，不报错；推子（volume_db）与声相（pan）越界时 Op::SetParam 会拒绝并报错（GainOutOfRange/PanOutOfRange）。
 
 - **通道条**
   - `input_gain_db`：输入增益（trim，链首第一级；GUI 可编辑），单位 dB，范围 −60…+24，缺省 0
