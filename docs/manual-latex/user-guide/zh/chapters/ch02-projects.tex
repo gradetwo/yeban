@@ -259,7 +259,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 \subsection{从模板新建}
 
-「文件 $\to$ 从模板新建...」打开模板选择器，列出两类模板：\textbf{工厂模板}（随应用提供）与\textbf{我的模板}（你自己保存的）。选中一项即以其为骨架建出新工程。选择器按来源、曲风、子曲风分组，并提供检索框，边输边筛。所有条目都会列出——不折叠，列表长了可以滚动，不会悄悄丢掉条目。（指扫描到的条目；放错层级的文件不会出现，见下）随应用提供的两个工厂模板是「单轨键盘入门」（单条 MIDI 键盘轨）与「鼓机\index{鼓机（drum machine）}入门」（单条 MIDI 鼓机轨）。
+「文件 $\to$ 从模板新建...」打开模板选择器，列出两类模板：\textbf{工厂模板}（随应用提供）与\textbf{我的模板}（你自己保存的）。选中一项即以其为骨架建出新工程。选择器按来源、曲风、子曲风分组，并提供检索框，边输边筛。所有条目都会列出——不折叠，列表长了可以滚动，不会悄悄丢掉条目。（指扫描到的条目；放错层级的文件不会出现，见下）随应用提供的工厂模板共 7 个：两个单轨入门模板「单轨键盘入门」（单条 MIDI 键盘轨）与「鼓机\index{鼓机（drum machine）}入门」（单条 MIDI 鼓机轨），以及五个多轨曲风骨架「国风弹拨骨架」「流行抒情骨架」「Lo-Fi 节奏骨架」「合成器浪潮骨架」与「Techno 律动骨架」。
 
 \subsection{另存为模板}
 
@@ -267,7 +267,7 @@ last\_heartbeat、project\_path（lock.rs:161-176）。心跳只在取锁时写�
 
 用户模板可以在模板选择器里直接改名或删除：改名就地编辑，删除需要再点一次「确认删除」。两件事都只动用户模板目录，工厂模板只读。
 
-工厂模板恰有 2 个，内容缺省如下：「单轨键盘入门」90 BPM、键盘轨 $-6$ dB，预置 Init Keyboard、Channel Strip 与 Room Reverb；「鼓机入门」100 BPM、鼓机轨 $-3$ dB，预置 Drum Machine、Channel Strip 与 Room Reverb；两者均 4/4、节拍器开启、主总线 $-1$ dB、无片段。另存为模板的快照只保留引用到的资产、剥离 history/proposals，并把引用到的 \texttt{user:} 预制以自包含副本内嵌进模板，换机打开不依赖原预制文件。最近打开中文件已缺失的条目置灰禁用、不可点选打开，只能等后台清理剔除（约 30 秒缓存滞后）；未命名副本不记入清单。两条新建路径不同：文件菜单「新建空白工程」先选保存落点（缺省名 \texttt{project.yeban}），已存在须确认覆盖，落盘后记入最近打开，且不走 Details 四字段、用出厂缺省；启动选择器新建则走 Details、以未命名工程打开。空工程出厂值：0 条内容轨加 1 条主总线、120 BPM、4/4、无调号、标题 Untitled、节拍器关（音量 100）、预备拍 0、启动量化\index{量化（quantize）} Bar、Float32、256 frames、声相律 $-3$ dB。MCP \texttt{yeban\_open\_project} 的 \texttt{create:true} 不是空工程：缺省 1 条种子 MIDI 轨加主总线，片段名 Motif，种子音 C4、D4、E4、G4 各 960 tick，\texttt{trackCount} 可取 0--8（取 \texttt{trackCount}=0 则得纯空工程：只有主总线、无种子轨与片段，与 GUI 空白工程同口径；此时不能再给 sampler），sampler 只绑第一轨。命令行 \texttt{--project-sample} 取值 \texttt{default}（别名 \texttt{demo}，缺省，内置演示工程 6 轨加主总线）、\texttt{filled}（规范丰富样本）、\texttt{empty}（空工程）；此内置演示与可下载的官方 demo 8 首同名异物。环境变量 \texttt{YEBAN\_DEMOS\_DIR} 指向本地文件型 demo 目录（旁挂 meta/封面）；\texttt{YEBAN\_DEMOS\_REMOTE\_BASE} 可覆盖远程基址，属实验开关，不承诺兼容。
+工厂模板共 7 个；其中两个单轨入门模板的内容缺省如下：「单轨键盘入门」90 BPM、键盘轨 $-6$ dB，预置 Init Keyboard、Channel Strip 与 Room Reverb；「鼓机入门」100 BPM、鼓机轨 $-3$ dB，预置 Drum Machine、Channel Strip 与 Room Reverb；两者均 4/4、节拍器开启、主总线 $-1$ dB、无片段。其余五个是多轨曲风骨架：「国风弹拨骨架」「流行抒情骨架」「Lo-Fi 节奏骨架」「合成器浪潮骨架」与「Techno 律动骨架」。另存为模板的快照只保留引用到的资产、剥离 history/proposals，并把引用到的 \texttt{user:} 预制以自包含副本内嵌进模板，换机打开不依赖原预制文件。最近打开中文件已缺失的条目置灰禁用、不可点选打开，只能等后台清理剔除（约 30 秒缓存滞后）；未命名副本不记入清单。两条新建路径不同：文件菜单「新建空白工程」先选保存落点（缺省名 \texttt{project.yeban}），已存在须确认覆盖，落盘后记入最近打开，且不走 Details 四字段、用出厂缺省；启动选择器新建则走 Details、以未命名工程打开。空工程出厂值：0 条内容轨加 1 条主总线、120 BPM、4/4、无调号、标题 Untitled、节拍器关（音量 100）、预备拍 0、启动量化\index{量化（quantize）} Bar、Float32、256 frames、声相律 $-3$ dB。MCP \texttt{yeban\_open\_project} 的 \texttt{create:true} 不是空工程：缺省 1 条种子 MIDI 轨加主总线，片段名 Motif，种子音 C4、D4、E4、G4 各 960 tick，\texttt{trackCount} 可取 0--8（取 \texttt{trackCount}=0 则得纯空工程：只有主总线、无种子轨与片段，与 GUI 空白工程同口径；此时不能再给 sampler），sampler 只绑第一轨。命令行 \texttt{--project-sample} 取值 \texttt{default}（别名 \texttt{demo}，缺省，内置演示工程 6 轨加主总线）、\texttt{filled}（规范丰富样本）、\texttt{empty}（空工程）；此内置演示与可下载的官方 demo 8 首同名异物。环境变量 \texttt{YEBAN\_DEMOS\_DIR} 指向本地文件型 demo 目录（旁挂 meta/封面）；\texttt{YEBAN\_DEMOS\_REMOTE\_BASE} 可覆盖远程基址，属实验开关，不承诺兼容。
 
 \screenshot{ch02-template-dialog}{另存为模板对话框，显示三段输入、提示行与同名确认态}
 

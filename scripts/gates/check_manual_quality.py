@@ -34,11 +34,16 @@ Checks:
    names must be identical across all nine languages; a missing chapter
    file or a chapter yielding no names fails loudly, and any divergence
    fails listing each language's missing names.
+8. Factory-template registration (T-FIX-2019716, audit R1734-3 F2): every
+   template in assets/templates/manifest.json (name_i18n) must be named in
+   each language's user-guide ch02, so the manual cannot under-report the
+   bundled templates again; a missing chapter or manifest fails loudly.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -814,6 +819,57 @@ def check_user_guide_tool_index(root: Path, registry: list[str] | None = None) -
     return failures
 
 
+def _factory_template_names(repo: Path = REPO) -> dict[str, list[str]]:
+    """`assets/templates/manifest.json` 里带 `name_i18n` 的工厂模板，按语言列名。
+
+    清单缺失、抽不到模板或任一语言缺名都 `SystemExit`——登记口径过期是门禁
+    自身的问题，必须响亮失败，不能返回空表让后面的比对假绿。
+    """
+    manifest = repo / "assets/templates/manifest.json"
+    if not manifest.is_file():
+        raise SystemExit(f"{manifest}: 工厂模板清单不存在 —— 模板登记校验的口径已过期")
+    items = [
+        item
+        for item in json.loads(manifest.read_text(encoding="utf-8")).get("items", [])
+        if isinstance(item, dict) and isinstance(item.get("name_i18n"), dict)
+    ]
+    if not items:
+        raise SystemExit(f"{manifest}: 一个带 `name_i18n` 的模板都没抽到")
+    names: dict[str, list[str]] = {}
+    for lang in LANGUAGES:
+        lang_names = [item["name_i18n"].get(lang) for item in items]
+        if not all(isinstance(name, str) and name for name in lang_names):
+            raise SystemExit(f"{manifest}: 有模板缺 {lang} 的 `name_i18n` 登记")
+        names[lang] = lang_names
+    return names
+
+
+def check_user_guide_factory_templates(
+    root: Path, templates: dict[str, list[str]] | None = None
+) -> list[str]:
+    """九语 ch02 必须逐一点名清单里的每个工厂模板（T-FIX-2019716）。
+
+    审计 R1734-3 F2：实物 7 个工厂模板，手册九语只登记 2 个并写死「恰 2 个」，
+    少报 5 个随包模板且计数断言错误，无守卫拦截。这里以 manifest 的
+    `name_i18n` 为单一事实源：每语 ch02 缺任一模板名即红并点名，缺章同样红。
+    """
+    failures: list[str] = []
+    expected = templates if templates is not None else _factory_template_names()
+    for lang in LANGUAGES:
+        chapter = root / "user-guide" / lang / "chapters/ch02-projects.tex"
+        if not chapter.is_file():
+            failures.append(f"user-guide/{lang}/chapters/ch02-projects.tex: chapter file missing")
+            continue
+        text = chapter.read_text(encoding="utf-8")
+        missing = [name for name in expected[lang] if name not in text]
+        if missing:
+            failures.append(
+                f"user-guide/{lang}/chapters/ch02-projects.tex: 工厂模板登记缺 "
+                f"{len(missing)}/{len(expected[lang])} 个: {', '.join(missing)}"
+            )
+    return failures
+
+
 def _self_test() -> int:
     """Fixture evidence for the parameter-set check: green, red, loud misses."""
     import tempfile
@@ -897,6 +953,51 @@ def _self_test() -> int:
         index_failed += 0 if ok else 1
     print(f"[self-test] {len(index_cases) - index_failed}/{len(index_cases)} tool-index cases passed")
     failed += index_failed
+
+    # 工厂模板登记（T-FIX-2019716）：全点名绿、漏一个红、缺章红。
+    template_names = ["Template Alpha", "Template Beta", "Template Gamma"]
+    templates = {lang: template_names for lang in LANGUAGES}
+    template_cases: list[tuple[str, dict[str, str | None], bool]] = [
+        (
+            "all factory templates named in nine languages pass",
+            {lang: " ".join(template_names) for lang in LANGUAGES},
+            True,
+        ),
+        (
+            "one language missing a template name fails naming it",
+            {
+                lang: (" ".join(template_names[:2]) if lang == "fr" else " ".join(template_names))
+                for lang in LANGUAGES
+            },
+            False,
+        ),
+        (
+            "missing ch02 chapter fails, never skips",
+            {lang: (None if lang == "ru" else " ".join(template_names)) for lang in LANGUAGES},
+            False,
+        ),
+    ]
+    template_failed = 0
+    for label, bodies, expect_pass in template_cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for lang, body in bodies.items():
+                if body is None:
+                    continue
+                chapter = root / "user-guide" / lang / "chapters/ch02-projects.tex"
+                chapter.parent.mkdir(parents=True, exist_ok=True)
+                chapter.write_text(body, encoding="utf-8")
+            failures = check_user_guide_factory_templates(root, templates=templates)
+        ok = (not failures) == expect_pass
+        print(f"[self-test] {'PASS' if ok else 'FAIL'}: {label} (failures={len(failures)})")
+        for failure in failures:
+            print(f"[self-test]   {failure}")
+        template_failed += 0 if ok else 1
+    print(
+        f"[self-test] {len(template_cases) - template_failed}/{len(template_cases)} "
+        "factory-template cases passed"
+    )
+    failed += template_failed
     return 1 if failed else 0
 
 
@@ -1130,6 +1231,11 @@ def main() -> int:
     tool_index_failures = check_user_guide_tool_index(root)
     print(f"[tool-index] failures={len(tool_index_failures)}")
     failures.extend(tool_index_failures)
+
+    # 7d. 九语 ch02 工厂模板登记 == assets/templates/manifest.json（T-FIX-2019716）
+    template_failures = check_user_guide_factory_templates(root)
+    print(f"[factory-templates] failures={len(template_failures)}")
+    failures.extend(template_failures)
 
     # 7b. Cross-language parameter-set consistency (T-FIX-2016927, audit 176 F-09)
     param_set_failures = check_cross_language_parameter_sets(root)
