@@ -195,15 +195,15 @@ Key & Action \\
 \bottomrule
 \end{longtable}
 
-\subsection{The 49 command-palette commands}
+\subsection{The 52 command-palette commands}
 
-The command palette (opened with Cmd/Ctrl+K) has 49 built-in fixed commands (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 4; hardcoded in \texttt{modals.slint}); the table below lists all 49 with id, name, category, and in-palette shortcut (--- where there is none). The set is fixed: commands cannot be added or removed. The palette's Copy/Cut/Paste titles are fixed generic names (Copy Notes, Clips or Automation, and so on); unlike the Edit menu, they are not rewritten into note/clip/automation tiers according to the selection and clipboard contents.
+The command palette (opened with Cmd/Ctrl+K) has 52 built-in fixed commands (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 7; hardcoded in \texttt{modals.slint}); the table below lists all 52 with id, name, category, and in-palette shortcut (--- where there is none). The set is fixed: commands cannot be added or removed. The palette's Copy/Cut/Paste titles are fixed generic names (Copy Notes, Clips or Automation, and so on); unlike the Edit menu, they are not rewritten into note/clip/automation tiers according to the selection and clipboard contents.
 
-The command palette (opened with Cmd/Ctrl+K) has 49 built-in commands; the table lists each id, name, category, and in-palette shortcut (--- where there is none).
+The command palette (opened with Cmd/Ctrl+K) has 52 built-in commands; the table lists each id, name, category, and in-palette shortcut (--- where there is none).
 Boundary notes: the hint text at the top of the palette is static text only --- there is no input box, no search filtering and no keyboard navigation; commands can only be run by clicking a row with the mouse (Esc closes). Besides Cmd/Ctrl+K, the transport-bar overflow layer also has a ``Command Palette`` entry (\texttt{transport-overflow-command-palette-row}) opening the same palette. The category badge at the right of each row (File/View/Edit/Transport/Track/Layout/Help) stays in English and is not localized with the interface language.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{All 49 command-palette commands}\label{tab:ch09-palette}\\
+\caption{All 52 command-palette commands}\label{tab:ch09-palette}\\
 \toprule
 Command id & Name & Category & Shortcut \\
 \midrule
@@ -260,16 +260,19 @@ Command id & Name & Category & Shortcut \\
 \texttt{zoom-to-fit} & Fit Arrangement (Shift+Z) & View & Shift+Z \\
 \texttt{help-manual} & User Manual & Help & --- \\
 \texttt{help-shortcuts} & Keyboard Shortcuts & Help & --- \\
+\texttt{help-lessons} & Lessons & Help & --- \\
+\texttt{help-onboarding} & Guided Tour & Help & --- \\
+\texttt{help-about} & About yeban & Help & --- \\
 \texttt{open-sound-library} & Sound Library Manager... & Help & --- \\
 \bottomrule
 \end{longtable}
 
-\texttt{transport-jump-to-loop-start} (jump to loop start) is a transport menu item and is not among the 49 palette commands; it has no default shortcut and is invoked from the menu. Division of labour with the Edit menu: the palette contains 7 Edit-category commands (copy, cut, paste, undo, redo, quantize, humanize), and all 7 also appear in the Edit menu, so the intersection of the two sets is those 7 commands, not empty; the Edit menu additionally holds 7 items not in the palette (undo tree, merge clips, roll snap, drum generation, drum step pattern, pitch correction, and the AI arrangement-proposal drawer).
+\texttt{transport-jump-to-loop-start} (jump to loop start) is a transport menu item and is not among the 52 palette commands; it has no default shortcut and is invoked from the menu. Division of labour with the Edit menu: the palette contains 7 Edit-category commands (copy, cut, paste, undo, redo, quantize, humanize), and all 7 also appear in the Edit menu, so the intersection of the two sets is those 7 commands, not empty; the Edit menu additionally holds 7 items not in the palette (undo tree, merge clips, roll snap, drum generation, drum step pattern, pitch correction, and the AI arrangement-proposal drawer).
 
 
-\texttt{transport-jump-to-loop-start} (jump to loop start) is a transport menu item and is not among the 49 palette commands; it has no default shortcut and is invoked from the menu.
+\texttt{transport-jump-to-loop-start} (jump to loop start) is a transport menu item and is not among the 52 palette commands; it has no default shortcut and is invoked from the menu.
 
-Capability boundaries: keys are not customizable --- the policy table is a compile-time constant with no rebinding entry point; there is no macro command recording (macros are device/track parameter macros, see Chapter~\ref{ch:automation-modulation}); and there is no script engine (batch execution via \texttt{--apply-ops} / \texttt{--dry-run}, see Chapter~\ref{ch:entry-points}). The command palette's command set is a fixed set (currently 49 commands, hardcoded in \texttt{modals.slint}) that cannot be added to or removed from; there are no user macro commands or command sequences, and a ``macro'' is a parameter knob that arrives with a preset (see Chapter~\ref{ch:automation-modulation}).
+Capability boundaries: keys are not customizable --- the policy table is a compile-time constant with no rebinding entry point; there is no macro command recording (macros are device/track parameter macros, see Chapter~\ref{ch:automation-modulation}); and there is no script engine (batch execution via \texttt{--apply-ops} / \texttt{--dry-run}, see Chapter~\ref{ch:entry-points}). The command palette's command set is a fixed set (currently 52 commands, hardcoded in \texttt{modals.slint}) that cannot be added to or removed from; there are no user macro commands or command sequences, and a ``macro'' is a parameter knob that arrives with a preset (see Chapter~\ref{ch:automation-modulation}).
 
 There is no runtime shortcut-conflict detection or prompt today: no binding row in the in-app panel or in \texttt{--print-shortcuts} carries a conflict field, and pressing an already-taken combination neither pops a prompt nor offers to rebind; the Shift+Tab avoidance note above is static documentation, not a runtime warning.
 

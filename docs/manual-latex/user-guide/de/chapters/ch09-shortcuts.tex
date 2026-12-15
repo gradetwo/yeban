@@ -186,15 +186,15 @@ Taste & Aktion \\
 \bottomrule
 \end{longtable}
 
-\subsection{Die 49 Befehle der Befehlspalette}
+\subsection{Die 52 Befehle der Befehlspalette}
 
-Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 49 eingebaute feste Befehle (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 4; fest in \texttt{modals.slint} verdrahtet); die Tabelle führt alle 49 mit ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt). Die Menge ist fest: Befehle lassen sich weder hinzufügen noch entfernen. Die Titel von Kopieren/Ausschneiden/Einfügen in der Palette sind feste allgemeine Namen (Noten, Clips oder Automation kopieren usw.); anders als im Menü Bearbeiten werden sie nicht je nach Auswahl und Zwischenablagen-Inhalt in Noten-/Clip-/Automations-Stufen umgeschrieben.
+Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 52 eingebaute feste Befehle (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 7; fest in \texttt{modals.slint} verdrahtet); die Tabelle führt alle 52 mit ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt). Die Menge ist fest: Befehle lassen sich weder hinzufügen noch entfernen. Die Titel von Kopieren/Ausschneiden/Einfügen in der Palette sind feste allgemeine Namen (Noten, Clips oder Automation kopieren usw.); anders als im Menü Bearbeiten werden sie nicht je nach Auswahl und Zwischenablagen-Inhalt in Noten-/Clip-/Automations-Stufen umgeschrieben.
 
-Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 49 eingebaute Befehle; die Tabelle führt ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt).
+Die Befehlspalette (mit Cmd/Ctrl+K geöffnet) enthält 52 eingebaute Befehle; die Tabelle führt ID, Name, Kategorie und Paletten-Kurzbefehl auf (---, wo es keinen gibt).
 Grenzen: Der Hinweistext oben in der Palette ist nur statischer Text --- es gibt kein Eingabefeld, keine Suchfilterung und keine Tastaturnavigation; Befehle lassen sich nur per Mausklick auf eine Zeile ausführen (Esc schließt). Neben Cmd/Ctrl+K gibt es auch in der Überlaufebene der Transportleiste einen Eintrag ``Befehlspalette`` (\texttt{transport-overflow-command-palette-row}), der dieselbe Palette öffnet. Das Kategorieabzeichen rechts in jeder Zeile (File/View/Edit/Transport/Track/Layout/Help) bleibt englisch und wird nicht mit der Oberflächensprache lokalisiert.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{Alle 49 Befehle der Befehlspalette}\label{tab:ch09-palette}\\
+\caption{Alle 52 Befehle der Befehlspalette}\label{tab:ch09-palette}\\
 \toprule
 Befehls-ID & Name & Kategorie & Kurzbefehl \\
 \midrule
@@ -251,16 +251,19 @@ Befehls-ID & Name & Kategorie & Kurzbefehl \\
 \texttt{zoom-to-fit} & Gesamtansicht Fit Arrangement (Shift+Z) & View & Shift+Z \\
 \texttt{help-manual} & Benutzerhandbuch & Help & --- \\
 \texttt{help-shortcuts} & Tastaturkürzel & Help & --- \\
+\texttt{help-lessons} & Lektionen & Help & --- \\
+\texttt{help-onboarding} & Geführte Tour & Help & --- \\
+\texttt{help-about} & Über yeban & Help & --- \\
 \texttt{open-sound-library} & Sound-Library-Manager... & Help & --- \\
 \bottomrule
 \end{longtable}
 
-\texttt{transport-jump-to-loop-start} (zum Loop-Anfang springen) ist ein Menüpunkt des Transports und gehört nicht zu den 49 Palettenbefehlen; er hat keinen Standard-Kurzbefehl und wird über das Menü aufgerufen. Arbeitsteilung mit dem Bearbeiten-Menü: Die Palette enthält 7 Befehle der Kategorie Edit (Kopieren, Ausschneiden, Einfügen, Rückgängig, Wiederholen, Quantisieren, Humanisieren), und alle 7 stehen auch im Bearbeiten-Menü; die Schnittmenge beider Mengen ist also diese 7 Befehle, nicht leer. Das Bearbeiten-Menü enthält zusätzlich 7 Punkte, die nicht in der Palette sind (Undo-Baum, Clips zusammenführen, Roll-Snap, Drum-Generierung, Drum-Step-Muster, Tonhöhenkorrektur und die KI-Arrangement-Vorschlagsschublade).
+\texttt{transport-jump-to-loop-start} (zum Loop-Anfang springen) ist ein Menüpunkt des Transports und gehört nicht zu den 52 Palettenbefehlen; er hat keinen Standard-Kurzbefehl und wird über das Menü aufgerufen. Arbeitsteilung mit dem Bearbeiten-Menü: Die Palette enthält 7 Befehle der Kategorie Edit (Kopieren, Ausschneiden, Einfügen, Rückgängig, Wiederholen, Quantisieren, Humanisieren), und alle 7 stehen auch im Bearbeiten-Menü; die Schnittmenge beider Mengen ist also diese 7 Befehle, nicht leer. Das Bearbeiten-Menü enthält zusätzlich 7 Punkte, die nicht in der Palette sind (Undo-Baum, Clips zusammenführen, Roll-Snap, Drum-Generierung, Drum-Step-Muster, Tonhöhenkorrektur und die KI-Arrangement-Vorschlagsschublade).
 
 
-\texttt{transport-jump-to-loop-start} (zum Loop-Anfang springen) ist ein Menüpunkt des Transports und gehört nicht zu den 49 Palettenbefehlen; er hat keinen Standard-Kurzbefehl und wird über das Menü aufgerufen.
+\texttt{transport-jump-to-loop-start} (zum Loop-Anfang springen) ist ein Menüpunkt des Transports und gehört nicht zu den 52 Palettenbefehlen; er hat keinen Standard-Kurzbefehl und wird über das Menü aufgerufen.
 
-Fähigkeitsgrenzen: Tasten sind nicht anpassbar --- die Richtlinientabelle ist eine Konstante zur Übersetzungszeit ohne Eintrag zum Neubelegen; es gibt keine Makro-Befehlsaufzeichnung (Makros sind Geräte-/Spur-Parameter-Makros, siehe Kapitel~\ref{ch:automation-modulation}); und es gibt keine Skript-Engine (Stapelausführung über \texttt{--apply-ops} / \texttt{--dry-run}, siehe Kapitel~\ref{ch:entry-points}). Die Befehlsmenge der Befehlspalette ist eine feste Menge (derzeit 49 Befehle, fest in \texttt{modals.slint} verdrahtet) und lässt sich weder erweitern noch verkleinern; es gibt keine benutzerdefinierten Makrobefehle oder Befehlsfolgen, und ein „Makro“ ist ein Parameterregler, der mit einer Voreinstellung kommt (siehe Kapitel~\ref{ch:automation-modulation}).
+Fähigkeitsgrenzen: Tasten sind nicht anpassbar --- die Richtlinientabelle ist eine Konstante zur Übersetzungszeit ohne Eintrag zum Neubelegen; es gibt keine Makro-Befehlsaufzeichnung (Makros sind Geräte-/Spur-Parameter-Makros, siehe Kapitel~\ref{ch:automation-modulation}); und es gibt keine Skript-Engine (Stapelausführung über \texttt{--apply-ops} / \texttt{--dry-run}, siehe Kapitel~\ref{ch:entry-points}). Die Befehlsmenge der Befehlspalette ist eine feste Menge (derzeit 52 Befehle, fest in \texttt{modals.slint} verdrahtet) und lässt sich weder erweitern noch verkleinern; es gibt keine benutzerdefinierten Makrobefehle oder Befehlsfolgen, und ein „Makro“ ist ein Parameterregler, der mit einer Voreinstellung kommt (siehe Kapitel~\ref{ch:automation-modulation}).
 
 Eine Laufzeit-Erkennung für Tastenkürzel-Konflikte gibt es derzeit nicht: Keine Bindungszeile im In-App-Panel oder in \texttt{--print-shortcuts} trägt ein Konfliktfeld, und eine bereits belegte Kombination löst weder einen Hinweis aus noch bietet sie ein Umbelegen an; der obige Shift+Tab-Vermeidungshinweis ist statische Dokumentation, keine Laufzeitmeldung.
 

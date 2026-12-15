@@ -189,15 +189,15 @@ Touche & Action \\
 \bottomrule
 \end{longtable}
 
-\subsection{Les 49 commandes de la palette de commandes}
+\subsection{Les 52 commandes de la palette de commandes}
 
-La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 49 commandes fixes intégrées (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 4 ; codées en dur dans \texttt{modals.slint}) ; le tableau ci-dessous énumère les 49 avec l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas). L'ensemble est fixe : on ne peut ni ajouter ni retirer de commande. Les titres Copier/Couper/Coller de la palette sont des noms génériques fixes (Copier les notes, clips ou automation, etc.) ; contrairement au menu Édition, ils ne sont pas réécrits en niveaux notes/clips/automation selon la sélection et le contenu du presse-papiers.
+La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 52 commandes fixes intégrées (File 10, View 11, Edit 7, Transport 8, Track 5, Layout 4, Help 7 ; codées en dur dans \texttt{modals.slint}) ; le tableau ci-dessous énumère les 52 avec l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas). L'ensemble est fixe : on ne peut ni ajouter ni retirer de commande. Les titres Copier/Couper/Coller de la palette sont des noms génériques fixes (Copier les notes, clips ou automation, etc.) ; contrairement au menu Édition, ils ne sont pas réécrits en niveaux notes/clips/automation selon la sélection et le contenu du presse-papiers.
 
-La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 49 commandes intégrées ; le tableau énumère l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas).
+La palette de commandes (ouverte avec Cmd/Ctrl+K) contient 52 commandes intégrées ; le tableau énumère l'id, le nom, la catégorie et le raccourci dans la palette (--- quand il n'y en a pas).
 Limites : le texte d'aide en haut de la palette n'est qu'un texte statique --- il n'y a ni champ de saisie, ni filtrage par recherche, ni navigation au clavier ; les commandes ne s'exécutent qu'en cliquant une ligne à la souris (Échap ferme). Outre Cmd/Ctrl+K, la couche de débordement de la barre de transport comporte aussi une entrée ``Palette de commandes`` (\texttt{transport-overflow-command-palette-row}) ouvrant la même palette. Le badge de catégorie à droite de chaque ligne (File/View/Edit/Transport/Track/Layout/Help) reste en anglais et n'est pas localisé avec la langue de l'interface.
 
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}p{1.7cm}p{2.8cm}@{}}
-\caption{Les 49 commandes de la palette}\label{tab:ch09-palette}\\
+\caption{Les 52 commandes de la palette}\label{tab:ch09-palette}\\
 \toprule
 Id de commande & Nom & Catégorie & Raccourci \\
 \midrule
@@ -254,16 +254,19 @@ Id de commande & Nom & Catégorie & Raccourci \\
 \texttt{zoom-to-fit} & Vue d'ensemble Fit Arrangement (Shift+Z) & View & Shift+Z \\
 \texttt{help-manual} & Manuel d'utilisation & Help & --- \\
 \texttt{help-shortcuts} & Raccourcis clavier & Help & --- \\
+\texttt{help-lessons} & Leçons & Help & --- \\
+\texttt{help-onboarding} & Visite guidée & Help & --- \\
+\texttt{help-about} & À propos de yeban & Help & --- \\
 \texttt{open-sound-library} & Gestionnaire de la bibliothèque de sons... & Help & --- \\
 \bottomrule
 \end{longtable}
 
-\texttt{transport-jump-to-loop-start} (aller au début de la boucle) est un élément du menu transport et ne fait pas partie des 49 commandes de la palette ; sans raccourci par défaut, il s'appelle depuis le menu. Répartition avec le menu Édition : la palette contient 7 commandes de la catégorie Edit (copier, couper, coller, annuler, rétablir, quantifier, humaniser), et ces 7 figurent aussi dans le menu Édition ; l'intersection des deux ensembles est donc ces 7 commandes, et non l'ensemble vide. Le menu Édition contient en outre 7 éléments absents de la palette (arbre d'annulation, fusion de clips, magnétisme du rouleau, génération de batterie, motif pas à pas de batterie, correction de hauteur et tiroir de propositions d'arrangement par IA).
+\texttt{transport-jump-to-loop-start} (aller au début de la boucle) est un élément du menu transport et ne fait pas partie des 52 commandes de la palette ; sans raccourci par défaut, il s'appelle depuis le menu. Répartition avec le menu Édition : la palette contient 7 commandes de la catégorie Edit (copier, couper, coller, annuler, rétablir, quantifier, humaniser), et ces 7 figurent aussi dans le menu Édition ; l'intersection des deux ensembles est donc ces 7 commandes, et non l'ensemble vide. Le menu Édition contient en outre 7 éléments absents de la palette (arbre d'annulation, fusion de clips, magnétisme du rouleau, génération de batterie, motif pas à pas de batterie, correction de hauteur et tiroir de propositions d'arrangement par IA).
 
 
-\texttt{transport-jump-to-loop-start} (aller au début de la boucle) est un élément du menu transport et ne fait pas partie des 49 commandes de la palette ; sans raccourci par défaut, il s'appelle depuis le menu.
+\texttt{transport-jump-to-loop-start} (aller au début de la boucle) est un élément du menu transport et ne fait pas partie des 52 commandes de la palette ; sans raccourci par défaut, il s'appelle depuis le menu.
 
-Limites de capacité : les touches ne sont pas personnalisables --- le tableau des stratégies est une constante de compilation, sans point d'entrée pour réassigner ; il n'y a pas d'enregistrement de commandes macro (les macros sont des macros de paramètres d'appareil/piste, voir chapitre~\ref{ch:automation-modulation}) ; et il n'y a pas de moteur de script (exécution par lots via \texttt{--apply-ops} / \texttt{--dry-run}, voir chapitre~\ref{ch:entry-points}). L'ensemble des commandes de la palette est fixe (actuellement 49 commandes, codées en dur dans \texttt{modals.slint}) et ne peut être ni étendu ni réduit ; il n'y a ni commandes macro utilisateur ni séquences de commandes, et une « macro » est un bouton de paramètre qui arrive avec une préconfiguration (voir chapitre~\ref{ch:automation-modulation}).
+Limites de capacité : les touches ne sont pas personnalisables --- le tableau des stratégies est une constante de compilation, sans point d'entrée pour réassigner ; il n'y a pas d'enregistrement de commandes macro (les macros sont des macros de paramètres d'appareil/piste, voir chapitre~\ref{ch:automation-modulation}) ; et il n'y a pas de moteur de script (exécution par lots via \texttt{--apply-ops} / \texttt{--dry-run}, voir chapitre~\ref{ch:entry-points}). L'ensemble des commandes de la palette est fixe (actuellement 52 commandes, codées en dur dans \texttt{modals.slint}) et ne peut être ni étendu ni réduit ; il n'y a ni commandes macro utilisateur ni séquences de commandes, et une « macro » est un bouton de paramètre qui arrive avec une préconfiguration (voir chapitre~\ref{ch:automation-modulation}).
 
 Il n'existe aujourd'hui aucune détection ni alerte de conflit de raccourcis à l'exécution : aucune ligne de liaison du panneau ni de \texttt{--print-shortcuts} ne porte de champ de conflit, et appuyer sur une combinaison déjà prise n'affiche ni alerte ni proposition de réaffectation ; la note d'évitement de Shift+Tab ci-dessus est une indication statique du manuel, pas une alerte d'exécution.
 
