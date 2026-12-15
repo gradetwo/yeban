@@ -261,8 +261,6 @@ docs/ledger/feature-alignment.md crates/yeban-ui-mcp/src/service.rs:2540
 docs/ledger/feature-alignment.md crates/yeban-ui-test-port/src/inspect.rs:282
 docs/ledger/feature-alignment.md elements.rs:5447-5448
 docs/ledger/feature-alignment.md host.rs:10185
-docs/ledger/feature-alignment.md host.rs:10345
-docs/ledger/feature-alignment.md host.rs:12816
 docs/ledger/feature-alignment.md host.rs:2857
 docs/ledger/feature-alignment.md host.rs:4601
 docs/ledger/feature-alignment.md host.rs:56610
