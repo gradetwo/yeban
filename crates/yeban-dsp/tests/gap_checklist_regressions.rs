@@ -352,3 +352,43 @@ fn gap11_channel_strip_split_band_width_preserves_low_side_and_widens_high_side(
         "2000 Hz 高频 Side 在 width=1.8 时应显著加宽, hi_ratio={hi_ratio}"
     );
 }
+
+/// 缺口 #5 深化：`ClipperParams::CURVE_TANH_KNEE`（2.0）在膝点以下保持严格线性、
+/// 膝点以上以 `tanh` 渐近至 ceiling，相比全幅 `CURVE_TANH`（1.0）保留更高的峰值因子与瞬态。
+#[test]
+fn gap5_clipper_tanh_knee_preserves_linear_region_and_crest_factor() {
+    use yeban_dsp::clipper::clipper_shape;
+
+    let params_knee = ClipperParams {
+        drive_db: 0.0,
+        ceiling_db: -1.0,
+        knee_db: 3.0,
+        mix: 1.0,
+        oversample: 1.0,
+        curve: ClipperParams::CURVE_TANH_KNEE,
+    };
+    let params_full = ClipperParams {
+        curve: ClipperParams::CURVE_TANH,
+        ..params_knee
+    };
+    let ceiling = 10.0_f32.powf(-1.0 / 20.0);
+    let knee_start = ceiling * 10.0_f32.powf(-3.0 / 20.0);
+
+    // 膝点以下严格线性，不压缩主体动态
+    let low = knee_start * 0.9;
+    assert!(
+        (clipper_shape(params_knee, low) - low).abs() < 1e-6,
+        "CURVE_TANH_KNEE 在膝点以下应严格线性"
+    );
+    assert!(
+        clipper_shape(params_full, low) < low * 0.96,
+        "全幅 CURVE_TANH 在低电平时即开始压缩"
+    );
+
+    // 膝点以上光滑渐近到 ceiling
+    let high = clipper_shape(params_knee, 4.0);
+    assert!(
+        high > knee_start && high <= ceiling + 1e-6,
+        "CURVE_TANH_KNEE 应平滑渐近至 ceiling ({ceiling}), 实测 {high}"
+    );
+}

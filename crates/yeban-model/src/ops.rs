@@ -2707,9 +2707,30 @@ impl Op {
                 Ok(())
             }
             Self::SetDeviceIrAsset { new_ir_asset, .. } => {
-                // IR 资产哈希必须是规范的 64 位小写 SHA-256；None = 回退合成 IR。
-                if let Some(hash) = new_ir_asset {
-                    AssetHash::parse(hash.clone())?;
+                // IR 引用支持：64 位小写 SHA-256 资产哈希、内置 `ir:<slug>`、或外置 `.wav/.aif/.aiff` 路径（禁止 NUL 与 `..` 越界）；None = 回退合成 IR。
+                if let Some(spec) = new_ir_asset {
+                    let is_builtin = spec.strip_prefix("ir:").is_some_and(|slug| {
+                        !slug.is_empty()
+                            && slug
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                    });
+                    let is_ir_file_path = !spec.is_empty()
+                        && !spec.contains(' ')
+                        && !std::path::Path::new(spec)
+                            .components()
+                            .any(|c| matches!(c, std::path::Component::ParentDir))
+                        && std::path::Path::new(spec)
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .is_some_and(|ext| {
+                                ext.eq_ignore_ascii_case("wav")
+                                    || ext.eq_ignore_ascii_case("aif")
+                                    || ext.eq_ignore_ascii_case("aiff")
+                            });
+                    if !is_builtin && !is_ir_file_path {
+                        AssetHash::parse(spec.clone())?;
+                    }
                 }
                 Ok(())
             }
