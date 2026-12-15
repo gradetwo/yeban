@@ -134,6 +134,8 @@ jobs:
   checks:
     name: checks (fmt / 红线守卫 / schema)
     runs-on: ubuntu-latest
+    env:
+      RUSTC_WRAPPER: ""
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -1049,6 +1051,8 @@ jobs:
   lockfile:
     name: lockfile (确定性 Cargo.lock)
     runs-on: ubuntu-latest
+    env:
+      RUSTC_WRAPPER: ""
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -1508,6 +1512,8 @@ jobs:
   deny:
     name: deny (cargo-deny 开源合规)
     runs-on: ubuntu-latest
+    env:
+      RUSTC_WRAPPER: ""
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
