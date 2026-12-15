@@ -140,7 +140,7 @@ AudioBlock<128> ──► cpal / NullBackend
 环长 L = LOOKAHEAD_SAMPLES      = 33 帧
 窗口 = [read ..= write]         = L 个样本 = "被延迟的样本 + 它之后的 16 帧"
 输出 = 写位置上的**旧值**（= 33 帧前写进去的那个样本）× 本次算出的增益
-不变量：L == 2 · LIMITER_LATENCY_FRAMES + 1   （编译期 assert!）
+不变量：L == 2 · LIMITER_HALF_WINDOW_FRAMES + 1   （编译期 assert!）
 ```
 
 **为什么 L 必须是奇数**：窗口要同时覆盖 `x[n-L]`（被延迟的样本，上界证明需要它）

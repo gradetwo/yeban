@@ -1,6 +1,6 @@
-import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData, ShortcutText } from "tokens.slint";
+import { Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, StripParamsData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData, ShortcutText } from "tokens.slint";
 import { Palette } from "std-widgets.slint";
-export { ShortcutText, Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
+export { ShortcutText, Tokens, TextureMode, ThemeState, YebanTheme, Theme, PersonaMode, ImeState, DeviceParamView, TrackData, EqTrackData, StripParamsData, TimelineBlockData, RulerTick, BrowserItemData, ChordBlockData, CommandPaletteItem, TemplateChooserRow, DrumStyleRow, DrumStepRow, PluginRowData, AraRowData, StartupChooserRow, PianoStepRow, ManualLine, HelpShortcutRow, SfzLoadDetailRow, SilenceCheckRow, LessonRow, PresetRowData } from "tokens.slint";
 
 import { TransportHeaderBar, MarkerListItem } from "transport_bar.slint";
 export { MarkerListItem } from "transport_bar.slint";
@@ -519,6 +519,7 @@ export component MainWindow inherits Window {
     in-out property <[bool]> track-mutes: [];
     in-out property <[bool]> track-solos: [];
     in-out property <[EqTrackData]> track-eq-rows: [];
+    in-out property <[StripParamsData]> track-strip-params: [];
     in-out property <[string]> track-meter-peaks: [];
     in-out property <[string]> track-meter-rmss: [];
     in-out property <[float]> track-meter-levels: [];
@@ -1436,6 +1437,7 @@ export component MainWindow inherits Window {
     callback mixer-fader-a11y-set-value(int, float);
     callback mixer-eq-enable(int) -> bool;
     callback mixer-eq-band-apply(int, int, string, string, string) -> bool;
+    callback strip-param-apply(int, int, string) -> bool;
     callback mixer-master-fader-drag(length);
     callback mixer-master-fader-grab(length);
     callback mixer-master-fader-release();
@@ -2862,9 +2864,13 @@ export component MainWindow inherits Window {
                 track-volumes: root.track-volumes;
                 track-trim-db: root.track-trim-db;
                 track-eq-rows: root.track-eq-rows;
+                track-strip-params: root.track-strip-params;
                 mixer-eq-enable(index) => { root.mixer-eq-enable(index) }
                 mixer-eq-band-apply(index, band, gain, freq, q) => {
                     root.mixer-eq-band-apply(index, band, gain, freq, q)
+                }
+                strip-param-apply(index, row, text) => {
+                    return root.strip-param-apply(index, row, text);
                 }
                 master-volume-db: Math.round((-60.0 + root.master-volume-fraction * 66.0) * 10.0) / 10.0;
                 master-volume-display: root.master-volume-display;

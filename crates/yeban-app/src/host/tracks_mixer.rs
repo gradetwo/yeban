@@ -4620,6 +4620,7 @@ pub fn wire_mixer_edit(ui: &MainWindow, port: &Rc<UndoPort>) {
     wire_mixer_master_switch(ui, port, &weak, MixerSwitch::Solo);
 
     wire_mixer_eq(ui, port);
+    wire_mixer_strip_params(ui, port);
 
     wire_mixer_sampler(ui, port);
 }
@@ -4688,7 +4689,7 @@ pub(super) fn wire_mixer_eq(ui: &MainWindow, port: &Rc<UndoPort>) {
         let band = match usize::try_from(band) {
             Ok(band) if band < crate::bridge::CHANNEL_EQ_BAND_PARAMS.len() => band,
             _ => {
-                report_rejected_with_reason(&ui, "通道 EQ 写入", "段下标越界（只有 4 段）");
+                report_rejected_with_reason(&ui, "通道 EQ 写入", "段下标越界（只有 6 段）");
                 return false;
             }
         };
@@ -4745,6 +4746,66 @@ pub(super) fn wire_mixer_eq(ui: &MainWindow, port: &Rc<UndoPort>) {
             .is_err()
         {
             report_rejected(&ui, "通道 EQ 写入");
+            return false;
+        }
+        refresh_undo_window(&ui, &port, true);
+        reproject_now(&ui, &port);
+        true
+    });
+}
+
+/// ⭐ T-FIX-2019752：通道条**非 EQ 参数**的写入面（压缩 / 动态 EQ / 滤波 / 宽度 + M-S）。
+/// 质检口径：按 `CHANNEL_STRIP_EXTRA_PARAMS` 的规范名定位，越界夹紧、非法输入响亮报错。
+pub(super) fn wire_mixer_strip_params(ui: &MainWindow, port: &Rc<UndoPort>) {
+    let weak = ui.as_weak();
+    on_ui!(ui, on_strip_param_apply, weak, port, move |index,
+                                                       row,
+                                                       text|
+          -> bool {
+        let ui = upgrade_ui!(weak, false);
+        let Some(track_id_text) = track_id_at(&ui, index) else {
+            report_rejected_with_reason(&ui, "通道条参数写入", "轨道下标在投影里不存在");
+            return false;
+        };
+        let Ok(track_id) = track_id_text.parse::<yeban_model::EntityId>() else {
+            report_rejected_with_reason(&ui, "通道条参数写入", "轨道身份不是合法 ULID");
+            return false;
+        };
+        let Ok(row) = usize::try_from(row) else {
+            report_rejected_with_reason(&ui, "通道条参数写入", "参数行下标非法");
+            return false;
+        };
+        let Some(canonical) = crate::bridge::CHANNEL_STRIP_EXTRA_PARAMS.get(row).copied() else {
+            report_rejected_with_reason(&ui, "通道条参数写入", "参数行下标越界");
+            return false;
+        };
+        let result = port.with_project(|project| {
+            crate::bridge::channel_strip_param_ops(project, track_id, canonical, text.as_str())
+        });
+        let ops = match result {
+            Some(Ok(ops)) => ops,
+            Some(Err(reason)) => {
+                report_rejected_with_reason(&ui, "通道条参数写入", &reason);
+                return false;
+            }
+            None => {
+                report_rejected_with_reason(&ui, "通道条参数写入", "没有活跃工程");
+                return false;
+            }
+        };
+        if ops.is_empty() {
+            eprintln!("[yeban-app] 通道条参数 {canonical} 读数未变 ⇒ 没有提交");
+            return true;
+        }
+        if port
+            .commit_ops(
+                now_ms(),
+                &format!("set channel strip param {canonical}"),
+                ops,
+            )
+            .is_err()
+        {
+            report_rejected(&ui, "通道条参数写入");
             return false;
         }
         refresh_undo_window(&ui, &port, true);

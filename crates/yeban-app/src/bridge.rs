@@ -1327,12 +1327,12 @@ pub struct ChannelEqBandView {
 /// 一条轨的**通道 EQ 投影**（设备参数是唯一事实源）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChannelEqView {
-    /// 提供这四段的设备身份（26 字符文本）—— 写入面按身份在权威链里重解析槽位。
+    /// 提供这六段的设备身份（26 字符文本）—— 写入面按身份在权威链里重解析槽位。
     pub device_id: String,
     /// EQ 级开关（`eq_enabled`；缺参数 ⇒ `true`，与 DSP 的“缺省开启”一致）。
     pub enabled: bool,
-    /// 四段，顺序固定：低 / 中 / 第二中 / 高。
-    pub bands: [ChannelEqBandView; 4],
+    /// 六段，顺序固定：低 / 中 / 第二中 / 第三中 / 第四中 / 高。
+    pub bands: [ChannelEqBandView; CHANNEL_EQ_BAND_COUNT],
 }
 
 /// 视图里的一个轨道（**不是**模型实体 —— 它是投影结果，可以带界面派生字段）。
@@ -1410,6 +1410,8 @@ pub struct TrackView {
     pub has_instrument_device: bool,
     /// ⭐ T-FIX-2005121：该轨第一台**通道 EQ 设备**的四段真实参数投影。
     pub channel_eq: Option<ChannelEqView>,
+    /// 通道条上除 EQ 六段之外的参数行（压缩 / 动态 EQ / 滤波 / 宽度；无设备 ⇒ 空行文本）。
+    pub channel_strip_params: Vec<ChannelStripParamRow>,
     /// 通道条链首 trim（`input_gain_db`，dB）的投影。
     pub channel_trim_db: Option<f32>,
     /// 该轨道在路由图中的主输出目标名（如 `"Master"` / `"Strings Bus"` / `"Unrouted"`）。
@@ -7630,7 +7632,7 @@ impl ViewState {
 
     view_col!("每条轨 EQ 级是否开启（无 EQ ⇒ `false`）。"; track_eq_enabled => bool; tracks | track | track.channel_eq.as_ref().is_some_and(|eq| eq.enabled));
 
-    /// 四段是否都接在设备参数上（**轨优先、段次之**：`track * 4 + band`）。
+    /// 六段是否都接在设备参数上（**轨优先、段次之**：`track * 6 + band`）。
     #[must_use]
     pub fn track_eq_connected(&self) -> Vec<bool> {
         self.tracks
@@ -7639,19 +7641,21 @@ impl ViewState {
                 track
                     .channel_eq
                     .as_ref()
-                    .map_or([false; 4], |eq| eq.bands.map(|band| band.connected))
+                    .map_or([false; CHANNEL_EQ_BAND_COUNT], |eq| {
+                        eq.bands.map(|band| band.connected)
+                    })
             })
             .collect()
     }
 
-    /// 四段增益文本（`track * 4 + band`；未接入 ⇒ `""`）。
+    /// 六段增益文本（`track * 6 + band`；未接入 ⇒ `""`）。
     #[must_use]
     pub fn track_eq_gains(&self) -> Vec<String> {
         self.tracks
             .iter()
             .flat_map(|track| {
                 track.channel_eq.as_ref().map_or_else(
-                    || vec![String::new(); 4],
+                    || vec![String::new(); CHANNEL_EQ_BAND_COUNT],
                     |eq| {
                         eq.bands
                             .iter()
@@ -7669,14 +7673,14 @@ impl ViewState {
             .collect()
     }
 
-    /// 四段频率文本（Hz；未接入 ⇒ `""`）。
+    /// 六段频率文本（Hz；未接入 ⇒ `""`）。
     #[must_use]
     pub fn track_eq_freqs(&self) -> Vec<String> {
         self.tracks
             .iter()
             .flat_map(|track| {
                 track.channel_eq.as_ref().map_or_else(
-                    || vec![String::new(); 4],
+                    || vec![String::new(); CHANNEL_EQ_BAND_COUNT],
                     |eq| {
                         eq.bands
                             .iter()
@@ -7694,14 +7698,14 @@ impl ViewState {
             .collect()
     }
 
-    /// 四段 Q 文本（低 / 高架没有 Q ⇒ `""`；未接入的段同样 `""`）。
+    /// 六段 Q 文本（低 / 高架没有 Q ⇒ `""`；未接入的段同样 `""`）。
     #[must_use]
     pub fn track_eq_qs(&self) -> Vec<String> {
         self.tracks
             .iter()
             .flat_map(|track| {
                 track.channel_eq.as_ref().map_or_else(
-                    || vec![String::new(); 4],
+                    || vec![String::new(); CHANNEL_EQ_BAND_COUNT],
                     |eq| {
                         eq.bands
                             .iter()
@@ -9128,6 +9132,7 @@ fn track_view(
             )
         }),
         channel_eq: channel_eq_view(track),
+        channel_strip_params: channel_strip_extra_rows(Some(track)),
         channel_trim_db: channel_trim_db(track),
         bus_name,
         is_master,
@@ -9974,13 +9979,18 @@ pub fn device_eq_low_gain_address_on_device(
     None
 }
 
-/// 通道 EQ 的四段规范参数名（T-FIX-2005121）。
-pub const CHANNEL_EQ_BAND_PARAMS: [(&str, &str, Option<&str>); 4] = [
+/// 通道 EQ 的六段规范参数名（T-FIX-2005121 四段 → T-FIX-2019752 六段，与 DSP 六段对齐）。
+pub const CHANNEL_EQ_BAND_PARAMS: [(&str, &str, Option<&str>); 6] = [
     ("eq_low_gain", "eq_low_freq", None),
     ("eq_mid_gain", "eq_mid_freq", Some("eq_mid_q")),
     ("eq_mid2_gain", "eq_mid2_freq", Some("eq_mid2_q")),
+    ("eq_mid3_gain", "eq_mid3_freq", Some("eq_mid3_q")),
+    ("eq_mid4_gain", "eq_mid4_freq", Some("eq_mid4_q")),
     ("eq_high_gain", "eq_high_freq", None),
 ];
+
+/// 通道 EQ 段数（DSP `channel_strip` 六段同构；界面、视图、曲线缓存共用这一个数）。
+pub const CHANNEL_EQ_BAND_COUNT: usize = CHANNEL_EQ_BAND_PARAMS.len();
 
 /// 一条轨上**第一台**通道 EQ 设备（判据与 `eq_curve_projection` 同一条：
 #[must_use]
@@ -10061,7 +10071,7 @@ pub fn channel_eq_band_ops(
     q: Option<f32>,
 ) -> Result<Vec<Op>, String> {
     let Some((gain_name, freq_name, q_name)) = CHANNEL_EQ_BAND_PARAMS.get(band).copied() else {
-        return Err(crate::trf!("通道 EQ 段下标 {} 越界（只有 4 段）", band));
+        return Err(crate::trf!("通道 EQ 段下标 {} 越界（只有 6 段）", band));
     };
     let track = project
         .tracks
@@ -10120,6 +10130,147 @@ pub fn channel_eq_band_ops(
     Ok(ops)
 }
 
+/// 通道条上**除 EQ 六段之外**、DSP 可写但界面此前无控件的参数（规范名，与
+/// `effect_params` 登记同源）。顺序即界面顺序：滤波 → 压缩 → 动态 EQ → 宽度 / M-S。
+pub const CHANNEL_STRIP_EXTRA_PARAMS: &[&str] = &[
+    "filter_enabled",
+    "hpf_hz",
+    "compressor_enabled",
+    "threshold_db",
+    "ratio",
+    "knee_db",
+    "detector_s",
+    "attack_s",
+    "release_s",
+    "makeup_db",
+    "comp_mix",
+    "sidechain_hpf_hz",
+    "deq_freq",
+    "deq_threshold_db",
+    "deq_cut_db",
+    "deq_q",
+    "deq_ratio",
+    "deq_upward",
+    "strip_width",
+    "mono_below_hz",
+    "ms_mid_gain_db",
+    "ms_mid_freq_hz",
+];
+
+/// 通道条上一个**非 EQ** 参数的界面行（值为空 ⇒ 设备上没这个参数）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChannelStripParamRow {
+    /// 规范参数名（`effect_params` 的词表拼写，写入面按它定位）。
+    pub name: String,
+    /// 当前值文本（按单位定小数位；无该参数 ⇒ 空串）。
+    pub value: String,
+    /// 范围文本（`min–max unit`，取自登记表的 `min`/`max`/`unit`）。
+    pub range: String,
+}
+
+/// 通道条设备（链首带 `input_gain_db` 的那台，与 [`channel_trim_db`] 同一判据）。
+#[must_use]
+pub fn channel_strip_device(track: &TrackV3) -> Option<&DeviceDefinition> {
+    channel_trim_device(track)
+}
+
+/// 把一台通道条设备投影成 [`ChannelStripParamRow`] 列表（问题 1 的答案：UI 侧此前
+/// 没有任何按名字写参数的通用入口，这里补的是唯一一个）。
+#[must_use]
+pub fn channel_strip_extra_rows(track: Option<&TrackV3>) -> Vec<ChannelStripParamRow> {
+    let device = track.and_then(channel_strip_device);
+    CHANNEL_STRIP_EXTRA_PARAMS
+        .iter()
+        .map(|name| {
+            let spec = crate::effect_params::recognise(name).map(|(_, spec)| spec);
+            let value = device.and_then(|device| {
+                device.params.iter().find_map(|param| {
+                    crate::effect_params::recognise(&param.name)
+                        .filter(|(_, spec)| spec.name == *name)
+                        .map(|_| format_strip_value(param.value, spec.map(|s| s.unit)))
+                })
+            });
+            let range = spec.map_or_else(String::new, |spec| {
+                format!("{}-{} {}", spec.min, spec.max, spec.unit)
+            });
+            ChannelStripParamRow {
+                name: (*name).to_string(),
+                value: value.unwrap_or_default(),
+                range,
+            }
+        })
+        .collect()
+}
+
+/// 参数值 → 界面文本（Hz 不带小数，其余两位；整数型开关按原值）。
+fn format_strip_value(value: f32, unit: Option<&str>) -> String {
+    match unit {
+        Some("Hz") => format!("{value:.0}"),
+        Some("dB" | "Q" | "ratio") => format!("{value:.2}"),
+        _ => {
+            if value.fract() == 0.0 {
+                format!("{value:.0}")
+            } else {
+                format!("{value:.2}")
+            }
+        }
+    }
+}
+
+/// 把一次界面输入变成通道条参数的 `Op::SetParam` 集合（按规范名定位，越界即夹紧，
+/// 非有限数响亮报错，**不静默写 0**）。
+#[allow(clippy::cast_possible_truncation)]
+pub fn channel_strip_param_ops(
+    project: &YebanProjectV1,
+    track_id: EntityId,
+    canonical: &str,
+    text: &str,
+) -> Result<Vec<Op>, String> {
+    let value: f32 = text
+        .trim()
+        .parse()
+        .map_err(|_| crate::trf!("通道条参数 {} 的输入不是数字：{}", canonical, text))?;
+    if !value.is_finite() {
+        return Err(crate::trf!("通道条参数 {} 不是有限数", canonical));
+    }
+    let spec = crate::effect_params::recognise(canonical)
+        .map(|(_, spec)| spec)
+        .ok_or_else(|| crate::trf!("通道条参数 {} 不在 effect_params 登记里", canonical))?;
+    let value = value.clamp(spec.min as f32, spec.max as f32);
+    let track = project
+        .tracks
+        .get(&track_id)
+        .ok_or_else(|| crate::trf!("通道条写入找不到轨道 {}", track_id))?;
+    let device = channel_strip_device(track)
+        .ok_or_else(|| crate::tr!("这条轨没有通道条设备（DSP 不会处理）"))?;
+    let slot_index = track
+        .devices
+        .iter()
+        .position(|candidate| candidate.id == device.id)
+        .ok_or_else(|| crate::tr!("通道条设备在权威链里重解析失败"))?;
+    let param_index = device
+        .params
+        .iter()
+        .position(|param| {
+            crate::effect_params::recognise(&param.name)
+                .is_some_and(|(_, candidate)| candidate.name == canonical)
+        })
+        .ok_or_else(|| crate::trf!("这台通道条设备没有参数 {}", canonical))?;
+    let old_val = device.params[param_index].value;
+    if old_val.to_bits() == value.to_bits() {
+        return Ok(Vec::new());
+    }
+    Ok(vec![Op::SetParam {
+        target: AutomationTarget::DeviceParam {
+            track_id,
+            slot_index,
+            param_index,
+        },
+        old_val,
+        new_val: value,
+    }])
+}
+
 /// 计算展示轨上的 EQ 频响曲线投影（SVG Path 描边指令、填充指令、各频段读数文本）。
 #[must_use]
 pub fn eq_curve_projection(track: Option<&TrackV3>) -> (String, String, String) {
@@ -10143,7 +10294,7 @@ fn eq_curve_projection_from_params(
     (curve_svg, fill_svg, info)
 }
 
-/// 从设备定义中提取四段 EQ 参数与低通截止频率。
+/// 从设备定义中提取六段 EQ 参数与低通截止频率。
 #[must_use]
 pub fn extract_eq_params_from_device(
     device: Option<&DeviceDefinition>,
@@ -10161,6 +10312,12 @@ pub fn extract_eq_params_from_device(
             "eq_mid2_gain" | "mid2_gain" => params.mid2_gain = param.value,
             "eq_mid2_freq" | "mid2_freq" => params.mid2_freq = param.value,
             "eq_mid2_q" | "mid2_q" => params.mid2_q = param.value,
+            "eq_mid3_gain" | "mid3_gain" => params.mid3_gain = param.value,
+            "eq_mid3_freq" | "mid3_freq" => params.mid3_freq = param.value,
+            "eq_mid3_q" | "mid3_q" => params.mid3_q = param.value,
+            "eq_mid4_gain" | "mid4_gain" => params.mid4_gain = param.value,
+            "eq_mid4_freq" | "mid4_freq" => params.mid4_freq = param.value,
+            "eq_mid4_q" | "mid4_q" => params.mid4_q = param.value,
             "eq_high_gain" | "high_gain" => params.high_gain = param.value,
             "eq_high_freq" | "high_freq" => params.high_freq = param.value,
             "cutoff_hz" => cutoff = Some(param.value),
@@ -10180,14 +10337,14 @@ fn svg_log_freqs() -> &'static [f32; 43] {
     })
 }
 
-/// 将四段 EQ 与滤波参数计算为 420x100 视口上的 SVG Path 指令（采样 43 个点，对数频率轴 20Hz~20kHz）。
+/// 将六段 EQ 与滤波参数计算为 420x100 视口上的 SVG Path 指令（采样 43 个点，对数频率轴 20Hz~20kHz）。
 #[must_use]
 pub fn calculate_eq_curve_svg(
     params: &yeban_dsp::shaping::EqParams,
     cutoff: Option<f32>,
 ) -> String {
     use std::fmt::Write as _;
-    type EqCacheKey = ([u32; 10], Option<u32>);
+    type EqCacheKey = ([u32; 16], Option<u32>);
     static CACHE: std::sync::OnceLock<std::sync::Mutex<BTreeMap<EqCacheKey, String>>> =
         std::sync::OnceLock::new();
     let key: EqCacheKey = (
@@ -10200,6 +10357,12 @@ pub fn calculate_eq_curve_svg(
             params.mid2_freq.to_bits(),
             params.mid2_gain.to_bits(),
             params.mid2_q.to_bits(),
+            params.mid3_freq.to_bits(),
+            params.mid3_gain.to_bits(),
+            params.mid3_q.to_bits(),
+            params.mid4_freq.to_bits(),
+            params.mid4_gain.to_bits(),
+            params.mid4_q.to_bits(),
             params.high_freq.to_bits(),
             params.high_gain.to_bits(),
         ],
@@ -11340,6 +11503,60 @@ pub fn selection_combine<T: Ord + Clone>(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// 六段 EQ 的规范名必须都能被 DSP 的拼写表认出来（界面写下去才有落点），
+    /// 段数也必须等于 DSP 的六段，不允许界面比 DSP 少或多。
+    #[test]
+    fn channel_eq_bands_match_dsp_six_band_vocabulary() {
+        assert_eq!(CHANNEL_EQ_BAND_COUNT, 6);
+        for (gain, freq, q) in CHANNEL_EQ_BAND_PARAMS {
+            for name in [Some(gain), Some(freq), q].into_iter().flatten() {
+                assert!(
+                    yeban_dsp::device_param::StripField::from_name(name).is_some(),
+                    "DSP 拼写表没有 {name}"
+                );
+                assert!(
+                    crate::effect_params::recognise(name).is_some(),
+                    "effect_params 登记表没有 {name}"
+                );
+            }
+        }
+    }
+
+    /// 通道条非 EQ 的每个参数都必须同时出现在 DSP 拼写表与 `effect_params` 登记里，
+    /// 且登记表给出的范围是可写入的有限区间。
+    #[test]
+    fn channel_strip_extra_params_are_registered_everywhere() {
+        assert!(!CHANNEL_STRIP_EXTRA_PARAMS.is_empty());
+        for name in CHANNEL_STRIP_EXTRA_PARAMS {
+            assert!(
+                yeban_dsp::device_param::StripField::from_name(name).is_some(),
+                "DSP 拼写表没有 {name}"
+            );
+            let (_, spec) = crate::effect_params::recognise(name)
+                .unwrap_or_else(|| panic!("effect_params 登记表没有 {name}"));
+            assert!(spec.min < spec.max, "{name} 的范围退化");
+            assert!(
+                spec.min.is_finite() && spec.max.is_finite(),
+                "{name} 范围非有限"
+            );
+        }
+    }
+
+    /// 未装入通道条时，行投影仍给出全部参数行（值空、范围来自登记表），
+    /// 界面因此不会出现“少一行”的假空态。
+    #[test]
+    fn channel_strip_rows_keep_registry_order_without_device() {
+        let rows = channel_strip_extra_rows(None);
+        assert_eq!(rows.len(), CHANNEL_STRIP_EXTRA_PARAMS.len());
+        for (row, name) in rows.iter().zip(CHANNEL_STRIP_EXTRA_PARAMS) {
+            assert_eq!(row.name, *name);
+            assert!(row.value.is_empty());
+            assert!(!row.range.is_empty());
+        }
+    }
+
     use super::*;
 
     /// T-FIX-2016616：筛选按下标命中（重名各归其位、多词 AND、空串全量），

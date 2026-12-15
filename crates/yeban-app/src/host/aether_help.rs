@@ -4811,6 +4811,33 @@ pub(super) fn resolve_transport_key_signature(
 }
 
 /// T-FIX-2005121：把 `ViewState` 的通道 EQ 投影打包成下坞的聚合数组。
+/// 通道条非 EQ 参数的行投影（压缩 / 动态 EQ / 滤波 / 宽度 + M-S），逐轨一份。
+pub(super) fn view_to_strip_params(view: &ViewState) -> Vec<StripParamsData> {
+    view.tracks
+        .iter()
+        .map(|trk| {
+            let rows = &trk.channel_strip_params;
+            StripParamsData {
+                names: ModelRc::new(VecModel::from(
+                    rows.iter()
+                        .map(|row| SharedString::from(row.name.as_str()))
+                        .collect::<Vec<_>>(),
+                )),
+                values: ModelRc::new(VecModel::from(
+                    rows.iter()
+                        .map(|row| SharedString::from(row.value.as_str()))
+                        .collect::<Vec<_>>(),
+                )),
+                ranges: ModelRc::new(VecModel::from(
+                    rows.iter()
+                        .map(|row| SharedString::from(row.range.as_str()))
+                        .collect::<Vec<_>>(),
+                )),
+            }
+        })
+        .collect()
+}
+
 pub(super) fn view_to_eq_rows(view: &ViewState) -> Vec<EqTrackData> {
     view.tracks
         .iter()
@@ -4821,10 +4848,10 @@ pub(super) fn view_to_eq_rows(view: &ViewState) -> Vec<EqTrackData> {
                     (
                         String::new(),
                         false,
-                        vec![false; 4],
-                        vec![String::new(); 4],
-                        vec![String::new(); 4],
-                        vec![String::new(); 4],
+                        vec![false; crate::bridge::CHANNEL_EQ_BAND_COUNT],
+                        vec![String::new(); crate::bridge::CHANNEL_EQ_BAND_COUNT],
+                        vec![String::new(); crate::bridge::CHANNEL_EQ_BAND_COUNT],
+                        vec![String::new(); crate::bridge::CHANNEL_EQ_BAND_COUNT],
                     )
                 },
                 |eq| {

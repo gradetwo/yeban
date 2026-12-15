@@ -1,6 +1,6 @@
 //! 投影结果 + 电平读数 → Slint `MainWindow` 的**单向注入**（本文件是唯一的注入实现）。
 
-use crate::ui::{EqTrackData, RulerTick, TimelineBlockData, TrackData};
+use crate::ui::{EqTrackData, RulerTick, StripParamsData, TimelineBlockData, TrackData};
 use slint::ComponentHandle as _;
 use slint::Model as _;
 use std::cell::{Cell, RefCell};
@@ -1228,6 +1228,15 @@ pub fn apply_view_domains(
             |track| track.solo,
             |model| ui.set_track_solos(model),
         );
+        let next_strip_params = view_to_strip_params(view);
+        if !update_model_in_place(
+            &ui.get_track_strip_params(),
+            &next_strip_params,
+            |c, v| c == v,
+            Clone::clone,
+        ) {
+            ui.set_track_strip_params(ModelRc::new(VecModel::from(next_strip_params)));
+        }
         let next_eq_rows = view_to_eq_rows(view);
         if !update_model_in_place(
             &ui.get_track_eq_rows(),

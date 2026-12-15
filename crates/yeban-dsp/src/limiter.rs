@@ -3,10 +3,11 @@
 /// 前瞻窗口长度（帧）——**奇长度**，这是"延迟 + 前瞻"能同时成立的前提。
 pub const LOOKAHEAD_SAMPLES: usize = 33;
 
-/// 前瞻里"真正看到未来"的帧数：窗口 = 被延迟的样本 + 它之后的这么多帧。
-pub const LIMITER_LATENCY_FRAMES: usize = 16;
+/// 前瞻窗口的**半窗**帧数：`(LOOKAHEAD_SAMPLES - 1) / 2`。这不是延迟——
+/// 母线限制器引入的延迟是整个窗口 [`LOOKAHEAD_SAMPLES`]（33 帧）。
+pub const LIMITER_HALF_WINDOW_FRAMES: usize = 16;
 
-const _: () = assert!(LOOKAHEAD_SAMPLES == 2 * LIMITER_LATENCY_FRAMES + 1);
+const _: () = assert!(LOOKAHEAD_SAMPLES == 2 * LIMITER_HALF_WINDOW_FRAMES + 1);
 
 /// 母线峰值阈值（线性，≈ −0.92 dBFS）。
 pub const LIMITER_THRESHOLD: f32 = 0.9;
