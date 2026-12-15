@@ -151,3 +151,234 @@ fn realtime_runtime_arms_real_ir_into_convolution_pool() {
         "运行态卷积池应装载真实 IR（≈12000 帧），而不是合成 IR（4800 帧）: armed={armed}"
     );
 }
+
+#[test]
+fn realtime_runtime_arms_amp_cab_builtin_ir_asset() {
+    use yeban_engine::meter::meter_channel;
+    use yeban_engine::ring::event_channel;
+    use yeban_engine::rt::EngineRuntime;
+    use yeban_engine::snapshot::{SnapshotSlot, retire_channel};
+
+    let mut fx = bare_track_project();
+    let track = fx.track;
+    let entry = fx.project.tracks.get_mut(&track).expect("夹具必须含那条轨");
+    entry.devices.push(DeviceDefinition {
+        id: yeban_model::EntityId::new(),
+        name: "AmpCab".to_owned(),
+        kind: DeviceKind::InternalEffect,
+        bypassed: false,
+        params: vec![
+            ParameterValue {
+                name: "amp_drive".to_owned(),
+                value: 0.65,
+                unit: None,
+            },
+            ParameterValue {
+                name: "amp_cab_model".to_owned(),
+                value: 1.0,
+                unit: None,
+            },
+        ],
+        latency_samples: 0,
+        plugin: None,
+        ir_asset: Some("ir:cab-4x12-v30".to_owned()),
+    });
+
+    // 内置 ir:<slug> 无需自定义资产池即可在实时快照中烘焙并武装到 AmpCab 池。
+    let snapshot = EngineSnapshot::from_project(&fx.project, 1).expect("内置 IR 投影应成功");
+    let baked = snapshot
+        .inserts()
+        .get(&track)
+        .and_then(|insert| insert.amp_cab_ir().first())
+        .and_then(|ir| ir.as_ref());
+    assert!(
+        baked.is_some(),
+        "AmpCab 的内置 ir:cab-4x12-v30 应在快照中烘焙"
+    );
+
+    let slot = SnapshotSlot::new(snapshot);
+    let (retire, _retire_queue) = retire_channel(64);
+    let (_sender, receiver) = event_channel(64);
+    let (publisher, _collector) = meter_channel(8192);
+    let mut runtime = EngineRuntime::new(&slot, retire, receiver, publisher);
+
+    let mut output = vec![0.0f32; 128 * 2];
+    runtime.process_quantum(&mut output, 1);
+
+    assert_eq!(
+        runtime.armed_amp_cab_has_custom_ir(&track),
+        Some(true),
+        "运行态 AmpCab 池应已武装真实 WAV 箱体 IR"
+    );
+}
+
+#[test]
+fn realtime_snapshot_derives_vocal_shifter_pdc_latency() {
+    use support::{NoteSpec, two_track_project};
+
+    let (mut project, shifted_track, dry_track) =
+        two_track_project(&[NoteSpec::quarter(60)], &[NoteSpec::quarter(64)]);
+    project
+        .tracks
+        .get_mut(&shifted_track)
+        .expect("shifted track")
+        .devices
+        .push(DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Vocal Shifter".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "vocal_shifter_pitch_st".to_owned(),
+                    value: 12.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "vocal_shifter_mix".to_owned(),
+                    value: 0.5,
+                    unit: None,
+                },
+            ],
+            latency_samples: 0,
+            plugin: None,
+            ir_asset: None,
+        });
+
+    let snapshot = EngineSnapshot::from_project(&project, 1).expect("快照应成功");
+    let shifted_arrival = snapshot
+        .pdc()
+        .arrival(&shifted_track)
+        .expect("shifted track 应参与 PDC");
+    let dry_comp = snapshot
+        .pdc()
+        .compensation(&dry_track)
+        .expect("dry parallel track 应参与 PDC");
+    assert!(
+        shifted_arrival >= 700,
+        "VocalShifter 实时 PDC 到达延迟（48kHz 下约 770 帧）应 >= 700 帧，实际 {shifted_arrival}"
+    );
+    assert_eq!(
+        dry_comp, shifted_arrival,
+        "并行干声轨应获得与 VocalShifter 等长的 PDC 延迟补偿"
+    );
+    assert_eq!(
+        snapshot.pdc().total_latency(),
+        shifted_arrival,
+        "工程总 PDC 延迟应反映 VocalShifter 延迟"
+    );
+}
+
+#[test]
+fn realtime_runtime_multiband_comp_external_sidechain_ducks_low_band() {
+    use support::{NoteSpec, two_track_project};
+    use yeban_engine::meter::meter_channel;
+    use yeban_engine::ring::{EngineEvent, TransportCommand, event_channel};
+    use yeban_engine::rt::EngineRuntime;
+    use yeban_engine::snapshot::{SnapshotSlot, retire_channel};
+    use yeban_model::{RoutingEdge, RoutingKind};
+
+    // 1. 两条轨：kick_track 弹奏持续低音作为侧链键信号，bass_track 挂仅低频受外部侧链触发的多段压缩。
+    let (mut project, kick_track, bass_track) = two_track_project(
+        &[NoteSpec::at(0, 1920, 36, 127)],
+        &[NoteSpec::at(0, 1920, 48, 80)],
+    );
+    project
+        .tracks
+        .get_mut(&kick_track)
+        .expect("kick track")
+        .volume_db = 6.0;
+
+    let sc_edge_id = yeban_model::EntityId::new();
+    project.routing_graph.edges.insert(
+        sc_edge_id,
+        RoutingEdge {
+            id: sc_edge_id,
+            source_node: kick_track,
+            destination_node: bass_track,
+            kind: RoutingKind::Sidechain,
+            gain_db: Some(0.0),
+            source_lane: None,
+            dest_lane: None,
+        },
+    );
+
+    project
+        .tracks
+        .get_mut(&bass_track)
+        .expect("bass track")
+        .devices
+        .push(DeviceDefinition {
+            id: yeban_model::EntityId::new(),
+            name: "Multiband Comp".to_owned(),
+            kind: DeviceKind::InternalEffect,
+            bypassed: false,
+            params: vec![
+                ParameterValue {
+                    name: "mb_low_thresh_db".to_owned(),
+                    value: -36.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mb_low_ratio".to_owned(),
+                    value: 10.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mb_mid_thresh_db".to_owned(),
+                    value: 0.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mb_high_thresh_db".to_owned(),
+                    value: 0.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mb_attack_ms".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mb_release_ms".to_owned(),
+                    value: 100.0,
+                    unit: None,
+                },
+                ParameterValue {
+                    name: "mb_sc_low_only".to_owned(),
+                    value: 1.0,
+                    unit: None,
+                },
+            ],
+            latency_samples: 0,
+            plugin: None,
+            ir_asset: None,
+        });
+
+    let snapshot = EngineSnapshot::from_project(&project, 1).expect("侧链快照应成功");
+    let slot = SnapshotSlot::new(snapshot);
+    let (retire, _retire_queue) = retire_channel(64);
+    let (mut sender, receiver) = event_channel(64);
+    let (publisher, _collector) = meter_channel(8192);
+    let mut runtime = EngineRuntime::new(&slot, retire, receiver, publisher);
+    let _ = sender.publish(&[EngineEvent::Transport {
+        command: TransportCommand::Play,
+    }]);
+
+    let mut output = vec![0.0f32; 256 * 2];
+    for _ in 0..8 {
+        runtime.process_quantum(&mut output, 1);
+    }
+
+    let gr = runtime
+        .armed_multiband_band_gr_db(&bass_track)
+        .expect("bass_track 应已武装 MultibandComp");
+    assert!(
+        gr[0] < -1.0,
+        "外部侧链键信号应压低 MultibandComp 低频段增益，实际 gr={gr:?}"
+    );
+    assert!(
+        gr[2] > -0.1,
+        "mb_sc_low_only=1 时高频段不应被外部侧链压低，实际 gr={gr:?}"
+    );
+}

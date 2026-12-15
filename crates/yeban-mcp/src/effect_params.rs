@@ -1260,7 +1260,7 @@ const AMP_CAB: EffectGroup = EffectGroup {
             min: 0.0,
             max: 5.0,
             default: 1.0,
-            doc: "箱体 IR 型号（0=旁通 1=4x12 British V30 2=4x12 Modern Recto 3=2x12 Fender Twin 4=2x12 Vox AC30 5=8x10 Fuzz Bass）",
+            doc: "箱体 IR 型号（0=旁通 1=4x12 British V30 2=4x12 Modern Recto 3=2x12 Fender Twin 4=2x12 Vox AC30 5=8x10 Fuzz Bass；若设备设置 ir_asset 如 ir:cab-4x12-v30 或自定义 WAV 则覆盖内置合成 IR）",
         },
         EffectParam {
             name: "amp_output_db",
@@ -1423,6 +1423,15 @@ const MULTIBAND_COMP: EffectGroup = EffectGroup {
             max: 3.0,
             default: 0.0,
             doc: "独奏监听频段（0=全部 1=低频 2=中频 3=高频）",
+        },
+        EffectParam {
+            name: "mb_sc_low_only",
+            aliases: &["mb_sidechain_low_only"],
+            unit: "",
+            min: 0.0,
+            max: 1.0,
+            default: 1.0,
+            doc: "外部侧链仅触发低频段（1=仅低频段闪避，适合底鼓→贝斯；0=三段全由外部侧链触发）",
         },
     ],
 };
@@ -1965,5 +1974,11 @@ mod gate_group_tests {
                 "{name}.default 与 DSP 缺省不一致"
             );
         }
+    }
+
+    #[test]
+    fn multiband_sidechain_low_only_param_is_recognised() {
+        assert!(recognise("mb_sc_low_only").is_some());
+        assert!(recognise("mb_sidechain_low_only").is_some());
     }
 }

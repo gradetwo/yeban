@@ -3455,4 +3455,30 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn studio_preset_apply_preserves_builtin_ir_asset() {
+        let track_id = EntityId::new();
+        let mut project = project_with(track_id, Vec::new());
+
+        let guitar_preset =
+            factory_preset("sys:internal:studio-guitar-crunch-v30").expect("studio guitar preset");
+        let plan = build_apply_ops(
+            &project,
+            &track_id,
+            &guitar_preset,
+            &["strip", "effects", "sends", "macros", "mix"],
+        )
+        .expect("apply studio preset should succeed");
+        apply_all(&mut project, &plan.ops);
+
+        let track = project.track(&track_id).unwrap();
+        assert!(
+            track
+                .devices
+                .iter()
+                .any(|d| d.ir_asset.as_deref() == Some("ir:cab-4x12-v30")),
+            "applying studio-guitar-crunch-v30 must preserve ir_asset=ir:cab-4x12-v30"
+        );
+    }
 }

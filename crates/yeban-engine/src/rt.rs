@@ -6114,6 +6114,24 @@ impl EngineRuntime {
             .map(|index| self.conv_pool[index].ir_frames())
     }
 
+    /// 某条轨武装的 `AmpCab` 是否装载了自定义 WAV 箱体 IR（诊断/判据用）。
+    #[must_use]
+    pub fn armed_amp_cab_has_custom_ir(&self, track: &EntityId) -> Option<bool> {
+        self.armed_amp_cabs[..self.armed_amp_cab_slots]
+            .iter()
+            .position(|(id, armed)| *armed && id == track)
+            .map(|index| self.amp_cab_pool[index].has_custom_cab_ir())
+    }
+
+    /// 某条轨武装的 `MultibandComp` 当前三段 `[低, 中, 高]` 增益衰减（dB，负值表示压缩；诊断/表头用）。
+    #[must_use]
+    pub fn armed_multiband_band_gr_db(&self, track: &EntityId) -> Option<[f32; 3]> {
+        self.armed_multibands[..self.armed_multiband_slots]
+            .iter()
+            .position(|(id, armed)| *armed && id == track)
+            .map(|index| self.multiband_pool[index].band_gain_reduction_db())
+    }
+
     /// 本快照武装的**每轨鼓机音源**（[`crate::drums`]；诊断/判据用）。
     #[must_use]
     pub fn armed_drums(&self, track: &EntityId) -> Option<crate::drums::DrumsParams> {
