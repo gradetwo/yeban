@@ -35,7 +35,7 @@ fn closing_startup_chooser_returns_keyboard_to_shortcut_layer() {
         ui,
         SaveStatus {
             target: None,
-            project: Rc::new(RefCell::new(project)),
+            project: yeban_app::undo::SharedProject::new(project),
         },
         None,
         Rc::new(DecliningPicker),

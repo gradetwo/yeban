@@ -24,7 +24,7 @@ use yeban_app::host::{self, SaveStatus};
 use yeban_app::input::InputContext;
 use yeban_app::scene::DemoScene;
 use yeban_app::ui::MainWindow;
-use yeban_app::undo::{UndoPort, UndoSession};
+use yeban_app::undo::{SharedProject, UndoPort, UndoSession};
 use yeban_engine::transport::TransportState;
 use yeban_model::{AutomationTarget, AutomationWriteMode};
 use yeban_ui_test_port::render::LivePort;
@@ -108,7 +108,7 @@ fn setup(write_mode: AutomationWriteMode) -> Harness {
     let session = UndoSession::open("2016743-uia-pan-touch", "ui-test", project.clone(), 1)
         .expect("测试工程开会话");
     let undo = Rc::new(UndoPort::new(session));
-    let project = Rc::new(RefCell::new(project));
+    let project = SharedProject::new(project);
     let mut engine = EngineHost::new();
     engine.reload(&project.borrow(), 0).expect("引擎重建");
     engine.stop();
@@ -120,14 +120,14 @@ fn setup(write_mode: AutomationWriteMode) -> Harness {
     host::wire_transport(
         port.ui(),
         Rc::clone(&engine),
-        Some(Rc::clone(&project)),
+        Some(project.clone()),
         Some(Rc::clone(&undo)),
     );
     host::wire_save(
         port.ui(),
         SaveStatus {
             target: None,
-            project: Rc::clone(&project),
+            project: project.clone(),
         },
         None,
         Rc::new(DecliningPicker),
@@ -138,7 +138,7 @@ fn setup(write_mode: AutomationWriteMode) -> Harness {
         context,
         Some(Rc::clone(&undo)),
         Some(Rc::clone(&engine)),
-        Some(Rc::clone(&project)),
+        Some(project.clone()),
     );
     host::apply_transport(port.ui(), engine.borrow().transport());
     port.window().request_redraw();

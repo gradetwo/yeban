@@ -1413,7 +1413,7 @@ impl App {
             .as_ref()
             .map(|path| path.display().to_string())
             .unwrap_or_else(|| "<demo>".to_owned());
-        let shared_project = Rc::new(std::cell::RefCell::new(archive.project.clone()));
+        let shared_project = yeban_app::undo::SharedProject::new(archive.project.clone());
         let session = yeban_app::undo::session_from_archive(
             &source,
             shared_project,
