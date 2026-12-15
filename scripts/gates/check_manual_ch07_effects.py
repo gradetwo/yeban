@@ -16,7 +16,7 @@ LANGS = ["zh", "en", "de", "es", "fr", "ja", "ko", "pt-BR", "ru"]
 # Stage group ids added after the original 14-stage list (R1747-9 F3); each
 # language's stage-order sentence names them by group id in parentheses.
 ADDED_STAGE_IDS = ["ampCab", "vocal_rider", "deesser", "vocal_shifter",
-                   "multibandComp"]
+                   "multibandComp", "exciter"]
 STALE = {
     "zh": ["共有十种", "共 17 组", "其中 10 种"],
     "en": ["has ten variants", "has 17 groups", "10 of which"],
@@ -54,14 +54,14 @@ def main():
         r"CANONICAL_INSERT_STAGES: \[InsertStage; (\d+)\] = \[(.*?)\];",
         mix, re.DOTALL)
     stage_names = re.findall(r"InsertStage::([A-Za-z]+)", stages.group(2))
-    if int(stages.group(1)) != 19 or len(stage_names) != 19:
+    if int(stages.group(1)) != 20 or len(stage_names) != 20:
         FAIL.append(f"CANONICAL_INSERT_STAGES declares {stages.group(1)} / "
-                    f"lists {len(stage_names)}, manual pin is 19")
+                    f"lists {len(stage_names)}, manual pin is 20")
     groups = re.search(r"EFFECT_GROUPS: \[EffectGroup; (\d+)\]",
                        read("crates/yeban-mcp/src/effect_params.rs"))
-    if int(groups.group(1)) != 23:
+    if int(groups.group(1)) != 24:
         FAIL.append(f"EFFECT_GROUPS declares {groups.group(1)}, "
-                    "manual pin is 23")
+                    "manual pin is 24")
     for lang in LANGS:
         tex = read(f"docs/manual-latex/user-guide/{lang}/chapters/"
                    "ch07-mixer-overview.tex")
@@ -81,7 +81,7 @@ def main():
             print(" -", f)
         return 1
     print("PASS: nine ch07 guides register 20 BuiltinEffect variants, "
-          "23 effect groups and the 19-stage order")
+          "24 effect groups and the 20-stage order")
     return 0
 
 
