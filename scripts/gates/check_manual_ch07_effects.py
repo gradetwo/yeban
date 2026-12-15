@@ -46,9 +46,9 @@ def builtin_effects():
 
 def main():
     variants, display = builtin_effects()
-    if len(variants) != 16:
+    if len(variants) != 20:
         FAIL.append(f"bridge.rs BuiltinEffect has {len(variants)} variants, "
-                    "manual pin is 16; update ch07 and this guard together")
+                    "manual pin is 20; update ch07 and this guard together")
     mix = read("crates/yeban-mix/src/lib.rs")
     stages = re.search(
         r"CANONICAL_INSERT_STAGES: \[InsertStage; (\d+)\] = \[(.*?)\];",
@@ -80,7 +80,7 @@ def main():
         for f in FAIL:
             print(" -", f)
         return 1
-    print("PASS: nine ch07 guides register 16 BuiltinEffect variants, "
+    print("PASS: nine ch07 guides register 20 BuiltinEffect variants, "
           "23 effect groups and the 19-stage order")
     return 0
 
