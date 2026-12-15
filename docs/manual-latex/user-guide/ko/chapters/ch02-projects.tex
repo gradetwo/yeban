@@ -276,7 +276,7 @@ Content & Location in the project \\
 
 \subsection{프로젝트 메타데이터: description, tags, 두 개의 타임스탬프}
 
-프로젝트에는 메타데이터 필드 묶음(\texttt{metadata})이 있습니다. \texttt{description}(작품 설명, 사람이 읽는 한 단락), \texttt{tags}(자유 태그, 짧은 단어 여러 개 가능), \texttt{created\_at\_unix\_ms}와 \texttt{modified\_at\_unix\_ms}(생성 시각과 최종 수정 시각, Unix 밀리초)입니다. \texttt{description}과 \texttt{tags}는 「파일 $\to$ 프로젝트 정보...」 대화상자에서 편집할 수 있고(저자와 함께, 실행 취소 가능, 다음 저장 때 기록; 위의 「프로젝트 정보」 참조), 프로젝트 파일의 \texttt{project.json}에서 같은 이름 필드를 고쳐서 바꿀 수도 있습니다. MCP는 읽기 전용이며(프로젝트 조회 시 \texttt{fields}에서 \texttt{metadata}를 선택할 수 있습니다) \texttt{description}이나 \texttt{tags}를 쓰는 도구는 없습니다. 라이선스와 귀속(attribution)은 여전히 GUI 진입점이 없습니다. 「프로젝트 이름 바꾸기...」는 제목 \texttt{title}만 바꿉니다. 두 타임스탬프는 호스트가 기록하며 편집할 수 없습니다. 빈 프로젝트의 \texttt{description}과 \texttt{tags}는 비어 있습니다.
+프로젝트에는 메타데이터 필드 묶음(\texttt{metadata})이 있습니다. \texttt{description}(작품 설명, 사람이 읽는 한 단락), \texttt{tags}(자유 태그, 짧은 단어 여러 개 가능), \texttt{created\_at\_unix\_ms}와 \texttt{modified\_at\_unix\_ms}(생성 시각과 최종 수정 시각, Unix 밀리초)입니다. \texttt{description}과 \texttt{tags}는 「파일 $\to$ 프로젝트 정보...」 대화상자에서 편집할 수 있고(저자와 함께, 실행 취소 가능, 다음 저장 때 기록; 위의 「프로젝트 정보」 참조), 프로젝트 파일의 \texttt{project.json}에서 같은 이름 필드를 고쳐서 바꿀 수도 있습니다. MCP는 읽기 전용이며(프로젝트 조회 시 \texttt{fields}에서 \texttt{metadata}를 선택할 수 있습니다) \texttt{description}이나 \texttt{tags}를 쓰는 도구는 없습니다. 라이선스와 귀속(attribution)은 여전히 GUI 진입점이 없습니다. 「프로젝트 이름 바꾸기...」는 제목 \texttt{title}만 바꿉니다. 두 타임스탬프는 호스트가 기록하며 편집할 수 없습니다. 빈 프로젝트의 \texttt{description}과 \texttt{tags}는 비어 있습니다.반면 작성자와 제목은 MCP의 \texttt{setAuthor} / \texttt{setTitle} 연산으로 쓸 수 있습니다.
 
 이 버전에는 \textbf{프로젝트 주석(comment) 필드가 없습니다}. 메모를 남기려면 둘 중 하나를 고르십시오. 문단 설명은 \texttt{description}, 짧고 검색 가능한 분류는 \texttt{tags}입니다. 둘 다 자유 텍스트이며 오디오 렌더링에 관여하지 않고 소리 결과를 바꾸지 않습니다.
 

@@ -294,6 +294,11 @@ pub struct ProjectMetadata {
     /// 自由标签。
     #[serde(default)]
     pub tags: Vec<String>,
+    /// 同 schema 的未知元数据键（来自未升 schema 的更新写入器 / 手改文件）：
+    /// 与顶层 `unknown_fields` 同口径 flatten 保留并原样回写，绝不静默丢弃
+    /// （T-FIX-2019933 O1；兼容面要求保留，故不 `deny_unknown_fields`）。
+    #[serde(flatten, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unknown_fields: BTreeMap<String, serde_json::Value>,
 }
 
 /// 场景启动量化 [MODEL-AST-002]。
@@ -2509,7 +2514,8 @@ impl Default for YebanProjectV1 {
     }
 }
 
-/// 当前 UNIX 毫秒 —— **创建时刻**的唯一取值器（任务单 `#215`）。
+/// 当前 UNIX 毫秒 —— **创建 / 保存时刻**的唯一取值器（任务单 `#215`）。
+/// 时钟早于 Unix 纪元等异常时返回 `0`，保存侧据此响亮告警（T-FIX-2019933）。
 #[must_use]
 pub fn now_unix_ms() -> u64 {
     std::time::SystemTime::now()
@@ -2535,8 +2541,22 @@ impl YebanProjectV1 {
     }
 
     /// 把一个**新建**工程的创建时刻写进元数据 —— 全仓**唯一**的写入口（`#215`）。
+    /// 新建即最后修改：`modified_at_unix_ms` 同值写入（T-FIX-2019933 F1），
+    /// 各新建调用点不必逐处补行。
     pub fn record_creation_time(&mut self, now_unix_ms: u64) {
         self.metadata.created_at_unix_ms = now_unix_ms;
+        self.metadata.modified_at_unix_ms = now_unix_ms;
+    }
+
+    /// 把一次**保存落盘**的时刻写进元数据 —— `modified_at_unix_ms` 的全仓
+    /// **唯一**写入口（T-FIX-2019933 F1）。时钟读不到（`0`）时**不写**并返回
+    /// `false`，调用方必须响亮告警，绝不静默写 0 冒充有效时间戳。
+    pub fn record_modification_time(&mut self, now_unix_ms: u64) -> bool {
+        if now_unix_ms == 0 {
+            return false;
+        }
+        self.metadata.modified_at_unix_ms = now_unix_ms;
+        true
     }
 
     /// 版本门：判断本文档能否被本读取器安全读取 [ROAD-M1-001, RSK-16]。

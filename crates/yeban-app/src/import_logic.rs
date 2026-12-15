@@ -917,6 +917,7 @@ fn build_project(
                 "measured-track-binding".to_owned(),
                 "logic-audio-import".to_owned(),
             ],
+            unknown_fields: std::collections::BTreeMap::new(),
         },
         transport: TransportConfig::default(),
         markers: Vec::new(),

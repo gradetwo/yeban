@@ -354,6 +354,24 @@ comp 区间有序、不重叠且落在摆放时长内，违反即响亮拒绝载
 摆放的轨道被 `TakeGroupBlocksRemoval` 阻挡，`Op::SetClipTakes` 写组时同样校验
 形状与激活一致性。用户面口径以 user-guide ch03/ch05 为准。
 
+工程元数据（`ProjectMetadata`，`crates/yeban-model/src/project.rs`）的两个
+时间戳由宿主写入、不可编辑：`created_at_unix_ms` 与 `modified_at_unix_ms`
+经唯一写入口 `record_creation_time` 在新建时同值写入；此后每次保存落盘
+（GUI / CLI / TUI / autosave / 模板 / 导入迁移经 `crates/yeban-app/src/save.rs`
+两条漏斗，MCP 保存 / 关单保存 / 宿主保存经 `save_material`，MCP 新建与样本
+种子落盘同口径）经唯一写入口 `record_modification_time` 把
+`modified_at_unix_ms` 刷新为保存时刻，内存工程与内容摘要不动；只读打开、
+导出与渲染不刷新，旧工程首次保存即刷新、不批量改写存量文件；时钟读不到
+（0）时响亮告警并保留原值，绝不写 0 冒充有效时间戳（ALS 导出对 0 明示
+「未记录」）。metadata 内未知键经 `ProjectMetadata::unknown_fields` 以
+`#[serde(flatten)]` 保留并原样回写（与顶层 `unknown_fields` 同口径；
+兼容面要求保留更新写入器的键，故不 `deny_unknown_fields`），不静默丢弃。
+MCP 对工程信息并非全只读：作者 / 标题可经 `setAuthor` / `setTitle` 操作
+写入（`crates/yeban-mcp/src/op_schema.rs` 登记），`description` / `tags`
+只有读面。歌词 LRC 渲染 `render_lrc`（`crates/yeban-model/src/lyrics.rs`）
+的 `[length:]` 分支函数级可写、入口级不可达：导出入口恒传 `None`，
+不写总时长标签。
+
 ```rust
 // ... (ProjectMetadata, ProjectAudioConfig, BitDepth, PanLaw, TransportConfig,
 //      CurveType, TrackV3, TrackKind, SectionV3, SceneV3,

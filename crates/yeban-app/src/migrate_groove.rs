@@ -565,6 +565,7 @@ fn migrate_bytes(
             created_at_unix_ms,
             modified_at_unix_ms,
             tags,
+            unknown_fields: std::collections::BTreeMap::new(),
         },
         transport: TransportConfig {
             metronome_enabled,
