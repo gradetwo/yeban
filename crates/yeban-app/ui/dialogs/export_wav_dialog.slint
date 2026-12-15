@@ -18,8 +18,13 @@ export component ExportWavDialog inherits Rectangle {
     /// ADM 标签压成单行（y100, 16px，右侧让开 280px 的格式按钮带），输入 y120..144，
     /// 展开时采样率/位深行再让 24px；
     /// 收起时 ADM 行整行让出 20px。测量行同理让出 24px。
+    /// T-FIX-2019951：采样率行以下整组（声道/范围/时长/限制器/下拉/测量组）
+    /// 必须跟随展开差 44px（24 - (-20)）下移，否则展开态声道标签（固定 y192）
+    /// 压进采样率输入（180..204）；面板 cap 同步 560 -> 604 容纳下移后的结果行，
+    /// 收起态坐标逐行不变。
     property <length> adm-row-shift: root.advanced-open ? 24px : -20px;
-    property <length> measurement-row-shift: root.advanced-open ? 0px : -24px;
+    property <length> below-row-shift: root.advanced-open ? 44px : 0px;
+    property <length> measurement-row-shift: root.advanced-open ? 44px : -24px;
     in-out property <bool> exporting: false;
     in-out property <int> progress: -1;
     property <bool> close-prompt: false;
@@ -106,7 +111,7 @@ export component ExportWavDialog inherits Rectangle {
 
         Rectangle {
             width: Math.max(Tokens.modal-inset, Math.min(560px, root.width - Tokens.modal-inset * 2));
-            height: Math.max(Tokens.modal-inset, Math.min(560px, root.height - Tokens.modal-inset * 2));
+            height: Math.max(Tokens.modal-inset, Math.min(root.advanced-open ? 604px : 560px, root.height - Tokens.modal-inset * 2));
             x: Math.max(Tokens.modal-inset, (root.width - self.width) / 2);
             y: Math.max(Tokens.modal-inset, (root.height - self.height) / 2);
             background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -679,7 +684,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6;
-                y: 192px;
+                y: 192px + root.below-row-shift;
                 width: parent.width - 48px;
                 height: 16px;
                 text: @tr("声道（单声道 / 立体声）");
@@ -690,7 +695,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 212px;
+                y: 212px + root.below-row-shift;
                 width: 108px;
                 height: 24px;
                 background: root.channels == "1"
@@ -728,7 +733,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6 + 116px;
-                y: 212px;
+                y: 212px + root.below-row-shift;
                 width: 108px;
                 height: 24px;
                 background: root.channels == "2"
@@ -768,7 +773,7 @@ export component ExportWavDialog inherits Rectangle {
             // T-FIX-2019624 F4：分段组单一 Tab 站，左右方向键切换选项。
             Rectangle {
                 x: Tokens.space-6;
-                y: 212px;
+                y: 212px + root.below-row-shift;
                 width: 224px;
                 height: 24px;
                 background: transparent;
@@ -796,7 +801,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6;
-                y: 248px;
+                y: 248px + root.below-row-shift;
                 width: parent.width - 48px;
                 height: 16px;
                 text: @tr("导出范围（选循环 / 选中片段可自动带出时长）");
@@ -807,7 +812,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 268px;
+                y: 268px + root.below-row-shift;
                 width: 108px;
                 height: 24px;
                 background: root.range-mode == "full"
@@ -845,7 +850,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6 + 116px;
-                y: 268px;
+                y: 268px + root.below-row-shift;
                 width: 108px;
                 height: 24px;
                 background: root.range-mode == "cycle"
@@ -889,7 +894,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6 + 232px;
-                y: 268px;
+                y: 268px + root.below-row-shift;
                 width: 140px;
                 height: 24px;
                 background: root.range-mode == "selection"
@@ -935,7 +940,7 @@ export component ExportWavDialog inherits Rectangle {
             // T-FIX-2019624 F4：分段组单一 Tab 站，左右方向键切换选项。
             Rectangle {
                 x: Tokens.space-6;
-                y: 268px;
+                y: 268px + root.below-row-shift;
                 width: 372px;
                 height: 24px;
                 background: transparent;
@@ -963,7 +968,7 @@ export component ExportWavDialog inherits Rectangle {
 
             Rectangle {
                 x: Tokens.space-6;
-                y: 298px;
+                y: 298px + root.below-row-shift;
                 width: parent.width - 48px;
                 height: 16px;
                 clip: true;
@@ -985,7 +990,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6;
-                y: 316px;
+                y: 316px + root.below-row-shift;
                 width: 200px;
                 height: 36px;
                 text: @tr("时长 秒（全曲末端；空工程 8 秒）");
@@ -996,7 +1001,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-seconds-input := ImeAwareTextInput {
                 x: Tokens.space-6;
-                y: 352px;
+                y: 352px + root.below-row-shift;
                 width: 200px;
                 height: 24px;
                 text <=> root.seconds;
@@ -1022,7 +1027,7 @@ export component ExportWavDialog inherits Rectangle {
 
             FocusRing {
                 x: Tokens.space-6;
-                y: 352px;
+                y: 352px + root.below-row-shift;
                 width: 200px;
                 height: 24px;
                 active: export-wav-seconds-input.has-focus;
@@ -1030,7 +1035,7 @@ export component ExportWavDialog inherits Rectangle {
 
             UiText {
                 x: Tokens.space-6 + 216px;
-                y: 320px;
+                y: 320px + root.below-row-shift;
                 width: parent.width - 48px - 216px;
                 height: 20px;
                 text: @tr("主总线限制器（仅本次导出）");
@@ -1041,7 +1046,7 @@ export component ExportWavDialog inherits Rectangle {
 
             export-wav-limiter-switch := Rectangle {
                 x: Tokens.space-6 + 216px;
-                y: 340px;
+                y: 340px + root.below-row-shift;
                 width: 200px;
                 height: 24px;
                 background: root.limiter ? Tokens.gold-deep : (Tokens.texture-physical ? Tokens.void-brush : Tokens.bg-void);
@@ -1401,7 +1406,7 @@ export component ExportWavDialog inherits Rectangle {
 
             if root.selector-expanded == 1 : Rectangle {
                 x: Tokens.space-6;
-                y: 186px;
+                y: 186px + root.below-row-shift;
                 width: 200px;
                 height: Math.min(root.sample-rate-options.length * 26px, 156px);
                 background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;
@@ -1458,7 +1463,7 @@ export component ExportWavDialog inherits Rectangle {
 
             if root.selector-expanded == 2 : Rectangle {
                 x: Tokens.space-6 + 216px;
-                y: 186px;
+                y: 186px + root.below-row-shift;
                 width: parent.width - 48px - 216px;
                 height: Math.min(root.bit-depth-options.length * 26px, 156px);
                 background: Tokens.texture-physical ? Tokens.panel-brush : Tokens.bg-panel;

@@ -1330,7 +1330,7 @@ scope 声明在各格 `TouchArea` **之前** ⇒ 命中测试层序也不变。�
   `count_in_bars` 仍是旧值，录音前照样空转。
 * **换代是纯代价**：`metronome::set_count_in_bars` 走 `apply_transport_config` ⇒
   先 `stop` → `reload` → `seek` → 恢复走带（位置还会漂移几个 tick，见 `MAX_RESTORE_DRIFT_TICKS`）。
-  而实时引擎⛔ **不实现**预备拍 —— `crates/yeban-engine/src/lib.rs` 逐字把"预备拍
+  而实时引擎⛔ **不实现**预备拍（历史口径，已被更新：现行登记见 `docs/ledger/transport-engine-notes.md` §7「预备拍 count-in 已实现（2026-11-29，T-FIX-748，app 侧 `RecordControl`）」） —— `crates/yeban-engine/src/lib.rs` 当时逐字把"预备拍
   （`transport.count_in_bars`）"列在**仍未实现**那一栏。⇒ 停走带的代价付了，收益为零。
   ⇒ **判据由此改写**：`action_needs_engine` 的入选门槛是「**实时引擎自己读这个字段**」，
   ⛔ 不是「字段住在 `TransportConfig` 里」。节拍器留下（它的计划在快照投影期进快照），预备拍摘出。
@@ -1351,7 +1351,7 @@ scope 声明在各格 `TouchArea` **之前** ⇒ 命中测试层序也不变。�
   写成单元素 `for` 在 `-D warnings` 下**直接红**（`clippy::single_element_loop`）⇒ 改成裸块。
   集合奇偶由 `src/test_port_adapter.rs` 的 `only_engine_commands_take_the_engine_borrow`
   从**源码文本**对账（注释先剥掉 ⇒ 注释不是实现站点）。
-* **判据**：`crates/yeban-app/tests/d_ui_23_count_in_writes_the_document.rs`，四例九档 ——
+* **判据**：`crates/yeban-app/tests/d_ui_23_count_in_writes_the_document.rs`（**已裁剪，活尖端不存在**；当前仅模型层 `crates/yeban-model/src/project.rs` 内联域校验测试守护 `count_in_bars` 0..=2），原四例九档 ——
   ① 前提读数（`count_in_bars = 2` **小节**、`bpm = 128.0`、分子 4 ⇒ 180 000 **帧** @ 48 kHz）
   ② 第一下真的改文档（2→0 小节、提交恰好 +1 **条**）③ 开关两极性（0→1→0，合计 +3 条）
   ④ 兄弟字段与界面镜面 `metronome-on` 一位不动 ⑤ 重投影不许画歪六格读数（两档**非自比较**对照）
@@ -1362,7 +1362,7 @@ scope 声明在各格 `TouchArea` **之前** ⇒ 命中测试层序也不变。�
 * **如实登记的边界**（⛔ 不假装整条链通了）：
   1. **实时播放里仍然听不到预备拍** —— 引擎不实现它（上面那一栏）。本票修的是
      "UI 的开关 ⇒ 文档 ⇒ 读得到文档的读者"，⛔ 不是"走带时会数拍子"；那是**引擎功能请求**。
-  2. **界面上已有预备拍那一格** —— 走带栏 `btn_count_in` 与菜单「预备拍」项已落地，
+  2. **界面上已有预备拍入口** —— 走带栏溢出菜单行 `transport-overflow-count-in-row`、「走带」菜单「预备拍」项与快捷键 `Cmd/Ctrl+Alt+D` 已落地，
      拨完开关用户**看得见**状态；底层 `metronome::set_count_in_bars` 已删的边界保留
      （实时引擎仍不实现预备拍，见上一条）。
   3. 端口在场但会话被控制面关掉（`try_project() == None`）⇒ 0 帧 + 一行 stderr + 不消费；
@@ -2107,7 +2107,7 @@ error: could not compile `dcheck` (test "d_ui_27") due to 1 previous error
 判决：**`pending`**（两枚 run 读回后**作废**，见下）—— 本机 `cargo fmt -p yeban-app` `rc=0`（rustfmt 真的解析了这 542 行 ⇒
 语法过关），但 Slint 是重依赖 ⇒ 编译与判决交 CI（§5）。读回时必须**数 `Running tests/`**
 并确认 `d_ui_29_metronome_writes_the_document` 这个二进制在里头（§6.3 第 4 条），
-另外要确认这三枚**没有被我改红**：`metronome_switch`、`d_ui_23_count_in_writes_the_document`
+另外要确认这三枚**没有被我改红**：`metronome_switch`、`d_ui_23_count_in_writes_the_document`（该判据文件后已裁剪、活尖端不存在，此句为历史记录）
 （⑨ 的那几个计数）、`engine_error_banner`（同一执行面的心跳）。
 
 ⚠ **判决读回（2026-11-03，两枚都作废 ⇒ 本节以上全部仍是 `pending`）**：
