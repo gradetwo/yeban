@@ -1894,6 +1894,59 @@ impl RoutingEdge {
         }
         Ok(())
     }
+
+    /// 校验端点种类矩阵（T-FIX-2019767，审计 R1747-2）：口径与 GUI
+    /// `route_connect_ops` 一致，文档校验与 `Op::ConnectRouting`
+    /// 前置共用这一处定义。非法边响亮报错，不静默丢弃/迁移/近似。
+    pub fn validate_endpoint_kinds(
+        &self,
+        source_kind: TrackKind,
+        destination_kind: TrackKind,
+    ) -> Result<(), ModelError> {
+        use TrackKind::{Audio, AuxReturn, Master, Midi};
+        match self.kind {
+            RoutingKind::SendToAux if matches!(source_kind, AuxReturn | Master) => {
+                return Err(ModelError::SendSourceIsBus {
+                    bus: self.source_node,
+                });
+            }
+            RoutingKind::Sidechain if matches!(source_kind, AuxReturn | Master) => {
+                return Err(ModelError::SidechainSourceIsBus {
+                    bus: self.source_node,
+                });
+            }
+            RoutingKind::Sidechain if destination_kind == Master => {
+                return Err(ModelError::SidechainDestinationIsMaster {
+                    master: self.destination_node,
+                });
+            }
+            _ => {}
+        }
+        let allowed = match self.kind {
+            RoutingKind::SendToAux => {
+                matches!(source_kind, Midi | Audio) && destination_kind == AuxReturn
+            }
+            RoutingKind::BusToMaster => source_kind == AuxReturn && destination_kind == Master,
+            RoutingKind::TrackToBus => {
+                matches!(source_kind, Midi | Audio)
+                    && matches!(destination_kind, AuxReturn | Master)
+            }
+            // 侧链两条守卫已在上面判完（源非总线、目的非 Master）。
+            RoutingKind::Sidechain => true,
+        };
+        if allowed {
+            Ok(())
+        } else {
+            Err(ModelError::RoutingEdgeKindMismatch {
+                edge: self.id,
+                kind: self.kind,
+                source_node: self.source_node,
+                source_kind,
+                destination_node: self.destination_node,
+                destination_kind,
+            })
+        }
+    }
 }
 
 /// 唯一声学路由真理源 [MODEL-AST-004, ROAD-M1-002]。
@@ -2053,6 +2106,25 @@ impl RoutingGraph {
             if edge.kind != RoutingKind::Sidechain {
                 adj_counts[src] += 1;
                 edge_pairs.push((src, dst));
+            }
+        }
+        // 重复边去重（T-FIX-2019767，审计 R1747-2 G2）：键含 lane，
+        // Sidechain 不同 lane 同端点是合法边，不误拒。
+        type EdgeKey = (EntityId, EntityId, u8, Option<u8>, Option<u8>);
+        let mut seen_edges: BTreeMap<EdgeKey, EntityId> = BTreeMap::new();
+        for edge in self.edges.values() {
+            let key = (
+                edge.source_node,
+                edge.destination_node,
+                edge.kind as u8,
+                edge.source_lane,
+                edge.dest_lane,
+            );
+            if let Some(existing_edge) = seen_edges.insert(key, edge.id) {
+                return Err(ModelError::RoutingEdgeDuplicate {
+                    edge: edge.id,
+                    existing_edge,
+                });
             }
         }
         if let Some(path) = self.audio_cycle_path_dense(n, &adj_counts, &edge_pairs) {
@@ -2696,6 +2768,18 @@ impl YebanProjectV1 {
         }
 
         self.routing_graph.validate()?;
+
+        // 端点种类矩阵（T-FIX-2019767）：此处才有 tracks/TrackKind。
+        // 端点无对应轨时种类不可判，维持既有口径（节点存在已由图校验
+        // 把关）；两端种类都已知时非法边加载即拒，不静默丢边。
+        for edge in self.routing_graph.edges.values() {
+            if let (Some(source), Some(destination)) = (
+                self.tracks.get(&edge.source_node),
+                self.tracks.get(&edge.destination_node),
+            ) {
+                edge.validate_endpoint_kinds(source.kind, destination.kind)?;
+            }
+        }
 
         if self.tracks.is_empty() {
             if let Some(node) = self.routing_graph.nodes.first() {

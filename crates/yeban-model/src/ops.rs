@@ -2021,45 +2021,36 @@ impl Op {
                     }
                 }
                 if edge.kind == crate::project::RoutingKind::Sidechain
-                    && doc.tracks.get(&edge.source_node).is_some_and(|track| {
-                        matches!(
-                            track.kind,
-                            crate::project::TrackKind::AuxReturn
-                                | crate::project::TrackKind::Master
-                        )
-                    })
+                    && !doc.master_bus_track_id.is_nil()
+                    && edge.destination_node == doc.master_bus_track_id
                 {
-                    return Err(ModelError::SidechainSourceIsBus {
-                        bus: edge.source_node,
-                    });
-                }
-                if edge.kind == crate::project::RoutingKind::Sidechain
-                    && ((!doc.master_bus_track_id.is_nil()
-                        && edge.destination_node == doc.master_bus_track_id)
-                        || doc
-                            .tracks
-                            .get(&edge.destination_node)
-                            .is_some_and(|track| track.kind == crate::project::TrackKind::Master))
-                {
+                    // 按身份拒（目的轨缺失/种类漂移时种类矩阵判不了）。
                     return Err(ModelError::SidechainDestinationIsMaster {
                         master: edge.destination_node,
                     });
                 }
-                if edge.kind == crate::project::RoutingKind::SendToAux
-                    && doc.tracks.get(&edge.source_node).is_some_and(|track| {
-                        matches!(
-                            track.kind,
-                            crate::project::TrackKind::AuxReturn
-                                | crate::project::TrackKind::Master
-                        )
-                    })
-                {
-                    return Err(ModelError::SendSourceIsBus {
-                        bus: edge.source_node,
-                    });
+                // 端点种类矩阵（T-FIX-2019767）：与文档校验共用一处
+                // 定义；含既有 Sidechain/Send 源守卫的具名错误。
+                if let (Some(source), Some(destination)) = (
+                    doc.tracks.get(&edge.source_node),
+                    doc.tracks.get(&edge.destination_node),
+                ) {
+                    edge.validate_endpoint_kinds(source.kind, destination.kind)?;
                 }
                 if doc.routing_graph.edges.contains_key(&edge.id) {
                     return Err(ModelError::duplicate_entity_id(edge.id));
+                }
+                if let Some(existing) = doc.routing_graph.find_edge(
+                    edge.source_node,
+                    edge.destination_node,
+                    edge.kind,
+                    edge.source_lane,
+                    edge.dest_lane,
+                ) {
+                    return Err(ModelError::RoutingEdgeDuplicate {
+                        edge: edge.id,
+                        existing_edge: existing.id,
+                    });
                 }
                 if edge.kind == crate::project::RoutingKind::Sidechain {
                     // 目的组口径（裁决 4581 B3）：节点级边以目的节点为组；

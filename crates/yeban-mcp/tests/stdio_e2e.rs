@@ -1688,3 +1688,65 @@ fn render_master_flac_is_a_real_24bit_flac_stream() {
     );
     assert_eq!(names.len(), 6, "支持的格式应为六种: {names:?}");
 }
+
+/// T-FIX-2019767（审计 R1747-2）：MCP connectRouting 建违反端点种类
+/// 矩阵的边（SendToAux → Master）必须响亮拒绝，fault 带 reason。
+#[test]
+fn connect_routing_matrix_violation_is_rejected_over_stdio() {
+    let path = write_container_project("e2e-routing-matrix.yeban");
+    let probe = session(&[
+        req_json!(1, "initialize",),
+        req_json!(2, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": path.display().to_string()},),
+        req_json!(3, "tools/call", "name": "yeban_query_project",
+                "arguments": {"fields": ["tracks", "clip_pool", "master_bus_track_id"],
+                              "limit": 1000},),
+    ]);
+    let project = &probe[2]["result"]["data"]["project"];
+    let master = project["master_bus_track_id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("探测会话的响应不对: {probe:?}"))
+        .to_owned();
+    let tracks = project["tracks"]
+        .as_object()
+        .unwrap_or_else(|| panic!("tracks 不是对象: {project:?}"));
+    let lead = tracks
+        .iter()
+        .find(|(id, track)| **id != master && track["kind"] == "Midi")
+        .map(|(id, _)| id.clone())
+        .unwrap_or_else(|| panic!("没有 MIDI 音轨: {project:?}"));
+    let clip = project["clip_pool"]
+        .as_object()
+        .and_then(|pool| pool.keys().next())
+        .unwrap_or_else(|| panic!("没有池条目: {project:?}"))
+        .clone();
+    let edge_id = yeban_model::samples::demo_id("Q9").to_string();
+
+    let res = session(&[
+        req_json!(1, "initialize",),
+        req_json!(2, "tools/call", "name": "yeban_open_project",
+                "arguments": {"path": path.display().to_string()},),
+        req_json!(3, "tools/call", "name": "yeban_edit_notes",
+                "arguments": {
+                    "trackId": lead, "clipId": clip,
+                    "ops": [{
+                        "kind": "connectRouting",
+                        "edgeId": edge_id,
+                        "sourceNode": lead,
+                        "destinationNode": master,
+                        "edgeKind": "SendToAux",
+                    }],
+                },),
+    ]);
+    let rejected = &res[2]["result"];
+    assert_eq!(rejected["status"], "error", "{rejected}");
+    assert_eq!(
+        rejected["error"]["code"], "INVALID_PARAMETER_RANGE",
+        "{rejected}"
+    );
+    let wire = serde_json::to_string(rejected).expect("JSON");
+    assert!(
+        wire.contains("RoutingEdgeKindMismatch"),
+        "fault 必须带矩阵拒绝 reason: {wire}"
+    );
+}
