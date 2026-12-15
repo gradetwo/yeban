@@ -1023,7 +1023,6 @@ docs/ledger/undo-wiring-notes.md crates/yeban-app/src/host.rs:54639
 docs/ledger/undo-wiring-notes.md crates/yeban-app/src/host.rs:54721
 docs/ledger/undo-wiring-notes.md crates/yeban-app/src/host.rs:54749
 docs/ledger/undo-wiring-notes.md crates/yeban-app/src/host.rs:54829
-docs/ledger/undo-wiring-notes.md crates/yeban-app/src/open.rs:831
 docs/ledger/undo-wiring-notes.md crates/yeban-app/ui/dialogs/undo_tree_modal.slint:373
 docs/ledger/undo-wiring-notes.md crates/yeban-mcp/src/domain/automation.rs:1752
 docs/ledger/undo-wiring-notes.md crates/yeban-mcp/src/domain/automation.rs:1818
