@@ -7477,7 +7477,7 @@ pub(super) fn clip_menu_normalize_peak(ui: &MainWindow, port: &Rc<UndoPort>) {
         update_toast(ui, "[编曲] 峰值归一化失败：该片段是静默源（峰值 0）");
         return;
     }
-    let Some(new_gain_db) = normalized_gain_db_for_peak(peak, old_gain_db) else {
+    let Some(new_gain_db) = normalized_gain_db_for_peak(peak) else {
         update_toast(ui, "[编曲] 峰值归一化失败：峰值不是有限正数");
         return;
     };

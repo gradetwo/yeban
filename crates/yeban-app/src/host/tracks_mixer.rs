@@ -1670,12 +1670,16 @@ pub fn wire_track_rename(ui: &MainWindow, port: &Rc<UndoPort>) {
     });
 }
 
-/// 峰值 → 归一化后的片段增益（dB）：`old + (-1.0 - 20·log10(peak))`。
-pub(super) fn normalized_gain_db_for_peak(peak: f32, old_gain_db: f32) -> Option<f32> {
-    if !peak.is_finite() || peak <= 0.0 || !old_gain_db.is_finite() {
+/// 峰值 → 归一化后的片段增益（dB）：`-1.0 - 20·log10(peak)`（绝对值）。
+///
+/// `peak` 是未含片段增益的原始峰值（摆放窗 `span_peak`），故结果与旧增益
+/// 无关：无论旧增益为何，归一化后峰值恰落 -1.0 dBFS，重复执行幂等。
+/// T-FIX-2017114：旧公式叠加旧增益，旧增益非零时落点偏离且重复发散。
+pub(super) fn normalized_gain_db_for_peak(peak: f32) -> Option<f32> {
+    if !peak.is_finite() || peak <= 0.0 {
         return None;
     }
-    let candidate = old_gain_db + (-1.0 - 20.0 * peak.log10());
+    let candidate = -1.0 - 20.0 * peak.log10();
     candidate.is_finite().then_some(candidate)
 }
 
@@ -7778,5 +7782,50 @@ mod folder_move_out_tests {
     #[test]
     fn missing_track_yields_none() {
         assert_eq!(folder_move_out_parent(None), None);
+    }
+}
+
+#[cfg(test)]
+mod normalize_peak_tests {
+    use super::normalized_gain_db_for_peak;
+
+    /// 归一化后峰值电平（dBFS）= 原始峰值 dB + 新增益。
+    fn landed_peak_dbfs(peak: f32, gain_db: f32) -> f32 {
+        20.0 * peak.log10() + gain_db
+    }
+
+    /// T-FIX-2017114：旧增益非零（+6 / -12 dB）时落点仍恰 -1.0 dBFS。
+    /// 旧公式 `old + (-1 - 20·log10(peak))` 在 old=+6 时落到 +5.0 dBFS。
+    #[test]
+    fn lands_at_minus_one_dbfs_regardless_of_old_gain() {
+        for peak in [1.0_f32, 0.5, 0.25, 2.0] {
+            let gain = normalized_gain_db_for_peak(peak).expect("有限正峰值应有增益");
+            assert!(
+                (landed_peak_dbfs(peak, gain) + 1.0).abs() < 1e-4,
+                "peak={peak} gain={gain} 应落 -1.0 dBFS，实落 {}",
+                landed_peak_dbfs(peak, gain)
+            );
+        }
+    }
+
+    /// T-FIX-2017114：重复归一化幂等——原始峰值不变，结果不变，不发散。
+    /// 旧公式每重复一次再叠加一遍差值（old=+6 时 +5 → +11 → …）。
+    #[test]
+    fn repeat_normalization_is_idempotent() {
+        let peak = 0.5_f32;
+        let first = normalized_gain_db_for_peak(peak).expect("首次归一化");
+        // 第二次执行时旧增益已是 first，但公式不读旧增益，结果必须相同。
+        let second = normalized_gain_db_for_peak(peak).expect("重复归一化");
+        assert_eq!(first, second, "重复归一化必须幂等");
+        assert!((landed_peak_dbfs(peak, second) + 1.0).abs() < 1e-4);
+    }
+
+    /// 静默 / 非有限峰值响亮拒绝（`None`），不产出增益。
+    #[test]
+    fn invalid_peak_yields_none() {
+        assert_eq!(normalized_gain_db_for_peak(0.0), None);
+        assert_eq!(normalized_gain_db_for_peak(-0.5), None);
+        assert_eq!(normalized_gain_db_for_peak(f32::NAN), None);
+        assert_eq!(normalized_gain_db_for_peak(f32::INFINITY), None);
     }
 }
