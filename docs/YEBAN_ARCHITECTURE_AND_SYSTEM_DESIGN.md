@@ -950,9 +950,9 @@ yeban/
 - **[ARCH-DSP-004] 弹性算法集成**：采用宽松商业友好的 **`signalsmith-stretch`**（MIT 协议）纯 Rust/C++ 绑定，实现高质量瞬态保留、共振峰平移与速度弹性拉伸。
 
 ### 10.5 自动保存、草稿与崩溃恢复
-- **[ARCH-SYS-001] 自动保存与原子恢复**：UI 线程定时器每 60 秒把完整工程快照原子写入工程同目录的 `<name>.yeban.autosave` 草稿；重新打开该工程时，装配期扫描其目录并弹窗恢复未提交草稿。
-- **[ARCH-SYS-002] 自动保存间隔可配置**：默认每 60 秒；环境变量 `YEBAN_AUTOSAVE_INTERVAL_SECS`（主名）或 `YEBAN_AUTOSAVE_INTERVAL`（别名）可改间隔，合法域 `[5, 3600]` 秒；越界钳到端点，不可解析回落 60 秒，两名同时设置且不一致时主名胜出，三种情形都把告警写进提示条与模块回执（`autosave::interval_setting`）。
-- **[ARCH-SYS-003] 自动保存定时器的五道跳过门**：每跳写盘前依次过五道门，任一成立即跳过本跳——①指纹门（`autosave::draft_needs_write`：工程指纹未变或算不出时不写）；②录音保护（录音中不写草稿，跳过原因写进回执）；③无落点跳过（没有当前工程落点——未命名工程或从草稿恢复出的会话——时不写，绝不回落到装配期旧路径）；④保存后代际门（`autosave::note_saved` 在每次成功保存后抬代际并删草稿，定时器见代际变化只重取基线，不把刚存过的内容再写一份草稿）；⑤恢复候选让路门（`autosave::save_draft_unless_recovery_pending`：恢复面板有未决候选时整跳让路，候选字节原样保留，跳过原因写进回执与状态栏）。恢复出来的内容以当前 head 为保存点（`dirty_guard::mark_saved`），不把恢复误判成未保存改动。
+- **[ARCH-SYS-001] 自动保存与原子恢复**：UI 线程定时器每 60 秒只组装完整工程快照并入队（`autosave_draft_tick` → `autosave_worker::submit`），UI 线程不写盘；写盘在单通道后台线程 `yeban-draft-writer` 里执行（`autosave_worker` 的 `pending`/`busy` 槽位：未开工的旧快照被新快照覆盖，上一份在写时本跳跳过、不排队，线程起不来时按 `worker_unavailable` 记账并退回本线程内联写），由它原子写入工程同目录的 `<name>.yeban.autosave` 草稿；重新打开该工程时，装配期扫描其目录并弹窗恢复未提交草稿。
+- **[ARCH-SYS-002] 自动保存间隔可配置**：默认每 60 秒；环境变量 `YEBAN_AUTOSAVE_INTERVAL_SECS`（主名）或 `YEBAN_AUTOSAVE_INTERVAL`（别名）可改间隔，合法域 `[5, 3600]` 秒；越界钳到端点，不可解析回落 60 秒，两名同时设置且不一致时主名胜出，三种情形都把告警写进提示条（`report_notice`）并在 stderr 打一行 `[autosave]`，不写模块回执（`autosave::interval_setting` / `host/tracks_mixer.rs` 的 `interval.notice` 分支）。
+- **[ARCH-SYS-003] 自动保存定时器的七道跳过门**：每跳写盘前依次过七道门（`host/tracks_mixer.rs` 的 `autosave_draft_tick`），任一成立即跳过本跳——①录音保护（`autosave_draft_should_skip_for_recording`：录音中不写草稿）；②无落点跳过（`autosave::current_draft_path` 为空：未命名工程或从草稿恢复出的会话，绝不回落到装配期旧路径）；③无工程门（`port.has_project()` 为假时早退）；④保存后代际门（`autosave::note_saved` 在每次成功保存后抬代际并删草稿，定时器见代际变化只重取基线，不把刚存过的内容再写一份草稿）；⑤指纹门（`autosave::draft_needs_write`：工程指纹未变或算不出时不写）；⑥恢复候选让路门（仅当未决候选里恰有当前草稿路径时整跳让路，`autosave::save_draft_unless_recovery_pending` 保留候选字节原样）；⑦在飞门（`autosave_worker::is_in_flight`：上一份草稿还在后台写盘时本跳跳过、不排队）。跳过一律不写模块回执——例行跳过不占回执行，录音/在飞门直接静默返回，②③只经常驻状态提示（`announce_autosave_paused`）、⑥经 `announce_deferred_recovery` 在状态栏留一行注记。恢复出来的内容以当前 head 为保存点（`dirty_guard::mark_saved`），不把恢复误判成未保存改动。
 
 
 ### 10.6 走带循环区间 (Transport Loop Range / `LoopPlan`)
