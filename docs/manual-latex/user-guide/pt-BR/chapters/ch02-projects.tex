@@ -581,13 +581,6 @@ Continuar editando depois de desfazer deriva um \textbf{ramo anônimo} da versã
 voltou (nomeada \texttt{anon-<ULID do commit>}): a cabeça antiga do ramo fica onde está como
 uma ilha somente leitura, e as operações desfeitas estão sujeitas à mesma remoção de 1024 commits e são descartadas ao serem removidas. Desfazer, portanto, apenas recua o cursor; nunca apaga o histórico.
 
-uma ilha somente leitura, e as operações desfeitas permanecem na cabeça antiga do ramo. Mover o cursor em si não apaga nenhum commit; mas, como dito acima, a poda do histórico pode acabar removendo esses commits de cabeça única, portanto eles não ficam preservados para sempre. Desfazer apenas recua o cursor; o apagamento só acontece na poda acima do limite.
-
-Continuar editando depois de desfazer deriva uma \textbf{ramificação anônima} da versão para a qual você
-voltou (nomeada \texttt{anon-<ULID do commit>}): a cabeça antiga da ramificação fica onde está como
-uma ilha somente leitura, e as operações desfeitas são preservadas para sempre em vez de
-descartadas. Desfazer, portanto, apenas recua o cursor; nunca apaga o histórico.
-
 A mesma operação não pode ser desfeita duas vezes: desfazer percorre a cadeia de primeiros
 pais da cabeça da ramificação atual, onde cada operação aparece uma única vez; ao chegar à raiz,
 pressionar desfazer de novo apenas informa com honestidade que não resta histórico para

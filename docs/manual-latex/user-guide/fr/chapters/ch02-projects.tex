@@ -591,8 +591,6 @@ où vous êtes revenu (nommée \texttt{anon-<ULID de commit>}) : l'ancienne têt
 reste en place comme un îlot en lecture seule, et les opérations annulées sont soumises à la même élimination à 1024 commits et jetées ensuite. Annuler ne fait donc que reculer le curseur, cela ne
 supprime jamais l'historique.
 
-reste en place comme un îlot en lecture seule, et les opérations annulées restent sur l'ancienne tête de branche. Déplacer le curseur ne supprime en soi aucun commit ; mais, comme indiqué ci-dessus, l'élagage de l'historique peut finir par retirer ces commits à tête unique, ils ne sont donc pas conservés définitivement. Annuler ne fait que reculer le curseur ; la suppression n'a lieu que lors de l'élagage au-delà de la limite.
-
 Une même opération ne peut pas être annulée deux fois : l'annulation remonte la chaîne des
 premiers parents de la tête de branche courante, où chaque opération n'apparaît qu'une
 fois ; une fois à la racine, appuyer encore sur Annuler signale honnêtement qu'il ne reste

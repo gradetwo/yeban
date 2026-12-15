@@ -590,8 +590,6 @@ volviste (llamada \texttt{anon-<ULID de commit>}): la cabeza de rama anterior se
 está como una isla de solo lectura, y las operaciones deshechas están sujetas a la misma poda de 1024 commits y se tiran al podarse. Deshacer, por tanto, solo mueve el cursor hacia atrás; nunca borra el
 historial.
 
-está como una isla de solo lectura, y las operaciones deshechas quedan en la cabeza de rama anterior. Mover el cursor en sí no borra ningún commit; pero, como se ha dicho, la poda del historial puede acabar eliminando esos commits de una sola cabeza, así que no se conservan para siempre. Deshacer solo mueve el cursor hacia atrás; el borrado solo ocurre al podar por encima del límite.
-
 Una misma operación no se puede deshacer dos veces: deshacer recorre la cadena de primeros
 padres de la cabeza de rama actual, donde cada operación aparece una sola vez; al llegar a la
 raíz, volver a pulsar deshacer informa con honestidad de que ya no queda historial que

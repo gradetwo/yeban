@@ -567,8 +567,6 @@ returned to (named \texttt{anon-<commit ULID>}): the old branch head stays where
 read-only island, and the undone operations are subject to the same 1024-commit pruning and are thrown away once pruned.
 Undo therefore only moves the cursor back; it never deletes history.
 
-read-only island, and the undone operations stay on the old branch head. Moving the cursor itself deletes no commit; but as noted above, history pruning can eventually remove those single-head commits, so they are not preserved for good. Undo only moves the cursor back; deletion happens only when pruning over the limit.
-
 The same operation cannot be undone twice: undo walks back along the first-parent chain of
 the current branch head, where each operation appears once; pressing undo again at the
 root only reports honestly that there is no history left to undo.

@@ -583,8 +583,6 @@ ist, einen \textbf{anonymen Zweig} ab (Name \texttt{anon-<Commit-ULID>}): der al
 bleibt als schreibgeschützte Insel stehen, und die rückgängig gemachten Operationen unterliegen derselben Beschneidung auf 1024 Commits und werden danach verworfen. Rückgängig verschiebt also nur den Cursor
 zurück; es löscht niemals Verlauf.
 
-bleibt als schreibgeschützte Insel stehen, und die rückgängig gemachten Operationen bleiben auf dem alten Zweigkopf. Das Verschieben des Cursors selbst löscht keinen Commit; wie oben beschrieben kann das Beschneiden der Historie diese nur von einem Kopf erreichbaren Commits aber schließlich entfernen — dauerhaft erhalten sind sie also nicht. Rückgängig verschiebt nur den Cursor zurück; gelöscht wird nur beim Beschneiden über der Grenze.
-
 Dieselbe Operation lässt sich nicht zweimal rückgängig machen: Rückgängig läuft die
 Erst-Eltern-Kette des aktuellen Zweigkopfs zurück, in der jede Operation genau einmal
 vorkommt; an der Wurzel angekommen meldet ein weiteres Rückgängig ehrlich, dass kein
