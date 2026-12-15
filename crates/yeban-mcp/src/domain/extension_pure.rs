@@ -82,6 +82,7 @@ impl LaneKind {
 
 /// 目标的确定性标签（点身份的派生输入；同一目标 ⇒ 同一标签 ⇒ 同一点身份）。
 #[must_use]
+#[allow(clippy::too_many_arguments)] // 目标分量逐项平铺，与 parse_target 的解析分量一一对应
 pub fn target_label(
     kind: LaneKind,
     track_id: &str,
@@ -90,13 +91,19 @@ pub fn target_label(
     param_index: u64,
     macro_index: u64,
     controller: u64,
+    channel: Option<u64>,
 ) -> String {
     match kind {
         LaneKind::TrackVolume | LaneKind::TrackPan => track_id.to_string(),
         LaneKind::SendGain => format!("{track_id}->{}", edge_id.unwrap_or("")),
         LaneKind::DeviceParam => format!("{track_id}#{slot_index}:{param_index}"),
         LaneKind::Macro => format!("{track_id}@{macro_index}"),
-        LaneKind::MidiCc => format!("{track_id}#cc{controller}"),
+        // 带通道的 MidiCc 泳道与缺省通道泳道是两条泳道，标签必须区分；
+        // 无通道标签逐字不变（点身份派生兼容）。
+        LaneKind::MidiCc => match channel {
+            Some(channel) => format!("{track_id}#cc{controller}@{channel}"),
+            None => format!("{track_id}#cc{controller}"),
+        },
     }
 }
 

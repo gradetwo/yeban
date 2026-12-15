@@ -1675,6 +1675,12 @@
               "type": "integer",
               "description": "MidiCc 必需: MIDI 控制器号 0..=127 (点值的值域同样是 0..=127)"
             },
+            "channel": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15,
+              "description": "MidiCc 可选: MIDI 通道 0..=15 (缺省沿用本轨通道; 越界 invalidMidiChannel 拒绝)"
+            },
             "ticks": {
               "type": "array",
               "description": "要读取自动化值的 tick 列表 (保持给定顺序; 最多 256 个)",

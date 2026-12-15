@@ -1498,6 +1498,12 @@ pub const TOOLS: [ToolSpec; TOOL_COUNT] = [
                 "MidiCc 必需: MIDI 控制器号 0..=127 (128..=255 由模型对账拒绝, >255 形状拒绝); 点值域为 0..=127",
             ),
             param(
+                "channel",
+                "integer",
+                false,
+                "MidiCc 可选: MIDI 通道 0..=15 (缺省沿用本轨通道; 越界 invalidMidiChannel 拒绝)",
+            ),
+            param(
                 "slotIndex",
                 "integer",
                 false,

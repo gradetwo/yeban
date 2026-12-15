@@ -3481,21 +3481,74 @@ pub enum BuiltinEffect {
     Limiter,
     /// 噪声门 / 侧链闪避器（契约分组 `gate`）。
     NoiseGate,
-    /// 吉他/贝斯箱头 + 箱体 IR 模拟（契约分组 `amp_cab`）。
+    /// 吉他/贝斯箱头 + 箱体 IR 模拟（契约分组 `ampCab`）。
     AmpCab,
-    /// 3 段多段压缩与动态塑形（契约分组 `multiband_comp`）。
+    /// 3 段多段压缩与动态塑形（契约分组 `multibandComp`）。
     MultibandComp,
     /// 专属齿音消除器（契约分组 `deesser`）。
     DeEsser,
-    /// 立体声微移调人声加厚器（契约分组 `micro_pitch`）。
+    /// 立体声微移调人声加厚器（契约分组 `microPitch`）。
     MicroPitch,
     /// 前瞻式自动人声电平骑乘（契约分组 `vocal_rider`）。
     VocalRider,
     /// 实时共振峰移调/人声质地塑形器（契约分组 `vocal_shifter`）。
     VocalShifter,
+    /// 梳状滤波共振（契约分组 `comb`，T-FIX-2019759）。
+    Comb,
+    /// 瞬态塑形（契约分组 `transient`，T-FIX-2019759）。
+    Transient,
+    /// 位深/采样率碾碎（契约分组 `crusher`，T-FIX-2019759）。
+    Crusher,
+    /// 噪声源（契约分组 `noise`，T-FIX-2019759）。
+    Noise,
 }
 
+/// 契约分组里**没有**一键插入变体、且属设计如此的组（T-FIX-2019759 定性）：
+/// 三组都是每轨恒有的通道条内部级（`yeban_mix::strip_of` 投影），不是可再
+/// 插入一台的独立器件——单独装一台只会造出第二个通道条来源。参数经通道条
+/// 面板、MCP 参数名或预制写入既有通道条。新增契约组必须二选一登记：
+/// 给 [`BuiltinEffect`] 加变体，或在此表写明豁免原因，判据
+/// `every_effect_group_has_rack_insert_or_exemption` 守之。
+pub const RACK_INSERT_EXEMPT_GROUPS: [(&str, &str); 3] = [
+    (
+        "channelStrip",
+        "通道条本体：每轨恒有，参数写既有通道条，不另装一台",
+    ),
+    (
+        "filter",
+        "通道条低通级：随通道条恒有，经通道条面板或 MCP 参数名调节",
+    ),
+    (
+        "dynEq",
+        "通道条动态 EQ 级：随通道条恒有，经通道条面板或 MCP 参数名调节",
+    ),
+];
+
 impl BuiltinEffect {
+    /// 全部一键插入变体（判据与入口面对账的唯一清单，T-FIX-2019759）。
+    pub const ALL: [Self; 20] = [
+        Self::Eq,
+        Self::Reverb,
+        Self::Compressor,
+        Self::Delay,
+        Self::ConvolutionReverb,
+        Self::SampleDelay,
+        Self::Clipper,
+        Self::Tape,
+        Self::Limiter,
+        Self::NoiseGate,
+        Self::AmpCab,
+        Self::MultibandComp,
+        Self::DeEsser,
+        Self::MicroPitch,
+        Self::VocalRider,
+        Self::VocalShifter,
+        Self::Comb,
+        Self::Transient,
+        Self::Crusher,
+        Self::Noise,
+    ];
+
     /// 契约里的分组 id（[`crate::effect_params::EFFECT_GROUPS`] 的 `id` 字段）。
     #[must_use]
     pub const fn group_id(self) -> &'static str {
@@ -3516,6 +3569,10 @@ impl BuiltinEffect {
             Self::MicroPitch => "microPitch",
             Self::VocalRider => "vocal_rider",
             Self::VocalShifter => "vocal_shifter",
+            Self::Comb => "comb",
+            Self::Transient => "transient",
+            Self::Crusher => "crusher",
+            Self::Noise => "noise",
         }
     }
 
@@ -3539,6 +3596,10 @@ impl BuiltinEffect {
             Self::MicroPitch => "Micro-Pitch Doubler",
             Self::VocalRider => "Vocal Rider",
             Self::VocalShifter => "Vocal Shifter",
+            Self::Comb => "Comb Filter",
+            Self::Transient => "Transient Shaper",
+            Self::Crusher => "Bit Crusher",
+            Self::Noise => "Noise Source",
         }
     }
 }
@@ -3998,6 +4059,22 @@ pub fn builtin_effect_device(effect: BuiltinEffect) -> Option<DeviceDefinition> 
                 // 契约里将来给门加新参数时：不认识的按契约缺省留着，别静默改成 0。
                 _ => continue,
             };
+        }
+    }
+    // ⭐ T-FIX-2019759：瞬态/碾碎/噪声三组契约缺省是逐位旁通
+    // （attack 0、bits 16、level 0），一键装上听不见，与 Delay 同例只在
+    // 插入构造点播可听种子，契约缺省不动。梳状滤波缺省 mix 0.5 本就可听。
+    let insert_seed: Option<(&str, f32)> = match effect {
+        BuiltinEffect::Transient => Some(("transient_attack", 0.5)),
+        BuiltinEffect::Crusher => Some(("crush_bits", 8.0)),
+        BuiltinEffect::Noise => Some(("noise_level", 0.1)),
+        _ => None,
+    };
+    if let Some((name, value)) = insert_seed {
+        for param in &mut params {
+            if param.name == name {
+                param.value = value;
+            }
         }
     }
     Some(DeviceDefinition {
@@ -11658,6 +11735,39 @@ mod tests {
                 !device.params.is_empty(),
                 "{effect:?} 构造出的设备参数表不能为空"
             );
+        }
+    }
+
+    /// T-FIX-2019759：契约每组要么有一键插入变体、要么在豁免表登记原因；
+    /// 新增组未登记即红，豁免表也不得留过期或与变体重叠的条目。
+    #[test]
+    fn every_effect_group_has_rack_insert_or_exemption() {
+        for group in crate::effect_params::EFFECT_GROUPS {
+            let insertable = BuiltinEffect::ALL
+                .iter()
+                .any(|effect| effect.group_id() == group.id);
+            let exempt = RACK_INSERT_EXEMPT_GROUPS
+                .iter()
+                .any(|(id, reason)| *id == group.id && !reason.is_empty());
+            assert!(
+                insertable ^ exempt,
+                "契约分组 {} 必须恰有一键插入变体或豁免登记（insertable={insertable} exempt={exempt}）",
+                group.id
+            );
+        }
+        for (id, _) in RACK_INSERT_EXEMPT_GROUPS {
+            assert!(
+                crate::effect_params::EFFECT_GROUPS
+                    .iter()
+                    .any(|group| group.id == id),
+                "豁免表条目 {id} 不是现存契约分组"
+            );
+        }
+        for effect in BuiltinEffect::ALL {
+            let device = builtin_effect_device(effect)
+                .unwrap_or_else(|| panic!("{effect:?} 必须从 EFFECT_GROUPS 契约构造成功"));
+            assert_eq!(device.name, effect.display_name());
+            assert!(!device.params.is_empty(), "{effect:?} 参数表不能为空");
         }
     }
 

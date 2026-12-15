@@ -42,6 +42,8 @@ pub struct EffectGroup {
 }
 
 /// 通道条：增益级、三个级开关、低切（`#341`）、立体声宽度（`#343`）、
+/// 无一键插入变体（T-FIX-2019759 豁免登记）：每轨恒有通道条，参数写既有
+/// 通道条，不另装一台；豁免表见 app bridge 的 `RACK_INSERT_EXEMPT_GROUPS`。
 const CHANNEL_STRIP: EffectGroup = EffectGroup {
     id: "channelStrip",
     title: "通道条",
@@ -374,7 +376,8 @@ const EQ: EffectGroup = EffectGroup {
     ],
 };
 
-/// 滤波：一级低通。
+/// 滤波：一级低通。通道条内部级，无一键插入变体（T-FIX-2019759 豁免登记，
+/// 豁免表见 app bridge 的 `RACK_INSERT_EXEMPT_GROUPS`）。
 const FILTER: EffectGroup = EffectGroup {
     id: "filter",
     title: "低通滤波",
@@ -528,6 +531,8 @@ const COMB: EffectGroup = EffectGroup {
     ],
 };
 
+/// 动态 EQ：通道条内部级，无一键插入变体（T-FIX-2019759 豁免登记，
+/// 豁免表见 app bridge 的 `RACK_INSERT_EXEMPT_GROUPS`）。
 const DYN_EQ: EffectGroup = EffectGroup {
     id: "dynEq",
     title: "动态 EQ",

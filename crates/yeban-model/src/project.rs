@@ -824,8 +824,9 @@ impl AutomationLane {
             && self.domain.is_none()
     }
 
-    /// 校验泳道自身：采样点的键/身份一致、取值有限。
+    /// 校验泳道自身：目标固有上界（MidiCc 控制器/通道）、采样点的键/身份一致、取值有限。
     pub fn validate(&self) -> Result<(), ModelError> {
+        self.target.validate_intrinsic()?;
         for (point_id, point) in &self.points {
             if *point_id != point.id {
                 return Err(ModelError::entity_key_mismatch(*point_id, point.id));

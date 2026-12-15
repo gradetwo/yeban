@@ -356,6 +356,12 @@ fn lane_object() -> Value {
             "paramIndex": uint("DeviceParam 的参数下标"),
             "macroIndex": uint("Macro 的宏下标"),
             "controller": uint("MidiCc 的控制器号（该目标必填，0..=127）"),
+            "channel": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15,
+                "description": "MidiCc 的 MIDI 通道（可选，0..=15；缺省沿用本轨通道；越界 invalidMidiChannel 拒绝）",
+            },
             "readEnabled": {
                 "type": "boolean",
                 "description": "读开关（可选；缺省 = 保留现值）",
@@ -402,6 +408,12 @@ fn point_object() -> Value {
             "paramIndex": uint("DeviceParam 的参数下标"),
             "macroIndex": uint("Macro 的宏下标"),
             "controller": uint("MidiCc 的控制器号（该目标必填，0..=127）"),
+            "channel": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15,
+                "description": "MidiCc 的 MIDI 通道（可选，0..=15；缺省沿用本轨通道；越界 invalidMidiChannel 拒绝）",
+            },
             "tick": uint("点的时间位置（与 `pointId` 恰好给一个）"),
             "pointId": id("点的显式身份（与 `tick` 恰好给一个）"),
         },

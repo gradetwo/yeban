@@ -2674,6 +2674,48 @@ pub fn wire_aether_actions(
                     );
                     return;
                 }
+                // T-FIX-2019759：comb/transient/crusher/noise 四组补一键插入
+                // 入口（与既有十二种同为 fx: 动作面；轨道菜单仍只列四种常用）。
+                "fx:comb" | "fx:comb-filter" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Comb,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:transient" | "fx:transient-shaper" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Transient,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:crusher" | "fx:bit-crusher" | "fx:bitcrusher" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Crusher,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
+                "fx:noise" | "fx:noise-source" => {
+                    select_aether_track_for_action(&ui, id);
+                    insert_builtin_device(
+                        &ui,
+                        &port,
+                        crate::bridge::BuiltinEffect::Noise,
+                        DeviceTarget::DisplayTrack,
+                    );
+                    return;
+                }
                 "track:freeze-bounce" => {
                     select_aether_track_for_action(&ui, id);
                     let target = resolve_instrument_target_track(&ui, &port, id).and_then(|tid| {

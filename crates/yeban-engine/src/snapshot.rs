@@ -1939,27 +1939,20 @@ impl CompiledSustainPedal {
         let Some(value) = self.compiled.value_at_binary(note_end_tick) else {
             return note_end_tick;
         };
-        if value <= 0.0 || value.is_nan() {
+        // 两档判定，与实时侧 `quantized >= 64` 及手册登记同一条：
+        // 0..=63 判为抬起（含 NaN），没有半踏板深度缩放。
+        if value < SUSTAIN_PEDAL_ON_THRESHOLD || value.is_nan() {
             return note_end_tick;
         }
-        let threshold = if value >= SUSTAIN_PEDAL_ON_THRESHOLD {
-            SUSTAIN_PEDAL_ON_THRESHOLD
-        } else {
-            0.0
-        };
         let first_after = self.knots.partition_point(|&(t, _)| t <= note_end_tick);
         let mut prev_tick = note_end_tick;
         let mut prev_val = value;
         let mut release_tick: Option<u64> = None;
         for &(tick1, value1) in &self.knots[first_after..] {
-            let crosses = if threshold > 0.0 {
-                prev_val >= threshold && value1 < threshold
-            } else {
-                prev_val > threshold && value1 <= threshold
-            };
-            if crosses {
+            if prev_val >= SUSTAIN_PEDAL_ON_THRESHOLD && value1 < SUSTAIN_PEDAL_ON_THRESHOLD {
                 let span = tick1.saturating_sub(prev_tick) as f64;
-                let frac = f64::from(prev_val - threshold) / f64::from(prev_val - value1);
+                let frac =
+                    f64::from(prev_val - SUSTAIN_PEDAL_ON_THRESHOLD) / f64::from(prev_val - value1);
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let crossing = (prev_tick as f64 + frac * span).round() as u64;
                 release_tick = Some(crossing);
@@ -1968,12 +1961,7 @@ impl CompiledSustainPedal {
             prev_tick = tick1;
             prev_val = value1;
         }
-        let release_tick = release_tick.unwrap_or(track_end_tick);
-        let held = release_tick.saturating_sub(note_end_tick) as f64;
-        let depth = (value.min(SUSTAIN_PEDAL_ON_THRESHOLD) / SUSTAIN_PEDAL_ON_THRESHOLD) as f64;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let extended = note_end_tick.saturating_add((held * depth).round() as u64);
-        extended.max(note_end_tick)
+        release_tick.unwrap_or(track_end_tick).max(note_end_tick)
     }
 }
 
@@ -3049,5 +3037,53 @@ mod incremental_projection_tests {
             base.try_incremental_midi_update(&project, &mixer_next, 3)
                 .is_none()
         );
+    }
+}
+
+#[cfg(test)]
+mod sustain_pedal_tests {
+    use super::*;
+
+    fn pedal_lane(points: &[(u64, f32)]) -> AutomationLane {
+        let mut map = BTreeMap::new();
+        for &(tick, value) in points {
+            let id = EntityId::new();
+            map.insert(
+                id,
+                AutomationPoint {
+                    id,
+                    tick,
+                    value,
+                    curve: CurveType::Linear,
+                },
+            );
+        }
+        AutomationLane {
+            target: AutomationTarget::MidiCc {
+                track_id: EntityId::new(),
+                controller: SUSTAIN_PEDAL_CC,
+                channel: None,
+            },
+            points: map,
+            read_enabled: true,
+            write_mode: AutomationWriteMode::Off,
+            domain: None,
+        }
+    }
+
+    /// CC64 泳道值 32（0..=63 档 = 抬起）：音符在松键处结束，
+    /// 不得有半踏板深度缩放延音（与实时侧 `quantized >= 64` 同一条）。
+    #[test]
+    fn cc64_lane_value_below_threshold_ends_note_at_key_release() {
+        let lane = pedal_lane(&[(0, 32.0), (960, 32.0), (1920, 0.0)]);
+        assert_eq!(pedal_hold_end_tick(&lane, 960, 3840), 960);
+    }
+
+    /// CC64 泳道值 127（踩下）：延到跌破 64 的穿越点。
+    #[test]
+    fn cc64_lane_value_above_threshold_holds_until_release_crossing() {
+        let lane = pedal_lane(&[(0, 127.0), (960, 127.0), (1920, 0.0)]);
+        // 穿越点 = 960 + (127-64)/(127-0) * 960 ≈ 1436
+        assert_eq!(pedal_hold_end_tick(&lane, 960, 3840), 1436);
     }
 }

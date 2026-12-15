@@ -357,6 +357,20 @@ pub fn parse_target(
     } else {
         0
     };
+    // `channel` 可选（MidiCc 的通道维度，SMF 导入按通道分泳道）：
+    // 给了就必须在 0..=15，越界点名拒绝，不静默忽略落到 `None`。
+    let channel = if arguments.contains_key("channel") {
+        let raw = parse_index(arguments, "channel")?;
+        if raw > 15 {
+            return Err(fault_json!(invalid_param,
+                format!("`channel` 超出 MIDI 通道范围 0..=15: {raw}"),
+                "field": "channel", "reason": "invalidMidiChannel", "value": raw,
+                "hint": "MIDI 通道只取 0..=15；缺省（不给 channel）沿用本轨通道"));
+        }
+        Some(u8::try_from(raw).unwrap_or(u8::MAX))
+    } else {
+        None
+    };
     let slot = to_usize("slotIndex", slot)?;
     let param = to_usize("paramIndex", param)?;
     let macro_index = to_usize("macroIndex", macro_index)?;
@@ -384,7 +398,7 @@ pub fn parse_target(
         LaneKind::MidiCc => AutomationTarget::MidiCc {
             track_id: call_track,
             controller,
-            channel: None,
+            channel,
         },
     };
     let label = extension_pure::target_label(
@@ -395,6 +409,7 @@ pub fn parse_target(
         u64::from(u32::try_from(param).unwrap_or(u32::MAX)),
         u64::from(u32::try_from(macro_index).unwrap_or(u32::MAX)),
         u64::from(controller),
+        channel.map(u64::from),
     );
     Ok((target, kind, label))
 }
@@ -621,6 +636,7 @@ fn apply_param_name(
         u64::from(u32::try_from(resolved_index).unwrap_or(u32::MAX)),
         0,
         0,
+        None,
     );
     Ok((target, label))
 }
@@ -1225,4 +1241,55 @@ pub fn automation_overview_value(project: &YebanProjectV1, tick: u64) -> Result<
         "empty": rows.is_empty(),
         "rows": rows.iter().map(AutomationOverviewRow::to_value).collect::<Vec<_>>(),
     }))
+}
+
+#[cfg(test)]
+mod midi_cc_channel_tests {
+    use super::*;
+
+    fn midi_cc_args(channel: Option<u64>) -> Map<String, Value> {
+        let mut args = Map::new();
+        args.insert("lane".to_owned(), Value::from("MidiCc"));
+        args.insert("controller".to_owned(), Value::from(64_u64));
+        if let Some(channel) = channel {
+            args.insert("channel".to_owned(), Value::from(channel));
+        }
+        args
+    }
+
+    /// `channel: 16` 越界：`invalid_param` + reason `invalidMidiChannel` 点名拒绝，
+    /// 不得静默忽略落到 `channel: None`。
+    #[test]
+    fn midi_cc_channel_16_is_rejected_with_invalid_midi_channel_reason() {
+        let Err(fault) = parse_target(EntityId::new(), &midi_cc_args(Some(16))) else {
+            panic!("channel 16 必须被拒绝");
+        };
+        let Fault::Domain { data, .. } = fault else {
+            panic!("应为领域失败");
+        };
+        let data = data.expect("拒绝须带结构化补充");
+        assert_eq!(data["reason"], "invalidMidiChannel");
+        assert_eq!(data["field"], "channel");
+        assert_eq!(data["value"], 16);
+    }
+
+    /// `channel: 15` 接受并落到目标上；缺省仍为 `None`（旧行为不变）。
+    #[test]
+    fn midi_cc_channel_15_and_absent_are_accepted() {
+        let (target, _, _) =
+            parse_target(EntityId::new(), &midi_cc_args(Some(15))).expect("channel 15 应接受");
+        assert!(matches!(
+            target,
+            AutomationTarget::MidiCc {
+                channel: Some(15),
+                ..
+            }
+        ));
+        let (target, _, _) =
+            parse_target(EntityId::new(), &midi_cc_args(None)).expect("缺省 channel 应接受");
+        assert!(matches!(
+            target,
+            AutomationTarget::MidiCc { channel: None, .. }
+        ));
+    }
 }
