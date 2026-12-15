@@ -221,3 +221,42 @@ fn gap4_render_preserves_pre_master_f32_headroom_and_reports_peak() {
         "母带限幅后最终输出应低于 0 dBFS, 实测 {post_peak}"
     );
 }
+
+/// 缺口 #10：`NOMINAL_GAIN_MAX_DB` 放宽至 +24 dB（`TrackVolume` / `SendGain` 域），
+/// 且通道条 `output_gain_db` 上限放宽至 +36 dB（离线渲染中 +30 dB 不再被钳在 +24 dB）。
+#[test]
+fn gap10_track_volume_domain_and_strip_gain_headroom_expanded() {
+    assert!((yeban_model::NOMINAL_GAIN_MAX_DB - 24.0).abs() < 1e-6);
+
+    let track_id = EntityId::new();
+    let vol_domain = yeban_model::AutomationTarget::TrackVolume { track_id }
+        .nominal_domain()
+        .expect("TrackVolume 必有固有值域");
+    assert!(
+        (vol_domain.max() - 24.0).abs() < 1e-6,
+        "TrackVolume 固有值域上界应为 +24 dB, 实测 {}",
+        vol_domain.max()
+    );
+    let send_domain = yeban_model::AutomationTarget::SendGain {
+        track_id,
+        edge_id: EntityId::new(),
+    }
+    .nominal_domain()
+    .expect("SendGain 必有固有值域");
+    assert!(
+        (send_domain.max() - 24.0).abs() < 1e-6,
+        "SendGain 固有值域上界应为 +24 dB, 实测 {}",
+        send_domain.max()
+    );
+
+    let out_24 = render_two_tracks(vec![effect(&[("output_gain_db", 24.0)])], 0.005);
+    let out_30 = render_two_tracks(vec![effect(&[("output_gain_db", 30.0)])], 0.005);
+    let peak_24 = out_24.samples.iter().fold(0.0_f32, |m, &x| m.max(x.abs()));
+    let peak_30 = out_30.samples.iter().fold(0.0_f32, |m, &x| m.max(x.abs()));
+    let ratio = peak_30 / peak_24;
+    let expected_ratio = 10.0_f32.powf(6.0 / 20.0);
+    assert!(
+        (ratio - expected_ratio).abs() < 0.05,
+        "+30 dB 相对 +24 dB 应再提升约 +6 dB (x{expected_ratio:.3}), 实测 x{ratio:.3}"
+    );
+}

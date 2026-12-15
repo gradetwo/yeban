@@ -392,3 +392,41 @@ fn gap5_clipper_tanh_knee_preserves_linear_region_and_crest_factor() {
         "CURVE_TANH_KNEE 应平滑渐近至 ceiling ({ceiling}), 实测 {high}"
     );
 }
+
+/// 缺口 #10：通道条输入/输出增益上限放宽至 +36 dB（原 +24 dB），
+/// 给低电平原始轨留足校准余量，不再在 +24 dB 处截断。
+#[test]
+fn gap10_channel_strip_gain_reaches_plus_36db() {
+    assert!((yeban_dsp::channel_strip::MAX_GAIN_DB - 36.0).abs() < 1e-6);
+
+    let mut p24 = ChannelStripParams::DEFAULT;
+    p24.output_gain_db = 24.0;
+    let mut strip_24 = ChannelStrip::new(p24, SR);
+
+    let mut p36 = ChannelStripParams::DEFAULT;
+    p36.output_gain_db = 36.0;
+    let mut strip_36 = ChannelStrip::new(p36, SR);
+
+    let mut l24 = vec![0.01_f32; 256];
+    let mut r24 = l24.clone();
+    strip_24.process_stereo(&mut l24, &mut r24);
+
+    let mut l36 = vec![0.01_f32; 256];
+    let mut r36 = l36.clone();
+    strip_36.process_stereo(&mut l36, &mut r36);
+
+    let expected_24 = 0.01 * 10.0_f32.powf(24.0 / 20.0);
+    let expected_36 = 0.01 * 10.0_f32.powf(36.0 / 20.0);
+    assert!(
+        (l24[128] - expected_24).abs() < 1e-4,
+        "+24 dB 增益应准确生效, 实测 {} vs 期望 {}",
+        l24[128],
+        expected_24
+    );
+    assert!(
+        (l36[128] - expected_36).abs() < 1e-3,
+        "+36 dB 增益应准确生效而不是被钳在 +24 dB, 实测 {} vs 期望 {}",
+        l36[128],
+        expected_36
+    );
+}

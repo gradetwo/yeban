@@ -10,7 +10,7 @@ use crate::shaping::{Biquad, EqParams, ShapingEq};
 pub const MIN_GAIN_DB: f32 = -60.0;
 
 /// 增益级（输入 / 输出）的**上界**（dB）。`+24 dB` ≈ 增益 `15.849`。
-pub const MAX_GAIN_DB: f32 = 24.0;
+pub const MAX_GAIN_DB: f32 = 36.0;
 
 /// 低通截止频率的下界（Hz）。
 pub const MIN_CUTOFF_HZ: f32 = 20.0;

@@ -11,7 +11,7 @@ use crate::project::{
 pub const NOMINAL_GAIN_MIN_DB: f32 = -60.0;
 
 /// 推子类目标（音轨音量、发送增益）的固有取值域上界 (dB)。
-pub const NOMINAL_GAIN_MAX_DB: f32 = 12.0;
+pub const NOMINAL_GAIN_MAX_DB: f32 = 24.0;
 
 impl AutomationTarget {
     /// 本目标所属的音轨身份（六个变体都有音轨）。

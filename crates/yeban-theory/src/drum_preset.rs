@@ -566,7 +566,7 @@ impl DrumAutomationTarget {
     /// 本目标的解析期取值域：音量 / 声相取模型固有域（镜像
     fn value_domain(&self) -> (f32, f32) {
         match self {
-            Self::TrackVolume => (-60.0, 12.0),
+            Self::TrackVolume => (-60.0, 24.0),
             Self::TrackPan => (-1.0, 1.0),
             Self::DeviceParam { family, param } => drum_fx_param_domain(family, param)
                 .expect("device param targets are only built after a table hit"),
