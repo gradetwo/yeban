@@ -42,7 +42,7 @@ fn embedded_declared_samples(instrument_sfz: &str) -> Option<&'static [String]> 
 }
 
 /// 工厂预制登记：标识 → 仓库 `assets/presets/` 里的 JSON（编译期内嵌，全量 40 件）。
-const FACTORY_PRESETS: [(&str, &str); 139] = [
+const FACTORY_PRESETS: [(&str, &str); 155] = [
     // 18 件内置零下载音源（PolySynth x9 + Modal x5 + DrumMachine x4）
     (
         "sys:yeban-synth:warm-analog-pad",
@@ -602,6 +602,70 @@ const FACTORY_PRESETS: [(&str, &str); 139] = [
     (
         "sys:yeban-modal:steel-pan-island",
         include_str!("../../../../assets/presets/modal-steel-pan-island.json"),
+    ),
+    (
+        "sys:yeban-synth:erhu-bowed-lead",
+        include_str!("../../../../assets/presets/synth-erhu-bowed-lead.json"),
+    ),
+    (
+        "sys:yeban-modal:guqin-deep-silk",
+        include_str!("../../../../assets/presets/modal-guqin-deep-silk.json"),
+    ),
+    (
+        "sys:yeban-modal:sitar-jawari-pluck",
+        include_str!("../../../../assets/presets/modal-sitar-jawari-pluck.json"),
+    ),
+    (
+        "sys:yeban-modal:djembe-hand-drum",
+        include_str!("../../../../assets/presets/modal-djembe-hand-drum.json"),
+    ),
+    (
+        "sys:yeban-modal:yangqin-bamboo-dulcimer",
+        include_str!("../../../../assets/presets/modal-yangqin-bamboo-dulcimer.json"),
+    ),
+    (
+        "sys:yeban-modal:bianzhong-bronze-bell",
+        include_str!("../../../../assets/presets/modal-bianzhong-bronze-bell.json"),
+    ),
+    (
+        "sys:yeban-modal:shamisen-bachi-pluck",
+        include_str!("../../../../assets/presets/modal-shamisen-bachi-pluck.json"),
+    ),
+    (
+        "sys:yeban-modal:gamelan-bronze-bar",
+        include_str!("../../../../assets/presets/modal-gamelan-bronze-bar.json"),
+    ),
+    (
+        "sys:yeban-synth:neuro-dnb-bass",
+        include_str!("../../../../assets/presets/synth-neuro-dnb-bass.json"),
+    ),
+    (
+        "sys:yeban-synth:modern-pluck-lead",
+        include_str!("../../../../assets/presets/synth-modern-pluck-lead.json"),
+    ),
+    (
+        "sys:yeban-synth:uk-drill-808-bass",
+        include_str!("../../../../assets/presets/synth-uk-drill-808-bass.json"),
+    ),
+    (
+        "sys:yeban-synth:melodic-techno-lead",
+        include_str!("../../../../assets/presets/synth-melodic-techno-lead.json"),
+    ),
+    (
+        "sys:yeban-synth:dubstep-growl-bass",
+        include_str!("../../../../assets/presets/synth-dubstep-growl-bass.json"),
+    ),
+    (
+        "sys:yeban-synth:deep-house-chord-stab",
+        include_str!("../../../../assets/presets/synth-deep-house-chord-stab.json"),
+    ),
+    (
+        "sys:yeban-synth:hyperpop-glitch-lead",
+        include_str!("../../../../assets/presets/synth-hyperpop-glitch-lead.json"),
+    ),
+    (
+        "sys:yeban-synth:ethereal-shimmer-pad",
+        include_str!("../../../../assets/presets/synth-ethereal-shimmer-pad.json"),
     ),
 ];
 
@@ -2795,7 +2859,7 @@ mod tests {
     #[test]
     fn all_40_factory_presets_parse_and_match_registry() {
         use std::collections::BTreeSet;
-        assert_eq!(FACTORY_PRESETS.len(), 139, "expected 139 factory presets");
+        assert_eq!(FACTORY_PRESETS.len(), 155, "expected 155 factory presets");
         let expected: BTreeSet<&str> = yeban_model::preset::FACTORY_PRESET_IDS
             .iter()
             .copied()
@@ -2855,8 +2919,8 @@ mod tests {
             }
         }
         assert_eq!(
-            internal_count, 82,
-            "expected 82 zero-download internal presets"
+            internal_count, 98,
+            "expected 98 zero-download internal presets"
         );
         assert_eq!(sfz_count, 57, "expected 57 SFZ presets");
         let actual: BTreeSet<&str> = seen.iter().map(|s| s.as_str()).collect();

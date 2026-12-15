@@ -1,0 +1,150 @@
+{
+  "format": 1,
+  "id": "sys:yeban-modal:yangqin-bamboo-dulcimer",
+  "name": "Yangqin Dulcimer",
+  "instrument": "yeban-modal",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 5.2,
+    "hpf": {
+      "freq_hz": 110.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 0.4,
+      "low_freq": 220.0,
+      "mid_gain": 1.8,
+      "mid_freq": 2800.0,
+      "mid_q": 1.1,
+      "high_gain": 2.4,
+      "high_freq": 7200.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -19.0,
+      "ratio": 3.0,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.003,
+      "release_s": 0.13,
+      "makeup_db": 1.6
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.26,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 130.0,
+    "output_gain_db": -2.2
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [
+    {
+      "aux": "Hall",
+      "gain_db": -14.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "竹槌清脆",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "双弦辉光",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "reverb": {
+    "reverb_size": 0.64,
+    "reverb_damp": 0.34,
+    "reverb_wet": 0.24,
+    "reverb_predelay_s": 0.018,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 1.9,
+    "reverb_duck": 0.16
+  },
+  "devices": [
+    {
+      "id": "01JFC3ETH00000000000000005",
+      "name": "Yangqin Dulcimer",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "modal_model",
+          "value": 0.0
+        },
+        {
+          "name": "modal_excitation",
+          "value": 0.0
+        },
+        {
+          "name": "modal_damping",
+          "value": 0.00048
+        },
+        {
+          "name": "modal_damping_slope",
+          "value": 0.0015
+        },
+        {
+          "name": "modal_stiffness",
+          "value": 0.00038
+        },
+        {
+          "name": "modal_mix",
+          "value": 0.13
+        },
+        {
+          "name": "modal_aspect",
+          "value": 1.0
+        },
+        {
+          "name": "modal_excitation_x",
+          "value": 0.18
+        },
+        {
+          "name": "modal_excitation_y",
+          "value": 0.5
+        },
+        {
+          "name": "modal_pickup_x",
+          "value": 0.74
+        },
+        {
+          "name": "modal_pickup_y",
+          "value": 0.5
+        },
+        {
+          "name": "modal_coupling",
+          "value": 0.18
+        },
+        {
+          "name": "modal_coupling_ratio",
+          "value": 1.003
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

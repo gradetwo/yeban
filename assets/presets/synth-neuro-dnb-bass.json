@@ -1,0 +1,187 @@
+{
+  "format": 1,
+  "id": "sys:yeban-synth:neuro-dnb-bass",
+  "name": "Neuro DnB Bass",
+  "instrument": "yeban-synth",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 0.0,
+    "hpf": {
+      "freq_hz": 30.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 2.2,
+      "low_freq": 70.0,
+      "mid_gain": 3.0,
+      "mid_freq": 950.0,
+      "mid_q": 1.4,
+      "high_gain": 1.2,
+      "high_freq": 4500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -16.0,
+      "ratio": 4.0,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.003,
+      "release_s": 0.09,
+      "makeup_db": 0.8
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.22,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 140.0,
+    "output_gain_db": 1.2
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [],
+  "macros": [
+    {
+      "name": "神经撕裂",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "滤波律动",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.52,
+    "mix": 0.62,
+    "trim_db": -2.2,
+    "hf_hz": 5800.0,
+    "asym": 0.22
+  },
+  "reverb": {
+    "reverb_size": 0.34,
+    "reverb_damp": 0.58,
+    "reverb_wet": 0.08,
+    "reverb_predelay_s": 0.01,
+    "reverb_kind": 1.0,
+    "reverb_decay_s": 0.65,
+    "reverb_duck": 0.3
+  },
+  "devices": [
+    {
+      "id": "01JFC3EDM00000000000000009",
+      "name": "Neuro DnB Bass",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "cutoff_hz",
+          "value": 480.0
+        },
+        {
+          "name": "resonance",
+          "value": 0.58
+        },
+        {
+          "name": "drive",
+          "value": 0.68
+        },
+        {
+          "name": "osc1_wave",
+          "value": 0.0
+        },
+        {
+          "name": "osc2_wave",
+          "value": 3.0
+        },
+        {
+          "name": "osc1_level",
+          "value": 0.92
+        },
+        {
+          "name": "osc1_detune_cents",
+          "value": -18.0
+        },
+        {
+          "name": "osc2_level",
+          "value": 0.84
+        },
+        {
+          "name": "osc2_detune_cents",
+          "value": 18.0
+        },
+        {
+          "name": "attack_s",
+          "value": 0.006
+        },
+        {
+          "name": "decay_s",
+          "value": 0.32
+        },
+        {
+          "name": "sustain",
+          "value": 0.86
+        },
+        {
+          "name": "release_s",
+          "value": 0.14
+        },
+        {
+          "name": "lfo_wave",
+          "value": 0.0
+        },
+        {
+          "name": "lfo_rate_hz",
+          "value": 1.8
+        },
+        {
+          "name": "lfo_depth",
+          "value": 0.95
+        },
+        {
+          "name": "lfo_target",
+          "value": 2.0
+        },
+        {
+          "name": "filter_env_attack_s",
+          "value": 0.008
+        },
+        {
+          "name": "filter_env_decay_s",
+          "value": 0.34
+        },
+        {
+          "name": "filter_env_sustain",
+          "value": 0.38
+        },
+        {
+          "name": "filter_env_release_s",
+          "value": 0.14
+        },
+        {
+          "name": "filter_env_depth",
+          "value": 2.2
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

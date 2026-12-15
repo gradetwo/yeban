@@ -552,7 +552,7 @@ pub fn is_internal_instrument_slug(slug: &str) -> bool {
 }
 
 /// 全量 103 件工厂预制的标识（46 件内置零下载音源 + 57 件已登记 SFZ 乐器多风格预制）。
-pub const FACTORY_PRESET_IDS: [&str; 139] = [
+pub const FACTORY_PRESET_IDS: [&str; 155] = [
     // 内置合成器（yeban-synth，6 件，零下载开箱即用）
     "sys:yeban-synth:warm-analog-pad",
     "sys:yeban-synth:hollow-lead",
@@ -697,6 +697,22 @@ pub const FACTORY_PRESET_IDS: [&str; 139] = [
     "sys:yeban-modal:vibraphone-jazz-warm",
     "sys:yeban-modal:celesta-music-box",
     "sys:yeban-modal:steel-pan-island",
+    "sys:yeban-synth:erhu-bowed-lead",
+    "sys:yeban-modal:guqin-deep-silk",
+    "sys:yeban-modal:sitar-jawari-pluck",
+    "sys:yeban-modal:djembe-hand-drum",
+    "sys:yeban-modal:yangqin-bamboo-dulcimer",
+    "sys:yeban-modal:bianzhong-bronze-bell",
+    "sys:yeban-modal:shamisen-bachi-pluck",
+    "sys:yeban-modal:gamelan-bronze-bar",
+    "sys:yeban-synth:neuro-dnb-bass",
+    "sys:yeban-synth:modern-pluck-lead",
+    "sys:yeban-synth:uk-drill-808-bass",
+    "sys:yeban-synth:melodic-techno-lead",
+    "sys:yeban-synth:dubstep-growl-bass",
+    "sys:yeban-synth:deep-house-chord-stab",
+    "sys:yeban-synth:hyperpop-glitch-lead",
+    "sys:yeban-synth:ethereal-shimmer-pad",
 ];
 
 /// 某标识是不是工厂预制之一。

@@ -1,0 +1,150 @@
+{
+  "format": 1,
+  "id": "sys:yeban-modal:bianzhong-bronze-bell",
+  "name": "Bianzhong Bronze Bell",
+  "instrument": "yeban-modal",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 3.0,
+    "hpf": {
+      "freq_hz": 90.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": 1.8,
+      "low_freq": 320.0,
+      "mid_gain": 1.6,
+      "mid_freq": 2200.0,
+      "mid_q": 1.0,
+      "high_gain": 0.8,
+      "high_freq": 6500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -19.0,
+      "ratio": 3.2,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.003,
+      "release_s": 0.16,
+      "makeup_db": 1.2
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.26,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 130.0,
+    "output_gain_db": -3.2
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [
+    {
+      "aux": "Hall",
+      "gain_db": -11.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "青铜泛音",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "殿堂混响",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "reverb": {
+    "reverb_size": 0.84,
+    "reverb_damp": 0.36,
+    "reverb_wet": 0.34,
+    "reverb_predelay_s": 0.028,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 3.1,
+    "reverb_duck": 0.1
+  },
+  "devices": [
+    {
+      "id": "01JFC3ETH00000000000000006",
+      "name": "Bianzhong Bronze Bell",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "modal_model",
+          "value": 3.0
+        },
+        {
+          "name": "modal_excitation",
+          "value": 0.0
+        },
+        {
+          "name": "modal_damping",
+          "value": 0.00025
+        },
+        {
+          "name": "modal_damping_slope",
+          "value": 0.0022
+        },
+        {
+          "name": "modal_stiffness",
+          "value": 0.00072
+        },
+        {
+          "name": "modal_mix",
+          "value": 0.12
+        },
+        {
+          "name": "modal_aspect",
+          "value": 1.22
+        },
+        {
+          "name": "modal_excitation_x",
+          "value": 0.3
+        },
+        {
+          "name": "modal_excitation_y",
+          "value": 0.38
+        },
+        {
+          "name": "modal_pickup_x",
+          "value": 0.68
+        },
+        {
+          "name": "modal_pickup_y",
+          "value": 0.62
+        },
+        {
+          "name": "modal_coupling",
+          "value": 0.14
+        },
+        {
+          "name": "modal_coupling_ratio",
+          "value": 1.25
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}

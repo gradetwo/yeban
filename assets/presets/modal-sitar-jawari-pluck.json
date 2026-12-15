@@ -1,0 +1,164 @@
+{
+  "format": 1,
+  "id": "sys:yeban-modal:sitar-jawari-pluck",
+  "name": "Sitar Jawari Pluck",
+  "instrument": "yeban-modal",
+  "instrument_sfz": "",
+  "scope": "instrument",
+  "author": "Yeban factory",
+  "version": "1.1.0",
+  "strip": {
+    "input_gain_db": 6.2,
+    "hpf": {
+      "freq_hz": 105.0
+    },
+    "eq_enabled": true,
+    "eq": {
+      "low_gain": -0.8,
+      "low_freq": 180.0,
+      "mid_gain": 3.0,
+      "mid_freq": 2100.0,
+      "mid_q": 1.5,
+      "high_gain": 2.4,
+      "high_freq": 6500.0
+    },
+    "filter_enabled": false,
+    "filter": {
+      "cutoff_hz": 20000.0,
+      "resonance": 0.0,
+      "drive": 0.0
+    },
+    "compressor_enabled": true,
+    "compressor": {
+      "threshold_db": -19.0,
+      "ratio": 3.0,
+      "knee_db": 6.0,
+      "detector_s": 0.005,
+      "attack_s": 0.003,
+      "release_s": 0.14,
+      "makeup_db": 1.6
+    },
+    "dyn_eq": {
+      "freq_hz": 280.0,
+      "threshold_db": -24.0,
+      "max_cut_db": 0.0,
+      "q": 1.2,
+      "ratio": 3.0
+    },
+    "width": 1.24,
+    "ms_mid_gain_db": 0.0,
+    "ms_mid_freq_hz": 2000.0,
+    "mono_below_hz": 130.0,
+    "output_gain_db": -0.2
+  },
+  "mix": {
+    "fader_db": 0.0,
+    "pan": 0.0
+  },
+  "sends": [
+    {
+      "aux": "Hall",
+      "gain_db": -13.0,
+      "effect": "freeverb"
+    }
+  ],
+  "macros": [
+    {
+      "name": "琴码泛音",
+      "value": 0.5,
+      "mappings": []
+    },
+    {
+      "name": "共鸣空间",
+      "value": 0.5,
+      "mappings": []
+    }
+  ],
+  "saturation": {
+    "drive": 0.18,
+    "mix": 0.35,
+    "trim_db": -0.8,
+    "hf_hz": 9000.0,
+    "asym": 0.16
+  },
+  "reverb": {
+    "reverb_size": 0.7,
+    "reverb_damp": 0.32,
+    "reverb_wet": 0.26,
+    "reverb_predelay_s": 0.02,
+    "reverb_kind": 2.0,
+    "reverb_decay_s": 2.2,
+    "reverb_duck": 0.14
+  },
+  "delay": {
+    "time_s": 0.26,
+    "feedback": 0.22,
+    "mix": 0.12,
+    "damp": 0.42,
+    "ping_pong": 1.0
+  },
+  "devices": [
+    {
+      "id": "01JFC3ETH00000000000000003",
+      "name": "Sitar Jawari Pluck",
+      "kind": "InternalInstrument",
+      "bypassed": false,
+      "params": [
+        {
+          "name": "modal_model",
+          "value": 0.0
+        },
+        {
+          "name": "modal_excitation",
+          "value": 0.0
+        },
+        {
+          "name": "modal_damping",
+          "value": 0.00026
+        },
+        {
+          "name": "modal_damping_slope",
+          "value": 0.0011
+        },
+        {
+          "name": "modal_stiffness",
+          "value": 0.00062
+        },
+        {
+          "name": "modal_mix",
+          "value": 0.16
+        },
+        {
+          "name": "modal_aspect",
+          "value": 1.0
+        },
+        {
+          "name": "modal_excitation_x",
+          "value": 0.12
+        },
+        {
+          "name": "modal_excitation_y",
+          "value": 0.5
+        },
+        {
+          "name": "modal_pickup_x",
+          "value": 0.82
+        },
+        {
+          "name": "modal_pickup_y",
+          "value": 0.5
+        },
+        {
+          "name": "modal_coupling",
+          "value": 0.26
+        },
+        {
+          "name": "modal_coupling_ratio",
+          "value": 1.5
+        }
+      ],
+      "latency_samples": 0
+    }
+  ],
+  "draft": false
+}
