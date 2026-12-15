@@ -144,7 +144,9 @@ pub fn install(ui: &MainWindow, port: Rc<UndoPort>) -> Result<(), String> {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = (accept, drop);
-        Err("当前平台没有原生文件拖放桥接（仅 macOS / Windows）".to_owned())
+        Err(crate::tr!(
+            "当前平台没有原生文件拖放桥接（仅 macOS / Windows）"
+        ))
     }
 }
 
@@ -166,8 +168,8 @@ pub fn schedule_install(ui: &MainWindow, port: Rc<UndoPort>) -> Result<(), Strin
             return;
         };
         if let Err(error) = install(&ui, port) {
-            eprintln!("[native-drop] 安装失败：{error}");
-            host::report_notice(&ui, &format!("文件拖放桥接安装失败：{error}"), true);
+            crate::etr!("[native-drop] 安装失败：{}", error);
+            host::report_notice(&ui, &crate::trf!("文件拖放桥接安装失败：{}", error), true);
         }
     })
     .map_err(|error| error.to_string())

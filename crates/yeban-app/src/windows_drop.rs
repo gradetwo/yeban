@@ -152,15 +152,17 @@ pub fn install(
     let handle = window.window_handle();
     let raw = handle.window_handle().map_err(|error| error.to_string())?;
     let RawWindowHandle::Win32(win32) = raw.as_raw() else {
-        return Err("Slint 窗口不是 Win32 原生窗口，无法安装文件拖放".to_owned());
+        return Err(crate::tr!(
+            "Slint 窗口不是 Win32 原生窗口，无法安装文件拖放"
+        ));
     };
     let hwnd = win32.hwnd.get() as HWND;
     if hwnd.is_null() {
-        return Err("Slint 窗口的 HWND 为空".to_owned());
+        return Err(crate::tr!("Slint 窗口的 HWND 为空"));
     }
 
     if is_installed() {
-        return Err("Windows 拖放桥接已安装，拒绝重复安装".to_owned());
+        return Err(crate::tr!("Windows 拖放桥接已安装，拒绝重复安装"));
     }
     // SAFETY: hwnd 来自 Slint 的原生窗口句柄，存活到事件循环结束；只替换本窗口的
     // WndProc，旧过程保存在 Installed 里，其他消息原样转发。
@@ -181,14 +183,18 @@ pub fn install(
     // SAFETY: hwnd 有效，撤销的只是本窗口的 OLE 落点。
     let revoke = unsafe { RevokeDragDrop(hwnd) };
     if revoke < 0 {
-        eprintln!("[windows-drop] RevokeDragDrop 返回 0x{revoke:08X}（继续尝试 DragAcceptFiles）");
+        crate::etr!(
+            "[windows-drop] RevokeDragDrop 返回 0x{}（继续尝试 DragAcceptFiles）",
+            format!("{revoke:08X}")
+        );
     }
 
     // SAFETY: hwnd 有效；注册后资源管理器才会向该窗口发 WM_DROPFILES。
     unsafe { DragAcceptFiles(hwnd, 1) };
-    eprintln!(
-        "[windows-drop] DragAcceptFiles 已注册，HWND=0x{:X}，RevokeDragDrop=0x{revoke:08X}",
-        hwnd as usize
+    crate::etr!(
+        "[windows-drop] DragAcceptFiles 已注册，HWND=0x{}，RevokeDragDrop=0x{}",
+        format!("{:X}", hwnd as usize),
+        format!("{revoke:08X}")
     );
     Ok(())
 }

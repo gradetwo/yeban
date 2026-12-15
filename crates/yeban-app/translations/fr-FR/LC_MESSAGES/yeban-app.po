@@ -6671,3 +6671,30 @@ msgstr "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
 
 msgid "通道条设备在权威链里重解析失败"
 msgstr "通道条设备在权威链里重解析失败"
+
+msgid "Slint 窗口不是 Win32 原生窗口，无法安装文件拖放"
+msgstr "La fenêtre Slint n'est pas une fenêtre Win32 native ; le glisser-déposer de fichiers ne peut pas être installé"
+
+msgid "Slint 窗口的 HWND 为空"
+msgstr "Le HWND de la fenêtre Slint est vide"
+
+msgid "Windows 拖放桥接已安装，拒绝重复安装"
+msgstr "Le pont de glisser-déposer Windows est déjà installé ; réinstallation refusée"
+
+msgid "[windows-drop] RevokeDragDrop 返回 0x{}（继续尝试 DragAcceptFiles）"
+msgstr "[windows-drop] RevokeDragDrop a renvoyé 0x{} (poursuite avec DragAcceptFiles)"
+
+msgid "[windows-drop] DragAcceptFiles 已注册，HWND=0x{}，RevokeDragDrop=0x{}"
+msgstr "[windows-drop] DragAcceptFiles enregistré, HWND=0x{}, RevokeDragDrop=0x{}"
+
+msgid "当前平台没有原生文件拖放桥接（仅 macOS / Windows）"
+msgstr "Cette plateforme n'a pas de pont natif de glisser-déposer de fichiers (macOS / Windows uniquement)"
+
+msgid "[native-drop] 安装失败：{}"
+msgstr "[native-drop] Échec de l'installation : {}"
+
+msgid "文件拖放桥接安装失败：{}"
+msgstr "Échec de l'installation du pont de glisser-déposer de fichiers : {}"
+
+msgid "[native-drop] 无法在事件循环首帧安装拖放桥接：{}"
+msgstr "[native-drop] Impossible d'installer le pont de glisser-déposer à la première image de la boucle d'événements : {}"

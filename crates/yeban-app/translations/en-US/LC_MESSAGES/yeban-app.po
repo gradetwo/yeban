@@ -6672,3 +6672,30 @@ msgstr "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
 
 msgid "通道条设备在权威链里重解析失败"
 msgstr "通道条设备在权威链里重解析失败"
+
+msgid "Slint 窗口不是 Win32 原生窗口，无法安装文件拖放"
+msgstr "The Slint window is not a native Win32 window; file drag-and-drop cannot be installed"
+
+msgid "Slint 窗口的 HWND 为空"
+msgstr "The Slint window's HWND is null"
+
+msgid "Windows 拖放桥接已安装，拒绝重复安装"
+msgstr "The Windows drag-and-drop bridge is already installed; refusing to install it again"
+
+msgid "[windows-drop] RevokeDragDrop 返回 0x{}（继续尝试 DragAcceptFiles）"
+msgstr "[windows-drop] RevokeDragDrop returned 0x{} (continuing with DragAcceptFiles)"
+
+msgid "[windows-drop] DragAcceptFiles 已注册，HWND=0x{}，RevokeDragDrop=0x{}"
+msgstr "[windows-drop] DragAcceptFiles registered, HWND=0x{}, RevokeDragDrop=0x{}"
+
+msgid "当前平台没有原生文件拖放桥接（仅 macOS / Windows）"
+msgstr "This platform has no native file drag-and-drop bridge (macOS / Windows only)"
+
+msgid "[native-drop] 安装失败：{}"
+msgstr "[native-drop] Installation failed: {}"
+
+msgid "文件拖放桥接安装失败：{}"
+msgstr "File drag-and-drop bridge installation failed: {}"
+
+msgid "[native-drop] 无法在事件循环首帧安装拖放桥接：{}"
+msgstr "[native-drop] Could not install the drag-and-drop bridge on the first event-loop frame: {}"

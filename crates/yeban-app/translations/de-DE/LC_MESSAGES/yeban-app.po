@@ -6671,3 +6671,30 @@ msgstr "通道条参数编辑面（六段 EQ + 压缩 / 动态 EQ / 宽度）"
 
 msgid "通道条设备在权威链里重解析失败"
 msgstr "通道条设备在权威链里重解析失败"
+
+msgid "Slint 窗口不是 Win32 原生窗口，无法安装文件拖放"
+msgstr "Das Slint-Fenster ist kein natives Win32-Fenster; Datei-Drag-and-Drop kann nicht installiert werden"
+
+msgid "Slint 窗口的 HWND 为空"
+msgstr "Das HWND des Slint-Fensters ist leer"
+
+msgid "Windows 拖放桥接已安装，拒绝重复安装"
+msgstr "Die Windows-Drag-and-Drop-Brücke ist bereits installiert; erneute Installation abgelehnt"
+
+msgid "[windows-drop] RevokeDragDrop 返回 0x{}（继续尝试 DragAcceptFiles）"
+msgstr "[windows-drop] RevokeDragDrop gab 0x{} zurück (weiter mit DragAcceptFiles)"
+
+msgid "[windows-drop] DragAcceptFiles 已注册，HWND=0x{}，RevokeDragDrop=0x{}"
+msgstr "[windows-drop] DragAcceptFiles registriert, HWND=0x{}, RevokeDragDrop=0x{}"
+
+msgid "当前平台没有原生文件拖放桥接（仅 macOS / Windows）"
+msgstr "Diese Plattform hat keine native Datei-Drag-and-Drop-Brücke (nur macOS / Windows)"
+
+msgid "[native-drop] 安装失败：{}"
+msgstr "[native-drop] Installation fehlgeschlagen: {}"
+
+msgid "文件拖放桥接安装失败：{}"
+msgstr "Installation der Datei-Drag-and-Drop-Brücke fehlgeschlagen: {}"
+
+msgid "[native-drop] 无法在事件循环首帧安装拖放桥接：{}"
+msgstr "[native-drop] Drag-and-Drop-Brücke konnte im ersten Event-Loop-Frame nicht installiert werden: {}"

@@ -1161,7 +1161,7 @@ fn run_gui(
         {
             if let Err(error) = yeban_app::native_drop::schedule_install(&ui, Rc::clone(&undo_port))
             {
-                eprintln!("[native-drop] 无法在事件循环首帧安装拖放桥接：{error}");
+                yeban_app::etr!("[native-drop] 无法在事件循环首帧安装拖放桥接：{}", error);
             }
         }
         host::wire_new_project(
