@@ -86,16 +86,40 @@ jobs:
           {
             echo "### 手动档门禁"
             echo
-            echo "| 档位 | 用途 |"
-            echo "| :--- | :--- |"
-            echo "| \`inventory\` | 这份清单 + 门禁状态表自检 |"
-            echo "| \`all-features\` | 单 crate 的全 feature 组合编译与 clippy |"
-            echo "| \`bench\` | BASELINE-001 渲染吞吐 + BASELINE-004 单步撤销 p99 |"
-            echo "| \`fuzz\` | MUST-GATE-011：按**执行次数**（默认一千万次）跑 cargo-fuzz |"
-            echo "| \`windows\` | 平台分支真编译真跑（LockFileEx 等） |"
-            echo "| \`arm\` | MUST-GATE-003：x86_64 ↔ aarch64 的 L1 收据对账 |"
-            echo "| \`determinism\` | 跨次运行的确定性复跑 |"
-            echo "| \`pending\` | 剩余 PENDING 门禁的现状快照 |"
+            # 表由**本文件的 workflow_dispatch options** 机械生成（单一事实源）：
+            # 加一档忘了写用途、删一档忘了删表、或表里冒出 options 没有的幽灵档
+            # ⇒ 这里直接红。此前手抄表列着 windows/determinism/pending 三个**早已不存在**的
+            # 档位、又漏了真实存在的 goldens/fps —— 手抄副本必然腐烂，改成生成。
+            python3 - <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          PURPOSE = {
+              "inventory": "这份清单 + 门禁状态表自检",
+              "all-features": "单 crate 的全 feature 组合编译与 clippy",
+              "bench": "BASELINE-001 渲染吞吐 + BASELINE-004 单步撤销 p99",
+              "fuzz": "MUST-GATE-011：按**执行次数**（默认一千万次）跑 cargo-fuzz",
+              "arm": "MUST-GATE-003：x86_64 ↔ aarch64 的 L1 收据对账（`arm-receipts` + `arm-compare` 两 job）",
+              "goldens": "生成分平台基准图集（`YEBAN_WRITE_GOLDEN=1`，判据 MUST-GATE-015 的图源）",
+              "fps": "10 万音符帧率读数（BASELINE-001/003 的参考读数；手动判决，托管 runner 只当数量级）",
+          }
+
+          text = pathlib.Path(".github/workflows/gates-manual.yml").read_text(encoding="utf-8")
+          block = re.search(r"^\s*options:\s*\n((?:[ \t]*-[ \t]*[a-z0-9-]+[ \t]*\n)+)", text, re.M)
+          if block is None:
+              sys.exit("⛔ 解析不到 workflow_dispatch 的 options 列表 —— 表与 options 的对账不能静默跳过")
+          gates = [m.group(1) for m in re.finditer(r"-[ \t]*([a-z0-9-]+)", block.group(1))]
+          missing = [gate for gate in gates if gate not in PURPOSE]
+          extra = sorted(set(PURPOSE) - set(gates))
+          if missing or extra:
+              sys.exit(f"⛔ 档位表与 options 不一致：缺用途 {missing} / 多出表项 {extra}")
+
+          print("| 档位 | 用途 |")
+          print("| :--- | :--- |")
+          for gate in gates:
+              print(f"| `{gate}` | {PURPOSE[gate]} |")
+          PY
             echo
             # 状态表是唯一事实源: 直接生成, 不再手抄（手抄那份曾与它分叉好几轮）。
             python3 scripts/gates/check_gate_status.py --summary
