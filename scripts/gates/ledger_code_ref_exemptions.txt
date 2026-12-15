@@ -266,7 +266,6 @@ docs/ledger/feature-alignment.md host.rs:4601
 docs/ledger/feature-alignment.md host.rs:56610
 docs/ledger/feature-alignment.md ids.rs:41
 docs/ledger/feature-alignment.md live_ui_mcp.rs:4142
-docs/ledger/feature-alignment.md live_ui_mcp.rs:4756
 docs/ledger/feature-alignment.md render.rs:183
 docs/ledger/feature-alignment.md section.rs:109-110
 docs/ledger/feature-alignment.md src/host.rs:1660
