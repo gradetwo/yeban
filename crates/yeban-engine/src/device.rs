@@ -1206,7 +1206,7 @@ pub fn negotiate_input(
     if supported.is_empty() {
         return Err(DeviceError::NoSupportedInputConfigs);
     }
-    negotiate(supported, want)
+    negotiate_traced_inner(supported, want, true).0
 }
 
 /// [`negotiate_input`] 的 trace 版：与它**同一条实现**，多收一份逐步记录
@@ -1223,7 +1223,7 @@ pub fn negotiate_input_traced(
             ],
         );
     }
-    negotiate_traced(supported, want)
+    negotiate_traced_inner(supported, want, true)
 }
 
 /// 设备能力与请求的协商（**纯函数**，不触碰真实设备 ⇒ CI 上可单测）。
@@ -1239,8 +1239,19 @@ pub fn negotiate_traced(
     supported: &[SupportedStreamConfigRange],
     want: &EngineConfig,
 ) -> (Result<NegotiatedConfig, DeviceError>, Vec<String>) {
+    negotiate_traced_inner(supported, want, false)
+}
+
+/// [`negotiate_traced`] 的方向核：输入腿接受非 `f32` 格式（回调里转 `f32`，
+/// T-FIX-2019920 F1——只报 i16 的麦克风此前直接 `UnsupportedSampleFormat`），
+/// 输出腿仍只认 `f32`（建流恒 `build_output_stream::<f32>`）。
+fn negotiate_traced_inner(
+    supported: &[SupportedStreamConfigRange],
+    want: &EngineConfig,
+    allow_non_f32: bool,
+) -> (Result<NegotiatedConfig, DeviceError>, Vec<String>) {
     let mut trace = Vec::new();
-    let result = negotiate_inner(supported, want, &mut trace);
+    let result = negotiate_inner(supported, want, allow_non_f32, &mut trace);
     match &result {
         Ok(got) => trace.push(format!(
             "negotiate: result {} Hz / {} ch, buffer {:?}, fixed_block_accepted={}",
@@ -1265,10 +1276,28 @@ pub fn supported_sample_rates(supported: &[SupportedStreamConfigRange]) -> Vec<u
         .collect()
 }
 
+/// 样本格式的协商优先序（小者优先）：`f32` 免转换，其次宽整数、窄整数、浮点 64。
+fn sample_format_rank(format: SampleFormat) -> u8 {
+    match format {
+        SampleFormat::F32 => 0,
+        SampleFormat::I32 => 1,
+        SampleFormat::I24 => 2,
+        SampleFormat::I16 => 3,
+        SampleFormat::U32 => 4,
+        SampleFormat::U24 => 5,
+        SampleFormat::U16 => 6,
+        SampleFormat::I8 => 7,
+        SampleFormat::U8 => 8,
+        SampleFormat::F64 => 9,
+        _ => 10,
+    }
+}
+
 /// [`negotiate`] 的实现本体；`trace` 逐行记录每一步（见 [`negotiate_traced`]）。
 fn negotiate_inner(
     supported: &[SupportedStreamConfigRange],
     want: &EngineConfig,
+    allow_non_f32: bool,
     trace: &mut Vec<String>,
 ) -> Result<NegotiatedConfig, DeviceError> {
     // 协商目标是设备请求率（覆盖优先）；转换源率恒为引擎侧工程率，
@@ -1300,11 +1329,11 @@ fn negotiate_inner(
     }
 
     let offered = describe(supported);
-    let f32_ranges: Vec<&SupportedStreamConfigRange> = supported
+    let mut ranges: Vec<&SupportedStreamConfigRange> = supported
         .iter()
-        .filter(|range| range.sample_format() == SampleFormat::F32)
+        .filter(|range| allow_non_f32 || range.sample_format() == SampleFormat::F32)
         .collect();
-    if f32_ranges.is_empty() {
+    if ranges.is_empty() {
         trace.push(format!(
             "negotiate: no f32 range (first reported format {:?}) -> UnsupportedSampleFormat",
             supported[0].sample_format()
@@ -1313,13 +1342,15 @@ fn negotiate_inner(
             format: supported[0].sample_format(),
         });
     }
+    // 同一步内按格式优先序取（稳定排序保持设备报告序为次序）。
+    ranges.sort_by_key(|range| sample_format_rank(range.sample_format()));
     trace.push(format!(
-        "negotiate: {} of {} ranges are f32",
-        f32_ranges.len(),
+        "negotiate: {} of {} ranges usable (allow_non_f32={allow_non_f32})",
+        ranges.len(),
         supported.len()
     ));
 
-    for range in &f32_ranges {
+    for range in &ranges {
         if range.channels() == want.channels && range.contains_rate(target_rate) {
             trace.push(format!(
                 "negotiate: step 1 (exact rate + channels) matched {} ch {}-{} Hz",
@@ -1331,7 +1362,7 @@ fn negotiate_inner(
         }
     }
     trace.push("negotiate: step 1 (exact rate + channels) -> no match".to_owned());
-    for range in &f32_ranges {
+    for range in &ranges {
         if range.contains_rate(target_rate) {
             trace.push(format!(
                 "negotiate: step 2 (rate matches, channels differ) matched {} ch {}-{} Hz",
@@ -1344,7 +1375,7 @@ fn negotiate_inner(
     }
     trace.push("negotiate: step 2 (rate matches, channels differ) -> no match".to_owned());
     for same_channels in [true, false] {
-        for range in &f32_ranges {
+        for range in &ranges {
             if same_channels && range.channels() != want.channels {
                 continue;
             }
@@ -1456,7 +1487,7 @@ fn finish(
         } else {
             BufferSize::Default
         },
-        sample_format: SampleFormat::F32,
+        sample_format: range.sample_format(),
         share_mode: ShareMode::Shared,
         fixed_block_accepted,
     }
@@ -2731,11 +2762,150 @@ struct OpenedInput {
     info: InputStreamInfo,
 }
 
+/// 输入开流的**候选格式表**（T-FIX-2019920 F1，纯函数）：协商首选在前，
+/// 其次设备默认（mix）格式原样，再次其余支持范围按「声道合 → 率近 → 格式序」
+/// 排。建流逐个试，Initialize 被拒（如虚拟驱动只认 mix 格式）时落到下一候选，
+/// ⛔ 不静默换设备；全部失败时错误里逐条列出试过的格式。
+fn input_open_candidates(
+    supported: &[SupportedStreamConfigRange],
+    default_config: Option<(u16, u32, SampleFormat)>,
+    want: &EngineConfig,
+) -> Vec<NegotiatedConfig> {
+    let target_rate = want.requested_device_rate();
+    let mut out: Vec<NegotiatedConfig> = Vec::new();
+    let push = |cfg: NegotiatedConfig, out: &mut Vec<NegotiatedConfig>| {
+        if cfg.channels > 0
+            && cfg.sample_rate > 0
+            && !out.iter().any(|seen| {
+                seen.channels == cfg.channels
+                    && seen.sample_rate == cfg.sample_rate
+                    && seen.sample_format == cfg.sample_format
+            })
+        {
+            out.push(cfg);
+        }
+    };
+    if let Ok(negotiated) = negotiate_input(supported, want) {
+        push(negotiated, &mut out);
+    }
+    if let Some((channels, sample_rate, sample_format)) = default_config {
+        push(
+            NegotiatedConfig {
+                channels,
+                sample_rate,
+                source_rate: want.sample_rate,
+                buffer_size: BufferSize::Default,
+                sample_format,
+                share_mode: ShareMode::Shared,
+                fixed_block_accepted: false,
+            },
+            &mut out,
+        );
+    }
+    let mut rest: Vec<NegotiatedConfig> = supported
+        .iter()
+        .map(|range| {
+            let rate = if range.contains_rate(target_rate) {
+                target_rate
+            } else {
+                SampleRate::ALL
+                    .iter()
+                    .map(|rate| rate.hz())
+                    .filter(|rate| range.contains_rate(*rate))
+                    .min_by_key(|rate| rate.abs_diff(target_rate))
+                    .unwrap_or_else(|| range.min_sample_rate().max(1))
+            };
+            finish(range, want, rate)
+        })
+        .collect();
+    rest.sort_by_key(|cfg| {
+        (
+            cfg.channels != want.channels,
+            cfg.sample_rate.abs_diff(target_rate),
+            sample_format_rank(cfg.sample_format),
+        )
+    });
+    for cfg in rest {
+        push(cfg, &mut out);
+    }
+    out.truncate(8);
+    out
+}
+
+/// 按候选格式的类型建一条输入流：非 `f32` 样本在回调里分块转 `f32`
+/// （栈缓冲、零分配），再走同一条捕获路径。
+fn build_input_typed(
+    device: &Device,
+    cfg: &NegotiatedConfig,
+    sender: RecordSender,
+    monitor: Option<InputMonitorProducer>,
+    backend_errors: &Arc<BackendErrorLog>,
+) -> Result<cpal::Stream, cpal::Error> {
+    fn build<T>(
+        device: &Device,
+        cfg: &NegotiatedConfig,
+        mut sender: RecordSender,
+        mut monitor: Option<InputMonitorProducer>,
+        backend_errors: &Arc<BackendErrorLog>,
+    ) -> Result<cpal::Stream, cpal::Error>
+    where
+        T: cpal::SizedSample,
+        f32: cpal::FromSample<T>,
+    {
+        let channels = cfg.channels;
+        let error_counter = Arc::clone(backend_errors);
+        device.build_input_stream::<T, _, _>(
+            StreamConfig {
+                channels: cfg.channels,
+                sample_rate: cfg.sample_rate,
+                buffer_size: cfg.buffer_size,
+            },
+            move |data: &[T], _info: &cpal::InputCallbackInfo| {
+                let mut converted = [0.0_f32; 1024];
+                for chunk in data.chunks(converted.len()) {
+                    for (dst, src) in converted.iter_mut().zip(chunk) {
+                        *dst = src.to_sample::<f32>();
+                    }
+                    let _ = capture_callback_with_monitor(
+                        &mut sender,
+                        monitor.as_mut(),
+                        &converted[..chunk.len()],
+                        channels,
+                    );
+                }
+            },
+            move |error: cpal::Error| {
+                error_counter.record(&error);
+            },
+            Some(STREAM_OPEN_TIMEOUT),
+        )
+    }
+    match cfg.sample_format {
+        SampleFormat::F32 => build::<f32>(device, cfg, sender, monitor, backend_errors),
+        SampleFormat::F64 => build::<f64>(device, cfg, sender, monitor, backend_errors),
+        SampleFormat::I8 => build::<i8>(device, cfg, sender, monitor, backend_errors),
+        SampleFormat::I16 => build::<i16>(device, cfg, sender, monitor, backend_errors),
+        SampleFormat::I24 => build::<cpal::I24>(device, cfg, sender, monitor, backend_errors),
+        SampleFormat::I32 => build::<i32>(device, cfg, sender, monitor, backend_errors),
+        SampleFormat::U8 => build::<u8>(device, cfg, sender, monitor, backend_errors),
+        SampleFormat::U16 => build::<u16>(device, cfg, sender, monitor, backend_errors),
+        SampleFormat::U24 => build::<cpal::U24>(device, cfg, sender, monitor, backend_errors),
+        SampleFormat::U32 => build::<u32>(device, cfg, sender, monitor, backend_errors),
+        other => Err(cpal::Error::with_message(
+            cpal::ErrorKind::UnsupportedConfig,
+            format!("input sample format {other:?} has no capture conversion"),
+        )),
+    }
+}
+
 /// [`open_input_impl`] 的**本体**：只在后端线程上执行（⚠ 在界面线程上调用会踩回
+/// 后端线程的 COM 公寓）。候选格式逐个**试建流**（探针流用哑环、建好即拆），
+/// 首个能 Initialize 的候选再用真环建流——真环的发送端只能被一条流消费，
+/// 试错不能烧掉它（T-FIX-2019920 F1）。
 fn open_input_on_backend(
     want: &EngineConfig,
-    mut sender: RecordSender,
-    mut monitor: Option<InputMonitorProducer>,
+    sender: RecordSender,
+    monitor: Option<InputMonitorProducer>,
     device_name: Option<&str>,
 ) -> Result<OpenedInput, DeviceError> {
     let host = cpal::default_host();
@@ -2744,28 +2914,67 @@ fn open_input_on_backend(
     let device_id = device.id().ok().map(|id| id.to_string());
     let device_name = device.to_string();
     let supported: Vec<SupportedStreamConfigRange> = device.supported_input_configs()?.collect();
-    let (negotiated, negotiation_trace) = negotiate_input_traced(&supported, want);
-    let negotiated = negotiated?;
-
-    let stream_config = StreamConfig {
-        channels: negotiated.channels,
-        sample_rate: negotiated.sample_rate,
-        buffer_size: negotiated.buffer_size,
-    };
-    let channels = negotiated.channels;
+    if supported.is_empty() {
+        return Err(DeviceError::NoSupportedInputConfigs);
+    }
+    let (_negotiated, mut negotiation_trace) = negotiate_input_traced(&supported, want);
+    let default_config = device.default_input_config().ok().map(|config| {
+        (
+            config.channels(),
+            config.sample_rate(),
+            config.sample_format(),
+        )
+    });
+    let candidates = input_open_candidates(&supported, default_config, want);
     let backend_errors = Arc::new(BackendErrorLog::new());
-    let error_counter = Arc::clone(&backend_errors);
-
-    let stream = device.build_input_stream::<f32, _, _>(
-        stream_config,
-        move |data: &[f32], _info: &cpal::InputCallbackInfo| {
-            let _ = capture_callback_with_monitor(&mut sender, monitor.as_mut(), data, channels);
-        },
-        move |error: cpal::Error| {
-            error_counter.record(&error);
-        },
-        Some(STREAM_OPEN_TIMEOUT),
-    )?;
+    let mut attempts: Vec<String> = Vec::new();
+    let mut chosen: Option<NegotiatedConfig> = None;
+    for cfg in &candidates {
+        let (probe_sender, _probe_receiver) = crate::record::record_channel(1, cfg.channels.max(1));
+        match build_input_typed(&device, cfg, probe_sender, None, &backend_errors) {
+            Ok(probe_stream) => {
+                drop(probe_stream);
+                negotiation_trace.push(format!(
+                    "open-input: candidate {} ch @ {} Hz {:?} accepted",
+                    cfg.channels, cfg.sample_rate, cfg.sample_format
+                ));
+                chosen = Some(*cfg);
+                break;
+            }
+            Err(error) => {
+                negotiation_trace.push(format!(
+                    "open-input: candidate {} ch @ {} Hz {:?} refused: {error}",
+                    cfg.channels, cfg.sample_rate, cfg.sample_format
+                ));
+                attempts.push(format!(
+                    "{}ch @ {}Hz {:?}: {error}",
+                    cfg.channels, cfg.sample_rate, cfg.sample_format
+                ));
+            }
+        }
+    }
+    let Some(negotiated) = chosen else {
+        return Err(DeviceError::Backend(cpal::Error::with_message(
+            cpal::ErrorKind::UnsupportedConfig,
+            format!(
+                "input device \"{device_name}\" refused every candidate format \
+                 (tried {}); device offers {}",
+                attempts.join("; "),
+                describe(&supported)
+            ),
+        )));
+    };
+    let stream = build_input_typed(&device, &negotiated, sender, monitor, &backend_errors)
+        .map_err(|error| {
+            DeviceError::Backend(cpal::Error::with_message(
+                error.kind(),
+                format!(
+                    "input device \"{device_name}\" accepted {}ch @ {}Hz {:?} on probe \
+                     but refused the real stream: {error}",
+                    negotiated.channels, negotiated.sample_rate, negotiated.sample_format
+                ),
+            ))
+        })?;
 
     Ok(OpenedInput {
         stream: Hosted::Cpal(stream),
@@ -3321,5 +3530,69 @@ mod device_rate_override_tests {
         assert_eq!(got.sample_rate, 48_000);
         assert_eq!(got.source_rate, 48_000);
         assert!(!got.resampling());
+    }
+}
+
+#[cfg(test)]
+mod input_format_fallback_tests {
+    use super::*;
+
+    fn range_fmt(
+        channels: u16,
+        min: u32,
+        max: u32,
+        format: SampleFormat,
+    ) -> SupportedStreamConfigRange {
+        SupportedStreamConfigRange::new(channels, min, max, SupportedBufferSize::Unknown, format)
+    }
+
+    /// T-FIX-2019920 F1 红对照：只报 i16 44100/2ch 的麦克风（工程 48000）
+    /// 此前 `UnsupportedSampleFormat` 打不开；现在协商落 i16/44100 并标记重采样。
+    #[test]
+    fn input_negotiation_accepts_i16_only_44100_device() {
+        let want = EngineConfig {
+            sample_rate: 48_000,
+            channels: 2,
+            ..EngineConfig::default()
+        };
+        let supported = [range_fmt(2, 44_100, 44_100, SampleFormat::I16)];
+        let got = negotiate_input(&supported, &want).expect("i16-only 输入必须可协商");
+        assert_eq!(got.sample_format, SampleFormat::I16);
+        assert_eq!(got.sample_rate, 44_100);
+        assert_eq!(got.source_rate, 48_000);
+        assert!(got.resampling(), "44100 设备率须重采样到工程率");
+    }
+
+    /// 输出侧口径不变：非 f32-only 仍响亮拒绝（建流恒 f32）。
+    #[test]
+    fn output_negotiation_still_rejects_non_f32_only() {
+        let want = EngineConfig::default();
+        let supported = [range_fmt(2, 44_100, 44_100, SampleFormat::I16)];
+        assert!(matches!(
+            negotiate(&supported, &want),
+            Err(DeviceError::UnsupportedSampleFormat { .. })
+        ));
+    }
+
+    /// 候选表：协商首选第一、设备默认（mix）格式第二、去重且封顶。
+    #[test]
+    fn input_candidates_put_negotiated_then_default_and_dedupe() {
+        let want = EngineConfig {
+            sample_rate: 48_000,
+            channels: 2,
+            ..EngineConfig::default()
+        };
+        let supported = [
+            range_fmt(2, 48_000, 48_000, SampleFormat::F32),
+            range_fmt(2, 44_100, 44_100, SampleFormat::I16),
+            range_fmt(2, 44_100, 44_100, SampleFormat::I16),
+        ];
+        let candidates =
+            input_open_candidates(&supported, Some((2, 44_100, SampleFormat::I16)), &want);
+        assert_eq!(candidates[0].sample_format, SampleFormat::F32);
+        assert_eq!(candidates[0].sample_rate, 48_000);
+        assert_eq!(candidates[1].sample_format, SampleFormat::I16);
+        assert_eq!(candidates[1].sample_rate, 44_100);
+        assert_eq!(candidates.len(), 2, "重复范围不得重复试");
     }
 }

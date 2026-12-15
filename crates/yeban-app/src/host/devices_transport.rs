@@ -2748,6 +2748,9 @@ pub(super) struct DeviceWatch {
     pub(super) last_quanta: Option<u64>,
     /// 上一次在看护心跳里看到的后端错误计数（T-FIX-2003133）。
     pub(super) backend_errors_seen: u64,
+    /// 端点恢复（state=ok）时确认掉的累计后端错误数（T-FIX-2019920 O1）：
+    /// 状态行只报超出它的增量，历史计数不再永久高亮。
+    pub(super) backend_errors_acknowledged: u64,
     /// 连续多少次读到"量子数一动不动"。
     pub(super) stalled: u32,
     /// 上一次报过的回调实时优先级状态行（T-FIX-2014087）：只在状态变化时打，
@@ -3077,7 +3080,12 @@ impl ProductionLoop {
                     .map(|info| (info.kind_name(), info.message()));
                 if let Some(notice) = backend_errors_growth_notice(seen, current, first_detail) {
                     self.device_watch.backend_errors_seen = current;
-                    apply_device_watch_notice(ui, &self.engine, Some(&notice));
+                    apply_device_watch_notice(
+                        ui,
+                        &self.engine,
+                        Some(&notice),
+                        self.device_watch.backend_errors_acknowledged,
+                    );
                 }
             }
         }
@@ -3112,6 +3120,19 @@ impl ProductionLoop {
             .engine_stats()
             .map(|stats| stats.quanta);
         let (rebuild, line) = endpoint_watch_step(&mut self.device_watch, &health, quanta);
+        if matches!(health, yeban_engine::device::EndpointHealth::Ok)
+            && !self
+                .device_watch
+                .last_reported
+                .as_deref()
+                .is_some_and(|line| line.contains("state=ok"))
+        {
+            // T-FIX-2019920 O1：恢复跃迁那一拍确认历史错误计数，状态行不再
+            // 高亮旧账；持续 ok 期间的新错误仍按增量报（不逐拍吞掉）。
+            if let Some(counts) = self.engine.borrow().device_backend_error_counts() {
+                self.device_watch.backend_errors_acknowledged = counts.total();
+            }
+        }
 
         if self.device_watch.last_reported.as_deref() != Some(line.as_str()) {
             eprintln!("{line}");
@@ -3120,7 +3141,12 @@ impl ProductionLoop {
         // T-FIX-2019479：用户提示与机器行解耦——确认拍门控在
         // `device_watch_notice_due` 一处，首拍只写机器行。
         if let Some(notice) = device_watch_notice_due(&mut self.device_watch, rebuild, &line) {
-            apply_device_watch_notice(ui, &self.engine, Some(&notice));
+            apply_device_watch_notice(
+                ui,
+                &self.engine,
+                Some(&notice),
+                self.device_watch.backend_errors_acknowledged,
+            );
         }
         if !rebuild {
             return;
@@ -3152,7 +3178,12 @@ impl ProductionLoop {
                 self.device_watch.stalled = 0;
                 self.device_watch.last_quanta = None;
                 let notice = device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=1");
-                apply_device_watch_notice(ui, &self.engine, notice.as_ref());
+                apply_device_watch_notice(
+                    ui,
+                    &self.engine,
+                    notice.as_ref(),
+                    self.device_watch.backend_errors_acknowledged,
+                );
                 self.device_watch.last_reported = None;
                 self.device_watch.last_notice_line = None;
             }
@@ -3175,7 +3206,12 @@ impl ProductionLoop {
             device_log_token(&error.to_string()),
         );
         let notice = device_watch_user_notice("DEVICE-ENDPOINT action=reopen ok=0");
-        apply_device_watch_notice(ui, &self.engine, notice.as_ref());
+        apply_device_watch_notice(
+            ui,
+            &self.engine,
+            notice.as_ref(),
+            self.device_watch.backend_errors_acknowledged,
+        );
         self.device_watch.next_attempt = Some(now + backoff);
     }
 

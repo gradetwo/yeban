@@ -5238,6 +5238,26 @@ pub(super) struct AudioPanelState {
     pub(super) test_tone_generation: u64,
     /// 进行中的后台测试音打开通道（避免点击测试音在蓝牙/外置声卡上卡顿）。
     pub(super) pending_test_tone: Option<(u64, PendingTestToneRx)>,
+    /// 上一次输入测试打开失败（T-FIX-2019920 F2：「系统默认」选择时自动重试，
+    /// 默认端点切到可用设备/音频服务恢复后无需手动重选；具名设备不跟随）。
+    pub(super) input_test_failed: bool,
+    /// 距下一次自动重试还剩的面板 tick 数（50 ms/tick）。
+    pub(super) input_retry_ticks: u32,
+}
+
+/// 输入测试失败后自动重试的间隔（tick 数；面板 tick 50 ms ⇒ 5 s）。
+pub(super) const INPUT_TEST_RETRY_TICKS: u32 = 100;
+
+/// ⭐ T-FIX-2019920 F2 纯判决：是否该自动重开输入测试流。只对「系统默认」
+/// 选择成立——具名设备失败保持响亮错误等用户重选，⛔ 不静默换设备。
+#[must_use]
+pub fn input_test_auto_retry_due(
+    follows_default: bool,
+    failed: bool,
+    pending: bool,
+    ticks_left: u32,
+) -> bool {
+    follows_default && failed && !pending && ticks_left == 0
 }
 
 /// 把枚举结果里的降级设备收成 `(显示名, 原因)` 对；纯函数，便于判据注入。
@@ -5710,6 +5730,9 @@ pub fn backend_errors_status_segment_in(
     first: Option<(&str, &str)>,
 ) -> Option<String> {
     let count = backend_errors?;
+    if count == 0 {
+        return None;
+    }
     match first {
         Some((kind, _)) => Some(crate::i18n::trf_in(
             lang,
@@ -5722,6 +5745,14 @@ pub fn backend_errors_status_segment_in(
             &[count.to_string()],
         )),
     }
+}
+
+/// ⭐ T-FIX-2019920 O1：状态行只报**恢复后尚未确认**的后端错误数。
+/// 端点恢复（state=ok）时看护把累计数记为已确认，历史计数降级为
+/// 调试输出里的机器行，不再在状态行永久高亮「后端口错误 N（首错 …）」。
+#[must_use]
+pub fn backend_errors_unacknowledged(total: u64, acknowledged: u64) -> u64 {
+    total.saturating_sub(acknowledged)
 }
 
 /// T-FIX-2003133：后端错误计数**增长**时给用户看的提示。
@@ -5777,6 +5808,7 @@ pub(super) fn apply_device_watch_notice(
     ui: &MainWindow,
     engine: &Rc<RefCell<EngineHost>>,
     notice: Option<&(String, bool)>,
+    backend_errors_acknowledged: u64,
 ) {
     let engine_ref = engine.borrow();
     let negotiated = engine_ref.device_negotiated();
@@ -5794,7 +5826,13 @@ pub(super) fn apply_device_watch_notice(
         let first_detail = first
             .as_ref()
             .map(|info| (info.kind_name(), info.message()));
-        if let Some(segment) = backend_errors_status_segment(Some(counts.total()), first_detail) {
+        if let Some(segment) = backend_errors_status_segment(
+            Some(backend_errors_unacknowledged(
+                counts.total(),
+                backend_errors_acknowledged,
+            )),
+            first_detail,
+        ) {
             line.push_str(" · ");
             line.push_str(&segment);
         }
@@ -5895,7 +5933,11 @@ pub(super) fn refresh_audio_status_line(
         let first_detail = first
             .as_ref()
             .map(|info| (info.kind_name(), info.message()));
-        if let Some(segment) = backend_errors_status_segment(Some(counts.total()), first_detail) {
+        let acknowledged = production.borrow().device_watch.backend_errors_acknowledged;
+        if let Some(segment) = backend_errors_status_segment(
+            Some(backend_errors_unacknowledged(counts.total(), acknowledged)),
+            first_detail,
+        ) {
             line.push_str(" · ");
             line.push_str(&segment);
         }
@@ -6342,6 +6384,8 @@ pub(super) fn restart_audio_input_test(ui: &MainWindow, state: &Rc<RefCell<Audio
         let mut state_mut = state.borrow_mut();
         state_mut.input_test_generation = state_mut.input_test_generation.wrapping_add(1);
         let generation = state_mut.input_test_generation;
+        state_mut.input_test_failed = false;
+        state_mut.input_retry_ticks = INPUT_TEST_RETRY_TICKS;
         let old_input = state_mut.input_test.take();
         (state_mut.input_key.clone(), generation, old_input)
     };
@@ -6424,6 +6468,8 @@ pub fn wire_audio_settings(
         pending_input_test: None,
         test_tone_generation: 0,
         pending_test_tone: None,
+        input_test_failed: false,
+        input_retry_ticks: INPUT_TEST_RETRY_TICKS,
     }));
 
     {
@@ -6514,7 +6560,10 @@ pub fn wire_audio_settings(
                     if let Some(result) = input_test_ready {
                         match result {
                             Ok(source) => {
-                                let old = state.borrow_mut().input_test.replace(source);
+                                let mut state_mut = state.borrow_mut();
+                                state_mut.input_test_failed = false;
+                                let old = state_mut.input_test.replace(source);
+                                drop(state_mut);
                                 if let Some(old) = old {
                                     let _ = std::thread::Builder::new()
                                         .name("yeban-input-close".to_owned())
@@ -6526,7 +6575,11 @@ pub fn wire_audio_settings(
                                 );
                             }
                             Err(error_text) => {
-                                state.borrow_mut().input_test = None;
+                                let mut state_mut = state.borrow_mut();
+                                state_mut.input_test = None;
+                                state_mut.input_test_failed = true;
+                                state_mut.input_retry_ticks = INPUT_TEST_RETRY_TICKS;
+                                drop(state_mut);
                                 ui.set_audio_input_level(0.0);
                                 ui.set_audio_input_level_text(
                                     audio_input_error_text_in(&error_text, current_language())
@@ -6634,6 +6687,26 @@ pub fn wire_audio_settings(
                             }
                             .into(),
                         );
+                    }
+                    // T-FIX-2019920 F2：「系统默认」输入测试失败后每 5 s 自动重试，
+                    // 默认端点切换/服务恢复后自行接通，不必手动重选。
+                    let retry_due = {
+                        let mut state_mut = state.borrow_mut();
+                        let follows_default = state_mut.input_key.is_none();
+                        let pending = state_mut.pending_input_test.is_some();
+                        if follows_default && state_mut.input_test_failed && !pending {
+                            state_mut.input_retry_ticks =
+                                state_mut.input_retry_ticks.saturating_sub(1);
+                        }
+                        input_test_auto_retry_due(
+                            follows_default,
+                            state_mut.input_test_failed,
+                            pending,
+                            state_mut.input_retry_ticks,
+                        )
+                    };
+                    if retry_due {
+                        restart_audio_input_test(&ui, &state);
                     }
                     status_tick_counter = status_tick_counter.wrapping_add(1);
                     if tone_finished || status_tick_counter.is_multiple_of(10) {

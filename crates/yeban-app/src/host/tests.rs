@@ -300,6 +300,35 @@ mod backend_errors_notice_tests {
         );
     }
 
+    /// T-FIX-2019920 O1：恢复确认后历史计数不再进状态行；新错误只报增量。
+    #[test]
+    fn recovered_backend_errors_leave_status_segment() {
+        assert_eq!(backend_errors_unacknowledged(22, 22), 0);
+        assert_eq!(
+            backend_errors_status_segment(
+                Some(backend_errors_unacknowledged(22, 22)),
+                Some(("stream-invalidated", "x"))
+            ),
+            None,
+            "state=ok 确认后旧账不得继续高亮"
+        );
+        assert_eq!(backend_errors_unacknowledged(25, 22), 3);
+        assert_eq!(backend_errors_status_segment(Some(0), None), None);
+    }
+
+    /// T-FIX-2019920 F2：只有「系统默认」+失败+无进行中打开+倒计时到点才自动重试。
+    #[test]
+    fn input_test_auto_retry_only_for_failed_default_selection() {
+        assert!(input_test_auto_retry_due(true, true, false, 0));
+        assert!(
+            !input_test_auto_retry_due(false, true, false, 0),
+            "具名不跟随"
+        );
+        assert!(!input_test_auto_retry_due(true, false, false, 0));
+        assert!(!input_test_auto_retry_due(true, true, true, 0));
+        assert!(!input_test_auto_retry_due(true, true, false, 1));
+    }
+
     #[test]
     fn backend_error_texts_localize_without_chinese_residue() {
         // T-FIX-2016014：英文界面 toast/状态行不得残留中文。
