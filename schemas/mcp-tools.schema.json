@@ -94,7 +94,8 @@
             "yeban_render_master_status",
             "yeban_freeze_track",
             "yeban_unfreeze_track",
-            "yeban_cleanup_unused_assets"
+            "yeban_cleanup_unused_assets",
+            "yeban_import_beats"
           ]
         },
         "arguments": {
@@ -1174,6 +1175,25 @@
             "properties": {
               "arguments": {
                 "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_cleanup_unused_assets"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "const": "yeban_import_beats"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "arguments": {
+                "$ref": "#/definitions/ExtensionToolArguments/$defs/yeban_import_beats"
               }
             }
           }
@@ -3335,6 +3355,43 @@
               "maxLength": 256
             }
           }
+        },
+        "yeban_import_beats": {
+          "title": "yeban_import_beats",
+          "type": "object",
+          "additionalProperties": false,
+          "description": "导入外部 beat 时间戳文件生成速度图提案（2019669）：.csv 每行一个秒级时间戳，或 beats.json；单一速度写 project.bpm，变速写 tempo_map 速度点，走既有提案机制（缺省只建提案，autoMerge:true 同次合并落工程，合并后可撤销）。文件不存在 ⇒ FILE_NOT_FOUND；为空/解析失败/时间戳非单调/推出速度越界 ⇒ INVALID_PARAMETER_RANGE，工程一位不动。",
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 1024,
+              "description": "源 beat 文件磁盘路径（.csv 或 beats.json）"
+            },
+            "includeOps": {
+              "type": "boolean",
+              "description": "是否回传完整 op 载荷（审查用途），缺省 false"
+            },
+            "autoMerge": {
+              "type": "boolean",
+              "description": "缺省 false = 只建提案；true = 同次调用合并落工程"
+            },
+            "mergeCommitMessage": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "autoMerge:true 时的合并提交信息"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "default": false
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "path"
+          ]
         }
       }
     },
