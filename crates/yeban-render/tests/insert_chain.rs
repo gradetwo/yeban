@@ -2126,3 +2126,210 @@ fn delay_sync_params_are_not_automatable_and_lanes_report_residual() {
         "delay_mix 泳道不得报残留"
     );
 }
+
+#[test]
+fn studio_six_plugins_render_deterministically_with_sha256_stability() {
+    let track_id = node(101);
+    let master_id = node(102);
+
+    let mut amp = effect(&[("amp_drive", 0.45), ("amp_mix", 0.8)]);
+    amp.ir_asset = Some("ir:cab-4x12-v30".to_owned());
+
+    let devices = vec![
+        effect(&[("vocal_rider_target_db", -16.0), ("vocal_rider_mix", 0.7)]),
+        effect(&[("deesser_freq_hz", 6500.0), ("deesser_thresh_db", -24.0)]),
+        effect(&[
+            ("mb_low_thresh_db", -24.0),
+            ("mb_low_ratio", 4.0),
+            ("mb_mix", 0.8),
+        ]),
+        amp,
+        effect(&[("micropitch_detune_cents", 10.0), ("micropitch_mix", 0.25)]),
+        effect(&[("vocal_shifter_pitch_st", 2.0), ("vocal_shifter_mix", 0.5)]),
+    ];
+
+    let routing = graph(
+        &[track_id, master_id],
+        &[(track_id, master_id, RoutingKind::TrackToBus)],
+    );
+    let mut inserts = BTreeMap::new();
+    inserts.insert(track_id, InsertChain::from_devices(&devices, SR, BPM));
+
+    let frames = 4096;
+    let src_audio = burst(220.0, frames, 2048, 0.5);
+
+    let out_a = render(
+        &routing,
+        master_id,
+        &inserts,
+        frames,
+        src_audio.clone(),
+        track_id,
+    );
+    let out_b = render(&routing, master_id, &inserts, frames, src_audio, track_id);
+
+    assert!(
+        out_a.samples.iter().all(|s| s.is_finite()),
+        "六大插件串联输出必须全有限"
+    );
+    assert!(
+        rms(&out_a.samples, 0, frames) > 1e-4,
+        "六大插件串联输出不应全静音"
+    );
+    assert_eq!(
+        hex(&out_a.digest),
+        hex(&out_b.digest),
+        "六大插件串联两次离线渲染必须逐比特确定性一致"
+    );
+    assert_eq!(out_a.samples, out_b.samples);
+}
+
+#[test]
+fn multiband_comp_external_sidechain_low_only_ducks_bass_in_offline_render() {
+    let kick_id = node(201);
+    let bass_id = node(202);
+    let master_id = node(203);
+
+    let frames = 4800;
+    let kick_mono = burst(60.0, frames, frames, 0.9);
+    let bass_mono: Vec<f32> = (0..frames)
+        .map(|i| {
+            let t = i as f64 / SR as f64;
+            let low = (2.0 * std::f64::consts::PI * 80.0 * t).sin() * 0.4;
+            let high = (2.0 * std::f64::consts::PI * 4000.0 * t).sin() * 0.25;
+            (low + high) as f32
+        })
+        .collect();
+
+    let mb_device = effect(&[
+        ("mb_low_thresh_db", -36.0),
+        ("mb_low_ratio", 10.0),
+        ("mb_mid_thresh_db", 0.0),
+        ("mb_high_thresh_db", 0.0),
+        ("mb_attack_ms", 1.0),
+        ("mb_release_ms", 80.0),
+        ("mb_sc_low_only", 1.0),
+    ]);
+
+    let mut routing = graph(
+        &[kick_id, bass_id, master_id],
+        &[
+            (kick_id, bass_id, RoutingKind::Sidechain),
+            (kick_id, master_id, RoutingKind::TrackToBus),
+            (bass_id, master_id, RoutingKind::TrackToBus),
+        ],
+    );
+    // 让 kick 不直出母带（-120 dB），只作为 bass 的外部侧链键信号，同时避免被图剪枝移除。
+    for edge in routing.edges.values_mut() {
+        if edge.source_node == kick_id && edge.destination_node == master_id {
+            edge.gain_db = Some(-120.0);
+        }
+    }
+    let mut tracks = BTreeMap::new();
+    tracks.insert(kick_id, track(Vec::new()));
+    tracks.insert(bass_id, track(vec![mb_device.clone()]));
+    tracks.insert(master_id, track(Vec::new()));
+    let armed = statically_compressing_nodes(&tracks);
+    assert!(
+        armed.contains(&bass_id),
+        "挂有激活 MultibandComp 的轨道必须被 statically_compressing_nodes 识别为可受外部侧链"
+    );
+
+    let mut inserts = BTreeMap::new();
+    inserts.insert(bass_id, InsertChain::from_devices(&[mb_device], SR, BPM));
+    let options = RenderOptions::l1(frames as u64, 2, SR, 0x255).with_threads(1);
+
+    let mut plan_sc = RenderPlan::compile_with_latencies_and_inserts(
+        &routing,
+        master_id,
+        options.clone(),
+        &BTreeMap::new(),
+        &inserts,
+    )
+    .expect("侧链编译");
+    plan_sc.attach_key_armed_nodes(&armed);
+    assert!(
+        plan_sc.sidechain_skips().is_empty(),
+        "MultibandComp 侧链边不应被跳过：{:?}",
+        plan_sc.sidechain_skips()
+    );
+    let mut srcs_sc: BTreeMap<EntityId, Box<dyn AudioSource>> = BTreeMap::new();
+    srcs_sc.insert(kick_id, Box::new(BufferSource::new(kick_mono)));
+    srcs_sc.insert(bass_id, Box::new(BufferSource::new(bass_mono.clone())));
+    let out_sc = plan_sc.execute(srcs_sc).expect("侧链渲染");
+
+    let mut plan_dry = RenderPlan::compile_with_latencies_and_inserts(
+        &routing,
+        master_id,
+        options,
+        &BTreeMap::new(),
+        &inserts,
+    )
+    .expect("对照编译");
+    plan_dry.attach_key_armed_nodes(&armed);
+    let mut srcs_dry: BTreeMap<EntityId, Box<dyn AudioSource>> = BTreeMap::new();
+    srcs_dry.insert(kick_id, Box::new(BufferSource::new(vec![0.0; frames])));
+    srcs_dry.insert(bass_id, Box::new(BufferSource::new(bass_mono)));
+    let out_dry = plan_dry.execute(srcs_dry).expect("对照渲染");
+
+    let low_sc = tone_energy(&out_sc.samples, 1024, frames, 80.0);
+    let low_dry = tone_energy(&out_dry.samples, 1024, frames, 80.0);
+    let high_sc = tone_energy(&out_sc.samples, 1024, frames, 4000.0);
+    let high_dry = tone_energy(&out_dry.samples, 1024, frames, 4000.0);
+
+    assert!(
+        low_sc < low_dry * 0.6,
+        "外部侧链键信号应显著压低 80Hz 低频能量：low_sc={low_sc}, low_dry={low_dry}"
+    );
+    assert!(
+        (high_sc - high_dry).abs() / high_dry.max(1e-9) < 0.15,
+        "mb_sc_low_only=1 时 4000Hz 高频段能量应基本不受外部侧链影响：high_sc={high_sc}, high_dry={high_dry}"
+    );
+}
+
+#[test]
+fn vocal_rider_lookahead_ms_is_not_automatable_and_reports_residual() {
+    assert!(
+        !is_applied_device_param_name("vocal_rider_lookahead_ms"),
+        "vocal_rider_lookahead_ms 改变 PDC 延迟，不得进入自动化落点"
+    );
+    assert!(
+        is_applied_device_param_name("vocal_rider_target_db"),
+        "vocal_rider_target_db 须可自动化"
+    );
+
+    let devices = vec![effect(&[
+        ("vocal_rider_target_db", -18.0),
+        ("vocal_rider_lookahead_ms", 4.0),
+    ])];
+    let track_id = node(1);
+    let rendered = [track_id];
+
+    let project_la = project_with_device_automation(devices.clone(), 1, &[(0, 2.0), (1920, 6.0)]);
+    let target_la = AutomationTarget::DeviceParam {
+        track_id,
+        slot_index: 0,
+        param_index: 1,
+    };
+    assert!(
+        !device_param_lane_is_applicable(&project_la, &target_la),
+        "vocal_rider_lookahead_ms 泳道不得有落点"
+    );
+    assert_eq!(
+        unsupported_lane_reason(&project_la, &target_la, &[], &[], &rendered),
+        Some(LaneResidual::DeviceParamNotChannelStrip),
+        "vocal_rider_lookahead_ms 泳道须上报残留"
+    );
+
+    let project_ok = project_with_device_automation(devices, 0, &[(0, -20.0), (1920, -14.0)]);
+    let target_ok = AutomationTarget::DeviceParam {
+        track_id,
+        slot_index: 0,
+        param_index: 0,
+    };
+    assert!(device_param_lane_is_applicable(&project_ok, &target_ok));
+    assert_eq!(
+        unsupported_lane_reason(&project_ok, &target_ok, &[], &[], &rendered),
+        None
+    );
+}

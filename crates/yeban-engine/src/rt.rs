@@ -1688,22 +1688,6 @@ fn process_insert_chain(
         }
     }
 
-    for index in track_slot_range(&share.armed_deessers[..*share.armed_deesser_slots], track) {
-        if !share.armed_deessers[index].1 {
-            continue;
-        }
-        let deess = &mut share.deesser_pool[index];
-        if deess.params().is_active() && stereo {
-            let (left, right) = (
-                &mut share.track_scratch[..frames],
-                &mut share.track_scratch_r[..frames],
-            );
-            deess.process_stereo(left, right);
-        } else if deess.params().is_active() {
-            deess.process_mono(&mut share.track_scratch[..frames]);
-        }
-    }
-
     for index in track_slot_range(
         &share.armed_vocal_riders[..*share.armed_vocal_rider_slots],
         track,
@@ -1720,6 +1704,22 @@ fn process_insert_chain(
             rider.process_block(left, right);
         } else if rider.params().is_active() {
             rider.process_mono(&mut share.track_scratch[..frames]);
+        }
+    }
+
+    for index in track_slot_range(&share.armed_deessers[..*share.armed_deesser_slots], track) {
+        if !share.armed_deessers[index].1 {
+            continue;
+        }
+        let deess = &mut share.deesser_pool[index];
+        if deess.params().is_active() && stereo {
+            let (left, right) = (
+                &mut share.track_scratch[..frames],
+                &mut share.track_scratch_r[..frames],
+            );
+            deess.process_stereo(left, right);
+        } else if deess.params().is_active() {
+            deess.process_mono(&mut share.track_scratch[..frames]);
         }
     }
 
@@ -1930,8 +1930,8 @@ fn process_lane_insert_chain(
         .armed_lane_stage_orders
         .get(slot)
         .copied()
-        .unwrap_or((CANONICAL_INSERT_STAGES, 17));
-    for &stage in &stage_order[..usize::from(stage_len).min(17)] {
+        .unwrap_or((CANONICAL_INSERT_STAGES, CANONICAL_INSERT_STAGES.len() as u8));
+    for &stage in &stage_order[..usize::from(stage_len).min(stage_order.len())] {
         match stage {
             InsertStage::SampleDelay => {
                 if share
@@ -4990,7 +4990,7 @@ impl EngineRuntime {
             );
             put!(
                 armed_lane_stage_orders,
-                vec![(CANONICAL_INSERT_STAGES, 17u8); LANE_INSERT_SLOTS].into_boxed_slice()
+                vec![(CANONICAL_INSERT_STAGES, CANONICAL_INSERT_STAGES.len() as u8); LANE_INSERT_SLOTS].into_boxed_slice()
             );
             put!(lane_limiter_pool, lane_limiter_pool);
             put!(
