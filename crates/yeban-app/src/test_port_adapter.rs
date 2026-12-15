@@ -1359,7 +1359,7 @@ fn every_wired_key_returns_without_panicking_and_without_keeping_the_engine_borr
         Rc::clone(&context),
         None,
         Some(Rc::clone(&harness.engine)),
-        Some(crate::undo::SharedProject::new(
+        Some(yeban_app::undo::SharedProject::new(
             yeban_model::samples::filled_project(),
         )),
     );
@@ -1507,7 +1507,7 @@ fn logic_head_harness() -> (TransportHarness, MainWindow) {
         context,
         None,
         Some(Rc::clone(&harness.engine)),
-        Some(crate::undo::SharedProject::new(
+        Some(yeban_app::undo::SharedProject::new(
             yeban_model::samples::filled_project(),
         )),
     );
