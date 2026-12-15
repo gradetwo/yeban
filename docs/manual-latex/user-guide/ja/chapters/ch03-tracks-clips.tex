@@ -82,7 +82,7 @@
 
 子トラックがあるフォルダー親トラックを削除すると、子トラックは削除された親トラック自身の親（祖父母トラック）に付け替わります。親トラック自体がルートだった場合、子トラックはルートトラックになります。ぶら下がりの親は残らず、削除を取り消すと親トラックと子トラックの元の親が同じステップで復元されます。
 
-セクション・シーン・マスターの色標は同じ規律です（表示専用、同じ色文字列の書き方）。セクション色標はアレンジのセクションバー上（\texttt{section-\{i\}-color-swatch}、\texttt{arrangement.slint:817}）、シーン色標は Session ビューのシーン行（\texttt{scene-\{i\}-color-swatch}、\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}）、マスター色標はミキサーのマスター帯（\texttt{mixer-master-color-swatch}、\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）に表示されます。書き込みも MCP のみです。セクションとシーンは \texttt{setSection} / \texttt{setScene} の \texttt{color} フィールド（\texttt{notes.rs}）、マスター色標はマスタートラックの \texttt{TrackV3.color} で、\texttt{setTrackColor}（\texttt{yeban\_edit\_notes} の \texttt{ops[]} にある \texttt{kind} = \texttt{setTrackColor} の形態）で変えます。画面からは変更できません。
+セクション・シーン・マスターの色標は同じ規律です（表示専用、同じ色文字列の書き方）。セクション色標はアレンジのセクションバー上（\texttt{section-\{i\}-color-swatch}、\texttt{arrangement.slint:826}）、シーン色標は Session ビューのシーン行（\texttt{scene-\{i\}-color-swatch}、\texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}）、マスター色標はミキサーのマスター帯（\texttt{mixer-master-color-swatch}、\texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}）に表示されます。書き込みも MCP のみです。セクションとシーンは \texttt{setSection} / \texttt{setScene} の \texttt{color} フィールド（\texttt{notes.rs}）、マスター色標はマスタートラックの \texttt{TrackV3.color} で、\texttt{setTrackColor}（\texttt{yeban\_edit\_notes} の \texttt{ops[]} にある \texttt{kind} = \texttt{setTrackColor} の形態）で変えます。画面からは変更できません。
 
 MCP でセクション色を書くとき（\texttt{setSection} の \texttt{color} フィールド）、合法な形式は任意の \texttt{\#} に 16 進数 3 桁または 6 桁です。空文字列や不正な形式は大きく拒否され何も書かれません。黙って保存されて表示時に \texttt{\#2C3A63} へフォールバックすることはありません。色を消すには \texttt{null} を渡します。
 

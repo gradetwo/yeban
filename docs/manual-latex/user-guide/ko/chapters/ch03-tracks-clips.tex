@@ -89,7 +89,7 @@
 
 미리 정해진 색상 팔레트도 없습니다. 새 트랙의 색상 필드는 비어 있고(\texttt{None}) 설정 전까지 \texttt{\#2C3A63}으로 대체됩니다. 쓸 수 있는 값은 위의 자유로운 16진수 표기뿐입니다. 트랙 아이콘 옵션도 없습니다. 트랙에는 아이콘 필드도 아이콘 선택기도 없어 이름과 색상으로만 구분합니다.
 
-섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:817}), 씬 색은 Session 보기의 씬 행에(\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), 마스터 색은 믹서 마스터 스트립에(\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}) 표시됩니다. 기록도 MCP로만 합니다. 섹션과 씬은 \texttt{setSection} / \texttt{setScene} 페이로드의 \texttt{color} 필드(\texttt{notes.rs}), 마스터 색 표식은 마스터 트랙의 \texttt{TrackV3.color}이며 \texttt{setTrackColor}(\texttt{yeban\_edit\_notes}의 \texttt{ops[]}에 있는 \texttt{kind} = \texttt{setTrackColor} 형태)로 바꿉니다. 화면에서는 바꿀 수 없습니다.
+섹션·씬·마스터 색 표시는 같은 규율을 따릅니다(표시 전용, 같은 색 문자열 표기). 섹션 색은 어레인지의 섹션 바에(\texttt{section-\{i\}-color-swatch}, \texttt{arrangement.slint:826}), 씬 색은 Session 보기의 씬 행에(\texttt{scene-\{i\}-color-swatch}, \texttt{crates/yeban-app/ui/workspace/session\_view.slint:187}), 마스터 색은 믹서 마스터 스트립에(\texttt{mixer-master-color-swatch}, \texttt{crates/yeban-app/ui/console/mixer\_console.slint:854}) 표시됩니다. 기록도 MCP로만 합니다. 섹션과 씬은 \texttt{setSection} / \texttt{setScene} 페이로드의 \texttt{color} 필드(\texttt{notes.rs}), 마스터 색 표식은 마스터 트랙의 \texttt{TrackV3.color}이며 \texttt{setTrackColor}(\texttt{yeban\_edit\_notes}의 \texttt{ops[]}에 있는 \texttt{kind} = \texttt{setTrackColor} 형태)로 바꿉니다. 화면에서는 바꿀 수 없습니다.
 MCP로 섹션 색상을 쓸 때(\texttt{setSection}의 \texttt{color} 필드) 합법적인 형식은 선택적인 \texttt{\#} 뒤에 16진수 3자리 또는 6자리입니다. 빈 문자열이나 잘못된 형식은 크게 거부되고 아무것도 쓰이지 않으며, 조용히 저장됐다가 표시할 때 \texttt{\#2C3A63}으로 폴백하지 않습니다. 색상을 지우려면 \texttt{null}을 전달하세요.
 
 \section{폴더 트랙과 접기}
