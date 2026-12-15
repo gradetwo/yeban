@@ -294,7 +294,7 @@ const VISIBLE_FAMILY_MEMBERS: [&str; 10] = [
     "note-01J8Z5Q0R7K3M9X2V4B6N8P1A2-rect",
     "piano-roll-tool-select-button",
     "section-0-card",
-    "tab-piano-roll-button",
+    "dock-tab-pianoroll",
     "track-0-header",
     "track-0-mute-button",
     "track-0-automation-volume-lane",
