@@ -6514,3 +6514,6 @@ msgstr "ADM 데이터 디렉터리(BW64 필수, 그 외 비움)"
 
 msgid "ADM 数据目录（BW64 必填）"
 msgstr "ADM 데이터 디렉터리(BW64 필수)"
+
+msgid "先听演示"
+msgstr "먼저 데모 듣기"
