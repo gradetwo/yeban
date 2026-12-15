@@ -12,7 +12,7 @@
 | `dryRun` | `boolean` | 否 | `false`（摘自说明） | 只读模拟：只校验参数/领域合法性，不改状态 |
 | `idempotencyKey` | `string` | 否 | 空串=未提供 | 幂等键：同键重放回首次缓存（`replayed:true`）；空串=未提供；作用域=工具名+键；约束：≤256 |
 | `format` | `string` | 是 | `值**`（摘自说明） | **必填**：输出容器/编码，合法值 `wav` / `rf64` / `bw64` / `mp3` / `ogg` / `flac`（`flac` 为 24-bit 无损）；建议 `wav`（PCM 24-bit，兼容性最好）。**没有缺省值**，必须显式给出；缺参错误会给出可直接照抄的合法值 |
-| `sampleRate` | `integer` | 否 | `=`（摘自说明） | 输出采样率 (Hz); 缺省 = 工程采样率 (`audio_config.sample_rate`), 原样导出不必给、也不重采样; 显式给出且与工程不一致时由 rubato sinc 重采样 (ARCH-DSP-002); 非法值 (非正/非有限/超范围) 仍显式拒绝 |
+| `sampleRate` | `integer` | 否 | `=`（摘自说明） | 输出采样率 (Hz); 缺省 = 工程采样率 (`audio_config.sample_rate`), 原样导出不必给、也不重采样; 显式给出且与工程不一致时引擎以该率直接渲染、素材在解码时按目标率重采样 (导入档 rubato sinc, ARCH-DSP-002), 不是对已渲染结果再重采样; 非法值 (非正/非有限/超范围) 仍显式拒绝 |
 | `normalize` | `boolean` | 否 | —（说明未给） | 是否做峰值归一化 (目标满量程) |
 | `targetLufs` | `number` | 否 | —（说明未给） | 响度目标 (LUFS, ITU-R BS.1770-4 门限积分; 闭区间 [−70, 0])。给了就**施加增益**去够它: 与 CLI `--loudness-target` 同一份伺服 (增益 = 目标 − 实测, 真峰值上限 −1.0 dBTP), 施加后按 ±0.5 LU 容差复测判定; 结果在 `data.loudness`。已达标时增益恒为 0、产物逐字节不变。施加后仍未达标 ⇒ `RENDER_FAILED`。不给则只报实测读数。先降 crest 再补增益见 `masteringClipper` |
 | `masteringClipper` | `object` | 否 | `6`（摘自说明） | 软削波段: 只与 `targetLufs` 同给时生效 (单独给 ⇒ `INVALID_PARAMETER_RANGE`)。流程 = clipper 先降 crest → 增益伺服补剩余增益 → 真峰值上限 −1.0 dBTP 兜底。子键全可选: `driveDb` [0, 24] 缺省 6 / `ceilingDb` [−6, 0] 缺省 −1 / `kneeDb` [0, 6] 缺省 3 / `mix` [0, 1] 缺省 1 (mix<1 时干声绕过削波器, `targetLufs` 可能到不了 —— 可达上限见 `data.loudness.reachableIntegratedLufs`) / `oversample` 1\|2\|4\|8 缺省 4。未知子键/非数字/越界 ⇒ `INVALID_PARAMETER_RANGE` 并点名子键 |

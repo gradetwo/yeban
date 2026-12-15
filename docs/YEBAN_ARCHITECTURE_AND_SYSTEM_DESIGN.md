@@ -554,7 +554,7 @@ pub struct MidiNote {
     MCP Float32（分轨口径）与 SFZ 渲染 WAV 都不写 `bext`（写进 WAV 文件的元数据，
     不是外部同步源；`TimeReference` 恒为 0，图形界面 BW64 的 bext 参数显式为空，
     字段表见九语用户手册导出章 BEXT 小节）；
-  - 内置高质量 TPDF（Triangular Probability Density Function）高精抖动算法，在将 32-bit Float 降采样为 24-bit / 16-bit 整数导出时，消除量化非线性截断失真。
+  - 内置高质量 TPDF（Triangular Probability Density Function）高精抖动算法，在将 32-bit Float 降位深为 24-bit / 16-bit 整数导出时，消除量化非线性截断失真。
 - **[ARCH-FMT-003] 五容器导出格式面（WAV / BW64 / FLAC / MP3 / OGG）**：
   - GUI 导出对话框五个显式格式按钮与五容器一一对应，输出后缀必须与按钮一致、不一致在
     写入任何字节前响亮拒绝；CLI 无容器开关、由输出后缀预设容器，同一一致性判定。
@@ -987,7 +987,7 @@ yeban/
 - **与 §7.1 的「网络监听服务默认禁用」互不相干**：本文件 §7.1（节标题参考读数 `:691`，`(OFF by default)` 句参考读数 `:697`，历史读数 `75e9f025`）写的 **(OFF by default)** 指 `yeban-mcp` 的 **Streamable HTTP 网络监听**——不加 `--enable-mcp-http` 就不监听端口，属进程级网络安全基线；本节讲的是**轨道输入信号**混进主总线监听通路（monitor bus）。两者名字里都带「监听」，但对象、开关和默认值互不相关，⛔ 不得互相引用充当对方「已默认关闭」的证据。
 
 ### 10.2 采样率自适应重采样（自研多相 sinc）
-- **[ARCH-DSP-002] 高精多相重采样**：当用户声卡工作在 44.1kHz / 96kHz 而工程设定为 48kHz 时，实时通路以自研 `RateConverter` 多相窗化 sinc（Blackman 窗、逐相位行归一化保证直流精确，相位步长用约分后的 `in_rate / out_rate` 精确有理数累加保证长跑零漂移）在输入输出端自动完成重采样，消除音调失真；该实现的状态与缓冲在打开设备时预分配、推进时只做定长乘加，以满足回调稳态零分配 / 零锁 / 零 I/O 契约（红线 7 / `MUST-GATE-001`），故不引入流式重采样依赖。高精 `rubato` sinc 仅用于离线解码腿 `yeban-decode`，不参与实时通路。
+- **[ARCH-DSP-002] 高精多相重采样**：当用户声卡工作在 44.1kHz / 96kHz 而工程设定为 48kHz 时，实时通路以自研 `RateConverter` 多相窗化 sinc（32 抽头、256 相位、恒定延迟 16 输入帧；Blackman 窗、逐相位行归一化保证直流精确，相位步长用约分后的 `in_rate / out_rate` 精确有理数累加保证长跑零漂移；锚点：`crates/yeban-engine/src/resample.rs` 的 `RESAMPLER_TAPS` / `RESAMPLER_PHASES`）在输入输出端自动完成重采样，消除音调失真；该实现的状态与缓冲在打开设备时预分配、推进时只做定长乘加，以满足回调稳态零分配 / 零锁 / 零 I/O 契约（红线 7 / `MUST-GATE-001`），故不引入流式重采样依赖。高精 `rubato` sinc 仅用于离线解码腿 `yeban-decode`，不参与实时通路。
 
 ### 10.3 音轨冻结 (Freeze) 与分轨母带导出 (Stem Export)
 - **[ARCH-DSP-003] 音轨冻结与母带分轨**：**冻结已具备模型地基、烘焙引擎、MCP 冻结/解冻出口与 GUI 冻结/解冻一体入口（S3 于 T-FIX-2005472 接线，烘焙产物真写 WAV、GUI ALS 导出走烘焙）**——一键将复杂乐器轨与效果链快速离线烘焙为单个 32-bit Float 广播级 WAV 音频文件、释放实时 CPU 负荷，是冻结功能的目标形态；分轨导出（Stem Export）**已交付**（「文件 $\to$ 导出分轨 (Stems)...」菜单入口、`--export-stems` CLI）。分期现状（2026-12-06，历史读数 `75e9f025` 实测）：
