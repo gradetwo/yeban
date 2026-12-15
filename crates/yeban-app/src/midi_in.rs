@@ -506,6 +506,8 @@ where
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f32(seconds);
     let mut rows: Vec<(u64, u8, u8, u8)> = Vec::new();
     let mut total = crate::midi_live::LivePumpReport::default();
+    // MPE 三轴状态跨批保留（T-FIX-2019890）：会话内持有，不每批清零。
+    let mut mpe = crate::midi_live::MpePumpState::default();
     {
         let mut recording = RecordingSource {
             inner: &mut *source,
@@ -513,11 +515,12 @@ where
             bypass: &mut bypass,
         };
         while std::time::Instant::now() < deadline {
-            let step = crate::midi_live::pump_once_with(&mut recording, track, &mut publish);
+            let step =
+                crate::midi_live::pump_once_with(&mut recording, track, &mut mpe, &mut publish);
             total.merge(&step);
             std::thread::sleep(std::time::Duration::from_millis(LIVE_TICK_MS));
         }
-        let step = crate::midi_live::pump_once_with(&mut recording, track, &mut publish);
+        let step = crate::midi_live::pump_once_with(&mut recording, track, &mut mpe, &mut publish);
         total.merge(&step);
     }
     let captured = CapturedMessages {

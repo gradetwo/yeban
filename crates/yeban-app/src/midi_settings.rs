@@ -55,7 +55,9 @@ mod enabled {
     use crate::midi_learn::{
         BindOutcome, LearnTarget, MAX_BINDINGS, MidiLearnBinding, MidiLearnTable, cc_value_to_param,
     };
-    use crate::midi_live::{LiveEventSource, NoteAction, PUMP_CHUNK, note_action, pump_once_with};
+    use crate::midi_live::{
+        LiveEventSource, MpePumpState, NoteAction, PUMP_CHUNK, note_action, pump_once_with,
+    };
     use crate::undo::UndoPort;
 
     const INPUT_CAPACITY: usize = 1_024;
@@ -463,6 +465,8 @@ mod enabled {
         learn: LearnRuntime,
         /// 外部 24-PPQN MIDI 时钟跟踪器（从主循环实时驱动 BPM 与走带跟随）。
         clock_tracker: yeban_midi_io::MidiClockTracker,
+        /// MPE 三轴状态跨批保留（T-FIX-2019890）：泵整表发表情，不每批清零。
+        mpe: MpePumpState,
         system_async: bool,
         refresh_gen: u64,
         pending_refresh: Option<(u64, PendingInEnumRx)>,
@@ -495,6 +499,7 @@ mod enabled {
                 unsupported: 0,
                 learn: LearnRuntime::new(learn_save, learn_bindings),
                 clock_tracker: yeban_midi_io::MidiClockTracker::new(),
+                mpe: MpePumpState::default(),
                 system_async,
                 refresh_gen: 0,
                 pending_refresh: None,
@@ -914,7 +919,7 @@ mod enabled {
                     crate::trf!("MIDI 输入已连接：{}", active.port).into(),
                 );
             }
-            let report = pump_once_with(&mut active.source, track, |batch| {
+            let report = pump_once_with(&mut active.source, track, &mut self.mpe, |batch| {
                 for event in batch {
                     if let EngineEvent::ControlChange { controller, value } = event {
                         self.learn.handle_cc(ui, port, *controller, *value);

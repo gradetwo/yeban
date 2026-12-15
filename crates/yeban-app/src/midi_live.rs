@@ -205,9 +205,31 @@ impl LiveEventSource for MidiEventReceiver {
     }
 }
 
+/// MPE 每通道 3 轴（弯音/压力/滑音 CC74）的当前值。
+#[derive(Clone, Copy, Default)]
+struct MpeAxisState {
+    pitch_bend_semitones: f32,
+    pressure: f32,
+    slide: f32,
+}
+
+/// ⭐ **跨批保留的 MPE 三轴状态**（T-FIX-2019890）：轴更新发的是整表
+/// [`EngineEvent::MpeExpression`]，引擎整表覆写——状态若每批从全零重建，
+/// 上一批的压力会在下一批任一轴更新时以 0 发出被清零。调用方持有本状态
+/// 跨批传入（会话/泵状态），16 通道零分配。
+#[derive(Clone, Copy, Default)]
+pub struct MpePumpState {
+    channels: [MpeAxisState; 16],
+}
+
 /// ⭐ 泵的**核心**：从 `source` 搬运**一批**（至多 [`PUMP_CHUNK`] 条）并按到达顺序交给
 #[must_use]
-pub fn pump_once_with<S, F>(source: &mut S, track: EntityId, mut publish: F) -> LivePumpReport
+pub fn pump_once_with<S, F>(
+    source: &mut S,
+    track: EntityId,
+    mpe: &mut MpePumpState,
+    mut publish: F,
+) -> LivePumpReport
 where
     S: LiveEventSource + ?Sized,
     F: FnMut(&[EngineEvent]) -> usize,
@@ -228,16 +250,10 @@ where
         drained: popped,
         ..LivePumpReport::default()
     };
-    // MPE 每通道 3 轴（弯音/压力/滑音 CC74）零分配状态跟踪（A3）：
+    // MPE 每通道 3 轴状态在调用方持有的 MpePumpState 里跨批保留（A3）：
     // 成员通道 1..=15 默认 ±48 半音弯音范围，主通道 0 默认 ±2 半音。
     const MPE_SLIDE_CC: u8 = 74;
-    #[derive(Clone, Copy, Default)]
-    struct MpeAxisState {
-        pitch_bend_semitones: f32,
-        pressure: f32,
-        slide: f32,
-    }
-    let mut mpe_channels = [MpeAxisState::default(); 16];
+    let mpe_channels = &mut mpe.channels;
     let mut outgoing = [EngineEvent::IDLE; PUMP_CHUNK * 2];
     let mut mapped = 0_usize;
     for event in &incoming[..popped] {
@@ -331,9 +347,10 @@ where
 pub fn pump_once<S: LiveEventSource>(
     source: &mut S,
     track: EntityId,
+    mpe: &mut MpePumpState,
     host: &mut EngineHost,
 ) -> LivePumpReport {
-    pump_once_with(source, track, |batch| host.send_engine_events(batch))
+    pump_once_with(source, track, mpe, |batch| host.send_engine_events(batch))
 }
 
 /// ⭐ **连续泵到（当下）环空**：反复 [`pump_once`] 直到一次都没弹出。
@@ -341,11 +358,12 @@ pub fn pump_once<S: LiveEventSource>(
 pub fn pump_available(
     receiver: &mut MidiEventReceiver,
     track: EntityId,
+    mpe: &mut MpePumpState,
     host: &mut EngineHost,
 ) -> LivePumpReport {
     let mut total = LivePumpReport::default();
     loop {
-        let step = pump_once(receiver, track, host);
+        let step = pump_once(receiver, track, mpe, host);
         let drained = step.drained;
         total.merge(&step);
         if drained == 0 {
@@ -404,7 +422,9 @@ pub fn classify_live_event(event: &MidiEvent) -> LiveEventDisposition {
 
 #[cfg(test)]
 mod live_event_disposition_tests {
-    use super::{LiveEventDisposition, LiveEventSource, classify_live_event, pump_once_with};
+    use super::{
+        LiveEventDisposition, LiveEventSource, MpePumpState, classify_live_event, pump_once_with,
+    };
     use yeban_midi_io::MidiEvent;
 
     fn event(status: u8) -> MidiEvent {
@@ -463,7 +483,12 @@ mod live_event_disposition_tests {
                 .map(event)
                 .collect(),
         );
-        let report = pump_once_with(&mut source, yeban_model::EntityId::new(), |_| 0);
+        let report = pump_once_with(
+            &mut source,
+            yeban_model::EntityId::new(),
+            &mut MpePumpState::default(),
+            |_| 0,
+        );
         assert_eq!(report.drained, 6);
         assert_eq!(report.ignored, 1, "只有程序改变算被忽略");
     }
@@ -497,5 +522,77 @@ mod mpe_live_tests {
                 ..
             }) if (pressure - 96.0 / 127.0).abs() < 1e-4
         ));
+    }
+
+    struct VecSource(std::collections::VecDeque<MidiEvent>);
+
+    impl LiveEventSource for VecSource {
+        fn pop(&mut self) -> Option<MidiEvent> {
+            self.0.pop_front()
+        }
+        fn dropped_events(&self) -> u64 {
+            0
+        }
+        fn unsupported_messages(&self) -> u64 {
+            0
+        }
+    }
+
+    fn ev(status: u8, data1: u8, data2: u8) -> MidiEvent {
+        MidiEvent {
+            timestamp_us: 0,
+            status,
+            data1,
+            data2,
+        }
+    }
+
+    #[test]
+    fn mpe_axis_state_survives_across_pump_batches() {
+        // T-FIX-2019890 F1：第一批设压力、第二批只弯音——第二批整表
+        // MpeExpression 必须带回上一批压力，不得以 0 清零（旧代码每批
+        // 全零重建，此判据在旧代码上失败）。
+        let track = EntityId::new();
+        let mut mpe = MpePumpState::default();
+        let mut first = VecSource([ev(0xD2, 96, 0)].into_iter().collect());
+        let mut seen: Vec<EngineEvent> = Vec::new();
+        pump_once_with(&mut first, track, &mut mpe, |batch| {
+            seen.extend_from_slice(batch);
+            batch.len()
+        });
+        // 第二批：通道 2 弯音到最大值（14 位 16383）。
+        let mut second = VecSource([ev(0xE2, 0x7F, 0x7F)].into_iter().collect());
+        pump_once_with(&mut second, track, &mut mpe, |batch| {
+            seen.extend_from_slice(batch);
+            batch.len()
+        });
+        let expressions: Vec<(f32, f32, f32)> = seen
+            .iter()
+            .filter_map(|event| match event {
+                EngineEvent::MpeExpression {
+                    channel: 2,
+                    pitch_bend_semitones,
+                    pressure,
+                    slide,
+                    ..
+                } => Some((*pitch_bend_semitones, *pressure, *slide)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(expressions.len(), 2, "两批各发一条整表表情");
+        assert!(
+            (expressions[0].1 - 96.0 / 127.0).abs() < 1e-4,
+            "第一批压力入表"
+        );
+        assert!(
+            expressions[1].0 > 47.0,
+            "第二批弯音接近成员通道 +48 半音，实得 {}",
+            expressions[1].0
+        );
+        assert!(
+            (expressions[1].1 - 96.0 / 127.0).abs() < 1e-4,
+            "跨批压力不得被清零，实得 {}",
+            expressions[1].1
+        );
     }
 }

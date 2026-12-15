@@ -276,7 +276,7 @@ mtime は下書きの陳旧判定（autosave.rs:320）とカバー画像のキ�
 
 \subsection{プロジェクトのメタデータ：description、tags、2 つのタイムスタンプ}
 
-プロジェクトにはメタデータのフィールド群（\texttt{metadata}）があります。\texttt{description}（作品の説明、人向けの 1 段落）、\texttt{tags}（自由なタグ、短い語を複数可）、\texttt{created\_at\_unix\_ms} と \texttt{modified\_at\_unix\_ms}（作成時刻と最終更新時刻、Unix ミリ秒）です。\texttt{description} と \texttt{tags} は「ファイル $\to$ プロジェクト情報...」ダイアログで編集できます（著者と一緒で、取り消し可能、次回保存時に書き込まれます。上記の「プロジェクト情報」を参照）。プロジェクトファイルの \texttt{project.json} にある同名フィールドの編集や、MCP でのプロジェクト書き込みでも変更できます。ライセンスと帰属表示（attribution）には依然 GUI の入口がありません。「プロジェクト名を変更...」はタイトル \texttt{title} だけを変えます。2 つのタイムスタンプはホストが書き込むもので、編集できません。空プロジェクトの \texttt{description} と \texttt{tags} は空です。
+プロジェクトにはメタデータのフィールド群（\texttt{metadata}）があります。\texttt{description}（作品の説明、人向けの 1 段落）、\texttt{tags}（自由なタグ、短い語を複数可）、\texttt{created\_at\_unix\_ms} と \texttt{modified\_at\_unix\_ms}（作成時刻と最終更新時刻、Unix ミリ秒）です。\texttt{description} と \texttt{tags} は「ファイル $\to$ プロジェクト情報...」ダイアログで編集できます（著者と一緒で、取り消し可能、次回保存時に書き込まれます。上記の「プロジェクト情報」を参照）。プロジェクトファイルの \texttt{project.json} にある同名フィールドの編集でも変更できます。MCP は読み取りのみで（プロジェクト照会で \texttt{fields} に \texttt{metadata} を選べます）、\texttt{description} や \texttt{tags} を書くツールはありません。ライセンスと帰属表示（attribution）には依然 GUI の入口がありません。「プロジェクト名を変更...」はタイトル \texttt{title} だけを変えます。2 つのタイムスタンプはホストが書き込むもので、編集できません。空プロジェクトの \texttt{description} と \texttt{tags} は空です。
 
 本バージョンに\textbf{プロジェクトのコメント（comment）フィールドはありません}。メモを残すなら二択です。まとまった説明は \texttt{description}、短くて検索できる分類は \texttt{tags}。どちらも自由テキストで、音声レンダリングには関与せず、音の結果を変えません。
 
