@@ -80,7 +80,7 @@ MIDI 학습의 입구는 데스크톱 GUI 한 곳뿐입니다. 「설정 $\to$ M
 \textbf{개발자 측정 레그와 PDC 판독}: 왕복 레이턴시 측정 레그는 제품 UI에 들어가지 않고 예제
 프로그램으로만 존재합니다 — \texttt{cargo run -p yeban-engine --example measure\_latency --
 --loopback}(스위치 일곱, 종료 코드 여섯, 기계 판독용 \texttt{BENCH} 한 줄). 단서와 레드라인은
-제~\ref{ch:troubleshooting}~장에 있습니다. 플러그인 지연 보상은 MCP stage 29를 통해 camelCase 판독 아홉 가지를 노출합니다: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, 여기에 노드, 간선별, lane별 세 풀의 미무장/잘림 누적 여섯 카운터 \texttt{pdcUnarmedNodes}, \texttt{pdcClampedFrames}, \texttt{pdcEdgeUnarmedEdges}, \texttt{pdcEdgeClampedFrames}, \texttt{lanePdcUnarmedGroups}, \texttt{lanePdcClampedFrames}(정상 상태에서는 항상 0)와 출처 표시 \texttt{pdcSource}가 더해집니다. 엔진 내부 정렬 프레임 수 \texttt{pdc\_alignment\_frames}는 MCP JSON에 들어가지 않습니다.
+제~\ref{ch:troubleshooting}~장에 있습니다. 플러그인 지연 보상은 MCP stage 29를 통해 camelCase 판독 아홉 가지를 노출합니다: \texttt{pdcChainCompensationMax}, \texttt{pdcCompensatedNodes}, \texttt{pdcEdgeCompensationMax}, 여기에 노드, 간선별, lane별 세 풀의 미무장/잘림 누적 여섯 카운터 \texttt{pdcUnarmedNodes}, \texttt{pdcClampedFrames}, \texttt{pdcEdgeUnarmedEdges}, \texttt{pdcEdgeClampedFrames}, \texttt{lanePdcUnarmedGroups}, \texttt{lanePdcClampedFrames}(정상 상태에서는 항상 0)와 출처 표시 \texttt{pdcSource}가 더해집니다. 엔진 내부 정렬 프레임 수 \texttt{pdc\_alignment\_frames}는 MCP JSON에 들어가지 않습니다. 엔진 상태 쿼리는 샘플 레이트 읽기도 줍니다: \texttt{sampleRate}(프로젝트 레이트), \texttt{mirrorSampleRate}(엔진 미러 레이트), \texttt{sampleRateMatchesMirror}(둘이 일치하는지).
 
 \subsection{버전, 라이선스, ``정보''}
 

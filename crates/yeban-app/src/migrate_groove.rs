@@ -17,8 +17,7 @@ use yeban_model::project::{
 
 use crate::save::{SaveError, SaveReport, save_archive_file};
 
-/// 迁移开关的字面值（`--migrate-groove <old.groove>`，必须与 `--save-as <new.yeban>` 成对）。
-pub const MIGRATE_GROOVE_SWITCH: &str = "--migrate-groove";
+// 迁移开关字面值的唯一定义在 `crate::cli::MIGRATE_GROOVE_SWITCH`（本文件曾重复定义，T-FIX-2019895 删除）。
 
 /// 迁移失败的全部原因（每一种都**响亮**上报，⛔ 绝不"写了个空容器也算成功"）。
 #[derive(Debug)]

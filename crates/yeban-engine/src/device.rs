@@ -528,8 +528,11 @@ pub enum ShareMode {
 /// 引擎想要的音频配置。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EngineConfig {
-    /// 目标采样率 (Hz)。
+    /// **引擎侧采样率** (Hz)：引擎恒按此率渲染（工程率），实时转换的源率恒为它。
     pub sample_rate: u32,
+    /// **设备请求率覆盖** (Hz)：`Some` 时协商以它为目标率，转换源率仍是
+    /// [`Self::sample_rate`]（工程率）；`None` = 跟随工程率请求。
+    pub device_sample_rate: Option<u32>,
     /// 目标每回调帧数（默认 128 = L1 规范块长 [ARCH-DET-001]）。
     pub block_frames: u32,
     /// 目标输出通道数。
@@ -542,6 +545,7 @@ impl Default for EngineConfig {
     fn default() -> Self {
         Self {
             sample_rate: 48_000,
+            device_sample_rate: None,
             block_frames: DEFAULT_BLOCK_FRAMES as u32,
             channels: 2,
             share_mode: ShareMode::default(),
@@ -555,9 +559,19 @@ impl EngineConfig {
     pub fn from_project(project: &YebanProjectV1) -> Self {
         Self {
             sample_rate: project.audio_config.sample_rate.hz(),
+            device_sample_rate: None,
             block_frames: project.audio_config.block_size.frames(),
             channels: 2,
             share_mode: ShareMode::default(),
+        }
+    }
+
+    /// 协商的**目标设备率**：覆盖优先，无覆盖跟随引擎侧（工程）率。
+    #[must_use]
+    pub const fn requested_device_rate(&self) -> u32 {
+        match self.device_sample_rate {
+            Some(rate) => rate,
+            None => self.sample_rate,
         }
     }
 }
@@ -1257,10 +1271,13 @@ fn negotiate_inner(
     want: &EngineConfig,
     trace: &mut Vec<String>,
 ) -> Result<NegotiatedConfig, DeviceError> {
+    // 协商目标是设备请求率（覆盖优先）；转换源率恒为引擎侧工程率，
+    // 由 finish 取引擎侧率，两者不得混同（T-FIX-2019892）。
+    let target_rate = want.requested_device_rate();
     trace.push(format!(
         "negotiate: want {} ch @ {} Hz, block {} frames, share {:?}; offered: {}",
         want.channels,
-        want.sample_rate,
+        target_rate,
         want.block_frames,
         want.share_mode,
         if supported.is_empty() {
@@ -1303,26 +1320,26 @@ fn negotiate_inner(
     ));
 
     for range in &f32_ranges {
-        if range.channels() == want.channels && range.contains_rate(want.sample_rate) {
+        if range.channels() == want.channels && range.contains_rate(target_rate) {
             trace.push(format!(
                 "negotiate: step 1 (exact rate + channels) matched {} ch {}-{} Hz",
                 range.channels(),
                 range.min_sample_rate(),
                 range.max_sample_rate()
             ));
-            return Ok(finish(range, want, want.sample_rate));
+            return Ok(finish(range, want, target_rate));
         }
     }
     trace.push("negotiate: step 1 (exact rate + channels) -> no match".to_owned());
     for range in &f32_ranges {
-        if range.contains_rate(want.sample_rate) {
+        if range.contains_rate(target_rate) {
             trace.push(format!(
                 "negotiate: step 2 (rate matches, channels differ) matched {} ch {}-{} Hz",
                 range.channels(),
                 range.min_sample_rate(),
                 range.max_sample_rate()
             ));
-            return Ok(finish(range, want, want.sample_rate));
+            return Ok(finish(range, want, target_rate));
         }
     }
     trace.push("negotiate: step 2 (rate matches, channels differ) -> no match".to_owned());
@@ -1336,7 +1353,7 @@ fn negotiate_inner(
                     "negotiate: step 3 (device rate differs) matched {} ch at {} Hz -> resampling from wanted {} Hz",
                     range.channels(),
                     config.sample_rate(),
-                    want.sample_rate
+                    target_rate
                 ));
                 return Ok(finish(range, want, config.sample_rate()));
             }
@@ -1347,7 +1364,7 @@ fn negotiate_inner(
     );
     Err(DeviceError::UnsupportedConfig {
         want_channels: want.channels,
-        want_rate: want.sample_rate,
+        want_rate: target_rate,
         offered,
     })
 }
@@ -3244,5 +3261,65 @@ mod rt_panic_firewall_tests {
             rt_callback_panic_count() > before,
             "RT panic counter must increment on fault"
         );
+    }
+}
+
+#[cfg(test)]
+mod device_rate_override_tests {
+    use super::*;
+
+    fn range(channels: u16, min: u32, max: u32) -> SupportedStreamConfigRange {
+        SupportedStreamConfigRange::new(
+            channels,
+            min,
+            max,
+            SupportedBufferSize::Unknown,
+            SampleFormat::F32,
+        )
+    }
+
+    /// T-FIX-2019892 F1：覆盖≠工程率且设备接受覆盖率时，协商结果必须
+    /// 保留工程率为转换源率（转换器存在、比例工程率→设备率），不得把
+    /// 覆盖率当源率而无转换直通。
+    #[test]
+    fn override_keeps_project_rate_as_conversion_source() {
+        let want = EngineConfig {
+            sample_rate: 48_000,
+            device_sample_rate: Some(96_000),
+            ..EngineConfig::default()
+        };
+        let got = negotiate(&[range(2, 44_100, 192_000)], &want).expect("覆盖率可协商");
+        assert_eq!(got.sample_rate, 96_000, "设备流跑覆盖率");
+        assert_eq!(got.source_rate, 48_000, "转换源率恒为工程率");
+        assert!(got.resampling(), "覆盖≠工程率必须实时转换");
+    }
+
+    /// 设备回退标准率时，转换比例仍是工程率→设备率，不带覆盖因子。
+    #[test]
+    fn override_fallback_ratio_uses_project_rate() {
+        let want = EngineConfig {
+            sample_rate: 48_000,
+            device_sample_rate: Some(96_000),
+            ..EngineConfig::default()
+        };
+        let got = negotiate(&[range(2, 44_100, 44_100)], &want).expect("回退标准率");
+        assert_eq!(got.sample_rate, 44_100);
+        assert_eq!(got.source_rate, 48_000, "回退时源率仍是工程率");
+        assert!(got.resampling());
+    }
+
+    /// 无覆盖路径不回归：目标率=工程率，等率无转换。
+    #[test]
+    fn no_override_requests_project_rate() {
+        let want = EngineConfig {
+            sample_rate: 48_000,
+            device_sample_rate: None,
+            ..EngineConfig::default()
+        };
+        assert_eq!(want.requested_device_rate(), 48_000);
+        let got = negotiate(&[range(2, 44_100, 192_000)], &want).expect("工程率可协商");
+        assert_eq!(got.sample_rate, 48_000);
+        assert_eq!(got.source_rate, 48_000);
+        assert!(!got.resampling());
     }
 }

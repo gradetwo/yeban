@@ -108,7 +108,7 @@ other entries are the intersection of the standard rates the device reports with
 
 Choosing a sample rate only changes the \textbf{device-side} requested rate, never the project's
 \texttt{audio\_config.sample\_rate}; if the device cannot deliver the chosen rate, the app
-takes the first range in the device's report order that gives a standard rate and switches to real-time conversion; if no range gives a standard rate, it refuses to open and goes through switch-failure rollback. The readout reads ``Project X $\cdot$ Device Y'', and when they
+first takes the first same-channel range in the device's report order that gives a standard rate, and only looks at other channel counts when no same-channel range works, switching to real-time conversion; the selector intersection only counts F32 ranges, non-F32 ranges never enter it; the override acts on the output leg only, the input leg is unaffected; if no range gives a standard rate, it refuses to open and goes through switch-failure rollback. The readout reads ``Project X $\cdot$ Device Y'', and when they
 differ a line below says ``Sample-rate mismatch: project X Hz, device Y Hz; converting in real
 time''. With no output device, the selector is not shown and the panel says ``No output device; the sample rate cannot be switched''; with a device but fewer than two reported standard rates, the selector is not shown and the panel says ``This device does not support switching the sample rate''.
 
@@ -294,7 +294,7 @@ Parallel workers cycle through six settings: Auto, 0, 1, 2, 4, 8. Auto (unset) l
 
 The xrun reading mentioned above is the DFD segment of the status line: ``DFD slots/frames/underruns'', that is, active disk-streaming slots, frames streamed in so far, and the underrun count. It appears only while disk streaming is active (slots, frames or underruns non-zero); when underruns are 0 the ``/underruns'' part is omitted and only ``DFD slots/frames'' is written.
 
-The sample-rate override accepts only five values: 44.1/48/88.2/96/192 kHz. Any other value in the settings file is discarded with a loud warning and falls back to unset, never rounded to the nearest value. Windows scope: WASAPI shared mode treats the current mix format as the device's entire negotiable range, so intersecting it with the project's five rates leaves at most one entry; on Windows a device that does not support switching the sample rate is therefore the normal state, and neither in-panel switching nor the four switching prompts is reachable --- changing the requested device rate means editing this entry in the settings file by hand, effective the next time the device is opened.
+The sample-rate override accepts only five values: 44.1/48/88.2/96/192 kHz. Any other value in the settings file is discarded with a loud warning and falls back to unset, never rounded to the nearest value. Windows scope: WASAPI shared mode treats the current mix format as the device's entire negotiable range, so intersecting it with the project's five rates leaves at most one entry; on Windows a device that does not support switching the sample rate is therefore the normal state, and neither in-panel switching nor the four switching prompts is reachable --- editing this entry in the settings file by hand does not change the device rate itself; changing the device sample rate means first changing that device's mix format in the system sound settings, then reopening the project or reselecting the device.
 
 \subsection{Safe defaults}
 

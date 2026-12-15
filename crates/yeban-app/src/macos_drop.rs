@@ -6,7 +6,6 @@
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::path::PathBuf;
-use std::rc::Rc;
 
 use objc2::ffi;
 use objc2::rc::Retained;
@@ -15,8 +14,7 @@ use objc2_app_kit::{NSFilenamesPboardType, NSPasteboard, NSPasteboardTypeFileURL
 use objc2_foundation::{NSArray, NSString};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-/// 宿主回调：给定拖入路径，返回是否接受（供 `performDragOperation` 报给 AppKit）。
-pub type DropHandler = Rc<dyn Fn(&[PathBuf]) -> bool>;
+pub use crate::native_drop::DropHandler;
 
 struct InstalledHandlers {
     accept: DropHandler,

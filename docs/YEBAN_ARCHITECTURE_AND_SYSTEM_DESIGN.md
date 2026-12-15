@@ -311,7 +311,7 @@ pub struct ContentHash(pub String); // 提交历史快照树 SHA-256 哈希
 /// [MODEL-AST-002] 顶层工程文档 (ProjectDocument) - 唯一权威持久化结构
 #[derive(Serialize, Deserialize, Clone, Debug)] // Default 为手写 impl（见 project.rs:2924-2959）
 pub struct YebanProjectV1 {
-    pub schema_version: u32,       // 文档格式主版本（= project.rs 的 SCHEMA_VERSION，现为 1；ADR-0001 D3）
+    pub schema_version: u32,       // 文档格式主版本（= project.rs 的 PROJECT_SCHEMA_VERSION，现为 1；ADR-0001 D3）
     pub min_reader_version: u32,   // 打开本文档所需的最低读取器版本（= MIN_READER_VERSION，现为 1）
     pub writer_version: String,    // 写入程序版本标记（本次构建，形如 "0.0.1+g<12 位短 SHA>"）
     pub id: EntityId,

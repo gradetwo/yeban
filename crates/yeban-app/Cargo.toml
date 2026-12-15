@@ -516,6 +516,13 @@ windows-sys = { workspace = true, features = [
     "Win32_Globalization",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_HiDpi",
+    # T-FIX-2019808：DragAcceptFiles / DragQueryFileW / DragFinish —— 原生文件
+    # 拖放落点（WM_DROPFILES）只在 Shell 这一支里。
+    "Win32_UI_Shell",
+    # T-FIX-2019808：RevokeDragDrop —— winit 0.30 默认在 HWND 上注册 OLE
+    # IDropTarget（drag_and_drop=true），而 Slint 1.18.1 不转发 DroppedFile。
+    # 先撤销这层无人消费的 OLE 落点，才能改走 WM_DROPFILES。
+    "Win32_System_Ole",
     # T-FIX-1120：GetSaveFileNameW / OPENFILENAMEW / OFN_NOVALIDATE，
     # 用于把「完整路径」原样交回 `save_path` 解析（旧 rfd 公共对话框会在
     # 文件名框里把 `C:/...` 当非法文件名，先弹「文件名无效」）。

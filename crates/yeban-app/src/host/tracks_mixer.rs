@@ -5347,7 +5347,7 @@ pub fn apply_stored_buffer_size(
     config
 }
 
-/// ⭐ T-FIX-2005424：按已存采样率覆盖修正 `EngineConfig`（四处开设备腿共用：
+/// ⭐ T-FIX-2005424：按已存采样率覆盖修正 `EngineConfig`（五处开设备腿共用：
 #[must_use]
 pub fn apply_stored_sample_rate(
     mut config: yeban_engine::device::EngineConfig,
@@ -5357,7 +5357,8 @@ pub fn apply_stored_sample_rate(
             .iter()
             .any(|known| known.hz() == rate)
     {
-        config.sample_rate = rate;
+        // 覆盖只决定设备请求率；引擎侧工程率不动，转换源率恒为工程率。
+        config.device_sample_rate = Some(rate);
     }
     config
 }

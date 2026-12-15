@@ -545,6 +545,7 @@ direction on purpose",
     fn wanted(options: &Options) -> EngineConfig {
         EngineConfig {
             sample_rate: options.sample_rate,
+            device_sample_rate: None,
             block_frames: options.frames,
             channels: 2,
             share_mode: ShareMode::PreferExclusive,
