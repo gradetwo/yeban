@@ -3819,8 +3819,8 @@ msgstr "Graphe de routage : éditeur visuel des nœuds et connexions"
 msgid "轨道 {} 自动化角标 {}"
 msgstr "Piste {} badge d'automation {}"
 
-msgid "轨道 {} 通道 EQ 四段编辑"
-msgstr "Piste {} éditeur EQ 4 bandes"
+msgid "轨道 {} 通道 EQ 六段编辑"
+msgstr "Piste {} éditeur EQ 6 bandes"
 
 msgid "输入延迟（毫秒）"
 msgstr "Latence d'entrée (ms)"
@@ -3849,8 +3849,8 @@ msgstr "EQ canal shelf grave gain (dB)"
 msgid "通道 EQ 低架 频率（Hz）"
 msgstr "EQ canal shelf grave fréquence (Hz)"
 
-msgid "通道 EQ 四段编辑面"
-msgstr "Éditeur EQ de canal 4 bandes"
+msgid "通道 EQ 六段编辑面"
+msgstr "Éditeur EQ de canal 6 bandes"
 
 msgid "通道 EQ 第二中峰 Q"
 msgstr "EQ canal pic médium 2 Q"
@@ -3867,8 +3867,8 @@ msgstr "EQ canal shelf aigu gain (dB)"
 msgid "通道 EQ 高架 频率（Hz）"
 msgstr "EQ canal shelf aigu fréquence (Hz)"
 
-msgid "通道 EQ：四段增益 / 频率 / Q"
-msgstr "EQ de canal : gain / fréquence / Q 4 bandes"
+msgid "通道 EQ：六段增益 / 频率 / Q"
+msgstr "EQ de canal : gain / fréquence / Q 6 bandes"
 
 msgid "重做 ({0}+Shift+Z / Ctrl+Y)"
 msgstr "Rétablir ({0}+Shift+Z / Ctrl+Y)"

@@ -3819,8 +3819,8 @@ msgstr "Grafo de roteamento: editor visual de nós e conexões"
 msgid "轨道 {} 自动化角标 {}"
 msgstr "Faixa {} selo de automação {}"
 
-msgid "轨道 {} 通道 EQ 四段编辑"
-msgstr "Faixa {} editor EQ 4 bandas"
+msgid "轨道 {} 通道 EQ 六段编辑"
+msgstr "Faixa {} editor EQ 6 bandas"
 
 msgid "输入延迟（毫秒）"
 msgstr "Latência de entrada (ms)"
@@ -3849,8 +3849,8 @@ msgstr "EQ canal shelf grave ganho (dB)"
 msgid "通道 EQ 低架 频率（Hz）"
 msgstr "EQ canal shelf grave frequência (Hz)"
 
-msgid "通道 EQ 四段编辑面"
-msgstr "Editor EQ de canal 4 bandas"
+msgid "通道 EQ 六段编辑面"
+msgstr "Editor EQ de canal 6 bandas"
 
 msgid "通道 EQ 第二中峰 Q"
 msgstr "EQ canal pico médio 2 Q"
@@ -3867,8 +3867,8 @@ msgstr "EQ canal shelf agudo ganho (dB)"
 msgid "通道 EQ 高架 频率（Hz）"
 msgstr "EQ canal shelf agudo frequência (Hz)"
 
-msgid "通道 EQ：四段增益 / 频率 / Q"
-msgstr "EQ de canal: ganho / frequência / Q 4 bandas"
+msgid "通道 EQ：六段增益 / 频率 / Q"
+msgstr "EQ de canal: ganho / frequência / Q 6 bandas"
 
 msgid "重做 ({0}+Shift+Z / Ctrl+Y)"
 msgstr "Refazer ({0}+Shift+Z / Ctrl+Y)"

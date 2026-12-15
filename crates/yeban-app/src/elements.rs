@@ -313,7 +313,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
                 ("cancel-open-project-button", Button, "取消打开工程（当前工程一位不动）"),
                 ("open-project-loading-row", Region, "正在打开工程"),
                 ("timbre-menu", Region, "音色菜单（供 Tier-1 观测菜单是否真实消失的语义锚点）"),
-                ("mixer-eq-panel", Region, "通道 EQ 四段编辑面"),
+                ("mixer-eq-panel", Region, "通道 EQ 六段编辑面"),
                 ("mixer-eq-close", Button, "关闭通道 EQ 编辑面"),
                 ("mixer-eq-enable", Button, "装入通道 EQ"),
                 ("dock-master-fader", Slider, "主控推子 (下坞)"),
@@ -3248,6 +3248,42 @@ mod tests {
                 "{id} must pin `{wiring}` on its accessible Rectangle"
             );
         }
+    }
+
+    /// T-FIX-2019857: 自动化读开启时推子帽位置必须跟随 effective 值 ——
+    /// lower_dock 须声明 track-volume-fractions 入参、帽 y 须读该列
+    /// （与 dB 文本/无障碍值的 effective 口径同源），且 app.slint 的
+    /// UnifiedLowerDock 挂载须把根列传进去；任一接线缺失时帽位回静态
+    /// trk.volume_db，本判据变红。
+    #[test]
+    fn dock_fader_cap_follows_effective_volume_fraction() {
+        let lower_dock = include_str!("../ui/lower_dock.slint");
+        assert!(
+            lower_dock.contains("in property <[float]> track-volume-fractions: [];"),
+            "UnifiedLowerDock must declare the track-volume-fractions input"
+        );
+        let lines: Vec<&str> = lower_dock.lines().collect();
+        let fader_line = lines
+            .iter()
+            .position(|line| {
+                line.contains("accessible-id: \"track-\" + (trk.id - 1) + \"-dock-fader\";")
+            })
+            .expect("lower_dock.slint missing dock fader accessible-id");
+        assert!(
+            lines[fader_line..lines.len().min(fader_line + 80)]
+                .iter()
+                .any(|line| line.contains("root.track-volume-fractions[tidx]")),
+            "dock fader cap y must read root.track-volume-fractions[tidx] (effective), \
+             not only the static trk.volume_db"
+        );
+        let app = include_str!("../ui/app.slint");
+        assert_eq!(
+            app.matches("track-volume-fractions: root.track-volume-fractions;")
+                .count(),
+            2,
+            "app.slint must pass track-volume-fractions to both the disabled \
+             ConsoleTabs and the live UnifiedLowerDock mount"
+        );
     }
 
     /// T-FIX-2016697 判据②：导出对话框的采样率组合框在元素注册表里的标签必须点满

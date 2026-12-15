@@ -3819,8 +3819,8 @@ msgstr "Routing-Graph: visueller Editor für Knoten und Verbindungen"
 msgid "轨道 {} 自动化角标 {}"
 msgstr "Spur {} Automation-Badge {}"
 
-msgid "轨道 {} 通道 EQ 四段编辑"
-msgstr "Spur {} Kanal-EQ 4-Band-Editor"
+msgid "轨道 {} 通道 EQ 六段编辑"
+msgstr "Spur {} Kanal-EQ 6-Band-Editor"
 
 msgid "输入延迟（毫秒）"
 msgstr "Eingangslatenz (ms)"
@@ -3849,8 +3849,8 @@ msgstr "Kanal-EQ Tiefen-Shelf Gain (dB)"
 msgid "通道 EQ 低架 频率（Hz）"
 msgstr "Kanal-EQ Tiefen-Shelf Frequenz (Hz)"
 
-msgid "通道 EQ 四段编辑面"
-msgstr "Kanal-EQ 4-Band-Editor"
+msgid "通道 EQ 六段编辑面"
+msgstr "Kanal-EQ 6-Band-Editor"
 
 msgid "通道 EQ 第二中峰 Q"
 msgstr "Kanal-EQ Mitten-Peak 2 Q"
@@ -3867,8 +3867,8 @@ msgstr "Kanal-EQ Höhen-Shelf Gain (dB)"
 msgid "通道 EQ 高架 频率（Hz）"
 msgstr "Kanal-EQ Höhen-Shelf Frequenz (Hz)"
 
-msgid "通道 EQ：四段增益 / 频率 / Q"
-msgstr "Kanal-EQ: Gain / Frequenz / Q 4 Bänder"
+msgid "通道 EQ：六段增益 / 频率 / Q"
+msgstr "Kanal-EQ: Gain / Frequenz / Q 6 Bänder"
 
 msgid "重做 ({0}+Shift+Z / Ctrl+Y)"
 msgstr "Wiederholen ({0}+Shift+Z / Ctrl+Y)"
