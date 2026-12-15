@@ -12,7 +12,6 @@ chapter	section	anchor
 01	空から始める、あるいはまずデモを見て回る	project-new-demo
 01	トラックを作り、クリップを置き、再生する	project-first-arrange
 01	保存と書き出し	project-save-export
-
 02	ファイルメニューの7つの項目	project-file-menu
 02	ファイル関連付けとダブルクリックで開く	file-association
 02	起動時プロジェクト選択画面	project-startup-chooser
@@ -27,7 +26,6 @@ chapter	section	anchor
 03	トラック種別／トラックヘッダー	tracks-types-header
 03	クリップの作成	clips-create
 03	移動・サイズ変更・カット／コピー／貼り付け	clips-move-resize
-
 03	クリップボード（プロセス内3種）	clipboard-in-process
 03	伸縮・結合・複数選択編集	clips-merge-multiselect
 03	クリップパラメータ／ローンチマトリクス	clips-launch-matrix

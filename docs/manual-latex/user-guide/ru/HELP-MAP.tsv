@@ -12,7 +12,6 @@ chapter	section	anchor
 01	Начать пустым или сначала осмотреть демо	project-new-demo
 01	Создать дорожку, разместить клип, воспроизвести	project-first-arrange
 01	Сохранение и экспорт	project-save-export
-
 02	Семь пунктов меню «Файл»	project-file-menu
 02	Ассоциация файлов и открытие двойным щелчком	file-association
 02	Начальный выбор проекта	project-startup-chooser
@@ -27,7 +26,6 @@ chapter	section	anchor
 03	Типы дорожек / заголовок	tracks-types-header
 03	Создание клипов	clips-create
 03	Перемещение, размер, вырезание/копирование/вставка	clips-move-resize
-
 03	Буфер обмена (три внутрипроцессных вида)	clipboard-in-process
 03	Объединение и правка нескольких выделений	clips-merge-multiselect
 03	Параметры клипа / матрица запуска	clips-launch-matrix

@@ -12,7 +12,6 @@ chapter	section	anchor
 01	Leer beginnen oder zuerst die Demo ansehen	project-new-demo
 01	Spur erstellen, Clip platzieren, abspielen	project-first-arrange
 01	Speichern und Exportieren	project-save-export
-
 02	Sieben Einträge im Datei-Menü	project-file-menu
 02	Dateizuordnung und Doppelklick-Öffnen	file-association
 02	Start-Projektauswahl	project-startup-chooser
@@ -27,7 +26,6 @@ chapter	section	anchor
 03	Spurtypen / Spur-Header	tracks-types-header
 03	Clips erstellen	clips-create
 03	Verschieben, Größe ändern, Ausschneiden/Kopieren/Einfügen	clips-move-resize
-
 03	Zwischenablage (drei prozessinterne Arten)	clipboard-in-process
 03	Zusammenführen und Bearbeiten mit Mehrfachauswahl	clips-merge-multiselect
 03	Clip-Parameter / Launch-Matrix	clips-launch-matrix

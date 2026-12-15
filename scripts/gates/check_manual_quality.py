@@ -376,7 +376,18 @@ def _help_map_rows(
 ) -> list[tuple[str, str, str]]:
     rows: list[tuple[str, str, str]] = []
     for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if not line.strip() or line.split("\t")[0].strip() == "chapter":
+        if not line.strip():
+            # HELP-MAP 口径（T-FIX-2019683，审计 R1708-2 F4）：全仓 HELP-MAP
+            # 无空行，章节分组由 chapter 列承担；空行分隔曾只出现在 user-guide
+            # 八语表并与根表/zh 漂移。收集 failures 的调用方在此响亮失败，
+            # 纯计数调用方仍跳过。
+            if failures is not None:
+                failures.append(
+                    f"{label or path.name}:{lineno}: blank line in HELP-MAP "
+                    "(no-blank-line convention, T-FIX-2019683)"
+                )
+            continue
+        if line.split("\t")[0].strip() == "chapter":
             continue
         cells = line.split("\t")
         if len(cells) == 3 and cells[0].strip().isdigit():
