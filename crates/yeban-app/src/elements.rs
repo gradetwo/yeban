@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::bridge::ViewState;
-use crate::scene::{CONSOLE_TABS, TOOL_NAMES};
+use crate::scene::TOOL_NAMES;
 
 /// 一个语义元素在无障碍树里的角色。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -465,7 +465,7 @@ fn register_static_elements(registry: &mut ElementRegistry) {
             ],
         ),
         (
-            "console/console_tabs.slint",
+            "lower_dock.slint",
             false,
             &[
                 ("console-tab-rail", TabList, "底部控制台标签导轨"),
@@ -1534,16 +1534,6 @@ impl ElementRegistry {
                     lane.target_label,
                     crate::tr!("折叠泳道")
                 ),
-                false,
-            );
-        }
-
-        for tab in CONSOLE_TABS {
-            registry.add(
-                &format!("tab-{}-button", tab.name),
-                ElementKind::Tab,
-                "console/console_tabs.slint",
-                tab.label,
                 false,
             );
         }
@@ -3088,7 +3078,7 @@ pub const PROPOSAL_HOST_PROPERTY_NAMES: [(&str, &str); 9] = [
 ];
 
 /// ADR-0001 D2 的 UI 文件清单。多一个/少一个都必须在这里显式改, 否则测试变红 ——
-pub const SLINT_MANIFEST: [&str; 57] = [
+pub const SLINT_MANIFEST: [&str; 56] = [
     "app.slint",
     "transport.slint",
     "status_bar.slint",
@@ -3096,7 +3086,6 @@ pub const SLINT_MANIFEST: [&str; 57] = [
     "tokens.slint",
     "workspace/session_view.slint",
     "workspace/song_overview_panel.slint",
-    "console/console_tabs.slint",
     "console/piano_roll.slint",
     "console/send_destination_picker.slint",
     "console/mixer_console.slint",
@@ -3280,9 +3269,9 @@ mod tests {
         assert_eq!(
             app.matches("track-volume-fractions: root.track-volume-fractions;")
                 .count(),
-            2,
-            "app.slint must pass track-volume-fractions to both the disabled \
-             ConsoleTabs and the live UnifiedLowerDock mount"
+            1,
+            "app.slint must pass track-volume-fractions to the live \
+             UnifiedLowerDock mount"
         );
     }
 
@@ -3537,17 +3526,14 @@ mod t2019390_tests {
     const DEAD_SLINT_FILES: [&str; 2] = ["transport.slint", "module_actions.slint"];
 
     /// 静态重名豁免 (具名 + 理由, 封闭名单; 新增重名不在名单内即红):
-    /// - console-tab-rail / console-maximize-button /
-    ///   cancel-open-project-button / mixer-master-meter:
-    ///   console_tabs.slint 与 mixer_console.slint 只经 app.slint 的
-    ///   `if false` ConsoleTabs 死实例化可达 (审计 R1685-3), 活实例在
-    ///   lower_dock.slint, 两侧永不同时存在。
+    /// - cancel-open-project-button / mixer-master-meter:
+    ///   mixer_console.slint 已无 import (console_tabs.slint 随
+    ///   T-FIX-2019881 删除), 活实例在 lower_dock.slint,
+    ///   两侧永不同时存在。
     /// - arrangement-track-rename-input: 左侧轨头
     ///   (if !track-headers-on-right) 与右侧轨头
     ///   (if track-headers-on-right) 互斥, 永不同时存在。
-    const STATIC_DUPLICATE_EXEMPT: [&str; 5] = [
-        "console-tab-rail",
-        "console-maximize-button",
+    const STATIC_DUPLICATE_EXEMPT: [&str; 3] = [
         "cancel-open-project-button",
         "mixer-master-meter",
         "arrangement-track-rename-input",
@@ -3555,8 +3541,9 @@ mod t2019390_tests {
 
     /// 模板重名豁免 (具名 + 理由, 封闭名单):
     /// - device-{}-* / send-{}-* / track-{}-channel-strip 等调音台族:
-    ///   device_rack.slint / mixer_console.slint 同上只经 if false
-    ///   死实例化可达, 活实例在 lower_dock.slint。
+    ///   device_rack.slint / mixer_console.slint 已无 import
+    ///   (console_tabs.slint 随 T-FIX-2019881 删除),
+    ///   活实例在 lower_dock.slint。
     /// - track-{}-header / mute / solo / arm / folder-toggle:
     ///   arrangement.slint 左/右轨头互斥 (同上)。
     /// - startup-row{} 族 / template-row-{}: 同一 rows 列表的互斥
@@ -3861,19 +3848,6 @@ mod t2019390_tests {
             problems.len(),
             problems.join("\n")
         );
-    }
-
-    #[test]
-    fn console_tab_buttons_cover_every_declared_tab() {
-        let registry = ElementRegistry::demo();
-        for tab in super::CONSOLE_TABS {
-            let id = format!("tab-{}-button", tab.name);
-            let meta = registry
-                .get(&id)
-                .unwrap_or_else(|| panic!("registry missing {id}"));
-            assert_eq!(meta.kind, ElementKind::Tab, "{id}");
-            assert_eq!(meta.label, tab.label, "{id}");
-        }
     }
 
     #[test]

@@ -120,10 +120,10 @@ def main() -> int:
 
     # 第七处：`note-selected` —— 与可见数组**同一索引集**的第七个数组, 必须三级齐全且宿主真的设置。
     # 账本第 181/223 轮: 平行数组各写各的会错位; 只有"三处都在"才说明它真的被接上。
-    tabs = (root / "crates/yeban-app/ui/console/console_tabs.slint").read_text(encoding="utf-8")
+    tabs = (root / "crates/yeban-app/ui/lower_dock.slint").read_text(encoding="utf-8")
     for where, text, needle in (
         ("piano_roll.slint", roll, "in property <[bool]> note-selected: [];"),
-        ("console_tabs.slint", tabs, "in property <[bool]> note-selected: [];"),
+        ("lower_dock.slint", tabs, "in-out property <[bool]> note-selected;"),
         ("app.slint", slint, "in-out property <[bool]> note-selected: [];"),
     ):
         if needle not in text:
@@ -139,7 +139,7 @@ def main() -> int:
     if "in property <int> active-tool:" not in roll:
         problems.append("active-tool 未在 piano_roll.slint 声明（三级链缺一级）")
     if "in-out property <int> active-tool:" not in tabs:
-        problems.append("active-tool 未在 console_tabs.slint 声明（三级链缺一级）")
+        problems.append("active-tool 未在 lower_dock.slint 声明（三级链缺一级）")
     if (
         "in-out property <int> active-tool:" not in slint
         and "in-out property <string> active-tool:" not in slint
