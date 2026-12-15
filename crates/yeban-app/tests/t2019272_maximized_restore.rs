@@ -10,19 +10,20 @@ const WORK_AREA: &str = include_str!("../src/work_area.rs");
 
 #[test]
 fn maximized_restore_goes_through_the_shared_area_resolver() {
+    let source = SOURCE.replace("\r\n", "\n");
     assert_eq!(
-        SOURCE
+        source
             .matches("crate::work_area::resolve_restore_area(")
             .count(),
         1,
         "夹取区域判定必须只有一处（最大化与非最大化共用，不得复制第二份）"
     );
     assert!(
-        SOURCE.contains("if !window.maximized {\n        handle.set_maximized(false);"),
+        source.contains("if !window.maximized {\n        handle.set_maximized(false);"),
         "非最大化态在夹取后立即取消最大化"
     );
     assert!(
-        SOURCE.contains("if window.maximized {\n            ui.window().set_maximized(true);"),
+        source.contains("if window.maximized {\n            ui.window().set_maximized(true);"),
         "最大化态只在显示后校核拍恢复，且恢复前已走同一夹取判定"
     );
     assert!(

@@ -1442,7 +1442,7 @@ mod cancel_dialog_close_tests {
 
     #[test]
     fn cancel_chain_closes_six_dialogs_before_gesture_tail() {
-        let helper = include_str!("mod.rs");
+        let helper = include_str!("mod.rs").replace("\r\n", "\n");
         assert_eq!(
             helper.matches("fn close_dialog_on_cancel").count(),
             1,

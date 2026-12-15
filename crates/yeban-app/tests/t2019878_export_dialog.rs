@@ -6,7 +6,9 @@ fn read(rel: &str) -> String {
         .parent()
         .and_then(|p| p.parent())
         .expect("workspace root");
-    std::fs::read_to_string(root.join(rel)).expect("read source")
+    std::fs::read_to_string(root.join(rel))
+        .expect("read source")
+        .replace("\r\n", "\n")
 }
 
 #[test]
