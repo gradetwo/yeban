@@ -197,14 +197,8 @@ impl NoiseSource {
             let pink_r = self.pink_r.process(wr, sr);
             let cont_l = wl * white_gain + pink_l * pink_gain;
             let cont_r = wr * white_gain + pink_r * pink_gain;
-            self.crackle_l *= decay;
-            if self.crackle_l.abs() < f32::MIN_POSITIVE {
-                self.crackle_l = 0.0;
-            }
-            self.crackle_r *= decay;
-            if self.crackle_r.abs() < f32::MIN_POSITIVE {
-                self.crackle_r = 0.0;
-            }
+            self.crackle_l = crate::math::flush_denormal(self.crackle_l * decay);
+            self.crackle_r = crate::math::flush_denormal(self.crackle_r * decay);
             if crackle {
                 if self.rng.next_unit() < event_p {
                     let amp = 0.35 + 0.65 * self.rng.next_unit();

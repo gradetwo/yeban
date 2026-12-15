@@ -144,13 +144,9 @@ impl NoiseGateParams {
     /// 钳制到合法物理定义域（边界与兜底全部取自 [`spec`]，不重复字面量）。
     #[must_use]
     pub fn sanitised(self) -> Self {
-        /// 有限值钳到 `bounds`，非有限值（NaN/∞）退回 `fallback`。
+        #[inline]
         fn clamp_or(value: f32, bounds: (f32, f32), fallback: f32) -> f32 {
-            if value.is_finite() {
-                value.clamp(bounds.0, bounds.1)
-            } else {
-                fallback
-            }
+            crate::math::clamp_or(value, bounds.0, bounds.1, fallback)
         }
         // 侧链滤波：不够「进带」就当作旁通（`hpf <= 下界`、`lpf >= 上界` 均旁通），
         // 与器件的 `key_hpf/key_lpf` 判定口径一致。

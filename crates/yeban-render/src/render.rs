@@ -2439,101 +2439,11 @@ fn render_node_with_upstream(
         } else {
             false
         };
-        if device_param_automations
-            .iter()
-            .all(DeviceParamAutomation::is_identity)
-        {
-            if let Some(source_slot) = *key_input {
-                let key = if delayed_key {
-                    &scratch[..width]
-                } else {
-                    done.key_buffer(source_slot, 0, width)
-                };
-                inserts.process_with_key(&mut buffer[..width], key, *key_gain);
-            } else {
-                inserts.process(&mut buffer[..width]);
-            }
-        } else {
-            let channels = context.channels;
-            // 合并连续无参数变化的 16 帧子块为单次连续 `inserts.process` 调用：
-            // 自动化斜坡段保持精确 16 帧粒度，平段退化为 1 次整块调用（零切片开销）。
-            let mut run_start = 0usize;
-            for automation in device_param_automations.iter_mut() {
-                if let (Some(value), Some(field)) = (
-                    automation.value_changed_at_block(context.first_frame),
-                    automation.field(),
-                ) {
-                    inserts.apply_device_params(field, value);
-                }
-            }
-            let mut probe = DEVICE_AUTOMATION_SUBBLOCK.min(context.frames);
-            while probe < context.frames {
-                let block_first = context.first_frame.saturating_add(probe as u64);
-                let mut pending_changes: [(Option<yeban_dsp::device_param::DeviceParamField>, f32);
-                    8] = [(None, 0.0); 8];
-                let mut pending_len = 0usize;
-                let mut overflow_changed = false;
-                for automation in device_param_automations.iter_mut() {
-                    if let (Some(value), Some(field)) = (
-                        automation.value_changed_at_block(block_first),
-                        automation.field(),
-                    ) {
-                        if pending_len < pending_changes.len() {
-                            pending_changes[pending_len] = (Some(field), value);
-                            pending_len += 1;
-                        } else {
-                            // 超过 8 条同时变化的罕见情况：先冲刷当前段再直接应用
-                            if !overflow_changed {
-                                let lo = run_start * channels;
-                                let hi = probe * channels;
-                                if let Some(source_slot) = *key_input {
-                                    let key = if delayed_key {
-                                        &scratch[lo..hi]
-                                    } else {
-                                        done.key_buffer(source_slot, lo, hi)
-                                    };
-                                    inserts.process_with_key(&mut buffer[lo..hi], key, *key_gain);
-                                } else {
-                                    inserts.process(&mut buffer[lo..hi]);
-                                }
-                                for &(pf, pv) in &pending_changes[..pending_len] {
-                                    if let Some(f) = pf {
-                                        inserts.apply_device_params(f, pv);
-                                    }
-                                }
-                                pending_len = 0;
-                                run_start = probe;
-                                overflow_changed = true;
-                            }
-                            inserts.apply_device_params(field, value);
-                        }
-                    }
-                }
-                if pending_len > 0 {
-                    let lo = run_start * channels;
-                    let hi = probe * channels;
-                    if let Some(source_slot) = *key_input {
-                        let key = if delayed_key {
-                            &scratch[lo..hi]
-                        } else {
-                            done.key_buffer(source_slot, lo, hi)
-                        };
-                        inserts.process_with_key(&mut buffer[lo..hi], key, *key_gain);
-                    } else {
-                        inserts.process(&mut buffer[lo..hi]);
-                    }
-                    for &(pf, pv) in &pending_changes[..pending_len] {
-                        if let Some(f) = pf {
-                            inserts.apply_device_params(f, pv);
-                        }
-                    }
-                    run_start = probe;
-                }
-                probe = (probe + DEVICE_AUTOMATION_SUBBLOCK).min(context.frames);
-            }
-            if run_start < context.frames {
-                let lo = run_start * channels;
-                let hi = context.frames * channels;
+        let channels = context.channels;
+        let process_range =
+            |inserts: &mut InsertRuntime, buffer: &mut [f32], start: usize, end: usize| {
+                let lo = start * channels;
+                let hi = end * channels;
                 if let Some(source_slot) = *key_input {
                     let key = if delayed_key {
                         &scratch[lo..hi]
@@ -2544,6 +2454,35 @@ fn render_node_with_upstream(
                 } else {
                     inserts.process(&mut buffer[lo..hi]);
                 }
+            };
+        if device_param_automations
+            .iter()
+            .all(DeviceParamAutomation::is_identity)
+        {
+            process_range(inserts, buffer, 0, context.frames);
+        } else {
+            // 合并连续无参数变化的 16 帧子块为单次连续 `inserts.process` 调用：
+            // 自动化斜坡段保持精确 16 帧粒度，平段退化为 1 次整块调用（零切片开销）。
+            let mut run_start = 0usize;
+            let mut probe = 0usize;
+            while probe < context.frames {
+                let block_first = context.first_frame.saturating_add(probe as u64);
+                for automation in device_param_automations.iter_mut() {
+                    if let (Some(value), Some(field)) = (
+                        automation.value_changed_at_block(block_first),
+                        automation.field(),
+                    ) {
+                        if probe > run_start {
+                            process_range(inserts, buffer, run_start, probe);
+                            run_start = probe;
+                        }
+                        inserts.apply_device_params(field, value);
+                    }
+                }
+                probe = (probe + DEVICE_AUTOMATION_SUBBLOCK).min(context.frames);
+            }
+            if run_start < context.frames {
+                process_range(inserts, buffer, run_start, context.frames);
             }
         }
     }

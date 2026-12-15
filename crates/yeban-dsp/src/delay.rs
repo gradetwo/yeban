@@ -1,6 +1,7 @@
 //! 立体声延迟：ping-pong 交叉馈送 + 反馈路径里的高频阻尼。[ARCH-RT-001]
 
 use crate::math::finite_or_zero;
+use crate::math::flush_denormal;
 
 /// 延迟线能装下的最长时间（秒）。20 BPM 的四分音符要 3 s，
 pub const MAX_DELAY_SECONDS: f32 = 2.0;
@@ -232,16 +233,8 @@ impl Delay {
 
                 let dl = damp_l + (delayed_l - damp_l) * damp_coeff;
                 let dr = damp_r + (delayed_r - damp_r) * damp_coeff;
-                damp_l = if dl.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    dl
-                };
-                damp_r = if dr.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    dr
-                };
+                damp_l = flush_denormal(dl);
+                damp_r = flush_denormal(dr);
 
                 hpf_l += (damp_l - hpf_l) * hpf_coeff;
                 hpf_r += (damp_r - hpf_r) * hpf_coeff;
@@ -258,29 +251,13 @@ impl Delay {
                     let mono = (input_l + input_r) * 0.5;
                     let wl = mono + fb_r * feedback;
                     let wr = fb_l * feedback;
-                    line_l[index] = if wl.abs() < f32::MIN_POSITIVE {
-                        0.0
-                    } else {
-                        wl
-                    };
-                    line_r[index] = if wr.abs() < f32::MIN_POSITIVE {
-                        0.0
-                    } else {
-                        wr
-                    };
+                    line_l[index] = flush_denormal(wl);
+                    line_r[index] = flush_denormal(wr);
                 } else {
                     let wl = input_l + fb_l * feedback;
                     let wr = input_r + fb_r * feedback;
-                    line_l[index] = if wl.abs() < f32::MIN_POSITIVE {
-                        0.0
-                    } else {
-                        wl
-                    };
-                    line_r[index] = if wr.abs() < f32::MIN_POSITIVE {
-                        0.0
-                    } else {
-                        wr
-                    };
+                    line_l[index] = flush_denormal(wl);
+                    line_r[index] = flush_denormal(wr);
                 }
 
                 *dry_l = input_l + delayed_l * mix;
@@ -324,16 +301,8 @@ impl Delay {
 
             let dl = damp_l + (delayed_l - damp_l) * damp_coeff;
             let dr = damp_r + (delayed_r - damp_r) * damp_coeff;
-            damp_l = if dl.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                dl
-            };
-            damp_r = if dr.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                dr
-            };
+            damp_l = flush_denormal(dl);
+            damp_r = flush_denormal(dr);
 
             hpf_l += (damp_l - hpf_l) * hpf_coeff;
             hpf_r += (damp_r - hpf_r) * hpf_coeff;
@@ -350,29 +319,13 @@ impl Delay {
                 let mono = (input_l + input_r) * 0.5;
                 let wl = mono + fb_r * feedback;
                 let wr = fb_l * feedback;
-                line_l[index] = if wl.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    wl
-                };
-                line_r[index] = if wr.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    wr
-                };
+                line_l[index] = flush_denormal(wl);
+                line_r[index] = flush_denormal(wr);
             } else {
                 let wl = input_l + fb_l * feedback;
                 let wr = input_r + fb_r * feedback;
-                line_l[index] = if wl.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    wl
-                };
-                line_r[index] = if wr.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    wr
-                };
+                line_l[index] = flush_denormal(wl);
+                line_r[index] = flush_denormal(wr);
             }
 
             *dry_l = input_l + delayed_l * mix;

@@ -1,6 +1,7 @@
 //! 确定性噪声源与 xorshift RNG。[ARCH-DET-001] [ARCH-RT-001]
 
 use crate::math::finite_or_zero;
+use crate::math::flush_denormal;
 
 /// xorshift32 —— 无分配、跨运行确定。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,28 +120,16 @@ impl NoiseGen {
                 let p0 = 0.997_65 * self.pink[0] + white * 0.099_046;
                 let p1 = 0.963 * self.pink[1] + white * 0.296_516;
                 let p2 = 0.57 * self.pink[2] + white * 1.052_691;
-                self.pink[0] = if p0.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    p0
-                };
-                self.pink[1] = if p1.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    p1
-                };
-                self.pink[2] = if p2.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    p2
-                };
+                self.pink[0] = flush_denormal(p0);
+                self.pink[1] = flush_denormal(p1);
+                self.pink[2] = flush_denormal(p2);
                 (self.pink[0] + self.pink[1] + self.pink[2] + white * 0.184_8) * 0.28
             }
             NoiseColour::Brown => {
                 let sr = crate::math::sanitise_sample_rate(sample_rate);
                 let leak = 1.0 - (core::f32::consts::TAU * self.corner_hz / sr);
                 let b = (self.brown + white * 0.05) * leak.clamp(0.9, 0.999_9);
-                self.brown = if b.abs() < f32::MIN_POSITIVE { 0.0 } else { b };
+                self.brown = flush_denormal(b);
                 self.brown * 3.5
             }
         }

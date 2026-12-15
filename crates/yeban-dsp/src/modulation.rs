@@ -1,5 +1,6 @@
 //! 调制类时间效果：合唱（chorus）、镶边（flanger）与颤音（vibrato）。
 
+use crate::math::flush_denormal;
 /// 延迟线容量上限（帧）。40 ms @ 192 kHz = 7680 帧，留 512 帧余量。
 pub const MAX_DELAY_SAMPLES: usize = 8192;
 
@@ -223,11 +224,7 @@ impl Modulation {
             let wet = read_with_sin(&self.left, write, sin_p as f32, delay, depth, max);
             let input = *sample;
             let fb = input + wet * feedback;
-            self.left[write] = if fb.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                fb
-            };
+            self.left[write] = flush_denormal(fb);
             write = (write + 1) & (MAX_DELAY_SAMPLES - 1);
             *sample = input * dry + wet * mix;
             let next_sin = sin_p * cos_inc + cos_p * sin_inc;
@@ -283,16 +280,8 @@ impl Modulation {
             let in_r = *r_slot;
             let fb_l = in_l + wet_l * feedback;
             let fb_r = in_r + wet_r * feedback;
-            self.left[write] = if fb_l.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                fb_l
-            };
-            self.right[write] = if fb_r.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                fb_r
-            };
+            self.left[write] = flush_denormal(fb_l);
+            self.right[write] = flush_denormal(fb_r);
             write = (write + 1) & (MAX_DELAY_SAMPLES - 1);
             *l_slot = in_l * dry + wet_l * mix;
             *r_slot = in_r * dry + wet_r * mix;

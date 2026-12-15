@@ -1,5 +1,6 @@
 //! 原生**模态共振器核心**（T-FIX-317，第一期）。
 
+use crate::math::flush_denormal;
 use core::f32::consts::PI;
 
 /// 每共振器的分音上限（RipplerX 同款；本模块固定，不随参数改变）。
@@ -366,16 +367,8 @@ impl ModalResonator {
                 let y = v1s[i];
                 let nv1 = -a1s[i] * y + v2s[i];
                 let nv2 = -a2s[i] * y;
-                v1s[i] = if nv1.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    nv1
-                };
-                v2s[i] = if nv2.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    nv2
-                };
+                v1s[i] = flush_denormal(nv1);
+                v2s[i] = flush_denormal(nv2);
                 sum += y * ogs[i];
             }
             if sum == 0.0
@@ -406,16 +399,8 @@ impl ModalResonator {
                 let y = b0s[i] * xi + v1s[i];
                 let nv1 = -a1s[i] * y + v2s[i];
                 let nv2 = b2s[i] * xi - a2s[i] * y;
-                v1s[i] = if nv1.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    nv1
-                };
-                v2s[i] = if nv2.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    nv2
-                };
+                v1s[i] = flush_denormal(nv1);
+                v2s[i] = flush_denormal(nv2);
                 sum += y * ogs[i];
             }
             if sum.is_finite() {

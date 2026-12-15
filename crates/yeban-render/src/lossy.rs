@@ -116,7 +116,7 @@ fn apply_lossy_headroom<'a>(interleaved: &'a [f32], channels: u16) -> std::borro
         let mut buf_r = [0.0_f32; 256];
         for chunk in interleaved.chunks(256 * 2) {
             let frames = chunk.len() / 2;
-            for (i, pair) in chunk.chunks_exact(2).enumerate() {
+            for (i, pair) in chunk.as_chunks::<2>().0.iter().enumerate() {
                 buf_l[i] = pair[0];
                 buf_r[i] = pair[1];
             }

@@ -2,7 +2,9 @@
 
 use core::f32::consts::TAU;
 
-use crate::math::{clamp_or, db_to_gain, exp2, finite_or_zero, sanitise_sample_rate};
+use crate::math::{
+    clamp_or, db_to_gain, exp2, finite_or_zero, flush_denormal, sanitise_sample_rate,
+};
 
 /// RBJ cookbook 要的幅度 `A = 10^(db/40)`。
 #[inline]
@@ -278,8 +280,8 @@ impl BitCrusher {
             for (channel, slot) in wet.iter_mut().enumerate() {
                 let x = raw[channel];
                 self.pre[channel][0] =
-                    flush_denorm(self.pre[channel][0] + pre_coeff * (x - self.pre[channel][0]));
-                self.pre[channel][1] = flush_denorm(
+                    flush_denormal(self.pre[channel][0] + pre_coeff * (x - self.pre[channel][0]));
+                self.pre[channel][1] = flush_denormal(
                     self.pre[channel][1]
                         + pre_coeff * (self.pre[channel][0] - self.pre[channel][1]),
                 );
@@ -287,11 +289,11 @@ impl BitCrusher {
                 if capture {
                     self.hold[channel] = quantise(source, step, limit);
                 }
-                self.post[channel][0] = flush_denorm(
+                self.post[channel][0] = flush_denormal(
                     self.post[channel][0]
                         + post_coeff * (self.hold[channel] - self.post[channel][0]),
                 );
-                self.post[channel][1] = flush_denorm(
+                self.post[channel][1] = flush_denormal(
                     self.post[channel][1]
                         + post_coeff * (self.post[channel][0] - self.post[channel][1]),
                 );
@@ -476,16 +478,8 @@ impl Biquad {
         for (l_slot, r_slot) in left[..frames].iter_mut().zip(&mut right[..frames]) {
             let lv_raw = *l_slot - a1 * lv1 - a2 * lv2;
             let rv_raw = *r_slot - a1 * rv1 - a2 * rv2;
-            let lv = if lv_raw.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                lv_raw
-            };
-            let rv = if rv_raw.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                rv_raw
-            };
+            let lv = flush_denormal(lv_raw);
+            let rv = flush_denormal(rv_raw);
             *l_slot = b0 * lv + b1 * lv1 + b2 * lv2;
             *r_slot = b0 * rv + b1 * rv1 + b2 * rv2;
             lv2 = lv1;
@@ -534,14 +528,10 @@ impl Biquad {
             rv2_1 = rv1_1;
             rv1_1 = rv1;
         }
-        #[inline(always)]
-        fn flush(v: f32) -> f32 {
-            if v.abs() < f32::MIN_POSITIVE { 0.0 } else { v }
-        }
-        s0.v[0] = [flush(lv1_0), flush(lv2_0)];
-        s0.v[1] = [flush(rv1_0), flush(rv2_0)];
-        s1.v[0] = [flush(lv1_1), flush(lv2_1)];
-        s1.v[1] = [flush(rv1_1), flush(rv2_1)];
+        s0.v[0] = [flush_denormal(lv1_0), flush_denormal(lv2_0)];
+        s0.v[1] = [flush_denormal(rv1_0), flush_denormal(rv2_0)];
+        s1.v[0] = [flush_denormal(lv1_1), flush_denormal(lv2_1)];
+        s1.v[1] = [flush_denormal(rv1_1), flush_denormal(rv2_1)];
     }
 
     /// 单声道就地处理（**只用声道 0 的状态**）。
@@ -551,11 +541,7 @@ impl Biquad {
         let (mut v1, mut v2) = (self.v[0][0], self.v[0][1]);
         for x in &mut buf[..frames] {
             let v_raw = *x - a1 * v1 - a2 * v2;
-            let v = if v_raw.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                v_raw
-            };
+            let v = flush_denormal(v_raw);
             *x = b0 * v + b1 * v1 + b2 * v2;
             v2 = v1;
             v1 = v;
@@ -569,11 +555,7 @@ impl Biquad {
         let v1 = self.v[0][0];
         let v2 = self.v[0][1];
         let v_raw = x - self.a1 * v1 - self.a2 * v2;
-        let v = if v_raw.abs() < f32::MIN_POSITIVE {
-            0.0
-        } else {
-            v_raw
-        };
+        let v = flush_denormal(v_raw);
         let y = self.b0 * v + self.b1 * v1 + self.b2 * v2;
         self.v[0][0] = v;
         self.v[0][1] = v1;
@@ -914,10 +896,10 @@ impl TransientShaper {
                 let lx = finite_or_zero(*l_slot);
                 let rx = finite_or_zero(*r_slot);
                 let peak = lx.abs().max(rx.abs());
-                r0 = flush_denorm(r0 + rect_coeff * (peak - r0));
-                r1 = flush_denorm(r1 + rect_coeff * (r0 - r1));
-                fast = flush_denorm(fast + fast_coeff * (r1 - fast));
-                slow = flush_denorm(slow + slow_coeff * (fast - slow));
+                r0 = flush_denormal(r0 + rect_coeff * (peak - r0));
+                r1 = flush_denormal(r1 + rect_coeff * (r0 - r1));
+                fast = flush_denormal(fast + fast_coeff * (r1 - fast));
+                slow = flush_denormal(slow + slow_coeff * (fast - slow));
 
                 *l_slot = lx;
                 *r_slot = rx;
@@ -927,10 +909,10 @@ impl TransientShaper {
                 let lx = finite_or_zero(*l_slot);
                 let rx = finite_or_zero(*r_slot);
                 let peak = lx.abs().max(rx.abs());
-                r0 = flush_denorm(r0 + rect_coeff * (peak - r0));
-                r1 = flush_denorm(r1 + rect_coeff * (r0 - r1));
-                fast = flush_denorm(fast + fast_coeff * (r1 - fast));
-                slow = flush_denorm(slow + slow_coeff * (fast - slow));
+                r0 = flush_denormal(r0 + rect_coeff * (peak - r0));
+                r1 = flush_denormal(r1 + rect_coeff * (r0 - r1));
+                fast = flush_denormal(fast + fast_coeff * (r1 - fast));
+                slow = flush_denormal(slow + slow_coeff * (fast - slow));
 
                 let diff = fast - slow;
                 let exp = if diff > 0.0 {
@@ -960,12 +942,6 @@ impl Default for TransientShaper {
     fn default() -> Self {
         Self::new()
     }
-}
-
-/// 抑制次正规数停滞（x86 CPU 峰值与静音快速路径无法重新触发）。
-#[inline(always)]
-fn flush_denorm(x: f32) -> f32 {
-    if x.abs() < f32::MIN_POSITIVE { 0.0 } else { x }
 }
 
 /// 转折频率 `hz` 处的单极点系数。

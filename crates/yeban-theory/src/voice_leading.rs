@@ -324,8 +324,7 @@ pub fn realize(
             }
             let prev = prev_layer.voicing(prev_cand_idx);
             let eff_jump = if top_len == SEARCH_BEAM {
-                let rem = (worst_cost - cost).max(0).min(i64::from(jump_limit)) as u8;
-                rem
+                (worst_cost - cost).max(0).min(i64::from(jump_limit)) as u8
             } else {
                 jump_limit
             };

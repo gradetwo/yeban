@@ -1162,34 +1162,16 @@ fn compute_stft_rows(
                         // half_window[n] = 0.5 * w[n]，故单通道 |FFT(x * 0.5 * w)|^2 需乘 4 才等于 |FFT(x * w)|^2；
                         // 双通道均值 0.5 * (|FFT(L*w)|^2 + |FFT(R*w)|^2) 则各自乘 2.0 累加。
                         let scale = if is_mono { 4.0f64 } else { 2.0f64 };
-                        let (in_lo, in_hi) = input.split_at_mut(STFT_HOP);
-                        for ((&s, &w), dst) in prev_l.iter().zip(hw_lo.iter()).zip(in_lo.iter_mut())
-                        {
-                            *dst = s * w;
-                        }
-                        for ((&s, &w), dst) in curr_l.iter().zip(hw_hi.iter()).zip(in_hi.iter_mut())
-                        {
-                            *dst = s * w;
-                        }
-                        fft.process_with_scratch(input, spectrum, scratch).expect(
-                            "realfft 输入/输出/暂存长度由 plan 给出，process_with_scratch 不应失败",
-                        );
-                        for (band, &(lo, hi)) in bin_ranges.iter().enumerate() {
-                            let mut sum = 0.0f32;
-                            for bin in &spectrum[lo..hi] {
-                                sum += bin.re * bin.re + bin.im * bin.im;
-                            }
-                            frame_energy[band] = f64::from(sum) * scale;
-                        }
-                        if !is_mono {
+                        let mut accumulate_channel = |prev_ch: &[f32; STFT_HOP],
+                                                      curr_ch: &[f32; STFT_HOP]| {
                             let (in_lo, in_hi) = input.split_at_mut(STFT_HOP);
                             for ((&s, &w), dst) in
-                                prev_r.iter().zip(hw_lo.iter()).zip(in_lo.iter_mut())
+                                prev_ch.iter().zip(hw_lo.iter()).zip(in_lo.iter_mut())
                             {
                                 *dst = s * w;
                             }
                             for ((&s, &w), dst) in
-                                curr_r.iter().zip(hw_hi.iter()).zip(in_hi.iter_mut())
+                                curr_ch.iter().zip(hw_hi.iter()).zip(in_hi.iter_mut())
                             {
                                 *dst = s * w;
                             }
@@ -1203,6 +1185,10 @@ fn compute_stft_rows(
                                 }
                                 frame_energy[band] += f64::from(sum) * scale;
                             }
+                        };
+                        accumulate_channel(prev_l, curr_l);
+                        if !is_mono {
+                            accumulate_channel(prev_r, curr_r);
                         }
                     }
                     std::mem::swap(prev_l, curr_l);
@@ -2613,7 +2599,7 @@ fn analyze_impl(
             &series.lufs_short,
         ));
         anomalies.extend(detect_stereo_phase_and_dc(
-            &audio_in, &tempo, total_bars, bpb_f,
+            audio_in, &tempo, total_bars, bpb_f,
         ));
     }
     let repetition = analyze_repetition(&series);

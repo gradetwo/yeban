@@ -1,6 +1,7 @@
 //! 反馈梳状滤波器（合成器的"谐振器"滤波器类型）。[ARCH-RT-001]
 
 use crate::math::finite_or_zero;
+use crate::math::flush_denormal;
 
 /// 允许的最低梳状频率，它决定缓冲区大小：96 kHz 下 30 Hz 的梳需要 3200 个样本。
 pub const MIN_FREQ_HZ: f32 = 30.0;
@@ -232,20 +233,12 @@ impl CombFilter {
                 buf[read]
             };
             let ds = delayed * one_minus_damp + damp_state * damp;
-            damp_state = if ds.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                ds
-            };
+            damp_state = flush_denormal(ds);
             let next_dc = dc + (sample - dc) * 0.0005;
-            dc = if next_dc.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                next_dc
-            };
+            dc = flush_denormal(next_dc);
             let x = sample - dc;
             let w = x + damp_state * feedback;
-            buf[index] = if w.abs() < f32::MIN_POSITIVE { 0.0 } else { w };
+            buf[index] = flush_denormal(w);
             index += 1;
             if index >= capacity {
                 index = 0;
@@ -307,20 +300,12 @@ impl CombFilter {
                 buf[read]
             };
             let ds = delayed * one_minus_damp + damp_state * damp;
-            damp_state = if ds.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                ds
-            };
+            damp_state = flush_denormal(ds);
             let next_dc = dc + (sample - dc) * 0.0005;
-            dc = if next_dc.abs() < f32::MIN_POSITIVE {
-                0.0
-            } else {
-                next_dc
-            };
+            dc = flush_denormal(next_dc);
             let x = sample - dc;
             let w = x + damp_state * feedback;
-            buf[index] = if w.abs() < f32::MIN_POSITIVE { 0.0 } else { w };
+            buf[index] = flush_denormal(w);
             index += 1;
             if index >= capacity {
                 index = 0;

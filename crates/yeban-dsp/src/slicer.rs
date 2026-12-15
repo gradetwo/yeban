@@ -417,7 +417,7 @@ fn catmull_rom(samples: &[f32], pos: f32) -> f32 {
     crate::math::hermite4(at(base - 1), at(base), at(base + 1), at(base + 2), t)
 }
 
-/// 淡入淡出（就地）：线性淡入 [`FADE_IN_MS`]、线性淡出 [`FADE_OUT_MS`]。
+/// 淡入淡出（就地）：Hann 余弦淡入 [`FADE_IN_MS`]、Hann 余弦淡出 [`FADE_OUT_MS`]。
 pub fn apply_fades(samples: &mut [f32], sample_rate: u32) {
     let len = samples.len();
     if len == 0 || sample_rate == 0 {

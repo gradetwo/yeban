@@ -1,6 +1,8 @@
 //! 磁带饱和（链级饱和器；设计文档 `docs/adr/ADR-0062`，状态 `Proposed`）。
 
-use crate::math::{db_to_gain, finite_or_zero, pade_tanh, pade_tanh_slope, sanitise_sample_rate};
+use crate::math::{
+    db_to_gain, finite_or_zero, flush_denormal, pade_tanh, pade_tanh_slope, sanitise_sample_rate,
+};
 
 /// 工作点斜率的下界（`#347`）：归一化增益最多 `+18 dB`。
 const MIN_ASYMMETRY_SLOPE: f32 = 1.0 / 8.0;
@@ -416,11 +418,7 @@ impl TapeSaturation {
                 if dc_block {
                     let y_dc = y_sat - dc_x1 + dc_r * dc_y1;
                     dc_x1 = y_sat;
-                    dc_y1 = if y_dc.abs() < f32::MIN_POSITIVE {
-                        0.0
-                    } else {
-                        y_dc
-                    };
+                    dc_y1 = flush_denormal(y_dc);
                     y_sat = dc_y1;
                 }
                 *slot = (dry * x + mix * y_sat) * trim;
@@ -430,20 +428,12 @@ impl TapeSaturation {
             for slot in samples.iter_mut() {
                 let x = finite_or_zero(*slot);
                 let next = state + (x - state) * coeff;
-                state = if next.abs() < f32::MIN_POSITIVE {
-                    0.0
-                } else {
-                    next
-                };
+                state = flush_denormal(next);
                 let mut y_sat = (pade_tanh(g * (state + asym)) / g - bias) * normalise;
                 if dc_block {
                     let y_dc = y_sat - dc_x1 + dc_r * dc_y1;
                     dc_x1 = y_sat;
-                    dc_y1 = if y_dc.abs() < f32::MIN_POSITIVE {
-                        0.0
-                    } else {
-                        y_dc
-                    };
+                    dc_y1 = flush_denormal(y_dc);
                     y_sat = dc_y1;
                 }
                 *slot = (dry * x + mix * y_sat) * trim;

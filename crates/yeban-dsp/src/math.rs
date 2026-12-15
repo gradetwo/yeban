@@ -173,6 +173,13 @@ pub(crate) fn finite_or_zero(sample: f32) -> f32 {
     if sample.is_finite() { sample } else { 0.0 }
 }
 
+/// 次正规数归零（防止 IIR 尾音在无 FTZ 的平台上触发次正规慢路径）。
+#[inline(always)]
+#[must_use]
+pub(crate) fn flush_denormal(x: f32) -> f32 {
+    if x.abs() < f32::MIN_POSITIVE { 0.0 } else { x }
+}
+
 /// 有限值钳制到 `[low, high]`，非有限值回退到 `fallback`。
 #[inline]
 #[must_use]
