@@ -333,7 +333,7 @@ fn read_capped(path: &Path, max_file_bytes: u64) -> Result<Vec<u8>, OpenError> {
 }
 
 /// `--open` 报告里 `format=` 的**唯一**取值。
-pub const DOCUMENT_FORMAT: &str = "yeban-container";
+pub const DOCUMENT_FORMAT: &str = yeban_model::container::DOCUMENT_FORMAT;
 
 /// 一个**被引用却不在资产池**里的资产（T-FIX-330）。
 #[derive(Debug, Clone, PartialEq, Eq)]

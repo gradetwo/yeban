@@ -18,6 +18,12 @@ use crate::project::YebanProjectV1;
 pub const PROJECT_JSON_NAME: &str = "project.json";
 /// 提交树在容器内的固定条目名（规范 §5.3 原文）。
 pub const HISTORY_DAG_NAME: &str = "history.dag";
+/// 工程文档格式的协议名（`--open` 报告与 MCP `format` 字段的唯一取值）：
+/// 单点登记在此，app/mcp 别名，不各写一份。
+pub const DOCUMENT_FORMAT: &str = "yeban-container";
+/// 原子落盘临时文件名的固定中缀（`[ARCH-SEC-004]` 的 `<目标文件名>.tmp-{ulid}` 形态）：
+/// 单点登记在此，app/mcp 别名，不各写一份。
+pub const TEMP_INFIX: &str = ".tmp-";
 /// 未合并提案段在容器内的固定条目名（T-FIX-43 扩展 §5.3 布局）。
 pub const PROPOSALS_JSON_NAME: &str = "proposals.json";
 /// `assets/` 前缀（含分隔符），拼接与剥离都用它，避免两处字面量漂移。

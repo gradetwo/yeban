@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use crate::midi::{DEFAULT_PPQ, MidiTempo};
-use crate::musicxml::{DEFAULT_VELOCITY, MusicXmlNote, MusicXmlPart};
+use crate::musicxml::{MUSICXML_DEFAULT_VELOCITY, MusicXmlNote, MusicXmlPart};
 
 use yeban_model::{ClipContent, TrackKind, YebanProjectV1};
 
@@ -502,7 +502,7 @@ pub fn export_musicxml(score: &MusicXmlExportScore) -> Result<MusicXmlExport, Mu
         "<attributes><divisions>{}</divisions><time><beats>{}</beats><beat-type>{}</beat-type></time></attributes>",
         score.divisions, ts.numerator, ts.denominator
     );
-    let mut last_velocity = DEFAULT_VELOCITY;
+    let mut last_velocity = MUSICXML_DEFAULT_VELOCITY;
     for (index, id) in part_ids.iter().enumerate() {
         let notes: &[MusicXmlNote] = score
             .parts
@@ -537,7 +537,7 @@ struct PartWriter<'r, 'e, 'a> {
     last_note_start: Option<u64>,
     events: &'e [Event],
     event_index: usize,
-    /// T-FIX-2012513：上次写出的力度（初值 [`DEFAULT_VELOCITY`]）；力度变化时才写
+    /// T-FIX-2012513：上次写出的力度（初值 [`MUSICXML_DEFAULT_VELOCITY`]）；力度变化时才写
     last_velocity: u8,
     report: &'r mut MusicXmlExportReport,
 }

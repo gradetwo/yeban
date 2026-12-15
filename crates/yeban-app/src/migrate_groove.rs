@@ -555,7 +555,7 @@ fn migrate_bytes(
     let mut ids = IdGen { counter: 1 };
     let project_id = ids.next();
     let mut project = YebanProjectV1 {
-        schema_version: yeban_model::project::SCHEMA_VERSION,
+        schema_version: yeban_model::project::PROJECT_SCHEMA_VERSION,
         min_reader_version: yeban_model::project::MIN_READER_VERSION,
         id: project_id,
         title,

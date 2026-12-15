@@ -13,7 +13,7 @@ use yeban_model::{
 };
 
 /// 模型的每四分音符 tick 数（960 PPQ）。导入时把文件的 PPQ 换算到它。
-pub const MODEL_PPQ: u64 = 960;
+pub const MODEL_PPQ: u64 = yeban_model::PPQ;
 
 /// ⭐ `#342` / `#350`：今天**有落点**的十类 aux 事件（弯音自 ADR-0014 D2 起有落点；
 pub const STORABLE_KINDS: [MidiAuxEventKind; 10] = [

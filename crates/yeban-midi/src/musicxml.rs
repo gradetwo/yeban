@@ -7,8 +7,9 @@ use crate::midi::{
     ParsedNote,
 };
 
-/// 解析时使用的**默认力度**（无任何 `<dynamics>` / `<sound dynamics>` 时的初值）。
-pub const DEFAULT_VELOCITY: u8 = 80;
+/// 解析时使用的**默认力度**（无任何 `<dynamics>` / `<sound dynamics>` 时的初值；
+/// 与模型缺省力度 `yeban_model::music::DEFAULT_VELOCITY = 100` 是两回事，故带域前缀）。
+pub const MUSICXML_DEFAULT_VELOCITY: u8 = 80;
 
 /// 元素嵌套深度上限（超过 ⇒ [`MusicXmlError::DepthExceeded`]）。
 pub const MAX_DEPTH: usize = 256;
@@ -18,7 +19,7 @@ pub const MAX_DEPTH: usize = 256;
 pub struct MusicXmlNote {
     /// MIDI 音高 0..=127。
     pub key: u8,
-    /// MIDI 力度：随最近的 `<dynamics>` / `<sound dynamics>` 变化；默认 [`DEFAULT_VELOCITY`]。
+    /// MIDI 力度：随最近的 `<dynamics>` / `<sound dynamics>` 变化；默认 [`MUSICXML_DEFAULT_VELOCITY`]。
     pub velocity: u8,
     /// 起始绝对 tick（960 PPQ）。
     pub start_tick: u64,
@@ -898,7 +899,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
             beats: None,
             beat_type: None,
             in_dynamics: false,
-            current_velocity: DEFAULT_VELOCITY,
+            current_velocity: MUSICXML_DEFAULT_VELOCITY,
             ignored: BTreeMap::new(),
             unsupported: BTreeMap::new(),
             current_part_id: String::new(),
@@ -1049,7 +1050,7 @@ impl<'a, const COLLECT_REPORT: bool> Parser<'a, COLLECT_REPORT> {
                 self.cursor = 0;
                 self.last_note_start = 0;
                 self.in_dynamics = false;
-                self.current_velocity = DEFAULT_VELOCITY;
+                self.current_velocity = MUSICXML_DEFAULT_VELOCITY;
                 self.in_forward = false;
                 self.forward_duration = 0;
                 self.in_transpose = false;
@@ -1701,7 +1702,7 @@ fn dynamic_mark_velocity(name: &str) -> Option<u8> {
         "pp" => Some(40),
         "p" => Some(52),
         "mp" => Some(64),
-        "mf" => Some(DEFAULT_VELOCITY),
+        "mf" => Some(MUSICXML_DEFAULT_VELOCITY),
         "f" => Some(96),
         "ff" => Some(112),
         "fff" => Some(120),

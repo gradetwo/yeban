@@ -16,7 +16,7 @@ pub use yeban_dsp::song_overview::{
 /// `yeban-dsp` 总览类型的再导出：`yeban-mcp` 经本 crate 调用 dsp 的 HTML 渲染器
 pub use yeban_dsp::song_overview::{
     Anomaly, AnomalyType, BarSeries, BestMatch, NO_ENVELOPE, RepeatedPassage, RepetitionSummary,
-    SCHEMA_VERSION, SongMeta, SongOverview, StructuralSummary,
+    SONG_OVERVIEW_SCHEMA_VERSION, SongMeta, SongOverview, StructuralSummary,
 };
 /// 同上：小节级双键哈希与分轨增量缓存类型（follow-ons (b)，设计稿 §9.3）。
 pub use yeban_dsp::song_overview::{BarHashPair, ClashCacheStats, StemBandCache};

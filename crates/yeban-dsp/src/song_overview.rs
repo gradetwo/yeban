@@ -7,7 +7,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 /// 设计稿 schema 版本（§8.2；1.1 起加 `repetition` 与 `arrangement_repetition`；
-pub const SCHEMA_VERSION: &str = "1.2";
+pub const SONG_OVERVIEW_SCHEMA_VERSION: &str = "1.2";
 
 /// 8 频段边界（Hz），顺序为 Sub → Air（设计稿 §4.1）。
 pub const BAND_DEFINITIONS_HZ: [[f32; 2]; 8] = [
@@ -27,8 +27,9 @@ pub const STFT_WINDOW: usize = 4096;
 pub const STFT_HOP: usize = 2048;
 /// 粉红倾斜补偿斜率（dB/oct，设计稿 §4.3）。
 pub const TILT_DB_PER_OCTAVE: f32 = 4.5;
-/// 频段能量下限（dB）：该频段无可测能量时记此值。
-pub const BAND_DB_FLOOR: f32 = -120.0;
+/// 频段能量无读数哨兵（dB）：该频段无可测能量时记此值（与 app 显示下沿
+/// `BAND_DB_FLOOR = -36.0` 同名异义，故改名区分）。
+pub const BAND_DB_NO_READING: f32 = -120.0;
 /// 响度无读数哨兵（LUFS）：窗口未满、静音或无音频时记此值
 pub const NO_LOUDNESS_READING_LUFS: f32 = -70.0;
 
@@ -589,7 +590,7 @@ pub struct BarSeries {
     pub density_pitched_duty: Vec<f32>,
     /// 打击组 Onset 率（次/拍）。
     pub density_perc_onsets_per_beat: Vec<f32>,
-    /// 8 频段倾斜补偿后能量（dB，顺序 Sub → Air；无音频时全为 [`BAND_DB_FLOOR`]）。
+    /// 8 频段倾斜补偿后能量（dB，顺序 Sub → Air；无音频时全为 [`BAND_DB_NO_READING`]）。
     pub bands_tilted_db: Vec<[f32; 8]>,
 }
 
@@ -610,7 +611,7 @@ impl BarSeries {
 /// 整曲总览分析结果（设计稿 §8.2 的顶层形状）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct SongOverview {
-    /// Schema 版本（恒为 [`SCHEMA_VERSION`]）。
+    /// Schema 版本（恒为 [`SONG_OVERVIEW_SCHEMA_VERSION`]）。
     pub schema_version: &'static str,
     /// 歌曲元数据。
     pub song_meta: SongMeta,
@@ -989,10 +990,10 @@ fn band_energies_per_beat(
     total_beats: usize,
 ) -> Vec<[f32; 8]> {
     let Some(audio) = audio else {
-        return vec![[BAND_DB_FLOOR; 8]; total_beats];
+        return vec![[BAND_DB_NO_READING; 8]; total_beats];
     };
     if total_beats == 0 || audio.frames() < STFT_WINDOW {
-        return vec![[BAND_DB_FLOOR; 8]; total_beats];
+        return vec![[BAND_DB_NO_READING; 8]; total_beats];
     }
     let (half_window, window_power) = cached_hann_window();
     let bin_ranges = build_bin_ranges(f64::from(audio.sample_rate));
@@ -1085,7 +1086,7 @@ fn compute_stft_rows(
     window_power: f64,
     bin_ranges: &[(usize, usize); 8],
 ) -> Vec<[f32; 8]> {
-    let mut rows = vec![[BAND_DB_FLOOR; 8]; num_rows];
+    let mut rows = vec![[BAND_DB_NO_READING; 8]; num_rows];
     if num_rows == 0 || pending_batches.is_empty() {
         return rows;
     }
@@ -1233,9 +1234,9 @@ fn compute_stft_rows(
             let db = if mean_square > 0.0 {
                 10.0 * libm::log10(mean_square) + tilts[band]
             } else {
-                f64::from(BAND_DB_FLOOR)
+                f64::from(BAND_DB_NO_READING)
             };
-            row[band] = (db as f32).max(BAND_DB_FLOOR);
+            row[band] = (db as f32).max(BAND_DB_NO_READING);
         }
     }
     rows
@@ -1250,7 +1251,7 @@ fn band_energies_all_beats_prepared(
     frame_beat: &[usize],
 ) -> Vec<[f32; 8]> {
     if total_beats == 0 || audio.frames() < STFT_WINDOW {
-        return vec![[BAND_DB_FLOOR; 8]; total_beats];
+        return vec![[BAND_DB_NO_READING; 8]; total_beats];
     }
     let pending_batches: Vec<(usize, usize)> = frame_beat
         .iter()
@@ -1276,7 +1277,7 @@ fn band_energies_for_beats_prepared(
     frame_beat: &[usize],
 ) -> Vec<[f32; 8]> {
     if beats.is_empty() || audio.frames() < STFT_WINDOW {
-        return vec![[BAND_DB_FLOOR; 8]; beats.len()];
+        return vec![[BAND_DB_NO_READING; 8]; beats.len()];
     }
     let max_beat = beats.iter().copied().max().unwrap_or(0);
     let mut beat_to_row = vec![usize::MAX; max_beat.saturating_add(1)];
@@ -1593,7 +1594,7 @@ fn repetition_feature_row(series: &BarSeries, index: usize) -> [f32; 14] {
         DENSITY_ONSETS_PER_BEAT_ANCHOR,
     );
     for band in 0..8 {
-        row[6 + band] = anchored(series.bands_tilted_db[index][band], BAND_DB_FLOOR, 0.0);
+        row[6 + band] = anchored(series.bands_tilted_db[index][band], BAND_DB_NO_READING, 0.0);
     }
     row
 }
@@ -1871,7 +1872,7 @@ pub fn detect_frequency_clash_cached(
                 .get(index)
                 .copied()
                 .unwrap_or_else(|| stem_sample_fingerprint(&stem.audio));
-            let mut rows = vec![[BAND_DB_FLOOR; 8]; total_beats];
+            let mut rows = vec![[BAND_DB_NO_READING; 8]; total_beats];
             let mut missed_bars: Vec<(u32, u64, usize, usize)> = Vec::new();
             let mut missed_beats: Vec<usize> = Vec::new();
             for bar in 0..total_bars {
@@ -2521,7 +2522,7 @@ fn analyze_impl(
             bar_vel_sum[bar] / bar_vel_count[bar] as f32
         };
         let bands = if bar_beats == 0 {
-            [BAND_DB_FLOOR; 8]
+            [BAND_DB_NO_READING; 8]
         } else {
             let mut acc = [0.0f32; 8];
             for beat_bands in &bands_per_beat[bar_start_beat..bar_end_beat] {
@@ -2628,7 +2629,7 @@ fn analyze_impl(
     }
 
     let overview = SongOverview {
-        schema_version: SCHEMA_VERSION,
+        schema_version: SONG_OVERVIEW_SCHEMA_VERSION,
         song_meta: SongMeta {
             total_bars: total_bars as u32,
             duration_sec,

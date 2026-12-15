@@ -57,7 +57,7 @@ pub fn ticks_from_gap_us(gap_us: u64, tempo: &yeban_model::time_math::TempoMap) 
 }
 
 /// ⭐ `--midi-in` 的**默认**采集时长（秒）。
-pub const DEFAULT_SECONDS: f32 = 3.0;
+pub const MIDI_IN_DEFAULT_SECONDS: f32 = 3.0;
 
 /// ⭐ 采集时长的上限（秒）—— ⭐ 防止误敲一个巨大的数让命令**永不退出**。
 pub const MAX_SECONDS: f32 = 600.0;

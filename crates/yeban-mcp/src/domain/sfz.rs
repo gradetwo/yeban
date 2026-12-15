@@ -40,7 +40,7 @@ pub const DEFAULT_SAMPLE_RATE: u32 = 48_000;
 pub const DEFAULT_TONE_HZ: f32 = 440.0;
 
 /// 样本来源的**如实**文案（⛔ 不是采样文件名）。
-pub const SAMPLE_SOURCE: &str = "in-memory-sine";
+pub const SAMPLE_SOURCE: &str = yeban_sfz::IN_MEMORY_SINE_SOURCE;
 
 /// 正弦回退的**适用范围**文案（报告缺口 `G4`）。
 pub const SINE_FALLBACK_SCOPE: &str =

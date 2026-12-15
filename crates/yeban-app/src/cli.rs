@@ -1329,7 +1329,7 @@ pub struct Options {
     pub sampler_track: Vec<String>,
     /// `--midi-in <端口>`：⭐ **打开一个物理 MIDI 输入端口并采集**（⭐ 本仓第一条
     pub midi_in: Option<String>,
-    /// `--midi-in-seconds <n>`：`--midi-in` 的采集时长（秒；默认 [`crate::midi_in::DEFAULT_SECONDS`]）。
+    /// `--midi-in-seconds <n>`：`--midi-in` 的采集时长（秒；默认 [`crate::midi_in::MIDI_IN_DEFAULT_SECONDS`]）。
     pub midi_in_seconds: Option<f32>,
     /// `--midi-in-write-notes`：⭐ 把这次采到的音符**写进工程**（谱面有反应）。
     pub midi_in_write_notes: bool,
@@ -5608,7 +5608,7 @@ pub fn run_batch(options: &Options) -> Result<Vec<String>, CliError> {
     if let Some(wanted) = options.midi_in.as_ref() {
         let seconds = options
             .midi_in_seconds
-            .unwrap_or(crate::midi_in::DEFAULT_SECONDS);
+            .unwrap_or(crate::midi_in::MIDI_IN_DEFAULT_SECONDS);
         let captured = crate::midi_in::capture_messages(wanted, seconds)
             .map_err(|source| CliError::MidiIn { source })?;
         lines.push(captured.report().summary());

@@ -9,7 +9,7 @@ use crate::security::Channel;
 use crate::tools::{ErrorCode, ParamSpec, TOOLS, ToolSpec};
 
 /// 默认样本目录名（相对工作区 `target/`）。
-pub const SAMPLES_DIR_NAME: &str = "schema-samples";
+pub const SAMPLES_DIR_NAME: &str = yeban_model::samples::SAMPLES_DIR_NAME;
 
 /// 文件名前缀（决定用哪份 schema）。
 pub const FILE_PREFIX: &str = "mcp-tools";

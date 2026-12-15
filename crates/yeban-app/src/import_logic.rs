@@ -10,8 +10,8 @@ use yeban_model::ids::{AssetHash, EntityId};
 use yeban_model::music::MidiNote;
 use yeban_model::project::{
     AssetMetadata, ClipContent, ClipPlacement, ClipPoolEntry, DEFAULT_RNG_SEED,
-    DEFAULT_WRITER_VERSION, LoopConfig, MIN_READER_VERSION, MediaKind, ProjectAudioConfig,
-    ProjectMetadata, RoutingEdge, RoutingGraph, RoutingKind, SCHEMA_VERSION, SampleRate,
+    DEFAULT_WRITER_VERSION, LoopConfig, MIN_READER_VERSION, MediaKind, PROJECT_SCHEMA_VERSION,
+    ProjectAudioConfig, ProjectMetadata, RoutingEdge, RoutingGraph, RoutingKind, SampleRate,
     TimeSignature, TrackKind, TrackV3, TransportConfig, YebanProjectV1,
 };
 use yeban_model::time_math::{FrameToTickRounding, TempoMap};
@@ -854,7 +854,7 @@ fn build_project(
     }
 
     let project = YebanProjectV1 {
-        schema_version: SCHEMA_VERSION,
+        schema_version: PROJECT_SCHEMA_VERSION,
         min_reader_version: MIN_READER_VERSION,
         writer_version: DEFAULT_WRITER_VERSION.to_owned(),
         id: project_id,

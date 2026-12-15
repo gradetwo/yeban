@@ -22,6 +22,10 @@ pub mod sample_roots;
 pub mod velocity;
 pub mod voice_pool;
 
+/// 内存正弦回退样本来源的统一文案（440 Hz 探测/回退音）：app 与 mcp 的
+/// 报告行共用，单点登记在此，两侧别名，不各写一份。
+pub const IN_MEMORY_SINE_SOURCE: &str = "in-memory-sine(440Hz)";
+
 pub use control::{
     MAX_CC_DEFAULT_INDEX, MAX_CC_DEFAULT_VALUE, parse_set_cc_name, parse_set_hdcc_name,
 };

@@ -26,7 +26,7 @@ pub use super::lock::{
 };
 
 /// 临时文件名的前缀字符（隐藏文件，且带 `.tmp-` 标记）。
-pub const TEMP_INFIX: &str = ".tmp-";
+pub const TEMP_INFIX: &str = yeban_model::container::TEMP_INFIX;
 
 /// 残留临时文件**变陈旧**的年龄门槛（T-FIX-495）。
 const STALE_TEMP_MAX_AGE: Duration = Duration::from_secs(3600);
@@ -102,7 +102,7 @@ pub(crate) fn missing_audio_assets_fault(missing: &BTreeSet<AssetHash>) -> Fault
 }
 
 /// `yeban_open_project` / `yeban_save_project` 响应里 `format` 的**唯一**取值。
-pub const DOCUMENT_FORMAT: &str = "yeban-container";
+pub const DOCUMENT_FORMAT: &str = yeban_model::container::DOCUMENT_FORMAT;
 
 /// 一次加载的完整结果（工程 + 容器里另外两类条目）。
 #[derive(Debug, Clone)]

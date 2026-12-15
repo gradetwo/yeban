@@ -7381,7 +7381,7 @@ impl Default for ModulePaths {
             record_wav: std::path::PathBuf::from("ui-record.wav"),
             record_seconds: 8.0,
             midi_in_port: "0".to_owned(),
-            midi_in_seconds: crate::midi_in::DEFAULT_SECONDS,
+            midi_in_seconds: crate::midi_in::MIDI_IN_DEFAULT_SECONDS,
         }
     }
 }
