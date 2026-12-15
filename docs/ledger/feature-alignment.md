@@ -1,4 +1,4 @@
-# 四方对齐矩阵（系统 / GUI / MCP / TUI，107 行）
+# 四方对齐矩阵（系统 / GUI / MCP / TUI，108 行）
 
 > **一句话定位**：这份文件回答**唯一**一个问题 ——
 > **"某个功能在系统侧实现了没有、在 GUI 侧暴露了没有、在 MCP 侧暴露了没有、在 TUI 侧暴露了没有，四者错位在哪、为什么、谁来补、什么时候补"**。
@@ -34,13 +34,13 @@
 - 系统+GUI+MCP（TUI无）：43 行
 - 系统+GUI+TUI（MCP无）：6 行
 - 系统+MCP+TUI（GUI无）：3 行
-- 系统+GUI（MCP、TUI无）：3 行
+- 系统+GUI（MCP、TUI无）：4 行
 - 系统+MCP（GUI、TUI无）：13 行
 - 系统+TUI（GUI、MCP无）：0 行
 - 仅系统：12 行
 - 仅计划（系统也未实现）：2 行
 - 前端独有（系统没有）：1 行
-- **合计：107 行**
+- **合计：108 行**
 
 > ⚠ 只改表格不改这一节 ⇒ `check_feature_alignment.py` 立刻变红（第 4 条判据）。数字要么能被命令复核，要么别写。
 
@@ -195,6 +195,7 @@
 | 截图（Tier-1 软件光栅化）与动态区域遮罩 | 已实现｜`crates/yeban-ui-test-port/src/render.rs:6,10`（自研 `Platform` → `MinimalSoftwareWindow` → `SoftwareRenderer`，明文禁 `i-slint-backend-testing` 出图）；`src/mask.rs`（`apply_masks` / `mask_is_effective` / `mask_rects_from_tree`）；`MUST-GATE-015` | 有｜真实窗口实例 `crates/yeban-app/src/live_surface.rs`；动态区标记在 `crates/yeban-app/src/elements.rs` | 有｜`ui/screenshot`（`maskDynamic`/`maxBytes`）、`ui/dynamic_regions`（无参数） | 无｜无截图 | 原因：TUI 前端未完整暴露该能力（见 TUI 列 无）；计划：纳入四方对齐 backlog，TUI 改造切片补齐；状态：PENDING |
 | 强制执行保存 与 重载音频引擎（两条 UI 控制面管理动作） | 已实现｜保存 `crates/yeban-app/src/save.rs:356`（`write_file_atomically`）；重载 `crates/yeban-app/src/engine_host.rs:1061`（`reload`；2026-10-08 就地更正：旧记 `:498`，行号已漂移）+ `crates/yeban-engine/src/device.rs` | 有｜`ui/force_save`（无参数，`Scope::AppSave`）、`ui/reload_engine`（无参数，`Scope::AppReloadEngine`） | 部分｜`yeban_save_project`（`force`）覆盖"强制保存"；**引擎重载没有领域工具** | 有｜`ui/force_save` → `:w!`（`crates/yeban-tui/src/app.rs:2063` `force_save`：无路径**响亮报错**，有路径真的走 `save_to` 原子落盘）；`ui/reload_engine` → `:reload` / `:reload-engine`（`crates/yeban-tui/src/app.rs:2078` `reload_engine`：落点 `EngineHost::reload`，采纳新电平消费端、停住走带、回执带代数/revision/轨数/发布帧数/容量丢弃）。判据 `force_save_requires_a_real_path_and_really_writes`、`reload_engine_rebuilds_and_reports_readings`。⚠ 差异：GUI 的两个按钮是零参数控制面动作，TUI 以命令行动词表达（语义一致）——2026-11-22 就地更正 | 原因：引擎重载不属 `MCP-TOOL-001..010` 的枚举；计划：**需要人类裁决**是否扩工具集（`docs/ledger/app-mixer-notes.md` §6 needs-2 与 #7）；状态：人类决策中 ⚠ **2026-10-22 就地更正（行号）**：旧记 `engine_host.rs:496` 已漂移 ⇒ `pub fn reload(` 现位于第 **1061** 行。 |
 | 轨道高度（每轨基准 + 全局乘子 + 纵向拖拽；`ADR-0004` S1） | 已实现｜投影的**唯一**夹紧点 `crates/yeban-app/src/bridge.rs:1152`（`effective_track_height_px` = `clamp(base × percent / 100, MIN, MAX)`）+ 视图态 `crates/yeban-app/src/host/mod.rs:926`（`set_track_height_override`，**唯一** setter）+ 行几何子集注入 `crates/yeban-app/src/host/mod.rs:854`（`apply_row_geometry`）+ 乘子 `crates/yeban-app/src/host/mod.rs:1115`（`dragged_track_base_px`）；零 schema（视图态，重启即失） | 有｜轨道头 `crates/yeban-app/ui/arrangement.slint:661` 起的 `track-height-grab` / `-drag` / `-release` 三条回调（⚠ 2026-12-08 就地更正：编曲视图已从死文件 `workspace/arrangement_view.slint` 搬进活视图 `arrangement.slint`，三回调现位于 `:661`/`:663`/`:665`） → `crates/yeban-app/src/host/mod.rs:1209`（`wire_track_height_drag`）：按住上下拖 = 改这一轨的高度，松开 / 指针离开窗口（上游 `PointerEventKind.cancel`）/ `Escape`（`Action::Cancel` → `end_track_height_drag`）三条收尾路径都清零手势状态 | 有｜`ui/set_track_height`（`elementId` = `track-{i}-header` / `heightPx`（`0` = 取消覆盖）/ `dryRun`；`Scope::UiInject` + `Operation::SetTrackHeight`，`crates/yeban-ui-mcp/src/methods.rs:553`） | 部分｜每轨基准 + 全局乘子两个旋钮都在：视图态直接用 `bridge::TrackHeightLayout`（`crates/yeban-tui/src/app.rs:1420` `set_track_height_px`、`:1388` `track_rows`），夹紧仍只有 `effective_track_height_px` 一处（判据 `track_height_reuses_the_single_clamp` 把基准 1000 px 打到 `MAX_TRACK_HEIGHT_PX`）；键位 `Alt+Shift+↑/↓`（±16 px）与 `{`/`}`（全局 ±10%），命令 `:height <px\\|0>` / `:height% <n>`。⚠ 差异：像素→终端行只做向上取整（56 px = 1 行），不新增边界；无鼠标拖拽——2026-11-22 就地更正 | 原因：TUI 终端无鼠标纵向拖拽（终端行高离散），两旋钮本身已接；计划：拖拽不在终端表达能力内，取值改为键位与命令（有意取舍）；状态：四方齐全（除拖拽） |
+| 播放头滚动跟随（经典 Catch / Scroll in Play） | 已实现｜策略 `ArrangementFollow` + `follow_scroll` / `follow_scroll_centered`（`crates/yeban-app/src/host/devices_transport.rs`）；模式持久化为 `scroll_in_play` 设置项（`crates/yeban-app/src/settings.rs`，缺省 `false` = 经典 Catch） | 有｜「走带」菜单滚动跟随项（`crates/yeban-app/ui/app.slint`，`command-execute("toggle-scroll-in-play")`，标题显示当前模式）+ 命令面板「滚动跟随开关」（`crates/yeban-app/ui/modals.slint` 命令表，无快捷键）；命令分支 `host/aether_help.rs`（切换 + `save_scroll_in_play_async` + toast），启动恢复 `host/tracks_mixer.rs` | 无｜MCP 无滚动跟随面（`scroll_in_play` 在 `crates/yeban-mcp/` 零命中） | 无｜TUI 无滚动跟随面（`scroll_in_play` 在 `crates/yeban-tui/` 零命中） | 原因：纯 GUI 视图策略，不碰工程与引擎，MCP/TUI 无视图滚动语义；计划：无；状态：有意不做（跟随仅编曲区，钢琴卷帘不跟随滚动） |
 
 ## 13. 分组 K —— 无障碍与视觉回归
 

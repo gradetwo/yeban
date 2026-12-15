@@ -245,13 +245,13 @@
 
 「播放头在哪」与「视图怎么跟着滚」是两层，必须分开看：
 
-- **引擎位置读数（唯一事实源）**：引擎以音频时钟推进，向 UI 发布 `TransportReading::position_ticks`（`host.rs` 采样注释的口径：RT→UI 镜面 = 音频时钟）。播放头竖线、自动化求值时点（`host.rs` 的 `ProductionLoop::automation_cursor`，注释"上一次把自动化泳道标签对齐到的求值 tick"）、`playhead_follows_transport` / `automation_labels_follow_playhead` 两条判据（`crates/yeban-app/tests/` 下同名判据文件）读的都是这个读数。停止/暂停不改它（`Stop` 是暂停语义，`host.rs` 的 `HeadCommand::Stop` 注释：位置保留）。
-- **视图滚动策略（纯策略层，不碰工程与引擎）**：`ArrangementFollow`（`host.rs`）是一个三字段状态机 —— `engaged`（是否挂上）、`written`（上一次自己写下的偏移，用来识别"用户手动滚过"）、`was_playing`（认播放上升沿用）；外加 `centered`（模式位，`ArrangementFollow::centered`）。策略只有两条纯函数：
-  - `follow_scroll`（`host.rs`）= 经典 Catch：视图不动，播放头越过右缘才整页翻，落在左缘（提前量取左缘，`follow_scroll` 上方的注释记录了 T-FIX-110 的裁决）；
-  - `follow_scroll_centered`（`host.rs`）= Scroll in Play：播放头钉在可见区中央，新偏移 = 播放头 − 半可视宽，夹到 ≥0；只在偏移真需要变化（差值 > `host.rs` 的 `FOLLOW_SCROLL_EPSILON = 0.5`）时才 `Some`，避免每跳重写属性（`tests/perf_draw_budget.rs`）。
-- **挂/脱语义**：停止/暂停视图不动；偏移不等于 `written`（容差 0.5 像素）即判用户手动滚开 ⇒ `engaged=false`，直到下次播放上升沿才恢复（`ArrangementFollow::observe`，`host.rs`）。容差存在的理由是 `length` 是 `f32`：自己写回再读出的值必须能对上，否则每一跳都把自己判成"用户滚过"而永久脱开。
-- **模式选择与持久化**：`scroll_in_play` 是设置项（`settings.rs` 的 `scroll_in_play` 字段，写入 `settings::save_scroll_in_play`），装配时 `host.rs` 恢复（`ui.set_scroll_in_play(stored.scroll_in_play)`）、每跳按开关选函数（`follow_scroll` / `follow_scroll_centered`）。切换命令 `transport-scroll-in-play` / `toggle-scroll-in-play` 在 `host.rs` 的同名命令分支（切换 + 保存 + toast）。
-- **已知边界（如实登记）**：该切换命令在活尖端**没有界面调用者**（全仓 grep 只有 `host.rs` 的该命令分支一处），`app.slint` 的 `scroll-in-play` 属性只有属性、无控件；因此当前版本只能靠设置项选模式，界面入口缺失属实现缺口，不是文档可绕过的点。九语手册 ch03 已按此口径写"界面尚未提供开关"，不在文档里编造位置。
+- **引擎位置读数（唯一事实源）**：引擎以音频时钟推进，向 UI 发布 `TransportReading::position_ticks`（`host/devices_transport.rs` 采样注释的口径：RT→UI 镜面 = 音频时钟）。播放头竖线、自动化求值时点（`host/devices_transport.rs` 的 `ProductionLoop::automation_cursor`，注释"上一次把自动化泳道标签对齐到的求值 tick"）、`playhead_follows_transport` / `automation_labels_follow_playhead` 两条判据（`crates/yeban-app/tests/` 下同名判据文件）读的都是这个读数。停止/暂停不改它（`Stop` 是暂停语义，`host/devices_transport.rs` 的 `HeadCommand::Stop` 注释：位置保留）。
+- **视图滚动策略（纯策略层，不碰工程与引擎）**：`ArrangementFollow`（`host/devices_transport.rs`）是一个三字段状态机 —— `engaged`（是否挂上）、`written`（上一次自己写下的偏移，用来识别"用户手动滚过"）、`was_playing`（认播放上升沿用）；外加 `centered`（模式位，`ArrangementFollow::centered`）。策略只有两条纯函数：
+  - `follow_scroll`（`host/devices_transport.rs`）= 经典 Catch：视图不动，播放头越过右缘才整页翻，落在左缘（提前量取左缘，`follow_scroll` 上方的注释记录了 T-FIX-110 的裁决）；
+  - `follow_scroll_centered`（`host/devices_transport.rs`）= Scroll in Play：播放头钉在可见区中央，新偏移 = 播放头 − 半可视宽，夹到 ≥0；只在偏移真需要变化（差值 > `host/devices_transport.rs` 的 `FOLLOW_SCROLL_EPSILON = 0.5`）时才 `Some`，避免每跳重写属性（`tests/perf_draw_budget.rs`）。
+- **挂/脱语义**：停止/暂停视图不动；偏移不等于 `written`（容差 0.5 像素）即判用户手动滚开 ⇒ `engaged=false`，直到下次播放上升沿才恢复（`ArrangementFollow::observe`，`host/devices_transport.rs`）。容差存在的理由是 `length` 是 `f32`：自己写回再读出的值必须能对上，否则每一跳都把自己判成"用户滚过"而永久脱开。
+- **模式选择与持久化**：`scroll_in_play` 是设置项（`settings.rs` 的 `scroll_in_play` 字段，缺省 `false` = 经典 Catch，写入 `settings::save_scroll_in_play_async`），装配时 `host/tracks_mixer.rs` 恢复（`ui.set_scroll_in_play(stored.scroll_in_play)`）、每跳按开关选函数（`follow_scroll` / `follow_scroll_centered`）。切换命令 `transport-scroll-in-play` / `toggle-scroll-in-play` 在 `host/aether_help.rs` 的同名命令分支（切换 + 保存 + toast）。
+- **界面入口（与代码/手册一致）**：切换命令有两个界面调用者 —— 「走带」菜单的滚动跟随项（`ui/app.slint` 中标题随 `scroll-in-play` 显示当前模式的 `MenuItem`，`command-execute("toggle-scroll-in-play")`）与命令面板的「滚动跟随开关」条目（`ui/modals.slint` 命令表 `toggle-scroll-in-play`，`shortcut` 为空、无快捷键）；九语手册 ch03 已登记这两个开关位置。跟随只作用于编曲区，钢琴卷帘不跟随滚动；MCP / TUI 无此面。
 
 ---
 

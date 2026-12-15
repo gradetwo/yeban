@@ -4123,6 +4123,42 @@ pub(super) const RECORD_REENTRY_STDERR: &str =
 pub(super) const RECORD_STOP_REENTRY_STDERR: &str =
     "[yeban-app] 忽略 stop：录音器正被同一线程借用（重入）⇒ 走带继续停止，但本次 take 未结束";
 
+/// ⭐ **T-FIX-2019869**：录音键被残留态拦下时给用户看的**响亮**文案（⛔ 不静默）。
+///
+/// `still_starting`：上一次起录的「正在启动录音…」还没落地（16 ms 单帧延迟内二次按键）；
+/// 否则是录音器正被同一线程借用。两句话都点明「本次按键无效」与「再按一次的时机」，
+/// 避免 Windows nightly 上「第二次按录音毫无反应」的静默体验。
+#[must_use]
+pub(super) fn record_key_blocked_text(still_starting: bool) -> String {
+    let lang = crate::host::current_language();
+    let text = if still_starting {
+        crate::l9!(lang;
+            "录音正在启动中，本次按键无效；请等起录落地后再按一次";
+            "Recording is still starting, so this key press did nothing; press again once it settles";
+            "L'enregistrement démarre encore : cette pression n'a rien fait ; appuyez de nouveau une fois le démarrage terminé";
+            "La grabación aún se está iniciando: esta pulsación no hizo nada; pulse otra vez cuando termine el arranque";
+            "A gravação ainda está iniciando: esta tecla não fez nada; pressione de novo quando o início terminar";
+            "録音の開始処理中です。今回のキー操作は無効でした。開始が終わってからもう一度押してください";
+            "녹음 시작 중입니다. 이번 키 입력은 무효였습니다. 시작이 끝난 뒤 다시 눌러 주세요";
+            "Запись ещё запускается: это нажатие ничего не сделало. Нажмите ещё раз после завершения запуска";
+            "Die Aufnahme startet noch; dieser Tastendruck blieb wirkungslos — bitte erneut drücken, sobald der Start abgeschlossen ist"
+        )
+    } else {
+        crate::l9!(lang;
+            "录音器正被占用，本次录音键无效；请等当前操作结束后再按一次";
+            "The recorder is busy, so this recording key press did nothing; press again once the current operation finishes";
+            "L'enregistreur est occupé : cette touche d'enregistrement n'a rien fait ; appuyez de nouveau une fois l'opération en cours terminée";
+            "El grabador está ocupado: esta tecla de grabación no hizo nada; pulse otra vez al terminar la operación actual";
+            "O gravador está ocupado: esta tecla de gravação não fez nada; pressione de novo quando a operação atual terminar";
+            "レコーダーが使用中です。今回の録音キーは無効でした。現在の操作が終わってからもう一度押してください";
+            "레코더가 사용 중입니다. 이번 녹음 키는 무효였습니다. 현재 작업이 끝난 뒤 다시 눌러 주세요";
+            "Рекордер занят: это нажатие клавиши записи ничего не сделало. Нажмите ещё раз после завершения текущей операции";
+            "Der Rekorder ist belegt; dieser Aufnahmetastendruck blieb wirkungslos — bitte nach der laufenden Operation erneut drücken"
+        )
+    };
+    text.to_owned()
+}
+
 /// ⭐ **预备拍长度（帧）的唯一取数口径**（`D-UI-23`）。
 #[must_use]
 pub fn record_count_in(
@@ -5004,17 +5040,27 @@ impl RecordControl {
         }
     }
 
+    /// T-FIX-2019869：把「录音键被拦下」的理由同步到状态行与浮层提示（⛔ 不静默）。
+    fn report_record_key_blocked(&self, still_starting: bool) {
+        let Some(ui) = self.ui.upgrade() else {
+            return;
+        };
+        crate::host::report_notice(&ui, &record_key_blocked_text(still_starting), true);
+    }
+
     /// 录音键：在录 ⇒ 停录落地；没在录 ⇒ 先同步亮“正在启动录音…”并禁用
     /// 按钮，延一帧再真正起录（T-FIX-2016001：设备打开约 256 ms 阻塞
     /// UI 线程，若同帧起录，中间态根本画不出来）。
     pub(super) fn toggle(&self) {
         if self.record_starting.get() {
+            self.report_record_key_blocked(true);
             return;
         }
         let recording = match self.recorder.try_borrow() {
             Ok(recorder) => recorder.is_recording(),
             Err(_) => {
                 eprintln!("{RECORD_REENTRY_STDERR}");
+                self.report_record_key_blocked(false);
                 return;
             }
         };
@@ -5049,6 +5095,7 @@ impl RecordControl {
                 Err(_) => {
                     eprintln!("{RECORD_REENTRY_STDERR}");
                     self.clear_record_starting();
+                    self.report_record_key_blocked(false);
                     return;
                 }
             };
@@ -8788,5 +8835,37 @@ mod endpoint_watch_tests {
             .map(|failures| device_watch_backoff(failures).as_secs())
             .collect();
         assert_eq!(steps, vec![1, 2, 4, 8, 16, 30, 30]);
+    }
+}
+
+#[cfg(test)]
+mod record_key_blocked_tests {
+    use super::record_key_blocked_text;
+
+    /// T-FIX-2019869 红对照：文案被清空或两态合并时必红。
+    ///
+    /// 守三件事：两种拦截理由各自给出非空文案；两态文案可区分（用户能看出是
+    /// 「还在启动」还是「录音器被占用」）；文案点明「本次按键无效」，不是普通提示。
+    #[test]
+    fn blocked_record_key_reports_two_distinct_loud_texts() {
+        let starting = record_key_blocked_text(true);
+        let busy = record_key_blocked_text(false);
+        assert!(!starting.trim().is_empty(), "起录中途拦截必须有文案");
+        assert!(!busy.trim().is_empty(), "录音器占用拦截必须有文案");
+        assert_ne!(starting, busy, "两种拦截理由不能共用一句话");
+        for text in [&starting, &busy] {
+            assert!(
+                text.contains("无效")
+                    || text.contains("did nothing")
+                    || text.contains("無効")
+                    || text.contains("무효")
+                    || text.contains("ничего не сделало")
+                    || text.contains("wirkungslos")
+                    || text.contains("n'a rien fait")
+                    || text.contains("no hizo nada")
+                    || text.contains("não fez nada"),
+                "文案必须说明本次按键无效：{text}"
+            );
+        }
     }
 }

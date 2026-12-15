@@ -1832,7 +1832,7 @@ export component MainWindow inherits Window {
             MenuSeparator {}
             MenuItem { title: @tr("循环播放开关 (C)"); activated => { root.command-execute("transport-loop"); } }
             MenuItem { title: @tr("跳转到循环起点"); activated => { root.command-execute("transport-jump-to-loop-start"); } }
-            MenuItem { title: @tr("节拍器开关 ({0}+Alt+N)", ShortcutText.modifier); activated => { root.command-execute("transport-metronome"); } }
+            MenuItem { title: root.metronome-on ? @tr("节拍器开关：开 ({0}+Alt+N)", ShortcutText.modifier) : @tr("节拍器开关：关 ({0}+Alt+N)", ShortcutText.modifier); activated => { root.command-execute("transport-metronome"); } }
             MenuItem { title: root.count-in-bars <= 0 ? @tr("预备拍：关 ({0}+Alt+D)", ShortcutText.modifier) : root.count-in-bars == 1 ? @tr("预备拍：1 小节 ({0}+Alt+D)", ShortcutText.modifier) : @tr("预备拍：2 小节 ({0}+Alt+D)", ShortcutText.modifier); activated => { root.command-execute("transport-count-in"); } }
             MenuItem { title: root.input-monitor-enabled ? @tr("输入监听开关：开") : @tr("输入监听开关：关"); activated => { root.command-execute("transport-input-monitor"); } }
             MenuItem { title: root.scroll-in-play ? @tr("滚动跟随：Scroll in Play（播放头居中）") : @tr("滚动跟随：经典 Catch（播放头贴左缘）"); activated => { root.command-execute("toggle-scroll-in-play"); } }

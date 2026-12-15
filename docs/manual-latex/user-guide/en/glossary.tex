@@ -30,6 +30,7 @@
   \item[snap] Snapping a move or drop point to the nearest grid line; off means free movement. 吸附.
   \item[step editing] Entering notes one fixed step at a time. 步进编辑.
   \item[playhead] The time cursor marking the current playback/edit position. 播放头.
+  \item[playhead follow] The arrangement view scrolling with the playhead during playback: Classic Catch (default, page flip at the right edge) and Scroll in Play (centred playhead), toggled from the Transport menu or the command palette, with no shortcut; arrangement only, the piano roll does not follow. Not the split-at-playhead command (Cmd/Ctrl+T). 播放头跟随.
   \item[playback marker] A location point on the timeline, added, jumped to, renamed and deleted from the right of the transport bar and saved with the project; distinct from section markers and punch points. 播放标记.
   \item[transport bar] The top bar with play/pause, stop, return to start, cycle, metronome and tempo controls. 走带栏.
   \item[punch-in / punch-out] The punch range on the transport bar: recording starts at the punch-in point and stops at the punch-out point; The model field is \texttt{punch\_in\_tick} (an \texttt{Option}; the key is omitted when unset); the GUI side uses -1 for unset. 打点入 / 打点出.
@@ -147,6 +148,7 @@
   \item[Standard MIDI File (SMF)] The common MIDI interchange format; file $\to$ export MIDI file writes the current project as an SMF. 标准 MIDI 文件.
   \item[MusicXML import] The import path that reads notes from a MusicXML score into the project (file $\to$ import MusicXML). MusicXML 导入.
   \item[keyboard shortcuts] The key table in chapter 9; on macOS F1--F10 are system keys by default and need Fn to trigger the bindings listed here. 快捷键.
+  \item[split at playhead] The command that splits the selected clip at the playhead, shortcut Cmd/Ctrl+T; not the scroll-following entry. 在播放头处切分.
   \item[MCP tool surface] The MCP entry point for AI agents; it operates the same project as the desktop GUI, the terminal TUI and the CLI. MCP 工具面.
   \item[troubleshooting] The chapter that locates problems through the signal chain, the logs and the export receipts. 故障排查.
   \item[diagnostic bundle] A packaged set of logs and configuration for support; not the same thing as export diagnostics. 诊断包.

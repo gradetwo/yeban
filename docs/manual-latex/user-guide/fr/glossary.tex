@@ -30,6 +30,7 @@
   \item[accrochage] L'alignement d'un déplacement ou d'un point de chute sur la ligne de grille la plus proche ; coupé, le déplacement est libre. Dans le piano roll, on parle d'« aimantation ». 吸附。
   \item[édition par pas] La saisie des notes une par une, à pas fixe. 步进编辑。
   \item[tête de lecture] Le curseur temporel qui indique la position actuelle de lecture ou d'édition. 播放头。
+  \item[suivi de la tête de lecture (playhead follow)] Le défilement de la vue d'arrangement avec la tête de lecture pendant la lecture : Catch classique (par défaut, saut de page au bord droit) et Scroll in Play (tête centrée), basculable depuis le menu Transport ou la palette de commandes, sans raccourci ; arrangement seulement, le piano roll ne suit pas. À ne pas confondre avec la découpe à la tête de lecture (Cmd/Ctrl+T). 播放头跟随。
   \item[marqueur de lecture] Un point de position sur la ligne temporelle, ajouté, atteint, renommé et supprimé depuis la droite de la barre de transport et enregistré avec le projet ; distinct des marqueurs de section et des points de punch. 播放标记。
   \item[barre de transport] La barre supérieure avec les contrôles de lecture/pause, d'arrêt, de retour au début, de boucle, de métronome et de tempo. 走带栏。
   \item[boucle] La lecture répétée d'une plage donnée ; touche C. 循环。
@@ -154,6 +155,7 @@
   \item[fichier MIDI standard (SMF)] Format d'échange MIDI courant ; « fichier $\to$ exporter un fichier MIDI » écrit le projet courant en SMF. 标准 MIDI 文件.
   \item[import MusicXML] Chemin d'import qui lit les notes d'une partition MusicXML dans le projet (« fichier $\to$ importer MusicXML »). MusicXML 导入.
   \item[raccourcis clavier] Table des touches du chapitre 9 ; sous macOS, F1--F10 sont des touches système par défaut et demandent Fn pour déclencher les liaisons listées. 快捷键.
+  \item[découper à la tête de lecture (split at playhead)] Commande qui découpe le clip sélectionné à la tête de lecture, raccourci Cmd/Ctrl+T ; ce n'est pas le suivi de la tête de lecture (défilement). 在播放头处切分。
   \item[zoom de la timeline] Changement d'échelle horizontale de la timeline ; Z ajuste la sélection à la fenêtre et Shift+Z montre la chanson entière. 时间轴缩放.
   \item[serveur MCP] Point d'entrée MCP destiné aux agents IA ; il pilote le même projet que l'interface graphique, le TUI et la CLI. MCP 服务.
   \item[rapport de diagnostic] Relevé produit par un export ou une commande : nombres de trames, crête vraie, sonie mesurée et chemins écrits. 诊断报告.
