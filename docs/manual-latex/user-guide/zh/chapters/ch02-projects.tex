@@ -351,7 +351,7 @@ TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|stat
 
 工程采样率只在新建时定；设备采样率是另一回事，在设置 $\to$ 音频...里改，缺省跟随工程（见「故障排查」里设备率与实时转换那一段）。
 
-\subsection{拍号变化（time signature map）与总览边界}
+\subsection{拍号映射（time signature map）与总览边界}
 
 工程在 tick 0 用顶层拍号，tick $>0$ 的 \texttt{time\_signature\_map} 点从该 tick 起
 改拍号。小节线与时间码逐段读 \texttt{BarGrid}，所以 4/4 转 3/4 后，变化点之后的小节
@@ -359,7 +359,7 @@ TUI 另有一套自己的自动保存，命令是 \texttt{:autosave [on|off|stat
 
 MCP 的 \texttt{setTimeSignaturePoint} 可以落在任意 tick $\ge$ 1：变化点不在小节线上时会截短前一小节；截短的小节里不存在的位置，时间码拒绝读数。
 变拍不改音频时值与片段长度，也不移动已有音符或片段。全曲总览的音符拍轴仍按顶层
-拍号，遇到非空映射会显示一条关于拍号变化的提示；这是已登记的限制，不是故障。
+拍号，遇到非空映射会显示一条关于拍号映射的提示；这是已登记的限制，不是故障。
 
 映射点删除与取值域：MCP 的 \texttt{setTempoPoint} 与 \texttt{setTimeSignaturePoint} 传 \texttt{null} 删除该 tick 的映射点；MIDI 导入会清掉文件里不存在的 tick $>0$ 旧映射点，导入是覆盖不是叠加。映射点 tick 必须 $\ge 1$，tick 0 由顶层值决定；速度点 BPM 限 20--999，越界报 \texttt{bpmOutOfRange} 且不改工程。
 

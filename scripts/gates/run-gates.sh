@@ -85,6 +85,9 @@ gate_docs() {
   # 活文档 crate::Name 引用（T-FIX-2019709 / 审计 R1727-4）：根 re-export
   # 改名/删除时文档引用静默漂移即红；ledger dated 层豁免。
   run "docs-crate-refs" python3 scripts/gates/check_docs_crate_refs.py
+  # zh 术语译法统一（T-FIX-2019722 / 审计 R1711-2 G1/G2）：歌词时间轴 /
+  # 打点录音 / 拍号映射 / 资产池 asset pool 规范名钉死，变体回潮即红点名。
+  run "zh-glossary-terms" python3 scripts/gates/check_zh_glossary_terms.py
   # docs/mcp 生成漂移（T-FIX-2019710 / 审计 R1729-1）：注册表改了、生成页没重跑即红，
   # 逐文件点名；生成器 --check 与写盘共用同一渲染，无第二套逻辑。
   run "mcp-tool-docs-check" python3 scripts/docs/mcp_tool_docs.py --check

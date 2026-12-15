@@ -47,7 +47,7 @@ chapter	section	anchor
 05	拖拽导入	drag-import
 05	裁剪与淡化	audio-trim-fade
 05	不要被「完成」提示误导	audio-receipt-honesty
-05	资产池\index{资产池 (media pool)}与音频资产管理	audio-asset-pool
+05	资产池\index{资产池 (asset pool)}与音频资产管理	audio-asset-pool
 06	显示泳道	automation-show-lanes
 06	画曲线与改顶点	automation-edit-curve
 06	四种写入模式	automation-write-modes

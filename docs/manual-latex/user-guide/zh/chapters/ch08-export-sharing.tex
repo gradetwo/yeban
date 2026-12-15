@@ -661,7 +661,7 @@ MusicXML & 谱面交换通用，记谱软件可读；音符与速度/拍号可�
 
 \subsection{歌词时间轴与 LRC 导出}
 
-歌词时间线（Lyrics timeline，README 里也称「歌词轨」）是工程顶层的行级时间线 \texttt{project.lyrics}，不是 \texttt{TrackKind} 的第四种轨道，不参与混音与路由；旧工程没有这个字段时按空读。编辑入口是 MCP \texttt{yeban\_edit\_notes} 的 \texttt{setLyrics} 操作：\texttt{lines} 与 \texttt{lrcText} 二选一，逐行给 \texttt{startTick} 与非空 \texttt{text}，且须严格升序，空歌词行非法。GUI 目前没有专用歌词编辑器，不要到菜单里找它。 空文本报 \texttt{LyricTextEmpty}，起始 tick 非严格升序报 \texttt{LyricStartNotAscending}，时间基准是 960 PPQ。
+歌词时间轴（lyrics timeline，README 里也称「歌词轨」）是工程顶层的行级时间线 \texttt{project.lyrics}，不是 \texttt{TrackKind} 的第四种轨道，不参与混音与路由；旧工程没有这个字段时按空读。编辑入口是 MCP \texttt{yeban\_edit\_notes} 的 \texttt{setLyrics} 操作：\texttt{lines} 与 \texttt{lrcText} 二选一，逐行给 \texttt{startTick} 与非空 \texttt{text}，且须严格升序，空歌词行非法。GUI 目前没有专用歌词编辑器，不要到菜单里找它。 空文本报 \texttt{LyricTextEmpty}，起始 tick 非严格升序报 \texttt{LyricStartNotAscending}，时间基准是 960 PPQ。
 
 导出走命令行 \texttt{--export-lyrics <path.lrc>}：头标签依次为 \texttt{[ti:标题]}、作者非空时的 \texttt{[ar:作者]}、\texttt{[by:Yeban]} 与 \texttt{[offset:0]}；每行是 \texttt{[mm:ss.cc]} 时间戳加歌词，厘秒四舍五入。落盘是原子写，失败不留半成品；回执一行 \texttt{exported-lyrics: path=… bytes=… lines=…}。没有歌词的工程只写头部标签，回执里 \texttt{lines=0}；导出不需要显示器。
 

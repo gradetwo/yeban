@@ -64,6 +64,7 @@
 | :--- | :--- |
 | [mcp/README.md](./mcp/README.md) | MCP 协议/工具文档树：由 `scripts/docs/mcp_tool_docs.py` 从 `tools.rs` 注册表生成的逐工具说明（生成物，不要手改） |
 | [audits/](./audits) | 一次性审计报告归档（按任务号命名，dated record） |
+| [audit-artifacts/](./audit-artifacts) | 审计产物归档（机器生成的覆盖/计数证据 txt/csv，如 `dsp/` 下的 arm 覆盖与硬断言表；非规范、非测试数据） |
 | [design/](./design) | 单点设计稿与子单建议（非 Normative，裁决后以 `adr/` 为准） |
 | [mcp-creation-lab/](./mcp-creation-lab) | MCP 创作实测的原始记录（calls.jsonl、问题单与实测报告） |
 | [qa/](./qa) | 真人视角 QA 走查记录 |
