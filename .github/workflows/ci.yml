@@ -30,6 +30,11 @@ on:
       - "docs/**/*.tex"
       - "docs/**/*.sty"
       - "docs/**/*.png"
+  # 每日一轮全量（含 windows/macos 平台腿）：平台腿已从普通 main 合入降频，
+  # 靠这一轮 + PR + 手动 dispatch + 分支宽改动兜底平台分支问题。
+  # 18:17 UTC = 02:17 CST，避开整点排队。
+  schedule:
+    - cron: "17 18 * * *"
   workflow_dispatch:
     inputs:
       force_full:
@@ -1071,16 +1076,21 @@ jobs:
   windows:
     name: windows (yeban-mcp / yeban-model / yeban-dsp / yeban-render / yeban-decode / yeban-app / yeban-sfz / yeban-engine 的平台分支)
     needs: plan
-    # ⭐ 平台腿只在 **main 推送 / PR / 手动 dispatch / 宽改动** 时跑；
+    # ⭐ 平台腿降频（2026-12-15 Wang 令免费优化）：只在 **每日 schedule / PR /
+    #   手动 dispatch / 非 main 的宽改动** 时跑；普通 main 合入只跑 Linux 全量，
+    #   平台分支问题由每日轮 + nightly 五腿编译兜底。
+    #   ⚠ main 推送 plan 恒 force-full ⇒ workspace_wide 恒 true，故宽改动一支
+    #   必须排除 main，否则降频不生效。
     #   `line/**` 分支只跑 Linux 的受影响 crate（用户 2026-11-16 裁决：
     #   「分支上跑修改相关的，合入 main 后再跑全量」）。
     #   原因：本腿 steps 硬编码跑全部 8 个 crate（非 plan 的受影响集合），
     #   单次 40–50 分钟，是 CI 慢的主因；Linux `rust (matrix crate)` 已按集合跑。
     if: |
-      (github.ref == 'refs/heads/main' ||
+      (github.event_name == 'schedule' ||
        github.event_name == 'pull_request' ||
        github.event_name == 'workflow_dispatch' ||
-       needs.plan.outputs.workspace_wide == 'true') &&
+       (needs.plan.outputs.workspace_wide == 'true' &&
+        github.ref != 'refs/heads/main')) &&
       (contains(needs.plan.outputs.crates, 'yeban-mcp') ||
        contains(needs.plan.outputs.crates, 'yeban-model') ||
        contains(needs.plan.outputs.crates, 'yeban-dsp') ||
@@ -1277,16 +1287,21 @@ jobs:
   macos:
     name: macos (yeban-mcp / yeban-model / yeban-dsp / yeban-render / yeban-decode / yeban-app / yeban-sfz / yeban-engine 的平台分支)
     needs: plan
-    # ⭐ 平台腿只在 **main 推送 / PR / 手动 dispatch / 宽改动** 时跑；
+    # ⭐ 平台腿降频（2026-12-15 Wang 令免费优化）：只在 **每日 schedule / PR /
+    #   手动 dispatch / 非 main 的宽改动** 时跑；普通 main 合入只跑 Linux 全量，
+    #   平台分支问题由每日轮 + nightly 五腿编译兜底。
+    #   ⚠ main 推送 plan 恒 force-full ⇒ workspace_wide 恒 true，故宽改动一支
+    #   必须排除 main，否则降频不生效。
     #   `line/**` 分支只跑 Linux 的受影响 crate（用户 2026-11-16 裁决：
     #   「分支上跑修改相关的，合入 main 后再跑全量」）。
     #   原因：本腿 steps 硬编码跑全部 8 个 crate（非 plan 的受影响集合），
     #   单次 40–50 分钟，是 CI 慢的主因；Linux `rust (matrix crate)` 已按集合跑。
     if: |
-      (github.ref == 'refs/heads/main' ||
+      (github.event_name == 'schedule' ||
        github.event_name == 'pull_request' ||
        github.event_name == 'workflow_dispatch' ||
-       needs.plan.outputs.workspace_wide == 'true') &&
+       (needs.plan.outputs.workspace_wide == 'true' &&
+        github.ref != 'refs/heads/main')) &&
       (contains(needs.plan.outputs.crates, 'yeban-mcp') ||
        contains(needs.plan.outputs.crates, 'yeban-model') ||
        contains(needs.plan.outputs.crates, 'yeban-dsp') ||
