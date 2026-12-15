@@ -1,5 +1,7 @@
 # 音频引擎采样率／缓冲区／设备选择：配置参数与 docs 一致性审计（T-FIX-1571）
 
+> **复核状态（2026-12-15，基线 `a4f0af8a8`）**：D01–D12 中九条已修，余项以审计 T-AUDIT-20261215-R1744-2 为准；已修条目勿重报。
+
 - **审计基线**：`495f9102a9b147e8a13491ba856740e61cd60730`（`main`）
 - **审计方式**：`git show <base>:<path>` ＋ `grep -n` 逐参数定位；只读代码、只读文档，**不编译、不改代码**
 - **覆盖文档**：`docs/YEBAN_ARCHITECTURE_AND_SYSTEM_DESIGN.md`、`docs/adr/ADR-0049-*`、`docs/cli-reference.md`、`docs/tool-availability.md`、`docs/ledger/{audio-latency-notes,app-mixer-notes,engine-rt-notes}.md`、`docs/manual-latex/user-guide/en/chapters/{ch02,ch05,ch08,ch11}`、`docs/manual-latex/mixing/en/chapters/09-bus-mastering.tex`

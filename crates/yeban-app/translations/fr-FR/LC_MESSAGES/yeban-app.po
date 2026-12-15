@@ -3430,10 +3430,10 @@ msgstr "Téléchargement"
 msgid "采样库未安装；下载后六个工厂预设会出现在这里。"
 msgstr "Bibliothèque de samples non installée ; les six préréglages d’usine apparaîtront ici après le téléchargement."
 
-msgid "预备 关"
+msgid "预备拍：关"
 msgstr "Compte à rebours : désactivé"
 
-msgid "预备 {} 小节"
+msgid "预备拍：{} 小节"
 msgstr "Compte à rebours : {} mesures"
 
 msgid "导出工程诊断报告包"

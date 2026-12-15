@@ -3430,10 +3430,10 @@ msgstr "Baixando"
 msgid "采样库未安装；下载后六个工厂预设会出现在这里。"
 msgstr "Biblioteca de samples não instalada; após o download, os seis presets de fábrica aparecerão aqui."
 
-msgid "预备 关"
+msgid "预备拍：关"
 msgstr "Contagem de entrada: desativada"
 
-msgid "预备 {} 小节"
+msgid "预备拍：{} 小节"
 msgstr "Contagem de entrada: {} compassos"
 
 msgid "导出工程诊断报告包"

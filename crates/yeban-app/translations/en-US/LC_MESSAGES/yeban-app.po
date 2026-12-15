@@ -3430,10 +3430,10 @@ msgstr "Downloading"
 msgid "采样库未安装；下载后六个工厂预设会出现在这里。"
 msgstr "Sample library not installed; the six factory presets will appear here after the download."
 
-msgid "预备 关"
+msgid "预备拍：关"
 msgstr "Count-In: Off"
 
-msgid "预备 {} 小节"
+msgid "预备拍：{} 小节"
 msgstr "Count-In: {} bars"
 
 msgid "导出工程诊断报告包"

@@ -178,6 +178,7 @@
 | :--- | :--- | :--- | :--- |
 | `--export-wav` | 母带音频导出（`export_wav.rs`，后缀决定 `.wav`/`.mp3`/`.ogg`） | `yeban_render_master`（同一渲染口径；`format` 白名单五种 `wav`/`rf64`/`bw64`/`mp3`/`ogg`；母带缺省 24-bit） | 无（常开） |
 | `--export-midi` | SMF 导出（字节由 `yeban-render` 编码器产出，app 只做薄封装） | `yeban_export_midi`（响应契约 `{encoding:"base64", content, bytes, sha256}`） | 无（常开） |
+| `--export-musicxml` | MusicXML 导出（每条实际有音符的 MIDI 轨一个部件，960 PPQ；仅跳过静音摆放，循环摆放只导出第一遍；拒绝覆盖已存在目标，原子落盘） | `yeban_export_musicxml` | 无（常开） |
 | `--export-elements` / `--dump-elements` | 无头元素树导出 | 无对应工具（UI 内省面） | 无（常开） |
 | `--export-song-overview` | 整曲总览 JSON；内容与 `get_song_overview` 响应 `data` 语义相同，但落盘有四处刻意差异（pretty 缩进 / 不带 `pngPath`·`pngNote` / 不带 `commitModel` / 多一个 `renderMode`）；删掉 `commitModel` 与 `renderMode` 并排序后才逐字节相同，见 `song_overview_export.rs` 模块注释 | `get_song_overview`（`format:"json"`） | `in-process-mcp`（缺省开） |
 | `--export-song-overview-html` | 同一份总览的单文件 HTML 报告 | `get_song_overview`（`format:"html"`） | `in-process-mcp`（缺省开） |
@@ -188,6 +189,24 @@
 | `--export-lyrics` | 歌词时间轴导出成 LRC（纯模型数据 `YebanProjectV1::lyrics` ⇒ LRC 文本，**不经过 MCP**） | 无对应工具 | 无（常开；明确不需要 `in-process-mcp`） |
 | `--export-als` | Ableton `.als` 导出 | `yeban_export_als`（同一份 `yeban-render::als` 映射；回执含 `losses` / `durabilityWarning`） | `experimental-als-export`（缺省关；MCP 侧同名转发） |
 | `--export-logic` | Logic Pro `.logicx` 导出 | `yeban_export_logic`（同一份 `yeban-render::logic` 映射；回执含 `losses` / `durabilityWarnings`） | `experimental-logic-export`（缺省关；MCP 侧同名转发） |
+
+### 4.1 导出修饰开关（登记全集，语义以 `cli.rs` 帮助串为准）
+
+修饰开关单独给（没跟被修饰的导出开关）是用法错误（退出码 2）；重复给同一开关亦然。
+
+| 修饰开关 | 修饰对象 | 语义 |
+| :--- | :--- | :--- |
+| `--wav-bit-depth <d>` | `--export-wav` | WAV/FLAC 位深 `16` \| `24` \| `32f`，**缺省 24，不跟随工程位深**；`32f` 配 FLAC 响亮拒绝（不写文件、不降位深）；WAV/BW64 的 16/24 走 TPDF 抖动，FLAC 16/24 确定性舍入不抖动，`32f` 浮点透传；写 `32` 是用法错误 |
+| `--wav-sample-rate <hz>` | `--export-wav` | 输出采样率，**只接受工程采样率**，其余值拒收（MP3 只接受九种 MPEG 采样率）；工程率须是规范枚举 `44100 \| 48000 \| 88200 \| 96000 \| 192000` 之一；缺省跟随工程 `audio_config.sample_rate`，显式给工程率等价于默认 |
+| `--wav-seconds <秒>` | `--export-wav` | 时长；不给时按工程可闻末端推导（与 GUI/MCP 同款）；帧数 = round(秒 × 采样率)；秒数必须为正；与 `--wav-frames` 互斥 |
+| `--wav-frames <n>` | `--export-wav` | 精确帧数（与 MCP `render_master.frames` 同量纲），原样使用不再换算；必须是正整数；与 `--wav-seconds` 互斥 |
+| `--limiter` | `--export-wav` | 在主总线推子之后跑母线限制器；默认关；开启时补偿 33 帧前瞻延迟，输出长度不变 |
+| `--render-threads <n>` | `--export-wav` | 显式渲染线程数（与 MCP `render_master.threads` 同量纲）；缺省为多线程默认路径；必须是正整数；输出逐字节相同 |
+| `--loudness-target <lufs>` | `--export-wav` | 响度归一化目标（LUFS，-70 到 0）；渲染后施加增益达到目标；达不到（偏离超过 0.5 LU）时响亮失败、不写文件；不给 = 不归一化 |
+| `--true-peak-ceiling <dbtp>` | `--export-wav` | 真峰值上限（dBTP，必须 ≤ 0）；上限赢时减小增益（目标没达到是预期，如实报告）；只给上限不给目标时只做上限 |
+| `--mastering-clipper <spec>` | `--export-wav` | 母带削波段（与 MCP `masteringClipper` 同口径）；逗号分隔子键 `driveDb` (0..=24) / `ceilingDb` (-6..=0) / `kneeDb` (0..=6) / `mix` (0..=1) / `oversample` (1\|2\|4\|8)，缺省子键取缺省值（drive 6 / ceiling -1 / knee 3 / mix 1 / x4）；**必须与 `--loudness-target` 同给** |
+| `--stems-track-ids <list>` | `--export-stems` | 选轨修饰：逗号分隔 ULID 清单，只导这些轨（与 MCP `trackIds` 同义，顺序无关）；缺省 = 全部非 master 源节点轨；空清单/空条目/非法 ULID 是用法错误 |
+| `--overview-score-only` | `--export-song-overview` / `--export-song-overview-html` | 口径修饰：跳过整曲渲染，只出谱面分析（回执 `render=score-only`） |
 
 一行总结：**缺省构建里，除 `yeban_export_als` / `yeban_export_logic` 外的 MCP 工具
 与上表除最后两行外的 CLI 出口都可用**；这两条 MCP 工具在缺省构建里仍会出现在
