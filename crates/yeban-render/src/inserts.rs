@@ -2011,8 +2011,21 @@ impl InsertRuntime {
                     }
                 }
                 InsertStage::MultibandComp => {
-                    for mb in multiband_comp.iter_mut() {
-                        mb.process_stereo(&mut left[..frames], &mut right[..frames]);
+                    if key.is_some() {
+                        for mb in multiband_comp.iter_mut() {
+                            let low_only = mb.params().sidechain_low_only;
+                            mb.process_stereo_with_key(
+                                &mut left[..frames],
+                                &mut right[..frames],
+                                &key_left[..frames],
+                                &key_right[..frames],
+                                low_only,
+                            );
+                        }
+                    } else {
+                        for mb in multiband_comp.iter_mut() {
+                            mb.process_stereo(&mut left[..frames], &mut right[..frames]);
+                        }
                     }
                 }
                 InsertStage::DeEsser => {
@@ -2103,5 +2116,99 @@ mod vocal_rider_pdc_tests {
         track.devices[0].bypassed = true;
         assert_eq!(vocal_shifter_latency_frames(&track, 48_000), 0);
         assert_eq!(devices_derived_latency_frames(&track.devices, 48_000), 0);
+    }
+    #[test]
+    fn amp_cab_builtin_wav_ir_renders_through_track_inserts() {
+        let sr = 48_000u32;
+        let mut dev_bypass = DeviceDefinition::default();
+        dev_bypass.kind = DeviceKind::InternalEffect;
+        dev_bypass.params.push(yeban_model::ParameterValue {
+            name: "amp_drive".to_owned(),
+            value: 0.5,
+            unit: None,
+        });
+        dev_bypass.params.push(yeban_model::ParameterValue {
+            name: "amp_cab_model".to_owned(),
+            value: 0.0,
+            unit: None,
+        });
+
+        let mut dev_ir = dev_bypass.clone();
+        dev_ir.ir_asset = Some("ir:cab-4x12-v30".to_owned());
+
+        let chain_bypass = InsertChain::from_devices(&[dev_bypass], sr, 120.0);
+        let chain_ir = InsertChain::from_devices(&[dev_ir], sr, 120.0);
+        let mut ins_bypass = InsertRuntime::new(&chain_bypass, sr, 1024);
+        let mut ins_ir = InsertRuntime::new(&chain_ir, sr, 1024);
+
+        // 10 kHz 高频测试音（立体声交错 1024 帧）
+        let mut buf_bypass = vec![0.0_f32; 2048];
+        for i in 0..1024 {
+            let s = 0.4 * (core::f32::consts::TAU * 10_000.0 * i as f32 / sr as f32).sin();
+            buf_bypass[2 * i] = s;
+            buf_bypass[2 * i + 1] = s;
+        }
+        let mut buf_ir = buf_bypass.clone();
+        ins_bypass.process(&mut buf_bypass);
+        ins_ir.process(&mut buf_ir);
+
+        let rms_bypass =
+            (buf_bypass[512..].iter().map(|x| x * x).sum::<f32>() / (2048 - 512) as f32).sqrt();
+        let rms_ir =
+            (buf_ir[512..].iter().map(|x| x * x).sum::<f32>() / (2048 - 512) as f32).sqrt();
+        assert!(
+            rms_ir < rms_bypass * 0.55,
+            "内置 4x12 V30 WAV 箱体 IR 应显著滚降 10 kHz 刺耳高频: bypass={rms_bypass}, ir={rms_ir}"
+        );
+    }
+
+    #[test]
+    fn multiband_comp_external_sidechain_ducks_low_band_in_track_inserts() {
+        let sr = 48_000u32;
+        let mut dev = DeviceDefinition::default();
+        dev.kind = DeviceKind::InternalEffect;
+        for (name, value) in [
+            ("mb_low_hz", 220.0),
+            ("mb_high_hz", 2600.0),
+            ("mb_low_thresh_db", -24.0),
+            ("mb_low_ratio", 10.0),
+            ("mb_mid_thresh_db", -24.0),
+            ("mb_mid_ratio", 10.0),
+            ("mb_attack_ms", 2.0),
+            ("mb_release_ms", 60.0),
+            ("mb_sc_low_only", 1.0),
+        ] {
+            dev.params.push(yeban_model::ParameterValue {
+                name: name.to_owned(),
+                value,
+                unit: None,
+            });
+        }
+
+        let chain = InsertChain::from_devices(&[dev], sr, 120.0);
+        let mut ins = InsertRuntime::new(&chain, sr, 2048);
+
+        let frames = 2048usize;
+        let mut bass_lo = vec![0.0_f32; frames * 2];
+        let mut kick_key = vec![0.0_f32; frames * 2];
+        for i in 0..frames {
+            let b = 0.03 * (core::f32::consts::TAU * 80.0 * i as f32 / sr as f32).sin();
+            let k = 0.8 * (core::f32::consts::TAU * 60.0 * i as f32 / sr as f32).sin();
+            bass_lo[2 * i] = b;
+            bass_lo[2 * i + 1] = b;
+            kick_key[2 * i] = k;
+            kick_key[2 * i + 1] = k;
+        }
+        let in_rms = (bass_lo[1024..].iter().map(|x| x * x).sum::<f32>()
+            / (frames * 2 - 1024) as f32)
+            .sqrt();
+        ins.process_with_key(&mut bass_lo, &kick_key, 1.0);
+        let out_rms = (bass_lo[1024..].iter().map(|x| x * x).sum::<f32>()
+            / (frames * 2 - 1024) as f32)
+            .sqrt();
+        assert!(
+            out_rms < in_rms * 0.45,
+            "TrackInserts 外部底鼓侧链应压低多段压缩低频段: in={in_rms}, out={out_rms}"
+        );
     }
 }

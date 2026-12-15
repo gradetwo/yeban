@@ -2241,6 +2241,8 @@ pub enum MultibandCompField {
     Mix,
     /// 独奏频段（0=全部, 1=低, 2=中, 3=高）。`mb_solo_band`。
     SoloBand,
+    /// 外部侧链仅触发低频段（0=全频段, 1=仅低频段）。`mb_sc_low_only`。
+    SidechainLowOnly,
 }
 
 impl MultibandCompField {
@@ -2264,6 +2266,7 @@ impl MultibandCompField {
             "mb_release_ms" => Some(Self::ReleaseMs),
             "mb_mix" => Some(Self::Mix),
             "mb_solo_band" => Some(Self::SoloBand),
+            "mb_sc_low_only" | "mb_sidechain_low_only" => Some(Self::SidechainLowOnly),
             _ => None,
         }
     }
@@ -2289,6 +2292,7 @@ impl MultibandCompField {
             Self::ReleaseMs => params.release_ms = value,
             Self::Mix => params.mix = value,
             Self::SoloBand => params.solo_band = value.round().clamp(0.0, 3.0) as u8,
+            Self::SidechainLowOnly => params.sidechain_low_only = value >= 0.5,
         }
     }
 }

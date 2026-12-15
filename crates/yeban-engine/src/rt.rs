@@ -1735,13 +1735,31 @@ fn process_insert_chain(
             continue;
         }
         let mb = &mut share.multiband_pool[index];
-        if mb.params().is_active() && stereo {
+        if !mb.params().is_active() {
+            continue;
+        }
+        let key_pair = key_slot
+            .filter(|&slot| share.key_tap_filled[slot])
+            .map(|slot| {
+                (
+                    &share.key_taps[slot][..frames],
+                    &share.key_taps_r[slot][..frames],
+                )
+            });
+        let low_only = mb.params().sidechain_low_only;
+        if stereo {
             let (left, right) = (
                 &mut share.track_scratch[..frames],
                 &mut share.track_scratch_r[..frames],
             );
-            mb.process_stereo(left, right);
-        } else if mb.params().is_active() {
+            if let Some((key_l, key_r)) = key_pair {
+                mb.process_stereo_with_key(left, right, key_l, key_r, low_only);
+            } else {
+                mb.process_stereo(left, right);
+            }
+        } else if let Some((key_l, _)) = key_pair {
+            mb.process_mono_with_key(&mut share.track_scratch[..frames], key_l, low_only);
+        } else {
             mb.process_mono(&mut share.track_scratch[..frames]);
         }
     }
@@ -2169,11 +2187,37 @@ fn process_lane_insert_chain(
                 {
                     let mb = &mut share.lane_multiband_pool[slot];
                     if mb.params().is_active() {
-                        let (left, right) = (
-                            &mut share.lane_scratch[..frames],
-                            &mut share.lane_scratch_r[..frames],
-                        );
-                        mb.process_stereo(left, right);
+                        let key_filled = key.is_some_and(|(tap, _)| {
+                            tap < share.lane_key_tap_filled.len() && share.lane_key_tap_filled[tap]
+                        });
+                        if key_filled {
+                            let (tap, gain) = key.unwrap_or((0, 1.0));
+                            for frame in 0..frames {
+                                share.reverb_scratch[0][frame] =
+                                    share.lane_key_taps_l[tap][frame] * gain;
+                                share.reverb_scratch[1][frame] =
+                                    share.lane_key_taps_r[tap][frame] * gain;
+                            }
+                            let (key_l, key_r) = share.reverb_scratch.split_at_mut(1);
+                            let (left, right) = (
+                                &mut share.lane_scratch[..frames],
+                                &mut share.lane_scratch_r[..frames],
+                            );
+                            let low_only = mb.params().sidechain_low_only;
+                            mb.process_stereo_with_key(
+                                left,
+                                right,
+                                &key_l[0][..frames],
+                                &key_r[0][..frames],
+                                low_only,
+                            );
+                        } else {
+                            let (left, right) = (
+                                &mut share.lane_scratch[..frames],
+                                &mut share.lane_scratch_r[..frames],
+                            );
+                            mb.process_stereo(left, right);
+                        }
                     }
                 }
             }

@@ -1820,6 +1820,58 @@ pub fn vocal_rider_of(device: &DeviceDefinition) -> Option<VocalRiderParams> {
     if seen { Some(params.sanitised()) } else { None }
 }
 
+/// 将 [`VocalRiderParams`] 离线分析得到的推子骑乘轨迹烘焙为工程模型 [`yeban_model::AutomationPoint`] 列表。
+///
+/// - 自动补偿前瞻延迟、按 `bpm` / `ppq` / `sample_rate` 折算为音乐 tick、钳制到推子合法 dB 域；
+/// - 同一 tick 上去重（保留最新值），便于直接写入音量自动化泳道并继续手工微调。
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn bake_vocal_rider_automation_points(
+    params: VocalRiderParams,
+    left: &[f32],
+    right: &[f32],
+    sample_rate: u32,
+    bpm: f64,
+    ppq: u32,
+    step_frames: usize,
+    min_delta_db: f32,
+) -> Vec<yeban_model::project::AutomationPoint> {
+    let sr = sample_rate.max(8_000) as f64;
+    let tempo = if bpm.is_finite() && bpm > 0.0 {
+        bpm
+    } else {
+        120.0
+    };
+    let ticks_per_quarter = ppq.max(1) as f64;
+    let mut rider = yeban_dsp::vocal_rider::VocalRider::new(sr as f32);
+    rider.set_params(params);
+    let raw = rider.bake_volume_automation(left, right, step_frames.max(1), min_delta_db);
+    let ticks_per_frame = (tempo * ticks_per_quarter) / (60.0 * sr);
+
+    let mut out: Vec<yeban_model::project::AutomationPoint> = Vec::with_capacity(raw.len());
+    for (frame, gain_db) in raw {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let tick = ((frame as f64) * ticks_per_frame).round().max(0.0) as u64;
+        let value = gain_db.clamp(
+            yeban_model::automation::NOMINAL_GAIN_MIN_DB,
+            yeban_model::automation::NOMINAL_GAIN_MAX_DB,
+        );
+        if let Some(last) = out.last_mut()
+            && last.tick == tick
+        {
+            last.value = value;
+            continue;
+        }
+        out.push(yeban_model::project::AutomationPoint {
+            id: yeban_model::EntityId::new(),
+            tick,
+            value,
+            curve: yeban_model::music::CurveType::Linear,
+        });
+    }
+    out
+}
+
 /// 单台设备 → 实时共振峰移调器参数。
 #[must_use]
 pub fn vocal_shifter_of(device: &DeviceDefinition) -> Option<VocalShifterParams> {
@@ -2289,6 +2341,45 @@ mod gate_projection_tests {
         assert!(
             proj.convolution[0].ir_r().is_some(),
             "内置 plate-vintage IR 应为立体声"
+        );
+    }
+    #[test]
+    fn bake_vocal_rider_automation_points_aligns_ticks_and_clamps_gain() {
+        let sr = 48_000u32;
+        let half = 12_000usize;
+        let mut sig = vec![0.0_f32; half * 2];
+        for (i, s) in sig.iter_mut().enumerate() {
+            let amp = if i < half { 0.056 } else { 0.56 };
+            *s = amp * (core::f32::consts::TAU * 440.0 * i as f32 / sr as f32).sin();
+        }
+        let pts = bake_vocal_rider_automation_points(
+            VocalRiderParams {
+                target_db: -18.0,
+                max_boost_db: 9.0,
+                max_cut_db: 9.0,
+                gate_db: -42.0,
+                speed_ms: 40.0,
+                lookahead_ms: 10.0,
+                ..VocalRiderParams::DEFAULT
+            },
+            &sig,
+            &sig,
+            sr,
+            120.0,
+            480,
+            16,
+            0.25,
+        );
+        assert!(pts.len() >= 4);
+        assert!(
+            pts.windows(2).all(|w| w[0].tick < w[1].tick),
+            "tick 必须严格递增"
+        );
+        // 0.5 秒 @ 120 BPM / 480 PPQ = 480 ticks（扣除 10ms 前瞻后约 470 ticks）
+        let last_tick = pts.last().map(|p| p.tick).unwrap_or(0);
+        assert!(
+            (460..=485).contains(&last_tick),
+            "末尾 tick 应与 0.5s 音乐时长对齐: {last_tick}"
         );
     }
 }

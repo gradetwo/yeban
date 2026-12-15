@@ -40,6 +40,8 @@ pub struct MultibandCompParams {
     pub mix: f32,
     /// 独奏频段：`0` = 全部，`1` = 仅低频，`2` = 仅中频，`3` = 仅高频。
     pub solo_band: u8,
+    /// 外部侧链仅触发低频段开关：`true` = 仅低频段受外部侧链键控（经典底鼓→贝斯），`false` = 三段均由外部侧链触发。
+    pub sidechain_low_only: bool,
 }
 
 impl MultibandCompParams {
@@ -60,6 +62,7 @@ impl MultibandCompParams {
         release_ms: 120.0,
         mix: 1.0,
         solo_band: 0,
+        sidechain_low_only: true,
     };
 
     /// 钳制到合法范围并保证 `high_crossover_hz >= low_crossover_hz * 1.5`。
@@ -88,6 +91,7 @@ impl MultibandCompParams {
             release_ms: clamp_finite(self.release_ms, 10.0, 1000.0, 120.0),
             mix: clamp_finite(self.mix, 0.0, 1.0, 1.0),
             solo_band: self.solo_band.min(3),
+            sidechain_low_only: self.sidechain_low_only,
         }
     }
 
@@ -469,6 +473,34 @@ impl MultibandComp {
             let n = scratch.len().min(mono.len() - off);
             scratch[..n].copy_from_slice(&mono[off..off + n]);
             self.process_stereo(&mut mono[off..off + n], &mut scratch[..n]);
+            off += n;
+        }
+    }
+
+    /// 原地处理单声道块并使用外部侧链键控（零堆分配）。
+    pub fn process_mono_with_key(
+        &mut self,
+        mono: &mut [f32],
+        key: &[f32],
+        sidechain_low_only: bool,
+    ) {
+        if !self.params.is_active() {
+            self.band_gr_db = [0.0; 3];
+            return;
+        }
+        let mut scratch = [0.0f32; 256];
+        let mut off = 0;
+        while off < mono.len() {
+            let n = scratch.len().min(mono.len() - off);
+            scratch[..n].copy_from_slice(&mono[off..off + n]);
+            let key_slice = key.get(off..off + n).unwrap_or(&[]);
+            self.process_stereo_with_key(
+                &mut mono[off..off + n],
+                &mut scratch[..n],
+                key_slice,
+                key_slice,
+                sidechain_low_only,
+            );
             off += n;
         }
     }
